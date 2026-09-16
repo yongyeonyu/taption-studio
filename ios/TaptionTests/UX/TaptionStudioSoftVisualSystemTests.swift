@@ -74,10 +74,6 @@ struct TaptionStudioSoftVisualSystemTests {
                 ["TaptionPopupMetrics.actionFontSize", "TaptionPopupMetrics.rowHeight"]
             ),
             (
-                "Taption/UI/Release/Components/Help/ContextHelpPopupView.swift",
-                ["taptionPopupTextStyle(.title", "TaptionPopupMetrics.rowHeight"]
-            ),
-            (
                 "Taption/UI/Release/Features/SubtitleProofreading/SubtitleProofreadingPopupView.swift",
                 ["taptionPopupTextStyle(", "TaptionPopupMetrics.rowSpacing"]
             )
@@ -416,7 +412,6 @@ struct TaptionStudioSoftVisualSystemTests {
         "Taption/UI/Release/VideoPlayerPanelOverlays.swift",
         "Taption/UI/Release/VideoTimelinePopupViews.swift",
         "Taption/UI/Release/WaveformVADRunPopupView.swift",
-        "Taption/UI/Release/Components/Help/ContextHelpPopupView.swift",
         "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView+Release.swift",
         "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView+SpeakerSettings.swift"
     ]
@@ -427,7 +422,6 @@ struct TaptionStudioSoftVisualSystemTests {
         "Taption/UI/Common/SharedEditorPopupViews.swift",
         "Taption/UI/Common/SubtitleVideoExportProgressPopupView.swift",
         "Taption/UI/Release/ChapterNavigationListPanelView.swift",
-        "Taption/UI/Release/Components/Help/ContextHelpPopupView.swift",
         "Taption/UI/Release/EditorCanvasView+Popups.swift",
         "Taption/UI/Release/KeyboardShortcutsHelpView.swift",
         "Taption/UI/Release/PlayheadKnobActionPopupView.swift",

@@ -14,9 +14,13 @@ ios/test_output*.txt
 test_run_audit.log
 docs/validation_evidence/software_codec_release_approval_packet.json
 
+# WorkBuddy project metadata (preserve locally, do not version)
+.workbuddy-ai/
+
 # Xcode user-specific data
 **/xcuserdata/
 **/*.xcuserstate
+**/*.profraw
 build_data/
 **/build_data/
 handoff/

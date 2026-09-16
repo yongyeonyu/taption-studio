@@ -4,7 +4,7 @@
 
 ## 신규 요청 — 실행 대기
 
-- `RFR913A008` — 기존 도움말 구성 테스트 4개가 main-menu 원복 상태와 불일치한다(목록 10/기대9, 슬라이드51/기대39, prefix 누락). 이번 코드 변경과 분리하여 현재 도움말 계약 대조 후 정비할 항목으로 유지한다.
+- `RFR913A008` — **해결 완료(2026-09-16)**. 도움말 카탈로그 계약과 테스트를 대조해 topic 순서/수, slide asset prefix 및 lowercase snake case를 정비하고 생성 리소스를 재생성했다. 현재 기준은 아래 2026-09-16 점검 섹션을 따른다.
 - `RFR913A009` — 프로세스 강제종료 시 FCPXML/sidecar 다중 파일 세대의 원자성이 보장되지 않는 구조를 검토했다. 기존 형식을 보존하는 복구 journal 또는 세대 저장/reader 계약 설계가 필요하며 완료로 처리하지 않는다.
 
 - `TMP908P001` — producer·새 자막 편집 매핑과 destination frame-map 발행은 구현 및 집중 검증을 완료했다(`ios/Reports/TMP908P001-reorder-r3.xcresult`, `TMP908P001-coordinator-r4.xcresult`, `TMP908P001-content-r5.xcresult`). 남은 범위는 전체 retained waveform/audio producer 연결, Mac 별도 복구본, 도움말 변형, kernel 양보·thermal, 실기기 검증이며 미확인 항목은 완료로 처리하지 않는다.
@@ -109,3 +109,82 @@ CLP907K005 변경 허용 목록에 포함합니다.
 ### 완료 게이트
 
 집중 테스트·직렬 빌드 후 새 버전 iPad 검증. 실제 프로젝트 보존, Undo/저장/재열기와 단어/프레임 보존 확인. 작업별 240개 이상 입력에서 전체 표시 반영 최대 4.167ms/초과 0 목표; 화면 표시/디코더/정상 및 발열은 별도 판정. 구현만 완료된 항목은 여기서 삭제하고 미확인 실기기 게이트는 `test.md` 유지.
+
+---
+
+## 2026-09-16 13:35 작업 재개 점검 — 커밋·푸시·TestFlight 전 단계
+
+### 점검 기준과 현재 Git 상태
+
+- 기준 커밋: `f1f4a9659 Complete help rework and export diagnostics`.
+- 현재 브랜치: `main`; `upstream/main`보다 1커밋 앞선 상태.
+- 직전 커밋에 포함된 소유 범위: 도움말 전면 개편, 도움말 다국어 카탈로그, context-help 배지 제거, 자막 번인 하단 배치 수정, export PTS/thermal 계측, 50% thermal duty-cycle, first-responder 스택 오버플로 수정, MainActor 테스트 더블 수정 및 회귀 테스트.
+- 현재 남아 있던 소스 변경 7개를 검토한 결과 전부 같은 도움말 제거/정리 작업의 잔여분이며, 무관한 임시 변경으로 되돌리지 않는다.
+
+### 이번 점검에서 검토한 7개 변경 — 모두 반영 대상
+
+1. `ios/Packages/TaptionThemeKit/Sources/TaptionThemeKit/EditorThemeColorMath.swift`
+   - 삭제된 context-help 배지 전용 색 토큰 3개 제거.
+2. `ios/Taption/UX/Common/EditorChromePalette.swift`
+   - 위 배지 전용 palette accessor 3개 제거.
+3. `ios/Taption/UI/Release/SettingsRelease/EditorSettingsPopupView+Common.swift`
+   - 설정 화면의 살아 있는 정보 버튼은 삭제된 배지 색이 아닌 `infoAccentColor`를 사용하도록 변경.
+4. `ios/Taption/Core/Common/Help/HelpLanguage.swift`
+   - 한국어 도움말을 전체 목록 동일성으로 비교하지 않고 topic ID subset으로 매핑. 부분 도움말도 한국어를 유지하며 누락 ID가 있을 때만 fail-closed로 원문을 반환.
+5. `ios/Taption/UX/Release/EditorTouchWidgetPopupZOrder.swift`
+   - 퇴역한 context-help 배지 레이어를 z-order 계약에서 제거하고 trackpad surface → voice panel 순서만 유지.
+6. `ios/TaptionTests/UX/EditorAccentCyanSweepSourceTests.swift`
+   - 삭제된 `ContextHelpPopupView.swift`와 전용 색 토큰을 찾던 소스 스캔 단정을 삭제하고 파일 부재 계약으로 변경.
+7. `ios/TaptionTests/UX/TaptionStudioSoftVisualSystemTests.swift`
+   - 삭제된 도움말 팝업을 공통 popup owner 목록과 스타일 검사 목록에서 제거.
+
+### 이번 점검에서 확인된 완료 항목
+
+- Help 회귀: 시뮬레이터 **4 suites / 40 tests / 0 failures**.
+- 소유 범위 회귀: 시뮬레이터 **10 suites / 120 tests / 0 failures**.
+- `build-for-testing`: `TEST BUILD SUCCEEDED`.
+- `git diff --check`: 통과.
+- `RFR913A008`의 기존 도움말 기대치 불일치(주제 수/순서, asset prefix, 대소문자)는 카탈로그 계약에 맞춰 수정·재생성 완료. 해당 항목은 더 이상 미완료로 보지 않는다.
+- 이전에 잘못 사용된 경로형 Swift Testing selector는 0건 실행을 성공으로 오인할 수 있어 폐기한다. 이후 suite 이름(`Target/Suite`)으로만 실행한다.
+
+### 실제로 남은 작업 — 완료로 오인하지 말 것
+
+#### A. 도움말 실기기·콘텐츠 검증
+
+- `HLP908G003`: 일반 화면 이동 외 동작별 실제 UI 기록(문자 분할 커서·버튼 전후), 영어·한국어 외 지원 언어, blue/non-white 외 테마 기록을 추가하고 각 화면의 언어·테마·동작 일치를 실기기에서 확인한다.
+- `HLP908F008` / `HLP908F009`: 자연 풍경 10초 구간과 12fps 터치·영상·플레이헤드 동기화, 실제 분할 커서 이동, 양방향 scissors 전환, 직접 입력 시 자동 정지, 끝 위치 유지 및 다시 보기/백그라운드 복귀를 실제 UI에서 확인한다. 설명용 절차적 미니어처와 실제 캡처를 혼동하지 않는다.
+- 미확인 게이트: Reduce Motion, 표시 언어 전환, 실제 이미지 캡처 품질, VoiceOver/accessibility label·hint·focus order.
+
+#### B. 편집 세션과 waveform/audio producer 연결
+
+- `TMP908P001` / `TMP908G001` / `CLP907K005` / `SYN907K001`: retained waveform/audio producer의 실제 session ID, canonical revision, FPS, peak grid, VAD, source ID 및 destination frame-map 발행을 완성한다.
+- display-tick 예약과 lift-only canonical 재구성을 제거하고, 새 자막 ID의 표시뿐 아니라 행 탭·선택·플레이어 탐색까지 동일 session topology와 stable ID로 연결한다.
+- 취소 즉시 원본 복원, 확인 시 최종 매핑 유지, 독립 오디오 source별 permutation 검증, 저장·재열기 및 Undo round-trip을 실기기/실제 프로젝트로 확인한다.
+- 전체 producer 연결과 실제 편집 세션 연결은 아직 미완료이며, 현재 통과한 집중 테스트만으로 완료 처리하지 않는다.
+
+#### C. 프로젝트 저장 원자성
+
+- `RFR913A009`: 프로세스 강제종료 중 FCPXML/sidecar 다중 파일 세대가 부분 혼합되지 않도록 복구 journal 또는 세대 저장/reader 계약을 설계·구현하고 kill/reopen round-trip으로 검증한다.
+
+#### D. 컷 분석 후보의 앱 연결
+
+- `CUT908G002`: 1.3.4 후보의 정확도·canonical cold-7 timing·API/ABI·3-slice 검증과 로컬 artifact 보존은 완료됐지만 앱은 shipping 1.3.3 runtime을 참조한다.
+- 앱 연결, 후보 runtime 실기기 검증, 기존 1.3.3 봉인본·사용자 프로젝트 보존, 새 후보의 TestFlight 검증이 남아 있다.
+
+#### E. 반복 입력·발열·성능
+
+- `THM907K004`: 분석/프리워밍 kernel의 편집·재생 중 양보와 정상/발열 상태 측정, passive prewarm 진입 대기 및 실제 중단 정책 검증이 남아 있다.
+- export thermal duty-cycle 변경은 구현 및 시뮬레이터 집중 테스트까지 완료했지만, 장시간 4K 실제 출력의 wall-clock 개선·A/V span delta·thermal log는 실기기에서 별도 확인해야 한다.
+
+#### F. 이번 릴리스 운영 게이트
+
+- 현재 마지막 배포 빌드는 **00.02.12 (214)** 이며, TestFlight 중복을 피하려면 다음 build **215**로 올려야 한다.
+- `temp.md` 갱신 및 코드 변경 커밋 후 `main` push가 필요하다.
+- push 이후 build 215 archive → app-store export → App Store Connect API/altool 업로드 → processing/VALID 확인 → Internal TestFlight group 연동을 수행한다.
+- 현재 로컬에는 App Store Connect key 파일 `~/.appstoreconnect/private_keys/AuthKey_AGB82JKGT3.p8`가 있으나 `ASC_API_ISSUER`/`ASC_API_KEY` 환경값이 없어 업로드 인증 정보가 아직 완전하지 않다. key ID는 파일명으로 확인 가능하지만 issuer UUID는 추정하지 않는다.
+
+### 정리 원칙
+
+- 구현이 완료된 항목은 Git 커밋과 회귀 테스트 결과로만 완료 처리한다.
+- 실기기·실제 미디어·TestFlight processing/install 증거가 필요한 항목은 이 파일에서 삭제하지 않고 `test.md` 또는 release evidence에 남긴다.
+- `.workbuddy-ai/`는 프로젝트 작업 메타데이터이므로 삭제하지 않는다. Git working tree를 클린하게 만들 때는 ignore 처리한다.

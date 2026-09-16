@@ -86,13 +86,11 @@ struct EditorAccentCyanSweepSourceTests {
         #expect(splitPopup.contains("editorInterfaceSettings.palette.accentOnPrimary"))
         #expect(splitPopup.contains(".taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)"))
 
-        // Help badges use the dedicated context-help roles for upper and
-        // global-canvas surfaces so custom palettes resolve both consistently.
-        let helpPopup = try fileText(appSource("UI/Release/Components/Help/ContextHelpPopupView.swift"))
-        #expect(helpPopup.contains("palette.globalCanvasContextHelpBadgeAccent"))
-        #expect(helpPopup.contains("palette.contextHelpBadgeAccent"))
-        #expect(helpPopup.contains("palette.contextHelpBadgeFill("))
-        #expect(helpPopup.contains("Circle().stroke(badgeAccent, lineWidth: 1)"))
+        // Context-help `?` badges were retired, so their popup is intentionally
+        // absent. Settings info buttons remain separate controls.
+        #expect(!FileManager.default.fileExists(
+            atPath: appSource("UI/Release/Components/Help/ContextHelpPopupView.swift").path
+        ))
     }
 
     @Test func themeChangesInvalidateEquatableEditorSurfaces() throws {

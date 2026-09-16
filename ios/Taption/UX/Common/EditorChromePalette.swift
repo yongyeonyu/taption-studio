@@ -832,27 +832,6 @@ struct EditorChromePalette {
         ).swiftUIColor
     }
 
-    var contextHelpBadgeAccent: Color {
-        EditorThemeSemanticColors.contextHelpBadgeAccent(
-            usesLightAppearance: isWhiteModeEnabled
-        ).swiftUIColor
-    }
-
-    var globalCanvasContextHelpBadgeAccent: Color {
-        EditorThemeSemanticColors.globalCanvasContextHelpBadgeAccent(
-            usesLightAppearance: globalCanvasUsesLightAppearance
-        ).swiftUIColor
-    }
-
-    func contextHelpBadgeFill(onGlobalCanvas: Bool) -> Color {
-        let usesLightSurface = onGlobalCanvas
-            ? globalCanvasUsesLightAppearance
-            : isWhiteModeEnabled
-        return EditorThemeSemanticColors.contextHelpBadgeFill(
-            usesLightAppearance: usesLightSurface
-        ).swiftUIColor
-    }
-
     var accentWarning: Color {
         stateColor(
             EditorThemeColorID.stateWarning,

@@ -287,28 +287,6 @@ public enum EditorThemeSemanticColors {
             : color(46, 255, 214)
     }
 
-    public static func contextHelpBadgeAccent(
-        usesLightAppearance: Bool
-    ) -> EditorThemeColorMath.QuantizedColor {
-        usesLightAppearance
-            ? color(0, 0, 0, alpha: 880)
-            : color(255, 255, 255, alpha: 960)
-    }
-
-    public static func globalCanvasContextHelpBadgeAccent(
-        usesLightAppearance: Bool
-    ) -> EditorThemeColorMath.QuantizedColor {
-        globalCanvasViewportAccent(usesLightAppearance: usesLightAppearance)
-    }
-
-    public static func contextHelpBadgeFill(
-        usesLightAppearance: Bool
-    ) -> EditorThemeColorMath.QuantizedColor {
-        usesLightAppearance
-            ? color(255, 255, 255, alpha: 900)
-            : color(0, 0, 0, alpha: 680)
-    }
-
     public static func selectedSubtitleSegmentFill(
         usesLightAppearance: Bool
     ) -> EditorThemeColorMath.QuantizedColor {

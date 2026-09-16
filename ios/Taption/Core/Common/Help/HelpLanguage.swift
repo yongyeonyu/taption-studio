@@ -107,12 +107,11 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable, Sendable {
         guard self != .english else { return topics }
         if self == .korean {
             let localized = AppLanguageCatalog.helpTopics(language: .korean)
-            // Match by id, not by whole-list equality. The caller may legitimately
-            // pass a SUBSET of the catalog — the main Help screen hides the badge-only
-            // context topics (`ContextHelpTopicPolicy`), and the trackpad/ruler `?`
-            // popups pass a single topic. Whole-list equality made either case fall
-            // back to English. Still fail-closed: if any requested id is missing from
-            // the Korean catalog the source topics are returned untouched.
+            // Match by id, not by whole-list equality. A caller may legitimately
+            // pass a SUBSET of the catalog while composing a focused Help view.
+            // Whole-list equality would make that case fall back to English.
+            // Still fail-closed: if any requested id is missing from the Korean
+            // catalog the source topics are returned untouched.
             let localizedByID = Dictionary(
                 localized.map { ($0.id, $0) },
                 uniquingKeysWith: { first, _ in first }
