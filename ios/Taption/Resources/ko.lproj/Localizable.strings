@@ -1006,6 +1006,10 @@
 "The LumaFusion package does not contain a project archive." = "LumaFusion 패키지에 프로젝트 아카이브가 없습니다.";
 "derived_projectphotolibraryidentifierpolicy_56_56169eb4" = "{value1}.{value2}";
 "{value1}.{value2}" = "{value1}.{value2}";
+"derived_taptionfcpxmlprojectsavejournal_408_21f7ed6a" = "프로젝트 저장 저널을 기록할 수 없습니다({value1}).";
+"Could not write the project save journal ({value1})." = "프로젝트 저장 저널을 기록할 수 없습니다({value1}).";
+"derived_taptionfcpxmlprojectsavejournal_410_348c9405" = "중단된 프로젝트 저장을 복구할 수 없습니다({value1}).";
+"Could not recover an interrupted project save ({value1})." = "중단된 프로젝트 저장을 복구할 수 없습니다({value1}).";
 "derived_taptionfcpxmlprojectwriter_457_067fae06" = "Taption 프로젝트 저장에 실패했습니다({value1}). 롤백도 실패했습니다({value2}).";
 "Taption project save failed ({value1}); rollback also failed ({value2})." = "Taption 프로젝트 저장에 실패했습니다({value1}). 롤백도 실패했습니다({value2}).";
 "derived_taptionfcpxmlprojectwriter_510_97b14ce8" = "Taption FCPXML 에셋 매니페스트가 올바르지 않습니다.";
@@ -1176,6 +1180,10 @@
 "LumaFusion Tools" = "LumaFusion 도구";
 "projectAssetStateResetMessage" = "프로젝트 에셋이 오래되어 영상 타임라인 기준으로 열었습니다. 저장하면 갱신됩니다";
 "Project assets were out of date — opened from the video timeline; saving refreshes them" = "프로젝트 에셋이 오래되어 영상 타임라인 기준으로 열었습니다. 저장하면 갱신됩니다";
+"projectSaveRecoveredRolledBackMessage" = "직전 저장이 중단되어 이전에 저장한 버전으로 되돌렸습니다";
+"The last save was interrupted — the previous saved version was restored" = "직전 저장이 중단되어 이전에 저장한 버전으로 되돌렸습니다";
+"projectSaveRecoveredForwardCommittedMessage" = "직전 저장이 중단되었으나 완료 처리했습니다";
+"The last save was interrupted and has been completed" = "직전 저장이 중단되었으나 완료 처리했습니다";
 "projectBrowserDeleteFailedMessage" = "프로젝트 삭제에 실패했습니다.";
 "Project delete failed." = "프로젝트 삭제에 실패했습니다.";
 "projectBrowserDeleteTitle" = "삭제";

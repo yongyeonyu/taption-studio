@@ -195,6 +195,46 @@ extension ContentViewModel {
         // the canonical FCPXML spine with reset app-only state, exactly like
         // a manifest-less import, and say so. The next full save rewrites the
         // manifest, so the project heals itself.
+        // A save that was killed mid-flight leaves a mixed generation on disk:
+        // some canonical files from the new save, some from the previous one.
+        // Decide between finishing it and undoing it BEFORE the hash validation
+        // below, so that validation sees one coherent generation instead of
+        // reporting a mismatch that silently resets app-only state.
+        //
+        // One hook is enough. A mixed generation always fails the manifest hash
+        // check, and the validated-frame-sidecar fast path above is fail-closed
+        // on exactly that condition, so every entry point — direct open, recent
+        // project, import — funnels into this function before it trusts the
+        // asset tree. Hooks in the fast path or in the recent-project resolver
+        // would be unreachable code.
+        let saveRecovery: TaptionFCPXMLProjectSaveRecovery
+        do {
+            saveRecovery = try TaptionFCPXMLProjectSaveJournal.recoverIfNeeded(for: url)
+        } catch {
+            saveRecovery = .notNeeded
+            logAutomation(
+                "fcpxml_project_save_recovery",
+                fields: [
+                    "filename": .string(AutomationLogger.pathTail(url)),
+                    "status": .string("failed"),
+                    "error": .string(error.localizedDescription)
+                ]
+            )
+        }
+        switch saveRecovery {
+        case .notNeeded:
+            break
+        case .forwardCommitted, .rolledBack:
+            logAutomation(
+                "fcpxml_project_save_recovery",
+                fields: [
+                    "filename": .string(AutomationLogger.pathTail(url)),
+                    "status": .string(saveRecovery.automationStatus),
+                    "generation": .string(saveRecovery.generationID ?? "")
+                ]
+            )
+        }
+
         var assetState: TaptionFCPXMLProjectAssetState?
         var projectUserSettings: TaptionProjectUserSettingsAsset?
         var subtitleMetadata: SubtitleMetadataSidecar?
@@ -354,6 +394,17 @@ extension ContentViewModel {
             context: projectOpenTraceContext,
             fields: ["fast_path": .bool(false)]
         )
+        // The load path publishes its own status message, so the recovery notice
+        // has to be set last to survive. Someone whose interrupted save was
+        // undone needs to know the project is one save older than they left it.
+        switch saveRecovery {
+        case .notNeeded:
+            break
+        case .forwardCommitted:
+            statusMessage = AppUIStrings.projectSaveRecoveredForwardCommittedMessage
+        case .rolledBack:
+            statusMessage = AppUIStrings.projectSaveRecoveredRolledBackMessage
+        }
         return true
     }
 

@@ -1447,6 +1447,12 @@ enum AppUIStrings {
     static let projectAssetStateResetMessage =
         "Project assets were out of date — opened from the video timeline; saving refreshes them"
 
+    static let projectSaveRecoveredRolledBackMessage =
+        "The last save was interrupted — the previous saved version was restored"
+
+    static let projectSaveRecoveredForwardCommittedMessage =
+        "The last save was interrupted and has been completed"
+
     static func projectFinalTrackSavedMessage(_ filename: String) -> String {
         "Project final.srt saved: \(filename)"
     }

@@ -7,6 +7,7 @@ import Testing
 
 private final class SubtitleBackupWriteFailingFileManager: FileManager, @unchecked Sendable {
     let blockedBackupURL: URL
+    private var didBlock = false
 
     init(blockedBackupURL: URL) {
         self.blockedBackupURL = blockedBackupURL
@@ -20,7 +21,14 @@ private final class SubtitleBackupWriteFailingFileManager: FileManager, @uncheck
     ) throws -> [URL] {
         // The rollback snapshot has already been captured. A directory at the
         // backup destination makes the subsequent atomic file write fail.
-        try createDirectory(at: blockedBackupURL, withIntermediateDirectories: true)
+        //
+        // One shot, not every listing: the save journal also enumerates its own
+        // directory for pruning, and a double that blocks on every enumeration
+        // would plant the directory far earlier than this test intends.
+        if !didBlock {
+            didBlock = true
+            try createDirectory(at: blockedBackupURL, withIntermediateDirectories: true)
+        }
         return try super.contentsOfDirectory(at: url, includingPropertiesForKeys: keys, options: mask)
     }
 }
@@ -64,6 +72,18 @@ struct TaptionFCPXMLProjectWriterTests {
         #expect(try urls.map { try Data(contentsOf: $0) } == before)
         #expect(try TaptionFCPXMLProjectAssetsReader.validatedState(for: projectURL) != nil)
         #expect(!FileManager.default.fileExists(atPath: backupURL.path))
+        // The in-process rollback already restored the previous generation, so
+        // the journal has nothing left to repair and must retire itself. A
+        // leftover intent would make the next open undo a save that did not
+        // happen.
+        #expect(
+            !FileManager.default.fileExists(
+                atPath: TaptionFCPXMLProjectSaveJournal.intentURL(for: projectURL).path
+            )
+        )
+        #expect(
+            try TaptionFCPXMLProjectSaveJournal.recoverIfNeeded(for: projectURL) == .notNeeded
+        )
     }
 
     @Test func writesFcpxmlSidecarAndSrtThatRoundTrip() throws {
@@ -747,5 +767,287 @@ struct TaptionFCPXMLProjectWriterTests {
                 .appendingPathComponent("Rollback.backup.srt")
                 .path
         ))
+    }
+}
+
+/// Save-journal crash recovery.
+///
+/// The canonical project is nine files written in sequence, each published
+/// atomically on its own. A process kill between two writes therefore leaves a
+/// mixed generation that the reader can only reject, which used to reset
+/// app-only state silently. A real kill cannot be observed from inside the
+/// process, so these tests drive the journal directly and reconstruct the exact
+/// on-disk states a kill leaves behind.
+struct TaptionFCPXMLProjectSaveJournalTests {
+    private let video = FinalCutProjectExportVideo(
+        fileURL: URL(fileURLWithPath: "/tmp/journal-source.mov"),
+        displayName: "journal-source.mov",
+        duration: 2,
+        fps: 30,
+        width: 1920,
+        height: 1080
+    )
+
+    private func makeRootDirectory() throws -> URL {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SaveJournal-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: directory,
+            withIntermediateDirectories: true
+        )
+        return directory
+    }
+
+    private func save(_ projectURL: URL, text: String) throws {
+        _ = try TaptionFCPXMLProjectWriter().write(
+            to: projectURL,
+            video: video,
+            subtitles: [SubtitleSegment(index: 1, start: 0, end: 1, text: text)],
+            clips: [],
+            environment: .empty,
+            styleSettings: .desktopDefault
+        )
+    }
+
+    /// Nil for a target the save has not published yet, so a restored generation
+    /// can be compared including the files that must be absent.
+    private func canonicalBytes(of projectURL: URL) throws -> [Data?] {
+        try TaptionFCPXMLProjectWriter.saveGenerationTargets(for: projectURL).map { target in
+            FileManager.default.fileExists(atPath: target.url.path)
+                ? try Data(contentsOf: target.url)
+                : nil
+        }
+    }
+
+    private func writeCanonicalBytes(_ bytes: [Data?], of projectURL: URL) throws {
+        let targets = TaptionFCPXMLProjectWriter.saveGenerationTargets(for: projectURL)
+        for (target, data) in zip(targets, bytes) {
+            if let data {
+                try data.write(to: target.url, options: .atomic)
+            } else if FileManager.default.fileExists(atPath: target.url.path) {
+                try FileManager.default.removeItem(at: target.url)
+            }
+        }
+    }
+
+    private func generationDirectories(of projectURL: URL) throws -> [URL] {
+        let journalDirectory = TaptionFCPXMLProjectSaveJournal.directoryURL(for: projectURL)
+        guard FileManager.default.fileExists(atPath: journalDirectory.path) else { return [] }
+        let entries = try FileManager.default.contentsOfDirectory(
+            at: journalDirectory,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: []
+        )
+        return entries.filter {
+            (try? $0.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
+        }
+    }
+
+    @Test func recoveryIsNoOpWithoutJournal() throws {
+        let root = try makeRootDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let projectURL = root.appendingPathComponent("Project.fcpxml")
+        try save(projectURL, text: "First")
+
+        // A completed save keeps its generation copies for inspection but
+        // retires the intent, so there is nothing left to decide.
+        #expect(!FileManager.default.fileExists(
+            atPath: TaptionFCPXMLProjectSaveJournal.intentURL(for: projectURL).path
+        ))
+        #expect(!FileManager.default.fileExists(
+            atPath: TaptionFCPXMLProjectSaveJournal.committedURL(for: projectURL).path
+        ))
+        let before = try canonicalBytes(of: projectURL)
+        #expect(
+            try TaptionFCPXMLProjectSaveJournal.recoverIfNeeded(for: projectURL) == .notNeeded
+        )
+        #expect(try canonicalBytes(of: projectURL) == before)
+    }
+
+    @Test func journalRetainsAtMostTwoGenerations() throws {
+        let root = try makeRootDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let projectURL = root.appendingPathComponent("Project.fcpxml")
+        try save(projectURL, text: "One")
+        try save(projectURL, text: "Two")
+        try save(projectURL, text: "Three")
+        #expect(try generationDirectories(of: projectURL).count == 2)
+    }
+
+    @Test func forceKillMidSaveRestoresPreviousGeneration() throws {
+        let root = try makeRootDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let projectURL = root.appendingPathComponent("Project.fcpxml")
+        try save(projectURL, text: "Before")
+        let before = try canonicalBytes(of: projectURL)
+
+        // The kill lands after the intent was written and after two canonical
+        // files were published, and before the rest.
+        _ = try TaptionFCPXMLProjectSaveJournal.begin(
+            fcpxmlURL: projectURL,
+            targets: TaptionFCPXMLProjectWriter.saveGenerationTargets(for: projectURL),
+            avatarDirectoryName: nil,
+            startedAt: Date()
+        )
+        try Data("torn-write".utf8).write(
+            to: TaptionFCPXMLProjectWriter.srtSidecarURL(for: projectURL)
+        )
+        try Data("torn-write".utf8).write(
+            to: TaptionFCPXMLProjectWriter.sidecarURL(for: projectURL)
+        )
+
+        let recovery = try TaptionFCPXMLProjectSaveJournal.recoverIfNeeded(for: projectURL)
+        #expect(recovery.automationStatus == "rolled_back")
+        #expect(try canonicalBytes(of: projectURL) == before)
+        #expect(try TaptionFCPXMLProjectAssetsReader.validatedState(for: projectURL) != nil)
+        #expect(!FileManager.default.fileExists(
+            atPath: TaptionFCPXMLProjectSaveJournal.intentURL(for: projectURL).path
+        ))
+    }
+
+    @Test func forceKillAfterCommitMarkerForwardCommits() throws {
+        let root = try makeRootDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let projectURL = root.appendingPathComponent("Project.fcpxml")
+        try save(projectURL, text: "First")
+        let firstGeneration = try canonicalBytes(of: projectURL)
+        try save(projectURL, text: "Second")
+        let secondGeneration = try canonicalBytes(of: projectURL)
+        #expect(secondGeneration != firstGeneration)
+
+        // Put the project back to the first generation, then publish the second
+        // generation's bytes with no commit marker: complete, valid bytes that
+        // the save never claimed to have finished.
+        try writeCanonicalBytes(firstGeneration, of: projectURL)
+        let targets = TaptionFCPXMLProjectWriter.saveGenerationTargets(for: projectURL)
+        _ = try TaptionFCPXMLProjectSaveJournal.begin(
+            fcpxmlURL: projectURL,
+            targets: targets,
+            avatarDirectoryName: nil,
+            startedAt: Date()
+        )
+        try writeCanonicalBytes(secondGeneration, of: projectURL)
+        #expect(try TaptionFCPXMLProjectAssetsReader.validatedState(for: projectURL) != nil)
+
+        let withoutMarker = try TaptionFCPXMLProjectSaveJournal.recoverIfNeeded(for: projectURL)
+        #expect(withoutMarker.automationStatus == "rolled_back")
+        #expect(try canonicalBytes(of: projectURL) == firstGeneration)
+
+        // Same window, but the commit marker reached the disk. The new
+        // generation is now the project, and discarding it would lose a save
+        // that completed.
+        let session = try TaptionFCPXMLProjectSaveJournal.begin(
+            fcpxmlURL: projectURL,
+            targets: targets,
+            avatarDirectoryName: nil,
+            startedAt: Date()
+        )
+        try writeCanonicalBytes(secondGeneration, of: projectURL)
+        try session.commit()
+        let withMarker = try TaptionFCPXMLProjectSaveJournal.recoverIfNeeded(for: projectURL)
+        #expect(withMarker.automationStatus == "forward_committed")
+        #expect(try canonicalBytes(of: projectURL) == secondGeneration)
+        #expect(try TaptionFCPXMLProjectAssetsReader.validatedState(for: projectURL) != nil)
+    }
+
+    @Test func stagedAvatarDirectoryRestoredOnRecovery() throws {
+        let root = try makeRootDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let projectURL = root.appendingPathComponent("Project.fcpxml")
+        try save(projectURL, text: "First")
+
+        let avatarURL = SpeakerAvatarProjectAssetStore.directoryURL(projectURL: projectURL)
+        try FileManager.default.createDirectory(
+            at: avatarURL,
+            withIntermediateDirectories: true
+        )
+        let packURL = avatarURL.appendingPathComponent("pack.json")
+        let previousPack = Data("previous-avatar".utf8)
+        try previousPack.write(to: packURL)
+
+        let session = try TaptionFCPXMLProjectSaveJournal.begin(
+            fcpxmlURL: projectURL,
+            targets: TaptionFCPXMLProjectWriter.saveGenerationTargets(for: projectURL),
+            avatarDirectoryName: SpeakerAvatarProjectAssetStore.directoryName,
+            startedAt: Date()
+        )
+
+        // The avatar install replaces the destination in place, so the live
+        // directory has to move aside first or the rollback would have nothing
+        // to put back.
+        try session.suspendAvatar()
+        #expect(!FileManager.default.fileExists(atPath: packURL.path))
+        try FileManager.default.createDirectory(
+            at: avatarURL,
+            withIntermediateDirectories: true
+        )
+        try Data("staged-avatar".utf8).write(to: packURL)
+
+        try session.rollback()
+        #expect(try Data(contentsOf: packURL) == previousPack)
+    }
+
+    @Test func recoveryRemovesAvatarDirectoryTheSaveCreated() throws {
+        let root = try makeRootDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let projectURL = root.appendingPathComponent("Project.fcpxml")
+        try save(projectURL, text: "First")
+
+        let avatarURL = SpeakerAvatarProjectAssetStore.directoryURL(projectURL: projectURL)
+        #expect(!FileManager.default.fileExists(atPath: avatarURL.path))
+
+        let session = try TaptionFCPXMLProjectSaveJournal.begin(
+            fcpxmlURL: projectURL,
+            targets: TaptionFCPXMLProjectWriter.saveGenerationTargets(for: projectURL),
+            avatarDirectoryName: SpeakerAvatarProjectAssetStore.directoryName,
+            startedAt: Date()
+        )
+        try session.suspendAvatar()
+        try FileManager.default.createDirectory(
+            at: avatarURL,
+            withIntermediateDirectories: true
+        )
+        try Data("staged-avatar".utf8).write(
+            to: avatarURL.appendingPathComponent("pack.json")
+        )
+
+        // A rollback must not leave behind an avatar directory this save
+        // invented, because the manifest has no entry for it either.
+        try session.rollback()
+        #expect(!FileManager.default.fileExists(atPath: avatarURL.path))
+    }
+
+    @Test func journalDoesNotAlterCanonicalFileSetOrManifest() throws {
+        let root = try makeRootDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let projectURL = root.appendingPathComponent("Project.fcpxml")
+        try save(projectURL, text: "First")
+
+        // The journal is bookkeeping, not an asset. It has to live inside the
+        // assets directory so it travels with the project, and it must never
+        // become a manifest entry or a tenth generation target.
+        let assetsURL = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: projectURL)
+        let journalURL = TaptionFCPXMLProjectSaveJournal.directoryURL(for: projectURL)
+        #expect(journalURL.path.hasPrefix(assetsURL.path + "/"))
+
+        let targets = TaptionFCPXMLProjectWriter.saveGenerationTargets(for: projectURL)
+        #expect(targets.count == 9)
+        #expect(!targets.contains { $0.relativePath.contains(".save-journal") })
+
+        let manifest = try JSONDecoder().decode(
+            TaptionProjectAssetManifest.self,
+            from: Data(contentsOf: TaptionFCPXMLProjectWriter.manifestURL(for: projectURL))
+        )
+        let targetPaths = Set(targets.map(\.relativePath))
+        #expect(manifest.entries.allSatisfy { targetPaths.contains($0.relativePath) })
+        #expect(manifest.entries.allSatisfy { !$0.relativePath.contains(".save-journal") })
+        #expect(manifest.entries.map(\.role).contains("canonical_fcpxml"))
+
+        // Recovery on a clean project must not touch a single canonical byte.
+        let before = try canonicalBytes(of: projectURL)
+        #expect(
+            try TaptionFCPXMLProjectSaveJournal.recoverIfNeeded(for: projectURL) == .notNeeded
+        )
+        #expect(try canonicalBytes(of: projectURL) == before)
     }
 }

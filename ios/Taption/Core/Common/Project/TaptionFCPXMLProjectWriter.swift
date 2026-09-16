@@ -158,6 +158,66 @@ nonisolated struct TaptionFCPXMLProjectWriter {
         assetsDirectoryURL(for: fcpxmlURL).appendingPathComponent("manifest.json")
     }
 
+    /// The canonical files one save generation publishes, in write order.
+    ///
+    /// This is the single source of truth for both recovery layers: the in-memory
+    /// rollback snapshots and the on-disk save journal both snapshot exactly this
+    /// set. Adding a canonical file here is what makes it recoverable.
+    nonisolated static func saveGenerationTargets(
+        for fcpxmlURL: URL
+    ) -> [TaptionFCPXMLProjectSaveJournal.Target] {
+        let srtURL = srtSidecarURL(for: fcpxmlURL)
+        let subtitleBackupURL = fixedSubtitleBackupURL(for: srtURL)
+        return [
+            TaptionFCPXMLProjectSaveJournal.Target(
+                url: fcpxmlURL,
+                relativePath: "../\(fcpxmlURL.lastPathComponent)",
+                role: "canonical_fcpxml"
+            ),
+            TaptionFCPXMLProjectSaveJournal.Target(
+                url: srtURL,
+                relativePath: srtURL.lastPathComponent,
+                role: "canonical_srt"
+            ),
+            TaptionFCPXMLProjectSaveJournal.Target(
+                url: sidecarURL(for: fcpxmlURL),
+                relativePath: sidecarURL(for: fcpxmlURL).lastPathComponent,
+                role: "taption_project_state"
+            ),
+            TaptionFCPXMLProjectSaveJournal.Target(
+                url: projectUserSettingsURL(for: fcpxmlURL),
+                relativePath: projectUserSettingsURL(for: fcpxmlURL).lastPathComponent,
+                role: "project_user_settings"
+            ),
+            TaptionFCPXMLProjectSaveJournal.Target(
+                url: subtitleMetadataSidecarURL(for: fcpxmlURL),
+                relativePath: subtitleMetadataSidecarURL(for: fcpxmlURL).lastPathComponent,
+                role: "subtitle_metadata"
+            ),
+            TaptionFCPXMLProjectSaveJournal.Target(
+                url: speechTimelineAnalysisURL(for: fcpxmlURL),
+                relativePath: speechTimelineAnalysisURL(for: fcpxmlURL).lastPathComponent,
+                role: "speech_timeline_analysis"
+            ),
+            TaptionFCPXMLProjectSaveJournal.Target(
+                url: SubtitleTranslationTrackStore.fileURL(for: fcpxmlURL),
+                relativePath: SubtitleTranslationTrackStore.fileURL(for: fcpxmlURL)
+                    .lastPathComponent,
+                role: "subtitle_translation_tracks"
+            ),
+            TaptionFCPXMLProjectSaveJournal.Target(
+                url: manifestURL(for: fcpxmlURL),
+                relativePath: manifestURL(for: fcpxmlURL).lastPathComponent,
+                role: "manifest"
+            ),
+            TaptionFCPXMLProjectSaveJournal.Target(
+                url: subtitleBackupURL,
+                relativePath: subtitleBackupURL.lastPathComponent,
+                role: "subtitle_backup"
+            )
+        ]
+    }
+
     nonisolated func write(
         snapshot: TaptionFCPXMLProjectSaveSnapshot
     ) throws -> TaptionFCPXMLProjectSaveResult {
@@ -229,24 +289,40 @@ nonisolated struct TaptionFCPXMLProjectWriter {
         let speechTimelineAnalysisURL = Self.speechTimelineAnalysisURL(for: fcpxmlURL)
         let subtitleTranslationURL = SubtitleTranslationTrackStore.fileURL(for: fcpxmlURL)
         let manifestURL = Self.manifestURL(for: fcpxmlURL)
+        // One list, two layers. `rollbackSnapshots` is the in-process layer that
+        // dies with the process; the journal is the on-disk layer that survives a
+        // kill mid-save and makes the next open decidable. Sharing the list keeps
+        // the two from drifting apart.
+        let generationTargets = Self.saveGenerationTargets(for: fcpxmlURL)
         let rollbackSnapshots: [TaptionFCPXMLProjectFileSnapshot]
         do {
-            rollbackSnapshots = try [
-                fcpxmlURL,
-                srtURL,
-                sidecar,
-                projectUserSettingsURL,
-                subtitleMetadataURL,
-                speechTimelineAnalysisURL,
-                subtitleTranslationURL,
-                manifestURL,
-                Self.fixedSubtitleBackupURL(for: srtURL)
-            ].map {
+            rollbackSnapshots = try generationTargets.map {
                 try TaptionFCPXMLProjectFileSnapshot.capture(
-                    url: $0,
+                    url: $0.url,
                     fileManager: fileManager
                 )
             }
+        } catch {
+            if let stagedSpeakerAvatarAssets {
+                SpeakerAvatarProjectAssetStore.discard(
+                    stagedSpeakerAvatarAssets,
+                    fileManager: fileManager
+                )
+            }
+            throw error
+        }
+
+        let journal: TaptionFCPXMLProjectSaveJournalSession
+        do {
+            journal = try TaptionFCPXMLProjectSaveJournal.begin(
+                fcpxmlURL: fcpxmlURL,
+                targets: generationTargets,
+                avatarDirectoryName: stagedSpeakerAvatarAssets == nil
+                    ? nil
+                    : SpeakerAvatarProjectAssetStore.directoryName,
+                startedAt: now,
+                fileManager: fileManager
+            )
         } catch {
             if let stagedSpeakerAvatarAssets {
                 SpeakerAvatarProjectAssetStore.discard(
@@ -466,11 +542,19 @@ nonisolated struct TaptionFCPXMLProjectWriter {
                 clipCount: clips.count
             )
             if let stagedSpeakerAvatarAssets {
+                // The manifest lists avatar files, so the install has to finish
+                // before the commit marker: committing earlier would let a kill
+                // between the two publish a generation whose avatars are gone.
+                // The live directory is moved aside first because the install
+                // replaces the destination in place.
+                try journal.suspendAvatar(fileManager: fileManager)
                 try SpeakerAvatarProjectAssetStore.commit(
                     stagedSpeakerAvatarAssets,
                     fileManager: fileManager
                 )
             }
+            try journal.commit(fileManager: fileManager)
+            journal.finishCleanup(fileManager: fileManager)
             return result
         } catch {
             let originalError = error
@@ -481,15 +565,20 @@ nonisolated struct TaptionFCPXMLProjectWriter {
                 )
             }
             do {
+                try journal.restoreSuspendedAvatar(fileManager: fileManager)
                 for snapshot in rollbackSnapshots.reversed() {
                     try snapshot.restore(fileManager: fileManager)
                 }
             } catch {
+                // The journal stays on disk on purpose: the next open retries the
+                // rollback from `previous/`, which is the only copy of the
+                // pre-save generation that outlives this process.
                 throw TaptionFCPXMLProjectWriteTransactionError.rollbackFailed(
                     original: originalError.localizedDescription,
                     rollback: error.localizedDescription
                 )
             }
+            journal.finishCleanup(fileManager: fileManager)
             throw originalError
         }
     }

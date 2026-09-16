@@ -152,6 +152,14 @@ measurement contract. The app-wide publication order is defined in
   supplies the existing asset writer. Focused proof: `NLESourceSubtitleRecognitionSchedulerTests`.
 - Canonical project writer:
   `Core/Common/Project/TaptionFCPXMLProjectWriter.swift`
+- Save-generation crash recovery:
+  `Core/Common/Project/TaptionFCPXMLProjectSaveJournal.swift` owns the
+  write-ahead journal that makes a generation killed mid-save decidable, and
+  `TaptionFCPXMLProjectWriter.saveGenerationTargets(for:)` is the single list of
+  canonical files both recovery layers snapshot;
+  `ContentViewModel+FCPXMLProjectOpen.swift` runs the recovery before asset hash
+  validation so the reader never sees a mixed generation. Focused proof:
+  `TaptionFCPXMLProjectSaveJournalTests`.
 - Managed-project listing:
   `Core/Common/Project/LocalAISSProjectStore.swift`
 - Imported AISS final-track save:

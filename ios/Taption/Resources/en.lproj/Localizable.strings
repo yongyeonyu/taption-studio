@@ -1134,6 +1134,10 @@
 "The LumaFusion package does not contain a project archive." = "The LumaFusion package does not contain a project archive.";
 "derived_projectphotolibraryidentifierpolicy_56_56169eb4" = "{value1}.{value2}";
 "{value1}.{value2}" = "{value1}.{value2}";
+"derived_taptionfcpxmlprojectsavejournal_408_21f7ed6a" = "Could not write the project save journal ({value1}).";
+"Could not write the project save journal ({value1})." = "Could not write the project save journal ({value1}).";
+"derived_taptionfcpxmlprojectsavejournal_410_348c9405" = "Could not recover an interrupted project save ({value1}).";
+"Could not recover an interrupted project save ({value1})." = "Could not recover an interrupted project save ({value1}).";
 "derived_taptionfcpxmlprojectwriter_457_067fae06" = "Taption project save failed ({value1}); rollback also failed ({value2}).";
 "Taption project save failed ({value1}); rollback also failed ({value2})." = "Taption project save failed ({value1}); rollback also failed ({value2}).";
 "derived_taptionfcpxmlprojectwriter_510_97b14ce8" = "Invalid Taption FCPXML asset manifest.";
@@ -1304,6 +1308,10 @@
 "LumaFusion Tools" = "LumaFusion Tools";
 "projectAssetStateResetMessage" = "Project assets were out of date — opened from the video timeline; saving refreshes them";
 "Project assets were out of date — opened from the video timeline; saving refreshes them" = "Project assets were out of date — opened from the video timeline; saving refreshes them";
+"projectSaveRecoveredRolledBackMessage" = "The last save was interrupted — the previous saved version was restored";
+"The last save was interrupted — the previous saved version was restored" = "The last save was interrupted — the previous saved version was restored";
+"projectSaveRecoveredForwardCommittedMessage" = "The last save was interrupted and has been completed";
+"The last save was interrupted and has been completed" = "The last save was interrupted and has been completed";
 "projectBrowserDeleteFailedMessage" = "Project delete failed.";
 "Project delete failed." = "Project delete failed.";
 "projectBrowserDeleteTitle" = "Delete";
