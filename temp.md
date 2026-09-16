@@ -178,10 +178,10 @@ CLP907K005 변경 허용 목록에 포함합니다.
 
 #### F. 이번 릴리스 운영 게이트
 
-- 현재 마지막 배포 빌드는 **00.02.12 (214)** 이며, TestFlight 중복을 피하려면 다음 build **215**로 올려야 한다.
-- `temp.md` 갱신 및 코드 변경 커밋 후 `main` push가 필요하다.
+- 마지막 성공적으로 배포된 빌드는 **00.02.12 (214)**이며, 이번 릴리스 후보는 중복을 피하기 위해 **00.02.13 (215)**로 절단했다.
+- 이번 후보의 version agreement와 release-note contract는 통과했고, candidate-cut 커밋 후 `main` push를 수행한다.
 - push 이후 build 215 archive → app-store export → App Store Connect API/altool 업로드 → processing/VALID 확인 → Internal TestFlight group 연동을 수행한다.
-- 현재 로컬에는 App Store Connect key 파일 `~/.appstoreconnect/private_keys/AuthKey_AGB82JKGT3.p8`가 있으나 `ASC_API_ISSUER`/`ASC_API_KEY` 환경값이 없어 업로드 인증 정보가 아직 완전하지 않다. key ID는 파일명으로 확인 가능하지만 issuer UUID는 추정하지 않는다.
+- 현재 로컬에는 App Store Connect key 파일 `~/.appstoreconnect/private_keys/AuthKey_AGB82JKGT3.p8`가 있으나 `ASC_API_ISSUER` 환경값이 없어 업로드 인증 정보가 아직 완전하지 않다. key ID는 `AGB82JKGT3`로 확인되지만 issuer UUID는 추정하지 않는다.
 
 ### 정리 원칙
 
