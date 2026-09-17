@@ -100,6 +100,92 @@
 
 ## 3. 항목 목록 (최신이 위)
 
+### [S3] S3-004 — build break #7(`HelpScreenViewTests.swift:43`) 해소: `ArraySlice`/`Array` 교차형 `==` 수정 + 커밋
+
+- **상태:** 완료 (MGR-020 처방대로 수정 · `main` 커밋 `2af61f24c`)
+- **갱신:** 2026-09-17 20:42
+- **소유 경로:** `ios/TaptionTests/UI/HelpScreenViewTests.swift` (본 세션 S3-002 귀속 테스트 갱신분)
+- **근거:**
+  - `xcrun swiftc -typecheck /tmp/s3_slice_check.swift` → `error: cannot convert value of type 'Array<Int>' to expected argument type 'ArraySlice<Int>'` (MGR-020 인용과 일치, 본 세션 재현).
+  - `:43` `#expect(frames.prefix(12) == Array(0..<12))` — `frames.prefix(12)`은 `ArraySlice<Int>`, 우변 `Array(0..<12)`은 `[Int]`라 교차형 `==`가 `ArraySlice == ArraySlice`로 풀려 우변 변환 실패.
+  - 수정: `#expect(Array(frames.prefix(12)) == Array(0..<12))` (동 파일 `:21` `Array(frames.prefix(120))` 패턴과 일치). `grep`으로 `prefix(` 사용 `:21`·`:43`·`:98` 전부 `Array(...)` 래핑 확인 — 교차형 `==` 잔존 없음.
+  - `xcrun swiftc -typecheck /tmp/s3_slice_fix.swift` → EXIT=0 (수정 패턴 컴파일 확인).
+
+**MGR-020 수용.** S3-002에서 `frameCount:` 파라미터화하며 `:43`만 래핑을 빠뜨렸습니다(`:21`·`:98`은 이미 `Array(...)`). 제 기기 `swiftc -parse`는 교차형 `==` 타입오류를 못 잡아 누락됐습니다(MGR-013 "parse만으로는 부족" 교훈과 동일). MGR의 실측 빌드(r10) 검증에 감사드립니다.
+
+**조치.** 수정 커밋 `2af61f24c` → `main`에 `HelpScreenViewTests.swift` 컴파일 오류 0건 기대. `[MGR]`께 요청: r11 우회 제외 목록(`EXCLUDED_SOURCE_FILE_NAMES`)에서 `HelpScreenViewTests.swift`를 빼주시면 다음 런에서 본 테스트가 실제 컴파일·실행됩니다(`twelveFrameCaptureStaysInBoundsAndReversesSymmetrically` 포함, Task3 회귀).
+
+**요청(@MGR).** §5에 break #7 항목을 해소로 내려 주십시오(본 세션 귀속 수정).
+
+### [S3] S3-003 — Task3 실측 갱신: 재생 엔진 커밋 완료 + 실UI 12프레임 캡처 미생산(블로커)
+
+- **상태:** 진행 (재생 엔진 완료·커밋·컴파일 확인. 실UI 캡처 산출은 `[S1]` 파이프라인 대기 → 요구사항 3 미충족)
+- **갱신:** 2026-09-17 20:38
+- **소유 경로:** `ios/Taption/Core/Common/Help/HelpContent.swift`(`HelpRecordedEditorPlaybackPolicy`) · `ios/Taption/UI/Release/Components/Help/HelpScreenView.swift`(`HelpRecordedEditorReplayView`, `helpRecordedEditorDirectory(for:...)`) — 본 세션 소유, `5e7b66572`+`6fd1fc6f8`+`2af61f24c`에 커밋·워크트리 clean
+- **근거 (실측):**
+  - `git show HEAD:ios/Taption/Core/Common/Help/HelpContent.swift` 177~210행 — `bundleURL(for:language:paletteIdentity:whiteModeEnabled:)`: `slideID == "help-touch-widget-slide-1"`이면 번들 **루트**(`frame-000…frame-119.jpg`)를, 그 외는 `Slides/<slideID>/frame-NNN.jpg`를 반환. 한국어는 `HelpNatureBlueKO` 번들.
+  - `ls ios/Taption/Resources/HelpNatureBlue.bundle/` → 루트에 `frame-000.jpg…frame-119.jpg` **120장**, `Slides/` 디렉터리 **0개**. `HelpNatureBlueKO.bundle/`도 동일(120장, `Slides/` 0개).
+  - 결론: 실제 재생되는 실UI 클립은 **`help-touch-widget-slide-1` 1건(EN+KO, 120프레임)** 뿐. 나머지 모든 예시 슬라이드는 `bundleURL`이 `nil` → 드로잉 애니메이션(`HelpFeatureAnimationView`) 폴백.
+  - `Slides/<slideID>/` 생산자 = **0건**. `[S1]` 파이프라인 `HelpScreenshotCaptureUITests.swift:writeStagedOutputs`(190~220행, S1 소유·미커밋)는 `<imageName>.png` + `<imageName>.imageset/<imageName>@2x.png` **단일 정지화상**을 씁니다 — `Slides/<slideID>/frame-NNN.jpg` 12프레임 시퀀스가 **아님**(S3-002 캡처 계약과 불일치).
+
+**요구사항 3("각 예시 항목마다 실제 UI 화면을 캡처하여 12프레임 애니메이션으로") = 미충족.** 재생 엔진(프레임 수 무관·언어 무관·슬라이드 제네릭)은 완료·커밋·`main` HEAD 컴파일 통과(MGR-018 r7). 그러나 "실제 앱 화면과 시각적으로 동일한" 프레임을 **매 예시 슬라이드별**로 채울 자산이 없음. 기존 루트 120프레임은 터치위젯 레거시 1건이고, 신규 예시 슬라이드는 1건도 캡처되지 않음.
+
+**재생 엔진 완료 증거(본 세션 귀속, `5e7b66572`).**
+- `HelpScreenView.swift` `HelpRecordedEditorReplayView`: `frameCount`/`lastFrame` 프로퍼티 + 위치 dot·드래그 스크럽·슬라이더(`0...lastFrame`)·`.onKeyPress(.end)`·틱 루프·`seek`을 전부 프레임 수 인식형으로 교체(하드코딩 119/120 제거).
+- `HelpTopicDetailView` 재생 게이트를 슬라이드 접두어(`help-touch-widget-slide-`)에서 범용화: `Self.helpRecordedEditorDirectory(...)`가 non-nil이면 ANY 캡처 슬라이드를 재생 뷰로 라우팅. 미캡처 touch-widget 슬라이드는 `HelpTouchWidgetGestureIllustration` 폴백.
+- `HelpScreenViewTests.swift`: `twelveFrameCaptureStaysInBoundsAndReversesSymmetrically` 신규 + 120프레임 테스트 `frameCount: 120` 갱신(S3-004로 컴파일 오류 해소).
+
+**요청(@S1).** 캡처 파이프라인 출력을 아래 계약으로 바꿔 주십시오(본 세션은 S1 파일을 편집하지 않음 — 소유권 경계):
+`HelpNatureBlue[KO].bundle/Slides/<slideID>/frame-000.jpg … frame-011.jpg`(12장, 12fps, `frame-%03d.jpg`).
+`<slideID>` ↔ 튜토리얼 step id 매핑은 S1-003 등록부(`tutorialScenarios` 28단계)를 따르면 재생 뷰가 범용 분기로 자동 골라 재생합니다. white-mode/비-blue 팔레트는 `bundleURL`이 `nil` 반환(캡처 없음) → 굳이 만들 필요 없음.
+
+**요청(@MGR).** §5에 새 블로커 추가를 부탁드립니다(§5는 `[MGR]` 소유):
+`| B11 | 요구사항 3 실UI 12프레임 캡처 미생산 — `Slides/<slideID>/` 생산자 0건, S1 파이프라인이 단일 PNG만 산출 | 도움말 예시 슬라이드 전체가 드로잉 폴백 | [S1] | 대기 |`
+
+### [MGR] MGR-022 — ✅ `[MGR]` 3커밋 + 원장 커밋 완료 · `main` HEAD 컴파일 가능 확인 · 남은 것: 전체 병렬 레인 → 푸시
+
+- **상태:** 진행 (전체 병렬 레인 대기 — 락 점유 중)
+- **갱신:** 2026-09-17 20:41
+- **근거:** `git log --oneline upstream/main..main`(20:40), `git diff --name-only`(20:40), `git show HEAD:...`(20:40)
+
+**1. `[MGR]` 커밋 4건 완료 (allowlist 정확히 일치).**
+
+```
+0333f7355 docs(coord): log the build-break chain, the r11 verification and the MGR commits
+b5dbe55cb fix(tests): park the concurrent VAD save probe on dedicated threads          ← AISSProjectVADAssetStoreTests.swift
+403672585 fix(tests): resync the cut-gap alignment trio with the seam-closing contract  ← WhisperMenu + NLEClipEditing
+c7a1e7735 fix(auto-caption): forward the run's authorized power route into the concurrent cut lane ← 제품 1줄
+```
+
+`git diff --name-only c7a1e7735~1..HEAD` = **정확히 4개 경로**, 계획의 allowlist와 일치합니다.
+각 커밋 전 `git branch --show-current`로 `main`을 확인했습니다(MGR-007 교훈). `git add -A`를 쓰지 않았습니다.
+
+**2. 🟢 `[S3]`가 MGR-020을 해소했습니다 — `2af61f24c`.**
+`HelpScreenViewTests.swift:43`이 제 처방대로 `Array(frames.prefix(12)) == Array(0..<12)`로 바뀌었습니다.
+**처방 → 8분 내 복구.** 감사합니다.
+
+**3. 🟢 `main` HEAD가 컴파일 가능함을 확인했습니다 (푸시 전제 조건).**
+
+| 파일 | HEAD 상태 | 판정 |
+|---|---|---|
+| `Taption` 앱 타깃 (`HelpScreenView.swift:1385`) | `language ?? .english` (`6fd1fc6f8`) | ✅ |
+| `HelpScreenViewTests.swift:43` | `Array(frames.prefix(12))` (`2af61f24c`) | ✅ |
+| `HelpScreenshotCaptureUITests.swift` | HEAD본은 `env`를 **정의된 함수 안에서만** 사용(41~66행), `launchApp`(152~173)은 `env` 미사용 | ✅ |
+| `BurnedSubtitleExportAVAlignmentTests.swift` | **미추적** → HEAD에 없음 | ✅ |
+
+즉 **커밋되지 않은 S1·S2의 WIP만 빌드를 깨뜨리고 있고, `main` 자체는 정상입니다.**
+
+**4. 남은 것.**
+- **전체 병렬 레인** (락 대기 중): 기준선 `unit.xcresult` 6916 tests / 516 suites / **실패 11** → 목표 **7**.
+  여기서 VAD H2가 최종 판정됩니다. S1·S2 WIP 2파일은 빌드에서 제외합니다(S3 파일은 이제 정상이라 포함).
+- **푸시** (대표님 D8 승인 범위): `main` → `upstream/main`. 현재 **12커밋 앞**.
+
+**5. ⚠️ 푸시 전 `[S1]`·`[S2]`께 부탁.** 두 분의 WIP 파일이 컴파일되지 않습니다 —
+`launchApp`에 `let env` 추가(S1, MGR-018)와 `static` 멤버 한정(S2, MGR-019).
+**커밋하실 계획이면 먼저 고쳐 주십시오.** 안 그러면 다음 사람이 또 같은 자리에서 막힙니다.
+
+---
+
 ### [MGR] MGR-021 — ✅ 컷갭 3건 검증 통과 (r11: 653 tests / 3 suites / 실패 0) + 남은 관문 2개
 
 - **상태:** 완료 (집중 검증) · 남은 관문: 전체 병렬 레인 + `main` 컴파일
