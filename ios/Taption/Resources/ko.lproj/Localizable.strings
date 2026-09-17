@@ -938,6 +938,8 @@
 "Rendering subtitle video... {percent}%" = "자막 영상 렌더링 중... {percent}%";
 "subtitleVideoExportProgressTitle" = "자막 영상 렌더링";
 "Rendering Subtitle Video" = "자막 영상 렌더링";
+"subtitleVideoExportThermalSlowdownMessage" = "기기 발열로 잠시 느려집니다. 렌더링은 계속 진행됩니다.";
+"The device is warm, so rendering slows down for a while. It keeps running." = "기기 발열로 잠시 느려집니다. 렌더링은 계속 진행됩니다.";
 "subtitleVideoExportTitle" = "자막 영상";
 "Subtitle Video" = "자막 영상";
 "subtitleVideoExportUnavailableMessage" = "자막 영상 출력을 사용할 수 없습니다.";

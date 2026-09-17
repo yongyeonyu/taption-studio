@@ -1735,6 +1735,134 @@ struct SubtitleVideoExportRendererTests {
         #expect(try await outputAsset.loadTracks(withMediaType: .video).count == 1)
         #expect(try await outputAsset.loadTracks(withMediaType: .audio).count == 1)
     }
+
+    // MARK: - Backpressure wait
+
+    @Test func backpressureWaitStaysAtTheBasePollForShortWaits() {
+        let base = HardwareVideoPipelinePolicy.writerBackpressureNanoseconds
+        // A wait that has not proven long yet must not add latency: the encoder
+        // often frees a slot within a poll or two.
+        #expect(BurnedSubtitleVideoExportRenderer.backpressureWaitNanoseconds(idleSpins: 1) == base)
+        #expect(BurnedSubtitleVideoExportRenderer.backpressureWaitNanoseconds(idleSpins: 7) == base)
+    }
+
+    @Test func backpressureWaitGrowsOnlyAfterAWaitHasAlreadyGoneLong() {
+        let base = HardwareVideoPipelinePolicy.writerBackpressureNanoseconds
+        let short = BurnedSubtitleVideoExportRenderer.backpressureWaitNanoseconds(idleSpins: 7)
+        let medium = BurnedSubtitleVideoExportRenderer.backpressureWaitNanoseconds(idleSpins: 8)
+        let long = BurnedSubtitleVideoExportRenderer.backpressureWaitNanoseconds(idleSpins: 64)
+
+        #expect(medium > short)
+        #expect(long > medium)
+        #expect(short == base)
+    }
+
+    @Test func backpressureWaitNeverShrinksAsTheIdleRunGrows() {
+        var previous: UInt64 = 0
+        for spins in [1, 7, 8, 20, 63, 64, 500, 100_000] {
+            let current = BurnedSubtitleVideoExportRenderer
+                .backpressureWaitNanoseconds(idleSpins: spins)
+            #expect(current >= previous)
+            previous = current
+        }
+    }
+
+    @Test func writerStallCeilingRemainsSixtySeconds() {
+        // The spin budget is derived from a fixed 0.1ms poll, so once the wait
+        // is adaptive the ceiling has to be enforced against wall clock.
+        #expect(BurnedSubtitleVideoExportRenderer.writerStallCeilingSeconds == 60)
+    }
+
+    // MARK: - Progress milestones
+
+    @Test func progressMilestonesRecordTheFirstCrossingOfEachPercent() {
+        var milestones = BurnedSubtitleVideoExportProgressMilestones()
+        // Below the first milestone there is nothing to record: the bar is
+        // allowed to read 0% now that the old 2% floor is gone.
+        milestones.record(progress: 0.004, elapsedSeconds: 0.5)
+        #expect(milestones.millisecondsByMilestone.isEmpty)
+
+        milestones.record(progress: 0.01, elapsedSeconds: 30)
+        #expect(milestones.millisecondsByMilestone["p01"] == 30_000)
+
+        // A later frame below an already-recorded milestone must not move it:
+        // the value has to stay "when this percent was first shown".
+        milestones.record(progress: 0.015, elapsedSeconds: 40)
+        #expect(milestones.millisecondsByMilestone["p01"] == 30_000)
+        #expect(milestones.millisecondsByMilestone.count == 1)
+    }
+
+    @Test func progressMilestonesCatchUpWhenOneFrameJumpsSeveralPercents() {
+        var milestones = BurnedSubtitleVideoExportProgressMilestones()
+        milestones.record(progress: 0.35, elapsedSeconds: 120)
+
+        // Every skipped milestone shares the frame that crossed it, so the gaps
+        // between consecutive keys still read as "time spent on that percent".
+        for percent in [1, 2, 10, 20, 30] {
+            #expect(
+                milestones.millisecondsByMilestone[
+                    BurnedSubtitleVideoExportProgressMilestones.key(forPercent: percent)
+                ] == 120_000
+            )
+        }
+        #expect(milestones.millisecondsByMilestone["p40"] == nil)
+    }
+
+    @Test func progressMilestonesSampleTheStartupWindowAtOnePercentSteps() {
+        // A startup stall is the symptom this exists to measure, so the first
+        // ten percent get 1% resolution; the rest only needs the curve's shape.
+        let percentages = BurnedSubtitleVideoExportProgressMilestones.percentages
+        #expect(Array(percentages.prefix(10)) == Array(1...10))
+        #expect(Array(percentages.suffix(8)) == [20, 30, 40, 50, 60, 70, 80, 90])
+        #expect(percentages == percentages.sorted())
+        #expect(Set(percentages).count == percentages.count)
+    }
+
+    @Test func progressMilestoneKeysSortChronologically() {
+        // The log renders the dictionary in key order, so the keys have to sort
+        // in the order the percents were reached.
+        let keys = BurnedSubtitleVideoExportProgressMilestones.percentages
+            .map(BurnedSubtitleVideoExportProgressMilestones.key(forPercent:))
+        #expect(keys == keys.sorted())
+        #expect(keys.first == "p01")
+        #expect(keys.contains("p10"))
+    }
+
+    @Test func progressMilestonesIgnoreNonFiniteInput() {
+        var milestones = BurnedSubtitleVideoExportProgressMilestones()
+        milestones.record(progress: .nan, elapsedSeconds: 5)
+        milestones.record(progress: 0.5, elapsedSeconds: .infinity)
+        milestones.record(progress: 0.5, elapsedSeconds: -1)
+        #expect(milestones.millisecondsByMilestone.isEmpty)
+    }
+
+    @Test func burnedDiagnosticsCarryProgressMilestones() {
+        // The field is what carries the curve into the device log, so it must
+        // round-trip and must default to empty for the AV1 call site.
+        var milestones = BurnedSubtitleVideoExportProgressMilestones()
+        milestones.record(progress: 0.02, elapsedSeconds: 31)
+        let diagnostics = BurnedSubtitleVideoExportDiagnostics(
+            encodingBackend: "VideoToolbox.hardware",
+            hardwareEncoderUsed: true,
+            effectiveEncoderID: nil,
+            prioritizeEncodingSpeedOverQualityApplied: false,
+            compositorBackend: "CoreImage/Metal",
+            stageTimingsMilliseconds: [:],
+            progressMilestonesMilliseconds: milestones.millisecondsByMilestone
+        )
+        #expect(diagnostics.progressMilestonesMilliseconds["p02"] == 31_000)
+
+        let withoutMilestones = BurnedSubtitleVideoExportDiagnostics(
+            encodingBackend: "VideoToolbox.hardware",
+            hardwareEncoderUsed: true,
+            effectiveEncoderID: nil,
+            prioritizeEncodingSpeedOverQualityApplied: false,
+            compositorBackend: "CoreImage/Metal",
+            stageTimingsMilliseconds: [:]
+        )
+        #expect(withoutMilestones.progressMilestonesMilliseconds.isEmpty)
+    }
+
 }
 
 /// Aggregate non-transparent-pixel profile of a rendered overlay bitmap, used to

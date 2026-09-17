@@ -24,8 +24,12 @@ struct HelpContentTests {
         "help-subtitle-learning"
     ]
 
+    /// The reference list. Tutorial steps (`help-tutorial-*`) are a separate
+    /// sequential surface with their own tests in `HelpTutorialTests`, so the
+    /// reference-list expectations below stay scoped to reference topics.
     private var mainScreenTopics: [HelpTopic] {
         ContextHelpTopicPolicy.mainScreenTopics(HelpContent.topics)
+            .filter { !HelpTutorialCatalog.isStep($0) }
     }
 
     // The 16 granular feature topics (+2 legal = 18) were consolidated into
@@ -79,7 +83,7 @@ struct HelpContentTests {
     // Every feature-topic slide must carry a screenshot asset name so none are
     // forgotten when the Help screens are captured; legal topics stay imageless.
     @Test func featureSlidesAssignImageNamesAndLegalSlidesDoNot() async throws {
-        for topic in HelpContent.topics {
+        for topic in HelpContent.topics where !HelpTutorialCatalog.isStep(topic) {
             if legalTopicIDs.contains(topic.id) {
                 #expect(
                     topic.slides.allSatisfy { $0.imageName == nil },
@@ -136,7 +140,10 @@ struct HelpContentTests {
             "help-subtitle-learning": "help_subtitle_learning_"
         ]
 
-        for topic in HelpContent.topics where !legalTopicIDs.contains(topic.id) {
+        // Tutorial steps carry one page-level screenshot per step, not one per
+        // bullet, so they are covered by `HelpTutorialTests` instead.
+        for topic in HelpContent.topics
+        where !legalTopicIDs.contains(topic.id) && !HelpTutorialCatalog.isStep(topic) {
             let prefix = try #require(prefixes[topic.id], "No prefix mapped for \(topic.id)")
             for slide in topic.slides {
                 let name = try #require(slide.imageName)
@@ -171,7 +178,12 @@ struct HelpContentTests {
 
             // Feature topics are authored separately in each language, so the
             // English strings must not fall back to the Korean base text.
-            if !legalTopicIDs.contains(korean.id) {
+            // Tutorial steps are deliberately EXCLUDED: owner decision
+            // (2026-09-16) ships them as English source only and lets the
+            // on-device translation pipeline localize them per device
+            // language, so Korean legitimately matches English until a
+            // translation is cached.
+            if !legalTopicIDs.contains(korean.id), !HelpTutorialCatalog.isStep(korean) {
                 #expect(korean.title != english.title)
                 for (koreanSlide, englishSlide) in zip(korean.slides, english.slides) {
                     #expect(koreanSlide.description != englishSlide.description)

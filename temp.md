@@ -2,12 +2,135 @@
 
 `temp.md`에는 소스 구현이 남은 항목만 유지합니다. 실기기·TestFlight·출력 픽셀·VoiceOver·성능·thermal 검증은 `test.md`가 소유하며, 완료 이력은 Git과 `ios/Reports/`에서 확인합니다.
 
+---
+
+## 이어가기 프로토콜 (새 채팅 진입용)
+
+새 채팅에서 `Taption 이어서` / `새 채팅 이어서` / `이어가기 프로토콜 실행`로 시작하면 아래 순서를 따른다.
+과거 채팅 요약이나 붙여넣은 인계 문서를 요구하지 않고, **리포지토리와 실측 증거에서 현재 사실을 복구**한다.
+
+### 1. 상태 복구 — 읽기 전용
+
+```bash
+cd "/Users/u_mo_c/Documents/taption studio"
+git status --short --branch                      # 브랜치·HEAD·upstream 동기화·dirty
+git log --oneline -5                             # 최근 커밋
+git ls-files --others --exclude-standard         # untracked (미커밋 작업·타 세션 산출물)
+```
+
+- 리모트: `upstream` = `https://github.com/yongyeonyu/taption-studio.git`.
+- **날짜가 지난 인계 라벨·버전·SHA를 현재 사실로 쓰지 않는다.** 항상 위 명령으로 다시 읽는다.
+- 기준값은 매 세션 재확인한다 (아래는 2026-09-17 01:4x 실측이며 이후 변할 수 있음):
+  브랜치 `fix/export-progress-heartbeat`, HEAD `868af8052`, upstream 동기, 워킹트리 클린.
+
+### 2. 활성 항목 판별
+
+- 이 파일의 미완료 항목 중 **가장 최근 항목**을 우선 확인한다.
+  현재 최신: `AVD917A001` (A/V 드리프트 수정 — 구현·커밋·푸시 완료, **기기 검증 대기**).
+- 항목 상태는 **"구현 완료"와 "검증 완료"를 구분**한다. 구현·빌드만 끝난 항목은 완료로 처리하지 않는다.
+- 증거는 `ios/Reports/` 아래 xcresult·로그로만 인정한다. 구두 보고·추정은 사실로 쓰지 않는다.
+
+### 3. 현재 블로커
+
+- **대표님 기기 검증 결과를 기다리는 중**이다. 설치된 빌드(대표님 iPad)에서 133 clips 프로젝트를
+  내보내 A/V 싱크가 맞는지 대표님이 육안 확인 후 알려주기로 했다.
+- 결과가 들어오면 `AVD917A001`에 기록하고 잔여 항목(Δ 측정, 실자산 규모 잔차 측정)으로 넘어간다.
+- **결과 없이 "완전 수정"으로 보고하지 않는다.** 재인코딩 경로도 잔차가 남는다
+  (통제실험 0.059~0.788 ms/s, 실자산 규모는 미측정).
+
+### 4. 빌드·검증 — 이 Mac의 `xcodebuild` 3중 우회 필수
+
+시뮬레이터(회귀 확인은 시뮬레이터 우선):
+
+```bash
+cd "/Users/u_mo_c/Documents/taption studio/ios" && xcodebuild -project taption.xcodeproj -scheme "Taption" \
+  -destination "platform=iOS Simulator,id=83D726FB-473D-4B1C-A8C5-0BC0CEFDA12D" \
+  -skipPackagePluginValidation -skipMacroValidation \
+  OTHER_SWIFT_FLAGS='$(inherited) -Xfrontend -disable-sandbox -plugin-path /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins' \
+  build
+```
+
+실기기(대표님 iPad)는 위와 동일하되 `-destination "platform=iOS,id=00008112-000964980E45401E"`.
+
+- **사전 조건 3가지** — 하나라도 빠지면 실패한다:
+  1. `defaults write com.apple.dt.Xcode IDEPackageSupportDisableManifestSandbox -bool YES`
+     (되돌리기 `defaults delete com.apple.dt.Xcode IDEPackageSupportDisableManifestSandbox`)
+  2. `xcodebuild -downloadComponent MetalToolchain`
+  3. 위 `OTHER_SWIFT_FLAGS` 주입 (매크로 플러그인 샌드박스 우회)
+- Xcode 빌드는 `ios/Scripts/build_lock.sh`로 직렬화한다(bare `mkdir` 락 금지).
+- 스킴은 **`Taption`**이다. `Taption Tests`는 test action이 없다.
+- Swift Testing 선택자는 **`Target/Suite`** 형식이다. 경로형(`디렉터리/파일`)으로 쓰면
+  **0건 실행인데 SUCCEEDED로 나와** 오인할 수 있으므로 xcresult로 실 실행을 확인한다:
+  ```bash
+  xcrun xcresulttool get test-results tests --path <.xcresult>
+  ```
+- 시뮬레이터에는 **기존 실패 21건 기준선**이 있다(소스 스캔 테스트·타이밍 테스트, 내 변경과 무관).
+  새 실패인지 기준선인지 대조 없이 "회귀"로 판정하지 않는다.
+
+### 5. 금지 사항
+
+- `git add -A` / `git add .` 금지 — 다른 세션 작업이 섞인다. 승인된 경로만 스테이징한다.
+- 커밋·푸시·머지·브랜치 삭제·워크트리 정리는 **대표님 명시 요청 없이 실행하지 않는다**.
+- TestFlight / App Store Connect 업로드는 외부 쓰기이며 별도 명시 요청이 필요하다
+  (archive·export 승인만으로는 업로드 권한이 아니다).
+- 과거 채팅 요약·인계 문서의 날짜 라벨을 현재 SHA·버전·빌드로 신뢰하지 않는다.
+- 타 세션의 dirty 작업(Help 튜토리얼 등)을 정리·되돌리지 않는다.
+
+---
+
 ## 신규 요청 — 실행 대기
+
+- `HLP916T001` — 도움말 튜토리얼 개편의 **미디어 캡처 캠페인**이 남아 있다. 구조·콘텐츠·UI·테스트는 완료.
+  남은 범위: `ios/Scripts/capture_help_tutorial.sh --all-immediate` 로 15개 launch-reproducible 단계의
+  실제 UI 스크린샷과 예시 영상을 캡처해 스테이징에 생성하고, 검수 후 `Assets.xcassets`의
+  `help_tutorial_NN_*` imageset과 `HelpTutorialClips.bundle`로 승격한다.
+  나머지 13단계는 강제 상태 seam이 없어 follow-up으로 남기며 **placeholder로 대체하지 않는다**.
+  원인: 단계별 실제 UI 자산이 한 장도 없고, 기존 예시 영상은 터치위젯 슬라이드 1개의
+  `HelpNatureBlue*.bundle` 프레임 시퀀스뿐이다. 해결안: 시나리오별 런치 플래그로 실제 에디터를
+  해당 단계 상태로 진입시켜 스크린샷(마커 게이트·fail-closed)과 화면 녹화(`simctl io recordVideo`)를 생성한다.
+  허용 경로: `ios/Reports/HelpTutorial/`, `ios/Taption/Assets.xcassets/HelpTutorial*`,
+  `ios/Taption/Resources/HelpTutorialClips.bundle`, `ios/Scripts/lib/help_tutorial_registry.py`,
+  `ios/Scripts/capture_help_tutorial.sh`. 실기기·언어·테마 일치 검증은 `test.md` 소유다.
 
 - `RFR913A008` — **해결 완료(2026-09-16)**. 도움말 카탈로그 계약과 테스트를 대조해 topic 순서/수, slide asset prefix 및 lowercase snake case를 정비하고 생성 리소스를 재생성했다. 현재 기준은 아래 2026-09-16 점검 섹션을 따른다.
 - `RFR913A009` — 프로세스 강제종료 시 FCPXML/sidecar 다중 파일 세대의 원자성이 보장되지 않는 구조를 검토했다. 기존 형식을 보존하는 복구 journal 또는 세대 저장/reader 계약 설계가 필요하며 완료로 처리하지 않는다.
 
 - `TMP908P001` — producer·새 자막 편집 매핑과 destination frame-map 발행은 구현 및 집중 검증을 완료했다(`ios/Reports/TMP908P001-reorder-r3.xcresult`, `TMP908P001-coordinator-r4.xcresult`, `TMP908P001-content-r5.xcresult`). 남은 범위는 전체 retained waveform/audio producer 연결, Mac 별도 복구본, 도움말 변형, kernel 양보·thermal, 실기기 검증이며 미확인 항목은 완료로 처리하지 않는다.
+
+- `AVD917A001` — **자막입힌 영상 내보내기 A/V 싱크 드리프트 수정 (TestFlight 215 근본 원인)**.
+  증상: 내보낸 파일에서 영상이 먼저, 음성이 뒤로 갈수록 밀림(앱 재생은 정상).
+  원인: `NLEMultisourceCompositionBuilder.audioTimelineMapping`의 클록 스큐 정규화가 컴포지션 오디오 트랙에
+  `scaleTimeRange`를 걸 때, `BurnedSubtitleVideoExportRenderer.renderViaAVAssetWriter`의 **압축 패스스루 분기**는
+  압축 오디오를 그대로 통과시키고 PTS만 재기록한다. 내용(content)은 원래 속도로 재생되므로 영상과 음성 속도가 달라져
+  뒤로 갈수록 싱크가 틀어진다(드리프트 = `(1 − scale)` 초당, 끝에서 최대).
+  - **구현 완료(2026-09-17 01:0x KST)**: `BurnedSubtitleVideoExportRenderer.swift`만 변경.
+    1. `compositionAudioHasNonUnitScale(_:)` 헬퍼 추가 — `AVCompositionTrack.segments` 각 `AVCompositionTrackSegment`의
+       `timeMapping.source.duration != timeMapping.target.duration`이면 true.
+    2. `renderViaAVAssetWriter` 분기 조건에 `|| audioHasNonUnitScale` 추가 → 비단위 스케일 시 AAC 재인코딩 강제.
+    3. `makePlan`에서도 동일 검사 → `sourceAudioPreservationPolicy` 로그 라벨이 실제 경로와 일치.
+    - 변경 허용: 렌더러 단일 파일. 빌더/detached product/runtime asset API 변경 없음(회귀 리스크 최소).
+    - 시뮬레이터 빌드 `BUILD SUCCEEDED`(2026-09-16 23:59), 기기 빌드·설치 `BUILD SUCCEEDED`(2026-09-17 01:0x).
+    - 커밋: `7e3d89aa3` on branch `fix/export-progress-heartbeat` (216 heartbeat 작업과 동일 브랜치—같은 파일 수정이므로
+      머지 시 216 PR과 충돌 가능성 있음, 기준 브랜치 결정은 대표님 승인 대기).
+    - 보고서: `ios/Reports/TestFlight215/export-av-drift-root-cause.md` (원인·통제실험 측정표·수정 적용 기록 포함).
+  - **남은 항목 (대표님 검증 + 실자산 측정)** — 구현만으로 완료 처리하지 않음:
+    1. **대표님 기기 검증 대기**: 설치된 빌드에서 215와 동일 프로젝트(133 clips)를 내보내 A/V 싱크가 맞는지 육안 확인.
+       결과는 대표님이 알려주시면 기록.
+    2. **실자산 재인코딩 경로 선택 확인**: export 로그의 `source_audio_preservation_policy`가 스케일된 컴포지션에서
+       `reencode_edited_audio_aac`로 바뀌는지, `audio_copy=28.71 ms`(패스스루 특징)가 사라지는지 확인.
+       패스스루일 때는 수십 초 걸려야 할 AAC 재인코딩이 28ms면 안 됨.
+    3. **Δ 측정 필요 (원본 소스 영상 1개)**: Δ = `|mediaDur − audioTrackDuration|` 값이 아직 미측정.
+       프로젝트 파일(`source_duration_ms=1269168`, `sourceMediaFrameCount=76074`, fps `60000/1001` → 1269.168초)과
+       FCPXML/Waveform peaks는 모두 프레임 기반이라 트랙 duration 차이를 줄 수 없음. 대표님 Photos의 원본
+       (`E92B7E37-…`, 약 21분) 1개면 트랙 duration 2개만 읽어 Δ 즉시 확정, 끝 오프셋 예측 가능.
+    4. **잔차 측정 (실자산 규모)**: 재인코딩 경로도 잔차가 0이 아님 — 통제실험에서 scale 0.998→+0.059 ms/s,
+       1.05→+0.788 ms/s, 0.95→+0.788 ms/s. 실제 자산의 스케일은 훨씬 작을 것으로 추정되나 그 규모에서의 잔차는
+       미측정. 1250초로 외삽 시 0.07~1.0초 범위. "완전 수정"으로 보고하지 않음.
+  - **검증 방법 (대표님 또는 차기 세션)**: `ios/Reports/TestFlight215/`의 스킬
+    `~/.workbuddy-ai/skills/taption-export-av-drift/` (`probe2.swift`, `av_offset.py`, `make_clicks.py`)로
+    클릭−플래시 오프셋 측정. 드리프트 프로파일은 `offset(T) = (T / mediaDur) × Δ` 선형 램프.
+  - **AV1/WebM 경로는 영향 없음**: 이미 LPCM 디코드를 사용하므로 패스스루 버그 대상 아님.
+  - **롤백 경계**: `BurnedSubtitleVideoExportRenderer.swift` 1개 파일 되돌리면 패스스루 원상복구. 다른 소유자 변경 없음.
 
 
 

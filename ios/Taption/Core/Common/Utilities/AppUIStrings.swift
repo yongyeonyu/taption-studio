@@ -1151,6 +1151,11 @@ enum AppUIStrings {
     static let videoWithSubtitlesExportProgressDetail = "Please wait. The save sheet opens automatically when the video render is complete."
     static let subtitleVideoExportProgressFormatTitle = "Format"
     static let subtitleVideoExportProgressCancelTitle = "Cancel"
+    // Shown while the export loop is pacing itself down for heat (thermal state
+    // `.serious` or worse). Without it the bar simply stops moving and reads as
+    // a hang even though frames are still being produced.
+    static let subtitleVideoExportThermalSlowdownMessage =
+        "The device is warm, so rendering slows down for a while. It keeps running."
     static let subtitleVideoExportInProgressMessage = "Subtitle video export already in progress."
     static let videoWithSubtitlesExportInProgressMessage = "Video with subtitles export already in progress."
     static let subtitleVideoExportCancelledMessage = "Subtitle video export cancelled."

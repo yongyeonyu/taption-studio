@@ -765,6 +765,12 @@ extension ContentViewModel {
                                 ),
                                 "compositor_backend": .string(exportResult.1.compositorBackend),
                                 "stage_timings_ms": .string(Self.jsonString(from: exportResult.1.stageTimingsMilliseconds)),
+                                // When the bar first read each percent, in ms from the start of the
+                                // video loop. The popup labels whole percents, so the gap between
+                                // consecutive keys is exactly how long the bar showed that percent.
+                                "progress_milestones_ms": .string(Self.jsonString(
+                                    from: exportResult.1.progressMilestonesMilliseconds
+                                )),
                                 "video_first_pts_seconds": .double(exportResult.1.videoFirstPTSSeconds ?? -1),
                                 "video_last_pts_seconds": .double(exportResult.1.videoLastPTSSeconds ?? -1),
                                 "audio_first_pts_seconds": .double(exportResult.1.audioFirstPTSSeconds ?? -1),

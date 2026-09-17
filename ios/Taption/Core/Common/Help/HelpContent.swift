@@ -71,6 +71,16 @@ struct HelpSlide: Identifiable, Codable, Equatable, Sendable {
     let id: String
     let imageName: String?
     let description: String
+    /// Recorded example clip for a tutorial step (no extension).
+    /// `nil` for every reference slide and for steps with no clip yet.
+    let clipName: String?
+
+    init(id: String, imageName: String?, description: String, clipName: String? = nil) {
+        self.id = id
+        self.imageName = imageName
+        self.description = description
+        self.clipName = clipName
+    }
 }
 
 struct HelpGestureAnimationSpec: Equatable, Sendable {

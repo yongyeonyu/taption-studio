@@ -153,6 +153,10 @@ struct BurnedSubtitleVideoExportPlan: Equatable, Sendable {
     var prioritizeEncodingSpeedOverQualityApplied = false
     var compositorBackend: String = "unknown"
     var stageTimingsMilliseconds: [String: Double] = [:]
+    /// When the bar first read each percent, in milliseconds from the start of
+    /// the video loop. Carried next to the stage timings so the UI can log it
+    /// without reaching back into the renderer.
+    var progressMilestonesMilliseconds: [String: Double] = [:]
     /// Encoded A/V alignment evidence: first/last source PTS appended per
     /// writer input. A video/audio end-time gap is the encoded drift signal.
     var videoFirstPTSSeconds: Double? = nil
@@ -173,6 +177,48 @@ struct BurnedSubtitleVideoExportRuntimeOptions: Equatable, Sendable {
     )
 }
 
+/// Wall-clock offsets at which the export progress bar first crossed each
+/// milestone, measured from entering the video loop.
+///
+/// The popup renders the fraction as `Int((progress * 100).rounded())`, so a bar
+/// that looks frozen can only be diagnosed by knowing *when* each percent was
+/// reached. A per-report event stream would add thousands of lines to every
+/// export, so the curve is sampled at 1% steps up to 10% — the window where a
+/// startup stall would show — and at 10% steps afterwards.
+nonisolated struct BurnedSubtitleVideoExportProgressMilestones: Equatable {
+    /// Percentages that get a timestamp, ascending.
+    static let percentages: [Int] =
+        Array(1...10) + Array(stride(from: 20, through: 90, by: 10))
+
+    private var offsets: [String: Double] = [:]
+    private var nextIndex = 0
+
+    /// Declared explicitly: the stored properties are private, so the implicit
+    /// memberwise initializer would be private too and the recorder could not be
+    /// constructed outside this file.
+    init() {}
+
+    /// Records every milestone the frame has just passed. Milestones are crossed
+    /// in order and never revisited, so one monotonic cursor is enough even when
+    /// a single frame jumps several steps.
+    mutating func record(progress: Double, elapsedSeconds: TimeInterval) {
+        guard progress.isFinite, elapsedSeconds.isFinite, elapsedSeconds >= 0 else { return }
+        while nextIndex < Self.percentages.count,
+              progress >= Double(Self.percentages[nextIndex]) / 100 {
+            offsets[Self.key(forPercent: Self.percentages[nextIndex])] = elapsedSeconds * 1000
+            nextIndex += 1
+        }
+    }
+
+    /// Milestone key to milliseconds elapsed since the video loop started.
+    var millisecondsByMilestone: [String: Double] { offsets }
+
+    /// `p01`…`p09`, then `p10`, `p20`… so the keys sort chronologically.
+    static func key(forPercent percent: Int) -> String {
+        percent < 10 ? "p0\(percent)" : "p\(percent)"
+    }
+}
+
 /// Runtime evidence for one burned-video export. Capability catalogs are not
 /// enough here: the encoder is marked hardware-backed only after a required
 /// VideoToolbox session is created and its read-only hardware property is
@@ -184,6 +230,10 @@ struct BurnedSubtitleVideoExportDiagnostics: Equatable, Sendable {
     let prioritizeEncodingSpeedOverQualityApplied: Bool
     let compositorBackend: String
     let stageTimingsMilliseconds: [String: Double]
+    /// When the bar first read each percent, in milliseconds from the start of
+    /// the video loop. Answers "how long did the bar sit on N%?" for a device
+    /// log without emitting one event per progress report.
+    let progressMilestonesMilliseconds: [String: Double]
     /// First/last source presentation timestamps actually appended to each
     /// writer input. Both tracks share the composition timeline, so a growing
     /// gap between the video and audio spans is the direct evidence of an
@@ -200,6 +250,7 @@ struct BurnedSubtitleVideoExportDiagnostics: Equatable, Sendable {
         prioritizeEncodingSpeedOverQualityApplied: Bool,
         compositorBackend: String,
         stageTimingsMilliseconds: [String: Double],
+        progressMilestonesMilliseconds: [String: Double] = [:],
         videoFirstPTSSeconds: Double? = nil,
         videoLastPTSSeconds: Double? = nil,
         audioFirstPTSSeconds: Double? = nil,
@@ -212,6 +263,7 @@ struct BurnedSubtitleVideoExportDiagnostics: Equatable, Sendable {
             prioritizeEncodingSpeedOverQualityApplied
         self.compositorBackend = compositorBackend
         self.stageTimingsMilliseconds = stageTimingsMilliseconds
+        self.progressMilestonesMilliseconds = progressMilestonesMilliseconds
         self.videoFirstPTSSeconds = videoFirstPTSSeconds
         self.videoLastPTSSeconds = videoLastPTSSeconds
         self.audioFirstPTSSeconds = audioFirstPTSSeconds
@@ -496,8 +548,10 @@ enum BurnedSubtitleVideoExportRenderer {
                     forceKeyFrame: frameIndex == 1
                 )
                 try await stream.send(frame)
+                // Same no-floor rule as the HEVC loop: the old `0.02` floor held
+                // the label on "2%" for the first few percent of every export.
                 await reportProgress(
-                    min(max(seconds / max(duration, 0.001), 0.02), 0.98)
+                    min(seconds / max(duration, 0.001), 0.98)
                 )
                 await Task.yield()
             }
@@ -738,6 +792,7 @@ enum BurnedSubtitleVideoExportRenderer {
         renderedPlan.prioritizeEncodingSpeedOverQualityApplied = diagnostics.prioritizeEncodingSpeedOverQualityApplied
         renderedPlan.compositorBackend = diagnostics.compositorBackend
         renderedPlan.stageTimingsMilliseconds = diagnostics.stageTimingsMilliseconds
+        renderedPlan.progressMilestonesMilliseconds = diagnostics.progressMilestonesMilliseconds
         renderedPlan.videoFirstPTSSeconds = diagnostics.videoFirstPTSSeconds
         renderedPlan.videoLastPTSSeconds = diagnostics.videoLastPTSSeconds
         renderedPlan.audioFirstPTSSeconds = diagnostics.audioFirstPTSSeconds
@@ -856,6 +911,7 @@ enum BurnedSubtitleVideoExportRenderer {
         renderedPlan.prioritizeEncodingSpeedOverQualityApplied = diagnostics.prioritizeEncodingSpeedOverQualityApplied
         renderedPlan.compositorBackend = diagnostics.compositorBackend
         renderedPlan.stageTimingsMilliseconds = diagnostics.stageTimingsMilliseconds
+        renderedPlan.progressMilestonesMilliseconds = diagnostics.progressMilestonesMilliseconds
         renderedPlan.videoFirstPTSSeconds = diagnostics.videoFirstPTSSeconds
         renderedPlan.videoLastPTSSeconds = diagnostics.videoLastPTSSeconds
         renderedPlan.audioFirstPTSSeconds = diagnostics.audioFirstPTSSeconds
@@ -873,6 +929,33 @@ enum BurnedSubtitleVideoExportRenderer {
         let ordinal: Int
         let startTime: TimeInterval
         let endTime: TimeInterval
+    }
+
+    /// Wall-clock ceiling for a single unbroken idle run, matching the package
+    /// stall budget so the guarantee does not depend on how long one wait is.
+    nonisolated static var writerStallCeilingSeconds: TimeInterval {
+        TimeInterval(TaptionEncoderHardwarePipelinePolicy.maximumWriterStallNanoseconds)
+            / 1_000_000_000
+    }
+
+    /// Adaptive wait for a writer/encoder that cannot take a frame yet.
+    ///
+    /// A long export spends about half its time here (measured 495.7s of
+    /// 1003.4s), so a flat 0.1ms poll means roughly five million suspend/resume
+    /// cycles. Lengthening the poll outright would instead add latency on every
+    /// frame, which is worse when the encoder frees quickly. Backing off only
+    /// after a wait has already proven long keeps short waits short and drops
+    /// the cycle count once the encoder is clearly saturated.
+    nonisolated static func backpressureWaitNanoseconds(idleSpins: Int) -> UInt64 {
+        let base = TaptionEncoderHardwarePipelinePolicy.writerBackpressureNanoseconds
+        switch idleSpins {
+        case ..<8:
+            return base
+        case ..<64:
+            return base * 10
+        default:
+            return base * 40
+        }
     }
 
     private nonisolated static func containsRenderableSubtitle(in subtitles: [SubtitleSegment]) -> Bool {
@@ -894,6 +977,31 @@ enum BurnedSubtitleVideoExportRenderer {
             : "copy_source_audio_tracks"
     }
 
+    /// Detects whether any audio track segment in a composition has a non-unit
+    /// time scale (i.e. `scaleTimeRange` was applied). When this is true, the
+    /// compressed-audio passthrough branch must NOT be used: passthrough copies
+    /// compressed packets verbatim and only rewrites PTS, so the audio *content*
+    /// plays at the original speed while video follows the scaled timeline —
+    /// producing progressive A/V drift that grows linearly toward the end.
+    ///
+    /// See: `export-av-drift-root-cause.md` (TestFlight 215 investigation).
+    private nonisolated static func compositionAudioHasNonUnitScale(
+        _ audioTracks: [AVAssetTrack]
+    ) async -> Bool {
+        for track in audioTracks {
+            guard let compositionTrack = track as? AVCompositionTrack else { continue }
+            for segment in compositionTrack.segments {
+                let sourceDuration = segment.timeMapping.source.duration
+                let targetDuration = segment.timeMapping.target.duration
+                guard sourceDuration > .zero, targetDuration > .zero else { continue }
+                if sourceDuration != targetDuration {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
     private nonisolated static func makePlan(
         asset: AVAsset,
         sourceDisplayName: String,
@@ -913,6 +1021,12 @@ enum BurnedSubtitleVideoExportRenderer {
             throw BurnedSubtitleVideoExportValidationError.missingVideoTrack
         }
         let sourceAudioTrackCount = tracks?.filter { $0.mediaType == .audio }.count ?? 0
+
+        // Check for non-unit audio scale at plan time so the preservation
+        // policy label is accurate and the plan reflects the forced reencode.
+        let audioTracksForScaleCheck = tracks?.filter { $0.mediaType == .audio } ?? []
+        let audioHasNonUnitScale = await compositionAudioHasNonUnitScale(audioTracksForScaleCheck)
+        let effectiveRequiresAudioMix = requiresAudioMix || audioHasNonUnitScale
 
         let sourceSize = await normalizedRenderSize(for: videoTrack)
         let renderSize = canvasSettings.canvasSize(sourceSize: sourceSize)
@@ -974,7 +1088,7 @@ enum BurnedSubtitleVideoExportRenderer {
             sourceAudioTrackCount: sourceAudioTrackCount,
             sourceAudioPreservationPolicy: audioPreservationPolicy(
                 sourceAudioTrackCount: sourceAudioTrackCount,
-                requiresAudioMix: requiresAudioMix
+                requiresAudioMix: effectiveRequiresAudioMix
             ),
             deviceTier: deviceProfile.tierLabel,
             encoderPerformanceMode: TaptionEncoderHardwarePipelinePolicy.finalOutputPerformanceMode,
@@ -1054,6 +1168,12 @@ enum BurnedSubtitleVideoExportRenderer {
         }
         let audioTracks = tracks?.filter { $0.mediaType == .audio } ?? []
         let audioTrack = audioTracks.first
+
+        // Detect non-unit audio scale (clock-skew normalization or any other
+        // scaleTimeRange applied to composition audio). When present, force
+        // the reencode branch — passthrough only rewrites PTS, not content,
+        // causing progressive A/V drift. (TestFlight 215 root cause fix.)
+        let audioHasNonUnitScale = await compositionAudioHasNonUnitScale(audioTracks)
 
         let width = plan.renderWidth
         let height = plan.renderHeight
@@ -1142,7 +1262,7 @@ enum BurnedSubtitleVideoExportRenderer {
         writer.add(videoInput)
         var audioInput: AVAssetWriterInput?
         var audioOutput: AVAssetReaderOutput?
-        if (sourceAudioMix != nil || runtimeOptions.reencodesAudioAsAAC), !audioTracks.isEmpty {
+        if (sourceAudioMix != nil || runtimeOptions.reencodesAudioAsAAC || audioHasNonUnitScale), !audioTracks.isEmpty {
             let candidateAudioInput = AVAssetWriterInput(
                 mediaType: .audio,
                 outputSettings: [
@@ -1288,6 +1408,16 @@ enum BurnedSubtitleVideoExportRenderer {
         // progress delta; the terminal 0 and 1 reports are unconditional.
         var lastReportedProgress = 0.0
         var lastReportUptime = ProcessInfo.processInfo.systemUptime
+        // Highest progress derived from a real submitted frame. The render loop
+        // spends about half of a long export in the writer/encoder backpressure
+        // branch (measured 495.7s of 1003.4s on a 1250s 4K10 HEVC export), and
+        // that branch processes no frame, so it has no progress of its own to
+        // publish. Carrying the last real value lets the backpressure branch
+        // keep the UI heartbeat alive instead of leaving the bar frozen.
+        var latestFrameProgress = 0.0
+        // When each percent was first reached, so a device log can separate a
+        // genuinely slow start from a bar that simply could not move.
+        var progressMilestones = BurnedSubtitleVideoExportProgressMilestones()
         // Thermal throttle state. The policy delay is a *sleep budget per
         // evaluation window*, not a per-frame penalty: see the block below.
         var pendingThermalDelay: TimeInterval = 0
@@ -1309,6 +1439,16 @@ enum BurnedSubtitleVideoExportRenderer {
             var videoFinished = false
             var idleSpins = 0
             let maximumIdleSpins = TaptionEncoderHardwarePipelinePolicy.maximumWriterIdleSpins()
+            // Time from entering the loop to the first compressed sample coming back
+            // out of the hardware encoder. This is the only way to tell an encoder
+            // warm-up stall (first output is late, then the stream flows) from a
+            // queue-saturation stall (steady micro-waits for the whole export);
+            // both of them land in "encoder_backpressure" otherwise.
+            let videoLoopStartedAt = ProcessInfo.processInfo.systemUptime
+            var didRecordFirstEncodedSample = false
+            // Start of the current unbroken idle run, used to keep the sixty
+            // second stall ceiling measured in wall clock rather than in spins.
+            var idleWindowStartedAt: TimeInterval? = nil
 
             while !videoFinished {
                 if Task.isCancelled { try cancelAndThrowCancelled() }
@@ -1333,6 +1473,13 @@ enum BurnedSubtitleVideoExportRenderer {
                         throw BurnedSubtitleVideoExportRenderError.exportFailed(unavailableReason)
                     }
                     stageAccumulator.add("encode_mux", startedAt: muxStartedAt)
+                    if !didRecordFirstEncodedSample {
+                        didRecordFirstEncodedSample = true
+                        stageAccumulator.add(
+                            "first_encoded_sample",
+                            startedAt: videoLoopStartedAt
+                        )
+                    }
                     didWork = true
                 }
 
@@ -1459,12 +1606,27 @@ enum BurnedSubtitleVideoExportRenderer {
                         }
                         stageAccumulator.add("thermal_throttle", startedAt: thermalStartedAt)
 
+                        // No floor. The old `max(..., 0.02)` pinned the bar at 2%
+                        // until the source passed 2.5% of its duration, and the
+                        // label rounds to whole percents, so a healthy 20-minute
+                        // export opened with ~30s of a motionless "2%" that read
+                        // as a stalled bar. The ceiling stays: 100% is reported
+                        // only after `finishWriting`.
                         let progress = min(
-                            max(FrameTimeQuantizer.seconds(from: presentationTime) / durationSeconds, 0.02),
+                            FrameTimeQuantizer.seconds(from: presentationTime) / durationSeconds,
                             0.98
                         )
+                        latestFrameProgress = max(latestFrameProgress, progress)
+                        progressMilestones.record(
+                            progress: progress,
+                            elapsedSeconds: ProcessInfo.processInfo.systemUptime - videoLoopStartedAt
+                        )
                         let progressUptime = ProcessInfo.processInfo.systemUptime
-                        if progress - lastReportedProgress >= 0.005
+                        // 0.001 instead of 0.005: on a 1250s source the old gate
+                        // quantized a long export to one report per 6.25s of
+                        // video, which reads as a stalled bar even while frames
+                        // are being produced.
+                        if progress - lastReportedProgress >= 0.001
                             || progressUptime - lastReportUptime >= 0.25 {
                             let progressStartedAt = progressUptime
                             await reportProgress(progress)
@@ -1487,12 +1649,31 @@ enum BurnedSubtitleVideoExportRenderer {
 
                 if didWork {
                     idleSpins = 0
+                    idleWindowStartedAt = nil
                 } else {
                     // Taption Encoder's cooperative 0.1ms wait replaces the old
                     // 2ms polling gap. Keep the same sixty-second hard ceiling so
                     // a failed writer/encoder still cannot hang indefinitely.
+                    //
+                    // The wait itself is now adaptive. A fixed 0.1ms poll costs
+                    // about five million suspend/resume cycles across a long
+                    // export (measured 495.7s of backpressure), but simply
+                    // lengthening it would add up to that much latency per frame
+                    // while the encoder is saturated, which is the common case.
+                    // So a short wait stays short, and only a wait that has
+                    // already gone long backs off.
+                    if idleWindowStartedAt == nil {
+                        idleWindowStartedAt = ProcessInfo.processInfo.systemUptime
+                    }
                     idleSpins += 1
-                    if idleSpins > maximumIdleSpins {
+                    // The spin budget is derived from a fixed 0.1ms wait, so it
+                    // no longer bounds wall clock once the wait grows. Bound the
+                    // idle window by elapsed time as well and keep the ceiling at
+                    // sixty seconds.
+                    if idleSpins > maximumIdleSpins
+                        || ProcessInfo.processInfo.systemUptime
+                            - (idleWindowStartedAt ?? ProcessInfo.processInfo.systemUptime)
+                            > Self.writerStallCeilingSeconds {
                         throw BurnedSubtitleVideoExportRenderError.exportFailed(
                             "writer stalled: no input drained ["
                                 + "writerStatus=\(writer.status.rawValue) "
@@ -1504,7 +1685,9 @@ enum BurnedSubtitleVideoExportRenderer {
                     let backpressureStartedAt =
                         ProcessInfo.processInfo.systemUptime
                     try await Task.sleep(
-                        nanoseconds: TaptionEncoderHardwarePipelinePolicy.writerBackpressureNanoseconds
+                        nanoseconds: Self.backpressureWaitNanoseconds(
+                            idleSpins: idleSpins
+                        )
                     )
                     stageAccumulator.add(
                         videoInput.isReadyForMoreMediaData
@@ -1512,6 +1695,21 @@ enum BurnedSubtitleVideoExportRenderer {
                             : "writer_backpressure",
                         startedAt: backpressureStartedAt
                     )
+                    // The encoder is still draining queued frames here, but no
+                    // frame is submitted, so the branch above never runs and the
+                    // bar would sit on a stale value for the whole wait. Re-publish
+                    // the last real progress on the same 0.25s cadence.
+                    let idleReportUptime = ProcessInfo.processInfo.systemUptime
+                    if idleReportUptime - lastReportUptime >= 0.25 {
+                        let idleProgressStartedAt = idleReportUptime
+                        let idleProgress = max(latestFrameProgress, lastReportedProgress)
+                        await reportProgress(idleProgress)
+                        stageAccumulator.add(
+                            "progress_report",
+                            startedAt: idleProgressStartedAt
+                        )
+                        lastReportUptime = ProcessInfo.processInfo.systemUptime
+                    }
                 }
             }
             try await audioPump
@@ -1562,6 +1760,9 @@ enum BurnedSubtitleVideoExportRenderer {
         stageTimings["writer_backpressure", default: 0] += 0
         stageTimings["thermal_throttle", default: 0] += 0
         stageTimings["progress_report", default: 0] += 0
+        // Present even when the encoder never produced a sample, so "absent"
+        // and "0 ms" stay distinguishable in a device log.
+        stageTimings["first_encoded_sample", default: -1] += 0
         let pts = ptsRecorder.snapshot()
         return (
             outputURL,
@@ -1572,6 +1773,7 @@ enum BurnedSubtitleVideoExportRenderer {
                 prioritizeEncodingSpeedOverQualityApplied: directEncoder.prioritizeEncodingSpeedOverQualityApplied,
                 compositorBackend: compositorBackend,
                 stageTimingsMilliseconds: stageTimings,
+                progressMilestonesMilliseconds: progressMilestones.millisecondsByMilestone,
                 videoFirstPTSSeconds: pts.videoFirst,
                 videoLastPTSSeconds: pts.videoLast,
                 audioFirstPTSSeconds: pts.audioFirst,
