@@ -33,7 +33,9 @@
 ## Evidence status
 
 - This is a distribution checkpoint. It is **not** proof of physical-device behaviour. The owner was away from the device, so no interaction, timing, thermal or install/readback gate has been executed.
-- Archive/signing: see the completion record appended after the upload.
-- IPA export: see the completion record appended after the upload.
-- App Store Connect upload: see the completion record appended after the upload.
-- Processing state: see the completion record appended after the upload.
+- Archive/signing: **PASS**. Built in the main worktree at the candidate commit, which was clean. `ios/Reports/TestFlight218/Taption-00.02.16.xcarchive` (450 MB), automatic signing, team `4FWG8XXYM7`, bundle `com.taption.studio`. Log: `ios/Reports/TestFlight218/archive.log` (`** ARCHIVE SUCCEEDED **`, zero error lines).
+- IPA export: **PASS**. `ios/Reports/TestFlight218/Export/Taption.ipa` (98,224,533 bytes), `app-store-connect` method. Log: `ios/Reports/Logs/testflight-export.log`.
+- App Store Connect upload: **PASS** (2026-09-17 14:31 KST). `xcrun altool` with API key `AGB82JKGT3` and the owner-supplied Issuer ID. Delivery UUID `27fefedb-93de-4c77-b781-99f2a5d10a1b`, `VERSION 218`, `BUNDLE-SHORT-VERSION-STRING 00.02.16`, `UPLOAD SUCCEEDED with no errors`. Log: `ios/Reports/TestFlight218/upload.log`.
+- Processing state: **VALID** (`PROCESSINGSTATE: VALID`, `MIN-OS-VERSION 18.0`).
+- Distribution audience: **INTERNAL_ONLY**.
+- Physical-device install: **not performed**. The owner was away from the device.
