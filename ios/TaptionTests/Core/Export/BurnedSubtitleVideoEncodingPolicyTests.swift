@@ -34,10 +34,9 @@ struct BurnedSubtitleVideoEncodingPolicyTests {
         )
 
         #expect(policy.presetCandidates.contains(AVAssetExportPresetHEVCHighestQuality))
-        #expect(policy.allowsMultiPass)
     }
 
-    @Test func safeDeviceProfileDisablesMultiPass() {
+    @Test func safeDeviceProfileUsesTheSlowestProgressPoll() {
         let sourceProfile = BurnedSubtitleVideoSourceProfile(
             codec: "H.264",
             bitrate: 8_000_000,
@@ -67,7 +66,6 @@ struct BurnedSubtitleVideoEncodingPolicyTests {
         )
 
         #expect(deviceProfile.tierLabel == "safe")
-        #expect(policy.allowsMultiPass == false)
         #expect(policy.progressPollNanoseconds >= 140_000_000)
     }
 

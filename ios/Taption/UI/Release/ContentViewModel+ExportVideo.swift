@@ -751,7 +751,6 @@ extension ContentViewModel {
                                 "source_audio_track_count": .int(exportResult.1.sourceAudioTrackCount),
                                 "source_audio_preservation_policy": .string(exportResult.1.sourceAudioPreservationPolicy),
                                 "device_tier": .string(exportResult.1.deviceTier),
-                                "allows_multi_pass": .bool(exportResult.1.allowsMultiPass),
                                 "preset_candidates": .string(exportResult.1.presetCandidates.joined(separator: "|")),
                                 "encoding_backend": .string(exportResult.1.encodingBackend),
                                 "hardware_encoder_used": .bool(exportResult.1.hardwareEncoderUsed),

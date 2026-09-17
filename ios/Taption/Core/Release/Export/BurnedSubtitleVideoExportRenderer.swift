@@ -142,7 +142,6 @@ struct BurnedSubtitleVideoExportPlan: Equatable, Sendable {
     let deviceTier: String
     let encoderPerformanceMode: BurnedSubtitleVideoEncoderPerformanceMode
     let presetCandidates: [String]
-    let allowsMultiPass: Bool
     let progressPollNanoseconds: UInt64
     /// Runtime evidence from the writer path. These fields are deliberately
     /// plain values so the export result can be logged by the UI actor without
@@ -1093,7 +1092,6 @@ enum BurnedSubtitleVideoExportRenderer {
             deviceTier: deviceProfile.tierLabel,
             encoderPerformanceMode: TaptionEncoderHardwarePipelinePolicy.finalOutputPerformanceMode,
             presetCandidates: sessionPolicy.presetCandidates,
-            allowsMultiPass: sessionPolicy.allowsMultiPass,
             progressPollNanoseconds: sessionPolicy.progressPollNanoseconds
         )
     }
