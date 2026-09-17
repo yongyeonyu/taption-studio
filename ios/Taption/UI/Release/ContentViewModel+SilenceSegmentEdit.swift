@@ -13,16 +13,69 @@ extension ContentViewModel {
         case absorbIntoPreviousSubtitle(leftIndex: Int)
     }
 
+    /// Resolves the two REAL subtitles that must meet once `silence` is gone.
+    ///
+    /// The row identity is not the only lookup key: a panel row can be rebuilt
+    /// (for example by the prepared bilingual track) with a new UUID while it
+    /// still describes the same timeline interval. Falling back to the frame
+    /// interval keeps the delete working instead of silently doing nothing.
+    ///
+    /// Adjacent silence rows are skipped, so a silence that sits next to
+    /// another silence still resolves the real neighbours it has to join.
+    private func resolvedSilenceNeighbors(
+        for silence: SubtitleSegment
+    ) -> (previous: SubtitleSegment?, next: SubtitleSegment?)? {
+        guard silence.isGap else { return nil }
+        let rows = timelineSubtitles
+        let resolvedIndex: Int?
+        if let exactIndex = rows.firstIndex(where: { $0.id == silence.id }) {
+            resolvedIndex = exactIndex
+        } else {
+            let fps = canvasVideoState.normalizedFPS
+            let startFrame = FrameClockSync.frame(for: silence.start, fps: fps, mode: .nearest)
+            let endFrame = max(
+                startFrame + 1,
+                FrameClockSync.frame(for: silence.end, fps: fps, mode: .nearest)
+            )
+            resolvedIndex = rows.firstIndex { row in
+                guard row.isGap else { return false }
+                let rowStart = FrameClockSync.frame(for: row.start, fps: fps, mode: .nearest)
+                let rowEnd = max(
+                    rowStart + 1,
+                    FrameClockSync.frame(for: row.end, fps: fps, mode: .nearest)
+                )
+                return rowStart == startFrame && rowEnd == endFrame
+            }
+        }
+        guard let index = resolvedIndex else { return nil }
+
+        var previousIndex = index - 1
+        while previousIndex >= 0, rows[previousIndex].isGap {
+            previousIndex -= 1
+        }
+        var nextIndex = index + 1
+        while nextIndex < rows.count, rows[nextIndex].isGap {
+            nextIndex += 1
+        }
+        return (
+            previous: previousIndex >= 0 ? rows[previousIndex] : nil,
+            next: nextIndex < rows.count ? rows[nextIndex] : nil
+        )
+    }
+
     private func resolveSilenceSegmentDeleteResolution(
         for silence: SubtitleSegment
     ) -> SilenceSegmentDeleteResolution? {
         guard silence.isGap,
-              let neighbors = timelineNeighbors(around: silence.id) else {
+              let neighbors = resolvedSilenceNeighbors(for: silence) else {
             return nil
         }
 
+        // Both neighbours are already known to be real subtitles here, so no
+        // branch can fall through to a silent no-op because a silence row sat
+        // next to the deleted one.
         switch (neighbors.previous, neighbors.next) {
-        case let (left?, right?) where !left.isGap && !right.isGap:
+        case let (left?, right?):
             guard let leftIndex = subtitleIndex(for: left.id),
                   let rightIndex = subtitleIndex(for: right.id) else {
                 return nil
