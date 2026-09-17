@@ -170,7 +170,7 @@ struct TimelineClipLaneSharedProjectionTests {
                         view.configureMaterializedGeometry(
                             contentWidth: initialFrameInput.contentWidth
                         )
-                        view.applyFrame(
+                        view.bind(
                 """
             )
         )

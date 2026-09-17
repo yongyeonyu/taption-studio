@@ -185,7 +185,12 @@ struct TrackpadShuttleAndFrameDetentTests {
 
         let nextStart = try #require(source.range(of: #"accessibilityID: "button.video.nextCut""#))
         let nextEnd = try #require(source.range(
-            of: ")\n        }\n        .padding(",
+            // The jump buttons now carry a multitouch-cancellation gesture
+            // between the view builder and the layout padding, so the old
+            // `)\n }\n .padding(` terminator no longer matches. Stop at the
+            // gesture instead; the slice itself ends at the same place, on the
+            // closing brace of the button's view builder.
+            of: ")\n        }\n        .gesture(",
             range: nextStart.upperBound..<source.endIndex
         ))
         let nextButton = source[nextStart.lowerBound..<nextEnd.lowerBound]
