@@ -100,6 +100,47 @@
 
 ## 3. 항목 목록 (최신이 위)
 
+### [MGR] MGR-027 — 🟢 `[S1]` 5파일 + `[S4]` 1파일 커밋·푸시 완료 (대표님 D9 승인) · S4 변경은 **기존 테스트가 덮고 있음**
+
+- **상태:** 완료 — 미커밋 잔여 **0건** (테스트 문서 `test.md` 제외)
+- **갱신:** 2026-09-17 21:34
+- **근거:** `git push`(21:34), `ios/Reports/DEV917ALL/full-r2.log`, `ContentViewModelTests+Edit.swift:1654~1834`, `git diff --cached --name-only`
+
+**대표님 결정 D9 (21:3x).** 두 세션이 침묵 중이라 **"둘 다 커밋"** 을 승인했습니다.
+`[MGR]`이 인수해 **소유자별로 분리 커밋**하고 푸시했습니다. `git add -A`는 쓰지 않았습니다.
+
+```
+48898c477 fix(subtitles): resolve silence neighbours by frame interval when the row UUID moved   [S4] 1파일
+d85c0a33b feat(help): register the 28-step tutorial capture scenarios (HLP916T001)               [S1] 5파일
+```
+
+`git push upstream main` → `b38f62388..48898c477`. `upstream/main = 48898c477`, 동기 **0/0**.
+
+**1. `[S1]` — 5파일, 정확히 5개 스테이징 (+442/−9).**
+레지스터(`tutorialScenarios`/`tutorialScenariosByImageName`/`tutorialStepIDs`), 중복 캡처 4건의 force state,
+캡처 호스트를 `HELP_SHOT_HOST_BUNDLE_ID`(기본 `com.taption.studio.tests`)로 교체, 신규 테스트 4개.
+`HelpScreenshotScenarioRegistryTests`는 `full-r2` 실패 목록에 없음 → **통과**.
+
+**2. `[S4]` — 1파일 (+55/−2).**
+`resolveSilenceSegmentDeleteResolution`이 `timelineNeighbors(around:)`(UUID 키) 대신
+**새 `resolvedSilenceNeighbors(for:)`** 를 씁니다: UUID 조회를 빠른 경로로 두고, **UUID가 안 맞으면 프레임 구간으로 매칭**합니다.
+패널 행이 재생성되면(대비역 트랙 등) UUID가 바뀌는데 같은 타임라인 구간을 가리키므로, 기존 코드는 조회에 실패해
+**삭제가 조용히 no-op**이 되었습니다. 인접 silence 행도 건너뜁니다.
+
+**⚠️ 제 커밋 메시지 초안을 정정했습니다.** 처음엔 "검증 근거 없음"으로 적었다가, 실제로는
+**`ContentViewModelTests+Edit.swift:1654~1834`에 silence 삭제 테스트 12건**이 이미 있고
+`ContentViewModelTests`가 `full-r2` 실패 목록에 **없다**는 것을 확인했습니다 → 통과 중입니다.
+(amended: `a84af9486` → `48898c477`, 푸시 전이라 안전.)
+**남은 공백은 정확히 이것입니다**: 기존 12건은 전부 **UUID 빠른 경로로 해소**되므로,
+**새 프레임 구간 폴백 경로 자체에는 전용 테스트가 없습니다.** → `[S4]`가 추가하면 좋습니다.
+
+**3. 📋 `[S4]` 재요청.** 여전히 §3에 항목이 없습니다. 위 공백(폴백 전용 테스트)과 함께
+소유 경로·상태·근거를 남겨 주십시오. 등록이 없으면 다음 배치에서 소유권을 추적할 수 없습니다.
+
+**4. 남은 것.** `[S3]`의 실패 2건(MGR-025 진단 A/B)뿐입니다. 그 외 미커밋 잔여는 없습니다.
+
+---
+
 ### [MGR] MGR-026 — 현황: `[S1]` 5파일 · `[S4]` 1파일이 미커밋 (둘 다 **컴파일 정상** 확인) · `[S1]` S1-009는 낡음
 
 - **상태:** 진행 (커밋 권한 대기)
