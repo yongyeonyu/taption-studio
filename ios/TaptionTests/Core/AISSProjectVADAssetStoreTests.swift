@@ -195,21 +195,34 @@ struct AISSProjectVADAssetStoreTests {
             WaveformSpeechRegionCombinedDiskCache.store(expected, for: key)
         }
 
-        let saved = await withTaskGroup(of: Bool.self, returning: [Bool].self) { group in
-            for key in keys {
-                group.addTask {
+        // These six saves must not come from a shared pool, and must not depend
+        // on six process-wide cache entries surviving an unbounded window. Under
+        // a full parallel lane this suite is starved for seconds, and the shared
+        // VAD disk cache is pruned by other suites in the meantime, so every
+        // export misses and each save returns false before it publishes
+        // anything. Park one dedicated thread per key, and re-store the entry
+        // immediately before its save so the export reads an entry that cannot
+        // have been evicted in the gap.
+        let collector = VADConcurrentSaveResultCollector()
+        let group = DispatchGroup()
+        for key in keys {
+            group.enter()
+            runOnParkedThread {
+                defer { group.leave() }
+                if let expected = expectedByKey[key] {
+                    WaveformSpeechRegionCombinedDiskCache.store(expected, for: key)
+                }
+                collector.append(
                     AISSProjectVADAssetStore.saveAsset(
                         resolvedCacheKey: key,
                         projectURL: projectURL
                     )
-                }
+                )
             }
-            var results: [Bool] = []
-            for await result in group {
-                results.append(result)
-            }
-            return results
         }
+        group.wait()
+        let saved = collector.results
+        #expect(saved.count == keys.count)
         #expect(saved.allSatisfy { $0 })
 
         let publishedKey = try String(
@@ -222,5 +235,18 @@ struct AISSProjectVADAssetStoreTests {
         }
         #expect(AISSProjectVADAssetStore.restoreAsset(projectURL: projectURL))
         #expect(WaveformSpeechRegionCombinedDiskCache.load(for: publishedKey) == expected)
+    }
+}
+
+private final class VADConcurrentSaveResultCollector: @unchecked Sendable {
+    private let lock = NSLock()
+    private var storedResults: [Bool] = []
+
+    var results: [Bool] {
+        lock.withLock { storedResults }
+    }
+
+    func append(_ result: Bool) {
+        lock.withLock { storedResults.append(result) }
     }
 }
