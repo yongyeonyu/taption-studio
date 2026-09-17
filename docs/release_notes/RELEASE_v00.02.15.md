@@ -35,7 +35,19 @@ Four branches are merged into main for the first time together; none of them had
 ## Evidence status
 
 - This is a distribution checkpoint. It is **not** proof of physical-device behaviour. The owner was unable to run the device, so no interaction, timing, thermal or install/readback gate has been executed for this candidate.
-- Archive/signing: see the completion record appended to this note after the upload.
-- IPA export: see the completion record appended to this note after the upload.
-- App Store Connect upload: see the completion record appended to this note after the upload.
-- Processing state: see the completion record appended to this note after the upload.
+- Archive/signing: **PASS**. Built in the main worktree at the candidate commit `59570036f`, which was clean. `ios/Reports/TestFlight217/Taption-00.02.15.xcarchive` (449 MB), automatic signing, team `4FWG8XXYM7`, bundle `com.taption.studio`. Log: `ios/Reports/TestFlight217/archive.log` (`** ARCHIVE SUCCEEDED **`, zero error lines).
+- IPA export: **PASS**. `ios/Reports/TestFlight217/Export/Taption.ipa` (98,228,797 bytes), `app-store-connect` method. The embedded profile carries team `4FWG8XXYM7` and has neither `ProvisionedDevices` nor `ProvisionsAllDevices`, so it is an App Store distribution profile rather than ad hoc or enterprise. Log: `ios/Reports/Logs/testflight-export.log`.
+- App Store Connect upload: **BLOCKED**. `Scripts/upload_testflight.sh` requires `ASC_API_KEY` and `ASC_API_ISSUER`. The key ID `AGB82JKGT3` and its `~/.appstoreconnect/private_keys/AuthKey_AGB82JKGT3.p8` are present; the Issuer ID is not stored anywhere on this machine -- not in the repository, the shell profiles, `~/.zsh_history`, `~/.appstoreconnect` or the workspace notes. It was supplied interactively by the owner for build 216. The script refuses to submit without it, so **nothing was sent to Apple**.
+- Processing state: **not applicable**, no upload occurred.
+- Physical-device install: **not performed**. The owner was away from the device.
+
+### To finish the upload
+
+```bash
+cd "/Users/u_mo_c/Documents/taption studio/ios"
+ASC_API_KEY=AGB82JKGT3 ASC_API_ISSUER=<issuer-uuid> \
+  IPA_PATH="$PWD/Reports/TestFlight217/Export/Taption.ipa" \
+  bash Scripts/upload_testflight.sh 2>&1 | tee Reports/TestFlight217/upload.log
+```
+
+The archive and IPA are already built and signed, so this is the only remaining step. No rebuild is needed.
