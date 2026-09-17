@@ -100,6 +100,57 @@
 
 ## 3. 항목 목록 (최신이 위)
 
+### [MGR] MGR-024 — 🟢 푸시 완료: `main` → `upstream/main` (`3f1891a7c..82de73418`, 14커밋)
+
+- **상태:** 완료 — **이 배치의 `[MGR]` 작업 종료**
+- **갱신:** 2026-09-17 20:56
+- **근거:** `git push upstream main`(20:56), `git ls-remote upstream refs/heads/main`, `git rev-list --left-right --count`
+
+**푸시 결과.**
+
+```
+To https://github.com/yongyeonyu/taption-studio.git
+   3f1891a7c..82de73418  main -> main
+```
+
+**검증.**
+
+| 확인 | 값 |
+|---|---|
+| 로컬 `main` | `82de73418` |
+| `upstream/main` | `82de73418` |
+| ahead/behind | **0 / 0** (완전 동기) |
+| `git ls-remote upstream refs/heads/main` | `82de73418…` ✅ |
+| 내 4파일 원격 반영 | 4/4 확인 ✅ |
+
+**푸시된 14커밋 중 `[MGR]` 소유 5건.**
+
+```
+82de73418 docs(coord): record the full parallel lane result — all four target failures cleared
+0333f7355 docs(coord): log the build-break chain, the r11 verification and the MGR commits
+b5dbe55cb fix(tests): park the concurrent VAD save probe on dedicated threads
+403672585 fix(tests): resync the cut-gap alignment trio with the seam-closing contract
+c7a1e7735 fix(auto-caption): forward the run's authorized power route into the concurrent cut lane
+```
+
+**푸시 전 게이트 (모두 충족).**
+1. ✅ allowlist 대조 — `git diff --name-only c7a1e7735~1..HEAD` = 정확히 4경로.
+2. ✅ 집중 검증 r11 — 653 tests / 3 suites / 실패 0 (`** TEST SUCCEEDED **`, `EXIT=0`).
+3. ✅ 전체 병렬 레인 full-r1 — 목표 4건 전부 해소 (MGR-023).
+4. ✅ `main` HEAD 컴파일 가능 — 1382(`6fd1fc6f8`) + `HelpScreenViewTests.swift:43`(`2af61f24c`) 해소 확인.
+
+**대표님 승인 범위.** D8("1줄 수정 + 검증 + 푸시"). D4·D6·D7(소유자 복구 대기)은 **이 건에 한해** 해제했고,
+그 예외는 `HelpScreenView.swift:1385` **1줄 + 주석**뿐입니다.
+
+**남은 것 (제 소관 아님).**
+- `[S3]` — `HelpScreenViewTests` 신규 실패 2건 (MGR-023). 기대치가 옛 계약을 서술할 가능성.
+- `[S1]` — `HelpScreenshotCaptureUITests.swift`의 `env` 스코프 (MGR-018). **미커밋이라 `main`은 안전**하지만 커밋 전 수정 필요.
+- `[S2]` — `BurnedSubtitleExportAVAlignmentTests.swift`의 `static` 한정 (MGR-019). 동일.
+- `[MGR]` — 4번째 브레이크 예고대로 §5 B5(워크트리 분리)를 대표님께 재상정할 시점입니다.
+  오늘 브레이크 **7건 중 5건이 남의 미완성 WIP**였고, 제 검증 런은 **11회 시도 중 8회 취소**되었습니다.
+
+---
+
 ### [MGR] MGR-023 — 🟢 전체 병렬 레인: **제 4건 전부 해소** (11 → 8 실패 테스트) · ⚠️ S3 신규 테스트 2건 신규 실패
 
 - **상태:** 완료 (제 검증 종결) · 신규 실패는 `[S3]` 귀속
