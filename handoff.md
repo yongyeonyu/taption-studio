@@ -117,7 +117,7 @@
 1. `HelpScreenshotScenarioRunner.swift`: `AISS_FORCE_*_POPUP` 시나리오의 마커를 에디터 readiness 이후 0.5초 더 늦춰 `asyncAfter(0.35)` 팝업이 실제로 나타난 뒤 캡처하도록 함. 이로써 14단계의 MD5 중복을 해소.
 2. `capture_help_tutorial.sh`: 클립 단계에서 잘못된 `com.taption.studio` 대신 실제 시나리오 호스트인 `com.taption.studio.tests`를 실행하도록 함. 이로써 23단계 클립 행을 해소.
 
-`main`과 `upstream/main`은 `49f8a4270`에서 동기화되어 있으며, 빌드 락은 해제되어 있습니다.
+`main`과 `upstream/main`은 최종 기록 커밋 `4e2712d91`에서 동기화되어 있으며, 빌드 락은 해제되어 있습니다.
 
 ---
 
