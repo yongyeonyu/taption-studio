@@ -100,6 +100,203 @@
 
 ## 3. 항목 목록 (최신이 위)
 
+### [MGR] MGR-036 — 캠페인 1차 결과: **스틸 5장·클립 4개 생성** (0 → 5) · 실패 5건은 **크롭 영역 공백** · 16단계에서 행
+
+- **상태:** 부분 완료 (1차 캠페인, `[S1]` 후속 필요)
+- **갱신:** 2026-09-17 23:13
+- **근거:** `ios/Reports/HelpTutorial/all-immediate-r1.log` · `staging/` · `.still-*.log`(단계별 진단)
+
+**결과: 캡처가 처음으로 실제 산출물을 냈습니다.** HLP916T001의 "스틸 0장"이 **5장**이 되었습니다.
+
+| 단계 | crop_region | 결과 |
+|---|---|---|
+| 01-welcome | homeMenu | ✅ 스틸 + 클립 |
+| 03-editor-tour | fullScreen | ✅ 스틸 + 클립 |
+| 04-playback | videoPreview | ✅ 스틸 + 클립 |
+| 05-timeline-overview | topGlobalCanvas | ✅ 스틸 + 클립 |
+| 16-split-and-merge | centerPopup | ✅ 스틸만 (클립 단계에서 **행**) |
+| 06-zoom | timelineStrip | ❌ 스틸 공백 |
+| 07-scrub | timelineStrip | ❌ 스틸 공백 |
+| 09-playback-nav | bottomEditMenu | ❌ 스틸 공백 |
+| 10-auto-caption | rightPanel | ❌ 스틸 공백 |
+| 14-select-and-edit | bottomEditMenu | ❌ 스틸 공백 |
+
+**⭐ 실패 원인은 마커가 아니라 크롭 영역입니다.** 진단 로그(제가 추가)가 정확히 알려줬습니다:
+
+```
+HelpScreenshotCaptureUITests.swift:121: XCTAssertFalse failed -
+Cropped region timelineStrip for help-tutorial-06-zoom is blank / near-uniform. Fail closed.
+```
+
+**마커는 통과했고**(그래서 :121까지 도달), **크롭한 영역이 비어 있어** fail-closed된 것입니다.
+
+**패턴이 깨끗합니다.** 성공한 영역과 실패한 영역이 갈립니다:
+
+| 성공 | 실패 |
+|---|---|
+| `homeMenu` · `fullScreen` · `videoPreview` · `topGlobalCanvas` · `centerPopup` | `timelineStrip` · `bottomEditMenu` · `rightPanel` |
+
+실패한 셋은 전부 **편집기의 하단 타임라인 띠 / 하단 편집 메뉴 / 우측 패널**입니다.
+`fullScreen`이 성공하므로 **편집기 자체는 열립니다.** 즉 그 하단·우측 영역이 그려지지 않았거나,
+좌표가 현재 레이아웃과 어긋납니다. 좌표는 `HelpScreenshotCaptureUITests.swift:326~327`:
+`timelineStrip = (0.0, 0.60, 1.0, 0.32)` · `bottomEditMenu = (0.0, 0.86, 1.0, 0.14)`.
+
+**가설 2개 (미검증, `[S1]` 판단 필요).**
+1. **fixture 미디어 부재** — `[MGR]`이 `--video-path`/`--srt-path` 없이 돌렸습니다. 그런데 `videoPreview`(04)가
+   성공했으므로 미디어 자체는 있는 것으로 보입니다. 하단 타임라인이 비는 것은 **타임라인 행이 아직 안 그려진 타이밍**일 수 있습니다.
+2. **레이아웃 변화** — 좌표가 현재 편집기 레이아웃과 안 맞을 수 있습니다.
+
+**⚠️ 16단계에서 스크립트가 멈췄습니다.** 스틸은 **성공**했는데(`Test Suite ... passed, 0 failures`)
+그 뒤 클립 단계에서 25분간 진행이 없었고 mp4가 생성되지도 않았습니다. `simctl io recordVideo` 또는
+`simctl launch`가 반환하지 않는 것으로 보입니다. **`[MGR]`이 캠페인을 중단**했습니다(락 점유가 다른 세션을 막고 있었음).
+**이 행은 재현·조사가 필요합니다.**
+
+**⚠️ 스크립트가 실패해도 계속 `EXIT=0`입니다.** 14단계 중 5단계가 실패했는데 최종 exit code가 0이라
+드라이버가 성공으로 읽습니다 (MGR-034의 계약 위반과 동일).
+
+**`[S1]`께 요청.** 위 3건 — ① 하단/우측 크롭 영역이 비는 원인, ② 16단계 클립 행, ③ exit code 계약 —
+을 봐 주십시오. 소유 경로는 `ios/TaptionUITests/HelpScreenshotCaptureUITests.swift`와
+`ios/Scripts/capture_help_tutorial.sh`입니다.
+
+**참고: 제가 쓴 수정 2건은 유효합니다.** 배열 가드 덕분에 스크립트가 죽지 않고 14단계까지 진행했고,
+진단 로그 덕분에 "marker not reached"가 **오진**이었음을 밝혀냈습니다(실제로는 크롭 공백 + 목적지 지정자).
+
+---
+
+### [MGR] MGR-035 — 🟢 캡처 파이프라인 **동작 확인** — 5단계 차단을 전부 규명·해소, 14단계 캠페인 실행 중
+
+- **상태:** 진행 (전체 캠페인 실행 중) · 단일 단계 **완전 성공 확인**
+- **갱신:** 2026-09-17 22:48
+- **근거:** `ios/Reports/HelpTutorial/step-01-r5.log` · `staging/` 산출물 · `build-for-testing-r2.log`
+
+**✅ 단일 단계가 완전히 성공했습니다.** 스테이징에 실제 산출물 3종이 생성되었습니다:
+
+```
+help-tutorial-01-welcome.png          154,002 bytes   ← 스틸
+help-tutorial-01-welcome.imageset/                     ← 승격 준비된 imageset
+help-tutorial-01-welcome.mp4        1,561,487 bytes   ← 클립
+.captured                             "help-tutorial-01-welcome"
+.still-help-tutorial-01-welcome.log   ** TEST EXECUTE SUCCEEDED **
+```
+
+**즉 `[S1]`의 캡처 호스트 교체(`com.taption.studio.tests` + `TAPTION_XCUI_EDITOR_HOST=1`)가 실제로 동작합니다** —
+"marker not reached"가 해소되고 **마커 게이트를 통과해 스틸이 실제로 기록**되었습니다.
+지금 `--all-immediate` 14단계 캠페인을 돌리고 있습니다(`all-immediate-r1.log`).
+
+**🔍 차단 5단계를 순서대로 규명했습니다 (전부 재현·확인).** 하나를 풀면 다음이 나오는 구조였습니다:
+
+| # | 차단 | 원인 | 해소 |
+|---|---|---|---|
+| 1 | `derived_args[@]: unbound variable` | S1의 `461e61049`는 **주석만** 추가했고 확장은 bare였다 | **`[MGR]` 수정** — 174행 + 189행(`env_args`) 가드 |
+| 2 | `still: FAILED` (오진 메시지) | **사전 `build-for-testing` 누락** — 스크립트는 `test-without-building`만 쓴다 | `[MGR]`이 사전 빌드 수행 (제 실수였음) |
+| 3 | `** TEST BUILD FAILED **` (오류 0건) | **`sandbox-exec: sandbox_apply: Operation not permitted`** — `Taption Tests` 타깃의 `Generate Build Provenance` 스크립트 단계가 **Xcode 사용자 스크립트 샌드박스**에 막힘 | **`ENABLE_USER_SCRIPT_SANDBOXING=NO`** (빌드 설정, 파일 수정 불필요) |
+| 4 | `still: FAILED` (여전히) | **`-destination "platform=iOS Simulator,id=booted"`가 유효하지 않은 지정자** — 스크립트 기본값 `DEVICE_ID="booted"` | **`--device <UDID>`** 전달 |
+| 5 | 4번을 볼 수 없었음 | **177행이 xcodebuild 출력을 `>/dev/null 2>&1`로 버림** | **`[MGR]` 수정** — `.still-<step>.log`로 남기고 실패 시 tail 출력 |
+
+**⭐ 5번을 먼저 고친 것이 4번을 찾아냈습니다.** 출력을 버리는 동안에는 "marker not reached"만 보여서
+**마커 문제로 오진**하게 되어 있었습니다. 실제 원인은 마커가 아니라 **목적지 지정자**였습니다.
+
+**⚠️ `[S1]`께 — 스크립트에 남은 결함 3건 (모두 `ios/Scripts/capture_help_tutorial.sh`).**
+1. **`DEVICE_ID="booted"` 기본값이 틀렸습니다.** `id=booted`는 유효한 destination이 아닙니다.
+   기본을 `xcrun simctl list devices booted`에서 해석하거나, 부팅된 시뮬레이터 UDID를 쓰도록 고쳐 주십시오.
+   지금은 **호출자가 `--device`를 반드시 넘겨야** 동작합니다.
+2. **캡처 실패인데 `EXIT=0`** (usage의 "1 a capture failed" 계약 위반). 드라이버가 실패를 성공으로 읽습니다.
+3. **빌드 락 없음** (MGR-033). 다른 세션 빌드와 충돌합니다.
+
+**참고 — 이 환경의 빌드 우회가 4중에서 5중으로 늘었습니다.** `TaptionPhysicalUITests`(=`Taption Tests` 호스트)를
+빌드할 때는 `ENABLE_USER_SCRIPT_SANDBOXING=NO`가 추가로 필요합니다. `Taption` 스킴에는 불필요합니다
+(`Taption` 타깃의 같은 스크립트 단계는 샌드박스되지 않음).
+
+---
+
+### [MGR] MGR-034 — 🔴 S1 "수정"은 주석만이었습니다 · 캡처 실패 3원인 규명 · 제 커밋 메시지 정정
+
+- **상태:** 진행 (사전 빌드 후 재시도 중)
+- **갱신:** 2026-09-17 22:40
+- **근거:** `ios/Reports/HelpTutorial/step-01-r1.log`(실패) · `-r2.log` · `git show 461e61049` · `grep`(22:38)
+
+**1. 🔴 `[S1]`의 `461e61049`는 실제 수정이 아니었습니다 — 주석 4줄만 추가했습니다.**
+
+```
+$ git show 461e61049 -- Scripts/capture_help_tutorial.sh | grep -E "^[+-]"
++  # `${arr[@]+"${arr[@]}"}` instead of a bare `"${arr[@]}"`: the script runs under
++  # `set -u` on macOS's bash 3.2, where expanding an EMPTY array is an
++  # "unbound variable" hard error. Without this the still step died at the
++  # xcodebuild line whenever DERIVED_DATA_PATH was unset (the default).
+```
+**4줄 전부 주석이고 코드는 한 글자도 바뀌지 않았습니다.** 174행은 여전히 `"${derived_args[@]}"`(bare)였고,
+그래서 캡처가 `derived_args[@]: unbound variable`로 즉시 죽었습니다.
+**주석이 존재하지 않는 수정을 설명하고 있었습니다** — 코드를 읽는 사람이 고쳐졌다고 믿게 되는 형태라 위험합니다.
+
+**⚠️ 제 커밋 메시지도 정정합니다.** `[MGR]`이 `461e61049`를 커밋하면서
+"The array is now expanded as `${derived_args[@]+"${derived_args[@]}"}`"라고 적었는데, **그건 사실이 아니었습니다.**
+저는 diff의 주석 hunk만 보고 실제 확장이 바뀌었다고 단정했습니다. **제 오류입니다.**
+
+**조치(제가 적용).** 174행과 **189행(`env_args` — 같은 버그, S1이 못 본 두 번째 곳)** 둘 다 가드했습니다:
+```bash
+      ${derived_args[@]+"${derived_args[@]}"} \
+  env ${env_args[@]+"${env_args[@]}"} xcrun simctl launch --terminate-running-process \
+```
+`bash -n` OK. `/bin/bash`로 **빈 배열 확장이 에러 없이 동작함을 실제 실행으로 확인**했습니다.
+
+**2. 🔴 캡처 실패의 진짜 원인은 제 것이었습니다 — 사전 `build-for-testing` 누락.**
+스크립트는 `test-without-building`만 쓰고(`build-for-testing` 언급 **0건**), usage에도 그 전제가 없습니다.
+`temp.md`의 실행 절차에는 **사전 빌드가 먼저** 있었는데 제가 건너뛰었습니다.
+→ 지금 `-scheme TaptionPhysicalUITests -derivedDataPath /tmp/DD917 build-for-testing` 실행 중.
+
+**3. ⚠️ 스크립트 결함 3건 (모두 `[S1]` 소유 파일).**
+
+| # | 결함 | 영향 |
+|---|---|---|
+| A | **177행이 xcodebuild 출력을 `>/dev/null 2>&1`로 버림** | 실패 원인을 알 수 없다. 실제로 "marker not reached"라고 표시됐지만 진짜 원인은 **빌드 산출물 부재**였다 — **오진을 유도하는 메시지** |
+| B | **캡처 실패인데 `EXIT=0`** | usage에 "Exit codes: 0 ok; 1 a capture failed"라 적혀 있는데 계약 위반. 드라이버가 실패를 성공으로 읽는다 |
+| C | **빌드 락 없음** (MGR-033) | 다른 세션 빌드와 충돌 |
+
+**처방.** A는 출력을 파일로 남기고 실패 시 tail을 보여주십시오(최소한 `2>&1 | tee`).
+B는 `return 1` 경로에서 스크립트 최종 exit code를 1로 올리십시오. C는 `build_lock.sh`로 감싸십시오.
+**셋 다 캡처가 "조용히 실패"하는 것을 막는 수정**이라 우선순위가 높습니다.
+
+**4. ✅ 그래도 진전: bash 크래시는 해소됐습니다.** r1은 `unbound variable`로 죽었고, r2는 그 지점을 통과해
+`still: FAILED`까지 도달했습니다. 이제 남은 것은 사전 빌드 + 위 A/B 수정입니다.
+
+---
+
+### [MGR] MGR-033 — 우선순위 (3) 착수: 캡처 계획 드라이런 **성공(14단계)** · ⚠️ 스크립트에 빌드 락 없음
+
+- **상태:** 진행 (1단계 검증 캡처 실행 중)
+- **갱신:** 2026-09-17 22:37
+- **근거:** `Scripts/capture_help_tutorial.sh --all-immediate --print-commands`(exit 0), `grep`(22:34)
+
+**1. ✅ 드라이런이 S1 등록부를 end-to-end로 검증했습니다.** 빌드 없이 계획만 뽑았고 **exit 0**:
+
+```
+계획 단계 수: 14
+help-tutorial-01-welcome · 03-editor-tour · 04-playback · 05-timeline-overview · 06-zoom ·
+07-scrub · 09-playback-nav · 10-auto-caption · 14-select-and-edit · 16-split-and-merge ·
+17-keyboard-shortcuts · 21-clips-and-cuts · 23-subtitle-style · 28-finish
+```
+
+**14단계**는 등록부가 말한 launch-reproducible 수와 정확히 일치합니다(28단계 − follow-up 14).
+각 단계에 `TAPTION_HELP_SHOT`·강제 상태 env·`record_seconds`·`crop_region`이 채워져 있습니다.
+**이는 `[S1]`의 등록부(`d85c0a33b`)가 Python↔Swift↔스크립트 3자 사이에서 실제로 동작함을 뜻합니다** —
+지금까지는 `swiftc -parse`·`bash -n` 수준의 구문 검증뿐이었습니다.
+`07-scrub`의 `AISS_FORCE_FINE_SCRUB_PLAYHEAD`와 `14-select-and-edit`의 `AISS_FORCE_SEGMENT_SELECTION_POPUP`도
+계획에 반영되어 **중복 캡처 정정이 유효**함을 확인했습니다.
+
+**2. ⚠️ 새 결함: `capture_help_tutorial.sh`가 빌드 락을 쓰지 않습니다.**
+`grep -c "build_lock"` = **0**. 이 스크립트는 단계마다 `xcodebuild -scheme TaptionPhysicalUITests`를 돌리는데,
+**락 없이 돌면 다른 세션의 빌드와 충돌**합니다. 이 저장소의 다른 모든 빌드 경로는 `ios/Scripts/build_lock.sh`로
+직렬화하므로 **일관성 위반**입니다. 오늘만 락 경합이 반복된 상황에서 이 스크립트를 그냥 돌리면
+재현하기 어려운 실패가 납니다.
+→ **`[MGR]`은 스크립트를 감싸서 락을 잡고 실행**했습니다. **`[S1]`께: 스크립트 자체에 락을 넣어 주십시오**
+(다른 사람이 그냥 돌리면 충돌합니다). 소유 경로는 `ios/Scripts/capture_help_tutorial.sh`.
+
+**3. 실행 중.** `--step help-tutorial-01-welcome` 1건으로 파이프라인 전체(빌드 → 마커 대기 → 스틸 → 클립)를
+먼저 검증합니다. 성공하면 `--all-immediate`(14단계)로 확장합니다.
+로그 `ios/Reports/HelpTutorial/step-01-r1.log`.
+
+---
+
 ### [MGR] MGR-032 — ✅ 우선순위 (1) 완료: S4 폴백 경로 테스트 추가 + **음성 대조군으로 이빨 증명**
 
 - **상태:** 완료 · 푸시됨 (`9a07705cf`)
