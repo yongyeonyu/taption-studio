@@ -1130,12 +1130,12 @@ struct TaptionTemporaryWorkspaceTests {
         let publishFinished = DispatchSemaphore(value: 0)
         let budgetStarted = DispatchSemaphore(value: 0)
         let budgetFinished = DispatchSemaphore(value: 0)
-        let queue = DispatchQueue(
-            label: "TaptionTemporaryWorkspaceTests.aggregate-budget",
-            attributes: .concurrent
-        )
-
-        queue.async {
+        // Both halves of this test park a thread until the other half releases
+        // it. A GCD queue -- even a private one -- runs on the shared,
+        // non-overcommit worker pool, so parking there starves every other work
+        // item in the process and the whole test times out instead of failing
+        // for a real reason. See TestParkedThread.swift.
+        runOnParkedThread {
             _ = TaptionManagedCacheTransactionCoordinator.publishEncodedMedia(
                 root: root,
                 generation: token
@@ -1147,7 +1147,7 @@ struct TaptionTemporaryWorkspaceTests {
         }
         #expect(publishEntered.wait(timeout: .now() + 1) == .success)
 
-        queue.async {
+        runOnParkedThread {
             budgetStarted.signal()
             _ = TaptionManagedCacheWorkspace.enforceAggregateBudget(
                 cachesDirectoryURL: caches,
