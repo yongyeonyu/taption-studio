@@ -9,19 +9,39 @@ struct HelpScreenViewTests {
         #expect(HelpScreenView(showsGuideTabs: true, onClose: {}).showsGuideTabs)
     }
     @Test func recordedEditorPlaybackUsesTwelveFPSAndReversesAtBothEnds() {
-        #expect(HelpRecordedEditorPlaybackPolicy.frame(at: -.infinity) == 0)
-        #expect(HelpRecordedEditorPlaybackPolicy.frame(at: .nan) == 0)
-        #expect(HelpRecordedEditorPlaybackPolicy.frame(at: -1) == 0)
+        // Task 3 (2026-09-17): `frame(at:)` / `clampedFrame(_:)` are now
+        // frame-count-parameterized. This test still pins the legacy 120-frame
+        // recording semantics, so it passes `frameCount: 120`.
+        #expect(HelpRecordedEditorPlaybackPolicy.frame(at: -.infinity, frameCount: 120) == 0)
+        #expect(HelpRecordedEditorPlaybackPolicy.frame(at: .nan, frameCount: 120) == 0)
+        #expect(HelpRecordedEditorPlaybackPolicy.frame(at: -1, frameCount: 120) == 0)
         let frames = (0..<240).map {
-            HelpRecordedEditorPlaybackPolicy.frame(at: Double($0) / 12 + 0.000001)
+            HelpRecordedEditorPlaybackPolicy.frame(at: Double($0) / 12 + 0.000001, frameCount: 120)
         }
         #expect(Array(frames.prefix(120)) == Array(0..<120))
         #expect(frames[120] == 118)
         #expect(frames[238] == 0)
         #expect(frames[239] == 1)
         #expect(zip(frames, frames.dropFirst()).allSatisfy { abs($0 - $1) == 1 })
-        #expect(HelpRecordedEditorPlaybackPolicy.clampedFrame(-1) == 0)
-        #expect(HelpRecordedEditorPlaybackPolicy.clampedFrame(120) == 119)
+        #expect(HelpRecordedEditorPlaybackPolicy.clampedFrame(-1, frameCount: 120) == 0)
+        #expect(HelpRecordedEditorPlaybackPolicy.clampedFrame(120, frameCount: 120) == 119)
+    }
+
+    @Test func twelveFrameCaptureStaysInBoundsAndReversesSymmetrically() {
+        // Task 3 (2026-09-17): a 12-frame per-slide capture must never seek
+        // outside 0...11, and its ping-pong symmetry must match the 12-frame
+        // count (not the legacy 120-frame constant).
+        #expect(HelpRecordedEditorPlaybackPolicy.clampedFrame(-1, frameCount: 12) == 0)
+        #expect(HelpRecordedEditorPlaybackPolicy.clampedFrame(11, frameCount: 12) == 11)
+        #expect(HelpRecordedEditorPlaybackPolicy.clampedFrame(12, frameCount: 12) == 11)
+        #expect(HelpRecordedEditorPlaybackPolicy.frame(at: 0, frameCount: 12) == 0)
+        #expect(HelpRecordedEditorPlaybackPolicy.frame(at: 1, frameCount: 12) == 0)
+        let frames = (0..<24).map {
+            HelpRecordedEditorPlaybackPolicy.frame(at: Double($0) / 12 + 0.000001, frameCount: 12)
+        }
+        #expect(frames.allSatisfy { (0..<12).contains($0) })
+        #expect(frames.prefix(12) == Array(0..<12))
+        #expect(zip(frames, frames.dropFirst()).allSatisfy { abs($0 - $1) == 1 })
     }
 
     @Test func recordedEditorVariantNeverSubstitutesForOtherActionsOrThemes() {

@@ -165,10 +165,19 @@ struct ContentView: View {
         ProcessInfo.processInfo.environment["AISS_FORCE_HELP_SCREEN"] == "1"
     }
 
+    /// The language the Help UI (and the rest of the app chrome) is READ in.
+    ///
+    /// Owner 2026-09-17 ([S3]): this MUST come from the DEVICE language, not
+    /// from `EditorInterfaceSettings.voiceInputLocaleIdentifier`. That value is
+    /// a *speech-recognition* preference a user can legitimately pin to a
+    /// foreign locale (e.g. a Korean user pinning `en-US`), and when it was set
+    /// `HelpLanguage.resolved(forVoiceInputLocaleIdentifier:)` never consulted
+    /// the device — so Help stayed English and the automatic-translation task
+    /// was never even started. `resolvedForDisplay()` walks
+    /// `Locale.preferredLanguages` and is what the on-device `Translation`
+    /// task keys off of.
     private var currentAppLanguage: HelpLanguage {
-        HelpLanguage.resolved(
-            forVoiceInputLocaleIdentifier: model.editorInterfaceSettings.voiceInputLocaleIdentifier
-        )
+        HelpLanguage.resolvedForDisplay()
     }
 
     private var usesCompactPhoneHome: Bool {
@@ -230,7 +239,8 @@ struct ContentView: View {
     private var helpScreenCover: some View {
         HelpScreenView(
             language: currentAppLanguage,
-            isBetaMode: model.surfaceMode == .beta
+            isBetaMode: model.surfaceMode == .beta,
+            automaticTranslations: appUILocalization.automaticTranslations
         ) {
             isHelpPresented = false
         }

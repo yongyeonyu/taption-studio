@@ -28,6 +28,11 @@ struct AppLanguageCatalogEntry: Codable, Equatable, Sendable {
     let slideOrder: Int?
     let imageName: String?
     let clipName: String?
+    /// Fine-grained sub-category key for a `helpSlide`, authored in
+    /// `Language/screens/help*.json`. `nil` for non-slide entries and for
+    /// slides not yet grouped. The reader sees the localized `help.group.<key>`
+    /// label, never this raw key. Optional so pre-2026-09-17 catalogs decode.
+    let group: String?
 
     private static let notAvailable = "N/A"
 
@@ -213,6 +218,7 @@ enum AppLanguageCatalog {
                             language: language,
                             automaticTranslations: automaticTranslations
                         ),
+                        group: entry.group,
                         clipName: entry.clipName
                     )
                 }

@@ -88,6 +88,32 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable, Sendable {
         return matchingLocaleIdentifier(deviceLocaleIdentifier) ?? .english
     }
 
+    /// The language Help (and the rest of the UI) is READ in.
+    ///
+    /// Owner 2026-09-17: the display language must come from the DEVICE, never
+    /// from `EditorInterfaceSettings.voiceInputLocaleIdentifier`. That setting
+    /// is a *speech recognition* preference: it is persisted, it is a perfectly
+    /// normal thing for a Korean user to pin to `en-US`, and while it is set
+    /// `resolved(forVoiceInputLocaleIdentifier:)` never consults the device —
+    /// so Help silently stayed English and the automatic translation task was
+    /// never even started.
+    ///
+    /// The whole preferred-languages list is walked, not just the first entry:
+    /// iOS keeps the ordered list, so a device can be `ja` with an
+    /// unsupported language first and still resolve to Japanese.
+    static func resolvedForDisplay(
+        preferredLanguageIdentifiers: [String] = Locale.preferredLanguages,
+        localeIdentifier: String = Locale.current.identifier
+    ) -> HelpLanguage {
+        for identifier in preferredLanguageIdentifiers
+        where !identifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            if let language = matchingLocaleIdentifier(identifier) {
+                return language
+            }
+        }
+        return matchingLocaleIdentifier(localeIdentifier) ?? .english
+    }
+
     private static func matchingLocaleIdentifier(_ localeIdentifier: String) -> HelpLanguage? {
         let normalized = localeIdentifier
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -107,17 +133,22 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable, Sendable {
         guard self != .english else { return topics }
         if self == .korean {
             let localized = AppLanguageCatalog.helpTopics(language: .korean)
+            // A missing/undecodable Korean catalog is the only whole-list
+            // fallback: there is nothing to translate from.
+            guard !localized.isEmpty else { return topics }
             // Match by id, not by whole-list equality. A caller may legitimately
             // pass a SUBSET of the catalog while composing a focused Help view.
-            // Whole-list equality would make that case fall back to English.
-            // Still fail-closed: if any requested id is missing from the Korean
-            // catalog the source topics are returned untouched.
+            //
+            // Per-topic fallback (2026-09-17): the previous whole-list
+            // `allSatisfy` guard meant ONE topic without Korean copy reverted
+            // the ENTIRE Korean Help to English — which is exactly the
+            // "translation does not work" symptom after every content edit.
+            // A single untranslated topic now degrades on its own.
             let localizedByID = Dictionary(
                 localized.map { ($0.id, $0) },
                 uniquingKeysWith: { first, _ in first }
             )
-            guard topics.allSatisfy({ localizedByID[$0.id] != nil }) else { return topics }
-            return topics.compactMap { localizedByID[$0.id] }
+            return topics.map { localizedByID[$0.id] ?? $0 }
         }
         // N/A languages show the editable English base immediately. The Help
         // screen then runs Apple Translation from English and caches the result.
@@ -191,6 +222,7 @@ enum HelpTranslationCache {
         _ topics: [HelpTopic],
         for language: HelpLanguage,
         sourceTopics: [HelpTopic],
+        values: [String: String] = [:],
         fileManager: FileManager = .default,
         rootDirectory: URL? = nil
     ) {
@@ -210,7 +242,8 @@ enum HelpTranslationCache {
             schemaVersion: schemaVersion,
             languageID: language.id,
             sourceSignature: sourceSignature,
-            topics: topics
+            topics: topics,
+            values: values.isEmpty ? nil : values
         )
 
         do {
@@ -310,5 +343,50 @@ enum HelpTranslationCache {
         let languageID: String
         let sourceSignature: String
         let topics: [HelpTopic]
+        /// Raw on-device translation map (entry id -> translated text), including
+        /// `help.guide.item.<slideID>` guide-title keys that are NOT carried on
+        /// `HelpTopic` and therefore cannot be recovered from `topics` alone.
+        /// Without this the Help guide list reverted to English even after the
+        /// topic bodies were translated. Optional so caches written before
+        /// 2026-09-17 keep decoding (older payloads simply yield no guide-title
+        /// translations until the next re-translation).
+        let values: [String: String]?
+    }
+
+    /// Loads the raw translated-entry map persisted by `store(_:for:sourceTopics:values:)`,
+    /// validating the same signature the topic cache uses. Returns `nil` on a
+    /// miss/expiry, `[:]` only when the language does not need translation.
+    static func cachedAutomaticTranslations(
+        for language: HelpLanguage,
+        sourceTopics: [HelpTopic],
+        fileManager: FileManager = .default,
+        rootDirectory: URL? = nil
+    ) -> [String: String]? {
+        guard language.needsTranslation else { return [:] }
+
+        let sourceSignature = signature(for: sourceTopics)
+        let url = cacheURL(
+            for: language,
+            sourceSignature: sourceSignature,
+            fileManager: fileManager,
+            rootDirectory: rootDirectory
+        )
+        guard let storedData = try? TaptionManagedCacheTransactionCoordinator
+                .withActiveStorage(url, {
+                    try Data(contentsOf: url)
+                }),
+              storedData.count <= maximumExpandedByteCount * 2 + 1_024,
+              let data = TaptionGzip.decodeCompatible(
+                storedData,
+                maximumOutputByteCount: maximumExpandedByteCount
+              ),
+              let payload = try? JSONDecoder().decode(Payload.self, from: data),
+              payload.schemaVersion == schemaVersion,
+              payload.languageID == language.id,
+              payload.sourceSignature == sourceSignature,
+              topicsMatch(payload.topics, sourceTopics: sourceTopics) else {
+            return nil
+        }
+        return payload.values ?? [:]
     }
 }

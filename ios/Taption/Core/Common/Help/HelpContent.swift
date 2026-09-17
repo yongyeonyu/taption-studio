@@ -7,8 +7,20 @@ enum HelpGuideSection: String, CaseIterable {
 
     var titleKey: String { "help.guide.section.\(rawValue)" }
 
-    func topics(from topics: [HelpTopic], language: HelpLanguage, showsVoiceMenu: Bool = true) -> [HelpTopic] {
-        let localization = AppUILocalization(language: language)
+    /// `automaticTranslations` carries the on-device translation cache for
+    /// `help.guide.item.<slideID>` titles. Without it this helper builds a bare
+    /// `AppUILocalization(language:)`, so every slide title fell back to the
+    /// English source even after the topic bodies were translated.
+    func topics(
+        from topics: [HelpTopic],
+        language: HelpLanguage,
+        automaticTranslations: [String: String] = [:],
+        showsVoiceMenu: Bool = true
+    ) -> [HelpTopic] {
+        let localization = AppUILocalization(
+            language: language,
+            automaticTranslations: automaticTranslations
+        )
         func slides(_ topicID: String, matching predicate: (HelpSlide) -> Bool = { _ in true }) -> [HelpTopic] {
             let topic = topics.first(where: { $0.id == topicID })
             let sourceSlides = topic?.slides ?? Self.fallbackSlides(topicID, localization: localization)
@@ -71,14 +83,30 @@ struct HelpSlide: Identifiable, Codable, Equatable, Sendable {
     let id: String
     let imageName: String?
     let description: String
+    /// Fine-grained sub-category inside the topic, authored as a stable key in
+    /// `Language/screens/help*.json`. The reader sees the localized
+    /// `help.group.<key>` label, not this raw key. `nil` = ungrouped.
+    ///
+    /// 2026-09-17: Help used to present one flat list per topic, so a 34-slide
+    /// topic was an undifferentiated wall. Groups let the same copy be read as
+    /// small labelled sections. Optional so every pre-existing call site and
+    /// every already-cached translation payload keeps decoding unchanged.
+    let group: String?
     /// Recorded example clip for a tutorial step (no extension).
     /// `nil` for every reference slide and for steps with no clip yet.
     let clipName: String?
 
-    init(id: String, imageName: String?, description: String, clipName: String? = nil) {
+    init(
+        id: String,
+        imageName: String?,
+        description: String,
+        group: String? = nil,
+        clipName: String? = nil
+    ) {
         self.id = id
         self.imageName = imageName
         self.description = description
+        self.group = group
         self.clipName = clipName
     }
 }
@@ -134,27 +162,93 @@ struct HelpGestureAnimationFrame: Equatable, Sendable {
 }
 
 enum HelpRecordedEditorPlaybackPolicy {
-    static let frameCount = 120
+    /// Default frame count for a freshly captured "12-frame real UI" clip
+    /// (2026-09-17, Task 3). The actual count is discovered per-bundle at
+    /// runtime via `availableFrameCount(in:)`, so a 120-frame legacy recording
+    /// and a 12-frame capture both play correctly.
+    static let defaultFrameCount = 12
     static let framesPerSecond = 12
+    static let maximumFrameCount = 240
 
-    static func frame(at elapsed: TimeInterval) -> Int {
-        guard elapsed.isFinite, elapsed > 0 else { return 0 }
+    /// Per-slide frame bundle layout inside `HelpNatureBlue[KO].bundle`:
+    /// `Slides/<slideID>/frame-000.jpg … frame-0NN.jpg`. The legacy
+    /// `help-touch-widget-slide-1` recording lives at the bundle root
+    /// (`frame-000.jpg … frame-119.jpg`) for back-compat.
+    static func slideFramesDirectory(in bundle: URL, slideID: String) -> URL {
+        bundle.appendingPathComponent("Slides", isDirectory: true)
+            .appendingPathComponent(slideID, isDirectory: true)
+    }
+
+    /// Resolves the bundle that holds captured frames for a slide, or `nil`
+    /// when no capture exists yet (the Help screen then falls back to the drawn
+    /// `HelpFeatureAnimationView`). Korean reuses the `…KO` bundle; every other
+    /// language uses the base `HelpNatureBlue` bundle.
+    static func bundleURL(
+        for slideID: String,
+        language: HelpLanguage,
+        paletteIdentity: String,
+        whiteModeEnabled: Bool
+    ) -> URL? {
+        let baseName = language == .korean ? "HelpNatureBlueKO" : "HelpNatureBlue"
+        guard let bundle = Bundle.main.url(
+            forResource: baseName, withExtension: "bundle"
+        ) else {
+            return nil
+        }
+        // Theme/palette gating: only the shipping blue palette captures the
+        // editor chrome identically to the reader's screen. White-mode and
+        // non-blue palettes have no matching capture yet.
+        guard paletteIdentity == "blue", !whiteModeEnabled else { return nil }
+        // Legacy root-level recording.
+        if slideID == "help-touch-widget-slide-1",
+           availableFrameCount(in: bundle) >= 1 {
+            return bundle
+        }
+        // Per-slide captured bundle (Task 3).
+        let dir = slideFramesDirectory(in: bundle, slideID: slideID)
+        if availableFrameCount(in: dir) >= 1 {
+            return dir
+        }
+        return nil
+    }
+
+    /// Counts contiguous `frame-NNN.jpg` files starting at 000.
+    static func availableFrameCount(in directory: URL) -> Int {
+        var count = 0
+        while count < maximumFrameCount {
+            let url = directory.appendingPathComponent(
+                String(format: "frame-%03d.jpg", count)
+            )
+            guard (try? url.checkResourceIsReachable()) ?? false else { break }
+            count += 1
+        }
+        return count
+    }
+
+    static func frame(at elapsed: TimeInterval, frameCount: Int) -> Int {
+        guard elapsed.isFinite, elapsed > 0, frameCount > 1 else { return 0 }
         let last = frameCount - 1
         let period = Double(last * 2) / Double(framesPerSecond)
         let tick = Int(floor(elapsed.truncatingRemainder(dividingBy: period) * Double(framesPerSecond)))
         return tick <= last ? tick : last * 2 - tick
     }
 
-    static func clampedFrame(_ frame: Int) -> Int {
+    static func clampedFrame(_ frame: Int, frameCount: Int) -> Int {
         min(frameCount - 1, max(0, frame))
     }
 
+    /// True when a real captured UI clip exists for this slide, so the Help
+    /// screen should show the 12-frame (or N-frame) replay instead of the
+    /// drawn animation. Generic: any slide with a captured bundle qualifies.
     static func matches(slideID: String, language: HelpLanguage?, paletteIdentity: String,
                         whiteModeEnabled: Bool) -> Bool {
-        // This recording depicts ordinary horizontal exploration only. It is
-        // not a split, shuttle, button-action or alternate-theme recording.
-        slideID == "help-touch-widget-slide-1" && (language == .english || language == .korean)
-            && paletteIdentity == "blue" && !whiteModeEnabled
+        guard let language else { return false }
+        return bundleURL(
+            for: slideID,
+            language: language,
+            paletteIdentity: paletteIdentity,
+            whiteModeEnabled: whiteModeEnabled
+        ) != nil
     }
 }
 

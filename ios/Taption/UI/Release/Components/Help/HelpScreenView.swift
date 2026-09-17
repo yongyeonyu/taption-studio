@@ -1,6 +1,12 @@
+import OSLog
 import SwiftUI
 import Translation
 import UIKit
+
+private let helpScreenLogger = Logger(
+    subsystem: "com.taption.studio",
+    category: "HelpScreen"
+)
 
 enum HelpTranslationProofState: String, Equatable {
     case sourceTopics
@@ -22,6 +28,7 @@ struct HelpTranslationDisplayPlan: Equatable {
 
 struct HelpScreenView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.appUILocalization) private var appUILocalization
     let versionLabel: String
     let language: HelpLanguage
     let showsGuideTabs: Bool
@@ -37,6 +44,11 @@ struct HelpScreenView: View {
     @State private var sourceTopics: [HelpTopic]
     @State private var displayedTopics: [HelpTopic]
     @State private var translatedTopicCache: [HelpLanguage: [HelpTopic]]
+    /// Raw on-device translation map (entry id -> translated text) keyed by the
+    /// language it was produced for. Mirrors `HelpTranslationCache` on disk so
+    /// the guide list's `help.guide.item.<slideID>` titles — which live in this
+    /// dict, never on `HelpTopic` — survive view reloads and show translated.
+    @State private var translatedEntryCache: [HelpLanguage: [String: String]]
     @State private var pendingTranslationLanguage: HelpLanguage?
     @State private var translationConfiguration: TranslationSession.Configuration?
     @State private var isKeyboardShortcutsPresented = false
@@ -48,6 +60,7 @@ struct HelpScreenView: View {
         language: HelpLanguage = .resolved(forVoiceInputLocaleIdentifier: nil),
         isBetaMode: Bool = true,
         showsGuideTabs: Bool = false,
+        automaticTranslations: [String: String] = [:],
         onClose: @escaping () -> Void
     ) {
         let filteredTopics = topics.filter { topic in
@@ -66,7 +79,10 @@ struct HelpScreenView: View {
         self.showsVoiceMenu = isBetaMode
         self.onClose = onClose
         _selectedTopicID = State(initialValue: showsGuideTabs
-            ? HelpGuideSection.mainMenu.topics(from: filteredTopics, language: language,
+            ? HelpGuideSection.mainMenu.topics(
+                from: filteredTopics,
+                language: language,
+                automaticTranslations: automaticTranslations,
                 showsVoiceMenu: isBetaMode).first?.id ?? ""
             : filteredTopics.first?.id ?? "")
         _selectedStepID = State(
@@ -76,6 +92,7 @@ struct HelpScreenView: View {
         _sourceTopics = State(initialValue: filteredTopics)
         _displayedTopics = State(initialValue: language.immediateLocalizedTopics(from: filteredTopics))
         _translatedTopicCache = State(initialValue: [.english: filteredTopics])
+        _translatedEntryCache = State(initialValue: [:])
     }
 
     var body: some View {
@@ -144,8 +161,26 @@ struct HelpScreenView: View {
 
     private var sectionTopics: [HelpTopic] {
         showsGuideTabs
-            ? selectedSection.topics(from: displayedTopics, language: selectedLanguage, showsVoiceMenu: showsVoiceMenu)
+            ? selectedSection.topics(
+                from: displayedTopics,
+                language: selectedLanguage,
+                automaticTranslations: guideAutomaticTranslations(for: selectedLanguage),
+                showsVoiceMenu: showsVoiceMenu
+            )
             : displayedTopics
+    }
+
+    /// `automaticTranslations` for the guide list, merged over the global app
+    /// UI cache with this Help view's own on-device translations. The global
+    /// cache (`appUILocalization.automaticTranslations`) never carries the
+    /// `help.guide.item.<slideID>` guide-title keys — those live only in the
+    /// Help translation task's `translatedEntryCache` — so without the merge the
+    /// guide list reverted to English while the topic bodies translated.
+    private func guideAutomaticTranslations(for language: HelpLanguage) -> [String: String] {
+        appUILocalization.automaticTranslations.merging(
+            translatedEntryCache[language] ?? [:],
+            uniquingKeysWith: { _, new in new }
+        )
     }
 
     private var selectedTopic: HelpTopic? {
@@ -417,6 +452,10 @@ struct HelpScreenView: View {
 
         if plan.proofState == .persistedCache {
             translatedTopicCache[language] = plan.displayedTopics
+            translatedEntryCache[language] = HelpTranslationCache.cachedAutomaticTranslations(
+                for: language,
+                sourceTopics: sourceTopics
+            ) ?? translatedEntryCache[language] ?? [:]
         } else if plan.proofState == .sourceTopics {
             translatedTopicCache[.english] = sourceTopics
         }
@@ -447,16 +486,49 @@ struct HelpScreenView: View {
         var translatedValues: [String: String] = [:]
 
         do {
-            let requests = entries.map {
-                TranslationSession.Request(
-                    sourceText: $0.text,
-                    clientIdentifier: $0.id
+            // Same two contracts as ContentView.translateMissingAppUIStrings,
+            // which Help copy used to skip:
+            //
+            // 1. BATCH. Help ships ~130 entries and several slide descriptions
+            //    run past 1,000 characters; one unbatched call fails wholesale
+            //    on the first error and leaves the entire screen in English.
+            //
+            // 2. PLACEHOLDER MASKING. `{token}` template placeholders go
+            //    through `AppLanguageTranslationPlaceholderGuard` so the
+            //    translator cannot localize the token itself (`{value1}` ->
+            //    `{값1}`), which is the cached-corruption bug the guard was
+            //    written for. A damaged restoration is dropped, never cached.
+            let batchSize = 40
+            var startIndex = 0
+            while startIndex < entries.count {
+                guard pendingTranslationLanguage == language else { return }
+                let endIndex = min(startIndex + batchSize, entries.count)
+                let batch = Array(entries[startIndex..<endIndex])
+                let sourceTextByID = Dictionary(
+                    batch.map { ($0.id, $0.text) },
+                    uniquingKeysWith: { first, _ in first }
                 )
-            }
-            let responses = try await session.translations(from: requests)
-            for response in responses {
-                guard let identifier = response.clientIdentifier else { continue }
-                translatedValues[identifier] = response.targetText
+                let requests = batch.map { entry in
+                    TranslationSession.Request(
+                        sourceText: AppLanguageTranslationPlaceholderGuard
+                            .maskedSourceText(entry.text),
+                        clientIdentifier: entry.id
+                    )
+                }
+                let responses = try await session.translations(from: requests)
+                for response in responses {
+                    guard let identifier = response.clientIdentifier,
+                          let sourceText = sourceTextByID[identifier],
+                          let restored = AppLanguageTranslationPlaceholderGuard
+                            .restoredTranslation(response.targetText, source: sourceText),
+                          !restored.trimmingCharacters(
+                            in: .whitespacesAndNewlines
+                          ).isEmpty else {
+                        continue
+                    }
+                    translatedValues[identifier] = restored
+                }
+                startIndex = endIndex
             }
 
             let plan = Self.translationTaskCompletionPlan(
@@ -464,15 +536,24 @@ struct HelpScreenView: View {
                 translatedValues: translatedValues
             )
             translatedTopicCache[language] = plan.displayedTopics
+            translatedEntryCache[language] = translatedValues
             HelpTranslationCache.store(
                 plan.displayedTopics,
                 for: language,
-                sourceTopics: sourceTopics
+                sourceTopics: sourceTopics,
+                values: translatedValues
             )
             if selectedLanguage == language {
                 displayedTopics = plan.displayedTopics
             }
         } catch {
+            // English stays visible when a language pack is missing or the
+            // device is offline. Nothing is cached, so the next presentation
+            // retries. Previously this branch was silent, which is why a
+            // failing translation was indistinguishable from "not wired up".
+            helpScreenLogger.error(
+                "Help automatic translation failed for \(language.id, privacy: .public): \(error.localizedDescription, privacy: .public)"
+            )
             let plan = Self.translationFailurePlan(for: language, topics: sourceTopics)
             if selectedLanguage == language {
                 displayedTopics = plan.displayedTopics
@@ -481,6 +562,9 @@ struct HelpScreenView: View {
 
         if pendingTranslationLanguage == language {
             pendingTranslationLanguage = nil
+            // Release the session so a later `applyLanguage` can set a fresh
+            // configuration and actually re-run this task.
+            translationConfiguration = nil
         }
     }
 
@@ -1014,8 +1098,21 @@ private struct HelpTranslationEntry {
             [
                 HelpTranslationEntry(id: topicTitleID(topic), text: topic.title),
                 HelpTranslationEntry(id: topicSummaryID(topic), text: topic.summary)
-            ] + topic.slides.map { slide in
-                HelpTranslationEntry(id: slideDescriptionID(slide), text: slide.description)
+            ] + topic.slides.flatMap { slide in
+                [
+                    HelpTranslationEntry(id: slideDescriptionID(slide), text: slide.description),
+                    // Guide-list slide titles (`help.guide.item.<slideID>`) are
+                    // resolved through `automaticTranslations`, not from `HelpTopic`,
+                    // so they must be their own translatable entry or the guide
+                    // stays English while the topic bodies translate.
+                    HelpTranslationEntry(
+                        id: "help.guide.item.\(slide.id)",
+                        text: AppUILocalization.english.text(
+                            key: "help.guide.item.\(slide.id)",
+                            source: topic.title
+                        )
+                    )
+                ]
             }
         }
     }
@@ -1078,6 +1175,19 @@ private struct HelpRecordedEditorReplayView: View {
 
     private var localization: AppUILocalization { AppUILocalization(language: language) }
 
+    /// Number of captured `frame-NNN.jpg` images in `directory`, discovered at
+    /// runtime. A 12-frame Task-3 capture and the legacy 120-frame recording
+    /// both play correctly; `0` only happens before `matches` would have gated
+    /// this view out, in which case playback simply holds frame 0.
+    private var frameCount: Int {
+        max(1, HelpRecordedEditorPlaybackPolicy.availableFrameCount(in: directory))
+    }
+
+    /// Highest valid frame index (`frameCount - 1`). Used by the position dot,
+    /// drag scrubbing, slider range, and Home/End key seeks so a 12-frame
+    /// capture and the legacy 120-frame recording both stay in bounds.
+    private var lastFrame: Int { frameCount - 1 }
+
     var body: some View {
         let metrics = TaptionButtonFamily.listRowAction.metrics
         let palette = settings.palette
@@ -1092,7 +1202,7 @@ private struct HelpRecordedEditorReplayView: View {
                             Circle()
                                 .stroke(palette.accentPrimary, lineWidth: TaptionDesignMetrics.standardBorderWidth)
                                 .frame(width: proxy.size.width * 0.035, height: proxy.size.width * 0.035)
-                                .position(x: proxy.size.width * (0.15 + 0.6 * Double(renderedFrame) / 119),
+                                .position(x: proxy.size.width * (0.15 + 0.6 * Double(renderedFrame) / Double(lastFrame)),
                                           y: proxy.size.height * 0.72)
                                 .allowsHitTesting(false)
                                 .accessibilityHidden(true)
@@ -1111,7 +1221,8 @@ private struct HelpRecordedEditorReplayView: View {
                             }
                             frameIndex = HelpRecordedEditorPlaybackPolicy.clampedFrame(
                                 (dragStartFrame ?? renderedFrame)
-                                + Int((value.translation.width / max(1, proxy.size.width) * 119).rounded()))
+                                + Int((value.translation.width / max(1, proxy.size.width) * Double(lastFrame)).rounded()),
+                                frameCount: frameCount)
                         }
                         .onEnded { _ in dragStartFrame = nil })
                 }
@@ -1128,10 +1239,10 @@ private struct HelpRecordedEditorReplayView: View {
                 .onKeyPress(.leftArrow) { seek(renderedFrame - 1); return .handled }
                 .onKeyPress(.rightArrow) { seek(renderedFrame + 1); return .handled }
                 .onKeyPress(.home) { seek(0); return .handled }
-                .onKeyPress(.end) { seek(119); return .handled }
+                .onKeyPress(.end) { seek(lastFrame); return .handled }
 
                 Slider(value: Binding(get: { Double(renderedFrame) }, set: { seek(Int($0)) }),
-                       in: 0...119, step: 1,
+                       in: 0...Double(lastFrame), step: 1,
                        onEditingChanged: { _ in isPlaying = false })
                     .tint(palette.accentPrimary)
                     .accessibilityLabel(localization.text(key: "help.recorded.frame", source: ""))
@@ -1187,7 +1298,8 @@ private struct HelpRecordedEditorReplayView: View {
                 catch { return }
                 guard isPlaying, scenePhase == .active, !Task.isCancelled else { return }
                 frameIndex = HelpRecordedEditorPlaybackPolicy.frame(
-                    at: ProcessInfo.processInfo.systemUptime - start)
+                    at: ProcessInfo.processInfo.systemUptime - start,
+                    frameCount: frameCount)
             }
         }
         .task(id: frameIndex) {
@@ -1217,7 +1329,7 @@ private struct HelpRecordedEditorReplayView: View {
 
     private func seek(_ frame: Int) {
         isPlaying = false
-        frameIndex = HelpRecordedEditorPlaybackPolicy.clampedFrame(frame)
+        frameIndex = HelpRecordedEditorPlaybackPolicy.clampedFrame(frame, frameCount: frameCount)
     }
 }
 
@@ -1240,6 +1352,35 @@ struct HelpTopicDetailView: View {
         let key = "help.guide.item.\(slide.id)"
         guard let language else { return appUILocalization.text(key: key, source: "") }
         return AppUILocalization(language: language).text(key: key, source: "")
+    }
+
+    /// Localized label for a slide's fine-grained `group` key. The reader sees
+    /// `help.group.<key>`, never the raw key. `appUILocalization` already carries
+    /// the on-device translations for non-Korean languages.
+    private func groupHeader(for groupKey: String) -> some View {
+        Text(appUILocalization.text(key: "help.group.\(groupKey)", source: groupKey))
+            .font(.system(size: 13, weight: .bold))
+            .tracking(0.3)
+            .textCase(.uppercase)
+            .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 24)
+            .padding(.bottom, 2)
+    }
+
+    /// Resolves the captured-frame bundle for a slide when a real UI clip exists
+    /// (Task 3), else `nil`. Korean reuses the `…KO` bundle; only the shipping
+    /// blue palette captures frames, so the gate also fails closed on white mode
+    /// and non-blue palettes. Delegates to `HelpRecordedEditorPlaybackPolicy`
+    /// so the legacy root-level recording and per-slide `Slides/<slideID>`
+    /// bundles are both handled in one place.
+    private static func helpRecordedEditorDirectory(
+        for slideID: String, language: HelpLanguage?,
+        paletteIdentity: String, whiteModeEnabled: Bool
+    ) -> URL? {
+        HelpRecordedEditorPlaybackPolicy.bundleURL(
+            for: slideID, language: language,
+            paletteIdentity: paletteIdentity, whiteModeEnabled: whiteModeEnabled)
     }
 
     /// Loads the slide's screenshot from the asset catalog, or `nil` when the
@@ -1276,6 +1417,16 @@ struct HelpTopicDetailView: View {
                 // Slide cards — numbered sub-points that keep each consolidated
                 // category readable as a compact, grouped step list.
                 ForEach(Array(topic.slides.enumerated()), id: \.element.id) { index, slide in
+                    // Fine-grained sub-category header (2026-09-17). Slides carry
+                    // an optional `group` key authored in `Language/screens/help*.json`;
+                    // a header is shown whenever the group changes so a 34-slide
+                    // topic reads as small labelled sections instead of a wall.
+                    let previousGroup = index > 0 ? topic.slides[index - 1].group : nil
+                    if let group = slide.group, group != previousGroup {
+                        groupHeader(for: group)
+                            .padding(.top, 8)
+                    }
+
                     // Resolve the illustrative screenshot for this slide. `nil`
                     // when the slide has no `imageName` OR the asset is not in the
                     // bundle yet — both fall back to the text-only card below, so
@@ -1326,21 +1477,35 @@ struct HelpTopicDetailView: View {
                                         maxWidth: .infinity,
                                         alignment: .leading
                                     )
+                            } else if let directory = Self.helpRecordedEditorDirectory(
+                                for: slide.id, language: language,
+                                paletteIdentity: editorInterfaceSettings.paletteIdentity,
+                                whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled) {
+                                // Task 3 (2026-09-17): any slide with a real
+                                // captured UI clip — the 12-frame per-slide
+                                // bundle or the legacy 120-frame recording —
+                                // plays back frame-by-frame, visually identical
+                                // to the reader's actual app screen.
+                                HelpRecordedEditorReplayView(directory: directory, language: language ?? .english)
+                                    .id(directory)
+                                    .padding(.bottom, TaptionPopupMetrics.rowSpacing)
+
+                                Text(slide.description)
+                                    .font(.system(size: 14, weight: .medium))
+                                    .foregroundStyle(
+                                        editorInterfaceSettings.palette
+                                            .chromeInk(0.92)
+                                    )
+                                    .lineSpacing(5)
+                                    .frame(
+                                        maxWidth: .infinity,
+                                        alignment: .leading
+                                    )
                             } else if slide.id.hasPrefix("help-touch-widget-slide-") {
-                                if HelpRecordedEditorPlaybackPolicy.matches(
-                                    slideID: slide.id, language: language,
-                                    paletteIdentity: editorInterfaceSettings.paletteIdentity,
-                                    whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
-                                ), let directory = Bundle.main.url(
-                                    forResource: language == .korean ? "HelpNatureBlueKO" : "HelpNatureBlue",
-                                    withExtension: "bundle") {
-                                    HelpRecordedEditorReplayView(directory: directory, language: language ?? .english)
-                                        .id(directory)
-                                        .padding(.bottom, TaptionPopupMetrics.rowSpacing)
-                                } else {
-                                    HelpTouchWidgetGestureIllustration(slideID: slide.id)
-                                        .padding(.bottom, 12)
-                                }
+                                // Touch-widget slides that are not yet captured
+                                // fall back to the gesture illustration (back-compat).
+                                HelpTouchWidgetGestureIllustration(slideID: slide.id)
+                                    .padding(.bottom, 12)
 
                                 Text(slide.description)
                                     .font(.system(size: 14, weight: .medium))
