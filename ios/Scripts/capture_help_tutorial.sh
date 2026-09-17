@@ -145,6 +145,10 @@ capture_step() {
   done < <("$PY" "$REGISTRY_PY" env "$step" \
       --video-path "$VIDEO_PATH" --srt-path "$SRT_PATH" --format shell)
 
+  # `${arr[@]+"${arr[@]}"}` instead of a bare `"${arr[@]}"`: the script runs under
+  # `set -u` on macOS's bash 3.2, where expanding an EMPTY array is an
+  # "unbound variable" hard error. Without this the still step died at the
+  # xcodebuild line whenever DERIVED_DATA_PATH was unset (the default).
   local derived_args=()
   [[ -n "$DERIVED_DATA_PATH" ]] && derived_args+=("-derivedDataPath" "$DERIVED_DATA_PATH")
 
