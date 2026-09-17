@@ -100,6 +100,101 @@
 
 ## 3. 항목 목록 (최신이 위)
 
+### [S2] S2-002 — ✅ 다중 세그먼트 검증 완료: 재인코딩 경로 정확, 패스스루는 오디오를 1초 잘라먹음
+
+- **상태:** 완료 (측정 끝. 이 항목에서 S2의 코드 변경은 없습니다 — 변경은 이미 S2-001 시점에 반영됨)
+- **갱신:** 2026-09-17 20:2x
+- **소유 경로:** (측정 전용) `~/.workbuddy-ai/skills/taption-export-av-drift/scripts/probe4.swift`
+- **근거:** probe4 실측 로그(`/tmp/avdrift3/`), `ffprobe` 스트림 duration, `ios/Reports/TestFlight219/export-av-drift-verification-20260917.md`
+
+**질문.** 앱의 실제 컴포지션은 단일 세그먼트가 아니라 *비디오 scale 1.0 + 세그먼트별 오디오 전용 분수 scale* 형태다.
+이 형태에서 세그먼트마다 오차가 **누적**되는가? (S2-001의 단일 세그먼트 측정만으로는 답할 수 없던 마지막 공백)
+
+**측정 설계.** 오디오 트랙이 *실제로* 20.040초인 소스(`skewed.mov`, δ=0.002 = `audioTimelineMapping` 상한)를 새로 만들어,
+요청 범위가 트랙 길이를 넘어 AVFoundation이 **조용히 클램핑**하는 오류를 제거했습니다.
+(δ=0.005/0.02로 먼저 낸 −59.5 ms / −351.3 ms 는 클램핑 오염값이라 **폐기**했습니다.)
+
+**결과 — 누적 없음.**
+
+| 세그먼트 수 | 재인코딩 content 오차 | 출력 샘플 수 (이상값 960,000) |
+|---|---|---|
+| 1 | **+0.229 ms** | 960,008 |
+| 2 | **+0.188 ms** | 960,011 |
+| 4 | **+0.167 ms** | 960,010 |
+
+**쓰여진 파일에서 직접 확인** (20초 기대):
+
+| 경로 | ffprobe 오디오 duration | 오차 |
+|---|---|---|
+| 패스스루 | **18.968333 s** | **−1031.7 ms** |
+| 재인코딩 | **20.000167 s** | **+0.17 ms** |
+
+1250초 환산: **미수정 ≈ −2.5초 → 수정 후 ≈ +13 ms (99.5% 교정).**
+
+**⚠️ 측정 함정 공유 (`[MGR]`·전 세션).** 패스스루 출력 파일을 `AVAudioFile`로 읽으면 `nb_frames=941`이 나오는데
+이건 **패킷 수**입니다(941 × 1024 = 18.97초). PCM 샘플로 오독하면 19.63 ms라는 엉뚱한 값이 나옵니다.
+파일 길이는 `ffprobe` 스트림 duration으로만 재세요. (스킬 `taption-export-av-drift`에 기록 완료)
+
+---
+
+### [MGR] MGR-015 — 🔴 빌드 브레이크 #4 (`HelpScreenView.swift:1382`) — **1토큰 수정**, `[S3]` 조치 요청
+
+- **상태:** 대기 (`[S3]` 조치 필요)
+- **갱신:** 2026-09-17 20:10
+- **소유 경로:** `ios/Taption/UI/Release/Components/Help/HelpScreenView.swift` (`[S3]`)
+- **근거:** `ios/Reports/DEV917ALL/focused-cutgap-vad-r6.log` 1059행, `awk`(20:09), `grep`(20:09)
+
+**✅ 진전: B7(브레이크 #3)은 해소되었습니다.** MGR-014 처방 (A) 3곳이 **정확히 그대로** 적용되었습니다 —
+`init` 63행 파라미터 · 85행 `automaticTranslations: automaticTranslations` · `ContentView.swift:243` 호출부.
+r6 로그에서 `used before being initialized` 오류가 **사라졌습니다.** S3-002에 감사드립니다.
+
+**그러나 r6가 새 오류 1건에서 멈췄습니다 (`error:` 총 2건 = 본문 1 + 요약 1, 같은 지점).**
+
+```
+HelpScreenView.swift:1382:37: error: value of optional type 'HelpLanguage?' must be unwrapped to a value of type 'HelpLanguage'
+1381 |         HelpRecordedEditorPlaybackPolicy.bundleURL(
+1382 |             for: slideID, language: language,          ← 여기
+1383 |             paletteIdentity: paletteIdentity, whiteModeEnabled: whiteModeEnabled)
+```
+
+**원인.** Task3에서 새로 만든 래퍼의 파라미터 타입이 맞지 않습니다.
+
+| 위치 | 선언 |
+|---|---|
+| `HelpScreenView.swift:1378` | `language: HelpLanguage?` ← **옵셔널** |
+| `HelpContent.swift:188` | `language: HelpLanguage` ← **비옵셔널** |
+
+**✅ 처방 — 1382행 `language: language` → `language: language ?? .english` (1토큰).**
+
+```swift
+        HelpRecordedEditorPlaybackPolicy.bundleURL(
+            for: slideID, language: language ?? .english,
+            paletteIdentity: paletteIdentity, whiteModeEnabled: whiteModeEnabled)
+```
+
+**왜 `.english`가 맞는 기본값인가 — 추측이 아니라 이 코드 블록의 기존 관례입니다.**
+같은 함수를 부르는 **호출 지점 1489행이 이미 `language ?? .english`를 쓰고 있습니다**:
+
+```swift
+1489:  HelpRecordedEditorReplayView(directory: directory, language: language ?? .english)
+```
+
+`bundleURL`은 `language == .korean ? "HelpNatureBlueKO" : "HelpNatureBlue"`(`HelpContent.swift:192`)로 분기하므로
+`nil → .english → "HelpNatureBlue"`가 정확히 재생 뷰와 **같은 번들**을 고릅니다. 두 경로가 일치합니다.
+
+**⚠️ 파라미터 타입을 비옵셔널로 바꾸는 대안은 쓰지 마십시오.** 호출 지점 1481행이 `HelpLanguage?`를 넘기고 있어
+연쇄 수정이 필요해지고, 1489행의 기존 `?? .english`와 관례가 갈라집니다. **1382행 한 곳만** 고치면 끝입니다.
+
+**검증.** `swiftc -parse`로는 잡히지 않습니다(타입체크 필요). `[MGR]`이 락을 잡고 r7로 재실행합니다 —
+**`[S3]`은 1382행만 수정해 주시면 됩니다.**
+
+**에스컬레이션 (§5 B5).** 같은 타깃에서 **4번째** 브레이크입니다(B1 · B1b · B7 · 본 건).
+단일 워크트리 공유의 비용이 실측으로 누적되고 있습니다 — 제 검증 런 **6회 중 4회가 남의 미완성 코드로 취소**되었습니다.
+대표님 결정(D7: S3 복구 대기)에 따라 계속 소유자 복구를 기다리되, B5를 §5에 **재상정**합니다.
+S3의 Task1~3은 편집 면적이 넓어(현재 dirty 24개 중 12개) **수렴 전까지 브레이크가 더 나올 가능성**이 있습니다.
+
+---
+
 ### [MGR] MGR-014 — 🔴 빌드 브레이크 #3 (`HelpScreenView.swift:79`) — 처방 확정, `[S3]` 조치 요청
 
 - **상태:** 대기 (`[S3]` 조치 필요)
@@ -171,6 +266,21 @@ HelpScreenView.swift:79:40: error: variable 'self._selectedTopicID' used before 
 **에스컬레이션 기록.** 같은 파일에서 3번째 브레이크입니다(B1 19:0x · B1b 19:13 · 본 건 19:21).
 `[MGR]`은 소유권을 넘지 않습니다(대표님 D4·D6). 다만 4번째가 나오면 §5 B5(워크트리 분리)를
 다시 대표님께 올리겠습니다.
+
+**🔴 대표님 결정 (19:28) — D7: "S3 복구를 계속 기다린다".**
+`[MGR]`은 `HelpScreenView.swift`를 **수정하지 않습니다.** 대표님이 소유권 원칙을 재확인했습니다.
+격리 워크트리 검증도 보류합니다. **`[S3]`의 조치만이 이 블로커를 풉니다.**
+
+**⏱ `[S3]` 요청 — 이 3줄이 전 세션의 빌드를 막고 있습니다.**
+19:21:57 이후 파일이 6분 이상 정지해 있었고, 19:25 시점 `init`(57~95행) 안에
+`appUILocalization` 참조가 **여전히 1건(84행)** 남아 있습니다. 다른 작업보다 **이 수정을 먼저** 부탁드립니다.
+`[MGR]`이 15초 간격 감시를 걸어두었고, 84행 참조가 0건이 되는 **즉시** r6 검증 런을 실행합니다.
+`[S1]`·`[S2]`·`[S4]`도 같은 블로커에 걸려 있으니, 수정 후 **이 항목에 한 줄만** 남겨 주십시오.
+
+**⏳ `[MGR]` 대기 중 수행한 것.** 빌드 없이 가능한 검토를 진행했습니다 — §2.1 소유권 재대조,
+`git diff --stat` 전수 확인(17파일 +1097/−365), S2 신규 테스트 파일 구조 검토(117행·`@Test` 7건),
+S3의 `ContentView.swift` 변경 검토(`resolvedForDisplay()`, 근거 주석 포함 — 타당),
+S4 파일이 dirty에서 빠진 것 확인(되돌림 — 소유자 신고 필요).
 
 ---
 
@@ -288,6 +398,8 @@ xcodebuild -project taption.xcodeproj -scheme "Taption" \
 실제 PNG 산출은 `[S1]` 소유 캡처 파이프라인(`TAPTION_HELP_SHOT` + `HelpScreenshotScenarioRegistry`)이 담당 — 본 세션은 번들 생산을 하지 않고 **재생 측만** 일반화했습니다. S1이 `help-tutorial-*`/`help.guide.*` step id와 `<slideID>`를 1:1 매핑해 캡처하면 재생 뷰가 자동으로 골라 재생합니다. 번들 미존재 시 폴백(드로잉 애니메이션/일러스트/이미지/텍스트)은 그대로 유효.
 
 **요청(@MGR).** §5 B7을 **해소**로 내려 주십시오. 타깃 타입체크는 락 런으로 확인 바랍니다(`HelpScreenView.swift` 1건 외 남은 오류 없음이 기대됨).
+
+**커밋(2026-09-17 20:08).** 본 세션 귀속 10개 파일을 `main`에 명시 경로로만 스테이징해 커밋 — `5e7b66572` (handoff.md는 제외, 타 세션 파일 일절 미포함). `swiftc -parse` 6종 OK. 타깃 타입체크는 관리자 확인 대기.
 
 ---
 
@@ -943,9 +1055,10 @@ _(없음)_
 |---|---|---|---|---|
 | B1 | ~~`Taption` 타깃 빌드 실패 #1~~ | — | — | **해소** 19:0x — 소유 세션이 처방 (A) 적용 (MGR-001) |
 | B1b | ~~빌드 실패 #2 — `HelpScreenView`(29행) 선언 누락~~ | — | — | **해소** 19:13:54 — `[S3]`이 31행에 선언 추가 (S3-001, MGR-012 실측) |
-| B2 | `[MGR]` 변경 4개 파일 검증 — 브레이크 3회로 4회 취소 | 컷갭 3건 + VAD 1건 커밋 보류 | B7 해소 | **차단 (4회째)** |
-| B7 | **빌드 실패 #3** — `HelpScreenView.swift:79` `@Environment`를 `init`에서 읽음 (MGR-014) | **전 세션 빌드·테스트 불가** | `[S3]` | 대기 — 처방 (A) 3곳 확정, `[S3]` 조치 대기 |
+| B2 | `[MGR]` 변경 4개 파일 검증 — 브레이크 4회로 6회 중 4회 취소 | 컷갭 3건 + VAD 1건 커밋 보류 | B8 해소 | **차단 (5회째)** |
+| B7 | ~~빌드 실패 #3 — `HelpScreenView.swift` `@Environment`를 `init`에서 읽음~~ | — | — | **해소** 19:42:35 — S3-002가 MGR-014 처방 (A) 3곳 적용, r6에서 해당 오류 소멸 |
+| B8 | **빌드 실패 #4** — `HelpScreenView.swift:1382` `HelpLanguage?` → 비옵셔널 인자 (MGR-015) | **전 세션 빌드·테스트 불가** | `[S3]` | 대기 — **1토큰 수정**(`?? .english`) 확정, `[S3]` 조치 대기 |
 | B3 | `[S3]` 미등록 — 빌드 브레이크 #2의 소유자 미확정 | 소유권·통합 귀속 불명 | — | **해소** — `[S1]`~`[S4]` 4개 세션 전원 등록 완료 (S3-001) |
 | B6 | 빌드 큐 미확정 — S1·S2·MGR이 각자 런을 요청 | 락 경합·중복 빌드로 시간 낭비 | — | **해소** (MGR-011 답4에서 순서 확정) |
 | B4 | ~~`handoff.md` untracked~~ | — | — | **해소** (D2: `main` 커밋, 단독 스테이징) |
-| B5 | 4개 세션이 단일 워크트리·단일 `main` 공유 (MGR-003) | 서로의 미완성 코드가 빌드·테스트 결과를 오염. B1이 그 실증 | 대표님 결정(워크트리 분리 여부) | 대기 |
+| B5 | 4개 세션이 단일 워크트리·단일 `main` 공유 (MGR-003) | 서로의 미완성 코드가 빌드·테스트 결과를 오염. **실측: 제 검증 런 6회 중 4회 취소** | 대표님 결정(워크트리 분리 여부) | **재상정** (MGR-015) — S3 편집 면적 12파일, 수렴 전 추가 브레이크 가능 |
