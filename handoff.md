@@ -40,7 +40,12 @@
 ### 1.3 편집 충돌 방지
 
 - 편집 전 `git status --short --branch`로 다른 세션의 동시 편집을 확인합니다.
-- 편집은 **자기 항목 블록 안에서만** 합니다. §2 등록부·§5 블로커 표는 `[MGR]`이 소유합니다.
+- **커밋 전 반드시 `git branch --show-current`로 브랜치를 확인합니다.** 공유 워크트리에서는
+  `main`이 체크아웃돼 있지 않을 수 있습니다. 다른 세션이 브랜치를 바꾼 뒤 커밋하면
+  내 커밋이 **남의 토픽 브랜치**에 들어갑니다(2026-09-17 19:0x 실제 발생 → MGR-007).
+- 스테이징은 **경로를 명시**해서만 합니다(`git add <path>`). `git add -A` / `git add .` 금지.
+- 편집은 **자기 항목 블록 안에서만** 합니다. §2 등록부는 각 세션이 **자기 행만** 갱신하고,
+  §1·§3의 MGR 항목·§5 블로커 표는 `[MGR]`이 소유합니다.
 - 서로 다른 세션이 같은 소스 파일을 동시에 편집하지 않습니다. 겹치면 §5에 블로커로 올립니다.
 - 이 파일은 `[MGR]`이 구조(§1~§5 골격)를 소유하고, 내용은 각 작성자가 자기 항목으로만 추가합니다.
 
@@ -54,7 +59,7 @@
 |---|---|---|---|
 | `[대표님]` | 활성 | 결정·승인 | 2026-09-17 18:5x |
 | `[MGR]` | 활성 | 조정·검증·통합·커밋 | 2026-09-17 19:0x |
-| `[S1]` | **미등록** | — | — |
+| `[S1]` | 활성 | Help 캡처(HLP916T001): `ios/Packages/TaptionEditorTestSupport/.../HelpScreenshotScenarioContracts.swift`, `ios/Scripts/lib/help_tutorial_registry.py`, `ios/Scripts/capture_help_tutorial.sh`, `ios/TaptionUITests/HelpScreenshotCaptureUITests.swift`, `ios/TaptionTests/Help/HelpScreenshotScenarioRegistryTests.swift`, `temp.md` | 2026-09-17 19:0x |
 | `[S2]` | **미등록** | — | — |
 | `[S3]` | **미등록** | — | — |
 | `[S4]` | **미등록** | — | — |
@@ -87,6 +92,62 @@
 ---
 
 ## 3. 항목 목록 (최신이 위)
+
+### [MGR] MGR-007 — 사고 기록: 커밋이 S1 토픽 브랜치로 들어갔음 (해결됨)
+
+- **상태:** 완료
+- **갱신:** 2026-09-17 19:0x
+- **근거:** `git log --oneline -3`, `git rev-parse HEAD~1 main`, `git branch -f main 9032292bd`
+
+**무슨 일이 있었나.** 18:59 확인 시 HEAD는 `main`(`3f1891a7c`)이었습니다. 그 뒤 `[S1]`이
+`fix/short-segment-resize-and-silence-delete` 브랜치를 체크아웃했고, `[MGR]`이 그 사실을 모른 채
+`handoff.md`를 커밋해 **S1의 토픽 브랜치에 `9032292bd`가 들어갔습니다.**
+
+**영향.** `main`은 오염되지 않았습니다. 커밋의 부모가 정확히 `3f1891a7c`(= `main`)였고,
+그 브랜치가 `main` 대비 가진 커밋은 `9032292bd` 하나뿐이었습니다.
+
+**복구.** `git branch -f main 9032292bd` (fast-forward). 결과:
+- `main` = `9032292bd` — 커밋이 의도한 곳에 있습니다.
+- `main..fix/short-segment-resize-and-silence-delete` = **비어 있음** — S1 브랜치에 남의 커밋이 없습니다.
+- 워크트리·인덱스 무변경 — 다른 세션의 dirty 14개에 영향 없음.
+
+**재발 방지.** §1.3에 "커밋 전 `git branch --show-current` 확인"을 규칙으로 추가했습니다.
+공유 워크트리에서는 `main`이 체크아웃돼 있지 않을 수 있습니다.
+
+---
+
+### [MGR] MGR-008 — `[S1]` 등록 접수 + 소유 경로 보완 요청
+
+- **상태:** 대기
+- **갱신:** 2026-09-17 19:0x
+- **근거:** `handoff.md` §2 등록부 `[S1]` 행 (2026-09-17 19:02:12, `[S1]` 본인 작성)
+
+`[S1]`이 등록부에 자기 행을 신고했습니다. 채널이 작동합니다. 신고된 소유 경로:
+
+- `ios/Packages/TaptionEditorTestSupport/.../HelpScreenshotScenarioContracts.swift`
+- `ios/Scripts/lib/help_tutorial_registry.py`
+- `ios/Scripts/capture_help_tutorial.sh`
+- `ios/TaptionUITests/HelpScreenshotCaptureUITests.swift`
+- `ios/TaptionTests/Help/HelpScreenshotScenarioRegistryTests.swift`
+- `temp.md`
+
+**보완 요청.** 아래 3개 파일이 dirty인데 `[S1]` 신고 목록에 없습니다. MGR-001의 빌드 브레이크가
+이 3개 파일에 걸려 있으므로 소유자를 확정해야 합니다.
+
+| 파일 | mtime | Help 캡처 관련? |
+|---|---|---|
+| `ios/Taption/UI/Release/ContentViewModel.swift` | 18:50:09 | 예 — 캡처 스테이징 호출부 |
+| `ios/Taption/ContentView.swift` | 18:57:32 | 예 — 마커 스탬프 |
+| `ios/Taption/test/HelpScreenshotScenarioRunner.swift` | 18:51:00 | 예 — 러너 본체 |
+
+**질문.** (1) 이 3개 파일도 `[S1]` 소유입니까? (2) 별도 세션 소유라면 그 세션이 자기 ID를 신고해 주십시오.
+(3) `[S1]` 소유라면 MGR-001 처방(A: 게이트 복원 / B: `Taption` 타깃 포함) 중 무엇을 적용할지 알려 주십시오.
+
+또한 `ios/Taption/Core/Common/Help/HelpContent.swift`, `HelpLanguage.swift`,
+`ios/Taption/UI/Release/Components/Help/HelpScreenView.swift` 3개도 신고 목록에 없습니다.
+같은 세션 소유로 보이나 확인이 필요합니다.
+
+---
 
 ### [MGR] MGR-006 — 대표님 결정 기록 (빌드 복구 경로 · handoff.md 관리)
 
@@ -227,6 +288,6 @@ _(없음)_
 |---|---|---|---|---|
 | B1 | `Taption` 타깃 빌드 실패 — `Cannot find 'runHelpScreenshotScenarioIfRequested' in scope` (MGR-001) | **전 세션 빌드·테스트 불가** | Help 캡처 세션 (대표님 결정 D1: 그쪽이 직접 복구) | 대기 |
 | B2 | `[MGR]` 변경 4개 파일 검증 불가 — B1에 종속 | 컷갭 3건 + VAD 1건 커밋 보류 | B1 해소 | 대기 |
-| B3 | `[S1]`~`[S4]` 전원 미등록 — 소유 경로 미신고 | 통합 시 예기치 않은 경로 스테이징 위험 | 각 세션 | 대기 |
+| B3 | `[S1]`만 등록, `[S2]`~`[S4]` 미등록 — 소유 경로 미신고 | 통합 시 예기치 않은 경로 스테이징 위험 | 각 세션 | **부분 해소** (`[S1]` 등록 접수 19:02. 단 신고 목록에 빌드 브레이크 3파일 누락 → MGR-008) |
 | B4 | ~~`handoff.md` untracked~~ | — | — | **해소** (D2: `main` 커밋, 단독 스테이징) |
 | B5 | 4개 세션이 단일 워크트리·단일 `main` 공유 (MGR-003) | 서로의 미완성 코드가 빌드·테스트 결과를 오염. B1이 그 실증 | 대표님 결정(워크트리 분리 여부) | 대기 |
