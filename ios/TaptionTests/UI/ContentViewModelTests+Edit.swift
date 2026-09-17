@@ -1800,6 +1800,59 @@ extension ContentViewModelTests {
         #expect(model.timelineSubtitles.filter(\.isGap).isEmpty)
     }
 
+    @Test func deleteSilenceSegmentResolvesByFrameIntervalWhenTheRowIdentityChanged() {
+        // A panel row can be rebuilt with a fresh identity while still describing
+        // the same timeline interval — the prepared bilingual track does exactly
+        // that. The delete used to key on the row's UUID alone, so a rebuilt row
+        // missed the lookup and the delete became a silent no-op with no error.
+        // The cases above all resolve on the UUID fast path, so this is the only
+        // test that covers the frame-interval fallback.
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
+        let second = SubtitleSegment(index: 3, start: 3.0, end: 4.0, text: "Second")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "rebuilt-gap-row-delete.mp4"
+        )
+        model.subtitles = [first, second]
+
+        guard let row = model.timelineSubtitles.first(where: { $0.isGap }) else {
+            Issue.record("Expected the model to synthesise a silence row between the subtitles.")
+            return
+        }
+
+        // Same frame interval, fresh identity: this is what makes the fast path miss.
+        // Built from the memberwise init rather than `SubtitleTimelineRows.silenceSegment`
+        // on purpose — that helper derives a *stable* id from the frame interval, so it
+        // would reproduce the row's own id and never reach the fallback.
+        let rebuilt = SubtitleSegment(
+            id: UUID(),
+            index: row.index,
+            start: row.start,
+            end: row.end,
+            text: row.text,
+            isGap: true,
+            source: row.source
+        )
+        #expect(rebuilt.id != row.id, "The test only exercises the fallback while the identities differ.")
+        #expect(model.timelineSubtitles.contains { $0.id == rebuilt.id } == false)
+
+        model.deleteSilenceSegment(rebuilt)
+
+        let updatedFirst = model.subtitles.first { $0.id == first.id }
+        let updatedSecond = model.subtitles.first { $0.id == second.id }
+        #expect(updatedFirst?.end == 2.0)
+        #expect(updatedSecond?.start == 2.0)
+        #expect(updatedSecond?.end == 4.0)
+        #expect(model.timelineSubtitles.filter(\.isGap).isEmpty)
+        #expect(model.statusMessage == AppUIStrings.silenceSegmentDeletedMessage)
+    }
+
     @Test func deleteLeadingSilenceSegmentExtendsFollowingSubtitleToTimelineStart() {
         let model = ContentViewModel(previewMode: false)
         let segment = SubtitleSegment(index: 1, start: 1.0, end: 2.0, text: "First")
