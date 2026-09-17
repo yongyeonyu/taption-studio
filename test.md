@@ -7,6 +7,24 @@ screenshot alone.
 
 ## Approved integration verification gates
 
+- [ ] `AVD917A001`: 자막입힌 영상 내보내기 A/V 싱크 드리프트 — **소스 구현은 완료**
+  (`BurnedSubtitleVideoExportRenderer.swift:987·1027·1174` `compositionAudioHasNonUnitScale`,
+  비단위 스케일 시 AAC 재인코딩 강제). 남은 것은 실기기·측정 게이트다.
+  1. 설치된 빌드에서 215와 동일 프로젝트(133 clips)를 내보내 A/V 싱크 육안 확인.
+     (2026-09-17 블로커: iPad 저장 공간 약 356 MB 부족 — 설치 불가. 근거 `ios/Reports/DEV917P1/device-run-summary.md`.
+      표면 오류 `IXRemoteErrorDomain 7 / CoreDeviceError 3002`는 **저장 공간 부족**에서도 나온다 → 오진 주의)
+  2. export 로그의 `source_audio_preservation_policy`가 `reencode_edited_audio_aac`로 바뀌고
+     `audio_copy=28.71 ms`가 사라지는지 확인(패스스루면 수십 초 걸릴 AAC가 28ms일 수 없다).
+  3. **Δ 측정 미완료**: Δ = `|mediaDur − audioTrackDuration|`. 대표님 Photos 원본
+     (`E92B7E37-…`, 약 21분) 1개에서 트랙 duration 2개만 읽으면 확정된다.
+  4. **잔차 측정 미완료**: 재인코딩 경로도 잔차가 0이 아니다 — 통제실험 scale 0.998→+0.059 ms/s,
+     1.05/0.95→+0.788 ms/s. 실자산 규모는 미측정(1250초 외삽 시 0.07~1.0초).
+     **"완전 수정"으로 보고하지 않는다.**
+  - 측정 도구: `~/.workbuddy-ai/skills/taption-export-av-drift/` (`probe2.swift`, `av_offset.py`, `make_clicks.py`).
+    드리프트 프로파일 `offset(T) = (T / mediaDur) × Δ`.
+  - AV1/WebM 경로는 영향 없음(이미 LPCM 디코드).
+  - 롤백 경계: `BurnedSubtitleVideoExportRenderer.swift` 1개 파일.
+
 - [ ] `RFR913A001`: 새 후보에서 저장 중 연속 자막 편집의 dirty 상태, overlay 전체 취소 후 저장/재열기, 프로젝트 전환 중 저장, 백업 실패 시 기존 프로젝트 보존을 실기기에서 확인한다. 클립 1/10/100/300개 메타데이터 회귀 테스트는 성능 측정이 아니므로 실제 지연·메모리·thermal은 별도 측정한다. 집중 증거는 `ios/Reports/RFR913A001/summary.md`; 이번 작업에서는 실기기 설치·TestFlight 업로드를 수행하지 않았다.
 
 - [ ] `HLP908F001` / `HLP908F002`: 네이티브 도움말 4개 탭, 홈~도움말 항목, 개별 동작, 클립 편집모드와 기존 법률 문서 접근을 iPad 가로·세로 및 언어·테마별로 확인한다. 시뮬레이터의 탭 전환 실행과 화면 방향/전체 픽셀 적합성은 구분한다. 첫 가로 방향 요청의 실패 원인은 확정 전이며, 실제 UI 12fps 기록 재생은 별도 미완료 항목이다.
