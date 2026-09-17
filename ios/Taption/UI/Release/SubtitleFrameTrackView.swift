@@ -2881,9 +2881,34 @@ struct SubtitleFrameTrackView: View, Equatable {
                             )?.block.segment else { return }
                             callbacks.onAddSubtitleFromSilenceSegment(segment)
                         },
-                        onPanBegan: { _ in },
-                        onPanChanged: { _ in },
-                        onPanEnded: { _ in },
+                        // The overlay only fires these before the 0.4 s hold
+                        // activates, and it fires onMove* instead afterwards.
+                        // Forwarding them is what lets a drag that starts on a
+                        // gap scrub the playhead instead of doing nothing; the
+                        // overlay's own contract says "movement before hold
+                        // activation -> the lane's existing pan owner".
+                        onPanBegan: { location in
+                            beginSubtitleEditModeSegmentPan(
+                                at: location,
+                                totalFrames: totalFrames
+                            )
+                        },
+                        onPanChanged: { location in
+                            updateSubtitleEditModeSegmentPan(
+                                at: location,
+                                finished: false,
+                                layout: layout,
+                                totalFrames: totalFrames
+                            )
+                        },
+                        onPanEnded: { location in
+                            updateSubtitleEditModeSegmentPan(
+                                at: location,
+                                finished: true,
+                                layout: layout,
+                                totalFrames: totalFrames
+                            )
+                        },
                         onMoveBegan: { target, location in
                             guard allowsSubtitleSegmentMovement else { return }
                             gestureManager.beginSegmentLongPressMerge(
