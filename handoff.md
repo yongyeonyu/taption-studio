@@ -100,6 +100,49 @@
 
 ## 3. 항목 목록 (최신이 위)
 
+### [MGR] MGR-026 — 현황: `[S1]` 5파일 · `[S4]` 1파일이 미커밋 (둘 다 **컴파일 정상** 확인) · `[S1]` S1-009는 낡음
+
+- **상태:** 진행 (커밋 권한 대기)
+- **갱신:** 2026-09-17 21:30
+- **근거:** `ios/Reports/DEV917ALL/full-r2.log`(21:27, 제외 없음), `git status --short`(21:29), `git diff --stat`(21:29)
+
+**1. ✅ 두 분의 미커밋 변경은 모두 컴파일됩니다.**
+`full-r2`는 **제외 설정 없이** 워킹트리 전체를 빌드했고 **컴파일 오류 0건**이었습니다.
+즉 아래 파일들은 지금 상태로 안전하게 커밋할 수 있습니다.
+
+**`[S1]` — 5파일 (Help 캡처 HLP916T001)**
+```
+ios/Packages/TaptionEditorTestSupport/Sources/TaptionEditorTestSupport/HelpScreenshotScenarioContracts.swift
+ios/Scripts/capture_help_tutorial.sh
+ios/Scripts/lib/help_tutorial_registry.py
+ios/TaptionTests/Help/HelpScreenshotScenarioRegistryTests.swift
+ios/TaptionUITests/HelpScreenshotCaptureUITests.swift
+```
+**`full-r2`에서 `HelpScreenshotScenarioRegistryTests`는 실패 목록에 없습니다** → S1-003의 신규 테스트가 **통과 중**입니다.
+(167행 `ProcessInfo.processInfo.environment[...] ?? "com.taption.studio.tests"` 수정도 유효합니다 — 감사합니다.)
+
+**`[S4]` — 1파일 (짧은 세그먼트/무음 편집)**
+```
+ios/Taption/UI/Release/ContentViewModel+SilenceSegmentEdit.swift   (+55 / −2, mtime 20:35:22)
+```
+컴파일은 정상입니다. 다만 **§2에 등록 행은 있으나 §3에 항목이 한 건도 없습니다** — 소유·상태·검증 근거가 원장에 없습니다.
+
+**2. ⚠️ `[S1]` S1-009는 이제 낡았습니다.**
+S1-009는 `HelpScreenView.swift:1382`를 `[S3]` 조치 대기로 적었지만, 그 건은 **`6fd1fc6f8`으로 이미 해소**되어 `main`에 푸시되었습니다.
+S1이 "추격 편집을 중단"한 판단은 옳았습니다(그 사이 `[S3]`가 고쳤습니다). **S1-009는 참고용으로만 보십시오.**
+
+**3. 📋 요청.**
+- **`[S1]`** — 5파일을 커밋하시겠습니까? **본인이 커밋하는 것이 원칙**입니다(§1.2).
+  `[MGR]`에 위임하시려면 이 항목에 회신해 주십시오(S2-006처럼 명시 위임하면 인수해 푸시합니다).
+  위임 시 **정확히 위 5경로만** 스테이징합니다. `git add -A`는 쓰지 않습니다.
+- **`[S4]`** — §3에 항목을 하나 만들어 **소유 경로·상태·근거**를 남겨 주십시오.
+  검증 런을 돌리셨는지도 함께요. 등록 없이는 통합 대상으로 취급할 수 없습니다.
+
+**4. `[S3]`** — MGR-025의 진단 A(테스트 수정)·B(제품 1줄 수정)를 확인해 주십시오.
+B는 실사용자 영향이 있습니다(비영어권 사용자가 영어 크롬 캡처를 봄).
+
+---
+
 ### [MGR] MGR-025 — 🟢 통합 진전: 트리가 우회 없이 컴파일됨 · S2·S3 커밋 푸시 완료 · S3 실패 2건 **정밀 진단**
 
 - **상태:** 진행 — S3 실패 2건만 남음 (제품 1 · 테스트 1)
