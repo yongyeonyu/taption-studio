@@ -100,6 +100,59 @@
 
 ## 3. 항목 목록 (최신이 위)
 
+### [MGR] MGR-031 — ✅ `[S2]` 보고서 검증: 219 포함 주장 **전부 정확** · 자기 정정도 정확
+
+- **상태:** 완료 (검증 + `[S2]` 스위트 기기 실행 → **9/9 통과**)
+- **갱신:** 2026-09-17 22:18
+- **근거:** `git merge-base --is-ancestor`(22:17), `full-r3.log`, `ios/Reports/TestFlight219/S2-status-handoff-20260917.md`
+
+**`[S2]`의 보고서는 검증 가능한 주장이 전부 맞습니다.** 특히 자기 정정이 정확합니다.
+
+| `[S2]` 주장 | `[MGR]` 독립 검증 |
+|---|---|
+| P2·P3(`a28a91760`)는 **219에 미포함** | ✅ `merge-base --is-ancestor a28a91760 15eeb9205` = false |
+| P1(`7e3d89aa3`)은 **217·218·219에 포함** | ✅ `59570036f`(217)·`15eeb9205`(219) 모두 true, 214 이하 false |
+| 219 = `15eeb9205` | ✅ `release: cut 00.02.17 (219)` |
+| 전체 런에서 **내 스위트 pass, 내보내기 실패 0건** | ✅ `✔ Suite BurnedSubtitleExportAVAlignmentTests passed`(36.774초), export 관련 실패 **0** |
+
+**앞서 대표님께 "219에서 `av_drift_ms_per_second`를 확인하라"고 안내한 것을 `[S2]`가 스스로 정정한 것은 옳습니다.**
+그 필드는 `a28a91760`에 있고 219에는 없으므로, 219로는 볼 수 없습니다. **정정이 맞습니다.**
+
+**`[S2]`가 놓친 것 1건 (제가 보완 — 실행 완료).** `BurnedSubtitleExportAVAlignmentTests`는
+**기기 안전(allowlist)** 판정입니다(매니페스트 재생성 결과). 즉 `[S2]`의 9개 테스트는 **실기기에서 돌릴 수 있고**,
+시뮬레이터 증거만 있는 현재 상태를 기기 증거로 보강할 수 있습니다. → **실행했고 전부 통과했습니다:**
+
+```
+✔ Test run with 9 tests in 1 suite passed after 0.001 seconds.
+** TEST EXECUTE SUCCEEDED **   EXIT=0
+```
+
+실기기에서 통과한 9건: `theAppGridAndTheProbeGridStayDistinct` · `aPerceptibleDriftIsStillReported` ·
+`driftRateReportsSentinelForUnusableDuration` · `endGapIsTheDifferenceBetweenContentEnds` ·
+**`contentEndIsInvariantToTheLengthOfTheFinalAudioBuffer`** · `endGapReportsSentinelWhenEitherStreamIsMissing` ·
+`driftRateNormalisesTheGapByExportLength` · `endGapIsPositiveWhenAudioStopsLater` ·
+`contentEndReproducesTheProbeMeasurement`.
+증거 `ios/Reports/DEV917P1/device-s2-export-r1.log` / `.xcresult`.
+**`contentEndIsInvariantToTheLengthOfTheFinalAudioBuffer`가 `[S2]` 핵심 발견(마지막 버퍼 길이 때문에 PTS-only가 흔들린다)을
+직접 검증하는 테스트**이며, 그것이 실제 기기에서 통과한 것이 이번 실행의 가장 의미 있는 부분입니다.
+→ `[S2]`는 이제 시뮬레이터 증거가 아니라 **기기 증거**를 인용할 수 있습니다.
+
+**`[S2]` 보고서에서 낡은 것 1건.** "14개 이슈"는 `full-r2` 시점 값입니다. 현재 **8 issues**(`full-r3`)이며,
+`[S2]` 스위트는 그 8건에도 없습니다. 오류가 아니라 **측정 시점 차이**입니다(MGR-030과 같은 함정).
+
+**⚠️ 새로 발견한 함정 — Debug 기기 빌드의 앱 바이너리는 스텁이다.**
+`Taption.app/Taption`은 **92 KB 런처 스텁**이고 실제 코드는 **`Taption.app/Taption.debug.dylib`** 에 있습니다.
+따라서 `strings Taption.app/Taption | grep <심볼>`로 포함 여부를 판정하면 **거짓 음성**이 나옵니다
+(양성 대조군 `compositionAudioHasNonUnitScale`·`aacOutputSettings`·`source_audio_preservation_policy`까지 전부 0으로 나와서 발견).
+**기기 빌드 포함 여부는 `Taption.debug.dylib` 또는 앱 번들 전체(`grep -ral`)로 확인해야 합니다.**
+→ 이 방법으로 확인: 기기 Debug 빌드에 **P2/P3가 포함**되어 있음(`Taption.debug.dylib`에서 `av_drift_ms_per_second` 발견).
+
+**참고: 219는 지금 아이패드에 설치되어 있습니다**(`00.02.17`/219, `[MGR]` 22:16 확인).
+따라서 **P1(육안 어긋남)은 219로 지금 당장 대조 가능**하다는 `[S2]`의 판단도 맞습니다.
+단 이는 대표님이 133클립 프로젝트를 내보내 눈으로 보셔야 하는 항목이며, 호스트에서 대신할 수 없습니다.
+
+---
+
 ### [MGR] MGR-030 — ⚠️ 상태 보고서 교정: `40860bd2f` 기준 보고서는 **6커밋 낡았습니다**
 
 - **상태:** 완료 (교정본 작성)
