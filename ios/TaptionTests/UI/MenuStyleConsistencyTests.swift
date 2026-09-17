@@ -8,12 +8,23 @@ struct MenuStyleConsistencyTests {
             "ios/Taption/UI/Release/Features/AudioEnhancement/AudioEnhancementView.swift"
         )
 
-        #expect(source.components(separatedBy: "SettingsPopupCard {").count - 1 == 4)
+        // Four shared cards render: the description card, one card per engine
+        // and the details card. The two engine cards come from `engineCard`,
+        // which holds the only `SettingsPopupCard` literal for them, so the
+        // literal count is three and the mount sites have to be checked too.
+        #expect(source.components(separatedBy: "SettingsPopupCard {").count - 1 == 3)
+        #expect(source.contains("engineCard(.webRTCAudioProcessing"))
+        #expect(source.contains("engineCard(.taptionClearVoice"))
         #expect(source.contains("SettingsPopupFooterActionButton("))
-        #expect(source.components(separatedBy: "SettingsPopupSegmentedControl(").count - 1 == 3)
-        #expect(source.components(separatedBy: ".accessibilityElement(children: .contain)").count - 1 >= 3)
+        // Levels are shared sliders (1...10, default 5) now; the only segmented
+        // control left is the Original/Filtered comparison picker.
+        #expect(source.components(separatedBy: "SettingsPopupSegmentedControl(").count - 1 == 1)
+        #expect(source.contains("Slider(value: value, in: 1...10, step: 1)"))
+        #expect(source.components(separatedBy: ".accessibilityElement(children: .contain)").count - 1 >= 2)
         #expect(source.contains(#"slider.audio_enhancement.\(identifier)"#))
-        #expect(source.contains("button.audio_enhancement.run"))
+        // No manual Run affordance: VAD starts the enabled pipeline, so while
+        // the filters run the only footer action is the shared cancel button.
+        #expect(source.contains("button.audio_enhancement.cancel"))
         #expect(source.contains("palette.accentPrimary"))
         #expect(!source.contains(".pickerStyle(.segmented)"))
         #expect(!source.contains(".buttonStyle(.borderedProminent)"))
