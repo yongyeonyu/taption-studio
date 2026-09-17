@@ -1378,8 +1378,11 @@ struct HelpTopicDetailView: View {
         for slideID: String, language: HelpLanguage?,
         paletteIdentity: String, whiteModeEnabled: Bool
     ) -> URL? {
+        // `bundleURL` takes a non-optional language. A nil caller language
+        // resolves to `.english` — the same default the replay view below
+        // applies — so both paths pick the same `HelpNatureBlue` bundle.
         HelpRecordedEditorPlaybackPolicy.bundleURL(
-            for: slideID, language: language,
+            for: slideID, language: language ?? .english,
             paletteIdentity: paletteIdentity, whiteModeEnabled: whiteModeEnabled)
     }
 
