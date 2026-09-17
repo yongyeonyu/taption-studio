@@ -1979,8 +1979,11 @@ struct FooterVideoTransportControlsView: View {
     var onToggleSliceTarget: (() -> Void)? = nil
     /// Owner (08-02, KEYBOARD_INPUT_SCENES.md): the pencil is the only
     /// bidirectional edit control — tap to edit the playhead segment, tap again
-    /// to commit and exit. Hardware F2 is entry-only. Owner 2026-07-25: the
-    /// pencil sits immediately right of the play button in every mode.
+    /// to commit and exit. Hardware F2 is entry-only.
+    /// Owner 2026-07-25: the pencil sat immediately right of the play button in
+    /// every mode. Owner 2026-09-18: the owner swapped the pencil and the
+    /// tab-timing ("I") control, so the order is now play → "I" → pencil in
+    /// every mode. Both still sit right of the play button.
     var isEditActionEnabled: Bool = false
     var isEditModeActive: Bool = false
     var onToggleEditMode: (() -> Void)? = nil
@@ -2156,6 +2159,20 @@ struct FooterVideoTransportControlsView: View {
                 action: onTogglePlayback
             )
             VideoTransportButton(
+                title: "I",
+                symbolName: nil,
+                accessibilityID: "button.video.tabTiming",
+                isEnabled: isVideoLoaded,
+                firesActionOnTouchDown: true,
+                showsTabTimingIcon: true,
+                showsAccent: false,
+                inactiveIconColor: editorInterfaceSettings.palette.playbackAlignHereInk,
+                size: resolvedButtonSize,
+                iconFontSize: iconFontSize,
+                iconScale: 0.72,
+                action: onTabTiming
+            )
+            VideoTransportButton(
                 title: "✎",
                 symbolName: "pencil",
                 accessibilityID: "button.video.editSubtitle",
@@ -2189,20 +2206,6 @@ struct FooterVideoTransportControlsView: View {
                         callbackWasInvoked: callbackWasInvoked
                     )
                 }
-            )
-            VideoTransportButton(
-                title: "I",
-                symbolName: nil,
-                accessibilityID: "button.video.tabTiming",
-                isEnabled: isVideoLoaded,
-                firesActionOnTouchDown: true,
-                showsTabTimingIcon: true,
-                showsAccent: false,
-                inactiveIconColor: editorInterfaceSettings.palette.playbackAlignHereInk,
-                size: resolvedButtonSize,
-                iconFontSize: iconFontSize,
-                iconScale: 0.72,
-                action: onTabTiming
             )
             VideoTransportButton(
                 title: ">",

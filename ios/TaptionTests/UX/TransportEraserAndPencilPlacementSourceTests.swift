@@ -18,14 +18,16 @@ struct TransportEraserAndPencilPlacementSourceTests {
             to: "struct VideoTransportButton"
         )
 
-        // << , < , scissors, eraser, play, pencil, tab-timing, > , >>
+        // << , < , scissors, eraser, play, tab-timing, pencil, > , >>
+        // Owner 2026-09-18: the pencil and the tab-timing ("I") control were
+        // swapped, so tab-timing now sits immediately right of play.
         try expect("button.video.prevCut", before: "button.video.prevFrame", in: rowBody)
         try expect("button.video.prevFrame", before: "button.video.slice", in: rowBody)
         try expect("button.video.slice", before: "button.video.erase", in: rowBody)
         try expect("button.video.erase", before: "button.video.playPause", in: rowBody)
-        try expect("button.video.playPause", before: "button.video.editSubtitle", in: rowBody)
-        try expect("button.video.editSubtitle", before: "button.video.tabTiming", in: rowBody)
-        try expect("button.video.tabTiming", before: "button.video.nextFrame", in: rowBody)
+        try expect("button.video.playPause", before: "button.video.tabTiming", in: rowBody)
+        try expect("button.video.tabTiming", before: "button.video.editSubtitle", in: rowBody)
+        try expect("button.video.editSubtitle", before: "button.video.nextFrame", in: rowBody)
         try expect("button.video.nextFrame", before: "button.video.nextCut", in: rowBody)
     }
 
@@ -36,10 +38,12 @@ struct TransportEraserAndPencilPlacementSourceTests {
             from: "struct FooterVideoTransportControlsView",
             to: "struct VideoTransportButton"
         )
+        // Owner 2026-09-18: after the swap the pencil block runs up to the
+        // NEXT-frame button, and the tab-timing block runs up to the pencil.
         let pencilBlock = try sourceSlice(
             rowBody,
             from: #"accessibilityID: "button.video.editSubtitle""#,
-            to: #"accessibilityID: "button.video.tabTiming""#
+            to: #"accessibilityID: "button.video.nextFrame""#
         )
         #expect(pencilBlock.contains("isEnabled: isEditActionEnabled"))
         // One shared size rule for every transport button: the explicit
@@ -61,7 +65,7 @@ struct TransportEraserAndPencilPlacementSourceTests {
         let tabTimingBlock = try sourceSlice(
             rowBody,
             from: #"accessibilityID: "button.video.tabTiming""#,
-            to: #"accessibilityID: "button.video.nextFrame""#
+            to: #"accessibilityID: "button.video.editSubtitle""#
         )
         #expect(tabTimingBlock.contains("firesActionOnTouchDown: true"))
         #expect(tabTimingBlock.contains("showsTabTimingIcon: true"))
