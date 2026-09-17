@@ -26,7 +26,7 @@ struct VideoPreviewProxyCacheTests {
         let sharedGroup = DispatchGroup()
         for index in sharedOutputs.indices {
             sharedGroup.enter()
-            DispatchQueue.global().async {
+            runOnParkedThread {
                 defer { sharedGroup.leave() }
                 do {
                     let url = try VideoPreviewProxyCache.store(
@@ -67,7 +67,7 @@ struct VideoPreviewProxyCacheTests {
         let distinctGroup = DispatchGroup()
         for index in sourcesAndOutputs.indices {
             distinctGroup.enter()
-            DispatchQueue.global().async {
+            runOnParkedThread {
                 defer { distinctGroup.leave() }
                 let pair = sourcesAndOutputs[index]
                 do {
@@ -123,7 +123,7 @@ struct VideoPreviewProxyCacheTests {
         let sharedGroup = DispatchGroup()
         for index in outputs.indices {
             sharedGroup.enter()
-            DispatchQueue.global().async {
+            runOnParkedThread {
                 defer { sharedGroup.leave() }
                 do {
                     let url = try NLESeekOptimizedPreviewCache.store(
@@ -158,7 +158,7 @@ struct VideoPreviewProxyCacheTests {
         let distinctGroup = DispatchGroup()
         for index in outputs.indices {
             distinctGroup.enter()
-            DispatchQueue.global().async {
+            runOnParkedThread {
                 defer { distinctGroup.leave() }
                 do {
                     let url = try NLESeekOptimizedPreviewCache.store(
@@ -218,7 +218,7 @@ struct VideoPreviewProxyCacheTests {
         let group = DispatchGroup()
         for index in 0..<2 {
             group.enter()
-            DispatchQueue.global().async {
+            runOnParkedThread {
                 defer { group.leave() }
                 do {
                     if index == 0 {
@@ -273,7 +273,7 @@ struct VideoPreviewProxyCacheTests {
         let copyStarted = DispatchSemaphore(value: 0)
         let allowCopy = DispatchSemaphore(value: 0)
         let result = ProxyCacheStoreResultCollector()
-        DispatchQueue.global().async {
+        runOnParkedThread {
             do {
                 result.append(try VideoPreviewProxyCache.store(
                     generatedURL: output,
@@ -328,7 +328,7 @@ struct VideoPreviewProxyCacheTests {
         let copyStarted = DispatchSemaphore(value: 0)
         let allowCopy = DispatchSemaphore(value: 0)
         let result = ProxyCacheStoreResultCollector()
-        DispatchQueue.global().async {
+        runOnParkedThread {
             do {
                 result.append(try NLESeekOptimizedPreviewCache.store(
                     generatedURL: output,

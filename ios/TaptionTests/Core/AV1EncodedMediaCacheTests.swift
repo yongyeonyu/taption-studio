@@ -21,7 +21,7 @@ struct AV1EncodedMediaCacheTests {
         let sharedGroup = DispatchGroup()
         for index in sharedOutputs.indices {
             sharedGroup.enter()
-            DispatchQueue.global().async {
+            runOnParkedThread {
                 defer { sharedGroup.leave() }
                 do {
                     let url = try storeTestDerivative(
@@ -64,7 +64,7 @@ struct AV1EncodedMediaCacheTests {
         let distinctGroup = DispatchGroup()
         for index in sourcesAndOutputs.indices {
             distinctGroup.enter()
-            DispatchQueue.global().async {
+            runOnParkedThread {
                 defer { distinctGroup.leave() }
                 let pair = sourcesAndOutputs[index]
                 do {
@@ -115,7 +115,7 @@ struct AV1EncodedMediaCacheTests {
         let group = DispatchGroup()
         for index in pairs.indices {
             group.enter()
-            DispatchQueue.global().async {
+            runOnParkedThread {
                 defer { group.leave() }
                 do {
                     results.append(try storeTestDerivative(
@@ -162,7 +162,7 @@ struct AV1EncodedMediaCacheTests {
         let group = DispatchGroup()
         for index in pairs.indices {
             group.enter()
-            DispatchQueue.global().async {
+            runOnParkedThread {
                 defer { group.leave() }
                 do {
                     results.append(try storeTestDerivative(
@@ -206,7 +206,7 @@ struct AV1EncodedMediaCacheTests {
         let copyStarted = DispatchSemaphore(value: 0)
         let allowCopy = DispatchSemaphore(value: 0)
         let result = AV1CacheStoreResultCollector()
-        DispatchQueue.global().async {
+        runOnParkedThread {
             do {
                 result.append(try storeTestDerivative(
                     transcodedURL: output,
@@ -323,7 +323,7 @@ struct AV1EncodedMediaCacheTests {
         let copyStarted = DispatchSemaphore(value: 0)
         let allowCopy = DispatchSemaphore(value: 0)
         let result = AV1CacheStoreResultCollector()
-        DispatchQueue.global().async {
+        runOnParkedThread {
             do {
                 result.append(try storeTestDerivative(
                     transcodedURL: newOutput,
@@ -378,7 +378,7 @@ struct AV1EncodedMediaCacheTests {
         let copyStarted = DispatchSemaphore(value: 0)
         let allowCopy = DispatchSemaphore(value: 0)
         let result = AV1CacheStoreResultCollector()
-        DispatchQueue.global().async {
+        runOnParkedThread {
             do {
                 result.append(try storeTestDerivative(
                     transcodedURL: output,
