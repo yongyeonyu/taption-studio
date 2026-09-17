@@ -100,6 +100,86 @@
 
 ## 3. 항목 목록 (최신이 위)
 
+### [MGR] MGR-028 — 5개 작업 라운드: 기기 실측 · 문서 정리 · 코드 리뷰 반영 · 브랜치 머지 확인
+
+- **상태:** 진행 (기기 테스트 실행 중 · 푸시 대기)
+- **갱신:** 2026-09-17 22:05
+- **근거:** `xcrun devicectl`(21:53~), `ios/Reports/DEV917P1/device-build-r1.log`, `git branch -r --no-merged`, `git worktree list`
+
+**1. 아이패드 연결 — 무선(`localNetwork`) 단독.**
+`xcrun devicectl device info details` → `Device State: connected`, `Transport Type: localNetwork`,
+`Tunnel IP fd3e:1abb:83c1::1`, `Boot State: booted`, `passcodeRequired: false`.
+USB 아님(`system_profiler SPUSBDataType`에 iPad 없음). **부수 발견: `ideviceinfo`는 USB만 보므로
+무선 기기에는 `Device not found`를 낸다 — 연결 실패로 오진하지 말 것.**
+
+**2. 직접 실행한 기기 검증 (빌드 219 = `00.02.17`).**
+
+| 검증 | 방법 | 결과 |
+|---|---|---|
+| 설치 확인 | `devicectl device info apps` | `Taption Studio` `com.taption.studio` 00.02.17 (219) ✅ |
+| 실행·생존 | launch 후 PID 추적 | PID 7367이 25초간 유지 ✅ |
+| 실제 동작 | 앱 컨테이너 진단 로그 | `Automation/latest.jsonl`이 21:55 갱신, `waveform_surface_state` 기록 ✅ |
+| 크래시 | `systemCrashLogs` 조회 | Taption 항목 **0건** ✅ |
+| 기기용 빌드 | `build-for-testing -destination generic/platform=iOS` | **`** TEST BUILD SUCCEEDED **`, 오류 0건** ✅ |
+| 기기 테스트 | `test-without-building` ×6 스위트 | 실행 중 (`device-tests-r1.log`) |
+
+**함정 재확인(스킬 경고 그대로 밟았다).** 프로세스 목록은 **번들 ID가 아니라 실행 경로**를 보여준다.
+`grep studio`로는 0건이라 "앱이 죽었다"고 오진할 뻔했지만, 실제 실행 파일은 `Taption.app/Taption`이었다
+(`CFBundleExecutable = $(EXECUTABLE_NAME) = "Taption"`, 표시명만 "Taption Studio").
+
+**3. `temp.md` 정리 + 후속 프롬프트 (대표님 지시).**
+- **§1 구 "이어가기 프로토콜" 삭제** — `.agents/skills/taption-resume-work/`가 같은 절차를 소유하므로 중복이었다.
+  → 그 자리에 **다음 채팅용 후속 프롬프트**(붙여넣기 가능)를 새로 작성.
+- **구 §4 처리 이력 대체** — 이전 정리 기록은 Git에 있으므로 이번 정리 기록으로 교체.
+- **낡은 기준값 블록 삭제** — "HEAD `3f1891a7c`" 등 과거 기준선은 현재 사실이 아니었다.
+- §2 큐는 **남은 구현만** 남기도록 축소(HLP916T001은 소스 완료라 잔여 실행만, HLP917S003은 검증 블로커 해소 반영).
+- §0에 `EXCLUDED_SOURCE_FILE_NAMES` 우회법과 "커밋 전 브랜치 확인" 규칙 추가.
+287줄 → 252줄.
+
+**4. 코드 리뷰 수정 반영 — MGR-025 진단 2건 적용.**
+- `HelpContent.swift:192` — `language == .korean ? … : "HelpNatureBlue"`가 **비한국어 전부를 영어 번들로 접던 결함**
+  → `switch`로 english/korean만 통과, 나머지 `default: return nil`(드로잉 폴백).
+  `HelpLanguage` 9케이스 − english/korean = **정확히 7** = full-r2의 실패 7건. 가설 확정.
+- `HelpScreenViewTests.swift:38` — 기대치를 `== 10`으로 교정(12fps·12프레임 22틱 왕복에서 12틱 → 반사 10).
+- **`[S3]`가 소유자로서 `4ca4cbecf`로 커밋**했습니다(제 워킹트리 변경을 인수). 커밋 본문에 진단 출처 표기. 감사합니다.
+  **미푸시 — 검증 후 푸시합니다.**
+
+**5. 브랜치 머지 — 머지할 것이 없습니다.**
+`git worktree list` = **1개**(이 워크트리뿐). 로컬 브랜치 = `main` 하나. 스태시 0.
+원격 5개 토픽 브랜치 전부 `git branch -r --no-merged upstream/main`에 **나오지 않고**
+`git merge-base --is-ancestor`도 전부 통과 → **이미 main에 머지 완료**. 추가 머지 불필요.
+
+**6. `[S1]` 캡처 스크립트 버그 수정(미커밋).** `capture_help_tutorial.sh`에서 macOS bash 3.2 + `set -u`에서
+**빈 배열 확장이 unbound variable 하드 에러**가 되어 `DERIVED_DATA_PATH` 미설정 시 스틸 단계가 죽던 문제를
+`${arr[@]+"${arr[@]}"}`로 해결. 정확한 진단입니다.
+
+**다음.** 기기 테스트 결과 확인 → 시뮬레이터로 `4ca4cbecf` 검증 → 푸시 → 아이패드 다운로드 확인.
+
+---
+
+### [S2] S2-007 — 보고서: `ios/Reports/TestFlight219/S2-status-handoff-20260917.md` + ⚠️ **P2·P3는 219 미포함**
+
+- **상태:** 완료 (보고·기록) · 후속은 실기기 확인
+- **갱신:** 2026-09-17 21:5x
+- **소유 경로:** `ios/Reports/TestFlight219/S2-status-handoff-20260917.md` (신규)
+- **근거:** `git merge-base --is-ancestor a28a91760 15eeb9205` = **false**(21:5x), 동일 검사 `7e3d89aa3` = **true**
+
+**⚠️ 빌드 포함 범위 정정 — 대표님께 잘못 안내한 부분이 있어 바로잡습니다.**
+
+| 수정 | 커밋 | 219(`15eeb9205`) |
+|---|---|---|
+| P1 패스스루 → 재인코딩 강제 | `7e3d89aa3` | ✅ 포함 (217~219) |
+| P2 content end 지표 · P3 AAC 그리드 | `a28a91760` | ❌ **미포함 — 다음 빌드부터** |
+
+제가 앞서 "219 설치본에서 `av_drift_ms_per_second`를 확인해 주십시오"라고 안내했는데,
+**219에는 그 필드가 없습니다.** 219로 확인 가능한 것은 **P1의 체감 드리프트 해소 여부**뿐입니다.
+새 지표 값은 `a28a91760`이 포함된 **다음 빌드**를 절단한 뒤에만 읽을 수 있습니다.
+
+**진행 상황 3섹션 요약**은 위 보고서에 정리했습니다(진행 완료 / 미완료 / 테스트 필요).
+S2 코드 작업은 **종료**했고, 남은 것은 실기기 확인 1건입니다.
+
+---
+
 ### [MGR] MGR-027 — 🟢 `[S1]` 5파일 + `[S4]` 1파일 커밋·푸시 완료 (대표님 D9 승인) · S4 변경은 **기존 테스트가 덮고 있음**
 
 - **상태:** 완료 — 미커밋 잔여 **0건** (테스트 문서 `test.md` 제외)
