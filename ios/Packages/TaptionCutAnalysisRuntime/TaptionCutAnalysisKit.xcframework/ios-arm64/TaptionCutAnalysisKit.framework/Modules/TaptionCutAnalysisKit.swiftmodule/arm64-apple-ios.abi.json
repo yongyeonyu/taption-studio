@@ -16037,539 +16037,553 @@
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 3755,
+      "offset": 3809,
       "length": 5,
       "value": "0.075"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 3806,
+      "offset": 3860,
       "length": 5,
       "value": "0.005"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 3859,
+      "offset": 3913,
       "length": 4,
       "value": "0.60"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 3910,
+      "offset": 3964,
       "length": 4,
       "value": "0.75"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 3961,
+      "offset": 4015,
       "length": 4,
       "value": "0.35"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 4014,
+      "offset": 4068,
       "length": 4,
-      "value": "0.50"
+      "value": "0.60"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 4220,
+      "offset": 4274,
       "length": 4,
       "value": "0.16"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 4267,
+      "offset": 4321,
       "length": 5,
       "value": "0.025"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 4319,
+      "offset": 4373,
       "length": 5,
       "value": "0.015"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 4371,
+      "offset": 4425,
       "length": 4,
       "value": "1.50"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
+      "kind": "FloatLiteral",
+      "offset": 4487,
+      "length": 4,
+      "value": "1.25"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 20623,
+      "offset": 20826,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 21745,
+      "offset": 22022,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 21840,
+      "offset": 22117,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 22306,
+      "offset": 22583,
       "length": 5,
       "value": "1e-12"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 22510,
+      "offset": 22787,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 22533,
+      "offset": 22810,
       "length": 5,
       "value": "1e-12"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 23003,
+      "offset": 23280,
       "length": 3,
       "value": "0.0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 23031,
+      "offset": 23308,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 23112,
+      "offset": 23389,
       "length": 3,
       "value": "0.0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 23140,
+      "offset": 23417,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 23255,
+      "offset": 23532,
       "length": 5,
       "value": "1e-12"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 23455,
+      "offset": 23732,
       "length": 3,
       "value": "0.0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 23530,
+      "offset": 23807,
       "length": 5,
       "value": "1e-12"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 23832,
+      "offset": 24109,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 23943,
+      "offset": 24220,
       "length": 3,
       "value": "0.5"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 24181,
+      "offset": 24458,
       "length": 5,
       "value": "1e-12"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 24224,
+      "offset": 24501,
       "length": 1,
       "value": "2"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 24307,
+      "offset": 24584,
       "length": 5,
       "value": "1e-12"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 24423,
-      "length": 5,
-      "value": "1e-12"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
-      "kind": "IntegerLiteral",
-      "offset": 24530,
-      "length": 1,
-      "value": "1"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
-      "kind": "FloatLiteral",
-      "offset": 24556,
+      "offset": 24700,
       "length": 5,
       "value": "1e-12"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 24759,
+      "offset": 24807,
       "length": 1,
       "value": "1"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 24785,
+      "offset": 24833,
+      "length": 5,
+      "value": "1e-12"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
+      "kind": "IntegerLiteral",
+      "offset": 25036,
+      "length": 1,
+      "value": "1"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
+      "kind": "FloatLiteral",
+      "offset": 25062,
       "length": 5,
       "value": "1e-12"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 24887,
+      "offset": 25164,
       "length": 4,
       "value": "0.24"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 24922,
+      "offset": 25199,
       "length": 4,
       "value": "0.16"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 24961,
+      "offset": 25238,
       "length": 4,
       "value": "0.16"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 24999,
+      "offset": 25276,
       "length": 4,
       "value": "0.14"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 25043,
+      "offset": 25320,
       "length": 4,
       "value": "0.12"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 25081,
+      "offset": 25358,
       "length": 4,
       "value": "0.10"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 25119,
+      "offset": 25396,
       "length": 4,
       "value": "0.08"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 25344,
+      "offset": 25621,
       "length": 4,
       "value": "0.80"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 25367,
+      "offset": 25644,
       "length": 4,
       "value": "0.20"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 25933,
+      "offset": 26283,
       "length": 2,
       "value": "25"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 25970,
+      "offset": 26320,
       "length": 4,
       "value": "0.65"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 26108,
+      "offset": 26458,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
+      "kind": "FloatLiteral",
+      "offset": 27054,
+      "length": 5,
+      "value": "1e-12"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 26180,
+      "offset": 27470,
       "length": 1,
       "value": "3"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 26412,
+      "offset": 27702,
       "length": 4,
       "value": "0.65"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 26504,
+      "offset": 27794,
       "length": 5,
       "value": "1e-12"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 26593,
+      "offset": 27883,
       "length": 4,
       "value": "0.85"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 26667,
+      "offset": 27957,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 26690,
+      "offset": 27980,
       "length": 5,
       "value": "1e-12"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 26730,
+      "offset": 28020,
       "length": 4,
       "value": "0.15"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 26811,
+      "offset": 28101,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 26872,
+      "offset": 28162,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 26944,
+      "offset": 28234,
       "length": 5,
       "value": "1e-12"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 27126,
+      "offset": 28416,
       "length": 3,
       "value": "0.0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 27201,
+      "offset": 28491,
       "length": 5,
       "value": "1e-12"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 27241,
+      "offset": 28531,
       "length": 4,
       "value": "0.24"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 27355,
+      "offset": 28645,
       "length": 4,
       "value": "0.10"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 27420,
+      "offset": 28710,
       "length": 4,
       "value": "0.50"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 27461,
+      "offset": 28751,
       "length": 4,
       "value": "0.15"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 27494,
+      "offset": 28784,
       "length": 4,
       "value": "0.15"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 27505,
+      "offset": 28795,
       "length": 1,
       "value": "1"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 27543,
+      "offset": 28833,
       "length": 4,
       "value": "0.10"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 27576,
+      "offset": 28866,
       "length": 4,
       "value": "0.10"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 29628,
+      "offset": 30918,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 29655,
+      "offset": 30945,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 29718,
+      "offset": 31008,
       "length": 3,
       "value": "0.0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 29800,
+      "offset": 31090,
       "length": 3,
       "value": "255"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 29906,
+      "offset": 31196,
       "length": 3,
       "value": "0.0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 29994,
+      "offset": 31284,
       "length": 3,
       "value": "255"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 30186,
+      "offset": 31476,
       "length": 3,
       "value": "1.0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 30192,
+      "offset": 31482,
       "length": 5,
       "value": "1024"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 30224,
+      "offset": 31514,
       "length": 1,
       "value": "1"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 30229,
+      "offset": 31519,
       "length": 3,
       "value": "255"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 30358,
+      "offset": 31648,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 30385,
+      "offset": 31675,
       "length": 1,
       "value": "0"
     },

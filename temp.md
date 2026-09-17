@@ -182,7 +182,7 @@ cd "/Users/u_mo_c/Documents/taption studio/ios" && xcodebuild -project taption.x
 - `TMP908H001` — 전체 통합 구현 승인: 기존 변경 보존, 편집 동기화 → 컷·자막 보존 → 반복 입력·발열 → 앱 도움말 → 통합 검증. 기존 허용 소유자에 `ios/Scripts/build_taption_cut_analysis_runtime_xcframework.sh`의 별도 후보 빌드 경로를 추가 승인했다. 기존 1.3.3 봉인본을 덮어쓰지 않는다. 타임라인은 단일 담당, Luna는 독립 콘텐츠·테스트 읽기 전용 검토. Git commit/push 및 TestFlight 업로드 제외. 원인·해결·완료 기준은 아래 통합 항목을 따른다.
   - `TMP908J001` — 대표님 전체 승인으로 검증된 컷 후보의 로컬 commit·annotated tag 생성 승인 완료. 유선 iPad 실기기 재현·로깅·개선도 승인. 기존 봉인본과 사용자 프로젝트를 보존하고, 현재 설치본 진단과 새 후보 검증은 구분한다. 앞서 제외한 push·업로드는 실행하지 않는다. 기존 태그 검증을 우회하지 않는다.
 
-- `CUT908G002` — 별도 후보 `1.3.4`는 정확도·canonical cold 7 timing·3-slice/API/ABI 검증과 로컬 artifact 보존을 완료했다(`ios/Packages/TaptionCutAnalysisRuntime/Candidates/1.3.4/`). 앱은 계속 shipping 1.3.3 runtime을 참조하며, 앱 연결·실기기 검증·TestFlight는 남아 있다. 원본 봉인 파일·태그와 사용자 프로젝트를 덮어쓰지 않는다.
+- `CUT908G002` — 별도 후보 `1.3.4`는 정확도·canonical cold 7 timing·3-slice/API/ABI 검증과 로컬 artifact 보존을 완료했다(`ios/Packages/TaptionCutAnalysisRuntime/Candidates/1.3.4/`). **앱 연결은 구현 완료**: 브랜치 `feature/cut-runtime-1.3.4`에서 shipping runtime root를 1.3.4로 교체하고(binary 25/25·distribution 4/4·profile 1/1 무결성 통과), `DependencyVersions.json` 재생성, 버전 pin 2곳 갱신까지 마쳤다. 증거 `ios/Reports/DEV917C2/cut-runtime-1.3.4-link-summary.md` — 116스위트 1956테스트 기준선과 실패 집합 동일(신규 회귀 0). 원본 봉인 파일·태그와 사용자 프로젝트를 덮어쓰지 않으며 1.3.3은 `main` 커밋으로 복원 가능하다. **실기기 검증·TestFlight·`main` 병합 승인은 남아 있다.**
 - `HLP908G003` — 남은 구현: 일반 화면 이동 외 동작별 실제 UI 기록(문자 분할 커서·버튼 전후 포함), 영어·한국어 외 언어 및 blue/non-white 외 테마 기록을 추가한다. 없는 변형에 다른 동작·언어·테마 기록을 대신 사용하지 않는다. 영어·한국어 일반 화면 이동의 네이티브 기록 연결·직접 입력 정지·마지막 위치 유지·다시 보기·백그라운드 복귀 정지는 구현 및 집중 검증 완료(`ios/Reports/TMP908H001-sync-checkpoint.md`); 실제 표시·실기기·동작 줄이기 검증은 `test.md`에 남긴다. 허용: 기존 Help capture/playback 집중 UITest 소유자, Reports 도움말 자산/기존 preview, Help 콘텐츠 및 검증 문서. 원본 프로젝트는 보존한다.
 
 - `TMP908G001` — 전체 미완료 통합 구현 승인. 기존 dirty 작업 보존, 타임라인 단일 담당, 독립 콘텐츠/테스트는 Luna 읽기 전용 검토. 편집 동기화 → 컷/자막 보존 → 반복 입력/발열 → 도움말 → 집중 테스트/직렬 빌드 순서. 원인: display-tick 문서 미리보기와 lift-only 자막 반영 및 세션 행 연결 미완료. 해결: 준비된 revision/frame 데이터를 입력 안에서 발행하고 확인 시 한 번 확정. 아래 기존 허용 소유자와 집중 테스트, Help 소유자/카탈로그/실제 미디어 자산, 기존 preview, 문서만 수정한다. Git push와 신규 TestFlight 업로드는 포함하지 않는다.
@@ -336,8 +336,8 @@ CLP907K005 변경 허용 목록에 포함합니다.
 
 #### D. 컷 분석 후보의 앱 연결
 
-- `CUT908G002`: 1.3.4 후보의 정확도·canonical cold-7 timing·API/ABI·3-slice 검증과 로컬 artifact 보존은 완료됐지만 앱은 shipping 1.3.3 runtime을 참조한다.
-- 앱 연결, 후보 runtime 실기기 검증, 기존 1.3.3 봉인본·사용자 프로젝트 보존, 새 후보의 TestFlight 검증이 남아 있다.
+- `CUT908G002`: 1.3.4 후보의 정확도·canonical cold-7 timing·API/ABI·3-slice 검증과 로컬 artifact 보존은 완료됐고, **앱 연결도 완료**했다(브랜치 `feature/cut-runtime-1.3.4`, 116스위트 1956테스트 기준선 동일·신규 회귀 0). 기존 1.3.3 봉인본은 `main` 커밋으로 보존된다.
+- 후보 runtime 실기기 검증, 사용자 프로젝트 보존 확인, 새 후보의 TestFlight 검증, `main` 병합 승인이 남아 있다. 실기기는 iPad 저장 공간 약 356MB 부족과 기기 `unavailable`로 이번 런에서 수행하지 못했다.
 
 #### E. 반복 입력·발열·성능
 

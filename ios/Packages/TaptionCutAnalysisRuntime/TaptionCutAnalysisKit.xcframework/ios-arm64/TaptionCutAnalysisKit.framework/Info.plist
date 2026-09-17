@@ -11,7 +11,7 @@
 	<key>CFBundlePackageType</key>
 	<string>FMWK</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.3.3</string>
+	<string>1.3.4</string>
 	<key>CFBundleSupportedPlatforms</key>
 	<array>
 		<string>iPhoneOS</string>
@@ -21,22 +21,22 @@
 	<key>MinimumOSVersion</key>
 	<string>18.0</string>
 	<key>TaptionCutAnalysisKitAccuracyEvidenceSHA256</key>
-	<string>a9db45341dbb92a41385e02b94b9621cea11ada03e847c944c447e1d6d29c628</string>
+	<string>700a7970e3f0f4ff7317ecc732b9db4fb4e7031999f8ffdde60cab3a454afd16</string>
 	<key>TaptionCutAnalysisKitContractTag</key>
-	<string>cut-analysis-v1.3.3</string>
+	<string>cut-analysis-v1.3.4</string>
 	<key>TaptionCutAnalysisKitContractVersion</key>
-	<string>1.3.3</string>
+	<string>1.3.4</string>
 	<key>TaptionCutAnalysisKitDistributionPolicySHA256</key>
-	<string>5828ab401db2d9420af48035064845f300ec6883489bda3590e060992fe8cd5e</string>
+	<string>66fb96818ce17d26b8cacb033e2d1b78fc2f352b4620ef83de34054973bab9aa</string>
 	<key>TaptionCutAnalysisKitPackageProvenanceSHA256</key>
-	<string>a43a806c65d78c63fda3229f56ac2adbfae3454b85dbffa34e8f4a679ea4cf6b</string>
+	<string>9bc77133ed7d0b30eb550967f2ec91c6e653a550f143216f2209d88e5fcc15c3</string>
 	<key>TaptionCutAnalysisKitProfileSHA256</key>
 	<string>a795008adaca500d6806f34e442a821e342aba5f8be23d76c292faa6cefdf622</string>
 	<key>TaptionCutAnalysisKitSourceRevision</key>
-	<string>6c44ae7c3ca558d43921b701efa49b51231a14fd</string>
+	<string>fb860658d2c54d139b7bd072062158a91d9403ea</string>
 	<key>TaptionCutAnalysisKitSourceSetSHA256</key>
-	<string>6ba28e315c0c6751c70afe5f75a225595caf716f31dcf047328d514ee4c33f0f</string>
+	<string>96d0d669c1e8157f3e81d5387d6ccc9f399c057b4457f21aad312202c91b44ce</string>
 	<key>TaptionCutAnalysisKitTimingEvidenceSHA256</key>
-	<string>f0811b72dcfd76fe05770d0fe48875dc29fa4c3deae7f8bc1b3ece3f2831818a</string>
+	<string>25e368af577c116312ed9d569878af5c2ef2c785f5076b569101ae2756f31932</string>
 </dict>
 </plist>

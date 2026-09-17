@@ -52,7 +52,7 @@
     {
       "id": "library-taptioncutanalysiskit",
       "name": "TaptionCutAnalysisKit",
-      "version": "1.3.3",
+      "version": "1.3.4",
       "kind": "library",
       "sourceOwner": "ios/Packages/TaptionCutAnalysisRuntime/TaptionCutAnalysisKit.xcframework",
       "scope": "shipping"
@@ -156,7 +156,7 @@
     {
       "id": "taptioncutanalysisruntime",
       "name": "TaptionCutAnalysisRuntime",
-      "version": "1.3.3",
+      "version": "1.3.4",
       "kind": "package",
       "sourceOwner": "ios/Packages/TaptionCutAnalysisRuntime/TaptionCutAnalysisKit.xcframework",
       "scope": "shipping"
