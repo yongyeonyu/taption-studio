@@ -37,7 +37,8 @@ Test-suite work that ships with the candidate but does not change app behaviour:
 ## Evidence status
 
 - This is a distribution checkpoint. It is **not** proof of physical-device behaviour. The owner was away from the device, so no interaction, timing, thermal or install/readback gate has been executed.
-- Archive/signing: see `ios/Reports/TestFlight219/archive.log`.
-- IPA export: see `ios/Reports/Logs/testflight-export.log`.
-- App Store Connect upload: see `ios/Reports/TestFlight219/upload.log`.
+- Archive/signing: **PASS**. Built in the main worktree at the candidate commit, which was clean. `ios/Reports/TestFlight219/Taption-00.02.17.xcarchive` (449 MB), `generic/platform=iOS` destination, automatic signing. Log: `ios/Reports/TestFlight219/archive.log` (`** ARCHIVE SUCCEEDED **`). The archive needs the same macro-plugin workaround as a local build (`-skipPackagePluginValidation -skipMacroValidation` plus `-Xfrontend -disable-sandbox` and an explicit `-plugin-path`); `Scripts/archive_testflight.sh` does not pass them, so the first attempt failed validating the `CudaBuild` plug-in in `mlx-swift`.
+- IPA export: **PASS**. `ios/Reports/TestFlight219/Export/Taption.ipa` (98,229,241 bytes), `app-store-connect` method. Log: `ios/Reports/Logs/testflight-export.log`.
+- App Store Connect upload: **PASS** (2026-09-17 17:35 KST). `xcrun altool` with API key `AGB82JKGT3` and the owner-supplied Issuer ID. Delivery UUID `ebf166b8-df10-49bb-a833-180c9b236eb4`, `VERSION 219`, `PROCESSINGSTATE: VALID`, `MIN-OS-VERSION 18.0`, `UPLOAD SUCCEEDED with no errors`. Log: `ios/Reports/TestFlight219/upload.log`.
+- Distribution audience: **INTERNAL_ONLY** (inherited from the previous candidate; confirm before widening).
 - Physical-device install: **not performed**. The owner was away from the device.
