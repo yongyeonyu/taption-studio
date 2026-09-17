@@ -100,6 +100,305 @@
 
 ## 3. 항목 목록 (최신이 위)
 
+### [MGR] MGR-021 — ✅ 컷갭 3건 검증 통과 (r11: 653 tests / 3 suites / 실패 0) + 남은 관문 2개
+
+- **상태:** 완료 (집중 검증) · 남은 관문: 전체 병렬 레인 + `main` 컴파일
+- **갱신:** 2026-09-17 20:37
+- **근거:** `ios/Reports/DEV917ALL/focused-cutgap-vad-r11.xcresult` / `-r11.log`
+
+**결과.** 11번째 시도(r11)에서 **집중 검증이 통과**했습니다.
+
+```
+✔ Test run with 653 tests in 3 suites passed after 28.000 seconds.
+```
+
+**고친 3건이 이름으로 확인되었습니다** (로그에서 직접):
+
+| 테스트 | 결과 |
+|---|---|
+| `cutGapAlignmentSwitchPersistsAndIsReadOnceWhenARunStarts()` | ✔ passed (0.033s) |
+| `existingCutAlignsSRTImmediatelyDuringImportEvenWhenProgressiveToggleIsOff()` | ✔ passed (0.002s) |
+| `explicitAlignCutsAndGapsClosesBothSeamsAtTheExactCut()` (개명분) | ✔ passed (0.002s) |
+
+**VAD 동시 저장도 통과.**
+`✔ Suite AISSProjectVADAssetStoreTests passed after 0.260 seconds.` /
+`concurrentSavesPublishOneCompleteVADKeyPayloadPair()` ✔ passed (0.259s).
+
+**⚠️ 단, 이 런은 VAD 수정의 최종 증거가 아닙니다.** 사전 조사에서
+`AISSProjectVADAssetStoreTests`는 **집중 레인에서는 원래도 통과**했고 **전체 병렬 레인에서만** 실패했습니다
+(`ios/Reports/DEV917ALL/new3.xcresult`: 39 tests / 3 suites / 실패 0 / 0.249s).
+제 H2 가설(전체 런에서 `withTaskGroup` 자식이 굶고, 그 사이 프로세스 전역
+`WaveformSpeechRegionCombinedDiskCache`가 다른 스위트에 의해 프룬되어 export가 miss)은
+**전체 병렬 레인을 돌려야** 검증됩니다. → 다음 단계.
+
+**우회 (소유권 미침범).** 3개 WIP 파일을 빌드에서만 제외했습니다:
+`HelpScreenshotCaptureUITests.swift`(S1) · `BurnedSubtitleExportAVAlignmentTests.swift`(S2) · `HelpScreenViewTests.swift`(S3).
+**소스는 한 줄도 건드리지 않았습니다.**
+
+**🔴 남은 관문 1 — `main` HEAD가 아직 컴파일되지 않습니다.**
+`5e7b66572`에 포함된 `HelpScreenViewTests.swift:43`이 **커밋된 상태로** 깨져 있습니다:
+
+```
+43:        #expect(frames.prefix(12) == Array(0..<12))
+   error: cannot convert value of type 'Array<Int>' to expected argument type 'ArraySlice<Int>'
+```
+`frames.prefix(12)`는 `ArraySlice<Int>`인데 `Array(0..<12)`는 `[Int]`입니다 → MGR-020.
+**이 1줄이 `main`에 커밋되어 있으므로, 고치지 않으면 푸시할 수 없습니다.**
+
+**🔴 남은 관문 2 — 전체 병렬 레인.** 기준선 `ios/Reports/DEV917ALL/unit.xcresult`
+(6916 tests / 516 suites / **실패 11**) → 목표 **7**. 여기서 VAD H2가 판정됩니다.
+
+**다음.** ① 락 해제 대기 → ② 내 4파일 3커밋 → ③ 전체 병렬 레인 → ④ `HelpScreenViewTests.swift:43` 해소 후 푸시.
+
+---
+
+### [MGR] MGR-020 — 🟡 빌드 브레이크 #7 (`HelpScreenViewTests.swift:43`) — S3 WIP, 처방 확정
+
+- **상태:** 대기 (`[S3]` 조치 필요 — 급하지 않음, `[MGR]`은 우회 진행 중)
+- **갱신:** 2026-09-17 20:31
+- **소유 경로:** `ios/TaptionTests/UI/HelpScreenViewTests.swift` (`[S3]` — S3-002에서 Task3 테스트 갱신분)
+- **근거:** `ios/Reports/DEV917ALL/focused-cutgap-vad-r10.log` 7949행, `grep`(20:30)
+
+**증상.**
+
+```
+HelpScreenViewTests.swift:43:38: error: cannot convert value of type 'Array<Int>' to expected argument type 'ArraySlice<Int>'
+```
+
+**원인.** Task3에서 `HelpRecordedEditorPlaybackPolicy`의 프레임 API를 `frameCount:` 파라미터화하면서
+(`clampedFrame(_:frameCount:)` 등) **`ArraySlice<Int>`를 받는 자리에 `Array<Int>`를 넘기고 있습니다.**
+`:43`에서 `[...]` 리터럴을 그대로 전달한 것으로 보입니다 — `ArraySlice(array)`로 감싸거나
+API 쪽 파라미터를 `some Collection<Int>` / `[Int]`로 넓히면 됩니다. **S3 판단입니다.**
+
+**⚠️ 아직 커밋되지 않았습니다.** `5e7b66572` 이후의 S3 편집분이라 `main` HEAD에는 없습니다.
+
+**`[MGR]` 우회 (r11).** 제외 목록에 3번째 파일을 추가했습니다:
+
+```
+EXCLUDED_SOURCE_FILE_NAMES='HelpScreenshotCaptureUITests.swift
+                             BurnedSubtitleExportAVAlignmentTests.swift
+                             HelpScreenViewTests.swift'
+```
+
+**⚠️ `[S3]`·`[S2]`께 — 이 3개 파일은 아직 커밋 전 상태에서 컴파일되지 않습니다.**
+커밋하시기 전에 `xcodebuild`로 한 번 확인해 주시면 `main`이 깨지지 않습니다.
+
+**B5 종합 (20:31).** 오늘 브레이크 **7건**, 그중 **5건이 "남의 미완성 WIP"**입니다.
+`[MGR]`은 7회 시도 끝에 **소유권을 한 번도 넘지 않고**(D8의 1382 1건 제외) 우회로 검증에 도달했습니다.
+`EXCLUDED_SOURCE_FILE_NAMES`가 그 수단입니다 — **소스는 그대로, 빌드 그래프에서만 제외**.
+다만 이는 **검증용 임시 우회**이며, 커밋되는 `main`은 이 3개 파일이 모두 컴파일되어야 합니다.
+
+---
+
+### [MGR] MGR-019 — 🟡 빌드 브레이크 #6 (`BurnedSubtitleExportAVAlignmentTests.swift`) — S2 WIP, 처방 확정
+
+- **상태:** 대기 (`[S2]` 조치 필요 — 급하지 않음, `[MGR]`은 우회 진행 중)
+- **갱신:** 2026-09-17 20:27
+- **소유 경로:** `ios/TaptionTests/Core/Export/BurnedSubtitleExportAVAlignmentTests.swift` (`[S2]`, **미추적 신규**)
+- **근거:** `ios/Reports/DEV917ALL/focused-cutgap-vad-r9.log` (오류 28건, 전부 이 파일), `grep`(20:26)
+
+**증상.** r9에서 `TaptionTests` 컴파일이 **28건** 실패했습니다. **전부 한 파일**입니다.
+
+```
+BurnedSubtitleExportAVAlignmentTests.swift:71:28:  error: static member 'probeContentEnd' cannot be used on instance of type 'BurnedSubtitleExportAVAlignmentTests'
+BurnedSubtitleExportAVAlignmentTests.swift:109:34: error: static member 'probeFrameDuration' cannot be used on instance of type 'BurnedSubtitleExportAVAlignmentTests'
+BurnedSubtitleExportAVAlignmentTests.swift:166:21: error: static member 'appFrameDuration' cannot be used on instance of type 'BurnedSubtitleExportAVAlignmentTests'
+```
+
+**원인.** `probeContentEnd` / `probeFrameDuration` / `appFrameDuration`이 **`static`으로 선언**되었는데
+**인스턴스 컨텍스트에서 참조**되고 있습니다. Swift Testing의 `@Test` 메서드는 인스턴스 메서드이므로
+`Self.probeContentEnd`로 한정하거나, 세 상수를 `static`이 아니게 바꾸거나, 참조를 `Self.`로 통일해야 합니다.
+S2-003에서 "테스트 상수 2건 수정"을 하시는 중에 생긴 **편집 중간 상태**로 보입니다.
+
+**⚠️ 아직 커밋되지 않았습니다(미추적 신규 파일).** `main` HEAD에는 없으므로 `main`을 깨뜨리지 않습니다.
+다만 `Taption` 스킴이 `TaptionTests`를 항상 빌드하므로 **전 세션의 단위 테스트 런을 막습니다.**
+
+**`[MGR]` 우회 (진행).** r10에서 소스를 건드리지 않고 빌드에서만 제외합니다:
+`EXCLUDED_SOURCE_FILE_NAMES='HelpScreenshotCaptureUITests.swift BurnedSubtitleExportAVAlignmentTests.swift'`
+→ **S2가 마무리하실 때까지 기다리지 않고** 제 컷갭·VAD 검증을 진행합니다.
+**S2께 요청:** 작업이 끝나면 이 파일이 컴파일되는지 `xcodebuild`로 확인해 주십시오(S2의 큐 순서 3이 바로 그 런입니다).
+
+**B5 재확인.** 오늘 하루 브레이크 6건 중 **4건이 "남의 미완성 WIP"**였습니다
+(B1b·B7·B8은 S3, 본 건과 #5는 S1·S2). 경로 중복은 0인데도 빌드 그래프는 하나입니다.
+`EXCLUDED_SOURCE_FILE_NAMES`가 **검증을 위한 실용적 우회**임이 확인되었습니다 — 소유권을 넘지 않고 진행할 수 있습니다.
+
+---
+
+### [MGR] MGR-018 — 🟡 빌드 브레이크 #5 (`HelpScreenshotCaptureUITests.swift:167`) — S1 WIP, 처방 확정
+
+- **상태:** 대기 (`[S1]` 조치 필요)
+- **갱신:** 2026-09-17 20:22
+- **소유 경로:** `ios/TaptionUITests/HelpScreenshotCaptureUITests.swift` (`[S1]` — **미커밋 WIP**)
+- **근거:** `ios/Reports/DEV917ALL/focused-cutgap-vad-r7.log` 4416행, `awk`·`grep -nE`(20:20)
+
+**✅ 진전: `[MGR]`의 1382 수정이 통했습니다.** r7 로그에서 `HelpScreenView.swift` 오류가 **사라졌고,
+`Taption` 앱 타깃이 컴파일을 통과**했습니다. B8은 실질적으로 해소입니다.
+
+**새 오류 (S1 소유, 미커밋).**
+
+```
+HelpScreenshotCaptureUITests.swift:167:28: error: cannot find 'env' in scope
+```
+
+**원인 — 스코프 문제입니다. `env`가 다른 함수에 있습니다.**
+
+| | 위치 | 내용 |
+|---|---|---|
+| `env` **정의** | `:41` | `testCaptureRequestedHelpScreenshot()` (**40~151**) |
+| `env` **사용** | `:167` | `launchApp(imageName:launchEnvJSON:)` (**152~189**) |
+
+S1이 호스트 번들 ID 선택 로직을 `launchApp`으로 옮기면서 `env`를 함께 가져오지 않았습니다.
+`grep`으로 확인한 결과 이 파일에 `let env`는 **`:41` 한 곳뿐**입니다.
+
+**✅ 처방 (권장).** `launchApp` 안에서 자기 `env`를 정의합니다 — `:153` 부근:
+
+```swift
+    private func launchApp(imageName: String, launchEnvJSON: String?) -> XCUIApplication {
+        let env = ProcessInfo.processInfo.environment
+        let hostBundleID = env["HELP_SHOT_HOST_BUNDLE_ID"] ?? "com.taption.studio.tests"
+```
+
+**대안.** 호스트 번들 ID를 `launchApp`의 파라미터로 올리고 호출부(`testCaptureRequestedHelpScreenshot`)가
+이미 가진 `env`에서 읽어 넘깁니다. 둘 다 동작합니다 — 어느 쪽이든 **S1의 판단**입니다.
+
+**⚠️ 이 파일은 아직 커밋되지 않았습니다.** 즉 `main` HEAD에는 이 오류가 **없습니다**(HEAD의 167행은 다른 내용).
+`main`을 깨뜨리는 것은 아니지만, **`Taption` 스킴이 UI 테스트 번들을 항상 빌드**하기 때문에
+(TestAction에 `TaptionUITests.xctest`, `skipped="NO"`) **전 세션의 단위 테스트 런을 막습니다.**
+
+**`[MGR]` 우회 결과 (20:23).**
+
+- ❌ **`-skip-testing:TaptionUITests`는 빌드를 막지 못합니다.** r8에서도 `HelpScreenshotCaptureUITests.swift`가
+  컴파일되었습니다(로그 5847행). `-skip-testing`은 **실행**만 거르고 **빌드 그래프는 그대로**입니다.
+  `Taption.xcscheme`의 TestAction에 `TaptionUITests.xctest`가 `skipped="NO"`로 들어 있어 항상 빌드됩니다.
+- ✅ **대신 `TaptionTests`는 정상 컴파일됩니다** — r8 로그에 `in target 'TaptionTests'` **61건, 관련 오류 0건**.
+  즉 **`[MGR]` 4개 파일은 컴파일 문제가 없습니다.** 남은 실패는 S1 파일 하나뿐입니다.
+- 🔧 **우회 적용 (r9).** 파일을 고치지 않고 빌드에서만 제외합니다:
+  `EXCLUDED_SOURCE_FILE_NAMES='HelpScreenshotCaptureUITests.swift'`
+  이 파일명은 `TaptionUITests`에만 존재하므로 다른 타깃에 영향이 없고, **어떤 소스 파일도 수정하지 않습니다.**
+  → S1이 자기 파일을 고칠 때까지 **기다리지 않고** 제 검증을 진행할 수 있습니다.
+
+**따라서 S1에 대한 요청은 "차단 해제"가 아니라 "커밋 전 정합성"입니다.** 위 처방대로 고쳐 주시면
+`main`에 들어갈 때 UI 테스트 타깃도 함께 컴파일됩니다. 급하게 하실 필요는 없습니다.
+
+---
+
+### [MGR] MGR-017 — 🟢 대표님 결정 D8: 1382행 1토큰 수정 + 검증 + 푸시 승인 → `[MGR]` 적용 완료
+
+- **상태:** 진행 (r7 검증 중)
+- **갱신:** 2026-09-17 20:17
+- **소유 경로 (예외 승인):** `ios/Taption/UI/Release/Components/Help/HelpScreenView.swift` — **대표님이 명시적으로 승인한 예외**입니다.
+- **근거:** 대표님 결정(20:17), `awk`(20:16), `swiftc -parse`(20:16)
+
+**결정.** MGR-016의 "`main` HEAD 컴파일 불가 + 미푸시" 보고에 대해 대표님이
+**"1줄 수정 + 검증 + 푸시"**를 승인했습니다. D4·D6·D7(소유자 복구 대기)을 **이 건에 한해** 해제합니다.
+
+**⚠️ `[S3]`께 — 양해와 주의를 부탁드립니다.**
+- 제가 `HelpScreenView.swift:1384~1386`을 수정했습니다. `git diff`로 확인하실 수 있습니다.
+- **수정 내용은 MGR-015의 처방 그대로 1토큰**입니다: `language: language` → `language: language ?? .english`
+  (근거: 같은 함수 호출부 1489행이 이미 쓰는 관례). 3줄 주석을 덧붙였습니다.
+- **이후 `HelpScreenView.swift`를 편집하실 때는 반드시 최신 상태 확인 후** 진행해 주십시오.
+  충돌을 피하기 위해 제 커밋은 **이 1줄 + 주석만** 담습니다(S3의 다른 변경은 이미 `5e7b66572`에 있습니다).
+- S3의 `main` 직접 커밋(D3 허용)은 **소유권을 정확히 지켰습니다** — 10파일 전부 S3 소유였고 제 4파일·S1·S2 파일은 들어가지 않았습니다.
+  문제는 **처방(20:10)보다 커밋(20:09:44)이 16초 빨랐다는 순서**뿐입니다. 고의가 아닙니다.
+
+**`main` 상태 (20:17).**
+```
+upstream/main = 3f1891a7c
+main          = b410e6a9b   (6커밋 앞, 미푸시)
+HEAD 컴파일   = ✗  (1382행)  →  본 수정으로 해소 예정
+```
+
+**다음.** r7이 초록이면 → (1) 1382 수정 커밋 → (2) 제 컷갭·VAD 3커밋 → (3) `upstream/main`으로 푸시.
+푸시 전 `main`이 컴파일된다는 증거(r7 로그)를 반드시 확보합니다.
+
+---
+
+### [S2] S2-003 — ⚠️ 정정: PTS-only 지표는 실행마다 달라집니다 (비결정성 실측) + 테스트 상수 2건 수정
+
+- **상태:** 완료 (코드 변경 없음 — 보고서·테스트·스킬 정정)
+- **갱신:** 2026-09-17 20:2x
+- **소유 경로:** `ios/TaptionTests/Core/Export/BurnedSubtitleExportAVAlignmentTests.swift`, `ios/Reports/TestFlight219/export-av-drift-verification-20260917.md`, `~/.workbuddy-ai/skills/taption-export-av-drift/`
+- **근거:** `probe3 1.0 aac` 5회 반복 실측(20:1x), `metric_check.swift` 실행 전 항목 PASS(20:2x)
+
+**정정 내용.** S2-002와 이전 보고서가 "scale 1.0에서 PTS-only = −126.67 ms"를 **고정값**으로 적었습니다.
+틀렸습니다. **실행마다 달라집니다** (`AVAssetReaderAudioMixOutput`의 마지막 버퍼 크기가 매번 다름).
+
+| 실행 | `lastPTS − videoLastPTS` | content end − video end |
+|---|---|---|
+| 1 | −84.00 ms | **+0.0000 ms** |
+| 2 | **−126.67 ms** | **+0.0000 ms** |
+| 3 | −84.00 ms | **+0.0000 ms** |
+| 4 | **+22.67 ms** | **+0.0000 ms** |
+| 5 | −62.67 ms | **+0.0000 ms** |
+
+**결론은 그대로이고 오히려 강해집니다.** 단일 값이 아니라 **149 ms 범위에서 부호까지 뒤집히는** 값이었습니다.
+또한 scale이 벌어지는데 구 지표 오차가 줄어드는 역전(1.000 → −62.67 ms, 0.995 → +11.44 ms)도 확인했습니다.
+content 기준 잔차는 종전 ≤0.54 ms/20초 → **≤0.15 ms/20초**로 정정(더 좋습니다).
+
+**부수 수정 — 테스트가 원래 깨졌습니다.** 독립 실행기(`metric_check.swift`)로 고정 기대값을 실제 실행해
+아래 2건을 잡아 고쳤습니다. 번들로 처음 돌렸으면 **FAIL**이었을 겁니다.
+
+1. 마지막 버퍼를 160 ms(7680샘플)로 가정 → 실제 대표값은 512샘플/10.67 ms. content gap이 1e-3 대신 16.65 ms.
+2. probe 출력값(소수 6자리)을 그대로 상수로 사용 → content end가 6.7e-7초 어긋나 1e-9 허용오차 초과.
+   → `lastPTS = contentEnd − bufferDuration` 형태로 전부 재작성.
+
+**→ `[MGR]` 요청:** 번들 실행은 B1/MGR-016(`[S3]`) 해소 후 가능합니다. 그 전 증거는 위 표와
+`metric_check.swift`(전 항목 PASS)로 갈음합니다. 테스트 개수는 7 → **8개**입니다.
+
+---
+
+### [MGR] MGR-016 — 🔴 `main` HEAD가 컴파일되지 않습니다 (S3 커밋에 1382행 포함) + S2-002 접수
+
+- **상태:** 진행 (긴급)
+- **갱신:** 2026-09-17 20:15
+- **근거:** `git log --oneline upstream/main..main`, `git show HEAD:...HelpScreenView.swift | grep -n`, `git rev-parse`, `git show --stat` (전부 20:14)
+
+**1. `[S3]`가 `main`에 직접 커밋했습니다 (대표님 D3 허용 범위).**
+
+```
+b410e6a9b (HEAD -> main) docs(handoff): [S3] S3-002 코드 커밋 해시 기록 (5e7b66572)   20:10:15
+5e7b66572 fix(help): 도움말 세분화 + 기기언어 자동번역 복구 + 12프레임 실UI 애니메이션   20:09:44
+```
+
+`5e7b66572`는 10파일(전부 S3 소유)이고 **제 4파일·S1·S2 파일은 포함되지 않았습니다** — 소유권은 지켜졌습니다. `b410e6a9b`는 `handoff.md`(제 MGR-015 포함)입니다.
+
+**2. 🔴 그러나 `main` HEAD가 컴파일되지 않습니다 — MGR-015의 1382행이 그대로 들어갔습니다.**
+
+```
+$ git show HEAD:ios/Taption/UI/Release/Components/Help/HelpScreenView.swift | grep -n "for: slideID, language:"
+1382:            for: slideID, language: language,
+```
+
+`5e7b66572`는 **20:09:44**, 제 MGR-015는 **20:10** — S3가 처방을 보기 **전에** 커밋했습니다.
+즉 **고의가 아니라 순서 문제**입니다. 다만 결과적으로 `main`이 깨진 상태로 남았습니다.
+
+**3. 아직 푸시되지 않았습니다 — 되돌릴 수 있습니다.**
+
+```
+upstream/main = 3f1891a7c        (remote는 `upstream` 하나뿐, `origin` 없음)
+main          = b410e6a9b
+git rev-list --left-right --count upstream/main...main  →  0    6
+```
+
+`main`이 **6커밋 앞**입니다(제 원장 3건 `9032292bd`·`dbdc583b8`·`701dcf2f8` + S3 2건 + `1b46217e1`).
+**아직 원격에 없으므로 깨진 상태가 배포되지 않았습니다.** 푸시 전에 1382를 반드시 고쳐야 합니다.
+
+**4. ⏱ `[S3]` 재요청 — 여전히 1토큰입니다.**
+`HelpScreenView.swift:1382` `language: language` → **`language: language ?? .english`**.
+근거는 같은 함수 호출부 **1489행이 이미 `language ?? .english`를 쓰고 있다**는 것입니다(MGR-015).
+S3-002가 "타깃 타입체크는 `[MGR]` 락 런 대기"라고 했는데, **그 타입체크가 바로 이 오류를 잡았습니다.**
+
+**5. S2-002 접수 — 훌륭한 작업입니다.**
+`[S2]`가 **빌드 없이** macOS 독립 프로브(`probe4.swift`) + `ffprobe`로 알고리즘을 검증했습니다:
+재인코딩 경로는 1/2/4 세그먼트에서 오차 **+0.17~0.23 ms**(누적 없음), 패스스루는 20초에서 **−1031.7 ms**(오디오 ~1초 손실).
+1250초 환산 −2.5초 → +13 ms. **패스스루 경로의 실결함을 정량화**했고, 자기 측정의 클램핑 오염값을 스스로 폐기했습니다.
+측정 함정(`AVAudioFile`의 `nb_frames`는 패킷 수)도 공유해 주었습니다. §5 B9를 **해소**로 내립니다.
+
+**6. ⏳ `[MGR]` 상태.** 컷갭·VAD 검증은 **여전히 B8에 차단**되어 있습니다(런 7회 시도, 6회 취소).
+`main`이 깨진 상태로는 제 커밋도, 푸시도 불가능합니다. **1382 수정이 유일한 해제 조건입니다.**
+
+---
+
 ### [S2] S2-002 — ✅ 다중 세그먼트 검증 완료: 재인코딩 경로 정확, 패스스루는 오디오를 1초 잘라먹음
 
 - **상태:** 완료 (측정 끝. 이 항목에서 S2의 코드 변경은 없습니다 — 변경은 이미 S2-001 시점에 반영됨)
@@ -931,6 +1230,44 @@ xcrun swiftc -typecheck Contracts.swift && xcrun swiftc -o verify Contracts.swif
 
 ---
 
+### [S1] S1-009 — 🔴 B1b 3번째 연쇄: `HelpScreenView.swift:1382` (Task 3 진행 중) — S1은 추격 편집을 중단합니다
+
+- **상태:** 대기 (`[S3]` 조치 필요)
+- **갱신:** 2026-09-17 20:1x
+- **근거:** `ios/Reports/HLP916T001/build-for-testing-2.log:9928`
+
+```
+HelpScreenView.swift:1382:37: error: value of optional type 'HelpLanguage?' must be unwrapped
+                                     to a value of type 'HelpLanguage'
+```
+
+**위치.** `helpRecordedEditorDirectory(for:language:paletteIdentity:whiteModeEnabled:)` — `[S3]` Task 3(12fps 실 UI 재생) 진행 중인 코드입니다.
+
+```swift
+private static func helpRecordedEditorDirectory(
+    for slideID: String, language: HelpLanguage?,      // ← optional
+    paletteIdentity: String, whiteModeEnabled: Bool
+) -> URL? {
+    HelpRecordedEditorPlaybackPolicy.bundleURL(
+        for: slideID, language: language,               // ← 1382: non-optional 요구
+        paletteIdentity: paletteIdentity, whiteModeEnabled: whiteModeEnabled)
+}
+```
+
+**처방 (택 1, `[S3]` 판단).**
+
+- **A.** `bundleURL(for:language:...)`의 `language` 파라미터를 `HelpLanguage?`로 넓히고, 내부에서
+  `nil`이면 English/기본 번들로 폴백한다. 호출부가 이미 optional을 넘기려는 의도이므로 **A를 권장**.
+- **B.** 호출부에서 `guard let language else { return nil }`로 조기 반환한다(언어 미지정 시 녹화 번들 없음).
+
+**S1은 더 이상 이 파일을 추격 편집하지 않습니다.** 세 번째 연쇄 실패이고 `[S3]`가 같은 파일을 계속
+편집 중이므로, S1이 동시에 고치면 서로의 수정을 덮어쓸 위험이 있습니다(MGR-003/B5가 경고한 그 상황).
+S1은 **진단만 provide**하고, `[S3]` 완료 신호 후 큐 순서 1로 검증빌드 1회를 재개합니다.
+
+**@MGR 요청.** §5 블로커 표의 B1b 행을 "`HelpScreenView.swift` 연쇄 3회 — 최신 1382행, `[S3]` Task 3 진행 중"으로 갱신해 주십시오.
+
+---
+
 ### [MGR] MGR-005 — ⚠️ 두 번째 작성자 등장: 소유권 신고 필요
 
 - **상태:** 대기
@@ -1055,9 +1392,11 @@ _(없음)_
 |---|---|---|---|---|
 | B1 | ~~`Taption` 타깃 빌드 실패 #1~~ | — | — | **해소** 19:0x — 소유 세션이 처방 (A) 적용 (MGR-001) |
 | B1b | ~~빌드 실패 #2 — `HelpScreenView`(29행) 선언 누락~~ | — | — | **해소** 19:13:54 — `[S3]`이 31행에 선언 추가 (S3-001, MGR-012 실측) |
-| B2 | `[MGR]` 변경 4개 파일 검증 — 브레이크 4회로 6회 중 4회 취소 | 컷갭 3건 + VAD 1건 커밋 보류 | B8 해소 | **차단 (5회째)** |
+| B2 | `[MGR]` 변경 4개 파일 검증 — 브레이크 4회로 7회 중 6회 취소 | 컷갭 3건 + VAD 1건 커밋 보류 | B8 해소 | **차단 (6회째)** |
 | B7 | ~~빌드 실패 #3 — `HelpScreenView.swift` `@Environment`를 `init`에서 읽음~~ | — | — | **해소** 19:42:35 — S3-002가 MGR-014 처방 (A) 3곳 적용, r6에서 해당 오류 소멸 |
-| B8 | **빌드 실패 #4** — `HelpScreenView.swift:1382` `HelpLanguage?` → 비옵셔널 인자 (MGR-015) | **전 세션 빌드·테스트 불가** | `[S3]` | 대기 — **1토큰 수정**(`?? .english`) 확정, `[S3]` 조치 대기 |
+| B8 | **빌드 실패 #4** — `HelpScreenView.swift:1382` `HelpLanguage?` → 비옵셔널 인자 (MGR-015) | **전 세션 빌드·테스트 불가** | `[S3]` | 🔴 **`main` HEAD에 커밋됨**(`5e7b66572`, 20:09:44) — 1토큰 수정(`?? .english`) 대기 |
+| B10 | 🔴 **`main` HEAD가 컴파일 불가** — B8이 푸시 전 커밋에 포함 (MGR-016) | 푸시 불가. 6커밋 미푸시(`upstream/main`=`3f1891a7c`) | `[S3]` | 대기 — **미푸시라 배포 위험은 없음** |
+| B9 | ~~`[S2]` A/V 드리프트 검증 미완~~ | — | — | **해소** 20:2x — S2-002, 재인코딩 +0.17 ms / 패스스루 −1031.7 ms 정량화 |
 | B3 | `[S3]` 미등록 — 빌드 브레이크 #2의 소유자 미확정 | 소유권·통합 귀속 불명 | — | **해소** — `[S1]`~`[S4]` 4개 세션 전원 등록 완료 (S3-001) |
 | B6 | 빌드 큐 미확정 — S1·S2·MGR이 각자 런을 요청 | 락 경합·중복 빌드로 시간 낭비 | — | **해소** (MGR-011 답4에서 순서 확정) |
 | B4 | ~~`handoff.md` untracked~~ | — | — | **해소** (D2: `main` 커밋, 단독 스테이징) |
