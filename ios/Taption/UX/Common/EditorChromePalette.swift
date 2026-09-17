@@ -260,7 +260,10 @@ enum EditorAccentTheme: String, Codable, Sendable {
         onLightSurface: Bool? = nil
     ) -> Color {
         guard let colorID = EditorThemePaletteCatalog.bundled.roleBindings[roleID] else {
-            preconditionFailure("Theme catalog is missing role \(roleID)")
+            // A missing bundled binding is a programming error, but it is not
+            // worth taking the editor down for during a render pass.
+            assertionFailure("Theme catalog is missing role \(roleID)")
+            return .primary
         }
         return catalogDefinition.pairedColor(
             colorID,
@@ -667,8 +670,13 @@ struct EditorChromePalette {
         _ roleID: String,
         onLightSurface: Bool
     ) -> Color {
-        guard let colorID = themeCatalog.roleBindings[roleID] else {
-            preconditionFailure("Theme catalog is missing role \(roleID)")
+        // A user theme saved under an older schema can be missing a role that
+        // newer code asks for. Fall back to the bundled catalog before giving
+        // up, so an older theme degrades instead of taking the editor down.
+        guard let colorID = themeCatalog.roleBindings[roleID]
+            ?? EditorThemePaletteCatalog.bundled.roleBindings[roleID] else {
+            assertionFailure("Theme catalog is missing role \(roleID)")
+            return .primary
         }
         return themeDefinition.pairedColor(
             colorID,
@@ -982,8 +990,10 @@ struct EditorChromePalette {
             themeMode = .fast
             roleID = EditorThemeRoleID.transportModeFast
         }
-        guard let colorID = themeCatalog.roleBindings[roleID] else {
-            preconditionFailure("Theme catalog is missing role \(roleID)")
+        guard let colorID = themeCatalog.roleBindings[roleID]
+            ?? EditorThemePaletteCatalog.bundled.roleBindings[roleID] else {
+            assertionFailure("Theme catalog is missing role \(roleID)")
+            return .primary
         }
         let reference = themeDefinition.pairedRGB(
             colorID,
