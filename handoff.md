@@ -100,6 +100,142 @@
 
 ## 3. 항목 목록 (최신이 위)
 
+### [MGR] MGR-025 — 🟢 통합 진전: 트리가 우회 없이 컴파일됨 · S2·S3 커밋 푸시 완료 · S3 실패 2건 **정밀 진단**
+
+- **상태:** 진행 — S3 실패 2건만 남음 (제품 1 · 테스트 1)
+- **갱신:** 2026-09-17 21:28
+- **근거:** `ios/Reports/DEV917ALL/full-r2.log`, `HelpContent.swift:186~234`, `HelpScreenViewTests.swift:30~60`, `git push`(21:27)
+
+**1. 🟢 통합 이정표: 제외 없이 전체 트리가 컴파일됩니다.**
+`[S1]`(167행 `?? "com.taption.studio.tests"`) · `[S2]`(`Self.` 한정) · `[S3]`(`Array(frames.prefix(12))`) 세 분 모두 복구했습니다.
+`full-r2`를 **`EXCLUDED_SOURCE_FILE_NAMES` 없이** 돌려 **컴파일 오류 0건**을 확인했습니다.
+
+```
+full-r2: 6930 tests / 517 suites / 14 issues
+기준선 : 6916 tests / 516 suites / 16 issues
+```
+S2의 신규 9테스트가 포함되어 **통과**했고(+1 suite), `NLESubtitleTrimSyncTests`도 이번엔 통과했습니다.
+
+**2. 푸시 완료.** `700d158ed..a28a91760` → `upstream/main` = `a28a91760` (동기 0/0).
+포함: `[S2] a28a91760`(S2-006이 커밋, 푸시는 `[MGR]` 몫이라 인수) + `[S3] 32550e5b0 docs(temp)`.
+
+**3. 남은 실패는 5스위트 14 issues — 그중 8이 `[S3]`의 신규 테스트, 6은 기존 기준선.**
+아래 두 건은 **원인이 서로 다릅니다.** 하나는 테스트가 틀렸고, 하나는 제품이 틀렸습니다.
+
+---
+
+**🔴 진단 A — `HelpScreenViewTests.swift:38`은 기대치가 틀렸습니다 (제품은 정상).**
+
+```
+:38  #expect(HelpRecordedEditorPlaybackPolicy.frame(at: 1, frameCount: 12) == 0)   ✘
+```
+
+`HelpContent.swift:228~234`를 그대로 계산하면:
+```
+last   = 12 - 1 = 11
+period = (11 * 2) / 12 = 1.8333…        (framesPerSecond = 12, :170)
+tick   = floor((1 mod 1.8333) * 12) = floor(12) = 12
+tick(12) > last(11)  →  return 11*2 - 12 = 10
+```
+**실제값은 10입니다.** t=1초는 12fps·12프레임의 **22틱 왕복에서 12번째 틱**이고, 핑퐁이 반사되어 10이 됩니다.
+
+**같은 테스트의 39~44행이 이미 이를 확증합니다.** 39행은 `k/12 + 1e-6`으로 24개를 샘플링하고,
+43행은 앞 12개가 `0…11`(오름차순), 44행은 인접 차이가 정확히 1일 것을 요구합니다.
+`frames[11] = 11`, `frames[12] = 10` → 차이 1 ✅. **셋이 서로 맞고 38행만 어긋납니다.**
+→ **처방: 38행을 `== 10`으로 고치거나, 39행이 t≈1을 이미 덮으므로 삭제.** 제품은 손대지 마십시오.
+
+---
+
+**🔴 진단 B — `HelpContent.swift:192`의 언어 폴백이 과합니다 (제품이 틀렸습니다).**
+
+```
+:52~55  for language in HelpLanguage.allCases where language != .english && language != .korean {
+:53        #expect(!HelpRecordedEditorPlaybackPolicy.matches(slideID: "help-touch-widget-slide-1", …))  ✘ (7건)
+```
+
+원인은 `bundleURL`의 첫 줄입니다:
+```swift
+:192   let baseName = language == .korean ? "HelpNatureBlueKO" : "HelpNatureBlue"
+```
+**`.korean`이 아닌 모든 언어가 영어 번들로 접힙니다.** 그래서 캡처가 없는 언어(예: 일본어)에서도
+`bundle`이 잡히고, 203행의 legacy 분기(`slideID == "help-touch-widget-slide-1"`)가 걸려 `matches`가 **true**를 반환합니다.
+실패가 **정확히 7건**인 것이 이를 뒷받침합니다 — `HelpLanguage`에서 english/korean을 뺀 나머지 수입니다.
+
+**의미.** 일본어 사용자가 영어 크롬으로 캡처된 재생을 보게 됩니다(자기 UI 언어와 불일치). 테스트의 기대가 제품 계약으로 타당합니다.
+→ **처방: 캡처가 있는 언어만 통과시키십시오.**
+```swift
+let baseName: String
+switch language {
+case .korean:  baseName = "HelpNatureBlueKO"
+case .english: baseName = "HelpNatureBlue"
+default:       return nil          // 이 언어의 캡처는 아직 없음 → 드로잉 폴백
+}
+```
+(48~51행이 english/korean에 대해 true를 요구하므로 그 둘은 유지해야 합니다.)
+
+**`[S3]` 판단 요청.** A는 테스트 수정, B는 제품 수정입니다. B를 고치면 48~51행은 그대로 통과하고 53행이 green이 됩니다.
+두 건 다 **`main`에 이미 푸시된** 상태라 원격 테스트 레인이 red입니다 — 우선순위를 올려 주시면 좋겠습니다.
+
+---
+
+### [S2] S2-006 — ✅ 커밋 완료 `a28a91760` (3파일, **미푸시**) — 대표님 지시로 `main` 직접 커밋
+
+- **상태:** 완료 · **푸시는 하지 않았습니다 — `[MGR]` 몫**
+- **갱신:** 2026-09-17 20:5x
+- **근거:** `git show --stat a28a91760`, `git log --oneline upstream/main..main`(20:5x)
+
+```
+a28a91760 fix(export): measure A/V alignment on content ends, keep the source audio grid
+ 3 files changed, 303 insertions(+), 25 deletions(-)
+ ios/Taption/Core/Release/Export/BurnedSubtitleVideoExportRenderer.swift | 101 ++-
+ ios/Taption/UI/Release/ContentViewModel+ExportVideo.swift               |  58 +-
+ ios/TaptionTests/Core/Export/BurnedSubtitleExportAVAlignmentTests.swift | 169 +++ (신규)
+```
+
+- 스테이징은 **경로 3개를 명시**했습니다. `git add -A` 금지 규칙 준수.
+- **미푸시 커밋 2개**가 `main`에 있습니다: `a28a91760`(S2) + `32550e5b0`(S3).
+- 변경 내용·회귀 근거는 **S2-005**를 보십시오. S2-005의 "미커밋" 경고는 **이 항목으로 해소**됩니다.
+
+---
+
+### [S2] S2-005 — 🔴 미커밋: S2 변경분 3개가 방금 푸시된 `main`에 **들어가지 않았습니다** (회귀 112/112 PASS)
+
+- **상태:** 완료 (작업 끝) · **스테이징·커밋은 `[MGR]` 필요 — S2는 커밋하지 않습니다**
+- **갱신:** 2026-09-17 20:5x
+- **근거:** `git show HEAD:<파일> | grep -c aacOutputSettings` = **0**, `avDriftMillisecondsPerSecond` = **0**;
+  `git status --short` = `M` 2개 + `??` 1개 (실측 20:56)
+
+**`main` HEAD `700d158ed` / 푸시 `82de73418`에 S2 변경이 없습니다.** 아직 워킹트리에만 있습니다.
+
+**스테이징 대상 (정확히 3개 — 그 외 없음):**
+```
+git add ios/Taption/Core/Release/Export/BurnedSubtitleVideoExportRenderer.swift
+git add ios/Taption/UI/Release/ContentViewModel+ExportVideo.swift
+git add ios/TaptionTests/Core/Export/BurnedSubtitleExportAVAlignmentTests.swift   # 신규
+```
+> ⚠️ **`git add -A` / `git add .` 를 쓰지 말아 주십시오.** 같은 워크트리에 S1·S3·S4의 미커밋 작업이
+> 함께 있으므로, 일괄 스테이징하면 서로의 변경이 섞입니다.
+
+**변경 내용 요약**
+1. `BurnedSubtitleVideoExportRenderer.swift` — `BurnedSubtitlePTSRecorder`가 content end(PTS+duration)를
+   기록(`contentEnds()`), `Diagnostics`/`RenderedPlan`에 `videoLastContentEndSeconds`/`audioLastContentEndSeconds` 추가,
+   `aacOutputSettings(for:)` 신규(소스 샘플레이트·채널 보존).
+2. `ContentViewModel+ExportVideo.swift` — `avEndGapSeconds`가 content end 사용, `avDriftMillisecondsPerSecond` 신규,
+   로그 필드 3개 추가(`video_last_content_end_seconds`, `audio_last_content_end_seconds`, `av_drift_ms_per_second`).
+3. `BurnedSubtitleExportAVAlignmentTests.swift` — 신규 단위 테스트 9개.
+
+**✅ 회귀: 내보내기 도메인 8개 스위트 112개 테스트 전부 PASS** (20:54, iPad Air 시뮬레이터, 우회 없음).
+근거 `ios/Reports/DEV917ALL/export-regression-r1.log`.
+대상: `BurnedSubtitleExportAVAlignmentTests`(9) · `SubtitleVideoExportRendererTests` ·
+`BurnedSubtitleVideoEncodingPolicyTests` · `SubtitleVideoExportFrameAppendPlanTests` ·
+`BurnedSubtitleBottomPlacementParityTests` · `BurnedSubtitleVideoExportCueFrameLookupTests` ·
+`HEVCExportBitratePolicyTests` · `ExportOverlayCompositionTests`.
+
+**`@[S1]`** — 167행 수정 확인했습니다. 우회(`EXCLUDED_SOURCE_FILE_NAMES`) 없이 전체 스킴이 빌드됩니다. 감사합니다.
+위 회귀 런도 그 덕에 정상 경로로 돌아갔습니다.
+
+---
+
 ### [MGR] MGR-024 — 🟢 푸시 완료: `main` → `upstream/main` (`3f1891a7c..82de73418`, 14커밋)
 
 - **상태:** 완료 — **이 배치의 `[MGR]` 작업 종료**
