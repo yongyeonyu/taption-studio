@@ -157,6 +157,35 @@ struct TaptionCutAnalysisRuntimeBoundaryTests {
         #expect(source.contains("superseded_by_precise_recovery"))
     }
 
+    @Test func sealedAnalysisYieldsToEditingAndHeatBeforeEveryRuntimePhase() throws {
+        let source = try Self.sourceText(
+            "Taption/UI/Release/ContentViewModel+ManualMediaAnalysis.swift"
+        )
+        let checkpoint = "BackgroundAnalysisCheckpointPolicy.checkpoint()"
+        for phase in [
+            "analyzer.prepare(",
+            "analyzer.analyze(",
+            "analyzer.transitionDiagnostics("
+        ] {
+            guard let phaseRange = source.range(of: phase) else {
+                Issue.record("missing sealed runtime phase: \(phase)")
+                continue
+            }
+            let preceding = source[source.startIndex..<phaseRange.lowerBound]
+            #expect(
+                preceding.contains(checkpoint),
+                "no interaction/thermal checkpoint before \(phase)"
+            )
+        }
+    }
+
+    @Test func onlyDeviceValidationRunsSkipPacingBecauseTheirTimingIsMeasured() {
+        #expect(!VideoClipAnalysisRunIntent.deviceValidation.pacesForInteractionAndHeat)
+        #expect(VideoClipAnalysisRunIntent.standaloneManual.pacesForInteractionAndHeat)
+        #expect(VideoClipAnalysisRunIntent.combinedExplicitStage.pacesForInteractionAndHeat)
+        #expect(VideoClipAnalysisRunIntent.automaticConcurrent.pacesForInteractionAndHeat)
+    }
+
     @Test func canonicalV1_3DistributionIsTheOnlyActivePackage() throws {
         let fileManager = FileManager.default
         for relativePath in [

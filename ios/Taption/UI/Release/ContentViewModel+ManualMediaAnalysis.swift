@@ -20,6 +20,14 @@ nonisolated enum VideoClipAnalysisRunIntent: String, Sendable {
     var usesLevelQualifiedSealedRuntime: Bool {
         self == .automaticConcurrent
     }
+
+    /// Device validation exists to time the sealed runtime itself, so it must
+    /// not be paced: a wait inserted for the user's benefit would be measured
+    /// as runtime work and would quietly corrupt every timing comparison taken
+    /// from it.
+    var pacesForInteractionAndHeat: Bool {
+        self != .deviceValidation
+    }
 }
 
 nonisolated enum VideoClipAnalysisZeroCandidateRecoveryPolicy {
@@ -781,6 +789,13 @@ extension ContentViewModel {
                     }
                     let (result, zeroCandidateDiagnostics, diagnostics, timing) = try await withTaskCancellationHandler {
                         let cache: CutAnalysisFeatureCache
+                        if intent.pacesForInteractionAndHeat {
+                            // Cold decode is the single most expensive phase.
+                            // Starting it inside a live gesture competes with
+                            // the 120 Hz render path and adds heat exactly when
+                            // editing needs the headroom.
+                            try await BackgroundAnalysisCheckpointPolicy.checkpoint()
+                        }
                         if intent.usesLevelQualifiedSealedRuntime {
                             cache = try await analyzer.prepare(
                                 source: source,
@@ -794,6 +809,9 @@ extension ContentViewModel {
                                 progress: publishProgress,
                                 cancellationToken: cancellationToken
                             )
+                        }
+                        if intent.pacesForInteractionAndHeat {
+                            try await BackgroundAnalysisCheckpointPolicy.checkpoint()
                         }
                         let result = try await analyzer.analyze(
                             prepared: cache,
@@ -943,6 +961,9 @@ extension ContentViewModel {
                             // The reusable all-level cache admits the recovery
                             // diagnostics route. Keep its synchronous CPU work
                             // off the main actor.
+                            if intent.pacesForInteractionAndHeat {
+                                try await BackgroundAnalysisCheckpointPolicy.checkpoint()
+                            }
                             diagnostics = try await Task.detached(
                                 priority: analysisPriority
                             ) {
