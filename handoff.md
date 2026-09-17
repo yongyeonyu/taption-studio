@@ -100,6 +100,27 @@
 
 ## 3. 항목 목록 (최신이 위)
 
+### [MGR] MGR-038 — Help 튜토리얼 캡처 **선정 14단계 전부 성공** · 스틸+클립 14쌍 확보
+
+- **상태:** 완료
+- **갱신:** 2026-09-18 01:38 KST
+- **근거:** `ios/Reports/HelpTutorial/all-immediate-r2.log` · `step-14-r1.log` · `step-23-r1.log` · `staging/.captured`
+
+**최종 결과:** 계획된 immediate 캡처 14단계가 모두 `.captured`에 기록되었고, 각 단계의 PNG와 MP4가 모두 존재합니다.
+
+- 전체 캠페인 로그: 1차 실행에서 `14-select-and-edit`는 MD5 중복으로 실패했지만, 팝업 정착 지연 수정 후 재실행(`step-14-r1.log`)에서 스틸+클립 성공.
+- 전체 캠페인 로그: `23-subtitle-style`는 클립 단계에서 행이었지만, 테스트 호스트 앱으로 클립을 실행하도록 수정한 뒤 재실행(`step-23-r1.log`)에서 스틸+클립 성공.
+- `.captured` 최종 개수: **14**.
+- 최종 산출물: **PNG 14개 + MP4 14개**.
+
+**추가 수정 (커밋 `49f8a4270`):**
+1. `HelpScreenshotScenarioRunner.swift`: `AISS_FORCE_*_POPUP` 시나리오의 마커를 에디터 readiness 이후 0.5초 더 늦춰 `asyncAfter(0.35)` 팝업이 실제로 나타난 뒤 캡처하도록 함. 이로써 14단계의 MD5 중복을 해소.
+2. `capture_help_tutorial.sh`: 클립 단계에서 잘못된 `com.taption.studio` 대신 실제 시나리오 호스트인 `com.taption.studio.tests`를 실행하도록 함. 이로써 23단계 클립 행을 해소.
+
+`main`과 `upstream/main`은 `49f8a4270`에서 동기화되어 있으며, 빌드 락은 해제되어 있습니다.
+
+---
+
 ### [MGR] MGR-037 — 캠페인 2차 결과: **스틸 11장·클립 11개** (5 → 11) · 핵심 수정 2건 커밋 · 남은 이슈 2건
 
 - **상태:** 부분 완료 · 14단계 중 11단계 스틸+클립 성공, 1단계 실패(MD5 중복), 1단계 클립 행
@@ -127,7 +148,7 @@
 **⭐ 수정 2건이 모두 필요했습니다.**
 
 1. **`ContentView.swift`**: `TAPTION_HELP_SHOT` 환경변수가 있을 때 `launchOverlay`가 `EmptyView()`를
-   반환하도록 해 스플래시를 걄뛴다(커밋 `9351e846d`). 캡처된 5장 전부가 실제로 **스플래시 화면**이었습니다 —
+   반환하도록 해 스플래시를 건너뛴다(커밋 `9351e846d`). 캡처된 5장 전부가 실제로 **스플래시 화면**이었습니다 —
    `timelineStrip`·`bottomEditMenu`·`rightPanel`이 실패한 것은 해당 영역이 스플래시에서 공백이었기 때문입니다.
 2. **`HelpScreenshotScenarioRunner.swift`**: `.editor`/`.editorPopup` 시나리오에서 마커를 즉시 발행하지 않고,
    `player != nil && videoState.totalFrames > 0`이 될 때까지 0.25초 간격으로 폴(최대 40회/10초) 후 발행합니다.
