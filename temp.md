@@ -46,27 +46,23 @@ temp.md(미완료 구현 큐)와 handoff.md(세션 소유권·블로커), test.m
 
 우선순위는 이 순서야:
 
-1) HelpScreenViewTests 실패 2건을 해소해줘. 원인 진단은 handoff.md MGR-025에 있어.
-   - HelpScreenViewTests.swift:38 — 기대치가 틀렸다. frame(at: 1, frameCount: 12)는 10이다
-     (12fps·12프레임 = 22틱 왕복, t=1초는 12번째 틱 → 반사되어 10).
-     같은 테스트 39~44행이 이미 그 산술을 확증한다. 테스트만 고쳐라. 제품은 건드리지 마라.
-   - HelpContent.swift:192 — 제품이 틀렸다.
-     `language == .korean ? "HelpNatureBlueKO" : "HelpNatureBlue"` 가 비한국어 전부를
-     영어 번들로 접어서, 캡처 없는 언어에서도 matches가 true가 된다(일본어 사용자가
-     영어 크롬 캡처를 보게 됨). 캡처가 있는 언어(english/korean)만 통과시키고 나머지는 nil.
-   둘 다 이미 main에 푸시되어 원격 테스트 레인이 red야. 고친 뒤 시뮬레이터 전체 레인으로
-   14 issues → 6 issues(기존 기준선만)가 되는지 확인해줘.
-
-2) HLP917S003 잔여 — 캡처 파이프라인이 슬라이드마다 12프레임을 내도록 고쳐줘.
-   HelpScreenshotCaptureUITests.writeStagedOutputs가 현재 단일 PNG만 낸다.
-   계약: HelpNatureBlue[KO].bundle/Slides/<slideID>/frame-000.jpg … frame-011.jpg
-   (12장, 12fps, frame-%03d.jpg). <slideID> 매핑은 tutorialScenarios(28단계)를 따른다.
+1) HLP917S003 잔여 — 캡처 파이프라인이 슬라이드마다 12프레임을 내도록 고쳐줘.
+   `HelpScreenshotCaptureUITests.writeStagedOutputs`가 현재 단일 PNG만 낸다.
+   계약: `HelpNatureBlue[KO].bundle/Slides/<slideID>/frame-000.jpg … frame-011.jpg`
+   (12장, 12fps, `frame-%03d.jpg`). `<slideID>` 매핑은 `tutorialScenarios`(28단계)를 따른다.
    소유 경로와 상세는 temp.md §2에 있어.
 
-3) HLP916T001 캡처 캠페인을 실제로 실행해 스틸을 생산해줘.
-   실행: cd ios && Scripts/capture_help_tutorial.sh --all-immediate
-   (스킴 TaptionPhysicalUITests로 build-for-testing 먼저). 실패는 fail-closed로 보고해줘.
-   19-trackpad-gestures는 PARTIAL 강등 상태야 — 플레이스홀더로 채우지 마.
+2) HLP916T001의 남은 **에셋 승격**을 처리해줘.
+   현재 시뮬레이터 immediate 캡처는 14개 단계가 완료되었고,
+   `ios/Reports/HelpTutorial/staging/`에 PNG 14개와 MP4 14개가 있다.
+   검수 후 `ios/Taption/Assets.xcassets/HelpTutorial*` 및
+   `ios/Taption/Resources/HelpTutorialClips.bundle`로 승격하고, 승격 전후의
+   리소스 readback과 focused Help 테스트를 증명해줘. `19-trackpad-gestures`는
+   PARTIAL 강등 상태이므로 플레이스홀더로 채우지 마.
+
+3) HLP908G003 — 영어·한국어 외 언어, blue/non-white 외 테마, 실제 iPad 표시와
+   동작별 기록을 `test.md`의 물리 기기 게이트와 분리해 정리해줘. 시뮬레이터 캡처
+   성공을 물리 기기 PASS로 보고하지 마.
 
 빌드는 이 Mac에서 4중 우회가 필요해:
   -derivedDataPath /tmp/DD917 (빠뜨리면 샌드박스에 막혀 EXIT=65인데 error: 0건이 된다)
@@ -104,41 +100,33 @@ temp.md(미완료 구현 큐)와 handoff.md(세션 소유권·블로커), test.m
 
 ### `HLP916T001` — 도움말 튜토리얼 미디어 캡처 캠페인
 
-- **소스 완료(`d85c0a33b`)**. 남은 것은 **캡처 실행과 검수 후 승격**이다.
-- 캡처를 막던 원인 3건은 전부 해소되었다:
-  1. **엉뚱한 앱 기동(참 원인)** — `TaptionUITests`는 `Taption.app`에 의존하지만 마커 씸
-     (`HelpScreenshotScenarioRunner`)은 `Taption` 타깃에서 제외된 `ios/Taption/test/`에 있어
-     `Taption Tests.app`에만 존재한다. `XCUIApplication()`은 마커를 발행할 수 없는 앱을 띄웠다.
-     → `launchApp`이 `com.taption.studio.tests` + `TAPTION_XCUI_EDITOR_HOST=1`로 명시 기동
-     (`HELP_SHOT_HOST_BUNDLE_ID`로 오버라이드 가능).
-  2. **등록부에 튜토리얼 단계 부재** → `tutorialScenarios`(28단계)를 별도 테이블로 추가.
-     feature 39장과 분리한 이유: 기존 테스트가 Help 카탈로그와의 동일성으로 고정한다.
-  3. **강제 상태 중복** → `07-scrub` +`AISS_FORCE_FINE_SCRUB_PLAYHEAD`,
-     `14-select-and-edit` +`AISS_FORCE_SEGMENT_SELECTION_POPUP`, `28-finish` → multiclip,
-     `19-trackpad-gestures` → **PARTIAL 강등**(깰 기존 씸 없음, 플레이스홀더 금지). launch-reproducible 15 → **14**.
-- **남은 실행**:
-  ```bash
-  cd ios
-  xcodebuild -project taption.xcodeproj -scheme "TaptionPhysicalUITests" \
-    -destination "platform=iOS Simulator,id=83D726FB-473D-4B1C-A8C5-0BC0CEFDA12D" \
-    -derivedDataPath /tmp/DD917 -skipPackagePluginValidation -skipMacroValidation \
-    OTHER_SWIFT_FLAGS='...' build-for-testing
-  Scripts/capture_help_tutorial.sh --all-immediate
-  ```
-  스크립트는 `--host-bundle-id`, `--still-scheme`를 받는다. 실패는 fail-closed로 보고한다.
-- **클립 15/15 생성 완료**(`ios/Reports/DEV917P3/staging/*.mp4`). 단 강제 상태 정정으로
-  **07·14·19·28은 재녹화 대상**이다.
-- **없는 변형에 다른 동작·언어·테마 기록을 대신 쓰지 않는다.**
-- 허용 경로: `ios/Reports/HelpTutorial/`, `ios/Taption/Assets.xcassets/HelpTutorial*`,
-  `ios/Taption/Resources/HelpTutorialClips.bundle`, `ios/Scripts/lib/help_tutorial_registry.py`,
-  `ios/Scripts/capture_help_tutorial.sh`, `ios/TaptionUITests/HelpScreenshotCaptureUITests.swift`,
-  `ios/Packages/TaptionEditorTestSupport/.../HelpScreenshotScenarioContracts.swift`,
-  `ios/TaptionTests/Help/HelpScreenshotScenarioRegistryTests.swift`.
+- **시뮬레이터 immediate 캡처 완료:** 선정된 14개 단계 모두 `.captured`에 기록되었고,
+  `ios/Reports/HelpTutorial/staging/`에 **PNG 14개 + MP4 14개**가 생성되었다.
+  근거: `ios/Reports/HelpTutorial/all-immediate-r2.log`, `step-14-r1.log`,
+  `step-23-r1.log`, `staging/.captured`.
+- 캡처를 막던 원인과 최종 수정:
+  1. `ContentView.swift`에서 `TAPTION_HELP_SHOT` 실행 시 launch splash를 건너뛴다.
+  2. `HelpScreenshotScenarioRunner.swift`가 `player != nil && videoState.totalFrames > 0`까지
+     기다린 뒤 마커를 발행한다(0.25초 간격, 최대 10초).
+  3. 팝업 강제 시나리오는 readiness 이후 0.5초를 추가로 기다려
+     `AISS_FORCE_*_POPUP`의 `asyncAfter(0.35)` 표시를 포함한다.
+  4. 클립 단계는 일반 앱이 아니라 `com.taption.studio.tests` 테스트 호스트를 실행한다.
+- **검증된 단계:** 01, 03, 04, 05, 06, 07, 09, 10, 14, 16, 17, 21, 23, 28.
+  `19-trackpad-gestures`는 기존 강제 상태 시임이 없어 여전히 PARTIAL이며 플레이스홀더로 채우지 않는다.
+- **남은 구현/승격:** 캡처 결과는 `ios/Reports/` 아래 생성 증거이며 Git에 포함되지 않는다.
+  검수 후 `ios/Taption/Assets.xcassets/HelpTutorial*`와
+  `ios/Taption/Resources/HelpTutorialClips.bundle`로 승격하는 작업이 남아 있다.
+  승격 전까지 앱은 에셋 부재 시 문구·불릿만 표시하는 의도된 퇴화 경로를 사용한다.
+- **실기기 게이트:** 시뮬레이터 캡처 성공은 iPad에서의 설치·실행·화면 검증을 의미하지 않는다.
+  영어/한국어 및 테마별 표시 검증은 `test.md`의 물리 기기 게이트가 소유한다.
+- 관련 커밋: `9351e846d`, `49f8a4270`; 최종 조정 기록은 `handoff.md` MGR-038이다.
 
 ### `HLP908G003` — 도움말: 영어·한국어 외 언어, blue/non-white 외 테마, 동작별 실제 UI 기록
 
 - 남은 구현:
-  1. 일반 화면 이동 외 **동작별 실제 UI 기록**(문자 분할 커서·버튼 전후 포함) — `HLP916T001` 캠페인에 포함.
+  1. 일반 화면 이동 외 **동작별 실제 UI 기록**(문자 분할 커서·버튼 전후 포함) — HLP916T001의
+     14개 immediate 시나리오는 캡처했지만, `19-trackpad-gestures` 등 PARTIAL 시나리오와
+     14개 후속 단계의 실제 동작 기록은 아직 남아 있다.
   2. **영어·한국어 외 언어 및 blue/non-white 외 테마 기록.**
   3. **앱 내 원형 터치 표시**(구 `HLP908F004` 잔여): 실제 UI 화면 위에 원으로 터치 동작을 표시하는
      오버레이가 **앱에 없다**(`Taption/UI/Release/Components/Help/*`에 circle/ellipse 렌더링 없음.
@@ -222,6 +210,8 @@ producer·새 자막 편집 매핑과 destination frame-map 발행은 구현 및
 - **UI 문자열**: 해당 `Language/screens/*.json`과 로컬라이제이션 생성 결과.
 - **문서**: `temp.md`, `test.md`, `handoff.md`, `docs/project_reference/CODEMAP.md`,
   `docs/project_reference/FEATURE_BOUNDARIES.md`.
+- **현재 문서 기준:** HLP916T001의 14개 immediate 시뮬레이터 캡처는 완료되었으나,
+  승격된 앱 리소스는 아직 0건이다. 생성 증거는 `ios/Reports/HelpTutorial/`에만 있다.
 
 ### 완료 게이트
 
@@ -237,7 +227,7 @@ producer·새 자막 편집 매핑과 destination frame-map 발행은 구현 및
 
 | 항목 | 판정 | 근거 |
 |---|---|---|
-| `HLP916T001` 구현 파트 | **완료 처리 → 잔여만 유지** | 캡처를 막던 원인 3건이 `d85c0a33b`로 커밋·푸시됨. `HelpScreenshotScenarioRegistryTests`가 전체 레인에서 통과(`ios/Reports/DEV917ALL/full-r2.log`). 남은 것은 캡처 **실행**뿐이라 항목을 축소 |
+| `HLP916T001` 구현 파트 | **완료 처리 → 캡처 승격 잔여 유지** | 캡처 파이프라인 수정이 `9351e846d`·`49f8a4270`에 반영되었고, 14개 immediate 단계의 PNG/MP4 생성은 `ios/Reports/HelpTutorial/`에서 확인된다. 앱 리소스 승격은 아직 하지 않았으므로 해당 잔여만 유지 |
 | `HLP917S003` 검증 블로커 | **해소** | "`HelpScreenView.swift` 빌드 브레이크로 컴파일 검증 보류" → `6fd1fc6f8` + `2af61f24c`로 해소. `full-r2`가 **제외 설정 없이** 컴파일 오류 0건 |
 | `HLP917S003` MGR 락 대기 | **해소** | `EXCLUDED_SOURCE_FILE_NAMES`에서 `HelpScreenViewTests.swift` 제거 완료(현재 정상 컴파일) |
 | 이어가기 프로토콜(구 §1) | **삭제** | `.agents/skills/taption-resume-work/`가 동일 절차를 소유. 중복 기재 제거 |

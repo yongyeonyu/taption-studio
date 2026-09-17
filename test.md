@@ -39,6 +39,16 @@ without a device run of the same suite.
 - The remaining allowlisted suites; only four were run.
 - Any suite in `device-suites-excluded.txt` — hostile by construction, simulator-only.
 
+### Help tutorial capture status (simulator evidence only)
+
+The HLP916T001 immediate simulator campaign is complete for the 14 currently
+launch-reproducible steps: `ios/Reports/HelpTutorial/staging/` contains 14 PNG
+stills and 14 MP4 clips, recorded by the `Taption Tests` host. This proves the
+capture harness and staged media output on the simulator only; it does not prove
+physical iPad layout, orientation, language/theme coverage, or install/download
+behavior. Those remain separate device gates, and the generated files remain
+under `ios/Reports/` until reviewed and promoted into app resources.
+
 ## Approved integration verification gates
 
 - [ ] `AVD917A001`: 자막입힌 영상 내보내기 A/V 싱크 드리프트 — **소스 구현은 완료**
