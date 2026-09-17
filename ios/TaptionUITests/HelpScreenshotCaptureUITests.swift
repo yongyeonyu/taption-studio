@@ -150,7 +150,24 @@ final class HelpScreenshotCaptureUITests: XCTestCase {
 
     @MainActor
     private func launchApp(imageName: String, launchEnvJSON: String?) -> XCUIApplication {
-        let app = XCUIApplication()
+        // HLP916T001: the Help-screenshot force-state seams
+        // (`TAPTION_HELP_SHOT` -> `runHelpScreenshotScenarioIfRequested`, and the
+        // `help.shot.ready.*` accessibility marker) live in
+        // `Taption/test/HelpScreenshotScenarioRunner.swift`, which is a
+        // membership EXCEPTION on the plain `Taption` app target
+        // (`project.pbxproj`, "Exceptions for \"Taption\" folder in \"Taption\"
+        // target"). `TaptionUITests` depends on and therefore defaults to
+        // `Taption.app`, so `XCUIApplication()` launches an app that cannot
+        // publish the marker — every capture then fails closed with "marker not
+        // reached". The seams are compiled into `Taption Tests`, which renders
+        // the same chrome-free `ContentView()` when
+        // `TAPTION_XCUI_EDITOR_HOST=1` (see `TaptionTestsApp.swift`).
+        //
+        // The host is therefore chosen explicitly and can be overridden.
+        let hostBundleID = ProcessInfo.processInfo.environment["HELP_SHOT_HOST_BUNDLE_ID"]
+            ?? "com.taption.studio.tests"
+        let app = XCUIApplication(bundleIdentifier: hostBundleID)
+        app.launchEnvironment["TAPTION_XCUI_EDITOR_HOST"] = "1"
         // Deterministic internal-channel launch; the runtime hook is
         // internal-channel + DEBUG gated (runHelpScreenshotScenarioIfRequested).
         app.launchEnvironment["AISS_APP_CHANNEL"] = "internal"

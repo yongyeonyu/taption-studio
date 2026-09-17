@@ -105,6 +105,66 @@ struct HelpScreenshotScenarioRegistryTests {
         }
     }
 
+    // MARK: - Tutorial-step table (HLP916T001)
+
+    /// The tutorial table is keyed by STEP ID, not by the asset image name, and
+    /// must cover exactly the steps `HelpTutorialCatalog` declares. A step
+    /// without a scenario is the bug that made every tutorial still fail closed
+    /// with "marker not reached".
+    @Test func tutorialRegistryCoversEveryTutorialStep() {
+        let catalogIDs = Set(HelpTutorialCatalog.descriptors.map(\.id))
+        let registryIDs = Set(HelpScreenshotScenarioRegistry.tutorialStepIDs)
+
+        #expect(catalogIDs.count == 28)
+        #expect(HelpScreenshotScenarioRegistry.tutorialScenarios.count == 28)
+        #expect(registryIDs == catalogIDs, "Every tutorial step needs a capture scenario")
+
+        // Uniqueness: scenariosByImageName is built with uniqueKeys.
+        #expect(
+            HelpScreenshotScenarioRegistry.tutorialScenariosByImageName.count
+                == HelpScreenshotScenarioRegistry.tutorialScenarios.count
+        )
+    }
+
+    /// The capture host waits on `help.shot.ready.<stepID>`, so the marker has
+    /// to derive from the step id — never from the underscore asset name.
+    @Test func tutorialMarkerIDsUseTheStepID() {
+        for scenario in HelpScreenshotScenarioRegistry.tutorialScenarios {
+            let expected = "help.shot.ready." + scenario.imageName
+            #expect(scenario.markerID == expected)
+            #expect(
+                HelpScreenshotScenarioRegistry.markerID(for: scenario.imageName) == expected
+            )
+            #expect(HelpScreenshotScenarioRegistry.scenario(for: scenario.imageName)?.markerID == expected)
+        }
+    }
+
+    /// The 39 feature slides and the 28 tutorial steps are separate tables; a
+    /// step id must never be mistaken for a feature image name.
+    @Test func tutorialAndFeatureRegistriesStayDisjoint() {
+        let feature = Set(HelpScreenshotScenarioRegistry.imageNames)
+        let tutorial = Set(HelpScreenshotScenarioRegistry.tutorialStepIDs)
+        #expect(feature.isDisjoint(with: tutorial))
+        // The feature drift tripwire still sees exactly the 39 feature slides.
+        #expect(feature.count == 39)
+    }
+
+    /// Honest, fixed split for the tutorial campaign. Update deliberately when a
+    /// follow-up seam lands — never to make a failing capture pass.
+    @Test func tutorialReachabilityStatusesAreStable() {
+        let launchReproducible = HelpScreenshotScenarioRegistry.tutorialScenarios.filter {
+            $0.reachability.automationStatus == "launch_reproducible"
+        }
+        let followUp = HelpScreenshotScenarioRegistry.tutorialScenarios.filter {
+            $0.reachability.automationStatus != "launch_reproducible"
+        }
+        #expect(launchReproducible.count + followUp.count == 28)
+        #expect(launchReproducible.count == 14)
+        for scenario in followUp {
+            #expect(scenario.reachability.followUpNote?.isEmpty == false)
+        }
+    }
+
     @Test func reachabilityStatusesAreStable() {
         // Honest, fixed split: the count of fully launch-reproducible shots must
         // not silently regress. Update this deliberately when a follow-up seam

@@ -73,8 +73,13 @@ SCENARIOS: list[dict] = [
      "crop_region": "topGlobalCanvas", "record_seconds": 6, "reachability": LAUNCH_REPRODUCIBLE},
     {"step_id": "help-tutorial-06-zoom", "launch": _editor(), "crop_region": "timelineStrip",
      "record_seconds": 6, "reachability": LAUNCH_REPRODUCIBLE},
-    {"step_id": "help-tutorial-07-scrub", "launch": _editor(), "crop_region": "timelineStrip",
-     "record_seconds": 7, "reachability": LAUNCH_REPRODUCIBLE},
+    # The scrub step carries the fine-scrub playhead seam: without it the forced
+    # state is byte-identical to the zoom step (both are the plain editor with a
+    # timelineStrip crop) and the capture host's duplicate-content guard rejects
+    # the still. The seam already exists in the feature registry.
+    {"step_id": "help-tutorial-07-scrub",
+     "launch": _editor({"AISS_FORCE_FINE_SCRUB_PLAYHEAD": "1"}),
+     "crop_region": "timelineStrip", "record_seconds": 7, "reachability": LAUNCH_REPRODUCIBLE},
     {"step_id": "help-tutorial-08-precise-scrub", "launch": _editor(), "crop_region": "timelineStrip",
      "record_seconds": 7, "reachability": NEEDS},
     {"step_id": "help-tutorial-09-playback-nav", "launch": _editor(), "crop_region": "bottomEditMenu",
@@ -95,8 +100,12 @@ SCENARIOS: list[dict] = [
      "crop_region": "centerPopup", "record_seconds": 6, "reachability": PARTIAL},
 
     # 4. Edit subtitles
-    {"step_id": "help-tutorial-14-select-and-edit", "launch": _editor(), "crop_region": "bottomEditMenu",
-     "record_seconds": 7, "reachability": LAUNCH_REPRODUCIBLE},
+    # Selection popup: without it this step is byte-identical to the playback-nav
+    # step (both plain editor + bottomEditMenu) and the duplicate-content guard
+    # rejects the still. AISS_FORCE_SEGMENT_SELECTION_POPUP already exists.
+    {"step_id": "help-tutorial-14-select-and-edit",
+     "launch": _editor({"AISS_FORCE_SEGMENT_SELECTION_POPUP": "1"}),
+     "crop_region": "bottomEditMenu", "record_seconds": 7, "reachability": LAUNCH_REPRODUCIBLE},
     {"step_id": "help-tutorial-15-resize-and-move", "launch": _editor(), "crop_region": "timelineStrip",
      "record_seconds": 7, "reachability": PARTIAL},
     {"step_id": "help-tutorial-16-split-and-merge",
@@ -110,8 +119,13 @@ SCENARIOS: list[dict] = [
      "crop_region": "floatingKeyboard", "record_seconds": 6, "reachability": PARTIAL},
 
     # 5. Trackpad and clips
+    # NOT launch-reproducible: with only the fixture preload this step renders
+    # byte-identical to the zoom step, so the capture host's duplicate-content
+    # guard rejects it. It needs a real active-gesture force state in the app
+    # first. Kept as a follow-up rather than placeholdered with another step's
+    # frame.
     {"step_id": "help-tutorial-19-trackpad-gestures", "launch": _editor(), "crop_region": "timelineStrip",
-     "record_seconds": 8, "reachability": LAUNCH_REPRODUCIBLE},
+     "record_seconds": 8, "reachability": PARTIAL},
     {"step_id": "help-tutorial-20-special-buttons", "launch": _editor(), "crop_region": "bottomEditMenu",
      "record_seconds": 8, "reachability": PARTIAL},
     {"step_id": "help-tutorial-21-clips-and-cuts", "launch": _multiclip(), "crop_region": "timelineStrip",
@@ -135,7 +149,9 @@ SCENARIOS: list[dict] = [
      "crop_region": "centerPopup", "record_seconds": 6, "reachability": PARTIAL},
     {"step_id": "help-tutorial-27-save-and-reopen", "launch": _editor(), "crop_region": "bottomEditMenu",
      "record_seconds": 6, "reachability": PARTIAL},
-    {"step_id": "help-tutorial-28-finish", "launch": _editor(), "crop_region": "fullScreen",
+    # Multi-clip fixture: "the finished edit" is a completed project, and the
+    # plain editor + fullScreen crop is byte-identical to the editor-tour step.
+    {"step_id": "help-tutorial-28-finish", "launch": _multiclip(), "crop_region": "fullScreen",
      "record_seconds": 5, "reachability": LAUNCH_REPRODUCIBLE},
 ]
 

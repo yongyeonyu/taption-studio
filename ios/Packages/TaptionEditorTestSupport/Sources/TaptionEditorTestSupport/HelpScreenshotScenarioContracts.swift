@@ -541,6 +541,328 @@ public enum HelpScreenshotScenarioRegistry {
     }
 
     public static func scenario(for imageName: String) -> HelpScreenshotScenario? {
-        scenariosByImageName[imageName]
+        scenariosByImageName[imageName] ?? tutorialScenariosByImageName[imageName]
+    }
+
+    // MARK: - Tutorial-step scenarios (HLP916T001)
+
+    /// The 28 Help TUTORIAL step scenarios, in tutorial order.
+    ///
+    /// These are deliberately a SEPARATE table from `scenarios`:
+    /// - They are keyed by the tutorial STEP ID (`help-tutorial-NN-slug`), which
+    ///   is what `TAPTION_HELP_SHOT` carries and what the capture host waits on —
+    ///   NOT the asset image name (`help_tutorial_NN_slug`, underscore form from
+    ///   `help_tutorial.json`) that `HelpTutorialStep.screenshotName` resolves.
+    ///   Marker ids derive from this key, so
+    ///   `help.shot.ready.help-tutorial-01-welcome` is what
+    ///   `HelpScreenshotCaptureUITests` waits for.
+    /// - `scenarios` is exactly the 39 feature-topic slides and is pinned by
+    ///   `HelpScreenshotScenarioRegistryTests` against the Help catalog. Mixing
+    ///   the two tables would break that drift tripwire.
+    ///
+    /// This table must stay in lockstep with
+    /// `Scripts/lib/help_tutorial_registry.py` (same step ids, same launch
+    /// environment, same crop region, same reachability class);
+    /// `HelpTutorialCatalog` owns the runtime order.
+    public static let tutorialScenarios: [HelpScreenshotScenario] = [
+        // 1. Start a project
+        HelpScreenshotScenario(
+            imageName: "help-tutorial-01-welcome",
+            launchEnvironment: [:],
+            targetScreen: .homeMenu,
+            cropRegion: .homeMenu,
+            reachability: .launchReproducible,
+            mustShow: "The Home screen with the tutorial's starting point."
+        ),
+        HelpScreenshotScenario(
+            imageName: "help-tutorial-02-open-media",
+            launchEnvironment: [:],
+            targetScreen: .homeMenu,
+            cropRegion: .homeMenu,
+            reachability: .needsFollowUpSeam(
+                note: "Opening media needs a picker/document-selection force "
+                    + "state; the Home screen alone does not show the open sheet."
+            ),
+            mustShow: "The media open sheet / source picker."
+        ),
+        HelpScreenshotScenario(
+            imageName: "help-tutorial-03-editor-tour",
+            launchEnvironment: editor(),
+            targetScreen: .editor,
+            cropRegion: .fullScreen,
+            reachability: .launchReproducible,
+            mustShow: "The whole editor: preview, timeline and bottom menu."
+        ),
+        HelpScreenshotScenario(
+            imageName: "help-tutorial-04-playback",
+            launchEnvironment: editor(["AISS_FORCE_VIDEO_PLAYBACK_TAP_OVERLAY": "1"]),
+            targetScreen: .editor,
+            cropRegion: .videoPreview,
+            reachability: .launchReproducible,
+            mustShow: "The video preview and its tap-to-play/pause affordance."
+        ),
+
+        // 2. Move around the timeline
+        HelpScreenshotScenario(
+            imageName: "help-tutorial-05-timeline-overview",
+            launchEnvironment: editor(["AISS_FORCE_GLOBAL_CANVAS_OVERLAP": "1"]),
+            targetScreen: .editor,
+            cropRegion: .topGlobalCanvas,
+            reachability: .launchReproducible,
+            mustShow: "Purple (empty) vs blue (subtitle) regions across the clip."
+        ),
+        HelpScreenshotScenario(
+            imageName: "help-tutorial-06-zoom",
+            launchEnvironment: editor(),
+            targetScreen: .editor,
+            cropRegion: .timelineStrip,
+            reachability: .launchReproducible,
+            mustShow: "The plus/minus waveform zoom buttons over the timeline."
+        ),
+        HelpScreenshotScenario(
+            imageName: "help-tutorial-07-scrub",
+            launchEnvironment: editor(["AISS_FORCE_FINE_SCRUB_PLAYHEAD": "1"]),
+            targetScreen: .editor,
+            cropRegion: .timelineStrip,
+            reachability: .launchReproducible,
+            mustShow: "The playhead in frame-precise scrub mode over the timeline."
+        ),
+        HelpScreenshotScenario(
+            imageName: "help-tutorial-08-precise-scrub",
+            launchEnvironment: editor(),
+            targetScreen: .editor,
+            cropRegion: .timelineStrip,
+            reachability: .needsFollowUpSeam(
+                note: "Frame-stepping needs a mid-scrub force state; the static "
+                    + "editor shows the settled playhead, not a frame-step result."
+            ),
+            mustShow: "Single-frame stepping result on the timeline."
+        ),
+        HelpScreenshotScenario(
+            imageName: "help-tutorial-09-playback-nav",
+            launchEnvironment: editor(),
+            targetScreen: .editor,
+            cropRegion: .bottomEditMenu,
+            reachability: .launchReproducible,
+            mustShow: "Prev/next subtitle buttons and playback navigation controls."
+        ),
+
+        // 3. Create subtitles
+        HelpScreenshotScenario(
+            imageName: "help-tutorial-10-auto-caption",
+            launchEnvironment: editor(["AISS_FORCE_VOICE_SPEECH_PANEL": "1"]),
+            targetScreen: .editorPopup,
+            cropRegion: .rightPanel,
+            reachability: .launchReproducible,
+            mustShow: "Model selection, download and the Start button."
+        ),
+        HelpScreenshotScenario(
+            imageName: "help-tutorial-11-recognition-progress",
+            launchEnvironment: editor(["AISS_FORCE_VOICE_SPEECH_PANEL": "1"]),
+            targetScreen: .editorPopup,
+            cropRegion: .bottomEditMenu,
+            reachability: .needsFollowUpSeam(
+                note: "Requires a live recognition task; needs a DEBUG flag "
+                    + "(e.g. AISS_FORCE_STT_PROGRESS_STATE) pinning the menu into a "
+                    + "recognizing phase without running a real model."
+            ),
+            mustShow: "The in-progress menu button and progress readout."
+        ),
+        HelpScreenshotScenario(
+            imageName: "help-tutorial-12-video-analysis",
+            launchEnvironment: editor(["AISS_FORCE_VIDEO_ANALYSIS_POPUP": "1"]),
+            targetScreen: .editorPopup,
+            cropRegion: .centerPopup,
+            reachability: .partialNeedsFollowUpSeam(
+                note: "Both VAD and Cut Analysis tabs show now. The completed red "
+                    + "VAD speech bands need a DEBUG flag (e.g. "
+                    + "AISS_FORCE_VAD_RESULT_BANDS_FIXTURE) seeding finished regions."
+            ),
+            mustShow: "Both analysis tabs and the VAD speech bands."
+        ),
+        HelpScreenshotScenario(
+            imageName: "help-tutorial-13-align-cuts",
+            launchEnvironment: editor(["AISS_FORCE_VIDEO_ANALYSIS_POPUP": "1"]),
+            targetScreen: .editorPopup,
+            cropRegion: .centerPopup,
+            reachability: .partialNeedsFollowUpSeam(
+                note: "The popup opens, but aligning cuts to subtitles needs a "
+                    + "seeded cut-boundary result set on the timeline."
+            ),
+            mustShow: "Cut boundaries aligned against subtitle rows."
+        ),
+
+        // 4. Edit subtitles
+        HelpScreenshotScenario(
+            imageName: "help-tutorial-14-select-and-edit",
+            launchEnvironment: editor(["AISS_FORCE_SEGMENT_SELECTION_POPUP": "1"]),
+            targetScreen: .editor,
+            cropRegion: .bottomEditMenu,
+            reachability: .launchReproducible,
+            mustShow: "A selected subtitle plus the edit entry points."
+        ),
+        HelpScreenshotScenario(
+            imageName: "help-tutorial-15-resize-and-move",
+            launchEnvironment: editor(),
+            targetScreen: .editor,
+            cropRegion: .timelineStrip,
+            reachability: .partialNeedsFollowUpSeam(
+                note: "Left/right arrow handles show on the selected segment. The "
+                    + "neon-yellow long-pressed move state needs a DEBUG flag (e.g. "
+                    + "AISS_FORCE_SUBTITLE_HANDLE_MOVE_HIGHLIGHT)."
+            ),
+            mustShow: "Left/right arrow resize handles and the move state."
+        ),
+        HelpScreenshotScenario(
+            imageName: "help-tutorial-16-split-and-merge",
+            launchEnvironment: editor(["AISS_FORCE_SUBTITLE_SPLIT_POPUP": "1"]),
+            targetScreen: .editorPopup,
+            cropRegion: .centerPopup,
+            reachability: .launchReproducible,
+            mustShow: "The split-at-playhead affordance and the green playhead."
+        ),
+        HelpScreenshotScenario(
+            imageName: "help-tutorial-17-keyboard-shortcuts",
+            launchEnvironment: editor(["AISS_FORCE_KEYBOARD_NAVIGATION_OVERLAY_MODE": "shortcuts"]),
+            targetScreen: .editor,
+            cropRegion: .fullScreen,
+            reachability: .launchReproducible,
+            mustShow: "The keyboard shortcut overlay."
+        ),
+        HelpScreenshotScenario(
+            imageName: "help-tutorial-18-text-input",
+            launchEnvironment: editor(["AISS_FORCE_KEYBOARD_LAYOUT": "1"]),
+            targetScreen: .editor,
+            cropRegion: .floatingKeyboard,
+            reachability: .partialNeedsFollowUpSeam(
+                note: "The floating keyboard and move button show now. The white "
+                    + "long-pressed active move-button state needs a DEBUG flag "
+                    + "(e.g. AISS_FORCE_KEYBOARD_MOVE_BUTTON_ACTIVE)."
+            ),
+            mustShow: "The floating keyboard and its move/reposition button."
+        ),
+
+        // 5. Trackpad and clips
+        HelpScreenshotScenario(
+            imageName: "help-tutorial-19-trackpad-gestures",
+            launchEnvironment: editor(),
+            targetScreen: .editor,
+            cropRegion: .timelineStrip,
+            reachability: .partialNeedsFollowUpSeam(
+                note: "The touch-widget gesture surface is visible, but with only "
+                    + "the fixture preload it renders byte-identical to the zoom "
+                    + "step, so the capture host's duplicate-content guard rejects "
+                    + "it. It needs a real active-gesture force state (e.g. "
+                    + "AISS_FORCE_TOUCH_WIDGET_ACTIVE_GESTURE) before a faithful "
+                    + "still exists. Not a placeholder: the step stays uncaptured."
+            ),
+            mustShow: "The touch widget over the waveform mid-gesture."
+        ),
+        HelpScreenshotScenario(
+            imageName: "help-tutorial-20-special-buttons",
+            launchEnvironment: editor(),
+            targetScreen: .editor,
+            cropRegion: .bottomEditMenu,
+            reachability: .partialNeedsFollowUpSeam(
+                note: "The bottom menu shows, but the Special Buttons 5x5 sheet "
+                    + "needs a DEBUG presentation seam."
+            ),
+            mustShow: "The Special Buttons sheet and its entries."
+        ),
+        HelpScreenshotScenario(
+            imageName: "help-tutorial-21-clips-and-cuts",
+            launchEnvironment: multiclip(),
+            targetScreen: .editor,
+            cropRegion: .timelineStrip,
+            reachability: .launchReproducible,
+            mustShow: "Multiple clips with their cut boundaries on the timeline."
+        ),
+        HelpScreenshotScenario(
+            imageName: "help-tutorial-22-markers-and-chapters",
+            launchEnvironment: multiclip([
+                "AISS_TIMELINE_RULER_CUT_BOUNDARY_EDITING": "1",
+                "AISS_PLAYHEAD_CUT_BOUNDARY_ARROWS": "1"
+            ]),
+            targetScreen: .editor,
+            cropRegion: .timelineStrip,
+            reachability: .partialNeedsFollowUpSeam(
+                note: "Triangle cut pins render once cut boundaries exist. The "
+                    + "mid-drag highlighted pin state needs a DEBUG flag (e.g. "
+                    + "AISS_FORCE_CUT_PIN_DRAG_HIGHLIGHT)."
+            ),
+            mustShow: "Ruler markers / cut pins on a multi-clip timeline."
+        ),
+
+        // 6. Style and export
+        HelpScreenshotScenario(
+            imageName: "help-tutorial-23-subtitle-style",
+            launchEnvironment: editor(["AISS_FORCE_SUBTITLE_STYLE_POPUP": "1"]),
+            targetScreen: .editorPopup,
+            cropRegion: .centerPopup,
+            reachability: .launchReproducible,
+            mustShow: "The subtitle style popup (Text | Border | Shadow)."
+        ),
+        HelpScreenshotScenario(
+            imageName: "help-tutorial-24-save-subtitles",
+            launchEnvironment: editor(),
+            targetScreen: .editor,
+            cropRegion: .bottomEditMenu,
+            reachability: .needsFollowUpSeam(
+                note: "The Save/SRT menu is user-invoked with no launch forcer. "
+                    + "Needs a DEBUG flag (e.g. AISS_FORCE_SAVE_MENU)."
+            ),
+            mustShow: "The SRT save/share entry point."
+        ),
+        HelpScreenshotScenario(
+            imageName: "help-tutorial-25-export-video",
+            launchEnvironment: editor(["AISS_FORCE_SUBTITLE_STYLE_POPUP": "1"]),
+            targetScreen: .editorPopup,
+            cropRegion: .centerPopup,
+            reachability: .needsFollowUpSeam(
+                note: "Needs the style footer export surface; "
+                    + "AISS_FORCE_SUBTITLE_STYLE_FOOTER_EXPORT opens the paired "
+                    + "export options, not the progress result."
+            ),
+            mustShow: "The paired footer video export options."
+        ),
+        HelpScreenshotScenario(
+            imageName: "help-tutorial-26-final-cut-project",
+            launchEnvironment: editor(["AISS_FORCE_FCPXML_EXPORT": "menu"]),
+            targetScreen: .editorPopup,
+            cropRegion: .centerPopup,
+            reachability: .partialNeedsFollowUpSeam(
+                note: "AISS_FORCE_FCPXML_EXPORT drives the export flow. Verify the "
+                    + "`menu` mode surfaces For iPad / For Mac + exclude-video "
+                    + "rather than exporting immediately."
+            ),
+            mustShow: "The Final Cut export options."
+        ),
+        HelpScreenshotScenario(
+            imageName: "help-tutorial-27-save-and-reopen",
+            launchEnvironment: editor(),
+            targetScreen: .editor,
+            cropRegion: .bottomEditMenu,
+            reachability: .partialNeedsFollowUpSeam(
+                note: "Needs a saved-project state seam so the reopen path is "
+                    + "illustrated rather than the pre-save editor."
+            ),
+            mustShow: "Save and reopen affordances."
+        ),
+        HelpScreenshotScenario(
+            imageName: "help-tutorial-28-finish",
+            launchEnvironment: multiclip(),
+            targetScreen: .editor,
+            cropRegion: .fullScreen,
+            reachability: .launchReproducible,
+            mustShow: "The finished edit: a multi-clip project with subtitles in place."
+        )
+    ]
+
+    public static let tutorialScenariosByImageName: [String: HelpScreenshotScenario] = Dictionary(
+        uniqueKeysWithValues: tutorialScenarios.map { ($0.imageName, $0) }
+    )
+
+    public static var tutorialStepIDs: [String] {
+        tutorialScenarios.map(\.imageName)
     }
 }

@@ -32,6 +32,18 @@ set -euo pipefail
 #   --video-path <p>   owner-free fixture video for preloading steps
 #   --srt-path <p>     owner-free fixture SRT for preloading steps
 #   --settle <s>       seconds to let the forced state settle before the still
+#   --host-bundle-id <id>
+#                      bundle id the STILL is captured from. Defaults to
+#                      `com.taption.studio.tests`, because the Help force-state
+#                      seams and the `help.shot.ready.*` marker live in
+#                      `Taption/test/` which is a membership exception on the
+#                      plain `Taption` app target. That host renders the same
+#                      chrome-free `ContentView()` under
+#                      `TAPTION_XCUI_EDITOR_HOST=1`. The CLIP always uses
+#                      $BUNDLE_ID (the real app).
+#   --still-scheme <s> scheme used to build/run the still XCUITest. Defaults to
+#                      `TaptionPhysicalUITests`, the scheme that builds the
+#                      `Taption Tests` host.
 #   --print-commands   print the resolved plan as JSON and exit
 #
 # Exit codes: 0 ok; 1 a capture failed; 2 usage error.
@@ -51,6 +63,9 @@ OUTPUT_DIR="${HELP_TUTORIAL_OUTPUT_DIR:-$ROOT_DIR/Reports/HelpTutorial/staging}"
 # with "no such module"/missing test bundle.
 DERIVED_DATA_PATH="${DERIVED_DATA_PATH:-}"
 DEVICE_ID="${DEVICE_ID:-}"
+# The still must come from the host that actually compiles the marker seam.
+HOST_BUNDLE_ID="${HELP_TUTORIAL_HOST_BUNDLE_ID:-com.taption.studio.tests}"
+STILL_SCHEME="${STILL_SCHEME:-TaptionPhysicalUITests}"
 VIDEO_PATH="${HELP_TUTORIAL_VIDEO_PATH:-}"
 SRT_PATH="${HELP_TUTORIAL_SRT_PATH:-}"
 SETTLE="${SETTLE:-4}"
@@ -69,6 +84,8 @@ while [[ $# -gt 0 ]]; do
     --video-path) VIDEO_PATH="$2"; shift 2 ;;
     --srt-path) SRT_PATH="$2"; shift 2 ;;
     --settle) SETTLE="$2"; shift 2 ;;
+    --host-bundle-id) HOST_BUNDLE_ID="$2"; shift 2 ;;
+    --still-scheme) STILL_SCHEME="$2"; shift 2 ;;
     --print-commands) PRINT_ONLY=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
@@ -147,7 +164,8 @@ capture_step() {
       TEST_RUNNER_HELP_SHOT_OUTPUT_DIR="$OUTPUT_DIR" \
       TEST_RUNNER_HELP_SHOT_MARKER_TIMEOUT="$MARKER_TIMEOUT" \
       TEST_RUNNER_HELP_SHOT_LAUNCH_ENV_JSON="$launch_env_json" \
-      xcodebuild -project "$PROJECT_PATH" -scheme "$SCHEME" \
+      TEST_RUNNER_HELP_SHOT_HOST_BUNDLE_ID="$HOST_BUNDLE_ID" \
+      xcodebuild -project "$PROJECT_PATH" -scheme "$STILL_SCHEME" \
       -destination "platform=iOS Simulator,id=$DEVICE_ID" \
       "${derived_args[@]}" \
       -skipPackagePluginValidation -skipMacroValidation \
