@@ -5,14 +5,51 @@ moved from `temp.md`. An unchecked item is not a product failure and does not
 become PASS from source tests, a generic build, upload, processing or a static
 screenshot alone.
 
+## 2026-09-17 device verification pass (22:05 KST)
+
+iPad `00008112-000964980E45401E`, iPad Pro 12.9-in 6th gen, iOS 26.6.1 / 23G83.
+Connection is **wireless only** (`Transport Type: localNetwork`); `ideviceinfo` cannot see
+the device and reports `Device not found` — that is a USB-only tool, not a connectivity fault.
+
+| stage | outcome |
+|---|---|
+| install | ✅ Debug app 944 MB installed |
+| launch | ✅ `Taption.app/Taption`, PID stable for 25 s |
+| runtime evidence | ✅ app container diagnostics written during the session |
+| crash logs | ✅ none for Taption |
+| device build | ✅ `** TEST BUILD SUCCEEDED **`, 0 errors |
+| device tests | ✅ **20 tests / 4 suites passed**, `** TEST EXECUTE SUCCEEDED **` |
+
+Suites that ran: `BurnedSubtitleThermalDutyCycleTests`, `LiveVoiceInputVADProcessorTests`,
+`MainActorAvailabilityProbeTests`, `WaveformExtractionMainActorOffloadTests`.
+Full record: `ios/Reports/DEV917P1/device-verification-20260917-2205.md`.
+
+### Simulator failures that are not product failures
+
+`MainActorAvailabilityProbeTests` and `WaveformExtractionMainActorOffloadTests` **fail in the
+simulator full lane and pass on the device**, where the same probe reports
+`extraction_main_actor_unavailable_max_ms=0.383` and `unavailable_samples=0`. These are
+host-machine scheduling artefacts. They should be counted with the simulator-only timing
+group, not as regressions — and a simulator failure should not be promoted to a defect
+without a device run of the same suite.
+
+### Not verified by this pass
+
+- TestFlight download on the device (a TestFlight-app action, not drivable from the host).
+- The remaining allowlisted suites; only four were run.
+- Any suite in `device-suites-excluded.txt` — hostile by construction, simulator-only.
+
 ## Approved integration verification gates
 
 - [ ] `AVD917A001`: 자막입힌 영상 내보내기 A/V 싱크 드리프트 — **소스 구현은 완료**
   (`BurnedSubtitleVideoExportRenderer.swift:987·1027·1174` `compositionAudioHasNonUnitScale`,
   비단위 스케일 시 AAC 재인코딩 강제). 남은 것은 실기기·측정 게이트다.
   1. 설치된 빌드에서 215와 동일 프로젝트(133 clips)를 내보내 A/V 싱크 육안 확인.
-     (2026-09-17 블로커: iPad 저장 공간 약 356 MB 부족 — 설치 불가. 근거 `ios/Reports/DEV917P1/device-run-summary.md`.
-      표면 오류 `IXRemoteErrorDomain 7 / CoreDeviceError 3002`는 **저장 공간 부족**에서도 나온다 → 오진 주의)
+     ~~2026-09-17 블로커: iPad 저장 공간 약 356 MB 부족 — 설치 불가~~
+     **해소 (2026-09-17 22:1x)**: Debug 앱 **944 MB가 정상 설치**되고 기기 테스트가 실행됐다
+     (`ios/Reports/DEV917P1/device-verification-20260917-2205.md`).
+     다만 표면 오류 `IXRemoteErrorDomain 7 / CoreDeviceError 3002`가 **저장 공간 부족**에서도 나온다는
+     사실은 그대로 유효하다 → 오진 주의. 진단 시 `device-run-summary.md`(07:40)를 현재 상태로 인용하지 말 것.
   2. export 로그의 `source_audio_preservation_policy`가 `reencode_edited_audio_aac`로 바뀌고
      `audio_copy=28.71 ms`가 사라지는지 확인(패스스루면 수십 초 걸릴 AAC가 28ms일 수 없다).
   3. **Δ 측정 미완료**: Δ = `|mediaDur − audioTrackDuration|`. 대표님 Photos 원본
