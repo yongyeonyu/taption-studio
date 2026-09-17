@@ -189,7 +189,16 @@ enum HelpRecordedEditorPlaybackPolicy {
         paletteIdentity: String,
         whiteModeEnabled: Bool
     ) -> URL? {
-        let baseName = language == .korean ? "HelpNatureBlueKO" : "HelpNatureBlue"
+        // Only English and Korean have captured chrome. Collapsing every other
+        // language onto the English bundle made `matches` true for them, so a
+        // Japanese reader was shown a clip recorded with English chrome instead
+        // of falling back to the drawn animation. Fail closed for the rest.
+        let baseName: String
+        switch language {
+        case .korean: baseName = "HelpNatureBlueKO"
+        case .english: baseName = "HelpNatureBlue"
+        default: return nil
+        }
         guard let bundle = Bundle.main.url(
             forResource: baseName, withExtension: "bundle"
         ) else {

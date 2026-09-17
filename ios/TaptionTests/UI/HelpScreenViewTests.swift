@@ -35,7 +35,11 @@ struct HelpScreenViewTests {
         #expect(HelpRecordedEditorPlaybackPolicy.clampedFrame(11, frameCount: 12) == 11)
         #expect(HelpRecordedEditorPlaybackPolicy.clampedFrame(12, frameCount: 12) == 11)
         #expect(HelpRecordedEditorPlaybackPolicy.frame(at: 0, frameCount: 12) == 0)
-        #expect(HelpRecordedEditorPlaybackPolicy.frame(at: 1, frameCount: 12) == 0)
+        // One second in, a 12 fps / 12-frame ping-pong has run 12 ticks of its
+        // 22-tick round trip, so it reflects to frame 10 — not 0. The sample
+        // sweep below asserts the same arithmetic (the first 12 samples ascend
+        // 0...11 and every adjacent pair differs by exactly 1).
+        #expect(HelpRecordedEditorPlaybackPolicy.frame(at: 1, frameCount: 12) == 10)
         let frames = (0..<24).map {
             HelpRecordedEditorPlaybackPolicy.frame(at: Double($0) / 12 + 0.000001, frameCount: 12)
         }
