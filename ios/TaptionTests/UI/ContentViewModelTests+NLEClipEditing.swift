@@ -2999,11 +2999,10 @@ extension ContentViewModelTests {
         let ranges = model.subtitles.map {
             FrameClockSync.segmentFrameRange(for: $0, fps: 30)
         }
-        // Both subtitle edges are six frames from the existing cut. The owner
-        // tie-break moves the following subtitle start left to the cut; once
-        // that edge owns the cut, the preceding subtitle keeps its imported
-        // end instead of being stretched across the remaining silence.
-        #expect(ranges == [0...54, 60...120])
+        // Both subtitle edges are six frames from the existing cut. A cut owns
+        // the shared seam rather than the nearer of its two captions, so the
+        // preceding end and the following start are both pulled onto the cut.
+        #expect(ranges == [0...60, 60...120])
         #expect(model.subtitles.map(\.text) == ["Left", "Right"])
     }
 
@@ -3040,7 +3039,9 @@ extension ContentViewModelTests {
         #expect(!model.undoSubtitleEdit())
     }
 
-    @Test func explicitAlignCutsAndGapsMovesOnlyTheCloserEdgeToExactCut() throws {
+    // The name states the current contract: a cut owns the shared seam, so both
+    // neighbouring edges move onto it rather than only the nearer one.
+    @Test func explicitAlignCutsAndGapsClosesBothSeamsAtTheExactCut() throws {
         let model = ContentViewModel(previewMode: false)
         appendNLEMetadataClip(
             to: model,
@@ -3063,7 +3064,7 @@ extension ContentViewModelTests {
         let ranges = model.subtitles.map {
             FrameClockSync.segmentFrameRange(for: $0, fps: 30)
         }
-        #expect(ranges == [0...30, 45...120])
+        #expect(ranges == [0...45, 45...120])
         #expect(!model.alignCurrentSubtitlesToCutsAndGaps())
         #expect(model.undoSubtitleEdit())
         #expect(model.subtitles == before)

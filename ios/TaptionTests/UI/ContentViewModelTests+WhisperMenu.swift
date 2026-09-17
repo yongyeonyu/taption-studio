@@ -2,6 +2,7 @@ import AVFoundation
 import Combine
 import CoreGraphics
 import Foundation
+import TaptionSpeechPolicy
 import TaptionSpeechRuntimeKit
 import UniformTypeIdentifiers
 import Testing
@@ -2310,7 +2311,15 @@ extension ContentViewModelTests {
             selectedModelID: .smallMultilingual,
             installedModelIDs: [.smallMultilingual]
         )
-        model.startWhisperRecognition()
+        // The concurrent cut lane is gated on external power, so this run states
+        // its own route. Without it the lane is refused, and the product
+        // deliberately disarms the run's alignment flag instead.
+        model.startWhisperRecognition(
+            powerAuthorization: AutoCaptionPowerRunPolicy.authorization(
+                route: .externalPower,
+                requestedCutPrecisionStep: model.clipAnalysisPrecisionStep
+            )
+        )
         defer { model.stopWhisperRecognition() }
 
         #expect(model.autoCaptionRunAlignsCutsAndGaps)
