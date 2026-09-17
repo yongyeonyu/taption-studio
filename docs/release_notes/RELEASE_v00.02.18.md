@@ -33,6 +33,6 @@
 - This is a distribution checkpoint. It is **not** proof of physical-device behaviour: no interaction, timing, thermal or install/readback gate has been executed for this candidate.
 - Archive/signing: **PASS**. `ios/Reports/TestFlight220/Taption-00.02.18.xcarchive` (470 MB), `generic/platform=iOS` destination, Release configuration, automatic signing, at the release-cut commit `16fd08c0d` with a clean tree. `** ARCHIVE SUCCEEDED **`; log `ios/Reports/Logs/testflight-archive.log`.
 - IPA export: **PASS**. `ios/Reports/TestFlight220/Export/Taption.ipa` (120,928,244 bytes), `app-store-connect` method. Log `ios/Reports/Logs/testflight-export.log`. It is 23 MB larger than 219 because of the tutorial clips and stills.
-- App Store Connect upload: **not yet performed** — the App Store Connect Issuer ID is held by the owner. The API private key is present (`~/.appstoreconnect/private_keys/AuthKey_AGB82JKGT3.p8`).
+- App Store Connect upload: **PASS** (2026-09-18 08:25 KST). `xcrun altool` with API key `AGB82JKGT3` and the owner-supplied Issuer ID. Delivery UUID `75a4aad4-fd51-48d0-9ba2-cc2bbaf6deff`, `VERSION 220`, `PROCESSINGSTATE: VALID`, `MIN-OS-VERSION 18.0`, `UPLOAD SUCCEEDED with no errors`. Log: `ios/Reports/TestFlight220/upload.log`.
 - Distribution audience: **INTERNAL_ONLY** (inherited from the previous candidate; confirm before widening).
 - Physical-device install: not performed.
