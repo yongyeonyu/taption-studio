@@ -243,6 +243,7 @@ producer·새 자막 편집 매핑과 destination frame-map 발행은 구현 및
 | 이어가기 프로토콜(구 §1) | **삭제** | `.agents/skills/taption-resume-work/`가 동일 절차를 소유. 중복 기재 제거 |
 | 구 §4 처리 이력 | **대체** | 이전 정리 이력은 Git에 있음(`git log -- temp.md`). 이번 정리 기록으로 교체 |
 | 낡은 기준값 블록 | **삭제** | "HEAD `3f1891a7c`" 등 과거 기준선은 현재 사실이 아님. 기준값은 항상 명령으로 다시 읽는다 |
+| `[S4]` 무음 삭제 폴백 테스트 | **완료** | `9a07705cf`. `ContentViewModelTests.deleteSilenceSegmentResolvesByFrameIntervalWhenTheRowIdentityChanged` 추가. 음성 대조군(폴백 무력화)에서 **예측한 3개 단정만** 실패하고 나머지 628개는 통과 → 테스트에 이빨이 있고 기존 12건은 폴백을 못 덮는다는 것이 동시에 증명됨 |
 
 ### 정리 원칙
 

@@ -100,6 +100,49 @@
 
 ## 3. 항목 목록 (최신이 위)
 
+### [MGR] MGR-032 — ✅ 우선순위 (1) 완료: S4 폴백 경로 테스트 추가 + **음성 대조군으로 이빨 증명**
+
+- **상태:** 완료 · 푸시됨 (`9a07705cf`)
+- **갱신:** 2026-09-17 22:26
+- **근거:** `ios/Reports/DEV917ALL/s4-fallback-test-r2.log`(통과) · `s4-fallback-negative.log`(대조군) · `git push`
+
+**교정 보고서의 우선순위 (1) — "커밋된 수정의 유일한 미검증 분기" — 을 채웠습니다.**
+
+`ContentViewModelTests.deleteSilenceSegmentResolvesByFrameIntervalWhenTheRowIdentityChanged` 추가.
+모델이 합성한 silence 행을 찾아, **같은 프레임 구간·새 identity**의 복사본으로 삭제를 호출합니다
+(패널 행이 재생성되는 실제 시나리오).
+
+**🎯 음성 대조군 — 이게 이 작업의 핵심입니다.** 폴백 분기를 `resolvedIndex = nil`로 무력화하고 같은 스위트를 돌렸습니다:
+
+```
+✘ Test run with 629 tests in 1 suite failed after 26.284 seconds with 4 issues.
+✘ deleteSilenceSegmentResolvesByFrameIntervalWhenTheRowIdentityChanged
+    :1849  Expectation failed: updatedFirst?.end == 2.0
+    :1850  Expectation failed: updatedSecond?.start == 2.0
+    :1852  Expectation failed: model.timelineSubtitles.filter(\.isGap).isEmpty
+```
+
+**예측한 3개 단정에서 정확히 실패했고, 나머지 628개는 전부 통과했습니다.** 두 가지를 동시에 증명합니다:
+1. **새 테스트에 이빨이 있다** — 폴백이 없으면 실제로 잡아낸다.
+2. **기존 12개 테스트는 폴백을 전혀 커버하지 않는다** — 폴백을 꺼도 그들은 전부 통과했다.
+   (제가 MGR-025에서 "커버리지 0건"이라고 한 진단의 **독립 실증**입니다.)
+
+제품 파일은 **byte-identical 복구**(`diff` 무차이)했고, `git status`는 테스트 파일 1개만 변경으로 보여줍니다.
+
+**정상 실행:** `✔ Test run with 629 tests in 1 suite passed`(26.293초) — 회귀 0건.
+
+**⚠️ 다음 사람을 위한 함정 2건 (커밋 본문에도 기록).**
+1. **`SubtitleTimelineRows.silenceSegment(...)`는 폴백 테스트에 쓸 수 없습니다.** 그 헬퍼는
+   `stableSilenceID(startFrame:endFrame:)`로 **프레임 구간에서 파생된 안정 id**를 만들기 때문에,
+   행 자신의 id를 그대로 재현해 **폴백에 도달하지 못합니다.** 재생성된 행을 흉내내려면
+   멤버와이즈 `init`에 **새 `UUID()`를 명시**해야 합니다.
+   (제가 처음에 이 헬퍼로 작성했다가 `rebuilt.id != row.id` 단정이 실패할 것을 코드를 읽고 발견했습니다.)
+2. **테스트 단위 선택자는 0건을 실행하고도 SUCCEEDED를 냅니다.**
+   `-only-testing:TaptionTests/ContentViewModelTests/<함수명>` → `✔ Test run with 0 tests in 1 suite passed`.
+   **스위트 단위 선택자만 동작합니다.** 제가 기록해 둔 "경로형 선택자 0건" 함정의 변종입니다.
+
+---
+
 ### [MGR] MGR-031 — ✅ `[S2]` 보고서 검증: 219 포함 주장 **전부 정확** · 자기 정정도 정확
 
 - **상태:** 완료 (검증 + `[S2]` 스위트 기기 실행 → **9/9 통과**)
