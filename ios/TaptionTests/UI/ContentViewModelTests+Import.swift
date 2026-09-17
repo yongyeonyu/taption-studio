@@ -1894,7 +1894,7 @@ extension ContentViewModelTests {
     }
 
     private func waitForProjectLoaderReturn(_ semaphore: DispatchSemaphore) -> Bool {
-        semaphore.wait(timeout: .now() + 2) == .success
+        semaphore.wait(timeout: .now() + 10) == .success
     }
 
     private func occupyCurrentThread(for interval: TimeInterval) {

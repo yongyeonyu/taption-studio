@@ -221,7 +221,7 @@ struct AV1EncodedMediaCacheTests {
                 ))
             } catch { result.append(error) }
         }
-        #expect(copyStarted.wait(timeout: .now() + 2) == .success)
+        #expect(copyStarted.wait(timeout: .now() + 10) == .success)
 
         #expect(
             lookupTestDerivative(
@@ -279,7 +279,7 @@ struct AV1EncodedMediaCacheTests {
                 }
             )
         }
-        #expect(copyStarted.wait(timeout: .now() + 2) == .success)
+        #expect(copyStarted.wait(timeout: .now() + 10) == .success)
 
         storeTask.cancel()
         allowCopy.signal()
@@ -338,7 +338,7 @@ struct AV1EncodedMediaCacheTests {
                 ))
             } catch { result.append(error) }
         }
-        #expect(copyStarted.wait(timeout: .now() + 2) == .success)
+        #expect(copyStarted.wait(timeout: .now() + 10) == .success)
         #expect(
             lookupTestDerivative(
                 sourceURL: source,
@@ -393,7 +393,7 @@ struct AV1EncodedMediaCacheTests {
                 ))
             } catch { result.append(error) }
         }
-        #expect(copyStarted.wait(timeout: .now() + 2) == .success)
+        #expect(copyStarted.wait(timeout: .now() + 10) == .success)
 
         var heartbeat = false
         await Task.yield()

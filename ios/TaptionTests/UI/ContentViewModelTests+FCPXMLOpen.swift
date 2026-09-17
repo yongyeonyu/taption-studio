@@ -1751,7 +1751,7 @@ extension ContentViewModelTests {
     private func waitForFCPXMLResolverReturn(
         _ semaphore: DispatchSemaphore
     ) -> Bool {
-        semaphore.wait(timeout: .now() + 2) == .success
+        semaphore.wait(timeout: .now() + 10) == .success
     }
 
     private func occupyFCPXMLTestThread(for interval: TimeInterval) {

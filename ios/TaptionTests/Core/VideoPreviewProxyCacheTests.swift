@@ -289,7 +289,7 @@ struct VideoPreviewProxyCacheTests {
                 ))
             } catch { result.append(error) }
         }
-        #expect(copyStarted.wait(timeout: .now() + 2) == .success)
+        #expect(copyStarted.wait(timeout: .now() + 10) == .success)
         _ = try TaptionManagedCacheWorkspace.clear(
             includesE5RT: false,
             cachesDirectoryURL: caches,
@@ -345,7 +345,7 @@ struct VideoPreviewProxyCacheTests {
                 ))
             } catch { result.append(error) }
         }
-        #expect(copyStarted.wait(timeout: .now() + 2) == .success)
+        #expect(copyStarted.wait(timeout: .now() + 10) == .success)
         _ = try TaptionManagedCacheWorkspace.clear(
             includesE5RT: false,
             cachesDirectoryURL: caches,

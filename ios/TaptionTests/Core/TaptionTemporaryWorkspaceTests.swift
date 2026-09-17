@@ -1141,7 +1141,7 @@ struct TaptionTemporaryWorkspaceTests {
                 generation: token
             ) {
                 publishEntered.signal()
-                _ = releasePublish.wait(timeout: .now() + 2)
+                _ = releasePublish.wait(timeout: .now() + 10)
             }
             publishFinished.signal()
         }

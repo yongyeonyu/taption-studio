@@ -71,6 +71,14 @@ SUITE_MARKER = re.compile(r"^@Suite\b")
 XCTEST_MARKER = re.compile(r"^\s*(?:final\s+)?class\s+(\w+)\s*:\s*XCTestCase\b")
 DECL_NAME = re.compile(r"\b(?:struct|class|enum|extension)\s+(\w+)")
 LOOKAHEAD_LINES = 6
+# A `@Test` function makes its enclosing type a suite even when the type is not
+# marked `@Suite`. Most of this target is written that way, and missing it meant
+# roughly four fifths of the suites were never selected for any run.
+TEST_MARKER = re.compile(r"^\s*@Test\b")
+TOP_LEVEL_DECL = re.compile(
+    r"^(?:@\w+(?:\([^)]*\))?\s+)*(?:public\s+|internal\s+|fileprivate\s+|private\s+|final\s+)*"
+    r"(?:struct|class|enum)\s+(\w+)"
+)
 
 
 def _matches(path: Path, patterns: tuple[tuple[str, str], ...]) -> str | None:
@@ -96,6 +104,30 @@ def _declaration_name(lines: list[str], index: int) -> str | None:
         if offset > 0 and line.strip().startswith(("@", "//")):
             continue
     return None
+
+
+def _implicit_suite_names(lines: list[str]) -> list[tuple[int, str]]:
+    """Top-level types in this file that hold `@Test` but are not marked `@Suite`.
+
+    Swift Testing treats such a type as a suite, so the lane must too. Only
+    top-level declarations are considered: a nested helper type is addressable
+    through its outer suite and would otherwise be selected twice.
+    """
+    if not any(TEST_MARKER.match(line) for line in lines):
+        return []
+
+    declared: list[tuple[int, str]] = []
+    for index, line in enumerate(lines):
+        match = TOP_LEVEL_DECL.match(line)
+        if match:
+            declared.append((index, match.group(1)))
+
+    found: list[tuple[int, str]] = []
+    for position, (index, name) in enumerate(declared):
+        end = declared[position + 1][0] if position + 1 < len(declared) else len(lines)
+        if any(TEST_MARKER.match(candidate) for candidate in lines[index:end]):
+            found.append((index, name))
+    return found
 
 
 def discover(repo_root: Path, tests_dir: str = "TaptionTests") -> dict[str, list[dict[str, Any]]]:
@@ -138,6 +170,20 @@ def discover(repo_root: Path, tests_dir: str = "TaptionTests") -> dict[str, list
                 buckets["quarantine"].append(entry)
             else:
                 buckets["device_safe"].append(entry)
+
+        if not found:
+            implicit = _implicit_suite_names(lines)
+            for line_index, name in implicit:
+                found = True
+                entry = {"name": name, "kind": "suite", "file": relative, "line": line_index + 1}
+                if hostile:
+                    entry["reason"] = hostile
+                    buckets["device_hostile"].append(entry)
+                elif quarantine:
+                    entry["reason"] = quarantine
+                    buckets["quarantine"].append(entry)
+                else:
+                    buckets["device_safe"].append(entry)
 
         # A file could declare nothing we recognised (helper, fixture, or a
         # declaration form this parser does not know). Say so instead of
