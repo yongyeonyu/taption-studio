@@ -162,6 +162,10 @@ struct BurnedSubtitleVideoExportPlan: Equatable, Sendable {
     var videoLastPTSSeconds: Double? = nil
     var audioFirstPTSSeconds: Double? = nil
     var audioLastPTSSeconds: Double? = nil
+    /// Content ends (last PTS + that sample's duration) — the only A/V end
+    /// comparison that is not skewed by the length of the final buffer.
+    var videoLastContentEndSeconds: Double? = nil
+    var audioLastContentEndSeconds: Double? = nil
 }
 
 struct BurnedSubtitleVideoExportRuntimeOptions: Equatable, Sendable {
@@ -241,6 +245,12 @@ struct BurnedSubtitleVideoExportDiagnostics: Equatable, Sendable {
     let videoLastPTSSeconds: Double?
     let audioFirstPTSSeconds: Double?
     let audioLastPTSSeconds: Double?
+    /// Last appended presentation timestamp **plus that sample's duration** —
+    /// i.e. where each stream's content actually stops. `audioLastPTSSeconds`
+    /// alone is the start of the final buffer and is not comparable across
+    /// streams whose buffers differ in length.
+    let videoLastContentEndSeconds: Double?
+    let audioLastContentEndSeconds: Double?
 
     init(
         encodingBackend: String,
@@ -253,7 +263,9 @@ struct BurnedSubtitleVideoExportDiagnostics: Equatable, Sendable {
         videoFirstPTSSeconds: Double? = nil,
         videoLastPTSSeconds: Double? = nil,
         audioFirstPTSSeconds: Double? = nil,
-        audioLastPTSSeconds: Double? = nil
+        audioLastPTSSeconds: Double? = nil,
+        videoLastContentEndSeconds: Double? = nil,
+        audioLastContentEndSeconds: Double? = nil
     ) {
         self.encodingBackend = encodingBackend
         self.hardwareEncoderUsed = hardwareEncoderUsed
@@ -267,6 +279,8 @@ struct BurnedSubtitleVideoExportDiagnostics: Equatable, Sendable {
         self.videoLastPTSSeconds = videoLastPTSSeconds
         self.audioFirstPTSSeconds = audioFirstPTSSeconds
         self.audioLastPTSSeconds = audioLastPTSSeconds
+        self.videoLastContentEndSeconds = videoLastContentEndSeconds
+        self.audioLastContentEndSeconds = audioLastContentEndSeconds
     }
 }
 
@@ -279,20 +293,30 @@ private nonisolated final class BurnedSubtitlePTSRecorder: @unchecked Sendable {
     private var videoLast: Double?
     private var audioFirst: Double?
     private var audioLast: Double?
+    /// Content end of the last appended sample = its presentation timestamp plus
+    /// its duration. The bare last PTS is the *start* of the final buffer, so
+    /// `audioLast - videoLast` is short by up to one whole audio buffer —
+    /// measured at 160 ms on a 48 kHz AAC re-encode, and it varies with the
+    /// buffer the reader happens to return. Only the content end is comparable
+    /// between the two streams.
+    private var videoLastEnd: Double?
+    private var audioLastEnd: Double?
 
-    func recordVideo(_ seconds: Double) {
+    func recordVideo(_ seconds: Double, duration: Double = 0) {
         guard seconds.isFinite else { return }
         lock.lock()
         if videoFirst == nil { videoFirst = seconds }
         videoLast = seconds
+        videoLastEnd = seconds + (duration.isFinite && duration > 0 ? duration : 0)
         lock.unlock()
     }
 
-    func recordAudio(_ seconds: Double) {
+    func recordAudio(_ seconds: Double, duration: Double = 0) {
         guard seconds.isFinite else { return }
         lock.lock()
         if audioFirst == nil { audioFirst = seconds }
         audioLast = seconds
+        audioLastEnd = seconds + (duration.isFinite && duration > 0 ? duration : 0)
         lock.unlock()
     }
 
@@ -305,6 +329,12 @@ private nonisolated final class BurnedSubtitlePTSRecorder: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return (videoFirst, videoLast, audioFirst, audioLast)
+    }
+
+    func contentEnds() -> (video: Double?, audio: Double?) {
+        lock.lock()
+        defer { lock.unlock() }
+        return (videoLastEnd, audioLastEnd)
     }
 }
 
@@ -796,6 +826,8 @@ enum BurnedSubtitleVideoExportRenderer {
         renderedPlan.videoLastPTSSeconds = diagnostics.videoLastPTSSeconds
         renderedPlan.audioFirstPTSSeconds = diagnostics.audioFirstPTSSeconds
         renderedPlan.audioLastPTSSeconds = diagnostics.audioLastPTSSeconds
+        renderedPlan.videoLastContentEndSeconds = diagnostics.videoLastContentEndSeconds
+        renderedPlan.audioLastContentEndSeconds = diagnostics.audioLastContentEndSeconds
         return (outputURL, renderedPlan)
     }
 
@@ -915,6 +947,8 @@ enum BurnedSubtitleVideoExportRenderer {
         renderedPlan.videoLastPTSSeconds = diagnostics.videoLastPTSSeconds
         renderedPlan.audioFirstPTSSeconds = diagnostics.audioFirstPTSSeconds
         renderedPlan.audioLastPTSSeconds = diagnostics.audioLastPTSSeconds
+        renderedPlan.videoLastContentEndSeconds = diagnostics.videoLastContentEndSeconds
+        renderedPlan.audioLastContentEndSeconds = diagnostics.audioLastContentEndSeconds
         return (outputURL, renderedPlan)
     }
 
@@ -999,6 +1033,39 @@ enum BurnedSubtitleVideoExportRenderer {
             }
         }
         return false
+    }
+
+    /// AAC output settings that follow the *source* audio grid instead of
+    /// imposing a fixed one.
+    ///
+    /// The previous literal (`48_000 Hz / 2 ch / 192 kbps`) forced every
+    /// re-encoded export onto a 48 kHz stereo grid regardless of the source.
+    /// A 44.1 kHz source was silently resampled and a mono source was upmixed
+    /// to two channels, which is exactly the "audio does not match the frame
+    /// and quantisation grid" mismatch the owner reported: the export then
+    /// compares against an audio grid the source never had, and the mismatch
+    /// shows up at every segment boundary. Preserving the source rate and
+    /// channel count keeps the re-encode a pure codec swap.
+    private nonisolated static func aacOutputSettings(
+        for audioTracks: [AVAssetTrack]
+    ) async -> [String: Any] {
+        var sampleRate = 48_000.0
+        var channelCount = 2
+        if let track = audioTracks.first,
+           let description = (try? await track.load(.formatDescriptions))?.first,
+           let basic = CMAudioFormatDescriptionGetStreamBasicDescription(description) {
+            let rate = basic.pointee.mSampleRate
+            if rate > 0 { sampleRate = rate }
+            let channels = Int(basic.pointee.mChannelsPerFrame)
+            if channels > 0 { channelCount = min(channels, 2) }
+        }
+        let bitRate = channelCount >= 2 ? 192_000 : 128_000
+        return [
+            AVFormatIDKey: kAudioFormatMPEG4AAC,
+            AVSampleRateKey: sampleRate,
+            AVNumberOfChannelsKey: channelCount,
+            AVEncoderBitRateKey: bitRate
+        ]
     }
 
     private nonisolated static func makePlan(
@@ -1263,12 +1330,7 @@ enum BurnedSubtitleVideoExportRenderer {
         if (sourceAudioMix != nil || runtimeOptions.reencodesAudioAsAAC || audioHasNonUnitScale), !audioTracks.isEmpty {
             let candidateAudioInput = AVAssetWriterInput(
                 mediaType: .audio,
-                outputSettings: [
-                    AVFormatIDKey: kAudioFormatMPEG4AAC,
-                    AVSampleRateKey: 48_000,
-                    AVNumberOfChannelsKey: 2,
-                    AVEncoderBitRateKey: 192_000
-                ]
+                outputSettings: await aacOutputSettings(for: audioTracks)
             )
             candidateAudioInput.expectsMediaDataInRealTime = false
             guard writer.canAdd(candidateAudioInput) else {
@@ -1500,7 +1562,13 @@ enum BurnedSubtitleVideoExportRenderer {
                         }
                         stageAccumulator.add("pixel_buffer_allocation", startedAt: pixelBufferAllocationStartedAt)
                         let presentationTime = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
-                        ptsRecorder.recordVideo(FrameTimeQuantizer.seconds(from: presentationTime))
+                        let samplePresentationDuration = CMSampleBufferGetDuration(sampleBuffer)
+                        ptsRecorder.recordVideo(
+                            FrameTimeQuantizer.seconds(from: presentationTime),
+                            duration: samplePresentationDuration.isValid
+                                ? FrameTimeQuantizer.seconds(from: samplePresentationDuration)
+                                : 0
+                        )
                         let subtitleRasterStartedAt = ProcessInfo.processInfo.systemUptime
                         let overlay = autoreleasepool {
                             timeline.overlay(at: presentationTime)
@@ -1762,6 +1830,7 @@ enum BurnedSubtitleVideoExportRenderer {
         // and "0 ms" stay distinguishable in a device log.
         stageTimings["first_encoded_sample", default: -1] += 0
         let pts = ptsRecorder.snapshot()
+        let contentEnds = ptsRecorder.contentEnds()
         return (
             outputURL,
             BurnedSubtitleVideoExportDiagnostics(
@@ -1775,7 +1844,9 @@ enum BurnedSubtitleVideoExportRenderer {
                 videoFirstPTSSeconds: pts.videoFirst,
                 videoLastPTSSeconds: pts.videoLast,
                 audioFirstPTSSeconds: pts.audioFirst,
-                audioLastPTSSeconds: pts.audioLast
+                audioLastPTSSeconds: pts.audioLast,
+                videoLastContentEndSeconds: contentEnds.video,
+                audioLastContentEndSeconds: contentEnds.audio
             )
         )
     }
@@ -2029,10 +2100,14 @@ enum BurnedSubtitleVideoExportRenderer {
                             return
                         }
                         let audioCopyStartedAt = ProcessInfo.processInfo.systemUptime
+                        let audioPresentationDuration = CMSampleBufferGetDuration(sample)
                         ptsRecorder.recordAudio(
                             FrameTimeQuantizer.seconds(
                                 from: CMSampleBufferGetPresentationTimeStamp(sample)
-                            )
+                            ),
+                            duration: audioPresentationDuration.isValid
+                                ? FrameTimeQuantizer.seconds(from: audioPresentationDuration)
+                                : 0
                         )
                         guard input.append(sample) else {
                             reader.cancelReading()

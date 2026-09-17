@@ -59,19 +59,40 @@ extension ContentViewModel {
         return entries.joined(separator: ",")
     }
 
-    /// Encoded A/V alignment: how far the last appended audio sample sits from
-    /// the last appended video frame on the shared composition timeline. A
-    /// non-zero value that grows with timeline length is the drift signal the
-    /// preview (AVPlayer) cannot show.
-    private static func avEndGapSeconds(
-        videoLast: Double?,
-        audioLast: Double?
+    /// Encoded A/V alignment: how far the audio content stops from where the
+    /// video content stops, on the shared composition timeline. A non-zero
+    /// value that grows with timeline length is the drift signal the preview
+    /// (AVPlayer) cannot show.
+    ///
+    /// Both arguments must be **content ends** (last presentation timestamp +
+    /// that sample's duration), never bare last PTS. The last audio buffer can
+    /// be an order of magnitude longer than a video frame — 160 ms was measured
+    /// on a 48 kHz AAC re-encode, against a 16.68 ms frame at 60000/1001 — so
+    /// `audioLastPTS - videoLastPTS` reports a large negative gap even when the
+    /// two streams are identical in content. Build 218's device log shows
+    /// exactly that artifact: `-113.7 ms` at a drift the controlled experiment
+    /// puts under a millisecond.
+    static func avEndGapSeconds(
+        videoEnd: Double?,
+        audioEnd: Double?
     ) -> Double {
-        guard let videoLast, let audioLast,
-              videoLast.isFinite, audioLast.isFinite else {
+        guard let videoEnd, let audioEnd,
+              videoEnd.isFinite, audioEnd.isFinite else {
             return -1
         }
-        return audioLast - videoLast
+        return audioEnd - videoEnd
+    }
+
+    /// The same gap expressed as a rate, so a device log can be read without
+    /// knowing the export length. Positive means audio behind.
+    static func avDriftMillisecondsPerSecond(
+        gapSeconds: Double,
+        durationSeconds: Double
+    ) -> Double {
+        guard gapSeconds.isFinite, durationSeconds.isFinite, durationSeconds > 0 else {
+            return -1
+        }
+        return (gapSeconds / durationSeconds) * 1000
     }
 
     /// Wall-clock span each stream actually covered, and how far they disagree.
@@ -774,9 +795,22 @@ extension ContentViewModel {
                                 "video_last_pts_seconds": .double(exportResult.1.videoLastPTSSeconds ?? -1),
                                 "audio_first_pts_seconds": .double(exportResult.1.audioFirstPTSSeconds ?? -1),
                                 "audio_last_pts_seconds": .double(exportResult.1.audioLastPTSSeconds ?? -1),
+                                "video_last_content_end_seconds": .double(
+                                    exportResult.1.videoLastContentEndSeconds ?? -1
+                                ),
+                                "audio_last_content_end_seconds": .double(
+                                    exportResult.1.audioLastContentEndSeconds ?? -1
+                                ),
                                 "av_end_gap_seconds": .double(Self.avEndGapSeconds(
-                                    videoLast: exportResult.1.videoLastPTSSeconds,
-                                    audioLast: exportResult.1.audioLastPTSSeconds
+                                    videoEnd: exportResult.1.videoLastContentEndSeconds,
+                                    audioEnd: exportResult.1.audioLastContentEndSeconds
+                                )),
+                                "av_drift_ms_per_second": .double(Self.avDriftMillisecondsPerSecond(
+                                    gapSeconds: Self.avEndGapSeconds(
+                                        videoEnd: exportResult.1.videoLastContentEndSeconds,
+                                        audioEnd: exportResult.1.audioLastContentEndSeconds
+                                    ),
+                                    durationSeconds: exportResult.1.videoLastContentEndSeconds ?? -1
                                 )),
                                 "video_span_seconds": .double(avSpan.video),
                                 "audio_span_seconds": .double(avSpan.audio),
