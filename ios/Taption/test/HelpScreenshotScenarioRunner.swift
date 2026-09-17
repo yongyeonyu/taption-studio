@@ -126,6 +126,62 @@ extension ContentViewModel {
         logAutomation("help_screenshot_scenario_ready", fields: fields)
 
         guard publishesMarker else { return }
+        publishMarkerWhenReady(for: scenario, attempt: 0)
+    }
+
+    /// Publish the marker only after the target screen has actually rendered.
+    /// For `.editor` / `.editorPopup` / `.settings` this means waiting for the
+    /// async metadata load that `preloadLocalFixturesIfNeeded()` kicks off.
+    /// Without this poll the marker is stamped while the timeline is still
+    /// blank and XCUITest captures a near-uniform frame (DEX-176 / MGR-036).
+    private func publishMarkerWhenReady(
+        for scenario: HelpScreenshotScenario,
+        attempt: Int
+    ) {
+        let maxAttempts = 40
+        let pollInterval: TimeInterval = 0.25
+
+        let isReady: Bool
+        switch scenario.targetScreen {
+        case .homeMenu:
+            isReady = true
+        case .editor, .editorPopup, .settings, .helpScreen:
+            // Video metadata must have landed (totalFrames > 0). This is the
+            // earliest signal that the timeline band has real data to render.
+            // `.helpScreen` is grouped here because a forced-Help presentation
+            // also needs the underlying editor to be ready for a faithful
+            // screenshot of the Help overlay state.
+            isReady = player != nil && videoState.totalFrames > 0
+        }
+
+        guard isReady else {
+            guard attempt < maxAttempts else {
+                logAutomation(
+                    "help_screenshot_scenario_timeout",
+                    fields: [
+                        "image_name": .string(scenario.imageName),
+                        "target_screen": .string(scenario.targetScreen.rawValue),
+                        "crop_region": .string(scenario.cropRegion.rawValue),
+                        "reason": .string("editor_not_ready"),
+                        "attempt": .int(attempt),
+                        "has_player": .bool(player != nil),
+                        "total_frames": .int(videoState.totalFrames),
+                        "status": .string("marker_published_anyway")
+                    ]
+                )
+                postHelpScreenshotMarker(scenario: scenario)
+                return
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + pollInterval) { [weak self] in
+                self?.publishMarkerWhenReady(for: scenario, attempt: attempt + 1)
+            }
+            return
+        }
+
+        postHelpScreenshotMarker(scenario: scenario)
+    }
+
+    private func postHelpScreenshotMarker(scenario: HelpScreenshotScenario) {
         NotificationCenter.default.post(
             name: .helpScreenshotScenarioReady,
             object: nil,

@@ -165,6 +165,14 @@ struct ContentView: View {
         ProcessInfo.processInfo.environment["AISS_FORCE_HELP_SCREEN"] == "1"
     }
 
+    /// Skip the launch splash when a Help-screenshot scenario is driving the
+    /// app. The runner publishes the marker from `onAppear()`; if the splash is
+    /// still overlaid, XCUITest captures the animation frame instead of the
+    /// intended target screen. See DEX-176 / MGR-036.
+    private var isHelpScreenshotCaptureRequested: Bool {
+        ProcessInfo.processInfo.environment["TAPTION_HELP_SHOT"] != nil
+    }
+
     /// The language the Help UI (and the rest of the app chrome) is READ in.
     ///
     /// Owner 2026-09-17 ([S3]): this MUST come from the DEVICE language, not
@@ -213,7 +221,10 @@ struct ContentView: View {
         // LumaFusion-style launch splash (owner): capsule bars assemble the
         // logo, then "Taption Studio". Skipped in previews/UI-test preview
         // mode so snapshots and automation are never blocked by an animation.
-        if !model.previewMode, !isLaunchSplashComplete {
+        // Also skipped during Help-screenshot capture: the marker is published
+        // from onAppear() and must not be consumed while the splash is still
+        // overlaid (DEX-176 / MGR-036).
+        if !model.previewMode, !isLaunchSplashComplete, !isHelpScreenshotCaptureRequested {
             TaptionLaunchSplashView {
                 isLaunchSplashComplete = true
             }
