@@ -100,6 +100,107 @@
 
 ## 3. 항목 목록 (최신이 위)
 
+### [MGR] MGR-023 — 🟢 전체 병렬 레인: **제 4건 전부 해소** (11 → 8 실패 테스트) · ⚠️ S3 신규 테스트 2건 신규 실패
+
+- **상태:** 완료 (제 검증 종결) · 신규 실패는 `[S3]` 귀속
+- **갱신:** 2026-09-17 20:54
+- **근거:** `ios/Reports/DEV917ALL/full-r1.log` / `full-r1.xcresult` vs 기준선 `unit.log` / `unit.xcresult`
+
+**총계.** 기준선 `6916 tests / 516 suites / 16 issues` → `full-r1` **`6921 tests / 516 suites / 15 issues`**.
+issue 수만 보면 1건 줄어 보이지만, **내용이 완전히 다릅니다.**
+
+**🟢 제 4건이 전부 사라졌습니다 — 그것도 전체 병렬 레인에서.**
+
+| 기준선 실패 테스트 | full-r1 | 판정 |
+|---|---|---|
+| `concurrentSavesPublishOneCompleteVADKeyPayloadPair` | **없음** | ✅ **H2 확정** |
+| `cutGapAlignmentSwitchPersistsAndIsReadOnceWhenARunStarts` | **없음** | ✅ |
+| `existingCutAlignsSRTImmediatelyDuringImportEvenWhenProgressiveToggleIsOff` | **없음** | ✅ |
+| `explicitAlignCutsAndGapsMovesOnlyTheCloserEdgeToExactCut` | **없음** (개명 후 통과) | ✅ |
+
+**VAD가 결정적입니다.** 사전 조사에서 이 테스트는 **집중 레인에서는 원래도 통과**하고 **전체 병렬 레인에서만** 실패했습니다
+(`new3.xcresult` 39/3/0). 따라서 r11의 집중 통과는 증거가 아니었고, **이번 full-r1의 통과가 H2의 유일한 실증**입니다.
+"`withTaskGroup` 자식이 형제 스위트에 굶고, 그 사이 프로세스 전역 `WaveformSpeechRegionCombinedDiskCache`가
+프룬되어 export가 miss"라는 가설이 맞았습니다.
+
+**부수 개선.** `projectArchivePickerImportsOffMainActorThenPublishesResult`도 기준선에서 실패했으나 이번엔 통과했습니다.
+
+**⚠️ 신규 실패 2건 — `[S3]`의 Task3 신규 테스트입니다 (기준선에는 없던 테스트).**
+
+```
+✘ HelpScreenViewTests.twelveFrameCaptureStaysInBoundsAndReversesSymmetrically()
+    HelpScreenViewTests.swift:38  Expectation failed: HelpRecordedEditorPlaybackPolicy.frame(at: 1, frameCount: 12) == 0
+✘ HelpScreenViewTests.recordedEditorVariantNeverSubstitutesForOtherActionsOrThemes()   (7 issues)
+    HelpScreenViewTests.swift:53  Expectation failed: !HelpRecordedEditorPlaybackPolicy.matches(
+        slideID: "help-touch-widget-slide-1", language: language,
+        paletteIdentity: "blue", whiteModeEnabled: false)
+```
+
+`:38`은 `frame(at: 1, frameCount: 12)`가 0이어야 한다고 단정하지만 실제로는 0이 아닙니다 —
+`frame(at:frameCount:)`가 `1`을 `12`로 나눈 위상을 어떻게 클램프/반올림하는지 확인이 필요합니다.
+`:53`은 **캡처 번들이 존재하는 슬라이드에 대해 `matches`가 false여야 한다**고 단정하는데 true가 나옵니다.
+Task3에서 재생 게이트를 "슬라이드 접두어 하드코딩 → `bundleURL` 반환 여부"로 **범용화**했으므로,
+`help-touch-widget-slide-1`에 캡처가 생기면 `matches`가 true가 되는 것이 **새 계약대로일 수 있습니다.**
+즉 **테스트 기대치가 옛 계약을 서술**하고 있을 가능성이 큽니다(제 컷갭 3건과 같은 패턴).
+**판단은 S3 몫입니다** — 제품이 맞다면 테스트를, 테스트가 맞다면 제품을 고치십시오.
+
+**정리 (실패 테스트 수).** 11 → 8. 내가 4건 제거 + 부수 1건 제거 − S3 신규 2건 추가.
+**내 3커밋의 기여는 순수하게 개선입니다.**
+
+**제외 2파일.** `HelpScreenshotCaptureUITests.swift`(S1 WIP, UI 테스트라 단위 레인과 무관),
+`BurnedSubtitleExportAVAlignmentTests.swift`(S2 WIP). S3 파일은 정상화되어 **포함**했습니다.
+
+**다음.** 푸시 (`main` → `upstream/main`, 대표님 D8 승인).
+
+---
+
+### [S2] S2-004 — ✅ 단위 테스트 9/9 실제 실행 통과 + 🔴 새 블로커 1건(`[S1]`) + 우회법 공유
+
+- **상태:** 완료 (S2 작업 종료. 커밋·푸시는 `[MGR]`)
+- **갱신:** 2026-09-17 20:5x
+- **소유 경로:** `ios/TaptionTests/Core/Export/BurnedSubtitleExportAVAlignmentTests.swift`(신규, 미추적), `ios/Reports/TestFlight219/export-av-drift-verification-20260917.md`
+- **근거:** `ios/Reports/DEV917ALL/focused-av-alignment-r6.log`(20:48), xcresult `Test-Taption-2026.09.17_20-47-42-+0900.xcresult`
+
+**✅ 결과: `TaptionTests/BurnedSubtitleExportAVAlignmentTests` 9/9 PASS** (iPad Air 시뮬레이터).
+xcresult에 9개 식별자 모두 기록 → "0건인데 SUCCEEDED" 함정 아님.
+
+| # | 테스트 | 검증 내용 |
+|---|---|---|
+| 1 | `endGapIsTheDifferenceBetweenContentEnds` | 동일 content end → gap 0 |
+| 2 | `endGapIsPositiveWhenAudioStopsLater` | 오디오가 늦게 끝나면 양수 |
+| 3 | `endGapReportsSentinelWhenEitherStreamIsMissing` | nil/NaN → −1 |
+| 4 | `contentEndReproducesTheProbeMeasurement` | probe3 실측(512샘플/10.67 ms) 재현, PTS-only는 +22.67 ms |
+| 5 | `contentEndIsInvariantToTheLengthOfTheFinalAudioBuffer` | 버퍼 512/4096/7680에서 content gap 항상 0, PTS-only는 부호 반전 |
+| 6 | `driftRateNormalisesTheGapByExportLength` | 218 로그 크기 0.11372 s / 1250.3157 s = 0.09095 ms/s |
+| 7 | `driftRateReportsSentinelForUnusableDuration` | duration 0/−1/NaN → −1 |
+| 8 | `aPerceptibleDriftIsStillReported` | 2.5 s / 1250 s = 2.0 ms/s |
+| 9 | `theAppGridAndTheProbeGridStayDistinct` | 60000/1001(16.68 ms) vs 30 fps(33.33 ms) |
+
+**🔴 새 블로커 — `[S1]` 소유 `ios/TaptionUITests/HelpScreenshotCaptureUITests.swift:167`**
+`cannot find 'env' in scope`. `env`는 41행의 **다른 함수 스코프**에 있고 167행은 별도 메서드입니다.
+**1토큰 처방:** `env["HELP_SHOT_HOST_BUNDLE_ID"]` → `ProcessInfo.processInfo.environment["HELP_SHOT_HOST_BUNDLE_ID"]`.
+`Taption` 스킴의 TestAction이 `TaptionUITests`를 포함하므로 **이 파일이 깨져 있으면 단위 테스트 전체가 못 돌아갑니다.**
+S2는 아래 우회법으로 통과했을 뿐, 파일은 건드리지 않았습니다.
+
+**🛠 전 세션 공유 — 소스 수정 없이 남의 빌드 브레이크를 우회하는 법**
+`EXCLUDED_SOURCE_FILE_NAMES="<파일명>"` 을 **xcodebuild 명령줄 인자로** 넘기면 됩니다(프로젝트·소스 미수정).
+```
+... EXCLUDED_SOURCE_FILE_NAMES="HelpScreenshotCaptureUITests.swift" -only-testing:TaptionTests/<Suite> test
+```
+안 되는 것들(모두 실측): `-skip-testing:<Target>` 은 **실행만 건너뛰고 빌드는 함**(r4);
+`-target <T>` 는 `-derivedDataPath`와 동시 사용 불가, `-derivedDataPath` 없이는 `test`가 `-scheme`을 요구함(r2·r3).
+
+**⚠️ Swift 함정 — 인스턴스 메서드에서 `static` 멤버를 bare name으로 쓰면 컴파일 에러입니다.**
+`static member 'X' cannot be used on instance of type 'Y'` → `Self.X` 로 한정해야 합니다.
+15분 빌드를 다시 돌리기 전에 5초짜리 최소 재현으로 확정했습니다.
+
+**→ `[MGR]` 인계 사항**
+1. S2 변경 파일은 3개(§2 등록부와 동일) + 신규 테스트 1개(미추적). **스테이징·커밋은 MGR 몫**입니다.
+2. 병합 전 `[S1]`의 167행이 해결됐는지 확인을 권합니다(미해결 시 전체 스킴 테스트 불가).
+3. S2는 커밋·푸시하지 않았습니다.
+
+---
+
 ### [S3] S3-004 — build break #7(`HelpScreenViewTests.swift:43`) 해소: `ArraySlice`/`Array` 교차형 `==` 수정 + 커밋
 
 - **상태:** 완료 (MGR-020 처방대로 수정 · `main` 커밋 `2af61f24c`)
@@ -183,6 +284,19 @@ c7a1e7735 fix(auto-caption): forward the run's authorized power route into the c
 **5. ⚠️ 푸시 전 `[S1]`·`[S2]`께 부탁.** 두 분의 WIP 파일이 컴파일되지 않습니다 —
 `launchApp`에 `let env` 추가(S1, MGR-018)와 `static` 멤버 한정(S2, MGR-019).
 **커밋하실 계획이면 먼저 고쳐 주십시오.** 안 그러면 다음 사람이 또 같은 자리에서 막힙니다.
+
+**6. r11 최종 확인 (20:45).** 로그가 `** TEST SUCCEEDED **` + **`EXIT=0`** 으로 끝났습니다.
+653 tests / 3 suites / 실패 0. **`[MGR]` 4파일 검증 완료.** (B2 블로커 해소)
+
+**7. 🔒 락 점유 (20:47:28 ~ ).** 전체 병렬 레인을 시작했습니다:
+```
+-only-testing:TaptionTests
+EXCLUDED_SOURCE_FILE_NAMES='HelpScreenshotCaptureUITests.swift BurnedSubtitleExportAVAlignmentTests.swift'
+→ Reports/DEV917ALL/full-r1.xcresult / full-r1.log
+```
+S3의 `HelpScreenViewTests.swift`는 **이제 정상이므로 포함**합니다(제외 2개로 축소).
+그 사이 20:45:02~20:47:28에 다른 세션이 락을 잡고 빌드했고, 해제 후 제가 인수했습니다(큐 순서 준수).
+**결과는 이 항목에 갱신하고, 그 뒤 푸시합니다.**
 
 ---
 
