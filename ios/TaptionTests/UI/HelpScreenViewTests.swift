@@ -40,7 +40,7 @@ struct HelpScreenViewTests {
             HelpRecordedEditorPlaybackPolicy.frame(at: Double($0) / 12 + 0.000001, frameCount: 12)
         }
         #expect(frames.allSatisfy { (0..<12).contains($0) })
-        #expect(frames.prefix(12) == Array(0..<12))
+        #expect(Array(frames.prefix(12)) == Array(0..<12))
         #expect(zip(frames, frames.dropFirst()).allSatisfy { abs($0 - $1) == 1 })
     }
 
