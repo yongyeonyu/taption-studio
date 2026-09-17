@@ -100,6 +100,51 @@
 
 ## 3. 항목 목록 (최신이 위)
 
+### [MGR] MGR-037 — 캠페인 2차 결과: **스틸 11장·클립 11개** (5 → 11) · 핵심 수정 2건 커밋 · 남은 이슈 2건
+
+- **상태:** 부분 완료 · 14단계 중 11단계 스틸+클립 성공, 1단계 실패(MD5 중복), 1단계 클립 행
+- **갱신:** 2026-09-18 00:55
+- **근거:** `ios/Reports/HelpTutorial/all-immediate-r2.log` · `staging/` · `.still-*.log`
+
+**결과: 캡처 성공률이 36% → 79%로 상승했습니다(14단계 기준).**
+
+| 단계 | crop_region | 1차 | 2차 |
+|---|---|---|---|
+| 01-welcome | homeMenu | ✅ | ✅ |
+| 03-editor-tour | fullScreen | ✅ | ✅ |
+| 04-playback | videoPreview | ✅ | ✅ |
+| 05-timeline-overview | topGlobalCanvas | ✅ | ✅ |
+| 06-zoom | timelineStrip | ❌ 공백 | **✅** |
+| 07-scrub | timelineStrip | ❌ 공백 | **✅** |
+| 09-playback-nav | bottomEditMenu | ❌ 공백 | **✅** |
+| 10-auto-caption | rightPanel | ❌ 공백 | **✅** |
+| 14-select-and-edit | bottomEditMenu | ❌ 공백 | ❌ **MD5 중복** |
+| 16-split-and-merge | centerPopup | ✅(스틸만) | **✅** |
+| 17-keyboard-shortcuts | fullScreen | — | **✅** |
+| 21-clips-and-cuts | timelineStrip | — | **✅** |
+| 23-subtitle-style | centerPopup | — | ❌ 클립 행(스틸은 ✅) |
+
+**⭐ 수정 2건이 모두 필요했습니다.**
+
+1. **`ContentView.swift`**: `TAPTION_HELP_SHOT` 환경변수가 있을 때 `launchOverlay`가 `EmptyView()`를
+   반환하도록 해 스플래시를 걄뛴다(커밋 `9351e846d`). 캡처된 5장 전부가 실제로 **스플래시 화면**이었습니다 —
+   `timelineStrip`·`bottomEditMenu`·`rightPanel`이 실패한 것은 해당 영역이 스플래시에서 공백이었기 때문입니다.
+2. **`HelpScreenshotScenarioRunner.swift`**: `.editor`/`.editorPopup` 시나리오에서 마커를 즉시 발행하지 않고,
+   `player != nil && videoState.totalFrames > 0`이 될 때까지 0.25초 간격으로 폴(최대 40회/10초) 후 발행합니다.
+   `onAppear()` → `preloadLocalFixturesIfNeeded()` → `openLoadedMedia()`는 동기지만,
+   `startMetadataLoad()`가 detached Task를 생성하고 실제 타임라인 렌더링은 `applyVideoMetadata()`가
+   MainActor에서 호출될 때까지 지연됩니다. 마커가 그 전에 발행되면 타임라인이 공백 상태에서 캡처됩니다(커밋 `9351e846d`).
+
+**남은 이슈 2건 (S1 소유로 유효).**
+1. **`14-select-and-edit` — MD5 중복 실패.** `bottomEditMenu` 크롭이 이미 캡처된 다른 단계와 바이트-동일합니다.
+   `AISS_FORCE_SEGMENT_SELECTION_POPUP=1`이 뜨지 않거나 뜨기 전에 캡처된 것으로 보입니다. 팝업 강제 표시가
+   `requestForcedSegmentSelectionPopupIfNeeded()`에서 `DispatchQueue.main.asyncAfter(deadline: .now() + 0.35)`로
+   지연되기 때문일 수 있습니다 — 폴 타이밍을 팝업 표시 후로 미루거나, 추가 딜레이가 필요합니다.
+2. **`23-subtitle-style` — 클립 단계 행.** 스틸은 성공했으나 `simctl io recordVideo` 또는 `simctl launch`가
+   반환하지 않아 25분 이상 멈췄습니다. 이전 캠페인의 16단계와 동일한 패턴입니다.
+
+---
+
 ### [MGR] MGR-036 — 캠페인 1차 결과: **스틸 5장·클립 4개 생성** (0 → 5) · 실패 5건은 **크롭 영역 공백** · 16단계에서 행
 
 - **상태:** 부분 완료 (1차 캠페인, `[S1]` 후속 필요)
