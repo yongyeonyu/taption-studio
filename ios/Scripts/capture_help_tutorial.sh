@@ -171,11 +171,13 @@ capture_step() {
       TEST_RUNNER_HELP_SHOT_HOST_BUNDLE_ID="$HOST_BUNDLE_ID" \
       xcodebuild -project "$PROJECT_PATH" -scheme "$STILL_SCHEME" \
       -destination "platform=iOS Simulator,id=$DEVICE_ID" \
-      "${derived_args[@]}" \
+      ${derived_args[@]+"${derived_args[@]}"} \
       -skipPackagePluginValidation -skipMacroValidation \
       -only-testing:"$UITEST_TARGET/$UITEST_CLASS/$UITEST_METHOD" \
-      test-without-building >/dev/null 2>&1; then
+      test-without-building >"$OUTPUT_DIR/.still-$step.log" 2>&1; then
     echo "    still: FAILED (marker not reached) — step left uncaptured"
+    echo "    xcodebuild log: $OUTPUT_DIR/.still-$step.log (last 20 lines)"
+    tail -20 "$OUTPUT_DIR/.still-$step.log" 2>/dev/null | sed 's/^/      /'
     return 1
   fi
 
@@ -186,7 +188,7 @@ capture_step() {
   rm -f "$mp4"
   xcrun simctl io "$DEVICE_ID" recordVideo --force "$mp4" &
   local recorder=$!
-  env "${env_args[@]}" xcrun simctl launch --terminate-running-process \
+  env ${env_args[@]+"${env_args[@]}"} xcrun simctl launch --terminate-running-process \
       "$DEVICE_ID" "$BUNDLE_ID" >/dev/null
   sleep "$seconds"
   kill -INT "$recorder" 2>/dev/null || true
