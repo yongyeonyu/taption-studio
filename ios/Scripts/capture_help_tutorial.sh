@@ -182,6 +182,11 @@ capture_step() {
   fi
 
   # 2. Timed clip of the same forced state.
+  # The still phase launches the test host (Taption Tests.app) because the
+  # force-state seams live there. The clip phase must use the same host or
+  # the forced state (TAPTION_HELP_SHOT + AISS_FORCE_*) is never applied
+  # and the recording captures the wrong screen (or hangs because nothing
+  # drives the app into a deterministic state).
   local seconds
   seconds="$("$PY" "$REGISTRY_PY" record-seconds "$step")"
   local mp4="$OUTPUT_DIR/$step.mp4"
@@ -189,7 +194,7 @@ capture_step() {
   xcrun simctl io "$DEVICE_ID" recordVideo --force "$mp4" &
   local recorder=$!
   env ${env_args[@]+"${env_args[@]}"} xcrun simctl launch --terminate-running-process \
-      "$DEVICE_ID" "$BUNDLE_ID" >/dev/null
+      "$DEVICE_ID" "$HOST_BUNDLE_ID" >/dev/null
   sleep "$seconds"
   kill -INT "$recorder" 2>/dev/null || true
   wait "$recorder" 2>/dev/null || true

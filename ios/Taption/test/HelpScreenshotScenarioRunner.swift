@@ -178,6 +178,25 @@ extension ContentViewModel {
             return
         }
 
+        // Extra settle time for popup-forcing scenarios: the forced popup
+        // is dispatched with asyncAfter(0.35) (see requestForced*PopupIfNeeded)
+        // so we need to wait past that before the marker is consumed, or the
+        // capture will show the same pixels as a non-popup step and fail the
+        // md5 duplicate guard (observed on 14-select-and-edit vs 09-playback-nav).
+        let hasPopupForce = scenario.launchEnvironment.keys.contains { key in
+            key.hasPrefix("AISS_FORCE_") && (
+                key.hasSuffix("_POPUP") ||
+                key == "AISS_FORCE_VOICE_SPEECH_PANEL" ||
+                key == "AISS_FORCE_EDITOR_SETTINGS_POPUP"
+            )
+        }
+        if hasPopupForce {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+                self?.postHelpScreenshotMarker(scenario: scenario)
+            }
+            return
+        }
+
         postHelpScreenshotMarker(scenario: scenario)
     }
 
