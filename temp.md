@@ -20,8 +20,31 @@ git ls-files --others --exclude-standard         # untracked (미커밋 작업·
 
 - 리모트: `upstream` = `https://github.com/yongyeonyu/taption-studio.git`.
 - **날짜가 지난 인계 라벨·버전·SHA를 현재 사실로 쓰지 않는다.** 항상 위 명령으로 다시 읽는다.
-- 기준값은 매 세션 재확인한다 (아래는 2026-09-17 01:4x 실측이며 이후 변할 수 있음):
-  브랜치 `fix/export-progress-heartbeat`, HEAD `868af8052`, upstream 동기, 워킹트리 클린.
+- 기준값은 매 세션 재확인한다 (아래는 2026-09-17 08:5x 실측이며 이후 변할 수 있음):
+  **브랜치 `main`, HEAD `d01997fa2`, upstream 동기, 워킹트리 클린.**
+  `fix/export-progress-heartbeat`는 대표님 승인으로 `main`에 병합·푸시 완료(병합 커밋 `d01997fa2`).
+  이후 단계는 `main`에 직접 커밋·푸시한다.
+
+#### 기기 테스트 인프라 사실 (2026-09-17 실측, 문서와 다름)
+- 실기기 XCUITest 스킴은 **`TaptionPhysicalUITests`**(호스트 앱 `Taption Tests.app`).
+  단위 테스트는 스킴 **`Taption`**. `Taption Tests.xcscheme`은 `<Testables>`가 비어 있어
+  **0건 실행인데 SUCCEEDED**로 나온다.
+- `TaptionTests`는 `TEST_HOST`/`BUNDLE_LOADER`가 `Taption.app`으로 설정돼 **기기 실행 가능**.
+  Swift Testing 78 `@Suite`(약 7113 `@Test`) + `XCTestCase` 38개.
+- **기기 적대 스위트 판정기**: `ios/Scripts/lib/device_suite_manifest.py --report-dir <dir>`.
+  `#filePath`·`currentDirectoryPath`·`repositoryRoot`·`sourceFile`·`Bundle.main.bundlePath`를
+  읽는 파일은 기기에서 절대 통과 불가 → allowlist(88)/quarantine(1)/excluded(27)로 분리.
+  합 116 = 78 + 38로 정확히 일치. 시뮬레이터에서는 세 목록을 모두 합쳐 돌린다.
+- **xcodebuild exit 65 = "테스트 실패"이지 "빌드 실패"가 아니다.** 판정은 반드시
+  `xcrun xcresulttool get test-results tests --path <.xcresult>`로 실행 건수를 확인한다.
+- 이전 실패가 남긴 `.xcresult`가 있으면 xcodebuild가 **exit 64로 즉시 종료**(아무것도 안 함) → 매 실행 전 삭제.
+- `OTHER_SWIFT_FLAGS`의 `$(inherited)`는 **작은따옴표**로 넘긴다(큰따옴표면 셸이 명령 치환).
+- 전역 DerivedData를 지우면 SwiftPM이 패키지를 재해석해야 하고, 그 과정의 쓰기가 샌드박스에 막혀
+  exit 74로 실패한다. 기본 파생데이터 경로가 오염되면(죽은 `*.lock` 58개 등) 그 폴더를 지우고
+  **명시적 `-derivedDataPath`** 로 빌드하면 통한다.
+- 시뮬레이터 전 스위트 기준선(2026-09-17): **116스위트 전부 실행 / 리프 테스트 1956건 /
+  통과 1950 / 실패 5 / 스킵 1**. 실패 5건은 전부 기존 기준선(ContentViewModelTests 컷 정렬 3건,
+  MenuStyleConsistencyTests 소스 스캔, MainActor 타이밍 프로브) → 신규 회귀 0건.
 
 ### 2. 활성 항목 판별
 
@@ -85,6 +108,16 @@ cd "/Users/u_mo_c/Documents/taption studio/ios" && xcodebuild -project taption.x
   실제 UI 스크린샷과 예시 영상을 캡처해 스테이징에 생성하고, 검수 후 `Assets.xcassets`의
   `help_tutorial_NN_*` imageset과 `HelpTutorialClips.bundle`로 승격한다.
   나머지 13단계는 강제 상태 seam이 없어 follow-up으로 남기며 **placeholder로 대체하지 않는다**.
+  - **진행(2026-09-17)**: **클립 15/15 실제 생성 완료** — `ios/Reports/DEV917P3/staging/*.mp4`
+    (앱을 각 단계 강제 상태로 띄워 `simctl io recordVideo`로 녹화한 실제 UI 영상).
+  - **스틸 0장 — 원인 2건 확정**:
+    1. **스크립트 버그(수정·커밋 `6143e1a3c`)**: `xcodebuild test`는 `TEST_RUNNER_` 접두어 환경변수만
+       테스트 러너 프로세스에 전달한다. `capture_help_tutorial.sh`가 이 계약을 빠뜨려
+       `HelpScreenshotCaptureUITests`가 skip → exit 0 → **15단계 전부 거짓 성공**이었다.
+       기존 `capture_help_screenshots.sh`는 정상적으로 export하고 있었다.
+    2. 수정 후에도 `still: FAILED (marker not reached)` — 앱 쪽 `HelpScreenshotScenarioRunner`에
+       **튜토리얼 단계용 마커 seam이 없다**. 위 13단계 follow-up과 같은 갭이며, 스크립트가 아니라
+       **앱 작업**이다. 스크립트는 이제 정확히 fail-closed로 실패를 보고한다.
   원인: 단계별 실제 UI 자산이 한 장도 없고, 기존 예시 영상은 터치위젯 슬라이드 1개의
   `HelpNatureBlue*.bundle` 프레임 시퀀스뿐이다. 해결안: 시나리오별 런치 플래그로 실제 에디터를
   해당 단계 상태로 진입시켜 스크린샷(마커 게이트·fail-closed)과 화면 녹화(`simctl io recordVideo`)를 생성한다.
@@ -93,7 +126,11 @@ cd "/Users/u_mo_c/Documents/taption studio/ios" && xcodebuild -project taption.x
   `ios/Scripts/capture_help_tutorial.sh`. 실기기·언어·테마 일치 검증은 `test.md` 소유다.
 
 - `RFR913A008` — **해결 완료(2026-09-16)**. 도움말 카탈로그 계약과 테스트를 대조해 topic 순서/수, slide asset prefix 및 lowercase snake case를 정비하고 생성 리소스를 재생성했다. 현재 기준은 아래 2026-09-16 점검 섹션을 따른다.
-- `RFR913A009` — 프로세스 강제종료 시 FCPXML/sidecar 다중 파일 세대의 원자성이 보장되지 않는 구조를 검토했다. 기존 형식을 보존하는 복구 journal 또는 세대 저장/reader 계약 설계가 필요하며 완료로 처리하지 않는다.
+- `RFR913A009` — **해결 완료(2026-09-17 확인)**. `main` 커밋 `6e7913526 "Recover a project save that was killed mid-generation"`로
+  구현돼 있었다. 9개 파일 시퀀스 저장에 대해 `<name>.assets/.save-journal` write-ahead journal을 두고,
+  첫 정식 바이트 이전에 이전 세대를 복사하고 `intent.json`을 발행하며, 마지막 정식 바이트와 스피커 아바타
+  설치 이후에만 `committed.json`을 발행한다. 다음 열기는 커밋 마커가 있고 manifest가 검증되면 새 세대를
+  유지하고, 아니면 이전 세대를 바이트 단위로 복원한다. 이 항목은 더 이상 미완료가 아니다.
 
 - `TMP908P001` — producer·새 자막 편집 매핑과 destination frame-map 발행은 구현 및 집중 검증을 완료했다(`ios/Reports/TMP908P001-reorder-r3.xcresult`, `TMP908P001-coordinator-r4.xcresult`, `TMP908P001-content-r5.xcresult`). 남은 범위는 전체 retained waveform/audio producer 연결, Mac 별도 복구본, 도움말 변형, kernel 양보·thermal, 실기기 검증이며 미확인 항목은 완료로 처리하지 않는다.
 
@@ -116,6 +153,14 @@ cd "/Users/u_mo_c/Documents/taption studio/ios" && xcodebuild -project taption.x
   - **남은 항목 (대표님 검증 + 실자산 측정)** — 구현만으로 완료 처리하지 않음:
     1. **대표님 기기 검증 대기**: 설치된 빌드에서 215와 동일 프로젝트(133 clips)를 내보내 A/V 싱크가 맞는지 육안 확인.
        결과는 대표님이 알려주시면 기록.
+       - **2026-09-17 블로커**: iPad 저장 공간 부족으로 기기 설치가 불가하다.
+         필요 976,749,548 B / 가용 620,679,824 B(여유 64 MB + 정리가능 555 MB) → **약 356 MB 부족**.
+         빌드는 성공(`Debug-iphoneos/Taption.app` 938 MB)했고 설치에서 실패한다.
+         표면 오류 `IXRemoteErrorDomain 7 / CoreDeviceError 3002 "Failed to stream the app asset
+         from remote device"`는 **연결·신뢰 문제가 아니라 저장 공간 부족**에서도 동일하게 나온다 → 오진 주의.
+         기기 잠금은 원인이 아니다(두 기기 모두 `passcodeRequired: false`, `unlockedSinceBoot: true`).
+         iPad 재부팅만으로 정리가능 555 MB가 여유로 바뀌어 해결될 수 있다.
+         근거: `ios/Reports/DEV917P1/device-run-summary.md`.
     2. **실자산 재인코딩 경로 선택 확인**: export 로그의 `source_audio_preservation_policy`가 스케일된 컴포지션에서
        `reencode_edited_audio_aac`로 바뀌는지, `audio_copy=28.71 ms`(패스스루 특징)가 사라지는지 확인.
        패스스루일 때는 수십 초 걸려야 할 AAC 재인코딩이 28ms면 안 됨.
