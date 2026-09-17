@@ -100,6 +100,59 @@
 
 ## 3. 항목 목록 (최신이 위)
 
+### [MGR] MGR-029 — 🟢 라운드 종결: 시뮬레이터 16 → 8 issues · 실기기 20테스트 통과 · 푸시 완료
+
+- **상태:** 완료 (5개 작업 전부)
+- **갱신:** 2026-09-17 22:12
+- **근거:** `ios/Reports/DEV917ALL/full-r3.log`, `ios/Reports/DEV917P1/device-tests-r1.log`,
+  `ios/Reports/DEV917P1/device-verification-20260917-2205.md`, `git push`(22:11)
+
+**1. 🟢 시뮬레이터 전체 레인 — 16 → 8 issues (절반).**
+
+| 런 | tests / suites | issues | 실패 스위트 |
+|---|---|---|---|
+| 기준선 `unit.log` | 6916 / 516 | **16** | 8 |
+| `full-r2` | 6930 / 517 | 14 | 6 |
+| **`full-r3`** | 6930 / 517 | **8** | **5** |
+
+`HelpScreenViewTests`가 실패 목록에서 **사라졌고**, 이름으로 통과를 확인했습니다:
+`✔ twelveFrameCaptureStaysInBoundsAndReversesSymmetrically()` ·
+`✔ recordedEditorVariantNeverSubstitutesForOtherActionsOrThemes()`.
+**남은 8 issues는 전부 기존 기준선**입니다(`TimelineRetainedSurfaceAccessibilityFrameTests` ·
+`ProjectFolderImportSafetyTests` · `MainActorAvailabilityProbeTests` · `WaveformExtractionMainActorOffloadTests` ·
+`SubtitleMultilineTextInputViewTests`).
+
+**2. 🟢 실기기 검증 — 20 tests / 4 suites 통과, `** TEST EXECUTE SUCCEEDED **`.**
+`BurnedSubtitleThermalDutyCycleTests` · `LiveVoiceInputVADProcessorTests` ·
+`MainActorAvailabilityProbeTests` · `WaveformExtractionMainActorOffloadTests`.
+
+**⭐ 실질적 발견: `MainActorAvailabilityProbeTests`와 `WaveformExtractionMainActorOffloadTests`는
+시뮬레이터에서 실패하고 실기기에서 통과합니다.** 기기에서 같은 프로브가
+`extraction_main_actor_unavailable_max_ms=0.383`, `unavailable_samples=0`을 보고합니다.
+→ **시뮬레이터 호스트 스케줄링 아티팩트이며 제품 결함이 아닙니다.** 회귀가 아니라
+"시뮬레이터 한정 타이밍" 계열로 분류해야 합니다. 남은 8 issues 중 3건이 이 계열입니다.
+
+**3. 기기 인프라 — 이전 블로커 해소 확인.** 07:40 런을 막았던 **저장 공간 부족이 더 이상 재현되지 않습니다.**
+Debug 앱(944 MB) 설치 성공, `build-for-testing` 성공, 테스트 실행 성공.
+→ `device-run-summary.md`의 "install blocked by device storage"는 **이제 사실이 아닙니다.**
+
+**4. 기기 스위트 매니페스트 재생성.** 이전 매니페스트가 오늘 새로 생긴 테스트 파일을 분류하지 못해
+`HelpScreenViewTests`·`BurnedSubtitleExportAVAlignmentTests`가 미분류였습니다.
+재생성 결과 `device_safe 422 / quarantine 1 / device_hostile 128 / unresolved 22`.
+`HelpScreenViewTests` → **hostile**(`Bundle.main` 읽음, 정확), `BurnedSubtitleExportAVAlignmentTests` → **safe**.
+
+**5. 푸시 완료.** `40860bd2f..872f73715` → `upstream/main = 872f73715`, 동기 **0/0**, 워킹트리 **클린**.
+포함: `4ca4cbecf`(S3가 인수한 제 수정 2건) · `461e61049`(S1 스크립트) · `f4a9ef925`(S2 test.md) · `872f73715`(문서).
+
+**6. 아이패드 설치·실행 확인(푸시된 소스 산출물).** `devicectl device install app` 성공 →
+launch 후 **PID 7557이 25초간 유지**. `Taption Studio` `00.02.17` (219).
+
+**7. ⚠️ 미검증으로 남긴 것.** TestFlight 앱에서의 **다운로드 자체는 호스트에서 조작할 수 없습니다**
+(사용자 탭 필요). 위 6은 "푸시된 소스가 기기에 설치·실행된다"는 검증이며, TestFlight 배포 경로 검증이 아닙니다.
+대표님이 iPad의 TestFlight에서 직접 확인하셔야 합니다.
+
+---
+
 ### [MGR] MGR-028 — 5개 작업 라운드: 기기 실측 · 문서 정리 · 코드 리뷰 반영 · 브랜치 머지 확인
 
 - **상태:** 진행 (기기 테스트 실행 중 · 푸시 대기)
