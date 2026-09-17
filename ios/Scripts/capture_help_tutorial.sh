@@ -45,10 +45,16 @@ UITEST_CLASS="${UITEST_CLASS:-HelpScreenshotCaptureUITests}"
 UITEST_METHOD="${UITEST_METHOD:-testCaptureRequestedHelpScreenshot}"
 BUNDLE_ID="${BUNDLE_ID:-com.taption.studio}"
 OUTPUT_DIR="${HELP_TUTORIAL_OUTPUT_DIR:-$ROOT_DIR/Reports/HelpTutorial/staging}"
+# Optional explicit derived data. `test-without-building` only finds products in
+# the location the preceding build used, so when the build is done with
+# -derivedDataPath this MUST be the same path -- otherwise the still step fails
+# with "no such module"/missing test bundle.
+DERIVED_DATA_PATH="${DERIVED_DATA_PATH:-}"
 DEVICE_ID="${DEVICE_ID:-}"
 VIDEO_PATH="${HELP_TUTORIAL_VIDEO_PATH:-}"
 SRT_PATH="${HELP_TUTORIAL_SRT_PATH:-}"
 SETTLE="${SETTLE:-4}"
+MARKER_TIMEOUT="${MARKER_TIMEOUT:-30}"
 PRINT_ONLY=0
 SELECTION=""
 
@@ -79,6 +85,9 @@ else
 fi
 
 if [[ "$PRINT_ONLY" == "1" ]]; then
+  # The plan printer reads REGISTRY_PY / VIDEO_PATH / SRT_PATH / OUTPUT_DIR from
+  # the environment; without exporting them it dies with KeyError.
+  export REGISTRY_PY VIDEO_PATH SRT_PATH OUTPUT_DIR
   "$PY" - "$STEPS" <<'PY'
 import json, os, subprocess, sys
 registry = os.environ["REGISTRY_PY"]
@@ -119,9 +128,28 @@ capture_step() {
   done < <("$PY" "$REGISTRY_PY" env "$step" \
       --video-path "$VIDEO_PATH" --srt-path "$SRT_PATH" --format shell)
 
-  if ! env "${env_args[@]}" TAPTION_HELP_SHOT="$step" \
+  local derived_args=()
+  [[ -n "$DERIVED_DATA_PATH" ]] && derived_args+=("-derivedDataPath" "$DERIVED_DATA_PATH")
+
+  # `xcodebuild test` forwards ONLY env vars carrying the TEST_RUNNER_ prefix
+  # into the test runner process; a bare export never arrives. Without these the
+  # XCUITest silently skips, exits 0, and the step reports success while writing
+  # no PNG -- which is exactly the false-pass this used to produce. The scenario
+  # env is handed over as JSON because the test (not xcodebuild) launches the app.
+  local launch_env_json
+  launch_env_json="$("$PY" "$REGISTRY_PY" env "$step" \
+      --video-path "$VIDEO_PATH" --srt-path "$SRT_PATH")"
+
+  if ! env \
+      TEST_RUNNER_HELP_SHOT_REQUESTED=1 \
+      TEST_RUNNER_HELP_SHOT_IMAGE="$step" \
+      TEST_RUNNER_HELP_SHOT_MARKER_ID="help.shot.ready.$step" \
+      TEST_RUNNER_HELP_SHOT_OUTPUT_DIR="$OUTPUT_DIR" \
+      TEST_RUNNER_HELP_SHOT_MARKER_TIMEOUT="$MARKER_TIMEOUT" \
+      TEST_RUNNER_HELP_SHOT_LAUNCH_ENV_JSON="$launch_env_json" \
       xcodebuild -project "$PROJECT_PATH" -scheme "$SCHEME" \
       -destination "platform=iOS Simulator,id=$DEVICE_ID" \
+      "${derived_args[@]}" \
       -skipPackagePluginValidation -skipMacroValidation \
       -only-testing:"$UITEST_TARGET/$UITEST_CLASS/$UITEST_METHOD" \
       test-without-building >/dev/null 2>&1; then
