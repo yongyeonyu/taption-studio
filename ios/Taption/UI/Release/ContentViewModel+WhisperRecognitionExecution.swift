@@ -250,7 +250,10 @@ extension ContentViewModel {
                 intent: .automaticConcurrent,
                 restartActiveScan: true,
                 precisionStepOverride: authorization.effectiveCutPrecisionStep,
-                powerRoute: nil
+                // The run already resolved its power route for this start, so the
+                // concurrent lane must honor that same authorization instead of
+                // re-reading the device and possibly disagreeing with it.
+                powerRoute: authorization.route
             )
         let concurrentCutAnalysisTask = concurrentCutAnalysisActive
             ? cutBoundaryDetectionTask
