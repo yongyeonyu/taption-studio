@@ -1,4 +1,5 @@
 import Foundation
+import TaptionFileSupportKit
 
 /// Download, verify, install and delete a diarization engine's pinned artifact
 /// set.
@@ -52,10 +53,11 @@ nonisolated enum SpeakerDiarizationEngineModelInstaller {
     // MARK: - Locations
 
     static func baseURL(fileManager: FileManager = .default) -> URL {
-        let root = fileManager.urls(for: .documentDirectory, in: .userDomainMask).first
-            ?? fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? fileManager.temporaryDirectory
-        return root.appendingPathComponent("SpeakerDiarizationModels", isDirectory: true)
+        TaptionFileSystemRootLocator.url(
+            for: .documentsThenApplicationSupportThenTemporary,
+            appendingPathComponents: ["SpeakerDiarizationModels"],
+            fileManager: fileManager
+        )
     }
 
     /// Root handed to the engine SDK. Its child is the repo folder.

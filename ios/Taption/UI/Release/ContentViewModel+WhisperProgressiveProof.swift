@@ -2,6 +2,7 @@ import AVFoundation
 import CryptoKit
 import CoreGraphics
 import Foundation
+import TaptionFileSupportKit
 import TaptionSpeechRuntimeKit
 import UIKit
 
@@ -2225,16 +2226,15 @@ extension ContentViewModel {
     }
 
     private static func whisperProgressiveProofModelBaseURL(fileManager: FileManager) -> URL {
-        let baseURL = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? fileManager.temporaryDirectory
-        return baseURL
-            .appendingPathComponent("WhisperModels", isDirectory: true)
-            .appendingPathComponent("ProgressiveProof", isDirectory: true)
+        TaptionFileSystemRootLocator.url(
+            for: .applicationSupportThenTemporary,
+            appendingPathComponents: ["WhisperModels", "ProgressiveProof"],
+            fileManager: fileManager
+        )
     }
 
     private static func progressiveDocumentsDirectory(fileManager: FileManager) -> URL {
-        fileManager.urls(for: .documentDirectory, in: .userDomainMask).first
-            ?? fileManager.temporaryDirectory
+        TaptionFileSystemRootLocator.url(for: .documentsThenTemporary, fileManager: fileManager)
     }
 
     private static func progressiveEnvironmentFlag(

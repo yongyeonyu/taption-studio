@@ -1,4 +1,5 @@
 import Foundation
+import TaptionFileSupportKit
 
 extension ContentViewModel {
     nonisolated struct WhisperMenuRestoredModels: Sendable {
@@ -33,20 +34,19 @@ extension ContentViewModel {
     ]
 
     nonisolated static func whisperMenuModelBaseURL(fileManager: FileManager) -> URL {
-        let baseURL = fileManager.urls(for: .documentDirectory, in: .userDomainMask).first
-            ?? fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? fileManager.temporaryDirectory
-        return baseURL
-            .appendingPathComponent("WhisperModels", isDirectory: true)
-            .appendingPathComponent("Menu", isDirectory: true)
+        TaptionFileSystemRootLocator.url(
+            for: .documentsThenApplicationSupportThenTemporary,
+            appendingPathComponents: ["WhisperModels", "Menu"],
+            fileManager: fileManager
+        )
     }
 
     nonisolated static func legacyWhisperMenuModelBaseURL(fileManager: FileManager) -> URL {
-        let baseURL = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? fileManager.temporaryDirectory
-        return baseURL
-            .appendingPathComponent("WhisperModels", isDirectory: true)
-            .appendingPathComponent("Menu", isDirectory: true)
+        TaptionFileSystemRootLocator.url(
+            for: .applicationSupportThenTemporary,
+            appendingPathComponents: ["WhisperModels", "Menu"],
+            fileManager: fileManager
+        )
     }
 
     nonisolated static func whisperMenuModelDirectoryURL(
@@ -433,10 +433,46 @@ extension ContentViewModel {
         fileManager: FileManager
     ) {
         let infoURL = modelURL.appendingPathComponent(whisperMenuModelInstallInfoFilename, isDirectory: false)
-        guard let data = try? JSONEncoder().encode(installInfo) else { return }
+        guard let data = try? JSONEncoder().encode(installInfo) else {
+            logWhisperMenuStorageFailure(
+                operation: "encode_install_info",
+                url: infoURL,
+                reason: "json_encode_failed"
+            )
+            return
+        }
         try? fileManager.createDirectory(at: modelURL, withIntermediateDirectories: true)
         markWhisperMenuStorageUserVisible(at: modelURL.deletingLastPathComponent())
-        try? data.write(to: infoURL, options: [.atomic])
+        do {
+            try data.write(to: infoURL, options: [.atomic])
+        } catch {
+            // The write used to be `try?`, so a model whose metadata never
+            // landed on disk looked identical to an installed one until the
+            // model was gone on the next launch. The write still fails the same
+            // way; the difference is that the failure now reaches the
+            // diagnostics log included in bug reports.
+            logWhisperMenuStorageFailure(
+                operation: "write_install_info",
+                url: infoURL,
+                reason: error.localizedDescription
+            )
+        }
+    }
+
+    private nonisolated static func logWhisperMenuStorageFailure(
+        operation: String,
+        url: URL,
+        reason: String
+    ) {
+        AutomationLogger.shared.log(
+            "whisper_menu_model_storage_failed",
+            fields: [
+                "status": .string("error"),
+                "operation": .string(operation),
+                "path": .string(AutomationLogger.pathTail(url)),
+                "reason": .string(reason)
+            ]
+        )
     }
 
     nonisolated static func markWhisperMenuStorageUserVisible(at directoryURL: URL) {

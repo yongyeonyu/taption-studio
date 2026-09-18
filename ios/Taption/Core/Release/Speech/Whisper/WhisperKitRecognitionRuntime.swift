@@ -1,4 +1,5 @@
 import Foundation
+import TaptionFileSupportKit
 import TaptionSpeechRuntimeKit
 
 nonisolated struct WhisperKitRecognitionPreparationResult: Equatable, Sendable {
@@ -85,13 +86,11 @@ actor WhisperKitRecognitionRuntime {
     }
 
     private nonisolated static func defaultModelLifecycleContainerURL() -> URL {
-        let fileManager = FileManager.default
-        let baseURL = fileManager.urls(for: .documentDirectory, in: .userDomainMask).first
-            ?? fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? fileManager.temporaryDirectory
-        return baseURL
-            .appendingPathComponent("WhisperModels", isDirectory: true)
-            .appendingPathComponent("Menu", isDirectory: true)
+        TaptionFileSystemRootLocator.url(
+            for: .documentsThenApplicationSupportThenTemporary,
+            appendingPathComponents: ["WhisperModels", "Menu"],
+            fileManager: .default
+        )
     }
 
     func downloadSmallModel(downloadBase: URL) async throws -> WhisperRecognitionModelRecord {

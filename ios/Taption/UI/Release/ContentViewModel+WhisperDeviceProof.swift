@@ -1,4 +1,5 @@
 import Foundation
+import TaptionFileSupportKit
 import TaptionSpeechRuntimeKit
 import TaptionSubtitlePolicy
 
@@ -211,16 +212,15 @@ extension ContentViewModel {
     }
 
     private static func whisperDeviceProofModelBaseURL(fileManager: FileManager) -> URL {
-        let baseURL = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? fileManager.temporaryDirectory
-        return baseURL
-            .appendingPathComponent("WhisperModels", isDirectory: true)
-            .appendingPathComponent("DeviceProof", isDirectory: true)
+        TaptionFileSystemRootLocator.url(
+            for: .applicationSupportThenTemporary,
+            appendingPathComponents: ["WhisperModels", "DeviceProof"],
+            fileManager: fileManager
+        )
     }
 
     private static func documentsDirectory(fileManager: FileManager) -> URL {
-        fileManager.urls(for: .documentDirectory, in: .userDomainMask).first
-            ?? fileManager.temporaryDirectory
+        TaptionFileSystemRootLocator.url(for: .documentsThenTemporary, fileManager: fileManager)
     }
 
     private static func environmentFlag(

@@ -13,6 +13,9 @@
 		E7A55A010000000000000003 /* TaptionThemeKit in Frameworks */ = {isa = PBXBuildFile; productRef = E7A55A010000000000000002 /* TaptionThemeKit */; };
 		E7A55A010000000000000004 /* TaptionThemeKit in Frameworks */ = {isa = PBXBuildFile; productRef = E7A55A010000000000000002 /* TaptionThemeKit */; };
 		E7A55A010000000000000005 /* TaptionThemeKit in Frameworks */ = {isa = PBXBuildFile; productRef = E7A55A010000000000000002 /* TaptionThemeKit */; };
+		A9A55A010000000000000003 /* TaptionFileSupportKit in Frameworks */ = {isa = PBXBuildFile; productRef = A9A55A010000000000000002 /* TaptionFileSupportKit */; };
+		A9A55A010000000000000004 /* TaptionFileSupportKit in Frameworks */ = {isa = PBXBuildFile; productRef = A9A55A010000000000000002 /* TaptionFileSupportKit */; };
+		A9A55A010000000000000005 /* TaptionFileSupportKit in Frameworks */ = {isa = PBXBuildFile; productRef = A9A55A010000000000000002 /* TaptionFileSupportKit */; };
 		F3A55A010000000000000003 /* TaptionProjectFormatKit in Frameworks */ = {isa = PBXBuildFile; productRef = F3A55A010000000000000002 /* TaptionProjectFormatKit */; };
 		F3A55A010000000000000004 /* TaptionProjectFormatKit in Frameworks */ = {isa = PBXBuildFile; productRef = F3A55A010000000000000002 /* TaptionProjectFormatKit */; };
 		F3A55A010000000000000005 /* TaptionProjectFormatKit in Frameworks */ = {isa = PBXBuildFile; productRef = F3A55A010000000000000002 /* TaptionProjectFormatKit */; };
@@ -197,6 +200,7 @@
 				D4C1D0010000000000000004 /* TaptionAOMCodecs in Frameworks */,
 				F2A7A1000000000000000002 /* ThirdParty/WebRTCAPM/TaptionWebRTCAPM.xcframework in Frameworks */,
 				FA01D0010000000000000004 /* FluidAudio in Frameworks */,
+				A9A55A010000000000000004 /* TaptionFileSupportKit in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -221,6 +225,7 @@
 				D4C1D0010000000000000003 /* TaptionAOMCodecs in Frameworks */,
 				F2A7A1000000000000000001 /* ThirdParty/WebRTCAPM/TaptionWebRTCAPM.xcframework in Frameworks */,
 				FA01D0010000000000000003 /* FluidAudio in Frameworks */,
+				A9A55A010000000000000003 /* TaptionFileSupportKit in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -245,6 +250,7 @@
 				D4B1D0010000000000000005 /* TaptionWebMCodecs in Frameworks */,
 				D4C1D0010000000000000005 /* TaptionAOMCodecs in Frameworks */,
 				C4A8E102A7B5498D842F0001 /* SnapshotTesting in Frameworks */,
+				A9A55A010000000000000005 /* TaptionFileSupportKit in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -333,6 +339,7 @@
 				D4A1D0010000000000000002 /* TaptionDav1d */,
 				D4B1D0010000000000000002 /* TaptionWebMCodecs */,
 				D4C1D0010000000000000002 /* TaptionAOMCodecs */,
+				A9A55A010000000000000002 /* TaptionFileSupportKit */,
 				FA01D0010000000000000002 /* FluidAudio */,
 			);
 			productName = Taption;
@@ -373,6 +380,7 @@
 				D4A1D0010000000000000002 /* TaptionDav1d */,
 				D4B1D0010000000000000002 /* TaptionWebMCodecs */,
 				D4C1D0010000000000000002 /* TaptionAOMCodecs */,
+				A9A55A010000000000000002 /* TaptionFileSupportKit */,
 				C4A8E103A7B5498D842F0002 /* SnapshotTesting */,
 			);
 			productName = TaptionTests;
@@ -435,6 +443,7 @@
 				D4A1D0010000000000000002 /* TaptionDav1d */,
 				D4B1D0010000000000000002 /* TaptionWebMCodecs */,
 				D4C1D0010000000000000002 /* TaptionAOMCodecs */,
+				A9A55A010000000000000002 /* TaptionFileSupportKit */,
 				FA01D0010000000000000002 /* FluidAudio */,
 			);
 			productName = "Taption Tests";
@@ -506,6 +515,7 @@
 				D4A1D0010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionDav1d" */,
 				D4B1D0010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionWebMCodecs" */,
 				D4C1D0010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionAOMCodecs" */,
+				A9A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionFileSupportKit" */,
 				C4A8E104A7B5498D842F0003 /* XCRemoteSwiftPackageReference "swift-snapshot-testing" */,
 				FA01D0010000000000000001 /* XCRemoteSwiftPackageReference "FluidAudio" */,
 			);
@@ -1100,6 +1110,10 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/TaptionAOMCodecs;
 		};
+		A9A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionFileSupportKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/TaptionFileSupportKit;
+		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCRemoteSwiftPackageReference section */
@@ -1206,6 +1220,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = D4C1D0010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionAOMCodecs" */;
 			productName = TaptionAOMCodecs;
+		};
+		A9A55A010000000000000002 /* TaptionFileSupportKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A9A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionFileSupportKit" */;
+			productName = TaptionFileSupportKit;
 		};
 		FA01D0010000000000000002 /* FluidAudio */ = {
 			isa = XCSwiftPackageProductDependency;
