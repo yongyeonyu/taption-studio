@@ -286,7 +286,25 @@ private nonisolated enum WaveformSpeechRegionDiskCache {
                 maximumExpandedByteCount: files.maximumStoredBytes
             )
             files.prune(in: directory)
-        } catch {}
+        } catch {
+            // Caching is an optimisation: the extraction result is already in
+            // memory, so a failed write changes nothing except that the next
+            // run recomputes. It used to be invisible; log it.
+            Self.logCacheWriteFailure(url: url, error: error)
+        }
+    }
+
+    /// The cache key is deliberately not logged: it embeds the media asset
+    /// identifier, which is user content.
+    private nonisolated static func logCacheWriteFailure(url: URL, error: Error) {
+        AutomationLogger.shared.log(
+            "waveform_speech_region_cache_write_failed",
+            fields: [
+                "status": .string("error"),
+                "path": .string(AutomationLogger.pathTail(url)),
+                "reason": .string(error.localizedDescription)
+            ]
+        )
     }
 
     static func removeAll() {

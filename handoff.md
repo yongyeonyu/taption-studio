@@ -2484,3 +2484,20 @@ _(없음)_
 - [S3] **222 컷이 버전 계약을 깨고 있었다 — 방금 발견해 수정(미커밋 → 직후 커밋).** `624e81393`은 pbxproj의 `CURRENT_PROJECT_VERSION`만 221→222로 올렸다. 그런데 `Scripts/validate_version.sh`는 **4곳의 동기화**를 요구한다: (1) `CURRENT_PROJECT_VERSION`, (2) `Taption/Core/Common/AppVersion.swift`의 `initialBuildNumber`, (3) `TaptionTests/TaptionTests.swift` 체크포인트 4개 리터럴, (4) `docs/release_notes/RELEASE_v00.02.19.md` 헤더·메타데이터. 221 커밋 `156ad2a0a`는 5개 파일을 건드렸지만 222는 1개였다 → 검증 스크립트가 "Build number mismatch (221 vs 222)"로 빨간불. 수정: `AppVersion.initialBuildNumber = "222"`, 체크포인트 `== "222"`, 릴리스 노트를 222 주체로 재작성(221 기록은 하위 섹션으로 보존). 이제 `validate_version.sh` 전 항목 OK.
 - [S3] **새 로컬 패키지는 의존성 카탈로그에 "version owner"가 있어야 한다** — `TaptionFileSupportKit` 추가 후 `validate_version.sh`가 `ValueError: ios/Packages/TaptionFileSupportKit/Package.swift: package has no version owner`로 죽었다. `build_dependency_version_catalog.py`는 각 로컬 패키지에 `Sources/<Name>/<Name>Version.swift` + `static let current = "NN.NN.NN"`을 요구한다. `TaptionFileSupportKitVersion.swift`(01.00.00) 추가 → `python3 Scripts/build_dependency_version_catalog.py write` → `check` → 48 entries OK(`Taption/Resources/DependencyVersions.json`은 생성 파일). 다른 로컬 패키지 추가할 때 같은 절차 필요.
 - [S3] **xcodebuild 트랩 추가**: 직접 `xcodebuild … build test`를 부를 때 `-skipPackagePluginValidation`을 빼면 `Validate plug-in "CudaBuild" in package "mlx-swift"` → "must be enabled before it can be used"로 **빌드가 죽는다**(새 로컬 패키지 추가로 패키지 재해석이 일어날 때 특히). `Scripts/archive_testflight.sh`에는 이미 들어 있다. 표적 테스트 실행에도 붙일 것.
+- [S3] 업로드는 **대표님 결정으로 보류**(다음 빌드에 합치기). 아카이브·IPA(98,295,348 bytes)는 준비 완료 상태로 대기.
+- [S3] 리뷰 후속 2차 — **실패를 삼키는 5곳에 진단 로그 부착**(`AutomationLogger.shared.log`). 동작은 그대로, 침묵만 제거:
+  - `HelpLanguage.swift:262` 빈 `catch {}` → `help_language_cache_write_failed`(language·pathTail·reason)
+  - `WaveformSpeechRegionAsyncLoader.swift:289` 빈 `catch {}` → `waveform_speech_region_cache_write_failed`
+  - `WaveformSpeechRegionCombinedAsyncLoader.swift:390` 빈 `catch {}` → `waveform_speech_region_combined_cache_write_failed`
+  - `LocalAISSProjectStore.swift:1033` `if let encoded = try? … { try? write }` → `project_asset_manifest_rename_write_failed`
+    (인코딩 실패까지 삼키고 있었음. 폴더는 이미 이름이 바뀐 뒤라 매니페스트만 구 이름을 가리키는 불일치가 조용히 남음)
+  - `SubtitleAutosaveBackupStore.swift:398` `try? writeBackupLocked` → `subtitle_autosave_backup_write_failed`
+    (실패 시 **레거시 압축 해제 파일셋으로 폴백하는 기존 동작은 그대로** 유지)
+  - **캐시 키는 로그에 넣지 않았다** — 미디어 자산 식별자라 사용자 콘텐츠다(진단 로그 마스킹 이슈와 같은 계열). `pathTail`만 기록.
+  - 검증: 표적 **23 tests / 5 suites PASS**(`HelpLanguageTests`, `WaveformSpeechRegionCombinedDiskCacheTests`,
+    `SubtitleAutosaveBackupStoreTests`, `LocalAISSProjectStoreTests`, `LocalAISSProjectStoreRenameDuplicateTests`).
+- [S3] 다음 후보로 남긴 것(미착수): `frame(for:)` 10곳 통합 — 정본 `TaptionCoreEngine.FrameTimeQuantizer.roundedFrame`은
+  **경계 허용오차(최대 1e-4) 스냅**을 넣는데, 4곳 인라인 사본은 그냥 `.rounded(.toNearestOrAwayFromZero)`다.
+  즉 `.5` 경계 ±1e-9에서 두 경로가 1프레임 어긋날 수 있고(같은 파일 `NLESubtitleTrimSync` 안에 두 방식이 공존),
+  앱 엔진 레이어는 "모든 계산을 패키지에 위임"한다는 규칙이 있어 인라인 수학을 그곳에 추가할 수도 없다.
+  → 통합하려면 패키지 공개 API 추가 + 엔진 계약 버전 올림이 필요. **대표님 결정 사항.**

@@ -395,18 +395,29 @@ struct SubtitleAutosaveBackupStore: Sendable {
               let srtContent = String(data: srtData, encoding: .utf8) else {
             return nil
         }
-        if let compressedFileSet = try? writeBackupLocked(
-            for: context,
-            metadata: metadata,
-            srtContent: srtContent,
-            env: env
-        ) {
+        do {
+            let compressedFileSet = try writeBackupLocked(
+                for: context,
+                metadata: metadata,
+                srtContent: srtContent,
+                env: env
+            )
             return SubtitleAutosaveBackupSnapshot(
                 context: context,
                 metadata: metadata,
                 srtContent: srtContent,
                 env: env,
                 fileSet: compressedFileSet
+            )
+        } catch {
+            // The legacy (uncompressed) file set below is the existing
+            // fallback, so behaviour is unchanged; only the silence goes away.
+            AutomationLogger.shared.log(
+                "subtitle_autosave_backup_write_failed",
+                fields: [
+                    "status": .string("error"),
+                    "reason": .string(error.localizedDescription)
+                ]
             )
         }
         return SubtitleAutosaveBackupSnapshot(

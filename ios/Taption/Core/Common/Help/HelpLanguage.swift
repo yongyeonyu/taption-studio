@@ -259,7 +259,28 @@ enum HelpTranslationCache {
                     maximumInputByteCount: Int64(maximumExpandedByteCount)
                 )
             }
-        } catch {}
+        } catch {
+            // The cache is an optimisation: a failed write must not change the
+            // outcome, but it used to be invisible. Log it so a language that
+            // never caches can be diagnosed from the diagnostics log.
+            Self.logCacheWriteFailure(language: language, url: url, error: error)
+        }
+    }
+
+    private nonisolated static func logCacheWriteFailure(
+        language: HelpLanguage,
+        url: URL,
+        error: Error
+    ) {
+        AutomationLogger.shared.log(
+            "help_language_cache_write_failed",
+            fields: [
+                "status": .string("error"),
+                "language": .string(language.id),
+                "path": .string(AutomationLogger.pathTail(url)),
+                "reason": .string(error.localizedDescription)
+            ]
+        )
     }
 
     static func cacheURL(

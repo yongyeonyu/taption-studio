@@ -387,7 +387,24 @@ nonisolated enum WaveformSpeechRegionCombinedDiskCache {
                 maximumExpandedByteCount: files.maximumStoredBytes
             )
             files.prune(in: directory)
-        } catch {}
+        } catch {
+            // Same contract as the single-source loader: a failed cache write
+            // must not change the outcome, but it used to be invisible.
+            Self.logCacheWriteFailure(url: url, error: error)
+        }
+    }
+
+    /// The cache key is deliberately not logged: it embeds the media asset
+    /// identifier, which is user content.
+    private nonisolated static func logCacheWriteFailure(url: URL, error: Error) {
+        AutomationLogger.shared.log(
+            "waveform_speech_region_combined_cache_write_failed",
+            fields: [
+                "status": .string("error"),
+                "path": .string(AutomationLogger.pathTail(url)),
+                "reason": .string(error.localizedDescription)
+            ]
+        )
     }
 
     static func removeAll() {

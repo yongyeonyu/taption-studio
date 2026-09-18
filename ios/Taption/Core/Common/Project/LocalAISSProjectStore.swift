@@ -1030,8 +1030,21 @@ nonisolated struct LocalAISSProjectStore {
         )
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        if let encoded = try? encoder.encode(renamed) {
-            try? encoded.write(to: manifestURL, options: .atomic)
+        do {
+            let encoded = try encoder.encode(renamed)
+            try encoded.write(to: manifestURL, options: .atomic)
+        } catch {
+            // Renaming the project folder already succeeded by this point, so a
+            // stale manifest is a silent divergence: the folder moves but the
+            // asset list still points at the old name. Log it so it can be seen.
+            AutomationLogger.shared.log(
+                "project_asset_manifest_rename_write_failed",
+                fields: [
+                    "status": .string("error"),
+                    "path": .string(AutomationLogger.pathTail(manifestURL)),
+                    "reason": .string(error.localizedDescription)
+                ]
+            )
         }
     }
 
