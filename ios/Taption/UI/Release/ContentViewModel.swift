@@ -3370,17 +3370,37 @@ final class ContentViewModel: ObservableObject {
 
     func exportDiagnosticsLogPackageToICloud() async throws -> TaptionDiagnosticsLogICloudExporter.ExportResult {
         let packageURL = try TaptionDiagnosticsLogPackageBuilder.makePackage()
-        let (result, initialUploadStatus) = try await Task.detached(priority: .utility) {
-            let result = try TaptionDiagnosticsLogICloudExporter.export(
-                packageURL: packageURL
-            )
-            return (
-                result,
-                TaptionDiagnosticsLogICloudExporter.uploadStatus(
-                    at: result.destinationURL
+        let (result, initialUploadStatus): (
+            TaptionDiagnosticsLogICloudExporter.ExportResult,
+            TaptionDiagnosticsLogICloudExporter.UploadStatus
+        )
+        do {
+            (result, initialUploadStatus) = try await Task.detached(priority: .utility) {
+                let exported = try TaptionDiagnosticsLogICloudExporter.export(
+                    packageURL: packageURL
                 )
+                return (
+                    exported,
+                    TaptionDiagnosticsLogICloudExporter.uploadStatus(
+                        at: exported.destinationURL
+                    )
+                )
+            }.value
+        } catch TaptionDiagnosticsLogICloudExporter.ExportError.iCloudUnavailable {
+            // The package exists on disk; only delivery is impossible. Hand the
+            // local file back so the caller can offer the share sheet instead
+            // of dead-ending on an error alert.
+            AutomationLogger.shared.log(
+                "diagnostics_log_icloud_unavailable",
+                fields: [
+                    "filename": .string(packageURL.lastPathComponent),
+                    "status": .string("fallback_to_local_share")
+                ]
             )
-        }.value
+            throw TaptionDiagnosticsLogDeliveryError.iCloudUnavailable(
+                localPackageURL: packageURL
+            )
+        }
         temporaryWorkspaceUsage = TaptionTemporaryWorkspace.usage()
         statusMessage = AppUIStrings.diagnosticsLogICloudExportedMessage(
             filename: result.destinationURL.lastPathComponent

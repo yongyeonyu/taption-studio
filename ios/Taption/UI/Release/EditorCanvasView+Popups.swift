@@ -1220,6 +1220,35 @@ extension EditorCanvasView {
                 // English success string in the alert.
                 diagnosticsLogExportSuccessMessage = logPackageURL.lastPathComponent
                 isDiagnosticsLogExportSuccessPresented = true
+            } catch let deliveryError as TaptionDiagnosticsLogDeliveryError {
+                // iCloud Drive is off, but the package was written locally.
+                // Offer it through the share sheet (Files / AirDrop / Mail)
+                // instead of leaving the user with no way to get the logs out.
+                if let localPackageURL = deliveryError.localPackageURL {
+                    diagnosticsLogPackageShareItem = DiagnosticsLogPackageShareItem(
+                        fileURL: localPackageURL
+                    )
+                    AutomationLogger.shared.log(
+                        "diagnostics_log_package_failed",
+                        fields: [
+                            "reason": .string(deliveryError.localizedDescription),
+                            "filename": .string(localPackageURL.lastPathComponent),
+                            "status": .string("fallback_local_share")
+                        ]
+                    )
+                } else {
+                    let reason = deliveryError.localizedDescription
+                    diagnosticsLogExportErrorMessage =
+                        AppUIStrings.diagnosticsLogPackageFailed(reason)
+                    isDiagnosticsLogExportErrorPresented = true
+                    AutomationLogger.shared.log(
+                        "diagnostics_log_package_failed",
+                        fields: [
+                            "reason": .string(reason),
+                            "status": .string("failed")
+                        ]
+                    )
+                }
             } catch {
                 let reason = error.localizedDescription
                 diagnosticsLogExportErrorMessage = AppUIStrings.diagnosticsLogPackageFailed(reason)

@@ -1,6 +1,33 @@
 import Foundation
 import UIKit
 
+/// iCloud Drive is off or unavailable on this device, but the package was
+/// still written locally and can be handed to the user directly.
+///
+/// `url(forUbiquityContainerIdentifier:)` returns nil whenever iCloud Drive is
+/// disabled or the user is not signed in — verified on the owner's iPad, where
+/// the built binary DOES carry `iCloud.com.taption.studio` and `CloudDocuments`
+/// (team 4FWG8XXYM7). The old behaviour threw and showed only an error alert,
+/// leaving no way at all to get the logs off the device. The local package URL
+/// is carried here so the UI can fall back to the share sheet.
+enum TaptionDiagnosticsLogDeliveryError: LocalizedError {
+    case iCloudUnavailable(localPackageURL: URL)
+
+    var localPackageURL: URL? {
+        if case .iCloudUnavailable(let url) = self { return url }
+        return nil
+    }
+
+    var errorDescription: String? {
+        switch self {
+        case .iCloudUnavailable:
+            return TaptionDiagnosticsLogICloudExporter.ExportError
+                .iCloudUnavailable
+                .errorDescription
+        }
+    }
+}
+
 enum TaptionDiagnosticsLogPackageBuilder {
     @MainActor
     static func makePackage(
