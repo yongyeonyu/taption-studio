@@ -66,6 +66,14 @@
   The code in this cut is identical to the media-free build that was compiled for the device
   (`BUILD SUCCEEDED`, 0 errors, `HelpTutorialClips.bundle` ABSENT, 0 `help_tutorial_*` imagesets).
 - Distribution audience: **INTERNAL_ONLY** (unchanged from 220).
-- Archive/signing: pending.
-- IPA export: pending.
-- App Store Connect upload: pending.
+- Archive/signing: **PASS** (2026-09-18 20:47 KST). `ios/Reports/TestFlight221/Taption-00.02.19.xcarchive`,
+  `generic/platform=iOS` destination, Release configuration, automatic signing, at the release-cut
+  commit `156ad2a0a` with a clean tree. `** ARCHIVE SUCCEEDED **`, 0 errors. Log `/tmp/TF221_ARCHIVE.log`.
+- IPA export: **PASS**. `ios/Reports/TestFlight221/Export/Taption.ipa` (98,289,196 bytes),
+  `app-store-connect` method via `Config/ExportOptions.AppStoreConnect.plist`.
+  `** EXPORT SUCCEEDED **`, 0 errors. Log `/tmp/TF221_EXPORT.log`. It is 22,639,048 bytes smaller
+  than 220's IPA, which is the removed tutorial media.
+- App Store Connect upload: **PASS** (2026-09-18 20:53 KST). `xcrun altool` with API key `AGB82JKGT3`
+  and the owner-supplied Issuer ID. Delivery UUID `fe5ed880-2c59-4952-a1a9-8d5446d686a1`,
+  "UPLOAD SUCCEEDED with no errors", 98,289,196 bytes transferred.
+  Log `ios/Reports/TestFlight221/upload.log`.
