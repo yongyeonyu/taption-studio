@@ -46,8 +46,40 @@ launch-reproducible steps: `ios/Reports/HelpTutorial/staging/` contains 14 PNG
 stills and 14 MP4 clips, recorded by the `Taption Tests` host. This proves the
 capture harness and staged media output on the simulator only; it does not prove
 physical iPad layout, orientation, language/theme coverage, or install/download
-behavior. Those remain separate device gates, and the generated files remain
-under `ios/Reports/` until reviewed and promoted into app resources.
+behavior. Those remain separate device gates.
+
+**2026-09-19 갱신 — 승격 대상 소멸:** 튜토리얼 미디어는 대표님 요청으로 앱에서 삭제됐다
+(커밋 `02e48c3aa`; `HelpTutorialClips.bundle` 및 `Assets.xcassets/HelpTutorial*` 부재 확인).
+따라서 "승격 후 앱 리소스로 검증" 절차는 **더 이상 존재하지 않는다**. 남은 도움말 리소스는
+`HelpNatureBlue.bundle` / `HelpNatureBlueKO.bundle`뿐이며, 루트 `frame-000…119.jpg` 240장만
+있고 `Slides/<slideID>/`는 0개다(B11 미충족, `temp.md` §2 `HLP917S003`).
+
+## 2026-09-19 — 앱 종료 크래시 해결 (거의 모든 게이트의 전제 조건)
+
+219·220·221에서 **프로젝트를 여는 순간 앱이 종료**됐고(SIGSEGV, 메인 스레드
+116~127프레임 스택 소진), 이 때문에 아래 게이트 대부분이 물리 기기에서 아예
+구동 불가능했다. 2026-09-19 해결·푸시:
+
+- 커밋 `26dc2bb1b` — `GlobalKeyboardShortcutView.swift`:
+  `override var next: UIResponder? { window ?? super.next }`.
+  원인은 오버레이가 `_UIHostingView` 아래 있어 UIKit의 첫 응답자 이동이 SwiftUI
+  속성 그래프로 **동기 역류**하고, 렌더 중 뷰 제거 시 인플라이트 렌더 위에서
+  타임라인 `body`를 재평가해 기기 1 MB 스택을 넘긴 것.
+  응답자 체인을 윈도우로 건너뛰어 재진입 자체를 없앴다.
+  단축키·포커스 정책은 변경 없음.
+- 증거: 시뮬레이터 342 tests / 18 suites 통과, `ContentViewModelTests` 629 통과,
+  기기 3회 재실행 × 75초 전부 생존(PID 20211/20223/20228), 신규 크래시 리포트 0건,
+  프로젝트 열기 3세션 전부 `project_shell_interactive` + `fcpxml_project_loaded [ok]`.
+- 리포트: `ios/Reports/CrashB-2026-09-19-project-open.md`.
+
+**주의:** 이 수정은 게이트를 "통과"시킨 것이 아니라 **구동 가능하게** 만든 것이다.
+아래 항목은 모두 여전히 미검증이며, 표적 기기 실행이나 대표님 관찰 증거가 없으면
+닫지 않는다.
+
+관련하여 iCloud 로그 내보내기 실패도 함께 해결했다(커밋 `37d2b30d4`, 로컬 공유 시트 폴백).
+기기에서 iCloud Drive가 꺼져 있으면 로그를 뽑을 방법이 아예 없었는데, 이제
+Files/AirDrop/Mail로 내보낼 수 있다. **설정 → 진단 로그 내보내기** 동작 확인은
+대표님만 가능하다.
 
 ## Approved integration verification gates
 

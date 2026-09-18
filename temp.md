@@ -51,18 +51,12 @@ temp.md(미완료 구현 큐)와 handoff.md(세션 소유권·블로커), test.m
    계약: `HelpNatureBlue[KO].bundle/Slides/<slideID>/frame-000.jpg … frame-011.jpg`
    (12장, 12fps, `frame-%03d.jpg`). `<slideID>` 매핑은 `tutorialScenarios`(28단계)를 따른다.
    소유 경로와 상세는 temp.md §2에 있어.
+   (2026-09-19 실측: 두 번들 루트에 `frame-000…119.jpg` 120장뿐, `Slides/` 디렉터리 0개.)
 
-2) HLP916T001의 남은 **에셋 승격**을 처리해줘.
-   현재 시뮬레이터 immediate 캡처는 14개 단계가 완료되었고,
-   `ios/Reports/HelpTutorial/staging/`에 PNG 14개와 MP4 14개가 있다.
-   검수 후 `ios/Taption/Assets.xcassets/HelpTutorial*` 및
-   `ios/Taption/Resources/HelpTutorialClips.bundle`로 승격하고, 승격 전후의
-   리소스 readback과 focused Help 테스트를 증명해줘. `19-trackpad-gestures`는
-   PARTIAL 강등 상태이므로 플레이스홀더로 채우지 마.
-
-3) HLP908G003 — 영어·한국어 외 언어, blue/non-white 외 테마, 실제 iPad 표시와
+2) HLP908G003 — 영어·한국어 외 언어, blue/non-white 외 테마, 실제 iPad 표시와
    동작별 기록을 `test.md`의 물리 기기 게이트와 분리해 정리해줘. 시뮬레이터 캡처
    성공을 물리 기기 PASS로 보고하지 마.
+   번역 현황은 temp.md §2 표를 최신 실측으로 다시 읽어라(아래 표는 2026-09-19 갱신).
 
 빌드는 이 Mac에서 4중 우회가 필요해:
   -derivedDataPath /tmp/DD917 (빠뜨리면 샌드박스에 막혀 EXIT=65인데 error: 0건이 된다)
@@ -90,36 +84,14 @@ temp.md(미완료 구현 큐)와 handoff.md(세션 소유권·블로커), test.m
   출력을 다음 계약으로 바꿔야 한다:
   `HelpNatureBlue[KO].bundle/Slides/<slideID>/frame-000.jpg … frame-011.jpg`(12장, 12fps, `frame-%03d.jpg`).
   `<slideID>` ↔ step id 매핑은 `HelpScreenshotScenarioRegistry.tutorialScenarios`(28단계)를 따른다.
-  - 실측(2026-09-17 20:3x): 두 번들 루트에 `frame-000…119.jpg` 120장(터치위젯 레거시)뿐,
+  - 실측(2026-09-19 재확인): `HelpNatureBlue.bundle` / `HelpNatureBlueKO.bundle` 루트에
+    `frame-000…119.jpg` **240장(번들당 120장, 터치위젯 레거시)**뿐,
     `Slides/<slideID>/` 디렉터리 **0개**. `bundleURL`은 `slideID == "help-touch-widget-slide-1"`만
     루트를 반환 → 실제 재생되는 실UI 클립은 1건뿐, 나머지는 드로잉 폴백. **요구사항 미충족.**
   - white-mode/비-blue 팔레트는 `bundleURL`이 `nil` 반환(캡처 없음) → 만들 필요 없음.
 - **남은 구현(테스트)** — `HelpScreenViewTests` 신규 2건 실패. 진단은 `handoff.md` MGR-025:
   `:38`은 기대치 오류(제품 정상), `HelpContent.swift:192`는 제품 결함(비한국어가 영어 번들로 접힘).
 - 실기기·언어·테마 일치 검증은 `test.md`.
-
-### `HLP916T001` — 도움말 튜토리얼 미디어 캡처 캠페인
-
-- **시뮬레이터 immediate 캡처 완료:** 선정된 14개 단계 모두 `.captured`에 기록되었고,
-  `ios/Reports/HelpTutorial/staging/`에 **PNG 14개 + MP4 14개**가 생성되었다.
-  근거: `ios/Reports/HelpTutorial/all-immediate-r2.log`, `step-14-r1.log`,
-  `step-23-r1.log`, `staging/.captured`.
-- 캡처를 막던 원인과 최종 수정:
-  1. `ContentView.swift`에서 `TAPTION_HELP_SHOT` 실행 시 launch splash를 건너뛴다.
-  2. `HelpScreenshotScenarioRunner.swift`가 `player != nil && videoState.totalFrames > 0`까지
-     기다린 뒤 마커를 발행한다(0.25초 간격, 최대 10초).
-  3. 팝업 강제 시나리오는 readiness 이후 0.5초를 추가로 기다려
-     `AISS_FORCE_*_POPUP`의 `asyncAfter(0.35)` 표시를 포함한다.
-  4. 클립 단계는 일반 앱이 아니라 `com.taption.studio.tests` 테스트 호스트를 실행한다.
-- **검증된 단계:** 01, 03, 04, 05, 06, 07, 09, 10, 14, 16, 17, 21, 23, 28.
-  `19-trackpad-gestures`는 기존 강제 상태 시임이 없어 여전히 PARTIAL이며 플레이스홀더로 채우지 않는다.
-- **남은 구현/승격:** 캡처 결과는 `ios/Reports/` 아래 생성 증거이며 Git에 포함되지 않는다.
-  검수 후 `ios/Taption/Assets.xcassets/HelpTutorial*`와
-  `ios/Taption/Resources/HelpTutorialClips.bundle`로 승격하는 작업이 남아 있다.
-  승격 전까지 앱은 에셋 부재 시 문구·불릿만 표시하는 의도된 퇴화 경로를 사용한다.
-- **실기기 게이트:** 시뮬레이터 캡처 성공은 iPad에서의 설치·실행·화면 검증을 의미하지 않는다.
-  영어/한국어 및 테마별 표시 검증은 `test.md`의 물리 기기 게이트가 소유한다.
-- 관련 커밋: `9351e846d`, `49f8a4270`; 최종 조정 기록은 `handoff.md` MGR-038이다.
 
 ### `HLP908G003` — 도움말: 영어·한국어 외 언어, blue/non-white 외 테마, 동작별 실제 UI 기록
 
@@ -131,15 +103,21 @@ temp.md(미완료 구현 큐)와 handoff.md(세션 소유권·블로커), test.m
   3. **앱 내 원형 터치 표시**(구 `HLP908F004` 잔여): 실제 UI 화면 위에 원으로 터치 동작을 표시하는
      오버레이가 **앱에 없다**(`Taption/UI/Release/Components/Help/*`에 circle/ellipse 렌더링 없음.
      HTML 프리뷰에만 존재). 실제 UI 사진 사용 자체는 구현되어 있다.
-- **도움말 번역 카탈로그 현황(2026-09-17 실측)** — 파이프라인은 9개 언어를 지원하나 카피가 없다:
+- **도움말 번역 카탈로그 현황(2026-09-19 재실측)** — 파이프라인은 9개 언어를 지원하나 카피가 없다:
 
   | 파일 | eng | kor | jpn/spa/fra/deu/por/hin/zho |
   |---|---|---|---|
-  | `Language/screens/help.json` | 340/340 | **336/340** | 16/340 |
+  | `Language/screens/help.json` | 417/417 | **413/417** | 16/417 |
   | `Language/screens/help_tutorial.json` | 201/201 | **0/201** | 0/201 |
 
   → 튜토리얼 한국어 201건 + 나머지 7개 언어는 **작성·검수 필요**(`$taption-localize-ui`).
   AGENTS.md: 유료 한국어 공개 릴리스는 런타임 번역이 아닌 **작성·검수된 한국어 카피**를 요구한다.
+  - 동작 참고: `N/A`는 그대로 출고되지 않는다. 앱이 즉시 영어로 폴백하고 **온디바이스 Apple
+    Translation** 결과를 카탈로그 서명으로 캐시한다(`ios/Scripts/build_localization.py` 문서).
+    즉 **기능 결함은 아니지만**, 위 AGENTS.md 정책상 한국어 출시에는 작성 카피가 필요하다.
+  - 저작 원본은 `Language/screens/*.json`(루트). `ios/Taption/Resources/LanguageCatalog.json`은
+    `build_localization.py write` 산출물이므로 직접 편집하지 마. 편집 후
+    `verify_language_policy_parity.py`(2026-09-19 기준 PASS)를 다시 돌려라.
 - 실제 표시·실기기·동작 줄이기 검증은 `test.md`.
 
 ### `TMP908P001` — retained waveform / audio producer 통합
@@ -210,8 +188,10 @@ producer·새 자막 편집 매핑과 destination frame-map 발행은 구현 및
 - **UI 문자열**: 해당 `Language/screens/*.json`과 로컬라이제이션 생성 결과.
 - **문서**: `temp.md`, `test.md`, `handoff.md`, `docs/project_reference/CODEMAP.md`,
   `docs/project_reference/FEATURE_BOUNDARIES.md`.
-- **현재 문서 기준:** HLP916T001의 14개 immediate 시뮬레이터 캡처는 완료되었으나,
-  승격된 앱 리소스는 아직 0건이다. 생성 증거는 `ios/Reports/HelpTutorial/`에만 있다.
+- **현재 문서 기준(2026-09-19):** 튜토리얼 미디어(`HelpTutorialClips.bundle`,
+  `Assets.xcassets/HelpTutorial*`)는 **대표님 요청으로 삭제된 상태**다(커밋 `02e48c3aa`,
+  이로써 크래시 A도 소멸). 남은 도움말 리소스는 `HelpNatureBlue.bundle` /
+  `HelpNatureBlueKO.bundle`뿐이며 루트 `frame-000…119.jpg` 240장만 있고 `Slides/`는 없다.
 
 ### 완료 게이트
 
@@ -234,6 +214,25 @@ producer·새 자막 편집 매핑과 destination frame-map 발행은 구현 및
 | 구 §4 처리 이력 | **대체** | 이전 정리 이력은 Git에 있음(`git log -- temp.md`). 이번 정리 기록으로 교체 |
 | 낡은 기준값 블록 | **삭제** | "HEAD `3f1891a7c`" 등 과거 기준선은 현재 사실이 아님. 기준값은 항상 명령으로 다시 읽는다 |
 | `[S4]` 무음 삭제 폴백 테스트 | **완료** | `9a07705cf`. `ContentViewModelTests.deleteSilenceSegmentResolvesByFrameIntervalWhenTheRowIdentityChanged` 추가. 음성 대조군(폴백 무력화)에서 **예측한 3개 단정만** 실패하고 나머지 628개는 통과 → 테스트에 이빨이 있고 기존 12건은 폴백을 못 덮는다는 것이 동시에 증명됨 |
+
+### 2026-09-19 정리 (대표님 지시: 개발문서 업데이트 + 완료 항목 제거)
+
+| 항목 | 판정 | 근거 |
+|---|---|---|
+| `HLP916T001`(에셋 승격 잔여) | **삭제 — 승격 대상 소멸** | 승격 목적지였던 `ios/Taption/Resources/HelpTutorialClips.bundle`과 `Assets.xcassets/HelpTutorial*`가 **모두 없음**. 대표님 요청으로 튜토리얼 미디어를 삭제했기 때문(커밋 `02e48c3aa`, 동시에 크래시 A도 소멸). `ios/Reports/HelpTutorial/staging/`의 PNG 14개·MP4 14개는 생성 증거로만 남는다 |
+| §1 후속 프롬프트 2번(HLP916T001 승격) | **삭제** | 위와 동일. 승격 지시가 더 이상 유효하지 않아 후속 채팅 프롬프트를 3개 → 2개로 축소 |
+| `HLP917S003` 실측 문구 | **갱신** | 2026-09-19 재실측: 번들 2개 루트에 `frame-000…119.jpg` **240장**, `Slides/` 0개(요구사항 미충족 유지) |
+| `HLP908G003` 번역 표 | **갱신** | 2026-09-19 재실측: `help.json` 417건 중 kor 413(종전 표기 340/336은 낡은 수치), `help_tutorial.json` 201건 중 kor 0 |
+| §3 현재 문서 기준 | **갱신** | 튜토리얼 미디어 삭제 상태 반영 |
+
+#### 2026-09-19 완료 처리된 구현 (이 큐에 없던 항목 — 증거만 남긴다)
+
+| 항목 | 커밋 | 증거 |
+|---|---|---|
+| 크래시 B — 프로젝트 열 때 앱 종료(SIGSEGV, 116~127프레임 스택 소진) | `26dc2bb1b` | `GlobalKeyboardShortcutView.swift`에 `override var next: UIResponder? { window ?? super.next }`. 시뮬 342/18 통과, 기기 3회 재실행 생존, 신규 `.ips` 0건. 리포트 `ios/Reports/CrashB-2026-09-19-project-open.md` |
+| iCloud 로그 내보내기 실패 시 로컬 공유 시트 폴백 | `37d2b30d4` | `TaptionDiagnosticsLogDeliveryError` 신설 + `diagnosticsLogPackageShareItem` 배선(공유 시트 인프라는 기존에 있었으나 미사용). `ContentViewModelTests` 629 통과. 리포트 `ios/Reports/Crash-2026-09-19-export-and-icloud.md` |
+
+둘 다 `main`에 푸시 완료(`859d9a817..37d2b30d4`, upstream 0/0).
 
 ### 정리 원칙
 
