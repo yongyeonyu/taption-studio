@@ -400,6 +400,34 @@ final class GlobalKeyboardShortcutResponder: UIView {
         return true
     }
 
+    /// Route the responder chain past the SwiftUI hosting views, straight to
+    /// the window.
+    ///
+    /// This overlay lives inside `EditorCanvasView`'s `.overlay`, i.e. under a
+    /// `_UIHostingView`. Whenever UIKit moves first responder — either a
+    /// synchronous `resignFirstResponder()` from
+    /// `__UIViewWillBeRemovedFromSuperview`, or a `nextFirstResponder` search —
+    /// the chain walk reaches that hosting view, and
+    /// `_UIHostingView.canBecomeFirstResponder` /
+    /// `_UIHostingView._didChange(toFirstResponder:)` force a *synchronous*
+    /// SwiftUI attribute-graph update
+    /// (`ViewGraphRootValueUpdater.responderNode` → `ViewRespondersKey`
+    /// `PreferenceKey.reduce` → `GeometryReader.Child.updateValue()`).
+    ///
+    /// That re-evaluates the timeline `SubtitleSegmentsPanelView.body` on top of
+    /// the in-flight `DisplayList.ViewUpdater.render`, and the 1 MB device main
+    /// stack overflows: `EXC_BAD_ACCESS`/SIGSEGV, "Thread stack size exceeded
+    /// due to excessive recursion". Five device reports, 116-127 frames on
+    /// thread 0, all with the same leaf
+    /// (`Taption-2026-09-19-005419/005427/011523/011719/014003.ips`).
+    ///
+    /// Skipping to the window keeps the hosting view out of the chain, so the
+    /// responder transition never re-enters the attribute graph. Shortcut
+    /// handling is unaffected — this responder consumes its own `pressesBegan`.
+    override var next: UIResponder? {
+        window ?? super.next
+    }
+
     /// Binding id → the `@objc` handler on this responder.
     ///
     /// The chords themselves are NOT here — they live once in
