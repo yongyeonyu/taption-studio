@@ -77,3 +77,7 @@
   and the owner-supplied Issuer ID. Delivery UUID `fe5ed880-2c59-4952-a1a9-8d5446d686a1`,
   "UPLOAD SUCCEEDED with no errors", 98,289,196 bytes transferred.
   Log `ios/Reports/TestFlight221/upload.log`.
+- Apple-side processing status was **not** captured for this delivery: unlike 220, `altool`
+  returned immediately after the transfer without printing the `PROCESSING` poll and the
+  `BUILD-STATUS` block. The delivery UUID above is the proof of acceptance; the build's
+  processing state and its appearance in TestFlight should be confirmed in App Store Connect.
