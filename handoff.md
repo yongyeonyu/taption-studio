@@ -2476,3 +2476,8 @@ _(없음)_
 - [S3] 2026-09-19 21:0x KST — **실기기 검증 완료 (빌드 222, 리팩토링 포함)**: iPad `00008112-000964980E45401E`에 설치 후 3회 재실행 × 75초 모두 생존(PID 944 / 945 / 946). **신규 `.ips` 0건** — 남은 것은 크래시 B 수정 이전 5건(00:54 ×2, 01:15, 01:17, 01:40)뿐. 모델 저장 경로 해석을 건드린 리팩토링이 런타임에 영향 없음을 실기기로 확인.
 - [S3] 실기기 노트: `devicectl device install app`은 앱을 **새 컨테이너**에 설치한다(이번 `FFC7F786-…`). `--terminate-existing`가 이전 컨테이너(`E8DB29DC-…`)의 좀비 프로세스(PID 745)를 거두지 못해 프로세스 목록에 2개가 뜬다. **정상 — 신규 PID가 매 사이클 살아있는지만 보면 된다.** 설치 경로로 판단할 것.
 - [S3] 기기 빌드도 `ulimit -n 10240` + `-derivedDataPath /tmp/DD917-device`로 1분 36초에 끝났다(에러 0건).
+- [S3] 2026-09-19 21:4x KST — **JSON 인코더 중복 40파일 이전은 보류·되돌림(미배포).** `outputFormatting` 리터럴을 `TaptionJSONFileStore.makeEncoder(.<style>)`로 바꾸는 기계적 변환을 완료했고 빌드는 성공(에러 0건)했으나, **검증을 통과하지 못해 롤백했다.**
+  - 근거: 이전 전 전체 레인에서는 `TaptionTemporaryWorkspaceTests`가 0 실패였는데, 이전 후 `inventoryReportsLogicalAndAllocatedBytesAndSkipsActiveFile`가 실패(`logicalByteCount == 23`, `fileCount == 1`, `skippedActiveFileCount == 1`).
+  - 다만 이 스위트는 **비결정적**이다: 동일 빌드로도 실행마다 0 / 4 / 10 / 20개가 번갈아 실패한다(실제 임시 작업 디렉터리 + 전역 `TaptionManagedCacheTransactionCoordinator` 상태를 공유). baseline 2회(4, 0) vs 이전 3회(20, 4, 10).
+  - 변환 자체는 바이트 동일(`[.sortedKeys]` ≡ `.compactSorted`)하므로 인과관계를 입증하지 못했다 — 그러나 **입증하지 못한 변경을 릴리스 직전 40파일에 적용하지 않는 것이 옳다.**
+  - **권고: 스토어 단위로 하나씩 이전하고, 그 스토어의 테스트만 표적 실행해 확인하는 방식으로 진행할 것.** 패키지 API(`TaptionJSONFileStore`, `TaptionJSONEncodingStyle`)는 그대로 남아 있다.
