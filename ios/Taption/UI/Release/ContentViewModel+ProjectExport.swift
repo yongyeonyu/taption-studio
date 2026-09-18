@@ -42,7 +42,21 @@ extension ContentViewModel {
             guard await self.saveCurrentProjectAsFCPXMLForSaveAction(
                 reason: "native_project_export"
             ), let projectURL = self.loadedAISSProjectURL else {
+                // Without this the status line stayed on "Preparing Taption
+                // project..." forever: neither the save helper nor this guard
+                // reported anything, so a failed export looked like one that
+                // was still running.
                 self.taptionProjectExportTask = nil
+                self.statusMessage = AppUIStrings.taptionProjectExportFailed(
+                    AppUIStrings.localProjectSaveFailed("native_project_export")
+                )
+                self.logAutomation(
+                    "taption_project_export_prepared",
+                    fields: [
+                        "status": .string("error"),
+                        "reason": .string("project_save_failed")
+                    ]
+                )
                 return
             }
 
