@@ -138,8 +138,26 @@ nonisolated enum WhisperRecognitionBackendCatalog {
     ]
 
     static var primary: WhisperRecognitionBackendDescriptor {
-        descriptor(for: primaryBackendID)!
+        if let descriptor = descriptor(for: primaryBackendID) { return descriptor }
+        return v1RuntimeCandidates.first ?? Self.driftFallbackDescriptor
     }
+
+    /// Returned only when `primaryBackendID` is missing from `descriptors`.
+    ///
+    /// The previous implementation force-unwrapped the lookup, so a catalog
+    /// that drifts away from `primaryBackendID` trapped every `.primary` caller
+    /// at once. Degrading to an inert descriptor keeps the settings UI alive
+    /// and makes the drift visible through `releaseGate` instead.
+    private static let driftFallbackDescriptor = WhisperRecognitionBackendDescriptor(
+        id: .whisperKit,
+        displayName: "Unknown",
+        acceleration: .unknown,
+        networkPolicy: .notAllowedForV1,
+        supportsTimestamps: false,
+        supportsStreaming: false,
+        isPrimaryV1Candidate: false,
+        releaseGate: "primary_backend_missing_from_catalog"
+    )
 
     static func descriptor(for id: WhisperRecognitionBackendID) -> WhisperRecognitionBackendDescriptor? {
         descriptors.first { $0.id == id }
