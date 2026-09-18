@@ -40,3 +40,20 @@
 - `HelpTutorialTests` and `HelpScreenshotScenarioRegistryTests` **passed on the device**, which is the runnable proof that all 15 shipped clips actually resolve through `HelpTutorialMediaPolicy.clipURL(for:)` at runtime and that the tutorial step registry is complete.
 - **Not proven on device: the visual transport row order.** The one suite that pins it inspects host source and cannot run on a device. The reorder is proven at source level (55 tests in 3 suites on the simulator) and the installed device binary was built from this same commit, but the icons themselves have not been seen on the iPad.
 - Post-cut re-verification at the pushed release commit `b5f9a9d35`: **PASS**. `-only-testing:TaptionTests/TaptionTests` on the simulator — `versionMatchesCurrentReleaseCheckpoint()` passed (1 test in 1 suite), which pins `AppVersion.current == "00.02.18"`, `releaseTag == "v00.02.18"`, `documentVersion == "00.02.18-ios"` and `initialBuildNumber == "220"` against the labels in this note. `** TEST SUCCEEDED **`, 0 compile errors. Log `/tmp/S1CHECKPOINT.log`, xcresult `Test-Taption-2026.09.18_08-31-43-+0900.xcresult`.
+
+## After the release cut
+
+- **The Help tutorial media has been pulled from `main`.** Commit `02e48c3aa` (2026-09-18) deletes the
+  15 `help_tutorial_*` imagesets and `HelpTutorialClips.bundle`. The owner asked for it, and a real
+  device crash report backs the decision: `HelpTutorialClipPlayer.makeUIView` builds
+  `AVPlayerItem(url:)` synchronously on the main thread, which blocks in a FigXPC round trip to the
+  media asset daemon and produced an `0x8BADF00D` watchdog kill (`Taption-2026-09-18-091502.ips`,
+  "Failed to terminate gracefully after 5.0s"). Tutorial pages render text-only again.
+- **Build 220 on TestFlight still contains the media.** It was uploaded before the removal, so this
+  note describes what shipped, not what `main` now builds. Anyone installing 220 can still reach the
+  clip-player path.
+- Help suites after the removal: 70 tests in 4 suites passed on the simulator.
+- A second, unrelated crash is present in 219 and 220 and is **not** fixed: stack exhaustion
+  (`EXC_BAD_ACCESS` / SIGSEGV) while `SubtitleSegmentsPanelView.body` is evaluated from a
+  first-responder-driven synchronous SwiftUI graph update. See
+  `ios/Reports/Crash-2026-09-18-project-open.md` (gitignored, local evidence).
