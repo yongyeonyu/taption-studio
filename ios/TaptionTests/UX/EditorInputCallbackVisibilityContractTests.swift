@@ -149,10 +149,15 @@ struct EditorInputCallbackVisibilityContractTests {
         let transportSource = try sourceFile(
             "Taption/UI/Common/SharedEditorBottomMenuViews.swift"
         )
+        // The slice ends at the *next* transport button, not at `title: "I"`.
+        // The tab-timing control used to sit after the pencil, so "I" was a
+        // valid end token; commit 732d7ed0d moved it before the pencil, and the
+        // old anchor no longer follows the start. Anchoring on the next button
+        // instead keeps the slice correct whichever way the two are ordered.
         let pencilButton = try sourceSlice(
             transportSource,
             from: "accessibilityID: \"button.video.editSubtitle\"",
-            to: "title: \"I\""
+            to: "VideoTransportButton("
         )
         try expect(
             "PencilEditEntryDiagnostics.beginButtonContact(",
