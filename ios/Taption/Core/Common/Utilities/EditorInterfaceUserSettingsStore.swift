@@ -1,4 +1,5 @@
 import Foundation
+import TaptionFileSupportKit
 import TaptionThemeKit
 
 struct EditorInterfaceCustomThemeCatalogDocument: Codable, Equatable, Sendable {
@@ -66,8 +67,7 @@ struct EditorInterfaceUserSettingsStore: Sendable {
     func save(_ settings: EditorInterfaceSettings) throws {
         try FileManager.default.createDirectory(at: baseDirectoryURL, withIntermediateDirectories: true)
         let normalized = try saveUserThemeSelection(settings.normalized)
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let encoder = TaptionJSONFileStore.makeEncoder(.prettySorted)
         let data = try encoder.encode(normalized)
         try data.write(to: settingsURL, options: .atomic)
     }
@@ -82,8 +82,7 @@ struct EditorInterfaceUserSettingsStore: Sendable {
             return
         }
         try customTheme.validate(in: .bundled)
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let encoder = TaptionJSONFileStore.makeEncoder(.prettySorted)
         let data = try encoder.encode(
             EditorInterfaceCustomThemeCatalogDocument(customTheme: customTheme)
         )
@@ -99,8 +98,7 @@ struct EditorInterfaceUserSettingsStore: Sendable {
     ) throws {
         try catalog.validated()
         try FileManager.default.createDirectory(at: baseDirectoryURL, withIntermediateDirectories: true)
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let encoder = TaptionJSONFileStore.makeEncoder(.prettySorted)
         try encoder.encode(catalog).write(to: userThemeCatalogURL, options: .atomic)
     }
 

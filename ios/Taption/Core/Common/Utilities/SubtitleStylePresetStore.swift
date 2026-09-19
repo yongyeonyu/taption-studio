@@ -1,4 +1,5 @@
 import Foundation
+import TaptionFileSupportKit
 
 /// Persists the user's named subtitle-style presets as a JSON array on disk,
 /// alongside the single `user_style.json` written by
@@ -37,8 +38,7 @@ struct SubtitleStylePresetStore: Sendable {
 
     func save(_ library: SubtitleStylePresetLibrary) throws {
         try FileManager.default.createDirectory(at: baseDirectoryURL, withIntermediateDirectories: true)
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let encoder = TaptionJSONFileStore.makeEncoder(.prettySorted)
         let data = try encoder.encode(library.presets)
         try data.write(to: presetsURL, options: .atomic)
     }

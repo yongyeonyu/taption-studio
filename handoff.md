@@ -2496,6 +2496,27 @@ _(없음)_
   - **캐시 키는 로그에 넣지 않았다** — 미디어 자산 식별자라 사용자 콘텐츠다(진단 로그 마스킹 이슈와 같은 계열). `pathTail`만 기록.
   - 검증: 표적 **23 tests / 5 suites PASS**(`HelpLanguageTests`, `WaveformSpeechRegionCombinedDiskCacheTests`,
     `SubtitleAutosaveBackupStoreTests`, `LocalAISSProjectStoreTests`, `LocalAISSProjectStoreRenameDuplicateTests`).
+- [S3] 리뷰 후속 3차 — **JSON 인코더 이전을 "스토어 단위 하나씩" 재개.** 40파일 일괄은 롤백했지만,
+  스토어 단위는 안전하다(표적 테스트로 즉시 검증 가능, 프로덕션 소스 텍스트를 단정하는 계약 테스트는 없음 확인).
+  1차 분량: `SubtitleStyleUserSettingsStore`(2), `SubtitleStylePresetStore`(1),
+  `EditorInterfaceUserSettingsStore`(3) = **6곳**을 `TaptionJSONFileStore.makeEncoder(.prettySorted)`로 교체.
+  바이트 동일(`[.prettyPrinted, .sortedKeys]` ≡ `.prettySorted`). 검증: **19 tests / 4 suites PASS**
+  (`SubtitleStylePresetStoreTests`, `SubtitleStyleUserSettingsStoreTests`,
+  `EditorInterfaceUserSettingsStoreTests`, `TaptionFileSupportMigrationTests`).
+  → 나머지 34곳도 같은 방식으로 진행 가능. 다음 후보: `CustomFontLibrary`(2), `SpeakerAvatarPackStore`,
+  `HomeProjectPosterStore`, `NLESeekOptimizedPreview`(2) 등.
+- [S3] **JSON 이전 2차 배치(4파일)는 검증 중 — 미커밋.** 7개 스위트 동시 실행에서
+  `CustomFontLibraryStoreTests` 2건 + `VideoPreviewProxyCacheTests` 4건 실패(110 tests / 6 issues).
+  - 같은 2개 스위트 재실행 시 **실패한 테스트가 달랐다** → 부하·공유 상태성 의심.
+  - **단독 실행으로 갈림**: `CustomFontLibraryStoreTests` **31/31 PASS**(부하성으로 결론),
+    `VideoPreviewProxyCacheTests`는 **단독에서도 5 issues**로 일관 실패.
+  - 판정 절차 진행 중: `VideoPreviewProxyCache.swift`만 `git stash`(이름 `vpvpc-under-test`)하고
+    원본으로 되돌려 같은 스위트를 빌드·실행해 비교. **원본도 실패하면 환경·기존 결함, 통과하면 내 변경이 원인.**
+  - ⚠️ 변환은 바이트 동일(`.compactSorted` ≡ `[.sortedKeys]`)하므로 내 변경이 원인일 개연성은 낮지만,
+    **40파일 일괄 때와 같은 "입증 못 한 채 진행"을 반복하지 않는다.** 결론 나올 때까지 이 4파일은 커밋하지 않는다.
+- [S3] 1차 배치(설정 스토어 3개, 6곳)는 **검증 완료(19 tests / 4 suites PASS)되어 위 커밋에 포함**.
+  `CustomFontLibrary`/`SpeakerAvatarLibrary`는 `dateEncodingStrategy = .iso8601`을 `makeEncoder` 뒤에서
+  따로 지정해 유지한다(`makeEncoder`는 outputFormatting만 설정한다).
 - [S3] 다음 후보로 남긴 것(미착수): `frame(for:)` 10곳 통합 — 정본 `TaptionCoreEngine.FrameTimeQuantizer.roundedFrame`은
   **경계 허용오차(최대 1e-4) 스냅**을 넣는데, 4곳 인라인 사본은 그냥 `.rounded(.toNearestOrAwayFromZero)`다.
   즉 `.5` 경계 ±1e-9에서 두 경로가 1프레임 어긋날 수 있고(같은 파일 `NLESubtitleTrimSync` 안에 두 방식이 공존),

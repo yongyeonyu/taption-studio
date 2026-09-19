@@ -1,4 +1,5 @@
 import Foundation
+import TaptionFileSupportKit
 
 struct SubtitleStyleUserSettingsStore: Sendable {
     let baseDirectoryURL: URL
@@ -22,16 +23,14 @@ struct SubtitleStyleUserSettingsStore: Sendable {
 
     func save(_ settings: SubtitleStyleSettings) throws {
         try FileManager.default.createDirectory(at: baseDirectoryURL, withIntermediateDirectories: true)
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let encoder = TaptionJSONFileStore.makeEncoder(.prettySorted)
         let data = try encoder.encode(settings.normalized)
         try data.write(to: settingsURL, options: .atomic)
     }
 
     func saveRecent(_ settings: SubtitleStyleSettings) throws {
         try FileManager.default.createDirectory(at: baseDirectoryURL, withIntermediateDirectories: true)
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let encoder = TaptionJSONFileStore.makeEncoder(.prettySorted)
         try encoder.encode(settings.normalized).write(to: recentSettingsURL, options: .atomic)
     }
 
