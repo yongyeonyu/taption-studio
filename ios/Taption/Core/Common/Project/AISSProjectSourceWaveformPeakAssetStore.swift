@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import TaptionFileSupportKit
 
 /// Persists FULL-SOURCE waveform peaks as a project asset, one asset per media
 /// source (the producer in the MLT producer/playlist model).
@@ -324,8 +325,6 @@ nonisolated enum AISSProjectSourceWaveformPeakAssetStore {
     }
 
     private static var sortedJSONEncoder: JSONEncoder {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        return encoder
+        TaptionJSONFileStore.makeEncoder(.prettySortedUnescaped)
     }
 }

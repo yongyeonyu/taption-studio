@@ -1,5 +1,6 @@
 import Foundation
 import TaptionCoreEngine
+import TaptionFileSupportKit
 import TaptionProjectFormatKit
 
 nonisolated struct SubtitleAutosaveBackupContext: Codable, Equatable, Sendable {
@@ -625,9 +626,8 @@ struct SubtitleAutosaveBackupStore: Sendable {
     }
 
     private static func makeEncoder() -> JSONEncoder {
-        let encoder = JSONEncoder()
+        let encoder = TaptionJSONFileStore.makeEncoder(.prettySorted)
         encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         return encoder
     }
 

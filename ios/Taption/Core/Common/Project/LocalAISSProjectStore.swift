@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import TaptionFileSupportKit
 import TaptionProjectFormatKit
 
 struct LocalAISSProjectSaveRequest {
@@ -914,8 +915,7 @@ nonisolated struct LocalAISSProjectStore {
             }
             return
         }
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let encoder = TaptionJSONFileStore.makeEncoder(.prettySorted)
         try encoder.encode(TaptionProjectBrowserMetadataRecord(memo: normalized))
             .write(to: metadataURL, options: .atomic)
     }
@@ -1028,8 +1028,7 @@ nonisolated struct LocalAISSProjectStore {
             to: newStem,
             projectFilename: projectURL.lastPathComponent
         )
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let encoder = TaptionJSONFileStore.makeEncoder(.prettySorted)
         do {
             let encoded = try encoder.encode(renamed)
             try encoded.write(to: manifestURL, options: .atomic)

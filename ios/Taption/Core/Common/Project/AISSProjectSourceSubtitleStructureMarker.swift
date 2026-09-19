@@ -49,8 +49,7 @@ nonisolated enum AISSProjectSourceSubtitleStructureMarker {
         fileManager: FileManager = .default
     ) -> Bool {
         let payload = Payload(schema: schema, saveGeneration: saveGeneration, enabled: true)
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        let encoder = TaptionJSONFileStore.makeEncoder(.prettySortedUnescaped)
         guard let data = try? encoder.encode(payload) else { return false }
         let markerURL = url(projectURL: projectURL)
         let directory = markerURL.deletingLastPathComponent()

@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import TaptionFileSupportKit
 
 /// rev430 atomic E: persists the timeline subtitle and clip **frame** geometry as
 /// two project sidecars so a valid reopen can hydrate the frame arrays and prewarm
@@ -648,8 +649,6 @@ nonisolated enum AISSProjectTimelineFrameSidecarStore {
     }
 
     private static var sortedJSONEncoder: JSONEncoder {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        return encoder
+        TaptionJSONFileStore.makeEncoder(.prettySortedUnescaped)
     }
 }

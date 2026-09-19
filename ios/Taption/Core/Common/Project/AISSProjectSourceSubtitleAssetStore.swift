@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import TaptionFileSupportKit
 
 /// Persists the raw source-caption layer and the user's revision overlay as
 /// project assets, one pair per media source — the caption twin of
@@ -418,8 +419,6 @@ nonisolated enum AISSProjectSourceSubtitleAssetStore {
     }
 
     private static var sortedJSONEncoder: JSONEncoder {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        return encoder
+        TaptionJSONFileStore.makeEncoder(.prettySortedUnescaped)
     }
 }
