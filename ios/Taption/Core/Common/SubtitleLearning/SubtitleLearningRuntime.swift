@@ -1,4 +1,5 @@
 import Foundation
+import TaptionFileSupportKit
 import TaptionSubtitleLearningKit
 import TaptionSubtitlePolicy
 
@@ -230,8 +231,7 @@ nonisolated struct CorrectionSuggestionStore: Sendable {
                 at: fileURL.deletingLastPathComponent(),
                 withIntermediateDirectories: true
             )
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.sortedKeys]
+            let encoder = TaptionJSONFileStore.makeEncoder(.compactSorted)
             try encoder.encode(value).write(to: fileURL, options: [.atomic])
         } catch {
             // Suggestions are advisory. A persistence failure must never block

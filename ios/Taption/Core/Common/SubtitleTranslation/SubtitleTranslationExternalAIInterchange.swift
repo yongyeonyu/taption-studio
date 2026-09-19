@@ -1,4 +1,5 @@
 import Foundation
+import TaptionFileSupportKit
 
 /// The request document used for a user-driven external AI translation run.
 /// Only source text and fields required to bind a response are exported.
@@ -164,7 +165,7 @@ nonisolated enum SubtitleTranslationExternalAIInterchange {
     }
 
     static func exportRequest(for request: SubtitleTranslationRequest) throws -> Data {
-        let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
+        let encoder = TaptionJSONFileStore.makeEncoder(.compactSorted)
         let data: Data
         do { data = try encoder.encode(try makeRequestEnvelope(for: request)) }
         catch let error as SubtitleTranslationExternalAIInterchangeError { throw error }

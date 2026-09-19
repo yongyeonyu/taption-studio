@@ -2608,4 +2608,17 @@ _(없음)_
   - `TaptionEngineImportBoundaryTests`를 **보험으로 함께 돌렸다** — 이전 배치들이 추가한 `import TaptionFileSupportKit`이
     금지 토큰(UIKit/SwiftUI/AppKit 및 패키지 커널의 미디어 프레임워크)에 걸리지 않음을 확인. 4개 스위트 전부 통과.
 
+- [S3] **JSON 이전 10차 배치(4파일·4곳, 번역·학습 런타임)**:
+  `SubtitleTranslationExternalAIInterchange.exportRequest`(`.compactSorted`),
+  `SubtitleLearningRuntime`의 `CorrectionSuggestionStore`(`.compactSorted`),
+  `SubtitleLearningArtifactProposalRuntime.llmPrompt`(`.compactSortedUnescaped`),
+  `LocalLLMTranslationRuntime.makePrompt`(`.compactSorted`).
+  검증 **18 tests / 3 suites PASS**, `error: ` 0건, `** BUILD SUCCEEDED **` + `** TEST SUCCEEDED **`
+  (`SubtitleTranslationExternalAIInterchangeTests`, `LanguagePolicyResolverTests`,
+  `ContentViewModelSubtitleLearningProposalTests`).
+  - `SubtitleLearningArtifactProposalRuntime`과 `LocalLLMTranslationRuntime`은 **프롬프트 계약 경로**다 —
+    인코딩된 JSON이 LLM 프롬프트에 문자열로 들어가므로 바이트 동일성이 중요. 스타일 매핑이 정확히 일치함을 확인.
+  - `import TaptionFileSupportKit`가 4개 파일 모두에 정상적으로 들어갔음을 `head -3 | grep`으로 재확인 후 빌드.
+    (이전 시도에서 import Edit이 success를 보고하고도 실제로 안 쓰여 두 번 빌드 실패 — 매번 디스크에서 확인.)
+
 

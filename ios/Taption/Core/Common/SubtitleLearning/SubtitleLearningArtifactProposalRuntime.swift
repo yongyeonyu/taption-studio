@@ -1,4 +1,5 @@
 import Foundation
+import TaptionFileSupportKit
 import TaptionSpeechRuntimeKit
 import TaptionSubtitleLearningKit
 
@@ -294,8 +295,7 @@ actor SubtitleLearningArtifactProposalRuntime: SubtitleLearningProposalRuntimePr
         cues: [SubtitleLearningCueSnapshot]
     ) throws -> String {
         let input = cues.map { LLMInputCue(cueID: $0.cueID, text: $0.text) }
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        let encoder = TaptionJSONFileStore.makeEncoder(.compactSortedUnescaped)
         let data = try encoder.encode(input)
         guard let json = String(data: data, encoding: .utf8) else {
             throw SubtitleLearningArtifactProposalRuntimeError.invalidModelOutput

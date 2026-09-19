@@ -1,4 +1,5 @@
 import Foundation
+import TaptionFileSupportKit
 import TaptionSpeechRuntimeKit
 
 nonisolated enum LocalLLMRuntimePool {
@@ -71,8 +72,7 @@ actor LocalLLMTranslationRuntime {
         let source = request.sourceSegments.map {
             StableSourceCue(cueID: $0.id.uuidString, sourceText: $0.text)
         }
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
+        let encoder = TaptionJSONFileStore.makeEncoder(.compactSorted)
         let data = try encoder.encode(source)
         guard let sourceJSON = String(data: data, encoding: .utf8) else {
             throw RuntimeError.invalidModelOutput
