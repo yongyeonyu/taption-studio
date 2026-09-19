@@ -2514,6 +2514,10 @@ _(없음)_
     원본으로 되돌려 같은 스위트를 빌드·실행해 비교. **원본도 실패하면 환경·기존 결함, 통과하면 내 변경이 원인.**
   - ⚠️ 변환은 바이트 동일(`.compactSorted` ≡ `[.sortedKeys]`)하므로 내 변경이 원인일 개연성은 낮지만,
     **40파일 일괄 때와 같은 "입증 못 한 채 진행"을 반복하지 않는다.** 결론 나올 때까지 이 4파일은 커밋하지 않는다.
+- [S3] **세션 인계 프롬프트를 만들었다**: `ios/Reports/handoff-prompt-2026-09-19.md`(gitignored, 로컬 전용).
+  새 세션에서 그대로 붙여넣으면 맥락 없이 이어서 작업 가능 — 프로젝트 범위·경로·완료 작업·결정 사항·
+  미해결(2차 배치·업로드·`frame(for:)`)·다음 작업·빌드 제약 전부 포함. **보고서의 커밋 상태는 스냅샷이므로
+  사용 전 `git status`로 재확인할 것.**
 - [S3] 1차 배치(설정 스토어 3개, 6곳)는 **검증 완료(19 tests / 4 suites PASS)되어 위 커밋에 포함**.
   `CustomFontLibrary`/`SpeakerAvatarLibrary`는 `dateEncodingStrategy = .iso8601`을 `makeEncoder` 뒤에서
   따로 지정해 유지한다(`makeEncoder`는 outputFormatting만 설정한다).
