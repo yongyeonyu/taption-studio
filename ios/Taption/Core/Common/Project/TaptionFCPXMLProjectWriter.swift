@@ -1,5 +1,6 @@
 import Foundation
 import TaptionCoreEngine
+import TaptionFileSupportKit
 import TaptionProjectFormatKit
 import TaptionSubtitlePolicy
 
@@ -669,9 +670,7 @@ nonisolated struct TaptionFCPXMLProjectWriter {
     }
 
     private nonisolated static var sortedJSONEncoder: JSONEncoder {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        return encoder
+        TaptionJSONFileStore.makeEncoder(.prettySortedUnescaped)
     }
 
     private nonisolated static func manifestEntry(

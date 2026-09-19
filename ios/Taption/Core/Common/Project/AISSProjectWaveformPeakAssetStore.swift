@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import TaptionFileSupportKit
 
 /// Shared bounded wrapper for rebuildable project-cache payloads. Canonical
 /// project truth is deliberately not routed through this helper.
@@ -342,8 +343,6 @@ nonisolated enum AISSProjectWaveformPeakAssetStore {
     }
 
     private static var sortedJSONEncoder: JSONEncoder {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        return encoder
+        TaptionJSONFileStore.makeEncoder(.prettySortedUnescaped)
     }
 }

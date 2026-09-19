@@ -2549,6 +2549,15 @@ _(없음)_
   - `AutomationLogger`는 `private let encoder: JSONEncoder`를 init에서 만들고 설정했는데,
     `makeEncoder(.compactSorted)` 한 줄로 대체했다(같은 `OutputFormatting`).
   - ⚠️ 진단 로거 자체를 건드리는 자리라 **이 파일들에 로그를 추가하면 재귀**가 날 수 있다. 인코더 스타일만 바꿨다.
+- [S3] **JSON 이전 6차 배치(4파일·4곳) — `.withoutEscapingSlashes` 조합 첫 적용**:
+  `SpeakerDiarizationProjectAssetStore`·`AISSProjectWaveformPeakAssetStore`·`TaptionFCPXMLProjectWriter`
+  (이상 `.prettySortedUnescaped` = `[.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]`),
+  `AudioEnhancementAssetStore`(`.compactSortedUnescaped` = `[.sortedKeys, .withoutEscapingSlashes]`).
+  검증 **48 tests / 5 suites PASS**(`SpeakerDiarizationProjectAssetStoreTests`,
+  `AISSProjectWaveformPeakAssetStoreTests`, `AudioEnhancementAssetStoreTests`,
+  `TaptionFCPXMLProjectWriterTests`, `TaptionFCPXMLProjectSaveJournalTests`).
+  - 네 곳 모두 `private static var sortedJSONEncoder` 계산 프로퍼티였고, **SHA256 사이드카를 함께 쓴다**
+    (`hexDigest`) → 바이트가 곧 정합성이므로 스타일을 정확히 맞췄다.
 - [S3] 다음 후보로 남긴 것(미착수): `frame(for:)` 10곳 통합 — 정본 `TaptionCoreEngine.FrameTimeQuantizer.roundedFrame`은
   **경계 허용오차(최대 1e-4) 스냅**을 넣는데, 4곳 인라인 사본은 그냥 `.rounded(.toNearestOrAwayFromZero)`다.
   즉 `.5` 경계 ±1e-9에서 두 경로가 1프레임 어긋날 수 있고(같은 파일 `NLESubtitleTrimSync` 안에 두 방식이 공존),

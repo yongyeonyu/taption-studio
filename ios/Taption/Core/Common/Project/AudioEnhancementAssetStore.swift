@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import TaptionFileSupportKit
 
 /// Owns the project-level lifecycle of a validated audio-enhancement derivative.
 /// The original media remains authoritative; this store only publishes a
@@ -1011,8 +1012,6 @@ nonisolated enum AudioEnhancementAssetStore {
     }
 
     private static var sortedJSONEncoder: JSONEncoder {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        return encoder
+        TaptionJSONFileStore.makeEncoder(.compactSortedUnescaped)
     }
 }

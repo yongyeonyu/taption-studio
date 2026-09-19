@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import TaptionFileSupportKit
 
 /// Owner instruction (2026-07-25): 화자인식한 내용과 학습한 내용은 프로젝트 폴더
 /// 안에 저장 — speaker recognition results and learned voice data live inside
@@ -386,9 +387,7 @@ nonisolated enum SpeakerDiarizationProjectAssetStore {
     }
 
     private static var sortedJSONEncoder: JSONEncoder {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        return encoder
+        TaptionJSONFileStore.makeEncoder(.prettySortedUnescaped)
     }
 
     private static var sidecarJSONDecoder: JSONDecoder {
