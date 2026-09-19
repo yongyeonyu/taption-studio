@@ -1,5 +1,6 @@
 import Foundation
 import MetricKit
+import TaptionFileSupportKit
 
 /// MetricKit-free description of one received payload.
 ///
@@ -159,8 +160,7 @@ enum MetricKitDiagnosticsStore {
     ) throws -> URL {
         let resolvedDirectory = directoryURL ?? directory(fileManager: fileManager)
         try TaptionTemporaryWorkspace.ensureDirectory(resolvedDirectory, fileManager: fileManager)
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
+        let encoder = TaptionJSONFileStore.makeEncoder(.compactSorted)
         let outputURL = resolvedDirectory.appendingPathComponent(
             MetricKitDiagnosticsSummaryMapper.filename(
                 for: summary,

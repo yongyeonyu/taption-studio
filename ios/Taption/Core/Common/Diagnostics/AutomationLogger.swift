@@ -1,5 +1,6 @@
 import Foundation
 import OSLog
+import TaptionFileSupportKit
 
 nonisolated private let automationLoggerDiagnostics = Logger(
     subsystem: "com.taption.studio",
@@ -116,8 +117,7 @@ nonisolated final class AutomationLogger: @unchecked Sendable {
         self.outputURL = outputURL
         self.clock = clock
         self.fieldMask = fieldMask
-        self.encoder = JSONEncoder()
-        self.encoder.outputFormatting = [.sortedKeys]
+        self.encoder = TaptionJSONFileStore.makeEncoder(.compactSorted)
         // Proof-session log reset (dark, default off): keeps latest.jsonl
         // session-scoped so the CoreDevice CPU/render proof copy doesn't time
         // out on an accumulated multi-session log.
