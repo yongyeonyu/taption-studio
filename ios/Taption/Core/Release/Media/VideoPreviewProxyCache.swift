@@ -1,6 +1,7 @@
 import AVFoundation
 import CryptoKit
 import Foundation
+import TaptionFileSupportKit
 
 nonisolated struct VideoPreviewProxyPlan: Equatable, Sendable {
     let maximumResolution: CGSize
@@ -448,8 +449,7 @@ nonisolated enum VideoPreviewProxyCache {
     }
 
     private static func encoded(_ metadata: Metadata) throws -> Data {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
+        let encoder = TaptionJSONFileStore.makeEncoder(.compactSorted)
         return try encoder.encode(metadata)
     }
 

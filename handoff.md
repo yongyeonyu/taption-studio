@@ -2573,3 +2573,29 @@ _(없음)_
   - **교훈: 검증 실행은 `> /tmp/<batch>.log 2>&1`로 전문을 남기고, 판정은 로그에서 한다.**
     좁은 grep은 "실패했다"만 알려주고 "왜"를 지운다. 동일 소스 재실행은 17/17 통과 → 1차는 일시적 플레이크로 판정.
   - `EXIT=$?`를 함께 찍으면 `** TEST FAILED **`와 러너 사망을 구분하는 데 도움이 된다(성공 시 `EXIT=0`).
+- [S3] **JSON 이전 8차 배치(2파일·3곳) + 2차 배치의 미커밋분 회수**: `VideoPreviewProxyCache.swift`(1, `.compactSorted`),
+  `NLESeekOptimizedPreview.swift`(2, `.compactSorted`). 검증 **22 tests / 1 suite PASS**, issue 0건, `error: ` 0건
+  (`VideoPreviewProxyCacheTests`). 2차 배치에서 "호스트 FD 고갈"로 미커밋으로 남겼던 `VideoPreviewProxyCache.swift`를
+  **이번에 함께 커밋한다**(아래 원인 정정 참조).
+- [S3] ⚠️ **정정: "호스트 FD 고갈" 진단은 틀렸다.** 실제로는 **테스트 프로세스 내부의 병렬 실행** 문제다.
+  - 측정: `sysctl kern.num_files` = **7858 / maxfiles 122880** → 호스트는 FD가 남아돌았다.
+    `errno 24`는 **시뮬레이터 앱 프로세스의 per-process EMFILE**이다.
+  - 실패한 7건은 전부 동시성 테스트였다: `clearWinsAgainstConcurrentProxyStore`,
+    `clearWinsAgainstConcurrentNLEStore`, `concurrentProxyStoresPublishCompleteSameAndDifferentKeyEntries`.
+    인코더 객체 교체는 FD를 쥐지 않으므로 애초에 무관하다.
+  - **해결책은 이미 저장소 안에 문서화돼 있었다**: `TaptionTests/Core/TestParkedThread.swift` 주석이
+    "`-parallel-testing-enabled NO`로 돌리면 8 failures → 40 passes"라고 적어 두었다.
+    실제로 그 플래그로 돌리니 **22/22 PASS(1.37초)**. 즉 이 스위트는 **직렬 실행이 정답**이다.
+  - **교훈: 동시성/세마포어 스위트가 `errno 24`로 터지면 `-parallel-testing-enabled NO`로 먼저 재판정할 것.**
+    `TaptionTemporaryWorkspaceTests`(0/4/10/20으로 요동)도 같은 처방을 먼저 시도해 볼 가치가 있다.
+- [S3] ⚠️ **`xcodebuild`가 테스트 종료 후 스스로 끝나지 않는다(이 호스트).** 테스트 판정은 로그에 이미 완결되는데
+  (22/22 PASS) 프로세스는 10분 넘게 살아 있다. 부작용으로 **빌드 락이 반납되지 않아** 다음 빌드가 최대 1시간 대기한다.
+  - 실제로 겪었다: 락 소유 pid가 살아 있어 reaper가 회수하지 못했고(`kill -0` 성공 = "살아 있음"), 그 pid의 cwd가
+    이 프로젝트 `ios/`인 **내 이전 실행의 wrapper zsh**였다(자식 xcodebuild는 이미 종료).
+  - **운용: 로그에 판정이 완결되면 러너를 종료하고 락을 정리한다.** 판정 확인 → `kill` → 락 소유 pid 사망 확인 → 락 제거.
+    소유자가 살아 있으면 남의 빌드일 수 있으니 절대 건드리지 말 것(cwd와 실행 중인 xcodebuild 유무로 판단).
+  - 락 대기 중에는 로그 파일이 **생성되지 않는다**(리다이렉트가 xcodebuild 시점에 열린다) → "로그 없음 = 락 대기"로 읽으면 된다.
+- [S3] **검증 실행 비용 줄이기**: 소스를 안 바꾼 재검증은 `build test` 대신 **`test-without-building`** 을 쓴다.
+  빌드 산출물이 최신인지 `stat -f %Sm`으로 소스 mtime과 비교해 확인한 뒤 쓸 것. 이번에 Cmlx(mlx-swift C++)를
+  매 실행마다 다시 컴파일하느라 1회 10분 이상을 태우고 있었다.
+

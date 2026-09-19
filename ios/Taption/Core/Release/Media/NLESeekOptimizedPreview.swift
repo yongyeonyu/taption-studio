@@ -2,6 +2,7 @@ import AVFoundation
 import CoreGraphics
 import CryptoKit
 import Foundation
+import TaptionFileSupportKit
 
 nonisolated struct NLESeekOptimizedPreviewPlan: Equatable, Sendable {
     let renderSize: CGSize
@@ -348,8 +349,7 @@ nonisolated enum NLESeekOptimizedPreviewCache {
             outputFilename: outputFilename,
             outputByteCount: generatedByteCount
         )
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
+        let encoder = TaptionJSONFileStore.makeEncoder(.compactSorted)
         let metadataData = try encoder.encode(metadata)
         guard maximumByteCount > 0,
               generatedByteCount <= maximumByteCount,
@@ -626,8 +626,7 @@ nonisolated enum NLESeekOptimizedPreviewCache {
         _ metadata: Metadata,
         in directory: URL
     ) throws {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
+        let encoder = TaptionJSONFileStore.makeEncoder(.compactSorted)
         let data = try encoder.encode(metadata)
         let url = directory.appendingPathComponent(metadataFilename)
         try TaptionManagedCacheTransactionCoordinator.withActiveStorage(url) {
