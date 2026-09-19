@@ -1,4 +1,5 @@
 import Foundation
+import TaptionFileSupportKit
 import TaptionSubtitlePolicy
 import TaptionSpeechRuntimeKit
 
@@ -85,8 +86,7 @@ final class WhisperDeviceProofFileEventLogger: @unchecked Sendable {
     init(outputURL: URL, clock: @escaping @Sendable () -> Date = Date.init) {
         self.outputURL = outputURL
         self.clock = clock
-        self.encoder = JSONEncoder()
-        self.encoder.outputFormatting = [.sortedKeys]
+        self.encoder = TaptionJSONFileStore.makeEncoder(.compactSorted)
     }
 
     func reset() throws {

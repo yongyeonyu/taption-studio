@@ -2598,4 +2598,14 @@ _(없음)_
 - [S3] **검증 실행 비용 줄이기**: 소스를 안 바꾼 재검증은 `build test` 대신 **`test-without-building`** 을 쓴다.
   빌드 산출물이 최신인지 `stat -f %Sm`으로 소스 mtime과 비교해 확인한 뒤 쓸 것. 이번에 Cmlx(mlx-swift C++)를
   매 실행마다 다시 컴파일하느라 1회 10분 이상을 태우고 있었다.
+- [S3] **JSON 이전 9차 배치(2파일·2곳, 진단 로거)**: `InteractionDiagnosticsLogger`(init의 `self.encoder`),
+  `WhisperDeviceProofRunner`의 `WhisperDeviceProofFileEventLogger`(init의 `self.encoder`) — 둘 다 `.compactSorted`.
+  검증 **51 tests / 4 suites PASS**, issue 0건, `EXIT=0`(`AutomationLoggerTests`,
+  `DiagnosticsUserContentMaskingSourceTests`, `DiagnosticsClockContractTests`, `TaptionEngineImportBoundaryTests`).
+  - 두 파일은 **소스 텍스트 계약 테스트가 감시**한다: 마스킹 스위트가 `InteractionDiagnosticsLogger.swift`에
+    `DiagnosticsUserContentMaskPolicy.applied(to:)`가 있는지 보고, 클럭 스위트가 `WhisperDeviceProofRunner.swift`에
+    `DiagnosticsClock.`이 있고 `Date().timeIntervalSince(`가 없는지 본다. 인코더만 바꿨으므로 셋 다 통과.
+  - `TaptionEngineImportBoundaryTests`를 **보험으로 함께 돌렸다** — 이전 배치들이 추가한 `import TaptionFileSupportKit`이
+    금지 토큰(UIKit/SwiftUI/AppKit 및 패키지 커널의 미디어 프레임워크)에 걸리지 않음을 확인. 4개 스위트 전부 통과.
+
 
