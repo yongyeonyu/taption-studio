@@ -1,4 +1,5 @@
 import Foundation
+import TaptionFileSupportKit
 import TaptionProjectFormatKit
 
 /// Write-ahead journal for one project save generation.
@@ -327,9 +328,7 @@ nonisolated enum TaptionFCPXMLProjectSaveJournal {
     }
 
     static var sortedJSONEncoder: JSONEncoder {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        return encoder
+        TaptionJSONFileStore.makeEncoder(.prettySortedUnescaped)
     }
 }
 

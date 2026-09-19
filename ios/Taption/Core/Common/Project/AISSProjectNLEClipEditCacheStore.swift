@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import TaptionFileSupportKit
 
 /// Persists the rebuildable frame-only Clip Edit projection inside the managed
 /// project asset tree. Canonical FCPXML/SRT remain authoritative.
@@ -412,8 +413,6 @@ nonisolated enum AISSProjectNLEClipEditCacheStore {
     }
 
     private static var sortedJSONEncoder: JSONEncoder {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        return encoder
+        TaptionJSONFileStore.makeEncoder(.compactSortedUnescaped)
     }
 }

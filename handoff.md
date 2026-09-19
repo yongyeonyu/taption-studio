@@ -2563,3 +2563,13 @@ _(없음)_
   즉 `.5` 경계 ±1e-9에서 두 경로가 1프레임 어긋날 수 있고(같은 파일 `NLESubtitleTrimSync` 안에 두 방식이 공존),
   앱 엔진 레이어는 "모든 계산을 패키지에 위임"한다는 규칙이 있어 인라인 수학을 그곳에 추가할 수도 없다.
   → 통합하려면 패키지 공개 API 추가 + 엔진 계약 버전 올림이 필요. **대표님 결정 사항.**
+- [S3] **JSON 이전 7차 배치(3파일·3곳)**: `WordCorrectionNote.swift`(`exportedJSON()`, `.prettySortedUnescaped`),
+  `AISSProjectNLEClipEditCacheStore.swift`(`.compactSortedUnescaped`), `TaptionFCPXMLProjectSaveJournal.swift`
+  (`.prettySortedUnescaped`). 검증 **17 tests / 3 suites PASS**(`WordCorrectionNoteStoreTests`,
+  `AISSProjectNLEClipEditCacheStoreTests`, `TaptionFCPXMLProjectSaveJournalTests`), `error: ` 0건.
+  - ⚠️ **같은 소스로 1차 시도는 `** TEST FAILED **`였는데 실패 사유가 로그에 없었다.**
+    그때 파이프라인이 `grep -E "Test run with|Code=24|\*\* TEST|error: " | head -10`로 **출력을 좁혀서**
+    `Testing failed:` / 크래시 계열 문구를 통째로 버렸기 때문이다(테스트 실행 줄도 없었음 = 러너가 부팅 전 사망).
+  - **교훈: 검증 실행은 `> /tmp/<batch>.log 2>&1`로 전문을 남기고, 판정은 로그에서 한다.**
+    좁은 grep은 "실패했다"만 알려주고 "왜"를 지운다. 동일 소스 재실행은 17/17 통과 → 1차는 일시적 플레이크로 판정.
+  - `EXIT=$?`를 함께 찍으면 `** TEST FAILED **`와 러너 사망을 구분하는 데 도움이 된다(성공 시 `EXIT=0`).

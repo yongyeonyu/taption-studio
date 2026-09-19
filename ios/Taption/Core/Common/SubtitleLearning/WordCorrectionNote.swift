@@ -1,4 +1,5 @@
 import Foundation
+import TaptionFileSupportKit
 
 /// One term-correction rule from the 단어교정노트 (word correction note):
 /// replace `from` with `to` wherever it matches, within an optional language
@@ -131,8 +132,7 @@ public nonisolated struct WordCorrectionNote: Codable, Equatable, Sendable {
     // MARK: - Import / export
 
     public func exportedJSON() throws -> Data {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        let encoder = TaptionJSONFileStore.makeEncoder(.prettySortedUnescaped)
         return try encoder.encode(self)
     }
 
