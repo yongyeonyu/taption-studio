@@ -1,4 +1,5 @@
 import Foundation
+import TaptionFileSupportKit
 
 /// Owner (build 670): the Home "Recent Projects" thumbnail must always show
 /// the frame the project was last *edited* at — including after a cold start
@@ -135,8 +136,7 @@ nonisolated enum HomeProjectPosterStore {
             imageFilename: imageFilename,
             generatedAtMS: Int64(generatedAt.timeIntervalSince1970 * 1000)
         )
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
+        let encoder = TaptionJSONFileStore.makeEncoder(.compactSorted)
         try encoder.encode(metadata).write(
             to: metadataURL(forProjectAt: projectURL),
             options: .atomic

@@ -1,5 +1,6 @@
 import Foundation
 import ImageIO
+import TaptionFileSupportKit
 import UIKit
 
 nonisolated enum SpeakerAvatarImagePolicy {
@@ -256,9 +257,8 @@ struct SpeakerAvatarLibraryStore: Sendable {
     func saveSnapshot(_ snapshot: SpeakerAvatarLibrarySnapshot) throws {
         let fileManager = FileManager.default
         try fileManager.createDirectory(at: baseDirectoryURL, withIntermediateDirectories: true)
-        let encoder = JSONEncoder()
+        let encoder = TaptionJSONFileStore.makeEncoder(.prettySorted)
         encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let data = try encoder.encode(snapshot.normalized)
         try data.write(to: metadataURL, options: .atomic)
     }

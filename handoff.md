@@ -2521,6 +2521,16 @@ _(없음)_
 - [S3] 1차 배치(설정 스토어 3개, 6곳)는 **검증 완료(19 tests / 4 suites PASS)되어 위 커밋에 포함**.
   `CustomFontLibrary`/`SpeakerAvatarLibrary`는 `dateEncodingStrategy = .iso8601`을 `makeEncoder` 뒤에서
   따로 지정해 유지한다(`makeEncoder`는 outputFormatting만 설정한다).
+- [S3] **2차 배치 최종 판정 — 스위트 단독 실행으로 갈랐다 (2026-09-19 14:2x KST).**
+  변경 적용 상태에서 스위트별 단독 실행:
+  `CustomFontLibraryStoreTests` **31/31 PASS** · `SpeakerAvatarLibraryStoreTests` **31/31 PASS** ·
+  `HomeProjectPosterStoreTests` **12/12 PASS** · `VideoPreviewProxyCacheTests` **22 tests / 3 issues(전부 errno 24)**.
+  - `CustomFontLibraryStoreTests`는 앞선 2회에서 다른 테스트가 터졌으나 단독으로는 2회 연속 31/31 → **부하성 확정**.
+  - `VideoPreviewProxyCacheTests`는 **원본(변경 스태시)이 7 issues로 더 나쁘다** → 내 변경 무혐의.
+    호스트가 FD 고갈 상태라 이 스위트는 지금 이 머신에서 초록불을 낼 수 없다.
+  - 처리: **초록불 확인된 3개 파일만 커밋.** `VideoPreviewProxyCache.swift`는 **미커밋으로 남긴다**
+    (바이트 동일 + 원본이 더 나쁘므로 사실상 안전하지만, "초록불을 본 변경만 커밋한다"는 원칙 유지).
+    호스트가 한산해지면 이 스위트만 다시 돌려 통과하면 커밋하면 된다.
 - [S3] 다음 후보로 남긴 것(미착수): `frame(for:)` 10곳 통합 — 정본 `TaptionCoreEngine.FrameTimeQuantizer.roundedFrame`은
   **경계 허용오차(최대 1e-4) 스냅**을 넣는데, 4곳 인라인 사본은 그냥 `.rounded(.toNearestOrAwayFromZero)`다.
   즉 `.5` 경계 ±1e-9에서 두 경로가 1프레임 어긋날 수 있고(같은 파일 `NLESubtitleTrimSync` 안에 두 방식이 공존),

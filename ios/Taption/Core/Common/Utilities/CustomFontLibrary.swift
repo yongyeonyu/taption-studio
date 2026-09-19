@@ -1,6 +1,7 @@
 import CoreGraphics
 import CoreText
 import Foundation
+import TaptionFileSupportKit
 
 struct CustomFontAsset: Identifiable, Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
@@ -644,8 +645,7 @@ struct CustomFontLibraryStore: Sendable {
         _ pendingDeletion: CustomFontPendingDeletion,
         to journalURL: URL
     ) throws {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let encoder = TaptionJSONFileStore.makeEncoder(.prettySorted)
         let data = try encoder.encode(pendingDeletion)
         try data.write(to: journalURL, options: .atomic)
     }
