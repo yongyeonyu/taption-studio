@@ -1,4 +1,5 @@
 import Foundation
+import TaptionFileSupportKit
 
 /// Explicit per-project opt-in marker for the source-domain subtitle structure
 /// (the caption producer/playlist split of `NLESourceSubtitleDomain`).
