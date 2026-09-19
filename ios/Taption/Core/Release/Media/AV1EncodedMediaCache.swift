@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import TaptionFileSupportKit
 
 /// Managed, bounded AV1 -> HEVC compatibility cache.
 ///
@@ -629,8 +630,7 @@ nonisolated enum AV1EncodedMediaCache {
     }
 
     private static func encoded(_ metadata: Metadata) throws -> Data {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
+        let encoder = TaptionJSONFileStore.makeEncoder(.compactSorted)
         return try encoder.encode(metadata)
     }
 

@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import TaptionFileSupportKit
 
 enum SRTExport {
     nonisolated static func exactMediaStem(
@@ -246,8 +247,7 @@ enum AIReviewBundleBuilder {
                 protectedTerms: protectedTerms
             )
         }
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let encoder = TaptionJSONFileStore.makeEncoder(.prettySorted)
         let segmentsData = try encoder.encode(records)
         let segmentsJSON = String(data: segmentsData, encoding: .utf8) ?? "[]"
         let subtitlesSRT = SRTExport.contents(for: normalizedSegments)

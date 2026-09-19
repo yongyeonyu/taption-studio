@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import TaptionFileSupportKit
 
 struct VideoInfoDetailRow: Equatable, Identifiable {
     let id: String
@@ -39,8 +40,7 @@ struct VideoInfoDiagnosticSnapshot: Equatable {
     }
 
     var encodedDisplayedRows: String {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
+        let encoder = TaptionJSONFileStore.makeEncoder(.compactSorted)
         guard let data = try? encoder.encode(displayedRows),
               let value = String(data: data, encoding: .utf8) else {
             return "[]"

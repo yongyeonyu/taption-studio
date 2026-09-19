@@ -2537,6 +2537,12 @@ _(없음)_
   - `SubtitleTranslationTrackStore`는 **인코딩 바이트로 SHA256 체크섬을 검증**하는 스토어다(`restore`가
     payload를 다시 인코딩해 `payloadSHA256`과 비교). 즉 스타일을 잘못 고르면 저장된 파일이 전부 무효해진다.
     → 이런 스토어는 **반드시 `.compactSorted`(= `[.sortedKeys]`)로 정확히 맞춰야** 한다. 통과로 확인됨.
+- [S3] **JSON 이전 4차 배치(4파일·4곳)**: `AV1EncodedMediaCache`(1, `.compactSorted`),
+  `VideoPresentationState`(1, `.compactSorted`), `SubtitleMetadataSidecar`(1, `.prettySorted` +
+  `dateEncodingStrategy = .iso8601` 유지), `SRTExport`(1, `.prettySorted`).
+  검증 **51 tests / 4 suites PASS**(`AV1EncodedMediaCacheTests`, `VideoPresentationStateTests`,
+  `SubtitleMetadataSidecarTests`, `SRTExportTests`).
+  - `SRTExport`/`SubtitleMetadataSidecar`는 프로젝트 체크섬·사이드카 비교에 걸릴 수 있어 스타일이 곧 포맷이다 → 원래 조합 유지.
 - [S3] 다음 후보로 남긴 것(미착수): `frame(for:)` 10곳 통합 — 정본 `TaptionCoreEngine.FrameTimeQuantizer.roundedFrame`은
   **경계 허용오차(최대 1e-4) 스냅**을 넣는데, 4곳 인라인 사본은 그냥 `.rounded(.toNearestOrAwayFromZero)`다.
   즉 `.5` 경계 ±1e-9에서 두 경로가 1프레임 어긋날 수 있고(같은 파일 `NLESubtitleTrimSync` 안에 두 방식이 공존),

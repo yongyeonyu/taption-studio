@@ -1,4 +1,5 @@
 import Foundation
+import TaptionFileSupportKit
 
 nonisolated struct SubtitleMetadataApplicationResult: Equatable, Sendable {
     let subtitles: [SubtitleSegment]
@@ -146,9 +147,8 @@ nonisolated struct SubtitleMetadataSidecar: Codable, Equatable, Sendable {
             return nil
         }
 
-        let encoder = JSONEncoder()
+        let encoder = TaptionJSONFileStore.makeEncoder(.prettySorted)
         encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let data = try encoder.encode(snapshot)
         try writeData(data, url)
         return url
