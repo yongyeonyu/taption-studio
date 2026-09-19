@@ -2531,6 +2531,12 @@ _(없음)_
   - 처리: **초록불 확인된 3개 파일만 커밋.** `VideoPreviewProxyCache.swift`는 **미커밋으로 남긴다**
     (바이트 동일 + 원본이 더 나쁘므로 사실상 안전하지만, "초록불을 본 변경만 커밋한다"는 원칙 유지).
     호스트가 한산해지면 이 스위트만 다시 돌려 통과하면 커밋하면 된다.
+- [S3] **JSON 이전 3차 배치(2파일·3곳)**: `WhisperRecognitionSkeleton.swift`(1, `.prettySorted`),
+  `SubtitleTranslationTrackStore.swift`(2, `.compactSorted`). 검증 **75 tests / 3 suites PASS**
+  (`SubtitleTranslationTrackStoreTests`, `SubtitleTranslationTrackTests`, `WhisperRecognitionSkeletonTests`).
+  - `SubtitleTranslationTrackStore`는 **인코딩 바이트로 SHA256 체크섬을 검증**하는 스토어다(`restore`가
+    payload를 다시 인코딩해 `payloadSHA256`과 비교). 즉 스타일을 잘못 고르면 저장된 파일이 전부 무효해진다.
+    → 이런 스토어는 **반드시 `.compactSorted`(= `[.sortedKeys]`)로 정확히 맞춰야** 한다. 통과로 확인됨.
 - [S3] 다음 후보로 남긴 것(미착수): `frame(for:)` 10곳 통합 — 정본 `TaptionCoreEngine.FrameTimeQuantizer.roundedFrame`은
   **경계 허용오차(최대 1e-4) 스냅**을 넣는데, 4곳 인라인 사본은 그냥 `.rounded(.toNearestOrAwayFromZero)`다.
   즉 `.5` 경계 ±1e-9에서 두 경로가 1프레임 어긋날 수 있고(같은 파일 `NLESubtitleTrimSync` 안에 두 방식이 공존),

@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import TaptionFileSupportKit
 
 nonisolated enum SubtitleTranslationTrackStore {
     static let schema = "taption.subtitle_translation_tracks.v1"
@@ -31,8 +32,7 @@ nonisolated enum SubtitleTranslationTrackStore {
     ) -> Bool {
         let destination = fileURL(for: projectURL)
         do {
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.sortedKeys]
+            let encoder = TaptionJSONFileStore.makeEncoder(.compactSorted)
             let payload = try encoder.encode(state)
             guard payload.count <= maximumPayloadByteCount else { return false }
             let envelope = Envelope(
@@ -69,8 +69,7 @@ nonisolated enum SubtitleTranslationTrackStore {
                   from: data
               ),
               envelope.schema == schema else { return nil }
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
+        let encoder = TaptionJSONFileStore.makeEncoder(.compactSorted)
         guard let payload = try? encoder.encode(envelope.state),
               sha256(payload) == envelope.payloadSHA256 else { return nil }
         return envelope.state

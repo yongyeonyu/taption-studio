@@ -1,6 +1,7 @@
 @preconcurrency import AVFoundation
 import CryptoKit
 import Foundation
+import TaptionFileSupportKit
 import TaptionSpeechPolicy
 import TaptionSpeechRuntimeKit
 import TaptionSubtitlePolicy
@@ -554,8 +555,7 @@ nonisolated enum WhisperRecognitionEnsembleArtifactWriter {
             selectedSourceCounts: selectedSourceCounts(input.selectedSources),
             checksums: checksums
         )
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let encoder = TaptionJSONFileStore.makeEncoder(.prettySorted)
         try encoder.encode(manifest).write(to: manifestURL, options: .atomic)
 
         return WhisperRecognitionEnsembleArtifactResult(
