@@ -7,17 +7,10 @@
 - VAD 패널의 WebRTC APM·Taption Clear Voice 독립 토글, 비활성 슬라이더, 1–10 양끝 제어는 테스트 좌표 결함 수정 후 iPad 1/1 통과했다(`ALL921A001-noise-controls-236-ipad.xcresult`).
 - iPad `00008112-000964980E45401E`와 iPhone 14 Pro `00008120-00092C3E14F0201E`에 `com.taption.studio` `00.02.32 (236)`을 설치·실행했다(`ALL921A001-install-236-*.log`, `ALL921A001-launch-236-*.log`). iPhone UI 테스트는 앱 실행 전 Automation mode 활성화 타임아웃으로 차단되어 제품 실패로 분류하지 않는다.
 - 후보 236의 번인·A/V 집중군은 31/31 통과했고, 이전 간헐 MOV fixture는 연속 3회 추가 실행도 3/3 통과했다(`ALL921A001-bgr-avs-236-ipad.xcresult`, `ALL921A001-mov-reliability-236-ipad.xcresult`).
+- clean `main` 커밋 `5d4fbbd2d`의 Release archive와 IPA는 `com.taption.studio` / `00.02.32 (236)` / source SHA `5d4fbbd2dd29f5acbf261e4f652e40a5882c44df`로 일치한다. IPA SHA-256은 `cc12110d3f7adafa67a40f87bd2822fad6584441a180e5e814b41dd842b20b11`이다.
+- App Store Connect delivery `ea71511b-0b4c-4267-a657-42ccac2fd2b2`는 `VALID`, import `VALID`, audience `INTERNAL_ONLY`다. API와 브라우저에서 `Internal` 그룹의 236이 `테스트 중`으로 보이고 테스터 1명이 노출된다(`ios/Reports/ALL921A001/testflight-236-readback.md`).
+- App Store Connect 테스터 행의 마지막 설치는 아직 `00.02.30 (233)`이고 iPad의 현재 236은 개발자 설치다. 로컬 프로젝트 데이터를 삭제할 수 있는 앱 제거 없이 TestFlight 출처 설치는 확정하지 않았다.
 - 남은 물리 게이트: 긴 Photos 영상의 필터 완료·재열기·STT·번인 결과 청취와 원본 PhotoKit 불변, iPhone의 UI Automation 활성화 후 동일 제어, 대표님 실제 133클립/44.1kHz 프로젝트, WebM/AV1·백그라운드·잠금·thermal·VoiceOver·직접 터치 관찰. 해당 입력이나 관찰 없이 PASS 처리하지 않는다.
-
----
-
-# TFL920A001 — TestFlight 233 배포·iPad 설치 출처 확인 (2026-09-20)
-
-- `main` 문서 커밋 `4ec8b93dc`에서 archive/export한 `00.02.30 (233)` IPA SHA-256은 `d004c2c90c7cf2ff21d678332a20585cfc5074148d198213ee812f37b8793d21`이다. Archive: `ios/Reports/REL920D001/Taption-00.02.30-233-TestFlight-4ec8b93dc-provisioned.xcarchive`; IPA: `ios/Reports/REL920D001/TestFlightExport-00.02.30-233-4ec8b93dc/Taption.ipa`.
-- App Store Connect delivery `524c6149-f738-4725-af85-845e8e0d719c`: `VALID`, import `VALID`, `IS-ON-APP-STORE-CONNECT=true`, audience `INTERNAL_ONLY`. Internal 그룹에 연결했고 API에서 그룹의 build 233을 다시 읽었다. `ios/Reports/REL920D001/testflight-233-readback.md`에 기록.
-- App Store Connect 그룹 화면은 Internal / 테스터 1명 / 빌드 62개를 표시한다. 테스터 행은 아직 `00.02.19 (221)`로 표시된다. iPad TestFlight 화면에는 `00.02.30 (233)`과 `열기`가 보인다(`ios/Reports/REL920D001/testflight-233-ipad-page.png`).
-- iPad `00008112-000964980E45401E`의 `devicectl` 설치 정보는 `com.taption.studio`, version `00.02.30`, bundleVersion `233`, `builtByDeveloper=true`, `containerAccessible=true`다. 이 기기는 동일 번호의 개발자 설치 상태이므로 TestFlight 출처 설치 및 테스터 행의 233 설치는 **미확인**이다. TestFlight 화면의 `열기`만으로 설치 PASS 처리하지 않는다.
-- 기존 프로젝트 데이터 손실을 피하기 위해 앱 제거는 실행하지 않았다. TestFlight 출처 설치를 완료하려면 데이터 보존을 확인한 설치 경로 또는 대표님 승인 후 재설치가 필요하다.
 
 ---
 

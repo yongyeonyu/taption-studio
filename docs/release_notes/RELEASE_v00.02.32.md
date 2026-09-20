@@ -21,4 +21,7 @@
 - WebRTC APM and Taption Clear Voice switches, disabled-state sliders and 1–10 endpoints passed on the iPad after the test-coordinate repair (`ios/Reports/ALL921A001-noise-controls-236-ipad.xcresult`).
 - The burned-export and A/V focused set passed 31/31 on the iPad. The previously intermittent MOV fixture also passed three consecutive additional iterations (`ios/Reports/ALL921A001-bgr-avs-236-ipad.xcresult`, `ios/Reports/ALL921A001-mov-reliability-236-ipad.xcresult`).
 - Developer build 236 installed and launched on the iPad Pro and iPhone 14 Pro. The iPhone UI lane was blocked before test execution by an Automation mode enablement timeout.
+- Clean `main` commit `5d4fbbd2dd29f5acbf261e4f652e40a5882c44df` was archived and exported as a distribution-signed IPA. Its SHA-256 is `cc12110d3f7adafa67a40f87bd2822fad6584441a180e5e814b41dd842b20b11`.
+- App Store Connect accepted delivery `ea71511b-0b4c-4267-a657-42ccac2fd2b2` as `VALID` / `INTERNAL_ONLY`. API and browser readback show build 236 in the `Internal` group as `Testing`, with one tester visible.
+- The tester row still reports TestFlight build 233 as the last installation. The iPad currently has developer build 236, so TestFlight-origin installation remains open until app data can be preserved before replacement.
 - Long Photos filtering through reopen, STT and saved burned output, original PhotoKit byte invariance, actual 133-clip/44.1 kHz content comparison, WebM/AV1 recovery, background/lock/thermal behavior, VoiceOver and owner listening remain physical gates.

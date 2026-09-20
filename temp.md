@@ -33,20 +33,12 @@ EXCLUDED_SOURCE_FILE_NAMES='BrokenFileA.swift BrokenFileB.swift'
 
 ## 1. 미완료 구현 큐
 
-### `ALL921A001` — 전체 큐 실행·코드 리뷰·main 배포
+### `TFL921A001` — TestFlight 236 iPad 설치 출처 확인
 
-- **요청**: `temp.md`와 `test.md`의 남은 항목을 실행하고 통과 항목을 삭제한 뒤, 다방면 코드 리뷰·수정, clean main 커밋·push, TestFlight 빌드 업, 재생성 가능한 불필요 파일 정리를 완료한다.
-- **원인 분석**: 현재 큐는 구현 미완료 10건과 91개 실기기/성능/외부 조건 게이트가 섞여 있고, 다수는 compact iPhone·대표님 직접 터치·장시간 thermal·특정 원본/프로젝트·외부 계정 상태를 요구한다. 단일 빌드나 자동화 성공만으로 전체 완료 처리할 수 없다.
-- **해결방안**: 현재 main 작업 변경을 소유자별로 리뷰하고 최소 수정한 뒤, 실행 가능한 집중 테스트·iPad 자동화·저장 결과를 묶어 수행한다. 통과한 항목만 즉시 큐에서 삭제하고, 현재 환경에 없는 기기·fixture·사용자 관찰이 필요한 항목은 정확한 첫 미충족 조건만 남긴다. 버전·release note·아카이브·업로드·Internal 그룹 readback을 분리 검증한 후 main에 커밋·push한다. 정리는 활성 빌드/증거/프로젝트를 제외한 재생성 가능 캐시에만 적용한다.
-
-
-
-### `TFL920A001` — TestFlight 233 Internal 전달·iPad 설치 출처 확인
-
-- **원인**: 후보 233은 `VALID`/`INTERNAL_ONLY`로 업로드되고 Internal 그룹에 연결됐지만, iPad에 같은 번호의 개발자 설치가 있어 TestFlight 앱의 `열기`와 기기 설치 출처가 서로 다른 증거를 보인다. App Store Connect 테스터 행도 221로 남아 있다.
-- **완료**: main 문서 정리 커밋 `4ec8b93dc` 푸시, 00.02.30 (233) archive/export/upload, Internal 그룹 연결 및 API/UI readback. 아카이브와 IPA·해시, 기기 화면은 `ios/Reports/REL920D001/`에 기록한다.
-- **남은 해결방안**: 기기 데이터 보존이 확인된 경로로 TestFlight 설치를 완료하고, 기기 앱의 설치 출처와 App Store Connect 테스터 행에서 233을 다시 읽는다. 앱 제거는 로컬 프로젝트 데이터를 잃을 수 있으므로 대표님 승인 전에 수행하지 않는다. 새 빌드 번호도 현재 승인 없이 올리지 않는다.
-- **변경 허용**: `temp.md`, `test.md`, `handoff.md`, 활성 `docs/release_notes/RELEASE_v*.md`, 후보 버전이 필요할 때 `ios/Taption/Core/Common/AppVersion.swift`, `ios/taption.xcodeproj/project.pbxproj`, `ios/TaptionTests/TaptionTests.swift`; 검증 증거 `ios/Reports/REL920D001/` 및 `ios/Reports/BGR920A001/`. 저장소/기능 소유 계약 변경은 실제 불일치가 발견된 경우에만 해당 문서 소유자와 함께 갱신한다.
+- **완료**: clean `main` 커밋 `5d4fbbd2d`를 푸시하고 `00.02.32 (236)`을 archive/export/upload했다. Delivery `ea71511b-0b4c-4267-a657-42ccac2fd2b2`는 `VALID`/`INTERNAL_ONLY`이며, API와 App Store Connect 브라우저 모두 `Internal` 그룹의 최상단 빌드를 `00.02.32 (236)` / `테스트 중`으로 표시한다.
+- **남은 원인**: App Store Connect 테스터 행은 마지막 TestFlight 설치를 `00.02.30 (233)`으로 표시하고, iPad에는 현재 개발자 서명의 236이 설치돼 있다. 동일 bundle id 앱을 제거하면 로컬 프로젝트 데이터가 삭제될 수 있어 TestFlight 출처 설치로 교체하지 않았다.
+- **남은 해결방안**: 앱 데이터 보존 경로를 먼저 확보하거나 데이터 삭제를 명시 승인한 뒤 iPad TestFlight에서 236을 설치하고, 테스터 행과 기기 설치 출처를 다시 읽는다.
+- **증거**: `ios/Reports/ALL921A001/testflight-236-readback.md`, `asc-build-236.json`, `asc-internal-builds.json`, `asc-internal-group-testers.json`.
 
 ### `BGR920A001` — 자막 번인 백그라운드 렌더링·중단 복구 (구현 완료, 검증 미완료)
 
