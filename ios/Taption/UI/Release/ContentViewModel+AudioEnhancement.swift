@@ -3,16 +3,22 @@ import CryptoKit
 import Foundation
 
 extension ContentViewModel {
-    func previewAudioEnhancement(_ comparison: AudioEnhancementComparison) {
+    /// On/Off entry point for the "음성 필터 적용" switch. On renders the
+    /// enabled pipeline (if no matching derivative exists yet) and applies it so
+    /// both recognition and export consume the filtered voice; Off selects the
+    /// original again. The original media file is never mutated.
+    func setAudioEnhancementApplyFilter(_ isOn: Bool) {
         audioEnhancementSessionOwner.previewTask?.cancel()
-        if comparison == .original || !audioEnhancementSessionOwner.featureCoordinator.state.pipeline.isRunnable {
-            setAudioEnhancementComparison(.original)
+        guard isOn else {
+            bypassAudioEnhancement()
+            return
+        }
+        guard audioEnhancementSessionOwner.featureCoordinator.state.pipeline.isRunnable else {
             return
         }
         audioEnhancementSessionOwner.previewTask = Task { @MainActor [weak self] in
-            guard let self, await self.prepareAudioEnhancementForVAD(apply: false),
-                  !Task.isCancelled else { return }
-            self.setAudioEnhancementComparison(.enhanced)
+            guard let self else { return }
+            _ = await self.prepareAudioEnhancementForVAD(apply: true)
         }
     }
 

@@ -9,7 +9,7 @@ nonisolated enum AudioEnhancementEngineID: String, Codable, Hashable, Sendable {
         case .webRTCAudioProcessing:
             return "v2.1@846fe90a289f58b7c9303a635142aa2c7caa93e5"
         case .taptionClearVoice:
-            return "v1"
+            return "v2-spectral"
         }
     }
 }
@@ -179,7 +179,7 @@ nonisolated struct AudioEnhancementSettings: Codable, Equatable, Hashable, Senda
                 && noiseReductionLevel == last.controls.noiseReductionLevel
                 && speechEnhancementLevel == last.controls.speechEnhancementLevel
         }
-        return (0...3).contains(noiseReductionLevel) && (0...3).contains(speechEnhancementLevel)
+        return (1...10).contains(noiseReductionLevel) && (1...10).contains(speechEnhancementLevel)
     }
 
     var processingVersion: String {
@@ -451,8 +451,8 @@ nonisolated struct TaptionClearVoiceAudioEnhancementEngine {
         guard settings.engine == Self.engineID else {
             throw AudioEnhancementError.invalidSuppressionLevel(settings.noiseReductionLevel)
         }
-        guard (0...3).contains(Int(settings.noiseReductionLevel)),
-              (0...3).contains(Int(settings.speechEnhancementLevel)),
+        guard (1...10).contains(Int(settings.noiseReductionLevel)),
+              (1...10).contains(Int(settings.speechEnhancementLevel)),
               controls?.isValid != false else {
             throw AudioEnhancementError.invalidSuppressionLevel(settings.noiseReductionLevel)
         }
@@ -464,15 +464,52 @@ nonisolated struct TaptionClearVoiceAudioEnhancementEngine {
         let frameCount = source.frameCount
         let frameSize = source.sampleRate / 100
         let totalFrameCount = (frameCount + frameSize - 1) / frameSize
+        // 1-10 controls map linearly to a 0...1 strength. The legacy `controls:
+        // nil` callers reuse the same mapping instead of a 0..3 array index, so
+        // no code path can crash on a widened level.
+        let noiseReductionLevel = controls?.noiseReductionLevel ?? settings.noiseReductionLevel
+        let speechEnhancementLevel = controls?.speechEnhancementLevel ?? settings.speechEnhancementLevel
+        let noiseStrength = Double(noiseReductionLevel - 1) / 9
+        let speechGain = 1 + 0.12 * Double(speechEnhancementLevel - 1) / 9
+
+        // Spectral sub-band gating is the primary path (deterministic overlap-add
+        // STFT). It replaces musical noise better than a single broadband gate
+        // and judges the gate on the 300-3400 Hz speech band. The time-domain
+        // gate below remains as a bounded fallback when the frame size is too
+        // small for a stable transform.
+        if let spectral = try TaptionClearVoiceSpectralGate.process(
+            source,
+            noiseStrength: noiseStrength,
+            speechGain: speechGain,
+            run: run,
+            onProgress: onProgress
+        ) {
+            let elapsed = Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000.0
+            return AudioEnhancementEngineResult(
+                engine: Self.engineID,
+                inputSamples: inputSamples,
+                samples: spectral,
+                inputMetrics: .measure(
+                    samples: inputSamples,
+                    sampleRate: source.sampleRate,
+                    channelCount: channelCount
+                ),
+                outputMetrics: .measure(
+                    samples: spectral,
+                    sampleRate: source.sampleRate,
+                    channelCount: channelCount
+                ),
+                processedFrameCount: totalFrameCount,
+                algorithmicDelayFrames: 0,
+                processingElapsedMilliseconds: elapsed
+            )
+        }
+
         var outputSamples = inputSamples
         var previousInput = Array(repeating: 0.0, count: channelCount)
         var previousOutput = Array(repeating: 0.0, count: channelCount)
         var noiseFloor = Array(repeating: 0.008, count: channelCount)
-        let noiseStrength = controls.map { Double($0.noiseReductionLevel - 1) / 9 }
-        let attenuation = noiseStrength.map { 0.62 - 0.46 * $0 }
-            ?? [0.62, 0.44, 0.28, 0.16][Int(settings.noiseReductionLevel)]
-        let speechGain = controls.map { 1 + 0.12 * Double($0.speechEnhancementLevel - 1) / 9 }
-            ?? [1.0, 1.04, 1.08, 1.12][Int(settings.speechEnhancementLevel)]
+        let attenuation = 0.62 - 0.46 * noiseStrength
 
         for frameStart in stride(from: 0, to: frameCount, by: frameSize) {
             try run.check()
@@ -496,8 +533,7 @@ nonisolated struct TaptionClearVoiceAudioEnhancementEngine {
                         noiseFloor[channel] * 0.999
                     )
                 }
-                let gate = noiseFloor[channel] * (1.3 + (noiseStrength.map { $0 * 3 }
-                    ?? Double(settings.noiseReductionLevel)) * 0.15)
+                let gate = noiseFloor[channel] * (1.3 + noiseStrength * 3 * 0.15)
                 for frame in frameStart..<frameEnd {
                     let index = frame * channelCount + channel
                     let input = Double(inputSamples[index]) / 32_768.0
@@ -628,11 +664,17 @@ nonisolated struct WebRTCAudioEnhancementEngine {
         guard settings.engine == Self.engineID else {
             throw AudioEnhancementError.invalidSuppressionLevel(settings.noiseReductionLevel)
         }
-        guard let level = WebRTCAPMNoiseSuppressor.Level(rawValue: settings.noiseReductionLevel),
-              (0...3).contains(Int(settings.speechEnhancementLevel)),
+        // The native APM exposes four suppression modes. A 1-10 level maps onto
+        // those four modes for the mode selection, while the 10-step resolution
+        // is expressed by the dry/wet blend below (wetMix = level/10).
+        guard (1...10).contains(Int(settings.noiseReductionLevel)),
+              (1...10).contains(Int(settings.speechEnhancementLevel)),
               controls?.isValid != false else {
             throw AudioEnhancementError.invalidSuppressionLevel(settings.noiseReductionLevel)
         }
+        let level = WebRTCAPMNoiseSuppressor.Level(
+            rawValue: Int32(min(3, max(0, (Int(settings.noiseReductionLevel) - 1) * 4 / 10)))
+        ) ?? WebRTCAPMNoiseSuppressor.defaultLevel
 
         try run.check()
         let start = DispatchTime.now().uptimeNanoseconds
@@ -686,9 +728,8 @@ nonisolated struct WebRTCAudioEnhancementEngine {
         }
         // APM has four native modes; the new ten-step control mixes its strongest
         // output with the aligned original instead of pretending it has ten modes.
-        let wetMix = controls.map { Double($0.noiseReductionLevel) / 10 } ?? 1
-        let speechGain = controls.map { 1 + 0.12 * Double($0.speechEnhancementLevel - 1) / 9 }
-            ?? [1.0, 1.04, 1.08, 1.12][Int(settings.speechEnhancementLevel)]
+        let wetMix = Double(controls?.noiseReductionLevel ?? settings.noiseReductionLevel) / 10
+        let speechGain = 1 + 0.12 * Double((controls?.speechEnhancementLevel ?? settings.speechEnhancementLevel) - 1) / 9
         var outputSamples: [Int16] = []
         outputSamples.reserveCapacity(inputSamples.count)
         for frame in 0..<totalFrameCount {

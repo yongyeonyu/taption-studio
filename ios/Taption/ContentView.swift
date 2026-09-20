@@ -1605,8 +1605,8 @@ struct ContentView: View {
             onBypassAudioEnhancement: {
                 model.bypassAudioEnhancement()
             },
-            onSelectAudioEnhancementComparison: { comparison in
-                model.previewAudioEnhancement(comparison)
+            onSetAudioEnhancementApplyFilter: { isOn in
+                model.setAudioEnhancementApplyFilter(isOn)
             },
             onCancelAudioEnhancement: {
                 model.stopAudioEnhancement()

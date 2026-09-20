@@ -58,7 +58,7 @@ struct WaveformVADRunPopupView: View {
     let onRunAudioEnhancement: (AudioEnhancementSettings) -> Void
     let onApplyAudioEnhancement: () -> Void
     let onBypassAudioEnhancement: () -> Void
-    let onSelectAudioEnhancementComparison: (AudioEnhancementComparison) -> Void
+    let onSetAudioEnhancementApplyFilter: (Bool) -> Void
     let onCancelAudioEnhancement: () -> Void
     let audioEnhancementProgress: Double?
     /// Save project settings without starting, resetting clips or dismissing.
@@ -152,7 +152,7 @@ struct WaveformVADRunPopupView: View {
         onRunAudioEnhancement: @escaping (AudioEnhancementSettings) -> Void = { _ in },
         onApplyAudioEnhancement: @escaping () -> Void = {},
         onBypassAudioEnhancement: @escaping () -> Void = {},
-        onSelectAudioEnhancementComparison: @escaping (AudioEnhancementComparison) -> Void = { _ in },
+        onSetAudioEnhancementApplyFilter: @escaping (Bool) -> Void = { _ in },
         onCancelAudioEnhancement: @escaping () -> Void = {},
         audioEnhancementProgress: Double? = nil,
         onApply: @escaping (EditorInterfaceSettings) -> Void = { _ in },
@@ -222,7 +222,7 @@ struct WaveformVADRunPopupView: View {
         self.onRunAudioEnhancement = onRunAudioEnhancement
         self.onApplyAudioEnhancement = onApplyAudioEnhancement
         self.onBypassAudioEnhancement = onBypassAudioEnhancement
-        self.onSelectAudioEnhancementComparison = onSelectAudioEnhancementComparison
+        self.onSetAudioEnhancementApplyFilter = onSetAudioEnhancementApplyFilter
         self.onCancelAudioEnhancement = onCancelAudioEnhancement
         self.audioEnhancementProgress = audioEnhancementProgress
         self.onApply = onApply
@@ -913,7 +913,7 @@ struct WaveformVADRunPopupView: View {
         AudioEnhancementView(
             coordinator: audioEnhancementCoordinator,
             hasLoadedMedia: hasLoadedMedia,
-            onSelectComparison: onSelectAudioEnhancementComparison,
+            onSetApplyFilter: onSetAudioEnhancementApplyFilter,
             onCancel: onCancelAudioEnhancement,
             progress: audioEnhancementProgress
         )

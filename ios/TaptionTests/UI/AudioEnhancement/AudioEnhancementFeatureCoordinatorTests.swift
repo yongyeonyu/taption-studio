@@ -271,7 +271,7 @@ final class AudioEnhancementFeatureCoordinatorTests: XCTestCase {
             XCTAssertTrue(applied)
             XCTAssertTrue(model.audioEnhancementSessionOwner.featureCoordinator.state.isEnabled)
             let derivative = model.audioEnhancementSessionOwner.featureCoordinator.state.activeDerivativeID
-            model.previewAudioEnhancement(.original)
+            model.setAudioEnhancementApplyFilter(true)
             XCTAssertTrue(model.audioEnhancementSessionOwner.featureCoordinator.state.isEnabled)
             let reused = await model.prepareAudioEnhancementForVAD()
             XCTAssertTrue(reused)

@@ -5,7 +5,9 @@ import SwiftUI
 struct AudioEnhancementView: View {
     @ObservedObject var coordinator: AudioEnhancementFeatureCoordinator
     let hasLoadedMedia: Bool
-    let onSelectComparison: (AudioEnhancementComparison) -> Void
+    /// On/Off for applying the filtered voice. `true` runs+applies the enabled
+    /// pipeline (select enhanced); `false` bypasses back to the original.
+    let onSetApplyFilter: (Bool) -> Void
     let onCancel: () -> Void
     let progress: Double?
 
@@ -32,7 +34,7 @@ struct AudioEnhancementView: View {
             SettingsPopupCard {
                 VStack(alignment: .leading, spacing: TaptionPopupMetrics.rowSpacing) {
                     engineDetails
-                    comparisonControl
+                    filterApplyControl
                     progressView
                 }
             }
@@ -224,27 +226,49 @@ struct AudioEnhancementView: View {
         }
     }
 
-    private var comparisonControl: some View {
+    /// Explicit On/Off for applying the filtered voice. On renders the enabled
+    /// pipeline into a project-owned ALAC derivative and selects it as the
+    /// active audio, so both subtitle recognition and burn-in export consume
+    /// the filtered voice; the original media file is never mutated. Off
+    /// selects the original again. This replaces the former preview-only
+    /// Original/Filtered comparison segment.
+    private var filterApplyControl: some View {
         VStack(alignment: .leading, spacing: TaptionDesignMetrics.compactSpacing) {
-            Text(uiText(key: "audioEnhancementComparisonTitle", source: "Filter Application"))
-                .font(.system(
-                    size: TaptionTypographyMetrics.metadataFontSize,
-                    weight: .semibold
-                ))
-                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-            SettingsPopupSegmentedControl(
-                selection: Binding(
-                    get: { coordinator.state.comparison },
-                    set: onSelectComparison
-                ),
-                options: [
-                    SettingsSegmentedOption(value: .original, title: uiText(key: "audioEnhancementOriginalTitle", source: "Original")),
-                    SettingsSegmentedOption(value: .enhanced, title: uiText(key: "audioEnhancementFilteredTitle", source: "Filtered"))
-                ],
-                accessibilityID: "picker.audio_enhancement.comparison"
-            )
-            .disabled(!hasLoadedMedia || isRunning)
-            .opacity(hasLoadedMedia && !isRunning ? 1 : 0.42)
+            HStack {
+                VStack(alignment: .leading, spacing: TaptionDesignMetrics.microSpacing) {
+                    Text(uiText(key: "audioEnhancementApplyFilterTitle", source: "Apply voice filter"))
+                        .font(.system(
+                            size: TaptionTypographyMetrics.metadataFontSize,
+                            weight: .semibold
+                        ))
+                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                    Text(uiText(
+                        key: "audioEnhancementApplyFilterDetail",
+                        source: "On encodes the filtered voice for recognition and export and keeps the original in the project."
+                    ))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.metadataFontSize,
+                        weight: .regular
+                    ))
+                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .layoutPriority(1)
+                Spacer(minLength: TaptionDesignMetrics.compactSpacing)
+                Button {
+                    onSetApplyFilter(!coordinator.state.isEnabled)
+                } label: {
+                    TaptionStandardToggleSwitch(isOn: coordinator.state.isEnabled)
+                }
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(uiText(key: "audioEnhancementApplyFilterTitle", source: "Apply voice filter"))
+                .accessibilityValue(coordinator.state.isEnabled ? "on" : "off")
+                .accessibilityIdentifier("toggle.audio_enhancement.apply_filter")
+            }
+            .disabled(!hasLoadedMedia || !hasEnabledEngine || isRunning)
+            .opacity(hasLoadedMedia && hasEnabledEngine && !isRunning ? 1 : 0.42)
             if isRunning {
                 SettingsPopupFooterActionButton(
                     title: uiText(key: "audioEnhancementCancelTitle", source: "Cancel"),

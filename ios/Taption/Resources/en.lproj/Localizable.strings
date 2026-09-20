@@ -4446,6 +4446,10 @@
 "Processing" = "Processing";
 "audioEnhancementComparisonTitle" = "Filter Application";
 "Filter Application" = "Filter Application";
+"audioEnhancementApplyFilterTitle" = "Apply voice filter";
+"Apply voice filter" = "Apply voice filter";
+"audioEnhancementApplyFilterDetail" = "On encodes the filtered voice for recognition and export and keeps the original in the project.";
+"On encodes the filtered voice for recognition and export and keeps the original in the project." = "On encodes the filtered voice for recognition and export and keeps the original in the project.";
 "audioEnhancementOriginalTitle" = "Original";
 "audioEnhancementFilteredTitle" = "Filtered";
 "Filtered" = "Filtered";

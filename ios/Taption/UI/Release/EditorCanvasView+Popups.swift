@@ -1652,7 +1652,7 @@ extension EditorCanvasView {
                     onRunAudioEnhancement: onRunAudioEnhancement,
                     onApplyAudioEnhancement: onApplyAudioEnhancement,
                     onBypassAudioEnhancement: onBypassAudioEnhancement,
-                    onSelectAudioEnhancementComparison: onSelectAudioEnhancementComparison,
+                    onSetAudioEnhancementApplyFilter: onSetAudioEnhancementApplyFilter,
                     onCancelAudioEnhancement: onCancelAudioEnhancement,
                     audioEnhancementProgress: audioEnhancementProgress,
                     // Save commits only this project's menu settings and keeps

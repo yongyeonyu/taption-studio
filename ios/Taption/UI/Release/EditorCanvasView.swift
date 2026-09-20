@@ -145,7 +145,7 @@ struct EditorCanvasView: View {
     var onRunAudioEnhancement: (AudioEnhancementSettings) -> Void = { _ in }
     var onApplyAudioEnhancement: () -> Void = {}
     var onBypassAudioEnhancement: () -> Void = {}
-    var onSelectAudioEnhancementComparison: (AudioEnhancementComparison) -> Void = { _ in }
+    var onSetAudioEnhancementApplyFilter: (Bool) -> Void = { _ in }
     var onCancelAudioEnhancement: () -> Void = {}
     var audioEnhancementProgress: Double?
     let autoCaptionMenuRunState: AutoCaptionMenuRunState

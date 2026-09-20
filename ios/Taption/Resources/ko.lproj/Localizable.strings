@@ -3868,6 +3868,10 @@
 "Processing" = "처리 중";
 "audioEnhancementComparisonTitle" = "필터 적용";
 "Filter Application" = "필터 적용";
+"audioEnhancementApplyFilterTitle" = "음성 필터 적용";
+"Apply voice filter" = "음성 필터 적용";
+"audioEnhancementApplyFilterDetail" = "켜면 필터를 적용한 음성으로 인식·인코딩하고 원본은 프로젝트에 함께 보관합니다.";
+"On encodes the filtered voice for recognition and export and keeps the original in the project." = "켜면 필터를 적용한 음성으로 인식·인코딩하고 원본은 프로젝트에 함께 보관합니다.";
 "audioEnhancementOriginalTitle" = "원본";
 "audioEnhancementFilteredTitle" = "필터 적용";
 "Filtered" = "필터 적용";

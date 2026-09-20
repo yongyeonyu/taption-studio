@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "1a0a15abfe45b206269bbd98",
+  "signature": "160e3f56b3007416dbe0144d",
   "languageFields": [
     "eng",
     "kor",
@@ -36795,6 +36795,34 @@
       "source": "Filter Application",
       "eng": "Filter Application",
       "kor": "필터 적용",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "screen": "video_analysis"
+    },
+    {
+      "variable": "audioEnhancementApplyFilterTitle",
+      "source": "Apply voice filter",
+      "eng": "Apply voice filter",
+      "kor": "음성 필터 적용",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "screen": "video_analysis"
+    },
+    {
+      "variable": "audioEnhancementApplyFilterDetail",
+      "source": "On encodes the filtered voice for recognition and export and keeps the original in the project.",
+      "eng": "On encodes the filtered voice for recognition and export and keeps the original in the project.",
+      "kor": "켜면 필터를 적용한 음성으로 인식·인코딩하고 원본은 프로젝트에 함께 보관합니다.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",
