@@ -107,7 +107,7 @@
 - **소유 경로:** `temp.md`의 BGR920A001 변경 허용 목록. AVS920D001 선행 변경은 보존하며 동일 renderer/export 파일은 이 작업에서만 단독 편집한다.
 - **근거:** `ContentViewModel+ExportVideo.swift:554` 작업 시작, `ContentViewModel+Playback.swift:386` 편집 종료 취소, `ContentViewModel.swift:1591` 모델 해제 취소, `BurnedSubtitleVideoExportRenderer.swift:36` runtime composition 보유.
 
-이 기능은 번인 출력 전용 coordinator와 job store를 사용한다. 구간별 중단·재개, 연속 오디오와 MP4 조립은 iPad XCTest에서 확인했으며, 상세 증거는 `ios/Reports/BGR920A001/implementation-status.md`다. 제품 entitlement의 GPU 백그라운드 실행, 전체 형식별 출력, Photos와 잠금/재실행 관찰은 아직 별도 게이트다.
+현재 `main`에는 번인 export 전용 coordinator/job store와 구간 재개 경로가 있다. 후보 233 iPad XCTest는 31 실행/30 통과/1 실패이며, MOV fixture 생성의 간헐 `-11819`와 WebM/AV1 무진척 정지는 미해결이다. 제품 서명 백그라운드 GPU·잠금/재실행·Photos 스타일/재생도 별도 게이트다. 2026-09-20 ASC readback에서 233은 미등록, Internal 그룹은 설치 테스터 1명으로 확인했으며, TestFlight 배포·기기 설치는 요청되어 진행 중이다. 최신 판정과 증거 경로는 `test.md` 및 `docs/release_notes/RELEASE_v00.02.30.md`를 따른다.
 
 ### [MGR] MGR-038 — Help 튜토리얼 캡처 **선정 14단계 전부 성공** · 스틸+클립 14쌍 확보
 

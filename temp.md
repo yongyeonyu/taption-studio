@@ -1,6 +1,6 @@
 # temp.md — 미완료 구현 큐
 
-`temp.md`에는 **소스 구현이 남은 항목만** 유지합니다. 실기기·TestFlight·출력 픽셀·VoiceOver·성능·thermal 검증은 `test.md`가 소유하며, 완료 이력은 Git과 `ios/Reports/`에서 확인합니다.
+`temp.md`에는 승인된 미완료 구현과 다음 검증 단계만 간단히 유지합니다. 상세 측정·기기·TestFlight 증거는 `test.md`와 `ios/Reports/`가 소유합니다. 통과한 검증을 미완료로 되풀이하지 않습니다.
 
 이어가기 절차(상태 복구 → 증거 확인 → 다음 미검증 지점)는 **`.agents/skills/taption-resume-work/`** 가 소유합니다. 이 파일에 프로토콜을 중복 기재하지 않습니다.
 
@@ -40,59 +40,37 @@ Taption 작업을 이어서 진행해줘. 리포지토리는
 /Users/u_mo_c/Documents/taption studio, 리모트는 upstream
 (https://github.com/yongyeonyu/taption-studio.git), 작업 브랜치는 main이야.
 
-먼저 .agents/skills/taption-resume-work/ 를 읽고 그 절차대로 현재 사실을 복구해줘.
-temp.md(미완료 구현 큐)와 handoff.md(세션 소유권·블로커), test.md(실기기 검증 게이트)를
-확인하고, ios/Reports/ 의 최신 증거로 어디까지 검증됐는지 확인해.
+먼저 `.agents/skills/taption-resume-work/`를 읽고 `temp.md`, `test.md`, `handoff.md`, 활성
+릴리스 노트와 `ios/Reports/`의 최신 증거로 상태를 복구해. 우선순위는 다음과 같아:
 
-우선순위는 이 순서야:
-
-1) HLP917S003 잔여 — 캡처 파이프라인이 슬라이드마다 12프레임을 내도록 고쳐줘.
-   `HelpScreenshotCaptureUITests.writeStagedOutputs`가 현재 단일 PNG만 낸다.
-   계약: `HelpNatureBlue[KO].bundle/Slides/<slideID>/frame-000.jpg … frame-011.jpg`
-   (12장, 12fps, `frame-%03d.jpg`). `<slideID>` 매핑은 `tutorialScenarios`(28단계)를 따른다.
-   소유 경로와 상세는 temp.md §2에 있어.
-   (2026-09-19 실측: 두 번들 루트에 `frame-000…119.jpg` 120장뿐, `Slides/` 디렉터리 0개.)
-
-2) HLP908G003 — 영어·한국어 외 언어, blue/non-white 외 테마, 실제 iPad 표시와
-   동작별 기록을 `test.md`의 물리 기기 게이트와 분리해 정리해줘. 시뮬레이터 캡처
-   성공을 물리 기기 PASS로 보고하지 마.
-   번역 현황은 temp.md §2 표를 최신 실측으로 다시 읽어라(아래 표는 2026-09-19 갱신).
-
-빌드는 이 Mac에서 4중 우회가 필요해:
-  -derivedDataPath /tmp/DD917 (빠뜨리면 샌드박스에 막혀 EXIT=65인데 error: 0건이 된다)
-  + defaults write com.apple.dt.Xcode IDEPackageSupportDisableManifestSandbox -bool YES
-  + OTHER_SWIFT_FLAGS='$(inherited) -Xfrontend -disable-sandbox -plugin-path
-    /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins'
-  빌드는 ios/Scripts/build_lock.sh로 직렬화해. 전체 명령은 .agents/skills/taption-resume-work/ 참고.
-
-커밋·푸시는 내가 명시적으로 요청할 때만 해. 작업이 끝나면 결과와 증거 경로를 보고해줘.
+1) `BGR920A001`: `test.md`의 후보 233 MOV fixture 간헐 `-11819`, WebM/AV1 정지,
+   제품 서명 백그라운드 GPU·잠금·강제종료/재실행·프로젝트 잠금, Photos 결과·스타일을 검증해.
+2) `AVS920D001`: 44.1kHz Reader 정지를 분류하고 실제 iPad 프로젝트의 Photos/다른 재생기
+   출력에서 시작·삭제 경계·종료 직전의 음성·영상 콘텐츠 싱크를 대조해.
+3) 결과를 정확한 후보 SHA·기기·빌드와 묶어 `test.md`와 `ios/Reports/`에 기록해. 미실행·실패는
+   PASS로 바꾸지 말고, Xcode 작업은 `ios/Scripts/build_lock.sh`로 직렬화해.
 ```
 
 ---
 
 ## 2. 미완료 구현 큐
 
-### `BGR920A001` — 자막 번인 백그라운드 렌더링·중단 복구 (실행 승인)
+### `TFL920A001` — BGR/AVS 잔여 검증 문서 정리·TestFlight 전달
 
-- **현재 원인**: 기존에는 번인 출력 작업·진행률이 편집기 `ContentViewModel`에 묶여 있어 화면 종료·모델 해제가 export를 취소했다. 입력 composition도 살아 있는 메모리 객체라 재실행 기록으로 쓸 수 없었다. 소유 코드는 `ContentViewModel+ExportVideo.swift`, `ContentViewModel+Playback.swift`, `ContentViewModel.swift`, `BurnedSubtitleVideoExportRenderer.swift`다.
-- **해결방안**: 앱 전역 coordinator/job store에 시작 시점의 편집 매핑과 로컬 입력 복사본을 저장한다. 10초 안팎의 유리수 프레임 구간을 원자적으로 게시하고, 저장된 구간 이후부터 재개한다. 전체 타임라인 오디오는 한 번 연속 처리한 뒤 형식별로 최종 조립한다.
-- **확정 동작**: 앱 전체 단일 작업, 대기열 없음; 대상 프로젝트만 편집 잠금; 앱 재실행 시 사용자가 직접 멈춘 작업은 정지 유지하고 불명확한 OS 만료는 이어하기 요청; 완료 결과는 Photos 자동 저장 또는 앱 보관 및 알림. 자막 없는 영상 내보내기는 제외.
-- **변경 허용**: `docs/project_reference/CODEMAP.md`, `FEATURE_BOUNDARIES.md`, 이 항목, `handoff.md`의 `[MGR]` 소유 행/새 MGR 항목, `test.md`의 BGR 게이트; `ios/Taption/Core/Release/Export/BackgroundBurnedExportJobStore.swift`(신규), `BurnedSubtitleVideoExportRenderer.swift`, `SubtitleVideoExportRenderer.swift`, `ios/Taption/Core/Common/Models/SubtitleStyleSettings.swift`, `ios/Taption/Core/Release/Media/AV1WebMExportCoordinator.swift`, `ios/Taption/UI/Release/Features/BackgroundBurnedExport/`(신규), `ContentViewModel+BackgroundBurnedExport.swift`(신규), `ContentViewModel+ExportVideo.swift`, `ContentViewModel+Playback.swift`, `ContentViewModel.swift`, `ios/Taption/Core/Common/Utilities/SpeakerAvatarLibrary.swift`, `ios/Taption/Core/Common/Utilities/SpeakerAvatarPackStore.swift`(job-scoped imported-pack raster lookup), `ios/Taption/ContentView.swift`, `ios/Taption/TaptionApp.swift`, `ios/Taption/Info.plist`, `ios/Taption/Taption.entitlements`, 현지화 원본 및 생성 산출물, focused XCTest 파일, `ios/Reports/BGR920A001/` 증거.
-- **현재 구현**: store/coordinator와 화면 제어, 대상 프로젝트 잠금, OS 실행 권한 분기, 구간별 저장·재개, 연속 오디오, 형식별 조립, 결과 전달 경로를 연결했다. 출력 코덱·프로파일·해상도·색 정보·비트 깊이·비트레이트·성능 모드와 오디오 포맷을 시작 시점에 고정하며, `.ttf/.otf` 폰트와 가져온 아바타 파일을 작업 리소스로 보존한다. MP4/MOV 구간 포맷 서명은 첫 완료 구간과 일치하지 않으면 저장을 거부한다. 빈 compressed Reader sample은 제외하고 timing 배열이 없는 단일 CFR frame은 원본 PTS와 정확한 FPS duration으로 복원한다. iPad의 `/var`·`/private/var` 경로 별칭도 존재하는 상위 폴더 기준으로 정규화한다.
-- **후보 233 설치·provenance (2026-09-20):** main에 `94c3ea544e77f1fc8ecc0b107fb75ae7ecd0d9df`를 푸시했고, iPad Pro 12.9-inch 6세대/iOS 27.0에 `00.02.30 (233)` developer build를 설치·readback했다. 번들의 `TaptionBuildProvenance`도 같은 SHA다. TestFlight 설치가 아니다.
-- **후보 233 XCTest:** `ipad-candidate-233-focused-tests.xcresult`는 **31 실행 / 30 통과 / 1 실패 / 0 건너뜀**이다. 실패는 MOV 통합 테스트의 제품 렌더가 아니라 XCTest fixture 입력 생성 중 `AVAssetWriter.append`가 `AVFoundationErrorDomain -11819`를 반환한 경우다. MP4·JobStore·Coordinator·버전 checkpoint·AVS selector 5개는 통과했다. 실패 MOV selector 단독 재실행은 `ipad-candidate-233-mov-repro.xcresult`에서 **1/1 통과**했지만 첫 전체 실패는 지우지 않고 간헐성 미해결로 남긴다.
-- **콘텐츠 기준 fixture:** 독립 59.94fps MP4 resume 테스트 **1/1 통과**, 재디코드 영상 번호 0...719와 48 kHz 펄스 12개를 확인했다. `ios/Reports/REL920D001/ipad-mp4-59_94-correct-fixture.xcresult`. WebM/AV1 재개는 첫 `[0,300)` 구간 `renderingVideo`, 진척 0, 확정 구간 없음으로 3.5분 넘게 멈춰 중단했다. PASS가 아니다. 기기 상태 `ios/Reports/REL920D001/ipad-webm-av1-job.json`, 로그 `ipad-webm-av1-rerun.log`. **남은 검증:** MOV fixture의 간헐 `-11819`, WebM 정지 원인, 실제 폰트·아바타 스타일, 제품 entitlement의 백그라운드·잠금·강제종료·재실행 및 GPU 미지원 분기. 현재 XCTest는 임시 entitlement의 전경 렌더 증거다.
-- **완료 조건**: 저장 완료 구간만 재사용, 중단 없는 결과와 다회 재개 결과의 프레임·자막·A/V 정확성 동일; 강제 종료/사용자 일시정지/시스템 만료 상태 우선순위, MP4·MOV·WebM, Photos 실패·중복 저장 검증; iPad/iPhone 백그라운드·잠금·프로젝트 전환·재실행 및 Photos 시각 확인. AVS920D001 Reader 정지는 별도 회귀 게이트로 둔다.
+- **원인**: 233 후보의 개발자 설치와 XCTest 증거는 있으나, 후보 233의 MOV fixture 간헐 실패, WebM/AV1 정지, Photos·백그라운드 검증이 남아 있고 TestFlight 상태는 기록되지 않았다. `test.md`, 이 큐, 활성 릴리스 노트의 상태를 일치시켜야 한다.
+- **해결방안**: 현재 증거로 완료된 내용만 제거하고 미완료 검증은 `test.md`와 이 큐의 다음 단계에 남긴다. 적합한 배포 후보를 확인·빌드·업로드하고 Internal 그룹/테스터 노출을 readback한 뒤 iPad TestFlight 설치를 확인한다. 코드 동작 수정은 새로 재현되어 이 작업의 배포를 막는 경우에만 허용한다.
+- **변경 허용**: `temp.md`, `test.md`, `handoff.md`, 활성 `docs/release_notes/RELEASE_v*.md`, 후보 버전이 필요할 때 `ios/Taption/Core/Common/AppVersion.swift`, `ios/taption.xcodeproj/project.pbxproj`, `ios/TaptionTests/TaptionTests.swift`; 검증 증거 `ios/Reports/REL920D001/` 및 `ios/Reports/BGR920A001/`. 저장소/기능 소유 계약 변경은 실제 불일치가 발견된 경우에만 해당 문서 소유자와 함께 갱신한다.
 
-### `AVS920D001` — 자막 번인 A/V 콘텐츠 싱크 규명·개선 (실행 승인)
+### `BGR920A001` — 자막 번인 백그라운드 렌더링·중단 복구 (구현 완료, 검증 미완료)
 
-- **현상**: 60000/1001 소스에서 [42107,43237) 1130프레임 삭제 후 출력 음성 지연. 원본 76074, 출력 74944프레임, 연결 시각 702.485117초.
-- **원인 분석**: 실제 출력과 기본 spectral 오디오 처리 재현에서 같은 PCM 지연(약 978ppm, 종료 근처 1.219초)을 측정했다. PTS 재작성은 효과가 없고, near-unit scaled edit의 resampling은 지연을 제거했다. 디코더 내부 구현 원인까지 확정한 것은 아니다.
-- **해결방안**: 기존 0.2% clock normalization 범위에 varispeed를 적용하고 큰 배속 편집의 spectral 처리는 유지한다. timeDomain 후보는 합성 XCTest 오차 변화폭 17.583ms로 기준 16.683ms를 초과해 채택하지 않았다. 실제 iPad 프로젝트8개 음성 구간은 -1.0~+0.125ms로 개선됐다. 231전체 회귀는13실행/12통과/1실패(44.1kHz Reader타임아웃)이며 Photos재생 관찰이 남아 완료로 처리하지 않는다.
-- **변경 허용**: 번인 renderer 및 ExportVideo 로그, VideoOutputKit 인코더/진단과 해당 테스트, NLE composition의 재현 관련 테스트, AVS 전용 Scripts/테스트 fixture, 이 항목 및 test.md의 관련 판정, ios/Reports/AVS920D001. 실기기 후보 시 버전 소유자 4종.
-- **완료 조건**: 정확한 출력 프레임, 이벤트 오차 ≤ 1프레임+1샘플, 고의 오류 검출, 수정 전후 XCTest, 실제 프로젝트 Photos 확인. 증거 없는 항목은 미완료 유지.
+- **남은 검증**: 후보 233의 MOV fixture 생성 `AVFoundationErrorDomain -11819` 간헐 실패를 같은 후보에서 분류한다(단독 재실행 1/1 통과는 전체 실패를 닫지 않음). WebM/AV1 첫 `[0,300)` 렌더의 0 진척 정지를 재현·분류한다. 제품 서명으로 iPad/iPhone 백그라운드 GPU·잠금·사용자 일시정지·시스템 만료·강제종료/재실행·미지원 GPU와 다중 창 프로젝트 잠금을 확인한다. 재개된 MP4/MOV/WebM, 폰트·아바타 스타일, Photos 저장·중복 방지·재생도 확인한다.
+- **상태 근거**: 상세 결과와 정확한 xcresult/log 경로는 `test.md`와 `ios/Reports/REL920D001/`, `ios/Reports/BGR920A001/`에 있다. 제품 provisioning의 Background GPU entitlement 미포함은 열린 제약이며 임시 XCTest entitlement로는 닫히지 않는다.
 
-- **AVS919P001 통합**: 기존 timescale/LPCM 수정은 보존했다. 1/600초 절대 PTS 반올림만으로 누적 수초 지연을 설명할 수 없으므로 근본 원인 확정 표현을 철회한다. 콘텐츠 비교로 효과를 구분한 뒤 유지 여부를 판정한다.
+### `AVS920D001` — 자막 번인 A/V 콘텐츠 싱크 규명·개선 (검증 미완료)
+
+- **남은 검증**: 44.1kHz 입력에서 보고된 video Reader 타임아웃이 후보 233 이후에도 재현되는지 분류한다. 실제 `[42107,43237)` 삭제 프로젝트를 새 후보로 전체 출력하고 시작·702.485초 연결부·종료 직전의 음성 파형과 영상 내용을 Photos, Files, QuickTime 및 가능한 독립 재생기에서 대조한다. 저장된 자막 스타일도 iPad 미리보기 기준 폭과 시각 비교한다.
+- **현재 해석**: 콘텐츠 분석은 near-unit spectral 처리에서 약 978ppm 누적 음성 지연을 재현했고 varispeed 경로에서는 기존 XCTest 오차 기준 안으로 줄었다. 디코더 내부 원인은 확정되지 않았으며 PTS·duration 일치만으로 콘텐츠 싱크 완료를 판정하지 않는다.
+- **상태 근거**: 최신 후보 233 AVS selector 5/5 통과와 이전 44.1kHz timeout은 `test.md` 및 `ios/Reports/AVS920D001/`, `ios/Reports/REL920D001/`에 있다.
 
 ### `HLP917S003` — 도움말 12프레임 실제 UI 애니메이션 (재생 엔진 완료 / 캡처 미생산)
 
@@ -222,43 +200,3 @@ producer·새 자막 편집 매핑과 destination frame-map 발행은 구현 및
 **구현만 완료된 항목은 여기서 삭제하고 미확인 실기기 게이트는 `test.md`로 옮긴다.**
 
 ---
-
-## 4. 처리 이력 — 이번 정리에서 삭제·이동한 항목과 근거
-
-대표님 지시(2026-09-17 21:5x)로 미완료 큐를 실측 대조해 정리했다. 근거는 전부 리포지토리 실측이다.
-
-| 항목 | 판정 | 근거 |
-|---|---|---|
-| `HLP916T001` 구현 파트 | **완료 처리 → 캡처 승격 잔여 유지** | 캡처 파이프라인 수정이 `9351e846d`·`49f8a4270`에 반영되었고, 14개 immediate 단계의 PNG/MP4 생성은 `ios/Reports/HelpTutorial/`에서 확인된다. 앱 리소스 승격은 아직 하지 않았으므로 해당 잔여만 유지 |
-| `HLP917S003` 검증 블로커 | **해소** | "`HelpScreenView.swift` 빌드 브레이크로 컴파일 검증 보류" → `6fd1fc6f8` + `2af61f24c`로 해소. `full-r2`가 **제외 설정 없이** 컴파일 오류 0건 |
-| `HLP917S003` MGR 락 대기 | **해소** | `EXCLUDED_SOURCE_FILE_NAMES`에서 `HelpScreenViewTests.swift` 제거 완료(현재 정상 컴파일) |
-| 이어가기 프로토콜(구 §1) | **삭제** | `.agents/skills/taption-resume-work/`가 동일 절차를 소유. 중복 기재 제거 |
-| 구 §4 처리 이력 | **대체** | 이전 정리 이력은 Git에 있음(`git log -- temp.md`). 이번 정리 기록으로 교체 |
-| 낡은 기준값 블록 | **삭제** | "HEAD `3f1891a7c`" 등 과거 기준선은 현재 사실이 아님. 기준값은 항상 명령으로 다시 읽는다 |
-| `[S4]` 무음 삭제 폴백 테스트 | **완료** | `9a07705cf`. `ContentViewModelTests.deleteSilenceSegmentResolvesByFrameIntervalWhenTheRowIdentityChanged` 추가. 음성 대조군(폴백 무력화)에서 **예측한 3개 단정만** 실패하고 나머지 628개는 통과 → 테스트에 이빨이 있고 기존 12건은 폴백을 못 덮는다는 것이 동시에 증명됨 |
-
-### 2026-09-19 정리 (대표님 지시: 개발문서 업데이트 + 완료 항목 제거)
-
-| 항목 | 판정 | 근거 |
-|---|---|---|
-| `HLP916T001`(에셋 승격 잔여) | **삭제 — 승격 대상 소멸** | 승격 목적지였던 `ios/Taption/Resources/HelpTutorialClips.bundle`과 `Assets.xcassets/HelpTutorial*`가 **모두 없음**. 대표님 요청으로 튜토리얼 미디어를 삭제했기 때문(커밋 `02e48c3aa`, 동시에 크래시 A도 소멸). `ios/Reports/HelpTutorial/staging/`의 PNG 14개·MP4 14개는 생성 증거로만 남는다 |
-| §1 후속 프롬프트 2번(HLP916T001 승격) | **삭제** | 위와 동일. 승격 지시가 더 이상 유효하지 않아 후속 채팅 프롬프트를 3개 → 2개로 축소 |
-| `HLP917S003` 실측 문구 | **갱신** | 2026-09-19 재실측: 번들 2개 루트에 `frame-000…119.jpg` **240장**, `Slides/` 0개(요구사항 미충족 유지) |
-| `HLP908G003` 번역 표 | **갱신** | 2026-09-19 재실측: `help.json` 417건 중 kor 413(종전 표기 340/336은 낡은 수치), `help_tutorial.json` 201건 중 kor 0 |
-| §3 현재 문서 기준 | **갱신** | 튜토리얼 미디어 삭제 상태 반영 |
-
-#### 2026-09-19 완료 처리된 구현 (이 큐에 없던 항목 — 증거만 남긴다)
-
-| 항목 | 커밋 | 증거 |
-|---|---|---|
-| 크래시 B — 프로젝트 열 때 앱 종료(SIGSEGV, 116~127프레임 스택 소진) | `26dc2bb1b` | `GlobalKeyboardShortcutView.swift`에 `override var next: UIResponder? { window ?? super.next }`. 시뮬 342/18 통과, 기기 3회 재실행 생존, 신규 `.ips` 0건. 리포트 `ios/Reports/CrashB-2026-09-19-project-open.md` |
-| iCloud 로그 내보내기 실패 시 로컬 공유 시트 폴백 | `37d2b30d4` | `TaptionDiagnosticsLogDeliveryError` 신설 + `diagnosticsLogPackageShareItem` 배선(공유 시트 인프라는 기존에 있었으나 미사용). `ContentViewModelTests` 629 통과. 리포트 `ios/Reports/Crash-2026-09-19-export-and-icloud.md` |
-
-둘 다 `main`에 푸시 완료(`859d9a817..37d2b30d4`, upstream 0/0).
-
-### 정리 원칙
-
-- 구현이 완료된 항목은 Git 커밋과 회귀 테스트 결과로만 완료 처리한다.
-- 실기기·실제 미디어·TestFlight 증거가 필요한 항목은 이 파일에서 삭제하고 `test.md`로 옮긴다.
-- 삭제 사유는 위 표에 남겨 대표님이 이의를 제기할 수 있게 한다.
-- `.workbuddy-ai/`는 프로젝트 작업 메타데이터이므로 삭제하지 않는다.
