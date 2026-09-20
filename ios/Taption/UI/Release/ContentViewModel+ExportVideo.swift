@@ -59,20 +59,9 @@ extension ContentViewModel {
         return entries.joined(separator: ",")
     }
 
-    /// Encoded A/V alignment: how far the audio content stops from where the
-    /// video content stops, on the shared composition timeline. A non-zero
-    /// value that grows with timeline length is the drift signal the preview
-    /// (AVPlayer) cannot show.
-    ///
-    /// Both arguments must be **content ends** (last presentation timestamp +
-    /// that sample's duration), never bare last PTS. The last audio buffer can
-    /// be an order of magnitude longer than a video frame — 160 ms was measured
-    /// on a 48 kHz AAC re-encode, against a 16.68 ms frame at 60000/1001 — so
-    /// `audioLastPTS - videoLastPTS` reports a large negative gap even when the
-    /// two streams are identical in content. Build 218's device log shows
-    /// exactly that artifact: `-113.7 ms` at a drift the controlled experiment
-    /// puts under a millisecond.
-    static func avEndGapSeconds(
+    /// Difference of final sample ends. This is timestamp evidence only;
+    /// matching endpoints do not prove that picture and sound match.
+    nonisolated static func avEndGapSeconds(
         videoEnd: Double?,
         audioEnd: Double?
     ) -> Double {
@@ -83,8 +72,8 @@ extension ContentViewModel {
         return audioEnd - videoEnd
     }
 
-    /// The same gap expressed as a rate, so a device log can be read without
-    /// knowing the export length. Positive means audio behind.
+    /// Endpoint difference divided by duration, retained for log compatibility.
+    /// This is not a measurement of progressive content drift.
     static func avDriftMillisecondsPerSecond(
         gapSeconds: Double,
         durationSeconds: Double
@@ -95,18 +84,7 @@ extension ContentViewModel {
         return (gapSeconds / durationSeconds) * 1000
     }
 
-    /// Wall-clock span each stream actually covered, and how far they disagree.
-    ///
-    /// `av_end_gap_seconds` alone cannot see a progressive drift: the
-    /// composition pads every audio run back to its requested timeline end
-    /// (`NLEMultisourceCompositionBuilder` -> `insertGapIfNeeded`), so a
-    /// stretched audio stream still *finishes* on time and the end gap reads
-    /// ~0 while the middle is seconds out. Comparing the two spans exposes
-    /// exactly that: a linear stretch of `r` shows up as
-    /// `av_span_delta_seconds ≈ videoSpan * r` — e.g. the 0.2% audio
-    /// clock-skew correction in `audioTimelineMapping` would read ~2.5 s over
-    /// the 1250 s owner export, which is the reported "drift grows toward the
-    /// end" symptom.
+    /// Difference of Reader PTS spans. Content offsets require decoded comparison.
     private static func avSpanSeconds(
         videoFirst: Double?,
         videoLast: Double?,
@@ -121,6 +99,65 @@ extension ContentViewModel {
         let videoSpan = videoLast - videoFirst
         let audioSpan = audioLast - audioFirst
         return (videoSpan, audioSpan, audioSpan - videoSpan)
+    }
+
+    /// First Reader timestamp difference; independent of decoded content alignment.
+    nonisolated static func avStartOffsetSeconds(videoFirst: Double?, audioFirst: Double?) -> Double {
+        guard let videoFirst, let audioFirst,
+              videoFirst.isFinite, audioFirst.isFinite else { return -1 }
+        return audioFirst - videoFirst
+    }
+
+    /// Effective track start difference after container edits. This does not
+    /// decode AAC priming or measure alignment of picture and sound content.
+    static func outputAudioStartOffsetSeconds(from url: URL) async -> Double {
+        let asset = AVURLAsset(url: url)
+        guard let tracks = try? await asset.load(.tracks) else { return -1 }
+        let video = tracks.first { $0.mediaType == .video }
+        let audio = tracks.first { $0.mediaType == .audio }
+        guard let video, let audio else { return -1 }
+        guard let videoRange = try? await video.load(.timeRange),
+              let audioRange = try? await audio.load(.timeRange) else {
+            return -1
+        }
+        let videoStart = CMTimeGetSeconds(videoRange.start)
+        let audioStart = CMTimeGetSeconds(audioRange.start)
+        guard videoStart.isFinite, audioStart.isFinite else { return -1 }
+        return audioStart - videoStart
+    }
+
+    /// Container timescale and median of the first decoded presentation intervals.
+    /// A coarse timescale can alternate intervals; the short median is not proof
+    /// of a speed change or a content-sync verdict. (-1,-1) means unavailable.
+    static func outputVideoTimescaleAndInterval(from url: URL) async -> (Int, Double) {
+        let asset = AVURLAsset(url: url)
+        guard let tracks = try? await asset.load(.tracks),
+              let video = tracks.first(where: { $0.mediaType == .video }) else {
+            return (-1, -1)
+        }
+        let timescale = Int((try? await video.load(.naturalTimeScale)) ?? 0)
+        // Sample the first frames' presentation times from the reader.
+        var interval = -1.0
+        if let reader = try? AVAssetReader(asset: asset) {
+            let output = AVAssetReaderTrackOutput(track: video, outputSettings: nil)
+            output.alwaysCopiesSampleData = false
+            if reader.canAdd(output) {
+                reader.add(output)
+                reader.startReading()
+                var pts: [Double] = []
+                while pts.count < 12, let sample = output.copyNextSampleBuffer() {
+                    let t = CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(sample))
+                    if t.isFinite { pts.append(t) }
+                }
+                reader.cancelReading()
+                let deltas = zip(pts.dropFirst(), pts)
+                    .map { ($0 - $1) * 1000 }
+                    .filter { $0 > 0 }
+                    .sorted()
+                if !deltas.isEmpty { interval = deltas[deltas.count / 2] }
+            }
+        }
+        return (timescale, interval)
     }
 
     private func hardwareEncoderDiagnosticsLogFields(
@@ -527,378 +564,54 @@ extension ContentViewModel {
             )
             return
         }
-
-        if isSubtitleVideoExportInProgress {
+        guard !isSubtitleVideoExportInProgress else {
             statusMessage = inProgressStatusMessage(for: subtitleVideoExportOperation)
-            logAutomation(
-                "video_with_subtitles_export_requested",
-                fields: [
-                    "status": .string("ignored"),
-                    "reason": .string("already_running")
-                ]
-            )
             return
         }
 
-        guard let exportSource = burnedSubtitleVideoExportSource else {
+        let exportSource = burnedSubtitleVideoExportSource
+        guard exportSource != nil || !nleTimelineClips.isEmpty else {
             statusMessage = AppUIStrings.videoWithSubtitlesExportNoVideoMessage
-            logAutomation(
-                "video_with_subtitles_export_requested",
-                fields: [
-                    "status": .string("validation_failed"),
-                    "reason": .string("missing_video_source")
-                ]
-            )
             return
         }
-
         let exportSubtitles = effectiveSubtitlePresentationSubtitles(
             for: correctedSubtitlesForCurrentFPS()
         )
-        guard exportSubtitles.contains(where: { !$0.isGap && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else {
+        guard exportSubtitles.contains(where: {
+            !$0.isGap && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }) else {
             statusMessage = AppUIStrings.subtitleVideoExportNoSubtitleMessage
-            logAutomation(
-                "video_with_subtitles_export_requested",
-                fields: [
-                    "status": .string("validation_failed"),
-                    "reason": .string("no_subtitles")
-                ]
-            )
             return
         }
 
         let normalizedSettings = styleSettings.normalized
-        let normalizedFPS = FrameClockSync.normalizeFPS(videoState.totalFrames > 0 ? videoState.normalizedFPS : 30)
-        let outputFormat = editorInterfaceSettings.videoExportFormat
-        let fallbackBaseName = subtitleVideoExportBaseName
-        let canvasSettings = videoCanvasDisplaySettings
-        let presentationReferenceWidth =
-            subtitleExportPresentationReferenceWidth
-        #if DEBUG
-        let runtimeOptions = betaDeviceTestBurnedExportRuntimeOptions ?? .standard
-        #else
-        let runtimeOptions = BurnedSubtitleVideoExportRuntimeOptions.standard
-        #endif
-
-        clearPreparedSubtitleVideoExport(removeFile: true)
-        let sessionID = beginSubtitleVideoExportSession()
-        isSubtitleVideoExportPickerPresented = false
-        isSubtitleVideoExportInProgress = true
-        subtitleVideoExportOperation = .videoWithSubtitles
-        subtitleVideoExportProgress = 0
-        statusMessage = AppUIStrings.videoWithSubtitlesExportPreparingMessage
-        let executionPlan = BackgroundMediaExecutionPolicy.plan(
-            for: .burnedSubtitleExport,
-            budget: AdaptiveResourceGovernor.shared.currentBudget
+        let fps = FrameClockSync.normalizeFPS(
+            videoState.totalFrames > 0 ? videoState.normalizedFPS : nleTimelinePrimaryFPS
         )
+        let outputFormat = editorInterfaceSettings.videoExportFormat
+        let sourceName = subtitleVideoExportSourceDisplayName
+            ?? loadedAISSProjectURL?.deletingPathExtension().lastPathComponent
+            ?? nleTimelineClips.first?.displayName
+            ?? "Taption"
         logAutomation(
             "video_with_subtitles_export_requested",
             fields: [
                 "status": .string("started"),
                 "output_format": .string(outputFormat.rawValue),
-                "source_name": .string(exportSource.displayName),
-                "task_priority": .string(executionPlan.priorityLabel)
+                "source_name": .string(sourceName),
+                "task_priority": .string("user_initiated_background_job")
             ]
         )
-        logAutomation(
-            MemorySnapshot.eventName,
-            fields: MemorySnapshot.capture(reason: "video_with_subtitles_export_start")
+        startBackgroundBurnedSubtitleVideoExport(
+            source: exportSource,
+            subtitles: exportSubtitles,
+            styleSettings: normalizedSettings,
+            outputFormat: outputFormat,
+            sourceDisplayName: sourceName,
+            fps: fps,
+            canvasSettings: videoCanvasDisplaySettings,
+            presentationReferenceWidth: subtitleExportPresentationReferenceWidth
         )
-
-#if canImport(TaptionAOMCodecs) && canImport(TaptionWebMCodecs)
-        if outputFormat == .webmAV1 {
-            let av1Profile = editorInterfaceSettings.videoExportAV1Profile
-            subtitleVideoExportTask = Task(priority: executionPlan.priority) { [weak self] in
-                do {
-                    let progressRelay = SubtitleVideoExportProgressRelay { [weak self] progress in
-                        guard let self, self.ownsSubtitleVideoExportSession(sessionID) else { return }
-                        self.subtitleVideoExportProgress = progress
-                    }
-                    let exportResult = try await BurnedSubtitleVideoExportRenderer.prepareAndRenderAV1(
-                        source: exportSource,
-                        subtitles: exportSubtitles,
-                        settings: normalizedSettings,
-                        fallbackBaseName: fallbackBaseName,
-                        fps: normalizedFPS,
-                        profile: av1Profile,
-                        canvasSettings: canvasSettings,
-                        presentationReferenceWidth: presentationReferenceWidth,
-                        reportProgress: { progress in
-                            await progressRelay.report(progress)
-                        }
-                    )
-                    await MainActor.run {
-                        guard let self,
-                              self.ownsSubtitleVideoExportSession(sessionID) else {
-                            try? FileManager.default.removeItem(at: exportResult.0)
-                            return
-                        }
-                        self.subtitleVideoExportTask = nil
-                        self.subtitleVideoExportProgress = 1
-                        self.copyForcedPreparedExportIfNeeded(
-                            sourceURL: exportResult.0,
-                            operation: .videoWithSubtitles
-                        )
-                        let outputBytes = ((try? FileManager.default.attributesOfItem(
-                            atPath: exportResult.0.path
-                        ))?[.size] as? NSNumber)?.int64Value ?? 0
-                        self.logAutomation(
-                            "video_with_subtitles_export_rendered",
-                            fields: Self.appendingCodecRouteAutomationFields(
-                                to: [
-                                    "status": .string("ok"),
-                                    "output_format": .string(outputFormat.rawValue),
-                                    "output_filename": .string(exportResult.1.outputFilename),
-                                    "render_width": .int(exportResult.1.renderWidth),
-                                    "render_height": .int(exportResult.1.renderHeight),
-                                    "output_codec": .string("av1"),
-                                    "audio_codec": .string(exportResult.2.hasOpusTrack ? "opus" : "none"),
-                                    "encoded_packet_count": .int(exportResult.2.encodedPacketCount),
-                                    "readback_packet_count": .int(exportResult.2.readbackPacketCount),
-                                    "output_bytes": .int(Int(outputBytes)),
-                                    "encoding_backend": .string("libaom"),
-                                    "compositor_backend": .string("CoreImage.BGRA-to-I420")
-                                ],
-                                sourceCodecLabel: exportResult.1.sourceCodec,
-                                outputContainer: .webm
-                            )
-                        )
-                        self.logAutomation(
-                            MemorySnapshot.eventName,
-                            fields: MemorySnapshot.capture(reason: "video_with_subtitles_export_end")
-                        )
-                        self.finalizeRenderedVideoExport(
-                            outputURL: exportResult.0,
-                            operation: .videoWithSubtitles,
-                            completedFilename: exportResult.1.outputFilename,
-                            sessionID: sessionID
-                        )
-                    }
-                } catch {
-                    await MainActor.run {
-                        guard let self,
-                              self.ownsSubtitleVideoExportSession(sessionID) else { return }
-                        self.subtitleVideoExportTask = nil
-                        self.invalidateSubtitleVideoExportSession()
-                        self.isSubtitleVideoExportInProgress = false
-                        self.subtitleVideoExportProgress = 0
-                        self.clearPreparedSubtitleVideoExport(removeFile: true)
-                        let cancelled = (error as? AV1WebMExportError) == .cancelled
-                        self.statusMessage = cancelled
-                            ? AppUIStrings.subtitleVideoExportCancelledMessage
-                            : AppUIStrings.videoWithSubtitlesExportFailed(error.localizedDescription)
-                        self.logAutomation(
-                            "video_with_subtitles_export_failed",
-                            fields: [
-                                "status": .string(cancelled ? "cancelled" : "error"),
-                                "reason": .string(error.localizedDescription),
-                                "output_format": .string(outputFormat.rawValue)
-                            ]
-                        )
-                    }
-                }
-            }
-            return
-        }
-#endif
-
-        subtitleVideoExportTask = Task(priority: executionPlan.priority) { [weak self] in
-            do {
-                let progressRelay = SubtitleVideoExportProgressRelay { [weak self] progress in
-                    guard let self, self.ownsSubtitleVideoExportSession(sessionID) else { return }
-                    self.subtitleVideoExportProgress = progress
-                }
-                let renderStartedUptime = ProcessInfo.processInfo.systemUptime
-                let exportResult = try await BurnedSubtitleVideoExportRenderer.prepareAndRender(
-                    source: exportSource,
-                    subtitles: exportSubtitles,
-                    settings: normalizedSettings,
-                    outputFormat: outputFormat,
-                    fallbackBaseName: fallbackBaseName,
-                    fps: normalizedFPS,
-                    canvasSettings: canvasSettings,
-                    presentationReferenceWidth:
-                        presentationReferenceWidth,
-                    runtimeOptions: runtimeOptions,
-                    reportProgress: { progress in
-                        await progressRelay.report(progress)
-                    },
-                    reportEncodingNotice: { [weak self] message in
-                        await MainActor.run {
-                            guard let self,
-                                  self.ownsSubtitleVideoExportSession(sessionID) else { return }
-                            self.statusMessage = message
-                        }
-                    }
-                )
-
-                await MainActor.run {
-                    guard let self,
-                          self.ownsSubtitleVideoExportSession(sessionID) else {
-                        try? FileManager.default.removeItem(at: exportResult.0)
-                        return
-                    }
-                    self.subtitleVideoExportTask = nil
-                    self.subtitleVideoExportProgress = 1
-                    self.copyForcedPreparedExportIfNeeded(sourceURL: exportResult.0, operation: .videoWithSubtitles)
-                    let renderElapsedSeconds = max(0, ProcessInfo.processInfo.systemUptime - renderStartedUptime)
-                    let renderedBytes = ((try? FileManager.default.attributesOfItem(atPath: exportResult.0.path))?[.size] as? NSNumber)?.int64Value ?? 0
-                    let avSpan = Self.avSpanSeconds(
-                        videoFirst: exportResult.1.videoFirstPTSSeconds,
-                        videoLast: exportResult.1.videoLastPTSSeconds,
-                        audioFirst: exportResult.1.audioFirstPTSSeconds,
-                        audioLast: exportResult.1.audioLastPTSSeconds
-                    )
-                    self.logAutomation(
-                        "video_with_subtitles_export_rendered",
-                        fields: Self.appendingCodecRouteAutomationFields(
-                            to: [
-                                "status": .string("ok"),
-                                "output_format": .string(exportResult.1.outputFormat.rawValue),
-                                "output_filename": .string(exportResult.1.outputFilename),
-                                "render_width": .int(exportResult.1.renderWidth),
-                                "render_height": .int(exportResult.1.renderHeight),
-                                "source_codec": .string(exportResult.1.sourceCodec ?? "unknown"),
-                                "source_bitrate": .int(exportResult.1.sourceBitrate ?? 0),
-                                "source_color_primaries": .string(exportResult.1.sourceColorPrimaries ?? "unknown"),
-                                "source_transfer_function": .string(exportResult.1.sourceTransferFunction ?? "unknown"),
-                                "output_codec": .string(exportResult.1.outputCodec.rawValue),
-                                "output_profile_level": .string(exportResult.1.outputProfileLevel),
-                                "output_bit_depth": .int(exportResult.1.outputBitDepth),
-                                "output_color_space": .string(exportResult.1.outputColorSpace.rawValue),
-                                "output_average_bitrate": .int(exportResult.1.outputAverageBitRate),
-                                "highest_fidelity_source_index": .int(exportResult.1.highestFidelitySourceIndex),
-                                "inspected_source_count": .int(exportResult.1.inspectedSourceCount),
-                                "source_audio_track_count": .int(exportResult.1.sourceAudioTrackCount),
-                                "source_audio_preservation_policy": .string(exportResult.1.sourceAudioPreservationPolicy),
-                                "device_tier": .string(exportResult.1.deviceTier),
-                                "preset_candidates": .string(exportResult.1.presetCandidates.joined(separator: "|")),
-                                "encoding_backend": .string(exportResult.1.encodingBackend),
-                                "hardware_encoder_used": .bool(exportResult.1.hardwareEncoderUsed),
-                                "effective_encoder_id": .string(exportResult.1.effectiveEncoderID ?? "unknown"),
-                                "encoder_performance_mode": .string(exportResult.1.encoderPerformanceMode.rawValue),
-                                "prioritize_encoding_speed_over_quality_requested": .bool(
-                                    exportResult.1.encoderPerformanceMode.prioritizesEncodingSpeedOverQuality
-                                ),
-                                "prioritize_encoding_speed_over_quality_applied": .bool(
-                                    exportResult.1.prioritizeEncodingSpeedOverQualityApplied
-                                ),
-                                "compositor_backend": .string(exportResult.1.compositorBackend),
-                                "stage_timings_ms": .string(Self.jsonString(from: exportResult.1.stageTimingsMilliseconds)),
-                                // When the bar first read each percent, in ms from the start of the
-                                // video loop. The popup labels whole percents, so the gap between
-                                // consecutive keys is exactly how long the bar showed that percent.
-                                "progress_milestones_ms": .string(Self.jsonString(
-                                    from: exportResult.1.progressMilestonesMilliseconds
-                                )),
-                                "video_first_pts_seconds": .double(exportResult.1.videoFirstPTSSeconds ?? -1),
-                                "video_last_pts_seconds": .double(exportResult.1.videoLastPTSSeconds ?? -1),
-                                "audio_first_pts_seconds": .double(exportResult.1.audioFirstPTSSeconds ?? -1),
-                                "audio_last_pts_seconds": .double(exportResult.1.audioLastPTSSeconds ?? -1),
-                                "video_last_content_end_seconds": .double(
-                                    exportResult.1.videoLastContentEndSeconds ?? -1
-                                ),
-                                "audio_last_content_end_seconds": .double(
-                                    exportResult.1.audioLastContentEndSeconds ?? -1
-                                ),
-                                "av_end_gap_seconds": .double(Self.avEndGapSeconds(
-                                    videoEnd: exportResult.1.videoLastContentEndSeconds,
-                                    audioEnd: exportResult.1.audioLastContentEndSeconds
-                                )),
-                                "av_drift_ms_per_second": .double(Self.avDriftMillisecondsPerSecond(
-                                    gapSeconds: Self.avEndGapSeconds(
-                                        videoEnd: exportResult.1.videoLastContentEndSeconds,
-                                        audioEnd: exportResult.1.audioLastContentEndSeconds
-                                    ),
-                                    durationSeconds: exportResult.1.videoLastContentEndSeconds ?? -1
-                                )),
-                                "video_span_seconds": .double(avSpan.video),
-                                "audio_span_seconds": .double(avSpan.audio),
-                                "av_span_delta_seconds": .double(avSpan.delta),
-                                "encoding_policy": .string("hardware_required"),
-                                "elapsed_ms": .double(renderElapsedSeconds * 1000),
-                                "output_bytes": .int(Int(renderedBytes))
-                            ],
-                            sourceCodecLabel: exportResult.1.sourceCodec,
-                            outputContainer: Self.mediaCodecContainer(for: exportResult.1.outputFormat)
-                        )
-                    )
-                    self.logAutomation(
-                        MemorySnapshot.eventName,
-                        fields: MemorySnapshot.capture(reason: "video_with_subtitles_export_end")
-                    )
-                    self.finalizeRenderedVideoExport(
-                        outputURL: exportResult.0,
-                        operation: .videoWithSubtitles,
-                        completedFilename: exportResult.1.outputFilename,
-                        sessionID: sessionID
-                    )
-                }
-            } catch let error as BurnedSubtitleVideoExportValidationError {
-                await MainActor.run {
-                    guard let self,
-                          self.ownsSubtitleVideoExportSession(sessionID) else { return }
-                    self.subtitleVideoExportTask = nil
-                    self.invalidateSubtitleVideoExportSession()
-                    self.isSubtitleVideoExportInProgress = false
-                    self.subtitleVideoExportProgress = 0
-                    self.clearPreparedSubtitleVideoExport(removeFile: true)
-                    self.statusMessage = error.localizedDescription
-                    self.logAutomation(
-                        "video_with_subtitles_export_failed",
-                        fields: [
-                            "status": .string("validation_failed"),
-                            "reason": .string(error.localizedDescription)
-                        ]
-                    )
-                }
-            } catch let error as BurnedSubtitleVideoExportRenderError {
-                await MainActor.run {
-                    guard let self,
-                          self.ownsSubtitleVideoExportSession(sessionID) else { return }
-                    self.subtitleVideoExportTask = nil
-                    self.invalidateSubtitleVideoExportSession()
-                    self.isSubtitleVideoExportInProgress = false
-                    self.subtitleVideoExportProgress = 0
-                    self.clearPreparedSubtitleVideoExport(removeFile: true)
-                    switch error {
-                    case .cancelled:
-                        self.statusMessage = AppUIStrings.subtitleVideoExportCancelledMessage
-                    case .hardwareEncoderUnavailable:
-                        self.statusMessage = AppUIStrings.videoHardwareEncoderUnavailableMessage
-                    default:
-                        self.statusMessage = AppUIStrings.videoWithSubtitlesExportFailed(
-                            error.localizedDescription
-                        )
-                    }
-                    self.logAutomation(
-                        "video_with_subtitles_export_failed",
-                        fields: [
-                            "status": .string(error == .cancelled ? "cancelled" : "error"),
-                            "reason": .string(error.localizedDescription)
-                        ]
-                    )
-                }
-            } catch {
-                await MainActor.run {
-                    guard let self,
-                          self.ownsSubtitleVideoExportSession(sessionID) else { return }
-                    self.subtitleVideoExportTask = nil
-                    self.invalidateSubtitleVideoExportSession()
-                    self.isSubtitleVideoExportInProgress = false
-                    self.subtitleVideoExportProgress = 0
-                    self.clearPreparedSubtitleVideoExport(removeFile: true)
-                    self.statusMessage = AppUIStrings.videoWithSubtitlesExportFailed(error.localizedDescription)
-                    self.logAutomation(
-                        "video_with_subtitles_export_failed",
-                        fields: [
-                            "status": .string("error"),
-                            "reason": .string(error.localizedDescription)
-                        ]
-                    )
-                }
-            }
-        }
     }
 
     func handleSubtitleVideoExportPickerCompletion(

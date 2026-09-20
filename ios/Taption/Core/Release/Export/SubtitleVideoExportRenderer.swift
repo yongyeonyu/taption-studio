@@ -393,6 +393,78 @@ nonisolated final class ExportAvatarImageCache: @unchecked Sendable {
     }
 }
 
+nonisolated enum SubtitleVideoExportRenderResourcesError: Error, Equatable {
+    case invalidPinnedFont(String)
+    case invalidPinnedAvatarPack(String)
+}
+
+nonisolated struct SubtitleVideoExportRenderResources: @unchecked Sendable {
+    let customFontSnapshot: CustomFontLibrarySnapshot
+    private let fontURLsByPostScriptName: [String: URL]
+    private let avatarLibraryStore: SpeakerAvatarLibraryStore
+    private let avatarPackStore: SpeakerAvatarPackStore
+
+    nonisolated init(
+        snapshot: BackgroundBurnedExportRenderResourcesSnapshot,
+        jobDirectory: URL
+    ) throws {
+        let fontURLs = Dictionary(uniqueKeysWithValues: snapshot.fonts.map { pinnedFont in
+            (pinnedFont.asset.postScriptName, pinnedFont.file.fileURL(in: jobDirectory))
+        })
+        for pinnedFont in snapshot.fonts {
+            guard let url = fontURLs[pinnedFont.asset.postScriptName],
+                  let provider = CGDataProvider(url: url as CFURL),
+                  let font = CGFont(provider),
+                  font.postScriptName as String? == pinnedFont.asset.postScriptName else {
+                throw SubtitleVideoExportRenderResourcesError.invalidPinnedFont(
+                    pinnedFont.asset.postScriptName
+                )
+            }
+        }
+        let libraryStore = SpeakerAvatarLibraryStore(
+            baseDirectoryURL: jobDirectory.appendingPathComponent(
+                "render-resources/avatars",
+                isDirectory: true
+            )
+        )
+        let packStore = SpeakerAvatarPackStore(
+            baseDirectoryURL: jobDirectory.appendingPathComponent(
+                "render-resources/avatar-packs",
+                isDirectory: true
+            )
+        )
+        for pinnedPack in snapshot.avatarPacks {
+            guard packStore.manifest(for: pinnedPack.character) == pinnedPack.manifest,
+                  packStore.hasPack(for: pinnedPack.character) else {
+                throw SubtitleVideoExportRenderResourcesError.invalidPinnedAvatarPack(
+                    pinnedPack.character.characterID
+                )
+            }
+        }
+        self.customFontSnapshot = snapshot.customFontSnapshot
+        self.fontURLsByPostScriptName = fontURLs
+        self.avatarLibraryStore = libraryStore
+        self.avatarPackStore = packStore
+    }
+
+    nonisolated func normalized(_ settings: SubtitleStyleSettings) -> SubtitleStyleSettings {
+        settings.normalized(customFontSnapshot: customFontSnapshot)
+    }
+
+    nonisolated func fontURL(for family: String) -> URL? {
+        guard let font = customFontSnapshot.importedFont(named: family) else { return nil }
+        return fontURLsByPostScriptName[font.postScriptName]
+    }
+
+    nonisolated func avatarImage(for token: String) -> CGImage? {
+        SpeakerAvatarCatalog.resolvedRasterCGImage(
+            for: token,
+            libraryStore: avatarLibraryStore,
+            packStore: avatarPackStore
+        )
+    }
+}
+
 enum SubtitleVideoExportRenderer {
     private nonisolated static let logger = Logger(
         subsystem: "com.taption.studio",
@@ -805,6 +877,7 @@ enum SubtitleVideoExportRenderer {
         /// the active scene's fullscreen video-content width so its raster
         /// scales down with the editor widget.
         let metricsReferenceWidth: CGFloat
+        let renderResources: SubtitleVideoExportRenderResources?
     }
 
     /// Everything the CoreText passes need to draw one styled prefix span.
@@ -1332,9 +1405,10 @@ enum SubtitleVideoExportRenderer {
         for segment: SubtitleSegment,
         settings: SubtitleStyleSettings,
         projectFrame: Int? = nil,
-        fps: Double = 30
+        fps: Double = 30,
+        renderResources: SubtitleVideoExportRenderResources? = nil
     ) -> SubtitleVideoExportRenderedCue {
-        let normalized = settings.normalized
+        let normalized = renderResources?.normalized(settings) ?? settings.normalized
         let baseText = segment.text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !baseText.isEmpty else {
             return SubtitleVideoExportRenderedCue(
@@ -1371,9 +1445,15 @@ enum SubtitleVideoExportRenderer {
                 prefixText: trimmedPrefix.isEmpty ? nil : trimmedPrefix,
                 prefixStyle: trimmedPrefix.isEmpty
                     ? nil
-                    : SubtitlePrefixStylePresentation.resolve(
-                        settings: normalized,
-                        speakerID: line.speakerID
+                    : pinnedPrefixStyle(
+                        SubtitlePrefixStylePresentation.resolve(
+                            settings: normalized,
+                            speakerID: line.speakerID
+                        ),
+                        settings: settings,
+                        normalizedSettings: normalized,
+                        speakerID: line.speakerID,
+                        renderResources: renderResources
                     )
             )
         }
@@ -1390,6 +1470,47 @@ enum SubtitleVideoExportRenderer {
             speakerColorHex: firstDecoratedLine?.speakerColorHex,
             textColorHex: firstDecoratedLine?.textColorHex ?? normalized.textColorHex,
             lines: renderedLines
+        )
+    }
+
+    private nonisolated static func pinnedPrefixStyle(
+        _ resolved: ResolvedSubtitlePrefixStyle,
+        settings: SubtitleStyleSettings,
+        normalizedSettings: SubtitleStyleSettings,
+        speakerID: String?,
+        renderResources: SubtitleVideoExportRenderResources?
+    ) -> ResolvedSubtitlePrefixStyle {
+        guard let renderResources,
+              let slot = SubtitleStyleSettings.slotIndex(forSpeakerID: speakerID) else {
+            return resolved
+        }
+        let prefix = settings.speakerPrefixStyle(for: slot)
+        let family = prefix.usesCustomFont
+            ? SubtitleStyleFontCatalog.normalizedFamily(
+                prefix.fontFamily,
+                customSnapshot: renderResources.customFontSnapshot
+            )
+            : normalizedSettings.fontFamily
+        return ResolvedSubtitlePrefixStyle(
+            hasCustomFont: resolved.hasCustomFont,
+            appliesResolvedFont: resolved.appliesResolvedFont,
+            hasCustomTextColor: resolved.hasCustomTextColor,
+            fontFamily: family,
+            fontSize: resolved.fontSize,
+            isBold: resolved.isBold,
+            textColorHex: resolved.textColorHex,
+            borderWidth: resolved.borderWidth,
+            borderColorHex: resolved.borderColorHex,
+            isShadowEnabled: resolved.isShadowEnabled,
+            shadowColorHex: resolved.shadowColorHex,
+            shadowOffsetX: resolved.shadowOffsetX,
+            shadowOffsetY: resolved.shadowOffsetY,
+            isBackgroundEnabled: resolved.isBackgroundEnabled,
+            backgroundColorHex: resolved.backgroundColorHex,
+            backgroundOpacityPercent: resolved.backgroundOpacityPercent,
+            backgroundCornerRadius: resolved.backgroundCornerRadius,
+            backgroundMargin: resolved.backgroundMargin,
+            spacingAdjustmentPercent: resolved.spacingAdjustmentPercent
         )
     }
 
@@ -1620,6 +1741,7 @@ enum SubtitleVideoExportRenderer {
         private let width: Int
         private let height: Int
         private let style: RenderStyle
+        private let renderResources: SubtitleVideoExportRenderResources?
         // Decode each speaker avatar once for the whole export (the same token
         // recurs across cues); guarded by `lock` because renders may overlap.
         private let avatarCache = ExportAvatarImageCache()
@@ -1630,16 +1752,19 @@ enum SubtitleVideoExportRenderer {
             height: Int,
             settings: SubtitleStyleSettings,
             referenceHeight: CGFloat? = nil,
-            presentationReferenceWidth: CGFloat? = nil
+            presentationReferenceWidth: CGFloat? = nil,
+            renderResources: SubtitleVideoExportRenderResources? = nil
         ) {
             self.width = width
             self.height = height
+            self.renderResources = renderResources
             self.style = SubtitleVideoExportRenderer.makeRenderStyle(
-                settings: settings.normalized,
+                settings: renderResources?.normalized(settings) ?? settings.normalized,
                 width: width,
                 height: height,
                 referenceHeight: referenceHeight,
-                presentationReferenceWidth: presentationReferenceWidth
+                presentationReferenceWidth: presentationReferenceWidth,
+                renderResources: renderResources
             )
         }
 
@@ -1667,9 +1792,10 @@ enum SubtitleVideoExportRenderer {
         width: Int,
         height: Int,
         referenceHeight: CGFloat? = nil,
-        presentationReferenceWidth: CGFloat? = nil
+        presentationReferenceWidth: CGFloat? = nil,
+        renderResources: SubtitleVideoExportRenderResources? = nil
     ) -> RenderStyle {
-        let normalized = settings.normalized
+        let normalized = renderResources?.normalized(settings) ?? settings.normalized
         let sourceContainerWidth = CGFloat(width)
         let sourceContainerHeight = referenceHeight.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
         let metricsReferenceWidth = presentationReferenceWidth.flatMap {
@@ -1686,7 +1812,12 @@ enum SubtitleVideoExportRenderer {
             includesSpeakerDecoration: true
         )
         let fontSize = sharedRenderPlan.fontSize
-        let font = makeFont(family: normalized.fontFamily, size: fontSize, isBold: normalized.isBold)
+        let font = makeFont(
+            family: normalized.fontFamily,
+            size: fontSize,
+            isBold: normalized.isBold,
+            fileURL: renderResources?.fontURL(for: normalized.fontFamily)
+        )
         return RenderStyle(
             canonicalPlan: sharedRenderPlan,
             font: font,
@@ -1721,7 +1852,8 @@ enum SubtitleVideoExportRenderer {
             renderHeight: CGFloat(height),
             metricsContainerWidth: metricsContainerWidth,
             metricsContainerHeight: metricsContainerHeight,
-            metricsReferenceWidth: metricsReferenceWidth
+            metricsReferenceWidth: metricsReferenceWidth,
+            renderResources: renderResources
         )
     }
 
@@ -1754,7 +1886,8 @@ enum SubtitleVideoExportRenderer {
             font = makeFont(
                 family: prefixStyle.fontFamily,
                 size: size,
-                isBold: prefixStyle.isBold
+                isBold: prefixStyle.isBold,
+                fileURL: style.renderResources?.fontURL(for: prefixStyle.fontFamily)
             )
         } else {
             font = nil
@@ -2028,7 +2161,11 @@ enum SubtitleVideoExportRenderer {
         let fillString = NSAttributedString(string: cue.text, attributes: cueFillAttributes)
         let fitBackgroundWidth = resolvedFitBackgroundWidth(for: style)
         let marginX = canonicalPlan.backgroundMargin
-        let avatarImage = exportAvatarImage(for: cue.avatarToken, cache: avatarCache)
+        let avatarImage = exportAvatarImage(
+            for: cue.avatarToken,
+            cache: avatarCache,
+            renderResources: style.renderResources
+        )
         let avatarSize = resolvedAvatarSize(hasAvatar: avatarImage != nil, style: style)
         let avatarGap = avatarImage == nil
             ? 0
@@ -2186,7 +2323,11 @@ enum SubtitleVideoExportRenderer {
         let layouts = lines
             .filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
             .map { line -> RenderedLineLayout in
-                let avatarImage = exportAvatarImage(for: line.avatarToken, cache: avatarCache)
+                let avatarImage = exportAvatarImage(
+                    for: line.avatarToken,
+                    cache: avatarCache,
+                    renderResources: style.renderResources
+                )
                 let avatarSize = resolvedAvatarSize(hasAvatar: avatarImage != nil, style: style)
                 let avatarGap = avatarImage == nil
                     ? 0
@@ -2400,15 +2541,26 @@ enum SubtitleVideoExportRenderer {
 
     private nonisolated static func exportAvatarImage(
         for token: String?,
-        cache: ExportAvatarImageCache? = nil
+        cache: ExportAvatarImageCache? = nil,
+        renderResources: SubtitleVideoExportRenderResources? = nil
     ) -> CGImage? {
         guard let token else { return nil }
-        guard let cache else { return decodeAvatarImage(for: token) }
-        return cache.image(for: token, decode: { decodeAvatarImage(for: $0) })
+        guard let cache else {
+            return decodeAvatarImage(for: token, renderResources: renderResources)
+        }
+        return cache.image(for: token, decode: {
+            decodeAvatarImage(for: $0, renderResources: renderResources)
+        })
     }
 
-    private nonisolated static func decodeAvatarImage(for token: String) -> CGImage? {
-        SpeakerAvatarCatalog.resolvedRasterCGImage(for: token)
+    private nonisolated static func decodeAvatarImage(
+        for token: String,
+        renderResources: SubtitleVideoExportRenderResources?
+    ) -> CGImage? {
+        if let renderResources {
+            return renderResources.avatarImage(for: token)
+        }
+        return SpeakerAvatarCatalog.resolvedRasterCGImage(for: token)
     }
 
     private nonisolated static func drawAvatarImage(
@@ -2801,8 +2953,22 @@ enum SubtitleVideoExportRenderer {
     private nonisolated static func makeFont(
         family: String,
         size: CGFloat,
-        isBold: Bool
+        isBold: Bool,
+        fileURL: URL? = nil
     ) -> CTFont {
+        if let fileURL,
+           let provider = CGDataProvider(url: fileURL as CFURL),
+           let graphicsFont = CGFont(provider) {
+            let pinnedFont = CTFontCreateWithGraphicsFont(graphicsFont, size, nil, nil)
+            guard isBold else { return pinnedFont }
+            return CTFontCreateCopyWithSymbolicTraits(
+                pinnedFont,
+                size,
+                nil,
+                .boldTrait,
+                .boldTrait
+            ) ?? pinnedFont
+        }
         if family == "System" {
             let type: CTFontUIFontType = isBold ? .emphasizedSystem : .system
             return CTFontCreateUIFontForLanguage(type, size, nil) ?? CTFontCreateWithName("Helvetica" as CFString, size, nil)

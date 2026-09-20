@@ -1368,12 +1368,14 @@ nonisolated enum SpeakerAvatarPackRasterizer {
 
     static func image(
         for token: String,
+        store: SpeakerAvatarPackStore = .shared,
         targetPixelSize: Int = SpeakerAvatarPackImageQualityController.shared.targetPixelSize
     ) -> CGImage? {
         if let frame = SpeakerAvatarFrameToken.parse(token) {
             return image(
                 character: frame.character,
                 selection: frame.selection,
+                store: store,
                 targetPixelSize: targetPixelSize
             )
         }
@@ -1381,11 +1383,13 @@ nonisolated enum SpeakerAvatarPackRasterizer {
               let outgoing = image(
                   character: transition.character,
                   selection: transition.outgoing,
+                  store: store,
                   targetPixelSize: targetPixelSize
               ),
               let incoming = image(
                   character: transition.character,
                   selection: transition.incoming,
+                  store: store,
                   targetPixelSize: targetPixelSize
               ) else { return nil }
         return blend(

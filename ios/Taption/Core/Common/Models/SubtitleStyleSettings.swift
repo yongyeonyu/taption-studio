@@ -500,6 +500,12 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
     nonisolated static let supportedVerticalOffsetRange = verticalOffsetControl.range
 
     nonisolated var normalized: SubtitleStyleSettings {
+        normalized(customFontSnapshot: CustomFontLibraryCatalog.registeredSnapshot())
+    }
+
+    nonisolated func normalized(
+        customFontSnapshot: CustomFontLibrarySnapshot
+    ) -> SubtitleStyleSettings {
         var copy = self
         copy.fontSize = Self.fontSizeControl.clamped(fontSize)
         copy.lineSpacing = Self.lineSpacingControl.clamped(lineSpacing)
@@ -527,7 +533,10 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
         copy.speakerS2ColorHex = Self.normalizedHex(speakerS2ColorHex, fallback: "#75C76B")
         copy.speakerS3ColorHex = Self.normalizedHex(speakerS3ColorHex, fallback: "#FF9F2F")
         copy.speakerS4ColorHex = Self.normalizedHex(speakerS4ColorHex, fallback: "#D682FF")
-        copy.fontFamily = SubtitleStyleFontCatalog.normalizedFamily(fontFamily)
+        copy.fontFamily = SubtitleStyleFontCatalog.normalizedFamily(
+            fontFamily,
+            customSnapshot: customFontSnapshot
+        )
         copy.speakerS1Prefix = speakerS1Prefix.trimmingCharacters(in: .whitespacesAndNewlines)
         copy.speakerS2Prefix = speakerS2Prefix.trimmingCharacters(in: .whitespacesAndNewlines)
         copy.speakerS3Prefix = speakerS3Prefix.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -582,6 +591,30 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
         copy.speakerS2PrefixStyle = speakerS2PrefixStyle.normalized
         copy.speakerS3PrefixStyle = speakerS3PrefixStyle.normalized
         copy.speakerS4PrefixStyle = speakerS4PrefixStyle.normalized
+        if speakerS1PrefixStyle.usesCustomFont {
+            copy.speakerS1PrefixStyle.fontFamily = SubtitleStyleFontCatalog.normalizedFamily(
+                speakerS1PrefixStyle.fontFamily,
+                customSnapshot: customFontSnapshot
+            )
+        }
+        if speakerS2PrefixStyle.usesCustomFont {
+            copy.speakerS2PrefixStyle.fontFamily = SubtitleStyleFontCatalog.normalizedFamily(
+                speakerS2PrefixStyle.fontFamily,
+                customSnapshot: customFontSnapshot
+            )
+        }
+        if speakerS3PrefixStyle.usesCustomFont {
+            copy.speakerS3PrefixStyle.fontFamily = SubtitleStyleFontCatalog.normalizedFamily(
+                speakerS3PrefixStyle.fontFamily,
+                customSnapshot: customFontSnapshot
+            )
+        }
+        if speakerS4PrefixStyle.usesCustomFont {
+            copy.speakerS4PrefixStyle.fontFamily = SubtitleStyleFontCatalog.normalizedFamily(
+                speakerS4PrefixStyle.fontFamily,
+                customSnapshot: customFontSnapshot
+            )
+        }
         return copy
     }
 

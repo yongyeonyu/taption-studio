@@ -58,7 +58,7 @@
 | ID | 상태 | 담당 범위(소유 경로) | 최근 갱신 |
 |---|---|---|---|
 | `[대표님]` | 활성 | 결정·승인 | 2026-09-17 18:5x |
-| `[MGR]` | 활성 | 조정·검증·통합·커밋 | 2026-09-17 19:0x |
+| `[MGR]` | 활성 | 조정·검증·통합; BGR920A001 백그라운드 번인 export 소유 경로: `ios/Taption/Core/Release/Export/BackgroundBurnedExportJobStore.swift`, `ios/Taption/Core/Release/Export/BurnedSubtitleVideoExportRenderer.swift`, `ios/Taption/Core/Release/Media/AV1WebMExportCoordinator.swift`, `ios/Taption/UI/Release/Features/BackgroundBurnedExport/`, `ios/Taption/UI/Release/ContentViewModel+BackgroundBurnedExport.swift`, export lifecycle/root UI/localization/entitlement owners listed in `temp.md` | 2026-09-20 |
 | `[S1]` | 활성 | Help 캡처(HLP916T001): `ios/Packages/TaptionEditorTestSupport/.../HelpScreenshotScenarioContracts.swift`, `ios/Scripts/lib/help_tutorial_registry.py`, `ios/Scripts/capture_help_tutorial.sh`, `ios/TaptionUITests/HelpScreenshotCaptureUITests.swift`, `ios/TaptionTests/Help/HelpScreenshotScenarioRegistryTests.swift`, `temp.md` | 2026-09-17 19:0x |
 | `[S2]` | 활성 | 내보내기 A/V 드리프트(`AVD917A001`): `ios/Taption/Core/Release/Export/BurnedSubtitleVideoExportRenderer.swift`, `ios/Taption/UI/Release/ContentViewModel+ExportVideo.swift`, `ios/TaptionTests/Core/Export/BurnedSubtitleExportAVAlignmentTests.swift`(신규), `ios/Reports/TestFlight219/export-av-drift-verification-20260917.md`(예정) | 2026-09-17 19:1x |
 | `[S3]` | 활성 | 도움말 정련 + 자동 번역 복구 + 12프레임 실UI 애니메이션(HLP917S003): `ios/Taption/Core/Common/Help/HelpContent.swift`, `ios/Taption/Core/Common/Help/HelpLanguage.swift`, `ios/Taption/UI/Release/Components/Help/HelpScreenView.swift`, `ios/Taption/ContentView.swift`(`currentAppLanguage` 해상도만 — 마커 stamp 영역은 `[S1]` 소유), `Language/screens/help.json`, `Language/screens/help_tutorial.json` | 2026-09-17 19:2x |
@@ -99,6 +99,15 @@
 ---
 
 ## 3. 항목 목록 (최신이 위)
+
+### [MGR] MGR-039 — BGR920A001 소유권 등록 · 배경 export 경계 확정
+
+- **상태:** 진행
+- **갱신:** 2026-09-20
+- **소유 경로:** `temp.md`의 BGR920A001 변경 허용 목록. AVS920D001 선행 변경은 보존하며 동일 renderer/export 파일은 이 작업에서만 단독 편집한다.
+- **근거:** `ContentViewModel+ExportVideo.swift:554` 작업 시작, `ContentViewModel+Playback.swift:386` 편집 종료 취소, `ContentViewModel.swift:1591` 모델 해제 취소, `BurnedSubtitleVideoExportRenderer.swift:36` runtime composition 보유.
+
+이 기능은 번인 출력 전용 coordinator와 job store를 사용한다. 구간별 중단·재개, 연속 오디오와 MP4 조립은 iPad XCTest에서 확인했으며, 상세 증거는 `ios/Reports/BGR920A001/implementation-status.md`다. 제품 entitlement의 GPU 백그라운드 실행, 전체 형식별 출력, Photos와 잠금/재실행 관찰은 아직 별도 게이트다.
 
 ### [MGR] MGR-038 — Help 튜토리얼 캡처 **선정 14단계 전부 성공** · 스틸+클립 14쌍 확보
 
@@ -2620,5 +2629,3 @@ _(없음)_
     인코딩된 JSON이 LLM 프롬프트에 문자열로 들어가므로 바이트 동일성이 중요. 스타일 매핑이 정확히 일치함을 확인.
   - `import TaptionFileSupportKit`가 4개 파일 모두에 정상적으로 들어갔음을 `head -3 | grep`으로 재확인 후 빌드.
     (이전 시도에서 import Edit이 success를 보고하고도 실제로 안 쓰여 두 번 빌드 실패 — 매번 디스크에서 확인.)
-
-

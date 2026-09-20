@@ -2644,6 +2644,8 @@ final class ContentViewModel: ObservableObject {
     }
 
     func deleteProjectBrowserEntry(_ entry: RecentProjectEntry) {
+        let projectURL = URL(fileURLWithPath: entry.path).standardizedFileURL
+        guard !rejectMutationOfLockedBackgroundExportProject(at: projectURL) else { return }
         if projectBrowserPrefetchEntryID == entry.id {
             projectBrowserPrefetchTask?.cancel()
             projectBrowserPrefetchTask = nil
@@ -2651,7 +2653,6 @@ final class ContentViewModel: ObservableObject {
             projectBrowserPrefetchModifiedAt = nil
             projectBrowserPrefetchedResult = nil
         }
-        let projectURL = URL(fileURLWithPath: entry.path).standardizedFileURL
         let matchingRecentIDs = recentProjectStore.matchingManagedProjectEntryIDs(for: entry)
         let matchingRecentEntries = recentProjectStore.load().filter {
             matchingRecentIDs.contains($0.id)
@@ -2729,6 +2730,8 @@ final class ContentViewModel: ObservableObject {
     /// recents entry. The project browser list recomputes from disk, so posting
     /// a status change is enough to refresh it.
     func renameProjectBrowserEntry(_ entry: RecentProjectEntry, to newName: String) {
+        let projectURL = URL(fileURLWithPath: entry.path).standardizedFileURL
+        guard !rejectMutationOfLockedBackgroundExportProject(at: projectURL) else { return }
         let trimmedName = newName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedName.isEmpty else { return }
         if projectBrowserPrefetchEntryID == entry.id {
@@ -2738,7 +2741,6 @@ final class ContentViewModel: ObservableObject {
             projectBrowserPrefetchModifiedAt = nil
             projectBrowserPrefetchedResult = nil
         }
-        let projectURL = URL(fileURLWithPath: entry.path).standardizedFileURL
         do {
             guard let newURL = try localProjectStore.renameProject(at: projectURL, to: trimmedName) else {
                 statusMessage = AppUIStrings.projectBrowserRenameFailedMessage
@@ -2768,6 +2770,8 @@ final class ContentViewModel: ObservableObject {
     }
 
     func editProjectBrowserEntry(_ entry: RecentProjectEntry, title: String, memo: String) {
+        let projectURL = URL(fileURLWithPath: entry.path).standardizedFileURL
+        guard !rejectMutationOfLockedBackgroundExportProject(at: projectURL) else { return }
         let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedTitle.isEmpty else { return }
         if projectBrowserPrefetchEntryID == entry.id {
@@ -2777,7 +2781,6 @@ final class ContentViewModel: ObservableObject {
             projectBrowserPrefetchModifiedAt = nil
             projectBrowserPrefetchedResult = nil
         }
-        let projectURL = URL(fileURLWithPath: entry.path).standardizedFileURL
         do {
             guard let newURL = try localProjectStore.editProject(
                 at: projectURL,

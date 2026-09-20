@@ -9,6 +9,8 @@ struct ContentView: View {
     @StateObject private var model: ContentViewModel
     @StateObject private var subtitleTranslationCoordinator: AutoCaptionTranslationCoordinator
     @StateObject private var aiTranslationProviderCoordinator: AITranslationProviderCoordinator
+    @ObservedObject private var backgroundBurnedExportCoordinator =
+        BackgroundBurnedExportCoordinator.shared
     @State private var clipReorderModeCoordinator: ClipReorderModeCoordinator
     @State private var isClipReorderModeActive = false
     @State private var isLaunchSplashComplete = false
@@ -592,6 +594,9 @@ struct ContentView: View {
     private func handleOnAppear() {
         removeStaleSubtitleTranslationSRTExports()
         model.onAppear()
+        if !model.previewMode {
+            Task { await backgroundBurnedExportCoordinator.recoverPendingJob() }
+        }
         model.runSubtitleLearningDeviceProbeIfRequested()
         model.checkPhotoLibraryAccessAtLaunchIfNeeded()
         applyAppUILanguage(currentAppLanguage)
@@ -613,6 +618,21 @@ struct ContentView: View {
                 .toolbar(.hidden, for: .navigationBar)
                 .background(model.editorInterfaceSettings.palette.appBackground)
                 .overlay { launchOverlay }
+                .overlay(alignment: .topTrailing) {
+                    if !model.previewMode {
+                        BackgroundBurnedExportStatusView(
+                            coordinator: backgroundBurnedExportCoordinator,
+                            isCurrentProjectLocked: backgroundBurnedExportCoordinator
+                                .isProjectLocked(model.backgroundBurnedExportProjectIdentifier),
+                            onSwitchProjects: {
+                                model.handleExitRequest(
+                                    source: "background_burned_export_project_lock"
+                                )
+                            }
+                        )
+                        .padding(TaptionDesignMetrics.compactSpacing)
+                    }
+                }
                 .overlay(alignment: .topLeading) { betaDeviceTestAccessibilityOverlay }
                 .fullScreenCover(isPresented: $isHelpPresented) {
                     helpScreenCover
@@ -897,6 +917,17 @@ struct ContentView: View {
                     applyAppUILanguage(currentAppLanguage)
                 }
                 .onChange(of: scenePhase) { _, nextPhase in
+                    if nextPhase == .background {
+                        Task {
+                            await backgroundBurnedExportCoordinator
+                                .applicationDidEnterBackground()
+                        }
+                    } else if nextPhase == .active {
+                        Task {
+                            await backgroundBurnedExportCoordinator
+                                .applicationWillEnterForeground()
+                        }
+                    }
                     model.setVideoClipAnalysisBackgroundSafeComputePreferred(
                         nextPhase != .active
                     )
@@ -2380,6 +2411,11 @@ struct ContentView: View {
         )
         .environmentObject(clipReorderModeCoordinator)
         .environment(\.clipEditPresentationCoordinator, model.committedSubtitlePresentationCoordinator)
+        .disabled(
+            backgroundBurnedExportCoordinator.isProjectLocked(
+                model.backgroundBurnedExportProjectIdentifier
+            )
+        )
         // iPad Home intentionally retains the editor-shaped shell. Replace
         // the editor subtree at the Home boundary so retained GPU/UIKit
         // surfaces, selections and popup drafts cannot display the prior

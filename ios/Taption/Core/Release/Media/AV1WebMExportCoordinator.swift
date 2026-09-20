@@ -66,6 +66,143 @@ nonisolated struct AV1WebMOpusTrack: Sendable {
     let packets: [AV1WebMOpusPacket]
 }
 
+nonisolated struct AV1WebMExportSegment: Sendable {
+    let url: URL
+    let startTimestampNanoseconds: Int64
+    let frameCount: Int
+}
+
+nonisolated struct AV1WebMOpusPacketSpoolHeader: Sendable {
+    let channels: Int32
+    let sampleRate: Int32
+    let codecPrivate: Data
+}
+
+nonisolated final class AV1WebMOpusPacketSpoolWriter: @unchecked Sendable {
+    private static let magic = Data("TPOPS001".utf8)
+    private let handle: FileHandle
+
+    init(url: URL, channels: Int32, sampleRate: Int32, codecPrivate: Data) throws {
+        guard channels > 0, sampleRate > 0, codecPrivate.count >= 19,
+              codecPrivate.count <= Int(UInt32.max) else {
+            throw AV1WebMExportError.encoderFailure("The continuous Opus spool header is invalid.")
+        }
+        try FileManager.default.createDirectory(
+            at: url.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        try? FileManager.default.removeItem(at: url)
+        guard FileManager.default.createFile(atPath: url.path, contents: nil) else {
+            throw AV1WebMExportError.encoderFailure("The continuous Opus spool could not be created.")
+        }
+        handle = try FileHandle(forWritingTo: url)
+        try handle.write(contentsOf: Self.magic)
+        try handle.write(contentsOf: Self.bigEndian(UInt32(channels)))
+        try handle.write(contentsOf: Self.bigEndian(UInt32(sampleRate)))
+        try handle.write(contentsOf: Self.bigEndian(UInt32(codecPrivate.count)))
+        try handle.write(contentsOf: codecPrivate)
+    }
+
+    func append(_ packet: AV1WebMOpusPacket) throws {
+        guard !packet.data.isEmpty, packet.data.count <= Int(UInt32.max) else {
+            throw AV1WebMExportError.encoderFailure("The continuous Opus packet is invalid.")
+        }
+        try handle.write(contentsOf: Self.bigEndian(packet.timestampNanoseconds))
+        try handle.write(contentsOf: Self.bigEndian(packet.discardPaddingNanoseconds))
+        try handle.write(contentsOf: Self.bigEndian(UInt32(packet.data.count)))
+        try handle.write(contentsOf: packet.data)
+    }
+
+    func finish() throws {
+        try handle.synchronize()
+        try handle.close()
+    }
+
+    deinit {
+        try? handle.close()
+    }
+
+    private static func bigEndian(_ value: UInt32) -> Data {
+        var value = value.bigEndian
+        return withUnsafeBytes(of: &value) { Data($0) }
+    }
+
+    private static func bigEndian(_ value: Int64) -> Data {
+        var value = value.bigEndian
+        return withUnsafeBytes(of: &value) { Data($0) }
+    }
+}
+
+nonisolated final class AV1WebMOpusPacketSpoolReader: @unchecked Sendable {
+    private let handle: FileHandle
+    let header: AV1WebMOpusPacketSpoolHeader
+
+    init(url: URL) throws {
+        handle = try FileHandle(forReadingFrom: url)
+        let fixedHeader = try Self.readExact(handle, count: 20, allowEOF: false)!
+        guard Data(fixedHeader.prefix(8)) == Data("TPOPS001".utf8) else {
+            throw AV1WebMExportError.encoderFailure("The continuous Opus spool version is unsupported.")
+        }
+        let channels = Int32(Self.readUInt32(fixedHeader[8..<12]))
+        let sampleRate = Int32(Self.readUInt32(fixedHeader[12..<16]))
+        let codecPrivateCount = Int(Self.readUInt32(fixedHeader[16..<20]))
+        guard channels > 0, sampleRate > 0, (19...1_048_576).contains(codecPrivateCount),
+              let codecPrivate = try Self.readExact(handle, count: codecPrivateCount, allowEOF: false) else {
+            throw AV1WebMExportError.encoderFailure("The continuous Opus spool header is truncated.")
+        }
+        header = AV1WebMOpusPacketSpoolHeader(
+            channels: channels,
+            sampleRate: sampleRate,
+            codecPrivate: codecPrivate
+        )
+    }
+
+    func nextPacket() throws -> AV1WebMOpusPacket? {
+        guard let record = try Self.readExact(handle, count: 20, allowEOF: true) else { return nil }
+        let timestamp = Self.readInt64(record[0..<8])
+        let discardPadding = Self.readInt64(record[8..<16])
+        let byteCount = Int(Self.readUInt32(record[16..<20]))
+        guard byteCount > 0, byteCount <= 1_048_576,
+              let data = try Self.readExact(handle, count: byteCount, allowEOF: false) else {
+            throw AV1WebMExportError.encoderFailure("A continuous Opus packet record is truncated.")
+        }
+        return AV1WebMOpusPacket(
+            data: data,
+            timestampNanoseconds: timestamp,
+            discardPaddingNanoseconds: discardPadding
+        )
+    }
+
+    deinit {
+        try? handle.close()
+    }
+
+    private static func readExact(
+        _ handle: FileHandle,
+        count: Int,
+        allowEOF: Bool
+    ) throws -> Data? {
+        var data = Data()
+        data.reserveCapacity(count)
+        while data.count < count {
+            guard let next = try handle.read(upToCount: count - data.count), !next.isEmpty else {
+                if allowEOF && data.isEmpty { return nil }
+                throw AV1WebMExportError.encoderFailure("The continuous Opus spool ended unexpectedly.")
+            }
+            data.append(next)
+        }
+        return data
+    }
+
+    private static func readUInt32(_ data: Data.SubSequence) -> UInt32 {
+        data.reduce(UInt32.zero) { ($0 << 8) | UInt32($1) }
+    }
+
+    private static func readInt64(_ data: Data.SubSequence) -> Int64 {
+        Int64(bitPattern: data.reduce(UInt64.zero) { ($0 << 8) | UInt64($1) })
+    }
+}
+
 /// A bounded async channel for rendered frames. `AsyncThrowingStream`'s yield
 /// API can drop when its buffer is full; this channel instead suspends the
 /// producer until the encoder consumes a slot, preserving every frame and PTS
@@ -271,6 +408,59 @@ nonisolated private final class AV1WebMReadbackCounter: @unchecked Sendable {
     var packetCount = 0
 }
 
+nonisolated private final class AV1WebMAssemblyCallbackContext: @unchecked Sendable {
+    let muxer: OpaquePointer
+    let audioReader: AV1WebMOpusPacketSpoolReader?
+    var timestampOffsetNanoseconds: Int64
+    var pendingAudioPacket: AV1WebMOpusPacket?
+    var packetCount = 0
+    var segmentPacketCount = 0
+    var isFirstVideoPacket = true
+    var errorMessage: String?
+
+    init(
+        muxer: OpaquePointer,
+        audioReader: AV1WebMOpusPacketSpoolReader?,
+        timestampOffsetNanoseconds: Int64
+    ) {
+        self.muxer = muxer
+        self.audioReader = audioReader
+        self.timestampOffsetNanoseconds = timestampOffsetNanoseconds
+    }
+
+    func beginSegment(at timestampOffsetNanoseconds: Int64) {
+        self.timestampOffsetNanoseconds = timestampOffsetNanoseconds
+        segmentPacketCount = 0
+        isFirstVideoPacket = true
+    }
+
+    func appendAudio(through timestampNanoseconds: Int64) throws {
+        guard let audioReader else { return }
+        while true {
+            if pendingAudioPacket == nil {
+                pendingAudioPacket = try audioReader.nextPacket()
+            }
+            guard let packet = pendingAudioPacket,
+                  packet.timestampNanoseconds <= timestampNanoseconds else {
+                return
+            }
+            let result = packet.data.withUnsafeBytes { bytes in
+                taption_webm_muxer_add_opus_frame(
+                    muxer,
+                    bytes.bindMemory(to: UInt8.self).baseAddress,
+                    bytes.count,
+                    packet.timestampNanoseconds,
+                    packet.discardPaddingNanoseconds
+                )
+            }
+            guard result == 0 else {
+                throw AV1WebMExportError.muxerFailure(String(cString: taption_webm_muxer_last_error(muxer)))
+            }
+            pendingAudioPacket = nil
+        }
+    }
+}
+
 nonisolated private func av1WebMReadbackPacketCallback(
     _ context: UnsafeMutableRawPointer?,
     _ packet: UnsafePointer<TaptionWebMAV1PacketView>?
@@ -282,6 +472,62 @@ nonisolated private func av1WebMReadbackPacketCallback(
         .fromOpaque(context)
         .takeUnretainedValue()
         .packetCount += 1
+    return 0
+}
+
+nonisolated private func av1WebMAssemblyPacketCallback(
+    _ contextPointer: UnsafeMutableRawPointer?,
+    _ packetPointer: UnsafePointer<TaptionWebMAV1PacketView>?
+) -> Int32 {
+    guard let contextPointer, let packetPointer else { return -1 }
+    let context = Unmanaged<AV1WebMAssemblyCallbackContext>
+        .fromOpaque(contextPointer)
+        .takeUnretainedValue()
+    let packet = packetPointer.pointee
+    guard let bytes = packet.bytes, packet.byteCount > 0 else {
+        context.errorMessage = "The WebM chunk contains an empty AV1 packet."
+        return -1
+    }
+    let (timestamp, overflow) = packet.timestampNanoseconds.addingReportingOverflow(
+        context.timestampOffsetNanoseconds
+    )
+    guard !overflow, timestamp >= 0 else {
+        context.errorMessage = "A WebM chunk timestamp overflowed while assembling."
+        return -1
+    }
+    if context.isFirstVideoPacket {
+        guard packet.timestampNanoseconds == 0, packet.keyFrame != 0 else {
+            context.errorMessage = "A WebM video chunk does not begin with an independent keyframe."
+            return -1
+        }
+    } else {
+        do {
+            try context.appendAudio(through: timestamp)
+        } catch {
+            context.errorMessage = error.localizedDescription
+            return -1
+        }
+    }
+    let result = taption_webm_muxer_add_av1_frame(
+        context.muxer,
+        bytes,
+        packet.byteCount,
+        timestamp,
+        packet.keyFrame
+    )
+    guard result == 0 else {
+        context.errorMessage = String(cString: taption_webm_muxer_last_error(context.muxer))
+        return -1
+    }
+    context.isFirstVideoPacket = false
+    context.packetCount += 1
+    context.segmentPacketCount += 1
+    do {
+        try context.appendAudio(through: timestamp)
+    } catch {
+        context.errorMessage = error.localizedDescription
+        return -1
+    }
     return 0
 }
 
@@ -343,6 +589,157 @@ nonisolated final class AV1WebMExportCoordinator: @unchecked Sendable {
             videoFrames: videoFrames,
             audioPackets: audioPackets
         )
+    }
+
+    func assemble(
+        request: AV1WebMExportRequest,
+        segments: [AV1WebMExportSegment],
+        opusPacketURL: URL? = nil
+    ) throws -> AV1WebMExportResult {
+        guard !segments.isEmpty,
+              request.width > 0, request.height > 0,
+              request.width % 2 == 0, request.height % 2 == 0,
+              request.av1Request.rateControl.isValid,
+              segments.first?.startTimestampNanoseconds == 0,
+              segments.allSatisfy({ $0.frameCount > 0 }) else {
+            throw AV1WebMExportError.outputReadbackFailure("The WebM assembly inputs are invalid.")
+        }
+        let firstAssetURL = segments[0].url
+        var firstInfo = TaptionWebMMediaInfo()
+        guard let firstDecoder = firstAssetURL.path.withCString({
+            taption_webm_decoder_open($0, &firstInfo)
+        }) else {
+            throw AV1WebMExportError.outputReadbackFailure(
+                String(cString: taption_webm_last_open_error())
+            )
+        }
+        taption_webm_decoder_close(firstDecoder)
+        let expectedBitDepth = request.av1Request.profile.bitDepth
+        guard firstInfo.videoCodec == 1,
+              firstInfo.width == Int(request.width),
+              firstInfo.height == Int(request.height),
+              firstInfo.videoBitDepth == expectedBitDepth,
+              firstInfo.videoColorPrimaries == Int(request.colorMetadata.primaries),
+              firstInfo.videoTransferCharacteristics == Int(request.colorMetadata.transferCharacteristics),
+              firstInfo.videoMatrixCoefficients == Int(request.colorMetadata.matrixCoefficients),
+              firstInfo.videoColorRange == 1,
+              firstInfo.audioCodec == 0 else {
+            throw AV1WebMExportError.outputReadbackFailure("The first video chunk does not match the frozen WebM profile.")
+        }
+
+        let audioReader: AV1WebMOpusPacketSpoolReader?
+        if let opusPacketURL {
+            audioReader = try AV1WebMOpusPacketSpoolReader(url: opusPacketURL)
+        } else {
+            audioReader = nil
+        }
+        let resolvedRequest = AV1WebMExportRequest(
+            outputURL: request.outputURL,
+            width: request.width,
+            height: request.height,
+            defaultVideoDurationNanoseconds: request.defaultVideoDurationNanoseconds,
+            av1Request: request.av1Request,
+            colorMetadata: request.colorMetadata,
+            opusCodecPrivate: audioReader?.header.codecPrivate,
+            audioChannels: audioReader?.header.channels ?? 0,
+            audioSampleRate: audioReader?.header.sampleRate ?? 0
+        )
+
+        try fileManager.createDirectory(
+            at: resolvedRequest.outputURL.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        try? fileManager.removeItem(at: resolvedRequest.outputURL)
+        do {
+            var encoderConfiguration = makeAOMConfiguration(for: resolvedRequest)
+            guard let encoder = withUnsafeMutablePointer(to: &encoderConfiguration, {
+                taption_aom_encoder_open($0)
+            }) else {
+                throw AV1WebMExportError.encoderUnavailable(
+                    String(cString: taption_aom_last_open_error())
+                )
+            }
+            defer { taption_aom_encoder_close(encoder) }
+            var codecPrivateByteCount = 0
+            guard let codecPrivateBytes = taption_aom_encoder_codec_private(
+                encoder,
+                &codecPrivateByteCount
+            ), codecPrivateByteCount > 0 else {
+                throw AV1WebMExportError.encoderFailure("libaom did not return the assembly CodecPrivate.")
+            }
+            let codecPrivate = Data(bytes: codecPrivateBytes, count: codecPrivateByteCount)
+            let muxer = try openMuxer(request: resolvedRequest, av1CodecPrivate: codecPrivate)
+            defer { taption_webm_muxer_close(muxer) }
+            let context = AV1WebMAssemblyCallbackContext(
+                muxer: muxer,
+                audioReader: audioReader,
+                timestampOffsetNanoseconds: 0
+            )
+            for segment in segments {
+                try throwIfCancelled()
+                var info = TaptionWebMMediaInfo()
+                guard let decoder = segment.url.path.withCString({
+                    taption_webm_decoder_open($0, &info)
+                }) else {
+                    throw AV1WebMExportError.outputReadbackFailure(
+                        String(cString: taption_webm_last_open_error())
+                    )
+                }
+                defer { taption_webm_decoder_close(decoder) }
+                guard info.videoCodec == 1,
+                      info.width == Int(resolvedRequest.width),
+                      info.height == Int(resolvedRequest.height),
+                      info.videoBitDepth == expectedBitDepth,
+                      info.videoColorPrimaries == Int(resolvedRequest.colorMetadata.primaries),
+                      info.videoTransferCharacteristics == Int(resolvedRequest.colorMetadata.transferCharacteristics),
+                      info.videoMatrixCoefficients == Int(resolvedRequest.colorMetadata.matrixCoefficients),
+                      info.videoColorRange == 1,
+                      info.audioCodec == 0 else {
+                    throw AV1WebMExportError.outputReadbackFailure("A video chunk has an incompatible WebM track.")
+                }
+                context.beginSegment(at: segment.startTimestampNanoseconds)
+                let decodeResult = taption_webm_decoder_decode_av1(
+                    decoder,
+                    av1WebMAssemblyPacketCallback,
+                    nil,
+                    Unmanaged.passUnretained(context).toOpaque()
+                )
+                guard decodeResult == 0, context.errorMessage == nil,
+                      context.segmentPacketCount == segment.frameCount else {
+                    throw AV1WebMExportError.outputReadbackFailure(
+                        context.errorMessage
+                            ?? String(cString: taption_webm_decoder_last_error(decoder))
+                    )
+                }
+            }
+            try context.appendAudio(through: Int64.max)
+            guard taption_webm_muxer_finalize(muxer) == 0 else {
+                throw AV1WebMExportError.muxerFailure(String(cString: taption_webm_muxer_last_error(muxer)))
+            }
+            let readbackResult = try readback(
+                outputURL: resolvedRequest.outputURL,
+                expectedWidth: Int(resolvedRequest.width),
+                expectedHeight: Int(resolvedRequest.height),
+                expectedAudio: audioReader != nil,
+                expectedMetadata: resolvedRequest.colorMetadata,
+                expectedBitDepth: expectedBitDepth
+            )
+            let expectedPacketCount = segments.reduce(0) { $0 + $1.frameCount }
+            guard context.packetCount == expectedPacketCount,
+                  readbackResult.packetCount == expectedPacketCount else {
+                throw AV1WebMExportError.outputReadbackFailure("The assembled WebM video packet count is incomplete.")
+            }
+            return AV1WebMExportResult(
+                outputURL: resolvedRequest.outputURL,
+                encodedPacketCount: context.packetCount,
+                readbackPacketCount: readbackResult.packetCount,
+                hasOpusTrack: audioReader != nil,
+                readback: readbackResult.metadata
+            )
+        } catch {
+            try? fileManager.removeItem(at: resolvedRequest.outputURL)
+            throw error
+        }
     }
 
     private func exportFrames<Frames: AsyncSequence>(

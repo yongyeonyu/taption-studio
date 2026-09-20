@@ -72,6 +72,28 @@ temp.md(미완료 구현 큐)와 handoff.md(세션 소유권·블로커), test.m
 
 ## 2. 미완료 구현 큐
 
+### `BGR920A001` — 자막 번인 백그라운드 렌더링·중단 복구 (실행 승인)
+
+- **현재 원인**: 기존에는 번인 출력 작업·진행률이 편집기 `ContentViewModel`에 묶여 있어 화면 종료·모델 해제가 export를 취소했다. 입력 composition도 살아 있는 메모리 객체라 재실행 기록으로 쓸 수 없었다. 소유 코드는 `ContentViewModel+ExportVideo.swift`, `ContentViewModel+Playback.swift`, `ContentViewModel.swift`, `BurnedSubtitleVideoExportRenderer.swift`다.
+- **해결방안**: 앱 전역 coordinator/job store에 시작 시점의 편집 매핑과 로컬 입력 복사본을 저장한다. 10초 안팎의 유리수 프레임 구간을 원자적으로 게시하고, 저장된 구간 이후부터 재개한다. 전체 타임라인 오디오는 한 번 연속 처리한 뒤 형식별로 최종 조립한다.
+- **확정 동작**: 앱 전체 단일 작업, 대기열 없음; 대상 프로젝트만 편집 잠금; 앱 재실행 시 사용자가 직접 멈춘 작업은 정지 유지하고 불명확한 OS 만료는 이어하기 요청; 완료 결과는 Photos 자동 저장 또는 앱 보관 및 알림. 자막 없는 영상 내보내기는 제외.
+- **변경 허용**: `docs/project_reference/CODEMAP.md`, `FEATURE_BOUNDARIES.md`, 이 항목, `handoff.md`의 `[MGR]` 소유 행/새 MGR 항목, `test.md`의 BGR 게이트; `ios/Taption/Core/Release/Export/BackgroundBurnedExportJobStore.swift`(신규), `BurnedSubtitleVideoExportRenderer.swift`, `SubtitleVideoExportRenderer.swift`, `ios/Taption/Core/Common/Models/SubtitleStyleSettings.swift`, `ios/Taption/Core/Release/Media/AV1WebMExportCoordinator.swift`, `ios/Taption/UI/Release/Features/BackgroundBurnedExport/`(신규), `ContentViewModel+BackgroundBurnedExport.swift`(신규), `ContentViewModel+ExportVideo.swift`, `ContentViewModel+Playback.swift`, `ContentViewModel.swift`, `ios/Taption/Core/Common/Utilities/SpeakerAvatarLibrary.swift`, `ios/Taption/Core/Common/Utilities/SpeakerAvatarPackStore.swift`(job-scoped imported-pack raster lookup), `ios/Taption/ContentView.swift`, `ios/Taption/TaptionApp.swift`, `ios/Taption/Info.plist`, `ios/Taption/Taption.entitlements`, 현지화 원본 및 생성 산출물, focused XCTest 파일, `ios/Reports/BGR920A001/` 증거.
+- **현재 구현**: store/coordinator와 화면 제어, 대상 프로젝트 잠금, OS 실행 권한 분기, 구간별 저장·재개, 연속 오디오, 형식별 조립, 결과 전달 경로를 연결했다. 출력 코덱·프로파일·해상도·색 정보·비트 깊이·비트레이트·성능 모드와 오디오 포맷을 시작 시점에 고정하며, `.ttf/.otf` 폰트와 가져온 아바타 파일을 작업 리소스로 보존한다. MP4/MOV 구간 포맷 서명은 첫 완료 구간과 일치하지 않으면 저장을 거부한다. 빈 compressed Reader sample은 제외하고 timing 배열이 없는 단일 CFR frame은 원본 PTS와 정확한 FPS duration으로 복원한다. iPad의 `/var`·`/private/var` 경로 별칭도 존재하는 상위 폴더 기준으로 정규화한다.
+- **최근 실행 결과(후속 변경 전)**: 2026-09-20 iPad Pro 12.9-inch 6세대/iOS 27.0에서 focused XCTest **20 실행 / 20 통과 / 0 실패 / 0 건너뜀**(JobStore 17, Coordinator 2, Runtime 1). `[0,300)` 저장 후 `[300,360)`부터 재개해 MP4 360프레임과 48 kHz 오디오 펄스 12개를 1프레임+1샘플 이내로 확인했다. `ios/Reports/BGR920A001/BGR920A001-ipad-current-final.xcresult`.
+- **후속 후보 검증(2026-09-20):** iOS generic app build 성공, `TaptionTests` focused target build-for-testing 성공, `HardwareVideoEncoderTimingTests` Mac 실행 **1/1 통과**. 첫 테스트 컴파일에서 Runtime XCTest의 경로 확장자와 없는 frame-count helper 오류 2건을 수정한 뒤 다시 빌드했다. app XCTest 실행과 실제 iPad 출력은 아직 pending이다. iPad에는 `00.02.28 (231)`이 설치되어 있고 `00.02.29 (232)` 후보는 아직 설치되지 않았다. 현재 Mac 여유 공간은 17GiB다.
+- **남은 일**: 후속 XCTest 실기기 실행, 재개 후 실제 폰트·아바타 스타일 비교, 제품 entitlement가 포함된 백그라운드·화면 잠금·강제 종료·재실행 및 GPU 미지원 분기 검증이 남았다. 이번 기기 XCTest는 임시 entitlement의 전경 렌더 증거이며 백그라운드 GPU 실행 증거가 아니다.
+- **완료 조건**: 저장 완료 구간만 재사용, 중단 없는 결과와 다회 재개 결과의 프레임·자막·A/V 정확성 동일; 강제 종료/사용자 일시정지/시스템 만료 상태 우선순위, MP4·MOV·WebM, Photos 실패·중복 저장 검증; iPad/iPhone 백그라운드·잠금·프로젝트 전환·재실행 및 Photos 시각 확인. AVS920D001 Reader 정지는 별도 회귀 게이트로 둔다.
+
+### `AVS920D001` — 자막 번인 A/V 콘텐츠 싱크 규명·개선 (실행 승인)
+
+- **현상**: 60000/1001 소스에서 [42107,43237) 1130프레임 삭제 후 출력 음성 지연. 원본 76074, 출력 74944프레임, 연결 시각 702.485117초.
+- **원인 분석**: 실제 출력과 기본 spectral 오디오 처리 재현에서 같은 PCM 지연(약 978ppm, 종료 근처 1.219초)을 측정했다. PTS 재작성은 효과가 없고, near-unit scaled edit의 resampling은 지연을 제거했다. 디코더 내부 구현 원인까지 확정한 것은 아니다.
+- **해결방안**: 기존 0.2% clock normalization 범위에 varispeed를 적용하고 큰 배속 편집의 spectral 처리는 유지한다. timeDomain 후보는 합성 XCTest 오차 변화폭 17.583ms로 기준 16.683ms를 초과해 채택하지 않았다. 실제 iPad 프로젝트8개 음성 구간은 -1.0~+0.125ms로 개선됐다. 231전체 회귀는13실행/12통과/1실패(44.1kHz Reader타임아웃)이며 Photos재생 관찰이 남아 완료로 처리하지 않는다.
+- **변경 허용**: 번인 renderer 및 ExportVideo 로그, VideoOutputKit 인코더/진단과 해당 테스트, NLE composition의 재현 관련 테스트, AVS 전용 Scripts/테스트 fixture, 이 항목 및 test.md의 관련 판정, ios/Reports/AVS920D001. 실기기 후보 시 버전 소유자 4종.
+- **완료 조건**: 정확한 출력 프레임, 이벤트 오차 ≤ 1프레임+1샘플, 고의 오류 검출, 수정 전후 XCTest, 실제 프로젝트 Photos 확인. 증거 없는 항목은 미완료 유지.
+
+- **AVS919P001 통합**: 기존 timescale/LPCM 수정은 보존했다. 1/600초 절대 PTS 반올림만으로 누적 수초 지연을 설명할 수 없으므로 근본 원인 확정 표현을 철회한다. 콘텐츠 비교로 효과를 구분한 뒤 유지 여부를 판정한다.
+
 ### `HLP917S003` — 도움말 12프레임 실제 UI 애니메이션 (재생 엔진 완료 / 캡처 미생산)
 
 - **구현 완료(`5e7b66572` + `6fd1fc6f8` + `2af61f24c`)**: `HelpRecordedEditorPlaybackPolicy`를

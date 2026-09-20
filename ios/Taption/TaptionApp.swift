@@ -16,6 +16,11 @@ struct TaptionApp: App {
     @UIApplicationDelegateAdaptor(TaptionAppDelegate.self) private var appDelegate
 
     init() {
+        #if os(iOS)
+        if #available(iOS 26.0, *) {
+            BackgroundBurnedExportCoordinator.shared.registerBackgroundTaskAtLaunch()
+        }
+        #endif
         _ = CustomFontLibraryCatalog.registeredSnapshot(forceReload: true)
         let deferredE5RTPurgeRequested = TaptionManagedCacheWorkspace.isE5RTPurgeDeferred()
         if deferredE5RTPurgeRequested {

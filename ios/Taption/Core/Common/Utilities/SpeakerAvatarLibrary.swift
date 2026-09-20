@@ -589,6 +589,13 @@ enum SpeakerAvatarCatalog {
     }
 
     nonisolated static func imageURL(for token: String) -> URL? {
+        imageURL(for: token, libraryStore: sharedStore)
+    }
+
+    nonisolated static func imageURL(
+        for token: String,
+        libraryStore: SpeakerAvatarLibraryStore
+    ) -> URL? {
         if let builtInAvatar = builtInAvatar(for: token) {
             if let rootPath = Bundle.main.path(forResource: builtInAvatar.resourceName, ofType: "png") {
                 return URL(fileURLWithPath: rootPath)
@@ -605,18 +612,30 @@ enum SpeakerAvatarCatalog {
         guard let assetID = assetID(for: token) else {
             return nil
         }
-        return sharedStore.fileURL(forAssetID: assetID)
+        return libraryStore.fileURL(forAssetID: assetID)
     }
 
     /// Raster path shared by video preview and burned export. Detailed pixel
     /// avatars live in one 4x4 sheet, so returning the decoded resource itself
     /// would put the whole tile atlas on screen instead of the selected avatar.
     nonisolated static func resolvedRasterCGImage(for token: String) -> CGImage? {
+        resolvedRasterCGImage(
+            for: token,
+            libraryStore: sharedStore,
+            packStore: .shared
+        )
+    }
+
+    nonisolated static func resolvedRasterCGImage(
+        for token: String,
+        libraryStore: SpeakerAvatarLibraryStore,
+        packStore: SpeakerAvatarPackStore
+    ) -> CGImage? {
         if SpeakerAvatarFrameToken.parse(token) != nil
             || SpeakerAvatarTransitionToken.parse(token) != nil {
-            return SpeakerAvatarPackRasterizer.image(for: token)
+            return SpeakerAvatarPackRasterizer.image(for: token, store: packStore)
         }
-        guard let imageURL = imageURL(for: token),
+        guard let imageURL = imageURL(for: token, libraryStore: libraryStore),
               let source = CGImageSourceCreateWithURL(imageURL as CFURL, nil),
               let decoded = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
             return nil

@@ -611,6 +611,38 @@ position is reconciliation, with its existing fallback used before native mount.
   boundaries, app export adapters, serialized generic build and separate
   physical H.264/HEVC/alpha parity.
 
+## Background burned-video export boundary (`BGR920A001`)
+
+- `Core/Release/Export/BackgroundBurnedExportJobStore.swift` owns only the
+  versioned Codable job snapshot, durable state, immutable input references,
+  atomic chunk publication and recovery validation. Job payloads are app
+  support data, excluded from cache eviction and backed up only according to
+  the export-workspace policy; it does not modify project schema.
+- `UI/Release/Features/BackgroundBurnedExport/BackgroundBurnedExportCoordinator.swift`
+  owns one app-wide output job, run-generation admission, target-project lock,
+  pause/resume/cancel ordering, app-relaunch recovery and the separate OS
+  continued-processing/GPU capability adapter. It does not share analysis job
+  state or move rendering policy into `ContentViewModel`.
+- `ContentViewModel+BackgroundBurnedExport.swift` captures the export request
+  once and bridges the coordinator to the existing project/media APIs. Runtime
+  AVFoundation objects are never persisted: source media, clip/frame mapping,
+  transitions, audio mapping, captions, style, canvas and reference width must
+  be frozen into a reopenable local snapshot before the job becomes resumable.
+- `BurnedSubtitleVideoExportRenderer.swift` owns frame-range rendering and
+  continuous timeline audio; `AV1WebMExportCoordinator.swift` owns WebM packet
+  assembly. Video chunks publish atomically only after encoder/writer close,
+  frame-range/count and format validation. AAC/Opus remain one continuous
+  stream; incomplete audio or assembly restarts only that stage.
+- App-root presentation owns the persistent small progress indicator and
+  detail controls. Localization and semantic theme tokens remain the UI
+  owners. Photos/file delivery retains the completed output until the result
+  state is durable.
+- Focused proof covers job-store crash points, single-job/project-lock state,
+  stale run-generation callbacks, user/system pause precedence, chunk boundary
+  content, continuous audio/priming, MP4/MOV/WebM reassembly and output
+  delivery. Physical iPad/iPhone background and screen-lock behavior remains a
+  separate gate; unsupported GPU/OS paths pause at a safe boundary.
+
 ## Subtitle move-mode boundary
 
 - `UI/Release/Features/SubtitleMoveMode/SubtitleMoveModeCoordinator.swift`

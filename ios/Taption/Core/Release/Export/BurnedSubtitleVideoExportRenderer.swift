@@ -119,8 +119,8 @@ typealias BurnedSubtitleVideoEncoderPerformanceMode = HardwareVideoEncoderPerfor
 
 struct BurnedSubtitleVideoExportPlan: Equatable, Sendable {
     let outputFormat: EditorInterfaceSettings.VideoExportFormat
-    let renderWidth: Int
-    let renderHeight: Int
+    var renderWidth: Int
+    var renderHeight: Int
     let canvasSettings: VideoCanvasDisplaySettings
     let presentationReferenceWidth: CGFloat?
     let fps: Double
@@ -130,17 +130,17 @@ struct BurnedSubtitleVideoExportPlan: Equatable, Sendable {
     let sourceBitrate: Int?
     let sourceColorPrimaries: String?
     let sourceTransferFunction: String?
-    let outputCodec: BurnedSubtitleVideoOutputCodec
-    let outputProfileLevel: String
-    let outputBitDepth: Int
-    let outputColorSpace: HEVCEncodeParameters.ColorSpace
-    let outputAverageBitRate: Int
+    var outputCodec: BurnedSubtitleVideoOutputCodec
+    var outputProfileLevel: String
+    var outputBitDepth: Int
+    var outputColorSpace: HEVCEncodeParameters.ColorSpace
+    var outputAverageBitRate: Int
     let highestFidelitySourceIndex: Int
     let inspectedSourceCount: Int
     let sourceAudioTrackCount: Int
     let sourceAudioPreservationPolicy: String
     let deviceTier: String
-    let encoderPerformanceMode: BurnedSubtitleVideoEncoderPerformanceMode
+    var encoderPerformanceMode: BurnedSubtitleVideoEncoderPerformanceMode
     let presetCandidates: [String]
     let progressPollNanoseconds: UInt64
     /// Runtime evidence from the writer path. These fields are deliberately
@@ -156,8 +156,7 @@ struct BurnedSubtitleVideoExportPlan: Equatable, Sendable {
     /// the video loop. Carried next to the stage timings so the UI can log it
     /// without reaching back into the renderer.
     var progressMilestonesMilliseconds: [String: Double] = [:]
-    /// Encoded A/V alignment evidence: first/last source PTS appended per
-    /// writer input. A video/audio end-time gap is the encoded drift signal.
+    /// Reader timestamps. Endpoint differences do not establish content sync.
     var videoFirstPTSSeconds: Double? = nil
     var videoLastPTSSeconds: Double? = nil
     var audioFirstPTSSeconds: Double? = nil
@@ -166,6 +165,62 @@ struct BurnedSubtitleVideoExportPlan: Equatable, Sendable {
     /// comparison that is not skewed by the length of the final buffer.
     var videoLastContentEndSeconds: Double? = nil
     var audioLastContentEndSeconds: Double? = nil
+    /// A/V-drift debugging mirror of the diagnostics fields (see
+    /// BurnedSubtitleVideoExportDiagnostics): which audio route ran and the
+    /// composition audio scale profile that feeds progressive drift.
+    var audioRoute: String = "unknown"
+    var audioSegmentCount: Int = 0
+    var audioNonUnitScaleSegmentCount: Int = 0
+    var audioMaxScaleDeviation: Double = 0
+    var audioWorstSlipSeconds: Double = 0
+    var videoEarlyFrameIntervalMilliseconds: Double = 0
+    var audioReaderSampleRate: Double = -1
+    var timingTraceJSON: String = ""
+
+    nonisolated mutating func applyFrozenOutputConfiguration(
+        _ configuration: BackgroundBurnedExportOutputConfiguration
+    ) throws {
+        let frameRate = FrameTimeQuantizer.rate(for: fps)
+        guard configuration.outputFormat == outputFormat,
+              configuration.frameRateNumerator == Int64(frameRate.numerator),
+              configuration.frameRateDenominator == Int64(frameRate.denominator),
+              let codec = BurnedSubtitleVideoOutputCodec(rawValue: configuration.videoCodecIdentifier),
+              let colorSpace = HEVCEncodeParameters.ColorSpace(rawValue: configuration.colorSpaceIdentifier),
+              let performanceMode = BurnedSubtitleVideoEncoderPerformanceMode(
+                  rawValue: configuration.performanceModeIdentifier
+              ) else {
+            throw BurnedSubtitleVideoExportRenderError.exportFailed(
+                "The frozen MP4/MOV output configuration is invalid."
+            )
+        }
+        renderWidth = configuration.renderWidth
+        renderHeight = configuration.renderHeight
+        outputCodec = codec
+        outputProfileLevel = configuration.profileIdentifier
+        outputBitDepth = configuration.bitDepth
+        outputColorSpace = colorSpace
+        outputAverageBitRate = configuration.videoAverageBitRate
+        encoderPerformanceMode = performanceMode
+    }
+
+    nonisolated mutating func applyFrozenAV1OutputConfiguration(
+        _ configuration: BackgroundBurnedExportOutputConfiguration,
+        profile: MediaCodecAV1OutputProfile
+    ) throws {
+        let frameRate = FrameTimeQuantizer.rate(for: fps)
+        guard configuration.outputFormat == .webmAV1,
+              configuration.profileIdentifier == profile.rawValue,
+              configuration.frameRateNumerator == Int64(frameRate.numerator),
+              configuration.frameRateDenominator == Int64(frameRate.denominator),
+              configuration.bitDepth == profile.bitDepth else {
+            throw BurnedSubtitleVideoExportRenderError.exportFailed(
+                "The frozen WebM/AV1 output configuration is invalid."
+            )
+        }
+        renderWidth = configuration.renderWidth
+        renderHeight = configuration.renderHeight
+        outputAverageBitRate = configuration.videoAverageBitRate
+    }
 }
 
 struct BurnedSubtitleVideoExportRuntimeOptions: Equatable, Sendable {
@@ -178,6 +233,13 @@ struct BurnedSubtitleVideoExportRuntimeOptions: Equatable, Sendable {
         reencodesAudioAsAAC: false,
         simulatesHardwareEncoderUnavailable: false
     )
+}
+
+nonisolated struct BurnedSubtitleVideoFrameRange: Equatable, Sendable {
+    let startFrame: Int
+    let endFrame: Int
+
+    var frameCount: Int { endFrame - startFrame }
 }
 
 /// Wall-clock offsets at which the export progress bar first crossed each
@@ -237,10 +299,7 @@ struct BurnedSubtitleVideoExportDiagnostics: Equatable, Sendable {
     /// the video loop. Answers "how long did the bar sit on N%?" for a device
     /// log without emitting one event per progress report.
     let progressMilestonesMilliseconds: [String: Double]
-    /// First/last source presentation timestamps actually appended to each
-    /// writer input. Both tracks share the composition timeline, so a growing
-    /// gap between the video and audio spans is the direct evidence of an
-    /// encoded-file A/V drift that the preview (AVPlayer) never shows.
+    /// Reader timestamps, not decoded output content alignment.
     let videoFirstPTSSeconds: Double?
     let videoLastPTSSeconds: Double?
     let audioFirstPTSSeconds: Double?
@@ -251,6 +310,17 @@ struct BurnedSubtitleVideoExportDiagnostics: Equatable, Sendable {
     /// streams whose buffers differ in length.
     let videoLastContentEndSeconds: Double?
     let audioLastContentEndSeconds: Double?
+    /// Audio route and composition scale diagnostics; content sync is measured separately.
+    let audioRoute: String
+    let audioSegmentCount: Int
+    let audioNonUnitScaleSegmentCount: Int
+    let audioMaxScaleDeviation: Double
+    let audioWorstSlipSeconds: Double
+    /// Initial Reader cadence; does not describe the whole output.
+    let videoEarlyFrameIntervalMilliseconds: Double
+    /// Reader sample rate. Resampling itself does not imply content drift.
+    let audioReaderSampleRate: Double
+    let timingTraceJSON: String
 
     init(
         encodingBackend: String,
@@ -265,7 +335,15 @@ struct BurnedSubtitleVideoExportDiagnostics: Equatable, Sendable {
         audioFirstPTSSeconds: Double? = nil,
         audioLastPTSSeconds: Double? = nil,
         videoLastContentEndSeconds: Double? = nil,
-        audioLastContentEndSeconds: Double? = nil
+        audioLastContentEndSeconds: Double? = nil,
+        audioRoute: String = "unknown",
+        audioSegmentCount: Int = 0,
+        audioNonUnitScaleSegmentCount: Int = 0,
+        audioMaxScaleDeviation: Double = 0,
+        audioWorstSlipSeconds: Double = 0,
+        videoEarlyFrameIntervalMilliseconds: Double = 0,
+        audioReaderSampleRate: Double = -1,
+        timingTraceJSON: String = ""
     ) {
         self.encodingBackend = encodingBackend
         self.hardwareEncoderUsed = hardwareEncoderUsed
@@ -281,6 +359,14 @@ struct BurnedSubtitleVideoExportDiagnostics: Equatable, Sendable {
         self.audioLastPTSSeconds = audioLastPTSSeconds
         self.videoLastContentEndSeconds = videoLastContentEndSeconds
         self.audioLastContentEndSeconds = audioLastContentEndSeconds
+        self.audioRoute = audioRoute
+        self.audioSegmentCount = audioSegmentCount
+        self.audioNonUnitScaleSegmentCount = audioNonUnitScaleSegmentCount
+        self.audioMaxScaleDeviation = audioMaxScaleDeviation
+        self.audioWorstSlipSeconds = audioWorstSlipSeconds
+        self.videoEarlyFrameIntervalMilliseconds = videoEarlyFrameIntervalMilliseconds
+        self.audioReaderSampleRate = audioReaderSampleRate
+        self.timingTraceJSON = timingTraceJSON
     }
 }
 
@@ -301,6 +387,29 @@ private nonisolated final class BurnedSubtitlePTSRecorder: @unchecked Sendable {
     /// between the two streams.
     private var videoLastEnd: Double?
     private var audioLastEnd: Double?
+    /// First few video PTS values as the reader actually delivers them, so the
+    /// per-frame interval can be measured. A 59.94 source is 16.683 ms/frame;
+    /// if these come back 16.667 ms apart the reader/composition has snapped the
+    /// timeline onto a 60.00 fps grid, which is the A/V-drift source the fps
+    /// value (correctly 59.94 everywhere) cannot reveal.
+    private var earlyVideoPTS: [Double] = []
+    /// The sample rate the reader ACTUALLY emitted on the first audio buffer.
+    /// If this differs from the writer's AAC AVSampleRateKey, AVAssetWriter
+    /// silently rate-converts, producing accumulating A/V drift. This is the
+    /// decisive value for the "audio runs late" bug.
+    private var audioReaderSampleRate: Double?
+
+    func recordAudioReaderSampleRate(_ rate: Double) {
+        guard rate > 0 else { return }
+        lock.lock()
+        if audioReaderSampleRate == nil { audioReaderSampleRate = rate }
+        lock.unlock()
+    }
+
+    func audioReaderSampleRateValue() -> Double {
+        lock.lock(); defer { lock.unlock() }
+        return audioReaderSampleRate ?? -1
+    }
 
     func recordVideo(_ seconds: Double, duration: Double = 0) {
         guard seconds.isFinite else { return }
@@ -308,7 +417,21 @@ private nonisolated final class BurnedSubtitlePTSRecorder: @unchecked Sendable {
         if videoFirst == nil { videoFirst = seconds }
         videoLast = seconds
         videoLastEnd = seconds + (duration.isFinite && duration > 0 ? duration : 0)
+        if earlyVideoPTS.count < 12 { earlyVideoPTS.append(seconds) }
         lock.unlock()
+    }
+
+    /// Median of the first video frame intervals in milliseconds (0 if unknown).
+    func earlyVideoIntervalMilliseconds() -> Double {
+        lock.lock()
+        defer { lock.unlock() }
+        guard earlyVideoPTS.count >= 3 else { return 0 }
+        let deltas = zip(earlyVideoPTS.dropFirst(), earlyVideoPTS)
+            .map { ($0 - $1) * 1000 }
+            .filter { $0 > 0 }
+            .sorted()
+        guard !deltas.isEmpty else { return 0 }
+        return deltas[deltas.count / 2]
     }
 
     func recordAudio(_ seconds: Double, duration: Double = 0) {
@@ -474,6 +597,7 @@ enum BurnedSubtitleVideoExportRenderer {
         private let width: Int
         private let height: Int
         private let fps: Double
+        private let rangeStartSeconds: TimeInterval
         private let duration: TimeInterval
         private let profile: MediaCodecAV1OutputProfile
         private let context: CIContext
@@ -486,6 +610,7 @@ enum BurnedSubtitleVideoExportRenderer {
             width: Int,
             height: Int,
             fps: Double,
+            rangeStartSeconds: TimeInterval,
             duration: TimeInterval,
             profile: MediaCodecAV1OutputProfile,
             reportProgress: @escaping @Sendable (Double) async -> Void
@@ -496,6 +621,7 @@ enum BurnedSubtitleVideoExportRenderer {
             self.width = width
             self.height = height
             self.fps = fps
+            self.rangeStartSeconds = rangeStartSeconds
             self.duration = duration
             self.profile = profile
             self.context = CIContext(options: [CIContextOption.useSoftwareRenderer: false])
@@ -523,13 +649,6 @@ enum BurnedSubtitleVideoExportRenderer {
             let maximumFrames = max(1, Int((duration * max(fps, 1)).rounded(.up)) * 4 + 240)
             while let sampleBuffer = output.copyNextSampleBuffer() {
                 try Task.checkCancellation()
-                frameIndex += 1
-                guard frameIndex <= maximumFrames,
-                      let sourcePixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else {
-                    throw AV1WebMExportError.encoderFailure(
-                        "The AV1 source produced an invalid or excessive video frame sequence."
-                    )
-                }
                 let presentationTime = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
                 let seconds = presentationTime.seconds
                 guard presentationTime.isValid, presentationTime.isNumeric,
@@ -538,15 +657,29 @@ enum BurnedSubtitleVideoExportRenderer {
                         "The AV1 source produced an invalid video timestamp."
                     )
                 }
+                if seconds < rangeStartSeconds { continue }
+                let relativeSeconds = seconds - rangeStartSeconds
+                guard relativeSeconds < duration else { break }
+                frameIndex += 1
+                guard frameIndex <= maximumFrames,
+                      let sourcePixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else {
+                    throw AV1WebMExportError.encoderFailure(
+                        "The AV1 source produced an invalid or excessive video frame sequence."
+                    )
+                }
                 let frameDuration = CMSampleBufferGetDuration(sampleBuffer)
-                let durationNanoseconds: Int64
+                let sourceFrameDuration: TimeInterval
                 if frameDuration.isValid, frameDuration.isNumeric,
                    frameDuration.seconds.isFinite, frameDuration.seconds > 0 {
-                    durationNanoseconds = max(1, Int64((frameDuration.seconds * 1_000_000_000).rounded()))
+                    sourceFrameDuration = frameDuration.seconds
                 } else {
-                    durationNanoseconds = max(1, Int64((1_000_000_000.0 / max(fps, 1)).rounded()))
+                    sourceFrameDuration = 1 / max(fps, 1)
                 }
-                let timestampNanoseconds = max(0, Int64((seconds * 1_000_000_000).rounded()))
+                let durationNanoseconds = max(
+                    1,
+                    Int64((min(sourceFrameDuration, duration - relativeSeconds) * 1_000_000_000).rounded())
+                )
+                let timestampNanoseconds = max(0, Int64((relativeSeconds * 1_000_000_000).rounded()))
 
                 let source = BurnedSubtitleVideoExportRenderer.transformedSourceFrame(
                     CIImage(cvPixelBuffer: sourcePixelBuffer),
@@ -580,7 +713,7 @@ enum BurnedSubtitleVideoExportRenderer {
                 // Same no-floor rule as the HEVC loop: the old `0.02` floor held
                 // the label on "2%" for the first few percent of every export.
                 await reportProgress(
-                    min(seconds / max(duration, 0.001), 0.98)
+                    min(relativeSeconds / max(duration, 0.001), 0.98)
                 )
                 await Task.yield()
             }
@@ -770,6 +903,10 @@ enum BurnedSubtitleVideoExportRenderer {
         canvasSettings: VideoCanvasDisplaySettings = .default,
         presentationReferenceWidth: CGFloat? = nil,
         runtimeOptions: BurnedSubtitleVideoExportRuntimeOptions = .standard,
+        frameRange: BurnedSubtitleVideoFrameRange? = nil,
+        includeAudio: Bool = true,
+        outputConfiguration: BackgroundBurnedExportOutputConfiguration? = nil,
+        renderResources: SubtitleVideoExportRenderResources? = nil,
         reportProgress: @escaping @Sendable (Double) async -> Void = { _ in },
         reportEncodingNotice: @escaping @Sendable (String) async -> Void = { _ in }
     ) async throws -> (URL, BurnedSubtitleVideoExportPlan) {
@@ -786,7 +923,7 @@ enum BurnedSubtitleVideoExportRenderer {
             from: source.qualitySourceAssets(fallback: asset)
         )
         let deviceProfile = BurnedSubtitleVideoEncodingPolicy.currentDeviceProfile()
-        let plan = try await makePlan(
+        var plan = try await makePlan(
             asset: asset,
             sourceDisplayName: source.displayName,
             fallbackBaseName: fallbackBaseName,
@@ -799,7 +936,17 @@ enum BurnedSubtitleVideoExportRenderer {
             outputCodecOverride: runtimeOptions.outputCodec,
             presentationReferenceWidth: presentationReferenceWidth
         )
-        let cues = makeCues(from: subtitles, settings: settings, fps: plan.fps, duration: plan.duration)
+        if let outputConfiguration {
+            try plan.applyFrozenOutputConfiguration(outputConfiguration)
+            try validateFrozenOutputConfiguration(outputConfiguration, against: plan)
+        }
+        let cues = makeCues(
+            from: subtitles,
+            settings: settings,
+            fps: plan.fps,
+            duration: plan.duration,
+            renderResources: renderResources
+        )
         guard !cues.isEmpty else {
             throw BurnedSubtitleVideoExportValidationError.noSubtitles
         }
@@ -809,8 +956,11 @@ enum BurnedSubtitleVideoExportRenderer {
             sourceAudioMix: source.runtimeAudioMix,
             plan: plan,
             cues: cues,
-            settings: settings.normalized,
+            settings: renderResources?.normalized(settings) ?? settings.normalized,
             runtimeOptions: runtimeOptions,
+            frameRange: frameRange,
+            includeAudio: includeAudio,
+            renderResources: renderResources,
             reportProgress: reportProgress,
             reportEncodingNotice: reportEncodingNotice
         )
@@ -828,8 +978,175 @@ enum BurnedSubtitleVideoExportRenderer {
         renderedPlan.audioLastPTSSeconds = diagnostics.audioLastPTSSeconds
         renderedPlan.videoLastContentEndSeconds = diagnostics.videoLastContentEndSeconds
         renderedPlan.audioLastContentEndSeconds = diagnostics.audioLastContentEndSeconds
+        renderedPlan.audioRoute = diagnostics.audioRoute
+        renderedPlan.audioSegmentCount = diagnostics.audioSegmentCount
+        renderedPlan.audioNonUnitScaleSegmentCount = diagnostics.audioNonUnitScaleSegmentCount
+        renderedPlan.audioMaxScaleDeviation = diagnostics.audioMaxScaleDeviation
+        renderedPlan.audioWorstSlipSeconds = diagnostics.audioWorstSlipSeconds
+        renderedPlan.videoEarlyFrameIntervalMilliseconds = diagnostics.videoEarlyFrameIntervalMilliseconds
+        renderedPlan.audioReaderSampleRate = diagnostics.audioReaderSampleRate
+        renderedPlan.timingTraceJSON = diagnostics.timingTraceJSON
         return (outputURL, renderedPlan)
     }
+
+    nonisolated static func resolveBackgroundOutputConfiguration(
+        source: BurnedSubtitleVideoExportSource,
+        outputFormat: EditorInterfaceSettings.VideoExportFormat,
+        fallbackBaseName: String,
+        fps: Double,
+        canvasSettings: VideoCanvasDisplaySettings,
+        presentationReferenceWidth: CGFloat,
+        outputProfileIdentifier: String
+    ) async throws -> BackgroundBurnedExportOutputConfiguration {
+        let asset = try await source.loadAsset()
+        let sourceProfiles = await loadSourceProfiles(
+            from: source.qualitySourceAssets(fallback: asset)
+        )
+        let tracks = try await asset.load(.tracks)
+        let audioTracks = tracks.filter { $0.mediaType == .audio }
+        let audioTrack = audioTracks.first
+        var audioSampleRate = 48_000
+        var audioChannelCount = 2
+        if let audioTrack,
+           let description = (try? await audioTrack.load(.formatDescriptions))?.first,
+           let basic = CMAudioFormatDescriptionGetStreamBasicDescription(description) {
+            if basic.pointee.mSampleRate > 0 {
+                audioSampleRate = Int(basic.pointee.mSampleRate.rounded())
+            }
+            if basic.pointee.mChannelsPerFrame > 0 {
+                audioChannelCount = min(2, Int(basic.pointee.mChannelsPerFrame))
+            }
+        }
+        let plan = try await makePlan(
+            asset: asset,
+            sourceDisplayName: source.displayName,
+            fallbackBaseName: fallbackBaseName,
+            outputFormat: outputFormat,
+            fps: fps,
+            sourceProfiles: sourceProfiles,
+            deviceProfile: BurnedSubtitleVideoEncodingPolicy.currentDeviceProfile(),
+            canvasSettings: canvasSettings,
+            requiresAudioMix: source.runtimeAudioMix != nil,
+            outputCodecOverride: outputFormat == .webmAV1 ? .h264 : nil,
+            presentationReferenceWidth: presentationReferenceWidth
+        )
+        let frameRate = FrameTimeQuantizer.rate(for: plan.fps)
+        if outputFormat == .webmAV1 {
+            #if canImport(TaptionAOMCodecs) && canImport(TaptionWebMCodecs)
+            guard let profile = MediaCodecAV1OutputProfile(rawValue: outputProfileIdentifier) else {
+                throw BurnedSubtitleVideoExportRenderError.exportFailed(
+                    "The frozen AV1 output profile is unsupported."
+                )
+            }
+            return BackgroundBurnedExportOutputConfiguration(
+                outputFormat: outputFormat,
+                renderWidth: plan.renderWidth,
+                renderHeight: plan.renderHeight,
+                frameRateNumerator: Int64(frameRate.numerator),
+                frameRateDenominator: Int64(frameRate.denominator),
+                videoCodecIdentifier: "av1",
+                profileIdentifier: profile.rawValue,
+                bitDepth: profile.bitDepth,
+                colorSpaceIdentifier: profile.rawValue,
+                videoAverageBitRate: max(64_000, plan.outputAverageBitRate),
+                performanceModeIdentifier: "not_applicable",
+                av1PresetIdentifier: MediaCodecAV1OutputPreset.fast.rawValue,
+                av1RateControlIdentifier: "bitrate",
+                av1ColorMetadata: [
+                    profile.colorMetadata.primaries,
+                    profile.colorMetadata.transferCharacteristics,
+                    profile.colorMetadata.matrixCoefficients,
+                    profile.colorMetadata.colorRange
+                ],
+                audioCodecIdentifier: "opus",
+                audioSampleRate: 48_000,
+                audioChannelCount: audioTracks.isEmpty ? 2 : audioChannelCount,
+                audioBitRate: nil
+            )
+            #else
+            throw BurnedSubtitleVideoExportRenderError.exportFailed(
+                "WebM/AV1 output is unavailable in this build."
+            )
+            #endif
+        }
+        let channels = audioTracks.isEmpty ? 2 : max(1, audioChannelCount)
+        return BackgroundBurnedExportOutputConfiguration(
+            outputFormat: outputFormat,
+            renderWidth: plan.renderWidth,
+            renderHeight: plan.renderHeight,
+            frameRateNumerator: Int64(frameRate.numerator),
+            frameRateDenominator: Int64(frameRate.denominator),
+            videoCodecIdentifier: plan.outputCodec.rawValue,
+            profileIdentifier: plan.outputProfileLevel,
+            bitDepth: plan.outputBitDepth,
+            colorSpaceIdentifier: plan.outputColorSpace.rawValue,
+            videoAverageBitRate: plan.outputAverageBitRate,
+            performanceModeIdentifier: plan.encoderPerformanceMode.rawValue,
+            av1PresetIdentifier: nil,
+            av1RateControlIdentifier: nil,
+            av1ColorMetadata: nil,
+            audioCodecIdentifier: "aac",
+            audioSampleRate: audioTracks.isEmpty ? 48_000 : audioSampleRate,
+            audioChannelCount: channels,
+            audioBitRate: channels > 1 ? 192_000 : 128_000
+        )
+    }
+
+    private nonisolated static func validateFrozenOutputConfiguration(
+        _ configuration: BackgroundBurnedExportOutputConfiguration,
+        against plan: BurnedSubtitleVideoExportPlan
+    ) throws {
+        let frameRate = FrameTimeQuantizer.rate(for: plan.fps)
+        guard configuration.outputFormat == plan.outputFormat,
+              configuration.renderWidth == plan.renderWidth,
+              configuration.renderHeight == plan.renderHeight,
+              configuration.frameRateNumerator == Int64(frameRate.numerator),
+              configuration.frameRateDenominator == Int64(frameRate.denominator),
+              configuration.videoCodecIdentifier == plan.outputCodec.rawValue,
+              configuration.profileIdentifier == plan.outputProfileLevel,
+              configuration.bitDepth == plan.outputBitDepth,
+              configuration.colorSpaceIdentifier == plan.outputColorSpace.rawValue,
+              configuration.videoAverageBitRate == plan.outputAverageBitRate,
+              configuration.performanceModeIdentifier == plan.encoderPerformanceMode.rawValue else {
+            throw BurnedSubtitleVideoExportRenderError.exportFailed(
+                "The resumed MP4/MOV render plan no longer matches its frozen output configuration."
+            )
+        }
+    }
+
+    #if canImport(TaptionAOMCodecs) && canImport(TaptionWebMCodecs)
+    private nonisolated static func validateFrozenAV1OutputConfiguration(
+        _ configuration: BackgroundBurnedExportOutputConfiguration,
+        against plan: BurnedSubtitleVideoExportPlan,
+        profile: MediaCodecAV1OutputProfile
+    ) throws {
+        let frameRate = FrameTimeQuantizer.rate(for: plan.fps)
+        let colorMetadata = [
+            profile.colorMetadata.primaries,
+            profile.colorMetadata.transferCharacteristics,
+            profile.colorMetadata.matrixCoefficients,
+            profile.colorMetadata.colorRange
+        ]
+        guard configuration.outputFormat == .webmAV1,
+              configuration.videoCodecIdentifier == "av1",
+              configuration.profileIdentifier == profile.rawValue,
+              configuration.renderWidth == plan.renderWidth,
+              configuration.renderHeight == plan.renderHeight,
+              configuration.frameRateNumerator == Int64(frameRate.numerator),
+              configuration.frameRateDenominator == Int64(frameRate.denominator),
+              configuration.bitDepth == profile.bitDepth,
+              configuration.videoAverageBitRate == max(64_000, plan.outputAverageBitRate),
+              configuration.av1PresetIdentifier == MediaCodecAV1OutputPreset.fast.rawValue,
+              configuration.av1RateControlIdentifier == "bitrate",
+              configuration.av1ColorMetadata == colorMetadata,
+              configuration.audioCodecIdentifier == "opus",
+              configuration.audioSampleRate == 48_000 else {
+            throw BurnedSubtitleVideoExportRenderError.exportFailed(
+                "The resumed WebM/AV1 render plan no longer matches its frozen output configuration."
+            )
+        }
+    }
+    #endif
 
 #if canImport(TaptionAOMCodecs) && canImport(TaptionWebMCodecs)
     /// AV1 output shares the exact source transform and subtitle timeline with
@@ -845,6 +1162,10 @@ enum BurnedSubtitleVideoExportRenderer {
         profile: MediaCodecAV1OutputProfile = .main8Bit420SDR,
         canvasSettings: VideoCanvasDisplaySettings = .default,
         presentationReferenceWidth: CGFloat? = nil,
+        frameRange: BurnedSubtitleVideoFrameRange? = nil,
+        includeAudio: Bool = true,
+        outputConfiguration: BackgroundBurnedExportOutputConfiguration? = nil,
+        renderResources: SubtitleVideoExportRenderResources? = nil,
         reportProgress: @escaping @Sendable (Double) async -> Void = { _ in }
     ) async throws -> (URL, BurnedSubtitleVideoExportPlan, AV1WebMExportResult) {
         guard let source else {
@@ -858,7 +1179,7 @@ enum BurnedSubtitleVideoExportRenderer {
             from: source.qualitySourceAssets(fallback: asset)
         )
         let deviceProfile = BurnedSubtitleVideoEncodingPolicy.currentDeviceProfile()
-        let plan = try await makePlan(
+        var plan = try await makePlan(
             asset: asset,
             sourceDisplayName: source.displayName,
             fallbackBaseName: fallbackBaseName,
@@ -871,11 +1192,20 @@ enum BurnedSubtitleVideoExportRenderer {
             outputCodecOverride: .h264,
             presentationReferenceWidth: presentationReferenceWidth
         )
+        if let outputConfiguration {
+            try plan.applyFrozenAV1OutputConfiguration(outputConfiguration, profile: profile)
+            try validateFrozenAV1OutputConfiguration(
+                outputConfiguration,
+                against: plan,
+                profile: profile
+            )
+        }
         let cues = makeCues(
             from: subtitles,
             settings: settings,
             fps: plan.fps,
-            duration: plan.duration
+            duration: plan.duration,
+            renderResources: renderResources
         )
         guard !cues.isEmpty else {
             throw BurnedSubtitleVideoExportValidationError.noSubtitles
@@ -886,8 +1216,12 @@ enum BurnedSubtitleVideoExportRenderer {
             sourceAudioMix: source.runtimeAudioMix,
             plan: plan,
             cues: cues,
-            settings: settings.normalized,
+            settings: renderResources?.normalized(settings) ?? settings.normalized,
             profile: profile,
+            frameRange: frameRange,
+            includeAudio: includeAudio,
+            outputConfiguration: outputConfiguration,
+            renderResources: renderResources,
             reportProgress: reportProgress
         )
     }
@@ -949,6 +1283,14 @@ enum BurnedSubtitleVideoExportRenderer {
         renderedPlan.audioLastPTSSeconds = diagnostics.audioLastPTSSeconds
         renderedPlan.videoLastContentEndSeconds = diagnostics.videoLastContentEndSeconds
         renderedPlan.audioLastContentEndSeconds = diagnostics.audioLastContentEndSeconds
+        renderedPlan.audioRoute = diagnostics.audioRoute
+        renderedPlan.audioSegmentCount = diagnostics.audioSegmentCount
+        renderedPlan.audioNonUnitScaleSegmentCount = diagnostics.audioNonUnitScaleSegmentCount
+        renderedPlan.audioMaxScaleDeviation = diagnostics.audioMaxScaleDeviation
+        renderedPlan.audioWorstSlipSeconds = diagnostics.audioWorstSlipSeconds
+        renderedPlan.videoEarlyFrameIntervalMilliseconds = diagnostics.videoEarlyFrameIntervalMilliseconds
+        renderedPlan.audioReaderSampleRate = diagnostics.audioReaderSampleRate
+        renderedPlan.timingTraceJSON = diagnostics.timingTraceJSON
         return (outputURL, renderedPlan)
     }
 
@@ -1010,19 +1352,14 @@ enum BurnedSubtitleVideoExportRenderer {
             : "copy_source_audio_tracks"
     }
 
-    /// Detects whether any audio track segment in a composition has a non-unit
-    /// time scale (i.e. `scaleTimeRange` was applied). When this is true, the
-    /// compressed-audio passthrough branch must NOT be used: passthrough copies
-    /// compressed packets verbatim and only rewrites PTS, so the audio *content*
-    /// plays at the original speed while video follows the scaled timeline —
-    /// producing progressive A/V drift that grows linearly toward the end.
-    ///
-    /// See: `export-av-drift-root-cause.md` (TestFlight 215 investigation).
-    private nonisolated static func compositionAudioHasNonUnitScale(
+    /// Scaled edits need resampling; multiple runs also need decoded PCM so
+    /// source cuts are resolved at sample boundaries rather than AAC packets.
+    private nonisolated static func compositionAudioRequiresRendering(
         _ audioTracks: [AVAssetTrack]
     ) async -> Bool {
         for track in audioTracks {
             guard let compositionTrack = track as? AVCompositionTrack else { continue }
+            if compositionTrack.segments.count > 1 { return true }
             for segment in compositionTrack.segments {
                 let sourceDuration = segment.timeMapping.source.duration
                 let targetDuration = segment.timeMapping.target.duration
@@ -1035,19 +1372,54 @@ enum BurnedSubtitleVideoExportRenderer {
         return false
     }
 
-    /// AAC output settings that follow the *source* audio grid instead of
-    /// imposing a fixed one.
-    ///
-    /// The previous literal (`48_000 Hz / 2 ch / 192 kbps`) forced every
-    /// re-encoded export onto a 48 kHz stereo grid regardless of the source.
-    /// A 44.1 kHz source was silently resampled and a mono source was upmixed
-    /// to two channels, which is exactly the "audio does not match the frame
-    /// and quantisation grid" mismatch the owner reported: the export then
-    /// compares against an audio grid the source never had, and the mismatch
-    /// shows up at every segment boundary. Preserving the source rate and
-    /// channel count keeps the re-encode a pure codec swap.
+    /// Mapping diagnostics only: duration ratios and the sum of absolute
+    /// source/target duration differences. These do not measure decoded content
+    /// delay; waveform correlation is required to establish content sync.
+    private nonisolated static func audioSegmentScaleSummary(
+        _ audioTracks: [AVAssetTrack]
+    ) -> (segmentCount: Int, nonUnitCount: Int, maxScaleDeviation: Double, worstSlipSeconds: Double) {
+        var segmentCount = 0
+        var nonUnitCount = 0
+        var maxScaleDeviation = 0.0
+        var worstSlipSeconds = 0.0
+        for track in audioTracks {
+            guard let compositionTrack = track as? AVCompositionTrack else { continue }
+            for segment in compositionTrack.segments {
+                let source = segment.timeMapping.source.duration
+                let target = segment.timeMapping.target.duration
+                guard source > .zero, target > .zero else { continue }
+                segmentCount += 1
+                let sourceSeconds = CMTimeGetSeconds(source)
+                let targetSeconds = CMTimeGetSeconds(target)
+                guard sourceSeconds.isFinite, targetSeconds.isFinite,
+                      sourceSeconds > 0, targetSeconds > 0 else { continue }
+                // scale = target / source. content played at source rate over a
+                // target-long window slips by |target - source| by that segment's
+                // end when it is NOT resampled.
+                let scale = targetSeconds / sourceSeconds
+                let deviation = abs(scale - 1.0)
+                if source != target {
+                    nonUnitCount += 1
+                    maxScaleDeviation = max(maxScaleDeviation, deviation)
+                    worstSlipSeconds += abs(targetSeconds - sourceSeconds)
+                }
+            }
+        }
+        return (segmentCount, nonUnitCount, maxScaleDeviation, worstSlipSeconds)
+    }
+
+    // NLEMultisourceCompositionBuilder normalizes source clock differences up
+    // to 0.2%. Resample those near-unit edits directly: spectral processing
+    // introduces progressive content drift, while timeDomain adds pulse jitter.
+    // Larger authored retimes retain the existing pitch-preserving algorithm.
+    nonisolated static func audioTimePitchAlgorithm(maxScaleDeviation: Double) -> AVAudioTimePitchAlgorithm {
+        maxScaleDeviation <= 0.002 ? .varispeed : .spectral
+    }
+
+    /// Preserve source rate/channels. Matching rates alone do not prove sync.
     private nonisolated static func aacOutputSettings(
-        for audioTracks: [AVAssetTrack]
+        for audioTracks: [AVAssetTrack],
+        outputConfiguration: BackgroundBurnedExportOutputConfiguration? = nil
     ) async -> [String: Any] {
         var sampleRate = 48_000.0
         var channelCount = 2
@@ -1059,12 +1431,49 @@ enum BurnedSubtitleVideoExportRenderer {
             let channels = Int(basic.pointee.mChannelsPerFrame)
             if channels > 0 { channelCount = min(channels, 2) }
         }
-        let bitRate = channelCount >= 2 ? 192_000 : 128_000
+        if let outputConfiguration {
+            sampleRate = Double(outputConfiguration.audioSampleRate)
+            channelCount = outputConfiguration.audioChannelCount
+        }
+        let bitRate = outputConfiguration?.audioBitRate
+            ?? (channelCount >= 2 ? 192_000 : 128_000)
         return [
             AVFormatIDKey: kAudioFormatMPEG4AAC,
             AVSampleRateKey: sampleRate,
             AVNumberOfChannelsKey: channelCount,
             AVEncoderBitRateKey: bitRate
+        ]
+    }
+
+    /// Explicit interleaved PCM format for the AAC writer. AudioMixOutput also
+    /// decodes when audioSettings is nil; explicit settings select sample format
+    /// and rate, rather than enabling decoding or proving a sync fix.
+    private nonisolated static func lpcmReaderSettings(
+        for audioTracks: [AVAssetTrack],
+        outputConfiguration: BackgroundBurnedExportOutputConfiguration? = nil
+    ) async -> [String: Any] {
+        var sampleRate = 48_000.0
+        var channelCount = 2
+        if let track = audioTracks.first,
+           let description = (try? await track.load(.formatDescriptions))?.first,
+           let basic = CMAudioFormatDescriptionGetStreamBasicDescription(description) {
+            let rate = basic.pointee.mSampleRate
+            if rate > 0 { sampleRate = rate }
+            let channels = Int(basic.pointee.mChannelsPerFrame)
+            if channels > 0 { channelCount = min(channels, 2) }
+        }
+        if let outputConfiguration {
+            sampleRate = Double(outputConfiguration.audioSampleRate)
+            channelCount = outputConfiguration.audioChannelCount
+        }
+        return [
+            AVFormatIDKey: kAudioFormatLinearPCM,
+            AVSampleRateKey: sampleRate,
+            AVNumberOfChannelsKey: channelCount,
+            AVLinearPCMBitDepthKey: 16,
+            AVLinearPCMIsFloatKey: false,
+            AVLinearPCMIsBigEndianKey: false,
+            AVLinearPCMIsNonInterleaved: false
         ]
     }
 
@@ -1091,8 +1500,8 @@ enum BurnedSubtitleVideoExportRenderer {
         // Check for non-unit audio scale at plan time so the preservation
         // policy label is accurate and the plan reflects the forced reencode.
         let audioTracksForScaleCheck = tracks?.filter { $0.mediaType == .audio } ?? []
-        let audioHasNonUnitScale = await compositionAudioHasNonUnitScale(audioTracksForScaleCheck)
-        let effectiveRequiresAudioMix = requiresAudioMix || audioHasNonUnitScale
+        let audioRequiresRendering = await compositionAudioRequiresRendering(audioTracksForScaleCheck)
+        let effectiveRequiresAudioMix = requiresAudioMix || audioRequiresRendering
 
         let sourceSize = await normalizedRenderSize(for: videoTrack)
         let renderSize = canvasSettings.canvasSize(sourceSize: sourceSize)
@@ -1186,6 +1595,9 @@ enum BurnedSubtitleVideoExportRenderer {
         cues: [Cue],
         settings: SubtitleStyleSettings,
         runtimeOptions: BurnedSubtitleVideoExportRuntimeOptions = .standard,
+        frameRange: BurnedSubtitleVideoFrameRange? = nil,
+        includeAudio: Bool = true,
+        renderResources: SubtitleVideoExportRenderResources? = nil,
         reportProgress: @escaping @Sendable (Double) async -> Void,
         reportEncodingNotice: @escaping @Sendable (String) async -> Void = { _ in }
     ) async throws -> (URL, BurnedSubtitleVideoExportDiagnostics) {
@@ -1198,6 +1610,9 @@ enum BurnedSubtitleVideoExportRenderer {
                 cues: cues,
                 settings: settings,
                 runtimeOptions: runtimeOptions,
+                frameRange: frameRange,
+                includeAudio: includeAudio,
+                renderResources: renderResources,
                 reportProgress: reportProgress,
                 reportEncodingNotice: reportEncodingNotice
             )
@@ -1213,8 +1628,8 @@ enum BurnedSubtitleVideoExportRenderer {
     /// Hardware-only encode: `AVAssetReader` (source video + audio passthrough) →
     /// per-frame CIFilter subtitle burn-in (shared `compositeSourceFrame`) →
     /// a required-hardware VideoToolbox encoder → `AVAssetWriter` mux. CFR:
-    /// every decoded source frame keeps its own PTS, so video stays frame-locked
-    /// to audio. The simulator must reject this route before creating an output.
+    /// every decoded source frame keeps its own PTS. Content synchronization is
+    /// verified separately. The simulator must reject this hardware route.
     private nonisolated static func renderViaAVAssetWriter(
         asset: AVAsset,
         sourceVideoComposition: AVVideoComposition?,
@@ -1223,6 +1638,9 @@ enum BurnedSubtitleVideoExportRenderer {
         cues: [Cue],
         settings: SubtitleStyleSettings,
         runtimeOptions: BurnedSubtitleVideoExportRuntimeOptions,
+        frameRange: BurnedSubtitleVideoFrameRange?,
+        includeAudio: Bool,
+        renderResources: SubtitleVideoExportRenderResources?,
         reportProgress: @escaping @Sendable (Double) async -> Void,
         reportEncodingNotice: @escaping @Sendable (String) async -> Void
     ) async throws -> (URL, BurnedSubtitleVideoExportDiagnostics) {
@@ -1231,14 +1649,20 @@ enum BurnedSubtitleVideoExportRenderer {
         guard let videoTrack = videoTracks.first else {
             throw BurnedSubtitleVideoExportRenderError.missingVideoTrack
         }
-        let audioTracks = tracks?.filter { $0.mediaType == .audio } ?? []
+        let audioTracks = includeAudio
+            ? (tracks?.filter { $0.mediaType == .audio } ?? [])
+            : []
         let audioTrack = audioTracks.first
 
-        // Detect non-unit audio scale (clock-skew normalization or any other
-        // scaleTimeRange applied to composition audio). When present, force
-        // the reencode branch — passthrough only rewrites PTS, not content,
-        // causing progressive A/V drift. (TestFlight 215 root cause fix.)
-        let audioHasNonUnitScale = await compositionAudioHasNonUnitScale(audioTracks)
+        // Decode scaled or multi-run edits so sample content follows the map.
+        let audioRequiresRendering = includeAudio
+            ? await compositionAudioRequiresRendering(audioTracks)
+            : false
+        // A/V-drift diagnostics: profile the composition audio scale so a
+        // progressive drift is visible per segment in the log, and record which
+        // audio route actually ran.
+        let audioScaleSummary = audioSegmentScaleSummary(audioTracks)
+        var audioRoute = audioTracks.isEmpty ? "none" : "unknown"
 
         let width = plan.renderWidth
         let height = plan.renderHeight
@@ -1321,13 +1745,16 @@ enum BurnedSubtitleVideoExportRenderer {
         )
         videoInput.expectsMediaDataInRealTime = false
         videoInput.transform = .identity
+        // Preserve the rational frame grid in the container. Rounding absolute
+        // timestamps to 1/600 s is bounded; it does not establish content drift.
+        videoInput.mediaTimeScale = FrameTimeQuantizer.rate(for: plan.fps).numerator
         guard writer.canAdd(videoInput) else {
             throw BurnedSubtitleVideoExportRenderError.exportFailed(unavailableReason)
         }
         writer.add(videoInput)
         var audioInput: AVAssetWriterInput?
         var audioOutput: AVAssetReaderOutput?
-        if (sourceAudioMix != nil || runtimeOptions.reencodesAudioAsAAC || audioHasNonUnitScale), !audioTracks.isEmpty {
+        if (sourceAudioMix != nil || runtimeOptions.reencodesAudioAsAAC || audioRequiresRendering), !audioTracks.isEmpty {
             let candidateAudioInput = AVAssetWriterInput(
                 mediaType: .audio,
                 outputSettings: await aacOutputSettings(for: audioTracks)
@@ -1340,9 +1767,13 @@ enum BurnedSubtitleVideoExportRenderer {
             }
             writer.add(candidateAudioInput)
             audioInput = candidateAudioInput
+            audioRoute = "reencode_lpcm"
             let candidateAudioOutput = AVAssetReaderAudioMixOutput(
                 audioTracks: audioTracks,
-                audioSettings: nil
+                audioSettings: await lpcmReaderSettings(for: audioTracks)
+            )
+            candidateAudioOutput.audioTimePitchAlgorithm = audioTimePitchAlgorithm(
+                maxScaleDeviation: audioScaleSummary.maxScaleDeviation
             )
             if let sourceAudioMix {
                 candidateAudioOutput.audioMix = sourceAudioMix
@@ -1372,12 +1803,16 @@ enum BurnedSubtitleVideoExportRenderer {
             }
             writer.add(candidateAudioInput)
             audioInput = candidateAudioInput
+            audioRoute = "passthrough"
             let candidateAudioOutput = AVAssetReaderTrackOutput(track: audioTrack, outputSettings: nil)
             candidateAudioOutput.alwaysCopiesSampleData = false
             audioOutput = candidateAudioOutput
         }
 
         let reader = try AVAssetReader(asset: asset)
+        // Decode the audio and video streams with independent Reader lifetimes.
+        let audioReader = try audioOutput.map { _ in try AVAssetReader(asset: asset) }
+        defer { audioReader?.cancelReading() }
         let videoSettings: [String: Any] = [
             kCVPixelBufferPixelFormatTypeKey as String: plan.outputBitDepth > 8
                 ? kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange
@@ -1390,7 +1825,7 @@ enum BurnedSubtitleVideoExportRenderer {
                 videoSettings: videoSettings
             )
             compositedOutput.videoComposition = sourceVideoComposition
-            compositedOutput.alwaysCopiesSampleData = false
+            compositedOutput.alwaysCopiesSampleData = true
             videoOutput = compositedOutput
         } else {
             var exceptionMessage: NSString?
@@ -1403,18 +1838,50 @@ enum BurnedSubtitleVideoExportRenderer {
                     exceptionMessage as String? ?? unavailableReason
                 )
             }
-            trackOutput.alwaysCopiesSampleData = false
+            trackOutput.alwaysCopiesSampleData = true
             videoOutput = trackOutput
         }
         guard reader.canAdd(videoOutput) else {
             throw BurnedSubtitleVideoExportRenderError.exportFailed(unavailableReason)
         }
         reader.add(videoOutput)
-        if let audioOutput {
-            guard reader.canAdd(audioOutput) else {
+        if let audioOutput, let audioReader {
+            guard audioReader.canAdd(audioOutput) else {
                 throw BurnedSubtitleVideoExportRenderError.exportFailed(unavailableReason)
             }
-            reader.add(audioOutput)
+            audioReader.add(audioOutput)
+        }
+
+        // Bound container padding to the requested timeline. This endpoint
+        // bound does not establish or repair content synchronization.
+        let frameRate = FrameTimeQuantizer.rate(for: plan.fps)
+        let resolvedRange = frameRange ?? BurnedSubtitleVideoFrameRange(
+            startFrame: 0,
+            endFrame: FrameTimeQuantizer.frame(
+                for: plan.duration,
+                rate: frameRate,
+                mode: .ceil
+            )
+        )
+        guard resolvedRange.startFrame >= 0,
+              resolvedRange.endFrame > resolvedRange.startFrame else {
+            throw BurnedSubtitleVideoExportRenderError.exportFailed("The requested video frame range is invalid.")
+        }
+        let rangeStartTime = frameRange.map {
+            FrameTimeQuantizer.cmTime(for: $0.startFrame, fps: plan.fps)
+        } ?? .zero
+        let timelineDuration = frameRange.map { range in
+            CMTimeSubtract(
+                FrameTimeQuantizer.cmTime(for: range.endFrame, fps: plan.fps),
+                rangeStartTime
+            )
+        } ?? FrameTimeQuantizer.cmTime(seconds: plan.duration, preferredTimescale: 600)
+        guard timelineDuration.isValid, timelineDuration.isNumeric, timelineDuration > .zero else {
+            throw BurnedSubtitleVideoExportRenderError.exportFailed("The requested video time range is invalid.")
+        }
+        if timelineDuration.isValid, timelineDuration > .zero {
+            reader.timeRange = CMTimeRange(start: rangeStartTime, duration: timelineDuration)
+            audioReader?.timeRange = reader.timeRange
         }
 
         // Stage timings start before the writer/reader handshake: on a long
@@ -1435,11 +1902,23 @@ enum BurnedSubtitleVideoExportRenderer {
                 reader.error?.localizedDescription ?? unavailableReason
             )
         }
+        if let audioReader, !audioReader.startReading() {
+            reader.cancelReading()
+            writer.cancelWriting()
+            throw BurnedSubtitleVideoExportRenderError.exportFailed(
+                audioReader.error?.localizedDescription ?? unavailableReason
+            )
+        }
         stageAccumulator.add("reader_start", startedAt: readerStartStartedAt)
         writer.startSession(atSourceTime: .zero)
 
         let overlaySetupStartedAt = ProcessInfo.processInfo.systemUptime
-        let timeline = makeOverlayTimeline(plan: plan, cues: cues, settings: settings)
+        let timeline = makeOverlayTimeline(
+            plan: plan,
+            cues: cues,
+            settings: settings,
+            renderResources: renderResources
+        )
         stageAccumulator.add("overlay_setup", startedAt: overlaySetupStartedAt)
         let compositorBackend = compositor.backend
         guard let pool = directEncoder.compressionPixelBufferPool else {
@@ -1447,21 +1926,34 @@ enum BurnedSubtitleVideoExportRenderer {
             writer.cancelWriting()
             throw BurnedSubtitleVideoExportRenderError.exportFailed(unavailableReason)
         }
-        let durationSeconds = max(plan.duration, 0.001)
+        let durationSeconds = max(FrameTimeQuantizer.seconds(from: timelineDuration), 0.001)
 
         await reportProgress(0)
 
         func cancelAndThrowCancelled() throws -> Never {
             reader.cancelReading()
+            audioReader?.cancelReading()
             writer.cancelWriting()
             throw BurnedSubtitleVideoExportRenderError.cancelled
         }
 
         // Hard ceilings so a stalled/failed writer can never hang the export (or a
         // test run) indefinitely. A healthy CFR pass drains ~duration*fps frames.
-        let maxVideoFrames = Int((durationSeconds * Double(max(plan.fps, 1))).rounded(.up)) * 4 + 240
+        let maxVideoFrames = resolvedRange.frameCount * 4 + 240
         var processedVideoFrames = 0
         let ptsRecorder = BurnedSubtitlePTSRecorder()
+        let timingTrace = BurnedSubtitleExportTimingTrace(
+            tracks: tracks ?? [],
+            audioTimePitchAlgorithm: (audioOutput as? AVAssetReaderAudioMixOutput)?.audioTimePitchAlgorithm.rawValue,
+            full: ProcessInfo.processInfo.environment["TAPTION_EXPORT_FULL_TIMING"] == "1"
+        )
+        let stallMonitor = timingTrace.makeStallMonitor()
+        defer { stallMonitor.cancel() }
+        defer {
+            if let data = try? timingTrace.json() {
+                try? data.write(to: outputURL.appendingPathExtension("timing.json"), options: .atomic)
+            }
+        }
         // Progress is published for the UI only. Reporting it once per frame
         // suspends the loop on an actor hop tens of thousands of times per
         // export, so it is gated by both a wall-clock interval and a visible
@@ -1490,10 +1982,12 @@ enum BurnedSubtitleVideoExportRenderer {
             async let audioPump: Void = pumpAudio(
                 input: audioInput,
                 output: audioOutput,
-                reader: reader,
+                reader: audioReader ?? reader,
+                videoReader: reader,
                 writer: writer,
                 stageAccumulator: stageAccumulator,
-                ptsRecorder: ptsRecorder
+                ptsRecorder: ptsRecorder,
+                timingTrace: timingTrace
             )
             var videoSourceFinished = false
             var videoFinished = false
@@ -1526,12 +2020,16 @@ enum BurnedSubtitleVideoExportRenderer {
                 // source frames. VideoToolbox keeps up to six frames in flight,
                 // so Core Image and hardware compression overlap without letting
                 // 4K pixel buffers accumulate without a bound.
+                timingTrace.beginOperation("encoder_receive", frame: processedVideoFrames)
                 if !videoFinished, videoInput.isReadyForMoreMediaData,
                    let compressedSample = try directEncoder.takeNextEncodedSampleIfAvailable() {
                     let muxStartedAt = ProcessInfo.processInfo.systemUptime
+                    timingTrace.record("encoder_output", sample: compressedSample, formatHint: formatDescription)
+                    timingTrace.beginOperation("writer_video_append", frame: processedVideoFrames)
                     guard videoInput.append(compressedSample) else {
                         throw BurnedSubtitleVideoExportRenderError.exportFailed(unavailableReason)
                     }
+                    timingTrace.record("writer_video_append", sample: compressedSample)
                     stageAccumulator.add("encode_mux", startedAt: muxStartedAt)
                     if !didRecordFirstEncodedSample {
                         didRecordFirstEncodedSample = true
@@ -1545,7 +2043,9 @@ enum BurnedSubtitleVideoExportRenderer {
 
                 if !videoSourceFinished, directEncoder.canAcceptFrame {
                     let decodeStartedAt = ProcessInfo.processInfo.systemUptime
-                    if let sampleBuffer = videoOutput.copyNextSampleBuffer() {
+                    timingTrace.beginOperation("video_read", frame: processedVideoFrames)
+                    if let sampleBuffer = autoreleasepool(invoking: { videoOutput.copyNextSampleBuffer() }) {
+                        timingTrace.beginOperation("video_prepare", frame: processedVideoFrames)
                         stageAccumulator.add("decode", startedAt: decodeStartedAt)
                         processedVideoFrames += 1
                         if processedVideoFrames > maxVideoFrames {
@@ -1562,48 +2062,68 @@ enum BurnedSubtitleVideoExportRenderer {
                         }
                         stageAccumulator.add("pixel_buffer_allocation", startedAt: pixelBufferAllocationStartedAt)
                         let presentationTime = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
-                        let samplePresentationDuration = CMSampleBufferGetDuration(sampleBuffer)
+                        let relativePresentationTime = CMTimeSubtract(presentationTime, rangeStartTime)
+                        guard relativePresentationTime.isValid,
+                              relativePresentationTime.isNumeric,
+                              relativePresentationTime >= .zero,
+                              relativePresentationTime < timelineDuration else {
+                            throw BurnedSubtitleVideoExportRenderError.exportFailed(
+                                "The video reader returned a sample outside the requested frame range."
+                            )
+                        }
+                        let frameDuration = BurnedSubtitleExportTimingTrace.videoDuration(
+                            CMSampleBufferGetDuration(sampleBuffer), fps: plan.fps
+                        )
+                        let remainingDuration = CMTimeSubtract(timelineDuration, relativePresentationTime)
+                        let encodedDuration = frameDuration > remainingDuration
+                            ? remainingDuration
+                            : frameDuration
+                        guard encodedDuration.isValid,
+                              encodedDuration.isNumeric,
+                              encodedDuration > .zero else {
+                            throw BurnedSubtitleVideoExportRenderError.exportFailed(
+                                "The video reader returned a frame with no duration inside the requested range."
+                            )
+                        }
+                        timingTrace.record("reader_video", sample: sampleBuffer)
                         ptsRecorder.recordVideo(
                             FrameTimeQuantizer.seconds(from: presentationTime),
-                            duration: samplePresentationDuration.isValid
-                                ? FrameTimeQuantizer.seconds(from: samplePresentationDuration)
-                                : 0
+                            duration: FrameTimeQuantizer.seconds(from: frameDuration)
                         )
                         let subtitleRasterStartedAt = ProcessInfo.processInfo.systemUptime
+                        timingTrace.beginOperation("subtitle_raster", frame: processedVideoFrames)
                         let overlay = autoreleasepool {
                             timeline.overlay(at: presentationTime)
                         }
                         stageAccumulator.add("subtitle_raster", startedAt: subtitleRasterStartedAt)
-                        let compositingStartedAt = ProcessInfo.processInfo.systemUptime
-                        let source = transformedSourceFrame(
-                            CIImage(cvPixelBuffer: sourcePixelBuffer),
-                            renderSize: timeline.renderSize,
-                            settings: timeline.canvasSettings
-                        )
-                        let composited = (overlay?.composited(over: source) ?? source)
-                            .cropped(to: timeline.renderRect)
-                        stageAccumulator.add("compositing", startedAt: compositingStartedAt)
-                        let pixelBufferConversionStartedAt = ProcessInfo.processInfo.systemUptime
-                        compositor.render(
-                            composited,
-                            to: destinationPixelBuffer,
-                            bounds: timeline.renderRect,
-                            colorSpace: plan.outputColorSpace
-                        )
-                        stageAccumulator.add("pixel_buffer_conversion", startedAt: pixelBufferConversionStartedAt)
-                        let encodeSubmitStartedAt = ProcessInfo.processInfo.systemUptime
-                        let sourceDuration = CMSampleBufferGetDuration(sampleBuffer)
-                        let frameDuration = sourceDuration.isValid && sourceDuration.value > 0
-                            ? sourceDuration
-                            : CMTime(
-                                seconds: 1.0 / max(plan.fps, 1),
-                                preferredTimescale: 60_000
+                        autoreleasepool {
+                            let compositingStartedAt = ProcessInfo.processInfo.systemUptime
+                            let source = transformedSourceFrame(
+                                CIImage(cvPixelBuffer: sourcePixelBuffer),
+                                renderSize: timeline.renderSize,
+                                settings: timeline.canvasSettings
                             )
+                            let composited = (overlay?.composited(over: source) ?? source)
+                                .cropped(to: timeline.renderRect)
+                            stageAccumulator.add("compositing", startedAt: compositingStartedAt)
+                            let pixelBufferConversionStartedAt = ProcessInfo.processInfo.systemUptime
+                            timingTrace.beginOperation("compositor_render", frame: processedVideoFrames)
+                            compositor.render(
+                                composited,
+                                to: destinationPixelBuffer,
+                                bounds: timeline.renderRect,
+                                colorSpace: plan.outputColorSpace
+                            )
+                            stageAccumulator.add("pixel_buffer_conversion", startedAt: pixelBufferConversionStartedAt)
+                        }
+                        let encodeSubmitStartedAt = ProcessInfo.processInfo.systemUptime
+                        timingTrace.beginOperation("encoder_submit", frame: processedVideoFrames)
                         try directEncoder.submit(
                             pixelBuffer: destinationPixelBuffer,
-                            presentationTime: presentationTime,
-                            duration: frameDuration
+                            presentationTime: relativePresentationTime,
+                            duration: encodedDuration
                         )
+                        timingTrace.record("encoder_submit", sample: sampleBuffer, duration: encodedDuration)
                         stageAccumulator.add("encode_submit", startedAt: encodeSubmitStartedAt)
                         didWork = true
 
@@ -1628,6 +2148,7 @@ enum BurnedSubtitleVideoExportRenderer {
                         // re-evaluate — which holds a 50% duty cycle (still half
                         // the sustained power) without turning a 60 fps source
                         // into 15 fps of progress.
+                        timingTrace.beginOperation("thermal_wait", frame: processedVideoFrames)
                         let thermalStartedAt = ProcessInfo.processInfo.systemUptime
                         if thermalStartedAt >= nextThermalEvaluationAt {
                             let decision = ExportThermalThrottlePolicy.decision(
@@ -1679,7 +2200,7 @@ enum BurnedSubtitleVideoExportRenderer {
                         // as a stalled bar. The ceiling stays: 100% is reported
                         // only after `finishWriting`.
                         let progress = min(
-                            FrameTimeQuantizer.seconds(from: presentationTime) / durationSeconds,
+                            FrameTimeQuantizer.seconds(from: relativePresentationTime) / durationSeconds,
                             0.98
                         )
                         latestFrameProgress = max(latestFrameProgress, progress)
@@ -1701,6 +2222,14 @@ enum BurnedSubtitleVideoExportRenderer {
                             lastReportUptime = ProcessInfo.processInfo.systemUptime
                         }
                     } else {
+                        guard reader.status == .completed else {
+                            audioReader?.cancelReading()
+                            writer.cancelWriting()
+                            throw BurnedSubtitleVideoExportRenderError.exportFailed(
+                                reader.error?.localizedDescription ?? unavailableReason
+                            )
+                        }
+                        timingTrace.beginOperation("encoder_complete", frame: processedVideoFrames)
                         try directEncoder.completeFrames()
                         videoSourceFinished = true
                         didWork = true
@@ -1778,6 +2307,7 @@ enum BurnedSubtitleVideoExportRenderer {
                     }
                 }
             }
+            timingTrace.beginOperation("audio_completion", frame: processedVideoFrames)
             try await audioPump
         } catch let error as BurnedSubtitleVideoExportRenderError {
             reader.cancelReading()
@@ -1797,18 +2327,20 @@ enum BurnedSubtitleVideoExportRenderer {
             throw BurnedSubtitleVideoExportRenderError.exportFailed(error.localizedDescription)
         }
 
-        if reader.status == .failed {
+        if reader.status == .failed || audioReader?.status == .failed {
             writer.cancelWriting()
             throw BurnedSubtitleVideoExportRenderError.exportFailed(
-                reader.error?.localizedDescription ?? unavailableReason
+                reader.error?.localizedDescription ?? audioReader?.error?.localizedDescription ?? unavailableReason
             )
         }
 
+        timingTrace.beginOperation("writer_finish", frame: processedVideoFrames)
         let writerFinishStartedAt = ProcessInfo.processInfo.systemUptime
-        writer.endSession(atSourceTime: CMTime(seconds: durationSeconds, preferredTimescale: 600))
+        writer.endSession(atSourceTime: timelineDuration)
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             writer.finishWriting { continuation.resume() }
         }
+        stallMonitor.cancel()
         stageAccumulator.add("writer_finish", startedAt: writerFinishStartedAt)
 
         guard writer.status == .completed, outputFileIsUsable(outputURL) else {
@@ -1846,7 +2378,15 @@ enum BurnedSubtitleVideoExportRenderer {
                 audioFirstPTSSeconds: pts.audioFirst,
                 audioLastPTSSeconds: pts.audioLast,
                 videoLastContentEndSeconds: contentEnds.video,
-                audioLastContentEndSeconds: contentEnds.audio
+                audioLastContentEndSeconds: contentEnds.audio,
+                audioRoute: audioRoute,
+                audioSegmentCount: audioScaleSummary.segmentCount,
+                audioNonUnitScaleSegmentCount: audioScaleSummary.nonUnitCount,
+                audioMaxScaleDeviation: audioScaleSummary.maxScaleDeviation,
+                audioWorstSlipSeconds: audioScaleSummary.worstSlipSeconds,
+                videoEarlyFrameIntervalMilliseconds: ptsRecorder.earlyVideoIntervalMilliseconds(),
+                audioReaderSampleRate: ptsRecorder.audioReaderSampleRateValue(),
+                timingTraceJSON: String(decoding: try timingTrace.json(), as: UTF8.self)
             )
         )
     }
@@ -1860,6 +2400,10 @@ enum BurnedSubtitleVideoExportRenderer {
         cues: [Cue],
         settings: SubtitleStyleSettings,
         profile: MediaCodecAV1OutputProfile,
+        frameRange: BurnedSubtitleVideoFrameRange?,
+        includeAudio: Bool,
+        outputConfiguration: BackgroundBurnedExportOutputConfiguration?,
+        renderResources: SubtitleVideoExportRenderResources?,
         reportProgress: @escaping @Sendable (Double) async -> Void
     ) async throws -> (URL, BurnedSubtitleVideoExportPlan, AV1WebMExportResult) {
         let tracks = try? await asset.load(.tracks)
@@ -1867,7 +2411,9 @@ enum BurnedSubtitleVideoExportRenderer {
         guard let videoTrack = videoTracks.first else {
             throw BurnedSubtitleVideoExportValidationError.missingVideoTrack
         }
-        let audioTracks = tracks?.filter { $0.mediaType == .audio } ?? []
+        let audioTracks = includeAudio && frameRange == nil
+            ? (tracks?.filter { $0.mediaType == .audio } ?? [])
+            : []
         let reader = try AVAssetReader(asset: asset)
         let videoSettings: [String: Any] = [
             kCVPixelBufferPixelFormatTypeKey as String: profile.renderPixelFormat
@@ -1938,6 +2484,33 @@ enum BurnedSubtitleVideoExportRenderer {
             audioOutput = candidate
         }
 
+        let frameRate = FrameTimeQuantizer.rate(for: plan.fps)
+        let resolvedRange = frameRange ?? BurnedSubtitleVideoFrameRange(
+            startFrame: 0,
+            endFrame: FrameTimeQuantizer.frame(
+                for: plan.duration,
+                rate: frameRate,
+                mode: .ceil
+            )
+        )
+        guard resolvedRange.startFrame >= 0,
+              resolvedRange.endFrame > resolvedRange.startFrame else {
+            throw AV1WebMExportError.encoderFailure("The requested AV1 frame range is invalid.")
+        }
+        let rangeStartTime = frameRange.map {
+            FrameTimeQuantizer.cmTime(for: $0.startFrame, fps: plan.fps)
+        } ?? .zero
+        let rangeDuration = frameRange.map { range in
+            CMTimeSubtract(
+                FrameTimeQuantizer.cmTime(for: range.endFrame, fps: plan.fps),
+                rangeStartTime
+            )
+        } ?? FrameTimeQuantizer.cmTime(seconds: plan.duration, preferredTimescale: 600)
+        guard rangeDuration.isValid, rangeDuration.isNumeric, rangeDuration > .zero else {
+            throw AV1WebMExportError.encoderFailure("The requested AV1 time range is invalid.")
+        }
+        reader.timeRange = CMTimeRange(start: rangeStartTime, duration: rangeDuration)
+
         guard reader.startReading() else {
             throw AV1WebMExportError.encoderFailure(
                 reader.error?.localizedDescription ?? "The AV1 source reader could not start."
@@ -1991,7 +2564,12 @@ enum BurnedSubtitleVideoExportRenderer {
             opusPackets.append(contentsOf: try opusEncoder.finish())
         }
 
-        let timeline = makeOverlayTimeline(plan: plan, cues: cues, settings: settings)
+        let timeline = makeOverlayTimeline(
+            plan: plan,
+            cues: cues,
+            settings: settings,
+            renderResources: renderResources
+        )
         let pump = AV1WebMVideoFramePump(
             reader: reader,
             output: videoOutput,
@@ -1999,7 +2577,8 @@ enum BurnedSubtitleVideoExportRenderer {
             width: plan.renderWidth,
             height: plan.renderHeight,
             fps: plan.fps,
-            duration: plan.duration,
+            rangeStartSeconds: rangeStartTime.seconds,
+            duration: rangeDuration.seconds,
             profile: profile,
             reportProgress: reportProgress
         )
@@ -2017,9 +2596,13 @@ enum BurnedSubtitleVideoExportRenderer {
                 Int64((1_000_000_000.0 / max(plan.fps, 1)).rounded())
             ),
             av1Request: MediaCodecAV1OutputRequest(
-                preset: .fast,
+                preset: outputConfiguration?.av1PresetIdentifier
+                    .flatMap { MediaCodecAV1OutputPreset(rawValue: $0) } ?? .fast,
                 profile: profile,
-                rateControl: .bitrate(bitsPerSecond: max(64_000, plan.outputAverageBitRate)),
+                rateControl: .bitrate(
+                    bitsPerSecond: outputConfiguration?.videoAverageBitRate
+                        ?? max(64_000, plan.outputAverageBitRate)
+                ),
                 requestsAlpha: false
             ),
             opusCodecPrivate: opusEncoder?.codecPrivate,
@@ -2056,15 +2639,709 @@ enum BurnedSubtitleVideoExportRenderer {
         }
         return 2
     }
+
+    nonisolated static func renderContinuousOpusAudio(
+        source: BurnedSubtitleVideoExportSource,
+        duration: CMTime,
+        outputURL: URL,
+        outputConfiguration: BackgroundBurnedExportOutputConfiguration? = nil,
+        reportProgress: @escaping @Sendable (Double) async -> Void = { _ in }
+    ) async throws -> Bool {
+        let asset = try await source.loadAsset()
+        let tracks = try await asset.load(.tracks)
+        let audioTracks = tracks.filter { $0.mediaType == .audio }
+        guard !audioTracks.isEmpty else { return false }
+        guard outputConfiguration.map({
+            $0.outputFormat == .webmAV1
+                && $0.audioCodecIdentifier == "opus"
+                && $0.audioSampleRate == 48_000
+                && (1...2).contains($0.audioChannelCount)
+                && $0.audioBitRate == nil
+        }) ?? true else {
+            throw AV1WebMExportError.encoderFailure("The frozen Opus configuration is invalid.")
+        }
+        let reader = try AVAssetReader(asset: asset)
+        let channels: Int
+        if let outputConfiguration {
+            channels = outputConfiguration.audioChannelCount
+        } else {
+            channels = await av1AudioChannelCount(for: audioTracks.first)
+        }
+        let settings: [String: Any] = [
+            AVFormatIDKey: kAudioFormatLinearPCM,
+            AVSampleRateKey: 48_000,
+            AVNumberOfChannelsKey: channels,
+            AVLinearPCMBitDepthKey: 16,
+            AVLinearPCMIsFloatKey: false,
+            AVLinearPCMIsBigEndianKey: false,
+            AVLinearPCMIsNonInterleaved: false
+        ]
+        let output = AVAssetReaderAudioMixOutput(audioTracks: audioTracks, audioSettings: settings)
+        output.audioTimePitchAlgorithm = audioTimePitchAlgorithm(
+            maxScaleDeviation: audioSegmentScaleSummary(audioTracks).maxScaleDeviation
+        )
+        if let sourceAudioMix = source.runtimeAudioMix {
+            output.audioMix = sourceAudioMix
+        } else {
+            let mix = AVMutableAudioMix()
+            mix.inputParameters = audioTracks.map { track in
+                let parameters = AVMutableAudioMixInputParameters(track: track)
+                parameters.setVolume(1, at: .zero)
+                return parameters
+            }
+            output.audioMix = mix
+        }
+        output.alwaysCopiesSampleData = false
+        guard reader.canAdd(output) else {
+            throw AV1WebMExportError.encoderFailure("The continuous Opus reader is unavailable.")
+        }
+        reader.add(output)
+        reader.timeRange = CMTimeRange(start: .zero, duration: duration)
+        guard reader.startReading() else {
+            throw AV1WebMExportError.encoderFailure(
+                reader.error?.localizedDescription ?? "The continuous Opus reader could not start."
+            )
+        }
+        let encoder = try AV1WebMOpusEncoder(configuration: .audio(channels: Int32(channels)))
+        let spool = try AV1WebMOpusPacketSpoolWriter(
+            url: outputURL,
+            channels: Int32(channels),
+            sampleRate: 48_000,
+            codecPrivate: encoder.codecPrivate
+        )
+        var pcmFrameCount = 0
+        var fallbackTimestamp: Int64 = 0
+        var lastProgressAt = ProcessInfo.processInfo.systemUptime
+        do {
+            while let sampleBuffer = output.copyNextSampleBuffer() {
+                try Task.checkCancellation()
+                guard let dataBuffer = CMSampleBufferGetDataBuffer(sampleBuffer) else {
+                    throw AV1WebMExportError.encoderFailure("A continuous Opus PCM sample has no data buffer.")
+                }
+                let byteCount = CMBlockBufferGetDataLength(dataBuffer)
+                let bytesPerFrame = channels * MemoryLayout<Int16>.size
+                guard byteCount > 0, byteCount % bytesPerFrame == 0 else {
+                    throw AV1WebMExportError.encoderFailure("A continuous Opus PCM sample has an invalid frame size.")
+                }
+                var pcm = Data(repeating: 0, count: byteCount)
+                let copyStatus = pcm.withUnsafeMutableBytes { destination in
+                    CMBlockBufferCopyDataBytes(
+                        dataBuffer,
+                        atOffset: 0,
+                        dataLength: byteCount,
+                        destination: destination.baseAddress!
+                    )
+                }
+                guard copyStatus == kCMBlockBufferNoErr else {
+                    throw AV1WebMExportError.encoderFailure("A continuous Opus PCM sample could not be copied.")
+                }
+                let samplePTS = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
+                let timestamp = samplePTS.isFinite && samplePTS >= 0
+                    ? Int64((samplePTS * 1_000_000_000).rounded())
+                    : fallbackTimestamp
+                let frameCount = byteCount / bytesPerFrame
+                for packet in try encoder.append(
+                    pcmS16LE: pcm,
+                    frameCount: frameCount,
+                    timestampNanoseconds: timestamp
+                ) {
+                    try spool.append(packet)
+                }
+                pcmFrameCount += frameCount
+                fallbackTimestamp = timestamp + Int64((Double(frameCount) * 1_000_000_000 / 48_000).rounded())
+                let now = ProcessInfo.processInfo.systemUptime
+                if now - lastProgressAt >= 0.25 {
+                    await reportProgress(min(0.99, max(0, samplePTS / max(duration.seconds, 0.001))))
+                    lastProgressAt = now
+                }
+            }
+            guard reader.status == .completed else {
+                throw AV1WebMExportError.encoderFailure(
+                    reader.error?.localizedDescription ?? "The continuous Opus reader did not complete."
+                )
+            }
+            for packet in try encoder.finish() {
+                try spool.append(packet)
+            }
+            try spool.finish()
+            guard pcmFrameCount > 0,
+                  FileManager.default.fileExists(atPath: outputURL.path) else {
+                throw AV1WebMExportError.encoderFailure("The continuous Opus encoder produced no audio.")
+            }
+            await reportProgress(1)
+            AutomationLogger.shared.log("background_burned_audio_committed", fields: [
+                "route": .string("continuous_opus_packet_spool"),
+                "pcm_frame_count": .int(pcmFrameCount),
+                "sample_rate": .int(48_000),
+                "channels": .int(channels),
+                "output_bytes": .int(Int(((try? FileManager.default.attributesOfItem(atPath: outputURL.path)[.size]) as? NSNumber)?.int64Value ?? 0))
+            ])
+            return true
+        } catch {
+            reader.cancelReading()
+            try? FileManager.default.removeItem(at: outputURL)
+            if error is CancellationError {
+                throw AV1WebMExportError.cancelled
+            }
+            throw error
+        }
+    }
 #endif
+
+    nonisolated static func renderContinuousAACAudio(
+        source: BurnedSubtitleVideoExportSource,
+        duration: CMTime,
+        outputURL: URL,
+        outputConfiguration: BackgroundBurnedExportOutputConfiguration? = nil,
+        reportProgress: @escaping @Sendable (Double) async -> Void = { _ in }
+    ) async throws -> Bool {
+        let asset = try await source.loadAsset()
+        let tracks = try await asset.load(.tracks)
+        let audioTracks = tracks.filter { $0.mediaType == .audio }
+        guard !audioTracks.isEmpty else { return false }
+        guard outputConfiguration.map({
+            $0.outputFormat != .webmAV1
+                && $0.audioCodecIdentifier == "aac"
+                && $0.audioSampleRate > 0
+                && (1...2).contains($0.audioChannelCount)
+                && ($0.audioBitRate ?? 0) > 0
+        }) ?? true else {
+            throw BurnedSubtitleVideoExportRenderError.exportFailed(
+                "The frozen AAC configuration is invalid."
+            )
+        }
+        let reader = try AVAssetReader(asset: asset)
+        let pcmOutput = AVAssetReaderAudioMixOutput(
+            audioTracks: audioTracks,
+            audioSettings: await lpcmReaderSettings(
+                for: audioTracks,
+                outputConfiguration: outputConfiguration
+            )
+        )
+        pcmOutput.audioTimePitchAlgorithm = audioTimePitchAlgorithm(
+            maxScaleDeviation: audioSegmentScaleSummary(audioTracks).maxScaleDeviation
+        )
+        if let sourceAudioMix = source.runtimeAudioMix {
+            pcmOutput.audioMix = sourceAudioMix
+        } else {
+            let mix = AVMutableAudioMix()
+            mix.inputParameters = audioTracks.map { track in
+                let parameters = AVMutableAudioMixInputParameters(track: track)
+                parameters.setVolume(1, at: .zero)
+                return parameters
+            }
+            pcmOutput.audioMix = mix
+        }
+        pcmOutput.alwaysCopiesSampleData = false
+        guard reader.canAdd(pcmOutput) else {
+            throw BurnedSubtitleVideoExportRenderError.exportFailed("The continuous audio reader is unavailable.")
+        }
+        reader.add(pcmOutput)
+        reader.timeRange = CMTimeRange(start: .zero, duration: duration)
+
+        try FileManager.default.createDirectory(
+            at: outputURL.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        try? FileManager.default.removeItem(at: outputURL)
+        let writer = try AVAssetWriter(outputURL: outputURL, fileType: .m4a)
+        let audioInput = AVAssetWriterInput(
+            mediaType: .audio,
+            outputSettings: await aacOutputSettings(
+                for: audioTracks,
+                outputConfiguration: outputConfiguration
+            )
+        )
+        audioInput.expectsMediaDataInRealTime = false
+        guard writer.canAdd(audioInput) else {
+            throw BurnedSubtitleVideoExportRenderError.exportFailed("The continuous AAC writer is unavailable.")
+        }
+        writer.add(audioInput)
+        guard writer.startWriting() else {
+            throw BurnedSubtitleVideoExportRenderError.exportFailed(
+                writer.error?.localizedDescription ?? unavailableReason
+            )
+        }
+        guard reader.startReading() else {
+            writer.cancelWriting()
+            throw BurnedSubtitleVideoExportRenderError.exportFailed(
+                reader.error?.localizedDescription ?? unavailableReason
+            )
+        }
+        writer.startSession(atSourceTime: .zero)
+
+        var pendingSample: CMSampleBuffer?
+        var appendedSamples = 0
+        var lastProgressAt = ProcessInfo.processInfo.systemUptime
+        var lastWorkAt = lastProgressAt
+        var lastProgress = 0.0
+        do {
+            while true {
+                try Task.checkCancellation()
+                if writer.status == .failed || writer.status == .cancelled {
+                    throw BurnedSubtitleVideoExportRenderError.exportFailed(
+                        writer.error?.localizedDescription ?? unavailableReason
+                    )
+                }
+                if pendingSample == nil {
+                    pendingSample = pcmOutput.copyNextSampleBuffer()
+                    if pendingSample == nil {
+                        switch reader.status {
+                        case .completed:
+                            break
+                        case .failed, .cancelled:
+                            throw BurnedSubtitleVideoExportRenderError.exportFailed(
+                                reader.error?.localizedDescription ?? unavailableReason
+                            )
+                        default:
+                            try await Task.sleep(nanoseconds: 100_000)
+                            continue
+                        }
+                    }
+                }
+                guard let sample = pendingSample else { break }
+                if audioInput.isReadyForMoreMediaData {
+                    guard audioInput.append(sample) else {
+                        throw BurnedSubtitleVideoExportRenderError.exportFailed(
+                            writer.error?.localizedDescription ?? "The continuous AAC sample could not be appended."
+                        )
+                    }
+                    appendedSamples += CMSampleBufferGetNumSamples(sample)
+                    pendingSample = nil
+                    lastWorkAt = ProcessInfo.processInfo.systemUptime
+                    let timestamp = CMSampleBufferGetPresentationTimeStamp(sample)
+                    let progress = min(
+                        0.99,
+                        max(0, FrameTimeQuantizer.seconds(from: timestamp)
+                            / max(FrameTimeQuantizer.seconds(from: duration), 0.001))
+                    )
+                    let now = ProcessInfo.processInfo.systemUptime
+                    if progress - lastProgress >= 0.005 || now - lastProgressAt >= 0.25 {
+                        await reportProgress(progress)
+                        lastProgress = progress
+                        lastProgressAt = now
+                    }
+                } else {
+                    guard ProcessInfo.processInfo.systemUptime - lastWorkAt < writerStallCeilingSeconds else {
+                        throw BurnedSubtitleVideoExportRenderError.exportFailed("The continuous AAC writer stalled.")
+                    }
+                    try await Task.sleep(nanoseconds: 100_000)
+                }
+            }
+            guard appendedSamples > 0 else {
+                throw BurnedSubtitleVideoExportRenderError.exportFailed("The source audio produced no samples.")
+            }
+            audioInput.markAsFinished()
+            writer.endSession(atSourceTime: duration)
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                writer.finishWriting { continuation.resume() }
+            }
+            guard writer.status == .completed, outputFileIsUsable(outputURL) else {
+                throw BurnedSubtitleVideoExportRenderError.exportFailed(
+                    writer.error?.localizedDescription ?? unavailableReason
+                )
+            }
+            await reportProgress(1)
+            AutomationLogger.shared.log("background_burned_audio_committed", fields: [
+                "route": .string("continuous_aac"),
+                "pcm_sample_count": .int(appendedSamples),
+                "duration_seconds": .double(FrameTimeQuantizer.seconds(from: duration)),
+                "output_bytes": .int(Int(((try? FileManager.default.attributesOfItem(atPath: outputURL.path)[.size]) as? NSNumber)?.int64Value ?? 0))
+            ])
+            return true
+        } catch {
+            let audioError = error as NSError
+            AutomationLogger.shared.log("background_burned_audio_failed", fields: [
+                "route": .string("continuous_aac"),
+                "reader_status": .int(reader.status.rawValue),
+                "writer_status": .int(writer.status.rawValue),
+                "writer_error": .string(writer.error?.localizedDescription ?? "none"),
+                "error_domain": .string(audioError.domain),
+                "error_code": .int(audioError.code),
+                "error": .string(audioError.localizedDescription),
+                "output_exists": .bool(FileManager.default.fileExists(atPath: outputURL.path)),
+                "pcm_sample_count": .int(appendedSamples),
+                "duration_seconds": .double(FrameTimeQuantizer.seconds(from: duration))
+            ])
+            reader.cancelReading()
+            writer.cancelWriting()
+            try? FileManager.default.removeItem(at: outputURL)
+            if error is CancellationError {
+                throw BurnedSubtitleVideoExportRenderError.cancelled
+            }
+            throw error
+        }
+    }
+
+    nonisolated static func assembleMP4OrMOV(
+        chunks: [(url: URL, range: BackgroundBurnedExportFrameRange)],
+        audioURL: URL?,
+        outputFormat: EditorInterfaceSettings.VideoExportFormat,
+        fps: Double,
+        totalFrameCount: Int,
+        outputURL: URL,
+        reportProgress: @escaping @Sendable (Double) async -> Void = { _ in }
+    ) async throws {
+        guard !chunks.isEmpty, totalFrameCount > 0 else {
+            throw BurnedSubtitleVideoExportRenderError.exportFailed("No completed video chunks are available for assembly.")
+        }
+        let sortedChunks = chunks.sorted { $0.range.startFrame < $1.range.startFrame }
+        var nextFrame = 0
+        var firstVideoFormat: CMFormatDescription?
+        var videoSpecifications: [(asset: AVURLAsset, track: AVAssetTrack, offset: CMTime)] = []
+        for chunk in sortedChunks {
+            guard chunk.range.startFrame == nextFrame,
+                  chunk.range.frameCount > 0 else {
+                throw BurnedSubtitleVideoExportRenderError.exportFailed("Video chunks are not contiguous.")
+            }
+            let asset = AVURLAsset(url: chunk.url)
+            let tracks = try await asset.load(.tracks)
+            guard let track = tracks.first(where: { $0.mediaType == .video }),
+                  let format = (try await track.load(.formatDescriptions)).first else {
+                throw BurnedSubtitleVideoExportRenderError.exportFailed("A completed video chunk has no video format.")
+            }
+            if let firstVideoFormat {
+                guard CMFormatDescriptionEqual(
+                    firstVideoFormat,
+                    otherFormatDescription: format
+                ) else {
+                    throw BurnedSubtitleVideoExportRenderError.exportFailed("Video chunk codec formats do not match.")
+                }
+            } else {
+                firstVideoFormat = format
+            }
+            videoSpecifications.append((asset, track, FrameTimeQuantizer.cmTime(for: chunk.range.startFrame, fps: fps)))
+            nextFrame = chunk.range.endFrame
+        }
+        guard nextFrame == totalFrameCount, let firstVideoFormat else {
+            throw BurnedSubtitleVideoExportRenderError.exportFailed("The completed video chunks do not cover the output timeline.")
+        }
+
+        var audioSpecification: (asset: AVURLAsset, track: AVAssetTrack, format: CMFormatDescription)?
+        if let audioURL {
+            let asset = AVURLAsset(url: audioURL)
+            let tracks = try await asset.load(.tracks)
+            if let track = tracks.first(where: { $0.mediaType == .audio }),
+               let format = (try await track.load(.formatDescriptions)).first {
+                audioSpecification = (asset, track, format)
+            }
+        }
+
+        try FileManager.default.createDirectory(
+            at: outputURL.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        try? FileManager.default.removeItem(at: outputURL)
+        let writer = try AVAssetWriter(outputURL: outputURL, fileType: fileType(for: outputFormat))
+        let videoInput = AVAssetWriterInput(
+            mediaType: .video,
+            outputSettings: nil,
+            sourceFormatHint: firstVideoFormat
+        )
+        videoInput.expectsMediaDataInRealTime = false
+        videoInput.mediaTimeScale = FrameTimeQuantizer.rate(for: fps).numerator
+        guard writer.canAdd(videoInput) else {
+            throw BurnedSubtitleVideoExportRenderError.exportFailed("The assembled video track is unsupported.")
+        }
+        writer.add(videoInput)
+        var audioInput: AVAssetWriterInput?
+        if let audioSpecification {
+            let input = AVAssetWriterInput(
+                mediaType: .audio,
+                outputSettings: nil,
+                sourceFormatHint: audioSpecification.format
+            )
+            input.expectsMediaDataInRealTime = false
+            guard writer.canAdd(input) else {
+                throw BurnedSubtitleVideoExportRenderError.exportFailed("The assembled audio track is unsupported.")
+            }
+            writer.add(input)
+            audioInput = input
+        }
+
+        let audioReader: AVAssetReader?
+        let audioOutput: AVAssetReaderTrackOutput?
+        if let audioSpecification {
+            let reader = try AVAssetReader(asset: audioSpecification.asset)
+            let output = AVAssetReaderTrackOutput(track: audioSpecification.track, outputSettings: nil)
+            output.alwaysCopiesSampleData = false
+            guard reader.canAdd(output) else {
+                throw BurnedSubtitleVideoExportRenderError.exportFailed("The continuous audio reader could not be configured.")
+            }
+            reader.add(output)
+            audioReader = reader
+            audioOutput = output
+        } else {
+            audioReader = nil
+            audioOutput = nil
+        }
+        guard writer.startWriting() else {
+            throw BurnedSubtitleVideoExportRenderError.exportFailed(writer.error?.localizedDescription ?? unavailableReason)
+        }
+        if let audioReader, !audioReader.startReading() {
+            writer.cancelWriting()
+            throw BurnedSubtitleVideoExportRenderError.exportFailed(audioReader.error?.localizedDescription ?? unavailableReason)
+        }
+        writer.startSession(atSourceTime: .zero)
+
+        var videoReaderIndex = 0
+        var currentVideoReader: AVAssetReader?
+        var currentVideoOutput: AVAssetReaderTrackOutput?
+        var currentVideoEmptySampleCount = 0
+        var videoSample: CMSampleBuffer?
+        var audioSample: CMSampleBuffer?
+        var videoFinished = false
+        var audioFinished = audioOutput == nil
+        var appendedVideoFrames = 0
+        var appendedAudioSamples = 0
+        var lastWorkAt = ProcessInfo.processInfo.systemUptime
+        do {
+            while !videoFinished || !audioFinished {
+                try Task.checkCancellation()
+                if writer.status == .failed || writer.status == .cancelled {
+                    throw BurnedSubtitleVideoExportRenderError.exportFailed(writer.error?.localizedDescription ?? unavailableReason)
+                }
+                if videoSample == nil, !videoFinished {
+                    while videoReaderIndex < videoSpecifications.count {
+                        if currentVideoReader == nil {
+                            let specification = videoSpecifications[videoReaderIndex]
+                            let reader = try AVAssetReader(asset: specification.asset)
+                            let output = AVAssetReaderTrackOutput(track: specification.track, outputSettings: nil)
+                            output.alwaysCopiesSampleData = false
+                            guard reader.canAdd(output) else {
+                                throw BurnedSubtitleVideoExportRenderError.exportFailed("A video chunk reader could not be configured.")
+                            }
+                            reader.add(output)
+                            guard reader.startReading() else {
+                                throw BurnedSubtitleVideoExportRenderError.exportFailed(reader.error?.localizedDescription ?? unavailableReason)
+                            }
+                            currentVideoReader = reader
+                            currentVideoOutput = output
+                            currentVideoEmptySampleCount = 0
+                        }
+                        guard let reader = currentVideoReader,
+                              let output = currentVideoOutput else {
+                            throw BurnedSubtitleVideoExportRenderError.exportFailed("A video chunk reader was not initialized.")
+                        }
+                        if let sample = output.copyNextSampleBuffer() {
+                            guard CMSampleBufferGetNumSamples(sample) > 0 else {
+                                currentVideoEmptySampleCount += 1
+                                continue
+                            }
+                            videoSample = try sampleBufferByAddingOffset(
+                                sample,
+                                offset: videoSpecifications[videoReaderIndex].offset,
+                                fallbackDuration: FrameTimeQuantizer.cmTime(for: 1, fps: fps)
+                            )
+                            break
+                        }
+                        if reader.status == .failed || reader.status == .cancelled {
+                            throw BurnedSubtitleVideoExportRenderError.exportFailed(reader.error?.localizedDescription ?? unavailableReason)
+                        }
+                        if reader.status == .completed {
+                            let range = sortedChunks[videoReaderIndex].range
+                            AutomationLogger.shared.log("background_burned_chunk_reader_completed", fields: [
+                                "frame_range": .string("\(range.startFrame)-\(range.endFrame)"),
+                                "empty_sample_count": .int(currentVideoEmptySampleCount),
+                                "reader_status": .int(reader.status.rawValue)
+                            ])
+                            videoReaderIndex += 1
+                            currentVideoReader = nil
+                            currentVideoOutput = nil
+                            continue
+                        }
+                        break
+                    }
+                    if videoReaderIndex >= videoSpecifications.count, videoSample == nil {
+                        videoFinished = true
+                        videoInput.markAsFinished()
+                    }
+                }
+                if audioSample == nil, !audioFinished, let audioOutput {
+                    audioSample = audioOutput.copyNextSampleBuffer()
+                    if audioSample == nil, let audioReader {
+                        if audioReader.status == .failed || audioReader.status == .cancelled {
+                            throw BurnedSubtitleVideoExportRenderError.exportFailed(audioReader.error?.localizedDescription ?? unavailableReason)
+                        }
+                        if audioReader.status == .completed {
+                            audioFinished = true
+                            audioInput?.markAsFinished()
+                        }
+                    }
+                }
+                var didWork = false
+                if let sample = videoSample, videoInput.isReadyForMoreMediaData {
+                    guard videoInput.append(sample) else {
+                        throw BurnedSubtitleVideoExportRenderError.exportFailed(writer.error?.localizedDescription ?? unavailableReason)
+                    }
+                    appendedVideoFrames += CMSampleBufferGetNumSamples(sample)
+                    videoSample = nil
+                    didWork = true
+                }
+                if let sample = audioSample, let audioInput, audioInput.isReadyForMoreMediaData {
+                    guard audioInput.append(sample) else {
+                        throw BurnedSubtitleVideoExportRenderError.exportFailed(writer.error?.localizedDescription ?? unavailableReason)
+                    }
+                    appendedAudioSamples += CMSampleBufferGetNumSamples(sample)
+                    audioSample = nil
+                    didWork = true
+                }
+                if didWork {
+                    lastWorkAt = ProcessInfo.processInfo.systemUptime
+                    await reportProgress(min(0.99, Double(appendedVideoFrames) / Double(totalFrameCount)))
+                } else {
+                    guard ProcessInfo.processInfo.systemUptime - lastWorkAt < writerStallCeilingSeconds else {
+                        throw BurnedSubtitleVideoExportRenderError.exportFailed("The final container writer stalled.")
+                    }
+                    try await Task.sleep(nanoseconds: 100_000)
+                }
+            }
+            guard appendedVideoFrames == totalFrameCount,
+                  audioInput == nil || appendedAudioSamples > 0 else {
+                throw BurnedSubtitleVideoExportRenderError.exportFailed("The final container has an incomplete media track.")
+            }
+            let duration = FrameTimeQuantizer.cmTime(for: totalFrameCount, fps: fps)
+            writer.endSession(atSourceTime: duration)
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                writer.finishWriting { continuation.resume() }
+            }
+            guard writer.status == .completed, outputFileIsUsable(outputURL) else {
+                throw BurnedSubtitleVideoExportRenderError.exportFailed(writer.error?.localizedDescription ?? unavailableReason)
+            }
+            await reportProgress(1)
+            AutomationLogger.shared.log("background_burned_output_assembled", fields: [
+                "format": .string(outputFormat.rawValue),
+                "video_frame_count": .int(appendedVideoFrames),
+                "audio_sample_count": .int(appendedAudioSamples),
+                "chunk_count": .int(sortedChunks.count),
+                "duration_seconds": .double(FrameTimeQuantizer.seconds(from: duration))
+            ])
+        } catch {
+            currentVideoReader?.cancelReading()
+            audioReader?.cancelReading()
+            writer.cancelWriting()
+            try? FileManager.default.removeItem(at: outputURL)
+            if error is CancellationError {
+                throw BurnedSubtitleVideoExportRenderError.cancelled
+            }
+            throw error
+        }
+    }
+
+    private nonisolated static func sampleBufferByAddingOffset(
+        _ sampleBuffer: CMSampleBuffer,
+        offset: CMTime,
+        fallbackDuration: CMTime
+    ) throws -> CMSampleBuffer {
+        var timingCount = 0
+        let sizingStatus = CMSampleBufferGetSampleTimingInfoArray(
+            sampleBuffer,
+            entryCount: 0,
+            arrayToFill: nil,
+            entriesNeededOut: &timingCount
+        )
+        guard sizingStatus == noErr
+                || sizingStatus == kCMSampleBufferError_ArrayTooSmall
+                || sizingStatus == kCMSampleBufferError_BufferHasNoSampleTimingInfo else {
+            throw BurnedSubtitleVideoExportRenderError.exportFailed(
+                "Compressed sample timing could not be sized (status \(sizingStatus))."
+            )
+        }
+        if timingCount == 0 {
+            let sampleCount = CMSampleBufferGetNumSamples(sampleBuffer)
+            let presentation = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
+            let sampleDuration = CMSampleBufferGetDuration(sampleBuffer)
+            let decode = CMSampleBufferGetDecodeTimeStamp(sampleBuffer)
+            guard sampleCount == 1,
+                  presentation.isValid, presentation.isNumeric,
+                  fallbackDuration.isValid, fallbackDuration.isNumeric, fallbackDuration > .zero else {
+                AutomationLogger.shared.log("background_burned_assembly_missing_timing", fields: [
+                    "sample_count": .int(sampleCount),
+                    "sizing_status": .int(Int(sizingStatus)),
+                    "pts_seconds": .double(presentation.seconds),
+                    "duration_seconds": .double(sampleDuration.seconds),
+                    "dts_seconds": .double(decode.seconds)
+                ])
+                throw BurnedSubtitleVideoExportRenderError.exportFailed(
+                    "Compressed sample has no usable timing (samples=\(sampleCount), status=\(sizingStatus), "
+                        + "pts=\(presentation.seconds), duration=\(sampleDuration.seconds), dts=\(decode.seconds))."
+                )
+            }
+            let duration = sampleDuration.isValid && sampleDuration.isNumeric && sampleDuration > .zero
+                ? sampleDuration
+                : fallbackDuration
+            let timing = CMSampleTimingInfo(
+                duration: duration,
+                presentationTimeStamp: CMTimeAdd(presentation, offset),
+                decodeTimeStamp: decode.isValid && decode.isNumeric ? CMTimeAdd(decode, offset) : .invalid
+            )
+            var adjustedSample: CMSampleBuffer?
+            let copyStatus = withUnsafePointer(to: timing) { timingPointer in
+                CMSampleBufferCreateCopyWithNewTiming(
+                    allocator: kCFAllocatorDefault,
+                    sampleBuffer: sampleBuffer,
+                    sampleTimingEntryCount: 1,
+                    sampleTimingArray: timingPointer,
+                    sampleBufferOut: &adjustedSample
+                )
+            }
+            guard copyStatus == noErr, let adjustedSample else {
+                throw BurnedSubtitleVideoExportRenderError.exportFailed(
+                    "Compressed sample timestamps could not be reconstructed (status \(copyStatus))."
+                )
+            }
+            return adjustedSample
+        }
+        var timings = Array(
+            repeating: CMSampleTimingInfo(duration: .invalid, presentationTimeStamp: .invalid, decodeTimeStamp: .invalid),
+            count: timingCount
+        )
+        let readStatus = timings.withUnsafeMutableBufferPointer { buffer in
+            CMSampleBufferGetSampleTimingInfoArray(
+                sampleBuffer,
+                entryCount: timingCount,
+                arrayToFill: buffer.baseAddress,
+                entriesNeededOut: &timingCount
+            )
+        }
+        guard readStatus == noErr else {
+            throw BurnedSubtitleVideoExportRenderError.exportFailed("Compressed sample timing could not be read.")
+        }
+        for index in timings.indices {
+            if timings[index].presentationTimeStamp.isValid,
+               timings[index].presentationTimeStamp.isNumeric {
+                timings[index].presentationTimeStamp = CMTimeAdd(timings[index].presentationTimeStamp, offset)
+            }
+            if timings[index].decodeTimeStamp.isValid,
+               timings[index].decodeTimeStamp.isNumeric {
+                timings[index].decodeTimeStamp = CMTimeAdd(timings[index].decodeTimeStamp, offset)
+            }
+        }
+        var adjusted: CMSampleBuffer?
+        let copyStatus = timings.withUnsafeBufferPointer { buffer in
+            CMSampleBufferCreateCopyWithNewTiming(
+                allocator: kCFAllocatorDefault,
+                sampleBuffer: sampleBuffer,
+                sampleTimingEntryCount: timings.count,
+                sampleTimingArray: buffer.baseAddress,
+                sampleBufferOut: &adjusted
+            )
+        }
+        guard copyStatus == noErr, let adjusted else {
+            throw BurnedSubtitleVideoExportRenderError.exportFailed("Compressed sample timestamps could not be rebased.")
+        }
+        return adjusted
+    }
 
     private nonisolated static func pumpAudio(
         input: AVAssetWriterInput?,
         output: AVAssetReaderOutput?,
         reader: AVAssetReader,
+        videoReader: AVAssetReader,
         writer: AVAssetWriter,
         stageAccumulator: BurnedSubtitleVideoStageAccumulator,
-        ptsRecorder: BurnedSubtitlePTSRecorder
+        ptsRecorder: BurnedSubtitlePTSRecorder,
+        timingTrace: BurnedSubtitleExportTimingTrace
     ) async throws {
         guard let input, let output else { return }
         let completion = BurnedSubtitleAudioPumpCompletion()
@@ -2079,6 +3356,8 @@ enum BurnedSubtitleVideoExportRenderer {
                     guard !completion.isCompleted else { return }
                     while input.isReadyForMoreMediaData {
                         if writer.status == .failed || writer.status == .cancelled {
+                            videoReader.cancelReading()
+                            reader.cancelReading()
                             completion.fail(
                                 BurnedSubtitleVideoExportRenderError.exportFailed(
                                     writer.error?.localizedDescription ?? unavailableReason
@@ -2087,6 +3366,8 @@ enum BurnedSubtitleVideoExportRenderer {
                             return
                         }
                         if reader.status == .failed || reader.status == .cancelled {
+                            videoReader.cancelReading()
+                            writer.cancelWriting()
                             completion.fail(
                                 BurnedSubtitleVideoExportRenderError.exportFailed(
                                     reader.error?.localizedDescription ?? unavailableReason
@@ -2094,13 +3375,25 @@ enum BurnedSubtitleVideoExportRenderer {
                             )
                             return
                         }
-                        guard let sample = output.copyNextSampleBuffer() else {
+                        guard let sample = autoreleasepool(invoking: { output.copyNextSampleBuffer() }) else {
+                            guard reader.status == .completed else {
+                                videoReader.cancelReading()
+                                writer.cancelWriting()
+                                completion.fail(BurnedSubtitleVideoExportRenderError.exportFailed(
+                                    reader.error?.localizedDescription ?? unavailableReason
+                                ))
+                                return
+                            }
                             input.markAsFinished()
                             completion.succeed()
                             return
                         }
                         let audioCopyStartedAt = ProcessInfo.processInfo.systemUptime
                         let audioPresentationDuration = CMSampleBufferGetDuration(sample)
+                        if let fmt = CMSampleBufferGetFormatDescription(sample),
+                           let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(fmt) {
+                            ptsRecorder.recordAudioReaderSampleRate(asbd.pointee.mSampleRate)
+                        }
                         ptsRecorder.recordAudio(
                             FrameTimeQuantizer.seconds(
                                 from: CMSampleBufferGetPresentationTimeStamp(sample)
@@ -2109,7 +3402,9 @@ enum BurnedSubtitleVideoExportRenderer {
                                 ? FrameTimeQuantizer.seconds(from: audioPresentationDuration)
                                 : 0
                         )
+                        timingTrace.record("reader_audio", sample: sample)
                         guard input.append(sample) else {
+                            videoReader.cancelReading()
                             reader.cancelReading()
                             writer.cancelWriting()
                             completion.fail(
@@ -2119,11 +3414,13 @@ enum BurnedSubtitleVideoExportRenderer {
                             )
                             return
                         }
+                        timingTrace.record("writer_audio_append", sample: sample)
                         stageAccumulator.add("audio_copy", startedAt: audioCopyStartedAt)
                     }
                 }
             }
         } onCancel: {
+            videoReader.cancelReading()
             reader.cancelReading()
             writer.cancelWriting()
             completion.fail(BurnedSubtitleVideoExportRenderError.cancelled)
@@ -2134,13 +3431,18 @@ enum BurnedSubtitleVideoExportRenderer {
         from subtitles: [SubtitleSegment],
         settings: SubtitleStyleSettings,
         fps: Double,
-        duration: TimeInterval
+        duration: TimeInterval,
+        renderResources: SubtitleVideoExportRenderResources? = nil
     ) -> [Cue] {
         let rawCues = subtitles
             .enumerated()
             .filter { !$0.element.isGap }
             .compactMap { ordinal, segment -> (ordinal: Int, renderedCue: SubtitleVideoExportRenderedCue)? in
-                let renderedCue = SubtitleVideoExportRenderer.renderedCue(for: segment, settings: settings)
+                let renderedCue = SubtitleVideoExportRenderer.renderedCue(
+                    for: segment,
+                    settings: settings,
+                    renderResources: renderResources
+                )
                 guard !renderedCue.text.isEmpty else { return nil }
                 return (ordinal, renderedCue)
             }
@@ -2297,6 +3599,7 @@ enum BurnedSubtitleVideoExportRenderer {
         private let renderedCues: [SubtitleVideoExportRenderedCue]
         private let segments: [SubtitleSegment]?
         private let settings: SubtitleStyleSettings?
+        private let renderResources: SubtitleVideoExportRenderResources?
         private let renderer: SubtitleVideoExportRenderer.OnDemandOverlayImageRenderer
         private let cueIndexByLayerID: [String: Int]
         private let legacyPlacement: CGAffineTransform?
@@ -2321,6 +3624,7 @@ enum BurnedSubtitleVideoExportRenderer {
             renderedCues: [SubtitleVideoExportRenderedCue],
             segments: [SubtitleSegment]? = nil,
             settings: SubtitleStyleSettings? = nil,
+            renderResources: SubtitleVideoExportRenderResources? = nil,
             renderer: SubtitleVideoExportRenderer.OnDemandOverlayImageRenderer,
             placement: CGAffineTransform? = nil,
             renderSize: CGSize,
@@ -2337,6 +3641,7 @@ enum BurnedSubtitleVideoExportRenderer {
             self.renderedCues = renderedCues
             self.segments = segments
             self.settings = settings
+            self.renderResources = renderResources
             self.renderer = renderer
             self.legacyPlacement = placement
             self.renderSize = renderSize
@@ -2457,7 +3762,8 @@ enum BurnedSubtitleVideoExportRenderer {
                     for: segments[index],
                     settings: settings,
                     projectFrame: frame,
-                    fps: fps
+                    fps: fps,
+                    renderResources: renderResources
                 )
             } else {
                 renderedCue = renderedCues[index]
@@ -2594,7 +3900,8 @@ enum BurnedSubtitleVideoExportRenderer {
     private nonisolated static func makeOverlayTimeline(
         plan: BurnedSubtitleVideoExportPlan,
         cues: [Cue],
-        settings: SubtitleStyleSettings
+        settings: SubtitleStyleSettings,
+        renderResources: SubtitleVideoExportRenderResources?
     ) -> OverlayTimeline {
         let renderSize = CGSize(width: plan.renderWidth, height: plan.renderHeight)
         let overlayFrame = subtitleOverlayFrame(
@@ -2609,7 +3916,8 @@ enum BurnedSubtitleVideoExportRenderer {
             height: overlayImageHeight,
             settings: settings,
             referenceHeight: CGFloat(plan.renderHeight),
-            presentationReferenceWidth: plan.presentationReferenceWidth
+            presentationReferenceWidth: plan.presentationReferenceWidth,
+            renderResources: renderResources
         )
         let compositionPlan = ExportOverlayCompositionPlan(
             canvasWidth: plan.renderWidth,
@@ -2638,6 +3946,7 @@ enum BurnedSubtitleVideoExportRenderer {
             renderedCues: cues.map(\.renderedCue),
             segments: cues.map(\.segment),
             settings: settings,
+            renderResources: renderResources,
             renderer: overlayRenderer,
             renderSize: renderSize,
             canvasSettings: plan.canvasSettings,

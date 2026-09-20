@@ -1,0 +1,527 @@
+import AVFoundation
+import CryptoKit
+import Foundation
+import TaptionCoreEngine
+import TaptionSubtitlePolicy
+
+extension ContentViewModel {
+    @discardableResult
+    func rejectMutationOfLockedBackgroundExportProject(at projectURL: URL) -> Bool {
+        let identifier = "project:\(projectURL.standardizedFileURL.path)"
+        guard BackgroundBurnedExportCoordinator.shared.isProjectLocked(identifier) else {
+            return false
+        }
+        statusMessage = AppUIStrings.backgroundBurnedExportProjectLockedMessage
+        return true
+    }
+
+    var backgroundBurnedExportProjectIdentifier: String {
+        if let loadedAISSProjectURL {
+            return "project:\(loadedAISSProjectURL.standardizedFileURL.path)"
+        }
+        if let selectedVideoURL {
+            return "media:\(Self.nleRuntimeSourceKey(for: selectedVideoURL))"
+        }
+        if let selectedPhotoLibraryVideoIdentifier {
+            return "photos:\(selectedPhotoLibraryVideoIdentifier)"
+        }
+        if let firstClip = nleTimelineClips.first {
+            return "timeline:\(firstClip.sourceInstanceID)"
+        }
+        return "session:\(ObjectIdentifier(self))"
+    }
+
+    func startBackgroundBurnedSubtitleVideoExport(
+        source: BurnedSubtitleVideoExportSource?,
+        subtitles: [SubtitleSegment],
+        styleSettings: SubtitleStyleSettings,
+        outputFormat: EditorInterfaceSettings.VideoExportFormat,
+        sourceDisplayName: String,
+        fps: Double,
+        canvasSettings: VideoCanvasDisplaySettings,
+        presentationReferenceWidth: CGFloat?
+    ) {
+        let coordinator = BackgroundBurnedExportCoordinator.shared
+        let projectIdentifier = backgroundBurnedExportProjectIdentifier
+        let projectDisplayName = loadedAISSProjectURL?.deletingPathExtension().lastPathComponent
+            ?? sourceDisplayName
+        guard coordinator.beginSnapshotPreparation(
+            projectIdentifier: projectIdentifier,
+            projectDisplayName: projectDisplayName
+        ) else {
+            statusMessage = AppUIStrings.backgroundBurnedExportAlreadyRunningMessage
+            coordinator.isDetailPresented = true
+            return
+        }
+
+        let preparationTask = Task { @MainActor in
+            var preparedSnapshot: BackgroundBurnedExportSnapshot?
+            do {
+                let snapshot = try await makeBackgroundBurnedExportSnapshot(
+                    source: source,
+                    subtitles: subtitles,
+                    styleSettings: styleSettings,
+                    outputFormat: outputFormat,
+                    sourceDisplayName: sourceDisplayName,
+                    fps: fps,
+                    canvasSettings: canvasSettings,
+                    presentationReferenceWidth: presentationReferenceWidth,
+                    projectIdentifier: projectIdentifier,
+                    projectDisplayName: projectDisplayName
+                )
+                preparedSnapshot = snapshot
+                try Task.checkCancellation()
+                try await coordinator.start(snapshot: snapshot)
+            } catch is CancellationError {
+                if let preparedSnapshot {
+                    try? await BackgroundBurnedExportJobStore.shared.removeJob(
+                        preparedSnapshot.jobID
+                    )
+                }
+                coordinator.finishSnapshotPreparation()
+                logAutomation(
+                    "background_burned_export_snapshot_cancelled",
+                    fields: ["project_identifier": .string(projectIdentifier), "status": .string("cancelled")]
+                )
+            } catch {
+                coordinator.finishSnapshotPreparation()
+                statusMessage = AppUIStrings.videoWithSubtitlesExportFailed(error.localizedDescription)
+                logAutomation(
+                    "background_burned_export_snapshot_failed",
+                    fields: [
+                        "project_identifier": .string(projectIdentifier),
+                        "reason": .string(error.localizedDescription),
+                        "status": .string("failed")
+                    ]
+                )
+            }
+        }
+        coordinator.registerSnapshotPreparationTask(preparationTask)
+    }
+
+    private func makeBackgroundBurnedExportSnapshot(
+        source: BurnedSubtitleVideoExportSource?,
+        subtitles: [SubtitleSegment],
+        styleSettings: SubtitleStyleSettings,
+        outputFormat: EditorInterfaceSettings.VideoExportFormat,
+        sourceDisplayName: String,
+        fps: Double,
+        canvasSettings: VideoCanvasDisplaySettings,
+        presentationReferenceWidth: CGFloat?,
+        projectIdentifier: String,
+        projectDisplayName: String
+    ) async throws -> BackgroundBurnedExportSnapshot {
+        let jobID = UUID()
+        let store = BackgroundBurnedExportJobStore.shared
+        let stagingDirectory = try await store.createStagingDirectory(jobID: jobID)
+        do {
+            let staged: StagedBackgroundBurnedExportMedia
+            if nleTimelineClips.isEmpty {
+                guard let source else {
+                    throw BackgroundBurnedExportRuntimeError.missingInput
+                }
+                staged = try await stageStandaloneBackgroundBurnedExportSource(
+                    source,
+                    store: store,
+                    jobID: jobID,
+                    stagingDirectory: stagingDirectory
+                )
+            } else {
+                staged = try await stageTimelineBackgroundBurnedExportSources(
+                    store: store,
+                    jobID: jobID,
+                    stagingDirectory: stagingDirectory
+                )
+            }
+            try Task.checkCancellation()
+
+            let renderResources = try await stageBackgroundBurnedExportRenderResources(
+                styleSettings: styleSettings,
+                store: store,
+                jobID: jobID
+            )
+            let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+            let frameRate = FrameTimeQuantizer.rate(for: normalizedFPS)
+            let totalFrameCount = nleTimelineClips.isEmpty
+                ? max(1, videoState.totalFrames)
+                : max(1, nlePlaybackMinimumTimelineFrames())
+            let snapshot = BackgroundBurnedExportSnapshot(
+                jobID: jobID,
+                projectIdentifier: projectIdentifier,
+                projectGeneration: backgroundBurnedExportProjectGeneration(
+                    mediaAssets: staged.mediaAssets,
+                    subtitles: subtitles,
+                    styleSettings: styleSettings
+                ),
+                projectDisplayName: projectDisplayName,
+                sourceDisplayName: sourceDisplayName,
+                standaloneMedia: staged.standaloneMedia,
+                mediaAssets: staged.mediaAssets,
+                clips: staged.clips,
+                fillerClips: timelineFillerState.clips,
+                transitions: nleClipTransitions,
+                transitionDetails: nleClipTransitionDetails,
+                minimumTimelineFrames: nleTimelineClips.isEmpty
+                    ? 0
+                    : nlePlaybackMinimumTimelineFrames(),
+                frameRateNumerator: Int64(frameRate.numerator),
+                frameRateDenominator: Int64(frameRate.denominator),
+                totalFrameCount: totalFrameCount,
+                subtitles: subtitles,
+                styleSettings: styleSettings,
+                canvasSettings: canvasSettings,
+                presentationReferenceWidth: Double(
+                    presentationReferenceWidth
+                        ?? SubtitleOverlayPresentationMetrics.referenceVideoWidth
+                ),
+                outputFormat: outputFormat,
+                outputProfileIdentifier: outputFormat == .webmAV1
+                    ? editorInterfaceSettings.videoExportAV1Profile.rawValue
+                    : "",
+                renderResources: renderResources,
+                customFontSnapshot: renderResources.customFontSnapshot
+            )
+            let runtimeSource = try await BackgroundBurnedExportRuntime.makeSource(
+                snapshot: snapshot,
+                jobDirectory: stagingDirectory
+            )
+            let outputConfiguration = try await BurnedSubtitleVideoExportRenderer
+                .resolveBackgroundOutputConfiguration(
+                    source: runtimeSource,
+                    outputFormat: outputFormat,
+                    fallbackBaseName: sourceDisplayName,
+                    fps: normalizedFPS,
+                    canvasSettings: canvasSettings,
+                    presentationReferenceWidth: CGFloat(snapshot.presentationReferenceWidth),
+                    outputProfileIdentifier: snapshot.outputProfileIdentifier
+                )
+            let finalizedSnapshot = snapshot.replacingOutputConfiguration(outputConfiguration)
+            guard finalizedSnapshot.isValid() else {
+                throw BackgroundBurnedExportRuntimeError.invalidSnapshot
+            }
+            AutomationLogger.shared.log("background_burned_export_snapshot_prepared", fields: [
+                "job_id": .string(jobID.uuidString),
+                "project_generation": .string(finalizedSnapshot.projectGeneration),
+                "output_format": .string(finalizedSnapshot.outputFormat.rawValue),
+                "fps_numerator": .int(Int(finalizedSnapshot.frameRateNumerator)),
+                "fps_denominator": .int(Int(finalizedSnapshot.frameRateDenominator)),
+                "frame_count": .int(finalizedSnapshot.totalFrameCount),
+                "clip_count": .int(finalizedSnapshot.clips.count),
+                "media_asset_count": .int(finalizedSnapshot.mediaAssets.count),
+                "presentation_reference_width": .double(finalizedSnapshot.presentationReferenceWidth),
+                "video_format_signature": .string(outputConfiguration.videoFormatSignature),
+                "audio_format_signature": .string(outputConfiguration.audioFormatSignature),
+                "pinned_font_count": .int(renderResources.fonts.count),
+                "pinned_legacy_avatar_count": .int(renderResources.legacyAvatars.count),
+                "pinned_avatar_pack_count": .int(renderResources.avatarPacks.count)
+            ])
+            try Task.checkCancellation()
+            return finalizedSnapshot
+        } catch {
+            try? await store.removeJob(jobID)
+            throw error
+        }
+    }
+
+    private func stageBackgroundBurnedExportRenderResources(
+        styleSettings: SubtitleStyleSettings,
+        store: BackgroundBurnedExportJobStore,
+        jobID: UUID
+    ) async throws -> BackgroundBurnedExportRenderResourcesSnapshot {
+        let catalog = CustomFontLibraryCatalog.registeredSnapshot(forceReload: true)
+        var fontNames = [styleSettings.fontFamily]
+        for index in SpeakerPresentation.slots.indices {
+            let prefix = styleSettings.speakerPrefixStyle(for: index)
+            if prefix.usesCustomFont {
+                fontNames.append(prefix.fontFamily)
+            }
+        }
+        var fonts: [BackgroundBurnedExportPinnedFont] = []
+        var seenFontNames = Set<String>()
+        for name in fontNames {
+            guard let asset = catalog.importedFont(named: name),
+                  seenFontNames.insert(asset.postScriptName).inserted else { continue }
+            let sourceURL = CustomFontLibraryCatalog.sharedStore.fileURL(for: asset)
+            let fileExtension = sourceURL.pathExtension.lowercased()
+            guard ["ttf", "otf"].contains(fileExtension) else {
+                throw BackgroundBurnedExportRuntimeError.invalidSnapshot
+            }
+            let file = try await store.copyRenderResource(
+                from: sourceURL,
+                jobID: jobID,
+                relativePath: "render-resources/fonts/\(asset.id).\(fileExtension)"
+            )
+            fonts.append(BackgroundBurnedExportPinnedFont(asset: asset, file: file))
+        }
+
+        var legacyAvatars: [BackgroundBurnedExportPinnedLegacyAvatar] = []
+        let legacyTokens = [
+            styleSettings.speakerS1Image,
+            styleSettings.speakerS2Image,
+            styleSettings.speakerS3Image,
+            styleSettings.speakerS4Image
+        ]
+        var seenLegacyAvatarIDs = Set<String>()
+        for token in legacyTokens {
+            guard let assetID = SpeakerAvatarCatalog.assetID(for: token),
+                  seenLegacyAvatarIDs.insert(assetID).inserted else { continue }
+            let sourceURL = SpeakerAvatarCatalog.sharedStore.fileURL(forAssetID: assetID)
+            let file = try await store.copyRenderResource(
+                from: sourceURL,
+                jobID: jobID,
+                relativePath: "render-resources/avatars/avatar-\(assetID).png"
+            )
+            legacyAvatars.append(
+                BackgroundBurnedExportPinnedLegacyAvatar(assetID: assetID, file: file)
+            )
+        }
+
+        let packStore = SpeakerAvatarPackStore.shared
+        var avatarPacks: [BackgroundBurnedExportPinnedAvatarPack] = []
+        var seenCharacters = Set<SpeakerAvatarCharacterReference>()
+        for index in SpeakerPresentation.slots.indices {
+            guard let character = styleSettings.speakerAvatarCharacter(for: index),
+                  character.isImported,
+                  seenCharacters.insert(character).inserted else { continue }
+            guard let manifest = packStore.manifest(for: character) else {
+                throw BackgroundBurnedExportRuntimeError.invalidSnapshot
+            }
+            let sourceDirectory = packStore.packDirectoryURL(for: character)
+            let destinationDirectory = "render-resources/avatar-packs/\(character.characterID)/\(character.versionID)"
+            let manifestFile = try await store.copyRenderResource(
+                from: sourceDirectory.appendingPathComponent("manifest.json"),
+                jobID: jobID,
+                relativePath: "\(destinationDirectory)/manifest.json"
+            )
+            guard let talkingURL = packStore.sheetURL(for: character, kind: .talking),
+                  let expressionURL = packStore.sheetURL(for: character, kind: .expression) else {
+                throw BackgroundBurnedExportRuntimeError.invalidSnapshot
+            }
+            let talkingFile = try await store.copyRenderResource(
+                from: talkingURL,
+                jobID: jobID,
+                relativePath: "\(destinationDirectory)/\(manifest.talkingFilename)"
+            )
+            let expressionFile = try await store.copyRenderResource(
+                from: expressionURL,
+                jobID: jobID,
+                relativePath: "\(destinationDirectory)/\(manifest.expressionFilename)"
+            )
+            avatarPacks.append(
+                BackgroundBurnedExportPinnedAvatarPack(
+                    character: character,
+                    manifest: manifest,
+                    manifestFile: manifestFile,
+                    talkingFile: talkingFile,
+                    expressionFile: expressionFile
+                )
+            )
+        }
+        return BackgroundBurnedExportRenderResourcesSnapshot(
+            fonts: fonts,
+            legacyAvatars: legacyAvatars,
+            avatarPacks: avatarPacks
+        )
+    }
+
+    private func stageStandaloneBackgroundBurnedExportSource(
+        _ source: BurnedSubtitleVideoExportSource,
+        store: BackgroundBurnedExportJobStore,
+        jobID: UUID,
+        stagingDirectory: URL
+    ) async throws -> StagedBackgroundBurnedExportMedia {
+        if case .fileURL(let sourceURL) = source,
+           sourceURL.isFileURL,
+           FileManager.default.fileExists(atPath: sourceURL.path) {
+            let didAccess = sourceURL.startAccessingSecurityScopedResource()
+            defer { if didAccess { sourceURL.stopAccessingSecurityScopedResource() } }
+            let media = try await store.copyInput(
+                from: sourceURL,
+                jobID: jobID,
+                sourceIdentifier: Self.nleRuntimeSourceKey(for: sourceURL),
+                clipIDs: []
+            )
+            return StagedBackgroundBurnedExportMedia(
+                standaloneMedia: media,
+                mediaAssets: [],
+                clips: []
+            )
+        }
+
+        let asset = try await source.loadAsset()
+        let materializedURL = try await materializeBackgroundBurnedExportAsset(
+            asset,
+            named: source.displayName,
+            in: stagingDirectory
+        )
+        defer { try? FileManager.default.removeItem(at: materializedURL) }
+        let media = try await store.copyInput(
+            from: materializedURL,
+            jobID: jobID,
+            sourceIdentifier: source.displayName,
+            clipIDs: []
+        )
+        return StagedBackgroundBurnedExportMedia(
+            standaloneMedia: media,
+            mediaAssets: [],
+            clips: []
+        )
+    }
+
+    private func stageTimelineBackgroundBurnedExportSources(
+        store: BackgroundBurnedExportJobStore,
+        jobID: UUID,
+        stagingDirectory: URL
+    ) async throws -> StagedBackgroundBurnedExportMedia {
+        let grouped = Dictionary(grouping: nleTimelineClips) { clip in
+            clip.sourceURL.map(Self.nleRuntimeSourceKey(for:))
+                ?? "runtime:\(clip.sourceInstanceID)"
+        }
+        var mediaBySource: [String: BackgroundBurnedExportMediaAsset] = [:]
+        var mediaAssets: [BackgroundBurnedExportMediaAsset] = []
+        var copiedFiles: [String: URL] = [:]
+
+        for (sourceIdentifier, clips) in grouped {
+            try Task.checkCancellation()
+            guard let first = clips.first else { continue }
+            let sourceURL = resolvedFileBackedRuntimeURL(for: first)
+                ?? first.sourceURL.flatMap { $0.isFileURL ? $0 : nil }
+            let media: BackgroundBurnedExportMediaAsset
+            if let sourceURL,
+               FileManager.default.fileExists(atPath: sourceURL.path) {
+                let didAccess = sourceURL.startAccessingSecurityScopedResource()
+                defer { if didAccess { sourceURL.stopAccessingSecurityScopedResource() } }
+                media = try await store.copyInput(
+                    from: sourceURL,
+                    jobID: jobID,
+                    sourceIdentifier: sourceIdentifier,
+                    clipIDs: clips.map(\.id)
+                )
+            } else if let asset = try await runtimeAsset(for: first) {
+                let materializedURL = try await materializeBackgroundBurnedExportAsset(
+                    asset,
+                    named: first.displayName,
+                    in: stagingDirectory
+                )
+                defer { try? FileManager.default.removeItem(at: materializedURL) }
+                media = try await store.copyInput(
+                    from: materializedURL,
+                    jobID: jobID,
+                    sourceIdentifier: sourceIdentifier,
+                    clipIDs: clips.map(\.id)
+                )
+            } else {
+                throw BackgroundBurnedExportRuntimeError.missingInput
+            }
+            mediaBySource[sourceIdentifier] = media
+            mediaAssets.append(media)
+            copiedFiles[sourceIdentifier] = media.fileURL(in: stagingDirectory)
+        }
+
+        let stagedClips = nleTimelineClips.map { clip -> AISSProjectMappedClip in
+            let key = clip.sourceURL.map(Self.nleRuntimeSourceKey(for:))
+                ?? "runtime:\(clip.sourceInstanceID)"
+            return clip.replacingSourceURL(copiedFiles[key])
+        }
+        guard stagedClips.allSatisfy({ $0.sourceURL?.isFileURL == true }),
+              mediaBySource.count == grouped.count else {
+            throw BackgroundBurnedExportRuntimeError.missingInput
+        }
+        return StagedBackgroundBurnedExportMedia(
+            standaloneMedia: nil,
+            mediaAssets: mediaAssets,
+            clips: stagedClips
+        )
+    }
+
+    private func runtimeAsset(for clip: AISSProjectMappedClip) async throws -> AVAsset? {
+        if let asset = nleRuntimeAssetByClipID[clip.id] {
+            return asset
+        }
+        guard let sourceURL = clip.sourceURL,
+              !sourceURL.isFileURL,
+              let identifier = PhotoLibraryVideoPlaybackPipeline
+                .candidateLocalIdentifiers(from: sourceURL.absoluteString).first else {
+            return nil
+        }
+        return try await PhotoLibraryVideoPlaybackPipeline.load(
+            localIdentifier: identifier
+        ).asset
+    }
+
+    private func backgroundBurnedExportProjectGeneration(
+        mediaAssets: [BackgroundBurnedExportMediaAsset],
+        subtitles: [SubtitleSegment],
+        styleSettings: SubtitleStyleSettings
+    ) -> String {
+        var components = [
+            "project=\(projectFileGenerationComponent)",
+            "clips=\(nleTimelineClipsRevision)",
+            "filler=\(timelineFillerRevision)",
+            "transitions=\(nleClipTransitionsRevision)",
+            "subtitles=\(subtitleSourceRevision)",
+            "sources=\(mediaAssets.map(\.sha256).sorted().joined(separator: ","))"
+        ]
+        let encoder = JSONEncoder()
+        if let subtitleData = try? encoder.encode(subtitles) {
+            components.append(SHA256.hash(data: subtitleData).map { String(format: "%02x", $0) }.joined())
+        }
+        if let styleData = try? encoder.encode(styleSettings.normalized) {
+            components.append(SHA256.hash(data: styleData).map { String(format: "%02x", $0) }.joined())
+        }
+        return components.joined(separator: "|")
+    }
+
+    private var projectFileGenerationComponent: String {
+        guard let url = loadedAISSProjectURL,
+              let attributes = try? FileManager.default.attributesOfItem(atPath: url.path) else {
+            return "unsaved"
+        }
+        let size = (attributes[.size] as? NSNumber)?.int64Value ?? 0
+        let modified = (attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+        return "\(size):\(Int64(modified * 1_000))"
+    }
+
+    private nonisolated func materializeBackgroundBurnedExportAsset(
+        _ asset: AVAsset,
+        named displayName: String,
+        in directory: URL
+    ) async throws -> URL {
+        let baseName = URL(fileURLWithPath: displayName).deletingPathExtension().lastPathComponent
+        let filename = (baseName.isEmpty ? "source" : baseName)
+            + "-\(UUID().uuidString).mov"
+        let outputURL = directory.appendingPathComponent(filename)
+        guard let session = AVAssetExportSession(
+            asset: asset,
+            presetName: AVAssetExportPresetPassthrough
+        ), session.supportedFileTypes.contains(.mov) else {
+            throw BackgroundBurnedExportRuntimeError.missingInput
+        }
+        session.outputURL = outputURL
+        session.outputFileType = .mov
+        session.shouldOptimizeForNetworkUse = false
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                session.exportAsynchronously {
+                    if session.status == .completed {
+                        continuation.resume(returning: ())
+                    } else {
+                        continuation.resume(
+                            throwing: session.error ?? BackgroundBurnedExportRuntimeError.missingInput
+                        )
+                    }
+                }
+            }
+        } onCancel: {
+            session.cancelExport()
+        }
+        try Task.checkCancellation()
+        return outputURL
+    }
+}
+
+private struct StagedBackgroundBurnedExportMedia {
+    let standaloneMedia: BackgroundBurnedExportMediaAsset?
+    let mediaAssets: [BackgroundBurnedExportMediaAsset]
+    let clips: [AISSProjectMappedClip]
+}
