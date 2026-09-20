@@ -76,14 +76,20 @@ def analyze(repo_root: Path) -> dict[str, Any]:
     document_index = primary_body.find(".documentDirectory")
     app_support_index = primary_body.find(".applicationSupportDirectory")
     primary_uses_documents_first = (
-        document_index >= 0
-        and (app_support_index < 0 or document_index < app_support_index)
+        token_present(primary_body, ".documentsThenApplicationSupportThenTemporary")
+        or (
+            document_index >= 0
+            and (app_support_index < 0 or document_index < app_support_index)
+        )
     )
     primary_has_user_visible_path = (
         token_present(primary_body, '"WhisperModels"')
         and token_present(primary_body, '"Menu"')
     )
-    legacy_has_app_support_fallback = token_present(legacy_body, ".applicationSupportDirectory")
+    legacy_has_app_support_fallback = (
+        token_present(legacy_body, ".applicationSupportThenTemporary")
+        or token_present(legacy_body, ".applicationSupportDirectory")
+    )
     install_metadata_present = token_present(source, "taption-model-install.json")
     install_info_byte_count_present = (
         token_present(catalog_source, "installedByteCount")

@@ -165,7 +165,7 @@ extension ContentViewModel {
             if createsNewProjectBundle,
                let previousProjectURL = previousAudioEnhancementProjectURL,
                let source = audioEnhancementSessionOwner.sourceIdentity,
-               let mediaURL = selectedVideoURL {
+               let mediaURL = audioEnhancementSessionOwner.sourceMediaURL ?? selectedVideoURL {
                 let copied = AudioEnhancementAssetStore.copyToProject(
                     from: previousProjectURL,
                     to: result.projectURL,

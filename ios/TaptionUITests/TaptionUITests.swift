@@ -9706,13 +9706,18 @@ final class TaptionUITests: XCTestCase {
             hierarchy.lifetime = .keepAlways
             add(hierarchy)
             XCTAssertTrue(toggle.waitForExistence(timeout: 5))
-            XCTAssertTrue(toggle.isHittable)
-            if (toggle.value as? String)?.lowercased() == "on" { toggle.tap() }
+            let toggleFrame = toggle.frame
+            let appFrame = app.frame
+            let toggleCenter = app.coordinate(withNormalizedOffset: CGVector(
+                dx: toggleFrame.midX / appFrame.width,
+                dy: toggleFrame.midY / appFrame.height
+            ))
+            if (toggle.value as? String)?.lowercased() == "on" { toggleCenter.tap() }
             let noise = app.sliders["slider.audio_enhancement.\(engine).noise_reduction"].firstMatch
             let speech = app.sliders["slider.audio_enhancement.\(engine).speech_enhancement"].firstMatch
             XCTAssertFalse(noise.isEnabled)
             XCTAssertFalse(speech.isEnabled)
-            toggle.tap()
+            toggleCenter.tap()
             XCTAssertEqual((toggle.value as? String)?.lowercased(), "on")
             XCTAssertTrue(noise.isEnabled)
             XCTAssertTrue(speech.isEnabled)

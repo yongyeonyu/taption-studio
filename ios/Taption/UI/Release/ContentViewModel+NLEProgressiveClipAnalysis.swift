@@ -389,13 +389,17 @@ extension ContentViewModel {
             registerNLETimelineEdit(before: editSnapshotBefore, beforeSubtitles: subtitlesBefore)
             refreshNLETimelineUnsavedChanges()
         }
-        refreshNLETimelinePresentation(
-            focusFrame: videoState.currentFrame,
-            sourceName: merged.first?.displayName ?? videoState.sourceName,
-            resolution: videoState.resolution,
-            details: videoState.details,
-            sourceTimecode: videoState.sourceTimecode
-        )
+        let preservesActivePlaybackPresentation = defersEditCommit
+            && (isPlaying || playbackController.isPlaying)
+        if !preservesActivePlaybackPresentation {
+            refreshNLETimelinePresentation(
+                focusFrame: videoState.currentFrame,
+                sourceName: merged.first?.displayName ?? videoState.sourceName,
+                resolution: videoState.resolution,
+                details: videoState.details,
+                sourceTimecode: videoState.sourceTimecode
+            )
+        }
         if !defersEditCommit {
             scheduleNLEMultisourcePlayerRebuild(
                 reason: "vad_fresh_reset",
@@ -409,6 +413,7 @@ extension ContentViewModel {
                 "previous_clip_count": .int(previousClips.count),
                 "clip_count_after": .int(merged.count),
                 "edit_commit_deferred": .bool(defersEditCommit),
+                "active_playback_presentation_preserved": .bool(preservesActivePlaybackPresentation),
                 "status": .string("ok")
             ]
         )

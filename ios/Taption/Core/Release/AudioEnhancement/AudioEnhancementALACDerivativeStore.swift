@@ -40,6 +40,62 @@ nonisolated struct AudioEnhancementALACDerivativeStore {
     private static let stalePartialLifetime: TimeInterval = 24 * 60 * 60
     private static let destinationPublicationLock = NSLock()
 
+    static func writeSourceAudio(
+        pcm: AudioEnhancementPCM,
+        channelLayout: AudioEnhancementChannelLayout,
+        destinationURL: URL,
+        run: AudioEnhancementRunToken
+    ) throws {
+        guard channelLayout.channelCount == pcm.channelCount,
+              channelLayout.channelCount > 0 else {
+            throw AudioEnhancementError.invalidChannelLayout
+        }
+        try AudioEnhancementInputAdmission.validate(pcm)
+        try run.check()
+        let fileManager = FileManager.default
+        do {
+            try fileManager.createDirectory(
+                at: destinationURL.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+        } catch {
+            throw AudioEnhancementError.outputDirectoryUnavailable
+        }
+        guard !fileManager.fileExists(atPath: destinationURL.path) else {
+            throw AudioEnhancementError.destinationAlreadyExists
+        }
+        let temporaryURL = Self.temporaryURL(for: destinationURL)
+        defer { try? fileManager.removeItem(at: temporaryURL) }
+        do {
+            try Self.writeALAC(
+                samples: pcm.interleavedSamples,
+                sampleRate: pcm.sampleRate,
+                channelCount: pcm.channelCount,
+                to: temporaryURL,
+                run: run
+            )
+            _ = try Self.validateReadback(
+                at: temporaryURL,
+                expectedSamples: pcm.interleavedSamples,
+                sampleRate: pcm.sampleRate,
+                channelCount: pcm.channelCount,
+                run: run
+            )
+            Self.destinationPublicationLock.lock()
+            defer { Self.destinationPublicationLock.unlock() }
+            try run.publish {
+                guard !fileManager.fileExists(atPath: destinationURL.path) else {
+                    throw AudioEnhancementError.destinationAlreadyExists
+                }
+                try fileManager.moveItem(at: temporaryURL, to: destinationURL)
+            }
+        } catch let error as AudioEnhancementError {
+            throw error
+        } catch {
+            throw AudioEnhancementError.outputWriteFailed
+        }
+    }
+
     func render(
         source: AudioEnhancementSourceSnapshot,
         settings: AudioEnhancementSettings = .init(),

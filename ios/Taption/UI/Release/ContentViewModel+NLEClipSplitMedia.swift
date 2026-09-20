@@ -58,8 +58,8 @@ extension ContentViewModel {
         // and this split would rebuild the player (or issue an interim seek),
         // DEFER the media step so the AVPlayer the user is watching is not torn
         // down mid-run. The timeline/undo/persistence above already committed;
-        // only the player-visible rebuild + seek wait. Flushed by
-        // `flushPendingCutAnalysisPlayerRebuild()` on pause / run end.
+        // only the player-visible rebuild waits. It is flushed after playback
+        // stops so a fast analysis run cannot interrupt the active transport.
         let playbackActive = isPlaying || playbackController.isPlaying
         if reason == "clip_analysis_batch_completed", playbackActive {
             pendingCutAnalysisPlayerRebuild = DeferredCutAnalysisPlayerRebuild(
@@ -150,35 +150,43 @@ extension ContentViewModel {
     }
 
     /// PLY921A001: apply a cut-analysis player rebuild that was deferred while
-    /// playback was active. Called when playback stops and when the auto-caption
-    /// run ends. If playback is somehow still active at run end, the rebuild is
-    /// asked to resume playback when ready so the user never loses the transport.
+    /// playback was active. A run completion can arrive while the transport is
+    /// still playing; keep the rebuild deferred until playback actually stops.
     func flushPendingCutAnalysisPlayerRebuild(reason flushReason: String) {
         guard let pending = pendingCutAnalysisPlayerRebuild else { return }
-        pendingCutAnalysisPlayerRebuild = nil
         let stillPlaying = isPlaying || playbackController.isPlaying
-        if let focusFrame = pending.focusFrame {
-            let clampedFrame = FrameClockSync.clampedFrame(
-                focusFrame,
-                totalFrames: max(videoState.totalFrames, nleTimelineTotalFrames)
+        if stillPlaying, flushReason != "playback_stopped" {
+            logAutomation(
+                "nle_clip_split_media_deferred_retained",
+                fields: [
+                    "reason": .string(pending.reason),
+                    "flush_reason": .string(flushReason),
+                    "status": .string("waiting_for_playback_stop")
+                ]
             )
-            seek(toFrame: clampedFrame, exact: true, clearsSelection: false)
+            return
         }
+        pendingCutAnalysisPlayerRebuild = nil
+        let preservedFrame = FrameClockSync.clampedFrame(
+            videoState.currentFrame,
+            totalFrames: max(videoState.totalFrames, nleTimelineTotalFrames)
+        )
         logAutomation(
             "nle_clip_split_media_deferred_flushed",
             fields: [
                 "reason": .string(pending.reason),
                 "flush_reason": .string(flushReason),
-                "resumes_playback": .bool(stillPlaying),
+                "resumes_playback": .bool(false),
+                "preserved_frame": .int(preservedFrame),
                 "status": .string("applied")
             ]
         )
         scheduleNLEMultisourcePlayerRebuild(
             reason: pending.reason,
-            focusFrame: pending.focusFrame,
+            focusFrame: preservedFrame,
             preservesExistingSpeechRanges: true,
             preservesExistingWaveform: true,
-            startsPlaybackWhenReady: stillPlaying
+            startsPlaybackWhenReady: false
         )
     }
 

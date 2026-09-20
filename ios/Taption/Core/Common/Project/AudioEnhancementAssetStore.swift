@@ -13,6 +13,7 @@ nonisolated enum AudioEnhancementAssetStore {
     static let manifestFilename = "manifest.json"
     static let payloadFilenamePrefix = "derivative.g"
     static let payloadFilenameSuffix = ".m4a"
+    static let photoLibrarySourceFilename = "photo-library-source.m4a"
 
     private static let accessLock = NSRecursiveLock()
 
@@ -139,6 +140,55 @@ nonisolated enum AudioEnhancementAssetStore {
     static func sourceDirectoryURL(projectURL: URL, source: SourceIdentity) -> URL {
         rootDirectoryURL(projectURL: projectURL)
             .appendingPathComponent(sourceDigest(source), isDirectory: true)
+    }
+
+    static func photoLibrarySourceURL(projectURL: URL) -> URL {
+        rootDirectoryURL(projectURL: projectURL)
+            .appendingPathComponent(photoLibrarySourceFilename)
+    }
+
+    static func persistPhotoLibrarySource(
+        from sourceURL: URL,
+        projectURL: URL,
+        fileManager: FileManager = .default
+    ) throws -> URL {
+        guard fileManager.fileExists(atPath: sourceURL.path) else {
+            throw StoreError.sourceMediaChanged
+        }
+        let root = rootDirectoryURL(projectURL: projectURL)
+        let destinationURL = photoLibrarySourceURL(projectURL: projectURL)
+        try validateManagedPath(root, projectURL: projectURL, fileManager: fileManager)
+        try fileManager.createDirectory(at: root, withIntermediateDirectories: true)
+        let stagedURL = root.appendingPathComponent(
+            ".\(photoLibrarySourceFilename).tmp-\(UUID().uuidString)"
+        )
+        defer { try? fileManager.removeItem(at: stagedURL) }
+
+        accessLock.lock()
+        defer { accessLock.unlock() }
+        do {
+            try fileManager.copyItem(at: sourceURL, to: stagedURL)
+            let sourceSHA = try sha256(fileAt: sourceURL)
+            guard try sha256(fileAt: stagedURL) == sourceSHA else {
+                throw StoreError.sourceMediaChanged
+            }
+            if fileManager.fileExists(atPath: destinationURL.path) {
+                if try sha256(fileAt: destinationURL) == sourceSHA {
+                    return destinationURL
+                }
+                _ = try fileManager.replaceItemAt(destinationURL, withItemAt: stagedURL)
+            } else {
+                try fileManager.moveItem(at: stagedURL, to: destinationURL)
+            }
+            guard try sha256(fileAt: destinationURL) == sourceSHA else {
+                throw StoreError.sourceMediaChanged
+            }
+            return destinationURL
+        } catch let error as StoreError {
+            throw error
+        } catch {
+            throw StoreError.publicationFailed
+        }
     }
 
     static func manifestURL(projectURL: URL, source: SourceIdentity) -> URL {
@@ -572,6 +622,19 @@ nonisolated enum AudioEnhancementAssetStore {
                   fileManager: fileManager
               ) else {
             return false
+        }
+
+        if sourceMediaURL.standardizedFileURL
+            == photoLibrarySourceURL(projectURL: sourceProjectURL).standardizedFileURL {
+            do {
+                _ = try persistPhotoLibrarySource(
+                    from: sourceMediaURL,
+                    projectURL: destinationProjectURL,
+                    fileManager: fileManager
+                )
+            } catch {
+                return false
+            }
         }
 
         accessLock.lock()

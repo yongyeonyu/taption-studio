@@ -1681,7 +1681,6 @@ extension EditorCanvasView {
                         // speaker and Auto Caption settings are already
                         // persisted by their own controls.
                         onApplyEditorInterfaceSettings(settings)
-                        onResetNLETimelineForFreshVAD()
                         onStartCombinedAutoCaptionRun(authorization)
                         dismissAutoCaptionMenu()
                     },

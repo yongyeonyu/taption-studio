@@ -93,13 +93,17 @@ extension ContentViewModel {
             registerNLETimelineEdit(before: editSnapshotBefore, beforeSubtitles: subtitlesBefore)
             refreshNLETimelineUnsavedChanges()
         }
-        refreshNLETimelinePresentation(
-            focusFrame: projectedSplitFrame,
-            sourceName: result.clips.first(where: { $0.id == result.rightClipID })?.displayName ?? videoState.sourceName,
-            resolution: videoState.resolution,
-            details: videoState.details,
-            sourceTimecode: videoState.sourceTimecode
-        )
+        let preservesActivePlaybackPresentation = defersExpensiveMediaRefresh
+            && (isPlaying || playbackController.isPlaying)
+        if !preservesActivePlaybackPresentation {
+            refreshNLETimelinePresentation(
+                focusFrame: projectedSplitFrame,
+                sourceName: result.clips.first(where: { $0.id == result.rightClipID })?.displayName ?? videoState.sourceName,
+                resolution: videoState.resolution,
+                details: videoState.details,
+                sourceTimecode: videoState.sourceTimecode
+            )
+        }
         if !defersExpensiveMediaRefresh {
             // rev430 pure clip split: inserting a cut boundary does not change any
             // source sample, the timeline duration or the playback output, so keep the
@@ -141,6 +145,7 @@ extension ContentViewModel {
                 "closed_short_gap_count": .int(subtitleAlignment.closedGapCount),
                 "subtitle_auto_snap_allowed": .bool(allowsSubtitleAutoSnap),
                 "deferred_expensive_media_refresh": .bool(defersExpensiveMediaRefresh),
+                "active_playback_presentation_preserved": .bool(preservesActivePlaybackPresentation),
                 "operation_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
                 "clip_split_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
                 "status": .string("ok")

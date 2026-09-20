@@ -105,8 +105,11 @@ extension ContentViewModel {
             source: "photos_project_restore",
             requestID: loadSession.metadataRequestID
         )
+        let playbackAsset = audioEnhancementPhotoLibraryPlaybackAsset(
+            originalAsset: video.asset
+        )
         prepareLoadedMediaPlayerIfNeeded(
-            for: video.asset,
+            for: playbackAsset,
             requestID: loadSession.metadataRequestID,
             event: "project_photo_video_loaded",
             filename: video.displayName,

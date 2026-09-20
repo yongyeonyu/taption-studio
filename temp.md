@@ -31,50 +31,15 @@ EXCLUDED_SOURCE_FILE_NAMES='BrokenFileA.swift BrokenFileB.swift'
 
 ---
 
-## 1. 다음 채팅용 후속 프롬프트
+## 1. 미완료 구현 큐
 
-아래를 새 채팅에 그대로 붙여넣으면 이어서 진행할 수 있습니다.
+### `ALL921A001` — 전체 큐 실행·코드 리뷰·main 배포
 
-```text
-Taption 작업을 이어서 진행해줘. 리포지토리는
-/Users/u_mo_c/Documents/taption studio, 리모트는 upstream
-(https://github.com/yongyeonyu/taption-studio.git), 작업 브랜치는 main이야.
+- **요청**: `temp.md`와 `test.md`의 남은 항목을 실행하고 통과 항목을 삭제한 뒤, 다방면 코드 리뷰·수정, clean main 커밋·push, TestFlight 빌드 업, 재생성 가능한 불필요 파일 정리를 완료한다.
+- **원인 분석**: 현재 큐는 구현 미완료 10건과 91개 실기기/성능/외부 조건 게이트가 섞여 있고, 다수는 compact iPhone·대표님 직접 터치·장시간 thermal·특정 원본/프로젝트·외부 계정 상태를 요구한다. 단일 빌드나 자동화 성공만으로 전체 완료 처리할 수 없다.
+- **해결방안**: 현재 main 작업 변경을 소유자별로 리뷰하고 최소 수정한 뒤, 실행 가능한 집중 테스트·iPad 자동화·저장 결과를 묶어 수행한다. 통과한 항목만 즉시 큐에서 삭제하고, 현재 환경에 없는 기기·fixture·사용자 관찰이 필요한 항목은 정확한 첫 미충족 조건만 남긴다. 버전·release note·아카이브·업로드·Internal 그룹 readback을 분리 검증한 후 main에 커밋·push한다. 정리는 활성 빌드/증거/프로젝트를 제외한 재생성 가능 캐시에만 적용한다.
 
-먼저 `.agents/skills/taption-resume-work/`를 읽고 `temp.md`, `test.md`, `handoff.md`, 활성
-릴리스 노트와 `ios/Reports/`의 최신 증거로 상태를 복구해. 우선순위는 다음과 같아:
 
-1) `TFL920A001`: 후보 233은 App Store Connect에서 `VALID`/`INTERNAL_ONLY`이고 Internal 그룹에
-   배정됐지만, iPad의 동일 빌드 앱은 `builtByDeveloper=true`, `containerAccessible=true`다.
-   TestFlight 화면의 `열기`만으로 설치 출처를 PASS 처리하지 마. App Store Connect 테스터 행은
-   여전히 221이다. 로컬 프로젝트 데이터 손실 가능성이 있으므로 앱 제거 전 대표님 확인을 받고,
-   데이터 보존 가능한 TestFlight 설치 경로를 확정해.
-2) `BGR920A001`: `test.md`의 후보 233 MOV fixture 간헐 `-11819`, WebM/AV1 정지,
-   제품 서명 백그라운드 GPU·잠금·강제종료/재실행·프로젝트 잠금, Photos 결과·스타일을 검증해.
-3) `AVS920D001`: 44.1kHz Reader 정지를 분류하고 실제 iPad 프로젝트의 Photos/다른 재생기
-   출력에서 시작·삭제 경계·종료 직전의 음성·영상 콘텐츠 싱크를 대조해.
-4) 결과를 정확한 후보 SHA·기기·빌드와 묶어 `test.md`와 `ios/Reports/`에 기록해. 미실행·실패는
-   PASS로 바꾸지 말고, Xcode 작업은 `ios/Scripts/build_lock.sh`로 직렬화해.
-```
-
----
-
-## 2. 미완료 구현 큐
-
-### `PLY921A001` — 자동 자막 실행 중 재생 완전 보장 (Fix 2, 구현 완료·빌드 검증 차단)
-
-- **원인(확정)**: 재생 컨트롤은 실행 중 비활성화되지 않는다(`BackgroundAnalysisInteractionGate`는 `.playback` 건너뜀 `AdaptiveResourceGovernor.swift:172`, play 버튼은 `isVideoLoaded`만 게이트). 진짜 원인은 **컷 분석 단계의 clip split 커밋이 재생 중 AVPlayer를 재생성**하는 것. `completeProgressiveClipAnalysisEditBatch`(reason `clip_analysis_batch_completed`) → `finalizeNLEClipSplitMedia` → 멀티클립/트림 등 실제 프로젝트는 `scheduleNLEMultisourcePlayerRebuild`로 player 재할당+seek → 새 플레이어 일시정지 시작 → 재생 끊김.
-- **구현 완료(Fix 2, main 미커밋)**: `finalizeNLEClipSplitMedia`에서 reason==clip_analysis_batch_completed + `isPlaying||playbackController.isPlaying`이면 media rebuild와 interim seek를 **지연**(`pendingCutAnalysisPlayerRebuild` 저장), 타임라인/undo/persistence는 그대로 커밋. flush 지점: `setPlaybackActive(false)`(재생 정지 시), 결합 실행 정상 종료·중단 시(`flushPendingCutAnalysisPlayerRebuild`). flush 시 재생 중이면 `startsPlaybackWhenReady:true`로 재생 이어감. 변경 파일: `ContentViewModel.swift`(pending 상태), `ContentViewModel+NLEClipSplitMedia.swift`(지연+flush), `ContentViewModel+Playback.swift`(pause flush), `ContentViewModel+AutoCaptionMenuRun.swift`(run 종료·중단 flush). 다른 split 호출자·UI/UX 불변.
-- **차단·남은 검증**: 빌드는 `AEN921B001`과 동일한 swift-collections SPM 블로커로 막힘. 빌드 통과 후: (a) 집중 테스트 신규 — 재생 중 컷 분석 배치 split 커밋 후 `isPlaying` 유지, pause/run 종료 시 지연 rebuild 적용 확인(`ContentViewModelTests`에 신규 케이스), (b) iPad에서 재생 중 자동자막 결합 실행 전 단계 재생 유지 실측. `ios/Reports/PLY921A001`에 기록.
-- **변경 허용**: 위 4개 파일 + 신규 집중 테스트 + `ios/Reports/PLY921A001`.
-
-### `AEN921B001` — 오디오 필터 3건 실기기 빌드·검증 게이트 (구현 완료, 검증 차단)
-
-- **구현 완료(main, 미커밋)**: A001 원본/필터 세그먼트 제거 + A002 "음성 필터 적용" On/Off(=`selection=.enhanced` 명시 노출, 원본 파일 불변) + A003 Clear Voice 엔진 1–10 clamp 확대·스펙트럴 게이팅 도입. 변경 파일: `AudioEnhancementView.swift`, `WaveformVADRunPopupView.swift`, `EditorCanvasView.swift`, `EditorCanvasView+Popups.swift`, `ContentView.swift`, `ContentViewModel+AudioEnhancement.swift`, `AudioEnhancementEngine.swift`, 신규 `TaptionClearVoiceSpectralGate.swift`, 테스트 2건(`AudioEnhancementFeatureCoordinatorTests`, `AutoCaptionMergedMenuTests`), `Language/screens/video_analysis.json`(+생성 catalog/strings). 격리 `swiftc -typecheck`로 신규 코드 자체 에러 0 확인(남은 미해결 심볼은 전부 외부 모듈 경계 = WebRTC C브리지 등 미포함 모듈).
-  - A002 저장 명명 규칙(실측·불변): `<project>.assets/AudioEnhancement/<sourceDigest>/{manifest.json, derivative.g<세대>.m4a(ALAC)}`. `selection=.enhanced`가 STT·번인 익스포트 양쪽에 파생본 공급, 원본 canonical 미디어는 미변형 → 원본/필터음 공존.
-  - A003: legacy `(0...3)` 3곳→`(1...10)`, 크래시 유발 배열 fallback `[...][level]`을 연속식으로 교체, WebRTC APM enum(0–3)은 유지하고 1–10을 native 모드 매핑 + `wetMix=level/10` 블렌드로 표현. 스펙트럴 게이트=Hann STFT(hop=sr/100, COLA overlap-add), 서브밴드 최소추종 노이즈플로어 + soft gate(게인 하한 -12dB), 300–3400Hz 음성대역 강조 ≤+3dB, 시간 스무딩. `engine.version` v1→`v2-spectral`로 캐시 무효화.
-- **차단(빌드 블로커)**: `/tmp/sg-dd` DerivedData의 SPM 의존성 `apple/swift-collections`(`InternalCollectionsUtilities/LifetimeOverride.swift`·`Span+Extras.swift`)가 Xcode 27 Swift6 툴체인과 비호환 — `@_lifetime`/`~Escapable`가 실험적 기능 미활성으로 컴파일 실패. 이 타깃이 앱 타깃보다 먼저 빌드돼 전체 빌드가 여기서 멈춘다. **변경 파일 15개 중 swift-collections를 건드린 것 없음**(pre-existing 툴체인/의존성 문제, `-Xfrontend -disable-sandbox` 무관).
-- **남은 해결방안**: (1) `/tmp/sg-dd` 대신 정상 DerivedData(`ios/build/DerivedData`) 경로로 빌드 검토, 또는 (2) `Package.resolved`의 swift-collections를 Xcode 27 호환 태그로 pin/재해결. 툴체인/의존성 소유 영역이라 대표님 확인 후 진행. 빌드 통과 후 iPhone 14 Pro/iPad에서 (a) 세그먼트 제거, (b) 필터 On→STT·번인 익스포트 둘 다 필터음/원본 SHA 불변, (c) Off→원본 복원, (d) Clear Voice 인식률·청취 전후 비교를 `ios/Reports/AEN921*`에 기록.
-- **변경 허용**: 위 나열 파일 + `ios/Reports/AEN921*`; SPM 해결은 `Package.resolved`/DerivedData 경로(승인 필요).
 
 ### `TFL920A001` — TestFlight 233 Internal 전달·iPad 설치 출처 확인
 
@@ -85,14 +50,15 @@ Taption 작업을 이어서 진행해줘. 리포지토리는
 
 ### `BGR920A001` — 자막 번인 백그라운드 렌더링·중단 복구 (구현 완료, 검증 미완료)
 
-- **남은 검증**: 후보 233의 MOV fixture 생성 `AVFoundationErrorDomain -11819` 간헐 실패를 같은 후보에서 분류한다(단독 재실행 1/1 통과는 전체 실패를 닫지 않음). WebM/AV1 첫 `[0,300)` 렌더의 0 진척 정지를 재현·분류한다. 제품 서명으로 iPad/iPhone 백그라운드 GPU·잠금·사용자 일시정지·시스템 만료·강제종료/재실행·미지원 GPU와 다중 창 프로젝트 잠금을 확인한다. 재개된 MP4/MOV/WebM, 폰트·아바타 스타일, Photos 저장·중복 방지·재생도 확인한다.
-- **상태 근거**: 상세 결과와 정확한 xcresult/log 경로는 `test.md`와 `ios/Reports/REL920D001/`, `ios/Reports/BGR920A001/`에 있다. 제품 provisioning의 Background GPU entitlement 미포함은 열린 제약이며 임시 XCTest entitlement로는 닫히지 않는다.
+- **후보 236 확인**: iPad 집중 회귀 31/31 통과, MOV 연속 3회 재실행도 3/3 통과해 이전 fixture `AVFoundationErrorDomain -11819` 간헐 오류는 현재 후보에서 재현되지 않았다.
+- **남은 검증**: WebM/AV1 첫 `[0,300)` 렌더의 0 진척 정지를 재현·분류한다. 제품 서명으로 iPad/iPhone 백그라운드 GPU·잠금·사용자 일시정지·시스템 만료·강제종료/재실행·미지원 GPU와 다중 창 프로젝트 잠금을 확인한다. 재개된 MP4/MOV/WebM, 폰트·아바타 스타일, Photos 저장·중복 방지·재생도 확인한다.
+- **상태 근거**: 후보 236 결과는 `ios/Reports/ALL921A001-bgr-avs-236-ipad.xcresult`, `ios/Reports/ALL921A001-mov-reliability-236-ipad.xcresult`에 있고, 기존 상세 결과는 `test.md`와 `ios/Reports/REL920D001/`, `ios/Reports/BGR920A001/`에 있다. 제품 provisioning의 Background GPU entitlement 미포함은 열린 제약이며 임시 XCTest entitlement로는 닫히지 않는다.
 
 ### `AVS920D001` — 자막 번인 A/V 콘텐츠 싱크 규명·개선 (검증 미완료)
 
 - **남은 검증**: 44.1kHz 입력에서 보고된 video Reader 타임아웃이 후보 233 이후에도 재현되는지 분류한다. 실제 `[42107,43237)` 삭제 프로젝트를 새 후보로 전체 출력하고 시작·702.485초 연결부·종료 직전의 음성 파형과 영상 내용을 Photos, Files, QuickTime 및 가능한 독립 재생기에서 대조한다. 저장된 자막 스타일도 iPad 미리보기 기준 폭과 시각 비교한다.
 - **현재 해석**: 콘텐츠 분석은 near-unit spectral 처리에서 약 978ppm 누적 음성 지연을 재현했고 varispeed 경로에서는 기존 XCTest 오차 기준 안으로 줄었다. 디코더 내부 원인은 확정되지 않았으며 PTS·duration 일치만으로 콘텐츠 싱크 완료를 판정하지 않는다.
-- **상태 근거**: 최신 후보 233 AVS selector 5/5 통과와 이전 44.1kHz timeout은 `test.md` 및 `ios/Reports/AVS920D001/`, `ios/Reports/REL920D001/`에 있다.
+- **상태 근거**: 후보 236 AVS selector 5/5 통과는 `ios/Reports/ALL921A001-bgr-avs-236-ipad.xcresult`에 있고, 이전 44.1kHz timeout은 `test.md` 및 `ios/Reports/AVS920D001/`, `ios/Reports/REL920D001/`에 있다.
 
 ### `HLP917S003` — 도움말 12프레임 실제 UI 애니메이션 (재생 엔진 완료 / 캡처 미생산)
 
@@ -187,7 +153,7 @@ producer·새 자막 편집 매핑과 destination frame-map 발행은 구현 및
 
 ---
 
-## 3. 변경 허용 소유자
+## 2. 변경 허용 소유자
 
 (기존 승인 목록 유지 — 아래는 자주 쓰는 핵심만 요약)
 

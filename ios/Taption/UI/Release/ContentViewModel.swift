@@ -2545,6 +2545,22 @@ final class ContentViewModel: ObservableObject {
         }
         if let selectedPhotoLibraryVideoIdentifier {
             let displayName = subtitleVideoExportSourceDisplayName ?? "Photos Video"
+            if audioEnhancementSessionOwner.featureCoordinator.state.isEnabled,
+               let originalAsset = audioEnhancementSessionOwner.originalAsset,
+               let sourceURL = audioEnhancementSessionOwner.sourceMediaURL {
+                let playbackAsset = audioEnhancementPlaybackAsset(
+                    for: sourceURL,
+                    fallbackAsset: originalAsset
+                )
+                return .runtimeAsset(
+                    BurnedSubtitleVideoExportRuntimeAsset(
+                        sourceID: "audio_enhancement:photos:\(selectedPhotoLibraryVideoIdentifier)",
+                        displayName: displayName,
+                        asset: playbackAsset,
+                        qualitySourceAssets: [originalAsset]
+                    )
+                )
+            }
             return .photoLibrary(
                 localIdentifier: selectedPhotoLibraryVideoIdentifier,
                 displayName: displayName

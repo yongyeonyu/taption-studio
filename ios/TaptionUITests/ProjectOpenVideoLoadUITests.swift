@@ -1074,6 +1074,249 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
         attachLifecycle(stage: "photos_browser_project_opened", app: app)
     }
 
+    @MainActor
+    func testPhotosProjectCanApplyVoiceFilter() throws {
+        let app = launchProjectFixture(disablePlayer: true)
+        let editorReady = app.descendants(matching: .any)["panel.global_canvas"].firstMatch
+        XCTAssertTrue(editorReady.waitForExistence(timeout: 30), "Editor did not load before Photos import")
+        let openPhotos = app.descendants(matching: .any)["button.openVideo"].firstMatch
+        XCTAssertTrue(openPhotos.waitForExistence(timeout: 10), "Open Video button is missing")
+        openPhotos.tap()
+
+        let pickerCancel = app.buttons.matching(
+            NSPredicate(format: "label == %@ OR label == %@", "Cancel", "취소")
+        ).firstMatch
+        XCTAssertTrue(pickerCancel.waitForExistence(timeout: 15), "Photos picker did not present")
+        let firstVideo = app.images["PXGGridLayout-Info"].firstMatch
+        XCTAssertTrue(firstVideo.waitForExistence(timeout: 15), "Photos picker has no selectable video")
+        firstVideo.tap()
+
+        let doneButton = app.buttons.matching(
+            NSPredicate(format: "label == %@ OR label == %@", "Done", "완료")
+        ).firstMatch
+        if doneButton.waitForExistence(timeout: 3) {
+            XCTAssertTrue(doneButton.isEnabled, "Photos picker Done button stayed disabled")
+            doneButton.tap()
+        }
+        XCTAssertTrue(pickerCancel.waitForNonExistence(timeout: 30), "Photos picker did not dismiss")
+        XCTAssertTrue(editorReady.waitForExistence(timeout: 30), "Photos video did not return to the editor")
+        let frameLabel = resolveVideoFrameLabel(in: app)
+        XCTAssertNotNil(
+            waitForPositiveTotalFrames(frameLabel, timeout: 30),
+            "Photos video did not publish a positive frame count"
+        )
+
+        let menu = app.buttons["button.stt_recognition"].firstMatch
+        XCTAssertTrue(menu.waitForExistence(timeout: 10), "Auto Caption menu is missing")
+        tapElementCenter(menu, in: app)
+
+        let popup = app.descendants(matching: .any)["popup.waveform_vad_run"].firstMatch
+        XCTAssertTrue(popup.waitForExistence(timeout: 10), "Auto Caption popup did not open")
+        let scroll = popup.scrollViews.firstMatch
+        XCTAssertTrue(scroll.waitForExistence(timeout: 5), "Auto Caption scroll view is missing")
+        let vad = app.buttons["button.video_analysis.tab.vad"].firstMatch
+        XCTAssertTrue(vad.waitForExistence(timeout: 5), "VAD tab is missing")
+        vad.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+
+        let engine = app.descendants(matching: .any)[
+            "toggle.audio_enhancement.webrtc-audio-processing"
+        ].firstMatch
+        for _ in 0..<20 where !scroll.frame.insetBy(dx: 2, dy: 2).contains(engine.frame) {
+            scroll.swipeUp()
+        }
+        XCTAssertTrue(engine.waitForExistence(timeout: 5), "Voice filter engine toggle is missing")
+        if (engine.value as? String)?.lowercased() != "on" {
+            tapElementCenter(engine, in: app)
+        }
+
+        let applyFilter = app.descendants(matching: .any)[
+            "toggle.audio_enhancement.apply_filter"
+        ].firstMatch
+        for _ in 0..<20 where !scroll.frame.insetBy(dx: 2, dy: 2).contains(applyFilter.frame) {
+            scroll.swipeUp()
+        }
+        XCTAssertTrue(applyFilter.waitForExistence(timeout: 5), "Apply voice filter toggle is missing")
+        if (applyFilter.value as? String)?.lowercased() == "on" {
+            tapElementCenter(applyFilter, in: app)
+        }
+        XCTAssertTrue(applyFilter.isEnabled, "Photos video did not enable voice filtering")
+        applyFilter.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+
+        let progress = app.descendants(matching: .any)["progress.audio_enhancement"].firstMatch
+        let deadline = Date().addingTimeInterval(30)
+        while Date() < deadline,
+              !progress.exists,
+              (applyFilter.value as? String)?.lowercased() != "on" {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        XCTAssertTrue(
+            progress.exists || (applyFilter.value as? String)?.lowercased() == "on",
+            "Photos video did not start the filtered-audio derivative"
+        )
+        XCTAssertFalse(
+            app.debugDescription.contains("Open a local video before running Noise Filter."),
+            "Photos video was rejected by the former local-file-only guard"
+        )
+        attach(XCUIScreen.main.screenshot(), named: "photos-project-voice-filter-started")
+        let hierarchy = XCTAttachment(string: app.debugDescription)
+        hierarchy.name = "photos-project-voice-filter-accessibility"
+        hierarchy.lifetime = .keepAlways
+        add(hierarchy)
+        let cancel = app.buttons["button.audio_enhancement.cancel"].firstMatch
+        if cancel.exists {
+            cancel.tap()
+        }
+    }
+
+    @MainActor
+    func testCombinedCutAnalysisKeepsPlaybackAdvancing() throws {
+        let app = launchProjectFixture()
+        app.setValue(false, forKey: "idleAnimationWaitEnabled")
+        let editorReady = app.descendants(matching: .any)["panel.global_canvas"].firstMatch
+        XCTAssertTrue(editorReady.waitForExistence(timeout: 30), "Editor did not load")
+
+        let frameLabel = resolveVideoFrameLabel(in: app)
+        XCTAssertNotNil(
+            waitForPositiveTotalFrames(frameLabel, timeout: 20),
+            "Video did not publish a positive frame count"
+        )
+
+        let menu = app.buttons["button.stt_recognition"].firstMatch
+        XCTAssertTrue(menu.waitForExistence(timeout: 10), "Auto Caption menu is missing")
+        menu.tap()
+        let popup = app.descendants(matching: .any)["popup.waveform_vad_run"].firstMatch
+        XCTAssertTrue(popup.waitForExistence(timeout: 10), "Auto Caption popup did not open")
+
+        func setGate(tabID: String, toggleID: String, enabled: Bool) {
+            let tab = app.buttons[tabID].firstMatch
+            XCTAssertTrue(tab.waitForExistence(timeout: 5), "Missing tab \(tabID)")
+            tapElementCenter(tab, in: app)
+            let toggle = app.buttons[toggleID].firstMatch
+            XCTAssertTrue(toggle.waitForExistence(timeout: 5), "Missing gate \(toggleID)")
+            if ((toggle.value as? String)?.lowercased() == "on") != enabled {
+                tapElementCenter(toggle, in: app)
+            }
+            XCTAssertEqual(
+                (toggle.value as? String)?.lowercased(),
+                enabled ? "on" : "off",
+                "Gate did not reach the requested state: \(toggleID)"
+            )
+        }
+
+        setGate(
+            tabID: "button.video_analysis.tab.auto_caption",
+            toggleID: "toggle.auto_caption_menu.auto_caption",
+            enabled: false
+        )
+        setGate(
+            tabID: "button.video_analysis.tab.vad",
+            toggleID: "toggle.auto_caption_menu.vad",
+            enabled: false
+        )
+        setGate(
+            tabID: "button.video_analysis.tab.speaker",
+            toggleID: "toggle.auto_caption_menu.speaker_recognition",
+            enabled: false
+        )
+        setGate(
+            tabID: "button.video_analysis.tab.cut",
+            toggleID: "toggle.auto_caption_menu.cut_analysis",
+            enabled: true
+        )
+
+        let precisionIncrease = app.buttons["button.clip_analysis.precision.increase"].firstMatch
+        XCTAssertTrue(precisionIncrease.waitForExistence(timeout: 5), "Cut precision control is missing")
+        for _ in 0..<20 where precisionIncrease.isEnabled {
+            tapElementCenter(precisionIncrease, in: app)
+        }
+
+        let runPlan = app.descendants(matching: .any)["text.auto_caption_menu.run_plan"].firstMatch
+        XCTAssertTrue(runPlan.waitForExistence(timeout: 5), "Combined run plan is missing")
+        XCTAssertTrue(
+            runPlan.label.contains("Cut Analysis"),
+            "Combined run plan did not include Cut Analysis: \(runPlan.label)"
+        )
+        attach(XCUIScreen.main.screenshot(), named: "combined-cut-analysis-plan")
+
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.08)).tap()
+        XCTAssertFalse(popup.waitForExistence(timeout: 3), "Auto Caption popup did not dismiss")
+
+        let playButton = app.buttons["button.video.playPause"].firstMatch
+        XCTAssertTrue(playButton.waitForExistence(timeout: 5), "Play button is missing")
+        tapElementCenter(playButton, in: app)
+        let playbackDeadline = Date().addingTimeInterval(3)
+        while Date() < playbackDeadline, playButton.label != "Pause" {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+        XCTAssertEqual(playButton.label, "Pause", "Playback did not start")
+
+        tapElementCenter(menu, in: app)
+        XCTAssertTrue(popup.waitForExistence(timeout: 5), "Auto Caption popup did not reopen")
+        XCTAssertEqual(playButton.label, "Pause", "Opening Auto Caption stopped playback")
+        let start = app.buttons["button.auto_caption_menu.start"].firstMatch
+        XCTAssertTrue(start.waitForExistence(timeout: 5), "Combined Start button is missing")
+        XCTAssertTrue(start.isEnabled, "Combined Start button is disabled")
+        let frameBeforeRun = parseCurrentFrame(frameLabel.label) ?? 0
+        tapElementCenter(start, in: app)
+        RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        XCTAssertFalse(popup.exists, "Combined run did not start")
+
+        var frames: [Int] = []
+        var playbackLabels: [String] = []
+        var stagnantSamples = 0
+        var maximumStagnantSamples = 0
+        for _ in 0..<8 {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+            if let frame = parseCurrentFrame(frameLabel.label) {
+                if frame == frames.last {
+                    stagnantSamples += 1
+                    maximumStagnantSamples = max(maximumStagnantSamples, stagnantSamples)
+                } else {
+                    stagnantSamples = 0
+                }
+                frames.append(frame)
+            }
+            playbackLabels.append(playButton.label)
+        }
+
+        let summary = XCTAttachment(
+            string: [
+                "run_plan=Cut Analysis",
+                "frame_before_run=\(frameBeforeRun)",
+                "frames=\(frames.map(String.init).joined(separator: ","))",
+                "maximum_stagnant_samples=\(maximumStagnantSamples)",
+                "playback_labels=\(playbackLabels.joined(separator: ","))"
+            ].joined(separator: "\n")
+        )
+        summary.name = "combined-cut-analysis-playback-series"
+        summary.lifetime = .keepAlways
+        add(summary)
+        attach(XCUIScreen.main.screenshot(), named: "combined-cut-analysis-playback-continuing")
+
+        XCTAssertTrue(
+            playbackLabels.allSatisfy { $0 == "Pause" },
+            "Playback left the playing state during Cut Analysis: \(playbackLabels)"
+        )
+        XCTAssertGreaterThanOrEqual(frames.count, 7, "Too few frame samples: \(frames)")
+        XCTAssertGreaterThan(
+            frames.last ?? frameBeforeRun,
+            frameBeforeRun,
+            "Playback stopped advancing during the combined Cut Analysis run: \(frames)"
+        )
+        XCTAssertLessThanOrEqual(
+            maximumStagnantSamples,
+            5,
+            "Playback stalled for more than one second during Cut Analysis: \(frames)"
+        )
+        tapElementCenter(menu, in: app)
+        if popup.waitForExistence(timeout: 3) {
+            let stop = app.buttons["button.auto_caption_menu.stop"].firstMatch
+            if stop.isEnabled {
+                tapElementCenter(stop, in: app)
+            }
+        }
+    }
+
     // MARK: - Owner V1: project card rename / duplicate / delete (data integrity)
 
     /// Renames the seeded managed project via the card context menu, verifies the
@@ -1462,9 +1705,12 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
         return nil
     }
 
-    private func launchProjectFixture() -> XCUIApplication {
+    private func launchProjectFixture(disablePlayer: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["AISS_PRELOAD_LOCAL_FIXTURE"] = "1"
+        if disablePlayer {
+            app.launchEnvironment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] = "1"
+        }
         app.launchEnvironment["AISS_MAX_PRELOAD_SEGMENTS"] = "40"
         app.launchEnvironment["AISS_PRELOAD_BUNDLED_SAMPLE"] = "1"
         app.launchEnvironment["AISS_PRELOAD_VIDEO_PATH"] = localVideoPath
@@ -1518,6 +1764,15 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
             RunLoop.current.run(until: Date().addingTimeInterval(0.1))
         }
         return (label.exists ? parseTotalFrames(label.label) : nil).flatMap { $0 > 0 ? $0 : nil }
+    }
+
+    private func tapElementCenter(_ element: XCUIElement, in app: XCUIApplication) {
+        let frame = element.frame
+        let appFrame = app.frame
+        app.coordinate(withNormalizedOffset: CGVector(
+            dx: frame.midX / appFrame.width,
+            dy: frame.midY / appFrame.height
+        )).tap()
     }
 
     /// Bounded budget for "the project frame state has published".

@@ -266,6 +266,7 @@ extension ContentViewModel {
                         statusMessage: AppUIStrings.photoVideoLoadedMessage(video.displayName)
                     )
                 )
+                self.audioEnhancementSessionOwner.originalAsset = video.asset
             }
 
             self.mediaOpenPreparationTask?.cancel()

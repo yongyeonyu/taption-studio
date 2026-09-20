@@ -1,3 +1,16 @@
+# ALL921A001 · AEF921C001 · PLY921A001 — 후보 236 검증 (2026-09-21)
+
+- Xcode 27.0 (`27A266a`)에서 `SWIFT_VERSION=5`, `Lifetimes`, bare-slash regex, 플러그인 sandbox 우회 옵션으로 `00.02.32 (236)` 앱과 테스트 번들을 컴파일·서명했다. 패키지 소스와 `Package.resolved`는 수정하지 않았다.
+- Python 전체 검증은 1,306개 통과, 3개 스킵, 실패 0이다(`ios/Reports/ALL921A001-python-tests.log`). 음성 필터 저장·복사 집중 테스트 24/24와 후보 236의 관련 오디오/프로젝트 회귀군도 통과했다.
+- 실기기 iPad의 광범위 `ContentViewModel` 회귀는 657개 중 651개가 통과했다. 실패 표면 5개는 실기기에서 호스트 소스 경로를 읽는 정적 테스트 3개와 전체군 공유 상태 영향을 받은 2개였고, 동일 5개를 시뮬레이터에서 격리 재실행해 5/5 통과했다(`ALL921A001-focused-236-ipad-r2.xcresult`, `ALL921A001-content-focused-236-simulator.xcresult`).
+- iPad Photos 선택기에서 실제 영상을 열고 `음성 필터 적용`을 켰으며, 로컬 파일 전용 오류 없이 오디오 추출·필터 파생본 생성이 시작됐다. 자동 자막 결합 컷 분석 중 프레임은 `89,131,143,155,166,176,188,198`로 증가했고 재생 상태가 유지됐다(`ALL921A001-ui-236-ipad.xcresult`).
+- VAD 패널의 WebRTC APM·Taption Clear Voice 독립 토글, 비활성 슬라이더, 1–10 양끝 제어는 테스트 좌표 결함 수정 후 iPad 1/1 통과했다(`ALL921A001-noise-controls-236-ipad.xcresult`).
+- iPad `00008112-000964980E45401E`와 iPhone 14 Pro `00008120-00092C3E14F0201E`에 `com.taption.studio` `00.02.32 (236)`을 설치·실행했다(`ALL921A001-install-236-*.log`, `ALL921A001-launch-236-*.log`). iPhone UI 테스트는 앱 실행 전 Automation mode 활성화 타임아웃으로 차단되어 제품 실패로 분류하지 않는다.
+- 후보 236의 번인·A/V 집중군은 31/31 통과했고, 이전 간헐 MOV fixture는 연속 3회 추가 실행도 3/3 통과했다(`ALL921A001-bgr-avs-236-ipad.xcresult`, `ALL921A001-mov-reliability-236-ipad.xcresult`).
+- 남은 물리 게이트: 긴 Photos 영상의 필터 완료·재열기·STT·번인 결과 청취와 원본 PhotoKit 불변, iPhone의 UI Automation 활성화 후 동일 제어, 대표님 실제 133클립/44.1kHz 프로젝트, WebM/AV1·백그라운드·잠금·thermal·VoiceOver·직접 터치 관찰. 해당 입력이나 관찰 없이 PASS 처리하지 않는다.
+
+---
+
 # TFL920A001 — TestFlight 233 배포·iPad 설치 출처 확인 (2026-09-20)
 
 - `main` 문서 커밋 `4ec8b93dc`에서 archive/export한 `00.02.30 (233)` IPA SHA-256은 `d004c2c90c7cf2ff21d678332a20585cfc5074148d198213ee812f37b8793d21`이다. Archive: `ios/Reports/REL920D001/Taption-00.02.30-233-TestFlight-4ec8b93dc-provisioned.xcarchive`; IPA: `ios/Reports/REL920D001/TestFlightExport-00.02.30-233-4ec8b93dc/Taption.ipa`.
@@ -8,18 +21,18 @@
 
 ---
 
-# AVS920D001 — 자막 번인 A/V 싱크 잔여 검증 (2026-09-20)
+# AVS920D001 — 자막 번인 A/V 싱크 잔여 검증
 
-- 분석에서 59.94fps 원본의 삭제 편집 후 약 978ppm 누적 음성 지연이 재현됐다. near-unit varispeed 경로는 합성 기준 안으로 개선됐으나 디코더 내부 원인은 확정되지 않았다.
+- 후보 236의 합성 콘텐츠 싱크 selector 5/5가 iPad에서 통과했다(`ios/Reports/ALL921A001-bgr-avs-236-ipad.xcresult`).
 - 미완료: 44.1kHz video Reader 타임아웃 재현·분류, 실제 133클립 프로젝트 전체 출력, 삭제 연결 지점과 종료의 음성·영상 콘텐츠 비교, Photos/Files/QuickTime 재생 및 자막 스타일 시각 확인.
-- 종료 길이·PTS 일치만으로 콘텐츠 싱크 PASS를 판정하지 않는다. 증거는 `ios/Reports/AVS920D001/` 및 `ios/Reports/REL920D001/`에 있다.
+- 종료 길이·PTS 일치만으로 콘텐츠 싱크 PASS를 판정하지 않는다. 기존 증거는 `ios/Reports/AVS920D001/` 및 `ios/Reports/REL920D001/`에 있다.
 
 ---
 
 # BGR920A001 — 자막 번인 백그라운드 렌더링·중단 복구 잔여 검증
 
-- 후보 233 focused XCTest는 31 실행 / 30 통과 / 1 실패 / 0 건너뜀이다. MOV 실패는 fixture 생성 중 `AVAssetWriter.append`의 `AVFoundationErrorDomain -11819`; 단독 selector 재실행은 통과했지만 간헐 실패를 닫지 않는다.
-- WebM/AV1은 첫 `[0,300)` 구간에서 진척 없이 멈춰 중단한 상태다.
+- 후보 236 focused 회귀는 31/31 통과했고, MOV fixture는 연속 추가 실행 3/3도 통과해 이전 `AVFoundationErrorDomain -11819`가 현재 후보에서 재현되지 않았다(`ALL921A001-bgr-avs-236-ipad.xcresult`, `ALL921A001-mov-reliability-236-ipad.xcresult`).
+- WebM/AV1은 기존 후보에서 첫 `[0,300)` 구간에 진척 없이 멈춘 상태였으며 후보 236 제품 실행 재현은 남아 있다.
 - 미완료: 제품 서명 백그라운드 GPU·잠금·사용자 일시정지·시스템 만료·강제종료/재실행·GPU 미지원 분기, 다중 창 프로젝트 잠금, 재개 MP4/MOV/WebM 콘텐츠, 폰트·아바타 스타일, Photos 저장·중복 방지·재생.
 - 실기기 결과는 XCTest·TestFlight 처리 상태와 분리한다. 상세 실패 증거는 `ios/Reports/REL920D001/` 및 `ios/Reports/BGR920A001/`에 보존한다.
 

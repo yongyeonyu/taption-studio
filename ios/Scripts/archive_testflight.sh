@@ -11,13 +11,13 @@ mkdir -p "$(dirname "$ARCHIVE_PATH")" "$LOG_DIR"
 # shellcheck disable=SC1091
 source "$ROOT_DIR/Scripts/lib/xcode_logging.sh"
 
-# Swift macro plug-ins cannot start their sandbox on this machine, so without
-# these flags the archive dies at "Validate plug-in ... in package mlx-swift"
-# (the same failure a local build hits, see the xcode-macro-plugin-recovery
-# skill). Set TAPTION_ARCHIVE_SWIFT_FLAGS= (empty) to opt out on a machine that
-# does not need the workaround, and DERIVED_DATA_PATH to reuse a build cache.
-DEFAULT_SWIFT_FLAGS='$(inherited) -Xfrontend -disable-sandbox -plugin-path /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins'
+# Xcode 27 selects Swift 6 package manifests while the current dependency graph
+# still contains Swift 6.2 lifetime-gated source. Keep the app in Swift 5 mode,
+# enable the lifetime feature explicitly and bypass the plug-in sandbox response
+# failure. Callers can override either setting for another toolchain.
+DEFAULT_SWIFT_FLAGS='$(inherited) -Xfrontend -disable-sandbox -Xfrontend -enable-experimental-feature -Xfrontend Lifetimes -enable-bare-slash-regex'
 SWIFT_FLAGS="${TAPTION_ARCHIVE_SWIFT_FLAGS-$DEFAULT_SWIFT_FLAGS}"
+SWIFT_LANGUAGE_VERSION="${TAPTION_ARCHIVE_SWIFT_VERSION:-5}"
 
 COMMAND=(xcodebuild
   -project "$ROOT_DIR/taption.xcodeproj" \
@@ -27,6 +27,7 @@ COMMAND=(xcodebuild
   -archivePath "$ARCHIVE_PATH" \
   -skipPackagePluginValidation \
   -skipMacroValidation \
+  SWIFT_VERSION="$SWIFT_LANGUAGE_VERSION" \
   OTHER_SWIFT_FLAGS="$SWIFT_FLAGS")
 
 if [[ -n "${DERIVED_DATA_PATH:-}" ]]; then

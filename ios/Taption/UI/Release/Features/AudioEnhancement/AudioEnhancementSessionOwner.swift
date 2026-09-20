@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 
 /// Owns the mutable runtime lifecycle for one audio-enhancement feature
@@ -14,6 +15,9 @@ final class AudioEnhancementSessionOwner {
     var previewTask: Task<Void, Never>?
     var vadStartTask: Task<Void, Never>?
     var sourceIdentity: AudioEnhancementAssetStore.SourceIdentity?
+    var sourceMediaURL: URL?
+    var originalAsset: AVAsset?
+    var photoLibrarySourceAudioURL: URL?
 
     init(
         featureCoordinator: AudioEnhancementFeatureCoordinator? = nil,

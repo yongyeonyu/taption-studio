@@ -104,6 +104,42 @@ struct AudioEnhancementAssetStoreTests {
         #expect(selectedURL == payloadURL(for: installed, fixture: fixture))
     }
 
+    @Test func photoLibrarySourcePersistsAndCopiesWithItsDerivative() throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.rootURL) }
+        _ = try install(fixture.derivative, fixture: fixture)
+
+        let persistedSource = try Store.persistPhotoLibrarySource(
+            from: fixture.sourceURL,
+            projectURL: fixture.projectURL
+        )
+        #expect(try Data(contentsOf: persistedSource) == fixture.sourceData)
+        guard case .restored = Store.restoreMatchingSource(
+            projectURL: fixture.projectURL,
+            sourceMediaURL: persistedSource
+        ) else {
+            Issue.record("Persisted Photos audio source did not restore its derivative")
+            return
+        }
+
+        let copiedProjectURL = fixture.rootURL.appendingPathComponent("Copy.fcpxml")
+        #expect(Store.copyToProject(
+            from: fixture.projectURL,
+            to: copiedProjectURL,
+            source: fixture.sourceIdentity,
+            sourceMediaURL: persistedSource
+        ))
+        let copiedSource = Store.photoLibrarySourceURL(projectURL: copiedProjectURL)
+        #expect(try Data(contentsOf: copiedSource) == fixture.sourceData)
+        guard case .restored = Store.restoreMatchingSource(
+            projectURL: copiedProjectURL,
+            sourceMediaURL: copiedSource
+        ) else {
+            Issue.record("Save As copy did not preserve the Photos audio route")
+            return
+        }
+    }
+
     @Test func bypassKeepsDerivativeAndCanBeReactivated() throws {
         let fixture = try makeFixture()
         defer { try? FileManager.default.removeItem(at: fixture.rootURL) }
@@ -149,7 +185,7 @@ struct AudioEnhancementAssetStoreTests {
         defer { try? FileManager.default.removeItem(at: fixture.rootURL) }
         let first = try install(fixture.derivative, fixture: fixture)
         let firstURL = payloadURL(for: first, fixture: fixture)
-        let replacementSettings = AudioEnhancementSettings(suppressionLevel: 0)
+        let replacementSettings = AudioEnhancementSettings(suppressionLevel: 1)
         let replacement = try renderDerivative(
             fixture: fixture,
             settings: replacementSettings,
@@ -183,7 +219,7 @@ struct AudioEnhancementAssetStoreTests {
         let first = try install(fixture.derivative, fixture: fixture)
         let replacement = try renderDerivative(
             fixture: fixture,
-            settings: AudioEnhancementSettings(suppressionLevel: 0),
+            settings: AudioEnhancementSettings(suppressionLevel: 1),
             filename: "rejected.m4a"
         )
         let manifestURL = Store.manifestURL(
@@ -219,7 +255,7 @@ struct AudioEnhancementAssetStoreTests {
         let staleRun = coordinator.begin()
         let staleDerivative = try AudioEnhancementALACDerivativeStore().render(
             source: fixture.sourceSnapshot,
-            settings: AudioEnhancementSettings(suppressionLevel: 0),
+            settings: AudioEnhancementSettings(suppressionLevel: 1),
             destinationURL: fixture.rootURL.appendingPathComponent("stale.m4a"),
             run: staleRun
         )
