@@ -16,7 +16,7 @@
 - 신규 XCTest: 실제 prepareAndRender 출력의 프레임 번호/PCM 이벤트 검사(별도 composition 진단은 Reports에 보존), 133클립 매핑, duration 보정. iPad 전체 회귀와 실제 프로젝트 전체 출력·사진 앱 관찰은 미완료.
 - 실제 133클립 프로젝트 229 전체 내보내기: 1 실행/1 통과/0 실패/0 건너뜀, 965.244초. Photos 새 자산 생성·fetch 확인. 8개 음성 구간은 -1.0~+0.125ms, 변화폭 1.125ms. 영상 5구간은 명확히 기대 프레임과 일치하고 3구간은 정적/검은 화면으로 판별력이 부족하다. 원본 프로젝트 133클립 저장 기록은 출력 후에도 동일하다. 사진 앱 재생 관찰은 미완료.
 - 231(00.02.28) 설치 readback 완료. 29.97fps·무자막 개별 묶음은 2/2 통과했지만, 전체 행렬의 44.1kHz 입력은 video Reader 2104프레임에서 타임아웃. 버퍼 복사는 정지를 제거하지 못했다. 전체 동일 xcresult 집계는 **13 실행/12 통과/1 실패/0 건너뜀**이다. 장시간·60fps·29.97fps·자막 유무·무음 및 검출력/매핑은 통과했다.
-- 2026-09-20 후속 후보의 AVS 콘텐츠 싱크 selector 5개가 BGR 집중 실기기 실행에 포함되어 **5/5 통과**했다. 동일 결과 번들 `ios/Reports/REL920D001/ipad-focused-no-webm.xcresult`; 이전 전체 44.1kHz Reader 타임아웃을 해소한 증거는 아니다.
+- 2026-09-20 후보 233 전체 집중 XCTest에서 AVS 콘텐츠 싱크 selector **5/5 통과**(`ios/Reports/REL920D001/ipad-candidate-233-focused-tests.xcresult`). 이전 전체 44.1kHz Reader 타임아웃을 해소한 증거는 아니다.
 - 자막 스타일 불일치 원인: 이전 229 Photos 출력용 테스트가 실사용 경로의 `presentationReferenceWidth`를 생략해 3840px 기본 기준으로 렌더링했다. 보완한 테스트는 iPad 미리보기 폭 1366px을 전달한다. 스타일 미리보기 XCTResult `device-real-project-style-preview.xcresult`: 1 실행/1 통과/0 실패/0 건너뜀, 실제 프로젝트 클립 1개와 자막 4개, Photos 자산 `5594C451-BAB8-414C-B0C6-93ED268DA410/L0/001` 생성·fetch 확인. Photos 화면에서의 시각 비교와 전체 길이 재출력은 미완료.
 - 증거: `ios/Reports/AVS920D001/`, 특히 `real-media/full-pcm-content-correlation.json` 및 `native-audio/`. Photos 외 재생기 관찰은 미확인이다.
 
@@ -25,11 +25,12 @@
 # BGR920A001 — 자막 번인 백그라운드 렌더링·중단 복구
 
 - **현재 상태:** 전역 job store/coordinator, 프로젝트 잠금, 진행 UI, 합리수 프레임 구간 저장·재개, 연속 AAC/Opus 처리와 MP4/MOV/WebM 조립 경로를 구현했다. 이번 후보는 frame-count validation 전에 timing trace를 저장하고, 출력 프레임 개수 불일치 시 job/range/기대·실제 개수/Reader 상태를 로그에 남긴다.
-- **후속 소스 검증:** iPad Pro 12.9-inch 6세대/iOS 27.0에서 focused XCTest **30 실행 / 30 통과 / 0 실패 / 0 건너뜀**(JobStore·Coordinator, MP4·MOV 재개, AVS content-sync selector 5개). `ios/Reports/REL920D001/ipad-focused-no-webm.xcresult`. 독립 59.94fps MP4 fixture는 **1/1 통과**; 재디코드 영상 번호 0...719와 48 kHz 오디오 펄스 12개를 확인했다. `ios/Reports/REL920D001/ipad-mp4-59_94-correct-fixture.xcresult`.
-- **미통과 형식:** WebM/AV1 재개 실행은 첫 `[0,300)` 구간에서 `renderingVideo`, 진척 0, 완료 구간 없음으로 3.5분 넘게 멈춰 중단했다. XCTest PASS가 아니다. 기기 job 상태는 `ios/Reports/REL920D001/ipad-webm-av1-job.json`, 실행 로그는 `ios/Reports/REL920D001/ipad-webm-av1-rerun.log`.
-- **후보 설치:** 현재 설치는 `00.02.29 (232)`이며 진단 소스 스냅샷 결과를 담은 `00.02.30 (233)`은 푸시·iPad 설치/readback 전이다. 233 후보 결과는 설치 후 이 항목에 추가한다.
-- **검증 조건:** XCTest는 제품 provisioning profile에 없는 Background GPU/iCloud entitlement를 뺀 임시 테스트 entitlement로 서명했다. iPad 전경 하드웨어 인코딩·재개만 증명하며 GPU 백그라운드 실행은 증명하지 않는다.
-- **남은 검증:** WebM/AV1 진행 정지 원인, 제품 entitlement의 백그라운드 실행, 앱 전환·화면 잠금·강제 종료·재실행, 다른 프로젝트 편집 중 잠금, 실제 폰트/아바타 자막 스타일, 사진 앱의 저장·시각 스타일·재생 확인.
+- **후보 컷 전 focused 결과:** 동일 수정 소스 스냅샷에서 **30 실행 / 30 통과 / 0 실패 / 0 건너뜀**(JobStore·Coordinator, MP4·MOV 재개, AVS selector 5개). `ios/Reports/REL920D001/ipad-focused-no-webm.xcresult`; 이후 후보 233의 MOV fixture 오류는 별도 결과로 보존한다.
+- **후보 233 설치:** main source commit `94c3ea544e77f1fc8ecc0b107fb75ae7ecd0d9df`를 포함하는 developer build `00.02.30 (233)`을 iPad Pro 12.9-inch 6세대/iOS 27.0에 설치했고 `devicectl` 버전·빌드 readback 및 `TaptionBuildProvenance.commit_sha` 일치를 확인했다. TestFlight 설치는 아니다. 설치·버전·SHA readback 로그: `ios/Reports/REL920D001/ipad-candidate-233-focused.log`.
+- **후보 233 focused XCTest:** **31 실행 / 30 통과 / 1 실패 / 0 건너뜀**(`ios/Reports/REL920D001/ipad-candidate-233-focused-tests.xcresult`). MOV 테스트 실패는 XCTest 입력 fixture의 `AVAssetWriter.append`에서 발생한 `AVFoundationErrorDomain -11819`다. 다른 30개(버전 checkpoint, JobStore·Coordinator, MP4 runtime, AVS selector 5개 포함)는 통과했다. MOV selector 단독 재실행은 **1/1 통과**(`ipad-candidate-233-mov-repro.xcresult`); 최초 전체 실패는 보존하며 간헐성은 미해결이다.
+- **콘텐츠 기준 fixture:** 독립 59.94fps MP4 resume 테스트는 **1/1 통과**; 재디코드 영상 번호 0...719와 48 kHz 펄스 12개를 확인했다. `ios/Reports/REL920D001/ipad-mp4-59_94-correct-fixture.xcresult`.
+- **WebM/AV1:** 재개 실행은 첫 `[0,300)` 구간 `renderingVideo`, 진척 0, 완료 구간 없음으로 3.5분 넘게 멈춰 중단했다. PASS가 아니다. 기기 job 상태 `ios/Reports/REL920D001/ipad-webm-av1-job.json`, 실행 로그 `ipad-webm-av1-rerun.log`.
+- **검증 조건·남은 검증:** XCTest는 제품 provisioning profile에 없는 Background GPU/iCloud entitlement를 뺀 임시 테스트 entitlement로 서명했다. 전경 하드웨어 렌더링만 증명하며 GPU 백그라운드 실행은 증명하지 않는다. MOV fixture의 간헐 `-11819`, WebM/AV1 진행 정지, 제품 entitlement 백그라운드·잠금·강제종료·재실행, 프로젝트 잠금, 폰트/아바타 스타일, Photos 저장·스타일·재생 확인은 미완료다.
 - **실기기 필수:** 제품 entitlement가 포함된 서명으로 iPad/iPhone의 앱 전환·잠금·재실행 및 GPU 지원/미지원 분기를 확인한다. 다른 프로젝트 편집 중 출력 프로젝트 잠금도 확인하고, MP4·MOV·WebM을 재디코딩해 콘텐츠와 Photos 결과를 확인한다. 기기·OS·앱 SHA별로 분리 기록한다.
 - **증거 위치:** `ios/Reports/BGR920A001/`. XCTest는 전경 기기 렌더링의 증거이며 실제 백그라운드 실행과 같지 않다. AVS920D001 Reader 정지는 별도 회귀 항목으로 남긴다.
 
