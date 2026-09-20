@@ -171,15 +171,20 @@ enum BackgroundBurnedExportRuntime {
                 try? FileManager.default.removeItem(at: renderedURL.appendingPathExtension("timing.json"))
             }
             try Task.checkCancellation()
-            if snapshot.outputFormat != .webmAV1 {
-                try await validateRenderedVideoFrameCount(at: renderedURL, expectedCount: range.frameCount)
-            }
             if !renderedPlan.timingTraceJSON.isEmpty,
                let diagnosticsData = renderedPlan.timingTraceJSON.data(using: .utf8) {
                 _ = try? await store.writeDiagnostics(
                     diagnosticsData,
                     jobID: snapshot.jobID,
                     filename: "render-\(range.startFrame)-\(job.executionGeneration.uuidString).json"
+                )
+            }
+            if snapshot.outputFormat != .webmAV1 {
+                try await validateRenderedVideoFrameCount(
+                    at: renderedURL,
+                    expectedCount: range.frameCount,
+                    jobID: snapshot.jobID,
+                    frameRange: range
                 )
             }
             let pendingURL = directory
@@ -390,7 +395,11 @@ enum BackgroundBurnedExportRuntime {
                 outputURL: pendingOutputURL,
                 reportProgress: assemblyProgress
             )
-            try await validateRenderedVideoFrameCount(at: pendingOutputURL, expectedCount: snapshot.totalFrameCount)
+            try await validateRenderedVideoFrameCount(
+                at: pendingOutputURL,
+                expectedCount: snapshot.totalFrameCount,
+                jobID: snapshot.jobID
+            )
         }
         try Task.checkCancellation()
         let committedOutput = try await store.commitArtifact(
@@ -523,7 +532,9 @@ enum BackgroundBurnedExportRuntime {
 
     private nonisolated static func validateRenderedVideoFrameCount(
         at url: URL,
-        expectedCount: Int
+        expectedCount: Int,
+        jobID: UUID,
+        frameRange: BackgroundBurnedExportFrameRange? = nil
     ) async throws {
         let asset = AVURLAsset(url: url)
         let tracks = try await asset.load(.tracks)
@@ -544,13 +555,46 @@ enum BackgroundBurnedExportRuntime {
         while let sample = output.copyNextSampleBuffer() {
             frameCount += CMSampleBufferGetNumSamples(sample)
             if frameCount > expectedCount {
+                logRenderedFrameCountMismatch(
+                    jobID: jobID,
+                    frameRange: frameRange,
+                    expectedCount: expectedCount,
+                    actualCount: frameCount,
+                    readerStatus: reader.status
+                )
                 reader.cancelReading()
                 throw BackgroundBurnedExportRuntimeError.outputValidationFailed
             }
         }
         guard reader.status == .completed, frameCount == expectedCount else {
+            logRenderedFrameCountMismatch(
+                jobID: jobID,
+                frameRange: frameRange,
+                expectedCount: expectedCount,
+                actualCount: frameCount,
+                readerStatus: reader.status
+            )
             throw BackgroundBurnedExportRuntimeError.outputValidationFailed
         }
+    }
+
+    private nonisolated static func logRenderedFrameCountMismatch(
+        jobID: UUID,
+        frameRange: BackgroundBurnedExportFrameRange?,
+        expectedCount: Int,
+        actualCount: Int,
+        readerStatus: AVAssetReader.Status
+    ) {
+        var fields: [String: AutomationLogValue] = [
+            "job_id": .string(jobID.uuidString),
+            "expected_frame_count": .int(expectedCount),
+            "actual_frame_count": .int(actualCount),
+            "reader_status": .int(readerStatus.rawValue)
+        ]
+        if let frameRange {
+            fields["frame_range"] = .string("\(frameRange.startFrame)-\(frameRange.endFrame)")
+        }
+        AutomationLogger.shared.log("background_burned_frame_count_validation_failed", fields: fields)
     }
 
     private nonisolated static func logRenderedOutput(

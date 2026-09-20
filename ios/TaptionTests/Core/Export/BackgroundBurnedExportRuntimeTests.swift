@@ -151,6 +151,41 @@ final class BackgroundBurnedExportRuntimeTests: XCTestCase {
                     .suffix(20)
                 diagnostics.append(contentsOf: recentExportEvents.map(String.init))
             }
+            if let jobDirectory = try? await store.jobDirectoryURL(for: jobID) {
+                let filename = "render-\(resumedJob.completedFrameCount)-"
+                    + "\(resumedJob.executionGeneration.uuidString).json"
+                let traceURL = jobDirectory
+                    .appendingPathComponent("diagnostics", isDirectory: true)
+                    .appendingPathComponent(filename)
+                if let data = try? Data(contentsOf: traceURL),
+                   let trace = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   let counters = trace["counters"] as? [String: [String: Any]] {
+                    let stages = ["reader_video", "encoder_submit", "encoder_output", "writer_video_append"]
+                    for stage in stages {
+                        guard let values = counters[stage] else { continue }
+                        diagnostics.append(
+                            "timing_\(stage)=samples:\(values["samples"] as? Int ?? -1) "
+                                + "firstPTS:\(values["firstPTS"] as? Double ?? -1) "
+                                + "lastPTS:\(values["lastPTS"] as? Double ?? -1) "
+                                + "lastEnd:\(values["lastEnd"] as? Double ?? -1)"
+                        )
+                    }
+                }
+            }
+            let remainingRanges = BackgroundBurnedExportChunkPlanner.ranges(
+                totalFrameCount: frameCount,
+                frameRateNumerator: Int64(frameRateNumerator),
+                frameRateDenominator: Int64(frameRateDenominator)
+            )
+            if let range = remainingRanges.dropFirst(resumedJob.completedChunks.count).first,
+               let probe = try? await probeSourceVideoRange(
+                   at: fixtureURL,
+                   range: range,
+                   frameRateNumerator: frameRateNumerator,
+                   frameRateDenominator: frameRateDenominator
+               ) {
+                diagnostics.append("fixture_source_range_probe=\(probe)")
+            }
             throw NSError(
                 domain: "BGR920A001.BackgroundBurnedExportRuntimeTests",
                 code: 1,
@@ -242,6 +277,7 @@ final class BackgroundBurnedExportRuntimeTests: XCTestCase {
                 ]
             ]
         )
+        input.mediaTimeScale = frameRateNumerator
         input.expectsMediaDataInRealTime = false
         let adaptor = AVAssetWriterInputPixelBufferAdaptor(
             assetWriterInput: input,
@@ -288,12 +324,12 @@ final class BackgroundBurnedExportRuntimeTests: XCTestCase {
                     pixels[offset + 3] = 255
                 }
             }
+            writeFrameMarker(frame, into: pixels, bytesPerRow: bytesPerRow)
             CVPixelBufferUnlockBaseAddress(buffer, [])
             let presentationTime = CMTime(
                 value: CMTimeValue(frame * Int(frameRateDenominator)),
                 timescale: frameRateNumerator
             )
-            writeFrameMarker(frame, into: pixels, bytesPerRow: bytesPerRow)
             guard adaptor.append(buffer, withPresentationTime: presentationTime) else {
                 throw writer.error ?? CocoaError(.fileWriteUnknown)
             }
@@ -380,8 +416,10 @@ final class BackgroundBurnedExportRuntimeTests: XCTestCase {
             writeUInt32(UInt32(payloadSize), at: 40)
             for sample in 0..<sampleCount {
                 let sampleInPulse = sample % sampleRate
+                let pulseStart = sample - sampleInPulse
+                let hasCompletePulse = pulseStart + sampleRate / 10 <= sampleCount
                 let value: Int16
-                if sampleInPulse < sampleRate / 10 {
+                if hasCompletePulse && sampleInPulse < sampleRate / 10 {
                     let phase = 2 * Double.pi * 1_000 * Double(sampleInPulse) / Double(sampleRate)
                     value = Int16(sin(phase) * 12_000)
                 } else {
@@ -439,6 +477,51 @@ final class BackgroundBurnedExportRuntimeTests: XCTestCase {
             throw reader.error ?? BackgroundBurnedExportRuntimeError.outputValidationFailed
         }
         return markers
+    }
+
+    private func probeSourceVideoRange(
+        at url: URL,
+        range: BackgroundBurnedExportFrameRange,
+        frameRateNumerator: Int32,
+        frameRateDenominator: Int32
+    ) async throws -> String {
+        let asset = AVURLAsset(url: url)
+        let tracks = try await asset.loadTracks(withMediaType: .video)
+        let track = try XCTUnwrap(tracks.first)
+        let reader = try AVAssetReader(asset: asset)
+        let output = AVAssetReaderTrackOutput(
+            track: track,
+            outputSettings: [
+                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
+            ]
+        )
+        output.alwaysCopiesSampleData = true
+        guard reader.canAdd(output) else {
+            throw BackgroundBurnedExportRuntimeError.outputValidationFailed
+        }
+        reader.add(output)
+        let start = CMTime(
+            value: CMTimeValue(range.startFrame * Int(frameRateDenominator)),
+            timescale: frameRateNumerator
+        )
+        let end = CMTime(
+            value: CMTimeValue(range.endFrame * Int(frameRateDenominator)),
+            timescale: frameRateNumerator
+        )
+        reader.timeRange = CMTimeRange(start: start, duration: CMTimeSubtract(end, start))
+        guard reader.startReading() else {
+            throw reader.error ?? BackgroundBurnedExportRuntimeError.outputValidationFailed
+        }
+        var timestamps: [String] = []
+        while let sample = output.copyNextSampleBuffer() {
+            let pts = CMSampleBufferGetPresentationTimeStamp(sample)
+            timestamps.append("\(pts.value)/\(pts.timescale)=\(String(format: "%.9f", pts.seconds))")
+        }
+        guard reader.status == .completed else {
+            throw reader.error ?? BackgroundBurnedExportRuntimeError.outputValidationFailed
+        }
+        return "range=\(range.startFrame)-\(range.endFrame) count=\(timestamps.count) "
+            + "first=\(timestamps.prefix(4)) last=\(timestamps.suffix(4))"
     }
 
     private func writeFrameMarker(_ frame: Int, into pixels: UnsafeMutablePointer<UInt8>, bytesPerRow: Int) {

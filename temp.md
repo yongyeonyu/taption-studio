@@ -72,6 +72,12 @@ temp.md(미완료 구현 큐)와 handoff.md(세션 소유권·블로커), test.m
 
 ## 2. 미완료 구현 큐
 
+### `DVC920A001` — main 커밋·푸시 후 iPad 설치 (실행 승인)
+
+- **현황/원인**: 232 이후 진단 로그와 59.94fps 테스트 fixture 수정이 미커밋이고, 큐·검증 기록은 이전 상태다. iPad focused 검사는 통과했으나 WebM/AV1 검사는 첫 구간 `[0,300)`에서 진행 없이 멈춰 완료 증거가 아니다.
+- **해결방안**: 현재 허용 범위만 고정하고 00.02.30 (233) 후보를 만든 뒤 버전 검증, main 커밋·푸시, 정확한 후보의 iPad 설치·버전 readback을 한다. WebM/AV1 정지와 제품 entitlement 기반 백그라운드 동작은 미완료로 보존한다.
+- **변경 범위**: BGR runtime 및 focused XCTest, 버전 소유 파일 4종, `temp.md`, `test.md`; 검증 증거는 기존 `ios/Reports/REL920D001/`에 둔다.
+
 ### `BGR920A001` — 자막 번인 백그라운드 렌더링·중단 복구 (실행 승인)
 
 - **현재 원인**: 기존에는 번인 출력 작업·진행률이 편집기 `ContentViewModel`에 묶여 있어 화면 종료·모델 해제가 export를 취소했다. 입력 composition도 살아 있는 메모리 객체라 재실행 기록으로 쓸 수 없었다. 소유 코드는 `ContentViewModel+ExportVideo.swift`, `ContentViewModel+Playback.swift`, `ContentViewModel.swift`, `BurnedSubtitleVideoExportRenderer.swift`다.
