@@ -44,6 +44,45 @@ extension ContentViewModel {
     ) -> NLEClipSplitMediaOutcome {
         let timelineFPS = nleTimelinePrimaryFPS
 
+        let mediaOutputUnchanged = Self.nleMediaOutputUnchanged(
+            previousClips: previousClips,
+            updatedClips: updatedClips,
+            timelineFPS: timelineFPS
+        )
+        let singleLoadedSourceIdentity = Self.nleTimelineOutputMatchesSingleLoadedSource(
+            clips: updatedClips
+        )
+        let wouldRebuild = !(mediaOutputUnchanged && singleLoadedSourceIdentity)
+
+        // PLY921A001: during a cut-analysis batch commit, if playback is active
+        // and this split would rebuild the player (or issue an interim seek),
+        // DEFER the media step so the AVPlayer the user is watching is not torn
+        // down mid-run. The timeline/undo/persistence above already committed;
+        // only the player-visible rebuild + seek wait. Flushed by
+        // `flushPendingCutAnalysisPlayerRebuild()` on pause / run end.
+        let playbackActive = isPlaying || playbackController.isPlaying
+        if reason == "clip_analysis_batch_completed", playbackActive {
+            pendingCutAnalysisPlayerRebuild = DeferredCutAnalysisPlayerRebuild(
+                reason: reason,
+                focusFrame: focusFrame
+            )
+            logAutomation(
+                "nle_clip_split_media_deferred",
+                fields: [
+                    "reason": .string(reason),
+                    "would_rebuild": .bool(wouldRebuild),
+                    "playback_active": .bool(true),
+                    "clip_count_after": .int(updatedClips.count),
+                    "status": .string("deferred_for_playback")
+                ]
+            )
+            return NLEClipSplitMediaOutcome(
+                tookZeroRebuildRoute: !wouldRebuild,
+                mediaOutputUnchanged: mediaOutputUnchanged,
+                singleLoadedSourceIdentity: singleLoadedSourceIdentity
+            )
+        }
+
         // Exact seek to the cut first. This matches the pre-rev430 split contract
         // (which seeked before scheduling any rebuild), is idempotent for the
         // composition path, and is the ONLY media step the zero-rebuild route runs.
@@ -55,14 +94,6 @@ extension ContentViewModel {
             seek(toFrame: clampedFrame, exact: true, clearsSelection: false)
         }
 
-        let mediaOutputUnchanged = Self.nleMediaOutputUnchanged(
-            previousClips: previousClips,
-            updatedClips: updatedClips,
-            timelineFPS: timelineFPS
-        )
-        let singleLoadedSourceIdentity = Self.nleTimelineOutputMatchesSingleLoadedSource(
-            clips: updatedClips
-        )
         guard mediaOutputUnchanged, singleLoadedSourceIdentity else {
             // Not a proven-pure single-source split — keep the existing rebuild
             // contract (trim/reorder/gap/overlap/multi-source all land here).
@@ -115,6 +146,39 @@ extension ContentViewModel {
             tookZeroRebuildRoute: true,
             mediaOutputUnchanged: true,
             singleLoadedSourceIdentity: true
+        )
+    }
+
+    /// PLY921A001: apply a cut-analysis player rebuild that was deferred while
+    /// playback was active. Called when playback stops and when the auto-caption
+    /// run ends. If playback is somehow still active at run end, the rebuild is
+    /// asked to resume playback when ready so the user never loses the transport.
+    func flushPendingCutAnalysisPlayerRebuild(reason flushReason: String) {
+        guard let pending = pendingCutAnalysisPlayerRebuild else { return }
+        pendingCutAnalysisPlayerRebuild = nil
+        let stillPlaying = isPlaying || playbackController.isPlaying
+        if let focusFrame = pending.focusFrame {
+            let clampedFrame = FrameClockSync.clampedFrame(
+                focusFrame,
+                totalFrames: max(videoState.totalFrames, nleTimelineTotalFrames)
+            )
+            seek(toFrame: clampedFrame, exact: true, clearsSelection: false)
+        }
+        logAutomation(
+            "nle_clip_split_media_deferred_flushed",
+            fields: [
+                "reason": .string(pending.reason),
+                "flush_reason": .string(flushReason),
+                "resumes_playback": .bool(stillPlaying),
+                "status": .string("applied")
+            ]
+        )
+        scheduleNLEMultisourcePlayerRebuild(
+            reason: pending.reason,
+            focusFrame: pending.focusFrame,
+            preservesExistingSpeechRanges: true,
+            preservesExistingWaveform: true,
+            startsPlaybackWhenReady: stillPlaying
         )
     }
 

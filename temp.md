@@ -60,6 +60,22 @@ Taption 작업을 이어서 진행해줘. 리포지토리는
 
 ## 2. 미완료 구현 큐
 
+### `PLY921A001` — 자동 자막 실행 중 재생 완전 보장 (Fix 2, 구현 완료·빌드 검증 차단)
+
+- **원인(확정)**: 재생 컨트롤은 실행 중 비활성화되지 않는다(`BackgroundAnalysisInteractionGate`는 `.playback` 건너뜀 `AdaptiveResourceGovernor.swift:172`, play 버튼은 `isVideoLoaded`만 게이트). 진짜 원인은 **컷 분석 단계의 clip split 커밋이 재생 중 AVPlayer를 재생성**하는 것. `completeProgressiveClipAnalysisEditBatch`(reason `clip_analysis_batch_completed`) → `finalizeNLEClipSplitMedia` → 멀티클립/트림 등 실제 프로젝트는 `scheduleNLEMultisourcePlayerRebuild`로 player 재할당+seek → 새 플레이어 일시정지 시작 → 재생 끊김.
+- **구현 완료(Fix 2, main 미커밋)**: `finalizeNLEClipSplitMedia`에서 reason==clip_analysis_batch_completed + `isPlaying||playbackController.isPlaying`이면 media rebuild와 interim seek를 **지연**(`pendingCutAnalysisPlayerRebuild` 저장), 타임라인/undo/persistence는 그대로 커밋. flush 지점: `setPlaybackActive(false)`(재생 정지 시), 결합 실행 정상 종료·중단 시(`flushPendingCutAnalysisPlayerRebuild`). flush 시 재생 중이면 `startsPlaybackWhenReady:true`로 재생 이어감. 변경 파일: `ContentViewModel.swift`(pending 상태), `ContentViewModel+NLEClipSplitMedia.swift`(지연+flush), `ContentViewModel+Playback.swift`(pause flush), `ContentViewModel+AutoCaptionMenuRun.swift`(run 종료·중단 flush). 다른 split 호출자·UI/UX 불변.
+- **차단·남은 검증**: 빌드는 `AEN921B001`과 동일한 swift-collections SPM 블로커로 막힘. 빌드 통과 후: (a) 집중 테스트 신규 — 재생 중 컷 분석 배치 split 커밋 후 `isPlaying` 유지, pause/run 종료 시 지연 rebuild 적용 확인(`ContentViewModelTests`에 신규 케이스), (b) iPad에서 재생 중 자동자막 결합 실행 전 단계 재생 유지 실측. `ios/Reports/PLY921A001`에 기록.
+- **변경 허용**: 위 4개 파일 + 신규 집중 테스트 + `ios/Reports/PLY921A001`.
+
+### `AEN921B001` — 오디오 필터 3건 실기기 빌드·검증 게이트 (구현 완료, 검증 차단)
+
+- **구현 완료(main, 미커밋)**: A001 원본/필터 세그먼트 제거 + A002 "음성 필터 적용" On/Off(=`selection=.enhanced` 명시 노출, 원본 파일 불변) + A003 Clear Voice 엔진 1–10 clamp 확대·스펙트럴 게이팅 도입. 변경 파일: `AudioEnhancementView.swift`, `WaveformVADRunPopupView.swift`, `EditorCanvasView.swift`, `EditorCanvasView+Popups.swift`, `ContentView.swift`, `ContentViewModel+AudioEnhancement.swift`, `AudioEnhancementEngine.swift`, 신규 `TaptionClearVoiceSpectralGate.swift`, 테스트 2건(`AudioEnhancementFeatureCoordinatorTests`, `AutoCaptionMergedMenuTests`), `Language/screens/video_analysis.json`(+생성 catalog/strings). 격리 `swiftc -typecheck`로 신규 코드 자체 에러 0 확인(남은 미해결 심볼은 전부 외부 모듈 경계 = WebRTC C브리지 등 미포함 모듈).
+  - A002 저장 명명 규칙(실측·불변): `<project>.assets/AudioEnhancement/<sourceDigest>/{manifest.json, derivative.g<세대>.m4a(ALAC)}`. `selection=.enhanced`가 STT·번인 익스포트 양쪽에 파생본 공급, 원본 canonical 미디어는 미변형 → 원본/필터음 공존.
+  - A003: legacy `(0...3)` 3곳→`(1...10)`, 크래시 유발 배열 fallback `[...][level]`을 연속식으로 교체, WebRTC APM enum(0–3)은 유지하고 1–10을 native 모드 매핑 + `wetMix=level/10` 블렌드로 표현. 스펙트럴 게이트=Hann STFT(hop=sr/100, COLA overlap-add), 서브밴드 최소추종 노이즈플로어 + soft gate(게인 하한 -12dB), 300–3400Hz 음성대역 강조 ≤+3dB, 시간 스무딩. `engine.version` v1→`v2-spectral`로 캐시 무효화.
+- **차단(빌드 블로커)**: `/tmp/sg-dd` DerivedData의 SPM 의존성 `apple/swift-collections`(`InternalCollectionsUtilities/LifetimeOverride.swift`·`Span+Extras.swift`)가 Xcode 27 Swift6 툴체인과 비호환 — `@_lifetime`/`~Escapable`가 실험적 기능 미활성으로 컴파일 실패. 이 타깃이 앱 타깃보다 먼저 빌드돼 전체 빌드가 여기서 멈춘다. **변경 파일 15개 중 swift-collections를 건드린 것 없음**(pre-existing 툴체인/의존성 문제, `-Xfrontend -disable-sandbox` 무관).
+- **남은 해결방안**: (1) `/tmp/sg-dd` 대신 정상 DerivedData(`ios/build/DerivedData`) 경로로 빌드 검토, 또는 (2) `Package.resolved`의 swift-collections를 Xcode 27 호환 태그로 pin/재해결. 툴체인/의존성 소유 영역이라 대표님 확인 후 진행. 빌드 통과 후 iPhone 14 Pro/iPad에서 (a) 세그먼트 제거, (b) 필터 On→STT·번인 익스포트 둘 다 필터음/원본 SHA 불변, (c) Off→원본 복원, (d) Clear Voice 인식률·청취 전후 비교를 `ios/Reports/AEN921*`에 기록.
+- **변경 허용**: 위 나열 파일 + `ios/Reports/AEN921*`; SPM 해결은 `Package.resolved`/DerivedData 경로(승인 필요).
+
 ### `TFL920A001` — TestFlight 233 Internal 전달·iPad 설치 출처 확인
 
 - **원인**: 후보 233은 `VALID`/`INTERNAL_ONLY`로 업로드되고 Internal 그룹에 연결됐지만, iPad에 같은 번호의 개발자 설치가 있어 TestFlight 앱의 `열기`와 기기 설치 출처가 서로 다른 증거를 보인다. App Store Connect 테스터 행도 221로 남아 있다.

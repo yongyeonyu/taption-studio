@@ -1650,6 +1650,9 @@ extension ContentViewModel {
             resetPlaybackDeferralDiagnostics()
         }
         if !playing {
+            // PLY921A001: playback just stopped — safe to apply any cut-analysis
+            // player rebuild that was deferred to keep playback alive during the run.
+            flushPendingCutAnalysisPlayerRebuild(reason: "playback_stopped")
             // Commit the final display-link position and any deferred subtitle
             // selection before publishing the playback-stop transition.
             // `EditorCanvasView.onChange(of: isPlaying)` restores the caret

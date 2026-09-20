@@ -704,6 +704,16 @@ final class ContentViewModel: ObservableObject {
     /// results. The Auto Caption final packet owns the single timing mutation.
     var autoCaptionDefersCutAlignmentUntilBothComplete = false
     var autoCaptionDeferredCutAnalysisRequestID: UUID?
+    /// PLY921A001: when a cut-analysis batch commits a player-rebuilding split
+    /// while playback is active, the AVComposition/player rebuild is deferred
+    /// (recorded here) instead of tearing down the player the user is watching.
+    /// Flushed when playback stops or the run ends, guaranteeing playback stays
+    /// alive during 자동 자막 stages. Candidates/timeline/undo still commit live.
+    struct DeferredCutAnalysisPlayerRebuild {
+        let reason: String
+        let focusFrame: Int?
+    }
+    var pendingCutAnalysisPlayerRebuild: DeferredCutAnalysisPlayerRebuild?
     var combinedAutoCaptionMenuRunTask: Task<Void, Never>? = nil
     var combinedAutoCaptionMenuRunTimingTask: Task<Void, Never>? = nil
     var combinedAutoCaptionMenuRunGenerationID: UUID?

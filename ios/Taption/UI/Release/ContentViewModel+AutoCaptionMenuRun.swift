@@ -525,6 +525,10 @@ extension ContentViewModel {
             self.combinedAutoCaptionMenuRunTimingTask = nil
             self.combinedAutoCaptionMenuRunGenerationID = nil
             self.resetCombinedAutoCaptionConcurrentCutAnalysisState()
+            // PLY921A001: the run ended — apply any cut-analysis player rebuild
+            // deferred to keep playback alive during the run (resumes playback
+            // if the user is still playing).
+            self.flushPendingCutAnalysisPlayerRebuild(reason: "auto_caption_run_completed")
             self.combinedAutoCaptionTranslationProgressProvider = nil
             self.combinedAutoCaptionTranslationCancellationHandler = nil
             if self.autoCaptionMenuRunState.failures.isEmpty,
@@ -578,6 +582,9 @@ extension ContentViewModel {
         }
         resetCombinedAutoCaptionConcurrentCutAnalysisState()
         autoCaptionMenuRunState = .idle
+        // PLY921A001: the run was stopped — apply any deferred cut-analysis
+        // player rebuild (resumes playback if still playing).
+        flushPendingCutAnalysisPlayerRebuild(reason: "auto_caption_run_stopped")
         combinedAutoCaptionTranslationProgressProvider = nil
         combinedAutoCaptionTranslationCancellationHandler = nil
         guard hadRun else { return }
