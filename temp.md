@@ -43,11 +43,16 @@ Taption 작업을 이어서 진행해줘. 리포지토리는
 먼저 `.agents/skills/taption-resume-work/`를 읽고 `temp.md`, `test.md`, `handoff.md`, 활성
 릴리스 노트와 `ios/Reports/`의 최신 증거로 상태를 복구해. 우선순위는 다음과 같아:
 
-1) `BGR920A001`: `test.md`의 후보 233 MOV fixture 간헐 `-11819`, WebM/AV1 정지,
+1) `TFL920A001`: 후보 233은 App Store Connect에서 `VALID`/`INTERNAL_ONLY`이고 Internal 그룹에
+   배정됐지만, iPad의 동일 빌드 앱은 `builtByDeveloper=true`, `containerAccessible=true`다.
+   TestFlight 화면의 `열기`만으로 설치 출처를 PASS 처리하지 마. App Store Connect 테스터 행은
+   여전히 221이다. 로컬 프로젝트 데이터 손실 가능성이 있으므로 앱 제거 전 대표님 확인을 받고,
+   데이터 보존 가능한 TestFlight 설치 경로를 확정해.
+2) `BGR920A001`: `test.md`의 후보 233 MOV fixture 간헐 `-11819`, WebM/AV1 정지,
    제품 서명 백그라운드 GPU·잠금·강제종료/재실행·프로젝트 잠금, Photos 결과·스타일을 검증해.
-2) `AVS920D001`: 44.1kHz Reader 정지를 분류하고 실제 iPad 프로젝트의 Photos/다른 재생기
+3) `AVS920D001`: 44.1kHz Reader 정지를 분류하고 실제 iPad 프로젝트의 Photos/다른 재생기
    출력에서 시작·삭제 경계·종료 직전의 음성·영상 콘텐츠 싱크를 대조해.
-3) 결과를 정확한 후보 SHA·기기·빌드와 묶어 `test.md`와 `ios/Reports/`에 기록해. 미실행·실패는
+4) 결과를 정확한 후보 SHA·기기·빌드와 묶어 `test.md`와 `ios/Reports/`에 기록해. 미실행·실패는
    PASS로 바꾸지 말고, Xcode 작업은 `ios/Scripts/build_lock.sh`로 직렬화해.
 ```
 
@@ -55,10 +60,11 @@ Taption 작업을 이어서 진행해줘. 리포지토리는
 
 ## 2. 미완료 구현 큐
 
-### `TFL920A001` — BGR/AVS 잔여 검증 문서 정리·TestFlight 전달
+### `TFL920A001` — TestFlight 233 Internal 전달·iPad 설치 출처 확인
 
-- **원인**: 233 후보의 개발자 설치와 XCTest 증거는 있으나, 후보 233의 MOV fixture 간헐 실패, WebM/AV1 정지, Photos·백그라운드 검증이 남아 있고 TestFlight 상태는 기록되지 않았다. `test.md`, 이 큐, 활성 릴리스 노트의 상태를 일치시켜야 한다.
-- **해결방안**: 현재 증거로 완료된 내용만 제거하고 미완료 검증은 `test.md`와 이 큐의 다음 단계에 남긴다. 적합한 배포 후보를 확인·빌드·업로드하고 Internal 그룹/테스터 노출을 readback한 뒤 iPad TestFlight 설치를 확인한다. 코드 동작 수정은 새로 재현되어 이 작업의 배포를 막는 경우에만 허용한다.
+- **원인**: 후보 233은 `VALID`/`INTERNAL_ONLY`로 업로드되고 Internal 그룹에 연결됐지만, iPad에 같은 번호의 개발자 설치가 있어 TestFlight 앱의 `열기`와 기기 설치 출처가 서로 다른 증거를 보인다. App Store Connect 테스터 행도 221로 남아 있다.
+- **완료**: main 문서 정리 커밋 `4ec8b93dc` 푸시, 00.02.30 (233) archive/export/upload, Internal 그룹 연결 및 API/UI readback. 아카이브와 IPA·해시, 기기 화면은 `ios/Reports/REL920D001/`에 기록한다.
+- **남은 해결방안**: 기기 데이터 보존이 확인된 경로로 TestFlight 설치를 완료하고, 기기 앱의 설치 출처와 App Store Connect 테스터 행에서 233을 다시 읽는다. 앱 제거는 로컬 프로젝트 데이터를 잃을 수 있으므로 대표님 승인 전에 수행하지 않는다. 새 빌드 번호도 현재 승인 없이 올리지 않는다.
 - **변경 허용**: `temp.md`, `test.md`, `handoff.md`, 활성 `docs/release_notes/RELEASE_v*.md`, 후보 버전이 필요할 때 `ios/Taption/Core/Common/AppVersion.swift`, `ios/taption.xcodeproj/project.pbxproj`, `ios/TaptionTests/TaptionTests.swift`; 검증 증거 `ios/Reports/REL920D001/` 및 `ios/Reports/BGR920A001/`. 저장소/기능 소유 계약 변경은 실제 불일치가 발견된 경우에만 해당 문서 소유자와 함께 갱신한다.
 
 ### `BGR920A001` — 자막 번인 백그라운드 렌더링·중단 복구 (구현 완료, 검증 미완료)

@@ -1,3 +1,13 @@
+# TFL920A001 — TestFlight 233 배포·iPad 설치 출처 확인 (2026-09-20)
+
+- `main` 문서 커밋 `4ec8b93dc`에서 archive/export한 `00.02.30 (233)` IPA SHA-256은 `d004c2c90c7cf2ff21d678332a20585cfc5074148d198213ee812f37b8793d21`이다. Archive: `ios/Reports/REL920D001/Taption-00.02.30-233-TestFlight-4ec8b93dc-provisioned.xcarchive`; IPA: `ios/Reports/REL920D001/TestFlightExport-00.02.30-233-4ec8b93dc/Taption.ipa`.
+- App Store Connect delivery `524c6149-f738-4725-af85-845e8e0d719c`: `VALID`, import `VALID`, `IS-ON-APP-STORE-CONNECT=true`, audience `INTERNAL_ONLY`. Internal 그룹에 연결했고 API에서 그룹의 build 233을 다시 읽었다. `ios/Reports/REL920D001/testflight-233-readback.md`에 기록.
+- App Store Connect 그룹 화면은 Internal / 테스터 1명 / 빌드 62개를 표시한다. 테스터 행은 아직 `00.02.19 (221)`로 표시된다. iPad TestFlight 화면에는 `00.02.30 (233)`과 `열기`가 보인다(`ios/Reports/REL920D001/testflight-233-ipad-page.png`).
+- iPad `00008112-000964980E45401E`의 `devicectl` 설치 정보는 `com.taption.studio`, version `00.02.30`, bundleVersion `233`, `builtByDeveloper=true`, `containerAccessible=true`다. 이 기기는 동일 번호의 개발자 설치 상태이므로 TestFlight 출처 설치 및 테스터 행의 233 설치는 **미확인**이다. TestFlight 화면의 `열기`만으로 설치 PASS 처리하지 않는다.
+- 기존 프로젝트 데이터 손실을 피하기 위해 앱 제거는 실행하지 않았다. TestFlight 출처 설치를 완료하려면 데이터 보존을 확인한 설치 경로 또는 대표님 승인 후 재설치가 필요하다.
+
+---
+
 # AVS920D001 — 자막 번인 A/V 싱크 잔여 검증 (2026-09-20)
 
 - 분석에서 59.94fps 원본의 삭제 편집 후 약 978ppm 누적 음성 지연이 재현됐다. near-unit varispeed 경로는 합성 기준 안으로 개선됐으나 디코더 내부 원인은 확정되지 않았다.
