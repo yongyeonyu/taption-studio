@@ -2,6 +2,45 @@ import XCTest
 @testable import Taption
 
 final class AudioEnhancementEngineTests: XCTestCase {
+    func testSpectralUnityReconstructsStereoIncludingEdgesWithoutGain() throws {
+        let samples: [Int16] = (0..<4_817).flatMap { frame in
+            [Int16((sin(Double(frame) * 0.13) * 8_000).rounded()),
+             Int16(frame.isMultiple(of: 479) ? -12_000 : 0)]
+        }
+        let source = AudioEnhancementPCM(sampleRate: 48_000, channelCount: 2,
+                                         interleavedSamples: samples)
+        let progress = ProgressBox()
+        let result = try XCTUnwrap(TaptionClearVoiceSpectralGate.process(
+            source, noiseStrength: 0, speechGain: 1,
+            run: AudioEnhancementRunCoordinator().begin(),
+            onProgress: { progress.append($0) }))
+        XCTAssertEqual(result.count, samples.count)
+        XCTAssertLessThanOrEqual(zip(result, samples).map { abs(Int($0) - Int($1)) }.max()!, 1)
+        XCTAssertTrue(zip(progress.all, progress.all.dropFirst()).allSatisfy {
+            $0.fractionComplete <= $1.fractionComplete
+        })
+        XCTAssertEqual(progress.last?.fractionComplete, 1)
+        XCTAssertTrue(progress.all.allSatisfy { $0.processedFrameCount <= $0.totalFrameCount })
+        XCTAssertEqual(progress.last?.processedFrameCount, progress.last?.totalFrameCount)
+    }
+
+    func testWebRTCStageControlsOverrideLegacySuppressionMode() throws {
+        let source = AudioEnhancementPCM(sampleRate: 16_000, channelCount: 1,
+                                         interleavedSamples: Self.fixtureSamples(count: 8_017))
+        for level: Int32 in [1, 5, 10] {
+            let controls = AudioEnhancementStageControls(enabled: true,
+                noiseReductionLevel: level, speechEnhancementLevel: 5)
+            let actual = try WebRTCAudioEnhancementEngine().process(
+                source, settings: .init(suppressionLevel: 3), controls: controls,
+                run: AudioEnhancementRunCoordinator().begin())
+            let expected = try WebRTCAudioEnhancementEngine().process(
+                source, settings: .init(engine: .webRTCAudioProcessing,
+                    noiseReductionLevel: level, speechEnhancementLevel: 5),
+                run: AudioEnhancementRunCoordinator().begin())
+            XCTAssertEqual(actual.samples, expected.samples)
+        }
+    }
+
     func testPipelineRunsInDeclaredOrderAndPreservesStereoFrames() throws {
         let source = AudioEnhancementPCM(sampleRate: 16_000, channelCount: 2,
                                         interleavedSamples: Self.fixtureSamples(count: 3_214))
@@ -44,7 +83,9 @@ final class AudioEnhancementEngineTests: XCTestCase {
                         noiseReductionLevel: noiseControl ? level : 5,
                         speechEnhancementLevel: noiseControl ? 5 : level)
                     let pipeline = AudioEnhancementPipelineSettings(
-                        webRTC: engine == .webRTCAudioProcessing ? controls : .init(),
+                        webRTC: engine == .webRTCAudioProcessing
+                            ? controls
+                            : .init(noiseReductionLevel: 0),
                         clearVoice: engine == .taptionClearVoice ? controls : .init())
                     let result = try AudioEnhancementProcessingEngine.process(
                         source, settings: .init(pipeline: pipeline), run: AudioEnhancementRunCoordinator().begin())
@@ -63,7 +104,10 @@ final class AudioEnhancementEngineTests: XCTestCase {
         let source = AudioEnhancementPCM(sampleRate: 16_000, channelCount: 1,
                                         interleavedSamples: Self.fixtureSamples(count: 1_600))
         XCTAssertThrowsError(try AudioEnhancementProcessingEngine.process(
-            source, settings: .init(pipeline: .init()), run: AudioEnhancementRunCoordinator().begin()))
+            source,
+            settings: .init(pipeline: .init(webRTC: .init(noiseReductionLevel: 0))),
+            run: AudioEnhancementRunCoordinator().begin()
+        ))
         let token = AudioEnhancementRunCoordinator().begin()
         let settings = AudioEnhancementSettings(pipeline: .init(webRTC: .init(enabled: true), clearVoice: .init(enabled: true)))
         XCTAssertThrowsError(try AudioEnhancementProcessingEngine.process(source, settings: settings, run: token) {
@@ -226,7 +270,7 @@ final class AudioEnhancementEngineTests: XCTestCase {
         )
 
         XCTAssertEqual(result.engine, .taptionClearVoice)
-        XCTAssertEqual(result.engine.version, "v1")
+        XCTAssertEqual(result.engine.version, "v3-spectral-normalized")
         XCTAssertEqual(result.samples.count, source.interleavedSamples.count)
         XCTAssertEqual(result.inputMetrics.durationSeconds, result.outputMetrics.durationSeconds, accuracy: 0.000_001)
         XCTAssertEqual(result.processedFrameCount, 11)
@@ -263,6 +307,15 @@ final class AudioEnhancementEngineTests: XCTestCase {
         let legacyDecoded = try JSONDecoder().decode(AudioEnhancementSettings.self, from: legacy)
         XCTAssertEqual(legacyDecoded.noiseReductionLevel, 2)
         XCTAssertEqual(legacyDecoded.speechEnhancementLevel, 2)
+
+        let legacyPipeline = Data(#"{"webRTC":{"enabled":false,"noiseReductionLevel":5,"speechEnhancementLevel":5},"clearVoice":{"enabled":false,"noiseReductionLevel":5,"speechEnhancementLevel":5}}"#.utf8)
+        let migrated = try JSONDecoder().decode(
+            AudioEnhancementPipelineSettings.self,
+            from: legacyPipeline
+        )
+        XCTAssertEqual(migrated.webRTC.noiseReductionLevel, 0)
+        XCTAssertFalse(migrated.webRTC.enabled)
+        XCTAssertFalse(migrated.isRunnable)
     }
 
     private static func fixtureSamples(count: Int) -> [Int16] {

@@ -5,8 +5,7 @@ import SwiftUI
 struct AudioEnhancementView: View {
     @ObservedObject var coordinator: AudioEnhancementFeatureCoordinator
     let hasLoadedMedia: Bool
-    /// On/Off for applying the filtered voice. `true` runs+applies the enabled
-    /// pipeline (select enhanced); `false` bypasses back to the original.
+    /// On/Off intent for the next VAD or combined run.
     let onSetApplyFilter: (Bool) -> Void
     let onCancel: () -> Void
     let progress: Double?
@@ -21,7 +20,7 @@ struct AudioEnhancementView: View {
     }
 
     private var hasEnabledEngine: Bool {
-        coordinator.state.pipeline.webRTC.enabled || coordinator.state.pipeline.clearVoice.enabled
+        coordinator.state.pipeline.isRunnable
     }
 
     var body: some View {
@@ -53,7 +52,7 @@ struct AudioEnhancementView: View {
                 .foregroundStyle(editorInterfaceSettings.palette.primaryText)
             Text(uiText(
                 key: "audioEnhancementSectionDetail",
-                source: "Enable either engine or both. WebRTC APM runs before Taption Clear Voice. Each level ranges from 1 to 10 and defaults to 5. Choose Original or Filtered to compare the sound; VAD starts the enabled filters without changing the original."
+                source: "WebRTC noise reduction is off at 0 and on from 1 to 10. When both engines are on, WebRTC APM runs before Taption Clear Voice. Apply voice filter runs only when Start VAD or Start All begins and keeps the original."
             ))
             .font(.system(
                 size: TaptionTypographyMetrics.metadataFontSize,
@@ -70,6 +69,9 @@ struct AudioEnhancementView: View {
         controls keyPath: WritableKeyPath<AudioEnhancementPipelineSettings, AudioEnhancementStageControls>
     ) -> some View {
         let controls = coordinator.state.pipeline[keyPath: keyPath]
+        let engineEnabled = engine == .webRTCAudioProcessing
+            ? coordinator.state.pipeline.isWebRTCNoiseReductionEnabled
+            : controls.enabled
         return SettingsPopupCard {
             VStack(alignment: .leading, spacing: TaptionPopupMetrics.rowSpacing) {
                 HStack {
@@ -80,29 +82,45 @@ struct AudioEnhancementView: View {
                     SettingsPopupToggleControl(
                         title: engineLabel(engine),
                         detail: nil,
-                        isOn: controls.enabled,
+                        isOn: engineEnabled,
                         isEnabled: !isRunning,
                         accessibilityID: "toggle.audio_enhancement.\(engine.rawValue)"
                     ) {
                         var pipeline = coordinator.state.pipeline
-                        pipeline[keyPath: keyPath].enabled.toggle()
-                        coordinator.setPipeline(pipeline)
+                        if engine == .webRTCAudioProcessing {
+                            pipeline.webRTC.noiseReductionLevel = engineEnabled
+                                ? 0
+                                : AudioEnhancementStageControls.defaultLevel
+                        } else {
+                            pipeline[keyPath: keyPath].enabled.toggle()
+                        }
+                        setPipeline(pipeline)
                     }
                 }
                 VStack(alignment: .leading, spacing: TaptionDesignMetrics.compactSpacing) {
                     levelSlider(
                         title: uiText(key: "audioEnhancementNoiseReductionTitle", source: "Noise reduction"),
-                        value: levelBinding(keyPath, level: \.noiseReductionLevel),
-                        identifier: "\(engine.rawValue).noise_reduction"
+                        value: levelBinding(
+                            keyPath,
+                            level: \.noiseReductionLevel,
+                            enablesWebRTCNoiseReduction: engine == .webRTCAudioProcessing
+                        ),
+                        range: engine == .webRTCAudioProcessing ? 0...10 : 1...10,
+                        identifier: "\(engine.rawValue).noise_reduction",
+                        isEnabled: engine == .webRTCAudioProcessing || engineEnabled
                     )
                     levelSlider(
                         title: uiText(key: "audioEnhancementSpeechEnhancementTitle", source: "Speech enhancement"),
-                        value: levelBinding(keyPath, level: \.speechEnhancementLevel),
-                        identifier: "\(engine.rawValue).speech_enhancement"
+                        value: levelBinding(
+                            keyPath,
+                            level: \.speechEnhancementLevel,
+                            enablesWebRTCNoiseReduction: false
+                        ),
+                        range: 1...10,
+                        identifier: "\(engine.rawValue).speech_enhancement",
+                        isEnabled: engineEnabled
                     )
                 }
-                .disabled(!controls.enabled || isRunning)
-                .opacity(controls.enabled && !isRunning ? 1 : 0.42)
             }
         }
         .accessibilityElement(children: .contain)
@@ -111,16 +129,28 @@ struct AudioEnhancementView: View {
 
     private func levelBinding(
         _ engine: WritableKeyPath<AudioEnhancementPipelineSettings, AudioEnhancementStageControls>,
-        level: WritableKeyPath<AudioEnhancementStageControls, Int32>
+        level: WritableKeyPath<AudioEnhancementStageControls, Int32>,
+        enablesWebRTCNoiseReduction: Bool
     ) -> Binding<Double> {
         Binding(
             get: { Double(coordinator.state.pipeline[keyPath: engine][keyPath: level]) },
             set: { value in
                 var pipeline = coordinator.state.pipeline
                 pipeline[keyPath: engine][keyPath: level] = Int32(value.rounded())
-                coordinator.setPipeline(pipeline)
+                if enablesWebRTCNoiseReduction {
+                    pipeline.webRTC.enabled = value.rounded() > 0
+                }
+                setPipeline(pipeline)
             }
         )
+    }
+
+    private func setPipeline(_ pipeline: AudioEnhancementPipelineSettings) {
+        coordinator.setPipeline(pipeline)
+        if !coordinator.state.pipeline.isRunnable,
+           coordinator.state.isApplyRequested || coordinator.state.isEnabled {
+            onSetApplyFilter(false)
+        }
     }
 
     private var engineDetails: some View {
@@ -172,7 +202,9 @@ struct AudioEnhancementView: View {
     private func levelSlider(
         title: String,
         value: Binding<Double>,
-        identifier: String
+        range: ClosedRange<Double>,
+        identifier: String,
+        isEnabled: Bool
     ) -> some View {
         VStack(alignment: .leading, spacing: TaptionDesignMetrics.microSpacing) {
             HStack {
@@ -191,9 +223,10 @@ struct AudioEnhancementView: View {
                     ))
                     .foregroundStyle(editorInterfaceSettings.palette.primaryText)
             }
-            Slider(value: value, in: 1...10, step: 1)
+            Slider(value: value, in: range, step: 1)
                 .tint(editorInterfaceSettings.palette.accentPrimary)
-                .disabled(isRunning)
+                .disabled(isRunning || !isEnabled)
+                .opacity(!isRunning && isEnabled ? 1 : 0.42)
                 .accessibilityLabel(title)
                 .accessibilityValue("\(Int(value.wrappedValue.rounded()))")
                 .accessibilityIdentifier("slider.audio_enhancement.\(identifier)")
@@ -226,12 +259,8 @@ struct AudioEnhancementView: View {
         }
     }
 
-    /// Explicit On/Off for applying the filtered voice. On renders the enabled
-    /// pipeline into a project-owned ALAC derivative and selects it as the
-    /// active audio, so both subtitle recognition and burn-in export consume
-    /// the filtered voice; the original media file is never mutated. Off
-    /// selects the original again. This replaces the former preview-only
-    /// Original/Filtered comparison segment.
+    /// Explicit intent for applying the filtered voice on the next VAD or
+    /// combined run. The original media file is never mutated.
     private var filterApplyControl: some View {
         VStack(alignment: .leading, spacing: TaptionDesignMetrics.compactSpacing) {
             HStack {
@@ -244,7 +273,7 @@ struct AudioEnhancementView: View {
                         .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                     Text(uiText(
                         key: "audioEnhancementApplyFilterDetail",
-                        source: "On encodes the filtered voice for recognition and export and keeps the original in the project."
+                        source: "On applies the filtered voice when Start VAD or Start All runs, then uses it for recognition and export while keeping the original."
                     ))
                     .font(.system(
                         size: TaptionTypographyMetrics.metadataFontSize,
@@ -257,14 +286,14 @@ struct AudioEnhancementView: View {
                 .layoutPriority(1)
                 Spacer(minLength: TaptionDesignMetrics.compactSpacing)
                 Button {
-                    onSetApplyFilter(!coordinator.state.isEnabled)
+                    onSetApplyFilter(!coordinator.state.isApplyRequested)
                 } label: {
-                    TaptionStandardToggleSwitch(isOn: coordinator.state.isEnabled)
+                    TaptionStandardToggleSwitch(isOn: coordinator.state.isApplyRequested)
                 }
                 .buttonStyle(.plain)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(uiText(key: "audioEnhancementApplyFilterTitle", source: "Apply voice filter"))
-                .accessibilityValue(coordinator.state.isEnabled ? "on" : "off")
+                .accessibilityValue(coordinator.state.isApplyRequested ? "on" : "off")
                 .accessibilityIdentifier("toggle.audio_enhancement.apply_filter")
             }
             .disabled(!hasLoadedMedia || !hasEnabledEngine || isRunning)

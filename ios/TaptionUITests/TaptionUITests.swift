@@ -9662,8 +9662,7 @@ final class TaptionUITests: XCTestCase {
             "slider.audio_enhancement.webrtc-audio-processing.noise_reduction",
             "slider.audio_enhancement.webrtc-audio-processing.speech_enhancement",
             "slider.audio_enhancement.taption-clear-voice.noise_reduction",
-            "slider.audio_enhancement.taption-clear-voice.speech_enhancement",
-            "group.audio_enhancement.actions"
+            "slider.audio_enhancement.taption-clear-voice.speech_enhancement"
         ] {
             let control = app.descendants(matching: .any)[identifier].firstMatch
             XCTAssertTrue(control.waitForExistence(timeout: 5), "Missing Noise Filter control \(identifier)")
@@ -9698,6 +9697,7 @@ final class TaptionUITests: XCTestCase {
         XCTAssertTrue(scroll.exists)
         attachDeviceScreenshot(name: "NSF908C002-vad-before-scroll")
         for engine in ["webrtc-audio-processing", "taption-clear-voice"] {
+            let isWebRTC = engine == "webrtc-audio-processing"
             let toggle = app.descendants(matching: .any)["toggle.audio_enhancement.\(engine)"].firstMatch
             for _ in 0..<8 where !scroll.frame.contains(toggle.frame) { scroll.swipeUp() }
             attachDeviceScreenshot(name: "NSF908C002-\(engine)-scrolled")
@@ -9715,8 +9715,9 @@ final class TaptionUITests: XCTestCase {
             if (toggle.value as? String)?.lowercased() == "on" { toggleCenter.tap() }
             let noise = app.sliders["slider.audio_enhancement.\(engine).noise_reduction"].firstMatch
             let speech = app.sliders["slider.audio_enhancement.\(engine).speech_enhancement"].firstMatch
-            XCTAssertFalse(noise.isEnabled)
+            XCTAssertEqual(noise.isEnabled, isWebRTC)
             XCTAssertFalse(speech.isEnabled)
+            if isWebRTC { XCTAssertEqual(noise.value as? String, "0") }
             toggleCenter.tap()
             XCTAssertEqual((toggle.value as? String)?.lowercased(), "on")
             XCTAssertTrue(noise.isEnabled)
@@ -9725,7 +9726,14 @@ final class TaptionUITests: XCTestCase {
             XCTAssertTrue(scroll.frame.contains(noise.frame))
             XCTAssertTrue(scroll.frame.contains(speech.frame))
             noise.adjust(toNormalizedSliderPosition: 0)
-            XCTAssertEqual(noise.value as? String, "1")
+            XCTAssertEqual(noise.value as? String, isWebRTC ? "0" : "1")
+            if isWebRTC {
+                XCTAssertEqual((toggle.value as? String)?.lowercased(), "off")
+                XCTAssertFalse(speech.isEnabled)
+                toggleCenter.tap()
+                XCTAssertEqual((toggle.value as? String)?.lowercased(), "on")
+                XCTAssertTrue(speech.isEnabled)
+            }
             speech.adjust(toNormalizedSliderPosition: 1)
             XCTAssertEqual(speech.value as? String, "10")
             attachDeviceScreenshot(name: "NSF908C002-\(engine)-controls")
@@ -9755,16 +9763,28 @@ final class TaptionUITests: XCTestCase {
         app.buttons["button.video_analysis.tab.vad"].firstMatch.tap()
 
         let popup = app.descendants(matching: .any)["popup.waveform_vad_run"].firstMatch
-        let noiseSuppressionToggle = app.descendants(matching: .any)["toggle.waveform_vad_run.noise_suppression"].firstMatch
+        let scroll = popup.scrollViews.firstMatch
+        let noiseSuppressionToggle = app.descendants(matching: .any)[
+            "toggle.audio_enhancement.webrtc-audio-processing"
+        ].firstMatch
+        let noiseReductionSlider = app.descendants(matching: .any)[
+            "slider.audio_enhancement.webrtc-audio-processing.noise_reduction"
+        ].firstMatch
         let startButton = app.descendants(matching: .any)["button.waveform_vad_run.start"].firstMatch
         XCTAssertTrue(popup.waitForExistence(timeout: 5), "Missing VAD popup")
+        for _ in 0..<12 where !noiseSuppressionToggle.isHittable { scroll.swipeUp() }
         XCTAssertTrue(noiseSuppressionToggle.waitForExistence(timeout: 5), "Missing WebRTC APM toggle")
-        XCTAssertEqual(noiseSuppressionToggle.value as? String, "off", "WebRTC APM must default to off")
+        XCTAssertTrue(noiseReductionSlider.waitForExistence(timeout: 5), "Missing WebRTC noise reduction level")
+        XCTAssertEqual(noiseSuppressionToggle.value as? String, "on", "WebRTC APM must default to level 5")
 
         noiseSuppressionToggle.tap()
-        XCTAssertEqual(noiseSuppressionToggle.value as? String, "on", "WebRTC APM toggle did not turn on")
+        XCTAssertEqual(noiseSuppressionToggle.value as? String, "off", "WebRTC APM toggle did not turn off")
+        XCTAssertEqual(noiseReductionSlider.value as? String, "0", "WebRTC APM off must set noise reduction to 0")
+        noiseSuppressionToggle.tap()
+        XCTAssertEqual(noiseSuppressionToggle.value as? String, "on", "WebRTC APM toggle did not restore a nonzero level")
         attachDeviceScreenshot(name: "webrtc-apm-vad-toggle-on")
 
+        for _ in 0..<12 where !startButton.isHittable { scroll.swipeDown() }
         startButton.tap()
         XCTAssertFalse(popup.waitForExistence(timeout: 2), "Start should dismiss the VAD popup")
         waitForWaveformVADToFinish(app)
@@ -9784,7 +9804,7 @@ final class TaptionUITests: XCTestCase {
 
         let summary = XCTAttachment(
             string: [
-                "noise_suppression_toggle=on",
+                "webrtc_noise_reduction=nonzero",
                 "cut_analysis=separate_tab",
                 "vad_completed=true",
                 "load_state=\(loadStateValue)"

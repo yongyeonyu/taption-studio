@@ -1707,7 +1707,7 @@
       "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
     },
     {
-      "variable": "audioEnhancementSectionDetail", "source": "Enable either engine or both. WebRTC APM runs before Taption Clear Voice. Each level ranges from 1 to 10 and defaults to 5. Choose Original or Filtered to compare the sound; VAD starts the enabled filters without changing the original.", "eng": "Enable either engine or both. WebRTC APM runs before Taption Clear Voice. Each level ranges from 1 to 10 and defaults to 5. Choose Original or Filtered to compare the sound; VAD starts the enabled filters without changing the original.", "kor": "필요한 엔진을 각각 켜세요. 둘 다 켜면 WebRTC APM 다음에 Taption Clear Voice를 적용합니다. 각 레벨은 1~10이며 기본값은 5입니다. 원본 또는 필터 적용을 선택해 소리를 비교하고, VAD를 시작하면 켜진 필터가 적용됩니다. 원본은 변경되지 않습니다.",
+      "variable": "audioEnhancementSectionDetail", "source": "WebRTC noise reduction is off at 0 and on from 1 to 10. When both engines are on, WebRTC APM runs before Taption Clear Voice. Apply voice filter runs only when Start VAD or Start All begins and keeps the original.", "eng": "WebRTC noise reduction is off at 0 and on from 1 to 10. When both engines are on, WebRTC APM runs before Taption Clear Voice. Apply voice filter runs only when Start VAD or Start All begins and keeps the original.", "kor": "WebRTC 노이즈 감소는 0이면 꺼지고 1~10이면 켜집니다. 두 엔진을 함께 켜면 WebRTC APM 다음에 Taption Clear Voice를 적용합니다. 음성 필터 적용은 VAD 시작 또는 모두 시작을 누를 때만 실행되며 원본은 유지됩니다.",
       "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
     },
     {
@@ -1787,7 +1787,7 @@
       "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
     },
     {
-      "variable": "audioEnhancementApplyFilterDetail", "source": "On encodes the filtered voice for recognition and export and keeps the original in the project.", "eng": "On encodes the filtered voice for recognition and export and keeps the original in the project.", "kor": "켜면 필터를 적용한 음성으로 인식·인코딩하고 원본은 프로젝트에 함께 보관합니다.",
+      "variable": "audioEnhancementApplyFilterDetail", "source": "On applies the filtered voice when Start VAD or Start All runs, then uses it for recognition and export while keeping the original.", "eng": "On applies the filtered voice when Start VAD or Start All runs, then uses it for recognition and export while keeping the original.", "kor": "켜면 VAD 시작 또는 모두 시작 때 필터 음성을 만들고, 원본을 유지한 채 인식과 내보내기에 사용합니다.",
       "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
     },
     {

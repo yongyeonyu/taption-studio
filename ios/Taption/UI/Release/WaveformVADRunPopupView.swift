@@ -113,7 +113,6 @@ struct WaveformVADRunPopupView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var selectedTab: Tab
     @State private var draftPresetLevel: Int
-    @State private var draftNoiseSuppressionEnabled: Bool
     /// 화자 인식 engine picker. Device-global persisted preference, so it is
     /// read from and written to its own store rather than threaded through the
     /// document's settings pipeline.
@@ -264,7 +263,6 @@ struct WaveformVADRunPopupView: View {
         self.onDismiss = onDismiss
         _selectedTab = State(initialValue: initialTab)
         _draftPresetLevel = State(initialValue: normalized.waveformVADPresetLevel)
-        _draftNoiseSuppressionEnabled = State(initialValue: normalized.waveformVADNoiseSuppressionEnabled)
     }
 
     private var isLoading: Bool {
@@ -340,7 +338,6 @@ struct WaveformVADRunPopupView: View {
 
     private var appliedSettings: EditorInterfaceSettings {
         var copy = settings
-        copy.waveformVADNoiseSuppressionEnabled = draftNoiseSuppressionEnabled
         copy.waveformVADPresetLevel = draftPresetLevel
         return copy.normalized
     }
@@ -900,7 +897,6 @@ struct WaveformVADRunPopupView: View {
             }
             Group {
                 presetRow
-                noiseSuppressionRow
                 vadFooter
             }
             .disabled(!settings.waveformVADEnabled)
@@ -917,19 +913,6 @@ struct WaveformVADRunPopupView: View {
             onCancel: onCancelAudioEnhancement,
             progress: audioEnhancementProgress
         )
-    }
-
-    private var noiseSuppressionRow: some View {
-        settingToggleRow(
-            title: uiText(AppUIStrings.vadNoiseSuppressionTitle),
-            detail: draftNoiseSuppressionEnabled
-                ? uiText(AppUIStrings.vadNoiseSuppressionOnDetail)
-                : uiText(AppUIStrings.vadNoiseSuppressionOffDetail),
-            isOn: draftNoiseSuppressionEnabled,
-            accessibilityID: "toggle.waveform_vad_run.noise_suppression"
-        ) {
-            draftNoiseSuppressionEnabled.toggle()
-        }
     }
 
     private var presetRow: some View {

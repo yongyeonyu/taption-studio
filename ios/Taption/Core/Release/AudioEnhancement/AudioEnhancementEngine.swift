@@ -9,7 +9,7 @@ nonisolated enum AudioEnhancementEngineID: String, Codable, Hashable, Sendable {
         case .webRTCAudioProcessing:
             return "v2.1@846fe90a289f58b7c9303a635142aa2c7caa93e5"
         case .taptionClearVoice:
-            return "v2-spectral"
+            return "v3-spectral-normalized"
         }
     }
 }
@@ -65,11 +65,11 @@ nonisolated struct AudioEnhancementStageControls: Codable, Equatable, Hashable, 
             Int32.self,
             forKey: .speechEnhancementLevel
         ) ?? Self.defaultLevel
-        guard Self.isValidLevel(noiseReductionLevel) else {
+        guard (0...10).contains(noiseReductionLevel) else {
             throw DecodingError.dataCorruptedError(
                 forKey: .noiseReductionLevel,
                 in: container,
-                debugDescription: "Audio enhancement level must be between 1 and 10."
+                debugDescription: "Audio enhancement noise reduction must be between 0 and 10."
             )
         }
         guard Self.isValidLevel(speechEnhancementLevel) else {
@@ -92,26 +92,37 @@ nonisolated struct AudioEnhancementPipelineSettings: Codable, Equatable, Hashabl
     var clearVoice: AudioEnhancementStageControls
 
     init(
-        webRTC: AudioEnhancementStageControls = .init(),
+        webRTC: AudioEnhancementStageControls = .init(enabled: true),
         clearVoice: AudioEnhancementStageControls = .init()
     ) {
-        self.webRTC = webRTC
+        self.webRTC = Self.normalizedWebRTC(webRTC)
         self.clearVoice = clearVoice
     }
 
     var isValid: Bool {
-        webRTC.isValid && clearVoice.isValid
+        (0...10).contains(webRTC.noiseReductionLevel)
+            && AudioEnhancementStageControls.isValidLevel(webRTC.speechEnhancementLevel)
+            && webRTC.enabled == isWebRTCNoiseReductionEnabled
+            && clearVoice.isValid
     }
 
     var isRunnable: Bool {
-        isValid && (webRTC.enabled || clearVoice.enabled)
+        isValid && (isWebRTCNoiseReductionEnabled || clearVoice.enabled)
+    }
+
+    var isWebRTCNoiseReductionEnabled: Bool {
+        webRTC.noiseReductionLevel > 0
+    }
+
+    var normalized: Self {
+        Self(webRTC: webRTC, clearVoice: clearVoice)
     }
 
     /// The order is intentionally fixed and is part of the persisted settings
     /// contract. No user-defined or synthetic chain engine is introduced.
     var enabledStages: [AudioEnhancementPipelineStage] {
         [
-            webRTC.enabled
+            isWebRTCNoiseReductionEnabled
                 ? AudioEnhancementPipelineStage(
                     engine: .webRTCAudioProcessing,
                     controls: webRTC
@@ -130,6 +141,47 @@ nonisolated struct AudioEnhancementPipelineSettings: Codable, Equatable, Hashabl
     /// actual engine, never a synthetic chain identifier.
     var effectiveEngine: AudioEnhancementEngineID {
         enabledStages.last?.engine ?? .webRTCAudioProcessing
+    }
+
+    private static func normalizedWebRTC(
+        _ controls: AudioEnhancementStageControls
+    ) -> AudioEnhancementStageControls {
+        var normalized = controls
+        normalized.enabled = controls.noiseReductionLevel > 0
+        return normalized
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case webRTC
+        case clearVoice
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        var webRTC = try container.decodeIfPresent(
+            AudioEnhancementStageControls.self,
+            forKey: .webRTC
+        ) ?? .init(enabled: true)
+        // Before level 0 became the WebRTC Off state, the independent switch
+        // could persist `enabled=false` while retaining its last 1...10 level.
+        // Preserve that user choice when reading the older representation.
+        if !webRTC.enabled, webRTC.noiseReductionLevel > 0 {
+            webRTC.noiseReductionLevel = 0
+        }
+        self.init(
+            webRTC: webRTC,
+            clearVoice: try container.decodeIfPresent(
+                AudioEnhancementStageControls.self,
+                forKey: .clearVoice
+            ) ?? .init()
+        )
+        guard isValid else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .webRTC,
+                in: container,
+                debugDescription: "Audio enhancement pipeline settings are invalid."
+            )
+        }
     }
 }
 
@@ -164,9 +216,10 @@ nonisolated struct AudioEnhancementSettings: Codable, Equatable, Hashable, Senda
     }
 
     init(pipeline: AudioEnhancementPipelineSettings) {
-        self.pipeline = pipeline
-        self.engine = pipeline.effectiveEngine
-        let controls = pipeline.enabledStages.last?.controls
+        let normalized = pipeline.normalized
+        self.pipeline = normalized
+        self.engine = normalized.effectiveEngine
+        let controls = normalized.enabledStages.last?.controls
             ?? AudioEnhancementStageControls()
         self.noiseReductionLevel = controls.noiseReductionLevel
         self.speechEnhancementLevel = controls.speechEnhancementLevel
@@ -184,7 +237,7 @@ nonisolated struct AudioEnhancementSettings: Codable, Equatable, Hashable, Senda
 
     var processingVersion: String {
         guard let pipeline else { return engine.version }
-        return "pipeline-v1/levels-v1/" + pipeline.enabledStages.map {
+        return "pipeline-v2/levels-v1/" + pipeline.enabledStages.map {
             "\($0.engine.rawValue)@\($0.engine.version)"
         }.joined(separator: "->")
     }
@@ -673,7 +726,7 @@ nonisolated struct WebRTCAudioEnhancementEngine {
             throw AudioEnhancementError.invalidSuppressionLevel(settings.noiseReductionLevel)
         }
         let level = WebRTCAPMNoiseSuppressor.Level(
-            rawValue: Int32(min(3, max(0, (Int(settings.noiseReductionLevel) - 1) * 4 / 10)))
+            rawValue: Int32(min(3, max(0, (Int(controls?.noiseReductionLevel ?? settings.noiseReductionLevel) - 1) * 4 / 10)))
         ) ?? WebRTCAPMNoiseSuppressor.defaultLevel
 
         try run.check()
@@ -689,60 +742,38 @@ nonisolated struct WebRTCAudioEnhancementEngine {
                 level: level
             )
         }
-        var outputByChannel = Array(repeating: [Int16](), count: channelCount)
-        for channel in outputByChannel.indices {
-            outputByChannel[channel].reserveCapacity(totalFrameCount)
-        }
-        var consumedFrames = 0
-
+        let wetMix = Double(controls?.noiseReductionLevel ?? settings.noiseReductionLevel) / 10
+        let speechGain = 1 + 0.12 * Double((controls?.speechEnhancementLevel ?? settings.speechEnhancementLevel) - 1) / 9
+        var outputSamples = [Int16](repeating: 0, count: inputSamples.count)
         for frameStart in stride(from: 0, to: totalFrameCount, by: frameSize) {
             try run.check()
             let frameEnd = min(totalFrameCount, frameStart + frameSize)
             let frameCount = frameEnd - frameStart
             for channel in 0..<channelCount {
-                var channelSamples: [Int16] = []
-                channelSamples.reserveCapacity(frameCount)
-                for frame in frameStart..<frameEnd {
-                    channelSamples.append(inputSamples[frame * channelCount + channel])
+                var channelSamples = [Int16](repeating: 0, count: frameSize)
+                for frame in 0..<frameCount {
+                    channelSamples[frame] = inputSamples[(frameStart + frame) * channelCount + channel]
                 }
-                outputByChannel[channel].append(contentsOf: try suppressors[channel].append(channelSamples))
+                let filtered = try suppressors[channel].append(channelSamples)
+                guard filtered.count == frameSize else {
+                    throw AudioEnhancementError.outputSampleCountMismatch(expected: frameSize, actual: filtered.count)
+                }
+                for frame in 0..<frameCount {
+                    let index = (frameStart + frame) * channelCount + channel
+                    let sample = (Double(inputSamples[index]) * (1 - wetMix)
+                        + Double(filtered[frame]) * wetMix) * speechGain
+                    outputSamples[index] = Int16(max(Double(Int16.min), min(Double(Int16.max), sample)).rounded())
+                }
             }
-            consumedFrames = frameEnd
-            onProgress?(AudioEnhancementProgress(
-                processedFrameCount: min(apmFrameCount, (consumedFrames + frameSize - 1) / frameSize),
-                totalFrameCount: apmFrameCount,
-                fractionComplete: min(1, Double(consumedFrames) / Double(totalFrameCount))
-            ))
+            let completed = (frameEnd + frameSize - 1) / frameSize
+            if completed.isMultiple(of: max(1, apmFrameCount / 100)) || frameEnd == totalFrameCount {
+                onProgress?(AudioEnhancementProgress(
+                    processedFrameCount: completed,
+                    totalFrameCount: apmFrameCount,
+                    fractionComplete: Double(frameEnd) / Double(totalFrameCount)
+                ))
+            }
             try run.check()
-        }
-
-        for channel in 0..<channelCount {
-            outputByChannel[channel].append(contentsOf: try suppressors[channel].finalize())
-        }
-        try run.check()
-        guard outputByChannel.allSatisfy({ $0.count == totalFrameCount }) else {
-            throw AudioEnhancementError.outputSampleCountMismatch(
-                expected: inputSamples.count,
-                actual: outputByChannel.reduce(0) { $0 + $1.count }
-            )
-        }
-        // APM has four native modes; the new ten-step control mixes its strongest
-        // output with the aligned original instead of pretending it has ten modes.
-        let wetMix = Double(controls?.noiseReductionLevel ?? settings.noiseReductionLevel) / 10
-        let speechGain = 1 + 0.12 * Double((controls?.speechEnhancementLevel ?? settings.speechEnhancementLevel) - 1) / 9
-        var outputSamples: [Int16] = []
-        outputSamples.reserveCapacity(inputSamples.count)
-        for frame in 0..<totalFrameCount {
-            if frame.isMultiple(of: frameSize) { try run.check() }
-            for channel in 0..<channelCount {
-                let original = Double(inputSamples[frame * channelCount + channel])
-                let filtered = Double(outputByChannel[channel][frame])
-                let sample = (original * (1 - wetMix) + filtered * wetMix) * speechGain
-                outputSamples.append(Int16(max(
-                    Double(Int16.min),
-                    min(Double(Int16.max), sample)
-                ).rounded()))
-            }
         }
         onProgress?(AudioEnhancementProgress(
             processedFrameCount: apmFrameCount,

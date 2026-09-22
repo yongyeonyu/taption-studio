@@ -1365,11 +1365,13 @@ extension ContentViewModelTests {
         model.previewTimelinePosition(toFrame: 120)
 
         #expect(model.selectedNLEClipID == first.id)
+        #expect(model.nleLastPlaybackClipDiagnosticID == nil)
 
         model.activeTimelineScrubPreviewFrame = nil
         model.previewTimelinePosition(toFrame: 120)
 
         #expect(model.selectedNLEClipID == second.id)
+        #expect(model.nleLastPlaybackClipDiagnosticID == second.id)
     }
 
     /// 658 device evidence: with 730 legacy-recognized subtitles the post-STT

@@ -17,7 +17,7 @@ extension ContentViewModel {
                 durationHint: videoState.duration > 0 ? videoState.duration : nil,
                 fps: videoState.fps,
                 sensitivitySettings: editorInterfaceSettings.effectiveWaveformVADSettings,
-                noiseSuppressionEnabled: editorInterfaceSettings.waveformVADNoiseSuppressionEnabled
+                noiseSuppressionEnabled: waveformVADWebRTCNoiseSuppressionEnabled
             )
             logAutomation(
                 "waveform_speech_region_load_started",
@@ -51,7 +51,7 @@ extension ContentViewModel {
                 durationHint: videoState.duration > 0 ? videoState.duration : nil,
                 fps: videoState.fps,
                 sensitivitySettings: editorInterfaceSettings.effectiveWaveformVADSettings,
-                noiseSuppressionEnabled: editorInterfaceSettings.waveformVADNoiseSuppressionEnabled
+                noiseSuppressionEnabled: waveformVADWebRTCNoiseSuppressionEnabled
             )
             logAutomation(
                 "waveform_speech_region_load_started",

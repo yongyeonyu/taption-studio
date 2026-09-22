@@ -8,6 +8,7 @@ final class AudioEnhancementFeatureCoordinatorTests: XCTestCase {
         var pipeline = AudioEnhancementPipelineSettings()
         pipeline.webRTC.enabled = true
         model.audioEnhancementSessionOwner.featureCoordinator.setPipeline(pipeline)
+        model.setAudioEnhancementApplyFilter(true)
         let ready = await model.prepareAudioEnhancementForVAD()
         XCTAssertFalse(ready)
         XCTAssertFalse(model.audioEnhancementSessionOwner.featureCoordinator.state.isEnabled)
@@ -15,11 +16,29 @@ final class AudioEnhancementFeatureCoordinatorTests: XCTestCase {
 
     func testVADWithBothFiltersOffDoesNotStartProcessing() async {
         let model = ContentViewModel(previewMode: true)
-        model.audioEnhancementSessionOwner.featureCoordinator.setPipeline(.init())
+        model.audioEnhancementSessionOwner.featureCoordinator.setPipeline(
+            .init(webRTC: .init(noiseReductionLevel: 0))
+        )
         let ready = await model.prepareAudioEnhancementForVAD()
         XCTAssertTrue(ready)
         XCTAssertNil(model.audioEnhancementSessionOwner.task)
         XCTAssertFalse(model.audioEnhancementSessionOwner.featureCoordinator.state.isEnabled)
+    }
+
+    func testTurningEveryFilterOffClearsStaleApplyIntentAndLetsVADContinue() async {
+        let model = ContentViewModel(previewMode: true)
+        model.setAudioEnhancementApplyFilter(true)
+        XCTAssertTrue(model.audioEnhancementSessionOwner.featureCoordinator.state.isApplyRequested)
+        model.audioEnhancementSessionOwner.featureCoordinator.setPipeline(
+            .init(webRTC: .init(noiseReductionLevel: 0))
+        )
+
+        let ready = await model.prepareAudioEnhancementForVAD()
+
+        XCTAssertTrue(ready)
+        XCTAssertFalse(model.audioEnhancementSessionOwner.featureCoordinator.state.isApplyRequested)
+        XCTAssertFalse(model.audioEnhancementSessionOwner.featureCoordinator.state.isEnabled)
+        XCTAssertNil(model.audioEnhancementSessionOwner.task)
     }
 
     func testPipelineDefaultsAndIndependentPreferencesSurviveReopen() throws {
@@ -28,29 +47,31 @@ final class AudioEnhancementFeatureCoordinatorTests: XCTestCase {
         defer { preferences.removePersistentDomain(forName: suite) }
         let coordinator = AudioEnhancementFeatureCoordinator(preferences: preferences)
         var pipeline = coordinator.state.pipeline
-        XCTAssertFalse(pipeline.webRTC.enabled)
+        XCTAssertTrue(pipeline.webRTC.enabled)
         XCTAssertFalse(pipeline.clearVoice.enabled)
         XCTAssertEqual(pipeline.webRTC.noiseReductionLevel, 5)
         XCTAssertEqual(pipeline.webRTC.speechEnhancementLevel, 5)
         XCTAssertEqual(pipeline.clearVoice.noiseReductionLevel, 5)
         XCTAssertEqual(pipeline.clearVoice.speechEnhancementLevel, 5)
-        pipeline.webRTC.enabled = true
         pipeline.webRTC.noiseReductionLevel = 10
         pipeline.clearVoice.speechEnhancementLevel = 1
         coordinator.setPipeline(pipeline)
         let reopened = AudioEnhancementFeatureCoordinator(preferences: preferences)
         XCTAssertEqual(reopened.state.pipeline, pipeline)
-        pipeline.webRTC.enabled = false
+        pipeline.webRTC.noiseReductionLevel = 0
         reopened.setPipeline(pipeline)
-        XCTAssertEqual(reopened.state.pipeline.webRTC.noiseReductionLevel, 10)
+        XCTAssertFalse(reopened.state.pipeline.webRTC.enabled)
+        XCTAssertEqual(reopened.state.pipeline.webRTC.noiseReductionLevel, 0)
         XCTAssertEqual(reopened.state.pipeline.clearVoice.noiseReductionLevel, 5)
     }
 
     func testPipelineRejectsDisabledAndUnavailableStagesWithoutStarting() {
         let coordinator = AudioEnhancementFeatureCoordinator(availableEngines: [.taptionClearVoice])
-        var pipeline = AudioEnhancementPipelineSettings()
+        var pipeline = AudioEnhancementPipelineSettings(
+            webRTC: .init(noiseReductionLevel: 0)
+        )
         XCTAssertThrowsError(try coordinator.beginRun(settings: .init(pipeline: pipeline)))
-        pipeline.webRTC.enabled = true
+        pipeline.webRTC.noiseReductionLevel = 5
         pipeline.clearVoice.enabled = true
         coordinator.selectEngine(.taptionClearVoice)
         XCTAssertThrowsError(try coordinator.beginRun(settings: .init(pipeline: pipeline))) { error in
@@ -91,6 +112,18 @@ final class AudioEnhancementFeatureCoordinatorTests: XCTestCase {
         XCTAssertEqual(coordinator.state.requestedEngine, .webRTCAudioProcessing)
         XCTAssertEqual(coordinator.state.phase, .idle)
         XCTAssertNil(coordinator.state.activeDerivativeID)
+    }
+
+    func testApplyFilterToggleOnlyStoresIntentUntilVADPreparation() {
+        let model = ContentViewModel(previewMode: true)
+        model.audioEnhancementSessionOwner.featureCoordinator.setPipeline(.init())
+
+        model.setAudioEnhancementApplyFilter(true)
+
+        XCTAssertTrue(model.audioEnhancementSessionOwner.featureCoordinator.state.isApplyRequested)
+        XCTAssertFalse(model.audioEnhancementSessionOwner.featureCoordinator.state.isEnabled)
+        XCTAssertNil(model.audioEnhancementSessionOwner.task)
+        XCTAssertNil(model.audioEnhancementProgress)
     }
 
     func testUnavailableClearVoiceFailsWithoutFallback() {
@@ -169,6 +202,8 @@ final class AudioEnhancementFeatureCoordinatorTests: XCTestCase {
         let model = ContentViewModel(previewMode: false)
         let token = model.audioEnhancementSessionOwner.runCoordinator.begin()
         model.audioEnhancementSessionOwner.runToken = token
+        model.setAudioEnhancementApplyFilter(true)
+        XCTAssertTrue(model.audioEnhancementSessionOwner.featureCoordinator.state.isApplyRequested)
 
         model.stopAudioEnhancement()
 
@@ -178,6 +213,7 @@ final class AudioEnhancementFeatureCoordinatorTests: XCTestCase {
         XCTAssertNil(model.audioEnhancementSessionOwner.runToken)
         XCTAssertNil(model.audioEnhancementSessionOwner.task)
         XCTAssertNil(model.audioEnhancementProgress)
+        XCTAssertFalse(model.audioEnhancementSessionOwner.featureCoordinator.state.isApplyRequested)
         XCTAssertFalse(model.audioEnhancementSessionOwner.featureCoordinator.state.isEnabled)
     }
 
@@ -267,18 +303,51 @@ final class AudioEnhancementFeatureCoordinatorTests: XCTestCase {
             model.applyAudioEnhancement()
             XCTAssertFalse(model.audioEnhancementSessionOwner.featureCoordinator.state.isEnabled)
             model.audioEnhancementSessionOwner.featureCoordinator.setPipeline(pipeline)
+            model.setAudioEnhancementApplyFilter(true)
+            XCTAssertTrue(model.audioEnhancementSessionOwner.featureCoordinator.state.isApplyRequested)
+            XCTAssertFalse(model.audioEnhancementSessionOwner.featureCoordinator.state.isEnabled)
+            XCTAssertNil(model.audioEnhancementSessionOwner.task)
             let applied = await model.prepareAudioEnhancementForVAD()
             XCTAssertTrue(applied)
             XCTAssertTrue(model.audioEnhancementSessionOwner.featureCoordinator.state.isEnabled)
-            let derivative = model.audioEnhancementSessionOwner.featureCoordinator.state.activeDerivativeID
+            let derivative = try XCTUnwrap(
+                model.audioEnhancementSessionOwner.featureCoordinator.state.activeDerivativeID
+            )
+            model.setAudioEnhancementApplyFilter(false)
+            XCTAssertFalse(model.audioEnhancementSessionOwner.featureCoordinator.state.isApplyRequested)
+            XCTAssertFalse(model.audioEnhancementSessionOwner.featureCoordinator.state.isEnabled)
+            XCTAssertEqual(
+                model.audioEnhancementSessionOwner.featureCoordinator.state.resultMetadata?.settings,
+                settings
+            )
+            if case .ready(_, let cachedDerivative) = model.audioEnhancementSessionOwner
+                .featureCoordinator.state.phase {
+                XCTAssertEqual(cachedDerivative, derivative)
+            } else {
+                XCTFail("Bypassing must retain the validated derivative for reuse")
+            }
             model.setAudioEnhancementApplyFilter(true)
-            XCTAssertTrue(model.audioEnhancementSessionOwner.featureCoordinator.state.isEnabled)
+            XCTAssertTrue(model.audioEnhancementSessionOwner.featureCoordinator.state.isApplyRequested)
             let reused = await model.prepareAudioEnhancementForVAD()
             XCTAssertTrue(reused)
             XCTAssertEqual(model.audioEnhancementSessionOwner.featureCoordinator.state.activeDerivativeID, derivative)
             XCTAssertNil(model.audioEnhancementSessionOwner.task)
+            model.setAudioEnhancementApplyFilter(false)
             model.restoreAudioEnhancementOnProjectOpen(projectURL: projectURL, sourceMediaURL: mediaURL)
             XCTAssertEqual(model.audioEnhancementSessionOwner.featureCoordinator.state.pipeline, pipeline)
+            XCTAssertFalse(model.audioEnhancementSessionOwner.featureCoordinator.state.isApplyRequested)
+            XCTAssertFalse(model.audioEnhancementSessionOwner.featureCoordinator.state.isEnabled)
+            XCTAssertEqual(
+                model.audioEnhancementSessionOwner.featureCoordinator.state.resultMetadata?.settings,
+                settings
+            )
+            guard case .ready = model.audioEnhancementSessionOwner.featureCoordinator.state.phase else {
+                XCTFail("Reopening an original selection must retain the validated derivative")
+                return
+            }
+            model.setAudioEnhancementApplyFilter(true)
+            let reapplied = await model.prepareAudioEnhancementForVAD()
+            XCTAssertTrue(reapplied)
             XCTAssertTrue(model.audioEnhancementSessionOwner.featureCoordinator.state.isEnabled)
             XCTAssertNil(model.audioEnhancementSessionOwner.task)
             var draft = pipeline

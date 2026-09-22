@@ -374,7 +374,7 @@ extension ContentViewModel {
                 "aligns_cuts_and_gaps": .bool(autoCaptionAlignsCutsAndGapsOnStart),
                 "vad_enabled": .bool(settings.waveformVADEnabled),
                 "vad_preset_level": .int(settings.waveformVADPresetLevel),
-                "vad_noise_suppression": .bool(settings.waveformVADNoiseSuppressionEnabled),
+                "vad_noise_suppression": .bool(waveformVADWebRTCNoiseSuppressionEnabled),
                 "cut_analysis_enabled": .bool(settings.clipAnalysisEnabled),
                 "cut_precision_step": .int(clipAnalysisPrecisionStep),
                 "subtitle_auto_snap": .bool(subtitleAutoSnapToCutEnabled),

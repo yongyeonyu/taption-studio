@@ -45,6 +45,7 @@ nonisolated enum AudioEnhancementComparison: String, CaseIterable, Sendable {
 nonisolated struct AudioEnhancementFeatureState: Equatable, Sendable {
     var pipeline = AudioEnhancementPipelineSettings()
     var comparison: AudioEnhancementComparison = .original
+    var isApplyRequested = false
     var isEnabled = false
     var requestedEngine: AudioEnhancementRequestedEngineID = .webRTCAudioProcessing
     var phase: AudioEnhancementFeaturePhase = .idle
@@ -83,17 +84,23 @@ final class AudioEnhancementFeatureCoordinator: ObservableObject {
         self.preferences = preferences
         if let data = preferences?.data(forKey: Self.pipelineKey),
            let pipeline = try? JSONDecoder().decode(AudioEnhancementPipelineSettings.self, from: data) {
-            self.state.pipeline = pipeline
+            self.state.pipeline = pipeline.normalized
         }
     }
 
     func setPipeline(_ pipeline: AudioEnhancementPipelineSettings) {
-        guard pipeline.isValid else { return }
+        let normalized = pipeline.normalized
+        guard normalized.isValid else { return }
         if case .running = state.phase { return }
-        state.pipeline = pipeline
-        if let data = try? JSONEncoder().encode(pipeline) {
+        state.pipeline = normalized
+        if let data = try? JSONEncoder().encode(normalized) {
             preferences?.set(data, forKey: Self.pipelineKey)
         }
+    }
+
+    func setApplyRequested(_ isRequested: Bool) {
+        if case .running = state.phase { return }
+        state.isApplyRequested = isRequested
     }
 
     func selectEngine(_ engine: AudioEnhancementRequestedEngineID) {
@@ -161,6 +168,7 @@ final class AudioEnhancementFeatureCoordinator: ObservableObject {
             throw AudioEnhancementFeatureError.staleGeneration
         }
         state.activeDerivativeID = derivativeID
+        state.isApplyRequested = true
         state.isEnabled = true
         state.comparison = .enhanced
         state.phase = .applied(run, derivativeID: derivativeID)
@@ -176,12 +184,26 @@ final class AudioEnhancementFeatureCoordinator: ObservableObject {
         state.phase = .cancelled(run)
     }
 
-    func bypass() {
+    func bypass(clearRequest: Bool = true) {
+        let cachedReadyPhase: AudioEnhancementFeaturePhase? = {
+            guard state.resultMetadata != nil else { return nil }
+            switch state.phase {
+            case .ready(let run, let derivativeID), .applied(let run, let derivativeID):
+                return .ready(run, derivativeID: derivativeID)
+            default:
+                return nil
+            }
+        }()
         state.comparison = .original
+        if clearRequest { state.isApplyRequested = false }
         state.isEnabled = false
         state.activeDerivativeID = nil
-        state.resultMetadata = nil
-        state.phase = .idle
+        if let cachedReadyPhase {
+            state.phase = cachedReadyPhase
+        } else {
+            state.resultMetadata = nil
+            state.phase = .idle
+        }
     }
 
     /// Clears the runtime selection when a persisted derivative cannot be
@@ -189,6 +211,7 @@ final class AudioEnhancementFeatureCoordinator: ObservableObject {
     /// only prevents stale enabled state from leaking into the next route.
     func clearPlaybackSelection() {
         state.comparison = .original
+        state.isApplyRequested = false
         state.isEnabled = false
         state.activeDerivativeID = nil
         state.resultMetadata = nil
@@ -205,11 +228,13 @@ final class AudioEnhancementFeatureCoordinator: ObservableObject {
         metadata: AudioEnhancementDerivativeMetadata? = nil
     ) {
         state.requestedEngine = engine
-        state.activeDerivativeID = selection == .enhanced ? derivativeID : nil
-        state.resultMetadata = selection == .enhanced ? metadata : nil
-        state.isEnabled = selection == .enhanced && derivativeID?.isEmpty == false
+        let hasDerivative = derivativeID?.isEmpty == false
+        state.activeDerivativeID = selection == .enhanced && hasDerivative ? derivativeID : nil
+        state.resultMetadata = hasDerivative ? metadata : nil
+        state.isEnabled = selection == .enhanced && hasDerivative
+        state.isApplyRequested = state.isEnabled
         state.comparison = state.isEnabled ? .enhanced : .original
-        guard state.isEnabled, let derivativeID else {
+        guard hasDerivative, let derivativeID else {
             state.phase = .idle
             return
         }
@@ -217,6 +242,12 @@ final class AudioEnhancementFeatureCoordinator: ObservableObject {
             generationID: UUID(),
             requestedEngine: engine
         )
-        state.phase = .applied(run, derivativeID: derivativeID)
+        if state.isEnabled {
+            state.phase = .applied(run, derivativeID: derivativeID)
+        } else if metadata != nil {
+            state.phase = .ready(run, derivativeID: derivativeID)
+        } else {
+            state.phase = .idle
+        }
     }
 }

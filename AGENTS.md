@@ -135,6 +135,32 @@ product documents or skills.
 - Do not inspect Git history or GitHub discussion unless current source,
   current documents and current evidence cannot answer the task.
 
+## Xcode 27 build compatibility
+
+- Xcode 27 is a supported Taption toolchain. Build 236 was archived, exported
+  and accepted by TestFlight from clean source SHA `5d4fbbd2dd29` without
+  editing dependency source or `Package.resolved`.
+- A default Xcode 27 invocation can select the Swift 6 package manifest in
+  `swift-collections` while compiling compiler-6.2 lifetime-gated code without
+  the `Lifetimes` feature. Follow-on diagnostics can then appear in
+  WhisperKit/argmax under `StrictConcurrency`. These errors do not by
+  themselves prove that Xcode 27 or the dependency graph is incompatible.
+- For a physical-device Debug build, use
+  `ios/Scripts/build_xcode27_device.sh <device-udid>`. It owns the build lock
+  and applies the validated compatibility settings.
+- For a Release archive, acquire `ios/Scripts/build_lock.sh` and run
+  `ios/Scripts/archive_testflight.sh`. The archive script applies the same
+  Swift compatibility settings and allows explicit environment overrides.
+- If a direct `xcodebuild` call is unavoidable, preserve `SWIFT_VERSION=5` and
+  the complete flag set `-Xfrontend -disable-sandbox -Xfrontend
+  -enable-experimental-feature -Xfrontend Lifetimes -enable-bare-slash-regex`.
+  Disable the index store for the device Debug lane.
+- Before recommending an Xcode downgrade, dependency update or cached package
+  edit, inspect the expanded compile command and confirm it contains
+  `-swift-version 5`, `-enable-experimental-feature Lifetimes`,
+  `-enable-bare-slash-regex` and `-disable-sandbox`. Never patch
+  `SourcePackages` as a build workaround.
+
 ## Universal implementation rules
 
 - Do not change established UI/UX beyond the owner's explicit behavior.

@@ -40,6 +40,165 @@ nonisolated struct AudioEnhancementALACDerivativeStore {
     private static let stalePartialLifetime: TimeInterval = 24 * 60 * 60
     private static let destinationPublicationLock = NSLock()
 
+    /// Runtime path: the source, intermediate stages and validation stay on disk.
+    func render(
+        mediaURL: URL, settings: AudioEnhancementSettings,
+        destinationURL: URL, run: AudioEnhancementRunToken,
+        onProgress: (@Sendable (AudioEnhancementProgress) -> Void)? = nil
+    ) throws -> AudioEnhancementDerivative {
+        guard settings.isValid else { throw AudioEnhancementError.invalidPipelineSettings }
+        guard FileManager.default.fileExists(atPath: mediaURL.path) else {
+            throw AudioEnhancementError.sourceMediaMissing
+        }
+        guard !Self.sameFile(mediaURL, destinationURL) else { throw AudioEnhancementError.destinationIsOriginal }
+        guard !FileManager.default.fileExists(atPath: destinationURL.path) else {
+            throw AudioEnhancementError.destinationAlreadyExists
+        }
+        let workspace = try Self.streamWorkspace(near: destinationURL)
+        defer { try? FileManager.default.removeItem(at: workspace) }
+        let pressure = AudioEnhancementPCMFile.watchMemory(run: run)
+        defer { pressure.cancel() }
+        let started = Date()
+        AudioEnhancementPCMFile.phase("source_hash_started", run: run)
+        let checksum = try Self.sha256(fileAt: mediaURL, run: run)
+        let decoded = try AudioEnhancementPCMFile.decode(asset: AVURLAsset(url: mediaURL),
+            to: workspace.appendingPathComponent("input.caf"), run: run)
+        let input = decoded.pcm
+        var current = input
+        let stages = settings.pipeline?.enabledStages ?? [
+            AudioEnhancementPipelineStage(engine: settings.engine,
+                controls: .init(enabled: true, noiseReductionLevel: settings.noiseReductionLevel,
+                                speechEnhancementLevel: settings.speechEnhancementLevel))
+        ]
+        guard !stages.isEmpty else { throw AudioEnhancementError.invalidPipelineSettings }
+        for (index, stage) in stages.enumerated() {
+            try run.check()
+            AudioEnhancementPCMFile.phase(stage.engine.rawValue + "_started", run: run)
+            let previous = current.url
+            current = try current.processStage(engine: stage.engine, controls: stage.controls,
+                to: workspace.appendingPathComponent("stage-\(index).caf"), scratch: workspace, run: run,
+                onProgress: { value in
+                    onProgress?(.init(processedFrameCount: index * value.totalFrameCount + value.processedFrameCount,
+                        totalFrameCount: stages.count * value.totalFrameCount,
+                        fractionComplete: (Double(index) + value.fractionComplete) / Double(stages.count)))
+                })
+            if previous != input.url { try FileManager.default.removeItem(at: previous) }
+            AudioEnhancementPCMFile.phase(stage.engine.rawValue + "_finished", run: run, frames: current.frameCount)
+        }
+        let temporary = workspace.appendingPathComponent("output.m4a")
+        try Self.writeStreamingALAC(current, to: temporary, run: run)
+        let validation = try Self.validateStream(at: temporary, expected: current, original: input, run: run)
+        AudioEnhancementPCMFile.phase("source_recheck_started", run: run)
+        guard try Self.sha256(fileAt: mediaURL, run: run) == checksum else {
+            throw AudioEnhancementError.sourceChangedDuringRun
+        }
+        let layout = AudioEnhancementChannelLayout(channelCount: input.channelCount,
+                                                   layoutTag: 0, channelBitmap: 0, orderedChannelLabels: [])
+        let metadata = AudioEnhancementDerivativeMetadata(
+            schema: AudioEnhancementDerivativeMetadata.currentSchema,
+            runGeneration: run.generation, mediaIdentity: mediaURL.standardizedFileURL.path,
+            audioTrackIdentity: "track-\(decoded.trackID)", projectRevision: 0,
+            engineID: settings.engine, engineVersion: settings.processingVersion, settings: settings,
+            outputCodec: .alac, outputContainer: .m4a, sampleRate: input.sampleRate,
+            channelCount: input.channelCount, channelLayout: layout, algorithmicDelayFrames: 0,
+            input: validation.input, output: validation.output, changedSampleCount: validation.changed,
+            processedFrameCount: ((input.frameCount + input.sampleRate / 100 - 1) / (input.sampleRate / 100)) * stages.count,
+            processingElapsedMilliseconds: Date().timeIntervalSince(started) * 1_000,
+            originalMediaSHA256: checksum, derivativeSHA256: try Self.sha256(fileAt: temporary, run: run))
+        try Self.publishStream(temporary, to: destinationURL, run: run)
+        AudioEnhancementPCMFile.phase("published", run: run, frames: current.frameCount)
+        return .init(url: destinationURL, sourceMediaURL: mediaURL, metadata: metadata)
+    }
+
+    static func writeSourceAudio(asset: AVAsset, destinationURL: URL,
+                                 run: AudioEnhancementRunToken) throws {
+        guard !FileManager.default.fileExists(atPath: destinationURL.path) else {
+            throw AudioEnhancementError.destinationAlreadyExists
+        }
+        let workspace = try streamWorkspace(near: destinationURL)
+        defer { try? FileManager.default.removeItem(at: workspace) }
+        let pressure = AudioEnhancementPCMFile.watchMemory(run: run)
+        defer { pressure.cancel() }
+        let decoded = try AudioEnhancementPCMFile.decode(asset: asset,
+            to: workspace.appendingPathComponent("input.caf"), run: run).pcm
+        let temporary = workspace.appendingPathComponent("source.m4a")
+        try writeStreamingALAC(decoded, to: temporary, run: run)
+        _ = try validateStream(at: temporary, expected: decoded, original: decoded, run: run)
+        try publishStream(temporary, to: destinationURL, run: run)
+    }
+
+    private static func streamWorkspace(near destination: URL) throws -> URL {
+        let parent = destination.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+        reapStalePartials(in: parent, recursively: false)
+        let url = temporaryURL(for: destination).deletingPathExtension().appendingPathExtension("stream")
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
+        return url
+    }
+
+    private static func publishStream(_ temporary: URL, to destination: URL,
+                                      run: AudioEnhancementRunToken) throws {
+        destinationPublicationLock.lock()
+        defer { destinationPublicationLock.unlock() }
+        try run.publish {
+            guard !FileManager.default.fileExists(atPath: destination.path) else {
+                throw AudioEnhancementError.destinationAlreadyExists
+            }
+            try FileManager.default.moveItem(at: temporary, to: destination)
+        }
+    }
+
+    private static func writeStreamingALAC(_ input: AudioEnhancementPCMFile, to url: URL,
+                                           run: AudioEnhancementRunToken) throws {
+        AudioEnhancementPCMFile.phase("alac_write_started", run: run)
+        let writer = try AudioEnhancementPCMFileWriter(url, sampleRate: input.sampleRate,
+                                                       channelCount: input.channelCount, alac: true)
+        defer { writer.close() }
+        for start in stride(from: 0, to: input.frameCount, by: 4_096) {
+            try run.check()
+            try autoreleasepool {
+                try writer.append(input.read(start..<min(input.frameCount, start + 4_096)))
+            }
+        }
+        writer.close()
+        AudioEnhancementPCMFile.phase("alac_write_finished", run: run, frames: input.frameCount)
+    }
+
+    private static func validateStream(at url: URL, expected: AudioEnhancementPCMFile,
+                                       original: AudioEnhancementPCMFile, run: AudioEnhancementRunToken)
+        throws -> (input: AudioEnhancementSignalMetrics, output: AudioEnhancementSignalMetrics, changed: Int) {
+        AudioEnhancementPCMFile.phase("alac_readback_started", run: run)
+        guard try isM4AContainer(at: url) else { throw AudioEnhancementError.outputFormatMismatch }
+        let actual = try AudioEnhancementPCMFile(url)
+        guard actual.codec == kAudioFormatAppleLossless,
+              actual.sampleRate == expected.sampleRate, actual.channelCount == expected.channelCount,
+              actual.frameCount == expected.frameCount, original.frameCount == expected.frameCount,
+              original.sampleRate == expected.sampleRate, original.channelCount == expected.channelCount else {
+            throw AudioEnhancementError.outputFormatMismatch
+        }
+        var inputMetrics = AudioEnhancementStreamingMetrics()
+        var outputMetrics = AudioEnhancementStreamingMetrics()
+        var changed = 0
+        for start in stride(from: 0, to: expected.frameCount, by: 4_096) {
+            try run.check()
+            let range = start..<min(expected.frameCount, start + 4_096)
+            let reference = try expected.read(range)
+            let output = try actual.read(range)
+            let input = try original.read(range)
+            for i in reference.indices {
+                guard reference[i] == output[i] else {
+                    throw AudioEnhancementError.outputSamplesMismatch(index: start * expected.channelCount + i)
+                }
+                if input[i] != output[i] { changed += 1 }
+            }
+            inputMetrics.append(input)
+            outputMetrics.append(output)
+        }
+        AudioEnhancementPCMFile.phase("alac_readback_finished", run: run, frames: actual.frameCount)
+        return (inputMetrics.value(sampleRate: original.sampleRate, channels: original.channelCount),
+                outputMetrics.value(sampleRate: actual.sampleRate, channels: actual.channelCount), changed)
+    }
+
     static func writeSourceAudio(
         pcm: AudioEnhancementPCM,
         channelLayout: AudioEnhancementChannelLayout,
@@ -282,6 +441,7 @@ nonisolated struct AudioEnhancementALACDerivativeStore {
     /// never rendered again. Callers must pass only the owned enhancement root.
     static func reapStalePartials(
         in rootDirectoryURL: URL,
+        recursively: Bool = true,
         fileManager: FileManager = .default,
         now: Date = Date()
     ) {
@@ -292,7 +452,8 @@ nonisolated struct AudioEnhancementALACDerivativeStore {
                 .isRegularFileKey,
                 .isSymbolicLinkKey
             ],
-            options: [.skipsPackageDescendants]
+            options: recursively ? [.skipsPackageDescendants]
+                : [.skipsPackageDescendants, .skipsSubdirectoryDescendants]
         ) else {
             return
         }
@@ -306,6 +467,12 @@ nonisolated struct AudioEnhancementALACDerivativeStore {
             }
             if values.isSymbolicLink == true {
                 if values.isDirectory == true { enumerator.skipDescendants() }
+                continue
+            }
+            if values.isDirectory == true, candidate.pathExtension == "stream",
+               isStalePartial(candidate.lastPathComponent, now: now) {
+                enumerator.skipDescendants()
+                try? fileManager.removeItem(at: candidate)
                 continue
             }
             guard values.isRegularFile == true,
@@ -363,17 +530,18 @@ nonisolated struct AudioEnhancementALACDerivativeStore {
             commonFormat: .pcmFormatInt16,
             interleaved: true
         )
+        defer { file.close() }
+        guard let buffer = AVAudioPCMBuffer(
+            pcmFormat: processingFormat,
+            frameCapacity: AVAudioFrameCount(maxWriteFrameCount)
+        ), let destination = UnsafeMutableAudioBufferListPointer(buffer.mutableAudioBufferList).first,
+          let destinationSamples = destination.mData?.assumingMemoryBound(to: Int16.self) else {
+            throw AudioEnhancementError.outputWriteFailed
+        }
         var offset = 0
         while offset < samples.count {
             try run.check()
             let frameCount = min(maxWriteFrameCount, (samples.count - offset) / channelCount)
-            guard let buffer = AVAudioPCMBuffer(
-                pcmFormat: processingFormat,
-                frameCapacity: AVAudioFrameCount(frameCount)
-            ), let destination = UnsafeMutableAudioBufferListPointer(buffer.mutableAudioBufferList).first,
-              let destinationSamples = destination.mData?.assumingMemoryBound(to: Int16.self) else {
-                throw AudioEnhancementError.outputWriteFailed
-            }
             buffer.frameLength = AVAudioFrameCount(frameCount)
             let sampleCount = frameCount * channelCount
             for index in 0..<sampleCount {
@@ -382,7 +550,6 @@ nonisolated struct AudioEnhancementALACDerivativeStore {
             try file.write(from: buffer)
             offset += sampleCount
         }
-        file.close()
     }
 
     private static func validateReadback(
@@ -420,8 +587,7 @@ nonisolated struct AudioEnhancementALACDerivativeStore {
             throw AudioEnhancementError.outputReadbackFailed
         }
 
-        var readSamples: [Int16] = []
-        readSamples.reserveCapacity(expectedSamples.count)
+        var readSampleCount = 0
         while file.framePosition < file.length {
             try run.check()
             let frameCount = AVAudioFrameCount(
@@ -437,29 +603,31 @@ nonisolated struct AudioEnhancementALACDerivativeStore {
                 throw AudioEnhancementError.outputReadbackFailed
             }
             let sampleCount = Int(buffer.frameLength) * Int(channelCount)
-            readSamples.append(contentsOf: UnsafeBufferPointer(
-                start: samples,
-                count: sampleCount
-            ))
+            guard readSampleCount + sampleCount <= expectedSamples.count else {
+                throw AudioEnhancementError.outputSampleCountMismatch(
+                    expected: expectedSamples.count, actual: readSampleCount + sampleCount
+                )
+            }
+            for offset in 0..<sampleCount {
+                guard samples[offset] == expectedSamples[readSampleCount + offset] else {
+                    throw AudioEnhancementError.outputSamplesMismatch(index: readSampleCount + offset)
+                }
+            }
+            readSampleCount += sampleCount
         }
-        guard readSamples.count == expectedSamples.count else {
+        guard readSampleCount == expectedSamples.count else {
             throw AudioEnhancementError.outputSampleCountMismatch(
                 expected: expectedSamples.count,
-                actual: readSamples.count
+                actual: readSampleCount
             )
-        }
-        for (index, pair) in zip(expectedSamples, readSamples).enumerated() {
-            guard pair.0 == pair.1 else {
-                throw AudioEnhancementError.outputSamplesMismatch(index: index)
-            }
         }
         return (
             AudioEnhancementSignalMetrics.measure(
-                samples: readSamples,
+                samples: expectedSamples,
                 sampleRate: sampleRate,
                 channelCount: channelCount
             ),
-            readSamples.count
+            readSampleCount
         )
     }
 
@@ -497,14 +665,18 @@ nonisolated struct AudioEnhancementALACDerivativeStore {
         var hasher = SHA256()
         while true {
             try run.check()
-            let chunk: Data?
-            do {
-                chunk = try handle.read(upToCount: 1_048_576)
-            } catch {
-                throw AudioEnhancementError.sourceReadFailed
+            let consumed = try autoreleasepool { () throws -> Bool in
+                let chunk: Data?
+                do {
+                    chunk = try handle.read(upToCount: 1_048_576)
+                } catch {
+                    throw AudioEnhancementError.sourceReadFailed
+                }
+                guard let chunk, !chunk.isEmpty else { return false }
+                hasher.update(data: chunk)
+                return true
             }
-            guard let chunk, !chunk.isEmpty else { break }
-            hasher.update(data: chunk)
+            if !consumed { break }
         }
         return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }

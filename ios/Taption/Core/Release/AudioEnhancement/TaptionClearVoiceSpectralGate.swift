@@ -32,56 +32,73 @@ nonisolated enum TaptionClearVoiceSpectralGate {
         run: AudioEnhancementRunToken,
         onProgress: (@Sendable (AudioEnhancementProgress) -> Void)? = nil
     ) throws -> [Int16]? {
-        let channelCount = source.channelCount
-        let frameCount = source.frameCount
-        let sampleRate = source.sampleRate
-        // hop = 10 ms; FFT size = next power of two >= 2*hop, 50% overlap.
+        var result = source.interleavedSamples
+        guard try processFrames(
+            sampleRate: source.sampleRate, channelCount: source.channelCount,
+            frameCount: source.frameCount, noiseStrength: noiseStrength, speechGain: speechGain,
+            run: run, readChannel: { range, channel in
+                range.map { source.interleavedSamples[$0 * source.channelCount + channel] }
+            }, writeChannel: { start, channel, samples in
+                for (offset, value) in samples.enumerated() {
+                    result[(start + offset) * source.channelCount + channel] = value
+                }
+            }, onProgress: onProgress
+        ) else { return nil }
+        return result
+    }
+
+    /// The caller supplies bounded windows and consumes finalized hops. All FFT,
+    /// overlap and noise-estimator state survives for the complete channel.
+    static func processFrames(
+        sampleRate: Int, channelCount: Int, frameCount: Int,
+        noiseStrength: Double, speechGain: Double, run: AudioEnhancementRunToken,
+        readChannel: (Range<Int>, Int) throws -> [Int16],
+        writeChannel: (Int, Int, [Int16]) throws -> Void,
+        onProgress: (@Sendable (AudioEnhancementProgress) -> Void)? = nil
+    ) throws -> Bool {
+        // hop = 10 ms; the power-of-two FFT overlaps by slightly more than 50%.
         let hop = sampleRate / 100
-        guard hop > 0, frameCount >= hop * 2, channelCount > 0 else { return nil }
+        guard hop > 0, frameCount >= hop * 2, channelCount > 0 else { return false }
         let fftSize = nextPowerOfTwo(hop * 2)
         let log2n = vDSP_Length(log2(Double(fftSize)).rounded())
         guard let fftSetup = vDSP_create_fftsetup(log2n, FFTRadix(kFFTRadix2)) else {
-            return nil
+            return false
         }
         defer { vDSP_destroy_fftsetup(fftSetup) }
 
         let binCount = fftSize / 2
         let window = hannWindow(fftSize)
-        // COLA normalization for a Hann window at 50% overlap.
-        var normalization = [Double](repeating: 0, count: fftSize)
-        for start in stride(from: 0, to: fftSize, by: hop) {
-            for i in 0..<fftSize where start + i < fftSize {
-                normalization[start + i] += window[start + i] * window[start + i]
-            }
-        }
-
         let lowBin = max(1, Int((speechBandLowHz / Double(sampleRate)) * Double(fftSize)))
         let highBin = min(binCount - 1, Int((speechBandHighHz / Double(sampleRate)) * Double(fftSize)))
         let clampedSpeechGain = min(maxEmphasis, max(1, speechGain))
 
-        var interleaved = source.interleavedSamples
         let hops = (frameCount + hop - 1) / hop
 
         for channel in 0..<channelCount {
             try run.check()
-            var signal = [Double](repeating: 0, count: frameCount)
-            for frame in 0..<frameCount {
-                signal[frame] = Double(interleaved[frame * channelCount + channel]) / 32_768.0
-            }
-            var output = [Double](repeating: 0, count: frameCount)
+            // Only unfinished overlap samples are retained; memory is independent of duration.
+            var output = [Double](repeating: 0, count: fftSize)
+            var weights = [Double](repeating: 0, count: fftSize)
             var noiseFloor = [Double](repeating: 1e-6, count: binCount)
             var smoothedGain = [Double](repeating: 1, count: binCount)
 
             var real = [Float](repeating: 0, count: fftSize)
             var imag = [Float](repeating: 0, count: fftSize)
             var windowed = [Float](repeating: 0, count: fftSize)
+            var time = [Float](repeating: 0, count: fftSize)
 
-            for hopIndex in 0..<hops {
+            let leadingHops = (fftSize - 1) / hop
+            for hopIndex in -leadingHops..<hops {
                 if hopIndex.isMultiple(of: 16) { try run.check() }
                 let start = hopIndex * hop
+                let lower = max(0, start)
+                let upper = min(start + fftSize, frameCount)
+                let sourceWindow = try readChannel(lower..<upper, channel)
+                guard sourceWindow.count == upper - lower else { throw AudioEnhancementError.sourceReadFailed }
                 for i in 0..<fftSize {
                     let idx = start + i
-                    windowed[i] = idx < frameCount ? Float(signal[idx] * window[i]) : 0
+                    windowed[i] = idx >= 0 && idx < frameCount
+                        ? Float(Double(sourceWindow[idx - lower]) / 32_768.0 * window[i]) : 0
                 }
                 real.withUnsafeMutableBufferPointer { realPtr in
                     imag.withUnsafeMutableBufferPointer { imagPtr in
@@ -104,14 +121,15 @@ nonisolated enum TaptionClearVoiceSpectralGate {
                             let re = Double(realPtr[bin])
                             let im = Double(imagPtr[bin])
                             let magnitude = sqrt(re * re + im * im)
-                            if magnitude < noiseFloor[bin] * 2.5 {
-                                noiseFloor[bin] = min(1e3, noiseFloor[bin] * 0.95 + magnitude * 0.05)
-                            } else {
-                                noiseFloor[bin] = max(1e-6, noiseFloor[bin] * 0.999)
+                            if hopIndex == 0 {
+                                noiseFloor[bin] = max(1e-6, magnitude)
+                            } else if hopIndex > 0, magnitude < noiseFloor[bin] * 1.5 {
+                                let rate = magnitude < noiseFloor[bin] ? 0.05 : 0.005
+                                noiseFloor[bin] = max(1e-6, noiseFloor[bin] * (1 - rate) + magnitude * rate)
                             }
                             let threshold = noiseFloor[bin] * (1.5 + 4 * noiseStrength)
                             let ratio = magnitude / max(threshold, 1e-9)
-                            let target = ratio >= 1
+                            let target = noiseStrength == 0 || hopIndex < 0 || ratio >= 1
                                 ? 1.0
                                 : max(gainFloor, gainFloor + (1 - gainFloor) * ratio)
                             // Time smoothing to suppress musical noise.
@@ -130,7 +148,6 @@ nonisolated enum TaptionClearVoiceSpectralGate {
                 }
                 // zrip inverse is scaled by 2*fftSize; undo and overlap-add.
                 let scale = 1.0 / Double(2 * fftSize)
-                var time = [Float](repeating: 0, count: fftSize)
                 real.withUnsafeMutableBufferPointer { realPtr in
                     imag.withUnsafeMutableBufferPointer { imagPtr in
                         var split = DSPSplitComplex(
@@ -149,19 +166,33 @@ nonisolated enum TaptionClearVoiceSpectralGate {
                 }
                 for i in 0..<fftSize {
                     let idx = start + i
-                    guard idx < frameCount, normalization[i] > 1e-9 else { continue }
-                    output[idx] += Double(time[i]) * scale * window[i] / normalization[i]
+                    guard idx >= 0, idx < frameCount else { continue }
+                    let slot = idx % fftSize
+                    output[slot] += Double(time[i]) * scale * window[i]
+                    weights[slot] += window[i] * window[i]
                 }
-                onProgress?(AudioEnhancementProgress(
-                    processedFrameCount: min(hops, hopIndex + 1),
-                    totalFrameCount: hops,
-                    fractionComplete: min(1, Double(start + fftSize) / Double(frameCount))
-                ))
-            }
-
-            for frame in 0..<frameCount {
-                let value = max(-0.98, min(0.98, output[frame]))
-                interleaved[frame * channelCount + channel] = Int16((value * 32_767.0).rounded())
+                // A later window cannot contribute before start + hop.
+                if start >= 0 {
+                    var finalized: [Int16] = []
+                    finalized.reserveCapacity(hop)
+                    for idx in start..<min(start + hop, frameCount) {
+                        let slot = idx % fftSize
+                        let sample = weights[slot] > 1e-9 ? output[slot] / weights[slot] : 0
+                        let value = max(-0.98, min(0.98, sample))
+                        finalized.append(Int16((value * 32_768.0).rounded()))
+                        output[slot] = 0
+                        weights[slot] = 0
+                    }
+                    try writeChannel(start, channel, finalized)
+                    if hopIndex.isMultiple(of: max(1, hops / 100)) || hopIndex == hops - 1 {
+                        let completed = channel * hops + hopIndex + 1
+                        onProgress?(AudioEnhancementProgress(
+                            processedFrameCount: completed / channelCount,
+                            totalFrameCount: hops,
+                            fractionComplete: Double(completed) / Double(channelCount * hops)
+                        ))
+                    }
+                }
             }
         }
 
@@ -170,7 +201,8 @@ nonisolated enum TaptionClearVoiceSpectralGate {
             totalFrameCount: hops,
             fractionComplete: 1
         ))
-        return interleaved
+        try run.check()
+        return true
     }
 
     private static func nextPowerOfTwo(_ value: Int) -> Int {

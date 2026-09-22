@@ -87,7 +87,7 @@ extension ContentViewModel {
             // without this hint the mapper silently falls back to 30 fps.
             fps: videoState.fps,
             sensitivitySettings: editorInterfaceSettings.effectiveWaveformVADSettings,
-            noiseSuppressionEnabled: editorInterfaceSettings.waveformVADNoiseSuppressionEnabled
+            noiseSuppressionEnabled: waveformVADWebRTCNoiseSuppressionEnabled
         )
         logAutomation(
             "whisper_menu_vad_started",

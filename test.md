@@ -1,3 +1,21 @@
+# IOS927A001 · REV927A002 · VAD922U240 · VAD922P240 — 후보 239 검증 (2026-09-22)
+
+- Xcode 27.0 build 27A266a 호환 설정으로 `00.02.35 (239)`을 빌드해 iPad Pro `00008112-000964980E45401E`에 무선 설치·실행했다. 기기 readback은 `com.taption.studio` / `00.02.35` / `239`, 최종 Debug 실행 파일 SHA-256은 `61e49a048097e41c4ed57e844358cf5bbafa5d5f15eec4647066f0f9d183acea`다(`ios/Reports/IOS927A001-device-install-239.log`, `ios/Reports/IOS927A001-device-launch-239.log`).
+- 최종 집중 시뮬레이터 검증은 선택된 92개 중 88개 통과, 실패 0개, 미제공 미디어 fixture 4개 skip이다(`ios/Reports/REV927A002-focused-r3.xcresult`). 음성 필터 지연 실행, WebRTC APM `0=끔` 단일 설정, legacy 비활성 설정 이관, 파생 오디오 재사용, stale 적용 의도 해제, 결합 자동 자막과 스크럽 hot path를 포함한다.
+- 30분·300클립·1,000자막·2,000행 실기기 전후 측정에서 D3 스케일별 동기 입력 p95 초과는 `2/44 → 0/44`, 최악 p95는 `6.84 → 3.54 ms`로 줄었다. H1/H2 동기 입력 p95는 각각 `1.81 → 1.39 ms`, `2.15 → 1.39 ms`이며 열 상태는 nominal이었다(`ios/Reports/VAD922P240/device-239/performance-comparison.md`).
+- iPad 물리 패널은 최대 120 Hz다. 표시 세대 D3 최악 p95는 `385.02 → 254.57 ms`, 0% 줌 p95는 `22.67 → 10.14 ms`로 줄었지만 240 Hz 표시 경계는 44/44 스케일에서 계속 실패한다. 따라서 동기 입력 Tier A는 PASS, 표시 Tier B와 수동 photon 판정은 OPEN으로 분리한다.
+- 실기기 UI 재시도 두 번 모두 iPadOS가 `XCTest 앱을 사용하려면 iPad 암호 입력` 창을 띄운 채 automation mode 활성화가 60초 안에 끝나지 않아 제품 selector는 0개 실행됐다(`ios/Reports/REV927A002-ipad-ui.xcresult`, `ios/Reports/REV927A002-ipad-ui-r2.xcresult`). 다음 실행 중 기기 암호 승인을 완료한 뒤 `testPhysicalDeviceWebRTCAPMNoiseSuppressionVAD`, `testPhotosProjectCanApplyVoiceFilter`, `testCombinedCutAnalysisKeepsPlaybackAdvancing`를 재실행해야 한다.
+- **남은 실기기 게이트**: 실제 Photos 프로젝트에서 적용 토글만 누르면 처리가 시작되지 않는지, `VAD 시작`/`모두 시작`에서만 완료되는지, 재적용·재열기·재생 연속성 및 peak footprint를 확인한다.
+
+---
+
+# VAD921D001 · VAD921C001 — 음성 필터 검증
+
+- 시뮬레이터 최종 53/53 통과, 스킵 0. Photos UI 적용 완료, 20초 27개 출력의 기존 PCM 일치, Files/Photos 1,250초 처리와 저장 해시 메모리 누적 보완 증거는 `ios/Reports/VAD921D001/simulator-validation/report.md`가 소유한다.
+- **남은 실기기 게이트**: 신규 후보 설치 후 대표님 원본 크래시 프로젝트에서 완료·Off/재적용·재열기·재생 연속성과 peak footprint를 확인한다. 시뮬레이터 PASS로 이 게이트를 완료 처리하지 않는다.
+
+---
+
 # ALL921A001 · AEF921C001 · PLY921A001 — 후보 236 검증 (2026-09-21)
 
 - Xcode 27.0 (`27A266a`)에서 `SWIFT_VERSION=5`, `Lifetimes`, bare-slash regex, 플러그인 sandbox 우회 옵션으로 `00.02.32 (236)` 앱과 테스트 번들을 컴파일·서명했다. 패키지 소스와 `Package.resolved`는 수정하지 않았다.

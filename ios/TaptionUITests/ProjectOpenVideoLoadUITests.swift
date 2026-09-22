@@ -1076,12 +1076,18 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
 
     @MainActor
     func testPhotosProjectCanApplyVoiceFilter() throws {
-        let app = launchProjectFixture(disablePlayer: true)
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let allowPhotos = springboard.buttons.matching(NSPredicate(
+            format: "label IN %@", ["전체 접근 허용", "Allow Full Access", "Allow Access to All Photos"]
+        )).firstMatch
+        if allowPhotos.exists { allowPhotos.tap() }
+        let app = launchProjectFixture()
         let editorReady = app.descendants(matching: .any)["panel.global_canvas"].firstMatch
         XCTAssertTrue(editorReady.waitForExistence(timeout: 30), "Editor did not load before Photos import")
         let openPhotos = app.descendants(matching: .any)["button.openVideo"].firstMatch
         XCTAssertTrue(openPhotos.waitForExistence(timeout: 10), "Open Video button is missing")
         openPhotos.tap()
+        if allowPhotos.waitForExistence(timeout: 3) { allowPhotos.tap() }
 
         let pickerCancel = app.buttons.matching(
             NSPredicate(format: "label == %@ OR label == %@", "Cancel", "취소")
@@ -1089,7 +1095,7 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
         XCTAssertTrue(pickerCancel.waitForExistence(timeout: 15), "Photos picker did not present")
         let firstVideo = app.images["PXGGridLayout-Info"].firstMatch
         XCTAssertTrue(firstVideo.waitForExistence(timeout: 15), "Photos picker has no selectable video")
-        firstVideo.tap()
+        tapElementCenter(firstVideo, in: app)
 
         let doneButton = app.buttons.matching(
             NSPredicate(format: "label == %@ OR label == %@", "Done", "완료")
@@ -1143,29 +1149,25 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
         applyFilter.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
 
         let progress = app.descendants(matching: .any)["progress.audio_enhancement"].firstMatch
-        let deadline = Date().addingTimeInterval(30)
-        while Date() < deadline,
-              !progress.exists,
-              (applyFilter.value as? String)?.lowercased() != "on" {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
-        }
-        XCTAssertTrue(
-            progress.exists || (applyFilter.value as? String)?.lowercased() == "on",
-            "Photos video did not start the filtered-audio derivative"
-        )
+        XCTAssertEqual((applyFilter.value as? String)?.lowercased(), "on")
+        XCTAssertFalse(progress.waitForExistence(timeout: 2), "Apply voice filter started processing before VAD")
+
+        let startVAD = app.descendants(matching: .any)["button.waveform_vad_run.start"].firstMatch
+        for _ in 0..<20 where !startVAD.isHittable { scroll.swipeDown() }
+        XCTAssertTrue(startVAD.isHittable, "VAD start button is not reachable")
+        startVAD.tap()
+        XCTAssertFalse(popup.waitForExistence(timeout: 5), "VAD start did not dismiss the popup")
         XCTAssertFalse(
             app.debugDescription.contains("Open a local video before running Noise Filter."),
             "Photos video was rejected by the former local-file-only guard"
         )
-        attach(XCUIScreen.main.screenshot(), named: "photos-project-voice-filter-started")
+        XCTAssertTrue(menu.waitForExistence(timeout: 10), "Auto Caption menu disappeared after VAD start")
+        XCTAssertEqual(app.state, .runningForeground, "App exited during voice filtering")
+        attach(XCUIScreen.main.screenshot(), named: "photos-project-voice-filter-started-by-vad")
         let hierarchy = XCTAttachment(string: app.debugDescription)
         hierarchy.name = "photos-project-voice-filter-accessibility"
         hierarchy.lifetime = .keepAlways
         add(hierarchy)
-        let cancel = app.buttons["button.audio_enhancement.cancel"].firstMatch
-        if cancel.exists {
-            cancel.tap()
-        }
     }
 
     @MainActor

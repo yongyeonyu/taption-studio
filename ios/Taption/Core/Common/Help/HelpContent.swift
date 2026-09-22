@@ -947,7 +947,7 @@ enum HelpContent {
                 ),
                 (
                     imageName: "help_speech_vad_options",
-                    description: "VAD의 \"노이즈 감소 (WebRTC APM)\"를 켜면 원본 오디오는 바꾸지 않고 분석 입력의 지속적인 배경 노이즈를 줄입니다. 자동 자막의 \"Align Cuts & Gaps\"는 정확 컷마다 가장 가까운 자막 경계 하나만 이동합니다. 컷이 없으면 3초 이하 갭을 VAD 또는 50:50 중점에서 닫고, 겹친 자막과 침범된 무음 행도 보정합니다."
+                    description: "VAD의 노이즈 필터에서 WebRTC APM 노이즈 감소를 0으로 설정하면 꺼지고 1~10이면 켜집니다. Taption Clear Voice는 자체 스위치와 레벨을 유지하며, 둘 다 켜면 WebRTC APM 다음에 적용됩니다. 음성 필터 적용은 선택만 저장하고 실제 처리는 VAD 시작 또는 모두 시작을 누를 때 시작됩니다. 필터 오디오는 인식과 내보내기에 사용할 파생본으로 따로 저장되며 원본은 그대로 유지됩니다."
                 )
             ]
         ),

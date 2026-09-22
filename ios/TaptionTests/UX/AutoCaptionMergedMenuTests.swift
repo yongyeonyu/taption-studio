@@ -86,8 +86,8 @@ struct AutoCaptionMergedMenuTests {
         let webRTC = try #require(view.range(of: "engineCard(.webRTCAudioProcessing, controls: \\.webRTC)"))
         let clearVoice = try #require(view.range(of: "engineCard(.taptionClearVoice, controls: \\.clearVoice)"))
         #expect(webRTC.lowerBound < clearVoice.lowerBound)
-        #expect(view.contains("Slider(value: value, in: 1...10, step: 1)"))
-        #expect(view.contains(".disabled(!controls.enabled || isRunning)"))
+        #expect(view.contains("range: engine == .webRTCAudioProcessing ? 0...10 : 1...10"))
+        #expect(view.contains("coordinator.state.pipeline.isWebRTCNoiseReductionEnabled"))
         #expect(view.contains("level: \\.noiseReductionLevel"))
         #expect(view.contains("level: \\.speechEnhancementLevel"))
         #expect(view.contains("audioEnhancementApplyFilterTitle"))
@@ -613,9 +613,11 @@ struct AutoCaptionMergedMenuTests {
         #expect(!menu.contains("button.settings.speaker_learning.reset"))
         #expect(menu.contains("AppUIStrings.speakerRecognitionSectionTitle"))
         #expect(menu.contains("AppUIStrings.settingsSpeakerLearningTitle"))
-        // VAD sensitivity/noise controls already lived in the VAD tab.
+        // VAD sensitivity stays in the VAD card; WebRTC noise reduction has one
+        // owner in the lower Noise Filter card.
         #expect(menu.contains("button.waveform_vad_run.preset.increase"))
-        #expect(menu.contains("toggle.waveform_vad_run.noise_suppression"))
+        #expect(!menu.contains("toggle.waveform_vad_run.noise_suppression"))
+        #expect(menu.contains("audioEnhancementTab"))
 
         // The persisted stores and keys are untouched by the relocation.
         #expect(EditorInterfaceSettings().speakerRecognitionEnabled

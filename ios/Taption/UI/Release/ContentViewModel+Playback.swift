@@ -1183,7 +1183,8 @@ extension ContentViewModel {
     }
 
     private func recordNLEPlaybackSourceCrossingIfNeeded(frame: Int) {
-        guard nleTimelineClips.count > 1,
+        guard activeTimelineScrubPreviewFrame == nil,
+              nleTimelineClips.count > 1,
               let clipID = syncedNLEClipID(at: frame),
               clipID != nleLastPlaybackClipDiagnosticID,
               let clip = nleTimelineClips.first(where: { $0.id == clipID }) else {
@@ -1227,9 +1228,7 @@ extension ContentViewModel {
     func syncSelectedNLEClipWithPlayhead(_ frame: Int) -> Bool {
         guard !isPlaying,
               !playbackController.isPlaying,
-              nleTimelineClips.count > 1,
-              let syncedClipID = syncedNLEClipID(at: frame),
-              syncedClipID != selectedNLEClipID else {
+              nleTimelineClips.count > 1 else {
             return false
         }
         // Every timeline scrub keeps the root clip selection stable between
@@ -1246,6 +1245,10 @@ extension ContentViewModel {
                 editingLatencyOverviewDeferredSelectionSuppressedCount += 1
             }
             #endif
+            return false
+        }
+        guard let syncedClipID = syncedNLEClipID(at: frame),
+              syncedClipID != selectedNLEClipID else {
             return false
         }
         selectedNLEClipID = syncedClipID

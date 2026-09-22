@@ -1,5 +1,4 @@
 @preconcurrency import AVFoundation
-import CryptoKit
 import Foundation
 
 private final class AudioEnhancementSendableAsset: @unchecked Sendable {
@@ -10,30 +9,20 @@ private final class AudioEnhancementSendableAsset: @unchecked Sendable {
     }
 }
 
-private struct DecodedAudioEnhancementSource {
-    let trackID: CMPersistentTrackID
-    let pcm: AudioEnhancementPCM
-    let channelLayout: AudioEnhancementChannelLayout
-}
-
 extension ContentViewModel {
-    /// On/Off entry point for the "음성 필터 적용" switch. On renders the
-    /// enabled pipeline (if no matching derivative exists yet) and applies it so
-    /// both recognition and export consume the filtered voice; Off selects the
-    /// original again. The original media file is never mutated.
+    /// Stores the "Apply voice filter" intent. Processing starts only from
+    /// Start VAD or Start All; turning the switch off selects the original.
     func setAudioEnhancementApplyFilter(_ isOn: Bool) {
         audioEnhancementSessionOwner.previewTask?.cancel()
+        audioEnhancementSessionOwner.previewTask = nil
+        let coordinator = audioEnhancementSessionOwner.featureCoordinator
         guard isOn else {
-            bypassAudioEnhancement()
+            coordinator.setApplyRequested(false)
+            bypassAudioEnhancement(clearRequest: false)
             return
         }
-        guard audioEnhancementSessionOwner.featureCoordinator.state.pipeline.isRunnable else {
-            return
-        }
-        audioEnhancementSessionOwner.previewTask = Task { @MainActor [weak self] in
-            guard let self else { return }
-            _ = await self.prepareAudioEnhancementForVAD(apply: true)
-        }
+        guard coordinator.state.pipeline.isRunnable else { return }
+        coordinator.setApplyRequested(true)
     }
 
     func startFilteredWaveformSpeechRegionDetection() {
@@ -50,9 +39,12 @@ extension ContentViewModel {
         let pipeline = coordinator.state.pipeline
         guard !Task.isCancelled else { return false }
         guard pipeline.isRunnable else {
-            if apply { bypassAudioEnhancement() }
-            return apply
+            if coordinator.state.isApplyRequested || coordinator.state.isEnabled {
+                setAudioEnhancementApplyFilter(false)
+            }
+            return true
         }
+        guard coordinator.state.isApplyRequested || !apply else { return true }
         let selectedFileURL = selectedVideoURL
         let selectedPhotoIdentifier = selectedPhotoLibraryVideoIdentifier
         let projectURL = loadedAISSProjectURL
@@ -149,7 +141,7 @@ extension ContentViewModel {
             return
         }
         if audioEnhancementSessionOwner.featureCoordinator.state.isEnabled {
-            bypassAudioEnhancement()
+            bypassAudioEnhancement(clearRequest: false)
         } else {
             setAudioEnhancementComparison(.original)
         }
@@ -188,7 +180,7 @@ extension ContentViewModel {
             ]
         )
 
-        audioEnhancementSessionOwner.task = Task.detached(priority: .userInitiated) { [weak self] in
+        audioEnhancementSessionOwner.task = Task.detached(priority: .utility) { [weak self] in
             defer { try? FileManager.default.removeItem(at: destinationURL) }
             do {
                 let processingMediaURL = persistsPhotoLibrarySource
@@ -197,9 +189,8 @@ extension ContentViewModel {
                         projectURL: projectURL
                     )
                     : mediaURL
-                let snapshot = try Self.makeAudioEnhancementSnapshot(mediaURL: processingMediaURL)
                 let derivative = try AudioEnhancementALACDerivativeStore().render(
-                    source: snapshot,
+                    mediaURL: processingMediaURL,
                     settings: settings,
                     destinationURL: destinationURL,
                     run: engineToken,
@@ -214,11 +205,12 @@ extension ContentViewModel {
                     }
                 )
                 let sourceIdentity = AudioEnhancementAssetStore.SourceIdentity(
-                    mediaIdentity: snapshot.mediaIdentity,
-                    audioTrackIdentity: snapshot.audioTrackIdentity,
-                    projectRevision: snapshot.projectRevision,
-                    originalMediaSHA256: snapshot.originalMediaSHA256
+                    mediaIdentity: derivative.metadata.mediaIdentity,
+                    audioTrackIdentity: derivative.metadata.audioTrackIdentity,
+                    projectRevision: derivative.metadata.projectRevision,
+                    originalMediaSHA256: derivative.metadata.originalMediaSHA256
                 )
+                AudioEnhancementPCMFile.phase("asset_install_started", run: engineToken)
                 _ = try AudioEnhancementAssetStore.install(
                     derivative: derivative,
                     source: sourceIdentity,
@@ -227,6 +219,7 @@ extension ContentViewModel {
                     initialSelection: .original
                 )
                 try engineToken.check()
+                AudioEnhancementPCMFile.phase("asset_install_finished", run: engineToken)
                 let adoptedResult = await MainActor.run { () -> Bool in
                     guard let self,
                           self.audioEnhancementSessionOwner.runToken?.generation == engineToken.generation else {
@@ -286,7 +279,14 @@ extension ContentViewModel {
                         fields: [
                             "engine": .string(engine.rawValue),
                             "engine_route": .string(engineRoute),
-                            "status": .string("error")
+                            "status": .string("error"),
+                            "error_domain": .string((error as NSError).domain),
+                            "error_code": .int((error as NSError).code),
+                            "failure_reason": .string(
+                                (error as? AudioEnhancementError).map { String(describing: $0) }
+                                    ?? (error as? WebRTCAPMNoiseSuppressorError).map { String(describing: $0) }
+                                    ?? "native_audio_error"
+                            )
                         ]
                     )
                 }
@@ -314,14 +314,10 @@ extension ContentViewModel {
         let sendableAsset = AudioEnhancementSendableAsset(originalAsset)
 
         audioEnhancementSessionOwner.task = Task { @MainActor [weak self] in
-            let preparedURL = await Task.detached(priority: .userInitiated) { () -> URL? in
+            let preparedURL = await Task.detached(priority: .utility) { () -> URL? in
                 do {
-                    let decoded = try Self.decodeAudioEnhancementSource(
-                        asset: sendableAsset.asset
-                    )
                     try AudioEnhancementALACDerivativeStore.writeSourceAudio(
-                        pcm: decoded.pcm,
-                        channelLayout: decoded.channelLayout,
+                        asset: sendableAsset.asset,
                         destinationURL: sourceURL,
                         run: runToken
                     )
@@ -386,13 +382,10 @@ extension ContentViewModel {
         let engine = AudioEnhancementRequestedEngineID(
             runtimeID: restored.manifest.derivativeMetadata.engineID
         )
-        let derivativeID = restored.manifest.selection == .enhanced
-            ? restored.manifest.payloadFilename
-            : nil
         audioEnhancementSessionOwner.featureCoordinator.restorePersistedSelection(
             engine: engine,
             selection: restored.manifest.selection,
-            derivativeID: derivativeID,
+            derivativeID: restored.manifest.payloadFilename,
             metadata: restored.manifest.derivativeMetadata
         )
         audioEnhancementComparison = audioEnhancementSessionOwner
@@ -491,11 +484,11 @@ extension ContentViewModel {
         }
     }
 
-    func bypassAudioEnhancement() {
+    func bypassAudioEnhancement(clearRequest: Bool = true) {
         guard let projectURL = loadedAISSProjectURL,
               let source = audioEnhancementSessionOwner.sourceIdentity,
               let mediaURL = audioEnhancementSessionOwner.sourceMediaURL ?? selectedVideoURL else {
-            audioEnhancementSessionOwner.featureCoordinator.bypass()
+            audioEnhancementSessionOwner.featureCoordinator.bypass(clearRequest: clearRequest)
             return
         }
         _ = AudioEnhancementAssetStore.setSelection(
@@ -504,9 +497,14 @@ extension ContentViewModel {
             expectedSource: source,
             sourceMediaURL: mediaURL
         )
-        audioEnhancementSessionOwner.featureCoordinator.bypass()
+        audioEnhancementSessionOwner.featureCoordinator.bypass(clearRequest: clearRequest)
         audioEnhancementComparison = .original
         setAudioEnhancementComparison(.original)
+    }
+
+    var waveformVADWebRTCNoiseSuppressionEnabled: Bool {
+        let state = audioEnhancementSessionOwner.featureCoordinator.state
+        return state.pipeline.isWebRTCNoiseReductionEnabled && !state.isEnabled
     }
 
     func setAudioEnhancementComparison(_ comparison: AudioEnhancementComparison) {
@@ -656,13 +654,10 @@ extension ContentViewModel {
         let engine = AudioEnhancementRequestedEngineID(
             runtimeID: restored.manifest.derivativeMetadata.engineID
         )
-        let derivativeID = restored.manifest.selection == .enhanced
-            ? restored.manifest.payloadFilename
-            : nil
         audioEnhancementSessionOwner.featureCoordinator.restorePersistedSelection(
             engine: engine,
             selection: restored.manifest.selection,
-            derivativeID: derivativeID,
+            derivativeID: restored.manifest.payloadFilename,
             metadata: restored.manifest.derivativeMetadata
         )
         audioEnhancementComparison = audioEnhancementSessionOwner.featureCoordinator.state.comparison
@@ -706,122 +701,4 @@ extension ContentViewModel {
         AppUILocalization.english.text(key: key, source: source)
     }
 
-    private nonisolated static func makeAudioEnhancementSnapshot(
-        mediaURL: URL
-    ) throws -> AudioEnhancementSourceSnapshot {
-        guard FileManager.default.fileExists(atPath: mediaURL.path) else {
-            throw AudioEnhancementError.sourceMediaMissing
-        }
-        let asset = AVURLAsset(
-            url: mediaURL,
-            options: [AVURLAssetPreferPreciseDurationAndTimingKey: false]
-        )
-        let decoded = try decodeAudioEnhancementSource(asset: asset)
-        return AudioEnhancementSourceSnapshot(
-            mediaURL: mediaURL,
-            mediaIdentity: mediaURL.standardizedFileURL.path,
-            audioTrackIdentity: "track-\(decoded.trackID)",
-            projectRevision: 0,
-            originalMediaSHA256: try Self.sha256(fileAt: mediaURL),
-            channelLayout: decoded.channelLayout,
-            pcm: decoded.pcm
-        )
-    }
-
-    private nonisolated static func decodeAudioEnhancementSource(
-        asset: AVAsset
-    ) throws -> DecodedAudioEnhancementSource {
-        guard let track = asset.tracks(withMediaType: .audio).first else {
-            throw AudioEnhancementError.sourceReadFailed
-        }
-        let reader = try AVAssetReader(asset: asset)
-        let output = AVAssetReaderTrackOutput(
-            track: track,
-            outputSettings: AudioWaveformExtractor.pcmOutputSettings()
-        )
-        output.alwaysCopiesSampleData = false
-        guard reader.canAdd(output) else { throw AudioEnhancementError.sourceReadFailed }
-        reader.add(output)
-        guard reader.startReading() else { throw AudioEnhancementError.sourceReadFailed }
-
-        var sampleRate = 0
-        var channelCount = 0
-        var samples: [Int16] = []
-        while reader.status == .reading,
-              let sampleBuffer = output.copyNextSampleBuffer() {
-            guard let formatDescription = CMSampleBufferGetFormatDescription(sampleBuffer),
-                  let basicDescription = CMAudioFormatDescriptionGetStreamBasicDescription(
-                      formatDescription
-                  )?.pointee,
-                  basicDescription.mFormatID == kAudioFormatLinearPCM else {
-                reader.cancelReading()
-                throw AudioEnhancementError.sourceReadFailed
-            }
-            sampleRate = Int(basicDescription.mSampleRate.rounded())
-            channelCount = Int(basicDescription.mChannelsPerFrame)
-            guard let blockBuffer = CMSampleBufferGetDataBuffer(sampleBuffer) else {
-                continue
-            }
-            var length = 0
-            var totalLength = 0
-            var dataPointer: UnsafeMutablePointer<CChar>?
-            guard CMBlockBufferGetDataPointer(
-                blockBuffer,
-                atOffset: 0,
-                lengthAtOffsetOut: &length,
-                totalLengthOut: &totalLength,
-                dataPointerOut: &dataPointer
-            ) == noErr,
-            let dataPointer,
-            totalLength.isMultiple(of: MemoryLayout<Int16>.size) else {
-                reader.cancelReading()
-                throw AudioEnhancementError.sourceReadFailed
-            }
-            dataPointer.withMemoryRebound(
-                to: Int16.self,
-                capacity: totalLength / MemoryLayout<Int16>.size
-            ) { pointer in
-                samples.append(contentsOf: UnsafeBufferPointer(
-                    start: pointer,
-                    count: totalLength / MemoryLayout<Int16>.size
-                ))
-            }
-        }
-        guard reader.status == .completed,
-              sampleRate > 0,
-              channelCount > 0 else {
-            throw AudioEnhancementError.sourceReadFailed
-        }
-        let pcm = AudioEnhancementPCM(
-            sampleRate: sampleRate,
-            channelCount: channelCount,
-            interleavedSamples: samples
-        )
-        try AudioEnhancementInputAdmission.validate(pcm)
-        let sourceDuration = CMTimeGetSeconds(track.timeRange.duration)
-        guard sourceDuration.isFinite,
-              abs(Double(pcm.frameCount) / Double(sampleRate) - sourceDuration) < 0.05 else {
-            throw AudioEnhancementError.invalidSampleCount
-        }
-        return DecodedAudioEnhancementSource(
-            trackID: track.trackID,
-            pcm: pcm,
-            channelLayout: AudioEnhancementChannelLayout(
-                channelCount: channelCount,
-                layoutTag: 0,
-                channelBitmap: 0,
-                orderedChannelLabels: []
-            )
-        )
-    }
-
-    private nonisolated static func sha256(fileAt url: URL) throws -> String {
-        let handle = try FileHandle(forReadingFrom: url)
-        defer { try? handle.close() }
-        var hasher = SHA256()
-        while let chunk = try handle.read(upToCount: 1_048_576), !chunk.isEmpty {
-            hasher.update(data: chunk)
-        }
-        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
-    }
 }
