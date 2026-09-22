@@ -181,8 +181,8 @@ enum HelpRecordedEditorPlaybackPolicy {
 
     /// Resolves the bundle that holds captured frames for a slide, or `nil`
     /// when no capture exists yet (the Help screen then falls back to the drawn
-    /// `HelpFeatureAnimationView`). Korean reuses the `…KO` bundle; every other
-    /// language uses the base `HelpNatureBlue` bundle.
+    /// `HelpFeatureAnimationView`). English and Korean use separate bundles;
+    /// every other language uses the drawn fallback.
     static func bundleURL(
         for slideID: String,
         language: HelpLanguage,

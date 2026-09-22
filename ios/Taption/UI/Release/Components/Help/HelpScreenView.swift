@@ -1157,7 +1157,7 @@ private struct HelpTranslationEntry {
 /// private) because the trackpad / ruler `?` popups render the very same topic
 /// shape — one renderer means the owner's screenshots land identically in the
 /// Help screen and in the context popups.
-private struct HelpRecordedEditorReplayView: View {
+struct HelpRecordedEditorReplayView: View {
     @Environment(\.editorInterfaceSettings) private var settings
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion

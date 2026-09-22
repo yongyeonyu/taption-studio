@@ -76,8 +76,14 @@ struct HelpTutorialPageView: View {
             assetExists: { UIImage(named: $0) != nil }
         )
         let clip = HelpTutorialMediaPolicy.clipURL(for: step)
+        let frameDirectory = HelpRecordedEditorPlaybackPolicy.bundleURL(
+            for: step.id,
+            language: language,
+            paletteIdentity: editorInterfaceSettings.paletteIdentity,
+            whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
+        )
 
-        if screenshot == nil && clip == nil {
+        if screenshot == nil && clip == nil && frameDirectory == nil {
             // Nothing captured yet: keep the page readable and shaped like the
             // rest, but do not invent a picture.
             EmptyView()
@@ -85,11 +91,11 @@ struct HelpTutorialPageView: View {
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .top, spacing: TaptionDesignMetrics.standardSpacing) {
                     screenCard(screenshot)
-                    clipCard(clip)
+                    clipCard(clip, frameDirectory: frameDirectory)
                 }
                 VStack(alignment: .leading, spacing: TaptionDesignMetrics.standardSpacing) {
                     screenCard(screenshot)
-                    clipCard(clip)
+                    clipCard(clip, frameDirectory: frameDirectory)
                 }
             }
         }
@@ -139,13 +145,18 @@ struct HelpTutorialPageView: View {
         }
     }
 
-    private func clipCard(_ url: URL?) -> some View {
+    private func clipCard(_ url: URL?, frameDirectory: URL?) -> some View {
         mediaCard(
             title: localized("help.tutorial.demo", "Demo"),
             identifier: "card.help.tutorial_clip"
         ) {
             Group {
-                if let url {
+                if let frameDirectory {
+                    HelpRecordedEditorReplayView(
+                        directory: frameDirectory,
+                        language: language
+                    )
+                } else if let url {
                     HelpTutorialClipView(url: url, language: language)
                 } else {
                     emptyMediaBox(

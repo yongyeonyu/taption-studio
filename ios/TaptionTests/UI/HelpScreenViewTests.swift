@@ -81,6 +81,46 @@ struct HelpScreenViewTests {
         }
     }
 
+    @Test func reviewedTutorialSequencesContainTwelveMotionFrames() throws {
+        let bundle = try #require(Bundle.main.url(
+            forResource: "HelpNatureBlue",
+            withExtension: "bundle"
+        ))
+        let stepIDs = [
+            "help-tutorial-01-welcome",
+            "help-tutorial-03-editor-tour",
+            "help-tutorial-04-playback",
+            "help-tutorial-05-timeline-overview",
+            "help-tutorial-06-zoom",
+            "help-tutorial-07-scrub",
+            "help-tutorial-09-playback-nav",
+            "help-tutorial-10-auto-caption",
+            "help-tutorial-14-select-and-edit",
+            "help-tutorial-16-split-and-merge",
+            "help-tutorial-17-keyboard-shortcuts",
+            "help-tutorial-19-trackpad-gestures",
+            "help-tutorial-21-clips-and-cuts",
+            "help-tutorial-23-subtitle-style",
+            "help-tutorial-28-finish"
+        ]
+
+        for stepID in stepIDs {
+            let directory = bundle
+                .appendingPathComponent("Slides", isDirectory: true)
+                .appendingPathComponent(stepID, isDirectory: true)
+            let frames = try (0..<12).map { index in
+                try Data(contentsOf: directory.appendingPathComponent(
+                    String(format: "frame-%03d.jpg", index)
+                ))
+            }
+            #expect(frames.allSatisfy { $0.starts(with: [0xff, 0xd8]) })
+            #expect(Set(frames).count >= 2)
+            #expect(HelpRecordedEditorPlaybackPolicy.availableFrameCount(
+                in: directory
+            ) == 12)
+        }
+    }
+
     @Test func fourGuideSectionsPreserveEveryTouchActionAndOriginalSlide() {
         let source = HelpContent.topics
         let touch = HelpGuideSection.touchWidget.topics(from: source, language: .english)
