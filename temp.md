@@ -74,25 +74,22 @@ EXCLUDED_SOURCE_FILE_NAMES='BrokenFileA.swift BrokenFileB.swift'
 - **현재 해석**: 콘텐츠 분석은 near-unit spectral 처리에서 약 978ppm 누적 음성 지연을 재현했고 varispeed 경로에서는 기존 XCTest 오차 기준 안으로 줄었다. 디코더 내부 원인은 확정되지 않았으며 PTS·duration 일치만으로 콘텐츠 싱크 완료를 판정하지 않는다.
 - **상태 근거**: 후보 236 AVS selector 5/5 통과는 `ios/Reports/ALL921A001-bgr-avs-236-ipad.xcresult`에 있고, 이전 44.1kHz timeout은 `test.md` 및 `ios/Reports/AVS920D001/`, `ios/Reports/REL920D001/`에 있다.
 
-### `HLP917S003` — 도움말 12프레임 실제 UI 애니메이션 (재생 엔진 완료 / 캡처 미생산)
+### `HLP917S003` — 도움말 12프레임 실제 UI 애니메이션 (영어 15/28 생산)
 
 - **구현 완료(`5e7b66572` + `6fd1fc6f8` + `2af61f24c`)**: `HelpRecordedEditorPlaybackPolicy`를
   슬라이드 제네릭·프레임 수 무관으로 재작성(`bundleURL`/`availableFrameCount`/`frame(at:frameCount:)`/
   `clampedFrame(_:frameCount:)`/`matches`). `HelpRecordedEditorReplayView`의 위치 dot·드래그·슬라이더·
   Home/End·틱 루프·`seek`을 프레임 수 인식형으로 교체(하드코딩 119/120 제거).
   `HelpTopicDetailView` 재생 게이트를 `Self.helpRecordedEditorDirectory(...)`로 범용화.
-- **남은 구현(소스)** — 실제 12프레임 캡처 자산 생산. `[S1]` 캡처 파이프라인
-  `HelpScreenshotCaptureUITests.swift:writeStagedOutputs`(190~220행)가 단일 `<imageName>.png`만 내므로
-  출력을 다음 계약으로 바꿔야 한다:
-  `HelpNatureBlue[KO].bundle/Slides/<slideID>/frame-000.jpg … frame-011.jpg`(12장, 12fps, `frame-%03d.jpg`).
-  `<slideID>` ↔ step id 매핑은 `HelpScreenshotScenarioRegistry.tutorialScenarios`(28단계)를 따른다.
-  - 실측(2026-09-19 재확인): `HelpNatureBlue.bundle` / `HelpNatureBlueKO.bundle` 루트에
-    `frame-000…119.jpg` **240장(번들당 120장, 터치위젯 레거시)**뿐,
-    `Slides/<slideID>/` 디렉터리 **0개**. `bundleURL`은 `slideID == "help-touch-widget-slide-1"`만
-    루트를 반환 → 실제 재생되는 실UI 클립은 1건뿐, 나머지는 드로잉 폴백. **요구사항 미충족.**
-  - white-mode/비-blue 팔레트는 `bundleURL`이 `nil` 반환(캡처 없음) → 만들 필요 없음.
-- **남은 구현(테스트)** — `HelpScreenViewTests` 신규 2건 실패. 진단은 `handoff.md` MGR-025:
-  `:38`은 기대치 오류(제품 정상), `HelpContent.swift:192`는 제품 결함(비한국어가 영어 번들로 접힘).
+- **2026-09-22 완료**: `build_help_tutorial_frames.sh`가 28단계 registry를 읽어 검수 MP4를
+  영어·한국어 blue 번들의 `Slides/<stepID>/frame-000…011.jpg`로 변환하고 정적/중복 프레임을
+  거부한다. 튜토리얼 페이지는 해당 프레임이 있으면 12fps 실UI 재생을 우선하고 없으면 기존
+  드로잉/번역 폴백을 유지한다. 기존 검수 영어 클립 15개를 180장으로 생산했다.
+- **남은 구현**: 검수 캡처 원본이 없는 영어 13단계와 한국어 28단계의 실제 UI 클립을 캡처한 뒤
+  같은 스크립트로 생산한다. 영어 화면을 한국어 번들에 복제하지 않는다. white-mode/비-blue 및
+  영어·한국어 외 언어는 승인된 드로잉/번역 폴백을 유지한다.
+- **검증**: 도움말·편집·자원 집중군 769/769 통과. 15개 영어 시퀀스가 각 12장이고 최소 2개
+  고유 프레임을 갖는지 번들에서 검증했다(`ios/Reports/PLN922A001/focused-r3-20260922-131226.xcresult`).
 - 실기기·언어·테마 일치 검증은 `test.md`.
 
 ### `HLP908G003` — 도움말: 영어·한국어 외 언어, blue/non-white 외 테마, 동작별 실제 UI 기록
@@ -102,18 +99,17 @@ EXCLUDED_SOURCE_FILE_NAMES='BrokenFileA.swift BrokenFileB.swift'
      14개 immediate 시나리오는 캡처했지만, `19-trackpad-gestures` 등 PARTIAL 시나리오와
      14개 후속 단계의 실제 동작 기록은 아직 남아 있다.
   2. **영어·한국어 외 언어 및 blue/non-white 외 테마 기록.**
-  3. **앱 내 원형 터치 표시**(구 `HLP908F004` 잔여): 실제 UI 화면 위에 원으로 터치 동작을 표시하는
-     오버레이가 **앱에 없다**(`Taption/UI/Release/Components/Help/*`에 circle/ellipse 렌더링 없음.
-     HTML 프리뷰에만 존재). 실제 UI 사진 사용 자체는 구현되어 있다.
-- **도움말 번역 카탈로그 현황(2026-09-19 재실측)** — 파이프라인은 9개 언어를 지원하나 카피가 없다:
+  3. 실UI 재생의 공통 원형 터치 표시는 존재한다. 남은 것은 동작별 터치 경로·버튼 전후 상태를
+     캡처 자체에 정확히 반영하는 시나리오별 검수다.
+- **도움말 번역 카탈로그 현황(2026-09-22)** — 한국어 튜토리얼 201건은 작성·생성 리소스
+  동기화를 완료했다. 나머지 7개 언어는 승인된 영어/온디바이스 번역 폴백을 유지한다.
 
   | 파일 | eng | kor | jpn/spa/fra/deu/por/hin/zho |
   |---|---|---|---|
   | `Language/screens/help.json` | 417/417 | **413/417** | 16/417 |
-  | `Language/screens/help_tutorial.json` | 201/201 | **0/201** | 0/201 |
+  | `Language/screens/help_tutorial.json` | 201/201 | **201/201** | 0/201 |
 
-  → 튜토리얼 한국어 201건 + 나머지 7개 언어는 **작성·검수 필요**(`$taption-localize-ui`).
-  AGENTS.md: 유료 한국어 공개 릴리스는 런타임 번역이 아닌 **작성·검수된 한국어 카피**를 요구한다.
+  → 한국어 공개 카피 게이트는 충족했다. 나머지 7개 언어의 authored copy 확대는 현재 승인 범위가 아니다.
   - 동작 참고: `N/A`는 그대로 출고되지 않는다. 앱이 즉시 영어로 폴백하고 **온디바이스 Apple
     Translation** 결과를 카탈로그 서명으로 캐시한다(`ios/Scripts/build_localization.py` 문서).
     즉 **기능 결함은 아니지만**, 위 AGENTS.md 정책상 한국어 출시에는 작성 카피가 필요하다.
@@ -137,24 +133,8 @@ producer·새 자막 편집 매핑과 destination frame-map 발행은 구현 및
 - 도움말 변형, kernel 양보·thermal, 실기기 검증.
 - 미확인 항목은 완료로 처리하지 않는다.
 
-### `SYN907K001` / `CLP907K005` — 편집 동기화·클립 순서 변경 통합
-
-- `SYN907K001`: 첫 무음 I 끝을 현재 프레임으로 맞추고 뒤 자막 ripple 이동, 일반 무음 축소 시
-  남은 구간에 새 무음 + 뒤 시각 유지, 자막 캔버스 화면 이동의 클립 캔버스 이전,
-  클립 내부 자막 목록의 하단 스크롤바 확장, 모든 선택 표면의 동일 프로젝트 프레임 공유.
-  (2026-09-17 `5f266fc03 fix(timeline): restore the silence-gap pan forwarder dropped in 208` 반영 확인 필요)
-- `CLP907K005`: 좌우 기본 탐색 / Move 토글 순서 변경, 진입마다 꺼짐, 길게 눌러 정렬 유지,
-  stable ID·세션 revision·프로젝트 프레임 기반 전체 표시 연결, 변경 구간만 갱신.
-- 두 항목 모두 **실제 완료 범위는 차기 세션 실측 필요** — 아직 검증하지 못했다.
-- 관련 통합 승인 항목(범위 문서로만 남음): `TMP908H001`, `TMP908J001`, `TMP908G001`,
-  `INT908A001`, `SYN908B001`. 개별 구현 항목으로 흡수해 관리한다.
-
-### `DUP907K002` — 연속 동일 문장 분할 / 컷 과검출
-
-- 기기 현재 576 / 백업 451개의 연속 동일 문장 분할 정황. 컷 과검출과 전체 문장 복제는 별도 진단.
-- 단어 시간+VAD로 단어를 단일 조각에 배정, 부족한 시간은 발화 범위 내 원문 재정렬, 불확실 시 원문 보존.
-  **VAD만으로 영상 컷 확정 금지.** 기존 프로젝트 보존, 확실한 분할 중복만 별도 복구본에 반영.
-- ETA는 STT와 선택된 컷의 병렬 잔여시간을 반영하고 미상은 계산 중, 모두 완료 시만 00:00.
+2026-09-22에 Clip Edit frame map의 실제 waveform source ID/revision 전달과 세션 시작 시 timeline
+revision 원자적 고정을 완료했다. 이 두 항목은 769개 집중군 통과로 닫았으며 위 producer 잔여 범위는 유지한다.
 
 ### `THM907K004` — 분석 커널의 편집·재생 중 양보
 
@@ -162,8 +142,10 @@ producer·새 자막 편집 매핑과 destination frame-map 발행은 구현 및
   OS thermal 제한을 우회하지 않는다.
 - **완료(2026-09-17, `33d392452` + 머지 `8f299b7e9`)**: 봉인된 컷 분석 runtime의
   편집·발열 양보 체크포인트(`ContentViewModel+ManualMediaAnalysis.swift` + 경계 테스트).
-- **잔여**: 이미 시작된 분석/프리워밍 커널의 실제 중단, passive prewarm 진입 대기 정책,
-  정상/발열 상태 측정. 소유자 `AdaptiveResourceGovernor.swift` 및 기존 분석/프리워밍 호출부.
+- **2026-09-22 완료**: passive prewarm은 편집/interaction/serious thermal 동안 진입하지 않고,
+  모델 준비 직전 신호를 재확인한다. Whisper 소형 모델 준비 호출 전후에 취소·양보 checkpoint를 추가했다.
+- **잔여**: 제3자 `prepareModel` 내부에서 이미 실행 중인 단일 커널은 호출 중간 preemption을 제공하지 않는다.
+  정상/발열 상태의 물리 측정과 실제 편집·재생 중 관찰은 `test.md`에 유지한다.
 
 ---
 

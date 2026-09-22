@@ -105,8 +105,9 @@ behavior. Those remain separate device gates.
 **2026-09-19 갱신 — 승격 대상 소멸:** 튜토리얼 미디어는 대표님 요청으로 앱에서 삭제됐다
 (커밋 `02e48c3aa`; `HelpTutorialClips.bundle` 및 `Assets.xcassets/HelpTutorial*` 부재 확인).
 따라서 "승격 후 앱 리소스로 검증" 절차는 **더 이상 존재하지 않는다**. 남은 도움말 리소스는
-`HelpNatureBlue.bundle` / `HelpNatureBlueKO.bundle`뿐이며, 루트 `frame-000…119.jpg` 240장만
-있고 `Slides/<slideID>/`는 0개다(B11 미충족, `temp.md` §2 `HLP917S003`).
+`HelpNatureBlue.bundle` / `HelpNatureBlueKO.bundle`이 유지된다. 2026-09-22 현재 영어 검수 클립
+15개가 `Slides/<slideID>/frame-000…011.jpg` 180장으로 추가됐고, 영어 13개·한국어 28개는
+캡처 원본이 없어 아직 드로잉 폴백이다(`temp.md` `HLP917S003`).
 
 ## 2026-09-19 — 앱 종료 크래시 해결 (거의 모든 게이트의 전제 조건)
 
@@ -168,7 +169,7 @@ Files/AirDrop/Mail로 내보낼 수 있다. **설정 → 진단 로그 내보내
 
 - [ ] `TMP908G001`: 새 후보에서 cache revision 교체 중 파형 잔상, 키보드 mode/session 변경·빈 취소 후 반복 종료, 정상/취소/다중 터치 가위 hold를 확인한다. Simulator의 0.8초 hold 두 번 원복은 실기기 증거가 아니다.
 - [ ] `TMP908G001`: 컷 선완료 후 ETA, 편집 충돌 후 최종 STT 발행, passive prewarm 대기·취소·재개를 실제 미디어와 정상/발열 상태에서 확인한다. 정책 테스트는 진행 중 ML 커널의 양보를 증명하지 않는다.
-- [ ] `HLP908F009`, `HLP908G003`: 영어·한국어 blue/non-white 일반 화면 이동의 네이티브 기록 재생을 실제 iPad에서 검증한다. 직접 입력 정지·다시 보기·역탐색·백그라운드·동작 줄이기·VoiceOver와 전체 UI 표시 간격을 확인한다. 시뮬레이터 25개 집중 테스트 및 약 12fps 상태 발행은 실기기 표시 증거가 아니며 최대 약 157ms 간격도 별도로 재측정한다. 다른 동작/언어/테마 자산은 `temp.md`의 미완료 구현으로 남는다. 재생 기록과 실제 편집기 터치 실행을 구분한다.
+- [ ] `HLP908F009`, `HLP908G003`: 영어 blue 실제 UI 15개 시퀀스와 향후 생산할 한국어 blue 시퀀스의 네이티브 기록 재생을 실제 iPad에서 검증한다. 직접 입력 정지·다시 보기·역탐색·백그라운드·동작 줄이기·VoiceOver와 전체 UI 표시 간격을 확인한다. 2026-09-22 시뮬레이터 집중군 769/769 및 15개 번들 시퀀스 구조 통과는 실기기 표시 증거가 아니다. 캡처가 없는 영어 13개·한국어 28개와 다른 언어/테마는 승인된 드로잉/번역 폴백을 사용한다. 재생 기록과 실제 편집기 터치 실행을 구분한다.
 
 - [ ] `CUT908E001` / `CUT908E002` / `CUT908E003` — Candidate 1.3.4 is sealed separately; on a new candidate device:
   verify exact cut seams, silence removal,
