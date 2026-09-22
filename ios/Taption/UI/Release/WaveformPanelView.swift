@@ -2698,7 +2698,7 @@ nonisolated struct WaveformPanelRenderIdentity: Hashable, Sendable {
         }
     }
 
-    private nonisolated static func contentFingerprint(for cache: WaveformLowResolutionCache) -> UInt64 {
+    nonisolated static func contentFingerprint(for cache: WaveformLowResolutionCache) -> UInt64 {
         var hash: UInt64 = 0xcbf29ce484222325
         func mix(_ value: UInt64) {
             hash ^= value

@@ -235,7 +235,8 @@ struct ClipReorderModeCoordinatorTests {
         #expect(coordinator.begin(
             documentSnapshot: snapshot,
             clips: clips,
-            preferredClipID: "clip_2"
+            preferredClipID: "clip_2",
+            expectedTimelineRevision: 1
         ))
         #expect(coordinator.presentation.isActive)
         #expect(coordinator.presentation.orderedThumbnails.count == 5)
@@ -246,7 +247,6 @@ struct ClipReorderModeCoordinatorTests {
         #expect(coordinator.presentation.activeClipID == "clip_4")
         #expect(coordinator.presentation.draggedClipID == nil)
         #expect(!coordinator.select(clipID: "missing"))
-        coordinator.recordExpectedTimelineRevision(1)
         #expect(coordinator.expectedTimelineRevision == 1)
         #expect(coordinator.expectedSubtitleSourceRevision == 0)
         coordinator.recordExpectedSubtitleSourceRevision(4)

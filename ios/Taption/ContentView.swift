@@ -1952,16 +1952,14 @@ struct ContentView: View {
                     resolvedSourceURLByClipID: model.nleClipReorderResolvedSourceURLByClipID(),
                     projectionCache: model.nleClipEditProjectionCache,
                     presentationSubtitles: presentedTimelineSubtitles,
-                    speechTimelineAnalysis: model.transcriptStore.snapshot.analysis
+                    speechTimelineAnalysis: model.transcriptStore.snapshot.analysis,
+                    expectedTimelineRevision: model.nleTimelineClipsRevision
                 )
                 if didBegin {
                     model.recordNLEClipEditProjectionCacheUse(
                         used: clipReorderModeCoordinator.usedProjectionCache
                     )
                     isClipReorderModeActive = true
-                    clipReorderModeCoordinator.recordExpectedTimelineRevision(
-                        model.nleTimelineClipsRevision
-                    )
                     if let snapshot = clipReorderModeCoordinator.documentSnapshot {
                         model.beginNLEClipReorderPreviewSession(from: snapshot)
                     }

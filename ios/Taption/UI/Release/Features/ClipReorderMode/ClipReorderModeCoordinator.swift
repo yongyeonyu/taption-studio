@@ -330,7 +330,8 @@ final class ClipReorderModeCoordinator: ObservableObject {
         resolvedSourceURLByClipID: [String: URL] = [:],
         projectionCache: NLEClipEditSessionEngineAdapter.ProjectionCache? = nil,
         presentationSubtitles: [SubtitleSegment]? = nil,
-        speechTimelineAnalysis: SpeechTimelineAnalysis? = nil
+        speechTimelineAnalysis: SpeechTimelineAnalysis? = nil,
+        expectedTimelineRevision: Int? = nil
     ) -> Bool {
         guard !presentation.isActive else { return false }
         presentationLatencyRecorder.begin()
@@ -371,6 +372,7 @@ final class ClipReorderModeCoordinator: ObservableObject {
         }
         thumbnailsByID = Dictionary(uniqueKeysWithValues: descriptors.map { ($0.id, $0) })
         self.documentSnapshot = documentSnapshot
+        self.expectedTimelineRevision = expectedTimelineRevision
         expectedSubtitleSourceRevision = documentSnapshot.subtitleSourceRevision
         policySnapshot = snapshot
         usedProjectionCache = snapshot.usedProjectionCache

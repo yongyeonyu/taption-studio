@@ -500,7 +500,15 @@ extension ContentViewModel {
             sourceClips: sourceClips,
             clips: destinationClips,
             sourceTotalFrames: sourceTotalFrames,
-            totalFrames: destinationTotalFrames
+            totalFrames: destinationTotalFrames,
+            sourceWaveformID: waveformCache.isEmpty
+                ? nil
+                : waveformCache.descriptor.sourceID,
+            sourceWaveformRevision: waveformCache.isEmpty
+                ? nil
+                : WaveformPanelRenderIdentity.contentFingerprint(
+                    for: waveformCache
+                )
         )
     }
 
@@ -1182,7 +1190,7 @@ extension ContentViewModel {
             .validatedIndex(
                 retainedDetails,
                 matching: nleClipTransitions
-            ) else {
+        ) else {
             cancelNLEClipReorder(from: snapshot)
             return true
         }
