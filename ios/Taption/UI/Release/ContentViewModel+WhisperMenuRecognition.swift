@@ -941,11 +941,22 @@ extension ContentViewModel {
                     if Self.whisperMenuPassivePrewarmIsEnabled(
                         isPhone: false,
                         isInteractionCritical: signals.isInteractionCritical,
+                        editActive: self?.timelineDragSession != nil,
                         thermalState: signals.thermalState
                     ) { break }
                     try await Task.sleep(
                         nanoseconds: BackgroundAnalysisCheckpointPolicy.seriousThermalDelayNanoseconds
                     )
+                }
+                try Task.checkCancellation()
+                let finalSignals = AdaptiveResourceGovernor.shared.currentEffectiveSignals
+                guard Self.whisperMenuPassivePrewarmIsEnabled(
+                    isPhone: false,
+                    isInteractionCritical: finalSignals.isInteractionCritical,
+                    editActive: self?.timelineDragSession != nil,
+                    thermalState: finalSignals.thermalState
+                ) else {
+                    throw CancellationError()
                 }
                 let result = try await runtime.prepareSmallModel(from: modelURL)
                 try Task.checkCancellation()
@@ -1019,9 +1030,10 @@ extension ContentViewModel {
     nonisolated static func whisperMenuPassivePrewarmIsEnabled(
         isPhone: Bool,
         isInteractionCritical: Bool = false,
+        editActive: Bool = false,
         thermalState: ProcessInfo.ThermalState = .nominal
     ) -> Bool {
-        !isPhone && !isInteractionCritical
+        !isPhone && !isInteractionCritical && !editActive
             && thermalState != .serious && thermalState != .critical
     }
 

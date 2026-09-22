@@ -292,7 +292,9 @@ actor WhisperKitRecognitionRuntime {
     }
 
     func prepareSmallModel(from modelFolder: URL) async throws -> WhisperKitRecognitionPreparationResult {
+        try await BackgroundAnalysisCheckpointPolicy.checkpoint()
         let result = try await decoder.prepareModel(from: modelFolder)
+        try await BackgroundAnalysisCheckpointPolicy.checkpoint()
         return WhisperKitRecognitionPreparationResult(
             elapsed: result.elapsed,
             cacheHit: result.cacheHit

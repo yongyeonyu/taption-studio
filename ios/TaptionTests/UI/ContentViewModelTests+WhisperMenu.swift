@@ -1884,6 +1884,9 @@ extension ContentViewModelTests {
             #expect(!ContentViewModel.whisperMenuPassivePrewarmIsEnabled(
                 isPhone: false, isInteractionCritical: true, thermalState: thermal
             ))
+            #expect(!ContentViewModel.whisperMenuPassivePrewarmIsEnabled(
+                isPhone: false, editActive: true, thermalState: thermal
+            ))
             #expect(ContentViewModel.whisperMenuPassivePrewarmIsEnabled(
                 isPhone: false, isInteractionCritical: false, thermalState: thermal
             ) == (thermal == .nominal || thermal == .fair))
