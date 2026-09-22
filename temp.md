@@ -33,54 +33,19 @@ EXCLUDED_SOURCE_FILE_NAMES='BrokenFileA.swift BrokenFileB.swift'
 
 ## 1. 미완료 구현 큐
 
-### `IOS927A001` — iOS 27 대응
-
-- **요청**: 현재 Taption Studio 후보를 iOS 27/Xcode 27에서 빌드·실행·배포 가능하게 유지한다.
-- **원인 분석**: Xcode 27은 일부 SPM Swift 6 매니페스트와 컴파일러 기능 조합에서 `Lifetimes`, bare-slash regex, plugin sandbox 플래그가 빠지면 의존성 컴파일이 실패할 수 있다.
-- **해결방안**: 패키지 소스나 `Package.resolved`를 편집하지 않고 저장소의 Xcode 27 호환 빌드·archive 스크립트를 사용해 Debug, 집중 테스트, Release archive를 검증한다.
-
-### `REV927A002` — 다방면 코드 리뷰·수정
-
-- **요청**: 현재 dirty 후보의 오디오 필터, VAD, 재생, 저장, 동시성, 메모리, 성능, 테스트 경계를 리뷰하고 확인된 결함을 최소 수정한다.
-- **원인 분석**: 장시간 오디오 처리와 지연 실행 상태, 기존 프로젝트 호환, 스크럽 hot path가 여러 owner를 가로질러 회귀 가능성이 있다.
-- **해결방안**: 변경 diff와 가까운 owner를 기준으로 정적 리뷰·집중 테스트·실기기 수치를 대조하고 재현·근거가 있는 결함만 수정한다.
-
-### `DOC927A003` — 개발 문서 갱신·완료 목록 삭제
-
-- **요청**: 현재 구현·검증·배포 사실에 맞춰 개발 문서를 갱신하고 완료된 큐 항목을 삭제한다.
-- **원인 분석**: `temp.md`, `test.md`, release note와 Xcode 27 절차에 완료·미완료 상태가 혼재할 수 있다.
-- **해결방안**: live Git/build/device/TestFlight 증거로 각 항목을 재분류하고 완료 항목만 `temp.md`에서 제거하며 열린 물리 게이트는 유지한다.
-
-### `CLN927A004` — 불필요 파일 정리
-
-- **요청**: 소스·사용자 데이터·릴리스/검증 증거를 보존하면서 불필요한 재생성 파일을 최대한 정리한다.
-- **원인 분석**: Xcode 27 Debug/UI/성능 검증의 DerivedData와 staging 중간물이 저장공간을 점유한다.
-- **해결방안**: active owner와 크기를 재확인한 뒤 현재 작업의 재생성 가능한 intermediates·staging만 삭제하고 전후 여유 공간을 기록한다.
-
-### `GIT927A005` — main 정리·커밋·푸시
-
-- **요청**: 검증된 배치만 명시적으로 stage해 `main`에 커밋하고 upstream으로 push한 뒤 clean 상태를 확인한다.
-- **원인 분석**: 현재 `main`은 upstream과 동일한 HEAD 위에 후보 변경이 dirty 상태로 남아 있다.
-- **해결방안**: 변경 경로·문서·테스트를 최종 대조하고 모든 요청 경로를 명시적으로 stage한 단일 배치 커밋을 push한다.
-
-### `TFL927A006` — TestFlight 빌드 배포
-
-- **요청**: 검증된 Release 후보를 archive/export/upload하고 처리 완료 후 `Internal` 그룹과 테스터 화면 노출까지 readback한다.
-- **원인 분석**: archive, upload 수락, processing, Internal 그룹 연결, 테스터 노출은 각각 별도 상태다.
-- **해결방안**: 저장소 release 스크립트와 빌드 락을 사용하고 App Store Connect API·브라우저에서 각 단계를 분리해 확인한다.
-
 ### `PAD927A007` — iPad TestFlight 다운로드·실행
 
 - **요청**: Internal 배포된 새 빌드를 iPad에 다운로드하고 버전·출처·실행을 확인한다.
 - **원인 분석**: 개발자 직접 설치는 TestFlight 클라이언트 설치 증거가 아니며 동일 bundle id 교체 시 로컬 앱 데이터 경계가 있다.
 - **해결방안**: TestFlight 클라이언트에서 대상 빌드를 설치하고 기기 readback·실행을 별도 증거로 남긴다. 데이터 삭제가 필요한 앱 제거 단계는 수행하지 않는다.
+- **현재 상태**: `00.02.35 (239)`는 `VALID`/`Internal`이고 iPad TestFlight 상세 화면에 `설치`가 표시된다. 다른 앱인 Taption Plan의 위치 권한 창이 설치 버튼을 덮고 있어 대표님이 해당 권한을 선택한 뒤 TestFlight 설치·실행 readback을 마쳐야 한다.
 
 ### `VAD922U240` — 음성 필터 실행 시점·WebRTC APM 설정 단일화
 
 - **요청**: `음성 필터 적용`은 실행 버튼이 아니라 적용 의도만 저장하고, 실제 필터 처리는 `VAD 시작` 또는 `모두 시작`을 누를 때 진행한다. VAD 상단의 중복 `노이즈 감소 (WebRTC APM)` 메뉴는 삭제하고 하단 WebRTC APM의 노이즈 감소 레벨 하나로 통합한다.
 - **원인**: 상단 VAD Bool과 하단 오디오 파이프라인 WebRTC 단계가 별도로 저장·실행돼 같은 APM의 상태가 두 갈래였고, 적용 토글이 `prepareAudioEnhancementForVAD`를 직접 호출해 즉시 렌더를 시작했다.
 - **해결방안**: 적용 의도와 실제 파생 오디오 활성 상태를 분리한다. 하단 WebRTC 노이즈 감소를 `0=끔`, `1~10=켜짐`으로 만들고 이 값만 VAD 전처리와 필터 파이프라인의 공통 소유자로 사용한다. 기존 프로젝트의 상단 Bool은 호환 디코딩용으로만 보존한다.
-- **현재 상태**: 구현·집중 시뮬레이터 60/60·후보 239 빌드/설치는 완료했다. 실기기 UI selector는 XCTest automation mode 활성화 타임아웃으로 테스트 코드에 진입하지 못했다.
+- **현재 상태**: 구현·최종 집중 시뮬레이터 88 pass/0 fail/4 fixture skip·후보 239 빌드/개발 설치는 완료했다. 실기기 UI selector는 iPadOS의 XCTest 암호 승인 창에서 automation mode 활성화가 두 번 타임아웃되어 테스트 코드에 진입하지 못했다.
 - **완료 기준**: 적용 토글만 눌렀을 때 처리가 시작되지 않고, VAD 시작·모두 시작에서만 필터가 실행된다. 상단 중복 행이 없어지고 하단 값 0/양수에 따라 WebRTC 단계와 VAD 전처리가 함께 꺼짐/켜짐을 실기기에서 확인한다.
 
 ### `VAD922P240` — iPad 음성 필터 수정 검증·240 Hz 예산 점검
@@ -96,13 +61,6 @@ EXCLUDED_SOURCE_FILE_NAMES='BrokenFileA.swift BrokenFileB.swift'
 - **남은 실행**: iPad 연결 복구 후 소스 동결·새 후보 버전 → 설치 → 실제 1,250.315733초 Photos 프로젝트에서 필터 On→완료→Off/재적용·재열기와 재생 연속성, peak footprint를 확인한다. OS 종료 보고서가 없어 237의 Jetsam은 아직 가설이다.
 - **검증 경계**: 시뮬레이터 합성 영상 결과를 대표님 실제 프로젝트의 크래시 해결 증거로 대체하지 않는다. 완료한 구현·시뮬레이터 검사 소유자는 `ios/Reports/VAD921D001/simulator-validation/report.md`다.
 - **범위 유지**: main의 기존 변경을 보존한다. 별도 요청 없이 임시 브랜치·커밋·푸시·배포를 하지 않는다.
-
-### `TFL921A001` — TestFlight 236 iPad 설치 출처 확인
-
-- **완료**: clean `main` 커밋 `5d4fbbd2d`를 푸시하고 `00.02.32 (236)`을 archive/export/upload했다. Delivery `ea71511b-0b4c-4267-a657-42ccac2fd2b2`는 `VALID`/`INTERNAL_ONLY`이며, API와 App Store Connect 브라우저 모두 `Internal` 그룹의 최상단 빌드를 `00.02.32 (236)` / `테스트 중`으로 표시한다.
-- **남은 원인**: App Store Connect 테스터 행은 마지막 TestFlight 설치를 `00.02.30 (233)`으로 표시하고, iPad에는 현재 개발자 서명의 236이 설치돼 있다. 동일 bundle id 앱을 제거하면 로컬 프로젝트 데이터가 삭제될 수 있어 TestFlight 출처 설치로 교체하지 않았다.
-- **남은 해결방안**: 앱 데이터 보존 경로를 먼저 확보하거나 데이터 삭제를 명시 승인한 뒤 iPad TestFlight에서 236을 설치하고, 테스터 행과 기기 설치 출처를 다시 읽는다.
-- **증거**: `ios/Reports/ALL921A001/testflight-236-readback.md`, `asc-build-236.json`, `asc-internal-builds.json`, `asc-internal-group-testers.json`.
 
 ### `BGR920A001` — 자막 번인 백그라운드 렌더링·중단 복구 (구현 완료, 검증 미완료)
 

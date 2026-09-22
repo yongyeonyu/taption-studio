@@ -23,4 +23,6 @@
 - Wireless developer installation and launch passed on iPadOS 27.0 for `com.taption.studio` `00.02.35 (239)`. This remains separate from TestFlight-origin installation.
 - On the 30-minute, 300-clip, 1,000-subtitle device fixture, D3 per-scale synchronous p95 over 4.167 ms fell from 2/44 to 0/44; H1 and H2 synchronous p95 were both 1.39 ms. The 120 Hz presentation boundary remains open.
 - Two physical XCUITest attempts reached the device but ran zero product selectors because iPadOS requested the device passcode while enabling XCTest automation and timed out. Physical Photos-project filter completion, reopen and playback observation therefore remains open.
-- Release archive, upload, `Internal` group readback and TestFlight-origin iPad installation are requested for this candidate and are tracked as separate gates.
+- Release archive and App Store distribution export passed from clean source `48a145a60245509040ac83fd7d4ec16ef7063a20`; the archive provenance, app identity and IPA all report `com.taption.studio` `00.02.35 (239)`.
+- App Store Connect accepted Delivery `3fba9461-c476-4fb2-95e6-f2ed1d437efa` as `VALID` / `INTERNAL_ONLY`. API and browser readback show build 239 at the top of the 64-build `Internal` group with status `테스트 중`, and the group exposes one tester.
+- The iPad TestFlight client displays Taption Studio `00.02.35 (239)` with an Install action. TestFlight-origin installation and launch remain pending while unrelated Taption Plan permission prompts cover that action.
