@@ -1,151 +1,20 @@
-# ALL922P002 — 후보 00.02.37 (241) 현재 게이트 (2026-09-23)
+# Physical verification
 
-- Xcode 27에서 `Taption Tests` 실기기 빌드·설치가 완료됐다. 일반 재생 경로를 실제 UI와 맞춘 현재 세션 `33CA6B40-E680-4D19-93C8-F9A6509AA98D`의 120 Hz iPad 측정은 30 fps observer, 영상 드롭 0건, CPU p95 `64.2%`였다. `ios/Reports/ALL922P002/retained-engine-240-r8-normal-playback/`에 원본·현재 세션 로그가 있다.
-- 같은 하네스가 편집 선택 유지 재생을 일반 화면에서 강제했던 이전 측정은 CPU p95 `129.2%`였다. 하네스 경로만 실제 일반 재생과 일치시켰다. 분석기는 누적 과거 세션을 섞어 읽었고 AVPlayer time-observer 간격을 16.7 ms 표시 프레임 예산과 비교했다. 현재 세션만 분석하도록 수정했고 기본 표시 프레임 판정은 제거했다. 스크립트 검사 8/8 통과, 현재 세션 분석 실패 0건이다. 실화면 표시 지연과 편집 중 재생 CPU는 별도 OPEN이다.
-- 음성 필터 기본 강도 지속 잡음 수치 24/24, Photos/Files PCM 동일성 42/42, 20초 메뉴 Photos/Files 각 12/12, 합성 1,250초 Photos 결합 필터 완료·peak RSS 약 328 MB, WebM/Opus checkpoint/resume/assembly 2/2는 후보 240 또는 시뮬레이터 증거이며 후보 241의 사용자 원본 관찰과 구분한다. 자세한 증거는 `ios/Reports/ALL922P002/`와 `ios/Reports/NSF922V001/`에 있다.
-- 커밋·푸시 `main@dd83191b81b659cb7b530ae4ae49f6c778a3a40f`에서 Xcode 27 Debug/Release archive·IPA export가 성공했다. iPad developer install/launch readback은 `com.taption.studio / 00.02.37 / 241`, 실행 파일 SHA-256은 `06438eef758ade587332f75731609536d5b1ef11d6e7b3834a100b99d42717cc`다. IPA SHA-256은 `f3fb2c154732d995e7363bdf6aa49d3d07d7da84e550ef185c8e151c62404467`; embedded profile은 Store 배포형으로 `get-task-allow=false`, `beta-reports-active=true`다. 빌드·설치·archive·upload 로그는 `ios/Reports/ALL922P002/`에 있다.
-- Delivery `2a6d9ecd-92fd-448d-a1fb-8ce926c888ab`은 App Store Connect `VALID`/`INTERNAL_ONLY`다. `Internal` 그룹의 65개 빌드 중 241 노출·테스터 1명을 API로 확인했다(`ios/Reports/ALL922P002/asc-readback-241-before-assign.json`). iPad TestFlight 실제 화면도 `00.02.37 (241)`의 `설치` 버튼을 표시한다(`ios/Reports/ALL922P002/ipad-testflight-241-screen.png`). 현재 기기에는 developer install이 있으므로 TestFlight 출처 설치 완료로 판정하지 않는다.
-- **OPEN**: iPad TestFlight의 `설치` 탭 후 설치 출처·버전 readback·실행, 사용자 원본 Photos 프로젝트, 동등 음량 청취 판정, 편집 중 재생 CPU/실화면 지연, 백그라운드·44.1 kHz A/V 콘텐츠·Mac 복구본·발열 상태 물리 게이트.
+This file holds open physical and listening gates. Read the live version in `ios/Taption/Core/Common/AppVersion.swift`, the active release note, and current device/App Store state before identifying a candidate. Candidate-specific results belong in `ios/Reports/`; Git retains previous build diaries. A simulator test, archive, developer install or static screenshot does not close a physical behavior gate.
 
----
+## Current priority
 
-# IOS927A001 · REV927A002 · VAD922U240 · VAD922P240 — 후보 239 검증 (2026-09-22)
+1. `PAD927A007`: confirm TestFlight-client installation, installed origin/version and launch on the paired iPad. The prior readback was a developer install of build 241. App Store Connect `VALID`/`INTERNAL_ONLY` and an Install button did not establish TestFlight installation. Evidence: `ios/Reports/ALL922P002/`.
+2. `NSF922V001` / `VAD922U240` / `VAD921D001`: exercise the owner's original Photos project through filter intent, VAD Start/Start All, completion, Off/reapply, save/reopen, playback, crash and peak memory. Complete the 12-input Photos/Files menu, cancellation, retry and project-switch observations. Synthetic 20-second and 1,250-second results remain separate evidence.
+3. `NSF922L002`: listen at equal volume for speech-ending loss, muffling and metallic artifacts. The 406-output matrix and 42 Photos PCM-parity outputs are numerical/source-route evidence; default raw5 previously had three WebRTC/combined quality failures. Evidence: `ios/Reports/NSF922V001/` and `ios/Reports/ALL922P002/`.
+4. `VAD922P240` / `TMP908P001` / `PV-006`: measure direct-touch/trackpad visible synchronization and editor-playback CPU on representative iPad media. The panel is 120 Hz; 240 Hz is the synchronous input budget. The previous normal-playback probe observed 30 fps, zero video drops and CPU p95 64.2%, not actual display latency. Open the saved recovery copy in the Mac app separately.
+5. `BGR920A001` / `AVS920D001` / `HLP908G003`: verify background/lock render recovery, real 44.1 kHz A/V content and native Help playback/interaction on the actual devices. Focused XCTest and Help frame generation do not close these.
 
-- Xcode 27.0 build 27A266a 호환 설정으로 `00.02.35 (239)`을 빌드해 iPad Pro `00008112-000964980E45401E`에 무선 설치·실행했다. 기기 readback은 `com.taption.studio` / `00.02.35` / `239`, 최종 Debug 실행 파일 SHA-256은 `61e49a048097e41c4ed57e844358cf5bbafa5d5f15eec4647066f0f9d183acea`다(`ios/Reports/IOS927A001-device-install-239.log`, `ios/Reports/IOS927A001-device-launch-239.log`).
-- 최종 집중 시뮬레이터 검증은 선택된 92개 중 88개 통과, 실패 0개, 미제공 미디어 fixture 4개 skip이다(`ios/Reports/REV927A002-focused-r3.xcresult`). 음성 필터 지연 실행, WebRTC APM `0=끔` 단일 설정, legacy 비활성 설정 이관, 파생 오디오 재사용, stale 적용 의도 해제, 결합 자동 자막과 스크럽 hot path를 포함한다.
-- clean `main` `48a145a60245509040ac83fd7d4ec16ef7063a20`의 Release archive와 App Store 배포 IPA export가 성공했다. archive/IPA는 `com.taption.studio` / `00.02.35` / `239`와 `main@48a145a60245` provenance가 일치하며 IPA SHA-256은 `16163f723ea25a3f676b55c2555d6ef26e1cdc2fbe66a539cd303b3c5e52c2c2`다.
-- Delivery `3fba9461-c476-4fb2-95e6-f2ed1d437efa`는 `VALID` / `INTERNAL_ONLY`다. API와 App Store Connect 브라우저는 `Internal` 그룹의 64개 빌드 중 `00.02.35 (239)`를 최상단 `테스트 중`으로 표시하고 테스터 1명을 노출한다(`ios/Reports/TFL927A006/`).
-- iPad TestFlight 클라이언트에도 Taption Studio `00.02.35 (239)`와 `설치`가 표시됐다. 현재 기기 앱은 개발 서명 239이고 브라우저 테스터 행의 마지막 TestFlight 설치는 236이므로, TestFlight 출처 설치·실행 readback은 아직 OPEN이다. 다른 앱인 Taption Plan의 위치 권한 창이 TestFlight 설치 버튼을 덮고 있어 대표님이 해당 권한을 선택한 뒤 진행해야 한다.
-- 30분·300클립·1,000자막·2,000행 실기기 전후 측정에서 D3 스케일별 동기 입력 p95 초과는 `2/44 → 0/44`, 최악 p95는 `6.84 → 3.54 ms`로 줄었다. H1/H2 동기 입력 p95는 각각 `1.81 → 1.39 ms`, `2.15 → 1.39 ms`이며 열 상태는 nominal이었다(`ios/Reports/VAD922P240/device-239/performance-comparison.md`).
-- iPad 물리 패널은 최대 120 Hz다. 표시 세대 D3 최악 p95는 `385.02 → 254.57 ms`, 0% 줌 p95는 `22.67 → 10.14 ms`로 줄었지만 240 Hz 표시 경계는 44/44 스케일에서 계속 실패한다. 따라서 동기 입력 Tier A는 PASS, 표시 Tier B와 수동 photon 판정은 OPEN으로 분리한다.
-- 실기기 UI 재시도 두 번 모두 iPadOS가 `XCTest 앱을 사용하려면 iPad 암호 입력` 창을 띄운 채 automation mode 활성화가 60초 안에 끝나지 않아 제품 selector는 0개 실행됐다(`ios/Reports/REV927A002-ipad-ui.xcresult`, `ios/Reports/REV927A002-ipad-ui-r2.xcresult`). 다음 실행 중 기기 암호 승인을 완료한 뒤 `testPhysicalDeviceWebRTCAPMNoiseSuppressionVAD`, `testPhotosProjectCanApplyVoiceFilter`, `testCombinedCutAnalysisKeepsPlaybackAdvancing`를 재실행해야 한다.
-- **남은 실기기 게이트**: 실제 Photos 프로젝트에서 적용 토글만 누르면 처리가 시작되지 않는지, `VAD 시작`/`모두 시작`에서만 완료되는지, 재적용·재열기·재생 연속성 및 peak footprint를 확인한다.
+## Admission rules
 
----
-
-# VAD921D001 · VAD921C001 — 음성 필터 검증
-
-- 시뮬레이터 최종 53/53 통과, 스킵 0. Photos UI 적용 완료, 20초 27개 출력의 기존 PCM 일치, Files/Photos 1,250초 처리와 저장 해시 메모리 누적 보완 증거는 `ios/Reports/VAD921D001/simulator-validation/report.md`가 소유한다.
-- **남은 실기기 게이트**: 신규 후보 설치 후 대표님 원본 크래시 프로젝트에서 완료·Off/재적용·재열기·재생 연속성과 peak footprint를 확인한다. 시뮬레이터 PASS로 이 게이트를 완료 처리하지 않는다.
-
----
-
-# ALL921A001 · AEF921C001 · PLY921A001 — 후보 236 검증 (2026-09-21)
-
-- Xcode 27.0 (`27A266a`)에서 `SWIFT_VERSION=5`, `Lifetimes`, bare-slash regex, 플러그인 sandbox 우회 옵션으로 `00.02.32 (236)` 앱과 테스트 번들을 컴파일·서명했다. 패키지 소스와 `Package.resolved`는 수정하지 않았다.
-- Python 전체 검증은 1,306개 통과, 3개 스킵, 실패 0이다(`ios/Reports/ALL921A001-python-tests.log`). 음성 필터 저장·복사 집중 테스트 24/24와 후보 236의 관련 오디오/프로젝트 회귀군도 통과했다.
-- 실기기 iPad의 광범위 `ContentViewModel` 회귀는 657개 중 651개가 통과했다. 실패 표면 5개는 실기기에서 호스트 소스 경로를 읽는 정적 테스트 3개와 전체군 공유 상태 영향을 받은 2개였고, 동일 5개를 시뮬레이터에서 격리 재실행해 5/5 통과했다(`ALL921A001-focused-236-ipad-r2.xcresult`, `ALL921A001-content-focused-236-simulator.xcresult`).
-- iPad Photos 선택기에서 실제 영상을 열고 `음성 필터 적용`을 켰으며, 로컬 파일 전용 오류 없이 오디오 추출·필터 파생본 생성이 시작됐다. 자동 자막 결합 컷 분석 중 프레임은 `89,131,143,155,166,176,188,198`로 증가했고 재생 상태가 유지됐다(`ALL921A001-ui-236-ipad.xcresult`).
-- VAD 패널의 WebRTC APM·Taption Clear Voice 독립 토글, 비활성 슬라이더, 1–10 양끝 제어는 테스트 좌표 결함 수정 후 iPad 1/1 통과했다(`ALL921A001-noise-controls-236-ipad.xcresult`).
-- iPad `00008112-000964980E45401E`와 iPhone 14 Pro `00008120-00092C3E14F0201E`에 `com.taption.studio` `00.02.32 (236)`을 설치·실행했다(`ALL921A001-install-236-*.log`, `ALL921A001-launch-236-*.log`). iPhone UI 테스트는 앱 실행 전 Automation mode 활성화 타임아웃으로 차단되어 제품 실패로 분류하지 않는다.
-- 후보 236의 번인·A/V 집중군은 31/31 통과했고, 이전 간헐 MOV fixture는 연속 3회 추가 실행도 3/3 통과했다(`ALL921A001-bgr-avs-236-ipad.xcresult`, `ALL921A001-mov-reliability-236-ipad.xcresult`).
-- clean `main` 커밋 `5d4fbbd2d`의 Release archive와 IPA는 `com.taption.studio` / `00.02.32 (236)` / source SHA `5d4fbbd2dd29f5acbf261e4f652e40a5882c44df`로 일치한다. IPA SHA-256은 `cc12110d3f7adafa67a40f87bd2822fad6584441a180e5e814b41dd842b20b11`이다.
-- App Store Connect delivery `ea71511b-0b4c-4267-a657-42ccac2fd2b2`는 `VALID`, import `VALID`, audience `INTERNAL_ONLY`다. API와 브라우저에서 `Internal` 그룹의 236이 `테스트 중`으로 보이고 테스터 1명이 노출된다(`ios/Reports/ALL921A001/testflight-236-readback.md`).
-- App Store Connect 테스터 행의 마지막 설치는 아직 `00.02.30 (233)`이고 iPad의 현재 236은 개발자 설치다. 로컬 프로젝트 데이터를 삭제할 수 있는 앱 제거 없이 TestFlight 출처 설치는 확정하지 않았다.
-- 남은 물리 게이트: 긴 Photos 영상의 필터 완료·재열기·STT·번인 결과 청취와 원본 PhotoKit 불변, iPhone의 UI Automation 활성화 후 동일 제어, 대표님 실제 133클립/44.1kHz 프로젝트, WebM/AV1·백그라운드·잠금·thermal·VoiceOver·직접 터치 관찰. 해당 입력이나 관찰 없이 PASS 처리하지 않는다.
-
----
-
-# AVS920D001 — 자막 번인 A/V 싱크 잔여 검증
-
-- 후보 236의 합성 콘텐츠 싱크 selector 5/5가 iPad에서 통과했다(`ios/Reports/ALL921A001-bgr-avs-236-ipad.xcresult`).
-- 미완료: 44.1kHz video Reader 타임아웃 재현·분류, 실제 133클립 프로젝트 전체 출력, 삭제 연결 지점과 종료의 음성·영상 콘텐츠 비교, Photos/Files/QuickTime 재생 및 자막 스타일 시각 확인.
-- 종료 길이·PTS 일치만으로 콘텐츠 싱크 PASS를 판정하지 않는다. 기존 증거는 `ios/Reports/AVS920D001/` 및 `ios/Reports/REL920D001/`에 있다.
-
----
-
-# BGR920A001 — 자막 번인 백그라운드 렌더링·중단 복구 잔여 검증
-
-- 후보 236 focused 회귀는 31/31 통과했고, MOV fixture는 연속 추가 실행 3/3도 통과해 이전 `AVFoundationErrorDomain -11819`가 현재 후보에서 재현되지 않았다(`ALL921A001-bgr-avs-236-ipad.xcresult`, `ALL921A001-mov-reliability-236-ipad.xcresult`).
-- WebM/AV1은 기존 후보에서 첫 `[0,300)` 구간에 진척 없이 멈춘 상태였으며 후보 236 제품 실행 재현은 남아 있다.
-- 미완료: 제품 서명 백그라운드 GPU·잠금·사용자 일시정지·시스템 만료·강제종료/재실행·GPU 미지원 분기, 다중 창 프로젝트 잠금, 재개 MP4/MOV/WebM 콘텐츠, 폰트·아바타 스타일, Photos 저장·중복 방지·재생.
-- 실기기 결과는 XCTest·TestFlight 처리 상태와 분리한다. 상세 실패 증거는 `ios/Reports/REL920D001/` 및 `ios/Reports/BGR920A001/`에 보존한다.
-
----
-
-# Physical-device verification
-
-This file owns only source-complete or verification-only physical-device gates
-moved from `temp.md`. An unchecked item is not a product failure and does not
-become PASS from source tests, a generic build, upload, processing or a static
-screenshot alone.
-
-## 2026-09-17 device verification pass (22:05 KST)
-
-iPad `00008112-000964980E45401E`, iPad Pro 12.9-in 6th gen, iOS 26.6.1 / 23G83.
-Connection is **wireless only** (`Transport Type: localNetwork`); `ideviceinfo` cannot see
-the device and reports `Device not found` — that is a USB-only tool, not a connectivity fault.
-
-| stage | outcome |
-|---|---|
-| install | ✅ Debug app 944 MB installed |
-| launch | ✅ `Taption.app/Taption`, PID stable for 25 s |
-| runtime evidence | ✅ app container diagnostics written during the session |
-| crash logs | ✅ none for Taption |
-| device build | ✅ `** TEST BUILD SUCCEEDED **`, 0 errors |
-| device tests | ✅ **20 tests / 4 suites passed**, `** TEST EXECUTE SUCCEEDED **` |
-
-Suites that ran: `BurnedSubtitleThermalDutyCycleTests`, `LiveVoiceInputVADProcessorTests`,
-`MainActorAvailabilityProbeTests`, `WaveformExtractionMainActorOffloadTests`.
-Full record: `ios/Reports/DEV917P1/device-verification-20260917-2205.md`.
-
-### Simulator failures that are not product failures
-
-`MainActorAvailabilityProbeTests` and `WaveformExtractionMainActorOffloadTests` **fail in the
-simulator full lane and pass on the device**, where the same probe reports
-`extraction_main_actor_unavailable_max_ms=0.383` and `unavailable_samples=0`. These are
-host-machine scheduling artefacts. They should be counted with the simulator-only timing
-group, not as regressions — and a simulator failure should not be promoted to a defect
-without a device run of the same suite.
-
-### Not verified by this pass
-
-- TestFlight download on the device (a TestFlight-app action, not drivable from the host).
-- The remaining allowlisted suites; only four were run.
-- Any suite in `device-suites-excluded.txt` — hostile by construction, simulator-only.
-
-### Help tutorial capture status (simulator evidence only)
-
-The HLP916T001 immediate simulator campaign is complete for the 14 currently
-launch-reproducible steps: `ios/Reports/HelpTutorial/staging/` contains 14 PNG
-stills and 14 MP4 clips, recorded by the `Taption Tests` host. This proves the
-capture harness and staged media output on the simulator only; it does not prove
-physical iPad layout, orientation, language/theme coverage, or install/download
-behavior. Those remain separate device gates.
-
-**2026-09-19 갱신 — 승격 대상 소멸:** 튜토리얼 미디어는 대표님 요청으로 앱에서 삭제됐다
-(커밋 `02e48c3aa`; `HelpTutorialClips.bundle` 및 `Assets.xcassets/HelpTutorial*` 부재 확인).
-따라서 "승격 후 앱 리소스로 검증" 절차는 **더 이상 존재하지 않는다**. 남은 도움말 리소스는
-`HelpNatureBlue.bundle` / `HelpNatureBlueKO.bundle`이 유지된다. 2026-09-22 현재 영어 검수 클립
-15개가 `Slides/<slideID>/frame-000…011.jpg` 180장으로 추가됐고, 영어 13개·한국어 28개는
-캡처 원본이 없어 아직 드로잉 폴백이다(`temp.md` `HLP917S003`).
-
-## 2026-09-19 — 앱 종료 크래시 해결 (거의 모든 게이트의 전제 조건)
-
-219·220·221에서 **프로젝트를 여는 순간 앱이 종료**됐고(SIGSEGV, 메인 스레드
-116~127프레임 스택 소진), 이 때문에 아래 게이트 대부분이 물리 기기에서 아예
-구동 불가능했다. 2026-09-19 해결·푸시:
-
-- 커밋 `26dc2bb1b` — `GlobalKeyboardShortcutView.swift`:
-  `override var next: UIResponder? { window ?? super.next }`.
-  원인은 오버레이가 `_UIHostingView` 아래 있어 UIKit의 첫 응답자 이동이 SwiftUI
-  속성 그래프로 **동기 역류**하고, 렌더 중 뷰 제거 시 인플라이트 렌더 위에서
-  타임라인 `body`를 재평가해 기기 1 MB 스택을 넘긴 것.
-  응답자 체인을 윈도우로 건너뛰어 재진입 자체를 없앴다.
-  단축키·포커스 정책은 변경 없음.
-- 증거: 시뮬레이터 342 tests / 18 suites 통과, `ContentViewModelTests` 629 통과,
-  기기 3회 재실행 × 75초 전부 생존(PID 20211/20223/20228), 신규 크래시 리포트 0건,
-  프로젝트 열기 3세션 전부 `project_shell_interactive` + `fcpxml_project_loaded [ok]`.
-- 리포트: `ios/Reports/CrashB-2026-09-19-project-open.md`.
-
-**주의:** 이 수정은 게이트를 "통과"시킨 것이 아니라 **구동 가능하게** 만든 것이다.
-아래 항목은 모두 여전히 미검증이며, 표적 기기 실행이나 대표님 관찰 증거가 없으면
-닫지 않는다.
-
-관련하여 iCloud 로그 내보내기 실패도 함께 해결했다(커밋 `37d2b30d4`, 로컬 공유 시트 폴백).
-기기에서 iCloud Drive가 꺼져 있으면 로그를 뽑을 방법이 아예 없었는데, 이제
-Files/AirDrop/Mail로 내보낼 수 있다. **설정 → 진단 로그 내보내기** 동작 확인은
-대표님만 가능하다.
+- Bind physical evidence to exact app version, build and source SHA. Record TestFlight visibility, device installation/origin, launch, runtime, direct touch, output and audio listening separately.
+- A zero-test run, unavailable fixture, locked device, denied permission or unavailable UI automation is an unmet prerequisite, not a product PASS or FAIL.
+- Before changing source after a device failure, reproduce and classify on the same candidate. Proof definitions live in `docs/quality_validation/VALIDATION.md`.
 
 ## Approved integration verification gates
 

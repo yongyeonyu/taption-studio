@@ -15,10 +15,12 @@ description: Resume unfinished Taption work from repository truth, live trackers
    local edits or documentation work.
 3. Treat every dirty file as active user work. Do not discard, rewrite, stage or
    clean it unless the current request requires that exact file.
-4. If root `temp.md` exists, read it as the current pending queue. Keep its
-   unproved items separate from durable `ACTION_ITEMS.md` outcomes, and remove
-   an item only after its requested proof passes. If the file is absent, do not
-   recreate it unless the current request adds a queued item.
+4. If root `temp.md` exists, read it as the current pending queue or an
+   owner-requested new-chat continuation prompt. Treat it as routing context;
+   confirm every version, build, delivery and device claim from live state.
+   Keep unproved items separate from durable `ACTION_ITEMS.md` outcomes and
+   remove an item only after its requested proof passes. If the file is absent,
+   do not recreate it unless the current request adds a queued item.
 5. Treat the current request and current-session evidence as immediate shift
    work and version-label risk; do not require or create a separate handoff
    directive file.
@@ -84,5 +86,6 @@ Identify remembered context as memory-derived until reverified.
 
 - Update only current contracts or still-unfinished work.
 - Leave generated artifacts in `ios/Reports/` or the active `handoff/` cycle.
-- Do not create per-chat handoff files, summaries, ledgers or agent prompts.
+- Do not create per-chat handoff files, summaries, ledgers or agent prompts
+  unless the owner explicitly asks for one.
 - Report code/build, install, readback and physical observation separately.

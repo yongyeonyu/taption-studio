@@ -41,6 +41,10 @@ older candidates remain in Git history.
   TestFlight candidate is created.
 - Re-running unchanged tests, reinstalling the same candidate or rebuilding an
   unchanged test runner keeps the existing version/build.
+- An owner-requested additional TestFlight upload after the prior build has
+  already been uploaded needs a unique build number. If app behavior is
+  unchanged, record that fact in the new candidate note; the new label does
+  not create new physical or listening evidence.
 - If source changes after a candidate cut, do not install or distribute those
   changes under the old label. Cut the next patch/build only when the revised
   source is ready for its next physical or distribution candidate.
@@ -66,8 +70,8 @@ is reported as source state until the next candidate cut; do not rewrite the
 release note to make uncut work appear installed.
 
 Do not copy the live version into index, planning or permanent instruction
-documents. Immediate handoff documents should point to these sources of truth
-instead of preserving a dated label.
+documents. An owner-requested continuation prompt should point to these
+sources of truth instead of preserving a dated label.
 
 ## Mechanical validator
 
