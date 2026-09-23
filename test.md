@@ -4,7 +4,7 @@ This file holds open physical and listening gates. Read the live version in `ios
 
 ## Current priority
 
-1. `PAD927A007`: confirm TestFlight-client installation, installed origin/version and launch on the paired iPad. The prior readback was a developer install of build 241. App Store Connect `VALID`/`INTERNAL_ONLY` and an Install button did not establish TestFlight installation. Evidence: `ios/Reports/ALL922P002/`.
+1. `PAD927A007`: confirm build 242 TestFlight-client installation, installed origin/version and launch on the paired iPad. App Store Connect processed 242 as `VALID`/`INTERNAL_ONLY` and exposed it to the Internal group with one tester (`ios/Reports/ALL923R001/asc-readback-242.json`). The prior iPad readback was a developer install of build 241; account visibility does not establish device installation.
 2. `NSF922V001` / `VAD922U240` / `VAD921D001`: exercise the owner's original Photos project through filter intent, VAD Start/Start All, completion, Off/reapply, save/reopen, playback, crash and peak memory. Complete the 12-input Photos/Files menu, cancellation, retry and project-switch observations. Synthetic 20-second and 1,250-second results remain separate evidence.
 3. `NSF922L002`: listen at equal volume for speech-ending loss, muffling and metallic artifacts. The 406-output matrix and 42 Photos PCM-parity outputs are numerical/source-route evidence; default raw5 previously had three WebRTC/combined quality failures. Evidence: `ios/Reports/NSF922V001/` and `ios/Reports/ALL922P002/`.
 4. `VAD922P240` / `TMP908P001` / `PV-006`: measure direct-touch/trackpad visible synchronization and editor-playback CPU on representative iPad media. The panel is 120 Hz; 240 Hz is the synchronous input budget. The previous normal-playback probe observed 30 fps, zero video drops and CPU p95 64.2%, not actual display latency. Open the saved recovery copy in the Mac app separately.
@@ -905,40 +905,11 @@ finished candidate and are not evidence that its source is complete.
     Release candidate, complete independent bundle/version/build/SHA readback,
     launch, current-session app and console logs, direct touch and non-empty
     subtitle-only alpha MOV readback.
-# HAR922C001 — harness audit
+# Voice-filter physical and listening gates
 
-- PASS: Studio AGENTS 203→106 lines (37.2% fewer characters), current global HAR0922A01 rules/configuration readback, documentation validation and diff checks. Repeated reads/builds and unmatched-selector checks are now covered by the existing workflows. Evidence: `ios/Reports/HAR922C001/audit.md`; this is not an app/runtime or measured throughput PASS.
+- [ ] `NSF922L002`: listen to equal-volume original/WebRTC/Clear Voice/combined outputs on the iPad. Check speech endings, muffling and metallic artifacts. The selected WebRTC 5 levels and Clear Voice 4 levels are measured approximations, not perceptual proof. Evidence: `ios/Reports/NSF922V001/noise-step-decision.md`.
+- [ ] `NSF922V001`: on iPad, import the 12 noisy inputs from Photos and Files and exercise VAD Start and Start All with the saved menu values. Simulator Photos/Files each passed 12/12; this does not establish iPad picker/menu behavior.
+- [ ] `NSF922V001`: resolve or explicitly accept the remaining default-strength WebRTC/combined quality limitations. Previous raw5 scoring was 21 PASS, 3 FAIL, 382 report-only across 406 selected outputs. Clear Voice passed 8/8 sustained-noise cases, combined 7/8, WebRTC 6/8. Evidence: `ios/Reports/ALL922P002/selected-combinations-analysis/`.
+- [ ] `NSF922V001` / `VAD921D001`: on the identifiable installed candidate, observe cancel/retry, project switch, save/reopen, bypass and playback with the owner's original Photos project; retain completion, crash and peak-memory evidence. The synthetic 20-second and 1,250-second inputs do not close this gate.
 
-# NSF922V001 — controlled voice-filter validation
-
-## NSF922L002 — measured noise steps: remaining gates
-
-- Implementation and iPad simulator validation passed: WebRTC 5 steps / Clear Voice 4 steps, original raw settings preserved, speech enhancement unchanged. `noise-steps-final.xcresult`: 88 passed, 0 failed/skipped. The 420-output matrix and selection rationale are in `ios/Reports/NSF922V001/noise-step-decision.md`.
-- [ ] Listen to the merged groups and verify the final steps on the physical iPad. Maximum measured representative deviation is 4.94dB for WebRTC and 0.94dB for Clear Voice v4; these are approximation errors, not noise-removal gains or proof of perceptual equivalence. Clear Voice's new 140-output measurement retains raw representatives 1/2/5/10 (`ios/Reports/ALL922P002/clearvoice-v4-step-candidates.json`). All 20 selected cross-engine combinations and both single-engine selections were measured across 14 inputs (406 outputs).
-
-## Remaining full media-validation gates
-
-- [ ] Complete Photos and Files screen-import/menu execution for all 12 noisy inputs on the simulator and iPad; keep permission, selector and source-identity gaps separate from product failures.
-- [ ] Resolve or explicitly accept the remaining WebRTC/combined quality limitations; compare equal-volume audio and assess speech endings, muffling and metallic artifacts. Current 406-output scoring: 21 PASS, 3 FAIL at default raw5, 382 report-only. Clear Voice v4 passes 8/8 sustained-noise cases (3.02–5.93dB reduction); combined passes 7/8 (EN fan +10dB: -1.31dB SI-SDR change); WebRTC passes 6/8 (EN fan0: 2.26dB reduction; EN fan+10: 2.95dB reduction / -1.77dB SI-SDR). Evidence: `ios/Reports/ALL922P002/selected-combinations-analysis/`. Objective scores alone do not close listening quality.
-- Clear Voice v4 engine/streaming and 140-output matrix: 23 tests passed, no failures/skips (`ios/Reports/ALL922P002/clearvoice-levels.xcresult`). The previous unsmoothed floor fails the new stationary-noise regression's independent negative control; clean speech after silence retains its prior error baseline.
-- Integration r2: 186 executed tests passed with no skips. Its four individually named Swift Testing ContentViewModel selectors did not match because `()` was omitted; no PASS is claimed for those names. Corrected selectors all executed in `frozen-focused-r4.xcresult`: 160 tests, 155 passed, 5 failed, zero skipped. Original export/filtered playback, waveform pin/cancel and independent-source permutation tests passed. Five coordinator tests expected no entry packet; assertions now verify the new canonical entry packet explicitly; `coordinator-r5.xcresult` passes 56/56 with zero failures/skips. Simulator synchronous document work p95 1.092ms/max 1.187ms; density p95 0.977ms/max 1.033ms. Debug retained consumer is disabled, so these are not physical presentation results.
-- Photos v4: 42 app outputs completed; independent decoded PCM hashes match the corresponding Files outputs 42/42. Scores retain the same three default-strength limitations. Evidence: `ios/Reports/ALL922P002/photos-files-v4-parity.json` and `photos-v4-analysis/`. This does not prove picker/menu interaction.
-- [ ] Complete cancel/retry, project switch, save/reopen, bypass and playback observation on the identifiable development candidate. Install/readback remains separate from these runtime gates.
-- Evidence and measured results: `ios/Reports/NSF922V001/`. This 20-second experiment does not close the long real-Photos-project crash gate.
-
-## ALL922P002 — retained waveform and export focused evidence
-
-- r4 explicitly matched every requested selector: original export versus filtered playback, preview-cache routing, waveform entry pin/cancel, clip reorder Undo, three LumaFusion export cases, ripple trim save/reopen/export and independent audio-source permutation passed. Full r4: 160 tests, 155 passed, 5 coordinator assertion failures, zero skipped.
-- r5 verifies canonical entry publication plus reordered preview/cancel; coordinator suite 56/56 passed. No app source was changed to suppress the entry publication.
-- Mac recovery assets/writer round-trip domain test passed in integration-r2; an actual Mac application reopen remains unverified.
-- Menu run r1 matched the wrong XCTest class and executed zero tests: no evidence. Corrected `ProjectOpenVideoLoadUITests` selectors ran in filter-menu-r2: playback+cut passed (frames 181→242, zero stagnant samples), Files skipped because picker filename was not found, Photos failed on a scrolled-away Start All gate after its first VAD input completed. The test harness now accepts an exact extension-hidden display name while retaining full post-import filename validation, and uses the already-proven visible header-button gate path. Files/Photos rerun is queued as filter-menu-r3; no PASS claimed yet.
-
-## ALL922P002 — quality improvement decision and native-rate probe
-
-- Owner selected additional comparison/improvement before deployment; the three quality failures are not accepted release limitations.
-- Reconstructing moderate APM full-wet from actual half-wet outputs predicts EN fan+10 SI-SDR delta -7.337dB (half-wet -1.773dB). Increasing blend alone is rejected as an improvement candidate. This is a quantized-output inference, not a new native run: `ios/Reports/ALL922P002/webrtc-mix-probe/report.md`.
-- `testWebRTCNativeRateDiagnostic` and nine WAV inputs added for actual16/32/48kHz half/full-wet comparison and memory/file PCM parity. Executed in `webrtc-native-rate-r1.xcresult`: 1/1 test passed, zero skips; all nine native-rate inputs have exact memory/file PCM parity. Eighteen half/full-wet outputs were scored. EN fan+10 remains below the speech-preservation gate at all three rates; sample-rate conversion alone is rejected.
-- Menu r3: Files filename selection progressed but import completion log was absent; Photos first VAD input completed, then Start All header coordinate hit the translation tab because retained scroll placed the target outside its visible content. These remain harness failures/gaps, not completed menu proof.
-
-- VAD-conditioned dry/wet prototype: all four tested mode/blend variants failed the eight sustained-noise gates because stationary noise frequently triggered speech; not adopted.
-- Phase-preserving APM magnitude-mask prototype (Python, reconstructed native wet): 8/8 sustained-noise gates passed at blend0.7, attenuation3.646–7.019dB, SI-SDR changes+1.821–5.506dB. This is not shipping/app proof. A bounded Swift/Accelerate prototype is being compared before integration. Evidence: `ios/Reports/ALL922P002/webrtc-mix-probe/phase-probe-scores.json`.
+Current source-route evidence: 42/42 Photos/Files decoded PCM hashes matched; 20-second menu automation completed 12/12 per route. The 1,250-second synthetic Photos combined filter completed on iPad. Source/test details are in `ios/Reports/ALL922P002/` and `ios/Reports/NSF922V001/`. No listening or original-project outcome follows from those counts.
