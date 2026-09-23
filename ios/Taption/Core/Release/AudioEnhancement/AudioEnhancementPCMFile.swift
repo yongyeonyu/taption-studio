@@ -140,36 +140,142 @@ nonisolated final class AudioEnhancementPCMFile {
                       to destination: URL, scratch: URL, run: AudioEnhancementRunToken,
                       onProgress: (@Sendable (AudioEnhancementProgress) -> Void)?) throws -> AudioEnhancementPCMFile {
         let writer = try AudioEnhancementPCMFileWriter(destination, sampleRate: sampleRate, channelCount: channelCount)
-        defer { writer.close() }
+        var writerIsOpen = true
+        defer {
+            if writerIsOpen { writer.close() }
+        }
         let hop = sampleRate / 100
         if engine == .webRTCAudioProcessing {
             let mode = WebRTCAPMNoiseSuppressor.Level(rawValue: min(3, max(0, (controls.noiseReductionLevel - 1) * 4 / 10)))!
             let suppressors = try (0..<channelCount).map { _ in
                 try WebRTCAPMNoiseSuppressor(sampleRate: sampleRate, level: mode)
             }
-            let wet = Double(controls.noiseReductionLevel) / 10
+            let wet = WebRTCAudioEnhancementEngine.phaseWetMix(
+                noiseReductionLevel: controls.noiseReductionLevel
+            )
             let gain = 1 + 0.12 * Double(controls.speechEnhancementLevel - 1) / 9
             let hops = (frameCount + hop - 1) / hop
-            for start in stride(from: 0, to: frameCount, by: hop) {
+            let latency = WebRTCAudioEnhancementEngine.latencySamples(at: sampleRate)
+            let wetURL = scratch.appendingPathComponent("webrtc-\(UUID().uuidString).caf")
+            let channelURLs = (0..<channelCount).map {
+                scratch.appendingPathComponent("webrtc-phase-\(UUID().uuidString)-\($0).pcm")
+            }
+            var channelHandles: [FileHandle] = []
+            defer {
+                channelHandles.forEach { try? $0.close() }
+                try? FileManager.default.removeItem(at: wetURL)
+                channelURLs.forEach { try? FileManager.default.removeItem(at: $0) }
+            }
+            let wetWriter = try AudioEnhancementPCMFileWriter(
+                wetURL, sampleRate: sampleRate, channelCount: channelCount
+            )
+            var wetWriterIsOpen = true
+            defer {
+                if wetWriterIsOpen { wetWriter.close() }
+            }
+            for start in stride(from: 0, to: frameCount + latency, by: hop) {
                 try run.check()
                 let end = min(frameCount, start + hop)
-                let input = try read(start..<end)
-                var result = input
+                let input = start < end ? try read(start..<end) : []
+                let outputStart = max(0, start - latency)
+                let outputEnd = min(frameCount, start + hop - latency)
+                var result = [Int16](repeating: 0, count: (outputEnd - outputStart) * channelCount)
                 for channel in 0..<channelCount {
                     var mono = [Int16](repeating: 0, count: hop)
-                    for i in 0..<(end - start) { mono[i] = input[i * channelCount + channel] }
+                    for i in 0..<(input.count / channelCount) { mono[i] = input[i * channelCount + channel] }
                     let filtered = try suppressors[channel].append(mono)
                     guard filtered.count == hop else { throw AudioEnhancementError.invalidSampleCount }
-                    for i in 0..<(end - start) {
-                        let index = i * channelCount + channel
-                        let value = (Double(input[index]) * (1 - wet) + Double(filtered[i]) * wet) * gain
-                        result[index] = Int16(max(Double(Int16.min), min(Double(Int16.max), value)).rounded())
+                    for frame in outputStart..<outputEnd {
+                        let index = (frame - outputStart) * channelCount + channel
+                        let wetIndex = frame + latency - start
+                        result[index] = filtered[wetIndex]
                     }
                 }
-                try writer.append(result)
-                if (start / hop).isMultiple(of: max(1, hops / 100)) || end == frameCount {
-                    onProgress?(.init(processedFrameCount: (end + hop - 1) / hop,
-                                      totalFrameCount: hops, fractionComplete: Double(end) / Double(frameCount)))
+                try wetWriter.append(result)
+                if (start / hop).isMultiple(of: max(1, hops / 100)) || outputEnd == frameCount {
+                    onProgress?(.init(processedFrameCount: (outputEnd + hop - 1) / hop,
+                                      totalFrameCount: hops,
+                                      fractionComplete: 0.5 * Double(outputEnd) / Double(frameCount)))
+                }
+            }
+            wetWriter.close()
+            wetWriterIsOpen = false
+            let wetPCM = try AudioEnhancementPCMFile(wetURL)
+            guard wetPCM.frameCount == frameCount else {
+                throw AudioEnhancementError.outputSampleCountMismatch(
+                    expected: frameCount, actual: wetPCM.frameCount
+                )
+            }
+            for url in channelURLs {
+                guard FileManager.default.createFile(atPath: url.path, contents: nil) else {
+                    throw AudioEnhancementError.outputWriteFailed
+                }
+                channelHandles.append(try FileHandle(forWritingTo: url))
+            }
+            var pending = Array(repeating: Data(), count: channelCount)
+            var writtenFrames = Array(repeating: 0, count: channelCount)
+            try WebRTCPhasePreservingPostprocessor.processFrames(
+                sampleRate: sampleRate,
+                channelCount: channelCount,
+                frameCount: frameCount,
+                wetMix: wet,
+                speechGain: gain,
+                run: run,
+                readDryChannel: { range, channel in
+                    let input = try self.read(range)
+                    return (0..<range.count).map { input[$0 * self.channelCount + channel] }
+                },
+                readWetChannel: { range, channel in
+                    let input = try wetPCM.read(range)
+                    return (0..<range.count).map { input[$0 * wetPCM.channelCount + channel] }
+                },
+                writeChannel: { start, channel, samples in
+                    guard writtenFrames[channel] == start else {
+                        throw AudioEnhancementError.outputSampleCountMismatch(
+                            expected: writtenFrames[channel], actual: start
+                        )
+                    }
+                    samples.withUnsafeBytes { pending[channel].append(contentsOf: $0) }
+                    writtenFrames[channel] += samples.count
+                    if pending[channel].count >= 65_536 {
+                        try channelHandles[channel].write(contentsOf: pending[channel])
+                        pending[channel].removeAll(keepingCapacity: true)
+                    }
+                },
+                onProgress: { progress in
+                    onProgress?(.init(
+                        processedFrameCount: Int((progress.fractionComplete * Double(hops)).rounded()),
+                        totalFrameCount: hops,
+                        fractionComplete: 0.5 + 0.5 * progress.fractionComplete
+                    ))
+                }
+            )
+            guard writtenFrames.allSatisfy({ $0 == frameCount }) else {
+                throw AudioEnhancementError.outputWriteFailed
+            }
+            for channel in 0..<channelCount {
+                try channelHandles[channel].write(contentsOf: pending[channel])
+                try channelHandles[channel].close()
+            }
+            channelHandles = try channelURLs.map { try FileHandle(forReadingFrom: $0) }
+            for start in stride(from: 0, to: frameCount, by: 4_096) {
+                try run.check()
+                try autoreleasepool {
+                    let count = min(4_096, frameCount - start)
+                    var interleaved = [Int16](repeating: 0, count: count * channelCount)
+                    for channel in 0..<channelCount {
+                        let data = try channelHandles[channel].read(upToCount: count * 2) ?? Data()
+                        guard data.count == count * 2 else {
+                            throw AudioEnhancementError.sourceReadFailed
+                        }
+                        data.withUnsafeBytes { raw in
+                            let mono = raw.bindMemory(to: Int16.self)
+                            for frame in 0..<count {
+                                interleaved[frame * channelCount + channel] = mono[frame]
+                            }
+                        }
+                    }
+                    try writer.append(interleaved)
                 }
             }
         } else if frameCount < hop * 2 {
@@ -231,6 +337,7 @@ nonisolated final class AudioEnhancementPCMFile {
         }
         try run.check()
         writer.close()
+        writerIsOpen = false
         return try AudioEnhancementPCMFile(destination)
     }
 

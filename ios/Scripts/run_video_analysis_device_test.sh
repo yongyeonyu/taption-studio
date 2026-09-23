@@ -12,6 +12,8 @@ runtime_source_revision="$(plutil -extract SourceRevision raw -o - "$RUNTIME_LOC
 
 export RUN_ID
 export REPORT_DIR
+export SCHEME="${SCHEME:-Taption Tests}"
+export BUNDLE_ID="${BUNDLE_ID:-com.taption.studio.tests}"
 export TEST_PLAN=video_analysis
 export PROOF_LOG_FILENAME="${PROOF_LOG_FILENAME:-beta-device-test-video-analysis.jsonl}"
 export DURATION_SECONDS="${DURATION_SECONDS:-60}"

@@ -60,6 +60,33 @@ struct AudioEnhancementPlaybackRouteTests {
         #expect(derivativeID == "derivative.g1.m4a")
     }
 
+    @Test func enhancedPlaybackKeepsOriginalExportSource() throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.rootURL) }
+        let model = ContentViewModel(previewMode: false)
+        model.selectedVideoURL = fixture.originalURL
+        model.restoreAudioEnhancementOnProjectOpen(
+            projectURL: fixture.projectURL,
+            sourceMediaURL: fixture.originalURL
+        )
+        #expect(model.audioEnhancementSessionOwner.featureCoordinator.state.isEnabled)
+        guard case .fileURL(let url) = model.burnedSubtitleVideoExportSource else {
+            Issue.record("Filtered playback must retain the original file for export")
+            return
+        }
+        #expect(url == fixture.originalURL)
+
+        model.selectedVideoURL = nil
+        model.selectedPhotoLibraryVideoIdentifier = "NSF922V001-photos"
+        model.audioEnhancementSessionOwner.originalAsset = AVURLAsset(url: fixture.originalURL)
+        model.audioEnhancementSessionOwner.sourceMediaURL = fixture.originalURL
+        guard case .photoLibrary(let identifier, _) = model.burnedSubtitleVideoExportSource else {
+            Issue.record("Filtered playback must retain the original Photos source for export")
+            return
+        }
+        #expect(identifier == "NSF922V001-photos")
+    }
+
     @Test func originalManifestSelectionRestoresFeatureOff() throws {
         let fixture = try makeFixture()
         defer { try? FileManager.default.removeItem(at: fixture.rootURL) }

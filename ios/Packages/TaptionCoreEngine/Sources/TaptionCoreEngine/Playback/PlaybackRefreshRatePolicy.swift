@@ -38,7 +38,7 @@ public enum PlaybackRefreshRatePolicy {
         guard let sourceFPS, sourceFPS > 0 else {
             return displayObserverFPS
         }
-        let sourceCap = max(24, Int(ceil(2.0 * sourceFPS)))
+        let sourceCap = max(24, Int(ceil(sourceFPS)))
         return min(displayObserverFPS, sourceCap)
     }
 }

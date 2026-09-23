@@ -3,6 +3,23 @@ import XCTest
 
 @MainActor
 final class AudioEnhancementFeatureCoordinatorTests: XCTestCase {
+    func testNoiseStepPresentationPreservesEveryLegacyLevelOnReopen() throws {
+        let suite = "AudioEnhancementSteps.\(UUID().uuidString)"
+        let preferences = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { preferences.removePersistentDomain(forName: suite) }
+        for raw: Int32 in 0...10 {
+            let coordinator = AudioEnhancementFeatureCoordinator(preferences: preferences)
+            let pipeline = AudioEnhancementPipelineSettings(
+                webRTC: .init(noiseReductionLevel: raw, speechEnhancementLevel: 7),
+                clearVoice: .init(enabled: true, noiseReductionLevel: max(1, raw), speechEnhancementLevel: 3))
+            coordinator.setPipeline(pipeline)
+            _ = AudioEnhancementEngineID.webRTCAudioProcessing.noiseReductionStep(for: raw)
+            _ = AudioEnhancementEngineID.taptionClearVoice.noiseReductionStep(for: max(1, raw))
+            let reopened = AudioEnhancementFeatureCoordinator(preferences: preferences)
+            XCTAssertEqual(reopened.state.pipeline, pipeline, "Presenting a grouped step must not quantize stored audio settings")
+        }
+    }
+
     func testVADFilterPreparationFailsClosedWithoutLocalMedia() async {
         let model = ContentViewModel(previewMode: true)
         var pipeline = AudioEnhancementPipelineSettings()

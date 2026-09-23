@@ -52,7 +52,7 @@ struct AudioEnhancementView: View {
                 .foregroundStyle(editorInterfaceSettings.palette.primaryText)
             Text(uiText(
                 key: "audioEnhancementSectionDetail",
-                source: "WebRTC noise reduction is off at 0 and on from 1 to 10. When both engines are on, WebRTC APM runs before Taption Clear Voice. Apply voice filter runs only when Start VAD or Start All begins and keeps the original."
+                source: "WebRTC has 5 noise reduction steps (0 is off); Clear Voice has 4. Speech enhancement stays at 1 to 10. When both engines are on, WebRTC APM runs before Taption Clear Voice. Apply voice filter runs only when Start VAD or Start All begins and keeps the original."
             ))
             .font(.system(
                 size: TaptionTypographyMetrics.metadataFontSize,
@@ -103,9 +103,9 @@ struct AudioEnhancementView: View {
                         value: levelBinding(
                             keyPath,
                             level: \.noiseReductionLevel,
-                            enablesWebRTCNoiseReduction: engine == .webRTCAudioProcessing
+                            noiseEngine: engine.runtimeID
                         ),
-                        range: engine == .webRTCAudioProcessing ? 0...10 : 1...10,
+                        range: (engine == .webRTCAudioProcessing ? 0.0 : 1.0)...Double(engine.runtimeID.noiseReductionSteps.count),
                         identifier: "\(engine.rawValue).noise_reduction",
                         isEnabled: engine == .webRTCAudioProcessing || engineEnabled
                     )
@@ -113,8 +113,7 @@ struct AudioEnhancementView: View {
                         title: uiText(key: "audioEnhancementSpeechEnhancementTitle", source: "Speech enhancement"),
                         value: levelBinding(
                             keyPath,
-                            level: \.speechEnhancementLevel,
-                            enablesWebRTCNoiseReduction: false
+                            level: \.speechEnhancementLevel
                         ),
                         range: 1...10,
                         identifier: "\(engine.rawValue).speech_enhancement",
@@ -130,15 +129,20 @@ struct AudioEnhancementView: View {
     private func levelBinding(
         _ engine: WritableKeyPath<AudioEnhancementPipelineSettings, AudioEnhancementStageControls>,
         level: WritableKeyPath<AudioEnhancementStageControls, Int32>,
-        enablesWebRTCNoiseReduction: Bool
+        noiseEngine: AudioEnhancementEngineID? = nil
     ) -> Binding<Double> {
         Binding(
-            get: { Double(coordinator.state.pipeline[keyPath: engine][keyPath: level]) },
+            get: {
+                let stored = coordinator.state.pipeline[keyPath: engine][keyPath: level]
+                return Double(noiseEngine?.noiseReductionStep(for: stored) ?? Int(stored))
+            },
             set: { value in
                 var pipeline = coordinator.state.pipeline
-                pipeline[keyPath: engine][keyPath: level] = Int32(value.rounded())
-                if enablesWebRTCNoiseReduction {
-                    pipeline.webRTC.enabled = value.rounded() > 0
+                pipeline[keyPath: engine][keyPath: level] = noiseEngine.map {
+                    $0.noiseReductionLevel(forStep: Int(value.rounded()))
+                } ?? Int32(value.rounded())
+                if noiseEngine == .webRTCAudioProcessing {
+                    pipeline.webRTC.enabled = pipeline.webRTC.noiseReductionLevel > 0
                 }
                 setPipeline(pipeline)
             }

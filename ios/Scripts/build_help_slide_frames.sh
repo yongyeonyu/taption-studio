@@ -14,7 +14,7 @@
 # Usage:
 #   build_help_slide_frames.sh --clip <file.mp4> --slide-id <id> \
 #       [--bundle <HelpNatureBlue|HelpNatureBlueKO>] [--frames 12] [--fps 12] \
-#       [--width 1280] [--resource-dir <dir>] [--dry-run]
+#       [--width 1280] [--resource-dir <dir>] [--spread-across-clip] [--dry-run]
 #
 # --resource-dir defaults to ios/Taption/Resources; tests point it at a temp dir
 # so they never touch the shipping bundles.
@@ -39,6 +39,7 @@ FPS=12
 WIDTH=1280
 DRY_RUN=0
 AUTOROTATE=1
+SPREAD_ACROSS_CLIP=0
 RESOURCE_DIR_ARG=""
 
 usage() {
@@ -55,6 +56,7 @@ while [[ $# -gt 0 ]]; do
     --fps) FPS="${2:-}"; shift 2 ;;
     --width) WIDTH="${2:-}"; shift 2 ;;
     --resource-dir) RESOURCE_DIR_ARG="${2:-}"; shift 2 ;;
+    --spread-across-clip) SPREAD_ACROSS_CLIP=1; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
     --no-autorotate) AUTOROTATE=0; shift ;;
     -h|--help) usage ;;
@@ -74,6 +76,8 @@ esac
 
 FFMPEG="${FFMPEG:-$(command -v ffmpeg || true)}"
 [[ -n "$FFMPEG" ]] || { echo "ffmpeg not found on PATH" >&2; exit 3; }
+FFPROBE="${FFPROBE:-$(command -v ffprobe || true)}"
+[[ -n "$FFPROBE" ]] || { echo "ffprobe not found on PATH" >&2; exit 3; }
 
 if [[ -n "$RESOURCE_DIR_ARG" ]]; then
   RESOURCE_DIR="$RESOURCE_DIR_ARG"
@@ -97,13 +101,31 @@ mkdir -p "$TARGET_DIR"
 # availableFrameCount(in:) would keep counting.
 find "$TARGET_DIR" -maxdepth 1 -name 'frame-*.jpg' -type f -delete
 
-vf="fps=$FPS,scale='min(${WIDTH},iw)':-2:flags=lanczos"
+EXTRACTION_FPS="$FPS"
+if (( SPREAD_ACROSS_CLIP )); then
+  duration="$($FFPROBE -v error -show_entries format=duration \
+    -of default=noprint_wrappers=1:nokey=1 "$CLIP")"
+  EXTRACTION_FPS="$(python3 - "$FRAMES" "$duration" <<'PY'
+import math
+import sys
+
+frames = int(sys.argv[1])
+duration = float(sys.argv[2])
+if not math.isfinite(duration) or duration <= 0:
+    raise SystemExit("clip duration must be finite and positive")
+print(f"{frames / duration:.12f}")
+PY
+)"
+  echo "sampling  : spread across ${duration}s (${EXTRACTION_FPS} fps)"
+fi
+
+vf="fps=$EXTRACTION_FPS,scale='min(${WIDTH},iw)':-2:flags=lanczos"
 if (( AUTOROTATE == 0 )); then
   vf="noautorotate,$vf"
 fi
 
 set +e
-"$FFMPEG" -hide_banner -loglevel error -y -i "$CLIP" \
+"$FFMPEG" -nostdin -hide_banner -loglevel error -y -i "$CLIP" \
   -an -vf "$vf" -frames:v "$FRAMES" -q:v 4 \
   -start_number 0 \
   "$TARGET_DIR/frame-%03d.jpg"

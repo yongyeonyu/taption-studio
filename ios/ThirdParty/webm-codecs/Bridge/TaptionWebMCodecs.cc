@@ -127,6 +127,11 @@ bool valid_nonempty_bytes(const uint8_t *bytes, size_t byteCount) {
 
 constexpr size_t kMaximumPendingMuxerBytes = 64 * 1024 * 1024;
 constexpr int64_t kNanosecondsPerSecond = 1'000'000'000;
+// WebM block timecodes are signed 16-bit values relative to their cluster.
+// A one-nanosecond scale cannot span even one 30 fps frame and makes queued
+// audio fail when libwebm opens the next cluster. One millisecond is the WebM
+// default and keeps ordinary A/V frames within the same bounded cluster.
+constexpr uint64_t kWebMTimecodeScaleNanoseconds = 1'000'000;
 
 void set_muxer_error(TaptionWebMMuxer *muxer, const std::string &message) {
     if (muxer != nullptr) {
@@ -987,7 +992,9 @@ TaptionWebMMuxer *taption_webm_muxer_open(
     if (!muxer->segment.Init(&muxer->writer)) {
         return fail_after_open("The WebM muxer segment could not be initialized.");
     }
-    muxer->segment.GetSegmentInfo()->set_timecode_scale(1);
+    muxer->segment.GetSegmentInfo()->set_timecode_scale(
+        kWebMTimecodeScaleNanoseconds
+    );
     muxer->segment.GetSegmentInfo()->set_muxing_app("TaptionWebMCodecs");
     muxer->segment.GetSegmentInfo()->set_writing_app("TaptionWebMCodecs");
     muxer->segment.AccurateClusterDuration(true);

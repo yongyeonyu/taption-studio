@@ -8,12 +8,11 @@ description: Resume unfinished Taption work from repository truth, live trackers
 ## Restore current facts
 
 1. Run `git status --short --branch`.
-2. Resolve the current branch's configured upstream with
-   `git rev-parse --abbrev-ref --symbolic-full-name '@{upstream}'`, fetch that
-   remote without changing the worktree, then record `HEAD`, the fetched
-   tracking ref and the live values in `ios/Taption/Core/Common/AppVersion.swift`.
-   If fetch is unavailable, label the local remote-tracking ref as potentially
-   stale instead of treating it as current.
+2. Record `HEAD`, the configured upstream and the live values in
+   `ios/Taption/Core/Common/AppVersion.swift`. Fetch the configured remote when
+   remote comparison, push or candidate admission is relevant. Otherwise keep
+   the local tracking ref explicitly unverified; do not fetch merely to resume
+   local edits or documentation work.
 3. Treat every dirty file as active user work. Do not discard, rewrite, stage or
    clean it unless the current request requires that exact file.
 4. If root `temp.md` exists, read it as the current pending queue. Keep its
@@ -29,6 +28,11 @@ description: Resume unfinished Taption work from repository truth, live trackers
 8. Read only the proof needed from
    `docs/quality_validation/VALIDATION.md` and the release note matching the
    live version.
+
+For a named request, search its ID/headings and read its sections rather than
+dumping all of `test.md`, `handoff.md` or old logs. Read the whole queue only
+when the user requests all remaining work. Reuse current-session evidence;
+reopen a source only after a change or when an unresolved question requires it.
 
 The explicit current user request outranks trackers. Within trackers, a present
 item is unfinished; completed items should already be absent.

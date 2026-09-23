@@ -1,3 +1,12 @@
+# ALL922P002 — 후보 00.02.37 (241) 현재 게이트 (2026-09-23)
+
+- Xcode 27에서 `Taption Tests` 실기기 빌드·설치가 완료됐다. 일반 재생 경로를 실제 UI와 맞춘 현재 세션 `33CA6B40-E680-4D19-93C8-F9A6509AA98D`의 120 Hz iPad 측정은 30 fps observer, 영상 드롭 0건, CPU p95 `64.2%`였다. `ios/Reports/ALL922P002/retained-engine-240-r8-normal-playback/`에 원본·현재 세션 로그가 있다.
+- 같은 하네스가 편집 선택 유지 재생을 일반 화면에서 강제했던 이전 측정은 CPU p95 `129.2%`였다. 하네스 경로만 실제 일반 재생과 일치시켰다. 분석기는 누적 과거 세션을 섞어 읽었고 AVPlayer time-observer 간격을 16.7 ms 표시 프레임 예산과 비교했다. 현재 세션만 분석하도록 수정했고 기본 표시 프레임 판정은 제거했다. 스크립트 검사 8/8 통과, 현재 세션 분석 실패 0건이다. 실화면 표시 지연과 편집 중 재생 CPU는 별도 OPEN이다.
+- 음성 필터 기본 강도 지속 잡음 수치 24/24, Photos/Files PCM 동일성 42/42, 20초 메뉴 Photos/Files 각 12/12, 합성 1,250초 Photos 결합 필터 완료·peak RSS 약 328 MB, WebM/Opus checkpoint/resume/assembly 2/2는 후보 240 또는 시뮬레이터 증거이며 후보 241의 사용자 원본 관찰과 구분한다. 자세한 증거는 `ios/Reports/ALL922P002/`와 `ios/Reports/NSF922V001/`에 있다.
+- **OPEN**: 후보 241 소스 빌드·서명·설치 readback, TestFlight 처리와 Internal 그룹 노출, iPad TestFlight 출처 설치·실행, 사용자 원본 Photos 프로젝트, 청취 판정, 편집 중 재생 CPU/실화면 지연, 백그라운드·44.1 kHz A/V 콘텐츠·Mac 복구본·발열 상태 물리 게이트.
+
+---
+
 # IOS927A001 · REV927A002 · VAD922U240 · VAD922P240 — 후보 239 검증 (2026-09-22)
 
 - Xcode 27.0 build 27A266a 호환 설정으로 `00.02.35 (239)`을 빌드해 iPad Pro `00008112-000964980E45401E`에 무선 설치·실행했다. 기기 readback은 `com.taption.studio` / `00.02.35` / `239`, 최종 Debug 실행 파일 SHA-256은 `61e49a048097e41c4ed57e844358cf5bbafa5d5f15eec4647066f0f9d183acea`다(`ios/Reports/IOS927A001-device-install-239.log`, `ios/Reports/IOS927A001-device-launch-239.log`).
@@ -1025,3 +1034,40 @@ finished candidate and are not evidence that its source is complete.
     Release candidate, complete independent bundle/version/build/SHA readback,
     launch, current-session app and console logs, direct touch and non-empty
     subtitle-only alpha MOV readback.
+# HAR922C001 — harness audit
+
+- PASS: Studio AGENTS 203→106 lines (37.2% fewer characters), current global HAR0922A01 rules/configuration readback, documentation validation and diff checks. Repeated reads/builds and unmatched-selector checks are now covered by the existing workflows. Evidence: `ios/Reports/HAR922C001/audit.md`; this is not an app/runtime or measured throughput PASS.
+
+# NSF922V001 — controlled voice-filter validation
+
+## NSF922L002 — measured noise steps: remaining gates
+
+- Implementation and iPad simulator validation passed: WebRTC 5 steps / Clear Voice 4 steps, original raw settings preserved, speech enhancement unchanged. `noise-steps-final.xcresult`: 88 passed, 0 failed/skipped. The 420-output matrix and selection rationale are in `ios/Reports/NSF922V001/noise-step-decision.md`.
+- [ ] Listen to the merged groups and verify the final steps on the physical iPad. Maximum measured representative deviation is 4.94dB for WebRTC and 0.94dB for Clear Voice v4; these are approximation errors, not noise-removal gains or proof of perceptual equivalence. Clear Voice's new 140-output measurement retains raw representatives 1/2/5/10 (`ios/Reports/ALL922P002/clearvoice-v4-step-candidates.json`). All 20 selected cross-engine combinations and both single-engine selections were measured across 14 inputs (406 outputs).
+
+## Remaining full media-validation gates
+
+- [ ] Complete Photos and Files screen-import/menu execution for all 12 noisy inputs on the simulator and iPad; keep permission, selector and source-identity gaps separate from product failures.
+- [ ] Resolve or explicitly accept the remaining WebRTC/combined quality limitations; compare equal-volume audio and assess speech endings, muffling and metallic artifacts. Current 406-output scoring: 21 PASS, 3 FAIL at default raw5, 382 report-only. Clear Voice v4 passes 8/8 sustained-noise cases (3.02–5.93dB reduction); combined passes 7/8 (EN fan +10dB: -1.31dB SI-SDR change); WebRTC passes 6/8 (EN fan0: 2.26dB reduction; EN fan+10: 2.95dB reduction / -1.77dB SI-SDR). Evidence: `ios/Reports/ALL922P002/selected-combinations-analysis/`. Objective scores alone do not close listening quality.
+- Clear Voice v4 engine/streaming and 140-output matrix: 23 tests passed, no failures/skips (`ios/Reports/ALL922P002/clearvoice-levels.xcresult`). The previous unsmoothed floor fails the new stationary-noise regression's independent negative control; clean speech after silence retains its prior error baseline.
+- Integration r2: 186 executed tests passed with no skips. Its four individually named Swift Testing ContentViewModel selectors did not match because `()` was omitted; no PASS is claimed for those names. Corrected selectors all executed in `frozen-focused-r4.xcresult`: 160 tests, 155 passed, 5 failed, zero skipped. Original export/filtered playback, waveform pin/cancel and independent-source permutation tests passed. Five coordinator tests expected no entry packet; assertions now verify the new canonical entry packet explicitly; `coordinator-r5.xcresult` passes 56/56 with zero failures/skips. Simulator synchronous document work p95 1.092ms/max 1.187ms; density p95 0.977ms/max 1.033ms. Debug retained consumer is disabled, so these are not physical presentation results.
+- Photos v4: 42 app outputs completed; independent decoded PCM hashes match the corresponding Files outputs 42/42. Scores retain the same three default-strength limitations. Evidence: `ios/Reports/ALL922P002/photos-files-v4-parity.json` and `photos-v4-analysis/`. This does not prove picker/menu interaction.
+- [ ] Complete cancel/retry, project switch, save/reopen, bypass and playback observation on the identifiable development candidate. Install/readback remains separate from these runtime gates.
+- Evidence and measured results: `ios/Reports/NSF922V001/`. This 20-second experiment does not close the long real-Photos-project crash gate.
+
+## ALL922P002 — retained waveform and export focused evidence
+
+- r4 explicitly matched every requested selector: original export versus filtered playback, preview-cache routing, waveform entry pin/cancel, clip reorder Undo, three LumaFusion export cases, ripple trim save/reopen/export and independent audio-source permutation passed. Full r4: 160 tests, 155 passed, 5 coordinator assertion failures, zero skipped.
+- r5 verifies canonical entry publication plus reordered preview/cancel; coordinator suite 56/56 passed. No app source was changed to suppress the entry publication.
+- Mac recovery assets/writer round-trip domain test passed in integration-r2; an actual Mac application reopen remains unverified.
+- Menu run r1 matched the wrong XCTest class and executed zero tests: no evidence. Corrected `ProjectOpenVideoLoadUITests` selectors ran in filter-menu-r2: playback+cut passed (frames 181→242, zero stagnant samples), Files skipped because picker filename was not found, Photos failed on a scrolled-away Start All gate after its first VAD input completed. The test harness now accepts an exact extension-hidden display name while retaining full post-import filename validation, and uses the already-proven visible header-button gate path. Files/Photos rerun is queued as filter-menu-r3; no PASS claimed yet.
+
+## ALL922P002 — quality improvement decision and native-rate probe
+
+- Owner selected additional comparison/improvement before deployment; the three quality failures are not accepted release limitations.
+- Reconstructing moderate APM full-wet from actual half-wet outputs predicts EN fan+10 SI-SDR delta -7.337dB (half-wet -1.773dB). Increasing blend alone is rejected as an improvement candidate. This is a quantized-output inference, not a new native run: `ios/Reports/ALL922P002/webrtc-mix-probe/report.md`.
+- `testWebRTCNativeRateDiagnostic` and nine WAV inputs added for actual16/32/48kHz half/full-wet comparison and memory/file PCM parity. Executed in `webrtc-native-rate-r1.xcresult`: 1/1 test passed, zero skips; all nine native-rate inputs have exact memory/file PCM parity. Eighteen half/full-wet outputs were scored. EN fan+10 remains below the speech-preservation gate at all three rates; sample-rate conversion alone is rejected.
+- Menu r3: Files filename selection progressed but import completion log was absent; Photos first VAD input completed, then Start All header coordinate hit the translation tab because retained scroll placed the target outside its visible content. These remain harness failures/gaps, not completed menu proof.
+
+- VAD-conditioned dry/wet prototype: all four tested mode/blend variants failed the eight sustained-noise gates because stationary noise frequently triggered speech; not adopted.
+- Phase-preserving APM magnitude-mask prototype (Python, reconstructed native wet): 8/8 sustained-noise gates passed at blend0.7, attenuation3.646–7.019dB, SI-SDR changes+1.821–5.506dB. This is not shipping/app proof. A bounded Swift/Accelerate prototype is being compared before integration. Evidence: `ios/Reports/ALL922P002/webrtc-mix-probe/phase-probe-scores.json`.

@@ -57,7 +57,6 @@ struct SubtitleGlobalCanvasView: View, Equatable {
     @State private var scrubAnchor: (frame: Int, point: CGPoint)?
     @State private var scrubRecognizerSampleCount = 0
     @State private var livePlaybackFrame: Int?
-    @State private var livePlaybackRefreshRevision = 0
     @State private var playbackTickScratch = PlaybackTickScratchBox()
     @State private var nleClipMutationFocusFrame: Int?
     @StateObject private var snapshotGeometryCache = SubtitleGlobalCanvasSnapshotGeometryCacheOwner()
@@ -100,7 +99,6 @@ struct SubtitleGlobalCanvasView: View, Equatable {
     var body: some View {
         GeometryReader { proxy in
             let size = CGSize(width: max(1, proxy.size.width), height: max(1, proxy.size.height))
-            let livePlaybackRevision = livePlaybackRefreshRevision
             let _ = self.updatePlaybackTickScratchViewport(width: size.width)
             let resolvedCurrentFrame = currentFrameForRendering(totalFrames: totalFrames)
             let followsLivePlayback = followsPlaybackCentered || isPlaying || livePlaybackFrame != nil
@@ -136,7 +134,6 @@ struct SubtitleGlobalCanvasView: View, Equatable {
 
             ZStack(alignment: .topLeading) {
                 Canvas(rendersAsynchronously: false) { context, canvasSize in
-                    _ = livePlaybackRevision
                     draw(
                         snapshot: snapshot,
                         in: CGRect(origin: .zero, size: canvasSize),
@@ -226,10 +223,7 @@ struct SubtitleGlobalCanvasView: View, Equatable {
         }
         .onReceive(playTimePublisher) { timeInfo in
             let frame = FrameClockSync.clampedFrame(timeInfo.currentFrame, totalFrames: max(totalFrames, 1))
-            if livePlaybackFrame == frame {
-                livePlaybackRefreshRevision &+= 1
-                return
-            }
+            guard livePlaybackFrame != frame else { return }
             guard PlaybackTickLeafIsolationPolicy.isEnabled else {
                 livePlaybackFrame = frame
                 return

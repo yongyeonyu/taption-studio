@@ -4,12 +4,35 @@ nonisolated enum AudioEnhancementEngineID: String, Codable, Hashable, Sendable {
     case webRTCAudioProcessing = "webrtc-audio-processing"
     case taptionClearVoice = "taption-clear-voice"
 
+    // NSF922L002 / ALL922P002: contiguous minimax groups from measured raw
+    // speech/noise levels, including Clear Voice v4. Keep raw settings; UI edits pick a
+    // representative. Weakest, default (5), and strongest settings are retained.
+    var noiseReductionSteps: [(levels: ClosedRange<Int32>, representative: Int32)] {
+        switch self {
+        case .webRTCAudioProcessing:
+            return [(1...1, 1), (2...3, 2), (4...6, 5), (7...8, 7), (9...10, 10)]
+        case .taptionClearVoice:
+            return [(1...1, 1), (2...3, 2), (4...6, 5), (7...10, 10)]
+        }
+    }
+
+    func noiseReductionStep(for level: Int32) -> Int {
+        guard level > 0 else { return 0 }
+        return noiseReductionSteps.firstIndex { $0.levels.contains(level) }
+            .map { $0 + 1 } ?? noiseReductionSteps.count
+    }
+
+    func noiseReductionLevel(forStep step: Int) -> Int32 {
+        guard step > 0 else { return 0 }
+        return noiseReductionSteps[min(step, noiseReductionSteps.count) - 1].representative
+    }
+
     var version: String {
         switch self {
         case .webRTCAudioProcessing:
-            return "v2.1@846fe90a289f58b7c9303a635142aa2c7caa93e5"
+            return "v2.1@846fe90a289f58b7c9303a635142aa2c7caa93e5-phase-v2"
         case .taptionClearVoice:
-            return "v3-spectral-normalized"
+            return "v4-spectral-smoothed-floor"
         }
     }
 }
@@ -704,7 +727,28 @@ nonisolated enum AudioEnhancementProcessingEngine {
 }
 
 nonisolated struct WebRTCAudioEnhancementEngine {
+    // Native impulse peaks for the pinned APM binary. Compensate before dry/wet
+    // mixing; the 32 kHz QMF still has frequency-dependent phase response.
+    static func latencySamples(at sampleRate: Int) -> Int {
+        switch sampleRate {
+        case 16_000: return 96
+        case 32_000: return 196
+        case 48_000: return 334
+        default: return 0 // Input admission rejects unsupported rates.
+        }
+    }
+
     static let engineID = AudioEnhancementEngineID.webRTCAudioProcessing
+
+    /// The phase-preserving reconstruction is less destructive than the raw
+    /// APM waveform. Preserve the measured 0.7 default at level 5, then taper
+    /// the remaining levels to a fully wet level 10 without collapsing levels.
+    static func phaseWetMix(noiseReductionLevel: Int32) -> Double {
+        if noiseReductionLevel <= 5 {
+            return Double(noiseReductionLevel) / 10 + 0.2
+        }
+        return 0.7 + 0.06 * Double(noiseReductionLevel - 5)
+    }
 
     func process(
         _ source: AudioEnhancementPCM,
@@ -718,8 +762,8 @@ nonisolated struct WebRTCAudioEnhancementEngine {
             throw AudioEnhancementError.invalidSuppressionLevel(settings.noiseReductionLevel)
         }
         // The native APM exposes four suppression modes. A 1-10 level maps onto
-        // those four modes for the mode selection, while the 10-step resolution
-        // is expressed by the dry/wet blend below (wetMix = level/10).
+        // those four modes for mode selection; phaseWetMix preserves the
+        // measured blend offset while keeping the same level ordering.
         guard (1...10).contains(Int(settings.noiseReductionLevel)),
               (1...10).contains(Int(settings.speechEnhancementLevel)),
               controls?.isValid != false else {
@@ -742,44 +786,71 @@ nonisolated struct WebRTCAudioEnhancementEngine {
                 level: level
             )
         }
-        let wetMix = Double(controls?.noiseReductionLevel ?? settings.noiseReductionLevel) / 10
+        let wetMix = Self.phaseWetMix(
+            noiseReductionLevel: controls?.noiseReductionLevel ?? settings.noiseReductionLevel
+        )
         let speechGain = 1 + 0.12 * Double((controls?.speechEnhancementLevel ?? settings.speechEnhancementLevel) - 1) / 9
-        var outputSamples = [Int16](repeating: 0, count: inputSamples.count)
-        for frameStart in stride(from: 0, to: totalFrameCount, by: frameSize) {
+        let latency = Self.latencySamples(at: source.sampleRate)
+        var alignedWetSamples = [Int16](repeating: 0, count: inputSamples.count)
+        for frameStart in stride(from: 0, to: totalFrameCount + latency, by: frameSize) {
             try run.check()
-            let frameEnd = min(totalFrameCount, frameStart + frameSize)
-            let frameCount = frameEnd - frameStart
+            let inputEnd = min(totalFrameCount, frameStart + frameSize)
+            let outputStart = max(0, frameStart - latency)
+            let outputEnd = min(totalFrameCount, frameStart + frameSize - latency)
             for channel in 0..<channelCount {
                 var channelSamples = [Int16](repeating: 0, count: frameSize)
-                for frame in 0..<frameCount {
-                    channelSamples[frame] = inputSamples[(frameStart + frame) * channelCount + channel]
+                if frameStart < inputEnd {
+                    for frame in frameStart..<inputEnd {
+                        channelSamples[frame - frameStart] = inputSamples[frame * channelCount + channel]
+                    }
                 }
                 let filtered = try suppressors[channel].append(channelSamples)
                 guard filtered.count == frameSize else {
                     throw AudioEnhancementError.outputSampleCountMismatch(expected: frameSize, actual: filtered.count)
                 }
-                for frame in 0..<frameCount {
-                    let index = (frameStart + frame) * channelCount + channel
-                    let sample = (Double(inputSamples[index]) * (1 - wetMix)
-                        + Double(filtered[frame]) * wetMix) * speechGain
-                    outputSamples[index] = Int16(max(Double(Int16.min), min(Double(Int16.max), sample)).rounded())
+                for frame in outputStart..<outputEnd {
+                    let index = frame * channelCount + channel
+                    let wetIndex = frame + latency - frameStart
+                    alignedWetSamples[index] = filtered[wetIndex]
                 }
             }
-            let completed = (frameEnd + frameSize - 1) / frameSize
-            if completed.isMultiple(of: max(1, apmFrameCount / 100)) || frameEnd == totalFrameCount {
+            let completed = (outputEnd + frameSize - 1) / frameSize
+            if completed.isMultiple(of: max(1, apmFrameCount / 100)) || outputEnd == totalFrameCount {
                 onProgress?(AudioEnhancementProgress(
                     processedFrameCount: completed,
                     totalFrameCount: apmFrameCount,
-                    fractionComplete: Double(frameEnd) / Double(totalFrameCount)
+                    fractionComplete: 0.5 * Double(outputEnd) / Double(totalFrameCount)
                 ))
             }
             try run.check()
         }
-        onProgress?(AudioEnhancementProgress(
-            processedFrameCount: apmFrameCount,
-            totalFrameCount: apmFrameCount,
-            fractionComplete: 1
-        ))
+        var outputSamples = [Int16](repeating: 0, count: inputSamples.count)
+        try WebRTCPhasePreservingPostprocessor.processFrames(
+            sampleRate: source.sampleRate,
+            channelCount: channelCount,
+            frameCount: totalFrameCount,
+            wetMix: wetMix,
+            speechGain: speechGain,
+            run: run,
+            readDryChannel: { range, channel in
+                range.map { inputSamples[$0 * channelCount + channel] }
+            },
+            readWetChannel: { range, channel in
+                range.map { alignedWetSamples[$0 * channelCount + channel] }
+            },
+            writeChannel: { start, channel, samples in
+                for (offset, sample) in samples.enumerated() {
+                    outputSamples[(start + offset) * channelCount + channel] = sample
+                }
+            },
+            onProgress: { progress in
+                onProgress?(AudioEnhancementProgress(
+                    processedFrameCount: Int((progress.fractionComplete * Double(apmFrameCount)).rounded()),
+                    totalFrameCount: apmFrameCount,
+                    fractionComplete: 0.5 + 0.5 * progress.fractionComplete
+                ))
+            }
+        )
 
         let elapsed = Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000.0
         let inputMetrics = AudioEnhancementSignalMetrics.measure(

@@ -1,203 +1,111 @@
-# AGENTS.md
+# Taption Studio
 
-## Product
+## Product invariants
 
-- Taption is a local-first mobile subtitle production studio. The complete
-  product definition is owned by
-  `docs/product_behavior/PRODUCT_DEFINITION.md`.
-- Project data, edit meaning, frame truth and export semantics are shared across
-  iPad and iPhone. Layout, resource tuning and exposed editing surfaces may
-  differ by device when every project remains losslessly interoperable.
-- English is the stable source language for user-visible copy. Every shipping
-  string must use the localization catalog, and a paid Korean public release
-  requires authored and reviewed Korean copy instead of runtime translation.
-  Korean menu names in discussion use normal spacing such as `자동 자막` and
-  `영상 분석`.
-- Source FPS, frame boundaries, subtitle timing, project data and export output
-  must remain exact.
+- Product contract: `docs/product_behavior/PRODUCT_DEFINITION.md`.
+- iPad and iPhone share lossless project data, edit meaning and export semantics.
+  Preserve source FPS, frame boundaries, subtitle timing and original media.
+- Shipping copy uses the localization catalog with English as its source.
+  Korean public releases require authored Korean copy. Use normal Korean spacing.
+- App UI uses `TaptionThemeKit` semantic/component tokens through app adapters.
+  Exact frame/gesture geometry does not belong in the visual token catalog.
+- Publish visible post-cache state before the owning main-actor callback returns.
+  During gestures, update every input frame; commit document/undo/save once on
+  release. Never improve a timing metric by freezing or desynchronizing surfaces.
+- Preserve memory/thermal limits, task expiration and data integrity. Define new
+  feature state/runtime/persistence owners in
+  `docs/project_reference/FEATURE_BOUNDARIES.md`; do not put them in
+  `ContentViewModel` merely because it composes the feature.
 
-## Conversation
+## Execution and scope
 
-- Address the user as `대표님` and use polite Korean.
-- Lead with the result. Keep progress updates short and evidence-based.
-- Ask only blocking questions.
-- Queue successive Taption change requests until the user says
-  `한 번에 실행해` or `전체 진행`; then deduplicate and execute the batch.
-- In a fresh chat, `Taption 이어서`, `새 채팅 이어서` or
-  `이어가기 프로토콜 실행` invokes `$taption-resume-work`. Read `temp.md`
-  first when it exists, then recover durable work and current facts from the
-  repository and live evidence; do not require a pasted chat summary or create
-  a per-chat handoff file.
+- Follow the user's current global working principles. Address 대표님 in polite
+  Korean; report results, evidence and remaining limits concisely.
+- Queue new requests in `temp.md` with a ten-character ID, cause, solution and
+  acceptance criteria. An explicit 실행/수정/재구성/ㄱㄱ/전체 진행 instruction
+  authorizes its scope; do not wait for a second magic phrase or approval.
+- Start with `git status --short --branch`. Use the closest owner and focused
+  tests in `docs/project_reference/CODEMAP.md`; read only the relevant section.
+- Current files and current-session evidence outrank memory and dated handoffs.
+  Unknown failures: reproduce, list competing causes, make the cheapest
+  distinguishing measurement. Read history only when current evidence is insufficient.
+- Derive a path/symbol allowlist before editing. Preserve unrelated dirty work;
+  do not expand UI, behavior, data, architecture or test expectations beyond the
+  request. Report the exact paths/reason before editing another unapproved owner.
+- No unsolicited refactoring, renaming, reformatting, packages or cleanup.
+  Compare final changed paths with the allowlist; never stage an unexpected path.
+- Do not create temporary branches/worktrees without permission. Main commits,
+  staging, push, merge, branch deletion and worktree cleanup require an explicit
+  request. Existing authorization persists. Verify real GitHub protection/CI
+  before claiming it exists; never bypass it.
+- Keep an approved change set together. Use a PR only when requested or when
+  its branch workflow is authorized; do not force an unapproved branch to proceed.
+- Parallelize only independent work with disjoint ownership. Use Luna, never SOL
+  or fast mode. Keep timeline core under one writer. Pass bounded files/goals/
+  constraints instead of the entire conversation; do not create coordination timers.
+- Freeze participating writers before building. A failed build is retried only
+  after its specific cause or prerequisite changes; preserve other sessions' locks.
+- Before using Claude Code, follow its repo wrappers and enable both `caveman`
+  and `ponytail`; report unavailable prerequisites before delegation.
 
-## Before changing anything
+## Read workflows on demand
 
-- Run `git status --short --branch` and preserve unrelated dirty work.
-- Read the current request, then only the closest owner and focused tests in
-  `docs/project_reference/CODEMAP.md`.
-- Inspect current source and evidence before theorizing.
-- Derive the live SHA, app version, build, release note and PR state from their
-  current owners. Never promote a dated handoff label into current fact.
-- Make the smallest complete change and run the smallest proof that can
-  validate it.
-- For unknown-cause bugs, use
-  `reproduce -> competing hypotheses -> cheapest distinguishing measurement`.
-- Current code and current-session evidence outrank prose and remembered
-  history.
+Select only the skills needed for the current work under `.agents/skills/`.
+Read a selected `SKILL.md` completely on first use. Reuse it in this conversation
+unless it changed or the evidence is insufficient; do not preload the catalog,
+linked documents, old logs or unrelated skills.
 
-## Change-scope firewall
-
-- Treat the approved request or batch as a closed change set. Do not alter UI,
-  behavior, data, or test expectations outside it, including seemingly helpful
-  fixes.
-- Before the first edit, derive a change allowlist from the closest `CODEMAP`
-  owner and edit only those paths and symbols. If a complete fix requires
-  another owner or file, stop before editing it and report the exact reason and
-  paths for owner approval.
-- Without an explicit request, do not refactor, rename, reformat, deduplicate,
-  modernize, move files, create folders or packages, or update unrelated failing
-  tests. A folder or package boundary is architecture, not permission to widen
-  scope.
-- Before handoff, compare `git diff --name-only` with the allowlist and report
-  every changed path against a requested item. Never stage or commit an
-  unexpected path.
-
-## Repository skills
-
-Codex discovers task workflows under `.agents/skills/`. Use every matching
-skill; combine only the skills required by the request.
-
-| Task | Skill |
+| Work | Skill |
 |---|---|
-| Continue interrupted or prior work | `$taption-resume-work` |
-| Timeline, subtitle, playback, drag, pinch, trim or keyboard work | `$taption-edit-timeline` |
-| Avatar or emoticon pack generation, normalization or review | `$taption-avatar-pack` |
-| STT, VAD, speaker, Voice, TTS, AI model or license work | `$taption-speech-ai` |
-| Tests, build, logs, xcresult, device proof or verdict | `$taption-validate-change` |
-| Version/build bump or release candidate | `$taption-release-version` |
-| Physical-device install, readback or verification handoff | `$taption-device-handoff` |
-| Development docs, AGENTS or repo skills | `$taption-maintain-docs` |
-| User-visible or accessibility copy | `$taption-localize-ui` |
+| Resume unfinished work / 이어가기 프로토콜 | `taption-resume-work` |
+| Timeline, subtitle, playback, gestures, trim, keyboard | `taption-edit-timeline` |
+| Avatar/emoticon packs | `taption-avatar-pack` |
+| STT, VAD, speaker, Voice, TTS, AI models/licenses | `taption-speech-ai` |
+| Tests, builds, logs, xcresult and evidence verdicts | `taption-validate-change` |
+| Candidate version/build and release note | `taption-release-version` |
+| Physical install, readback and runtime proof | `taption-device-handoff` |
+| Development docs, AGENTS and repo skills | `taption-maintain-docs` |
+| Shipping/accessibility copy | `taption-localize-ui` |
 
-Read the selected `SKILL.md` completely before acting. Do not preload unrelated
-product documents or skills.
+## Xcode 27
 
-## External coding agents
+- Xcode 27 is supported. Lifetimes/StrictConcurrency diagnostics alone do not
+  establish dependency incompatibility. Never patch `SourcePackages` or
+  `Package.resolved` to bypass compilation.
+- A bare agent invocation can select swift-collections' Swift 6 manifest while
+  omitting the `Lifetimes` feature, then surface follow-on StrictConcurrency
+  diagnostics in WhisperKit. Treat that sequence as a missing Taption build
+  compatibility configuration. Inspect the expanded compile command before
+  diagnosing the app source, dependency graph or installed Xcode.
+- Device Debug: `ios/Scripts/build_xcode27_device.sh <device-udid>` owns the lock.
+- Archive: acquire `ios/Scripts/build_lock.sh`, then run
+  `ios/Scripts/archive_testflight.sh`. Every other Xcode build/test must acquire
+  and release the same owner-aware lock. Never replace it with a bare mkdir lock.
+- Direct calls retain `SWIFT_VERSION=5` and all flags:
+  `-Xfrontend -disable-sandbox -Xfrontend -enable-experimental-feature -Xfrontend Lifetimes -enable-bare-slash-regex`.
+  Disable the device Debug index store. Check expanded compiler arguments before
+  proposing a downgrade, dependency update or compatibility workaround.
 
-- Before using Claude Code in this repository, install and enable both the
-  `caveman` plugin for concise output and the `ponytail` plugin for minimal-code
-  implementations. If either plugin is unavailable, report that fact before
-  delegating work to Claude Code.
-- Apply the same intent to every coding agent: keep reports concise and prefer
-  the smallest complete implementation, without trading away correctness,
-  frame accuracy, tests or required runtime evidence merely to reduce tokens or
-  line count.
+## Evidence and delivery
 
-## Branch and pull-request workflow
-
-- Keep one approved task or batch on one topic branch and in one pull request.
-  Do not mix unrelated fixes, cleanup or experiments into that branch or PR.
-- Use an isolated branch and worktree plus a Draft PR by default for runtime
-  bugs, performance work, architecture or data-model changes, new features,
-  dependency changes, or edits crossing multiple `CODEMAP` owners. A direct
-  `main` commit is allowed only when the owner explicitly requests it; small
-  documentation or copy-only changes do not require a PR when directly
-  authorized.
-- Keep `main` unchanged until the PR's changed paths match the approved
-  allowlist, focused tests or CI have run, required runtime evidence is stated,
-  and remaining evidence gaps are visible. Never merge a PR without explicit
-  owner approval.
-- Before PR handoff, report the changed owners and paths, behavior and data
-  impact, validation results, device-only gates, and rollback boundary. A
-  second-agent review may inspect the PR but must not silently expand its scope.
-- Parallel coding work uses separate worktrees, topic branches and PRs with
-  disjoint file ownership. Do not let multiple agents edit the same timeline
-  core or shared worktree concurrently.
-- Branch protection and required CI are GitHub repository settings. Verify
-  their actual state before describing `main` as protected or a check as
-  required; agent instructions alone do not establish either control.
-
-## Universal safety
-
-- Search with `rg` and edit narrowly. Do not rewrite unrelated files or clean
-  another session's work.
-- Do not use destructive Git recovery commands unless the user explicitly
-  requests them.
-- Staging, commit, push, merge, branch deletion and worktree cleanup require
-  the user's explicit request.
-- TestFlight or App Store Connect upload is an external write and requires an
-  explicit owner request. Archive or export approval alone does not authorize
-  upload.
-- Serialize every Xcode build through `ios/Scripts/build_lock.sh`; never use a
-  bare `mkdir` lock. Clean only build output created by the current run.
-- Use parallel work only for independent tasks with disjoint file ownership.
-  Timeline-core surgery stays single-track.
-- Do not create recurring coordination machinery.
-- Do not inspect Git history or GitHub discussion unless current source,
-  current documents and current evidence cannot answer the task.
-
-## Xcode 27 build compatibility
-
-- Xcode 27 is a supported Taption toolchain. Build 236 was archived, exported
-  and accepted by TestFlight from clean source SHA `5d4fbbd2dd29` without
-  editing dependency source or `Package.resolved`.
-- A default Xcode 27 invocation can select the Swift 6 package manifest in
-  `swift-collections` while compiling compiler-6.2 lifetime-gated code without
-  the `Lifetimes` feature. Follow-on diagnostics can then appear in
-  WhisperKit/argmax under `StrictConcurrency`. These errors do not by
-  themselves prove that Xcode 27 or the dependency graph is incompatible.
-- For a physical-device Debug build, use
-  `ios/Scripts/build_xcode27_device.sh <device-udid>`. It owns the build lock
-  and applies the validated compatibility settings.
-- For a Release archive, acquire `ios/Scripts/build_lock.sh` and run
-  `ios/Scripts/archive_testflight.sh`. The archive script applies the same
-  Swift compatibility settings and allows explicit environment overrides.
-- If a direct `xcodebuild` call is unavoidable, preserve `SWIFT_VERSION=5` and
-  the complete flag set `-Xfrontend -disable-sandbox -Xfrontend
-  -enable-experimental-feature -Xfrontend Lifetimes -enable-bare-slash-regex`.
-  Disable the index store for the device Debug lane.
-- Before recommending an Xcode downgrade, dependency update or cached package
-  edit, inspect the expanded compile command and confirm it contains
-  `-swift-version 5`, `-enable-experimental-feature Lifetimes`,
-  `-enable-bare-slash-regex` and `-disable-sandbox`. Never patch
-  `SourcePackages` as a build workaround.
-
-## Universal implementation rules
-
-- Do not change established UI/UX beyond the owner's explicit behavior.
-- New or modified app-owned UI must consume `TaptionThemeKit` semantic or
-  component tokens through the app adapters. Do not consume primitive tokens,
-  add repeated visual literals, or move exact timeline/frame/gesture geometry
-  into the visual token catalog.
-- During gestures, update transient visible state on every input frame and
-  commit document, undo and save state once on release.
-- A user-visible mutation must publish its post-cache state before the owning
-  main-actor input callback returns. Never defer visibility to a later gesture,
-  tap, timer or unrelated UX event.
-- Do not accept performance gains that freeze or desynchronize visible
-  surfaces.
-- Respect memory pressure, thermal safety, task expiration and data integrity.
-- A new SDK or resource-policy change must preserve the documented device
-  contract or be proposed to the owner first.
-- Before implementing a net-new feature, define its state, coordinator,
-  runtime and persistence owners under
-  `docs/project_reference/FEATURE_BOUNDARIES.md`. `ContentViewModel` may compose
-  that feature but must not become its state machine, cache, job lifecycle or
-  persistence owner.
-
-## Evidence and documentation
-
-- Keep source/build, install, readback, named-test execution, physical
-  observation and App Store state as separate facts.
-- Keep upload acceptance, App Store Connect processing validity, tester
-  visibility, device installation and physical verification as separate facts.
-- Generated evidence belongs under `ios/Reports/` or the active `handoff/`
-  cycle.
-- `docs/` contains current contracts, unfinished work and exactly one active
-  release note. Procedures and research/legal references belong in the matching
-  repository skill; completed history remains in Git.
-- Read immediate work and temporary stabilization priorities from the current
-  request and current-session evidence. Put only durable unfinished outcomes in
-  `ACTION_ITEMS.md`; never place a dated build handoff in this file.
-- Do not store generated design previews, benchmark output, logs or test
-  fixtures under `docs/`.
-- Documentation-only changes do not require an Xcode build.
+- Keep source/build, install/readback, named-test execution, physical observation
+  and App Store state separate. No later gate follows merely from an earlier one.
+- Preserve exact Swift Testing selectors, including `()`. Confirm every requested
+  selector appears in the xcresult; a passing aggregate can hide unmatched tests.
+- Store large logs in `ios/Reports/`; return only errors, summaries and required
+  ranges. Reuse a running session handle, and wait meaningfully instead of
+  repeated status calls. Do not rerun passed tests without changes or new risk.
+- Cut a new candidate version only after source freeze and immediately before
+  authorized physical/distribution work; use the version and device skills.
+- Upload requires explicit authorization. TestFlight delivery includes processing,
+  the designated Internal group's build/tester visibility, and separate device
+  install/launch/behavior evidence. Archive approval alone does not authorize upload.
+- Remove only proven-complete entries from `temp.md`; keep remaining gates and
+  evidence links in `test.md`. Do not close physical/listening gates with simulator
+  or numeric evidence. Do not create per-chat handoff files.
+- `docs/` holds current contracts, durable unfinished `ACTION_ITEMS.md` and one
+  active release note. Procedures/references belong in the relevant skill;
+  generated fixtures, logs and previews belong in `ios/Reports/` or active `handoff/`.
+- Documentation-only work needs no Xcode build. Preserve source, user records,
+  evidence and active artifacts; clean only verified regenerable, inactive output
+  owned by this run. No blanket cache purge, trash emptying or destructive Git recovery.

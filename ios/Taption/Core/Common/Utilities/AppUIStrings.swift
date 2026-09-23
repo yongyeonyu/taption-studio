@@ -782,6 +782,7 @@ enum AppUIStrings {
     static let videoReadyMessage = "Video loaded."
     static let emptyVideoMessage = "No Video"
     static let emptySubtitlesMessage = "No Captions"
+    static let playheadNoSubtitleMessage = "No Subtitle"
     static let emptyWaveformMessage = "No waveform loaded."
     static let closeSubtitlesButtonTitle = "Close Subtitles"
     static let closeVideoButtonTitle = "Close Video"

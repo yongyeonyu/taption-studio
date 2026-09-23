@@ -86,7 +86,9 @@ struct AutoCaptionMergedMenuTests {
         let webRTC = try #require(view.range(of: "engineCard(.webRTCAudioProcessing, controls: \\.webRTC)"))
         let clearVoice = try #require(view.range(of: "engineCard(.taptionClearVoice, controls: \\.clearVoice)"))
         #expect(webRTC.lowerBound < clearVoice.lowerBound)
-        #expect(view.contains("range: engine == .webRTCAudioProcessing ? 0...10 : 1...10"))
+        #expect(view.contains("noiseReductionSteps.count"))
+        #expect(view.contains("noiseEngine: engine.runtimeID"))
+        #expect(view.contains("range: 1...10")) // Speech enhancement keeps its full range.
         #expect(view.contains("coordinator.state.pipeline.isWebRTCNoiseReductionEnabled"))
         #expect(view.contains("level: \\.noiseReductionLevel"))
         #expect(view.contains("level: \\.speechEnhancementLevel"))

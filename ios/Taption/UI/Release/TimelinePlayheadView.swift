@@ -386,10 +386,13 @@ struct PlayheadSubtitleWidget: View {
     let onWidthMeasured: (CGFloat) -> Void
 
     @Environment(\.editorInterfaceSettings) private var settings
+    @Environment(\.appUILocalization) private var appUILocalization
 
     var body: some View {
         let size = CGFloat(8 + settings.displayedTextSizeStep + 5)
-        let displayText = activeSubtitleText.isEmpty ? "No Subtitle" : activeSubtitleText
+        let displayText = activeSubtitleText.isEmpty
+            ? appUILocalization.text(AppUIStrings.playheadNoSubtitleMessage)
+            : activeSubtitleText
         let usesActiveForeground = PlayheadSubtitlePreviewColorPolicy
             .usesActiveSubtitleForeground(for: activeSubtitleText)
         Text(displayText)

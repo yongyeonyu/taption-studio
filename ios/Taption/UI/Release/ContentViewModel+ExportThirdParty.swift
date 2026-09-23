@@ -498,23 +498,6 @@ extension ContentViewModel {
         throws -> NLEMultisourceDetachedBuildInput {
         let clips = nleTimelineClips
         var runtimeAssets = nleRuntimeAssetByClipID
-        if audioEnhancementSessionOwner.featureCoordinator.state.isEnabled {
-            var resolvedBySource: [URL: AVAsset] = [:]
-            for clip in clips {
-                guard let sourceURL = clip.sourceURL, sourceURL.isFileURL else { continue }
-                let key = sourceURL.standardizedFileURL
-                if let resolvedAsset = resolvedBySource[key] {
-                    runtimeAssets[clip.id] = resolvedAsset
-                    continue
-                }
-                let resolvedAsset = audioEnhancementPlaybackAsset(
-                    for: sourceURL,
-                    fallbackAsset: runtimeAssets[clip.id]
-                )
-                resolvedBySource[key] = resolvedAsset
-                runtimeAssets[clip.id] = resolvedAsset
-            }
-        }
         let runtimeSourceURLs = Dictionary(
             uniqueKeysWithValues: clips.compactMap {
                 clip -> (String, URL)? in
@@ -557,6 +540,7 @@ extension ContentViewModel {
             transitions: nleClipTransitions,
             transitionDetails: nleClipTransitionDetails,
             runtimeAssets: runtimeAssets,
+            playbackRuntimeAssets: nil,
             runtimeSourceURLs: runtimeSourceURLs,
             seekPreviewAssetsByClipID: [:],
             timelineFPS: nleTimelinePrimaryFPS,
@@ -982,23 +966,6 @@ extension ContentViewModel {
             // editable package track.
             let clips = nleTimelineClips
             var runtimeAssets = nleRuntimeAssetByClipID
-            if audioEnhancementSessionOwner.featureCoordinator.state.isEnabled {
-                var resolvedBySource: [URL: AVAsset] = [:]
-                for clip in clips {
-                    guard let sourceURL = clip.sourceURL, sourceURL.isFileURL else { continue }
-                    let key = sourceURL.standardizedFileURL
-                    if let resolvedAsset = resolvedBySource[key] {
-                        runtimeAssets[clip.id] = resolvedAsset
-                        continue
-                    }
-                    let resolvedAsset = audioEnhancementPlaybackAsset(
-                        for: sourceURL,
-                        fallbackAsset: runtimeAssets[clip.id]
-                    )
-                    resolvedBySource[key] = resolvedAsset
-                    runtimeAssets[clip.id] = resolvedAsset
-                }
-            }
             let runtimeSourceURLs = Dictionary(
                 uniqueKeysWithValues: clips.compactMap { clip -> (String, URL)? in
                     guard let sourceURL = resolvedFileBackedRuntimeURL(for: clip) else {
@@ -1046,6 +1013,7 @@ extension ContentViewModel {
                 transitions: nleClipTransitions,
                 transitionDetails: nleClipTransitionDetails,
                 runtimeAssets: runtimeAssets,
+                playbackRuntimeAssets: nil,
                 runtimeSourceURLs: runtimeSourceURLs,
                 seekPreviewAssetsByClipID: [:],
                 timelineFPS: nleTimelinePrimaryFPS,

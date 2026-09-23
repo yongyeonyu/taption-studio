@@ -2523,44 +2523,10 @@ final class ContentViewModel: ObservableObject {
             return nil
         }
         if let selectedVideoURL {
-            if audioEnhancementSessionOwner.featureCoordinator.state.isEnabled {
-                let originalAsset = AVURLAsset(
-                    url: selectedVideoURL,
-                    options: [AVURLAssetPreferPreciseDurationAndTimingKey: false]
-                )
-                let playbackAsset = audioEnhancementPlaybackAsset(
-                    for: selectedVideoURL,
-                    fallbackAsset: originalAsset
-                )
-                return .runtimeAsset(
-                    BurnedSubtitleVideoExportRuntimeAsset(
-                        sourceID: "audio_enhancement:\(selectedVideoURL.standardizedFileURL.path)",
-                        displayName: selectedVideoURL.lastPathComponent,
-                        asset: playbackAsset,
-                        qualitySourceAssets: [originalAsset]
-                    )
-                )
-            }
             return .fileURL(selectedVideoURL)
         }
         if let selectedPhotoLibraryVideoIdentifier {
             let displayName = subtitleVideoExportSourceDisplayName ?? "Photos Video"
-            if audioEnhancementSessionOwner.featureCoordinator.state.isEnabled,
-               let originalAsset = audioEnhancementSessionOwner.originalAsset,
-               let sourceURL = audioEnhancementSessionOwner.sourceMediaURL {
-                let playbackAsset = audioEnhancementPlaybackAsset(
-                    for: sourceURL,
-                    fallbackAsset: originalAsset
-                )
-                return .runtimeAsset(
-                    BurnedSubtitleVideoExportRuntimeAsset(
-                        sourceID: "audio_enhancement:photos:\(selectedPhotoLibraryVideoIdentifier)",
-                        displayName: displayName,
-                        asset: playbackAsset,
-                        qualitySourceAssets: [originalAsset]
-                    )
-                )
-            }
             return .photoLibrary(
                 localIdentifier: selectedPhotoLibraryVideoIdentifier,
                 displayName: displayName

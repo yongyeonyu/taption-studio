@@ -41,6 +41,8 @@ If the active release note or version changed, also run
 - Preserve parentheses in Swift Testing/XCTest selectors.
 - Write a fresh result bundle under `ios/Reports/`.
 - Prove total, passed, failed and skipped from the same xcresult.
+- Read the xcresult's test list and match every requested selector. A passing
+  aggregate does not prove individually unmatched selectors ran.
 - Run the repository zero-execution gate when applicable.
 - Classify zero executed tests as no evidence, not PASS or product FAIL.
 - Expand to broad suites only when the change radius or user request requires
@@ -73,6 +75,10 @@ Report a suite that cannot be made to fail as no evidence, not as PASS.
 
 ## Build safely
 
+- Confirm all participating writers have finished before starting the build.
+  After a failure, fix its concrete cause before retrying the same lane.
+- Reuse identical compiler/index settings for a shared DerivedData lane;
+  changing flags between host and test builds can invalidate its build cache.
 - Serialize every Xcode build by sourcing `ios/Scripts/build_lock.sh` and
   calling `taption_build_lock_acquire`.
 - Never replace the owner-aware lock with a bare `mkdir`.

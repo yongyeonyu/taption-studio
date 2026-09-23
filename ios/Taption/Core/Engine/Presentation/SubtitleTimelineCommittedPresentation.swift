@@ -26,10 +26,19 @@ nonisolated struct TimelineClipEditFrameMap: Equatable, Sendable {
     let spans: [Span]
     let sourceWaveformID: String?
     let sourceWaveformRevision: UInt64?
+    /// The entry producer retained for the lifetime of a clip permutation.
+    /// Equality deliberately uses source identity and revision above instead
+    /// of comparing retained peak or speech arrays on the input path.
+    let retainedWaveformCache: WaveformLowResolutionCache?
+    let retainedWaveformSpeechRanges: [WaveformSpeechRange]
+    let retainedTimelineFPS: Double?
 
     init?(sourceClips: [TimelineSnapshot.Clip], clips: [TimelineSnapshot.Clip],
           sourceTotalFrames: Int, totalFrames: Int, sourceWaveformID: String? = nil,
-          sourceWaveformRevision: UInt64? = nil) {
+          sourceWaveformRevision: UInt64? = nil,
+          retainedWaveformCache: WaveformLowResolutionCache? = nil,
+          retainedWaveformSpeechRanges: [WaveformSpeechRange] = [],
+          retainedTimelineFPS: Double? = nil) {
         guard sourceTotalFrames > 0, totalFrames > 0,
               Set(sourceClips.map(\.id)).count == sourceClips.count,
               Set(clips.map(\.id)).count == clips.count,
@@ -58,6 +67,17 @@ nonisolated struct TimelineClipEditFrameMap: Equatable, Sendable {
         self.spans = spans
         self.sourceWaveformID = sourceWaveformID
         self.sourceWaveformRevision = sourceWaveformRevision
+        self.retainedWaveformCache = retainedWaveformCache
+        self.retainedWaveformSpeechRanges = retainedWaveformSpeechRanges
+        self.retainedTimelineFPS = retainedTimelineFPS
+    }
+
+    static func == (lhs: TimelineClipEditFrameMap, rhs: TimelineClipEditFrameMap) -> Bool {
+        lhs.sourceTotalFrames == rhs.sourceTotalFrames
+            && lhs.totalFrames == rhs.totalFrames
+            && lhs.spans == rhs.spans
+            && lhs.sourceWaveformID == rhs.sourceWaveformID
+            && lhs.sourceWaveformRevision == rhs.sourceWaveformRevision
     }
 
     func sourceFrame(at frame: Int) -> Int? {

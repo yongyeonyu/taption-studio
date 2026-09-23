@@ -329,6 +329,181 @@ extension ContentViewModelTests {
         #expect(exportSegments.count == 2)
     }
 
+    @Test func nleEnhancedPlaybackKeepsFilteredAudioWhenPreviewCacheHits()
+        async throws
+    {
+        let recorder = AutomationEventRecorder()
+        let rootURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("nle-audio-export-contract-\(UUID().uuidString)", isDirectory: true)
+        let videoOnlyURL = rootURL.appendingPathComponent("video-only.mov")
+        let originalAudioURL = rootURL.appendingPathComponent("original-audio.caf")
+        let sourceURL = rootURL.appendingPathComponent("source.mov")
+        let previewURL = rootURL.appendingPathComponent("preview.mp4")
+        let derivativeURL = rootURL.appendingPathComponent("derived-audio.m4a")
+        let projectURL = rootURL.appendingPathComponent("Project.fcpxml")
+        try FileManager.default.createDirectory(
+            at: rootURL,
+            withIntermediateDirectories: true
+        )
+        defer { try? FileManager.default.removeItem(at: rootURL) }
+
+        try await makeTinyNLEVideo(at: videoOnlyURL, frameCount: 30)
+        try makeNLEOriginalAudio(at: originalAudioURL)
+        try await makeNLEAudioVideoSource(
+            videoURL: videoOnlyURL,
+            audioURL: originalAudioURL,
+            outputURL: sourceURL
+        )
+        try await makeTinyNLEVideo(
+            at: previewURL,
+            width: 80,
+            height: 46,
+            frameCount: 30
+        )
+
+        let run = AudioEnhancementRunCoordinator().begin()
+        let derivative = try AudioEnhancementALACDerivativeStore().render(
+            mediaURL: sourceURL,
+            settings: AudioEnhancementSettings(
+                engine: .taptionClearVoice,
+                noiseReductionLevel: 10,
+                speechEnhancementLevel: 5
+            ),
+            destinationURL: derivativeURL,
+            run: run
+        )
+        let source = AudioEnhancementAssetStore.SourceIdentity(
+            mediaIdentity: sourceURL.standardizedFileURL.path,
+            audioTrackIdentity: derivative.metadata.audioTrackIdentity,
+            projectRevision: derivative.metadata.projectRevision,
+            originalMediaSHA256: derivative.metadata.originalMediaSHA256
+        )
+        let installed = try AudioEnhancementAssetStore.install(
+            derivative: derivative,
+            source: source,
+            run: run,
+            projectURL: projectURL
+        )
+        let derivedPayloadURL = AudioEnhancementAssetStore.payloadURL(
+            projectURL: projectURL,
+            source: source,
+            filename: installed.manifest.payloadFilename
+        )
+        #expect(derivative.metadata.changedSampleCount > 0)
+
+        let plan = try #require(
+            NLESeekOptimizedPreviewPolicy.plan(
+                sourceSize: CGSize(width: 1920, height: 1080),
+                fps: 30
+            )
+        )
+        let cacheKey = try #require(
+            NLESeekOptimizedPreviewSourceIdentity.fileCacheKey(
+                baseKey: ContentViewModel.nleRuntimeSourceKey(for: sourceURL),
+                sourceURL: sourceURL,
+                sourceDuration: 1
+            )
+        )
+        let cachedPreviewURL = try NLESeekOptimizedPreviewCache.store(
+            generatedURL: previewURL,
+            sourceKey: cacheKey,
+            sourceFPS: 30,
+            sourceTotalFrames: 30,
+            plan: plan
+        )
+        defer {
+            try? FileManager.default.removeItem(
+                at: cachedPreviewURL.deletingLastPathComponent()
+            )
+        }
+
+        let clips = [
+            makeNLESaveClip(
+                id: "audio_contract_first",
+                order: 0,
+                sourcePath: sourceURL.path,
+                startFrame: 0,
+                endFrame: 30,
+                sourceStartFrame: 0,
+                sourceEndFrame: 30,
+                sourceMediaFrameCount: 30
+            ),
+            makeNLESaveClip(
+                id: "audio_contract_second",
+                order: 1,
+                sourcePath: sourceURL.path,
+                startFrame: 30,
+                endFrame: 60,
+                sourceStartFrame: 0,
+                sourceEndFrame: 30,
+                sourceMediaFrameCount: 30
+            )
+        ]
+        let model = ContentViewModel(
+            previewMode: false,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+        model.loadedAISSProjectURL = projectURL
+        model.selectedVideoURL = sourceURL
+        model.restoreAudioEnhancementOnProjectOpen(
+            projectURL: projectURL,
+            sourceMediaURL: sourceURL
+        )
+        #expect(model.audioEnhancementSessionOwner.featureCoordinator.state.isEnabled)
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 2,
+            currentFrame: 0,
+            totalFrames: 60,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080),
+            sourceName: "enhanced audio contract"
+        )
+        model.nleTimelinePrimaryFPS = 30
+        model.nleTimelineClips = clips
+        model.nleRuntimeAssetByClipID = clips.reduce(into: [:]) { assets, clip in
+            assets[clip.id] = AVURLAsset(url: sourceURL)
+        }
+        model.scheduleNLEMultisourcePlayerRebuild(
+            reason: "unit_enhanced_audio_export_contract"
+        )
+
+        #expect(await waitForAutomationEvent(
+            recorder,
+            matching: { event, fields in
+                event == "nle_multisource_composition_rebuild_completed"
+                    && fields["reason"]
+                        == .string("unit_enhanced_audio_export_contract")
+            }
+        ))
+        #expect(model.nleSeekOptimizedPreviewRuntimeState.playbackUsesCache)
+
+        let playerAsset = try #require(model.player?.currentItem?.asset)
+        guard case .runtimeAsset(let exportRuntimeAsset)? =
+                model.burnedSubtitleVideoExportSource else {
+            Issue.record("Expected original NLE export runtime asset.")
+            return
+        }
+        let exportAudioURLs = try await nleTrackSourceURLs(
+            in: exportRuntimeAsset.asset,
+            mediaType: .audio
+        )
+        let playbackAudioURLs = try await nleTrackSourceURLs(
+            in: playerAsset,
+            mediaType: .audio
+        )
+        let playbackVideoURLs = try await nleTrackSourceURLs(
+            in: playerAsset,
+            mediaType: .video
+        )
+        #expect(exportAudioURLs.contains(sourceURL.standardizedFileURL))
+        #expect(playbackAudioURLs.contains(derivedPayloadURL.standardizedFileURL))
+        #expect(!playbackAudioURLs.contains(sourceURL.standardizedFileURL))
+        #expect(playbackVideoURLs.contains(cachedPreviewURL.standardizedFileURL))
+    }
+
     @Test func projectOpenNLEWaveformWaitsForPlayerReadyBeforeBackgroundDecode() async throws {
         let recorder = AutomationEventRecorder()
         let firstURL = temporaryNLEVideoURL(filename: "project-open-first.mov")
@@ -2061,4 +2236,97 @@ extension ContentViewModelTests {
         #expect(!env.hasVideoCanvasDisplaySettingsPayload)
     }
 
+}
+
+private func makeNLEOriginalAudio(at url: URL) throws {
+    let settings: [String: Any] = [
+        AVFormatIDKey: kAudioFormatLinearPCM,
+        AVSampleRateKey: 48_000.0,
+        AVNumberOfChannelsKey: 1,
+        AVLinearPCMBitDepthKey: 16,
+        AVLinearPCMIsFloatKey: false,
+        AVLinearPCMIsNonInterleaved: false
+    ]
+    let file = try AVAudioFile(forWriting: url, settings: settings)
+    let sampleRate = 48_000.0
+    let frameCount = AVAudioFrameCount(sampleRate)
+    let format = try #require(
+        AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 1)
+    )
+    let buffer = try #require(
+        AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frameCount)
+    )
+    buffer.frameLength = frameCount
+    if let samples = buffer.floatChannelData?[0] {
+        for frame in 0..<Int(frameCount) {
+            let phase = 2 * Double.pi * 440 * Double(frame) / sampleRate
+            let noiseState = UInt32(frame) &* 1_664_525 &+ 1_013_904_223
+            let normalizedNoise = Double(noiseState >> 16) / Double(UInt16.max) * 2 - 1
+            samples[frame] = Float(sin(phase) * 0.05 + normalizedNoise * 0.01)
+        }
+    }
+    try file.write(from: buffer)
+}
+
+private func makeNLEAudioVideoSource(
+    videoURL: URL,
+    audioURL: URL,
+    outputURL: URL
+) async throws {
+    let videoAsset = AVURLAsset(url: videoURL)
+    let audioAsset = AVURLAsset(url: audioURL)
+    let videoTrack = try #require(
+        try await videoAsset.loadTracks(withMediaType: .video).first
+    )
+    let audioTrack = try #require(
+        try await audioAsset.loadTracks(withMediaType: .audio).first
+    )
+    let duration = try await videoAsset.load(.duration)
+    let composition = AVMutableComposition()
+    let compositionVideoTrack = try #require(
+        composition.addMutableTrack(
+            withMediaType: .video,
+            preferredTrackID: kCMPersistentTrackID_Invalid
+        )
+    )
+    try compositionVideoTrack.insertTimeRange(
+        CMTimeRange(start: .zero, duration: duration),
+        of: videoTrack,
+        at: .zero
+    )
+    compositionVideoTrack.preferredTransform = try await videoTrack.load(
+        .preferredTransform
+    )
+    let compositionAudioTrack = try #require(
+        composition.addMutableTrack(
+            withMediaType: .audio,
+            preferredTrackID: kCMPersistentTrackID_Invalid
+        )
+    )
+    try compositionAudioTrack.insertTimeRange(
+        CMTimeRange(start: .zero, duration: duration),
+        of: audioTrack,
+        at: .zero
+    )
+    let exportSession = try #require(
+        AVAssetExportSession(
+            asset: composition,
+            presetName: AVAssetExportPresetPassthrough
+        )
+    )
+    try await exportSession.export(to: outputURL, as: .mov)
+}
+
+private func nleTrackSourceURLs(
+    in asset: AVAsset,
+    mediaType: AVMediaType
+) async throws -> [URL] {
+    var urls: [URL] = []
+    for track in try await asset.loadTracks(withMediaType: mediaType) {
+        let segments = try await track.load(.segments)
+        urls.append(contentsOf: segments.compactMap { segment in
+            (segment as? AVCompositionTrackSegment)?.sourceURL?.standardizedFileURL
+        })
+    }
+    return urls
 }

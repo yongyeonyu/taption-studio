@@ -95,7 +95,9 @@ extension ContentViewModel {
             skipsWhenEditorNotFrontSurface: true
         )
 
-        togglePlayback(preservingSelectionForEditing: true)
+        // This fixture opens the editor in normal mode. Match the normal
+        // playback control so selection publishing is measured on its real route.
+        togglePlayback(preservingSelectionForEditing: false)
         var startedFields = betaDeviceTestFields(configuration: configuration)
         startedFields.merge(betaDeviceTestPlayerFields()) { _, new in new }
         startedFields.merge(
@@ -113,7 +115,7 @@ extension ContentViewModel {
         let clampedPlaybackSeconds = min(max(1, configuration.playbackSeconds), 300)
         try? await Task.sleep(nanoseconds: UInt64(clampedPlaybackSeconds * 1_000_000_000))
         if isPlaying {
-            togglePlayback(preservingSelectionForEditing: true)
+            togglePlayback(preservingSelectionForEditing: false)
         }
         try? await Task.sleep(nanoseconds: 250_000_000)
         logPlaybackSwiftUIPublishBudgetSample()

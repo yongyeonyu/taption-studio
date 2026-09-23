@@ -71,6 +71,204 @@ final class TimelineWaveformGPUScenePresentationTests: XCTestCase {
         host.bind(nil)
     }
 
+    @MainActor
+    func testEntryWaveformWinsReplacementBeforeFirstMapAndCancelReleasesIt() throws {
+        let source = [TimelineSnapshot.Clip(id: "a", startFrame: 0, endFrame: 60),
+                      TimelineSnapshot.Clip(id: "b", startFrame: 60, endFrame: 90)]
+        let entryCache = Self.makePresentationCache(
+            sourceID: "entry-waveform",
+            peaks: Array(repeating: 0.2, count: 60) + Array(repeating: 1, count: 30)
+        )
+        let replacementCache = Self.makePresentationCache(
+            sourceID: "replacement-waveform",
+            peaks: Array(repeating: 1, count: 60) + Array(repeating: 0.2, count: 30)
+        )
+        let entryMap = try XCTUnwrap(TimelineClipEditFrameMap(
+            sourceClips: source,
+            clips: source,
+            sourceTotalFrames: 90,
+            totalFrames: 90,
+            sourceWaveformID: entryCache.descriptor.sourceID,
+            sourceWaveformRevision: WaveformPanelRenderIdentity.contentFingerprint(for: entryCache),
+            retainedWaveformCache: entryCache,
+            retainedWaveformSpeechRanges: [WaveformSpeechRange(start: 0.5, end: 1)],
+            retainedTimelineFPS: 30
+        ))
+        let replacementMap = try XCTUnwrap(TimelineClipEditFrameMap(
+            sourceClips: source,
+            clips: source,
+            sourceTotalFrames: 90,
+            totalFrames: 90,
+            sourceWaveformID: replacementCache.descriptor.sourceID,
+            sourceWaveformRevision: WaveformPanelRenderIdentity.contentFingerprint(for: replacementCache)
+        ))
+        let host = Self.makePresentationHost(configurationCache: replacementCache,
+                                             waveformRevision: replacementMap.sourceWaveformRevision!)
+        let broker = SubtitleTimelineCommittedPresentationCoordinator()
+        host.bind(broker)
+        XCTAssertTrue(broker.publishLive(
+            phase: .changed,
+            frameRanges: [:],
+            clipEditFrameMap: entryMap
+        ).allMountedConsumersApplied)
+        let frozenBounds = try Self.firstWaveformBounds(in: host)
+
+        let control = Self.makePresentationHost(configurationCache: entryCache,
+                                                 waveformRevision: entryMap.sourceWaveformRevision!)
+        let controlBroker = SubtitleTimelineCommittedPresentationCoordinator()
+        control.bind(controlBroker)
+        XCTAssertTrue(controlBroker.publishLive(
+            phase: .changed,
+            frameRanges: [:],
+            clipEditFrameMap: entryMap
+        ).allMountedConsumersApplied)
+        let entryBounds = try Self.firstWaveformBounds(in: control)
+        XCTAssertEqual(frozenBounds.height, entryBounds.height, accuracy: 0.001)
+        XCTAssertEqual(host.pathPreparationCount, 2)
+
+        XCTAssertTrue(broker.publishLive(
+            phase: .cancelled,
+            frameRanges: [:]
+        ).allMountedConsumersApplied)
+        XCTAssertTrue(host.isHidden)
+        host.configure(Self.makePresentationConfiguration(
+            cache: replacementCache,
+            waveformRevision: replacementMap.sourceWaveformRevision!
+        ), settings: EditorInterfaceSettings())
+        XCTAssertTrue(broker.publishLive(
+            phase: .changed,
+            frameRanges: [:],
+            clipEditFrameMap: replacementMap
+        ).allMountedConsumersApplied)
+        let replacementBounds = try Self.firstWaveformBounds(in: host)
+        XCTAssertGreaterThan(abs(replacementBounds.height - frozenBounds.height), 0.001)
+        host.bind(nil)
+        control.bind(nil)
+    }
+
+    @MainActor
+    func testLateMountedWaveformReplaysEntryCacheBeforeReplacementConfig() throws {
+        let source = [TimelineSnapshot.Clip(id: "a", startFrame: 0, endFrame: 60),
+                      TimelineSnapshot.Clip(id: "b", startFrame: 60, endFrame: 90)]
+        let entryCache = Self.makePresentationCache(
+            sourceID: "late-entry-waveform",
+            peaks: Array(repeating: 0.2, count: 60) + Array(repeating: 1, count: 30)
+        )
+        let replacementCache = Self.makePresentationCache(
+            sourceID: "late-replacement-waveform",
+            peaks: Array(repeating: 1, count: 60) + Array(repeating: 0.2, count: 30)
+        )
+        let entryRevision = WaveformPanelRenderIdentity.contentFingerprint(for: entryCache)
+        let entryMap = try XCTUnwrap(TimelineClipEditFrameMap(
+            sourceClips: source,
+            clips: source,
+            sourceTotalFrames: 90,
+            totalFrames: 90,
+            sourceWaveformID: entryCache.descriptor.sourceID,
+            sourceWaveformRevision: entryRevision,
+            retainedWaveformCache: entryCache,
+            retainedWaveformSpeechRanges: [],
+            retainedTimelineFPS: 30
+        ))
+        let broker = SubtitleTimelineCommittedPresentationCoordinator()
+        XCTAssertTrue(broker.publishLive(
+            phase: .changed,
+            frameRanges: [:],
+            clipEditFrameMap: entryMap
+        ).allMountedConsumersApplied)
+
+        let host = Self.makePresentationHost(configurationCache: replacementCache,
+                                             waveformRevision: WaveformPanelRenderIdentity.contentFingerprint(for: replacementCache))
+        host.bind(broker)
+        let replayedBounds = try Self.firstWaveformBounds(in: host)
+        let control = Self.makePresentationHost(configurationCache: entryCache,
+                                                 waveformRevision: entryRevision)
+        let controlBroker = SubtitleTimelineCommittedPresentationCoordinator()
+        control.bind(controlBroker)
+        XCTAssertTrue(controlBroker.publishLive(
+            phase: .changed,
+            frameRanges: [:],
+            clipEditFrameMap: entryMap
+        ).allMountedConsumersApplied)
+        let entryBounds = try Self.firstWaveformBounds(in: control)
+        XCTAssertEqual(replayedBounds.height, entryBounds.height, accuracy: 0.001)
+        XCTAssertNotEqual(host.pathPreparationCount, 0)
+        host.bind(nil)
+        control.bind(nil)
+    }
+
+    private static func makePresentationCache(
+        sourceID: String,
+        peaks: [Float]
+    ) -> WaveformLowResolutionCache {
+        WaveformLowResolutionCache.build(
+            peaks: peaks,
+            duration: 3,
+            fps: 30,
+            sourceID: sourceID,
+            maxLevels: 4
+        )
+    }
+
+    @MainActor
+    private static func makePresentationHost(
+        configurationCache cache: WaveformLowResolutionCache,
+        waveformRevision: UInt64
+    ) -> TimelineClipEditWaveformUIView {
+        let host = TimelineClipEditWaveformUIView(
+            frame: CGRect(x: 0, y: 0, width: 900, height: 80)
+        )
+        host.configure(
+            makePresentationConfiguration(cache: cache, waveformRevision: waveformRevision),
+            settings: EditorInterfaceSettings()
+        )
+        host.applyFrame(TimelineFrameInput(
+            playheadTime: 0,
+            playheadFrame: 0,
+            contentOffsetX: 0,
+            contentWidth: 900,
+            viewportWidth: 900,
+            isPlaying: false
+        ))
+        return host
+    }
+
+    private static func makePresentationConfiguration(
+        cache: WaveformLowResolutionCache,
+        waveformRevision: UInt64
+    ) -> TimelineWaveformGPUSceneConfiguration {
+        TimelineWaveformGPUSceneConfiguration(
+            waveformRevision: waveformRevision,
+            styleRevision: 1,
+            cache: cache,
+            speechRanges: [],
+            topY: 0,
+            height: 80,
+            displayScale: 2,
+            waveformFloor: 0,
+            waveformHeightScale: 1,
+            waveformColumnWidthMultiplier: 1,
+            backgroundColor: .black,
+            inactiveWaveformColor: .cyan,
+            activeWaveformColor: .blue,
+            speechFillColor: .red,
+            speechStrokeColor: .red,
+            whiteModeEnabled: false,
+            followsPlayheadClipHighlightDuringPlayback: true
+        )
+    }
+
+    @MainActor
+    private static func firstWaveformBounds(
+        in host: TimelineClipEditWaveformUIView
+    ) throws -> CGRect {
+        let container = try XCTUnwrap(host.layer.sublayers?.first)
+        let waveform = try XCTUnwrap(
+            container.sublayers?.compactMap { $0 as? CAShapeLayer }.last
+        )
+        return waveform.path?.boundingBoxOfPath ?? .null
+    }
+
     func testClipPermutationUsesCanonicalCacheFramesAndOwnsSeamsOnce() throws {
         let source = [TimelineSnapshot.Clip(id: "a", startFrame: 0, endFrame: 60),
                       TimelineSnapshot.Clip(id: "b", startFrame: 60, endFrame: 90)]

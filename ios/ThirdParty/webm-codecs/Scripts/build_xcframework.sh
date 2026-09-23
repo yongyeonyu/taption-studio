@@ -12,7 +12,16 @@ VPX="$BUILD_ROOT/libvpx"
 WEBM="$BUILD_ROOT/libwebm"
 OPUS="$BUILD_ROOT/opus"
 
-rm -rf "$BUILD_ROOT"
+python3 - "$BUILD_ROOT" <<'PY'
+from pathlib import Path
+import shutil
+import sys
+
+path = Path(sys.argv[1])
+if path.name != "taption-webm-codecs":
+    raise SystemExit(f"Refusing to clean unexpected build path: {path}")
+shutil.rmtree(path, ignore_errors=True)
+PY
 mkdir -p "$VPX" "$WEBM" "$OPUS"
 tar -xzf "$ROOT_DIR/Source/libvpx-1.15.2.tar.gz" -C "$VPX" --strip-components=1
 tar -xzf "$ROOT_DIR/Source/libwebm-1.0.0.32.tar.gz" -C "$WEBM" --strip-components=1
@@ -102,8 +111,8 @@ build_slice() {
         '<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>' \
         '<key>CFBundleName</key><string>TaptionWebMCodecs</string>' \
         '<key>CFBundlePackageType</key><string>FMWK</string>' \
-        '<key>CFBundleShortVersionString</key><string>1.1.0</string>' \
-        '<key>CFBundleVersion</key><string>2</string>' \
+        '<key>CFBundleShortVersionString</key><string>1.1.1</string>' \
+        '<key>CFBundleVersion</key><string>3</string>' \
         '<key>MinimumOSVersion</key><string>18.0</string>' \
         '</dict></plist>' > "$framework/Info.plist"
 }
@@ -111,7 +120,16 @@ build_slice() {
 build_slice device iphoneos arm64-apple-ios18.0 arm64-darwin-gcc
 build_slice simulator iphonesimulator arm64-apple-ios18.0-simulator arm64-iphonesimulator-gcc
 
-rm -rf "$OUTPUT"
+python3 - "$OUTPUT" <<'PY'
+from pathlib import Path
+import shutil
+import sys
+
+path = Path(sys.argv[1])
+if path.name != "TaptionWebMCodecs.xcframework":
+    raise SystemExit(f"Refusing to replace unexpected output path: {path}")
+shutil.rmtree(path, ignore_errors=True)
+PY
 xcodebuild -create-xcframework \
     -framework "$BUILD_ROOT/device/TaptionWebMCodecs.framework" \
     -framework "$BUILD_ROOT/simulator/TaptionWebMCodecs.framework" \

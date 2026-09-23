@@ -315,6 +315,83 @@ struct TaptionFCPXMLProjectWriterTests {
         #expect(speechTimelineAnalysis.boundaryDecisions == [boundaryDecision])
     }
 
+    @Test func clonedProjectAssetsSurviveWriterRoundTripAndSourceRestore() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory
+            .appendingPathComponent("FCPXMLMacRecovery-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+
+        let projectURL = root.appendingPathComponent("Project.fcpxml")
+        let sourceKey = "file|mac-recovery-source.mov|300|10000|30000"
+        let sourceDomain = try #require(
+            NLEWaveformSourcePeakDomain(
+                pointsPerSecond: 100,
+                duration: 10,
+                peaks: (0..<1_000).map { Float($0 % 100) / 99 },
+                coveredRanges: [0..<1_000]
+            )
+        )
+        let video = FinalCutProjectExportVideo(
+            fileURL: URL(fileURLWithPath: "/tmp/mac-recovery-source.mov"),
+            displayName: "mac-recovery-source.mov",
+            duration: 10,
+            fps: 30,
+            width: 1920,
+            height: 1080
+        )
+        let writer = TaptionFCPXMLProjectWriter()
+        _ = try writer.write(
+            to: projectURL,
+            video: video,
+            subtitles: [SubtitleSegment(index: 1, start: 1, end: 2, text: "recovery")],
+            clips: [],
+            environment: .empty,
+            styleSettings: .desktopDefault
+        )
+        #expect(
+            AISSProjectSourceWaveformPeakAssetStore.save(
+                domain: sourceDomain,
+                sourceKey: sourceKey,
+                projectURL: projectURL
+            )
+        )
+        #expect(try TaptionFCPXMLProjectAssetsReader.validatedState(for: projectURL) != nil)
+
+        let recoveryRoot = root.appendingPathComponent("MacRecovery", isDirectory: true)
+        try fm.createDirectory(at: recoveryRoot, withIntermediateDirectories: true)
+        let recoveryProjectURL = recoveryRoot.appendingPathComponent("Project.fcpxml")
+        try fm.copyItem(at: projectURL, to: recoveryProjectURL)
+        try fm.copyItem(
+            at: TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: projectURL),
+            to: TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: recoveryProjectURL)
+        )
+
+        #expect(try TaptionFCPXMLProjectAssetsReader.validatedState(for: recoveryProjectURL) != nil)
+        #expect(
+            AISSProjectSourceWaveformPeakAssetStore.restore(
+                projectURL: recoveryProjectURL,
+                sourceKey: sourceKey
+            ) == .restored(sourceDomain)
+        )
+
+        _ = try writer.write(
+            to: recoveryProjectURL,
+            video: video,
+            subtitles: [SubtitleSegment(index: 1, start: 1, end: 2, text: "round-trip")],
+            clips: [],
+            environment: .empty,
+            styleSettings: .desktopDefault
+        )
+        #expect(try TaptionFCPXMLProjectAssetsReader.validatedState(for: recoveryProjectURL) != nil)
+        #expect(
+            AISSProjectSourceWaveformPeakAssetStore.restore(
+                projectURL: recoveryProjectURL,
+                sourceKey: sourceKey
+            ) == .restored(sourceDomain)
+        )
+    }
+
     @Test func sidecarPreservesStableClipPairTransitionAndDefaultsMissingFieldToEmpty() throws {
         let fileManager = FileManager.default
         let directory = fileManager.temporaryDirectory

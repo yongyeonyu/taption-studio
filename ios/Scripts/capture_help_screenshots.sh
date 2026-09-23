@@ -96,6 +96,10 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+if [[ "$OUTPUT_DIR" != /* ]]; then
+  OUTPUT_DIR="$(pwd -P)/$OUTPUT_DIR"
+fi
+
 if [[ -z "$SELECT" ]]; then
   echo "choose exactly one of --image / --all-immediate" >&2
   exit 2
@@ -280,6 +284,8 @@ done
 mkdir -p "$OUTPUT_DIR"
 # shellcheck disable=SC1091
 source "$ROOT_DIR/Scripts/lib/xcode_logging.sh" 2>/dev/null || true
+# shellcheck disable=SC1091
+source "$ROOT_DIR/Scripts/build_lock.sh"
 
 TEST_FILTER="$(test_filter_for)"
 attempted=0
@@ -310,6 +316,7 @@ for img in "${SELECTED_IMAGES[@]}"; do
   export TEST_RUNNER_HELP_SHOT_MARKER_TIMEOUT="$MARKER_TIMEOUT"
   export TEST_RUNNER_HELP_SHOT_LAUNCH_ENV_JSON="$env_json"
 
+  taption_build_lock_acquire || exit 1
   set +e
   xcrun xcodebuild \
     -project "$PROJECT_PATH" \
@@ -318,14 +325,16 @@ for img in "${SELECTED_IMAGES[@]}"; do
     -destination "platform=iOS,id=$DEVICE_ID" \
     -derivedDataPath "$DERIVED_DATA_PATH" \
     -parallel-testing-enabled NO \
+    -collect-test-diagnostics never \
     -resultBundlePath "$result_bundle" \
     "-only-testing:$TEST_FILTER" \
     test >"$log_path" 2>&1
-  status=$?
+  help_exit_code=$?
   set -e
+  taption_build_lock_release
 
   png_path="$OUTPUT_DIR/$img.png"
-  if [[ "$status" == "0" && -f "$png_path" ]]; then
+  if [[ "$help_exit_code" == "0" && -f "$png_path" ]]; then
     echo "image=$img marker=$marker crop=$crop status=ok png=$png_path"
   else
     failed=$((failed + 1))

@@ -146,6 +146,118 @@ final class HelpScreenshotCaptureUITests: XCTestCase {
         add(attachment)
     }
 
+    /// Records only a marker-ready in-app state. The shell host and this test
+    /// use three files as a handshake so `simctl recordVideo` never captures
+    /// SpringBoard or the launch screen:
+    ///
+    /// 1. test launches the app, waits for the real scenario marker, writes ready;
+    /// 2. shell starts recording, writes recording;
+    /// 3. test drives a visible app interaction, writes done.
+    @MainActor
+    func testRecordRequestedHelpTutorialClip() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard (env["HELP_CLIP_REQUESTED"] ?? "").isEmpty == false else {
+            throw XCTSkip("HELP_CLIP_REQUESTED not set; this test is driven by capture_help_tutorial.sh")
+        }
+        let imageName = try XCTUnwrap(env["HELP_SHOT_IMAGE"], "HELP_SHOT_IMAGE is required")
+        let markerID = env["HELP_SHOT_MARKER_ID"] ?? (markerPrefix + imageName)
+        let markerTimeout = TimeInterval(env["HELP_SHOT_MARKER_TIMEOUT"] ?? "30") ?? 30
+        let signalPath = try XCTUnwrap(env["HELP_CLIP_SIGNAL_DIR"], "HELP_CLIP_SIGNAL_DIR is required")
+        let recordSeconds = max(2, TimeInterval(env["HELP_CLIP_RECORD_SECONDS"] ?? "6") ?? 6)
+        let signalDirectory = URL(fileURLWithPath: signalPath, isDirectory: true)
+        let readyURL = signalDirectory.appendingPathComponent("ready")
+        let recordingURL = signalDirectory.appendingPathComponent("recording")
+        let doneURL = signalDirectory.appendingPathComponent("done")
+        try FileManager.default.createDirectory(at: signalDirectory, withIntermediateDirectories: true)
+
+        let app = launchApp(imageName: imageName, launchEnvJSON: env["HELP_SHOT_LAUNCH_ENV_JSON"])
+        let marker = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier == %@", markerID))
+            .firstMatch
+        XCTAssertTrue(
+            marker.waitForExistence(timeout: markerTimeout),
+            "Marker \(markerID) never appeared; clip capture refuses launch or stale UI"
+        )
+        XCTAssertEqual(app.state, .runningForeground, "Target app is not foreground at clip-ready time")
+
+        let before = try validatedFullScreenPNG(named: "\(imageName)-clip-before")
+        try Data().write(to: readyURL, options: .atomic)
+        defer { try? Data().write(to: doneURL, options: .atomic) }
+
+        XCTAssertTrue(
+            waitForFile(recordingURL, timeout: markerTimeout),
+            "Recorder acknowledgement never arrived for \(imageName)"
+        )
+        let deadline = Date().addingTimeInterval(max(1.5, recordSeconds - 0.5))
+        driveTutorialInteraction(imageName: imageName, marker: marker, in: app, until: deadline)
+        let after = try validatedFullScreenPNG(named: "\(imageName)-clip-after")
+        XCTAssertNotEqual(
+            Insecure.MD5.hash(data: before),
+            Insecure.MD5.hash(data: after),
+            "The requested marker-ready interaction stayed pixel-identical; the clip is invalid"
+        )
+
+        let beforeAttachment = XCTAttachment(data: before, uniformTypeIdentifier: "public.png")
+        beforeAttachment.name = "help-clip-before-\(imageName)"
+        beforeAttachment.lifetime = .keepAlways
+        add(beforeAttachment)
+        let afterAttachment = XCTAttachment(data: after, uniformTypeIdentifier: "public.png")
+        afterAttachment.name = "help-clip-after-\(imageName)"
+        afterAttachment.lifetime = .keepAlways
+        add(afterAttachment)
+    }
+
+    @MainActor
+    private func driveTutorialInteraction(
+        imageName: String,
+        marker: XCUIElement,
+        in app: XCUIApplication,
+        until deadline: Date
+    ) {
+        if imageName == "help-tutorial-01-welcome" || imageName == "help-tutorial-02-open-media" {
+            let open = app.descendants(matching: .any)["button.openVideo"].firstMatch
+            if open.waitForExistence(timeout: 2), open.isHittable {
+                open.tap()
+            }
+            RunLoop.current.run(until: deadline)
+            return
+        } else {
+            let play = app.descendants(matching: .any)["button.video.playPause"].firstMatch
+            if play.exists, play.isHittable { play.tap() }
+        }
+
+        var directionIsForward = true
+        while Date() < deadline {
+            let startX: CGFloat = directionIsForward ? 0.72 : 0.28
+            let endX: CGFloat = directionIsForward ? 0.28 : 0.72
+            marker.coordinate(withNormalizedOffset: CGVector(dx: startX, dy: 0.72))
+                .press(
+                    forDuration: 0.15,
+                    thenDragTo: marker.coordinate(withNormalizedOffset: CGVector(dx: endX, dy: 0.72)),
+                    withVelocity: .slow,
+                    thenHoldForDuration: 0.05
+                )
+            directionIsForward.toggle()
+            RunLoop.current.run(until: min(deadline, Date().addingTimeInterval(0.2)))
+        }
+    }
+
+    private func waitForFile(_ url: URL, timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if FileManager.default.fileExists(atPath: url.path) { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+        return false
+    }
+
+    private func validatedFullScreenPNG(named name: String) throws -> Data {
+        let screenshot = XCUIScreen.main.screenshot()
+        let image = try XCTUnwrap(screenshot.image.cgImage, "Screenshot produced no cgImage for \(name)")
+        XCTAssertFalse(imageIsNearUniform(image), "Screenshot for \(name) is blank or near-uniform")
+        return try XCTUnwrap(pngData(from: image), "PNG encoding failed for \(name)")
+    }
+
     // MARK: - App launch
 
     @MainActor
@@ -181,7 +293,9 @@ final class HelpScreenshotCaptureUITests: XCTestCase {
         }
         // Always request the shot, even if the JSON already carries it.
         app.launchEnvironment["TAPTION_HELP_SHOT"] = imageName
-        app.launchArguments.append(contentsOf: ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"])
+        let language = ProcessInfo.processInfo.environment["HELP_SHOT_LANGUAGE"] ?? "en"
+        let locale = language == "ko" ? "ko_KR" : "en_US"
+        app.launchArguments.append(contentsOf: ["-AppleLanguages", "(\(language))", "-AppleLocale", locale])
         app.launch()
         return app
     }

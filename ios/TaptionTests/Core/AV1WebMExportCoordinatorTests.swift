@@ -107,6 +107,59 @@ final class AV1WebMExportCoordinatorTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: result.outputURL.path))
     }
 
+    func testEncoderContinuesPastNanosecond32BitBoundary() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("av1-webm-timebase-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let width = 64
+        let height = 64
+        let frameCount = 150
+        let frameDurationNanoseconds: Int64 = 33_333_333
+        let y = Data(repeating: 96, count: width * height)
+        let u = Data(repeating: 128, count: width * height / 4)
+        let v = Data(repeating: 128, count: width * height / 4)
+        let frames = AsyncThrowingStream<AV1WebMVideoFrame, Error> { continuation in
+            for index in 0..<frameCount {
+                continuation.yield(
+                    AV1WebMVideoFrame(
+                        yPlane: y,
+                        uPlane: u,
+                        vPlane: v,
+                        yStrideBytes: Int32(width),
+                        uStrideBytes: Int32(width / 2),
+                        vStrideBytes: Int32(width / 2),
+                        timestampNanoseconds: Int64(index) * frameDurationNanoseconds,
+                        durationNanoseconds: frameDurationNanoseconds,
+                        forceKeyFrame: index == 0
+                    )
+                )
+            }
+            continuation.finish()
+        }
+        let request = AV1WebMExportRequest(
+            outputURL: directory.appendingPathComponent("output.webm"),
+            width: Int32(width),
+            height: Int32(height),
+            defaultVideoDurationNanoseconds: frameDurationNanoseconds,
+            av1Request: MediaCodecAV1OutputRequest(
+                preset: .fast,
+                profile: .main8Bit420SDR,
+                rateControl: .constantRateFactor(32),
+                requestsAlpha: false
+            )
+        )
+
+        let result = try await AV1WebMExportCoordinator().export(
+            request: request,
+            videoFrames: frames
+        )
+
+        XCTAssertEqual(result.encodedPacketCount, frameCount)
+        XCTAssertEqual(result.readbackPacketCount, frameCount)
+    }
+
     func testHighBitProfilesEncodeAndReadBackDeclaredMetadata() async throws {
         let profiles: [MediaCodecAV1OutputProfile] = [
             .main10Bit420SDR,

@@ -1,7 +1,0 @@
-Target dependency graph (3 targets)
-Target 'AllExcludingTests' in project 'Aggregate'
-➜ Explicit dependency on target 'TaptionFileSupportKit-product' in project 'TaptionFileSupportKit'
-➜ Explicit dependency on target 'TaptionFileSupportKit' in project 'TaptionFileSupportKit'
-Target 'TaptionFileSupportKit-product' in project 'TaptionFileSupportKit'
-➜ Explicit dependency on target 'TaptionFileSupportKit' in project 'TaptionFileSupportKit'
-Target 'TaptionFileSupportKit' in project 'TaptionFileSupportKit' (no dependencies)

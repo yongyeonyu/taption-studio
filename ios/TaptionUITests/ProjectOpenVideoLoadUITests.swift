@@ -1,3 +1,4 @@
+import Foundation
 import XCTest
 
 /// LANE A (real-touch) — OWNER PAIN #3: "프로젝트 불러오면 영상 안 나와" — open a
@@ -50,6 +51,18 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
 
     private let sampleCount = 12
     private let sampleIntervalSeconds: TimeInterval = 0.2
+
+    private enum NSF922RunMode: String {
+        case vad
+        case startAll
+    }
+
+    private struct NSF922Fixture {
+        let source: String
+        let expectedName: String
+        let expectedIdentifier: String?
+        let pickerIndex: Int?
+    }
 
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -1087,11 +1100,20 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
         let openPhotos = app.descendants(matching: .any)["button.openVideo"].firstMatch
         XCTAssertTrue(openPhotos.waitForExistence(timeout: 10), "Open Video button is missing")
         openPhotos.tap()
-        if allowPhotos.waitForExistence(timeout: 3) { allowPhotos.tap() }
 
         let pickerCancel = app.buttons.matching(
             NSPredicate(format: "label == %@ OR label == %@", "Cancel", "취소")
         ).firstMatch
+        if allowPhotos.waitForExistence(timeout: 3) {
+            allowPhotos.tap()
+            _ = allowPhotos.waitForNonExistence(timeout: 5)
+            // Granting full access closes the transitional permission UI on
+            // recent runtimes. Reopen PHPicker when that transition consumed
+            // the original Open Video tap.
+            if !pickerCancel.waitForExistence(timeout: 2) {
+                openPhotos.tap()
+            }
+        }
         XCTAssertTrue(pickerCancel.waitForExistence(timeout: 15), "Photos picker did not present")
         let firstVideo = app.images["PXGGridLayout-Info"].firstMatch
         XCTAssertTrue(firstVideo.waitForExistence(timeout: 15), "Photos picker has no selectable video")
@@ -1112,7 +1134,8 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
             "Photos video did not publish a positive frame count"
         )
 
-        let menu = app.buttons["button.stt_recognition"].firstMatch
+        print("NSF922V001 hierarchy before Auto Caption: \(app.debugDescription)")
+        let menu = app.descendants(matching: .any)["button.stt_recognition"].firstMatch
         XCTAssertTrue(menu.waitForExistence(timeout: 10), "Auto Caption menu is missing")
         tapElementCenter(menu, in: app)
 
@@ -1170,6 +1193,44 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
         add(hierarchy)
     }
 
+    /// NSF922V001 Files manifest: one exact filename per line. The file must be
+    /// staged in the system document picker; AISS_PRELOAD_VIDEO_PATH is not a
+    /// Files import and is deliberately not used here.
+    @MainActor
+    func testNSF922V001FilesVoiceFilterUsesExplicitVADOrStartAll() throws {
+        let names = try nsf922ManifestEntries(
+            environmentKey: "TAPTION_UI_TEST_NSF922V001_FILES_MANIFEST",
+            source: "files"
+        )
+        try runNSF922FixtureMatrix(
+            fixtures: names.map { name in
+                NSF922Fixture(source: "files", expectedName: name, expectedIdentifier: nil, pickerIndex: nil)
+            }
+        )
+    }
+
+    /// NSF922V001 Photos manifest: twelve tab-separated rows of
+    /// `<localIdentifier><TAB><displayName><TAB><pickerIndex>`. The test proves
+    /// the selected source by matching both the post-import filename and the
+    /// local identifier published by `photo_video_open_requested`.
+    @MainActor
+    func testNSF922V001PhotosVoiceFilterUsesExplicitVADOrStartAll() throws {
+        let entries = try nsf922PhotosManifestEntries(
+            environmentKey: "TAPTION_UI_TEST_NSF922V001_PHOTOS_MANIFEST",
+            source: "photos"
+        )
+        try runNSF922FixtureMatrix(
+            fixtures: entries.enumerated().map { index, entry in
+                NSF922Fixture(
+                    source: "photos",
+                    expectedName: entry.displayName,
+                    expectedIdentifier: entry.localIdentifier,
+                    pickerIndex: entry.pickerIndex
+                )
+            }
+        )
+    }
+
     @MainActor
     func testCombinedCutAnalysisKeepsPlaybackAdvancing() throws {
         let app = launchProjectFixture()
@@ -1183,7 +1244,8 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
             "Video did not publish a positive frame count"
         )
 
-        let menu = app.buttons["button.stt_recognition"].firstMatch
+        print("NSF922V001 hierarchy before Auto Caption: \(app.debugDescription)")
+        let menu = app.descendants(matching: .any)["button.stt_recognition"].firstMatch
         XCTAssertTrue(menu.waitForExistence(timeout: 10), "Auto Caption menu is missing")
         menu.tap()
         let popup = app.descendants(matching: .any)["popup.waveform_vad_run"].firstMatch
@@ -1317,6 +1379,856 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
                 tapElementCenter(stop, in: app)
             }
         }
+    }
+
+    // MARK: - NSF922V001 controlled audio-filter matrix
+
+    private func nsf922ManifestEntries(
+        environmentKey: String,
+        source: String
+    ) throws -> [String] {
+        guard let rawPath = ProcessInfo.processInfo.environment[environmentKey],
+              !rawPath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw XCTSkip(
+                "Harness precondition unmet — provide \(environmentKey) with 12 controlled \(source) fixtures"
+            )
+        }
+        let manifestURL = URL(fileURLWithPath: rawPath)
+        guard FileManager.default.fileExists(atPath: manifestURL.path) else {
+            let message = "NSF922V001 required \(source) manifest is unreachable at \(manifestURL.path)"
+            XCTFail(message)
+            throw NSError(domain: "NSF922V001Harness", code: 1,
+                          userInfo: [NSLocalizedDescriptionKey: message])
+        }
+        let entries = try String(contentsOf: manifestURL, encoding: .utf8)
+            .split(whereSeparator: { $0.isNewline })
+            .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && !$0.hasPrefix("#") }
+        guard entries.count == 12 else {
+            let message = "NSF922V001 required \(source) manifest must contain exactly 12 fixtures; found \(entries.count)"
+            XCTFail(message)
+            throw NSError(domain: "NSF922V001Harness", code: 2,
+                          userInfo: [NSLocalizedDescriptionKey: message])
+        }
+        return entries
+    }
+
+    private func nsf922PhotosManifestEntries(
+        environmentKey: String,
+        source: String
+    ) throws -> [(localIdentifier: String, displayName: String, pickerIndex: Int)] {
+        let lines = try nsf922ManifestEntries(environmentKey: environmentKey, source: source)
+        return try lines.enumerated().map { index, line in
+            let fields = line.split(separator: "\t", omittingEmptySubsequences: false)
+            guard fields.count == 3, let pickerIndex = Int(fields[2]), pickerIndex >= 0 else {
+                let message = "NSF922V001 Photos manifest row \(index + 1) must be <localIdentifier><TAB><displayName><TAB><pickerIndex>"
+                XCTFail(message)
+                throw NSError(domain: "NSF922V001Harness", code: 3,
+                              userInfo: [NSLocalizedDescriptionKey: message])
+            }
+            let localIdentifier = String(fields[0]).trimmingCharacters(in: .whitespacesAndNewlines)
+            let displayName = String(fields[1]).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !localIdentifier.isEmpty, !displayName.isEmpty else {
+                let message = "NSF922V001 Photos manifest row \(index + 1) has an empty identifier or display name"
+                XCTFail(message)
+                throw NSError(domain: "NSF922V001Harness", code: 4,
+                              userInfo: [NSLocalizedDescriptionKey: message])
+            }
+            return (localIdentifier: localIdentifier, displayName: displayName, pickerIndex: pickerIndex)
+        }
+    }
+
+    private func runNSF922FixtureMatrix(fixtures: [NSF922Fixture]) throws {
+        executionTimeAllowance = 3_600
+        guard fixtures.count == 12 else {
+            let message = "NSF922V001 requires 12 fixtures; found \(fixtures.count)"
+            XCTFail(message)
+            throw NSError(domain: "NSF922V001Harness", code: 5,
+                          userInfo: [NSLocalizedDescriptionKey: message])
+        }
+
+        let requestedStartIndex = Int(
+            ProcessInfo.processInfo.environment["TAPTION_UI_TEST_NSF922V001_START_INDEX"] ?? "0"
+        ) ?? 0
+        guard fixtures.indices.contains(requestedStartIndex) else {
+            let message = "NSF922V001 start index must be between 0 and 11; found \(requestedStartIndex)"
+            XCTFail(message)
+            throw NSError(domain: "NSF922V001Harness", code: 12,
+                          userInfo: [NSLocalizedDescriptionKey: message])
+        }
+
+        var completedModes: [NSF922RunMode] = []
+        for (index, fixture) in fixtures.enumerated().dropFirst(requestedStartIndex) {
+            let mode: NSF922RunMode = index.isMultiple(of: 2) ? .vad : .startAll
+            let engines = [["webrtc-audio-processing"], ["taption-clear-voice"],
+                           ["webrtc-audio-processing", "taption-clear-voice"]][index % 3]
+            let logURL = try nsf922LogURL(source: fixture.source, index: index)
+            let app = launchNSF922EditorFixture(logURL: logURL)
+            defer { app.terminate() }
+
+            let editorReady = app.descendants(matching: .any)["panel.global_canvas"].firstMatch
+            XCTAssertTrue(
+                editorReady.waitForExistence(timeout: 30),
+                "NSF922V001 \(fixture.source) \(index + 1)/12 editor did not load"
+            )
+
+            var actualSourceName = ""
+            var sourceIdentityProof = "unproved"
+            if fixture.source == "photos", let pickerIndex = fixture.pickerIndex {
+                let selection = try selectNSF922PhotosVideo(
+                    at: pickerIndex,
+                    expectedDisplayName: fixture.expectedName,
+                    expectedIdentifier: fixture.expectedIdentifier ?? "",
+                    in: app,
+                    logURL: logURL
+                )
+                actualSourceName = selection.actualDisplayName
+                sourceIdentityProof = selection.identityProof
+            } else if fixture.source == "files" {
+                actualSourceName = try selectNSF922FilesDocument(
+                    named: fixture.expectedName,
+                    in: app,
+                    logURL: logURL
+                )
+                sourceIdentityProof = "screen_file_picker_selected_and_file_open_completed_log_matched"
+            }
+            let frameLabel = resolveVideoFrameLabel(in: app)
+            XCTAssertNotNil(
+                waitForPositiveTotalFrames(frameLabel, timeout: 30),
+                "NSF922V001 \(fixture.source) \(index + 1)/12 video did not load"
+            )
+
+            print("NSF922V001 hierarchy before Auto Caption: \(app.debugDescription)")
+        let menu = app.descendants(matching: .any)["button.stt_recognition"].firstMatch
+            XCTAssertTrue(menu.waitForExistence(timeout: 10), "Auto Caption menu is missing")
+            tapElementCenter(menu, in: app)
+            let popup = app.descendants(matching: .any)["popup.waveform_vad_run"].firstMatch
+            XCTAssertTrue(popup.waitForExistence(timeout: 10), "VAD popup did not open")
+            let scroll = popup.scrollViews.firstMatch
+            XCTAssertTrue(scroll.waitForExistence(timeout: 5), "VAD popup scroll view is missing")
+
+            configureNSF922NoiseFilter(in: app, popup: popup, scroll: scroll, mode: mode, engines: engines)
+            assertNSF922IntentOnlyDidNotRun(in: app, logURL: logURL, source: fixture.source, index: index)
+            startNSF922Run(mode: mode, in: app, popup: popup, scroll: scroll)
+
+            let completion = waitForNSF922Completion(
+                at: logURL,
+                mode: mode,
+                timeout: 600
+            )
+            tapElementCenter(menu, in: app)
+            XCTAssertTrue(popup.waitForExistence(timeout: 10), "VAD popup did not reopen after \(mode.rawValue)")
+            let loadState = String(describing: popup.value ?? "")
+            XCTAssertTrue(
+                loadState.hasPrefix("loaded "),
+                "NSF922V001 \(fixture.source) \(index + 1)/12 completion was not published in reopen state: \(loadState)"
+            )
+
+            let routeStatuses = completion.compactMap { event -> String? in
+                guard event["event"] as? String == "audio_enhancement_playback_route" else { return nil }
+                return event["status"] as? String
+            }
+            XCTAssertFalse(
+                routeStatuses.contains("unavailable"),
+                "NSF922V001 \(fixture.source) \(index + 1)/12 audio route became unavailable: \(routeStatuses)"
+            )
+            let actualRoutes = completion.compactMap { event -> String? in
+                guard event["event"] as? String == "audio_enhancement_run_started" else { return nil }
+                return event["engine_route"] as? String
+            }
+            XCTAssertEqual(actualRoutes, [engines.joined(separator: " -> ")])
+            let completionEventNames = completion
+                .compactMap { $0["event"] as? String }
+                .joined(separator: ",")
+            let report = XCTAttachment(
+                string: [
+                    "request=NSF922V001",
+                    "source=\(fixture.source)",
+                    "fixture_index=\(index + 1)/12",
+                    "run_mode=\(mode.rawValue)",
+                    "expected_identifier=\(fixture.expectedIdentifier ?? "not_applicable")",
+                    "expected_display_name=\(fixture.expectedName)",
+                    "actual_display_name=\(actualSourceName)",
+                    "source_identity_proof=\(sourceIdentityProof)",
+                    "requested_engines=\(engines.joined(separator: ","))",
+                    "enabled_engine_raw_noise_level=5",
+                    "actual_engine_routes=\(actualRoutes.joined(separator: ","))",
+                    "intent_only_run_started=false",
+                    "completion_events=\(completionEventNames)",
+                    "reopen_state=\(loadState)",
+                    "playback_route_statuses=\(routeStatuses.joined(separator: ","))",
+                    "export_route_report=UI_matrix_does_not_execute_export;_original_audio_contract_covered_by_owner_regression"
+                ].joined(separator: "\n")
+            )
+            report.name = "NSF922V001-\(fixture.source)-\(index + 1)-\(mode.rawValue)"
+            report.lifetime = .keepAlways
+            add(report)
+            completedModes.append(mode)
+        }
+
+        let expectedModes = fixtures.indices.dropFirst(requestedStartIndex).map {
+            $0.isMultiple(of: 2) ? NSF922RunMode.vad : .startAll
+        }
+        XCTAssertEqual(completedModes, expectedModes)
+    }
+
+    private func nsf922LogURL(source: String, index: Int) throws -> URL {
+        let root = ProcessInfo.processInfo.environment["TAPTION_UI_TEST_NSF922V001_LOG_DIR"]
+            .map { URL(fileURLWithPath: $0, isDirectory: true) }
+            ?? URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+                .appendingPathComponent("NSF922V001", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let url = root.appendingPathComponent("\(source)-\(index + 1).jsonl")
+        try? FileManager.default.removeItem(at: url)
+        return url
+    }
+
+    private func launchNSF922EditorFixture(logURL: URL) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.applyTaptionTestDefaults()
+        app.launchEnvironment["AISS_PRELOAD_LOCAL_FIXTURE"] = "1"
+        app.launchEnvironment["AISS_PRELOAD_BUNDLED_SAMPLE"] = "1"
+        app.launchEnvironment["AISS_MAX_PRELOAD_SEGMENTS"] = "40"
+        app.launchEnvironment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] = "0"
+        app.launchEnvironment["AISS_DEBUG_PREMIUM_OVERRIDE"] = "premium"
+        app.launchEnvironment["AISS_FORCE_LAUNCH_AD_MODE"] = "0"
+        app.launchEnvironment["AISS_AUTOMATION_LOG_PATH"] = logURL.path
+        installSystemDialogAllowMonitor()
+        app.launch()
+        return app
+    }
+
+    private func selectNSF922PhotosVideo(
+        at index: Int,
+        expectedDisplayName: String,
+        expectedIdentifier: String,
+        in app: XCUIApplication,
+        logURL: URL
+    ) throws -> (actualDisplayName: String, identityProof: String) {
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let allowPhotos = springboard.buttons.matching(NSPredicate(
+            format: "label IN %@", ["전체 접근 허용", "Allow Full Access", "Allow Access to All Photos"]
+        )).firstMatch
+        if allowPhotos.exists { allowPhotos.tap() }
+
+        // PHPicker's accessibility enumeration can shift after earlier picks
+        // even while PHAsset creation-date order stays unchanged. Treat the
+        // manifest index as the first candidate, then prove the source from
+        // the filename published by the app and probe neighbouring/all rows
+        // when the picker order has moved.
+        var candidateIndices = [index]
+        for delta in 1...2 {
+            candidateIndices.append(index + delta)
+            if index >= delta { candidateIndices.append(index - delta) }
+        }
+        var attempted = Set<Int>()
+        var actualDisplayName = ""
+        var actualIdentifier = ""
+        var displayNameMatches = false
+        var identifierMatches = false
+        var selectedIndex: Int?
+        var availableCount = 0
+        while let candidate = candidateIndices.first {
+            candidateIndices.removeFirst()
+            guard candidate >= 0, attempted.insert(candidate).inserted else { continue }
+
+            let openPhotos = app.descendants(matching: .any)["button.openVideo"].firstMatch
+            XCTAssertTrue(openPhotos.waitForExistence(timeout: 10), "Open Video button is missing")
+            tapElementCenter(openPhotos, in: app)
+            let pickerCancel = app.buttons.matching(
+                NSPredicate(format: "label == %@ OR label == %@", "Cancel", "취소")
+            ).firstMatch
+            if allowPhotos.waitForExistence(timeout: 3) {
+                allowPhotos.tap()
+                _ = allowPhotos.waitForNonExistence(timeout: 5)
+                // Granting full access closes the transitional permission UI
+                // without presenting PHPicker on recent simulator runtimes.
+                if !pickerCancel.waitForExistence(timeout: 2) {
+                    tapElementCenter(openPhotos, in: app)
+                }
+            }
+            XCTAssertTrue(pickerCancel.waitForExistence(timeout: 15), "Photos picker did not present")
+            let videos = app.images.matching(identifier: "PXGGridLayout-Info")
+            let deadline = Date().addingTimeInterval(20)
+            while Date() < deadline, videos.count <= candidate {
+                RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+            }
+            availableCount = videos.count
+            if candidate >= availableCount {
+                pickerCancel.tap()
+                continue
+            }
+            let requestedEventCountBeforeSelection = nsf922AutomationEvents(at: logURL)
+                .filter { $0["event"] as? String == "photo_video_open_requested" }
+                .count
+            tapElementCenter(videos.element(boundBy: candidate), in: app)
+
+            let doneButton = app.buttons.matching(
+                NSPredicate(format: "label == %@ OR label == %@", "Done", "완료")
+            ).firstMatch
+            if doneButton.waitForExistence(timeout: 3) {
+                XCTAssertTrue(doneButton.isEnabled, "Photos picker Done button stayed disabled")
+                doneButton.tap()
+            }
+            XCTAssertTrue(pickerCancel.waitForNonExistence(timeout: 30), "Photos picker did not dismiss")
+
+            let filename = app.descendants(matching: .any)["label.video.filename"].firstMatch
+            guard filename.waitForExistence(timeout: 30) else {
+                let message = "Photos selection did not publish label.video.filename"
+                XCTFail(message)
+                throw NSError(domain: "NSF922V001Harness", code: 9,
+                              userInfo: [NSLocalizedDescriptionKey: message])
+            }
+            actualDisplayName = filename.label
+            displayNameMatches = nsf922DisplayNameExactlyMatches(
+                actualDisplayName,
+                expected: expectedDisplayName
+            )
+            let requested = waitForNSF922Event(
+                named: "photo_video_open_requested",
+                at: logURL,
+                afterMatchingCount: requestedEventCountBeforeSelection,
+                timeout: 15
+            )
+            actualIdentifier = requested?["local_identifier"] as? String ?? ""
+            identifierMatches = actualIdentifier == expectedIdentifier
+            if displayNameMatches && identifierMatches {
+                selectedIndex = candidate
+                break
+            }
+            if candidateIndices.isEmpty {
+                candidateIndices.append(contentsOf: 0..<availableCount)
+            }
+        }
+        let identityProof = displayNameMatches && identifierMatches
+            ? "display_name_exact_match; identifier_exact_match"
+            : "source_identity_mismatch"
+        let proof = XCTAttachment(
+            string: [
+                "expected_identifier=\(expectedIdentifier)",
+                "actual_identifier=\(actualIdentifier)",
+                "expected_display_name=\(expectedDisplayName)",
+                "actual_display_name=\(actualDisplayName)",
+                "display_name_match=\(displayNameMatches)",
+                "manifest_picker_index=\(index)",
+                "selected_picker_index=\(selectedIndex.map(String.init) ?? "unproved")",
+                "attempted_picker_indices=\(attempted.sorted().map(String.init).joined(separator: ","))",
+                "photo_video_open_requested_log=\(!actualIdentifier.isEmpty)",
+                "identifier_exact_match=\(identifierMatches)"
+            ].joined(separator: "\n")
+        )
+        proof.name = "NSF922V001-photos-\(index + 1)-source-identity"
+        proof.lifetime = .keepAlways
+        add(proof)
+        XCTAssertTrue(
+            displayNameMatches,
+            "Photos picker source did not match manifest display name: expected=\(expectedDisplayName), actual=\(actualDisplayName)"
+        )
+        XCTAssertEqual(
+            actualIdentifier,
+            expectedIdentifier,
+            "Photos picker source identifier did not match the manifest"
+        )
+        return (actualDisplayName: actualDisplayName, identityProof: identityProof)
+    }
+
+    private func selectNSF922FilesDocument(
+        named expectedName: String,
+        in app: XCUIApplication,
+        logURL: URL
+    ) throws -> String {
+        let openFiles = app.descendants(matching: .any)["button.openFiles"].firstMatch
+        guard openFiles.waitForExistence(timeout: 10) else {
+            let message = "Files screen-import button.openFiles is unavailable"
+            XCTFail(message)
+            throw NSError(domain: "NSF922V001Harness", code: 10,
+                          userInfo: [NSLocalizedDescriptionKey: message])
+        }
+        var pickerApps: [XCUIApplication] = []
+        for attempt in 0..<3 where pickerApps.isEmpty {
+            if attempt > 0 {
+                XCTAssertTrue(openFiles.waitForExistence(timeout: 5), "Files import button disappeared before retry")
+            }
+            tapElementCenter(openFiles, in: app)
+            pickerApps = waitForNSF922DocumentPicker(primary: app, timeout: 15)
+                .filter { nsf922DocumentPickerChromeExists(in: $0) }
+        }
+        guard !pickerApps.isEmpty else {
+            let message = "Files document picker did not present"
+            XCTFail(message)
+            throw NSError(domain: "NSF922V001Harness", code: 11,
+                          userInfo: [NSLocalizedDescriptionKey: message])
+        }
+        let selected = tapNSF922Document(named: expectedName, in: pickerApps, timeout: 30)
+        guard selected else {
+            let proof = XCTAttachment(string: "expected_display_name=\(expectedName)\nselection=unproved_document_picker_item_not_found")
+            proof.name = "NSF922V001-files-source-identity-unproved"
+            proof.lifetime = .keepAlways
+            add(proof)
+            let message = "Files picker item \(expectedName) was not found; preload is not accepted"
+            XCTFail(message)
+            throw NSError(domain: "NSF922V001Harness", code: 6,
+                          userInfo: [NSLocalizedDescriptionKey: message])
+        }
+
+        // The Files importer allows multiple selection: choosing a row is
+        // followed by the system picker's Open confirmation.
+        for picker in pickerApps {
+            let confirm = picker.buttons.matching(
+                NSPredicate(format: "label IN %@", ["Open", "열기"])
+            ).firstMatch
+            if confirm.exists, confirm.isEnabled, confirm.isHittable {
+                confirm.tap()
+                break
+            }
+        }
+        let event = waitForNSF922Event(named: "file_open_completed", at: logURL, timeout: 30)
+        let selectedFiles = event?["selected_files"] as? String ?? ""
+        let resolvedFiles = event?["resolved_files"] as? String ?? ""
+        let actualSource = [selectedFiles, resolvedFiles]
+            .filter { !$0.isEmpty }
+            .joined(separator: " | ")
+        let nameMatches = nsf922SourceNameMatches(actualSource, expected: expectedName)
+        guard event != nil else {
+            let message = "Files file_open_completed log is unavailable; preload is not accepted"
+            XCTFail(message)
+            throw NSError(domain: "NSF922V001Harness", code: 7,
+                          userInfo: [NSLocalizedDescriptionKey: message])
+        }
+        let actualFiles = actualSource.isEmpty ? "file_open_completed_without_file_fields" : actualSource
+        XCTAssertTrue(
+            nameMatches,
+            "Files import log did not match manifest name: expected=\(expectedName), actual=\(actualFiles)"
+        )
+        let filename = app.descendants(matching: .any)["label.video.filename"].firstMatch
+        guard filename.waitForExistence(timeout: 30) else {
+            let message = "Files import did not publish label.video.filename for \(expectedName)"
+            XCTFail(message)
+            throw NSError(domain: "NSF922V001Harness", code: 8,
+                          userInfo: [NSLocalizedDescriptionKey: message])
+        }
+        XCTAssertTrue(
+            nsf922DisplayNameExactlyMatches(filename.label, expected: expectedName),
+            "Files picker selection did not replace the preload: expected=\(expectedName), actual=\(filename.label)"
+        )
+        return filename.label
+    }
+
+    private func waitForNSF922DocumentPicker(
+        primary app: XCUIApplication,
+        timeout: TimeInterval
+    ) -> [XCUIApplication] {
+        let candidates = [
+            XCUIApplication(bundleIdentifier: "com.apple.DocumentManager.DockFolderViewService"),
+            XCUIApplication(bundleIdentifier: "com.apple.DocumentsApp"),
+            XCUIApplication(bundleIdentifier: "com.apple.DocumentManager"),
+            app
+        ]
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if candidates.contains(where: { nsf922DocumentPickerChromeExists(in: $0) }) {
+                return candidates
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+        return candidates
+    }
+
+    private func nsf922DocumentPickerChromeExists(in app: XCUIApplication) -> Bool {
+        if app.collectionViews["File View"].firstMatch.exists { return true }
+        let cancel = app.buttons.matching(
+            NSPredicate(format: "label IN %@", ["Cancel", "취소"])
+        ).firstMatch
+        let chrome = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label IN %@", ["Browse", "Recents", "Downloads", "둘러보기", "최근 항목", "다운로드"])
+        ).firstMatch
+        return cancel.exists && (chrome.exists || app.searchFields.firstMatch.exists)
+    }
+
+    private func tapNSF922Document(
+        named expectedName: String,
+        in apps: [XCUIApplication],
+        timeout: TimeInterval
+    ) -> Bool {
+        _ = tapNSF922PickerLabel(["Browse", "둘러보기"], in: apps)
+        _ = tapNSF922PickerLabel(["On My iPad", "나의 iPad"], in: apps)
+        _ = tapNSF922PickerLabel(["Taption", "Taption Studio"], in: apps)
+        _ = tapNSF922PickerLabel(["NSF922V001"], in: apps)
+
+        // Files may hide a known extension. The post-import event still must
+        // match the complete filename before this fixture can pass.
+        let displayNames = [expectedName, URL(fileURLWithPath: expectedName).deletingPathExtension().lastPathComponent]
+        let exactTextPredicate = NSCompoundPredicate(orPredicateWithSubpredicates: displayNames.map { name in
+            NSPredicate(format: "label ==[c] %@ OR identifier ==[c] %@ OR value ==[c] %@", name, name, name)
+        })
+        let stem = URL(fileURLWithPath: expectedName).deletingPathExtension().lastPathComponent
+        var searched = false
+        var browseScrollCount = 0
+        var didScroll = false
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            for picker in apps {
+                let fileView = picker.collectionViews["File View"].firstMatch
+                let searchResults = picker.scrollViews.matching(
+                    NSPredicate(format: "label IN %@", ["Search results", "검색 결과"])
+                ).firstMatch
+                let roots = searchResults.exists
+                    ? [searchResults, picker]
+                    : [fileView.exists ? fileView : picker, picker]
+                for root in roots {
+                    // Restrict the exact query to result labels. A focused
+                    // search field has the same value as the filename stem.
+                    let exact = root.descendants(matching: .staticText)
+                        .matching(exactTextPredicate).firstMatch
+                    if exact.exists, exact.isEnabled, exact.isHittable {
+                        exact.tap()
+                        return true
+                    }
+                    let contains = root.descendants(matching: .cell).matching(
+                        NSPredicate(format: "label CONTAINS[c] %@ OR identifier CONTAINS[c] %@", stem, stem)
+                    ).firstMatch
+                    if contains.exists, contains.isEnabled, contains.isHittable {
+                        contains.tap()
+                        return true
+                    }
+                }
+                // File Provider search indexing can lag behind files that the
+                // freshly installed test app just staged. Search the visible
+                // folder pages first so screen import does not depend on the
+                // index being current.
+                if !searched, fileView.exists, fileView.isHittable,
+                   browseScrollCount < 2 {
+                    fileView.swipeUp()
+                    browseScrollCount += 1
+                    continue
+                }
+                if !searched {
+                    let searchButton = picker.buttons.matching(
+                        NSPredicate(format: "label IN %@", ["Search", "검색"])
+                    ).firstMatch
+                    if searchButton.exists, searchButton.isHittable {
+                        searchButton.tap()
+                    }
+                    let search = picker.searchFields.firstMatch
+                    if search.waitForExistence(timeout: 1), search.isHittable {
+                        search.tap()
+                        let existing = (search.value as? String) ?? ""
+                        if !existing.isEmpty,
+                           !["Search", "검색"].contains(existing) {
+                            search.typeText(String(
+                                repeating: XCUIKeyboardKey.delete.rawValue,
+                                count: existing.count
+                            ))
+                        }
+                        search.typeText(
+                            URL(fileURLWithPath: expectedName)
+                                .deletingPathExtension()
+                                .lastPathComponent
+                        )
+                        searched = true
+                    }
+                }
+                let scrollRoot = searchResults.exists ? searchResults : (fileView.exists ? fileView : picker)
+                if !didScroll, scrollRoot.exists, scrollRoot.isHittable {
+                    scrollRoot.swipeUp()
+                    didScroll = true
+                }
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        for picker in apps {
+            let hierarchy = XCTAttachment(string: picker.debugDescription)
+            hierarchy.name = "NSF922V001-files-picker-unmatched"
+            hierarchy.lifetime = .keepAlways
+            add(hierarchy)
+        }
+        return false
+    }
+
+    private func tapNSF922PickerLabel(
+        _ labels: [String],
+        in apps: [XCUIApplication]
+    ) -> Bool {
+        for label in labels {
+            let predicate = NSPredicate(format: "label == %@ OR identifier == %@ OR value == %@", label, label, label)
+            for picker in apps {
+                let element = picker.descendants(matching: .any).matching(predicate).firstMatch
+                if element.exists, element.isEnabled, element.isHittable {
+                    element.tap()
+                    RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    private func nsf922SourceNameMatches(_ actual: String, expected: String) -> Bool {
+        let normalizedActual = actual
+            .replacingOccurrences(of: "\u{00A0}", with: " ")
+            .lowercased()
+        let normalizedExpected = expected
+            .replacingOccurrences(of: "\u{00A0}", with: " ")
+            .lowercased()
+        let expectedLastPathComponent = URL(fileURLWithPath: expected).lastPathComponent.lowercased()
+        return normalizedActual == normalizedExpected
+            || normalizedActual.contains(expectedLastPathComponent)
+    }
+
+    private func nsf922DisplayNameExactlyMatches(_ actual: String, expected: String) -> Bool {
+        let normalizedActual = URL(fileURLWithPath: actual
+            .replacingOccurrences(of: "\u{00A0}", with: " "))
+            .lastPathComponent
+            .lowercased()
+        let normalizedExpected = URL(fileURLWithPath: expected
+            .replacingOccurrences(of: "\u{00A0}", with: " "))
+            .lastPathComponent
+            .lowercased()
+        return normalizedActual == normalizedExpected
+    }
+
+    private func waitForNSF922Event(
+        named eventName: String,
+        at url: URL,
+        afterMatchingCount: Int = 0,
+        timeout: TimeInterval
+    ) -> [String: Any]? {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            let matchingEvents = nsf922AutomationEvents(at: url).filter {
+                $0["event"] as? String == eventName
+            }
+            if matchingEvents.count > afterMatchingCount {
+                return matchingEvents.last
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+        }
+        return nil
+    }
+
+    private func configureNSF922NoiseFilter(
+        in app: XCUIApplication,
+        popup: XCUIElement,
+        scroll: XCUIElement,
+        mode: NSF922RunMode,
+        engines: [String]
+    ) {
+        let vadTab = app.buttons["button.video_analysis.tab.vad"].firstMatch
+        XCTAssertTrue(vadTab.waitForExistence(timeout: 5), "VAD tab is missing")
+        tapElementCenter(vadTab, in: app)
+
+        for engine in ["webrtc-audio-processing", "taption-clear-voice"] {
+            let enabled = engines.contains(engine)
+            let toggle = app.descendants(matching: .any)["toggle.audio_enhancement.\(engine)"].firstMatch
+            scrollNSF922To(toggle, in: scroll, direction: .up)
+            XCTAssertTrue(toggle.waitForExistence(timeout: 5), "\(engine) toggle is missing")
+            if ((toggle.value as? String)?.lowercased() == "on") != enabled {
+                tapElementCenter(toggle, in: app)
+            }
+            XCTAssertEqual((toggle.value as? String)?.lowercased(), enabled ? "on" : "off")
+            let level = app.sliders["slider.audio_enhancement.\(engine).noise_reduction"].firstMatch
+            if enabled {
+                scrollNSF922To(level, in: scroll, direction: .up)
+                level.adjust(toNormalizedSliderPosition: engine == "webrtc-audio-processing" ? 0.6 : 2.0 / 3.0)
+                XCTAssertEqual(level.value as? String, "3", "Step 3 must select measured raw level 5")
+                let speech = app.sliders["slider.audio_enhancement.\(engine).speech_enhancement"].firstMatch
+                scrollNSF922To(speech, in: scroll, direction: .up)
+                speech.adjust(toNormalizedSliderPosition: 4.0 / 9.0)
+                XCTAssertEqual(speech.value as? String, "5")
+            } else if engine == "webrtc-audio-processing" {
+                XCTAssertEqual(level.value as? String, "0", "Disabled WebRTC must persist raw zero")
+            }
+        }
+
+        let applyFilter = app.descendants(matching: .any)[
+            "toggle.audio_enhancement.apply_filter"
+        ].firstMatch
+        scrollNSF922To(applyFilter, in: scroll, direction: .up)
+        XCTAssertTrue(applyFilter.waitForExistence(timeout: 5), "Apply voice filter toggle is missing")
+        if (applyFilter.value as? String)?.lowercased() == "on" {
+            tapElementCenter(applyFilter, in: app)
+        }
+        tapElementCenter(applyFilter, in: app)
+        XCTAssertEqual(applyFilter.value as? String, "on")
+
+        if mode == .startAll {
+            setNSF922Gate(
+                tabID: "button.video_analysis.tab.auto_caption",
+                toggleID: "toggle.auto_caption_menu.auto_caption",
+                enabled: false,
+                in: app,
+                popup: popup
+            )
+            setNSF922Gate(
+                tabID: "button.video_analysis.tab.vad",
+                toggleID: "toggle.auto_caption_menu.vad",
+                enabled: true,
+                in: app,
+                popup: popup
+            )
+            setNSF922Gate(
+                tabID: "button.video_analysis.tab.cut",
+                toggleID: "toggle.auto_caption_menu.cut_analysis",
+                enabled: false,
+                in: app,
+                popup: popup
+            )
+            setNSF922Gate(
+                tabID: "button.video_analysis.tab.speaker",
+                toggleID: "toggle.auto_caption_menu.speaker_recognition",
+                enabled: false,
+                in: app,
+                popup: popup
+            )
+            tapElementCenter(vadTab, in: app)
+        }
+    }
+
+    private enum NSF922ScrollDirection {
+        case up
+        case down
+    }
+
+    private func scrollNSF922To(
+        _ element: XCUIElement,
+        in scroll: XCUIElement,
+        direction: NSF922ScrollDirection
+    ) {
+        for _ in 0..<20 where !isNSF922VerticallyVisible(element, in: scroll) {
+            let startY: CGFloat = direction == .up ? 0.85 : 0.2
+            let endY: CGFloat = direction == .up ? 0.2 : 0.85
+            scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: startY))
+                .press(forDuration: 0.1, thenDragTo:
+                    scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: endY)))
+        }
+    }
+
+    private func isNSF922VerticallyVisible(
+        _ element: XCUIElement,
+        in scroll: XCUIElement
+    ) -> Bool {
+        let viewport = scroll.frame.insetBy(dx: 0, dy: 2)
+        let frame = element.frame
+        return frame.height > 0
+            && frame.midY >= viewport.minY
+            && frame.midY <= viewport.maxY
+    }
+
+    private func setNSF922Gate(
+        tabID: String,
+        toggleID: String,
+        enabled: Bool,
+        in app: XCUIApplication,
+        popup: XCUIElement
+    ) {
+        let tab = app.buttons[tabID].firstMatch
+        XCTAssertTrue(tab.waitForExistence(timeout: 5), "Missing NSF922 gate tab \(tabID)")
+        tapElementCenter(tab, in: app)
+        let toggle = app.buttons[toggleID].firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5), "Missing NSF922 gate \(toggleID)")
+        let content = popup.scrollViews.firstMatch
+        scrollNSF922To(toggle, in: content, direction: .down)
+        guard isNSF922VerticallyVisible(toggle, in: content), toggle.isHittable else {
+            XCTFail(
+                "Gate must be vertically visible and hittable before tapping: \(toggleID) "
+                    + "content=\(content.frame) toggle=\(toggle.frame)"
+            )
+            return
+        }
+        if ((toggle.value as? String)?.lowercased() == "on") != enabled {
+            toggle.tap()
+        }
+        XCTAssertEqual(
+            (toggle.value as? String)?.lowercased(),
+            enabled ? "on" : "off",
+            "NSF922 gate did not reach the requested state: \(toggleID)"
+        )
+    }
+
+    private func assertNSF922IntentOnlyDidNotRun(
+        in app: XCUIApplication,
+        logURL: URL,
+        source: String,
+        index: Int
+    ) {
+        let progress = app.descendants(matching: .any)["progress.audio_enhancement"].firstMatch
+        XCTAssertFalse(
+            progress.waitForExistence(timeout: 2),
+            "NSF922V001 \(source) \(index + 1)/12 intent-only toggle started processing"
+        )
+        let deadline = Date().addingTimeInterval(2)
+        while Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+        let started = nsf922AutomationEvents(at: logURL).contains {
+            $0["event"] as? String == "audio_enhancement_run_started"
+        }
+        XCTAssertFalse(
+            started,
+            "NSF922V001 \(source) \(index + 1)/12 Apply voice filter intent executed before VAD/Start All"
+        )
+    }
+
+    private func startNSF922Run(
+        mode: NSF922RunMode,
+        in app: XCUIApplication,
+        popup: XCUIElement,
+        scroll: XCUIElement
+    ) {
+        let startID = mode == .vad
+            ? "button.waveform_vad_run.start"
+            : "button.auto_caption_menu.start"
+        let start = app.descendants(matching: .any)[startID].firstMatch
+        scrollNSF922To(start, in: scroll, direction: .down)
+        XCTAssertTrue(start.waitForExistence(timeout: 5), "NSF922 \(mode.rawValue) start button is missing")
+        XCTAssertTrue(start.isEnabled, "NSF922 \(mode.rawValue) start button is disabled")
+        tapElementCenter(start, in: app)
+        XCTAssertTrue(
+            popup.waitForNonExistence(timeout: 10),
+            "NSF922 \(mode.rawValue) start did not dismiss the popup"
+        )
+    }
+
+    private func waitForNSF922Completion(
+        at logURL: URL,
+        mode: NSF922RunMode,
+        timeout: TimeInterval
+    ) -> [[String: Any]] {
+        let deadline = Date().addingTimeInterval(timeout)
+        var events: [[String: Any]] = []
+        while Date() < deadline {
+            events = nsf922AutomationEvents(at: logURL)
+            let filterReady = events.contains {
+                $0["event"] as? String == "audio_enhancement_run_finished"
+                    && $0["status"] as? String == "ready"
+            }
+            let vadFinished = events.contains {
+                $0["event"] as? String == "waveform_speech_region_loaded"
+                    && ($0["status"] as? String == "ok" || $0["status"] as? String == "empty")
+            }
+            let combinedFinished = events.contains {
+                $0["event"] as? String == "auto_caption_menu_combined_run_completed"
+                    && $0["status"] as? String == "ok"
+            }
+            if filterReady && vadFinished && (mode == .vad || combinedFinished) {
+                return events
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+        }
+        XCTFail(
+            "NSF922 \(mode.rawValue) completion did not reach audio-ready + VAD/combined log state within \(timeout)s"
+        )
+        return events
+    }
+
+    private func nsf922AutomationEvents(at url: URL) -> [[String: Any]] {
+        guard let data = try? Data(contentsOf: url) else { return [] }
+        return String(decoding: data, as: UTF8.self)
+            .split(whereSeparator: { $0.isNewline })
+            .compactMap { line in
+                guard let lineData = line.data(using: .utf8) else { return nil }
+                return try? JSONSerialization.jsonObject(with: lineData) as? [String: Any]
+            }
     }
 
     // MARK: - Owner V1: project card rename / duplicate / delete (data integrity)

@@ -73,7 +73,7 @@ struct PlaybackRefreshClockTests {
     }
 
     @Test func observerIntervalCapsToSourceCadenceWhenSourceFPSIsKnown() {
-        // A 29.97 fps source caps the observer at ceil(2 * 29.97) = 60 Hz even on a
+        // A 29.97 fps source caps the bookkeeping observer at 30 Hz even on a
         // 120 Hz display, so the interval is 1/60 rather than the display cadence.
         let interval = PlaybackRefreshClock.observerInterval(forSourceFPS: 29.97, displayFPS: 120)
 
@@ -83,10 +83,10 @@ struct PlaybackRefreshClockTests {
     @Test func observerFPSCapsToSourceCadenceWhenSourceFPSIsKnown() {
         // The periodic observer only feeds throttled bookkeeping, so cap it at
         // ~2x the source FPS (floor 24) instead of the full display refresh.
-        #expect(PlaybackRefreshClock.observerFPS(forSourceFPS: 23.976, displayFPS: 120) == 48)
-        #expect(PlaybackRefreshClock.observerFPS(forSourceFPS: 29.97, displayFPS: 120) == 60)
+        #expect(PlaybackRefreshClock.observerFPS(forSourceFPS: 23.976, displayFPS: 120) == 24)
+        #expect(PlaybackRefreshClock.observerFPS(forSourceFPS: 29.97, displayFPS: 120) == 30)
         // 59.94 fps caps at ceil(119.88) = 120, matching the display ceiling.
-        #expect(PlaybackRefreshClock.observerFPS(forSourceFPS: 59.94, displayFPS: 120) == 120)
+        #expect(PlaybackRefreshClock.observerFPS(forSourceFPS: 59.94, displayFPS: 120) == 60)
         // A source at/above the display rate stays clamped to the display cadence.
         #expect(PlaybackRefreshClock.observerFPS(forSourceFPS: 120, displayFPS: 120) == 120)
         #expect(PlaybackRefreshClock.observerFPS(forSourceFPS: 120, displayFPS: 60) == 60)

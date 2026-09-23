@@ -260,6 +260,44 @@ struct NLEWaveformDerivedAssemblyTests {
         #expect(waveform.waveform == Array(peaks[500..<1_000]) + Array(peaks[0..<500]))
     }
 
+    @Test func derivedAssemblyPermutesIndependentAudioSourcesByTimelineOrder() throws {
+        let firstPeaks = Self.makeSourcePeaks()
+        let secondPeaks = Array(Self.makeSourcePeaks().reversed())
+        let firstClip = Self.makeClip(
+            id: "clip_a",
+            order: 1,
+            timelineStartFrame: 150,
+            timelineEndFrame: 300,
+            sourceStartFrame: 0,
+            sourceEndFrame: 150,
+            path: "/tmp/nle-derived-assembly/first.mov"
+        )
+        let secondClip = Self.makeClip(
+            id: "clip_b",
+            order: 0,
+            timelineStartFrame: 0,
+            timelineEndFrame: 150,
+            sourceStartFrame: 0,
+            sourceEndFrame: 150,
+            path: "/tmp/nle-derived-assembly/second.mov"
+        )
+        let domains = [
+            "source-a": try Self.makeSourceDomain(peaks: firstPeaks),
+            "source-b": try Self.makeSourceDomain(peaks: secondPeaks)
+        ]
+
+        let waveform = try Self.assembledWaveform(
+            Self.assemble(
+                clips: [firstClip, secondClip],
+                domains: domains,
+                sourceKeyByClipID: ["clip_a": "source-a", "clip_b": "source-b"]
+            )
+        )
+
+        #expect(waveform.waveform == Array(secondPeaks[0..<500])
+            + Array(firstPeaks[0..<500]))
+    }
+
     @Test func derivedAssemblyFillsTimelineGapsWithSilence() throws {
         let peaks = Self.makeSourcePeaks()
         let domain = try Self.makeSourceDomain(peaks: peaks)

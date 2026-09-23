@@ -26,9 +26,9 @@ struct PlaybackRefreshRatePolicyTests {
     }
 
     @Test func sourceCadenceCapsOnlyTheBookkeepingObserver() {
-        #expect(PlaybackRefreshRatePolicy.observerFPS(forSourceFPS: 23.976, displayFPS: 120) == 48)
-        #expect(PlaybackRefreshRatePolicy.observerFPS(forSourceFPS: 29.97, displayFPS: 120) == 60)
-        #expect(PlaybackRefreshRatePolicy.observerFPS(forSourceFPS: 59.94, displayFPS: 120) == 120)
+        #expect(PlaybackRefreshRatePolicy.observerFPS(forSourceFPS: 23.976, displayFPS: 120) == 24)
+        #expect(PlaybackRefreshRatePolicy.observerFPS(forSourceFPS: 29.97, displayFPS: 120) == 30)
+        #expect(PlaybackRefreshRatePolicy.observerFPS(forSourceFPS: 59.94, displayFPS: 120) == 60)
         #expect(PlaybackRefreshRatePolicy.observerFPS(forSourceFPS: 120, displayFPS: 60) == 60)
     }
 

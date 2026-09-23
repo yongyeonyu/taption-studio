@@ -11,6 +11,7 @@ extension ContentViewModel {
             fields: [
                 "source": .string("photo_library"),
                 "has_identifier": .bool(localIdentifier?.isEmpty == false),
+                "local_identifier": .string(localIdentifier ?? ""),
                 "status": .string("requested")
             ]
         )

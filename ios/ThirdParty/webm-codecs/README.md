@@ -27,9 +27,9 @@ components. It contains no VLC, libVLC or FFmpeg code.
 ## Packaged artifact
 
 - Device framework binary SHA-256:
-  `071c0333977f53d74a85fe4cb4b4a9f7756fec1ead44bf6792e9e49c52297f0b`
+  `39ab9a673f0d1dbebb3240c8254916bd08f97de6307bd9ad7845d7bc89032c74`
 - Simulator framework binary SHA-256:
-  `1ccd729034cc74c0a2428ce62e8a15864b30892b13f8b102a0c622e4561050be`
+  `c74e571924c6cb6be3bd1ba02b3ac398099ba778c92cdec42a26eb223df397bb`
 
 `Scripts/build_xcframework.sh` builds decoder-only VP8/VP9 libvpx, static Opus,
 the libwebm parser and muxer sources, and the narrow Taption bridge for arm64

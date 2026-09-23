@@ -80,6 +80,7 @@ nonisolated enum TaptionClearVoiceSpectralGate {
             var output = [Double](repeating: 0, count: fftSize)
             var weights = [Double](repeating: 0, count: fftSize)
             var noiseFloor = [Double](repeating: 1e-6, count: binCount)
+            var averagedMagnitude = [Double](repeating: 0, count: binCount)
             var smoothedGain = [Double](repeating: 1, count: binCount)
 
             var real = [Float](repeating: 0, count: fftSize)
@@ -123,9 +124,16 @@ nonisolated enum TaptionClearVoiceSpectralGate {
                             let magnitude = sqrt(re * re + im * im)
                             if hopIndex == 0 {
                                 noiseFloor[bin] = max(1e-6, magnitude)
-                            } else if hopIndex > 0, magnitude < noiseFloor[bin] * 1.5 {
-                                let rate = magnitude < noiseFloor[bin] ? 0.05 : 0.005
-                                noiseFloor[bin] = max(1e-6, noiseFloor[bin] * (1 - rate) + magnitude * rate)
+                                averagedMagnitude[bin] = magnitude
+                            } else if hopIndex > 0 {
+                                // Individual FFT bins fluctuate near zero even in steady
+                                // broadband noise. Track their smoothed magnitude so random
+                                // troughs do not collapse the estimate; retain the speech guard.
+                                averagedMagnitude[bin] = 0.8 * averagedMagnitude[bin] + 0.2 * magnitude
+                                if averagedMagnitude[bin] < noiseFloor[bin] * 1.5 {
+                                    let rate = averagedMagnitude[bin] < noiseFloor[bin] ? 0.05 : 0.005
+                                    noiseFloor[bin] = max(1e-6, noiseFloor[bin] * (1 - rate) + averagedMagnitude[bin] * rate)
+                                }
                             }
                             let threshold = noiseFloor[bin] * (1.5 + 4 * noiseStrength)
                             let ratio = magnitude / max(threshold, 1e-9)

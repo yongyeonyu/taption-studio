@@ -8,6 +8,35 @@ import Testing
 @testable import Taption
 
 @MainActor
+private final class ClipReorderWaveformPresentationProbe:
+    SubtitleTimelineCommittedPresentationConsumer {
+    private(set) var livePackets: [SubtitleTimelineLivePresentationPacket] = []
+
+    func applyCommittedSubtitlePresentation(
+        _ packet: SubtitleTimelineCommittedPresentationPacket
+    ) -> SubtitleTimelineCommittedPresentationReceipt {
+        .init(
+            applied: true,
+            revision: packet.revision,
+            elapsedMilliseconds: 0,
+            visibleNodeCount: packet.snapshot.segments.count
+        )
+    }
+
+    func applyLiveSubtitlePresentation(
+        _ packet: SubtitleTimelineLivePresentationPacket
+    ) -> SubtitleTimelineLivePresentationReceipt {
+        livePackets.append(packet)
+        return .init(
+            applied: true,
+            generation: packet.generation,
+            elapsedMilliseconds: 0,
+            visibleNodeCount: packet.effectiveFrameRangeCount
+        )
+    }
+}
+
+@MainActor
 extension ContentViewModelTests {
     @Test func mediaMetadataOpenAppendsNLETimelineManifestAndFocusesNewClip() throws {
         let recorder = AutomationEventRecorder()
@@ -926,6 +955,77 @@ extension ContentViewModelTests {
         #expect(!model.canUndoSubtitleEdit)
     }
 
+    @Test func clipReorderPinsEntryWaveformForPreviewAndCancelsToCanonicalSurface() throws {
+        let model = ContentViewModel(previewMode: false)
+        model.editorInterfaceSettings.enableMagnetSnapping = false
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "First.mov",
+            duration: 3,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Second.mov",
+            duration: 2,
+            fps: 30,
+            resolution: CGSize(width: 1080, height: 1920)
+        )
+        let entryCache = WaveformLowResolutionCache.build(
+            peaks: Array(repeating: Float(0.25), count: 150),
+            duration: 5,
+            fps: 30,
+            sourceID: "entry-waveform"
+        )
+        let replacementCache = WaveformLowResolutionCache.build(
+            peaks: Array(repeating: Float(0.75), count: 150),
+            duration: 5,
+            fps: 30,
+            sourceID: "replacement-waveform"
+        )
+        model.waveformCache = entryCache
+        model.waveformSpeechRanges = [WaveformSpeechRange(start: 0.25, end: 0.75)]
+        let snapshot = model.makeNLEClipReorderDocumentSnapshot()
+        let expectedSpeechRanges = snapshot.timeline.waveformSpeechRanges
+        let expectedRevision = WaveformPanelRenderIdentity.contentFingerprint(for: entryCache)
+        let probe = ClipReorderWaveformPresentationProbe()
+        model.committedSubtitlePresentationCoordinator.register(probe)
+        defer {
+            model.endNLEClipReorderPreviewSession()
+            model.committedSubtitlePresentationCoordinator.unregister(probe)
+        }
+
+        model.beginNLEClipReorderPreviewSession()
+        let baseline = try #require(probe.livePackets.last)
+        #expect(baseline.phase == .changed)
+        #expect(baseline.clipEditFrameMap?.retainedWaveformCache?.descriptor.sourceID
+            == "entry-waveform")
+        #expect(baseline.clipEditFrameMap?.sourceTotalFrames == 150)
+        #expect(baseline.clipEditFrameMap?.retainedTimelineFPS == 30)
+        #expect(baseline.clipEditFrameMap?.retainedWaveformSpeechRanges
+            == expectedSpeechRanges)
+        model.waveformCache = replacementCache
+        #expect(model.previewNLEClipReorder(
+            from: snapshot,
+            orderedClipIDs: ["clip_1_second", "clip_0_first"],
+            activeClipID: "clip_1_second"
+        ))
+
+        let changed = try #require(probe.livePackets.last)
+        #expect(changed.phase == .changed)
+        #expect(changed.clipEditFrameMap?.sourceWaveformID == "entry-waveform")
+        #expect(changed.clipEditFrameMap?.sourceWaveformRevision == expectedRevision)
+        #expect(changed.clipEditFrameMap?.retainedWaveformCache?.descriptor.sourceID
+            == "entry-waveform")
+        #expect(changed.clipEditFrameMap?.retainedWaveformSpeechRanges
+            == expectedSpeechRanges)
+        #expect(model.waveformCache == replacementCache)
+
+        model.cancelNLEClipReorder(from: snapshot)
+        #expect(probe.livePackets.last?.phase == .cancelled)
+    }
+
     @Test func clipReorderModeMultiplePreviewsConfirmAsOneUndoTransaction() {
         let model = ContentViewModel(previewMode: false)
         model.editorInterfaceSettings.enableMagnetSnapping = false
@@ -957,6 +1057,13 @@ extension ContentViewModelTests {
         ]
         model.subtitles = subtitlesBefore
         let snapshot = model.makeNLEClipReorderDocumentSnapshot()
+        let probe = ClipReorderWaveformPresentationProbe()
+        model.committedSubtitlePresentationCoordinator.register(probe)
+        defer {
+            model.endNLEClipReorderPreviewSession()
+            model.committedSubtitlePresentationCoordinator.unregister(probe)
+        }
+        model.beginNLEClipReorderPreviewSession(from: snapshot)
 
         #expect(model.previewNLEClipReorder(
             from: snapshot,
@@ -969,6 +1076,7 @@ extension ContentViewModelTests {
             activeClipID: "clip_1_second"
         ))
         #expect(model.confirmNLEClipReorder(from: snapshot))
+        #expect(probe.livePackets.last?.phase == .cancelled)
         #expect(model.nleTimelineClips.map(\.id) == [
             "clip_1_second", "clip_2_third", "clip_0_first"
         ])

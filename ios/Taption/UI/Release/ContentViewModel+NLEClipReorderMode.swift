@@ -457,6 +457,9 @@ extension ContentViewModel {
     private func nleClipReorderSourceTotalFrames(
         from snapshot: ClipReorderDocumentSnapshot
     ) -> Int {
+        if let waveformSourceTotalFrames = snapshot.waveformSourceTotalFrames {
+            return max(1, waveformSourceTotalFrames)
+        }
         let fps = FrameClockSync.normalizeFPS(
             snapshot.timeline.nleTimelinePrimaryFPS
         )
@@ -467,8 +470,7 @@ extension ContentViewModel {
             FrameClockSync.maxUpperFrame(
                 for: snapshot.subtitles,
                 fps: fps
-            ),
-            videoState.totalFrames
+            )
         )
     }
 
@@ -501,14 +503,11 @@ extension ContentViewModel {
             clips: destinationClips,
             sourceTotalFrames: sourceTotalFrames,
             totalFrames: destinationTotalFrames,
-            sourceWaveformID: waveformCache.isEmpty
-                ? nil
-                : waveformCache.descriptor.sourceID,
-            sourceWaveformRevision: waveformCache.isEmpty
-                ? nil
-                : WaveformPanelRenderIdentity.contentFingerprint(
-                    for: waveformCache
-                )
+            sourceWaveformID: snapshot.waveformSourceID,
+            sourceWaveformRevision: snapshot.waveformRevision,
+            retainedWaveformCache: snapshot.waveformCache,
+            retainedWaveformSpeechRanges: snapshot.timeline.waveformSpeechRanges,
+            retainedTimelineFPS: snapshot.timeline.nleTimelinePrimaryFPS
         )
     }
 
@@ -540,7 +539,17 @@ extension ContentViewModel {
     }
 
     func makeNLEClipReorderDocumentSnapshot() -> ClipReorderDocumentSnapshot {
-        ClipReorderDocumentSnapshot(
+        let entrySourceTotalFrames = nleClipReorderEntrySourceTotalFrames()
+        let entryWaveformCache = nleClipReorderEntryWaveformCache(
+            sourceTotalFrames: entrySourceTotalFrames
+        )
+        let sourceTotalFrames = entryWaveformCache.map {
+            FrameClockSync.frame(
+                for: $0.descriptor.duration,
+                fps: $0.descriptor.fps
+            )
+        } ?? entrySourceTotalFrames
+        return ClipReorderDocumentSnapshot(
             documentIdentity: nleClipReorderDocumentIdentity(),
             timeline: currentNLETimelineEditSnapshot(),
             subtitles: subtitles,
@@ -549,7 +558,74 @@ extension ContentViewModel {
                 for: nleTimelineClips
             ),
             selectedSubtitleID: selectedSubtitleID,
-            playheadFrame: videoState.currentFrame
+            playheadFrame: videoState.currentFrame,
+            waveformSourceID: entryWaveformCache?.isEmpty == false
+                ? entryWaveformCache?.descriptor.sourceID
+                : nil,
+            waveformRevision: entryWaveformCache?.isEmpty == false
+                ? entryWaveformCache.map {
+                    WaveformPanelRenderIdentity.contentFingerprint(for: $0)
+                }
+                : nil,
+            waveformCache: entryWaveformCache?.isEmpty == false
+                ? entryWaveformCache
+                : nil,
+            waveformSourceTotalFrames: sourceTotalFrames
+        )
+    }
+
+    private func nleClipReorderEntrySourceTotalFrames() -> Int {
+        let fps = FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS)
+        return max(
+            1,
+            nleTimelineClips.map(\.timelineEndFrame).max() ?? 0,
+            timelineFillerState.totalFrames,
+            FrameClockSync.maxUpperFrame(for: subtitles, fps: fps),
+            videoState.totalFrames
+        )
+    }
+
+    /// Matches WaveformPanelView's existing duration normalization. It only
+    /// adds explicit silence or updates the descriptor; decoded peaks are not
+    /// resampled for a clip-reorder session.
+    private func nleClipReorderEntryWaveformCache(
+        sourceTotalFrames: Int
+    ) -> WaveformLowResolutionCache? {
+        guard !waveformCache.isEmpty else { return nil }
+        let timelineDuration = WaveformVideoDurationContract.authoritativeDuration(
+            totalFrames: timelineTotalFrames,
+            fps: videoState.fps,
+            fallback: waveformCache.descriptor.duration
+        )
+        let leadingFrames = timelineFillerState.leading?.frameCount ?? 0
+        let normalizedCache: WaveformLowResolutionCache
+        if leadingFrames > 0 {
+            normalizedCache = waveformCache.paddingWithSilence(
+                leadingDuration: FrameClockSync.time(
+                    for: leadingFrames,
+                    fps: videoState.normalizedFPS
+                ),
+                toDuration: timelineDuration
+            )
+        } else {
+            normalizedCache = timelineDuration > waveformCache.descriptor.duration
+                ? waveformCache.extendingWithSilence(toDuration: timelineDuration)
+                : waveformCache.updatingDescriptor(duration: timelineDuration)
+        }
+        let sourceFPS = normalizedCache.descriptor.fps
+        let normalizedSourceFrames = FrameClockSync.frame(
+            for: normalizedCache.descriptor.duration,
+            fps: sourceFPS
+        )
+        guard sourceTotalFrames > normalizedSourceFrames else {
+            return normalizedCache
+        }
+        return normalizedCache.extendingWithSilence(
+            toDuration: WaveformVideoDurationContract.authoritativeDuration(
+                totalFrames: sourceTotalFrames,
+                fps: sourceFPS,
+                fallback: normalizedCache.descriptor.duration
+            )
         )
     }
 
@@ -615,21 +691,21 @@ extension ContentViewModel {
     func beginNLEClipReorderPreviewSession(
         from snapshot: ClipReorderDocumentSnapshot? = nil
     ) {
+        let sessionSnapshot = snapshot ?? makeNLEClipReorderDocumentSnapshot()
         isNLEClipReorderPreviewSessionActive = true
-        nleClipReorderPreviewDocumentSnapshot = snapshot
+        nleClipReorderPreviewDocumentSnapshot = sessionSnapshot
         nleClipReorderDependentsAreSettled = true
         nleClipReorderLiveFrameMapIsActive = false
         nleClipReorderPendingSubtitles = nil
         nleClipReorderPendingSubtitlesArePreparedInTimelineOrder = false
         nleClipReorderPendingSubtitleSourceRevision = nil
         nleClipReorderSpeechRegionRequestID = UUID()
-        nleClipReorderPreviewLayoutPlan = snapshot.flatMap {
-            NLEClipReorderPreviewLayoutPlan(
-                clips: $0.timeline.nleTimelineClips,
-                timelineFPS: $0.timeline.nleTimelinePrimaryFPS
-            )
-        }
-        nleClipReorderSubtitlePreviewPlan = snapshot.flatMap { snapshot in
+        nleClipReorderPreviewLayoutPlan = NLEClipReorderPreviewLayoutPlan(
+            clips: sessionSnapshot.timeline.nleTimelineClips,
+            timelineFPS: sessionSnapshot.timeline.nleTimelinePrimaryFPS
+        )
+        nleClipReorderSubtitlePreviewPlan = {
+            let snapshot = sessionSnapshot
             let sourceSubtitles: [SubtitleSegment]
             switch snapshot.subtitleAuthority {
             case .visibleTimeline:
@@ -651,14 +727,17 @@ extension ContentViewModel {
                 speechTimelineAnalysis: transcriptStore.snapshot.analysis,
                 vadSpeechRanges: snapshot.timeline.waveformSpeechRanges
             )
-        }
-        nleClipReorderSpeechPreviewPlan = snapshot.flatMap {
-            NLEClipReorderSpeechPreviewPlan(
-                previousClips: $0.timeline.nleTimelineClips,
-                ranges: $0.timeline.waveformSpeechRanges,
-                fps: $0.timeline.nleTimelinePrimaryFPS
-            )
-        }
+        }()
+        nleClipReorderSpeechPreviewPlan = NLEClipReorderSpeechPreviewPlan(
+            previousClips: sessionSnapshot.timeline.nleTimelineClips,
+            ranges: sessionSnapshot.timeline.waveformSpeechRanges,
+            fps: sessionSnapshot.timeline.nleTimelinePrimaryFPS
+        )
+        publishNLEClipReorderLiveFrameMap(
+            phase: .changed,
+            from: sessionSnapshot,
+            to: sessionSnapshot.timeline.nleTimelineClips
+        )
         subtitleAutosaveTask?.cancel()
         subtitleAutosaveTask = nil
     }

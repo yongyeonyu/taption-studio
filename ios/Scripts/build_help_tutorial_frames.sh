@@ -60,7 +60,7 @@ while IFS= read -r language; do
       continue
     fi
     "$BUILDER" --clip "$clip" --slide-id "$step" --bundle "$bundle" \
-      --frames 12 --fps 12 --resource-dir "$RESOURCE_DIR"
+      --frames 12 --fps 12 --spread-across-clip --resource-dir "$RESOURCE_DIR"
     target="$RESOURCE_DIR/$bundle.bundle/Slides/$step"
     unique_count="$(shasum -a 256 "$target"/frame-*.jpg | awk '{print $1}' | sort -u | wc -l | tr -d ' ')"
     if [[ "$unique_count" -lt 2 ]]; then

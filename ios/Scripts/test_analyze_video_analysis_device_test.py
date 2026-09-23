@@ -572,6 +572,10 @@ class BoundaryGroundTruthGateTests(unittest.TestCase):
         runner = (SCRIPT.parent / "run_video_analysis_device_test.sh").read_text(
             encoding="utf-8"
         )
+        self.assertIn('export SCHEME="${SCHEME:-Taption Tests}"', runner)
+        self.assertIn(
+            'export BUNDLE_ID="${BUNDLE_ID:-com.taption.studio.tests}"', runner
+        )
         self.assertIn("TaptionCutAnalysisKit.lock.plist", runner)
         self.assertIn("plutil -extract ContractVersion", runner)
         self.assertIn("plutil -extract ContractTag", runner)

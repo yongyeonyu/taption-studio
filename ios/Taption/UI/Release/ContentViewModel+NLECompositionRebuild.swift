@@ -27,6 +27,7 @@ nonisolated struct NLEMultisourceDetachedBuildInput: @unchecked Sendable {
     let transitions: [NLEClipTransition]
     let transitionDetails: [NLEClipTransitionDetails]
     let runtimeAssets: [String: AVAsset]
+    let playbackRuntimeAssets: [String: AVAsset]?
     let runtimeSourceURLs: [String: URL]
     let seekPreviewAssetsByClipID: [String: AVAsset]
     let timelineFPS: Double
@@ -35,6 +36,52 @@ nonisolated struct NLEMultisourceDetachedBuildInput: @unchecked Sendable {
 }
 
 extension ContentViewModel {
+    private nonisolated static func nlePlaybackAsset(
+        previewAsset: AVAsset,
+        audioAsset: AVAsset
+    ) -> AVAsset? {
+        guard let previewVideoTrack = previewAsset.tracks(withMediaType: .video).first,
+              let playbackAudioTrack = audioAsset.tracks(withMediaType: .audio).first else {
+            return nil
+        }
+        let videoRange = previewVideoTrack.timeRange
+        let audioRange = playbackAudioTrack.timeRange
+        guard CMTimeCompare(videoRange.start, .zero) == 0,
+              CMTimeCompare(audioRange.start, .zero) == 0,
+              videoRange.duration.isNumeric,
+              audioRange.duration.isNumeric,
+              videoRange.duration > .zero,
+              audioRange.duration > .zero else {
+            return nil
+        }
+        let composition = AVMutableComposition()
+        guard let compositionVideoTrack = composition.addMutableTrack(
+            withMediaType: .video,
+            preferredTrackID: kCMPersistentTrackID_Invalid
+        ), let compositionAudioTrack = composition.addMutableTrack(
+            withMediaType: .audio,
+            preferredTrackID: kCMPersistentTrackID_Invalid
+        ) else {
+            return nil
+        }
+        do {
+            try compositionVideoTrack.insertTimeRange(
+                videoRange,
+                of: previewVideoTrack,
+                at: .zero
+            )
+            try compositionAudioTrack.insertTimeRange(
+                audioRange,
+                of: playbackAudioTrack,
+                at: .zero
+            )
+        } catch {
+            return nil
+        }
+        compositionVideoTrack.preferredTransform = previewVideoTrack.preferredTransform
+        return composition
+    }
+
     func scheduleNLEMultisourcePlayerRebuild(
         reason: String,
         focusFrame: Int? = nil,
@@ -237,12 +284,14 @@ extension ContentViewModel {
             pendingNLEMultisourcePlaybackGeneration = nil
             pendingNLEMultisourcePlaybackPreservesSelection = false
         }
-        var runtimeAssets = nleRuntimeAssetByClipID
+        let runtimeAssets = nleRuntimeAssetByClipID
+        var playbackRuntimeAssets: [String: AVAsset]?
         if audioEnhancementSessionOwner.featureCoordinator.state.isEnabled {
+            var enhancedRuntimeAssets = runtimeAssets
             var resolvedBySource: [URL: AVAsset] = [:]
             for clip in clips {
                 guard let sourceURL = clip.sourceURL, sourceURL.isFileURL else { continue }
-                let fallbackAsset = runtimeAssets[clip.id]
+                let fallbackAsset = enhancedRuntimeAssets[clip.id]
                 let resolvedAsset: AVAsset
                 if let cached = resolvedBySource[sourceURL.standardizedFileURL] {
                     resolvedAsset = cached
@@ -253,8 +302,9 @@ extension ContentViewModel {
                     )
                     resolvedBySource[sourceURL.standardizedFileURL] = resolvedAsset
                 }
-                runtimeAssets[clip.id] = resolvedAsset
+                enhancedRuntimeAssets[clip.id] = resolvedAsset
             }
+            playbackRuntimeAssets = enhancedRuntimeAssets
         }
         let runtimeSourceURLs = Dictionary(
             uniqueKeysWithValues: clips.compactMap { clip -> (String, URL)? in
@@ -351,6 +401,7 @@ extension ContentViewModel {
             transitions: playbackTransitions,
             transitionDetails: playbackTransitionDetails,
             runtimeAssets: runtimeAssets,
+            playbackRuntimeAssets: playbackRuntimeAssets,
             runtimeSourceURLs: runtimeSourceURLs,
             seekPreviewAssetsByClipID:
                 seekPreviewResolution.cachedAssetsByClipID,
@@ -387,7 +438,8 @@ extension ContentViewModel {
                         renderPlan: detachedBuildInput.renderPlan
                     )
                     let playbackProduct: NLEMultisourceCompositionBuildProduct?
-                    if detachedBuildInput.seekPreviewAssetsByClipID.isEmpty {
+                    if detachedBuildInput.seekPreviewAssetsByClipID.isEmpty,
+                       detachedBuildInput.playbackRuntimeAssets == nil {
                         playbackProduct = nil
                     } else {
                         playbackProduct = try await
@@ -399,10 +451,18 @@ extension ContentViewModel {
                                 assetForClip: { clip in
                                     if let previewAsset = detachedBuildInput
                                         .seekPreviewAssetsByClipID[clip.id] {
+                                        if let playbackAsset = detachedBuildInput
+                                            .playbackRuntimeAssets?[clip.id] {
+                                            return Self.nlePlaybackAsset(
+                                                previewAsset: previewAsset,
+                                                audioAsset: playbackAsset
+                                            ) ?? playbackAsset
+                                        }
                                         return previewAsset
                                     }
                                     if let asset = detachedBuildInput
-                                        .runtimeAssets[clip.id] {
+                                        .playbackRuntimeAssets?[clip.id]
+                                        ?? detachedBuildInput.runtimeAssets[clip.id] {
                                         return asset
                                     }
                                     guard let sourceURL = clip.sourceURL else {
@@ -492,9 +552,10 @@ extension ContentViewModel {
                     let playerApplyStartedAt = ProcessInfo.processInfo.systemUptime
                     let playbackAsset: AVAsset =
                         playbackComposition ?? composition
+                    let playbackUsesCache = !seekPreviewResolution.cachedAssetsByClipID.isEmpty
                     self.nleSeekOptimizedPreviewRuntimeState
-                        .playbackUsesCache = playbackComposition != nil
-                    if playbackComposition != nil {
+                        .playbackUsesCache = playbackUsesCache
+                    if playbackUsesCache {
                         self.logAutomation(
                             "nle_seek_preview_cache_hit",
                             fields: self.fieldsWithProjectOpenTrace([
@@ -694,7 +755,7 @@ extension ContentViewModel {
                                 completionDefersWaveformUntilPlayerReady
                             ),
                             "nle_seek_preview_playback_active": .bool(
-                                playbackComposition != nil
+                                playbackUsesCache
                             ),
                             "nle_seek_preview_eligible_source_count": .int(
                                 seekPreviewResolution.eligibleSourceCount

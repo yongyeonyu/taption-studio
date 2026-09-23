@@ -33,7 +33,9 @@ MIN_NLE_BOUNDARY_CROSSINGS="${MIN_NLE_BOUNDARY_CROSSINGS:-6}"
 FORCE_MAGNET_SNAPPING="${FORCE_MAGNET_SNAPPING:-1}"
 RETAINED_ENGINE_MIN_DISPLAY_FPS="${RETAINED_ENGINE_MIN_DISPLAY_FPS:-119}"
 RETAINED_ENGINE_CPU_P95_MAX="${RETAINED_ENGINE_CPU_P95_MAX:-80}"
-RETAINED_ENGINE_FRAME_TIME_P95_MAX_MS="${RETAINED_ENGINE_FRAME_TIME_P95_MAX_MS:-16.7}"
+# The logged frame interval is an AVPlayer time-observer callback interval,
+# not a display frame duration. An explicit caller may still inspect it.
+RETAINED_ENGINE_FRAME_TIME_P95_MAX_MS="${RETAINED_ENGINE_FRAME_TIME_P95_MAX_MS:-}"
 RETAINED_ENGINE_CPU_BASELINE_TOLERANCE_PERCENT="${RETAINED_ENGINE_CPU_BASELINE_TOLERANCE_PERCENT:-0}"
 RETAINED_ENGINE_BASELINE_GATE_PROFILE="${RETAINED_ENGINE_BASELINE_GATE_PROFILE:-legacy-c1xx-v1}"
 RETAINED_ENGINE_CANDIDATE_GATE_PROFILE="${RETAINED_ENGINE_CANDIDATE_GATE_PROFILE:-retained-engine-v1}"
@@ -83,6 +85,8 @@ build_command_env() {
   fi
   COMMAND_ENV=(
     "DEVICE_ID=$DEVICE_ID"
+    "SCHEME=Taption Tests"
+    "BUNDLE_ID=com.taption.studio.tests"
     "RUN_ID=$run_id"
     "TEST_PLAN=nle_playback"
     "MEDIA_PATH=$MEDIA_PATH"
@@ -108,11 +112,38 @@ build_perceived_analyzer_args() {
   local report_dir="$1"
   local gate_profile="$2"
   PERCEIVED_ANALYZER_ARGS=(
-    --log "$report_dir/automation-latest.jsonl"
+    --log "$report_dir/automation-current-session.jsonl"
     --gate-profile "$gate_profile"
-    --max-frame-time-p95-ms "$RETAINED_ENGINE_FRAME_TIME_P95_MAX_MS"
     --summary "$report_dir/retained-engine-playhead-analysis.json"
   )
+  if [[ -n "$RETAINED_ENGINE_FRAME_TIME_P95_MAX_MS" ]]; then
+    PERCEIVED_ANALYZER_ARGS+=(--max-frame-time-p95-ms "$RETAINED_ENGINE_FRAME_TIME_P95_MAX_MS")
+  fi
+}
+
+scope_automation_log_to_proof_session() {
+  local report_dir="$1"
+  local proof_log_filename="$2"
+  python3 - "$report_dir/$proof_log_filename" \
+    "$report_dir/automation-latest.jsonl" \
+    "$report_dir/automation-current-session.jsonl" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+proof_path, input_path, output_path = map(Path, sys.argv[1:])
+proof_records = [json.loads(line) for line in proof_path.open(encoding="utf-8") if line.strip()]
+sessions = {record.get("automation_session_id") for record in proof_records}
+sessions.discard(None)
+sessions.discard("")
+if len(sessions) != 1:
+    raise SystemExit(f"expected one proof session, found {sorted(sessions)}")
+session_id = sessions.pop()
+with input_path.open(encoding="utf-8") as source, output_path.open("w", encoding="utf-8") as output:
+    for line in source:
+        if line.strip() and json.loads(line).get("automation_session_id") == session_id:
+            output.write(line)
+PY
 }
 
 print_probe_command() {
@@ -138,6 +169,7 @@ run_probe() {
   local gate_profile="$5"
   build_command_env "$run_id" "$report_dir" "$render_spine" "$proof_log_filename"
   env "${COMMAND_ENV[@]}" "$ROOT_DIR/Scripts/run_beta_device_test.sh"
+  scope_automation_log_to_proof_session "$report_dir" "$proof_log_filename"
   build_perceived_analyzer_args "$report_dir" "$gate_profile"
   python3 "$ROOT_DIR/Scripts/analyze_nle_perceived_delay.py" "${PERCEIVED_ANALYZER_ARGS[@]}"
 }

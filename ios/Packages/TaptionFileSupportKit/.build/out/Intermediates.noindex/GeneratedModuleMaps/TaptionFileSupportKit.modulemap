@@ -1,4 +1,0 @@
-module TaptionFileSupportKit {
-header "TaptionFileSupportKit-Swift.h"
-export *
-}

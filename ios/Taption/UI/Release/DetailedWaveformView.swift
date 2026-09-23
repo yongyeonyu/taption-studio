@@ -56,6 +56,10 @@ final class TimelineClipEditWaveformUIView: UIView, SubtitleTimelineCommittedPre
     private var settings: EditorInterfaceSettings?
     private var frameInput: TimelineFrameInput?
     private var frameMap: TimelineClipEditFrameMap?
+    private var retainedWaveformCache: WaveformLowResolutionCache?
+    private var retainedWaveformSourceID: String?
+    private var retainedWaveformRevision: UInt64?
+    private var retainedWaveformSpeechRanges: [WaveformSpeechRange]?
     private var nodes: [String: Node] = [:]
     private var generation: UInt64 = 0
     private let columnCache = WaveformColumnRenderCache()
@@ -115,12 +119,38 @@ final class TimelineClipEditWaveformUIView: UIView, SubtitleTimelineCommittedPre
             for node in nodes.values { node.container.removeFromSuperlayer() }
             nodes.removeAll(keepingCapacity: true)
             frameMap = nil
+            retainedWaveformCache = nil
+            retainedWaveformSourceID = nil
+            retainedWaveformRevision = nil
+            retainedWaveformSpeechRanges = nil
             CATransaction.commit()
         } else if applied, let map = packet.clipEditFrameMap {
-            if frameMap == nil { applied = prepare(map) }
+            if frameMap == nil {
+                let previousCache = retainedWaveformCache
+                let previousSourceID = retainedWaveformSourceID
+                let previousRevision = retainedWaveformRevision
+                let previousSpeechRanges = retainedWaveformSpeechRanges
+                if let retainedWaveformCache = map.retainedWaveformCache {
+                    self.retainedWaveformCache = retainedWaveformCache
+                    retainedWaveformSourceID = map.sourceWaveformID
+                    retainedWaveformRevision = map.sourceWaveformRevision
+                    retainedWaveformSpeechRanges = map.retainedWaveformSpeechRanges
+                }
+                applied = prepare(map)
+                if !applied {
+                    retainedWaveformCache = previousCache
+                    retainedWaveformSourceID = previousSourceID
+                    retainedWaveformRevision = previousRevision
+                    retainedWaveformSpeechRanges = previousSpeechRanges
+                }
+            }
             if applied {
-                applied = map.sourceWaveformID == configuration?.cache.descriptor.sourceID
-                    && map.sourceWaveformRevision == configuration?.waveformRevision
+                let sourceID = retainedWaveformSourceID
+                    ?? configuration?.cache.descriptor.sourceID
+                let sourceRevision = retainedWaveformRevision
+                    ?? configuration?.waveformRevision
+                applied = map.sourceWaveformID == sourceID
+                    && map.sourceWaveformRevision == sourceRevision
                     && (frameMap == nil || frameMap?.sourceTotalFrames == map.sourceTotalFrames)
                     && map.spans.allSatisfy { nodes[$0.clipID]?.source == $0.source }
             }
@@ -136,29 +166,34 @@ final class TimelineClipEditWaveformUIView: UIView, SubtitleTimelineCommittedPre
     }
 
     private func prepare(_ map: TimelineClipEditFrameMap) -> Bool {
-        guard let configuration, let settings, let input = frameInput,
-              input.contentWidth.isFinite, input.contentWidth > 0,
+        guard let configuration, let settings, let input = frameInput else {
+            return false
+        }
+        let cache = retainedWaveformCache ?? configuration.cache
+        guard input.contentWidth.isFinite, input.contentWidth > 0,
               configuration.height.isFinite, configuration.height > 0,
-              !configuration.cache.isEmpty,
-              map.sourceWaveformID == configuration.cache.descriptor.sourceID,
-              map.sourceWaveformRevision == configuration.waveformRevision else { return false }
-        let fps = configuration.cache.descriptor.fps
+              !cache.isEmpty,
+              map.sourceWaveformID == (retainedWaveformSourceID
+                ?? cache.descriptor.sourceID),
+              map.sourceWaveformRevision == (retainedWaveformRevision
+                ?? configuration.waveformRevision) else { return false }
+        let fps = cache.descriptor.fps
         guard fps.isFinite, fps > 0,
-              FrameClockSync.frame(for: configuration.cache.descriptor.duration, fps: fps)
+              FrameClockSync.frame(for: cache.descriptor.duration, fps: fps)
                 == map.sourceTotalFrames else { return false }
         for span in map.spans {
             let width = CGFloat(span.source.count) / CGFloat(map.totalFrames) * input.contentWidth
             let sampleCount = min(
-                max(1, Int(ceil(Double(configuration.cache.descriptor.sourcePeakCount)
+                max(1, Int(ceil(Double(cache.descriptor.sourcePeakCount)
                     * Double(span.source.count) / Double(map.sourceTotalFrames)))),
                 DetailedWaveformLayout.highResolutionColumnCount(width: width,
                                                                  displayScale: configuration.displayScale)
             )
             let start = FrameClockSync.time(for: span.source.lowerBound, fps: fps)
             let end = FrameClockSync.time(for: span.source.upperBound, fps: fps)
-            let signature = WaveformColumnRenderSignature(cache: configuration.cache,
+            let signature = WaveformColumnRenderSignature(cache: cache,
                 width: sampleCount, visibleStart: start, visibleEnd: end, maxHeight: 14)
-            let columns = columnCache.columns(cache: configuration.cache, width: sampleCount,
+            let columns = columnCache.columns(cache: cache, width: sampleCount,
                 visibleStart: start, visibleEnd: end, maxHeight: 14, signature: signature)
             let rect = DetailedWaveformLayout.drawingRect(
                 in: CGRect(x: 0, y: 0, width: width, height: configuration.height))
@@ -168,8 +203,9 @@ final class TimelineClipEditWaveformUIView: UIView, SubtitleTimelineCommittedPre
             container.bounds = CGRect(x: 0, y: 0, width: width, height: configuration.height)
             let speech = CAShapeLayer()
             let speechPath = CGMutablePath()
-            for slice in WaveformSpeechOverlayLayout.slices(speechRanges: configuration.speechRanges,
-                                                            visibleStart: start, visibleEnd: end) {
+            for slice in WaveformSpeechOverlayLayout.slices(
+                speechRanges: retainedWaveformSpeechRanges ?? configuration.speechRanges,
+                    visibleStart: start, visibleEnd: end) {
                 speechPath.addRect(CGRect(x: rect.width * slice.leadingFraction,
                     y: rect.minY + 1, width: max(1, ceil(rect.width * slice.widthFraction)),
                     height: max(0, rect.height - 2)))

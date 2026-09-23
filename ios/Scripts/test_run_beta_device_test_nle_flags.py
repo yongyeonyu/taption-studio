@@ -259,6 +259,7 @@ class BetaDeviceTestNLEFlagsTests(unittest.TestCase):
 
     def test_explicit_subtitle_staging_copies_taption_ground_truth_sidecar(self) -> None:
         script = SCRIPT.read_text(encoding="utf-8")
+        self.assertIn('"TAPTION_XCUI_EDITOR_HOST":"1"', script)
         self.assertIn('"${SUBTITLE_PATH}.taption.json"', script)
         self.assertIn('"$STAGING_DIR/test/$SUBTITLE_FILENAME.taption.json"', script)
         self.assertIn(

@@ -60,6 +60,53 @@ struct ClipReorderDocumentSnapshot: Equatable {
     let subtitleAuthority: ClipReorderSubtitleAuthority
     let selectedSubtitleID: UUID?
     let playheadFrame: Int
+    /// The retained waveform producer is immutable for the lifetime of Clip
+    /// Edit. Keeping its identity and render revision in the entry snapshot
+    /// prevents a later background reload from changing the source frame
+    /// domain of an active permutation.
+    let waveformSourceID: String?
+    let waveformRevision: UInt64?
+    let waveformCache: WaveformLowResolutionCache?
+    let waveformSourceTotalFrames: Int?
+
+    init(
+        documentIdentity: ClipReorderDocumentIdentity,
+        timeline: NLETimelineEditSnapshot,
+        subtitles: [SubtitleSegment],
+        subtitleSourceRevision: Int,
+        subtitleAuthority: ClipReorderSubtitleAuthority,
+        selectedSubtitleID: UUID?,
+        playheadFrame: Int,
+        waveformSourceID: String? = nil,
+        waveformRevision: UInt64? = nil,
+        waveformCache: WaveformLowResolutionCache? = nil,
+        waveformSourceTotalFrames: Int? = nil
+    ) {
+        self.documentIdentity = documentIdentity
+        self.timeline = timeline
+        self.subtitles = subtitles
+        self.subtitleSourceRevision = subtitleSourceRevision
+        self.subtitleAuthority = subtitleAuthority
+        self.selectedSubtitleID = selectedSubtitleID
+        self.playheadFrame = playheadFrame
+        self.waveformSourceID = waveformSourceID
+        self.waveformRevision = waveformRevision
+        self.waveformCache = waveformCache
+        self.waveformSourceTotalFrames = waveformSourceTotalFrames
+    }
+
+    static func == (lhs: ClipReorderDocumentSnapshot, rhs: ClipReorderDocumentSnapshot) -> Bool {
+        lhs.documentIdentity == rhs.documentIdentity
+            && lhs.timeline == rhs.timeline
+            && lhs.subtitles == rhs.subtitles
+            && lhs.subtitleSourceRevision == rhs.subtitleSourceRevision
+            && lhs.subtitleAuthority == rhs.subtitleAuthority
+            && lhs.selectedSubtitleID == rhs.selectedSubtitleID
+            && lhs.playheadFrame == rhs.playheadFrame
+            && lhs.waveformSourceID == rhs.waveformSourceID
+            && lhs.waveformRevision == rhs.waveformRevision
+            && lhs.waveformSourceTotalFrames == rhs.waveformSourceTotalFrames
+    }
 }
 
 struct ClipReorderThumbnailDescriptor: Identifiable, Equatable, Sendable {

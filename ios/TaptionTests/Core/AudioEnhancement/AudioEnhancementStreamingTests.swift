@@ -3,6 +3,81 @@ import XCTest
 @testable import Taption
 
 final class AudioEnhancementStreamingTests: XCTestCase {
+    func testPhasePostprocessorKeepsSilenceAndBoundsStreamingIO() throws {
+        let frameCount = 102_457
+        let channelCount = 2
+        let silence = [Int16](repeating: 0, count: frameCount * channelCount)
+        var output = [Int16](repeating: 1, count: silence.count)
+        var largestRead = 0
+        var largestWrite = 0
+        let progressUpdates = AudioEnhancementProgressCounter()
+
+        try WebRTCPhasePreservingPostprocessor.processFrames(
+            sampleRate: 48_000,
+            channelCount: channelCount,
+            frameCount: frameCount,
+            wetMix: 0.7,
+            speechGain: 1,
+            run: AudioEnhancementRunCoordinator().begin(),
+            readDryChannel: { range, channel in
+                largestRead = max(largestRead, range.count)
+                return range.map { silence[$0 * channelCount + channel] }
+            },
+            readWetChannel: { range, channel in
+                largestRead = max(largestRead, range.count)
+                return range.map { silence[$0 * channelCount + channel] }
+            },
+            writeChannel: { start, channel, samples in
+                largestWrite = max(largestWrite, samples.count)
+                for (offset, sample) in samples.enumerated() {
+                    output[(start + offset) * channelCount + channel] = sample
+                }
+            },
+            onProgress: { _ in progressUpdates.increment() }
+        )
+
+        XCTAssertEqual(output, silence)
+        XCTAssertLessThanOrEqual(largestRead, WebRTCPhasePreservingPostprocessor.fftSize)
+        XCTAssertLessThanOrEqual(largestWrite, WebRTCPhasePreservingPostprocessor.hopSize)
+        XCTAssertLessThanOrEqual(progressUpdates.value, channelCount * 105 + 1)
+    }
+
+    func testNativeWebRTCLatencyProbe() throws {
+        for rate in [16_000, 32_000, 48_000] {
+            let count = rate / 2
+            var samples = [Int16](repeating: 0, count: count)
+            let impulse = rate / 10
+            samples[impulse] = 20_000
+            let output = try WebRTCAPMNoiseSuppressor.process(samples, sampleRate: rate, level: .moderate)
+            let peak = try XCTUnwrap(output.indices.max { abs(Int(output[$0])) < abs(Int(output[$1])) })
+            print("NSF922V001 native_latency rate=\(rate) impulse_delay=\(peak - impulse) peak=\(output[peak])")
+            XCTAssertEqual(output.count, count)
+            XCTAssertEqual(peak - impulse, WebRTCAudioEnhancementEngine.latencySamples(at: rate))
+        }
+    }
+
+    func testWebRTCCompensatesLatencyAndFlushesLastImpulse() throws {
+        for rate in [16_000, 32_000, 48_000] {
+            let count = rate / 2 + 17
+            for impulse in [rate / 10, count - 1] {
+                var samples = [Int16](repeating: 0, count: count)
+                samples[impulse] = 20_000
+                let result = try WebRTCAudioEnhancementEngine().process(
+                    .init(sampleRate: rate, channelCount: 1, interleavedSamples: samples),
+                    settings: .init(engine: .webRTCAudioProcessing,
+                                    noiseReductionLevel: 10, speechEnhancementLevel: 1),
+                    run: AudioEnhancementRunCoordinator().begin())
+                let peak = try XCTUnwrap(result.samples.indices.max {
+                    abs(Int(result.samples[$0])) < abs(Int(result.samples[$1]))
+                })
+                XCTAssertEqual(peak, impulse, "rate=\(rate), impulse=\(impulse)")
+                XCTAssertGreaterThan(abs(Int(result.samples[peak])), 100)
+                XCTAssertEqual(result.samples.count, count)
+                XCTAssertEqual(result.algorithmicDelayFrames, 0)
+            }
+        }
+    }
+
     func testDiskStagesMatchPCMForShortOddAndStereoFrames() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -109,5 +184,22 @@ final class AudioEnhancementStreamingTests: XCTestCase {
         try writer.append(samples)
         writer.close()
         try body(root, input, samples)
+    }
+}
+
+private final class AudioEnhancementProgressCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+
+    func increment() {
+        lock.lock()
+        count += 1
+        lock.unlock()
+    }
+
+    var value: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return count
     }
 }

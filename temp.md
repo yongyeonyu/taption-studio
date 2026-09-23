@@ -6,39 +6,30 @@
 
 ---
 
-## 0. 병렬 세션 조정
-
-세션 간 소유권·블로커는 **`handoff.md`** 가 소유합니다. 이 워크트리는 여러 세션이 공유하므로:
-
-- 편집 전 `git status --short --branch`로 타 세션의 동시 편집을 확인한다.
-- **자기 소유 경로만 편집**하고, 소유 경로는 `handoff.md` §2에 신고한다.
-- 커밋·스테이징은 소유자별로 분리한다(`git add -A` 금지).
-- **커밋 전 `git branch --show-current`로 브랜치를 확인한다.** 공유 워크트리에서는 다른 세션이
-  브랜치를 바꿔둔 채일 수 있고, 그러면 내 커밋이 남의 토픽 브랜치로 들어간다(2026-09-17 실제 발생).
-
-### 빌드가 남의 미완성 파일 때문에 막힐 때
-
-소스를 건드리지 않고 **빌드 그래프에서만** 제외한다:
-
-```bash
-EXCLUDED_SOURCE_FILE_NAMES='BrokenFileA.swift BrokenFileB.swift'
-```
-
-- 파일명 기준이라 고유하면 안전하다. 커밋 전에는 반드시 제외를 풀고 한 번 더 빌드한다.
-- **`-skip-testing:<Target>`은 우회가 되지 않는다.** 실행만 거르고 그 타깃은 여전히 빌드된다
-  (`Taption.xcscheme` TestAction에 `TaptionTests`+`TaptionUITests`가 둘 다 `skipped="NO"`).
-- 소유자에게는 **정확한 `path:line:col` + 기전 + 최소 처방**을 `handoff.md`로 넘긴다. 모호한 보고는 멈춘다.
-
----
-
 ## 1. 미완료 구현 큐
+
+### `ALL922P002` — 승인된 전체 실행·Clear Voice 검증·배포
+
+- **승인**: temp.md의 잔여 구현 및 시뮬레이터/Device Hub 자동 검증, Clear Voice 최소 개선, 한·영 현재 blue 테마 도움말, main 커밋·푸시·TestFlight Internal 배포와 설치 확인.
+- **현재 상태**: 필터 단계·품질, 결합 406출력, Photos 42출력, 원본 오디오 export, 한·영 blue 도움말 28/28은 완료했다. 후보 `00.02.37 (241)`의 배포·설치와 아래 물리·청취 게이트는 별도 진행한다.
+- **실행 순서**: 필터 정합성·실제 처리 → 내보내기·타임라인/복구 → 도움말 → 집중 회귀·후보 고정·기기 자동 검증 → 푸시·Internal readback.
+- **허용 경로**: 각 기존 요청의 CODEMAP 소유자와 집중 테스트; Clear Voice의 TaptionClearVoiceSpectralGate·AudioEnhancementEngine·MediaEvidenceTests·분석 스크립트, 원본 오디오 계약의 ContentViewModel+ExportThirdParty·NLECompositionRebuild 및 관련 export 테스트. 문서/버전/현지화는 해당 변경에 한정한다. 다른 언어·테마, 직접 청취·수동 관찰은 미완료로 남긴다.
+- **배포 기준**: 대표님은 2026-09-22에 품질 미달을 허용한 즉시 배포 대신 추가 비교 실험·개선 후 배포를 선택했다. 확인된 배포 차단 결함 해결 후 진행한다. 기준 미달을 임의 통과시키거나 보호 규칙을 우회하지 않는다.
+
+### `NSF922V001` — 음성 필터 메뉴·효과 비교 검증
+
+- **요청·승인**: 한국어/영어 20초 × 팬/저주파/키보드 × SNR +10/0dB 영상과 깨끗한 대조군을 만들고 시뮬레이터→iPad Photos/Files 경로에서 검증·문제 수정한다.
+- **원인 분석**: 이전 PCM 일치 증거는 음질 향상을 입증하지 않는다. 기준 음성과 독립 비교하고 실제 메뉴 실행과 출력 provenance를 연결해야 한다.
+- **남은 실행**: 406출력·Photos 42출력 수치와 시뮬레이터 Photos/Files 12/12 메뉴 실행, 원본 export 경로는 완료했다. iPad 실제 화면의 취소·재열기·재생 및 동등 음량 청취를 별도 검증한다.
+- **허용 소유자**: `ios/Scripts/{build,analyze}_noise_speech_validation.py`, AudioEnhancementMediaEvidenceTests·PlaybackRouteTests·StreamingTests·EngineTests, ProjectOpenVideoLoadUITests·TaptionUITests의 필터 메뉴 테스트, ContentViewModel의 burnedSubtitleVideoExportSource, AudioEnhancementEngine·AudioEnhancementPCMFile의 WebRTC 처리, 실기기 후보 버전 4개 소유자, 이 큐와 test.md. 산출물은 `ios/Reports/NSF922V001/`와 `ios/Reports/ALL922P002/`. 배포 승인은 상위 `ALL922P002` 범위를 따른다.
+- **완료 기준**: 기본 강도 5 지속 잡음 ≥3dB 감쇠·SI-SDR 악화 ≤1dB 잠정 기준. 청취와 실기기/장시간 크래시는 별도 판정.
 
 ### `PAD927A007` — iPad TestFlight 다운로드·실행
 
 - **요청**: Internal 배포된 새 빌드를 iPad에 다운로드하고 버전·출처·실행을 확인한다.
 - **원인 분석**: 개발자 직접 설치는 TestFlight 클라이언트 설치 증거가 아니며 동일 bundle id 교체 시 로컬 앱 데이터 경계가 있다.
 - **해결방안**: TestFlight 클라이언트에서 대상 빌드를 설치하고 기기 readback·실행을 별도 증거로 남긴다. 데이터 삭제가 필요한 앱 제거 단계는 수행하지 않는다.
-- **현재 상태**: `00.02.35 (239)`는 `VALID`/`Internal`이고 iPad TestFlight 상세 화면에 `설치`가 표시된다. 다른 앱인 Taption Plan의 위치 권한 창이 설치 버튼을 덮고 있어 대표님이 해당 권한을 선택한 뒤 TestFlight 설치·실행 readback을 마쳐야 한다.
+- **현재 상태**: 후보 `00.02.37 (241)`의 TestFlight 출처 설치·실행 readback이 필요하다. iPad의 TestFlight 화면에는 다른 앱의 위치 권한 창이 설치 버튼을 덮었던 이력이 있다.
 
 ### `VAD922U240` — 음성 필터 실행 시점·WebRTC APM 설정 단일화
 
@@ -53,19 +44,19 @@ EXCLUDED_SOURCE_FILE_NAMES='BrokenFileA.swift BrokenFileB.swift'
 - **요청**: Device Hub에 연결된 iPad에서 현재 음성 필터 수정본을 설치·실행해 실제 Photos 프로젝트의 완료·재적용·재열기·재생 연속성을 확인하고, 편집 입력의 240 Hz 동기 작업 예산(`4.167 ms`) 초과 경로를 실측한다.
 - **원인 가설**: 음성 필터의 이전 종료는 장시간 파생 오디오 저장 중 메모리 누적이 원인이었고, 240 Hz 초과는 입력 콜백 안의 전체 문서 재계산·정렬·발행 또는 표시 tick의 중복 작업에서 발생할 수 있다. 두 표면은 동일 원인으로 간주하지 않고 각각 측정한다.
 - **해결방안**: 현재 dirty source를 정확히 기록한 Debug 후보를 Xcode 27 호환 스크립트로 빌드·설치하고, 대표 미디어로 필터 런타임과 편집 성능 runner를 실행한다. 예산 초과가 재현되면 측정된 owner 경로만 최소 수정하고 같은 selector·기기에서 전후 결과를 비교한다.
-- **현재 상태**: 후보 239 설치·readback과 성능 재측정은 완료했다. D3 스케일별 동기 입력 p95 초과는 `2/44 → 0/44`, H1/H2 p95는 `1.39 ms`다. 120 Hz 표시 세대와 실제 Photos 음성 필터 UI 확인은 OPEN이다.
+- **현재 상태**: 후보 240의 iPad는 120 Hz 표시·30 fps 재생 관찰·드롭 0건이다. 일반 재생 현재 세션 CPU p95는 `64.2%`이며 편집 선택 유지 측정의 `129.2%`와 구분한다. D3 동기 입력 p95 초과는 `2/44 → 0/44`, H1/H2 p95는 `1.39 ms`다. 실제 Photos 필터 UI와 240 Hz 표시 실기기 게이트는 OPEN이다.
 - **완료 기준**: 설치 identity, 필터 완료/재적용/재열기/재생 관찰, 240 Hz p50·p95·max·횟수·stall·thermal 증거, 수정 시 집중 테스트와 동일 기기 재측정을 각각 남긴다.
 
 ### `VAD921D001` · `VAD921C001` — 실제 크래시 프로젝트의 실기기 최종 확인
 
-- **남은 실행**: iPad 연결 복구 후 소스 동결·새 후보 버전 → 설치 → 실제 1,250.315733초 Photos 프로젝트에서 필터 On→완료→Off/재적용·재열기와 재생 연속성, peak footprint를 확인한다. OS 종료 보고서가 없어 237의 Jetsam은 아직 가설이다.
+- **남은 실행**: 합성 1,250초 Photos 입력의 필터 완료와 메모리 측정은 통과했다. 대표님 원본 Photos 프로젝트는 기기에 없어 동일 입력의 On→완료→Off/재적용·재열기·재생 연속성을 아직 확인할 수 없다. OS 종료 보고서가 없어 237의 Jetsam은 여전히 가설이다.
 - **검증 경계**: 시뮬레이터 합성 영상 결과를 대표님 실제 프로젝트의 크래시 해결 증거로 대체하지 않는다. 완료한 구현·시뮬레이터 검사 소유자는 `ios/Reports/VAD921D001/simulator-validation/report.md`다.
 - **범위 유지**: main의 기존 변경을 보존한다. 별도 요청 없이 임시 브랜치·커밋·푸시·배포를 하지 않는다.
 
 ### `BGR920A001` — 자막 번인 백그라운드 렌더링·중단 복구 (구현 완료, 검증 미완료)
 
 - **후보 236 확인**: iPad 집중 회귀 31/31 통과, MOV 연속 3회 재실행도 3/3 통과해 이전 fixture `AVFoundationErrorDomain -11819` 간헐 오류는 현재 후보에서 재현되지 않았다.
-- **남은 검증**: WebM/AV1 첫 `[0,300)` 렌더의 0 진척 정지를 재현·분류한다. 제품 서명으로 iPad/iPhone 백그라운드 GPU·잠금·사용자 일시정지·시스템 만료·강제종료/재실행·미지원 GPU와 다중 창 프로젝트 잠금을 확인한다. 재개된 MP4/MOV/WebM, 폰트·아바타 스타일, Photos 저장·중복 방지·재생도 확인한다.
+- **남은 검증**: WebM/Opus 0 진척 원인을 timecode scale로 좁혀 수정했고 iPad checkpoint·resume·assembly 2/2가 통과했다. 제품 서명으로 iPad/iPhone 백그라운드 GPU·잠금·시스템 만료·강제종료/재실행·미지원 GPU와 다중 창 프로젝트 잠금을 확인한다. 폰트·아바타 스타일, Photos 저장·중복 방지·재생도 확인한다.
 - **상태 근거**: 후보 236 결과는 `ios/Reports/ALL921A001-bgr-avs-236-ipad.xcresult`, `ios/Reports/ALL921A001-mov-reliability-236-ipad.xcresult`에 있고, 기존 상세 결과는 `test.md`와 `ios/Reports/REL920D001/`, `ios/Reports/BGR920A001/`에 있다. 제품 provisioning의 Background GPU entitlement 미포함은 열린 제약이며 임시 XCTest entitlement로는 닫히지 않는다.
 
 ### `AVS920D001` — 자막 번인 A/V 콘텐츠 싱크 규명·개선 (검증 미완료)
@@ -73,24 +64,6 @@ EXCLUDED_SOURCE_FILE_NAMES='BrokenFileA.swift BrokenFileB.swift'
 - **남은 검증**: 44.1kHz 입력에서 보고된 video Reader 타임아웃이 후보 233 이후에도 재현되는지 분류한다. 실제 `[42107,43237)` 삭제 프로젝트를 새 후보로 전체 출력하고 시작·702.485초 연결부·종료 직전의 음성 파형과 영상 내용을 Photos, Files, QuickTime 및 가능한 독립 재생기에서 대조한다. 저장된 자막 스타일도 iPad 미리보기 기준 폭과 시각 비교한다.
 - **현재 해석**: 콘텐츠 분석은 near-unit spectral 처리에서 약 978ppm 누적 음성 지연을 재현했고 varispeed 경로에서는 기존 XCTest 오차 기준 안으로 줄었다. 디코더 내부 원인은 확정되지 않았으며 PTS·duration 일치만으로 콘텐츠 싱크 완료를 판정하지 않는다.
 - **상태 근거**: 후보 236 AVS selector 5/5 통과는 `ios/Reports/ALL921A001-bgr-avs-236-ipad.xcresult`에 있고, 이전 44.1kHz timeout은 `test.md` 및 `ios/Reports/AVS920D001/`, `ios/Reports/REL920D001/`에 있다.
-
-### `HLP917S003` — 도움말 12프레임 실제 UI 애니메이션 (영어 15/28 생산)
-
-- **구현 완료(`5e7b66572` + `6fd1fc6f8` + `2af61f24c`)**: `HelpRecordedEditorPlaybackPolicy`를
-  슬라이드 제네릭·프레임 수 무관으로 재작성(`bundleURL`/`availableFrameCount`/`frame(at:frameCount:)`/
-  `clampedFrame(_:frameCount:)`/`matches`). `HelpRecordedEditorReplayView`의 위치 dot·드래그·슬라이더·
-  Home/End·틱 루프·`seek`을 프레임 수 인식형으로 교체(하드코딩 119/120 제거).
-  `HelpTopicDetailView` 재생 게이트를 `Self.helpRecordedEditorDirectory(...)`로 범용화.
-- **2026-09-22 완료**: `build_help_tutorial_frames.sh`가 28단계 registry를 읽어 검수 MP4를
-  영어·한국어 blue 번들의 `Slides/<stepID>/frame-000…011.jpg`로 변환하고 정적/중복 프레임을
-  거부한다. 튜토리얼 페이지는 해당 프레임이 있으면 12fps 실UI 재생을 우선하고 없으면 기존
-  드로잉/번역 폴백을 유지한다. 기존 검수 영어 클립 15개를 180장으로 생산했다.
-- **남은 구현**: 검수 캡처 원본이 없는 영어 13단계와 한국어 28단계의 실제 UI 클립을 캡처한 뒤
-  같은 스크립트로 생산한다. 영어 화면을 한국어 번들에 복제하지 않는다. white-mode/비-blue 및
-  영어·한국어 외 언어는 승인된 드로잉/번역 폴백을 유지한다.
-- **검증**: 도움말·편집·자원 집중군 769/769 통과. 15개 영어 시퀀스가 각 12장이고 최소 2개
-  고유 프레임을 갖는지 번들에서 검증했다(`ios/Reports/PLN922A001/focused-r3-20260922-131226.xcresult`).
-- 실기기·언어·테마 일치 검증은 `test.md`.
 
 ### `HLP908G003` — 도움말: 영어·한국어 외 언어, blue/non-white 외 테마, 동작별 실제 UI 기록
 
@@ -124,12 +97,11 @@ producer·새 자막 편집 매핑과 destination frame-map 발행은 구현 및
 (`ios/Reports/TMP908P001-reorder-r3.xcresult`, `-coordinator-r4.xcresult`, `-content-r5.xcresult`).
 **남은 범위(미완료)**:
 
-- 전체 retained waveform/audio producer 연결 — 세션 진입 시 canonical 파형 revision·FPS·peak grid·VAD·
-  source ID 고정, 실제 producer의 revision 공급, display-tick 예약 및 lift-only canonical 재구성 제거,
-  행 탭·선택·플레이어 탐색의 동일 session topology 연결, 취소 즉시 원본 복원 / 확인 handoff,
-  독립 오디오 source별 permutation 검증.
-- **Mac 별도 복구본**: 실제 복구본 생성과 writer round-trip 미완료.
-  소유자 `ios/TaptionTests/Core/Project/TaptionFCPXMLProjectWriterTests.swift`.
+- retained waveform/audio producer 잔여 — display-tick 예약 및 lift-only canonical 재구성 제거,
+  행 탭·선택·플레이어 탐색의 동일 session topology와 확인 handoff를 실제 화면에서 확인한다.
+  진입 cache/revision/source ID 고정·취소 복원·독립 오디오 permutation 집중 테스트는 r4에서 통과했다.
+- **Mac 별도 복구본**: 복제 assets를 포함한 writer round-trip/복원 테스트는 integration-r2에서 통과했다.
+  실제 Mac 앱에서 복구본을 여는 검증은 남아 있다. 소유자 `ios/TaptionTests/Core/Project/TaptionFCPXMLProjectWriterTests.swift`.
 - 도움말 변형, kernel 양보·thermal, 실기기 검증.
 - 미확인 항목은 완료로 처리하지 않는다.
 
@@ -172,10 +144,6 @@ revision 원자적 고정을 완료했다. 이 두 항목은 769개 집중군 �
 - **UI 문자열**: 해당 `Language/screens/*.json`과 로컬라이제이션 생성 결과.
 - **문서**: `temp.md`, `test.md`, `handoff.md`, `docs/project_reference/CODEMAP.md`,
   `docs/project_reference/FEATURE_BOUNDARIES.md`.
-- **현재 문서 기준(2026-09-19):** 튜토리얼 미디어(`HelpTutorialClips.bundle`,
-  `Assets.xcassets/HelpTutorial*`)는 **대표님 요청으로 삭제된 상태**다(커밋 `02e48c3aa`,
-  이로써 크래시 A도 소멸). 남은 도움말 리소스는 `HelpNatureBlue.bundle` /
-  `HelpNatureBlueKO.bundle`뿐이며 루트 `frame-000…119.jpg` 240장만 있고 `Slides/`는 없다.
 
 ### 완료 게이트
 

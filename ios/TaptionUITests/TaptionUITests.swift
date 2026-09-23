@@ -8045,7 +8045,7 @@ final class TaptionUITests: XCTestCase {
     }
 
     @MainActor
-    func testHelpButtonOpensHelpScreen() throws {
+    func testHelpButtonOpensTutorial() throws {
         let app = launchAppWithLocalFixture()
 
         let helpButton = app.descendants(matching: .any)["button.help"]
@@ -8053,14 +8053,22 @@ final class TaptionUITests: XCTestCase {
         openHelpScreen(in: app)
 
         XCTAssertFalse(app.buttons["button.help.section.mainMenu"].exists,
-                       "Main Help must preserve the reference list, not touch-guide tabs")
-        XCTAssertTrue(app.descendants(matching: .any)["panel.help.topic_list"].waitForExistence(timeout: 5), "Missing Help topic list")
-        XCTAssertTrue(app.descendants(matching: .any)["panel.help.topic_detail"].waitForExistence(timeout: 5), "Missing Help topic detail")
-        XCTAssertTrue(app.staticTexts["Feature guide for the mobile subtitle editor."].waitForExistence(timeout: 5), "Missing Help subtitle")
+                       "Main Help must use the ordered tutorial, not legacy guide tabs")
         XCTAssertTrue(
-            app.descendants(matching: .any)["1. Get Started: Open and Play"].waitForExistence(timeout: 5),
-            "Missing Get Started help topic"
+            app.descendants(matching: .any)["panel.help.tutorial_step_list"].waitForExistence(timeout: 5),
+            "Missing Help tutorial step list"
         )
+        XCTAssertTrue(
+            app.buttons["button.help.tutorial_step.help-tutorial-01-welcome"].waitForExistence(timeout: 5),
+            "Missing first Help tutorial step"
+        )
+        XCTAssertTrue(
+            app.descendants(matching: .any)["panel.help.tutorial_step.help-tutorial-01-welcome"]
+                .waitForExistence(timeout: 5),
+            "Missing first Help tutorial page"
+        )
+        XCTAssertTrue(app.staticTexts["Feature guide for the mobile subtitle editor."].waitForExistence(timeout: 5), "Missing Help subtitle")
+        XCTAssertTrue(app.staticTexts["1 / 28"].waitForExistence(timeout: 5), "Missing Help tutorial progress")
         let versionButton = app.buttons["label.help.version"]
         XCTAssertTrue(versionButton.waitForExistence(timeout: 5), "Missing Help version button")
         XCTAssertTrue(versionButton.isHittable, "Help version button is not reachable")
@@ -8116,39 +8124,45 @@ final class TaptionUITests: XCTestCase {
     }
 
     @MainActor
-    func testHelpTopicSelectionChangesDetailContent() throws {
+    func testHelpTutorialStepSelectionChangesContent() throws {
         let app = launchAppWithLocalFixture()
 
         openHelpScreen(in: app)
 
-        let subtitleTopic = app.buttons["button.help.topic.help-subtitle-editing"]
-        XCTAssertTrue(subtitleTopic.waitForExistence(timeout: 5), "Missing Subtitle Editing Help topic button")
-        subtitleTopic.tap()
+        let stepList = app.descendants(matching: .any)["panel.help.tutorial_step_list"].firstMatch
+        XCTAssertTrue(stepList.waitForExistence(timeout: 5), "Missing Help tutorial step list")
+        let subtitleStep = app.buttons["button.help.tutorial_step.help-tutorial-14-select-and-edit"]
+        XCTAssertTrue(subtitleStep.waitForExistence(timeout: 5), "Missing subtitle editing tutorial step")
+        for _ in 0..<12 where !subtitleStep.isHittable { stepList.swipeUp() }
+        XCTAssertTrue(subtitleStep.isHittable, "Subtitle editing tutorial step did not scroll into view")
+        subtitleStep.tap()
 
         XCTAssertTrue(
-            app.descendants(matching: .any)["help.slide.help-subtitle-editing-slide-1"].waitForExistence(timeout: 5),
-            "Subtitle Editing Help topic did not become visible"
+            app.descendants(matching: .any)["panel.help.tutorial_step.help-tutorial-14-select-and-edit"]
+                .waitForExistence(timeout: 5),
+            "Subtitle editing tutorial page did not become visible"
         )
-        assertHelpTextContains(app, "Subtitle colors show state")
-        assertHelpTextContains(app, "Drag the arrow handles")
-        assertHelpTextContains(app, "The green bean starts at the playhead center")
-        assertHelpTextContains(app, "Shift+Enter inserts a line break")
-        assertHelpTextContains(app, "Edit mode ends only when")
+        assertHelpTextContains(app, "Tap a segment to select it")
+        assertHelpTextContains(app, "Double-tap the text")
+        assertHelpTextContains(app, "silence row shows a red plus")
 
-        let timelineTopic = app.buttons["button.help.topic.help-timeline-navigation"]
-        XCTAssertTrue(timelineTopic.waitForExistence(timeout: 5), "Missing Timeline Navigation Help topic button")
-        timelineTopic.tap()
+        let gestureStep = app.buttons["button.help.tutorial_step.help-tutorial-19-trackpad-gestures"]
+        XCTAssertTrue(gestureStep.waitForExistence(timeout: 5), "Missing trackpad gesture tutorial step")
+        for _ in 0..<12 where !gestureStep.isHittable { stepList.swipeUp() }
+        XCTAssertTrue(gestureStep.isHittable, "Trackpad gesture tutorial step did not scroll into view")
+        gestureStep.tap()
 
         XCTAssertTrue(
-            app.descendants(matching: .any)["help.slide.help-timeline-navigation-slide-1"].waitForExistence(timeout: 5),
-            "Timeline Navigation Help topic did not become visible"
+            app.descendants(matching: .any)["panel.help.tutorial_step.help-tutorial-19-trackpad-gestures"]
+                .waitForExistence(timeout: 5),
+            "Trackpad gesture tutorial page did not become visible"
         )
-        assertHelpTextContains(app, "Pinch or spread two fingers")
-        assertHelpTextContains(app, "Press and hold the touch widget")
+        assertHelpTextContains(app, "One finger dragged horizontally")
+        assertHelpTextContains(app, "Two fingers pinched on the widget")
     }
 
     @MainActor
-    func testCompactHelpScreenUsesHorizontalTopicStrip() throws {
+    func testCompactHelpScreenUsesTutorialStepStrip() throws {
         XCUIDevice.shared.orientation = .portrait
         let app = launchAppWithLocalFixture(
             forceHelpScreen: true,
@@ -8156,19 +8170,25 @@ final class TaptionUITests: XCTestCase {
         )
 
         XCTAssertTrue(app.descendants(matching: .any)["screen.help"].waitForExistence(timeout: 5), "Missing compact Help screen")
-        XCTAssertTrue(app.descendants(matching: .any)["panel.help.topic_list"].waitForExistence(timeout: 5), "Missing compact Help topic strip")
-        XCTAssertTrue(app.buttons["button.help.topic.help-getting-started"].waitForExistence(timeout: 5), "Missing compact Get Started topic")
-        XCTAssertTrue(app.buttons["button.help.topic.help-timeline-navigation"].waitForExistence(timeout: 5), "Missing compact Timeline Navigation topic")
-        XCTAssertFalse(app.staticTexts["Topics"].exists, "Compact Help should use a horizontal topic strip without the sidebar heading")
+        XCTAssertTrue(
+            app.descendants(matching: .any)["panel.help.tutorial_step_list"].waitForExistence(timeout: 5),
+            "Missing compact Help tutorial strip"
+        )
+        XCTAssertTrue(
+            app.buttons["button.help.tutorial_step.help-tutorial-01-welcome"].waitForExistence(timeout: 5),
+            "Missing compact first tutorial step"
+        )
+        XCTAssertTrue(app.staticTexts["1 / 28"].waitForExistence(timeout: 5), "Missing compact tutorial progress")
 
-        let gettingStartedTopic = app.buttons["button.help.topic.help-getting-started"]
-        gettingStartedTopic.tap()
-        let gettingStartedSlide = app.descendants(matching: .any)["help.slide.help-getting-started-slide-1"]
-        if !gettingStartedSlide.waitForExistence(timeout: 1) {
-            gettingStartedTopic.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        }
-        XCTAssertTrue(gettingStartedSlide.waitForExistence(timeout: 5), "Get Started Help topic did not become visible")
-        assertHelpTextContains(app, "same name")
+        let next = app.buttons["button.help.tutorial.next"]
+        XCTAssertTrue(next.waitForExistence(timeout: 5) && next.isHittable, "Missing compact tutorial Next button")
+        next.tap()
+        XCTAssertTrue(
+            app.descendants(matching: .any)["panel.help.tutorial_step.help-tutorial-02-open-media"]
+                .waitForExistence(timeout: 5),
+            "Compact tutorial did not advance to the second step"
+        )
+        XCTAssertTrue(app.staticTexts["2 / 28"].waitForExistence(timeout: 5), "Compact tutorial progress did not advance")
     }
 
     @MainActor
@@ -9695,11 +9715,16 @@ final class TaptionUITests: XCTestCase {
         XCTAssertTrue(popup.waitForExistence(timeout: 30))
         let scroll = popup.scrollViews.firstMatch
         XCTAssertTrue(scroll.exists)
+        func scrollSettingsUp() {
+            scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.85))
+                .press(forDuration: 0.1, thenDragTo:
+                    scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.2)))
+        }
         attachDeviceScreenshot(name: "NSF908C002-vad-before-scroll")
         for engine in ["webrtc-audio-processing", "taption-clear-voice"] {
             let isWebRTC = engine == "webrtc-audio-processing"
             let toggle = app.descendants(matching: .any)["toggle.audio_enhancement.\(engine)"].firstMatch
-            for _ in 0..<8 where !scroll.frame.contains(toggle.frame) { scroll.swipeUp() }
+            for _ in 0..<8 where !scroll.frame.contains(toggle.frame) { scrollSettingsUp() }
             attachDeviceScreenshot(name: "NSF908C002-\(engine)-scrolled")
             let hierarchy = XCTAttachment(string: app.debugDescription)
             hierarchy.name = "NSF908C002-\(engine)-accessibility"
@@ -9722,7 +9747,7 @@ final class TaptionUITests: XCTestCase {
             XCTAssertEqual((toggle.value as? String)?.lowercased(), "on")
             XCTAssertTrue(noise.isEnabled)
             XCTAssertTrue(speech.isEnabled)
-            for _ in 0..<8 where !scroll.frame.contains(speech.frame) { scroll.swipeUp() }
+            for _ in 0..<8 where !scroll.frame.contains(speech.frame) { scrollSettingsUp() }
             XCTAssertTrue(scroll.frame.contains(noise.frame))
             XCTAssertTrue(scroll.frame.contains(speech.frame))
             noise.adjust(toNormalizedSliderPosition: 0)
@@ -9736,6 +9761,13 @@ final class TaptionUITests: XCTestCase {
             }
             speech.adjust(toNormalizedSliderPosition: 1)
             XCTAssertEqual(speech.value as? String, "10")
+            let stepCount = isWebRTC ? 5 : 4
+            for step in 1...stepCount {
+                let position = isWebRTC ? CGFloat(step) / 5 : CGFloat(step - 1) / 3
+                noise.adjust(toNormalizedSliderPosition: position)
+                XCTAssertEqual(noise.value as? String, String(step))
+                XCTAssertEqual(speech.value as? String, "10", "Noise steps must not change speech enhancement")
+            }
             attachDeviceScreenshot(name: "NSF908C002-\(engine)-controls")
         }
         XCTAssertEqual((app.descendants(matching: .any)["toggle.audio_enhancement.webrtc-audio-processing"].firstMatch.value as? String)?.lowercased(), "on")

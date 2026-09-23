@@ -532,6 +532,8 @@ nonisolated private func av1WebMAssemblyPacketCallback(
 }
 
 nonisolated final class AV1WebMExportCoordinator: @unchecked Sendable {
+    private static let encoderTimescale: Int64 = 90_000
+    private static let nanosecondsPerSecond: Int64 = 1_000_000_000
     private let fileManager: FileManager
 
     init(fileManager: FileManager = .default) {
@@ -811,6 +813,16 @@ nonisolated final class AV1WebMExportCoordinator: @unchecked Sendable {
                     "The AV1 frame bit depth does not match the requested output profile."
                 )
             }
+                guard let encoderTimestamp = Self.encoderTicks(
+                    nanoseconds: frame.timestampNanoseconds
+                ), let unboundedDuration = Self.encoderTicks(
+                    nanoseconds: frame.durationNanoseconds
+                ) else {
+                    throw AV1WebMExportError.encoderFailure(
+                        "The AV1 frame timestamp or duration exceeds the encoder timebase."
+                    )
+                }
+                let encoderDuration = max(1, unboundedDuration)
                 let encodeResult = frame.yPlane.withUnsafeBytes { yBytes in
                     frame.uPlane.withUnsafeBytes { uBytes in
                         frame.vPlane.withUnsafeBytes { vBytes in
@@ -822,8 +834,8 @@ nonisolated final class AV1WebMExportCoordinator: @unchecked Sendable {
                                 frame.yStrideBytes,
                                 frame.uStrideBytes,
                                 frame.vStrideBytes,
-                                frame.timestampNanoseconds,
-                                frame.durationNanoseconds,
+                                encoderTimestamp,
+                                encoderDuration,
                                 frame.forceKeyFrame ? 1 : 0
                             )
                         }
@@ -943,7 +955,7 @@ nonisolated final class AV1WebMExportCoordinator: @unchecked Sendable {
             width: request.width,
             height: request.height,
             timebaseNumerator: 1,
-            timebaseDenominator: 1_000_000_000,
+            timebaseDenominator: Int32(Self.encoderTimescale),
             profile: profile,
             bitDepth: bitDepth,
             rateControlMode: rateControlMode,
@@ -1016,9 +1028,16 @@ nonisolated final class AV1WebMExportCoordinator: @unchecked Sendable {
             if result == 0 {
                 return count
             }
+            guard let packetTimestampNanoseconds = Self.nanoseconds(
+                encoderTicks: packet.timestamp
+            ) else {
+                throw AV1WebMExportError.encoderFailure(
+                    "The encoded AV1 packet timestamp exceeds the WebM timebase."
+                )
+            }
             if hasWrittenVideoPacket {
                 try addAudioPackets(
-                    through: packet.timestamp,
+                    through: packetTimestampNanoseconds,
                     packets: audioPackets,
                     nextIndex: &nextAudioPacketIndex,
                     muxer: muxer
@@ -1028,7 +1047,7 @@ nonisolated final class AV1WebMExportCoordinator: @unchecked Sendable {
                 muxer,
                 packet.bytes,
                 packet.byteCount,
-                packet.timestamp,
+                packetTimestampNanoseconds,
                 packet.keyFrame
             )
             guard addResult == 0 else {
@@ -1038,7 +1057,7 @@ nonisolated final class AV1WebMExportCoordinator: @unchecked Sendable {
             }
             hasWrittenVideoPacket = true
             try addAudioPackets(
-                through: packet.timestamp,
+                through: packetTimestampNanoseconds,
                 packets: audioPackets,
                 nextIndex: &nextAudioPacketIndex,
                 muxer: muxer
@@ -1072,6 +1091,38 @@ nonisolated final class AV1WebMExportCoordinator: @unchecked Sendable {
             }
             nextIndex += 1
         }
+    }
+
+    private static func encoderTicks(nanoseconds: Int64) -> Int64? {
+        guard nanoseconds >= 0 else { return nil }
+        let seconds = nanoseconds / nanosecondsPerSecond
+        let remainder = nanoseconds % nanosecondsPerSecond
+        let (wholeTicks, wholeOverflow) = seconds.multipliedReportingOverflow(
+            by: encoderTimescale
+        )
+        guard !wholeOverflow else { return nil }
+        let fractionalTicks = (
+            remainder * encoderTimescale + nanosecondsPerSecond / 2
+        ) / nanosecondsPerSecond
+        let (ticks, totalOverflow) = wholeTicks.addingReportingOverflow(fractionalTicks)
+        return totalOverflow ? nil : ticks
+    }
+
+    private static func nanoseconds(encoderTicks: Int64) -> Int64? {
+        guard encoderTicks >= 0 else { return nil }
+        let seconds = encoderTicks / encoderTimescale
+        let remainder = encoderTicks % encoderTimescale
+        let (wholeNanoseconds, wholeOverflow) = seconds.multipliedReportingOverflow(
+            by: nanosecondsPerSecond
+        )
+        guard !wholeOverflow else { return nil }
+        let fractionalNanoseconds = (
+            remainder * nanosecondsPerSecond + encoderTimescale / 2
+        ) / encoderTimescale
+        let (nanoseconds, totalOverflow) = wholeNanoseconds.addingReportingOverflow(
+            fractionalNanoseconds
+        )
+        return totalOverflow ? nil : nanoseconds
     }
 
     private func readback(

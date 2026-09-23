@@ -2,6 +2,73 @@ import XCTest
 @testable import Taption
 
 final class AudioEnhancementEngineTests: XCTestCase {
+    func testClearVoiceRetainsStationaryNoiseEstimateAcrossRandomSpectralTroughs() throws {
+        var seed: UInt64 = 922_002
+        let samples: [Int16] = (0..<(48_000 * 4)).map { _ in
+            seed = seed &* 6_364_136_223_846_793_005 &+ 1
+            return Int16((Int32((seed >> 48) & 0xffff) - 32_768) / 16)
+        }
+        let result = try TaptionClearVoiceAudioEnhancementEngine().process(
+            .init(sampleRate: 48_000, channelCount: 1, interleavedSamples: samples),
+            settings: .init(engine: .taptionClearVoice, noiseReductionLevel: 5, speechEnhancementLevel: 1),
+            run: AudioEnhancementRunCoordinator().begin())
+        func energy(_ values: ArraySlice<Int16>) -> Double {
+            values.reduce(0) { $0 + Double($1) * Double($1) }
+        }
+        XCTAssertEqual(result.samples.count, samples.count)
+        let rmsRatio = sqrt(energy(result.samples.suffix(48_000)) / energy(samples.suffix(48_000)))
+        XCTAssertLessThan(rmsRatio, 0.8, "Steady noise must remain suppressed after individual FFT bins fluctuate near zero")
+    }
+
+    func testMeasuredNoiseStepsCoverLegacyLevelsAndRetainDefault() throws {
+        let expectations: [(AudioEnhancementEngineID, [Int], [Int32])] = [
+            (.webRTCAudioProcessing, [0, 1, 2, 2, 3, 3, 3, 4, 4, 5, 5], [0, 1, 2, 5, 7, 10]),
+            (.taptionClearVoice, [0, 1, 2, 2, 3, 3, 3, 4, 4, 4, 4], [0, 1, 2, 5, 10])
+        ]
+        for (engine, steps, representatives) in expectations {
+            for raw: Int32 in 0...10 {
+                XCTAssertEqual(engine.noiseReductionStep(for: raw), steps[Int(raw)])
+                if raw > 0 {
+                    let settings = AudioEnhancementSettings(engine: engine,
+                        noiseReductionLevel: raw, speechEnhancementLevel: 7)
+                    XCTAssertEqual(try JSONDecoder().decode(AudioEnhancementSettings.self,
+                        from: JSONEncoder().encode(settings)), settings)
+                }
+            }
+            for (step, raw) in representatives.enumerated() {
+                XCTAssertEqual(engine.noiseReductionLevel(forStep: step), raw)
+                XCTAssertEqual(engine.noiseReductionStep(for: raw), step)
+            }
+            XCTAssertEqual(engine.noiseReductionLevel(forStep: engine.noiseReductionStep(for: 5)), 5)
+            XCTAssertEqual(engine.noiseReductionStep(for: -1), 0)
+            XCTAssertEqual(engine.noiseReductionStep(for: 11), representatives.count - 1)
+            XCTAssertEqual(engine.noiseReductionLevel(forStep: -1), 0)
+            XCTAssertEqual(
+                engine.noiseReductionLevel(forStep: 999),
+                representatives[representatives.count - 1]
+            )
+        }
+    }
+
+    func testClearVoiceDoesNotLearnCleanSpeechAfterSilenceAsNoise() throws {
+        let samples: [Int16] = (0..<(48_000 * 4)).map { frame in
+            guard frame >= 48_000, frame < 48_000 * 3 else { return 0 }
+            return Int16((sin(2 * .pi * 600 * Double(frame) / 48_000) * 4_000).rounded())
+        }
+        let result = try TaptionClearVoiceAudioEnhancementEngine().process(
+            .init(sampleRate: 48_000, channelCount: 1, interleavedSamples: samples),
+            settings: .init(engine: .taptionClearVoice, noiseReductionLevel: 5, speechEnhancementLevel: 1),
+            run: AudioEnhancementRunCoordinator().begin())
+        let signal = samples.reduce(0.0) { $0 + Double($1) * Double($1) }
+        let error = zip(samples, result.samples).reduce(0.0) {
+            let difference = Double($1.0) - Double($1.1)
+            return $0 + difference * difference
+        }
+        // Independent FFT reproduction of the previous gate gives 0.000403105
+        // at abrupt tone edges. Preserve that baseline, allowing PCM rounding.
+        XCTAssertLessThan(error / signal, 0.00041, "Clean voiced energy after silence must not become the adaptive noise estimate")
+    }
+
     func testSpectralUnityReconstructsStereoIncludingEdgesWithoutGain() throws {
         let samples: [Int16] = (0..<4_817).flatMap { frame in
             [Int16((sin(Double(frame) * 0.13) * 8_000).rounded()),
@@ -170,7 +237,7 @@ final class AudioEnhancementEngineTests: XCTestCase {
         )
 
         XCTAssertEqual(result.engine, .webRTCAudioProcessing)
-        XCTAssertEqual(result.engine.version, "v2.1@846fe90a289f58b7c9303a635142aa2c7caa93e5")
+        XCTAssertEqual(result.engine.version, "v2.1@846fe90a289f58b7c9303a635142aa2c7caa93e5-phase-v2")
         XCTAssertEqual(result.inputSamples, source.interleavedSamples)
         XCTAssertEqual(result.samples.count, source.interleavedSamples.count)
         XCTAssertEqual(result.inputMetrics.sampleCount, source.interleavedSamples.count)
@@ -270,7 +337,7 @@ final class AudioEnhancementEngineTests: XCTestCase {
         )
 
         XCTAssertEqual(result.engine, .taptionClearVoice)
-        XCTAssertEqual(result.engine.version, "v3-spectral-normalized")
+        XCTAssertEqual(result.engine.version, "v4-spectral-smoothed-floor")
         XCTAssertEqual(result.samples.count, source.interleavedSamples.count)
         XCTAssertEqual(result.inputMetrics.durationSeconds, result.outputMetrics.durationSeconds, accuracy: 0.000_001)
         XCTAssertEqual(result.processedFrameCount, 11)
