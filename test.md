@@ -3,7 +3,9 @@
 - Xcode 27에서 `Taption Tests` 실기기 빌드·설치가 완료됐다. 일반 재생 경로를 실제 UI와 맞춘 현재 세션 `33CA6B40-E680-4D19-93C8-F9A6509AA98D`의 120 Hz iPad 측정은 30 fps observer, 영상 드롭 0건, CPU p95 `64.2%`였다. `ios/Reports/ALL922P002/retained-engine-240-r8-normal-playback/`에 원본·현재 세션 로그가 있다.
 - 같은 하네스가 편집 선택 유지 재생을 일반 화면에서 강제했던 이전 측정은 CPU p95 `129.2%`였다. 하네스 경로만 실제 일반 재생과 일치시켰다. 분석기는 누적 과거 세션을 섞어 읽었고 AVPlayer time-observer 간격을 16.7 ms 표시 프레임 예산과 비교했다. 현재 세션만 분석하도록 수정했고 기본 표시 프레임 판정은 제거했다. 스크립트 검사 8/8 통과, 현재 세션 분석 실패 0건이다. 실화면 표시 지연과 편집 중 재생 CPU는 별도 OPEN이다.
 - 음성 필터 기본 강도 지속 잡음 수치 24/24, Photos/Files PCM 동일성 42/42, 20초 메뉴 Photos/Files 각 12/12, 합성 1,250초 Photos 결합 필터 완료·peak RSS 약 328 MB, WebM/Opus checkpoint/resume/assembly 2/2는 후보 240 또는 시뮬레이터 증거이며 후보 241의 사용자 원본 관찰과 구분한다. 자세한 증거는 `ios/Reports/ALL922P002/`와 `ios/Reports/NSF922V001/`에 있다.
-- **OPEN**: 후보 241 소스 빌드·서명·설치 readback, TestFlight 처리와 Internal 그룹 노출, iPad TestFlight 출처 설치·실행, 사용자 원본 Photos 프로젝트, 청취 판정, 편집 중 재생 CPU/실화면 지연, 백그라운드·44.1 kHz A/V 콘텐츠·Mac 복구본·발열 상태 물리 게이트.
+- 커밋·푸시 `main@dd83191b81b659cb7b530ae4ae49f6c778a3a40f`에서 Xcode 27 Debug/Release archive·IPA export가 성공했다. iPad developer install/launch readback은 `com.taption.studio / 00.02.37 / 241`, 실행 파일 SHA-256은 `06438eef758ade587332f75731609536d5b1ef11d6e7b3834a100b99d42717cc`다. IPA SHA-256은 `f3fb2c154732d995e7363bdf6aa49d3d07d7da84e550ef185c8e151c62404467`; embedded profile은 Store 배포형으로 `get-task-allow=false`, `beta-reports-active=true`다. 빌드·설치·archive·upload 로그는 `ios/Reports/ALL922P002/`에 있다.
+- Delivery `2a6d9ecd-92fd-448d-a1fb-8ce926c888ab`은 App Store Connect `VALID`/`INTERNAL_ONLY`다. `Internal` 그룹의 65개 빌드 중 241 노출·테스터 1명을 API로 확인했다(`ios/Reports/ALL922P002/asc-readback-241-before-assign.json`). iPad TestFlight 실제 화면도 `00.02.37 (241)`의 `설치` 버튼을 표시한다(`ios/Reports/ALL922P002/ipad-testflight-241-screen.png`). 현재 기기에는 developer install이 있으므로 TestFlight 출처 설치 완료로 판정하지 않는다.
+- **OPEN**: iPad TestFlight의 `설치` 탭 후 설치 출처·버전 readback·실행, 사용자 원본 Photos 프로젝트, 동등 음량 청취 판정, 편집 중 재생 CPU/실화면 지연, 백그라운드·44.1 kHz A/V 콘텐츠·Mac 복구본·발열 상태 물리 게이트.
 
 ---
 

@@ -29,7 +29,7 @@
 - **요청**: Internal 배포된 새 빌드를 iPad에 다운로드하고 버전·출처·실행을 확인한다.
 - **원인 분석**: 개발자 직접 설치는 TestFlight 클라이언트 설치 증거가 아니며 동일 bundle id 교체 시 로컬 앱 데이터 경계가 있다.
 - **해결방안**: TestFlight 클라이언트에서 대상 빌드를 설치하고 기기 readback·실행을 별도 증거로 남긴다. 데이터 삭제가 필요한 앱 제거 단계는 수행하지 않는다.
-- **현재 상태**: 후보 `00.02.37 (241)`의 TestFlight 출처 설치·실행 readback이 필요하다. iPad의 TestFlight 화면에는 다른 앱의 위치 권한 창이 설치 버튼을 덮었던 이력이 있다.
+- **현재 상태**: `00.02.37 (241)`은 App Store Connect `VALID`/`INTERNAL_ONLY`, `Internal` 그룹 65개 빌드 중 노출·테스터 1명이다. iPad TestFlight 실제 화면에 241의 `설치` 버튼이 표시된다. 현재 연결 도구에는 실기기 터치 입력이 없어 대표님께 설치 버튼 탭을 요청했다. 설치 후 TestFlight 출처 readback·실행 확인이 남았다.
 
 ### `VAD922U240` — 음성 필터 실행 시점·WebRTC APM 설정 단일화
 

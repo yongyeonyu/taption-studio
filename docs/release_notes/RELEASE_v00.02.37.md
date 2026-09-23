@@ -24,7 +24,8 @@
 - The controlled matrix produced 406 selected filter outputs and 42 Photos-route outputs. Default phase-preserving WebRTC and combined sustained-noise cases passed the numeric gate for all 24 inputs; Clear Voice passed 8/8 sustained-noise cases.
 - Files and Photos menu automation each completed all 12 noisy inputs, split evenly between `VAD Start` and `Start All`. The 20-second media runtime completed all 27 route/stage/level combinations under normal memory pressure.
 - Help validation produced 28/28 English and 28/28 Korean clips and 672 shipping frames; localization generation, parity checks and three current Help UI tests passed.
-- The physical-device build, runtime gates, exact install readback, release archive, TestFlight processing, Internal-group visibility and TestFlight-origin iPad launch are recorded separately after this candidate is built.
+- Xcode 27 Debug and Release archive, distribution IPA export and upload succeeded from `main@dd83191b81b6`. The iPad developer install read back `00.02.37 (241)` and launched. The IPA SHA-256 is `f3fb2c154732d995e7363bdf6aa49d3d07d7da84e550ef185c8e151c62404467`.
+- App Store Connect processed build 241 as `VALID`/`INTERNAL_ONLY`; it is visible in the Internal group with one tester. The iPad TestFlight screen shows build 241 with an Install button. TestFlight-origin installation and launch await the on-device tap and readback.
 - Equal-volume listening for speech-ending loss, muffling and metallic artifacts remains a human observation and is not inferred from objective scores.
 
 - iPad 120 Hz normal-playback probe: 30 fps observer, 0 reported video drops and 64.2% CPU p95 on the correctly scoped current session. The 16.7 ms display-frame claim is not derived from AVPlayer observer intervals.
