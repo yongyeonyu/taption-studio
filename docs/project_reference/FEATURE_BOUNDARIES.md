@@ -24,6 +24,14 @@ set.
   no player, project or persistence mutation. Local `Resources/Help*.bundle`
   assets retain capture provenance; only matching action/language/theme
   variants are selected. Missing variants retain the existing illustration.
+- `UI/Release/Components/Help/HelpGestureOverlayView.swift` owns the drawn
+  trackpad-gesture overlay on recorded tutorial clips (step → gesture mapping,
+  touch-widget region, reduce-motion resting pose). It is presentation only.
+- `Core/Common/Help/HelpTutorialSampleMedia.swift` owns the on-device
+  follow-along sample (system speech narration over solid shots, English or
+  Korean) cached under `Caches/HelpTutorialSample/`. Opening it goes through
+  the existing file-import path (`ContentViewModel.handleImportedFiles`); Help
+  itself never mutates the project.
 
 ## Temporary/cache storage routing boundary
 

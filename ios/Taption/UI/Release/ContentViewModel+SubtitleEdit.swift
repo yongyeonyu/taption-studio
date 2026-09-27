@@ -172,7 +172,8 @@ extension ContentViewModel {
         }
 
         let previousSubtitles = restore.subtitles
-        let focusTarget = subtitles == previousSubtitles
+        let subtitlesBeforeRestore = subtitles
+        let focusTarget = !restore.changesSubtitles
             ? nil
             : SubtitleEditHistoryFocusResolver.resolve(
                 before: subtitles,
@@ -181,7 +182,11 @@ extension ContentViewModel {
                 totalFrames: editableTimelineTotalFrames,
                 preferredSelectedSubtitleID: selectedSubtitleID
             )
-        subtitles = previousSubtitles
+        if restore.changesSubtitles, let replacement = restore.subtitleReplacement {
+            commitSubtitles(previousSubtitles, replacingBeforeRange: replacement.currentRange)
+        } else {
+            subtitles = previousSubtitles
+        }
         if let focusTarget {
             selectedSubtitleID = focusTarget.selectedSubtitleID
         }
@@ -211,7 +216,7 @@ extension ContentViewModel {
         canUndoSubtitleEdit = isSubtitleUndoAvailable
         canRedoSubtitleEdit = subtitleEditHistory.canRedo
         subtitleEditHistoryFocusTarget = focusTarget
-        refreshSubtitleUnsavedChanges()
+        refreshSubtitleUnsavedChangesAfterHistoryRestore(restore, before: subtitlesBeforeRestore)
         subtitleEditHapticProvider.triggerMediumFeedback()
         statusMessage = AppUIStrings.subtitleUndoAppliedMessage
         logAutomation(
@@ -244,7 +249,8 @@ extension ContentViewModel {
         }
 
         let nextSubtitles = restore.subtitles
-        let focusTarget = subtitles == nextSubtitles
+        let subtitlesBeforeRestore = subtitles
+        let focusTarget = !restore.changesSubtitles
             ? nil
             : SubtitleEditHistoryFocusResolver.resolve(
                 before: subtitles,
@@ -253,7 +259,11 @@ extension ContentViewModel {
                 totalFrames: editableTimelineTotalFrames,
                 preferredSelectedSubtitleID: selectedSubtitleID
             )
-        subtitles = nextSubtitles
+        if restore.changesSubtitles, let replacement = restore.subtitleReplacement {
+            commitSubtitles(nextSubtitles, replacingBeforeRange: replacement.currentRange)
+        } else {
+            subtitles = nextSubtitles
+        }
         if let focusTarget {
             selectedSubtitleID = focusTarget.selectedSubtitleID
         }
@@ -278,7 +288,7 @@ extension ContentViewModel {
         canUndoSubtitleEdit = isSubtitleUndoAvailable
         canRedoSubtitleEdit = subtitleEditHistory.canRedo
         subtitleEditHistoryFocusTarget = focusTarget
-        refreshSubtitleUnsavedChanges()
+        refreshSubtitleUnsavedChangesAfterHistoryRestore(restore, before: subtitlesBeforeRestore)
         subtitleEditHapticProvider.triggerMediumFeedback()
         statusMessage = AppUIStrings.subtitleRedoAppliedMessage
         logAutomation(
@@ -580,6 +590,29 @@ extension ContentViewModel {
             autoCaptionAlignsCutsAndGapsOnStart: autoCaptionAlignsCutsAndGapsOnStart,
             trackpadDetailSearchRate: Double(TrackpadPreciseScrubRatePolicy.initialRate),
             speakerDiarizationEngineID: selectedSpeakerDiarizationEngine.rawValue
+        )
+    }
+
+    /// A subtitle-only legacy restore changes only its bounded splice, so the
+    /// dirty set is updated from that range; anything else rescans every axis.
+    private func refreshSubtitleUnsavedChangesAfterHistoryRestore(
+        _ restore: SubtitleEditHistoryRestore,
+        before: [SubtitleSegment]
+    ) {
+        guard let replacement = restore.subtitleReplacement,
+              !usesSourceSubtitleStructure,
+              restore.nleSnapshot == nil,
+              restore.markers == nil,
+              restore.sourceOverlays == nil,
+              restore.subtitleStyle == nil,
+              restore.videoCanvasDisplaySettings == nil else {
+            refreshSubtitleUnsavedChanges()
+            return
+        }
+        refreshSubtitleUnsavedChanges(
+            before: before,
+            beforeRange: replacement.currentRange,
+            afterRange: replacement.restoredRange
         )
     }
 

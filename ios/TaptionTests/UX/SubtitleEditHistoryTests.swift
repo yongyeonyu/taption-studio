@@ -30,6 +30,34 @@ struct SubtitleEditHistoryTests {
         #expect(history.canRedo == false)
     }
 
+    /// OPT927P242: a restore reports its bounded splice so the owner can skip
+    /// a whole-document diff. Rows outside the ranges must be identical.
+    @Test func undoAndRedoReportTheirBoundedReplacement() throws {
+        var history = SubtitleEditHistory(limit: 3)
+        let before = (0..<10).map {
+            SubtitleSegment(index: $0 + 1, start: Double($0), end: Double($0) + 1, text: "row \($0)")
+        }
+        var after = before
+        after.remove(at: 4)
+        after.insert(SubtitleSegment(index: 5, start: 4, end: 4.5, text: "a"), at: 4)
+        after.insert(SubtitleSegment(index: 6, start: 4.5, end: 5, text: "b"), at: 5)
+        history.registerChange(before: before, after: after)
+
+        let undoRestore = history.undo(current: after, currentNLE: nil)
+        let undo = try #require(undoRestore)
+        #expect(undo.subtitles == before)
+        #expect(undo.changesSubtitles)
+        #expect(undo.subtitleReplacement == SubtitleEditHistoryReplacement(currentRange: 4..<6, restoredRange: 4..<5))
+        let undoRange = try #require(undo.subtitleReplacement)
+        #expect(Array(after[..<undoRange.currentRange.lowerBound]) == Array(before[..<undoRange.restoredRange.lowerBound]))
+        #expect(Array(after[undoRange.currentRange.upperBound...]) == Array(before[undoRange.restoredRange.upperBound...]))
+
+        let redoRestore = history.redo(current: before, currentNLE: nil)
+        let redo = try #require(redoRestore)
+        #expect(redo.subtitles == after)
+        #expect(redo.subtitleReplacement == SubtitleEditHistoryReplacement(currentRange: 4..<5, restoredRange: 4..<6))
+    }
+
     @Test func registerChangeIgnoresEquivalentSnapshots() {
         var history = SubtitleEditHistory(limit: 3)
 

@@ -253,7 +253,11 @@ struct ContentView: View {
         HelpScreenView(
             language: currentAppLanguage,
             isBetaMode: model.surfaceMode == .beta,
-            automaticTranslations: appUILocalization.automaticTranslations
+            automaticTranslations: appUILocalization.automaticTranslations,
+            onOpenTutorialSample: { url in
+                isHelpPresented = false
+                model.handleImportedFiles([url])
+            }
         ) {
             isHelpPresented = false
         }

@@ -756,6 +756,112 @@ struct SubtitleEditorScrubSurfacePromotionTests {
         #expect(collectAccessibilityNodes(under: fixture.host).isEmpty)
     }
 
+    /// OPT927P240: a committed packet rebuilds row packets only for rows whose
+    /// frame timing moved, keeps snapshot order, and drops rows the snapshot no
+    /// longer contains. Rebuilding every packet cost ~147 ms on a 2,000-row
+    /// document on iPad Pro, 35x the 4.167-ms input budget.
+    @MainActor
+    @Test func CommittedPacketRebuildsOnlyRetimedRowPackets() {
+        let fixture = HostFixture(subtitleCount: 12)
+        fixture.host.frame = CGRect(x: 0, y: 0, width: 320, height: 176)
+        fixture.configure(revision: 1)
+        fixture.host.layoutIfNeeded()
+        let broker = SubtitleTimelineCommittedPresentationCoordinator()
+        fixture.host.setSubtitlePresentationCoordinator(broker)
+        defer { fixture.host.setSubtitlePresentationCoordinator(nil) }
+        #expect(fixture.builtPacketCount == 12)
+
+        func publish(_ rows: [SubtitleSegment], revision: Int) -> Bool {
+            broker.publish(
+                SubtitleTimelineCommittedPresentationPacket(
+                    revision: revision,
+                    mutationID: "subtitle-r\(revision)",
+                    mutationKind: "timing_only",
+                    selectedSegmentID: nil,
+                    createdUptime: ProcessInfo.processInfo.systemUptime,
+                    snapshot: .build(
+                        documentVersion: UInt64(revision),
+                        subtitles: rows,
+                        clips: [],
+                        totalFrames: 600,
+                        fps: 30
+                    )
+                )
+            ).allMountedConsumersApplied
+        }
+
+        // Identical timing: every packet is reused.
+        #expect(publish(fixture.segments, revision: 2))
+        #expect(fixture.builtPacketCount == 12)
+        #expect(fixture.host.renderedSubtitleIDsForTesting == fixture.segments.map(\.id))
+
+        // One retimed row: exactly one packet rebuilt, with the new start.
+        var retimed = fixture.segments
+        retimed[3] = retimed[3].updatingTiming(start: 3.5, end: 4)
+        #expect(publish(retimed, revision: 3))
+        #expect(fixture.builtPacketCount == 13)
+        #expect(fixture.host.startTimeTextForTesting(id: retimed[3].id) == "3.50")
+        #expect(fixture.host.startTimeTextForTesting(id: retimed[4].id) == "4.00")
+
+        // Reorder follows the snapshot and rebuilds only the two moved rows.
+        var reordered = retimed
+        reordered[0] = retimed[1].updatingTiming(start: 0, end: 1)
+        reordered[1] = retimed[0].updatingTiming(start: 1, end: 2)
+        #expect(publish(reordered, revision: 4))
+        #expect(fixture.builtPacketCount == 15)
+        #expect(fixture.host.renderedSubtitleIDsForTesting == reordered.map(\.id))
+
+        // A row missing from the snapshot is dropped.
+        let removed = Array(reordered.dropLast())
+        #expect(publish(removed, revision: 5))
+        #expect(fixture.host.renderedSubtitleIDsForTesting == removed.map(\.id))
+        #expect(fixture.host.startTimeTextForTesting(id: reordered[11].id) == nil)
+    }
+
+    /// Discriminating case: packets built under an older layout key are never
+    /// reused, even when the committed timing is identical.
+    @MainActor
+    @Test func CommittedPacketRebuildsAllRowsAfterUnappliedLayoutChange() {
+        let fixture = HostFixture(subtitleCount: 4)
+        fixture.host.frame = CGRect(x: 0, y: 0, width: 320, height: 176)
+        fixture.configure(revision: 1)
+        fixture.host.layoutIfNeeded()
+        let broker = SubtitleTimelineCommittedPresentationCoordinator()
+        fixture.host.setSubtitlePresentationCoordinator(broker)
+        defer { fixture.host.setSubtitlePresentationCoordinator(nil) }
+        // Enter a clip-edit presentation so the next layout change does not
+        // rebuild the canonical packets; the committed path must then refuse
+        // to reuse them.
+        let split = fixture.segments
+        let topology = SubtitleTimelineClipEditTopology(
+            id: UUID(), canonicalRevision: 1,
+            snapshot: .build(documentVersion: 1, subtitles: split, clips: [], totalFrames: 600, fps: 30),
+            subtitles: split,
+            sourceSubtitleIDBySegmentID: Dictionary(uniqueKeysWithValues: split.map { ($0.id, $0.id) }))
+        _ = broker.publishLive(
+            phase: .changed, replacesAllFrameRanges: true,
+            orderedFrameRangeTopologyID: topology.id,
+            orderedFrameRangeSegmentIDs: split.map(\.id),
+            orderedFrameRanges: split.map { .init(startFrame: Int($0.start * 30), endFrame: Int($0.end * 30)) },
+            presentationOrderRowOffsets: Array(split.indices),
+            presentationPrefixMaximumEndFrames: split.map { Int($0.end * 30) },
+            presentationSubtitleFrameRuns: [0...120], frameRanges: [:], clipEditTopology: topology)
+        fixture.configure(revision: 2)
+        _ = broker.publishLive(phase: .cancelled, frameRanges: [:])
+        let before = fixture.builtPacketCount
+        #expect(broker.publish(
+            SubtitleTimelineCommittedPresentationPacket(
+                revision: 3,
+                mutationID: "subtitle-r3",
+                mutationKind: "timing_only",
+                selectedSegmentID: nil,
+                createdUptime: ProcessInfo.processInfo.systemUptime,
+                snapshot: .build(documentVersion: 3, subtitles: fixture.segments, clips: [], totalFrames: 600, fps: 30)
+            )
+        ).allMountedConsumersApplied)
+        #expect(fixture.builtPacketCount == before + 4)
+    }
+
     /// Edit-mode AX contract: the even-odd exposure mask is a Core Animation
     /// mask — visual only, it must never decide accessibility. With the
     /// promoted surface mounted ABOVE a shipping-style text input (the exact

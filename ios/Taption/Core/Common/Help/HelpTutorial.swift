@@ -157,6 +157,8 @@ enum HelpTutorialCatalog {
             "help-touch-widget-slide-3",
             "help-touch-widget-slide-4",
             "help-touch-widget-slide-5",
+            "help-touch-widget-slide-11",
+            "help-touch-widget-slide-12",
             "help-touch-widget-slide-13",
             "help-touch-widget-slide-14"
         ]),

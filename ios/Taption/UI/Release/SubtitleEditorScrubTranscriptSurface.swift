@@ -1170,6 +1170,15 @@ final class SubtitleEditorScrubTranscriptHostView:
     private var canonicalSubtitles: [SubtitleSegment] = []
     private var canonicalPresentations:
         [SubtitleEditorScrubTranscriptRowPresentation] = []
+    /// Row index of each canonical UUID, kept parallel to `canonicalSubtitles`.
+    private var canonicalIndexByID: [UUID: Int] = [:]
+    /// Layout key the canonical row packets were built under. `configure`
+    /// rebuilds every packet when this key moves, so an equal key means a
+    /// cached packet for an unchanged row equals a fresh provider call.
+    private var canonicalPresentationsLayoutKey: SubtitleEditorScrubTranscriptLayoutKey?
+    /// True while `presentations` holds the canonical rows in canonical order,
+    /// so `indexByID` can be kept when a commit preserves that order.
+    private var presentationsMirrorCanonicalRows = false
     private var canonicalPanelBackground: UIColor = .clear
     private var moveModePanelBackground: UIColor = .clear
     private var moveModeRowFill: UIColor = .clear
@@ -1449,6 +1458,17 @@ final class SubtitleEditorScrubTranscriptHostView:
         coordinator?.register(self)
     }
 
+    private static let maximumReconfiguredRowCount = 64
+
+    private static func indexByID(of subtitles: [SubtitleSegment]) -> [UUID: Int] {
+        var result: [UUID: Int] = [:]
+        result.reserveCapacity(subtitles.count)
+        for (offset, subtitle) in subtitles.enumerated() where result[subtitle.id] == nil {
+            result[subtitle.id] = offset
+        }
+        return result
+    }
+
     private func installFullPresentations(
         subtitles: [SubtitleSegment],
         recordsStaticRebuild: Bool
@@ -1465,42 +1485,84 @@ final class SubtitleEditorScrubTranscriptHostView:
         }
         canonicalSubtitles = subtitles
         canonicalPresentations = builtPresentations
+        canonicalIndexByID = Self.indexByID(of: subtitles)
+        canonicalPresentationsLayoutKey = layoutKey
         isWholeSegmentMovePresentationActive = false
         installPresentationRows(
             builtPresentations,
             panelBackground: canonicalPanelBackground,
             focusedID: nil
         )
+        presentationsMirrorCanonicalRows = true
     }
 
     private func installPresentationRows(
         _ nextPresentations: [SubtitleEditorScrubTranscriptRowPresentation],
         panelBackground: UIColor,
         focusedID: UUID?,
-        revealsFocusedRow: Bool = false
+        revealsFocusedRow: Bool = false,
+        preservesRowOrder: Bool = false,
+        reconfiguredRowIndices: [Int]? = nil
     ) {
         let preservedOffset = collectionView.contentOffset.y
+        presentationsMirrorCanonicalRows = false
+        // Callers pass these only when the incoming rows keep the current
+        // UUID order (and, for metrics, every row height). Revalidate counts so
+        // a stale flag can never keep an index or layout for different rows.
+        let keepsIndexByID = preservesRowOrder
+            && presentations.count == nextPresentations.count
+            && indexByID.count == nextPresentations.count
+        let keepsRowMetrics = keepsIndexByID
+            && reconfiguredRowIndices != nil
+            && rowHeights.count == nextPresentations.count
+            && rowMidpointOffsets.count == nextPresentations.count
         presentations = nextPresentations
-        rowHeights = presentations.map { max(1, $0.rowHeight) }
-        var accumulatedHeight: CGFloat = 0
-        rowMidpointOffsets = rowHeights.map { rowHeight in
-            let midpoint = accumulatedHeight + rowHeight / 2
-            accumulatedHeight += rowHeight
-            return midpoint
-        }
-        rowHeightSum = accumulatedHeight
-        indexByID = Dictionary(
-            uniqueKeysWithValues: presentations.enumerated().map {
-                ($0.element.id, $0.offset)
+        if !keepsRowMetrics {
+            rowHeights = presentations.map { max(1, $0.rowHeight) }
+            var accumulatedHeight: CGFloat = 0
+            rowMidpointOffsets = rowHeights.map { rowHeight in
+                let midpoint = accumulatedHeight + rowHeight / 2
+                accumulatedHeight += rowHeight
+                return midpoint
             }
-        )
+            rowHeightSum = accumulatedHeight
+        }
+        if !keepsIndexByID {
+            indexByID = Dictionary(
+                uniqueKeysWithValues: presentations.enumerated().map {
+                    ($0.element.id, $0.offset)
+                }
+            )
+        }
+        let previousActiveSubtitleID = activeSubtitleID
         activeSubtitleID = focusedID
         backgroundColor = panelBackground
         collectionView.backgroundColor = panelBackground
         UIView.performWithoutAnimation {
-            collectionView.reloadData()
-            flowLayout.invalidateLayout()
-            collectionView.layoutIfNeeded()
+            if keepsRowMetrics, var reconfiguredRowIndices {
+                // A focus move must also repaint the row that loses focus,
+                // which a full reload used to reset implicitly.
+                if previousActiveSubtitleID != focusedID {
+                    for id in [previousActiveSubtitleID, focusedID] {
+                        if let id, let index = indexByID[id] {
+                            reconfiguredRowIndices.append(index)
+                        }
+                    }
+                }
+                // Same rows, order and heights: the flow layout is still exact,
+                // so re-ask only the changed rows (mounted or prefetched) instead
+                // of reloading and re-laying out the whole collection.
+                let indexPaths = Set(reconfiguredRowIndices)
+                    .filter { presentations.indices.contains($0) }
+                    .map { IndexPath(item: $0, section: 0) }
+                if !indexPaths.isEmpty {
+                    collectionView.reconfigureItems(at: indexPaths)
+                }
+            } else {
+                collectionView.reloadData()
+                flowLayout.invalidateLayout()
+                collectionView.layoutIfNeeded()
+            }
             let maximumOffset = max(
                 0,
                 collectionView.contentSize.height - collectionView.bounds.height
@@ -1567,44 +1629,117 @@ final class SubtitleEditorScrubTranscriptHostView:
                 visibleNodeCount: collectionView.visibleCells.count
             )
         }
-        let snapshotByID = Dictionary(
-            uniqueKeysWithValues: packet.snapshot.segments.map { ($0.id, $0) }
-        )
-        let orderByID = Dictionary(
-            uniqueKeysWithValues: packet.snapshot.segments.enumerated().map {
-                ($0.element.id, $0.offset)
-            }
-        )
         let fps = FrameClockSync.normalizeFPS(packet.snapshot.fps)
-        let sourceSubtitles = clipEditTopology != nil
-            ? Array(clipEditRowsByID.values) : canonicalSubtitles
-        let nextSubtitles = sourceSubtitles.compactMap { segment -> SubtitleSegment? in
-            guard let snapshot = snapshotByID[segment.id] else { return nil }
-            return segment.relocatingForClipReorder(
-                id: segment.id,
-                index: segment.index,
-                start: SubtitleTimeEditing.signedTime(for: snapshot.startFrame, fps: fps),
-                end: SubtitleTimeEditing.signedTime(for: snapshot.endFrame, fps: fps)
+        let nextSubtitles: [SubtitleSegment]
+        let nextPresentations: [SubtitleEditorScrubTranscriptRowPresentation]
+        var preservesCanonicalOrder = false
+        var reconfiguredCanonicalRowIndices: [Int]?
+        let presentationsMatchedCanonicalOrder = presentationsMirrorCanonicalRows
+        if clipEditTopology == nil {
+            // One ordered pass in snapshot order over the canonical rows it
+            // still contains. A row whose relocated timing is unchanged is the
+            // identical value, so its packet is reused instead of rebuilt;
+            // rebuilding all ~2,000 packets was the whole commit budget.
+            let reusesPackets = canonicalPresentationsLayoutKey == layoutKey
+                && canonicalPresentations.count == canonicalSubtitles.count
+            var keepsCanonicalOrder = true
+            var keepsRowHeights = reusesPackets
+            var changedRowIndices: [Int] = []
+            var subtitlesInOrder: [SubtitleSegment] = []
+            var presentationsInOrder: [SubtitleEditorScrubTranscriptRowPresentation] = []
+            subtitlesInOrder.reserveCapacity(canonicalSubtitles.count)
+            presentationsInOrder.reserveCapacity(canonicalSubtitles.count)
+            for snapshot in packet.snapshot.segments {
+                guard let index = canonicalIndexByID[snapshot.id] else { continue }
+                if index != subtitlesInOrder.count {
+                    keepsCanonicalOrder = false
+                }
+                let segment = canonicalSubtitles[index]
+                let start = SubtitleTimeEditing.signedTime(for: snapshot.startFrame, fps: fps)
+                let end = SubtitleTimeEditing.signedTime(for: snapshot.endFrame, fps: fps)
+                if reusesPackets, segment.start == start, segment.end == end {
+                    var presentation = canonicalPresentations[index]
+                    if presentation.panelBackgroundColor != canonicalPanelBackground {
+                        presentation.panelBackgroundColor = canonicalPanelBackground
+                        changedRowIndices.append(subtitlesInOrder.count)
+                    }
+                    subtitlesInOrder.append(segment)
+                    presentationsInOrder.append(presentation)
+                    continue
+                }
+                let relocated = segment.relocatingForClipReorder(
+                    id: segment.id,
+                    index: segment.index,
+                    start: start,
+                    end: end
+                )
+                var presentation = rowPresentationProvider(relocated)
+                presentation.isGap = relocated.isGap
+                presentation.panelBackgroundColor = canonicalPanelBackground
+                if keepsRowHeights,
+                   presentation.rowHeight != canonicalPresentations[index].rowHeight {
+                    keepsRowHeights = false
+                }
+                changedRowIndices.append(subtitlesInOrder.count)
+                subtitlesInOrder.append(relocated)
+                presentationsInOrder.append(presentation)
+            }
+            nextSubtitles = subtitlesInOrder
+            nextPresentations = presentationsInOrder
+            preservesCanonicalOrder = keepsCanonicalOrder
+                && subtitlesInOrder.count == canonicalSubtitles.count
+            // Beyond a screenful of changed rows a single reload is cheaper
+            // than per-item reconfiguration.
+            if preservesCanonicalOrder, keepsRowHeights,
+               changedRowIndices.count <= Self.maximumReconfiguredRowCount {
+                reconfiguredCanonicalRowIndices = changedRowIndices
+            }
+        } else {
+            let snapshotByID = Dictionary(
+                uniqueKeysWithValues: packet.snapshot.segments.map { ($0.id, $0) }
             )
-        }.sorted { lhs, rhs in
-            (orderByID[lhs.id] ?? Int.max) < (orderByID[rhs.id] ?? Int.max)
-        }
-        let nextPresentations = nextSubtitles.map { subtitle in
-            var presentation = rowPresentationProvider(subtitle)
-            presentation.isGap = subtitle.isGap
-            presentation.panelBackgroundColor = canonicalPanelBackground
-            return presentation
+            let orderByID = Dictionary(
+                uniqueKeysWithValues: packet.snapshot.segments.enumerated().map {
+                    ($0.element.id, $0.offset)
+                }
+            )
+            nextSubtitles = Array(clipEditRowsByID.values).compactMap { segment -> SubtitleSegment? in
+                guard let snapshot = snapshotByID[segment.id] else { return nil }
+                return segment.relocatingForClipReorder(
+                    id: segment.id,
+                    index: segment.index,
+                    start: SubtitleTimeEditing.signedTime(for: snapshot.startFrame, fps: fps),
+                    end: SubtitleTimeEditing.signedTime(for: snapshot.endFrame, fps: fps)
+                )
+            }.sorted { lhs, rhs in
+                (orderByID[lhs.id] ?? Int.max) < (orderByID[rhs.id] ?? Int.max)
+            }
+            nextPresentations = nextSubtitles.map { subtitle in
+                var presentation = rowPresentationProvider(subtitle)
+                presentation.isGap = subtitle.isGap
+                presentation.panelBackgroundColor = canonicalPanelBackground
+                return presentation
+            }
         }
         canonicalSubtitles = nextSubtitles
         canonicalPresentations = nextPresentations
+        if !preservesCanonicalOrder {
+            canonicalIndexByID = Self.indexByID(of: nextSubtitles)
+        }
+        canonicalPresentationsLayoutKey = layoutKey
         clearClipEditPresentation()
         lastLivePresentationGeneration = 0
         isWholeSegmentMovePresentationActive = false
         installPresentationRows(
             nextPresentations,
             panelBackground: canonicalPanelBackground,
-            focusedID: packet.selectedSegmentID
+            focusedID: packet.selectedSegmentID,
+            preservesRowOrder: presentationsMatchedCanonicalOrder
+                && preservesCanonicalOrder,
+            reconfiguredRowIndices: presentationsMatchedCanonicalOrder
+                ? reconfiguredCanonicalRowIndices : nil
         )
+        presentationsMirrorCanonicalRows = true
         return SubtitleTimelineCommittedPresentationReceipt(
             applied: true,
             revision: packet.revision,
@@ -1638,6 +1773,7 @@ final class SubtitleEditorScrubTranscriptHostView:
                 panelBackground: canonicalPanelBackground,
                 focusedID: packet.selectedSegmentID
             )
+            presentationsMirrorCanonicalRows = true
         } else if packet.clipEditTopology != nil {
             let applied = applyClipEditPresentation(packet)
             return .init(applied: applied, generation: packet.generation,
@@ -1708,6 +1844,7 @@ final class SubtitleEditorScrubTranscriptHostView:
         }
         let orderedIDs = packet.presentationOrderRowOffsets.map { packet.orderedFrameRangeSegmentIDs[$0] }
         let previousIndices = indexByID
+        presentationsMirrorCanonicalRows = false
         var moves: [(Int, Int)] = []
         var height: CGFloat = 0
         for (index, id) in orderedIDs.enumerated() {

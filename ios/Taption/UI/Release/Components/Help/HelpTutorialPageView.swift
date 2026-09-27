@@ -18,6 +18,17 @@ struct HelpTutorialPageView: View {
     /// Reference topics, used to resolve the gesture slides a step points at.
     let referenceTopics: [HelpTopic]
     let language: HelpLanguage
+    /// Opens the generated follow-along sample in the editor; shown on the
+    /// open-media step only.
+    var onOpenTutorialSample: ((URL) -> Void)? = nil
+
+    @State private var samplePreparation: SamplePreparation = .idle
+
+    private enum SamplePreparation: Equatable {
+        case idle
+        case preparing
+        case failed
+    }
 
     private var palette: EditorChromePalette { editorInterfaceSettings.palette }
 
@@ -26,6 +37,9 @@ struct HelpTutorialPageView: View {
             VStack(alignment: .leading, spacing: TaptionDesignMetrics.standardSpacing) {
                 header
                 mediaSection
+                if step.id == HelpTutorialPageView.sampleStepID, onOpenTutorialSample != nil {
+                    sampleSection
+                }
                 copySection
                 if !resolvedGestures.isEmpty || !resolvedShortcuts.isEmpty {
                     detailsSection
@@ -37,6 +51,65 @@ struct HelpTutorialPageView: View {
         }
         .background(palette.scrollSurface(replacingDark: palette.appBackground))
         .accessibilityIdentifier("panel.help.tutorial_step.\(step.id)")
+    }
+
+    static let sampleStepID = "help-tutorial-02-open-media"
+
+    // MARK: Follow-along sample
+
+    private var sampleSection: some View {
+        let metrics = TaptionButtonFamily.listRowAction.metrics
+        return VStack(alignment: .leading, spacing: TaptionDesignMetrics.compactSpacing) {
+            Button {
+                prepareSample()
+            } label: {
+                HStack(spacing: 8) {
+                    if samplePreparation == .preparing {
+                        ProgressView()
+                    } else {
+                        Image(systemName: "play.rectangle")
+                    }
+                    Text(localized(
+                        samplePreparation == .preparing
+                            ? "help.tutorial.sample.preparing" : "help.tutorial.sample.button",
+                        ""
+                    ))
+                }
+                .font(.system(size: metrics.fontSize, weight: metrics.fontWeight))
+                .padding(.horizontal, metrics.horizontalPadding)
+                .frame(minHeight: metrics.minimumHitHeight)
+                .background(palette.subtleControlFill)
+                .taptionSoftControlChrome(border: palette.border)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(palette.accentPrimary)
+            .disabled(samplePreparation == .preparing)
+            .accessibilityIdentifier("button.help.tutorial_sample")
+
+            Text(localized(
+                samplePreparation == .failed
+                    ? "help.tutorial.sample.failed" : "help.tutorial.sample.note",
+                ""
+            ))
+            .font(.system(size: 12))
+            .foregroundStyle(palette.chromeInk(0.72))
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func prepareSample() {
+        guard samplePreparation != .preparing, let onOpenTutorialSample else { return }
+        samplePreparation = .preparing
+        Task {
+            do {
+                let url = try await HelpTutorialSampleMedia.prepare(for: language)
+                samplePreparation = .idle
+                onOpenTutorialSample(url)
+            } catch {
+                samplePreparation = .failed
+            }
+        }
     }
 
     // MARK: Header
@@ -154,7 +227,8 @@ struct HelpTutorialPageView: View {
                 if let frameDirectory {
                     HelpRecordedEditorReplayView(
                         directory: frameDirectory,
-                        language: language
+                        language: language,
+                        gestureKinds: HelpGestureOverlayPolicy.kinds(forStepID: step.id)
                     )
                 } else if let url {
                     HelpTutorialClipView(url: url, language: language)

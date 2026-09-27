@@ -97,8 +97,20 @@ struct NLETimelineEditSnapshot: Equatable, Codable {
     }
 }
 
+/// Where an undo/redo splice landed: `currentRange` in the document before the
+/// restore, `restoredRange` in the restored document. Rows outside both ranges
+/// are identical, so the owner can publish a bounded replacement.
+struct SubtitleEditHistoryReplacement: Equatable {
+    let currentRange: Range<Int>
+    let restoredRange: Range<Int>
+}
+
 struct SubtitleEditHistoryRestore: Equatable {
     let subtitles: [SubtitleSegment]
+    /// Bounded splice of this restore; nil when the caller cannot know it.
+    let subtitleReplacement: SubtitleEditHistoryReplacement?
+    /// False when the restored document equals the current one.
+    let changesSubtitles: Bool
     let nleSnapshot: NLETimelineEditSnapshot?
     /// Marker document to restore, when the entry captured a marker change
     /// (owner: marker add/remove must be undoable). nil = leave markers alone.
@@ -120,9 +132,13 @@ struct SubtitleEditHistoryRestore: Equatable {
         markers: [TimelineMarker]?,
         sourceOverlays: [String: NLESourceSubtitleOverlay]? = nil,
         subtitleStyle: SubtitleStyleSettings? = nil,
-        videoCanvasDisplaySettings: VideoCanvasDisplaySettings? = nil
+        videoCanvasDisplaySettings: VideoCanvasDisplaySettings? = nil,
+        subtitleReplacement: SubtitleEditHistoryReplacement? = nil,
+        changesSubtitles: Bool = true
     ) {
         self.subtitles = subtitles
+        self.subtitleReplacement = subtitleReplacement
+        self.changesSubtitles = changesSubtitles
         self.nleSnapshot = nleSnapshot
         self.markers = markers
         self.sourceOverlays = sourceOverlays
@@ -184,6 +200,24 @@ struct SubtitleEditHistoryDelta: Equatable, Codable {
 
     var storedSubtitleCount: Int {
         removed.count + inserted.count
+    }
+
+    var changesSubtitles: Bool { removed != inserted }
+
+    /// Undo replaces the inserted rows with the removed rows.
+    var revertReplacement: SubtitleEditHistoryReplacement {
+        SubtitleEditHistoryReplacement(
+            currentRange: prefixCount..<(prefixCount + inserted.count),
+            restoredRange: prefixCount..<(prefixCount + removed.count)
+        )
+    }
+
+    /// Redo replaces the removed rows with the inserted rows.
+    var applyReplacement: SubtitleEditHistoryReplacement {
+        SubtitleEditHistoryReplacement(
+            currentRange: prefixCount..<(prefixCount + removed.count),
+            restoredRange: prefixCount..<(prefixCount + inserted.count)
+        )
     }
 
     func reverting(_ current: [SubtitleSegment]) -> [SubtitleSegment]? {
@@ -409,7 +443,9 @@ struct SubtitleEditHistory: Equatable, Codable {
             markers: entry.beforeMarkers,
             sourceOverlays: entry.beforeSourceOverlays,
             subtitleStyle: entry.beforeSubtitleStyle,
-            videoCanvasDisplaySettings: entry.beforeVideoCanvasDisplaySettings
+            videoCanvasDisplaySettings: entry.beforeVideoCanvasDisplaySettings,
+            subtitleReplacement: entry.delta.revertReplacement,
+            changesSubtitles: entry.delta.changesSubtitles
         )
     }
 
@@ -434,7 +470,9 @@ struct SubtitleEditHistory: Equatable, Codable {
             markers: entry.afterMarkers,
             sourceOverlays: entry.afterSourceOverlays,
             subtitleStyle: entry.afterSubtitleStyle,
-            videoCanvasDisplaySettings: entry.afterVideoCanvasDisplaySettings
+            videoCanvasDisplaySettings: entry.afterVideoCanvasDisplaySettings,
+            subtitleReplacement: entry.delta.applyReplacement,
+            changesSubtitles: entry.delta.changesSubtitles
         )
     }
 

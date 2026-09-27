@@ -33,6 +33,8 @@ struct HelpScreenView: View {
     let language: HelpLanguage
     let showsGuideTabs: Bool
     private let showsVoiceMenu: Bool
+    /// Opens the generated tutorial sample in the editor. `nil` hides the entry.
+    private let onOpenTutorialSample: ((URL) -> Void)?
     let onClose: () -> Void
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -61,6 +63,7 @@ struct HelpScreenView: View {
         isBetaMode: Bool = true,
         showsGuideTabs: Bool = false,
         automaticTranslations: [String: String] = [:],
+        onOpenTutorialSample: ((URL) -> Void)? = nil,
         onClose: @escaping () -> Void
     ) {
         let filteredTopics = topics.filter { topic in
@@ -77,6 +80,7 @@ struct HelpScreenView: View {
         self.language = language
         self.showsGuideTabs = showsGuideTabs
         self.showsVoiceMenu = isBetaMode
+        self.onOpenTutorialSample = onOpenTutorialSample
         self.onClose = onClose
         _selectedTopicID = State(initialValue: showsGuideTabs
             ? HelpGuideSection.mainMenu.topics(
@@ -286,7 +290,8 @@ struct HelpScreenView: View {
                 step: step,
                 stepCount: tutorialSteps.count,
                 referenceTopics: displayedTopics,
-                language: selectedLanguage
+                language: selectedLanguage,
+                onOpenTutorialSample: onOpenTutorialSample
             )
         }
     }
@@ -1163,6 +1168,8 @@ struct HelpRecordedEditorReplayView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let directory: URL
     let language: HelpLanguage
+    /// Trackpad gestures drawn over the clip. Empty keeps the generic position dot.
+    var gestureKinds: [HelpGestureOverlayKind] = []
     @State private var frameIndex = 0
     @State private var renderedFrame = 0
     @State private var image: UIImage?
@@ -1197,7 +1204,16 @@ struct HelpRecordedEditorReplayView: View {
             } else {
                 GeometryReader { proxy in
                     ZStack {
-                        if let image {
+                        if let image, !gestureKinds.isEmpty {
+                            Image(uiImage: image).resizable().scaledToFit()
+                            HelpGestureOverlayView(
+                                kinds: gestureKinds,
+                                imageRect: HelpGestureOverlayPolicy.fittedImageRect(
+                                    imageSize: image.size, in: proxy.size),
+                                isAnimating: isPlaying && scenePhase == .active,
+                                language: language
+                            )
+                        } else if let image {
                             Image(uiImage: image).resizable().scaledToFit()
                             Circle()
                                 .stroke(palette.accentPrimary, lineWidth: TaptionDesignMetrics.standardBorderWidth)
