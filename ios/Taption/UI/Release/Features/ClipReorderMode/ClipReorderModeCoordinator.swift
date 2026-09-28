@@ -124,7 +124,8 @@ struct ClipReorderThumbnailDescriptor: Identifiable, Equatable, Sendable {
         clip: AISSProjectMappedClip,
         resolvedSourceURL: URL? = nil,
         subtitleTexts: [String] = [],
-        subtitleRows: [ClipEditSubtitlePreviewRow]? = nil
+        subtitleRows: [ClipEditSubtitlePreviewRow]? = nil,
+        fileRevisionByURL: inout [URL: String]
     ) {
         let effectiveSourceURL = resolvedSourceURL ?? clip.sourceURL
         id = clip.id
@@ -140,14 +141,13 @@ struct ClipReorderThumbnailDescriptor: Identifiable, Equatable, Sendable {
             )
         } ?? ClipReorderThumbnailLayoutPolicy.fallbackAspectRatio
         let fileRevision: String
-        if let effectiveSourceURL, effectiveSourceURL.isFileURL,
-           let attributes = try? FileManager.default.attributesOfItem(
-            atPath: effectiveSourceURL.path
-           ) {
-            fileRevision = [
-                String((attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0),
-                String((attributes[.size] as? NSNumber)?.uint64Value ?? 0)
-            ].joined(separator: "|")
+        if let effectiveSourceURL {
+            if let cached = fileRevisionByURL[effectiveSourceURL] {
+                fileRevision = cached
+            } else {
+                fileRevision = Self.fileRevision(for: effectiveSourceURL)
+                fileRevisionByURL[effectiveSourceURL] = fileRevision
+            }
         } else {
             fileRevision = "immutable"
         }
@@ -165,6 +165,36 @@ struct ClipReorderThumbnailDescriptor: Identifiable, Equatable, Sendable {
         }
         self.subtitleRows = resolvedSubtitleRows
         self.subtitleTexts = resolvedSubtitleRows.map(\.text)
+    }
+
+    init(
+        clip: AISSProjectMappedClip,
+        resolvedSourceURL: URL? = nil,
+        subtitleTexts: [String] = [],
+        subtitleRows: [ClipEditSubtitlePreviewRow]? = nil
+    ) {
+        var fileRevisionByURL: [URL: String] = [:]
+        self.init(
+            clip: clip,
+            resolvedSourceURL: resolvedSourceURL,
+            subtitleTexts: subtitleTexts,
+            subtitleRows: subtitleRows,
+            fileRevisionByURL: &fileRevisionByURL
+        )
+    }
+
+    /// Clips of one source share a file, so a batch stats each URL once.
+    private static func fileRevision(for url: URL) -> String {
+        guard url.isFileURL,
+              let attributes = try? FileManager.default.attributesOfItem(
+                atPath: url.path
+              ) else {
+            return "immutable"
+        }
+        return [
+            String((attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0),
+            String((attributes[.size] as? NSNumber)?.uint64Value ?? 0)
+        ].joined(separator: "|")
     }
 }
 
@@ -410,11 +440,13 @@ final class ClipReorderModeCoordinator: ObservableObject {
             clips: orderedClips,
             subtitles: presentationSubtitles ?? documentSnapshot.subtitles
         )
+        var fileRevisionByURL: [URL: String] = [:]
         let descriptors = orderedClips.map { clip in
             ClipReorderThumbnailDescriptor(
                 clip: clip,
                 resolvedSourceURL: resolvedSourceURLByClipID[clip.id],
-                subtitleRows: subtitleRowsByClipID[clip.id] ?? []
+                subtitleRows: subtitleRowsByClipID[clip.id] ?? [],
+                fileRevisionByURL: &fileRevisionByURL
             )
         }
         thumbnailsByID = Dictionary(uniqueKeysWithValues: descriptors.map { ($0.id, $0) })
@@ -508,12 +540,14 @@ final class ClipReorderModeCoordinator: ObservableObject {
                 subtitles: presentationSubtitles ?? documentSnapshot.subtitles
             )
         } ?? [:]
+        var fileRevisionByURL: [URL: String] = [:]
         let descriptors = snapshot.orderedClipIDs.compactMap { clipID in
             clipByID[clipID].map { clip in
                 ClipReorderThumbnailDescriptor(
                     clip: clip,
                     resolvedSourceURL: resolvedSourceURLByClipID[clipID],
-                    subtitleRows: subtitleRowsByClipID[clipID] ?? []
+                    subtitleRows: subtitleRowsByClipID[clipID] ?? [],
+                    fileRevisionByURL: &fileRevisionByURL
                 )
             }
         }

@@ -419,12 +419,14 @@ extension ContentViewModel {
         })
         editBoundaryManager.cancelBoundaryDrag()
 
+        let structuralEditRepetitionCount = 12
         outcomes.append(await executeEditingLatencyCase(
             caseID: "E5",
             name: "Split a subtitle cue",
             startState: "playhead_inside_selected_cue",
-            inputCount: 1,
+            inputCount: structuralEditRepetitionCount,
             checksD1: true,
+            restoresDocumentBetweenInputs: true,
             configuration: configuration,
             proofLogger: proofLogger
         ) { _ in
@@ -441,8 +443,9 @@ extension ContentViewModel {
             caseID: "E6",
             name: "Merge two adjacent cues",
             startState: "two_adjacent_rows_selected",
-            inputCount: 1,
+            inputCount: structuralEditRepetitionCount,
             checksD1: true,
+            restoresDocumentBetweenInputs: true,
             configuration: configuration,
             proofLogger: proofLogger
         ) { _ in
@@ -453,8 +456,9 @@ extension ContentViewModel {
             caseID: "E7",
             name: "Delete a cue",
             startState: "row_selected",
-            inputCount: 1,
+            inputCount: structuralEditRepetitionCount,
             checksD1: true,
+            restoresDocumentBetweenInputs: true,
             configuration: configuration,
             proofLogger: proofLogger
         ) { _ in
@@ -468,8 +472,9 @@ extension ContentViewModel {
             caseID: "E8",
             name: "Add a cue",
             startState: "playhead_in_gap",
-            inputCount: 1,
+            inputCount: structuralEditRepetitionCount,
             checksD1: true,
+            restoresDocumentBetweenInputs: true,
             forcedOpenReason: addGap == nil ? "no_canonical_gap_row_available" : nil,
             configuration: configuration,
             proofLogger: proofLogger
@@ -666,6 +671,15 @@ extension ContentViewModel {
                 fps: fps
             ).count
         })
+
+        outcomes.append(contentsOf: await executeClipEditModeLatencyCases(
+            configuration: configuration,
+            proofLogger: proofLogger
+        ))
+        outcomes.append(contentsOf: await executeMenuOpenLatencyCases(
+            configuration: configuration,
+            proofLogger: proofLogger
+        ))
 
         let textController = EditorTextInputNavigationController()
         outcomes.append(await executeEditingLatencyCase(
@@ -878,6 +892,235 @@ extension ContentViewModel {
         return fields
     }
 
+    /// Menu/sheet open work that runs synchronously on the main actor when the
+    /// corresponding surface is presented (the call each view makes at open).
+    private func executeMenuOpenLatencyCases(
+        configuration: BetaDeviceTestConfiguration,
+        proofLogger: BetaDeviceTestFileEventLogger
+    ) async -> [EditingLatencyExecutedCase] {
+        let repetitionCount = 6
+        let cases: [(String, String, String, @MainActor () -> Void)] = [
+            ("M1", "Settings open: temporary workspace usage", "settings_closed", {
+                self.refreshTemporaryWorkspaceUsage()
+            }),
+            ("M2", "Settings open: user theme catalog", "settings_closed", {
+                _ = EditorInterfaceUserSettingsStore().loadUserThemeCatalog()
+            }),
+            ("M3", "Style panel open: custom font snapshot", "style_closed", {
+                _ = CustomFontLibraryCatalog.registeredSnapshot(forceReload: true)
+            }),
+            ("M4", "Style panel open: imported avatar packs", "style_closed", {
+                _ = SpeakerAvatarPackStore.shared.importedManifests()
+            }),
+            ("M5", "Home open: recent project list", "home_closed", {
+                _ = RecentProjectStore().load()
+            })
+        ]
+        var outcomes: [EditingLatencyExecutedCase] = []
+        for (caseID, name, startState, action) in cases {
+            var samples: [Double] = []
+            for _ in 0..<repetitionCount {
+                let started = ProcessInfo.processInfo.systemUptime
+                action()
+                samples.append(max(0, ProcessInfo.processInfo.systemUptime - started) * 1_000)
+                await Task.yield()
+            }
+            outcomes.append(await executeEditingLatencyCase(
+                caseID: caseID,
+                name: name,
+                startState: startState,
+                inputCount: 1,
+                tierASamplesOverride: samples,
+                coverageMode: "menu_open_main_actor_call_proxy",
+                configuration: configuration,
+                proofLogger: proofLogger
+            ) { _ in })
+        }
+        return outcomes
+    }
+
+    /// Drives the Clip Edit touch-widget mode through the same coordinator and
+    /// model calls `ContentView` wires: enter, live thumbnail moves (input plus
+    /// coalesced display tick), lift release with subtitle/VAD materialization,
+    /// staged delete, cancel and confirm. Each stage is timed on the main actor.
+    private func executeClipEditModeLatencyCases(
+        configuration: BetaDeviceTestConfiguration,
+        proofLogger: BetaDeviceTestFileEventLogger
+    ) async -> [EditingLatencyExecutedCase] {
+        let originalClips = nleTimelineClips
+        let originalSubtitles = subtitles
+        let orderedVideoIDs = originalClips
+            .filter(\.isVideoTimelineClip)
+            .sorted(by: AISSProjectMappedClip.timelineOrderPrecedes)
+            .map(\.id)
+        guard orderedVideoIDs.count > 32 else { return [] }
+        let movedClipID = orderedVideoIDs[orderedVideoIDs.count / 2]
+        let startIndex = orderedVideoIDs.count / 2
+        let moveInputCount = 24
+        let repetitionCount = 6
+        var enterMS: [Double] = []
+        var moveMS: [Double] = []
+        var settleMS: [Double] = []
+        var deleteMS: [Double] = []
+        var cancelMS: [Double] = []
+        var confirmMS: [Double] = []
+        var restoredAfterCancel = true
+        var restoredAfterUndo = true
+        var settleKeptReorder = true
+        var movesAccepted = 0
+        var previewsApplied = 0
+        var previewsChangedClips = 0
+        var subtitleAuthority = ""
+        var stageMS: [String: [Double]] = [:]
+
+        func elapsedMS(since started: TimeInterval) -> Double {
+            max(0, ProcessInfo.processInfo.systemUptime - started) * 1_000
+        }
+
+        for repetition in 0..<repetitionCount {
+            let coordinator = ClipReorderModeCoordinator()
+            var started = ProcessInfo.processInfo.systemUptime
+            var mark = started
+            func stage(_ name: String) {
+                let now = ProcessInfo.processInfo.systemUptime
+                stageMS[name, default: []].append((now - mark) * 1_000)
+                mark = now
+            }
+            let documentSnapshotArg = makeNLEClipReorderDocumentSnapshot()
+            stage("enter_document_snapshot")
+            let urlArg = nleClipReorderResolvedSourceURLByClipID()
+            stage("enter_resolved_urls")
+            let subtitleArg = effectiveSubtitlePresentationSubtitles(for: subtitles)
+            stage("enter_presentation_subtitles")
+            let didBegin = coordinator.begin(
+                documentSnapshot: documentSnapshotArg,
+                clips: nleTimelineClips,
+                preferredClipID: movedClipID,
+                resolvedSourceURLByClipID: urlArg,
+                projectionCache: nleClipEditProjectionCache,
+                presentationSubtitles: subtitleArg,
+                speechTimelineAnalysis: transcriptStore.snapshot.analysis,
+                expectedTimelineRevision: nleTimelineClipsRevision
+            )
+            stage("enter_coordinator_begin")
+            guard didBegin, let snapshot = coordinator.documentSnapshot else { break }
+            beginNLEClipReorderPreviewSession(from: snapshot)
+            stage("enter_preview_session")
+            coordinator.followSelection(from: self)
+            stage("enter_follow_selection")
+            enterMS.append(elapsedMS(since: started))
+
+            for step in 1...moveInputCount {
+                started = ProcessInfo.processInfo.systemUptime
+                if coordinator.moveForLivePreview(
+                    clipID: movedClipID,
+                    to: startIndex - step
+                ) {
+                    movesAccepted += 1
+                    coordinator.scheduleCurrentDocumentOrderPreview { orderedClipIDs, activeClipID in
+                        previewsApplied += self.previewNLEClipReorder(
+                            from: snapshot,
+                            orderedClipIDs: orderedClipIDs,
+                            activeClipID: activeClipID
+                        ) ? 1 : 0
+                        coordinator.recordExpectedTimelineRevision(self.nleTimelineClipsRevision)
+                    }
+                    coordinator.flushScheduledDocumentPreview()
+                }
+                moveMS.append(elapsedMS(since: started))
+            }
+
+            if nleTimelineClips != originalClips { previewsChangedClips += 1 }
+            started = ProcessInfo.processInfo.systemUptime
+            mark = started
+            coordinator.flushScheduledDocumentPreview()
+            stage("settle_flush")
+            coordinator.endDrag()
+            stage("settle_end_drag")
+            settleNLEClipReorderPreview(from: snapshot)
+            stage("settle_model")
+            coordinator.recordExpectedSubtitleSourceRevision(subtitleSourceRevision)
+            settleMS.append(elapsedMS(since: started))
+            settleKeptReorder = settleKeptReorder && nleTimelineClips != originalClips
+            subtitleAuthority = String(describing: snapshot.subtitleAuthority)
+
+            started = ProcessInfo.processInfo.systemUptime
+            if let plan = coordinator.stageDeleteSelected() {
+                _ = previewNLEClipEdit(plan, from: snapshot)
+                coordinator.recordExpectedTimelineRevision(nleTimelineClipsRevision)
+                coordinator.recordExpectedSubtitleSourceRevision(subtitleSourceRevision)
+            }
+            deleteMS.append(elapsedMS(since: started))
+
+            started = ProcessInfo.processInfo.systemUptime
+            mark = started
+            if repetition == repetitionCount - 1 {
+                _ = confirmNLEClipReorder(from: snapshot)
+                coordinator.finish()
+                endNLEClipReorderPreviewSession()
+                confirmMS.append(elapsedMS(since: started))
+                _ = undoSubtitleEdit()
+                restoredAfterUndo = nleTimelineClips == originalClips
+                    && subtitles == originalSubtitles
+            } else {
+                cancelNLEClipReorder(from: snapshot)
+                stage("cancel_model")
+                coordinator.finish()
+                stage("cancel_finish")
+                endNLEClipReorderPreviewSession()
+                stage("cancel_end_preview_session")
+                cancelMS.append(elapsedMS(since: started))
+                restoredAfterCancel = restoredAfterCancel
+                    && nleTimelineClips == originalClips
+                    && subtitles == originalSubtitles
+            }
+            await Task.yield()
+        }
+
+        let coverage = "clip_edit_mode_model_path_harness_coordinator_no_thumbnail_ui"
+        let stages: [(String, String, String, [Double])] = [
+            ("J1", "Enter Clip Edit mode", "timeline_middle_clip", enterMS),
+            ("J2", "Clip Edit live move (input plus display tick)", "lifted_middle_clip", moveMS),
+            ("J3", "Clip Edit lift release and subtitle refresh", "lifted_after_24_moves", settleMS),
+            ("J4", "Clip Edit staged delete", "released_selected_clip", deleteMS),
+            ("J5", "Clip Edit cancel", "staged_changes", cancelMS),
+            ("J6", "Clip Edit confirm", "staged_changes", confirmMS)
+        ]
+        var outcomes: [EditingLatencyExecutedCase] = []
+        for (caseID, name, startState, samples) in stages where !samples.isEmpty {
+            outcomes.append(await executeEditingLatencyCase(
+                caseID: caseID,
+                name: name,
+                startState: startState,
+                inputCount: 1,
+                tierASamplesOverride: samples,
+                coverageMode: coverage,
+                additionalFieldsProvider: {
+                    var fields: [String: AutomationLogValue] = [
+                        "clip_edit_repetition_count": .int(repetitionCount),
+                        "clip_edit_move_input_count": .int(moveInputCount),
+                        "clip_edit_restored_after_cancel": .bool(restoredAfterCancel),
+                        "clip_edit_restored_after_undo": .bool(restoredAfterUndo),
+                        "clip_edit_settle_kept_reorder": .bool(settleKeptReorder),
+                        "clip_edit_moves_accepted": .int(movesAccepted),
+                        "clip_edit_previews_applied": .int(previewsApplied),
+                        "clip_edit_reps_with_changed_clips": .int(previewsChangedClips),
+                        "clip_edit_subtitle_authority": .string(subtitleAuthority)
+                    ]
+                    for (name, values) in stageMS {
+                        let sorted = values.sorted()
+                        fields["clip_edit_stage_\(name)_p50_ms"] = .double(sorted[sorted.count / 2])
+                        fields["clip_edit_stage_\(name)_max_ms"] = .double(sorted[sorted.count - 1])
+                    }
+                    return fields
+                },
+                configuration: configuration,
+                proofLogger: proofLogger
+            ) { _ in })
+        }
+        return outcomes
+    }
+
     private func executeEditingLatencyCase(
         caseID: String,
         name: String,
@@ -887,6 +1130,7 @@ extension ContentViewModel {
         idleDurationSeconds: TimeInterval = 0,
         tierCRequested: Bool = false,
         checksD1: Bool = false,
+        restoresDocumentBetweenInputs: Bool = false,
         coverageMode: String = "automated_internal_input_proxy",
         forcedOpenReason: String? = nil,
         additionalFieldsProvider: @escaping @MainActor () -> [String: AutomationLogValue] = { [:] },
@@ -912,6 +1156,16 @@ extension ContentViewModel {
             try? await Task.sleep(nanoseconds: UInt64(max(0.25, idleDurationSeconds) * 1_000_000_000))
         } else {
             for index in 0..<inputCount {
+                if restoresDocumentBetweenInputs, index > 0 {
+                    // Repeat the same edit on the same starting document so
+                    // one-shot structural edits get a distribution, not n=1.
+                    if subtitles != originalSubtitles {
+                        subtitles = originalSubtitles
+                        _ = timelineDerivedState()
+                    }
+                    selectedSubtitleID = originalSelectedSubtitleID
+                    try? await Task.sleep(nanoseconds: 20_000_000)
+                }
                 let expected = probe.recordInputEvent()
                 let started = ProcessInfo.processInfo.systemUptime
                 action(index)

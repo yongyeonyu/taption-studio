@@ -1502,7 +1502,8 @@ final class SubtitleEditorScrubTranscriptHostView:
         focusedID: UUID?,
         revealsFocusedRow: Bool = false,
         preservesRowOrder: Bool = false,
-        reconfiguredRowIndices: [Int]? = nil
+        reconfiguredRowIndices: [Int]? = nil,
+        precomputedIndexByID: [UUID: Int]? = nil
     ) {
         let preservedOffset = collectionView.contentOffset.y
         presentationsMirrorCanonicalRows = false
@@ -1528,11 +1529,18 @@ final class SubtitleEditorScrubTranscriptHostView:
             rowHeightSum = accumulatedHeight
         }
         if !keepsIndexByID {
-            indexByID = Dictionary(
-                uniqueKeysWithValues: presentations.enumerated().map {
-                    ($0.element.id, $0.offset)
-                }
-            )
+            // Canonical rows already carry this exact UUID -> row map; a count
+            // match proves the IDs are unique and cover every row.
+            if let precomputedIndexByID,
+               precomputedIndexByID.count == presentations.count {
+                indexByID = precomputedIndexByID
+            } else {
+                indexByID = Dictionary(
+                    uniqueKeysWithValues: presentations.enumerated().map {
+                        ($0.element.id, $0.offset)
+                    }
+                )
+            }
         }
         let previousActiveSubtitleID = activeSubtitleID
         activeSubtitleID = focusedID
@@ -1737,7 +1745,8 @@ final class SubtitleEditorScrubTranscriptHostView:
             preservesRowOrder: presentationsMatchedCanonicalOrder
                 && preservesCanonicalOrder,
             reconfiguredRowIndices: presentationsMatchedCanonicalOrder
-                ? reconfiguredCanonicalRowIndices : nil
+                ? reconfiguredCanonicalRowIndices : nil,
+            precomputedIndexByID: canonicalIndexByID
         )
         presentationsMirrorCanonicalRows = true
         return SubtitleTimelineCommittedPresentationReceipt(

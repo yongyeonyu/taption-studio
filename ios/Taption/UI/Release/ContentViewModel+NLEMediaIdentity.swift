@@ -17,6 +17,8 @@ extension ContentViewModel {
         minimumTimelineFrames: Int = 0
     ) -> String {
         let normalizedTimelineFPS = FrameClockSync.normalizeFPS(timelineFPS)
+        // Clips cut from one source share a file; stat it once per key.
+        var mediaIdentityByURL: [URL: String] = [:]
         let clipSignature = clips
             .filter { $0.kind == .video && $0.timelineEndFrame > $0.timelineStartFrame }
             .sorted { lhs, rhs in
@@ -28,7 +30,12 @@ extension ContentViewModel {
                 }
                 return lhs.timelineTrackOrder < rhs.timelineTrackOrder
             }
-            .map(Self.nleMultisourceWaveformCacheComponent)
+            .map { clip in
+                Self.nleMultisourceWaveformCacheComponent(
+                    for: clip,
+                    mediaIdentityByURL: &mediaIdentityByURL
+                )
+            }
             .joined(separator: "|")
         let fillerSignature = fillerState.clips.map {
             [
@@ -105,9 +112,21 @@ extension ContentViewModel {
     }
 
     private nonisolated static func nleMultisourceWaveformCacheComponent(
-        for clip: AISSProjectMappedClip
+        for clip: AISSProjectMappedClip,
+        mediaIdentityByURL: inout [URL: String]
     ) -> String {
-        [
+        let mediaIdentity: String
+        if let sourceURL = clip.sourceURL {
+            if let cached = mediaIdentityByURL[sourceURL] {
+                mediaIdentity = cached
+            } else {
+                mediaIdentity = Self.cacheMediaIdentity(for: clip)
+                mediaIdentityByURL[sourceURL] = mediaIdentity
+            }
+        } else {
+            mediaIdentity = Self.cacheMediaIdentity(for: clip)
+        }
+        return [
             "id=\(Self.cacheEscaped(clip.id))",
             "kind=\(clip.kind.rawValue)",
             "track=\(Self.cacheEscaped(clip.timelineTrackID)):\(Self.cacheEscaped(clip.timelineTrackType)):\(clip.timelineTrackOrder)",
@@ -120,7 +139,7 @@ extension ContentViewModel {
             "source_duration_ms=\(Self.cacheInteger(clip.sourceMediaDuration, scale: 1_000))",
             "source_fps=\(Self.cacheInteger(FrameClockSync.normalizeFPS(clip.fps), scale: 1_000))",
             "source_size=\(Self.cacheSizeComponent(clip.sourceSize))",
-            "media=\(Self.cacheMediaIdentity(for: clip))"
+            "media=\(mediaIdentity)"
         ].joined(separator: ";")
     }
 
@@ -156,7 +175,16 @@ extension ContentViewModel {
     }
 
     private nonisolated static func cacheEscaped(_ value: String) -> String {
-        value
+        // Clip/track IDs almost never contain an escaped byte; skip the five
+        // Foundation replacement passes (x3 per clip) when none is present.
+        guard value.utf8.contains(where: {
+            $0 == UInt8(ascii: "%") || $0 == UInt8(ascii: "|")
+                || $0 == UInt8(ascii: ";") || $0 == UInt8(ascii: ":")
+                || $0 == UInt8(ascii: "\n")
+        }) else {
+            return value
+        }
+        return value
             .replacingOccurrences(of: "%", with: "%25")
             .replacingOccurrences(of: "|", with: "%7C")
             .replacingOccurrences(of: ";", with: "%3B")

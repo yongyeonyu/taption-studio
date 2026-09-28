@@ -2159,6 +2159,30 @@ struct ClipReorderModeCoordinatorTests {
     }
 
     @MainActor
+    @Test func sessionThumbnailsOfOneSourceMatchPerClipIdentity() throws {
+        let fileURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("clip-reorder-\(UUID().uuidString).mov")
+        defer { try? FileManager.default.removeItem(at: fileURL) }
+        try Data([0x01, 0x02, 0x03]).write(to: fileURL)
+        let clips = (0..<3).map { index in
+            Self.clip(id: "c\(index)", order: index, sourceSize: .init(width: 16, height: 9))
+        }
+        let coordinator = ClipReorderModeCoordinator()
+        #expect(coordinator.begin(
+            documentSnapshot: Self.documentSnapshot(clips: clips),
+            clips: clips,
+            preferredClipID: nil,
+            resolvedSourceURLByClipID: Dictionary(
+                uniqueKeysWithValues: clips.map { ($0.id, fileURL) }
+            )
+        ))
+        let expected = clips.map { clip in
+            ClipReorderThumbnailDescriptor(clip: clip, resolvedSourceURL: fileURL)
+        }
+        #expect(coordinator.presentation.orderedThumbnails == expected)
+    }
+
+    @MainActor
     @Test func activeSessionRefreshesAChangedResolvedMediaURL() {
         let clips = [
             Self.clip(id: "a", order: 0, sourceSize: .init(width: 16, height: 9)),

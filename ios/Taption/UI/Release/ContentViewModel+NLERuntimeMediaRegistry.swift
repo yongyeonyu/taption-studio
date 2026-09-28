@@ -21,6 +21,9 @@ extension ContentViewModel {
         nextAssets.reserveCapacity(updatedClips.count)
         var nextSourceKeys: [String: String] = [:]
         nextSourceKeys.reserveCapacity(updatedClips.count)
+        // Clips cut from one file resolve to the same asset, as the
+        // previous-clip reuse below already shares; open each file once.
+        var fileBackedAssetBySourceURL: [URL: AVAsset?] = [:]
         for clip in updatedClips {
             if let asset = nleRuntimeAssetByClipID[clip.id] {
                 nextAssets[clip.id] = asset
@@ -47,7 +50,10 @@ extension ContentViewModel {
                 }
             }
             if nextAssets[clip.id] == nil,
-               let fileBackedAsset = fileBackedRuntimeAsset(for: clip) {
+               let fileBackedAsset = fileBackedRuntimeAsset(
+                   for: clip,
+                   memo: &fileBackedAssetBySourceURL
+               ) {
                 nextAssets[clip.id] = fileBackedAsset
             }
         }
@@ -61,6 +67,17 @@ extension ContentViewModel {
             return nil
         }
         return AVURLAsset(url: sourceURL)
+    }
+
+    private func fileBackedRuntimeAsset(
+        for clip: AISSProjectMappedClip,
+        memo: inout [URL: AVAsset?]
+    ) -> AVAsset? {
+        guard let sourceURL = clip.sourceURL else { return nil }
+        if let cached = memo[sourceURL] { return cached }
+        let asset = fileBackedRuntimeAsset(for: clip)
+        memo[sourceURL] = asset
+        return asset
     }
 
     func resolvedFileBackedRuntimeURL(for clip: AISSProjectMappedClip) -> URL? {

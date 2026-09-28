@@ -667,8 +667,21 @@ extension ContentViewModel {
 
     func nleClipReorderResolvedSourceURLByClipID() -> [String: URL] {
         var result: [String: URL] = [:]
+        // Resolution depends only on the source URL; clips cut from one file
+        // share it, so check each file once per call.
+        var fileBackedURLBySourceURL: [URL: URL?] = [:]
         for clip in nleTimelineClips where clip.isVideoTimelineClip {
-            if let fileURL = resolvedFileBackedRuntimeURL(for: clip) {
+            let fileURL: URL?
+            if let sourceURL = clip.sourceURL,
+               let cached = fileBackedURLBySourceURL[sourceURL] {
+                fileURL = cached
+            } else {
+                fileURL = resolvedFileBackedRuntimeURL(for: clip)
+                if let sourceURL = clip.sourceURL {
+                    fileBackedURLBySourceURL[sourceURL] = fileURL
+                }
+            }
+            if let fileURL {
                 result[clip.id] = fileURL
             } else if let runtimeURL = (nleRuntimeAssetByClipID[clip.id] as? AVURLAsset)?.url {
                 result[clip.id] = runtimeURL

@@ -49,6 +49,10 @@ extension ContentViewModel {
         var eligibleSourceIdentities = Set<String>()
         var cachedSourceIdentities = Set<String>()
         var cacheMissReasonBySourceIdentity: [String: String] = [:]
+        // Clips cut from one source share its cache identity: probe the file
+        // key and the on-disk cache once per identity instead of per clip.
+        var fileCacheKeyByInput: [String: String] = [:]
+        var cachedAssetBySourceIdentity: [String: AVAsset] = [:]
 
         for clip in clips where clip.kind == .video {
             guard clip.sourceMediaFrameCount > 0,
@@ -74,15 +78,26 @@ extension ContentViewModel {
                     ?? (runtimeAssets[clip.id] as? AVURLAsset)?.url
                     ?? clip.sourceURL
                 if let resolvedFileURL, resolvedFileURL.isFileURL {
-                    sourceKey =
-                        NLESeekOptimizedPreviewSourceIdentity.fileCacheKey(
+                    let sourceDuration = FrameClockSync.time(
+                        for: clip.sourceMediaFrameCount,
+                        fps: clip.fps
+                    )
+                    let input = [
+                        baseKey,
+                        resolvedFileURL.absoluteString,
+                        String(sourceDuration.bitPattern)
+                    ].joined(separator: "\u{0}")
+                    if let cached = fileCacheKeyByInput[input] {
+                        sourceKey = cached
+                    } else {
+                        let key = NLESeekOptimizedPreviewSourceIdentity.fileCacheKey(
                             baseKey: baseKey,
                             sourceURL: resolvedFileURL,
-                            sourceDuration: FrameClockSync.time(
-                                for: clip.sourceMediaFrameCount,
-                                fps: clip.fps
-                            )
+                            sourceDuration: sourceDuration
                         )
+                        fileCacheKeyByInput[input] = key
+                        sourceKey = key
+                    }
                 } else {
                     sourceKey = nil
                 }
@@ -96,20 +111,27 @@ extension ContentViewModel {
                 plan.label
             ].joined(separator: "|")
             eligibleSourceIdentities.insert(sourceIdentity)
-
-            switch NLESeekOptimizedPreviewCache.lookupResult(
-                sourceKey: sourceKey,
-                sourceFPS: sourceFPS,
-                sourceTotalFrames: clip.sourceMediaFrameCount,
-                plan: plan
-            ) {
-            case .hit(let cachedURL):
-                cachedAssetsByClipID[clip.id] = AVURLAsset(url: cachedURL)
-                cachedSourceIdentities.insert(sourceIdentity)
+            if let cachedAsset = cachedAssetBySourceIdentity[sourceIdentity] {
+                cachedAssetsByClipID[clip.id] = cachedAsset
                 continue
-            case .miss(let reason):
-                cacheMissReasonBySourceIdentity[sourceIdentity] =
-                    reason.rawValue
+            }
+            if cacheMissReasonBySourceIdentity[sourceIdentity] == nil {
+                switch NLESeekOptimizedPreviewCache.lookupResult(
+                    sourceKey: sourceKey,
+                    sourceFPS: sourceFPS,
+                    sourceTotalFrames: clip.sourceMediaFrameCount,
+                    plan: plan
+                ) {
+                case .hit(let cachedURL):
+                    let cachedAsset = AVURLAsset(url: cachedURL)
+                    cachedAssetBySourceIdentity[sourceIdentity] = cachedAsset
+                    cachedAssetsByClipID[clip.id] = cachedAsset
+                    cachedSourceIdentities.insert(sourceIdentity)
+                    continue
+                case .miss(let reason):
+                    cacheMissReasonBySourceIdentity[sourceIdentity] =
+                        reason.rawValue
+                }
             }
             guard generationRequestByIdentity[sourceIdentity] == nil else {
                 continue

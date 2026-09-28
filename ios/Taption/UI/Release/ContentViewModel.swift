@@ -670,6 +670,7 @@ final class ContentViewModel: ObservableObject {
     @Published var betaDeviceTestVideoInfoProbeSurface: String = ""
     @Published var betaDeviceTestAccessibilityStatus: String = ""
     @Published var temporaryWorkspaceUsage: TaptionTemporaryWorkspaceUsage
+    private var temporaryWorkspaceUsageRefreshTask: Task<Void, Never>?
     @Published var av1TranscodingPrompt: AV1TranscodingAlertPromptState? = nil
     @Published var isAV1TranscodingInProgress = false
     @Published var av1TranscodingProgress: Double = 0.0
@@ -3180,12 +3181,31 @@ final class ContentViewModel: ObservableObject {
     }
 
     func refreshTemporaryWorkspaceUsage() {
-        temporaryWorkspaceUsage = TaptionTemporaryWorkspace.usage()
-            .adding(TaptionManagedCacheWorkspace.usage(
-                includesE5RTInReclaimableByteCount: e5rtCacheReclaimIsSafe,
-                includesModelDownloadStagingInReclaimableByteCount:
-                    modelDownloadCacheReclaimIsSafe
-            ))
+        // The usage scan walks every temp/cache file (~128 ms on iPad with a
+        // test workspace). Settings presents at once with the last value and
+        // the fresh total replaces it when the off-main scan finishes.
+        let includesE5RT = e5rtCacheReclaimIsSafe
+        let includesModelDownloadStaging = modelDownloadCacheReclaimIsSafe
+        temporaryWorkspaceUsageRefreshTask?.cancel()
+        temporaryWorkspaceUsageRefreshTask = Task { @MainActor [weak self] in
+            let scanned = await Task.detached(priority: .userInitiated) {
+                (
+                    TaptionTemporaryWorkspace.usage(),
+                    TaptionManagedCacheWorkspace.usage(
+                        includesE5RTInReclaimableByteCount: includesE5RT,
+                        includesModelDownloadStagingInReclaimableByteCount:
+                            includesModelDownloadStaging
+                    )
+                )
+            }.value
+            guard let self, !Task.isCancelled else { return }
+            self.temporaryWorkspaceUsageRefreshTask = nil
+            self.applyTemporaryWorkspaceUsage(scanned.0.adding(scanned.1))
+        }
+    }
+
+    private func applyTemporaryWorkspaceUsage(_ usage: TaptionTemporaryWorkspaceUsage) {
+        temporaryWorkspaceUsage = usage
         logAutomation(
             "temporary_workspace_usage_refreshed",
             fields: [

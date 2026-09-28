@@ -113,25 +113,6 @@ extension ContentViewModel {
             }
             return $0.pair.rightClipID < $1.pair.rightClipID
         }
-        let projectionSnapshot = NLEClipTransitionProjectionSnapshotResolver.resolve(
-            clips: clips,
-            transitions: playbackTransitions,
-            detailsByPair: playbackDetailsByPair,
-            topologyRevision: nleTimelineClipsRevision,
-            transitionRevision: nleClipTransitionsRevision,
-            cached: playbackTransitions == nleClipTransitions
-                ? nleClipTransitionProjectionSnapshot
-                : nil
-        )
-        let renderPlan = NLEMultisourceTransitionRenderPlanner.makePlan(
-            clips: clips,
-            timelineFillerState: fillerState,
-            transitions: playbackTransitions,
-            transitionDetails: playbackTransitionDetails,
-            timelineFPS: timelineFPS,
-            minimumTimelineFrames: minimumTimelineFrames,
-            projection: projectionSnapshot.projection
-        )
         let compositionCacheKey = Self.nleMultisourceWaveformCacheKey(
             clips: clips,
             timelineFPS: timelineFPS,
@@ -178,6 +159,27 @@ extension ContentViewModel {
             )
             return
         }
+        // Only a real rebuild needs the plan; the ready-skip above must not
+        // pay an O(clips) projection and planning pass.
+        let projectionSnapshot = NLEClipTransitionProjectionSnapshotResolver.resolve(
+            clips: clips,
+            transitions: playbackTransitions,
+            detailsByPair: playbackDetailsByPair,
+            topologyRevision: nleTimelineClipsRevision,
+            transitionRevision: nleClipTransitionsRevision,
+            cached: playbackTransitions == nleClipTransitions
+                ? nleClipTransitionProjectionSnapshot
+                : nil
+        )
+        let renderPlan = NLEMultisourceTransitionRenderPlanner.makePlan(
+            clips: clips,
+            timelineFillerState: fillerState,
+            transitions: playbackTransitions,
+            transitionDetails: playbackTransitionDetails,
+            timelineFPS: timelineFPS,
+            minimumTimelineFrames: minimumTimelineFrames,
+            projection: projectionSnapshot.projection
+        )
         loadedMediaRuntimeOverrides = LoadedMediaRuntimeOverrides(
             exportSource: nil,
             waveformSourceID: loadedMediaRuntimeOverrides?.waveformSourceID,
@@ -306,9 +308,19 @@ extension ContentViewModel {
             }
             playbackRuntimeAssets = enhancedRuntimeAssets
         }
+        // One resolution (and file-existence probe) per source file, not per clip.
+        var resolvedRuntimeURLBySourceURL: [URL: URL?] = [:]
         let runtimeSourceURLs = Dictionary(
             uniqueKeysWithValues: clips.compactMap { clip -> (String, URL)? in
-                guard let sourceURL = resolvedFileBackedRuntimeURL(for: clip) else { return nil }
+                guard let clipSourceURL = clip.sourceURL else { return nil }
+                let resolved: URL?
+                if let cached = resolvedRuntimeURLBySourceURL[clipSourceURL] {
+                    resolved = cached
+                } else {
+                    resolved = resolvedFileBackedRuntimeURL(for: clip)
+                    resolvedRuntimeURLBySourceURL[clipSourceURL] = resolved
+                }
+                guard let sourceURL = resolved else { return nil }
                 return (clip.id, sourceURL)
             }
         )
