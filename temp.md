@@ -1,12 +1,5 @@
 # 새 대화 이어가기 프롬프트 · ALL923R001
 
-## ALL930R257 · 승인된 미커밋 변경 main 반영·TestFlight 배포
-
-- 원인: 편집·재생·키보드·스마트 컷 변경이 미커밋이고 main의 기존 2개 커밋도 미푸시다.
-- 해결: 지정 9개 테스트 모음을 Xcode 27 호환 플래그와 build lock으로 재실행하고 selector/실행 수를 확인한 뒤, 승인 경로만 커밋·origin main 푸시한다. 새 후보를 archive/export/upload하고 VALID·Internal 그룹·테스터 노출을 확인한다. `.kiro/`는 제외한다.
-- 검증 기준: TRACE 0건, 요청 모음 모두 xcresult에 존재, 새 실패와 알려진 실패 구분, 버전 4개 소유자 일치, SHA·IPA 해시·ASC readback 보존. 기기 설치·손 확인·AUDI_A6 스마트 컷 실측은 별도 OPEN이다.
-- 사전 제약: Claude 검증 wrapper는 확인했으나 Claude CLI가 없어 caveman·ponytail 활성화 불가. Codex가 직접 수행한다. 증거: `ios/Reports/ALL930R257/`.
-
 Taption Studio 작업을 현재 저장소 상태에서 이어가세요. 경로는 `/Users/u_mo_c/Documents/taption studio`입니다. 대표님께 한국어 존댓말로 결과와 남은 제한을 간결하게 보고하세요.
 
 ## 복구 순서
