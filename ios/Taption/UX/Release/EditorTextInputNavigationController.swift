@@ -173,7 +173,19 @@ final class EditorTextInputNavigationController: ObservableObject {
     /// because it has a higher visual surface priority.
     private(set) var subtitleTextInputFocusTargetMode:
         KeyboardNavigationOverlayMode?
-    private weak var keyboardRetentionTextField: KeyboardRetentionUITextField?
+    /// Every mounted retention field, most recently registered last. Layout
+    /// branch changes and retained mode-transition hosts can mount a second
+    /// `KeyboardRetentionResponderView` outside the window; with a single
+    /// last-writer slot that detached copy stole the registration, every
+    /// claim returned false, and the keyboard dropped until the next text
+    /// view focused (09-28 device log: `first_responder_claimed=false`).
+    private var keyboardRetentionTextFieldRegistrations: [WeakKeyboardRetentionTextField] = []
+    private var keyboardRetentionTextField: KeyboardRetentionUITextField? {
+        let fields = keyboardRetentionTextFieldRegistrations.compactMap(\.field)
+        return fields.first(where: \.isFirstResponder)
+            ?? fields.last(where: { $0.window != nil })
+            ?? fields.last
+    }
     private var pendingKeyboardRetentionReleaseTask: Task<Void, Never>?
     private var pendingBoundaryDragKeyboardPreservationReleaseTask: Task<Void, Never>?
     private var pendingFocusAcquisitionShieldReleaseTask: Task<Void, Never>?
@@ -223,6 +235,9 @@ final class EditorTextInputNavigationController: ObservableObject {
     private(set) var keyboardNavigationResignShieldSegmentID: UUID?
     private(set) var keyboardRetentionInputSegmentID: UUID?
     private(set) var pendingDocumentEndFocusSegmentID: UUID?
+    /// UTF-16 caret for the pending focus instead of the document end (the
+    /// join point after a Backspace merge). nil = document end.
+    private var pendingFocusCaretUTF16Offset: Int?
     private(set) var focusAcquisitionShieldSegmentID: UUID?
     private(set) var focusAcquisitionShieldArmedUptime: TimeInterval = 0
     private(set) var boundaryDragKeyboardPreservationSegmentID: UUID?
@@ -717,6 +732,7 @@ final class EditorTextInputNavigationController: ObservableObject {
         keyboardNavigationResignShieldSegmentID = nil
         keyboardRetentionInputSegmentID = nil
         pendingDocumentEndFocusSegmentID = nil
+        pendingFocusCaretUTF16Offset = nil
         clearFocusAcquisitionShield()
         clearResponderReplacementHideShield()
         clearBoundaryDragKeyboardPreservation()
@@ -752,8 +768,9 @@ final class EditorTextInputNavigationController: ObservableObject {
         textSynchronizationStore.synchronize(state)
     }
 
-    func requestDocumentEndCaretOnNextFocus(for segmentID: UUID) {
+    func requestDocumentEndCaretOnNextFocus(for segmentID: UUID, utf16Offset: Int? = nil) {
         pendingDocumentEndFocusSegmentID = segmentID
+        pendingFocusCaretUTF16Offset = utf16Offset
         logLifecycle(
             phase: "document_end_caret_requested",
             fields: ["target_segment_id": .string(segmentID.uuidString)],
@@ -780,7 +797,15 @@ final class EditorTextInputNavigationController: ObservableObject {
             return false
         }
         pendingDocumentEndFocusSegmentID = nil
-        let moved = textView.moveCursorToDocumentEnd()
+        let moved: Bool
+        if let offset = pendingFocusCaretUTF16Offset {
+            pendingFocusCaretUTF16Offset = nil
+            let location = min(max(0, offset), (currentText as NSString).length)
+            moved = textView.selectedRange != NSRange(location: location, length: 0)
+            textView.selectedRange = NSRange(location: location, length: 0)
+        } else {
+            moved = textView.moveCursorToDocumentEnd()
+        }
         synchronizeTextState(
             segmentID: segmentID,
             text: currentText,
@@ -2394,7 +2419,12 @@ final class EditorTextInputNavigationController: ObservableObject {
 
     func registerKeyboardRetentionTextField(_ textField: KeyboardRetentionUITextField) {
         let _ = logKeyboardLifecycleFunction()
-        keyboardRetentionTextField = textField
+        keyboardRetentionTextFieldRegistrations.removeAll {
+            $0.field == nil || $0.field === textField
+        }
+        keyboardRetentionTextFieldRegistrations.append(
+            WeakKeyboardRetentionTextField(field: textField)
+        )
     }
 
     private func activateKeyboardRetention() {

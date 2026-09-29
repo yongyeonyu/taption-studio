@@ -1,5 +1,12 @@
 # 새 대화 이어가기 프롬프트 · ALL923R001
 
+## ALL930R257 · 승인된 미커밋 변경 main 반영·TestFlight 배포
+
+- 원인: 편집·재생·키보드·스마트 컷 변경이 미커밋이고 main의 기존 2개 커밋도 미푸시다.
+- 해결: 지정 9개 테스트 모음을 Xcode 27 호환 플래그와 build lock으로 재실행하고 selector/실행 수를 확인한 뒤, 승인 경로만 커밋·origin main 푸시한다. 새 후보를 archive/export/upload하고 VALID·Internal 그룹·테스터 노출을 확인한다. `.kiro/`는 제외한다.
+- 검증 기준: TRACE 0건, 요청 모음 모두 xcresult에 존재, 새 실패와 알려진 실패 구분, 버전 4개 소유자 일치, SHA·IPA 해시·ASC readback 보존. 기기 설치·손 확인·AUDI_A6 스마트 컷 실측은 별도 OPEN이다.
+- 사전 제약: Claude 검증 wrapper는 확인했으나 Claude CLI가 없어 caveman·ponytail 활성화 불가. Codex가 직접 수행한다. 증거: `ios/Reports/ALL930R257/`.
+
 Taption Studio 작업을 현재 저장소 상태에서 이어가세요. 경로는 `/Users/u_mo_c/Documents/taption studio`입니다. 대표님께 한국어 존댓말로 결과와 남은 제한을 간결하게 보고하세요.
 
 ## 복구 순서
@@ -86,24 +93,100 @@ Taption Studio 작업을 현재 저장소 상태에서 이어가세요. 경로�
 - 원인: 무음(gap) 세그먼트 삭제·추가는 E7/E8 하네스가 일반 자막 행으로만 측정. 무음 행 전용 삭제·추가의 결과(인접 행 경계·프레임·Undo)와 비용 검증 기록 없음.
 - 해결: 하네스에 무음 행 삭제·추가 케이스를 추가해 결과 정합성(프레임 경계 연속·Undo 복원)과 Tier A를 실기기에서 측정. 초과·불일치 시 소유자 범위에서 수정.
 - 수용 기준: 정합성 검사 통과, p95 ≤ 4.167 ms 또는 초과 원인 수치 특정.
+- 진행(09-28 19시): 하네스에 S1(무음 삭제, 12회)·`sil928_silence_edit_correctness`(삭제 50/50 경계·추가 프레임·각 Undo 복원) 추가, 미빌드. 무음 추가는 기존 E8(`addSubtitleFromSilenceSegment`)이 측정 중(p95 4.43 ms). 삭제 경로는 `registerSubtitleEdit(before:)` 범위 없이 전체 비교를 탐 → 측정 후 판단.
+- 결과(trace1): 정합성 검사 전부 통과(삭제 50/50 경계·간격 행 제거·다른 자막 불변·Undo 복원, 추가 프레임 일치·Undo 복원). S1 무음 삭제 p50/p95 4.31/4.46 ms로 예산 0.3 ms 초과, 무음 추가(E8) 3.51/3.96 ms 예산 안.
 
 ## KBD928V248 · 키보드 올라오는 동작·소프트 키보드 실제 편집 검증
 
 - 원인: F1/F2는 텍스트 컨트롤러 내부 경로 프록시. 소프트 키보드 표시(레이아웃 이동)와 실제 키 입력 편집은 실기기 검증 기록 없음.
 - 해결: iPad 실기기 XCUITest로 자막 행 편집 진입 → 소프트 키보드 표시 → 실제 타이핑 → 확정까지 수행하고 키보드 표시 지연·입력 반영·레이아웃 가림 여부 기록. 자동화 불가 부분은 대표님 손 확인으로 분리.
 - 수용 기준: 키보드 표시·실제 입력 반영 XCUITest 통과(선택자 xcresult 확인), 표시 지연 수치 기록. 손가락 체감은 별도 OPEN.
+- 진행(09-28 23시): 미착수. 기존 `run_touch_keyboard_xcui_device_test.sh` 경로는 Xcode 27 필수 플래그(`SWIFT_VERSION=5`, Lifetimes 등)를 넘기지 않고 빌드 락도 안 잡아, 플래그를 붙인 직접 호출로 `testPhysicalDeviceTimelineTouchKeyboardEditProof`를 돌릴 예정.
+- 진행(09-29 01시): 실기기 XCUITest `testPhysicalDeviceEditModeEnterExitCyclesKeepSoftwareKeyboardContract()` 추가(외부 키보드 없이 연필 진입 → 키보드 표시 → 0.8초 유지·숨김 이벤트 없음 → 키보드 닫기 키 → 키보드 사라짐·편집 모드 종료·1초 재등장 없음, 10회 반복, 회차별 소요 시간 첨부). 빌드 성공, 실행은 iPad `설정 → 개발자 → UI 자동화 활성화`가 꺼져 있어 'Timed out while enabling automation mode'로 테스트 본문 시작 전 실패.
 
 ## PLB928R249 · 재생 중 클립 경계·자막 경계 멈칫 근본 원인 수정
 
 - 원인: 미확정. 후보 (1) 클립 경계에서 멀티소스 플레이어 아이템 전환/컴포지션 재구성, (2) 자막 경계에서 활성 자막 변경 시 메인 스레드 동기 작업(행 포커스 이동·재구성), (3) 재생 시계(`PlaybackRefreshClock`)의 경계 스냅/seek. C1 재생 시작 -O 26.39 ms(n=1)도 관련 가능.
 - 해결: 재생 중 경계 통과 시점의 프레임 간격·메인 스레드 스톨을 실기기에서 계측해 후보를 구분한 뒤 확인된 원인만 소유자 범위에서 수정. 재생 동기·프레임 경계 의미 불변.
 - 수용 기준: 경계 통과 구간 Tier B 프레임 간격 p95 ≤ 8.33 ms·드롭 0(120 Hz), 원인 수치 근거 기록, 관련 재생 테스트 통과. 실제 체감은 대표님 확인으로 별도 OPEN.
+- 진행(09-28 19시): -O 기준선(`ios/Reports/ALL928P246/menus3`) C2 60초 재생 = 120 Hz 초과 간격 74회·최장 280 ms·tick당 main hop 1612, C3 = 18회·최장 285 ms. C2/C3에 임시 CADisplayLink 샘플러(`TEMP-PLB928-TRACE`, 하네스 전용)를 넣어 끊김 시각·프레임을 클립/자막 경계 프레임과 대조하도록 준비, 디스크 부족(여유 1.7 GB)으로 링크 실패해 미측정.
+- 원인 확정(09-28 23시, `ios/Reports/PLB928R249/trace2~7`): 멈칫은 클립 경계가 아니라 **모든 자막 경계**에서 발생(편집 세션 재생 경계당 130~280 ms, 일반 재생 20~40 ms). 편집 세션 재생(`playbackEditingSessionSelectionFollowActive`)은 경계마다 `selectedSubtitleID`를 루트 publish → `ContentView` 전체 재평가. 메인 스레드 샘플링 결과 그 안에서 ① `AppLanguageCatalog` 템플릿 정규식을 호출마다 컴파일(18%), ② `.fileExporter`가 매 body마다 SRT 전체 포맷(11%).
+- 적용: ①은 카탈로그 로드 때 한 번만 컴파일(`AppLanguageCatalog.swift`), ②는 내보내기 창이 열릴 때만 문서 생성(`ContentView.swift`). 편집 재생 최장 멈춤 280 → 158 ms, 시뮬레이터 797개 통과.
+- 남은 것: 경계당 루트 재평가 자체(SwiftUI 그래프 ~70%, `SubtitleFrameTrackLocalizedPlaybackVisualLayer.configure` 12%, 번역 원문 언어 추정 5%). 근본 해결은 편집 재생 중 하이라이트 전환을 루트 선택 publish 대신 visual transaction bus로 옮기고 선택은 일시정지 때 1회 확정하는 방식 — 대표님 결정 대기. 임시 계측(`TEMP-PLB928-TRACE`, 하네스 + 자막 목록 2개 scope, C2N 케이스)은 커밋 전 제거.
+- 근본 수정(09-28 24시, 대표님 승인): 편집 세션 재생 중 경계마다 하던 `selectedSubtitleID` 루트 publish를 없앰. 첫 경계에서 편집 커서 행 선택을 한 번 해제하고, 실시간 대상은 `pendingPlaybackSelectionSyncID`로 유지, 정지 시 flush가 확정(`ContentViewModel+PlaybackSubtitleSync.swift`). 편집 화면의 하이라이트/편집 세션 갱신은 bus 트랜잭션(`carriesEditingFollowSelection`)을 받아 기존 선택 변경 처리기를 그대로 호출(`EditorCanvasView.swift`), 해제·정지 확정은 중복 처리 안 함. 비지역화 경계는 기존 즉시 publish 유지.
+- 결과(trace8, iPad -O): 편집 재생 60초 `ContentView` 재평가 69 → 3회, 100 ms 초과 멈춤 66 → 1회(재생 시작 직후 1회), 남은 경계 멈춤 대부분 10~60 ms(자막 진입 시 편집 화면 갱신 추정, 스택 미확보). 시뮬레이터 822개 통과(단위 테스트 3개 기대값을 새 계약으로 갱신 + bus 전달 테스트 1개 추가). 실기기 편집 재생 중 키보드·캐럿·하이라이트 손 확인 OPEN.
+- 남은 경계 멈춤 분리(09-29 00시, trace10, 표면별로 bus 소비를 끄고 12초씩 재생): 일반 재생은 bus 소비 표면을 모두 끄면 30 ms 초과 6 → 0회. 자막 에디터 패널(하이라이트 행·경고 미리보기 팝업)만 끄면 6 → 1회, 영상 자막 오버레이만 끄면 6 → 2회, 타임라인 트랙·플레이헤드는 영향 없음. 편집 재생은 표면을 모두 꺼도 그대로(8~9회) → 원인은 편집 화면 선택 미러(`editorModeTransitionStore` 편집 세션 갱신 → `EditorCanvasView` 재평가).
+- 다음 수정 후보(대표님 결정): ① 에디터 패널의 재생 하이라이트·경고 팝업을 SwiftUI @State 대신 bus 직결 레이어로 ② 영상 자막 오버레이 텍스트 교체를 SwiftUI body 밖에서(현재 매 body마다 `String(reflecting:)`로 설정·세그먼트 식별자 생성) ③ 편집 재생 중 편집 세션 선택 갱신을 정지 시 1회로. 임시 계측(`TEMP-PLB928-TRACE`, 표면 스킵 스위치 포함)은 커밋 전 제거.
+- ①·② 수정(09-29 15시): ① 에디터 패널 — 일반 재생에서 유지 전사면(retained transcript)이 이미 경계를 그리고 목록은 얼어 있으므로, 첫 경계 이후에는 패널 `@State`(`playbackBusOverride`)를 갱신하지 않고 관찰되지 않는 leaf 객체만 갱신 → 경계마다 패널 전체가 아니라 마커·경고 미리보기 팝업만 다시 계산. 정지 시 가운데 맞춤은 leaf의 마지막 행을 사용. 전사면은 재생 구동 중 패널이 넘기는 미러 선택을 적용하지 않음(한 경계 늦은 값이 포커스를 되돌리지 않게). ② 영상 자막 오버레이 — 재생 중 매 프레임 body에서 스타일·자막 전체를 `String(reflecting:)`로 만들던 식별 문자열을 값이 같으면 재사용(문자열 결과 동일). 시뮬레이터 관련 15개 모음 322개 통과. iPad 전후 측정(PX 표면별 12초 재생) OPEN.
+- ③ 수정(09-29 16시): 편집 재생에서 첫 경계가 편집 세션의 재생 시각 선택(키보드 유지)을 한 번 publish한 뒤, 이후 경계는 `PlaybackEditingFollowSelectionMirror.deferredSessionSelectionID`에만 기록하고 `editorModeTransitionStore` 갱신을 건너뜀(키보드 유지 호출은 매 경계 유지, 음성 스크립트 모드는 기존대로). 정지 시(선택 확정 스킵 분기 또는 `isPlaying` false) 마지막 대상을 한 번 적용, 일시정지 중 실제 선택 변경은 보류값을 폐기(`EditorCanvasView.swift`, `EditorCanvasView+Keyboard.swift`). 시뮬레이터 4개 모음 688개 통과. iPad 전후 측정·키보드/캐럿 손 확인 OPEN.
 
 ## RVD928V250 · 앨범 20분 실제 영상으로 자막 인식·전체 편집·240 Hz 예산 검증
 
 - 원인: 지금까지 수치는 합성 픽스처(30분·자막 1,000개·클립 300개, 컷을 가로지르는 자막) 기준. 실제 촬영 영상의 인식→편집 전 과정과 컷 편집 성공 경로는 실기기 수치가 없음.
 - 해결: 대표님이 `Taption Tests` 앱에서 앨범의 20분 영상을 한 번 열면(사진 선택은 사람만 가능), `TAPTION_BETA_DEVICE_TEST_USE_CURRENT_VIDEO=1`로 자막 인식(Whisper) → `interaction_performance`(E/F/I/J 전 케이스) → 에디터 워크플로·무음 행·키보드 검증을 순서대로 실행.
 - 수용 기준: 인식 자막 수·실행 시간 기록, 편집 케이스별 Tier A p95와 정합성 결과를 실제 영상 기준으로 기록, 예산 초과 항목은 원인 수치 특정. 청취·손가락 체감은 별도 OPEN.
+- 진행(09-29 02시): 대상 = NAS `AUDI_A6.mov`(20:50.3, 4K 59.94p HEVC 10-bit, 58 Mbps, 9.07 GB, AAC; B-frame 없음), 기준 자막 = 같은 폴더 `아우디 취합_한글.srt`(420개, 0~3분 53개 → `ios/Reports/RVD928V250/reference_ko.srt`). 범위: 앞 3분. iPad UI 자동화 동작 확인(01:47). 방식: `TaptionUITests/RemoteControlUITests.swift`(수동 전용 원격 조작 테스트, devicectl 파일 명령) + `$KIROCREW_SCRATCH/rc.py`로 실제 앱을 소프트 키보드·메뉴·제스처로 조작. `/tmp/sg-dd-opt` DerivedData가 빌드 중 외부에서 삭제돼 `~/Library/Developer/Xcode/DerivedData/taption-opt`로 이전.
+- 실기기 발견(09-29 03~04시, `ios/Reports/RVD928V250/rc/`·`app-latest2.jsonl`):
+  1. [수정·빌드] `Taption Tests` 앱에서 앨범 버튼 → 즉시 크래시(TCC: NSPhotoLibraryUsageDescription 없음). `TaptionTestsApp/Info.plist`에 사진·마이크·음성 인식 설명 3개 추가 → 권한 창 정상.
+  2. [수정·빌드, 인과 미입증] Apple SpeechTranscriber가 26초 뒤 `assetInstallationUnavailable`로 실패(설치 요청 nil). nil이면 locale 예약 후 상태 재확인, 실패 시 초기/예약 후 상태를 오류에 기록하도록 수정. 수정 빌드 재실행은 성공(477개)했지만 그때 `asset_status_before=installed`라 새 분기를 타지 않음 → 첫 실패가 설치 진행 중 일시 상태였을 가능성도 남음.
+  14. Apple 인식 자체는 13초인데 자동 자막 단계가 634초 걸림: '컷·공백 정렬'이 컷 분석 완료를 기다리는 동안 결과를 붙잡고 있고, 그동안 화면에 진행률·자막이 전혀 없음. 50분 전 같은 영상의 컷 분석 결과도 재사용되지 않음(다시 약 10분).
+  3. 자동 자막 실패 시 사용자에게 보이는 사유 없음(팝업 'Auto Caption failed' 영어 그대로, 한국어 문구·원인 없음). 버튼 상태는 VAD 성공인데 'VAD failed'로 표기.
+  4. 편집기 유휴 상태에서 앱이 애니메이션 idle을 보고하지 않음(XCUI 탭마다 60~120초 대기) → 상시 애니메이션 존재 추정. 원인 미특정.
+  5. iOS 행 감지(Hang) 배너: 편집 모드 진입 1,031 ms, 한글 입력 543~551 ms, 시간 편집 입력 532 ms, 실행 취소 683 ms, 클립 이동 확정 589~731 ms(`timeline_drag_surface_frame_sync evaluation_latency_max_ms=734`).
+  6. 실행 취소가 한글 조합 중간 상태를 한 단계로 기록: '가' 입력 후 취소 → '소설ㄱ'(음절 깨짐 경고).
+  7. 편집 모드에서 맨 앞 Backspace로 합치기 → 합치기는 되지만 편집 모드·키보드가 닫힘.
+  8. 자막 시간 편집 팝업: 키보드가 올라오면 '적용' 버튼이 '이후 자막 모두 이동' 토글을 가려 끌 수 없음. 토글 기본값이 매번 켜짐(전체 밀기 기본). 시간 칸을 탭하면 전체 선택 없이 중간에 커서 → 값이 섞임(예: 0000:28.71).
+  9. 읽기 전용 배율에서 행 삭제(X) 버튼이 보이지만 반응 없음(편집 가능 배율 안내 없음).
+  10. 클립 편집 모드에서 클립 이동 확정 후 자막 493→609개: 클립 경계를 넘는 자막 116개가 같은 텍스트로 쪼개짐(영상 전체 범위). 이후 실행 취소는 '취소할 편집 없음'인데 버튼은 '19개 가능' 표시 → 되돌릴 수 없음.
+  11. 클립 ID가 분할마다 이어 붙음(`clip_0_…_cut_329_cut_463_…`), 129개 클립이면 마지막 ID가 1KB 이상 → 키 비교·해시 비용.
+  12. 컷 분석 20:50 4K 영상 약 18분, 결과 129개(파일명은 133 clips). 진행 팝업 '전체 진행 74%'인데 남은 단계 26%·16분 남음으로 전체 진행률이 실제와 어긋남.
+  13. Whisper Small: 약 5분에 499개 자막, 첫 자막 '[끝]' 환각(0:17~0:22). 앱 오버레이와 영상 번인 자막이 겹쳐 보임(원본이 자막 입힌 영상이라 정상).
+- 미실행(시간): 무음 구간 삭제·분할 후 자막 추가, 클립 분할·삭제·합치기, 검색 이동, 3분 전체 대조. 자동화 한계: XCUI typeText로는 한글 조합이 안 되어 실제 키 탭으로 입력, 방향키 typeText는 문자로 삽입됨(앱 문제 아님).
+
+## CLP928R251 · 클립 이동 모드: 썸네일 아래 자막 영역 드래그로 클립 이동
+
+- 원인: `ClipReorderThumbnailProvider.swift`의 카드에서 클립 들어올리기(`thumbnailGesture`)는 썸네일 그림에만 붙어 있고, 아래 자막 영역(`ClipEditSubtitleViewport`)은 세로 스크롤과 자막 탭 선택만 처리.
+- 해결: 자막 영역에 같은 들어올리기 수명주기(`beginDragIfNeeded`→`updateDrag`→`endDragIfNeeded`)를 쓰는 동시 드래그를 추가. 처음 움직임이 가로 우세일 때만 클립 이동, 세로 우세면 기존 자막 스크롤 유지, 탭은 기존 자막 선택 유지.
+- 수용 기준: 앱 빌드 성공, 관련 단위 테스트 통과. 실기기에서 자막 영역 가로 드래그 = 클립 이동, 세로 드래그 = 자막 스크롤, 탭 = 자막 선택(대표님 손 확인 OPEN).
+- 진행(09-28 23시): 구현 완료(미커밋). iPad -O 빌드 성공, `ClipReorderModeCoordinatorTests` 포함 시뮬레이터 797개 통과. 손 확인 OPEN.
+
+## CLP929R254 · 클립 편집 모드 이동 확정 후 자막 쪼개짐(493→609)·실행 취소 불가
+
+- 증상(RVD928V250 #10, 09-29 03:54 iPad): 클립 이동 확정 후 클립 경계를 넘는 자막 116개가 같은 텍스트 두 조각으로 쪼개짐(예: 37.29–37.42 / 37.42–42.19 "보시면은 제일 끝에…", 경계 frame 2243). 실행 취소 버튼은 활성인데 누르면 `subtitle_edit_undo_unavailable`.
+- 원인 후보: ① 세션 준비 계획(`ClipReorderPlan`)이 없거나 쓰이지 않아, 이전 클립 경계마다 무조건 자르는 `NLESubtitleTrimSync.recomputedSubtitles` 경로로 확정됨(재결합 없음) ② 확정 뒤 다른 경로가 자막을 다시 써서 Undo delta 기준(after)과 현재 문서가 어긋남.
+- 원인 확정(09-29 08시): 기기 프로젝트(03:45 저장, 한 원본의 연속 클립 129개·경계를 넘는 자막 111개)와 원격 조작 기록 대조. 클립 편집 모드에서 [이동]+[→] → 선택 클립(2243–2695) 경계에 걸친 자막을 안전하게 옮길 수 없어 settle이 실패하고 문서를 진입 상태로 복원했지만 모드는 계속 열려 있음 → 다음 동작에서 타임라인 revision 불일치(충돌) → `cancelNLEClipReorderPreservingConcurrentChanges`가 이미 원래 순서인 문서에 무조건 자르는 경로를 실행 → 경계를 넘는 모든 자막이 같은 텍스트 두 조각(609)으로 쪼개지고 Undo 기록 없이 문서만 바뀜 → 최신 Undo 항목의 delta가 현재 문서와 맞지 않아 실행 취소 불가. 같은 계열로 "옮겼다 되돌린 뒤 확인"도 다시 계산한 자막(새 ID)을 Undo 없이 남김.
+- 수정: `ContentViewModel+NLEClipReorderMode.swift` — settle이 실패 여부를 반환, 충돌 취소에서 복원할 순서가 현재와 같으면 자막을 건드리지 않음, 원래 순서로 확인하면 진입 문서로 복원. `ContentView.swift` — settle 실패 시 이미 복원된 문서를 그대로 두고 모드만 닫음.
+- 검증: 새 테스트 3개(실패한 settle 뒤 충돌 취소, 옮겼다 되돌린 확인, 유지된 경계의 자막 보존+Undo/Redo). 앞의 두 개는 수정을 빼고 돌리면 실패함을 확인(`ios/Reports/CLP929R254/r4-unfixed`). 시뮬레이터 `ContentViewModelTests+NLEClipEditing` 74개 선택자 전부 실행·통과, `ClipReorderModeCoordinatorTests`·`NLESubtitleTrimSyncTests` 통과, 단 기존 성능 예산 테스트 `thirtyMinuteThousandSubtitleReorderKeepsEveryCueWithItsClip()` 1개는 Debug 시뮬레이터 p95 초과로 실패(이번에 바꾸지 않은 파일). 실기기 확인 OPEN.
+- 해결: 시뮬레이터 재현 테스트로 원인 확정 후, 인접성이 유지된 경계의 같은 원본 조각은 하나로 되돌리고, 확정 뒤 Undo 기록과 문서가 일치하도록 수정.
+- 수용 기준: 같은 원본에서 잘린 연속 클립 + 경계를 넘는 자막 + 무음 행 픽스처에서 클립 이동 확정 시 자막 수 불변·텍스트 중복 없음, 실행 취소로 클립·자막 원상 복구, 다시 실행으로 재적용. 관련 테스트 통과. 실기기 확인은 별도 OPEN.
+
+## KBD928R252 · 편집 중 트랙패드 스크럽 시 소프트 키보드가 간헐적으로 내려갔다 올라옴
+
+- 원인(09-28 22:37 기기 로그·녹화): 스크럽 중 편집 행의 UITextView가 다시 마운트될 때 키보드 유지용 숨은 필드가 응답자를 넘겨받아야 하는데 `first_responder_claimed=false`. 편집 화면이 다시 마운트되면 새 유지 필드가 먼저 등록된 뒤, 사라지는 이전 필드의 마지막 update가 자신을 다시 등록하고 해제됨 → 단일 weak 슬롯이 nil이 되어, 새 필드가 다시 update될 때(로그상 약 8초 뒤)까지 모든 유지 시도가 실패. 등록 순서에 따라 생겨 간헐적.
+- 해결: `EditorTextInputNavigationController`가 유지 필드를 여러 개 weak로 등록하고, 응답자 → 창에 붙은 최신 필드 → 최신 필드 순으로 선택.
+- 수용 기준: 재마운트 순서를 재현한 단위 테스트 통과(수정 전 실패 조건), 관련 키보드 테스트 통과, 실기기 편집 중 스크럽 반복 시 키보드 유지(대표님 손 확인 OPEN).
+
+## LLC929F253 · 잘라낸 클립 내보내기에 무손실 컷(LosslessCut 방식) 적용
+
+- 원인/현황: 영상 내보내기는 자막 오버레이 전용(알파 MOV)과 자막 입힌 영상(모든 프레임 재인코딩) 두 가지뿐. 클립을 잘라내도 결과 영상은 항상 전체 재인코딩되어 화질 손실·시간 소요. Final Cut 번들 내보내기는 원본을 통째로 복사(컷은 FCP가 적용).
+- 참고: mifi/lossless-cut은 GPL-2.0 Electron+FFmpeg 데스크톱 앱 → 코드·FFmpeg 빌드를 유료 App Store 앱에 넣을 수 없음. 기법만 AVFoundation/VideoToolbox로 직접 구현: ① 키프레임 경계 스트림 복사(재인코딩 없음, 컷이 키프레임에 맞춰짐) ② 스마트 컷(컷 지점~다음 키프레임만 재인코딩, 나머지 복사 → 프레임 정확).
+- 제약: 자막을 영상에 입히는 경우 자막이 있는 프레임은 재인코딩이 필수라 무손실 불가. 적용 대상은 '자막 미입힘 컷 편집 영상' 내보내기(SRT 별도/소프트 자막 트랙). 스마트 컷은 원본과 인코더 파라미터(SPS/PPS) 불일치 시 일부 플레이어 재생 문제 가능(LosslessCut도 실험 기능).
+- 해결(안): 새 내보내기 경로 — 타임라인 클립 순서대로 원본 샘플을 `AVAssetReaderTrackOutput(outputSettings: nil)` → `AVAssetWriterInput(outputSettings: nil)`로 복사, 경계 GOP만 VideoToolbox로 동일 코덱 재인코딩, 오디오는 샘플 단위 트림 후 복사. 소스별 코덱/해상도 불일치 시 해당 구간 재인코딩 폴백.
+- 수용 기준(결정 후 확정): 컷 경계 프레임 정확(프레임 대조), 복사 구간 비트 동일, 재생(사진 앱·QuickTime·FCP) 정상, 소요 시간 기존 대비 측정, 실기기 증거.
+- 결정(09-29): 자막 미입힘 컷 편집 영상 + 켜고 끄는 소프트 자막 트랙, 스마트 컷(경계 GOP만 재인코딩), 스타일 패널 영상 내보내기 선택지에 추가. SRT는 기존 'SRT 자막 출력'으로 별도 저장.
+- 구현(09-29): 엔진 `Core/Release/Export/SmartCut/SmartCutVideoExporter.swift`(GOP 복사·경계 재인코딩·AAC·tx3g), 타임라인 매핑 `SmartCutTimelineRequestBuilder.swift`(메인 트랙 하드 컷만, 빈 구간·겹침·전환·필러는 거부), `ContentViewModel+ExportVideo.swift`의 `requestSmartCutVideoExport()`(기존 내보내기 세션·진행 팝업·사진 저장 재사용), 버튼 '컷 편집 영상 출력 (무손실)', 문구 영어·한국어. 엔진 버그 수정: 디코드 리더 첫 버퍼가 이전 프레임 그림을 담아 재인코딩 구간 첫 프레임이 1프레임 밀림 → 한 GOP 앞 키프레임부터 디코드.
+- 검증: 생성한 H.264 픽스처(키프레임 10프레임 간격)로 두 클립(순서 바꿈, 양끝 GOP 중간 컷) 내보내기 → 57프레임 전부 원본 프레임 순서 일치, 복사+재인코딩 합계 일치, 자막 트랙 1개·샘플 2개. 빌더 매핑·빈 구간 거부 테스트 통과. OPEN: 실기기 4K HEVC 10비트(AUDI_A6) 실행·소요 시간, 사진/QuickTime/Final Cut 재생·자막 트랙 켜기, B-frame 원본.
+
+## BGT929P256 · 남은 240 Hz 예산 초과분 축소 (무음 삭제·자막 병합·컷 편집 진입)
+
+- 원인: 무음 삭제는 이웃 자막 타이밍만 바꾸는데도 전체 정렬·색인 재계산(`preservingSubtitlePersistentIndices`)과 문서 전체 비교 이력 등록을 거침(p95 4.46 ms). 두 행 병합은 문서 전체를 두세 번 훑어 대상 행을 찾고 전체 재정렬·재색인(p95 5.3 ms, 나머지는 목록 행 재구성·배치). 컷 편집 진입(6.9 ms)의 최대 비용은 경계 걸침 자막 사전 계산(2.0 ms)으로 타임라인 핵심 로직.
+- 해결: 무음 삭제는 바뀐 범위만 `commitSubtitles(_:replacingBeforeRange:)` + 범위 이력 등록. 병합은 캐시된 id 색인으로 두 행을 찾고, 문서가 이미 시간순이며 병합 행 주변 순서가 유지될 때만 범위 교체(결과는 기존 일반 경로와 동일, 아니면 기존 경로). 컷 편집 진입은 타임라인 핵심이라 이번에 손대지 않음.
+- 수용 기준: 결과 문서·Undo 동일(관련 테스트 통과), iPad -O `interaction_performance`에서 S1(무음 삭제)·병합 p95 개선 수치 기록.
+- 진행(09-29 17시): 두 수정 적용, 시뮬레이터 3개 모음 656개 통과. iPad 측정 중(`ios/Reports/BGT929P256/`).
+- 결과(09-29 18시, r3, iPad -O, 발열 nominal, 12회): S1 무음 삭제 p50/p95 4.23/4.42 → 3.56/3.94 ms(예산 안). E6 병합 p50 3.61 → 3.48 ms(차이가 흔들림 범위), p95 3.75 → 5.24 ms(12회 중 한 번 튄 값으로 추정, 미확정). E5·E7·E8 변화 없음. J1 컷 편집 진입 p50 6.67 ms 그대로(미착수). D3 줌 스윕 실패 44건은 이전 실행(trace10·ALL final)과 동일한 기존 실패.
+- 자막 목록 행 재구성(09-29 19시, r4): 커밋 패킷의 교체 범위만 목록 행에 이어 붙이는 경로를 넣어 시뮬레이터에서 동작 확인(범위 교체를 망가뜨리면 실패하는 테스트로 확인). iPad E6 병합 p50 3.48 → 3.49 ms로 효과 없음 → 되돌림. 이유: 자막 목록의 layoutKey가 `subtitleSourceRevision`을 포함해, 편집마다 SwiftUI `configure`가 행 2,000개 전체를 다시 만들고(installFullPresentations) 그 뒤 다음 편집에서 이 경로의 전제(패킷과 행 1:1)가 깨짐. 실제 줄일 대상은 편집마다의 전체 재설치이며, 목록 갱신 소유 구조(패킷 vs configure) 변경이 필요해 대표님 결정 대기. 목록 배치(reloadData, 약 0.9 ms)는 OPT927P241에서 부분 반영 레이아웃이 효과 없어 되돌린 이력 있음.
+- 전체 재설치 비용 측정(09-29 20시, r5, iPad -O, 발열 nominal, 12회, 임시 계측 `TEMP-BGT929-TRACE`): E5~E8·S1 편집마다 `installFullPresentations`가 정확히 1회, 회당 p50 약 78~81 ms(최대 83.6). 그중 약 75~78 ms가 행 2,000개 `rowPresentationProvider` 호출, 나머지 약 3 ms가 행 설치. F2~F4(구조 편집 1회)는 2회·약 160 ms. tier A(E6 p50 3.44)에는 포함되지 않음 → E6 수치는 안 줄지만 편집 직후 다음 화면 전에 메인 스레드 약 80 ms 멈춤(120 Hz 약 10프레임)이 실재. 증거 `ios/Reports/BGT929P256/r5/ip-r5.jsonl`. 다음: 구조 변경(layoutKey 분리 + 패킷 선반영 시 재설치 생략 + 표시값 차분 갱신) 대표님 결정 대기. 임시 계측은 커밋 전 제거.
+- 구조 변경(09-29 21~23시, 대표님 승인): `SubtitleEditorScrubTranscriptHostView.configure`가 공유 입력(투영·폭·글자 크기·시간 표시·편집 모드·마커·설정·스타일·프리미엄·편집 허용)이 같으면 전체 재설치 대신 행별 재사용(`installIncrementalPresentations`). 행 재사용 조건 = index 제외 세그먼트 동일 + 행 토큰(`SubtitleEditorScrubTranscriptRowReuseToken`: 행 높이·홀짝·겹침·신뢰도 낮음·미저장 타이밍/텍스트·린트) 동일. 삽입/삭제로 홀짝만 바뀐 행은 `parityRowOverlayColors`로 교대 배경만 교체. 토큰 provider는 `SubtitleEditorPanelView.scrubTranscriptRowReuseToken(for:)`(provider와 읽는 입력 동기 유지 필요). 결과(r8, iPad -O, nominal): 편집 1회당 목록 갱신 약 80 ms → 병합 3.2, 삭제 2.7, 추가 2.7, 구조 편집(F2~F4) 약 160 → 4.5~5.4 ms. 분할 17 ms·무음 삭제 31 ms는 r8 기준 홀짝 재구성분이며 r9 수정(무음/겹침 행도 홀짝 색 제공)의 기기 재측정은 미실행. 테스트 `DocumentEditRebuildsOnlyChangedRowPackets()`, `RowInsertRepaintsLaterRowParityWithoutRebuildingThem()` 추가, 9개 모음 775개 통과. 임시 계측(`TEMP-BGT929-TRACE`, `TEMP-PLB928-TRACE`) 모두 제거. OPEN: 분할·무음 삭제 재측정, 행 모양 손 확인(교대 배경·경고색).
 
 ## ALL928P246 · 앱 전체 동작(모든 메뉴) 점검·최적화
 
@@ -114,3 +197,13 @@ Taption Studio 작업을 현재 저장소 상태에서 이어가세요. 경로�
 - (2) 실측(-O, `ios/Reports/SUB927P245/rep/ip-rep.jsonl`, n=6): M1 설정 열기 임시 작업공간 용량 스캔 p50 128.0 / p95 138.9 ms, M2 테마 카탈로그 0.18, M3 폰트 재등록 0.04, M4 아바타 팩 0.05, M5 최근 프로젝트 0.12 ms.
 - (3) 수정(미커밋): M1 `refreshTemporaryWorkspaceUsage()` 스캔을 백그라운드로 옮기고 결과만 메인에서 반영(설정은 직전 값으로 즉시 열리고, 스캔이 끝나면 새 값으로 바뀜). 최종 -O: M1 128.0→0.00 ms(p95 0.37). 관련 테스트 815개 통과(`ios/Reports/CUT927P244/focused-r4.log`).
 - 미측정(OPEN): 도움말 슬라이드 디코드, Whisper 프리웜 본문, 페이월·번역·오디오 향상 시트 열기, AI 설정 하위 패널.
+
+## EDX929B255 · 실제 영상 편집에서 찾은 편집 UX 버그 묶음 (RVD928V250 #6·#7·#8·#9)
+
+- 증상: ① 한글 '가' 입력 후 실행 취소 → '소설ㄱ'(조합 중간 상태가 Undo 한 단계) ② 편집 모드 맨 앞 Backspace 합치기 후 편집 모드·키보드 닫힘 ③ 시간 편집 팝업: 키보드가 '적용' 아래 '이후 자막 모두 이동' 토글을 가림, 시간 칸 탭 시 전체 선택 없이 커서가 중간 → 값이 섞임 ④ 읽기 전용 배율에서 행 삭제(X) 무반응·안내 없음.
+- 원인·해결:
+  ① 자막 텍스트는 180~220 ms 디바운스마다 Undo 한 단계로 기록되는데, 한글 조합(marked text) 중에도 커밋돼 '소설ㄱ'이 한 단계가 됨. → 텍스트 뷰가 조합 중인 행을 `SubtitleTextCompositionState`로 알리고, 조합 중 커밋은 화면엔 그대로 반영하되 `SubtitleEditHistory.foldTextEditIntoNewest`로 같은 행의 다음 커밋과 한 단계로 합침(다른 행 편집·Undo 뒤에는 합치지 않음).
+  ② 오버레이 Backspace 합치기 후 편집 세션 대상이 사라진 행(뒤 자막)에 그대로 남아 입력칸이 내려가고 키보드가 닫힘(09-29 03:53 로그: target=지워진 행, 0.5초 뒤 keyboard did_hide). → 합친 뒤 편집 대상을 합쳐진 앞 자막으로 옮기고 캐럿을 이음 지점에 둠(`requestDocumentEndCaretOnNextFocus(utf16Offset:)`).
+  ③ 시간 팝업 레이어는 키보드 안전 영역을 무시하는데 이 팝업만 키보드 높이를 받지 않아 카드가 키보드 뒤로 깔림. → 키보드 높이만큼 뷰포트를 줄여 카드가 키보드 위에 맞춰지고 내용이 스크롤되게 함. 시간 칸은 편집 시작 시 전체 선택. 토글 기본값(이후 자막 이동=켜짐)은 커밋 a9ef84a3e의 의도된 기본값이라 바꾸지 않음(대표님 결정 대기).
+  ④ 읽기 전용 배율에선 행 버튼 영역이 `allowsHitTesting(false)`인데 삭제 X는 활성 모양. → 두 표면(SwiftUI 행·스크럽 미러) 모두 비활성 모양(기존 0.42 투명도)으로 표시. 새 문구·UI 추가 없음.
+- 수용 기준: 항목별 재현 단위 테스트(수정 전 실패 조건) 통과, 관련 시뮬레이터 테스트 통과, 실기기 손 확인은 별도 OPEN. UI 추가·변경은 사전 고지.

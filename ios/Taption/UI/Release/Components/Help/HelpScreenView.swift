@@ -1322,9 +1322,12 @@ struct HelpRecordedEditorReplayView: View {
             let requested = frameIndex
             let url = directory.appendingPathComponent(String(format: "frame-%03d.jpg", requested))
             // Only the selected frame is read; no 120-image decoded cache.
-            let data = await Task.detached(priority: .userInitiated) { try? Data(contentsOf: url) }.value
+            // Read and JPEG-decode off-main so the next render does not decode.
+            let decoded = await Task.detached(priority: .userInitiated) {
+                (try? Data(contentsOf: url)).flatMap { UIImage(data: $0)?.preparingForDisplay() }
+            }.value
             guard !Task.isCancelled, requested == frameIndex else { return }
-            guard let data, let decoded = UIImage(data: data) else {
+            guard let decoded else {
                 failed = true
                 isPlaying = false
                 return

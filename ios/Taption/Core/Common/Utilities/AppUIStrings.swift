@@ -915,6 +915,7 @@ enum AppUIStrings {
     static let subtitleStyleFooterExportAccessibilityTitle = "Video Export"
     static let subtitleStyleExportTransparentMOVTitle = "Subtitle Video Export"
     static let subtitleStyleExportVideoTitle = "All Video Export"
+    static let subtitleStyleExportSmartCutTitle = "Cut Video Export (Lossless)"
     static let subtitleStyleExportSRTTitle = "Export SRT Subtitles"
     static let subtitleStyleSpeakerTabTitle = "Speaker"
     static let subtitleStyleSpeakerCustomizationTitle = "Premium Speaker Customization"
@@ -1149,6 +1150,24 @@ enum AppUIStrings {
     static let videoHardwareEncoderUnavailableMessage =
         "This export requires hardware video encoding, but this device cannot preserve the selected codec or quality. No output was created."
     static let videoWithSubtitlesExportProgressTitle = "Rendering Video with Subtitles"
+    static let smartCutExportPreparingMessage = "Exporting cut video."
+    static let smartCutExportProgressTitle = "Exporting Cut Video"
+    static let smartCutExportProgressDetail =
+        "Only the frames at each cut are re-encoded; everything else is copied from the original. Subtitles are added as a track you can turn on or off."
+    static let smartCutExportInProgressMessage = "Cut video export already in progress."
+    static let smartCutExportUnsupportedTimelineMessage =
+        "Cut video export supports hard cuts only. Remove transitions and timeline gaps, then try again."
+    static let smartCutExportUnsupportedSourceMessage =
+        "Cut video export needs H.264 or HEVC clips with the same size and orientation."
+    static func smartCutExportSavedToPhotosMessage(_ filename: String) -> String {
+        "Cut video saved to Photos: \(filename)"
+    }
+    static func smartCutExportCompletedMessage(_ filename: String) -> String {
+        "Cut video saved: \(filename)"
+    }
+    static func smartCutExportFailed(_ reason: String) -> String {
+        "Cut video export failed: \(reason)"
+    }
     static let videoWithSubtitlesExportProgressDetail = "Please wait. The save sheet opens automatically when the video render is complete."
     static let subtitleVideoExportProgressFormatTitle = "Format"
     static let subtitleVideoExportProgressCancelTitle = "Cancel"

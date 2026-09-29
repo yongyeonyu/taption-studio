@@ -1863,6 +1863,7 @@ extension EditorCanvasView {
 
                     SubtitleTimeEditPopupView(
                         draft: draft,
+                        keyboardHeight: layoutKeyboardHeight,
                         onPreview: { startFrame, endFrame, movesPrevious, movesFollowing in
                             onPreviewSubtitleTiming(
                                 draft.segmentID,

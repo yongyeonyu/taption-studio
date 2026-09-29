@@ -481,6 +481,101 @@ struct SubtitleEditorScrubSurfacePromotionTests {
         #expect(fixture.builtPacketCount == 5)
     }
 
+    /// BGT929P256: a document edit under an unchanged reuse scope rebuilds
+    /// only the rows whose segment or reuse token moved — never all packets —
+    /// and the rows it installs are exactly what a full rebuild would install.
+    @MainActor
+    @Test func DocumentEditRebuildsOnlyChangedRowPackets() {
+        let fixture = HostFixture(subtitleCount: 12)
+        let base = fixture.segments
+        fixture.configure(revision: 1, reusesRows: true)
+        #expect(fixture.host.packetRebuildCount == 1)
+        #expect(fixture.builtPacketCount == 12)
+
+        // Revision moves, no row changed: zero packets rebuilt.
+        fixture.configure(revision: 2, visibleSegments: base, reusesRows: true)
+        #expect(fixture.builtPacketCount == 12)
+        #expect(fixture.host.renderedSubtitleIDsForTesting == base.map(\.id))
+
+        // One retimed row: exactly one packet, and it carries the new timing.
+        var edited = base
+        edited[3] = base[3].relocatingForClipReorder(
+            id: base[3].id, index: base[3].index, start: 3.5, end: 4
+        )
+        fixture.configure(revision: 3, visibleSegments: edited, reusesRows: true)
+        #expect(fixture.builtPacketCount == 13)
+        #expect(fixture.host.startTimeTextForTesting(id: base[3].id) == "3.50")
+        #expect(fixture.host.startTimeTextForTesting(id: base[4].id) == "4.00")
+
+        // Inserted row (split / add): only the new row is built, order follows.
+        let inserted = SubtitleSegment(index: 99, start: 3.75, end: 4, text: "new")
+        var split = edited
+        split.insert(inserted, at: 4)
+        fixture.configure(revision: 4, visibleSegments: split, reusesRows: true)
+        #expect(fixture.builtPacketCount == 14)
+        #expect(fixture.host.renderedSubtitleIDsForTesting == split.map(\.id))
+
+        // Removed row (merge / delete): nothing rebuilt.
+        split.remove(at: 4)
+        fixture.configure(revision: 5, visibleSegments: split, reusesRows: true)
+        #expect(fixture.builtPacketCount == 14)
+        #expect(fixture.host.renderedSubtitleIDsForTesting == split.map(\.id))
+
+        // A per-row visual token change rebuilds that row only.
+        fixture.configure(
+            revision: 5,
+            visibleSegments: split,
+            reusesRows: true,
+            overlappingIDs: [base[7].id]
+        )
+        #expect(fixture.builtPacketCount == 15)
+
+        // Every full-rebuild counter stayed at the first install.
+        #expect(fixture.host.packetRebuildCount == 1)
+
+        // A shared-scope change (text size) still rebuilds every row.
+        fixture.configure(
+            revision: 5,
+            visibleSegments: split,
+            textSizeStep: 1,
+            reusesRows: true,
+            overlappingIDs: [base[7].id]
+        )
+        #expect(fixture.host.packetRebuildCount == 2)
+        #expect(fixture.builtPacketCount == 27)
+    }
+
+    /// An insert flips the alternate-row parity of every later row. Those rows
+    /// must repaint with the fill a full rebuild would give, without being
+    /// rebuilt one by one.
+    @MainActor
+    @Test func RowInsertRepaintsLaterRowParityWithoutRebuildingThem() {
+        let fixture = HostFixture(subtitleCount: 10)
+        let base = fixture.segments
+        fixture.configure(revision: 1, reusesRows: true, tracksParity: true)
+        #expect(fixture.builtPacketCount == 10)
+        #expect(fixture.host.rowOverlayColorForTesting(id: base[5].id) == .red)
+        #expect(fixture.host.rowOverlayColorForTesting(id: base[6].id) == nil)
+
+        var split = base
+        split.insert(SubtitleSegment(index: 99, start: 2.5, end: 3, text: "new"), at: 3)
+        // The document renumbers every later row on insert.
+        split = split.enumerated().map { offset, segment in
+            segment.relocatingForClipReorder(
+                id: segment.id, index: offset, start: segment.start, end: segment.end
+            )
+        }
+        fixture.configure(
+            revision: 2, visibleSegments: split, reusesRows: true, tracksParity: true
+        )
+        #expect(fixture.builtPacketCount == 11)
+        #expect(fixture.host.renderedSubtitleIDsForTesting == split.map(\.id))
+        for (offset, segment) in split.enumerated() {
+            let expected: UIColor? = offset.isMultiple(of: 2) ? nil : .red
+            #expect(fixture.host.rowOverlayColorForTesting(id: segment.id) == expected)
+        }
+    }
+
     @MainActor
     @Test func wholeMoveUpdatesEditorRowsAndThemeThenCancelRestoresCanonicalState() {
         let fixture = HostFixture(subtitleCount: 6)
@@ -980,7 +1075,11 @@ private final class HostFixture {
         editMode: Bool = false,
         sourceName: String = "fixture-source",
         projectionKey: SubtitleEditorSpeakerFilterProjectionKey = .all,
-        visibleSegments: [SubtitleSegment]? = nil
+        visibleSegments: [SubtitleSegment]? = nil,
+        textSizeStep: Int = 0,
+        reusesRows: Bool = false,
+        overlappingIDs: Set<UUID> = [],
+        tracksParity: Bool = false
     ) {
         let renderedSegments = visibleSegments ?? segments
         host.configure(
@@ -990,12 +1089,12 @@ private final class HostFixture {
                 subtitlesRevision: revision,
                 projectionKey: projectionKey,
                 panelWidthPixels: 640,
-                textSizeStep: 0,
+                textSizeStep: textSizeStep,
                 hidesTimeTags: false,
                 usesEditModeRowPresentation: editMode,
                 viewportIndexGeneration: 0,
                 visualState: SubtitleEditorScrubTranscriptVisualStateKey(
-                    overlappingSubtitleIDs: [],
+                    overlappingSubtitleIDs: overlappingIDs,
                     subtitleLintFindings: [:],
                     lowConfidenceSubtitleIDs: [],
                     unsavedSubtitleChanges: .empty,
@@ -1008,8 +1107,28 @@ private final class HostFixture {
             panelBackground: .black,
             rowPresentation: { [weak self] segment in
                 self?.builtPacketCount += 1
-                return Self.packet(for: segment)
-            }
+                var packet = Self.packet(for: segment)
+                if tracksParity {
+                    let odd = !(renderedSegments.firstIndex { $0.id == segment.id } ?? 0)
+                        .isMultiple(of: 2)
+                    packet.rowOverlayColor = odd ? .red : nil
+                    packet.parityRowOverlayColors = (even: nil, odd: .red)
+                }
+                return packet
+            },
+            rowReuseToken: reusesRows ? { segment in
+                SubtitleEditorScrubTranscriptRowReuseToken(
+                    rowHeight: 44,
+                    displayIndexIsOdd: tracksParity
+                        && !(renderedSegments.firstIndex { $0.id == segment.id } ?? 0)
+                            .isMultiple(of: 2),
+                    isOverlapping: overlappingIDs.contains(segment.id),
+                    isLowConfidence: false,
+                    hasUnsavedTimingChange: false,
+                    hasUnsavedTextChange: false,
+                    hasLintFindings: false
+                )
+            } : nil
         )
     }
 

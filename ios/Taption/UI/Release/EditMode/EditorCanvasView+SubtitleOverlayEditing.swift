@@ -99,6 +99,31 @@ extension EditorCanvasView {
         )
         pendingSubtitleSelectionAction = nil
         onMergeSubtitleSelection(selection, .singleLine)
+        continueEditingAfterOverlayMerge(into: previous)
         return true
+    }
+
+    /// The merge removes the row being edited; without a retarget the edit
+    /// session keeps pointing at the removed row, its text view unmounts and
+    /// the keyboard drops (RVD928V250 #7). Keep editing the merged row with the
+    /// caret at the join, like a text editor's Backspace at line start.
+    private func continueEditingAfterOverlayMerge(into previous: SubtitleSegment) {
+        guard editorMode.isEditing else { return }
+        // Same whitespace normalization as the merge engine's single-line text.
+        let joinOffset = previous.text
+            .replacingOccurrences(of: "\u{2028}", with: "\n")
+            .split(whereSeparator: { $0.isWhitespace })
+            .joined(separator: " ")
+            .utf16.count
+        textInputNavigationController.requestDocumentEndCaretOnNextFocus(
+            for: previous.id,
+            utf16Offset: joinOffset
+        )
+        textInputNavigationController.prepareFastNavigationFocusAcquisition(to: previous.id)
+        beginTimelineSubtitleTextEditing(
+            previous.id,
+            syncPlayback: false,
+            recenterSelection: false
+        )
     }
 }

@@ -651,6 +651,23 @@ position is reconciliation, with its existing fallback used before native mount.
   delivery. Physical iPad/iPhone background and screen-lock behavior remains a
   separate gate; unsupported GPU/OS paths pause at a safe boundary.
 
+## Smart-cut (lossless) cut-video export boundary (`LLC929F253`)
+
+- `Core/Release/Export/SmartCut/SmartCutVideoExporter.swift` owns the
+  AVFoundation/VideoToolbox engine: source sample table, whole-GOP copy plan,
+  cut-GOP re-encode with a uniform decode delay, sample-exact AAC audio and the
+  soft `tx3g` subtitle track. It holds no app or project state.
+- `Core/Release/Export/SmartCut/SmartCutTimelineRequestBuilder.swift` owns the
+  timeline contract: main-track video clips back to back from frame 0 with no
+  gaps or overlaps, frame-exact source/output times, and cue extraction.
+  Transitions and filler are rejected by the caller before export.
+- `ContentViewModel+ExportVideo.swift` only resolves runtime assets and reuses
+  the shared export session, progress popup and Photos/file delivery; it adds
+  no stored state. GPL LosslessCut/FFmpeg code is not used, only the technique.
+- Focused proof: generated H.264 fixture export (frame order, copy/re-encode
+  split, subtitle track) and builder mapping tests. Physical playback in
+  Photos/QuickTime/Final Cut and device timing remain separate gates.
+
 ## Subtitle move-mode boundary
 
 - `UI/Release/Features/SubtitleMoveMode/SubtitleMoveModeCoordinator.swift`

@@ -1,5 +1,13 @@
 # Physical verification
 
+## ALL930R257 · 후보 커밋·TestFlight 검증
+
+- 지정 시뮬레이터 9개 모음 775개 실행·통과, 실패 0·스킵 0. 모음별 실행 수: ScrubSurfacePromotion 25, ContentViewModel 637, EditorCanvasActions 6, EditorMode 9, SmartCutVideoExporter 2, TextInputNavigation 66, CommittedPresentationCoordinator 9, SilenceAddHitTarget 9, StaticSurfaceCoverage 12. 원본 xcresult·전체 selector·집계: `ios/Reports/ALL930R257/`.
+- Xcode 테스트 종료 후 `simctl diagnose` 수집은 600초 timeout이었으나 테스트 runner와 xcodebuild는 정상 종료했다. 기능 소스 해시는 실행 전후 동일했고 임시 TRACE 코드는 0건이다. 문서·현지화 생성 리소스·언어 정책 검사 통과.
+- 이전 iPad -O 측정은 `ios/Reports/BGT929P256/r8/ip-r8.jsonl` 등에 보존한다. r8 목록 갱신은 병합 약 3.2 ms, 삭제·추가 약 2.7 ms, 구조 편집 약 4.5~5.4 ms였으며 이번에 실기기 재측정하지 않았다.
+- Claude 검증 wrapper는 읽었으나 CLI가 없어 caveman·ponytail 활성화 불가; Codex가 직접 검증했다. GitHub main은 `protected=false`; 보호/rules 상세 조회는 계정 요금제 제한으로 403. 기존 원격 SHA의 status/check run은 0건이다. 설정 우회는 하지 않았다.
+- OPEN: `CLP929R254`, `EDX929B255`, `KBD928R252`/`KBD928V248`, `CLP928R251`, 편집 중 재생 후 키보드·캐럿, BGT 행 모양·분할/무음 삭제 재측정, 스마트 컷 AUDI_A6 4K HEVC 10-bit/B-frame 실측과 사진/QuickTime/FCP 재생·자막 트랙 확인. 신규 후보 기기 설치·실행도 별도 게이트다.
+
 This file holds open physical and listening gates. Read the live version in `ios/Taption/Core/Common/AppVersion.swift`, the active release note, and current device/App Store state before identifying a candidate. Candidate-specific results belong in `ios/Reports/`; Git retains previous build diaries. A simulator test, archive, developer install or static screenshot does not close a physical behavior gate.
 
 ## Current priority

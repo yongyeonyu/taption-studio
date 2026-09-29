@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import UIKit
 
@@ -142,6 +143,11 @@ struct SubtitleEditorPanelView: View {
     /// then clears this handoff token so mirroring can resume without a frame at
     /// the old offset.
     @State private var retainedPlaybackHandoffTargetID: UUID?
+    /// PLB928R249: live playback row while the retained transcript follows.
+    /// Held in `@State` as a reference the panel does not observe, so a
+    /// subtitle boundary re-renders only the marker/warning preview reader,
+    /// not the whole panel (whose shipping list stays frozen anyway).
+    @State private var playbackFollowLeaf = SubtitleEditorPlaybackFollowLeaf()
     /// Owner (07-29) 1: the subtitle the 1-E marker preview was pinned to when
     /// a timeline drag scrubbed the playhead out of it.
     ///
@@ -537,7 +543,9 @@ struct SubtitleEditorPanelView: View {
                                                             subtitleStyleSettings:
                                                                 subtitleStyleSettings,
                                                             isPremiumActive:
-                                                                isPremiumActive
+                                                                isPremiumActive,
+                                                            allowsContentEditing:
+                                                                allowsEditing
                                                         )
                                                 ),
                                                 // The scrub transcript is a
@@ -588,6 +596,11 @@ struct SubtitleEditorPanelView: View {
                                                                     renderedTimeTagColumnWidth:
                                                                         renderedTimeTagColumnWidth
                                                                 )
+                                                    )
+                                                },
+                                                rowReuseToken: { segment in
+                                                    scrubTranscriptRowReuseToken(
+                                                        for: segment
                                                     )
                                                 }
                                             )
@@ -674,7 +687,12 @@ struct SubtitleEditorPanelView: View {
         // aligned with the highlighted row.
         .overlay(alignment: .topLeading) {
             GeometryReader { panelProxy in
-                markerPreviewPopupStack(panelWidth: panelProxy.size.width)
+                SubtitleEditorPlaybackFollowLeafReader(leaf: playbackFollowLeaf) { leafActiveID in
+                    markerPreviewPopupStack(
+                        panelWidth: panelProxy.size.width,
+                        activeID: usesLeafPlaybackFollow ? leafActiveID : effectiveActiveSubtitleID
+                    )
+                }
             }
         }
         .overlay(alignment: .topLeading) {
@@ -823,10 +841,21 @@ struct SubtitleEditorPanelView: View {
             case .globalCanvas:
                 .globalCanvas
             }
+            if playbackFollowLeaf.activeSubtitleID != transaction.activeSubtitleID {
+                playbackFollowLeaf.activeSubtitleID = transaction.activeSubtitleID
+            }
             if transaction.presentationSource == .playback,
-               supportsRetainedPlaybackFollow,
-               let activeSubtitleID = transaction.activeSubtitleID {
-                retainedPlaybackHandoffTargetID = activeSubtitleID
+               supportsRetainedPlaybackFollow {
+                if let activeSubtitleID = transaction.activeSubtitleID {
+                    playbackFollowLeaf.handoffTargetID = activeSubtitleID
+                }
+                // Already in retained playback follow: the transcript draws
+                // this boundary itself and the shipping list is frozen, so
+                // only the leaf reader updates (no panel re-evaluation).
+                if usesLeafPlaybackFollow { return }
+                if let activeSubtitleID = transaction.activeSubtitleID {
+                    retainedPlaybackHandoffTargetID = activeSubtitleID
+                }
             }
             playbackBusOverride = SubtitleEditorPlaybackBusOverride(
                 activeSubtitleID: transaction.activeSubtitleID,
@@ -857,6 +886,7 @@ struct SubtitleEditorPanelView: View {
             proofreadingScanCoordinator.invalidate(sourceName: sourceName)
             playbackBusOverride = nil
             retainedPlaybackHandoffTargetID = nil
+            playbackFollowLeaf.reset()
             markerPreviewScrubDismissedAnchorID = nil
         }
         .onChange(of: selectedSubtitleID) { _, targetID in
@@ -959,6 +989,29 @@ struct SubtitleEditorPanelView: View {
         return SubtitleEditorPlaybackBusFollowPolicy.blocksActiveAutoScroll(
             parameterSelectedSubtitleID: selectedSubtitleID,
             hasBusOverride: playbackBusOverride != nil
+        )
+    }
+
+    /// Per-row inputs `scrubTranscriptRowPresentation` reads beyond the segment
+    /// and the layout key's shared scope. Keep the two in sync: any new
+    /// per-row read there must be added here, or the retained host would
+    /// reuse a stale row packet.
+    private func scrubTranscriptRowReuseToken(
+        for segment: SubtitleSegment
+    ) -> SubtitleEditorScrubTranscriptRowReuseToken {
+        let rowHeight = viewportWindowCache.verticalRange(for: segment.id)
+            .map { max(1, $0.maxY - $0.minY) } ?? -1
+        return SubtitleEditorScrubTranscriptRowReuseToken(
+            rowHeight: rowHeight,
+            displayIndexIsOdd: !viewportWindowCache
+                .displayIndex(for: segment.id).isMultiple(of: 2),
+            isOverlapping: overlappingSubtitleIDs.contains(segment.id),
+            isLowConfidence: lowConfidenceSubtitleIDs.contains(segment.id),
+            hasUnsavedTimingChange:
+                unsavedSubtitleChanges.hasTimingHighlight(for: segment.id),
+            hasUnsavedTextChange:
+                unsavedSubtitleChanges.hasTextChange(for: segment.id),
+            hasLintFindings: subtitleLintFindings[segment.id]?.isEmpty == false
         )
     }
 
@@ -1265,6 +1318,18 @@ struct SubtitleEditorPanelView: View {
             )
         )
         presentation.isGap = segment.isGap
+        presentation.allowsDeleteControl = allowsEditing
+        if segment.isGap || isOverlapping {
+            // Parity-independent fill: both parities keep the same color.
+            presentation.parityRowOverlayColors = (even: rowOverlayColor, odd: rowOverlayColor)
+        } else {
+            // Same rule as `rowOverlayColor` above, for both parities.
+            presentation.parityRowOverlayColors = (
+                even: nil,
+                odd: rowOverlayColor
+                    ?? UIColor(editorInterfaceSettings.palette.rowAlternateFill)
+            )
+        }
         return presentation
     }
 
@@ -1451,10 +1516,10 @@ struct SubtitleEditorPanelView: View {
     /// Owner (07-29) 1-E: the highlighted subtitle's markers, capped by
     /// `SubtitleEditorMarkerPreviewPopupPolicy`. Recomputed only when the
     /// highlighted subtitle or the marker list changes.
-    private var markerPreviewPopupMarkers: [TimelineMarker] {
+    private func markerPreviewPopupMarkers(for activeID: UUID?) -> [TimelineMarker] {
         guard !usesEditModeRowPresentation,
               !timelineMarkers.isEmpty,
-              let activeID = effectiveActiveSubtitleID,
+              let activeID,
               let segment = subtitles.first(where: { $0.id == activeID }) else {
             return []
         }
@@ -1474,8 +1539,8 @@ struct SubtitleEditorPanelView: View {
         )
     }
 
-    private var markerPreviewPopupWarningDetails: [SubtitleWarningDetail] {
-        guard let activeID = effectiveActiveSubtitleID,
+    private func markerPreviewPopupWarningDetails(for activeID: UUID?) -> [SubtitleWarningDetail] {
+        guard let activeID,
               let segment = subtitles.first(where: { $0.id == activeID }) else {
             return []
         }
@@ -1496,8 +1561,8 @@ struct SubtitleEditorPanelView: View {
     /// the shipping list stays frozen. Other states continue to use the
     /// shipping list geometry so pause, manual scroll and edit mode preserve
     /// their existing anchor.
-    private var markerPreviewPopupTopOffset: CGFloat? {
-        guard let activeID = effectiveActiveSubtitleID,
+    private func markerPreviewPopupTopOffset(for activeID: UUID?) -> CGFloat? {
+        guard let activeID,
               let range = viewportWindowCache.verticalRange(for: activeID) else {
             return nil
         }
@@ -1520,9 +1585,9 @@ struct SubtitleEditorPanelView: View {
     /// Owner (07-29) 1: `true` once a timeline drag scrubbed the playhead out
     /// of the subtitle the popup is pinned to, until the anchor changes or a
     /// release lands back inside it.
-    private var markerPreviewIsDismissedByScrub: Bool {
+    private func markerPreviewIsDismissedByScrub(for activeID: UUID?) -> Bool {
         guard let dismissedID = markerPreviewScrubDismissedAnchorID else { return false }
-        return dismissedID == effectiveActiveSubtitleID
+        return dismissedID == activeID
     }
 
     /// Records the dismissal for the live drag. Written at most twice per drag:
@@ -1632,22 +1697,22 @@ struct SubtitleEditorPanelView: View {
     }
 
     @ViewBuilder
-    private func markerPreviewPopupStack(panelWidth: CGFloat) -> some View {
-        let markers = markerPreviewPopupMarkers
-        let warningDetails = markerPreviewPopupWarningDetails
+    private func markerPreviewPopupStack(panelWidth: CGFloat, activeID: UUID?) -> some View {
+        let markers = markerPreviewPopupMarkers(for: activeID)
+        let warningDetails = markerPreviewPopupWarningDetails(for: activeID)
         let staysInsidePanel = horizontalSizeClass == .compact
         if SubtitleEditorMarkerPreviewPopupPolicy.showsPopup(
             usesEditModeRowPresentation: usesEditModeRowPresentation,
-            hasHighlightedSubtitle: effectiveActiveSubtitleID != nil,
+            hasHighlightedSubtitle: activeID != nil,
             markerCount: markers.count,
             warningCount: warningDetails.count,
-            isDismissedByScrub: markerPreviewIsDismissedByScrub
-        ), let topOffset = markerPreviewPopupTopOffset {
+            isDismissedByScrub: markerPreviewIsDismissedByScrub(for: activeID)
+        ), let topOffset = markerPreviewPopupTopOffset(for: activeID) {
             let marker = markers.first
             SubtitleEditorMarkerPreviewPopupView(
                 marker: marker,
                 warningDetails: warningDetails,
-                isCriticalWarning: effectiveActiveSubtitleID.map {
+                isCriticalWarning: activeID.map {
                     overlappingSubtitleIDs.contains($0)
                 } ?? false,
                 maximumContentHeight: max(
@@ -1716,6 +1781,11 @@ struct SubtitleEditorPanelView: View {
             && (isPlaying || retainedPlaybackHandoffTargetID != nil)
     }
 
+    /// Retained playback follow is live: later boundaries go to the leaf only.
+    private var usesLeafPlaybackFollow: Bool {
+        usesRetainedPlaybackFollow && playbackBusOverride?.followSource == .playback
+    }
+
     /// Edit mode exposes the live shipping row through the promoted surface:
     /// the caret, the 1-B in-place overlay and keyboard text editing all
     /// render there. The editing row wins over the playhead highlight.
@@ -1756,7 +1826,8 @@ struct SubtitleEditorPanelView: View {
                 || playbackBusOverride?.followSource == .playback else {
             return false
         }
-        if let targetID = retainedPlaybackHandoffTargetID
+        if let targetID = playbackFollowLeaf.handoffTargetID
+            ?? retainedPlaybackHandoffTargetID
             ?? playbackBusOverride?.activeSubtitleID
             ?? fallbackID {
             scrollTo(
@@ -1767,6 +1838,7 @@ struct SubtitleEditorPanelView: View {
             )
         }
         retainedPlaybackHandoffTargetID = nil
+        playbackFollowLeaf.reset()
         self.playbackBusOverride = nil
         return true
     }
@@ -2509,4 +2581,28 @@ struct SubtitleEditorPanelView: View {
 
 
 
+}
+
+/// PLB928R249: the retained-playback row, observed only by
+/// `SubtitleEditorPlaybackFollowLeafReader`.
+@MainActor
+final class SubtitleEditorPlaybackFollowLeaf: ObservableObject {
+    @Published var activeSubtitleID: UUID?
+    /// Last non-gap row, for the pause-time centered handoff.
+    var handoffTargetID: UUID?
+
+    func reset() {
+        if activeSubtitleID != nil { activeSubtitleID = nil }
+        handoffTargetID = nil
+    }
+}
+
+/// Re-renders only its content when the playback leaf changes.
+struct SubtitleEditorPlaybackFollowLeafReader<Content: View>: View {
+    @ObservedObject var leaf: SubtitleEditorPlaybackFollowLeaf
+    @ViewBuilder let content: (UUID?) -> Content
+
+    var body: some View {
+        content(leaf.activeSubtitleID)
+    }
 }

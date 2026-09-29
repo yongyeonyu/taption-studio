@@ -499,6 +499,19 @@
       "zho": "N/A"
     },
     {
+      "variable": "subtitleStyleExportSmartCutTitle",
+      "source": "Cut Video Export (Lossless)",
+      "eng": "Cut Video Export (Lossless)",
+      "kor": "컷 편집 영상 출력 (무손실)",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "subtitleStyleExportSRTTitle",
       "source": "Export SRT Subtitles",
       "eng": "Export SRT Subtitles",

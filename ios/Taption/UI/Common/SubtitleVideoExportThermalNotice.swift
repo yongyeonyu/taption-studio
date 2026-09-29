@@ -15,7 +15,7 @@ nonisolated enum SubtitleVideoExportThermalNotice {
         switch operation {
         case .subtitleOnly, .videoWithSubtitles:
             return true
-        case .fcpxmlIncludeVideo, .lumaProjectPackage:
+        case .fcpxmlIncludeVideo, .lumaProjectPackage, .smartCutVideo:
             return false
         }
     }

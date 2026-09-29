@@ -51,7 +51,11 @@ extension ContentViewModel {
         )
     }
 
-    func updateSubtitleText(for segmentID: UUID, to newText: String) {
+    /// `isComposing`: the text view still holds IME marked text (a Hangul
+    /// syllable in progress). Such commits stay live but fold into one undo
+    /// step with the following commit of the same row, so undo never restores
+    /// a half-composed syllable.
+    func updateSubtitleText(for segmentID: UUID, to newText: String, isComposing: Bool = false) {
         guard let current = subtitle(for: segmentID) else { return }
 
         if current.isGap {
@@ -107,8 +111,10 @@ extension ContentViewModel {
         registerSubtitleEdit(
             before: before,
             beforeRange: index..<(index + 1),
-            afterRange: index..<(index + 1)
+            afterRange: index..<(index + 1),
+            foldsIntoCompositionEntry: true
         )
+        subtitleEditHistory.setCompositionEntrySegmentID(isComposing ? segmentID : nil)
         markWhisperProgressiveInteractiveEditActive()
         statusMessage = AppUIStrings.subtitleTextEditedMessage
         logAutomation(

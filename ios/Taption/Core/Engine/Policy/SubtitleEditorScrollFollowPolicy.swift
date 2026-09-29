@@ -272,6 +272,8 @@ struct SubtitleEditorScrubTranscriptVisualStateKey:
     let showsSpeakerIcon: Bool
     let subtitleStyleSettings: SubtitleStyleSettings
     let isPremiumActive: Bool
+    /// Zoom editing gate; the row delete control is disabled while false.
+    let allowsContentEditing: Bool
 
     init(
         overlappingSubtitleIDs: Set<UUID>,
@@ -283,7 +285,8 @@ struct SubtitleEditorScrubTranscriptVisualStateKey:
         interfaceSettings: EditorInterfaceSettings,
         showsSpeakerIcon: Bool,
         subtitleStyleSettings: SubtitleStyleSettings = SubtitleStyleSettings(),
-        isPremiumActive: Bool = false
+        isPremiumActive: Bool = false,
+        allowsContentEditing: Bool = true
     ) {
         self.overlappingSubtitleIDs = overlappingSubtitleIDs
         self.subtitleLintFindings = subtitleLintFindings
@@ -295,6 +298,7 @@ struct SubtitleEditorScrubTranscriptVisualStateKey:
         self.showsSpeakerIcon = showsSpeakerIcon
         self.subtitleStyleSettings = subtitleStyleSettings
         self.isPremiumActive = isPremiumActive
+        self.allowsContentEditing = allowsContentEditing
     }
 }
 

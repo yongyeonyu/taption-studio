@@ -513,6 +513,8 @@ extension ContentViewModel {
             return "subtitle_only"
         case .videoWithSubtitles:
             return "video_with_subtitles"
+        case .smartCutVideo:
+            return "smart_cut_video"
         case .fcpxmlIncludeVideo:
             return "fcpxml_include_video"
         case .lumaProjectPackage:

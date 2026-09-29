@@ -484,6 +484,31 @@ extension ContentViewModel {
             }
         })
 
+        let interiorGap = sourceRows.indices.first { index in
+            index > 0 && index + 1 < sourceRows.count
+                && sourceRows[index].isGap
+                && !sourceRows[index - 1].isGap && !sourceRows[index + 1].isGap
+                && FrameClockSync.segmentFrameRange(for: sourceRows[index], fps: fps).count >= 2
+        }.map { sourceRows[$0] }
+        if let interiorGap {
+            logSilenceSegmentEditCorrectness(gap: interiorGap, proofLogger: proofLogger)
+        }
+        outcomes.append(await executeEditingLatencyCase(
+            caseID: "S1",
+            name: "Delete a silence segment (neighbors absorb 50/50)",
+            startState: "silence_row_between_cues",
+            inputCount: structuralEditRepetitionCount,
+            checksD1: true,
+            restoresDocumentBetweenInputs: true,
+            forcedOpenReason: interiorGap == nil ? "no_interior_gap_row_available" : nil,
+            configuration: configuration,
+            proofLogger: proofLogger
+        ) { _ in
+            if let interiorGap {
+                self.deleteSilenceSegment(interiorGap)
+            }
+        })
+
         let selectedForMove = Array(realRows[max(0, middleIndex - 1)...min(realRows.count - 1, middleIndex + 1)])
         let selectionStart = FrameClockSync.segmentFrameRange(for: selectedForMove.first!, fps: fps).lowerBound
         let selectionEnd = FrameClockSync.segmentFrameRange(for: selectedForMove.last!, fps: fps).upperBound
@@ -899,6 +924,10 @@ extension ContentViewModel {
         proofLogger: BetaDeviceTestFileEventLogger
     ) async -> [EditingLatencyExecutedCase] {
         let repetitionCount = 6
+        let helpFrameData = Bundle.main.url(
+            forResource: "HelpNatureBlue",
+            withExtension: "bundle"
+        ).flatMap { try? Data(contentsOf: $0.appendingPathComponent("frame-000.jpg")) }
         let cases: [(String, String, String, @MainActor () -> Void)] = [
             ("M1", "Settings open: temporary workspace usage", "settings_closed", {
                 self.refreshTemporaryWorkspaceUsage()
@@ -914,6 +943,19 @@ extension ContentViewModel {
             }),
             ("M5", "Home open: recent project list", "home_closed", {
                 _ = RecentProjectStore().load()
+            }),
+            ("M6", "Auto-caption (STT) menu open: model resolve and prewarm", "stt_closed", {
+                self.prewarmSelectedWhisperRecognitionModelForMenu()
+            }),
+            ("M7", "Help open: model handler and topic catalog", "help_closed", {
+                self.openHelp()
+                _ = HelpContent.topics.count
+            }),
+            ("M8", "Help recorded frame: main-actor image create and decode", "help_playing", {
+                // HelpScreenView reads the frame off-main, then creates the
+                // UIImage on main; the JPEG decode lands in the next render.
+                guard let helpFrameData else { return }
+                _ = UIImage(data: helpFrameData)?.preparingForDisplay()
             })
         ]
         var outcomes: [EditingLatencyExecutedCase] = []
@@ -1232,18 +1274,20 @@ extension ContentViewModel {
         name: String,
         startState: String,
         durationSeconds: TimeInterval,
+        preservesEditingSelection: Bool = true,
         configuration: BetaDeviceTestConfiguration,
         proofLogger: BetaDeviceTestFileEventLogger
     ) async -> EditingLatencyExecutedCase {
         let originalState = videoState
         let originallyPlaying = isPlaying
+        let originalSelectedID = selectedSubtitleID
         var tierCAccumulator = EditingLatencyTierCAccumulator()
         recordEditingLatencyTierC(&tierCAccumulator)
         let probe = makeEditingLatencyTierBProbe(caseID: caseID)
         await probe.start()
         let expected = probe.recordInputEvent()
         let started = ProcessInfo.processInfo.systemUptime
-        togglePlayback(preservingSelectionForEditing: true)
+        togglePlayback(preservingSelectionForEditing: preservesEditingSelection)
         let tierA = [max(0, ProcessInfo.processInfo.systemUptime - started) * 1_000]
         probe.bindInputToPresentationGeneration(
             inputGeneration: expected,
@@ -1262,6 +1306,7 @@ extension ContentViewModel {
         }
         videoState = originalState
         silentVideoState = originalState
+        if selectedSubtitleID != originalSelectedID { selectedSubtitleID = originalSelectedID }
         let passed = logEditingLatencyCase(
             caseID: caseID,
             name: name,
@@ -1410,5 +1455,73 @@ extension ContentViewModel {
             thermalState: Self.editingLatencyThermalStateLabel(ProcessInfo.processInfo.thermalState)
         )
     }
+
+    /// SIL928V247: one delete and one add on an interior silence row, each
+    /// checked for frame-exact neighbour geometry and exact Undo restore.
+    fileprivate func logSilenceSegmentEditCorrectness(
+        gap: SubtitleSegment,
+        proofLogger: BetaDeviceTestFileEventLogger
+    ) {
+        let fps = canvasVideoState.normalizedFPS
+        let original = subtitles
+        let rows = timelineSubtitles
+        let gapRange = FrameClockSync.segmentFrameRange(for: gap, fps: fps)
+        guard let gapIndex = rows.firstIndex(where: { $0.id == gap.id }),
+              gapIndex > 0, gapIndex + 1 < rows.count else { return }
+        let left = rows[gapIndex - 1]
+        let right = rows[gapIndex + 1]
+        let midpoint = gapRange.lowerBound + (gapRange.upperBound - gapRange.lowerBound) / 2
+        let untouched = Set(original.map(\.id)).subtracting([left.id, right.id])
+
+        deleteSilenceSegment(gap)
+        let afterDelete = subtitles
+        let deletedLeft = afterDelete.first { $0.id == left.id }
+        let deletedRight = afterDelete.first { $0.id == right.id }
+        let deleteGeometryPassed = deletedLeft.map {
+            FrameClockSync.segmentFrameRange(for: $0, fps: fps).upperBound == midpoint
+                && $0.start == left.start
+        } == true && deletedRight.map {
+            FrameClockSync.segmentFrameRange(for: $0, fps: fps).lowerBound == midpoint
+                && $0.end == right.end
+        } == true
+        let deleteGapRemoved = !timelineSubtitles.contains {
+            $0.isGap && FrameClockSync.segmentFrameRange(for: $0, fps: fps).overlaps(gapRange)
+        }
+        let deleteOthersUnchanged = afterDelete.filter { untouched.contains($0.id) }
+            == original.filter { untouched.contains($0.id) }
+        let deleteUndoCalled = undoSubtitleEdit()
+        let deleteUndoRestored = subtitles == original
+
+        let createdID = addSubtitleFromSilenceSegment(gap)
+        let created = createdID.flatMap { id in subtitles.first { $0.id == id } }
+        let addGeometryPassed = created.map {
+            FrameClockSync.segmentFrameRange(for: $0, fps: fps) == gapRange && !$0.isGap
+        } == true
+        let addOthersUnchanged = subtitles.filter { $0.id != createdID }
+            .filter { !$0.isGap } == original.filter { !$0.isGap }
+        let addUndoCalled = undoSubtitleEdit()
+        let addUndoRestored = subtitles == original
+        if subtitles != original {
+            subtitles = original
+            _ = timelineDerivedState()
+        }
+        let passed = deleteGeometryPassed && deleteGapRemoved && deleteOthersUnchanged
+            && deleteUndoCalled && deleteUndoRestored
+            && addGeometryPassed && addOthersUnchanged && addUndoCalled && addUndoRestored
+        proofLogger.log("sil928_silence_edit_correctness", fields: [
+            "gap_start_frame": .int(gapRange.lowerBound),
+            "gap_end_frame": .int(gapRange.upperBound),
+            "midpoint_frame": .int(midpoint),
+            "delete_geometry_passed": .bool(deleteGeometryPassed),
+            "delete_gap_removed": .bool(deleteGapRemoved),
+            "delete_others_unchanged": .bool(deleteOthersUnchanged),
+            "delete_undo_restored": .bool(deleteUndoCalled && deleteUndoRestored),
+            "add_geometry_passed": .bool(addGeometryPassed),
+            "add_others_unchanged": .bool(addOthersUnchanged),
+            "add_undo_restored": .bool(addUndoCalled && addUndoRestored),
+            "status": .string(passed ? "passed" : "failed")
+        ])
+    }
 }
+
 #endif

@@ -1034,16 +1034,20 @@ extension ContentViewModel {
         return result.clips
     }
 
-    func settleNLEClipReorderPreview(from snapshot: ClipReorderDocumentSnapshot) {
+    /// Returns `false` when the captions could not be relocated and the
+    /// document was restored to the entry snapshot; the caller must end the
+    /// mode, because its thumbnail order no longer matches the document.
+    @discardableResult
+    func settleNLEClipReorderPreview(from snapshot: ClipReorderDocumentSnapshot) -> Bool {
         guard nleTimelineClips != snapshot.timeline.nleTimelineClips
                 || subtitles != snapshot.subtitles
                 || waveformSpeechRanges != snapshot.timeline.waveformSpeechRanges else {
-            return
+            return true
         }
         let focusFrame = videoState.currentFrame
         guard materializeNLEClipReorderDependents(from: snapshot) else {
             cancelNLEClipReorder(from: snapshot)
-            return
+            return false
         }
         logAutomation(
             "nle_clip_reorder_preview_settled",
@@ -1057,6 +1061,7 @@ extension ContentViewModel {
             focusFrame: focusFrame,
             reason: "clip_reorder_preview_settled"
         )
+        return true
     }
 
     func cancelNLEClipReorder(from snapshot: ClipReorderDocumentSnapshot) {
@@ -1157,6 +1162,12 @@ extension ContentViewModel {
             cancelNLEClipReorder(from: snapshot)
             return true
         }
+        guard restoredClips != currentClips else {
+            // The document is already in the entry clip order (for example a
+            // failed settle restored it). Re-deriving captions for an identity
+            // order would slice every caption at every cut and bypass Undo.
+            return true
+        }
 
         let restoredSubtitles: [SubtitleSegment]
         if hadDeferredSubtitlePreview {
@@ -1235,6 +1246,14 @@ extension ContentViewModel {
     @discardableResult
     func confirmNLEClipReorder(from snapshot: ClipReorderDocumentSnapshot) -> Bool {
         guard nleTimelineClips != snapshot.timeline.nleTimelineClips else {
+            if subtitles != snapshot.subtitles
+                || waveformSpeechRanges != snapshot.timeline.waveformSpeechRanges {
+                // Moves that return to the entry order are no edit. A settled
+                // preview may still hold re-derived captions; restore the entry
+                // document so nothing changes outside Undo.
+                cancelNLEClipReorder(from: snapshot)
+                return true
+            }
             discardNLEClipReorderSubtitlePreview()
             publishNLEClipReorderLiveFrameMap(
                 phase: .cancelled,

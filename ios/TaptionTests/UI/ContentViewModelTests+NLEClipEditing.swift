@@ -1091,6 +1091,160 @@ extension ContentViewModelTests {
         #expect(!model.canUndoSubtitleEdit)
     }
 
+    /// RVD928V250 #10: a cut-analysis timeline (one source, contiguous clips)
+    /// with captions crossing boundaries that stay adjacent after the move must
+    /// keep one caption per sentence, and the confirm must stay undoable.
+    @Test func clipReorderConfirmKeepsCaptionsAcrossPreservedBoundariesAndUndoes() throws {
+        let model = ContentViewModel(previewMode: false)
+        model.editorInterfaceSettings.enableMagnetSnapping = false
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Single.mov",
+            duration: 8,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        let firstClipID = try #require(model.nleTimelineClips.first?.id)
+        #expect(model.splitNLEClip(firstClipID, atFrame: 60))
+        #expect(model.splitNLEClip("\(firstClipID)_cut_60", atFrame: 120))
+        #expect(model.splitNLEClip("\(firstClipID)_cut_60_cut_120", atFrame: 180))
+        let clipIDs = model.nleTimelineClips.map(\.id)
+        #expect(clipIDs.count == 4)
+        func t(_ frame: Int) -> TimeInterval { FrameClockSync.time(for: frame, fps: 30) }
+        let subtitlesBefore = [
+            SubtitleSegment(index: 1, start: t(10), end: t(40), text: "inside first"),
+            SubtitleSegment(
+                index: 2,
+                start: t(40),
+                end: t(70),
+                text: "",
+                isGap: true,
+                source: SubtitleTimelineRows.silenceSource
+            ),
+            SubtitleSegment(index: 3, start: t(110), end: t(130), text: "crosses second and third"),
+            SubtitleSegment(index: 4, start: t(140), end: t(170), text: "inside third")
+        ]
+        model.subtitles = subtitlesBefore
+        let clipsBefore = model.nleTimelineClips
+        let snapshot = model.makeNLEClipReorderDocumentSnapshot()
+        model.beginNLEClipReorderPreviewSession(from: snapshot)
+        defer { model.endNLEClipReorderPreviewSession() }
+
+        let movedOrder = [clipIDs[1], clipIDs[2], clipIDs[3], clipIDs[0]]
+        #expect(model.previewNLEClipReorder(
+            from: snapshot,
+            orderedClipIDs: movedOrder,
+            activeClipID: clipIDs[0]
+        ))
+        model.settleNLEClipReorderPreview(from: snapshot)
+        #expect(model.confirmNLEClipReorder(from: snapshot))
+        #expect(model.nleTimelineClips.map(\.id) == movedOrder)
+
+        let real = model.subtitles.filter { !$0.isGap }
+        #expect(real.map(\.text) == [
+            "crosses second and third", "inside third", "inside first"
+        ])
+        #expect(real.first.map { FrameClockSync.frame(for: $0.start, fps: 30) } == 50)
+        #expect(real.first.map { FrameClockSync.frame(for: $0.end, fps: 30) } == 70)
+
+        #expect(model.canUndoSubtitleEdit)
+        #expect(model.undoSubtitleEdit())
+        #expect(model.nleTimelineClips == clipsBefore)
+        #expect(model.subtitles == subtitlesBefore)
+        #expect(model.redoSubtitleEdit())
+        #expect(model.nleTimelineClips.map(\.id) == movedOrder)
+        #expect(model.subtitles.filter { !$0.isGap }.map(\.text) == real.map(\.text))
+    }
+
+    private func makeContiguousCutClipReorderModel() throws -> (
+        model: ContentViewModel,
+        clipIDs: [String]
+    ) {
+        let model = ContentViewModel(previewMode: false)
+        model.editorInterfaceSettings.enableMagnetSnapping = false
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Single.mov",
+            duration: 6,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        let firstClipID = try #require(model.nleTimelineClips.first?.id)
+        #expect(model.splitNLEClip(firstClipID, atFrame: 60))
+        #expect(model.splitNLEClip("\(firstClipID)_cut_60", atFrame: 120))
+        return (model, model.nleTimelineClips.map(\.id))
+    }
+
+    /// RVD928V250 #10 device chain: a move that strands a caption fails the
+    /// settle (document restored), and the next action's conflict cancel then
+    /// ran the raw slicer on the identity order, splitting every caption that
+    /// crosses a cut (493 -> 609) outside Undo.
+    @Test func failedClipReorderSettleThenConflictCancelKeepsEntryDocument() throws {
+        let (model, clipIDs) = try makeContiguousCutClipReorderModel()
+        func t(_ frame: Int) -> TimeInterval { FrameClockSync.time(for: frame, fps: 30) }
+        let subtitlesBefore = [
+            SubtitleSegment(index: 1, start: t(50), end: t(70), text: "crosses first and second"),
+            SubtitleSegment(index: 2, start: t(110), end: t(130), text: "crosses second and third")
+        ]
+        model.subtitles = subtitlesBefore
+        let clipsBefore = model.nleTimelineClips
+        let undoCountBefore = model.subtitleEditHistory.undoCount
+        let snapshot = model.makeNLEClipReorderDocumentSnapshot()
+        model.beginNLEClipReorderPreviewSession(from: snapshot)
+        defer { model.endNLEClipReorderPreviewSession() }
+
+        #expect(model.previewNLEClipReorder(
+            from: snapshot,
+            orderedClipIDs: [clipIDs[0], clipIDs[2], clipIDs[1]],
+            activeClipID: clipIDs[1]
+        ))
+        #expect(model.settleNLEClipReorderPreview(from: snapshot) == false)
+        #expect(model.nleTimelineClips == clipsBefore)
+        #expect(model.subtitles == subtitlesBefore)
+
+        #expect(model.cancelNLEClipReorderPreservingConcurrentChanges(from: snapshot))
+        #expect(model.nleTimelineClips == clipsBefore)
+        #expect(model.subtitles == subtitlesBefore)
+        #expect(model.subtitleEditHistory.undoCount == undoCountBefore)
+        // The newest entry (the last cut) must still revert the live document.
+        #expect(model.undoSubtitleEdit())
+    }
+
+    @Test func clipReorderMovedAwayAndBackConfirmsAsNoEdit() throws {
+        let (model, clipIDs) = try makeContiguousCutClipReorderModel()
+        func t(_ frame: Int) -> TimeInterval { FrameClockSync.time(for: frame, fps: 30) }
+        let subtitlesBefore = [
+            SubtitleSegment(index: 1, start: t(10), end: t(40), text: "inside first"),
+            SubtitleSegment(index: 2, start: t(110), end: t(130), text: "crosses second and third")
+        ]
+        model.subtitles = subtitlesBefore
+        let clipsBefore = model.nleTimelineClips
+        let undoCountBefore = model.subtitleEditHistory.undoCount
+        let snapshot = model.makeNLEClipReorderDocumentSnapshot()
+        model.beginNLEClipReorderPreviewSession(from: snapshot)
+        defer { model.endNLEClipReorderPreviewSession() }
+
+        #expect(model.previewNLEClipReorder(
+            from: snapshot,
+            orderedClipIDs: [clipIDs[1], clipIDs[2], clipIDs[0]],
+            activeClipID: clipIDs[0]
+        ))
+        #expect(model.settleNLEClipReorderPreview(from: snapshot))
+        #expect(model.previewNLEClipReorder(
+            from: snapshot,
+            orderedClipIDs: clipIDs,
+            activeClipID: clipIDs[0]
+        ))
+        #expect(model.settleNLEClipReorderPreview(from: snapshot))
+        #expect(model.confirmNLEClipReorder(from: snapshot))
+
+        #expect(model.nleTimelineClips == clipsBefore)
+        #expect(model.subtitles == subtitlesBefore)
+        #expect(model.subtitleEditHistory.undoCount == undoCountBefore)
+        // The newest entry (the last cut) must still revert the live document.
+        #expect(model.undoSubtitleEdit())
+    }
+
     @Test func clipReorderPreviewExcludesInvalidTransitionsUntilConfirm() {
         let model = ContentViewModel(previewMode: false)
         model.editorInterfaceSettings.enableMagnetSnapping = false

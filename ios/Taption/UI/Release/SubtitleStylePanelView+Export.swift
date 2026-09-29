@@ -3,6 +3,9 @@ import SwiftUI
 nonisolated enum SubtitleStyleFooterExportDestination: String, CaseIterable, Sendable {
     case transparentMOV
     case videoWithSubtitles
+    /// LLC929F253: hard-cut timeline without burned subtitles — copied
+    /// source samples, cut GOPs re-encoded, subtitles as a soft track.
+    case smartCutVideo
     case srt
 }
 
@@ -78,6 +81,16 @@ struct SubtitleStyleFooterExportPopupView: View {
                 }
                 .accessibilityIdentifier(
                     "button.subtitle_style.footer_export.videoWithSubtitles"
+                )
+
+                STTPopupCommandButton(
+                    title: AppUIStrings.subtitleStyleExportSmartCutTitle,
+                    systemImage: "scissors"
+                ) {
+                    onExport(.smartCutVideo)
+                }
+                .accessibilityIdentifier(
+                    "button.subtitle_style.footer_export.smartCutVideo"
                 )
 
                 STTPopupCommandButton(

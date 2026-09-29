@@ -553,7 +553,10 @@ extension SubtitleEditorRowView {
                 }
 
                 SubtitleEditorCircularDeleteButton(
-                    isEnabled: selectionChromeRole == .selected || selectionChromeRole == .overlapSelected,
+                    // Read-only zoom ignores the tap (`allowsHitTesting` below),
+                    // so it must also look disabled (RVD928V250 #9).
+                    isEnabled: allowsContentEditing
+                        && (selectionChromeRole == .selected || selectionChromeRole == .overlapSelected),
                     accessibilityID: "button.subtitle_segment_delete.\(displayIndex)",
                     action: {
                         onDeleteRow(segment.id)

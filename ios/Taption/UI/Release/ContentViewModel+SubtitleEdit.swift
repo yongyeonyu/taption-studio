@@ -381,7 +381,8 @@ extension ContentViewModel {
     func registerSubtitleEdit(
         before: [SubtitleSegment],
         beforeRange: Range<Int>,
-        afterRange: Range<Int>
+        afterRange: Range<Int>,
+        foldsIntoCompositionEntry: Bool = false
     ) {
         // The reprojection can renumber/reorder rows beyond the edited range,
         // so the range-splice fast path is only sound for legacy documents.
@@ -395,12 +396,21 @@ extension ContentViewModel {
             beforeRange: beforeRange,
             afterRange: afterRange
         )
-        subtitleEditHistory.registerChange(
-            before: before,
-            after: subtitles,
-            beforeRange: beforeRange,
-            afterRange: afterRange
-        )
+        let folded = foldsIntoCompositionEntry
+            && beforeRange.count == 1
+            && afterRange == beforeRange
+            && subtitleEditHistory.foldTextEditIntoNewest(
+                previousRow: before[beforeRange.lowerBound],
+                updatedRow: subtitles[afterRange.lowerBound]
+            )
+        if !folded {
+            subtitleEditHistory.registerChange(
+                before: before,
+                after: subtitles,
+                beforeRange: beforeRange,
+                afterRange: afterRange
+            )
+        }
         let nextCanUndo = isSubtitleUndoAvailable
         if canUndoSubtitleEdit != nextCanUndo {
             canUndoSubtitleEdit = nextCanUndo

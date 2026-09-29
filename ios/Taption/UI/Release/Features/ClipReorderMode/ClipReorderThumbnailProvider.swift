@@ -1196,6 +1196,7 @@ struct ClipReorderTouchpadView: View {
     @State private var dragPointerState = ClipReorderDragPointerState()
     @State private var inputLatencyRecorder = ClipReorderLatencyRecorder()
     @State private var isMoveEnabled = false
+    @State private var subtitleAreaDragAxis: ClipEditPanAxis?
 
     private var presentation: ClipReorderModePresentation {
         clipReorderModeCoordinator.presentation
@@ -1259,6 +1260,7 @@ struct ClipReorderTouchpadView: View {
             requestScroll(to: clipID, anchor: .center, animated: false)
         }
         .onChange(of: activeGestureClipID) { previousClipID, currentClipID in
+            if currentClipID == nil { subtitleAreaDragAxis = nil }
             guard ClipReorderDragGestureLifecyclePolicy.shouldEndLocalDrag(
                 previousGestureClipID: previousClipID,
                 currentGestureClipID: currentClipID,
@@ -1579,6 +1581,12 @@ struct ClipReorderTouchpadView: View {
             )
             .frame(height: subtitleViewportHeight, alignment: .top)
             .clipped()
+            .simultaneousGesture(
+                subtitleAreaMoveGesture(
+                    descriptor: descriptor,
+                    viewportWidth: viewportWidth
+                )
+            )
 
             ClipEditHorizontalPanLane(
                 clipID: descriptor.id,
@@ -1814,6 +1822,48 @@ struct ClipReorderTouchpadView: View {
                 } else {
                     selectFromTap(descriptor.id)
                 }
+            }
+    }
+
+    /// The subtitle list under a thumbnail lifts the same card, but only for a
+    /// horizontal-first drag: a vertical-first drag stays with the list's own
+    /// scroll and a tap stays with subtitle selection.
+    private func subtitleAreaMoveGesture(
+        descriptor: ClipReorderThumbnailDescriptor,
+        viewportWidth: CGFloat
+    ) -> some Gesture {
+        DragGesture(
+            minimumDistance: ClipReorderDragActivationPolicy.promotionDistance,
+            coordinateSpace: .named("clip_reorder_filmstrip")
+        )
+            .updating($activeGestureClipID) { _, activeClipID, _ in
+                activeClipID = descriptor.id
+            }
+            .onChanged { value in
+                subtitleAreaDragAxis = ClipEditPanAxisPolicy.lockedAxis(
+                    current: subtitleAreaDragAxis,
+                    translation: value.translation
+                )
+                guard subtitleAreaDragAxis == .horizontal else { return }
+                beginDragIfNeeded(clipID: descriptor.id)
+                guard draggedClipID == descriptor.id else { return }
+                updateDrag(
+                    clipID: descriptor.id,
+                    startLocation: value.startLocation,
+                    location: value.location,
+                    viewportWidth: viewportWidth
+                )
+            }
+            .onEnded { value in
+                subtitleAreaDragAxis = nil
+                guard draggedClipID == descriptor.id else { return }
+                updateDrag(
+                    clipID: descriptor.id,
+                    startLocation: value.startLocation,
+                    location: value.location,
+                    viewportWidth: viewportWidth
+                )
+                endDragIfNeeded(selectAfterDrop: true)
             }
     }
 

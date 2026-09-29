@@ -26,6 +26,12 @@
 		<true/>
 		<key>LSSupportsOpeningDocumentsInPlace</key>
 		<true/>
+		<key>NSMicrophoneUsageDescription</key>
+		<string>taption uses the microphone only when you choose voice input or live dictation for a subtitle segment.</string>
+		<key>NSPhotoLibraryUsageDescription</key>
+		<string>Select and play videos from your photo library for subtitle editing.</string>
+		<key>NSSpeechRecognitionUsageDescription</key>
+		<string>taption uses Apple Speech to turn selected audio into editable subtitle text.</string>
 		<!-- NOTE (KPD-151 slice ⑧): no NSPhotoLibraryUsageDescription /
 		     NSMicrophoneUsageDescription / NSSpeechRecognitionUsageDescription.
 		     None of the 15 console-run plans reach Photos, the mic, or Apple

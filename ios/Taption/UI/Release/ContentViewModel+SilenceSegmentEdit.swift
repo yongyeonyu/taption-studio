@@ -117,6 +117,8 @@ extension ContentViewModel {
 
         var mode = "absorb_neighbors"
         var midpointFrameForLog: Int?
+        var changedLower = Int.max
+        var changedUpper = -1
         switch resolution {
         case let .absorbBetweenSubtitles(leftIndex, rightIndex, midpointTime, midpointFrame):
             // Owner-directed: a single silence deletion fills the gap by
@@ -133,6 +135,8 @@ extension ContentViewModel {
             )
             midpointFrameForLog = midpointFrame
             mode = "absorb_neighbors_50_50"
+            changedLower = min(leftIndex, rightIndex)
+            changedUpper = max(leftIndex, rightIndex)
 
         case let .absorbIntoNextSubtitle(rightIndex):
             let rightNeighbor = updated[rightIndex]
@@ -141,6 +145,8 @@ extension ContentViewModel {
                 end: rightNeighbor.end
             )
             mode = "absorb_next_subtitle"
+            changedLower = rightIndex
+            changedUpper = rightIndex
 
         case let .absorbIntoPreviousSubtitle(leftIndex):
             let leftNeighbor = updated[leftIndex]
@@ -149,19 +155,31 @@ extension ContentViewModel {
                 end: silence.end
             )
             mode = "absorb_previous_subtitle"
+            changedLower = leftIndex
+            changedUpper = leftIndex
         }
 
+        var removedRawGap = false
         if let rawGapIndex = updated.firstIndex(where: { $0.id == silence.id }) {
             updated.remove(at: rawGapIndex)
+            removedRawGap = true
+            changedLower = min(changedLower, rawGapIndex)
+            changedUpper = max(changedUpper, rawGapIndex)
         }
 
         let countBefore = before.count
         let fps = videoState.normalizedFPS
         let startFrame = FrameClockSync.frame(for: silence.start, fps: fps, mode: .nearest)
         let endFrame = FrameClockSync.frame(for: silence.end, fps: fps, mode: .nearest)
-        subtitles = preservingSubtitlePersistentIndices(updated, basedOn: before)
+        // SIL928V247: only the absorbing neighbours' timing (and an optional
+        // raw gap row) change; row order and persistent indices are untouched,
+        // so commit the known bounded range instead of the general
+        // sort/re-index + whole-document history diff.
+        let beforeRange = changedLower..<(changedUpper + 1)
+        let afterRange = changedLower..<(changedUpper + 1 - (removedRawGap ? 1 : 0))
+        commitSubtitles(updated, replacingBeforeRange: beforeRange)
         clearSubtitleTransientState(for: silence.id)
-        registerSubtitleEdit(before: before)
+        registerSubtitleEdit(before: before, beforeRange: beforeRange, afterRange: afterRange)
         statusMessage = AppUIStrings.silenceSegmentDeletedMessage
         logAutomation(
             "silence_segment_merged",

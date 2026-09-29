@@ -194,6 +194,48 @@ extension ContentViewModelTests {
         #expect(!model.unsavedSubtitleChanges.hasTimingChange(for: segmentID))
     }
 
+    /// EDX929B255 ①: a debounced commit that lands mid-Hangul-composition
+    /// ('소설ㄱ') folds into the next commit of the row, so undo returns to the
+    /// text before the syllable instead of the half-composed jamo.
+    @Test func compositionTextCommitsFoldIntoOneUndoStep() {
+        let model = ContentViewModel(previewMode: true)
+        let segmentID = model.subtitles[1].id
+        model.updateSubtitleText(for: segmentID, to: "소설")
+        let undoCountBefore = model.subtitleEditHistory.undoCount
+
+        model.updateSubtitleText(for: segmentID, to: "소설ㄱ", isComposing: true)
+        model.updateSubtitleText(for: segmentID, to: "소설가", isComposing: true)
+        model.updateSubtitleText(for: segmentID, to: "소설가 ", isComposing: false)
+
+        #expect(model.subtitleEditHistory.undoCount == undoCountBefore + 1)
+        #expect(model.undoSubtitleEdit())
+        #expect(model.subtitles[1].text == "소설")
+        #expect(model.redoSubtitleEdit())
+        #expect(model.subtitles[1].text == "소설가 ")
+
+        // A finished (non-composing) commit is its own undo step again.
+        model.updateSubtitleText(for: segmentID, to: "소설가 끝")
+        #expect(model.undoSubtitleEdit())
+        #expect(model.subtitles[1].text == "소설가 ")
+    }
+
+    @Test func compositionFoldNeverCrossesRowsOrUndo() {
+        let model = ContentViewModel(previewMode: true)
+        let first = model.subtitles[0].id
+        let second = model.subtitles[1].id
+        let secondOriginal = model.subtitles[1].text
+
+        model.updateSubtitleText(for: first, to: "ㄱ", isComposing: true)
+        model.updateSubtitleText(for: second, to: "다른 행")
+        #expect(model.undoSubtitleEdit())
+        #expect(model.subtitles[1].text == secondOriginal)
+        #expect(model.subtitles[0].text == "ㄱ")
+
+        model.updateSubtitleText(for: first, to: "가", isComposing: true)
+        #expect(model.undoSubtitleEdit())
+        #expect(model.subtitles[0].text == "ㄱ")
+    }
+
     @Test func proofreadingReplacementCreatesOneUndoAndPreservesCueMetadata() throws {
         let model = ContentViewModel(previewMode: true)
         let target = SubtitleSegment(

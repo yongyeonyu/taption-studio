@@ -59,6 +59,35 @@ extension ContentViewModel {
         return preservingSubtitlePersistentIndices(updated, basedOn: subtitles)
     }
 
+    /// Bounded equivalent of `renumberedSubtitles` for a two-row merge: when
+    /// the document is already in timeline order and the merged row keeps that
+    /// order locally, the general re-sort/re-index pass would return exactly
+    /// this splice. Returns nil otherwise so the caller keeps the general path.
+    private func splicedMergeSubtitles(
+        _ before: [SubtitleSegment],
+        replacing range: Range<Int>,
+        with merged: SubtitleSegment
+    ) -> [SubtitleSegment]? {
+        guard range.count >= 2,
+              SubtitleTimelineRows.areSortedByStartTime(before) else {
+            return nil
+        }
+        var replacement: [SubtitleSegment] = [merged]
+        for offset in (range.lowerBound + 1)..<(range.upperBound - 1) {
+            replacement.append(before[offset])
+        }
+        var updated = before
+        updated.replaceSubrange(range, with: replacement)
+        let windowLower = max(0, range.lowerBound - 1)
+        let windowUpper = min(updated.count, range.lowerBound + replacement.count + 1)
+        guard SubtitleTimelineRows.areSortedByStartTime(
+            Array(updated[windowLower..<windowUpper])
+        ) else {
+            return nil
+        }
+        return updated
+    }
+
     func mergeSubtitleSegments(_ proposal: SubtitleSegmentMergeProposal, mergeStyle: SubtitleMergeStyle = .singleLine) {
         let ordered = orderedRealSubtitleSegments(withIDs: proposal.selectedSegmentIDs)
         guard ordered.count >= 2 else { return }
@@ -155,7 +184,17 @@ extension ContentViewModel {
         proposal: SubtitleSegmentMergeProposal?,
         mergeStyle: SubtitleMergeStyle = .singleLine
     ) {
-        let ordered = subtitles
+        let leftOffset = subtitleIndex(for: leftSegmentID)
+        let rightOffset = subtitleIndex(for: rightSegmentID)
+        // SUB927P245: both rows resolve through the cached id index, so the
+        // two-row merge no longer scans the whole document to find them.
+        let candidates: [SubtitleSegment]
+        if let leftOffset, let rightOffset, leftOffset != rightOffset {
+            candidates = [subtitles[leftOffset], subtitles[rightOffset]]
+        } else {
+            candidates = subtitles.filter { $0.id == leftSegmentID || $0.id == rightSegmentID }
+        }
+        let ordered = candidates
             .filter { !$0.isGap && ($0.id == leftSegmentID || $0.id == rightSegmentID) }
             .sorted { lhs, rhs in
                 if lhs.start == rhs.start { return lhs.index < rhs.index }
@@ -202,20 +241,33 @@ extension ContentViewModel {
         ))
 
         let selectedIDs = Set([left.id, right.id])
-        let affectedOffsets = before.indices.filter {
-            selectedIDs.contains(before[$0].id)
-        }
-        guard let lowerOffset = affectedOffsets.min(),
-              let upperOffset = affectedOffsets.max() else {
-            return
+        let lowerOffset: Int
+        let upperOffset: Int
+        if let leftOffset, let rightOffset, leftOffset != rightOffset {
+            lowerOffset = min(leftOffset, rightOffset)
+            upperOffset = max(leftOffset, rightOffset)
+        } else {
+            let affectedOffsets = before.indices.filter {
+                selectedIDs.contains(before[$0].id)
+            }
+            guard let lower = affectedOffsets.min(),
+                  let upper = affectedOffsets.max() else {
+                return
+            }
+            lowerOffset = lower
+            upperOffset = upper
         }
         let beforeRange = lowerOffset..<(upperOffset + 1)
         syncVoiceScriptRecordingState(
             replacing: primary.id,
             removing: removedSegmentIDs
         )
-        let updated = renumberedSubtitles(
-            replacing: Set([left.id, right.id]),
+        let updated = splicedMergeSubtitles(
+            before,
+            replacing: beforeRange,
+            with: merged
+        ) ?? renumberedSubtitles(
+            replacing: selectedIDs,
             with: merged
         )
         commitSubtitles(updated, replacingBeforeRange: beforeRange)

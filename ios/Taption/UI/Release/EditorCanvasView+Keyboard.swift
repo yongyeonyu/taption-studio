@@ -320,6 +320,51 @@ extension EditorCanvasView {
         )
     }
 
+    /// PLB928R249 #3: after the first boundary of an edit-session playback run
+    /// published the playback visual selection, later boundaries only record
+    /// the live target. The session is updated once on stop.
+    func deferPlaybackEditingSessionSelectionIfPossible(_ newValue: UUID?) -> Bool {
+        let mirror = editingFollowSelectionMirror
+        guard mirror.hasAppliedPlaybackSessionSelection,
+              isPlaying,
+              editorMode.isEditing,
+              !voiceScriptState.isActive else {
+            return false
+        }
+        if let newValue {
+            mirror.deferredSessionSelectionID = newValue
+        }
+        textInputNavigationController.keepKeyboardRetentionActive()
+        return true
+    }
+
+    func applyDeferredPlaybackEditingSessionSelection() {
+        let mirror = editingFollowSelectionMirror
+        mirror.hasAppliedPlaybackSessionSelection = false
+        guard let id = mirror.deferredSessionSelectionID else { return }
+        mirror.deferredSessionSelectionID = nil
+        guard editorMode.isEditing else { return }
+        if editableTimelineTextTargetID(id) != nil {
+            editorModeTransitionStore.updateEditingSession(
+                editorMode.updatingPlaybackVisualSelection(
+                    id,
+                    isKeyboardNavigationActive: textInputNavigationController.isKeyboardNavigationInteractionActive
+                )
+            )
+        } else {
+            editorModeTransitionStore.updateEditingSession(
+                editorMode.updatingSelectedSubtitleID(id)
+            )
+        }
+        logEditorInteractionTrace(
+            action: "selected_subtitle_change",
+            phase: "deferred_playback_session_selection_applied",
+            source: "playback",
+            fields: ["new_selected_subtitle_id": .string(id.uuidString)],
+            flush: true
+        )
+    }
+
     func suppressTextFocusTransferDuringPlaybackSelectionChange(_ newValue: UUID?) -> Bool {
         let _ = logKeyboardLifecycleFunction()
         guard editorMode.isEditing,

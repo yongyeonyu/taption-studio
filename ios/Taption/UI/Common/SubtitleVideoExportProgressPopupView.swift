@@ -3,6 +3,7 @@ import SwiftUI
 enum SubtitleVideoExportProgressOperation: Equatable, Sendable {
     case subtitleOnly
     case videoWithSubtitles
+    case smartCutVideo
     case fcpxmlIncludeVideo
     case lumaProjectPackage
 }
@@ -140,6 +141,8 @@ struct SubtitleVideoExportProgressPopupView: View {
             return uiText(AppUIStrings.subtitleVideoExportProgressTitle)
         case .videoWithSubtitles:
             return uiText(AppUIStrings.videoWithSubtitlesExportProgressTitle)
+        case .smartCutVideo:
+            return uiText(AppUIStrings.smartCutExportProgressTitle)
         case .fcpxmlIncludeVideo:
             return uiText(AppUIStrings.fcpxmlExportProgressTitle)
         case .lumaProjectPackage:
@@ -153,6 +156,8 @@ struct SubtitleVideoExportProgressPopupView: View {
             return uiText(AppUIStrings.subtitleVideoExportProgressDetail)
         case .videoWithSubtitles:
             return uiText(AppUIStrings.videoWithSubtitlesExportProgressDetail)
+        case .smartCutVideo:
+            return uiText(AppUIStrings.smartCutExportProgressDetail)
         case .fcpxmlIncludeVideo:
             return uiText(AppUIStrings.fcpxmlExportProgressDetail)
         case .lumaProjectPackage:
@@ -161,7 +166,10 @@ struct SubtitleVideoExportProgressPopupView: View {
     }
 
     private var showsFormatRow: Bool {
+        // Smart cut always writes MOV (the soft subtitle track needs it), so
+        // the Settings format would be misleading.
         operation != .fcpxmlIncludeVideo && operation != .lumaProjectPackage
+            && operation != .smartCutVideo
     }
 
     private var showsThermalNotice: Bool {

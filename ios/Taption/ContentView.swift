@@ -68,6 +68,16 @@ struct ContentView: View {
         model.endNLEClipReorderPreviewSession()
     }
 
+    /// A failed settle has already restored the entry document; only the mode
+    /// presentation is left to close. Routing through the conflict cancel here
+    /// would re-derive captions against an identity order.
+    private func endNLEClipReorderModeAfterDocumentRestore() {
+        clipReorderModeCoordinator.cancelScheduledDocumentPreview()
+        clipReorderModeCoordinator.finish()
+        isClipReorderModeActive = false
+        model.endNLEClipReorderPreviewSession()
+    }
+
     private func commitNLEClipReorderModeIfPossible() {
         guard let snapshot = clipReorderModeCoordinator.documentSnapshot else {
             clipReorderModeCoordinator.finish()
@@ -643,7 +653,12 @@ struct ContentView: View {
                 }
                 .fileExporter(
                     isPresented: $model.isSRTExportPresented,
-                    document: model.srtExportDocument,
+                    // Format the whole SRT only while the exporter is up; this
+                    // body re-evaluates on every root publish (e.g. a subtitle
+                    // boundary crossing during edit-session playback).
+                    document: model.isSRTExportPresented
+                        ? model.srtExportDocument
+                        : SRTExportDocument(content: ""),
                     contentType: UTType(filenameExtension: "srt") ?? .plainText,
                     defaultFilename: model.srtExportFilename
                 ) { result in
@@ -1832,7 +1847,11 @@ struct ContentView: View {
                 }
             },
             onEditSubtitleText: { segmentID, newText in
-                model.updateSubtitleText(for: segmentID, to: newText)
+                model.updateSubtitleText(
+                    for: segmentID,
+                    to: newText,
+                    isComposing: SubtitleTextCompositionState.isComposing(segmentID)
+                )
             },
             onEditSubtitleTiming: { segmentID, startFrame, endFrame, movesPrevious, movesFollowing in
                 model.updateSubtitleTimingFrames(
@@ -2012,7 +2031,10 @@ struct ContentView: View {
                 guard clipReorderModeCoordinator.presentation.isActive else { return }
                 clipReorderModeCoordinator.endDrag()
                 if let snapshot = clipReorderModeCoordinator.documentSnapshot {
-                    model.settleNLEClipReorderPreview(from: snapshot)
+                    guard model.settleNLEClipReorderPreview(from: snapshot) else {
+                        endNLEClipReorderModeAfterDocumentRestore()
+                        return
+                    }
                     clipReorderModeCoordinator.recordExpectedSubtitleSourceRevision(
                         model.subtitleSourceRevision
                     )
@@ -2022,7 +2044,10 @@ struct ContentView: View {
                 guard let plan = clipReorderModeCoordinator.reset() else { return }
                 applyScheduledNLEClipReorderPreview(plan)
                 if let snapshot = clipReorderModeCoordinator.documentSnapshot {
-                    model.settleNLEClipReorderPreview(from: snapshot)
+                    guard model.settleNLEClipReorderPreview(from: snapshot) else {
+                        endNLEClipReorderModeAfterDocumentRestore()
+                        return
+                    }
                     clipReorderModeCoordinator.recordExpectedSubtitleSourceRevision(
                         model.subtitleSourceRevision
                     )

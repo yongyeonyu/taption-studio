@@ -582,6 +582,55 @@ struct EditorTextInputNavigationControllerTests {
         #expect(retentionField.isFirstResponder)
     }
 
+    /// KBD928R252 (09-28 device log): an editor remount makes the incoming
+    /// retention field register first; the outgoing field's last update then
+    /// re-registered itself and was deallocated. A single weak slot went nil,
+    /// every claim during the next scrub returned false and the keyboard
+    /// dropped until a text view refocused.
+    /// EDX929B255 ②: after a Backspace merge the caret lands at the join, not
+    /// the document end; a plain request still goes to the end.
+    @MainActor
+    @Test func pendingFocusCaretHonorsExplicitJoinOffset() {
+        let controller = EditorTextInputNavigationController()
+        let segmentID = UUID()
+        let textView = SubtitleMultilineUITextView()
+        textView.text = "앞 자막 뒤 자막"
+
+        controller.requestDocumentEndCaretOnNextFocus(for: segmentID, utf16Offset: 4)
+        #expect(controller.applyPendingDocumentEndCaretIfNeeded(to: textView, segmentID: segmentID))
+        #expect(textView.selectedRange == NSRange(location: 4, length: 0))
+
+        controller.requestDocumentEndCaretOnNextFocus(for: segmentID)
+        #expect(controller.applyPendingDocumentEndCaretIfNeeded(to: textView, segmentID: segmentID))
+        #expect(textView.selectedRange.location == ("앞 자막 뒤 자막" as NSString).length)
+    }
+
+    @MainActor
+    @Test func outgoingRetentionFieldUpdateAfterRemountDoesNotStrandRegistration() {
+        let controller = EditorTextInputNavigationController()
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 240))
+        let rootViewController = UIViewController()
+        let incomingField = KeyboardRetentionUITextField(
+            frame: CGRect(x: 0, y: 100, width: 20, height: 20)
+        )
+        window.rootViewController = rootViewController
+        rootViewController.view.addSubview(incomingField)
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+
+        controller.registerKeyboardRetentionTextField(incomingField)
+        do {
+            // The outgoing field (never in this window) updates last and is
+            // then released by SwiftUI's dismantle.
+            let outgoingField = KeyboardRetentionUITextField(frame: .zero)
+            controller.registerKeyboardRetentionTextField(outgoingField)
+        }
+
+        #expect(controller.keyboardRetentionTextFieldIsWindowAttachedForDiagnostics)
+        #expect(controller.prewarmSoftwareKeyboardForEditingEntry(to: UUID()))
+        #expect(incomingField.isFirstResponder)
+    }
+
     @MainActor
     @Test func pencilEntryPrewarmsKeyboardOnStableRetentionResponder() {
         let controller = EditorTextInputNavigationController()

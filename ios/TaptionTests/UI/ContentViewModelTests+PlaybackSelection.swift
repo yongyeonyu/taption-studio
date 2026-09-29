@@ -1092,14 +1092,17 @@ extension ContentViewModelTests {
         #expect(model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 45) == true)
 
         withExtendedLifetime(cancellable) {
-            // The strip/editor highlight hands off at the boundary tick itself,
-            // not on the playback-stop flush.
-            #expect(model.selectedSubtitleID == second.id)
-            #expect(model.pendingPlaybackSelectionSyncID == nil)
+            // PLB928R249: the highlight hands off at the boundary tick through
+            // the visual bus (active ID + edit-follow target). The root
+            // selection is released once and the live target stays pending
+            // until the playback-stop flush, so no per-boundary root publish.
+            #expect(model.selectedSubtitleID == nil)
+            #expect(model.pendingPlaybackSelectionSyncID == second.id)
+            #expect(model.playbackSelectionSyncReferenceID == second.id)
             #expect(model.activeSubtitleID == second.id)
-            #expect(publishedIDs == [second.id])
-            #expect(syncedEvents.last?["c107b_selection_sync_policy"] == .string("immediate"))
-            #expect(syncedEvents.last?["c107b_selected_subtitle_publish_deferred"] == .bool(false))
+            #expect(publishedIDs == [nil])
+            #expect(syncedEvents.last?["c107b_selection_sync_policy"] == .string("deferred_edit_follow"))
+            #expect(syncedEvents.last?["c107b_selected_subtitle_publish_deferred"] == .bool(true))
             #expect(handoffEvents.count == 1)
             #expect(handoffEvents.first?["handoff_action"] == .string("moved"))
             #expect(handoffEvents.first?["previous_selected_id_present"] == .bool(true))
@@ -1110,7 +1113,46 @@ extension ContentViewModelTests {
             #expect(handoffEvents.first?["boundary_frame"] == .int(30))
             // Frame 45 observed the frame-30 boundary: 15 frames at 30 fps.
             #expect(handoffEvents.first?["elapsed_ms"] == .double(500))
-            #expect(handoffEvents.first?["selection_sync_policy"] == .string("immediate"))
+            #expect(handoffEvents.first?["selection_sync_policy"] == .string("deferred_edit_follow"))
+        }
+
+        // The stop flush commits exactly the target the bus carried.
+        model.silentVideoState = model.videoState
+        model.silentVideoState.currentFrame = 45
+        model.flushDeferredPlaybackSelectionSyncIfNeeded(reason: "test_stop")
+        #expect(model.selectedSubtitleID == second.id)
+        #expect(model.pendingPlaybackSelectionSyncID == nil)
+    }
+
+    @Test func editModePlaybackBoundaryBusTransactionCarriesEditingFollowTarget() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        let second = SubtitleSegment(index: 2, start: 1, end: 2, text: "Second")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "edit-follow-bus.mp4"
+        )
+        model.subtitles = [first, second]
+        model.selectedSubtitleID = first.id
+        model.isPlaying = true
+        model.playbackEditingSessionSelectionFollowActive = true
+        var transactions: [PlaybackActiveSubtitleVisualTransaction] = []
+        let cancellable = PlaybackActiveSubtitleVisualTransactionBus.publisher
+            .sink { transactions.append($0) }
+
+        _ = model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 15)
+        _ = model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 45)
+
+        withExtendedLifetime(cancellable) {
+            let boundary = transactions.last { $0.carriesEditingFollowSelection }
+            #expect(boundary?.activeSubtitleID == second.id)
+            #expect(boundary?.editingFollowSelectionID == second.id)
+            #expect(boundary?.editingFollowReleasedSelectionID == first.id)
         }
     }
 
@@ -1143,8 +1185,8 @@ extension ContentViewModelTests {
         #expect(model.pendingPlaybackSelectionSyncID == nil)
 
         #expect(model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 75) == true)
-        #expect(model.selectedSubtitleID == second.id)
-        #expect(model.pendingPlaybackSelectionSyncID == nil)
+        #expect(model.selectedSubtitleID == nil)
+        #expect(model.pendingPlaybackSelectionSyncID == second.id)
         #expect(handoffEvents.count == 2)
         #expect(handoffEvents.first?["handoff_action"] == .string("cleared"))
         #expect(handoffEvents.first?["next_active_id_present"] == .bool(true))
@@ -1176,17 +1218,17 @@ extension ContentViewModelTests {
 
         for frame in stride(from: 0, through: 85, by: 5) {
             _ = model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: frame)
-            // 아주 빠르고 정확하게: at every tick the timeline highlight
-            // (selectedSubtitleID) and the editor's active row
-            // (activeSubtitleID) must reference the same segment.
-            #expect(model.selectedSubtitleID == model.activeSubtitleID)
-            #expect(model.pendingPlaybackSelectionSyncID == nil)
+            // 아주 빠르고 정확하게: at every tick the live selection target
+            // and the editor's active row (activeSubtitleID) must reference
+            // the same segment.
+            #expect(model.playbackSelectionSyncReferenceID == model.activeSubtitleID)
         }
 
         withExtendedLifetime(cancellable) {
-            // Exactly one selection publish per segment entry — no double
-            // publishes and no deferred replays.
-            #expect(publishedIDs == [first.id, second.id, third.id])
+            // PLB928R249: the first (non-boundary) entry commits once, the
+            // first boundary releases once; later boundaries publish nothing
+            // at the root.
+            #expect(publishedIDs == [first.id, nil])
         }
     }
 

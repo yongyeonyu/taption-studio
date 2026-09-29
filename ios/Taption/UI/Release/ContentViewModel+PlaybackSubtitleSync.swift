@@ -34,7 +34,9 @@ extension ContentViewModel {
         currentFrame: Int,
         localizesBoundaryVisualTransaction: Bool,
         presentationSource: ActiveSubtitleVisualTransactionSource = .playback,
-        isFinal: Bool = false
+        isFinal: Bool = false,
+        carriesEditingFollowSelection: Bool = false,
+        editingFollowReleasedSelectionID: UUID? = nil
     ) -> Bool {
         hasPlaybackVisualActiveSubtitleState = true
         if localizesBoundaryVisualTransaction {
@@ -62,7 +64,12 @@ extension ContentViewModel {
                     previousSubtitleID: previousID,
                     activeSubtitleID: nextID,
                     activeSubtitleText: playbackLocalizedActiveSubtitleText(activeSegment),
-                    activeSubtitleSegment: activeSegment
+                    activeSubtitleSegment: activeSegment,
+                    carriesEditingFollowSelection: carriesEditingFollowSelection,
+                    editingFollowSelectionID: carriesEditingFollowSelection
+                        ? pendingPlaybackSelectionSyncID
+                        : nil,
+                    editingFollowReleasedSelectionID: editingFollowReleasedSelectionID
                 )
             )
             if presentationSource == .playback {
@@ -185,15 +192,24 @@ extension ContentViewModel {
         guard nextID != lastPlaybackActiveSubtitleID else {
             lastPlaybackActiveSubtitleProjection = projection
             playbackLastSyncWasBoundaryTransaction = false
-            _ = syncPlaybackSelectionForActiveSubtitleIfNeeded(
+            let pendingBeforeSync = pendingPlaybackSelectionSyncID
+            let unchangedPolicy = syncPlaybackSelectionForActiveSubtitleIfNeeded(
                 nextID: nextID,
                 projection: projection,
                 currentFrame: currentFrame
             )
+            // No bus transaction is published on this path, so a deferred
+            // edit-follow target that moved here must reach the editor through
+            // the ordinary selection publish.
+            if unchangedPolicy == "deferred_edit_follow",
+               pendingPlaybackSelectionSyncID != pendingBeforeSync {
+                commitEditingSessionPlaybackSelectionImmediately()
+            }
             return false
         }
-        let selectedSubtitleIDBeforeSelectionSync = selectedSubtitleID
-        let selectionSyncPolicy = syncPlaybackSelectionForActiveSubtitleIfNeeded(
+        let selectedSubtitleIDBeforeSelectionSync = playbackSelectionSyncReferenceID
+        let rawSelectedSubtitleIDBeforeSelectionSync = selectedSubtitleID
+        var selectionSyncPolicy = syncPlaybackSelectionForActiveSubtitleIfNeeded(
             nextID: nextID,
             projection: projection,
             currentFrame: currentFrame
@@ -205,6 +221,14 @@ extension ContentViewModel {
         let localizesBoundaryVisualTransaction = shouldLocalizePlaybackBoundaryVisualTransaction(
             activeSubtitleChanged: true
         )
+        // The editor mirrors a deferred edit-follow target only from a
+        // localized playback bus transaction; any other crossing keeps the
+        // previous immediate selection publish.
+        if selectionSyncPolicy == "deferred_edit_follow",
+           !localizesBoundaryVisualTransaction {
+            commitEditingSessionPlaybackSelectionImmediately()
+            selectionSyncPolicy = "immediate"
+        }
         let localizesTimelineScrubVisualTransaction =
             isTimelineNavigationSubtitleSelectionDeferralActive
         let presentationSource: ActiveSubtitleVisualTransactionSource = {
@@ -224,7 +248,12 @@ extension ContentViewModel {
                 projection: projection,
                 currentFrame: currentFrame,
                 localizesBoundaryVisualTransaction: localizesActiveSubtitleVisualTransaction,
-                presentationSource: presentationSource
+                presentationSource: presentationSource,
+                carriesEditingFollowSelection: selectionSyncPolicy == "deferred_edit_follow",
+                editingFollowReleasedSelectionID:
+                    selectionSyncPolicy == "deferred_edit_follow" && selectedSubtitleID == nil
+                        ? rawSelectedSubtitleIDBeforeSelectionSync
+                        : nil
             )
             : false
         let localizedBoundarySegmentCount: Int
@@ -465,7 +494,10 @@ extension ContentViewModel {
                 includesFullDiagnosticPayload ? "full" : "compact"
             ),
             "c107b_selection_sync_policy": .string(selectionSyncPolicy),
-            "c107b_selected_subtitle_publish_deferred": .bool(selectionSyncPolicy == "deferred_playback"),
+            "c107b_selected_subtitle_publish_deferred": .bool(
+                selectionSyncPolicy == "deferred_playback"
+                    || selectionSyncPolicy == "deferred_edit_follow"
+            ),
             "is_c110_localized_boundary_visual_transaction_active": .bool(localizesBoundaryVisualTransaction),
             "c110_visual_active_subtitle_published": .bool(visualActiveSubtitlePublished),
             "c110_localized_boundary_segment_count": .int(localizesBoundaryVisualTransaction ? localizedBoundarySegmentCount : 0),
@@ -617,7 +649,8 @@ extension ContentViewModel {
         selectionSyncPolicy: String
     ) {
         guard playbackEditingSessionSelectionFollowActive, isPlaying else { return }
-        let selectedAfterHandoff = selectedSubtitleID
+        // The live target is pending while playing (committed on stop).
+        let selectedAfterHandoff = playbackSelectionSyncReferenceID
         let handoffAction: String
         if selectedAfterHandoff == previousSelectedID {
             handoffAction = "held"
@@ -697,12 +730,49 @@ extension ContentViewModel {
                 : "deferred_timeline_navigation"
         }
         guard shouldDeferPlaybackSelectionSync else {
+            if playbackEditingSessionSelectionFollowActive,
+               isPlaying,
+               !isSelectedSubtitleLoopPlaybackActive,
+               pendingPlaybackSelectionOverride == nil {
+                return deferEditingSessionPlaybackSelectionSync(selectionID)
+            }
             selectedSubtitleID = selectionID
             pendingPlaybackSelectionSyncID = nil
             playbackSelectedSubtitlePublishCount += 1
             return "immediate"
         }
         return deferPlaybackSelectionSyncIfNeeded(selectionID)
+    }
+
+    /// PLB928R249: edit-session playback used to publish `selectedSubtitleID`
+    /// at every boundary, and each root publish re-evaluated the whole
+    /// ContentView (130-280 ms per boundary on iPad). The strip, editor row
+    /// and overlay highlights already ride the visual transaction bus, so the
+    /// edit-cursor row is released once at the first crossing (the same nil
+    /// state a gap already produced) and the live target is kept pending. The
+    /// stop flush commits it before `isPlaying` turns false, so the paused
+    /// selection equals the one the immediate policy produced.
+    private func deferEditingSessionPlaybackSelectionSync(_ selectionID: UUID?) -> String {
+        if selectedSubtitleID != nil {
+            selectedSubtitleID = nil
+            playbackSelectedSubtitlePublishCount += 1
+        }
+        // Assigned after the release: the `selectedSubtitleID` didSet clears
+        // the pending ID when the selection changes.
+        if pendingPlaybackSelectionSyncID != selectionID {
+            pendingPlaybackSelectionSyncID = selectionID
+            playbackDeferredSelectedSubtitleChangeCount += 1
+        }
+        return "deferred_edit_follow"
+    }
+
+    private func commitEditingSessionPlaybackSelectionImmediately() {
+        let target = pendingPlaybackSelectionSyncID
+        pendingPlaybackSelectionSyncID = nil
+        if selectedSubtitleID != target {
+            selectedSubtitleID = target
+            playbackSelectedSubtitlePublishCount += 1
+        }
     }
 
     func flushDeferredPlaybackSelectionSyncIfNeeded(reason: String) {

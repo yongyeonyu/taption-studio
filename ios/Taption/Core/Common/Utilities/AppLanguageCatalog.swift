@@ -89,7 +89,17 @@ enum AppLanguageCatalog {
         let byVariable: [String: AppLanguageCatalogEntry]
         let byKey: [String: AppLanguageCatalogEntry]
         let bySource: [String: AppLanguageCatalogEntry]
-        let templateEntries: [AppLanguageCatalogEntry]
+        let templateEntries: [TemplateMatcher]
+    }
+
+    /// One template entry with its source pattern compiled once at catalog
+    /// load. `NSRegularExpression` matching is thread-safe; compiling it per
+    /// lookup made every uncatalogued `text(_:)` call compile two expressions
+    /// per template entry.
+    private struct TemplateMatcher: @unchecked Sendable {
+        let entry: AppLanguageCatalogEntry
+        let expression: NSRegularExpression
+        let placeholders: [String]
     }
 
     private static let storage: Storage = loadStorage()
@@ -133,15 +143,15 @@ enum AppLanguageCatalog {
             )
         }
 
-        for entry in storage.templateEntries {
+        for matcher in storage.templateEntries {
             guard let replacements = templateReplacements(
-                pattern: entry.source,
+                matcher,
                 resolvedSource: source
             ) else {
                 continue
             }
             let template = resolvedText(
-                entry,
+                matcher.entry,
                 language: language,
                 automaticTranslations: automaticTranslations
             )
@@ -301,6 +311,7 @@ enum AppLanguageCatalog {
             templateEntries: payload.entries
                 .filter { containsTemplatePlaceholder($0.source) }
                 .sorted { $0.source.count > $1.source.count }
+                .compactMap(makeTemplateMatcher)
         )
     }
 
@@ -326,15 +337,15 @@ enum AppLanguageCatalog {
         ) != nil
     }
 
-    private static func templateReplacements(
-        pattern: String,
-        resolvedSource: String
-    ) -> [String: String]? {
-        guard let placeholderExpression = try? NSRegularExpression(
-            pattern: #"\{[A-Za-z][A-Za-z0-9_]*\}"#
-        ) else {
-            return nil
-        }
+    private static let placeholderExpression = try? NSRegularExpression(
+        pattern: #"\{[A-Za-z][A-Za-z0-9_]*\}"#
+    )
+
+    private static func makeTemplateMatcher(
+        _ entry: AppLanguageCatalogEntry
+    ) -> TemplateMatcher? {
+        let pattern = entry.source
+        guard let placeholderExpression else { return nil }
         let patternRange = NSRange(
             pattern.startIndex..<pattern.endIndex,
             in: pattern
@@ -368,6 +379,19 @@ enum AppLanguageCatalog {
         ) else {
             return nil
         }
+        return TemplateMatcher(
+            entry: entry,
+            expression: expression,
+            placeholders: placeholders
+        )
+    }
+
+    private static func templateReplacements(
+        _ matcher: TemplateMatcher,
+        resolvedSource: String
+    ) -> [String: String]? {
+        let expression = matcher.expression
+        let placeholders = matcher.placeholders
         let sourceRange = NSRange(
             resolvedSource.startIndex..<resolvedSource.endIndex,
             in: resolvedSource

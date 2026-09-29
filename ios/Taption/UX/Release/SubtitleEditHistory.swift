@@ -263,6 +263,9 @@ private struct SubtitleEditHistoryEntry: Equatable, Codable {
 struct SubtitleEditHistory: Equatable, Codable {
     private var undoEntries: [SubtitleEditHistoryEntry] = []
     private var redoEntries: [SubtitleEditHistoryEntry] = []
+    /// Row whose newest entry was committed mid-IME-composition, so the next
+    /// text commit of that row folds into it. Session state, never persisted.
+    private(set) var compositionEntrySegmentID: UUID?
     let limit: Int?
 
     init(limit: Int? = nil) {
@@ -422,6 +425,56 @@ struct SubtitleEditHistory: Equatable, Codable {
         )
     }
 
+    /// Folds a one-row text edit into the newest entry instead of pushing a
+    /// new one. Used while an IME composition (Hangul jamo) is in flight, so
+    /// undo never lands on a half-composed syllable such as '소설ㄱ'. Refuses
+    /// unless the newest entry is a text-only edit of the same row whose
+    /// result is still the live row, and nothing was undone since.
+    mutating func foldTextEditIntoNewest(
+        previousRow: SubtitleSegment,
+        updatedRow: SubtitleSegment
+    ) -> Bool {
+        guard compositionEntrySegmentID == updatedRow.id,
+              redoEntries.isEmpty,
+              let newest = undoEntries.last,
+              newest.delta.removed.count == 1,
+              newest.delta.inserted.count == 1,
+              newest.delta.inserted[0] == previousRow,
+              newest.delta.removed[0].id == updatedRow.id,
+              newest.beforeNLE == nil, newest.afterNLE == nil,
+              newest.beforeMarkers == nil, newest.afterMarkers == nil,
+              newest.beforeSourceOverlays == nil, newest.afterSourceOverlays == nil,
+              newest.beforeSubtitleStyle == nil, newest.afterSubtitleStyle == nil,
+              newest.beforeVideoCanvasDisplaySettings == nil,
+              newest.afterVideoCanvasDisplaySettings == nil else {
+            return false
+        }
+        undoEntries.removeLast()
+        let original = newest.delta.removed[0]
+        guard original != updatedRow else {
+            compositionEntrySegmentID = nil
+            return true
+        }
+        undoEntries.append(
+            SubtitleEditHistoryEntry(
+                delta: SubtitleEditHistoryDelta(
+                    prefixCount: newest.delta.prefixCount,
+                    removed: [original],
+                    inserted: [updatedRow]
+                ),
+                beforeNLE: nil,
+                afterNLE: nil
+            )
+        )
+        return true
+    }
+
+    /// Marks (or clears) the newest entry as an in-flight composition commit
+    /// of `segmentID`; see `foldTextEditIntoNewest`.
+    mutating func setCompositionEntrySegmentID(_ segmentID: UUID?) {
+        compositionEntrySegmentID = undoEntries.isEmpty ? nil : segmentID
+    }
+
     mutating func undo(current: [SubtitleSegment]) -> [SubtitleSegment]? {
         undo(current: current, currentNLE: nil)?.subtitles
     }
@@ -430,6 +483,7 @@ struct SubtitleEditHistory: Equatable, Codable {
         current: [SubtitleSegment],
         currentNLE: NLETimelineEditSnapshot?
     ) -> SubtitleEditHistoryRestore? {
+        compositionEntrySegmentID = nil
         guard let entry = undoEntries.popLast() else { return nil }
         guard let previous = entry.delta.reverting(current) else {
             undoEntries.append(entry)
@@ -457,6 +511,7 @@ struct SubtitleEditHistory: Equatable, Codable {
         current: [SubtitleSegment],
         currentNLE: NLETimelineEditSnapshot?
     ) -> SubtitleEditHistoryRestore? {
+        compositionEntrySegmentID = nil
         guard let entry = redoEntries.popLast() else { return nil }
         guard let next = entry.delta.applying(current) else {
             redoEntries.append(entry)
@@ -482,6 +537,7 @@ struct SubtitleEditHistory: Equatable, Codable {
         // stable instead of rebuilding the buffers on the input frame.
         undoEntries.removeAll(keepingCapacity: true)
         redoEntries.removeAll(keepingCapacity: true)
+        compositionEntrySegmentID = nil
     }
 
     private mutating func registerChange(
@@ -497,6 +553,7 @@ struct SubtitleEditHistory: Equatable, Codable {
         beforeVideoCanvasDisplaySettings: VideoCanvasDisplaySettings? = nil,
         afterVideoCanvasDisplaySettings: VideoCanvasDisplaySettings? = nil
     ) {
+        compositionEntrySegmentID = nil
         if let limit, undoEntries.count >= limit {
             // Trim before append so a full bounded buffer never expands to
             // `limit + 1` and reallocates merely to discard its oldest entry.

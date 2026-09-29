@@ -1,6 +1,28 @@
 import SwiftUI
 import UIKit
 
+/// Row whose live text view holds IME marked text (a Hangul syllable still
+/// being composed). Only one text view is first responder, so one slot is
+/// exact. The document owner reads it when a debounced text commit lands so
+/// composition steps fold into one undo entry.
+@MainActor
+enum SubtitleTextCompositionState {
+    private(set) static var composingSegmentID: UUID?
+
+    static func isComposing(_ segmentID: UUID) -> Bool {
+        composingSegmentID == segmentID
+    }
+
+    static func update(segmentID: UUID?, isComposing: Bool) {
+        guard let segmentID else { return }
+        if isComposing {
+            composingSegmentID = segmentID
+        } else if composingSegmentID == segmentID {
+            composingSegmentID = nil
+        }
+    }
+}
+
 /// Owner (07-18, KEYBOARD_INPUT_SCENES.md): true while a hardware keyboard is
 /// attached — every editor text input (and the hidden retention field) swaps
 /// in an empty `inputView` so the software keyboard can never appear, while
@@ -1022,6 +1044,10 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
 
         func textViewDidEndEditing(_ textView: UITextView) {
             let _ = logKeyboardLifecycleFunction()
+            SubtitleTextCompositionState.update(
+                segmentID: parent.keyboardNavigationSegmentID,
+                isComposing: false
+            )
             if isDismantled {
                 logTextFocusEvent(
                     phase: "did_end_ignored_dismantled",
@@ -1097,6 +1123,10 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         }
 
         func textViewDidChange(_ textView: UITextView) {
+            SubtitleTextCompositionState.update(
+                segmentID: parent.keyboardNavigationSegmentID,
+                isComposing: textView.markedTextRange != nil
+            )
             let clamped = SubtitleMultilineTextPolicy.clampedToMaxLines(textView.text)
             if clamped != textView.text {
                 let oldSelection = textView.selectedRange
@@ -1125,6 +1155,10 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
 
         func textViewDidChangeSelection(_ textView: UITextView) {
             guard let segmentID = parent.keyboardNavigationSegmentID else { return }
+            SubtitleTextCompositionState.update(
+                segmentID: segmentID,
+                isComposing: textView.markedTextRange != nil
+            )
             parent.keyboardNavigationController.synchronizeTextState(
                 segmentID: segmentID,
                 text: textView.text ?? "",

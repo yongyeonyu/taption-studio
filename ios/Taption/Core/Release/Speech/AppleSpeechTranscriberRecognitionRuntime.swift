@@ -189,14 +189,28 @@ actor AppleSpeechTranscriberRecognitionRuntime {
         }
 
         var installedAssetsDuringRecognition = false
+        var reservedBeforeInstallCheck = false
         if initialAssetStatus != .installed {
-            guard let installationRequest = try await AssetInventory.assetInstallationRequest(
+            if let installationRequest = try await AssetInventory.assetInstallationRequest(
                 supporting: modules
-            ) else {
-                throw AppleSpeechTranscriberRecognitionError.assetInstallationUnavailable
+            ) {
+                try await installationRequest.downloadAndInstall()
+                installedAssetsDuringRecognition = true
+            } else {
+                // No download left means the system already holds the model
+                // (for example installed by another app); this app still
+                // needs its own locale reservation before it reads installed.
+                reservedBeforeInstallCheck = try await AssetInventory.reserve(locale: supportedLocale)
+                let reservedStatus = await AssetInventory.status(forModules: modules)
+                guard reservedStatus == .installed else {
+                    if reservedBeforeInstallCheck {
+                        _ = await AssetInventory.release(reservedLocale: supportedLocale)
+                    }
+                    throw AppleSpeechTranscriberRecognitionError.assetInstallationIncomplete(
+                        "no_request initial=\(Self.assetStatusLabel(initialAssetStatus)) reserved=\(Self.assetStatusLabel(reservedStatus))"
+                    )
+                }
             }
-            try await installationRequest.downloadAndInstall()
-            installedAssetsDuringRecognition = true
         }
 
         let installedAssetStatus = await AssetInventory.status(forModules: modules)
@@ -207,6 +221,7 @@ actor AppleSpeechTranscriberRecognitionRuntime {
         }
 
         let reservedLocale = try await AssetInventory.reserve(locale: supportedLocale)
+            || reservedBeforeInstallCheck
         do {
             let output = try await analyze(
                 audioURL: audioURL,

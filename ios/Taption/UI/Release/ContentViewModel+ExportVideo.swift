@@ -476,7 +476,7 @@ extension ContentViewModel {
             return
         }
         guard isVideoLoaded else {
-            statusMessage = destination == .videoWithSubtitles
+            statusMessage = destination == .videoWithSubtitles || destination == .smartCutVideo
                 ? AppUIStrings.videoWithSubtitlesExportNoVideoMessage
                 : AppUIStrings.subtitleVideoExportUnavailableMessage
             return
@@ -545,6 +545,8 @@ extension ContentViewModel {
                 )
             case .videoWithSubtitles:
                 self.requestVideoWithSubtitlesExport(styleSettings: normalizedSettings)
+            case .smartCutVideo:
+                self.requestSmartCutVideoExport()
             case .srt:
                 return
             }
@@ -614,6 +616,233 @@ extension ContentViewModel {
         )
     }
 
+    /// LLC929F253 smart-cut export: the hard-cut timeline without burned
+    /// subtitles. Source samples are copied between keyframes, only the GOPs
+    /// at each cut are re-encoded, and subtitles ride as a soft `tx3g` track.
+    /// Reuses the shared export session/progress/Photos-save state.
+    func requestSmartCutVideoExport() {
+        guard !blocksPersistenceForNLEClipReorder(silent: false) else { return }
+        guard !isSubtitleVideoExportInProgress else {
+            statusMessage = inProgressStatusMessage(for: subtitleVideoExportOperation)
+            return
+        }
+        guard nleClipTransitions.isEmpty, timelineFillerState.isEmpty else {
+            statusMessage = AppUIStrings.smartCutExportUnsupportedTimelineMessage
+            logAutomation(
+                "smart_cut_export_requested",
+                fields: [
+                    "status": .string("blocked"),
+                    "reason": .string("transitions_or_filler")
+                ]
+            )
+            return
+        }
+        let clips = nleTimelineClips
+        let loadedSource = clips.isEmpty ? burnedSubtitleVideoExportSource : nil
+        let ranges: [SmartCutTimelineRequestBuilder.ClipRange]
+        if clips.isEmpty {
+            guard loadedSource != nil else {
+                statusMessage = AppUIStrings.videoWithSubtitlesExportNoVideoMessage
+                return
+            }
+            ranges = []
+        } else {
+            do {
+                ranges = try SmartCutTimelineRequestBuilder.clipRanges(clips: clips)
+            } catch {
+                statusMessage = AppUIStrings.smartCutExportUnsupportedTimelineMessage
+                logAutomation(
+                    "smart_cut_export_requested",
+                    fields: [
+                        "status": .string("blocked"),
+                        "reason": .string(String(describing: error))
+                    ]
+                )
+                return
+            }
+        }
+        let fps = FrameClockSync.normalizeFPS(
+            videoState.totalFrames > 0 ? videoState.normalizedFPS : nleTimelinePrimaryFPS
+        )
+        let cues = SmartCutTimelineRequestBuilder.cues(
+            subtitles: effectiveSubtitlePresentationSubtitles(
+                for: correctedSubtitlesForCurrentFPS()
+            ),
+            fps: fps
+        )
+        let baseName = subtitleVideoExportSourceDisplayName
+            ?? loadedAISSProjectURL?.deletingPathExtension().lastPathComponent
+            ?? clips.first?.displayName
+            ?? "Taption"
+        let outputFilename = SmartCutTimelineRequestBuilder.outputFilename(baseName: baseName)
+        // One fixed staging folder keeps the user-facing file name while the
+        // shared finalize step deletes the file after the Photos save.
+        let outputDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SmartCutExport", isDirectory: true)
+        let outputURL = outputDirectory.appendingPathComponent(outputFilename)
+
+        // Assets resolve on the main actor from the NLE runtime registry; one
+        // AVAsset per source so the exporter reads each file once.
+        var assetBySourceKey: [String: AVAsset] = [:]
+        var pendingPhotoClips: [(index: Int, clip: AISSProjectMappedClip)] = []
+        var segmentAssets: [AVAsset?] = []
+        for (index, clip) in clips.sorted(by: {
+            ($0.timelineStartFrame, $0.order) < ($1.timelineStartFrame, $1.order)
+        }).enumerated() {
+            let key = clip.sourceURL?.absoluteString ?? "instance:\(clip.sourceInstanceID)"
+            if let asset = assetBySourceKey[key] {
+                segmentAssets.append(asset)
+            } else if let asset = nleRuntimeAssetByClipID[clip.id] ?? fileBackedRuntimeAsset(for: clip) {
+                assetBySourceKey[key] = asset
+                segmentAssets.append(asset)
+            } else {
+                segmentAssets.append(nil)
+                pendingPhotoClips.append((index, clip))
+            }
+        }
+
+        clearPreparedSubtitleVideoExport(removeFile: true)
+        let sessionID = beginSubtitleVideoExportSession()
+        isSubtitleVideoExportPickerPresented = false
+        isSubtitleVideoExportInProgress = true
+        subtitleVideoExportOperation = .smartCutVideo
+        subtitleVideoExportProgress = 0
+        statusMessage = AppUIStrings.smartCutExportPreparingMessage
+        logAutomation(
+            "smart_cut_export_requested",
+            fields: [
+                "status": .string("started"),
+                "clip_count": .int(clips.count),
+                "cue_count": .int(cues.count),
+                "output_filename": .string(outputFilename)
+            ]
+        )
+
+        subtitleVideoExportTask = Task(priority: .userInitiated) { [weak self] in
+            do {
+                try FileManager.default.createDirectory(
+                    at: outputDirectory,
+                    withIntermediateDirectories: true
+                )
+                var resolvedAssets = segmentAssets
+                var photoAssetByKey: [String: AVAsset] = [:]
+                for pending in pendingPhotoClips {
+                    let key = pending.clip.sourceURL?.absoluteString
+                        ?? "instance:\(pending.clip.sourceInstanceID)"
+                    if let asset = photoAssetByKey[key] {
+                        resolvedAssets[pending.index] = asset
+                        continue
+                    }
+                    guard let sourceURL = pending.clip.sourceURL,
+                          let identifier = PhotoLibraryVideoPlaybackPipeline
+                            .candidateLocalIdentifiers(from: sourceURL.absoluteString).first else {
+                        throw SmartCutVideoExportError.missingVideoTrack
+                    }
+                    let asset = try await PhotoLibraryVideoPlaybackPipeline
+                        .load(localIdentifier: identifier).asset
+                    photoAssetByKey[key] = asset
+                    resolvedAssets[pending.index] = asset
+                }
+                var segments: [SmartCutVideoSegment] = []
+                if let loadedSource {
+                    let asset = try await loadedSource.loadAsset()
+                    let duration = try await asset.load(.duration)
+                    segments = [SmartCutVideoSegment(
+                        asset: asset,
+                        sourceStart: .zero,
+                        sourceEnd: duration,
+                        outputStart: .zero,
+                        outputEnd: duration
+                    )]
+                } else {
+                    for (range, asset) in zip(ranges, resolvedAssets) {
+                        guard let asset else { throw SmartCutVideoExportError.missingVideoTrack }
+                        segments.append(SmartCutVideoSegment(
+                            asset: asset,
+                            sourceStart: range.sourceStart,
+                            sourceEnd: range.sourceEnd,
+                            outputStart: range.outputStart,
+                            outputEnd: range.outputEnd
+                        ))
+                    }
+                }
+                let progressRelay = SubtitleVideoExportProgressRelay { [weak self] progress in
+                    guard let self, self.ownsSubtitleVideoExportSession(sessionID) else { return }
+                    self.subtitleVideoExportProgress = progress
+                }
+                let startedUptime = ProcessInfo.processInfo.systemUptime
+                let diagnostics = try await SmartCutVideoExporter.export(
+                    request: SmartCutVideoExportRequest(
+                        segments: segments,
+                        cues: cues,
+                        // The spoken language is not tracked per project.
+                        subtitleLanguageCode: "und",
+                        outputURL: outputURL
+                    ),
+                    reportProgress: { progress in
+                        await progressRelay.report(progress)
+                    }
+                )
+                await MainActor.run {
+                    guard let self, self.ownsSubtitleVideoExportSession(sessionID) else {
+                        try? FileManager.default.removeItem(at: outputURL)
+                        return
+                    }
+                    self.subtitleVideoExportProgress = 1
+                    self.logAutomation(
+                        "smart_cut_export_rendered",
+                        fields: [
+                            "status": .string("ok"),
+                            "codec": .string(diagnostics.codec),
+                            "segment_count": .int(diagnostics.segmentCount),
+                            "copied_frames": .int(diagnostics.copiedFrameCount),
+                            "reencoded_frames": .int(diagnostics.reencodedFrameCount),
+                            "fully_reencoded_segments": .int(diagnostics.fullyReencodedSegmentCount),
+                            "fallback_reasons": .string(diagnostics.fallbackReasons.joined(separator: ",")),
+                            "subtitle_samples": .int(diagnostics.subtitleSampleCount),
+                            "has_audio": .bool(diagnostics.hasAudio),
+                            "elapsed_ms": .double(
+                                (ProcessInfo.processInfo.systemUptime - startedUptime) * 1000
+                            )
+                        ]
+                    )
+                    self.finalizeRenderedVideoExport(
+                        outputURL: outputURL,
+                        operation: .smartCutVideo,
+                        completedFilename: outputFilename,
+                        sessionID: sessionID
+                    )
+                }
+            } catch {
+                try? FileManager.default.removeItem(at: outputURL)
+                await MainActor.run {
+                    guard let self, self.ownsSubtitleVideoExportSession(sessionID) else { return }
+                    self.subtitleVideoExportTask = nil
+                    self.invalidateSubtitleVideoExportSession()
+                    self.isSubtitleVideoExportInProgress = false
+                    self.clearPreparedSubtitleVideoExport(removeFile: false)
+                    let reason = (error as? SmartCutVideoExportError)?.diagnosticReason
+                        ?? error.localizedDescription
+                    switch error as? SmartCutVideoExportError {
+                    case .cancelled?:
+                        self.statusMessage = AppUIStrings.subtitleVideoExportCancelledMessage
+                    case .unsupportedCodec?, .incompatibleSources?:
+                        self.statusMessage = AppUIStrings.smartCutExportUnsupportedSourceMessage
+                    default:
+                        self.statusMessage = AppUIStrings.smartCutExportFailed(reason)
+                    }
+                    self.logAutomation(
+                        "smart_cut_export_failed",
+                        fields: [
+                            "status": .string("error"),
+                            "reason": .string(reason)
+                        ]
+                    )
+                }
+            }
+        }
+    }
+
     func handleSubtitleVideoExportPickerCompletion(
         _ result: Result<URL, Error>,
         preparedURL expectedPreparedURL: URL? = nil
@@ -633,9 +862,14 @@ extension ContentViewModel {
 
         switch result {
         case .success(let url):
-            statusMessage = operation == .videoWithSubtitles
-                ? AppUIStrings.videoWithSubtitlesExportCompletedMessage(url.lastPathComponent)
-                : AppUIStrings.subtitleVideoExportCompletedMessage(url.lastPathComponent)
+            switch operation {
+            case .videoWithSubtitles:
+                statusMessage = AppUIStrings.videoWithSubtitlesExportCompletedMessage(url.lastPathComponent)
+            case .smartCutVideo:
+                statusMessage = AppUIStrings.smartCutExportCompletedMessage(url.lastPathComponent)
+            default:
+                statusMessage = AppUIStrings.subtitleVideoExportCompletedMessage(url.lastPathComponent)
+            }
             logAutomation(
                 operation == .videoWithSubtitles
                     ? "video_with_subtitles_export_completed"
@@ -658,9 +892,14 @@ extension ContentViewModel {
                     ]
                 )
             } else {
-                statusMessage = operation == .videoWithSubtitles
-                    ? AppUIStrings.videoWithSubtitlesExportFailed(error.localizedDescription)
-                    : AppUIStrings.subtitleVideoExportFailed(error.localizedDescription)
+                switch operation {
+                case .videoWithSubtitles:
+                    statusMessage = AppUIStrings.videoWithSubtitlesExportFailed(error.localizedDescription)
+                case .smartCutVideo:
+                    statusMessage = AppUIStrings.smartCutExportFailed(error.localizedDescription)
+                default:
+                    statusMessage = AppUIStrings.subtitleVideoExportFailed(error.localizedDescription)
+                }
                 logAutomation(
                     operation == .videoWithSubtitles
                         ? "video_with_subtitles_export_completed"
@@ -693,6 +932,8 @@ extension ContentViewModel {
         switch operation {
         case .videoWithSubtitles:
             return AppUIStrings.videoWithSubtitlesExportInProgressMessage
+        case .smartCutVideo:
+            return AppUIStrings.smartCutExportInProgressMessage
         case .fcpxmlIncludeVideo:
             return AppUIStrings.fcpxmlExportInProgressMessage
         case .lumaProjectPackage:
@@ -728,9 +969,15 @@ extension ContentViewModel {
                     self.subtitleVideoExportPreparedURL = nil
                     self.subtitleVideoExportOperation = nil
                     self.subtitleVideoExportProgress = 0
-                    let savedMessage = operation == .videoWithSubtitles
-                        ? AppUIStrings.videoWithSubtitlesExportSavedToPhotosMessage(completedFilename)
-                        : AppUIStrings.subtitleVideoExportSavedToPhotosMessage(completedFilename)
+                    let savedMessage: String
+                    switch operation {
+                    case .videoWithSubtitles:
+                        savedMessage = AppUIStrings.videoWithSubtitlesExportSavedToPhotosMessage(completedFilename)
+                    case .smartCutVideo:
+                        savedMessage = AppUIStrings.smartCutExportSavedToPhotosMessage(completedFilename)
+                    default:
+                        savedMessage = AppUIStrings.subtitleVideoExportSavedToPhotosMessage(completedFilename)
+                    }
                     self.statusMessage = savedMessage
                     self.logAutomation(
                         operation == .videoWithSubtitles

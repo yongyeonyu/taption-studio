@@ -67,13 +67,14 @@ struct SubtitleStyleFooterButtonContractTests {
         #expect(padSource.contains("AppUIStrings.subtitleStyleFooterExportAccessibilityTitle"))
     }
 
-    @Test func homeFooterExportMenuHasExactlyTheThreeApprovedDestinations() throws {
+    @Test func homeFooterExportMenuHasExactlyTheFourApprovedDestinations() throws {
         let source = try sourceFile(
             "Taption/UI/Release/SubtitleStylePanelView+Export.swift"
         )
         #expect(SubtitleStyleFooterExportDestination.allCases == [
             .transparentMOV,
             .videoWithSubtitles,
+            .smartCutVideo,
             .srt
         ])
         #expect(source.contains("struct SubtitleStyleFooterExportPopupView: View"))
@@ -87,9 +88,12 @@ struct SubtitleStyleFooterButtonContractTests {
         #expect(source.contains("systemImage: \"doc.text\""))
         let transparentIndex = try #require(source.range(of: "onExport(.transparentMOV)")?.lowerBound)
         let videoIndex = try #require(source.range(of: "onExport(.videoWithSubtitles)")?.lowerBound)
+        let smartCutIndex = try #require(source.range(of: "onExport(.smartCutVideo)")?.lowerBound)
         let srtIndex = try #require(source.range(of: "onExport(.srt)")?.lowerBound)
+        #expect(source.contains("AppUIStrings.subtitleStyleExportSmartCutTitle"))
         #expect(transparentIndex < videoIndex)
-        #expect(videoIndex < srtIndex)
+        #expect(videoIndex < smartCutIndex)
+        #expect(smartCutIndex < srtIndex)
         #expect(source.contains("ProjectMenuPopupPlacement.cardWidth"))
         #expect(source.contains("ProjectMenuPopupPlacement.leadingInset"))
         #expect(source.contains("ProjectMenuPopupPlacement.bottomInset"))

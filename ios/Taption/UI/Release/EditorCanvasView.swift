@@ -492,6 +492,9 @@ struct EditorCanvasView: View {
         )
     }
     @StateObject var editorModeTransitionStore = EditorModeTransitionStore()
+    /// PLB928R249: unobserved record of the last edit-follow target mirrored
+    /// from the playback bus (no body invalidation on write).
+    @State var editingFollowSelectionMirror = PlaybackEditingFollowSelectionMirror()
 
     var editorMode: EditorMode {
         editorModeTransitionStore.mode
@@ -1459,10 +1462,53 @@ struct EditorCanvasView: View {
             onEditingModeChanged(isEditing)
         }
         .onChange(of: isPlaying) { oldValue, newValue in
+            if !newValue {
+                applyDeferredPlaybackEditingSessionSelection()
+            } else {
+                editingFollowSelectionMirror.hasAppliedPlaybackSessionSelection = false
+                editingFollowSelectionMirror.deferredSessionSelectionID = nil
+            }
             handlePlaybackStateChangedForTimelineTextFocus(
                 wasPlaying: oldValue,
                 isPlaying: newValue
             )
+            if !newValue {
+                // After this update's selection handler has consumed the stop
+                // commit, drop the mirror so a later manual selection of the
+                // same row is never mistaken for it.
+                let mirror = editingFollowSelectionMirror
+                DispatchQueue.main.async {
+                    mirror.lastMirroredID = nil
+                    mirror.releasedSelectionID = nil
+                }
+            }
+        }
+        .onReceive(PlaybackActiveSubtitleVisualTransactionBus.publisher) { transaction in
+            // Edit-session playback keeps `selectedSubtitleID` pending while
+            // playing; mirror the live target exactly where the selection
+            // observer used to receive it.
+            guard transaction.carriesEditingFollowSelection else { return }
+            editingFollowSelectionMirror.lastMirroredID = transaction.editingFollowSelectionID
+            if let released = transaction.editingFollowReleasedSelectionID {
+                editingFollowSelectionMirror.releasedSelectionID = released
+            }
+            // PLB928R249 #3: once this run holds the playback visual selection,
+            // a boundary only records its target; republishing the edit session
+            // per boundary re-evaluated the whole editor canvas.
+            if deferPlaybackEditingSessionSelectionIfPossible(
+                transaction.editingFollowSelectionID
+            ) {
+                return
+            }
+            handleSelectedSubtitleIDChange(
+                oldValue: transaction.previousSubtitleID,
+                newValue: transaction.editingFollowSelectionID
+            )
+            if isPlaying, editorMode.isEditing,
+               let id = transaction.editingFollowSelectionID,
+               editableTimelineTextTargetID(id) != nil {
+                editingFollowSelectionMirror.hasAppliedPlaybackSessionSelection = true
+            }
         }
         .onChange(of: videoState.totalFrames) { _, _ in
             requestForcedVideoDependentPopupsIfNeeded()
@@ -1495,6 +1541,23 @@ struct EditorCanvasView: View {
             }
         }
         .onChange(of: selectedSubtitleID) { oldValue, newValue in
+            let mirror = editingFollowSelectionMirror
+            // PLB928R249: the edit-follow release to nil and the stop commit
+            // of the target the bus already delivered are not new selections.
+            if newValue == nil, let released = mirror.releasedSelectionID, oldValue == released {
+                mirror.releasedSelectionID = nil
+                return
+            }
+            if !isPlaying, oldValue == nil, let committed = newValue,
+               committed == mirror.lastMirroredID {
+                mirror.lastMirroredID = nil
+                applyDeferredPlaybackEditingSessionSelection()
+                return
+            }
+            if !isPlaying {
+                // A real paused selection supersedes any boundary target.
+                mirror.deferredSessionSelectionID = nil
+            }
             handleSelectedSubtitleIDChange(oldValue: oldValue, newValue: newValue)
         }
         .onChange(of: subtitleEditHistoryFocusTarget) { _, newValue in

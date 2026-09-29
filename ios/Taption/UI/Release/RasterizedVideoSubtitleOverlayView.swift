@@ -269,7 +269,7 @@ struct RasterizedVideoSubtitleOverlayView: View {
         return [
             text,
             cueSignature,
-            String(reflecting: settings),
+            reflectedIdentity(of: settings),
             "\(Int(renderSize.width.rounded()))x\(Int(renderSize.height.rounded()))",
             displayedVideoWidth.map { String(format: "%.3f", $0) } ?? "default",
             fullscreenReferenceVideoWidth.map { String(format: "%.3f", $0) } ?? "fullscreen-default"
@@ -290,6 +290,28 @@ struct RasterizedVideoSubtitleOverlayView: View {
         )
     }
 
+    /// PLB928R249: the overlay body re-evaluates on every playback frame (the
+    /// project frame drives avatar motion), and reflecting the whole style and
+    /// cue into a string each time cost milliseconds per frame. Both values
+    /// change only on an edit or a cue change, so the last reflection is
+    /// reused while the value is equal; the identity strings are unchanged.
+    private static var reflectedSettingsCache: (value: SubtitleStyleSettings, text: String)?
+    private static var reflectedSegmentCache: (value: SubtitleSegment?, text: String)?
+
+    static func reflectedIdentity(of settings: SubtitleStyleSettings) -> String {
+        if let cache = reflectedSettingsCache, cache.value == settings { return cache.text }
+        let text = String(reflecting: settings)
+        reflectedSettingsCache = (settings, text)
+        return text
+    }
+
+    static func reflectedIdentity(of segment: SubtitleSegment?) -> String {
+        if let cache = reflectedSegmentCache, cache.value == segment { return cache.text }
+        let text = String(reflecting: segment)
+        reflectedSegmentCache = (segment, text)
+        return text
+    }
+
     static func rasterContentIdentity(
         text: String,
         segment: SubtitleSegment?,
@@ -300,8 +322,8 @@ struct RasterizedVideoSubtitleOverlayView: View {
     ) -> String {
         [
             text,
-            String(reflecting: segment),
-            String(reflecting: settings),
+            reflectedIdentity(of: segment),
+            reflectedIdentity(of: settings),
             "\(Int(sourceVideoSize.width.rounded()))x\(Int(sourceVideoSize.height.rounded()))",
             String(format: "%.3f", displayedVideoWidth),
             fullscreenReferenceVideoWidth.map {

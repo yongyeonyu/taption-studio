@@ -2212,9 +2212,9 @@
     },
     {
       "variable": "help-style-export-slide-4.description",
-      "source": "Use the footer export button to choose Export SRT Subtitles for a subtitle-only file, Subtitle Video Export for a transparent MOV, or All Video Export for the full video with subtitles. SRT export works without a loaded video; video exports stop without creating a file when hardware encoding is unavailable.",
-      "eng": "Use the footer export button to choose Export SRT Subtitles for a subtitle-only file, Subtitle Video Export for a transparent MOV, or All Video Export for the full video with subtitles. SRT export works without a loaded video; video exports stop without creating a file when hardware encoding is unavailable.",
-      "kor": "하단 내보내기 버튼에서 자막 파일만 만들려면 SRT 자막 출력, 투명 MOV를 만들려면 자막영상 출력, 자막을 입힌 전체 영상을 만들려면 모든영상 출력을 선택합니다. SRT 자막 출력은 영상을 불러오지 않아도 사용할 수 있으며, 하드웨어 인코딩을 사용할 수 없으면 영상 파일을 만들지 않고 중단됩니다.",
+      "source": "Use the footer export button to choose Export SRT Subtitles for a subtitle-only file, Subtitle Video Export for a transparent MOV, All Video Export for the full video with subtitles, or Cut Video Export (Lossless) for your hard-cut edit without re-encoding the uncut parts, with subtitles as a track you can turn on or off. SRT export works without a loaded video; video exports stop without creating a file when hardware encoding is unavailable.",
+      "eng": "Use the footer export button to choose Export SRT Subtitles for a subtitle-only file, Subtitle Video Export for a transparent MOV, All Video Export for the full video with subtitles, or Cut Video Export (Lossless) for your hard-cut edit without re-encoding the uncut parts, with subtitles as a track you can turn on or off. SRT export works without a loaded video; video exports stop without creating a file when hardware encoding is unavailable.",
+      "kor": "하단 내보내기 버튼에서 자막 파일만 만들려면 SRT 자막 출력, 투명 MOV를 만들려면 자막영상 출력, 자막을 입힌 전체 영상을 만들려면 모든영상 출력을 선택합니다. 컷 편집 영상 출력 (무손실)은 컷 지점만 다시 인코딩하고 나머지는 원본 그대로 복사하며, 자막은 켜고 끌 수 있는 트랙으로 넣습니다. SRT 자막 출력은 영상을 불러오지 않아도 사용할 수 있으며, 하드웨어 인코딩을 사용할 수 없으면 영상 파일을 만들지 않고 중단됩니다.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

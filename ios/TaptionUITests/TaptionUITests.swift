@@ -8563,6 +8563,78 @@ final class TaptionUITests: XCTestCase {
         add(attachment)
     }
 
+    /// KBD928V248: software keyboard only. Repeatedly enters subtitle edit
+    /// mode from the transport pencil and leaves it with the keyboard's own
+    /// hide key. Every cycle must show the keyboard with a subtitle text
+    /// input, keep it up without a hide event while idle, and the hide key
+    /// must leave edit mode without the keyboard coming back.
+    @MainActor
+    func testPhysicalDeviceEditModeEnterExitCyclesKeepSoftwareKeyboardContract() throws {
+        let app = launchAppWithStagedTouchKeyboardFixture(
+            extraEnvironment: [
+                "AISS_FORCE_TIMELINE_INLINE_EDIT": "0",
+                "AISS_FORCE_KEYBOARD_NAVIGATION_OVERLAY_MODE": ""
+            ]
+        )
+        let pencil = app.descendants(matching: .any)["button.video.editSubtitle"].firstMatch
+        XCTAssertTrue(pencil.waitForExistence(timeout: 40), "Missing transport pencil")
+        let keyboard = app.keyboards.firstMatch
+        var report: [String] = []
+        for cycle in 1...10 {
+            XCTAssertFalse(keyboard.exists, "cycle \(cycle): keyboard must be down before entry")
+            XCTAssertTrue(pencil.waitForExistence(timeout: 5), "cycle \(cycle): pencil missing before entry")
+            let entryStarted = Date()
+            pencil.tap()
+            let keyboardShown = keyboard.waitForExistence(timeout: 4)
+            let entrySeconds = Date().timeIntervalSince(entryStarted)
+            XCTAssertTrue(keyboardShown, "cycle \(cycle): software keyboard did not appear: \(editChromeVisibilitySummary(app))")
+            XCTAssertTrue(
+                subtitleEditingTextInputExists(app),
+                "cycle \(cycle): no subtitle text input after entry: \(editChromeVisibilitySummary(app))"
+            )
+            let hideCountAfterEntry = keyboardHideCount(app)
+            RunLoop.current.run(until: Date().addingTimeInterval(0.8))
+            XCTAssertTrue(keyboard.exists, "cycle \(cycle): keyboard dropped while idle in edit mode")
+            XCTAssertEqual(
+                keyboardHideCount(app),
+                hideCountAfterEntry,
+                "cycle \(cycle): keyboard hide event while idle in edit mode"
+            )
+
+            let hideButton = keyboardHideButton(app)
+            XCTAssertTrue(hideButton.waitForExistence(timeout: 3), "cycle \(cycle): missing keyboard hide key")
+            let exitStarted = Date()
+            hideButton.tap()
+            let deadline = Date().addingTimeInterval(2)
+            while keyboard.exists, Date() < deadline {
+                RunLoop.current.run(until: Date().addingTimeInterval(0.02))
+            }
+            let exitSeconds = Date().timeIntervalSince(exitStarted)
+            XCTAssertFalse(keyboard.exists, "cycle \(cycle): hide key did not dismiss the keyboard")
+            // Optimized device builds do not publish the editor debug metrics;
+            // the pencil returning is the edit-mode exit contract there.
+            if editorDebugValue(app) != nil {
+                waitForEditorDebugMetric(app, key: "editingTimeline", equals: 0)
+                waitForEditorDebugMetric(app, key: "route", equals: 0)
+            }
+            XCTAssertTrue(pencil.waitForExistence(timeout: 3), "cycle \(cycle): pencil did not return after exit")
+            RunLoop.current.run(until: Date().addingTimeInterval(1.0))
+            XCTAssertFalse(keyboard.exists, "cycle \(cycle): keyboard came back after the hide key")
+            XCTAssertFalse(
+                subtitleEditingTextInputExists(app) && keyboard.exists,
+                "cycle \(cycle): edit mode survived the hide key"
+            )
+            report.append(String(
+                format: "cycle=%d entry_to_keyboard_s=%.2f hide_to_gone_s=%.2f",
+                cycle, entrySeconds, exitSeconds
+            ))
+        }
+        let attachment = XCTAttachment(string: report.joined(separator: "\n"))
+        attachment.name = "edit-mode-enter-exit-cycles"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
     @MainActor
     func testPhysicalDeviceTimelineTouchKeyboardEditProof() throws {
         let app = launchAppWithStagedTouchKeyboardFixture(

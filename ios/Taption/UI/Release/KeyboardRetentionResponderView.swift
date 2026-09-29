@@ -181,6 +181,11 @@ struct KeyboardRetentionResponderView: UIViewRepresentable {
     }
 }
 
+/// Weak registration slot; SwiftUI owns the field's lifetime.
+struct WeakKeyboardRetentionTextField {
+    weak var field: KeyboardRetentionUITextField?
+}
+
 final class KeyboardRetentionUITextField: UITextField {
     var onInsertedText: ((String) -> Void)?
     var diagnosticLifecycleID: UUID?

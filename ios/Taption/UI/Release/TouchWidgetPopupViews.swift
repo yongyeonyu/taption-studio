@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct EditorTapDismissOverlay: View {
     let onDismiss: () -> Void
@@ -1005,6 +1006,10 @@ struct SubtitleTimeEditPopupView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     let draft: SubtitleTimeEditDraftState
+    /// Software-keyboard overlap of the popup layer (the layer ignores the
+    /// keyboard safe area). The card fits above it so Apply never covers the
+    /// movement toggles (RVD928V250 #8).
+    let keyboardHeight: CGFloat
     let onPreview: (
         _ startFrame: Int,
         _ endFrame: Int,
@@ -1030,6 +1035,7 @@ struct SubtitleTimeEditPopupView: View {
 
     init(
         draft: SubtitleTimeEditDraftState,
+        keyboardHeight: CGFloat = 0,
         onPreview: @escaping (
             _ startFrame: Int,
             _ endFrame: Int,
@@ -1044,6 +1050,7 @@ struct SubtitleTimeEditPopupView: View {
         ) -> Void
     ) {
         self.draft = draft
+        self.keyboardHeight = keyboardHeight
         self.onPreview = onPreview
         self.onApply = onApply
         _startClockText = State(initialValue: Self.clockText(for: draft.startTime))
@@ -1076,9 +1083,13 @@ struct SubtitleTimeEditPopupView: View {
 
     var body: some View {
         GeometryReader { proxy in
+            let keyboardInset = min(max(0, keyboardHeight - Self.outerVerticalPadding), proxy.size.height)
             let layout = PopupViewportPolicy.subtitleTimeEditLayout(
                 compact: horizontalSizeClass == .compact,
-                viewport: proxy.size
+                viewport: CGSize(
+                    width: proxy.size.width,
+                    height: max(0, proxy.size.height - keyboardInset)
+                )
             )
             VStack(alignment: .leading, spacing: TaptionPopupMetrics.sectionSpacing) {
                 ScrollView(.vertical, showsIndicators: layout.contentScrolls) {
@@ -1184,9 +1195,24 @@ struct SubtitleTimeEditPopupView: View {
             .contentShape(Rectangle())
             .onTapGesture {}
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            .padding(.bottom, keyboardInset)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("popup.subtitle_time_edit")
             .onAppear(perform: publishPreview)
+            // A tap into a time field replaces its value instead of dropping
+            // the caret mid-string and mixing old and new digits.
+            .onReceive(
+                NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)
+            ) { notification in
+                guard let field = notification.object as? UITextField,
+                      field.keyboardType == .numberPad
+                        || field.keyboardType == .numbersAndPunctuation else {
+                    return
+                }
+                DispatchQueue.main.async {
+                    field.selectAll(nil)
+                }
+            }
             .onChange(of: startClockText) { _, _ in
                 clockFieldChanged(edge: .start)
             }
@@ -1209,6 +1235,9 @@ struct SubtitleTimeEditPopupView: View {
         .padding(.horizontal, 24)
         .padding(.vertical, 18)
     }
+
+    /// Matches the card's outer `.padding(.vertical, 18)`.
+    private static let outerVerticalPadding: CGFloat = 18
 
     @ViewBuilder
     private var timeEditorRows: some View {
