@@ -9,6 +9,11 @@ struct ContentView: View {
     @StateObject private var model: ContentViewModel
     @StateObject private var subtitleTranslationCoordinator: AutoCaptionTranslationCoordinator
     @StateObject private var aiTranslationProviderCoordinator: AITranslationProviderCoordinator
+    @StateObject private var batchQueueTranslationCoordinator = AutoCaptionTranslationCoordinator()
+    @StateObject private var batchQueueAITranslationCoordinator = AITranslationProviderCoordinator()
+    @StateObject private var batchCaptionQueue = BatchCaptionQueueCoordinator()
+    @State private var batchCaptionQueueAdapter: BatchCaptionQueueProcessingAdapter?
+    @State private var selectedQueuePhotoItems: [PhotosPickerItem] = []
     @ObservedObject private var backgroundBurnedExportCoordinator =
         BackgroundBurnedExportCoordinator.shared
     @State private var clipReorderModeCoordinator: ClipReorderModeCoordinator
@@ -209,17 +214,25 @@ struct ContentView: View {
         if usesCompactPhoneHome {
             CompactPhoneHomeView(
                 recentProjects: model.recentProjects,
-                onOpenFiles: { model.presentFilePicker() },
+                onOpenFiles: { batchCaptionQueue.isImportMenuPresented = true },
                 onOpenVideo: {
+                    guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                     Task { @MainActor in
                         guard await model.preparePhotoLibraryVideoImport() else { return }
                         isPhotoVideoPickerPresented = true
                     }
                 },
-                onOpenProjectFile: { model.presentProjectBrowser() },
+                onOpenProjectFile: {
+                    guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
+                    model.presentProjectBrowser()
+                },
                 onHelp: { presentHelp() },
-                onExit: { model.handleExitRequest(source: "home_menu_exit") },
+                onExit: {
+                    guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
+                    model.handleExitRequest(source: "home_menu_exit")
+                },
                 onOpenProject: { entry in
+                    guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                     model.openRecentProject(entry)
                 }
             )
@@ -343,6 +356,7 @@ struct ContentView: View {
         ProjectBrowserView(
             entries: model.projectBrowserEntries,
             onOpenProject: { entry in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.recordProjectBrowserDismissStarted(for: entry, surface: "project_browser")
                 var dismissTransaction = Transaction()
                 dismissTransaction.disablesAnimations = true
@@ -393,7 +407,10 @@ struct ContentView: View {
                     ),
                     targetIsMacbook: $model.fcpExportTargetIsMacbook,
                     onExportTaption: { model.exportCurrentTaptionProject() },
-                    onExportLuma: { model.exportProjectAsLuma() },
+                    onExportLuma: {
+                        guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
+                        model.exportProjectAsLuma()
+                    },
                     onExportFinalCut: { model.exportProjectAsFinalCut() }
                 )
                 .environment(\.editorInterfaceSettings, model.editorInterfaceSettings)
@@ -544,7 +561,7 @@ struct ContentView: View {
     }
 
     private func handlePhotoVideoSelection(_ items: [PhotosPickerItem]) {
-        guard !items.isEmpty else { return }
+        guard !items.isEmpty, !batchCaptionQueue.isForegroundDocumentLocked else { return }
         Task { @MainActor in
             if items.count == 1 {
                 await model.handlePhotoLibraryVideoSelection(localIdentifier: items[0].itemIdentifier)
@@ -668,7 +685,10 @@ struct ContentView: View {
                     isPresented: model.previewMode ? .constant(false) : $model.isImportPickerPresented,
                     allowedContentTypes: model.importPickerAllowedContentTypes,
                     allowsMultipleSelection: model.importPickerAllowsMultipleSelection,
-                    onCompletion: model.handleImportPickerResult
+                    onCompletion: { result in
+                        guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
+                        model.handleImportPickerResult(result)
+                    }
                 )
                 .background {
                     Color.clear.sheet(
@@ -885,8 +905,172 @@ struct ContentView: View {
                 }
     }
 
-    private var mainNavigationInteractionBase: some View {
+    private var batchCaptionQueueImportBase: some View {
         mainNavigationAlertBase
+            .sheet(item: $batchCaptionQueue.pickerPurpose) { purpose in
+                BatchCaptionQueuePickerView(
+                    purpose: purpose,
+                    initialDirectoryURL: batchCaptionQueue.requestedFolderURL,
+                    onPick: { urls in
+                        batchCaptionQueue.pickerPurpose = nil
+                        Task { @MainActor in
+                            switch purpose {
+                            case .files: await batchCaptionQueue.addFiles(urls)
+                            case .folder: if let url = urls.first { await batchCaptionQueue.addFolder(url) }
+                            case .photosOutput: if let url = urls.first { batchCaptionQueue.setPhotosOutputFolder(url) }
+                            case .grantFolder: if let url = urls.first { batchCaptionQueue.grantFolder(url) }
+                            }
+                            previewFirstQueueVideoIfNeeded()
+                        }
+                    }, onCancel: { batchCaptionQueue.pickerPurpose = nil }
+                )
+            }
+            .photosPicker(isPresented: $batchCaptionQueue.isPhotosPickerPresented,
+                selection: $selectedQueuePhotoItems, selectionBehavior: .ordered, matching: .videos)
+            .onChange(of: selectedQueuePhotoItems) { _, items in
+                guard !items.isEmpty else { return }
+                selectedQueuePhotoItems = []
+                Task { @MainActor in
+                    let identifiers = items.compactMap(\.itemIdentifier)
+                    if identifiers.count != items.count { batchCaptionQueue.message = BatchCaptionQueueStrings.unavailable }
+                    await batchCaptionQueue.addPhotos(identifiers)
+                    previewFirstQueueVideoIfNeeded()
+                }
+            }
+            .task {
+                configureBatchCaptionQueue()
+                await batchCaptionQueue.restoreIfNeeded()
+                previewFirstQueueVideoIfNeeded()
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if usesCompactPhoneHome, batchCaptionQueue.hasItems {
+                    BatchCaptionQueuePanelView(coordinator: batchCaptionQueue)
+                        .frame(maxWidth: 340, maxHeight: 340)
+                        .padding(TaptionDesignMetrics.compactSpacing)
+                }
+            }
+            .overlay { batchCaptionQueueImportMenu }
+    }
+
+    @ViewBuilder
+    private var batchCaptionQueueImportMenu: some View {
+        if batchCaptionQueue.isImportMenuPresented || batchCaptionQueue.isSourceMenuPresented {
+            ZStack(alignment: ProjectMenuPopupPlacement.alignment) {
+                model.editorInterfaceSettings.palette.overlayScrim
+                    .ignoresSafeArea()
+                    .onTapGesture { dismissBatchCaptionQueueImportMenu() }
+                BatchCaptionQueueImportMenuView(
+                    mode: batchCaptionQueue.isSourceMenuPresented ? .source : .open,
+                    onOpenFiles: {
+                        dismissBatchCaptionQueueImportMenu()
+                        guard !batchCaptionQueue.isDocumentLocked else { return }
+                        model.presentFilePicker()
+                    },
+                    onOpenSource: { source in
+                        dismissBatchCaptionQueueImportMenu()
+                        guard batchCaptionQueue.canEditQueue else { return }
+                        switch source {
+                        case .photos:
+                            Task { @MainActor in
+                                guard await model.preparePhotoLibraryVideoImport(),
+                                      batchCaptionQueue.canEditQueue else { return }
+                                batchCaptionQueue.isPhotosPickerPresented = true
+                            }
+                        case .files: batchCaptionQueue.pickerPurpose = .files
+                        case .folder: batchCaptionQueue.pickerPurpose = .folder
+                        }
+                    },
+                    onChooseQueue: {
+                        guard !batchCaptionQueue.isDocumentLocked else { return }
+                        batchCaptionQueue.isImportMenuPresented = false
+                        batchCaptionQueue.isSourceMenuPresented = true
+                    },
+                    onCancel: { dismissBatchCaptionQueueImportMenu() }
+                )
+                .frame(width: ProjectMenuPopupPlacement.cardWidth, alignment: .topLeading)
+                .padding(.leading, ProjectMenuPopupPlacement.leadingInset)
+                .padding(.bottom, ProjectMenuPopupPlacement.bottomInset)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .accessibilityAddTraits(.isModal)
+        }
+    }
+
+    private func dismissBatchCaptionQueueImportMenu() {
+        batchCaptionQueue.isImportMenuPresented = false
+        batchCaptionQueue.isSourceMenuPresented = false
+    }
+
+    private func configureBatchCaptionQueue() {
+        guard batchCaptionQueueAdapter == nil else { return }
+        let adapter = BatchCaptionQueueProcessingAdapter(model: model, queue: batchCaptionQueue,
+            translationRunner: { request in
+                request.providerID == .localLLM
+                    ? await batchQueueAITranslationCoordinator.runLocal(request)
+                    : await batchQueueTranslationCoordinator.run(request)
+            }, translationProgress: { batchQueueTranslationCoordinator.presentation.overallProgress },
+            translationCancellation: { batchQueueTranslationCoordinator.cancel() },
+            selectTranslationModel: { batchQueueAITranslationCoordinator.selectModel($0) })
+        batchCaptionQueueAdapter = adapter
+        batchCaptionQueue.runner = { job, item, checkpoint in
+            try await adapter.run(job: job, item: item, checkpoint: checkpoint)
+        }
+        batchCaptionQueue.cancelProcessing = { adapter.cancel() }
+        batchCaptionQueue.canContinueWithoutBackgroundGPU = { adapter.canContinueWithoutBackgroundGPU }
+        batchCaptionQueue.onStart = { startBatchCaptionQueue() }
+        batchCaptionQueue.onOpenItem = { item in
+            guard item.canOpen || (item.phase == .ready && batchCaptionQueue.canEditQueue),
+                  !model.isSubtitleVideoExportInProgress,
+                  !backgroundBurnedExportCoordinator.isProjectLocked(model.backgroundBurnedExportProjectIdentifier) else { return }
+            adapter.preview(item, job: batchCaptionQueue.job)
+        }
+    }
+
+    private func previewFirstQueueVideoIfNeeded() {
+        guard model.isHomeScreen, batchCaptionQueue.canEditQueue,
+              let item = batchCaptionQueue.job.items.first else { return }
+        batchCaptionQueueAdapter?.preview(item, job: batchCaptionQueue.job)
+    }
+
+    private func startBatchCaptionQueue() {
+        guard !batchCaptionQueue.isRunning, !batchCaptionQueue.isStopping, !batchCaptionQueue.isForegroundOpening,
+              !model.autoCaptionMenuRunState.isRunning,
+              !model.isSubtitleVideoExportInProgress,
+              !backgroundBurnedExportCoordinator.isProjectLocked(model.backgroundBurnedExportProjectIdentifier) else { return }
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        cancelNLEClipReorderModeIfNeeded()
+        let audio = model.audioEnhancementSessionOwner.featureCoordinator.state
+        let settings = BatchCaptionQueueSettings(project: model.currentProjectUserSettingsAsset,
+            audioPipeline: audio.pipeline, applyAudioFilter: audio.isApplyRequested,
+            translation: model.subtitleTranslationState,
+            recognitionModelIDs: model.whisperRecognitionMenuState.modelSelectionOrder,
+            usesFullSTT2Comparison: model.whisperRecognitionMenuState.usesFullSTT2Comparison,
+            translationLocalModelID: aiTranslationProviderCoordinator.presentation.localModel.selectedModelID)
+        batchCaptionQueue.start(settings: settings)
+    }
+
+    private var batchCaptionQueueLogMessage: String {
+        guard batchCaptionQueue.hasItems, batchCaptionQueue.job.phase != .draft else { return model.statusMessage }
+        let job = batchCaptionQueue.job
+        let item = job.items.first { $0.id == batchCaptionQueue.activeItemID }
+        let elapsed = batchCaptionQueue.elapsedSeconds
+        let remaining = batchCaptionQueue.estimatedRemainingSeconds
+        let calculating = appUILocalization.text(BatchCaptionQueueStrings.calculating)
+        return appUILocalization.text(BatchCaptionQueueStrings.summaryTemplate, replacements: [
+            "{filename}": item?.displayName ?? "",
+            "{current}": String(batchCaptionQueue.successfulCount + batchCaptionQueue.failedCount), "{total}": String(job.allItems.count),
+            "{remaining}": String(batchCaptionQueue.remainingCount),
+            "{stage}": appUILocalization.text(item?.phase.title ?? (job.phase == .completed
+                ? BatchCaptionQueueStrings.completed : BatchCaptionQueueStrings.paused)),
+            "{elapsed}": AutoCaptionMenuRunTimingPolicy.formattedElapsedTime(elapsed),
+            "{eta}": remaining.map(AutoCaptionMenuRunTimingPolicy.formattedRemainingTime) ?? calculating,
+            "{totalEstimate}": remaining.map { AutoCaptionMenuRunTimingPolicy.formattedRemainingTime($0 + elapsed) } ?? calculating
+        ])
+    }
+
+    private var mainNavigationInteractionBase: some View {
+        batchCaptionQueueImportBase
                 .overlay {
                     if let presentation = model.nleClipTransitionEditPresentation {
                         ClipTransitionEditorView(
@@ -937,11 +1121,13 @@ struct ContentView: View {
                 }
                 .onChange(of: scenePhase) { _, nextPhase in
                     if nextPhase == .background {
+                        batchCaptionQueue.applicationDidEnterBackground()
                         Task {
                             await backgroundBurnedExportCoordinator
                                 .applicationDidEnterBackground()
                         }
                     } else if nextPhase == .active {
+                        batchCaptionQueue.applicationWillEnterForeground()
                         Task {
                             await backgroundBurnedExportCoordinator
                                 .applicationWillEnterForeground()
@@ -1152,6 +1338,9 @@ struct ContentView: View {
                 await subtitleTranslationCoordinator.consumeTranslationSession(
                     session
                 )
+            }
+            .translationTask(batchQueueTranslationCoordinator.translationConfiguration) { session in
+                await batchQueueTranslationCoordinator.consumeTranslationSession(session)
             }
             .onReceive(
                 NotificationCenter.default.publisher(
@@ -1567,7 +1756,7 @@ struct ContentView: View {
             playTimePublisher: model.playTimePublisher,
             committedSubtitlePresentationCoordinator:
                 model.committedSubtitlePresentationCoordinator,
-            statusMessage: model.statusMessage,
+            statusMessage: batchCaptionQueueLogMessage,
             subtitleSourceFilename: model.subtitleEditorFilename,
             editorSubtitles: presentedEditorSubtitles,
             editorPanelSubtitles: presentedEditorPanelSubtitles,
@@ -1616,15 +1805,19 @@ struct ContentView: View {
             whisperRecognitionMenuState: model.whisperRecognitionMenuState,
             audioEnhancementCoordinator: model.audioEnhancementSessionOwner.featureCoordinator,
             onRunAudioEnhancement: { settings in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.runAudioEnhancement(settings: settings)
             },
             onApplyAudioEnhancement: {
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.applyAudioEnhancement()
             },
             onBypassAudioEnhancement: {
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.bypassAudioEnhancement()
             },
             onSetAudioEnhancementApplyFilter: { isOn in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.setAudioEnhancementApplyFilter(isOn)
             },
             onCancelAudioEnhancement: {
@@ -1644,12 +1837,14 @@ struct ContentView: View {
             subtitleTranslationProviderPresentation:
                 aiTranslationProviderCoordinator.presentation,
             onSetSubtitleTranslationEnabled: { enabled in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 if !enabled {
                     subtitleTranslationCoordinator.cancel()
                 }
                 model.setSubtitleTranslationEnabled(enabled)
             },
             onSetSubtitleTranslationOutputStyle: { style in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 subtitleTranslationCoordinator.cancel()
                 model.setSubtitleTranslationOutputStyle(style)
             },
@@ -1667,16 +1862,20 @@ struct ContentView: View {
                 }
             },
             onAddSubtitleTranslationTarget: { languageTag in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 _ = model.addSubtitleTranslationTarget(languageTag)
             },
             onRemoveSubtitleTranslationTarget: { languageTag in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 subtitleTranslationCoordinator.cancel()
                 model.removeSubtitleTranslationTarget(languageTag)
             },
             onSelectSubtitleTranslationTrack: { trackID in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 _ = model.selectSubtitleTranslationTrack(trackID)
             },
             onStartSubtitleTranslation: {
+                guard !batchCaptionQueue.hasItems && !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 guard let request = model.subtitleTranslationRunRequest() else {
                     return
                 }
@@ -1694,6 +1893,7 @@ struct ContentView: View {
                 presentSubtitleTranslationSRTExporter()
             },
             onSelectTranslationProvider: { provider in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 aiTranslationProviderCoordinator.selectProvider(provider)
                 let providerID: SubtitleTranslationProviderID
                 switch provider {
@@ -1703,7 +1903,10 @@ struct ContentView: View {
                 }
                 model.setSubtitleTranslationProvider(providerID)
             },
-            onSelectTranslationLocalModel: { aiTranslationProviderCoordinator.selectModel($0) },
+            onSelectTranslationLocalModel: {
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
+                aiTranslationProviderCoordinator.selectModel($0)
+            },
             onInstallTranslationLocalModel: { aiTranslationProviderCoordinator.installSelectedModel() },
             onCancelTranslationLocalModelDownload: { aiTranslationProviderCoordinator.cancelModelDownload() },
             onDeleteTranslationLocalModel: { aiTranslationProviderCoordinator.deleteSelectedModel() },
@@ -1731,6 +1934,7 @@ struct ContentView: View {
                 aiTranslationProviderCoordinator.clearExternalExchange()
             },
             onSelectWhisperRecognitionModel: { modelID in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.selectWhisperRecognitionModel(modelID)
             },
             onDownloadWhisperRecognitionModel: {
@@ -1755,6 +1959,7 @@ struct ContentView: View {
                 model.deleteWhisperRecognitionModel(modelID)
             },
             onToggleWhisperRecognitionSTT2FullComparison: { enabled in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.setWhisperRecognitionSTT2FullComparisonEnabled(enabled)
             },
             onPrewarmWhisperRecognitionModel: {
@@ -1762,14 +1967,20 @@ struct ContentView: View {
             },
             autoCaptionAlignsCutsAndGapsOnStart: model.autoCaptionAlignsCutsAndGapsOnStart,
             onSetAutoCaptionAlignsCutsAndGapsOnStart: { enabled in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.updateAutoCaptionAlignsCutsAndGapsOnStart(enabled)
             },
             onStartWhisperRecognition: { authorization in
+                guard !batchCaptionQueue.hasItems && !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.startWhisperRecognition(powerAuthorization: authorization)
             },
             // The menu's 정지 stops every lane the run started, so the
             // recognition-only stop is reached through it.
             onStartCombinedAutoCaptionRun: { authorization in
+                if batchCaptionQueue.hasItems {
+                    startBatchCaptionQueue()
+                    return
+                }
                 model.startCombinedAutoCaptionMenuRun(
                     powerAuthorization: authorization,
                     translationRunner: { request in
@@ -1784,6 +1995,7 @@ struct ContentView: View {
                 )
             },
             onStopCombinedAutoCaptionRun: {
+                if batchCaptionQueue.isRunning { batchCaptionQueue.stop(); return }
                 subtitleTranslationCoordinator.cancel()
                 model.stopCombinedAutoCaptionMenuRun()
             },
@@ -1798,9 +2010,11 @@ struct ContentView: View {
                 )
             },
             onStartWaveformVADDetection: {
+                guard !batchCaptionQueue.hasItems && !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.startFilteredWaveformSpeechRegionDetection()
             },
             onStartVideoClipAnalysis: {
+                guard !batchCaptionQueue.hasItems && !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.startVideoClipAnalysisDetection(intent: .standaloneManual)
             },
             clipAnalysisPrecisionStep: model.clipAnalysisPrecisionStep,
@@ -1810,24 +2024,30 @@ struct ContentView: View {
             clipAnalysisProgressDetail: model.clipAnalysisProgressDetail,
             speakerDiarizationProgress: model.speakerDiarizationProgress,
             onChangeClipAnalysisPrecision: { step in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.updateClipAnalysisPrecisionStep(step)
             },
             onChangeAutoCutBoundaryDuringVAD: { enabled in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.updateAutoCutBoundaryDuringVADEnabled(enabled)
             },
             onChangeSubtitleAutoSnapToCut: { enabled in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.updateSubtitleAutoSnapToCutEnabled(enabled)
             },
             onResetNLETimelineForFreshVAD: {
+                guard !batchCaptionQueue.hasItems && !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 _ = model.resetNLETimelineToSingleClipForFreshVAD()
             },
             onStartSpeakerDiarization: {
+                guard !batchCaptionQueue.hasItems && !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.startSpeakerDiarization()
             },
             onResetLearnedSpeakerProfiles: {
                 model.resetLearnedSpeakerVoiceProfiles()
             },
             onSetSpeakerDiarizationEngine: { engine in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 _ = model.setSelectedSpeakerDiarizationEngine(engine)
             },
             onSelectSubtitle: { segmentID in
@@ -1847,6 +2067,7 @@ struct ContentView: View {
                 }
             },
             onEditSubtitleText: { segmentID, newText in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.updateSubtitleText(
                     for: segmentID,
                     to: newText,
@@ -1854,6 +2075,7 @@ struct ContentView: View {
                 )
             },
             onEditSubtitleTiming: { segmentID, startFrame, endFrame, movesPrevious, movesFollowing in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.updateSubtitleTimingFrames(
                     for: segmentID,
                     startFrame: startFrame,
@@ -1863,6 +2085,7 @@ struct ContentView: View {
                 )
             },
             onPreviewSubtitleTiming: { segmentID, startFrame, endFrame, movesPrevious, movesFollowing in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.previewSubtitleTimingFrames(
                     for: segmentID,
                     startFrame: startFrame,
@@ -1875,18 +2098,23 @@ struct ContentView: View {
                 model.cancelSubtitleTimingPreview()
             },
             onDeleteSubtitleRow: { segmentID in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.deleteSubtitleRow(for: segmentID)
             },
             onDeleteSilenceSegment: { silence in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.deleteSilenceSegment(silence)
             },
             onSplitSilenceSegment: { silence in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.splitSilenceSegment(silence)
             },
             onSplitSilenceSegmentAtFrame: { silence, splitFrame in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.splitSilenceSegment(silence, splitFrame: splitFrame)
             },
             onSplitSubtitleSegment: { segmentID, splitFrame, leftText, rightText in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.splitSubtitleSegment(
                     segmentID: segmentID,
                     splitFrame: splitFrame,
@@ -1895,27 +2123,32 @@ struct ContentView: View {
                 )
             },
             onAddSubtitleFromSilenceSegment: { silence in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.addSubtitleFromSilenceSegment(silence)
             },
             onAddSubtitleFromSilenceSegmentReturningID: { silence in
-                model.addSubtitleFromSilenceSegment(silence)
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return nil }
+                return model.addSubtitleFromSilenceSegment(silence)
             },
             onCloseSubtitlesForRegeneration: {
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.closeCurrentSubtitlesForRegeneration()
             },
             onEditingModeChanged: { isEditing in
                 model.setSubtitleEditingSessionActive(isEditing)
             },
-            editorCanvasActions: EditorCanvasActions.make(router: model),
-            canUndoSubtitleEdit: model.canUndoSubtitleEdit,
+            editorCanvasActions: EditorCanvasActions.make(router: model, canEdit: { !batchCaptionQueue.isForegroundDocumentLocked }),
+            canUndoSubtitleEdit: !batchCaptionQueue.isForegroundDocumentLocked && model.canUndoSubtitleEdit,
             subtitleUndoCount: model.subtitleUndoCount,
             onUndoSubtitleEdit: {
-                model.undoSubtitleEdit()
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return false }
+                return model.undoSubtitleEdit()
             },
-            canRedoSubtitleEdit: model.canRedoSubtitleEdit,
+            canRedoSubtitleEdit: !batchCaptionQueue.isForegroundDocumentLocked && model.canRedoSubtitleEdit,
             subtitleRedoCount: model.subtitleRedoCount,
             onRedoSubtitleEdit: {
-                model.redoSubtitleEdit()
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return false }
+                return model.redoSubtitleEdit()
             },
             player: model.player,
             subtitleTimingPreviewFillerState:
@@ -1936,27 +2169,37 @@ struct ContentView: View {
             timelineCutBoundaryCandidates: presentedCutBoundaryCandidates,
             timelineMarkers: presentedTimelineMarkers,
             onJumpToAdjacentTimelineMarker: { forward in model.jumpToAdjacentMarker(forward: forward) },
-            onAddMarkerAtFrame: { frame in model.addMarker(atFrame: frame) },
+            onAddMarkerAtFrame: { frame in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
+                model.addMarker(atFrame: frame)
+            },
             onCreateTimelineMarkerAtFrame: { frame in
-                model.createMarker(atFrame: frame, source: "timeline_ruler")
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return nil }
+                return model.createMarker(atFrame: frame, source: "timeline_ruler")
             },
             onRemoveTimelineMarker: { markerID in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.removeMarker(id: markerID)
             },
             onUpdateTimelineMarkerMemo: { markerID, memo, chapterTitle in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.updateMarkerMemo(id: markerID, memo: memo, chapterTitle: chapterTitle)
             },
             onMoveTimelineMarker: { markerID, destinationFrame in
-                model.moveMarker(id: markerID, toFrame: destinationFrame)
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return .missing }
+                return model.moveMarker(id: markerID, toFrame: destinationFrame)
             },
             cutBoundaryEditingEnabled: TimelineRulerCutBoundaryEditingPolicy.isEnabled,
             onCutBoundaryDragEnded: { fromFrame, toFrame in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.adjustCutBoundary(fromFrame: fromFrame, toFrame: toFrame)
             },
             onCutBoundaryAdd: { frame in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.addManualCutBoundary(atFrame: frame)
             },
             onCutBoundaryDelete: { frame in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.deleteCutBoundary(atFrame: frame)
             },
             nleTimelineClips: presentedNLEClips,
@@ -1967,6 +2210,7 @@ struct ContentView: View {
                 ? clipReorderModeCoordinator.presentation
                 : .idle,
             onBeginNLEClipReorderMode: { preferredClipID in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 guard !model.isSubtitleVideoExportInProgress else { return }
                 let didBegin = clipReorderModeCoordinator.begin(
                     documentSnapshot: model.makeNLEClipReorderDocumentSnapshot(),
@@ -1993,12 +2237,15 @@ struct ContentView: View {
                 model.cancelNLEClipTransitionEdit()
             },
             onEditNLEClipTransition: { pair in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.beginNLEClipTransitionEdit(pair: pair)
             },
             onDeleteNLEClipTransition: { pair in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.removeNLEClipTransition(pair: pair)
             },
             onResizeNLEClipTransition: { pair, durationFrames, finished in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.resizeNLEClipTransition(
                     pair: pair,
                     durationFrames: durationFrames,
@@ -2010,6 +2257,7 @@ struct ContentView: View {
                 _ = model.focusNLEClipReorderClip(clipID)
             },
             onMoveNLEClipReorderThumbnail: { clipID, targetIndex in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return false }
                 guard clipReorderModeCoordinator.moveForLivePreview(
                     clipID: clipID,
                     to: targetIndex
@@ -2041,6 +2289,7 @@ struct ContentView: View {
                 }
             },
             onResetNLEClipReorderMode: {
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 guard let plan = clipReorderModeCoordinator.reset() else { return }
                 applyScheduledNLEClipReorderPreview(plan)
                 if let snapshot = clipReorderModeCoordinator.documentSnapshot {
@@ -2054,6 +2303,7 @@ struct ContentView: View {
                 }
             },
             onDeleteSelectedNLEClipInReorderMode: {
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 guard let plan = clipReorderModeCoordinator.stageDeleteSelected() else {
                     return
                 }
@@ -2077,6 +2327,7 @@ struct ContentView: View {
                 cancelNLEClipReorderModeIfNeeded()
             },
             onConfirmNLEClipReorderMode: {
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 clipReorderModeCoordinator.flushScheduledDocumentPreview()
                 guard let snapshot = clipReorderModeCoordinator.documentSnapshot else {
                     clipReorderModeCoordinator.finish()
@@ -2118,17 +2369,31 @@ struct ContentView: View {
             isSelectedSubtitleLoopPlaybackActive: model.isSelectedSubtitleLoopPlaybackActive,
             activeSubtitleText: activeSubtitleText,
             activeSubtitleSegment: activeSubtitleSegment,
-            onOpenFiles: { model.presentFilePicker() },
+            onOpenFiles: {
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
+                batchCaptionQueue.isImportMenuPresented = true
+            },
             onOpenVideo: {
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 Task { @MainActor in
                     guard await model.preparePhotoLibraryVideoImport() else { return }
                     isPhotoVideoPickerPresented = true
                 }
             },
-            onOpenProjectFile: { model.presentProjectBrowser() },
-            onImportProjectFile: { model.presentProjectFilePicker() },
-            onPresentProjectExport: { model.presentProjectExportPopup() },
+            onOpenProjectFile: {
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
+                model.presentProjectBrowser()
+            },
+            onImportProjectFile: {
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
+                model.presentProjectFilePicker()
+            },
+            onPresentProjectExport: {
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
+                model.presentProjectExportPopup()
+            },
             onOpenRecentProject: { entry in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.openRecentProject(entry)
             },
             onJumpBackward: { model.jumpToPreviousBoundary() },
@@ -2153,15 +2418,19 @@ struct ContentView: View {
             },
             projectDisplayName: model.savedProjectDisplayName,
             onUpdateVideoCanvasDisplaySettings: { settings in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.updateVideoCanvasDisplaySettings(settings)
             },
             onPreviewVideoCanvasDisplaySettings: { settings in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.previewVideoCanvasDisplaySettings(settings)
             },
             onCommitCanvasAdjustment: { settings in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.commitVideoCanvasDisplaySettingsFromAdjustGesture(settings)
             },
             onApplyVideoCanvasDisplaySettingsToAllClips: { settings in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.applyVideoCanvasDisplaySettingsToAllClips(settings)
             },
             onSelectNLEClip: { clipID in
@@ -2177,26 +2446,31 @@ struct ContentView: View {
                 model.clearSelectedNLEClip()
             },
             onSplitNLEClip: { clipID, splitFrame in
-                model.splitNLEClip(clipID, atFrame: splitFrame)
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return false }
+                return model.splitNLEClip(clipID, atFrame: splitFrame)
             },
             onAdjustSelectedNLEClip: { edge, direction, frameDelta in
-                model.adjustSelectedNLEClip(
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return false }
+                return model.adjustSelectedNLEClip(
                     edge: edge,
                     direction: direction,
                     frameDelta: frameDelta
                 )
             },
             onClipTrimLivePreviewEvent: {
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.handleNLEClipTrimLivePreviewEvent($0)
             },
             onResolveClipTrimSnapCandidates: {
                 model.nleClipTrimSnapCandidates()
             },
             onCloseSelectedNLEClipPreviousGap: { source in
-                model.closeSelectedNLEClipPreviousGap(source: source)
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return false }
+                return model.closeSelectedNLEClipPreviousGap(source: source)
             },
             onMoveNLEClip: { clipID, targetIndex in
-                model.moveNLEClip(clipID, toSameTrackIndex: targetIndex)
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return false }
+                return model.moveNLEClip(clipID, toSameTrackIndex: targetIndex)
             },
             onSelectedNLEClipMergeProposal: { edge, requestedFrameDelta in
                 model.selectedNLEClipMergeProposal(
@@ -2205,13 +2479,16 @@ struct ContentView: View {
                 )
             },
             onMergeNLEClipProposal: { proposal in
-                model.mergeNLEClipProposal(proposal)
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return false }
+                return model.mergeNLEClipProposal(proposal)
             },
             onDeleteNLEClipMergeProposal: { proposal in
-                model.deleteNLEClipMergeProposal(proposal)
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return false }
+                return model.deleteNLEClipMergeProposal(proposal)
             },
             onJoinNLEClipBoundaryNearPlayhead: { frame, toleranceFrames, source in
-                model.joinNLEClipBoundaryNearFrame(
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return false }
+                return model.joinNLEClipBoundaryNearFrame(
                     frame,
                     toleranceFrames: toleranceFrames,
                     source: source
@@ -2221,12 +2498,17 @@ struct ContentView: View {
             videoPlayerClipDeletionConfirmation: model.currentNLEClipDeletionConfirmation(),
             allowsVideoPlayerClose: model.nleTimelineClips.count <= 1,
             onCloseVideo: {
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 cancelNLEClipReorderModeIfNeeded()
                 model.closeCurrentVideo()
             },
-            onDeleteNLEClipFromVideoPlayer: { model.deleteFocusedNLEClipFromVideoPlayer() },
+            onDeleteNLEClipFromVideoPlayer: {
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
+                model.deleteFocusedNLEClipFromVideoPlayer()
+            },
             onPausePlaybackForTimelineInteraction: { model.pausePlaybackForTimelineInteraction() },
             onEditSpeakerAvatar: { segmentID, lineIndex, choice, scope in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 _ = model.applySpeakerAvatarEdit(
                     segmentID: segmentID,
                     lineIndex: lineIndex,
@@ -2254,9 +2536,18 @@ struct ContentView: View {
                     usesGlobalCanvasOverviewSeekThrottle: usesGlobalCanvasOverviewSeekThrottle
                 )
             },
-            onSaveSRT: { model.requestProjectSave() },
-            onExportFCPXML: { mode in model.requestFCPXMLExport(videoMode: mode) },
-            onExportLuma: { isLumaExportActionSheetPresented = true },
+            onSaveSRT: {
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
+                model.requestProjectSave()
+            },
+            onExportFCPXML: { mode in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
+                model.requestFCPXMLExport(videoMode: mode)
+            },
+            onExportLuma: {
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
+                isLumaExportActionSheetPresented = true
+            },
             isChapterNavigationListPresented: model.isChapterNavigationListPresented,
             onDismissChapterNavigationList: {
                 model.isChapterNavigationListPresented = false
@@ -2270,15 +2561,18 @@ struct ContentView: View {
             chapterNavigationCurrentFrame: { model.videoState.currentFrame },
             onSelectChapterNavigationEntry: { entry in model.jumpToChapter(entry) },
             onEditChapterNavigationEntry: { entry in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 guard let marker = model.timelineMarkers.marker(withID: entry.id) else {
                     return
                 }
                 pendingChapterMarkerMemo = marker
             },
             onDeleteChapterNavigationEntry: { entry in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.removeMarker(id: entry.id)
             },
             onAddChapterAtPlayhead: {
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.createChapterMarkerAtPlayhead(
                     titlePrefix: appUILocalization.text(AppUIStrings.chapterDefaultTitlePrefix)
                 )
@@ -2290,22 +2584,26 @@ struct ContentView: View {
             },
             onCancelSubtitleVideoExport: { model.cancelActiveSubtitleVideoExport() },
             onConfirmSpeakerTaggedSRTSave: { useSpeakerColors in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.confirmSpeakerTaggedSRTSave(useSpeakerColors: useSpeakerColors)
             },
             onCancelSpeakerTaggedSRTSave: {
                 model.cancelSpeakerTaggedSRTSavePrompt()
             },
             onConfirmSubtitleImportRepair: {
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.confirmSubtitleImportRepairAndSave()
             },
             onCancelSubtitleImportRepair: {
                 model.dismissSubtitleImportRepairInfo()
             },
             onApplySubtitleStyle: { settings in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.applySubtitleStyleSettings(settings)
                 model.requestProjectSave()
             },
             onSaveAndExportSubtitleStyle: { destination, settings, saveFormat in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.applyEditorInterfaceSettings(
                     model.editorInterfaceSettings.updatingSubtitleSaveFormat(saveFormat)
                 )
@@ -2315,32 +2613,39 @@ struct ContentView: View {
                 )
             },
             onLoadSubtitleStyleUserSettings: {
-                model.savedSubtitleStyleUserSettings()
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return model.subtitleStyleSettings }
+                return model.savedSubtitleStyleUserSettings()
             },
             onSaveSubtitleStyleUserSettings: { settings in
                 model.saveSubtitleStyleUserSettings(settings)
             },
             onApplyEditorInterfaceSettings: { settings in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.applyEditorInterfaceSettings(settings)
             },
             onPreviewEditorInterfaceSettings: { settings in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.previewEditorInterfaceSettings(settings)
             },
             onCommitPreviewedEditorInterfaceSettings: { settings in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.commitPreviewedEditorInterfaceSettings(settings)
             },
             onFactoryResetEditorSettings: {
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.resetAllSettingsToFactoryDefaults()
             },
             latestEditorInterfaceSettings: { model.editorInterfaceSettings },
             onTogglePlayheadSliceAction: { model.togglePlayheadSliceAction() },
             onLoadEditorInterfaceUserSettings: {
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.loadEditorInterfaceUserSettingsFromSavedDefault()
             },
             onSaveEditorInterfaceUserSettings: { settings in
                 model.saveEditorInterfaceUserSettings(settings)
             },
             onApplyWordCorrections: { language in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 Task { @MainActor in
                     _ = await model.applyWordCorrectionsAsync(
                         language: SubtitleLearningRuntime.languageKey(for: language)
@@ -2348,9 +2653,11 @@ struct ContentView: View {
                 }
             },
             onApplySubtitleLearningProposalBatch: { batch in
-                model.applySubtitleLearningProposalBatch(batch)
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return false }
+                return model.applySubtitleLearningProposalBatch(batch)
             },
             onPrepareEnglishTranslation: {
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.prepareBilingualSubtitleTrack(targetLanguage: "en", sourceLanguage: nil)
                 guard let request = model.subtitleTranslationRunRequest() else {
                     return
@@ -2388,8 +2695,12 @@ struct ContentView: View {
                 try TaptionExternalBugReportPackageBuilder.makePackage()
             },
             onHelp: { presentHelp() },
-            onExit: { model.handleExitRequest(source: "editor_bottom_menu_exit") },
+            onExit: {
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
+                model.handleExitRequest(source: "editor_bottom_menu_exit")
+            },
             onAdjustSubtitleBoundary: { segmentID, edge, targetFrame in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return nil }
                 return model.adjustSubtitleBoundary(segmentID: segmentID, edge: edge, targetFrame: targetFrame)
             },
             onTabPressed: { source in
@@ -2437,6 +2748,10 @@ struct ContentView: View {
             isAppModalInputBlocked: isHelpPresented
         )
         .environmentObject(clipReorderModeCoordinator)
+        .environment(\.batchCaptionQueueCoordinator, batchCaptionQueue)
+        .environment(\.batchCaptionQueueMode, batchCaptionQueue.hasItems && !usesCompactPhoneHome)
+        .environment(\.batchCaptionQueueDocumentLocked, batchCaptionQueue.isForegroundDocumentLocked)
+        .environment(\.batchCaptionQueueRunning, batchCaptionQueue.isRunning)
         .environment(\.clipEditPresentationCoordinator, model.committedSubtitlePresentationCoordinator)
         .disabled(
             backgroundBurnedExportCoordinator.isProjectLocked(

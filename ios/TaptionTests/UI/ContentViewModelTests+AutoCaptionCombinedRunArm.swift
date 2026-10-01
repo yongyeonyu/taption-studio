@@ -230,3 +230,264 @@ struct AutoCaptionCombinedRunStopStateTests {
         }
     }
 }
+
+/// Queue policies reuse only a completed stage and stop on stage/checkpoint
+/// failures. The VAD fixture finishes through the production loader terminal.
+@MainActor
+struct AutoCaptionCombinedQueuePipelineTests {
+    @Test func completedVADStageIsReusedWithoutRestartingLoader() async throws {
+        let recorder = AutomationEventRecorder()
+        let probe = WaveformSpeechRegionLoadInvocationProbe()
+        let model = makeVADModel(recorder: recorder, probe: probe)
+        defer {
+            model.stopCombinedAutoCaptionMenuRun(reason: "unit_test_cleanup")
+            model.cancelWaveformLoad(resetState: true)
+        }
+
+        model.startCombinedAutoCaptionMenuRun(stopsAfterFailure: true)
+        await waitForViewModelTasks(until: { model.combinedAutoCaptionMenuRunTask == nil })
+        #expect(model.combinedAutoCaptionMenuRunTask == nil)
+        #expect(model.autoCaptionMenuRunState.completedStages == [.vad])
+        #expect(model.autoCaptionMenuRunState.failures.isEmpty)
+        let firstRequests = await probe.recordedRequestIDs()
+        let requestID = try #require(firstRequests.first)
+        #expect(firstRequests.count == 1)
+        let loadedState = model.waveformSpeechRegionLoadState
+        #expect(loadedState == .loaded(requestID: requestID, rangeCount: 1, detectorLabel: "WebRTC VAD (BSD)"))
+        let loadedRanges = model.waveformSpeechRanges
+        let checkpointedStages = Set(model.autoCaptionMenuRunState.completedStages)
+        let eventCount = recorder.events.count
+        var restartedStages: [AutoCaptionMenuRunStage] = []
+        var repeatedCheckpoints: [AutoCaptionMenuRunStage] = []
+        let willStart: @MainActor (AutoCaptionMenuRunStage) throws -> Void = { stage in
+            restartedStages.append(stage)
+        }
+        let completed: @MainActor (AutoCaptionMenuRunStage) async throws -> Void = { stage in
+            repeatedCheckpoints.append(stage)
+        }
+
+        model.startCombinedAutoCaptionMenuRun(
+            completedStages: checkpointedStages,
+            stopsAfterFailure: true,
+            onStageWillStart: willStart,
+            onStageCompleted: completed
+        )
+        await waitForViewModelTasks(until: { model.combinedAutoCaptionMenuRunTask == nil })
+
+        let resumedRequests = await probe.recordedRequestIDs()
+        let resumedEvents = Array(recorder.events.dropFirst(eventCount))
+        #expect(model.combinedAutoCaptionMenuRunTask == nil)
+        #expect(resumedRequests == firstRequests)
+        #expect(restartedStages.isEmpty)
+        #expect(repeatedCheckpoints.isEmpty)
+        #expect(model.autoCaptionMenuRunState.completedStages == [.vad])
+        #expect(model.autoCaptionMenuRunState.failures.isEmpty)
+        #expect(model.autoCaptionMenuRunState.timing.stageTimings.isEmpty)
+        #expect(model.waveformSpeechRegionLoadState == loadedState)
+        #expect(model.waveformSpeechRanges == loadedRanges)
+        #expect(!resumedEvents.contains { $0.0 == "auto_caption_menu_stage_started" })
+    }
+
+    @Test func mandatoryStageFailureStopsFollowingStages() async {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        enableQueueStages(in: model)
+        defer { model.stopCombinedAutoCaptionMenuRun(reason: "unit_test_cleanup") }
+        var requestedStages: [AutoCaptionMenuRunStage] = []
+        var checkpointedStages: [AutoCaptionMenuRunStage] = []
+        let willStart: @MainActor (AutoCaptionMenuRunStage) throws -> Void = { stage in
+            requestedStages.append(stage)
+        }
+        let completed: @MainActor (AutoCaptionMenuRunStage) async throws -> Void = { stage in
+            checkpointedStages.append(stage)
+        }
+
+        model.startCombinedAutoCaptionMenuRun(
+            stopsAfterFailure: true,
+            onStageWillStart: willStart,
+            onStageCompleted: completed
+        )
+        await waitForViewModelTasks(until: { model.combinedAutoCaptionMenuRunTask == nil })
+
+        #expect(model.combinedAutoCaptionMenuRunTask == nil)
+        #expect(model.autoCaptionMenuRunState.plannedStages == [.vad, .autoCaption, .cutAnalysis, .speakerRecognition])
+        #expect(requestedStages == [.vad])
+        #expect(checkpointedStages.isEmpty)
+        #expect(model.autoCaptionMenuRunState.completedStages.isEmpty)
+        #expect(model.autoCaptionMenuRunState.failures.map(\.stage) == [.vad])
+        #expect(model.autoCaptionMenuRunState.failures.first?.reason == .unavailable)
+        #expect(model.autoCaptionMenuRunState.activeStage == nil)
+        #expect(startedStageNames(in: recorder.events) == ["vad"])
+    }
+
+    @Test func stageWillStartFailurePreventsStageAndFollowingStages() async {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        enableQueueStages(in: model)
+        defer { model.stopCombinedAutoCaptionMenuRun(reason: "unit_test_cleanup") }
+        var requestedStages: [AutoCaptionMenuRunStage] = []
+        var checkpointedStages: [AutoCaptionMenuRunStage] = []
+        let willStart: @MainActor (AutoCaptionMenuRunStage) throws -> Void = { stage in
+            requestedStages.append(stage)
+            throw StageStartFailure.checkpointUnavailable
+        }
+        let completed: @MainActor (AutoCaptionMenuRunStage) async throws -> Void = { stage in
+            checkpointedStages.append(stage)
+        }
+
+        model.startCombinedAutoCaptionMenuRun(
+            onStageWillStart: willStart,
+            onStageCompleted: completed
+        )
+        await waitForViewModelTasks(until: { model.combinedAutoCaptionMenuRunTask == nil })
+
+        #expect(model.combinedAutoCaptionMenuRunTask == nil)
+        #expect(requestedStages == [.vad])
+        #expect(checkpointedStages.isEmpty)
+        #expect(model.autoCaptionMenuRunState.completedStages.isEmpty)
+        #expect(model.autoCaptionMenuRunState.failures.map(\.stage) == [.vad])
+        #expect(model.autoCaptionMenuRunState.failures.first?.reason == .failed)
+        #expect(model.autoCaptionMenuRunState.activeStage == nil)
+        #expect(startedStageNames(in: recorder.events).isEmpty)
+    }
+
+    @Test func nativeCheckpointFailureAfterVADTerminalStopsFollowingStages() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("combined-queue-checkpoint-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = BatchCaptionQueueStore(rootURL: root)
+        let jobID = UUID()
+        let itemID = UUID()
+        let projectURL = try await store.projectURL(jobID: jobID, itemID: itemID)
+        try Data("<fcpxml version=\"1.10\"><resources/></fcpxml>".utf8).write(to: projectURL)
+        // The native checkpoint deliberately lacks its required asset manifest.
+        let recorder = AutomationEventRecorder()
+        let probe = WaveformSpeechRegionLoadInvocationProbe()
+        let model = makeVADModel(recorder: recorder, probe: probe)
+        enableQueueStages(in: model)
+        defer {
+            model.stopCombinedAutoCaptionMenuRun(reason: "unit_test_cleanup")
+            model.cancelWaveformLoad(resetState: true)
+        }
+        var requestedStages: [AutoCaptionMenuRunStage] = []
+        var checkpointedStages: [AutoCaptionMenuRunStage] = []
+        var checkpointSawTerminal = false
+        var checkpointFailure: NSError?
+        let willStart: @MainActor (AutoCaptionMenuRunStage) throws -> Void = { stage in
+            requestedStages.append(stage)
+        }
+        let completed: @MainActor (AutoCaptionMenuRunStage) async throws -> Void = { stage in
+            checkpointedStages.append(stage)
+            if case .loaded(let requestID, _, _) = model.waveformSpeechRegionLoadState {
+                checkpointSawTerminal = requestID == model.waveformSpeechRegionSession.requestID
+            }
+            do {
+                _ = try await store.captureProjectProofs(jobID: jobID, itemID: itemID)
+            } catch {
+                checkpointFailure = error as NSError
+                throw error
+            }
+        }
+
+        model.startCombinedAutoCaptionMenuRun(
+            stopsAfterFailure: true,
+            onStageWillStart: willStart,
+            onStageCompleted: completed
+        )
+        await waitForViewModelTasks(until: { model.combinedAutoCaptionMenuRunTask == nil })
+
+        let requests = await probe.recordedRequestIDs()
+        let requestID = try #require(requests.first)
+        #expect(requests.count == 1)
+        #expect(checkpointSawTerminal)
+        #expect(checkpointFailure?.domain == "Taption.BatchCaptionQueueCheckpoint")
+        #expect(checkpointFailure?.userInfo[NSFilePathErrorKey] as? String
+            == TaptionFCPXMLProjectWriter.manifestURL(for: projectURL).path)
+        #expect(checkpointFailure?.userInfo[NSUnderlyingErrorKey] != nil)
+        #expect(model.combinedAutoCaptionMenuRunTask == nil)
+        #expect(requestedStages == [.vad])
+        #expect(checkpointedStages == [.vad])
+        #expect(model.autoCaptionMenuRunState.completedStages == [.vad])
+        #expect(model.autoCaptionMenuRunState.failures.map(\.stage) == [.vad])
+        #expect(model.autoCaptionMenuRunState.failures.first?.reason == .failed)
+        #expect(startedStageNames(in: recorder.events) == ["vad"])
+        #expect(recorder.events.contains { event, fields in
+            event == "auto_caption_menu_stage_handoff_ready"
+                && fields["request_id"] == .string(requestID.uuidString)
+                && fields["completion_source"] == .string("load_task_terminal")
+        })
+    }
+
+    private func enableQueueStages(in model: ContentViewModel) {
+        model.editorInterfaceSettings = model.editorInterfaceSettings
+            .updatingWaveformVADEnabled(true)
+            .updatingAutoCaptionEnabled(true)
+            .updatingClipAnalysisEnabled(true)
+            .updatingSpeakerRecognitionEnabled(true)
+        model.subtitleTranslationState = .initial
+        model.autoCutBoundaryDuringVADEnabled = false
+        model.setAudioEnhancementApplyFilter(false)
+    }
+
+    private func makeVADModel(
+        recorder: AutomationEventRecorder,
+        probe: WaveformSpeechRegionLoadInvocationProbe
+    ) -> ContentViewModel {
+        let model = ContentViewModel(
+            previewMode: false,
+            speechRegionAssetLoader: { request in
+                let requestID = request.requestID
+                let task: Task<WaveformSpeechRegionLoadResult, Never> = Task {
+                    await probe.record(requestID)
+                    return WaveformSpeechRegionLoadResult(
+                        requestID: requestID,
+                        extraction: AudioSpeechRegionExtractionResult(
+                            speechRanges: [WaveformSpeechRange(start: 0.4, end: 0.9)],
+                            duration: 2,
+                            detectorLabel: "WebRTC VAD (BSD)",
+                            detectorSource: "webrtc_vad_bsd",
+                            provenance: AudioSpeechRegionExtractor.provenance(
+                                sensitivitySettings: .default,
+                                noiseSuppressionEnabled: false,
+                                sourceFPS: 30
+                            )
+                        ),
+                        elapsedMilliseconds: 5,
+                        isCancelled: false
+                    )
+                }
+                return task
+            },
+            automationLogger: { event, fields in recorder.append(event, fields: fields) }
+        )
+        model.editorInterfaceSettings = model.editorInterfaceSettings
+            .updatingWaveformVADEnabled(true)
+            .updatingAutoCaptionEnabled(false)
+            .updatingClipAnalysisEnabled(false)
+            .updatingSpeakerRecognitionEnabled(false)
+        model.subtitleTranslationState = .initial
+        model.autoCutBoundaryDuringVADEnabled = false
+        model.setAudioEnhancementApplyFilter(false)
+        model.selectedVideoURL = URL(fileURLWithPath: "/tmp/combined-queue-vad-\(UUID().uuidString).mov")
+        model.videoState = VideoPresentationState(
+            currentTime: 0, duration: 2, currentFrame: 0, totalFrames: 60, fps: 30,
+            resolution: CGSize(width: 1920, height: 1080), sourceName: "queue-vad.mov"
+        )
+        return model
+    }
+
+    private func startedStageNames(in events: [(String, [String: AutomationLogValue])]) -> [String] {
+        events.filter { $0.0 == "auto_caption_menu_stage_started" }.compactMap { row in
+            guard case .string(let stage)? = row.1["stage"] else { return nil }
+            return stage
+        }
+    }
+
+    private enum StageStartFailure: Error {
+        case checkpointUnavailable
+    }
+}

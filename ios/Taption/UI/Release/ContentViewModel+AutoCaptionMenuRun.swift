@@ -392,7 +392,12 @@ extension ContentViewModel {
         powerAuthorization: AutoCaptionPowerRunAuthorization? = nil,
         translationRunner: (@MainActor (SubtitleTranslationRunRequest) async -> SubtitleTranslationRunResult)? = nil,
         translationProgress: (() -> Double?)? = nil,
-        translationCancellation: (() -> Void)? = nil
+        translationCancellation: (() -> Void)? = nil,
+        completedStages: Set<AutoCaptionMenuRunStage> = [],
+        stopsAfterFailure: Bool = false,
+        skipsEmptySpeechConsumers: Bool = false,
+        onStageWillStart: (@MainActor (AutoCaptionMenuRunStage) throws -> Void)? = nil,
+        onStageCompleted: (@MainActor (AutoCaptionMenuRunStage) async throws -> Void)? = nil
     ) {
         guard combinedAutoCaptionMenuRunTask == nil,
               !autoCaptionMenuRunState.isRunning else { return }
@@ -407,6 +412,7 @@ extension ContentViewModel {
             return
         }
         let generationID = UUID()
+        let pendingStages = stages.filter { !completedStages.contains($0) }
         let runStartedAt = ProcessInfo.processInfo.systemUptime
         resetCombinedAutoCaptionConcurrentCutAnalysisState()
         combinedAutoCaptionMenuRunGenerationID = generationID
@@ -422,7 +428,8 @@ extension ContentViewModel {
 
         autoCaptionMenuRunState = AutoCaptionMenuRunState(
             plannedStages: stages,
-            activeStage: stages.first,
+            completedStages: stages.filter { completedStages.contains($0) },
+            activeStage: pendingStages.first,
             timing: .started(
                 generationID: generationID,
                 plannedStages: stages,
@@ -449,16 +456,37 @@ extension ContentViewModel {
 
         combinedAutoCaptionMenuRunTask = Task { @MainActor [weak self] in
             guard let self else { return }
-            for stage in stages {
+            for stage in pendingStages {
                 guard !Task.isCancelled,
                       self.combinedAutoCaptionMenuRunGenerationID == generationID else { break }
+                do { try onStageWillStart?(stage) }
+                catch {
+                    guard !Task.isCancelled,
+                          self.combinedAutoCaptionMenuRunGenerationID == generationID else { return }
+                    self.autoCaptionMenuRunState.failures.append(.init(stage: stage, reason: .failed, detail: error.localizedDescription))
+                    break
+                }
                 self.autoCaptionMenuRunState.activeStage = stage
-                let outcome = await self.runCombinedAutoCaptionMenuStage(
+                // A successful empty recognition has no speaker/translation
+                // consumers. This queue-only policy never converts a failed
+                // recognition into an empty result.
+                let hasNoSpeech = skipsEmptySpeechConsumers
+                    && self.autoCaptionMenuRunState.completedStages.contains(.autoCaption)
+                    && !self.subtitles.contains { !$0.isGap && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+                let outcome: CombinedStageOutcome
+                if hasNoSpeech && (stage == .speakerRecognition || stage == .translation) {
+                    outcome = .completed(CombinedStageTerminal(
+                        requestID: UUID(), terminalUptime: ProcessInfo.processInfo.systemUptime,
+                        processingMilliseconds: 0, coordinatorHandoffMilliseconds: 0
+                    ))
+                } else {
+                    outcome = await self.runCombinedAutoCaptionMenuStage(
                     stage,
                     powerAuthorization: resolvedPowerAuthorization,
                     generationID: generationID,
                     translationRunner: translationRunner
-                )
+                    )
+                }
                 guard !Task.isCancelled,
                       self.combinedAutoCaptionMenuRunGenerationID == generationID else { return }
                 let stageTerminalUptime: TimeInterval
@@ -507,6 +535,19 @@ extension ContentViewModel {
                     stage: stage,
                     uptime: stageTerminalUptime
                 )
+                if case .completed = outcome, let onStageCompleted {
+                    do {
+                        try await onStageCompleted(stage)
+                    } catch {
+                        guard !Task.isCancelled,
+                              self.combinedAutoCaptionMenuRunGenerationID == generationID else { return }
+                        self.autoCaptionMenuRunState.failures.append(.init(
+                            stage: stage, reason: .failed, detail: error.localizedDescription
+                        ))
+                        break
+                    }
+                }
+                if stopsAfterFailure, !self.autoCaptionMenuRunState.failures.isEmpty { break }
             }
             // `stopCombinedAutoCaptionMenuRun` publishes the terminal state
             // synchronously. A cancelled coordinator must not wake later and
@@ -732,7 +773,8 @@ extension ContentViewModel {
                 requestID: requestID,
                 startedAt: stageStartedAt
             )
-            if autoCaptionMenuRunState.plannedStages.contains(.cutAnalysis) {
+            if autoCaptionMenuRunState.plannedStages.contains(.cutAnalysis),
+               !autoCaptionMenuRunState.completedStages.contains(.cutAnalysis) {
                 captureCombinedAutoCaptionConcurrentCutAnalysis(
                     generationID: generationID,
                     precisionStep: powerAuthorization?.effectiveCutPrecisionStep,

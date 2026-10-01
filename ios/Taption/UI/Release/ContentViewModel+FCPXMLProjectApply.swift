@@ -161,17 +161,19 @@ extension ContentViewModel {
                     projectUserSettings.subtitleAutoSnapToCutEnabled
                 autoCaptionAlignsCutsAndGapsOnStart =
                     projectUserSettings.autoCaptionAlignsCutsAndGapsOnStart
-                AutoCaptionSettingsStore.saveCutGapAlignmentEnabled(
-                    projectUserSettings.autoCaptionAlignsCutsAndGapsOnStart
-                )
-                TrackpadPreciseScrubRatePolicy.setConfiguredRate(
-                    CGFloat(projectUserSettings.trackpadDetailSearchRate)
-                )
-                SpeakerDiarizationEngineSelectionStore.saveSelectedEngine(
-                    SpeakerDiarizationEngineID.normalized(
-                        projectUserSettings.speakerDiarizationEngineID
-                    ) ?? .fallback
-                )
+                if !isBatchCaptionQueueWorker {
+                    AutoCaptionSettingsStore.saveCutGapAlignmentEnabled(
+                        projectUserSettings.autoCaptionAlignsCutsAndGapsOnStart
+                    )
+                    TrackpadPreciseScrubRatePolicy.setConfiguredRate(
+                        CGFloat(projectUserSettings.trackpadDetailSearchRate)
+                    )
+                    SpeakerDiarizationEngineSelectionStore.saveSelectedEngine(
+                        SpeakerDiarizationEngineID.normalized(
+                            projectUserSettings.speakerDiarizationEngineID
+                        ) ?? .fallback
+                    )
+                }
             } else {
                 // Backward compatibility for projects saved before the dedicated
                 // project-settings asset existed.

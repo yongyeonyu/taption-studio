@@ -515,7 +515,7 @@ enum PhotoLibraryVideoPlaybackPipeline {
         max(0, end - start) * 1_000
     }
 
-    private static func displayName(for asset: PHAsset) -> String {
+    static func displayName(for asset: PHAsset) -> String {
         let resources = PHAssetResource.assetResources(for: asset)
         let preferredTypes: [PHAssetResourceType] = [
             .video,

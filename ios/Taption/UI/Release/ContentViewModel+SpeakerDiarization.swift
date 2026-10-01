@@ -47,7 +47,7 @@ extension ContentViewModel {
     /// The engine the owner picked in the 화자 인식 tab. Persisted, but never
     /// authoritative on its own — see `effectiveSpeakerDiarizationEngine`.
     var selectedSpeakerDiarizationEngine: SpeakerDiarizationEngineID {
-        SpeakerDiarizationEngineSelectionStore.loadSelectedEngine()
+        batchCaptionQueueSpeakerEngine ?? SpeakerDiarizationEngineSelectionStore.loadSelectedEngine()
     }
 
     /// Install state read from disk every time: a model the user removed via

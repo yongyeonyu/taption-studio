@@ -5,7 +5,8 @@ extension ContentViewModel {
     func loadVideoDirectlyIfAllowed(
         from url: URL,
         displayName: String,
-        skipAV1Prompt: Bool
+        skipAV1Prompt: Bool,
+        allowsInteractivePrompts: Bool = true
     ) {
         stopAudioEnhancement()
         let sourceAsset = Self.previewAsset(for: url)
@@ -127,7 +128,8 @@ extension ContentViewModel {
                     // cannot demux this container/codec pair at all.
                     self.presentUnsupportedMediaFormat(
                         codec: MediaVideoCodecNaming.canonicalName(fourCC: probe.codecFourCC),
-                        container: probe.container.uppercased()
+                        container: probe.container.uppercased(),
+                        allowsInteractivePrompts: allowsInteractivePrompts
                     )
                     return
                 }
@@ -174,6 +176,10 @@ extension ContentViewModel {
                                 "status": .string("transcode_required")
                             ]
                         )
+                    }
+                    guard allowsInteractivePrompts else {
+                        self.statusMessage = AppUIStrings.subtitleVideoExportUnavailableMessage
+                        return
                     }
                     self.presentAV1TranscodingPrompt(
                         sourceURL: url,
@@ -234,7 +240,8 @@ extension ContentViewModel {
 
         func openPhotoLibraryVideoDirectlyIfAllowed(
             _ video: PhotoLibraryVideoPlaybackAsset,
-            skipAV1Prompt: Bool
+            skipAV1Prompt: Bool,
+            allowsInteractivePrompts: Bool = true
         ) {
             let openDirectVideo = { [weak self] in
                 guard let self else { return }
@@ -315,9 +322,14 @@ extension ContentViewModel {
                         codec: MediaVideoCodecNaming.canonicalName(fourCC: probe.codecFourCC),
                         container: probe.container.isEmpty
                             ? "PHOTOS"
-                            : probe.container.uppercased()
+                            : probe.container.uppercased(),
+                        allowsInteractivePrompts: allowsInteractivePrompts
                     )
                 case .conversionPrompt:
+                    guard allowsInteractivePrompts else {
+                        self.statusMessage = AppUIStrings.subtitleVideoExportUnavailableMessage
+                        return
+                    }
                     let sourceDuration = (try? await video.asset.load(.duration))
                         .map { FrameTimeQuantizer.seconds(from: $0) }
                         ?? 0
@@ -339,10 +351,10 @@ extension ContentViewModel {
 
         /// Publishes the refusal to both the status log (iPad footer) and the
         /// modal alert (visible on Home and on the phone, which has no footer).
-        private func presentUnsupportedMediaFormat(codec: String, container: String) {
+        private func presentUnsupportedMediaFormat(codec: String, container: String, allowsInteractivePrompts: Bool = true) {
             let prompt = UnsupportedMediaFormatPrompt(codec: codec, container: container)
             statusMessage = prompt.resolvedSourceText
-            unsupportedMediaFormatPrompt = prompt
+            if allowsInteractivePrompts { unsupportedMediaFormatPrompt = prompt }
         }
 
         /// The measured four-character code wins; the container inspector (and

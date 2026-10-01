@@ -234,7 +234,7 @@ enum AudioWaveformExtractor {
         progressHandler: (@Sendable (WaveformPeakResult) -> Void)? = nil,
         progressFractionHandler: (@Sendable (Double) -> Void)? = nil
     ) async -> WaveformPeakResult {
-        let asset = AVURLAsset(
+        let asset = CameraProxyVideoAsset.make(
             url: url,
             options: [AVURLAssetPreferPreciseDurationAndTimingKey: false]
         )

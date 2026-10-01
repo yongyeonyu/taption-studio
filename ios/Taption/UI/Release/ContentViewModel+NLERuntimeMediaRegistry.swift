@@ -66,7 +66,7 @@ extension ContentViewModel {
         guard let sourceURL = resolvedFileBackedRuntimeURL(for: clip) else {
             return nil
         }
-        return AVURLAsset(url: sourceURL)
+        return CameraProxyVideoAsset.make(url: sourceURL)
     }
 
     private func fileBackedRuntimeAsset(

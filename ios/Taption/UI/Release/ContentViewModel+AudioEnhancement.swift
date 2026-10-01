@@ -513,7 +513,7 @@ extension ContentViewModel {
         guard let mediaURL = audioEnhancementSessionOwner.sourceMediaURL ?? selectedVideoURL,
               mediaURL.isFileURL,
               let player else { return }
-        let originalAsset = audioEnhancementSessionOwner.originalAsset ?? AVURLAsset(
+        let originalAsset = audioEnhancementSessionOwner.originalAsset ?? CameraProxyVideoAsset.make(
             url: mediaURL,
             options: [AVURLAssetPreferPreciseDurationAndTimingKey: false]
         )
@@ -577,7 +577,7 @@ extension ContentViewModel {
         fallbackAsset: AVAsset? = nil
     ) -> AVAsset {
         audioEnhancementSessionOwner.sourceMediaURL = originalURL
-        let originalAsset = fallbackAsset ?? AVURLAsset(
+        let originalAsset = fallbackAsset ?? CameraProxyVideoAsset.make(
             url: originalURL,
             options: [AVURLAssetPreferPreciseDurationAndTimingKey: false]
         )
@@ -666,7 +666,7 @@ extension ContentViewModel {
     private func audioEnhancementSourceMediaURL() -> URL? {
         if let selectedVideoURL,
            selectedVideoURL.isFileURL {
-            let asset = AVURLAsset(
+            let asset = CameraProxyVideoAsset.make(
                 url: selectedVideoURL,
                 options: [AVURLAssetPreferPreciseDurationAndTimingKey: false]
             )

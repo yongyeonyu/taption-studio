@@ -3,6 +3,32 @@ import Testing
 @testable import Taption
 
 struct WhisperRecognitionLanguagePinPolicyTests {
+    @Test func automaticDetectionSkipsNoisePrefixAndIgnoresInvalidSpeechRanges() {
+        let range = WhisperRecognitionLanguageResolver.detectionRange(duration: 120, speechRanges: [
+            .init(start: .nan, end: 2), .init(start: 130, end: 140),
+            .init(start: 1, end: 1.1), .init(start: 42, end: 50)])
+        #expect(range == RecognitionTimeRange(start: 42, end: 72))
+    }
+
+    @Test func automaticDetectionBoundsShortAndAbsentVADInputs() {
+        #expect(WhisperRecognitionLanguageResolver.detectionRange(duration: 5, speechRanges: [])
+            == RecognitionTimeRange(start: 0, end: 5))
+        #expect(WhisperRecognitionLanguageResolver.detectionRange(duration: .infinity, speechRanges: []) == nil)
+        #expect(WhisperRecognitionLanguageResolver.detectionRange(duration: 10,
+            speechRanges: [.init(start: 9, end: 15)]) == RecognitionTimeRange(start: 9, end: 10))
+    }
+
+    @Test func automaticDetectedLanguageWinsOverContradictingSystemHint() {
+        let korean = WhisperRecognitionLanguageResolver.effectiveLanguage(requestedLocaleIdentifier: nil,
+            hintLocaleIdentifier: "en-US", detectedLocaleIdentifier: "ko", isPinned: false)
+        let english = WhisperRecognitionLanguageResolver.effectiveLanguage(requestedLocaleIdentifier: nil,
+            hintLocaleIdentifier: "ko-KR", detectedLocaleIdentifier: "en", isPinned: false)
+        #expect(korean.effectiveLocaleIdentifier == "ko-KR")
+        #expect(english.effectiveLocaleIdentifier == "en-US")
+        #expect(korean.source == "detected" && english.source == "detected")
+        #expect(korean.effectiveLocaleIdentifier != english.effectiveLocaleIdentifier)
+    }
+
     @Test func automaticUsesPrimaryIPadLanguageInsteadOfRegionLocale() {
         let deviceLocale = WhisperRecognitionLanguagePinPolicy.deviceLocaleIdentifier(
             preferredLanguageIdentifiers: ["en-US", "ko-KR"],

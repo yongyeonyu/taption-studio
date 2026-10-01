@@ -27,6 +27,7 @@ struct SubtitleFrameTrackView: View, Equatable {
 
     @Environment(\.editorInterfaceSettings) var editorInterfaceSettings
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.batchCaptionQueueDocumentLocked) private var isDocumentEditingBlocked
     
     @State private var dragEdgeAutoScrollClock = TimelineDragEdgeAutoScrollClock()
     @State private var isSweepGestureAllowed = true
@@ -102,7 +103,8 @@ struct SubtitleFrameTrackView: View, Equatable {
         let showsTimelineSegmentBlocks = SegmentTimelineLowZoomBlockVisibilityPolicy.showsBlocks(
             zoomPercent: zoomPercent
         )
-        let allowsTimelineEditing = TimelineEditingAvailabilityPolicy.isEditingAllowed(
+        let allowsTimelineEditing = !isDocumentEditingBlocked
+            && TimelineEditingAvailabilityPolicy.isEditingAllowed(
             showsSegmentBlocks: showsTimelineSegmentBlocks,
             zoomAllowsEditing: context.zoomState.wrappedValue.allowsTimelineEditing(
                 totalDuration: timelineDuration,
@@ -113,7 +115,7 @@ struct SubtitleFrameTrackView: View, Equatable {
         // Whole-subtitle movement is a navigation-grade interaction: unlike
         // text and boundary editing it remains available at every zoom where
         // subtitle blocks are presented.
-        let allowsSubtitleSegmentMovement = showsTimelineSegmentBlocks
+        let allowsSubtitleSegmentMovement = !isDocumentEditingBlocked && showsTimelineSegmentBlocks
         // AISS parity: keep the cached overview available at every block-visible
         // zoom. Per-block pixel width and dense-focus LOD decide whether text is
         // actually legible/rendered; editing remains on its stricter threshold.
@@ -137,6 +139,10 @@ struct SubtitleFrameTrackView: View, Equatable {
             if gestureManager.activeBoundaryDragKey != nil {
                 gestureManager.cancelBoundaryDrag()
             }
+            if isDocumentEditingBlocked {
+                dragEdgeAutoScrollClock.stop()
+                gestureManager.cancelSegmentMoveForSystemInterruption()
+            }
             if !allowsSubtitleSegmentMovement {
                 gestureManager.clearSegmentLongPressMerge()
                 if gestureManager.activeSegmentMoveDragKey != nil {
@@ -149,7 +155,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                 callbacks.onCancelSubtitleSelectionMove()
             }
         }
-        let forcedSelectionMoveState = forceSegmentSelectionMovePreview
+        let forcedSelectionMoveState = !isDocumentEditingBlocked && forceSegmentSelectionMovePreview
             ? forcedSelectionMoveState(in: displaySubtitles, fps: fps)
             : nil
         let forcedSelectionMovePreviewFrameRanges = forcedSelectionMoveState.map {
@@ -657,7 +663,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                     )
                 }
             }
-            let forcedLongPressSelectionState = forceSegmentLongPressMergePreview
+            let forcedLongPressSelectionState = !isDocumentEditingBlocked && forceSegmentLongPressMergePreview
                 ? gestureManager.forcedSegmentSelectionAction(in: visibleRealBlocks, fps: fps, subtitles: context.subtitles)
                 : nil
             let renderedOverlapSegmentIDs: Set<UUID> = {
@@ -1413,7 +1419,9 @@ struct SubtitleFrameTrackView: View, Equatable {
                 guard allowsTimelineEditing else {
                     return (
                         [],
-                        allowsSubtitleSegmentMovement ? visibleBlockLayouts : [],
+                        (allowsSubtitleSegmentMovement
+                            || (isDocumentEditingBlocked && showsTimelineSegmentBlocks))
+                            ? visibleBlockLayouts : [],
                         0
                     )
                 }
@@ -1461,7 +1469,8 @@ struct SubtitleFrameTrackView: View, Equatable {
             let usesC137TrackHitTestOverlay =
                 !c114HitTestOnlyBlockLayouts.isEmpty
                 && (
-                    usesZoomIndependentMoveOverlay
+                    isDocumentEditingBlocked
+                    || usesZoomIndependentMoveOverlay
                     || SegmentTimelineDenseHitTestOverlayPolicy.isActive(
                         isReducerActive: isC114DensePrimitiveReducerActive,
                         hitTestOnlyTargetCount: c114HitTestOnlyBlockLayouts.count
@@ -1928,10 +1937,21 @@ struct SubtitleFrameTrackView: View, Equatable {
 
                     TimelineSegmentTapRecognizerOverlay(
                         onSingleTap: { contentX in
-                            guard allowsTimelineEditing else { return }
+                            guard allowsTimelineEditing || isDocumentEditingBlocked else { return }
                             guard let hit = hitTestLayout(contentX) else { return }
                             let block = hit.layout.block
                             let segmentID = block.segment.id
+                            if isDocumentEditingBlocked {
+                                let frame = SegmentTimelineDenseHitTestOverlayPolicy.tapFrame(
+                                    localX: hit.localX,
+                                    width: hit.width,
+                                    startFrame: block.startFrame,
+                                    endFrame: block.endFrame
+                                )
+                                callbacks.onUserNavigationStarted()
+                                callbacks.onScrubToFrame(frame, true)
+                                return
+                            }
                             guard !isInteractionLockedForTrackOverlay else { return }
                             if context.editingSubtitleID != nil,
                                !block.segment.isGap {
@@ -1960,10 +1980,15 @@ struct SubtitleFrameTrackView: View, Equatable {
                         },
                         onDoubleTap: {},
                         onDoubleTapAt: { contentX in
-                            guard allowsTimelineEditing else { return }
+                            guard allowsTimelineEditing || isDocumentEditingBlocked else { return }
                             guard let hit = hitTestLayout(contentX) else { return }
                             let block = hit.layout.block
                             let segmentID = block.segment.id
+                            if isDocumentEditingBlocked {
+                                callbacks.onUserNavigationStarted()
+                                callbacks.onScrubToFrame(block.startFrame, true)
+                                return
+                            }
                             guard !isInteractionLockedForTrackOverlay,
                                   !block.segment.isGap else { return }
                             // Owner (07-18): entry is pencil/F2-only — retarget
@@ -2146,7 +2171,8 @@ struct SubtitleFrameTrackView: View, Equatable {
                 }
                 ForEach(c114BoundaryHandleBlockLayouts) { blockLayout in
                     let block = blockLayout.block
-                    let supportsDirectBoundaryEditing = SubtitleSegmentEditingPresentationPolicy.supportsDirectBoundaryEditing(
+                    let supportsDirectBoundaryEditing = !isDocumentEditingBlocked
+                        && SubtitleSegmentEditingPresentationPolicy.supportsDirectBoundaryEditing(
                         isGap: block.segment.isGap,
                         isEditing: preservesKeyboardOnTouch,
                         allowsEditingBoundaryControls: preservesKeyboardOnTouch
@@ -2399,15 +2425,19 @@ struct SubtitleFrameTrackView: View, Equatable {
                             onTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
                             onTouchEnded: callbacks.onKeyboardNavigationTouchEnded,
                             onBeginDrag: {
+                                guard !isDocumentEditingBlocked else { return }
                                 gestureManager.beginBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: startDiamondBehavior, subtitles: context.subtitles, videoState: context.videoState)
                             },
                             onSelectSegment: {
+                                guard !isDocumentEditingBlocked else { return }
                                 callbacks.onTouchSelectSubtitleSegment(block.segment.id)
                             },
                             onDragChanged: { targetFrame in
+                                guard !isDocumentEditingBlocked else { return }
                                 gestureManager.updateBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: startDiamondBehavior, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, cutCandidates: context.cutBoundaryCandidates, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
                             },
                             onDragEnded: { targetFrame in
+                                guard !isDocumentEditingBlocked else { return }
                                 gestureManager.finishBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: startDiamondBehavior, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, cutCandidates: context.cutBoundaryCandidates, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
                             }
                          )
@@ -2437,15 +2467,19 @@ struct SubtitleFrameTrackView: View, Equatable {
                             onTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
                             onTouchEnded: callbacks.onKeyboardNavigationTouchEnded,
                             onBeginDrag: {
+                                guard !isDocumentEditingBlocked else { return }
                                 gestureManager.beginBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: startDiamondBehavior, subtitles: context.subtitles, videoState: context.videoState)
                             },
                             onSelectSegment: {
+                                guard !isDocumentEditingBlocked else { return }
                                 callbacks.onTouchSelectSubtitleSegment(block.segment.id)
                             },
                             onDragChanged: { targetFrame in
+                                guard !isDocumentEditingBlocked else { return }
                                 gestureManager.updateBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: startDiamondBehavior, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, cutCandidates: context.cutBoundaryCandidates, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
                             },
                             onDragEnded: { targetFrame in
+                                guard !isDocumentEditingBlocked else { return }
                                 gestureManager.finishBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: startDiamondBehavior, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, cutCandidates: context.cutBoundaryCandidates, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
                             }
                         )
@@ -2501,12 +2535,15 @@ struct SubtitleFrameTrackView: View, Equatable {
                         onTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
                         onTouchEnded: callbacks.onKeyboardNavigationTouchEnded,
                         onBeginDrag: { behavior in
+                            guard !isDocumentEditingBlocked else { return }
                             gestureManager.beginBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: behavior, subtitles: context.subtitles, videoState: context.videoState)
                         },
                         onSelectSegment: {
+                            guard !isDocumentEditingBlocked else { return }
                             callbacks.onTouchSelectSubtitleSegment(block.segment.id)
                         },
                         onDoubleTap: {
+                            guard !isDocumentEditingBlocked else { return }
                             guard let proposal = SubtitleSegmentMergeProposal.resolveForSegmentLongPress(
                                 from: context.subtitles,
                                 segmentID: block.segment.id,
@@ -2517,6 +2554,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                             callbacks.onRequestSubtitleMergeProposal(proposal)
                         },
                         onDragChanged: { targetFrame, behavior in
+                            guard !isDocumentEditingBlocked else { return }
                             let speechRanges = NLEDragSkimmingPolicy.speechRangesForBoundaryDrag(
                                 behavior: behavior,
                                 speechRanges: context.speechRanges
@@ -2524,6 +2562,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                             gestureManager.updateBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: behavior, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: speechRanges, cutCandidates: context.cutBoundaryCandidates, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
                         },
                         onDragEnded: { targetFrame, behavior in
+                            guard !isDocumentEditingBlocked else { return }
                             let speechRanges = NLEDragSkimmingPolicy.speechRangesForBoundaryDrag(
                                 behavior: behavior,
                                 speechRanges: context.speechRanges
@@ -2532,6 +2571,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                         },
                         allowsLongPressReorder: allowsSubtitleSegmentMovement,
                         onLongPressReorderBegan: { startLocationX in
+                            guard !isDocumentEditingBlocked else { return }
                             gestureManager.cancelBoundaryDrag()
                             gestureManager.beginSegmentLongPressMerge(
                                 segmentID: block.segment.id,
@@ -2547,6 +2587,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                             )
                         },
                         onLongPressReorderChanged: { translationX in
+                            guard !isDocumentEditingBlocked else { return }
                             guard let selection = gestureManager
                                 .activeSegmentLongPressSelectionAction,
                                   selection.anchorSegmentID == block.segment.id else {
@@ -2573,6 +2614,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                             )
                         },
                         onLongPressReorderEnded: { translationX in
+                            guard !isDocumentEditingBlocked else { return }
                             guard let selection = gestureManager
                                 .activeSegmentLongPressSelectionAction,
                                   selection.anchorSegmentID == block.segment.id else {
@@ -2644,15 +2686,19 @@ struct SubtitleFrameTrackView: View, Equatable {
                             onTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
                             onTouchEnded: callbacks.onKeyboardNavigationTouchEnded,
                             onBeginDrag: {
+                                guard !isDocumentEditingBlocked else { return }
                                 gestureManager.beginBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: endDiamondBehavior, subtitles: context.subtitles, videoState: context.videoState)
                             },
                             onSelectSegment: {
+                                guard !isDocumentEditingBlocked else { return }
                                 callbacks.onTouchSelectSubtitleSegment(block.segment.id)
                             },
                             onDragChanged: { targetFrame in
+                                guard !isDocumentEditingBlocked else { return }
                                 gestureManager.updateBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: endDiamondBehavior, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, cutCandidates: context.cutBoundaryCandidates, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
                             },
                             onDragEnded: { targetFrame in
+                                guard !isDocumentEditingBlocked else { return }
                                 gestureManager.finishBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: endDiamondBehavior, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, cutCandidates: context.cutBoundaryCandidates, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
                             }
                         )
@@ -2682,15 +2728,19 @@ struct SubtitleFrameTrackView: View, Equatable {
                             onTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
                             onTouchEnded: callbacks.onKeyboardNavigationTouchEnded,
                             onBeginDrag: {
+                                guard !isDocumentEditingBlocked else { return }
                                 gestureManager.beginBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: endDiamondBehavior, subtitles: context.subtitles, videoState: context.videoState)
                             },
                             onSelectSegment: {
+                                guard !isDocumentEditingBlocked else { return }
                                 callbacks.onTouchSelectSubtitleSegment(block.segment.id)
                             },
                             onDragChanged: { targetFrame in
+                                guard !isDocumentEditingBlocked else { return }
                                 gestureManager.updateBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: endDiamondBehavior, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, cutCandidates: context.cutBoundaryCandidates, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
                             },
                             onDragEnded: { targetFrame in
+                                guard !isDocumentEditingBlocked else { return }
                                 gestureManager.finishBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: endDiamondBehavior, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, cutCandidates: context.cutBoundaryCandidates, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
                             }
                         )
@@ -2743,12 +2793,15 @@ struct SubtitleFrameTrackView: View, Equatable {
                         onTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
                         onTouchEnded: callbacks.onKeyboardNavigationTouchEnded,
                         onBeginDrag: { behavior in
+                            guard !isDocumentEditingBlocked else { return }
                             gestureManager.beginBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: behavior, subtitles: context.subtitles, videoState: context.videoState)
                         },
                         onSelectSegment: {
+                            guard !isDocumentEditingBlocked else { return }
                             callbacks.onTouchSelectSubtitleSegment(block.segment.id)
                         },
                         onDoubleTap: {
+                            guard !isDocumentEditingBlocked else { return }
                             guard let proposal = SubtitleSegmentMergeProposal.resolveForSegmentLongPress(
                                 from: context.subtitles,
                                 segmentID: block.segment.id,
@@ -2759,6 +2812,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                             callbacks.onRequestSubtitleMergeProposal(proposal)
                         },
                         onDragChanged: { targetFrame, behavior in
+                            guard !isDocumentEditingBlocked else { return }
                             let speechRanges = NLEDragSkimmingPolicy.speechRangesForBoundaryDrag(
                                 behavior: behavior,
                                 speechRanges: context.speechRanges
@@ -2766,6 +2820,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                             gestureManager.updateBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: behavior, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: speechRanges, cutCandidates: context.cutBoundaryCandidates, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
                         },
                         onDragEnded: { targetFrame, behavior in
+                            guard !isDocumentEditingBlocked else { return }
                             let speechRanges = NLEDragSkimmingPolicy.speechRangesForBoundaryDrag(
                                 behavior: behavior,
                                 speechRanges: context.speechRanges
@@ -2774,6 +2829,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                         },
                         allowsLongPressReorder: allowsSubtitleSegmentMovement,
                         onLongPressReorderBegan: { startLocationX in
+                            guard !isDocumentEditingBlocked else { return }
                             gestureManager.cancelBoundaryDrag()
                             gestureManager.beginSegmentLongPressMerge(
                                 segmentID: block.segment.id,
@@ -2789,6 +2845,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                             )
                         },
                         onLongPressReorderChanged: { translationX in
+                            guard !isDocumentEditingBlocked else { return }
                             guard let selection = gestureManager
                                 .activeSegmentLongPressSelectionAction,
                                   selection.anchorSegmentID == block.segment.id else {
@@ -2815,6 +2872,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                             )
                         },
                         onLongPressReorderEnded: { translationX in
+                            guard !isDocumentEditingBlocked else { return }
                             guard let selection = gestureManager
                                 .activeSegmentLongPressSelectionAction,
                                   selection.anchorSegmentID == block.segment.id else {
@@ -2863,6 +2921,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                         )
                     }
                 }
+                .allowsHitTesting(!isDocumentEditingBlocked)
                 // Topmost, and the ONLY node above the diamond band: the gap
                 // owns every touch inside its own rectangle. That is what makes
                 // the painted "+" reachable (both neighbouring 52 pt diamond
@@ -3143,10 +3202,17 @@ struct SubtitleFrameTrackView: View, Equatable {
                 gestureManager.refreshSelectionResolutionContext(subtitles: newSubtitles, videoState: context.videoState, force: true)
             }
             .onChange(of: allowsTimelineEditing) { _, isEditingAllowed in
+                guard !isDocumentEditingBlocked else { return }
                 enforceTimelineEditingAvailability(isEditingAllowed)
             }
             .onChange(of: allowsSubtitleSegmentMovement) { _, _ in
+                guard !isDocumentEditingBlocked else { return }
                 enforceTimelineEditingAvailability(allowsTimelineEditing)
+            }
+            .onChange(of: isDocumentEditingBlocked) { _, locked in
+                guard locked else { return }
+                isSweepGestureAllowed = true
+                enforceTimelineEditingAvailability(false)
             }
             // O(1) gate. Keying this on `staticRenderSignature` compared every
             // visible block rect (p50 52, max 575) on every body evaluation,
@@ -3262,7 +3328,7 @@ struct SubtitleFrameTrackView: View, Equatable {
             .modifier(
                 TimelineDragEdgeAutoScrollModifier(
                     clock: dragEdgeAutoScrollClock,
-                    isActive: SubtitleSegmentMoveEdgeAutoScrollPolicy
+                    isActive: !isDocumentEditingBlocked && SubtitleSegmentMoveEdgeAutoScrollPolicy
                         .isInteractionActive(
                             dragScreenX:
                                 gestureManager.activeSegmentMoveDragScreenX,
@@ -3287,6 +3353,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                             .maximumVelocity,
                     viewportState: context.viewportState,
                     onContentOffsetConsumed: { consumedDelta in
+                        guard !isDocumentEditingBlocked else { return }
                         gestureManager.consumeWholeSegmentMoveAutoScroll(
                             consumedDelta,
                             contentWidth: layout.contentWidth,
@@ -3301,6 +3368,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                         )
                     },
                     onFixedCenterFrameNudge: { frame in
+                        guard !isDocumentEditingBlocked else { return }
                         callbacks.onScrubToFrame(frame, false)
                     }
                 )

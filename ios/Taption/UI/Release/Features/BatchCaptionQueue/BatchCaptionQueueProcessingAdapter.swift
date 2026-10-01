@@ -1,0 +1,465 @@
+import AVFoundation
+import Combine
+import Foundation
+import Photos
+import UIKit
+
+/// Bridges the queue to existing media, recognition, project and export owners.
+/// No caption engine or project schema is implemented by the batch feature.
+@MainActor
+final class BatchCaptionQueueProcessingAdapter {
+    private let model: ContentViewModel
+    private let editorModel: ContentViewModel
+    private let store: BatchCaptionQueueStore
+    private weak var queue: BatchCaptionQueueCoordinator?
+    private let translationRunner: @MainActor (SubtitleTranslationRunRequest) async -> SubtitleTranslationRunResult
+    private let translationProgress: () -> Double?
+    private let translationCancellation: () -> Void
+    private let selectTranslationModel: (String) -> Void
+    private var progressSubscription: AnyCancellable?
+    private var previewTask: Task<Void, Never>?
+
+    var canContinueWithoutBackgroundGPU: Bool {
+        guard let queue, let id = queue.activeItemID,
+              let item = queue.job.items.first(where: { $0.id == id }) else { return false }
+        switch item.phase {
+        case .analyzing: return model.autoCaptionMenuRunState.activeStage == .vad
+        case .saving, .snapshotting: return true
+        default: return false
+        }
+    }
+
+    init(model: ContentViewModel, queue: BatchCaptionQueueCoordinator,
+         translationRunner: @escaping @MainActor (SubtitleTranslationRunRequest) async -> SubtitleTranslationRunResult,
+         translationProgress: @escaping () -> Double?, translationCancellation: @escaping () -> Void,
+         selectTranslationModel: @escaping (String) -> Void) {
+        editorModel = model
+        // Persisted preferences/backups for a headless job must not replace the
+        // editor's defaults, recent projects or media-session backup.
+        let workerRoot = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("BatchCaptionQueue/Worker", isDirectory: true)
+        self.model = ContentViewModel(batchCaptionQueueWorker: true,
+            subtitleStyleSettings: model.subtitleStyleSettings,
+            editorInterfaceSettings: model.editorInterfaceSettings,
+            recentProjectStore: RecentProjectStore(storageKey: "batch_caption_queue_worker_recents"),
+            editorInterfaceSettingsStore: EditorInterfaceSettingsStore(storageKey: "batch_caption_queue_worker_settings"),
+            editorInterfaceUserSettingsStore: EditorInterfaceUserSettingsStore(baseDirectoryURL: workerRoot),
+            subtitleStyleUserSettingsStore: SubtitleStyleUserSettingsStore(baseDirectoryURL: workerRoot),
+            subtitleAutosaveBackupStore: SubtitleAutosaveBackupStore(baseDirectoryURL: workerRoot.appendingPathComponent("Backups")))
+        self.model.batchCaptionQueueOwnsDurability = true
+        self.queue = queue
+        store = queue.store
+        self.translationRunner = translationRunner
+        self.translationProgress = translationProgress
+        self.translationCancellation = translationCancellation
+        self.selectTranslationModel = selectTranslationModel
+    }
+
+    func cancel() {
+        // Pausing the queue must not cancel the independent editor open.
+        translationCancellation()
+        model.stopCombinedAutoCaptionMenuRun(reason: "caption_queue_pause")
+        model.stopAudioEnhancement()
+        model.mediaOpenPreparationTask?.cancel()
+        model.metadataLoadTask?.cancel()
+    }
+
+    func preview(_ item: BatchCaptionQueueItem, job: BatchCaptionQueueJob) {
+        guard item.canOpen || (item.phase == .ready && queue?.canEditQueue == true) else { return }
+        let previous = previewTask
+        previous?.cancel()
+        let openID = UUID()
+        queue?.beginForegroundOpen(openID)
+        previewTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer { self.queue?.finishForegroundOpen(openID) }
+            if let previous { await previous.value }
+            do {
+                try Task.checkCancellation()
+                try await self.protectCurrentEditor()
+                try Task.checkCancellation()
+                guard self.queue?.job.id == job.id else { throw CancellationError() }
+                let scoped = self.beginAccess(job: job, item: item)
+                defer { self.endAccess(scoped) }
+                if item.canOpen {
+                    // Editing a completed item may never mutate retry checkpoints.
+                    let url = try await self.store.editableProjectURL(jobID: job.id, item: item)
+                    try Task.checkCancellation()
+                    guard self.queue?.job.id == job.id else { throw CancellationError() }
+                    self.editorModel.exitEditorSession()
+                    guard self.editorModel.loadFCPXMLProject(from: url) else { throw BatchCaptionQueueError.invalidSnapshot }
+                    try await self.awaitProjectMedia(using: self.editorModel)
+                    guard self.editorModel.loadedAISSProjectURL?.resolvingSymlinksInPath().standardizedFileURL
+                            == url.resolvingSymlinksInPath().standardizedFileURL,
+                          self.editorModel.isVideoLoaded,
+                          self.editorModel.videoState.totalFrames > 0 else {
+                        throw BatchCaptionQueueError.invalidSnapshot
+                    }
+                } else {
+                    try await self.openSource(item, using: self.editorModel)
+                }
+                try Task.checkCancellation()
+                self.queue?.didOpenForegroundItem(item, jobID: job.id)
+                self.editorModel.logAutomation("caption_queue_foreground_opened", fields: [
+                    "job_id": .string(job.id.uuidString), "item_id": .string(item.id.uuidString),
+                    "queue_running": .bool(self.queue?.isRunning == true),
+                    "independent_edit_copy": .bool(item.canOpen)])
+            } catch is CancellationError { }
+            catch {
+                guard !Task.isCancelled, self.queue?.job.id == job.id else { return }
+                self.queue?.message = error.localizedDescription
+            }
+        }
+    }
+
+    func run(job: BatchCaptionQueueJob, item original: BatchCaptionQueueItem,
+             checkpoint: @escaping BatchCaptionQueueCoordinator.Checkpoint) async throws -> BatchCaptionQueueItem {
+        guard let settings = job.settings else { throw BatchCaptionQueueError.invalidSnapshot }
+        let executionID = queue?.executionID
+        try Task.checkCancellation()
+        let scoped = beginAccess(job: job, item: original)
+        defer {
+            endAccess(scoped)
+            progressSubscription = nil
+            // Keep only the current worker media resident alongside the editor.
+            model.exitEditorSession()
+        }
+        var item = original
+        item.error = nil
+        item.phase = .preparing
+        try await checkpoint(item)
+        let savedSRT = try await store.srtURL(jobID: job.id, itemID: item.id)
+        let savedMovie = try await store.movieURL(jobID: job.id, itemID: item.id)
+        let validSRT = await store.validates(item.srtProof, at: savedSRT)
+        let validMovie = await store.validates(item.movieProof, at: savedMovie)
+        var validProject = false
+        if item.hasProjectSnapshot {
+            validProject = try await store.validatesProject(item.projectProofs, jobID: job.id, itemID: item.id)
+        }
+        let deliveryOnly = BatchCaptionQueueProjectProofs.canReuseOutputs(item: item,
+            requiredStages: settings.stages, projectIsValid: validProject,
+            srtIsValid: validSRT, movieIsValid: validMovie)
+        if !deliveryOnly {
+        let fingerprint = try sourceFingerprint(item.source)
+        if let previous = item.sourceFingerprint, previous != fingerprint { throw BatchCaptionQueueError.sourceChanged }
+        item.sourceFingerprint = fingerprint
+
+        // Persisted engine outputs are reusable only with an intact native
+        // checkpoint. Reopening a damaged bundle must never silently degrade
+        // into a successful recognition with zero subtitles.
+        let canRestore = validProject
+        if canRestore {
+            let url = try await store.projectURL(jobID: job.id, itemID: item.id)
+            model.exitEditorSession()
+            guard model.loadFCPXMLProject(from: url) else { throw BatchCaptionQueueError.invalidSnapshot }
+            try await awaitProjectMedia(using: model)
+        } else {
+            BatchCaptionQueueProjectProofs.invalidateStageResults(in: &item)
+            try await openSource(item, using: model)
+        }
+        try Task.checkCancellation()
+        guard model.videoState.totalFrames > 0, model.isVideoLoaded else { throw BatchCaptionQueueError.missingSource }
+        if !canRestore || item.media.duration <= 0 || item.media.fps <= 0 {
+            item.media = .init(duration: model.videoState.durationFrameTime, fps: model.videoState.normalizedFPS,
+                width: Int(model.videoState.resolution.width), height: Int(model.videoState.resolution.height))
+        }
+        try await BatchCaptionQueueWorkerConfiguration.awaitInstallationPublication(from: editorModel)
+        BatchCaptionQueueWorkerConfiguration.apply(settings, to: model, installedIn: editorModel,
+            preservingTranslation: item.completedStages.contains(.translation),
+            selectTranslationModel: selectTranslationModel)
+        model.logAutomation("caption_queue_recognition_preflight", fields: [
+            "job_id": .string(job.id.uuidString), "item_id": .string(item.id.uuidString),
+            "requested_model_ids": .string(model.whisperRecognitionMenuState.modelSelectionOrder.map(\.rawValue).joined(separator: ",")),
+            "installed_model_ids": .string(model.whisperRecognitionMenuState.installedModelIDs.map(\.rawValue).sorted().joined(separator: ",")),
+            "start_action": .string(String(describing: STTRecognitionPopupInteractionPolicy.startTap(state: model.whisperRecognitionMenuState))),
+            "runtime_status": .string("not_run")
+        ])
+        item.phase = .analyzing
+        try await checkpoint(item)
+        queue?.updateProgress(0.1, force: true)
+        let itemID = item.id
+        progressSubscription = model.$autoCaptionMenuRunState.sink { [weak self] state in
+            guard let self, self.queue?.activeItemID == itemID,
+                  self.queue?.executionID == executionID else { return }
+            let active: Double? = state.activeStage == .autoCaption
+                ? self.model.whisperRecognitionMenuState.progressFraction : nil
+            self.queue?.updateProgress(0.1 + 0.5 * state.overallProgress(activeStageProgress: active))
+        }
+        let projectURL = try await store.projectURL(jobID: job.id, itemID: item.id)
+        model.startCombinedAutoCaptionMenuRun(
+            translationRunner: translationRunner, translationProgress: translationProgress,
+            translationCancellation: translationCancellation, completedStages: Set(item.completedStages),
+            stopsAfterFailure: true, skipsEmptySpeechConsumers: true,
+            onStageWillStart: { [weak self] stage in
+                guard let self else { throw CancellationError() }
+                if stage != .vad { try self.requireForegroundOrBackgroundGPU() }
+            },
+            onStageCompleted: { [self] stage in
+                try Task.checkCancellation()
+                // Save the native result before marking the stage durable.
+                guard await model.saveProjectAsFCPXML(to: projectURL, reason: "caption_queue_checkpoint", silent: true) else {
+                    throw BatchCaptionQueueError.stageFailed(model.statusMessage)
+                }
+                try Task.checkCancellation()
+                item.hasProjectSnapshot = true
+                do {
+                    item.projectProofs = try await store.captureProjectProofs(jobID: job.id, itemID: item.id)
+                } catch {
+                    let diagnostic = error as NSError
+                    model.logAutomation("caption_queue_checkpoint_failed", fields: [
+                        "stage": .string(stage.rawValue), "operation": .string("native_proof_capture"),
+                        "error": .string(error.localizedDescription),
+                        "error_domain": .string(diagnostic.domain), "error_code": .int(diagnostic.code),
+                        "failed_path": .string(diagnostic.userInfo[NSFilePathErrorKey] as? String ?? ""),
+                        "underlying_error": .string((diagnostic.userInfo[NSUnderlyingErrorKey] as? NSError)?.localizedDescription ?? "")])
+                    throw error
+                }
+                if !item.completedStages.contains(stage) { item.completedStages.append(stage) }
+                if stage == .autoCaption { item.subtitleCount = captionCount() }
+                try await checkpoint(item)
+            }
+        )
+        guard let analysisTask = model.combinedAutoCaptionMenuRunTask else { throw BatchCaptionQueueError.invalidSnapshot }
+        await withTaskCancellationHandler(operation: { await analysisTask.value }, onCancel: { [weak self] in
+            Task { @MainActor in self?.model.stopCombinedAutoCaptionMenuRun(reason: "caption_queue_cancelled") }
+        })
+        try Task.checkCancellation()
+        let result = model.autoCaptionMenuRunState
+        if let failure = result.failures.first {
+            let detail = failure.detail?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            throw BatchCaptionQueueError.stageFailed(detail.isEmpty ? BatchCaptionQueueStrings.unavailable : detail)
+        }
+        guard Set(settings.stages).isSubset(of: Set(item.completedStages)) else {
+            throw BatchCaptionQueueError.invalidSnapshot
+        }
+        item.subtitleCount = captionCount()
+        }
+        item.phase = .snapshotting
+        try await checkpoint(item)
+
+        let outputFolder = try outputDirectory(job: job, item: item)
+        if item.outputNames == nil {
+            var unavailable = try await Task.detached(priority: .utility) {
+                Set(try FileManager.default.contentsOfDirectory(atPath: outputFolder.path))
+            }.value
+            if case .photos = item.source {
+                let photoNames = try await Task.detached(priority: .utility) {
+                    try BatchCaptionQueuePhotosDelivery.existingNames()
+                }.value
+                unavailable.formUnion(photoNames)
+            }
+            for other in job.allItems where other.id != item.id {
+                guard let names = other.outputNames else { continue }
+                if (try? outputDirectory(job: job, item: other)) == outputFolder {
+                    unavailable.insert(names.srtFilename)
+                    unavailable.insert(names.movieFilename)
+                }
+            }
+            item.outputNames = BatchCaptionQueueOutputNamePlanner.reserve(stem: item.stem, unavailable: unavailable)
+            try await checkpoint(item)
+        }
+        guard let names = item.outputNames else { throw BatchCaptionQueueError.invalidSnapshot }
+        let srtURL = try await store.srtURL(jobID: job.id, itemID: item.id)
+        let movieURL = try await store.movieURL(jobID: job.id, itemID: item.id)
+        if !(await store.validates(item.srtProof, at: srtURL)) {
+            let captions = model.effectiveSubtitlePresentationSubtitles(for: model.correctedSubtitlesForCurrentFPS())
+                .filter { !$0.isGap && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            let mode: SRTSpeakerColorMode = settings.project.editorInterfaceSettings.subtitleSaveFormat == .speakerColorTags
+                ? .speakerColorTags : .plain
+            let srt = SRTExport.contents(for: captions, speakerColorMode: mode, styleSettings: settings.project.subtitleStyle)
+            item.srtProof = try await store.writeSRT(srt, jobID: job.id, itemID: item.id)
+            try await checkpoint(item)
+        }
+        if !item.isNoSpeech, !(await store.validates(item.movieProof, at: movieURL)) {
+            try requireForegroundOrBackgroundGPU()
+            item.phase = .exporting
+            try await checkpoint(item)
+            let captions = model.effectiveSubtitlePresentationSubtitles(for: model.correctedSubtitlesForCurrentFPS())
+            let plan = try SubtitleVideoExportRenderer.makePlan(
+                subtitles: captions, settings: settings.project.subtitleStyle, outputFormat: .mov,
+                widthMode: .matchLoadedVideo, customWidth: nil,
+                loadedVideoWidth: item.media.width, loadedVideoHeight: item.media.height,
+                loadedVideoDuration: item.media.duration, canvasSettings: settings.project.videoCanvasDisplaySettings,
+                presentationReferenceWidth: model.subtitleExportPresentationReferenceWidth,
+                sourceDisplayName: item.displayName, fallbackBaseName: item.stem, fps: item.media.fps
+            )
+            let rendered = try await SubtitleVideoExportRenderer.renderWithDiagnostics(
+                plan: plan, subtitles: captions, settings: settings.project.subtitleStyle,
+                reportProgress: { [weak queue] fraction in
+                    await MainActor.run {
+                        guard queue?.activeItemID == original.id, queue?.job.id == job.id,
+                              queue?.executionID == executionID, queue?.isRunning == true else { return }
+                        queue?.updateProgress(0.6 + 0.3 * fraction)
+                    }
+                }, forceActualRenderInTests: true
+            )
+            defer { try? FileManager.default.removeItem(at: rendered.0) }
+            try Task.checkCancellation()
+            item.movieProof = try await store.retainMovie(from: rendered.0, jobID: job.id, itemID: item.id)
+            try await checkpoint(item)
+            model.logAutomation("caption_queue_movie_rendered", fields: [
+                "item_id": .string(item.id.uuidString), "fps": .double(item.media.fps),
+                "duration": .double(item.media.duration), "encoder": .string(rendered.1.encodingBackend),
+                "sha256": .string(item.movieProof?.sha256 ?? "")
+            ])
+        }
+        item.phase = .saving
+        try await checkpoint(item)
+        queue?.updateProgress(0.92, force: true)
+        guard let srtProof = item.srtProof else { throw BatchCaptionQueueError.invalidSnapshot }
+        // Delivery is idempotent per output. A partial success is retained even
+        // when the other destination disappears or the app is interrupted.
+        try await store.deliverFile(from: srtURL, to: outputFolder.appendingPathComponent(names.srtFilename), proof: srtProof)
+        item.srtDelivered = true
+        try await checkpoint(item)
+        if !item.isNoSpeech {
+            guard let proof = item.movieProof else { throw BatchCaptionQueueError.invalidSnapshot }
+            switch item.source {
+            case .file:
+                try await store.deliverFile(from: movieURL, to: outputFolder.appendingPathComponent(names.movieFilename), proof: proof)
+            case .photos:
+                let receipt = try await store.photosReceipt(jobID: job.id, itemID: item.id) ?? item.photosAssetIdentifier
+                if item.photosDeliveryAttempted || receipt != nil {
+                    item.photosAssetIdentifier = try await BatchCaptionQueuePhotosDelivery.reconcile(
+                        identifier: receipt, filename: names.movieFilename, proof: proof
+                    )
+                }
+                if item.photosAssetIdentifier == nil {
+                    item.photosDeliveryAttempted = true
+                    try await checkpoint(item)
+                    let identifier = try await PhotoLibraryVideoSavePipeline.saveVideo(at: movieURL, originalFilename: names.movieFilename)
+                    // Receipt is journaled even when cancellation has revoked
+                    // the run callback. Recovery checks this before saving again.
+                    try await store.recordPhotosReceipt(identifier, jobID: job.id, itemID: item.id)
+                    item.photosAssetIdentifier = identifier
+                    guard try await BatchCaptionQueuePhotosDelivery.reconcile(identifier: identifier,
+                        filename: names.movieFilename, proof: proof) == identifier else {
+                        throw BatchCaptionQueueError.ambiguousDelivery
+                    }
+                }
+            }
+            item.movieDelivered = true
+            try await checkpoint(item)
+        }
+        try Task.checkCancellation()
+        item.phase = item.isNoSpeech ? .noSpeech : .completed
+        model.logAutomation("caption_queue_item_completed", fields: [
+            "job_id": .string(job.id.uuidString), "item_id": .string(item.id.uuidString),
+            "subtitle_count": .int(item.subtitleCount ?? 0), "srt_saved": .bool(item.srtDelivered),
+            "movie_saved": .bool(item.movieDelivered), "srt_name": .string(names.srtFilename),
+            "movie_name": .string(names.movieFilename), "photos_asset_id": .string(item.photosAssetIdentifier ?? "")
+        ])
+        return item
+    }
+
+    private func protectCurrentEditor() async throws {
+        editorModel.subtitleAutosaveTask?.cancel()
+        if let task = editorModel.subtitleAutosaveTask { await task.value }
+        editorModel.subtitleAutosaveTask = nil
+        guard editorModel.isVideoLoaded else { return }
+        guard await editorModel.saveCurrentProjectAsFCPXMLForSaveAction(reason: "caption_queue_transition") else {
+            throw BatchCaptionQueueError.stageFailed(editorModel.statusMessage)
+        }
+    }
+
+    private func openSource(_ item: BatchCaptionQueueItem, using model: ContentViewModel) async throws {
+        try Task.checkCancellation()
+        model.exitEditorSession()
+        switch item.source {
+        case .file(let reference):
+            let url = (try? reference.resolve()) ?? reference.url
+            try await Task.detached(priority: .userInitiated) {
+                var error: NSError?
+                NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &error) { _ in }
+                if let error { throw error }
+                guard FileManager.default.fileExists(atPath: url.path) else { throw BatchCaptionQueueError.missingSource }
+            }.value
+            try Task.checkCancellation()
+            model.loadVideoDirectlyIfAllowed(from: url, displayName: item.displayName, skipAV1Prompt: false,
+                allowsInteractivePrompts: false)
+        case .photos(let identifier):
+            let video = try await PhotoLibraryVideoPlaybackPipeline.load(localIdentifier: identifier)
+            try Task.checkCancellation()
+            model.openPhotoLibraryVideoDirectlyIfAllowed(video, skipAV1Prompt: false, allowsInteractivePrompts: false)
+        }
+        if let preparation = model.mediaOpenPreparationTask { await preparation.value }
+        try Task.checkCancellation()
+        if model.av1TranscodingPrompt != nil {
+            model.av1TranscodingPrompt = nil
+            throw BatchCaptionQueueError.stageFailed(BatchCaptionQueueStrings.unavailable)
+        }
+        try await awaitProjectMedia(using: model)
+        guard model.videoState.totalFrames > 0 else { throw BatchCaptionQueueError.stageFailed(model.statusMessage) }
+    }
+
+    func awaitProjectMedia(using requestedModel: ContentViewModel? = nil) async throws {
+        let model = requestedModel ?? editorModel
+        try Task.checkCancellation()
+        if let task = model.nlePhotoLibraryRuntimeReattachmentTask { await task.value }
+        if let task = model.directProjectOpenPlayerPreparationTask { await task.value }
+        // Metadata can create the composition task. Its player-ready handoff
+        // can then replace the waveform and reset VAD, so drain in owner order.
+        if let task = model.metadataLoadTask { await task.value }
+        if let task = model.nleMultisourceCompositionTask { await task.value }
+        if let task = model.deferredWaveformStartTask { await task.value }
+        if let task = model.waveformCachedPreviewTask { await task.value }
+        if let task = model.waveformLoadTask { await task.value }
+        try Task.checkCancellation()
+        // A decoded result precedes its main-actor presentation callback.
+        // Wait for that owner's actual terminal publication, not progress text.
+        if model.waveformLoadState.isLoading {
+            for await state in model.waveformPresentationStore.$state.values {
+                try Task.checkCancellation()
+                if !state.loadState.isLoading { break }
+            }
+        }
+        try Task.checkCancellation()
+        if case .cancelled = model.waveformLoadState { throw CancellationError() }
+    }
+
+    private func captionCount() -> Int {
+        model.subtitles.filter { !$0.isGap && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.count
+    }
+
+    private func requireForegroundOrBackgroundGPU() throws {
+        guard UIApplication.shared.applicationState != .active,
+              !ContinuedAnalysisTaskCoordinator.shared.allowsBackgroundGPU else { return }
+        queue?.pause(systemInitiated: true)
+        throw CancellationError()
+    }
+
+    private func outputDirectory(job: BatchCaptionQueueJob, item: BatchCaptionQueueItem) throws -> URL {
+        switch item.source {
+        case .file(let reference): return ((try? reference.resolve()) ?? reference.url).deletingLastPathComponent()
+        case .photos:
+            guard let folder = job.photosOutputFolder else { throw BatchCaptionQueueError.outputFolderRequired }
+            return try folder.resolve()
+        }
+    }
+
+    private func beginAccess(job: BatchCaptionQueueJob, item: BatchCaptionQueueItem) -> [URL] {
+        var references = job.folderAccesses
+        if let output = job.photosOutputFolder { references.append(output) }
+        if case .file(let reference) = item.source { references.append(reference) }
+        return references.compactMap { reference in
+            guard let url = try? reference.resolve(), url.startAccessingSecurityScopedResource() else { return nil }
+            return url
+        }
+    }
+
+    private func endAccess(_ urls: [URL]) { urls.forEach { $0.stopAccessingSecurityScopedResource() } }
+
+    private func sourceFingerprint(_ source: BatchCaptionQueueSource) throws -> String {
+        switch source {
+        case .file(let reference):
+            let url = (try? reference.resolve()) ?? reference.url
+            let values = try url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
+            return "\(source.identity):\(values.fileSize ?? -1):\(values.contentModificationDate?.timeIntervalSince1970 ?? 0)"
+        case .photos(let identifier):
+            guard let asset = PHAsset.fetchAssets(withLocalIdentifiers: [identifier], options: nil).firstObject else {
+                throw BatchCaptionQueueError.missingSource
+            }
+            return "\(source.identity):\(asset.modificationDate?.timeIntervalSince1970 ?? 0):\(asset.duration):\(asset.pixelWidth)x\(asset.pixelHeight)"
+        }
+    }
+}

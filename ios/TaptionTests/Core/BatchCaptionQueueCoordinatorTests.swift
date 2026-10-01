@@ -1,0 +1,734 @@
+import Foundation
+import Testing
+@testable import Taption
+
+@MainActor
+@Suite(.serialized)
+struct BatchCaptionQueueCoordinatorTests {
+    @Test func addingAfterAllCompletedCardsAreRemovedStartsAFreshBatchAndPreservesOldOutputs() async throws {
+        let fixture = try await Fixture.make(itemCount: 1, firstItemCompleted: true)
+        var previous = fixture.coordinator.job
+        previous.phase = .completed
+        let oldID = previous.items[0].id
+        let proof = try await fixture.store.writeSRT("preserved result", jobID: previous.id, itemID: oldID)
+        previous.items[0].srtProof = proof
+        try await fixture.store.save(previous)
+        let c = try await Fixture.restore(store: fixture.store)
+        c.removeCompleted()
+        #expect(c.job.items.isEmpty)
+        #expect(c.overallProgress == 1)
+        await c.offerImportedItems([.init(source: .photos("new-batch"), displayName: "New.mov")], jobID: previous.id)
+        #expect(c.job.id != previous.id)
+        #expect(c.job.phase == .draft)
+        #expect(c.job.settings == nil)
+        #expect(c.overallProgress == 0)
+        #expect(c.job.successfulCount == 0)
+        #expect(c.job.photosOutputFolder == previous.photosOutputFolder)
+        let oldSnapshot = fixture.root.appendingPathComponent("store/\(previous.id.uuidString)/queue.json")
+        let preserved = try JSONDecoder().decode(BatchCaptionQueueJob.self, from: Data(contentsOf: oldSnapshot))
+        #expect(preserved.archivedItems?.first?.srtProof == proof)
+        let srt = try await fixture.store.srtURL(jobID: previous.id, itemID: oldID)
+        #expect(try BatchCaptionQueueStore.proof(at: srt) == proof)
+        c.runner = { _, item, _ in item }
+        c.start(settings: Self.settings(autoCaptionEnabled: false))
+        #expect(!c.isRunning)
+        #expect(c.message == BatchCaptionQueueStrings.requiresAutoCaption)
+        _ = try await Self.waitForSavedItems(c)
+        c.runner = nil
+        await fixture.cleanup()
+    }
+
+    @Test(arguments: [false, true])
+    func completedCleanupDuringSuspendedRunnerKeepsIDsProgressAndResults(fails: Bool) async throws {
+        let fixture = try await Fixture.make(itemCount: 3, firstItemCompleted: true)
+        let c = fixture.coordinator
+        let ids = c.job.items.map(\.id)
+        let original = c.job.items[0]
+        let barrier = MainActorBarrier()
+        var entered = false
+        c.runner = { _, item, _ in
+            if item.id == ids[1] {
+                entered = true
+                await barrier.wait()
+                if fails { throw QueueRunnerError.expectedFailure }
+            }
+            var result = item
+            result.phase = .completed
+            return result
+        }
+        c.start()
+        try await Self.waitUntil { entered }
+        c.updateProgress(0.5, force: true)
+        let progress = c.overallProgress
+        let eta = c.estimatedRemainingSeconds
+        #expect(c.canRemoveCompleted)
+        c.removeCompleted()
+        #expect(c.isRunning)
+        #expect(c.job.items.map(\.id) == [ids[1], ids[2]])
+        #expect(c.job.archivedItems == [original])
+        #expect(c.overallProgress == progress)
+        #expect(c.successfulCount == 1)
+        c.updateProgress(0.5, force: true)
+        #expect(c.estimatedRemainingSeconds == eta)
+        c.remove(ids[1])
+        #expect(c.job.items.count == 2)
+        barrier.release()
+        try await Self.waitUntil { c.job.phase == .completed && !c.isStopping }
+        #expect(c.job.items.map(\.id) == [ids[1], ids[2]])
+        #expect(c.job.items[0].phase == (fails ? .failed : .completed))
+        #expect(c.job.items[1].phase == .completed)
+        #expect(c.overallProgress == 1)
+        let restored = try #require(try await fixture.store.restore())
+        #expect(restored.archivedItems == [original])
+        #expect(restored.allItems.count == 3)
+        await fixture.cleanup()
+    }
+
+    @Test func activeSuccessfulCheckpointCannotBeRemovedBeforeRunnerReturns() async throws {
+        let fixture = try await Fixture.make(itemCount: 1)
+        let c = fixture.coordinator
+        let barrier = MainActorBarrier()
+        var published = false
+        c.runner = { _, item, checkpoint in
+            var result = item
+            result.phase = .completed
+            try await checkpoint(result)
+            published = true
+            await barrier.wait()
+            return result
+        }
+        c.start()
+        try await Self.waitUntil { published }
+        #expect(!c.canRemoveCompleted)
+        c.removeCompleted()
+        c.remove(c.job.items[0].id)
+        #expect(c.job.items.count == 1)
+        barrier.release()
+        try await Self.waitUntil { !c.isStopping && c.job.phase == .completed }
+        #expect(c.canRemoveCompleted)
+        await fixture.cleanup()
+    }
+
+    @Test func archivedCompletedCardKeepsForegroundEditableAndAllowsNewImport() async throws {
+        let fixture = try await Fixture.make(itemCount: 2, firstItemCompleted: true)
+        var job = fixture.coordinator.job
+        job.items[0].hasProjectSnapshot = true
+        job.items[0].outputNames = .init(srtFilename: "Clip.srt", movieFilename: "Clip_자막.mov")
+        try await fixture.store.save(job)
+        let c = try await Fixture.restore(store: fixture.store)
+        let item = c.job.items[0]
+        c.didOpenForegroundItem(item, jobID: c.job.id)
+        c.remove(item.id)
+        #expect(c.foregroundItemID == item.id)
+        #expect(!c.isForegroundDocumentLocked)
+        c.didOpenForegroundItem(item, jobID: c.job.id)
+        #expect(c.foregroundItemID == item.id)
+        await c.offerImportedItems([item], jobID: c.job.id)
+        #expect(c.pendingDuplicateAddition == nil)
+        #expect(c.job.items.last?.id != item.id)
+        #expect(c.job.allItems.contains { $0.id == item.id && $0.outputNames == item.outputNames })
+        _ = try await Self.waitForSavedItems(c)
+        c.runner = nil
+        await fixture.cleanup()
+    }
+
+    @Test func restoringAndChangingLaunchSettingsAloneNeverRunsTheRunner() async throws {
+        let fixture = try await Fixture.make(itemCount: 1, includeSettings: false)
+        let coordinator = fixture.coordinator
+        var calls = 0
+        coordinator.runner = { _, item, _ in
+            calls += 1
+            return item
+        }
+
+        #expect(coordinator.job.items.count == 1)
+        #expect(calls == 0)
+        coordinator.start(settings: Self.settings(autoCaptionEnabled: false))
+        #expect(calls == 0)
+        #expect(coordinator.job.phase == .draft)
+        #expect(coordinator.message == BatchCaptionQueueStrings.requiresAutoCaption)
+        await fixture.cleanup()
+    }
+
+    @Test func runsItemsSequentiallyWithOneFrozenSettingsSnapshot() async throws {
+        let fixture = try await Fixture.make(itemCount: 2)
+        let coordinator = fixture.coordinator
+        let originalSettings = try #require(coordinator.job.settings)
+        let barrier = MainActorBarrier()
+        var entered: [UUID] = []
+        var maxConcurrent = 0
+        var active = 0
+        coordinator.runner = { job, item, _ in
+            active += 1
+            maxConcurrent = max(maxConcurrent, active)
+            entered.append(item.id)
+            #expect(job.settings == originalSettings)
+            if entered.count == 1 {
+                coordinator.start(settings: Self.settings(autoCaptionEnabled: false))
+                await barrier.wait()
+            }
+            active -= 1
+            var completed = item
+            completed.phase = .completed
+            return completed
+        }
+
+        coordinator.start()
+        try await Self.waitUntil { entered.count == 1 }
+        #expect(entered.count == 1)
+        barrier.release()
+        try await Self.waitUntil { coordinator.job.phase == .completed && !coordinator.isStopping }
+
+        #expect(entered == coordinator.job.items.map(\.id))
+        #expect(maxConcurrent == 1)
+        #expect(coordinator.job.settings == originalSettings)
+        await fixture.cleanup()
+    }
+
+    @Test func itemFailureDoesNotPreventTheNextItemFromCompleting() async throws {
+        let fixture = try await Fixture.make(itemCount: 2)
+        let coordinator = fixture.coordinator
+        var attempted: [UUID] = []
+        coordinator.runner = { _, item, _ in
+            attempted.append(item.id)
+            if attempted.count == 1 { throw QueueRunnerError.expectedFailure }
+            var completed = item
+            completed.phase = .completed
+            return completed
+        }
+
+        coordinator.start()
+        try await Self.waitUntil { coordinator.job.phase == .completed && !coordinator.isStopping }
+        #expect(attempted == coordinator.job.items.map(\.id))
+        #expect(coordinator.job.items[0].phase == .failed)
+        #expect(coordinator.job.items[1].phase == .completed)
+        #expect(coordinator.failedCount == 1)
+        #expect(coordinator.successfulCount == 1)
+        await fixture.cleanup()
+    }
+
+    @Test func pauseRejectsStaleCheckpointAndResumeUsesANewGeneration() async throws {
+        let fixture = try await Fixture.make(itemCount: 1)
+        let coordinator = fixture.coordinator
+        let barrier = MainActorBarrier()
+        var capturedCheckpoint: BatchCaptionQueueCoordinator.Checkpoint?
+        var generations: [UUID] = []
+        coordinator.runner = { _, item, checkpoint in
+            generations.append(try #require(coordinator.executionID))
+            capturedCheckpoint = checkpoint
+            await barrier.wait()
+            var completed = item
+            completed.phase = .completed
+            return completed
+        }
+
+        coordinator.start()
+        try await Self.waitUntil { capturedCheckpoint != nil }
+        let oldGeneration = try #require(coordinator.executionID)
+        coordinator.pause()
+        #expect(coordinator.executionID == nil)
+        do {
+            try await capturedCheckpoint?(fixture.coordinator.job.items[0])
+            Issue.record("A checkpoint from a revoked generation should be rejected.")
+        } catch {
+            #expect(error is CancellationError)
+        }
+        barrier.release()
+        try await Self.waitUntil { !coordinator.isStopping && coordinator.job.phase == .paused }
+
+        let resumeBarrier = MainActorBarrier()
+        var resumedInputPhase: BatchCaptionQueueItemPhase?
+        coordinator.runner = { _, item, _ in
+            generations.append(try #require(coordinator.executionID))
+            resumedInputPhase = item.phase
+            await resumeBarrier.wait()
+            var completed = item
+            completed.phase = .completed
+            return completed
+        }
+        coordinator.start()
+        try await Self.waitUntil { generations.count == 2 }
+        let newGeneration = try #require(coordinator.executionID)
+        #expect(newGeneration != oldGeneration)
+        #expect(resumedInputPhase == .paused)
+        resumeBarrier.release()
+        try await Self.waitUntil { coordinator.job.phase == .completed && !coordinator.isStopping }
+        await fixture.cleanup()
+    }
+
+    @Test func stopRetainsCompletedItemsAndManualResumeProcessesOnlyRemainingItems() async throws {
+        let fixture = try await Fixture.make(itemCount: 2)
+        let coordinator = fixture.coordinator
+        let barrier = MainActorBarrier()
+        var calls: [UUID] = []
+        coordinator.runner = { _, item, _ in
+            calls.append(item.id)
+            if calls.count == 2 { await barrier.wait() }
+            var completed = item
+            completed.phase = .completed
+            return completed
+        }
+
+        coordinator.start()
+        try await Self.waitUntil { calls.count == 2 }
+        coordinator.stop()
+        barrier.release()
+        try await Self.waitUntil { coordinator.job.phase == .stopped && !coordinator.isStopping }
+        #expect(coordinator.job.items.map(\.phase) == [.completed, .paused])
+
+        let resumeBarrier = MainActorBarrier()
+        coordinator.runner = { _, item, _ in
+            calls.append(item.id)
+            await resumeBarrier.wait()
+            var completed = item
+            completed.phase = .completed
+            return completed
+        }
+        coordinator.start()
+        try await Self.waitUntil { calls.count == 3 }
+        #expect(calls == [coordinator.job.items[0].id, coordinator.job.items[1].id,
+                          coordinator.job.items[1].id])
+        resumeBarrier.release()
+        try await Self.waitUntil { coordinator.job.phase == .completed && !coordinator.isStopping }
+        #expect(coordinator.successfulCount == 2)
+        await fixture.cleanup()
+    }
+
+    @Test func retryFailedRunsOnlyFailedItems() async throws {
+        let fixture = try await Fixture.make(itemCount: 3)
+        var job = fixture.coordinator.job
+        job.items[0].phase = .completed
+        job.items[1].phase = .failed
+        job.items[1].error = "prior failure"
+        job.items[2].phase = .ready
+        try await fixture.store.save(job)
+        let coordinator = try await Fixture.restore(store: fixture.store)
+        var calls: [UUID] = []
+        coordinator.runner = { _, item, _ in
+            calls.append(item.id)
+            var completed = item
+            completed.phase = .completed
+            return completed
+        }
+
+        coordinator.start(retryFailed: true)
+        try await Self.waitUntil { coordinator.job.phase == .stopped && !coordinator.isStopping }
+        #expect(calls == [job.items[1].id])
+        #expect(coordinator.job.items.map(\.phase) == [.completed, .completed, .ready])
+        coordinator.runner = nil
+        await fixture.cleanup()
+    }
+
+    @Test func checkpointPreservesStageNamesSRTAndReceiptAcrossPauseAndRetry() async throws {
+        let fixture = try await Fixture.make(itemCount: 1)
+        let coordinator = fixture.coordinator
+        let itemID = try #require(coordinator.job.items.first?.id)
+        try await fixture.store.recordPhotosReceipt("receipt-123", jobID: coordinator.job.id, itemID: itemID)
+        let names = BatchCaptionQueueOutputNames(srtFilename: "Interview.srt", movieFilename: "Interview_자막.mov")
+        let partialSRTProof = BatchCaptionQueueFileProof(byteCount: 42, sha256: "partial-srt-proof")
+        let barrier = MainActorBarrier()
+        var checkpointStored = false
+        coordinator.runner = { _, original, checkpoint in
+            var midstage = original
+            midstage.phase = .exporting
+            midstage.completedStages = [.vad, .autoCaption]
+            midstage.outputNames = names
+            midstage.srtProof = partialSRTProof
+            midstage.srtDelivered = true
+            midstage.photosDeliveryAttempted = true
+            try await checkpoint(midstage)
+            checkpointStored = true
+            await barrier.wait()
+            return midstage
+        }
+
+        coordinator.start()
+        try await Self.waitUntil { checkpointStored }
+        coordinator.pause()
+        barrier.release()
+        try await Self.waitUntil { !coordinator.isStopping && coordinator.job.phase == .paused }
+
+        let restored = try #require(try await fixture.store.restore())
+        let savedItem = try #require(restored.items.first)
+        #expect(savedItem.phase == .paused)
+        #expect(savedItem.completedStages == [.vad, .autoCaption])
+        #expect(savedItem.outputNames == names)
+        #expect(savedItem.srtProof == partialSRTProof)
+        #expect(savedItem.srtDelivered)
+        #expect(savedItem.photosDeliveryAttempted)
+        #expect(try await fixture.store.photosReceipt(jobID: restored.id, itemID: itemID) == "receipt-123")
+
+        let retry = try await Fixture.restore(store: fixture.store)
+        let retryBarrier = MainActorBarrier()
+        var retrySawCheckpoint = false
+        retry.runner = { _, item, _ in
+            retrySawCheckpoint = item.completedStages == [.vad, .autoCaption]
+                && item.outputNames == names && item.srtProof == partialSRTProof && item.srtDelivered
+            let receipt = try await retry.store.photosReceipt(jobID: retry.job.id, itemID: itemID)
+            #expect(receipt == "receipt-123")
+            await retryBarrier.wait()
+            var completed = item
+            completed.phase = .completed
+            return completed
+        }
+        retry.start()
+        try await Self.waitUntil { retrySawCheckpoint }
+        retryBarrier.release()
+        try await Self.waitUntil { retry.job.phase == .completed && !retry.isStopping }
+        #expect(retrySawCheckpoint)
+        retry.runner = nil
+        await fixture.cleanup()
+    }
+
+    @Test func ETAUsesFinishedSamplesAndRemainsUnknownForZeroDuration() async throws {
+        let fixture = try await Fixture.make(itemCount: 2, firstItemCompleted: true)
+        let coordinator = fixture.coordinator
+        var sampledEstimate: Double?
+        coordinator.runner = { _, item, _ in
+            coordinator.updateProgress(0.25, force: true)
+            sampledEstimate = coordinator.estimatedRemainingSeconds
+            var completed = item
+            completed.phase = .completed
+            return completed
+        }
+        coordinator.start()
+        try await Self.waitUntil { coordinator.job.phase == .completed && !coordinator.isStopping }
+        #expect(sampledEstimate == 7.5)
+        #expect(coordinator.estimatedRemainingSeconds == 0)
+        await fixture.cleanup()
+
+        let zeroDurationFixture = try await Fixture.make(itemCount: 1, zeroDuration: true)
+        let zeroDurationCoordinator = zeroDurationFixture.coordinator
+        var zeroDurationEstimate: Double = .infinity
+        zeroDurationCoordinator.runner = { _, item, _ in
+            zeroDurationCoordinator.updateProgress(0.25, force: true)
+            zeroDurationEstimate = zeroDurationCoordinator.estimatedRemainingSeconds ?? .nan
+            var completed = item
+            completed.phase = .completed
+            return completed
+        }
+        zeroDurationCoordinator.start()
+        try await Self.waitUntil { zeroDurationCoordinator.job.phase == .completed && !zeroDurationCoordinator.isStopping }
+        #expect(zeroDurationEstimate.isNaN)
+        await zeroDurationFixture.cleanup()
+    }
+
+    @Test func cardsCanMoveAndBeRemovedWithoutChangingRemainingItems() async throws {
+        let fixture = try await Fixture.make(itemCount: 3)
+        let c = fixture.coordinator
+        let original = c.job.items
+        c.move(original[2].id, by: -2)
+        #expect(c.job.items == [original[2], original[0], original[1]])
+        c.move(original[2].id, by: -1)
+        #expect(c.job.items.first == original[2])
+        c.remove(original[0].id)
+        #expect(c.job.items == [original[2], original[1]])
+        let saved = try await Self.waitForSavedItems(c)
+        #expect(saved.items == [original[2], original[1]])
+        await fixture.cleanup()
+    }
+
+    @Test func uniqueImportsAreAddedInSelectionOrderWithoutPromptOrExecution() async throws {
+        let fixture = try await Fixture.make(itemCount: 1)
+        let c = fixture.coordinator
+        let original = c.job.items[0]
+        let first = BatchCaptionQueueItem(source: .photos("new-a"), displayName: "A.mov")
+        let second = BatchCaptionQueueItem(source: .photos("new-b"), displayName: "B.mov")
+        await c.offerImportedItems([first, second, first], jobID: c.job.id)
+        #expect(c.pendingDuplicateAddition == nil)
+        #expect(c.job.items.map(\.displayName) == [original.displayName, "A.mov", "B.mov"])
+        #expect(c.job.items.first == original)
+        #expect(!c.isRunning)
+        #expect(Set(c.job.items.map(\.id)).count == 3)
+        await fixture.cleanup()
+    }
+
+    @Test func cancellingDuplicateImportLeavesTheWholeBatchUnchanged() async throws {
+        let fixture = try await Fixture.make(itemCount: 1)
+        let c = fixture.coordinator
+        let original = c.job
+        await c.offerImportedItems([original.items[0],
+            .init(source: .photos("new"), displayName: "New.mov")], jobID: c.job.id)
+        #expect(c.job == original)
+        #expect(c.isDuplicateConfirmationPresented)
+        #expect(c.pendingDuplicateAddition?.duplicateNames == [original.items[0].displayName])
+        c.cancelDuplicateAddition()
+        #expect(c.job == original)
+        #expect(c.pendingDuplicateAddition == nil)
+        #expect(!c.isDuplicateConfirmationPresented)
+        #expect(try await fixture.store.restore() == original)
+        await fixture.cleanup()
+    }
+
+    @Test func excludingDuplicatesAddsOnlyNewItemsAndKeepsCompletedResults() async throws {
+        let fixture = try await Fixture.make(itemCount: 1, firstItemCompleted: true)
+        let c = fixture.coordinator
+        let original = c.job.items[0]
+        await c.offerImportedItems([original, .init(source: .photos("new"), displayName: "New.mov")], jobID: c.job.id)
+        let request = try #require(c.pendingDuplicateAddition)
+        c.resolveDuplicateAddition(request.id, includeDuplicates: false)
+        #expect(c.job.items.count == 2)
+        #expect(c.job.items[0] == original)
+        #expect(c.job.items[1].displayName == "New.mov")
+        #expect(c.pendingDuplicateAddition == nil)
+        let saved = try await Self.waitForSavedItems(c)
+        #expect(saved.items == c.job.items)
+        await fixture.cleanup()
+    }
+
+    @Test func approvedDuplicatesReceiveIndependentCleanItemState() async throws {
+        let fixture = try await Fixture.make(itemCount: 1, firstItemCompleted: true)
+        let c = fixture.coordinator
+        let original = c.job.items[0]
+        await c.offerImportedItems([original], jobID: c.job.id)
+        let request = try #require(c.pendingDuplicateAddition)
+        c.resolveDuplicateAddition(request.id, includeDuplicates: true)
+        #expect(c.job.items.count == 2)
+        let duplicate = c.job.items[1]
+        #expect(c.job.items[0] == original)
+        #expect(duplicate.id != original.id)
+        #expect(duplicate.source == original.source)
+        #expect(duplicate.phase == .ready)
+        #expect(duplicate.completedStages.isEmpty)
+        #expect(duplicate.outputNames == nil)
+        #expect(duplicate.processingSeconds == 0)
+        #expect(!duplicate.srtDelivered && !duplicate.movieDelivered)
+        _ = try await Self.waitForSavedItems(c)
+        c.resolveDuplicateAddition(request.id, includeDuplicates: true)
+        #expect(c.job.items.count == 2)
+        await fixture.cleanup()
+    }
+
+    @Test func completedAndStoppedQueuesAllowEditingWithPreservedOutputs() async throws {
+        let fixture = try await Fixture.make(itemCount: 2)
+        for phase in [BatchCaptionQueuePhase.completed, .stopped] {
+            var job = fixture.coordinator.job
+            job.phase = phase
+            job.items[0].phase = .completed
+            job.items[0].outputNames = .init(srtFilename: "Clip.srt", movieFilename: "Clip_자막.mov")
+            try await fixture.store.save(job)
+            let c = try await Fixture.restore(store: fixture.store)
+            #expect(c.canEditQueue)
+            c.move(job.items[0].id, by: 1)
+            c.remove(job.items[1].id)
+            #expect(c.job.items == [job.items[0]])
+            await c.offerImportedItems([.init(source: .photos("new"), displayName: "New.mov")], jobID: job.id)
+            #expect(c.job.items[0] == job.items[0])
+            #expect(c.job.items.count == 2)
+            #expect(c.job.phase == .stopped)
+            _ = try await Self.waitForSavedItems(c)
+        }
+        await fixture.cleanup()
+    }
+
+    @Test func runningAndPausedQueuesRejectCardEditsAndImports() async throws {
+        let fixture = try await Fixture.make(itemCount: 2)
+        let c = fixture.coordinator
+        let barrier = MainActorBarrier()
+        var entered = false
+        c.runner = { _, item, _ in entered = true; await barrier.wait(); return item }
+        c.start()
+        try await Self.waitUntil { entered }
+        let ids = c.job.items.map(\.id)
+        for _ in 0..<2 {
+            #expect(!c.canEditQueue)
+            c.move(ids[0], by: 1)
+            c.remove(ids[0])
+            await c.offerImportedItems([.init(source: .photos("new"), displayName: "New.mov")], jobID: c.job.id)
+            #expect(c.job.items.map(\.id) == ids)
+            #expect(c.pendingDuplicateAddition == nil)
+            c.pause()
+        }
+        barrier.release()
+        try await Self.waitUntil { !c.isStopping }
+        await fixture.cleanup()
+    }
+
+    @Test func clearedQueueRejectsOldImportsAndDuplicateConfirmation() async throws {
+        let fixture = try await Fixture.make(itemCount: 1)
+        let c = fixture.coordinator
+        let old = c.job
+        await c.offerImportedItems(old.items, jobID: old.id)
+        let request = try #require(c.pendingDuplicateAddition)
+        c.clear()
+        let newID = c.job.id
+        await c.offerImportedItems(old.items, jobID: old.id)
+        c.resolveDuplicateAddition(request.id, includeDuplicates: true)
+        #expect(c.job.id == newID)
+        #expect(c.job.items.isEmpty)
+        #expect(c.pendingDuplicateAddition == nil)
+        _ = try await Self.waitForSavedItems(c)
+        await fixture.cleanup()
+    }
+
+    @Test func sameFilenameWithDifferentSourcesIsNotADuplicate() async throws {
+        let fixture = try await Fixture.make(itemCount: 1)
+        let c = fixture.coordinator
+        let sameName = BatchCaptionQueueItem(source: .photos("different-source"), displayName: c.job.items[0].displayName)
+        await c.offerImportedItems([sameName], jobID: c.job.id)
+        #expect(c.job.items.count == 2)
+        #expect(c.pendingDuplicateAddition == nil)
+        await fixture.cleanup()
+    }
+
+    @Test func duplicateConfirmationBlocksStartingUntilTheUserDecides() async throws {
+        let fixture = try await Fixture.make(itemCount: 1)
+        let c = fixture.coordinator
+        var calls = 0
+        c.runner = { _, item, _ in calls += 1; return item }
+        await c.offerImportedItems(c.job.items, jobID: c.job.id)
+        c.start()
+        #expect(!c.isRunning)
+        #expect(calls == 0)
+        #expect(c.job.phase == .draft)
+        c.cancelDuplicateAddition()
+        await fixture.cleanup()
+    }
+
+    @Test func filePathAliasesPromptForTheExistingSource() async throws {
+        let fixture = try await Fixture.make(itemCount: 1)
+        let c = fixture.coordinator
+        c.clear()
+        let url = fixture.folderURL.appendingPathComponent("Source.mp4")
+        await c.offerImportedItems([.init(source: .file(.init(url: url)), displayName: "Source.mp4")], jobID: c.job.id)
+        let alias = fixture.folderURL.appendingPathComponent("child/../Source.mp4")
+        await c.offerImportedItems([.init(source: .file(.init(url: alias)), displayName: "Source.mp4")], jobID: c.job.id)
+        #expect(c.job.items.count == 1)
+        #expect(c.pendingDuplicateAddition?.duplicateNames == ["Source.mp4"])
+        c.cancelDuplicateAddition()
+        await fixture.cleanup()
+    }
+
+    private static func waitForSavedItems(_ c: BatchCaptionQueueCoordinator) async throws -> BatchCaptionQueueJob {
+        let expected = c.job.items
+        for _ in 0..<2_000 {
+            if let saved = try await c.store.restore(), saved.id == c.job.id, saved.items == expected { return saved }
+            try await Task.sleep(for: .milliseconds(1))
+        }
+        throw QueueRunnerError.waitTimedOut
+    }
+
+    private static func settings(autoCaptionEnabled: Bool) -> BatchCaptionQueueSettings {
+        let defaults = TaptionProjectUserSettingsAsset.default
+        var editor = EditorInterfaceSettings.factoryDefault
+        editor.autoCaptionEnabled = autoCaptionEnabled
+        let project = TaptionProjectUserSettingsAsset(
+            subtitleStyle: defaults.subtitleStyle,
+            editorInterfaceSettings: editor,
+            videoCanvasDisplaySettings: defaults.videoCanvasDisplaySettings,
+            clipAnalysisPrecisionStep: defaults.clipAnalysisPrecisionStep,
+            autoCutBoundaryDuringVADEnabled: defaults.autoCutBoundaryDuringVADEnabled,
+            subtitleAutoSnapToCutEnabled: defaults.subtitleAutoSnapToCutEnabled,
+            autoCaptionAlignsCutsAndGapsOnStart: defaults.autoCaptionAlignsCutsAndGapsOnStart,
+            trackpadDetailSearchRate: defaults.trackpadDetailSearchRate,
+            speakerDiarizationEngineID: defaults.speakerDiarizationEngineID
+        )
+        return BatchCaptionQueueSettings(
+            project: project,
+            audioPipeline: AudioEnhancementPipelineSettings(),
+            applyAudioFilter: false,
+            translation: .initial
+        )
+    }
+
+    private static func waitUntil(
+        attempts: Int = 2_000,
+        condition: @MainActor () -> Bool
+    ) async throws {
+        for _ in 0..<attempts {
+            if condition() { return }
+            await Task.yield()
+            try await Task.sleep(for: .milliseconds(1))
+        }
+        Issue.record("Timed out waiting for coordinator state transition.")
+        throw QueueRunnerError.waitTimedOut
+    }
+
+    @MainActor
+    private final class Fixture {
+        let root: URL
+        let folderURL: URL
+        let store: BatchCaptionQueueStore
+        let coordinator: BatchCaptionQueueCoordinator
+
+        private init(root: URL, folderURL: URL, store: BatchCaptionQueueStore,
+                     coordinator: BatchCaptionQueueCoordinator) {
+            self.root = root
+            self.folderURL = folderURL
+            self.store = store
+            self.coordinator = coordinator
+        }
+
+        static func make(itemCount: Int, includeSettings: Bool = true,
+                         firstItemCompleted: Bool = false, zeroDuration: Bool = false) async throws -> Fixture {
+            let root = FileManager.default.temporaryDirectory
+                .appendingPathComponent("batch-caption-coordinator-\(UUID().uuidString)", isDirectory: true)
+            let folder = root.appendingPathComponent("photos-output", isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let store = BatchCaptionQueueStore(rootURL: root.appendingPathComponent("store", isDirectory: true))
+            var job = BatchCaptionQueueJob()
+            if includeSettings { job.settings = BatchCaptionQueueCoordinatorTests.settings(autoCaptionEnabled: true) }
+            job.photosOutputFolder = BatchCaptionQueueAccessReference(url: folder)
+            job.items = (0..<itemCount).map { index in
+                BatchCaptionQueueItem(source: .photos("mock-photo-\(index)"), displayName: "Clip-\(index).mov",
+                    media: BatchCaptionQueueMediaInfo(duration: index == 0 && firstItemCompleted ? 10 :
+                        (zeroDuration ? 0 : 5), fps: 30, width: 1920, height: 1080))
+            }
+            if firstItemCompleted, !job.items.isEmpty {
+                job.items[0].phase = .completed
+                job.items[0].processingSeconds = 20
+            }
+            try await store.save(job)
+            let coordinator = try await restore(store: store)
+            return Fixture(root: root, folderURL: folder, store: store, coordinator: coordinator)
+        }
+
+        static func restore(store: BatchCaptionQueueStore) async throws -> BatchCaptionQueueCoordinator {
+            let coordinator = BatchCaptionQueueCoordinator(store: store, usesContinuationLease: false)
+            await coordinator.restoreIfNeeded()
+            guard coordinator.hasItems else { throw QueueRunnerError.restoreFailed }
+            return coordinator
+        }
+
+        func cleanup() async {
+            coordinator.runner = nil
+            guard await Self.waitForCoordinator(coordinator) else {
+                Issue.record("Coordinator did not stop before its temporary fixture was removed.")
+                return
+            }
+            try? FileManager.default.removeItem(at: root)
+        }
+
+        private static func waitForCoordinator(_ coordinator: BatchCaptionQueueCoordinator) async -> Bool {
+            for _ in 0..<2_000 {
+                if !coordinator.isStopping && !coordinator.isRunning { return true }
+                await Task.yield()
+                try? await Task.sleep(for: .milliseconds(1))
+            }
+            return false
+        }
+    }
+
+    @MainActor
+    private final class MainActorBarrier {
+        private var continuation: CheckedContinuation<Void, Never>?
+        private var isReleased = false
+
+        func wait() async {
+            guard !isReleased else { return }
+            await withCheckedContinuation { continuation in
+                self.continuation = continuation
+            }
+        }
+
+        func release() {
+            isReleased = true
+            continuation?.resume()
+            continuation = nil
+        }
+    }
+
+    private enum QueueRunnerError: Error {
+        case expectedFailure, waitTimedOut, restoreFailed
+    }
+}

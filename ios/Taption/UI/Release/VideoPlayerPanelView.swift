@@ -1388,6 +1388,7 @@ struct VideoPlayerPanelView: View {
     @State private var centerOverlaySequence = 0
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.batchCaptionQueueDocumentLocked) private var isDocumentEditingBlocked
     @State private var volume: Float = 1.0
     @State private var isVolumeInteracting = false
     @State private var volumeObservationID: UUID?
@@ -1499,7 +1500,8 @@ struct VideoPlayerPanelView: View {
                 let videoPlayerRenderSettings = Self.videoPlayerRenderSettings(
                     for: realPlayerCanvasSettings
                 )
-                let canAdjustVideoCanvas = isCanvasAdjustModeActive || committedCanAdjustVideoCanvas
+                let canAdjustVideoCanvas = !isDocumentEditingBlocked
+                    && (isCanvasAdjustModeActive || committedCanAdjustVideoCanvas)
                 let isSubtitleTimingPreviewFillerFrame =
                     subtitleTimingPreviewFillerState?.clips.contains { filler in
                         videoState.currentFrame >= filler.startFrame
@@ -1608,7 +1610,8 @@ struct VideoPlayerPanelView: View {
                             )
                         }
 
-                        if isCanvasAdjustModeActive && !isCanvasStillFrameCapturePending {
+                        if !isDocumentEditingBlocked,
+                           isCanvasAdjustModeActive && !isCanvasStillFrameCapturePending {
                             VideoCanvasAdjustmentGestureLayer(
                                 settings: videoCanvasDisplaySettings,
                                 sourceSize: videoState.resolution,
@@ -1630,7 +1633,8 @@ struct VideoPlayerPanelView: View {
                                 },
                                 onCancel: { entrySettings in
                                     cancelCanvasAdjustment(
-                                        to: entrySettings,
+                                        to: isDocumentEditingBlocked
+                                            ? videoCanvasDisplaySettings : entrySettings,
                                         sourceSize: videoState.resolution,
                                         containerRect: localVideoContainerRect
                                     )
@@ -1645,8 +1649,8 @@ struct VideoPlayerPanelView: View {
                             inputEnabled: inputEnabled && !isFullscreenPlaybackPresented,
                             enablement: VideoSurfaceDragOwnershipPolicy.enablement(
                                 isVideoLoaded: isVideoLoaded,
-                                isCanvasControlsPresented: isCanvasControlsPresented,
-                                isCanvasAdjustModeActive: isCanvasAdjustModeActive
+                                isCanvasControlsPresented: isCanvasControlsPresented && !isDocumentEditingBlocked,
+                                isCanvasAdjustModeActive: isCanvasAdjustModeActive && !isDocumentEditingBlocked
                             ),
                             trailingExclusionWidth: dismissExclusionWidth,
                             bottomCornerExclusionSize:
@@ -1997,11 +2001,26 @@ struct VideoPlayerPanelView: View {
                     }
                 }
                 .onChange(of: canAdjustVideoCanvas) { _, enabled in
+                    guard !isDocumentEditingBlocked else { return }
                     if !enabled {
                         isCanvasAdjustModeActive = false
                         canvasAdjustmentFallbackPreview = nil
                         discardCanvasAdjustmentStillFrame()
                     }
+                }
+                .onChange(of: isDocumentEditingBlocked, initial: true) { _, locked in
+                    guard locked else { return }
+                    if isCanvasAdjustModeActive || canvasAdjustmentFallbackPreview != nil
+                        || isCanvasStillFrameVisible || isCanvasStillFrameCapturePending {
+                        cancelCanvasAdjustment(
+                            to: videoCanvasDisplaySettings,
+                            sourceSize: videoState.resolution,
+                            containerRect: localVideoContainerRect
+                        )
+                    }
+                    setCanvasControlsPresented(false)
+                    isCanvasAdjustModeActive = false
+                    discardCanvasAdjustmentStillFrame()
                 }
                 .onDisappear {
                     setCanvasControlsPresented(false)
@@ -2134,6 +2153,7 @@ struct VideoPlayerPanelView: View {
             onCommit: onCommitCanvasAdjustment,
             onApplyAll: onApplyVideoCanvasDisplaySettingsToAllClips,
             onRequestCanvasAdjustMode: {
+                guard !isDocumentEditingBlocked else { return }
                 if !isCanvasAdjustModeActive {
                     toggleCanvasAdjustMode()
                 }
@@ -2144,6 +2164,7 @@ struct VideoPlayerPanelView: View {
             sourceSize: videoState.resolution,
             isPresented: canvasControlsPresentedBinding
         )
+        .disabled(isDocumentEditingBlocked)
     }
 
     private var showsTopRightCloseAction: Bool {
@@ -2383,6 +2404,7 @@ struct VideoPlayerPanelView: View {
         Binding(
             get: { isCanvasControlsPresented },
             set: { nextValue in
+                guard !nextValue || !isDocumentEditingBlocked else { return }
                 if nextValue && !isCanvasControlsPresented {
                     onPrepareNonTextPopupPresentation("video_canvas_settings")
                     isCanvasAdjustModeActive = false
@@ -2395,13 +2417,14 @@ struct VideoPlayerPanelView: View {
     }
 
     private func setCanvasControlsPresented(_ presented: Bool) {
+        guard !presented || !isDocumentEditingBlocked else { return }
         guard isCanvasControlsPresented != presented else { return }
         isCanvasControlsPresented = presented
         onCanvasControlsPresentationChanged(presented)
     }
 
     private func toggleCanvasAdjustMode() {
-        guard isVideoLoaded else { return }
+        guard !isDocumentEditingBlocked, isVideoLoaded else { return }
         setCanvasControlsPresented(false)
         let nextValue = !isCanvasAdjustModeActive
         if !nextValue {
@@ -2423,7 +2446,7 @@ struct VideoPlayerPanelView: View {
                 ].joined(separator: "|")
             ) { ready in
                 isCanvasStillFrameCapturePending = false
-                guard isCanvasAdjustModeActive else {
+                guard !isDocumentEditingBlocked, isCanvasAdjustModeActive else {
                     LightweightPlayerLayerViewStore.shared
                         .discardRetainedCanvasStillFrame()
                     return
@@ -2448,6 +2471,14 @@ struct VideoPlayerPanelView: View {
         sourceSize: CGSize,
         containerRect: CGRect
     ) {
+        guard !isDocumentEditingBlocked else {
+            cancelCanvasAdjustment(
+                to: videoCanvasDisplaySettings,
+                sourceSize: sourceSize,
+                containerRect: containerRect
+            )
+            return
+        }
         let guideRect = VideoCanvasDisplayLayout.guideRect(
             sourceSize: sourceSize,
             containerRect: containerRect,
@@ -2495,6 +2526,7 @@ struct VideoPlayerPanelView: View {
         sourceSize: CGSize,
         containerRect: CGRect
     ) {
+        guard !isDocumentEditingBlocked else { return }
         let guideRect = VideoCanvasDisplayLayout.guideRect(
             sourceSize: sourceSize,
             containerRect: containerRect,
@@ -2940,6 +2972,7 @@ private struct VideoCanvasAdjustmentGestureLayer: View {
     @GestureState private var isDragGestureActive = false
     @GestureState private var isPinchGestureActive = false
     @Environment(\.appUILocalization) private var appUILocalization
+    @Environment(\.batchCaptionQueueDocumentLocked) private var isDocumentEditingBlocked
 
     init(
         settings: VideoCanvasDisplaySettings,
@@ -3021,6 +3054,11 @@ private struct VideoCanvasAdjustmentGestureLayer: View {
                 }
                 liveSettings = nextSettings
             }
+            .onChange(of: isDocumentEditingBlocked) { _, locked in
+                guard locked else { return }
+                cancelDragIfNeeded()
+                cancelPinchIfNeeded()
+            }
             .onDisappear {
                 if let entrySettings = dragEntrySettings ?? pinchEntrySettings {
                     liveSettings = entrySettings
@@ -3045,6 +3083,7 @@ private struct VideoCanvasAdjustmentGestureLayer: View {
                 isActive = true
             }
             .onChanged { magnification in
+                guard !isDocumentEditingBlocked else { return }
                 if pinchStartScale == nil {
                     PerformanceInteractionIntervalRecorder.shared.begin(
                         .pinch,
@@ -3060,6 +3099,10 @@ private struct VideoCanvasAdjustmentGestureLayer: View {
                 emitPreview(next)
             }
             .onEnded { magnification in
+                guard !isDocumentEditingBlocked else {
+                    cancelPinchIfNeeded()
+                    return
+                }
                 defer {
                     PerformanceInteractionIntervalRecorder.shared.end(
                         .pinch,
@@ -3084,6 +3127,7 @@ private struct VideoCanvasAdjustmentGestureLayer: View {
                 isActive = true
             }
             .onChanged { value in
+                guard !isDocumentEditingBlocked else { return }
                 if dragStartPosition == nil {
                     PerformanceInteractionIntervalRecorder.shared.begin(
                         .drag,
@@ -3100,6 +3144,10 @@ private struct VideoCanvasAdjustmentGestureLayer: View {
                 emitPreview(next)
             }
             .onEnded { value in
+                guard !isDocumentEditingBlocked else {
+                    cancelDragIfNeeded()
+                    return
+                }
                 defer {
                     PerformanceInteractionIntervalRecorder.shared.end(
                         .drag,

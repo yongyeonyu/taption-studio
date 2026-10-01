@@ -1,0 +1,27 @@
+import SwiftUI
+
+private struct BatchCaptionQueueCoordinatorKey: EnvironmentKey {
+    static let defaultValue: BatchCaptionQueueCoordinator? = nil
+}
+private struct BatchCaptionQueueDocumentLockedKey: EnvironmentKey { static let defaultValue = false }
+private struct BatchCaptionQueueModeKey: EnvironmentKey { static let defaultValue = false }
+private struct BatchCaptionQueueRunningKey: EnvironmentKey { static let defaultValue = false }
+
+extension EnvironmentValues {
+    var batchCaptionQueueCoordinator: BatchCaptionQueueCoordinator? {
+        get { self[BatchCaptionQueueCoordinatorKey.self] }
+        set { self[BatchCaptionQueueCoordinatorKey.self] = newValue }
+    }
+    var batchCaptionQueueDocumentLocked: Bool {
+        get { self[BatchCaptionQueueDocumentLockedKey.self] }
+        set { self[BatchCaptionQueueDocumentLockedKey.self] = newValue }
+    }
+    var batchCaptionQueueMode: Bool {
+        get { self[BatchCaptionQueueModeKey.self] }
+        set { self[BatchCaptionQueueModeKey.self] = newValue }
+    }
+    var batchCaptionQueueRunning: Bool {
+        get { self[BatchCaptionQueueRunningKey.self] }
+        set { self[BatchCaptionQueueRunningKey.self] = newValue }
+    }
+}

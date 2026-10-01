@@ -576,6 +576,7 @@ struct EditorCanvasView: View {
     @State var subtitleSplitPopupInteractionFrame: CGRect?
     @State var subtitleSplitTrackpadInteractionFrame: CGRect?
     @State var touchWidgetTrackpadInteractionFrame: CGRect?
+    @State private var playbackTransportFrames: [CGRect] = []
     @State private var handledBetaDeviceTestEditModeProbeRequestID: UUID?
     @State private var handledBetaDeviceTestVideoInfoProbeRequestID: UUID?
     @State var isPlayheadMovementVisualActive = false
@@ -655,6 +656,9 @@ struct EditorCanvasView: View {
     @State var isDiagnosticsLogExportErrorPresented = false
     @StateObject var textInputNavigationController = EditorTextInputNavigationController()
     @Environment(\.appUILocalization) var appUILocalization
+    @Environment(\.batchCaptionQueueDocumentLocked) var isDocumentEditingBlocked
+    @Environment(\.batchCaptionQueueMode) var isBatchCaptionQueueMode
+    @Environment(\.batchCaptionQueueRunning) var isBatchCaptionQueueRunning
     @State var centerToastMessage: String?
     /// Placeholder substitutions applied AFTER localization — phone status
     /// toasts carry the same template/replacements contract as the iPad
@@ -1182,6 +1186,7 @@ struct EditorCanvasView: View {
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
             .coordinateSpace(name: EditorCanvasRootCoordinateSpace.name)
+            .environment(\.playbackTransportFrames, playbackTransportFrames)
             .background(chromeStyle.appBackground)
             .overlay(alignment: .top) {
                 Rectangle()
@@ -1246,6 +1251,11 @@ struct EditorCanvasView: View {
                 TouchWidgetTrackpadInteractionFramePreferenceKey.self
             ) { frame in
                 touchWidgetTrackpadInteractionFrame = frame
+            }
+            .onPreferenceChange(PlaybackTransportFramePreferenceKey.self) { frames in
+                if playbackTransportFrames != frames {
+                    playbackTransportFrames = frames
+                }
             }
             .onChange(of: pendingSubtitleSplitDraft?.id) { _, draftID in
                 if draftID == nil {
@@ -1348,7 +1358,7 @@ struct EditorCanvasView: View {
                 onRedo: onRedoSubtitleEdit,
                 canUndo: canUndoSubtitleEdit,
                 canRedo: canRedoSubtitleEdit,
-                isEnabled: !isAppModalInputBlocked,
+                isEnabled: !isAppModalInputBlocked && !isDocumentEditingBlocked,
                 triggersActionHaptics: editorInterfaceSettings.trackpadHapticsEnabled
             )
             .frame(width: 1, height: 1)
@@ -1447,6 +1457,32 @@ struct EditorCanvasView: View {
         }
         .onAppear(perform: handleEditorCanvasAppear)
         .onDisappear(perform: handleEditorCanvasDisappear)
+        .onChange(of: isDocumentEditingBlocked, initial: true) { _, locked in
+            guard locked else { return }
+            commitAndExitSubtitleEditing(
+                trigger: .softwareKeyboardHide,
+                source: "batch_caption_queue_document_lock"
+            )
+            isEditorSettingsPopupPresented = false
+            isSubtitleStylePopupPresented = false
+            isSubtitleStyleExportPopupPresented = false
+            liveSubtitleStyleSettings = nil
+            isVideoCanvasSettingsPopoverPresented = false
+            isVideoCanvasOutsideDismissArmed = false
+            videoCanvasSettingsInteractionFrame = nil
+            NotificationCenter.default.post(
+                name: .taptionDismissVideoCanvasControls,
+                object: nil
+            )
+        }
+        .onChange(of: isEditorSettingsPopupPresented
+            || isSubtitleStylePopupPresented || isSubtitleStyleExportPopupPresented) { _, presented in
+            guard presented, isDocumentEditingBlocked else { return }
+            isEditorSettingsPopupPresented = false
+            isSubtitleStylePopupPresented = false
+            isSubtitleStyleExportPopupPresented = false
+            liveSubtitleStyleSettings = nil
+        }
         .onChange(of: timelineSubtitles.count) { _, _ in
             requestForcedPopupFixturesIfNeeded()
         }

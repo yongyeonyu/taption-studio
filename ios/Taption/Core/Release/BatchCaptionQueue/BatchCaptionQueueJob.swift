@@ -1,0 +1,194 @@
+import Foundation
+
+nonisolated struct BatchCaptionQueueAccessReference: Codable, Equatable, Sendable {
+    let url: URL
+    let bookmark: Data?
+
+    init(url: URL) {
+        self.url = url
+        bookmark = try? url.bookmarkData(options: .minimalBookmark, includingResourceValuesForKeys: nil, relativeTo: nil)
+    }
+
+    func resolve() throws -> URL {
+        guard let bookmark else { return url }
+        var stale = false
+        let resolved = try URL(resolvingBookmarkData: bookmark, options: .withoutUI, relativeTo: nil, bookmarkDataIsStale: &stale)
+        guard !stale else { throw BatchCaptionQueueError.accessExpired }
+        return resolved
+    }
+}
+
+nonisolated enum BatchCaptionQueueSource: Codable, Equatable, Sendable {
+    case file(BatchCaptionQueueAccessReference)
+    case photos(String)
+
+    var identity: String {
+        switch self {
+        case .file(let reference):
+            return "file:\(reference.url.standardizedFileURL.resolvingSymlinksInPath().path)"
+        case .photos(let identifier): return "photos:\(identifier)"
+        }
+    }
+}
+
+nonisolated struct BatchCaptionQueueSettings: Codable, Equatable, Sendable {
+    let project: TaptionProjectUserSettingsAsset
+    let audioPipeline: AudioEnhancementPipelineSettings
+    let applyAudioFilter: Bool
+    let translation: SubtitleTranslationProjectState
+    let recognitionModelIDs: [WhisperRecognitionModelID]?
+    let usesFullSTT2Comparison: Bool?
+    let translationLocalModelID: String?
+
+    init(project: TaptionProjectUserSettingsAsset, audioPipeline: AudioEnhancementPipelineSettings,
+         applyAudioFilter: Bool, translation: SubtitleTranslationProjectState,
+         recognitionModelIDs: [WhisperRecognitionModelID]? = nil,
+         usesFullSTT2Comparison: Bool? = nil, translationLocalModelID: String? = nil) {
+        self.project = project
+        self.audioPipeline = audioPipeline
+        self.applyAudioFilter = applyAudioFilter
+        var preferences = translation
+        preferences.sourceLanguage = nil
+        preferences.tracks = []
+        preferences.activeTrackID = nil
+        self.translation = preferences
+        self.recognitionModelIDs = recognitionModelIDs
+        self.usesFullSTT2Comparison = usesFullSTT2Comparison
+        self.translationLocalModelID = translationLocalModelID
+    }
+
+    var stages: [AutoCaptionMenuRunStage] {
+        AutoCaptionMenuRunStage.plan(for: project.editorInterfaceSettings, translationEnabled: translation.isEnabled)
+    }
+}
+
+nonisolated enum BatchCaptionQueuePhase: String, Codable, Sendable {
+    case draft, running, paused, stopped, completed
+}
+
+nonisolated enum BatchCaptionQueueItemPhase: String, Codable, Sendable {
+    case ready, preparing, analyzing, snapshotting, exporting, saving, completed, failed, paused, noSpeech
+
+    var isSuccessful: Bool { self == .completed || self == .noSpeech }
+    var isInFlight: Bool {
+        switch self {
+        case .preparing, .analyzing, .snapshotting, .exporting, .saving: return true
+        default: return false
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .ready: return BatchCaptionQueueStrings.ready
+        case .preparing: return BatchCaptionQueueStrings.preparing
+        case .analyzing: return BatchCaptionQueueStrings.analyzing
+        case .snapshotting: return BatchCaptionQueueStrings.snapshotting
+        case .exporting: return BatchCaptionQueueStrings.exporting
+        case .saving: return BatchCaptionQueueStrings.saving
+        case .completed: return BatchCaptionQueueStrings.completed
+        case .failed: return BatchCaptionQueueStrings.failed
+        case .paused: return BatchCaptionQueueStrings.paused
+        case .noSpeech: return BatchCaptionQueueStrings.noSpeech
+        }
+    }
+}
+
+nonisolated struct BatchCaptionQueueMediaInfo: Codable, Equatable, Sendable {
+    var duration: Double = 0
+    var fps: Double = 0
+    var width: Int = 0
+    var height: Int = 0
+}
+
+nonisolated struct BatchCaptionQueueFileProof: Codable, Equatable, Sendable {
+    let byteCount: Int64
+    let sha256: String
+}
+
+nonisolated struct BatchCaptionQueueItem: Codable, Equatable, Identifiable, Sendable {
+    let id: UUID
+    var source: BatchCaptionQueueSource
+    let displayName: String
+    var media = BatchCaptionQueueMediaInfo()
+    var sourceFingerprint: String?
+    var phase = BatchCaptionQueueItemPhase.ready
+    var completedStages: [AutoCaptionMenuRunStage] = []
+    var hasProjectSnapshot = false
+    var projectProofs: [String: BatchCaptionQueueFileProof]?
+    var subtitleCount: Int?
+    var outputNames: BatchCaptionQueueOutputNames?
+    var srtProof: BatchCaptionQueueFileProof?
+    var movieProof: BatchCaptionQueueFileProof?
+    var srtDelivered = false
+    var movieDelivered = false
+    var photosAssetIdentifier: String?
+    var photosDeliveryAttempted = false
+    var error: String?
+    var processingSeconds: Double = 0
+
+    init(id: UUID = UUID(), source: BatchCaptionQueueSource, displayName: String,
+         media: BatchCaptionQueueMediaInfo = .init()) {
+        self.id = id
+        self.source = source
+        self.displayName = displayName
+        self.media = media
+    }
+
+    var stem: String { URL(fileURLWithPath: displayName).deletingPathExtension().lastPathComponent }
+    var isNoSpeech: Bool { subtitleCount == 0 && completedStages.contains(.autoCaption) }
+    var canOpen: Bool { hasProjectSnapshot && phase.isSuccessful }
+}
+
+nonisolated struct BatchCaptionQueueJob: Codable, Equatable, Sendable {
+    static let schemaVersion = 1
+    let schema: Int
+    let id: UUID
+    var items: [BatchCaptionQueueItem]
+    // Removed cards retain their checkpoint, output reservation and timing sample.
+    // Optional for decoding existing schema-1 queues without migration.
+    var archivedItems: [BatchCaptionQueueItem]?
+    var phase: BatchCaptionQueuePhase
+    var settings: BatchCaptionQueueSettings?
+    var folderAccesses: [BatchCaptionQueueAccessReference]
+    var photosOutputFolder: BatchCaptionQueueAccessReference?
+    var elapsedSeconds: Double
+    var resumeOnForeground: Bool
+
+    init(id: UUID = UUID()) {
+        schema = Self.schemaVersion
+        self.id = id
+        items = []
+        archivedItems = nil
+        phase = .draft
+        settings = nil
+        folderAccesses = []
+        photosOutputFolder = nil
+        elapsedSeconds = 0
+        resumeOnForeground = false
+    }
+
+    var allItems: [BatchCaptionQueueItem] { items + (archivedItems ?? []) }
+    var successfulCount: Int { allItems.filter { $0.phase.isSuccessful }.count }
+    var failedCount: Int { items.filter { $0.phase == .failed }.count }
+    var remainingCount: Int { items.filter { !$0.phase.isSuccessful && $0.phase != .failed }.count }
+}
+
+nonisolated enum BatchCaptionQueueError: Error, LocalizedError, Equatable, Sendable {
+    case noItems, autoCaptionDisabled, outputFolderRequired, accessExpired, missingSource, sourceChanged
+    case invalidSnapshot, interrupted, ambiguousDelivery, outputCollision, stageFailed(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .noItems: return BatchCaptionQueueStrings.noItems
+        case .autoCaptionDisabled: return BatchCaptionQueueStrings.requiresAutoCaption
+        case .outputFolderRequired: return BatchCaptionQueueStrings.requiresFolder
+        case .accessExpired: return BatchCaptionQueueStrings.accessExpired
+        case .missingSource: return BatchCaptionQueueStrings.missingSource
+        case .sourceChanged: return BatchCaptionQueueStrings.sourceChanged
+        case .ambiguousDelivery: return BatchCaptionQueueStrings.ambiguousDelivery
+        case .invalidSnapshot, .outputCollision: return BatchCaptionQueueStrings.unavailable
+        case .interrupted: return BatchCaptionQueueStrings.paused
+        case .stageFailed(let detail): return detail
+        }
+    }
+}

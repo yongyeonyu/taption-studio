@@ -25,7 +25,7 @@ nonisolated enum MediaCompatibilityInspector {
         if MediaContainerSniffer.isMatroska(at: url) {
             return try inspectWebM(url: url)
         }
-        let asset = AVURLAsset(url: url)
+        let asset = CameraProxyVideoAsset.make(url: url)
         guard let video = try await asset.loadTracks(withMediaType: .video).first else {
             throw InspectionError.videoTrackMissing
         }

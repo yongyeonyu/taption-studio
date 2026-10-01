@@ -1,0 +1,527 @@
+import AVFoundation
+import Combine
+import Foundation
+import Photos
+import UIKit
+
+@MainActor
+final class BatchCaptionQueueCoordinator: ObservableObject {
+    typealias Checkpoint = @MainActor (BatchCaptionQueueItem) async throws -> Void
+    typealias Runner = @MainActor (BatchCaptionQueueJob, BatchCaptionQueueItem, @escaping Checkpoint) async throws -> BatchCaptionQueueItem
+
+    @Published private(set) var job = BatchCaptionQueueJob() { didSet { refreshSummary() } }
+    @Published private(set) var activeItemID: UUID?
+    @Published private(set) var progress: Double = 0
+    @Published private(set) var estimatedRemainingSeconds: Double?
+    @Published private(set) var isStopping = false
+    @Published var isCollapsed = false
+    @Published var isImportMenuPresented = false
+    @Published var isSourceMenuPresented = false
+    @Published var isPhotosPickerPresented = false
+    @Published var pickerPurpose: PickerPurpose?
+    @Published var message: String?
+    @Published var requestedFolderURL: URL?
+    @Published private(set) var pendingDuplicateAddition: DuplicateAddition?
+    @Published var isDuplicateConfirmationPresented = false
+    @Published private(set) var isImporting = false
+
+    struct DuplicateAddition: Identifiable {
+        let id = UUID()
+        let jobID: UUID
+        let items: [BatchCaptionQueueItem]
+        let duplicateNames: [String]
+    }
+
+    enum PickerPurpose: String, Identifiable {
+        case files, folder, photosOutput, grantFolder
+        var id: String { rawValue }
+    }
+
+    let store: BatchCaptionQueueStore
+    var runner: Runner?
+    var cancelProcessing: () -> Void = {}
+    var onStart: () -> Void = {}
+    var onOpenItem: (BatchCaptionQueueItem) -> Void = { _ in }
+    private var task: Task<Void, Never>?
+    private var generation: UUID?
+    private var runStartedAt: Double?
+    private var itemStartedAt: Double?
+    private var lastProgressPublication: Double = 0
+    private var continuationLease: ContinuedAnalysisTaskLease?
+    private var subscriptions = Set<AnyCancellable>()
+    private var didRestore = false
+    private let usesContinuationLease: Bool
+    private(set) var successfulCount = 0
+    private(set) var failedCount = 0
+    private(set) var remainingCount = 0
+    var executionID: UUID? { generation }
+    var canContinueWithoutBackgroundGPU: () -> Bool = { false }
+
+    init(store: BatchCaptionQueueStore = BatchCaptionQueueStore(), usesContinuationLease: Bool = true) {
+        self.store = store
+        self.usesContinuationLease = usesContinuationLease
+        NotificationCenter.default.publisher(for: .taptionContinuedAnalysisExpired)
+            .sink { [weak self] _ in
+                Task { @MainActor in self?.pause(systemInitiated: true) }
+            }.store(in: &subscriptions)
+        NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)
+            .sink { [weak self] _ in Task { @MainActor in self?.pause() } }
+            .store(in: &subscriptions)
+        NotificationCenter.default.publisher(for: ProcessInfo.thermalStateDidChangeNotification)
+            .sink { [weak self] _ in
+                Task { @MainActor in
+                    if AdaptiveResourceGovernor.shared.currentThermalState == .critical { self?.pause() }
+                }
+            }.store(in: &subscriptions)
+    }
+
+    @Published private(set) var foregroundItemID: UUID?
+    @Published private(set) var isForegroundOpening = false
+    private var foregroundOpenGeneration: UUID?
+
+    func beginForegroundOpen(_ generation: UUID) {
+        foregroundOpenGeneration = generation
+        isForegroundOpening = true
+    }
+
+    func finishForegroundOpen(_ generation: UUID) {
+        guard foregroundOpenGeneration == generation else { return }
+        foregroundOpenGeneration = nil
+        isForegroundOpening = false
+    }
+
+    // Queue mutation stays locked; a separately opened completed project is editable.
+    var isForegroundDocumentLocked: Bool { isForegroundOpening || (isDocumentLocked && foregroundItemID == nil) }
+
+    func didOpenForegroundItem(_ item: BatchCaptionQueueItem, jobID: UUID) {
+        guard job.id == jobID, job.allItems.contains(where: { $0.id == item.id }) else { return }
+        foregroundItemID = item.canOpen ? item.id : nil
+    }
+
+    var hasItems: Bool { !job.items.isEmpty }
+    var isRunning: Bool { task != nil && job.phase == .running }
+    var isDocumentLocked: Bool { isStopping || isForegroundOpening || job.phase == .running || job.phase == .paused }
+    private var isIdleForQueueMutation: Bool { !isDocumentLocked && task == nil && !isStopping && !isImporting }
+    var canEditQueue: Bool { isIdleForQueueMutation && pendingDuplicateAddition == nil }
+    var canResume: Bool { (job.phase == .paused || job.phase == .stopped) && !isStopping }
+    var overallProgress: Double {
+        let terminal = job.allItems.filter { $0.phase.isSuccessful || $0.phase == .failed }.count
+        let active = job.items.first { $0.id == activeItemID }
+        let partial = active.map { $0.phase.isSuccessful || $0.phase == .failed ? 0 : progress } ?? 0
+        return min(1, (Double(terminal) + partial) / Double(max(1, job.allItems.count)))
+    }
+
+    func canRemove(_ item: BatchCaptionQueueItem) -> Bool {
+        guard !isStopping, !isImporting, !isForegroundOpening, pendingDuplicateAddition == nil,
+              item.id != activeItemID else { return false }
+        return item.phase.isSuccessful || canEditQueue
+    }
+
+    var canRemoveCompleted: Bool { job.items.contains { $0.phase.isSuccessful && canRemove($0) } }
+
+    var folderNeedingAccess: URL? {
+        for item in job.items {
+            guard case .file(let reference) = item.source else { continue }
+            let source = ((try? reference.resolve()) ?? reference.url).resolvingSymlinksInPath()
+            let parent = source.deletingLastPathComponent().standardizedFileURL
+            if BatchCaptionQueueSourceResolver.folder(URL(fileURLWithPath: NSHomeDirectory()), coversSource: source) { continue }
+            if !job.folderAccesses.contains(where: {
+                guard let url = try? $0.resolve() else { return false }
+                return BatchCaptionQueueSourceResolver.folder(url, coversSource: source)
+            }) { return parent }
+        }
+        return nil
+    }
+    var elapsedSeconds: Double {
+        job.elapsedSeconds + (runStartedAt.map { max(0, ProcessInfo.processInfo.systemUptime - $0) } ?? 0)
+    }
+
+    func restoreIfNeeded() async {
+        guard !didRestore else { return }
+        didRestore = true
+        let initialJob = job
+        do {
+            if let restored = try await store.restore(), job == initialJob,
+               !hasItems, canEditQueue { job = restored }
+        } catch {
+            guard job == initialJob, !hasItems, canEditQueue else { return }
+            message = error.localizedDescription
+        }
+    }
+
+    func addFiles(_ urls: [URL], folderAccess: URL? = nil) async {
+        guard canEditQueue, pendingDuplicateAddition == nil else { return }
+        let identity = job.id
+        let newURLs = BatchCaptionQueueSourceResolver.uniqueVideoURLs(urls)
+        if let folderAccess { grantFolder(folderAccess) }
+        isImporting = true
+        var items: [BatchCaptionQueueItem] = []
+        for url in newURLs {
+            let access = url.startAccessingSecurityScopedResource()
+            let reference = BatchCaptionQueueAccessReference(url: url)
+            var info = BatchCaptionQueueMediaInfo()
+            // Cloud-only inputs stay references; preparing the active item is
+            // the only path allowed to download its media.
+            let values = try? url.resourceValues(forKeys: [.isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey])
+            if values?.isUbiquitousItem != true || values?.ubiquitousItemDownloadingStatus == .current {
+                let core = await VideoFileMetadata.loadCore(from: CameraProxyVideoAsset.make(url: url))
+                if core.metadata.duration > 0 || core.metadata.resolution.width > 0 {
+                    info = BatchCaptionQueueMediaInfo(duration: core.metadata.duration, fps: core.metadata.fps,
+                        width: Int(core.metadata.resolution.width), height: Int(core.metadata.resolution.height))
+                }
+            }
+            if access { url.stopAccessingSecurityScopedResource() }
+            items.append(.init(source: .file(reference), displayName: url.lastPathComponent, media: info))
+        }
+        // Collection is complete before admission/persistence can suspend.
+        // An old import must not clear a later import's lock on return.
+        isImporting = false
+        await offerImportedItems(items, jobID: identity)
+    }
+
+    func addPhotos(_ identifiers: [String]) async {
+        guard canEditQueue, pendingDuplicateAddition == nil else { return }
+        let identity = job.id
+        var items: [BatchCaptionQueueItem] = []
+        for identifier in identifiers {
+            guard let asset = PHAsset.fetchAssets(withLocalIdentifiers: [identifier], options: nil).firstObject,
+                  asset.mediaType == .video else { continue }
+            let name = PhotoLibraryVideoPlaybackPipeline.displayName(for: asset)
+            guard !BatchCaptionQueueSourceResolver.isGeneratedSubtitleMovie(URL(fileURLWithPath: name)) else { continue }
+            items.append(.init(source: .photos(identifier), displayName: name,
+                media: .init(duration: asset.duration, width: asset.pixelWidth, height: asset.pixelHeight)))
+        }
+        await offerImportedItems(items, jobID: identity)
+    }
+
+    func addFolder(_ url: URL) async {
+        guard canEditQueue, pendingDuplicateAddition == nil else { return }
+        let identity = job.id
+        isImporting = true
+        let accessed = url.startAccessingSecurityScopedResource()
+        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+        do {
+            let urls = try await Task.detached(priority: .utility) {
+                try BatchCaptionQueueSourceResolver.videoURLs(in: url)
+            }.value
+            isImporting = false
+            guard job.id == identity, canEditQueue else { return }
+            await addFiles(urls, folderAccess: url)
+        } catch {
+            isImporting = false
+            guard job.id == identity else { return }
+            message = error.localizedDescription
+        }
+    }
+
+    func grantFolder(_ url: URL) {
+        guard !isRunning, !isStopping else { return }
+        let accessed = url.startAccessingSecurityScopedResource()
+        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+        job.folderAccesses.removeAll {
+            BatchCaptionQueueSourceResolver.sameFolder((try? $0.resolve()) ?? $0.url, url)
+        }
+        job.folderAccesses.append(.init(url: url))
+        Task { await persist() }
+    }
+
+    func setPhotosOutputFolder(_ url: URL) {
+        guard !isRunning, !isStopping else { return }
+        let accessed = url.startAccessingSecurityScopedResource()
+        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+        job.photosOutputFolder = .init(url: url)
+        Task { await persist() }
+    }
+
+    func remove(_ id: UUID) {
+        guard let item = job.items.first(where: { $0.id == id }), canRemove(item) else { return }
+        var updated = job
+        if item.phase.isSuccessful { updated.archivedItems = (updated.archivedItems ?? []) + [item] }
+        updated.items.removeAll { $0.id == id }
+        job = updated
+        Task { await persist() }
+    }
+
+    func removeCompleted() {
+        let completed = job.items.filter { $0.phase.isSuccessful && canRemove($0) }
+        guard !completed.isEmpty else { return }
+        let ids = Set(completed.map(\.id))
+        var updated = job
+        updated.archivedItems = (updated.archivedItems ?? []) + completed
+        updated.items.removeAll { ids.contains($0.id) }
+        job = updated
+        Task { await persist() }
+    }
+
+    func move(_ id: UUID, by offset: Int) {
+        guard canEditQueue, let index = job.items.firstIndex(where: { $0.id == id }) else { return }
+        let destination = min(job.items.count - 1, max(0, index + offset))
+        guard index != destination else { return }
+        let item = job.items.remove(at: index)
+        job.items.insert(item, at: destination)
+        Task { await persist() }
+    }
+
+    func clear() {
+        guard !isDocumentLocked, !isStopping else { return }
+        job = BatchCaptionQueueJob()
+        foregroundItemID = nil
+        message = nil
+        cancelDuplicateAddition()
+        Task { await persist() }
+    }
+
+    func start(settings: BatchCaptionQueueSettings? = nil, retryFailed: Bool = false) {
+        guard task == nil, !isStopping, !isImporting, pendingDuplicateAddition == nil, let runner else { return }
+        guard hasItems else { message = BatchCaptionQueueStrings.noItems; return }
+        let snapshot = job.settings ?? settings
+        guard let snapshot, snapshot.project.editorInterfaceSettings.autoCaptionEnabled else {
+            message = BatchCaptionQueueStrings.requiresAutoCaption; return
+        }
+        if job.items.contains(where: { if case .photos = $0.source { return true }; return false }),
+           job.photosOutputFolder == nil {
+            message = BatchCaptionQueueStrings.requiresFolder
+            pickerPurpose = .photosOutput
+            return
+        }
+        if let folder = folderNeedingAccess {
+            requestedFolderURL = folder
+            pickerPurpose = .grantFolder
+            message = BatchCaptionQueueStrings.readOnlyMessage
+            return
+        }
+        let retriedIDs = Set(job.items.filter { $0.phase == .failed }.map(\.id))
+        job.settings = snapshot
+        if retryFailed {
+            for index in job.items.indices where job.items[index].phase == .failed {
+                job.items[index].phase = .ready
+                job.items[index].error = nil
+            }
+        }
+        guard job.remainingCount > 0 else { return }
+        let token = UUID()
+        generation = token
+        job.phase = .running
+        job.resumeOnForeground = false
+        message = nil
+        runStartedAt = ProcessInfo.processInfo.systemUptime
+        if usesContinuationLease {
+            continuationLease = ContinuedAnalysisTaskCoordinator.shared.begin(components: [.captionQueue], requiresGPU: true)
+        }
+        task = Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer { self.finishExecution(token) }
+            do {
+                try await self.store.save(self.job)
+                let itemIDs = self.job.items.filter {
+                    !$0.phase.isSuccessful && $0.phase != .failed && (!retryFailed || retriedIDs.contains($0.id))
+                }.map(\.id)
+                for id in itemIDs {
+                    try self.requireOwnership(token)
+                    guard let index = self.job.items.firstIndex(where: { $0.id == id }) else { continue }
+                    let item = self.job.items[index]
+                    self.activeItemID = id
+                    self.progress = 0
+                    self.itemStartedAt = ProcessInfo.processInfo.systemUptime
+                    do {
+                        var completed = try await runner(self.job, item) { [weak self] checkpoint in
+                            guard let self else { throw CancellationError() }
+                            try self.requireOwnership(token)
+                            guard checkpoint.id == id, let current = self.job.items.firstIndex(where: { $0.id == id }) else {
+                                throw CancellationError()
+                            }
+                            self.job.items[current] = checkpoint
+                            try await self.store.save(self.job)
+                        }
+                        try self.requireOwnership(token)
+                        guard completed.id == id,
+                              let current = self.job.items.firstIndex(where: { $0.id == id }) else {
+                            throw CancellationError()
+                        }
+                        completed.processingSeconds += max(0, ProcessInfo.processInfo.systemUptime - (self.itemStartedAt ?? 0))
+                        self.job.items[current] = completed
+                    } catch {
+                        guard self.generation == token, !Task.isCancelled else { return }
+                        if error is CancellationError || error as? BatchCaptionQueueError == .interrupted {
+                            self.pause(systemInitiated: true)
+                            return
+                        }
+                        guard let current = self.job.items.firstIndex(where: { $0.id == id }) else { return }
+                        self.job.items[current].phase = .failed
+                        self.job.items[current].error = error.localizedDescription
+                        self.job.items[current].processingSeconds += max(0,
+                            ProcessInfo.processInfo.systemUptime - (self.itemStartedAt ?? 0))
+                        self.message = error.localizedDescription
+                        AutomationLogger.shared.log("caption_queue_item_failed", fields: [
+                            "job_id": .string(self.job.id.uuidString), "item_id": .string(id.uuidString),
+                            "error": .string(error.localizedDescription), "status": .string("failed")])
+                    }
+                    try await self.store.save(self.job)
+                    self.updateProgress(1, force: true)
+                    self.itemStartedAt = nil
+                }
+                try self.requireOwnership(token)
+                self.job.phase = self.job.remainingCount > 0 ? .stopped : .completed
+                self.estimatedRemainingSeconds = 0
+                self.message = self.job.failedCount > 0 ? BatchCaptionQueueStrings.finishedWithFailures : nil
+            } catch {
+                guard self.generation == token, !Task.isCancelled else { return }
+                self.job.phase = .stopped
+                self.message = error.localizedDescription
+            }
+        }
+    }
+
+    func pause(systemInitiated: Bool = false) {
+        guard task != nil, !isStopping else { return }
+        isStopping = true
+        job.phase = .paused
+        job.resumeOnForeground = systemInitiated && UIApplication.shared.applicationState != .active
+        generation = nil
+        cancelProcessing()
+        task?.cancel()
+        if let id = activeItemID, let index = job.items.firstIndex(where: { $0.id == id }),
+           !job.items[index].phase.isSuccessful { job.items[index].phase = .paused }
+    }
+
+    func stop() {
+        pause()
+        guard isStopping || job.phase == .paused else { return }
+        job.phase = .stopped
+        job.resumeOnForeground = false
+        if !isStopping { Task { await persist() } }
+    }
+
+    func applicationDidEnterBackground() {
+        guard isRunning else { return }
+        if !ContinuedAnalysisTaskCoordinator.shared.allowsBackgroundGPU,
+           !canContinueWithoutBackgroundGPU() { pause(systemInitiated: true) }
+    }
+
+    func applicationWillEnterForeground() {
+        if job.resumeOnForeground, !isStopping, task == nil { start() }
+    }
+
+    func updateProgress(_ fraction: Double, force: Bool = false) {
+        let now = ProcessInfo.processInfo.systemUptime
+        guard force || now - lastProgressPublication >= 0.5 else { return }
+        lastProgressPublication = now
+        progress = min(1, max(0, fraction))
+        if let lease = continuationLease {
+            ContinuedAnalysisTaskCoordinator.shared.update(.captionQueue,
+                progress: overallProgress, lease: lease)
+        }
+        let samples = job.allItems.filter { $0.phase.isSuccessful && $0.media.duration > 0 && $0.processingSeconds > 0 }
+        let duration = samples.map { $0.media.duration }.reduce(0, +)
+        let seconds = samples.map { $0.processingSeconds }.reduce(0, +)
+        let remaining = job.items.filter { !$0.phase.isSuccessful && $0.phase != .failed }
+        guard duration > 0, remaining.allSatisfy({ $0.media.duration > 0 }) else {
+            estimatedRemainingSeconds = nil; return
+        }
+        let ratio = seconds / duration
+        estimatedRemainingSeconds = remaining.map { item in
+            item.media.duration * ratio * (item.id == activeItemID ? 1 - progress : 1)
+        }.reduce(0, +)
+    }
+
+    /// Shared Files/Photos/folder import boundary. No partial batch is published
+    /// until the user has decided how to handle existing source identities.
+    func offerImportedItems(_ items: [BatchCaptionQueueItem], jobID: UUID) async {
+        guard job.id == jobID, canEditQueue, pendingDuplicateAddition == nil else { return }
+        var seen = Set<String>()
+        let uniqueItems = items.filter { seen.insert($0.source.identity).inserted }
+        let existing = Set(job.items.map { $0.source.identity })
+        let duplicates = uniqueItems.filter { existing.contains($0.source.identity) }
+        if !duplicates.isEmpty {
+            pendingDuplicateAddition = DuplicateAddition(jobID: jobID, items: uniqueItems,
+                duplicateNames: duplicates.map(\.displayName))
+            isDuplicateConfirmationPresented = true
+            return
+        }
+        if !uniqueItems.isEmpty, job.items.isEmpty, job.phase == .completed,
+           !(job.archivedItems ?? []).isEmpty {
+            // A completely cleared, finished batch is not a resume. Keep its
+            // durable records before admitting a fresh batch/settings snapshot.
+            let previous = job
+            do { try await store.save(previous) }
+            catch {
+                guard job == previous else { return }
+                message = error.localizedDescription
+                return
+            }
+            guard job == previous, canEditQueue else { return }
+            var fresh = BatchCaptionQueueJob()
+            fresh.folderAccesses = previous.folderAccesses
+            fresh.photosOutputFolder = previous.photosOutputFolder
+            job = fresh
+            progress = 0
+            estimatedRemainingSeconds = nil
+            message = nil
+        }
+        appendImportedItems(uniqueItems)
+        await persist()
+    }
+
+    func resolveDuplicateAddition(_ requestID: UUID, includeDuplicates: Bool) {
+        guard let request = pendingDuplicateAddition, request.id == requestID,
+              request.jobID == job.id, isIdleForQueueMutation else { return }
+        let existing = Set(job.items.map { $0.source.identity })
+        let items = request.items.filter { includeDuplicates || !existing.contains($0.source.identity) }
+        cancelDuplicateAddition()
+        appendImportedItems(items)
+        Task { await persist() }
+    }
+
+    func cancelDuplicateAddition() {
+        pendingDuplicateAddition = nil
+        isDuplicateConfirmationPresented = false
+    }
+
+    private func appendImportedItems(_ items: [BatchCaptionQueueItem]) {
+        guard !items.isEmpty else { return }
+        // Each import owns fresh runtime/output state, including an explicitly
+        // approved duplicate; never share the completed item's checkpoint.
+        job.items += items.map {
+            BatchCaptionQueueItem(source: $0.source, displayName: $0.displayName, media: $0.media)
+        }
+        if job.phase == .completed { job.phase = .stopped }
+    }
+
+    private func refreshSummary() {
+        successfulCount = job.successfulCount
+        failedCount = job.failedCount
+        remainingCount = job.remainingCount
+    }
+
+    private func requireOwnership(_ token: UUID) throws {
+        guard generation == token, !Task.isCancelled else { throw CancellationError() }
+    }
+
+    private func finishExecution(_ token: UUID) {
+        isStopping = true
+        if let start = itemStartedAt, let id = activeItemID,
+           let index = job.items.firstIndex(where: { $0.id == id }), job.items[index].phase == .paused {
+            job.items[index].processingSeconds += max(0, ProcessInfo.processInfo.systemUptime - start)
+        }
+        if let start = runStartedAt { job.elapsedSeconds += max(0, ProcessInfo.processInfo.systemUptime - start) }
+        runStartedAt = nil
+        itemStartedAt = nil
+        task = nil
+        activeItemID = nil
+        generation = nil
+        if let lease = continuationLease {
+            ContinuedAnalysisTaskCoordinator.shared.finish(.captionQueue, success: job.phase == .completed && job.failedCount == 0, lease: lease)
+        }
+        continuationLease = nil
+        let terminal = job
+        Task {
+            do { try await store.save(terminal) } catch { message = error.localizedDescription }
+            isStopping = false
+            if job.resumeOnForeground, UIApplication.shared.applicationState == .active { start() }
+        }
+    }
+
+    private func persist() async {
+        do { try await store.save(job) } catch { message = error.localizedDescription }
+    }
+}

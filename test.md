@@ -1,5 +1,205 @@
 # Physical verification
 
+## REV001R277 · 다방면 리뷰·상위 3개 리팩토링·배포
+
+- 변경 소유자: `BatchCaptionQueueWorkerConfiguration`(동결 설정/검증 모델 전달·취소 가능한 복원 게시 대기), `BatchCaptionQueueProjectProofs`(필수 파일/열거 실패/경로 검증 및 손상 체크포인트의 출력 재사용 차단), `BatchCaptionQueuePanelLayout`(독립 배치·비정상/중복/화면 밖 좌표 처리). ContentViewModel에 큐 상태 소유자를 추가하지 않았다.
+- 코너케이스: 모델 미설치·동결 선택·편집기 검증 태스크 보존, 필수 manifest 누락/변조/외부 symlink, 미완료 단계/손상 체크포인트와 유효 출력, 결과 무효화 시 예약 이름/Photos receipt/기존 바이트 보존, 양쪽 컨트롤/중복 장애물/비정상 좌표/좁은 화면/위치 누적 방지. 기존 큐 순차 처리·늦은 콜백·삭제·실패 복구·파일 수집·언어/스크롤 검사도 대조했다.
+- 첫 실행: 로그상 102개 중 101 통과·LRF 파일명 대소문자 충돌 1 실패. Xcode 커버리지 수집 종료가 멈춰 자기 실행만 SIGINT/TERM으로 종료했다. xcresult 미완성이라 이 실행은 최종 PASS 증거가 아니다. 입력의 stem을 구분하고 커버리지 수집을 끈 r2에서는 정확한 106개 selector가 모두 있었고 105 통과·1 실패였다. 실패는 업그레이드된 체크포인트 NSError를 이전 enum으로 단정한 테스트 계약이다.
+- 최종 단위 검사: 손상 복구 대조군 2건과 진단의 domain/실제 경로/underlying 오류를 반영한 r3 29/29 통과. r2의 변경 없는 소유자와 r3를 합친 최종 요청 108개 전부 matched/PASS, missing 0·실패 0. 파라미터형 `(fails:)`를 포함한 정확한 selector는 `ios/Reports/REV001R277/final-unit-selector-readback.json`; 각 xcresult·로그·소스 해시도 같은 폴더에 있다.
+- 실제 시뮬레이터 UI: `BatchCaptionQueueUITests/testQueueToolbarAndIndependentCardListLayoutOnSimulator()` 1/1 PASS, 버튼 높이·정렬·적응 폭·컨트롤 non-overlap·실제 카드 스크롤·큐 상태 보존·최소화/복원을 확인했다. 전용 QUE261 짧은 입력이며 원본 오즈모 20개 시험이 아니다. 콘솔의 기존 Translation 확장/appearance 경고를 보존했고 무경고 판정은 하지 않는다.
+- 정적 검사: 버전 00.02.52 (256), 4개 버전 소유자·활성 릴리스 노트 일치; 문서·지역화·diff whitespace 통과. 2,479개 후보 파일 해시를 동결했다. GitHub main metadata protected=false; 상세 규칙은 계정 플랜 HTTP 403, Actions 워크플로/최근 실행 없음. CI PASS로 계산하지 않는다.
+- 준비 후보 256 버전 named test 1/1 PASS, 아직 archive/upload하지 않았다. 새 배치 파일의 EOF 공백 경고를 최종 스테이징에서 정리한 뒤 00.02.53 (257)으로 최종 후보를 다시 동결했다. 최종 후보 257 버전 named test 1/1 PASS, 동결 파일 해시 일치. main 커밋·푸시·archive/export/upload·ASC Internal readback: 진행 중. 회사 iPad 설치/실기기·실제 20개 LRF·음성 정확도·출력 실측·240Hz/120Hz·메모리/발열과 기존 OPEN은 이 결과로 닫지 않는다.
+
+## QUE001F276 · 255 LRF 폴더 큐 전체 실패 로그/수정
+
+- 실제 로그: iCloud TaptionLogs-20261001-153148.txt.gz, 생성 2026-10-01T06:31:48.061Z, 00.02.51 (255), iPadOS 27.0, 세션 45746474-A99B-4F3F-BF56-CBA0CC84A97A, 큐 36786413-E6D0-4424-BE3D-C1B95DF4165C. 첫 20개(고유 ID 20개) 모두 실패: 15개 자동 자막 unavailable/빈 detail, 5개 VAD 뒤 native_proof_capture/사용 불가. 추가 9개 재시도도 unavailable. 총 29 실패 이벤트를 최초 20개 실패와 구분했다. 로그 원본/관련 이벤트/요약은 ios/Reports/QUE001F276/에 보존했다.
+- 주요 원인: 화면 모델 복원은 large_multilingual·large_v3_turbo_stt2 설치/체크섬을 확인했지만 독립 ContentViewModel은 installedModelIDs 기본 빈 집합이며 onAppear 복원을 실행하지 않는다. 기존 큐 apply는 동결 선택만 적용해 STTRecognitionPopupInteractionPolicy.startTap이 설치되지 않은 모델로 판정, 실제 인식 시작 전 unavailable로 끝났다. 수정 전 Adapter/Store 해시가 업로드 255의 동결 소스와 일치함을 candidate-255-baseline-match.json으로 확인했다. LRF 열기/VAD 이후 실패이므로 해당 로그만으로 포맷 디코더 실패로 판정하지 않았다.
+- 수정: 편집기의 진행 중 모델 복원을 기다린 뒤 검증한 설치 ID/정보/URL만 워커에 전달한다. 동결한 큐 모델 선택을 다시 적용하며 편집기의 active task·선택 상태를 공유하지 않는다. preflight 로그는 요청/설치 모델과 실제 시작 정책을 기록하고 runtime_status=not_run을 유지한다. 빈 failure.detail은 기존 사용 불가 문구로 대체한다.
+- 체크포인트 보강: 필수 project.fcpxml·manifest를 열거 metadata에 의존하지 않고 직접 해시한다. 나머지 영속 자산 해시/경로 포함 여부/복구 검증은 유지한다. 삭제되는 poster 캐시는 metadata 조회 전에 제외한다. 캡처 오류는 실패 경로와 underlying error를 보존하고 어댑터가 로그에 남긴다. 예전 5개 오류의 정확한 누락/이탈 경로는 기존 로그에 없어 미입증이며 모두 해결됐다고 판정하지 않는다.
+- 컴파일: 최종 ARM 시뮬레이터 Debug BUILD SUCCEEDED·exit 0. owner-aware lock·Swift 5·Lifetimes/disable-sandbox/bare-slash-regex·index store NO 유지, 변경 소스 2개 동결 SHA-256이 빌드 후 동일하다. 문서/공백 검사 PASS. 근거 ios/Reports/QUE001F276/build.log, source.patch, source-frozen.json, summary.json. named tests/실제 신경망 인식/20개 LRF 재실행/출력 및 기기 관찰은 미실행.
+- OPEN: 새 소스의 동일 입력 재실행과 모델 시작·체크포인트의 구체 경로, 자막/SRT/MOV 결과. 현재 TestFlight 255는 이번 수정과 FOP001U274/QUE001U275 UI 변경 전 후보이며 새 업로드는 미실행. 기존 실기기/장시간 OPEN 유지.
+
+## QUE001U275 · 큐 패널 자동 폭/최소화 높이
+
+- 수정: 재생 메뉴바의 외부 패딩/그림자를 제외한 chrome 전역 프레임을 PreferenceKey로 게시하고 EditorCanvasView가 동일 값 변경 시에만 환경에 전달한다. 메뉴바의 상위 배율·위치 이동은 전역 프레임에 반영된다. 큐 배치는 Special 열과 메뉴바 주변 8pt 간격을 제외한 공간에서 폭을 최대 480pt로 정하고, 가로 공간이 부족하면 비어 있는 위/아래 영역을 사용한다.
+- 최소화: 기존 여러 줄 상태/전체 진행률 헤더 대신 제목·영상 수·펼치기 버튼의 요약 헤더를 사용한다. 상하 19pt 패딩을 제거하고 메뉴바의 실측 chrome 높이에 맞춘다(컨테이너가 더 낮으면 그 높이로 제한). 최소화한 카드의 실제 높이 범위에서만 충돌을 계산해 아래쪽 메뉴바 때문에 불필요하게 폭이 줄지 않는다. 낮거나 좁은 펼친 영역은 큐 내부를 스크롤하며 실행/순서/저장 설정은 변경하지 않았다.
+- 소유자/검토: SharedEditorBottomMenuViews의 프레임 게시, EditorCanvasView의 환경 전달, VideoTimelinePanels의 큐 위치, BatchCaptionQueuePanelView의 배치/헤더만 변경했다. 새 큐 상태·문서 데이터·분석/인코딩 변경 없음. 경계 계약을 FEATURE_BOUNDARIES에 갱신했다. 근거 ios/Reports/QUE001U275/allowlist.json, source.patch, source-frozen.json.
+- ARM 시뮬레이터 Debug 최종 컴파일 PASS·BUILD SUCCEEDED·exit 0: build-adaptive.log/build-adaptive-exit-code.txt. 최소화 충돌 영역과 좁은 화면의 내부 가로 스크롤을 반영한 소스 4개 SHA-256이 빌드 후 동결 기록과 동일하다. owner-aware lock·Swift 5·Lifetimes/disable-sandbox/bare-slash-regex·index store NO 유지. 정적 문서/공백 검사 PASS. named tests/XCUITest·실제 회전/최소화/스크롤 관찰·기기 설치/새 TestFlight 업로드는 미실행. 이전 255 후보/UI 테스트 결과를 이 변경의 화면 통과로 전용하지 않는다.
+- OPEN: 메뉴바 위/아래 이동과 배율 변경, Special 좌/우, 가로/세로·작은 화면에서 실제 비겹침/최소화 높이·펼치기·내부 스크롤. 컨트롤과 큐가 들어갈 영역 자체가 없는 극소 뷰포트는 패널을 그리지 않고 큐 상태를 보존한다. 회사 iPad 실기기 제외 및 기존 OPEN 유지.
+
+## FOP001U274 · 파일 열기 메뉴 하단 정렬
+
+- 원인/수정: ContentView.batchCaptionQueueImportMenu의 기본 중앙 ZStack/투명 배경을 영상 출력이 사용하는 ProjectMenuPopupPlacement.alignment·cardWidth·leadingInset·bottomInset과 테마 overlayScrim/하단 전환으로 바꿨다. 일반 파일 열기와 다음 큐 소스 선택이 동일한 왼쪽 하단 배치를 사용한다. 선택/취소 콜백·큐 상태는 변경하지 않았다.
+- 소스 확인: 직전 ContentView와 비교한 source.patch에서 변경은 해당 overlay에만 존재한다. 폭/여백/정렬/전환은 기존 영상 출력 소유자의 상수를 재사용했다. 근거 ios/Reports/FOP001U274/source-inspection.json 및 source.patch. 정적 비교를 실제 화면 관찰로 판정하지 않는다.
+- 초기 빌드: generic iOS Simulator의 x86_64 컴파일에서 TaptionCoreEngine이 TaptionWaveformRuntime 의존성을 찾지 못해 exit 65. 기존 XCFramework가 x86_64를 제공하지 않는 기록을 확인하고 ARM 시뮬레이터를 명시한 빌드로 대상을 변경했다. 패키지/의존성 소스는 수정하지 않았다. 로그 ios/Reports/FOP001U274/build.log.
+- ARM 시뮬레이터 컴파일 PASS: Xcode 27, Debug, QUE001E261 Queue iPad (1C966013-1B02-4A53-BAB2-0032BC459AF1), BUILD SUCCEEDED·exit 0. owner-aware build lock·Swift 5·Lifetimes/disable-sandbox/bare-slash-regex·index store NO 유지, 실행 후 자체 lock 해제. 근거 ios/Reports/FOP001U274/build-arm64.log 및 build-arm64-exit-code.txt. 신규 named tests/XCUITest·실기기 관찰·설치·TestFlight 업로드는 이번 변경에서 미실행. 현재 배포된 00.02.51 (255)는 이 수정 전 동결 소스이며 해당 UI 수정을 포함한다고 주장하지 않는다.
+- OPEN: 실제 화면의 왼쪽 하단 위치, 닫기/취소·파일 열기/큐 소스 선택 전환, 작은 화면 잘림. 회사 iPad 실기기 제외 방침과 기존 OPEN은 유지한다.
+
+## QUE001F273 · 큐 구현·시뮬레이터 검증·TestFlight 255 배포
+
+- 승인 범위: 회사 iPad 설치·실기기 검증 제외, TestFlight 업로드까지. 실행 중 완료 카드 삭제 허용·저장물 보존, 한국어 강제 없이 음성 자동 감지.
+- 구현: 네이티브 한 줄 버튼·가로 카드·우측 상태/영상 수·전체 진행률, 실행 중 완료 카드 제거와 체크포인트/이름 예약/출력/편집본 보존, await 뒤 항목 ID 재조회. 완료 큐의 모든 카드를 지운 후 새 입력을 추가하면 이전 작업을 저장하고 새 큐·설정·진행률로 시작한다. VAD 발화 구간을 최대 30초로 제한해 자동 언어 감지하고 결과/실패를 기록한다.
+- 최종 단위 검증: 63개 요청 메서드 각각 PASS·누락 0. Coordinator 23개는 queue-fresh-batch-r5.xcresult, 변경 없는 Store 20·미디어 5·출력 이름 3·언어 12는 queue-unit-r1.xcresult의 PASS를 재사용했다. 정확한 selector와 xcresult는 final-unit-selector-readback.json에 기록했다. 실제 신경망 인식 정확도를 이 정책 테스트로 판정하지 않는다.
+- 실패 이력 보존: 첫 r1은 62 실행/61 PASS/1 FAIL/0 skip. 체크포인트 재시도 테스트의 선행 해제를 barrier가 버리는 경합을 r2에서 재현했다. 해제 상태를 보존한 뒤 r3 Coordinator 22개와 새 회귀가 포함된 r5 23개 모두 PASS. 앱 결과 손실로 오판하지 않았다.
+- 화면: queue-ui-r4.xcresult의 BatchCaptionQueueUITests/testQueueToolbarAndIndependentCardListLayoutOnSimulator() 1 실행/1 PASS/0 fail/0 skip. 실제 버튼 44pt·같은 y·간격 8pt, 패널 약 481pt(480+outline), 오른쪽 count, 카드 스크롤·목록 수/실행 상태 유지. r3 swipeUp 실패는 XCTest의 비어 있는 visibleFrame에 의한 드라이버 문제이며 실제 AX frame 442×163pt를 확인해 기존 좌표 드래그로 통과했다. 소유한 1초 무음 Files 입력을 사용했으며 실제 오즈모 처리나 자막 목록과 동시 스크롤의 실기기 PASS가 아니다.
+- 후보: 00.02.51 (255), main HEAD 5789dddf1d1b53008aaaa4852beeded6e8ece39c 기반 미커밋 소스. TaptionTests/versionMatchesCurrentReleaseCheckpoint()는 candidate-255-version.xcresult에서 1 실행/1 PASS/0 fail/0 skip. candidate-source-freeze.json의 2,278개 소스/카탈로그 SHA-256이 업로드 뒤에도 일치했다. 이번 범위에서 Git staging·커밋·push는 실행하지 않았다.
+- 아카이브/업로드: Xcode 27·Swift 5·Lifetimes/disable-sandbox/bare-slash-regex와 소유자 build lock을 유지했다. /tmp/taption-que273-255/Taption.xcarchive 서명 검증·export·upload 성공. IPA SHA-256 c2529f4e3b13a72f41fe6c108f92ce2a14f9d2ac4176d41c7838c8b7e1fb2bff. 254는 아카이브 후 새 큐 설정 재사용 결함을 발견해 교체했으며 업로드하지 않았다. 254 quiet 로그의 exit-code-zero 진단과 실제 성공 아카이브도 구분해 보존했다.
+- ASC readback: 빌드 UUID 76aaad48-fc13-47ca-ade1-072a9679bcbd, VALID·IN_BETA_TESTING. Internal 그룹 bd60bcb3-e583-4915-b605-6b1deb16712b의 빌드 목록에 255 존재·hasAccessToAllBuilds=true. 기존 테스터 1명의 Internal/앱 소속과 영어·한국어 What to Test를 API로 확인했다. 개별 직접 할당 /builds 목록은 이전 빌드까지 비어 있어 그룹 접근 경로로 기록했다. 브라우저 테스터 화면·255 기기 설치/실행은 관찰하지 않았다.
+- 증거: ios/Reports/QUE001F273/delivery-255-readback.json, validation-summary.json, xcresult/selector readback/zero-execution 기록, archive/export/upload-255 로그, ASC 응답, ui-r4-attachments의 실제 앱 PNG·MP4. 이전 개발 후보와 실패 로그도 보존했다.
+- 최종 정적 검증: git diff --check, 언어 카탈로그/생성 리소스 일치, 개발문서/링크·단일 릴리스 노트·버전/빌드 체크 모두 PASS. 문서 정리 후에도 동결 소스 2,278개 경로의 변경 0. 근거 ios/Reports/QUE001F273/closure-checks.json.
+- OPEN: 0085 원본은 Mac에 없어 실제 음성 자동 감지·자막 정확도 비교 미실행(원본 경로/첨부 요청 대기). 기존 18개 성공 증거를 보존하고 마지막 0081·0085의 vad/cut_analysis native_proof_capture 오류는 정확한 누락 경로가 미입증이다. 실제 20개 처리, MOV 길이/FPS/투명도·외부 저장·원본 보존, 실제 인식 중 편집/장시간·복구·메모리/발열과 기존 실기기 OPEN은 그대로 남긴다. 자동 관찰은 PAUSED이며 과거 running 파일을 현재 실행으로 판정하지 않았다.
+
+## QUE001U272 · 큐 버튼 공통 스타일
+
+- 실제 앱: BatchCaptionQueuePanelView의 큐 전용 80% GeometryReader 축소 상자를 제거하고 기존 taptionButtonFamilyBox/HitTarget/SoftControlChrome을 재사용했다. 추가/시작/일시 정지/재개/재시도/비우기/목적지 action은 popupPrimary/Secondary(높이 44pt·14pt semibold, 가로 패딩 24/20pt), compact 아이콘은 36pt 외형/44pt 터치. 텍스트 action은 앱 팝업과 같은 텍스트 전용 label이다. 버튼 외형이 배정된 폭을 채워 공통 actionSpacing 8pt가 실제 외형 사이 간격으로 적용된다. 카드 글꼴·19pt 패널 패딩·동작/문구는 보존한다.
+- 기존 브라우저 미리보기도 같은 높이/글꼴/패딩/8pt 간격으로 변경했다. DOM readback에서 네 버튼 모두 높이 43.9949px(렌더 반올림·150% 확대 외형 65.9923px), 같은 y, 글꼴 14px, 간격 8px(확대 11.9986px), 시작 가로 패딩 24px/나머지 20px, 문구 overflow=false를 확인했다. 초기 좁은 브라우저에서는 패널을 가로 스크롤해야 하며, 임시 화면 크기 조정 후 전체 배치를 캡처하고 원래 브라우저 크기를 복원했다. 실제 readback viewport는 1910×1433으로 기록됐으며 요청한 1280×960을 측정 크기로 단정하지 않는다.
+- Xcode 27 시뮬레이터 Debug BUILD SUCCEEDED. 소유자 lock·Swift 5·호환 플래그·index store NO 유지. 당시 새 단위/XCUITest는 미실행했으며, 이후 QUE001F273의 native UI selector가 통과했다. 근거 ios/Reports/QUE001U272/build.log, source.patch, source-sha256.json, button-metrics.json, preview-ipad.jpg, queue-buttons.jpg. 브라우저 예시/컴파일로 실제 큐 실행 또는 실기기 스타일 통과를 주장하지 않는다.
+- OPEN: 새 개발 후보 iPad 설치/readback, 실제 패널의 잘림·동적 글꼴·테마·가로/세로 배치 확인. 기존 다른 OPEN 항목 유지.
+
+## QUE001B271 · 완료 카드 편집과 독립 큐 처리
+
+- 구현: 큐 어댑터가 전용 ContentViewModel을 소유하고, ContentView는 별도 큐 번역 코디네이터/Apple 번역 세션을 제공한다. 기존 화면의 영상/자막/편집 상태로 다음 큐 항목을 처리하지 않는다. 완료 카드 열기는 검증한 네이티브 프로젝트/자산의 독립 편집본을 게시하고, 다시 열 때 기존 편집본을 유지한다. 전달된 SRT/MOV와 재시도 체크포인트는 편집 저장 경로에서 제외한다.
+- 격리/검토: 워커 최근 목록·설정·백업 저장소 분리, 전역 테마/스크럽/화자 선택 게시 방지, 동결 화자 엔진/스크럽 속도 저장. 일시 정지/취소는 워커만 중단한다. 각 항목 반환 시 워커 미디어를 해제한다. 카드 열기는 직렬 대기·세대 잠금·현재 job ID·실제 편집본 URL/미디어 준비를 확인하며, 오래된 완료/오류가 새 열기를 잠금 해제하거나 다른 큐에 오류를 게시하지 않는다. 큐 순서/설정 스냅샷은 실행 중 유지한다.
+- 빌드: Xcode 27 시뮬레이터 Debug r1/r2 모두 BUILD SUCCEEDED. 동일 owner-aware build lock, SWIFT_VERSION=5·Lifetimes/disable-sandbox/bare-slash-regex·index-store NO 유지. 동결한 최종 Swift 9개 파일의 SHA-256이 r2 빌드 뒤 동일함을 확인했다. 근거: ios/Reports/QUE001B271/build-r2.log, source-frozen-r2.json, source.patch, review.json.
+- 추가 검증: QUE001F273에서 취소 시 foreground 미디어 준비/설정 유지, 독립 편집본 수정·재열기와 원 체크포인트/SRT 보존, 완료 카드 제거 후 복구·ID 보존·새 큐 설정 초기화의 단위 검사가 통과했다. 실제 신경망 처리와 동시 편집의 결과를 대신하지 않는다.
+- OPEN/미실행: 새 후보 iPad 설치/readback, 실제 오즈모 큐 진행 중 완료 카드 텍스트/타이밍 편집·저장·다른 카드 열기·재열기와 체크포인트/SRT/MOV 해시 대조, 일시 정지·재개, 메모리/발열, 앱 전환/화면 잠금·만료·종료 복구. 기존 OS 백그라운드 lease/자원 정책을 유지했으며 무제한 백그라운드 실행을 보장하지 않는다. 실제 20개 큐와 기존 다른 OPEN 항목은 완료 처리하지 않았다. 설치된 253은 이번 변경 증거가 아니다.
+
+## QUE001P270 · 시작 버튼 문구
+
+- 미리보기의 대기열 시작만 시작으로 줄였다. 브라우저의 정확한 시작 버튼에서 표시 문구를 확인했다. 배치/기능/실제 앱 소스 변경 없음. 근거: ios/Reports/QUE001P270/preview-full.jpg, queue-preview-start.jpg. 완료 항목만 temp.md에서 제거했다.
+
+## QUE001P269 · 완료 항목 삭제·취소 미리보기
+
+- 비우기를 완료 항목 삭제로 변경하고 옆에 취소를 추가해 네 action을 한 줄로 배치했다. 시작은 실행 중 일시 정지/일시 정지 뒤 재개로 바뀐다. 완료 항목이 없거나 실행/일시 정지 중이면 정리 비활성화, 취소는 실행/일시 정지 때 활성화한다. 네 action의 y=403.294로 동일하고 문구가 화면에서 잘리지 않음을 비교했다.
+- 브라우저 예시 동작: 3개 완료의 처리 상태에서 취소→8개 카드 모두 유지, 취소됨·3/8 완료·38%(현재 파일 일부 진행은 제외). 완료 항목 삭제 확인→완료 3개만 제거, 대기 5개 D/A/B/C/D 유지. 전부 완료 상태에서 정리→0개·0/0·0%, 초기화→8개. 실제 저장 결과/원본에는 접근하지 않는 예시 데이터다.
+- 근거: ios/Reports/QUE001P269/cleanup-checks.json, panel-bounds.json, preview-full.jpg, cancelled-full.jpg, queue-preview-cleanup.jpg, cleanup-panel.png, comparison.png, previous-design-qa.md 및 최신 preview/design-qa.md passed. 같은 대기 상태의 전/후 UI를 한 이미지로 대조했고 이번 브라우저 오류/경고는 빈 목록이다.
+- 독립 미리보기와 작업 기록만 변경했다. 실제 앱·원본·완료 저장물·기존 실기기 OPEN은 보존한다. 이번 완료된 미리보기 항목만 temp.md에서 제거했다.
+
+## QUE001P268 · 큐 미리보기 우측 상태·전체 진행률
+
+- 미리보기 헤더 오른쪽에 상태·영상 개수를 옮기고, 제목 아래에 전체 진행률 문구/완료 수/4pt 막대를 넣었다. 기존 폭 480·높이 310pt, 한 줄 버튼, 가로 카드·독립 목록은 유지한다. native HTML progress에 전체 작업 진행률과 접근성 상태를 제공한다.
+- 실제 브라우저 조작/readback: 대기 0%·0/8; 처리 예시 3개 완료+현재 파일 35%로 41.875%(표시 42%)·3/8; 일시 정지/재개 모두 같은 값 유지; 완료 100%·8/8; 비운 큐 0%·0/0; 초기화 뒤 8개·0%. 중앙 예시 로그도 완료 3/8·남은 5개로 일치한다. 값은 실제 미디어 실행이 아닌 화면 상태 예시다.
+- 근거: ios/Reports/QUE001P268/progress-checks.json, panel-bounds.json, preview-full.jpg, queue-preview-progress.jpg, running-full.jpg, queue-progress-running.jpg, progress-panel.png, comparison.png. 같은 대기 상태의 전/후 패널을 함께 대조해 우측 정렬·진행률·기존 카드/버튼 유지 확인, 최신 preview/design-qa.md passed. 이전 QA는 previous-design-qa.md에 보존. 이번 브라우저 오류/경고는 빈 목록이다.
+- 허용된 독립 미리보기와 temp.md/test.md만 수정했다. 실제 앱 SwiftUI·카탈로그·미디어/큐, 기존 실기기 OPEN은 보존하며 이 미리보기 완료 항목만 temp.md에서 제거한다.
+
+## QUE001P267 · 큐 미리보기 한 줄 버튼·가로 카드
+
+- 대표님 요청대로 기존 브라우저 미리보기만 수정했다. 추가/대기열 시작/비우기는 한 줄, 패널 320→480pt(+50%)·높이 310pt 유지, 카드 파일명 12→10pt·정보 9→8pt, 카드 높이 62pt의 가로 배치다. 열기/위/아래/삭제는 정보 옆에 나란히 두고 44pt 터치 영역은 유지한다. 패널 패딩 19pt, 카드 내부는 밀도를 위해 세로 8/가로 10pt다.
+- 브라우저 읽기: 세 action의 y=407.789로 동일(150% 확대), outer height≈66px(44pt), panelWidth=480, cardHeight=62, nameSize=10px/infoSize=8px. 카드 이동 후 B가 첫 행, A 삭제 후 7개, Files 예시 추가 후 8개, 초기화 뒤 8개·목록 offset 0 확인. 이번 브라우저 오류/경고 읽기는 빈 목록이다.
+- 근거: ios/Reports/QUE001P267/preview-full.jpg, queue-preview-wide.jpg, wide-panel.png, comparison.png, panel-bounds.json 및 기존 preview/design-qa.md의 최신 passed 기록. 원본 native/기존 미리보기와 새 화면을 같은 비교 이미지에 놓고 요청한 의도적 폭/행/글꼴 차이를 대조했다. 기존 QA는 previous-design-qa.md로 보존했다.
+- 앱 SwiftUI 소스·카탈로그·실제 미디어/큐는 변경하지 않았다. 이번 미리보기 완료만 temp.md에서 제거하며 앱 반영/실기기/자막 처리 검증으로 전용하지 않는다.
+
+## QUE001P266 · 큐테이블 UI 미리보기
+
+- 현재 BatchCaptionQueuePanelView와 QUE001E261 실제 화면 캡처를 기준으로 독립 브라우저 미리보기를 만들었다. 허용 경로는 ios/Reports/QUE001P266/, temp.md/test.md이며 앱 소스·카탈로그·실제 큐/원본은 변경하지 않았다. 샘플 8개, 제목 16/body·버튼 12/meta 9, 버튼 외형 80%·터치 영역 44pt, 패딩 19pt, 박스 스크롤을 반영한다.
+- 미리보기 주소 http://127.0.0.1:4186/ 를 Codex 브라우저에 열어 보존했다. 카드 이동/삭제, 추가·중복 제외/포함, 시작/일시 정지/재개, 완료 상태, 접기/펼치기·초기화를 실제 화면 조작으로 확인했다. 목록 wheel 이후 scrollTop=320.8955, pageScrollY=0. 실제 자막 처리·파일 저장은 실행하지 않는 예시 데이터다.
+- EXIF 정규화 뒤 320×310 기준 같은 대기 상태의 source/preview를 comparison-r2.png에 함께 대조했다. 첫 비교에서 섹션 간격을 8→12pt로 보정하고 라이브러리 말풍선 아이콘으로 맞췄다. 디자인 QA passed; 브라우저와 SF Symbols의 렌더 차이는 P3로 명시했다. 처음 잘못된 아이콘 export로 발생한 렌더 오류는 수정했고 이 기록은 browser-logs.json에 보존했다.
+- 산출: ios/Reports/QUE001P266/queue-preview.jpg, preview-full.jpg, duplicate-dialog.jpg, comparison-r2.png, preview/design-qa.md 및 독립 prototype 소스. 이번 미리보기 완료 항목만 temp.md에서 제거한다. 기존 앱 테스트/실기기/언어 진단 OPEN은 유지한다.
+
+## QUE001R265 · 최근 큐·스크롤·안내창 코드 리뷰
+
+- 범위: Coordinator의 카드 편집/중복 처리/가져오기/초기 복원 및 연결 UI, 자막 ScrollView resolver, 자동 안내창의 앵커·높이 계산. 변경 소스는 `BatchCaptionQueueCoordinator.swift` 한 파일이다. 원본·기존 결과·다른 미커밋 변경·.kiro는 보존한다.
+- P2 수정 1: 중복 확인의 pending 요청이 있어도 canEditQueue가 true였으므로 카드 이동/삭제 및 홈의 자동 첫 영상 프리뷰가 가능했다. 사용자 편집 조건에는 pending 부재를 요구하고, 중복 응답은 별도 idle 조건으로 허용한다. clear는 기존처럼 요청을 폐기하고 새 큐 ID를 만든다.
+- P2 수정 2: addFiles/addFolder가 isImporting을 명시적으로 해제한 뒤 admission/store await에서 중단되고, 다음 가져오기가 시작되면 옛 defer가 새 잠금을 해제할 수 있었다. 수집 성공/실패에서만 한 번 해제하도록 바꿨다. 폴더의 security-scoped access 정리는 유지했고, 취소/clear 뒤의 오래된 폴더 오류는 게시하지 않는다.
+- P2 수정 3: 복원의 기존 !hasItems/task guard는 clear 이후의 새 빈 큐와 새 폴더 설정을 구별하지 못했다. await 전 job 스냅샷과 동일하고 현재 편집 가능할 때만 복원 또는 복원 오류를 반영한다. 새 큐/새 설정/진행 중 가져오기는 보존한다.
+- 위 경쟁 조건은 코드의 await/반환 순서로 확인했으며 이번 실행에서 기기 재현 실험으로 입증한 것은 아니다. `ios/Reports/QUE001R265/review.json`에 원인·해결·소스 동결 해시를 기록했다. 스크롤 resolver의 자기 상위 UIScrollView 한정 연결 및 live offset 동기 게시, 안내창의 viewport 교차/최소 카드 높이/rail 계산을 검토했으며 추가 소스 변경은 하지 않았다.
+- 문서 검사 통과(61 Markdown·18 링크·9 repo skills·3 wrappers), 버전/활성 노트 검사 통과(00.02.49, 253). Xcode 27 iPad 시뮬레이터 Debug 빌드 성공(`build.log`, exit 0), 지정 SWIFT_VERSION/전체 호환 플래그 유지, repo owner-aware lock 정상 해제. 리뷰한 다섯 소스의 빌드 전후 해시 일치 및 이번에 변경한 네 경로의 allowlist 일치를 `source-scope.json`으로 대조했다. 이번 코드 리뷰에서 새 테스트 추가/실행·iPad 설치·TestFlight 배포는 수행하지 않았다. 이전 E261의 19 unit/1 UI, S263의 17개 검사는 이전 스냅샷의 증거이며 이번 Coordinator 수정의 새 실행 결과로 전용하지 않는다.
+- OPEN: 수정본의 중복 확인 중 편집 차단/응답, 연속 가져오기·초기 복원 중 clear/폴더 지정의 실제 동작 확인. 기존 S263/P264의 실기기 스크롤·안내창 위치와 L262의 0085 언어 진단도 유지한다.
+
+## SUB001P264 · 자동 경고 안내창의 아래쪽 위치 이탈
+
+- 대표님 이미지 `스크린샷, 2026-10-01 오전 9.37.58.png`에서 `DJI_20260619150841_0085_D.LRF`의 낮은 신뢰도 안내창이 자막 편집기 밖의 터치패드에 표시됨을 확인했다. 이 창은 삼각형 버튼의 native popover가 아니라 `popup.subtitle_editor_marker_preview` 자동 프리뷰다. 기존 배치는 자막 내용 좌표 `rowMinY - shippingScrollOffsetY + railHeight`를 화면 경계 검사 없이 사용했다. 다른 큐 스크롤에 잘못 연결되던 driver는 별도 QUE001S263에서 재현/수정했고, 잘못되거나 오래된 offset과 증가하는 행 내용 좌표가 합쳐지면 이번 화면처럼 아래로 이동할 수 있다. 이전 팝업 위치를 더하는 `+=` 경로가 원인은 아니다.
+- 수정: 자기 자막 스크롤을 연결하는 QUE001S263 수정에 더해 `visibleTopOffset`에서 현재 행의 viewport 교차·유효 크기/좌표를 확인한다. 화면 밖 행은 앵커를 내보내지 않고 부분 표시 행은 편집기 경계 안으로 배치한다. 재생의 고정 retained anchor는 기존 계산을 유지한다. 카드 높이는 rail을 포함한 실제 viewport 하단까지 남은 공간으로 제한하며, 최소 48pt를 강제해 영역 밖으로 넘기던 경로를 제거했다. 이전 팝업 위치/높이를 다음 위치에 누적하지 않는다.
+- 소스 산술 확인: rail 32pt·viewport 300pt에서 옛 shipping 계산 384pt는 하단 332pt를 벗어나므로 표시하지 않는다. 52pt 행의 retained 재생 위치 156pt는 유지한다. 소스 변경은 `SubtitleEditorRowPresentationPolicy.swift`, `SubtitleEditorPanelView.swift` 두 파일에 한정했고 해시는 `ios/Reports/SUB001P264/source-scope.json`에 보존했다. 빌드 결과는 아래에 별도로 기록한다.
+- Xcode 27 iPad 시뮬레이터 Debug `BUILD SUCCEEDED`, exit 0(`build.log`). 실행 전후 두 소스 해시 동일, 문서·버전/활성 노트·diff 검사 통과. 이 요청에서는 named tests/XCUITest를 새로 추가하거나 실행하지 않았다.
+- 미실행: 이번 안내창 수정의 named tests/XCUITest 및 새 후보 iPad 설치·실제 화면 검증. 앞선 스크롤 검사 17개 통과를 이 안내창 위치 검증으로 전용하지 않는다. OPEN: 실제 영상·130개 자막에서 반복 표시, 재생/정지, 큐/자막 스크롤, 긴 문구·iPhone/회전의 좌표 확인. 원본 이미지/영상·큐·자막 내용은 보존했다.
+
+## QUE001S263 · 큐·자막 편집기 독립 스크롤
+
+- 원인 구분: 자막 resolver가 자기 ScrollView 외부에 있어 공통 상위 트리의 모든 스크롤을 탐색했다. 큐가 먼저 준비되면 큐를 선택하고 driver의 sticky attachment가 잘못된 연결을 유지했다. 기존 동작의 `ResolverNeverBindsTheQueueWhileItsOwnListIsMounting()`은 실제 큐 UIScrollView에 연결됨·자막 목록 마운트 후에도 큐 소유가 유지됨·큐 offset이 driver에 게시됨을 드러내며 실패했다(`scroll-baseline.xcresult`, 실패 1개; 테스트 fixture의 자동 safe-area inset도 별도 관찰했다).
+- 수정: `SubtitleEditorPanelView.swift`의 resolver를 자막 목록 내용 내부로 이동하고 `SubtitleEditorViewportAndScrollSupport.swift`에서 자식/형제 트리 탐색을 제거했다. 가장 가까운 상위 UIScrollView만 선택한다. 동기 live-scroll callback·게시 순서·큐 처리/프로젝트 형식·원본은 바꾸지 않았다.
+- `scroll-fixed-r1.xcresult`: Xcode 27 시뮬레이터 빌드/검사 성공, `SubtitleEditorScrollNotificationPhaseTests` 17개 실제 실행·통과, 실패/스킵 0. 정확한 17개 selector가 모두 일치함을 `selector-readback.json`, 최소 실행 수는 `execution-gate.json`, 실행 전후 동일 소스는 `source-scope.json`으로 대조했다. 새 구분 검사는 큐 선행 마운트의 무연결→자막 내부 마운트의 정상 연결→큐/자막 offset 독립 변경을 확인했고 기존 실제 SwiftUI ScrollView 마운트·동기 live-scroll 게시 검사도 통과했다.
+- 근거는 `ios/Reports/QUE001S263/`에 보존한다. 테스트 호스트의 TranslationError 14·UIHostingController appearance 경고는 로그에 있으며 실기기 런타임 무경고를 주장하지 않는다. OPEN: 새 후보 설치 후 실제 영상/충분한 자막의 큐 스크롤·자막 직접 스크롤·큐 밖 터치패드, iPhone/레이아웃 전환의 화면 동작. 기존 iPad 253에는 이번 수정이 설치되지 않았다.
+
+## QUE001E261 · 큐 카드 편집·중복 확인
+
+- 완료/중지 뒤 카드 추가·이동·삭제, 묶음 단위 중복 제외/포함/취소, 새 중복 항목의 독립 ID·결과 상태, 실행/일시 정지의 기존 편집 잠금을 구현했다. 기존 완료 결과는 유지한다. 카탈로그의 영어 원문·작성 한국어 및 도움말/제품 계약/기능 경계를 갱신했다.
+- `cards-r1.xcresult`: Coordinator Swift Testing 19/19 PASS. 요청한 19개 selector가 모두 실제 실행·통과함을 `ios/Reports/QUE001E261/unit-selector-readback.json`에 기록했다. 같은 번들의 UI 실패와 구분하며 전체 번들을 PASS로 보고하지 않는다. 공통 Files/Photos admission 상태 검증은 실제 Photos 선택기 검증을 대신하지 않는다.
+- 시뮬레이터는 이 작업 전용 `QUE001E261 Queue iPad`(iOS 26.5), 1초 영상 4개로 제한한다. r1/r2는 클립된 SwiftUI 스크롤의 자동화 visible-frame/빠른 드래그 문제, r3는 화면 이동·삭제 성공 후 테스트 앱 재설치로 사전 주입한 원본 URL이 달라 중복 기대가 실패했다. r4는 기존 `button.openFiles`가 Other 타입인데 Button으로 찾은 하네스 실패다. 실패 기록/영상은 보존했고 r5는 빈 큐에서 실제 Files 선택으로 등록한다. 이 시뮬레이터 입력·상태는 실기기 오즈모 20개와 별개이며 분석·출력 완료를 주장하지 않는다.
+- `cards-ui-r5.xcresult`: `BatchCaptionQueueUITests/testQueueCardsEditAndConfirmDuplicateFilesOnSimulator()` 실제 1개 실행·PASS(280.849초), 실패/스킵 0. 정확한 selector는 `ui-selector-readback.json`에 기록했다. 실제 폴더 선택으로 4개를 추가하고 D 삭제·A 아래/위 이동·C 삭제 뒤 2개를 유지했다. 중복 취소=2개, 제외=4개, 포함=8개, 종료/재열기=8개를 화면으로 확인했다. 일시 정지 버튼 없음과 저장 JSON의 draft/모든 ready·빈 완료 단계로 편집이 처리를 시작하지 않았음을 대조했다.
+- `r5-persistence-and-originals.json`: 재열기 후 독립 항목 ID 8개·원본 identity 4개, 테스트 영상 4개 SHA-256 모두 입력과 동일. `r5-queue-readback.json`, `r5-recording.mp4`, 단계별 `que261-*.png`/접근성 트리를 보존했다. 완료/중지 후 편집과 완료 결과 보존은 19개 상태 검사에서 확인했고 r5의 실제 화면 입력은 미처리 draft다. 실제 분석/내보내기 성공 또는 Photos/외부 폴더 저장 검증으로 확대하지 않는다.
+- Xcode 27 테스트 빌드 r1~r5 통과. 앱/카탈로그 및 unit test 소스 해시는 첫 빌드 이후 같고 후속 수정은 UI 테스트 드라이버에 한정했다(`source-freeze-r5.json`). 현지화 생성 리소스·문서·diff 검사 통과. OPEN: Photos 선택기·실기기·iPhone/다른 테마 화면 검증. 새 변경을 iPad에 설치하지 않았다.
+
+## QUE001L262 · 자동 언어 진단
+
+- 보관한 253r2 설정: `translation.isEnabled=false`, 번역 대상 없음, 다국어 모델. 시작 로그는 `recognition_language_setting=automatic`·`recognition_language_source=automatic_audio_detection`, 완료 로그 2개는 `auto_caption_policy_detected_language=ko-KR`다.
+- 252의 로컬 SRT 11개 중 빈 파일 2개를 제외한 9개 모두 한국어 문자를 포함한다. 이는 신고된 영어 자막 항목을 재현하거나 해결했다는 근거가 아니다. 9.37.58 스크린샷에서 `DJI_20260619150841_0085_D.LRF`의 영어 자막과 오즈모 20개 큐를 확인했다. 음성 처리 소스는 바꾸지 않았다. OPEN: 이 0085의 최신 실행 로그·입력 음성 언어·감지/출력 대조. 근거: `ios/Reports/QUE001E261/language-diagnostic.json` 및 대표님 원본 스크린샷.
+
+## QUE930F258 · 큐리스트 구현과 실기기 자동 검증
+
+- 큐 상태/저장 소유자, 순차 기존 모두 시작 어댑터, 단계별 네이티브 체크포인트, 출력 이름 예약과 개별 전달 기록, 반대편 큐 패널·편집 잠금을 구현했다. 빌드 및 실행 검증은 진행 중이다.
+- 현지화 카탈로그/생성 리소스 일치, 문서 검사(61개 Markdown·18개 로컬 링크·9개 스킬·3개 wrapper), `git diff --check` 통과. 이는 큐 처리·출력의 실기기 통과를 의미하지 않는다.
+- iPad `00008112-000964980E45401E`의 설치 앱은 2026-10-01 직접 설치 readback 기준 `00.02.45 (249)`다. 당시 기기 상태와 개발자 테스트 출처를 각각 기록했다. 이전 TestFlight 243 서버 표시와 구별한다.
+- 우선 실기기 입력은 대표님의 Downloads 오즈모 액션 프록시 20개. 원본을 보존하고, 실제 폴더 선택/수집/명시적 시작/일시 정지·재개/완료·실패/생성물·원본 FPS·길이·투명도를 확인한다. 현재 실행·출력 결과는 미확인이다. 증거는 `ios/Reports/QUE930F258/`에 보존한다.
+- OPEN: 신규 미디어 준비 회귀 검사, 큐 실제 처리·Photos/Files·중첩 폴더, 출력 검증, 앱 종료/권한/부분 저장 복구, 백그라운드/메모리/발열, 단일 처리와 동일 설정 비교. 이전 실기기 OPEN 항목은 별도로 유지한다.
+- 후보 244: 앱/테스트 실행기 빌드 및 iPad 설치·bundle readback 완료(`00.02.40`, `244`, `main@5789dddf1d1b-dirty`). 앱 소스 지문 `6df5f1ee3dd48b8035870cf107c26a0ebaebc28d25ad34d364b49c0218609a27`; 파일별 해시 `candidate-244-source.json`, 설치/빌드 readback JSON은 같은 보고서 폴더에 보존한다.
+- `BatchCaptionQueueUITests/testOsmoDownloadsTwentyVideoQueue()` 실제 1건 실행, 통과 0·실패 1·스킵 0. 42.872초에 Files의 Browse 탐색을 요구한 하네스 실패. 화면은 이미 로컬 Downloads를 표시했으며 DJI 입력은 `.LRF`임을 확인했다. 큐 실행과 출력 생성은 아직 미실행이다. 원본 xcresult·selector/집계 JSON·화면 녹화·스크린샷·접근성 트리는 `osmo-twenty-244-r1*`에 있다.
+- 같은 xcresult에 `Publishing changes from within view updates is not allowed` 경고가 기록됐다. 발생 소유자와 기존 후보 대비 회귀 여부는 미확정이며 경고 없음으로 판정하지 않는다.
+- 후보 245: Xcode 27 앱/테스트 빌드 및 직접 설치·기기 readback `00.02.41 (245)` 완료. 동결한 앱 소스 1,863개 파일의 지문이 빌드 후에도 일치했다(`candidate-245-build-source-check.json`). 새 불러오기/입력 팝업이 실제 테마로 표시되고 두 메뉴 행의 44pt 이상 터치 영역 검사를 통과했다.
+- `osmo-twenty-245-r1.xcresult`: 정확한 UI selector 1개 실행·실패 1·스킵 0. 실제 폴더 선택과 `영상 20개` 수집은 완료됐으나 LazyVStack의 재사용 행을 인덱스로 조회한 하네스가 시작 전에 실패했다. 실행·SRT/MOV 출력은 미실행이다. `queue-245-before-start.json`은 원본 DJI LRF 20개와 draft/ready 상태를 보존한다.
+- 같은 후보의 실제 입력 점검: MP4 컨테이너의 `.LRF`에서 AVFoundation 트랙/길이/화면 크기를 읽지 못해 프리뷰가 거부됐다(`media_ingest_codec_probe`, `app-245-live.jsonl`). 홈에는 같은 큐의 패널이 두 개 표시됐다. 공개 MIME 형식 지정 옵션과 단일 패널 표시 조건을 보완 중이며 수정본 검증은 아직 OPEN이다. 해당 xcresult의 runtimeWarnings는 0개였으며 이전 244 경고 원인은 별도로 미확정이다.
+- 후보 247: LRF 공개 MIME 옵션 적용 후 실제 첫 입력의 H.264/AVC·1280×720·29.97fps·ready player 확인. `rc-247-ready.jpg`에서 Special 반대편의 단일 테마 큐 패널을 확인했다. 폴더 접근 재요구는 `/var`·`/private/var` 별칭 오판으로 재현했으며 원본/결과를 삭제하지 않고 수정했다.
+- 후보 248: 집중 8개 모음의 정확한 selector 46개 실행, 43 통과·3 실패·0 스킵(`focused-248-r1.xcresult`, `focused-248-selectors.json`). 실제 MP4를 LRF/LRV로 읽는 6개, 큐 순차/실패/취소/재시도 8개, 저장·해시·네이티브 증거 14개, 결합 파이프라인 4개, 기존 lifecycle/stop 6개와 폴더 별칭 검사는 통과했다. 실패 3개는 별칭 기대값 2건·사용 문자가 없는 이름 fallback 1건이다.
+- 후보 249: 위 3건 수정 후 SourceResolver 5개·OutputNamePlanner 3개를 재실행하여 **8 통과·0 실패·0 스킵**, 각 `()` selector를 xcresult에서 확인했다(`focused-249-r2.xcresult`, `focused-249-selectors.json`). 관련 없는 43개는 같은 검사로 반복하지 않았다. 빌드·bundle·iPad readback `00.02.45 (249)`, 소스 1,864개·테스트 597개의 해시 일치 확인(`candidate-249-build-source-check.json`, `installed-249-readback.json`).
+- 후보 249 실제 자동 실행: 화면에서 20개 카운트와 시작 버튼을 확인하고 탭했으며 running/동결 설정 JSON을 회수했다. 이후 20개 모두 실패, SRT/MOV 생성 0개, 일시 정지/재개는 미실행(`queue-249-final.json`, `unattended-249-verdict.json`, `rc-249-*.jpg/txt`). 실패 뒤 다음 항목 진행은 실제 관찰했지만 처리 전체 통과는 아니다. VAD 시작 뒤 늦은 NLE 파형 교체가 VAD 상태를 초기화하는 순서 오류를 `app-249-live.jsonl`에서 확인했다. 큐 미디어 준비 완료 대기를 보완한 후보로 실패만 재시도한다.
+- 후보 249 XCUITest 원격 화면 실행기의 종료는 성공했지만 큐 기능 실패와 구별한다. AVAudioSession 메인 스레드 경고 2개는 별도로 미확정이다. 크래시 없음/메모리·발열/원본 전체 해시는 아직 입증하지 않았다.
+- 후보 250: 준비/취소 4개와 정확한 버전 selector 1개 모두 실행·통과·0 스킵(`focused-250-r1.xcresult`, `focused-250-tests.json`). Xcode 27 빌드·iPad 직접 설치/readback `00.02.46 (250)` 및 동결한 앱/config 1,864개·테스트 598개 해시 일치 확인. 실제 실패만 재시도에서 기존 동결 설정은 그대로였다.
+- 같은 후보 로그에는 `load_task_terminal` VAD 완료와 `caption_queue_checkpoint` 네이티브 저장 성공이 기록됐지만 다음 증거 수집에서 실패했다. 실제 첫 항목의 `project.fcpxml`·`project.assets/manifest.json`은 존재한다(`checkpoint-250-first-files.json`). 상대 경로 계산의 별칭 처리·경계 확인을 보완하며, 단계 완료/자막 생성 통과는 아직 아니다.
+- 자동 관찰 프로세스는 `CoreDeviceError 7000`/remote session 오류로 중단됐고 XCUITest 화면 실행기는 quit 이후 종료했다. 마지막 회수 상태는 running·실패 8·진행 1·대기 11로 최종 결과가 아니다(`queue-250-after-connection.json`, `unattended-250-error.json`, `app-250-live.jsonl`). 연결 실패만으로 앱 크래시 판정을 하지 않는다. 다음 후보에서 보존된 작업을 재개하고, 이미 실패한 항목만 재시도한다.
+- 후보 251 Store 16개(별칭/경계 추가 2개 포함)·버전 1개 모두 실행·통과·0 스킵, 정확한 selector readback 완료(`focused-251-r1.xcresult`, `focused-251-tests.json`). 직접 설치/readback `00.02.47 (251)` 및 앱/config 1,864개·테스트 598개 소스 해시 일치 확인.
+- 후보 251 복구 화면은 실제 `일시 정지됨`/`이어하기`를 표시했다(`rc-251-started.jpg/txt`). 자동 하네스가 갱신 전 디스크 running 상태를 읽어 재개를 생략했으므로 **251의 초기 started 로그와 frozen-start JSON은 실행 통과 증거가 아니다**. 처리 중이 아닌 복구 화면임을 확인해 자체 드라이버/XCUITest를 종료했다. 실제 UI 제어 버튼 확인 후 재개하도록 하네스를 보완하며 원본/큐 데이터는 보존한다.
+- 후보 252: Xcode 27 build-for-testing·버전 named test 1개 실행/통과/0 스킵·직접 설치/readback `00.02.48 (252)` 완료. 앱/config 1,864개·테스트 598개 해시가 동결 소스와 일치한다(`candidate-252-build-source-check.json`, `focused-252-tests.json`, `installed-252-readback.json`). 실행 중/복구 버튼 두 칸 배치와 실제 UI 재개 확인을 포함한 자동 검증을 진행한다. 처리·출력·복구 통과는 실제 결과 회수 뒤 기록한다.
+- 후보 252의 실제 재개는 `이어하기` 탭→활성 `일시정지` 제어·`분석 중` 표시·갱신된 queue JSON으로 확인했다. 05:33 KST 현재 `DJI_20260619145741_0082_D.LRF`의 `completedStages=[vad]`, `hasProjectSnapshot=true`, FCPXML/manifest를 포함한 proof 14개가 기록됐다. 이는 단계 준비/저장 연결 증거이며 자막·MOV 전체 완료가 아니다. 기존 실패 8개와 잔여 항목은 보존하고 자동 처리·이후 실패만 재시도를 진행한다(`queue-252-live.json`, `rc-252-started.txt`, `unattended-252.log`).
+- 이어진 실제 실행에서 7개가 성공 상태에 도달했다(자막 5개·음성 없음 2개). 앱의 저장 후 검증 기록은 자막 5개 각각 SRT/MOV 전달 true, 음성 없음은 빈 SRT 전달 true·MOV 생략이다. 첫 완료 뒤 실제 Pause→Paused→Resume→Running 전환과 완료 생성물 보존을 확인했다(`queue-252-paused.json`, `rc-252-paused/resumed.jpg/txt`, `unattended-252.log`). 외부 파일의 독립 readback·MOV alpha/프레임·청취 통과와 구별한다. `DJI_20260619150841_0085_D.LRF`는 새 실패로 원인 확인이 남아 있으며 앞선 실패 8개는 재시도 대기 상태다. 전체 결과는 자동 처리 종료 후 회수한다.
+- 06:00 KST 관찰에서 0089(원본 1,339.6383초·29.97003fps)가 423개 자막을 생성하고 완료됐다. 처리 기록은 991.97초이며 SRT/MOV 전달 true와 앱 측 해시가 기록됐다. 다음 0090은 VAD 완료 후 분석 중으로 진행했으므로 앞선 긴 분석을 정지로 판정하지 않는다. 현재 7개 성공·9개 실패·1개 분석·3개 대기, 시작 시 동결 설정과 일치한다(`heartbeat-252-0600.json`). 원본 전체 해시·실제 출력 길이/FPS/투명도 검증은 여전히 OPEN이다.
+- 252 첫 실행 최종(06:22 KST): 자막 생성 9개·음성 없음 2개·실패 9개, 대기/진행 0개. 실패는 이전 후보의 0074~0081 8개와 이번 0085 1개다. 동결 설정 유지와 실제 Pause/Resume는 관찰 완료했다. XCUITest `RemoteControlUITests/testRemoteControlSession()`는 정확한 selector 1개 Passed(3,115.56초)이며 **화면 실행기 통과와 큐의 9개 실패를 구별한다**(`remote-252-r1-tests.json`, `queue-252-final.json`, `unattended-252-verdict/error.json`).
+- 생성물 독립 회수: 내부 보관 SRT 11개·MOV 9개 모두 저장 proof 해시와 일치하고 SRT cue 수/양수 시간/원본 길이 범위 검사도 통과했다. MOV 9개 모두 길이 오차 1원본 프레임 이내이며 Apple decoder에서 alpha 형식과 최초 6개 샘플의 투명/비투명 픽셀을 확인했다(`output-252-local-audit.json`, `output-252-apple-alpha.json`). **외부 Downloads 전달 파일의 독립 해시 검증은 아니다.** 기존 renderer는 VFR sparse-append이므로 29.97fps 시간 격자와 실제 패킷 수·Apple nominal FPS를 구별한다. 원본 전체 프레임 수 일치/동일 단일 실행 대조/편집기 재생은 OPEN이다.
+- 보존된 진단 로그 범위(06:13:36~06:22:50 KST)에서는 resident 328.375~682.9375MiB, thermal nominal을 기록했다(`retained-252-resource-observations.json`). 전체 세션의 peak/메모리·발열 수락 기준 통과나 크래시 없음 증거로 확대하지 않는다. 0085 실패 시각(05:38)은 크기 제한으로 회전된 로그 범위 밖이라 원인 미확정이다. 다음 재시도 드라이버는 실패 직후 로그를 회수하도록 보완했다.
+- 실패만 재시도 252-r2는 큐 실행 전 XCUITest 자동 조작 모드 초기화 timeout으로 중단됐다. named selector 실행/기능 재시도는 미실행이다. 드라이버도 응답 timeout으로 자체 종료했다. 기기 연결 및 암호 불필요 상태, 실패 실행기 종료를 확인하고 실제 앱을 foreground로 다시 연 뒤 252-r3 실행기를 준비했다. 원본/완료 결과·설정·소스는 변경하지 않았다(`remote-252-r2.log`, `retry-252r2-lock-state.json`, `retry-252-foreground-launch.json`).
+- 252-r3도 실제 앱 foreground 복귀 후 같은 `Timed out while enabling automation mode`로 selector 실행 전에 실패했다. 자체 드라이버는 시작하지 않았고 테스트 프로세스 종료·lock 해제를 확인했다. 현재 자동 재시도는 사용자 기기 조치 대기다. iPad 화면을 잠금 해제하고 개발자 설정의 Enable UI Automation을 껐다 켠 뒤 재확인해야 한다. 설정이 꺼졌다고 단정하거나 앱 처리 실패로 분류하지 않는다(`remote-252-r3.log`, `active-unattended-run.json`).
+
+- 실패 원인 재확인: 0074~0081 8개는 후보 250의 실패 항목과 후보 252 시작/종료 항목이 필드 전체까지 동일하며 252에서 재처리되지 않았다. 250 로그의 VAD 네이티브 저장 성공 직후 실패와 당시 `/var`·`/private/var` 상대 경로 증거 수집 오류를 구별했다. 해당 경로 계산은 후보 251에서 수정됐지만 재시도 검증은 남았다. 드라이버의 `failed_ids.issubset(initial_failed_ids)` 조건은 새 0085 실패가 추가되자 기존 8개 자동 재시도도 건너뛰었다(`failure-cause-252.json`).
+- 새 실패 0085의 실제 내부 프로젝트를 별도 회수했다. VAD 음성 구간 319개·VAD 엔진 provenance가 저장돼 있고 manifest의 필수 파일 5개 크기/해시가 모두 일치한다(`failed-0085-native/`, `failed-0085-files.json`, `failed-0085-manifest-audit.json`). 큐에는 snapshot/완료 단계가 없으므로 **VAD 결과 저장→큐 단계 체크포인트 확정 구간**으로 실패 범위를 좁혔다. 정확한 exception은 미확정이며 원본 영상 손상으로 판정하지 않는다. 현재 Mac의 최신 iCloud 로그는 09-29 파일로 이번 10-01 실패의 근거가 아니다. 재현 시 저장 반환값·증거 수집 오류를 구분해 기록해야 한다.
+
+- 대표님 요청으로 252-r4 재시도: 앱/config 1,864개와 test source 598개가 후보 252 해시와 동일함을 확인했다(`retry-252r4-source-check.json`). 08:14:33 KST 정확한 `TaptionUITests/RemoteControlUITests/testRemoteControlSession`이 실제 시작했으며 08:15:44 실패 재시도 버튼→활성 Pause/분석 중·새 running JSON을 확인했다(`remote-252-r4.log`, `rc-252r4-before-start/started.txt`, `queue-252r4-frozen-start.json`). 이전 완료 11개 필드 전체와 동결 설정 유지, 0074의 정상 음성 없음 완료를 관찰했다. 이는 진행 증거이며 나머지 8개나 출력 전체 통과가 아니다. 이번 실행은 앞서 통과한 Pause/Resume를 불필요하게 반복하지 않고 그 증거와 구별한다.
+- 이어서 0075·0076도 자막 생성 완료했고 0077의 VAD 체크포인트가 확정됐다. 현재 총 14개 성공(기존 11개+재시도 3개), 재시도 잔여 6개·새 실패 0개다. 이전 완료 항목 필드 전체/설정 동등성은 매 회수에서 검사한다. XCUITest와 드라이버 세션은 각각 `88585`/`34086`, prefix `252r4`이며 실행 중에는 다른 기기 파일/UI 명령을 겹치지 않는다. 최종 named selector 결과와 추가 출력 회수는 아직 대기다(`unattended-252r4.log`, `active-unattended-run.json`).
+
+- 최신 회수에서는 0077도 자막 생성 완료해 재시도 4개 성공·잔여 5개(전체 성공 15개)이며, 0078을 분석 중이다. 이전 완료 11개 및 동결 설정 검사는 계속 일치한다. 이후 수치는 활성 ledger를 따른다.
+
+- 252-r4 중단: 정확한 RemoteControl selector는 시작했으나 `Test crashed with signal kill`로 종료됐다. 재시작 runner는 UI automation 초기화 timeout이었다. xcresult는 0 통과·2 실패 기록(해당 test crash 1개와 runner 초기화 오류 1개)이며 큐 실패 2개로 환산하지 않는다(`remote-252-r4-summary/activities.json`). 큐의 현재 보존 상태는 자막 13개·음성 없음 3개·paused 1개·ready 3개다. 0074~0078 5개는 이번 재시도에서 성공했고, 0079 분석 중단과 0080/0081/0085 미실행을 구별한다. 메모리 부족 원인은 미확정이며 현재 crash index에는 08:25의 Jetsam 기록이 없다.
+- 별도 실제 복구 결함: 0079 VAD project proof가 `.tpwpeak.tmp-UUID`를 포함했다. Aggregate/source waveform writer는 temp/backup UUID 파일을 commit 후 정리한다. Store가 그 파일까지 durable proof로 검사하면 파일 정리 이후 복구를 거절할 수 있다. 후보 253은 소유 writer의 UUID staging만 수집/legacy 검증에서 제외하며 FCPXML·manifest·정식 분석/파형 검증과 경로 경계 검사는 유지한다. proof 수집 실패에는 Adapter가 stage/operation/error domain/code를 기록한다. 0085의 원래 실패 원인과 동일하다고 단정하지 않는다.
+- 후보 253 집중 검사: Store 18개(새 staging/legacy 회귀 2개 포함)와 정확한 버전 checkpoint 1개를 실행해 **19 통과·0 실패·0 스킵**, 모든 `()` selector readback 일치(`focused-253-r1.xcresult`, `focused-253-selector-readback.json`). 임시 파일 제거 후 복구 성공과 정식 파일 변경/삭제 시 복구 거절을 각각 확인했다. Xcode 27 build-for-testing 통과, source/test hash 동결 유지, 직접 iPad 설치·readback `00.02.49 (253)` 및 launch 완료(`candidate-253-build-source-check.json`, `installed-253-readback.json`, `launch-253.json`). 실기기 legacy 복구·잔여 4개 결과는 재개 검증 전 OPEN이다.
+- 드라이버 자동 재시도 조건도 수정했다. 실제 252 시작/종료 실패 ID(8→9)와 원본/수정 AST 조건을 비교해 수정본은 1회 재시도, 이미 재시도/실패 없음은 재시도하지 않음을 확인했다(`driver-failure-retry-regression.json`). 모든 항목 ID/원본 수 및 이전 완료 항목/동결 설정 검사는 유지한다. 이 검사는 Swift/XCTest selector 통과와 별개의 Python 조건 검증이다.
+
+- 253 초기 실행 후 UI와 fresh running JSON은 관찰했으나 시작 시 추가한 진단 로그 복사가 CoreDeviceError 7000/NSPOSIX 60(무선 socket closed)로 실패해 드라이버가 중단했다. 기록상 총 성공 18개(자막 15·음성 없음 3), 나머지 2개이며 이후 실제 Pause→paused를 회수했다(`queue-253-frozen-start.json`, `queue-253-live.json`, `unattended-253-error.json`). RemoteControl selector는 349.43초 실행 후 quit 종료로 통과했다; 앱 처리 20개 완료로 해석하지 않는다. 원본/완료 생성물은 보존됐다. 큰 진단 로그의 전송 실패가 처리 실패로 번지는 드라이버 문제를 수정해, 관찰 실패를 별도 error JSON으로 기록하고 필수 UI/queue/출력 검증은 유지한다. 성공/고의 전송 실패 대조를 실제 함수 AST로 실행해 반환값/오류 기록을 확인했다(`driver-optional-log-regression.json`). 동일 후보의 253-r2는 남은 2개 재개를 위한 새 실행기만 준비한다.
+- 253-r2: 실제 Resume→활성 Pause/분석 중·새 running JSON을 08:51 KST 확인했다. 이전 완료 18개 필드 전체는 보존됐으며 0081을 분석하고 0085는 대기 중이다(`rc-253r2-before-start/started.txt`, `queue-253r2-frozen-start.json`). 현재 세션은 XCTest `59490`, 드라이버 `46056`이며 active ledger에 기록했다. 0085 해결·남은 출력 회수·실기기 legacy 단계 재사용은 최종 증거까지 OPEN이다.
+
+## QUE001U260 · 대기열 패널의 컴팩트 표시
+
+- 구현: `BatchCaptionQueuePanelView.swift` 한 파일에만 국소 크기 보정을 적용했다. 제목 16pt, 본문/버튼 12pt, 보조 정보 9pt. 기존 테마의 글꼴 굵기·색·테두리·모서리를 재사용하고 전역 토큰은 변경하지 않았다.
+- 표시 버튼 높이: primary/secondary 44→35.2pt, compactStep 36→28.8pt. 가로 표시 크기는 할당 너비의 80%(아이콘 44→35.2pt)이며 외부 최소 터치 영역은 44pt로 유지한다. 글꼴에는 배율을 곱하지 않아 정확히 2pt 감소한다.
+- 패널/행 패딩은 사방 16→19pt. 기존 LazyVStack/수직 ScrollView를 유지하고 viewport에 테마 박스 및 콘텐츠 3pt 여백을 추가했다. 버튼 동작·접근성 식별자·큐 상태/설정 전달은 변경하지 않았다.
+- `git diff --check`·문서 검사 및 Xcode 27 Device Debug 컴파일 모두 통과했다(`ios/Reports/QUE001U260/build-ui-debug.log`, BUILD SUCCEEDED/exit 0). 이전 동결 253의 1,864개 앱/설정 파일 해시와 비교해 이번 변경 소유자는 패널 파일 하나임을 확인했다(`source-scope.json`); 테마 토큰에서 도출한 크기는 `source-metrics.json`에 기록했다. 테스트를 새로 실행하거나 기기에 설치한 결과는 아니다. OPEN: 새 UI의 iPad/iPhone 실제 화면·스크롤·잘림·테마 및 터치 확인. 설치된 253 후보의 이전 UI 화면을 이번 변경의 증거로 재사용하지 않는다.
+- 후속 QUE001E261 UI r5에서는 변경된 작은 글꼴/버튼·박스 목록을 전용 iPad 시뮬레이터에서 표시하고 실제 스크롤·카드 위/아래/삭제를 조작했다(`ios/Reports/QUE001E261/que261-reopened-eight-cards.png`, `cards-ui-r5.xcresult`). 실기기·iPhone·다른 테마 화면은 여전히 OPEN이다.
+
+## QUE001U259 · 큐 UI 공통 스타일
+
+- 새 불러오기/입력 선택 팝업과 큐 패널에 기존 팝업 텍스트 역할·카드 chrome·패딩 및 버튼 family adapter를 적용했다. Primary/Secondary 버튼과 compactStep 아이콘은 기존 표의 글꼴·박스·터치 영역·테마를 재사용한다.
+- 후보 245의 실제 불러오기/입력 메뉴 화면 및 44pt 터치 영역은 확인했다(`osmo-twenty-245-r1-attachments/`, 메뉴 스크린샷과 접근성 트리). OPEN: 중복 패널 수정 후 큐 패널 화면·테마별·iPhone 크기 대조. 기능 실행 실패를 UI 전체 통과로 계산하지 않는다.
+- 후보 247/249의 실제 단일 큐 패널은 기존 금색 테마와 공통 primary/secondary/compact 버튼으로 표시됐다. 249 시작 화면에서 Add/Start/Collapse/행 열기·이동·삭제의 44pt 박스와 공통 패딩·팝업 텍스트 어댑터 사용을 확인했다(`rc-249-before-start.jpg/txt`). 전체 테마·iPhone·실행 버튼 상태별 대조는 OPEN이다.
+- 같은 UI 소스의 249 화면 트리에서 버튼 14개 박스가 모두 44pt 이상인 것을 기록했다(`queue-style-token-audit.json`). 251 복구 화면의 Resume 버튼은 91pt 폭에서 글자가 잘려 실패로 남긴다. 실행/일시 정지 시 2개 버튼 배치로 보완하고 새 화면을 대조한다.
+- 후보 252에서 iPad 금색 테마의 Resume/Stop·Pause/Stop 각 140×44pt 프레임과 공통 글꼴·여백 유지, `이어하기` 한 줄 표시를 화면에서 확인했다(`rc-252-before-start.jpg/txt`, `rc-252-started.txt`). 그 외 테마·iPhone 화면 검증은 OPEN이다.
+
 ## ALL930R257 · 후보 커밋·TestFlight 검증
 
 - 지정 시뮬레이터 9개 모음 775개 실행·통과, 실패 0·스킵 0. 모음별 실행 수: ScrubSurfacePromotion 25, ContentViewModel 637, EditorCanvasActions 6, EditorMode 9, SmartCutVideoExporter 2, TextInputNavigation 66, CommittedPresentationCoordinator 9, SilenceAddHitTarget 9, StaticSurfaceCoverage 12. 원본 xcresult·전체 selector·집계: `ios/Reports/ALL930R257/`.

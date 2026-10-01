@@ -65,3 +65,35 @@ dissolve; that single owned effect does not imply a general transition library.
 Its owned advantage is local Korean spoken-content analysis, precise review and
 correction, text-driven non-destructive cleanup, word-level caption presentation
 and professional-editor handoff.
+
+## Batch Caption Queue (`QUE930F258`)
+
+The queue applies one frozen set of Auto Caption settings to a sequential list
+of videos. Folder sources include nested folders.
+Before a run or after completion/stop, users can add, reorder and remove queue
+cards. Running and paused jobs lock pending-card edits, but allow completed
+cards to be removed after their runner has returned. Removing completed cards
+preserves checkpoints, editable projects, delivered outputs, name reservations
+and aggregate progress; it does not cancel the active item. Records from a
+fully cleared finished batch remain stored; adding new videos
+starts a fresh queue and captures the current settings at its next start.
+Completed items can be opened and edited while remaining queue items continue processing
+in an independent worker. Opens use a separate editable native-project copy;
+editor saves preserve the queue checkpoints and already delivered outputs.
+The worker does not switch the foreground editor between inputs. App background
+execution follows the continued-analysis resource/expiration policy and may
+pause safely; this is not an unlimited background-execution guarantee. If an imported batch
+contains a source already in the queue, ask whether to exclude duplicates,
+add duplicates or cancel the whole batch before publishing any imported cards.
+Approved duplicates get independent item IDs, checkpoints and output names;
+existing completed outputs remain intact. Each item is processed from
+an immutable native FCPXML project snapshot and may advance only after the
+current item returns an actual terminal result. Files sources save numbered
+SRT and transparent MOV outputs beside the original source under its retained
+folder access. Photos sources save the SRT in the selected Files folder and
+the transparent MOV in the Photos library. A no-speech result is successful
+and writes an empty SRT. Persisted queue state, a single-runner lock and
+validated output proofs support pause, resume and recovery without replacing
+confirmed outputs. If Photos delivery status is ambiguous, users must check
+the existing library asset before retrying. Physical iPad/iPhone behavior is
+not yet verified and remains a separate product evidence gate.

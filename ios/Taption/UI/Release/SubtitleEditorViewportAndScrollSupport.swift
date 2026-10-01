@@ -1282,12 +1282,11 @@ struct SubtitleEditorScrollViewResolver: UIViewRepresentable {
         }
     }
 
-    private final class ResolverView: UIView {
+    final class ResolverView: UIView {
         var onResolveScrollView: ((UIScrollView) -> Void)?
 
-        // IMPORTANT!! Observation scope only — the probe pushes a name and pops
-        // it, and nothing in this path reads the phase, so the resolve order is
-        // byte-for-byte what it was. Left unwrapped, these two entry points
+        // Observation scope only — the probe pushes a name and pops it,
+        // and nothing in this path reads the phase. Left unwrapped, these entry points
         // reported `none` (= "not in a view update") while being the most
         // likely violator: SwiftUI installs a representable's view from inside
         // its own update/layout pass, so a state write reached from here is a
@@ -1320,6 +1319,9 @@ struct SubtitleEditorScrollViewResolver: UIViewRepresentable {
         }
 
         func resolveIfNeeded() {
+            // Mounted inside the subtitle ScrollView's content. Sibling queue
+            // and popup lists must never become this driver's scroll owner,
+            // including while SwiftUI is still mounting the subtitle list.
             var currentView: UIView? = self
             while let candidate = currentView {
                 if let scrollView = candidate as? UIScrollView,
@@ -1327,33 +1329,8 @@ struct SubtitleEditorScrollViewResolver: UIViewRepresentable {
                     onResolveScrollView?(scrollView)
                     return
                 }
-                if let scrollView = nearestUsableScrollView(in: candidate) {
-                    onResolveScrollView?(scrollView)
-                    return
-                }
                 currentView = candidate.superview
             }
-        }
-
-        private func nearestUsableScrollView(in root: UIView) -> UIScrollView? {
-            var best: (scrollView: UIScrollView, score: CGFloat)?
-
-            func visit(_ view: UIView, depth: Int) {
-                if let scrollView = view as? UIScrollView,
-                   isUsableSubtitleListScrollView(scrollView) {
-                    let area = max(0, scrollView.bounds.width) * max(0, scrollView.bounds.height)
-                    let score = area - CGFloat(depth) * 1_000
-                    if best == nil || score > best!.score {
-                        best = (scrollView, score)
-                    }
-                }
-                for subview in view.subviews {
-                    visit(subview, depth: depth + 1)
-                }
-            }
-
-            visit(root, depth: 0)
-            return best?.scrollView
         }
 
         private func isUsableSubtitleListScrollView(_ scrollView: UIScrollView) -> Bool {

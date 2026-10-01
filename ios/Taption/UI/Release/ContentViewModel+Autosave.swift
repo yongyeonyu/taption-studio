@@ -117,7 +117,8 @@ extension ContentViewModel {
     func runInstantDurableAutosave(
         reason: String = SubtitleAutosaveTrigger.debounce.rawValue
     ) async {
-        guard !previewMode,
+        guard !batchCaptionQueueOwnsDurability,
+              !previewMode,
               !isSubtitleEditingSessionActive,
               !isNLEClipReorderPreviewSessionActive,
               hasAutosaveEligibleEditChanges else {

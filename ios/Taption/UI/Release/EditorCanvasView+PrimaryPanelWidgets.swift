@@ -60,8 +60,9 @@ extension EditorCanvasView {
             subtitleStyleSettings: effectiveSubtitleStyleSettings,
             isPremiumActive: isPremiumActive,
             showsSpeakerIcon: featureAccessSnapshot.speakerSettings.isVisible,
-            allowsEditing: editorMode.isEditing
-                || (timelineEditingGateOverride ?? allowsSubtitleTimelineEditingAtCurrentZoom),
+            allowsEditing: !isDocumentEditingBlocked
+                && (editorMode.isEditing
+                    || (timelineEditingGateOverride ?? allowsSubtitleTimelineEditingAtCurrentZoom)),
             hidesTopActions: hidesSubtitleEditorTopMenu,
             // Owner (07-29) 1-A: edit mode no longer removes the time column.
             // It keeps it and pins it to the START time alone, settings-
@@ -203,12 +204,13 @@ extension EditorCanvasView {
             preservesKeyboardOnTouch: preservesVideoKeyboardOnTouch,
             onKeyboardPreservingTouchBegan: beginKeyboardNavigationInteraction,
             onKeyboardPreservingTouchEnded: endKeyboardNavigationInteraction,
-            allowsSpeakerAvatarEditing: editorMode.isEditing
-                || editorUIMode?.isEditing == true,
+            allowsSpeakerAvatarEditing: !isDocumentEditingBlocked
+                && (editorMode.isEditing || editorUIMode?.isEditing == true),
             onPauseSpeakerAvatarInteraction: {
                 onPausePlaybackForTimelineInteraction()
             },
             onEditSpeakerAvatar: { segmentID, choice, scope, lineIndex in
+                guard !isDocumentEditingBlocked else { return }
                 onEditSpeakerAvatar(segmentID, lineIndex, choice, scope)
             },
             onTogglePlayback: {
@@ -221,12 +223,35 @@ extension EditorCanvasView {
             onSeekZero: onSeekZero,
             onRequestFrameJump: requestVideoFrameJump,
             projectDisplayName: projectDisplayName,
-            onUpdateVideoCanvasDisplaySettings: onUpdateVideoCanvasDisplaySettings,
-            onPreviewVideoCanvasDisplaySettings: onPreviewVideoCanvasDisplaySettings,
-            onCommitCanvasAdjustment: onCommitCanvasAdjustment,
-            onApplyVideoCanvasDisplaySettingsToAllClips: onApplyVideoCanvasDisplaySettingsToAllClips,
+            onUpdateVideoCanvasDisplaySettings: { settings in
+                guard !isDocumentEditingBlocked else { return }
+                onUpdateVideoCanvasDisplaySettings(settings)
+            },
+            onPreviewVideoCanvasDisplaySettings: onPreviewVideoCanvasDisplaySettings.map { callback in
+                { settings in
+                    guard !isDocumentEditingBlocked else { return }
+                    callback(settings)
+                }
+            },
+            onCommitCanvasAdjustment: onCommitCanvasAdjustment.map { callback in
+                { settings in
+                    guard !isDocumentEditingBlocked else { return }
+                    callback(settings)
+                }
+            },
+            onApplyVideoCanvasDisplaySettingsToAllClips: { settings in
+                guard !isDocumentEditingBlocked else { return }
+                onApplyVideoCanvasDisplaySettingsToAllClips(settings)
+            },
             onPrepareNonTextPopupPresentation: prepareNonTextPopupPresentation,
             onCanvasControlsPresentationChanged: { presented in
+                if presented && isDocumentEditingBlocked {
+                    NotificationCenter.default.post(
+                        name: .taptionDismissVideoCanvasControls,
+                        object: nil
+                    )
+                    return
+                }
                 if isVideoCanvasSettingsPopoverPresented != presented {
                     isVideoCanvasSettingsPopoverPresented = presented
                 }
@@ -246,12 +271,15 @@ extension EditorCanvasView {
             },
             onRequestVideoInfo: requestVideoInfo,
             clipDeletionConfirmation: videoPlayerClipDeletionConfirmation,
-            allowsVideoClose: allowsVideoPlayerClose && !hidesSoftwareKeyboardEditingChrome,
+            allowsVideoClose: !isDocumentEditingBlocked
+                && allowsVideoPlayerClose && !hidesSoftwareKeyboardEditingChrome,
             onCloseVideo: {
+                guard !isDocumentEditingBlocked else { return }
                 _ = endSubtitleEditorTextEditingForVideoWidgetTouch()
                 onCloseVideo()
             },
             onDeleteNLEClip: {
+                guard !isDocumentEditingBlocked else { return }
                 _ = endSubtitleEditorTextEditingForVideoWidgetTouch()
                 onDeleteNLEClipFromVideoPlayer()
             },

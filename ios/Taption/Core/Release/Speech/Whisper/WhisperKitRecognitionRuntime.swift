@@ -438,11 +438,34 @@ actor WhisperKitRecognitionRuntime {
 
                     let detectedLanguageCode: String?
                     if decoderLanguageCode == nil {
-                        let detection = try? await self.decoder.detectLanguage(
-                            audioURL: recognitionAudioURL,
-                            modelFolder: modelFolder
-                        )
-                        detectedLanguageCode = detection?.languageCode
+                        let range = WhisperRecognitionLanguageResolver.detectionRange(
+                            duration: duration, speechRanges: vadSpeechRanges)
+                        var sample: WhisperRecognitionAudioExtractionResult?
+                        defer { if let sample { removeTemporaryRecognitionAudio(sample) } }
+                        do {
+                            if let range, range.start > 0 {
+                                sample = try await extractor.extractAudio(request: WhisperRecognitionAudioExtractionRequest(
+                                    sourceMediaURL: recognitionAudioURL, outputDirectory: scratchDirectory,
+                                    maximumDuration: range.duration, startTime: range.start, preprocessingMode: .filterOff))
+                            }
+                            let detection = try await self.decoder.detectLanguage(
+                                audioURL: sample?.audioURL ?? recognitionAudioURL, modelFolder: modelFolder)
+                            try Task.checkCancellation()
+                            detectedLanguageCode = detection.languageCode
+                            AutomationLogger.shared.log("whisper_automatic_language_detected", fields: [
+                                "job_id": .string(jobID.uuidString), "language": .string(detection.languageCode),
+                                "confidence": .double(Double(detection.probabilities[detection.languageCode] ?? 0)),
+                                "sample_start": .double(range?.start ?? 0),
+                                "selection": .string((range?.start ?? 0) > 0 ? "vad_speech" : "clip_prefix"),
+                                "system_hint": .string(localeIdentifier)])
+                        } catch {
+                            try Task.checkCancellation()
+                            if error is CancellationError { throw error }
+                            detectedLanguageCode = nil
+                            AutomationLogger.shared.log("whisper_automatic_language_detection_failed", fields: [
+                                "job_id": .string(jobID.uuidString), "error": .string(error.localizedDescription),
+                                "fallback": .string("decoder_automatic"), "system_hint": .string(localeIdentifier)])
+                        }
                     } else {
                         detectedLanguageCode = nil
                     }

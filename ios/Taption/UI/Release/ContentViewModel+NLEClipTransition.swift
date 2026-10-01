@@ -1131,7 +1131,7 @@ extension ContentViewModel {
         if let runtimeAsset = nleRuntimeAssetByClipID[id] {
             asset = runtimeAsset
         } else if let url = resolvedFileBackedRuntimeURL(for: clip) {
-            asset = AVURLAsset(url: url)
+            asset = CameraProxyVideoAsset.make(url: url)
         } else {
             return nil
         }

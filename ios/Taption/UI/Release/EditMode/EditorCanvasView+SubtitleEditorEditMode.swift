@@ -5,6 +5,7 @@ import UIKit
 extension EditorCanvasView {
     func beginSubtitleEditorTextEditing(_ segmentID: UUID) {
         let _ = logKeyboardLifecycleFunction()
+        guard !isDocumentEditingBlocked else { return }
         guard editorMode.isEditing else {
             logEditorInteractionTrace(
                 action: "text_editing",
@@ -32,6 +33,7 @@ extension EditorCanvasView {
         admission: SubtitleEditingAdmission = .retarget(.sessionContinuation)
     ) {
         let _ = logKeyboardLifecycleFunction()
+        guard !isDocumentEditingBlocked else { return }
         if handlePlaybackSuspendedSubtitleRowTap(
             segmentID,
             preferredSurface: .subtitleEditor,
@@ -344,6 +346,7 @@ extension EditorCanvasView {
         entrySurface: EditorEditingSurface
     ) {
         let _ = logKeyboardLifecycleFunction()
+        guard !isDocumentEditingBlocked else { return }
         let correlationID = PencilEditEntryDiagnostics.consumeCorrelationID(source: source)
         // B-4: a deliberate pencil press or entry-only F2 press is upstream of
         // every gate this command can hit, so the notification-only hardware-

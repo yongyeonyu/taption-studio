@@ -322,6 +322,29 @@ nonisolated enum SubtitleEditorMarkerPreviewPopupPolicy {
         return max(0, railHeight) + rowMinY - shippingScrollOffsetY
     }
 
+    /// Resolve only a currently visible row anchor. Content coordinates can
+    /// exceed the viewport while the shipping list is frozen or mounting;
+    /// they must never place a warning card in the timeline or touch widget.
+    /// Each projection uses current geometry, never the previous popup offset.
+    static func visibleTopOffset(
+        projectedTopOffset: CGFloat,
+        rowHeight: CGFloat,
+        viewportHeight: CGFloat,
+        railHeight: CGFloat
+    ) -> CGFloat? {
+        guard projectedTopOffset.isFinite, rowHeight.isFinite,
+              viewportHeight.isFinite, railHeight.isFinite,
+              rowHeight > 0 else { return nil }
+        let minimumCardHeight = minimumContentViewportHeight
+            + verticalContentInset * 2 + outerMargin
+        guard viewportHeight >= minimumCardHeight else { return nil }
+        let viewportTop = max(0, railHeight)
+        let viewportBottom = viewportTop + viewportHeight
+        guard projectedTopOffset < viewportBottom,
+              projectedTopOffset + rowHeight > viewportTop else { return nil }
+        return min(max(viewportTop, projectedTopOffset), viewportBottom - minimumCardHeight)
+    }
+
     /// Height available to the preview's scrolling content after its stable
     /// Canvas chrome has been accounted for.  The first layout measures the
     /// wrapped text; later layouts use that exact height until the marker or

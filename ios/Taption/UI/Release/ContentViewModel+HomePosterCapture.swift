@@ -27,7 +27,7 @@ extension ContentViewModel {
     /// (with a log) when there is no saved project bundle to attach the poster
     /// to — a raw media session persists no sidecar by owner decision.
     func scheduleHomePosterCapture(reason: String) {
-        guard !previewMode else { return }
+        guard !previewMode, !isBatchCaptionQueueWorker else { return }
         guard let projectURL = loadedAISSProjectURL,
               projectURL.pathExtension.lowercased() == "fcpxml" else {
             logAutomation(

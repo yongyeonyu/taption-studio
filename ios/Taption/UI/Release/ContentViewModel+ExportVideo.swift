@@ -23,7 +23,7 @@ actor SubtitleVideoExportProgressRelay {
 
 // MARK: - Export Video Extension
 extension ContentViewModel {
-    private var subtitleExportPresentationReferenceWidth: CGFloat? {
+    var subtitleExportPresentationReferenceWidth: CGFloat? {
         let activeScene = UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }
             .first { $0.activationState == .foregroundActive }

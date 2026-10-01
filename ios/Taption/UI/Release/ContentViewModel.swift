@@ -560,6 +560,7 @@ final class ContentViewModel: ObservableObject {
     @Published var subtitleStyleSettings: SubtitleStyleSettings
     @Published var editorInterfaceSettings: EditorInterfaceSettings {
         didSet {
+            guard !isBatchCaptionQueueWorker else { return }
             // Mirror for static tint contexts (clip strip / scissors) that
             // cannot read the SwiftUI environment.
             EditorAccentThemeRuntime.update(
@@ -1120,6 +1121,12 @@ final class ContentViewModel: ObservableObject {
     var waveformSpeechRegionDisplayProgressTask: Task<Void, Never>?
     var voiceScriptRecordingExportTask: Task<Void, Never>?
     var metadataLoadTask: Task<Void, Never>?
+    /// Derived adapter latch: queue checkpoints own durability while a batch
+    /// is executing or paused. The queue coordinator owns the actual state.
+    let isBatchCaptionQueueWorker: Bool
+    var batchCaptionQueueSpeakerEngine: SpeakerDiarizationEngineID?
+    var batchCaptionQueueTrackpadRate: Double?
+    var batchCaptionQueueOwnsDurability = false
     var cutBoundaryDetectionTask: Task<Void, Never>?
     var cutAnalysisCancellationToken: CutAnalysisCancellationToken?
     var cutBoundaryDetectionRequestID: UUID?
@@ -1330,6 +1337,7 @@ final class ContentViewModel: ObservableObject {
 
     init(
         previewMode: Bool = false,
+        batchCaptionQueueWorker: Bool = false,
         subtitleStyleSettings: SubtitleStyleSettings = .desktopDefault,
         editorInterfaceSettings: EditorInterfaceSettings? = nil,
         waveformLoader: @escaping @MainActor @Sendable (WaveformAsyncLoadRequest) -> Task<WaveformAsyncLoadResult, Never> = WaveformAsyncLoader.load,
@@ -1366,6 +1374,7 @@ final class ContentViewModel: ObservableObject {
         },
         subtitleEditHapticProvider: HapticFeedbackProviding? = nil
     ) {
+        self.isBatchCaptionQueueWorker = batchCaptionQueueWorker
         let resolvedTranscriptStore = transcriptStore ?? TranscriptSnapshotStore()
         let resolvedRecentProjectStore = recentProjectStore ?? RecentProjectStore()
         let resolvedLocalProjectStore = localProjectStore ?? LocalAISSProjectStore()
@@ -1427,16 +1436,18 @@ final class ContentViewModel: ObservableObject {
             shouldLoadFromStore: shouldLoadEditorInterfaceUserSettings
         )
         self.editorInterfaceSettings = initialEditorInterfaceSettings
-        EditorAccentThemeRuntime.update(
-            theme: initialEditorInterfaceSettings.accentTheme,
-            customPalette: initialEditorInterfaceSettings.customTheme
-        )
-        // `didSet` does not run for the initializer's own assignment, so the
-        // launch theme would otherwise never be reported.
-        EditorThemeInkDiagnostics.shared.recordThemeApplied(
-            theme: initialEditorInterfaceSettings.accentTheme,
-            whiteModeEnabled: initialEditorInterfaceSettings.whiteModeEnabled
-        )
+        if !batchCaptionQueueWorker {
+            EditorAccentThemeRuntime.update(
+                theme: initialEditorInterfaceSettings.accentTheme,
+                customPalette: initialEditorInterfaceSettings.customTheme
+            )
+            // `didSet` does not run for the initializer's own assignment, so the
+            // launch theme would otherwise never be reported.
+            EditorThemeInkDiagnostics.shared.recordThemeApplied(
+                theme: initialEditorInterfaceSettings.accentTheme,
+                whiteModeEnabled: initialEditorInterfaceSettings.whiteModeEnabled
+            )
+        }
         if initialEditorInterfaceSettings != storedEditorInterfaceSettings {
             resolvedEditorInterfaceSettingsStore.save(initialEditorInterfaceSettings)
         }

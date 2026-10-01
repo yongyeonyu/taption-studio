@@ -8,7 +8,7 @@ enum PairedFileResolver {
     }
 
     nonisolated private static let desktopMediaExtensionPriority = [
-        "mp4", "mov", "m4v", "avi", "mkv"
+        "mp4", "mov", "m4v", "avi", "mkv", "lrf", "lrv"
     ]
     nonisolated private static let subtitleExtensionPriority = ["srt"]
     nonisolated private static let supportedVideoExtensions = Set(desktopMediaExtensionPriority)

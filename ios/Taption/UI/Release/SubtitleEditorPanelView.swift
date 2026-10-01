@@ -305,6 +305,34 @@ struct SubtitleEditorPanelView: View {
                                                     .contentShape(Rectangle())
                                                     .accessibilityHidden(true)
                                             }
+                                            .background(
+                                                SubtitleEditorScrollViewResolver(
+                                                    scrollDriver: scrollDriver,
+                                                    onScrollOffsetChanged: { offsetY in
+                                                        let resolvedOffsetY = max(0, offsetY)
+                                                        guard abs(scrollOffsetY - resolvedOffsetY) > 0.5 else {
+                                                            return
+                                                        }
+                                                        scrollOffsetY = resolvedOffsetY
+                                                        SubtitleEditorScrollNotificationPhaseProbe
+                                                            .noteEditorStateWrite(
+                                                                writer: "scroll_driver_notification",
+                                                                value: Double(resolvedOffsetY)
+                                                            )
+                                                    },
+                                                    onScrollMovementSettledChanged: { isSettled in
+                                                        guard isScrollMovementSettled != isSettled else {
+                                                            return
+                                                        }
+                                                        isScrollMovementSettled = isSettled
+                                                        SubtitleEditorScrollNotificationPhaseProbe
+                                                            .noteEditorStateWrite(
+                                                                writer: "scroll_movement_settled",
+                                                                value: isSettled ? 1 : 0
+                                                            )
+                                                    }
+                                                )
+                                            )
                                         }
                                         .padding(.trailing, SubtitleEditorPanelLayoutMetrics.scrollbarClearanceFromRows)
                                         .scrollTargetLayout()
@@ -313,38 +341,9 @@ struct SubtitleEditorPanelView: View {
                                         .scrollIndicators(.hidden)
                                         .scrollPosition($scrollPosition)
                                         .scrollDismissesKeyboard(.never)
-                                        .background(
-                                            SubtitleEditorScrollViewResolver(
-                                                scrollDriver: scrollDriver,
-                                                onScrollOffsetChanged: { offsetY in
-                                                    let resolvedOffsetY = max(0, offsetY)
-                                                    guard abs(scrollOffsetY - resolvedOffsetY) > 0.5 else {
-                                                        return
-                                                    }
-                                                    scrollOffsetY = resolvedOffsetY
-                                                    SubtitleEditorScrollNotificationPhaseProbe
-                                                        .noteEditorStateWrite(
-                                                            writer: "scroll_driver_notification",
-                                                            value: Double(resolvedOffsetY)
-                                                        )
-                                                },
-                                                onScrollMovementSettledChanged: { isSettled in
-                                                    guard isScrollMovementSettled != isSettled else {
-                                                        return
-                                                    }
-                                                    isScrollMovementSettled = isSettled
-                                                    SubtitleEditorScrollNotificationPhaseProbe
-                                                        .noteEditorStateWrite(
-                                                            writer: "scroll_movement_settled",
-                                                            value: isSettled ? 1 : 0
-                                                        )
-                                                }
-                                            )
-                                        )
                                         // Owner 667: scroll surfaces share the
-                                        // trackpad's material. Applied behind the
-                                        // resolver probe so the probe still finds
-                                        // the backing UIScrollView.
+                                        // trackpad's material. The resolver is
+                                        // scoped inside this list's content.
                                         .background(
                                             editorInterfaceSettings.palette.scrollSurface(
                                                 replacingDark: Color.clear
@@ -1571,14 +1570,21 @@ struct SubtitleEditorPanelView: View {
             : SubtitleEditorPanelLayoutMetrics.topActionRailReservation(
                 topMenuRailLift: topMenuRailLift
             )
-        return SubtitleEditorMarkerPreviewPopupPolicy.topOffset(
+        let rowHeight = max(0, range.maxY - range.minY)
+        let projectedTopOffset = SubtitleEditorMarkerPreviewPopupPolicy.topOffset(
             rowMinY: range.minY,
-            rowHeight: max(0, range.maxY - range.minY),
+            rowHeight: rowHeight,
             shippingScrollOffsetY: scrollOffsetY,
             viewportHeight: scrollViewportHeight,
             railHeight: railHeight,
             usesRetainedPlaybackAnchor: usesRetainedPlaybackFollow
                 && playbackBusOverride?.followSource == .playback
+        )
+        return SubtitleEditorMarkerPreviewPopupPolicy.visibleTopOffset(
+            projectedTopOffset: projectedTopOffset,
+            rowHeight: rowHeight,
+            viewportHeight: scrollViewportHeight,
+            railHeight: railHeight
         )
     }
 
@@ -1709,6 +1715,11 @@ struct SubtitleEditorPanelView: View {
             isDismissedByScrub: markerPreviewIsDismissedByScrub(for: activeID)
         ), let topOffset = markerPreviewPopupTopOffset(for: activeID) {
             let marker = markers.first
+            let railHeight = hidesTopActions
+                ? 0
+                : SubtitleEditorPanelLayoutMetrics.topActionRailReservation(
+                    topMenuRailLift: topMenuRailLift
+                )
             SubtitleEditorMarkerPreviewPopupView(
                 marker: marker,
                 warningDetails: warningDetails,
@@ -1716,9 +1727,10 @@ struct SubtitleEditorPanelView: View {
                     overlappingSubtitleIDs.contains($0)
                 } ?? false,
                 maximumContentHeight: max(
-                    48,
+                    0,
                     scrollViewportHeight
-                        - max(0, topOffset)
+                        + max(0, railHeight)
+                        - topOffset
                         - SubtitleEditorMarkerPreviewPopupPolicy.outerMargin
                 ),
                 onTap: {

@@ -727,13 +727,15 @@ extension EditorCanvasView {
     }
 
     func requestForcedEditorSettingsPopupIfNeeded() {
-        guard KeyboardConfig.shared.forceEditorSettingsPopup,
+        guard !isDocumentEditingBlocked,
+              KeyboardConfig.shared.forceEditorSettingsPopup,
               !didRequestForcedEditorSettingsPopup,
               !isEditorSettingsPopupPresented else {
             return
         }
         didRequestForcedEditorSettingsPopup = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+            guard !isDocumentEditingBlocked else { return }
             prepareNonTextPopupPresentation("editor_settings")
             isSubtitleStylePopupPresented = false
             isWhisperRecognitionPopupPresented = false
@@ -775,7 +777,8 @@ extension EditorCanvasView {
     }
 
     func requestForcedSubtitleStylePopupIfNeeded() {
-        guard KeyboardConfig.shared.forceSubtitleStylePopup,
+        guard !isDocumentEditingBlocked,
+              KeyboardConfig.shared.forceSubtitleStylePopup,
               !didRequestForcedSubtitleStylePopup else {
             return
         }
@@ -1376,7 +1379,7 @@ extension EditorCanvasView {
                     }
                 )
             }
-            if isSubtitleStyleExportPopupPresented {
+            if isSubtitleStyleExportPopupPresented && !isDocumentEditingBlocked {
                 SubtitleStyleFooterExportPopupView(
                     onExport: { destination in
                         isSubtitleStyleExportPopupPresented = false
@@ -1414,6 +1417,7 @@ extension EditorCanvasView {
                         onSaveSRT()
                     },
                     onSubtitleStyleExport: {
+                        guard !isDocumentEditingBlocked else { return }
                         isPhoneMoreMenuPopupPresented = false
                         prepareNonTextPopupPresentation("subtitle_style_export")
                         isSubtitleStyleExportPopupPresented = true
@@ -1457,6 +1461,7 @@ extension EditorCanvasView {
                         onExit()
                     },
                     onSettings: {
+                        guard !isDocumentEditingBlocked else { return }
                         isPhoneMoreMenuPopupPresented = false
                         prepareNonTextPopupPresentation("editor_settings")
                         editorSettingsInitialCategory = .control
@@ -1472,7 +1477,7 @@ extension EditorCanvasView {
                     }
                 )
             }
-            if isEditorSettingsPopupPresented {
+            if isEditorSettingsPopupPresented && !isDocumentEditingBlocked {
                 EditorSettingsPopupView(
                     settings: editorInterfaceSettings,
                     isPremiumActive: isPremiumActive,
@@ -1536,7 +1541,7 @@ extension EditorCanvasView {
                     onClose: onDismissChapterNavigationList
                 )
             }
-            if isSubtitleStylePopupPresented {
+            if isSubtitleStylePopupPresented && !isDocumentEditingBlocked {
                 SubtitleStylePopupView(
                     settings: subtitleStyleSettings,
                     isPremiumActive: isPremiumActive || featureAccessSnapshot.speakerSettings.isUnlocked,
@@ -1550,9 +1555,11 @@ extension EditorCanvasView {
                     },
                     onRequestPremiumFeature: { _ in },
                     onChange: { settings in
+                        guard !isDocumentEditingBlocked else { return }
                         liveSubtitleStyleSettings = settings
                     },
                     onApply: { settings in
+                        guard !isDocumentEditingBlocked else { return }
                         liveSubtitleStyleSettings = nil
                         onApplySubtitleStyle(settings)
                         isSubtitleStylePopupPresented = false
@@ -1642,6 +1649,7 @@ extension EditorCanvasView {
                         onSetAlignCutsAndGapsOnStart: onSetAutoCaptionAlignsCutsAndGapsOnStart,
                         cutAnalysisPrecisionStep: clipAnalysisPrecisionStep,
                         onStartRecognition: { authorization in
+                            guard !isBatchCaptionQueueMode, !isDocumentEditingBlocked else { return }
                             onResetNLETimelineForFreshVAD()
                             onStartWhisperRecognition(authorization)
                             dismissAutoCaptionMenu()
@@ -1659,6 +1667,7 @@ extension EditorCanvasView {
                     // the popup open. A fresh-timeline reset belongs solely to
                     // an explicit Start action.
                     onApply: { settings in
+                        guard !isDocumentEditingBlocked else { return }
                         onApplyEditorInterfaceSettings(settings)
                         onApplyAutoCaptionMenuSettings()
                     },
@@ -1670,17 +1679,25 @@ extension EditorCanvasView {
                         )
                     },
                     onStart: { settings in
+                        guard !isBatchCaptionQueueMode, !isDocumentEditingBlocked else { return }
                         onApplyEditorInterfaceSettings(settings)
                         onResetNLETimelineForFreshVAD()
                         onStartWaveformVADDetection()
                         dismissAutoCaptionMenu()
                     },
                     onStartCombinedRun: { settings, authorization in
+                        guard !isBatchCaptionQueueRunning else { return }
                         // The combined run applies all four tabs' configured
                         // settings: the VAD draft lands here, and the cut,
                         // speaker and Auto Caption settings are already
                         // persisted by their own controls.
-                        onApplyEditorInterfaceSettings(settings)
+                        if !isDocumentEditingBlocked {
+                            onApplyEditorInterfaceSettings(settings)
+                        }
+                        if !isBatchCaptionQueueMode {
+                            guard !isDocumentEditingBlocked else { return }
+                            onResetNLETimelineForFreshVAD()
+                        }
                         onStartCombinedAutoCaptionRun(authorization)
                         dismissAutoCaptionMenu()
                     },
@@ -1688,6 +1705,7 @@ extension EditorCanvasView {
                     onChangePrecision: onChangeClipAnalysisPrecision,
                     onChangeSubtitleAutoSnap: onChangeSubtitleAutoSnapToCut,
                     onStartClipAnalysis: {
+                        guard !isBatchCaptionQueueMode, !isDocumentEditingBlocked else { return }
                         // Background run (owner): start analysis, close the popup so
                         // subtitle editing continues; the bottom-menu button turns
                         // blue while running and reopening shows live progress.
@@ -1695,6 +1713,7 @@ extension EditorCanvasView {
                         dismissAutoCaptionMenu()
                     },
                     onStartSpeakerRecognition: {
+                        guard !isBatchCaptionQueueMode, !isDocumentEditingBlocked else { return }
                         onStartSpeakerDiarization()
                         dismissAutoCaptionMenu()
                     },
@@ -1734,6 +1753,7 @@ extension EditorCanvasView {
                     onRemoveTranslationTarget: onRemoveSubtitleTranslationTarget,
                     onSelectTranslationTrack: onSelectSubtitleTranslationTrack,
                     onStartTranslation: {
+                        guard !isBatchCaptionQueueMode, !isDocumentEditingBlocked else { return }
                         onStartSubtitleTranslation()
                         dismissAutoCaptionMenu()
                     },

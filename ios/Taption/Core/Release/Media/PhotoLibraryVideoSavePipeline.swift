@@ -16,14 +16,22 @@ enum PhotoLibraryVideoSavePipelineError: Error, Equatable, LocalizedError {
 }
 
 enum PhotoLibraryVideoSavePipeline {
-    static func saveVideo(at url: URL) async throws -> String {
+    static func saveVideo(at url: URL, originalFilename: String? = nil) async throws -> String {
         try await ensureAddAccess()
 
         return try await withCheckedThrowingContinuation { continuation in
             var placeholderIdentifier: String?
             PHPhotoLibrary.shared().performChanges({
-                let creationRequest = PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: url)
-                placeholderIdentifier = creationRequest?.placeholderForCreatedAsset?.localIdentifier
+                if let originalFilename {
+                    let request = PHAssetCreationRequest.forAsset()
+                    let options = PHAssetResourceCreationOptions()
+                    options.originalFilename = originalFilename
+                    request.addResource(with: .video, fileURL: url, options: options)
+                    placeholderIdentifier = request.placeholderForCreatedAsset?.localIdentifier
+                } else {
+                    let creationRequest = PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: url)
+                    placeholderIdentifier = creationRequest?.placeholderForCreatedAsset?.localIdentifier
+                }
             }) { success, error in
                 if let error {
                     continuation.resume(

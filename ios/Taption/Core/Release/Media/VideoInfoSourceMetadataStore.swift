@@ -198,7 +198,7 @@ final class VideoInfoSourceMetadataStore: ObservableObject {
             return asset
         }
         guard let url = reference.url, url.isFileURL else { return nil }
-        return AVURLAsset(url: url)
+        return CameraProxyVideoAsset.make(url: url)
     }
 
     private static func unreadableReason(for reference: VideoInfoUsedSourceReference) -> String {

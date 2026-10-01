@@ -20,6 +20,18 @@ nonisolated struct WhisperRecognitionEffectiveLanguageResolution: Equatable, Sen
 }
 
 nonisolated enum WhisperRecognitionLanguageResolver {
+    /// Detect from actual speech rather than an optional noise/silence prefix.
+    /// Bound extraction to one decoder context; explicit languages bypass this.
+    static func detectionRange(duration: Double, speechRanges: [RecognitionTimeRange]) -> RecognitionTimeRange? {
+        guard duration.isFinite, duration > 0 else { return nil }
+        let valid = speechRanges.filter {
+            $0.start.isFinite && $0.end.isFinite && $0.end > $0.start && $0.start < duration && $0.end > 0
+        }.sorted { $0.start < $1.start }
+        let selected = valid.first { min(duration, $0.end) - max(0, $0.start) >= 1.5 } ?? valid.first
+        let start = max(0, selected?.start ?? 0)
+        return RecognitionTimeRange(start: start, end: min(duration, start + 30))
+    }
+
     private static let majorLanguageRepresentatives = [
         "ko": "ko-KR",
         "en": "en-US",

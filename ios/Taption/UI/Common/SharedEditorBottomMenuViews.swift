@@ -4,6 +4,25 @@ import TaptionCoreEngine
 import TaptionSpeechPolicy
 import UIKit
 
+struct PlaybackTransportFramePreferenceKey: PreferenceKey {
+    static var defaultValue: [CGRect] = []
+
+    static func reduce(value: inout [CGRect], nextValue: () -> [CGRect]) {
+        value.append(contentsOf: nextValue())
+    }
+}
+
+private struct PlaybackTransportFramesEnvironmentKey: EnvironmentKey {
+    static let defaultValue: [CGRect] = []
+}
+
+extension EnvironmentValues {
+    var playbackTransportFrames: [CGRect] {
+        get { self[PlaybackTransportFramesEnvironmentKey.self] }
+        set { self[PlaybackTransportFramesEnvironmentKey.self] = newValue }
+    }
+}
+
 struct BottomMenuStatusLogView: View {
     let statusMessage: String
     var isPortraitMode = false
@@ -855,6 +874,8 @@ struct STTRecognitionPopupView: View {
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
+    @Environment(\.batchCaptionQueueMode) private var isBatchCaptionQueueMode
+    @Environment(\.batchCaptionQueueDocumentLocked) private var isDocumentEditingBlocked
     @State private var guidance: STTPopupGuidance?
 
     private var selectedDescriptor: WhisperRecognitionModelDescriptor? {
@@ -862,7 +883,8 @@ struct STTRecognitionPopupView: View {
     }
 
     private var canStartRecognition: Bool {
-        WhisperRecognitionMenuPresentation.canStartRecognition(state)
+        !isBatchCaptionQueueMode && !isDocumentEditingBlocked
+            && WhisperRecognitionMenuPresentation.canStartRecognition(state)
     }
 
     var body: some View {
@@ -892,6 +914,7 @@ struct STTRecognitionPopupView: View {
                     case .acknowledge:
                         break
                     case .continueOnBattery(let authorization):
+                        guard !isBatchCaptionQueueMode, !isDocumentEditingBlocked else { return }
                         onStartRecognition(authorization)
                     }
                 },
@@ -1001,6 +1024,7 @@ struct STTRecognitionPopupView: View {
                 title: appUILocalization.text(AppUIStrings.autoCaptionStartButtonTitle),
                 isEnabled: canStartRecognition,
                 action: {
+                    guard !isBatchCaptionQueueMode, !isDocumentEditingBlocked else { return }
                     switch STTRecognitionPopupInteractionPolicy.startTap(state: state) {
                     case .startRecognition:
                         requestAuthorizedRecognitionStart()
@@ -1018,6 +1042,7 @@ struct STTRecognitionPopupView: View {
     }
 
     private func requestAuthorizedRecognitionStart() {
+        guard !isBatchCaptionQueueMode, !isDocumentEditingBlocked else { return }
         let authorization = AutoCaptionPowerRunPolicy.authorization(
             route: AutoCaptionPowerDeviceSnapshot.currentRoute(),
             requestedCutPrecisionStep: cutAnalysisPrecisionStep
@@ -2282,6 +2307,14 @@ struct FooterVideoTransportControlsView: View {
             radius: TaptionDesignMetrics.cardShadowRadius,
             y: TaptionDesignMetrics.cardShadowOffsetY
         )
+        .background {
+            GeometryReader { proxy in
+                Color.clear.preference(
+                    key: PlaybackTransportFramePreferenceKey.self,
+                    value: [proxy.frame(in: .global)]
+                )
+            }
+        }
         .overlay(
             alignment: activeSpeedGuidePlacement?.alignment ?? .center
         ) {

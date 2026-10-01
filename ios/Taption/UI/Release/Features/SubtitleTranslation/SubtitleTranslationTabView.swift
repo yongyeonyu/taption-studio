@@ -89,9 +89,12 @@ struct SubtitleTranslationTabView: View {
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
+    @Environment(\.batchCaptionQueueMode) private var isBatchCaptionQueueMode
+    @Environment(\.batchCaptionQueueDocumentLocked) private var isDocumentEditingBlocked
 
     private var canStart: Bool {
-        state.isEnabled
+        !isBatchCaptionQueueMode && !isDocumentEditingBlocked
+            && state.isEnabled
             && hasSourceSubtitles
             && !state.targetLanguageTags.isEmpty
             && !presentation.isRunning

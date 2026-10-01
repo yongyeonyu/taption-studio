@@ -217,7 +217,7 @@ nonisolated struct VideoFileMetadata: Equatable {
     )
 
     static func load(from url: URL) async -> VideoFileMetadata {
-        let asset = AVURLAsset(url: url)
+        let asset = CameraProxyVideoAsset.make(url: url)
         return await load(from: asset)
     }
 

@@ -569,10 +569,45 @@ struct SubtitleEditorScrollNotificationPhaseTests {
         SubtitleEditorScrollNotificationPhaseProbe.resetForTesting()
     }
 
+    @MainActor
+    @Test func ResolverNeverBindsTheQueueWhileItsOwnListIsMounting() {
+        let driver = SubtitleEditorScrollDriver()
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 800, height: 700))
+        let controller = UIViewController()
+        window.rootViewController = controller
+        window.makeKeyAndVisible()
+        let root = controller.view!
+        let queue = UIScrollView(frame: CGRect(x: 400, y: 350, width: 320, height: 300))
+        queue.contentInsetAdjustmentBehavior = .never
+        queue.contentSize = CGSize(width: 320, height: 1800)
+        root.addSubview(queue)
+        let listScope = UIView(frame: CGRect(x: 0, y: 0, width: 320, height: 300))
+        root.addSubview(listScope)
+        let resolver = SubtitleEditorScrollViewResolver.ResolverView(frame: listScope.bounds)
+        resolver.onResolveScrollView = { driver.attach(scrollView: $0) }
+        listScope.addSubview(resolver)
+        resolver.resolveIfNeeded()
+        #expect(driver.scrollView == nil)
+
+        let subtitles = UIScrollView(frame: listScope.bounds)
+        subtitles.contentInsetAdjustmentBehavior = .never
+        subtitles.contentSize = CGSize(width: 320, height: 1800)
+        listScope.insertSubview(subtitles, at: 0)
+        subtitles.addSubview(resolver)
+        resolver.resolveIfNeeded()
+        #expect(driver.scrollView === subtitles)
+        queue.contentOffset.y = 180
+        #expect(subtitles.contentOffset.y == 0)
+        #expect(driver.currentContentOffsetY == 0)
+        subtitles.contentOffset.y = 240
+        #expect(driver.currentContentOffsetY == 240)
+        #expect(queue.contentOffset.y == 180)
+        window.isHidden = true
+    }
+
     /// Installing the representable must enter the probe's hierarchy-install
-    /// phases (unwrapped, both reported `none` = "not in a view update"), and
-    /// the wrap must not change what the resolve actually does: the driver
-    /// still binds the hosted list's scroll view and the stack unwinds empty.
+    /// phases and resolve the hosted list from its content ancestry. The
+    /// phase stack must still unwind empty.
     @MainActor
     @Test func ResolverHierarchyInstallEntersProbePhasesAndStillResolves() {
         SubtitleEditorScrollNotificationPhaseProbe.resetForTesting()
@@ -585,15 +620,15 @@ struct SubtitleEditorScrollNotificationPhaseTests {
                         Text("row \(index)").frame(height: 40)
                     }
                 }
+                .background(
+                    SubtitleEditorScrollViewResolver(
+                        scrollDriver: driver,
+                        onScrollOffsetChanged: { _ in },
+                        onScrollMovementSettledChanged: { _ in }
+                    )
+                )
             }
             .frame(width: 480, height: 640)
-            .background(
-                SubtitleEditorScrollViewResolver(
-                    scrollDriver: driver,
-                    onScrollOffsetChanged: { _ in },
-                    onScrollMovementSettledChanged: { _ in }
-                )
-            )
         )
         window.makeKeyAndVisible()
         window.layoutIfNeeded()

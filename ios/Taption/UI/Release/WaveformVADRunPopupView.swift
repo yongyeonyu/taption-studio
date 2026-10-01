@@ -111,6 +111,9 @@ struct WaveformVADRunPopupView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.batchCaptionQueueDocumentLocked) private var isDocumentEditingBlocked
+    @Environment(\.batchCaptionQueueMode) private var isBatchCaptionQueueMode
+    @Environment(\.batchCaptionQueueRunning) private var isBatchCaptionQueueRunning
     @State private var selectedTab: Tab
     @State private var draftPresetLevel: Int
     /// 화자 인식 engine picker. Device-global persisted preference, so it is
@@ -273,7 +276,8 @@ struct WaveformVADRunPopupView: View {
     private var isAnalyzing: Bool { clipAnalysisProgress != nil }
 
     private var canStartVAD: Bool {
-        hasLoadedMedia && settings.waveformVADEnabled && !isLoading
+        !isBatchCaptionQueueMode && !isDocumentEditingBlocked
+            && hasLoadedMedia && settings.waveformVADEnabled && !isLoading
     }
 
     /// Anything the merged menu can start is currently running, so 정지 is live
@@ -283,7 +287,8 @@ struct WaveformVADRunPopupView: View {
     }
 
     private var isAnyNonAudioRunActive: Bool {
-        autoCaptionMenuRunState.isRunning
+        isBatchCaptionQueueRunning
+            || autoCaptionMenuRunState.isRunning
             || isLoading
             || isAnalyzing
             || speakerDiarizationProgress != nil
@@ -299,7 +304,8 @@ struct WaveformVADRunPopupView: View {
     }
 
     private var canStartCombinedRun: Bool {
-        hasLoadedMedia
+        (isBatchCaptionQueueMode || hasLoadedMedia)
+            && (isBatchCaptionQueueMode || !isDocumentEditingBlocked)
             && !isAnyRunActive
             && !AutoCaptionMenuRunStage.plan(
                 for: appliedSettings,
@@ -310,7 +316,8 @@ struct WaveformVADRunPopupView: View {
     /// Single source of truth for the speaker run button so the enabled state
     /// and the tap guard can never disagree.
     private var canRunSpeakerRecognition: Bool {
-        isSpeakerRecognitionEnabled
+        !isBatchCaptionQueueMode && !isDocumentEditingBlocked
+            && isSpeakerRecognitionEnabled
             && canStartSpeakerRecognition
             && speakerDiarizationProgress == nil
             && speakerEngineDownloadProgress == nil
@@ -381,6 +388,7 @@ struct WaveformVADRunPopupView: View {
                         // x=0 their antialiased stroke was clipped into a flat
                         // vertical edge on iPad.
                         .padding(.horizontal, 2)
+                        .disabled(isDocumentEditingBlocked)
                     }
                     .frame(maxHeight: .infinity, alignment: .top)
                     runControlBar
@@ -550,9 +558,9 @@ struct WaveformVADRunPopupView: View {
                     title: uiText(AppUIStrings.settingsSaveTitle),
                     accessibilityID: "button.auto_caption_menu.save",
                     isProminent: true,
-                    isEnabled: !isAnyRunActive
+                    isEnabled: !isAnyRunActive && !isDocumentEditingBlocked
                 ) {
-                    guard !isAnyRunActive else { return }
+                    guard !isAnyRunActive, !isDocumentEditingBlocked else { return }
                     onApply(appliedSettings)
                 }
             }
@@ -1171,9 +1179,11 @@ struct WaveformVADRunPopupView: View {
                 title: isAnalyzing ? uiText(AppUIStrings.cutAnalysisAnalyzingTitle) : uiText(AppUIStrings.cutAnalysisStartButtonTitle),
                 accessibilityID: "button.waveform_vad_run.clip_analysis",
                 isProminent: true,
-                isEnabled: settings.clipAnalysisEnabled && !isLoading && !isAnalyzing
+                isEnabled: !isBatchCaptionQueueMode && !isDocumentEditingBlocked
+                    && settings.clipAnalysisEnabled && !isLoading && !isAnalyzing
             ) {
-                guard !isLoading, !isAnalyzing else { return }
+                guard !isBatchCaptionQueueMode, !isDocumentEditingBlocked,
+                      settings.clipAnalysisEnabled, !isLoading, !isAnalyzing else { return }
                 onStartClipAnalysis()
             }
         }
@@ -1479,7 +1489,10 @@ struct WaveformVADRunPopupView: View {
             onAddTarget: onAddTranslationTarget,
             onRemoveTarget: onRemoveTranslationTarget,
             onSelectTrack: onSelectTranslationTrack,
-            onStart: onStartTranslation,
+            onStart: {
+                guard !isBatchCaptionQueueMode, !isDocumentEditingBlocked else { return }
+                onStartTranslation()
+            },
             onCancel: onCancelTranslation,
             onExport: onExportTranslationSRT,
             providerPresentation: subtitleTranslationProviderPresentation,

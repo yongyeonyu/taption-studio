@@ -3,6 +3,7 @@ import SwiftUI
 
 extension EditorCanvasView {
     var allowsSubtitleTimelineEditingAtCurrentZoom: Bool {
+        guard !isDocumentEditingBlocked else { return false }
         let duration = videoState.duration > 0
             ? videoState.duration
             : Double(max(timelineTotalFrames, 1)) / max(videoState.normalizedFPS, 0.001)
@@ -14,6 +15,7 @@ extension EditorCanvasView {
 
     func beginTimelineSubtitleTextEditing(_ segmentID: UUID) {
         let _ = logKeyboardLifecycleFunction()
+        guard !isDocumentEditingBlocked else { return }
         guard editorMode.isEditing else {
             logEditorInteractionTrace(
                 action: "text_editing",
@@ -43,7 +45,8 @@ extension EditorCanvasView {
         // A canonical edit admission stays valid at the current presentation
         // zoom. Normal-mode boundary editing remains protected by the detail
         // gate; entering text edit mode must not mutate zoom to pass it.
-        guard allowsSubtitleTimelineEditingAtCurrentZoom
+        guard !isDocumentEditingBlocked,
+              allowsSubtitleTimelineEditingAtCurrentZoom
             || editorModeTransitionStore.canAdmitEditing(admission) else {
             return
         }

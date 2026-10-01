@@ -61,7 +61,7 @@ nonisolated struct AudioEnhancementALACDerivativeStore {
         let started = Date()
         AudioEnhancementPCMFile.phase("source_hash_started", run: run)
         let checksum = try Self.sha256(fileAt: mediaURL, run: run)
-        let decoded = try AudioEnhancementPCMFile.decode(asset: AVURLAsset(url: mediaURL),
+        let decoded = try AudioEnhancementPCMFile.decode(asset: CameraProxyVideoAsset.make(url: mediaURL),
             to: workspace.appendingPathComponent("input.caf"), run: run)
         let input = decoded.pcm
         var current = input

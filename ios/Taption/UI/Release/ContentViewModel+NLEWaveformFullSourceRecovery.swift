@@ -147,9 +147,9 @@ extension ContentViewModel {
             if let runtimeAsset = nleRuntimeAssetByClipID[clip.id] {
                 asset = runtimeAsset
             } else if let url = resolvedFileBackedRuntimeURL(for: clip) {
-                asset = AVURLAsset(url: url)
+                asset = CameraProxyVideoAsset.make(url: url)
             } else if let sourceURL = clip.sourceURL, sourceURL.isFileURL {
-                asset = AVURLAsset(url: sourceURL)
+                asset = CameraProxyVideoAsset.make(url: sourceURL)
             } else {
                 // No runtime asset (e.g. a Photos source before reattach). The
                 // bundle restore below may still serve it without any asset.

@@ -150,6 +150,9 @@ struct SubtitleSegmentsPanelView: View {
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.batchCaptionQueueCoordinator) private var batchCaptionQueue
+    @Environment(\.batchCaptionQueueMode) private var isBatchCaptionQueueMode
+    @Environment(\.playbackTransportFrames) private var playbackTransportFrames
     /// Owner 07-29 control column reposition (zoom toolbar + special buttons).
     @ObservedObject private var repositionController = EditorWidgetRepositionController.shared
     @StateObject private var subtitleMoveModeCoordinator = SubtitleMoveModeCoordinator()
@@ -936,6 +939,35 @@ struct SubtitleSegmentsPanelView: View {
                         maxWidth: .infinity,
                         alignment: showsControlColumnOnLeft ? .topLeading : .topTrailing
                     )
+            }
+
+            if isBatchCaptionQueueMode, let queue = batchCaptionQueue {
+                GeometryReader { proxy in
+                    let container = proxy.frame(in: .global)
+                    let layout = BatchCaptionQueuePanelLayout.resolve(
+                        container: container,
+                        transportFrames: playbackTransportFrames,
+                        controlColumnWidth: showsControlColumn ? specialColumnLayout.controlColumnFrame.width : 0,
+                        prefersTrailing: showsControlColumnOnLeft,
+                        isCollapsed: queue.isCollapsed,
+                        gap: TaptionPopupMetrics.actionSpacing,
+                        minimumTouchHeight: TaptionControlMetrics.minimumTouchTargetHeight
+                    )
+                    if !layout.frame.isEmpty {
+                        BatchCaptionQueuePanelView(
+                            coordinator: queue,
+                            collapsedHeight: layout.collapsedHeight,
+                            availableHeight: layout.frame.height,
+                            availableWidth: layout.frame.width
+                        )
+                        .frame(width: layout.frame.width, height: layout.frame.height, alignment: .top)
+                        .position(
+                            x: layout.frame.midX - container.minX,
+                            y: layout.frame.midY - container.minY
+                        )
+                    }
+                }
+                .zIndex(90)
             }
 
             if !context.clipReorderModePresentation.isActive,

@@ -273,7 +273,7 @@ enum AudioSpeechRegionExtractor {
         fusionStrategy: AudioSpeechRegionFusionStrategy = .productionDefault,
         onProgress: (@Sendable (Double) -> Void)? = nil
     ) async -> AudioSpeechRegionExtractionResult {
-        let asset = AVURLAsset(
+        let asset = CameraProxyVideoAsset.make(
             url: url,
             options: [AVURLAssetPreferPreciseDurationAndTimingKey: false]
         )

@@ -598,7 +598,8 @@ extension ContentViewModel {
             autoCutBoundaryDuringVADEnabled: autoCutBoundaryDuringVADEnabled,
             subtitleAutoSnapToCutEnabled: subtitleAutoSnapToCutEnabled,
             autoCaptionAlignsCutsAndGapsOnStart: autoCaptionAlignsCutsAndGapsOnStart,
-            trackpadDetailSearchRate: Double(TrackpadPreciseScrubRatePolicy.initialRate),
+            trackpadDetailSearchRate: batchCaptionQueueTrackpadRate
+                ?? Double(TrackpadPreciseScrubRatePolicy.initialRate),
             speakerDiarizationEngineID: selectedSpeakerDiarizationEngine.rawValue
         )
     }

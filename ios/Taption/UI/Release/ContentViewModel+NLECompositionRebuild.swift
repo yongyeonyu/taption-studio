@@ -441,7 +441,7 @@ extension ContentViewModel {
                             guard let sourceURL = clip.sourceURL else {
                                 throw NLEMultisourceRuntimeAssetError.missingRuntimeAsset(clip.id)
                             }
-                            return AVURLAsset(
+                            return CameraProxyVideoAsset.make(
                                 url: detachedBuildInput.runtimeSourceURLs[clip.id] ?? sourceURL
                             )
                         },
@@ -481,7 +481,7 @@ extension ContentViewModel {
                                         throw NLEMultisourceRuntimeAssetError
                                             .missingRuntimeAsset(clip.id)
                                     }
-                                    return AVURLAsset(
+                                    return CameraProxyVideoAsset.make(
                                         url: detachedBuildInput
                                             .runtimeSourceURLs[clip.id]
                                             ?? sourceURL
@@ -646,7 +646,7 @@ extension ContentViewModel {
                                         ?? clip.sourceURL else {
                                         return nil
                                     }
-                                    return AVURLAsset(url: sourceURL)
+                                    return CameraProxyVideoAsset.make(url: sourceURL)
                                 }
                             )
                         ),

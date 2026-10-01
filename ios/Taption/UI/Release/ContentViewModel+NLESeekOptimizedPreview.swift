@@ -140,9 +140,9 @@ extension ContentViewModel {
             if let runtimeAsset = runtimeAssets[clip.id] {
                 sourceAsset = runtimeAsset
             } else if let runtimeURL = runtimeSourceURLs[clip.id] {
-                sourceAsset = AVURLAsset(url: runtimeURL)
+                sourceAsset = CameraProxyVideoAsset.make(url: runtimeURL)
             } else if let sourceURL = clip.sourceURL, sourceURL.isFileURL {
-                sourceAsset = AVURLAsset(url: sourceURL)
+                sourceAsset = CameraProxyVideoAsset.make(url: sourceURL)
             } else {
                 sourceAsset = nil
             }

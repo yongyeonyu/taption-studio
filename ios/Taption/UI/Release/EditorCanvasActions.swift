@@ -100,30 +100,36 @@ struct EditorCanvasActions {
     let onCancelSubtitleSegmentMove: (UUID) -> Void
 
     @MainActor
-    static func make(router: EditorCanvasActionRouting) -> Self {
+    static func make(router: EditorCanvasActionRouting, canEdit: @escaping () -> Bool = { true }) -> Self {
         Self(
             onCreateTemporaryVoiceInputSegment: { startFrame, endFrame in
-                router.createTemporaryVoiceInputSegment(startFrame: startFrame, endFrame: endFrame)
+                guard canEdit() else { return false }
+                return router.createTemporaryVoiceInputSegment(startFrame: startFrame, endFrame: endFrame)
             },
             onPresentVoiceInputSpeechSession: { segmentID in
+                guard canEdit() else { return }
                 router.presentVoiceInputSpeechSession(for: segmentID)
             },
             onPresentVoiceInputLiveVADSession: {
+                guard canEdit() else { return }
                 router.presentVoiceInputLiveVADSession()
             },
             onStartVoiceInputSpeechSession: {
+                guard canEdit() else { return }
                 router.startVoiceInputSpeechSession()
             },
             onStopVoiceInputSpeechSession: {
                 router.stopVoiceInputSpeechSession()
             },
             onConfirmVoiceInputSpeechSession: {
+                guard canEdit() else { return }
                 router.confirmVoiceInputSpeechSession()
             },
             onCancelVoiceInputSpeechSession: {
                 router.cancelVoiceInputSpeechSession()
             },
             onStartVoiceInputLiveVADSession: {
+                guard canEdit() else { return }
                 router.startVoiceInputLiveVADSession()
             },
             onStopVoiceInputLiveVADSession: {
@@ -133,6 +139,7 @@ struct EditorCanvasActions {
                 router.cancelVoiceInputLiveVADSession()
             },
             onStartVoiceScriptAuthoring: {
+                guard canEdit() else { return }
                 router.startVoiceScriptAuthoring()
             },
             onStopVoiceScriptAuthoring: {
@@ -153,15 +160,19 @@ struct EditorCanvasActions {
                 }
             },
             onRestartVoiceScriptRecording: {
+                guard canEdit() else { return }
                 router.restartVoiceScriptRecordingFromSpecialArea()
             },
             onToggleVoiceScriptRecording: {
+                guard canEdit() else { return }
                 router.toggleVoiceScriptRecordingFromSpecialArea()
             },
             onBeginSubtitleBoundaryDrag: { segmentID, edge, behavior in
+                guard canEdit() else { return }
                 router.beginSubtitleBoundaryDrag(segmentID: segmentID, edge: edge, behavior: behavior)
             },
             onFinishSubtitleBoundaryDrag: { segmentID, edge, behavior, targetFrame in
+                guard canEdit() else { return }
                 router.finishSubtitleBoundaryDrag(
                     segmentID: segmentID,
                     edge: edge,
@@ -170,43 +181,55 @@ struct EditorCanvasActions {
                 )
             },
             onApplySubtitleSegmentUXCommitPlan: { plan, edge in
+                guard canEdit() else { return }
                 router.applySubtitleSegmentUXCommitPlan(plan, edge: edge)
             },
             onCancelSubtitleBoundaryDrag: {
                 router.cancelSubtitleBoundaryDrag()
             },
             onMergeSubtitleSegments: { proposal, mergeStyle in
+                guard canEdit() else { return }
                 router.mergeSubtitleSegments(proposal, mergeStyle: mergeStyle)
             },
             onOverwriteSubtitleMergeProposal: { proposal in
+                guard canEdit() else { return }
                 router.deleteCoveredSubtitleSegment(proposal)
             },
             onDeleteSubtitleMergeProposal: { proposal in
+                guard canEdit() else { return }
                 router.deleteSubtitleMergeProposal(proposal)
             },
             onMergeSubtitleSelection: { selection, mergeStyle in
+                guard canEdit() else { return }
                 router.mergeSubtitleSelection(selection, mergeStyle: mergeStyle)
             },
             onOverwriteSubtitleSelection: { selection in
+                guard canEdit() else { return }
                 router.overwriteSubtitleSelection(selection)
             },
             onRequestSubtitleSelectionActionFromDrag: { selection in
+                guard canEdit() else { return }
                 router.requestSubtitleSelectionActionFromDrag(selection)
             },
             onBeginSubtitleSelectionMove: { selection in
+                guard canEdit() else { return }
                 router.beginSubtitleSelectionMove(selection)
             },
             onFinishSubtitleSelectionMove: { selection, targetStartFrame in
+                guard canEdit() else { return }
                 router.finishSubtitleSelectionMove(selection, targetStartFrame: targetStartFrame)
             },
             onDeleteSubtitleSelection: { selection in
+                guard canEdit() else { return }
                 router.deleteSubtitleSelection(selection)
             },
             onBeginSubtitleSegmentMove: { segmentID in
+                guard canEdit() else { return }
                 router.beginSubtitleSegmentMove(segmentID: segmentID)
             },
             onFinishSubtitleSegmentMove: { segmentID, targetStartFrame in
-                router.finishSubtitleSegmentMove(segmentID: segmentID, targetStartFrame: targetStartFrame)
+                guard canEdit() else { return nil }
+                return router.finishSubtitleSegmentMove(segmentID: segmentID, targetStartFrame: targetStartFrame)
             },
             onCancelSubtitleSegmentMove: { segmentID in
                 router.cancelSubtitleSegmentMove(segmentID: segmentID)

@@ -49,7 +49,7 @@ extension ContentViewModel {
     
         static func previewAsset(for url: URL) -> AVURLAsset {
             VideoPlaybackCodecRegistration.registerSupplementalDecodersForPlayback()
-            return AVURLAsset(
+            return CameraProxyVideoAsset.make(
                 url: url,
                 options: [AVURLAssetPreferPreciseDurationAndTimingKey: false]
             )

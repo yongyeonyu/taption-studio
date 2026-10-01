@@ -1404,3 +1404,100 @@ requires the same owner. Each extraction remains its own reviewed change.
   redaction/window/size tests and consent, Mail-unavailable, Bcc, MIME and
   cleanup presentation tests, followed by separate physical iPhone/iPad Mail
   composer evidence.
+
+## Batch Caption Queue boundary (`QUE930F258`)
+
+- `Core/Release/Media/CameraProxyVideoAsset.swift` owns the bounded LRF/LRV
+  MP4-header check and public AVFoundation MIME option. Media ingest,
+  recognition/waveform and native-project runtime asset construction reuse
+  it without renaming, copying or reencoding the original source. Other
+  formats and existing asset options retain their current behavior.
+- `Core/Release/BatchCaptionQueue/BatchCaptionQueueJob.swift` owns the stable
+  queue/item values, frozen shared Auto Caption settings, source/access
+  references, per-item phases and output proofs. Optional archived completed
+  items preserve output reservations and progress samples after card removal
+  without changing the native project format or schema-1 recovery contract.
+  `BatchCaptionQueueStore.swift`
+  owns the durable queue snapshot, recovery validation, staged file writes and
+  proof-checked delivery. `BatchCaptionQueueProjectProofs.swift` owns native
+  proof capture/validation and shared transient-asset/containment policy.
+  Required project/manifest proofs are read directly;
+  enumerated durable assets retain hashing and containment checks, and capture
+  failures carry the failing path and underlying error for diagnostics.
+  `BatchCaptionQueueSourceResolver.swift` owns
+  recursive folder discovery and duplicate/generated-output filtering;
+  `BatchCaptionQueueOutputNamePlanner.swift` owns deterministic collision-safe
+  SRT/MOV names.
+- `UI/Release/Features/BatchCaptionQueue/BatchCaptionQueueCoordinator.swift`
+  owns queue controls, one-runner locking, settings freeze, pause/resume and
+  recovery orchestration. It also owns pending duplicate-import confirmation
+  and atomic batch admission; user-approved duplicates get fresh item state.
+  Pending cards may be edited before execution or after completion/stop.
+  Completed cards may be archived during execution, excluding the active
+  runner and foreground-open transition. Post-await results resolve current
+  positions by item ID, never by a position captured before card removal.
+  Advance only after the active item returns an
+  actual terminal result; progress or a persisted intermediate phase is not a
+  terminal guard and cannot release the next item.
+- The queue panel and its import/source menu use the existing popup text,
+  button-family, spacing and palette adapters. iPad has one visible panel
+  opposite the Special controls; compact iPhone Home provides its own panel.
+  `FooterVideoTransportControlsView` publishes its visible global chrome frame;
+  `EditorCanvasView` routes those measurements through the environment.
+  `BatchCaptionQueuePanelLayout.swift` is a Foundation geometry policy, separate
+  from the SwiftUI panel. It rejects invalid coordinates, filters distant/duplicate
+  transport frames and prunes contained free rectangles. It excludes transport/control
+  column bounds, uses remaining width or a free vertical region, and sizes the
+  collapsed header to the measured transport height. Short/narrow expanded
+  panels scroll their own content; geometry never mutates queue execution.
+  The toolbar remains one row (scrollable on compact widths), cards use an
+  independent boxed vertical list, and aggregate progress includes archived
+  completed cards. Cancel preserves pending work and all completed results.
+  Adding inputs after every completed card in a finished queue has been
+  removed saves the prior job and admits a new queue with fresh settings and
+  progress. Valid folder permissions are reused; prior job directories and
+  foreground editable projects remain intact.
+- `BatchCaptionQueueWorkerConfiguration` owns frozen settings application and
+  verified model metadata/URL transfer. Its cancellable publication wait never
+  cancels the editor's shared hydration task. `BatchCaptionQueueProcessingAdapter`
+  calls this configuration owner after media preparation and before analysis. Frozen queue model
+  selections and active recognition tasks remain independent; the worker does
+  not require an editor appearance to know the installed models.
+  It composes a dedicated headless `ContentViewModel` for sequential
+  processing, separate from the visible
+  editor. Worker settings stores, recent entries and backups are isolated;
+  it cannot publish the global editor theme, scrub preference or speaker
+  engine selection. Its frozen speaker engine and saved scrub preference are
+  model-local. The worker
+  unloads its media after each item's terminal return. Queue state,
+  persistence and lifecycle stay with the Store and Coordinator.
+- `ContentView` owns separate queue translation coordinators/session hosting.
+  Queue pause/cancel targets only the worker; foreground project opens are
+  independently serialized and may continue while the queue runs. The
+  Coordinator's queue-mutation lock remains active; its foreground-document
+  lock releases after a completed item has actually opened. Foreground open
+  generations serialize transitions and retain the interaction lock until the
+  expected editable project and its media are ready; stale opens cannot unlock
+  a newer transition or publish errors into a different queue.
+- `BatchCaptionQueueStore.editableProjectURL` validates the completed native
+  checkpoint, publishes a proof-checked project/assets copy under the job's
+  editing directory and reuses that copy on subsequent opens. Editor saves
+  never target the immutable queue checkpoint or its delivered SRT/MOV. Queue
+  processing cannot switch the visible editor to the next input. The existing
+  continued-analysis lease, GPU eligibility, expiration and thermal pause
+  policy still govern execution when the app leaves the foreground.
+- Folder imports recursively include videos. Files outputs return to the
+  original source folder under that folder's retained access permission.
+  Photos sources write SRT files to the user-selected Files folder and
+  transparent MOVs to the Photos library. Every output is numbered and
+  collision-checked. Successful recognition with no detected speech produces
+  an empty SRT and omits MOV; a recognition failure is never no-speech success.
+- A single active-run lock prevents overlapping queue runners. Recovery
+  restores the persisted job, validates source/output proofs and resumes only
+  unfinished work without overwriting confirmed assets. If Photos delivery
+  cannot establish whether an asset was saved, require checking the existing
+  Photos asset before retrying; do not report success or save a duplicate by
+  assumption.
+- Source, documentation and automated evidence do not establish physical
+  behavior. iPad/iPhone install, readback and runtime observation remain
+  explicitly unverified until separately completed.

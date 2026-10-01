@@ -551,7 +551,7 @@ extension ContentViewModel {
                 return (asset, sourceID)
             }
             if let selectedVideoURL {
-                return (AVURLAsset(url: selectedVideoURL), AutomationLogger.pathTail(selectedVideoURL))
+                return (CameraProxyVideoAsset.make(url: selectedVideoURL), AutomationLogger.pathTail(selectedVideoURL))
             }
             if let asset = player?.currentItem?.asset {
                 return (asset, selectedPhotoLibraryVideoIdentifier ?? videoState.sourceName)

@@ -5,6 +5,7 @@ import UIKit
 #endif
 
 nonisolated enum ContinuedAnalysisComponent: String, CaseIterable, Hashable, Sendable {
+    case captionQueue = "caption_queue"
     case autoCaption = "auto_caption"
     case vad = "vad"
     case videoCutAnalysis = "video_cut_analysis"
@@ -17,6 +18,8 @@ nonisolated enum ContinuedAnalysisComponent: String, CaseIterable, Hashable, Sen
 
     func displayTitle(using localization: AppUILocalization) -> String {
         switch self {
+        case .captionQueue:
+            return localization.text(BatchCaptionQueueStrings.title)
         case .vad:
             return "VAD"
         case .videoCutAnalysis:
@@ -32,6 +35,8 @@ nonisolated enum ContinuedAnalysisComponent: String, CaseIterable, Hashable, Sen
 
     private var displayOrder: Int {
         switch self {
+        case .captionQueue:
+            return -1
         case .vad:
             return 0
         case .videoCutAnalysis:
@@ -83,6 +88,14 @@ final class ContinuedAnalysisTaskCoordinator {
     private var componentFailures: Set<ContinuedAnalysisComponent> = []
     private var localization = AppUILocalization.english
     private(set) var hasExpiredBackgroundContinuation = false
+    private var requestedGPU = false
+
+    var allowsBackgroundGPU: Bool {
+        #if os(iOS)
+        if #available(iOS 26.0, *) { return requestedGPU && continuedTask != nil }
+        #endif
+        return false
+    }
 
     #if os(iOS)
     /// Stored type stays deployment-target-safe; every downcast is guarded by
@@ -97,7 +110,8 @@ final class ContinuedAnalysisTaskCoordinator {
 
     @discardableResult
     func begin(
-        components: Set<ContinuedAnalysisComponent>
+        components: Set<ContinuedAnalysisComponent>,
+        requiresGPU: Bool = false
     ) -> ContinuedAnalysisTaskLease {
         let normalized = components.isEmpty ? Set([ContinuedAnalysisComponent.autoCaption]) : components
         let lease = ContinuedAnalysisTaskLease(ownerID: UUID(), components: normalized)
@@ -161,7 +175,8 @@ final class ContinuedAnalysisTaskCoordinator {
             // system task that can outlive a successful foreground run and
             // later report that completed work as failed.
             request.strategy = .fail
-            request.requiredResources = []
+            requestedGPU = requiresGPU && BGTaskScheduler.supportedResources.contains(.gpu)
+            request.requiredResources = requestedGPU ? .gpu : []
             do {
                 try BGTaskScheduler.shared.submit(request)
                 logSubmission(
@@ -415,6 +430,7 @@ final class ContinuedAnalysisTaskCoordinator {
             ]
         )
         sessionIdentifier = nil
+        requestedGPU = false
         pendingComponents = []
         progressByOwnerByComponent = [:]
         componentFailures = []
