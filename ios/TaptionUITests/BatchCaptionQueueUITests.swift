@@ -5,6 +5,240 @@ import XCTest
 /// Downloads contents; no queue state or processing result is injected.
 final class BatchCaptionQueueUITests: XCTestCase {
     @MainActor
+    func testQueueLayoutSurvivesRotationAndRepeatedCollapseOnSimulator() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("Owned simulator fixture only; physical gates stay open.")
+        #else
+        continueAfterFailure = false
+        let app = try launchQueueScreenFixture()
+        let panel = app.descendants(matching: .any)["panel.batch_caption_queue"].firstMatch
+        let count = app.staticTexts["text.batch_caption_queue.count"].firstMatch
+        let transport = app.descendants(matching: .any)["group.video.transport"].firstMatch
+        XCTAssertTrue(panel.waitForExistence(timeout: 30))
+        let originalCount = count.label
+        for (name, orientation) in [("landscape", UIDeviceOrientation.landscapeRight),
+                                    ("portrait", UIDeviceOrientation.portrait),
+                                    ("portrait-return", UIDeviceOrientation.portrait)] {
+            XCUIDevice.shared.orientation = orientation
+            waitForOrientation(orientation, in: app)
+            XCTAssertTrue(transport.waitForExistence(timeout: 15))
+            waitForStableFrame(panel)
+            let file = app.descendants(matching: .any).matching(NSPredicate(
+                format: "identifier IN %@", ["button.openFiles", "File"]
+            )).firstMatch
+            var firstCollapsedHeight: CGFloat?
+            for cycle in 0..<2 {
+                let expanded = panel.frame
+                assertVisibleQueueFrame(expanded, in: app.frame, avoiding: transport.frame)
+                if file.exists { XCTAssertFalse(expanded.intersects(file.frame), "Queue must not cover file navigation") }
+                for id in ["add", "start", "clear", "stop"] {
+                    let button = app.buttons["button.batch_caption_queue.\(id)"].firstMatch
+                    XCTAssertTrue(button.exists && button.isHittable, "Unreachable queue action: \(id)")
+                    XCTAssertTrue(expanded.insetBy(dx: -1, dy: -1).contains(button.frame),
+                                  "Queue action clipped: \(id), frame=\(button.frame), panel=\(expanded)")
+                }
+                app.buttons["button.batch_caption_queue.toggle"].firstMatch.tap()
+                waitForQueueHeight(panel, relativeTo: expanded.height, expanding: false)
+                assertVisibleQueueFrame(panel.frame, in: app.frame, avoiding: transport.frame)
+                // The group includes reposition padding and descendant hit
+                // targets. Visual chrome height needs separate image readback.
+                XCTAssertGreaterThanOrEqual(panel.frame.height, 43)
+                XCTAssertLessThanOrEqual(panel.frame.height, transport.frame.height + 1)
+                if let firstCollapsedHeight {
+                    XCTAssertEqual(panel.frame.height, firstCollapsedHeight, accuracy: 1)
+                } else { firstCollapsedHeight = panel.frame.height }
+                XCTAssertEqual(count.label, originalCount)
+                attachSample(app, name: "seq278-\(name)-collapsed-\(cycle)")
+                app.buttons["button.batch_caption_queue.toggle"].firstMatch.tap()
+                waitForQueueHeight(panel, relativeTo: firstCollapsedHeight ?? 44, expanding: true)
+                XCTAssertEqual(panel.frame.minX, expanded.minX, accuracy: 1)
+                XCTAssertEqual(panel.frame.minY, expanded.minY, accuracy: 1)
+                XCTAssertEqual(panel.frame.width, expanded.width, accuracy: 1)
+                XCTAssertEqual(panel.frame.height, expanded.height, accuracy: 1,
+                               "Reopening must not accumulate position changes")
+            }
+            attachSample(app, name: "seq278-\(name)-expanded")
+        }
+        XCTAssertFalse(app.buttons["button.batch_caption_queue.pause"].exists)
+        #endif
+    }
+
+    @MainActor
+    func testFileAndQueueImportMenusStayBottomLeadingAndCancelOnSimulator() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("Owned simulator fixture only; no physical picker mutation.")
+        #else
+        continueAfterFailure = false
+        let app = try launchQueueScreenFixture()
+        let popup = app.descendants(matching: .any)["popup.batch_caption_queue.import"].firstMatch
+        let count = app.staticTexts["text.batch_caption_queue.count"].firstMatch
+        XCTAssertTrue(count.waitForExistence(timeout: 30))
+        let originalCount = count.label
+        let orientations: [(String, UIDeviceOrientation)] = UIDevice.current.userInterfaceIdiom == .pad
+            ? [("landscape", .landscapeRight)]
+            : [("landscape", .landscapeRight), ("portrait", .portrait)]
+        for (name, orientation) in orientations {
+            XCUIDevice.shared.orientation = orientation
+            waitForOrientation(orientation, in: app)
+            let open = app.descendants(matching: .any).matching(NSPredicate(
+                format: "identifier IN %@", ["button.openFiles", "File"]
+            )).firstMatch
+            XCTAssertTrue(open.waitForExistence(timeout: 15))
+            waitForStableFrame(open)
+            tapVisibleFileButton(open, in: app)
+            assertBottomLeadingImportPopup(popup, in: app)
+            XCTAssertTrue(app.descendants(matching: .any)["button.batch_caption_queue.import.open_files"].exists)
+            attachSample(app, name: "seq278-\(name)-file-open")
+            app.descendants(matching: .any)["button.batch_caption_queue.import.open_queue"].firstMatch.tap()
+            assertBottomLeadingImportPopup(popup, in: app)
+            for source in ["photos", "files", "folder"] {
+                let row = app.descendants(matching: .any)["button.batch_caption_queue.import.\(source)"].firstMatch
+                bringImportControlIntoView(row, in: app)
+                XCTAssertTrue(row.exists && row.isHittable, "Source menu clipped: \(source)")
+                XCTAssertTrue(app.frame.insetBy(dx: -1, dy: -1).contains(row.frame))
+            }
+            attachSample(app, name: "seq278-\(name)-queue-sources")
+            bringImportControlIntoView(app.buttons["button.batch_caption_queue.import.cancel"].firstMatch, in: app)
+            app.buttons["button.batch_caption_queue.import.cancel"].firstMatch.tap()
+            XCTAssertFalse(popup.exists)
+            tapVisibleFileButton(open, in: app)
+            assertBottomLeadingImportPopup(popup, in: app)
+            let outside = UIDevice.current.userInterfaceIdiom == .pad
+                ? CGVector(dx: 0.55, dy: 0.5) : CGVector(dx: 0.85, dy: 0.2)
+            app.coordinate(withNormalizedOffset: outside).tap()
+            let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: popup)
+            XCTAssertEqual(XCTWaiter.wait(for: [dismissed], timeout: 5), .completed,
+                           "Outside tap must dismiss without changing the queue")
+            XCTAssertEqual(count.label, originalCount)
+        }
+        XCTAssertFalse(app.buttons["button.batch_caption_queue.pause"].exists)
+        #endif
+    }
+
+    @MainActor
+    private func launchQueueScreenFixture() throws -> XCUIApplication {
+        let fixtureRoot = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Reports/Fixtures")
+        let video = fixtureRoot.appendingPathComponent("no_audio_fallback_8s.mp4")
+        let subtitles = fixtureRoot.appendingPathComponent("no_audio_fallback_8s.srt")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: video.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: subtitles.path))
+        let app = XCUIApplication(bundleIdentifier: "com.taption.studio")
+        app.launchEnvironment["AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT"] = "1"
+        app.launchEnvironment["AISS_APP_CHANNEL"] = "internal"
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            app.launchEnvironment["AISS_FORCE_EDITOR_INTERFACE_SETTINGS_JSON"] =
+                #"{"accentTheme":"rose-paper","trackpadToolColumnSide":"left","playbackWidgetPosition":"bottomOfTouchpad","textSizeStep":4}"#
+        }
+        app.launchEnvironment["AISS_PRELOAD_LOCAL_FIXTURE"] = "1"
+        app.launchEnvironment["AISS_PRELOAD_VIDEO_PATH"] = video.path
+        app.launchEnvironment["AISS_PRELOAD_SRT_PATH"] = subtitles.path
+        app.launchEnvironment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] = "1"
+        app.launchEnvironment["AISS_MAX_PRELOAD_SEGMENTS"] = "40"
+        app.launchEnvironment["AISS_DEBUG_PREMIUM_OVERRIDE"] = "premium"
+        app.launchEnvironment["AISS_FORCE_LAUNCH_AD_MODE"] = "0"
+        app.launchEnvironment["AISS_PRODUCT_SURFACE"] = "beta"
+        XCUIDevice.shared.orientation = .landscapeRight
+        app.launch()
+        let names = app.staticTexts.matching(NSPredicate(format: "identifier BEGINSWITH %@", "text.batch_caption_queue.filename."))
+        guard names.firstMatch.waitForExistence(timeout: 30) else {
+            attachSample(app, name: "seq278-missing-owned-queue")
+            XCTFail("Owned QUE261 queue required")
+            throw NSError(domain: "SEQ001V278.UIFixture", code: 1)
+        }
+        XCTAssertTrue(names.allElementsBoundByIndex.allSatisfy { $0.label.hasPrefix("QUE261-") })
+        return app
+    }
+
+    private func assertVisibleQueueFrame(_ frame: CGRect, in screen: CGRect, avoiding transport: CGRect) {
+        XCTAssertFalse(frame.isEmpty)
+        XCTAssertTrue(screen.insetBy(dx: -1, dy: -1).contains(frame), "Queue outside screen: \(frame), screen=\(screen)")
+        XCTAssertFalse(frame.intersects(transport), "Queue overlaps transport: \(frame), transport=\(transport)")
+    }
+
+    @MainActor
+    private func assertBottomLeadingImportPopup(_ popup: XCUIElement, in app: XCUIApplication) {
+        XCTAssertTrue(popup.waitForExistence(timeout: 10))
+        let cancel = app.buttons["button.batch_caption_queue.import.cancel"].firstMatch
+        bringImportControlIntoView(cancel, in: app)
+        XCTAssertTrue(cancel.exists && cancel.isHittable)
+        // isModal expands the accessibility container to the screen. Measure
+        // its actual controls instead; cancel is 16pt inside the 300pt card.
+        let rows = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ AND identifier != %@",
+            "button.batch_caption_queue.import.", "button.batch_caption_queue.import.cancel"
+        )).allElementsBoundByIndex
+        XCTAssertFalse(rows.isEmpty)
+        let leading = cancel.frame.maxX + 16 - 300 - app.frame.minX
+        // The phone's landscape notch adds a leading safe-area inset.
+        XCTAssertGreaterThanOrEqual(leading, 15)
+        XCTAssertLessThanOrEqual(leading, UIDevice.current.userInterfaceIdiom == .phone ? 100 : 18)
+        XCTAssertGreaterThan(cancel.frame.maxY, app.frame.midY, "Import card must stay in the lower screen region")
+        for control in rows + [cancel] {
+            bringImportControlIntoView(control, in: app)
+            XCTAssertTrue(control.isHittable)
+            XCTAssertTrue(app.frame.insetBy(dx: -1, dy: -1).contains(control.frame), "Menu control outside screen: \(control.identifier)")
+            XCTAssertGreaterThanOrEqual(control.frame.minX, app.frame.minX + 16)
+            XCTAssertLessThanOrEqual(control.frame.maxX, app.frame.minX + leading + 300)
+        }
+    }
+
+    @MainActor
+    private func bringImportControlIntoView(_ control: XCUIElement, in app: XCUIApplication) {
+        guard control.exists, !control.isHittable else { return }
+        let scroll = app.scrollViews["scroll.batch_caption_queue.import"].firstMatch
+        guard scroll.exists else { return }
+        for _ in 0..<2 {
+            scroll.swipeDown()
+            if control.isHittable { return }
+        }
+        for _ in 0..<3 {
+            scroll.swipeUp()
+            if control.isHittable { return }
+        }
+    }
+
+    @MainActor
+    private func tapVisibleFileButton(_ control: XCUIElement, in app: XCUIApplication) {
+        if UIDevice.current.userInterfaceIdiom == .phone, app.frame.height > app.frame.width {
+            // The legacy footer's AX rectangle extends into the home-indicator
+            // area. Probe its visible upper part before diagnosing queue input.
+            control.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+        } else { control.tap() }
+    }
+
+    @MainActor
+    private func waitForOrientation(_ orientation: UIDeviceOrientation, in app: XCUIApplication) {
+        let predicate = NSPredicate { _, _ in
+            orientation.isPortrait ? app.frame.height > app.frame.width : app.frame.width > app.frame.height
+        }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: app)], timeout: 15), .completed,
+                       "Requested orientation did not appear on screen")
+    }
+
+    @MainActor
+    private func waitForQueueHeight(_ panel: XCUIElement, relativeTo height: CGFloat, expanding: Bool) {
+        let predicate = NSPredicate { _, _ in
+            expanding ? panel.frame.height > height + 2 : panel.frame.height < height - 2
+        }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: panel)], timeout: 8), .completed)
+        waitForStableFrame(panel)
+    }
+
+    @MainActor
+    private func waitForStableFrame(_ element: XCUIElement) {
+        var previous = CGRect.null
+        var stableSamples = 0
+        let predicate = NSPredicate { _, _ in
+            let frame = element.frame
+            stableSamples = frame == previous && !frame.isEmpty ? stableSamples + 1 : 0
+            previous = frame
+            return stableSamples >= 2
+        }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: element)], timeout: 8), .completed)
+    }
+
+    @MainActor
     func testQueueToolbarAndIndependentCardListLayoutOnSimulator() throws {
         #if !targetEnvironment(simulator)
         throw XCTSkip("Owned simulator only; no physical queue mutation.")

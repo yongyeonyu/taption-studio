@@ -1,5 +1,19 @@
 # Physical verification
 
+## SEQ001V278 · 남은 목록 정리·시뮬레이터 화면 추가 검증
+
+- 범위: temp.md의 이전 후보/미배포 문구 정리, 큐 회전·반복 최소화와 파일/큐 불러오기 메뉴의 배치·취소 검증. 검증 중 발견한 iPhone 큐 표시와 작은 화면 메뉴 잘림을 ContentView.swift에서 최소 수정했다. 이번 로컬 소스는 기존 TestFlight 257 이후의 미커밋·미배포 변경이며 버전 표기 257을 배포 증거로 사용하지 않는다. 요청과 정확한 selector는 ios/Reports/SEQ001V278/request.json.
+- 목록 정리: QUE001F276/U275/FOP001U274/R265/L262/QUE930F258/U260/U259의 완료 구현/배포를 최신 REV001R277 증거로 대체하고 필요한 OPEN 기준과 기존 ID를 보존했다. 옛 성능 기록의 ‘미커밋’을 당시 기록으로 구분했다. 기본 UI·이미 통과한 단위 검사를 반복하지 않았다.
+- 첫 화면 실행 r1: 요청 2개가 실행됐으나 측정 하네스 2건 실패. 메뉴의 isModal 접근성 컨테이너를 카드로 읽어 1366pt 전체 화면을 300pt 카드와 비교했고, 최소화 높이 54.5pt를 바깥 reposition 여백이 포함된 transport 접근성 높이 63.5pt와 비교했다. source의 transportOuterPadding 5pt/edge 및 실제 화면 녹화와 대조해 실제 메뉴 controls/visible chrome을 측정하도록 수정했다. 이 실행을 제품 PASS나 제품 결함으로 판정하지 않는다. 근거 ipad-ui-r1.xcresult/log, r1-attachments 및 r1-file-menu-final.png.
+- 원본 전제 조건: Mac Downloads/Movies 깊이 2까지 LRF/LRV를 찾지 못했다. 컴퓨터 전체 부재 주장은 아니며 원본 경로를 대표님께 요청했다. local-source-availability.json 참고. 회사 iPad 설치/실행과 실제 20개 STT·출력·자동 언어·열/메모리·백그라운드 복구는 OPEN이다.
+- 후속 r2: 메뉴 전환/취소까지 확인됐으나 바깥 터치 닫기는 실패했고, iPad 회전 요청은 실제 세로 viewport로 전환되지 않았다. r2 로그·녹화를 보존하며 회전 환경/메뉴 입력 문제를 분리한다. 전용 iPhone r3에서는 draft 8개가 디스크에 복원돼도 편집기의 큐 패널이 없었다. 따라서 원본/모델 문제와 구분되는 화면 경로 결함을 확인했다.
+- 최소 수정: ContentView.swift의 iPhone 큐를 root에서 단일 표시하고, 기존 배치 소유자로 실제 transport 프레임을 제외한다. 첫 safeAreaInset 방식 r4는 큐/transport 겹침을 재현해 철회했다. 메뉴 backdrop은 공통 EditorTapDismissOverlay로 변경했다. UIKit 접근성 여백·phone safe area는 검사에서 구분한다. XCTest 모드가 저장 UI 설정을 무시하는 기존 계약을 확인해 테스트는 기존 AISS_FORCE_EDITOR_INTERFACE_SETTINGS_JSON으로 rose-paper/좌측 Special/하단 transport/글꼴 step 4를 요청한다. 요청 설정과 실제 적용은 따로 확인하며, 이 소스는 257 배포 이후의 미배포 로컬 수정이다.
+- 최종 범위: iPhone 큐는 footer 44pt를 예약하고 transport를 제외하는 root 영역에 단일 배치한다. 메뉴는 화면 높이 안의 scroll viewport로 모든 선택/취소에 접근할 수 있다. r5는 테스트 본문 종료 뒤 결과 수집이 멈춰 자기 xcodebuild만 sample/INT/TERM으로 종료했다(불완전 xcresult, PASS 아님). r8의 존재하지 않는 SwiftUI accessibilityFrame 호출은 컴파일 실패로 제거했으며 실행 0건이다. r9의 큐 UI 1/1 PASS, r10의 iPhone 메뉴 UI 1/1 PASS, r12의 iPad 가로 메뉴 UI 1/1 PASS를 각각 정확한 selector와 같은 로컬 앱 소스로 대조한다. r9 전체 2개 중 메뉴 1개 실패는 최종 r10으로 대체하며 aggregate를 통과로 표현하지 않는다.
+- 실제 화면 범위: 합성 8개 draft와 무음 짧은 편집기 입력. iPhone 가로→세로/세로 재확인, 6회 최소화·복원, 큐 개수 유지·현재 transport/File 비겹침·action 접근, rose-paper/한국어/큰 글꼴 요청 화면을 확인했다. iPhone 가로/세로와 iPad 가로에서 파일→큐 소스 전환·Photos/Files/폴더 메뉴 접근·취소와 지정한 빈 영역 터치 닫기를 확인했다. 실제 시스템 Photos/Files 선택 완료·STT·출력·재시도/복구·원본·기기 성능 증거가 아니다. collapsed chrome 높이와 확대 AX hit 영역을 동일시하지 않으며 모든 테마/배율 일치도 주장하지 않는다.
+- 남은 입력 문제: iPhone File AX y836~880pt/화면874pt에서 중앙 탭은 실패하고 보이는 위쪽 20% 지점은 통과했다(UIX001V279). iPad 영상 영역(85%,20%)의 바깥 터치 닫기는 실패했고, 빈 타임라인(55%,50%)은 통과했다(UIX001V280). 이 두 실패와 iPad 회전 환경은 OPEN으로 보존하며 다른 영역의 PASS로 닫지 않는다.
+- 도움말 조사: 한국어/영어 Slides 각 28개와 28개 서로 다른 첫 프레임, legacy root capture provenance를 확인했다. 이것은 28개 실제 동작 실행의 증거가 아니다. HelpTutorialSampleMedia의 6문장/640×360/30fps 예제 생성·캐시와 튜토리얼 연결은 이미 구현돼 있어 ‘예제 없음’ 문구를 정정했다. 실제 캡처/설명·기기 재생은 OPEN이며 범위 인터뷰 답변은 아직 없다. 근거 help-current-provenance.json, help-slides-audit.json.
+- 최종 readback: final-selector-readback.json에서 요청한 기기/selector 조합 3개를 matched/PASS로 대조했고 missing 0이다. r11의 영상 영역 실패와 r9 전체 실패는 원본 xcresult·summary/tests에 보존한다. final-source-frozen.json/source.patch는 수정 허용 경로 5개와 미배포 소스를 식별한다. 문서·공백 검사 통과, 소유 build lock 해제 확인. 커밋·푸시·새 후보·업로드·실기기 설치는 이번 후속 검증에서 수행하지 않았다.
+
 ## REV001R277 · 다방면 리뷰·상위 3개 리팩토링·배포
 
 - 변경 소유자: `BatchCaptionQueueWorkerConfiguration`(동결 설정/검증 모델 전달·취소 가능한 복원 게시 대기), `BatchCaptionQueueProjectProofs`(필수 파일/열거 실패/경로 검증 및 손상 체크포인트의 출력 재사용 차단), `BatchCaptionQueuePanelLayout`(독립 배치·비정상/중복/화면 밖 좌표 처리). ContentViewModel에 큐 상태 소유자를 추가하지 않았다.

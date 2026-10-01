@@ -37,6 +37,7 @@ struct ContentView: View {
     @State private var pendingClipReorderTransitionRemovalCount: Int?
     @State private var adaptivePresentationQualityRevision = 0
     @Environment(\.scenePhase) private var scenePhase
+    @State private var phoneQueueTransportFrames: [CGRect] = []
 
     init(previewMode: Bool = false) {
         _model = StateObject(wrappedValue: ContentViewModel(previewMode: previewMode))
@@ -942,12 +943,40 @@ struct ContentView: View {
                 await batchCaptionQueue.restoreIfNeeded()
                 previewFirstQueueVideoIfNeeded()
             }
-            .overlay(alignment: .bottomTrailing) {
-                if usesCompactPhoneHome, batchCaptionQueue.hasItems {
-                    BatchCaptionQueuePanelView(coordinator: batchCaptionQueue)
-                        .frame(maxWidth: 340, maxHeight: 340)
-                        .padding(TaptionDesignMetrics.compactSpacing)
+            .overlay(alignment: .bottomLeading) {
+                if UIDevice.current.userInterfaceIdiom == .phone, batchCaptionQueue.hasItems {
+                    GeometryReader { proxy in
+                        let screen = proxy.frame(in: .global)
+                        let bottom = max(screen.minY, screen.maxY - TaptionControlMetrics.minimumTouchTargetHeight)
+                        let height = min(260, bottom - screen.minY)
+                        let container = CGRect(x: screen.minX, y: bottom - height,
+                                               width: screen.width, height: height)
+                        let layout = BatchCaptionQueuePanelLayout.resolve(
+                            container: container,
+                            transportFrames: phoneQueueTransportFrames,
+                            controlColumnWidth: 0,
+                            prefersTrailing: model.editorInterfaceSettings.trackpadToolColumnSide == .left,
+                            isCollapsed: batchCaptionQueue.isCollapsed,
+                            gap: TaptionPopupMetrics.actionSpacing,
+                            minimumTouchHeight: TaptionControlMetrics.minimumTouchTargetHeight
+                        )
+                        if !layout.frame.isEmpty {
+                            BatchCaptionQueuePanelView(
+                                coordinator: batchCaptionQueue,
+                                collapsedHeight: layout.collapsedHeight,
+                                availableHeight: layout.frame.height,
+                                availableWidth: layout.frame.width
+                            )
+                            .frame(width: layout.frame.width, height: layout.frame.height, alignment: .top)
+                            .contentShape(Rectangle())
+                            .position(x: layout.frame.midX - screen.minX, y: layout.frame.midY - screen.minY)
+                        }
+                    }
                 }
+            }
+            .onPreferenceChange(PlaybackTransportFramePreferenceKey.self) { frames in
+                guard UIDevice.current.userInterfaceIdiom == .phone else { return }
+                if phoneQueueTransportFrames != frames { phoneQueueTransportFrames = frames }
             }
             .overlay { batchCaptionQueueImportMenu }
     }
@@ -955,11 +984,15 @@ struct ContentView: View {
     @ViewBuilder
     private var batchCaptionQueueImportMenu: some View {
         if batchCaptionQueue.isImportMenuPresented || batchCaptionQueue.isSourceMenuPresented {
+            GeometryReader { proxy in
             ZStack(alignment: ProjectMenuPopupPlacement.alignment) {
                 model.editorInterfaceSettings.palette.overlayScrim
                     .ignoresSafeArea()
-                    .onTapGesture { dismissBatchCaptionQueueImportMenu() }
-                BatchCaptionQueueImportMenuView(
+                    .allowsHitTesting(false)
+                EditorTapDismissOverlay(onDismiss: dismissBatchCaptionQueueImportMenu)
+                    .ignoresSafeArea()
+                ScrollView(.vertical) {
+                    BatchCaptionQueueImportMenuView(
                     mode: batchCaptionQueue.isSourceMenuPresented ? .source : .open,
                     onOpenFiles: {
                         dismissBatchCaptionQueueImportMenu()
@@ -988,9 +1021,17 @@ struct ContentView: View {
                     onCancel: { dismissBatchCaptionQueueImportMenu() }
                 )
                 .frame(width: ProjectMenuPopupPlacement.cardWidth, alignment: .topLeading)
+                }
+                .defaultScrollAnchor(.bottom, for: .alignment)
+                .accessibilityIdentifier("scroll.batch_caption_queue.import")
+                .frame(width: ProjectMenuPopupPlacement.cardWidth,
+                       height: max(TaptionControlMetrics.minimumTouchTargetHeight,
+                                   proxy.size.height - ProjectMenuPopupPlacement.bottomInset))
                 .padding(.leading, ProjectMenuPopupPlacement.leadingInset)
                 .padding(.bottom, ProjectMenuPopupPlacement.bottomInset)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .accessibilityAddTraits(.isModal)
@@ -2749,7 +2790,7 @@ struct ContentView: View {
         )
         .environmentObject(clipReorderModeCoordinator)
         .environment(\.batchCaptionQueueCoordinator, batchCaptionQueue)
-        .environment(\.batchCaptionQueueMode, batchCaptionQueue.hasItems && !usesCompactPhoneHome)
+        .environment(\.batchCaptionQueueMode, batchCaptionQueue.hasItems && UIDevice.current.userInterfaceIdiom != .phone)
         .environment(\.batchCaptionQueueDocumentLocked, batchCaptionQueue.isForegroundDocumentLocked)
         .environment(\.batchCaptionQueueRunning, batchCaptionQueue.isRunning)
         .environment(\.clipEditPresentationCoordinator, model.committedSubtitlePresentationCoordinator)

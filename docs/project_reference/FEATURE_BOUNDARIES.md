@@ -1441,7 +1441,12 @@ requires the same owner. Each extraction remains its own reviewed change.
   terminal guard and cannot release the next item.
 - The queue panel and its import/source menu use the existing popup text,
   button-family, spacing and palette adapters. iPad has one visible panel
-  opposite the Special controls; compact iPhone Home provides its own panel.
+  opposite the Special controls. `ContentView` owns one iPhone panel across
+  Home and the editor, using the same geometry policy and transport preferences;
+  the phone does not also mount a panel inside the touch widget. Its bounded
+  bottom region reserves the footer's minimum touch height, and its input shape
+  follows the measured panel frame. This presentation state never owns queue
+  work, settings, recovery or output delivery.
   `FooterVideoTransportControlsView` publishes its visible global chrome frame;
   `EditorCanvasView` routes those measurements through the environment.
   `BatchCaptionQueuePanelLayout.swift` is a Foundation geometry policy, separate
@@ -1457,6 +1462,10 @@ requires the same owner. Each extraction remains its own reviewed change.
   removed saves the prior job and admits a new queue with fresh settings and
   progress. Valid folder permissions are reused; prior job directories and
   foreground editable projects remain intact.
+  The import menu keeps the shared bottom-leading card placement. A bounded
+  vertical scroll viewport preserves reachable controls on short screens;
+  short content aligns at the bottom, while overflowing content scrolls.
+  The scrim uses the existing tap-dismiss overlay independently of card actions.
 - `BatchCaptionQueueWorkerConfiguration` owns frozen settings application and
   verified model metadata/URL transfer. Its cancellable publication wait never
   cancels the editor's shared hydration task. `BatchCaptionQueueProcessingAdapter`
