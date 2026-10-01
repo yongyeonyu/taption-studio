@@ -1,15 +1,5 @@
 # 새 대화 이어가기 프롬프트 · ALL923R001
 
-## REV001R277 · 다방면 리뷰·상위 3개 리팩토링·main/TestFlight
-
-- 원인: 큐 기능과 UI/LRF 수정이 미커밋 상태이며 작업자 설정 전달, 체크포인트 검증, 배치 계산이 큰 실행/표시 소유자에 섞여 코너케이스를 독립 검증하기 어렵다.
-- 해결: 큐 작업자 설정 준비, 네이티브 프로젝트 proof 정책, 큐 패널 충돌 회피 정책을 각각 분리한다. 취소 중 모델 복원 대기, 파일 열거 실패/경로 탈출, 유효하지 않은 좌표/중복 장애물/좁은 화면을 검증하고 현재 승인된 변경을 main 커밋·푸시 후 새 TestFlight 후보로 전달한다.
-- 수정 범위: BatchCaptionQueueProcessingAdapter/WorkerConfiguration, BatchCaptionQueueStore/ProjectProofs, BatchCaptionQueuePanelView/PanelLayout, VideoTimelinePanels의 배치 호출, 해당 집중 테스트 및 CODEMAP/FEATURE_BOUNDARIES/temp/test. 후보 준비 시 버전 4개 소유자와 활성 릴리스 노트. 기존 dirty 변경 및 .kiro 자료 보존.
-- 검증 기준: 정확한 집중 selector 실행·집계, source freeze/hash, 버전·문서·지역화 검사, main push/실제 보호·CI 조회, 서명 archive/export/upload 및 ASC VALID/Internal 그룹·테스터 API readback. 회사 iPad 설치·실기기 검증은 제외하며 실제 20개 LRF 재시도 등 기존 OPEN은 유지한다.
-- 증거: `ios/Reports/REV001R277/`. 원격 main과 HEAD 일치 확인; 보호/rules 조회는 GitHub 계정 플랜 제한 HTTP 403, 최근 Actions 실행 목록은 비어 있음. 보호가 존재한다고 단정하지 않는다.
-- 완료한 소스/시뮬레이터 범위: 상위 3개 소유자 분리와 취소/필수 파일·경로/손상 결과 재사용/배치 코너케이스, 최종 집중 108개 selector PASS, 실제 큐 UI 1/1 PASS, 문서·지역화·버전 정적 검사. 첫 미완성 xcresult와 이후 1개 진단 계약 실패는 보존하고 최종 판정에서 분리했다.
-- 남은 이번 요청: main 커밋·푸시, signed archive/export/upload 및 ASC VALID/Internal 그룹·테스터 readback. 기존 실기기 OPEN은 별도 유지한다.
-
 ## QUE001F276 · LRF 큐 수정 후 인식/체크포인트 재확인
 
 - 원인: iCloud TaptionLogs-20261001-153148의 255 세션에서 20개 모두 실패(15개 auto_caption unavailable/빈 오류, 5개 VAD 체크포인트 proof 실패), 재시도 9개도 실패. 독립 워커에 설치 모델 목록/검증 정보/URL이 없어 설치된 STT1을 시작 정책이 거부한다. 체크포인트 실패의 정확한 파일은 기존 로그에서 미입증이다.
