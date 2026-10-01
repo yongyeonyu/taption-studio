@@ -6,6 +6,13 @@
 - 해결: 기존 큐 JSON/원본 참조를 보존하고, 동결한 UI 수정에 새 개발 후보를 붙여 clean main 소스로 빌드·설치·버전/SHA readback한다. 기존 main 커밋 승인만 재사용하며 이번 검증에서 원본·완료 결과를 삭제하지 않는다. 새 TestFlight 업로드는 하지 않는다.
 - 검증 기준: 정확한 후보 버전·SHA, 서명 빌드·설치·실행·기기 readback을 각각 기록한다. 실제 화면의 큐/메뉴·실패만 재시도와 LRF 20개 결과, 동결 설정·SRT/MOV·원본 보존을 입증한 범위만 닫는다. 입력/권한/모델/기기 서비스 전제 실패는 제품 실패와 구분한다.
 - 수정 허용 범위: 기존 SEQ001V278의 5개 경로, ios/Taption/Core/Common/AppVersion.swift, ios/taption.xcodeproj/project.pbxproj, ios/TaptionTests/TaptionTests.swift, 이전/새 활성 릴리스 노트, ios/Reports/IPD001V281/, handoff/의 이 후보 증거. 제품 소유자 수정이 필요하면 경로·원인을 먼저 고지한다.
+- 진행: 258 설치·전체 SHA readback·Pause/Resume 및 20개 실제 종료를 확인했다. 최종 자막 완료 13·무음 2·실패 5다. 내부 SRT 15개/MOV 13개 해시, MOV 길이·SRT 경계·샘플 decoded alpha는 일치했다. 원본 20개 ID/동결 설정/기존 완료 4개 JSON은 유지된다. 이 실행과 결과 기록을 끝내 자동 관찰 20을 중지했다. 실패는 QUE001F282의 구현/새 후보 재검증으로 이어가며, 외부 바이트·원본 해시·청취/재열기/자원 성능은 OPEN이다. 근거 test.md IPD001V281 및 ios/Reports/IPD001V281/verdict-258.json.
+
+## QUE001F282 · 실기기 큐 체크포인트에 원자적 저장 임시파일 혼입
+
+- 원인: 258의 0079·0083·0086·0088·0093이 VAD native_proof_capture에서 파형 tmp/backup 또는 자막 구조 tmp로 실패했다. 실제 소스의 host capture probe는 동일 경로의 끝 슬래시 차이로 디렉터리 URL 동등 비교가 실패해 파형 임시파일 2개가 포함되는 것을 재현했고, 자막 구조 tmp도 제외되지 않았다. 독립적인 65,390회 host 열거/삭제 실험에서 prefetch errorHandler 실패는 재현되지 않았으므로 이를 확정 원인으로 쓰지 않는다.
+- 해결: 실제 큐 종료·완료 보존을 확인한 뒤 구현 소유자 BatchCaptionQueueProjectProofs.swift에서 canonical 디렉터리 path 비교와 소유 자막 구조 tmp 제외를 적용했다. 같은 범위의 열거 오류도 영속 결과로 취급하지 않으며, 필수 project/manifest·영속 자산·경로/symlink 실패는 유지한다. BatchCaptionQueueStoreTests.swift에 디렉터리 hint/중첩·바깥 경로 및 marker tmp/legacy proof/영속 손상 대조군을 추가했다. host 수정 전 FAIL → 후 PASS, 실제 앱 타깃 27/27 정확한 selector PASS(missing 0)다. 새 개발 후보 259의 설치/실패 5개 재시도는 별도 게이트로 진행하며 입증 전 완료로 지우지 않는다.
+- 검증 기준: 실제 관측 이름의 tmp/backup, 생성·교체·삭제 경합과 필수 파일 누락/손상 대조군을 재현해 원인을 구분한다. 새 후보에서 실패 항목 재시도·완료 결과/예약 이름 보존·SRT/MOV readback을 확인한다. 러너 signal kill/automation 초기화 실패는 별도 하네스 문제로 남긴다. 근거 ios/Reports/IPD001V281/observation-after-runner-failure.json 및 app-progress-2323.events.json.
 
 ## UIX001V280 · iPad 영상 영역에서 불러오기 메뉴 바깥 터치
 

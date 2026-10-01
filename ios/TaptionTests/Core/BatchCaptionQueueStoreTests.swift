@@ -649,6 +649,49 @@ struct BatchCaptionQueueStoreTests {
         #expect(!(try await store.validatesProject(proofs, jobID: jobID, itemID: itemID)))
     }
 
+    @Test func nativeStagingFilterIgnoresDirectoryURLHintsAndKeepsNestedAssets() throws {
+        let fixture = try Fixture()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let project = fixture.root.appendingPathComponent("project.fcpxml")
+        let assets = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: project)
+        try FileManager.default.createDirectory(at: assets, withIntermediateDirectories: true)
+        let name = "waveform-source-peaks-fixture.tpwpeak.tmp-" + UUID().uuidString
+        let stage = assets.appendingPathComponent(name)
+        #expect(stage.deletingLastPathComponent().standardizedFileURL.path == assets.standardizedFileURL.path)
+        #expect(BatchCaptionQueueProjectProofs.isOwnedAtomicProjectStagingFile(stage, assets: assets))
+        let directoryHint = URL(fileURLWithPath: assets.path, isDirectory: true)
+        #expect(BatchCaptionQueueProjectProofs.isOwnedAtomicProjectStagingFile(stage, assets: directoryHint))
+        #expect(!BatchCaptionQueueProjectProofs.isOwnedAtomicProjectStagingFile(
+            assets.appendingPathComponent("nested/" + name), assets: assets))
+        #expect(!BatchCaptionQueueProjectProofs.isOwnedAtomicProjectStagingFile(
+            fixture.root.appendingPathComponent(name), assets: assets))
+    }
+
+    @Test func nativeProjectProofsExcludeOnlyOwnedSubtitleStructureStaging() async throws {
+        let fixture = try Fixture()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let store = BatchCaptionQueueStore(rootURL: fixture.root)
+        let jobID = UUID(), itemID = UUID()
+        let project = try await store.projectURL(jobID: jobID, itemID: itemID)
+        let files = try fixture.writeNativeProject(at: project)
+        let assets = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: project)
+        let name = AISSProjectSourceSubtitleStructureMarker.filename
+        let transientName = name + ".tmp-" + UUID().uuidString
+        let stage = assets.appendingPathComponent(transientName)
+        let durableNames = [name, name + ".tmp-invalid", name + ".backup-" + UUID().uuidString]
+        for filename in durableNames + [transientName] {
+            try Data("owned test bytes".utf8).write(to: assets.appendingPathComponent(filename))
+        }
+        let proofs = try await store.captureProjectProofs(jobID: jobID, itemID: itemID)
+        #expect(Set(proofs.keys) == Set(files.keys).union(durableNames.map { "project.assets/" + $0 }))
+        var legacy = proofs
+        legacy["project.assets/" + transientName] = try BatchCaptionQueueStore.proof(at: stage)
+        try FileManager.default.removeItem(at: stage)
+        #expect(try await store.validatesProject(legacy, jobID: jobID, itemID: itemID))
+        try Data("changed durable marker".utf8).write(to: assets.appendingPathComponent(name))
+        #expect(!(try await store.validatesProject(proofs, jobID: jobID, itemID: itemID)))
+    }
+
     private struct Fixture {
         let root: URL
 

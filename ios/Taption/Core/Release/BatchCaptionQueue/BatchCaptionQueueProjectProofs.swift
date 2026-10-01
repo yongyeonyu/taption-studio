@@ -1,7 +1,7 @@
 import Foundation
 
 /// Durable native-checkpoint policy shared by capture, recovery and editable copies.
-/// Presentation caches and atomic waveform staging never become authorities.
+/// Presentation caches and owned atomic staging never become authorities.
 nonisolated enum BatchCaptionQueueProjectProofs {
     static func canReuseOutputs(item: BatchCaptionQueueItem, requiredStages: [AutoCaptionMenuRunStage],
                                 projectIsValid: Bool, srtIsValid: Bool, movieIsValid: Bool) -> Bool {
@@ -38,17 +38,16 @@ nonisolated enum BatchCaptionQueueProjectProofs {
         guard let enumerator = fileManager.enumerator(at: assets,
             includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles],
             errorHandler: { url, error in
+                if Self.isOwnedAtomicProjectStagingFile(url, assets: assets) { return true }
                 enumerationFailure = Self.projectCaptureError(at: url, underlying: error)
                 return false
             }) else {
             throw Self.projectCaptureError(at: assets, underlying: BatchCaptionQueueError.invalidSnapshot)
         }
         for case let url as URL in enumerator {
-            // Atomic waveform staging and backups are removed by their writer.
+            // Atomic staging and backups are removed by their writer.
             // Skip them before metadata lookup, including a concurrent removal.
-            if url.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL
-                == assets.resolvingSymlinksInPath().standardizedFileURL,
-               Self.isAtomicWaveformStagingAsset(url.lastPathComponent) { continue }
+            if Self.isOwnedAtomicProjectStagingFile(url, assets: assets) { continue }
             // Posters are asynchronous presentation caches, not stage results.
             guard !url.lastPathComponent.hasPrefix("home-poster") else { continue }
             do {
@@ -74,7 +73,7 @@ nonisolated enum BatchCaptionQueueProjectProofs {
             // Older queue records may contain these transient writer files.
             // Keep required project/manifest and all durable asset checks.
             if relative == "project.assets/" + url.lastPathComponent,
-               Self.isAtomicWaveformStagingAsset(url.lastPathComponent) { continue }
+               Self.isAtomicProjectStagingAsset(url.lastPathComponent) { continue }
             guard (try? BatchCaptionQueueStore.proof(at: url)) == proof else { return false }
         }
         return true
@@ -91,6 +90,21 @@ nonisolated enum BatchCaptionQueueProjectProofs {
             NSFilePathErrorKey: url.path,
             NSUnderlyingErrorKey: underlying as NSError
         ])
+    }
+
+    nonisolated static func isOwnedAtomicProjectStagingFile(_ url: URL, assets: URL) -> Bool {
+        // Directory URL equality also compares the trailing directory slash.
+        // The writer derives .assets via appendingPathExtension (no slash),
+        // while an enumerated child's parent has one. Compare canonical paths.
+        url.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL.path
+            == assets.resolvingSymlinksInPath().standardizedFileURL.path
+            && isAtomicProjectStagingAsset(url.lastPathComponent)
+    }
+
+    nonisolated static func isAtomicProjectStagingAsset(_ name: String) -> Bool {
+        if isAtomicWaveformStagingAsset(name) { return true }
+        let prefix = AISSProjectSourceSubtitleStructureMarker.filename + ".tmp-"
+        return name.hasPrefix(prefix) && UUID(uuidString: String(name.dropFirst(prefix.count))) != nil
     }
 
     nonisolated static func isAtomicWaveformStagingAsset(_ name: String) -> Bool {
