@@ -1347,3 +1347,36 @@ Current source-route evidence: 42/42 Photos/Files decoded PCM hashes matched; 20
 - 일반 파일→큐 하단 메뉴를 실제 캡처했고 native Files/폴더/Photos를 각각 열고 취소했다. 원본 선택/권한 추가/큐 추가 없음. native 서비스 AX는 wrapper/1pt 취소만 보여 실제 screenshot close X 좌표로 취소했으므로 전체 AX/VoiceOver PASS가 아니다. Photos의 차량 실내20:50 영상이 요청 원본인지 질문했고 선택/전체 인식·필터는 답변 전 OPEN이다.
 - 내부 SRT20/MOV17 이전 해시·길이·sparse VFR/실제 sampled alpha 증거는 변경 없는 처리 소유자에서 재사용한다. 이번 후보에서 바이트를 다시 복사한 것으로 주장하지 않는다. Files/Photos 외부 바이트·독립 원본 해시·청취·실제 만료/peak자원·240Hz/120Hz·AUDI_A6/기준SRT·20분Photos·남은 편집 손 판정은 OPEN. C293 완료 항목만 temp.md에서 제거했다.
 - 이번 새 소스34 exact 및 checkpoint1은35/35 PASS, 유효 physical command host는1/1 PASS다. r1 host PASS를 여기에 제품 통과로 합산하지 않는다. 도움말/iPhone/푸시/TestFlight는 보류 상태다.
+
+## COL003F295 · 모음 프로젝트·초안 컷 편집의 현재 구조 조사
+
+- 기준: main 0c0eb764f565492d7228ca4ccd740959783eb7a0, 작업 시작 git status clean/ahead8. 새 요청은21개 영상이며 이전 QUE002S289의20개 LRF 실행을 새21개 검증으로 인정하지 않는다. 이번 기록은 소스 확인이며 자동/실기기 테스트를 실행하지 않았다.
+- BatchCaptionQueueStore.save/restore는 앱 내부 작업 폴더의 queue.json과 current.txt를 저장·복원한다. editableProjectURL은 항목별 편집 사본을 최초1회 만들고 이후 저장된 편집을 보존한다. 사용자 상위 모음 프로젝트의 저장/열기 manifest 및 자식 목록을 여는 경로는 현재 프로젝트/포맷 소유자에 없다.
+- BatchCaptionQueueProcessingAdapter.preview/protectCurrentEditor는 카드 전환 전에 현재 네이티브 프로젝트 저장을 기다린다. run은 유효한 불변 체크포인트 또는 원본에서 처리한다. BatchCaptionQueueCoordinator.start의 성공 항목 제외 조건 때문에 편집한 완료 카드의 선택 재시작은 별도 구현이 필요하다.
+- TaptionFCPXMLProjectSaveSnapshot은 subtitles/clips/cutCandidates/speechRanges/speechTimelineAnalysis/settings를 저장한다. 기존 자식 형식을 재사용할 수 있지만 상위 모음의 저장·복원과21개 전체 상태 유지가 입증된 것은 아니다.
+- SubtitleBoundarySnapping+ClipTrim에는 자막·컷·플레이헤드·VAD 경계 후보 및 드래그/확정 스냅 정책이 있다. SmartCutVideoExporter는 일반 GOP 복사와 경계 GOP 재인코딩 방식이다. 존재 확인을 실제 오즈모21개의 편집·출력 품질 통과로 처리하지 않는다.
+- 대표님께 재시작 범위, 개별/합본 출력, 외부 툴/회수 방식, LRF와촬영 원본MP4 처리 방식4개 선택을 질문했다. 답변에 의존하는 앱 소스 변경은 미실행이며 temp.md COL003F295의 완료 기준은 모두 OPEN이다. 기존 후보265·원본/완료 결과·기존 실패 증거는 유지한다.
+
+## QUE003U296 · 큐테이블 카드3개 세로 최적화
+
+- 기준: main0c0eb764f565492d7228ca4ccd740959783eb7a0에서 PanelView 하나의 앱 소스를 변경했다. 이전 COL003F295 temp/test 기록을 보존했다. source-freeze.json/source.patch에 변경 소유자·SHA256·dirty 상태·치수를 보존했다. 앱 후보 버전 변경·커밋·푸시·TestFlight·실기기 설치는 미실행이다.
+- 구현: 파일명/상태와 해상도·FPS/길이를 각각 한 줄에 배치했다. 카드의 추가 세로8pt 패딩을 제거하고 공통44pt 터치 높이를 유지한다. 카드3개132pt+행 간격16pt+목록 inset6pt=154pt를 목록 최소 높이로 사용한다. 헤더/버튼 각44pt·19pt 외곽 여백·12pt 섹션 간격을 더한 최소 펼침 높이는304pt다. 작은 viewport의 외부 스크롤에도 이 목록 공간을 적용한다. 버튼 가로 스크롤의 높이는44pt로 고정하고 접힌 패널/위치 소유자는 변경하지 않았다.
+- 오류: 카드의 오류 줄은 한 줄로 제한하고 경고 버튼에서 전체 메시지를 여는 popover를 추가했다. 큐 전체 메시지는 헤더 경고 버튼과 목록 하단 전체 텍스트로 남겨 카드 위 공간을 차지하지 않는다. 상세 조작/실패 카드의 실제 화면은 미실행이며 소스·컴파일 확인만 있다.
+- 빌드: Xcode27, QUE001E261 Queue iPad(1C966013-1B02-4A53-BAB2-0032BC459AF1/iOS26.5), Debug arm64 시뮬레이터 BUILD SUCCEEDED/exit0. 공유 owner-aware lock·SWIFT_VERSION5·Lifetimes/disable-sandbox/bare-slash-regex·index NO를 사용했다. build.log/build.xcresult/build-exit-code.txt 보존, 종료 후 own lock 해제. named tests/XCUITest는 이번 요청에서 실행하지 않았고 xcresult를 테스트 PASS로 표현하지 않는다.
+- 화면: 새 빌드의00.02.61(265) 개발 앱을 시뮬레이터에 설치·fixture 영상8초/SRT3개를 사전 로딩해 기존8개 draft 큐를 표시했다. simulator-after.png에서 A/B/C 카드3개 전체·상단 추가/시작/완료 항목 삭제/취소의 한 줄·transport 비겹침을 직접 확인했다. simulator-before.png는 홈 화면이므로 이전 UI의 A/B 증거가 아니다. sim-queue-before/after.json은 바이트 동일(SHA2560dec2f186dda8e66f320f1060ec5daacdbd535dbe2e9346697fdb2ff000dd371),8개/draft 유지. sim-install/launch 로그와 launch-settings.json에 입력을 기록했다. 실제 오즈모21개 분석 결과가 아니다.
+- CUA에서 Simulator 이름/공식 앱 경로 선택 모두 Invalid app이며 UI 조작에 사용 가능한 연결을 얻지 못했다. simctl 설치·launch·스크린샷만 수행했다. 실기기/다른 크기·큰 글꼴·실패 상세·목록 스크롤 조작은 OPEN이다. 기존 큐 처리/저장/원본과 모음 프로젝트 설계에는 변경이 없다.
+
+## LLC003S297 · 스마트 컷 싱크·복사·출력 이름 (2026-10-03)
+
+- 기준: main0c0eb764f565492d7228ca4ccd740959783eb7a0, 원래 엔진의 불변 복사본과 현재 앱 엔진을 같은 Mac에서 실행했다. source-freeze-final.json에 앱4개/테스트 소유자 해시와 selector를 보존했다. Mac 엔진 실행·독립 출력 계측·시뮬레이터·실제 iPad는 서로 다른 게이트다. 증거는 ios/Reports/LLC003S297/summary.md/verdict.json/result-table.csv와 각 원본·출력·JSON·로그에 있다.
+- 원인: 원래 H264 B-frame/AAC 입력은 video input 대기 중 준비된 audio input을 공급하지 않아61/157프레임에서 input stalled로 실패했다(59.14초). 압축 트랙 media-time의66.733ms와 표시시간의0을 구분하지 못했고 P-frame 재정렬 지연을 decoder delay로 사용해 유효한 GOP도 전체 인코딩했다. 고친 엔진은 edit mapping·keyframe 지연·이전 GOP reader preroll·준비된 트랙 공급을 사용한다. 경계 encoder는 필요한 경우만 생성한다.
+- 오디오: 원래 rate/channel count의 Float32 PCM, 절대 프레임→샘플 경계 반올림, AAC decoder preroll,8192프레임 이하 무음 패딩을 적용했다. 실제 reader 실패를 무음 성공으로 바꾸지 않고 혼합 rate/channel·비선형 edit mapping은 거절한다. 원본 AAC 패킷 복사는 아니며 PCM 파일 용량은 증가한다. 전체 GOP만 바이트 무손실이고 임의 컷 경계 영상은 재인코딩이다.
+- 출력76/76: 최대1799.9982초/53946프레임의29.97fps 기준 영상에서48kHz·44.1kHz 각각 매분30개+30컷 연결+순서 변경32개, 짧은 H264/HEVC Main10 B-frame4개, 스테레오/1.25초 지연/3.25초 오디오/무음의 연결 및 전체 복사8개가 통과했다. 모든 유지 프레임 ID/순서·표시 PTS·오디오 샘플 수·신호 지연·누적 드리프트를 독립 FFmpeg/NumPy로 대조했다.68개 펄스 측정의 지연/드리프트0샘플,8개 corner의 오디오 좌우 채널 차이0/무음 트랙 없음이다.
+- 복사/속도:48kHz30컷 연결본53406프레임 중51780(96.96%)의 압축 패킷 SHA256이 원본과 같고 timestamp오차<1µs다. 경계1626프레임만 인코딩했다.320×180 Mac 단일 관측은 readiness만 고친 구 엔진24.479초(전체 인코딩/AAC)→현재3.609초(복사/PCM), 양쪽 독립 sync 검사는 통과했다. 이는 무수정 baseline·동일 오디오 압축·iPad/4K 성능 비교가 아니다.
+- 계측 음성 대조군: 동일 HEVC 영상에서 오디오만50ms 지연한 negative-control은2205샘플/44.1kHz 오차로 실패했다. 프레임/샘플 수가 같아도 싱크 오류를 검출한다. 반복되는 동일 압축 payload의 원본 PTS 후보를 모두 보관하도록 oracle을 수정한 이전 중간 결과는 최종 판정에서 제외했다.
+- 이름/안전: 영상제목_cut_01.mov부터 번호를 영속 예약하고 기존·동시 예약·대소문자 충돌·재시작·금지 문자/UTF8 길이를 검증했다. 기존 출력 경로 거절 시 파일 바이트 보존이 통과했다. 앱 저장 어댑터는 기존 Photos/Files 전달 경로를 사용한다. 실제 외부 저장 충돌/취소 보존은 OPEN이다.
+- exact selector5개: exportCopiesWholeGOPsReencodesCutsAndKeepsEveryFrameInOrder(), timelineBuilderMapsHardCutsAndRejectsGaps(), compressedEditMappingPreservesPresentationTimeAndRejectsSpeedChanges(), outputNamesPersistAndNeverOverwriteAnExistingExport(), exportKeepsBFrameOrderAndLosslessAudioAcrossReorderedCuts(). focused-simulator-r5.xcresult/tests.json에서 SmartCutVideoExporterTests의5 executed/passed,0 failed/skipped/missing와 exit0/TEST SUCCEEDED를 확인했다. 마지막 테스트는48/44.1kHz PCM·B-frame 순서/복사·샘플 일치를 포함한다.
+- 중간 러너 실패는 보존했다: 최초 fixture 공급 대기 중 중단, r2/diagnostic의24/22샘플 차이는 fixture 영상 timescale600의 반올림, r4의 예외는 테스트 audio input에 금지된 mediaTimeScale 지정이었다. 정밀 영상 timescale+audio 기본 timescale인 r5에서 모두 통과했다. r5의 후속 simctl diagnose 수집 정체만 종료했고 xcodebuild는 정상exit0/유효xcresult로 끝났다. 제품 크래시/통과로 바꾸지 않는다.
+- 업스트림: 공식 LosslessCut3.69.0/SmartCut issue와 FFmpeg9.0.2 확인, 참고 문서에 링크·라이선스·선택 이유를 기록했다. 앱에 새 dependency/GPL 코드를 추가하지 않았다.
+- 후보 준비: 기존 로컬 main 커밋·iPad 개발 설치 승인으로4개 버전 소유자를00.02.62(266)으로 함께 갱신했다. static version/document/diff 검사는 통과했다. release-checkpoint의 최초 괄호 없는 필터는0실행으로 zero gate FAIL이며 PASS에서 제외했다. 괄호를 유지한 r2 xcresult의 정확한 TaptionTests/versionMatchesCurrentReleaseCheckpoint()는1 executed/passed,0 failed/skipped와 exit0다. focused5/min5와 checkpoint1/min1 zero gate 모두 통과했다. source writer는 동결됐고 공유 lock은 각 실행 후 해제됐다.
+- 실기기 전제: 현재265는273276da7d3101a136da1d3e405f5a573bbd5dda이며 이 엔진은 아직 설치되지 않았다. stopped 원본 큐20개(17 completed/3 app noSpeech/0 failed)를 device-queue-before.json으로 보존했다. 외부 FileProvider 컨테이너 UUID를 통한 CoreDevice 직접복사는 ContainerLookupErrorDomain7로 실패했고 원본 바이트는 미확보다. 원본 없음/제품 오류로 해석하지 않는다. 실제 LRF·촬영원본MP4·Photos·청취·메모리/발열은 OPEN이며 TestFlight/푸시는 이번 요청 범위가 아니다.

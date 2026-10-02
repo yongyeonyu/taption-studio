@@ -10,11 +10,12 @@ struct BatchCaptionQueuePanelView: View {
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @State private var confirmsClear = false
+    @State private var presentedMessage: QueuePanelMessage?
 
     private var palette: EditorChromePalette { editorInterfaceSettings.palette }
     private var usesNarrowViewport: Bool { (availableWidth ?? .infinity) < 300 }
     private var usesShortViewport: Bool {
-        (availableHeight ?? .infinity) < 260
+        (availableHeight ?? .infinity) < BatchCaptionQueuePanelMetrics.minimumExpandedHeight
     }
     private var expandedViewportHeight: CGFloat? {
         availableHeight.map {
@@ -83,6 +84,27 @@ struct BatchCaptionQueuePanelView: View {
         } message: {
             Text(appUILocalization.text(BatchCaptionQueueStrings.removeCompletedMessage))
         }
+        .popover(item: $presentedMessage) { message in
+            VStack(alignment: .leading, spacing: TaptionPopupMetrics.sectionSpacing) {
+                Text(message.title)
+                    .batchCaptionQueueTextStyle(.title, palette: palette)
+                    .lineLimit(2)
+                ScrollView(.vertical) {
+                    Text(message.message)
+                        .batchCaptionQueueTextStyle(.body, palette: palette)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .textSelection(.enabled)
+                }
+                .frame(maxHeight: 220)
+                actionButton(AppUIStrings.commonOKTitle, symbol: "checkmark", id: "message_close") {
+                    presentedMessage = nil
+                }
+            }
+            .padding(BatchCaptionQueuePanelMetrics.contentPadding)
+            .frame(width: TaptionPopupMetrics.standardCardWidth)
+            .taptionMainScreenPopupChrome(palette: palette)
+            .presentationCompactAdaptation(.popover)
+        }
     }
 
     private var expandedContent: some View {
@@ -91,6 +113,11 @@ struct BatchCaptionQueuePanelView: View {
             actionControls
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: TaptionPopupMetrics.sectionSpacing) {
+                    LazyVStack(spacing: TaptionPopupMetrics.rowSpacing) {
+                        ForEach(Array(coordinator.job.items.enumerated()), id: \.element.id) { index, item in
+                            itemRow(item, index: index)
+                        }
+                    }
                     if let message = coordinator.message, !message.isEmpty {
                         Text(appUILocalization.text(message))
                             .batchCaptionQueueTextStyle(.metadata, palette: palette)
@@ -98,17 +125,12 @@ struct BatchCaptionQueuePanelView: View {
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityIdentifier("text.batch_caption_queue.message")
                     }
-                    LazyVStack(spacing: TaptionPopupMetrics.rowSpacing) {
-                        ForEach(Array(coordinator.job.items.enumerated()), id: \.element.id) { index, item in
-                            itemRow(item, index: index)
-                        }
-                    }
                     destinationControls
                 }
                 .padding(BatchCaptionQueuePanelMetrics.additionalPadding)
             }
-            .frame(minHeight: 72, maxHeight: .infinity)
-            .frame(height: usesShortViewport ? 144 : nil)
+            .frame(minHeight: BatchCaptionQueuePanelMetrics.minimumListHeight, maxHeight: .infinity)
+            .frame(height: usesShortViewport ? BatchCaptionQueuePanelMetrics.minimumListHeight : nil)
             .taptionMainScreenPopupSectionChrome(palette: palette)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("list.batch_caption_queue.items")
@@ -134,18 +156,24 @@ struct BatchCaptionQueuePanelView: View {
 
     private var header: some View {
         HStack(spacing: TaptionPopupMetrics.actionSpacing) {
-            Image(systemName: "captions.bubble.fill")
-                .font(TaptionButtonFamily.compactStep.metrics.font())
-                .foregroundStyle(palette.accentPrimary)
-                .frame(width: TaptionPopupMetrics.iconSlotWidth)
+            if let message = coordinator.message, !message.isEmpty {
+                rowAction(message, symbol: "exclamationmark.bubble", id: "message", destructive: true) {
+                    presentedMessage = QueuePanelMessage(
+                        title: appUILocalization.text(BatchCaptionQueueStrings.title),
+                        message: appUILocalization.text(message)
+                    )
+                }
+            }
             VStack(alignment: .leading, spacing: TaptionDesignMetrics.microSpacing) {
                 Text(appUILocalization.text(BatchCaptionQueueStrings.title))
                     .batchCaptionQueueTextStyle(.title, palette: palette)
+                    .lineLimit(1)
                 Text(appUILocalization.text(BatchCaptionQueueStrings.overallProgressTemplate,
                     replacements: ["{completed}": String(coordinator.job.successfulCount + coordinator.job.failedCount),
                         "{total}": String(coordinator.job.allItems.count),
                         "{percent}": String(Int((coordinator.overallProgress * 100).rounded()))]))
                     .batchCaptionQueueTextStyle(.metadata, palette: palette)
+                    .lineLimit(1)
                     .accessibilityIdentifier("text.batch_caption_queue.overall_progress")
                 ProgressView(value: coordinator.overallProgress)
                     .tint(palette.accentPrimary)
@@ -160,6 +188,7 @@ struct BatchCaptionQueuePanelView: View {
                 Text(appUILocalization.text(BatchCaptionQueueStrings.collapsedTitleTemplate,
                     replacements: ["{count}": String(coordinator.job.items.count)]))
                     .batchCaptionQueueTextStyle(.metadata, palette: palette)
+                    .lineLimit(1)
                     .accessibilityIdentifier("text.batch_caption_queue.count")
             }
             collapseButton
@@ -189,58 +218,56 @@ struct BatchCaptionQueuePanelView: View {
                 rowAction(BatchCaptionQueueStrings.openTitle, symbol: "arrow.up.right.square", id: "open.\(item.id)") {
                     coordinator.onOpenItem(item)
                 }
+            } else if let error = item.error, !error.isEmpty {
+                rowAction(error, symbol: "exclamationmark.circle", id: "error.\(item.id)", destructive: true) {
+                    presentedMessage = QueuePanelMessage(title: item.displayName, message: appUILocalization.text(error))
+                }
             }
             VStack(alignment: .leading, spacing: TaptionDesignMetrics.microSpacing) {
-                HStack(alignment: .top, spacing: TaptionPopupMetrics.actionSpacing) {
-                    VStack(alignment: .leading, spacing: TaptionDesignMetrics.microSpacing) {
-                        Text(item.displayName)
-                            .font(.system(size: BatchCaptionQueuePanelMetrics.cardNameFontSize))
-                            .foregroundStyle(TaptionPopupTextRole.body.color(palette: palette))
-                            .lineLimit(1)
-                            .textSelection(.enabled)
-                            .accessibilityIdentifier("text.batch_caption_queue.filename.\(item.id)")
-                        Text(appUILocalization.text(item.phase.title))
-                            .batchCaptionQueueTextStyle(.metadata, palette: palette)
-                            .foregroundStyle(item.phase == .failed ? palette.destructiveAccent : palette.secondaryText)
-                            .accessibilityIdentifier("text.batch_caption_queue.item_status.\(item.id)")
-                    }
+                HStack(spacing: TaptionDesignMetrics.microSpacing) {
+                    Text(item.displayName)
+                        .font(.system(size: BatchCaptionQueuePanelMetrics.cardNameFontSize))
+                        .foregroundStyle(TaptionPopupTextRole.body.color(palette: palette))
+                        .lineLimit(1)
+                        .textSelection(.enabled)
+                        .accessibilityIdentifier("text.batch_caption_queue.filename.\(item.id)")
                     Spacer(minLength: 0)
+                    Text(appUILocalization.text(item.phase.title))
+                        .font(.system(size: BatchCaptionQueuePanelMetrics.cardMetadataFontSize))
+                        .foregroundStyle(item.phase == .failed ? palette.destructiveAccent : palette.secondaryText)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .accessibilityIdentifier("text.batch_caption_queue.item_status.\(item.id)")
                 }
 
-                if item.media.width > 0 || item.media.height > 0 || item.media.duration > 0 {
-                    Text(appUILocalization.text(
-                        BatchCaptionQueueStrings.infoTemplate,
-                        replacements: [
-                            "{width}": item.media.width > 0 ? "\(item.media.width)" : "–",
-                            "{height}": item.media.height > 0 ? "\(item.media.height)" : "–",
-                            "{fps}": item.media.fps > 0 ? formatFPS(item.media.fps) : "–"
-                        ]
-                    ))
-                    .font(.system(size: BatchCaptionQueuePanelMetrics.cardMetadataFontSize))
-                    .foregroundStyle(TaptionPopupTextRole.metadata.color(palette: palette))
-                    .lineLimit(1)
-                    .accessibilityIdentifier("text.batch_caption_queue.media_info.\(item.id)")
-                }
-                if item.media.duration > 0 {
-                    Label {
-                        Text("\(appUILocalization.text(BatchCaptionQueueStrings.duration)): \(formatDuration(item.media.duration))")
-                    } icon: {
-                        Image(systemName: "clock")
+                HStack(spacing: TaptionDesignMetrics.microSpacing) {
+                    if item.media.width > 0 || item.media.height > 0 || item.media.duration > 0 {
+                        Text(appUILocalization.text(
+                            BatchCaptionQueueStrings.infoTemplate,
+                            replacements: [
+                                "{width}": item.media.width > 0 ? "\(item.media.width)" : "–",
+                                "{height}": item.media.height > 0 ? "\(item.media.height)" : "–",
+                                "{fps}": item.media.fps > 0 ? formatFPS(item.media.fps) : "–"
+                            ]
+                        ))
+                        .lineLimit(1)
+                        .accessibilityIdentifier("text.batch_caption_queue.media_info.\(item.id)")
                     }
-                    .font(.system(size: BatchCaptionQueuePanelMetrics.cardMetadataFontSize))
-                    .foregroundStyle(TaptionPopupTextRole.metadata.color(palette: palette))
+                    if item.media.duration > 0 {
+                        Spacer(minLength: 0)
+                        Label(formatDuration(item.media.duration), systemImage: "clock")
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .accessibilityLabel("\(appUILocalization.text(BatchCaptionQueueStrings.duration)): \(formatDuration(item.media.duration))")
+                    }
                 }
+                .font(.system(size: BatchCaptionQueuePanelMetrics.cardMetadataFontSize))
+                .foregroundStyle(TaptionPopupTextRole.metadata.color(palette: palette))
                 if let error = item.error, !error.isEmpty {
-                    Text(appUILocalization.text(
-                        BatchCaptionQueueStrings.failureTemplate,
-                        replacements: [
-                            "{filename}": item.displayName,
-                            "{reason}": appUILocalization.text(error)
-                        ]
-                    ))
-                    .batchCaptionQueueTextStyle(.metadata, palette: palette)
+                    Text(appUILocalization.text(error))
+                    .font(.system(size: BatchCaptionQueuePanelMetrics.cardMetadataFontSize))
                     .foregroundStyle(palette.destructiveAccent)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .lineLimit(1)
                 }
 
             }
@@ -264,7 +291,7 @@ struct BatchCaptionQueuePanelView: View {
             }
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 8)
+        .frame(minHeight: TaptionControlMetrics.minimumTouchTargetHeight)
         .taptionMainScreenPopupSectionChrome(palette: palette)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("row.batch_caption_queue.\(item.id)")
@@ -307,6 +334,7 @@ struct BatchCaptionQueuePanelView: View {
             }
         }
         .scrollIndicators(.hidden)
+        .frame(height: TaptionButtonFamily.popupPrimary.metrics.minimumHitHeight)
     }
 
     private var destinationControls: some View {
@@ -398,6 +426,12 @@ struct BatchCaptionQueuePanelView: View {
     private func formatFPS(_ fps: Double) -> String {
         fps.rounded() == fps ? String(Int(fps)) : String(format: "%.2f", fps)
     }
+
+    private struct QueuePanelMessage: Identifiable {
+        let id = UUID()
+        let title: String
+        let message: String
+    }
 }
 
 /// Queue-local geometry; shared theme tokens continue to own fonts and chrome.
@@ -407,6 +441,12 @@ private enum BatchCaptionQueuePanelMetrics {
     static let fontReduction: CGFloat = 2
     static let additionalPadding: CGFloat = 3
     static let contentPadding = TaptionPopupMetrics.contentPadding + additionalPadding
+    static let minimumListHeight = TaptionControlMetrics.minimumTouchTargetHeight * 3
+        + TaptionPopupMetrics.rowSpacing * 2 + additionalPadding * 2
+    static let minimumExpandedHeight = contentPadding * 2
+        + max(TaptionControlMetrics.minimumTouchTargetHeight, TaptionButtonFamily.compactStep.metrics.minimumHitHeight)
+        + TaptionButtonFamily.popupPrimary.metrics.minimumHitHeight
+        + TaptionPopupMetrics.sectionSpacing * 2 + minimumListHeight
 
     static func textFont(_ role: TaptionPopupTextRole) -> Font {
         switch role {

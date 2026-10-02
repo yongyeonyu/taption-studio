@@ -67,8 +67,10 @@ nonisolated enum SmartCutVideoExportError: Error, Equatable {
 
 /// Smart-cut export: copies the source's compressed video samples between
 /// keyframes untouched and re-encodes only the partial GOPs at each cut, so
-/// every cut stays frame accurate. Audio is decoded and re-encoded once with
-/// sample-exact cuts; subtitles are written as a selectable `tx3g` track.
+/// every cut stays frame accurate. Audio is decoded and written as Float32 PCM
+/// with sample-exact cuts, avoiding an additional lossy encode and priming;
+/// subtitles are written as a selectable `tx3g` track. Boundary video remains
+/// re-encoded; only the copied video samples are bit-for-bit lossless.
 nonisolated enum SmartCutVideoExporter {
     static func export(
         request: SmartCutVideoExportRequest,
@@ -91,7 +93,9 @@ nonisolated enum SmartCutVideoExporter {
             }
         }
 
-        try? FileManager.default.removeItem(at: request.outputURL)
+        guard !FileManager.default.fileExists(atPath: request.outputURL.path) else {
+            throw SmartCutVideoExportError.writerFailed("output already exists")
+        }
         let writer: AVAssetWriter
         do {
             writer = try AVAssetWriter(outputURL: request.outputURL, fileType: .mov)
@@ -120,25 +124,25 @@ nonisolated enum SmartCutVideoExporter {
             let audioInput = AVAssetWriterInput(
                 mediaType: .audio,
                 outputSettings: [
-                    AVFormatIDKey: kAudioFormatMPEG4AAC,
+                    AVFormatIDKey: kAudioFormatLinearPCM,
                     AVSampleRateKey: audioFormat.sampleRate,
                     AVNumberOfChannelsKey: audioFormat.channelCount,
-                    AVEncoderBitRateKey: audioFormat.channelCount > 1 ? 256_000 : 128_000
+                    AVLinearPCMBitDepthKey: 32,
+                    AVLinearPCMIsFloatKey: true,
+                    AVLinearPCMIsNonInterleaved: false,
+                    AVLinearPCMIsBigEndianKey: false
                 ]
             )
             audioInput.expectsMediaDataInRealTime = false
-            if writer.canAdd(audioInput) {
-                writer.add(audioInput)
-                feeds.append(SmartCutTrackFeed(
-                    input: audioInput,
-                    producer: SmartCutAudioFeed(
-                        segments: request.segments,
-                        plan: plan,
-                        format: audioFormat
-                    )
-                ))
-                diagnostics.hasAudio = true
+            guard writer.canAdd(audioInput) else {
+                throw SmartCutVideoExportError.writerFailed("audio input rejected")
             }
+            writer.add(audioInput)
+            feeds.append(SmartCutTrackFeed(
+                input: audioInput,
+                producer: SmartCutAudioFeed(segments: request.segments, plan: plan, format: audioFormat)
+            ))
+            diagnostics.hasAudio = true
         }
 
         let outputDuration = request.segments.map(\.outputEnd).max() ?? .zero
@@ -203,9 +207,8 @@ nonisolated enum SmartCutVideoExporter {
         return diagnostics
     }
 
-    /// Always feeds the track whose next sample is earliest, which is the
-    /// track the writer's interleaver waits for; feeding any other track can
-    /// leave every input permanently not-ready.
+    /// Feeds the earliest ready track. Waiting on an unready video input also
+    /// blocks the audio that the writer needs to drain its video interleaver.
     private static func interleave(
         feeds: [SmartCutTrackFeed],
         writer: AVAssetWriter,
@@ -217,23 +220,22 @@ nonisolated enum SmartCutVideoExporter {
             try feed.prime()
         }
         var lastReportedProgress = -1.0
-        while let feed = feeds
-            .filter({ $0.pending != nil })
-            .min(by: { $0.pendingTime < $1.pendingTime }) {
-            var waitedNanoseconds: UInt64 = 0
-            while !feed.input.isReadyForMoreMediaData {
-                if Task.isCancelled { throw SmartCutVideoExportError.cancelled }
-                if writer.status == .failed {
-                    throw SmartCutVideoExportError.writerFailed(
-                        writer.error?.localizedDescription ?? "writer failed"
-                    )
-                }
-                guard waitedNanoseconds < 30_000_000_000 else {
-                    throw SmartCutVideoExportError.writerFailed("input stalled")
-                }
-                try? await Task.sleep(nanoseconds: 1_000_000)
-                waitedNanoseconds += 1_000_000
+        var stalledSince: TimeInterval?
+        while feeds.contains(where: { $0.pending != nil }) {
+            if Task.isCancelled { throw SmartCutVideoExportError.cancelled }
+            if writer.status == .failed {
+                throw SmartCutVideoExportError.writerFailed(writer.error?.localizedDescription ?? "writer failed")
             }
+            guard let feed = feeds.filter({ $0.pending != nil && $0.input.isReadyForMoreMediaData })
+                .min(by: { $0.pendingTime < $1.pendingTime }) else {
+                let now = ProcessInfo.processInfo.systemUptime
+                let start = stalledSince ?? now
+                stalledSince = start
+                guard now - start < 30 else { throw SmartCutVideoExportError.writerFailed("all inputs stalled") }
+                try await Task.sleep(nanoseconds: 1_000_000)
+                continue
+            }
+            stalledSince = nil
             if Task.isCancelled { throw SmartCutVideoExportError.cancelled }
             guard let buffer = feed.pending, feed.input.append(buffer) else {
                 throw SmartCutVideoExportError.writerFailed(
@@ -270,6 +272,7 @@ nonisolated struct SmartCutVideoSource: @unchecked Sendable {
     let frameDuration: CMTime
     let estimatedDataRate: Float
     let table: SmartCutSampleTable
+    let compressedTimeOffset: CMTime
     let audioTrack: AVAssetTrack?
 }
 
@@ -319,13 +322,21 @@ nonisolated struct SmartCutSourceCatalog: @unchecked Sendable {
             }
         }
         var audioFormat: SmartCutAudioFormat?
-        if let audioTrack = sources.lazy.compactMap(\.audioTrack).first,
-           let description = try await audioTrack.load(.formatDescriptions).first,
-           let basic = CMAudioFormatDescriptionGetStreamBasicDescription(description)?.pointee {
-            audioFormat = SmartCutAudioFormat(
-                sampleRate: basic.mSampleRate > 0 ? basic.mSampleRate : 48_000,
-                channelCount: min(2, max(1, Int(basic.mChannelsPerFrame)))
+        for audioTrack in sources.compactMap(\.audioTrack) {
+            guard let description = try await audioTrack.load(.formatDescriptions).first,
+                  let basic = CMAudioFormatDescriptionGetStreamBasicDescription(description)?.pointee,
+                  basic.mSampleRate > 0, basic.mSampleRate <= Double(Int32.max),
+                  basic.mSampleRate.rounded() == basic.mSampleRate, basic.mChannelsPerFrame > 0 else {
+                throw SmartCutVideoExportError.incompatibleSources("audio_format")
+            }
+            let candidate = SmartCutAudioFormat(
+                sampleRate: basic.mSampleRate,
+                channelCount: Int(basic.mChannelsPerFrame)
             )
+            guard audioFormat == nil || audioFormat == candidate else {
+                throw SmartCutVideoExportError.incompatibleSources("audio_format")
+            }
+            audioFormat = candidate
         }
         return SmartCutSourceCatalog(
             sources: sources,
@@ -355,7 +366,9 @@ nonisolated struct SmartCutSourceCatalog: @unchecked Sendable {
             let fps = nominalFrameRate > 0 ? Double(nominalFrameRate) : 30
             frameDuration = CMTime(seconds: 1 / fps, preferredTimescale: max(600, timeScale))
         }
-        let table = try await sampleTable(asset: asset, track: track)
+        let mappings = try await track.load(.segments).filter { !$0.isEmpty }.map(\.timeMapping)
+        let compressedTimeOffset = try compressedTimeOffset(mappings: mappings)
+        let table = try await sampleTable(asset: asset, track: track, offset: compressedTimeOffset)
         guard !table.presentationTimes.isEmpty else {
             throw SmartCutVideoExportError.missingVideoTrack
         }
@@ -371,12 +384,28 @@ nonisolated struct SmartCutSourceCatalog: @unchecked Sendable {
             frameDuration: frameDuration,
             estimatedDataRate: dataRate,
             table: table,
+            compressedTimeOffset: compressedTimeOffset,
             audioTrack: audioTrack
         )
     }
 
+    /// A compressed reader reports media time; a decoded reader reports the
+    /// track's presentation time. Apply the container edit once to both PTS
+    /// and DTS. Reject non-linear mappings instead of guessing a sync offset.
+    static func compressedTimeOffset(mappings: [CMTimeMapping]) throws -> CMTime {
+        guard let first = mappings.first else { return .zero }
+        let offset = first.target.start - first.source.start
+        guard offset.isNumeric, mappings.allSatisfy({
+            $0.source.duration.isNumeric && $0.target.duration == $0.source.duration
+                && $0.target.start - $0.source.start == offset
+        }) else {
+            throw SmartCutVideoExportError.incompatibleSources("compressed_edit_mapping")
+        }
+        return offset
+    }
+
     /// Walks the compressed samples once (sample cursors are macOS-only).
-    private static func sampleTable(asset: AVAsset, track: AVAssetTrack) async throws -> SmartCutSampleTable {
+    private static func sampleTable(asset: AVAsset, track: AVAssetTrack, offset: CMTime) async throws -> SmartCutSampleTable {
         var table = SmartCutSampleTable()
         let reader: AVAssetReader
         do {
@@ -396,8 +425,9 @@ nonisolated struct SmartCutSourceCatalog: @unchecked Sendable {
                 throw SmartCutVideoExportError.cancelled
             }
             guard CMSampleBufferGetNumSamples(buffer) > 0 else { continue }
-            let pts = CMSampleBufferGetPresentationTimeStamp(buffer)
-            let dts = CMSampleBufferGetDecodeTimeStamp(buffer)
+            let pts = CMSampleBufferGetPresentationTimeStamp(buffer) + offset
+            let rawDTS = CMSampleBufferGetDecodeTimeStamp(buffer)
+            let dts = rawDTS.isValid ? rawDTS + offset : pts
             table.presentationTimes.append(pts)
             table.decodeTimes.append(dts.isValid ? dts : pts)
             table.isSync.append(SmartCutSampleAttachments.isSync(buffer))
@@ -578,9 +608,11 @@ nonisolated enum SmartCutPlanner {
             for unit in plan.units {
                 guard case .copy(let range) = unit.kind else { continue }
                 let table = sources.sources[unit.sourceIndex].table
-                for i in range {
-                    delay = max(delay, table.presentationTimes[i] - table.decodeTimes[i])
-                }
+                // Decoder preroll is the keyframe PTS-DTS distance. The
+                // largest distance of a reordered P-frame also includes its
+                // display reorder and wrongly demotes a valid copied GOP.
+                let first = range.lowerBound
+                delay = max(delay, table.presentationTimes[first] - table.decodeTimes[first])
             }
             plan.decodeDelay = delay
             var demoted: Int?
@@ -695,7 +727,7 @@ nonisolated final class SmartCutBufferListFeed: SmartCutSampleProducer {
 nonisolated final class SmartCutVideoFeed: SmartCutSampleProducer {
     private let plan: SmartCutPlan
     private let sources: SmartCutSourceCatalog
-    private let encoder: SmartCutBoundaryEncoder
+    private var encoder: SmartCutBoundaryEncoder?
     private var unitIndex = 0
     private var queue: [CMSampleBuffer] = []
     private var queueIndex = 0
@@ -709,12 +741,11 @@ nonisolated final class SmartCutVideoFeed: SmartCutSampleProducer {
     init(plan: SmartCutPlan, sources: SmartCutSourceCatalog) throws {
         self.plan = plan
         self.sources = sources
-        self.encoder = try SmartCutBoundaryEncoder(reference: sources.reference)
     }
 
     deinit {
         copyReader?.cancelReading()
-        encoder.invalidate()
+        encoder?.invalidate()
     }
 
     func next() throws -> CMSampleBuffer? {
@@ -740,6 +771,12 @@ nonisolated final class SmartCutVideoFeed: SmartCutSampleProducer {
             case .copy(let range):
                 try startCopy(unit: unit, range: range, source: source)
             case .encode(let times):
+                if encoder == nil {
+                    encoder = try SmartCutBoundaryEncoder(reference: sources.reference)
+                }
+                guard let encoder else {
+                    throw SmartCutVideoExportError.encoderUnavailable("boundary encoder")
+                }
                 queue = try encoder.encode(
                     source: source,
                     presentationTimes: times,
@@ -764,13 +801,13 @@ nonisolated final class SmartCutVideoFeed: SmartCutSampleProducer {
         } catch {
             throw SmartCutVideoExportError.readerFailed(error.localizedDescription)
         }
-        let startPTS = table.presentationTimes[range.lowerBound]
-        let rangeEndPTS = range.upperBound < table.presentationTimes.count
-            ? table.presentationTimes[range.upperBound]
-            : CMTime.positiveInfinity
-        reader.timeRange = rangeEndPTS == .positiveInfinity
-            ? CMTimeRange(start: startPTS, duration: .positiveInfinity)
-            : CMTimeRange(start: startPTS, end: rangeEndPTS)
+        // Read one GOP early and stop by the proved decode-sample bounds.
+        // A compressed reader's end time can otherwise omit reordered HEVC
+        // samples even though their complete GOP is inside the cut.
+        let previousSyncPTS = table.presentationTimes.indices
+            .filter { $0 < range.lowerBound && table.isSync[$0] }
+            .map { table.presentationTimes[$0] }.max() ?? .zero
+        reader.timeRange = CMTimeRange(start: previousSyncPTS, duration: .positiveInfinity)
         let output = AVAssetReaderTrackOutput(track: source.track, outputSettings: nil)
         output.alwaysCopiesSampleData = false
         reader.add(output)
@@ -783,16 +820,18 @@ nonisolated final class SmartCutVideoFeed: SmartCutSampleProducer {
         copyFirstDTS = table.decodeTimes[range.lowerBound]
         copyLastDTS = table.decodeTimes[range.upperBound - 1]
         currentShift = unit.shift
+        copyTimeOffset = source.compressedTimeOffset
     }
 
     private var currentShift = CMTime.zero
+    private var copyTimeOffset = CMTime.zero
 
     private func nextCopiedSample(from output: AVAssetReaderTrackOutput) throws -> CMSampleBuffer? {
         while copyUnitRemaining > 0, let buffer = output.copyNextSampleBuffer() {
             guard CMSampleBufferGetNumSamples(buffer) > 0 else { continue }
-            let pts = CMSampleBufferGetPresentationTimeStamp(buffer)
+            let pts = CMSampleBufferGetPresentationTimeStamp(buffer) + copyTimeOffset
             let rawDTS = CMSampleBufferGetDecodeTimeStamp(buffer)
-            let dts = rawDTS.isValid ? rawDTS : pts
+            let dts = rawDTS.isValid ? rawDTS + copyTimeOffset : pts
             guard dts >= copyFirstDTS, dts <= copyLastDTS else { continue }
             copyUnitRemaining -= 1
             return try SmartCutSampleRetiming.copy(
@@ -1051,6 +1090,7 @@ nonisolated final class SmartCutAudioFeed: SmartCutSampleProducer {
     private var pieceIndex = 0
     private var reader: AVAssetReader?
     private var output: AVAssetReaderTrackOutput?
+    private var pendingSourceBuffer: CMSampleBuffer?
     private var pieceEmitted: Int64 = 0
     private var outputCursor: Int64 = 0
     private let chunkFrames: Int64 = 8_192
@@ -1107,6 +1147,7 @@ nonisolated final class SmartCutAudioFeed: SmartCutSampleProducer {
                 reader?.cancelReading()
                 reader = nil
                 output = nil
+                pendingSourceBuffer = nil
                 pieceIndex += 1
                 pieceEmitted = 0
                 continue
@@ -1114,9 +1155,16 @@ nonisolated final class SmartCutAudioFeed: SmartCutSampleProducer {
             if reader == nil {
                 try openReader(for: piece)
             }
-            if let output, let buffer = output.copyNextSampleBuffer() {
+            if let buffer = pendingSourceBuffer ?? output?.copyNextSampleBuffer() {
+                pendingSourceBuffer = nil
                 if let sample = try trimmed(buffer, piece: piece) { return sample }
                 continue
+            }
+            if reader?.status == .failed {
+                throw SmartCutVideoExportError.readerFailed(reader?.error?.localizedDescription ?? "audio read")
+            }
+            if reader?.status == .cancelled {
+                throw SmartCutVideoExportError.cancelled
             }
             // Source audio ran out (or the clip has none): pad with silence.
             output = nil
@@ -1133,9 +1181,14 @@ nonisolated final class SmartCutAudioFeed: SmartCutSampleProducer {
             output = nil
             return
         }
+        // Decode preroll before trimming, so AAC's overlap state at a cut is
+        // identical to continuous source decoding. Keep timestamps/sample
+        // boundaries; preroll is never appended to the exported timeline.
+        let readerStart = max(0, piece.sourceStartSample - Int64(sampleRate) / 10)
         placeholder.timeRange = CMTimeRange(
-            start: CMTime(value: piece.sourceStartSample, timescale: sampleRate),
-            duration: CMTime(value: piece.sampleCount + Int64(sampleRate) / 10, timescale: sampleRate)
+            start: CMTime(value: readerStart, timescale: sampleRate),
+            duration: CMTime(value: piece.sourceStartSample + piece.sampleCount
+                + Int64(sampleRate) / 10 - readerStart, timescale: sampleRate)
         )
         let trackOutput = AVAssetReaderTrackOutput(track: track, outputSettings: [
             AVFormatIDKey: kAudioFormatLinearPCM,
@@ -1147,6 +1200,9 @@ nonisolated final class SmartCutAudioFeed: SmartCutSampleProducer {
             AVNumberOfChannelsKey: format.channelCount
         ])
         trackOutput.alwaysCopiesSampleData = false
+        guard placeholder.canAdd(trackOutput) else {
+            throw SmartCutVideoExportError.readerFailed("audio input rejected")
+        }
         placeholder.add(trackOutput)
         guard placeholder.startReading() else {
             throw SmartCutVideoExportError.readerFailed(placeholder.error?.localizedDescription ?? "audio start")
@@ -1165,9 +1221,12 @@ nonisolated final class SmartCutAudioFeed: SmartCutSampleProducer {
         guard bufferEnd > wantedStart, bufferStart < wantedEnd else {
             return bufferStart >= wantedEnd ? try finishPieceEarly() : nil
         }
-        var bytes = Data()
         if bufferStart > wantedStart {
-            bytes.append(Data(count: Int(bufferStart - wantedStart) * bytesPerFrame))
+            // Preserve a delayed track's real silence without allocating its
+            // entire (potentially minutes-long) gap in one buffer.
+            pendingSourceBuffer = buffer
+            let count = min(chunkFrames, bufferStart - wantedStart)
+            return try makeBuffer(bytes: Data(count: Int(count) * bytesPerFrame), frames: count)
         }
         let copyStart = max(bufferStart, wantedStart)
         let copyEnd = min(bufferEnd, wantedEnd)
@@ -1178,8 +1237,7 @@ nonisolated final class SmartCutAudioFeed: SmartCutSampleProducer {
             CMBlockBufferCopyDataBytes(block, atOffset: offset, dataLength: length, destination: raw.baseAddress!)
         }
         guard status == noErr else { throw SmartCutVideoExportError.readerFailed("audio copy \(status)") }
-        bytes.append(chunk)
-        return try makeBuffer(bytes: bytes, frames: Int64(bytes.count / bytesPerFrame))
+        return try makeBuffer(bytes: chunk, frames: Int64(chunk.count / bytesPerFrame))
     }
 
     private func finishPieceEarly() throws -> CMSampleBuffer? {

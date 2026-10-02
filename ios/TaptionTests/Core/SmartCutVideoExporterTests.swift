@@ -117,24 +117,135 @@ struct SmartCutVideoExporterTests {
             fps: 30
         )
         #expect(cues.map(\.text) == ["안녕"])
-        #expect(SmartCutTimelineRequestBuilder.outputFilename(baseName: "AUDI_A6.mov") == "AUDI_A6_cut.mov")
+        #expect(SmartCutTimelineRequestBuilder.outputFilename(baseName: "AUDI_A6.mov") == "AUDI_A6_cut_01.mov")
+    }
+
+    @Test func compressedEditMappingPreservesPresentationTimeAndRejectsSpeedChanges() throws {
+        let duration = CMTime(value: 3003, timescale: 1000)
+        let mapping = CMTimeMapping(source: CMTimeRange(start: CMTime(value: 2, timescale: 30), duration: duration),
+                                    target: CMTimeRange(start: .zero, duration: duration))
+        #expect(try SmartCutSourceCatalog.compressedTimeOffset(mappings: [mapping]) == CMTime(value: -2, timescale: 30))
+        let delayed = CMTimeMapping(source: CMTimeRange(start: .zero, duration: duration),
+                                    target: CMTimeRange(start: CMTime(value: 1, timescale: 2), duration: duration))
+        #expect(try SmartCutSourceCatalog.compressedTimeOffset(mappings: [delayed]) == CMTime(value: 1, timescale: 2))
+        let spedUp = CMTimeMapping(source: mapping.source,
+                                   target: CMTimeRange(start: .zero, duration: CMTimeMultiplyByRatio(duration, multiplier: 1, divisor: 2)))
+        #expect(throws: SmartCutVideoExportError.incompatibleSources("compressed_edit_mapping")) {
+            try SmartCutSourceCatalog.compressedTimeOffset(mappings: [spedUp])
+        }
+    }
+
+    @Test func outputNamesPersistAndNeverOverwriteAnExistingExport() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("SmartCutNames-\(UUID())")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let sentinelURL = directory.appendingPathComponent("AUDI_A6_cut_01.mov")
+        let sentinel = Data("existing result".utf8)
+        try sentinel.write(to: sentinelURL)
+        let storeURL = directory.appendingPathComponent("names.json")
+        let owner = SmartCutExportNameStore(storeURL: storeURL)
+        #expect(try await owner.reserveOutputURL(baseName: "AUDI_A6.mov", directory: directory).lastPathComponent == "AUDI_A6_cut_02.mov")
+        #expect(try await owner.reserveOutputURL(baseName: "audi_a6.LRF", directory: directory).lastPathComponent == "audi_a6_cut_03.mov")
+        let reopened = SmartCutExportNameStore(storeURL: storeURL)
+        #expect(try await reopened.reserveOutputURL(baseName: "AUDI_A6.mp4", directory: directory).lastPathComponent == "AUDI_A6_cut_04.mov")
+        async let first = reopened.reserveOutputURL(baseName: "AUDI_A6.mov", directory: directory)
+        async let second = reopened.reserveOutputURL(baseName: "AUDI_A6.mov", directory: directory)
+        let reserved = try await [first, second]
+        #expect(Set(reserved.map(\.lastPathComponent)) == ["AUDI_A6_cut_05.mov", "AUDI_A6_cut_06.mov"])
+        #expect(try Data(contentsOf: sentinelURL) == sentinel)
+        #expect(SmartCutTimelineRequestBuilder.outputFilename(baseName: "a/b\\c\n.mov") == "a_b_c__cut_01.mov")
+        #expect(SmartCutTimelineRequestBuilder.outputFilename(baseName: "   ") == "Taption_cut_01.mov")
+        #expect(SmartCutTimelineRequestBuilder.outputFilename(baseName: String(repeating: "한", count: 200)+".mov").utf8.count <= 240)
+
+        let sourceURL = directory.appendingPathComponent("source.mov")
+        try await Self.writeFixture(to: sourceURL)
+        let original = try Data(contentsOf: sourceURL)
+        let asset = AVURLAsset(url: sourceURL)
+        let end = CMTime(value: 90, timescale: 30)
+        do {
+            _ = try await SmartCutVideoExporter.export(request: .init(
+                segments: [.init(asset: asset, sourceStart: .zero, sourceEnd: end, outputStart: .zero, outputEnd: end)],
+                cues: [], subtitleLanguageCode: "und", outputURL: sourceURL), reportProgress: { _ in })
+            Issue.record("An existing source/output file must be rejected")
+        } catch {
+            #expect(error as? SmartCutVideoExportError == .writerFailed("output already exists"))
+        }
+        #expect(try Data(contentsOf: sourceURL) == original)
+    }
+
+    @Test func exportKeepsBFrameOrderAndLosslessAudioAcrossReorderedCuts() async throws {
+        for sampleRate: Int32 in [48_000, 44_100] {
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent("SmartCutSync-\(UUID())")
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: directory) }
+            let sourceURL = directory.appendingPathComponent("bframes.mov")
+            try await Self.writeFixture(to: sourceURL, audioSampleRate: sampleRate, reordered: true)
+            let asset = AVURLAsset(url: sourceURL)
+            let ranges = [15..<76, 5..<29, 60..<89]
+            var cursor = 0
+            var expectedAudio: [Float32] = []
+            let sourceAudio = try await Self.decodedPCM(of: asset, sampleRate: sampleRate)
+            let segments = ranges.map { range in
+                let start = Self.sample(frame: range.lowerBound, rate: sampleRate)
+                let count = Self.sample(frame: cursor + range.count, rate: sampleRate) - Self.sample(frame: cursor, rate: sampleRate)
+                expectedAudio.append(contentsOf: sourceAudio[start..<start+count])
+                let segment = SmartCutVideoSegment(asset: asset,
+                    sourceStart: Self.syncTime(range.lowerBound), sourceEnd: Self.syncTime(range.upperBound),
+                    outputStart: Self.syncTime(cursor), outputEnd: Self.syncTime(cursor + range.count))
+                cursor += range.count
+                return segment
+            }
+            let outputURL = directory.appendingPathComponent("out.mov")
+            let diagnostics = try await SmartCutVideoExporter.export(request: .init(
+                segments: segments, cues: [], subtitleLanguageCode: "und", outputURL: outputURL), reportProgress: { _ in })
+            #expect(diagnostics.hasAudio)
+            #expect(diagnostics.copiedFrameCount > 0)
+            let output = AVURLAsset(url: outputURL)
+            let expectedFrames = ranges.flatMap { Array($0) }
+            let decoded = try await Self.decodedGrayLevels(of: output)
+            #expect(decoded.count == expectedFrames.count)
+            for (offset, frame) in expectedFrames.enumerated() where offset < decoded.count {
+                #expect(abs(Int(decoded[offset]) - Int(Self.gray(frame))) <= 3, "B-frame cut \(sampleRate) Hz frame \(offset)")
+            }
+            let actual = try await Self.decodedPCM(of: output, sampleRate: sampleRate)
+            #expect(actual.count == expectedAudio.count)
+            let mismatches = zip(actual, expectedAudio).enumerated().filter { $0.element.0 != $0.element.1 }
+            if let first = mismatches.first {
+                let a = max(0, first.offset - 3), b = min(actual.count, first.offset + 6)
+                print("SMARTCUT PCM", sampleRate, "mismatchCount", mismatches.count,
+                      "first", first.offset, "actual", Array(actual[a..<b]),
+                      "expected", Array(expectedAudio[a..<b]),
+                      "maximumError", mismatches.map { abs($0.element.0 - $0.element.1) }.max() ?? 0)
+            }
+            #expect(zip(actual, expectedAudio).allSatisfy { $0 == $1 }, "PCM samples must not receive another lossy encode or a sample shift")
+        }
+    }
+
+    private static func syncTime(_ frame: Int) -> CMTime {
+        CMTime(value: Int64(frame) * 1001, timescale: 30_000)
+    }
+
+    private static func sample(frame: Int, rate: Int32) -> Int {
+        Int((Int64(frame) * 1001 * Int64(rate) * 2 + 30_000) / 60_000)
     }
 
     // MARK: - Fixture
 
-    private static func writeFixture(to url: URL) async throws {
+    private static func writeFixture(to url: URL, audioSampleRate: Int32? = nil, reordered: Bool = false) async throws {
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+        writer.movieTimeScale = audioSampleRate == 44_100 ? 4_410_000 : 240_000
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
             AVVideoCodecKey: AVVideoCodecType.h264,
             AVVideoWidthKey: 160,
             AVVideoHeightKey: 96,
             AVVideoCompressionPropertiesKey: [
                 AVVideoMaxKeyFrameIntervalKey: keyframeInterval,
-                AVVideoAllowFrameReorderingKey: false,
+                AVVideoAllowFrameReorderingKey: reordered,
                 AVVideoAverageBitRateKey: 2_000_000
             ]
         ])
         input.expectsMediaDataInRealTime = false
+        input.mediaTimeScale = audioSampleRate == nil ? fps : 30_000
         let adaptor = AVAssetWriterInputPixelBufferAdaptor(
             assetWriterInput: input,
             sourcePixelBufferAttributes: [
@@ -144,12 +255,48 @@ struct SmartCutVideoExporterTests {
             ]
         )
         writer.add(input)
+        let audioInput = audioSampleRate.map { rate in
+            AVAssetWriterInput(mediaType: .audio, outputSettings: [
+                AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: rate,
+                AVNumberOfChannelsKey: 1, AVLinearPCMBitDepthKey: 32,
+                AVLinearPCMIsFloatKey: true, AVLinearPCMIsNonInterleaved: false,
+                AVLinearPCMIsBigEndianKey: false
+            ])
+        }
+        if let audioInput { writer.add(audioInput) }
         #expect(writer.startWriting())
         writer.startSession(atSourceTime: .zero)
-        for index in 0..<frameCount {
-            while !input.isReadyForMoreMediaData {
-                try await Task.sleep(nanoseconds: 1_000_000)
+        var index = 0
+        var audioFrame = audioInput == nil ? frameCount : 0
+        var stalledSince: TimeInterval?
+        while index < frameCount || audioFrame < frameCount {
+            if writer.status == .failed {
+                throw NSError(domain: "SmartCutFixture", code: 1,
+                    userInfo: [NSLocalizedDescriptionKey: writer.error?.localizedDescription ?? "fixture writer failed"])
             }
+            if let audioInput, let rate = audioSampleRate, audioFrame < frameCount,
+               audioInput.isReadyForMoreMediaData,
+               index >= frameCount || !input.isReadyForMoreMediaData || audioFrame < index {
+                let start = sample(frame: audioFrame, rate: rate), end = sample(frame: audioFrame + 1, rate: rate)
+                let values = (start..<end).map { Float32(($0 % 16381) - 8190) / 65536 }
+                #expect(audioInput.append(try pcmBuffer(values: values, start: start, rate: rate)))
+                audioFrame += 1
+                if audioFrame == frameCount { audioInput.markAsFinished() }
+                stalledSince = nil
+                continue
+            }
+            guard index < frameCount, input.isReadyForMoreMediaData else {
+                let now = ProcessInfo.processInfo.systemUptime
+                let start = stalledSince ?? now
+                stalledSince = start
+                guard now - start < 15 else {
+                    throw NSError(domain: "SmartCutFixture", code: 2, userInfo: [NSLocalizedDescriptionKey:
+                        "fixture writer stalled: video \(index)/\(frameCount), audio \(audioFrame)/\(frameCount)"])
+                }
+                try await Task.sleep(nanoseconds: 1_000_000)
+                continue
+            }
+            stalledSince = nil
             let pool = try #require(adaptor.pixelBufferPool)
             var buffer: CVPixelBuffer?
             CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
@@ -160,12 +307,63 @@ struct SmartCutVideoExporterTests {
             CVPixelBufferUnlockBaseAddress(pixelBuffer, [])
             #expect(adaptor.append(
                 pixelBuffer,
-                withPresentationTime: CMTime(value: CMTimeValue(index), timescale: fps)
+                withPresentationTime: audioSampleRate == nil ? CMTime(value: CMTimeValue(index), timescale: fps) : syncTime(index)
             ))
+            index += 1
+            if index == frameCount { input.markAsFinished() }
         }
-        input.markAsFinished()
         await writer.finishWriting()
         #expect(writer.status == .completed)
+    }
+
+    private static func pcmBuffer(values: [Float32], start: Int, rate: Int32) throws -> CMSampleBuffer {
+        var asbd = AudioStreamBasicDescription(mSampleRate: Double(rate), mFormatID: kAudioFormatLinearPCM,
+            mFormatFlags: kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked, mBytesPerPacket: 4,
+            mFramesPerPacket: 1, mBytesPerFrame: 4, mChannelsPerFrame: 1, mBitsPerChannel: 32, mReserved: 0)
+        var format: CMAudioFormatDescription?
+        #expect(CMAudioFormatDescriptionCreate(allocator: kCFAllocatorDefault, asbd: &asbd,
+            layoutSize: 0, layout: nil, magicCookieSize: 0, magicCookie: nil, extensions: nil,
+            formatDescriptionOut: &format) == noErr)
+        var block: CMBlockBuffer?
+        let bytes = values.count * 4
+        #expect(CMBlockBufferCreateWithMemoryBlock(allocator: kCFAllocatorDefault, memoryBlock: nil,
+            blockLength: bytes, blockAllocator: kCFAllocatorDefault, customBlockSource: nil,
+            offsetToData: 0, dataLength: bytes, flags: kCMBlockBufferAssureMemoryNowFlag, blockBufferOut: &block) == noErr)
+        let readyBlock = try #require(block)
+        values.withUnsafeBytes { raw in
+            #expect(CMBlockBufferReplaceDataBytes(with: raw.baseAddress!, blockBuffer: readyBlock,
+                offsetIntoDestination: 0, dataLength: bytes) == noErr)
+        }
+        var result: CMSampleBuffer?
+        #expect(CMAudioSampleBufferCreateReadyWithPacketDescriptions(allocator: kCFAllocatorDefault,
+            dataBuffer: readyBlock, formatDescription: try #require(format), sampleCount: values.count,
+            presentationTimeStamp: CMTime(value: Int64(start), timescale: rate),
+            packetDescriptions: nil, sampleBufferOut: &result) == noErr)
+        return try #require(result)
+    }
+
+    private static func decodedPCM(of asset: AVAsset, sampleRate: Int32) async throws -> [Float32] {
+        let track = try #require(try await asset.loadTracks(withMediaType: .audio).first)
+        let reader = try AVAssetReader(asset: asset)
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
+            AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: sampleRate, AVNumberOfChannelsKey: 1,
+            AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true,
+            AVLinearPCMIsNonInterleaved: false, AVLinearPCMIsBigEndianKey: false
+        ])
+        reader.add(output)
+        #expect(reader.startReading())
+        var values: [Float32] = []
+        while let sample = output.copyNextSampleBuffer(), let block = CMSampleBufferGetDataBuffer(sample) {
+            var chunk = [Float32](repeating: 0, count: CMSampleBufferGetNumSamples(sample))
+            let count = chunk.count * 4
+            let result = chunk.withUnsafeMutableBytes { raw in
+                CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: count, destination: raw.baseAddress!)
+            }
+            #expect(result == noErr)
+            values.append(contentsOf: chunk)
+        }
+        #expect(reader.status == .completed)
+        return values
     }
 
     /// Center-pixel green channel of every decoded frame, in presentation order.

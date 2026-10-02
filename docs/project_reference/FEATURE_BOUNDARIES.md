@@ -655,17 +655,32 @@ position is reconciliation, with its existing fallback used before native mount.
 
 - `Core/Release/Export/SmartCut/SmartCutVideoExporter.swift` owns the
   AVFoundation/VideoToolbox engine: source sample table, whole-GOP copy plan,
-  cut-GOP re-encode with a uniform decode delay, sample-exact AAC audio and the
-  soft `tx3g` subtitle track. It holds no app or project state.
+  container media-to-presentation PTS/DTS mapping, cut-GOP re-encode with
+  keyframe decoder preroll, ready-track interleaving, sample-exact Float32 PCM
+  audio and the soft `tx3g` subtitle track. Decoder preroll is trimmed before
+  writing; reader failures never become silent successful exports. A delayed
+  audio track's intentional silence is emitted in bounded chunks. Original
+  sample rate/channel count are retained; mixed audio formats and non-linear
+  compressed edit mappings are rejected. It holds no app or project state.
 - `Core/Release/Export/SmartCut/SmartCutTimelineRequestBuilder.swift` owns the
   timeline contract: main-track video clips back to back from frame 0 with no
   gaps or overlaps, frame-exact source/output times, and cue extraction.
   Transitions and filler are rejected by the caller before export.
+- `Core/Release/Export/SmartCut/SmartCutExportNameStore.swift` owns persisted,
+  actor-serialized `<source>_cut_01.mov` ordinal reservations. Reservations
+  survive cancellation and restart; existing staging names are skipped and
+  the engine refuses to overwrite an existing file. Filename sanitation and
+  the bounded Unicode stem remain in the request builder. External Files
+  delivery still uses the existing user-mediated destination flow.
 - `ContentViewModel+ExportVideo.swift` only resolves runtime assets and reuses
   the shared export session, progress popup and Photos/file delivery; it adds
   no stored state. GPL LosslessCut/FFmpeg code is not used, only the technique.
-- Focused proof: generated H.264 fixture export (frame order, copy/re-encode
-  split, subtitle track) and builder mapping tests. Physical playback in
+- Lossless means bit-exact copied video GOPs and no additional lossy audio
+  encode. Re-encoded video at arbitrary frame cuts is not bit-exact source
+  video; do not describe every smart-cut output as fully lossless.
+- Focused proof: generated H.264/HEVC B-frame frame-ID/PCM/packet-hash oracle,
+  30-minute minute cuts, reordered/deleted clips, filename reservations,
+  subtitle track and builder mapping tests (`LLC003S297`). Physical playback in
   Photos/QuickTime/Final Cut and device timing remain separate gates.
 
 ## Subtitle move-mode boundary
@@ -1477,7 +1492,14 @@ requires the same owner. Each extraction remains its own reviewed change.
   panels scroll their own content; geometry never mutates queue execution.
   The toolbar remains one row (scrollable on compact widths), cards use an
   independent boxed vertical list, and aggregate progress includes archived
-  completed cards. Cancel preserves pending work and all completed results.
+  completed cards. Expanded viewports reserve the height of three compact
+  cards from the shared minimum touch height, row spacing and local inset.
+  Card name/status and media/duration share rows; long failure text has a
+  full-message popover and cannot stretch one card without bound. Header
+  text stays on bounded lines, and short viewports scroll their outer content
+  while retaining the three-card list viewport. This sizing does not enlarge
+  the panel's free region or overlap transport controls. Cancel preserves
+  pending work and all completed results.
   Adding inputs after every completed card in a finished queue has been
   removed saves the prior job and admits a new queue with fresh settings and
   progress. Valid folder permissions are reused; prior job directories and

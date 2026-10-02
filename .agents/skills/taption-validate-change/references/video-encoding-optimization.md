@@ -3,6 +3,32 @@
 Snapshot: 2026-08-23. This is a provenance and validation record, not a
 dependency allowlist. Recheck upstream revisions and licenses before reuse.
 
+## Smart-cut sync refresh — 2026-10-03 (`LLC003S297`)
+
+- Official [LosslessCut 3.69.0](https://github.com/mifi/lossless-cut/releases/tag/v3.69.0)
+  is the latest release read on this date (2026-06-04, tag commit `260603c`).
+  Relevant additions are per-file track offsets, optional FFmpeg hardware
+  acceleration for certain operations and warnings for insufficient surrounding
+  keyframes. These changes do not prove a Taption sync fix.
+- The upstream [Smart Cut issue](https://github.com/mifi/lossless-cut/issues/126)
+  and README still classify it as experimental, with remaining seeking,
+  audio-sample and subtitle-sync limitations. The technique re-encodes partial
+  GOPs and copies the rest; arbitrary frame cuts are not fully bit-exact video.
+- The [official FFmpeg download page](https://ffmpeg.org/download.html) lists
+  9.0.2 (2026-09-18); this Mac's fixture/oracle CLI is already 9.0.2. FFmpeg is
+  used only by the independent validation harness; no FFmpeg/GPL app code or
+  dependency was added. Other candidates/private pins below were not refreshed
+  by this focused check.
+- Taption's independent AVFoundation engine now maps compressed media PTS/DTS
+  through the source container edit, derives decoder preroll from keyframes,
+  services every ready writer input and creates a boundary encoder only when
+  needed. Float32 PCM replaces the extra AAC encode. Copied packet hashes,
+  decoded frame IDs, absolute audio sample boundaries and pulse correlation
+  must agree; a deliberate audio-offset negative control must fail.
+- Local evidence belongs in `ios/Reports/LLC003S297/`. These small fixtures and
+  Mac engine timings do not close original iPad Files/LRF/Photos, full-resolution
+  performance, memory/thermal or human listening gates.
+
 ## First-party behavior used by Taption
 
 - Apple `VTCompressionSession` documentation: submitted frames produce samples

@@ -84,10 +84,19 @@ nonisolated enum SmartCutTimelineRequestBuilder {
         .sorted { $0.start < $1.start }
     }
 
-    /// `<source>_cut.mov`, keeping the source name readable.
-    static func outputFilename(baseName: String) -> String {
-        let trimmed = (baseName as NSString).deletingPathExtension
+    /// `<source>_cut_01.mov`. Preserve Unicode; remove path/control characters
+    /// and reserve enough UTF-8 bytes for the suffix on Files providers.
+    static func outputFilename(baseName: String, sequence: Int = 1) -> String {
+        let stem = (baseName as NSString).deletingPathExtension
+        let scalars = stem.unicodeScalars.map { scalar -> String in
+            CharacterSet.controlCharacters.contains(scalar) || scalar == "/" || scalar == "\\"
+                ? "_" : String(scalar)
+        }
+        var name = scalars.joined().precomposedStringWithCanonicalMapping
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        return "\(trimmed.isEmpty ? "Taption" : trimmed)_cut.mov"
+        if name.isEmpty || name == "." || name == ".." { name = "Taption" }
+        let suffix = String(format: "_cut_%02lld.mov", Int64(max(1, sequence)))
+        while name.utf8.count + suffix.utf8.count > 240 { name.removeLast() }
+        return name + suffix
     }
 }

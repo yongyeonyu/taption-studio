@@ -674,12 +674,10 @@ extension ContentViewModel {
             ?? loadedAISSProjectURL?.deletingPathExtension().lastPathComponent
             ?? clips.first?.displayName
             ?? "Taption"
-        let outputFilename = SmartCutTimelineRequestBuilder.outputFilename(baseName: baseName)
-        // One fixed staging folder keeps the user-facing file name while the
-        // shared finalize step deletes the file after the Photos save.
+        // The export-name owner reserves the ordinal before writing, including
+        // across app restarts. Delivery retains the user-facing filename.
         let outputDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent("SmartCutExport", isDirectory: true)
-        let outputURL = outputDirectory.appendingPathComponent(outputFilename)
 
         // Assets resolve on the main actor from the NLE runtime registry; one
         // AVAsset per source so the exporter reads each file once.
@@ -713,17 +711,19 @@ extension ContentViewModel {
             fields: [
                 "status": .string("started"),
                 "clip_count": .int(clips.count),
-                "cue_count": .int(cues.count),
-                "output_filename": .string(outputFilename)
+                "cue_count": .int(cues.count)
             ]
         )
 
         subtitleVideoExportTask = Task(priority: .userInitiated) { [weak self] in
             do {
-                try FileManager.default.createDirectory(
-                    at: outputDirectory,
-                    withIntermediateDirectories: true
+                let outputURL = try await SmartCutExportNameStore.shared.reserveOutputURL(
+                    baseName: baseName, directory: outputDirectory
                 )
+                let outputFilename = outputURL.lastPathComponent
+                self?.logAutomation("smart_cut_export_name_reserved", fields: [
+                    "status": .string("ok"), "output_filename": .string(outputFilename)
+                ])
                 var resolvedAssets = segmentAssets
                 var photoAssetByKey: [String: AVAsset] = [:]
                 for pending in pendingPhotoClips {
@@ -814,7 +814,6 @@ extension ContentViewModel {
                     )
                 }
             } catch {
-                try? FileManager.default.removeItem(at: outputURL)
                 await MainActor.run {
                     guard let self, self.ownsSubtitleVideoExportSession(sessionID) else { return }
                     self.subtitleVideoExportTask = nil
