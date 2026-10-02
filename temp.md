@@ -13,6 +13,7 @@
 - 원인: 258의 0079·0083·0086·0088·0093이 VAD native_proof_capture에서 파형 tmp/backup 또는 자막 구조 tmp로 실패했다. 실제 소스의 host capture probe는 동일 경로의 끝 슬래시 차이로 디렉터리 URL 동등 비교가 실패해 파형 임시파일 2개가 포함되는 것을 재현했고, 자막 구조 tmp도 제외되지 않았다. 독립적인 65,390회 host 열거/삭제 실험에서 prefetch errorHandler 실패는 재현되지 않았으므로 이를 확정 원인으로 쓰지 않는다.
 - 해결: 실제 큐 종료·완료 보존을 확인한 뒤 구현 소유자 BatchCaptionQueueProjectProofs.swift에서 canonical 디렉터리 path 비교와 소유 자막 구조 tmp 제외를 적용했다. 같은 범위의 열거 오류도 영속 결과로 취급하지 않으며, 필수 project/manifest·영속 자산·경로/symlink 실패는 유지한다. BatchCaptionQueueStoreTests.swift에 디렉터리 hint/중첩·바깥 경로 및 marker tmp/legacy proof/영속 손상 대조군을 추가했다. host 수정 전 FAIL → 후 PASS, 실제 앱 타깃 27/27 정확한 selector PASS(missing 0)다. 새 개발 후보 259의 설치/실패 5개 재시도는 별도 게이트로 진행하며 입증 전 완료로 지우지 않는다.
 - 검증 기준: 실제 관측 이름의 tmp/backup, 생성·교체·삭제 경합과 필수 파일 누락/손상 대조군을 재현해 원인을 구분한다. 새 후보에서 실패 항목 재시도·완료 결과/예약 이름 보존·SRT/MOV readback을 확인한다. 러너 signal kill/automation 초기화 실패는 별도 하네스 문제로 남긴다. 근거 ios/Reports/IPD001V281/observation-after-runner-failure.json 및 app-progress-2323.events.json.
+- 기기 선행 조건: 새 후보 259/708ad8f0f의 canonical 빌드·서명·설치·실행·기기 bundle 버전 확인은 PASS. 직후 기기가 unavailable로 전환돼 queue readback이 CoreDevice 4016으로 실패했다. 실제 Help 전체 SHA·완료 15개 설치 후 readback·실패 5개 재시도는 미실행/OPEN이다. 재연결 전 새 UI 러너나 동일 실패 명령을 재시작하지 않는다. 소스/원본/결과는 보존하고 연결 확인을 요청했다. 근거 delivery-259-readback.json 및 device-connectivity-after-install.json.
 
 ## UIX001V280 · iPad 영상 영역에서 불러오기 메뉴 바깥 터치
 
