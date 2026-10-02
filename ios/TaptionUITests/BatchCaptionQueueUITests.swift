@@ -18,7 +18,8 @@ final class BatchCaptionQueueUITests: XCTestCase {
         let originalCount = count.label
         for (name, orientation) in [("landscape", UIDeviceOrientation.landscapeRight),
                                     ("portrait", UIDeviceOrientation.portrait),
-                                    ("portrait-return", UIDeviceOrientation.portrait)] {
+                                    (UIDevice.current.userInterfaceIdiom == .pad ? "landscape-return" : "portrait-return",
+                                     UIDevice.current.userInterfaceIdiom == .pad ? .landscapeRight : .portrait)] {
             XCUIDevice.shared.orientation = orientation
             waitForOrientation(orientation, in: app)
             XCTAssertTrue(transport.waitForExistence(timeout: 15))
@@ -30,14 +31,36 @@ final class BatchCaptionQueueUITests: XCTestCase {
             for cycle in 0..<2 {
                 let expanded = panel.frame
                 assertVisibleQueueFrame(expanded, in: app.frame, avoiding: transport.frame)
-                if file.exists { XCTAssertFalse(expanded.intersects(file.frame), "Queue must not cover file navigation") }
+                if file.exists {
+                    // The 1pt popup stroke contributes 0.5pt outside its
+                    // layout bounds to the AX rectangle. Only that bottom
+                    // edge may meet the footer; any body overlap still fails.
+                    let overlap = expanded.intersection(file.frame)
+                    XCTAssertTrue(overlap.isNull || (overlap.height <= 0.5
+                        && file.frame.minY >= expanded.maxY - 0.5),
+                        "Queue body must not cover file navigation: \(expanded), file=\(file.frame)")
+                    XCTAssertTrue(file.isHittable)
+                    if cycle == 0 {
+                        tapVisibleFileButton(file, in: app)
+                        let popup = app.descendants(matching: .any)["popup.batch_caption_queue.import"].firstMatch
+                        XCTAssertTrue(popup.waitForExistence(timeout: 10))
+                        let cancel = app.buttons["button.batch_caption_queue.import.cancel"].firstMatch
+                        bringImportControlIntoView(cancel, in: app)
+                        cancel.tap()
+                        XCTAssertFalse(popup.exists)
+                    }
+                }
                 for id in ["add", "start", "clear", "stop"] {
                     let button = app.buttons["button.batch_caption_queue.\(id)"].firstMatch
+                    bringQueueControlIntoView(button, panel: panel, in: app)
                     XCTAssertTrue(button.exists && button.isHittable, "Unreachable queue action: \(id)")
                     XCTAssertTrue(expanded.insetBy(dx: -1, dy: -1).contains(button.frame),
                                   "Queue action clipped: \(id), frame=\(button.frame), panel=\(expanded)")
                 }
-                app.buttons["button.batch_caption_queue.toggle"].firstMatch.tap()
+                let toggle = app.buttons["button.batch_caption_queue.toggle"].firstMatch
+                bringQueueControlIntoView(toggle, panel: panel, in: app)
+                XCTAssertTrue(panel.frame.insetBy(dx: -1, dy: -1).contains(toggle.frame))
+                toggle.tap()
                 waitForQueueHeight(panel, relativeTo: expanded.height, expanding: false)
                 assertVisibleQueueFrame(panel.frame, in: app.frame, avoiding: transport.frame)
                 // The group includes reposition padding and descendant hit
@@ -116,7 +139,81 @@ final class BatchCaptionQueueUITests: XCTestCase {
     }
 
     @MainActor
-    private func launchQueueScreenFixture() throws -> XCUIApplication {
+    func testImportMenuOutsideTapOwnsVideoSubtitleAndTimelineOnSimulator() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("Owned simulator fixture only; no physical picker mutation.")
+        #else
+        continueAfterFailure = false
+        let app = try launchQueueScreenFixture(capturesInputState: true)
+        guard UIDevice.current.userInterfaceIdiom == .pad else {
+            throw XCTSkip("iPad landscape input routing regression.")
+        }
+        let popup = app.descendants(matching: .any)["popup.batch_caption_queue.import"].firstMatch
+        let open = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier IN %@", ["button.openFiles", "File"]
+        )).firstMatch
+        XCTAssertTrue(open.waitForExistence(timeout: 15))
+        XCTAssertTrue(open.isHittable)
+        let count = app.staticTexts["text.batch_caption_queue.count"].firstMatch
+        let originalCount = count.label
+        let play = app.buttons["button.video.playPause"].firstMatch
+        XCTAssertTrue(play.exists)
+        let originalPlaybackLabel = play.label
+        let editor = app.descendants(matching: .any)["screen.editor"].firstMatch
+        let selectedIndex = { () -> String? in
+            (editor.value as? String)?.components(separatedBy: " | ")
+                .first { $0.hasPrefix("selectedIndex ") }
+        }
+        let originalSelection = try XCTUnwrap(selectedIndex())
+        let subtitle = app.staticTexts["row.subtitle_segment.2"].firstMatch
+        XCTAssertTrue(subtitle.exists)
+        let subtitleFrame = subtitle.frame
+        let screen = app.frame
+        XCTAssertTrue(screen.contains(subtitleFrame))
+        let videoPoint = CGVector(dx: 0.85, dy: 0.2)
+        let stage = app.descendants(matching: .any)["VideoSurfaceDragOwnershipProbe"].firstMatch
+        XCTAssertTrue(stage.exists)
+        XCTAssertTrue(stage.frame.contains(CGPoint(x: screen.minX + screen.width * videoPoint.dx,
+                                                  y: screen.minY + screen.height * videoPoint.dy)))
+        let regions: [(String, CGVector)] = [
+            ("video", videoPoint),
+            ("subtitle", CGVector(dx: (subtitleFrame.midX - screen.minX) / screen.width,
+                                  dy: (subtitleFrame.midY - screen.minY) / screen.height)),
+            ("timeline", CGVector(dx: 0.55, dy: 0.5))
+        ]
+        for mode in ["open", "source"] {
+            for (region, point) in regions {
+                tapVisibleFileButton(open, in: app)
+                XCTAssertTrue(popup.waitForExistence(timeout: 10))
+                if mode == "source" {
+                    app.descendants(matching: .any)["button.batch_caption_queue.import.open_queue"].firstMatch.tap()
+                    XCTAssertTrue(app.descendants(matching: .any)["button.batch_caption_queue.import.photos"].waitForExistence(timeout: 10))
+                }
+                attachSample(app, name: "uix280-\(mode)-\(region)-before")
+                app.coordinate(withNormalizedOffset: point).tap()
+                let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: popup)
+                let result = XCTWaiter.wait(for: [dismissed], timeout: 5)
+                attachSample(app, name: "uix280-\(mode)-\(region)-after")
+                XCTAssertEqual(result, .completed, "\(mode) menu must own the outside \(region) tap")
+                XCTAssertEqual(count.label, originalCount)
+                XCTAssertEqual(play.label, originalPlaybackLabel)
+                XCTAssertEqual(selectedIndex(), originalSelection)
+                XCTAssertFalse(app.buttons["button.batch_caption_queue.pause"].exists)
+            }
+        }
+        // The gate must be released after dismissing: a real player tap must
+        // change playback, whereas the same tap under either menu must not.
+        app.coordinate(withNormalizedOffset: videoPoint).tap()
+        let playing = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label != %@", originalPlaybackLabel), object: play)
+        XCTAssertEqual(XCTWaiter.wait(for: [playing], timeout: 5), .completed)
+        attachSample(app, name: "uix280-normal-video-playback")
+        play.tap()
+        XCTAssertEqual(play.label, originalPlaybackLabel)
+        #endif
+    }
+
+    @MainActor
+    private func launchQueueScreenFixture(capturesInputState: Bool = false) throws -> XCUIApplication {
         let fixtureRoot = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().appendingPathComponent("Reports/Fixtures")
         let video = fixtureRoot.appendingPathComponent("no_audio_fallback_8s.mp4")
@@ -124,6 +221,9 @@ final class BatchCaptionQueueUITests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: video.path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: subtitles.path))
         let app = XCUIApplication(bundleIdentifier: "com.taption.studio")
+        if capturesInputState {
+            app.launchEnvironment["AISS_ENABLE_KEYBOARD_HIDE_DEBUG"] = "1"
+        }
         app.launchEnvironment["AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT"] = "1"
         app.launchEnvironment["AISS_APP_CHANNEL"] = "internal"
         if UIDevice.current.userInterfaceIdiom == .phone {
@@ -133,7 +233,9 @@ final class BatchCaptionQueueUITests: XCTestCase {
         app.launchEnvironment["AISS_PRELOAD_LOCAL_FIXTURE"] = "1"
         app.launchEnvironment["AISS_PRELOAD_VIDEO_PATH"] = video.path
         app.launchEnvironment["AISS_PRELOAD_SRT_PATH"] = subtitles.path
-        app.launchEnvironment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] = "1"
+        if !capturesInputState {
+            app.launchEnvironment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] = "1"
+        }
         app.launchEnvironment["AISS_MAX_PRELOAD_SEGMENTS"] = "40"
         app.launchEnvironment["AISS_DEBUG_PREMIUM_OVERRIDE"] = "premium"
         app.launchEnvironment["AISS_FORCE_LAUNCH_AD_MODE"] = "0"
@@ -154,6 +256,29 @@ final class BatchCaptionQueueUITests: XCTestCase {
         XCTAssertFalse(frame.isEmpty)
         XCTAssertTrue(screen.insetBy(dx: -1, dy: -1).contains(frame), "Queue outside screen: \(frame), screen=\(screen)")
         XCTAssertFalse(frame.intersects(transport), "Queue overlaps transport: \(frame), transport=\(transport)")
+    }
+
+    @MainActor
+    private func bringQueueControlIntoView(_ control: XCUIElement, panel: XCUIElement, in app: XCUIApplication) {
+        guard control.exists else { return }
+        for attempt in 0..<4 {
+            let viewport = panel.frame
+            if viewport.insetBy(dx: -1, dy: -1).contains(control.frame), control.isHittable { return }
+            // Narrow queues have an outer content scroller and a horizontal
+            // action bar. Alternate actual drags inside those two viewports;
+            // never tap a clipped control or change a scroll offset directly.
+            let header = app.buttons["button.batch_caption_queue.toggle"].firstMatch
+            let y = attempt.isMultiple(of: 2) ? control.frame.midY : header.frame.midY
+            let localY = min(max(20, y - viewport.minY), viewport.height - 20)
+            let movesLeft = control.frame.maxX > viewport.maxX
+            let startX = movesLeft ? viewport.width - 20 : 20
+            let endX = movesLeft ? 20 : viewport.width - 20
+            let start = panel.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: startX, dy: localY))
+            let end = panel.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: endX, dy: localY))
+            start.press(forDuration: 0.05, thenDragTo: end)
+        }
     }
 
     @MainActor

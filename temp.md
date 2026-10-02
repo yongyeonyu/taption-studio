@@ -1,5 +1,14 @@
 # 남은 작업
 
+## IPD002V284 · 실제 iPad XCUITest
+
+- 원인: 대표님이 실제 iPad XCUITest를 요청했다. 목록은 disconnected였으나 상세 조회로 무선 connected·DDI true를 확인했고 설치본은259다. 메뉴 수정은 미설치 상태이므로 새 개발 후보260으로 검증한다.
+- 해결: 현재 기기 큐 JSON을 보존하고 소스를 동결·버전검사·기존 main 커밋 승인으로 고정한 뒤 canonical 빌드/설치와 정확한 RemoteControlUITests/testRemoteControlSession()으로 실제 화면을 조작한다. 테스트 러너와 앱 버전/SHA를 구분한다.
+- 검증 기준: 설치/전체 SHA readback·큐 메뉴·회전/복원·버튼/스크롤을 실제 XCUI 조작·녹화·정확한 selector/counts로 판정한다. 원본/보관 결과를 보존하며 미실행 항목은 OPEN이다. 현재 queue-before.json은 active0·archived15로 이전 실패5를 자동 복원하지 않는다.
+- 범위: 현재 메뉴/테스트 변경, 버전4개 소유자/활성 릴리스 노트,temp.md/test.md,Reports/IPD002V284/, 해당 후보 handoff. 기기 연결 전제와 제품 실패를 구분한다.
+
+- 진행 범위: 대표님 요청으로 iPhone 전용 수정·화면 검증은 보류한다. 해당 OPEN 기준과 기존 증거는 보존하고 iPad·공통 항목부터 진행한다.
+
 ## IPD001V281 · 연결된 iPad 개발 후보 설치·실제 큐 재검증
 
 - 원인: 대표님이 iPad 재연결을 알리셨다. 현재 실제 기기는 iPadOS 27.0·무선 페어링·개발자 모드·잠금 해제 상태이며 설치된 앱은 00.02.51 (255)다. SEQ001V278의 수정본과 설치본이 달라 이전 설치/결과를 재사용할 수 없다.
@@ -15,23 +24,22 @@
 - 검증 기준: 실제 관측 이름의 tmp/backup, 생성·교체·삭제 경합과 필수 파일 누락/손상 대조군을 재현해 원인을 구분한다. 새 후보에서 실패 항목 재시도·완료 결과/예약 이름 보존·SRT/MOV readback을 확인한다. 러너 signal kill/automation 초기화 실패는 별도 하네스 문제로 남긴다. 근거 ios/Reports/IPD001V281/observation-after-runner-failure.json 및 app-progress-2323.events.json.
 - 기기 선행 조건: 새 후보 259/708ad8f0f의 canonical 빌드·서명·설치·실행·기기 bundle 버전 확인은 PASS. 직후 기기가 unavailable로 전환돼 queue readback이 CoreDevice 4016으로 실패했다. 실제 Help 전체 SHA·완료 15개 설치 후 readback·실패 5개 재시도는 미실행/OPEN이다. 재연결 전 새 UI 러너나 동일 실패 명령을 재시작하지 않는다. 소스/원본/결과는 보존하고 연결 확인을 요청했다. 근거 delivery-259-readback.json 및 device-connectivity-after-install.json.
 
-## UIX001V280 · iPad 영상 영역에서 불러오기 메뉴 바깥 터치
-
-- 원인: 같은 가로 시뮬레이터에서 메뉴 전환/취소는 정상이고 빈 타임라인 영역(화면 55%, 50%) 터치로 닫혔다. 영상 영역(85%, 20%) 터치는 닫히지 않았다. 영상 위의 별도 입력창/제스처와 메뉴 backdrop의 경합은 가설이며 아직 소유자를 확정하지 않았다.
-- 해결/검증 기준: 영상/자막/빈 타임라인 영역별 실제 터치와 입력 경로를 비교해 소유자를 특정한다. 바깥 닫기에서 재생·선택·큐 상태가 바뀌지 않도록 수정 후 같은 영역을 재검증한다. 빈 영역 통과로 영상 영역을 닫지 않는다. 근거 test.md SEQ001V278 및 ipad-menu-r11/r12.xcresult. 회사 iPad 실기기 제외.
-
 ## UIX001V279 · iPhone 하단 파일 버튼의 접근성·입력 영역
+
+- 상태: 대표님 요청으로 보류. 미검증이며 완료 처리하지 않는다.
 
 - 원인: 큰 글꼴 세로 화면에서 File 접근성 영역이 y836~880pt이고 화면은 874pt다. 기본 중앙 탭은 메뉴를 열지 못했고 보이는 위쪽 20% 지점 탭은 동작했다. 큐의 파일 버튼 비겹침 확인 이후에도 남은 기존 footer/home-indicator 영역 문제다.
 - 해결/검증 기준: SharedEditorBottomMenuViews/EditorCanvasView의 기존 footer 영역을 큐 없음/최소화/펼침·가로/세로·큰 글꼴에서 대조해 safe area와 접근성/실제 터치 영역이 일치하도록 수정한다. 이번 실행은 그 소유자를 수정하지 않았으며, 위쪽 탭 통과로 중앙 탭/VoiceOver/실기기를 닫지 않는다. 근거 test.md SEQ001V278, r9/r10 화면·입력 기록. 회사 iPad 제외.
 
 ## SEQ001V278 · 목록 정리 → 시뮬레이터 UI → 원본·실기기 검증
 
+- 추가 완료: iPad 가로→세로→가로 복귀와 6회 최소화/복원·실제 파일 메뉴 열기/취소·좁은 화면 스크롤 후 모든 action/toggle 접근·transport 비겹침을 named UI 검사 1/1 PASS로 확인했다(missing 0). 처음 실패한 0.5pt AX 테두리와 세로 화면의 미스크롤 버튼 측정은 구분해 기록했다. 제품 소스는 추가 변경하지 않았다. test.md의 SEQ001V278 추가 검증 및 Reports/SEQ001V278/ipad-rotation-next-verdict.json 참고. iPhone은 보류, 실기기/추가 테마·설정·원본 처리 기준은 유지한다.
+
 - 원인: 완료된 257 배포와 이전 후보의 미실행 문구가 섞여 다음 작업을 중복 안내한다. 큐와 파일 열기의 일부 화면 조합은 아직 직접 실행하지 않았다.
 - 해결: 최신 selector·배포 증거로 완료 문구를 정리하고 미확인 화면만 시뮬레이터에서 검사한다. 이후 원본 LRF 확보 여부를 확인하고, 회사 iPad 제외 방침을 유지하며 원본·실기기 전제 조건을 구분한다. 도움말은 남은 요구 범위를 확인한다.
 - 검증 기준: 완료된 작업 재배포/중복 실행 없이 OPEN을 보존하고, 새 요청 selector와 화면 캡처를 대조한다. 회전·작은 화면·테마·큰 글꼴·취소/메뉴 전환의 실행/실패/미실행을 test.md와 ios/Reports/SEQ001V278/에 기록한다.
 - 수정 허용 범위: temp.md, test.md, docs/project_reference/FEATURE_BOUNDARIES.md, ios/TaptionUITests/BatchCaptionQueueUITests.swift, ios/Taption/ContentView.swift, ios/Reports/SEQ001V278/. 추가 소유자 고지: iPhone 편집기에서 큐 데이터가 복원돼도 터치패드가 없는 레이아웃에서는 패널을 표시하지 못했다. root overlay가 실제 transport 프레임을 받아 기존 BatchCaptionQueuePanelLayout으로 단일 큐 영역을 배치하며 iPhone의 터치패드 내 큐는 제외한다. safeAreaInset 첫 방식의 겹침을 재현해 철회했다. 메뉴 backdrop은 공통 EditorTapDismissOverlay로 조정한다. 검증 전 257 배포에 포함됐다고 주장하지 않는다.
-- 진행: 목록 정리와 iPhone 큐 회전/반복 최소화·복원, iPhone 메뉴 가로/세로, iPad 메뉴 가로의 해당 named UI 범위는 완료했다. 정확한 selector·합성 입력·설정과 실패 이력은 test.md/Reports에 보존한다. 원본 LRF/실기기/추가 테마·transport 이동/배율·iPad 회전·도움말 실제 동작은 OPEN이다. 새로 발견한 입력 영역 문제는 UIX001V279/V280에서 이어간다.
+- 진행: 목록 정리와 iPhone 큐 회전/반복 최소화·복원, iPhone 메뉴 가로/세로, iPad 메뉴 가로의 해당 named UI 범위는 완료했다. 정확한 selector·합성 입력·설정과 실패 이력은 test.md/Reports에 보존한다. 원본 LRF/실기기/추가 테마·transport 이동/배율·iPad 회전·도움말 실제 동작은 OPEN이다. 영상 영역 바깥 닫기 UIX001V280은 실제 플레이어를 켠 iPad 시뮬레이터 검증까지 완료했다(test.md UIX001V280). iPhone 하단 파일 버튼 UIX001V279는 대표님 요청으로 보류한다.
 
 ## QUE001F276 · LRF 큐 수정 후 실제 입력 재검증
 
@@ -39,6 +47,8 @@
 - 선행 근거: 구현·257 배포 완료. test.md QUE001F276/REV001R277 및 ios/Reports/REV001R277/의 최종 selector·배포 readback을 참고한다. 미입증 화면·원본·실기기 게이트는 유지한다.
 
 ## QUE001U275 · 큐 자동 폭·최소화 높이 추가 화면 검증
+
+- 추가 완료 범위: iPad 시뮬레이터의 가로→세로→가로, 반복 최소화·복원 6회와 현재 transport 비겹침은 SEQ001V278 추가 검사로 확인했다. Special 좌우·transport 이동/배율·실기기는 미검증이며 iPhone은 사용자 요청으로 보류한다.
 
 - 남은 기준: 회전·컨트롤 메뉴바 이동/배율·Special 좌우·iPhone에서 비겹침, 최소화 높이, 펼치기와 내부 스크롤을 확인한다. 테마·큰 글꼴은 QUE001U272와 함께 검증한다. 배치 단위 5개와 기본 iPad 시뮬레이터 배치/스크롤/최소화 UI는 PASS이며 반복하지 않는다. 실제 터치는 OPEN.
 - 선행 근거: 구현·257 배포 완료. test.md QUE001U275/REV001R277 및 ios/Reports/REV001R277/의 최종 selector·배포 readback을 참고한다. 미입증 화면·원본·실기기 게이트는 유지한다.

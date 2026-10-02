@@ -83,6 +83,16 @@ final class RemoteControlUITests: XCTestCase {
         case "activate":
             app.activate()
             return ["ok": true]
+        case "orientation":
+            let orientations: [String: UIDeviceOrientation] = [
+                "portrait": .portrait, "portraitUpsideDown": .portraitUpsideDown,
+                "landscapeLeft": .landscapeLeft, "landscapeRight": .landscapeRight
+            ]
+            guard let orientation = orientations[op["value"] as? String ?? ""] else {
+                return ["ok": false, "error": "invalid orientation"]
+            }
+            XCUIDevice.shared.orientation = orientation
+            return ["ok": true]
         case "tap", "doubleTap", "longPress", "twoFingerTap":
             return touch(op)
         case "drag":

@@ -1,5 +1,22 @@
 # Physical verification
 
+## SEQ001V278 · iPhone 보류 후 iPad 회전·반복 복원 추가 검증
+
+- 범위 변경: 대표님이 iPhone을 건너뛰도록 요청했다. UIX001V279 및 다른 iPhone 전용 기준은 보류/OPEN으로 보존하며 삭제·통과 처리하지 않는다. 기존 미커밋 앱/테스트 변경을 보존한 채 다음 iPad 시뮬레이터 게이트만 실행했다. 제품 소스 추가 변경·기기 파일 서비스·배포는 수행하지 않았다.
+- 테스트 보완: 마지막 회전이 세로→세로였던 시나리오를 iPad에서 가로→세로→가로로 바꿨다. 처음 실행은 큐 AX frame maxY980.5와 File minY980의 0.5pt 겹침에서 실패했다. 공통 popup chrome의 1pt centered stroke가 바깥 0.5pt를 포함하는 것을 소스/AX와 대조했고, 본문 겹침은 계속 거부하면서 매 화면 File 실제 탭→메뉴 열기→취소로 접근성을 확인하도록 보완했다. 두 번째 실행은 세로의 좁은 외부/내부 가로 스크롤을 움직이기 전에 clear 전체 사각형을 요구해 실패했다. 실제 action/header viewport 안에서만 드래그해 모든 버튼을 완전히 보이게 한 뒤 접근성을 검사하며, 클리핑된 버튼을 직접 누르거나 offset을 주입하지 않는다. 앞선 실패는 그 지점에서 종료돼 이후 회전/복원의 증거가 아니다.
+- 최종 실행: ios/Reports/SEQ001V278/ipad-rotation-next-r3.xcresult의 정확한 BatchCaptionQueueUITests/testQueueLayoutSurvivesRotationAndRepeatedCollapseOnSimulator() 1/1 PASS, failed/skipped/missing 0·repository zero-execution gate PASS. iPad Pro 12.9 시뮬레이터/iOS26.5, 기존 소유 QUE261 draft8개와 8초 무음 영상/3개 SRT, 플레이어 비활성화 레이아웃 입력이다. 세 화면에서 각각 두 번 최소화/복원(총6회), 큐 개수 유지·화면 내 배치·transport 비겹침·File 메뉴 실제 동작·action/toggle 완전 표시를 확인했다. 복원된 확장 위치/크기는 직전 값과1pt 이내, 같은 화면의 최소화 높이는 일정했다.
+- 증거/제한: ipad-rotation-next-source.json은 첫 실행의 동결 소스, ipad-rotation-next-verdict.json은 최종 소스 해시/정확한 selector/9개 화면 및 상태 기록을 연결한다. 각 시도의 log/xcresult/summary/tests·자동 녹화를 보존했다. 소유 build lock/Swift5/Lifetimes/disable-sandbox/bare-slash-regex/index NO 유지. 실기기·원본 LRF 실패5개 재시도·독립 자막 스크롤·다른 테마/큰 글꼴·Special 좌우·transport 이동/배율·메모리/발열/성능은 OPEN이며 이번 결과로 닫지 않는다. iPhone은 미실행/보류다.
+
+## UIX001V280 · 영상 위 불러오기 메뉴의 바깥 탭 입력 소유권
+
+- 범위/원인: clean main ea0f63cb715acef3e61a57d78b608d70079f74d7에서 시작했다. iPad는 tunnel disconnected·DDI unavailable라 기존 실패 5개 재시도를 재시작하지 않았다. 영상의 UIWindow 탭 인식기는 화면 좌표로 입력을 먼저 소유하며, ContentView는 불러오기 메뉴가 열려도 기존 isAppModalInputBlocked에 Help 상태만 전달했다. 영상 탭이 메뉴 backdrop보다 우선되는 문제를 현재 앱 소스에서 재현했다.
+- 최소 수정: ContentView.swift의 기존 앱 모달 입력 차단에 일반 파일/큐 소스 메뉴 상태를 함께 전달한다. 영상 인식기·다중 손가락 실행 취소는 기존 경로로 잠시 차단하고 메뉴가 닫히면 복원한다. 공통 제스처 구현/프로젝트/큐 처리 엔진은 변경하지 않았다. BatchCaptionQueueUITests.swift에는 해당 입력 경로만 검증하는 새 검사와 선택 진단/실제 플레이어 옵션을 추가했다.
+- 수정 전: baseline.xcresult 1개 실행/실패는 AX 조회가 느려 준비 단계 프레임 안정화 8초 대기가 만료된 러너 문제다. 메뉴 탭에 도달하지 않아 제품 실패로 세지 않는다. 준비 조건을 실제 isHittable로 바꾼 baseline-r2.xcresult에서는 정확한 testImportMenuOutsideTapOwnsVideoSubtitleAndTimelineOnSimulator() 1/1이 영상 바깥 탭 후 메뉴가 남는 제품 실패를 재현했다. 입력 전/후 화면과 트리·자동 녹화를 보존했다.
+- 수정 후: fixed.xcresult는 정확한 BatchCaptionQueueUITests/testFileAndQueueImportMenusStayBottomLeadingAndCancelOnSimulator(), BatchCaptionQueueUITests/testImportMenuOutsideTapOwnsVideoSubtitleAndTimelineOnSimulator() 2/2 PASS, failed/skipped/missing 0. 일반 파일 메뉴의 하단 배치·큐 소스 전환·취소와 두 메뉴의 영상/자막 영역/빈 타임라인 6개 바깥 탭을 확인했다. 이 실행의 플레이어 비활성화 입력을 실제 영상 재생 증거로 사용하지 않는다.
+- 보강: real-player.xcresult는 위 새 selector 정확히 1/1 PASS, failed/skipped/missing 0. 실제 8초/30fps 무음 영상 플레이어와 3개 SRT, 기존 소유 QUE261 대기 영상 8개를 사용했다. 영상 좌표가 실제 stage AX frame 안에 있음을 확인하고, 자막은 고정 빈 좌표 대신 실제 두 번째 행의 중앙 좌표를 눌렀다. 두 메뉴 × 영상/자막 행/빈 타임라인에서 메뉴가 닫히고 선택 index·재생 버튼 label·큐 개수가 유지됐다. 메뉴 종료 후 같은 영상 좌표 탭으로 재생이 시작돼 화면 00:01/F38 및 Pause 아이콘을 관측했고 transport 버튼으로 정지했다. 입력 차단이 영구히 남는 경우를 구별하는 대조군이다.
+- 증거: ios/Reports/UIX001V280/verdict.json의 정확한 selector readback과 소스 SHA256, 각 xcresult/summary/tests/log, before/after 화면·AX 트리·녹화, normal-video-playback.png. repository zero-execution gate도 fixed 2·real-player 1로 PASS. 소유 build lock 및 Swift 5/Lifetimes/disable-sandbox/bare-slash-regex/index NO 유지. diff 공백/허용 경로 확인 완료.
+- 판정/제한: UIX001V280의 iPad 가로 시뮬레이터 범위만 완료해 temp.md에서 제거했다. 실제 iPad 입력·장시간 LRF·실패 5개 재시도·재연결 후 전체 SHA·메모리/발열/성능은 기존 OPEN으로 유지한다. 새 앱 소스는 로컬 미배포 변경이며 버전 문자열 259를 기존 설치본의 동일 소스 증거로 쓰지 않는다. iPhone footer UIX001V279는 이후 대표님 요청으로 보류했다.
+
 ## GIT002P283 · main 커밋·푸시
 
 - 대표님 요청 시 시작 상태는 tracked/untracked clean, main의 로컬 3커밋(f07aa345c/708ad8f0f/4d3030f34)이 원격보다 앞서 있었다. 원격 fetch 뒤 behind 0·ahead 3, fast-forward 가능을 확인했다. TEMP trace 0건, 추가 앱 소스 변경 없음.

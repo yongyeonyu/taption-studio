@@ -2787,6 +2787,8 @@ struct ContentView: View {
             },
             timelineInteraction: model.timelineInteraction,
             isAppModalInputBlocked: isHelpPresented
+                || batchCaptionQueue.isImportMenuPresented
+                || batchCaptionQueue.isSourceMenuPresented
         )
         .environmentObject(clipReorderModeCoordinator)
         .environment(\.batchCaptionQueueCoordinator, batchCaptionQueue)
