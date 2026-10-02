@@ -14,7 +14,12 @@ struct BatchCaptionQueuePanelView: View {
     private var palette: EditorChromePalette { editorInterfaceSettings.palette }
     private var usesNarrowViewport: Bool { (availableWidth ?? .infinity) < 300 }
     private var usesShortViewport: Bool {
-        (availableHeight ?? .infinity) < 260 || usesNarrowViewport
+        (availableHeight ?? .infinity) < 260
+    }
+    private var expandedViewportHeight: CGFloat? {
+        availableHeight.map {
+            max(0, $0 - BatchCaptionQueuePanelMetrics.contentPadding * 2)
+        }
     }
 
     var body: some View {
@@ -23,10 +28,16 @@ struct BatchCaptionQueuePanelView: View {
                 collapsedHeader
             } else if usesNarrowViewport {
                 ScrollView([.horizontal, .vertical]) {
-                    expandedContent.frame(width: 300)
+                    expandedContent.frame(
+                        width: 300,
+                        height: usesShortViewport ? nil : expandedViewportHeight,
+                        alignment: .topLeading
+                    )
                 }
+                .defaultScrollAnchor(.topLeading, for: .alignment)
             } else if usesShortViewport {
                 ScrollView(.vertical) { expandedContent }
+                    .defaultScrollAnchor(.top, for: .alignment)
             } else {
                 expandedContent
             }

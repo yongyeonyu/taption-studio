@@ -178,9 +178,6 @@ struct EditorSettingsPopupView: View {
                 compact: usesCompactPopupLayout,
                 viewport: proxy.size
             )
-            let resolvedTabContentHeight = popupLayout.flexibleContentHeight(
-                preferred: tabContentHeight
-            )
             ZStack {
             PrimaryEditorPopupScrim(
                 color: chromeStyle.overlayScrim,
@@ -230,10 +227,10 @@ struct EditorSettingsPopupView: View {
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .top)
-                    // This is a maximum, not a hard height. A hard 420 pt body
-                    // compressed the pinned footer against the popup's lower
-                    // edge on iPad, shrinking its visible button chrome.
-                    .frame(maxHeight: resolvedTabContentHeight, alignment: .top)
+                    // The bounded panel and pinned footer own the height budget.
+                    // Let the scroll body use the remaining space rather than
+                    // leave a second flexible gap below a capped viewport.
+                    .frame(maxHeight: .infinity, alignment: .top)
                     .background(chromeStyle.cardBackground)
                     .clipped()
 
@@ -242,7 +239,6 @@ struct EditorSettingsPopupView: View {
                      삭제 금지: keep the full settings row commented so the feature can return intact later.
                      silenceRemovalRow
                      */
-                    Spacer(minLength: 0)
                     footer
                         // The shared layout keeps the footer at the same resting
                         // side inset as every primary popup's content.

@@ -5,6 +5,90 @@ import XCTest
 /// Downloads contents; no queue state or processing result is injected.
 final class BatchCaptionQueueUITests: XCTestCase {
     @MainActor
+    func testQueueLightThemeLargeTextAndLeftToolsOnSimulator() throws {
+        try verifyQueueThemeControlsOnSimulator(
+            name: "light-left-bottom",
+            settings: #"{"accentTheme":"rose-paper","whiteModeEnabled":true,"trackpadToolColumnSide":"left","playbackWidgetPosition":"bottomOfTouchpad","textSizeStep":4}"#
+        )
+    }
+
+    @MainActor
+    func testQueueDarkThemeLargeTextAndRightToolsOnSimulator() throws {
+        try verifyQueueThemeControlsOnSimulator(
+            name: "dark-right-top",
+            settings: #"{"accentTheme":"blue","whiteModeEnabled":false,"trackpadToolColumnSide":"right","playbackWidgetPosition":"topOfTouchpad","textSizeStep":4}"#
+        )
+    }
+
+    @MainActor
+    private func verifyQueueThemeControlsOnSimulator(name: String, settings: String) throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("Owned simulator fixture only; physical theme gates stay open.")
+        #else
+        guard UIDevice.current.userInterfaceIdiom == .pad else {
+            throw XCTSkip("iPhone checks deferred by owner.")
+        }
+        continueAfterFailure = false
+        let requested = XCTAttachment(string: settings)
+        requested.name = "queue-theme-\(name)-requested-settings"
+        requested.lifetime = .keepAlways
+        add(requested)
+        let app = try launchQueueScreenFixture(interfaceSettings: settings)
+        app.activate()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 15))
+        // A transient system Translation sheet can hide the app's AX window
+        // during startup. Do not measure orientation against its empty frame.
+        let sceneReady = NSPredicate { _, _ in
+            !app.frame.isEmpty && app.descendants(matching: .any)["screen.editor"].firstMatch.exists
+        }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: sceneReady, object: app)],
+                                     timeout: 45), .completed, "Editor scene did not become measurable")
+        // Establish an actual post-launch transition before measuring it.
+        XCUIDevice.shared.orientation = .portrait
+        waitForOrientation(.portrait, in: app)
+        let panel = app.descendants(matching: .any)["panel.batch_caption_queue"].firstMatch
+        let count = app.staticTexts["text.batch_caption_queue.count"].firstMatch
+        let originalCount = count.label
+        let transport = app.descendants(matching: .any)["group.video.transport"].firstMatch
+        for (orientationName, orientation) in [("landscape", UIDeviceOrientation.landscapeRight),
+                                                ("portrait", UIDeviceOrientation.portrait)] {
+            XCUIDevice.shared.orientation = orientation
+            waitForOrientation(orientation, in: app)
+            XCTAssertTrue(transport.waitForExistence(timeout: 15))
+            waitForStableFrame(panel)
+            let expanded = panel.frame
+            assertVisibleQueueFrame(expanded, in: app.frame, avoiding: transport.frame)
+            var heights: [CGFloat] = []
+            for id in ["add", "start", "clear", "stop"] {
+                let control = app.buttons["button.batch_caption_queue.\(id)"].firstMatch
+                bringQueueControlIntoView(control, panel: panel, in: app)
+                XCTAssertTrue(control.exists && control.isHittable, "Unreachable themed action: \(id)")
+                XCTAssertTrue(panel.frame.insetBy(dx: -1, dy: -1).contains(control.frame),
+                              "Themed action clipped: \(id)")
+                XCTAssertGreaterThanOrEqual(control.frame.height, 43)
+                heights.append(control.frame.height)
+                attachSample(app, name: "queue-theme-\(name)-\(orientationName)-\(id)")
+            }
+            XCTAssertLessThanOrEqual((heights.max() ?? 0) - (heights.min() ?? 0), 1)
+            let toggle = app.buttons["button.batch_caption_queue.toggle"].firstMatch
+            bringQueueControlIntoView(toggle, panel: panel, in: app)
+            toggle.tap()
+            waitForQueueHeight(panel, relativeTo: expanded.height, expanding: false)
+            assertVisibleQueueFrame(panel.frame, in: app.frame, avoiding: transport.frame)
+            XCTAssertGreaterThanOrEqual(panel.frame.height, 43)
+            XCTAssertLessThanOrEqual(panel.frame.height, transport.frame.height + 1)
+            attachSample(app, name: "queue-theme-\(name)-\(orientationName)-collapsed")
+            app.buttons["button.batch_caption_queue.toggle"].firstMatch.tap()
+            waitForQueueHeight(panel, relativeTo: 44, expanding: true)
+            XCTAssertEqual(panel.frame.height, expanded.height, accuracy: 1)
+            XCTAssertEqual(count.label, originalCount)
+            XCTAssertFalse(app.buttons["button.batch_caption_queue.pause"].exists,
+                           "Theme/layout changes must not start processing")
+        }
+        #endif
+    }
+
+    @MainActor
     func testQueueLayoutSurvivesRotationAndRepeatedCollapseOnSimulator() throws {
         #if !targetEnvironment(simulator)
         throw XCTSkip("Owned simulator fixture only; physical gates stay open.")
@@ -213,7 +297,7 @@ final class BatchCaptionQueueUITests: XCTestCase {
     }
 
     @MainActor
-    private func launchQueueScreenFixture(capturesInputState: Bool = false) throws -> XCUIApplication {
+    private func launchQueueScreenFixture(capturesInputState: Bool = false, interfaceSettings: String? = nil) throws -> XCUIApplication {
         let fixtureRoot = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().appendingPathComponent("Reports/Fixtures")
         let video = fixtureRoot.appendingPathComponent("no_audio_fallback_8s.mp4")
@@ -226,7 +310,9 @@ final class BatchCaptionQueueUITests: XCTestCase {
         }
         app.launchEnvironment["AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT"] = "1"
         app.launchEnvironment["AISS_APP_CHANNEL"] = "internal"
-        if UIDevice.current.userInterfaceIdiom == .phone {
+        if let interfaceSettings {
+            app.launchEnvironment["AISS_FORCE_EDITOR_INTERFACE_SETTINGS_JSON"] = interfaceSettings
+        } else if UIDevice.current.userInterfaceIdiom == .phone {
             app.launchEnvironment["AISS_FORCE_EDITOR_INTERFACE_SETTINGS_JSON"] =
                 #"{"accentTheme":"rose-paper","trackpadToolColumnSide":"left","playbackWidgetPosition":"bottomOfTouchpad","textSizeStep":4}"#
         }
@@ -337,8 +423,11 @@ final class BatchCaptionQueueUITests: XCTestCase {
         let predicate = NSPredicate { _, _ in
             orientation.isPortrait ? app.frame.height > app.frame.width : app.frame.width > app.frame.height
         }
-        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: app)], timeout: 15), .completed,
-                       "Requested orientation did not appear on screen")
+        let result = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: app)], timeout: 15)
+        if result != .completed {
+            attachSample(app, name: "queue-orientation-unready-\(orientation.rawValue)")
+        }
+        XCTAssertEqual(result, .completed, "Requested orientation did not appear on screen")
     }
 
     @MainActor

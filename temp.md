@@ -1,11 +1,26 @@
 # 남은 작업
 
+## IPD002I287 · UI 수정본 iPad 설치
+
+- 원인: 대표님이 UI 수정본의 iPad 설치와 로컬 main 커밋을 승인했다.
+- 해결: 수정 소스를 동결하고00.02.57/261 버전 세트를 검증·로컬 커밋한 뒤 canonical owner-lock 빌드와 무선 설치·실행을 진행한다.
+- 검증 기준: clean SHA·빌드/서명·설치·실행·설치된 bundle 버전과 생성 provenance를 별도로 기록한다. 물리 동작 검증과 푸시/업로드는 포함하지 않는다.
+
+## UIP002A286 · UI 패딩 점검의 남은 범위
+
+- 원인: 대표님이 전체 UI 점검 결과 확인과 확인된 여백 문제 수정을 요청했다.
+- 완료 증거: 큐 상단 정렬/목록 높이, 프레임 입력 좌우 정렬, 설정 footer 공백 수정 및 관측한 메뉴 검토는 test.md UIP002A286과 ios/Reports/UIP002A286/fix-verdict.json에 보존했다. 완료한 수정 기준은 작업 목록에서 제거했다.
+- 남은 해결: 실제로 열리지 않은 클립 전환 화면과 실기기 전용 음성 화면, 미관측 UI 상태 및 전체 테마/글꼴 조합을 전제가 갖춰진 후 관측한다. 새 오류가 확인되면 소유자 경로/이유를 고지하고 최소 수정한다.
+- 검증 기준: 실제 화면 캡처와 조작 결과로 판정하고 정적 목록이나 러너 PASS로 전체 UI를 통과 처리하지 않는다. 도움말 제외 및 iPhone/실기기 인증 보류는 유지한다.
+
 ## IPD002V284 · 실제 iPad XCUITest
 
 - 원인: 대표님이 실제 iPad XCUITest를 요청했다. 목록은 disconnected였으나 상세 조회로 무선 connected·DDI true를 확인했고 설치본은259다. 메뉴 수정은 미설치 상태이므로 새 개발 후보260으로 검증한다.
 - 해결: 현재 기기 큐 JSON을 보존하고 소스를 동결·버전검사·기존 main 커밋 승인으로 고정한 뒤 canonical 빌드/설치와 정확한 RemoteControlUITests/testRemoteControlSession()으로 실제 화면을 조작한다. 테스트 러너와 앱 버전/SHA를 구분한다.
 - 검증 기준: 설치/전체 SHA readback·큐 메뉴·회전/복원·버튼/스크롤을 실제 XCUI 조작·녹화·정확한 selector/counts로 판정한다. 원본/보관 결과를 보존하며 미실행 항목은 OPEN이다. 현재 queue-before.json은 active0·archived15로 이전 실패5를 자동 복원하지 않는다.
 - 범위: 현재 메뉴/테스트 변경, 버전4개 소유자/활성 릴리스 노트,temp.md/test.md,Reports/IPD002V284/, 해당 후보 handoff. 기기 연결 전제와 제품 실패를 구분한다.
+- 진행: clean 후보8b7365f21의260 빌드·서명·무선 설치·실행과 앱 목록 버전 readback은 완료했다. 정확한 버전 checkpoint는 r3에서1/1 PASS다. physical-ui.xcresult는 자동화 모드 초기화 시스템 실패1개이며 요청한 RemoteControl selector는 미실행이다. 실제 화면에 ‘XCTest 앱을 사용하려면 iPad 암호 입력 / Enable UI Automation’ 창이 떠 있어 대표님의 기기 암호 입력을 기다린다. 설치 후 active0·archived15·보관 기록/설정 동일을 확인했다. 설치본 전체 SHA 화면 readback·메뉴/회전/스크롤은 OPEN이다. 근거 test.md IPD002V284 및 Reports/IPD002V284/.
+- 현재 전제: 대표님이 외출 중이므로 암호 인증·실기기 재시도는 보류하고 Mac 작업을 먼저 진행한다. 새 기기 러너를 자동 재시작하지 않는다.
 
 - 진행 범위: 대표님 요청으로 iPhone 전용 수정·화면 검증은 보류한다. 해당 OPEN 기준과 기존 증거는 보존하고 iPad·공통 항목부터 진행한다.
 
@@ -47,6 +62,8 @@
 - 선행 근거: 구현·257 배포 완료. test.md QUE001F276/REV001R277 및 ios/Reports/REV001R277/의 최종 selector·배포 readback을 참고한다. 미입증 화면·원본·실기기 게이트는 유지한다.
 
 ## QUE001U275 · 큐 자동 폭·최소화 높이 추가 화면 검증
+
+- 추가 완료: QUE002V285에서 밝은 rose-paper/Special왼쪽/컨트롤아래와 어두운 blue/Special오른쪽/컨트롤위, 앱 textSizeStep4의 가로·세로 조합을 focused XCUITest2/2 PASS·missing0으로 확인했다. 실제 가로 스크롤 후 action 접근·동일 높이·최소화/복원·컨트롤 비겹침을 확인했다. 전체 이동/배율 조합·시스템 동적 글꼴·실기기는 OPEN이다. 근거 test.md QUE002V285 및 Reports/QUE002V285/verdict.json.
 
 - 추가 완료 범위: iPad 시뮬레이터의 가로→세로→가로, 반복 최소화·복원 6회와 현재 transport 비겹침은 SEQ001V278 추가 검사로 확인했다. Special 좌우·transport 이동/배율·실기기는 미검증이며 iPhone은 사용자 요청으로 보류한다.
 

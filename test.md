@@ -1,5 +1,23 @@
 # Physical verification
 
+## QUE002V285 · 실기기 보류 중 iPad 테마·큰 앱 글꼴 검증
+
+- 범위: 대표님이 외출 중이므로 iPad 암호 인증/재시도를 보류하고 QUE001U259/U272/U275의 Mac에서 가능한 화면 검사를 진행했다. 앱 소스/설치된260은 변경하지 않았고 BatchCaptionQueueUITests.swift에 두 선택자와 공통 준비/실패 캡처만 보완했다. 입력은 기존 소유 시뮬레이터 QUE261 draft8개·8초 무음 영상/3개 자막이며 실제 원본 처리/재생 증거가 아니다.
+- 실행 조건: 밝은 rose-paper/Special왼쪽/컨트롤아래, 어두운 blue/Special오른쪽/컨트롤위의 두 조합에 앱 textSizeStep4를 요청했다. 시스템 Dynamic Type를 조작한 검사가 아니다. final-effective-themes.json의 새 세션은 각각 rose-paper/prefers_light true,blue/prefers_light false로 요청한 테마와 일치하고 실제 캡처에서도 좌우·상하 위치와 밝기 차이를 확인했다.
+- 실패/대조군: 첫 theme-large.xcresult는2/2였지만 rose-paper의 dark 요청이 light로 정규화돼 어두운 모드 통과 증거로 쓰지 않는다. blue로 바꾼 dark-corrected/dark-prepared/dark-scene-ready/dark-diagnostic은 각1개 실행/실패이며 시작 가로 방향 판정 전에 멈췄다. 같은 검사 절차의 light-control도1개 실패했다. 실패 캡처는 실제 앱 창이1024×1366 세로로 남는 것을 보였으며 단순 AX 조회 오류라고 확정하지 않는다. 별도 native launch에서 일시적인 시스템 Translation 창을 관측했지만 이것이 회전 실패 원인이라는 인과는 미확정이다. 다른 세션/실기기 작업을 보존한 채 소유 시뮬레이터만 shutdown/boot했고 앱·큐 데이터 초기화/삭제 없이 회전 전제가 복구됐다.
+- 최종: after-reboot.xcresult에서 정확한 BatchCaptionQueueUITests/testQueueLightThemeLargeTextAndLeftToolsOnSimulator(),BatchCaptionQueueUITests/testQueueDarkThemeLargeTextAndRightToolsOnSimulator() total2/pass2/fail0/skip0/missing0·zero-execution gate PASS. 두 조합의 가로/세로에서 add/start/clear/stop을 실제 가로 스크롤로 완전히 표시한 뒤 접근 가능·43pt 이상·높이 차1pt 이내·패널 내 전체 프레임을 확인했다. 컨트롤 비겹침, 최소화 높이, 복원 높이1pt 이내, 큐 개수 유지/자동 실행 미발생도 통과했다. final-attachments에20개 스크린샷·상태/중앙 로그 첨부를 보존했다.
+- 보존/제한: final-queue.json은 queue-before.json과 전체 레코드가 동일하며8개 draft 상태를 유지한다. source/selector/테마 로그·화면 경로·정확한 counts는 Reports/QUE002V285/verdict.json에 묶었다. 모든 테마·교차 위치 전체 조합·컨트롤 배율·OS Dynamic Type·실제 터치/자막 인식·메모리/발열/성능은 OPEN이다. 이번 scoped 검증만 temp.md에서 제거하고 기존 실기기·iPhone 보류 항목은 유지한다.
+
+## IPD002V284 · 실제 iPad XCUITest 초기화 전제
+
+- 후보/기기: clean main8b7365f21bee18665e9b3ebaf3dfd8dccf345d93,00.02.56(260). 실제 iPad Pro12.9 6세대/iPadOS27.0.1(24A446), 동적 조회한 CoreDevice4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E의 무선 connected·DDI true를 확인했다. iPhone은 사용자 요청으로 보류한다.
+- 버전 검사: candidate-version 첫 시도는 커버리지 설정 차이로 준비 중 중단했다. r2의 target/suite 누락 선택자는0개 실행으로 PASS가 아니다. 후보 커밋 설명과 candidate-source.json에1/1을 먼저 적은 오류를 확인해 기록을 정정했다. r3은 정확한 TaptionTests/TaptionTests/versionMatchesCurrentReleaseCheckpoint()를 실행했고 동일 xcresult에서 total1/pass1/fail0/skip0·정확한 nodeIdentifier 및 zero-execution gate PASS를 확인했다. r2를 성공 증거로 재사용하지 않는다.
+- 빌드/설치: canonical build_xcode27_device.sh와 owner-aware lock·Swift5/Lifetimes/disable-sandbox/bare-slash-regex/index NO로 앱 빌드 exit0. built-identity.json의 bundle/version/build/전체 provenance SHA가 일치한다. install.json/launch.json은 성공했고 apps-installed.json에서 실제 com.taption.studio의00.02.56/260을 읽었다. 빌드 SHA는 설치본 화면 SHA readback과 구분한다.
+- XCUITest 준비: canonical connected-iPad planner의 실제 기기/host preflight로 계획했다. 별도 잠금 아래 TaptionPhysicalUITests build-for-testing exit0. physical-target-proof.json의 실제 UITargetAppPath는 Taption.app/com.taption.studio/260/동일 SHA이며 테스트 호스트 앱과 구분한다.
+- 실행 결과: physical-ui.xcresult의 total1/pass0/fail1은 ‘The test runner failed to initialize for UI testing. (Underlying Error: Timed out while enabling automation mode.)’ 시스템 실패다. 정확한 RemoteControlUITests/testRemoteControlSession() 노드는 없고 메뉴·회전·카드 조작은0개 실행/미검증이다. 제품 테스트1개 실패나 앱 크래시로 해석하지 않는다. physical-ui.exit65와 summary/tests를 함께 보존했다.
+- 원인 구분: Mac Developer Tools enabled·Automation Mode disabled/auth bypass on demand로 host preflight warning/실행 허용이었다. 복구 wrapper는 sudo 암호가 없어 실행되지 않았다. 이후 실제 기기 screenshot(after-automation-timeout.png)에 ‘XCTest 앱을 사용하려면 iPad 암호 입력 / Enable UI Automation’ 인증 창을 확인했다. 대표님의 직접 암호 입력이 필요하며 새로운 전제 확인 전 같은 러너를 반복 실행하지 않는다.
+- 보존/OPEN: queue-after-install.json에서 기존 job의 active0·archived15, 보관 결과 레코드와 동결 설정이 queue-before.json과 동일하다(preservation.json). 이전 실패5개는 현재 목록에 없으며 복원/새 큐 실행·원본/완료 결과 삭제를 하지 않았다. 전체 설치 SHA 화면 readback·실제 메뉴/회전/독립 스크롤·원본 LRF 처리·외부 출력/원본 바이트 해시·청취/메모리/발열/성능은 OPEN이다. 증거는 ios/Reports/IPD002V284/에 보존한다.
+
 ## SEQ001V278 · iPhone 보류 후 iPad 회전·반복 복원 추가 검증
 
 - 범위 변경: 대표님이 iPhone을 건너뛰도록 요청했다. UIX001V279 및 다른 iPhone 전용 기준은 보류/OPEN으로 보존하며 삭제·통과 처리하지 않는다. 기존 미커밋 앱/테스트 변경을 보존한 채 다음 iPad 시뮬레이터 게이트만 실행했다. 제품 소스 추가 변경·기기 파일 서비스·배포는 수행하지 않았다.
@@ -1183,3 +1201,29 @@ finished candidate and are not evidence that its source is complete.
 - [ ] `NSF922V001` / `VAD921D001`: on the identifiable installed candidate, observe cancel/retry, project switch, save/reopen, bypass and playback with the owner's original Photos project; retain completion, crash and peak-memory evidence. The synthetic 20-second and 1,250-second inputs do not close this gate.
 
 Current source-route evidence: 42/42 Photos/Files decoded PCM hashes matched; 20-second menu automation completed 12/12 per route. The 1,250-second synthetic Photos combined filter completed on iPad. Source/test details are in `ios/Reports/ALL922P002/` and `ios/Reports/NSF922V001/`. No listening or original-project outcome follows from those counts.
+## UIP002A286 · UI 여백 점검 및 영역 캡처
+
+- 범위: 현재260 시뮬레이터. Help 및 Phone 디렉터리를 제외한 UI330 Swift 파일의 padding400곳은 정적 목록이며 모든 화면 PASS를 뜻하지 않는다. Reports/UIP002A286/padding-inventory.json에 경로/행을 보존했다. 기존 QUE002V285의 큐 화면20장 및 새 settings/analysis/style-text/style-background/video-info/frame-jump 정상 화면을 대조했다.
+- 캡처: simctl terminate/launch/io를 직렬 실행했다. 첫7장은 시작 화면/애니메이션으로 판정에서 제외했다. 대기 후 ready PNG를 직접 확인했다. style-export-ready는 실제 텍스트 탭이므로 출력 메뉴 증거가 아니다. 이번 실행은 XCUITest가 아니며 새 named-test PASS를 주장하지 않는다.
+- 관찰1: 세로 좁은 큐 패널은 상단 경계부터 제목까지 약185pt 공백이 보인다. 좁은 viewport의 양방향 ScrollView·고정300pt expandedContent 및 내부 높이 제약이 조사 대상이며 정확한 원인은 미확정이다. issue-queue-top-gap.png.
+- 관찰2: 프레임 입력 행은 고정168pt 값 영역으로 왼쪽 약16pt/오른쪽 약68pt 여백을 보여 숫자패드 전체 폭과 정렬이 다르다. VideoTimelinePopupViews.swift의 입력 HStack 및 FrameJumpValueDisplayView.frame(width:168,height:44)이 근거다. 기능 실패가 아닌 정렬 검토 사항이다. issue-frame-input.png.
+- 관찰3: 설정 본문과 footer 사이 약60pt 이상의 공백이 나타난다. EditorSettingsPopupView.swift의 Spacer(minLength:0)·고정 panelSize 및 footerSupplementalInset으로 의도된 footer 고정 배치다. 패딩 오류로 확정하지 않고 밀도 검토 후보로 기록한다. review-settings-footer.png.
+- 제외: 큐 카드 수평10/수직8, 큐 추가3pt, 자막 행 좌10/우1+scrollbar clearance, 분석 카드2pt clipping 여유, 스타일 하단 scroll inset은 근거 있는 차이로 오류 목록에 넣지 않았다. 원본 PNG와 crop-index.json의 픽셀 좌표를 보존했다.
+- OPEN: 미관측 메뉴/다른 설정 탭/스크롤 하단/전체 테마 조합. 도움말 및 실기기/iPhone 보류 유지. 앱 소스·버전·큐 처리 결과는 수정하지 않았다.
+
+### UIP002A286 · 수정 및 확대 점검 결과 (2026-10-02)
+
+- 위의 초기 관찰은 수정 전 단계다. 최종 수정 소유자는 BatchCaptionQueuePanelView.swift, EditorSettingsPopupView.swift, VideoTimelinePopupViews.swift의 3개뿐이며 기존 릴리스 노트/UITest 변경을 보존했다.
+- 큐: 좁은 양방향 ScrollView의 작은 콘텐츠가 가운데 정렬되는 원인을 상단 정렬 anchor로 수정했다. 좁다는 이유만으로 short viewport를 적용하던 조건을 실제 높이 조건으로 제한하고 긴 세로 패널의 내부 높이를 명시해 목록이 빈 영역을 채우게 했다. 짧은 화면의 스크롤과 144pt 목록은 유지한다.
+- 프레임 입력: 고정168pt 대신 최소168pt/가용 폭 확장으로 숫자패드와 좌우 정렬을 맞췄다. 설정: 본문 최대 높이 제한과 중간 Spacer를 제거하고 본문이 고정 footer까지 차지하도록 했다. 하단 버튼 높이/보충 inset은 유지했다.
+- 빌드: fix-build는 build에 test 전용 enableCodeCoverage 인수를 준 실행 오류(exit64)로 컴파일 전 실패했다. 해당 인수 제거 후 fix-build-r2는 exit0/BUILD SUCCEEDED다. 최종 큐 높이 수정까지 포함한 final-queue.xcresult의 빌드 및 테스트도 성공했다. 모든 Xcode 실행은 소유자 build lock과 Xcode27 Swift5/Lifetimes 호환 플래그를 사용했다.
+- 확대 관측: RemoteControlUITests/testRemoteControlSession()은 ui-audit.xcresult에서 executed1/passed1이다. 이는 명령 러너 완료이며 전체 화면 검증 PASS를 뜻하지 않는다. 메인, 불러오기/큐 불러오기, 프로젝트/출력 메뉴, 설정5탭과 하단, 분석5탭, 스타일3탭/테두리/그림자, 정보/프레임 입력, 자막 분할/병합, 메모와 재생 위치 메뉴를 실제 열고 JPEG58장을 보존했다. 이 감사 실행은 최종 큐 높이 변경 전이며 나머지 두 수정 소유자는 최종과 같다.
+- 감사 한계: 초기/전환 중 빈 캡처, 잘못된 autoCaption 탭 요청, 열리지 않은 클립 전환은 통과 증거에서 제외했다. auto_caption 탭은 올바른 식별자로 재관측했다. 폰트 추가는 시스템 Files 선택기이며 앱 스타일 검증과 구분했다. 시뮬레이터 음성 입력은 실기기 요구 화면이라 OPEN이다. 의도된 행/그룹 여백과 scrollbar clearance는 변경하지 않았다. 관측 범위에서 추가 확정 패딩 오류는 없었다.
+- 최종 집중 검증: final-queue.xcresult의 BatchCaptionQueueUITests/testQueueDarkThemeLargeTextAndRightToolsOnSimulator() 및 BatchCaptionQueueUITests/testQueueLightThemeLargeTextAndLeftToolsOnSimulator() 정확한 두 selector가 모두 Passed다. executed2/passed2/failed0/skipped0, zero-execution min2 gate PASS. 큰 앱 글꼴/밝은·어두운 테마/좌우 도구/가로·세로/실제 가로 스크롤/버튼 높이·터치/접기·펼치기/컨트롤 비겹침을 확인했고 첨부62개 중 화면20장을 보존했다. 큐 세로 목록이 상단부터 아래까지 채워지는 실제 최종 캡처를 확인했다.
+- 보존: 소유한 시뮬레이터 큐55F1EBDB-13DB-44C2-8277-6D37A687C0FC의 전후 전체 JSON 동일과 current.txt 동일을 확인했다. 큐 실행을 시작하지 않았다. 감사의 편집 조작은 전용 fixture이며 모든 편집기 설정 불변을 주장하지 않는다. final-source-hashes.json의 3개 파일 hash가 최종 소스와 일치한다. 버전260의 미커밋 수정이며 실기기 설치/배포 증거가 아니다.
+- 수정 영역 크롭: fixed-queue-region.png, fixed-frame-region.png, fixed-settings-region.png. 원본과 픽셀 좌표는 fix-crop-index.json, 결과는 fix-verdict.json, 정확한 테스트 구조는 final-queue-tests.json과 final-queue-summary.json에 보존했다.
+- OPEN: 미관측 상태/전체 테마·Dynamic Type 조합, 클립 전환 화면과 실기기 음성 화면. 도움말 제외, iPhone/실기기 보류 및 기존 실제 기기 OPEN을 유지한다.
+
+## IPD002I287 · iPad 설치 후보 준비
+
+- 대표님이 로컬 main 커밋 후 설치를 승인했다. UIP002A286 최종 소스와 관련 테스트/문서를 보존해00.02.57/261 후보를 동결한다. 기존2개 큐 테스트 PASS는 행동 수정 증거이며 새 버전의 named checkpoint 실행은 별도다. 설치·실행·readback 결과는 Reports/IPD002I287/에 기록한다.

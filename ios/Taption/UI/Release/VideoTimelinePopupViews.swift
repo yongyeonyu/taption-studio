@@ -478,7 +478,8 @@ struct FrameJumpValueDisplayView: View {
                 design: .monospaced
             ))
             .foregroundStyle(foreground)
-            .frame(width: 168, height: 44)
+            .frame(minWidth: 168, maxWidth: .infinity)
+            .frame(height: 44)
             .background(background)
             .clipShape(
                 RoundedRectangle(
