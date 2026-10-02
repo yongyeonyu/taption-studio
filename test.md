@@ -1227,3 +1227,10 @@ Current source-route evidence: 42/42 Photos/Files decoded PCM hashes matched; 20
 ## IPD002I287 · iPad 설치 후보 준비
 
 - 대표님이 로컬 main 커밋 후 설치를 승인했다. UIP002A286 최종 소스와 관련 테스트/문서를 보존해00.02.57/261 후보를 동결한다. 기존2개 큐 테스트 PASS는 행동 수정 증거이며 새 버전의 named checkpoint 실행은 별도다. 설치·실행·readback 결과는 Reports/IPD002I287/에 기록한다.
+
+### IPD002I287 · 설치 결과
+
+- 로컬 후보 커밋0faf0b018e5fdff1ac76b61e57500d6ded73c936, clean main에서 canonical build_xcode27_device.sh 실행. 공용 owner lock, Swift5/Lifetimes 플래그 유지. BUILD SUCCEEDED/exit0, 서명 완료. 버전/문서 검사 PASS.
+- iPad00008112-000964980E45401E에 devicectl 무선 설치 및 실행 성공. 설치 앱 목록 readback00.02.57/261. 산출물 TaptionBuildProvenance.plist의 전체 SHA가 후보와 일치한다. 설치된 SHA의 실제 화면 readback은 미실행이며 산출물 provenance와 구분한다.
+- 교체 전후 current.txt와 해당 큐 전체 JSON 동일. 원본/결과 삭제와 큐 실행·UI 테스트는 하지 않았다. 기존 실기기 OPEN 유지. 증거 Reports/IPD002I287/{candidate-source,built-provenance,install,launch,apps-after,verdict}.json 및 device-build.log.
+- 푸시/업로드 없음. 설치 기록의 후속 문서 커밋은 설치된 앱 소스 SHA가 아니다.
