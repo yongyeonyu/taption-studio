@@ -1234,3 +1234,25 @@ Current source-route evidence: 42/42 Photos/Files decoded PCM hashes matched; 20
 - iPad00008112-000964980E45401E에 devicectl 무선 설치 및 실행 성공. 설치 앱 목록 readback00.02.57/261. 산출물 TaptionBuildProvenance.plist의 전체 SHA가 후보와 일치한다. 설치된 SHA의 실제 화면 readback은 미실행이며 산출물 provenance와 구분한다.
 - 교체 전후 current.txt와 해당 큐 전체 JSON 동일. 원본/결과 삭제와 큐 실행·UI 테스트는 하지 않았다. 기존 실기기 OPEN 유지. 증거 Reports/IPD002I287/{candidate-source,built-provenance,install,launch,apps-after,verdict}.json 및 device-build.log.
 - 푸시/업로드 없음. 설치 기록의 후속 문서 커밋은 설치된 앱 소스 SHA가 아니다.
+
+## UIX002S288 · 파일 열기 메뉴 스타일
+
+- IMG_0836/IMG_0837을 PNG로 변환해 실제 메뉴 비교. ProjectMenuPopupView의 header/Divider/command row/outer chrome 토큰을 BatchCaptionQueueImportMenuView에 적용했다. 내부 section padding/chrome와 하단 취소 행을 제거하고 기존 cancel 식별자를 header X에 유지했다. open/source 두 모드의 실행 콜백은 유지했다. 실제 렌더/빌드/기기 설치는 미실행이며 사진과 동일한 시각 결과 PASS를 주장하지 않는다.
+
+### UIX002S288 · 실제 시뮬레이터 메뉴 검증
+
+- QUE002S289/focused-r2.xcresult의 testFileAndQueueImportMenusStayBottomLeadingAndCancelOnSimulator() 및 testImportMenuOutsideTapOwnsVideoSubtitleAndTimelineOnSimulator() 모두 PASS다. title/icon/X/divider/flat command rows의 실제 캡처를 확인했다. 파일→큐 입력 전환·X/바깥 닫기·실제 플레이어/자막/타임라인 입력 회귀를 검사했다. UI 2/2와 이미지15개를 보존했으며 iPad 실제 화면은 별도다.
+
+## QUE002S289 · 최신 메인 설정과 결과 보존
+
+- 모든 시작/재개/실패 재시도/자동 복귀에 composition의 latestSettings callback을 연결했다. 명시적으로 전달한 설정이 우선하며 한 실행에서는 고정한다. 이전 job 설정의 SHA256 지문을 선택되지 않은 legacy 항목에도 남겨 새 job 설정으로 잘못 귀속하지 않는다.
+- 설정이 달라진 선택된 미완료 항목만 단계/proof를 무효화하고 별도 artifactRevisionID 디렉터리에서 재처리한다. schema1 기존 경로/기록을 읽으며 완료 항목은 변경하지 않는다. 이름과 이전 내부 체크포인트/SRT/MOV/Photos receipt를 보존한다. 검증한 이전 전달 proof와 목적지 현재 바이트가 동일할 때만 외부 파일을 원자 교체한다. 사용자 변경/다른 파일 및 손상된 소스는 실패 대조군으로 확인했다.
+- focused.xcresult/exit65는 새 테스트 #expect 안의 throwing expression 컴파일 오류로 실행 전 중단됐다. 값을 미리 계산한 뒤 focused-r2.xcresult는65 실행·65 통과·0 실패·0 스킵이다. 정확한 selector readback: Coordinator27, Store29, Worker3, CombinedPipeline4, 메뉴UI2. 새 회귀6개·UI2개 missing0; min65 zero gate PASS. selector-readback.json 및 menu-attachments/manifest.json 보존.
+- 새 버전262의 TaptionTests/versionMatchesCurrentReleaseCheckpoint()는 version-262.xcresult에서1 실행/통과,0 실패/스킵이다. 정적 version/docs 검사와 별도 증거다. 합계66 실행/통과이며 실제 음성 엔진/실기기 성능/원본 출력 결과를 뜻하지 않는다.
+- 변경 소유자는 ContentView, 큐 Job/Store/Coordinator/ProcessingAdapter/Panel/ImportMenu, 관련 Coordinator/Store tests 및 버전4개/doc owners다. 공개 프로젝트 형식·원본 FPS/미디어를 변경하지 않았다. 후보 commit/build/install 결과는 후속 증거로 기록한다.
+
+## ALL002E290 · temp 전체 실행 범위와 선행 조건
+
+- 도움말/iPhone/TestFlight를 보류하고 iPad·공통 작업을 진행한다. 첫 목록41개 ID와 분류를 QUE002S289/temp-item-inventory.json에 보존했다. 과거 후보/완료 수치는 역사 증거이며 현재 후보 실행으로 사용하지 않는다.
+- 원본 LRF20/0085와 AUDI_A6/기준 SRT/Photos 프로젝트는 대표님 선택·위치 답변을 요청했다. Downloads의 깊이2 및 현재 마운트 볼륨에서는 Mac 원본을 찾지 못했다. 없는 자료로 실제 품질/출력/스마트 컷/장시간/성능을 통과 처리하지 않는다.
+- 위상 보존 v2 실험의 보존 CSV406건은 수치 판정24 PASS/382 REPORT_ONLY/0 FAIL이다. 이전 미달3건 기록과 구분하며 현재 원본·현재 후보의 청취 판정은 OPEN이다. 기존 비교 음원은 ALL922P002/webrtc-phase-v2-analysis/level5-listening에 보존돼 있다.

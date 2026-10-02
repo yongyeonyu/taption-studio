@@ -1,5 +1,25 @@
 # 남은 작업
 
+## QUE002S289 · 최신 메인 설정으로 큐 시작·재개·재시도
+
+- 원인: 시작만 메인 설정을 전달하고 재개/실패 재시도는 저장된 job.settings를 우선해 변경한 설정을 반영하지 않았다.
+- 해결: 모든 실행 진입에서 최신 메인 설정을 캡처하고 한 실행 동안 고정한다. 항목별 설정 지문과 결과 세대로 다른 설정의 체크포인트를 차단한다. 완료 항목·예약 이름·이전 결과는 보존하고 입증된 외부 파일만 교체한다.
+- 검증 기준: 설정 동일/변경, legacy 복구, 실패만 재시도, 완료/대기 보존, Photos 영수증 격리, 외부 충돌과 취소 대조군을 집중 검사한다. 실제 iPad 설정/실행/출력은 별도 기록한다.
+- 완료 증거: 집중65개/실패0/스킵0, 새 회귀6개와 메뉴UI2개 exact selector PASS. 버전262 checkpoint1/1 PASS. 남은 기준은 실제 iPad 최신 설정·재개/재시도와 원본 결과다. Reports/QUE002S289/ 참고.
+- 변경 범위: ContentView.swift, BatchCaptionQueueJob/Store/Coordinator/ProcessingAdapter/PanelView, 관련 Coordinator/Store tests, FEATURE_BOUNDARIES.md, temp.md/test.md 및 이 작업 Reports. UIX002S288의 기존 메뉴 변경을 보존한다.
+
+## ALL002E290 · temp 전체 iPad·공통 미완료 검증
+
+- 원인: 완료 문구·오래된 후보와 실제 미입증 항목이 섞여 있다.
+- 해결: 최신 증거로 중복을 정리하고 큐/원본/필터/편집/출력/Debug·Release 성능의 첫 미입증 게이트부터 진행한다. 원본 선택·인증과 손/청취 판정은 대표님과 함께 수행한다.
+- 검증 기준: exact selector/counts와 원본/출력 해시·실제 화면·성능을 후보별로 기록한다. 통과한 항목만 제거한다. 도움말/iPhone/TestFlight는 보류, 로컬 main 커밋·iPad 설치만 전달한다.
+
+## UIX002S288 · 파일 열기 메뉴 스타일 통일
+
+- 원인: IMG_0836의 파일 메뉴는 프로젝트 메뉴와 달리 내부 검은 section 및 하단 취소 버튼을 사용했다.
+- 해결: BatchCaptionQueueImportMenuView.swift만 변경해 IMG_0837의 ProjectMenuPopupView와 같은 제목 아이콘/X·Divider·명령 행·폭·패딩·chrome 구성을 사용한다. 기존 동작과 식별자는 유지한다.
+- 검증 기준: 수정 후 실제 화면에서 프로젝트 메뉴와 비교한다. 소스/시뮬레이터 빌드와 실제 메뉴 캡처·닫기/전환2개 selector는 PASS다. iPad 수정본 설치·화면 확인은 별도 진행한다.
+
 ## UIP002A286 · UI 패딩 점검의 남은 범위
 
 - 원인: 대표님이 전체 UI 점검 결과 확인과 확인된 여백 문제 수정을 요청했다.
@@ -14,7 +34,7 @@
 - 검증 기준: 설치/전체 SHA readback·큐 메뉴·회전/복원·버튼/스크롤을 실제 XCUI 조작·녹화·정확한 selector/counts로 판정한다. 원본/보관 결과를 보존하며 미실행 항목은 OPEN이다. 현재 queue-before.json은 active0·archived15로 이전 실패5를 자동 복원하지 않는다.
 - 범위: 현재 메뉴/테스트 변경, 버전4개 소유자/활성 릴리스 노트,temp.md/test.md,Reports/IPD002V284/, 해당 후보 handoff. 기기 연결 전제와 제품 실패를 구분한다.
 - 진행: clean 후보8b7365f21의260 빌드·서명·무선 설치·실행과 앱 목록 버전 readback은 완료했다. 정확한 버전 checkpoint는 r3에서1/1 PASS다. physical-ui.xcresult는 자동화 모드 초기화 시스템 실패1개이며 요청한 RemoteControl selector는 미실행이다. 실제 화면에 ‘XCTest 앱을 사용하려면 iPad 암호 입력 / Enable UI Automation’ 창이 떠 있어 대표님의 기기 암호 입력을 기다린다. 설치 후 active0·archived15·보관 기록/설정 동일을 확인했다. 설치본 전체 SHA 화면 readback·메뉴/회전/스크롤은 OPEN이다. 근거 test.md IPD002V284 및 Reports/IPD002V284/.
-- 현재 전제: 대표님이 외출 중이므로 암호 인증·실기기 재시도는 보류하고 Mac 작업을 먼저 진행한다. 새 기기 러너를 자동 재시작하지 않는다.
+- 현재 전제: 대표님이 인증·선택 조작 가능하다고 답변했다. 이전260 설치/자동화 timeout은 과거 증거이며261 설치·실행/버전 readback은 IPD002I287에 있다. 이번262 후보에서 실제 인증/전체SHA/화면을 확인한다. 동일 전제 실패를 무작정 재시작하지 않는다.
 
 - 진행 범위: 대표님 요청으로 iPhone 전용 수정·화면 검증은 보류한다. 해당 OPEN 기준과 기존 증거는 보존하고 iPad·공통 항목부터 진행한다.
 

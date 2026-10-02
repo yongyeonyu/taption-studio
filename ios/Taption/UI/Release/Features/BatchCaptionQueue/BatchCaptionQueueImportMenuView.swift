@@ -37,8 +37,34 @@ struct BatchCaptionQueueImportMenuView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: TaptionPopupMetrics.sectionSpacing) {
-            Text(appUILocalization.text(title))
-                .taptionPopupTextStyle(.title, palette: editorInterfaceSettings.palette)
+            HStack(spacing: TaptionPopupMetrics.sectionSpacing) {
+                Image(systemName: mode == .open ? "doc.fill" : "list.bullet")
+                    .font(.system(size: TaptionPopupMetrics.iconSlotWidth, weight: .semibold))
+                    .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
+
+                Text(appUILocalization.text(title))
+                    .taptionPopupTextStyle(.title, palette: editorInterfaceSettings.palette)
+                    .lineLimit(1)
+
+                Spacer(minLength: 4)
+
+                Button(action: onCancel) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                        .frame(
+                            width: TaptionControlMetrics.minimumTouchTargetHeight,
+                            height: TaptionControlMetrics.minimumTouchTargetHeight
+                        )
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(appUILocalization.text(AppUIStrings.subtitleStyleCancelTitle))
+                .accessibilityIdentifier("button.batch_caption_queue.import.cancel")
+            }
+
+            Divider()
+                .overlay(editorInterfaceSettings.palette.decorativeDivider)
 
             VStack(spacing: TaptionPopupMetrics.rowSpacing) {
                 switch mode {
@@ -67,23 +93,10 @@ struct BatchCaptionQueueImportMenuView: View {
                     }
                 }
             }
-            .padding(TaptionPopupMetrics.contentPadding)
-            .taptionMainScreenPopupSectionChrome(palette: editorInterfaceSettings.palette)
 
-            HStack(spacing: TaptionPopupMetrics.actionSpacing) {
-                Spacer(minLength: 0)
-                Button(appUILocalization.text(AppUIStrings.commonCancelTitle), action: onCancel)
-                    .buttonStyle(.plain)
-                    .foregroundStyle(TaptionPopupTextRole.action.color(palette: editorInterfaceSettings.palette))
-                    .taptionButtonFamilyBox(.popupSecondary)
-                    .background(editorInterfaceSettings.palette.subtleControlFill)
-                    .taptionSoftControlChrome(border: editorInterfaceSettings.palette.chromeOutline(0.22))
-                    .taptionButtonFamilyHitTarget(.popupSecondary)
-                    .accessibilityIdentifier("button.batch_caption_queue.import.cancel")
-            }
         }
         .padding(TaptionPopupMetrics.contentPadding)
-        .frame(maxWidth: TaptionPopupMetrics.menuWidth)
+        .frame(width: ProjectMenuPopupPlacement.cardWidth, alignment: .topLeading)
         .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("popup.batch_caption_queue.import")

@@ -283,7 +283,7 @@ struct BatchCaptionQueuePanelView: View {
                     }
                 } else if coordinator.canResume {
                     actionButton(BatchCaptionQueueStrings.resume, symbol: "play.fill", id: "resume", prominent: true) {
-                        coordinator.start()
+                        coordinator.onStart()
                     }
                 } else {
                     actionButton(BatchCaptionQueueStrings.start, symbol: "play.fill", id: "start", prominent: true) {

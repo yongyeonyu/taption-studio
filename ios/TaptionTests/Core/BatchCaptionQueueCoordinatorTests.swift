@@ -294,6 +294,127 @@ struct BatchCaptionQueueCoordinatorTests {
         await fixture.cleanup()
     }
 
+    @Test func changedMainSettingsResumeRebuildsPendingAndPreservesCompleted() async throws {
+        let fixture = try await Fixture.make(itemCount: 3, firstItemCompleted: true)
+        var job = fixture.coordinator.job
+        let original = try #require(job.settings)
+        let next = Self.changedSettings(original)
+        job.items[1].phase = .paused
+        job.items[1].completedStages = [.vad, .autoCaption]
+        job.items[1].hasProjectSnapshot = true
+        job.items[1].subtitleCount = 3
+        job.items[1].srtProof = .init(byteCount: 9, sha256: "old-delivered")
+        job.items[1].srtDelivered = true
+        job.items[1].photosAssetIdentifier = "old-photo"
+        job.items[1].photosDeliveryAttempted = true
+        job.items[1].outputNames = .init(srtFilename: "Clip.srt", movieFilename: "Clip_자막.mov")
+        job.items[2].phase = .failed
+        job.items[2].completedStages = [.vad]
+        let completed = job.items[0]
+        let failedID = job.items[2].id
+        try await fixture.store.save(job)
+        let c = try await Fixture.restore(store: fixture.store)
+        c.latestSettings = { next }
+        var calls: [UUID] = []
+        c.runner = { frozen, item, _ in
+            calls.append(item.id)
+            #expect(frozen.settings == next)
+            #expect(item.completedStages.isEmpty && !item.hasProjectSnapshot)
+            #expect(item.subtitleCount == nil && item.srtProof == nil)
+            #expect(item.artifactRevisionID != nil)
+            #expect(item.replaceableSRTProof == job.items[1].srtProof)
+            #expect(item.photosAssetIdentifier == nil && !item.photosDeliveryAttempted)
+            #expect(item.outputNames == job.items[1].outputNames)
+            var result = item
+            result.phase = .completed
+            return result
+        }
+        c.start()
+        try await Self.waitUntil { c.job.phase == .completed && !c.isStopping }
+        #expect(calls == [job.items[1].id])
+        #expect(c.job.items[0] == completed)
+        #expect(c.job.items[2].id == failedID && c.job.items[2].completedStages == [.vad])
+        #expect(c.job.items[2].settingsFingerprint == (try original.fingerprint()))
+        c.runner = nil
+        await fixture.cleanup()
+    }
+
+    @Test func changedRetrySettingsDoNotRelabelUnselectedLegacyStages() async throws {
+        let fixture = try await Fixture.make(itemCount: 3, firstItemCompleted: true)
+        var job = fixture.coordinator.job
+        let original = try #require(job.settings)
+        let next = Self.changedSettings(original)
+        let nextFingerprint = try next.fingerprint()
+        job.items[1].phase = .failed
+        job.items[1].completedStages = [.vad, .autoCaption]
+        job.items[2].completedStages = [.vad]
+        try await fixture.store.save(job)
+        let c = try await Fixture.restore(store: fixture.store)
+        c.latestSettings = { next }
+        var calls: [UUID] = []
+        c.runner = { frozen, item, _ in
+            calls.append(item.id)
+            #expect(frozen.settings == next)
+            #expect(item.completedStages.isEmpty && item.artifactRevisionID != nil)
+            #expect(item.settingsFingerprint == nextFingerprint)
+            var result = item
+            result.phase = .completed
+            return result
+        }
+        c.start(retryFailed: true)
+        try await Self.waitUntil { c.job.phase == .stopped && !c.isStopping }
+        #expect(calls == [job.items[1].id])
+        #expect(c.job.items[0] == job.items[0])
+        #expect(c.job.items[2].completedStages == [.vad])
+        #expect(c.job.items[2].settingsFingerprint == (try original.fingerprint()))
+        c.start()
+        try await Self.waitUntil { c.job.phase == .completed && !c.isStopping }
+        #expect(calls == [job.items[1].id, job.items[2].id])
+        c.runner = nil
+        await fixture.cleanup()
+    }
+
+    @Test func matchingSettingsKeepLegacyCheckpointAndUnknownSettingsInvalidateIt() async throws {
+        for hasPreviousSettings in [true, false] {
+            let fixture = try await Fixture.make(itemCount: 1, includeSettings: hasPreviousSettings)
+            var job = fixture.coordinator.job
+            job.items[0].completedStages = [.vad]
+            job.items[0].hasProjectSnapshot = true
+            job.items[0].subtitleCount = 7
+            let expected = Self.settings(autoCaptionEnabled: true)
+            try await fixture.store.save(job)
+            let c = try await Fixture.restore(store: fixture.store)
+            c.latestSettings = { expected }
+            c.runner = { _, item, _ in
+                #expect(item.completedStages == (hasPreviousSettings ? [.vad] : []))
+                #expect(item.hasProjectSnapshot == hasPreviousSettings)
+                #expect((item.artifactRevisionID == nil) == hasPreviousSettings)
+                var result = item
+                result.phase = .completed
+                return result
+            }
+            c.start()
+            try await Self.waitUntil { c.job.phase == .completed && !c.isStopping }
+            c.runner = nil
+            await fixture.cleanup()
+        }
+    }
+
+    @Test func settingsFingerprintRoundTripsAndDistinguishesFilterChange() throws {
+        let settings = Self.settings(autoCaptionEnabled: true)
+        let decoded = try JSONDecoder().decode(BatchCaptionQueueSettings.self, from: JSONEncoder().encode(settings))
+        #expect(try settings.fingerprint() == decoded.fingerprint())
+        #expect(try settings.fingerprint() != Self.changedSettings(settings).fingerprint())
+    }
+
+    private static func changedSettings(_ settings: BatchCaptionQueueSettings) -> BatchCaptionQueueSettings {
+        .init(project: settings.project, audioPipeline: settings.audioPipeline,
+            applyAudioFilter: !settings.applyAudioFilter, translation: settings.translation,
+            recognitionModelIDs: settings.recognitionModelIDs,
+            usesFullSTT2Comparison: settings.usesFullSTT2Comparison,
+            translationLocalModelID: settings.translationLocalModelID)
+    }
+
     @Test func retryFailedRunsOnlyFailedItems() async throws {
         let fixture = try await Fixture.make(itemCount: 3)
         var job = fixture.coordinator.job

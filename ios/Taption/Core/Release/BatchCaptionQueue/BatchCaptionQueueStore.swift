@@ -47,22 +47,26 @@ actor BatchCaptionQueueStore {
         return job
     }
 
-    func itemDirectory(jobID: UUID, itemID: UUID) throws -> URL {
-        let directory = jobDirectory(jobID).appendingPathComponent("items", isDirectory: true)
+    func itemDirectory(jobID: UUID, itemID: UUID, revisionID: UUID? = nil) throws -> URL {
+        var directory = jobDirectory(jobID).appendingPathComponent("items", isDirectory: true)
             .appendingPathComponent(itemID.uuidString, isDirectory: true)
+        if let revisionID {
+            directory = directory.appendingPathComponent("revisions", isDirectory: true)
+                .appendingPathComponent(revisionID.uuidString, isDirectory: true)
+        }
         try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
         return directory
     }
 
-    func projectURL(jobID: UUID, itemID: UUID) throws -> URL {
-        try itemDirectory(jobID: jobID, itemID: itemID).appendingPathComponent("project.fcpxml")
+    func projectURL(jobID: UUID, itemID: UUID, revisionID: UUID? = nil) throws -> URL {
+        try itemDirectory(jobID: jobID, itemID: itemID, revisionID: revisionID).appendingPathComponent("project.fcpxml")
     }
 
     /// A completed item's checkpoint is immutable to the foreground editor.
     /// Publish a complete editable copy once, then preserve subsequent edits.
     func editableProjectURL(jobID: UUID, item: BatchCaptionQueueItem) throws -> URL {
         guard item.canOpen,
-              try validatesProject(item.projectProofs, jobID: jobID, itemID: item.id),
+              try validatesProject(item.projectProofs, jobID: jobID, itemID: item.id, revisionID: item.artifactRevisionID),
               let proofs = item.projectProofs else { throw BatchCaptionQueueError.invalidSnapshot }
         let editingRoot = jobDirectory(jobID).appendingPathComponent("editing", isDirectory: true)
         let destination = editingRoot.appendingPathComponent(item.id.uuidString, isDirectory: true)
@@ -71,7 +75,7 @@ actor BatchCaptionQueueStore {
         try fileManager.createDirectory(at: editingRoot, withIntermediateDirectories: true)
         let staging = editingRoot.appendingPathComponent(".staging-" + UUID().uuidString, isDirectory: true)
         try fileManager.createDirectory(at: staging, withIntermediateDirectories: true)
-        let original = try projectURL(jobID: jobID, itemID: item.id)
+        let original = try projectURL(jobID: jobID, itemID: item.id, revisionID: item.artifactRevisionID)
         try fileManager.copyItem(at: original, to: staging.appendingPathComponent("project.fcpxml"))
         try fileManager.copyItem(at: TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: original),
             to: staging.appendingPathComponent("project.assets", isDirectory: true))
@@ -87,46 +91,46 @@ actor BatchCaptionQueueStore {
         return result
     }
 
-    func srtURL(jobID: UUID, itemID: UUID) throws -> URL {
-        try itemDirectory(jobID: jobID, itemID: itemID).appendingPathComponent("captions.srt")
+    func srtURL(jobID: UUID, itemID: UUID, revisionID: UUID? = nil) throws -> URL {
+        try itemDirectory(jobID: jobID, itemID: itemID, revisionID: revisionID).appendingPathComponent("captions.srt")
     }
 
-    func movieURL(jobID: UUID, itemID: UUID) throws -> URL {
-        try itemDirectory(jobID: jobID, itemID: itemID).appendingPathComponent("captions.mov")
+    func movieURL(jobID: UUID, itemID: UUID, revisionID: UUID? = nil) throws -> URL {
+        try itemDirectory(jobID: jobID, itemID: itemID, revisionID: revisionID).appendingPathComponent("captions.mov")
     }
 
-    func captureProjectProofs(jobID: UUID, itemID: UUID) throws -> [String: BatchCaptionQueueFileProof] {
-        try BatchCaptionQueueProjectProofs.capture(at: projectURL(jobID: jobID, itemID: itemID), fileManager: fileManager)
+    func captureProjectProofs(jobID: UUID, itemID: UUID, revisionID: UUID? = nil) throws -> [String: BatchCaptionQueueFileProof] {
+        try BatchCaptionQueueProjectProofs.capture(at: projectURL(jobID: jobID, itemID: itemID, revisionID: revisionID), fileManager: fileManager)
     }
 
-    func validatesProject(_ proofs: [String: BatchCaptionQueueFileProof]?, jobID: UUID, itemID: UUID) throws -> Bool {
-        BatchCaptionQueueProjectProofs.validates(proofs, in: try itemDirectory(jobID: jobID, itemID: itemID))
+    func validatesProject(_ proofs: [String: BatchCaptionQueueFileProof]?, jobID: UUID, itemID: UUID, revisionID: UUID? = nil) throws -> Bool {
+        BatchCaptionQueueProjectProofs.validates(proofs, in: try itemDirectory(jobID: jobID, itemID: itemID, revisionID: revisionID))
     }
 
     nonisolated static func relativeProjectPath(file: URL, directory: URL) throws -> String {
         try BatchCaptionQueueProjectProofs.relativeProjectPath(file: file, directory: directory)
     }
 
-    func recordPhotosReceipt(_ identifier: String, jobID: UUID, itemID: UUID) throws {
+    func recordPhotosReceipt(_ identifier: String, jobID: UUID, itemID: UUID, revisionID: UUID? = nil) throws {
         guard !identifier.isEmpty else { throw BatchCaptionQueueError.ambiguousDelivery }
-        let directory = try itemDirectory(jobID: jobID, itemID: itemID)
+        let directory = try itemDirectory(jobID: jobID, itemID: itemID, revisionID: revisionID)
         try Data(identifier.utf8).write(to: directory.appendingPathComponent("photos-receipt.txt"), options: .atomic)
     }
 
-    func photosReceipt(jobID: UUID, itemID: UUID) throws -> String? {
-        let url = try itemDirectory(jobID: jobID, itemID: itemID).appendingPathComponent("photos-receipt.txt")
+    func photosReceipt(jobID: UUID, itemID: UUID, revisionID: UUID? = nil) throws -> String? {
+        let url = try itemDirectory(jobID: jobID, itemID: itemID, revisionID: revisionID).appendingPathComponent("photos-receipt.txt")
         guard fileManager.fileExists(atPath: url.path) else { return nil }
         return try String(contentsOf: url, encoding: .utf8)
     }
 
-    func writeSRT(_ content: String, jobID: UUID, itemID: UUID) throws -> BatchCaptionQueueFileProof {
-        let url = try srtURL(jobID: jobID, itemID: itemID)
+    func writeSRT(_ content: String, jobID: UUID, itemID: UUID, revisionID: UUID? = nil) throws -> BatchCaptionQueueFileProof {
+        let url = try srtURL(jobID: jobID, itemID: itemID, revisionID: revisionID)
         try Data(content.utf8).write(to: url, options: .atomic)
         return try Self.proof(at: url)
     }
 
-    func retainMovie(from source: URL, jobID: UUID, itemID: UUID) throws -> BatchCaptionQueueFileProof {
-        let destination = try movieURL(jobID: jobID, itemID: itemID)
+    func retainMovie(from source: URL, jobID: UUID, itemID: UUID, revisionID: UUID? = nil) throws -> BatchCaptionQueueFileProof {
+        let destination = try movieURL(jobID: jobID, itemID: itemID, revisionID: revisionID)
         try Self.replaceOwnedFile(from: source, at: destination, fileManager: fileManager)
         return try Self.proof(at: destination)
     }
@@ -136,15 +140,20 @@ actor BatchCaptionQueueStore {
         return proof == actual
     }
 
-    /// External outputs are published without replacement. A retry may adopt
-    /// only the exact bytes from this job, never an unrelated same-name file.
-    func deliverFile(from source: URL, to destination: URL, proof: BatchCaptionQueueFileProof) throws {
+    /// A changed configuration may replace only verified bytes from this item's
+    /// prior delivery. Same-name unrelated or externally edited files stay intact.
+    func deliverFile(from source: URL, to destination: URL, proof: BatchCaptionQueueFileProof,
+                     replacing previousProof: BatchCaptionQueueFileProof? = nil) throws {
+        guard try Self.proof(at: source) == proof else { throw BatchCaptionQueueError.invalidSnapshot }
         var coordinationError: NSError?
         var operationError: Error?
         NSFileCoordinator().coordinate(writingItemAt: destination, options: [], error: &coordinationError) { coordinated in
             do {
                 if fileManager.fileExists(atPath: coordinated.path) {
-                    guard try Self.proof(at: coordinated) == proof else { throw BatchCaptionQueueError.outputCollision }
+                    let existing = try Self.proof(at: coordinated)
+                    if existing == proof { return }
+                    guard let previousProof, existing == previousProof else { throw BatchCaptionQueueError.outputCollision }
+                    try Self.replaceOwnedFile(from: source, at: coordinated, fileManager: fileManager, expectedProof: proof)
                     return
                 }
                 let staging = coordinated.deletingLastPathComponent()
@@ -171,10 +180,14 @@ actor BatchCaptionQueueStore {
             sha256: hasher.finalize().map { String(format: "%02x", $0) }.joined())
     }
 
-    nonisolated private static func replaceOwnedFile(from source: URL, at destination: URL, fileManager: FileManager) throws {
+    nonisolated private static func replaceOwnedFile(from source: URL, at destination: URL, fileManager: FileManager,
+                                                   expectedProof: BatchCaptionQueueFileProof? = nil) throws {
         let staging = destination.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString).partial")
         defer { try? fileManager.removeItem(at: staging) }
         try fileManager.copyItem(at: source, to: staging)
+        if let expectedProof, try Self.proof(at: staging) != expectedProof {
+            throw BatchCaptionQueueError.invalidSnapshot
+        }
         if fileManager.fileExists(atPath: destination.path) {
             _ = try fileManager.replaceItemAt(destination, withItemAt: staging)
         } else {

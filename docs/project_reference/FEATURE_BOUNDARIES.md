@@ -1432,6 +1432,14 @@ requires the same owner. Each extraction remains its own reviewed change.
   owns queue controls, one-runner locking, settings freeze, pause/resume and
   recovery orchestration. It also owns pending duplicate-import confirmation
   and atomic batch admission; user-approved duplicates get fresh item state.
+  Every start, explicit resume, retry and foreground recovery captures current
+  main-menu settings through the composition callback, then freezes that run.
+  Item settings fingerprints prevent relabeling legacy or skipped checkpoints.
+  Changed settings rebuild only selected unfinished items in a new retained
+  artifact generation; successful cards and their outputs remain unchanged.
+  The store isolates native snapshots, SRT/MOV and Photos receipts per generation.
+  Delivery may replace only bytes matching that item's proven prior delivery;
+  unrelated or user-edited same-name files fail safely without replacement.
   Pending cards may be edited before execution or after completion/stop.
   Completed cards may be archived during execution, excluding the active
   runner and foreground-open transition. Post-await results resolve current

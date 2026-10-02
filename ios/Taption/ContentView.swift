@@ -1060,6 +1060,7 @@ struct ContentView: View {
         batchCaptionQueue.cancelProcessing = { adapter.cancel() }
         batchCaptionQueue.canContinueWithoutBackgroundGPU = { adapter.canContinueWithoutBackgroundGPU }
         batchCaptionQueue.onStart = { startBatchCaptionQueue() }
+        batchCaptionQueue.latestSettings = { currentBatchCaptionQueueSettings() }
         batchCaptionQueue.onOpenItem = { item in
             guard item.canOpen || (item.phase == .ready && batchCaptionQueue.canEditQueue),
                   !model.isSubtitleVideoExportInProgress,
@@ -1081,14 +1082,17 @@ struct ContentView: View {
               !backgroundBurnedExportCoordinator.isProjectLocked(model.backgroundBurnedExportProjectIdentifier) else { return }
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         cancelNLEClipReorderModeIfNeeded()
+        batchCaptionQueue.start(settings: currentBatchCaptionQueueSettings())
+    }
+
+    private func currentBatchCaptionQueueSettings() -> BatchCaptionQueueSettings {
         let audio = model.audioEnhancementSessionOwner.featureCoordinator.state
-        let settings = BatchCaptionQueueSettings(project: model.currentProjectUserSettingsAsset,
+        return BatchCaptionQueueSettings(project: model.currentProjectUserSettingsAsset,
             audioPipeline: audio.pipeline, applyAudioFilter: audio.isApplyRequested,
             translation: model.subtitleTranslationState,
             recognitionModelIDs: model.whisperRecognitionMenuState.modelSelectionOrder,
             usesFullSTT2Comparison: model.whisperRecognitionMenuState.usesFullSTT2Comparison,
             translationLocalModelID: aiTranslationProviderCoordinator.presentation.localModel.selectedModelID)
-        batchCaptionQueue.start(settings: settings)
     }
 
     private var batchCaptionQueueLogMessage: String {

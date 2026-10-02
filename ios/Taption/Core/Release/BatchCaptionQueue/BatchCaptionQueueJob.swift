@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 
 nonisolated struct BatchCaptionQueueAccessReference: Codable, Equatable, Sendable {
     let url: URL
@@ -60,6 +61,13 @@ nonisolated struct BatchCaptionQueueSettings: Codable, Equatable, Sendable {
     var stages: [AutoCaptionMenuRunStage] {
         AutoCaptionMenuRunStage.plan(for: project.editorInterfaceSettings, translationEnabled: translation.isEnabled)
     }
+
+    func fingerprint() throws -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        return SHA256.hash(data: try encoder.encode(self))
+            .map { String(format: "%02x", $0) }.joined()
+    }
 }
 
 nonisolated enum BatchCaptionQueuePhase: String, Codable, Sendable {
@@ -111,6 +119,12 @@ nonisolated struct BatchCaptionQueueItem: Codable, Equatable, Identifiable, Send
     let displayName: String
     var media = BatchCaptionQueueMediaInfo()
     var sourceFingerprint: String?
+    // Optional fields preserve schema-1 recovery. A new configuration retains
+    // the prior native result and derivatives in their original directory.
+    var settingsFingerprint: String?
+    var artifactRevisionID: UUID?
+    var replaceableSRTProof: BatchCaptionQueueFileProof?
+    var replaceableMovieProof: BatchCaptionQueueFileProof?
     var phase = BatchCaptionQueueItemPhase.ready
     var completedStages: [AutoCaptionMenuRunStage] = []
     var hasProjectSnapshot = false

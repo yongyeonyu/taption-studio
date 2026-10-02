@@ -4,6 +4,53 @@ import Testing
 @testable import Taption
 
 struct BatchCaptionQueueStoreTests {
+    @Test func revisedArtifactsAndPhotosReceiptsPreserveLegacyGeneration() async throws {
+        let fixture = try Fixture()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let store = BatchCaptionQueueStore(rootURL: fixture.root)
+        let job = UUID(), item = UUID(), revision = UUID()
+        let legacy = try await store.writeSRT("old", jobID: job, itemID: item)
+        try await store.recordPhotosReceipt("old-photo", jobID: job, itemID: item)
+        let revised = try await store.writeSRT("new", jobID: job, itemID: item, revisionID: revision)
+        #expect(legacy != revised)
+        let oldURL = try await store.srtURL(jobID: job, itemID: item)
+        let newURL = try await store.srtURL(jobID: job, itemID: item, revisionID: revision)
+        #expect(oldURL != newURL)
+        #expect(try String(contentsOf: oldURL, encoding: .utf8) == "old")
+        #expect(try String(contentsOf: newURL, encoding: .utf8) == "new")
+        #expect(try await store.photosReceipt(jobID: job, itemID: item, revisionID: revision) == nil)
+        try await store.recordPhotosReceipt("new-photo", jobID: job, itemID: item, revisionID: revision)
+        #expect(try await store.photosReceipt(jobID: job, itemID: item) == "old-photo")
+        #expect(try await store.photosReceipt(jobID: job, itemID: item, revisionID: revision) == "new-photo")
+    }
+
+    @Test func changedDeliveryReplacesOnlyVerifiedOwnedBytes() async throws {
+        let fixture = try Fixture()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let store = BatchCaptionQueueStore(rootURL: fixture.root)
+        let source = fixture.root.appendingPathComponent("new.srt")
+        let output = fixture.root.appendingPathComponent("external.srt")
+        try Data("old".utf8).write(to: output)
+        let old = try BatchCaptionQueueStore.proof(at: output)
+        try Data("new".utf8).write(to: source)
+        let new = try BatchCaptionQueueStore.proof(at: source)
+        try await store.deliverFile(from: source, to: output, proof: new, replacing: old)
+        #expect(try String(contentsOf: output, encoding: .utf8) == "new")
+        try await store.deliverFile(from: source, to: output, proof: new, replacing: old)
+        try Data("user changed".utf8).write(to: output)
+        do {
+            try await store.deliverFile(from: source, to: output, proof: new, replacing: old)
+            Issue.record("Unrelated bytes must not be replaced.")
+        } catch { #expect(error as? BatchCaptionQueueError == .outputCollision) }
+        #expect(try String(contentsOf: output, encoding: .utf8) == "user changed")
+        try Data("corrupt source".utf8).write(to: source)
+        do {
+            try await store.deliverFile(from: source, to: output, proof: new, replacing: old)
+            Issue.record("A stale source proof must fail before replacement.")
+        } catch { #expect(error as? BatchCaptionQueueError == .invalidSnapshot) }
+        #expect(try String(contentsOf: output, encoding: .utf8) == "user changed")
+    }
+
     @Test func intactOutputsCannotBypassDamagedOrIncompleteProjectStages() {
         var item = BatchCaptionQueueItem(source: .photos("owned"), displayName: "A.mov")
         item.completedStages = [.vad, .autoCaption]

@@ -128,13 +128,13 @@ final class BatchCaptionQueueProcessingAdapter {
         item.error = nil
         item.phase = .preparing
         try await checkpoint(item)
-        let savedSRT = try await store.srtURL(jobID: job.id, itemID: item.id)
-        let savedMovie = try await store.movieURL(jobID: job.id, itemID: item.id)
+        let savedSRT = try await store.srtURL(jobID: job.id, itemID: item.id, revisionID: item.artifactRevisionID)
+        let savedMovie = try await store.movieURL(jobID: job.id, itemID: item.id, revisionID: item.artifactRevisionID)
         let validSRT = await store.validates(item.srtProof, at: savedSRT)
         let validMovie = await store.validates(item.movieProof, at: savedMovie)
         var validProject = false
         if item.hasProjectSnapshot {
-            validProject = try await store.validatesProject(item.projectProofs, jobID: job.id, itemID: item.id)
+            validProject = try await store.validatesProject(item.projectProofs, jobID: job.id, itemID: item.id, revisionID: item.artifactRevisionID)
         }
         let deliveryOnly = BatchCaptionQueueProjectProofs.canReuseOutputs(item: item,
             requiredStages: settings.stages, projectIsValid: validProject,
@@ -149,7 +149,7 @@ final class BatchCaptionQueueProcessingAdapter {
         // into a successful recognition with zero subtitles.
         let canRestore = validProject
         if canRestore {
-            let url = try await store.projectURL(jobID: job.id, itemID: item.id)
+            let url = try await store.projectURL(jobID: job.id, itemID: item.id, revisionID: item.artifactRevisionID)
             model.exitEditorSession()
             guard model.loadFCPXMLProject(from: url) else { throw BatchCaptionQueueError.invalidSnapshot }
             try await awaitProjectMedia(using: model)
@@ -185,7 +185,7 @@ final class BatchCaptionQueueProcessingAdapter {
                 ? self.model.whisperRecognitionMenuState.progressFraction : nil
             self.queue?.updateProgress(0.1 + 0.5 * state.overallProgress(activeStageProgress: active))
         }
-        let projectURL = try await store.projectURL(jobID: job.id, itemID: item.id)
+        let projectURL = try await store.projectURL(jobID: job.id, itemID: item.id, revisionID: item.artifactRevisionID)
         model.startCombinedAutoCaptionMenuRun(
             translationRunner: translationRunner, translationProgress: translationProgress,
             translationCancellation: translationCancellation, completedStages: Set(item.completedStages),
@@ -203,7 +203,7 @@ final class BatchCaptionQueueProcessingAdapter {
                 try Task.checkCancellation()
                 item.hasProjectSnapshot = true
                 do {
-                    item.projectProofs = try await store.captureProjectProofs(jobID: job.id, itemID: item.id)
+                    item.projectProofs = try await store.captureProjectProofs(jobID: job.id, itemID: item.id, revisionID: item.artifactRevisionID)
                 } catch {
                     let diagnostic = error as NSError
                     model.logAutomation("caption_queue_checkpoint_failed", fields: [
@@ -259,15 +259,15 @@ final class BatchCaptionQueueProcessingAdapter {
             try await checkpoint(item)
         }
         guard let names = item.outputNames else { throw BatchCaptionQueueError.invalidSnapshot }
-        let srtURL = try await store.srtURL(jobID: job.id, itemID: item.id)
-        let movieURL = try await store.movieURL(jobID: job.id, itemID: item.id)
+        let srtURL = try await store.srtURL(jobID: job.id, itemID: item.id, revisionID: item.artifactRevisionID)
+        let movieURL = try await store.movieURL(jobID: job.id, itemID: item.id, revisionID: item.artifactRevisionID)
         if !(await store.validates(item.srtProof, at: srtURL)) {
             let captions = model.effectiveSubtitlePresentationSubtitles(for: model.correctedSubtitlesForCurrentFPS())
                 .filter { !$0.isGap && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
             let mode: SRTSpeakerColorMode = settings.project.editorInterfaceSettings.subtitleSaveFormat == .speakerColorTags
                 ? .speakerColorTags : .plain
             let srt = SRTExport.contents(for: captions, speakerColorMode: mode, styleSettings: settings.project.subtitleStyle)
-            item.srtProof = try await store.writeSRT(srt, jobID: job.id, itemID: item.id)
+            item.srtProof = try await store.writeSRT(srt, jobID: job.id, itemID: item.id, revisionID: item.artifactRevisionID)
             try await checkpoint(item)
         }
         if !item.isNoSpeech, !(await store.validates(item.movieProof, at: movieURL)) {
@@ -295,7 +295,7 @@ final class BatchCaptionQueueProcessingAdapter {
             )
             defer { try? FileManager.default.removeItem(at: rendered.0) }
             try Task.checkCancellation()
-            item.movieProof = try await store.retainMovie(from: rendered.0, jobID: job.id, itemID: item.id)
+            item.movieProof = try await store.retainMovie(from: rendered.0, jobID: job.id, itemID: item.id, revisionID: item.artifactRevisionID)
             try await checkpoint(item)
             model.logAutomation("caption_queue_movie_rendered", fields: [
                 "item_id": .string(item.id.uuidString), "fps": .double(item.media.fps),
@@ -309,16 +309,18 @@ final class BatchCaptionQueueProcessingAdapter {
         guard let srtProof = item.srtProof else { throw BatchCaptionQueueError.invalidSnapshot }
         // Delivery is idempotent per output. A partial success is retained even
         // when the other destination disappears or the app is interrupted.
-        try await store.deliverFile(from: srtURL, to: outputFolder.appendingPathComponent(names.srtFilename), proof: srtProof)
+        try await store.deliverFile(from: srtURL, to: outputFolder.appendingPathComponent(names.srtFilename), proof: srtProof,
+            replacing: item.replaceableSRTProof)
         item.srtDelivered = true
         try await checkpoint(item)
         if !item.isNoSpeech {
             guard let proof = item.movieProof else { throw BatchCaptionQueueError.invalidSnapshot }
             switch item.source {
             case .file:
-                try await store.deliverFile(from: movieURL, to: outputFolder.appendingPathComponent(names.movieFilename), proof: proof)
+                try await store.deliverFile(from: movieURL, to: outputFolder.appendingPathComponent(names.movieFilename), proof: proof,
+                    replacing: item.replaceableMovieProof)
             case .photos:
-                let receipt = try await store.photosReceipt(jobID: job.id, itemID: item.id) ?? item.photosAssetIdentifier
+                let receipt = try await store.photosReceipt(jobID: job.id, itemID: item.id, revisionID: item.artifactRevisionID) ?? item.photosAssetIdentifier
                 if item.photosDeliveryAttempted || receipt != nil {
                     item.photosAssetIdentifier = try await BatchCaptionQueuePhotosDelivery.reconcile(
                         identifier: receipt, filename: names.movieFilename, proof: proof
@@ -330,7 +332,7 @@ final class BatchCaptionQueueProcessingAdapter {
                     let identifier = try await PhotoLibraryVideoSavePipeline.saveVideo(at: movieURL, originalFilename: names.movieFilename)
                     // Receipt is journaled even when cancellation has revoked
                     // the run callback. Recovery checks this before saving again.
-                    try await store.recordPhotosReceipt(identifier, jobID: job.id, itemID: item.id)
+                    try await store.recordPhotosReceipt(identifier, jobID: job.id, itemID: item.id, revisionID: item.artifactRevisionID)
                     item.photosAssetIdentifier = identifier
                     guard try await BatchCaptionQueuePhotosDelivery.reconcile(identifier: identifier,
                         filename: names.movieFilename, proof: proof) == identifier else {

@@ -41,6 +41,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
     var runner: Runner?
     var cancelProcessing: () -> Void = {}
     var onStart: () -> Void = {}
+    var latestSettings: (() -> BatchCaptionQueueSettings)?
     var onOpenItem: (BatchCaptionQueueItem) -> Void = { _ in }
     private var task: Task<Void, Never>?
     private var generation: UUID?
@@ -274,7 +275,8 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
     func start(settings: BatchCaptionQueueSettings? = nil, retryFailed: Bool = false) {
         guard task == nil, !isStopping, !isImporting, pendingDuplicateAddition == nil, let runner else { return }
         guard hasItems else { message = BatchCaptionQueueStrings.noItems; return }
-        let snapshot = job.settings ?? settings
+        let previousSettings = job.settings
+        let snapshot = settings ?? latestSettings?() ?? previousSettings
         guard let snapshot, snapshot.project.editorInterfaceSettings.autoCaptionEnabled else {
             message = BatchCaptionQueueStrings.requiresAutoCaption; return
         }
@@ -290,7 +292,35 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
             message = BatchCaptionQueueStrings.readOnlyMessage
             return
         }
+        guard let fingerprint = try? snapshot.fingerprint() else {
+            message = BatchCaptionQueueStrings.unavailable
+            return
+        }
+        let previousFingerprint = try? previousSettings?.fingerprint()
         let retriedIDs = Set(job.items.filter { $0.phase == .failed }.map(\.id))
+        for index in job.items.indices where !job.items[index].phase.isSuccessful {
+            // Record legacy provenance even for an item excluded from this run;
+            // a later retry cannot attribute its old stages to the new job settings.
+            if job.items[index].settingsFingerprint == nil {
+                job.items[index].settingsFingerprint = previousFingerprint ?? "unproven"
+            }
+            let selected = retryFailed ? retriedIDs.contains(job.items[index].id)
+                : job.items[index].phase != .failed
+            guard selected else { continue }
+            if job.items[index].settingsFingerprint != fingerprint {
+                if job.items[index].srtDelivered {
+                    job.items[index].replaceableSRTProof = job.items[index].srtProof
+                }
+                if job.items[index].movieDelivered {
+                    job.items[index].replaceableMovieProof = job.items[index].movieProof
+                }
+                BatchCaptionQueueProjectProofs.invalidateStageResults(in: &job.items[index])
+                job.items[index].artifactRevisionID = UUID()
+                job.items[index].photosAssetIdentifier = nil
+                job.items[index].photosDeliveryAttempted = false
+            }
+            job.items[index].settingsFingerprint = fingerprint
+        }
         job.settings = snapshot
         if retryFailed {
             for index in job.items.indices where job.items[index].phase == .failed {
