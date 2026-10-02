@@ -5,6 +5,49 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct BatchCaptionQueueCoordinatorTests {
+    @Test(arguments: [BatchCaptionQueuePhase.paused, .stopped])
+    func terminalOnlyQueuesCannotResumeOrMutateOnStart(phase: BatchCaptionQueuePhase) async throws {
+        let fixture = try await Fixture.make(itemCount: 1)
+        for itemPhase in [BatchCaptionQueueItemPhase.completed, .noSpeech, .failed] {
+            var job = fixture.coordinator.job
+            job.phase = phase
+            job.items[0].phase = itemPhase
+            try await fixture.store.save(job)
+            let c = try await Fixture.restore(store: fixture.store)
+            let original = c.job
+            var calls = 0
+            c.runner = { _, item, _ in calls += 1; return item }
+            #expect(c.remainingCount == 0)
+            #expect(!c.canStart)
+            #expect(!c.canResume)
+            c.start()
+            #expect(calls == 0)
+            #expect(c.job == original)
+            c.runner = nil
+        }
+        await fixture.cleanup()
+    }
+
+    @Test func removingLastPendingCardDisablesResumeAndNewImportEnablesStart() async throws {
+        let fixture = try await Fixture.make(itemCount: 2, firstItemCompleted: true)
+        var job = fixture.coordinator.job
+        job.phase = .stopped
+        try await fixture.store.save(job)
+        let c = try await Fixture.restore(store: fixture.store)
+        #expect(c.canStart && c.canResume)
+        c.remove(job.items[1].id)
+        #expect(c.remainingCount == 0)
+        #expect(!c.canStart && !c.canResume)
+        #expect(c.job.items == [job.items[0]])
+        _ = try await Self.waitForSavedItems(c)
+        await c.offerImportedItems([.init(source: .photos("next-input"), displayName: "Next.mov")], jobID: job.id)
+        #expect(c.remainingCount == 1)
+        #expect(c.canStart && c.canResume)
+        #expect(c.job.items.first == job.items[0])
+        _ = try await Self.waitForSavedItems(c)
+        await fixture.cleanup()
+    }
+
     @Test func addingAfterAllCompletedCardsAreRemovedStartsAFreshBatchAndPreservesOldOutputs() async throws {
         let fixture = try await Fixture.make(itemCount: 1, firstItemCompleted: true)
         var previous = fixture.coordinator.job

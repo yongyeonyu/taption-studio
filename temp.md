@@ -4,14 +4,21 @@
 
 - 현재 소스/후보는 git status·AppVersion.swift·활성 릴리스 노트로 확인한다. 연결 iPad·공통 작업과 로컬 main 커밋·개발 후보 설치를 진행한다. **도움말·iPhone·푸시·TestFlight는 보류**한다.
 - 아래 원인은 실제 실행/화면/원본/성능의 미입증 게이트다. 해당 소유자·입력으로 검사하고 제품 오류만 최소 수정한다. 동일 소스/입력 PASS 재사용, 공용 owner lock·기기 명령 직렬 실행, 원본·완료 결과·기존 실패·다른 세션 lock 보존을 지킨다.
-- 먼저 QUE003R291 검사→동결→새 후보/로컬 커밋→설치/전체 SHA→종료 복구를 확인한다. AUDI_A6/기준 SRT·Photos 원본 위치/선택과 손·청취는 대표님 답변을 기다린다.
+- QUE003R291 구현/집중 회귀/설치/전체 SHA/명시적 재개는 확인했다. QUE003C292의 terminal 큐 버튼을 수정→새 후보 전달한다. AUDI_A6/기준 SRT·Photos 원본 위치/선택과 손·청취는 대표님 답변을 기다린다.
 - 실제 PASS만 제거하고 test.md에 selector/counts·후보·증거를 남긴다. 과거 회사 iPad 제외·설치/인증 문구는 현재 전제가 아니다. 이전 상세는 test.md의 같은 ID와 ios/Reports/ALL002E290/temp-before-consolidation.md에 보존한다.
 - QUE002S289의 구현·최신 설정 시작/재개/실패만 재시도는 완료했다. 내부 SRT20/MOV17 해시·길이·sample decoded alpha PASS; strict 중간 경계7개는 동일 인접 문장의 VFR 유지다. 외부 저장·원본/청취는 아래 OPEN이다.
+
+## QUE003C292 · 처리할 항목이 없는 큐의 시작·재개 버튼
+
+- 원인: 마지막 미완료 카드를 제거한 stopped 큐에 remainingCount=0이어도 canResume가 true라 활성 ‘이어하기’가 남는다. 실제263 화면/AX로 재현했다.
+- 해결 범위: BatchCaptionQueueCoordinator의 실행 가능 조건과 BatchCaptionQueuePanelView의 시작 비활성 조건, BatchCaptionQueueCoordinatorTests의 terminal/미완료 대조군. 완료 기록·원본·출력을 변경하지 않는다.
+- 검증 기준: paused/stopped의 완료·음성 없음·실패만 있는 큐는 시작/재개 불가, 미완료 추가 시 가능, 기존 순차 처리/실패만 재시도 회귀. 새 후보 iPad에서 남은0개 시작 비활성 및 완료 기록 보존 readback.
 
 ## QUE003R291 · 앱 종료 후 큐 복원의 자동 실행 방지
 
 - 원인: paused/true의 자동 재개 플래그가 cold restore에 남았다. Store 복원에서 항상 해제하도록 수정했고 기존 paused/stopped 대조군 FAIL을 재현했다.
-- 남은 기준: 집중 회귀→새 후보/전체 SHA→종료/재열기 Resume 전 미실행/후 진행, 완료 결과·단계/proof·예약 이름 보존. 같은 프로세스 시스템 복귀 정책은 유지한다.
+- 완료 근거:57 exact selectors와 버전1 PASS,263 실제 전체 SHA/cold launch 대기→명시적 Resume→활성 Pause/분석→Stop, 원래20개 기록 불변. test.md/Reports의 해당 ID 참조.
+- 남은 기준: 실제 paused/true 기록의 cold restore와 같은 프로세스 시스템 정지/만료 후 복귀. 단위 대조군과 running 종료 복구로 이 두 물리 조합을 닫지 않는다.
 
 ## ALL002E290 · temp 전체 iPad·공통 미완료 검증
 
@@ -24,7 +31,7 @@
 
 ## IPD002V284 · 실제 iPad XCUITest
 
-- 현재262 설치/전체 SHA·메뉴·독립 스크롤·큐 실패만 재시도, r3 exact RemoteControl selector1/1 PASS를 확인했다. r1/r2 하네스 실패는 보존한다.
+- 262/263 설치/실제 전체 SHA·메뉴·독립 스크롤·큐 실패만 재시도/복구·카드 이동/제거, 각 완료 러너의 exact RemoteControl selector1/1 PASS를 확인했다. r1/r2 하네스 실패는 보존한다.
 - 남은 기준: 새 후보와 미입증 화면·편집·원본·자원 조합. 명령 러너 PASS를 제품 전체 PASS로 올리지 않는다.
 
 ## IPD001V281 · 연결된 iPad 개발 후보 설치·실제 큐 재검증
@@ -65,6 +72,7 @@
 
 ## SUB001P264 · 자막 경고 안내창의 아래쪽 위치 이탈
 
+- 실제263 한 경고의 정지5회 위치 불변/세로 viewport 안 및 재생 후 다른 무경고 행에서 부재를 확인했다. Reports/QUE003R291/physical-263-warning-position-verdict.json 참조.
 - 검증 기준: 재생/정지·큐/자막 스크롤·자막 변경·반복 표시·긴 경고에서 안내창이 현재 자막의 편집기 경계를 벗어나거나 이전 위치를 누적하지 않는다. 소스/빌드와 실제 화면 증거를 구분한다. 수정 범위는 위 두 소스와 temp.md/test.md·활성 릴리스 노트·이 ID의 Reports다.
 
 ## QUE001S263 · 독립 스크롤 실기기 확인
@@ -128,7 +136,7 @@
 ## KBD928V248 · 키보드 올라오는 동작·소프트 키보드 실제 편집 검증
 
 - 실제 한국어 키 탭/Undo3회 원문 복원과 스크럽 중 keyboard498pt/editing1 확인.
-- 남은 기준: 편집 진입/닫기10회·반복 유지/재등장·손 판정. 작은 diagnostic isHittable r2 실패는 제품 크래시가 아니다.
+- 263 실제0085에서 편집 진입/닫기10회와 왕복 스크럽10회 keyboard/editing 유지 PASS. 남은 기준: 실제 한글 조합·병합 뒤 캐럿/재생·대표님 손 판정. 작은 diagnostic isHittable r2 실패는 제품 크래시가 아니다.
 
 ## PLB928R249 · 재생 중 클립 경계·자막 경계 멈칫 근본 원인 수정
 

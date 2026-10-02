@@ -104,7 +104,10 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
     var isDocumentLocked: Bool { isStopping || isForegroundOpening || job.phase == .running || job.phase == .paused }
     private var isIdleForQueueMutation: Bool { !isDocumentLocked && task == nil && !isStopping && !isImporting }
     var canEditQueue: Bool { isIdleForQueueMutation && pendingDuplicateAddition == nil }
-    var canResume: Bool { (job.phase == .paused || job.phase == .stopped) && !isStopping }
+    var canStart: Bool { remainingCount > 0 && canEditQueue }
+    var canResume: Bool {
+        remainingCount > 0 && (job.phase == .paused || job.phase == .stopped) && !isStopping
+    }
     var overallProgress: Double {
         let terminal = job.allItems.filter { $0.phase.isSuccessful || $0.phase == .failed }.count
         let active = job.items.first { $0.id == activeItemID }
@@ -275,6 +278,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
     func start(settings: BatchCaptionQueueSettings? = nil, retryFailed: Bool = false) {
         guard task == nil, !isStopping, !isImporting, pendingDuplicateAddition == nil, let runner else { return }
         guard hasItems else { message = BatchCaptionQueueStrings.noItems; return }
+        guard retryFailed ? job.failedCount > 0 : remainingCount > 0 else { return }
         let previousSettings = job.settings
         let snapshot = settings ?? latestSettings?() ?? previousSettings
         guard let snapshot, snapshot.project.editorInterfaceSettings.autoCaptionEnabled else {

@@ -1291,3 +1291,24 @@ Current source-route evidence: 42/42 Photos/Files decoded PCM hashes matched; 20
 
 - Store.restore는 running에만 resumeOnForeground=false를 적용해 paused/true 기록의 cold launch 자동 시작을 허용했다. paused/stopped2개 대조군 모두 기존 코드에서 FAIL(cold-restore-red.xcresult/exit65)로 재현했다. 같은 프로세스 복귀와 cold restore를 구분해 항상 플래그를 해제했다. 설정/단계/세대/완료 기록/예약 이름은 변경하지 않는다. Store·StoreTests·FEATURE_BOUNDARIES만 수정했고 물리 러너 종료/락 해제·실제 앱 종료 후 수정했다. 집중 회귀/새 후보/실기기 종료 복구는 후속 결과로 기록한다.
 - temp.md는 남은 기준 중심으로298→206줄 정리했다. 원본 상세와 모든 ID를 보존했고 최신 설정 실행이 완료된 QUE002S289의 작업 헤더만 제거했다. 과거 회사 iPad 제외 문구를 현재 승인으로 사용하지 않는다. ios/Reports/ALL002E290/temp-before-consolidation.md 참고.
+
+
+### QUE003R291 · 263 실제 설치·종료 복구·카드 검증
+
+- 후보00.02.59(263), 로컬 main 소스1da99c0501816697403efd6a8e5c121ff42dfc23에서 canonical device build/signature verify 및 무선 설치·실행 성공. 앱 목록 builtByDeveloper와 실제 버전 상세 화면의263/00.02.59/전체SHA가 일치한다. candidate-source.json, device-263-install/launch/app-readback.json, physical-263-source-identity.txt/jpg와 빌드 provenance를 보존했다. TestFlight 출처가 아니다.
+- 종료된262 running 큐의 cold launch는 실제 ‘일시 정지’/활성 Resume 상태였고20초 추가 대기에도 실행되지 않았다. 직접 Resume를 탭한 뒤 새 검증 항목 analyzing과 활성 Pause 전환을 확인했다. Stop 이후 cleanup을 기다려 stopped로 저장된 것을 확인했다. paused/true 물리 기록과 실제 시스템 만료는 별도 OPEN이며 같은 프로세스 자동 복귀를 cold restore와 혼동하지 않는다.
+- 추가했던 검증용0085 카드만 위로 이동→원래 순서 복원→제거했다. 버튼 중심이 목록의 잘린 부분에 놓인 첫 MoveDown/Delete는 드라이버 좌표 no-op이며, 목록과 버튼 frame 교집합을 탭해 성공했다. 원래20개 전체 기록은 동일, 완료17/앱 보고 무음3/실패0이다. 원본 영상/완료 출력 삭제 없음. physical-recovery-and-card-verdict.json 참고. 남은 항목0개인데 Resume가 enabled인 실제 UI 코너케이스를 QUE003C292로 분리했다.
+- 실제0085 완료 카드에서 경고5회 반복 위치683,93,332,43 동일, 세로 편집기 범위 안에 있었다. 기존 iPad 정책은 가로로 편집기 바깥1pt에 표시하는 것이다. 재생6초 후 경고 없는 다른 행으로 이동하면 안내창이 사라졌다. physical-263-warning-position-verdict.json은 이 한 경고/정지 반복만 지지하며 긴 경고·스크롤/회전 전체 조합의 PASS가 아니다.
+- 실제0085 편집 중 왕복 스크럽10회 모두 keyboard498pt/editing1 및 편집 필드를 유지했다. 진입/닫기10회도 closed keyboard0/editing0→open498/editing1이었다. physical-263-keyboard-scrub-verdict.json, physical-263-keyboard-open-close-verdict.json과 매회 화면/AX 보존. 실제 한글 marked range/병합 뒤 캐럿·손 체감과4.167ms/8.333ms 예산은 별도 OPEN이다.
+- 가로→세로→가로 화면을 캡처했다. 기본 어두운 테마의 전환 관측이며 전체 테마/글꼴/컨트롤 이동 조합이 아니다. physical-263-portrait-editor 및 landscape-restored.txt/jpg 참고.
+- physical-263.xcresult: 정확한 RemoteControlUITests/testRemoteControlSession() executed1/passed1/failed0/skipped0. 명령 러너 정상 quit/exec94506 exit0/자체 build lock 해제 확인. unchanged260 명령 호스트와 실제263 앱 소스를 구분한다. 이 count는 제품 동작 전체를 한 개 테스트로 통과시킨 의미가 아니다.
+- 증거 루트: ios/Reports/QUE003R291/. 독립 원본/외부 저장 바이트·0085 청취·20분 Photos·AUDI_A6·실제 시스템 만료·Debug/Release 성능·전체 peak 메모리/발열은 OPEN.
+
+
+## QUE003C292 · terminal 큐 실행 버튼 최소 수정
+
+- 실제263에서 remaining0/completed17/noSpeech3인데 ‘이어하기’ enabled=true를 AX/화면으로 재현했다. 기존 canResume는 paused/stopped 단계만 확인했다. 시작 처리도 남은0개 검사 전 settingsFingerprint를 채워 실제 실행하지 않는 실패 카드의 기록을 바꿨다.
+- terminal-action-red.xcresult의 terminalOnlyQueuesCannotResumeOrMutateOnStart(phase:) exact1 실패/paused·stopped2 argument8 issues를 기존 코드에서 확인했다. ‘완료/무음/실패만’ 세 상태의 canResume와 실패 카드 metadata 불변 대조군이다. zero execution이 아니다.
+- Coordinator의 캐시 remainingCount로 Start/Resume 가능 조건을 판단하고, 시작은 retryFailed에 따라 처리 대상이 없으면 설정/체크포인트 변경 전에 반환한다. Panel은 canStart로 시작을 비활성화한다. 실패만 재시도는 failedCount로 별도 허용한다. 원본·프로젝트 형식·STT/렌더 엔진 변경 없음.
+- terminal-action-green.xcresult는29 exact selectors executed/passed,0 failed/skipped,missing0이다. 새 terminalOnlyQueuesCannotResumeOrMutateOnStart(phase:)와 removingLastPendingCardDisablesResumeAndNewImportEnablesStart()를 포함하며 기존 순차/일시정지/설정 세대·실패만 재시도·완료 결과 보존을 확인했다. min29 zero-execution gate PASS.
+- 소스 동결 후00.02.60(264) 새 후보를 지정했다. version-264.xcresult의 TaptionTests/versionMatchesCurrentReleaseCheckpoint() exact1/1 PASS,0 failed/skipped,min1 gate PASS. 정적 version/document validator와 임시 TEMP TRACE0건 확인. 실제 설치/전체 SHA/terminal 버튼 상태는 후속 게이트로 기록한다. 증거 ios/Reports/QUE003C292/.

@@ -289,7 +289,7 @@ struct BatchCaptionQueuePanelView: View {
                     actionButton(BatchCaptionQueueStrings.start, symbol: "play.fill", id: "start", prominent: true) {
                         coordinator.onStart()
                     }
-                    .disabled(!coordinator.hasItems || !coordinator.canEditQueue)
+                    .disabled(!coordinator.canStart)
                 }
                 actionButton(BatchCaptionQueueStrings.removeCompleted, symbol: "trash", id: "clear", destructive: true) {
                     confirmsClear = true

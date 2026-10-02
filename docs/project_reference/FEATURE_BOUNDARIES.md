@@ -1436,6 +1436,10 @@ requires the same owner. Each extraction remains its own reviewed change.
   owns queue controls, one-runner locking, settings freeze, pause/resume and
   recovery orchestration. It also owns pending duplicate-import confirmation
   and atomic batch admission; user-approved duplicates get fresh item state.
+  Start/resume require an unfinished nonfailed item; failed-only retry requires
+  a failed item. With no eligible item, execution exits before settings or
+  checkpoint metadata can change. Removing the last pending card disables the
+  panel's start/resume action while retaining all completed results.
   Every start, explicit resume, retry and foreground recovery captures current
   main-menu settings through the composition callback, then freezes that run.
   Item settings fingerprints prevent relabeling legacy or skipped checkpoints.
