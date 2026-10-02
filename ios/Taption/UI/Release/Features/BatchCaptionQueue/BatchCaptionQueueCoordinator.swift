@@ -106,8 +106,11 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
     var canEditQueue: Bool { isIdleForQueueMutation && pendingDuplicateAddition == nil }
     var canStart: Bool { remainingCount > 0 && canEditQueue }
     var canResume: Bool {
-        remainingCount > 0 && (job.phase == .paused || job.phase == .stopped) && !isStopping
+        remainingCount > 0 && (job.phase == .paused || job.phase == .stopped)
+            && task == nil && !isStopping && !isImporting && !isForegroundOpening
+            && pendingDuplicateAddition == nil
     }
+    var canStartOrResume: Bool { canStart || canResume }
     var overallProgress: Double {
         let terminal = job.allItems.filter { $0.phase.isSuccessful || $0.phase == .failed }.count
         let active = job.items.first { $0.id == activeItemID }

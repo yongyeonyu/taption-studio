@@ -6,6 +6,7 @@ private struct BatchCaptionQueueCoordinatorKey: EnvironmentKey {
 private struct BatchCaptionQueueDocumentLockedKey: EnvironmentKey { static let defaultValue = false }
 private struct BatchCaptionQueueModeKey: EnvironmentKey { static let defaultValue = false }
 private struct BatchCaptionQueueRunningKey: EnvironmentKey { static let defaultValue = false }
+private struct BatchCaptionQueueCanStartKey: EnvironmentKey { static let defaultValue = false }
 
 extension EnvironmentValues {
     var batchCaptionQueueCoordinator: BatchCaptionQueueCoordinator? {
@@ -23,5 +24,9 @@ extension EnvironmentValues {
     var batchCaptionQueueRunning: Bool {
         get { self[BatchCaptionQueueRunningKey.self] }
         set { self[BatchCaptionQueueRunningKey.self] = newValue }
+    }
+    var batchCaptionQueueCanStart: Bool {
+        get { self[BatchCaptionQueueCanStartKey.self] }
+        set { self[BatchCaptionQueueCanStartKey.self] = newValue }
     }
 }

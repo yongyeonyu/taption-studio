@@ -113,6 +113,7 @@ struct WaveformVADRunPopupView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.batchCaptionQueueDocumentLocked) private var isDocumentEditingBlocked
     @Environment(\.batchCaptionQueueMode) private var isBatchCaptionQueueMode
+    @Environment(\.batchCaptionQueueCanStart) private var canStartBatchCaptionQueue
     @Environment(\.batchCaptionQueueRunning) private var isBatchCaptionQueueRunning
     @State private var selectedTab: Tab
     @State private var draftPresetLevel: Int
@@ -305,6 +306,7 @@ struct WaveformVADRunPopupView: View {
 
     private var canStartCombinedRun: Bool {
         (isBatchCaptionQueueMode || hasLoadedMedia)
+            && (!isBatchCaptionQueueMode || canStartBatchCaptionQueue)
             && (isBatchCaptionQueueMode || !isDocumentEditingBlocked)
             && !isAnyRunActive
             && !AutoCaptionMenuRunStage.plan(

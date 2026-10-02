@@ -1312,3 +1312,22 @@ Current source-route evidence: 42/42 Photos/Files decoded PCM hashes matched; 20
 - Coordinator의 캐시 remainingCount로 Start/Resume 가능 조건을 판단하고, 시작은 retryFailed에 따라 처리 대상이 없으면 설정/체크포인트 변경 전에 반환한다. Panel은 canStart로 시작을 비활성화한다. 실패만 재시도는 failedCount로 별도 허용한다. 원본·프로젝트 형식·STT/렌더 엔진 변경 없음.
 - terminal-action-green.xcresult는29 exact selectors executed/passed,0 failed/skipped,missing0이다. 새 terminalOnlyQueuesCannotResumeOrMutateOnStart(phase:)와 removingLastPendingCardDisablesResumeAndNewImportEnablesStart()를 포함하며 기존 순차/일시정지/설정 세대·실패만 재시도·완료 결과 보존을 확인했다. min29 zero-execution gate PASS.
 - 소스 동결 후00.02.60(264) 새 후보를 지정했다. version-264.xcresult의 TaptionTests/versionMatchesCurrentReleaseCheckpoint() exact1/1 PASS,0 failed/skipped,min1 gate PASS. 정적 version/document validator와 임시 TEMP TRACE0건 확인. 실제 설치/전체 SHA/terminal 버튼 상태는 후속 게이트로 기록한다. 증거 ios/Reports/QUE003C292/.
+
+
+### QUE003C292 · 264 실제 전달·메뉴·화면 조합
+
+- 로컬 main511ee324dcb3d8a27f3b18d8cd58bbc04511f55e의00.02.60(264)를 canonical wrapper/서명 확인 후 무선 설치·실행했다. bundleVersion264/builtByDeveloper 및 실제 버전 상세의 전체 SHA 일치. 남은0개 큐 시작 disabled/Resume 부재, 설치 전후·UI/레이아웃 후 전체queue JSON 불변. 완료17/앱 보고 무음3/실패0은262 엔진 결과를 보존한 것이다. candidate-source.json/delivery-verdict.json/physical-264-source-identity.txt/jpg 참고.
+- physical-264.xcresult와 physical-264-layout.xcresult 각각 RemoteControlUITests/testRemoteControlSession() exact1 실행/통과,0 실패/스킵. unchanged260 명령 호스트와264 앱을 구분한다. quit/exit0/lock 해제. 제품 관측을 러너 count와 분리한다.
+- 실제 일반 파일→큐 사진/파일/폴더 하단 메뉴 전환·가로/세로·취소 후 부재를 캡처했다. 원본 선택/추가/출력 삭제 없음. native picker/iPhone은 OPEN.
+- 기본 가로/세로 접힌 큐chrome54pt와 transportchrome54pt 일치/비겹침. AX64pt는 양쪽5pt 바깥 패딩 포함; negative overlap 대조군 거부. physical-264-collapse-layout-verdict.json 참고.
+- 앱 글꼴+5/rose-paper·blue 가로·세로4조합 actions44pt/동일 중심행/비겹침. 좁은 폭은 가로 스크롤로 접기 버튼 노출·동작 확인. OS Dynamic Type/모든 테마/배율은 OPEN. 원래blue/−2 복원과 전체queue JSON 불변. theme-layout/style-restoration-verdict.json 참고.
+- Special 좌/우·transport 상/하·회전6관측에서 큐 반대편/비겹침. 전체 맞춤에서 실제 삭제 disabled,8s 직후 Editing enabled. 이후 Settings/회전 뒤 final Fit0%/Read only여서 줌까지 원복됐다는 로컬 assertion 실패. 원인/기대 정책은 OPEN이며 원시 AX/화면 보존. physical-264-move-zoom-verdict.json은 배치 복원과 즉시 줌 복원만 통과한다.
+
+## QUE003C293 · 메인 모두 시작의 공통 실행 조건
+
+- 실제264 남은0개에서 표 시작 disabled인데 button.auto_caption_menu.start enabled=true. 실행하지 않고 main-start-before.txt/jpg/verdict에 음성 대조군 보존. main-start-before.xcresult host exact1/1,0 실패/스킵.
+- duplicate-resume-red.xcresult exact duplicateConfirmationDisablesResumeWithoutChangingQueue() 실행1/실패1/issue1을 기존 소스에서 재현했다. Coordinator.canResume가 task/import/foreground-open/duplicate/stop 전제를 확인하고 canStartOrResume를 메인 환경/Popup/ContentView 어댑터에 전달한다. 설정/키보드/클립 변경 이전에 거부하며 엔진 변경 없음.
+- main-start-green.xcresult Coordinator30/AutoCaptionCombinedQueuePipeline4 exact34 실행/통과,0 실패/스킵/missing. 최신 설정/실패만 재시도/결과 보존 포함; min34 gate PASS. main-start-selector-readback.json에 정확한 selector 보존.
+- 소스 동결 후00.02.61(265) 버전4소유자 지정. checkpoint/설치/전체 SHA/두 시작 disabled·큐 기록 불변은 후속 게이트. 증거 ios/Reports/QUE003C293/.
+
+- version-265.xcresult의 TaptionTests/versionMatchesCurrentReleaseCheckpoint() exact1 실행/통과,0 실패/스킵. min1 gate 및 version/document validator PASS. 소스34건과 합쳐 실행35/통과35이며 설치/화면 게이트는 별도다.

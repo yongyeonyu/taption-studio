@@ -1440,6 +1440,10 @@ requires the same owner. Each extraction remains its own reviewed change.
   a failed item. With no eligible item, execution exits before settings or
   checkpoint metadata can change. Removing the last pending card disables the
   panel's start/resume action while retaining all completed results.
+  Main Auto Caption All Start consumes the same predicate through the queue
+  environment. Duplicate confirmation, import, stop cleanup and foreground-open
+  transitions block resume; the composition adapter rejects an ineligible start
+  before changing keyboard or clip-edit state.
   Every start, explicit resume, retry and foreground recovery captures current
   main-menu settings through the composition callback, then freezes that run.
   Item settings fingerprints prevent relabeling legacy or skipped checkpoints.

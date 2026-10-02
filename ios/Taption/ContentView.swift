@@ -1076,7 +1076,8 @@ struct ContentView: View {
     }
 
     private func startBatchCaptionQueue() {
-        guard !batchCaptionQueue.isRunning, !batchCaptionQueue.isStopping, !batchCaptionQueue.isForegroundOpening,
+        guard batchCaptionQueue.canStartOrResume,
+              !batchCaptionQueue.isRunning, !batchCaptionQueue.isStopping, !batchCaptionQueue.isForegroundOpening,
               !model.autoCaptionMenuRunState.isRunning,
               !model.isSubtitleVideoExportInProgress,
               !backgroundBurnedExportCoordinator.isProjectLocked(model.backgroundBurnedExportProjectIdentifier) else { return }
@@ -2799,6 +2800,7 @@ struct ContentView: View {
         .environment(\.batchCaptionQueueMode, batchCaptionQueue.hasItems && UIDevice.current.userInterfaceIdiom != .phone)
         .environment(\.batchCaptionQueueDocumentLocked, batchCaptionQueue.isForegroundDocumentLocked)
         .environment(\.batchCaptionQueueRunning, batchCaptionQueue.isRunning)
+        .environment(\.batchCaptionQueueCanStart, batchCaptionQueue.canStartOrResume)
         .environment(\.clipEditPresentationCoordinator, model.committedSubtitlePresentationCoordinator)
         .disabled(
             backgroundBurnedExportCoordinator.isProjectLocked(

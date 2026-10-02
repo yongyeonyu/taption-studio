@@ -5,6 +5,25 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct BatchCaptionQueueCoordinatorTests {
+    @Test func duplicateConfirmationDisablesResumeWithoutChangingQueue() async throws {
+        let fixture = try await Fixture.make(itemCount: 1)
+        var job = fixture.coordinator.job
+        job.phase = .stopped
+        try await fixture.store.save(job)
+        let c = try await Fixture.restore(store: fixture.store)
+        #expect(c.canStart && c.canResume)
+        #expect(c.canStartOrResume)
+        await c.offerImportedItems([job.items[0]], jobID: job.id)
+        #expect(c.pendingDuplicateAddition != nil)
+        #expect(!c.canStart && !c.canResume)
+        #expect(!c.canStartOrResume)
+        #expect(c.job == job)
+        c.cancelDuplicateAddition()
+        #expect(c.canStart && c.canResume)
+        #expect(c.canStartOrResume)
+        await fixture.cleanup()
+    }
+
     @Test(arguments: [BatchCaptionQueuePhase.paused, .stopped])
     func terminalOnlyQueuesCannotResumeOrMutateOnStart(phase: BatchCaptionQueuePhase) async throws {
         let fixture = try await Fixture.make(itemCount: 1)
@@ -20,6 +39,7 @@ struct BatchCaptionQueueCoordinatorTests {
             #expect(c.remainingCount == 0)
             #expect(!c.canStart)
             #expect(!c.canResume)
+            #expect(!c.canStartOrResume)
             c.start()
             #expect(calls == 0)
             #expect(c.job == original)
@@ -38,12 +58,14 @@ struct BatchCaptionQueueCoordinatorTests {
         c.remove(job.items[1].id)
         #expect(c.remainingCount == 0)
         #expect(!c.canStart && !c.canResume)
+        #expect(!c.canStartOrResume)
         #expect(c.job.items == [job.items[0]])
         _ = try await Self.waitForSavedItems(c)
         await c.offerImportedItems([.init(source: .photos("next-input"), displayName: "Next.mov")], jobID: job.id)
         #expect(c.remainingCount == 1)
         #expect(c.canStart && c.canResume)
         #expect(c.job.items.first == job.items[0])
+        #expect(c.canStartOrResume)
         _ = try await Self.waitForSavedItems(c)
         await fixture.cleanup()
     }

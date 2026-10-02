@@ -4,15 +4,15 @@
 
 - 현재 소스/후보는 git status·AppVersion.swift·활성 릴리스 노트로 확인한다. 연결 iPad·공통 작업과 로컬 main 커밋·개발 후보 설치를 진행한다. **도움말·iPhone·푸시·TestFlight는 보류**한다.
 - 아래 원인은 실제 실행/화면/원본/성능의 미입증 게이트다. 해당 소유자·입력으로 검사하고 제품 오류만 최소 수정한다. 동일 소스/입력 PASS 재사용, 공용 owner lock·기기 명령 직렬 실행, 원본·완료 결과·기존 실패·다른 세션 lock 보존을 지킨다.
-- QUE003R291 구현/집중 회귀/설치/전체 SHA/명시적 재개는 확인했다. QUE003C292의 terminal 큐 버튼을 수정→새 후보 전달한다. AUDI_A6/기준 SRT·Photos 원본 위치/선택과 손·청취는 대표님 답변을 기다린다.
+- QUE003R291 구현/집중 회귀/설치/전체 SHA/명시적 재개는 확인했다. QUE003C292의 terminal 큐 버튼/264 전달은 완료했고 QUE003C293의 메인 모두 시작 일치를 새 후보로 전달한다. AUDI_A6/기준 SRT·Photos 원본 위치/선택과 손·청취는 대표님 답변을 기다린다.
 - 실제 PASS만 제거하고 test.md에 selector/counts·후보·증거를 남긴다. 과거 회사 iPad 제외·설치/인증 문구는 현재 전제가 아니다. 이전 상세는 test.md의 같은 ID와 ios/Reports/ALL002E290/temp-before-consolidation.md에 보존한다.
 - QUE002S289의 구현·최신 설정 시작/재개/실패만 재시도는 완료했다. 내부 SRT20/MOV17 해시·길이·sample decoded alpha PASS; strict 중간 경계7개는 동일 인접 문장의 VFR 유지다. 외부 저장·원본/청취는 아래 OPEN이다.
 
-## QUE003C292 · 처리할 항목이 없는 큐의 시작·재개 버튼
+## QUE003C293 · 메인 모두 시작과 큐의 실행 가능 조건 일치
 
-- 원인: 마지막 미완료 카드를 제거한 stopped 큐에 remainingCount=0이어도 canResume가 true라 활성 ‘이어하기’가 남는다. 실제263 화면/AX로 재현했다.
-- 해결 범위: BatchCaptionQueueCoordinator의 실행 가능 조건과 BatchCaptionQueuePanelView의 시작 비활성 조건, BatchCaptionQueueCoordinatorTests의 terminal/미완료 대조군. 완료 기록·원본·출력을 변경하지 않는다.
-- 검증 기준: paused/stopped의 완료·음성 없음·실패만 있는 큐는 시작/재개 불가, 미완료 추가 시 가능, 기존 순차 처리/실패만 재시도 회귀. 새 후보 iPad에서 남은0개 시작 비활성 및 완료 기록 보존 readback.
+- 원인: 실제264의 남은0개 큐에서는 표 시작이 비활성인데 메인 자동자막 모두 시작은 queueMode만 보고 활성이다. canResume도 stopped 큐의 중복 안내/가져오기/화면 전환 전제를 확인하지 않는다.
+- 해결 범위: ContentView의 시작 어댑터/환경 전달, BatchCaptionQueueCoordinator·Environment, WaveformVADRunPopupView와 CoordinatorTests. 공통 시작/재개 조건을 사용하고 실행 대상이 없으면 키보드/클립 이동 상태를 건드리기 전에 반환한다.
+- 검증 기준: 기존264 실제 enabled 대조군, 중복 안내 중 재개 불가의 red/green, terminal/pending·설정/실패만 재시도 집중 회귀, 새 후보에서 두 시작 버튼 비활성/큐 기록 불변/전체 SHA 확인. 엔진·원본·기존 결과는 변경하지 않는다.
 
 ## QUE003R291 · 앱 종료 후 큐 복원의 자동 실행 방지
 
@@ -73,7 +73,7 @@
 ## SUB001P264 · 자막 경고 안내창의 아래쪽 위치 이탈
 
 - 실제263 한 경고의 정지5회 위치 불변/세로 viewport 안 및 재생 후 다른 무경고 행에서 부재를 확인했다. Reports/QUE003R291/physical-263-warning-position-verdict.json 참조.
-- 검증 기준: 재생/정지·큐/자막 스크롤·자막 변경·반복 표시·긴 경고에서 안내창이 현재 자막의 편집기 경계를 벗어나거나 이전 위치를 누적하지 않는다. 소스/빌드와 실제 화면 증거를 구분한다. 수정 범위는 위 두 소스와 temp.md/test.md·활성 릴리스 노트·이 ID의 Reports다.
+- 검증 기준: 재생/정지·큐/자막 스크롤·자막 변경·반복 표시·긴 경고에서 안내창이 현재 자막의 세로 편집기 viewport를 벗어나거나 이전 위치를 누적하지 않는다. 가로 편집기 바깥1pt는 기존 iPad 정책과 구분한다. 소스/빌드와 실제 화면 증거를 구분한다. 미입증 화면부터 원인을 구분하고 실제 소유자만 수정한다.
 
 ## QUE001S263 · 독립 스크롤 실기기 확인
 
@@ -211,3 +211,8 @@
 ## 기존 완료 증거 참조
 
 - UIX002S288, UIX001V280, QUE002V285, REV001R277의 완료 범위/이전 실패는 test.md와 해당 Reports에 보존한다. 같은 검사를 중복 실행하지 않는다.
+
+## UIX003Z294 · 설정·회전 후 타임라인 줌 전환 관측
+
+- 원인:264에서8s 버튼 직후 편집 가능이었으나 후속 Settings/회전 뒤 Fit0%/read-only로 바뀌었다. 어떤 조작이 원인인지와 기대 정책은 미확정이다.
+- 해결/검증: 원시 AX/좌표를 보존하고 새 후보에서8s→설정 열기/닫기→회전의 줌/편집 상태를 단계별 대조한다. 실제 오류가 입증되면 타임라인 소유자만 최소 수정한다. 큐 기록·원본·문서를 보존한다.
