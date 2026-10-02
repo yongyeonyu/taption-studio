@@ -1331,3 +1331,19 @@ Current source-route evidence: 42/42 Photos/Files decoded PCM hashes matched; 20
 - 소스 동결 후00.02.61(265) 버전4소유자 지정. checkpoint/설치/전체 SHA/두 시작 disabled·큐 기록 불변은 후속 게이트. 증거 ios/Reports/QUE003C293/.
 
 - version-265.xcresult의 TaptionTests/versionMatchesCurrentReleaseCheckpoint() exact1 실행/통과,0 실패/스킵. min1 gate 및 version/document validator PASS. 소스34건과 합쳐 실행35/통과35이며 설치/화면 게이트는 별도다.
+
+
+### QUE003C293 · 265 실제 전달·후보 식별 보정·검증 완료
+
+- 로컬 main273276da7d3101a136da1d3e405f5a573bbd5dda의00.02.61(265), clean canonical device build/서명/expanded Swift5·Lifetimes·sandbox bypass·regex 인자 확인. AppBuildProvenance.commit_sha 및 실제 r2 UI 런 시작/끝의 전체 SHA/버전 일치. 최종 apps.bundleVersion265/builtByDeveloper와 launch readback 보존. delivery-verdict.json 참고. 이후 문서 커밋을 설치 앱 SHA로 주장하지 않는다.
+- 초기 physical-265.xctestrun은 UITargetAppPath만 새 앱으로 지정했지만 DependentProductPaths에 남은260 Taption.app이 설치265를 덮어썼다. 실제 화면00.02.56(260)/8b7365f21bee18665e9b3ebaf3dfd8dccf345d93으로 확인했다. host는 exact1/1 PASS이나 candidate admission FAIL이며 제품 판정 제외다. wrong-app-finish로 quit/lock 해제 후 의존 앱 경로를 canonical265로 바꾸고 같은 후보를 재설치했다. Source 변경/새 후보 증가 없음; 원래 queue 전체 JSON 불변. physical-265-precondition-error.json과 r1 원시 기록 보존.
+- **귀속 보정:** 위에264로 표기했던 layout-only/main-start-before의 런은 같은 이전 의존 경로가 있고 그 런 안의 실제 전체 SHA readback이 없다. 설치했다는 이유만으로264 제품 증거로 사용하지 않는다. 기존 실제264 source-identity/install 증거는 별도로 유효하지만 새 테스트 런을 자동으로 인증하지 않는다. 이전 기하/줌 관측·원 assertion 실패는 원시 사실로 보존하고 현재 후보 판정은 r2의 실제265 증거로 대체한다. 이전264 소스의 canStartCombinedRun에 eligible guard가 없었던 것은 소스 확인 사실이며 실제264 UI 관측과 구분한다.
+- physical-265-r2.xcresult: RemoteControlUITests/testRemoteControlSession() exact executed1/passed1/failed0/skipped0,min1 gate PASS. 명령 host260 재사용과 실제 앱265를 구분했다. Python 제품 assertion/readback과 단순 host count를 분리한다. quit/exec79376 exit0/own lock 해제 확인.
+- 실제265 remaining0의 표 Start disabled/Resume 부재, Main All Start disabled. 버튼을 눌러 작업을 실행하지 않았다. 전후 queue 전체 JSON 동일·완료17/앱 보고 무음3/실패0·표시6/보관14. 이는262 엔진 결과 보존이며265에서20개 재실행한 결과가 아니다. physical-265-r2-product-verdict.json 참고.
+- 완료0085를 다시 열어 실제 영상1280×720/29.97fps/9:20와 waveform53769peaks/8levels를 확인했다. 원본 및 출력 삭제 없음. 직접 영상/SRT의 단일/큐 비교·외부 바이트 판정이 아니다.
+- 실제265 한국어·앱 글꼴+5/rose-paper·blue ×가로/세로4조합은 actions44pt/같은 중심행/큐·transport 비겹침. font 값의 실제 '+5'를 숫자로 확인했으며 처음 '5' 문자열 비교 오류는 드라이버 오류였다. 추가 탭 없이 저장했고 종료 전blue/−2로 복원했다. theme-layout-verdict.json/font-value-harness-correction.json 참고. OS Dynamic Type/모든 테마·배율/가독성 손 판정은 OPEN.
+- 글꼴+5에서도 가로/세로 collapsed queue54pt=transport chrome54pt(AX64−양쪽5); negative overlap 대조군 거부. 세로 펼치기도 관측. collapsed-layout-verdict.json 참고.
+- 실제265에서8s(50%)→설정 열기/닫기/저장→회전6기록, 두 테마/큰 앱 글꼴4기록, transport 상하/Special 좌우·회전6기록 모두 Editing enabled/50% 유지. 큐 반대편/비겹침과 original top/right 복원 확인. settings-rotation-zoom-verdict.json/control-move-verdict.json 참고. 이전 미귀속 런의0% 발생 조작/원인은 미확정이며 현재 후보의 제품 실패로 올리지 않는다.
+- 일반 파일→큐 하단 메뉴를 실제 캡처했고 native Files/폴더/Photos를 각각 열고 취소했다. 원본 선택/권한 추가/큐 추가 없음. native 서비스 AX는 wrapper/1pt 취소만 보여 실제 screenshot close X 좌표로 취소했으므로 전체 AX/VoiceOver PASS가 아니다. Photos의 차량 실내20:50 영상이 요청 원본인지 질문했고 선택/전체 인식·필터는 답변 전 OPEN이다.
+- 내부 SRT20/MOV17 이전 해시·길이·sparse VFR/실제 sampled alpha 증거는 변경 없는 처리 소유자에서 재사용한다. 이번 후보에서 바이트를 다시 복사한 것으로 주장하지 않는다. Files/Photos 외부 바이트·독립 원본 해시·청취·실제 만료/peak자원·240Hz/120Hz·AUDI_A6/기준SRT·20분Photos·남은 편집 손 판정은 OPEN. C293 완료 항목만 temp.md에서 제거했다.
+- 이번 새 소스34 exact 및 checkpoint1은35/35 PASS, 유효 physical command host는1/1 PASS다. r1 host PASS를 여기에 제품 통과로 합산하지 않는다. 도움말/iPhone/푸시/TestFlight는 보류 상태다.
