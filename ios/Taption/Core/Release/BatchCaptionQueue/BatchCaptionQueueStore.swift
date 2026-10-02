@@ -39,8 +39,10 @@ actor BatchCaptionQueueStore {
         }
         if job.phase == .running {
             job.phase = .paused
-            job.resumeOnForeground = false
         }
+        // Automatic foreground recovery belongs to the same live process.
+        // A restored queue always waits for the user's explicit Resume.
+        job.resumeOnForeground = false
         for index in job.items.indices {
             if job.items[index].phase.isInFlight { job.items[index].phase = .paused }
         }

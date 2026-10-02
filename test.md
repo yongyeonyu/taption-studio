@@ -1256,3 +1256,38 @@ Current source-route evidence: 42/42 Photos/Files decoded PCM hashes matched; 20
 - 도움말/iPhone/TestFlight를 보류하고 iPad·공통 작업을 진행한다. 첫 목록41개 ID와 분류를 QUE002S289/temp-item-inventory.json에 보존했다. 과거 후보/완료 수치는 역사 증거이며 현재 후보 실행으로 사용하지 않는다.
 - 원본 LRF20/0085와 AUDI_A6/기준 SRT/Photos 프로젝트는 대표님 선택·위치 답변을 요청했다. Downloads의 깊이2 및 현재 마운트 볼륨에서는 Mac 원본을 찾지 못했다. 없는 자료로 실제 품질/출력/스마트 컷/장시간/성능을 통과 처리하지 않는다.
 - 위상 보존 v2 실험의 보존 CSV406건은 수치 판정24 PASS/382 REPORT_ONLY/0 FAIL이다. 이전 미달3건 기록과 구분하며 현재 원본·현재 후보의 청취 판정은 OPEN이다. 기존 비교 음원은 ALL922P002/webrtc-phase-v2-analysis/level5-listening에 보존돼 있다.
+
+### QUE002S289 · 후보262 실제 설치·화면·큐 설정
+
+- 로컬 main 후보는 `3063133ca259d1ad950e0360b95bfaf5f4848b8a`,00.02.58(262)다. canonical Xcode27 device build·서명·무선 설치·실행·앱 목록 버전 readback을 완료했고 실제 버전 상세에서 전체 SHA가 일치했다. administrative 버전 조회는 도움말 기능 검증이 아니다. candidate-source.json, runner-provenance.json, physical-source-identity.txt/jpg 참고. 푸시/업로드 없음.
+- 실제 큐는 fresh job9575DD42-1DB0-4DD6-93A0-7A5F75FDBA73,LRF0074~0093 원본20개/총6726.3887초다. 과거258의 실패5개 job을 주입/복원하지 않았다. 실제 Start→활성 Pause 화면과 진행을 확인했다. 처음4개는 filter OFF의 완료3/음성없음1이고, Pause/Stop 후 메인 filter ON으로 재개할 때 완료4개의 전체 JSON/예약 이름/proof는 동일하며 미완료16개만 새 설정 지문·artifactRevisionID를 받았다. 물리 시작·정지·재개는 response/shot/신규 queue JSON을 대조했다. physical-settings-verdict.json 참고.
+- 완료0076을 독립 편집본으로 연 뒤에도 큐는 실행 중 ON 스냅샷을 유지했다. Settings 앱 전환에서 시스템 중단/paused+resumeOnForeground=true, 복귀에서 running을 확인했다. 완료 카드 재열기로 메인 필터는 OFF가 되었으므로 복귀 실행은 최신 OFF 설정으로 미완료 항목을 새 세대로 처리했다. 따라서 복귀 전후 동일 설정이라고 주장하지 않는다. 완료6개는 보존됐다. queue-before/during/after-background-262.json 참고. GPU 백그라운드 지속·실제 만료·앱 종료 복구는 OPEN이다.
+- 첫 physical-262 러너는 잘못된 array drag 좌표가0,0으로 처리돼 상단 다른 앱 복귀 링크를 눌렀고 이후 snapshot timeout으로 끝났다. 앱 크래시 증거가 아니다. 드라이버를 dictionary 좌표로 바꿨다. SwiftUI isHittable=false 요소의 element-relative 탭이 재개 상태를 바꾸지 않은 관측은 통과로 쓰지 않았고, 관측한 global frame/실제 중심 좌표의 Pause→Resume→Pause 전환을 확인했다. 좁은 portrait의 toggle은 outer horizontal scroll로 노출한 후 조작했다. 드라이버 기대 실패와 제품 실패를 구분한다.
+- 실제 LRF0076/51행의 큐·자막 독립 스크롤 PASS: 큐 직접 스크롤 때 subtitle row records/좌표가 동일하고, subtitle 직접 스크롤 때 queue row records/좌표가 동일하다. 양쪽 직접 스크롤은 각자의 행을 바꿨다. actual screen sequence와 physical-independent-scroll-verdict.json 보존. iPhone/다른 레이아웃·손 체감까지 확장하지 않는다.
+- 내부 첫4개 출력 SRT4/MOV3의 SHA·크기 일치, 무음 빈 SRT/MOV 생략, MOV 원본 길이 오차1프레임 이내·sparse VFR PTS↔SRT 경계 PASS. Apple 디코더 첫6개 변화 프레임의 실제 transparent/nonzero alpha3/3 PASS, 불투명 대조군은 투명 검사를 실패했고 +5초 길이 대조군도 실패했다. source CFR 프레임 수와 sparse MOV sample count/FPS를 동일하다고 주장하지 않는다. retained-first4-output-verdict.json, retained-first3-decoded-alpha.json 참고. 외부 Files/Photos bytes와 원본 독립 해시는 OPEN이다.
+- 0078은 실제745.876초 오디오의 WebRTC→Clear Voice 결합 처리·VAD/STT/컷/SRT/MOV 저장까지 완료했다. 파생ALAC28,588,234bytes의 해시가 manifest와 일치, 입력/출력 sampleCount35,802,048·길이 동일·출력 clipping0이다. 원본 hash는 앱 보고값이며 독립 Mac before/after 해시가 아니다. original-78-filter-verdict.json 참고. Photos20분/0085 언어·청취/원본 비교 음원은 별도 OPEN이다.
+- 7.38MB 로그 readback은90초 전송 예산에서 성공했다. 먼저 실패한60초 socket-closed의0bytes는 오류 부재 증거로 쓰지 않는다. 같은 automation session D647680F-5E94-4F75-9B0E-5BF6C16E0E5E의 관측 RSS 최대417,366,016bytes/footprint374,392,608bytes, 기록된 thermal nominal을 보존했다. 이는 기록된 구간의 표본이며 전체 STT peak/CPU/발열·경고 없음·240Hz/120Hz 통과가 아니다. app-progress-262-r2.jsonl, observed-runtime-resource-summary.json 참고.
+
+### UIX002S288 · 실제 iPad 메뉴 스타일 완료
+
+- 후보262에서 파일 메뉴와 프로젝트 메뉴를 직접 캡처해 공통 header icon/title/X/Divider/command rows/chrome·폭300pt·공통 패딩/테마를 확인했다. 파일 행268×44pt와 프로젝트 행269×45pt의 AX stroke 차이를 포함해 동일 토큰 사용을 확인했으며 서로 다른 행 수의 bitmap 동일성을 주장하지 않는다. 실제 파일 X 닫기 뒤 해당 식별자의 부재를 확인했다. physical-file-menu/project-menu/r2, file-style-reopen-response.json 참고. 파일→큐 mode 전환은 집중 simulator의 exact2 selectors에서 PASS이며, 실제 실행 중 queue import 전환은 잠금 때문에 진행하지 않았다. 스타일 요청은 완료하고 temp.md에서 제거한다.
+
+
+### QUE002S289 · 실제20개 종료·실패만 재시도·중복
+
+- 첫 순회는 완료15/무음3/실패2(0085/0086)였다. 현재 메인 Large Multilingual/자동언어/VAD ON/컷 OFF/filter OFF로 실패2개만 재시도해 완료17/무음3/실패0으로 종료했다. 성공18개 전체 기록/원본20개 ID는 불변이고 실패2개만 새 설정 지문/세대를 받았다. 두 실패는 이전 출력 이름 예약이 없었으므로 재시도 성공 후 처음 예약했다. 재시도 시작의 활성 Pause·화면/JSON과 실제 완료를 대조했다. 기존 컷ON 일반 STT 실패 원인은 로그 회전으로 미확정이며 컷OFF 성공으로 닫지 않는다. physical-failed-only-retry-terminal-verdict.json 참고.
+- 최종 내부 SRT20/MOV17의 SHA/크기 일치, 무음3 빈 SRT/MOV 생략, MOV17 길이·프레임·source nominal FPS 정합과 Apple 실제 샘플 decoded alpha17/17을 확인했다. strict cue boundary는14/17 PASS였고 나머지3 MOV의7 경계는 같은 문장이 정확히 이어진 중간 경계였다. renderer의 lastAppendedSignature는 동일 시각 내용을 유지하므로 새 sample이 없어도 정상이며 실제 표시 변화 경계17/17 PASS다. 원 strict 결과와 보완 판정을 모두 보존했다. sparse VFR avg/Apple nominal fps가 source29.97과 같다는 주장은 하지 않는다. retained-all-successful-output-verdict.json/decoded-alpha.json, retained-visible-boundary-verdict.json 참고. 외부 목적지/원본 bytes·청취는 OPEN.
+- 실제0085는8.3083초 VAD speech에서 en/raw confidence−0.164462, 시스템 hint ko-KR·요청 언어 없음·detected 적용으로 영어119개를 생성했다.0086은0.9009초/ko·한국어36개다. raw score는 확률로 표시하지 않았다.0085 실제 원본 청취와 감지 구간 대조가 없어 오판 여부/수정은 OPEN이다. app-retry-terminal.events.json과 SRT 보존.
+- 실제 Files에서0085를 재선택해 취소/중복 제외에서 기존20개 기록 불변, 포함에서 새ready1개/기존20개 불변을 확인했다. 새1C34DC9E-57A1-4004-BEA4-67F8E9043A88은 종료 복구용 검증 항목이다. 원본/완료 카드 삭제를 수행하지 않았다. physical-duplicate-triad-verdict.json 참고. Photos·가져오기 경쟁은 OPEN.
+- r3 physical-262-r3.xcresult: RemoteControlUITests/testRemoteControlSession() exact1 실행/통과,0 실패/스킵. 명령 러너 종료/자체 build lock 해제 확인. r1은 잘못된 드라이버 좌표/다른 앱 snapshot, r2는 작은 diagnostic isHittable 활성점 오류로 실패했다. r3 PASS는 개별 관측된 제품 기준만 지지한다. physical-r3-summary/tests.json 참고.
+- 실제 한국어 키 탭 한→Undo→하→ㅎ→원문 복원과 keyboard498pt/editing1 유지 스크럽을 확인했다. marked-range 직접 판정·10회 진입/닫기·합치기/팝업·손/캐럿은 OPEN이다. physical-korean-undo-verdict.json 및 캡처 보존.
+- 복구용 추가 항목은 Start/활성 Pause 후 Settings 앱 전환에서도 running이었으므로 paused/true로 기록하지 않았다. 실제 screenshot으로 Settings foreground를 확인했다. 허가된 앱 종료 복구 시험으로PID1437을 종료하고 Taption 프로세스 부재, 저장된 running/unfinished1·원래20개 기록을 보존했다. controlled-termination.json, queue-after-controlled-termination.json 참고. 종료 후 재개는 새 후보에서 판정한다.
+
+## QUE003R291 · 프로세스 복원 정책 최소 수정
+
+- 이전258 job36786413-E6D0-4424-BE3D-C1B95DF4165C의 readback은 성공15개 전체 기록이 당시와 동일했다. 이전 실패5개는 현재 그 manifest에 없으며 삭제 시점/주체는 입증되지 않았다. 이번 새 job20개/원본 참조와 구분하며, 이전20개 manifest가 모두 그대로라는 주장은 하지 않는다. 이번 실행은 이전 job을 수정/삭제/재시도하지 않았다. older-258-job-preservation-verdict.json 참고.
+
+- cold-restore-green.xcresult는57 실행/통과·0 실패/스킵, Coordinator27/Store30 exact selectors missing0이다. 새 coldRestorationDisarmsForegroundResumeWithoutChangingResults(phase:)의 paused/stopped 두 argument도 PASS다. 기존 running 복원·설정만 변경 미실행 selectors도 확인했다. version-263.xcresult의 TaptionTests/versionMatchesCurrentReleaseCheckpoint()는1/1 PASS다. 정적 version/document validator PASS. 앱 후보는00.02.59(263)이며 실제 빌드/설치/전체 SHA/복원은 후속 게이트다.
+
+- Store.restore는 running에만 resumeOnForeground=false를 적용해 paused/true 기록의 cold launch 자동 시작을 허용했다. paused/stopped2개 대조군 모두 기존 코드에서 FAIL(cold-restore-red.xcresult/exit65)로 재현했다. 같은 프로세스 복귀와 cold restore를 구분해 항상 플래그를 해제했다. 설정/단계/세대/완료 기록/예약 이름은 변경하지 않는다. Store·StoreTests·FEATURE_BOUNDARIES만 수정했고 물리 러너 종료/락 해제·실제 앱 종료 후 수정했다. 집중 회귀/새 후보/실기기 종료 복구는 후속 결과로 기록한다.
+- temp.md는 남은 기준 중심으로298→206줄 정리했다. 원본 상세와 모든 ID를 보존했고 최신 설정 실행이 완료된 QUE002S289의 작업 헤더만 제거했다. 과거 회사 iPad 제외 문구를 현재 승인으로 사용하지 않는다. ios/Reports/ALL002E290/temp-before-consolidation.md 참고.

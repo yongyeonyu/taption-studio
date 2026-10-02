@@ -306,6 +306,39 @@ struct BatchCaptionQueueStoreTests {
         #expect(!restoredItem.movieDelivered)
     }
 
+    @Test(arguments: [BatchCaptionQueuePhase.paused, .stopped])
+    func coldRestorationDisarmsForegroundResumeWithoutChangingResults(phase: BatchCaptionQueuePhase) async throws {
+        let fixture = try Fixture()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let store = BatchCaptionQueueStore(rootURL: fixture.root)
+        var item = BatchCaptionQueueItem(source: .photos("pending"), displayName: "Interview.mov")
+        item.phase = .paused
+        item.completedStages = [.vad]
+        item.settingsFingerprint = "retained-settings"
+        item.artifactRevisionID = UUID()
+        item.outputNames = BatchCaptionQueueOutputNames(srtFilename: "Interview (2).srt", movieFilename: "Interview_자막 (2).mov")
+        item.srtDelivered = true
+        var completed = BatchCaptionQueueItem(source: .photos("completed"), displayName: "Completed.mov")
+        completed.phase = .completed
+        completed.completedStages = [.vad, .autoCaption]
+        completed.srtDelivered = true
+        completed.movieDelivered = true
+        var job = BatchCaptionQueueJob()
+        job.phase = phase
+        job.resumeOnForeground = true
+        job.elapsedSeconds = 91.5
+        job.items = [item]
+        job.archivedItems = [completed]
+        try await store.save(job)
+
+        let restored = try #require(try await store.restore())
+        #expect(!restored.resumeOnForeground)
+        #expect(restored.phase == phase)
+        #expect(restored.items == job.items)
+        #expect(restored.archivedItems == job.archivedItems)
+        #expect(restored.elapsedSeconds == job.elapsedSeconds)
+    }
+
     @Test func saveRejectsDuplicateItemIdentifiers() async throws {
         let fixture = try Fixture()
         defer { try? FileManager.default.removeItem(at: fixture.root) }

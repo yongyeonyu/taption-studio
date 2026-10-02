@@ -1419,7 +1419,11 @@ requires the same owner. Each extraction remains its own reviewed change.
   without changing the native project format or schema-1 recovery contract.
   `BatchCaptionQueueStore.swift`
   owns the durable queue snapshot, recovery validation, staged file writes and
-  proof-checked delivery. `BatchCaptionQueueProjectProofs.swift` owns native
+  proof-checked delivery. Process restoration disarms automatic foreground
+  resume for every saved phase and converts interrupted running work to paused;
+  explicit Resume captures current main settings. Same-process system
+  interruption recovery remains owned by the coordinator.
+  `BatchCaptionQueueProjectProofs.swift` owns native
   proof capture/validation and shared transient-asset/containment policy.
   Required project/manifest proofs are read directly;
   enumerated durable assets retain hashing and containment checks, and capture
