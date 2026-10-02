@@ -1,5 +1,11 @@
 # Physical verification
 
+## GIT002P283 · main 커밋·푸시
+
+- 대표님 요청 시 시작 상태는 tracked/untracked clean, main의 로컬 3커밋(f07aa345c/708ad8f0f/4d3030f34)이 원격보다 앞서 있었다. 원격 fetch 뒤 behind 0·ahead 3, fast-forward 가능을 확인했다. TEMP trace 0건, 추가 앱 소스 변경 없음.
+- 실제 GitHub main 메타데이터 protected=false, Actions workflows 0개. 일반 `git push origin main` exit 0, 원격을 6c293d6b3에서 4d3030f34701585927352d9f3d3a8458e4d9b2e8로 갱신했고 ls-remote SHA가 일치했다. 해당 SHA의 check-runs/statuses는 각각 0개이며 aggregate pending은 검사 실행/PASS 증거가 아니다. force/보호 우회·브랜치/원본/보관 산출물 삭제 없음.
+- 이 검증 기록도 별도 문서 커밋으로 전달하며 최종 원격 HEAD/clean readback은 ios/Reports/GIT002P283/에 보존한다. 앱 후보 소스 708ad8f0f·259 설치와 기존 실기기 재시도/전체 SHA·외부 저장·청취 OPEN은 유지한다. TestFlight 업로드는 이번 요청 범위에 포함하지 않았다.
+
 ## IPD001V281 · 재연결 iPad 설치·기존 20개 큐 재검증 (258 실행 종료)
 
 - 기기: 목록/상세에서 선택한 iPad Pro 12.9, UDID 00008112-000964980E45401E, iPadOS 27.0, 무선 localNetwork·paired·개발자 모드·잠금 해제를 확인했다. 실제 설치본은 00.02.51 (255)이었으며 이전 회사 iPad 제외의 전제는 이번 재연결 요청으로 바뀌었다.
