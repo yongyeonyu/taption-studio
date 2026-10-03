@@ -5,6 +5,52 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct BatchCaptionQueueCoordinatorTests {
+    @Test func legacyPausedQueueCanAttachCollectionWithoutStartingOrChangingItems() async throws {
+        let fixture = try await Fixture.make(itemCount: 2)
+        var old = fixture.coordinator.job
+        old.phase = .paused
+        try await fixture.store.save(old)
+        let c = try await Fixture.restore(store: fixture.store)
+        #expect(!c.canEditQueue && c.canChooseCollectionFolder)
+        var calls = 0
+        c.runner = { _, item, _ in calls += 1; return item }
+        await c.setCollectionFolder(fixture.folderURL)
+        #expect(c.job.collectionFolder != nil)
+        #expect(c.job.items == old.items)
+        #expect(c.job.phase == .paused && calls == 0)
+        #expect(c.canResume && !c.canChooseCollectionFolder)
+        c.runner = nil
+        await fixture.cleanup()
+    }
+    @Test func selectedRunLeavesOtherPendingItemAndItsProvenanceUnchanged() async throws {
+        let fixture = try await Fixture.make(itemCount: 2)
+        let c = fixture.coordinator
+        let original = c.job.items[1]
+        var called: [UUID] = []
+        c.runner = { _, item, _ in
+            called.append(item.id)
+            var result = item
+            result.phase = .completed
+            return result
+        }
+        c.start(settings: Self.settings(autoCaptionEnabled: true), selectedItemIDs: [c.job.items[0].id])
+        try await Self.waitUntil { c.job.phase == .stopped && !c.isStopping }
+        #expect(called == [c.job.items[0].id])
+        #expect(c.job.items[1] == original)
+        c.runner = nil
+        await fixture.cleanup()
+    }
+
+    @Test func rejectedSelectedRestartDoesNotInvalidateCompletedResults() async throws {
+        let fixture = try await Fixture.make(itemCount: 2, firstItemCompleted: true)
+        let c = fixture.coordinator
+        c.canBeginProcessing = { false }
+        let original = c.job
+        c.restartItem(original.items[0].id, editedProject: URL(fileURLWithPath: "/missing/edit.fcpxml"))
+        #expect(c.job == original)
+        #expect(!c.isRunning)
+        await fixture.cleanup()
+    }
     @Test func duplicateConfirmationDisablesResumeWithoutChangingQueue() async throws {
         let fixture = try await Fixture.make(itemCount: 1)
         var job = fixture.coordinator.job

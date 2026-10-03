@@ -1,5 +1,14 @@
 import SwiftUI
 
+struct BatchCaptionQueueCutExportPresentation {
+    var isRunning = false
+    var progress: Double = 0
+    var cancel: () -> Void = {}
+}
+private struct BatchCaptionQueueCutExportPresentationKey: EnvironmentKey {
+    static let defaultValue = BatchCaptionQueueCutExportPresentation()
+}
+
 private struct BatchCaptionQueueCoordinatorKey: EnvironmentKey {
     static let defaultValue: BatchCaptionQueueCoordinator? = nil
 }
@@ -9,6 +18,10 @@ private struct BatchCaptionQueueRunningKey: EnvironmentKey { static let defaultV
 private struct BatchCaptionQueueCanStartKey: EnvironmentKey { static let defaultValue = false }
 
 extension EnvironmentValues {
+    var batchCaptionQueueCutExportPresentation: BatchCaptionQueueCutExportPresentation {
+        get { self[BatchCaptionQueueCutExportPresentationKey.self] }
+        set { self[BatchCaptionQueueCutExportPresentationKey.self] = newValue }
+    }
     var batchCaptionQueueCoordinator: BatchCaptionQueueCoordinator? {
         get { self[BatchCaptionQueueCoordinatorKey.self] }
         set { self[BatchCaptionQueueCoordinatorKey.self] = newValue }

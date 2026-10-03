@@ -21,6 +21,7 @@ actor BatchCaptionQueueStore {
         try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
+        try BatchCaptionCollectionStore.publish(job, queueRoot: rootURL)
         try encoder.encode(job).write(to: directory.appendingPathComponent("queue.json"), options: .atomic)
         try Data(job.id.uuidString.utf8).write(to: rootURL.appendingPathComponent("current.txt"), options: .atomic)
     }
@@ -70,12 +71,11 @@ actor BatchCaptionQueueStore {
         guard item.canOpen,
               try validatesProject(item.projectProofs, jobID: jobID, itemID: item.id, revisionID: item.artifactRevisionID),
               let proofs = item.projectProofs else { throw BatchCaptionQueueError.invalidSnapshot }
-        let editingRoot = jobDirectory(jobID).appendingPathComponent("editing", isDirectory: true)
-        let destination = editingRoot.appendingPathComponent(item.id.uuidString, isDirectory: true)
+        let destination = BatchCaptionCollectionStore.internalEditingDirectory(jobID: jobID, item: item, queueRoot: rootURL)
         let result = destination.appendingPathComponent("project.fcpxml")
         if fileManager.fileExists(atPath: result.path) { return result }
-        try fileManager.createDirectory(at: editingRoot, withIntermediateDirectories: true)
-        let staging = editingRoot.appendingPathComponent(".staging-" + UUID().uuidString, isDirectory: true)
+        try fileManager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let staging = destination.deletingLastPathComponent().appendingPathComponent(".staging-" + UUID().uuidString, isDirectory: true)
         try fileManager.createDirectory(at: staging, withIntermediateDirectories: true)
         let original = try projectURL(jobID: jobID, itemID: item.id, revisionID: item.artifactRevisionID)
         try fileManager.copyItem(at: original, to: staging.appendingPathComponent("project.fcpxml"))
@@ -91,6 +91,46 @@ actor BatchCaptionQueueStore {
         // An interrupted copy is never opened. Leave its staging evidence intact.
         try fileManager.moveItem(at: staging, to: destination)
         return result
+    }
+
+    func editableProjectURL(job: BatchCaptionQueueJob, item: BatchCaptionQueueItem) throws -> URL {
+        guard item.canOpen,
+              try validatesProject(item.projectProofs, jobID: job.id, itemID: item.id, revisionID: item.artifactRevisionID) else {
+            throw BatchCaptionQueueError.invalidSnapshot
+        }
+        let checkpoint = try projectURL(jobID: job.id, itemID: item.id, revisionID: item.artifactRevisionID)
+        if let external = try BatchCaptionCollectionStore.editableProject(job: job, item: item, checkpoint: checkpoint) {
+            return external
+        }
+        return try editableProjectURL(jobID: job.id, item: item)
+    }
+
+    func restoreCollection(from url: URL) throws -> BatchCaptionQueueJob {
+        try BatchCaptionCollectionStore.restore(from: url, queueRoot: rootURL)
+    }
+
+    func cutInputSnapshot(from project: URL, jobID: UUID, itemID: UUID) throws -> URL {
+        let proofs = try BatchCaptionQueueProjectProofs.capture(at: project, fileManager: fileManager)
+        let target = jobDirectory(jobID).appendingPathComponent("cut-inputs/\(UUID().uuidString)/\(itemID.uuidString)")
+        try BatchCaptionCollectionStore.copyNativeProject(from: project, to: target, proofs: proofs)
+        return target.appendingPathComponent("project.fcpxml")
+    }
+
+    func reanalysisInputURL(job: BatchCaptionQueueJob, item: BatchCaptionQueueItem) throws -> URL {
+        if let folder = job.collectionFolder {
+            let directory = try folder.resolve()
+            let accessed = directory.startAccessingSecurityScopedResource()
+            defer { if accessed { directory.stopAccessingSecurityScopedResource() } }
+            let target = try BatchCaptionCollectionStore.contained(
+                "children/\(item.id.uuidString)/inputs/\(UUID().uuidString)/project.fcpxml", in: directory)
+            try fileManager.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+            return target
+        }
+        return try projectURL(jobID: job.id, itemID: item.id, revisionID: UUID())
+    }
+
+    func captureReanalysisProofs(at url: URL) throws -> [String: BatchCaptionQueueFileProof] {
+        try BatchCaptionQueueProjectProofs.capture(at: url, fileManager: fileManager)
     }
 
     func srtURL(jobID: UUID, itemID: UUID, revisionID: UUID? = nil) throws -> URL {

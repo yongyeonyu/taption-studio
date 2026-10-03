@@ -13,6 +13,7 @@ struct ContentView: View {
     @StateObject private var batchQueueTranslationCoordinator = AutoCaptionTranslationCoordinator()
     @StateObject private var batchQueueAITranslationCoordinator = AITranslationProviderCoordinator()
     @StateObject private var batchCaptionQueue = BatchCaptionQueueCoordinator()
+    @StateObject private var collectionCutExport = CollectionCutExportCoordinator()
     @State private var batchCaptionQueueAdapter: BatchCaptionQueueProcessingAdapter?
     @State private var selectedQueuePhotoItems: [PhotosPickerItem] = []
     @ObservedObject private var backgroundBurnedExportCoordinator =
@@ -921,6 +922,15 @@ struct ContentView: View {
                             case .folder: if let url = urls.first { await batchCaptionQueue.addFolder(url) }
                             case .photosOutput: if let url = urls.first { batchCaptionQueue.setPhotosOutputFolder(url) }
                             case .grantFolder: if let url = urls.first { batchCaptionQueue.grantFolder(url) }
+                            case .collectionFolder: if let url = urls.first { await batchCaptionQueue.setCollectionFolder(url) }
+                            case .openCollection: if let url = urls.first { await batchCaptionQueue.openCollection(url) }
+                            case .cutOutputFolder:
+                                if let url = urls.first, let adapter = batchCaptionQueueAdapter {
+                                    collectionCutExport.start(queue: batchCaptionQueue, directory: url,
+                                        prepare: { try await adapter.prepareCutExport(job: $0, item: $1) },
+                                        protectEditor: { try await adapter.protectCurrentEditor() },
+                                        canvas: model.videoCanvasDisplaySettings)
+                                }
                             }
                             previewFirstQueueVideoIfNeeded()
                         }
@@ -966,7 +976,10 @@ struct ContentView: View {
                                 coordinator: batchCaptionQueue,
                                 collapsedHeight: layout.collapsedHeight,
                                 availableHeight: layout.frame.height,
-                                availableWidth: layout.frame.width
+                                availableWidth: layout.frame.width,
+                                cutExportIsRunning: collectionCutExport.isRunning,
+                                cutExportProgress: collectionCutExport.progress,
+                                onCancelCutExport: { collectionCutExport.cancel() }
                             )
                             .frame(width: layout.frame.width, height: layout.frame.height, alignment: .top)
                             .contentShape(Rectangle())
@@ -1012,6 +1025,7 @@ struct ContentView: View {
                             }
                         case .files: batchCaptionQueue.pickerPurpose = .files
                         case .folder: batchCaptionQueue.pickerPurpose = .folder
+                        case .collection: batchCaptionQueue.pickerPurpose = .openCollection
                         }
                     },
                     onChooseQueue: {
@@ -1070,6 +1084,26 @@ struct ContentView: View {
         }
         batchCaptionQueue.onStart = { retryFailed in startBatchCaptionQueue(retryFailed: retryFailed) }
         batchCaptionQueue.latestSettings = { currentBatchCaptionQueueSettings() }
+        batchCaptionQueue.prepareCollectionTransition = { try await adapter.protectCurrentEditor() }
+        batchCaptionQueue.onExportCuts = { scope in
+            guard batchCaptionQueue.canEditQueue, batchCaptionQueue.canBeginProcessing(),
+                  !collectionCutExport.isRunning else { return }
+            collectionCutExport.pendingScope = scope
+            batchCaptionQueue.pickerPurpose = .cutOutputFolder
+        }
+        batchCaptionQueue.onRestartItem = { item in
+            Task { @MainActor in
+                do {
+                    guard batchCaptionQueue.canBeginProcessing() else { return }
+                    guard batchCaptionQueue.job.collectionFolder != nil else {
+                        batchCaptionQueue.pickerPurpose = .collectionFolder
+                        return
+                    }
+                    let input = try await adapter.prepareReanalysis(item, job: batchCaptionQueue.job)
+                    batchCaptionQueue.restartItem(item.id, editedProject: input.url, inputProofs: input.proofs)
+                } catch { batchCaptionQueue.message = error.localizedDescription }
+            }
+        }
         batchCaptionQueue.onOpenItem = { item in
             guard item.canOpen || (item.phase == .ready && batchCaptionQueue.canEditQueue),
                   !model.isSubtitleVideoExportInProgress,
@@ -1090,6 +1124,10 @@ struct ContentView: View {
               !model.autoCaptionMenuRunState.isRunning,
               !model.isSubtitleVideoExportInProgress,
               !backgroundBurnedExportCoordinator.isProjectLocked(model.backgroundBurnedExportProjectIdentifier) else { return }
+        if batchCaptionQueue.job.collectionFolder == nil {
+            batchCaptionQueue.pickerPurpose = .collectionFolder
+            return
+        }
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         cancelNLEClipReorderModeIfNeeded()
         batchCaptionQueue.start(settings: currentBatchCaptionQueueSettings(), retryFailed: retryFailed)
@@ -2806,6 +2844,9 @@ struct ContentView: View {
         )
         .environmentObject(clipReorderModeCoordinator)
         .environment(\.batchCaptionQueueCoordinator, batchCaptionQueue)
+        .environment(\.batchCaptionQueueCutExportPresentation, BatchCaptionQueueCutExportPresentation(
+            isRunning: collectionCutExport.isRunning, progress: collectionCutExport.progress,
+            cancel: { collectionCutExport.cancel() }))
         .environment(\.batchCaptionQueueMode, batchCaptionQueue.hasItems && UIDevice.current.userInterfaceIdiom != .phone)
         .environment(\.batchCaptionQueueDocumentLocked, batchCaptionQueue.isForegroundDocumentLocked)
         .environment(\.batchCaptionQueueRunning, batchCaptionQueue.isRunning)

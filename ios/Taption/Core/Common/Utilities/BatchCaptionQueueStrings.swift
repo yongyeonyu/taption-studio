@@ -2,6 +2,14 @@ import Foundation
 
 nonisolated enum BatchCaptionQueueStrings {
     nonisolated static let title = "Caption Queue"
+    nonisolated static let collectionFolder = "Collection Folder"
+    nonisolated static let openCollection = "Open Collection"
+    nonisolated static let restartSelected = "Restart Selected Video"
+    nonisolated static let cutExport = "Cut Export"
+    nonisolated static let cutExportNotice = "Completed videos only. Captions are saved as SRT; mixed formats are reencoded."
+    nonisolated static let individualCutVideos = "Individual Cut Videos"
+    nonisolated static let combinedCutVideo = "Combined Cut Video"
+    nonisolated static let individualAndCombined = "Individual and Combined"
     nonisolated static let openTitle = "Open as Queue"
     nonisolated static let normalOpenTitle = "Open Files"
     nonisolated static let fromPhotos = "Add from Photos"

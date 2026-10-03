@@ -9,6 +9,12 @@ import Testing
 /// to every later enabled stage without a hidden speaker-recognition arm.
 @MainActor
 struct AutoCaptionCombinedRunLifecycleTests {
+    @Test func editedQueueReanalysisKeepsExistingSplitsWithoutChangingStandalonePolicy() {
+        #expect(!VideoClipAnalysisRunIntent.editedQueueReanalysis.resetsExistingSplits)
+        #expect(VideoClipAnalysisRunIntent.combinedExplicitStage.resetsExistingSplits)
+        #expect(VideoClipAnalysisRunIntent.standaloneManual.resetsExistingSplits)
+        #expect(!VideoClipAnalysisRunIntent.automaticConcurrent.resetsExistingSplits)
+    }
     @Test func batteryAuthorizationIsRunScopedAndDoesNotMutateStoredCutPrecision() {
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in

@@ -55,6 +55,74 @@ final class BatchCaptionQueueProcessingAdapter {
         self.selectTranslationModel = selectTranslationModel
     }
 
+    func prepareCutExport(job: BatchCaptionQueueJob, item: BatchCaptionQueueItem) async throws -> CollectionCutExportCoordinator.PreparedChild {
+        var scoped = beginAccess(job: job, item: item)
+        var handedOff = false
+        defer {
+            model.exitEditorSession()
+            if !handedOff { endAccess(scoped) }
+        }
+        if let previous = item.sourceFingerprint, try sourceFingerprint(item.source) != previous {
+            throw BatchCaptionQueueError.sourceChanged
+        }
+        let editingURL = try await store.editableProjectURL(job: job, item: item)
+        let url = try await store.cutInputSnapshot(from: editingURL, jobID: job.id, itemID: item.id)
+        model.exitEditorSession()
+        guard model.loadFCPXMLProject(from: url) else { throw BatchCaptionQueueError.invalidSnapshot }
+        try await awaitProjectMedia(using: model)
+        try Task.checkCancellation()
+        guard model.loadedAISSProjectURL?.standardizedFileURL == url.standardizedFileURL,
+              model.nleClipTransitions.isEmpty, model.timelineFillerState.isEmpty else {
+            throw BatchCaptionQueueError.invalidSnapshot
+        }
+        let clips = model.nleTimelineClips.sorted {
+            ($0.timelineStartFrame, $0.order) < ($1.timelineStartFrame, $1.order)
+        }
+        _ = try SmartCutTimelineRequestBuilder.clipRanges(clips: clips, timelineFPS: model.nleTimelinePrimaryFPS)
+        var assets: [AVAsset?] = []
+        for clip in clips {
+            try Task.checkCancellation()
+            if let asset = model.nleRuntimeAssetByClipID[clip.id] ?? model.fileBackedRuntimeAsset(for: clip) {
+                assets.append(asset)
+            } else if let source = clip.sourceURL,
+                      let identifier = PhotoLibraryVideoPlaybackPipeline.candidateLocalIdentifiers(from: source.absoluteString).first {
+                assets.append(try await PhotoLibraryVideoPlaybackPipeline.load(localIdentifier: identifier).asset)
+            } else { throw SmartCutVideoExportError.missingVideoTrack }
+        }
+        let binding = try await Task.detached(priority: .utility) {
+            try BatchCaptionCollectionStore.originalBinding(for: editingURL)
+        }.value
+        if let binding {
+            let original = try binding.original.resolve()
+            if original.startAccessingSecurityScopedResource() { scoped.append(original) }
+            assets = try await SmartCutOriginalSourceAdapter.replacingProxyAssets(clips: clips, assets: assets, binding: binding)
+        } else if case .file(let reference) = item.source,
+                  ["lrf", "lrv"].contains(reference.url.pathExtension.lowercased()) {
+            guard let original = item.originalSource else {
+                throw SmartCutVideoExportError.incompatibleSources("collection_proxy_original_not_linked")
+            }
+            let originalURL = try original.resolve()
+            if originalURL.startAccessingSecurityScopedResource() { scoped.append(originalURL) }
+            assets = try await SmartCutOriginalSourceAdapter.replacingProxyAssets(clips: clips, assets: assets,
+                binding: .init(proxyURL: try reference.resolve(), original: original))
+        }
+        let resolved = try assets.map { asset -> AVAsset in
+            guard let asset else { throw SmartCutVideoExportError.missingVideoTrack }
+            return asset
+        }
+        guard let first = resolved.first else { throw SmartCutVideoExportError.noSegments }
+        let metadata = await VideoFileMetadata.loadCore(from: first).metadata
+        let cues = SmartCutTimelineRequestBuilder.cues(subtitles: model.effectiveSubtitlePresentationSubtitles(
+            for: model.correctedSubtitlesForCurrentFPS()), fps: model.nleTimelinePrimaryFPS)
+        try Task.checkCancellation()
+        let result = CollectionCutExportCoordinator.PreparedChild(id: item.id,
+            name: item.displayName, clips: clips, assets: resolved, cues: cues,
+            fps: model.nleTimelinePrimaryFPS, outputFPS: metadata.fps,
+            sourceSize: metadata.resolution, accessURLs: scoped)
+        handedOff = true
+        return result
+    }
+
     func cancel() {
         // Pausing the queue must not cancel the independent editor open.
         translationCancellation()
@@ -65,6 +133,7 @@ final class BatchCaptionQueueProcessingAdapter {
     }
 
     func preview(_ item: BatchCaptionQueueItem, job: BatchCaptionQueueJob) {
+        guard queue?.isForegroundOpening != true else { return }
         guard item.canOpen || (item.phase == .ready && queue?.canEditQueue == true) else { return }
         let previous = previewTask
         previous?.cancel()
@@ -83,7 +152,7 @@ final class BatchCaptionQueueProcessingAdapter {
                 defer { self.endAccess(scoped) }
                 if item.canOpen {
                     // Editing a completed item may never mutate retry checkpoints.
-                    let url = try await self.store.editableProjectURL(jobID: job.id, item: item)
+                    let url = try await self.store.editableProjectURL(job: job, item: item)
                     try Task.checkCancellation()
                     guard self.queue?.job.id == job.id else { throw CancellationError() }
                     self.editorModel.exitEditorSession()
@@ -153,11 +222,33 @@ final class BatchCaptionQueueProcessingAdapter {
             model.exitEditorSession()
             guard model.loadFCPXMLProject(from: url) else { throw BatchCaptionQueueError.invalidSnapshot }
             try await awaitProjectMedia(using: model)
+        } else if let edited = item.reanalysisProject {
+            BatchCaptionQueueProjectProofs.invalidateStageResults(in: &item)
+            let url = try edited.resolve()
+            let accessed = url.startAccessingSecurityScopedResource()
+            defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+            model.exitEditorSession()
+            guard model.loadFCPXMLProject(from: url) else { throw BatchCaptionQueueError.invalidSnapshot }
+            try await awaitProjectMedia(using: model)
         } else {
             BatchCaptionQueueProjectProofs.invalidateStageResults(in: &item)
             try await openSource(item, using: model)
         }
         try Task.checkCancellation()
+        if item.reanalysisProject != nil {
+            // Even one retained, trimmed clip must be recognized from its
+            // edited timeline rather than the complete referenced source.
+            model.scheduleNLEMultisourcePlayerRebuild(
+                reason: "caption_queue_edited_reanalysis",
+                preservesExistingSpeechRanges: true,
+                preservesExistingWaveform: true,
+                forcesEditedQueueComposition: true
+            )
+            try await awaitProjectMedia(using: model)
+            guard model.currentWhisperMenuRecognitionSource()?.recognitionMediaSource == "nle_player_asset" else {
+                throw BatchCaptionQueueError.invalidSnapshot
+            }
+        }
         guard model.videoState.totalFrames > 0, model.isVideoLoaded else { throw BatchCaptionQueueError.missingSource }
         if !canRestore || item.media.duration <= 0 || item.media.fps <= 0 {
             item.media = .init(duration: model.videoState.durationFrameTime, fps: model.videoState.normalizedFPS,
@@ -190,6 +281,7 @@ final class BatchCaptionQueueProcessingAdapter {
             translationRunner: translationRunner, translationProgress: translationProgress,
             translationCancellation: translationCancellation, completedStages: Set(item.completedStages),
             stopsAfterFailure: true, skipsEmptySpeechConsumers: true,
+            preservesEditedCuts: item.reanalysisProject != nil,
             onStageWillStart: { [weak self] stage in
                 guard let self else { throw CancellationError() }
                 if stage != .vad { try self.requireForegroundOrBackgroundGPU() }
@@ -354,7 +446,30 @@ final class BatchCaptionQueueProcessingAdapter {
         return item
     }
 
-    private func protectCurrentEditor() async throws {
+    func prepareReanalysis(_ item: BatchCaptionQueueItem, job: BatchCaptionQueueJob) async throws
+        -> (url: URL, proofs: [String: BatchCaptionQueueFileProof]) {
+        guard queue?.canEditQueue == true, item.canOpen, queue?.job.id == job.id else { throw CancellationError() }
+        queue?.beginForegroundOpen(item.id)
+        defer { queue?.finishForegroundOpen(item.id) }
+        defer { model.exitEditorSession() }
+        try await protectCurrentEditor()
+        let editable = try await store.editableProjectURL(job: job, item: item)
+        model.exitEditorSession()
+        guard model.loadFCPXMLProject(from: editable) else { throw BatchCaptionQueueError.invalidSnapshot }
+        try await awaitProjectMedia(using: model)
+        guard queue?.job.id == job.id,
+              model.loadedAISSProjectURL?.resolvingSymlinksInPath().standardizedFileURL == editable.resolvingSymlinksInPath().standardizedFileURL else {
+            throw CancellationError()
+        }
+        let input = try await store.reanalysisInputURL(job: job, item: item)
+        guard await model.saveProjectAsFCPXML(to: input, reason: "caption_queue_reanalysis_input", silent: true) else {
+            throw BatchCaptionQueueError.stageFailed(model.statusMessage)
+        }
+        let proofs = try await store.captureReanalysisProofs(at: input)
+        return (input, proofs)
+    }
+
+    func protectCurrentEditor() async throws {
         editorModel.subtitleAutosaveTask?.cancel()
         if let task = editorModel.subtitleAutosaveTask { await task.value }
         editorModel.subtitleAutosaveTask = nil
@@ -442,6 +557,8 @@ final class BatchCaptionQueueProcessingAdapter {
     private func beginAccess(job: BatchCaptionQueueJob, item: BatchCaptionQueueItem) -> [URL] {
         var references = job.folderAccesses
         if let output = job.photosOutputFolder { references.append(output) }
+        if let collection = job.collectionFolder { references.append(collection) }
+        if let edited = item.reanalysisProject { references.append(edited) }
         if case .file(let reference) = item.source { references.append(reference) }
         return references.compactMap { reference in
             guard let url = try? reference.resolve(), url.startAccessingSecurityScopedResource() else { return nil }

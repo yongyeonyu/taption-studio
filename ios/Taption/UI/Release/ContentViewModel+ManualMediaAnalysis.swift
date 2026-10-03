@@ -8,13 +8,14 @@ nonisolated enum VideoClipAnalysisRunIntent: String, Sendable {
     case combinedExplicitStage = "combined_explicit_stage"
     case automaticConcurrent = "automatic_concurrent"
     case deviceValidation = "device_validation"
+    case editedQueueReanalysis = "edited_queue_reanalysis"
 
     var prefersMaximumPerformance: Bool {
         self == .automaticConcurrent
     }
 
     var resetsExistingSplits: Bool {
-        self != .automaticConcurrent
+        self != .automaticConcurrent && self != .editedQueueReanalysis
     }
 
     var usesLevelQualifiedSealedRuntime: Bool {

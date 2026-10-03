@@ -33,7 +33,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
     }
 
     enum PickerPurpose: String, Identifiable {
-        case files, folder, photosOutput, grantFolder
+        case files, folder, photosOutput, grantFolder, collectionFolder, openCollection, cutOutputFolder
         var id: String { rawValue }
     }
 
@@ -44,6 +44,9 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
     var canBeginProcessing: () -> Bool = { true }
     var latestSettings: (() -> BatchCaptionQueueSettings)?
     var onOpenItem: (BatchCaptionQueueItem) -> Void = { _ in }
+    var onRestartItem: (BatchCaptionQueueItem) -> Void = { _ in }
+    var onExportCuts: (CollectionCutExportCoordinator.Scope) -> Void = { _ in }
+    var prepareCollectionTransition: () async throws -> Void = {}
     private var task: Task<Void, Never>?
     private var generation: UUID?
     private var runStartedAt: Double?
@@ -98,6 +101,8 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
     func didOpenForegroundItem(_ item: BatchCaptionQueueItem, jobID: UUID) {
         guard job.id == jobID, job.allItems.contains(where: { $0.id == item.id }) else { return }
         foregroundItemID = item.canOpen ? item.id : nil
+        job.collectionActiveItemID = item.id
+        Task { await persist() }
     }
 
     var hasItems: Bool { !job.items.isEmpty }
@@ -112,6 +117,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
             && pendingDuplicateAddition == nil
     }
     var canStartOrResume: Bool { canStart || canResume }
+    var canChooseCollectionFolder: Bool { job.collectionFolder == nil && (canEditQueue || canResume) }
     var canRetryFailed: Bool { job.failedCount > 0 && canEditQueue }
     var overallProgress: Double {
         let terminal = job.allItems.filter { $0.phase.isSuccessful || $0.phase == .failed }.count
@@ -179,8 +185,31 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
                         width: Int(core.metadata.resolution.width), height: Int(core.metadata.resolution.height))
                 }
             }
+            var item = BatchCaptionQueueItem(source: .file(reference), displayName: url.lastPathComponent, media: info)
+            let originals = BatchCaptionQueueOriginalMediaResolver.candidateURLs(for: url, in: newURLs)
+            if originals.count == 1, let original = originals.first {
+                let originalAccess = original.startAccessingSecurityScopedResource()
+                let core = await VideoFileMetadata.loadCore(from: CameraProxyVideoAsset.make(url: original))
+                let media = BatchCaptionQueueMediaInfo(duration: core.metadata.duration, fps: core.metadata.fps,
+                    width: Int(core.metadata.resolution.width), height: Int(core.metadata.resolution.height))
+                if (try? BatchCaptionQueueOriginalMediaResolver.resolve(
+                    proxy: .init(url: url, duration: info.duration, fps: info.fps, width: info.width, height: info.height),
+                    candidates: [.init(url: original, duration: media.duration, fps: media.fps, width: media.width, height: media.height)])) != nil {
+                    item.originalSource = .init(url: original)
+                    item.originalMedia = media
+                }
+                if originalAccess { original.stopAccessingSecurityScopedResource() }
+            }
             if access { url.stopAccessingSecurityScopedResource() }
-            items.append(.init(source: .file(reference), displayName: url.lastPathComponent, media: info))
+            items.append(item)
+        }
+        if folderAccess != nil {
+            // Exclude only verified originals, never merely similar filenames.
+            let pairedOriginals = Set(items.compactMap { $0.originalSource?.url })
+            items.removeAll {
+                if case .file(let source) = $0.source { return pairedOriginals.contains(source.url) }
+                return false
+            }
         }
         // Collection is complete before admission/persistence can suspend.
         // An old import must not clear a later import's lock on return.
@@ -247,6 +276,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         var updated = job
         if item.phase.isSuccessful { updated.archivedItems = (updated.archivedItems ?? []) + [item] }
         updated.items.removeAll { $0.id == id }
+        if updated.collectionActiveItemID == id && !item.phase.isSuccessful { updated.collectionActiveItemID = nil }
         job = updated
         Task { await persist() }
     }
@@ -285,7 +315,71 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         onStart(retryFailed)
     }
 
-    func start(settings: BatchCaptionQueueSettings? = nil, retryFailed: Bool = false) {
+    func setCollectionFolder(_ selectedFolder: URL) async {
+        guard canChooseCollectionFolder else { return }
+        isImporting = true
+        defer { isImporting = false }
+        let accessed = selectedFolder.startAccessingSecurityScopedResource()
+        defer { if accessed { selectedFolder.stopAccessingSecurityScopedResource() } }
+        do {
+            try await prepareCollectionTransition()
+            var updated = job
+            let destination = selectedFolder.appendingPathComponent("TaptionCollection-" + job.id.uuidString)
+            // Capture the bookmark after the granted child directory exists.
+            try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+            updated.collectionFolder = .init(url: destination)
+            try await store.save(updated)
+            job = updated
+        } catch { message = error.localizedDescription }
+    }
+
+    func openCollection(_ url: URL) async {
+        guard canEditQueue else { return }
+        isImporting = true
+        defer { isImporting = false }
+        do {
+            try await prepareCollectionTransition()
+            let restored = try await store.restoreCollection(from: url)
+            try await store.save(restored)
+            job = restored
+            foregroundItemID = nil
+            if let id = job.collectionActiveItemID, let item = job.allItems.first(where: { $0.id == id }), item.canOpen {
+                onOpenItem(item)
+            }
+        } catch { message = error.localizedDescription }
+    }
+
+    func restartItem(_ id: UUID, editedProject: URL, inputProofs: [String: BatchCaptionQueueFileProof]? = nil) {
+        guard canEditQueue, canBeginProcessing(),
+              runner != nil, let settings = latestSettings?(), settings.project.editorInterfaceSettings.autoCaptionEnabled,
+              let index = job.items.firstIndex(where: { $0.id == id }), job.items[index].canOpen,
+              (job.items[index].analysisGeneration ?? 0) < Int.max,
+              (job.items[index].editGeneration ?? 0) < Int.max else { return }
+        let relative: String?
+        if let collection = job.collectionFolder {
+            guard let folder = try? collection.resolve(),
+                  let path = try? BatchCaptionQueueStore.relativeProjectPath(file: editedProject, directory: folder),
+                  path.hasPrefix("children/\(id.uuidString)/inputs/"), path.hasSuffix("/project.fcpxml"),
+                  inputProofs != nil else { message = BatchCaptionQueueStrings.unavailable; return }
+            relative = path
+        } else { relative = nil }
+        if job.items[index].srtDelivered { job.items[index].replaceableSRTProof = job.items[index].srtProof }
+        if job.items[index].movieDelivered { job.items[index].replaceableMovieProof = job.items[index].movieProof }
+        BatchCaptionQueueProjectProofs.invalidateStageResults(in: &job.items[index])
+        job.items[index].reanalysisProject = .init(url: editedProject)
+        job.items[index].reanalysisInputRelativePath = relative
+        job.items[index].reanalysisInputProofs = inputProofs
+        job.items[index].analysisGeneration = (job.items[index].analysisGeneration ?? 0) + 1
+        job.items[index].editGeneration = (job.items[index].editGeneration ?? 0) + 1
+        job.items[index].artifactRevisionID = UUID()
+        job.items[index].photosAssetIdentifier = nil
+        job.items[index].photosDeliveryAttempted = false
+        job.items[index].phase = .ready
+        job.items[index].error = nil
+        start(settings: settings, selectedItemIDs: [id])
+    }
+
+    func start(settings: BatchCaptionQueueSettings? = nil, retryFailed: Bool = false, selectedItemIDs: Set<UUID>? = nil) {
         guard canBeginProcessing() else { return }
         guard task == nil, !isStopping, !isImporting, pendingDuplicateAddition == nil, let runner else { return }
         guard hasItems else { message = BatchCaptionQueueStrings.noItems; return }
@@ -314,13 +408,14 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         let previousFingerprint = try? previousSettings?.fingerprint()
         let retriedIDs = Set(job.items.filter { $0.phase == .failed }.map(\.id))
         for index in job.items.indices where !job.items[index].phase.isSuccessful {
+            if let selectedItemIDs, !selectedItemIDs.contains(job.items[index].id) { continue }
             // Record legacy provenance even for an item excluded from this run;
             // a later retry cannot attribute its old stages to the new job settings.
             if job.items[index].settingsFingerprint == nil {
                 job.items[index].settingsFingerprint = previousFingerprint ?? "unproven"
             }
             let selected = retryFailed ? retriedIDs.contains(job.items[index].id)
-                : job.items[index].phase != .failed
+                : job.items[index].phase != .failed && (selectedItemIDs?.contains(job.items[index].id) ?? true)
             guard selected else { continue }
             if job.items[index].settingsFingerprint != fingerprint {
                 if job.items[index].srtDelivered {
@@ -360,6 +455,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
                 try await self.store.save(self.job)
                 let itemIDs = self.job.items.filter {
                     !$0.phase.isSuccessful && $0.phase != .failed && (!retryFailed || retriedIDs.contains($0.id))
+                        && (selectedItemIDs?.contains($0.id) ?? true)
                 }.map(\.id)
                 for id in itemIDs {
                     try self.requireOwnership(token)
@@ -527,7 +623,10 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         // Each import owns fresh runtime/output state, including an explicitly
         // approved duplicate; never share the completed item's checkpoint.
         job.items += items.map {
-            BatchCaptionQueueItem(source: $0.source, displayName: $0.displayName, media: $0.media)
+            var item = BatchCaptionQueueItem(source: $0.source, displayName: $0.displayName, media: $0.media)
+            item.originalSource = $0.originalSource
+            item.originalMedia = $0.originalMedia
+            return item
         }
         if job.phase == .completed { job.phase = .stopped }
     }

@@ -8,6 +8,35 @@ import Testing
 
 @MainActor
 extension ContentViewModelTests {
+    @Test func editedQueueSingleTrimUsesCompositionRecognitionSource() async throws {
+        let url = temporaryNLEVideoURL(filename: "queue-single-trim.mov")
+        try await makeTinyNLEVideo(at: url, frameCount: 30)
+        let model = ContentViewModel(previewMode: false)
+        model.videoState = VideoPresentationState(
+            currentTime: 0, duration: 0.5, currentFrame: 0,
+            totalFrames: 15, fps: 30, resolution: CGSize(width: 160, height: 90),
+            sourceName: url.lastPathComponent
+        )
+        model.nleTimelinePrimaryFPS = 30
+        let clip = makeNLESaveClip(
+            id: "queue-trim", order: 0, sourcePath: url.path,
+            startFrame: 0, endFrame: 15, sourceStartFrame: 6,
+            sourceEndFrame: 21, sourceMediaFrameCount: 30, fps: 30
+        )
+        model.nleTimelineClips = [clip]
+        model.nleRuntimeAssetByClipID = [clip.id: AVURLAsset(url: url)]
+        model.scheduleNLEMultisourcePlayerRebuild(reason: "unit_single_default")
+        #expect(model.nleMultisourceCompositionTask == nil)
+        model.scheduleNLEMultisourcePlayerRebuild(
+            reason: "unit_queue_single_trim", forcesEditedQueueComposition: true
+        )
+        if let task = model.nleMultisourceCompositionTask { await task.value }
+        #expect(model.currentWhisperMenuRecognitionSource()?.recognitionMediaSource == "nle_player_asset")
+        let duration = try await model.player?.currentItem?.asset.load(.duration)
+        #expect(duration.map { abs(CMTimeGetSeconds($0) - 0.5) < 0.000001 } == true)
+        model.exitEditorSession()
+    }
+
     @Test func nleMultisourceCompositionRebuildsPlayerAfterSecondClipMetadata() async throws {
         let recorder = AutomationEventRecorder()
         let firstURL = temporaryNLEVideoURL(filename: "first.mov")

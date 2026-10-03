@@ -152,6 +152,7 @@ struct SubtitleSegmentsPanelView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.displayScale) private var displayScale
     @Environment(\.batchCaptionQueueCoordinator) private var batchCaptionQueue
+    @Environment(\.batchCaptionQueueCutExportPresentation) private var cutExportPresentation
     @Environment(\.batchCaptionQueueMode) private var isBatchCaptionQueueMode
     @Environment(\.playbackTransportFrames) private var playbackTransportFrames
     /// Owner 07-29 control column reposition (zoom toolbar + special buttons).
@@ -961,7 +962,10 @@ struct SubtitleSegmentsPanelView: View {
                             collapsedHeight: layout.collapsedHeight,
                             availableHeight: layout.frame.height,
                             availableWidth: layout.frame.width,
-                            isPortraitMode: context.editorUIMode?.isPortrait == true
+                            isPortraitMode: context.editorUIMode?.isPortrait == true,
+                            cutExportIsRunning: cutExportPresentation.isRunning,
+                            cutExportProgress: cutExportPresentation.progress,
+                            onCancelCutExport: cutExportPresentation.cancel
                         )
                         .frame(width: layout.frame.width, height: layout.frame.height, alignment: .top)
                         .position(

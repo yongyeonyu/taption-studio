@@ -10,6 +10,7 @@ struct BatchCaptionQueueImportMenuView: View {
         case photos
         case files
         case folder
+        case collection
     }
 
     let mode: Mode
@@ -82,6 +83,9 @@ struct BatchCaptionQueueImportMenuView: View {
                         action: onChooseQueue
                     )
                 case .source:
+                    commandRow(BatchCaptionQueueStrings.openCollection, symbol: "folder.badge.gearshape", id: "collection") {
+                        onOpenSource(.collection)
+                    }
                     commandRow(BatchCaptionQueueStrings.fromPhotos, symbol: "photo.on.rectangle", id: "photos") {
                         onOpenSource(.photos)
                     }

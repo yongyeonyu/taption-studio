@@ -7,6 +7,34 @@
 - 컴파일·이름별 검사·실제 앱 관측·출력/원본 바이트·ASC 처리/그룹·기기 출처를 구분한다. 명령 호스트 PASS 또는 이전 소스의 화면으로 새 후보 동작을 통과 처리하지 않는다.
 - 진행할 항목과 수락 기준은 `temp.md`에 남긴다. 동일 소스/입력의 유효한 PASS는 재사용한다.
 
+## COL003I303 · 모음 프로젝트 구현 중간 검증
+
+- 저장 공간 전제 후속: 대표님의 명시적 삭제 요청 SIM003C305로 가상 기기4개, 다운로드 런타임2개(iOS/watchOS26.5), 전용 Simulator DerivedData3개와 혼합 빌드 폴더의 Simulator 산출물9개·CoreSimulator 로그1개를 제거했다. 공식 simctl shutdown/delete/runtime delete 및 dyld_shared_cache remove로 기기/런타임을 정리했고 소유자 build lock 하에서 확인된13경로를 삭제했다. 삭제 오류0, 마지막 기기0/런타임 이미지0, 최종 여유60.67GiB(시작 측정 대비57.30GiB 증가)다. Xcode SDK/프레임워크/기본 기기 유형·실기기 빌드/아카이브·원본·Reports의 실패/검증 증거는 보존했다. 생성 파일 정리이며 Xcode 테스트/새 앱 설치는 실행하지 않았다. 삭제 계획·전후 목록·실제 공간 수치는 ios/Reports/SIM003C305/verdict.json에 보존했으며 완료한SIM 항목만 temp에서 제거했다.
+
+- 실기기 사전 관측 추가: canonical list_test_devices에서 실제 iPad available(paired), lockState passcodeRequired=false/unlockedSinceBoot=true. 다른 Xcode/큐 드라이버 실행이 없는 상태에서 app-container 파일을 직렬로 읽었다. apps-current.json의 실제 설치 레지스트리는00.02.64(268)이며 이번 미커밋 컷 출력 구현이나 현재 embedded SHA를 입증하지 않는다.
+- 현재 current.txt는9575DD42-1DB0-4DD6-93A0-7A5F75FDBA73이다. queue-current.json 152,733bytes/SHA59fbaa2405137556efbeeedd7e104ac30e0744a7c34aa8b2b00e0e00f34e295e는stopped/표시0/보관20(완료17·음성 없음3)이며 이전 보존 SHA와 일치한다. 모든 입력은0074~0093의20개LRF 참조이고 originalSource 연결이 없다. Downloads 폴더 bookmark/URL은 존재하지만 현재 원본 파일 바이트·21개MP4 목록·원본 해시 확인이 아니다. 기존 sourceFingerprint를 신규 원본 해시로 재사용하지 않았다.
+- Mac 여유 약661MB(관측 freeDiskBytes701153280)로 새 후보 build/install/XCUITest는NOT_RUN: 저장 공간 전제 미충족이다. 원본·완료 결과·로그/실패xcresult·캐시는 삭제하지 않았고 앱 처리·UI 조작·버전 변경·stage/commit/push/upload를 실행하지 않았다. 다음 게이트는 공간 확보→새 동결 후보→설치/readback→실제21개 원본 연결/컷 출력·음성싱크다. 근거 ios/Reports/COL003I303/device-preflight-r1/preflight-verdict.json 및 원시 queue/apps JSON. 기존 OPEN은 유지한다.
+
+- 구현: ProjectFormatKit 모음 manifest, 외부 부모/자식 저장·복구, 완료 카드 열기·선택 재시작, 편집 입력 proof/세대 보존, LRF/MP4 대응과 정확한 프레임 매핑을 추가했다. 원본은 복제하지 않는다.
+- 패키지 manifest 검사 9/9 PASS. 앱 focused-r1은 68 실행/66 통과/2 실패였다. 심볼릭 링크 부모 경로 탈출과 선택 실행 시 제외 항목의 설정 변경을 수정했고 실패 증거를 보존했다.
+- focused-r2 72/72, r3 74/74 PASS. 이동한 모음의 재인식 입력 경로와 늦은 폴더 연결을 포함한다. 후속 원본 연결 변경은 이 결과에 귀속하지 않는다.
+- focused-r4는 console 56 통과 후 runner 결과 마감이 실패했다. 유효한 최종 xcresult PASS가 아니며 runner 종료·샘플 증거를 보존했다.
+- focused-r5 최종 xcresult는 51 실행/51 통과/0 실패/0 스킵이다. OriginalMediaResolver10·CollectionStore6·Coordinator35이며 최소 실행 수 gate PASS다. 이후 단일 클립 합성 수정은 별도 r6으로 판정한다.
+- focused-r6은 추가 테스트의 clip 생성 API 지정 오류로 컴파일 실패·실행0이었다. 기존 makeNLESaveClip 헬퍼로 수정한 r7은 정확한 `ContentViewModelTests/editedQueueSingleTrimUsesCompositionRecognitionSource()` 1건과 Coordinator35건, 총36 실행/36 통과/0 실패/0 스킵이다. 실제 생성 영상 1초에서 중간0.5초 합성 길이와 nle_player_asset 인식 입력을 확인했다. 실제 STT 실행·청취·원본21개 결과로 확대하지 않는다.
+- ui-r1 정확한 `BatchCaptionQueueUITests/testQueueLightThemeLargeTextAndLeftToolsOnSimulator`, `testQueueDarkThemeLargeTextAndRightToolsOnSimulator`은 2 실행/0 통과/2 실패/0 스킵이다. 세로 회전 대기에서 실패하여 스타일 검사 완료로 간주하지 않는다. 실패 캡처는 실제 가로 창이며 원인은 미확정이다. 소유 simctl 진단 수집의 600초 대기를 종료했고 진단 수집 미완료를 기록했다.
+- 근거: `ios/Reports/COL003I303/`의 package/r1–r5 verdict, xcresult·log, ui-r1-summary/tests/attachments 및 diagnostic-collector-stop.json. 시뮬레이터 합성 입력은 실제 Downloads21개 결과가 아니다.
+- OPEN: 단일 편집 클립 재인식 실제 입력, 화면 회전/스타일, 합본 출력·혼합 규격 싱크, 실제21개 원본 대응·저장/재열기·손/청취·외부 편집 툴 왕복. 후보 변경·커밋/푸시·새 TestFlight/iPad 전달은 아직 수행하지 않았다. 기존 OPEN과 도움말/iPhone 보류를 유지한다.
+- 합본 경계 추가: 정확한 자식 CMTime 누적·overflow/반올림 거부, mixed-format fit/padding과 오디오 무배속 합성, 기존 SmartCut/flattened MOV 렌더 및 `_cut_XX` 예약을 분리했다. 큐의 개별/합본 선택·native 자식 로딩·저장 상태 연결은 아직 미구현이다.
+- combined-r1은 CoreMedia 인자 label 오류로 실행0이었다. r2는8 실행/6 통과/2 실패였다. 음수 source가 기존 mapper에서 먼저 거부되는 오류 분류 기대와 fixture의 AVURLAsset 수명 누락을 구분해 수정했다. r3은8 실행/7 통과/1 실패, r4도8 실행/7 통과/1 실패이며 r4에서 source 준비·합성 성공 뒤 hardwareEncoderUnavailable이 확인됐다. Simulator의 필수 하드웨어 인코더 미확인으로 렌더 정책을 완화하지 않았다.
+- combined-r5 최종 xcresult는9 전체/8 통과/0 실패/1 스킵이다. Planner6·Composition2 통과, `CollectionCutCompositionBuilderTests/reencodedCollectionWritesReservedMOVWithRequestedSize()`는 실기기 하드웨어 인코더 전제로 스킵했다. 실제 PCM 구간 source/target 길이·순서·0.9초 합성 시간을 확인했지만 렌더된 오디오 싱크·30분 입력·21개 원본 출력으로 확대하지 않는다.
+- 화면 검사 오염 수정: 강제 검사 설정 뒤 사용자 preset이 덮어쓰던 `initialEditorInterfaceUserSettings` 우선순위를 수정했다. 회전 실패 시 requested/device orientation·app frame을 함께 첨부하도록 보강했다. ui-r2 결과는 별도로 판정한다.
+- ui-r2 최종 xcresult는2 실행/0 통과/2 실패/0 스킵이다. 두 검사 모두 requested=1/device=1이지만 appFrame=1366×1024로 유지됐다. XCTest 방향 요청 누락과 앱 창의 방향 반영 문제를 구분했으며 앱/scene/Simulator 창의 실제 원인은 아직 OPEN이다. 수정 뒤 캡처에서 큰 글꼴과 요청된 테마 배치가 달라졌지만 회전 이후 스타일 검사를 통과한 것으로 처리하지 않는다. 근거 ui-r2-summary/tests/xcresult와 ui-r2-attachments의 방향 기록·캡처다.
+- 출력 연결: 개별/합본/둘 다 선택과 Files 폴더 저장을 연결했다. 최신 편집의 proof-checked 불변 사본을 읽고 LRF 원본을 검증해 대체한다. MOV와 동일 번호 SRT·byte proofs를 per-run journal에 기록한다. 완료된 표시 카드만 대상으로 하며 미완료·삭제된 카드가 자동 포함되지 않는다. 기존 SRT가 있으면 ordinal을 건너뛰며 외부 파일을 덮지 않는다. 취소/자원 만료/메모리/critical thermal은 출력과 기록을 보존한다.
+- cut-integration-r1은 SwiftUI memberwise 인자 순서 오류로 컴파일 실패·실행0. 수정 뒤 r2 exact44 실행/44 통과/0 실패/0 스킵(Coordinator35·Planner6·CutExportCoordinator3)이다. 이후 리뷰 수정은 r2 결과에 귀속하지 않는다.
+- 리뷰 수정: 소프트 자막과 SRT가 끝·겹침 정규화를 공유하고, 각 자식 길이 안에서 먼저 자른 뒤 합본 offset을 적용한다. 추가 미연결 LRF는 거부하며 영상 편집용 파일의 후속 저장과 컷 입력을 분리했다. cut-review-r1 exact18/18 PASS(CutExportCoordinator5·CollectionStore7·SmartCut6)이며 실제 SmartCut 프레임/오디오 검사는 해당 합성 fixture 범위다.
+- 추가 exact `CollectionCutExportCoordinatorTests/childCaptionIsClampedBeforeMovingIntoCombinedTimeline()` 1/1 PASS, `CollectionCutExportCoordinatorTests/iPadPresentationCarriesLiveProgressAndCancelAction()` 1/1 PASS. iPad 환경 상태를 별도 VideoTimelinePanels 패널에 전달하는 경로를 연결했다. 상태 단위 검사는 실제 팝업 조작·물리 화면·21개 렌더·청취 증거가 아니다.
+- 증거: `ios/Reports/COL003I303/cut-integration-verdict.json`과 각 cut-integration-r2/cut-review-r1/cut-boundary-r1/cut-ipad-presentation-r1 xcresult·summary·tests·log. `reencoded=false`는 SmartCut 전략이며 부분 GOP까지 비트 동일하다는 뜻이 아니다. 실제21개·혼합 규격 렌더/싱크·Photos 전달·종료 복구·팝업/회전·후보/배포는 OPEN이다. 새 커밋·푸시·설치·업로드는 아직 없다.
+
 ## 이전 기록 보존 및 찾아보기
 
 정리 전 전체 1,437행은 `ios/Reports/REV003R302/test-before-cleanup.md`에 보존했다. SHA-256 및 temp 원본은 `tracker-preservation.json`에 있다. Git의 이전 기록도 유지한다. 아래 최신 근거와 같은 ID의 이전 상세·실패를 삭제한 것으로 해석하지 않는다.

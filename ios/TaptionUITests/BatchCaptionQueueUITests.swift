@@ -425,6 +425,11 @@ final class BatchCaptionQueueUITests: XCTestCase {
         }
         let result = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: app)], timeout: 15)
         if result != .completed {
+            let orientationState = XCTAttachment(string:
+                "requested=\(orientation.rawValue) device=\(XCUIDevice.shared.orientation.rawValue) appFrame=\(app.frame)")
+            orientationState.name = "queue-orientation-device-and-window"
+            orientationState.lifetime = .keepAlways
+            add(orientationState)
             attachSample(app, name: "queue-orientation-unready-\(orientation.rawValue)")
         }
         XCTAssertEqual(result, .completed, "Requested orientation did not appear on screen")

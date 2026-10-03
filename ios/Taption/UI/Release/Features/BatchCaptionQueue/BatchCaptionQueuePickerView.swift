@@ -17,7 +17,10 @@ struct BatchCaptionQueuePickerView: UIViewControllerRepresentable {
                 asCopy: false
             )
             picker.allowsMultipleSelection = true
-        case .folder, .photosOutput, .grantFolder:
+        case .openCollection:
+            picker = UIDocumentPickerViewController(forOpeningContentTypes: [.json], asCopy: false)
+            picker.allowsMultipleSelection = false
+        case .folder, .photosOutput, .grantFolder, .collectionFolder, .cutOutputFolder:
             picker = UIDocumentPickerViewController(
                 forOpeningContentTypes: [.folder],
                 asCopy: false
@@ -50,6 +53,9 @@ struct BatchCaptionQueuePickerView: UIViewControllerRepresentable {
         case .folder: return "picker.batch_caption_queue.folder"
         case .photosOutput: return "picker.batch_caption_queue.photos_output_folder"
         case .grantFolder: return "picker.batch_caption_queue.grant_folder"
+        case .collectionFolder: return "picker.batch_caption_queue.collection_folder"
+        case .openCollection: return "picker.batch_caption_queue.open_collection"
+        case .cutOutputFolder: return "picker.batch_caption_queue.cut_output_folder"
         }
     }
 

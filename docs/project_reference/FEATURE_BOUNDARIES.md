@@ -1435,6 +1435,48 @@ requires the same owner. Each extraction remains its own reviewed change.
   references, per-item phases and output proofs. Optional archived completed
   items preserve output reservations and progress samples after card removal
   without changing the native project format or schema-1 recovery contract.
+  Optional collection-folder, active-child, original-media and edited-reanalysis
+  references preserve compatibility with existing queue records.
+  `BatchCaptionCollectionStore.swift` owns the external `collection.json`
+  envelope and contained child checkpoint/edit/input paths. It publishes child
+  native bundles before the parent manifest, validates input proofs and resolved
+  path containment on recovery, and retains previous result generations. Raw
+  source media remain references. `TaptionProjectFormatKit` owns the portable
+  collection manifest values and lexical validation, not file-system access.
+  `BatchCaptionQueueOriginalMediaResolver.swift` owns proxy/original pairing
+  and exact rational frame mapping. `SmartCutOriginalSourceAdapter.swift`
+  validates runtime assets before substituting an original for a collection
+  proxy; missing or nonrepresentable mappings fail instead of silently exporting
+  a proxy or rounding cut boundaries.
+  `CollectionCutTimelinePlanner.swift` concatenates validated child cuts with
+  exact CMTime offsets and rejects overflow/rounded accumulation.
+  `CollectionCutCompositionBuilder.swift` builds mixed-format video instructions
+  and exact audio insertions with fit/padding and no time scaling.
+  `CollectionCutVideoExporter.swift` routes resolved cuts through SmartCut or
+  flattened MOV rendering and consumes durable `_cut_XX` name reservations.
+  Reencoded soft-caption tracks are rejected until supported; they are not
+  silently discarded. These export boundaries do not own queue selection,
+  native-child loading or security scopes.
+  `CollectionCutExportCoordinator.swift` owns individual/combined/both selection,
+  one cut-export task, progress, cancellation and the destination's per-run
+  output journal with MOV/SRT byte proofs. It takes an immutable queue snapshot
+  of completed visible cards, protects current edits, loads children sequentially
+  through the processing adapter and holds source scopes through export.
+  Store-owned proof-checked cut-input copies isolate subsequent editor saves;
+  child cues are clipped to each child's duration before combined offsets, and
+  shared `SmartCutSubtitleTrack.normalizedCues` supplies both embedded text and
+  SRT. Unknown additional LRF/LRV references fail rather than exporting proxies.
+  Queue foreground-open admission locks editing/mutation for that run. Expiration,
+  memory pressure, critical thermal state and unauthorized background GPU work
+  cancel safely; created results and journal records are retained.
+  Compatible sources use SmartCut with soft captions and a cut SRT sidecar.
+  Mixed FPS/container formats use explicit reencoding and the same timed SRT;
+  the UI identifies that policy. Physical output/termination recovery gates are
+  separate from state tests.
+  `BatchCaptionQueueCutExportPresentation` carries live value state and the cancel
+  action into the iPad timeline's independently placed queue panel. The journal's
+  `reencoded` flag identifies flattened reencoding; false means SmartCut and does
+  not imply zero partial-GOP reencoding or bit-exact output at arbitrary cuts.
   `BatchCaptionQueueStore.swift`
   owns the durable queue snapshot, recovery validation, staged file writes and
   proof-checked delivery. Process restoration disarms automatic foreground
@@ -1454,6 +1496,13 @@ requires the same owner. Each extraction remains its own reviewed change.
   owns queue controls, one-runner locking, settings freeze, pause/resume and
   recovery orchestration. It also owns pending duplicate-import confirmation
   and atomic batch admission; user-approved duplicates get fresh item state.
+  Collection opening protects current edits. Selected restart captures an
+  immutable native edited input and current main settings, creates a new analysis
+  generation and runs only that item; other completed items remain unchanged.
+  `BatchCaptionQueueProcessingAdapter` forces an edited composition even for one
+  surviving clip and requires the composition recognition source before analysis.
+  Edited queue cut analysis preserves existing splits. Individual/combined batch
+  cut-output orchestration and external-editor round trips remain separate gates.
   Start/resume require an unfinished nonfailed item; failed-only retry requires
   a failed item. With no eligible item, execution exits before settings or
   checkpoint metadata can change. Removing the last pending card disables the

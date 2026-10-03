@@ -1,0 +1,241 @@
+import Foundation
+import TaptionProjectFormatKit
+
+/// Files-owned collection publication. The queue actor serializes every caller.
+/// Native children retain their existing FCPXML save journal and asset contracts.
+nonisolated enum BatchCaptionCollectionStore {
+    struct Document: Codable {
+        var manifest: TaptionCollectionManifest
+        var queue: BatchCaptionQueueJob
+    }
+
+    struct OriginalBinding: Sendable {
+        let proxyURL: URL
+        let original: BatchCaptionQueueAccessReference
+    }
+
+    static func originalBinding(for project: URL) throws -> OriginalBinding? {
+        var folder = project.deletingLastPathComponent()
+        for _ in 0..<6 {
+            let manifest = folder.appendingPathComponent("collection.json")
+            if FileManager.default.fileExists(atPath: manifest.path) {
+                let document = try JSONDecoder().decode(Document.self, from: Data(contentsOf: manifest))
+                _ = try document.manifest.validated()
+                guard document.queue.id == document.manifest.id else { throw BatchCaptionQueueError.invalidSnapshot }
+                let relative = try BatchCaptionQueueStore.relativeProjectPath(file: project, directory: folder)
+                guard let item = document.queue.allItems.first(where: {
+                    relative.hasPrefix("children/\($0.id.uuidString)/") && relative.hasSuffix("/project.fcpxml")
+                }), case .file(let proxy) = item.source,
+                      ["lrf", "lrv"].contains(proxy.url.pathExtension.lowercased()) else { return nil }
+                guard let original = item.originalSource else {
+                    throw SmartCutVideoExportError.incompatibleSources("collection_proxy_original_not_linked")
+                }
+                return OriginalBinding(proxyURL: (try? proxy.resolve()) ?? proxy.url, original: original)
+            }
+            let parent = folder.deletingLastPathComponent()
+            if parent.path == folder.path { break }
+            folder = parent
+        }
+        return nil
+    }
+
+    static func publish(_ job: BatchCaptionQueueJob, queueRoot: URL) throws {
+        guard let reference = job.collectionFolder else { return }
+        let folder = try reference.resolve()
+        let accessed = folder.startAccessingSecurityScopedResource()
+        defer { if accessed { folder.stopAccessingSecurityScopedResource() } }
+        let fm = FileManager.default
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        let manifestURL = folder.appendingPathComponent("collection.json")
+        if fm.fileExists(atPath: manifestURL.path) {
+            let existing = try JSONDecoder().decode(Document.self, from: Data(contentsOf: manifestURL))
+            guard existing.manifest.id == job.id else { throw BatchCaptionQueueError.outputCollision }
+        }
+        var children: [TaptionCollectionChild] = []
+        for item in job.allItems {
+            let relative = checkpointDirectory(item)
+            let source = internalDirectory(job: job, item: item, queueRoot: queueRoot)
+            let checkpoint = try contained(relative, in: folder)
+            if item.hasProjectSnapshot {
+                if !checkpointIsComplete(item, in: checkpoint) {
+                    guard BatchCaptionQueueProjectProofs.validates(item.projectProofs, in: source) else {
+                        throw BatchCaptionQueueError.invalidSnapshot
+                    }
+                    try copyCheckpoint(from: source, to: checkpoint, item: item)
+                }
+            }
+            let editingRelative = editingProjectPath(item)
+            let editing = try contained(editingRelative, in: folder)
+            let previousEditing = internalEditingDirectory(jobID: job.id, item: item, queueRoot: queueRoot)
+                .appendingPathComponent("project.fcpxml")
+            if !fm.fileExists(atPath: editing.path), fm.fileExists(atPath: previousEditing.path) {
+                let editedProofs = try BatchCaptionQueueProjectProofs.capture(at: previousEditing, fileManager: fm)
+                try copyNativeProject(from: previousEditing, to: editing.deletingLastPathComponent(), proofs: editedProofs)
+            }
+            let projectPath = fm.fileExists(atPath: editing.path) ? editingRelative
+                : (item.hasProjectSnapshot ? relative + "/project.fcpxml" : nil)
+            children.append(TaptionCollectionChild(id: item.id, title: item.displayName,
+                projectRelativePath: projectPath, editGeneration: item.editGeneration ?? 0,
+                analysisGeneration: item.analysisGeneration ?? 0, settingsFingerprint: item.settingsFingerprint))
+        }
+        let manifest = TaptionCollectionManifest(id: job.id, title: folder.lastPathComponent,
+            activeChildID: job.collectionActiveItemID, children: children)
+        _ = try manifest.validated()
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        // Children are durable before the one parent publication point.
+        try encoder.encode(Document(manifest: manifest, queue: job)).write(to: manifestURL, options: .atomic)
+    }
+
+    static func restore(from manifestURL: URL, queueRoot: URL) throws -> BatchCaptionQueueJob {
+        let folder = manifestURL.deletingLastPathComponent()
+        let accessed = folder.startAccessingSecurityScopedResource()
+        defer { if accessed { folder.stopAccessingSecurityScopedResource() } }
+        let document = try JSONDecoder().decode(Document.self, from: Data(contentsOf: manifestURL))
+        _ = try document.manifest.validated()
+        var job = document.queue
+        guard job.schema == BatchCaptionQueueJob.schemaVersion, job.id == document.manifest.id,
+              document.manifest.children.map(\.id) == job.allItems.map(\.id),
+              Set(job.allItems.map(\.id)).count == job.allItems.count,
+              (job.archivedItems ?? []).allSatisfy({ $0.phase.isSuccessful }) else {
+            throw BatchCaptionQueueError.invalidSnapshot
+        }
+        // Validate all selected paths before importing any checkpoint.
+        for child in document.manifest.children {
+            if let path = child.projectRelativePath {
+                let project = try contained(path, in: folder)
+                guard FileManager.default.fileExists(atPath: project.path) else {
+                    throw BatchCaptionQueueError.invalidSnapshot
+                }
+            }
+        }
+        // Reject uncontained reanalysis inputs before importing any child.
+        for index in job.items.indices { try restoreInput(in: &job.items[index], folder: folder) }
+        if job.archivedItems != nil {
+            for index in job.archivedItems!.indices { try restoreInput(in: &job.archivedItems![index], folder: folder) }
+        }
+        for item in job.allItems where item.hasProjectSnapshot {
+            let source = try contained(checkpointDirectory(item), in: folder)
+            guard BatchCaptionQueueProjectProofs.validates(item.projectProofs, in: source) else {
+                throw BatchCaptionQueueError.invalidSnapshot
+            }
+            try copyCheckpoint(from: source,
+                to: internalDirectory(job: job, item: item, queueRoot: queueRoot), item: item)
+        }
+        job.collectionFolder = .init(url: folder)
+        job.collectionActiveItemID = document.manifest.activeChildID
+        if job.phase == .running { job.phase = .paused }
+        job.resumeOnForeground = false
+        for index in job.items.indices where job.items[index].phase.isInFlight {
+            job.items[index].phase = .paused
+        }
+        return job
+    }
+
+    static func editableProject(job: BatchCaptionQueueJob, item: BatchCaptionQueueItem,
+                                checkpoint: URL) throws -> URL? {
+        guard let reference = job.collectionFolder else { return nil }
+        let folder = try reference.resolve()
+        let accessed = folder.startAccessingSecurityScopedResource()
+        defer { if accessed { folder.stopAccessingSecurityScopedResource() } }
+        let target = try contained(editingProjectPath(item), in: folder)
+        if FileManager.default.fileExists(atPath: target.path) { return target }
+        try copyNativeProject(from: checkpoint, to: target.deletingLastPathComponent(), proofs: item.projectProofs)
+        return target
+    }
+
+    static func contained(_ relative: String, in folder: URL) throws -> URL {
+        let root = folder.resolvingSymlinksInPath().standardizedFileURL
+        let components = relative.split(separator: "/", omittingEmptySubsequences: false)
+        guard !relative.isEmpty, !relative.contains("\\"), !relative.contains(":"), !relative.contains("%"),
+              components.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." }) else {
+            throw BatchCaptionQueueError.invalidSnapshot
+        }
+        // Resolving one nonexistent leaf does not reliably resolve its existing
+        // symlink ancestors. Resolve each prefix before appending the next part.
+        var result = root
+        for component in components {
+            result = result.appendingPathComponent(String(component)).resolvingSymlinksInPath().standardizedFileURL
+            guard result.path.hasPrefix(root.path + "/") else { throw BatchCaptionQueueError.invalidSnapshot }
+        }
+        return result
+    }
+
+    private static func checkpointDirectory(_ item: BatchCaptionQueueItem) -> String {
+        let identity = [item.projectProofs?["project.fcpxml"]?.sha256,
+                        item.srtProof?.sha256, item.movieProof?.sha256].compactMap { $0 }.joined(separator: "-")
+        return "children/\(item.id.uuidString)/revisions/\(item.artifactRevisionID?.uuidString ?? "legacy")/\(identity.isEmpty ? "pending" : identity)"
+    }
+
+    private static func editingProjectPath(_ item: BatchCaptionQueueItem) -> String {
+        "children/\(item.id.uuidString)/edits/\(item.analysisGeneration ?? 0)/project.fcpxml"
+    }
+
+    static func internalEditingDirectory(jobID: UUID, item: BatchCaptionQueueItem, queueRoot: URL) -> URL {
+        var root = queueRoot.appendingPathComponent(jobID.uuidString).appendingPathComponent("editing")
+            .appendingPathComponent(item.id.uuidString)
+        if let generation = item.analysisGeneration, generation > 0 {
+            root = root.appendingPathComponent("generations").appendingPathComponent(String(generation))
+        }
+        return root
+    }
+
+    private static func restoreInput(in item: inout BatchCaptionQueueItem, folder: URL) throws {
+        guard item.reanalysisProject != nil || item.reanalysisInputRelativePath != nil else { return }
+        guard let relative = item.reanalysisInputRelativePath,
+              relative.hasPrefix("children/\(item.id.uuidString)/inputs/"),
+              relative.hasSuffix("/project.fcpxml") else { throw BatchCaptionQueueError.invalidSnapshot }
+        let project = try contained(relative, in: folder)
+        guard BatchCaptionQueueProjectProofs.validates(item.reanalysisInputProofs, in: project.deletingLastPathComponent()) else {
+            throw BatchCaptionQueueError.invalidSnapshot
+        }
+        item.reanalysisProject = .init(url: project)
+    }
+
+    private static func internalDirectory(job: BatchCaptionQueueJob, item: BatchCaptionQueueItem, queueRoot: URL) -> URL {
+        var url = queueRoot.appendingPathComponent(job.id.uuidString)
+            .appendingPathComponent("items").appendingPathComponent(item.id.uuidString)
+        if let revision = item.artifactRevisionID {
+            url = url.appendingPathComponent("revisions").appendingPathComponent(revision.uuidString)
+        }
+        return url
+    }
+
+    private static func copyCheckpoint(from source: URL, to target: URL, item: BatchCaptionQueueItem) throws {
+        try copyNativeProject(from: source.appendingPathComponent("project.fcpxml"), to: target, proofs: item.projectProofs)
+        for (name, proof) in [("captions.srt", item.srtProof), ("captions.mov", item.movieProof)] {
+            guard let proof else { continue }
+            let original = source.appendingPathComponent(name), destination = target.appendingPathComponent(name)
+            guard try BatchCaptionQueueStore.proof(at: original) == proof else { throw BatchCaptionQueueError.invalidSnapshot }
+            if FileManager.default.fileExists(atPath: destination.path) {
+                guard try BatchCaptionQueueStore.proof(at: destination) == proof else { throw BatchCaptionQueueError.outputCollision }
+            } else { try FileManager.default.copyItem(at: original, to: destination) }
+        }
+    }
+
+    private static func checkpointIsComplete(_ item: BatchCaptionQueueItem, in directory: URL) -> Bool {
+        guard BatchCaptionQueueProjectProofs.validates(item.projectProofs, in: directory) else { return false }
+        return [("captions.srt", item.srtProof), ("captions.mov", item.movieProof)].allSatisfy { name, proof in
+            guard let proof else { return true }
+            return (try? BatchCaptionQueueStore.proof(at: directory.appendingPathComponent(name))) == proof
+        }
+    }
+
+    static func copyNativeProject(from project: URL, to target: URL,
+                                          proofs: [String: BatchCaptionQueueFileProof]?) throws {
+        let fm = FileManager.default
+        if fm.fileExists(atPath: target.appendingPathComponent("project.fcpxml").path) {
+            guard BatchCaptionQueueProjectProofs.validates(proofs, in: target) else { throw BatchCaptionQueueError.outputCollision }
+            return
+        }
+        let parent = target.deletingLastPathComponent()
+        try fm.createDirectory(at: parent, withIntermediateDirectories: true)
+        let staging = parent.appendingPathComponent(".collection-" + UUID().uuidString)
+        try fm.createDirectory(at: staging, withIntermediateDirectories: true)
+        try fm.copyItem(at: project, to: staging.appendingPathComponent("project.fcpxml"))
+        try fm.copyItem(at: TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: project),
+            to: staging.appendingPathComponent("project.assets"))
+        guard BatchCaptionQueueProjectProofs.validates(proofs, in: staging) else { throw BatchCaptionQueueError.invalidSnapshot }
+        try fm.moveItem(at: staging, to: target)
+    }
+}

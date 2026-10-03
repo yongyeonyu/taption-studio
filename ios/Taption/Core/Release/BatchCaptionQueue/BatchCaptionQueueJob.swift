@@ -139,6 +139,14 @@ nonisolated struct BatchCaptionQueueItem: Codable, Equatable, Identifiable, Send
     var photosDeliveryAttempted = false
     var error: String?
     var processingSeconds: Double = 0
+    // An explicit edited native input is separate from immutable analysis results.
+    var reanalysisProject: BatchCaptionQueueAccessReference?
+    var reanalysisInputRelativePath: String?
+    var reanalysisInputProofs: [String: BatchCaptionQueueFileProof]?
+    var editGeneration: Int?
+    var analysisGeneration: Int?
+    var originalSource: BatchCaptionQueueAccessReference?
+    var originalMedia: BatchCaptionQueueMediaInfo?
 
     init(id: UUID = UUID(), source: BatchCaptionQueueSource, displayName: String,
          media: BatchCaptionQueueMediaInfo = .init()) {
@@ -167,6 +175,9 @@ nonisolated struct BatchCaptionQueueJob: Codable, Equatable, Sendable {
     var photosOutputFolder: BatchCaptionQueueAccessReference?
     var elapsedSeconds: Double
     var resumeOnForeground: Bool
+    // Optional keeps existing schema-1 queues readable without migration.
+    var collectionFolder: BatchCaptionQueueAccessReference?
+    var collectionActiveItemID: UUID?
 
     init(id: UUID = UUID()) {
         schema = Self.schemaVersion

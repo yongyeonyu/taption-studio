@@ -153,6 +153,11 @@ extension ContentViewModel {
         using store: EditorInterfaceUserSettingsStore,
         shouldLoadFromStore: Bool
     ) -> EditorInterfaceSettings {
+        // A requested UI-test snapshot must not be replaced by persisted
+        // user presets after initialEditorInterfaceSettings decoded it.
+        if let forced = forcedEditorInterfaceSettingsFromEnvironment() {
+            return forced
+        }
         var settings = shouldLoadFromStore ? store.load(defaultSettings: defaultSettings) : defaultSettings.normalized
         if isRunningTests() {
             let isKorean = isKoreanLocaleForTest()

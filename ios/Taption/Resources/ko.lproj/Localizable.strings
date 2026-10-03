@@ -1279,6 +1279,22 @@
 "Recent Projects" = "최근 프로젝트";
 
 /* Screen: import_export */
+"collectionFolder" = "모음 저장 폴더";
+"Collection Folder" = "모음 저장 폴더";
+"openCollection" = "모음 열기";
+"Open Collection" = "모음 열기";
+"restartSelected" = "선택 영상 재시작";
+"Restart Selected Video" = "선택 영상 재시작";
+"batchCaptionQueueCutExport" = "컷 영상 내보내기";
+"Cut Export" = "컷 영상 내보내기";
+"batchCaptionQueueCutExportNotice" = "완료된 영상만 출력합니다. 자막은 SRT로 저장하며 혼합 규격은 재인코딩합니다.";
+"Completed videos only. Captions are saved as SRT; mixed formats are reencoded." = "완료된 영상만 출력합니다. 자막은 SRT로 저장하며 혼합 규격은 재인코딩합니다.";
+"batchCaptionQueueIndividualCutVideos" = "개별 컷 영상";
+"Individual Cut Videos" = "개별 컷 영상";
+"batchCaptionQueueCombinedCutVideo" = "결합 컷 영상";
+"Combined Cut Video" = "결합 컷 영상";
+"batchCaptionQueueIndividualAndCombined" = "개별 및 결합";
+"Individual and Combined" = "개별 및 결합";
 "batchCaptionQueueRemoveCompleted" = "완료 항목 삭제";
 "batchCaptionQueue.removeCompleted" = "완료 항목 삭제";
 "Remove Completed" = "완료 항목 삭제";

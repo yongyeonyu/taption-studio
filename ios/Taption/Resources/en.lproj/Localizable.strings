@@ -1317,6 +1317,22 @@
 "Recent Projects" = "Recent Projects";
 
 /* Screen: import_export */
+"collectionFolder" = "Collection Folder";
+"Collection Folder" = "Collection Folder";
+"openCollection" = "Open Collection";
+"Open Collection" = "Open Collection";
+"restartSelected" = "Restart Selected Video";
+"Restart Selected Video" = "Restart Selected Video";
+"batchCaptionQueueCutExport" = "Cut Export";
+"Cut Export" = "Cut Export";
+"batchCaptionQueueCutExportNotice" = "Completed videos only. Captions are saved as SRT; mixed formats are reencoded.";
+"Completed videos only. Captions are saved as SRT; mixed formats are reencoded." = "Completed videos only. Captions are saved as SRT; mixed formats are reencoded.";
+"batchCaptionQueueIndividualCutVideos" = "Individual Cut Videos";
+"Individual Cut Videos" = "Individual Cut Videos";
+"batchCaptionQueueCombinedCutVideo" = "Combined Cut Video";
+"Combined Cut Video" = "Combined Cut Video";
+"batchCaptionQueueIndividualAndCombined" = "Individual and Combined";
+"Individual and Combined" = "Individual and Combined";
 "batchCaptionQueueRemoveCompleted" = "Remove Completed";
 "batchCaptionQueue.removeCompleted" = "Remove Completed";
 "Remove Completed" = "Remove Completed";

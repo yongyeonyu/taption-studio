@@ -396,6 +396,7 @@ extension ContentViewModel {
         completedStages: Set<AutoCaptionMenuRunStage> = [],
         stopsAfterFailure: Bool = false,
         skipsEmptySpeechConsumers: Bool = false,
+        preservesEditedCuts: Bool = false,
         onStageWillStart: (@MainActor (AutoCaptionMenuRunStage) throws -> Void)? = nil,
         onStageCompleted: (@MainActor (AutoCaptionMenuRunStage) async throws -> Void)? = nil
     ) {
@@ -484,7 +485,8 @@ extension ContentViewModel {
                     stage,
                     powerAuthorization: resolvedPowerAuthorization,
                     generationID: generationID,
-                    translationRunner: translationRunner
+                    translationRunner: translationRunner,
+                    preservesEditedCuts: preservesEditedCuts
                     )
                 }
                 guard !Task.isCancelled,
@@ -666,7 +668,8 @@ extension ContentViewModel {
         _ stage: AutoCaptionMenuRunStage,
         powerAuthorization: AutoCaptionPowerRunAuthorization?,
         generationID: UUID,
-        translationRunner: (@MainActor (SubtitleTranslationRunRequest) async -> SubtitleTranslationRunResult)?
+        translationRunner: (@MainActor (SubtitleTranslationRunRequest) async -> SubtitleTranslationRunResult)?,
+        preservesEditedCuts: Bool
     ) async -> CombinedStageOutcome {
         let stageStartedAt = ProcessInfo.processInfo.systemUptime
         AutoCaptionMenuRunTimingPolicy.recordStageStart(
@@ -849,7 +852,7 @@ extension ContentViewModel {
                 return .failed(.failed, cutBoundaryDetectionLastStatus)
             }
             guard startVideoClipAnalysisDetection(
-                intent: .combinedExplicitStage,
+                intent: preservesEditedCuts ? .editedQueueReanalysis : .combinedExplicitStage,
                 restartActiveScan: true,
                 precisionStepOverride: powerAuthorization?.effectiveCutPrecisionStep,
                 powerRoute: nil

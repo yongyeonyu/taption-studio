@@ -90,13 +90,14 @@ extension ContentViewModel {
         defersWaveformUntilPlayerReady: Bool = false,
         startsPlaybackWhenReady: Bool = false,
         preservingSelectionForEditingOnPlaybackStart: Bool = false,
-        projectOpenTraceContext: ProjectOpenTraceContext? = nil
+        projectOpenTraceContext: ProjectOpenTraceContext? = nil,
+        forcesEditedQueueComposition: Bool = false
     ) {
         let clips = nleTimelineClips
         let fillerState = timelineFillerState
         let minimumTimelineFrames = nlePlaybackMinimumTimelineFrames()
         guard !clips.isEmpty,
-              clips.count > 1
+              forcesEditedQueueComposition || clips.count > 1
                 || nleMultisourceCompositionGeneration > 0
                 || minimumTimelineFrames > nleTimelineTotalFrames
                 || !fillerState.isEmpty else { return }

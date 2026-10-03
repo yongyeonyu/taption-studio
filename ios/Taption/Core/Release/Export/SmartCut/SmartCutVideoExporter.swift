@@ -1299,11 +1299,26 @@ nonisolated enum SmartCutSubtitleTrack {
         let cueSampleCount: Int
     }
 
-    static func sampleBuffers(cues: [SmartCutSubtitleCue], duration: CMTime) throws -> Samples {
+    static func normalizedCues(_ cues: [SmartCutSubtitleCue], duration: CMTime) -> [SmartCutSubtitleCue] {
         let ordered = cues
             .map { SmartCutSubtitleCue(start: max(.zero, $0.start), end: min(duration, $0.end), text: $0.text) }
             .filter { $0.end > $0.start && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
             .sorted { $0.start < $1.start }
+        var cursor = CMTime.zero
+        var normalized: [SmartCutSubtitleCue] = []
+        for (index, cue) in ordered.enumerated() {
+            let start = max(cue.start, cursor)
+            let nextStart = index + 1 < ordered.count ? ordered[index + 1].start : duration
+            let end = min(cue.end, max(start, nextStart))
+            guard end > start else { continue }
+            normalized.append(.init(start: start, end: end, text: cue.text))
+            cursor = end
+        }
+        return normalized
+    }
+
+    static func sampleBuffers(cues: [SmartCutSubtitleCue], duration: CMTime) throws -> Samples {
+        let ordered = normalizedCues(cues, duration: duration)
         guard !ordered.isEmpty else {
             return Samples(formatDescription: nil, buffers: [], cueSampleCount: 0)
         }

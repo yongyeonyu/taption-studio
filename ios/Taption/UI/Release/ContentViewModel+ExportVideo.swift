@@ -638,6 +638,7 @@ extension ContentViewModel {
             return
         }
         let clips = nleTimelineClips
+        let collectionProjectURL = loadedAISSProjectURL
         let timelineFPS = nleTimelinePrimaryFPS
         let loadedSource = clips.isEmpty ? burnedSubtitleVideoExportSource : nil
         let ranges: [SmartCutTimelineRequestBuilder.ClipRange]
@@ -744,6 +745,17 @@ extension ContentViewModel {
                         .load(localIdentifier: identifier).asset
                     photoAssetByKey[key] = asset
                     resolvedAssets[pending.index] = asset
+                }
+                let originalBinding = try await Task.detached(priority: .utility) {
+                    try collectionProjectURL.flatMap { try BatchCaptionCollectionStore.originalBinding(for: $0) }
+                }.value
+                let originalAccessURL = try originalBinding?.original.resolve()
+                let originalAccess = originalAccessURL?.startAccessingSecurityScopedResource() ?? false
+                defer { if originalAccess { originalAccessURL?.stopAccessingSecurityScopedResource() } }
+                if let originalBinding {
+                    resolvedAssets = try await SmartCutOriginalSourceAdapter.replacingProxyAssets(
+                        clips: clips.sorted { ($0.timelineStartFrame, $0.order) < ($1.timelineStartFrame, $1.order) },
+                        assets: resolvedAssets, binding: originalBinding)
                 }
                 var segments: [SmartCutVideoSegment] = []
                 if let loadedSource {

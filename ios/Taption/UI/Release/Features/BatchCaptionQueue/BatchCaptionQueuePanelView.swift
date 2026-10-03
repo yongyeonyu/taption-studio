@@ -8,11 +8,15 @@ struct BatchCaptionQueuePanelView: View {
     var availableHeight: CGFloat? = nil
     var availableWidth: CGFloat? = nil
     var isPortraitMode = false
+    var cutExportIsRunning = false
+    var cutExportProgress: Double = 0
+    var onCancelCutExport: () -> Void = {}
 
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @State private var confirmsClear = false
     @State private var presentedMessage: QueuePanelMessage?
+    @State private var isCutExportScopeMenuPresented = false
 
     private var palette: EditorChromePalette { editorInterfaceSettings.palette }
     private var usesNarrowViewport: Bool {
@@ -105,6 +109,34 @@ struct BatchCaptionQueuePanelView: View {
                 .frame(maxHeight: 220)
                 actionButton(AppUIStrings.commonOKTitle, symbol: "checkmark", id: "message_close") {
                     presentedMessage = nil
+                }
+            }
+            .padding(BatchCaptionQueuePanelMetrics.contentPadding)
+            .frame(width: TaptionPopupMetrics.standardCardWidth)
+            .modifier(BatchCaptionQueueSurfaceChrome(palette: palette))
+            .presentationCompactAdaptation(.popover)
+        }
+        .popover(isPresented: $isCutExportScopeMenuPresented) {
+            VStack(alignment: .leading, spacing: TaptionPopupMetrics.actionSpacing) {
+                Text(appUILocalization.text(BatchCaptionQueueStrings.cutExportNotice))
+                    .batchCaptionQueueTextStyle(.metadata, palette: palette)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("text.batch_caption_queue.cut_export.notice")
+                actionButton(BatchCaptionQueueStrings.individualCutVideos,
+                             symbol: "rectangle.stack", id: "cut_export.individual") {
+                    isCutExportScopeMenuPresented = false
+                    coordinator.onExportCuts(.individual)
+                }
+                actionButton(BatchCaptionQueueStrings.combinedCutVideo,
+                             symbol: "rectangle.on.rectangle", id: "cut_export.combined") {
+                    isCutExportScopeMenuPresented = false
+                    coordinator.onExportCuts(.combined)
+                }
+                actionButton(BatchCaptionQueueStrings.individualAndCombined,
+                             symbol: "square.stack.3d.up", id: "cut_export.both") {
+                    isCutExportScopeMenuPresented = false
+                    coordinator.onExportCuts(.both)
                 }
             }
             .padding(BatchCaptionQueuePanelMetrics.contentPadding)
@@ -347,6 +379,11 @@ struct BatchCaptionQueuePanelView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: isPortraitMode ? TaptionDesignMetrics.microSpacing : TaptionPopupMetrics.actionSpacing) {
+                if item.canOpen, coordinator.canEditQueue {
+                    rowAction(BatchCaptionQueueStrings.restartSelected, symbol: "arrow.clockwise", id: "restart.\(item.id)") {
+                        coordinator.onRestartItem(item)
+                    }
+                }
                 if coordinator.canEditQueue {
                         rowAction(BatchCaptionQueueStrings.moveUp, symbol: "arrow.up", id: "move_up.\(item.id)") {
                             coordinator.move(item.id, by: -1)
@@ -425,6 +462,7 @@ struct BatchCaptionQueuePanelView: View {
         }
     }
 
+    @ViewBuilder
     private var actionControls: some View {
         ScrollView(.horizontal) {
             HStack(spacing: TaptionPopupMetrics.actionSpacing) {
@@ -463,19 +501,50 @@ struct BatchCaptionQueuePanelView: View {
         }
         .scrollIndicators(.hidden)
         .frame(height: TaptionButtonFamily.popupPrimary.metrics.minimumHitHeight)
+
+        if cutExportIsRunning {
+            HStack(spacing: TaptionPopupMetrics.actionSpacing) {
+                Text(appUILocalization.text(BatchCaptionQueueStrings.exporting))
+                    .batchCaptionQueueTextStyle(.metadata, palette: palette)
+                    .lineLimit(1)
+                    .accessibilityIdentifier("text.batch_caption_queue.cut_export.progress")
+                ProgressView(value: min(1, max(0, cutExportProgress)))
+                    .tint(palette.controlAccentA)
+                    .accessibilityIdentifier("progress.batch_caption_queue.cut_export")
+                actionButton(AppUIStrings.commonCancelTitle, symbol: "xmark", id: "cut_export.cancel",
+                             action: onCancelCutExport)
+            }
+        }
     }
 
+    @ViewBuilder
     private var destinationControls: some View {
-        HStack(spacing: TaptionPopupMetrics.actionSpacing) {
-            actionButton(BatchCaptionQueueStrings.photosOutputFolder, symbol: "folder", id: "photos_output_folder") {
-                coordinator.pickerPurpose = .photosOutput
+        ScrollView(.horizontal) {
+            HStack(spacing: TaptionPopupMetrics.actionSpacing) {
+                actionButton(BatchCaptionQueueStrings.collectionFolder, symbol: "folder.badge.gearshape", id: "collection_folder") {
+                    coordinator.pickerPurpose = .collectionFolder
+                }
+                .disabled(!coordinator.canChooseCollectionFolder)
+                actionButton(BatchCaptionQueueStrings.photosOutputFolder, symbol: "folder", id: "photos_output_folder") {
+                    coordinator.pickerPurpose = .photosOutput
+                }
+                .disabled(coordinator.isDocumentLocked)
+                actionButton(BatchCaptionQueueStrings.grantFolder, symbol: "folder.badge.plus", id: "grant_folder") {
+                    coordinator.pickerPurpose = .grantFolder
+                }
+                .disabled(coordinator.isDocumentLocked)
+                actionButton(BatchCaptionQueueStrings.cutExport, symbol: "scissors", id: "cut_export") {
+                    isCutExportScopeMenuPresented = true
+                }
+                .disabled(!coordinator.canEditQueue || !hasCompletedVisibleItems)
             }
-            .disabled(coordinator.isDocumentLocked)
-            actionButton(BatchCaptionQueueStrings.grantFolder, symbol: "folder.badge.plus", id: "grant_folder") {
-                coordinator.pickerPurpose = .grantFolder
-            }
-            .disabled(coordinator.isDocumentLocked)
         }
+        .scrollIndicators(.hidden)
+
+    }
+
+    private var hasCompletedVisibleItems: Bool {
+        coordinator.job.items.contains { $0.phase.isSuccessful }
     }
 
     private var queueStatus: String {

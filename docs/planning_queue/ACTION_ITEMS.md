@@ -70,8 +70,9 @@ item when its outcome is complete. Git retains completed history.
   compatibility from selecting a file.
 - Define collection persistence/runtime owners and bounded adapters before
   implementation. Reuse current child projects and preserve original media.
-- The 21 original MP4s, corresponding LRFs and 21st input location are still
-  unprovided. Existing 20-proxy evidence cannot close this acceptance gate.
+- The owner identified My iPad/Downloads as the input location. Actual inventory
+  and pairing of 21 original MP4s and corresponding LRFs remain unverified.
+  Existing 20-proxy evidence cannot close this acceptance gate.
 
 ## Physical verification
 
