@@ -25,9 +25,18 @@ dependency allowlist. Recheck upstream revisions and licenses before reuse.
   needed. Float32 PCM replaces the extra AAC encode. Copied packet hashes,
   decoded frame IDs, absolute audio sample boundaries and pulse correlation
   must agree; a deliberate audio-offset negative control must fail.
-- Local evidence belongs in `ios/Reports/LLC003S297/`. These small fixtures and
-  Mac engine timings do not close original iPad Files/LRF/Photos, full-resolution
-  performance, memory/thermal or human listening gates.
+- AAC reference clocks must agree before a sync verdict. Apple's
+  [implicit encoder-delay contract](https://developer.apple.com/documentation/quicktime-file-format/historical_solution_implicit_encoder_delay)
+  can remove 2112 priming samples when explicit sample-group signaling is
+  absent. For actual LRF0085, independent `ExtAudioFile` reports that value and
+  valid-frame count. Compare presentation PCM and normalize correlation by
+  window energy; do not fit or shift an export to pass an oracle. Preserve the
+  initial raw-decoder mismatch and require a deliberately shifted control to fail.
+- Local evidence belongs in `ios/Reports/LLC003S297/`. Actual266 iPad LRF
+  whole/reordered exports and a generated30-minute Files→Photos→re-export
+  pass independent frame/sample checks. Generated Photos input does not close
+  pre-existing camera MP4/Photos, original-container/external saved-byte,
+  full-resolution performance, memory/thermal or human listening gates.
 
 ## First-party behavior used by Taption
 

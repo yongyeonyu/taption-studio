@@ -6,7 +6,8 @@
 - 입증된 원인/수정: B-frame 압축 media-time과 표시시간의 edit mapping을 한 번 보정하고 keyframe의 PTS-DTS로 decoder delay를 계산한다. 준비된 다른 트랙을 공급해 writer 대기를 해소한다. 오디오는 원래 샘플레이트/채널의 Float32 PCM으로 저장하며 reader 오류를 무음으로 숨기지 않는다. 이름은 SmartCutExportNameStore가 재실행 후에도 번호를 예약하고 기존 출력은 덮어쓰지 않는다. 임의 컷의 영상 경계 재인코딩은 여전히 손실 압축이다.
 - 허용 경로: Core/Release/Export/SmartCut의 exporter·request builder·고지한 이름 예약 소유자, UI/Release/ContentViewModel+ExportVideo.swift, focused tests, 필요한 Reports/검증 Scripts·FEATURE_BOUNDARIES/CODEMAP·video-encoding-optimization 참고 문서·temp.md/test.md. 기존 승인된 개발 후보 전달에 필요한 AppVersion·pbxproj·checkpoint·활성 릴리스 노트4개 버전 소유자도 고지했다. 기존 큐 UI·모음 설계·원본/완료 결과·다른 프로젝트 러너/lock은 보존한다.
 - 재사용할 완료 근거: 독립 FFmpeg 원본 대조76/76(30분44.1/48kHz 매분 컷·연결·재배열64, H264/HEVC10bit4, 스테레오/지연/짧은 오디오/무음8), exact simulator selector5/5. 의도적50ms 지연 대조군은 실패해 계측의 구별력을 확인했다. test.md LLC003S297 및 ios/Reports/LLC003S297/summary.md 참조. 이 근거를 실제 LRF/Photos·기기 성능으로 해석하지 않는다.
-- 남은 기준: 새 개발 후보의 설치·버전/전체SHA readback; 실제 LRF/촬영원본MP4/Photos의 컷·출력 원본/결과 바이트·타이밍·재생/저장·취소/실패 보존·메모리/발열; 대표님 손/청취. 외부 FileProvider 원본은 CoreDevice 직접복사 lookup 전제를 충족하지 못했으므로 앱의 정상 원본 접근으로 검증한다.
+- 완료 근거 추가: 로컬 main 441cf490c8c84b18656f2a20e7a326b3821cc536의 00.02.62 (266)을 깨끗한 후보로 빌드·설치하고 실제 화면에서 버전·전체 SHA를 확인했다. 실제 Downloads의 0085 LRF 9분 20초 전체/3컷 재배열 출력은 프레임·샘플 수·지연·드리프트 검사를 통과했다. 생성한 30분 기준 영상은 실제 iPad에서 매분 30컷 연결 → 사진 저장 → 앨범 선택 → 같은 PHAsset 재출력 → 독립 검사까지 통과했다. 53,406프레임과 888개 음성 기준점이 일치했다. 원래 큐 20개 기록은 최종 readback에서도 바이트 동일하다. test.md/Reports의 해당 ID 참조.
+- 남은 기준: 실제 촬영 원본 MP4와 기존 앨범 원본의 같은 검증, 외부 Files 저장 파일의 독립 바이트 readback, Photos 원본 컨테이너 SHA, 실제 재생/저장 취소·실패 보존·메모리/발열·손/청취. 이번 Photos 입력은 생성한 기준 영상이며 기존 20분 50초 촬영 영상의 검증으로 간주하지 않는다. 임의 컷의 경계 영상은 재인코딩이며 전체 컨테이너/DJI 부가 트랙까지 바이트 무손실인 출력은 아니다.
 - OPEN: 실제 촬영원본MP4와 선택할 Photos 영상 이름/위치 질문 답변. 기존20개LRF를 새21개 또는4K원본으로 간주하지 않는다. TestFlight/푸시는 이 요청에 포함하지 않는다.
 
 ## QUE003U296 · 큐테이블 카드3개가 보이는 세로 배치
@@ -15,7 +16,8 @@
 - 해결: BatchCaptionQueuePanelView의 파일명+상태, 영상 정보+길이를 한 줄씩 묶고 긴 오류는 전체 상세 보기를 제공한다. 목록 최소 높이를 카드3개·공통44pt 터치 높이·행 간격·내부 여백에서 계산한다. 헤더 줄바꿈과 목록 위 메시지로 인한 공간 손실을 줄인다. 공통 버튼/테마/19pt 외곽 패딩·목록 독립 스크롤·접힌 높이·컨트롤 비겹침을 유지한다.
 - 허용 경로: ios/Taption/UI/Release/Features/BatchCaptionQueue/BatchCaptionQueuePanelView.swift, docs/project_reference/FEATURE_BOUNDARIES.md, temp.md, test.md. 큐 실행/저장/원본과 기존 COL003F295 기록은 보존한다.
 - 완료 근거: 시뮬레이터 빌드 exit0/BUILD SUCCEEDED, 가로 iPad의 기존8개 draft에서 A/B/C 카드3개 전체 표시·한 줄 버튼·transport 비겹침을 화면으로 확인했다. 큐 JSON 전후 바이트 동일. 구현·최소154pt 목록·공통 버튼/여백·문서 검사는 완료했다. test.md/ios/Reports/QUE003U296 참조.
-- 남은 기준: 실패 카드/전체 오류 popover·짧은 화면 스크롤 조작 및 실제 iPad 화면 확인. 연결 Simulator의 네이티브 CUA 제어가 Invalid app으로 거부돼 이 조작은 미실행이다. 이번 실기기 설치/새 후보·named test 실행은 없으며 기존265 실기기 결과로 새 UI를 통과 처리하지 않는다.
+- 완료 근거 추가: 같은 UI가 포함된 00.02.62 (266)의 실제 가로 iPad 화면에서 0085/0086/0090 카드 3개 전체·한 줄 공통 버튼·transport 비겹침을 확인했다. 실기기 XCUITest 명령 호스트의 exact RemoteControlUITests/testRemoteControlSession()은 각 실행에서 1/1 PASS이며, 화면 관측과 호스트 결과를 구분한다. 원래 큐 20개 기록은 전후 바이트 동일하다.
+- 남은 기준: 실패 카드/전체 오류 popover·짧은 화면 스크롤·큰 글꼴 조합의 실제 조작. 연결 Simulator의 네이티브 CUA 제어가 Invalid app으로 거부된 이전 조작은 미실행 기록으로 보존한다. 이 조합을 정적 소스나 명령 호스트 PASS로 닫지 않는다.
 
 ## COL003F295 · 21개 영상의 모음 프로젝트·초안 컷 편집
 
