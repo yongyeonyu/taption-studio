@@ -3,6 +3,13 @@ import Testing
 
 @Suite("TaptionCoreEngine playback refresh rate")
 struct PlaybackRefreshRatePolicyTests {
+    @Test func invalidOrHugeSourceRatesCannotTrapIntegerConversion() {
+        for fps in [Double.nan, .infinity, -.infinity, .greatestFiniteMagnitude, Double(Int.max)] {
+            #expect(PlaybackRefreshRatePolicy.observerFPS(forSourceFPS: fps, displayFPS: 120) == 120)
+        }
+        #expect(PlaybackRefreshRatePolicy.observerFPS(forSourceFPS: 240, displayFPS: 60) == 60)
+        #expect(PlaybackRefreshRatePolicy.observerFPS(forSourceFPS: 29.97, displayFPS: 120) == 30)
+    }
     @Test func normalizationFallsBackAndClampsToTheSupportedRange() {
         #expect(
             PlaybackRefreshRatePolicy.normalizedDisplayFPS(0)

@@ -26,6 +26,18 @@ struct TaptionCoreEnginePublicAPIContractTests {
         )
     }
 
+    @Test func queuePlacementAndMediaFormattingArePublic() {
+        let layout = PackagedBatchCaptionQueuePanelLayout.resolve(
+            container: CGRect(x: 0, y: 0, width: 500, height: 100),
+            transportFrames: [], controlColumnWidth: 0, prefersTrailing: false,
+            isCollapsed: false, gap: 8, minimumTouchHeight: 44
+        )
+        #expect(layout.frame == CGRect(x: 0, y: 0, width: 480, height: 100))
+        #expect(layout.collapsedHeight == 44)
+        #expect(PackagedBatchCaptionQueueMediaFormatting.duration(60.9) == "1:01")
+        #expect(PackagedBatchCaptionQueueMediaFormatting.fps(29.97) == "29.97")
+    }
+
     @Test func transitionIdentityAndUnsupportedProjectionArePublic() throws {
         let futureKind = try #require(
             NLEClipTransition.Kind(rawValue: "futureWipe")
@@ -263,8 +275,9 @@ struct TaptionCoreEnginePublicAPIContractTests {
             PlaybackRefreshRatePolicy.observerFPS(
                 forSourceFPS: 29.97,
                 displayFPS: 120
-            ) == 60
+            ) == 30
         )
+        #expect(PlaybackRefreshRatePolicy.observerFPS(forDisplayFPS: 120) == 120)
 
         let rate = FrameTimeQuantizer.rate(for: 29.97)
         #expect(rate.signature == "30000/1001")

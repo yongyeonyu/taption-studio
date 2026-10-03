@@ -22,8 +22,8 @@ struct SubtitleStyleFooterExportPopupView: View {
                 .ignoresSafeArea()
                 .onTapGesture(perform: onDismiss)
 
-            VStack(alignment: .leading, spacing: TaptionDesignMetrics.compactSpacing) {
-                HStack(spacing: TaptionDesignMetrics.standardSpacing) {
+            VStack(alignment: .leading, spacing: TaptionPopupMetrics.sectionSpacing) {
+                HStack(spacing: TaptionPopupMetrics.sectionSpacing) {
                     Image(systemName: "square.and.arrow.up")
                         .font(.system(
                             size: TaptionTypographyMetrics.standardIconSize,
@@ -63,47 +63,49 @@ struct SubtitleStyleFooterExportPopupView: View {
                 Divider()
                     .overlay(editorInterfaceSettings.palette.decorativeDivider)
 
-                STTPopupCommandButton(
-                    title: AppUIStrings.subtitleStyleExportTransparentMOVTitle,
-                    systemImage: "captions.bubble"
-                ) {
-                    onExport(.transparentMOV)
-                }
-                .accessibilityIdentifier(
-                    "button.subtitle_style.footer_export.transparentMOV"
-                )
+                VStack(alignment: .leading, spacing: TaptionPopupMetrics.rowSpacing) {
+                    STTPopupCommandButton(
+                        title: AppUIStrings.subtitleStyleExportTransparentMOVTitle,
+                        systemImage: "captions.bubble"
+                    ) {
+                        onExport(.transparentMOV)
+                    }
+                    .accessibilityIdentifier(
+                        "button.subtitle_style.footer_export.transparentMOV"
+                    )
 
-                STTPopupCommandButton(
-                    title: AppUIStrings.subtitleStyleExportVideoTitle,
-                    systemImage: "film"
-                ) {
-                    onExport(.videoWithSubtitles)
-                }
-                .accessibilityIdentifier(
-                    "button.subtitle_style.footer_export.videoWithSubtitles"
-                )
+                    STTPopupCommandButton(
+                        title: AppUIStrings.subtitleStyleExportVideoTitle,
+                        systemImage: "film"
+                    ) {
+                        onExport(.videoWithSubtitles)
+                    }
+                    .accessibilityIdentifier(
+                        "button.subtitle_style.footer_export.videoWithSubtitles"
+                    )
 
-                STTPopupCommandButton(
-                    title: AppUIStrings.subtitleStyleExportSmartCutTitle,
-                    systemImage: "scissors"
-                ) {
-                    onExport(.smartCutVideo)
-                }
-                .accessibilityIdentifier(
-                    "button.subtitle_style.footer_export.smartCutVideo"
-                )
+                    STTPopupCommandButton(
+                        title: AppUIStrings.subtitleStyleExportSmartCutTitle,
+                        systemImage: "scissors"
+                    ) {
+                        onExport(.smartCutVideo)
+                    }
+                    .accessibilityIdentifier(
+                        "button.subtitle_style.footer_export.smartCutVideo"
+                    )
 
-                STTPopupCommandButton(
-                    title: AppUIStrings.subtitleStyleExportSRTTitle,
-                    systemImage: "doc.text"
-                ) {
-                    onExport(.srt)
+                    STTPopupCommandButton(
+                        title: AppUIStrings.subtitleStyleExportSRTTitle,
+                        systemImage: "doc.text"
+                    ) {
+                        onExport(.srt)
+                    }
+                    .accessibilityIdentifier(
+                        "button.subtitle_style.footer_export.srt"
+                    )
                 }
-                .accessibilityIdentifier(
-                    "button.subtitle_style.footer_export.srt"
-                )
             }
-            .padding(TaptionDesignMetrics.standardPadding)
+            .padding(TaptionPopupMetrics.contentPadding)
             .frame(width: ProjectMenuPopupPlacement.cardWidth, alignment: .topLeading)
             .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
             .padding(.leading, ProjectMenuPopupPlacement.leadingInset)

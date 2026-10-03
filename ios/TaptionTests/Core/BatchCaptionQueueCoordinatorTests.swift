@@ -415,8 +415,14 @@ struct BatchCaptionQueueCoordinatorTests {
         job.items[2].completedStages = [.vad]
         try await fixture.store.save(job)
         let c = try await Fixture.restore(store: fixture.store)
-        c.latestSettings = { next }
+        var settingsCalls = 0
+        c.latestSettings = {
+            settingsCalls += 1
+            return next
+        }
         var calls: [UUID] = []
+        var admitted = false
+        c.canBeginProcessing = { admitted }
         c.runner = { frozen, item, _ in
             calls.append(item.id)
             #expect(frozen.settings == next)
@@ -426,8 +432,17 @@ struct BatchCaptionQueueCoordinatorTests {
             result.phase = .completed
             return result
         }
+
+        let blockedJob = c.job
+        c.start(retryFailed: true)
+        #expect(c.job == blockedJob)
+        #expect(settingsCalls == 0)
+        #expect(calls.isEmpty)
+
+        admitted = true
         c.start(retryFailed: true)
         try await Self.waitUntil { c.job.phase == .stopped && !c.isStopping }
+        #expect(settingsCalls == 1)
         #expect(calls == [job.items[1].id])
         #expect(c.job.items[0] == job.items[0])
         #expect(c.job.items[2].completedStages == [.vad])
@@ -502,6 +517,55 @@ struct BatchCaptionQueueCoordinatorTests {
         #expect(calls == [job.items[1].id])
         #expect(coordinator.job.items.map(\.phase) == [.completed, .completed, .ready])
         coordinator.runner = nil
+        await fixture.cleanup()
+    }
+
+    @Test func blockedAdmissionKeepsDirectStartAndFailedRetryUnchanged() async throws {
+        let fixture = try await Fixture.make(itemCount: 2, firstItemCompleted: true)
+        let coordinator = fixture.coordinator
+        var job = coordinator.job
+        job.items[1].phase = .failed
+        job.items[1].error = "prior failure"
+        try await fixture.store.save(job)
+        let restored = try await Fixture.restore(store: fixture.store)
+        let original = restored.job
+        var settingsCalls = 0
+        var runnerCalls = 0
+        restored.canBeginProcessing = { false }
+        restored.latestSettings = {
+            settingsCalls += 1
+            return Self.settings(autoCaptionEnabled: true)
+        }
+        restored.runner = { _, item, _ in
+            runnerCalls += 1
+            return item
+        }
+
+        restored.start()
+        restored.start(retryFailed: true)
+
+        #expect(restored.job == original)
+        #expect(settingsCalls == 0)
+        #expect(runnerCalls == 0)
+        await fixture.cleanup()
+    }
+
+    @Test func requestStartForwardsRetryIntentAndHonorsAdmission() async throws {
+        let fixture = try await Fixture.make(itemCount: 1)
+        let coordinator = fixture.coordinator
+        var forwarded: [Bool] = []
+        var admitted = false
+        coordinator.canBeginProcessing = { admitted }
+        coordinator.onStart = { forwarded.append($0) }
+
+        coordinator.requestStart()
+        coordinator.requestStart(retryFailed: true)
+        #expect(forwarded.isEmpty)
+
+        admitted = true
+        coordinator.requestStart()
+        coordinator.requestStart(retryFailed: true)
+        #expect(forwarded == [false, true])
         await fixture.cleanup()
     }
 

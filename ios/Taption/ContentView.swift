@@ -1,5 +1,6 @@
 import PhotosUI
 import SwiftUI
+import TaptionCoreEngine
 import TaptionSpeechPolicy
 import Translation
 import UIKit
@@ -1034,6 +1035,9 @@ struct ContentView: View {
             .frame(width: proxy.size.width, height: proxy.size.height)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // Canvas-owned project/output menus use the full container height.
+            // Match that bottom anchor before applying their shared menu inset.
+            .ignoresSafeArea(.container, edges: .bottom)
             .accessibilityAddTraits(.isModal)
         }
     }
@@ -1059,7 +1063,12 @@ struct ContentView: View {
         }
         batchCaptionQueue.cancelProcessing = { adapter.cancel() }
         batchCaptionQueue.canContinueWithoutBackgroundGPU = { adapter.canContinueWithoutBackgroundGPU }
-        batchCaptionQueue.onStart = { startBatchCaptionQueue() }
+        batchCaptionQueue.canBeginProcessing = {
+            !model.autoCaptionMenuRunState.isRunning
+                && !model.isSubtitleVideoExportInProgress
+                && !backgroundBurnedExportCoordinator.isProjectLocked(model.backgroundBurnedExportProjectIdentifier)
+        }
+        batchCaptionQueue.onStart = { retryFailed in startBatchCaptionQueue(retryFailed: retryFailed) }
         batchCaptionQueue.latestSettings = { currentBatchCaptionQueueSettings() }
         batchCaptionQueue.onOpenItem = { item in
             guard item.canOpen || (item.phase == .ready && batchCaptionQueue.canEditQueue),
@@ -1075,15 +1084,15 @@ struct ContentView: View {
         batchCaptionQueueAdapter?.preview(item, job: batchCaptionQueue.job)
     }
 
-    private func startBatchCaptionQueue() {
-        guard batchCaptionQueue.canStartOrResume,
+    private func startBatchCaptionQueue(retryFailed: Bool = false) {
+        guard retryFailed ? batchCaptionQueue.canRetryFailed : batchCaptionQueue.canStartOrResume,
               !batchCaptionQueue.isRunning, !batchCaptionQueue.isStopping, !batchCaptionQueue.isForegroundOpening,
               !model.autoCaptionMenuRunState.isRunning,
               !model.isSubtitleVideoExportInProgress,
               !backgroundBurnedExportCoordinator.isProjectLocked(model.backgroundBurnedExportProjectIdentifier) else { return }
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         cancelNLEClipReorderModeIfNeeded()
-        batchCaptionQueue.start(settings: currentBatchCaptionQueueSettings())
+        batchCaptionQueue.start(settings: currentBatchCaptionQueueSettings(), retryFailed: retryFailed)
     }
 
     private func currentBatchCaptionQueueSettings() -> BatchCaptionQueueSettings {

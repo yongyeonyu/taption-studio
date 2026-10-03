@@ -69,7 +69,13 @@ struct SmartCutVideoExporterTests {
     }
 
     @Test func timelineBuilderMapsHardCutsAndRejectsGaps() throws {
-        func clip(_ id: String, order: Int, timeline: Range<Int>, source: Range<Int>) -> AISSProjectMappedClip {
+        func clip(
+            _ id: String,
+            order: Int,
+            timeline: Range<Int>,
+            source: Range<Int>,
+            fps: Double = 30
+        ) -> AISSProjectMappedClip {
             AISSProjectMappedClip(
                 id: id,
                 order: order,
@@ -81,14 +87,14 @@ struct SmartCutVideoExporterTests {
                 timelineStart: Double(timeline.lowerBound) / 30,
                 timelineEnd: Double(timeline.upperBound) / 30,
                 sourceFrameCount: source.count,
-                sourceDuration: Double(source.count) / 30,
+                sourceDuration: Double(source.count) / fps,
                 sourceStartFrame: source.lowerBound,
                 sourceEndFrame: source.upperBound,
-                sourceStart: Double(source.lowerBound) / 30,
-                sourceEnd: Double(source.upperBound) / 30,
+                sourceStart: Double(source.lowerBound) / fps,
+                sourceEnd: Double(source.upperBound) / fps,
                 sourceMediaFrameCount: 900,
                 sourceMediaDuration: 30,
-                fps: 30,
+                fps: fps,
                 sourceSize: nil,
                 sourceInstanceID: "instance"
             )
@@ -96,7 +102,7 @@ struct SmartCutVideoExporterTests {
         let ranges = try SmartCutTimelineRequestBuilder.clipRanges(clips: [
             clip("b", order: 1, timeline: 30..<50, source: 100..<120),
             clip("a", order: 0, timeline: 0..<30, source: 200..<230)
-        ])
+        ], timelineFPS: 30)
         #expect(ranges.map(\.clipID) == ["a", "b"])
         #expect(ranges[1].sourceStart == SmartCutTimelineRequestBuilder.time(frame: 100, fps: 30))
         #expect(ranges[1].outputStart == SmartCutTimelineRequestBuilder.time(frame: 30, fps: 30))
@@ -105,7 +111,7 @@ struct SmartCutVideoExporterTests {
             try SmartCutTimelineRequestBuilder.clipRanges(clips: [
                 clip("a", order: 0, timeline: 0..<30, source: 0..<30),
                 clip("b", order: 1, timeline: 31..<50, source: 40..<59)
-            ])
+            ], timelineFPS: 30)
         }
 
         let cues = SmartCutTimelineRequestBuilder.cues(
@@ -118,6 +124,69 @@ struct SmartCutVideoExporterTests {
         )
         #expect(cues.map(\.text) == ["안녕"])
         #expect(SmartCutTimelineRequestBuilder.outputFilename(baseName: "AUDI_A6.mov") == "AUDI_A6_cut_01.mov")
+    }
+
+    @Test func timelineBuilderSeparatesTimelineAndSourceRatesAndRejectsRetiming() throws {
+        func clip(_ id: String, timeline: Range<Int>, source: Range<Int>, fps: Double) -> AISSProjectMappedClip {
+            AISSProjectMappedClip(
+                id: id,
+                order: timeline.lowerBound,
+                kind: .video,
+                sourceURL: URL(fileURLWithPath: "/tmp/\(id).mov"),
+                displayName: "\(id).mov",
+                timelineStartFrame: timeline.lowerBound,
+                timelineEndFrame: timeline.upperBound,
+                timelineStart: Double(timeline.lowerBound) / 30,
+                timelineEnd: Double(timeline.upperBound) / 30,
+                sourceFrameCount: source.count,
+                sourceDuration: Double(source.count) / fps,
+                sourceStartFrame: source.lowerBound,
+                sourceEndFrame: source.upperBound,
+                sourceStart: Double(source.lowerBound) / fps,
+                sourceEnd: Double(source.upperBound) / fps,
+                sourceMediaFrameCount: 900,
+                sourceMediaDuration: 30,
+                fps: fps,
+                sourceSize: nil,
+                sourceInstanceID: id
+            )
+        }
+
+        let ranges = try SmartCutTimelineRequestBuilder.clipRanges(clips: [
+            clip("source30", timeline: 0..<30, source: 0..<30, fps: 30),
+            clip("source60", timeline: 30..<60, source: 60..<120, fps: 60)
+        ], timelineFPS: 30)
+        #expect(CMTimeCompare(ranges[1].sourceStart, SmartCutTimelineRequestBuilder.time(frame: 60, fps: 60)) == 0)
+        #expect(CMTimeCompare(ranges[1].sourceEnd, SmartCutTimelineRequestBuilder.time(frame: 120, fps: 60)) == 0)
+        #expect(CMTimeCompare(ranges[1].outputStart, SmartCutTimelineRequestBuilder.time(frame: 30, fps: 30)) == 0)
+        #expect(CMTimeCompare(ranges[1].outputEnd, SmartCutTimelineRequestBuilder.time(frame: 60, fps: 30)) == 0)
+        #expect(CMTimeCompare(ranges[0].outputEnd, ranges[1].outputStart) == 0)
+
+        #expect(throws: SmartCutTimelineRequestBuilder.Rejection.unsupportedClip(clipID: "speed-change")) {
+            try SmartCutTimelineRequestBuilder.clipRanges(clips: [
+                clip("speed-change", timeline: 0..<30, source: 60..<105, fps: 60)
+            ], timelineFPS: 30)
+        }
+        #expect(throws: SmartCutTimelineRequestBuilder.Rejection.unsupportedClip(clipID: "bad-source-rate")) {
+            try SmartCutTimelineRequestBuilder.clipRanges(clips: [
+                clip("bad-source-rate", timeline: 0..<30, source: 0..<30, fps: .infinity)
+            ], timelineFPS: 30)
+        }
+        #expect(throws: SmartCutTimelineRequestBuilder.Rejection.unsupportedClip(clipID: "bad-timeline-rate")) {
+            try SmartCutTimelineRequestBuilder.clipRanges(clips: [
+                clip("bad-timeline-rate", timeline: 0..<30, source: 0..<30, fps: 30)
+            ], timelineFPS: 0)
+        }
+        #expect(throws: SmartCutTimelineRequestBuilder.Rejection.unsupportedClip(clipID: "huge-source-rate")) {
+            try SmartCutTimelineRequestBuilder.clipRanges(clips: [
+                clip("huge-source-rate", timeline: 0..<30, source: 0..<30, fps: .greatestFiniteMagnitude)
+            ], timelineFPS: 30)
+        }
+        #expect(throws: SmartCutTimelineRequestBuilder.Rejection.unsupportedClip(clipID: "huge-timeline-rate")) {
+            try SmartCutTimelineRequestBuilder.clipRanges(clips: [
+                clip("huge-timeline-rate", timeline: 0..<30, source: 0..<30, fps: 30)
+            ], timelineFPS: .greatestFiniteMagnitude)
+        }
     }
 
     @Test func compressedEditMappingPreservesPresentationTimeAndRejectsSpeedChanges() throws {

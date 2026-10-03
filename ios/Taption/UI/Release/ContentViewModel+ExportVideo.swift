@@ -638,6 +638,7 @@ extension ContentViewModel {
             return
         }
         let clips = nleTimelineClips
+        let timelineFPS = nleTimelinePrimaryFPS
         let loadedSource = clips.isEmpty ? burnedSubtitleVideoExportSource : nil
         let ranges: [SmartCutTimelineRequestBuilder.ClipRange]
         if clips.isEmpty {
@@ -648,7 +649,10 @@ extension ContentViewModel {
             ranges = []
         } else {
             do {
-                ranges = try SmartCutTimelineRequestBuilder.clipRanges(clips: clips)
+                ranges = try SmartCutTimelineRequestBuilder.clipRanges(
+                    clips: clips,
+                    timelineFPS: timelineFPS
+                )
             } catch {
                 statusMessage = AppUIStrings.smartCutExportUnsupportedTimelineMessage
                 logAutomation(
@@ -661,9 +665,7 @@ extension ContentViewModel {
                 return
             }
         }
-        let fps = FrameClockSync.normalizeFPS(
-            videoState.totalFrames > 0 ? videoState.normalizedFPS : nleTimelinePrimaryFPS
-        )
+        let fps = FrameClockSync.normalizeFPS(timelineFPS)
         let cues = SmartCutTimelineRequestBuilder.cues(
             subtitles: effectiveSubtitlePresentationSubtitles(
                 for: correctedSubtitlesForCurrentFPS()

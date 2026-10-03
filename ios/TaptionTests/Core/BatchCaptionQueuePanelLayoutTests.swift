@@ -1,4 +1,5 @@
 import Foundation
+import TaptionCoreEngine
 import Testing
 @testable import Taption
 
@@ -57,5 +58,37 @@ struct BatchCaptionQueuePanelLayoutTests {
         let moved = container.offsetBy(dx: 50, dy: 100)
         #expect(resolve(bars.map { $0.offsetBy(dx: 50, dy: 100) }, in: moved).frame
             == original.offsetBy(dx: 50, dy: 100))
+    }
+
+    @Test func portraitChoosesWideRegionBelowTransportRatherThanTallSide() {
+        let bounds = CGRect(x: 100, y: 700, width: 900, height: 600)
+        let bar = CGRect(x: 300, y: 700, width: 300, height: 58)
+        let side = resolve([bar], in: bounds)
+        let wide = BatchCaptionQueuePanelLayout.resolve(
+            container: bounds, transportFrames: [bar], controlColumnWidth: 80,
+            prefersTrailing: false, isCollapsed: false, prefersWideRows: true,
+            gap: 8, minimumTouchHeight: 44
+        )
+        #expect(side.frame.width < wide.frame.width)
+        #expect(wide.frame == CGRect(x: 100, y: 766, width: 812, height: 320))
+        #expect(!wide.frame.intersects(bar.insetBy(dx: -8, dy: -8)))
+        #expect(bounds.contains(wide.frame))
+    }
+
+    @Test func portraitCollapsedKeepsMeasuredHeightAndReservedControlSide() {
+        let bounds = CGRect(x: 100, y: 700, width: 900, height: 600)
+        let bar = CGRect(x: 300, y: 700, width: 300, height: 58)
+        for trailing in [false, true] {
+            let layout = BatchCaptionQueuePanelLayout.resolve(
+                container: bounds, transportFrames: [bar], controlColumnWidth: 80,
+                prefersTrailing: trailing, isCollapsed: true, prefersWideRows: true,
+                gap: 8, minimumTouchHeight: 44
+            )
+            #expect(layout.frame.height == 58)
+            #expect(layout.frame.width == 812)
+            #expect(bounds.contains(layout.frame))
+            #expect(!layout.frame.intersects(bar.insetBy(dx: -8, dy: -8)))
+            #expect(trailing ? layout.frame.minX == bounds.minX + 88 : layout.frame.maxX == bounds.maxX - 88)
+        }
     }
 }

@@ -665,6 +665,9 @@ position is reconciliation, with its existing fallback used before native mount.
 - `Core/Release/Export/SmartCut/SmartCutTimelineRequestBuilder.swift` owns the
   timeline contract: main-track video clips back to back from frame 0 with no
   gaps or overlaps, frame-exact source/output times, and cue extraction.
+  Output boundaries use the explicit project timeline FPS; source boundaries
+  use each source FPS. Exact rational duration equality rejects implicit
+  retiming, invalid rates and overflow before an export can start.
   Transitions and filler are rejected by the caller before export.
 - `Core/Release/Export/SmartCut/SmartCutExportNameStore.swift` owns persisted,
   actor-serialized `<source>_cut_01.mov` ordinal reservations. Reservations
@@ -1459,6 +1462,10 @@ requires the same owner. Each extraction remains its own reviewed change.
   environment. Duplicate confirmation, import, stop cleanup and foreground-open
   transitions block resume; the composition adapter rejects an ineligible start
   before changing keyboard or clip-edit state.
+  Start/resume/retry UI requests pass their retry intent through one composition
+  callback. `canBeginProcessing` also guards direct coordinator execution before
+  any settings/checkpoint mutation, so foreground Auto Caption/export/project
+  locks cannot be bypassed by failed-only retry.
   Every start, explicit resume, retry and foreground recovery captures current
   main-menu settings through the composition callback, then freezes that run.
   Item settings fingerprints prevent relabeling legacy or skipped checkpoints.
@@ -1474,8 +1481,17 @@ requires the same owner. Each extraction remains its own reviewed change.
   Advance only after the active item returns an
   actual terminal result; progress or a persisted intermediate phase is not a
   terminal guard and cannot release the next item.
-- The queue panel and its import/source menu use the existing popup text,
-  button-family, spacing and palette adapters. iPad has one visible panel
+- The queue's import/source menu uses the existing popup text, button-family,
+  spacing and palette adapters. The persistent queue panel matches the Special
+  control island's semantic fill, ink and thin pressed-accent cell borders.
+  Its local button style draws36pt commands and28pt icons inside44pt touch
+  targets; panel content has19pt insets on all sides when expanded, the boxed
+  list has8pt insets, and48pt rows include symmetric vertical padding. Only
+  the panel carries an outer border; rows use a thin bottom divider.
+  `TaptionSpecialControlChrome.swift` owns the shared cell fill/border/pressed
+  visual modifier used by the queue and Special controls; it owns no gestures,
+  keyboard preservation or execution state.
+  iPad has one visible panel
   opposite the Special controls. `ContentView` owns one iPhone panel across
   Home and the editor, using the same geometry policy and transport preferences;
   the phone does not also mount a panel inside the touch widget. Its bounded
@@ -1484,8 +1500,9 @@ requires the same owner. Each extraction remains its own reviewed change.
   work, settings, recovery or output delivery.
   `FooterVideoTransportControlsView` publishes its visible global chrome frame;
   `EditorCanvasView` routes those measurements through the environment.
-  `BatchCaptionQueuePanelLayout.swift` is a Foundation geometry policy, separate
-  from the SwiftUI panel. It rejects invalid coordinates, filters distant/duplicate
+  The app's `BatchCaptionQueuePanelLayout.swift` forwards to
+  `TaptionCoreEngine/Presentation/BatchCaptionQueuePanelLayout.swift`, a
+  Foundation geometry policy separate from the SwiftUI panel. It rejects invalid coordinates, filters distant/duplicate
   transport frames and prunes contained free rectangles. It excludes transport/control
   column bounds, uses remaining width or a free vertical region, and sizes the
   collapsed header to the measured transport height. Short/narrow expanded
@@ -1494,9 +1511,16 @@ requires the same owner. Each extraction remains its own reviewed change.
   independent boxed vertical list, and aggregate progress includes archived
   completed cards. Expanded viewports reserve the height of three compact
   cards from the shared minimum touch height, row spacing and local inset.
-  Card name/status and media/duration share rows; long failure text has a
-  full-message popover and cannot stretch one card without bound. Header
-  text stays on bounded lines, and short viewports scroll their outer content
+  In portrait, the layout chooses the widest free region after subtracting
+  measured transport controls and the special-button column. Its expanded
+  height is capped at320pt and its collapsed height matches measured transport
+  height. Portrait headers and card name/status/media/duration use one line;
+  ordinary side layouts keep their paired rows. Narrow portrait windows retain
+  horizontal access to the full row rather than dropping actions. Long failure text has a
+  full-message popover and cannot stretch one card without bound.
+  Duration/FPS display uses the package's finite-safe
+  `PackagedBatchCaptionQueueMediaFormatting`; it does not quantize document/media time.
+  Header text stays on bounded lines, and short viewports scroll their outer content
   while retaining the three-card list viewport. This sizing does not enlarge
   the panel's free region or overlap transport controls. Cancel preserves
   pending work and all completed results.

@@ -35,10 +35,11 @@ public enum PlaybackRefreshRatePolicy {
         // playhead uses a separate vsync clock, so source cadence caps observer
         // wakeups without changing frame or presentation truth.
         let displayObserverFPS = observerFPS(forDisplayFPS: displayFPS)
-        guard let sourceFPS, sourceFPS > 0 else {
+        guard let sourceFPS, sourceFPS.isFinite, sourceFPS > 0 else {
             return displayObserverFPS
         }
-        let sourceCap = max(24, Int(ceil(sourceFPS)))
+        let boundedSourceFPS = min(sourceFPS, Double(displayObserverFPS))
+        let sourceCap = max(24, Int(ceil(boundedSourceFPS)))
         return min(displayObserverFPS, sourceCap)
     }
 }

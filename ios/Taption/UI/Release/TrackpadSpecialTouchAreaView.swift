@@ -882,21 +882,14 @@ private struct SpecialTouchAreaKeyboardPreservingButton<Label: View>: View {
         label()
             .foregroundStyle(deferredIconColor)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(
-                subtitleMoveModeIsActive
+            .taptionSpecialControlCellChrome(
+                palette: editorInterfaceSettings.palette,
+                accent: accentColor,
+                backgroundFill: subtitleMoveModeIsActive
                     ? editorInterfaceSettings.palette.subtitleMoveModeControlFill
-                    : backgroundFill
+                    : backgroundFill,
+                isPressed: isPressActive
             )
-            .overlay(
-                Rectangle()
-                    .stroke(
-                        isPressActive
-                            ? accentColor
-                            : editorInterfaceSettings.palette.controlIslandDivider.opacity(0.32),
-                        lineWidth: isPressActive ? 1.5 : 0.5
-                    )
-            )
-            .shadow(color: isPressActive ? accentColor.opacity(0.6) : Color.clear, radius: isPressActive ? 3 : 0)
             .contentShape(Rectangle())
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .gesture(
@@ -988,17 +981,12 @@ private struct SpecialTouchAreaKeyboardPreservingButton<Label: View>: View {
         label()
             .foregroundStyle(immediateIconColor)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(backgroundFill)
-            .overlay(
-                Rectangle()
-                    .stroke(
-                        isPressActive
-                            ? accentColor
-                            : editorInterfaceSettings.palette.controlIslandDivider.opacity(0.32),
-                        lineWidth: isPressActive ? 1.5 : 0.5
-                    )
+            .taptionSpecialControlCellChrome(
+                palette: editorInterfaceSettings.palette,
+                accent: accentColor,
+                backgroundFill: backgroundFill,
+                isPressed: isPressActive
             )
-            .shadow(color: isPressActive ? accentColor.opacity(0.6) : Color.clear, radius: isPressActive ? 3 : 0)
             .contentShape(Rectangle())
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .gesture(

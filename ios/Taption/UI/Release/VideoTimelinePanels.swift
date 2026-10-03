@@ -1,6 +1,7 @@
 import AVFoundation
 import Combine
 import SwiftUI
+import TaptionCoreEngine
 import QuartzCore
 import UIKit
 
@@ -950,6 +951,7 @@ struct SubtitleSegmentsPanelView: View {
                         controlColumnWidth: showsControlColumn ? specialColumnLayout.controlColumnFrame.width : 0,
                         prefersTrailing: showsControlColumnOnLeft,
                         isCollapsed: queue.isCollapsed,
+                        prefersWideRows: context.editorUIMode?.isPortrait == true,
                         gap: TaptionPopupMetrics.actionSpacing,
                         minimumTouchHeight: TaptionControlMetrics.minimumTouchTargetHeight
                     )
@@ -958,7 +960,8 @@ struct SubtitleSegmentsPanelView: View {
                             coordinator: queue,
                             collapsedHeight: layout.collapsedHeight,
                             availableHeight: layout.frame.height,
-                            availableWidth: layout.frame.width
+                            availableWidth: layout.frame.width,
+                            isPortraitMode: context.editorUIMode?.isPortrait == true
                         )
                         .frame(width: layout.frame.width, height: layout.frame.height, alignment: .top)
                         .position(

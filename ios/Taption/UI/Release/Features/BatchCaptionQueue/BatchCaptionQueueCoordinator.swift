@@ -40,7 +40,8 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
     let store: BatchCaptionQueueStore
     var runner: Runner?
     var cancelProcessing: () -> Void = {}
-    var onStart: () -> Void = {}
+    var onStart: (Bool) -> Void = { _ in }
+    var canBeginProcessing: () -> Bool = { true }
     var latestSettings: (() -> BatchCaptionQueueSettings)?
     var onOpenItem: (BatchCaptionQueueItem) -> Void = { _ in }
     private var task: Task<Void, Never>?
@@ -111,6 +112,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
             && pendingDuplicateAddition == nil
     }
     var canStartOrResume: Bool { canStart || canResume }
+    var canRetryFailed: Bool { job.failedCount > 0 && canEditQueue }
     var overallProgress: Double {
         let terminal = job.allItems.filter { $0.phase.isSuccessful || $0.phase == .failed }.count
         let active = job.items.first { $0.id == activeItemID }
@@ -278,7 +280,13 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         Task { await persist() }
     }
 
+    func requestStart(retryFailed: Bool = false) {
+        guard canBeginProcessing() else { return }
+        onStart(retryFailed)
+    }
+
     func start(settings: BatchCaptionQueueSettings? = nil, retryFailed: Bool = false) {
+        guard canBeginProcessing() else { return }
         guard task == nil, !isStopping, !isImporting, pendingDuplicateAddition == nil, let runner else { return }
         guard hasItems else { message = BatchCaptionQueueStrings.noItems; return }
         guard retryFailed ? job.failedCount > 0 : remainingCount > 0 else { return }
