@@ -1,3 +1,4 @@
+import AVFoundation
 import CoreMedia
 import Foundation
 import SwiftUI
@@ -85,7 +86,8 @@ struct CollectionCutExportCoordinatorTests {
         try await store.save(job)
         let queue = BatchCaptionQueueCoordinator(store: store, usesContinuationLease: false)
         await queue.restoreIfNeeded()
-        let export = CollectionCutExportCoordinator(usesContinuationLease: false)
+        let export = CollectionCutExportCoordinator(usesContinuationLease: false,
+            recoveryRootURL: directory.appendingPathComponent("receipts"))
         export.pendingScope = .individual
         var preparing = false
         let destination = directory.appendingPathComponent("output")
@@ -104,5 +106,174 @@ struct CollectionCutExportCoordinatorTests {
         let content = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: journal)) as? [String: Any])
         #expect(content["state"] as? String == "cancelled")
         #expect((content["outputs"] as? [Any])?.isEmpty == true)
+    }
+
+    @Test func interruptedMOVRecoversOnlyMissingSubtitleUsingReservedName() async throws {
+        var fixture = try recoveryFixture()
+        let recovered = try #require(try await CollectionCutExportCoordinator.recover(
+            priorRuns: [fixture.journal], jobID: fixture.journal.jobID, scope: .individual,
+            directory: fixture.directory, childIDs: fixture.output.childIDs, inputFingerprint: "input-v1", srt: "caption"))
+        #expect(recovered.needsSubtitle)
+        #expect(recovered.output.filename == "video_cut_01.mov")
+        fixture.journal.outputs = [recovered.output]
+        try await CollectionCutExportCoordinator.finishSubtitle(outputIndex: 0, journal: &fixture.journal,
+            directory: fixture.directory, text: "caption")
+        #expect(fixture.journal.outputs[0].subtitleFilename == "video_cut_01.srt")
+        let complete = try #require(try await CollectionCutExportCoordinator.recover(
+            priorRuns: [fixture.journal], jobID: fixture.journal.jobID, scope: .individual,
+            directory: fixture.directory, childIDs: fixture.output.childIDs, inputFingerprint: "input-v1", srt: "caption"))
+        #expect(!complete.needsSubtitle)
+        #expect(try Data(contentsOf: fixture.directory.appendingPathComponent("video_cut_01.mov")) == Data("completed movie".utf8))
+    }
+
+    @Test func recoveryRejectsChangedInputScopeDestinationAndCompletedRuns() async throws {
+        let f = try recoveryFixture()
+        for (input, scope, destination) in [
+            ("edited-input", CollectionCutExportCoordinator.Scope.individual, f.directory),
+            ("input-v1", .combined, f.directory),
+            ("input-v1", .individual, f.directory.appendingPathComponent("different"))
+        ] {
+            #expect(try await CollectionCutExportCoordinator.recover(priorRuns: [f.journal],
+                jobID: f.journal.jobID, scope: scope, directory: destination,
+                childIDs: f.output.childIDs, inputFingerprint: input, srt: "caption") == nil)
+        }
+        var completed = f.journal
+        completed.state = "completed"
+        #expect(try await CollectionCutExportCoordinator.recover(priorRuns: [completed],
+            jobID: completed.jobID, scope: .individual, directory: f.directory,
+            childIDs: f.output.childIDs, inputFingerprint: "input-v1", srt: "caption") == nil)
+        #expect(try await CollectionCutExportCoordinator.recover(priorRuns: [f.journal],
+            jobID: f.journal.jobID, scope: .individual, directory: f.directory,
+            childIDs: f.output.childIDs, inputFingerprint: nil, srt: "caption") == nil)
+    }
+
+    @Test func recoveryRejectsDamagedMovieForeignSubtitleAndPathEscape() async throws {
+        let f = try recoveryFixture()
+        let subtitle = f.directory.appendingPathComponent("video_cut_01.srt")
+        try Data("foreign subtitle".utf8).write(to: subtitle)
+        #expect(try await CollectionCutExportCoordinator.recover(priorRuns: [f.journal],
+            jobID: f.journal.jobID, scope: .individual, directory: f.directory,
+            childIDs: f.output.childIDs, inputFingerprint: "input-v1", srt: "caption") == nil)
+        #expect(try Data(contentsOf: subtitle) == Data("foreign subtitle".utf8))
+        let movie = f.directory.appendingPathComponent("video_cut_01.mov")
+        try Data("damaged".utf8).write(to: movie)
+        #expect(try await CollectionCutExportCoordinator.recover(priorRuns: [f.journal],
+            jobID: f.journal.jobID, scope: .individual, directory: f.directory,
+            childIDs: f.output.childIDs, inputFingerprint: "input-v1", srt: "caption") == nil)
+        var escaped = f.journal
+        escaped.outputs = [.init(childIDs: f.output.childIDs, filename: "../video_cut_01.mov",
+            proof: f.output.proof, reencoded: false, inputFingerprint: "input-v1")]
+        #expect(try await CollectionCutExportCoordinator.recover(priorRuns: [escaped],
+            jobID: escaped.jobID, scope: .individual, directory: f.directory,
+            childIDs: f.output.childIDs, inputFingerprint: "input-v1", srt: "caption") == nil)
+    }
+
+    @Test func recoveryAdoptsIdenticalSubtitleAfterReceiptWriteInterruption() async throws {
+        let f = try recoveryFixture()
+        try Data("caption".utf8).write(to: f.directory.appendingPathComponent("video_cut_01.srt"))
+        let recovered = try #require(try await CollectionCutExportCoordinator.recover(priorRuns: [f.journal],
+            jobID: f.journal.jobID, scope: .individual, directory: f.directory,
+            childIDs: f.output.childIDs, inputFingerprint: "input-v1", srt: "caption"))
+        #expect(!recovered.needsSubtitle && recovered.output.subtitleProof != nil)
+    }
+
+    @Test func completedRecoveryConsumesAncestorsAndExternalJournalDoesNotAdmitRecovery() async throws {
+        let f = try recoveryFixture()
+        let receipts = f.directory.appendingPathComponent("receipts")
+        try FileManager.default.createDirectory(at: receipts, withIntermediateDirectories: true)
+        let encoder = JSONEncoder()
+        var resumed = CollectionCutExportCoordinator.Journal(id: UUID(), jobID: f.journal.jobID,
+            scope: .individual, state: "completed")
+        resumed.resumedRunIDs = [f.journal.id]
+        for run in [f.journal, resumed] {
+            try encoder.encode(run).write(to: receipts.appendingPathComponent("\(run.id.uuidString).json"))
+        }
+        #expect(try await CollectionCutExportCoordinator.loadRecoverableRuns(at: receipts, excluding: UUID()).isEmpty)
+        let emptyReceipts = f.directory.appendingPathComponent("emptyReceipts")
+        try encoder.encode(f.journal).write(to: f.directory.appendingPathComponent("collection-cut-\(f.journal.id.uuidString).json"))
+        #expect(try await CollectionCutExportCoordinator.loadRecoverableRuns(at: emptyReceipts, excluding: UUID()).isEmpty)
+    }
+
+    @Test func recoveryFingerprintChangesWithMediaBytesCanvasCutsAndExactCueTime() async throws {
+        let f = try recoveryFixture()
+        let source = f.directory.appendingPathComponent("source.mp4")
+        try Data("source v1".utf8).write(to: source)
+        let clip = makeNLESaveClip(id: "source", order: 0, sourcePath: source.path,
+            startFrame: 0, endFrame: 30, sourceStartFrame: 0, sourceEndFrame: 30, sourceMediaFrameCount: 60)
+        func child(clips: [AISSProjectMappedClip]) -> CollectionCutExportCoordinator.PreparedChild {
+            .init(id: f.output.childIDs[0], name: "video", clips: clips, assets: [AVURLAsset(url: source)],
+                cues: [], fps: 30, outputFPS: 30, sourceSize: CGSize(width: 320, height: 180), accessURLs: [])
+        }
+        func fingerprint(_ clips: [AISSProjectMappedClip], size: CGSize = CGSize(width: 320, height: 180),
+                         cues: [SmartCutSubtitleCue] = []) async throws -> String? {
+            var proofs: [String: BatchCaptionQueueFileProof] = [:]
+            return try await CollectionCutExportCoordinator.inputFingerprint(children: [child(clips: clips)],
+                renderSize: size, cues: cues, mediaProofs: &proofs)
+        }
+        let original = try #require(try await fingerprint([clip]))
+        #expect(try await fingerprint([clip]) == original)
+        #expect(try await fingerprint([clip], size: CGSize(width: 640, height: 360)) != original)
+        let edited = makeNLESaveClip(id: "source", order: 0, sourcePath: source.path,
+            startFrame: 0, endFrame: 30, sourceStartFrame: 1, sourceEndFrame: 31, sourceMediaFrameCount: 60)
+        #expect(try await fingerprint([edited]) != original)
+        let cueA = [SmartCutSubtitleCue(start: .zero, end: CMTime(value: 10001, timescale: 10000), text: "A")]
+        let cueB = [SmartCutSubtitleCue(start: .zero, end: CMTime(value: 10002, timescale: 10000), text: "A")]
+        #expect(CollectionCutExportCoordinator.srt(cueA) == CollectionCutExportCoordinator.srt(cueB))
+        let firstCueFingerprint = try await fingerprint([clip], cues: cueA)
+        let secondCueFingerprint = try await fingerprint([clip], cues: cueB)
+        #expect(firstCueFingerprint != secondCueFingerprint)
+        try Data("source v2".utf8).write(to: source)
+        #expect(try await fingerprint([clip]) != original)
+    }
+
+    private func recoveryFixture() throws -> (directory: URL, journal: CollectionCutExportCoordinator.Journal,
+                                              output: CollectionCutExportCoordinator.Output) {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("CutRecovery-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let movie = directory.appendingPathComponent("video_cut_01.mov")
+        try Data("completed movie".utf8).write(to: movie)
+        let output = CollectionCutExportCoordinator.Output(childIDs: [UUID()], filename: movie.lastPathComponent,
+            proof: try BatchCaptionQueueStore.proof(at: movie), reencoded: false, inputFingerprint: "input-v1")
+        var journal = CollectionCutExportCoordinator.Journal(id: UUID(), jobID: UUID(), scope: .individual, state: "failed")
+        journal.outputs = [output]
+        journal.destination = directory.resolvingSymlinksInPath().standardizedFileURL.path
+        return (directory, journal, output)
+    }
+
+    @Test func bothOutputsCannotAliasOneRecoveredMovieAndSymlinksAreRejected() async throws {
+        let f = try recoveryFixture()
+        var both = CollectionCutExportCoordinator.Journal(id: f.journal.id,
+            jobID: f.journal.jobID, scope: .both, state: "failed")
+        both.destination = f.journal.destination
+        both.outputs = f.journal.outputs
+        #expect(try await CollectionCutExportCoordinator.recover(priorRuns: [both], jobID: both.jobID,
+            scope: .both, directory: f.directory, childIDs: f.output.childIDs, inputFingerprint: "input-v1",
+            srt: "caption", excludingFilenames: [f.output.filename]) == nil)
+        let movie = f.directory.appendingPathComponent(f.output.filename)
+        let target = f.directory.appendingPathComponent("elsewhere.mov")
+        try FileManager.default.moveItem(at: movie, to: target)
+        try FileManager.default.createSymbolicLink(at: movie, withDestinationURL: target)
+        #expect(try await CollectionCutExportCoordinator.recover(priorRuns: [f.journal], jobID: f.journal.jobID,
+            scope: .individual, directory: f.directory, childIDs: f.output.childIDs,
+            inputFingerprint: "input-v1", srt: "caption") == nil)
+    }
+
+    @Test func freshSuccessfulOutputSupersedesOldFailureWithoutReusingItAgain() async throws {
+        let f = try recoveryFixture()
+        let receipts = f.directory.appendingPathComponent("receipts")
+        try FileManager.default.createDirectory(at: receipts, withIntermediateDirectories: true)
+        var completed = CollectionCutExportCoordinator.Journal(id: UUID(), jobID: f.journal.jobID,
+            scope: .individual, state: "completed")
+        completed.destination = f.journal.destination
+        completed.outputs = f.journal.outputs
+        let encoder = JSONEncoder()
+        for run in [f.journal, completed] {
+            try encoder.encode(run).write(to: receipts.appendingPathComponent("\(run.id.uuidString).json"))
+        }
+        #expect(try await CollectionCutExportCoordinator.loadRecoverableRuns(at: receipts, excluding: UUID()).isEmpty)
+        completed.outputs[0].inputFingerprint = "different-input"
+        try encoder.encode(completed).write(to: receipts.appendingPathComponent("\(completed.id.uuidString).json"))
+        let remaining = try await CollectionCutExportCoordinator.loadRecoverableRuns(at: receipts, excluding: UUID())
+        #expect(remaining.map(\.id) == [f.journal.id])
     }
 }

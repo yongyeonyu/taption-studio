@@ -1469,6 +1469,16 @@ requires the same owner. Each extraction remains its own reviewed change.
   Queue foreground-open admission locks editing/mutation for that run. Expiration,
   memory pressure, critical thermal state and unauthorized background GPU work
   cancel safely; created results and journal records are retained.
+  The same coordinator owns private `CollectionCutExportReceipts/<jobID>` records.
+  Only explicit Start with the same destination/scope may recover unfinished runs;
+  external JSON alone is not an authority. Byte proofs, exact clip/caption times,
+  canvas, source bytes and candidate policy identify reusable outputs. Missing SRT
+  can finish beside a verified MOV without reencoding; conflicting files are never
+  overwritten. Completed recovery consumes ancestor receipts, and one MOV cannot
+  fill two output groups. Non-file runtime assets have no reusable fingerprint.
+  Hashing runs off the main actor with bounded reads and cancellation propagation;
+  its cache lasts only one output group. Physical termination/permission and large
+  source hashing cost remain separate gates.
   Compatible sources use SmartCut with soft captions and a cut SRT sidecar.
   Mixed FPS/container formats use explicit reencoding and the same timed SRT;
   the UI identifies that policy. Physical output/termination recovery gates are

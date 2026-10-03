@@ -1,11 +1,12 @@
 import AVFoundation
 import Combine
+import CryptoKit
 import Foundation
 import UIKit
 
 @MainActor
 final class CollectionCutExportCoordinator: ObservableObject {
-    enum Scope: String, Codable { case individual, combined, both }
+    nonisolated enum Scope: String, Codable, Hashable, Sendable { case individual, combined, both }
     struct PreparedChild {
         let id: UUID
         let name: String
@@ -17,31 +18,43 @@ final class CollectionCutExportCoordinator: ObservableObject {
         let sourceSize: CGSize
         let accessURLs: [URL]
     }
-    private struct Output: Codable {
+    nonisolated struct Output: Codable, Sendable {
         let childIDs: [UUID]
         let filename: String
         let proof: BatchCaptionQueueFileProof
         let reencoded: Bool
         var subtitleFilename: String?
         var subtitleProof: BatchCaptionQueueFileProof?
+        var inputFingerprint: String?
     }
-    private struct Journal: Codable {
+    nonisolated struct Journal: Codable, Sendable {
         let id: UUID
         let jobID: UUID
         let scope: Scope
         var state: String
         var outputs: [Output] = []
         var error: String?
+        var destination: String?
+        var resumedRunIDs: [UUID] = []
+    }
+    nonisolated struct Recovery: Sendable {
+        let runID: UUID
+        let ancestors: [UUID]
+        let output: Output
+        let needsSubtitle: Bool
     }
     @Published private(set) var isRunning = false
     @Published private(set) var progress: Double = 0
     private var task: Task<Void, Never>?
     private var observers = Set<AnyCancellable>()
     private let usesContinuationLease: Bool
+    private let recoveryRootURL: URL
     var pendingScope: Scope?
 
-    init(usesContinuationLease: Bool = true) {
+    init(usesContinuationLease: Bool = true, recoveryRootURL: URL? = nil) {
         self.usesContinuationLease = usesContinuationLease
+        self.recoveryRootURL = recoveryRootURL ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("CollectionCutExportReceipts", isDirectory: true)
         for name in [Notification.Name.taptionContinuedAnalysisExpired,
                      UIApplication.didReceiveMemoryWarningNotification] {
             NotificationCenter.default.publisher(for: name).sink { [weak self] _ in
@@ -81,7 +94,10 @@ final class CollectionCutExportCoordinator: ObservableObject {
         task = Task { @MainActor [weak self] in
             guard let self else { return }
             var journal = Journal(id: id, jobID: job.id, scope: scope, state: "running")
+            journal.destination = directory.resolvingSymlinksInPath().standardizedFileURL.path
             let journalURL = directory.appendingPathComponent("collection-cut-\(id.uuidString).json")
+            let receiptDirectory = self.recoveryRootURL.appendingPathComponent(job.id.uuidString, isDirectory: true)
+            let receiptURL = receiptDirectory.appendingPathComponent("\(id.uuidString).json")
             var accessed: [URL] = []
             if directory.startAccessingSecurityScopedResource() { accessed.append(directory) }
             defer {
@@ -96,7 +112,8 @@ final class CollectionCutExportCoordinator: ObservableObject {
             }
             do {
                 try await protectEditor()
-                try await Self.write(journal, at: journalURL)
+                try await Self.persist(journal, external: journalURL, receipt: receiptURL)
+                let priorRuns = try await Self.loadRecoverableRuns(at: receiptDirectory, excluding: id)
                 var children: [PreparedChild] = []
                 for item in items {
                     try Task.checkCancellation()
@@ -107,6 +124,7 @@ final class CollectionCutExportCoordinator: ObservableObject {
                 }
                 let groups = try Self.outputGroups(scope: scope, itemIDs: children.map(\.id))
                 let batches = try groups.map { ids in try ids.map { try Self.child($0, in: children) } }
+                var recoveredFilenames = Set<String>()
                 for (index, batch) in batches.enumerated() {
                     try Task.checkCancellation()
                     let plan = try CollectionCutTimelinePlanner.plan(children: batch.map {
@@ -133,6 +151,30 @@ final class CollectionCutExportCoordinator: ObservableObject {
                         cues += Self.offsetCues(child.cues, duration: CMTimeSubtract(end, offset), offset: offset)
                     }
                     cues = SmartCutSubtitleTrack.normalizedCues(cues, duration: plan.duration)
+                    // Recheck source bytes for each output group; cache only repeated clips inside this group.
+                    var mediaProofs: [String: BatchCaptionQueueFileProof] = [:]
+                    let fingerprint = try await Self.inputFingerprint(children: batch,
+                        renderSize: canvas.canvasSize(sourceSize: first.sourceSize), cues: cues, mediaProofs: &mediaProofs)
+                    let recovered = try await Self.recover(priorRuns: priorRuns, jobID: job.id, scope: scope,
+                        directory: directory, childIDs: batch.map(\.id), inputFingerprint: fingerprint,
+                        srt: Self.srt(cues), excludingFilenames: recoveredFilenames)
+                    if let recovered {
+                        recoveredFilenames.insert(recovered.output.filename)
+                        journal.outputs.append(recovered.output)
+                        if !journal.resumedRunIDs.contains(recovered.runID) { journal.resumedRunIDs.append(recovered.runID) }
+                        for ancestor in recovered.ancestors where !journal.resumedRunIDs.contains(ancestor) {
+                            journal.resumedRunIDs.append(ancestor)
+                        }
+                        try await Self.persist(journal, external: journalURL, receipt: receiptURL)
+                        if recovered.needsSubtitle {
+                            try Task.checkCancellation()
+                            try await Self.finishSubtitle(outputIndex: journal.outputs.count - 1,
+                                journal: &journal, directory: directory, text: Self.srt(cues))
+                            try await Self.persist(journal, external: journalURL, receipt: receiptURL)
+                        }
+                        self.progress = Double(index + 1) / Double(batches.count)
+                        continue
+                    }
                     var strategy = CollectionCutVideoExporter.Strategy.smartCut
                     if batch.contains(where: { FrameTimeQuantizer.rate(for: $0.outputFPS) != FrameTimeQuantizer.rate(for: first.outputFPS) }) {
                         strategy = .reencode
@@ -153,18 +195,12 @@ final class CollectionCutExportCoordinator: ObservableObject {
                         try BatchCaptionQueueStore.proof(at: result.outputURL)
                     }.value
                     journal.outputs.append(.init(childIDs: batch.map(\.id), filename: result.outputURL.lastPathComponent,
-                        proof: proof, reencoded: strategy == .reencode))
-                    try await Self.write(journal, at: journalURL)
+                        proof: proof, reencoded: strategy == .reencode, inputFingerprint: fingerprint))
+                    try await Self.persist(journal, external: journalURL, receipt: receiptURL)
                     try Task.checkCancellation()
-                    let srtURL = result.outputURL.deletingPathExtension().appendingPathExtension("srt")
-                    let srt = Self.srt(cues)
-                    let srtProof = try await Task.detached(priority: .utility) {
-                        try Data(srt.utf8).write(to: srtURL, options: .withoutOverwriting)
-                        return try BatchCaptionQueueStore.proof(at: srtURL)
-                    }.value
-                    journal.outputs[journal.outputs.count - 1].subtitleFilename = srtURL.lastPathComponent
-                    journal.outputs[journal.outputs.count - 1].subtitleProof = srtProof
-                    try await Self.write(journal, at: journalURL)
+                    try await Self.finishSubtitle(outputIndex: journal.outputs.count - 1,
+                        journal: &journal, directory: directory, text: Self.srt(cues))
+                    try await Self.persist(journal, external: journalURL, receipt: receiptURL)
                 }
                 try Task.checkCancellation()
                 journal.state = "completed"
@@ -175,9 +211,178 @@ final class CollectionCutExportCoordinator: ObservableObject {
                 journal.error = String(describing: error)
                 queue.message = error is CancellationError ? BatchCaptionQueueStrings.stopped : error.localizedDescription
             }
-            do { try await Self.write(journal, at: journalURL) }
+            do { try await Self.persist(journal, external: journalURL, receipt: receiptURL) }
             catch { queue.message = error.localizedDescription }
         }
+    }
+
+    static func loadRecoverableRuns(at directory: URL, excluding id: UUID) async throws -> [Journal] {
+        try await utility {
+            guard FileManager.default.fileExists(atPath: directory.path) else { return [] }
+            var runs: [Journal] = []
+            for url in try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) {
+                try Task.checkCancellation()
+                guard url.pathExtension == "json", UUID(uuidString: url.deletingPathExtension().lastPathComponent) != id,
+                      !((try? url.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) ?? true),
+                      let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+                      size <= 2_000_000, let data = try? Data(contentsOf: url),
+                      let run = try? JSONDecoder().decode(Journal.self, from: data),
+                      UUID(uuidString: url.deletingPathExtension().lastPathComponent) == run.id else { continue }
+                runs.append(run)
+            }
+            let consumed = Set(runs.filter { $0.state == "completed" }.flatMap(\.resumedRunIDs))
+            let completedKeys = Set(runs.filter { $0.state == "completed" }.flatMap { run in
+                run.outputs.compactMap { recoveryKey(run: run, output: $0) }
+            })
+            return runs.filter { ["running", "failed", "cancelled"].contains($0.state) && !consumed.contains($0.id) }
+                .map { run in
+                    var pending = run
+                    pending.outputs = run.outputs.filter { output in
+                        guard let key = recoveryKey(run: run, output: output) else { return false }
+                        return !completedKeys.contains(key)
+                    }
+                    return pending
+                }.filter { !$0.outputs.isEmpty }
+        }
+    }
+    private nonisolated struct RecoveryKey: Hashable {
+        let jobID: UUID
+        let scope: Scope
+        let destination: String
+        let childIDs: [UUID]
+        let fingerprint: String
+    }
+    private nonisolated static func recoveryKey(run: Journal, output: Output) -> RecoveryKey? {
+        guard let destination = run.destination, let fingerprint = output.inputFingerprint else { return nil }
+        return .init(jobID: run.jobID, scope: run.scope, destination: destination,
+            childIDs: output.childIDs, fingerprint: fingerprint)
+    }
+
+    static func recover(priorRuns: [Journal], jobID: UUID, scope: Scope, directory: URL,
+                        childIDs: [UUID], inputFingerprint: String?, srt: String,
+                        excludingFilenames: Set<String> = []) async throws -> Recovery? {
+        guard let inputFingerprint else { return nil }
+        return try await utility {
+            let destination = directory.resolvingSymlinksInPath().standardizedFileURL.path
+            let expectedSRT = dataProof(Data(srt.utf8))
+            for run in priorRuns where run.jobID == jobID && run.scope == scope && run.destination == destination
+                && ["running", "failed", "cancelled"].contains(run.state) {
+                for output in run.outputs where output.childIDs == childIDs && output.inputFingerprint == inputFingerprint
+                    && !excludingFilenames.contains(output.filename) {
+                    try Task.checkCancellation()
+                    guard let movie = safeLeaf(output.filename, in: directory), movie.pathExtension.lowercased() == "mov",
+                          (try? cancellableProof(at: movie)) == output.proof else { continue }
+                    let subtitle = movie.deletingPathExtension().appendingPathExtension("srt")
+                    guard output.subtitleFilename == nil || output.subtitleFilename == subtitle.lastPathComponent,
+                          !((try? subtitle.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) ?? false) else { continue }
+                    if FileManager.default.fileExists(atPath: subtitle.path) {
+                        guard let actual = try? cancellableProof(at: subtitle), actual == expectedSRT,
+                              output.subtitleProof == nil || output.subtitleProof == actual else { continue }
+                        var proven = output
+                        proven.subtitleFilename = subtitle.lastPathComponent
+                        proven.subtitleProof = actual
+                        return Recovery(runID: run.id, ancestors: run.resumedRunIDs, output: proven, needsSubtitle: false)
+                    }
+                    return Recovery(runID: run.id, ancestors: run.resumedRunIDs, output: output, needsSubtitle: true)
+                }
+            }
+            return nil
+        }
+    }
+
+    private nonisolated struct FingerprintChild: Codable, Sendable {
+        let id: UUID
+        let name: String
+        let clips: [AISSProjectMappedClip]
+        let fps: Double
+        let outputFPS: Double
+        let media: [BatchCaptionQueueFileProof]
+    }
+    private nonisolated struct FingerprintCue: Codable, Sendable {
+        let start: Int64
+        let startScale: Int32
+        let end: Int64
+        let endScale: Int32
+        let text: String
+    }
+    private nonisolated struct FingerprintInput: Codable, Sendable {
+        let policy: String
+        let children: [FingerprintChild]
+        let width: Double
+        let height: Double
+        let captions: [FingerprintCue]
+    }
+    static func inputFingerprint(children: [PreparedChild], renderSize: CGSize, cues: [SmartCutSubtitleCue],
+                                 mediaProofs: inout [String: BatchCaptionQueueFileProof]) async throws -> String? {
+        var inputs: [FingerprintChild] = []
+        for child in children {
+            var proofs: [BatchCaptionQueueFileProof] = []
+            for asset in child.assets {
+                guard let asset = asset as? AVURLAsset, asset.url.isFileURL else { return nil }
+                let key = asset.url.resolvingSymlinksInPath().standardizedFileURL.path
+                let proof: BatchCaptionQueueFileProof
+                if let cached = mediaProofs[key] { proof = cached }
+                else {
+                    proof = try await utility { try cancellableProof(at: asset.url) }
+                    mediaProofs[key] = proof
+                }
+                proofs.append(proof)
+            }
+            inputs.append(.init(id: child.id, name: child.name, clips: child.clips,
+                fps: child.fps, outputFPS: child.outputFPS, media: proofs))
+        }
+        let input = FingerprintInput(policy: "cut-recovery-v1:\(AppVersion.current):\(AppVersion.initialBuildNumber)",
+            children: inputs, width: renderSize.width, height: renderSize.height, captions: cues.map {
+                .init(start: $0.start.value, startScale: $0.start.timescale,
+                    end: $0.end.value, endScale: $0.end.timescale, text: $0.text)
+            })
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        return dataProof(try encoder.encode(input)).sha256
+    }
+    static func finishSubtitle(outputIndex: Int, journal: inout Journal, directory: URL, text: String) async throws {
+        guard journal.outputs.indices.contains(outputIndex),
+              let movie = safeLeaf(journal.outputs[outputIndex].filename, in: directory) else {
+            throw BatchCaptionQueueError.invalidSnapshot
+        }
+        let url = movie.deletingPathExtension().appendingPathExtension("srt")
+        let proof = try await utility {
+            try Data(text.utf8).write(to: url, options: .withoutOverwriting)
+            return try cancellableProof(at: url)
+        }
+        journal.outputs[outputIndex].subtitleFilename = url.lastPathComponent
+        journal.outputs[outputIndex].subtitleProof = proof
+    }
+    private nonisolated static func safeLeaf(_ name: String, in directory: URL) -> URL? {
+        guard !name.isEmpty, name != ".", name != "..", !name.contains("/"), !name.contains("\\") else { return nil }
+        let url = directory.appendingPathComponent(name)
+        guard !((try? url.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) ?? false) else { return nil }
+        return url
+    }
+    private nonisolated static func dataProof(_ data: Data) -> BatchCaptionQueueFileProof {
+        .init(byteCount: Int64(data.count), sha256: SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined())
+    }
+    private nonisolated static func cancellableProof(at url: URL) throws -> BatchCaptionQueueFileProof {
+        let file = try FileHandle(forReadingFrom: url)
+        defer { try? file.close() }
+        var hash = SHA256()
+        var bytes: Int64 = 0
+        while true {
+            try Task.checkCancellation()
+            guard let data = try file.read(upToCount: 65_536), !data.isEmpty else { break }
+            hash.update(data: data)
+            bytes += Int64(data.count)
+        }
+        return .init(byteCount: bytes, sha256: hash.finalize().map { String(format: "%02x", $0) }.joined())
+    }
+    private nonisolated static func utility<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
+        let task = Task.detached(priority: .utility, operation: work)
+        return try await withTaskCancellationHandler(operation: { try await task.value }, onCancel: { task.cancel() })
+    }
+    private static func persist(_ journal: Journal, external: URL, receipt: URL) async throws {
+        // App-owned receipt is authoritative; external JSON alone cannot admit recovery.
+        try await write(journal, at: receipt)
+        try await write(journal, at: external)
     }
 
     private static func child(_ id: UUID, in children: [PreparedChild]) throws -> PreparedChild {
