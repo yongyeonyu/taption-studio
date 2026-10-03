@@ -52,6 +52,27 @@ item when its outcome is complete. Git retains completed history.
   not Korean public-release truth. The localization report must show zero
   missing authored English and Korean shipping entries before release closeout.
 
+## Osmo collection workflow
+
+### COL003F295 — Persist and edit a 21-video collection
+
+- Save a parent collection manifest and one native child project per video.
+  Reopening the parent restores queue order, active child, captions, cuts, VAD,
+  speaker/translation settings and each child's saved edit state.
+- Save the active child before switching cards. Restart selected children with
+  existing cuts preserved and recognize only surviving media using the current
+  main Auto Caption snapshot. Preserve other children and completed outputs.
+- Link each LRF proxy to its original camera MP4 and verify duration, FPS and
+  frame correspondence. Support individual or combined cut outputs using the
+  existing collision-safe naming rule; prioritize A/V sync, quality, then speed.
+- Support the final-video return from LumaFusion/Final Cut and define/test the
+  actual project-exchange formats independently. Do not infer full project
+  compatibility from selecting a file.
+- Define collection persistence/runtime owners and bounded adapters before
+  implementation. Reuse current child projects and preserve original media.
+- The 21 original MP4s, corresponding LRFs and 21st input location are still
+  unprovided. Existing 20-proxy evidence cannot close this acceptance gate.
+
 ## Physical verification
 
 ### PV-001 — Representative frame-exact editing pass

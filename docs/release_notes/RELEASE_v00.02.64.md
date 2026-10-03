@@ -4,7 +4,7 @@
 - Document version: `00.02.64-ios`
 - App build number: `268`
 - Delivery request: `REV003R302`; main commit/push, TestFlight upload and Internal readback, iPad development install are approved. Help and iPhone remain deferred.
-- Candidate source: the clean main commit admitted in `ios/Reports/REV003R302/candidate-source.json`. Build, App Store and installed provenance are separate gates; subsequent documentation commits do not become installed app source.
+- Candidate source: `a75dd9c4305be91ac7e4ad3e7729ec8d6df69496`, clean main admission in `ios/Reports/REV003R302/candidate-source.json`. Build, App Store and installed provenance are separate gates; subsequent documentation commits do not become installed app source.
 
 ## Changes
 
@@ -23,9 +23,14 @@
 - Package r2: exact18 executed/passed,0 failed/skipped/missing. Duration/FPS safety, queue public API and playback policy pass. The r1 stale public observer expectation failure is preserved separately.
 - App focused r2: exact50 executed/passed,0 failed/skipped/missing; Coordinator32, layout7, SmartCut6, Special3 and import boundary2. Requested selectors and source-freeze hashes match; zero-execution gate PASS. The r1 defining-module import compile failure executed0 tests and is preserved.
 - Release checkpoint: exact `TaptionTests/versionMatchesCurrentReleaseCheckpoint()`1/1 PASS,0 failed/skipped/missing; candidate hashes match and zero-execution gate PASS. Total current focused evidence69/69 passes.
-- Clean candidate commit/push, archive/export/upload, processing VALID, Internal group/tester UI visibility and iPad install/version/full SHA are pending their own execution/readback records under `ios/Reports/REV003R302/`.
+- Clean candidate source commit/push PASS. Actual main protected=false and checks/Actions0; Ruleset lookup403 remains an unmet inspection permission and was not bypassed.
+- Archive/export/signature and IPA embedded clean source SHA PASS; upload exit0. ASC build268 is VALID, Internal membership/one tester and actual group/tester/build-detail UI readback PASS. Authored English/Korean beta notes are saved. Manual internal relationship POST422 is preserved; actual GET/UI membership already includes268.
+- iPad development Debug build/sign/install/launch PASS. Registry and actual version/detail SHA agree with268 and `a75dd9c4305be91ac7e4ad3e7729ec8d6df69496`; CoreEngine01.25.00 readback agrees. Reused command host exact1/1 PASS, zero failed/skipped, exit0/min1 gate PASS. This host count is separate from69 source/package/checkpoint tests.
+- Basic file/project/output menus were captured on the actual landscape empty editor. Common leading/menu clearance and command rows agree; queued source menus, rotation/keyboard and new queue-card combinations remain OPEN.
+- Original queue before/after152,733bytes/SHA59fbaa2405137556efbeeedd7e104ac30e0744a7c34aa8b2b00e0e00f34e295e agree:stopped/visible0/archived20. No fresh queue processing or listening/performance pass is claimed.
+- Evidence:`ios/Reports/REV003R302/summary.md` and `handoff/00.02.64-268-20261003T050452Z/summary.md`. Later documentation commits do not replace candidate app SHA.
 - Prior unchanged encoder evidence is scoped to the recorded266 source in `ios/Reports/LLC003S297/`:76 synthetic outputs plus actual0085 LRF and generated30min Photos roundtrip. New timeline-request guards have focused tests; representative camera MP4, external saved bytes and listening remain OPEN.
 - Whole-GOP video is copied; arbitrary-cut boundary video remains lossy re-encoding and audio is decoded PCM rather than source AAC packet copy. This release does not claim byte-lossless original containers or every DJI side track.
 - Prior physical silence trim/Undo evidence is scoped to267 and `ed21e533fce5aa9f6894122010eff17d935b9b2a`, retained in `ios/Reports/CLP003S298/`. Queue/source/native results are preserved.
-- OPEN: new portrait/Special/menu physical combinations, large OS fonts and short viewport, actual21-child collection and proxy/original linking, camera MP4/AUDI_A6/20min Photos inputs, external Files/Photos bytes/original hashes, touch/listening,120Hz/240Hz, memory/thermal/background expiration and remaining editor gates. A simulator or command-host PASS does not close them.
+- OPEN: remaining portrait/Special/menu physical combinations, large OS fonts and short viewport, actual21-child collection and proxy/original linking, camera MP4/AUDI_A6/20min Photos inputs, external Files/Photos bytes/original hashes, touch/listening,120Hz/240Hz, memory/thermal/background expiration and remaining editor gates. A simulator or command-host PASS does not close them.
 - TestFlight client install/launch/behavior is separate from ASC availability and a development install. Help/iPhone stay deferred.

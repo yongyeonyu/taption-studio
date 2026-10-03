@@ -3,7 +3,7 @@
 ## 현재 상태와 판정 원칙
 
 - 진행 요청: `REV003R302` — 리뷰·필요한 모듈 정리·main 커밋/푸시·TestFlight·iPad 설치. 최신 승인이 이전 배포 보류를 해제했다. 도움말·iPhone 및 원본/손/청취의 미입증 항목은 별도 OPEN이다.
-- 이번 수정 전 설치본은 00.02.63 (267), 실제 소스 `ed21e533fce5aa9f6894122010eff17d935b9b2a`다. 새 소스의 배포·실기기 상태는 아래 REV 기록에서 갱신한다.
+- 현재 앱은 **00.02.64 (268)**. 빌드/IPA/실제 iPad 소스는 `a75dd9c4305be91ac7e4ad3e7729ec8d6df69496`다. TestFlight VALID/Internal 노출과 iPad 개발자 설치·실행/전체 SHA를 각각 확인했다. 이후 문서 커밋을 앱 소스로 귀속하지 않는다.
 - 컴파일·이름별 검사·실제 앱 관측·출력/원본 바이트·ASC 처리/그룹·기기 출처를 구분한다. 명령 호스트 PASS 또는 이전 소스의 화면으로 새 후보 동작을 통과 처리하지 않는다.
 - 진행할 항목과 수락 기준은 `temp.md`에 남긴다. 동일 소스/입력의 유효한 PASS는 재사용한다.
 
@@ -32,7 +32,16 @@
 - 앱 focused r2: xcresult exact50 실행/50 통과/0 실패/0 스킵/0 missing, exit0. Coordinator32·layout7·SmartCut6·Special3·engine import2를 모두 확인했다. `focused-r2-verdict.json`의 source-freeze-r3 22개 해시가 일치하고 최소50 zero gate PASS다.
 - 후보 동결: 기능 검증 뒤 버전4소유자를 00.02.64 (268)로 함께 변경했다. checkpoint와 배포 게이트는 후속 실제 결과로 추가한다.
 - 버전 체크포인트: exact `TaptionTests/versionMatchesCurrentReleaseCheckpoint()` 1 실행/1 통과/0 실패/0 스킵/0 missing, exit0·min1 gate PASS. candidate-freeze 25개 해시는 일치한다. 최종 유효 검사는 패키지18 + 앱50 + checkpoint1 =69/69 PASS이며 최초 실패/미실행은 별도 보존했다.
-- 소스 동결 및 후속 검증/배포: `ios/Reports/REV003R302/`에 단계별 기록을 추가한다. 성공한 검사와 설치/ASC를 아직 완료로 미리 기록하지 않는다.
+- main source commit `a75dd9c4305be91ac7e4ad3e7729ec8d6df69496`를 기존12개 로컬 커밋과 함께 origin/main에push했다. freshly fetched upstream과 같고 clean이었다. 실제 main protected=false/checks0/Actions0, Ruleset 조회403은 권한 미충족으로 보존했다. 보호를 우회하지 않았다. 최종 증거 문서도 별도 커밋·푸시한다.
+- Archive/export exit0·서명 검증 PASS, IPA136,817,968바이트. archive와IPA의TaptionBuildProvenance.plist가 clean source 전체SHA와 일치한다. Xcode27 Swift5/Lifetimes/sandbox/regex 실제 인자를 보존했다. 성공 archive 중RuntimeKit exit0/no-output 진단은 원시로그에 남겼으며 별도 재시도나 소스 패치를 하지 않았다.
+- Upload exit0, build ID`b10a9105-a0b8-4a10-a7a7-a31d838e4413`, processing VALID. Internal GET에268 포함·테스터1명, 실제 그룹 빌드 화면268 ‘테스트 중’·그룹 테스터 화면1명·268상세 Internal1/테스터1을 확인했다. 영어/한국어 테스트 내용을 직접 작성해readback했다. 수동 관계추가API422는 보존했고 실제 그룹/API/UI 포함을 별도 판정했다. 테스터의 마지막 클라이언트 설치는257이며268 클라이언트 설치로 주장하지 않는다.
+- Canonical Debug build/sign·devicectl install/launch와 registry268/00.02.64/builtByDeveloper=true PASS. 실제 도움말 세부 버전의268/전체SHA/CoreEngine01.25.00도 일치한다. 이 버전 readback은 도움말28개 기능 검증이 아니다.
+- Physical host exact`RemoteControlUITests/testRemoteControlSession()`1 실행/1 통과/0 실패/0 스킵,exit0,min1 gate PASS. 재사용 runner와 실제268 앱을 구분했다. 명령별 launch/메뉴/스크린샷/종료와 raw xcresult를 보존했다. 이는 큐20개/성능 제품 테스트1건으로 확대하지 않는다.
+- 실제 가로·빈 편집기에서 일반 파일 열기/프로젝트/영상 출력 메뉴를 캡처했다. 첫 프로젝트 탭은 파일 메뉴 바깥 탭으로 닫기만 수행했고 명시 close→project 탭의r2가 실제 프로젝트 메뉴다. 세 메뉴 명령 행의x32pt/마지막y904pt 및 공통16pt leading/menu clearance를 대조했다. AX 외곽 stroke1pt를 논리 패딩과 구분한다. 큐 하위/회전/키보드·새 큐 카드 조합은OPEN이다.
+- 원래 큐9575DD42-1DB0-4DD6-93A0-7A5F75FDBA73의 설치/관측 전후 전체 JSON은152,733바이트·SHA59fbaa2405137556efbeeedd7e104ac30e0744a7c34aa8b2b00e0e00f34e295e로 동일하다. stopped/표시0/보관20이며 이번 후보의 재처리 결과로 사용하지 않는다.
+- Temp/test 이전 전체와해시를 보존한 뒤 현재 색인/OPEN으로 정리했다. REV 전달 항목과 proven-complete reference만 제거하고 미입증 항목은 보존했다. COL003F295의21개 모음·편집 유지·개별/합본·프록시/원본·외부 회수 확정 요구를 ACTION_ITEMS에 연결했다. 새 채팅 프롬프트는temp상단에 있다.
+- 원시/요약 근거:`ios/Reports/REV003R302/summary.md`, `distribution-verdict.json`, `physical-delivery-verdict.json`, `handoff/00.02.64-268-20261003T050452Z/summary.md`. package scratch의 이번 실행 소유 build만swift package clean으로 정리했다. 원본/완료 결과/.kiro/다른lock·캐시는 보존했다.
+- OPEN: COL003F295 구현과21개 실제 원본; 새 portrait/Special/큰OS글꼴·짧은 창의 큐 화면; 원본MP4/AUDI_A6/20분Photos·외부 바이트·청취·120Hz/240Hz·메모리/발열/만료; TestFlight 클라이언트268 설치. 도움말/iPhone 보류는 유지한다.
 
 ## 최근 작업의 근거
 

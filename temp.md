@@ -1,68 +1,15 @@
 # 남은 작업
 
-## REV003R302 · 리뷰·모듈 정리·main 배포·iPad 설치
+## 새 채팅에서 이어갈 프롬프트
 
-- 요청/승인: 개발문서와temp/test 정리, 다방면 리뷰·수정, 필요한 리팩토링 최대10개와 라이브러리/패키지화, 클린main 커밋·푸시, TestFlight 빌드업, iPad 설치 및 새 채팅 프롬프트를 실행한다. 이번 요청으로 이전 push/TestFlight 보류를 해제한다. 도움말·iPhone·실제 원본/청취의 기존 OPEN은 별도다.
-- 원인: 메뉴/세로 큐/스페셜 스타일9경로가 미커밋이고main12커밋이 아직 원격에 없다. 큐 UI의 계산/서식/스타일이 한 파일에 모여 있고 세로 배치 회귀의 자동 근거가 부족하다. 코드를 먼저 리뷰해 증명된 결함과 재사용 경계만 정리한다.
-- 해결: UI 소유자와 순수 계산 경계를 우선 검토하고 필요한 최대10개 작업만 고지해 수정한다. 독립적인 큐 생명주기/내보내기 리뷰는 Luna가 읽기 전용으로 진행한다. 기존 패키지 경계를 재사용하고 공개 프로젝트 의미/원본/완료 결과를 보존한다. 소스 동결→관련 검증→후보 버전→명시 경로 커밋·실제 보호/CI 확인 후push→archive/export/upload/VALID/Internal readback→iPad install/version/SHA를 별도로 기록한다.
-- 초기 허용 경로: 현재dirty9경로, docs/project_reference/CODEMAP.md, 필요한 UI 계산/스타일의 신규 파일과 기존TaptionCoreEngine/TaptionThemeKit 패키지의 고지한 경계, 관련focused tests, 버전4소유자·활성릴리스노트 교체, ios/Reports/REV003R302/, 설치사이클handoff/. 확정한 추가 경로/이유를 수정 전 보고한다. .kiro·원본/출력·다른lock/브랜치/사용자 파일은 보존한다.
-- 확정한 리팩토링3개/허용 경로: ① TaptionCoreEngine/Sources/TaptionCoreEngine/Presentation/BatchCaptionQueuePanelLayout.swift와 앱의 기존동명파일을 순수패키지+forwarding adapter로 연결, Core/BatchCaptionQueuePanelLayoutTests.swift를 집중 보강한다. ② 같은패키지 Presentation/BatchCaptionQueueMediaFormatting.swift와 Tests/TaptionCoreEngineTests/BatchCaptionQueueMediaFormattingTests.swift, 앱의PanelView에서 길이/FPS 서식을 재사용하고 비정상 숫자 안전성을 확보한다. ③ UI/Common/TaptionSpecialControlChrome.swift를 공용 시각 어댑터로 만들고 UI/Release/TrackpadSpecialTouchAreaView.swift·큐PanelView의 중복 셀 표현만 연결한다. 이벤트/키보드/이동 모드 소유는 변경하지 않는다. 필요한 문제 수정은 리뷰 근거를 받아 추가 고지한다.
-- 추가 고지/허용 경로: 재시도 전역 가드 누락은 ContentView·큐Coordinator/Panel·CoordinatorTests, source/timeline FPS 혼동은 SmartCutTimelineRequestBuilder·ContentViewModel+ExportVideo·SmartCutVideoExporterTests에서 수정한다. 공개 계산 심볼2개 추가의 API 계약에 따라 TaptionCoreEngineVersion/API_CONTRACT/DependencyVersions.json·public API test를01.25.00으로 갱신한다. 네이티브 프로젝트/기존 인코더 설정·오디오 엔진·SourcePackages/Package.resolved는 변경하지 않는다.
-- 검사로 발견한 추가 범위: 패키지 public API 검사13개 중12 PASS/1 FAIL은 기존observerFPS 기대60과 현재 소유자/소유자 검사30의 불일치다. 공개 기대를 현재계약30·별도display120으로 맞추고, Playback/PlaybackRefreshRatePolicy.swift와 PlaybackRefreshRatePolicyTests.swift에서 nonfinite/큰FPS 정수변환을 안전하게 처리한다. 정상값의 주기관찰과120Hz 화면clock 계약은 변경하지 않는다. 실패로그는 보존한다.
-- 검증 기준: 해당exact selector/counts·패키지/앱 빌드·문서/버전·TRACE0건, 예상 경로만stage, cleanmain과원격SHA/readback·실제CI 상태, TestFlight VALID/Internal build/tester readback, iPad 설치/실행/버전·전체SHA 확인. 미입증 실기기/음질/입력 부족 항목은 삭제하지 않는다. 새 채팅 프롬프트는 최종 실제 상태와첫OPEN을 참조한다.
-
-## QUE003S301 · 자막 대기열 패딩·작은 스페셜 버튼 스타일
-
-- 요청: 대기열 배경 사방에 여백을 넣고 아이콘/버튼을 줄여 간결하게 표현하며 스페셜 버튼 스타일을 적용한다.
-- 원인: 팝업 배경·목록·카드의 테두리가 중첩되고 목록 안쪽 여백은3pt뿐이다. 실행 버튼은44pt 전체에 배경을 그리고 행 아이콘도 큰 박스를 사용해 정보보다 조작이 강조된다.
-- 해결: 큐 UI만 스페셜 영역의 controlIsland 배경·얇은 구분선·눌림 강조로 맞춘다. 사방19pt 패널 여백과 목록8pt 여백·행의 상하 여백을 확보한다. 명령/아이콘의 표시 크기는 줄이고44pt 터치 영역·한 줄 버튼·독립 목록·카드3개 최소 높이는 보존한다.
-- 허용 경로: ios/Taption/UI/Release/Features/BatchCaptionQueue/BatchCaptionQueuePanelView.swift, docs/project_reference/FEATURE_BOUNDARIES.md의 큐 UI 설명, docs/release_notes/RELEASE_v00.02.63.md의 미설치 변경, temp.md, test.md, ios/Reports/QUE003S301/. 스페셜 제스처/전역 테마·큐 처리/저장·원본·다른 미커밋 작업은 보존한다.
-- 완료 근거: 스페셜 배경/글자색·얇은 셀 테두리/눌림 강조와36pt 명령·28pt 아이콘·12pt 버튼 글꼴을 구현했다. 행48pt/간격4pt/목록 사방8pt로3개 카드 최소 공간168pt, 펼친 최소 높이318pt를 계산했다. 직렬 Simulator build exit0/BUILD SUCCEEDED, 동결 소스5개 해시 일치·실제 Swift5/Lifetimes 인자와 문서/버전/diff 검사는 PASS다. test.md 및 ios/Reports/QUE003S301/summary.md 참조.
-- 남은 기준: 새 후보 설치와 실제 테마·회전·접힘·큰 글꼴에서 사방 여백/작은 버튼/카드3개/터치·독립 스크롤 화면 확인. 테스트 실행0(NOT_RUN), 실기기267에는 이 미커밋 UI가 없으므로 이전 화면을 새 UI PASS로 사용하지 않는다.
-
-## QUE003P300 · 세로 모드 큐테이블 한 줄 배치
-
-- 요청: 첨부 세로 iPad 화면의 좁고 긴 큐를 다듬고 헤더·실행 버튼·각 카드 정보를 한 줄에 표시하도록 크기와 위치를 조정한다.
-- 원인: 큐 배치가 전체 높이를 유지하는 가장자리 영역을 우선해 재생 컨트롤 옆의 좁은 영역을 선택했다. 카드 정보는 두 줄이고 좁은 패널의 실행 버튼은 가로 스크롤 뒤로 가려졌다.
-- 해결: 세로 모드에서는 재생 컨트롤과 특수 버튼을 피해 가장 넓은 영역을 선택한다. 펼친 큐 높이를320pt 이내로 제한하고 헤더·카드 정보를 가로 한 줄로 제공한다. 원본 파일명은 가운데 생략과 전체 접근성 텍스트를 제공하며 충분한 폭에서 모두 표시한다. 작은 창은 가로 스크롤로 모든 명령에 접근한다. 공통 테마·19pt 패딩·44pt 터치 높이·독립 목록 스크롤을 유지한다.
-- 허용 경로: ios/Taption/UI/Release/Features/BatchCaptionQueue/BatchCaptionQueuePanelLayout.swift, BatchCaptionQueuePanelView.swift, ios/Taption/UI/Release/VideoTimelinePanels.swift의 큐 연결, docs/project_reference/FEATURE_BOUNDARIES.md의 큐 배치 설명, temp.md, test.md, 활성 릴리스 노트, ios/Reports/QUE003P300/. 기존 메뉴 패딩 수정과 큐 처리/저장/원본은 보존한다.
-- 완료 근거: 세로 전용 넓은 영역 선택·320pt 높이·한 줄 헤더/카드·12pt 명령/파일명 및9pt 정보·44pt 터치 영역을 구현했다. Simulator build r2 exit0/BUILD SUCCEEDED, 기능 소스5개 동결 해시 일치와 Swift5/Lifetimes 등 실제 compiler 인자를 확인했다. r1의 optional EditorUIMode 접근 컴파일 오류는 보완 전 증거로 보존했다.
-- 남은 기준: 실제 세로 화면의 재생/특수 컨트롤 비겹침, 한 줄 헤더·버튼·카드, 카드3개 표시와 독립 스크롤. 좁은 창/회전/접힘과 새 후보 iPad 설치/실제 화면은 OPEN이다. 자동 테스트를 추가/실행하지 않았고 이전 후보의 화면을 이번 변경 PASS로 재사용하지 않는다. test.md/ios/Reports/QUE003P300/ 참조.
-
-## MNU003P299 · 파일 열기·프로젝트·영상 출력 메뉴 패딩 통일
-
-- 요청: IMG_0842/0843/0844.heic의 빨간 표시인 카드 왼쪽 여백과 하단 메뉴바 위 여백을 세 메뉴에서 동일하게 맞춘다.
-- 원인: 프로젝트/영상 출력 메뉴는 하단 safe area까지 확장한 EditorCanvasView 안에 있지만 파일 열기 메뉴는 루트 ContentView의 safe area 안에서 배치되어 같은 bottomInset에도 높이가 달랐다. 영상 출력의 헤더/구분선 간격도 다른 두 메뉴의12pt 대신8pt였다.
-- 해결: 파일 열기 오버레이의 container 하단 영역을 Canvas와 동일하게 확장하고, 영상 출력의 헤더는 공통 sectionSpacing·명령 목록은 공통 rowSpacing으로 분리한다. 세 메뉴의 카드 내부/왼쪽 여백은 contentPadding16pt, 하단은 메뉴바44pt+여백16pt인 ProjectMenuPopupPlacement를 사용한다.
-- 허용 경로: ios/Taption/ContentView.swift, ios/Taption/UI/Release/SubtitleStylePanelView+Export.swift, temp.md, test.md, docs/release_notes/RELEASE_v00.02.63.md, ios/Reports/MNU003P299/. 다른 메뉴/문구/동작은 이 요청의 수정 범위에 포함하지 않는다.
-- 검증 기준: 세 메뉴의 내부·왼쪽 패딩16pt/명령 간격8pt/헤더 간격12pt와 같은 화면 하단 기준. 실제 iPad의 일반/큐 파일 열기·프로젝트·영상 출력 화면과 회전/키보드 상태에서 메뉴바 위 간격을 대조한다. 실기기 미관측은 OPEN으로 유지한다.
-
-## CLP003S298 · 클립 경계 축소 시 무음 정합성의 추가 게이트
-
-- 원인/수정: 미디어 안 isGap을 트림에서 제외하던 분기와 source-structured Undo의 무음 누락을 수정했다. 무음을 같은 원본 프레임으로 클리핑·이동하고 맞닿은 조각만 합친다. 원본 밖 빈 공간과 무음 ID를 보존한다.
-- 입증한 범위: test.md 및 ios/Reports/CLP003S298/summary.md. 수정 전5개 중 오류4 FAIL → focused11/11 PASS, 새 체크포인트1/1 PASS. 실제0075 LRF 연결 후 앞83·추가20·뒤40프레임 축소와 Undo/Redo, 저장 프레임·ID 대조가 통과했다. 00.02.63(267), 소스 ed21e533fce5aa9f6894122010eff17d935b9b2a를 설치/readback했다. 원래 큐와0075 네이티브34개 파일은 바이트/해시 동일하다.
-- 남은 기준: 확장·제스처 취소·실제 큐 실행 중 같은 편집과 프레임별 화면 갱신/손 확인. 120Hz/240Hz·메모리/발열은 이번 정합성 PASS로 닫지 않는다.
-- 자료 제한: 녹화16:27Z 과거 로그는 현재 기기/iCloud에 없다. 새 실기기 로그3건과 저장 결과로 수정 효과를 확인했으며 과거 검은 프리뷰/헤더 불일치까지 해결했다고 주장하지 않는다. 외부 LRF 직접 해시는 미확보다.
-- 허용 경로: NLESubtitleTrimSync.swift, ContentViewModel+SubtitleEdit.swift, 집중 테스트2개, 후보 버전 소유자4개, temp.md/test.md·활성 릴리스 노트·Reports/CLP003S298. 기존 OPEN과 .kiro·원본/완료 결과·다른 lock을 보존한다.
-
-## LLC003S297 · 스마트 컷 출력의 싱크·무손실·속도 검증
-
-- 대표님 우선순위: 음성 싱크 보존1순위, 원본 품질/무손실 보존2순위, 출력 속도3순위. iPad Files/실제 LRF/Photos 입력을 확인하고 최대30분 기준 영상을1분마다 잘라 원본/출력의 프레임·오디오·구간 경계·누적 드리프트를 측정한다. 이름은 영상제목_cut_01.mov 형식으로 기존 파일명 안전/충돌 규칙을 따른다.
-- 입증된 원인/수정: B-frame 압축 media-time과 표시시간의 edit mapping을 한 번 보정하고 keyframe의 PTS-DTS로 decoder delay를 계산한다. 준비된 다른 트랙을 공급해 writer 대기를 해소한다. 오디오는 원래 샘플레이트/채널의 Float32 PCM으로 저장하며 reader 오류를 무음으로 숨기지 않는다. 이름은 SmartCutExportNameStore가 재실행 후에도 번호를 예약하고 기존 출력은 덮어쓰지 않는다. 임의 컷의 영상 경계 재인코딩은 여전히 손실 압축이다.
-- 허용 경로: Core/Release/Export/SmartCut의 exporter·request builder·고지한 이름 예약 소유자, UI/Release/ContentViewModel+ExportVideo.swift, focused tests, 필요한 Reports/검증 Scripts·FEATURE_BOUNDARIES/CODEMAP·video-encoding-optimization 참고 문서·temp.md/test.md. 기존 승인된 개발 후보 전달에 필요한 AppVersion·pbxproj·checkpoint·활성 릴리스 노트4개 버전 소유자도 고지했다. 기존 큐 UI·모음 설계·원본/완료 결과·다른 프로젝트 러너/lock은 보존한다.
-- 재사용할 완료 근거: 독립 FFmpeg 원본 대조76/76(30분44.1/48kHz 매분 컷·연결·재배열64, H264/HEVC10bit4, 스테레오/지연/짧은 오디오/무음8), exact simulator selector5/5. 의도적50ms 지연 대조군은 실패해 계측의 구별력을 확인했다. test.md LLC003S297 및 ios/Reports/LLC003S297/summary.md 참조. 이 근거를 실제 LRF/Photos·기기 성능으로 해석하지 않는다.
-- 완료 근거 추가: 로컬 main 441cf490c8c84b18656f2a20e7a326b3821cc536의 00.02.62 (266)을 깨끗한 후보로 빌드·설치하고 실제 화면에서 버전·전체 SHA를 확인했다. 실제 Downloads의 0085 LRF 9분 20초 전체/3컷 재배열 출력은 프레임·샘플 수·지연·드리프트 검사를 통과했다. 생성한 30분 기준 영상은 실제 iPad에서 매분 30컷 연결 → 사진 저장 → 앨범 선택 → 같은 PHAsset 재출력 → 독립 검사까지 통과했다. 53,406프레임과 888개 음성 기준점이 일치했다. 원래 큐 20개 기록은 최종 readback에서도 바이트 동일하다. test.md/Reports의 해당 ID 참조.
-- 남은 기준: 실제 촬영 원본 MP4와 기존 앨범 원본의 같은 검증, 외부 Files 저장 파일의 독립 바이트 readback, Photos 원본 컨테이너 SHA, 실제 재생/저장 취소·실패 보존·메모리/발열·손/청취. 이번 Photos 입력은 생성한 기준 영상이며 기존 20분 50초 촬영 영상의 검증으로 간주하지 않는다. 임의 컷의 경계 영상은 재인코딩이며 전체 컨테이너/DJI 부가 트랙까지 바이트 무손실인 출력은 아니다.
-- OPEN: 실제 촬영원본MP4와 선택할 Photos 영상 이름/위치 질문 답변. 기존20개LRF를 새21개 또는4K원본으로 간주하지 않는다. 이 항목 당시 TestFlight/푸시는 제외했으나 최신 REV003R302의 전달 승인이 우선한다.
-
-## QUE003U296 · 큐테이블 카드3개가 보이는 세로 배치
-
-- 원인: 카드의 파일명/상태/영상 정보/길이가 각각 세로 줄을 사용하고 오류가 무제한 줄바꿈된다. 짧은 목록은144pt에 고정돼 카드3개의 터치 높이와 간격을 확보하지 못한다.
-- 해결: BatchCaptionQueuePanelView의 파일명+상태, 영상 정보+길이를 한 줄씩 묶고 긴 오류는 전체 상세 보기를 제공한다. 목록 최소 높이를 카드3개·공통44pt 터치 높이·행 간격·내부 여백에서 계산한다. 헤더 줄바꿈과 목록 위 메시지로 인한 공간 손실을 줄인다. 공통 버튼/테마/19pt 외곽 패딩·목록 독립 스크롤·접힌 높이·컨트롤 비겹침을 유지한다.
-- 허용 경로: ios/Taption/UI/Release/Features/BatchCaptionQueue/BatchCaptionQueuePanelView.swift, docs/project_reference/FEATURE_BOUNDARIES.md, temp.md, test.md. 큐 실행/저장/원본과 기존 COL003F295 기록은 보존한다.
-- 완료 근거: 시뮬레이터 빌드 exit0/BUILD SUCCEEDED, 가로 iPad의 기존8개 draft에서 A/B/C 카드3개 전체 표시·한 줄 버튼·transport 비겹침을 화면으로 확인했다. 큐 JSON 전후 바이트 동일. 구현·최소154pt 목록·공통 버튼/여백·문서 검사는 완료했다. test.md/ios/Reports/QUE003U296 참조.
-- 완료 근거 추가: 같은 UI가 포함된 00.02.62 (266)의 실제 가로 iPad 화면에서 0085/0086/0090 카드 3개 전체·한 줄 공통 버튼·transport 비겹침을 확인했다. 실기기 XCUITest 명령 호스트의 exact RemoteControlUITests/testRemoteControlSession()은 각 실행에서 1/1 PASS이며, 화면 관측과 호스트 결과를 구분한다. 원래 큐 20개 기록은 전후 바이트 동일하다.
-- 남은 기준: 실패 카드/전체 오류 popover·짧은 화면 스크롤·큰 글꼴 조합의 실제 조작. 연결 Simulator의 네이티브 CUA 제어가 Invalid app으로 거부된 이전 조작은 미실행 기록으로 보존한다. 이 조합을 정적 소스나 명령 호스트 PASS로 닫지 않는다.
+```text
+Taption Studio(/Users/u_mo_c/Documents/taption studio)의 남은 작업을 이어가세요. 먼저 git status --short --branch와 AGENTS.md를 읽고 taption-resume-work 및 실제 작업에 필요한 스킬만 사용하세요.
+REV003R302의 리뷰·3개 리팩토링·패키지 정리·main 푸시·TestFlight·iPad 전달은 완료했습니다. 앱은00.02.64(268), 실제 빌드/설치/IPA 소스는a75dd9c4305be91ac7e4ad3e7729ec8d6df69496입니다. 뒤따른 문서 커밋을 설치 앱 SHA로 바꾸지 마세요. 검사69/69, 실제 명령 호스트1/1 PASS; ASC VALID/Internal1테스터 노출 PASS. iPad는 개발자 설치이며 TestFlight 클라이언트 설치는 별도 OPEN입니다.
+근거는 test.md REV003R302, ios/Reports/REV003R302/summary.md와handoff/00.02.64-268-20261003T050452Z/summary.md에 있습니다. 동일 소스/입력의 완료 검사를 반복하지 마세요. 활성 큐는stopped/표시0/보관20이며 오래된 started/running 기록으로 실행을 판정하지 마세요.
+다음 우선순위는 COL003F295입니다. 상위 모음1개/자식21개 자동 저장·재열기, 카드 전환 시 편집 보존, 선택 항목의 컷 유지 재인식, 개별/합본 출력, LRF프록시→촬영원본MP4 연결을 구현합니다. LumaFusion/Final Cut의 최종영상 또는 프로젝트 회수를 별도로 검증합니다. 모음/store·기존 프로젝트/큐 어댑터의 허용 경로·심볼을 먼저 고지하고 현재 자식 형식을 재사용하세요.
+21개 원본MP4/대응LRF 위치와21번째 입력은 아직 미확보입니다. 기존20개LRF를21개원본으로 간주하지 말고 필요한 자료만 확인하세요. 자막·컷 경계·무음·Undo·원본FPS/프레임을 보존하고 음성싱크를 최우선으로 판단하세요.
+새 UI 실기기 조합·실제 원본/외부 출력·청취·240Hz/120Hz·메모리/발열·백그라운드는 아래OPEN만 수행합니다. 도움말·iPhone은 보류합니다. 원본/완료 결과/.kiro/기존 실패/다른lock을 보존하고 모든 Xcode 작업은공용owner lock으로 직렬 실행하세요. 실제 통과한 항목만temp.md에서 제거하고 증거는test.md·Reports에 남기세요. 대표님께 한국어 존댓말로 보고하세요.
+```
 
 ## COL003F295 · 21개 영상의 모음 프로젝트·초안 컷 편집
 
@@ -75,18 +22,42 @@
 - 진행 순서: 상위 모음/자식 자동 저장·열기 → 카드 전환/편집 보존 → 선택 재시작 → 프록시/원본 연결·개별/합본 출력 → 외부 편집 결과 회수. 구현 전 필요한 소유자 경로/심볼을 고지한다.
 - OPEN: 위4개 선택 질문은 답변 완료다. 원본MP4 21개/대응LRF 위치와21번째 실제 입력은 아직 미확보로 위치 질문을 보냈다. 실제 교환 프로젝트 형식·원본 대응/싱크·상위 모음 구현과 기능 검증은 미완료다. 최종 영상 반환과 프로젝트 반환은 각각 검증하며 기존 실기기 OPEN을 닫지 않는다. 근거 test.md COL003F295 참조.
 
+## QUE003S301 · 자막 대기열 패딩·작은 스페셜 버튼 스타일
+
+- 남은 기준: 실제 테마·회전·접힘·큰 글꼴에서 사방 여백/작은 버튼/카드3개/터치·독립 스크롤을 확인한다. 268 설치/전체 SHA와 배치 단위7 PASS는 완료했으며 해당 UI 조합은 미입증이다. test.md REV003R302 참조.
+
+## QUE003P300 · 세로 모드 큐테이블 한 줄 배치
+
+- 남은 기준: 실제 세로 화면의 재생/특수 컨트롤 비겹침, 한 줄 헤더·버튼·카드, 카드3개 표시와 독립 스크롤. 좁은 창/회전/접힘의 실제 화면은 OPEN이다. 268 설치/전체 SHA와 portrait를 포함한 배치 단위7 PASS는 완료했다. 이전 후보 화면을 새 UI PASS로 재사용하지 않는다. test.md REV003R302 및 Reports/QUE003P300/ 참조.
+
+## MNU003P299 · 파일 열기·프로젝트·영상 출력 메뉴 패딩 통일
+
+- 검증 기준: 268 실제 가로/빈 편집기의 일반 파일 열기·프로젝트·출력 메뉴 캡처와 공통 행 x32pt/하단 기준은 확인했다. 남은 조합은 큐 하위 메뉴·회전·키보드/큰 글꼴이며 카드 내부16pt·행8pt·헤더12pt·메뉴바 간격을 대조한다. 기본 화면 PASS로 전체 조합을 닫지 않는다. test.md REV003R302 참조.
+
+## CLP003S298 · 클립 경계 축소 시 무음 정합성의 추가 게이트
+
+- 남은 기준: 확장·제스처 취소·실제 큐 실행 중 같은 편집과 프레임별 화면 갱신/손 확인. 120Hz/240Hz·메모리/발열은 이번 정합성 PASS로 닫지 않는다.
+- 자료 제한: 녹화16:27Z 과거 로그는 현재 기기/iCloud에 없다. 새 실기기 로그3건과 저장 결과로 수정 효과를 확인했으며 과거 검은 프리뷰/헤더 불일치까지 해결했다고 주장하지 않는다. 외부 LRF 직접 해시는 미확보다.
+
+## LLC003S297 · 스마트 컷 출력의 싱크·무손실·속도 검증
+
+- 대표님 우선순위: 음성 싱크 보존1순위, 원본 품질/무손실 보존2순위, 출력 속도3순위. iPad Files/실제 LRF/Photos 입력을 확인하고 최대30분 기준 영상을1분마다 잘라 원본/출력의 프레임·오디오·구간 경계·누적 드리프트를 측정한다. 이름은 영상제목_cut_01.mov 형식으로 기존 파일명 안전/충돌 규칙을 따른다.
+- 남은 기준: 실제 촬영 원본 MP4와 기존 앨범 원본의 같은 검증, 외부 Files 저장 파일의 독립 바이트 readback, Photos 원본 컨테이너 SHA, 실제 재생/저장 취소·실패 보존·메모리/발열·손/청취. 이번 Photos 입력은 생성한 기준 영상이며 기존 20분 50초 촬영 영상의 검증으로 간주하지 않는다. 임의 컷의 경계 영상은 재인코딩이며 전체 컨테이너/DJI 부가 트랙까지 바이트 무손실인 출력은 아니다.
+- OPEN: 실제 촬영원본MP4와 선택할 Photos 영상 이름/위치 질문 답변. 기존20개LRF를 새21개 또는4K원본으로 간주하지 않는다. 이 항목 당시 TestFlight/푸시는 제외했으나 최신 REV003R302의 전달 승인이 우선한다.
+
+## QUE003U296 · 큐테이블 카드3개가 보이는 세로 배치
+
+- 남은 기준: 실패 카드/전체 오류 popover·짧은 화면 스크롤·큰 글꼴 조합의 실제 조작. 연결 Simulator의 네이티브 CUA 제어가 Invalid app으로 거부된 이전 조작은 미실행 기록으로 보존한다. 이 조합을 정적 소스나 명령 호스트 PASS로 닫지 않는다.
+
 ## 이어갈 범위와 순서
 
-- 현재 소스/후보는 git status·AppVersion.swift·활성 릴리스 노트로 확인한다. 연결 iPad·공통 작업을 진행한다. 최신 REV003R302 승인으로 main 커밋·푸시·TestFlight 업로드/그룹 확인·개발 후보 iPad 설치를 전달한다. **도움말·iPhone은 보류**한다.
-- 아래 원인은 실제 실행/화면/원본/성능의 미입증 게이트다. 해당 소유자·입력으로 검사하고 제품 오류만 최소 수정한다. 동일 소스/입력 PASS 재사용, 공용 owner lock·기기 명령 직렬 실행, 원본·완료 결과·기존 실패·다른 세션 lock 보존을 지킨다.
-- QUE003R291 구현/집중 회귀/설치/전체 SHA/명시적 재개는 확인했다. QUE003C292/QUE003C293의 실행 조건 수정·집중 회귀·새 개발 후보 설치/전체 SHA/두 시작 disabled·큐 기록 보존은 완료했다. AUDI_A6/기준 SRT·Photos 원본 위치/선택과 손·청취는 대표님 답변을 기다린다.
-- 실제 PASS만 제거하고 test.md에 selector/counts·후보·증거를 남긴다. 과거 회사 iPad 제외·설치/인증 문구는 현재 전제가 아니다. 이전 상세는 test.md의 같은 ID와 ios/Reports/ALL002E290/temp-before-consolidation.md에 보존한다.
-- QUE002S289의 구현·최신 설정 시작/재개/실패만 재시도는 완료했다. 내부 SRT20/MOV17 해시·길이·sample decoded alpha PASS; strict 중간 경계7개는 동일 인접 문장의 VFR 유지다. 외부 저장·원본/청취는 아래 OPEN이다.
+- 최신 전달은 REV003R302다. 버전·소스·설치·ASC 결과는 test.md 및 활성 릴리스 노트에서 확인한다. 도움말·iPhone은 보류한다.
+- 아래 항목은 미입증 게이트다. 동일 소스/입력의 PASS를 재사용하고 제품 오류의 소유자만 수정한다. 원본·완료 결과·기존 실패·.kiro·다른 lock을 보존한다.
+- 실제 입력/인증/손·청취가 필요한 단계는 자료를 확보한 뒤 진행한다. 단위/수치/명령 호스트 PASS로 닫지 않는다.
+- 정리 전 전체 temp/test는 ios/Reports/REV003R302/*-before-cleanup.md와 tracker-preservation.json에 보존했다. 과거 실패·완료 상세는 test.md의 색인과 각 Reports를 사용한다.
 
 ## QUE003R291 · 앱 종료 후 큐 복원의 자동 실행 방지
 
-- 원인: paused/true의 자동 재개 플래그가 cold restore에 남았다. Store 복원에서 항상 해제하도록 수정했고 기존 paused/stopped 대조군 FAIL을 재현했다.
-- 완료 근거:57 exact selectors와 버전1 PASS,263 실제 전체 SHA/cold launch 대기→명시적 Resume→활성 Pause/분석→Stop, 원래20개 기록 불변. test.md/Reports의 해당 ID 참조.
 - 남은 기준: 실제 paused/true 기록의 cold restore와 같은 프로세스 시스템 정지/만료 후 복귀. 단위 대조군과 running 종료 복구로 이 두 물리 조합을 닫지 않는다.
 
 ## ALL002E290 · temp 전체 iPad·공통 미완료 검증
@@ -275,13 +246,8 @@
 
 ## HLP908G003 / PAD927A007 · 도움말 보류·TestFlight 기기 게이트
 
-- 도움말 실제 화면/언어/테마/접근성·기기 재생은 보류다. TestFlight 업로드/VALID/Internal·테스터 readback은 REV003R302에서 수행하며 실제 통과 후 정리한다. TestFlight 클라이언트 설치/출처/버전/실행은 개발자 설치와 별도 판정한다.
-
-## 기존 완료 증거 참조
-
-- UIX002S288, UIX001V280, QUE002V285, REV001R277의 완료 범위/이전 실패는 test.md와 해당 Reports에 보존한다. 같은 검사를 중복 실행하지 않는다.
+- 도움말 실제 화면/언어/테마/접근성·기기 재생은 보류다. 268 업로드/VALID/Internal 그룹·테스터 화면 readback은 PASS다. TestFlight 클라이언트의268 설치/출처/버전/실행만 별도 OPEN이며 개발자 설치를 그 증거로 사용하지 않는다.
 
 ## UIX003Z294 · 설정·회전 후 타임라인 줌 전환 관측
 
-- 원인:원래264로 표기한 후보 readback 없는 이전 러너에서8s 직후 편집 가능→Settings/회전 뒤 Fit0%를 관측했다. 이번 r1은 같은 의존 경로 때문에 실제260 앱이었다. 이전 해당 런의 소스 귀속은 미입증이다. 어떤 조작이 원인인지와 기대 정책은 미확정이다.
 - 현재 검증: 실제265 전체 SHA를 런 시작/끝에서 확인했고8s→설정 열기/닫기/저장→회전, 앱 글꼴+5/두 테마, 컨트롤 상하·Special 좌우의 모든 기록에서50%/편집 가능을 유지했다. 이전 미귀속 런의 Fit0% 발생 조작/원인은 OPEN이며 현재 제품 실패로 보지 않는다. 실제 오류가 입증되면 타임라인 소유자만 최소 수정한다. 큐 기록·원본·문서를 보존한다.
