@@ -69,6 +69,77 @@ struct NLESubtitleTrimSyncTests {
         )
     }
 
+    @Test func progressiveSilenceSpanningClipsShrinksWithLeadingTrim() {
+        let previous = [clip("A", tl: 0, src: 0, frames: 100), clip("B", tl: 100, src: 100, frames: 100)]
+        let updated = [clip("A", tl: 0, src: 40, frames: 60), clip("B", tl: 60, src: 100, frames: 100)]
+        let silence = SubtitleSegment(index: 1, start: t(0), end: t(140), text: "", isGap: true, source: "WhisperKit Progressive Silence")
+        let caption = SubtitleSegment(index: 2, start: t(140), end: t(180), text: "speech")
+        let result = NLESubtitleTrimSync.recomputedSubtitles(
+            previousClips: previous, updatedClips: updated, subtitles: [silence, caption], fps: fps
+        )
+
+        #expect(result.count == 2)
+        #expect(result.first?.id == silence.id)
+        #expect(result.first?.isGap == true)
+        #expect(result.first?.source == silence.source)
+        #expect(result.first.map { FrameClockSync.segmentFrameRange(for: $0, fps: fps) } == 0...100)
+        #expect(result.last.map { FrameClockSync.segmentFrameRange(for: $0, fps: fps) } == 100...140)
+        #expect(SubtitleTimelineRows.overlappingSegmentIDs(for: result, fps: fps).isEmpty)
+    }
+
+    @Test func consumedTrailingSilenceIsDroppedWithItsSourceFrames() {
+        let silence = SubtitleSegment(index: 1, start: t(80), end: t(100), text: "", isGap: true, source: "WhisperKit Progressive Silence")
+        let result = NLESubtitleTrimSync.recomputedSubtitles(
+            previousClips: [clip("A", tl: 0, src: 0, frames: 100)],
+            updatedClips: [clip("A", tl: 0, src: 0, frames: 70)],
+            subtitles: [silence], fps: fps
+        )
+        #expect(result.isEmpty)
+    }
+
+    @Test func deletedPrefixClipsLeaveOnlySurvivingProgressiveSilence() {
+        // Actual 0075 frame sidecar: cuts 239/410, leading silence 0..<525.
+        let previous = [
+            clip("A", tl: 0, src: 0, frames: 239, sourceMediaFrameCount: 1039),
+            clip("B", tl: 239, src: 239, frames: 171, sourceMediaFrameCount: 1039),
+            clip("C", tl: 410, src: 410, frames: 629, sourceMediaFrameCount: 1039)
+        ]
+        let updated = [clip("C", tl: 0, src: 410, frames: 629, sourceMediaFrameCount: 1039)]
+        let silence = SubtitleSegment(index: 1, start: t(0), end: t(525), text: "", isGap: true, source: "WhisperKit Progressive Silence")
+        let caption = SubtitleSegment(index: 2, start: t(525), end: t(585), text: "speech")
+        let result = NLESubtitleTrimSync.recomputedSubtitles(
+            previousClips: previous, updatedClips: updated, subtitles: [silence, caption], fps: fps
+        )
+        #expect(result.count == 2)
+        #expect(result.first?.id == silence.id)
+        #expect(result.first.map { FrameClockSync.segmentFrameRange(for: $0, fps: fps) } == 0...115)
+        #expect(result.last.map { FrameClockSync.segmentFrameRange(for: $0, fps: fps) } == 115...175)
+        #expect(SubtitleTimelineRows.overlappingSegmentIDs(for: result, fps: fps).isEmpty)
+    }
+
+    @Test func timelineSilenceOutsideEveryClipRemainsUnchanged() {
+        let silence = SubtitleSegment(index: 1, start: t(70), end: t(90), text: "", isGap: true, source: SubtitleTimelineRows.silenceSource)
+        let result = NLESubtitleTrimSync.recomputedSubtitles(
+            previousClips: [clip("A", tl: 0, src: 0, frames: 50)],
+            updatedClips: [clip("A", tl: 0, src: 0, frames: 30)],
+            subtitles: [silence], fps: fps
+        )
+        #expect(result == [silence])
+    }
+
+    @Test func sourceSilencePiecesDoNotMergeAcrossATimelineHole() {
+        let previous = [clip("A", tl: 0, src: 0, frames: 100), clip("B", tl: 100, src: 100, frames: 100)]
+        let updated = [clip("A", tl: 0, src: 0, frames: 100), clip("B", tl: 150, src: 100, frames: 100)]
+        let silence = SubtitleSegment(index: 1, start: t(80), end: t(120), text: "", isGap: true, source: "WhisperKit Progressive Silence")
+        let result = NLESubtitleTrimSync.recomputedSubtitles(
+            previousClips: previous, updatedClips: updated, subtitles: [silence], fps: fps
+        )
+        #expect(result.count == 2)
+        #expect(result.map { FrameClockSync.segmentFrameRange(for: $0, fps: fps) } == [80...100, 150...170])
+        #expect(Set(result.map(\.id)).count == 2)
+        #expect(result.first?.id == silence.id)
+    }
+
     @Test func rippleShiftMovesSubtitleWithItsSource() {
         // Clip A [0,100)/src[0,100), clip B [100,200)/src[100,200); subtitle at
         // sequence [110,120) lives in clip B (source [110,120)). Trimming clip A

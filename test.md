@@ -1391,3 +1391,13 @@ Current source-route evidence: 42/42 Photos/Files decoded PCM hashes matched; 20
 - 보존: stopped 큐20개(visible6/archived14,17 completed/3 app noSpeech/0 failed)의 검사 전후 JSON은 바이트 동일(SHA2569276c70c15cda1e6ad110a296575155d9fb664df8e32852394e88bda0734a602), 모든 ID·설정·artifact proof가 유지됐다. output-names.json에서 LRF1~3, 생성 입력/사진 입력의 번호 예약을 readback했다. 실제 3카드 UI도 확인했으며 QUE003U296의 실패 상세·작은 viewport·큰 글꼴은 OPEN이다.
 - 최종 증거: physical/physical-verdict.json·physical-result-table.csv·physical-artifact-manifest.json에 독립 물리 출력3/3, 출력/원본 SHA·오디오 파형 기준2e-4·경로·계측 수·렌더 시간·OPEN을 모았다. 후보의 소스/테스트9개 해시는 동결 기록과 일치한다. 합성76개, 시뮬레이터5개, 버전1개, 실제 명령 호스트 각1개와 물리 출력3개는 합쳐 한 테스트 수로 보고하지 않는다.
 - 남은 게이트: 식별되지 않은 촬영 원본 MP4/기존 앨범 원본·외부 Files 바이트/Photos 원본 컨테이너 SHA·실제 취소/실패 보존·청취/손·메모리/발열/백그라운드 만료·4K 및 Debug/Release240Hz/120Hz. 생성 입력의 Photos 성공으로 이전20분50초 원본 필터·AUDI_A6·0085 언어/청취·COL003F295를 닫지 않는다. push/TestFlight는 보류다. app 후보 SHA는441cf490c이며 이후 증거 문서 커밋은 새 앱 후보가 아니다.
+
+## CLP003S298 · 클립 트림과 무음 원본 프레임 동기화 (2026-10-03)
+
+- 입력: 첨부33.762초 녹화와 실제 iPad0075 편집 프로젝트의 읽기 전용 사본. 30000/1001fps·1039프레임, 컷239/410, progressive silence0..<525·1007..<1039. 원본/완료 큐는 변경하지 않는다. ios/Reports/CLP003S298/initial-observation.json·original-0075-editor 참조.
+- 로그 범위: automation5176행은2026-10-02T19:52:52Z~10-03T00:28:44Z, input3242행은10-02T17:12:10Z~10-03T00:28:23Z이며 녹화의16:27Z가 없다. iCloud 최신10월1일, device LogPackages 열거도 실패했으므로 해당 과거 오류 로그는 미확보다. 0개 오류/제품 PASS로 계산하지 않는다.
+- 원인: NLESubtitleTrimSync.recomputedSubtitles의 isGap 무조건 제외. 소스가 잘려 자막은 이동하지만 무음 길이는 그대로 남아 겹침이 생긴다. registerNLETimelineEdit의 projection-only before도 무음을 제외해 Undo가 소실시켰다.
+- 수정: 미디어 안 무음을 원본 프레임으로 재투영/클리핑·삭제하고, 같은 무음의 맞닿은 조각만 합쳐 ID를 보존한다. 실제 타임라인 빈 공간은 연결하지 않는다. Undo before에 명시적 무음을 포함한다. UI 레이아웃·원본 디코드·패키지·프로젝트 형식은 바꾸지 않았다.
+- 재현: baseline.xcresult exact5 executed/1 passed/4 failed/0 skipped,exit65. 무음0..<525가0..<115로 줄어야 하는데 유지되는 실패와 소스 구조 Undo 실패를 보존했다. 원본 밖 무음 대조는 통과했다.
+- 집중 회귀: focused-r1.xcresult exact11 executed/passed,0 failed/skipped/missing,exit0, min11 zero gate PASS. focused-verdict.json에 모든 selector/기능 소스·테스트 해시가 있다. 앞/뒤 트림·완전 소모·prefix 제거·연속/불연속 무음·원본 밖 무음·자막/VAD·Undo/Redo를 검증했다.
+- 후보 사전 검증: release-checkpoint.xcresult의 exact versionMatchesCurrentReleaseCheckpoint()1/1 PASS·0 failed/skipped, 기능 소스4개 해시가 focused 실행과 일치한다. 문서·버전·diff 검사 PASS. 기능 소스 동결 후 기존 로컬 main 커밋·개발 iPad 설치 승인으로00.02.63(267)을 준비한다. 실제 설치/readback/경계 드래그·새 실기기 로그·원본 큐 보존은 아직 OPEN이며 이전266 증거로 닫지 않는다. 다른 temp 항목/청취/손/성능/상위 모음/TF·푸시는 별도다.

@@ -13,8 +13,8 @@ import Foundation
 /// - a subtitle spanning a cut splits into one segment per clip, including a
 ///   boundary between different source files.
 ///
-/// Gap rows and subtitles not owned by any previous clip (e.g. sitting in a gap)
-/// are left untouched — they are timeline structure, not source-anchored content.
+/// Silence inside media follows the same source slices as captions. Only rows
+/// not owned by any previous clip remain timeline-anchored and untouched.
 nonisolated enum NLESubtitleTrimSync {
     /// Diagnostic accounting for the Clip Edit subtitle materialization seam.
     /// A piece is never silently dropped: an uncertain contiguous split is
@@ -1095,11 +1095,10 @@ nonisolated enum NLESubtitleTrimSync {
                 )
             }
             previousSubtitleStartFrame = startFrame
-            guard !subtitle.isGap,
-                  previousOverlaps.contains(where: {
+            guard previousOverlaps.contains(where: {
                       $0.timelineStartFrame <= startFrame && startFrame < $0.timelineEndFrame
                   }) else {
-                // Gap row, or not inside any clip → unaffected by the trim.
+                // A structural timeline gap outside media has no source slice.
                 recomputed.append(
                     subtitle.index == recomputed.count + 1
                         ? subtitle
@@ -1177,12 +1176,36 @@ nonisolated enum NLESubtitleTrimSync {
                     }
                 }
             }
+            // One source silence can span several analyzed clips. Coalesce
+            // only its touching surviving pieces, preserving one visible row
+            // and its identity; never bridge a real timeline hole or caption.
+            if subtitle.isGap, recomputed.count - placementStartIndex > 1 {
+                let placementEndIndex = recomputed.count
+                var writeIndex = placementStartIndex
+                for readIndex in placementStartIndex..<placementEndIndex {
+                    let piece = recomputed[readIndex]
+                    if writeIndex > placementStartIndex,
+                       frame(for: recomputed[writeIndex - 1].end)
+                            == frame(for: piece.start) {
+                        let previous = recomputed[writeIndex - 1]
+                        recomputed[writeIndex - 1] = previous.updatingTiming(
+                            start: previous.start,
+                            end: piece.end
+                        )
+                    } else {
+                        recomputed[writeIndex] = piece
+                        writeIndex += 1
+                    }
+                }
+                recomputed.removeLast(placementEndIndex - writeIndex)
+            }
             let placementCount = recomputed.count - placementStartIndex
             if placementCount > 1 {
                 for index in placementStartIndex..<recomputed.count {
                     let segment = recomputed[index]
                     recomputed[index] = SubtitleSegment(
-                        id: UUID(),
+                        id: subtitle.isGap && index == placementStartIndex
+                            ? subtitle.id : UUID(),
                         index: segment.index,
                         start: segment.start,
                         end: segment.end,

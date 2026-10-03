@@ -1,5 +1,13 @@
 # 남은 작업
 
+## CLP003S298 · 클립 경계 축소 시 무음 세그먼트 정합성 오류
+
+- 요청: 첨부 ScreenRecording_10-03-2026 01-27-18_1.MP4의 클립 경계 드래그를 확인하고 실제 iPad 로그로 오류 원인을 좁힌다. 클립 길이가 줄면 해당 무음 구간도 함께 줄고 오류가 발생하지 않아야 한다.
+- 원인/수정: NLESubtitleTrimSync가 isGap 행을 무조건 제외해 클립·실제 자막만 재투영하고 무음은 이전 위치에 남았다. source-structured Undo의 projection-only before snapshot도 무음을 누락했다. 미디어 안 무음은 같은 원본 프레임으로 잘라 이동하며, 같은 무음의 맞닿은 조각만 합친다. 원본 밖 타임라인 무음은 보존하고 Undo에는 원래 무음을 함께 기록한다.
+- 허용 경로: ios/Taption/Core/Common/Project/NLESubtitleTrimSync.swift, ios/Taption/UI/Release/ContentViewModel+SubtitleEdit.swift, ios/TaptionTests/Core/NLESubtitleTrimSyncTests.swift, ios/TaptionTests/UI/ContentViewModelTests+NLEClipEditing.swift, temp.md/test.md·활성 릴리스 노트·ios/Reports/CLP003S298/. 후보 전달의 AppVersion.swift·하위 경로 pbxproj·TaptionTests.swift·활성 릴리스 노트4개 버전 소유자도 고지했다. 원본/완료 큐/기존 OPEN/다른 lock을 보존한다.
+- 완료 근거: 실제0075 편집 프로젝트의1039프레임·239/410 컷·0..<525 및1007..<1039 무음을 확보했다. 기존 코드 baseline5개 중 오류 관련4 FAIL/원본 밖 무음 대조1 PASS, 수정 후 exact focused11/11 PASS·0 skip/missing·exit0·zero gate(min11) PASS다. 원래 녹화 시각16:27Z는 현재 기기 로그에 없어 과거 로그 확인을 통과 처리하지 않는다.
+- 검증 기준: 녹화와 같은 경계·무음 입력의 실패 재현, 축소/확장·양쪽 경계·인접 무음/자막·취소/확정/Undo의 프레임 정합성과 같은 콜백 내 화면 갱신. focused selector 실제 실행/통과와 새 개발 후보의 실기기 동작은 각각 판정한다. 손 확인/미실행은 OPEN으로 둔다.
+
 ## LLC003S297 · 스마트 컷 출력의 싱크·무손실·속도 검증
 
 - 대표님 우선순위: 음성 싱크 보존1순위, 원본 품질/무손실 보존2순위, 출력 속도3순위. iPad Files/실제 LRF/Photos 입력을 확인하고 최대30분 기준 영상을1분마다 잘라 원본/출력의 프레임·오디오·구간 경계·누적 드리프트를 측정한다. 이름은 영상제목_cut_01.mov 형식으로 기존 파일명 안전/충돌 규칙을 따른다.

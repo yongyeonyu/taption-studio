@@ -1902,6 +1902,69 @@ extension ContentViewModelTests {
         #expect(!model.isNLEClipReorderPreviewSessionActive)
     }
 
+    private func makeProgressiveSilenceClipTrimFixture() throws -> ContentViewModel {
+        let model = ContentViewModel(previewMode: false)
+        let fps = 30000.0 / 1001.0
+        model.editorInterfaceSettings.enableMagnetSnapping = false
+        appendNLEMetadataClip(to: model, sourceName: "Recording0075.LRF", duration: FrameClockSync.time(for: 1039, fps: fps), fps: fps, resolution: CGSize(width: 1280, height: 720))
+        let firstID = try #require(model.nleTimelineClips.first?.id)
+        #expect(model.splitNLEClip(firstID, atFrame: 239))
+        #expect(model.splitNLEClip("\(firstID)_cut_239", atFrame: 410))
+        let sourceKey = "CLP003S298-recording-0075"
+        model.sourceSubtitleKeyByClipIDOverride = Dictionary(uniqueKeysWithValues: model.nleTimelineClips.map { ($0.id, sourceKey) })
+        model.projectSourceSubtitleStructureEnabled = true
+        let frames = [525, 585, 660, 750, 877, 920, 1007]
+        let entries = zip(frames, frames.dropFirst()).enumerated().map { index, bounds in
+            NLESourceSubtitleEntry(startFrame: bounds.0, endFrame: bounds.1, text: "speech \(index)", origin: .importedFile)
+        }
+        let domain = try #require(NLESourceSubtitleDomain(fps: fps, mediaFrameCount: 1039, entries: entries))
+        model.nleSourceSubtitleStore.promote(domain, for: sourceKey)
+        #expect(model.reprojectSourceSubtitles(reason: "progressive_silence_clip_trim_fixture"))
+        let leading = SubtitleSegment(index: 1, start: 0, end: FrameClockSync.time(for: 525, fps: fps), text: "", isGap: true, source: "WhisperKit Progressive Silence")
+        let trailing = SubtitleSegment(index: 8, start: FrameClockSync.time(for: 1007, fps: fps), end: FrameClockSync.time(for: 1039, fps: fps), text: "", isGap: true, source: "WhisperKit Progressive Silence")
+        model.subtitles = SubtitleTimelineRows.renumber([leading] + model.subtitles + [trailing])
+        model.subtitleEditHistory.reset()
+        model.resetSubtitleSaveBaseline()
+        return model
+    }
+
+    @Test func selectedNLEClipLeadingTrimReprojectsProgressiveSilenceAndUndo() throws {
+        let model = try makeProgressiveSilenceClipTrimFixture()
+        let fps = model.nleTimelinePrimaryFPS
+        let before = model.subtitles
+        let clipsBefore = model.nleTimelineClips
+        let leading = try #require(before.first)
+        model.selectedNLEClipID = clipsBefore[0].id
+        #expect(model.adjustSelectedNLEClip(edge: .leading, direction: .shorten, frameDelta: 84))
+        let after = model.subtitles
+        let gaps = after.filter(\.isGap)
+        #expect(gaps.count == 2)
+        #expect(gaps.first?.id == leading.id)
+        #expect(gaps.first.map { FrameClockSync.segmentFrameRange(for: $0, fps: fps) } == 0...441)
+        #expect(gaps.last.map { FrameClockSync.segmentFrameRange(for: $0, fps: fps) } == 923...955)
+        #expect(SubtitleTimelineRows.overlappingSegmentIDs(for: after, fps: fps).isEmpty)
+        #expect(model.subtitleEditHistory.undoCount == 1)
+        #expect(model.undoSubtitleEdit())
+        #expect(model.subtitles == before)
+        #expect(model.nleTimelineClips == clipsBefore)
+        #expect(model.redoSubtitleEdit())
+        #expect(model.subtitles == after)
+    }
+
+    @Test func selectedNLEClipTrailingTrimDropsConsumedSilenceAndUndo() throws {
+        let model = try makeProgressiveSilenceClipTrimFixture()
+        let before = model.subtitles
+        let clipsBefore = model.nleTimelineClips
+        model.selectedNLEClipID = try #require(clipsBefore.last?.id)
+        #expect(model.adjustSelectedNLEClip(edge: .trailing, direction: .shorten, frameDelta: 32))
+        #expect(model.subtitles.filter(\.isGap).count == 1)
+        #expect(SubtitleTimelineRows.overlappingSegmentIDs(for: model.subtitles, fps: model.nleTimelinePrimaryFPS).isEmpty)
+        #expect(model.subtitleEditHistory.undoCount == 1)
+        #expect(model.undoSubtitleEdit())
+        #expect(model.subtitles == before)
+        #expect(model.nleTimelineClips == clipsBefore)
+    }
+
     @Test func selectedNLEClipShortenRipplesFollowingClipSubtitleAndVADRanges() throws {
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in

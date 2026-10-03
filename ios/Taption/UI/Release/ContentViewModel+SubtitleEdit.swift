@@ -522,7 +522,7 @@ extension ContentViewModel {
                 NLESourceSubtitleProjection.subtitleSegments(for: $0)
             }) {
                 subtitleSnapshotBefore = preservingSubtitlePersistentIndices(
-                    projectionTruthBefore,
+                    projectionTruthBefore + persistentIndexBaseline.filter(\.isGap),
                     basedOn: persistentIndexBaseline
                 )
             }
