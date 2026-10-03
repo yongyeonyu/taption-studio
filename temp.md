@@ -1,12 +1,12 @@
 # 남은 작업
 
-## CLP003S298 · 클립 경계 축소 시 무음 세그먼트 정합성 오류
+## CLP003S298 · 클립 경계 축소 시 무음 정합성의 추가 게이트
 
-- 요청: 첨부 ScreenRecording_10-03-2026 01-27-18_1.MP4의 클립 경계 드래그를 확인하고 실제 iPad 로그로 오류 원인을 좁힌다. 클립 길이가 줄면 해당 무음 구간도 함께 줄고 오류가 발생하지 않아야 한다.
-- 원인/수정: NLESubtitleTrimSync가 isGap 행을 무조건 제외해 클립·실제 자막만 재투영하고 무음은 이전 위치에 남았다. source-structured Undo의 projection-only before snapshot도 무음을 누락했다. 미디어 안 무음은 같은 원본 프레임으로 잘라 이동하며, 같은 무음의 맞닿은 조각만 합친다. 원본 밖 타임라인 무음은 보존하고 Undo에는 원래 무음을 함께 기록한다.
-- 허용 경로: ios/Taption/Core/Common/Project/NLESubtitleTrimSync.swift, ios/Taption/UI/Release/ContentViewModel+SubtitleEdit.swift, ios/TaptionTests/Core/NLESubtitleTrimSyncTests.swift, ios/TaptionTests/UI/ContentViewModelTests+NLEClipEditing.swift, temp.md/test.md·활성 릴리스 노트·ios/Reports/CLP003S298/. 후보 전달의 AppVersion.swift·하위 경로 pbxproj·TaptionTests.swift·활성 릴리스 노트4개 버전 소유자도 고지했다. 원본/완료 큐/기존 OPEN/다른 lock을 보존한다.
-- 완료 근거: 실제0075 편집 프로젝트의1039프레임·239/410 컷·0..<525 및1007..<1039 무음을 확보했다. 기존 코드 baseline5개 중 오류 관련4 FAIL/원본 밖 무음 대조1 PASS, 수정 후 exact focused11/11 PASS·0 skip/missing·exit0·zero gate(min11) PASS다. 원래 녹화 시각16:27Z는 현재 기기 로그에 없어 과거 로그 확인을 통과 처리하지 않는다.
-- 검증 기준: 녹화와 같은 경계·무음 입력의 실패 재현, 축소/확장·양쪽 경계·인접 무음/자막·취소/확정/Undo의 프레임 정합성과 같은 콜백 내 화면 갱신. focused selector 실제 실행/통과와 새 개발 후보의 실기기 동작은 각각 판정한다. 손 확인/미실행은 OPEN으로 둔다.
+- 원인/수정: 미디어 안 isGap을 트림에서 제외하던 분기와 source-structured Undo의 무음 누락을 수정했다. 무음을 같은 원본 프레임으로 클리핑·이동하고 맞닿은 조각만 합친다. 원본 밖 빈 공간과 무음 ID를 보존한다.
+- 입증한 범위: test.md 및 ios/Reports/CLP003S298/summary.md. 수정 전5개 중 오류4 FAIL → focused11/11 PASS, 새 체크포인트1/1 PASS. 실제0075 LRF 연결 후 앞83·추가20·뒤40프레임 축소와 Undo/Redo, 저장 프레임·ID 대조가 통과했다. 00.02.63(267), 소스 ed21e533fce5aa9f6894122010eff17d935b9b2a를 설치/readback했다. 원래 큐와0075 네이티브34개 파일은 바이트/해시 동일하다.
+- 남은 기준: 확장·제스처 취소·실제 큐 실행 중 같은 편집과 프레임별 화면 갱신/손 확인. 120Hz/240Hz·메모리/발열은 이번 정합성 PASS로 닫지 않는다.
+- 자료 제한: 녹화16:27Z 과거 로그는 현재 기기/iCloud에 없다. 새 실기기 로그3건과 저장 결과로 수정 효과를 확인했으며 과거 검은 프리뷰/헤더 불일치까지 해결했다고 주장하지 않는다. 외부 LRF 직접 해시는 미확보다.
+- 허용 경로: NLESubtitleTrimSync.swift, ContentViewModel+SubtitleEdit.swift, 집중 테스트2개, 후보 버전 소유자4개, temp.md/test.md·활성 릴리스 노트·Reports/CLP003S298. 기존 OPEN과 .kiro·원본/완료 결과·다른 lock을 보존한다.
 
 ## LLC003S297 · 스마트 컷 출력의 싱크·무손실·속도 검증
 
