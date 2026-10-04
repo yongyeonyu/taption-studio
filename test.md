@@ -1,5 +1,14 @@
 # 검증 기록
 
+## COR004L313 · 동적 교정규칙 제목 현지화
+
+- 생산 `AppLanguageCatalog`의 템플릿이 전체 원문 길이로 정렬돼 범용 `{value1} {value2}`가 `Rules ({value1})`를 가리는 것을 확인했다. 한국어 카탈로그/생성 리소스는 이미 `규칙 ({value1})`이며 번역 누락이 아니다.
+- 수정: 사전 컴파일된 matcher의 고정 문구 길이를 먼저 비교하고 동률은 원문 길이·변수 이름으로 결정한다. UI call site와 교정 데이터/인식 엔진은 그대로다. 범위는 catalog owner, AppUILocalizationTests의 회귀 2개, temp/test/활성 릴리스 노트다.
+- Mac 구분 측정: 실제 생산 catalog 선언을 바이트 그대로 분리하고 실제 생성 카탈로그·무동작 Help DTO를 사용했다. 처음 전체 파일 probe는 독립 빌드의 gzip/cache 전제가 없어 컴파일되지 않았으며 제품 오류가 아니다. 관련 catalog 선언만 분리한 수정 전/후 probe는 같은 카탈로그 signature9a9693b756740e55dcbf5e64로 0·1·42·1234개를 비교한다. 수정 전 한국어4건 모두영어/기대불일치, 수정 후4건 모두규칙/기대일치·영어 불변이다. 이는 xcresult named-test/실제 화면 PASS가 아니다. 근거 `ios/Reports/COR004L313/probe-scope.json`, `probe-before.json`, `probe-after.json`.
+- 앱 집중 검사: 실제 iPad Pro12.9(6세대)/iOS27.0.1에서 AppUILocalizationTests13개를 실행해13 PASS/0 FAIL/0 SKIP를 확인했다. 두 새 회귀를 포함한 모든 정확한 selector가 xcresult와 일치하고 zero-execution gate 및 동결 파일 해시도 PASS다. `focused-r1.xcresult`, summary/tests/verdict/zero-gate와 source-freeze-r1.json에 근거를 보존한다. 현지화 카탈로그·문서·diff 검사 PASS다.
+- 다음 게이트: 소스 동결 후00.02.72(276) 개발 후보를 준비했다. clean 후보 build/서명/설치/전체 SHA와 실제 한국어 규칙 제목은 아직 OPEN이다. 기존275 TestFlight 전달을 이번 수정의 실화면 PASS로 쓰지 않는다. Archive/276 TestFlight는 미실행이다.
+- 실제 입력의 학습 전제: 기기에서 읽은0085 보관 프로젝트 manifest는 queue proof 해시와 일치하며 최초 인식 baseline 항목이 없다. 기존 프로젝트에 최초 원문을 소급하거나 현재 편집본을 원문으로 꾸며 학습 검증하지 않는다. 자료 보존 바이트는275와 같다. `legacy-project-route.json`, `legacy-0085-manifest.json`, `data-before-verdict.json`에 근거를 보존하며 COR004F310의 새 인식 후 사용자 편집/원문 저장·재열기·AI 학습·Undo·손 판정은 별도 OPEN이다.
+
 ## QUE004W312 · 세로 대기열 가로폭 축소
 
 - 원인/수정: 세로 패널이 빈 영역 전체 폭을 사용하던 최대폭을 740pt로 제한했다. 더 좁은 영역은 해당 폭으로 제한한다. 기존 하단/좌우 정렬·320pt 펼침 높이·측정한 접힘 높이·세 카드·독립 스크롤·공통 스타일과 큐 처리/저장 소유자는 그대로다.

@@ -174,4 +174,26 @@ struct AppUILocalizationTests {
             ) == "3개의 자막 시간 오류를 찾아 자동으로 수정했습니다."
         )
     }
+
+    @Test func dynamicRuleCountPrefersSpecificCopyOverGenericInterpolation() {
+        let korean = AppUILocalization(language: .korean)
+
+        for count in [0, 1, 42, 1234] {
+            let source = "Rules (\(count))"
+            #expect(korean.text(source) == "규칙 (\(count))")
+            #expect(AppUILocalization.english.text(source) == source)
+            #expect(
+                korean.text("Rules ({value1})", replacements: ["{value1}": String(count)])
+                    == "규칙 (\(count))"
+            )
+        }
+    }
+
+    @Test func genericInterpolationPreservesUnknownAndAlreadyLocalizedCopy() {
+        let korean = AppUILocalization(language: .korean)
+
+        #expect(korean.text("alpha beta") == "alpha beta")
+        #expect(korean.text("규칙 (42)") == "규칙 (42)")
+        #expect(AppUILocalization.english.text("alpha beta") == "alpha beta")
+    }
 }

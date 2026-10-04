@@ -100,6 +100,7 @@ enum AppLanguageCatalog {
         let entry: AppLanguageCatalogEntry
         let expression: NSRegularExpression
         let placeholders: [String]
+        let literalLength: Int
     }
 
     private static let storage: Storage = loadStorage()
@@ -310,8 +311,18 @@ enum AppLanguageCatalog {
             bySource: bySource,
             templateEntries: payload.entries
                 .filter { containsTemplatePlaceholder($0.source) }
-                .sorted { $0.source.count > $1.source.count }
                 .compactMap(makeTemplateMatcher)
+                .sorted { lhs, rhs in
+                    // Placeholder names are not matching context. Prefer fixed
+                    // copy so "{value1} {value2}" cannot hide "Rules ({value1})".
+                    if lhs.literalLength != rhs.literalLength {
+                        return lhs.literalLength > rhs.literalLength
+                    }
+                    if lhs.entry.source.count != rhs.entry.source.count {
+                        return lhs.entry.source.count > rhs.entry.source.count
+                    }
+                    return lhs.entry.variable < rhs.entry.variable
+                }
         )
     }
 
@@ -358,19 +369,22 @@ enum AppLanguageCatalog {
 
         var regex = "^"
         var placeholders: [String] = []
+        var literalLength = 0
         var cursor = pattern.startIndex
         for match in placeholderMatches {
             guard let placeholderRange = Range(match.range, in: pattern) else {
                 return nil
             }
-            regex += NSRegularExpression.escapedPattern(
-                for: String(pattern[cursor..<placeholderRange.lowerBound])
-            )
+            let literal = String(pattern[cursor..<placeholderRange.lowerBound])
+            literalLength += literal.count
+            regex += NSRegularExpression.escapedPattern(for: literal)
             regex += "(.*?)"
             placeholders.append(String(pattern[placeholderRange]))
             cursor = placeholderRange.upperBound
         }
-        regex += NSRegularExpression.escapedPattern(for: String(pattern[cursor...]))
+        let suffix = String(pattern[cursor...])
+        literalLength += suffix.count
+        regex += NSRegularExpression.escapedPattern(for: suffix)
         regex += "$"
 
         guard let expression = try? NSRegularExpression(
@@ -382,7 +396,8 @@ enum AppLanguageCatalog {
         return TemplateMatcher(
             entry: entry,
             expression: expression,
-            placeholders: placeholders
+            placeholders: placeholders,
+            literalLength: literalLength
         )
     }
 
