@@ -437,13 +437,6 @@ struct ProjectMenuPopupView: View {
                     .accessibilityIdentifier("button.project_menu.export")
 
                     TaptionPopupCommandRow(
-                        title: appUILocalization.text(AppUIStrings.projectMenuImport),
-                        systemImage: "square.and.arrow.down",
-                        action: onImportProjectFile
-                    )
-                    .accessibilityIdentifier("button.project_menu.import")
-
-                    TaptionPopupCommandRow(
                         title: appUILocalization.text(AppUIStrings.projectMenuOpen),
                         systemImage: "folder",
                         action: onOpenProjectFile
@@ -524,7 +517,10 @@ struct PhoneMoreMenuPopupView: View {
 
                     ScrollView(.vertical, showsIndicators: true) {
                         VStack(alignment: .leading, spacing: TaptionPopupMetrics.rowSpacing) {
-                            ForEach(PhoneTabBarCatalog.moreMenuActionIDs, id: \.rawValue) { actionID in
+                            ForEach(
+                                PhoneTabBarCatalog.moreMenuActionIDs.filter { $0 != .projectImport },
+                                id: \.rawValue
+                            ) { actionID in
                                 row(for: actionID)
                             }
                         }

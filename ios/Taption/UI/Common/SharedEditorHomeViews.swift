@@ -313,6 +313,7 @@ private struct HomeRecentProjectRow: View {
 struct ProjectBrowserView: View {
     let entries: [RecentProjectEntry]
     let onOpenProject: (RecentProjectEntry) -> Void
+    let onOpenProjectFromFiles: () -> Void
     let onDeleteProject: (RecentProjectEntry) -> Void
     // Owner V1: card long-press context menu — rename / duplicate / delete.
     var onEditProject: (RecentProjectEntry, String, String) -> Void = { _, _, _ in }
@@ -340,6 +341,23 @@ struct ProjectBrowserView: View {
         let _ = logKeyboardLifecycleFunction()
         VStack(alignment: .leading, spacing: 14) {
             header
+
+            VStack(alignment: .leading, spacing: TaptionPopupMetrics.rowSpacing) {
+                Text(uiText(AppUIStrings.projectBrowserSupportedFormatsDetail))
+                    .taptionPopupTextStyle(
+                        .metadata,
+                        palette: editorInterfaceSettings.palette
+                    )
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("text.project_browser.supported_formats")
+
+                TaptionPopupCommandRow(
+                    title: uiText(AppUIStrings.projectBrowserImportTitle),
+                    systemImage: "folder",
+                    action: onOpenProjectFromFiles
+                )
+                .accessibilityIdentifier("button.project_browser.open_files")
+            }
 
             if entries.isEmpty {
                 emptyState
@@ -386,7 +404,7 @@ struct ProjectBrowserView: View {
                 .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.95))
                 .frame(width: 32, height: 32)
 
-            Text(uiText(AppUIStrings.projectBrowserTitle))
+            Text(uiText(AppUIStrings.projectMenuOpen))
                 .font(.system(
                     size: TaptionTypographyMetrics.screenTitleFontSize,
                     weight: .semibold

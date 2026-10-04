@@ -2018,8 +2018,8 @@
 "Saved projects will appear here." = "Saved projects will appear here.";
 "projectBrowserEmptyTitle" = "No projects yet";
 "No projects yet" = "No projects yet";
-"projectBrowserImportTitle" = "Import Project File";
-"Import Project File" = "Import Project File";
+"projectBrowserImportTitle" = "Open File or Folder";
+"Open File or Folder" = "Open File or Folder";
 "projectBrowserMetadataTemplate" = "{value1}: {value2}";
 "projectBrowserPhotosLocation" = "Photos Library";
 "Photos Library" = "Photos Library";
@@ -2031,6 +2031,8 @@
 "Saved" = "Saved";
 "projectBrowserTitle" = "Projects";
 "Projects" = "Projects";
+"projectBrowserSupportedFormatsDetail" = "Taption · Final Cut Pro (FCPXML) · LumaFusion\nChoose a project folder or a Taption transfer file.";
+"Taption · Final Cut Pro (FCPXML) · LumaFusion\nChoose a project folder or a Taption transfer file." = "Taption · Final Cut Pro (FCPXML) · LumaFusion\nChoose a project folder or a Taption transfer file.";
 "projectBrowserUnavailableLocation" = "Unavailable";
 "projectBrowserVideoLocationTitle" = "Video Location";
 "Video Location" = "Video Location";
@@ -2073,8 +2075,8 @@
 "Select a folder that contains exactly one project." = "Select a folder that contains exactly one project.";
 "projectImportEmptyMessage" = "Project is empty.";
 "Project is empty." = "Project is empty.";
-"projectImportEmptyTitle" = "Import Project";
-"Import Project" = "Import Project";
+"projectImportEmptyTitle" = "Open Project";
+"Open Project" = "Open Project";
 "projectImportUnsupportedMessage" = "This project format is unsupported or invalid.";
 "This project format is unsupported or invalid." = "This project format is unsupported or invalid.";
 "projectImportedWithoutMediaMessage" = "Project imported without media: {value1}. Import a LumaFusion package to restore video.";
@@ -2086,9 +2088,9 @@
 "projectMenuCancel" = "Cancel";
 "projectMenuExport" = "Export Project";
 "projectMenuImport" = "Import Project";
+"Import Project" = "Import Project";
 "projectMenuOpen" = "Open Project";
 "menu.open_project" = "Open Project";
-"Open Project" = "Open Project";
 "projectMenuTitle" = "Project";
 "projectRenamedMessage" = "Project renamed: {value1}";
 "Project renamed: {value1}" = "Project renamed: {value1}";

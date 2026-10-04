@@ -375,6 +375,10 @@ struct ContentView: View {
                     model.openRecentProject(entry)
                 }
             },
+            onOpenProjectFromFiles: {
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
+                model.presentProjectFilePicker()
+            },
             onDeleteProject: { entry in
                 model.deleteProjectBrowserEntry(entry)
             },

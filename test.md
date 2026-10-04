@@ -1,5 +1,13 @@
 # 검증 기록
 
+## PRJ004U318 · 프로젝트 열기·가져오기 통합
+
+- 소스 판독:기존 가져오기는 프로젝트 폴더의 Taption-native FCPXML/Final Cut FCPXML/LumaFusion(lfarchive·lfpackage)과 Taption 전달 파일을 처리하고, 열기는 앱의 그룹/개별 프로젝트 목록을 보여 준다. 두 메뉴를 파일 형식별 전용 메뉴로 설명하면 부정확하다.
+- 구현:프로젝트 메뉴의 별도 가져오기 행과 더보기의 중복 행을 숨겼다. 프로젝트 열기 창 안에 공통 명령 행 스타일의 파일·폴더에서 열기와 영어/한국어 지원 형식·폴더 안내를 추가했다. 빈 목록에서도 접근 가능하며 Root ContentView가 기존 편집 잠금 확인 후 presentProjectFilePicker로 전달한다. 이 기존 메서드가 목록을 닫고 picker 모드를 project로 바꾼다. 그룹/개별 목록과 import 엔진·파일 허용 형식·security scope·프로젝트 저장 형식은 변경하지 않았다.
+- 현지화:Language/screens/projects.json을 수정하고 기존 생성기로 리소스를 갱신했다. build_localization.py check가 AppUIStrings/SwiftUI/Help 카탈로그 일치와 생성 리소스 일치를 통과했다. 현재 변경은 설치된279/소스3aa807c175보다 새롭다. 소스 동결 기준은 Reports/PRJ004U318/source-freeze.json이다.
+- 컴파일:canonical build_xcode27_device.sh가 owner-aware lock을 잡은 Xcode27 Debug 빌드1회/exit0·서명검증0이다. Swift5/sandbox/Lifetimes/regex/indexNO 실제 확장 인자와 동결한 앱 입력8개 해시를 대조했다. 빌드의 provenance는 `e85caf87713bb9dcdc8da1a4a3d68f90bf806029-dirty`이며279 버전 라벨을 유지한 컴파일 산출물일 뿐 신규 설치 후보가 아니다. 패키징 LanguageCatalog는 바이트 동일, en4860/ko4556 문자열 값은 원본과 일치한다. Xcode가 .strings를 변환하므로 첫 바이트 비교 실패는 측정 전제로 보존하고 plutil 의미 값 비교로 바로잡았다. 빌드 실패/재빌드는 없었다. `build-verdict.json`·`resource-readback-measurement-correction.json`.
+- 정적:현지화 생성/호출 일치, 문서61개/링크18개/스킬9개/래퍼3개, 버전/빌드/단일 활성 노트/엔진/체크포인트 리터럴 일치와 diff 검사를 확인했다. 정확한 Swift/XCUITest 실행은0/미실행이며 저장 프로젝트 선택·외부 폴더/전달 파일 선택·취소의 실제 화면과 iPhone 화면은 OPEN이다. 기존279의 테스트나 화면 증거로 이 새 메뉴를 PASS 처리하지 않는다. iPad 설치본279/source3aa807c175와 현재 변경 소스를 구분한다.
+
 ## COR004V314 / QUE004S315 · 실제 원문 생성과 모음 체크포인트 충돌
 
 - 범위: 설치된00.02.72(276)/앱SHA `d1719147402b6171cd39c01e467c79c1373b924d`, iPad Pro12.9(6th)/iOS27.0.1. 기존 대기열23개/보관20개를 실행하지 않고 Files의 실제0075 LRF를 앱 Documents/COR004V314에 복사·이름 변경한 한 개만 별도 job으로 가져왔다. 원본 이동·삭제는 하지 않았다.

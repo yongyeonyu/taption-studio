@@ -38,3 +38,18 @@
 - Physical Cancel: a small reversible list derived from the actual278 original cue showed rules0→accepted draft1→parent confirmation→Cancel/closed→reopen rules0 and the same recommendation. The file is byte-identical to the seeded list, hidden keys stay empty, and no rule file is created. The exact RemoteControlUITests/testRemoteControlSession() host passed1/1; an initial missing parent-container ID aborted unexecuted operations and was followed by explicit control/screen checks, not counted as product PASS. Actual commit/delete/failure paths have focused unit evidence; large-list performance and279 recognition/AI quality are not inferred from this small fixture.
 - Original stopped23/archive20 queue, marker and738 legacy-count entries/10 prior dismissals were restored byte-identical before and after279 relaunch. The original queue was not run. COR004D317 alone was removed from temp.md after proof completion; parent remaining gates stay OPEN. Evidence: `ios/Reports/COR004D317/delivery-279-verdict.json` and physical/readback artifacts.
 - GitHub branch SHA/protected=false were read back; effective rules403 remains unavailable, and empty check/status lists with pending state are not CI PASS. Archive/upload/ASC/Internal/TestFlight279 are NOT_RUN; previous275 delivery evidence remains separate.
+
+## Changes after installed candidate — PRJ004U318
+
+- Merge the visible Import Project and Open Project entries into Open Project.
+  The saved group/individual browser now also offers Open File or Folder with
+  authored English/Korean Taption, Final Cut Pro (FCPXML) and LumaFusion guidance.
+  It forwards to the existing guarded folder/Taption-transfer-file import route.
+  Legacy phone action identities and project/media formats are retained.
+- These source changes are newer than installed279/source3aa807c175. Compilation
+  passed once with the serialized canonical Xcode27 Debug lane, signing,
+  expanded compatibility flags, frozen-source hashes and packaged English/Korean
+  value agreement. The prototype reports e85caf877-dirty and is not a new
+  installed candidate. Catalog/document/version/diff checks passed; new named
+  tests were NOT_RUN. Evidence is separate in `ios/Reports/PRJ004U318/`;
+  changed-menu runtime, next-candidate install and distribution remain OPEN.

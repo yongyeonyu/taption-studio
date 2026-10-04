@@ -1,5 +1,13 @@
 # 남은 작업
 
+## PRJ004U318 · 프로젝트 열기·가져오기 통합
+
+- 원인:프로젝트 메뉴의 가져오기는 Taption/Final Cut FCPXML/LumaFusion 폴더·Taption 전달 파일을 처리하고 열기는 저장된 그룹/개별 목록을 보여 준다. 이름만으로 형식과 경로를 구분하기 어렵다.
+- 해결:메인/더보기는 프로젝트 열기 하나로 모으고, 그 창에 파일·폴더에서 열기 및 지원 형식/폴더 안내를 넣어 기존 가져오기 경로를 연결한다. 그룹/개별 목록과 미디어·저장 의미를 보존한다.
+- 허용 경로:SharedEditorBottomMenuViews.swift·SharedEditorHomeViews.swift·ContentView.swift의 메뉴/열기 창/콜백, AppUIStrings.swift의 해당 문구, Language/screens/projects.json과 그 생성 리소스(LanguageCatalog.json·9개 lproj/Localizable.strings), FEATURE_BOUNDARIES의 프로젝트 브라우저 계약, temp/test/활성 릴리스 노트, Reports/PRJ004U318의 실행 근거다. 가져오기 엔진/프로젝트 형식/미디어는 변경하지 않는다.
+- 기준:독립 가져오기 메뉴 없이 프로젝트 열기로 저장 목록과 외부 가져오기에 도달하고, 한국어/영어 안내가 일치한다. 소스/현지화/직렬 빌드와 실제 메뉴·파일 선택·취소는 구분해 기록한다. 실제 미입증 게이트는 OPEN이다.
+- 현재:메뉴/목록/외부 열기 연결과 현지화 구현, canonical Xcode27 Debug 빌드/서명·확장 플래그·소스 동결/리소스 대조 및 문서/버전 검사 완료. 새 후보는 지정/설치하지 않았으며 설치된279의 앱 소스는 여전히3aa807c175다. 다음 설치 후보에서 실제 메뉴·저장 프로젝트/폴더/전달 파일 선택·취소를 검증할 때까지 이 ID는 OPEN이다. 근거 `ios/Reports/PRJ004U318/build-verdict.json`.
+
 ## ALL004E311 · 남은 항목 실행·검증·전달
 
 - 확정 범위: iPad·Mac으로 교정노트, 큐/그룹/편집, 필터/출력/성능을 순차 검증한다. 도움말·iPhone·용량 부족으로 없는 촬영 원본 MP4 21개는 보류한다. 시뮬레이터는 재설치하지 않는다.

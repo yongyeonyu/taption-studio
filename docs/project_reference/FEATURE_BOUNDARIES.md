@@ -191,6 +191,12 @@ forbidden edges apply before implementation:
 
 ## Project-browser edit boundary
 
+- `SharedEditorBottomMenuViews` presents one Open Project entry. Its browser
+  shows saved group/individual projects and a localized Open File or Folder
+  command for Taption, Final Cut FCPXML and LumaFusion. `ContentView` forwards
+  that command to the existing guarded project-folder/transfer-file picker;
+  no new import state or project format is introduced. Legacy phone action
+  identities remain stable while its redundant import row is hidden.
 - `LocalAISSProjectStore` owns title validation, managed-project rename,
   bounded memo normalization, atomic metadata writes and rollback.
 - Browser views own only the trailing swipe action and edit draft. The memo is

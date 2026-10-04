@@ -554,6 +554,9 @@ enum AppUIStrings {
     static let editorHomeMenuTitle = "Home"
     static let recentProjectsTitle = "Recent Projects"
     static let projectBrowserTitle = "Projects"
+    static let projectBrowserImportTitle = "Open File or Folder"
+    static let projectBrowserSupportedFormatsDetail =
+        "Taption · Final Cut Pro (FCPXML) · LumaFusion\nChoose a project folder or a Taption transfer file."
     static let groupProjectsTitle = "Group projects"
     static let individualProjectsTitle = "Individual projects"
     static let groupProjectTypeTitle = "Group project"
@@ -566,7 +569,7 @@ enum AppUIStrings {
     static let projectBrowserPhotosLocation = "Photos Library"
     static let projectBrowserUnavailableLocation = "Unavailable"
     static let projectBrowserMetadataTemplate = "{value1}: {value2}"
-    static let projectImportEmptyTitle = "Import Project"
+    static let projectImportEmptyTitle = "Open Project"
     static let projectImportEmptyMessage = "Project is empty."
     static let projectImportAmbiguousMessage =
         "Select a folder that contains exactly one project."

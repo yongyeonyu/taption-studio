@@ -1890,8 +1890,8 @@
 "Saved projects will appear here." = "저장한 프로젝트가 여기에 표시됩니다.";
 "projectBrowserEmptyTitle" = "아직 프로젝트가 없습니다";
 "No projects yet" = "아직 프로젝트가 없습니다";
-"projectBrowserImportTitle" = "프로젝트 파일 가져오기";
-"Import Project File" = "프로젝트 파일 가져오기";
+"projectBrowserImportTitle" = "파일·폴더에서 열기";
+"Open File or Folder" = "파일·폴더에서 열기";
 "projectBrowserMetadataTemplate" = "{value1}: {value2}";
 "{value1}: {value2}" = "{value1}: {value2}";
 "projectBrowserPhotosLocation" = "사진 보관함";
@@ -1904,6 +1904,8 @@
 "Saved" = "저장일";
 "projectBrowserTitle" = "프로젝트";
 "Projects" = "프로젝트";
+"projectBrowserSupportedFormatsDetail" = "Taption · Final Cut Pro(FCPXML) · LumaFusion\n프로젝트 폴더 또는 Taption 전달 파일을 선택하세요.";
+"Taption · Final Cut Pro (FCPXML) · LumaFusion\nChoose a project folder or a Taption transfer file." = "Taption · Final Cut Pro(FCPXML) · LumaFusion\n프로젝트 폴더 또는 Taption 전달 파일을 선택하세요.";
 "projectBrowserUnavailableLocation" = "사용할 수 없음";
 "projectBrowserVideoLocationTitle" = "영상 위치";
 "Video Location" = "영상 위치";
@@ -1946,8 +1948,8 @@
 "Select a folder that contains exactly one project." = "프로젝트가 하나만 들어 있는 폴더를 선택하세요.";
 "projectImportEmptyMessage" = "프로젝트가 비어 있습니다.";
 "Project is empty." = "프로젝트가 비어 있습니다.";
-"projectImportEmptyTitle" = "프로젝트 가져오기";
-"Import Project" = "프로젝트 가져오기";
+"projectImportEmptyTitle" = "프로젝트 열기";
+"Open Project" = "프로젝트 열기";
 "projectImportUnsupportedMessage" = "지원하지 않거나 올바르지 않은 프로젝트 형식입니다.";
 "This project format is unsupported or invalid." = "지원하지 않거나 올바르지 않은 프로젝트 형식입니다.";
 "projectImportedWithoutMediaMessage" = "미디어 없이 프로젝트를 가져왔습니다: {value1}. 영상을 복원하려면 LumaFusion 패키지를 가져오세요.";
@@ -1959,9 +1961,9 @@
 "projectMenuCancel" = "취소";
 "projectMenuExport" = "프로젝트 내보내기";
 "projectMenuImport" = "프로젝트 가져오기";
+"Import Project" = "프로젝트 가져오기";
 "projectMenuOpen" = "프로젝트 열기";
 "menu.open_project" = "프로젝트 열기";
-"Open Project" = "프로젝트 열기";
 "projectMenuTitle" = "프로젝트";
 "projectRenamedMessage" = "프로젝트 이름을 변경했습니다: {value1}";
 "Project renamed: {value1}" = "프로젝트 이름을 변경했습니다: {value1}";
