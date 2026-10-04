@@ -4,7 +4,7 @@
 - Document version: `00.02.80-ios`
 - App build number: `284`
 - Request: `RFC005P325`; existing `ALL005E320` gates remain separate.
-- Candidate source: exact clean commit recorded in `ios/Reports/RFC005P325/` before delivery builds.
+- Candidate source: `87d8c2492da2cd13423ccd6a6f9574a1343b0c46`, built clean; later evidence-only commits are not the app's embedded source.
 
 ## Changes
 
@@ -19,6 +19,8 @@
 - Mac package tests: progress7/7, paired names4/4 and new public API1/1. Same-input legacy checksum parity and changed-input negative control passed. Optimized reduced-DTO Mac summary measurements are recorded with24 samples ×3 repetitions; they are not device/frame-budget or end-to-end app speed evidence.
 - Initial test builds failed before executing tests: the engine typealias crossed Swift member-import visibility, then the Special shortcut lacked its new argument. The app wrapper and optional override preserve both boundaries; final build/test passed. Failed result bundles remain retained.
 - Documentation validator passed61 repository Markdown files/18 links/9 skills/3 wrappers;18 development documents were inventoried. Temporary trace scan0. No simulator recreation or blanket cache deletion.
-- Candidate version checkpoint, archive/export, installation/readback and App Store states are recorded as separate subsequent gates. They are not implied by the pre-cut unit tests.
+- Candidate checkpoint executed1/passed1/failed0/skipped0 with the exact selector in checkpoint.xcresult. Normal main push and exact remote source readback passed; no branch-protection bypass. GitHub reports protected=false/effective-rules403/checks0/status-contexts0, not CI PASS.
+- Archive608 seconds/exit0 and export exit0, version/build/full embedded source and strict signatures passed. IPA137517637 bytes, SHA256 `b901cbef4d6375ae86a0393c6b061e4153ecda65b311ab09be5bcf1b03dfd78f`. Paths/provenance are in archive/ipa verdicts and archive-paths.json under `ios/Reports/RFC005P325/`.
+- Fresh ASC query finds no284 build. Upload/VALID/Internal API and screen readback/TestFlight installation remain NOT_RUN. The checkpoint test-host is separate from development or TestFlight delivery.
 - OPEN: real camera21 MP4, AUDI_A6, long Photos, professional-editor roundtrip, listening/touch, actual pipeline cancel/recovery, changed iPhone18 UI, physical resource/frame budgets and Help orientation/action-only videos. iPhone11 remains deferred.
 - Upload policy pending owner reply: the previous final-distribution hold requires original media/owner gates. A known-limitation Internal test candidate was offered; archive preparation does not answer that question or authorize App Store submission.

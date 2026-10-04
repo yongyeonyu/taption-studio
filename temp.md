@@ -1,11 +1,11 @@
 # 남은 작업
 
-## RFC005P325 · 리팩토링·패키지화·비용 최적화와 전달
+## RFC005P325 · TestFlight 전달의 남은 게이트
 
-- 원인: 큐 진행 표시와 ETA 갱신이 동일 항목을 반복 결합/필터/합산하고 출력 이름 정책이 앱에 묶여 있다. 정적 리뷰에서 미저장 교정 초안 재적용이 저장된 규칙을 읽는 경로도 확인했다.
-- 해결: 기존 CoreEngine에 단일 순회 진행 요약, FileSupportKit에 쌍 이름 예약 정책을 두고 앱 어댑터를 유지한다. 재적용은 버튼 실행 시점의 교정 초안을 전달하며 부모 저장/취소 계약과 단일 Undo를 보존한다. 관련 개발문서를 현재 근거로 정리하고 동일 입력 성능·코너케이스를 확인한다.
-- 기준: 집중 검사 exact selector/counts, 변경 전후 동일 입력 계산 정합성과 비용 비교, 현재 문서 전체 감사 및 완료 항목만 삭제, 동결 후보의 main 커밋/정상 푸시·클린 워크트리·TestFlight archive/VALID/Internal readback을 각각 기록한다. 기존 실기기·원본/청취 OPEN을 이 코드 검증으로 닫지 않는다.
-- 배포 확인 대기: ALL005E320의 촬영 원본/대표님 판정 전 최종배포 제한과 새 TestFlight 요청의 관계를 질문했다. 알려진 OPEN을 명시한 Internal 검증 후보 여부는 답변 후 적용한다. 비용 범위는 우선 앱 CPU/메모리/파일 I/O와 빌드/검사 시간으로 진행한다.
+- 원인: ALL005E320의 촬영 원본/대표님 판정 전 최종배포 제한과 이번 TestFlight 요청의 관계를 질문했으며 답변이 아직 없다.
+- 해결: 알려진 OPEN을 명시한 Internal 검증 후보로 진행하는 답변이면 검증된 기존 IPA를 사용한다. 필수 원본 검증 후 전달하는 답변이면 현재 자료 대기를 유지한다. 완료된 리팩토링·교정 수정·집중 검사·문서·main 커밋/푸시·archive/export 기준은 이 목록에서 제거하고 test.md/RFC005P325에 근거를 남긴다.
+- 남은 기준: 업로드·ASC VALID·Internal 그룹/테스터 API 및 실제 화면 readback, 별도 TestFlight 설치/실행/후보 확인. 새로운 코드 변경이 없으면 후보/아카이브를 다시 만들지 않는다. 실제 원본·손/청취·iPhone18·도움말·자원 게이트는 그대로 OPEN이다.
+- 근거/재사용: `ios/Reports/RFC005P325/candidate.json`, `archive-paths.json`, `ipa-verdict.json`, `delivery-verdict.json`, `proposed-beta-notes.json`. 서명·버전·전체 SHA와 IPA 해시를 다시 읽어 확인한 뒤 기존 업로드 스크립트를 사용한다.
 
 ## HLP005F323 · 실기기 도움말 녹화 신호 경로
 
@@ -328,3 +328,17 @@
 ## UIX003Z294 · 설정·회전 후 타임라인 줌 전환 관측
 
 - 현재 검증: 실제265 전체 SHA를 런 시작/끝에서 확인했고8s→설정 열기/닫기/저장→회전, 앱 글꼴+5/두 테마, 컨트롤 상하·Special 좌우의 모든 기록에서50%/편집 가능을 유지했다. 이전 미귀속 런의 Fit0% 발생 조작/원인은 OPEN이며 현재 제품 실패로 보지 않는다. 실제 오류가 입증되면 타임라인 소유자만 최소 수정한다. 큐 기록·원본·문서를 보존한다.
+
+## 새 채팅에서 이어갈 프롬프트
+
+```text
+Taption Studio(/Users/u_mo_c/Documents/taption studio)의 남은 작업을 이어가세요. 대표님께 한국어 존댓말로 보고하세요.
+
+먼저 git status --short --branch와 AGENTS.md를 읽고 필요한 repo 스킬만 적용하세요. Claude Code를 사용한다면 repo wrapper와 caveman/ponytail 전제를 먼저 확인하세요. 시뮬레이터를 재설치하지 말고 iPhone11은 제외하세요.
+
+1. temp.md의 RFC005P325부터 확인하세요. 리팩토링·교정 초안 수정·문서 정리·main 커밋/푸시·archive/export는 완료됐고 TestFlight 전달만 남았습니다. 정확한 앱 소스/후보/IPA는 ios/Reports/RFC005P325/candidate.json, archive-paths.json, ipa-verdict.json, delivery-verdict.json에서 읽으세요. 이후 문서 커밋 HEAD를 내장 앱 SHA로 바꾸지 마세요.
+2. 이전 ALL005E320의 촬영 원본/대표님 판정 전 최종배포 보류와 이번 TestFlight 요청의 관계에 대한 대표님 답변을 확인하세요. 알려진 OPEN을 명시한 Internal 검증 후보로 진행하는 답변이면 기존 IPA의 해시·서명·버전·전체 SHA를 확인하고 ios/Scripts/upload_testflight.sh로 업로드하세요. 새 코드 변경이 없다면 후보/아카이브를 다시 만들지 마세요. VALID·지정 Internal 그룹/테스터 API와 실제 화면 readback, TestFlight 설치/실행/후보 확인을 별도 판정하세요. App Store 제출은 승인 범위가 아닙니다.
+3. 집중 실제 iPad49/49, 후보 checkpoint1/1, Mac 패키지12/12 근거는 해당 Reports와 test.md에 있습니다. 동일 소스 검사는 재사용하세요. Mac 요약 계산 비용 개선을 실제 앱 속도·240/120Hz 통과로 해석하지 마세요.
+4. ALL005E320과 각 잔여 ID의 첫 미입증 단계부터 계속하세요. 촬영 원본21 MP4·AUDI_A6·장시간Photos·외부 편집 왕복·손/청취·실제 큐 복구·iPhone18·도움말·자원 게이트는 OPEN입니다. 없는 자료를 LRF/합성 입력으로 대신 통과시키지 마세요.
+5. 수정 전에 경로/심벌 범위를 정하고 타 세션 작업·.kiro·원본·완료 결과·실패 근거를 보존하세요. 빌드/테스트/기기 명령은 공용 소유자 lock으로 직렬 실행하고 Xcode27의 Swift5/sandbox/Lifetimes/regex 설정을 유지하세요. 실제 통과 항목만 temp.md에서 지우고 test.md와 현재 소유자 문서·활성 릴리스 노트에 근거를 남기세요.
+```

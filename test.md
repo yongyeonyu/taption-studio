@@ -11,6 +11,9 @@
 - 문서/정적:18개 docs 재고·현재 계약/참조를 감사하고 소유자3개·API 계약·temp/test를 갱신했다. 오래된275의 ‘현재’ 문구와282에서 이미 입증한 교정 적용/Undo OPEN을 정리했다. 문서61/링크18/스킬9/래퍼3 PASS, TEMP trace0, diff check PASS. 비용 범위는 앱/빌드/검사이며 전역 Codex 설정·캐시를 변경하지 않았다.
 - 전달 준비: App Store Connect 최신275 VALID/Internal1개를 fresh API로 확인했고284 후보를 동결 직후 지정한다. main API protected=false, effective rules403, checks0/status contexts0(aggregate pending)다. CI PASS로 주장하지 않는다. 커밋/푸시·후보 checkpoint·archive/export와 실제 ASC/Internal 상태는 후속 근거가 생길 때 기록한다. 기존 촬영 원본/대표님 판정 전 최종배포 제한의 Internal 후보 전환 답변은 아직 없다.
 - 근거: `ios/Reports/RFC005P325/`의 review-verdict, focused-r3-verdict/zero-gate, package 로그, queue-summary-benchmark-r2, document-audit와 source-freeze-r4. 기존 실기기·자료·청취 OPEN은 보존한다.
+- 후보/푸시 완료: clean 앱 소스 `87d8c2492da2cd13423ccd6a6f9574a1343b0c46`, **00.02.80 (284)**. main 정상 푸시·원격 exact SHA 일치·워크트리 clean이며 기존 로컬9커밋도 함께 반영했다. protected=false/effective rules403·새 SHA checks0/status contexts0을 확인했다. 정확한 `TaptionTests/versionMatchesCurrentReleaseCheckpoint()` **1실행/1통과/0실패/0스킵**은 checkpoint.xcresult의 selector와 대조했다. 이 테스트 호스트 설치는 별도 개발 전달·TestFlight 설치를 뜻하지 않는다.
+- 아카이브/IPA 완료: canonical script·공용 소유 lock에서 archive608초/exit0, export exit0. 실제 archive/IPA의 com.taption.studio·00.02.80/284·내장 전체SHA87d8c2492da2cd13423ccd6a6f9574a1343b0c46·deep strict 서명을 검증했다. IPA137517637 bytes/SHA256 b901cbef4d6375ae86a0393c6b061e4153ecda65b311ab09be5bcf1b03dfd78f. 새 scratch는 archive-paths.json에 있으며 사전 삭제하지 않았다. manifest의 Swift5/sandbox/Lifetimes/regex 설정은 대조했고, 라이브 compiler probe는 락 해제 뒤라 미실행 전제로 기록했다. quiet SwiftCompile ‘exit0/no further output’ 진단은 실제 빌드 실패와 구분한다.
+- 남은 전달: fresh ASC API에서284 build0건, 업로드/처리/그룹/테스터 화면 및 TestFlight 설치는 NOT_RUN이다. 이전 원본/대표님 판정 전 최종배포 제한을 알려진 한계의 Internal 검증 후보로 전환할지 답변을 기다린다. 새 후보·서명 IPA 준비가 완료된 상태이며 App Store 제출은 범위 밖이다. RFC005P325에는 이 미완료 전달 게이트만 남겼다. 최종 증거 문서 커밋은 앱 소스87d8 SHA와 구분한다.
 
 ## QUE005C324 · 취소 즉시 대기열 메뉴 숨김
 
