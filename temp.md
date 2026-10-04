@@ -7,6 +7,7 @@
 - 완료 기준: 실행한 정확한 selector/수와 현재 소스 증거를 test.md 및 ios/Reports/ALL004E311/에 기록한다. 항목의 모든 기준이 입증된 경우만 삭제하며 자료 부족·보류·손/청취 미판정은 OPEN이다.
 - 진행: 271 집중 실행130개/129 통과/1 경로 별칭 검사 실패를 보존했다. 경로 정규화와 공유 단어 정책을 반영한272/dd14095865b7cb8898bbdbeceb9f2010a6d676ba는 iPad 재검사19/19·누락0, Mac 정적76/76 PASS다. 정상 main 푸시·개발 설치/실행·설치 버전272 확인 및 archive/export/upload exit0, ASC VALID/Internal 포함·테스터1명 API readback 완료. 실제 설치 앱 전체 SHA·UI·그룹/테스터 화면·TestFlight 클라이언트는 별도OPEN이다.
 - 전제:272 화면 러너는 automation mode 활성화 시간 초과로 정확한 RemoteControl selector 실행0이다. xcresult 초기화 실패1건을 제품 실패로 세지 않는다. iPad 설정/잠금과 ASC Chrome 로그인 확인을 요청했다. 새 앱 큐는 stopped/대기23/보관20·resumeOnForeground=false이며 이번에 재분석한 결과가 아니다.
+- 재개 전제 확인:Mac developer tools enabled·automation disabled/authentication not required, iPad lock 조회 성공·DDI usable를 확인했다. Mac 상태를 iPad UI Automation의 증거로 쓰지 않는다. ASC는 패스키 Touch ID 승인 대기다. 원래272/dd1409586의 Debug 앱/테스트 호스트 provenance를 확인했고 physical-272-r2는 test-without-building으로 준비만 했다. 기기 확인/인증 없이 재실행하거나 재빌드·재업로드하지 않았다. 근거 Reports/ALL004E311/resume-preflight.json 및 existing-debug-products-for-resume.json.
 
 ## COR004F310 · 단어 전용 교정노트 확장
 
