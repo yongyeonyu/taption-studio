@@ -480,3 +480,11 @@
 - Mac 파일 계약 대안:17개 소스 조건/54개 현지화 변수와 AI category 키는 호스트 정적 대조가 통과했다. iPad에서 실패한 두 Swift 파일 계약 selector의 PASS로 바꾸지 않는다. 작은 실제 원문 유래 목록의 Cancel은 입증했지만738개 목록 성능·신규279 인식/AI 품질은 이 실험 범위가 아니다.
 - GitHub:main의 해당 SHA와 protected=false를 실제 확인했다. effective rules API403은 규칙 부재 증거가 아니며 check-run0/status context0·pending은 CI PASS가 아니다. archive/export/upload/ASC/Internal/TestFlight279는 미실행이다. 이전275 배포 증거와 분리한다.
 - 완료/OPEN:COR004D317만 temp.md에서 삭제했다. 부모COR004V314/F310의 현재 규칙 적용/단일 Undo·다중 큐 전환·실제 Apple AI 분류/손·청취·성능과 원래 외부 출력/장시간·전체 원본/음성싱크·자원 게이트는 OPEN이다. 전체 근거 `ios/Reports/COR004D317/delivery-279-verdict.json`.
+## ALL005E320 / PRJ005F319 · 전체 잔여 검증 재개·제목 수정
+
+- 기준: main `78ad478a9728ea2267089baea425624d4a1209af`의 깨끗한 상태에서 시작했다. 현재 수정 소스는 아직 후보280 설치본과 다르며 설치·실행·배포 근거가 아니다.
+- 범위: temp.md의 요청ID67개를 8개 작업 묶음과 전체 실행/전달로 매핑했다. `ios/Reports/ALL005E320/pending-coverage.json`은 기존 기준과 근거를 보존한 실행 전 OPEN 목록이다. 도움말·두 iPhone을 재개하며 촬영 원본21 MP4 등 없는 자료는 자료 대기로 남긴다. 최종 TestFlight는 필수 원본/손/청취 게이트 후다.
+- 원인: FCPXML 적용이 클립과 영상 상태를 교체해도 `primaryMediaDisplayName`은 이전 프로젝트 값이었다. 헤더·최근 목록이 이 값을 우선해 이전 이름을 표시했다. `replaceNLETimeline`은 저장된 선택 클립의 표시 이름도 바꾸므로 현재 `videoState.sourceName`을 프로젝트 제목으로 복사하면 선택 클립에 따라 이름이 달라진다.
+- 수정: 타임라인 교체 성공 직후 첫 클립의 이름, 클립이 없으면 열린 프로젝트 파일의 stem을 동기 반영한다. 형식·가져오기 엔진·원본을 변경하지 않았다. 일반 열기·빠른 프레임 사이드카 열기에 이전 제목을 주입하고 첫 클립 이름을 검증하며 오래된 Recent 콜백 검사에도 최종 제목 검증을 추가했다.
+- 빌드: 첫 build-for-testing은 위 선택 클립 조건 발견 후 자신의 xcodebuild에 SIGINT를 보내 exit75로 중단했다. 제품 FAIL/PASS가 아니다. 공용 락 해제를 확인하고 보완한 소스로 r2 build-for-testing을 시작했다. 로그/xcresult는 `ios/Reports/PRJ005F319/`에 보존한다. 실제 테스트 실행 수는 아직 0이며 PASS로 처리하지 않는다.
+- 문서 검사: validate_documentation.py는61문서·18로컬링크·9repo스킬·3Claude wrapper 통과했다. 소스 빌드·실기기 제목·재열기·최근 목록·취소·새 후보 검증은 OPEN이다.

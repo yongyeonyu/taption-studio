@@ -131,6 +131,11 @@ extension ContentViewModel {
         ) else {
             return
         }
+        // The title belongs to this successfully installed project, just like
+        // its clip spine. Keeping the previous media title makes both the
+        // header and Recent entry describe the project that was closed.
+        primaryMediaDisplayName = clips.first?.displayName
+            ?? url.deletingPathExtension().lastPathComponent
         wordCorrectionLearning.restore(plan.recognitionBaseline)
         unsupportedTransitionImportLocations = plan.unsupportedTransitionLocations
         timelineCutBoundaryCandidates = TimelineCutBoundaryCandidateStore.projectMetadata(

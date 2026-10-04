@@ -126,6 +126,7 @@ extension ContentViewModelTests {
         defer { try? FileManager.default.removeItem(at: fcpxmlURL) }
 
         let model = ContentViewModel(previewMode: false, automationLogger: { _, _ in })
+        model.primaryMediaDisplayName = "previous_project.mov"
         let staleRequestID = model.beginWhisperRecognitionRequest()
         let staleRecognitionTask = Task<Void, Never> {
             try? await Task.sleep(nanoseconds: 60_000_000_000)
@@ -137,6 +138,9 @@ extension ContentViewModelTests {
         // Timeline + subtitles are installed synchronously (the multisource
         // composition rebuild that follows is async and not required here).
         #expect(model.nleTimelineClips.count == 2)
+        #expect(model.primaryMediaDisplayName == model.nleTimelineClips.first?.displayName)
+        #expect(model.savedProjectDisplayName == model.nleTimelineClips.first?.displayName)
+        #expect(model.savedProjectDisplayName != "previous_project.mov")
         #expect(model.nleTimelineClips.first?.timelineStartFrame == 0)
         #expect(model.nleTimelineClips.last?.timelineStartFrame == 30)
         #expect(model.videoState.totalFrames == 60)
@@ -254,6 +258,7 @@ extension ContentViewModelTests {
         #expect(model.subtitles.map(\.text) == ["current direct project"])
         #expect(model.projectOpenLoadSession.requestID == nil)
         #expect(model.projectOpenLoadSession.task == nil)
+        #expect(model.savedProjectDisplayName == model.nleTimelineClips.first?.displayName)
     }
 
     @Test func projectOpenRestoresTheCompleteProjectSettingsSnapshot() async throws {
@@ -1350,6 +1355,7 @@ extension ContentViewModelTests {
             if event == "fcpxml_project_loaded" { loadedEvents.append(fields) }
             if event == "project_open_main_actor_phase" { phaseEvents.append(fields) }
         })
+        model.primaryMediaDisplayName = "previous_fast_path_project.mov"
         model.loadFCPXMLProject(from: url)
 
         // Zero canonical parsing on the fast path.
@@ -1387,6 +1393,8 @@ extension ContentViewModelTests {
         // User-visible arrays identical to the canonical slow path.
         #expect(model.subtitles == expected.subtitles)
         #expect(model.nleTimelineClips == expected.clips)
+        #expect(model.savedProjectDisplayName == expected.clips.first?.displayName)
+        #expect(model.savedProjectDisplayName != "previous_fast_path_project.mov")
         #expect(model.videoState.totalFrames == expected.totalFrames)
         #expect(abs(model.videoState.fps - expected.fps) < 0.0001)
         #expect(model.selectedNLEClipID == expected.selectedClipID)
