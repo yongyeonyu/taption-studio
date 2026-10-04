@@ -5,6 +5,10 @@
 - 원인/수정: 기존 stop은 실행 상태만 변경하고 패널/자동자막 모드는 hasItems를 사용해 메뉴가 남고 모두 시작이 큐로 다시 라우팅됐다. 큐 코디네이터가 일시적인 패널 닫힘을 소유하고 stop 콜백 안에서 숨김·실행 무효화를 게시한다. iPad/iPhone 표시 및 메인 자동자막 어댑터는 같은 isPanelVisible을 사용한다. 취소 후 도착하는 그룹 열기 결과는 메뉴를 다시 표시하지 않는다.
 - 실행: r1 빌드 성공, 정확한 집중6개 중5통과/1실패/0스킵. 재열기 테스트의 폴더 경로를 collection.json으로 고친 전제 오류이며 원본 xcresult 보존. r2 빌드 성공, 정확한7개 selector 모두 실행/통과·실패0/스킵0·zero gate 통과. 대기/일시정지/중지/완료·반복 취소의 동기 숨김, 실제 Task 취소·늦은 체크포인트/완료 거절, 완료 결과 보존·수동 재개·그룹 재열기·열기 도중 취소를 검사했다.
 - 근거: `ios/Reports/QUE005C324/r2/selector-verdict.json`와 focused.xcresult. 이는 실제 iPad에서 실행한 단위 검사이며 제품 화면 조작과 구분한다. 새 개발 후보 설치/실제 화면·버전/SHA readback은 별도 게이트다.
+- 전달: 깨끗한 main 후보42bb1f9126f191c58b1b5afc24a6be12f8b182e0/00.02.79(283)의 canonical Xcode27 빌드·strict 서명·설치/실행·registry 및 실제 Help 전체SHA readback PASS. 두 별도 UI 명령 호스트는 정확한 RemoteControlUITests/testRemoteControlSession() 각각1실행/1통과/0실패/0스킵이다. 명령 호스트 성공과 제품 관찰을 구분한다.
+- 실제 화면: 기존 중지23개 큐에서 활성 취소→panel 부재, QA 완료1/1 그룹 재열기→panel 복귀→활성 취소→panel 부재를 관찰했다. 원래 편집 영상/파형/자막은 남는다. 마지막에는 원래0074 화면과 취소된 패널 상태로 마무리했다. screenshots/AX 명령은 physical/에 보존한다. 실인식 중 엔진 정리/자원 만료·iPhone18 변경 UI는 미입증이며 부모 QUE004C309/ALL005E320에 OPEN이다.
+- 보존: 기존 큐23/보관20은 첫 취소 후 및 복원/재실행/마지막 취소 후 모두 SHA9ad9167e0aef3fb083e7e71f1890af19a1540b73c4ed2d62e6faaa17e25afd69로 바이트가 같다. 검증 그룹 열기로 바뀐 current marker와 prefs는 종료 후 원래 값으로 복원했다. 최종 marker는 바이트 동일이고 prefs의 기존 레코드/내용/북마크는 같으며 첫 recent/group id·lastOpenedAt와 source-access lastGrantedAt만 실행 시 갱신돼 전체 prefs 바이트 동일로 주장하지 않는다. after/preference-delta.json에 정확한5개 필드가 있다.
+- 결론: 요청한 즉시 메뉴 닫기 항목만 temp에서 제거했다. 전체 취소/저장/복구·휴대폰·배포 게이트는 닫지 않는다. `ios/Reports/QUE005C324/delivery-verdict.json`, `handoff/00.02.79-283-20261004T191336Z/summary.md`. TestFlight/푸시는 미실행이다.
 
 ## PRJ004U318 · 프로젝트 열기·가져오기 통합
 
