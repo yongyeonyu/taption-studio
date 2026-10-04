@@ -493,3 +493,11 @@
 - 그룹 관찰: 명시적 openCollection은 코드상 archived를 포함한 전체 자식을 펼친다. 큐23개/보관20개가43개/보관0개로 바뀌었지만43개 항목 ID/내용은 모두 동일했다. 자동 앱 복원과 구분하는 기존 설계이며 소스를 수정하지 않았다. 원래 큐를 사전 바이트로 복원하고 앱 설정의 테스트·UI 변경 키를 복원했다. 재실행 후 큐와 앱 설정 readback이 사전과 같다. 가져온 QA project_2/project_3는 보존했다.
 - 콘솔: 집중 테스트의AVAudioSession 메인 스레드 경고를 실제 로그에 보존했다. UI host 요약의runtimeWarnings0을 앱 전체 경고 부재로 확대하지 않는다. 성능/자원 게이트는OPEN이다.
 - 완료/남음: PRJ005F319만temp.md에서 제거했다. 교정·큐/그룹·편집·Help/iPhone·원본/음질·성능·자원 및 최종배포는OPEN이다. main 로컬 커밋은1057555d4이며 이번 후보의 push/archive/upload/TestFlight는미실행이다. 최종 근거 `ios/Reports/PRJ005F319/delivery-verdict.json`.
+
+
+## COR005F321 · 교정 다시 적용 접근 경로 복구
+
+- 후보281 실제 화면에서 교정노트만 활성이고 자막학습은 비활성이었다. 기존 다시 적용 버튼은 자막학습 분기에만 있어 접근할 수 없었다. `COR004V314/candidate-281-r1/physical/281-correction-ready.jpg`와 응답에 증거를 보존했다. 첫 명령은 러너 초기화 전 전달돼 삭제되었고 타임아웃했으며 이후 명령은 실제 처리됐다. 러너 실패나 제품 실패로 섞지 않는다. 종료 명령 확인 및 락 해제 후 해당 화면 소유자만 수정했다.
+- 기존 카드/문구/콜백을 교정노트에 재사용했다. 공개 API·규칙 저장·비활성 탭 정책은 유지한다.
+- Xcode27 build-for-testing PASS. iPad AISettingsContractTests는 정확한14개 실행·12통과·2실패·0스킵, exit65다. 두 실패는 소스와 Language 파일의 Mac 절대경로가 iOS에 없는 NSCocoaErrorDomain260이며 제품 검사 통과로 바꾸지 않는다. Mac 정적 동등 조건72/72는 별도 표면이다. 근거 `ios/Reports/COR005F321/focused-summary.json`, `focused-tests.json`, `mac-static-contracts.json`.
+- 후보282를 새로 지정한다. 설치/readback 및 실제 현재 규칙 적용/단일Undo는 OPEN이며 수동 규칙으로 AI 분류 품질을 판정하지 않는다.

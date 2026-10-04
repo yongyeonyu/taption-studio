@@ -90,7 +90,10 @@ struct SubtitleLearningHostView: View {
                     bilingualExportCard(compact: horizontalSizeClass == .compact)
                 }
             case .correctionNotes:
-                WordCorrectionNoteEditorView(model: correctionNoteModel)
+                VStack(alignment: .leading, spacing: TaptionDesignMetrics.standardSpacing) {
+                    reapplyCorrectionsCard
+                    WordCorrectionNoteEditorView(model: correctionNoteModel)
+                }
             }
         }
         .accessibilityElement(children: .contain)

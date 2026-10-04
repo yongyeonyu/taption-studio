@@ -1,0 +1,20 @@
+# Taption 00.02.78 (282)
+
+- Release app version: `00.02.78`
+- Document version: `00.02.78-ios`
+- App build number: `282`
+- Request: `COR005F321` / `COR004V314` / `ALL005E320`.
+- Candidate source: exact clean commit recorded before the canonical development build in `ios/Reports/COR005F321/`.
+
+## Changes
+
+- Make the existing Re-apply Corrections card accessible in the active Correction Notes tab. Reuse existing localization, semantic UI and saved-rule application callback. Disabled AI/provider and subtitle-learning tabs remain disabled.
+- Include the project-title synchronization verified in candidate281; its earlier device proof remains linked separately.
+
+## Evidence status
+
+- Pre-cut source build-for-testing succeeded. AISettingsContractTests executed14/passed12/failed2/skipped0 on iPad; the two source/catalog contracts cannot access Mac repository paths on iOS (NSCocoaErrorDomain260). Preserve failures as harness prerequisites, not product failures or whole-suite PASS. Mac static equivalent checks passed72/72; they are not XCTest execution.
+- Evidence: `ios/Reports/COR005F321/`. Prior281 UI host executed1/passed1/failed0/skipped0 and actual screen confirmed the inaccessible reapply action before the fix.
+- OPEN: candidate282 clean build/signing, install/version/full-SHA readback, actual correction application/single Undo and multi-child transitions, plus all other remaining temp.md gates.
+- Required original21 camera MP4, AUDI_A6, long Photos and external-editor roundtrip materials are unavailable. Original-media and owner touch/listening gates must precede final distribution.
+- NOT_RUN: archive/export/upload/ASC/Internal/TestFlight282. Do not infer these from a development install.
