@@ -1,16 +1,29 @@
 # 검증 기록
 
+## ALL004E311 · 272 후보 실행·전달
+
+- 소스:00.02.68(272)/dd14095865b7cb8898bbdbeceb9f2010a6d676ba. 7fe2586bf와dd1409586의 기능/보완 커밋을 포함해 승인된 로컬5개 커밋을 정상 main 푸시했다. 원격 head 일치, branch API protected=false, CI 목록0이며 우회를 사용하지 않았다. 근거 candidate-source.json/push-272-verdict.json/git-push-272.log.
+- iPad 집중 재검사:19 전체/19 PASS/0 FAIL/0 SKIP, 요청4모음/체크포인트 누락0. BatchCaptionCollectionStoreTests7·AISettingsContractTests8·WordCorrectionAppleReviewRuntimeTests3·현재 버전1이다. r1의 정확한 movedCollectionRebasesVerifiedReanalysisInputAndRejectsAbsoluteOnlyReference() 경로 별칭 실패는 r2에서PASS다. 두 repo 소스 파일 검사는 iPad selector에서 제외하고 Mac 정적76/76·negative control로 별도 판정했으며 Swift named-test 실행으로 세지 않는다. 근거 focused-272-r2.xcresult/summary/tests/verdict 및 mac-ai-static-verdict.json.
+- 실제 Apple 모델:physicalAppleAvailabilityAndReviewAreAccounted()에서 available/english_supported=true/teh→the approved=true,4.236초. 합성 영어1건이며 실제 한영 오류 분류 품질이나 자동 등록/Undo 화면 전체 통과가 아니다.
+- 개발 전달:canonical build wrapper exit0·codesign verify PASS; devicectl 설치/실행 exit0·설치 registry00.02.68(272),builtByDeveloper=true. 생성 앱 provenance 전체 SHA는후보와 일치하지만 실제 설치 앱 전체 SHA의 화면/log readback은OPEN이다. 최초 launch 옵션 순서의 CLI exit64는 수정 후r2 exit0이며 제품 오류가 아니다. 근거 build-272-device.log/built-272-identity.json/device-272-install/launch-r2/apps.json.
+- 화면 전제 실패:physical-272-r1.xcresult의 RemoteControlUITests/testRemoteControlSession() 정확한 실행0, runner automation mode 초기화 실패 기록1·PASS0이다. 오래된 rc response1791041585407은 제외했다. lock 해제 후 iPad 설정/잠금 전제 확인을 요청했다. 앱 크래시나 제품 테스트 실패로 올리지 않는다. 근거 physical-272-r1-verdict/summary/tests.json.
+- 큐 보존 관찰:현재 실제 app container의 job9575DD42-1DB0-4DD6-93A0-7A5F75FDBA73는stopped/ready23/archived20(completed·noSpeech)/resumeOnForeground=false다. queue SHA256=9ad9167e0aef3fb083e7e71f1890af19a1540b73c4ed2d62e6faaa17e25afd69. 새 분석 실행이나 원본21개 판정이 아니다. 근거 queue-272-before-ui.json/observation.json.
+- 배포 빌드:archive/export exit0·아카이브 앱 서명/272/전체 SHA 일치. IPA137479539바이트/SHA256=38c5ea82874eb2d6e80c6c7a6b83830bc7d77b50c28dd540b883f60877cc3cd4. archive log의 TaptionSpeechRuntimeKit SwiftCompile ‘exit0/no further output’ 진단을 보존했으며 진단0이라고 주장하지 않는다. 업로드·VALID/Internal·테스터 화면·TestFlight 기기 출처는 별도 게이트다. 근거 archive-272-verdict/run-manifest/log·ipa-272-verdict.json 및 upload/ASC 최신 증거.
+- ASC:upload exit0·delivery/build8f01695d-31a1-4d62-b094-0f17e9a99af1·00.02.68(272) VALID/expired=false다. Internal bd60bcb3-e583-4915-b605-6b1deb16712b의 contains_build=true·tester_count=1·목록 추가 페이지없음을 API로 확인했다. 그룹 추가POST는422 ‘Cannot add internal group to a build’로 거부됐으나 재조회에서이미 포함된 사실을 확인했다. 한국어/영어 beta notes 저장 완료. Chrome 로그인 만료로 그룹/테스터 화면은OPEN, iPad 개발 설치를 TestFlight 설치로 세지 않는다. 근거 asc-272-identity.json/asc-internal-readback.json/asc-272-attach.log/asc-beta-notes-*-272.json.
+- OPEN/보류:UI·실제 프로젝트 원문/제안/저장/재열기·손·청취·출력 외부 바이트·성능/자원/백그라운드는 입증 범위만 유지한다. 도움말/iPhone과 용량 부족으로 없는 촬영원본MP4 21개는대표님 요청으로 보류이며 시뮬레이터를 복구하지 않았다. 현재 iCloud 최신269 로그를272 증거로 사용하지 않았다.
+
 ## COR004F310 · 교정노트 구현·검증
 
 - 271 실제 iPad(iPad14,6/iOS27.0.1) 집중 실행:130 전체/129 통과/1 실패/0 스킵, 요청16개 selector 누락0. 새 교정 정책7·coordinator3·원문 persistence4·Apple guard/parser2 및 큐 동결 검사는 PASS다. coordinator 승인은 mock이며 실제 Apple AI 품질 통과가 아니다. 근거 ALL004E311/focused-271-r1-verdict.json와 원본 xcresult.
-- 실패 분류: 이동한 모음 input의 실제 URL은/var, 예상은/private/var다. 같은 sandbox 파일을 가리키며 원본/해시·absolute-only 차단 검사는 통과했다. 기존 BatchCaptionCollectionStoreTests의 경로 기대값을 정규화한다. Mac 정적 검사에서 이전 trim-literal 조건도 확인했고 추가 버튼이 공유 단어 정책/trim을 사용하도록 보완했다.272를 새 후보로 구분하며 재검증은 pending이다.
+- 실패 분류: 이동한 모음 input의 실제 URL은/var, 예상은/private/var다. 같은 sandbox 파일을 가리키며 원본/해시·absolute-only 차단 검사는 통과했다. 경로 기대값 정규화와 공유 단어 정책/trim을272로 구분했고 실제 재검사19/19 및 Mac 정적76/76 PASS다. 세부 selector/Apple1건은 위 ALL004E311과 해당 xcresult에 연결한다.
 
 - 인터뷰 후 구현: 최초 인식 원문을 선택적 journal/manifest 자산으로 보관하고 사용자 텍스트 확정만 비교한다. 원본 자막 식별값으로 재편집/복사/재인식을 중복 집계하지 않으며 서로 다른 자막3개와 Apple 로컬 판정을 모두 요구한다. 미지원은 추천/수동을 유지하고 모두 무시는 현재 목록만 닫는다.
 - 저장/동시성: note 변경을 직렬화하고 설정 draft delta를 최신 note에 병합한다. 큐 note/자동 적용을 fingerprint에 포함하며 worker는 이 사본만 사용한다. 현재 자막은 새 규칙만 적용/한 Undo다. 자동 분석·구조 편집·Undo/Redo를 didSet 학습에서 제외했다.
 - UI: AI 서비스/자막 학습 비활성·교정노트 기본, 공통 입력/버튼과 한 줄 추가·match picker 제거·기존 규칙 보존/검토 필요. 영어/한국어 copy와 생성 리소스 일치.
 - 컴파일: r1 exit65는 새 segmented control 인수 순서 오류1건이며 수정 후 r2 exit0. 원문 매칭을 이진 탐색으로 보완하고 전경/큐 인식·MOV 출력 중 AI 우선순위 취소를 연결한 최종 r3 exit0, TEST BUILD SUCCEEDED8430행. 새 테스트까지 컴파일됐지만 실제 실행은0/NOT_RUN. source-freeze-r3.json의 소스이며 ios/Reports/COR004F310/에 로그/이전 실패를 보존한다.
-- 현재 gates: 현지화/문서/diff/새271 버전 정합성 PASS. 정확한 selector 실행·실기기 AI·메뉴·저장/재열기·손/청취·성능은 OPEN이다. 새271 후보/커밋/설치/ASC는 ALL004E311 증거로 별도 기록한다.
+- 현재 gates:현지화/문서/diff/272 버전·정확한 집중 단위 검사·Apple 합성 영어1건 PASS. 실제 메뉴·원문 저장/재열기·편집·제안·AI 한영 품질·손/청취·성능은OPEN이다. 후보/설치/배포는 ALL004E311로 별도 기록한다.
 
+- 이하 기록은 인터뷰 전 설계 검토 당시의 관찰이며 위 구현/272 결과와 구분한다.
 - 판정: 소스와 Apple 공식 문서를 확인한 설계 검토다. 앱 소스 수정·테스트 추가/실행·빌드·기기 설치는 이번 의견 단계에서 수행하지 않았다. PRJ004G308·QUE004P307·QUE004C309 등 기존 변경을 보존했다.
 - 소스 사실: CorrectionSuggestionAccumulator.record/substitutions는 공백 토큰 수가 동일한 위치별 치환을 기록하고 suggestions(minOccurrences:2)로 노출한다. dismissedKeys와 dismiss는 개별 무시를 지속한다. WordCorrectionNoteEditorViewModel에는 acceptSuggestion/dismissSuggestion이 있으나 모두 무시가 없다.
 - 소스 사실: ContentViewModel+WordCorrection.recordCorrectionSuggestionsFromLocalEdit는 동일 subtitle ID의 변경 직전/후 텍스트를 수집한다. ContentViewModel의 자막 변경 observer가 이를 호출하고, 교정 적용 경로는 suppressCorrectionSuggestionRecording으로 자기 결과 관찰을 막는다. 최초 인식 원문·수동 편집 확정·원인 분류에 대한 추가 소유자/근거가 필요하다.

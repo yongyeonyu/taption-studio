@@ -20,9 +20,15 @@
 ## Evidence status
 
 - COR004F310 generic iOS Debug build-for-testing r3 PASS, exit0. R1 argument-order failure and r2 compilation retained. Physical271 focused run executed130:129 passed/1 path-alias assertion failed/0 skipped; all16 requested suite/checkpoint selectors appeared. Correction-specific tests passed. The canonical-path assertion was repaired; source checks are separately accounted on Mac.
-- Localization/document checks PASS before candidate cut. 271 checkpoint PASS;272 current-version and repair/regression gates pending.
+- Localization/document checks PASS before candidate cut.272 focused iPad execution19/19 PASS,0 failures/0 skipped,4 requested suite/checkpoint selectors matched. The exact canonical-path regression and current-version checkpoint passed. Mac source-equivalent checks76/76 PASS are static assertions, not named Swift execution.
 - Follow-up: align Add-button validation with the core single-word policy. New272 distinguishes this UI change; original271 failure evidence is retained.
 - Prior candidate device facts remain in their original reports and do not prove this source.
-- OPEN: exact focused tests, Apple model execution/availability, current queue/group save/reopen/UI, hands/listening, performance/memory/thermal/background, Files/Photos output and decoded alpha, 20-minute Photos input and external-editor roundtrip.
+- Apple device probe: available, English supported; synthetic teh→the approved. This single example does not close actual Korean/English classification quality, automatic application or user listening gates.
+- Physical UI runner initialization failed while enabling automation mode. Requested RemoteControlUITests/testRemoteControlSession() executions0; one harness initialization failure retained. Old command responses excluded. Device prerequisite confirmation requested before retry.
+- OPEN: installed app full-SHA screen/log readback, current queue/group/recognition-original save/reopen/UI, hands/listening, AI classification quality, performance/memory/thermal/background, Files/Photos output and decoded alpha,20-minute Photos input and external-editor roundtrip.
 - Deferred: help/iPhone and unavailable original 21 camera MP4s, their lossless/A/V/proxy-linkage tests. LRF or synthetic results cannot close these original-input gates.
-- Development install/SHA readback, main push/CI, archive/export/upload, VALID/Internal tester visibility and TestFlight client install/launch remain separate pending gates.
+- Development build/signing/install/launch and installed registry00.02.68(272) PASS,builtByDeveloper=true. Current stopped queue has23 ready/20 archived items and resumeOnForeground=false; this is not a fresh analysis run.
+- Normal main push confirmed remote source SHA dd14095865b7cb8898bbdbeceb9f2010a6d676ba. Branch API reports protected=false; no CI runs listed; no bypass used.
+- Archive/export exit0; signed archive and IPA version/build/full SHA match candidate. IPA SHA25638c5ea82874eb2d6e80c6c7a6b83830bc7d77b50c28dd540b883f60877cc3cd4. SpeechRuntimeKit SwiftCompile exit0/no-output diagnostic retained despite successful final archive.
+- Upload exit0; build8f01695d-31a1-4d62-b094-0f17e9a99af1 is00.02.68(272)/VALID/not expired. Internal group API readback confirms this build and1 tester; no additional tester pages. Manual relationship POST returned422,but the authoritative readback already contained the build. English/Korean beta notes saved.
+- OPEN:Internal group/tester screen readback awaits Chrome sign-in; TestFlight client install/origin/launch remains separate from the developer install. Current-session evidence:ios/Reports/ALL004E311/.
