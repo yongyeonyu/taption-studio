@@ -2,6 +2,15 @@
 
 ## PRJ004U318 · 프로젝트 열기·가져오기 통합
 
+- 280 전달:클린 main `f9586171a277d717c547b6b089b49b9ffc464c09`을00.02.76(280)으로 정상 커밋·푸시하고 canonical Xcode27 Debug 빌드/서명·패키징 버전/전체 SHA를 대조했다. Swift5·disable-sandbox·Lifetimes·bare-slash-regex·indexNO를 실제 확장 swiftc 인자에서 확인했다. Lifetimes는 -Xfrontend 사이에 있으므로 첫 단순 문자열 측정 실패는 인자 판독을 바로잡았으며 빌드 실패/재빌드는 없었다.
+- 실행:정확한 `TaptionTests/TaptionTests/versionMatchesCurrentReleaseCheckpoint()` 실행1/통과1/실패0/스킵0, `TaptionUITests/RemoteControlUITests/testRemoteControlSession()` r1/r2 각각1/1/0/0·zero gate·selector 일치다. r1의 UI 호스트 PASS를 전달 파일 성공으로 해석하지 않는다. 재사용 러너 메타데이터 CFBundleVersion1과 실제280 앱 source SHA를 구분한다. 실제 명령27개 묶음/106개 operation은 전부 응답이 있으며 없는 메뉴/닫힌 창 조회는 의도한 부재 검사다.
+- 실화면:iPad Pro12.9(6th)/iPadOS27.0.1의 실제00.02.76/280/전체 SHA를 확인했다. 별도 가져오기 행이 없고 프로젝트 열기1개, 그룹/개별 목록·한국어 Taption/Final Cut Pro(FCPXML)/LumaFusion 안내·공통 파일/폴더 명령이 보인다. 기존 QA 프로젝트 선택 후 영상/저장된 한국어 자막이 열리고, Files picker 취소 후 편집 화면으로 돌아온다. 시스템 picker의 접근성 자식이 부족한 구간은 실제 스크린샷에서 읽은 좌표로 XCUITest를 실행했다. 폴더/전달 파일 선택도 화면으로 기록했다.
+- 가져오기:실제278 QA0075 native snapshot으로 검증 폴더와 독립 인코딩 전달 파일을 준비했다. 폴더는 인식 원문6개와 영상을 열었다. 최초 전달 파일은 Python gzip의 XFL02 헤더가 앱 전용 deterministic XFL00과 달라 실제 오류를 냈다. 기기의 실패 파일도 같은 해시였다. 실패 파일/화면/xcresult를 보존하고 앱 소스 변경 없이 같은 decoded payload·정상 헤더의 별도 runtime 파일로 r2를 실행해 성공했다. 실제 가져온 managed project/project_1 각각 manifest7/7 크기·SHA, SRT와 recognition-original 자산 바이트가 fixture와 일치한다. 이 결과는 일반 gzip/외부 편집기 전체 호환성 검증이 아니다.
+- 보존:기존23/보관20 stopped 큐는 시작하지 않았다. QA 저장 프로젝트 열기로 current marker가 기존 QA job D3DA1CB4로 바뀐 것을 먼저 보존하고 앱 정지/호스트 종료 뒤 원래9575DD42 marker만 복원했다. 큐·교정 파일·QA0075 입력은 전후 SHA/바이트 일치이며 재실행 뒤 marker/큐/교정도 같다. 기존 프로젝트 폴더35개는 유지했고 전환 보호 저장0074_D_10과 가져온project/project_1만 추가돼 모두 보존했다. 전체 원본20/21개 해시를 소급 주장하지 않는다.
+- 별도 제품 문제:폴더/전달 파일 가져오기 뒤 실제 클립/자막/원본 참조는0075인데 헤더 제목은 이전0074다. persisted native FCPXML/state에는0074가 없고 화면은 model.savedProjectDisplayName→primaryMediaDisplayName을 우선한다. 이름 갱신/화면 publication/늦은 load 구분은 PRJ005F319로 OPEN이다. 이 문제와 최초 압축 헤더 전제 오류를 구분한다.
+- 상태/근거:PRJ004U318의 iPad 메뉴 통합 기준은 통과해 temp.md에서 제거했다. `ios/Reports/PRJ004U318/candidate-280/delivery-verdict.json`, `handoff/00.02.76-280-20261004T145831Z/`의 exact checkpoint·physical/r2 xcresult, 실제 명령/화면, native-import-readback와 preservation-after/after-relaunch가 근거다. main protected=false·effective rules403·checks0/status contexts0/pending을 그대로 기록하며 CI PASS나 규칙 부재로 추정하지 않는다. 도움말/iPhone/없는21 MP4 보류·기존 실편집/청취/성능 OPEN, 280 TestFlight 미실행은 유지한다.
+
+- 아래는 설치 전 초기 소스 검증 이력이며280의 완료 판정과 구분한다.
 - 후보 재개:다음 실행 요청에 따라 sourcefc4f0f074의 통합 UI를00.02.76(280)으로 구분한다. 저장 버전4개 소유자만 갱신하고 직렬 checkpoint/build/install/UI 순서로 진행한다. list_test_devices 및 paired iPad 동적 발견은 iPad Pro12.9(6th)/iPadOS27.0.1이며 실제 서비스/화면 증거는 후속 기록까지 미입증이다.
 - 소스 판독:기존 가져오기는 프로젝트 폴더의 Taption-native FCPXML/Final Cut FCPXML/LumaFusion(lfarchive·lfpackage)과 Taption 전달 파일을 처리하고, 열기는 앱의 그룹/개별 프로젝트 목록을 보여 준다. 두 메뉴를 파일 형식별 전용 메뉴로 설명하면 부정확하다.
 - 구현:프로젝트 메뉴의 별도 가져오기 행과 더보기의 중복 행을 숨겼다. 프로젝트 열기 창 안에 공통 명령 행 스타일의 파일·폴더에서 열기와 영어/한국어 지원 형식·폴더 안내를 추가했다. 빈 목록에서도 접근 가능하며 Root ContentView가 기존 편집 잠금 확인 후 presentProjectFilePicker로 전달한다. 이 기존 메서드가 목록을 닫고 picker 모드를 project로 바꾼다. 그룹/개별 목록과 import 엔진·파일 허용 형식·security scope·프로젝트 저장 형식은 변경하지 않았다.

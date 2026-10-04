@@ -1,20 +1,19 @@
 # 남은 작업
 
-## PRJ004U318 · 프로젝트 열기·가져오기 통합
+## PRJ005F319 · 프로젝트 전환 뒤 헤더 제목 동기화
 
-- 원인:프로젝트 메뉴의 가져오기는 Taption/Final Cut FCPXML/LumaFusion 폴더·Taption 전달 파일을 처리하고 열기는 저장된 그룹/개별 목록을 보여 준다. 이름만으로 형식과 경로를 구분하기 어렵다.
-- 해결:메인/더보기는 프로젝트 열기 하나로 모으고, 그 창에 파일·폴더에서 열기 및 지원 형식/폴더 안내를 넣어 기존 가져오기 경로를 연결한다. 그룹/개별 목록과 미디어·저장 의미를 보존한다.
-- 허용 경로:SharedEditorBottomMenuViews.swift·SharedEditorHomeViews.swift·ContentView.swift의 메뉴/열기 창/콜백, AppUIStrings.swift의 해당 문구, Language/screens/projects.json과 그 생성 리소스(LanguageCatalog.json·9개 lproj/Localizable.strings), FEATURE_BOUNDARIES의 프로젝트 브라우저 계약, temp/test/활성 릴리스 노트, Reports/PRJ004U318의 실행 근거다. 가져오기 엔진/프로젝트 형식/미디어는 변경하지 않는다.
-- 기준:독립 가져오기 메뉴 없이 프로젝트 열기로 저장 목록과 외부 가져오기에 도달하고, 한국어/영어 안내가 일치한다. 소스/현지화/직렬 빌드와 실제 메뉴·파일 선택·취소는 구분해 기록한다. 실제 미입증 게이트는 OPEN이다.
-- 현재:메뉴/목록/외부 열기 연결과 현지화 구현, canonical Xcode27 Debug 빌드/서명·확장 플래그·소스 동결/리소스 대조 및 문서/버전 검사 완료. 새 후보는 지정/설치하지 않았으며 설치된279의 앱 소스는 여전히3aa807c175다. 다음 설치 후보에서 실제 메뉴·저장 프로젝트/폴더/전달 파일 선택·취소를 검증할 때까지 이 ID는 OPEN이다. 근거 `ios/Reports/PRJ004U318/build-verdict.json`.
-- 재개:대표님의 다음 실행 요청으로280/.76 개발 후보를 지정한다. 변경 범위에 AppVersion.swift·TaptionTests.swift의 버전 리터럴, 소문자 pbxproj의 전체 버전 세트와 활성 릴리스 노트 교체만 추가한다. 기존279를 새 UI의 설치 증거로 사용하지 않는다. 실제 iPad 저장/외부 선택·취소 검증은 새 후보 설치 뒤 수행하며 도움말/iPhone/없는 원본21 MP4 보류는 유지한다.
+- 재현:280의 저장 프로젝트 열기·네이티브 폴더/전달 파일 가져오기에서 실제 클립/영상/자막은 QA0075인데 상단 헤더 제목은 이전 DJI0074에 머문다. 전달 파일도 성공한 r2에서 재현되며 압축 헤더 전제 오류와 구분한다. 가져온 두 프로젝트의 native manifest 7/7·원문/SRT 바이트는 올바르다.
+- 원인 후보:ContentView의 제목은 model.savedProjectDisplayName을 전달하며 이 값은 primaryMediaDisplayName을 최우선으로 사용한다. 불러온 FCPXML의 프로젝트 이름과 state에는0074가 없다. 네이티브 열기의 primary 이름 갱신 누락과 현재 화면 publication 누락을 구분하고, 오래된 load generation이 새 이름을 덮는지도 확인한다. 아직 원인을 확정하거나 앱 소스를 수정하지 않았다.
+- 다음 허용 범위:ContentViewModel+FCPXMLProjectApply.swift·+FCPXMLSave.swift의 이름 갱신/선택 소유자, 그 경로의 집중 FCPXML-open 검사, temp/test/활성 노트/Reports. 다른 소유자가 필요하면 경로와 이유를 먼저 보고한다. 가져오기 엔진·프로젝트 형식·원본/큐/교정 자료는 보존한다.
+- 기준:동일0074→0075 입력으로 저장 목록/폴더/전달 파일 전환 직후 올바른 프로젝트 제목이 보이고, 멀티클립 제목이 클립 개수 문구로 바뀌지 않는다. 저장·최근 목록·재열기와 취소/오래된 콜백을 검증한다. 앱 수정은 현재 실행/락 종료 후 하고 새 후보를 구분한다.
+- 근거: `ios/Reports/PRJ004U318/candidate-280/delivery-verdict.json`와 `handoff/00.02.76-280-20261004T145831Z/physical/280-after-open-media-labels.txt`, 폴더/전달 파일 결과 화면·native-import-readback.json. 메뉴 통합 PRJ004U318 자체의 iPad 기준은 통과해 test.md로 옮겼다. 도움말/iPhone/없는 촬영 원본21 MP4 보류와 다른 OPEN은 유지한다.
 
 ## ALL004E311 · 남은 항목 실행·검증·전달
 
 - 확정 범위: iPad·Mac으로 교정노트, 큐/그룹/편집, 필터/출력/성능을 순차 검증한다. 도움말·iPhone·용량 부족으로 없는 촬영 원본 MP4 21개는 보류한다. 시뮬레이터는 재설치하지 않는다.
 - 전달: 기존 변경과 3개 로컬 커밋을 보존하고 소스 동결 후 새 후보, main 커밋·푸시, TestFlight VALID/Internal readback, iPad 개발/배포 설치를 각각 입증한다. 실제 손·청취는 자동 검사 후 대표님과 확인한다.
 - 완료 기준: 실행한 정확한 selector/수와 현재 소스 증거를 test.md 및 ios/Reports/ALL004E311/에 기록한다. 항목의 모든 기준이 입증된 경우만 삭제하며 자료 부족·보류·손/청취 미판정은 OPEN이다.
-- 전달 상태: 현재 개발 설치본00.02.75(279), 앱 소스 `3aa807c175eb2b4035348da0e6e5a211de939627`다. 정상 main 커밋·푸시, canonical Debug 빌드/서명, 정확한 버전 검사1/1, 설치·실행·실제 버전/전체 SHA·추천 수락 후 취소/재열기와 저장 파일 보존을 확인했다. 원래 stopped23/보관20 큐·marker·교정 집계738개/기존 무시10개는 복원/재실행 후 바이트가 같다. 근거 `ios/Reports/COR004D317/delivery-279-verdict.json`. TestFlight 최신 입증본은00.02.71(275)/`ee5ce22d7c4f675a5a75a3d0dd0e58342b7a415b`이며 VALID/Internal/테스터·실제 설치 근거는 `ios/Reports/QUE004W312/candidate-275/delivery-verdict.json`이다. 279 archive/upload/ASC/TestFlight는 미실행이며 뒤따르는 증거 문서 커밋을 앱 소스로 쓰지 않는다.
+- 전달 상태:현재 개발 설치본00.02.76(280), 앱 소스 `f9586171a277d717c547b6b089b49b9ffc464c09`다. 정상 main 커밋·푸시, 클린 canonical Xcode27 Debug 빌드/서명·확장 플래그, 버전 검사1/1, 설치·실행·실제 버전/전체 SHA와 통합 메뉴/저장 목록·폴더/전달 파일 선택·취소를 확인했다. UI 명령 호스트는 r1/r2 각각1/1이며 실제 제품 판정은 분리한다. QA 저장 프로젝트 열기에 따라 바뀐 marker만 원래 값으로 복원했고 stopped23/보관20 큐·교정 파일·QA 원본은 바이트가 같다. 재실행 뒤 marker/큐/교정도 같다. 제목 표시 PRJ005F319는 OPEN이다. 근거 `ios/Reports/PRJ004U318/candidate-280/delivery-verdict.json`; 기존279 교정 취소 증거는 `ios/Reports/COR004D317/delivery-279-verdict.json`에 유지한다. TestFlight 최신 입증본은00.02.71(275)/`ee5ce22d7c4f675a5a75a3d0dd0e58342b7a415b`이며 VALID/Internal/테스터·설치 근거는 `ios/Reports/QUE004W312/candidate-275/delivery-verdict.json`이다. 280 archive/upload/ASC/TestFlight는 미실행이다. 후속 증거 문서 커밋을 설치 앱 소스로 쓰지 않는다.
 - 검증 재개 완료: ASC 로그인과 iPad UI Automation/잠금 해제는 해결됐다. 275 배치7·버전1의 집중 검사 8/8, 개발 UI 호스트 1/1, TestFlight UI 호스트 1/1 PASS이며 서로 별도 실행이다. 274 교정 화면과 변경 없는 273의 교정 검사 26개는 기존 증거를 재사용한다. 큐 stopped/대기 23/보관 20과 추천 관찰 738건·기존 무시 10건은 설치 후에도 바이트가 같다. QUE004W312의 세로 폭·세 카드·접힘·회전 복귀는 완료해 목록에서 제거했으며 다른 UI/편집 게이트를 함께 닫지 않는다.
 - 남은 범위: 아래 각 ID의 실제 편집·저장/재열기·출력·손/청취·성능/자원 게이트부터 이어간다. 이미 완료된 인증·동일 소스 검사·배포를 다시 요청하거나 반복하지 않는다.
 
