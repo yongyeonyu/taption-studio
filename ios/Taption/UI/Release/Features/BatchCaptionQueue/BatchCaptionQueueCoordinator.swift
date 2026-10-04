@@ -14,6 +14,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
     @Published private(set) var progress: Double = 0
     @Published private(set) var estimatedRemainingSeconds: Double?
     @Published private(set) var isStopping = false
+    @Published private(set) var isPanelDismissed = false
     @Published var isCollapsed = false
     @Published var isImportMenuPresented = false
     @Published var isSourceMenuPresented = false
@@ -84,6 +85,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
     @Published private(set) var foregroundItemID: UUID?
     @Published private(set) var isForegroundOpening = false
     private var foregroundOpenGeneration: UUID?
+    private var panelDismissalID = UUID()
 
     func beginForegroundOpen(_ generation: UUID) {
         foregroundOpenGeneration = generation
@@ -107,6 +109,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
     }
 
     var hasItems: Bool { !job.items.isEmpty }
+    var isPanelVisible: Bool { hasItems && !isPanelDismissed }
     var isRunning: Bool { task != nil && job.phase == .running }
     var isDocumentLocked: Bool { isStopping || isForegroundOpening || job.phase == .running || job.phase == .paused }
     private var isIdleForQueueMutation: Bool { !isDocumentLocked && task == nil && !isStopping && !isImporting }
@@ -172,6 +175,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
 
     func addFiles(_ urls: [URL], folderAccess: URL? = nil) async {
         guard canEditQueue, pendingDuplicateAddition == nil else { return }
+        isPanelDismissed = false
         let identity = job.id
         let newURLs = BatchCaptionQueueSourceResolver.uniqueVideoURLs(urls)
         if let folderAccess { grantFolder(folderAccess) }
@@ -225,6 +229,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
 
     func addPhotos(_ identifiers: [String]) async {
         guard canEditQueue, pendingDuplicateAddition == nil else { return }
+        isPanelDismissed = false
         let identity = job.id
         var items: [BatchCaptionQueueItem] = []
         for identifier in identifiers {
@@ -240,6 +245,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
 
     func addFolder(_ url: URL) async {
         guard canEditQueue, pendingDuplicateAddition == nil else { return }
+        isPanelDismissed = false
         let identity = job.id
         isImporting = true
         let accessed = url.startAccessingSecurityScopedResource()
@@ -249,7 +255,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
                 try BatchCaptionQueueSourceResolver.videoURLs(in: url)
             }.value
             isImporting = false
-            guard job.id == identity, canEditQueue else { return }
+            guard job.id == identity, canEditQueue, !isPanelDismissed else { return }
             await addFiles(urls, folderAccess: url)
         } catch {
             isImporting = false
@@ -342,6 +348,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
 
     func openCollection(_ url: URL, selectedItemID: UUID? = nil) async {
         guard canEditQueue else { return }
+        let dismissalID = panelDismissalID
         isImporting = true
         defer { isImporting = false }
         do {
@@ -357,6 +364,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
             if let selectedItemID { restored.collectionActiveItemID = selectedItemID }
             try await store.save(restored)
             job = restored
+            if panelDismissalID == dismissalID { isPanelDismissed = false }
             foregroundItemID = nil
             try await publishCollectionProjects(restored)
             if let id = job.collectionActiveItemID, let item = job.allItems.first(where: { $0.id == id }), item.canOpen {
@@ -483,6 +491,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         guard job.remainingCount > 0 else { return }
         let token = UUID()
         generation = token
+        isPanelDismissed = false
         job.phase = .running
         job.resumeOnForeground = false
         message = nil
@@ -569,6 +578,10 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
     }
 
     func stop() {
+        // Publish dismissal before cancellation or asynchronous cleanup. Keep
+        // durable queue results available for explicit group reopen/resume.
+        isPanelDismissed = true
+        panelDismissalID = UUID()
         pause()
         guard isStopping || job.phase == .paused || remainingCount > 0 else { return }
         guard job.phase != .stopped || job.resumeOnForeground else { return }

@@ -5,6 +5,105 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct BatchCaptionQueueCoordinatorTests {
+    @Test func stopDismissesPanelSynchronouslyForIdleStatesAndRetainsResults() async throws {
+        let fixture = try await Fixture.make(itemCount: 2, firstItemCompleted: true)
+        for phase in [BatchCaptionQueuePhase.draft, .paused, .stopped, .completed] {
+            var saved = fixture.coordinator.job
+            saved.phase = phase
+            if phase == .completed { saved.items[1].phase = .noSpeech }
+            try await fixture.store.save(saved)
+            let c = try await Fixture.restore(store: fixture.store)
+            #expect(c.isPanelVisible)
+            c.stop()
+            // No yield or run-loop pump: dismissal belongs to the input callback.
+            #expect(!c.isPanelVisible && c.isPanelDismissed)
+            #expect(c.hasItems && c.job.items == saved.items)
+            #expect(c.job.settings == saved.settings)
+            #expect(!c.job.resumeOnForeground)
+            c.stop()
+            #expect(!c.isPanelVisible && c.job.items == saved.items)
+            let persisted = try await Self.waitForSavedItems(c)
+            #expect(persisted.items == saved.items)
+        }
+        await fixture.cleanup()
+    }
+
+    @Test func stopImmediatelyRevokesRunningWorkAndRejectsLateResults() async throws {
+        let fixture = try await Fixture.make(itemCount: 2, firstItemCompleted: true)
+        let c = fixture.coordinator
+        let completed = c.job.items[0]
+        let barrier = MainActorBarrier()
+        var checkpoint: BatchCaptionQueueCoordinator.Checkpoint?
+        var cancellations = 0
+        var runnerObservedCancellation = false
+        c.cancelProcessing = { cancellations += 1 }
+        c.runner = { _, item, save in
+            checkpoint = save
+            await barrier.wait()
+            runnerObservedCancellation = Task.isCancelled
+            var late = item
+            late.phase = .completed
+            return late
+        }
+        c.start()
+        try await Self.waitUntil { checkpoint != nil }
+        let save = try #require(checkpoint)
+        #expect(c.isPanelVisible)
+        c.stop()
+        #expect(!c.isPanelVisible && c.executionID == nil && !c.isRunning)
+        #expect(c.job.phase == .stopped && cancellations == 1)
+        #expect(c.job.items[0] == completed)
+        c.stop()
+        #expect(cancellations == 1 && !c.isPanelVisible)
+        do {
+            var late = c.job.items[1]
+            late.phase = .completed
+            try await save(late)
+            Issue.record("Cancelled execution accepted a late checkpoint")
+        } catch { #expect(error is CancellationError) }
+        barrier.release()
+        try await Self.waitUntil { !c.isStopping }
+        #expect(runnerObservedCancellation)
+        #expect(!c.isPanelVisible && c.job.items[1].phase == .paused)
+        #expect(c.job.items[0] == completed)
+        c.runner = nil
+        await fixture.cleanup()
+    }
+
+    @Test func explicitCollectionReopenRedisplaysCancelledQueueWithoutStarting() async throws {
+        let fixture = try await Fixture.make(itemCount: 2)
+        let c = fixture.coordinator
+        await c.setCollectionFolder(fixture.folderURL)
+        let folder = try #require(c.job.collectionFolder).resolve()
+        let items = c.job.items
+        c.stop()
+        #expect(!c.isPanelVisible)
+        _ = try await Self.waitForSavedItems(c)
+        await c.openCollection(folder.appendingPathComponent("collection.json"))
+        #expect(c.isPanelVisible && !c.isRunning, "Group reopen failed: \(c.message ?? "no error")")
+        #expect(c.job.items == items)
+        await fixture.cleanup()
+    }
+
+    @Test func cancelDuringGroupOpenDoesNotRedisplayPanelAfterLateCompletion() async throws {
+        let fixture = try await Fixture.make(itemCount: 2)
+        let c = fixture.coordinator
+        await c.setCollectionFolder(fixture.folderURL)
+        let manifest = try #require(c.job.collectionFolder).resolve().appendingPathComponent("collection.json")
+        let barrier = MainActorBarrier()
+        var entered = false
+        c.prepareCollectionTransition = { entered = true; await barrier.wait() }
+        let opening = Task { await c.openCollection(manifest) }
+        try await Self.waitUntil { entered }
+        c.stop()
+        #expect(!c.isPanelVisible)
+        barrier.release()
+        await opening.value
+        #expect(!c.isPanelVisible && c.message == nil)
+        #expect(c.hasItems && !c.isRunning)
+        await fixture.cleanup()
+    }
+
     @Test func legacyPausedQueueCanAttachCollectionWithoutStartingOrChangingItems() async throws {
         let fixture = try await Fixture.make(itemCount: 2)
         var old = fixture.coordinator.job
@@ -383,6 +482,7 @@ struct BatchCaptionQueueCoordinatorTests {
         coordinator.start()
         try await Self.waitUntil { calls.count == 2 }
         coordinator.stop()
+        #expect(!coordinator.isPanelVisible)
         barrier.release()
         try await Self.waitUntil { coordinator.job.phase == .stopped && !coordinator.isStopping }
         #expect(coordinator.job.items.map(\.phase) == [.completed, .paused])
@@ -396,6 +496,7 @@ struct BatchCaptionQueueCoordinatorTests {
             return completed
         }
         coordinator.start()
+        #expect(coordinator.isPanelVisible)
         try await Self.waitUntil { calls.count == 3 }
         #expect(calls == [coordinator.job.items[0].id, coordinator.job.items[1].id,
                           coordinator.job.items[1].id])

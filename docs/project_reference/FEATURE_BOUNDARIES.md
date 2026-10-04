@@ -1557,7 +1557,13 @@ requires the same owner. Each extraction remains its own reviewed change.
   SRT/MOV names.
 - `UI/Release/Features/BatchCaptionQueue/BatchCaptionQueueCoordinator.swift`
   owns queue controls, one-runner locking, settings freeze, pause/resume and
-  recovery orchestration. It also owns pending duplicate-import confirmation
+  recovery orchestration. It owns transient panel dismissal separately from
+  retained queue items. Cancel publishes dismissal and revokes execution before
+  returning; cleanup may finish asynchronously. iPad/iPhone panel adapters use
+  `isPanelVisible`, and a dismissed queue no longer owns the Auto Caption menu.
+  Explicit import, successful group reopen or admitted execution redisplays it.
+  Pending and completed project/output data survive dismissal.
+  It also owns pending duplicate-import confirmation
   and atomic batch admission; user-approved duplicates get fresh item state.
   Collection opening protects current edits. Selected restart captures an
   immutable native edited input and current main settings, creates a new analysis

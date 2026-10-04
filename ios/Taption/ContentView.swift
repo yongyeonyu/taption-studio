@@ -959,7 +959,7 @@ struct ContentView: View {
                 previewFirstQueueVideoIfNeeded()
             }
             .overlay(alignment: .bottomLeading) {
-                if UIDevice.current.userInterfaceIdiom == .phone, batchCaptionQueue.hasItems {
+                if UIDevice.current.userInterfaceIdiom == .phone, batchCaptionQueue.isPanelVisible {
                     GeometryReader { proxy in
                         let screen = proxy.frame(in: .global)
                         let bottom = max(screen.minY, screen.maxY - TaptionControlMetrics.minimumTouchTargetHeight)
@@ -1158,7 +1158,7 @@ struct ContentView: View {
     }
 
     private var batchCaptionQueueLogMessage: String {
-        guard batchCaptionQueue.hasItems, batchCaptionQueue.job.phase != .draft else { return model.statusMessage }
+        guard batchCaptionQueue.isPanelVisible, batchCaptionQueue.job.phase != .draft else { return model.statusMessage }
         let job = batchCaptionQueue.job
         let item = job.items.first { $0.id == batchCaptionQueue.activeItemID }
         let elapsed = batchCaptionQueue.elapsedSeconds
@@ -1982,7 +1982,7 @@ struct ContentView: View {
                 _ = model.selectSubtitleTranslationTrack(trackID)
             },
             onStartSubtitleTranslation: {
-                guard !batchCaptionQueue.hasItems && !batchCaptionQueue.isForegroundDocumentLocked else { return }
+                guard !batchCaptionQueue.isPanelVisible && !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 guard let request = model.subtitleTranslationRunRequest() else {
                     return
                 }
@@ -2078,16 +2078,17 @@ struct ContentView: View {
                 model.updateAutoCaptionAlignsCutsAndGapsOnStart(enabled)
             },
             onStartWhisperRecognition: { authorization in
-                guard !batchCaptionQueue.hasItems && !batchCaptionQueue.isForegroundDocumentLocked else { return }
+                guard !batchCaptionQueue.isPanelVisible && !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.startWhisperRecognition(powerAuthorization: authorization)
             },
             // The menu's 정지 stops every lane the run started, so the
             // recognition-only stop is reached through it.
             onStartCombinedAutoCaptionRun: { authorization in
-                if batchCaptionQueue.hasItems {
+                if batchCaptionQueue.isPanelVisible {
                     startBatchCaptionQueue()
                     return
                 }
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.startCombinedAutoCaptionMenuRun(
                     powerAuthorization: authorization,
                     translationRunner: { request in
@@ -2117,11 +2118,11 @@ struct ContentView: View {
                 )
             },
             onStartWaveformVADDetection: {
-                guard !batchCaptionQueue.hasItems && !batchCaptionQueue.isForegroundDocumentLocked else { return }
+                guard !batchCaptionQueue.isPanelVisible && !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.startFilteredWaveformSpeechRegionDetection()
             },
             onStartVideoClipAnalysis: {
-                guard !batchCaptionQueue.hasItems && !batchCaptionQueue.isForegroundDocumentLocked else { return }
+                guard !batchCaptionQueue.isPanelVisible && !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.startVideoClipAnalysisDetection(intent: .standaloneManual)
             },
             clipAnalysisPrecisionStep: model.clipAnalysisPrecisionStep,
@@ -2143,11 +2144,11 @@ struct ContentView: View {
                 model.updateSubtitleAutoSnapToCutEnabled(enabled)
             },
             onResetNLETimelineForFreshVAD: {
-                guard !batchCaptionQueue.hasItems && !batchCaptionQueue.isForegroundDocumentLocked else { return }
+                guard !batchCaptionQueue.isPanelVisible && !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 _ = model.resetNLETimelineToSingleClipForFreshVAD()
             },
             onStartSpeakerDiarization: {
-                guard !batchCaptionQueue.hasItems && !batchCaptionQueue.isForegroundDocumentLocked else { return }
+                guard !batchCaptionQueue.isPanelVisible && !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.startSpeakerDiarization()
             },
             onResetLearnedSpeakerProfiles: {
@@ -2861,7 +2862,7 @@ struct ContentView: View {
         .environment(\.batchCaptionQueueCutExportPresentation, BatchCaptionQueueCutExportPresentation(
             isRunning: collectionCutExport.isRunning, progress: collectionCutExport.progress,
             cancel: { collectionCutExport.cancel() }))
-        .environment(\.batchCaptionQueueMode, batchCaptionQueue.hasItems && UIDevice.current.userInterfaceIdiom != .phone)
+        .environment(\.batchCaptionQueueMode, batchCaptionQueue.isPanelVisible && UIDevice.current.userInterfaceIdiom != .phone)
         .environment(\.batchCaptionQueueDocumentLocked, batchCaptionQueue.isForegroundDocumentLocked)
         .environment(\.batchCaptionQueueRunning, batchCaptionQueue.isRunning)
         .environment(\.batchCaptionQueueCanStart, batchCaptionQueue.canStartOrResume)
