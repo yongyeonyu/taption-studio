@@ -1479,8 +1479,13 @@ requires the same owner. Each extraction remains its own reviewed change.
   `BatchCaptionCollectionStore.swift` owns the external `collection.json`
   envelope and contained child checkpoint/edit/input paths. It publishes child
   native bundles before the parent manifest, validates input proofs and resolved
-  path containment on recovery, and retains previous result generations. Raw
-  source media remain references. `TaptionProjectFormatKit` owns the portable
+  path containment on recovery, and retains previous result generations. Its
+  immutable checkpoint path hashes the complete native/output proof set, so
+  frame/cache sidecars can advance without changing canonical FCPXML. Recovery
+  accepts prior FCPXML/output-based paths only after complete proof validation.
+  Unchanged, verified legacy bundles keep their paths instead of duplicating
+  large retained MOVs on upgrade. Raw source media remain references.
+  `TaptionProjectFormatKit` owns the portable
   collection manifest values and lexical validation, not file-system access.
   `BatchCaptionQueueOriginalMediaResolver.swift` owns proxy/original pairing
   and exact rational frame mapping. `SmartCutOriginalSourceAdapter.swift`

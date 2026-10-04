@@ -28,11 +28,9 @@ nonisolated enum BatchCaptionQueueProjectProofs {
         let manifest = TaptionFCPXMLProjectWriter.manifestURL(for: project)
         // Required files must not depend on enumerator metadata/cache flags.
         // Missing or unreadable files still fail with their actual path.
-        _ = try Self.relativeProjectPath(file: project, directory: directory)
-        _ = try Self.relativeProjectPath(file: manifest, directory: directory)
         var proofs = [
-            project.lastPathComponent: try Self.captureProjectFileProof(at: project),
-            "project.assets/manifest.json": try Self.captureProjectFileProof(at: manifest)
+            project.lastPathComponent: try Self.captureProjectFileProof(at: project, directory: directory),
+            "project.assets/manifest.json": try Self.captureProjectFileProof(at: manifest, directory: directory)
         ]
         var enumerationFailure: NSError?
         guard let enumerator = fileManager.enumerator(at: assets,
@@ -79,7 +77,19 @@ nonisolated enum BatchCaptionQueueProjectProofs {
         return true
     }
 
-    nonisolated private static func captureProjectFileProof(at url: URL) throws -> BatchCaptionQueueFileProof {
+    nonisolated private static func captureProjectFileProof(at url: URL, directory: URL) throws -> BatchCaptionQueueFileProof {
+        do {
+            // A missing leaf can leave /var and /private/var aliases resolved
+            // differently. Preserve the required-file path even when the
+            // containment check fails before the byte read, without bypassing
+            // that check for existing files or symlinks.
+            _ = try relativeProjectPath(file: url, directory: directory)
+        } catch {
+            // Existing escaping files retain the invalidSnapshot contract.
+            // Only a missing leaf needs the required-file path diagnostic.
+            if FileManager.default.fileExists(atPath: url.path) { throw error }
+            throw projectCaptureError(at: url, underlying: error)
+        }
         do { return try BatchCaptionQueueStore.proof(at: url) }
         catch { throw projectCaptureError(at: url, underlying: error) }
     }

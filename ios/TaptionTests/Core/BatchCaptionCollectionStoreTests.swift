@@ -190,6 +190,107 @@ struct BatchCaptionCollectionStoreTests {
         #expect(try BatchCaptionQueueStore.proof(at: project) != editedProof)
     }
 
+    @Test func unchangedFCPXMLWithNewSidecarGenerationPublishesIndependentCheckpoint() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = BatchCaptionQueueStore(rootURL: root.appendingPathComponent("local"))
+        let external = root.appendingPathComponent("external")
+        var job = BatchCaptionQueueJob()
+        var item = BatchCaptionQueueItem(source: .photos("first"), displayName: "First.mov")
+        let project = try await store.projectURL(jobID: job.id, itemID: item.id)
+        try writeProject(project, text: "same recognized caption")
+        let sidecar = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: project)
+            .appendingPathComponent("timeline-frames.manifest.json")
+        let firstGeneration = Data("{\"save_generation\":1}".utf8)
+        try firstGeneration.write(to: sidecar, options: .atomic)
+        item.hasProjectSnapshot = true
+        item.phase = .completed
+        item.projectProofs = try await store.captureProjectProofs(jobID: job.id, itemID: item.id)
+        let firstProofs = item.projectProofs
+        job.items = [item]
+        job.collectionFolder = .init(url: external)
+        try await store.save(job)
+        let parent = external.appendingPathComponent("collection.json")
+        let firstDocument = try JSONDecoder().decode(BatchCaptionCollectionStore.Document.self,
+            from: Data(contentsOf: parent))
+        let firstPath = try #require(firstDocument.manifest.children.first?.projectRelativePath)
+        let firstCheckpoint = external.appendingPathComponent(firstPath).deletingLastPathComponent()
+
+        let secondGeneration = Data("{\"save_generation\":2}".utf8)
+        try secondGeneration.write(to: sidecar, options: .atomic)
+        item.projectProofs = try await store.captureProjectProofs(jobID: job.id, itemID: item.id)
+        #expect(item.projectProofs?["project.fcpxml"] == firstProofs?["project.fcpxml"])
+        #expect(item.projectProofs != firstProofs)
+        job.items = [item]
+        // This save used to throw outputCollision even though the new native
+        // proof set was valid. Identical FCPXML is the discriminating case.
+        try await store.save(job)
+        let secondDocument = try JSONDecoder().decode(BatchCaptionCollectionStore.Document.self,
+            from: Data(contentsOf: parent))
+        let secondPath = try #require(secondDocument.manifest.children.first?.projectRelativePath)
+        #expect(secondPath != firstPath)
+        #expect(BatchCaptionQueueProjectProofs.validates(firstProofs, in: firstCheckpoint))
+        #expect(try Data(contentsOf: firstCheckpoint.appendingPathComponent("project.assets/timeline-frames.manifest.json")) == firstGeneration)
+        let secondCheckpoint = external.appendingPathComponent(secondPath).deletingLastPathComponent()
+        #expect(BatchCaptionQueueProjectProofs.validates(item.projectProofs, in: secondCheckpoint))
+        #expect(try Data(contentsOf: secondCheckpoint.appendingPathComponent("project.assets/timeline-frames.manifest.json")) == secondGeneration)
+        let rebuilt = BatchCaptionQueueStore(rootURL: root.appendingPathComponent("rebuilt"))
+        let restored = try await rebuilt.restoreCollection(from: parent)
+        #expect(restored.items.first?.projectProofs == item.projectProofs)
+    }
+
+    @Test func legacyCheckpointRestoresRejectsCorruptionAndPreservesExistingPath() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = BatchCaptionQueueStore(rootURL: root.appendingPathComponent("local"))
+        let external = root.appendingPathComponent("external")
+        var job = BatchCaptionQueueJob()
+        var item = BatchCaptionQueueItem(source: .photos("first"), displayName: "First.mov")
+        let project = try await store.projectURL(jobID: job.id, itemID: item.id)
+        try writeProject(project, text: "legacy recognized caption")
+        item.hasProjectSnapshot = true
+        item.phase = .completed
+        item.projectProofs = try await store.captureProjectProofs(jobID: job.id, itemID: item.id)
+        job.items = [item]
+        job.collectionFolder = .init(url: external)
+        try await store.save(job)
+        let parent = external.appendingPathComponent("collection.json")
+        var document = try JSONDecoder().decode(BatchCaptionCollectionStore.Document.self,
+            from: Data(contentsOf: parent))
+        let publishedPath = try #require(document.manifest.children.first?.projectRelativePath)
+        let canonicalHash = try #require(item.projectProofs?["project.fcpxml"]?.sha256)
+        let legacyPath = "children/\(item.id.uuidString)/revisions/legacy/\(canonicalHash)/project.fcpxml"
+        let legacyProject = external.appendingPathComponent(legacyPath)
+        try FileManager.default.moveItem(at: external.appendingPathComponent(publishedPath).deletingLastPathComponent(),
+            to: legacyProject.deletingLastPathComponent())
+        let child = try #require(document.manifest.children.first)
+        document.manifest = TaptionCollectionManifest(id: document.manifest.id,
+            title: document.manifest.title, activeChildID: document.manifest.activeChildID,
+            children: [.init(id: child.id, title: child.title, projectRelativePath: legacyPath,
+                editGeneration: child.editGeneration, analysisGeneration: child.analysisGeneration,
+                settingsFingerprint: child.settingsFingerprint)])
+        try JSONEncoder().encode(document).write(to: parent, options: .atomic)
+        let originalParent = try Data(contentsOf: parent)
+        let originalProject = try Data(contentsOf: legacyProject)
+        let rebuilt = BatchCaptionQueueStore(rootURL: root.appendingPathComponent("rebuilt"))
+        // A legacy path is not permission to skip the complete proof check.
+        try Data("tampered".utf8).write(to: legacyProject, options: .atomic)
+        await #expect(throws: BatchCaptionQueueError.invalidSnapshot) {
+            try await rebuilt.restoreCollection(from: parent)
+        }
+        #expect(try Data(contentsOf: parent) == originalParent)
+        try originalProject.write(to: legacyProject, options: .atomic)
+        let restored = try await rebuilt.restoreCollection(from: parent)
+        #expect(restored.items.first?.projectProofs == item.projectProofs)
+        try await rebuilt.save(restored)
+        let republished = try JSONDecoder().decode(BatchCaptionCollectionStore.Document.self,
+            from: Data(contentsOf: parent))
+        #expect(republished.manifest.children.first?.projectRelativePath == legacyPath)
+        #expect(!FileManager.default.fileExists(atPath: external.appendingPathComponent(publishedPath).path))
+        #expect(try Data(contentsOf: legacyProject) == originalProject)
+        #expect(BatchCaptionQueueProjectProofs.validates(item.projectProofs, in: legacyProject.deletingLastPathComponent()))
+    }
+
     private func writeProject(_ project: URL, text: String) throws {
         let assets = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: project)
         try FileManager.default.createDirectory(at: assets, withIntermediateDirectories: true)

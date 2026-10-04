@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import TaptionProjectFormatKit
 
@@ -53,7 +54,7 @@ nonisolated enum BatchCaptionCollectionStore {
         }
         var children: [TaptionCollectionChild] = []
         for item in job.allItems {
-            let relative = checkpointDirectory(item)
+            let relative = try publishedCheckpointDirectory(item, in: folder)
             let source = internalDirectory(job: job, item: item, queueRoot: queueRoot)
             let checkpoint = try contained(relative, in: folder)
             if item.hasProjectSnapshot {
@@ -115,10 +116,7 @@ nonisolated enum BatchCaptionCollectionStore {
             for index in job.archivedItems!.indices { try restoreInput(in: &job.archivedItems![index], folder: folder) }
         }
         for item in job.allItems where item.hasProjectSnapshot {
-            let source = try contained(checkpointDirectory(item), in: folder)
-            guard BatchCaptionQueueProjectProofs.validates(item.projectProofs, in: source) else {
-                throw BatchCaptionQueueError.invalidSnapshot
-            }
+            let source = try restoredCheckpointDirectory(item, in: folder)
             try copyCheckpoint(from: source,
                 to: internalDirectory(job: job, item: item, queueRoot: queueRoot), item: item)
         }
@@ -228,9 +226,53 @@ nonisolated enum BatchCaptionCollectionStore {
     }
 
     private static func checkpointDirectory(_ item: BatchCaptionQueueItem) -> String {
+        // Canonical FCPXML can stay byte-identical while saved frame/cache
+        // sidecars advance. Every durable file participates in this immutable
+        // checkpoint identity; otherwise the next stage collides with the old
+        // copy and prevents publishing both the collection and queue state.
+        var digest = SHA256()
+        digest.update(data: Data("taption.collection.checkpoint.v2\0".utf8))
+        var hasProof = false
+        for path in (item.projectProofs ?? [:]).keys.sorted() {
+            guard let proof = item.projectProofs?[path] else { continue }
+            digest.update(data: Data("\(path)\0\(proof.byteCount)\0\(proof.sha256)\0".utf8))
+            hasProof = true
+        }
+        for (path, proof) in [("captions.srt", item.srtProof), ("captions.mov", item.movieProof)] {
+            guard let proof else { continue }
+            digest.update(data: Data("\(path)\0\(proof.byteCount)\0\(proof.sha256)\0".utf8))
+            hasProof = true
+        }
+        let identity = hasProof ? digest.finalize().map { String(format: "%02x", $0) }.joined() : "pending"
+        return "children/\(item.id.uuidString)/revisions/\(item.artifactRevisionID?.uuidString ?? "legacy")/\(identity)"
+    }
+
+    private static func legacyCheckpointDirectory(_ item: BatchCaptionQueueItem) -> String {
         let identity = [item.projectProofs?["project.fcpxml"]?.sha256,
                         item.srtProof?.sha256, item.movieProof?.sha256].compactMap { $0 }.joined(separator: "-")
         return "children/\(item.id.uuidString)/revisions/\(item.artifactRevisionID?.uuidString ?? "legacy")/\(identity.isEmpty ? "pending" : identity)"
+    }
+
+    private static func publishedCheckpointDirectory(_ item: BatchCaptionQueueItem, in folder: URL) throws -> String {
+        let current = checkpointDirectory(item)
+        if FileManager.default.fileExists(atPath: try contained(current, in: folder).path) { return current }
+        let legacy = legacyCheckpointDirectory(item)
+        // An unchanged, fully verified legacy bundle already owns its bytes.
+        // Reuse it instead of duplicating large retained MOVs on upgrade. A new
+        // sidecar generation fails this proof check and takes the new identity.
+        return checkpointIsComplete(item, in: try contained(legacy, in: folder)) ? legacy : current
+    }
+
+    private static func restoredCheckpointDirectory(_ item: BatchCaptionQueueItem, in folder: URL) throws -> URL {
+        let current = try contained(checkpointDirectory(item), in: folder)
+        if checkpointIsComplete(item, in: current) { return current }
+        // Existing collections keep their original paths. Accept them only
+        // when the complete native and output proof sets still match.
+        let legacy = try contained(legacyCheckpointDirectory(item), in: folder)
+        guard checkpointIsComplete(item, in: legacy) else {
+            throw BatchCaptionQueueError.invalidSnapshot
+        }
+        return legacy
     }
 
     private static func editingProjectPath(_ item: BatchCaptionQueueItem) -> String {

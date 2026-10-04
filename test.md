@@ -1,5 +1,17 @@
 # 검증 기록
 
+## COR004V314 / QUE004S315 · 실제 원문 생성과 모음 체크포인트 충돌
+
+- 범위: 설치된00.02.72(276)/앱SHA `d1719147402b6171cd39c01e467c79c1373b924d`, iPad Pro12.9(6th)/iOS27.0.1. 기존 대기열23개/보관20개를 실행하지 않고 Files의 실제0075 LRF를 앱 Documents/COR004V314에 복사·이름 변경한 한 개만 별도 job으로 가져왔다. 원본 이동·삭제는 하지 않았다.
+- 실제 실행: 메인 설정 Large Multilingual/STT1·VAD·컷 분석, 음성필터 적용OFF·번역OFF·교정 자동적용OFF를 유지했다. 모음 폴더를 검증 폴더 아래로 지정하고 실제 Resume 탭 뒤 Pause 버튼/분석 중29% 전환을 화면에서 확인했다. 첫 ready/started 문구나 오래된 JSON은 실행 증거로 삼지 않았다.
+- 제품 실패: 실제 VAD/auto_caption 체크포인트·한국어 원문8개·baseline 자산은 생성됐지만 다음 저장에서 화면 ‘이 영상을 사용할 수 없습니다’/실패1개가 발생했다. 앱 이벤트 `caption_queue_item_failed`는2026-10-04T11:36:07.051Z다. 화면100%는 성공이 아니며 저장 JSON은 직전 running/analyzing·completedStages vad/auto_caption 상태였다.
+- 원인 구분: 외부 불변 체크포인트의 전체16개 proof가 직전 JSON과 일치한다. 내부 다음 저장은 FCPXML/SRT/원문이 동일하고 timeline/cache/waveform 저장 세대만 바뀌었다. 기존 경로는 FCPXML 해시만 사용하여 동일 경로의 부속 proof 불일치로 outputCollision을 일으켰다. 원본 접근 실패나 Whisper 모델 비호환으로 단정하지 않는다. `failure-verdict.json`, `failure-relevant-events.json`, `analysis-after-failure/`, `published-before-failure/`에 대조 근거를 보존한다.
+- 원문 자산: schema taption.recognition_original_subtitles.v1·language kor·8 cue·FPS30000/1001, SHA256 `a61bf0d0e059a82b315c3b2d70a23232d92ae6656a7a58cfc5bfa9371a0676cb`가 native manifest/proof와 일치한다. 실제 원문 생성만 입증하며 편집 학습·AI 분류·저장/재열기는 OPEN이다.
+- 러너: physical-r1/r2 각각 RemoteControlUITests/testRemoteControlSession() 실행1/통과1/실패0/스킵0. 이는 수동 명령 호스트 실행 증거이며 제품 큐는 실패다. r1 파일 이름변경의 포커스/타이밍, r2 Start→Resume 전환 뒤 오래된 ID 조회 및 종료 후 Pause 조회 미존재는 미실행 후속 명령으로 기록했다. r2 xcresult의 AVAudioSession main-thread 경고2개는 별도 성능 조사 전제이며 앱 JSONL로 경고 부재를 주장하지 않는다.
+- 보존: 두 UI 호스트 종료/락 해제 후 실제 앱 프로세스를 정지하고 원래 current marker를 복원했다. marker·원래 queue·실제 교정738관찰/10기존무시 파일은 전후 바이트가 같고 stopped/23개/보관20개/resumeOnForeground false다. `original-preservation-after-failure.json`과 실제 copy/종료 로그를 보존한다. 독립적인 원본 Downloads 파일 해시 및 외부 출력 전체는 미입증이다.
+- 수정/검증: QUE004S315는 전체 native/output proof 기반 새 불변 경로, 기존 경로의 완전 proof 검증 복구와 유효한 기존 MOV 무중복 재사용을 구현했다. r1 total39/passed38/failed1/skipped0(모음9/9 통과), r2 total16/passed15/failed1/skipped0이며 각각 누락 manifest 오류 정보·기존 외부 symlink 오류 형식 계약을 드러냈다. 기대를 완화하지 않고 누락 파일 진단과 기존 invalidSnapshot 거부를 함께 보존했다. 최종 r3 total16/passed16/failed0/skipped0, 모음9개와 해당 경로/변조7개 selector가 모두 xcresult에 있으며 소스 해시·zero gate가 일치한다. source-freeze-r3와 focused-r3-verdict에 근거를 보존한다. r1의 동적 매개변수2회는 같은 logical selector의 실행이며 집계39와 분리한다. 새277 후보의 버전 검사·설치·실제 재실행은 아직 OPEN이다.
+- 전체 근거: `ios/Reports/COR004V314/`. 도움말·iPhone·없는 원본21 MP4·기존 실기기/청취 OPEN은 닫지 않는다.
+
 ## COR004L313 · 동적 교정규칙 제목 현지화
 
 - 생산 `AppLanguageCatalog`의 템플릿이 전체 원문 길이로 정렬돼 범용 `{value1} {value2}`가 `Rules ({value1})`를 가리는 것을 확인했다. 한국어 카탈로그/생성 리소스는 이미 `규칙 ({value1})`이며 번역 누락이 아니다.
