@@ -3,13 +3,17 @@
 ## QUE004W312 · 세로 대기열 가로폭 축소
 
 - 원인/수정: 세로 패널이 빈 영역 전체 폭을 사용하던 최대폭을 740pt로 제한했다. 더 좁은 영역은 해당 폭으로 제한한다. 기존 하단/좌우 정렬·320pt 펼침 높이·측정한 접힘 높이·세 카드·독립 스크롤·공통 스타일과 큐 처리/저장 소유자는 그대로다.
-- 범위: `PackagedBatchCaptionQueuePanelLayout.resolve` 최대폭, 기존 배치 검사 2개의 폭/좌우 anchor 기대값, temp/test만 변경했다. 새 검사 추가/실행은 0이며 요청 없는 테스트를 실행하지 않았다.
+- 범위: `PackagedBatchCaptionQueuePanelLayout.resolve` 최대폭과 기존 배치 검사 2개의 폭/좌우 anchor 기대값을 수정했다. 최초 소스 단계에는 새 검사 추가/실행 0이며 이후 승인된 후보 전달 단계에서 기존 집중 검사를 실행했다. 버전/빌드·체크포인트·활성 릴리스 노트·temp/test도 후보275로 갱신했다.
 - 컴파일: 공용 owner-aware lock으로 Xcode27 generic iOS Debug build를 직렬 실행해 exit0을 확인했다. Swift5·disable-sandbox·Lifetimes·bare-slash-regex·indexNO를 유지했으며 동결 소스 2개 해시와 최종 변경 경로가 허용 목록과 일치한다. 문서/버전/diff 검사는 PASS다. `ios/Reports/QUE004W312/{source-freeze,build-verdict}.json`, source.patch/build.sh/build.log에 근거를 보존한다.
-- OPEN: 실제 새 후보의 줄어든 폭·한 줄 정보/조작 버튼·세 카드·좌우 컨트롤 비겹침·접힘 화면. 현재 설치된 TestFlight 274/소스6589023866c0에는 이번 미커밋 변경이 없으며 기존 화면 증거를 수정 후 PASS로 사용하지 않는다. 새 후보·Git 전달·배포는 실행하지 않았다.
+- 후보/집중 검사: **00.02.71 (275)**, 앱/IPA 소스 `ee5ce22d7c4f675a5a75a3d0dd0e58342b7a415b`. 실제 iPad의 `BatchCaptionQueuePanelLayoutTests` 정확한 7개와 `TaptionTests/versionMatchesCurrentReleaseCheckpoint()` 1개가 xcresult에 모두 있으며 **8 실행/8 PASS/0 FAIL/0 SKIP**, zero-execution gate PASS·동결 파일 해시 일치다. 근거 `ios/Reports/QUE004W312/candidate-275/focused-r1-verdict.json` 및 xcresult/summary/tests/zero-gate.
+- 개발 실화면: canonical Debug build·서명·설치·실행·전체 SHA readback PASS. 세로 펼침 AX `-0,994,741,321`은 논리740pt+외곽1pt다. 목록 `19,1125,702,170` 안에서 세 카드(48pt 높이,52pt 간격)가 온전히 보이며 파일명·상태·정보·44pt 이동/삭제 버튼이 한 줄이다. 접힘 AX `-0,1260,741,54`·하단 위치·재생/Special 비겹침을 확인했다. landscapeRight 후 portrait 복귀는 같은 펼침 프레임이다. 화면의 PiP를 닫아 가림 없는 실제 캡처로 판독했다. `physical-r1.xcresult`의 정확한 `RemoteControlUITests/testRemoteControlSession()` **1/1 PASS/0 FAIL/0 SKIP**와 제품 배치 관찰을 구분한다. 근거 `physical-observation.json`, `physical/275-portrait-clean.jpg`, 접힘/가로/복귀/전체SHA 화면.
+- 배포: 정상 main 소스 커밋·푸시, 실제 GitHub `protected=false`·CI 목록0이며 우회 없음. archive/export/upload exit0, archive/IPA 서명·00.02.71/275/전체 SHA 일치. ASC build `09b29415-a1dd-41f5-9127-4aad505546cd` **VALID**, Internal 포함·테스터1명 API readback과 실제 그룹 화면73개/275/테스트 중을 확인했다. 영어·한국어 TestFlight 노트도 저장했다. Release 빌드의 SwiftCompile exit0/no output 진단과 기존 경고는 보존하며 무경고로 보고하지 않는다.
+- TestFlight iPad: 최신275 설치→열기·앱 실행, 전체SHA·같은 대기열 프레임 readback PASS. ASC 테스터도 해당 iPad Pro12.9(6세대)/iOS27.0.1에 **설치됨00.02.71(275)**로 갱신됐다. `testflight-ui-r1.xcresult` 정확한 같은 UI selector는 별도 **1/1 PASS/0 FAIL/0 SKIP**다. 첫 cold launch 도움말 탭은 전환을 완료하지 못해 후속 버전 ID 조회가 실패/나머지 명령 미실행이었다. 실제 editor 캡처 후 안정된 도움말 탭에서 버전/전체 SHA를 확인했으며 부분 명령 실패를 보존한다. 이를 앱 크래시나 모든 시작/키보드 검증 PASS로 해석하지 않는다.
+- 자료 보존/완료: UI·개발 설치·TestFlight 설치 전후 큐 및 교정 추천 파일 바이트가 동일하다. job9575DD42는 stopped/ready23/archived20/resumeOnForeground=false, 실제 추천738·기존무시10을 보존했다. 큐 처리/편집/fixture는 실행하지 않았다. 이번 폭 조정의 요청 기준만 완료해 temp에서 제거한다. 큰 글꼴/테마/다중 창/독립 스크롤 조합·실제 학습/편집/출력/성능/손·청취는 기존 OPEN이다. 최종 근거 `ios/Reports/QUE004W312/candidate-275/delivery-verdict.json`, `asc-browser-readback.json`, archive/ipa verdict 및 데이터 보존 readback. 이후 증거 문서 HEAD는 설치 앱 SHA와 구분한다.
 
 ## ALL004E311 · 274 후보 실행·전달
 
-- 현재 앱 소스: `6589023866c0b4d854666717e09680763be21fff`, **00.02.70 (274)**. 정상 main 푸시와 원격 SHA 일치, 실제 branch API `protected=false`·CI 목록 0을 확인했다. 보호 우회를 사용하지 않았다. 증거만 갱신한 문서 HEAD는 앱 SHA와 별도다.
+- 이전274 교정 후보 소스: `6589023866c0b4d854666717e09680763be21fff`, **00.02.70 (274)**. 정상 main 푸시와 원격 SHA 일치, 실제 branch API `protected=false`·CI 목록 0을 확인했다. 보호 우회를 사용하지 않았다. 현재275 폭/전달은 위 QUE004W312를 따르며 이 기록을275 새 실행으로 세지 않는다.
 - 개발 검증: canonical device build/서명/설치/실행과 실제 전체 SHA readback PASS. 정확한 `TaptionTests/versionMatchesCurrentReleaseCheckpoint()` 1/1 PASS·실패/스킵 0. 273의 변경 없는 교정 core/view-model 26개는 파일 동일성으로 재사용하며 새 실행 수에 합산하지 않는다.
 - 교정 화면: `physical-r2.xcresult`의 정확한 `RemoteControlUITests/testRemoteControlSession()` 1/1 PASS·실패/스킵 0. 부모/루트 자식 ID, 비활성 AI 서비스·자막 학습/활성 교정노트, 모두 닫기, 문장 입력의 Add 비활성, 공백 있는 단어 입력의 활성·추가 후 trim을 관찰했다. 테스트 draft를 취소해 실제 규칙 파일 생성 0, 원래 추천 자료를 복원했다. 실제 사용자 학습/AI 적용/Undo·저장/재열기를 수동 Add로 입증하지 않는다.
 - 실패 보존: 274 UI r1은 필드 탭 없이 type을 보낸 키보드 포커스 누락으로 호스트 1건 실패했다. r2도 키보드 전환 중 초기 입력의 안정된 재입력이 필요했다. 포커스/안정 상태 전제를 보완한 같은 후보 r2와 구분하며 앱 크래시나 모든 키보드 게이트 PASS로 보고하지 않는다. `Rules(개수)`가 영어인 현지화 게이트는 OPEN이다.
@@ -96,7 +100,7 @@
 ## 현재 상태와 판정 원칙
 
 - 진행 요청: `REV003R302` — 리뷰·필요한 모듈 정리·main 커밋/푸시·TestFlight·iPad 설치. 최신 승인이 이전 배포 보류를 해제했다. 도움말·iPhone 및 원본/손/청취의 미입증 항목은 별도 OPEN이다.
-- 현재 개발/TestFlight 설치 앱은 **00.02.70 (274)**, 내장 소스는 `6589023866c0b4d854666717e09680763be21fff`다. 개발·배포 설치/실행/전체 SHA, VALID/Internal 그룹·테스터 API/실화면과 자료 보존이 확인됐다. 증거 문서 커밋은 앱 소스가 아니다. 아래 과거 후보 기록은 해당 실행 당시 근거이며 현재 274 판정은 위 ALL004E311을 따른다.
+- 현재 개발/TestFlight 설치 앱은 **00.02.71 (275)**, 내장 소스는 `ee5ce22d7c4f675a5a75a3d0dd0e58342b7a415b`다. 개발·배포 설치/실행/전체 SHA, VALID/Internal 그룹·해당 iPad 테스터 API/실화면과 자료 보존이 확인됐다. 증거 문서 커밋은 앱 소스가 아니다. 아래 과거 후보 기록은 해당 실행 당시 근거이며 현재275 판정은 위 QUE004W312를 따른다.
 - 컴파일·이름별 검사·실제 앱 관측·출력/원본 바이트·ASC 처리/그룹·기기 출처를 구분한다. 명령 호스트 PASS 또는 이전 소스의 화면으로 새 후보 동작을 통과 처리하지 않는다.
 - 진행할 항목과 수락 기준은 `temp.md`에 남긴다. 동일 소스/입력의 유효한 PASS는 재사용한다.
 

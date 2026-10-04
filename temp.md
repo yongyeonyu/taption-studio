@@ -1,20 +1,12 @@
 # 남은 작업
 
-## QUE004W312 · 세로 대기열 패널 가로폭 축소
-
-- 요청: 274 실기기 첨부 화면의 넓은 자막 작업 대기열을 내용에 맞는 가로폭으로 줄인다.
-- 원인: 세로 큐 배치는 선택한 빈 영역의 전체 폭을 최대폭으로 사용한다. 현재 iPad 펼침 폭은 약 885pt로 파일명·정보·조작 버튼 외 빈 공간이 크다.
-- 해결: 세로 펼침/접힘 최대폭을 740pt로 제한하고 더 좁은 영역에서는 해당 영역 폭을 사용한다. 기존 하단 정렬·Special 반대편 정렬·320pt 펼침 높이·측정한 컨트롤 높이의 접힘·세 카드·독립 스크롤을 유지한다. 배치 소유자와 기존 검사 기대값만 수정한다.
-- 기준: 가로폭 최대 740pt, 사용 가능한 영역 안에 배치, 좌/우 컨트롤 비겹침과 하단 위치 보존, 세 카드와 한 줄 파일명/정보/조작 버튼. 새 후보 설치 후 실제 화면 기준은 OPEN이며 기존 274 배포 화면을 수정 후 증거로 사용하지 않는다.
-- 상태: Xcode27 generic iOS Debug build exit0, 동결 소스 2개 해시 일치·문서/버전/diff 검사 PASS. 새 테스트 추가/실행 0이며 기존 검사 기대값만 변경했다. 현재 TestFlight/iPad 274에는 이번 미커밋 폭 조정이 포함되지 않는다. 실제 화면은 새 후보 설치 후 확인할 OPEN이다. 근거 `ios/Reports/QUE004W312/build-verdict.json`.
-
 ## ALL004E311 · 남은 항목 실행·검증·전달
 
 - 확정 범위: iPad·Mac으로 교정노트, 큐/그룹/편집, 필터/출력/성능을 순차 검증한다. 도움말·iPhone·용량 부족으로 없는 촬영 원본 MP4 21개는 보류한다. 시뮬레이터는 재설치하지 않는다.
 - 전달: 기존 변경과 3개 로컬 커밋을 보존하고 소스 동결 후 새 후보, main 커밋·푸시, TestFlight VALID/Internal readback, iPad 개발/배포 설치를 각각 입증한다. 실제 손·청취는 자동 검사 후 대표님과 확인한다.
 - 완료 기준: 실행한 정확한 selector/수와 현재 소스 증거를 test.md 및 ios/Reports/ALL004E311/에 기록한다. 항목의 모든 기준이 입증된 경우만 삭제하며 자료 부족·보류·손/청취 미판정은 OPEN이다.
-- 전달 완료: 00.02.70 (274), 앱 소스 `6589023866c0b4d854666717e09680763be21fff`를 정상 main 푸시했다. 개발 설치·전체 SHA, archive/export/upload exit0, ASC VALID와 Internal 그룹·테스터 1명 API/실화면, iPad TestFlight 설치·실행·전체 SHA를 확인했다. 뒤따르는 증거 문서 커밋은 앱 소스가 아니다. 근거 `ios/Reports/ALL004E311/followup-274/delivery-verdict.json`.
-- 검증 재개 완료: 대표님이 ASC 로그인과 iPad UI Automation/잠금 해제를 모두 확인했다. 274 버전 검사 1/1, 교정 UI r2 호스트 1/1, TestFlight UI 호스트 1/1 PASS이며 서로 별도 실행이다. 변경 없는 273의 교정 검사 26개를 재사용한다. 큐 stopped/대기 23/보관 20과 추천 관찰 738건·기존 무시 10건은 설치 후에도 바이트가 같다. 재분석 결과나 제품 전체 통과로 해석하지 않는다.
+- 전달 완료: 현재 00.02.71 (275), 앱 소스 `ee5ce22d7c4f675a5a75a3d0dd0e58342b7a415b`를 정상 main 푸시했다. 개발 설치·전체 SHA, archive/export/upload exit0, ASC VALID와 Internal 그룹·테스터 1명 API/실화면, 해당 iPad의 TestFlight 설치·실행·전체 SHA를 확인했다. 뒤따르는 증거 문서 커밋은 앱 소스가 아니다. 근거 `ios/Reports/QUE004W312/candidate-275/delivery-verdict.json`.
+- 검증 재개 완료: ASC 로그인과 iPad UI Automation/잠금 해제는 해결됐다. 275 배치7·버전1의 집중 검사 8/8, 개발 UI 호스트 1/1, TestFlight UI 호스트 1/1 PASS이며 서로 별도 실행이다. 274 교정 화면과 변경 없는 273의 교정 검사 26개는 기존 증거를 재사용한다. 큐 stopped/대기 23/보관 20과 추천 관찰 738건·기존 무시 10건은 설치 후에도 바이트가 같다. QUE004W312의 세로 폭·세 카드·접힘·회전 복귀는 완료해 목록에서 제거했으며 다른 UI/편집 게이트를 함께 닫지 않는다.
 - 남은 범위: 아래 각 ID의 실제 편집·저장/재열기·출력·손/청취·성능/자원 게이트부터 이어간다. 이미 완료된 인증·동일 소스 검사·배포를 다시 요청하거나 반복하지 않는다.
 
 ## COR004F310 · 단어 전용 교정노트 확장
@@ -68,9 +60,9 @@
 
 ```text
 Taption Studio(/Users/u_mo_c/Documents/taption studio)의 남은 작업을 이어가세요. 먼저 git status --short --branch와 AGENTS.md를 읽고 taption-resume-work 및 실제 작업에 필요한 스킬만 사용하세요.
-최신 후보는 00.02.70 (274), 앱/IPA 소스는 6589023866c0b4d854666717e09680763be21fff입니다. 뒤따른 문서 커밋을 설치 앱 SHA로 바꾸지 마세요. main 정상 푸시, 개발 설치/전체 SHA, archive/export/upload exit0, ASC VALID/Internal API와 그룹·테스터 실화면, iPad TestFlight 설치/실행/전체 SHA가 확인됐습니다. 근거 ios/Reports/ALL004E311/followup-274/delivery-verdict.json 및 test.md ALL004E311을 읽으세요.
-273 집중 27/27에서 변경 없는 교정/core/view-model 26개를 재사용하며 274 버전 검사 1/1은 별도 실행했습니다. 274 교정 화면 r2와 TestFlight UI의 정확한 RemoteControlUITests/testRemoteControlSession()은 각각 1/1 PASS입니다. 모두 닫기·단어 제한·Add/공백 제거는 확인됐으나 실제 학습/AI 적용/Undo·원문 저장/재열기·한국어 Rules(개수) 제목은 OPEN입니다. Apple 합성 영어 1건을 전체 AI 품질로 올리지 마세요.
-인증/자동화 전제는 대표님 답변과 실제 실행으로 해결됐습니다. 274 UI r1의 키보드 포커스 누락과 초기 입력 전환 실패는 보존하고 r2의 안정된 재입력과 구분하세요. TestFlight의 최신 274 설치/Open 및 ASC iPad 설치됨을 실제 관찰했습니다. devicectl builtByDeveloper는 설치 뒤에도 true여서 그 값만으로 출처를 판단하지 않습니다. 현재 큐 stopped/대기 23/보관 20과 추천 738건/기존 무시 10건은 설치 전후 바이트 동일하며 새 분석 실행이 아닙니다. 오래된 started/running JSON과 rc 응답을 증거로 쓰지 마세요.
+최신 후보와 앱/IPA 소스는 test.md QUE004W312 및 활성 릴리스 노트를 기준으로 읽으세요. 현재 전달 근거는 ios/Reports/QUE004W312/candidate-275/delivery-verdict.json입니다. main 정상 푸시, 개발 설치/전체 SHA, archive/export/upload exit0, ASC VALID/Internal API와 그룹·해당 iPad 테스터 실화면, iPad TestFlight 설치/실행/전체 SHA가 확인됐습니다. 뒤따른 문서 커밋을 설치 앱 SHA로 바꾸지 마세요.
+275는 배치7·버전1의 집중 검사8/8, 개발/TestFlight RemoteControlUITests/testRemoteControlSession() 각각1/1 PASS입니다. 세로 큐 최대740pt·세 카드·한 줄 정보/조작·접힘54pt·회전 복귀를 확인했습니다. 다른 큰 글꼴/테마/창/독립 스크롤 조합은 해당 OPEN을 유지합니다. 274 교정 화면 및 동일 교정/core/view-model26개는 기존 증거를 재사용하며 실제 학습/AI 적용/Undo·원문 저장/재열기·한국어 Rules(개수) 제목은 OPEN입니다. Apple 합성 영어1건을 전체 AI 품질로 올리지 마세요.
+인증/자동화 전제는 해결됐습니다. 275 TestFlight cold launch 직후 첫 도움말 탭의 전환 누락/후속 버전 ID 미조회는 보존하고, 화면 확인 후 안정된 탭·전체 SHA readback과 구분하세요. devicectl builtByDeveloper만으로 설치 출처를 판단하지 않습니다. 현재 큐 stopped/대기23/보관20과 추천738건/기존무시10건은 설치 전후 바이트 동일하며 새 분석 실행이 아닙니다. 오래된 started/running JSON과 rc 응답을 증거로 쓰지 마세요.
 도움말·iPhone·촬영원본MP4 21개는 대표님 요청으로 보류입니다. 원본MP4는 용량 부족으로 현재 없으므로 재다운로드하거나 LRF/합성 입력으로 원본 무손실·싱크 게이트를 닫지 마세요. 모음/선택 재시작·개별/합본 출력 구현을 재작성하지 말고 아래 첫 미입증 게이트부터 검증하세요. 실제 손·청취·240Hz/120Hz·외부 바이트·메모리/발열/백그라운드는 OPEN입니다.
 원본/완료 결과/.kiro/기존 실패/다른lock을 보존하고 Xcode·기기·UI 작업은공용owner lock과 직렬 실행을 지키세요. 완료된 전체 기준만temp.md에서 제거하고 증거는test.md/Reports/활성 릴리스 노트에 연결하세요. 대표님께 한국어 존댓말로 보고하세요.
 ```
