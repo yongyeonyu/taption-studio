@@ -162,9 +162,25 @@ final class HelpScreenshotCaptureUITests: XCTestCase {
         let imageName = try XCTUnwrap(env["HELP_SHOT_IMAGE"], "HELP_SHOT_IMAGE is required")
         let markerID = env["HELP_SHOT_MARKER_ID"] ?? (markerPrefix + imageName)
         let markerTimeout = TimeInterval(env["HELP_SHOT_MARKER_TIMEOUT"] ?? "30") ?? 30
-        let signalPath = try XCTUnwrap(env["HELP_CLIP_SIGNAL_DIR"], "HELP_CLIP_SIGNAL_DIR is required")
         let recordSeconds = max(2, TimeInterval(env["HELP_CLIP_RECORD_SECONDS"] ?? "6") ?? 6)
-        let signalDirectory = URL(fileURLWithPath: signalPath, isDirectory: true)
+        let signalDirectory: URL
+        if let folder = env["HELP_CLIP_SIGNAL_RELATIVE_DIR"] {
+            let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_")
+            guard !folder.isEmpty,
+                  folder.rangeOfCharacter(from: allowed.inverted) == nil else {
+                XCTFail("HELP_CLIP_SIGNAL_RELATIVE_DIR must be a single cache folder name")
+                return
+            }
+            // Xcode may reinstall the runner into a different container. Resolve
+            // the current sandbox here instead of retaining a host-probed UUID.
+            let caches = try XCTUnwrap(FileManager.default.urls(
+                for: .cachesDirectory, in: .userDomainMask
+            ).first)
+            signalDirectory = caches.appendingPathComponent(folder, isDirectory: true)
+        } else {
+            let signalPath = try XCTUnwrap(env["HELP_CLIP_SIGNAL_DIR"], "HELP_CLIP_SIGNAL_DIR is required")
+            signalDirectory = URL(fileURLWithPath: signalPath, isDirectory: true)
+        }
         let readyURL = signalDirectory.appendingPathComponent("ready")
         let recordingURL = signalDirectory.appendingPathComponent("recording")
         let doneURL = signalDirectory.appendingPathComponent("done")

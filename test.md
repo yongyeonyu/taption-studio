@@ -512,3 +512,11 @@
 
 - 실제18ProMax OS27.2 Beta, 11Pro OS27.0.1·개발자모드 enabled·paired. 18은 기존275 prefs/추천 파일 보존 후 검증된84009fbc55ff6cb28b2e1fc6703c80f945529ada 바이너리로282 설치/실행 및 registry readback 성공. 11은 기존 앱 없음. 18 current 큐 marker 조회는 파일 없음 오류로 보존하며 큐가 없다고 전체 판정하지 않는다.
 - 공용 호스트 iPad 전용 기기군으로 initial test와 CLI-override build 모두 exit70, 실제 테스트0. 앱 크래시/PASS로 해석하지 않는다. 해당 테스트 전용 Debug/Release 기기군을 수정하고 재검증한다. 실제 앱 소스는 변경되지 않아 후보282를 유지한다.
+
+- HRS005F322 후속: 공용 호스트1,2 빌드 성공, 실제18ProMax RemoteControlUITests/testRemoteControlSession()1실행/1통과/0실패/0스킵. 설치 앱84009fbc55ff6cb28b2e1fc6703c80f945529ada/282 실제 Help readback과 세로/가로 홈 파일 메뉴 중앙 탭→Files→취소 확인. prefs 변경0/추천바이트동일. editor footer·큰글꼴·VoiceOver는 OPEN. Reports/ALL005E320/phones/18-verdict.json.
+- 11Pro 프로파일 미포함/NoAccounts 실패 후 기존 인증키로 기기 등록/프로파일 갱신 및 canonical-compatible build/strict 서명·설치/실행 성공. 앱 소유자 코드는840과 같고 실제 산출물 provenance는 테스트호스트 수정94338a3197035db510e12bb053c6ae61df30ad4c이며 기존840 산출물로 주장하지 않는다. 별도 scratch에 보관.
+- 11Pro XCUITest 초기화가 LocalAuthentication(-4) 인증 취소로 중단. xcresult raw total1/failed1은 runner failure이고 실제 요청 selector 실행0. 대표님 후속‘아이폰11은 패스’로 추가 인증/재시도하지 않고 제외/OPEN이다. 통과한 것으로 처리하지 않는다.
+
+## HLP005F323 · 물리 도움말 신호 경로
+
+- 첫ko welcome physical pilot는 정확한 HelpScreenshotCaptureUITests/testRecordRequestedHelpTutorialClip() 실행1/실패1이나 marker/action 전에 절대 캐시 경로 생성 권한513으로 중단됐다. runner before/after 실제 컨테이너 UUID 변화 확인. 기존 실패/driver/xcresult 보존. Relative cache folder로 해당 테스트 프로세스에서 해석하는 옵션을 추가한다. 앱 소스/버전 변경은 없다. 전체 Help나 실제 MP4 PASS로 처리하지 않는다.

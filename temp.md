@@ -1,14 +1,20 @@
 # 남은 작업
 
+## HLP005F323 · 실기기 도움말 녹화 신호 경로
+
+- 원인: 한국어1단계 physical pilot의 XCUITest selector는 실행됐으나, 러너 재설치로 컨테이너 UUID가 실제 바뀌어 기존 절대 신호 경로 생성에서 sandbox 권한513으로 실패했다. ready/영상 동작은 미입증이다.
+- 해결: HelpScreenshotCaptureUITests에 단일 안전한 상대 캐시 폴더 옵션을 추가해 테스트 프로세스가 현재 sandbox URL을 해석한다. 기존 절대 경로 프로토콜은 유지하고 앱 코드/버전은 변경하지 않는다.
+- 기준: 새 physical pilot에서 정확한 help selector/counts·marker ready/ACK·before/after 동작·실제 retained video 재생/길이를 확인한다. 28개 전체 도움말 완료로 확대하지 않는다. 근거 Reports/HLP927R001/physical-ko-pilot/.
+
 ## HRS005F322 · iPhone 실기기 공용 테스트 호스트
 
 - 원인: 실제 iPhone18에 앱282 설치/실행은 성공했지만 TaptionPhysicalUITests의 테스트 전용 호스트는 iPad 기기군2로 제한돼 destination 판정에서 exit70·실행0이다. CLI 기기군 override로도 사전 판정이 바뀌지 않았다.
 - 해결: pbxproj의 com.taption.studio.tests Debug/Release 두 기기군만1,2로 맞춘다. 실제 앱/형식/버전/엔진은 변경하지 않으며 설치 앱84009fbc55ff6cb28b2e1fc6703c80f945529ada와 새 러너 소스를 구분한다.
-- 기준: phone host 빌드 및 실제 iPhone 두 대에서 정확한 RemoteControlUITests/testRemoteControlSession() selector/counts·현재 앱 버전/전체SHA readback. 잠금/자동화/미디어 전제는 제품 실패로 처리하지 않는다. 근거 Reports/ALL005E320/phones/.
+- 기준: phone host 빌드 및 실제 iPhone18에서 정확한 RemoteControlUITests/testRemoteControlSession() selector/counts·현재 앱 버전/전체SHA readback. iPhone11은 최신 대표님 지시로 제외하며 기존 인증 실패를 보존한다. 잠금/자동화/미디어 전제는 제품 실패로 처리하지 않는다. 근거 Reports/ALL005E320/phones/.
 
 ## ALL005E320 · 전체 잔여 작업 실행
 
-- 범위: 모든 잔여 항목의 도움말·iPhone 검증을 재개한다. 시뮬레이터는 재설치하지 않는다. 기존 증거는 소스·입력·설정이 일치할 때 재사용한다.
+- 범위: 모든 잔여 항목의 도움말·iPhone18 검증을 재개한다. 최신 대표님 지시로 iPhone11은 제외/OPEN이며 추가 인증·재시도하지 않는다. 시뮬레이터는 재설치하지 않는다. 기존 증거는 소스·입력·설정이 일치할 때 재사용한다.
 - 순서: 프로젝트 제목 → 교정노트 → 큐/그룹 → 실행·복구·저장 → 편집 정합성 → UI/도움말/iPhone → 음성/필터 → 출력/성능/자원. 각 ID의 구현·자동·실기기·자료·손/청취 게이트를 분리한다.
 - 자료: 촬영 원본MP4 21개·AUDI_A6·실제 장시간Photos·외부 편집 왕복 자료는 지금 준비 불가다. 해당 게이트는 OPEN으로 보존하고 나머지를 먼저 진행한다.
 - 전달: 필수 원본 검증과 대표님 손/청취 판정 후 최종 소스 동결·새 후보·main 커밋/푸시·iPad 설치·TestFlight VALID/Internal/테스터 노출·설치 readback을 입증한다. 그 전에는 최종 TestFlight를 업로드하지 않는다.

@@ -21,3 +21,6 @@
 - NOT_RUN: archive/export/upload/ASC/Internal/TestFlight282. Do not infer these from a development install.
 
 - Phone harness follow-up HRS005F322: test-only host admits iPhone/iPad families. Reuse the validated installed app source84009fbc55ff6cb28b2e1fc6703c80f945529ada; later harness/documentation commits do not relabel that app. iPhone18 registry/install/launch succeeded, actual UI/readback remains OPEN. Earlier destination-rejected runs executed0.
+
+- Phone18 actual Help version/full-SHA, portrait/landscape home-file menu central taps and picker cancellation passed; exact UI host1/1 with unchanged preferences/suggestion bytes. Edited-project footer/Dynamic Type/VoiceOver remain OPEN. Phone11 signing/install prerequisites resolved using configured API authentication; later harness build embeds94338a3197035db510e12bb053c6ae61df30ad4c with unchanged app owners. Its UI runner failed biometric initialization; named selector0 despite raw runner-failure count1. Owner subsequently excluded Phone11; no further authentication/retry.
+- HLP005F323: first Korean physical Help pilot failed before marker/action because reinstalled runner changed its sandbox UUID. Test-only relative-cache handshake repair is pending actual recording proof. Keep App source/provenance distinct from later test-only commits.
