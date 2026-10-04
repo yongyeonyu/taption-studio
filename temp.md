@@ -7,6 +7,7 @@
 - 허용 경로:SharedEditorBottomMenuViews.swift·SharedEditorHomeViews.swift·ContentView.swift의 메뉴/열기 창/콜백, AppUIStrings.swift의 해당 문구, Language/screens/projects.json과 그 생성 리소스(LanguageCatalog.json·9개 lproj/Localizable.strings), FEATURE_BOUNDARIES의 프로젝트 브라우저 계약, temp/test/활성 릴리스 노트, Reports/PRJ004U318의 실행 근거다. 가져오기 엔진/프로젝트 형식/미디어는 변경하지 않는다.
 - 기준:독립 가져오기 메뉴 없이 프로젝트 열기로 저장 목록과 외부 가져오기에 도달하고, 한국어/영어 안내가 일치한다. 소스/현지화/직렬 빌드와 실제 메뉴·파일 선택·취소는 구분해 기록한다. 실제 미입증 게이트는 OPEN이다.
 - 현재:메뉴/목록/외부 열기 연결과 현지화 구현, canonical Xcode27 Debug 빌드/서명·확장 플래그·소스 동결/리소스 대조 및 문서/버전 검사 완료. 새 후보는 지정/설치하지 않았으며 설치된279의 앱 소스는 여전히3aa807c175다. 다음 설치 후보에서 실제 메뉴·저장 프로젝트/폴더/전달 파일 선택·취소를 검증할 때까지 이 ID는 OPEN이다. 근거 `ios/Reports/PRJ004U318/build-verdict.json`.
+- 재개:대표님의 다음 실행 요청으로280/.76 개발 후보를 지정한다. 변경 범위에 AppVersion.swift·TaptionTests.swift의 버전 리터럴, 소문자 pbxproj의 전체 버전 세트와 활성 릴리스 노트 교체만 추가한다. 기존279를 새 UI의 설치 증거로 사용하지 않는다. 실제 iPad 저장/외부 선택·취소 검증은 새 후보 설치 뒤 수행하며 도움말/iPhone/없는 원본21 MP4 보류는 유지한다.
 
 ## ALL004E311 · 남은 항목 실행·검증·전달
 

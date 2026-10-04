@@ -2,6 +2,7 @@
 
 ## PRJ004U318 · 프로젝트 열기·가져오기 통합
 
+- 후보 재개:다음 실행 요청에 따라 sourcefc4f0f074의 통합 UI를00.02.76(280)으로 구분한다. 저장 버전4개 소유자만 갱신하고 직렬 checkpoint/build/install/UI 순서로 진행한다. list_test_devices 및 paired iPad 동적 발견은 iPad Pro12.9(6th)/iPadOS27.0.1이며 실제 서비스/화면 증거는 후속 기록까지 미입증이다.
 - 소스 판독:기존 가져오기는 프로젝트 폴더의 Taption-native FCPXML/Final Cut FCPXML/LumaFusion(lfarchive·lfpackage)과 Taption 전달 파일을 처리하고, 열기는 앱의 그룹/개별 프로젝트 목록을 보여 준다. 두 메뉴를 파일 형식별 전용 메뉴로 설명하면 부정확하다.
 - 구현:프로젝트 메뉴의 별도 가져오기 행과 더보기의 중복 행을 숨겼다. 프로젝트 열기 창 안에 공통 명령 행 스타일의 파일·폴더에서 열기와 영어/한국어 지원 형식·폴더 안내를 추가했다. 빈 목록에서도 접근 가능하며 Root ContentView가 기존 편집 잠금 확인 후 presentProjectFilePicker로 전달한다. 이 기존 메서드가 목록을 닫고 picker 모드를 project로 바꾼다. 그룹/개별 목록과 import 엔진·파일 허용 형식·security scope·프로젝트 저장 형식은 변경하지 않았다.
 - 현지화:Language/screens/projects.json을 수정하고 기존 생성기로 리소스를 갱신했다. build_localization.py check가 AppUIStrings/SwiftUI/Help 카탈로그 일치와 생성 리소스 일치를 통과했다. 현재 변경은 설치된279/소스3aa807c175보다 새롭다. 소스 동결 기준은 Reports/PRJ004U318/source-freeze.json이다.
