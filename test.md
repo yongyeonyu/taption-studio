@@ -1,5 +1,12 @@
 # 검증 기록
 
+## QUE004W312 · 세로 대기열 가로폭 축소
+
+- 원인/수정: 세로 패널이 빈 영역 전체 폭을 사용하던 최대폭을 740pt로 제한했다. 더 좁은 영역은 해당 폭으로 제한한다. 기존 하단/좌우 정렬·320pt 펼침 높이·측정한 접힘 높이·세 카드·독립 스크롤·공통 스타일과 큐 처리/저장 소유자는 그대로다.
+- 범위: `PackagedBatchCaptionQueuePanelLayout.resolve` 최대폭, 기존 배치 검사 2개의 폭/좌우 anchor 기대값, temp/test만 변경했다. 새 검사 추가/실행은 0이며 요청 없는 테스트를 실행하지 않았다.
+- 컴파일: 공용 owner-aware lock으로 Xcode27 generic iOS Debug build를 직렬 실행해 exit0을 확인했다. Swift5·disable-sandbox·Lifetimes·bare-slash-regex·indexNO를 유지했으며 동결 소스 2개 해시와 최종 변경 경로가 허용 목록과 일치한다. 문서/버전/diff 검사는 PASS다. `ios/Reports/QUE004W312/{source-freeze,build-verdict}.json`, source.patch/build.sh/build.log에 근거를 보존한다.
+- OPEN: 실제 새 후보의 줄어든 폭·한 줄 정보/조작 버튼·세 카드·좌우 컨트롤 비겹침·접힘 화면. 현재 설치된 TestFlight 274/소스6589023866c0에는 이번 미커밋 변경이 없으며 기존 화면 증거를 수정 후 PASS로 사용하지 않는다. 새 후보·Git 전달·배포는 실행하지 않았다.
+
 ## ALL004E311 · 274 후보 실행·전달
 
 - 현재 앱 소스: `6589023866c0b4d854666717e09680763be21fff`, **00.02.70 (274)**. 정상 main 푸시와 원격 SHA 일치, 실제 branch API `protected=false`·CI 목록 0을 확인했다. 보호 우회를 사용하지 않았다. 증거만 갱신한 문서 HEAD는 앱 SHA와 별도다.

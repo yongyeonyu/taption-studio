@@ -71,7 +71,7 @@ struct BatchCaptionQueuePanelLayoutTests {
             controlColumnFrame: CGRect(x: 920, y: 700, width: 80, height: 200)
         )
         #expect(side.frame.width < wide.frame.width)
-        #expect(wide.frame == CGRect(x: 100, y: 972, width: 900, height: 320))
+        #expect(wide.frame == CGRect(x: 100, y: 972, width: 740, height: 320))
         #expect(!wide.frame.intersects(bar.insetBy(dx: -8, dy: -8)))
         #expect(bounds.contains(wide.frame))
     }
@@ -87,12 +87,12 @@ struct BatchCaptionQueuePanelLayoutTests {
                 gap: 8, minimumTouchHeight: 44, controlColumnFrame: column
             )
             #expect(layout.frame.height == 58)
-            #expect(layout.frame.width == 900)
+            #expect(layout.frame.width == 740)
             #expect(layout.frame.maxY == bounds.maxY - 8)
             #expect(bounds.contains(layout.frame))
             #expect(!layout.frame.intersects(bar.insetBy(dx: -8, dy: -8)))
             #expect(!layout.frame.intersects(column.insetBy(dx: -8, dy: -8)))
-            #expect(layout.frame.minX == bounds.minX)
+            #expect(layout.frame.minX == (trailing ? bounds.maxX - 740 : bounds.minX))
         }
     }
 }

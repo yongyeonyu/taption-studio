@@ -92,7 +92,9 @@ public struct PackagedBatchCaptionQueuePanelLayout: Equatable, Sendable {
         let candidates = prefersWideRows && !isCollapsed && !fullHeightRegions.isEmpty
             ? fullHeightRegions
             : (prefersWideRows || preferred.isEmpty ? usable : preferred)
-        let maximumWidth = prefersWideRows ? domain.width : 480
+        // Portrait rows need room for filename, metadata and actions, rather
+        // than stretching across all of the unused touch-widget surface.
+        let maximumWidth: CGFloat = prefersWideRows ? min(domain.width, 740) : 480
         guard let region = candidates.max(by: {
             if prefersWideRows, $0.maxY != $1.maxY {
                 return $0.maxY < $1.maxY
