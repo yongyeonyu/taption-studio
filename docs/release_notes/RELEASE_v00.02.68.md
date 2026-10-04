@@ -1,8 +1,8 @@
-# Taption 00.02.67 (271)
+# Taption 00.02.68 (272)
 
-- Release app version: `00.02.67`
-- Document version: `00.02.67-ios`
-- App build number: `271`
+- Release app version: `00.02.68`
+- Document version: `00.02.68-ios`
+- App build number: `272`
 - Delivery request: `ALL004E311` / `COR004F310`: main commit/push, TestFlight and iPad. Help/iPhone and unavailable original camera MP4s are deferred.
 - Candidate source: clean main commit introducing this version, recorded before physical builds in `ios/Reports/ALL004E311/candidate-source.json`. Later evidence-only commits are not installed app source.
 
@@ -19,8 +19,9 @@
 
 ## Evidence status
 
-- COR004F310 generic iOS Debug build-for-testing r3 PASS, exit0. R1 argument-order failure and r2 compilation retained. Exact tests are pending; compilation is not runtime evidence.
-- Localization/document checks PASS before candidate cut. Candidate checkpoint and current-version build/test gates are pending.
+- COR004F310 generic iOS Debug build-for-testing r3 PASS, exit0. R1 argument-order failure and r2 compilation retained. Physical271 focused run executed130:129 passed/1 path-alias assertion failed/0 skipped; all16 requested suite/checkpoint selectors appeared. Correction-specific tests passed. The canonical-path assertion was repaired; source checks are separately accounted on Mac.
+- Localization/document checks PASS before candidate cut. 271 checkpoint PASS;272 current-version and repair/regression gates pending.
+- Follow-up: align Add-button validation with the core single-word policy. New272 distinguishes this UI change; original271 failure evidence is retained.
 - Prior candidate device facts remain in their original reports and do not prove this source.
 - OPEN: exact focused tests, Apple model execution/availability, current queue/group save/reopen/UI, hands/listening, performance/memory/thermal/background, Files/Photos output and decoded alpha, 20-minute Photos input and external-editor roundtrip.
 - Deferred: help/iPhone and unavailable original 21 camera MP4s, their lossless/A/V/proxy-linkage tests. LRF or synthetic results cannot close these original-input gates.

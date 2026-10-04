@@ -2,6 +2,9 @@
 
 ## COR004F310 · 교정노트 구현·검증
 
+- 271 실제 iPad(iPad14,6/iOS27.0.1) 집중 실행:130 전체/129 통과/1 실패/0 스킵, 요청16개 selector 누락0. 새 교정 정책7·coordinator3·원문 persistence4·Apple guard/parser2 및 큐 동결 검사는 PASS다. coordinator 승인은 mock이며 실제 Apple AI 품질 통과가 아니다. 근거 ALL004E311/focused-271-r1-verdict.json와 원본 xcresult.
+- 실패 분류: 이동한 모음 input의 실제 URL은/var, 예상은/private/var다. 같은 sandbox 파일을 가리키며 원본/해시·absolute-only 차단 검사는 통과했다. 기존 BatchCaptionCollectionStoreTests의 경로 기대값을 정규화한다. Mac 정적 검사에서 이전 trim-literal 조건도 확인했고 추가 버튼이 공유 단어 정책/trim을 사용하도록 보완했다.272를 새 후보로 구분하며 재검증은 pending이다.
+
 - 인터뷰 후 구현: 최초 인식 원문을 선택적 journal/manifest 자산으로 보관하고 사용자 텍스트 확정만 비교한다. 원본 자막 식별값으로 재편집/복사/재인식을 중복 집계하지 않으며 서로 다른 자막3개와 Apple 로컬 판정을 모두 요구한다. 미지원은 추천/수동을 유지하고 모두 무시는 현재 목록만 닫는다.
 - 저장/동시성: note 변경을 직렬화하고 설정 draft delta를 최신 note에 병합한다. 큐 note/자동 적용을 fingerprint에 포함하며 worker는 이 사본만 사용한다. 현재 자막은 새 규칙만 적용/한 Undo다. 자동 분석·구조 편집·Undo/Redo를 didSet 학습에서 제외했다.
 - UI: AI 서비스/자막 학습 비활성·교정노트 기본, 공통 입력/버튼과 한 줄 추가·match picker 제거·기존 규칙 보존/검토 필요. 영어/한국어 copy와 생성 리소스 일치.

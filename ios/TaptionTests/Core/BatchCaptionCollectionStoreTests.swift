@@ -147,7 +147,11 @@ struct BatchCaptionCollectionStoreTests {
         let moved = root.appendingPathComponent("moved")
         try FileManager.default.copyItem(at: external, to: moved)
         let restored = try await store.restoreCollection(from: moved.appendingPathComponent("collection.json"))
-        #expect(restored.items[0].reanalysisProject?.url == moved.appendingPathComponent(relative))
+        // Physical iOS exposes /private/var and /var aliases for the same
+        // sandbox. Still require the exact moved child, never the old folder.
+        let expected = moved.appendingPathComponent(relative).resolvingSymlinksInPath().standardizedFileURL
+        #expect(restored.items[0].reanalysisProject?.url.resolvingSymlinksInPath().standardizedFileURL == expected)
+        #expect(expected != input.resolvingSymlinksInPath().standardizedFileURL)
         #expect(restored.items[0].reanalysisInputProofs == item.reanalysisInputProofs)
         var document = try JSONDecoder().decode(BatchCaptionCollectionStore.Document.self,
             from: Data(contentsOf: moved.appendingPathComponent("collection.json")))

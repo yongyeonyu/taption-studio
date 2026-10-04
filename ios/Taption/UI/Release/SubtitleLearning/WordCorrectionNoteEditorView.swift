@@ -218,7 +218,7 @@ struct WordCorrectionNoteEditorView: View {
     }
 
     private func isSingleWord(_ value: String) -> Bool {
-        value.split(whereSeparator: \.isWhitespace).count == 1
+        WordCorrectionLearningPolicy.isSingleWord(value.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
     private func ruleMetadata(_ rule: WordCorrectionRule) -> String {
