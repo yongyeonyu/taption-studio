@@ -501,3 +501,8 @@
 - 기존 카드/문구/콜백을 교정노트에 재사용했다. 공개 API·규칙 저장·비활성 탭 정책은 유지한다.
 - Xcode27 build-for-testing PASS. iPad AISettingsContractTests는 정확한14개 실행·12통과·2실패·0스킵, exit65다. 두 실패는 소스와 Language 파일의 Mac 절대경로가 iOS에 없는 NSCocoaErrorDomain260이며 제품 검사 통과로 바꾸지 않는다. Mac 정적 동등 조건72/72는 별도 표면이다. 근거 `ios/Reports/COR005F321/focused-summary.json`, `focused-tests.json`, `mac-static-contracts.json`.
 - 후보282를 새로 지정한다. 설치/readback 및 실제 현재 규칙 적용/단일Undo는 OPEN이며 수동 규칙으로 AI 분류 품질을 판정하지 않는다.
+
+- COR005F321 최종: 후보00.02.78(282), 앱 소스84009fbc55ff6cb28b2e1fc6703c80f945529ada의 clean canonical Xcode27 빌드/strict 서명·설치 registry·실제 Help 버전/빌드/전체SHA readback PASS. 실제 저장한 BMW→BMW검증 규칙이0075에 적용되고 한 번의Undo로 원래 문장이 복원됐다. 다른5개 자막과 표시 시간·행ID는 같다. 영속UUID/원본 프레임·실제AI·다중 자식 품질을 이 화면 증거로 닫지 않는다.
+- UI r1 호스트1실행/0통과/1실패는 키보드가 닫힌 뒤 Escape 입력의 focus 부재이며 앱 크래시로 해석하지 않는다. 실패 명령의 apply prefix 이후 상태는 r2에서 실제 읽었다. Escape 제거 후 같은 후보 r2의 정확한 RemoteControlUITests/testRemoteControlSession()는1실행/1통과/0실패/0스킵이다. 이전 실패도 보존한다.
+- 복원 후 앱 재실행 readback: 원래23 visible/보관20 큐·marker·추천 파일은 바이트 동일. 최근10/그룹3/접근28 기록의 내용·bookmark는 동일하고 첫 항목 ID/lastOpenedAt/lastGrantedAt만 정상 재열기로 갱신됐다. preference 전체 바이트 동일로 주장하지 않는다. 임시 규칙은 UI 삭제/저장으로 제거했고 원래 없었던 규칙 파일은 유효한 빈 rules 파일로 남는다. 원본 파일을 제거하지 않았다. `Reports/COR005F321/restoration-verdict.json`.
+- COR005F321만 완료 제거. 상위COR004V314/COR004F310의 영속성·다중자식·AI 품질·손/청취/성능은 OPEN. 촬영원본/대표님판정 전 최종배포 게이트는 유지.
