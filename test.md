@@ -2,6 +2,11 @@
 
 ## ALL004E311 · 272 후보 실행·전달
 
+- 재개272 UI r2:정확한 RemoteControlUITests/testRemoteControlSession()1/1 PASS·0 FAIL/0 SKIP·exit0. 실화면00.02.68(272)/전체SHA dd14095865b7cb8898bbdbeceb9f2010a6d676ba 일치. 취소enabled=true, 완료삭제false는현재ready23/이미보관20 상태에맞는다. 제품항목전체PASS와구분한다. 근거 physical-272-r2-summary/tests.json·physical-272-observation.json 및 physical/*.txt/jpg.
+- ASC Chrome:Internal 그룹 빌드 화면에272/테스트 중/90일 후 만료, 테스터1명 화면에설치됨00.02.68(272)를읽었다. 기기목록은iPhone18 Pro Max 및2대로목표iPad 배포출처를입증하지않는다. asc-browser-272-readback.json이이전로그인전OPEN을대체한다.
+- 후속273:272 실화면에서모두닫기후동일오인식단어의다른저장후보재노출과부모Group의자식AX식별자덮어쓰기를확인했다. contentKey는원본단어별하나만표시하지만닫기는선택치환쌍만숨긴것이원인이다. 현재대안을함께숨기고관찰/언어경계를보존한다. 실제iPad 집중27/27 PASS·0 FAIL/0 SKIP, 정확한새회귀2개/버전체크포인트와요청4모음누락0·동결파일불일치0. repo-file2개검사는미실행이다. 근거 followup-273/focused-r1.xcresult/summary/tests/verdict.json.273설치·수정화면·ASC는아직OPEN이다.
+- 추천보존:닫기1회생성1246숨김키모두가직전623개화면치환쌍과일치해기존hidden0/revision0을복원했다. counts738·기존dismissed10 및나머지JSON 변경0, 기기readback과복원파일일치. 근거 correction-restoration-verdict.json·plan 및 correction-after-ui/restored-readback.json.
+
 - 소스:00.02.68(272)/dd14095865b7cb8898bbdbeceb9f2010a6d676ba. 7fe2586bf와dd1409586의 기능/보완 커밋을 포함해 승인된 로컬5개 커밋을 정상 main 푸시했다. 원격 head 일치, branch API protected=false, CI 목록0이며 우회를 사용하지 않았다. 근거 candidate-source.json/push-272-verdict.json/git-push-272.log.
 - iPad 집중 재검사:19 전체/19 PASS/0 FAIL/0 SKIP, 요청4모음/체크포인트 누락0. BatchCaptionCollectionStoreTests7·AISettingsContractTests8·WordCorrectionAppleReviewRuntimeTests3·현재 버전1이다. r1의 정확한 movedCollectionRebasesVerifiedReanalysisInputAndRejectsAbsoluteOnlyReference() 경로 별칭 실패는 r2에서PASS다. 두 repo 소스 파일 검사는 iPad selector에서 제외하고 Mac 정적76/76·negative control로 별도 판정했으며 Swift named-test 실행으로 세지 않는다. 근거 focused-272-r2.xcresult/summary/tests/verdict 및 mac-ai-static-verdict.json.
 - 실제 Apple 모델:physicalAppleAvailabilityAndReviewAreAccounted()에서 available/english_supported=true/teh→the approved=true,4.236초. 합성 영어1건이며 실제 한영 오류 분류 품질이나 자동 등록/Undo 화면 전체 통과가 아니다.
@@ -51,6 +56,8 @@
 - 현재 판정: 소스 검토 및 영어/한국어 catalog 생성/check 완료. 새 UI/저장 정책의 실제 화면·편집/Undo·재열기·폴더 이동·권한 만료·중단 복구·동시 큐 진행은 OPEN이며 이전 후보의 PASS를 재사용하지 않는다. 근거 ios/Reports/PRJ004G308/에 기록한다.
 
 ## QUE004P307 · 세로 대기열 하단 고정
+
+- 실제272 iPad:portrait list viewport19,1125,846,170 안에서세카드가온전히노출됐다. 펼침-0,994,885,321·접힘-0,1260,1025,54이며footer1322 직전8pt간격이다. 재생/스페셜과비겹침, 반복토글·landscapeRight/portrait회전복귀동일위치, 실제터치토글을확인해이항목을temp.md에서제거했다. 단방향큐스크롤에서현재자막1행위치불변이며다행/역방향·큰글꼴/테마/컨트롤이동조합은별도OPEN이다. 근거 ALL004E311/physical-272-observation.json·physical/272-portrait*.txt/jpg·rotation-return-response.json.273의큐배치소스는동일하나후속교정변경의통과증거는아니다.
 
 - 요청:2026-10-04 첨부 세로 화면의 빨간 하단 영역으로 펼친 큐를 이동하고, 접힌 큐는 노란 하단 메뉴바 직전 영역에 표시한다. 시작 상태는 clean main f27454b57461925d29742070dede34679ce56002, upstream/main 대비3 ahead다.
 - 원인/수정: 빈 영역의 minY 기준을 세로 모드에서 maxY-패널높이로 바꾸고 터치패드 하단에 공통 actionSpacing 간격을 둔다. 실제 짧은 스페셜 열은 별도 장애물로 전달하며 재생 바의 높이 계산과 구분한다. 펼침은320pt를 확보할 수 있는 영역을 우선하고 접힘은 스페셜 열 아래의 전체 폭을 사용할 수 있다. 가로 모드 배치는 기존 경로를 사용한다.

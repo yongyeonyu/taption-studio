@@ -7,7 +7,7 @@
 - 완료 기준: 실행한 정확한 selector/수와 현재 소스 증거를 test.md 및 ios/Reports/ALL004E311/에 기록한다. 항목의 모든 기준이 입증된 경우만 삭제하며 자료 부족·보류·손/청취 미판정은 OPEN이다.
 - 진행: 271 집중 실행130개/129 통과/1 경로 별칭 검사 실패를 보존했다. 경로 정규화와 공유 단어 정책을 반영한272/dd14095865b7cb8898bbdbeceb9f2010a6d676ba는 iPad 재검사19/19·누락0, Mac 정적76/76 PASS다. 정상 main 푸시·개발 설치/실행·설치 버전272 확인 및 archive/export/upload exit0, ASC VALID/Internal 포함·테스터1명 API readback 완료. 실제 설치 앱 전체 SHA·UI·그룹/테스터 화면·TestFlight 클라이언트는 별도OPEN이다.
 - 전제:272 화면 러너는 automation mode 활성화 시간 초과로 정확한 RemoteControl selector 실행0이다. xcresult 초기화 실패1건을 제품 실패로 세지 않는다. iPad 설정/잠금과 ASC Chrome 로그인 확인을 요청했다. 새 앱 큐는 stopped/대기23/보관20·resumeOnForeground=false이며 이번에 재분석한 결과가 아니다.
-- 재개 전제 확인:Mac developer tools enabled·automation disabled/authentication not required, iPad lock 조회 성공·DDI usable를 확인했다. Mac 상태를 iPad UI Automation의 증거로 쓰지 않는다. ASC는 패스키 Touch ID 승인 대기다. 원래272/dd1409586의 Debug 앱/테스트 호스트 provenance를 확인했고 physical-272-r2는 test-without-building으로 준비만 했다. 기기 확인/인증 없이 재실행하거나 재빌드·재업로드하지 않았다. 근거 Reports/ALL004E311/resume-preflight.json 및 existing-debug-products-for-resume.json.
+- 재개:대표님이 ASC 로그인과 iPad UI Automation/잠금 해제를 모두 확인했다.272 r2의 정확한 RemoteControlUITests/testRemoteControlSession()은1/1 PASS다. 실화면 전체 SHA·세로 세 카드/하단 접힘/반복 토글·회전·단방향 독립 스크롤·취소 활성과 ASC 그룹/테스터 화면을 확인했다. UI 호스트 PASS를 개별 제품 항목 전체 PASS로 올리지 않는다. 근거 Reports/ALL004E311/physical-272-r2-summary.json 및 physical-272-observation.json/asc-browser-272-readback.json.
 
 ## COR004F310 · 단어 전용 교정노트 확장
 
@@ -19,6 +19,7 @@
 - 확정 보완: Apple AI 미지원/꺼짐/실패는 추천·수동 추가만 유지한다. 큐 실행의 교정노트와 자동 적용 설정도 fingerprint로 고정해 새 학습이 실행 중 배치를 변경하지 않게 한다.
 - 진행: 원문/journal·hash, 확정 단어 편집·독립 자막3개/중복 배제, 현재 목록 무시, 동시 저장 병합, 취소/오래된 결과 차단, 현재 적용/Undo 및 큐 설정 동결의 집중 단위 검사가 실제 iPad에서 통과했다. 실제 Apple 모델은 available/영어 지원이며 합성 teh→the1건을 승인했다. mock coordinator 검사와 실제 AI 예시를 구분한다. 현지화/문서·Mac 정적76개 PASS다.
 - 남은 기준 OPEN: 실제 원문 프로젝트 저장/재열기·다중 큐 전환·사용자 편집 후 제안/현재 적용/Undo의 화면, 한국어/영어 실제 오인식·맞춤법·타이핑/의미 변경의 AI 분류 품질·손 판정·성능. 정확한 단위 검사/Apple 예시를 전체 실사용 품질로 올리지 않는다. 근거 test.md COR004F310 및 ios/Reports/ALL004E311/focused-272-r2-verdict.json.
+- 실화면 발견/수정:272에서 부모 Group 식별자가 교정노트 자식 식별자를 덮고, 모두 닫기 뒤 동일 원본 단어의 다른 저장 후보가 재노출됐다. 후보 그룹의 현재 대안을 함께 숨기되 관찰 횟수를 보존하고 새 확정 편집에서 다시 노출하도록 최소 수정한다. 관련 owner 테스트와 새 후보 실화면으로 재검증한다. 테스트로 숨긴623개 추천은 원래 숨김0/revision0으로 복원했고 counts738/기존 dismissed10 보존과 기기 readback을 확인했다. 근거 Reports/ALL004E311/correction-restoration-verdict.json.
 
 ## QUE004C309 · 대기열 취소 상시 활성화와 완료 삭제 조건
 
@@ -33,13 +34,6 @@
 - 해결: 모음은 그룹 프로젝트로 한 번 등록하고 실제 편집한 자식만 개별 프로젝트로 공개·등록한다. 읽기·재생만 한 영상은 그룹의 내부 분석 체크포인트로 보관한다. 최근 목록에 유형을 표시하고 프로젝트 열기는 그룹/개별 구분으로 제공한다.
 - 기준: 그룹 재열기/재저장 후 최근 중복 없음, 자동 분석/카드 열기/재생/탐색만으로 개별 프로젝트 생성 없음, 자막/컷 실제 편집 후 개별 저장·최근 등록 및 그룹 재열기에서 편집 보존, 부분 실패/재시도·기존 자료 보존. 소스/컴파일 근거와 실제 화면·저장/재열기 OPEN을 test.md 및 ios/Reports/PRJ004G308/에 기록한다.
 - 현재: 구현·Xcode27 generic iOS Debug 컴파일 완료. 실제 화면·편집/Undo·저장/재열기·권한 만료·중단 복구·동시 큐 진행은 OPEN으로 유지한다. 최종 근거: ios/Reports/PRJ004G308/build-verdict.json 및 summary.md.
-
-## QUE004P307 · 세로 대기열 하단 배치와 접힘 위치
-
-- 원인: 세로 큐도 빈 영역의 minY에 붙고, 짧은 스페셜 열의 폭을 터치패드 전체 높이에서 예약해 하단 여유 공간을 사용하지 못한다.
-- 해결: 세로 큐는 터치패드 하단에 gap을 두고 고정한다. 실제 스페셜 열 직사각형과 재생 컨트롤을 피하며, 펼침은 세 카드용320pt가 가능한 영역을 우선하고 접힘은 하단의 넓은 영역을 사용한다. 가로 배치와 큐 실행·저장 상태는 유지한다.
-- 기준: 첨부 빨간 하단 영역에 펼침, 노란 하단 메뉴바 직전 영역에 접힘, 재생/스페셜 비겹침, 반복 접힘/회전 시 위치 누적 없음. 소스/빌드 근거는 test.md QUE004P307 및 ios/Reports/QUE004P307/에 기록한다. 실제 iPad 화면·회전·세 카드·터치는 OPEN이다.
-- 진행: 하단 배치/실제 컨트롤 영역 연결과 기존 기대값 갱신을 마쳤고 generic iOS Debug 컴파일 exit0, 소스 해시/문서/diff 검사를 확인했다. 테스트 실행0/NOT_RUN, 설치 미실행이다. 실제 화면 게이트는 남긴다.
 
 ## CUT004R306 · 컷 출력 중단 복구와 완료 결과 재사용
 

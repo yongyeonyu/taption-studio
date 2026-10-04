@@ -72,7 +72,8 @@ final class RemoteControlUITests: XCTestCase {
     private func perform(_ op: [String: Any]) -> [String: Any] {
         switch op["op"] as? String ?? "" {
         case "launch":
-            app = XCUIApplication()
+            app = (op["bundle"] as? String).map { XCUIApplication(bundleIdentifier: $0) }
+                ?? XCUIApplication()
             for (key, value) in op["env"] as? [String: String] ?? [:] {
                 app.launchEnvironment[key] = value
             }
@@ -81,6 +82,9 @@ final class RemoteControlUITests: XCTestCase {
             app.launch()
             return ["ok": true]
         case "activate":
+            if let bundle = op["bundle"] as? String {
+                app = XCUIApplication(bundleIdentifier: bundle)
+            }
             app.activate()
             return ["ok": true]
         case "orientation":

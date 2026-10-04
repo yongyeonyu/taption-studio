@@ -93,6 +93,7 @@ struct SubtitleLearningHostView: View {
                 WordCorrectionNoteEditorView(model: correctionNoteModel)
             }
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("section.settings.ai.\(activeTab.rawValue)")
         .onAppear { model.observeSourceRevision(subtitleSourceRevision) }
         .onChange(of: subtitleSourceRevision) { _, revision in

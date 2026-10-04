@@ -39,6 +39,37 @@ struct WordCorrectionLearningPolicyTests {
         #expect(acc.candidates(existingNote: .init(), language: nil).count == 1)
     }
 
+    @Test func dismissCurrentHidesStoredAlternativesWithoutLosingHistory() {
+        var acc = CorrectionSuggestionAccumulator()
+        acc.record(before: "teh", after: "the")
+        acc.record(before: "teh", after: "the")
+        acc.record(before: "teh", after: "they")
+        acc.record(before: "wrod", after: "word")
+        let history = acc.counts
+        let visible = acc.suggestions(minOccurrences: 1, existingNote: .init())
+        #expect(visible.filter { $0.from == "teh" }.map(\.to) == ["the"])
+        acc.dismissCurrent(visible.filter { $0.from == "teh" })
+        #expect(acc.suggestions(minOccurrences: 1, existingNote: .init()).map(\.from) == ["wrod"])
+        #expect(acc.counts == history)
+        acc.record(observation("new-user-edit"))
+        #expect(acc.suggestions(minOccurrences: 1, existingNote: .init()).contains { $0.from == "teh" && $0.to == "the" })
+        #expect(!acc.suggestions(minOccurrences: 1, existingNote: .init()).contains { $0.to == "they" })
+    }
+
+    @Test func dismissAllHidesAlternativesWithinTheSelectedLanguage() throws {
+        var acc = CorrectionSuggestionAccumulator()
+        acc.record(observation("en-a"))
+        acc.record(observation("en-b", after: "the they word"))
+        acc.record(observation("fr-a", language: "fr", after: "the une word"))
+        let visible = acc.suggestions(minOccurrences: 1, existingNote: .init(), language: "eng")
+        #expect(visible.count == 1)
+        acc.dismissCurrent(visible)
+        #expect(acc.suggestions(minOccurrences: 1, existingNote: .init(), language: "en").isEmpty)
+        #expect(acc.suggestions(minOccurrences: 1, existingNote: .init(), language: "fr").map(\.to) == ["une"])
+        let restored = try JSONDecoder().decode(CorrectionSuggestionAccumulator.self, from: JSONEncoder().encode(acc))
+        #expect(restored.suggestions(minOccurrences: 1, existingNote: .init(), language: "en").isEmpty)
+    }
+
     @Test func wordAlignmentRejectsRewriteInsertDeleteAndKeepsPunctuation() {
         #expect(WordCorrectionLearningPolicy.substitutions(before: "hello world", after: "hello there world").isEmpty)
         #expect(WordCorrectionLearningPolicy.substitutions(before: "a wrong sentence", after: "a better phrase").isEmpty)

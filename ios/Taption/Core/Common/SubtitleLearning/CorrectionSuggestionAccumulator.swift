@@ -135,6 +135,28 @@ public nonisolated struct CorrectionSuggestionAccumulator: Codable, Equatable, S
     }
 
     mutating func dismissCurrent(_ rules: [WordCorrectionRule]) {
+        // Suggestions show one replacement per source word. Hide its current
+        // alternatives too, so dismissing the row cannot immediately reveal
+        // another replacement from the same stored history.
+        let sources = Set(rules.map(\.from))
+        let allLanguageSources = Set(rules.filter { $0.scopeLanguage == nil }.map(\.from))
+        let scopedSources = Set(rules.map {
+            "\(WordCorrectionLearningPolicy.languageKey($0.scopeLanguage) ?? "")\u{1}\($0.from)"
+        })
+        for key in counts.keys {
+            let parts = key.components(separatedBy: "\u{1}")
+            if parts.count == 2, sources.contains(parts[0]) {
+                hiddenCurrentKeys.insert(key)
+            }
+        }
+        for key in observedCueIDs.keys {
+            let parts = key.components(separatedBy: "\u{1}")
+            guard parts.count == 3 else { continue }
+            if allLanguageSources.contains(parts[1])
+                || scopedSources.contains("\(parts[0])\u{1}\(parts[1])") {
+                hiddenCurrentKeys.insert(key)
+            }
+        }
         for rule in rules {
             hiddenCurrentKeys.insert(Self.scopedKey(from: rule.from, to: rule.to, language: rule.scopeLanguage))
             hiddenCurrentKeys.insert(Self.key(from: rule.from, to: rule.to))
