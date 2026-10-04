@@ -455,4 +455,10 @@
 
 - 변경은 WordCorrectionNoteEditorViewModel과 AISettingsContractTests/해당 기능 경계다. accepted draft를 로컬 보관하고 성공 저장의 최종 규칙만 숨긴다. 취소/실패/저장 전 삭제는 영속 추천을 숨기지 않는다.
 - r1:14전체/8통과/6실패/0스킵. 준비 오류4개는 최초1회 추천을 자동등록 후보API로 조회한 것이고, 나머지2개는 실기기의 Mac 소스파일 접근 전제 실패다. 기존8개의 런타임 통과는 같은 VM 소스로 재사용한다. 올바른 추천API로 준비한 r2는 정확한4개 selector 4/4·실패0/스킵0, source hash/zero gate 일치. 실패 xcresult는 보존했다. 근거 ios/Reports/COR004D317/focused-r2-verdict.json.
-- 새279 후보의 버전/서명/설치/실제 Cancel/readback은 진행 중이다. 실제 저장 성공·실패 세부경로는 단위 검사이며 UI Cancel을 대신하지 않는다.
+- 후보279:00.02.75/앱SHA `3aa807c175eb2b4035348da0e6e5a211de939627`, 클린 main에서 소스 커밋·일반 푸시 후 canonical Xcode27 Debug 빌드/서명·Swift5/sandbox/Lifetimes/regex/indexNO 확장 인자를 확인했다. 정확한 `TaptionTests/versionMatchesCurrentReleaseCheckpoint()` 실행1/통과1/실패0/스킵0·zero gate, registry와 실제 도움말 버전/빌드/전체 SHA를 대조했다. 이후 문서 커밋은 설치 앱 소스와 구분한다.
+- 실제 취소:278에서 관찰한 원문 자막1건의 유모시입니다→유모씨입니다 추천만 사용하는 작은 가역적 목록으로 실행했다. 화면 규칙0→추천 추가→규칙1/추천 숨김→부모 저장 확인→두 번째 바깥 탭으로 취소/창 닫힘→재열기 규칙0/같은 추천 재표시를 확인했다. 추천 ID의 재생성은 같은 내용 쌍/원문 관찰 ID와 구분한다. 저장 성공·삭제·실패 세부경로는 집중 단위 검사이며 실기기에서 새 규칙을 저장하지 않았다.
+- 저장/보존:호스트 종료/락 해제 후 실제 앱을 정지했다. 추천 파일은 투입한 목록과 바이트 동일(SHA256 `235b57da86095d5bc1e0ba002be3bfb9d6405182b20d53cd4fe64aae654968ed`), hiddenCurrentKeys0/원문 관찰1이며 word_correction_note.v1.json은 생성되지 않았다. 원래 marker·stopped23/보관20 큐·교정 집계738개/기존 무시10개를 복원했고279 재실행 뒤에도 세 파일이 원래 바이트와 같다. 원래 큐는 시작하지 않았다. `original-restoration-279-verdict.json`.
+- 정확한 UI 호스트:`RemoteControlUITests/testRemoteControlSession()` 실행1/통과1/실패0/스킵0·exit0·zero gate다. 최초 batch의 부모 컨테이너 screen.word_correction_note ID 미노출 조회에서 중단된 후속4개 명령은 통과로 세지 않는다. 이후 실제 자식 컨트롤/규칙 수/추천/확인창/재열기 화면을 별도 대조했다. 호스트1/1과 제품 취소 확인을 구분한다. `physical-279-observation.json` 및 physical/*.txt/*.jpg.
+- Mac 파일 계약 대안:17개 소스 조건/54개 현지화 변수와 AI category 키는 호스트 정적 대조가 통과했다. iPad에서 실패한 두 Swift 파일 계약 selector의 PASS로 바꾸지 않는다. 작은 실제 원문 유래 목록의 Cancel은 입증했지만738개 목록 성능·신규279 인식/AI 품질은 이 실험 범위가 아니다.
+- GitHub:main의 해당 SHA와 protected=false를 실제 확인했다. effective rules API403은 규칙 부재 증거가 아니며 check-run0/status context0·pending은 CI PASS가 아니다. archive/export/upload/ASC/Internal/TestFlight279는 미실행이다. 이전275 배포 증거와 분리한다.
+- 완료/OPEN:COR004D317만 temp.md에서 삭제했다. 부모COR004V314/F310의 현재 규칙 적용/단일 Undo·다중 큐 전환·실제 Apple AI 분류/손·청취·성능과 원래 외부 출력/장시간·전체 원본/음성싱크·자원 게이트는 OPEN이다. 전체 근거 `ios/Reports/COR004D317/delivery-279-verdict.json`.
