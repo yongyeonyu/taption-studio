@@ -520,3 +520,5 @@
 ## HLP005F323 · 물리 도움말 신호 경로
 
 - 첫ko welcome physical pilot는 정확한 HelpScreenshotCaptureUITests/testRecordRequestedHelpTutorialClip() 실행1/실패1이나 marker/action 전에 절대 캐시 경로 생성 권한513으로 중단됐다. runner before/after 실제 컨테이너 UUID 변화 확인. 기존 실패/driver/xcresult 보존. Relative cache folder로 해당 테스트 프로세스에서 해석하는 옵션을 추가한다. 앱 소스/버전 변경은 없다. 전체 Help나 실제 MP4 PASS로 처리하지 않는다.
+- r2는 수정된 테스트 소스716c2f584로 빌드 성공. 정확한 같은 selector1실행/1통과/0실패/0스킵이며 zero gate도 통과했다. 실제 marker 후 ready/ACK, 한국어 홈→Photos 영상 선택 화면의 before/after 및 영상90/98초 프레임을 직접 확인했다. MP4163.071667초/204프레임 전체 디코드 성공. 원본은 -45도 display matrix/옆으로 된 픽셀과 긴 UI idle 대기가 있어 배포 도움말 영상으로는 OPEN이다. 대상은 com.taption.studio.tests이며 설치된 실제 앱840 소스와 구분한다. Reports/HLP005F323/physical-ko-r2/verdict.json과 원본 xcresult/attachments 보존.
+- HRS005F322의 좁은 기기군·iPhone18 호스트/버전 readback 기준은 위 실제1/1 증거로 완료해 temp에서 제거했다. iPhone11은 대표님 보류이며 작은 화면/접근성 품질 통과로 해석하지 않는다.

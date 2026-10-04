@@ -4,13 +4,8 @@
 
 - 원인: 한국어1단계 physical pilot의 XCUITest selector는 실행됐으나, 러너 재설치로 컨테이너 UUID가 실제 바뀌어 기존 절대 신호 경로 생성에서 sandbox 권한513으로 실패했다. ready/영상 동작은 미입증이다.
 - 해결: HelpScreenshotCaptureUITests에 단일 안전한 상대 캐시 폴더 옵션을 추가해 테스트 프로세스가 현재 sandbox URL을 해석한다. 기존 절대 경로 프로토콜은 유지하고 앱 코드/버전은 변경하지 않는다.
-- 기준: 새 physical pilot에서 정확한 help selector/counts·marker ready/ACK·before/after 동작·실제 retained video 재생/길이를 확인한다. 28개 전체 도움말 완료로 확대하지 않는다. 근거 Reports/HLP927R001/physical-ko-pilot/.
-
-## HRS005F322 · iPhone 실기기 공용 테스트 호스트
-
-- 원인: 실제 iPhone18에 앱282 설치/실행은 성공했지만 TaptionPhysicalUITests의 테스트 전용 호스트는 iPad 기기군2로 제한돼 destination 판정에서 exit70·실행0이다. CLI 기기군 override로도 사전 판정이 바뀌지 않았다.
-- 해결: pbxproj의 com.taption.studio.tests Debug/Release 두 기기군만1,2로 맞춘다. 실제 앱/형식/버전/엔진은 변경하지 않으며 설치 앱84009fbc55ff6cb28b2e1fc6703c80f945529ada와 새 러너 소스를 구분한다.
-- 기준: phone host 빌드 및 실제 iPhone18에서 정확한 RemoteControlUITests/testRemoteControlSession() selector/counts·현재 앱 버전/전체SHA readback. iPhone11은 최신 대표님 지시로 제외하며 기존 인증 실패를 보존한다. 잠금/자동화/미디어 전제는 제품 실패로 처리하지 않는다. 근거 Reports/ALL005E320/phones/.
+- 입증: 테스트 소스716c2f584의 한국어 pilot r2에서 정확한 HelpScreenshotCaptureUITests/testRecordRequestedHelpTutorialClip()1실행/1통과/0실패/0스킵, 현재 sandbox ready/ACK와 홈→Photos 선택 화면 전환을 확인했다. 실제 MP4163.071667초/204프레임 전체 디코드 성공. 근거 Reports/HLP005F323/physical-ko-r2/verdict.json.
+- 남은 기준: 녹화 원본의 display matrix -45도와 옆으로 저장된 실제 픽셀 때문에 재생 방향이 잘못된다. 긴 자동화 대기/시작 화면도 포함한다. 방향과 실제 동작 구간을 정리한 도움말 영상 및 기기 재생을 확인할 때까지 OPEN이며 28개 전체 완료로 확대하지 않는다.
 
 ## ALL005E320 · 전체 잔여 작업 실행
 
