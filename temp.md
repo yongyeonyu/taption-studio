@@ -5,9 +5,9 @@
 - 확정 범위: iPad·Mac으로 교정노트, 큐/그룹/편집, 필터/출력/성능을 순차 검증한다. 도움말·iPhone·용량 부족으로 없는 촬영 원본 MP4 21개는 보류한다. 시뮬레이터는 재설치하지 않는다.
 - 전달: 기존 변경과 3개 로컬 커밋을 보존하고 소스 동결 후 새 후보, main 커밋·푸시, TestFlight VALID/Internal readback, iPad 개발/배포 설치를 각각 입증한다. 실제 손·청취는 자동 검사 후 대표님과 확인한다.
 - 완료 기준: 실행한 정확한 selector/수와 현재 소스 증거를 test.md 및 ios/Reports/ALL004E311/에 기록한다. 항목의 모든 기준이 입증된 경우만 삭제하며 자료 부족·보류·손/청취 미판정은 OPEN이다.
-- 진행: 271 집중 실행130개/129 통과/1 경로 별칭 검사 실패를 보존했다. 경로 정규화와 공유 단어 정책을 반영한272/dd14095865b7cb8898bbdbeceb9f2010a6d676ba는 iPad 재검사19/19·누락0, Mac 정적76/76 PASS다. 정상 main 푸시·개발 설치/실행·설치 버전272 확인 및 archive/export/upload exit0, ASC VALID/Internal 포함·테스터1명 API readback 완료. 실제 설치 앱 전체 SHA·UI·그룹/테스터 화면·TestFlight 클라이언트는 별도OPEN이다.
-- 전제:272 화면 러너는 automation mode 활성화 시간 초과로 정확한 RemoteControl selector 실행0이다. xcresult 초기화 실패1건을 제품 실패로 세지 않는다. iPad 설정/잠금과 ASC Chrome 로그인 확인을 요청했다. 새 앱 큐는 stopped/대기23/보관20·resumeOnForeground=false이며 이번에 재분석한 결과가 아니다.
-- 재개:대표님이 ASC 로그인과 iPad UI Automation/잠금 해제를 모두 확인했다.272 r2의 정확한 RemoteControlUITests/testRemoteControlSession()은1/1 PASS다. 실화면 전체 SHA·세로 세 카드/하단 접힘/반복 토글·회전·단방향 독립 스크롤·취소 활성과 ASC 그룹/테스터 화면을 확인했다. UI 호스트 PASS를 개별 제품 항목 전체 PASS로 올리지 않는다. 근거 Reports/ALL004E311/physical-272-r2-summary.json 및 physical-272-observation.json/asc-browser-272-readback.json.
+- 전달 완료: 00.02.70 (274), 앱 소스 `6589023866c0b4d854666717e09680763be21fff`를 정상 main 푸시했다. 개발 설치·전체 SHA, archive/export/upload exit0, ASC VALID와 Internal 그룹·테스터 1명 API/실화면, iPad TestFlight 설치·실행·전체 SHA를 확인했다. 뒤따르는 증거 문서 커밋은 앱 소스가 아니다. 근거 `ios/Reports/ALL004E311/followup-274/delivery-verdict.json`.
+- 검증 재개 완료: 대표님이 ASC 로그인과 iPad UI Automation/잠금 해제를 모두 확인했다. 274 버전 검사 1/1, 교정 UI r2 호스트 1/1, TestFlight UI 호스트 1/1 PASS이며 서로 별도 실행이다. 변경 없는 273의 교정 검사 26개를 재사용한다. 큐 stopped/대기 23/보관 20과 추천 관찰 738건·기존 무시 10건은 설치 후에도 바이트가 같다. 재분석 결과나 제품 전체 통과로 해석하지 않는다.
+- 남은 범위: 아래 각 ID의 실제 편집·저장/재열기·출력·손/청취·성능/자원 게이트부터 이어간다. 이미 완료된 인증·동일 소스 검사·배포를 다시 요청하거나 반복하지 않는다.
 
 ## COR004F310 · 단어 전용 교정노트 확장
 
@@ -19,8 +19,8 @@
 - 확정 보완: Apple AI 미지원/꺼짐/실패는 추천·수동 추가만 유지한다. 큐 실행의 교정노트와 자동 적용 설정도 fingerprint로 고정해 새 학습이 실행 중 배치를 변경하지 않게 한다.
 - 진행: 원문/journal·hash, 확정 단어 편집·독립 자막3개/중복 배제, 현재 목록 무시, 동시 저장 병합, 취소/오래된 결과 차단, 현재 적용/Undo 및 큐 설정 동결의 집중 단위 검사가 실제 iPad에서 통과했다. 실제 Apple 모델은 available/영어 지원이며 합성 teh→the1건을 승인했다. mock coordinator 검사와 실제 AI 예시를 구분한다. 현지화/문서·Mac 정적76개 PASS다.
 - 남은 기준 OPEN: 실제 원문 프로젝트 저장/재열기·다중 큐 전환·사용자 편집 후 제안/현재 적용/Undo의 화면, 한국어/영어 실제 오인식·맞춤법·타이핑/의미 변경의 AI 분류 품질·손 판정·성능. 정확한 단위 검사/Apple 예시를 전체 실사용 품질로 올리지 않는다. 근거 test.md COR004F310 및 ios/Reports/ALL004E311/focused-272-r2-verdict.json.
-- 실화면 발견/수정:272에서 부모 Group 식별자가 교정노트 자식 식별자를 덮고, 모두 닫기 뒤 동일 원본 단어의 다른 저장 후보가 재노출됐다. 후보 그룹의 현재 대안을 함께 숨기되 관찰 횟수를 보존하고 새 확정 편집에서 다시 노출하도록 최소 수정한다. 관련 owner 테스트와 새 후보 실화면으로 재검증한다. 테스트로 숨긴623개 추천은 원래 숨김0/revision0으로 복원했고 counts738/기존 dismissed10 보존과 기기 readback을 확인했다. 근거 Reports/ALL004E311/correction-restoration-verdict.json.
-- 273 재검증: 집중 27/27 및 실제 메뉴의 모두 닫기/관찰 보존은 통과했다. AI host 경계는 분리됐으나 교정노트 루트가 자식 ID를 덮는 문제는 남아 있어 WordCorrectionNoteEditorView의 contain을 보완한 274로 구분한다. 273 아카이브/업로드는 미실행이다. 임시 UI fixture는 원래 counts738/기존 dismissed10 자료로 복원하고 readback을 대조했다. 근거 Reports/ALL004E311/followup-273/physical-verdict.json.
+- 수정 검증 완료: 274 실화면에서 자식 입력/버튼 ID 분리, 문장 입력의 추가 비활성, 단어 입력의 활성·공백 제거, 모두 닫기와 저장 대안 숨김·관찰 보존을 확인했다. 임시 규칙 draft는 취소했고 실제 추천 파일을 원래 바이트로 복원했다. 근거 `Reports/ALL004E311/followup-274/physical-observation.json` 및 `fixture-restoration-verdict.json`.
+- 추가 OPEN: 동적 `Rules(개수)` 제목의 한국어 현지화. 키보드 전환 중 첫 입력은 안정된 화면에서 재입력이 필요했으므로 모든 입력/키보드 게이트가 통과한 것은 아니다. 실제 학습·AI 적용·Undo·저장/재열기는 위 남은 기준을 유지한다.
 
 ## QUE004C309 · 대기열 취소 상시 활성화와 완료 삭제 조건
 
@@ -60,9 +60,9 @@
 
 ```text
 Taption Studio(/Users/u_mo_c/Documents/taption studio)의 남은 작업을 이어가세요. 먼저 git status --short --branch와 AGENTS.md를 읽고 taption-resume-work 및 실제 작업에 필요한 스킬만 사용하세요.
-최신 후보는00.02.68(272), 빌드/IPA 소스는dd14095865b7cb8898bbdbeceb9f2010a6d676ba입니다. 뒤따른 문서 커밋을 설치 앱 SHA로 바꾸지 마세요. main 정상 푸시, 개발 설치/실행·버전 readback, archive/export/upload exit0, ASC VALID/Internal 포함·테스터1명 API readback이 확인됐습니다. 그룹/테스터 화면과 TestFlight 클라이언트 설치/출처는OPEN입니다. 근거 test.md ALL004E311 및 ios/Reports/ALL004E311/를 읽고 과거268 VALID를272 배포 증거로 사용하지 마세요.
-271 집중130개/129 PASS/1 경로 별칭 실패를 보존했고272 재검사19/19·selector 누락0, Mac 정적76/76 PASS입니다. 변경되지 않은 소유자의 검사를 재사용하세요. Apple 기기 내 모델의 합성 영어 teh→the승인1건은 전체 교정 품질 판정이 아닙니다. COR004F310의 실제 편집·제안·AI 분류·저장/재열기/Undo 화면은 OPEN입니다.
-272 XCUITest는 automation mode 활성화 시간 초과로 정확한 RemoteControl selector 실행0, 초기화 실패1건입니다. iPad Enable UI Automation/화면 잠금 및 ASC Chrome 로그인 확인 질문이 남아 있습니다. 전제 변화 없이 같은 실행을 재시도하지 마세요. 현재 큐는stopped/대기23/보관20·자동재개false이며 새 분석 실행이 아닙니다. 오래된 started/running JSON과 rc 응답을 증거로 쓰지 마세요.
+최신 후보는 00.02.70 (274), 앱/IPA 소스는 6589023866c0b4d854666717e09680763be21fff입니다. 뒤따른 문서 커밋을 설치 앱 SHA로 바꾸지 마세요. main 정상 푸시, 개발 설치/전체 SHA, archive/export/upload exit0, ASC VALID/Internal API와 그룹·테스터 실화면, iPad TestFlight 설치/실행/전체 SHA가 확인됐습니다. 근거 ios/Reports/ALL004E311/followup-274/delivery-verdict.json 및 test.md ALL004E311을 읽으세요.
+273 집중 27/27에서 변경 없는 교정/core/view-model 26개를 재사용하며 274 버전 검사 1/1은 별도 실행했습니다. 274 교정 화면 r2와 TestFlight UI의 정확한 RemoteControlUITests/testRemoteControlSession()은 각각 1/1 PASS입니다. 모두 닫기·단어 제한·Add/공백 제거는 확인됐으나 실제 학습/AI 적용/Undo·원문 저장/재열기·한국어 Rules(개수) 제목은 OPEN입니다. Apple 합성 영어 1건을 전체 AI 품질로 올리지 마세요.
+인증/자동화 전제는 대표님 답변과 실제 실행으로 해결됐습니다. 274 UI r1의 키보드 포커스 누락과 초기 입력 전환 실패는 보존하고 r2의 안정된 재입력과 구분하세요. TestFlight의 최신 274 설치/Open 및 ASC iPad 설치됨을 실제 관찰했습니다. devicectl builtByDeveloper는 설치 뒤에도 true여서 그 값만으로 출처를 판단하지 않습니다. 현재 큐 stopped/대기 23/보관 20과 추천 738건/기존 무시 10건은 설치 전후 바이트 동일하며 새 분석 실행이 아닙니다. 오래된 started/running JSON과 rc 응답을 증거로 쓰지 마세요.
 도움말·iPhone·촬영원본MP4 21개는 대표님 요청으로 보류입니다. 원본MP4는 용량 부족으로 현재 없으므로 재다운로드하거나 LRF/합성 입력으로 원본 무손실·싱크 게이트를 닫지 마세요. 모음/선택 재시작·개별/합본 출력 구현을 재작성하지 말고 아래 첫 미입증 게이트부터 검증하세요. 실제 손·청취·240Hz/120Hz·외부 바이트·메모리/발열/백그라운드는 OPEN입니다.
 원본/완료 결과/.kiro/기존 실패/다른lock을 보존하고 Xcode·기기·UI 작업은공용owner lock과 직렬 실행을 지키세요. 완료된 전체 기준만temp.md에서 제거하고 증거는test.md/Reports/활성 릴리스 노트에 연결하세요. 대표님께 한국어 존댓말로 보고하세요.
 ```

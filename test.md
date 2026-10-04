@@ -1,6 +1,19 @@
 # 검증 기록
 
-## ALL004E311 · 272 후보 실행·전달
+## ALL004E311 · 274 후보 실행·전달
+
+- 현재 앱 소스: `6589023866c0b4d854666717e09680763be21fff`, **00.02.70 (274)**. 정상 main 푸시와 원격 SHA 일치, 실제 branch API `protected=false`·CI 목록 0을 확인했다. 보호 우회를 사용하지 않았다. 증거만 갱신한 문서 HEAD는 앱 SHA와 별도다.
+- 개발 검증: canonical device build/서명/설치/실행과 실제 전체 SHA readback PASS. 정확한 `TaptionTests/versionMatchesCurrentReleaseCheckpoint()` 1/1 PASS·실패/스킵 0. 273의 변경 없는 교정 core/view-model 26개는 파일 동일성으로 재사용하며 새 실행 수에 합산하지 않는다.
+- 교정 화면: `physical-r2.xcresult`의 정확한 `RemoteControlUITests/testRemoteControlSession()` 1/1 PASS·실패/스킵 0. 부모/루트 자식 ID, 비활성 AI 서비스·자막 학습/활성 교정노트, 모두 닫기, 문장 입력의 Add 비활성, 공백 있는 단어 입력의 활성·추가 후 trim을 관찰했다. 테스트 draft를 취소해 실제 규칙 파일 생성 0, 원래 추천 자료를 복원했다. 실제 사용자 학습/AI 적용/Undo·저장/재열기를 수동 Add로 입증하지 않는다.
+- 실패 보존: 274 UI r1은 필드 탭 없이 type을 보낸 키보드 포커스 누락으로 호스트 1건 실패했다. r2도 키보드 전환 중 초기 입력의 안정된 재입력이 필요했다. 포커스/안정 상태 전제를 보완한 같은 후보 r2와 구분하며 앱 크래시나 모든 키보드 게이트 PASS로 보고하지 않는다. `Rules(개수)`가 영어인 현지화 게이트는 OPEN이다.
+- 배포: archive/export/upload exit0, 아카이브·IPA 서명/버전/전체 SHA 일치. IPA 137,490,927바이트, SHA256 `2340f2b25f5614ba28bc87ed7793acacf726f0842be6812a446bb7289fd72e60`. SpeechRuntime SwiftCompile의 exit0/no output 진단은 최종 archive 성공과 함께 보존하며 진단 0이라고 주장하지 않는다.
+- ASC: build `0ee72e70-35fb-4069-a360-419050c72370` VALID/expired=false, Internal 그룹 포함·테스터 1명 API readback, 한국어/영어 beta notes 저장 완료. Chrome 그룹 화면에 274/테스트 중/90일 후 만료, 테스터 화면에 **설치됨 00.02.70 (274), iPad Pro 12.9(6세대), iOS27.0.1**을 실제 확인했다.
+- iPad TestFlight: 최신 274 메인 설치 버튼→기존 앱 대체 확인→열기→Taption 실제 앱 버전/전체 SHA readback을 관찰했다. 이전 빌드 경로의 자동 업데이트 경고는 취소하고 client를 갱신해 최신 메인 경로로 설치했으며 자동 업데이트 ON은 유지했다. 설치 bundle 위치가 변경됐다. devicectl `builtByDeveloper=true`는 그대로 기록하며 이 필드만으로 배포 출처를 판단하지 않는다. 최초 false 가정 assertion은 측정 도구의 가정 실패이며 제품 실패가 아니다.
+- 정확한 TestFlight UI 호스트: `testflight-ui-r1.xcresult`의 `RemoteControlUITests/testRemoteControlSession()` 1/1 PASS·실패/스킵 0·exit0, zero-execution gate min1 PASS. 재사용한 UI 러너 버전 1과 실제 앱 274를 구분하고 UI 호스트 PASS를 제품 전체 통과로 올리지 않는다. 정상 quit 후 공용 락이 해제됐다.
+- 보존: 설치 후 큐 JSON은 직전 바이트와 동일(SHA256 `9ad9167e0aef3fb083e7e71f1890af19a1540b73c4ed2d62e6faaa17e25afd69`), stopped/대기 23/보관 20을 유지한다. 추천 JSON도 복원본과 바이트 동일(SHA256 `b162ad5b262fc6fbdb7ca85d98bdb16adc2533e036e5f3d0f42b87a4ddac1828`), 관찰 738건·기존 무시 10건·hidden0/revision0, 새 규칙 파일 없음이다. 원본21개 재분석·독립 원본 해시·완료 출력 재생성 증거가 아니다.
+- 근거: `ios/Reports/ALL004E311/followup-274/`의 `physical-observation.json`, `fixture-restoration-verdict.json`, `archive-verdict.json`, `ipa-verdict.json`, `delivery-verdict.json`, `asc-browser-readback.json`, 두 physical/테스트 결과와 원시 화면·명령·API 응답. 실제 편집·학습·저장/재열기·손/청취·출력·성능/자원 OPEN 및 도움말/iPhone/없는 원본 MP4 21개 보류를 유지한다.
+
+### 이전 272·273 실행 근거
 
 - 재개272 UI r2:정확한 RemoteControlUITests/testRemoteControlSession()1/1 PASS·0 FAIL/0 SKIP·exit0. 실화면00.02.68(272)/전체SHA dd14095865b7cb8898bbdbeceb9f2010a6d676ba 일치. 취소enabled=true, 완료삭제false는현재ready23/이미보관20 상태에맞는다. 제품항목전체PASS와구분한다. 근거 physical-272-r2-summary/tests.json·physical-272-observation.json 및 physical/*.txt/jpg.
 - ASC Chrome:Internal 그룹 빌드 화면에272/테스트 중/90일 후 만료, 테스터1명 화면에설치됨00.02.68(272)를읽었다. 기기목록은iPhone18 Pro Max 및2대로목표iPad 배포출처를입증하지않는다. asc-browser-272-readback.json이이전로그인전OPEN을대체한다.
@@ -20,7 +33,7 @@
 
 ## COR004F310 · 교정노트 구현·검증
 
-- 274: WordCorrectionNoteEditorView 루트에도 contain을 추가했다. 실제 iPad의 정확한 versionMatchesCurrentReleaseCheckpoint()1/1 PASS·0 FAIL/0 SKIP, 동결파일 일치. 273의 교정/core/view-model26개는 관련 소스가 같아 재사용한다. 자식 ID와 Add/단어 제한의 화면 증거는 다음 개발 설치에서 별도로 확인한다. 근거 ALL004E311/followup-274/focused-r1.xcresult/summary/tests/verdict.json 및 source-static.json.
+- 274: WordCorrectionNoteEditorView 루트의 contain 이후 실제 자식 필드/버튼 ID 조회, 문장 Add 비활성·단어 Add 활성·공백 제거와 draft 취소를 확인했다. 버전 검사 1/1·교정 화면 r2 호스트 1/1 PASS, 273의 동일 교정/core/view-model 26개 재사용. 실제 추천 파일 복원과 TestFlight 설치 후 바이트 불변을 대조했다. 실제 학습/AI/Undo·원문 저장/재열기·동적 Rules 제목 현지화는 OPEN이다. 근거 위 ALL004E311 및 `followup-274/physical-observation.json`.
 
 - 273 실화면: 개발 설치/서명과 00.02.69(273)/전체 SHA1838b677f95282099fef16b55bf8ec7ba501fe84 readback PASS. 정확한 RemoteControl host1/1 PASS와 제품 판정을 분리한다. 작은 추천 fixture에서 모두 닫기 후 두 단어와 동일 원본의 대안이 사라지고 counts는 유지됐다. 다만 AI host 다음의 교정노트 root가 자식 IDs를screen.word_correction_note로 덮어 Add/field ID 조회는 FAIL이다. 루트 contain은274에서 재검증한다. fixture 후 원래738관찰/10기존무시 복원·기기 readback 일치. 273 archive/upload NOT_RUN. 근거 ALL004E311/followup-273/physical-verdict.json 및 physical-r1.xcresult/summary/tests.json, physical/*.txt/jpg.
 
@@ -43,6 +56,8 @@
 
 ## QUE004C309 · 취소 상시 활성화·완료 삭제
 
+- 현재 실화면의 stopped 큐에서 취소 enabled=true를 확인했다. 완료 삭제 disabled는 표시 ready23/완료20은 이미 archived 상태와 일치한다. 실행/일시 정지 중 반복 취소·완료 카드 삭제·저장/복구의 전체 기준은 이 관찰로 닫지 않는다. 근거 ALL004E311/physical-272-observation.json 및 변경 없는 소유자, 274 설치 후 큐 바이트 보존.
+
 - 시작: main f27454b57461925d29742070dede34679ce56002, 기존 PRJ004G308·QUE004P307 미커밋 변경을 보존한다. 범위는 QueuePanel의 stop 버튼 조건, QueueCoordinator의 canRemove/stop 및 제품 계약·temp/test이다.
 - 소스: 취소의 실행/일시 정지 한정 disabled 조건을 제거했다. stop은 시작 전 대기 항목도 stopped로 전환하며 반복 취소의 중복 저장을 막는다. 빈 대기열/처리 완료에는 결과를 바꾸지 않는다. 완료/음성 없음 카드는 전경 영상 열기·중복 확인 중에도 archivedItems로 보존하며 숨길 수 있다. 현재 runner 항목, 가져오기와 종료 저장 구간은 보호한다.
 - 기존 회귀 소스 대조: BatchCaptionQueueCoordinatorTests의 실행 중 완료 제거·현재 성공 checkpoint 제거 금지·전경 편집 보존·stop 후 재개 검사를 읽었다. 새 테스트 추가/실행은 없으며 기존 PASS를 이번 변경의 PASS로 재사용하지 않는다.
@@ -50,6 +65,8 @@
 - 남은 판정: 실제 테스트 실행0건, 새 검사 추가0건, 기기 설치 NOT_RUN. 실제 iPad 버튼 활성 상태·반복 취소·실행/일시 정지/재개·동시 전경 열기와 완료 삭제·저장/재열기는 OPEN이다. 근거 ios/Reports/QUE004C309/source-freeze.json, generic-build-r1.log, build-verdict.json 및 summary.md에 보존한다.
 
 ## PRJ004G308 · 그룹/개별 프로젝트 표시와 편집 저장 정책
+
+- 274 실제 프로젝트 열기의 그룹/개별 헤더와 그룹 1행, TestFlight cold launch 최근 목록의 그룹/개별 배지를 관찰했다. 그룹 편집·개별 자동 저장·Undo·재열기·중복 제거 roundtrip은 미실행이며 계속 OPEN이다. 근거 ALL004E311/followup-274/physical/274-project-open-filtered.txt 및 tf-open-taption.txt/jpg.
 
 - 요청/시작: main f27454b57461925d29742070dede34679ce56002,00.02.66(270),로컬 tracking 기준3 ahead. 기존 QUE004P307 미커밋 배치/검사/문서를 보존한다. 최신 요청은 그룹 한 행과 실제 편집한 개별 영상의 등록, 프로젝트 열기 구분이다.
 - 구현: RecentProjectStore에 그룹/개별 자식 유형·그룹/자식 UUID 식별·별도 등록 catalog를 연결했다. 최근 window는 기존 제한을 유지하고 그룹은 위치 이동/재열기에도 같은 ID로 중복 제거한다. 홈은 유형 배지, 프로젝트 열기는 그룹/개별 section을 사용한다. 개별 자식 선택도 소유 그룹을 복원해 해당 카드를 열며 숨겼던 완료 카드도 그룹 재열기에서 복원한다.
@@ -72,7 +89,7 @@
 ## 현재 상태와 판정 원칙
 
 - 진행 요청: `REV003R302` — 리뷰·필요한 모듈 정리·main 커밋/푸시·TestFlight·iPad 설치. 최신 승인이 이전 배포 보류를 해제했다. 도움말·iPhone 및 원본/손/청취의 미입증 항목은 별도 OPEN이다.
-- 현재 로컬 후보는 **00.02.66 (270)**, main은 `f27454b57461925d29742070dede34679ce56002`다. CUT004R306의 설치 레지스트리270과 이번 QUE004P307 미커밋 UI를 구분한다. 마지막으로 확인한 TestFlight VALID/Internal 후보는268/`a75dd9c4305be91ac7e4ad3e7729ec8d6df69496`이며269/270 및 이번 UI를 배포 완료로 해석하지 않는다. 후보270의 실화면 전체 SHA readback과 새 UI의 설치/화면 확인은 OPEN이다.
+- 현재 개발/TestFlight 설치 앱은 **00.02.70 (274)**, 내장 소스는 `6589023866c0b4d854666717e09680763be21fff`다. 개발·배포 설치/실행/전체 SHA, VALID/Internal 그룹·테스터 API/실화면과 자료 보존이 확인됐다. 증거 문서 커밋은 앱 소스가 아니다. 아래 과거 후보 기록은 해당 실행 당시 근거이며 현재 274 판정은 위 ALL004E311을 따른다.
 - 컴파일·이름별 검사·실제 앱 관측·출력/원본 바이트·ASC 처리/그룹·기기 출처를 구분한다. 명령 호스트 PASS 또는 이전 소스의 화면으로 새 후보 동작을 통과 처리하지 않는다.
 - 진행할 항목과 수락 기준은 `temp.md`에 남긴다. 동일 소스/입력의 유효한 PASS는 재사용한다.
 
