@@ -176,6 +176,8 @@ struct BatchCaptionCollectionStoreTests {
         let editing = try await store.editableProjectURL(jobID: job.id, item: item)
         try writeProject(editing, text: "manual edits after second analysis")
         let editedProof = try BatchCaptionQueueStore.proof(at: editing)
+        item.hasUserEdits = true
+        job.items = [item]
         job.collectionFolder = .init(url: root.appendingPathComponent("external"))
         try await store.save(job)
         let externalEditing = try await store.editableProjectURL(job: job, item: item)

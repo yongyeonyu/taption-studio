@@ -357,6 +357,7 @@ extension ContentViewModel {
     }
 
     func exitEditorSession() {
+        wordCorrectionLearning.restore(nil)
         editorExitSaveFailurePrompt = nil
         editorSessionExitSaveTask?.cancel()
         editorSessionExitSaveTask = nil

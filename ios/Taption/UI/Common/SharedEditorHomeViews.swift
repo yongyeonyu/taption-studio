@@ -1,5 +1,25 @@
 import SwiftUI
 
+private struct ProjectKindBadge: View {
+    let isGroup: Bool
+    @Environment(\.appUILocalization) private var localization
+    @Environment(\.editorInterfaceSettings) private var settings
+
+    var body: some View {
+        Label(localization.text(isGroup ? AppUIStrings.groupProjectTypeTitle : AppUIStrings.individualProjectTypeTitle),
+              systemImage: isGroup ? "rectangle.stack" : "doc")
+            .font(.system(size: TaptionTypographyMetrics.metadataFontSize, weight: .medium))
+            .foregroundStyle(settings.palette.accentPrimary)
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
+            .padding(.horizontal, TaptionDesignMetrics.microSpacing)
+            .padding(.vertical, TaptionDesignMetrics.microSpacing / 2)
+            .background(settings.palette.accentPrimary.opacity(0.10))
+            .clipShape(RoundedRectangle(cornerRadius: TaptionDesignMetrics.controlCornerRadius))
+            .accessibilityIdentifier("label.project_kind.\(isGroup ? "group" : "individual")")
+    }
+}
+
 private struct ProjectOpenRowTouchDownHandlerKey: EnvironmentKey {
     static let defaultValue: (RecentProjectEntry, String) -> Void = { _, _ in }
 }
@@ -167,14 +187,15 @@ private struct HomeRecentProjectRow: View {
                 )
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(entry.displayName)
-                        .font(.system(
-                            size: TaptionTypographyMetrics.panelTitleFontSize,
-                            weight: .semibold
-                        ))
-                        .foregroundStyle(palette.primaryText)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
+                    HStack(spacing: TaptionDesignMetrics.compactSpacing) {
+                        Text(entry.displayName)
+                            .font(.system(size: TaptionTypographyMetrics.panelTitleFontSize, weight: .semibold))
+                            .foregroundStyle(palette.primaryText)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        ProjectKindBadge(isGroup: entry.isGroupProject)
+                    }
 
                     metadataLine(
                         title: AppUIStrings.projectBrowserSavedAtTitle,
@@ -433,68 +454,19 @@ struct ProjectBrowserView: View {
 
     private var entryList: some View {
         List {
-            ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
-                Button {
-                    onOpenProject(entry)
-                } label: {
-                    entryRowLabel(entry)
-                }
-                .buttonStyle(
-                    ProjectCardPressedFeedbackButtonStyle(
-                        cornerRadius: TaptionDesignMetrics.cardCornerRadius,
-                        tint: editorInterfaceSettings.palette.accentPrimary,
-                        onPressStarted: {
-                            projectOpenRowTouchDownHandler(entry, "project_browser")
+            ForEach([true, false], id: \.self) { isGroup in
+                let sectionEntries = Array(entries.enumerated()).filter { $0.element.isGroupProject == isGroup }
+                if !sectionEntries.isEmpty {
+                    Section {
+                        ForEach(sectionEntries, id: \.element.id) { index, entry in
+                            projectEntryButton(entry, index: index)
                         }
-                    )
-                )
-                .accessibilityLabel(AppUIStrings.openManagedProjectAccessibility(entry.displayName))
-                .accessibilityIdentifier("button.project_browser.\(index)")
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets(
-                    top: ProjectBrowserCardMetrics.rowVerticalMargin,
-                    leading: ProjectBrowserCardMetrics.rowOuterHorizontalMargin,
-                    bottom: ProjectBrowserCardMetrics.rowVerticalMargin,
-                    trailing: ProjectBrowserCardMetrics.rowOuterHorizontalMargin
-                ))
-                .listRowSeparator(.hidden)
-                .swipeActions(edge: .leading, allowsFullSwipe: false) {
-                    Button(role: .destructive) {
-                        onDeleteProject(entry)
-                    } label: {
-                        Label(uiText(AppUIStrings.projectBrowserDeleteTitle), systemImage: "trash.fill")
+                    } header: {
+                        Text(uiText(isGroup ? AppUIStrings.groupProjectsTitle : AppUIStrings.individualProjectsTitle))
+                            .font(.system(size: TaptionTypographyMetrics.panelTitleFontSize, weight: .semibold))
+                            .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                            .textCase(nil)
                     }
-                    .tint(.red)
-                }
-                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                    Button {
-                        beginEditing(entry)
-                    } label: {
-                        Label(uiText(AppUIStrings.projectCardEditTitle), systemImage: "pencil")
-                    }
-                    .tint(editorInterfaceSettings.palette.accentPrimary)
-                    .accessibilityIdentifier("button.project.edit")
-                }
-                .contextMenu {
-                    Button {
-                        beginEditing(entry)
-                    } label: {
-                        Label(uiText(AppUIStrings.projectCardEditTitle), systemImage: "pencil")
-                    }
-                    .accessibilityIdentifier("menu.project.edit")
-                    Button {
-                        onDuplicateProject(entry)
-                    } label: {
-                        Label(uiText(AppUIStrings.projectCardDuplicateTitle), systemImage: "doc.on.doc")
-                    }
-                    .accessibilityIdentifier("menu.project.duplicate")
-                    Divider()
-                    Button(role: .destructive) {
-                        deleteConfirmationEntry = entry
-                    } label: {
-                        Label(uiText(AppUIStrings.projectBrowserDeleteTitle), systemImage: "trash")
-                    }
-                    .accessibilityIdentifier("menu.project.delete")
                 }
             }
         }
@@ -505,6 +477,63 @@ struct ProjectBrowserView: View {
         )
     }
 
+    private func projectEntryButton(_ entry: RecentProjectEntry, index: Int) -> some View {
+        Button {
+            onOpenProject(entry)
+        } label: {
+            entryRowLabel(entry)
+        }
+        .buttonStyle(ProjectCardPressedFeedbackButtonStyle(
+            cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+            tint: editorInterfaceSettings.palette.accentPrimary,
+            onPressStarted: { projectOpenRowTouchDownHandler(entry, "project_browser") }
+        ))
+        .accessibilityLabel(AppUIStrings.openManagedProjectAccessibility(entry.displayName))
+        .accessibilityIdentifier("button.project_browser.\(index)")
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets(
+            top: ProjectBrowserCardMetrics.rowVerticalMargin,
+            leading: ProjectBrowserCardMetrics.rowOuterHorizontalMargin,
+            bottom: ProjectBrowserCardMetrics.rowVerticalMargin,
+            trailing: ProjectBrowserCardMetrics.rowOuterHorizontalMargin
+        ))
+        .listRowSeparator(.hidden)
+        .swipeActions(edge: .leading, allowsFullSwipe: false) {
+            if !entry.isCollectionEntry {
+                Button(role: .destructive) { onDeleteProject(entry) } label: {
+                    Label(uiText(AppUIStrings.projectBrowserDeleteTitle), systemImage: "trash.fill")
+                }
+                .tint(.red)
+            }
+        }
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            if !entry.isCollectionEntry {
+                Button { beginEditing(entry) } label: {
+                    Label(uiText(AppUIStrings.projectCardEditTitle), systemImage: "pencil")
+                }
+                .tint(editorInterfaceSettings.palette.accentPrimary)
+                .accessibilityIdentifier("button.project.edit")
+            }
+        }
+        .contextMenu {
+            if !entry.isCollectionEntry {
+                Button { beginEditing(entry) } label: {
+                    Label(uiText(AppUIStrings.projectCardEditTitle), systemImage: "pencil")
+                }
+                .accessibilityIdentifier("menu.project.edit")
+                Button { onDuplicateProject(entry) } label: {
+                    Label(uiText(AppUIStrings.projectCardDuplicateTitle), systemImage: "doc.on.doc")
+                }
+                .accessibilityIdentifier("menu.project.duplicate")
+                Divider()
+                Button(role: .destructive) { deleteConfirmationEntry = entry } label: {
+                    Label(uiText(AppUIStrings.projectBrowserDeleteTitle), systemImage: "trash")
+                }
+                .accessibilityIdentifier("menu.project.delete")
+            }
+        }
+    }
+
     private func entryRowLabel(_ entry: RecentProjectEntry) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             ProjectCardThumbnailStripView(
@@ -513,14 +542,15 @@ struct ProjectBrowserView: View {
                 accent: editorInterfaceSettings.palette.accentPrimary
             )
 
-            Text(entry.displayName)
-                .font(.system(
-                    size: TaptionTypographyMetrics.panelTitleFontSize,
-                    weight: .semibold
-                ))
-                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                .lineLimit(1)
-                .truncationMode(.middle)
+            HStack(spacing: TaptionDesignMetrics.compactSpacing) {
+                Text(entry.displayName)
+                    .font(.system(size: TaptionTypographyMetrics.panelTitleFontSize, weight: .semibold))
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                ProjectKindBadge(isGroup: entry.isGroupProject)
+            }
 
             metadataLine(
                 title: AppUIStrings.projectBrowserSavedAtTitle,

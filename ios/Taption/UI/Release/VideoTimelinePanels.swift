@@ -946,15 +946,24 @@ struct SubtitleSegmentsPanelView: View {
             if isBatchCaptionQueueMode, let queue = batchCaptionQueue {
                 GeometryReader { proxy in
                     let container = proxy.frame(in: .global)
+                    let isPortraitMode = context.editorUIMode?.isPortrait == true
+                    let controlColumnFrame = showsControlColumn ? CGRect(
+                        x: showsControlColumnOnLeft ? container.minX
+                            : container.maxX - specialColumnLayout.controlColumnFrame.width,
+                        y: container.minY,
+                        width: specialColumnLayout.controlColumnFrame.width,
+                        height: specialColumnHeight
+                    ) : nil
                     let layout = BatchCaptionQueuePanelLayout.resolve(
                         container: container,
                         transportFrames: playbackTransportFrames,
                         controlColumnWidth: showsControlColumn ? specialColumnLayout.controlColumnFrame.width : 0,
                         prefersTrailing: showsControlColumnOnLeft,
                         isCollapsed: queue.isCollapsed,
-                        prefersWideRows: context.editorUIMode?.isPortrait == true,
+                        prefersWideRows: isPortraitMode,
                         gap: TaptionPopupMetrics.actionSpacing,
-                        minimumTouchHeight: TaptionControlMetrics.minimumTouchTargetHeight
+                        minimumTouchHeight: TaptionControlMetrics.minimumTouchTargetHeight,
+                        controlColumnFrame: controlColumnFrame
                     )
                     if !layout.frame.isEmpty {
                         BatchCaptionQueuePanelView(
@@ -962,7 +971,7 @@ struct SubtitleSegmentsPanelView: View {
                             collapsedHeight: layout.collapsedHeight,
                             availableHeight: layout.frame.height,
                             availableWidth: layout.frame.width,
-                            isPortraitMode: context.editorUIMode?.isPortrait == true,
+                            isPortraitMode: isPortraitMode,
                             cutExportIsRunning: cutExportPresentation.isRunning,
                             cutExportProgress: cutExportPresentation.progress,
                             onCancelCutExport: cutExportPresentation.cancel

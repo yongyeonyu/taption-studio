@@ -9,6 +9,7 @@ struct CompactPopupSegmentedControl<Item: Hashable>: View {
     let title: (Item) -> String
     let showsPremiumBadge: (Item) -> Bool
     let accessibilityIdentifier: (Item) -> String
+    var isEnabled: (Item) -> Bool = { _ in true }
     var progress: (Item) -> Double? = { _ in nil }
     var progressTint: Color? = nil
     let onSelect: (Item) -> Void
@@ -19,6 +20,7 @@ struct CompactPopupSegmentedControl<Item: Hashable>: View {
         HStack(spacing: TaptionDesignMetrics.microSpacing) {
             ForEach(items, id: \.self) { item in
                 let isSelected = selectedItem == item
+                let itemIsEnabled = isEnabled(item)
                 Button {
                     onSelect(item)
                 } label: {
@@ -50,6 +52,8 @@ struct CompactPopupSegmentedControl<Item: Hashable>: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .disabled(!itemIsEnabled)
+                .opacity(itemIsEnabled ? 1 : 0.45)
                 .frame(maxWidth: .infinity)
                 .overlay(alignment: .topLeading) {
                     if showsPremiumBadge(item) {

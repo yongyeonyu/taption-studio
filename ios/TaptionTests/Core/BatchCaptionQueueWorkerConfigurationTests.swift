@@ -5,6 +5,30 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct BatchCaptionQueueWorkerConfigurationTests {
+    @Test func correctionNoteAndPreferenceAreFrozenAndFingerprintAffecting() throws {
+        let editor = ContentViewModel(previewMode: true)
+        let worker = ContentViewModel(previewMode: true)
+        let note = WordCorrectionNote(rules: [.init(from: "teh", to: "the")])
+        let frozen = BatchCaptionQueueSettings(project: .default, audioPipeline: .init(),
+            applyAudioFilter: false, translation: .initial, wordCorrectionNote: note,
+            autoApplyWordCorrections: true)
+        let changed = BatchCaptionQueueSettings(project: .default, audioPipeline: .init(),
+            applyAudioFilter: false, translation: .initial, wordCorrectionNote: note,
+            autoApplyWordCorrections: false)
+        #expect(try frozen.fingerprint() != changed.fingerprint())
+        let decoded = try JSONDecoder().decode(BatchCaptionQueueSettings.self, from: JSONEncoder().encode(frozen))
+        #expect(try decoded.fingerprint() == frozen.fingerprint())
+        BatchCaptionQueueWorkerConfiguration.apply(frozen, to: worker, installedIn: editor,
+            preservingTranslation: false, selectTranslationModel: { _ in })
+        #expect(worker.autoApplyWordCorrectionsAfterRecognition)
+        #expect(worker.wordCorrectionLearning.frozenNote?.rules.map(\.from) == ["teh"])
+        let legacy = BatchCaptionQueueSettings(project: .default, audioPipeline: .init(),
+            applyAudioFilter: false, translation: .initial)
+        BatchCaptionQueueWorkerConfiguration.apply(legacy, to: worker, installedIn: editor,
+            preservingTranslation: false, selectTranslationModel: { _ in })
+        #expect(!worker.autoApplyWordCorrectionsAfterRecognition)
+        #expect(worker.wordCorrectionLearning.frozenNote?.rules.isEmpty == true)
+    }
     @Test func cancellationDoesNotCancelEditorHydration() async throws {
         let editor = ContentViewModel(previewMode: true)
         let shared = Task<Void, Never> {

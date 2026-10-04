@@ -47,6 +47,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
     var onRestartItem: (BatchCaptionQueueItem) -> Void = { _ in }
     var onExportCuts: (CollectionCutExportCoordinator.Scope) -> Void = { _ in }
     var prepareCollectionTransition: () async throws -> Void = {}
+    var onCollectionProjectsChanged: ([RecentProjectEntry]) -> Void = { _ in }
     private var task: Task<Void, Never>?
     private var generation: UUID?
     private var runStartedAt: Double?
@@ -127,9 +128,11 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
     }
 
     func canRemove(_ item: BatchCaptionQueueItem) -> Bool {
-        guard !isStopping, !isImporting, !isForegroundOpening, pendingDuplicateAddition == nil,
-              item.id != activeItemID else { return false }
-        return item.phase.isSuccessful || canEditQueue
+        guard !isStopping, !isImporting, item.id != activeItemID else { return false }
+        // Completed removal only archives the card. Foreground opens and
+        // duplicate admission still retain its ID, project and output proofs.
+        if item.phase.isSuccessful { return true }
+        return canEditQueue
     }
 
     var canRemoveCompleted: Bool { job.items.contains { $0.phase.isSuccessful && canRemove($0) } }
@@ -157,7 +160,10 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         let initialJob = job
         do {
             if let restored = try await store.restore(), job == initialJob,
-               !hasItems, canEditQueue { job = restored }
+               !hasItems, canEditQueue {
+                job = restored
+                try await publishCollectionProjects(restored)
+            }
         } catch {
             guard job == initialJob, !hasItems, canEditQueue else { return }
             message = error.localizedDescription
@@ -330,19 +336,29 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
             updated.collectionFolder = .init(url: destination)
             try await store.save(updated)
             job = updated
+            try await publishCollectionProjects(updated)
         } catch { message = error.localizedDescription }
     }
 
-    func openCollection(_ url: URL) async {
+    func openCollection(_ url: URL, selectedItemID: UUID? = nil) async {
         guard canEditQueue else { return }
         isImporting = true
         defer { isImporting = false }
         do {
             try await prepareCollectionTransition()
-            let restored = try await store.restoreCollection(from: url)
+            var restored = try await store.restoreCollection(from: url)
+            if let selectedItemID, !restored.allItems.contains(where: { $0.id == selectedItemID && $0.canOpen }) {
+                throw BatchCaptionQueueError.invalidSnapshot
+            }
+            // A group opens its complete set of children, including cards that
+            // were hidden by Remove Completed in the previous queue session.
+            restored.items = restored.allItems
+            restored.archivedItems = nil
+            if let selectedItemID { restored.collectionActiveItemID = selectedItemID }
             try await store.save(restored)
             job = restored
             foregroundItemID = nil
+            try await publishCollectionProjects(restored)
             if let id = job.collectionActiveItemID, let item = job.allItems.first(where: { $0.id == id }), item.canOpen {
                 onOpenItem(item)
             }
@@ -377,6 +393,32 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         job.items[index].phase = .ready
         job.items[index].error = nil
         start(settings: settings, selectedItemIDs: [id])
+    }
+
+    func didSaveUserEditedItem(_ id: UUID, jobID: UUID, analysisGeneration: Int, project: URL) async throws {
+        guard job.id == jobID,
+              let current = job.allItems.first(where: { $0.id == id }),
+              (current.analysisGeneration ?? 0) == analysisGeneration else { throw CancellationError() }
+        let savedAt = try await store.recordUserEdit(job: job, item: current, project: project)
+        guard job.id == jobID else { throw CancellationError() }
+        func edited(_ item: BatchCaptionQueueItem) throws -> BatchCaptionQueueItem {
+            guard (item.analysisGeneration ?? 0) == analysisGeneration else { throw CancellationError() }
+            var result = item
+            result.hasUserEdits = true
+            result.lastUserEditAt = savedAt
+            result.editGeneration = min(Int.max - 1, result.editGeneration ?? 0) + 1
+            return result
+        }
+        if let index = job.items.firstIndex(where: { $0.id == id }) {
+            job.items[index] = try edited(job.items[index])
+        } else if let index = job.archivedItems?.firstIndex(where: { $0.id == id }) {
+            job.archivedItems![index] = try edited(job.archivedItems![index])
+        } else { throw CancellationError() }
+        // Publish the live edit flag before suspending; a processing checkpoint
+        // may advance another item while the actor writes this snapshot.
+        let snapshot = job
+        try await store.save(snapshot)
+        try await publishCollectionProjects(snapshot)
     }
 
     func start(settings: BatchCaptionQueueSettings? = nil, retryFailed: Bool = false, selectedItemIDs: Set<UUID>? = nil) {
@@ -471,7 +513,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
                             guard checkpoint.id == id, let current = self.job.items.firstIndex(where: { $0.id == id }) else {
                                 throw CancellationError()
                             }
-                            self.job.items[current] = checkpoint
+                            self.job.items[current] = Self.preservingUserEdits(in: checkpoint, from: self.job.items[current])
                             try await self.store.save(self.job)
                         }
                         try self.requireOwnership(token)
@@ -480,6 +522,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
                             throw CancellationError()
                         }
                         completed.processingSeconds += max(0, ProcessInfo.processInfo.systemUptime - (self.itemStartedAt ?? 0))
+                        completed = Self.preservingUserEdits(in: completed, from: self.job.items[current])
                         self.job.items[current] = completed
                     } catch {
                         guard self.generation == token, !Task.isCancelled else { return }
@@ -527,7 +570,8 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
 
     func stop() {
         pause()
-        guard isStopping || job.phase == .paused else { return }
+        guard isStopping || job.phase == .paused || remainingCount > 0 else { return }
+        guard job.phase != .stopped || job.resumeOnForeground else { return }
         job.phase = .stopped
         job.resumeOnForeground = false
         if !isStopping { Task { await persist() } }
@@ -667,5 +711,21 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
 
     private func persist() async {
         do { try await store.save(job) } catch { message = error.localizedDescription }
+    }
+
+    private static func preservingUserEdits(in checkpoint: BatchCaptionQueueItem, from current: BatchCaptionQueueItem) -> BatchCaptionQueueItem {
+        guard checkpoint.id == current.id, checkpoint.analysisGeneration == current.analysisGeneration,
+              current.hasIndividualProject else { return checkpoint }
+        var result = checkpoint
+        result.hasUserEdits = current.hasUserEdits
+        result.lastUserEditAt = current.lastUserEditAt
+        result.editGeneration = max(checkpoint.editGeneration ?? 0, current.editGeneration ?? 0)
+        return result
+    }
+
+    private func publishCollectionProjects(_ snapshot: BatchCaptionQueueJob) async throws {
+        let entries = try await store.collectionProjectEntries(for: snapshot)
+        guard job.id == snapshot.id else { return }
+        onCollectionProjectsChanged(entries)
     }
 }

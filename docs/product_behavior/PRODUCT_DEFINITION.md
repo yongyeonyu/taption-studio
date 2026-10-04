@@ -16,6 +16,24 @@ stage of a complete production workflow:
 4. preserve project truth through save, reopen and export;
 5. deliver video, subtitle or professional-editor handoff assets.
 
+## Word-only correction notes
+
+- The first automatic-recognition text is retained as optional project context.
+  Human text commits suggest one-word replacements; cuts, structural edits,
+  translation, Undo/Redo and automatic replacements are not learning evidence.
+- A repeated correction needs three distinct source cues and Apple on-device
+  error-correction approval before automatic registration. Unsupported or disabled
+  model availability or uncertain meaning leaves manual suggestions available.
+- Newly registered rules apply to current captions with one text Undo. Rules
+  match whole words and do not change frame timing. Legacy rules are preserved;
+  phrase/substring/deletion rules are excluded from automatic application.
+- Dismiss All closes the current suggestions, retaining observation history.
+  A later human edit can suggest the pair again. Settings drafts preserve rules
+  registered while the settings window was open.
+- AI Services and Subtitle Learning retain their implementations but are disabled;
+  Correction Notes is the active entry. Queue runs freeze correction settings
+  together with the main Auto Caption configuration.
+
 ## Product principles
 
 - **Local first:** speech, speaker and timing analysis runs on device by
@@ -74,12 +92,28 @@ Before a run or after completion/stop, users can add, reorder and remove queue
 cards. Running and paused jobs lock pending-card edits, but allow completed
 cards to be removed after their runner has returned. Removing completed cards
 preserves checkpoints, editable projects, delivered outputs, name reservations
-and aggregate progress; it does not cancel the active item. Records from a
+and aggregate progress; it does not cancel the active item.
+Cancel is always available. It stops active or queued caption work while
+retaining pending items and completed results for a later resume; repeated
+cancel is harmless. Completed cards can also be removed during a foreground
+open or duplicate confirmation. Import/publication and runner teardown retain
+their short mutation locks, and the current runner item cannot be removed.
+Records from a
 fully cleared finished batch remain stored; adding new videos
 starts a fresh queue and captures the current settings at its next start.
 Completed items can be opened and edited while remaining queue items continue processing
 in an independent worker. Opens use a separate editable native-project copy;
 editor saves preserve the queue checkpoints and already delivered outputs.
+Saved collections are group projects. Recent Projects shows one row per group
+and identifies group versus individual entries; the project browser separates
+the two kinds. Merely opening, playing or seeking a group video, or changing
+recognition preferences, does not create an individual project. Internal
+analysis checkpoints remain available for group recovery. User changes to
+subtitles, cuts, style, markers or canvas publish an individual native project
+and update its group. Opening that registered individual reattaches the group
+and selects the video so later edits remain part of the group. A saved group
+reopens all its cards, including previously hidden completed cards. Existing
+projects and original media are retained.
 The worker does not switch the foreground editor between inputs. App background
 execution follows the continued-analysis resource/expiration policy and may
 pause safely; this is not an unlimited background-execution guarantee. If an imported batch

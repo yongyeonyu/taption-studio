@@ -87,22 +87,45 @@ extension ContentViewModel {
         // so "Automatic" on a non-Korean device still selects the right rules.
         let language = SubtitleLearningRuntime.languageKey(for: whisperRecognitionResolvedLocaleIdentifier())
         return WhisperRecognitionVocabularyPromptPolicy.prompt(
-            from: wordCorrectionNoteStore.load(),
+            from: WordCorrectionLearningPolicy.wordOnly(wordCorrectionLearning.frozenNote ?? wordCorrectionNoteStore.load()),
             language: language
         )
+    }
+
+    var autoApplyWordCorrectionsAfterRecognition: Bool {
+        wordCorrectionLearning.frozenAutoApply
+            ?? SubtitleLearningPreferences.autoApplyWordCorrectionsAfterRecognition
+    }
+
+    func captureWordCorrectionRecognitionBaseline(generationID: UUID, language: String?) async {
+        let segments = subtitles
+        let revision = subtitleSourceRevision
+        let fps = canvasVideoState.normalizedFPS
+        let previous = wordCorrectionLearning.baseline
+        let mediaIdentity = selectedPhotoLibraryVideoIdentifier.map { "photos:\($0)" }
+            ?? selectedVideoURL?.standardizedFileURL.absoluteString
+            ?? loadedAISSProjectURL?.standardizedFileURL.absoluteString
+            ?? "session:\(generationID.uuidString)"
+        let baseline = await Task.detached(priority: .utility) {
+            WordCorrectionRecognitionBaseline.capture(segments, mediaIdentity: mediaIdentity,
+                generationID: generationID, language: language, fps: fps, previous: previous)
+        }.value
+        guard !Task.isCancelled, subtitleSourceRevision == revision else { return }
+        wordCorrectionLearning.restore(baseline)
     }
 
     /// Loads and evaluates a full-document correction note away from the main
     /// actor, then installs one canonical mutation only if the source revision
     /// still matches the snapshot used for calculation.
     @discardableResult
-    func applyWordCorrectionsAsync(language: String? = nil) async -> Int {
+    func applyWordCorrectionsAsync(language: String? = nil, note: WordCorrectionNote? = nil) async -> Int {
         let before = subtitles
         let sourceRevision = subtitleSourceRevision
         let store = wordCorrectionNoteStore
+        let frozenNote = note ?? wordCorrectionLearning.frozenNote
         let outcome = await Task.detached(priority: .utility) {
             WordCorrectionSubtitleApplier.apply(
-                store.load(),
+                WordCorrectionLearningPolicy.wordOnly(frozenNote ?? store.load()),
                 to: before,
                 language: language
             )
@@ -133,76 +156,6 @@ extension ContentViewModel {
             ]
         )
         return outcome.changedSegmentIDs.count
-    }
-
-    /// Feeds repeated clean text substitutions into the advisory accumulator.
-    /// It reuses D1's bounded edit-script classification and declines bulk or
-    /// timing-only publishes, so recognition/import/ripple paths never become
-    /// accidental training data.
-    func recordCorrectionSuggestionsFromLocalEdit(
-        before: [SubtitleSegment],
-        after: [SubtitleSegment],
-        editScript: TimelineSpliceEditScript? = nil
-    ) {
-        guard !suppressCorrectionSuggestionRecording else { return }
-        let resolvedEditScript = editScript ?? Self.timelineSpliceEditScript(
-            before: before,
-            after: after
-        )
-        // A single-row text rewrite is classified as `.textOnly` (C-4 bounded
-        // route). It is the most common correction shape, so it must keep
-        // producing exactly the substitution the equivalent one-row
-        // `.replacement` produced.
-        if case let .textOnly(offset) = resolvedEditScript {
-            guard before.indices.contains(offset),
-                  after.indices.contains(offset),
-                  before[offset].id == after[offset].id,
-                  !before[offset].isGap,
-                  !after[offset].isGap,
-                  before[offset].text != after[offset].text else {
-                return
-            }
-            let substitution = (before: before[offset].text, after: after[offset].text)
-            let directory = Self.wordCorrectionNoteDirectory()
-            Task {
-                await CorrectionSuggestionPersistence.shared.record(
-                    substitutions: [substitution],
-                    directory: directory
-                )
-            }
-            return
-        }
-        let beforeRange: Range<Int>
-        switch resolvedEditScript {
-        case .replacement(let range),
-             .replacementWithIndexNormalization(let range):
-            beforeRange = range
-        default:
-            return
-        }
-        let commonSuffixCount = before.count - beforeRange.upperBound
-        let afterUpperBound = max(beforeRange.lowerBound, after.count - commonSuffixCount)
-        let afterRange = beforeRange.lowerBound..<min(after.count, afterUpperBound)
-        let previousByID = Dictionary(
-            uniqueKeysWithValues: before[beforeRange].map { ($0.id, $0) }
-        )
-        let substitutions = after[afterRange].compactMap { current -> (before: String, after: String)? in
-            guard let previous = previousByID[current.id],
-                  !previous.isGap,
-                  !current.isGap,
-                  previous.text != current.text else {
-                return nil
-            }
-            return (previous.text, current.text)
-        }
-        guard !substitutions.isEmpty else { return }
-        let directory = Self.wordCorrectionNoteDirectory()
-        Task {
-            await CorrectionSuggestionPersistence.shared.record(
-                substitutions: substitutions,
-                directory: directory
-            )
-        }
     }
 
     /// Debounced editor linter. Local D1 edits lint only the changed span;

@@ -4,6 +4,47 @@ import Foundation
 import Photos
 import UIKit
 
+/// Foreground group-card publication policy. Navigation and playback do not
+/// create an individual project; only a changed document is promoted.
+@MainActor
+final class BatchCaptionQueueEditorSession {
+    let workingURL: URL
+    let individualURL: URL
+    let collection: BatchCaptionQueueAccessReference
+    let displayName: String
+    let projectIdentity: String
+    private let publish: (URL) async throws -> Void
+    private(set) var pendingPublication = false
+    private(set) var savedURL: URL?
+
+    init(job: BatchCaptionQueueJob, item: BatchCaptionQueueItem, workingURL: URL,
+         publish: @escaping (URL) async throws -> Void) throws {
+        guard let collection = job.collectionFolder,
+              let individualURL = try BatchCaptionCollectionStore.individualProjectURL(job: job, item: item) else {
+            throw BatchCaptionQueueError.invalidSnapshot
+        }
+        self.workingURL = workingURL.standardizedFileURL
+        self.individualURL = individualURL.standardizedFileURL
+        self.collection = collection
+        self.displayName = item.displayName
+        self.projectIdentity = "collection:\(job.id.uuidString):child:\(item.id.uuidString)"
+        self.publish = publish
+        if item.hasIndividualProject { savedURL = self.individualURL }
+    }
+
+    func owns(_ url: URL?) -> Bool {
+        guard let url = url?.standardizedFileURL else { return false }
+        return url == workingURL || url == individualURL
+    }
+
+    func finishPublication(at url: URL) async throws {
+        savedURL = url
+        pendingPublication = true
+        try await publish(url)
+        pendingPublication = false
+    }
+}
+
 /// Bridges the queue to existing media, recognition, project and export owners.
 /// No caption engine or project schema is implemented by the batch feature.
 @MainActor
@@ -18,6 +59,19 @@ final class BatchCaptionQueueProcessingAdapter {
     private let selectTranslationModel: (String) -> Void
     private var progressSubscription: AnyCancellable?
     private var previewTask: Task<Void, Never>?
+    private var previewSource: (jobID: UUID, source: BatchCaptionQueueSource)?
+
+    private var isUneditedSourcePreview: Bool {
+        guard let previewSource, queue?.job.id == previewSource.jobID,
+              editorModel.loadedAISSProjectURL == nil,
+              !editorModel.hasUnsavedQueueIndividualContentChanges else { return false }
+        switch previewSource.source {
+        case .file(let file):
+            return editorModel.selectedVideoURL?.standardizedFileURL == file.url.standardizedFileURL
+        case .photos(let identifier):
+            return editorModel.selectedPhotoLibraryVideoIdentifier == identifier
+        }
+    }
 
     var canContinueWithoutBackgroundGPU: Bool {
         guard let queue, let id = queue.activeItemID,
@@ -53,6 +107,7 @@ final class BatchCaptionQueueProcessingAdapter {
         self.translationProgress = translationProgress
         self.translationCancellation = translationCancellation
         self.selectTranslationModel = selectTranslationModel
+        editorModel.shouldSkipUneditedQueueProjectSave = { [weak self] in self?.isUneditedSourcePreview == true }
     }
 
     func prepareCutExport(job: BatchCaptionQueueJob, item: BatchCaptionQueueItem) async throws -> CollectionCutExportCoordinator.PreparedChild {
@@ -156,6 +211,16 @@ final class BatchCaptionQueueProcessingAdapter {
                     try Task.checkCancellation()
                     guard self.queue?.job.id == job.id else { throw CancellationError() }
                     self.editorModel.exitEditorSession()
+                    self.editorModel.batchCaptionQueueEditorSession = nil
+                    if job.collectionFolder != nil {
+                        self.editorModel.batchCaptionQueueEditorSession = try BatchCaptionQueueEditorSession(
+                            job: job, item: item, workingURL: url,
+                            publish: { [weak queue = self.queue] project in
+                                guard let queue else { throw CancellationError() }
+                                try await queue.didSaveUserEditedItem(item.id, jobID: job.id,
+                                    analysisGeneration: item.analysisGeneration ?? 0, project: project)
+                            })
+                    }
                     guard self.editorModel.loadFCPXMLProject(from: url) else { throw BatchCaptionQueueError.invalidSnapshot }
                     try await self.awaitProjectMedia(using: self.editorModel)
                     guard self.editorModel.loadedAISSProjectURL?.resolvingSymlinksInPath().standardizedFileURL
@@ -164,10 +229,21 @@ final class BatchCaptionQueueProcessingAdapter {
                           self.editorModel.videoState.totalFrames > 0 else {
                         throw BatchCaptionQueueError.invalidSnapshot
                     }
+                    if job.collectionFolder != nil, item.hasIndividualProject {
+                        self.editorModel.recentProjects = self.editorModel.recentProjectStore.recordProject(
+                            url: url, sourceKind: .collectionChildProject, displayName: item.displayName,
+                            projectIdentity: "collection:\(job.id.uuidString):child:\(item.id.uuidString)")
+                    }
                 } else {
+                    self.editorModel.batchCaptionQueueEditorSession = nil
                     try await self.openSource(item, using: self.editorModel)
                 }
                 try Task.checkCancellation()
+                guard self.queue?.job.id == job.id else { throw CancellationError() }
+                // Input remains locked until media preparation returns. Its
+                // hydration must not be mistaken for a user document edit.
+                self.editorModel.resetSubtitleSaveBaseline()
+                self.previewSource = (job.id, item.source)
                 self.queue?.didOpenForegroundItem(item, jobID: job.id)
                 self.editorModel.logAutomation("caption_queue_foreground_opened", fields: [
                     "job_id": .string(job.id.uuidString), "item_id": .string(item.id.uuidString),
@@ -375,6 +451,9 @@ final class BatchCaptionQueueProcessingAdapter {
                 presentationReferenceWidth: model.subtitleExportPresentationReferenceWidth,
                 sourceDisplayName: item.displayName, fallbackBaseName: item.stem, fps: item.media.fps
             )
+            let priorityOwner = UUID()
+            WordCorrectionAppleReviewRuntime.notePriorityWork(true, owner: priorityOwner, kind: "queue_export")
+            defer { WordCorrectionAppleReviewRuntime.clearPriorityWork(owner: priorityOwner) }
             let rendered = try await SubtitleVideoExportRenderer.renderWithDiagnostics(
                 plan: plan, subtitles: captions, settings: settings.project.subtitleStyle,
                 reportProgress: { [weak queue] fraction in
@@ -474,6 +553,10 @@ final class BatchCaptionQueueProcessingAdapter {
         if let task = editorModel.subtitleAutosaveTask { await task.value }
         editorModel.subtitleAutosaveTask = nil
         guard editorModel.isVideoLoaded else { return }
+        if isUneditedSourcePreview { return }
+        if editorModel.batchCaptionQueueEditorSession?.owns(editorModel.loadedAISSProjectURL) == true,
+           !editorModel.hasUnsavedPersistenceMetadataChanges,
+           editorModel.batchCaptionQueueEditorSession?.pendingPublication != true { return }
         guard await editorModel.saveCurrentProjectAsFCPXMLForSaveAction(reason: "caption_queue_transition") else {
             throw BatchCaptionQueueError.stageFailed(editorModel.statusMessage)
         }

@@ -102,11 +102,38 @@ extension ContentViewModel {
         // Selecting any new browser entry invalidates the previous open before
         // its cancellation-ignoring loader can return.
         projectOpenLoadSession.cancel()
+        if entry.isCollectionEntry {
+            let group: RecentProjectEntry?
+            if entry.isGroupProject { group = entry }
+            else {
+                group = recentProjectStore.collectionProjects().first {
+                    $0.isGroupProject && $0.collectionIdentity == entry.collectionIdentity
+                }
+            }
+            guard let group else {
+                statusMessage = AppUIStrings.recentProjectUnavailableMessage
+                return
+            }
+            let access = recentProjectStore.resolvedAccess(for: group)
+            let manifest = access.url.lastPathComponent == "collection.json" ? access.url
+                : access.url.appendingPathComponent("collection.json")
+            guard FileManager.default.fileExists(atPath: manifest.path), let openGroupProjectHandler else {
+                access.stopAccessingIfNeeded()
+                statusMessage = AppUIStrings.recentProjectUnavailableMessage
+                return
+            }
+            isProjectBrowserPresented = false
+            Task { @MainActor in
+                defer { access.stopAccessingIfNeeded() }
+                await openGroupProjectHandler(manifest, entry.collectionChildID)
+            }
+            return
+        }
         if entry.sourceKind == .mediaSession {
             openRecentMediaSession(entry)
             return
         }
-        if entry.sourceKind == .fcpxmlProject {
+        if entry.isFCPXMLProject {
             openRecentFCPXMLProject(entry)
             return
         }

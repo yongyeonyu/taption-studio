@@ -131,6 +131,7 @@ extension ContentViewModel {
         ) else {
             return
         }
+        wordCorrectionLearning.restore(plan.recognitionBaseline)
         unsupportedTransitionImportLocations = plan.unsupportedTransitionLocations
         timelineCutBoundaryCandidates = TimelineCutBoundaryCandidateStore.projectMetadata(
             clips: clips,

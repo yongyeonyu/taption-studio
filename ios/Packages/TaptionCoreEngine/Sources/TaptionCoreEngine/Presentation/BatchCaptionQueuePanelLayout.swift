@@ -14,7 +14,8 @@ public struct PackagedBatchCaptionQueuePanelLayout: Equatable, Sendable {
         isCollapsed: Bool,
         prefersWideRows: Bool = false,
         gap: CGFloat,
-        minimumTouchHeight: CGFloat
+        minimumTouchHeight: CGFloat,
+        controlColumnFrame: CGRect? = nil
     ) -> Self {
         guard Self.isValid(container), gap.isFinite, gap >= 0,
               controlColumnWidth.isFinite, minimumTouchHeight.isFinite, minimumTouchHeight > 0 else {
@@ -39,16 +40,24 @@ public struct PackagedBatchCaptionQueuePanelLayout: Equatable, Sendable {
             max(0, container.height),
             nearest?.height ?? minimumTouchHeight
         )
-        let reservedWidth = min(container.width, max(0, controlColumnWidth) + (controlColumnWidth > 0 ? gap : 0))
+        let measuredColumn = prefersWideRows ? controlColumnFrame.flatMap { frame -> CGRect? in
+            Self.isValid(frame) && frame.insetBy(dx: -gap, dy: -gap).intersects(container)
+                ? frame : nil
+        } : nil
+        let reservedWidth = measuredColumn == nil
+            ? min(container.width, max(0, controlColumnWidth) + (controlColumnWidth > 0 ? gap : 0))
+            : 0
         let domain = CGRect(
             x: container.minX + (prefersTrailing ? reservedWidth : 0),
             y: container.minY,
             width: max(0, container.width - reservedWidth),
-            height: isCollapsed && !prefersWideRows ? collapsedHeight : container.height
+            height: isCollapsed && !prefersWideRows ? collapsedHeight
+                : max(0, container.height - (prefersWideRows ? gap : 0))
         )
         var regions = [domain]
-        for transport in validTransports {
-            let obstacle = transport.insetBy(dx: -gap, dy: -gap)
+        let obstacles = validTransports + (measuredColumn.map { [$0] } ?? [])
+        for control in obstacles {
+            let obstacle = control.insetBy(dx: -gap, dy: -gap)
             regions = regions.flatMap { region -> [CGRect] in
                 let hit = region.intersection(obstacle)
                 guard !hit.isNull, !hit.isEmpty else { return [region] }
@@ -76,9 +85,18 @@ public struct PackagedBatchCaptionQueuePanelLayout: Equatable, Sendable {
                 && abs($0.minY - domain.minY) < 1
                 && abs($0.height - domain.height) < 1
         }
-        let candidates = prefersWideRows || preferred.isEmpty ? usable : preferred
+        let expandedHeight: CGFloat = 320
+        // Keep three rows when enough vertical space exists. A wider but short
+        // strip below the special column must not squeeze the expanded list.
+        let fullHeightRegions = usable.filter { $0.height >= min(expandedHeight, domain.height) }
+        let candidates = prefersWideRows && !isCollapsed && !fullHeightRegions.isEmpty
+            ? fullHeightRegions
+            : (prefersWideRows || preferred.isEmpty ? usable : preferred)
         let maximumWidth = prefersWideRows ? domain.width : 480
         guard let region = candidates.max(by: {
+            if prefersWideRows, $0.maxY != $1.maxY {
+                return $0.maxY < $1.maxY
+            }
             if prefersWideRows, $0.width != $1.width {
                 return $0.width < $1.width
             }
@@ -88,10 +106,10 @@ public struct PackagedBatchCaptionQueuePanelLayout: Equatable, Sendable {
         }
         let width = min(maximumWidth, region.width)
         let height = isCollapsed ? collapsedHeight
-            : (prefersWideRows ? min(320, region.height) : region.height)
+            : (prefersWideRows ? min(expandedHeight, region.height) : region.height)
         return Self(frame: CGRect(
             x: prefersTrailing ? region.maxX - width : region.minX,
-            y: region.minY,
+            y: prefersWideRows ? region.maxY - height : region.minY,
             width: width,
             height: height
         ), collapsedHeight: collapsedHeight)

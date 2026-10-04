@@ -491,7 +491,6 @@ struct BatchCaptionQueuePanelView: View {
                 actionButton(AppUIStrings.commonCancelTitle, symbol: "stop.fill", id: "stop", destructive: true) {
                     coordinator.stop()
                 }
-                .disabled(!coordinator.isRunning && coordinator.job.phase != .paused)
                 if coordinator.job.failedCount > 0, !coordinator.isDocumentLocked {
                     actionButton(BatchCaptionQueueStrings.retryFailed, symbol: "arrow.clockwise", id: "retry_failed") {
                         coordinator.requestStart(retryFailed: true)

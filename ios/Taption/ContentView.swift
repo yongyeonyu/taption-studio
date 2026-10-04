@@ -1085,6 +1085,14 @@ struct ContentView: View {
         batchCaptionQueue.onStart = { retryFailed in startBatchCaptionQueue(retryFailed: retryFailed) }
         batchCaptionQueue.latestSettings = { currentBatchCaptionQueueSettings() }
         batchCaptionQueue.prepareCollectionTransition = { try await adapter.protectCurrentEditor() }
+        batchCaptionQueue.onCollectionProjectsChanged = { entries in model.registerCollectionProjects(entries) }
+        model.openGroupProjectHandler = { url, childID in
+            guard !collectionCutExport.isRunning, batchCaptionQueue.canEditQueue else {
+                model.statusMessage = BatchCaptionQueueStrings.unavailable
+                return
+            }
+            await batchCaptionQueue.openCollection(url, selectedItemID: childID)
+        }
         batchCaptionQueue.onExportCuts = { scope in
             guard batchCaptionQueue.canEditQueue, batchCaptionQueue.canBeginProcessing(),
                   !collectionCutExport.isRunning else { return }
@@ -1140,7 +1148,9 @@ struct ContentView: View {
             translation: model.subtitleTranslationState,
             recognitionModelIDs: model.whisperRecognitionMenuState.modelSelectionOrder,
             usesFullSTT2Comparison: model.whisperRecognitionMenuState.usesFullSTT2Comparison,
-            translationLocalModelID: aiTranslationProviderCoordinator.presentation.localModel.selectedModelID)
+            translationLocalModelID: aiTranslationProviderCoordinator.presentation.localModel.selectedModelID,
+            wordCorrectionNote: model.wordCorrectionNoteStore.load(),
+            autoApplyWordCorrections: SubtitleLearningPreferences.autoApplyWordCorrectionsAfterRecognition)
     }
 
     private var batchCaptionQueueLogMessage: String {

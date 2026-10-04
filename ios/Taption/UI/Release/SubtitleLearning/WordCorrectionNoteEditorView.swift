@@ -7,7 +7,6 @@ struct WordCorrectionNoteEditorView: View {
     @ObservedObject private var model: WordCorrectionNoteEditorViewModel
     @State private var newFrom = ""
     @State private var newTo = ""
-    @State private var newMatch: WordCorrectionRule.Match = .word
 
     init(model: WordCorrectionNoteEditorViewModel) {
         self.model = model
@@ -49,9 +48,19 @@ struct WordCorrectionNoteEditorView: View {
                 }
 
                 if !model.suggestions.isEmpty {
-                    SettingsPopupSectionLabel(
-                        title: appUILocalization.text("Suggested Rules")
-                    )
+                    HStack(alignment: .center) {
+                        SettingsPopupSectionLabel(
+                            title: appUILocalization.text("Suggested Rules")
+                        )
+                        Spacer(minLength: TaptionDesignMetrics.compactSpacing)
+                        SettingsPopupFooterActionButton(
+                            title: appUILocalization.text("Dismiss All"),
+                            accessibilityID: "button.word_correction.suggestion.dismiss_all",
+                            isProminent: false
+                        ) {
+                            model.dismissAllSuggestions()
+                        }
+                    }
                     ForEach(model.suggestions) { rule in
                         SettingsPopupCard {
                             VStack(alignment: .leading, spacing: TaptionDesignMetrics.compactSpacing) {
@@ -89,51 +98,19 @@ struct WordCorrectionNoteEditorView: View {
                     title: appUILocalization.text("New Correction Rule")
                 )
                 SettingsPopupCard {
-                    VStack(alignment: .leading, spacing: TaptionDesignMetrics.compactSpacing) {
-                        TextField(
-                            appUILocalization.text("Recognized or incorrect text"),
-                            text: $newFrom
-                        )
-                        .padding(.horizontal, TaptionDesignMetrics.compactSpacing)
-                        .font(.system(size: TaptionTypographyMetrics.bodyFontSize))
-                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                        .settingsPopupValueChrome()
-                        .accessibilityIdentifier("field.word_correction.from")
-
-                        TextField(
-                            appUILocalization.text("Preferred text"),
-                            text: $newTo
-                        )
-                        .padding(.horizontal, TaptionDesignMetrics.compactSpacing)
-                        .font(.system(size: TaptionTypographyMetrics.bodyFontSize))
-                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                        .settingsPopupValueChrome()
-                        .accessibilityIdentifier("field.word_correction.to")
-
-                        Picker(appUILocalization.text("Match"), selection: $newMatch) {
-                            Text(appUILocalization.text("Whole Word")).tag(WordCorrectionRule.Match.word)
-                            Text(appUILocalization.text("Exact")).tag(WordCorrectionRule.Match.exact)
-                            Text(appUILocalization.text("Contains")).tag(WordCorrectionRule.Match.contains)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: TaptionDesignMetrics.compactSpacing) {
+                            fromField
+                            toField
+                            addRuleButton
                         }
-                        .pickerStyle(.menu)
-                        .font(.system(size: TaptionTypographyMetrics.bodyFontSize))
-                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                        .settingsPopupValueChrome()
-                        .accessibilityIdentifier("picker.word_correction.match")
-
-                        SettingsPopupFooterActionButton(
-                            title: appUILocalization.text("Add"),
-                            accessibilityID: "button.word_correction.add",
-                            isProminent: true
-                        ) {
-                            if model.addRule(from: newFrom, to: newTo, match: newMatch) {
-                                newFrom = ""
-                                newTo = ""
+                        VStack(alignment: .leading, spacing: TaptionDesignMetrics.compactSpacing) {
+                            fromField
+                            HStack(spacing: TaptionDesignMetrics.compactSpacing) {
+                                toField
+                                addRuleButton
                             }
                         }
-                        .disabled(
-                            newFrom.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                        )
                     }
                 }
 
@@ -151,7 +128,7 @@ struct WordCorrectionNoteEditorView: View {
                                 weight: .medium
                             ))
                             .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                            Text(appUILocalization.text(Self.matchLabel(rule.match)) + (rule.scopeLanguage.map { " · \($0.uppercased())" } ?? ""))
+                            Text(ruleMetadata(rule))
                                 .font(.system(
                                     size: TaptionTypographyMetrics.metadataFontSize,
                                     weight: .regular
@@ -204,5 +181,55 @@ struct WordCorrectionNoteEditorView: View {
         case .exact: return "Exact"
         case .contains: return "Contains"
         }
+    }
+
+    private var fromField: some View {
+        TextField(appUILocalization.text("Wrong word"), text: $newFrom)
+            .padding(.horizontal, TaptionDesignMetrics.compactSpacing)
+            .font(.system(size: TaptionTypographyMetrics.bodyFontSize))
+            .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+            .settingsPopupValueChrome()
+            .accessibilityIdentifier("field.word_correction.from")
+            .frame(minWidth: 96, maxWidth: .infinity)
+    }
+
+    private var toField: some View {
+        TextField(appUILocalization.text("Preferred word"), text: $newTo)
+            .padding(.horizontal, TaptionDesignMetrics.compactSpacing)
+            .font(.system(size: TaptionTypographyMetrics.bodyFontSize))
+            .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+            .settingsPopupValueChrome()
+            .accessibilityIdentifier("field.word_correction.to")
+            .frame(minWidth: 96, maxWidth: .infinity)
+    }
+
+    private var addRuleButton: some View {
+        SettingsPopupFooterActionButton(
+            title: appUILocalization.text("Add"),
+            accessibilityID: "button.word_correction.add",
+            isProminent: true
+        ) {
+            if model.addRule(from: newFrom, to: newTo, match: .word) {
+                newFrom = ""
+                newTo = ""
+            }
+        }
+        .disabled(!isSingleWord(newFrom) || !isSingleWord(newTo))
+    }
+
+    private func isSingleWord(_ value: String) -> Bool {
+        value.split(whereSeparator: \.isWhitespace).count == 1
+    }
+
+    private func ruleMetadata(_ rule: WordCorrectionRule) -> String {
+        var labels: [String] = []
+        if rule.match != .word {
+            labels.append(appUILocalization.text("Needs Review"))
+        }
+        labels.append(appUILocalization.text(Self.matchLabel(rule.match)))
+        if let scope = rule.scopeLanguage {
+            labels.append(scope.uppercased())
+        }
+        return labels.joined(separator: " · ")
     }
 }

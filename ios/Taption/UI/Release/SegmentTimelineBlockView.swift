@@ -819,6 +819,11 @@ struct SegmentTimelineBlockView: View, Equatable {
             || pendingTextCommitTask != nil
         pendingTextCommitTask?.cancel()
         pendingTextCommitTask = nil
+        defer {
+            if ownsWritableDraft {
+                NotificationCenter.default.post(name: .taptionWordCorrectionEditCommitted, object: block.segment.id)
+            }
+        }
         guard ownsWritableDraft,
               draftText != block.segment.text else { return }
         onEditText(block.segment.id, draftText)

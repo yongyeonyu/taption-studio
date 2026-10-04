@@ -225,7 +225,8 @@ nonisolated struct CorrectionSuggestionStore: Sendable {
         return value
     }
 
-    func save(_ value: CorrectionSuggestionAccumulator) {
+    @discardableResult
+    func save(_ value: CorrectionSuggestionAccumulator) -> Bool {
         do {
             try FileManager.default.createDirectory(
                 at: fileURL.deletingLastPathComponent(),
@@ -233,15 +234,41 @@ nonisolated struct CorrectionSuggestionStore: Sendable {
             )
             let encoder = TaptionJSONFileStore.makeEncoder(.compactSorted)
             try encoder.encode(value).write(to: fileURL, options: [.atomic])
+            return true
         } catch {
-            // Suggestions are advisory. A persistence failure must never block
-            // an edit or alter the canonical subtitle document.
+            return false
         }
     }
 }
 
 actor CorrectionSuggestionPersistence {
     static let shared = CorrectionSuggestionPersistence()
+
+    func record(_ observations: [WordCorrectionLearningObservation], directory: URL) -> [WordCorrectionLearningCandidate] {
+        let store = CorrectionSuggestionStore(directory: directory)
+        var accumulator = store.load()
+        for observation in observations { accumulator.record(observation) }
+        guard store.save(accumulator) else { return [] }
+        let note = WordCorrectionNoteStore(directory: directory).load()
+        return accumulator.candidates(existingNote: note, language: nil)
+    }
+
+    func register(_ candidate: WordCorrectionLearningCandidate, directory: URL) -> Bool {
+        let accumulator = CorrectionSuggestionStore(directory: directory).load()
+        guard !Task.isCancelled, accumulator.revision == candidate.revision,
+              accumulator.candidates(existingNote: WordCorrectionNoteStore(directory: directory).load(), language: candidate.rule.scopeLanguage)
+                .contains(where: { $0.rule.contentKey == candidate.rule.contentKey && $0.rule.to == candidate.rule.to }) else { return false }
+        return (try? WordCorrectionNoteStore(directory: directory).register(candidate.rule)) == true
+    }
+
+    func dismissCurrent(_ rules: [WordCorrectionRule], existingNote: WordCorrectionNote,
+                        language: String?, directory: URL) -> [WordCorrectionRule] {
+        let store = CorrectionSuggestionStore(directory: directory)
+        var accumulator = store.load()
+        accumulator.dismissCurrent(rules)
+        guard store.save(accumulator) else { return accumulator.suggestions(minOccurrences: 1, existingNote: existingNote, language: language) }
+        return accumulator.suggestions(minOccurrences: 1, existingNote: existingNote, language: language)
+    }
 
     func record(
         substitutions: [(before: String, after: String)],
@@ -262,6 +289,7 @@ actor CorrectionSuggestionPersistence {
         directory: URL
     ) -> [WordCorrectionRule] {
         CorrectionSuggestionStore(directory: directory).load().suggestions(
+            minOccurrences: 1,
             existingNote: existingNote,
             language: language
         )

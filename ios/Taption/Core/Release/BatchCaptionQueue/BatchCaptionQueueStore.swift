@@ -109,6 +109,40 @@ actor BatchCaptionQueueStore {
         try BatchCaptionCollectionStore.restore(from: url, queueRoot: rootURL)
     }
 
+    func recordUserEdit(job: BatchCaptionQueueJob, item: BatchCaptionQueueItem, project: URL) throws -> Date {
+        try BatchCaptionCollectionStore.recordUserEdit(job: job, item: item, project: project)
+    }
+
+    func collectionProjectEntries(for job: BatchCaptionQueueJob) throws -> [RecentProjectEntry] {
+        guard let reference = job.collectionFolder else { return [] }
+        let folder = try reference.resolve()
+        let accessed = folder.startAccessingSecurityScopedResource()
+        defer { if accessed { folder.stopAccessingSecurityScopedResource() } }
+        let manifest = folder.appendingPathComponent("collection.json")
+        guard fileManager.fileExists(atPath: manifest.path) else { return [] }
+        let savedAt = (try? manifest.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? Date()
+        var entries = [RecentProjectEntry(id: "collection:\(job.id.uuidString)", displayName: folder.lastPathComponent,
+            path: manifest.path, bookmarkData: try? folder.bookmarkData(options: [.minimalBookmark],
+                includingResourceValuesForKeys: nil, relativeTo: nil), lastOpenedAt: savedAt,
+            sourceKind: .collectionProject)]
+        for item in job.allItems where item.hasIndividualProject {
+            guard let project = try BatchCaptionCollectionStore.individualProjectURL(job: job, item: item),
+                  fileManager.fileExists(atPath: project.path) else { continue }
+            let videoPath: String?
+            let photoIdentifier: String?
+            switch item.source {
+            case .file(let file): videoPath = file.url.path; photoIdentifier = nil
+            case .photos(let identifier): videoPath = nil; photoIdentifier = identifier
+            }
+            entries.append(RecentProjectEntry(id: "collection:\(job.id.uuidString):child:\(item.id.uuidString)", displayName: item.displayName,
+                path: project.path, bookmarkData: try? project.bookmarkData(options: [.minimalBookmark],
+                    includingResourceValuesForKeys: nil, relativeTo: nil),
+                lastOpenedAt: item.lastUserEditAt ?? savedAt, sourceKind: .collectionChildProject,
+                videoPath: videoPath, photoLibraryVideoIdentifier: photoIdentifier))
+        }
+        return entries
+    }
+
     func cutInputSnapshot(from project: URL, jobID: UUID, itemID: UUID) throws -> URL {
         let proofs = try BatchCaptionQueueProjectProofs.capture(at: project, fileManager: fileManager)
         let target = jobDirectory(jobID).appendingPathComponent("cut-inputs/\(UUID().uuidString)/\(itemID.uuidString)")

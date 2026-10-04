@@ -119,19 +119,31 @@ public nonisolated enum WordCorrectionEngine {
         in text: String
     ) -> Bool {
         if range.lowerBound > text.startIndex {
-            let before = text[text.index(before: range.lowerBound)]
+            let index = text.index(before: range.lowerBound)
+            let before = text[index]
             if isWordCharacter(before) { return true }
+            if isWordConnector(before), index > text.startIndex,
+               isWordCharacter(text[text.index(before: index)]) { return true }
         }
         if range.upperBound < text.endIndex {
             let after = text[range.upperBound]
             if isWordCharacter(after) { return true }
+            let next = text.index(after: range.upperBound)
+            if isWordConnector(after), next < text.endIndex,
+               isWordCharacter(text[next]) { return true }
         }
         return false
     }
 
     private static func isWordCharacter(_ character: Character) -> Bool {
-        character.unicodeScalars.allSatisfy { CharacterSet.alphanumerics.contains($0) }
+        character.unicodeScalars.allSatisfy {
+            CharacterSet.alphanumerics.contains($0) || CharacterSet.nonBaseCharacters.contains($0)
+        }
             && !character.unicodeScalars.isEmpty
+    }
+
+    private static func isWordConnector(_ character: Character) -> Bool {
+        character == "'" || character == "’" || character == "-"
     }
 }
 

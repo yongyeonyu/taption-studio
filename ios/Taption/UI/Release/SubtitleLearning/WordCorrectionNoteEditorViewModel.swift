@@ -19,6 +19,7 @@ final class WordCorrectionNoteEditorViewModel: ObservableObject {
     private var baselineNote: WordCorrectionNote
     private var baselineAutoApplyAfterRecognition: Bool
     private var suggestionRefreshTask: Task<Void, Never>?
+    private var noteObserver: AnyCancellable?
 
     init(
         directory: URL,
@@ -35,6 +36,12 @@ final class WordCorrectionNoteEditorViewModel: ObservableObject {
         let autoApplyAfterRecognition = SubtitleLearningPreferences.autoApplyWordCorrectionsAfterRecognition
         self.autoApplyAfterRecognition = autoApplyAfterRecognition
         self.baselineAutoApplyAfterRecognition = autoApplyAfterRecognition
+        noteObserver = NotificationCenter.default.publisher(for: .taptionWordCorrectionNoteChanged)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] notification in
+                guard (notification.object as? URL)?.standardizedFileURL == directory.standardizedFileURL else { return }
+                Task { @MainActor [weak self] in self?.reloadStoredRules() }
+            }
         refreshSuggestions()
     }
 
@@ -47,20 +54,16 @@ final class WordCorrectionNoteEditorViewModel: ObservableObject {
         scopeLanguage: String? = nil
     ) -> Bool {
         let trimmed = from.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
+        let replacement = to.trimmingCharacters(in: .whitespacesAndNewlines)
+        let rule = WordCorrectionRule(from: trimmed, to: replacement, match: .word,
+                                      caseSensitive: caseSensitive,
+                                      scopeLanguage: WordCorrectionLearningPolicy.languageKey(scopeLanguage ?? language))
+        guard match == .word, WordCorrectionLearningPolicy.canAdd(rule, to: note) else {
             lastMessage = AppUIStrings.settingsWordCorrectionEnterSourceMessage
             return false
         }
         let previousNote = note
-        note.rules.append(
-            WordCorrectionRule(
-                from: trimmed,
-                to: to,
-                match: match,
-                caseSensitive: caseSensitive,
-                scopeLanguage: scopeLanguage?.lowercased()
-            )
-        )
+        note.rules.append(rule)
         guard persist() else {
             note = previousNote
             return false
@@ -96,7 +99,8 @@ final class WordCorrectionNoteEditorViewModel: ObservableObject {
     func commit() -> Bool {
         guard defersPersistence, hasUnsavedChanges else { return true }
         do {
-            try store.save(note)
+            note = try store.saveChanges(from: baselineNote, to: note)
+            rules = note.rules
             SubtitleLearningPreferences.autoApplyWordCorrectionsAfterRecognition = autoApplyAfterRecognition
             baselineNote = note
             baselineAutoApplyAfterRecognition = autoApplyAfterRecognition
@@ -136,6 +140,10 @@ final class WordCorrectionNoteEditorViewModel: ObservableObject {
         dismissSuggestionKey(rule)
     }
 
+    func dismissAllSuggestions() {
+        dismissCurrent(suggestions)
+    }
+
     @discardableResult
     private func persist() -> Bool {
         if defersPersistence {
@@ -144,7 +152,8 @@ final class WordCorrectionNoteEditorViewModel: ObservableObject {
             return true
         }
         do {
-            try store.save(note)
+            note = try store.saveChanges(from: baselineNote, to: note)
+            baselineNote = note
             rules = note.rules
             return true
         } catch {
@@ -156,6 +165,21 @@ final class WordCorrectionNoteEditorViewModel: ObservableObject {
     private func updateDraftState() {
         hasUnsavedChanges = note != baselineNote
             || autoApplyAfterRecognition != baselineAutoApplyAfterRecognition
+    }
+
+    private func reloadStoredRules() {
+        let latest = store.load()
+        if defersPersistence, hasUnsavedChanges {
+            let removed = Set(baselineNote.rules.map(\.contentKey)).subtracting(note.rules.map(\.contentKey))
+            var additions = latest
+            additions.rules.removeAll { removed.contains($0.contentKey) }
+            note = note.merging(additions)
+        } else {
+            note = latest
+            baselineNote = latest
+        }
+        rules = note.rules
+        refreshSuggestions()
     }
 
     private func refreshSuggestions() {
@@ -175,14 +199,17 @@ final class WordCorrectionNoteEditorViewModel: ObservableObject {
     }
 
     private func dismissSuggestionKey(_ rule: WordCorrectionRule) {
+        dismissCurrent([rule])
+    }
+
+    private func dismissCurrent(_ rules: [WordCorrectionRule]) {
         suggestionRefreshTask?.cancel()
         let note = note
         let language = language
         let directory = directory
         suggestionRefreshTask = Task { @MainActor [weak self] in
-            let suggestions = await CorrectionSuggestionPersistence.shared.dismiss(
-                from: rule.from,
-                to: rule.to,
+            let suggestions = await CorrectionSuggestionPersistence.shared.dismissCurrent(
+                rules,
                 existingNote: note,
                 language: language,
                 directory: directory

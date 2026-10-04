@@ -29,6 +29,7 @@ nonisolated struct TaptionFCPXMLProjectSaveSnapshot: Equatable, Sendable {
     let waveformVADNoiseSuppressionEnabled: Bool
     let speechAnalysisProvenances: [SpeechAnalysisProvenance]
     let speechTimelineAnalysis: SpeechTimelineAnalysis?
+    let wordCorrectionRecognitionBaseline: WordCorrectionRecognitionBaseline?
     let referenceTracks: [TaptionFCPXMLProjectAssetState.ReferenceTrackState]
     let subtitleTranslationState: SubtitleTranslationProjectState
     let videoMode: FinalCutProjectExportVideoMode
@@ -56,6 +57,7 @@ nonisolated struct TaptionFCPXMLProjectSaveSnapshot: Equatable, Sendable {
         waveformVADNoiseSuppressionEnabled: Bool = false,
         speechAnalysisProvenances: [SpeechAnalysisProvenance] = [],
         speechTimelineAnalysis: SpeechTimelineAnalysis? = nil,
+        wordCorrectionRecognitionBaseline: WordCorrectionRecognitionBaseline? = nil,
         referenceTracks: [TaptionFCPXMLProjectAssetState.ReferenceTrackState] = [],
         subtitleTranslationState: SubtitleTranslationProjectState = .initial,
         videoMode: FinalCutProjectExportVideoMode = .ipad,
@@ -82,6 +84,7 @@ nonisolated struct TaptionFCPXMLProjectSaveSnapshot: Equatable, Sendable {
         self.waveformVADNoiseSuppressionEnabled = waveformVADNoiseSuppressionEnabled
         self.speechAnalysisProvenances = speechAnalysisProvenances
         self.speechTimelineAnalysis = speechTimelineAnalysis
+        self.wordCorrectionRecognitionBaseline = wordCorrectionRecognitionBaseline
         self.referenceTracks = referenceTracks
         self.subtitleTranslationState = subtitleTranslationState
         self.videoMode = videoMode
@@ -155,6 +158,12 @@ nonisolated struct TaptionFCPXMLProjectWriter {
             .appendingPathComponent("speech-timeline-analysis.json")
     }
 
+    /// `<name>.assets/recognition-original-subtitles.json`.
+    nonisolated static func recognitionOriginalSubtitlesURL(for fcpxmlURL: URL) -> URL {
+        assetsDirectoryURL(for: fcpxmlURL)
+            .appendingPathComponent("recognition-original-subtitles.json")
+    }
+
     nonisolated static func manifestURL(for fcpxmlURL: URL) -> URL {
         assetsDirectoryURL(for: fcpxmlURL).appendingPathComponent("manifest.json")
     }
@@ -201,6 +210,11 @@ nonisolated struct TaptionFCPXMLProjectWriter {
                 role: "speech_timeline_analysis"
             ),
             TaptionFCPXMLProjectSaveJournal.Target(
+                url: recognitionOriginalSubtitlesURL(for: fcpxmlURL),
+                relativePath: recognitionOriginalSubtitlesURL(for: fcpxmlURL).lastPathComponent,
+                role: "recognition_original_subtitles"
+            ),
+            TaptionFCPXMLProjectSaveJournal.Target(
                 url: SubtitleTranslationTrackStore.fileURL(for: fcpxmlURL),
                 relativePath: SubtitleTranslationTrackStore.fileURL(for: fcpxmlURL)
                     .lastPathComponent,
@@ -242,6 +256,7 @@ nonisolated struct TaptionFCPXMLProjectWriter {
             waveformVADNoiseSuppressionEnabled: snapshot.waveformVADNoiseSuppressionEnabled,
             speechAnalysisProvenances: snapshot.speechAnalysisProvenances,
             speechTimelineAnalysis: snapshot.speechTimelineAnalysis,
+            wordCorrectionRecognitionBaseline: snapshot.wordCorrectionRecognitionBaseline,
             referenceTracks: snapshot.referenceTracks,
             subtitleTranslationState: snapshot.subtitleTranslationState,
             videoMode: snapshot.videoMode,
@@ -271,6 +286,7 @@ nonisolated struct TaptionFCPXMLProjectWriter {
         waveformVADNoiseSuppressionEnabled: Bool = false,
         speechAnalysisProvenances: [SpeechAnalysisProvenance] = [],
         speechTimelineAnalysis: SpeechTimelineAnalysis? = nil,
+        wordCorrectionRecognitionBaseline: WordCorrectionRecognitionBaseline? = nil,
         referenceTracks: [TaptionFCPXMLProjectAssetState.ReferenceTrackState] = [],
         subtitleTranslationState: SubtitleTranslationProjectState = .initial,
         videoMode: FinalCutProjectExportVideoMode = .ipad,
@@ -288,6 +304,7 @@ nonisolated struct TaptionFCPXMLProjectWriter {
         let projectUserSettingsURL = Self.projectUserSettingsURL(for: fcpxmlURL)
         let subtitleMetadataURL = Self.subtitleMetadataSidecarURL(for: fcpxmlURL)
         let speechTimelineAnalysisURL = Self.speechTimelineAnalysisURL(for: fcpxmlURL)
+        let recognitionOriginalSubtitlesURL = Self.recognitionOriginalSubtitlesURL(for: fcpxmlURL)
         let subtitleTranslationURL = SubtitleTranslationTrackStore.fileURL(for: fcpxmlURL)
         let manifestURL = Self.manifestURL(for: fcpxmlURL)
         // One list, two layers. `rollbackSnapshots` is the in-process layer that
@@ -461,6 +478,21 @@ nonisolated struct TaptionFCPXMLProjectWriter {
                 writtenSpeechTimelineAnalysisURL = nil
             }
 
+            let writtenRecognitionOriginalSubtitlesURL: URL?
+            if let wordCorrectionRecognitionBaseline {
+                guard wordCorrectionRecognitionBaseline.isValid else {
+                    throw TaptionFCPXMLProjectAssetsError.invalidRecognitionBaseline
+                }
+                try Self.sortedJSONEncoder.encode(wordCorrectionRecognitionBaseline)
+                    .write(to: recognitionOriginalSubtitlesURL, options: .atomic)
+                writtenRecognitionOriginalSubtitlesURL = recognitionOriginalSubtitlesURL
+            } else {
+                if fileManager.fileExists(atPath: recognitionOriginalSubtitlesURL.path) {
+                    try fileManager.removeItem(at: recognitionOriginalSubtitlesURL)
+                }
+                writtenRecognitionOriginalSubtitlesURL = nil
+            }
+
             guard SubtitleTranslationTrackStore.save(
                 subtitleTranslationState,
                 projectURL: fcpxmlURL,
@@ -511,6 +543,15 @@ nonisolated struct TaptionFCPXMLProjectWriter {
                         url: writtenSpeechTimelineAnalysisURL,
                         relativePath: writtenSpeechTimelineAnalysisURL.lastPathComponent,
                         role: "speech_timeline_analysis"
+                    )
+                )
+            }
+            if let writtenRecognitionOriginalSubtitlesURL {
+                manifestEntries.append(
+                    try Self.manifestEntry(
+                        url: writtenRecognitionOriginalSubtitlesURL,
+                        relativePath: writtenRecognitionOriginalSubtitlesURL.lastPathComponent,
+                        role: "recognition_original_subtitles"
                     )
                 )
             }
@@ -1012,6 +1053,7 @@ enum TaptionFCPXMLProjectAssetsError: LocalizedError {
     case invalidProjectUserSettings
     case invalidSubtitleMetadata
     case invalidSpeechTimelineAnalysis
+    case invalidRecognitionBaseline
     case invalidSubtitleTranslationState
 
     var errorDescription: String? {
@@ -1030,6 +1072,8 @@ enum TaptionFCPXMLProjectAssetsError: LocalizedError {
             return "Invalid Taption project subtitle metadata."
         case .invalidSpeechTimelineAnalysis:
             return "Invalid Taption project speech timeline analysis."
+        case .invalidRecognitionBaseline:
+            return "Invalid Taption project recognition baseline."
         case .invalidSubtitleTranslationState:
             return "Invalid Taption project subtitle translation state."
         }
@@ -1054,6 +1098,12 @@ nonisolated enum TaptionFCPXMLProjectAssetsReader {
         let assetsDirectory = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: fcpxmlURL)
             .standardizedFileURL
         for entry in manifest.entries {
+            // The recognizer baseline is optional learning context. Its own
+            // reader authenticates it independently so a corrupt optional
+            // baseline cannot reset otherwise valid project assets.
+            if entry.role == "recognition_original_subtitles" {
+                continue
+            }
             let resolvedURL: URL
             if entry.relativePath == "../\(fcpxmlURL.lastPathComponent)" {
                 resolvedURL = fcpxmlURL.standardizedFileURL
@@ -1183,5 +1233,41 @@ nonisolated enum TaptionFCPXMLProjectAssetsReader {
             throw TaptionFCPXMLProjectAssetsError.invalidSpeechTimelineAnalysis
         }
         return analysis
+    }
+
+    static func validatedRecognitionBaseline(
+        for fcpxmlURL: URL,
+        fileManager: FileManager = .default
+    ) throws -> WordCorrectionRecognitionBaseline? {
+        let manifestURL = TaptionFCPXMLProjectWriter.manifestURL(for: fcpxmlURL)
+        guard fileManager.fileExists(atPath: manifestURL.path) else { return nil }
+        let manifest = try JSONDecoder().decode(
+            TaptionProjectAssetManifest.self,
+            from: Data(contentsOf: manifestURL)
+        )
+        guard manifest.matches(projectFilename: fcpxmlURL.lastPathComponent) else {
+            throw TaptionFCPXMLProjectAssetsError.invalidManifest
+        }
+        let baselineURL = TaptionFCPXMLProjectWriter.recognitionOriginalSubtitlesURL(
+            for: fcpxmlURL
+        )
+        guard let entry = manifest.entry(
+            relativePath: baselineURL.lastPathComponent,
+            role: "recognition_original_subtitles"
+        ) else {
+            return nil
+        }
+        let data = try Data(contentsOf: baselineURL)
+        guard TaptionProjectAssetIntegrity.matches(data, entry: entry) else {
+            throw TaptionFCPXMLProjectAssetsError.assetHashMismatch(entry.relativePath)
+        }
+        let baseline = try JSONDecoder().decode(
+            WordCorrectionRecognitionBaseline.self,
+            from: data
+        )
+        guard baseline.isValid else {
+            throw TaptionFCPXMLProjectAssetsError.invalidRecognitionBaseline
+        }
+        return baseline
     }
 }

@@ -25,6 +25,7 @@ extension ContentViewModel {
         /// True only for the pre-parse sidecar fast path: skips import
         /// normalization + overlap repair (the sidecar is already the final truth).
         let isFastPath: Bool
+        var recognitionBaseline: WordCorrectionRecognitionBaseline? = nil
         var preparedTimelinePresentation:
             PreparedProjectOpenTimelinePresentation? = nil
     }
@@ -97,7 +98,9 @@ extension ContentViewModel {
         // parse/reconstruct and ZERO `SRTParser` parsing. Any missing / stale /
         // corrupt / cross-generation / foreign / hash-mismatched bundle returns nil
         // and falls through to the canonical parse slow path below (fail-closed).
-        if let fastPlan = makeValidatedFrameSidecarOpenPlan(url: url) {
+        if var fastPlan = makeValidatedFrameSidecarOpenPlan(url: url) {
+            fastPlan.recognitionBaseline = try? TaptionFCPXMLProjectAssetsReader
+                .validatedRecognitionBaseline(for: url)
             phaseStartedUptime = logProjectOpenMainActorPhase(
                 "validated_frame_sidecar_plan",
                 source: "fcpxml_project_open",
@@ -364,6 +367,18 @@ extension ContentViewModel {
                 "segment_count": .int((canonicalSubtitles ?? reconstructed.subtitles).count)
             ]
         )
+        let persistsSourceProject =
+            localProjectStore.isManagedProjectURL(url)
+            || FileManager.default.fileExists(
+                atPath: TaptionFCPXMLProjectWriter.manifestURL(for: url).path
+            )
+        let recognitionBaseline: WordCorrectionRecognitionBaseline?
+        if persistsSourceProject, assetState != nil, !projectAssetStateWasReset {
+            recognitionBaseline = try? TaptionFCPXMLProjectAssetsReader
+                .validatedRecognitionBaseline(for: url)
+        } else {
+            recognitionBaseline = nil
+        }
         applyOpenedFCPXMLProject(
             FCPXMLProjectOpenPlan(
                 url: url,
@@ -376,14 +391,9 @@ extension ContentViewModel {
                 assetState: assetState,
                 projectUserSettings: projectUserSettings,
                 projectAssetStateWasReset: projectAssetStateWasReset,
-                persistsSourceProject:
-                    localProjectStore.isManagedProjectURL(url)
-                    || FileManager.default.fileExists(
-                        atPath: TaptionFCPXMLProjectWriter
-                            .manifestURL(for: url)
-                            .path
-                    ),
-                isFastPath: false
+                persistsSourceProject: persistsSourceProject,
+                isFastPath: false,
+                recognitionBaseline: recognitionBaseline
             )
         )
         _ = logProjectOpenMainActorPhase(

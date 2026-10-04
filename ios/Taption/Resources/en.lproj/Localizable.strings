@@ -1799,6 +1799,8 @@
 "Select tiles here to REQUEST a real-touch run, then the connected " = "Select tiles here to REQUEST a real-touch run, then the connected";
 
 /* Screen: projects */
+"derived_taptionfcpxmlprojectwriter_1077_9959262b" = "Invalid Taption project recognition baseline.";
+"Invalid Taption project recognition baseline." = "Invalid Taption project recognition baseline.";
 "autosaveBackupFailedTemplate" = "Autosave backup failed: {reason}";
 "Autosave backup failed: {reason}" = "Autosave backup failed: {reason}";
 "autosaveFailedMessage" = "Autosave failed. Save the project manually.";
@@ -2115,6 +2117,14 @@
 "projectCardEditTitle" = "Edit Project";
 "Edit Project" = "Edit Project";
 "projectCardMemoTitle" = "Memo";
+"groupProjectsTitle" = "Group projects";
+"Group projects" = "Group projects";
+"individualProjectsTitle" = "Individual projects";
+"Individual projects" = "Individual projects";
+"groupProjectTypeTitle" = "Group project";
+"Group project" = "Group project";
+"individualProjectTypeTitle" = "Individual project";
+"Individual project" = "Individual project";
 
 /* Screen: settings */
 "bugReportScreenRecordingGuidance" = "Send a screen recording of the problem together with this report and it will be fixed much faster.";
@@ -2699,8 +2709,8 @@
 "AI Provider Availability" = "AI Provider Availability";
 "settingsAIAvailabilitySectionDetail" = "This read-only list reports capability availability. Provider connections and model downloads are not admitted yet.";
 "This read-only list reports capability availability. Provider connections and model downloads are not admitted yet." = "This read-only list reports capability availability. Provider connections and model downloads are not admitted yet.";
-"settingsAIProvidersSectionTitle" = "Providers";
-"Providers" = "Providers";
+"settingsAIProvidersSectionTitle" = "AI Services";
+"AI Services" = "AI Services";
 "settingsAICorrectionNotesTabTitle" = "Correction Notes";
 "Correction Notes" = "Correction Notes";
 "settingsAIProviderAppleFoundationModelsTitle" = "Apple Foundation Models";
@@ -2765,6 +2775,14 @@
 "Enter the text to correct." = "Enter the text to correct.";
 "settingsWordCorrectionSaveFailedMessage" = "Could not save the correction note.";
 "Could not save the correction note." = "Could not save the correction note.";
+"settingsWordCorrectionWrongWordTitle" = "Wrong word";
+"Wrong word" = "Wrong word";
+"settingsWordCorrectionPreferredWordTitle" = "Preferred word";
+"Preferred word" = "Preferred word";
+"settingsWordCorrectionDismissAllTitle" = "Dismiss All";
+"Dismiss All" = "Dismiss All";
+"settingsWordCorrectionNeedsReviewTitle" = "Needs Review";
+"Needs Review" = "Needs Review";
 "settingsSubtitleLearningAddLanguageTitle" = "Add Language";
 "Add Language" = "Add Language";
 "settingsSubtitleLearningAddLanguageDetail" = "Add a supported BCP-47 language before training.";

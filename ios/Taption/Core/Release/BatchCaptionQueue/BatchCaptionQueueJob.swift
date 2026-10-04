@@ -40,11 +40,14 @@ nonisolated struct BatchCaptionQueueSettings: Codable, Equatable, Sendable {
     let recognitionModelIDs: [WhisperRecognitionModelID]?
     let usesFullSTT2Comparison: Bool?
     let translationLocalModelID: String?
+    let wordCorrectionNote: WordCorrectionNote?
+    let autoApplyWordCorrections: Bool?
 
     init(project: TaptionProjectUserSettingsAsset, audioPipeline: AudioEnhancementPipelineSettings,
          applyAudioFilter: Bool, translation: SubtitleTranslationProjectState,
          recognitionModelIDs: [WhisperRecognitionModelID]? = nil,
-         usesFullSTT2Comparison: Bool? = nil, translationLocalModelID: String? = nil) {
+         usesFullSTT2Comparison: Bool? = nil, translationLocalModelID: String? = nil,
+         wordCorrectionNote: WordCorrectionNote? = nil, autoApplyWordCorrections: Bool? = nil) {
         self.project = project
         self.audioPipeline = audioPipeline
         self.applyAudioFilter = applyAudioFilter
@@ -56,6 +59,8 @@ nonisolated struct BatchCaptionQueueSettings: Codable, Equatable, Sendable {
         self.recognitionModelIDs = recognitionModelIDs
         self.usesFullSTT2Comparison = usesFullSTT2Comparison
         self.translationLocalModelID = translationLocalModelID
+        self.wordCorrectionNote = wordCorrectionNote
+        self.autoApplyWordCorrections = autoApplyWordCorrections
     }
 
     var stages: [AutoCaptionMenuRunStage] {
@@ -144,6 +149,9 @@ nonisolated struct BatchCaptionQueueItem: Codable, Equatable, Identifiable, Send
     var reanalysisInputRelativePath: String?
     var reanalysisInputProofs: [String: BatchCaptionQueueFileProof]?
     var editGeneration: Int?
+    /// Explicit user edits, independent of automatic recognition/reanalysis.
+    var hasUserEdits: Bool?
+    var lastUserEditAt: Date?
     var analysisGeneration: Int?
     var originalSource: BatchCaptionQueueAccessReference?
     var originalMedia: BatchCaptionQueueMediaInfo?
@@ -154,11 +162,13 @@ nonisolated struct BatchCaptionQueueItem: Codable, Equatable, Identifiable, Send
         self.source = source
         self.displayName = displayName
         self.media = media
+        self.hasUserEdits = false
     }
 
     var stem: String { URL(fileURLWithPath: displayName).deletingPathExtension().lastPathComponent }
     var isNoSpeech: Bool { subtitleCount == 0 && completedStages.contains(.autoCaption) }
     var canOpen: Bool { hasProjectSnapshot && phase.isSuccessful }
+    var hasIndividualProject: Bool { hasUserEdits ?? ((editGeneration ?? 0) > 0) }
 }
 
 nonisolated struct BatchCaptionQueueJob: Codable, Equatable, Sendable {

@@ -70,7 +70,8 @@ public nonisolated struct WordCorrectionRule: Codable, Equatable, Sendable, Iden
         guard enabled else { return false }
         guard let scope = scopeLanguage, !scope.isEmpty else { return true }
         guard let language, !language.isEmpty else { return false }
-        return scope.caseInsensitiveCompare(language) == .orderedSame
+        return WordCorrectionLearningPolicy.languageKey(scope)
+            == WordCorrectionLearningPolicy.languageKey(language)
     }
 }
 

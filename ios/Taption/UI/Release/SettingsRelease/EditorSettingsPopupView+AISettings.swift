@@ -37,7 +37,7 @@ private struct AISettingsCategoryView: View {
     let onCancelLocalModelDownload: () -> Void
     let onDeleteLocalModel: () -> Void
     @StateObject private var coordinator = AISettingsCoordinator()
-    @State private var selectedTab: AISettingsTab = .providers
+    @State private var selectedTab: AISettingsTab = .correctionNotes
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
@@ -85,6 +85,7 @@ private struct AISettingsCategoryView: View {
                 accessibilityIdentifier: { tab in
                     "button.settings.ai.tab.\(tab.rawValue)"
                 },
+                isEnabled: { $0 == .correctionNotes },
                 onSelect: { selectedTab = $0 }
             )
 

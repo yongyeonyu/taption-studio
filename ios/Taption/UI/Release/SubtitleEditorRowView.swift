@@ -643,6 +643,9 @@ struct SubtitleEditorRowView: View, Equatable {
     func flushPendingTextCommit() {
         pendingTextCommitTask?.cancel()
         pendingTextCommitTask = nil
+        defer {
+            NotificationCenter.default.post(name: .taptionWordCorrectionEditCommitted, object: segment.id)
+        }
         guard draftText != segment.text else { return }
         onEditText(segment.id, draftText)
     }

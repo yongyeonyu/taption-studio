@@ -150,6 +150,7 @@ extension ContentViewModel {
 
     @discardableResult
     func undoSubtitleEdit() -> Bool {
+        wordCorrectionLearning.cancelPending()
         // Owner directive: closing the video / the subtitles is undoable. The
         // close is by construction the most recent action, so LIFO order puts
         // the restore ahead of every per-edit entry — and it must, because a
@@ -235,6 +236,7 @@ extension ContentViewModel {
 
     @discardableResult
     func redoSubtitleEdit() -> Bool {
+        wordCorrectionLearning.cancelPending()
         let currentNLE = currentNLETimelineEditSnapshot()
         guard let restore = subtitleEditHistory.redo(
             current: subtitles,

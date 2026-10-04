@@ -1,9 +1,50 @@
 # 검증 기록
 
+## COR004F310 · 교정노트 구현·검증
+
+- 인터뷰 후 구현: 최초 인식 원문을 선택적 journal/manifest 자산으로 보관하고 사용자 텍스트 확정만 비교한다. 원본 자막 식별값으로 재편집/복사/재인식을 중복 집계하지 않으며 서로 다른 자막3개와 Apple 로컬 판정을 모두 요구한다. 미지원은 추천/수동을 유지하고 모두 무시는 현재 목록만 닫는다.
+- 저장/동시성: note 변경을 직렬화하고 설정 draft delta를 최신 note에 병합한다. 큐 note/자동 적용을 fingerprint에 포함하며 worker는 이 사본만 사용한다. 현재 자막은 새 규칙만 적용/한 Undo다. 자동 분석·구조 편집·Undo/Redo를 didSet 학습에서 제외했다.
+- UI: AI 서비스/자막 학습 비활성·교정노트 기본, 공통 입력/버튼과 한 줄 추가·match picker 제거·기존 규칙 보존/검토 필요. 영어/한국어 copy와 생성 리소스 일치.
+- 컴파일: r1 exit65는 새 segmented control 인수 순서 오류1건이며 수정 후 r2 exit0. 원문 매칭을 이진 탐색으로 보완하고 전경/큐 인식·MOV 출력 중 AI 우선순위 취소를 연결한 최종 r3 exit0, TEST BUILD SUCCEEDED8430행. 새 테스트까지 컴파일됐지만 실제 실행은0/NOT_RUN. source-freeze-r3.json의 소스이며 ios/Reports/COR004F310/에 로그/이전 실패를 보존한다.
+- 현재 gates: 현지화/문서/diff/새271 버전 정합성 PASS. 정확한 selector 실행·실기기 AI·메뉴·저장/재열기·손/청취·성능은 OPEN이다. 새271 후보/커밋/설치/ASC는 ALL004E311 증거로 별도 기록한다.
+
+- 판정: 소스와 Apple 공식 문서를 확인한 설계 검토다. 앱 소스 수정·테스트 추가/실행·빌드·기기 설치는 이번 의견 단계에서 수행하지 않았다. PRJ004G308·QUE004P307·QUE004C309 등 기존 변경을 보존했다.
+- 소스 사실: CorrectionSuggestionAccumulator.record/substitutions는 공백 토큰 수가 동일한 위치별 치환을 기록하고 suggestions(minOccurrences:2)로 노출한다. dismissedKeys와 dismiss는 개별 무시를 지속한다. WordCorrectionNoteEditorViewModel에는 acceptSuggestion/dismissSuggestion이 있으나 모두 무시가 없다.
+- 소스 사실: ContentViewModel+WordCorrection.recordCorrectionSuggestionsFromLocalEdit는 동일 subtitle ID의 변경 직전/후 텍스트를 수집한다. ContentViewModel의 자막 변경 observer가 이를 호출하고, 교정 적용 경로는 suppressCorrectionSuggestionRecording으로 자기 결과 관찰을 막는다. 최초 인식 원문·수동 편집 확정·원인 분류에 대한 추가 소유자/근거가 필요하다.
+- 소스 사실: WordCorrectionRule.Match.exact는 전체 자막 텍스트의 일치, word는 Unicode 문자/숫자로 둘러싸이지 않은 단어 일치, contains는 substring이다. 단어만 교정하려면 새 규칙의 적용을 word 의미로 고정하고 기존 exact/contains 자료와 자동 적용 정책을 함께 검토해야 한다. 한국어 조사가 붙은 단어는 무조건 어근 substring으로 치환하지 않는다.
+- UI/사용 가능 상태: WordCorrectionNoteEditorView의 Match 메뉴는 Whole Word/Exact/Contains이며 추가가 다음 행의 footer action이다. Language/screens/settings.json에는 Providers→제공자, AI Provider Availability→AI 제공자 사용 가능 여부가 있다. AIProviderCapabilityRegistry.defaultProviders의 appleFoundationModels proofreading은 unavailable다.
+- 외부 근거: Apple의 SystemLanguageModel 및 Generating content and performing tasks with Foundation Models 문서를 검색해 온디바이스 모델 및 사용 가능 상태 확인 요구를 확인했다. https://developer.apple.com/documentation/foundationmodels/systemlanguagemodel / https://developer.apple.com/documentation/foundationmodels/generating-content-and-performing-tasks-with-foundation-models . 문서 HTML은 JS 페이지이고 linked Markdown fetch는 도구의 content-type 제한으로 실패했다. 상세 구현 때는 공식 Markdown/설치 SDK의 API와 기기 availability를 다시 확인한다. AI 판정 품질이나 현재 기기의 실행 가능 여부는 입증하지 않았다.
+
+## QUE004C309 · 취소 상시 활성화·완료 삭제
+
+- 시작: main f27454b57461925d29742070dede34679ce56002, 기존 PRJ004G308·QUE004P307 미커밋 변경을 보존한다. 범위는 QueuePanel의 stop 버튼 조건, QueueCoordinator의 canRemove/stop 및 제품 계약·temp/test이다.
+- 소스: 취소의 실행/일시 정지 한정 disabled 조건을 제거했다. stop은 시작 전 대기 항목도 stopped로 전환하며 반복 취소의 중복 저장을 막는다. 빈 대기열/처리 완료에는 결과를 바꾸지 않는다. 완료/음성 없음 카드는 전경 영상 열기·중복 확인 중에도 archivedItems로 보존하며 숨길 수 있다. 현재 runner 항목, 가져오기와 종료 저장 구간은 보호한다.
+- 기존 회귀 소스 대조: BatchCaptionQueueCoordinatorTests의 실행 중 완료 제거·현재 성공 checkpoint 제거 금지·전경 편집 보존·stop 후 재개 검사를 읽었다. 새 테스트 추가/실행은 없으며 기존 PASS를 이번 변경의 PASS로 재사용하지 않는다.
+- 컴파일/정적 판정: Xcode27 generic iOS Debug build-for-testing exit0/TEST BUILD SUCCEEDED(generic-build-r1.log1688행). 확장 Swift 인수573행은 Swift5·sandbox·Lifetimes·regex를 유지하고 index store를 비활성화했다. 오류0건·동결 소스 불일치0건·허용 범위 밖 변경0건, 종료 후 소유 build lock 해제. 문서 validator PASS(61문서·18링크·9스킬·3wrapper), git diff --check PASS. 기존 PRJ004G308·QUE004P307의 나머지 컴파일 소스 해시는 동일하다.
+- 남은 판정: 실제 테스트 실행0건, 새 검사 추가0건, 기기 설치 NOT_RUN. 실제 iPad 버튼 활성 상태·반복 취소·실행/일시 정지/재개·동시 전경 열기와 완료 삭제·저장/재열기는 OPEN이다. 근거 ios/Reports/QUE004C309/source-freeze.json, generic-build-r1.log, build-verdict.json 및 summary.md에 보존한다.
+
+## PRJ004G308 · 그룹/개별 프로젝트 표시와 편집 저장 정책
+
+- 요청/시작: main f27454b57461925d29742070dede34679ce56002,00.02.66(270),로컬 tracking 기준3 ahead. 기존 QUE004P307 미커밋 배치/검사/문서를 보존한다. 최신 요청은 그룹 한 행과 실제 편집한 개별 영상의 등록, 프로젝트 열기 구분이다.
+- 구현: RecentProjectStore에 그룹/개별 자식 유형·그룹/자식 UUID 식별·별도 등록 catalog를 연결했다. 최근 window는 기존 제한을 유지하고 그룹은 위치 이동/재열기에도 같은 ID로 중복 제거한다. 홈은 유형 배지, 프로젝트 열기는 그룹/개별 section을 사용한다. 개별 자식 선택도 소유 그룹을 복원해 해당 카드를 열며 숨겼던 완료 카드도 그룹 재열기에서 복원한다.
+- 저장: 읽기/재생/탐색만 한 원본·완료 카드의 개별 저장을 건너뛴다. 자동 분석의 내부 native checkpoint는 복구 자료로 유지한다. 실제 자막/컷/문서 변경은 그룹의 개별 native 경로에 저장하고 receipt→부모 manifest→catalog로 공개한다. 늦은 worker checkpoint는 같은 항목/분석 세대의 user-edit 상태를 보존한다. 부모 저장 실패의 live 재시도와 hash-checked receipt 복구를 연결했다.
+- 보존/범위: 원본/기존 native/완료 결과를 삭제하지 않는다. 편집 여부가 없는 이전 기록의 기존 작업본도 유지하며 새 개별 등록으로 추정하지 않는다. 공개 ProjectFormatKit manifest/native schema는 변경하지 않고 큐 내부 optional edit 필드만 추가한다. 그룹/그룹 소유 개별 행에는 managed 단독 프로젝트용 rename/delete/duplicate 동작을 연결하지 않는다. 기존 edited fixture 하나에 명시적 user-edit 상태를 보완했으며 새 테스트 추가/실행은 없다.
+- 1차 컴파일: generic iOS Debug build-for-testing exit0/TEST BUILD SUCCEEDED, 실제 SwiftDriver573행에서 canonical Swift5/Lifetimes/sandbox/regex 설정과 index store 비활성화를 확인했다. 테스트는 실행하지 않았다. 이후 리뷰에서 인식 설정만의 변경과 미디어 hydration을 실제 편집에서 제외하고 기존 saved timeline baseline으로 비교하도록 보완했다. 최종 소스의 컴파일은 다음 기록으로 구분한다.
+- 최종 컴파일: source-freeze-r2.json의 소스로 generic iOS Debug build-for-testing을 직렬 실행했고 generic-build-r2.log3541행의 TEST BUILD SUCCEEDED를 확인했다. SwiftDriver571행/확장 인수573행은 Swift5·sandbox 우회·Lifetimes·bare-slash-regex를 유지한다. 오류0건, 컴파일 소스 해시 불일치0건, 종료 후 소유 build lock 없음. 2차 종료 코드 출력은 보존되지 않아 성공 marker와 로그로 판정한다. 실제 테스트 실행0건·iPad 설치/실행 NOT_RUN이며 컴파일 통과를 UI·저장 동작 PASS로 바꾸지 않는다.
+- 현재 판정: 소스 검토 및 영어/한국어 catalog 생성/check 완료. 새 UI/저장 정책의 실제 화면·편집/Undo·재열기·폴더 이동·권한 만료·중단 복구·동시 큐 진행은 OPEN이며 이전 후보의 PASS를 재사용하지 않는다. 근거 ios/Reports/PRJ004G308/에 기록한다.
+
+## QUE004P307 · 세로 대기열 하단 고정
+
+- 요청:2026-10-04 첨부 세로 화면의 빨간 하단 영역으로 펼친 큐를 이동하고, 접힌 큐는 노란 하단 메뉴바 직전 영역에 표시한다. 시작 상태는 clean main f27454b57461925d29742070dede34679ce56002, upstream/main 대비3 ahead다.
+- 원인/수정: 빈 영역의 minY 기준을 세로 모드에서 maxY-패널높이로 바꾸고 터치패드 하단에 공통 actionSpacing 간격을 둔다. 실제 짧은 스페셜 열은 별도 장애물로 전달하며 재생 바의 높이 계산과 구분한다. 펼침은320pt를 확보할 수 있는 영역을 우선하고 접힘은 스페셜 열 아래의 전체 폭을 사용할 수 있다. 가로 모드 배치는 기존 경로를 사용한다.
+- 범위: 순수 packaged 큐 배치·VideoTimelinePanels 연결·기존 배치 검사2개 기대값·temp/test만 변경한다. 기본값을 가진 선택 인자로 기존 호출을 유지하며 큐 처리·저장·원본/완료 결과는 변경하지 않는다. 새 테스트를 추가하거나 실행하지 않았다.
+- 컴파일/정적 판정: generic iOS Debug build-for-testing exit0/TEST BUILD SUCCEEDED. generic-build.log1790행의 실제 앱 SwiftDriver에서 Swift5·disable-sandbox·Lifetimes·bare-slash-regex와 index store 비활성 설정을 확인했다. 변경 소스3개 해시는 동결 기록과 동일하고 소유 build lock은 해제했다. 문서 validator(61문서·18링크·9스킬·3wrapper)와 git diff --check PASS, 범위 밖 변경0이다. 기대값을 갱신한 기존 검사도 컴파일됐지만 테스트 실행은0/NOT_RUN이다.
+- 남은 판정: 새 UI의 기기 설치는 하지 않았으며 설치된270과 구분한다. 실제 iPad의 하단 위치·재생/스페셜 비겹침·세 카드·회전/접힘/큰 글꼴·터치 검증은 OPEN이다. source-freeze.json/source.patch/generic-build.log/build-verdict.json을 ios/Reports/QUE004P307/에 보존한다. 이전 후보의 배치 검사7 PASS를 이번 변경의 PASS로 재사용하지 않는다.
+
 ## 현재 상태와 판정 원칙
 
 - 진행 요청: `REV003R302` — 리뷰·필요한 모듈 정리·main 커밋/푸시·TestFlight·iPad 설치. 최신 승인이 이전 배포 보류를 해제했다. 도움말·iPhone 및 원본/손/청취의 미입증 항목은 별도 OPEN이다.
-- 현재 앱은 **00.02.64 (268)**. 빌드/IPA/실제 iPad 소스는 `a75dd9c4305be91ac7e4ad3e7729ec8d6df69496`다. TestFlight VALID/Internal 노출과 iPad 개발자 설치·실행/전체 SHA를 각각 확인했다. 이후 문서 커밋을 앱 소스로 귀속하지 않는다.
+- 현재 로컬 후보는 **00.02.66 (270)**, main은 `f27454b57461925d29742070dede34679ce56002`다. CUT004R306의 설치 레지스트리270과 이번 QUE004P307 미커밋 UI를 구분한다. 마지막으로 확인한 TestFlight VALID/Internal 후보는268/`a75dd9c4305be91ac7e4ad3e7729ec8d6df69496`이며269/270 및 이번 UI를 배포 완료로 해석하지 않는다. 후보270의 실화면 전체 SHA readback과 새 UI의 설치/화면 확인은 OPEN이다.
 - 컴파일·이름별 검사·실제 앱 관측·출력/원본 바이트·ASC 처리/그룹·기기 출처를 구분한다. 명령 호스트 PASS 또는 이전 소스의 화면으로 새 후보 동작을 통과 처리하지 않는다.
 - 진행할 항목과 수락 기준은 `temp.md`에 남긴다. 동일 소스/입력의 유효한 PASS는 재사용한다.
 

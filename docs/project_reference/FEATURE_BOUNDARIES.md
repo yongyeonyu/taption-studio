@@ -313,6 +313,28 @@ owners. Local Qwen inference and explicit user-driven stable-ID JSON exchange
 are admitted; credentials, embedded web sessions, automatic remote requests and
 media transfer remain prohibited.
 
+## Word-only correction learning boundary (`COR004F310`)
+
+- `WordCorrectionLearningPolicy` owns bounded word alignment, strict rule admission,
+  language equivalence and immutable original-recognition cue identities.
+- `WordCorrectionLearningCoordinator` owns original snapshots, O(1) human edit
+  drafts and cancellable review. Row/timeline draft flushes are the commit seam;
+  document `didSet`, structural edits and Undo/Redo do not teach correction rules.
+- `CorrectionSuggestionPersistence` owns distinct-cue evidence, current-list
+  dismissal and revision-gated registration. Legacy counts cannot qualify for
+  automatic registration. Three distinct cues and local Apple model approval are
+  required; unavailable/failed reviews remain advisory.
+- `WordCorrectionNoteStore` serializes mutations and merges settings draft deltas
+  with concurrent registrations. Conflicts and replacement chains are not admitted
+  automatically. Legacy rules remain stored; automatic application uses word rules.
+- `WordCorrectionAppleReviewRuntime` owns bounded local Foundation Models review
+  without external transport. Recognition/export/interaction take priority.
+- `TaptionFCPXMLProjectWriter` journals and authenticates the optional original
+  recognition asset. Missing/invalid originals disable document learning. Group
+  checkpoints copy the same asset. Queue settings freeze the correction note and
+  automatic-application preference; new rules do not change an in-flight batch.
+- The narrow document bridge installs a newly approved rule with one text Undo.
+
 ## Subtitle Learning and local training boundary (`AL8R4M2Q7V`)
 
 Subtitle Learning is a feature-owned proposal and artifact workflow. It does
@@ -1437,6 +1459,23 @@ requires the same owner. Each extraction remains its own reviewed change.
   without changing the native project format or schema-1 recovery contract.
   Optional collection-folder, active-child, original-media and edited-reanalysis
   references preserve compatibility with existing queue records.
+  The optional explicit user-edit flag and save timestamp distinguish user
+  edits from automatic analysis and reanalysis. Unchanged children remain
+  internal checkpoints. `BatchCaptionQueueEditorSession` in the processing
+  adapter owns foreground save admission and individual publication; the
+  ContentViewModel properties are narrow save/open/catalog bridges. The
+  foreground baseline is established after media hydration while input is
+  locked; recognition preferences alone do not publish a new individual.
+  Document edit admission compares the existing saved timeline baseline.
+  The collection store retains a hash-checked user-edit receipt for an interrupted
+  parent publication and validates the child's analysis generation on recovery.
+  The coordinator preserves these edit fields when a late worker checkpoint
+  publishes and restores all group cards when opening a saved group.
+  `RecentProjectStore` owns group/individual kinds, stable collection/child
+  identities, the bounded recent window and a separate registered collection
+  catalog. Opening a registered individual child reattaches its owning group
+  before selecting the child; private working/checkpoint paths are not recents.
+  The Home/browser views own only type badges and group/individual sections.
   `BatchCaptionCollectionStore.swift` owns the external `collection.json`
   envelope and contained child checkpoint/edit/input paths. It publishes child
   native bundles before the parent manifest, validates input proofs and resolved

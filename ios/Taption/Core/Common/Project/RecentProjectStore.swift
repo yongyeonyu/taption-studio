@@ -5,6 +5,8 @@ nonisolated enum RecentProjectSourceKind: String, Codable, Equatable, Sendable {
     case mediaSession
     /// A Taption-authored `.fcpxml` project (native FCPXML default-save format).
     case fcpxmlProject
+    case collectionProject
+    case collectionChildProject
 }
 
 nonisolated struct RecentProjectEntry: Identifiable, Codable, Equatable, Sendable {
@@ -21,6 +23,20 @@ nonisolated struct RecentProjectEntry: Identifiable, Codable, Equatable, Sendabl
     let thumbnailFrame: Int?
     let photoLibraryVideoIdentifier: String?
     let memo: String?
+
+    var isGroupProject: Bool { sourceKind == .collectionProject }
+    var isFCPXMLProject: Bool { sourceKind == .fcpxmlProject || sourceKind == .collectionChildProject }
+    var isCollectionEntry: Bool { isGroupProject || sourceKind == .collectionChildProject }
+    var collectionIdentity: String? {
+        let parts = id.components(separatedBy: "|opened:")[0].split(separator: ":")
+        guard parts.count >= 2, parts[0] == "collection", UUID(uuidString: String(parts[1])) != nil else { return nil }
+        return "collection:\(parts[1])"
+    }
+    var collectionChildID: UUID? {
+        let parts = id.components(separatedBy: "|opened:")[0].split(separator: ":")
+        guard parts.count == 4, parts[2] == "child" else { return nil }
+        return UUID(uuidString: String(parts[3]))
+    }
 
     private enum CodingKeys: String, CodingKey {
         case id
@@ -169,6 +185,26 @@ struct RecentProjectStore {
         return normalized(entries.filter { $0.sourceKind != .aissProject })
     }
 
+    /// The project browser retains registered groups/edited children even when
+    /// they age out of the bounded recent-history window.
+    func collectionProjects() -> [RecentProjectEntry] {
+        guard let data = defaults.data(forKey: storageKey + ".collections"),
+              let entries = try? JSONDecoder().decode([RecentProjectEntry].self, from: data) else { return [] }
+        var seen = Set<String>()
+        return entries.filter(\.isCollectionEntry)
+            .sorted { $0.lastOpenedAt > $1.lastOpenedAt }
+            .filter { seen.insert(Self.entryIdentity(for: $0)).inserted }
+    }
+
+    func registerCollectionProjects(_ entries: [RecentProjectEntry]) {
+        var seen = Set<String>()
+        let catalog = (entries.filter(\.isCollectionEntry) + collectionProjects())
+            .filter { seen.insert(Self.entryIdentity(for: $0)).inserted }
+        if let data = try? JSONEncoder().encode(catalog) {
+            defaults.set(data, forKey: storageKey + ".collections")
+        }
+    }
+
     @discardableResult
     func mergeManagedProjects(_ projects: [LocalAISSProjectFile]) -> [RecentProjectEntry] {
         guard !projects.isEmpty else { return load() }
@@ -207,24 +243,31 @@ struct RecentProjectStore {
         autosaveContext: SubtitleAutosaveBackupContext? = nil,
         lastTemporarySaveAt: Date? = nil,
         sourceKind: RecentProjectSourceKind = .fcpxmlProject,
-        displayName: String? = nil
+        displayName: String? = nil,
+        projectIdentity: String? = nil,
+        bookmarkData: Data? = nil
     ) -> [RecentProjectEntry] {
         let path = normalizedPath(for: url)
         let current = load()
         guard !path.isEmpty else { return current }
-        let existing = current.first { $0.path == path && $0.sourceKind == sourceKind }
+        let existing = (current + collectionProjects()).first { $0.path == path }
+        let resolvedSourceKind = sourceKind == .fcpxmlProject && existing?.sourceKind == .collectionChildProject
+            ? .collectionChildProject : sourceKind
+        guard resolvedSourceKind == .collectionChildProject || !Self.isPrivateQueueProject(path: path) else {
+            return current
+        }
 
         let trimmedDisplayName = displayName?.trimmingCharacters(in: .whitespacesAndNewlines)
         let resolvedDisplayName = (trimmedDisplayName?.isEmpty == false)
             ? trimmedDisplayName!
             : url.deletingPathExtension().lastPathComponent
         let entry = RecentProjectEntry(
-            id: Self.historyID(identity: path, openedAt: now),
+            id: Self.historyID(identity: projectIdentity ?? existing?.id.components(separatedBy: "|opened:").first ?? path, openedAt: now),
             displayName: resolvedDisplayName,
             path: path,
-            bookmarkData: makeBookmarkData(for: url),
+            bookmarkData: bookmarkData ?? makeBookmarkData(for: url) ?? existing?.bookmarkData,
             lastOpenedAt: now,
-            sourceKind: sourceKind,
+            sourceKind: resolvedSourceKind,
             autosaveContext: autosaveContext ?? existing?.autosaveContext,
             lastTemporarySaveAt: lastTemporarySaveAt ?? existing?.lastTemporarySaveAt,
             subtitlePath: existing?.subtitlePath,
@@ -410,6 +453,15 @@ struct RecentProjectStore {
     private func save(_ entries: [RecentProjectEntry]) {
         guard let data = try? JSONEncoder().encode(normalized(entries)) else { return }
         defaults.set(data, forKey: storageKey)
+        let collections = entries.filter(\.isCollectionEntry)
+        guard !collections.isEmpty else { return }
+        var seen = Set<String>()
+        let catalog = (collections + collectionProjects())
+            .sorted { $0.lastOpenedAt > $1.lastOpenedAt }
+            .filter { seen.insert(Self.entryIdentity(for: $0)).inserted }
+        if let catalogData = try? JSONEncoder().encode(catalog) {
+            defaults.set(catalogData, forKey: storageKey + ".collections")
+        }
     }
 
     /// Newest first, ONE row per durable project identity, then capped.
@@ -432,6 +484,7 @@ struct RecentProjectStore {
     private func normalized(_ entries: [RecentProjectEntry]) -> [RecentProjectEntry] {
         var seenIdentities = Set<String>()
         return entries
+            .filter { $0.sourceKind == .collectionChildProject || !Self.isPrivateQueueProject(path: $0.path) }
             .sorted { lhs, rhs in
                 // Deterministic tiebreak: two rows recorded in the same
                 // microsecond must not order differently between runs.
@@ -451,12 +504,44 @@ struct RecentProjectStore {
     /// file itself. The source kind is part of the key because the two rows
     /// open through different routes.
     static func entryIdentity(for entry: RecentProjectEntry) -> String {
+        if entry.isCollectionEntry {
+            let identity = entry.id.components(separatedBy: "|opened:")[0]
+            let components = identity.split(separator: ":")
+            if (components.count == 2 || (components.count == 4 && components[2] == "child"
+                    && UUID(uuidString: String(components[3])) != nil)), components[0] == "collection",
+               UUID(uuidString: String(components[1])) != nil {
+                return identity
+            }
+        }
         switch entry.sourceKind {
         case .mediaSession:
             return "\(entry.sourceKind.rawValue)|\(mediaSessionIdentity(for: entry))"
-        case .aissProject, .fcpxmlProject:
+        case .aissProject, .collectionProject:
             return "\(entry.sourceKind.rawValue)|\(entry.path)"
+        case .fcpxmlProject:
+            return "fcpxmlProject|\(entry.path)"
+        case .collectionChildProject:
+            // One individual row per group child, including new analysis generations.
+            let parts = URL(fileURLWithPath: entry.path).pathComponents
+            if let child = parts.lastIndex(of: "children"), child + 1 < parts.count,
+               UUID(uuidString: parts[child + 1]) != nil {
+                return "collectionChildProject|\(NSString.path(withComponents: Array(parts.prefix(child + 2))))"
+            }
+            return "fcpxmlProject|\(entry.path)"
         }
+    }
+
+    private static func isPrivateQueueProject(path: String) -> Bool {
+        let parts = URL(fileURLWithPath: path).standardizedFileURL.pathComponents
+        for index in parts.indices {
+            if parts[index] == "BatchCaptionQueue", index + 2 < parts.count,
+               UUID(uuidString: parts[index + 1]) != nil,
+               ["items", "editing", "inputs"].contains(parts[index + 2]) { return true }
+            if parts[index] == "children", index + 2 < parts.count,
+               UUID(uuidString: parts[index + 1]) != nil,
+               ["revisions", "edits", "inputs"].contains(parts[index + 2]) { return true }
+        }
+        return false
     }
 
     private func makeBookmarkData(for url: URL) -> Data? {

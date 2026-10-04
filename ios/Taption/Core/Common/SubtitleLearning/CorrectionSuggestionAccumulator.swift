@@ -12,21 +12,36 @@ public nonisolated struct CorrectionSuggestionAccumulator: Codable, Equatable, S
     public private(set) var counts: [String: Int]
     /// Explicit user rejections survive future edits and app launches.
     public private(set) var dismissedKeys: Set<String>
+    /// Legacy counts remain readable, but only provenance-backed cue IDs can
+    /// meet the threshold for automatic registration.
+    private var observedCueIDs: [String: Set<String>]
+    private var contexts: [String: String]
+    private var hiddenCurrentKeys: Set<String>
+    private(set) var revision: Int
 
     public init() {
         counts = [:]
         dismissedKeys = []
+        observedCueIDs = [:]
+        contexts = [:]
+        hiddenCurrentKeys = []
+        revision = 0
     }
 
     private enum CodingKeys: String, CodingKey {
         case counts
         case dismissedKeys
+        case observedCueIDs, contexts, hiddenCurrentKeys, revision
     }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         counts = try container.decodeIfPresent([String: Int].self, forKey: .counts) ?? [:]
         dismissedKeys = try container.decodeIfPresent(Set<String>.self, forKey: .dismissedKeys) ?? []
+        observedCueIDs = try container.decodeIfPresent([String: Set<String>].self, forKey: .observedCueIDs) ?? [:]
+        contexts = try container.decodeIfPresent([String: String].self, forKey: .contexts) ?? [:]
+        hiddenCurrentKeys = try container.decodeIfPresent(Set<String>.self, forKey: .hiddenCurrentKeys) ?? []
+        revision = try container.decodeIfPresent(Int.self, forKey: .revision) ?? 0
         counts = counts.filter { $0.value > 0 && !dismissedKeys.contains($0.key) }
         trimObservationKeysIfNeeded()
     }
@@ -35,6 +50,10 @@ public nonisolated struct CorrectionSuggestionAccumulator: Codable, Equatable, S
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(counts, forKey: .counts)
         try container.encode(dismissedKeys, forKey: .dismissedKeys)
+        try container.encode(observedCueIDs, forKey: .observedCueIDs)
+        try container.encode(contexts, forKey: .contexts)
+        try container.encode(hiddenCurrentKeys, forKey: .hiddenCurrentKeys)
+        try container.encode(revision, forKey: .revision)
     }
 
     /// Records one text edit. Word-diffs `before` vs `after`; only clean 1:1
@@ -58,7 +77,7 @@ public nonisolated struct CorrectionSuggestionAccumulator: Codable, Equatable, S
         language: String? = nil
     ) -> [WordCorrectionRule] {
         let existing = Set(existingNote.rules.map(\.contentKey))
-        return counts
+        let legacy = counts
             .filter { $0.value >= minOccurrences }
             .compactMap { entry -> (rule: WordCorrectionRule, count: Int)? in
                 let parts = entry.key.split(separator: "\u{1}", maxSplits: 1, omittingEmptySubsequences: false)
@@ -75,6 +94,56 @@ public nonisolated struct CorrectionSuggestionAccumulator: Codable, Equatable, S
             }
             .sorted { $0.count > $1.count || ($0.count == $1.count && $0.rule.from < $1.rule.from) }
             .map(\.rule)
+            .filter { !hiddenCurrentKeys.contains(Self.key(from: $0.from, to: $0.to)) }
+        let proven = candidates(minOccurrences: minOccurrences, existingNote: existingNote, language: language).map(\.rule)
+        var seen = Set<String>()
+        return (proven + legacy).filter { seen.insert($0.contentKey).inserted }
+    }
+
+    mutating func record(_ observation: WordCorrectionLearningObservation) {
+        for pair in WordCorrectionLearningPolicy.substitutions(before: observation.before, after: observation.after) {
+            let key = Self.scopedKey(from: pair.from, to: pair.to, language: observation.language)
+            if observedCueIDs[key, default: []].count < 64 {
+                observedCueIDs[key, default: []].insert(observation.cueIdentity)
+            }
+            contexts[key] = String(observation.before.prefix(300))
+            hiddenCurrentKeys.remove(key)
+            hiddenCurrentKeys.remove(Self.key(from: pair.from, to: pair.to))
+            revision = revision == Int.max ? 0 : revision + 1
+        }
+        while observedCueIDs.count > Self.maximumObservationKeys {
+            guard let key = observedCueIDs.keys.sorted().first else { break }
+            observedCueIDs[key] = nil
+            contexts[key] = nil
+            hiddenCurrentKeys.remove(key)
+        }
+    }
+
+    func candidates(minOccurrences: Int = 3, existingNote: WordCorrectionNote,
+                    language: String?) -> [WordCorrectionLearningCandidate] {
+        let scope = WordCorrectionLearningPolicy.languageKey(language)
+        return observedCueIDs.keys.sorted().compactMap { key in
+            guard !hiddenCurrentKeys.contains(key),
+                  (observedCueIDs[key]?.count ?? 0) >= minOccurrences else { return nil }
+            let parts = key.components(separatedBy: "\u{1}")
+            guard parts.count == 3, scope == nil || parts[0] == scope else { return nil }
+            let rule = WordCorrectionRule(from: parts[1], to: parts[2], match: .word,
+                                          scopeLanguage: parts[0].isEmpty ? nil : parts[0])
+            guard WordCorrectionLearningPolicy.canAdd(rule, to: existingNote) else { return nil }
+            return WordCorrectionLearningCandidate(rule: rule, context: contexts[key] ?? "", revision: revision)
+        }
+    }
+
+    mutating func dismissCurrent(_ rules: [WordCorrectionRule]) {
+        for rule in rules {
+            hiddenCurrentKeys.insert(Self.scopedKey(from: rule.from, to: rule.to, language: rule.scopeLanguage))
+            hiddenCurrentKeys.insert(Self.key(from: rule.from, to: rule.to))
+        }
+        revision = revision == Int.max ? 0 : revision + 1
+    }
+
+    private static func scopedKey(from: String, to: String, language: String?) -> String {
+        "\(WordCorrectionLearningPolicy.languageKey(language) ?? "")\u{1}\(from)\u{1}\(to)"
     }
 
     /// Drops a substitution the user rejected, so it is not suggested again.

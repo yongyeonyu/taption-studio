@@ -115,6 +115,9 @@ extension ContentViewModel {
             foldsIntoCompositionEntry: true
         )
         subtitleEditHistory.setCompositionEntrySegmentID(isComposing ? segmentID : nil)
+        if !suppressCorrectionSuggestionRecording, let edited = subtitle(for: segmentID) {
+            wordCorrectionLearning.stage(edited)
+        }
         markWhisperProgressiveInteractiveEditActive()
         statusMessage = AppUIStrings.subtitleTextEditedMessage
         logAutomation(

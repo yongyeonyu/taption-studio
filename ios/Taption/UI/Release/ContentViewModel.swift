@@ -266,11 +266,6 @@ final class ContentViewModel: ObservableObject {
             let presentationPublishFinishedAt = profilesCommit
                 ? ProcessInfo.processInfo.systemUptime
                 : 0
-            recordCorrectionSuggestionsFromLocalEdit(
-                before: oldValue,
-                after: subtitles,
-                editScript: timelineEditScript
-            )
             scheduleSubtitleLintRefresh(
                 before: oldValue,
                 after: subtitles,
@@ -540,7 +535,10 @@ final class ContentViewModel: ObservableObject {
     @Published var lumaPreparedPrimaryURL: URL?
     @Published var lumaPreparedExportURLs: [URL] = []
     @Published var lumaTrackPrompt: LumaProjectTrackPromptState?
-    @Published var isSubtitleVideoExportInProgress = false
+    @Published var isSubtitleVideoExportInProgress = false {
+        didSet { WordCorrectionAppleReviewRuntime.notePriorityWork(isSubtitleVideoExportInProgress,
+            owner: wordCorrectionPriorityOwnerID, kind: "export") }
+    }
     @Published var subtitleVideoExportOperation: SubtitleVideoExportProgressOperation?
     @Published var subtitleVideoExportProgress = 0.0
     @Published var featureAccessSnapshot: FeatureAccessSnapshot
@@ -735,6 +733,7 @@ final class ContentViewModel: ObservableObject {
     var subtitleLintRefreshTask: Task<Void, Never>? = nil
     var hasRunSubtitleLearningDeviceProbe = false
     var suppressCorrectionSuggestionRecording = false
+    lazy var wordCorrectionLearning = WordCorrectionLearningCoordinator(model: self)
     var activeAV1TranscodeService: AV1HEVCTranscodingService? = nil
     var activeWebMTranscodeService: WebMHEVCTranscodingService? = nil
     var previewProxyGenerationTask: Task<Void, Never>? = nil
@@ -1127,6 +1126,10 @@ final class ContentViewModel: ObservableObject {
     var batchCaptionQueueSpeakerEngine: SpeakerDiarizationEngineID?
     var batchCaptionQueueTrackpadRate: Double?
     var batchCaptionQueueOwnsDurability = false
+    var batchCaptionQueueEditorSession: BatchCaptionQueueEditorSession?
+    var openGroupProjectHandler: ((URL, UUID?) async -> Void)?
+    var shouldSkipUneditedQueueProjectSave: () -> Bool = { false }
+    @Published var collectionProjectBrowserEntries: [RecentProjectEntry] = []
     var cutBoundaryDetectionTask: Task<Void, Never>?
     var cutAnalysisCancellationToken: CutAnalysisCancellationToken?
     var cutBoundaryDetectionRequestID: UUID?
@@ -1306,7 +1309,11 @@ final class ContentViewModel: ObservableObject {
     )?
     var whisperProgressiveProofTask: Task<Void, Never>?
     var whisperDeviceProofTask: Task<Void, Never>?
-    var whisperUserRecognitionTask: Task<Void, Never>?
+    let wordCorrectionPriorityOwnerID = UUID()
+    var whisperUserRecognitionTask: Task<Void, Never>? {
+        didSet { WordCorrectionAppleReviewRuntime.notePriorityWork(whisperUserRecognitionTask != nil,
+            owner: wordCorrectionPriorityOwnerID, kind: "recognition") }
+    }
     var whisperRecognitionRequestID: UUID?
     var autoCaptionContinuedAnalysisLease: ContinuedAnalysisTaskLease?
     var whisperModelDownloadTask: Task<Void, Never>?
@@ -1491,6 +1498,7 @@ final class ContentViewModel: ObservableObject {
         self.recentProjects = forcedRecentProjects.isEmpty
             ? resolvedRecentProjectStore.load()
             : forcedRecentProjects
+        self.collectionProjectBrowserEntries = resolvedRecentProjectStore.collectionProjects()
         self.waveformLoader = waveformLoader
         self.waveformAssetLoader = waveformAssetLoader
         self.waveformAssetCachedPreviewLoader = waveformAssetCachedPreviewLoader
@@ -1599,6 +1607,7 @@ final class ContentViewModel: ObservableObject {
     }
 
     deinit {
+        WordCorrectionAppleReviewRuntime.clearPriorityWork(owner: wordCorrectionPriorityOwnerID)
         mediaOpenPreparationTask?.cancel()
         waveformLoadTask?.cancel()
         waveformCachedPreviewTask?.cancel()
@@ -2494,6 +2503,22 @@ final class ContentViewModel: ObservableObject {
             || hasUnsavedProjectUserSettingsChanges
     }
 
+    /// Recognition preferences alone do not turn a group preview into a new
+    /// individual. Existing individuals still save their complete settings.
+    var hasUnsavedQueueIndividualContentChanges: Bool {
+        !unsavedSubtitleChanges.isEmpty
+            || hasUnsavedSubtitleStyleChanges
+            || hasUnsavedSubtitleTranslationChanges
+            || nleTimelineClips != savedNLETimelineClips
+            || timelineFillerState != savedTimelineFillerState
+            || nleClipTransitions != savedNLEClipTransitions
+            || nleClipTransitionDetails != savedNLEClipTransitionDetails
+            || FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS) != savedNLETimelinePrimaryFPS
+            || hasUnsavedCutBoundaryChanges
+            || hasUnsavedMarkerChanges
+            || hasUnsavedVideoCanvasDisplaySettingsChanges
+    }
+
     var subtitleVideoExportLoadedVideoWidth: Int? {
         let width = Int(videoState.resolution.width.rounded())
         return width > 0 ? width : nil
@@ -2582,7 +2607,7 @@ final class ContentViewModel: ObservableObject {
 
     var projectBrowserEntries: [RecentProjectEntry] {
         var seenNames = Set<String>()
-        return localProjectStore.projectFiles().compactMap { project -> RecentProjectEntry? in
+        let individualProjects = localProjectStore.projectFiles().compactMap { project -> RecentProjectEntry? in
             let standardizedURL = project.url.standardizedFileURL
             let filenameKey = standardizedURL.lastPathComponent.lowercased()
             guard seenNames.insert(filenameKey).inserted else { return nil }
@@ -2614,6 +2639,8 @@ final class ContentViewModel: ObservableObject {
                 memo: localProjectStore.projectBrowserMemo(for: standardizedURL)
             )
         }
+        let managedPaths = Set(individualProjects.map(\.path))
+        return collectionProjectBrowserEntries.filter { !managedPaths.contains($0.path) } + individualProjects
     }
 
     func presentFilePicker() {
@@ -2645,6 +2672,17 @@ final class ContentViewModel: ObservableObject {
 
     func refreshManagedProjectEntries() {
         recentProjects = recentProjectStore.load()
+        collectionProjectBrowserEntries = recentProjectStore.collectionProjects()
+    }
+
+    func registerCollectionProjects(_ entries: [RecentProjectEntry]) {
+        recentProjectStore.registerCollectionProjects(entries)
+        if let group = entries.first(where: \.isGroupProject) {
+            recentProjects = recentProjectStore.recordProject(url: URL(fileURLWithPath: group.path),
+                sourceKind: .collectionProject, displayName: group.displayName,
+                projectIdentity: group.id, bookmarkData: group.bookmarkData)
+        }
+        collectionProjectBrowserEntries = recentProjectStore.collectionProjects()
     }
 
     func deleteProjectBrowserEntry(_ entry: RecentProjectEntry) {

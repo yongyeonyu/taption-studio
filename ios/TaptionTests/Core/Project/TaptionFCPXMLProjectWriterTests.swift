@@ -1102,13 +1102,14 @@ struct TaptionFCPXMLProjectSaveJournalTests {
 
         // The journal is bookkeeping, not an asset. It has to live inside the
         // assets directory so it travels with the project, and it must never
-        // become a manifest entry or a tenth generation target.
+        // become a manifest entry or an extra generation target.
         let assetsURL = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: projectURL)
         let journalURL = TaptionFCPXMLProjectSaveJournal.directoryURL(for: projectURL)
         #expect(journalURL.path.hasPrefix(assetsURL.path + "/"))
 
         let targets = TaptionFCPXMLProjectWriter.saveGenerationTargets(for: projectURL)
-        #expect(targets.count == 9)
+        #expect(targets.count == 10)
+        #expect(targets.contains { $0.role == "recognition_original_subtitles" })
         #expect(!targets.contains { $0.relativePath.contains(".save-journal") })
 
         let manifest = try JSONDecoder().decode(

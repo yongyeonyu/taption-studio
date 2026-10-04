@@ -9,7 +9,33 @@ extension ContentViewModel {
     /// does not touch the `.aissproj` store, so the existing save format keeps
     /// working until this path is promoted to the default after device proof.
     @discardableResult
-    func saveProjectAsFCPXML(to fcpxmlURL: URL, reason: String, silent: Bool = false) async -> Bool {
+    func saveProjectAsFCPXML(to requestedURL: URL, reason: String, silent: Bool = false) async -> Bool {
+        if shouldSkipUneditedQueueProjectSave() { return true }
+        let groupSession = batchCaptionQueueEditorSession.flatMap { $0.owns(loadedAISSProjectURL) ? $0 : nil }
+        if let groupSession, groupSession.savedURL == nil, !hasUnsavedQueueIndividualContentChanges { return true }
+        if let groupSession, !hasUnsavedPersistenceMetadataChanges {
+            do {
+                if groupSession.pendingPublication, let saved = groupSession.savedURL {
+                    try await groupSession.finishPublication(at: saved)
+                }
+                return true
+            } catch {
+                statusMessage = AppUIStrings.localProjectSaveFailed(error.localizedDescription)
+                return false
+            }
+        }
+        let fcpxmlURL = groupSession?.individualURL ?? requestedURL
+        var groupAccess: URL?
+        if let groupSession {
+            do {
+                let folder = try groupSession.collection.resolve()
+                if folder.startAccessingSecurityScopedResource() { groupAccess = folder }
+            } catch {
+                statusMessage = AppUIStrings.localProjectSaveFailed(error.localizedDescription)
+                return false
+            }
+        }
+        defer { groupAccess?.stopAccessingSecurityScopedResource() }
         guard !blocksPersistenceForNLEClipReorder(silent: silent) else {
             return false
         }
@@ -27,6 +53,7 @@ extension ContentViewModel {
         guard !blocksPersistenceForNLEClipReorder(silent: silent) else {
             return false
         }
+        if let groupSession, !groupSession.owns(loadedAISSProjectURL) { return false }
         let correctedSubtitles = correctedSubtitlesForCurrentFPS()
         let createdVideoOnlyBlankSubtitle = correctedSubtitles.isEmpty
         let subtitles = Self.projectSubtitlesForFCPXMLSave(
@@ -142,6 +169,7 @@ extension ContentViewModel {
                 waveformVADNoiseSuppressionEnabled: editorInterfaceSettings.waveformVADNoiseSuppressionEnabled,
                 speechAnalysisProvenances: transcriptSnapshot.provenances,
                 speechTimelineAnalysis: transcriptSnapshot.analysis,
+                wordCorrectionRecognitionBaseline: wordCorrectionLearning.baseline,
                 referenceTracks: projectReferenceTracks.map {
                     TaptionFCPXMLProjectAssetState.ReferenceTrackState(
                         key: $0.track.key,
@@ -237,8 +265,9 @@ extension ContentViewModel {
             recentProjects = recentProjectStore.recordProject(
                 url: result.projectURL,
                 autosaveContext: SubtitleAutosaveBackupStore.projectContext(for: result.projectURL),
-                sourceKind: .fcpxmlProject,
-                displayName: result.projectURL.deletingPathExtension().lastPathComponent
+                sourceKind: groupSession == nil ? .fcpxmlProject : .collectionChildProject,
+                displayName: groupSession?.displayName ?? result.projectURL.deletingPathExtension().lastPathComponent,
+                projectIdentity: groupSession?.projectIdentity
             )
             // Owner (build 670): commit the edit-point poster JPEG beside the
             // sidecar so the Home thumbnail shows this exact frame even on a
@@ -272,6 +301,7 @@ extension ContentViewModel {
             )
             // Publish the saved snapshot and its baseline before suspending.
             // Edits made while the optional cache writes must remain dirty.
+            if let groupSession { try await groupSession.finishPublication(at: result.projectURL) }
             await persistProjectNLEClipEditCache(
                 projectURL: result.projectURL,
                 canonicalSRTURL: result.srtSidecarURL,
@@ -337,6 +367,9 @@ extension ContentViewModel {
     /// directory. Generated assets stay inside that folder while source media
     /// remains externally referenced.
     func fcpxmlProjectSaveURL() -> URL {
+        if let groupSession = batchCaptionQueueEditorSession, groupSession.owns(loadedAISSProjectURL) {
+            return groupSession.individualURL
+        }
         if localProjectStore.isManagedProjectURL(loadedAISSProjectURL),
            let existing = loadedAISSProjectURL,
            existing.pathExtension.lowercased() == "fcpxml" {

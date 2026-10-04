@@ -26,6 +26,8 @@ enum BatchCaptionQueueWorkerConfiguration {
             phase: .idle, progressFraction: 0, detailText: ""
         )
         let project = settings.project
+        model.wordCorrectionLearning.frozenNote = settings.wordCorrectionNote ?? WordCorrectionNote()
+        model.wordCorrectionLearning.frozenAutoApply = settings.autoApplyWordCorrections ?? false
         model.editorInterfaceSettings = project.editorInterfaceSettings
         model.subtitleStyleSettings = project.subtitleStyle
         model.videoCanvasDisplaySettings = project.videoCanvasDisplaySettings

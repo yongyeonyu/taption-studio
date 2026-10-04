@@ -68,11 +68,11 @@ nonisolated enum BatchCaptionCollectionStore {
             let editing = try contained(editingRelative, in: folder)
             let previousEditing = internalEditingDirectory(jobID: job.id, item: item, queueRoot: queueRoot)
                 .appendingPathComponent("project.fcpxml")
-            if !fm.fileExists(atPath: editing.path), fm.fileExists(atPath: previousEditing.path) {
+            if item.hasIndividualProject, !fm.fileExists(atPath: editing.path), fm.fileExists(atPath: previousEditing.path) {
                 let editedProofs = try BatchCaptionQueueProjectProofs.capture(at: previousEditing, fileManager: fm)
                 try copyNativeProject(from: previousEditing, to: editing.deletingLastPathComponent(), proofs: editedProofs)
             }
-            let projectPath = fm.fileExists(atPath: editing.path) ? editingRelative
+            let projectPath = item.hasIndividualProject && fm.fileExists(atPath: editing.path) ? editingRelative
                 : (item.hasProjectSnapshot ? relative + "/project.fcpxml" : nil)
             children.append(TaptionCollectionChild(id: item.id, title: item.displayName,
                 projectRelativePath: projectPath, editGeneration: item.editGeneration ?? 0,
@@ -123,6 +123,18 @@ nonisolated enum BatchCaptionCollectionStore {
                 to: internalDirectory(job: job, item: item, queueRoot: queueRoot), item: item)
         }
         job.collectionFolder = .init(url: folder)
+        for index in job.items.indices {
+            var item = job.items[index]
+            try recoverUserEdit(in: &item, job: job, folder: folder)
+            job.items[index] = item
+        }
+        if job.archivedItems != nil {
+            for index in job.archivedItems!.indices {
+                var item = job.archivedItems![index]
+                try recoverUserEdit(in: &item, job: job, folder: folder)
+                job.archivedItems![index] = item
+            }
+        }
         job.collectionActiveItemID = document.manifest.activeChildID
         if job.phase == .running { job.phase = .paused }
         job.resumeOnForeground = false
@@ -139,9 +151,63 @@ nonisolated enum BatchCaptionCollectionStore {
         let accessed = folder.startAccessingSecurityScopedResource()
         defer { if accessed { folder.stopAccessingSecurityScopedResource() } }
         let target = try contained(editingProjectPath(item), in: folder)
-        if FileManager.default.fileExists(atPath: target.path) { return target }
+        if FileManager.default.fileExists(atPath: target.path) {
+            // An old record has no explicit edit flag. Preserve its existing
+            // working document without registering it as a new individual.
+            return item.hasIndividualProject || item.hasUserEdits == nil ? target : nil
+        }
+        guard item.hasIndividualProject else { return nil }
         try copyNativeProject(from: checkpoint, to: target.deletingLastPathComponent(), proofs: item.projectProofs)
         return target
+    }
+
+    /// No directory or native project is created merely to open a queue card.
+    static func individualProjectURL(job: BatchCaptionQueueJob, item: BatchCaptionQueueItem) throws -> URL? {
+        guard let reference = job.collectionFolder else { return nil }
+        return try contained(editingProjectPath(item), in: reference.resolve())
+    }
+
+    private struct UserEditReceipt: Codable {
+        let jobID: UUID
+        let itemID: UUID
+        let analysisGeneration: Int
+        let savedAt: Date
+        let projectProof: BatchCaptionQueueFileProof
+    }
+
+    /// A completed native write is recoverable even if the process stops before
+    /// publishing the parent's edited flag. The immutable analysis stays intact.
+    static func recordUserEdit(job: BatchCaptionQueueJob, item: BatchCaptionQueueItem, project: URL) throws -> Date {
+        guard let reference = job.collectionFolder else { throw BatchCaptionQueueError.invalidSnapshot }
+        let folder = try reference.resolve()
+        let accessed = folder.startAccessingSecurityScopedResource()
+        defer { if accessed { folder.stopAccessingSecurityScopedResource() } }
+        let target = try contained(editingProjectPath(item), in: folder)
+        guard target.standardizedFileURL == project.resolvingSymlinksInPath().standardizedFileURL else {
+            throw BatchCaptionQueueError.invalidSnapshot
+        }
+        let receipt = UserEditReceipt(jobID: job.id, itemID: item.id,
+            analysisGeneration: item.analysisGeneration ?? 0, savedAt: Date(),
+            projectProof: try BatchCaptionQueueStore.proof(at: target))
+        let marker = try contained(editingProjectPath(item).replacingOccurrences(of: "/project.fcpxml", with: "/user-edit.json"), in: folder)
+        try JSONEncoder().encode(receipt).write(to: marker, options: .atomic)
+        return receipt.savedAt
+    }
+
+    private static func recoverUserEdit(in item: inout BatchCaptionQueueItem, job: BatchCaptionQueueJob, folder: URL) throws {
+        let project = try contained(editingProjectPath(item), in: folder)
+        let marker = try contained(editingProjectPath(item).replacingOccurrences(of: "/project.fcpxml", with: "/user-edit.json"), in: folder)
+        guard FileManager.default.fileExists(atPath: marker.path) else { return }
+        guard let size = try marker.resourceValues(forKeys: [.fileSizeKey]).fileSize, size < 16_384 else { return }
+        let data = try Data(contentsOf: marker)
+        guard data.count < 16_384,
+              let receipt = try? JSONDecoder().decode(UserEditReceipt.self, from: data),
+              receipt.jobID == job.id, receipt.itemID == item.id,
+              receipt.analysisGeneration == (item.analysisGeneration ?? 0),
+              (try? BatchCaptionQueueStore.proof(at: project)) == receipt.projectProof else { return }
+        item.hasUserEdits = true
+        item.lastUserEditAt = receipt.savedAt
+        item.editGeneration = max(1, item.editGeneration ?? 0)
     }
 
     static func contained(_ relative: String, in folder: URL) throws -> URL {

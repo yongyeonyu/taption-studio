@@ -1127,10 +1127,10 @@ extension ContentViewModel {
                 )
                 try checkWhisperRecognitionRequest(requestID)
             }
-            if SubtitleLearningPreferences.autoApplyWordCorrectionsAfterRecognition {
-                let correctionLanguage = SubtitleLearningRuntime.languageKey(
-                    for: editorInterfaceSettings.voiceInputLocaleIdentifier
-                )
+            let correctionLanguage = WordCorrectionLearningPolicy.languageKey(effectiveLearnedPolicy.effectiveLanguageTag)
+            await captureWordCorrectionRecognitionBaseline(generationID: requestID, language: correctionLanguage)
+            try checkWhisperRecognitionRequest(requestID)
+            if autoApplyWordCorrectionsAfterRecognition {
                 _ = await applyWordCorrectionsAsync(language: correctionLanguage)
                 try checkWhisperRecognitionRequest(requestID)
             }
