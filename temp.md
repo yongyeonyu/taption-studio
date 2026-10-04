@@ -5,30 +5,26 @@
 - 확정 범위: iPad·Mac으로 교정노트, 큐/그룹/편집, 필터/출력/성능을 순차 검증한다. 도움말·iPhone·용량 부족으로 없는 촬영 원본 MP4 21개는 보류한다. 시뮬레이터는 재설치하지 않는다.
 - 전달: 기존 변경과 3개 로컬 커밋을 보존하고 소스 동결 후 새 후보, main 커밋·푸시, TestFlight VALID/Internal readback, iPad 개발/배포 설치를 각각 입증한다. 실제 손·청취는 자동 검사 후 대표님과 확인한다.
 - 완료 기준: 실행한 정확한 selector/수와 현재 소스 증거를 test.md 및 ios/Reports/ALL004E311/에 기록한다. 항목의 모든 기준이 입증된 경우만 삭제하며 자료 부족·보류·손/청취 미판정은 OPEN이다.
-- 전달 상태: 현재 iPad 개발 설치본은00.02.72(276), 앱 소스 `d1719147402b6171cd39c01e467c79c1373b924d`이며 정상 main 푸시·서명·설치·전체 SHA·교정 제목 화면을 확인했다. 큐·추천 자료는 복원/재실행 후에도 바이트가 같다. 근거 `ios/Reports/COR004L313/physical-observation.json`. TestFlight 최신 입증본은00.02.71(275)/`ee5ce22d7c4f675a5a75a3d0dd0e58342b7a415b`이며 VALID/Internal/테스터·실제 설치 근거는 `ios/Reports/QUE004W312/candidate-275/delivery-verdict.json`이다. 276 archive/upload/ASC/TestFlight는 미실행이며 뒤따르는 증거 문서 커밋을 앱 소스로 쓰지 않는다.
+- 전달 상태: 이전 입증본00.02.72(276), 앱 소스 `d1719147402b6171cd39c01e467c79c1373b924d`이며 정상 main 푸시·서명·설치·전체 SHA·교정 제목 화면을 확인했다. 큐·추천 자료는 복원/재실행 후에도 바이트가 같다. 근거 `ios/Reports/COR004L313/physical-observation.json`. TestFlight 최신 입증본은00.02.71(275)/`ee5ce22d7c4f675a5a75a3d0dd0e58342b7a415b`이며 VALID/Internal/테스터·실제 설치 근거는 `ios/Reports/QUE004W312/candidate-275/delivery-verdict.json`이다. 276 archive/upload/ASC/TestFlight는 미실행이며 뒤따르는 증거 문서 커밋을 앱 소스로 쓰지 않는다.
 - 검증 재개 완료: ASC 로그인과 iPad UI Automation/잠금 해제는 해결됐다. 275 배치7·버전1의 집중 검사 8/8, 개발 UI 호스트 1/1, TestFlight UI 호스트 1/1 PASS이며 서로 별도 실행이다. 274 교정 화면과 변경 없는 273의 교정 검사 26개는 기존 증거를 재사용한다. 큐 stopped/대기 23/보관 20과 추천 관찰 738건·기존 무시 10건은 설치 후에도 바이트가 같다. QUE004W312의 세로 폭·세 카드·접힘·회전 복귀는 완료해 목록에서 제거했으며 다른 UI/편집 게이트를 함께 닫지 않는다.
 - 남은 범위: 아래 각 ID의 실제 편집·저장/재열기·출력·손/청취·성능/자원 게이트부터 이어간다. 이미 완료된 인증·동일 소스 검사·배포를 다시 요청하거나 반복하지 않는다.
 
-## QUE004R316 · 재개 원본 지문의 var/private-var 별칭 안정성
+## COR004D317 · 추천 추가 draft 취소 시 추천 숨김의 조기 영속화
 
-- 원인:277 실제 재개에서 인식 전에 sourceChanged로 중단됐다. 복사본 크기32392801·수정 시각1781846660.0은 저장 당시와 동일하다. 지문은 저장 URL을 매번 resolvingSymlinksInPath로 읽어 file:/var와 file:/private/var 별칭 차이가 비교에 들어갈 수 있다. 실제 raw current/previous 지문 진단을 추가해 경로/메타데이터 원인을 구분한다.
-- 해결/경로: `BatchCaptionQueueJob.swift`가 file:/private/var/ 접두어만 안정적으로 정규화하는 지문 비교 정책을 소유한다. `UI/Release/Features/BatchCaptionQueue/BatchCaptionQueueProcessingAdapter.swift`의 분석/컷 출력 원본 비교에 적용하고 기대/실제 지문·비교 결과를 기록한다. `BatchCaptionQueueSourceResolverTests.swift`로 해당 별칭 허용과 파일명·경로·크기·시각 변경 및 Photos/유사 접두어 거부를 확인한다.
-- 집중: source-r1 실제 iPad7/7 통과·실패0/스킵0, exact selector·source hash·zero gate 일치. 다음00.02.74(278) 후보로 설치하며277 결과와 분리한다.
-- 기준: 실제 같은 원본의 재개/실패 재시도에서 raw 지문을 대조하고 처리·저장 완료를 확인한다. 메타데이터 변경 검사를 완화하지 않는다. 이전 실패/원문/완료 결과를 보존하고 다음 소스 동결 후보로만 설치한다.
+- 원인:278의 실제 최초 원문 편집 후 추천 추가·부모 취소에서 규칙 파일은 없지만 hiddenCurrentKeys 두 개가 남았다. acceptSuggestion이 저장을 보류하는 모델에서도 즉시 dismissCurrent를 영속화한다.
+- 해결/허용: `ios/Taption/UI/Release/SubtitleLearning/WordCorrectionNoteEditorViewModel.swift`가 수락 draft를 소유하고 부모 저장 성공 뒤에만 현재 추천 숨김을 확정한다. `ios/TaptionTests/UI/AISettingsContractTests.swift`에서 수락 후 취소·저장·draft 삭제·저장 실패를 확인한다. temp/test/활성 릴리스 노트·FEATURE_BOUNDARIES의 해당 계약과 새 후보 지정 시 버전 파일만 갱신한다.
+- 집중: r1 14중8통과/6실패(준비 오류4·Mac 파일 경로 전제2), 준비 오류를 고친 r2의4개 selector 4/4통과·소스/zero gate 일치. 나머지8개의 런타임 통과는 재사용한다. 다음 소스 동결279 후보의 실제 Cancel/readback은 OPEN이다.
+- 기준: 취소/실패 전후 추천 증거 파일이 그대로이며 추천이 다시 표시된다. 성공한 저장만 숨기고 삭제한 수락 draft는 숨기지 않는다. 기존 큐/교정/원문과 완료 결과를 보존한다. 실제 UI 취소와 집중 검사·새 후보 설치/전체 SHA를 각각 입증한다.
+- 근거: `ios/Reports/COR004V314/learning-278-after-edit/`·취소 확인 화면과 `original-restoration-278-verdict.json`. 실사용 음질/AI 판정/성능은 별도 OPEN이다.
 
-## QUE004S315 · 모음 체크포인트 부속 파일 세대의 경로 충돌
 
-- 원인: COR004V314의 실제276/0075 복사본에서 VAD·자동자막 뒤 컷 분석 저장이 실패했다. FCPXML은 동일하지만 timeline/cache/waveform 부속 파일은 새 저장 세대라 해시가 다르고, 모음 경로가 FCPXML/SRT/MOV 해시만 사용하여 기존 불변 체크포인트와 충돌했다. 화면 실패 후 queue.json은 직전 analyzing 상태로 남았다.
-- 해결: `BatchCaptionCollectionStore.swift`에서 전체 projectProofs와 SRT/MOV proof를 안정적으로 해시해 새 불변 경로를 지정한다. 기존 경로의 검증된 체크포인트는 읽기 호환을 유지한다. 기존 부모·자식·원문·원본·완료 결과는 덮어쓰지 않는다.
-- 허용 경로: 위 소유자, `BatchCaptionQueueProjectProofs.swift`의 필수 파일 오류 경로 보존, `ios/TaptionTests/Core/BatchCaptionCollectionStoreTests.swift`, temp/test/활성 릴리스 노트 및 현재 기능 경계 문서의 해당 계약. 새 개발 후보를 지정할 때에만 릴리스 스킬의 버전 파일을 추가한다.
-- 기준: FCPXML 동일/부속 파일 변경의 분별 회귀, 기존 모음 읽기·이동·복구, 변조 거부와 이전 부모/체크포인트 보존. 새 소스 동결 후보로 실제 같은 입력·메인 설정의 완료 및 COR004V314 교정 roundtrip을 재개한다.
-- 집중 검사: r1 38/39·r2 15/16 뒤, 누락 파일 경로와 기존 symlink invalidSnapshot 형식을 함께 보존한 최종 r3 16/16 통과·실패0/스킵0이다. 전체 selector·동결 소스·zero gate가 일치한다. 유효한 이전 경로는 유지해 MOV 중복 복사를 방지한다. 새00.02.73(277) 후보 설치/동일 실제 입력 재실행은 OPEN이며 릴리스 스킬의4개 버전 소유자를 함께 갱신했다.
-- 근거: `ios/Reports/COR004V314/`의 실제 실패 화면·앱 이벤트·queue JSON·내부/외부 체크포인트. UI host2개 각1/1 통과는 제품 큐 실패를 통과시키지 않는다.
 
 ## COR004V314 · 교정 원문·편집·저장/재열기 실기기 검증
 
+- 입증278: 실제0075 복사본 인식·저장 완료, 원문6개/해시 보존, 단어 수정·분리된 텍스트 Undo/Redo·추천, 네이티브 저장/앱 재실행·카드 재열기 및 원문 관찰1건 유지. QA 결과만 처리했고 원래 큐/교정/marker는 바이트 복원했다. `ios/Reports/COR004V314/runtime-278-verdict.json`. 수락 후 부모 취소의 숨김 오류는 COR004D317로 수정 중이다. 현재 규칙 적용/단일 Undo, 다중 큐 전환·실제 AI 분류/손/청취·성능은 OPEN이다.
+
 - 원인: 기존0085 분석 프로젝트에는 최초 인식 원문 자산이 없어 현재 편집본으로 실제 학습을 판정할 수 없다. COR004F310의 원문 roundtrip과 확정 편집·추천/적용/Undo는 미입증이다.
-- 해결: 설치된276을 재사용하고 짧은 실제 LRF의 검증용 복사본에서 새 인식을 실행한다. 인식 원문·자막 ID/프레임/해시를 저장·재열기 전후 대조하고, 단어 편집의 확정/추천·현재 적용/Undo를 화면과 실제 기록으로 확인한다. 사용자 원본/큐 완료 결과·교정 데이터를 보존한다.
+- 해결: 최초 인식이 없는 기존0085를 보존하고, 새 후보의 검증용 복사본으로 짧은 실제 LRF의 검증용 복사본에서 새 인식을 실행한다. 인식 원문·자막 ID/프레임/해시를 저장·재열기 전후 대조하고, 단어 편집의 확정/추천·현재 적용/Undo를 화면과 실제 기록으로 확인한다. 사용자 원본/큐 완료 결과·교정 데이터를 보존한다.
 - 허용 범위: 검증 산출물은 `ios/Reports/COR004V314/`, 추적 파일은 temp/test/활성 릴리스 노트다. 제품 오류가 재현되면 소유자 경로·원인을 보고한 뒤 해당 경로만 최소 수정한다.
 - 기준: 현재 버전/전체SHA, 실제 인식 완료/원문 자산, 편집·확정/추천·단일 Undo, 저장/재열기에서 원문 보존과 수정 자막 유지, 중복 학습 차단과 검증 전후 원본/기존 결과 보존. 합성 교정·수동 추가로 Apple 분류 품질이나 손/청취를 통과시키지 않는다.
 

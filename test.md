@@ -440,3 +440,19 @@
 - 컴파일: generic Simulator build exit0/BUILD SUCCEEDED. ios/Reports/QUE003S301/build-verdict.json의 app SwiftDriver545행에서 Swift5·disable-sandbox·Lifetimes·bare-slash-regex·index store 비활성화를 확인했다. 기능 소스5개 해시 일치와 자체 build lock 해제를 확인했다.
 - 정적 문서/버전/diff 검사 PASS(61문서·18링크·9스킬·3wrapper,00.02.63/267·48의존성·4체크포인트). 범위 외 변경 경로0, stage/commit/push/install 없음.
 - 제한: 테스트 실행0(NOT_RUN). Simulator/실제 iPad의 테마·회전·접힘·큰 글꼴·터치/독립 스크롤과 설치는 OPEN이다. 현재 설치267 소스 ed21e533f에는 이 미커밋 UI가 포함되지 않는다. 이전 큐/컷/모음 프로젝트 OPEN은 유지한다. 근거 ios/Reports/QUE003S301/summary.md.
+
+## COR004V314 / QUE004R316 / QUE004S315 · 278 실제 재개·원문 roundtrip
+
+- 후보00.02.74(278), source0e299d7233a8d72633e637671209fb0126f302c5. 정상 main push/readback, 원본 지문7/7·버전1/1·canonical Debug/서명/설치/실행·전체SHA UI readback. 실제 Resume 대신 실패만 재시도 후 활성 Pause와 분석35→42%, 완료1/1 및 열기 버튼을 확인했다.
+- 기대/현재 지문은 같은 파일명·크기32392801·수정 시각1781846660.0에서 /var와 /private/var 별칭만 다름을 실제 event로 확인했다. 새 비교는 aliases만 허용한다. 동결 설정은277과 같고 fingerprint2dc6d4853dad223b5bdae0f6bbc19fe9f4f8f19eaab7edb610cace875a9a677a이다. 실제 원문6개, 원문SHA b7184638a78b3860ea52bdb57f44ed40d1067f20bc677379fb72bc174e150b1f.
+- 내부/모음 native16개 proof와 SRT/MOV, QA 목적지 파일의 바이트 해시가 일치한다. 이전 불변 파일34개를 보존했다. 동일FCPXML 세 체크포인트가 실제 존재하며 출력 단계별 proof는 다르다. 부속 파일 세대가 다른 동일FCPXML의 직접 회귀는 기존 focused-r3 16/16으로 입증했고 실제 최신 설정0075 처리는 완료했다. 두 수정의 기준을 충족해 temp에서 해당 ID만 제거한다.
+- 한 단어 유모시입니다→유모씨입니다 수정·확정/추천을 화면 확인. Return/newline 별도 이력 제거 후 단어 텍스트 Undo·Redo가 각각 복원됐다. 원문 자산은 그대로이며 편집 SRT의 해당 단어만 변경되고 타이밍은 같다. 모음의 edits/0 저장·hasUserEdits true/editGeneration2 및 앱 강제 재실행 후 완료 카드 재열기를 확인했다. 새 관찰은 원문 cue1개이며 Undo/Redo/reopen 후 증가하지 않았다. 현재 규칙 적용/단일 Undo·AI/청취 품질은 OPEN.
+- 수락 draft를 부모 취소한 뒤 실제 규칙 파일은 없지만 숨김 키2개가 남는 오류를 발견했다(COR004D317). 규칙 (1)은 임시 draft였다. 첫 바깥 탭은 저장 확인을 열어 popup-gone wait가 실패했고, 두 번째 바깥 탭으로 실제 취소했다. 이는 UI host PASS와 구분한다.
+- MOV의 실제 AVAssetReader BGRA 디코딩으로 투명 배경/자막 alpha를 확인했다.9 sparse VFR samples, 34.668333s(source34.667967s), native nominalFPS0.259603; ffprobe r_frame_rate는30000/1001이다. 고정 sourceFPS/1039프레임은 통과 처리하지 않는다. 첫 alpha 보고기는 invalid sample duration NaN을 JSON으로 기록하다 실패했고 finite/null 처리한 r2만 유효하다. 앱 크래시가 아니다.
+- 목적지는 앱 Documents의 소유 QA 폴더다. 촬영원본 외부 Downloads/Photos·원본20/21·장시간·전환·발열/메모리/240/120Hz는 OPEN. 원래 marker/큐23+보관20/교정738키·기존무시10은 bytes와 SHA를 정확히 복원했고 앱을 안전히 정지했다. 근거 Reports/COR004V314/runtime-278-verdict.json, original-restoration-278-verdict.json, 각 xcresult/원문/출력/화면.
+
+## COR004D317 · 수락 draft의 부모 취소/실패 보존
+
+- 변경은 WordCorrectionNoteEditorViewModel과 AISettingsContractTests/해당 기능 경계다. accepted draft를 로컬 보관하고 성공 저장의 최종 규칙만 숨긴다. 취소/실패/저장 전 삭제는 영속 추천을 숨기지 않는다.
+- r1:14전체/8통과/6실패/0스킵. 준비 오류4개는 최초1회 추천을 자동등록 후보API로 조회한 것이고, 나머지2개는 실기기의 Mac 소스파일 접근 전제 실패다. 기존8개의 런타임 통과는 같은 VM 소스로 재사용한다. 올바른 추천API로 준비한 r2는 정확한4개 selector 4/4·실패0/스킵0, source hash/zero gate 일치. 실패 xcresult는 보존했다. 근거 ios/Reports/COR004D317/focused-r2-verdict.json.
+- 새279 후보의 버전/서명/설치/실제 Cancel/readback은 진행 중이다. 실제 저장 성공·실패 세부경로는 단위 검사이며 UI Cancel을 대신하지 않는다.

@@ -327,6 +327,9 @@ media transfer remain prohibited.
 - `WordCorrectionNoteStore` serializes mutations and merges settings draft deltas
   with concurrent registrations. Conflicts and replacement chains are not admitted
   automatically. Legacy rules remain stored; automatic application uses word rules.
+- `WordCorrectionNoteEditorViewModel` owns accepted-rule drafts. Acceptance hides
+  the suggestion only in the draft until parent commit succeeds; cancel, failed
+  save and removal before commit preserve its durable observation evidence.
 - `WordCorrectionAppleReviewRuntime` owns bounded local Foundation Models review
   without external transport. Recognition/export/interaction take priority.
 - `TaptionFCPXMLProjectWriter` journals and authenticates the optional original

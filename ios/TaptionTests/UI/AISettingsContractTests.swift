@@ -134,6 +134,116 @@ struct AISettingsContractTests {
         #expect(model.lastMessage == AppUIStrings.settingsWordCorrectionEnterSourceMessage)
     }
 
+    @Test @MainActor func acceptedSuggestionDraftSurvivesParentCancel() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AISettingsAcceptedCancel.\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let rule = try await seedSuggestion(in: directory)
+        let evidenceURL = directory.appendingPathComponent("correction-suggestions-v1.json")
+        let evidence = try Data(contentsOf: evidenceURL)
+        let model = WordCorrectionNoteEditorViewModel(directory: directory, defersPersistence: true)
+        try await waitForSuggestions { model.suggestions.count == 1 }
+
+        model.acceptSuggestion(rule)
+        try await waitForSuggestions { model.suggestions.isEmpty }
+        #expect(model.hasUnsavedChanges)
+        #expect(WordCorrectionNoteStore(directory: directory).load().rules.isEmpty)
+        #expect(try Data(contentsOf: evidenceURL) == evidence)
+
+        model.discard()
+        try await waitForSuggestions { model.suggestions.count == 1 }
+        #expect(model.rules.isEmpty)
+        #expect(!model.hasUnsavedChanges)
+        #expect(try Data(contentsOf: evidenceURL) == evidence)
+    }
+
+    @Test @MainActor func acceptedSuggestionIsHiddenOnlyAfterParentCommit() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AISettingsAcceptedCommit.\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let rule = try await seedSuggestion(in: directory)
+        let model = WordCorrectionNoteEditorViewModel(directory: directory, defersPersistence: true)
+        try await waitForSuggestions { model.suggestions.count == 1 }
+        model.acceptSuggestion(rule)
+        try await waitForSuggestions { model.suggestions.isEmpty }
+
+        #expect(model.commit())
+        #expect(WordCorrectionNoteStore(directory: directory).load().rules.map(\.contentKey) == [rule.contentKey])
+        try await waitForSuggestions {
+            (try? self.persistedSuggestions(in: directory).isEmpty) == true
+        }
+        #expect(!model.hasUnsavedChanges)
+    }
+
+    @Test @MainActor func deletedAcceptanceDraftDoesNotHideTheRecommendation() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AISettingsAcceptedDelete.\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let rule = try await seedSuggestion(in: directory)
+        let evidenceURL = directory.appendingPathComponent("correction-suggestions-v1.json")
+        let evidence = try Data(contentsOf: evidenceURL)
+        let model = WordCorrectionNoteEditorViewModel(directory: directory, defersPersistence: true)
+        try await waitForSuggestions { model.suggestions.count == 1 }
+        model.acceptSuggestion(rule)
+        try await waitForSuggestions { model.suggestions.isEmpty }
+        model.deleteRules(at: IndexSet(integer: 0))
+
+        #expect(model.commit())
+        #expect(WordCorrectionNoteStore(directory: directory).load().rules.isEmpty)
+        #expect(try Data(contentsOf: evidenceURL) == evidence)
+        let reopened = WordCorrectionNoteEditorViewModel(directory: directory, defersPersistence: true)
+        try await waitForSuggestions { reopened.suggestions.count == 1 }
+    }
+
+    @Test @MainActor func failedAcceptedSuggestionCommitPreservesEvidenceAndDraft() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AISettingsAcceptedFailure.\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let rule = try await seedSuggestion(in: directory)
+        let evidenceURL = directory.appendingPathComponent("correction-suggestions-v1.json")
+        let evidence = try Data(contentsOf: evidenceURL)
+        let model = WordCorrectionNoteEditorViewModel(directory: directory, defersPersistence: true)
+        try await waitForSuggestions { model.suggestions.count == 1 }
+        model.acceptSuggestion(rule)
+        try await waitForSuggestions { model.suggestions.isEmpty }
+        try FileManager.default.createDirectory(
+            at: directory.appendingPathComponent(WordCorrectionNoteStore.fileName),
+            withIntermediateDirectories: true
+        )
+
+        #expect(!model.commit())
+        #expect(model.hasUnsavedChanges)
+        #expect(model.rules.map(\.contentKey) == [rule.contentKey])
+        #expect(try Data(contentsOf: evidenceURL) == evidence)
+        model.discard()
+        try await waitForSuggestions { model.suggestions.count == 1 }
+    }
+
+    @MainActor private func seedSuggestion(in directory: URL) async throws -> WordCorrectionRule {
+        _ = await CorrectionSuggestionPersistence.shared.record([
+            WordCorrectionLearningObservation(before: "say teh", after: "say the",
+                cueIdentity: UUID().uuidString, language: "eng")
+        ], directory: directory)
+        let suggestions = await CorrectionSuggestionPersistence.shared.suggestions(
+            existingNote: WordCorrectionNote(), language: "eng", directory: directory
+        )
+        return try #require(suggestions.first)
+    }
+
+    @MainActor private func waitForSuggestions(_ condition: () -> Bool) async throws {
+        for _ in 0..<200 {
+            if condition() { return }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        try #require(condition(), "Suggestion refresh did not settle")
+    }
+
+    private func persistedSuggestions(in directory: URL) throws -> [WordCorrectionRule] {
+        let evidence = try Data(contentsOf: directory.appendingPathComponent("correction-suggestions-v1.json"))
+        return try JSONDecoder().decode(CorrectionSuggestionAccumulator.self, from: evidence)
+            .suggestions(minOccurrences: 1, existingNote: WordCorrectionNote(), language: "eng")
+    }
+
     @Test func categorySourceIsReadOnlyAndUsesStableAccessibilityIdentifiers() throws {
         let source = try String(contentsOf: repositoryURL(
             "ios/Taption/UI/Release/SettingsRelease/EditorSettingsPopupView+AISettings.swift"

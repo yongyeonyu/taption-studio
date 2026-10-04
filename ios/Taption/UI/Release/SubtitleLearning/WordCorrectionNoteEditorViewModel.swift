@@ -2,7 +2,7 @@ import Foundation
 import Combine
 
 /// View model for the 단어교정노트 editor. Foundation/Combine only. Every mutation
-/// persists immediately through the store; import merges fail-closed.
+/// persists immediately or waits for the parent Apply; import merges fail-closed.
 @MainActor
 final class WordCorrectionNoteEditorViewModel: ObservableObject {
     @Published private(set) var rules: [WordCorrectionRule] = []
@@ -18,6 +18,7 @@ final class WordCorrectionNoteEditorViewModel: ObservableObject {
     private var note: WordCorrectionNote
     private var baselineNote: WordCorrectionNote
     private var baselineAutoApplyAfterRecognition: Bool
+    private var acceptedDraftSuggestions: [WordCorrectionRule] = []
     private var suggestionRefreshTask: Task<Void, Never>?
     private var noteObserver: AnyCancellable?
 
@@ -97,14 +98,23 @@ final class WordCorrectionNoteEditorViewModel: ObservableObject {
 
     @discardableResult
     func commit() -> Bool {
-        guard defersPersistence, hasUnsavedChanges else { return true }
+        guard defersPersistence else { return true }
+        guard hasUnsavedChanges else {
+            acceptedDraftSuggestions.removeAll()
+            return true
+        }
         do {
             note = try store.saveChanges(from: baselineNote, to: note)
+            let savedAcceptances = acceptedDraftSuggestions.filter { accepted in
+                note.rules.contains { $0.contentKey == accepted.contentKey }
+            }
+            acceptedDraftSuggestions.removeAll()
             rules = note.rules
             SubtitleLearningPreferences.autoApplyWordCorrectionsAfterRecognition = autoApplyAfterRecognition
             baselineNote = note
             baselineAutoApplyAfterRecognition = autoApplyAfterRecognition
             hasUnsavedChanges = false
+            if !savedAcceptances.isEmpty { dismissCurrent(savedAcceptances) }
             return true
         } catch {
             lastMessage = AppUIStrings.settingsWordCorrectionSaveFailedMessage
@@ -114,6 +124,7 @@ final class WordCorrectionNoteEditorViewModel: ObservableObject {
 
     func discard() {
         guard defersPersistence else { return }
+        acceptedDraftSuggestions.removeAll()
         note = baselineNote
         rules = note.rules
         autoApplyAfterRecognition = baselineAutoApplyAfterRecognition
@@ -133,7 +144,12 @@ final class WordCorrectionNoteEditorViewModel: ObservableObject {
             note = previousNote
             return
         }
-        dismissSuggestionKey(rule)
+        if defersPersistence {
+            acceptedDraftSuggestions.append(rule)
+            refreshSuggestions()
+        } else {
+            dismissSuggestionKey(rule)
+        }
     }
 
     func dismissSuggestion(_ rule: WordCorrectionRule) {
