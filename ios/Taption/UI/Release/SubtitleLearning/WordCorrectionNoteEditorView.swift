@@ -172,6 +172,7 @@ struct WordCorrectionNoteEditorView: View {
                 }
         }
         .tint(editorInterfaceSettings.palette.accentPrimary)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("screen.word_correction_note")
     }
 

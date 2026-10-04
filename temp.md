@@ -20,6 +20,7 @@
 - 진행: 원문/journal·hash, 확정 단어 편집·독립 자막3개/중복 배제, 현재 목록 무시, 동시 저장 병합, 취소/오래된 결과 차단, 현재 적용/Undo 및 큐 설정 동결의 집중 단위 검사가 실제 iPad에서 통과했다. 실제 Apple 모델은 available/영어 지원이며 합성 teh→the1건을 승인했다. mock coordinator 검사와 실제 AI 예시를 구분한다. 현지화/문서·Mac 정적76개 PASS다.
 - 남은 기준 OPEN: 실제 원문 프로젝트 저장/재열기·다중 큐 전환·사용자 편집 후 제안/현재 적용/Undo의 화면, 한국어/영어 실제 오인식·맞춤법·타이핑/의미 변경의 AI 분류 품질·손 판정·성능. 정확한 단위 검사/Apple 예시를 전체 실사용 품질로 올리지 않는다. 근거 test.md COR004F310 및 ios/Reports/ALL004E311/focused-272-r2-verdict.json.
 - 실화면 발견/수정:272에서 부모 Group 식별자가 교정노트 자식 식별자를 덮고, 모두 닫기 뒤 동일 원본 단어의 다른 저장 후보가 재노출됐다. 후보 그룹의 현재 대안을 함께 숨기되 관찰 횟수를 보존하고 새 확정 편집에서 다시 노출하도록 최소 수정한다. 관련 owner 테스트와 새 후보 실화면으로 재검증한다. 테스트로 숨긴623개 추천은 원래 숨김0/revision0으로 복원했고 counts738/기존 dismissed10 보존과 기기 readback을 확인했다. 근거 Reports/ALL004E311/correction-restoration-verdict.json.
+- 273 재검증: 집중 27/27 및 실제 메뉴의 모두 닫기/관찰 보존은 통과했다. AI host 경계는 분리됐으나 교정노트 루트가 자식 ID를 덮는 문제는 남아 있어 WordCorrectionNoteEditorView의 contain을 보완한 274로 구분한다. 273 아카이브/업로드는 미실행이다. 임시 UI fixture는 원래 counts738/기존 dismissed10 자료로 복원하고 readback을 대조했다. 근거 Reports/ALL004E311/followup-273/physical-verdict.json.
 
 ## QUE004C309 · 대기열 취소 상시 활성화와 완료 삭제 조건
 

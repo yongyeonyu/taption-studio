@@ -20,6 +20,10 @@
 
 ## COR004F310 · 교정노트 구현·검증
 
+- 274: WordCorrectionNoteEditorView 루트에도 contain을 추가했다. 실제 iPad의 정확한 versionMatchesCurrentReleaseCheckpoint()1/1 PASS·0 FAIL/0 SKIP, 동결파일 일치. 273의 교정/core/view-model26개는 관련 소스가 같아 재사용한다. 자식 ID와 Add/단어 제한의 화면 증거는 다음 개발 설치에서 별도로 확인한다. 근거 ALL004E311/followup-274/focused-r1.xcresult/summary/tests/verdict.json 및 source-static.json.
+
+- 273 실화면: 개발 설치/서명과 00.02.69(273)/전체 SHA1838b677f95282099fef16b55bf8ec7ba501fe84 readback PASS. 정확한 RemoteControl host1/1 PASS와 제품 판정을 분리한다. 작은 추천 fixture에서 모두 닫기 후 두 단어와 동일 원본의 대안이 사라지고 counts는 유지됐다. 다만 AI host 다음의 교정노트 root가 자식 IDs를screen.word_correction_note로 덮어 Add/field ID 조회는 FAIL이다. 루트 contain은274에서 재검증한다. fixture 후 원래738관찰/10기존무시 복원·기기 readback 일치. 273 archive/upload NOT_RUN. 근거 ALL004E311/followup-273/physical-verdict.json 및 physical-r1.xcresult/summary/tests.json, physical/*.txt/jpg.
+
 - 271 실제 iPad(iPad14,6/iOS27.0.1) 집중 실행:130 전체/129 통과/1 실패/0 스킵, 요청16개 selector 누락0. 새 교정 정책7·coordinator3·원문 persistence4·Apple guard/parser2 및 큐 동결 검사는 PASS다. coordinator 승인은 mock이며 실제 Apple AI 품질 통과가 아니다. 근거 ALL004E311/focused-271-r1-verdict.json와 원본 xcresult.
 - 실패 분류: 이동한 모음 input의 실제 URL은/var, 예상은/private/var다. 같은 sandbox 파일을 가리키며 원본/해시·absolute-only 차단 검사는 통과했다. 경로 기대값 정규화와 공유 단어 정책/trim을272로 구분했고 실제 재검사19/19 및 Mac 정적76/76 PASS다. 세부 selector/Apple1건은 위 ALL004E311과 해당 xcresult에 연결한다.
 
