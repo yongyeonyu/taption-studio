@@ -12,6 +12,14 @@
 - 수정/검증: QUE004S315는 전체 native/output proof 기반 새 불변 경로, 기존 경로의 완전 proof 검증 복구와 유효한 기존 MOV 무중복 재사용을 구현했다. r1 total39/passed38/failed1/skipped0(모음9/9 통과), r2 total16/passed15/failed1/skipped0이며 각각 누락 manifest 오류 정보·기존 외부 symlink 오류 형식 계약을 드러냈다. 기대를 완화하지 않고 누락 파일 진단과 기존 invalidSnapshot 거부를 함께 보존했다. 최종 r3 total16/passed16/failed0/skipped0, 모음9개와 해당 경로/변조7개 selector가 모두 xcresult에 있으며 소스 해시·zero gate가 일치한다. source-freeze-r3와 focused-r3-verdict에 근거를 보존한다. r1의 동적 매개변수2회는 같은 logical selector의 실행이며 집계39와 분리한다. 새277 후보의 버전 검사·설치·실제 재실행은 아직 OPEN이다.
 - 전체 근거: `ios/Reports/COR004V314/`. 도움말·iPhone·없는 원본21 MP4·기존 실기기/청취 OPEN은 닫지 않는다.
 
+## QUE004R316 · 277 재개 원본 지문의 별칭 진단
+
+- 277 전달: main `f0747bb4288db2f9b9ed132938b19dcedacdcb54` 일반 푸시·upstream 동기화와 클린 워크트리에서 빌드했다. version static/doc checks, 정확한 `TaptionTests/versionMatchesCurrentReleaseCheckpoint()` 실행1/통과1/실패0/스킵0·zero gate, 서명·설치·실행·앱목록 및 실제 화면00.02.73/277/전체SHA readback을 확인했다. main protected=false, effective rules 조회403·CI checks/status0을 그대로 기록하며 CI PASS나 규칙 부재를 추정하지 않는다.
+- 실제 실패: 별도 큐가 paused로 복구됐고 실제 Resume 탭 이후 즉시 failed/sourceChanged로 끝났다. 활성 Pause가 없었으며 ASR 재실행은 미입증이다. `314-277-running-proof/after25/failure-detail` raw 응답·tree·화면과 `queue-277-failed.json`, `277-failure-events.json`에2026-10-04T12:19:58.639Z 실패를 보존한다. UI 호스트 physical-r3는 종료했다.
+- 구분 측정: 저장 지문은 file:/var/.../COR004V314_0075.LRF:32392801:1781846660.0이며 참조 URL은 file:///private/var/...다. 실제 파일 서비스의 size32392801·lastModDate2026-06-19T05:24:20.000Z가 저장 당시와 같다. 현 복사본SHA256 `a0e53fecb5c93ca38be764d41157101ba92c3effa471d533d148807ac10aabe4`를 기록했으며 이전에 원본 전체 바이트 해시를 받지 않았으므로 전후 바이트 불변을 소급 주장하지 않는다.
+- 수정 중: 재개/컷 출력에서 file:/private/var/ 접두어만 file:/var/로 비교하며 메타데이터·다른 원본 차이는 유지한다. raw current/previous 지문·alias-only 여부를 실제 앱 로그에 추가해 다음 후보에서 검증한다. 원본 수집/중복 판별과 프로젝트 형식은 변경하지 않는다. source-r1 실제 iPad total7/passed7/failed0/skipped0이다. 모든 원본 수집5개·새 지문2개 selector가 xcresult에 있고 동결 소스·zero gate가 일치한다. 기대를 완화하지 않았다. 다음278 소스는 별도 후보로만 설치한다.
+- OPEN: 기존315 체크포인트 수정의 실제 같은 입력 완료·SRT/MOV 저장, 실제 교정/재열기/Undo/AI 품질, 원래 자료 복원 후 새 후보 readback. 실제277 전달은278 또는 TestFlight 상태를 뜻하지 않는다.
+
 ## COR004L313 · 동적 교정규칙 제목 현지화
 
 - 생산 `AppLanguageCatalog`의 템플릿이 전체 원문 길이로 정렬돼 범용 `{value1} {value2}`가 `Rules ({value1})`를 가리는 것을 확인했다. 한국어 카탈로그/생성 리소스는 이미 `규칙 ({value1})`이며 번역 누락이 아니다.

@@ -103,6 +103,26 @@ struct BatchCaptionQueueSourceResolverTests {
         ))
     }
 
+    @Test func persistedSourceFingerprintAcceptsOnlyTheDarwinPrivateVarAlias() {
+        let original = "file:/var/mobile/Containers/Data/Application/source/Documents/take.LRF:32392801:1781846660.0"
+        let alias = "file:/private/var/mobile/Containers/Data/Application/source/Documents/take.LRF:32392801:1781846660.0"
+        #expect(BatchCaptionQueueSourceFingerprint.matches(original, alias))
+        #expect(BatchCaptionQueueSourceFingerprint.matches(alias, original))
+        #expect(BatchCaptionQueueSourceFingerprint.canonical(alias) == original)
+        #expect(!BatchCaptionQueueSourceFingerprint.matches(original, alias.replacingOccurrences(of: "32392801", with: "32392802")))
+        #expect(!BatchCaptionQueueSourceFingerprint.matches(original, alias.replacingOccurrences(of: "1781846660.0", with: "1781846661.0")))
+        #expect(!BatchCaptionQueueSourceFingerprint.matches(original, alias.replacingOccurrences(of: "take.LRF", with: "other.LRF")))
+        #expect(!BatchCaptionQueueSourceFingerprint.matches(original, alias.replacingOccurrences(of: "/source/", with: "/different-source/")))
+    }
+
+    @Test func sourceFingerprintAliasNormalizationLeavesPhotosAndOtherPrefixesExact() {
+        for value in ["photos:asset:1781846660.0:34.667:1280x720", "file:/private/variant/take.LRF:1:2", "file:/private/various/take.LRF:1:2", "file:/tmp/take.LRF:1:2"] {
+            #expect(BatchCaptionQueueSourceFingerprint.canonical(value) == value)
+        }
+        #expect(!BatchCaptionQueueSourceFingerprint.matches("photos:first:1:2:1280x720", "photos:second:1:2:1280x720"))
+        #expect(!BatchCaptionQueueSourceFingerprint.matches("file:/var/take.LRF:1:2", "file:/private/variant/take.LRF:1:2"))
+    }
+
     private struct Fixture {
         let root: URL
 

@@ -32,6 +32,20 @@ nonisolated enum BatchCaptionQueueSource: Codable, Equatable, Sendable {
     }
 }
 
+/// Persisted source metadata must not change merely because Darwin resolves
+/// the same /var path through its /private/var alias after a restore/install.
+nonisolated enum BatchCaptionQueueSourceFingerprint {
+    static func canonical(_ fingerprint: String) -> String {
+        let alias = "file:/private/var/"
+        guard fingerprint.hasPrefix(alias) else { return fingerprint }
+        return "file:/var/" + fingerprint.dropFirst(alias.count)
+    }
+
+    static func matches(_ previous: String, _ current: String) -> Bool {
+        canonical(previous) == canonical(current)
+    }
+}
+
 nonisolated struct BatchCaptionQueueSettings: Codable, Equatable, Sendable {
     let project: TaptionProjectUserSettingsAsset
     let audioPipeline: AudioEnhancementPipelineSettings

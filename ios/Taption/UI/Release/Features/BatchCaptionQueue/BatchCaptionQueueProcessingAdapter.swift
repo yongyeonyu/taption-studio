@@ -117,7 +117,8 @@ final class BatchCaptionQueueProcessingAdapter {
             model.exitEditorSession()
             if !handedOff { endAccess(scoped) }
         }
-        if let previous = item.sourceFingerprint, try sourceFingerprint(item.source) != previous {
+        if let previous = item.sourceFingerprint,
+           !BatchCaptionQueueSourceFingerprint.matches(previous, try sourceFingerprint(item.source)) {
             throw BatchCaptionQueueError.sourceChanged
         }
         let editingURL = try await store.editableProjectURL(job: job, item: item)
@@ -286,8 +287,16 @@ final class BatchCaptionQueueProcessingAdapter {
             srtIsValid: validSRT, movieIsValid: validMovie)
         if !deliveryOnly {
         let fingerprint = try sourceFingerprint(item.source)
-        if let previous = item.sourceFingerprint, previous != fingerprint { throw BatchCaptionQueueError.sourceChanged }
-        item.sourceFingerprint = fingerprint
+        if let previous = item.sourceFingerprint {
+            let matches = BatchCaptionQueueSourceFingerprint.matches(previous, fingerprint)
+            model.logAutomation("caption_queue_source_validation", fields: [
+                "job_id": .string(job.id.uuidString), "item_id": .string(item.id.uuidString),
+                "expected_fingerprint": .string(previous), "current_fingerprint": .string(fingerprint),
+                "matches": .bool(matches), "path_alias_only": .bool(matches && previous != fingerprint)
+            ])
+            guard matches else { throw BatchCaptionQueueError.sourceChanged }
+        }
+        item.sourceFingerprint = BatchCaptionQueueSourceFingerprint.canonical(fingerprint)
 
         // Persisted engine outputs are reusable only with an intact native
         // checkpoint. Reopening a damaged bundle must never silently degrade

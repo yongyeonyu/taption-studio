@@ -9,6 +9,13 @@
 - 검증 재개 완료: ASC 로그인과 iPad UI Automation/잠금 해제는 해결됐다. 275 배치7·버전1의 집중 검사 8/8, 개발 UI 호스트 1/1, TestFlight UI 호스트 1/1 PASS이며 서로 별도 실행이다. 274 교정 화면과 변경 없는 273의 교정 검사 26개는 기존 증거를 재사용한다. 큐 stopped/대기 23/보관 20과 추천 관찰 738건·기존 무시 10건은 설치 후에도 바이트가 같다. QUE004W312의 세로 폭·세 카드·접힘·회전 복귀는 완료해 목록에서 제거했으며 다른 UI/편집 게이트를 함께 닫지 않는다.
 - 남은 범위: 아래 각 ID의 실제 편집·저장/재열기·출력·손/청취·성능/자원 게이트부터 이어간다. 이미 완료된 인증·동일 소스 검사·배포를 다시 요청하거나 반복하지 않는다.
 
+## QUE004R316 · 재개 원본 지문의 var/private-var 별칭 안정성
+
+- 원인:277 실제 재개에서 인식 전에 sourceChanged로 중단됐다. 복사본 크기32392801·수정 시각1781846660.0은 저장 당시와 동일하다. 지문은 저장 URL을 매번 resolvingSymlinksInPath로 읽어 file:/var와 file:/private/var 별칭 차이가 비교에 들어갈 수 있다. 실제 raw current/previous 지문 진단을 추가해 경로/메타데이터 원인을 구분한다.
+- 해결/경로: `BatchCaptionQueueJob.swift`가 file:/private/var/ 접두어만 안정적으로 정규화하는 지문 비교 정책을 소유한다. `UI/Release/Features/BatchCaptionQueue/BatchCaptionQueueProcessingAdapter.swift`의 분석/컷 출력 원본 비교에 적용하고 기대/실제 지문·비교 결과를 기록한다. `BatchCaptionQueueSourceResolverTests.swift`로 해당 별칭 허용과 파일명·경로·크기·시각 변경 및 Photos/유사 접두어 거부를 확인한다.
+- 집중: source-r1 실제 iPad7/7 통과·실패0/스킵0, exact selector·source hash·zero gate 일치. 다음00.02.74(278) 후보로 설치하며277 결과와 분리한다.
+- 기준: 실제 같은 원본의 재개/실패 재시도에서 raw 지문을 대조하고 처리·저장 완료를 확인한다. 메타데이터 변경 검사를 완화하지 않는다. 이전 실패/원문/완료 결과를 보존하고 다음 소스 동결 후보로만 설치한다.
+
 ## QUE004S315 · 모음 체크포인트 부속 파일 세대의 경로 충돌
 
 - 원인: COR004V314의 실제276/0075 복사본에서 VAD·자동자막 뒤 컷 분석 저장이 실패했다. FCPXML은 동일하지만 timeline/cache/waveform 부속 파일은 새 저장 세대라 해시가 다르고, 모음 경로가 FCPXML/SRT/MOV 해시만 사용하여 기존 불변 체크포인트와 충돌했다. 화면 실패 후 queue.json은 직전 analyzing 상태로 남았다.
