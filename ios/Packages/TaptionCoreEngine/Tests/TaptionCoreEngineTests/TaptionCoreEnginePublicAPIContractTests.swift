@@ -26,6 +26,15 @@ struct TaptionCoreEnginePublicAPIContractTests {
         )
     }
 
+    @Test func queueProgressSummaryIsPublic() {
+        var summary = PackagedBatchCaptionQueueProgressSummary()
+        summary.include(outcome: .succeeded, duration: 10, processingSeconds: 20)
+        summary.include(outcome: .pending, duration: 5, processingSeconds: 0, isActive: true)
+        #expect(summary.totalCount == 2)
+        #expect(summary.overallProgress(activeFraction: 0.25) == 0.625)
+        #expect(summary.estimatedRemainingSeconds(activeFraction: 0.25) == 7.5)
+    }
+
     @Test func queuePlacementAndMediaFormattingArePublic() {
         let layout = PackagedBatchCaptionQueuePanelLayout.resolve(
             container: CGRect(x: 0, y: 0, width: 500, height: 100),

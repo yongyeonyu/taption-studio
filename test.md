@@ -1,5 +1,17 @@
 # 검증 기록
 
+## RFC005P325 · 큐 패키지화·비용과 교정 초안 리뷰
+
+- 시작: clean main744946009/upstream 대비9 ahead. 범위는 큐 진행 집계/이름 예약·교정 초안 전달과 관련 API·검사·현재 문서다. 타 세션·.kiro·원본/기존 출력은 수정하지 않는다.
+- 리팩토링: CoreEngine의 순수 진행 요약을 앱 래퍼로 캐시하고 FileSupportKit의 쌍 이름 정책에 기존 SRT/MOV 어댑터를 연결했다. 큐/프로젝트 형식·원본 FPS/프레임·proof 해시는 그대로다. 공개 소스 계약은01.26.00/01.01.00이며 기존 동결 SDK를 새로 배포한 것은 아니다.
+- 리뷰 수정: 교정노트의 재적용은 저장 전 draft를 값으로 캡처해 기존 revision-gated applier에 전달한다. 미저장 규칙 파일은 그대로이며 단일 Undo·부모 취소/저장·비활성/삭제 규칙을 검사한다. 스페셜 단축키는 override nil로 기존 저장 규칙을 사용한다.
+- 정확한 실제 iPad 검사: `focused-r3.xcresult` total49/pass49/fail0/skip0. 요청한49 logical selector가 모두 있고 completedCleanupDuringSuspendedRunnerKeepsIDsProgressAndResults(fails:)의 false/true가 둘 다 통과했다. 최초 목록 생성이 cleanup/wait/release helper를 포함한52개였음을 측정 오류로 보존하고 테스트 선언49개와 대조했다. zero gate·동결20개 소스 해시 일치. 이 값은 제품 큐/손/청취 완료가 아니다.
+- 빌드 이력: r1은 패키지 typealias의 Swift member-import visibility 오류8개, r2는 기존 스페셜 단축키의 두 번째 인수 누락으로 테스트 실행0. UI에 import를 추가하지 않고 앱 래퍼와 optional override로 수정한 r3 build/test 성공. 실패 xcresult를 보존한다. 실제 콘솔의 AVAudioSession main-thread hang-risk 경고는 남으며 summary runtimeWarnings[]를 경고 부재 증거로 쓰지 않는다.
+- Mac: 새 진행7/7·쌍 이름4/4·공개 API1/1. 독립된 이전 계산 checksum과 변경 입력 negative control을 대조했다. Release 최적화/축약 DTO의 한 번 집계+8/9회 progress/ETA 읽기, 입력20/43/1000개 각각24표본×3회에서 p95 계산 비용은 약98~99% 감소했다. 매 반복 인수를 바꿔 호출 hoisting을 막은 r2를 채택한다. 실제 앱 전체 속도·메모리·240/120Hz PASS로 확대하지 않는다.
+- 문서/정적:18개 docs 재고·현재 계약/참조를 감사하고 소유자3개·API 계약·temp/test를 갱신했다. 오래된275의 ‘현재’ 문구와282에서 이미 입증한 교정 적용/Undo OPEN을 정리했다. 문서61/링크18/스킬9/래퍼3 PASS, TEMP trace0, diff check PASS. 비용 범위는 앱/빌드/검사이며 전역 Codex 설정·캐시를 변경하지 않았다.
+- 전달 준비: App Store Connect 최신275 VALID/Internal1개를 fresh API로 확인했고284 후보를 동결 직후 지정한다. main API protected=false, effective rules403, checks0/status contexts0(aggregate pending)다. CI PASS로 주장하지 않는다. 커밋/푸시·후보 checkpoint·archive/export와 실제 ASC/Internal 상태는 후속 근거가 생길 때 기록한다. 기존 촬영 원본/대표님 판정 전 최종배포 제한의 Internal 후보 전환 답변은 아직 없다.
+- 근거: `ios/Reports/RFC005P325/`의 review-verdict, focused-r3-verdict/zero-gate, package 로그, queue-summary-benchmark-r2, document-audit와 source-freeze-r4. 기존 실기기·자료·청취 OPEN은 보존한다.
+
 ## QUE005C324 · 취소 즉시 대기열 메뉴 숨김
 
 - 원인/수정: 기존 stop은 실행 상태만 변경하고 패널/자동자막 모드는 hasItems를 사용해 메뉴가 남고 모두 시작이 큐로 다시 라우팅됐다. 큐 코디네이터가 일시적인 패널 닫힘을 소유하고 stop 콜백 안에서 숨김·실행 무효화를 게시한다. iPad/iPhone 표시 및 메인 자동자막 어댑터는 같은 isPanelVisible을 사용한다. 취소 후 도착하는 그룹 열기 결과는 메뉴를 다시 표시하지 않는다.
@@ -156,10 +168,10 @@
 - 컴파일/정적 판정: generic iOS Debug build-for-testing exit0/TEST BUILD SUCCEEDED. generic-build.log1790행의 실제 앱 SwiftDriver에서 Swift5·disable-sandbox·Lifetimes·bare-slash-regex와 index store 비활성 설정을 확인했다. 변경 소스3개 해시는 동결 기록과 동일하고 소유 build lock은 해제했다. 문서 validator(61문서·18링크·9스킬·3wrapper)와 git diff --check PASS, 범위 밖 변경0이다. 기대값을 갱신한 기존 검사도 컴파일됐지만 테스트 실행은0/NOT_RUN이다.
 - 남은 판정: 새 UI의 기기 설치는 하지 않았으며 설치된270과 구분한다. 실제 iPad의 하단 위치·재생/스페셜 비겹침·세 카드·회전/접힘/큰 글꼴·터치 검증은 OPEN이다. source-freeze.json/source.patch/generic-build.log/build-verdict.json을 ios/Reports/QUE004P307/에 보존한다. 이전 후보의 배치 검사7 PASS를 이번 변경의 PASS로 재사용하지 않는다.
 
-## 현재 상태와 판정 원칙
+## 이전275 상태와 판정 원칙
 
 - 진행 요청: `REV003R302` — 리뷰·필요한 모듈 정리·main 커밋/푸시·TestFlight·iPad 설치. 최신 승인이 이전 배포 보류를 해제했다. 도움말·iPhone 및 원본/손/청취의 미입증 항목은 별도 OPEN이다.
-- 현재 개발/TestFlight 설치 앱은 **00.02.71 (275)**, 내장 소스는 `ee5ce22d7c4f675a5a75a3d0dd0e58342b7a415b`다. 개발·배포 설치/실행/전체 SHA, VALID/Internal 그룹·해당 iPad 테스터 API/실화면과 자료 보존이 확인됐다. 증거 문서 커밋은 앱 소스가 아니다. 아래 과거 후보 기록은 해당 실행 당시 근거이며 현재275 판정은 위 QUE004W312를 따른다.
+- 해당 실행 당시 개발/TestFlight 설치 앱은 **00.02.71 (275)**, 내장 소스는 `ee5ce22d7c4f675a5a75a3d0dd0e58342b7a415b`다. 개발·배포 설치/실행/전체 SHA, VALID/Internal 그룹·해당 iPad 테스터 API/실화면과 자료 보존이 확인됐다. 증거 문서 커밋은 앱 소스가 아니다. 아래 과거 후보 기록은 해당 실행 당시 근거이며 현재275 판정은 위 QUE004W312를 따른다.
 - 컴파일·이름별 검사·실제 앱 관측·출력/원본 바이트·ASC 처리/그룹·기기 출처를 구분한다. 명령 호스트 PASS 또는 이전 소스의 화면으로 새 후보 동작을 통과 처리하지 않는다.
 - 진행할 항목과 수락 기준은 `temp.md`에 남긴다. 동일 소스/입력의 유효한 PASS는 재사용한다.
 

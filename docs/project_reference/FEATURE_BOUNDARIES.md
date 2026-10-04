@@ -336,6 +336,9 @@ media transfer remain prohibited.
 - `WordCorrectionNoteEditorViewModel` owns accepted-rule drafts. Acceptance hides
   the suggestion only in the draft until parent commit succeeds; cancel, failed
   save and removal before commit preserve its durable observation evidence.
+  Its value `applicationNote` snapshot feeds explicit re-apply through Settings/
+  Canvas callbacks. The existing revision-gated applier owns the caption mutation
+  and one Undo; taking that snapshot never commits the note draft.
 - `WordCorrectionAppleReviewRuntime` owns bounded local Foundation Models review
   without external transport. Recognition/export/interaction take priority.
 - `TaptionFCPXMLProjectWriter` journals and authenticates the optional original
@@ -1553,8 +1556,10 @@ requires the same owner. Each extraction remains its own reviewed change.
   failures carry the failing path and underlying error for diagnostics.
   `BatchCaptionQueueSourceResolver.swift` owns
   recursive folder discovery and duplicate/generated-output filtering;
-  `BatchCaptionQueueOutputNamePlanner.swift` owns deterministic collision-safe
-  SRT/MOV names.
+  `BatchCaptionQueueOutputNamePlanner.swift` is the app naming adapter for
+  `TaptionFileSupportKit/TaptionPairedOutputNamePlanner.swift`. The package owns
+  sanitization, Unicode/case collision comparison and a shared ordinal for both
+  names; the app retains SRT/MOV labels, Codable values and all output I/O.
 - `UI/Release/Features/BatchCaptionQueue/BatchCaptionQueueCoordinator.swift`
   owns queue controls, one-runner locking, settings freeze, pause/resume and
   recovery orchestration. It owns transient panel dismissal separately from
@@ -1563,6 +1568,12 @@ requires the same owner. Each extraction remains its own reviewed change.
   `isPanelVisible`, and a dismissed queue no longer owns the Auto Caption menu.
   Explicit import, successful group reopen or admitted execution redisplays it.
   Pending and completed project/output data survive dismissal.
+  Its cached `BatchCaptionQueueProgressEngineAdapter` summary forwards one
+  traversal of visible/archived items to the UI-free CoreEngine progress policy.
+  Job and active-ID mutations rebuild counts/samples; progress ticks read those
+  values without concatenating or filtering item arrays. Unknown/nonfinite
+  samples or pending durations cannot publish a nonfinite ETA. No frame timing,
+  checkpoint schema or queue execution ownership moves into the library.
   It also owns pending duplicate-import confirmation
   and atomic batch admission; user-approved duplicates get fresh item state.
   Collection opening protects current edits. Selected restart captures an

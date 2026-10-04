@@ -92,7 +92,7 @@ struct EditorSettingsPopupView: View {
     var subtitleLearningSourceRevision = 0
     var subtitleLearningSourceFPS = FrameClockSync.defaultFPS
     var subtitleLearningLanguageTag: String? = nil
-    var onApplyWordCorrections: (String?) -> Void = { _ in }
+    var onApplyWordCorrections: (String?, WordCorrectionNote?) -> Void = { _, _ in }
     var onApplySubtitleLearningProposalBatch: (SubtitleLearningReviewedProposalBatch) -> Bool = {
         _ in false
     }

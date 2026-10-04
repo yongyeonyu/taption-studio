@@ -33,6 +33,9 @@ stage of a complete production workflow:
 - AI Services and Subtitle Learning retain their implementations but are disabled;
   Correction Notes is the active entry. Queue runs freeze correction settings
   together with the main Auto Caption configuration.
+- Explicit Re-apply Corrections uses the rule draft visible at the time of the
+  action, without saving that draft. Parent Save/Cancel still owns note persistence;
+  the resulting caption change can be reverted with one text Undo.
 
 ## Product principles
 
@@ -95,7 +98,10 @@ preserves checkpoints, editable projects, delivered outputs, name reservations
 and aggregate progress; it does not cancel the active item.
 Cancel is always available. It stops active or queued caption work while
 retaining pending items and completed results for a later resume; repeated
-cancel is harmless. Completed cards can also be removed during a foreground
+cancel is harmless. The floating panel dismisses in the cancel callback;
+retained queue data no longer owns the main Auto Caption menu until an explicit
+import, group reopen or admitted queue execution shows the panel again.
+Completed cards can also be removed during a foreground
 open or duplicate confirmation. Import/publication and runner teardown retain
 their short mutation locks, and the current runner item cannot be removed.
 Records from a

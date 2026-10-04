@@ -16,7 +16,7 @@ canonical Git tag is `engine-v<version>`, for example `engine-v01.00.00`.
 Create or move that tag only after the corresponding library API and focused
 tests have landed on the integration branch.
 
-The current source contract is `01.25.00`. Its tag and frozen XCFramework are
+The current source contract is `01.26.00`. Its tag and frozen XCFramework are
 published only by the separate engine release gate; until then, source-package
 consumers use the checked-out implementation and the previous frozen artifact
 remains `01.18.00`.
@@ -46,6 +46,10 @@ performance improvements do not require a version bump.
   caller-owned.
 - `PackagedBatchCaptionQueueMediaFormatting`: finite-safe duration/FPS display
   strings. Formatting never changes source frame rate, media time or project data.
+- `PackagedBatchCaptionQueueProgressSummary`: single-pass counts, aggregate
+  progress and sample-based ETA. Archived results remain in totals and samples;
+  pending/failed runnable counts exclude archived cards. Unknown or nonfinite
+  durations keep ETA unknown. Queue lifecycle, persistence and UI remain app-owned.
 - `TimelineIntervalIndex`: immutable frame-domain overlap and point queries,
   including allocation-free candidate windows and sorted interval access for
   retained presentation surfaces.

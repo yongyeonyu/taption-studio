@@ -3,6 +3,47 @@ import Testing
 @testable import Taption
 
 struct AISettingsContractTests {
+    @Test @MainActor func reapplyCorrectionsUsesCurrentDraftWithoutSavingIt() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AISettingsReapplyDraft.\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let editor = WordCorrectionNoteEditorViewModel(directory: directory, defersPersistence: true)
+        #expect(editor.addRule(from: "teh", to: "the", scopeLanguage: "en"))
+        let note = editor.applicationNote
+        let model = ContentViewModel(previewMode: true)
+        model.subtitles = [SubtitleSegment(index: 1, start: 1, end: 2, text: "say teh word")]
+        let before = model.subtitles
+        let emptyOutcome = WordCorrectionSubtitleApplier.apply(
+            WordCorrectionNoteStore(directory: directory).load(), to: before, language: "en")
+        #expect(!emptyOutcome.didChange, "Saved-note negative control must not see the draft")
+        #expect(await model.applyWordCorrectionsAsync(language: "en", note: note) == 1)
+        #expect(model.subtitles[0].text == "say the word")
+        #expect(model.subtitles[0].id == before[0].id)
+        #expect(model.subtitles[0].start == 1 && model.subtitles[0].end == 2)
+        #expect(WordCorrectionNoteStore(directory: directory).load().rules.isEmpty)
+        #expect(editor.hasUnsavedChanges)
+        editor.discard()
+        #expect(editor.rules.isEmpty && note.rules.count == 1, "Captured input must be an immutable value")
+        #expect(model.undoSubtitleEdit())
+        #expect(model.subtitles == before)
+    }
+
+    @Test @MainActor func applicationSnapshotReflectsDisabledAndDeletedDraftRules() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AISettingsReapplyDisabled.\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let editor = WordCorrectionNoteEditorViewModel(directory: directory, defersPersistence: true)
+        #expect(editor.addRule(from: "teh", to: "the"))
+        let saved = editor.applicationNote
+        let id = try #require(editor.rules.first?.id)
+        editor.setEnabled(false, ruleID: id)
+        #expect(editor.applicationNote.rules.first?.enabled == false)
+        #expect(saved.rules.first?.enabled == true)
+        editor.deleteRules(at: IndexSet(integer: 0))
+        #expect(editor.applicationNote.rules.isEmpty)
+        #expect(WordCorrectionNoteStore(directory: directory).load().rules.isEmpty)
+    }
+
     @Test func registryListsOnlyTheApprovedProviderIdentities() {
         let registry = AIProviderCapabilityRegistry()
 

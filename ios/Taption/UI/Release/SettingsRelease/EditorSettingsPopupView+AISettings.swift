@@ -27,7 +27,7 @@ private struct AISettingsCategoryView: View {
     let sourceFPS: Double
     let currentLanguageTag: String?
     @ObservedObject var correctionNoteModel: WordCorrectionNoteEditorViewModel
-    let onApplyWordCorrections: (String?) -> Void
+    let onApplyWordCorrections: (String?, WordCorrectionNote?) -> Void
     let onApplySubtitleLearningProposalBatch: (SubtitleLearningReviewedProposalBatch) -> Bool
     let onPrepareEnglishTranslation: () -> Void
     let onDraftChanged: (Bool) -> Void
@@ -47,7 +47,7 @@ private struct AISettingsCategoryView: View {
         sourceFPS: Double = FrameClockSync.defaultFPS,
         currentLanguageTag: String?,
         correctionNoteModel: WordCorrectionNoteEditorViewModel,
-        onApplyWordCorrections: @escaping (String?) -> Void,
+        onApplyWordCorrections: @escaping (String?, WordCorrectionNote?) -> Void,
         onApplySubtitleLearningProposalBatch: @escaping (
             SubtitleLearningReviewedProposalBatch
         ) -> Bool = { _ in false },

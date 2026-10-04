@@ -1166,7 +1166,7 @@ struct ContentView: View {
         let calculating = appUILocalization.text(BatchCaptionQueueStrings.calculating)
         return appUILocalization.text(BatchCaptionQueueStrings.summaryTemplate, replacements: [
             "{filename}": item?.displayName ?? "",
-            "{current}": String(batchCaptionQueue.successfulCount + batchCaptionQueue.failedCount), "{total}": String(job.allItems.count),
+            "{current}": String(batchCaptionQueue.successfulCount + batchCaptionQueue.failedCount), "{total}": String(batchCaptionQueue.totalCount),
             "{remaining}": String(batchCaptionQueue.remainingCount),
             "{stage}": appUILocalization.text(item?.phase.title ?? (job.phase == .completed
                 ? BatchCaptionQueueStrings.completed : BatchCaptionQueueStrings.paused)),
@@ -2752,11 +2752,12 @@ struct ContentView: View {
             onSaveEditorInterfaceUserSettings: { settings in
                 model.saveEditorInterfaceUserSettings(settings)
             },
-            onApplyWordCorrections: { language in
+            onApplyWordCorrections: { language, note in
                 guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 Task { @MainActor in
                     _ = await model.applyWordCorrectionsAsync(
-                        language: SubtitleLearningRuntime.languageKey(for: language)
+                        language: SubtitleLearningRuntime.languageKey(for: language),
+                        note: note
                     )
                 }
             },

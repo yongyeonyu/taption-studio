@@ -10,7 +10,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
     typealias Runner = @MainActor (BatchCaptionQueueJob, BatchCaptionQueueItem, @escaping Checkpoint) async throws -> BatchCaptionQueueItem
 
     @Published private(set) var job = BatchCaptionQueueJob() { didSet { refreshSummary() } }
-    @Published private(set) var activeItemID: UUID?
+    @Published private(set) var activeItemID: UUID? { didSet { refreshSummary() } }
     @Published private(set) var progress: Double = 0
     @Published private(set) var estimatedRemainingSeconds: Double?
     @Published private(set) var isStopping = false
@@ -58,9 +58,11 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
     private var subscriptions = Set<AnyCancellable>()
     private var didRestore = false
     private let usesContinuationLease: Bool
-    private(set) var successfulCount = 0
-    private(set) var failedCount = 0
-    private(set) var remainingCount = 0
+    private var progressSummary = BatchCaptionQueueProgressEngineAdapter.Summary()
+    var successfulCount: Int { progressSummary.successfulCount }
+    var failedCount: Int { progressSummary.failedCount }
+    var remainingCount: Int { progressSummary.remainingCount }
+    var totalCount: Int { progressSummary.totalCount }
     var executionID: UUID? { generation }
     var canContinueWithoutBackgroundGPU: () -> Bool = { false }
 
@@ -122,12 +124,9 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
     }
     var canStartOrResume: Bool { canStart || canResume }
     var canChooseCollectionFolder: Bool { job.collectionFolder == nil && (canEditQueue || canResume) }
-    var canRetryFailed: Bool { job.failedCount > 0 && canEditQueue }
+    var canRetryFailed: Bool { failedCount > 0 && canEditQueue }
     var overallProgress: Double {
-        let terminal = job.allItems.filter { $0.phase.isSuccessful || $0.phase == .failed }.count
-        let active = job.items.first { $0.id == activeItemID }
-        let partial = active.map { $0.phase.isSuccessful || $0.phase == .failed ? 0 : progress } ?? 0
-        return min(1, (Double(terminal) + partial) / Double(max(1, job.allItems.count)))
+        progressSummary.overallProgress(activeFraction: progress)
     }
 
     func canRemove(_ item: BatchCaptionQueueItem) -> Bool {
@@ -604,22 +603,12 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         let now = ProcessInfo.processInfo.systemUptime
         guard force || now - lastProgressPublication >= 0.5 else { return }
         lastProgressPublication = now
-        progress = min(1, max(0, fraction))
+        progress = BatchCaptionQueueProgressEngineAdapter.Summary.normalizedFraction(fraction)
         if let lease = continuationLease {
             ContinuedAnalysisTaskCoordinator.shared.update(.captionQueue,
                 progress: overallProgress, lease: lease)
         }
-        let samples = job.allItems.filter { $0.phase.isSuccessful && $0.media.duration > 0 && $0.processingSeconds > 0 }
-        let duration = samples.map { $0.media.duration }.reduce(0, +)
-        let seconds = samples.map { $0.processingSeconds }.reduce(0, +)
-        let remaining = job.items.filter { !$0.phase.isSuccessful && $0.phase != .failed }
-        guard duration > 0, remaining.allSatisfy({ $0.media.duration > 0 }) else {
-            estimatedRemainingSeconds = nil; return
-        }
-        let ratio = seconds / duration
-        estimatedRemainingSeconds = remaining.map { item in
-            item.media.duration * ratio * (item.id == activeItemID ? 1 - progress : 1)
-        }.reduce(0, +)
+        estimatedRemainingSeconds = progressSummary.estimatedRemainingSeconds(activeFraction: progress)
     }
 
     /// Shared Files/Photos/folder import boundary. No partial batch is published
@@ -689,9 +678,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
     }
 
     private func refreshSummary() {
-        successfulCount = job.successfulCount
-        failedCount = job.failedCount
-        remainingCount = job.remainingCount
+        progressSummary = BatchCaptionQueueProgressEngineAdapter.summarize(job, activeItemID: activeItemID)
     }
 
     private func requireOwnership(_ token: UUID) throws {

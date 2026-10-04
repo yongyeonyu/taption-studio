@@ -16,7 +16,7 @@ struct SubtitleLearningHostView: View {
     let sourceFPS: Double
     let currentLanguageTag: String?
     let correctionNoteModel: WordCorrectionNoteEditorViewModel
-    let onApplyWordCorrections: (String?) -> Void
+    let onApplyWordCorrections: (String?, WordCorrectionNote?) -> Void
     let onApplySubtitleLearningProposalBatch: (SubtitleLearningReviewedProposalBatch) -> Bool
     let onPrepareEnglishTranslation: () -> Void
 
@@ -35,7 +35,7 @@ struct SubtitleLearningHostView: View {
         sourceFPS: Double = FrameClockSync.defaultFPS,
         currentLanguageTag: String?,
         correctionNoteModel: WordCorrectionNoteEditorViewModel,
-        onApplyWordCorrections: @escaping (String?) -> Void,
+        onApplyWordCorrections: @escaping (String?, WordCorrectionNote?) -> Void,
         onApplySubtitleLearningProposalBatch: @escaping (
             SubtitleLearningReviewedProposalBatch
         ) -> Bool = { _ in false },
@@ -188,7 +188,7 @@ struct SubtitleLearningHostView: View {
                     accessibilityID: "button.subtitle_learning.reapply",
                     isProminent: false
                 ) {
-                    onApplyWordCorrections(currentLanguageTag)
+                    onApplyWordCorrections(currentLanguageTag, correctionNoteModel.applicationNote)
                 }
             }
         }

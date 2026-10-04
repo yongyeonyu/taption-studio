@@ -280,7 +280,7 @@ extension EditorCanvasView {
             guard SubtitleLearningFeature.isEnabled else {
                 return
             }
-            onApplyWordCorrections(nil)
+            onApplyWordCorrections(nil, nil)
         }
         handlers.onTranslateEnglish = {
             guard SubtitleLearningFeature.isEnabled else {

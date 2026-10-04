@@ -435,7 +435,7 @@ struct EditorCanvasView: View {
     var onTogglePlayheadSliceAction: (() -> Void)? = nil
     let onLoadEditorInterfaceUserSettings: () -> Void
     let onSaveEditorInterfaceUserSettings: (EditorInterfaceSettings) -> Void
-    let onApplyWordCorrections: (String?) -> Void
+    let onApplyWordCorrections: (String?, WordCorrectionNote?) -> Void
     var onApplySubtitleLearningProposalBatch: (SubtitleLearningReviewedProposalBatch) -> Bool = {
         _ in false
     }

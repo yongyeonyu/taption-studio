@@ -103,7 +103,7 @@ struct SubtitleLearningEntryPointTests {
             subtitleSourceRevision: 1,
             currentLanguageTag: "ko-KR",
             correctionNoteModel: makeCorrectionNoteModel(),
-            onApplyWordCorrections: { _ in },
+            onApplyWordCorrections: { _, _ in },
             onPrepareEnglishTranslation: {}
         )
         let window = host(hostView)
@@ -124,7 +124,7 @@ struct SubtitleLearningEntryPointTests {
             subtitleSourceRevision: 1,
             currentLanguageTag: "ko-KR",
             correctionNoteModel: makeCorrectionNoteModel(),
-            onApplyWordCorrections: { _ in },
+            onApplyWordCorrections: { _, _ in },
             onPrepareEnglishTranslation: {}
         )
 
@@ -145,7 +145,7 @@ struct SubtitleLearningEntryPointTests {
             subtitleSourceRevision: 1,
             currentLanguageTag: "ko-KR",
             correctionNoteModel: makeCorrectionNoteModel(),
-            onApplyWordCorrections: { _ in },
+            onApplyWordCorrections: { _, _ in },
             onPrepareEnglishTranslation: {}
         )
         let regularWindow = host(
@@ -254,7 +254,7 @@ struct SubtitleLearningEntryPointTests {
             subtitleSourceRevision: 1,
             currentLanguageTag: "ko-KR",
             correctionNoteModel: makeCorrectionNoteModel(),
-            onApplyWordCorrections: { _ in },
+            onApplyWordCorrections: { _, _ in },
             onPrepareEnglishTranslation: { prepared = true }
         )
 

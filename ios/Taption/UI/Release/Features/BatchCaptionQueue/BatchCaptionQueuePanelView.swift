@@ -229,8 +229,8 @@ struct BatchCaptionQueuePanelView: View {
                         .batchCaptionQueueTextStyle(.title, palette: palette)
                         .lineLimit(1)
                     Text(appUILocalization.text(BatchCaptionQueueStrings.overallProgressTemplate,
-                        replacements: ["{completed}": String(coordinator.job.successfulCount + coordinator.job.failedCount),
-                            "{total}": String(coordinator.job.allItems.count),
+                        replacements: ["{completed}": String(coordinator.successfulCount + coordinator.failedCount),
+                            "{total}": String(coordinator.totalCount),
                             "{percent}": String(Int((coordinator.overallProgress * 100).rounded()))]))
                         .batchCaptionQueueTextStyle(.metadata, palette: palette)
                         .lineLimit(1)
@@ -274,8 +274,8 @@ struct BatchCaptionQueuePanelView: View {
                     .lineLimit(1)
                 Spacer(minLength: 0)
                 Text(appUILocalization.text(BatchCaptionQueueStrings.overallProgressTemplate,
-                    replacements: ["{completed}": String(coordinator.job.successfulCount + coordinator.job.failedCount),
-                        "{total}": String(coordinator.job.allItems.count),
+                    replacements: ["{completed}": String(coordinator.successfulCount + coordinator.failedCount),
+                        "{total}": String(coordinator.totalCount),
                         "{percent}": String(Int((coordinator.overallProgress * 100).rounded()))]))
                     .batchCaptionQueueTextStyle(.metadata, palette: palette)
                     .lineLimit(1)

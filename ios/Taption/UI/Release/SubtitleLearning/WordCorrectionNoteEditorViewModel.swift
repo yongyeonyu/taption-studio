@@ -22,6 +22,9 @@ final class WordCorrectionNoteEditorViewModel: ObservableObject {
     private var suggestionRefreshTask: Task<Void, Never>?
     private var noteObserver: AnyCancellable?
 
+    /// Value snapshot for an explicit re-apply action, without committing the draft.
+    var applicationNote: WordCorrectionNote { note }
+
     init(
         directory: URL,
         language: String? = nil,
