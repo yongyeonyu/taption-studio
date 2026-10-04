@@ -488,3 +488,8 @@
 - 수정: 타임라인 교체 성공 직후 첫 클립의 이름, 클립이 없으면 열린 프로젝트 파일의 stem을 동기 반영한다. 형식·가져오기 엔진·원본을 변경하지 않았다. 일반 열기·빠른 프레임 사이드카 열기에 이전 제목을 주입하고 첫 클립 이름을 검증하며 오래된 Recent 콜백 검사에도 최종 제목 검증을 추가했다.
 - 빌드: 첫 build-for-testing은 위 선택 클립 조건 발견 후 자신의 xcodebuild에 SIGINT를 보내 exit75로 중단했다. 제품 FAIL/PASS가 아니다. 공용 락 해제를 확인하고 보완한 소스로 r2 build-for-testing을 시작했다. 로그/xcresult는 `ios/Reports/PRJ005F319/`에 보존한다. 실제 테스트 실행 수는 아직 0이며 PASS로 처리하지 않는다.
 - 문서 검사: validate_documentation.py는61문서·18로컬링크·9repo스킬·3Claude wrapper 통과했다. 소스 빌드·실기기 제목·재열기·최근 목록·취소·새 후보 검증은 OPEN이다.
+- 최종281: 앱 소스1057555d402ca0c994bb72a32524bb29116f509c의 clean canonical Debug 빌드·서명·정적 버전 검사, 설치 레지스트리와 실제 도움말00.02.77/281/전체SHA를 확인했다. 집중4개 selector는4 실행/4 통과/0 실패/0 스킵이고 xcresult selector 누락0·zero gate 통과다. RemoteControlUITests/testRemoteControlSession()은 별도로1/1·실패0·스킵0이다.
+- 실제 제목: 매번 원래0074를 먼저 열고 저장 목록·네이티브 폴더·정상 전달 파일로 QA0075를 열어 label.video.filename이COR004V314_0075.LRF로 바뀌는 것을 확인했다. 취소는QA제목을 유지하고 최근 목록·재열기도QA이름이 맞았다. 새 managed project_2/project_3의 manifest 각각7/7·원문/SRT 해시가 일치한다.20명령 receipt/92실행op는 화면 판정과 분리하며, 비활성 파일-picker 뒤로가기·비껴간 breadcrumb 탭을 제품 성공으로 세지 않는다.
+- 그룹 관찰: 명시적 openCollection은 코드상 archived를 포함한 전체 자식을 펼친다. 큐23개/보관20개가43개/보관0개로 바뀌었지만43개 항목 ID/내용은 모두 동일했다. 자동 앱 복원과 구분하는 기존 설계이며 소스를 수정하지 않았다. 원래 큐를 사전 바이트로 복원하고 앱 설정의 테스트·UI 변경 키를 복원했다. 재실행 후 큐와 앱 설정 readback이 사전과 같다. 가져온 QA project_2/project_3는 보존했다.
+- 콘솔: 집중 테스트의AVAudioSession 메인 스레드 경고를 실제 로그에 보존했다. UI host 요약의runtimeWarnings0을 앱 전체 경고 부재로 확대하지 않는다. 성능/자원 게이트는OPEN이다.
+- 완료/남음: PRJ005F319만temp.md에서 제거했다. 교정·큐/그룹·편집·Help/iPhone·원본/음질·성능·자원 및 최종배포는OPEN이다. main 로컬 커밋은1057555d4이며 이번 후보의 push/archive/upload/TestFlight는미실행이다. 최종 근거 `ios/Reports/PRJ005F319/delivery-verdict.json`.

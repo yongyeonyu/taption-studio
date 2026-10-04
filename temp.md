@@ -6,15 +6,8 @@
 - 순서: 프로젝트 제목 → 교정노트 → 큐/그룹 → 실행·복구·저장 → 편집 정합성 → UI/도움말/iPhone → 음성/필터 → 출력/성능/자원. 각 ID의 구현·자동·실기기·자료·손/청취 게이트를 분리한다.
 - 자료: 촬영 원본MP4 21개·AUDI_A6·실제 장시간Photos·외부 편집 왕복 자료는 지금 준비 불가다. 해당 게이트는 OPEN으로 보존하고 나머지를 먼저 진행한다.
 - 전달: 필수 원본 검증과 대표님 손/청취 판정 후 최종 소스 동결·새 후보·main 커밋/푸시·iPad 설치·TestFlight VALID/Internal/테스터 노출·설치 readback을 입증한다. 그 전에는 최종 TestFlight를 업로드하지 않는다.
-- 시작: PRJ005F319의 FCPXML 적용 성공 뒤 primaryMediaDisplayName 갱신 누락을 확인하고 최소 수정했다. 집중 검사 실행과 실제 저장 목록/폴더/전달 파일 전환은 아직 OPEN이다.
-
-## PRJ005F319 · 프로젝트 전환 뒤 헤더 제목 동기화
-
-- 재현:280의 저장 프로젝트 열기·네이티브 폴더/전달 파일 가져오기에서 실제 클립/영상/자막은 QA0075인데 상단 헤더 제목은 이전 DJI0074에 머문다. 전달 파일도 성공한 r2에서 재현되며 압축 헤더 전제 오류와 구분한다. 가져온 두 프로젝트의 native manifest 7/7·원문/SRT 바이트는 올바르다.
-- 원인 후보:ContentView의 제목은 model.savedProjectDisplayName을 전달하며 이 값은 primaryMediaDisplayName을 최우선으로 사용한다. 불러온 FCPXML의 프로젝트 이름과 state에는0074가 없다. 네이티브 열기의 primary 이름 갱신 누락과 현재 화면 publication 누락을 구분하고, 오래된 load generation이 새 이름을 덮는지도 확인한다. 아직 원인을 확정하거나 앱 소스를 수정하지 않았다.
-- 다음 허용 범위:ContentViewModel+FCPXMLProjectApply.swift·+FCPXMLSave.swift의 이름 갱신/선택 소유자, 그 경로의 집중 FCPXML-open 검사, temp/test/활성 노트/Reports. 다른 소유자가 필요하면 경로와 이유를 먼저 보고한다. 가져오기 엔진·프로젝트 형식·원본/큐/교정 자료는 보존한다.
-- 기준:동일0074→0075 입력으로 저장 목록/폴더/전달 파일 전환 직후 올바른 프로젝트 제목이 보이고, 멀티클립 제목이 클립 개수 문구로 바뀌지 않는다. 저장·최근 목록·재열기와 취소/오래된 콜백을 검증한다. 앱 수정은 현재 실행/락 종료 후 하고 새 후보를 구분한다.
-- 근거: `ios/Reports/PRJ004U318/candidate-280/delivery-verdict.json`와 `handoff/00.02.76-280-20261004T145831Z/physical/280-after-open-media-labels.txt`, 폴더/전달 파일 결과 화면·native-import-readback.json. 메뉴 통합 PRJ004U318 자체의 iPad 기준은 통과해 test.md로 옮겼다. 도움말/iPhone/없는 촬영 원본21 MP4 보류와 다른 OPEN은 유지한다.
+- 완료: PRJ005F319는281/앱 소스1057555d402ca0c994bb72a32524bb29116f509c에서 집중4/4·UI 호스트1/1·실제 저장 목록/폴더/전달 파일 전환·취소/최근/재열기·원문/SRT/manifest7/7로 입증해 제거했다. 근거 test.md와 Reports/PRJ005F319/delivery-verdict.json. 다음은 COR004V314의 현재 규칙 적용/단일 Undo·다중 자식 전환이다.
+- 보존: 명시적 그룹 열기는 archived를 포함한 전체 자식을 표시하는 기존 설계다. 23+보관20→43+보관0 관찰에서 항목별 내용은 모두 같았다. UI 검증 뒤 원래23/20 큐와 앱 설정을 복원했고 재실행 readback도 일치했다. 자동 큐 복원·사용자 자료 손실과 구분한다.
 
 ## ALL004E311 · 남은 항목 실행·검증·전달
 
