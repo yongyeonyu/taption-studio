@@ -1,5 +1,11 @@
 # 남은 작업
 
+## HRS005F322 · iPhone 실기기 공용 테스트 호스트
+
+- 원인: 실제 iPhone18에 앱282 설치/실행은 성공했지만 TaptionPhysicalUITests의 테스트 전용 호스트는 iPad 기기군2로 제한돼 destination 판정에서 exit70·실행0이다. CLI 기기군 override로도 사전 판정이 바뀌지 않았다.
+- 해결: pbxproj의 com.taption.studio.tests Debug/Release 두 기기군만1,2로 맞춘다. 실제 앱/형식/버전/엔진은 변경하지 않으며 설치 앱84009fbc55ff6cb28b2e1fc6703c80f945529ada와 새 러너 소스를 구분한다.
+- 기준: phone host 빌드 및 실제 iPhone 두 대에서 정확한 RemoteControlUITests/testRemoteControlSession() selector/counts·현재 앱 버전/전체SHA readback. 잠금/자동화/미디어 전제는 제품 실패로 처리하지 않는다. 근거 Reports/ALL005E320/phones/.
+
 ## ALL005E320 · 전체 잔여 작업 실행
 
 - 범위: 모든 잔여 항목의 도움말·iPhone 검증을 재개한다. 시뮬레이터는 재설치하지 않는다. 기존 증거는 소스·입력·설정이 일치할 때 재사용한다.

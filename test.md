@@ -506,3 +506,9 @@
 - UI r1 호스트1실행/0통과/1실패는 키보드가 닫힌 뒤 Escape 입력의 focus 부재이며 앱 크래시로 해석하지 않는다. 실패 명령의 apply prefix 이후 상태는 r2에서 실제 읽었다. Escape 제거 후 같은 후보 r2의 정확한 RemoteControlUITests/testRemoteControlSession()는1실행/1통과/0실패/0스킵이다. 이전 실패도 보존한다.
 - 복원 후 앱 재실행 readback: 원래23 visible/보관20 큐·marker·추천 파일은 바이트 동일. 최근10/그룹3/접근28 기록의 내용·bookmark는 동일하고 첫 항목 ID/lastOpenedAt/lastGrantedAt만 정상 재열기로 갱신됐다. preference 전체 바이트 동일로 주장하지 않는다. 임시 규칙은 UI 삭제/저장으로 제거했고 원래 없었던 규칙 파일은 유효한 빈 rules 파일로 남는다. 원본 파일을 제거하지 않았다. `Reports/COR005F321/restoration-verdict.json`.
 - COR005F321만 완료 제거. 상위COR004V314/COR004F310의 영속성·다중자식·AI 품질·손/청취/성능은 OPEN. 촬영원본/대표님판정 전 최종배포 게이트는 유지.
+
+
+## HRS005F322 · iPhone 대상 판정 전제
+
+- 실제18ProMax OS27.2 Beta, 11Pro OS27.0.1·개발자모드 enabled·paired. 18은 기존275 prefs/추천 파일 보존 후 검증된84009fbc55ff6cb28b2e1fc6703c80f945529ada 바이너리로282 설치/실행 및 registry readback 성공. 11은 기존 앱 없음. 18 current 큐 marker 조회는 파일 없음 오류로 보존하며 큐가 없다고 전체 판정하지 않는다.
+- 공용 호스트 iPad 전용 기기군으로 initial test와 CLI-override build 모두 exit70, 실제 테스트0. 앱 크래시/PASS로 해석하지 않는다. 해당 테스트 전용 Debug/Release 기기군을 수정하고 재검증한다. 실제 앱 소스는 변경되지 않아 후보282를 유지한다.

@@ -19,3 +19,5 @@
 - OPEN: persistent UUID/source-frame evidence, multi-child transitions, real AI quality/listening and all remaining temp.md gates. The version checkpoint was statically validated, not executed for282.
 - Required original21 camera MP4, AUDI_A6, long Photos and external-editor roundtrip materials are unavailable. Original-media and owner touch/listening gates must precede final distribution.
 - NOT_RUN: archive/export/upload/ASC/Internal/TestFlight282. Do not infer these from a development install.
+
+- Phone harness follow-up HRS005F322: test-only host admits iPhone/iPad families. Reuse the validated installed app source84009fbc55ff6cb28b2e1fc6703c80f945529ada; later harness/documentation commits do not relabel that app. iPhone18 registry/install/launch succeeded, actual UI/readback remains OPEN. Earlier destination-rejected runs executed0.
