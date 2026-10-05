@@ -290,6 +290,84 @@ struct BatchCaptionQueueCoordinatorTests {
         await fixture.cleanup()
     }
 
+    @Test func emptyQueueShowsExtensionSelectionUntilChosenItemsAreAdmitted() async throws {
+        let fixture = try await Fixture.make(itemCount: 1)
+        let c = Self.emptyAdmissionCoordinator(in: fixture)
+        let incoming = (1...57).flatMap { index in
+            ["LRF", "MP4"].map { fileExtension in
+                BatchCaptionQueueItem(source: .photos("source-\(index)-\(fileExtension)"),
+                    displayName: "Clip-\(index).\(fileExtension)")
+            }
+        }
+        var processingCalls = 0
+        c.runner = { _, item, _ in processingCalls += 1; return item }
+        #expect(!c.hasItems && !c.isPanelVisible)
+        await c.offerImportedItems(incoming, jobID: c.job.id)
+        let request = try #require(c.pendingExtensionSelection)
+        #expect(request.conflicts.count == 57 && c.job.items.isEmpty)
+        #expect(c.isPanelVisible && c.isExtensionSelectionPresented && !c.canEditQueue)
+        c.selectExtensions(request.id, choices: Dictionary(uniqueKeysWithValues:
+            request.conflicts.map { ($0.id, "mp4") }))
+        #expect(c.isPanelVisible && !c.isExtensionSelectionPresented && c.job.items.isEmpty)
+        await c.finishExtensionSelection(request.id)
+        #expect(c.isPanelVisible && c.canEditQueue && c.pendingExtensionSelection == nil)
+        #expect(c.job.items.count == 57)
+        #expect(c.job.items.map(\.displayName) == (1...57).map { "Clip-\($0).MP4" })
+        #expect(!c.isRunning && c.executionID == nil && processingCalls == 0)
+        c.runner = nil
+        await fixture.cleanup()
+    }
+
+    @Test func cancelledEmptyExtensionSelectionHidesPanelAndAllowsNextImport() async throws {
+        let fixture = try await Fixture.make(itemCount: 1)
+        let c = Self.emptyAdmissionCoordinator(in: fixture)
+        await c.offerImportedItems([
+            .init(source: .photos("proxy"), displayName: "Clip.LRF"),
+            .init(source: .photos("original"), displayName: "Clip.MP4")
+        ], jobID: c.job.id)
+        let request = try #require(c.pendingExtensionSelection)
+        #expect(c.isPanelVisible)
+        c.cancelExtensionSelection(request.id)
+        #expect(!c.isPanelVisible && !c.isExtensionSelectionPresented && c.canEditQueue)
+        #expect(c.job.items.isEmpty && !c.isForegroundDocumentLocked)
+        c.selectExtensions(request.id, choices: [request.conflicts[0].id: "mp4"])
+        await c.finishExtensionSelection(request.id)
+        #expect(c.job.items.isEmpty)
+        let next = BatchCaptionQueueItem(source: .photos("next"), displayName: "Next.mp4")
+        await c.offerImportedItems([next], jobID: c.job.id)
+        #expect(c.isPanelVisible && c.job.items.map(\.source) == [next.source])
+        #expect(!c.isRunning && c.executionID == nil)
+        await fixture.cleanup()
+    }
+
+    @Test func stopDismissesEmptyExtensionSelectionAndRejectsLateChoice() async throws {
+        let fixture = try await Fixture.make(itemCount: 1)
+        let c = Self.emptyAdmissionCoordinator(in: fixture)
+        await c.offerImportedItems([
+            .init(source: .photos("proxy"), displayName: "Clip.LRF"),
+            .init(source: .photos("original"), displayName: "Clip.MP4")
+        ], jobID: c.job.id)
+        let request = try #require(c.pendingExtensionSelection)
+        #expect(c.isPanelVisible)
+        c.stop()
+        #expect(c.isPanelDismissed && !c.isPanelVisible && c.canEditQueue)
+        #expect(c.pendingExtensionSelection == nil && !c.isExtensionSelectionPresented)
+        c.selectExtensions(request.id, choices: [request.conflicts[0].id: "mp4"])
+        await c.finishExtensionSelection(request.id)
+        #expect(c.job.items.isEmpty && !c.isPanelVisible && !c.isForegroundDocumentLocked)
+        let dismissalRetained = try c.store.isPanelDismissed(for: c.job.id)
+        #expect(dismissalRetained)
+        await fixture.cleanup()
+    }
+
+    private static func emptyAdmissionCoordinator(in fixture: Fixture) -> BatchCaptionQueueCoordinator {
+        BatchCaptionQueueCoordinator(
+            store: BatchCaptionQueueStore(rootURL: fixture.root.appendingPathComponent("empty-admission-store")),
+            usesContinuationLease: false,
+            subtitleProjectDirectoryURL: fixture.root.appendingPathComponent("project", isDirectory: true)
+        )
+    }
+
     @Test func choosingNewExtensionKeepsExistingCardAndRejectsQueuedOnlyChoice() async throws {
         let fixture = try await Fixture.make(itemCount: 1)
         let c = fixture.coordinator

@@ -678,3 +678,12 @@
 - 최종 current `8B93826D-8D00-42BF-9E3D-5035FD9F393C`는draft/0항목·생성0/57·실행 전이며 이전 job9575DD42-1DB0-4DD6-93A0-7A5F75FDBA73의78개 항목 기록은 전후 동일하다. 원본/기존 완료 결과를 삭제하지 않았다. 원본 바이트 해시, 새 SRT/MOV 생성·외부 저장·음질·출력 투명도는 미입증이다.
 - PRJ005U333의 그룹/개별 glyph·역할이 일반288 화면에 반영됐지만 현 테마에서 색상 차이가 작다. 눈에 띄는 그룹 강조 및 다른 테마 조합은 OPEN으로 복원했다.
 - 근거: `QUE005S332/physical-r3/verdict.json`, xcresult-summary/tests, queue-final/prior-final, commands/native-sd-root·native-dcim·safe-final-app 화면/트리와 safe-quit-response.json. 종료된79887 러너를 재사용하지 않는다.
+
+### QUE005F335 / QUE005S332 · SD 재연결 후 실제 읽기 완료·빈 큐 선택 UI 원인
+
+- 대표님이 SD 재연결 완료를 알려주셨다. 일반288/앱SHA bd56f61e6d3790472cde631f2f0f50302ca615dc를 실제 Help에서 다시 확인했다. native Files와 앱 폴더 picker에서 SD root→DCIM→DJI_001이 실제로 표시됐고 재연결 전 내용 불일치를 이번 화면에서 재현하지 않았다. 재연결이 특정 파일 제공자/하드웨어 원인을 증명하지는 않는다.
+- 실제 폴더 import 뒤 metadata started171/finished171, 고유 MP457/LRF57, 모두 resolved/영상 트랙 있음, 취소0/미확인0, 최대136ms였다. 입력은0001~0057이며 정확한 이름과 로그는 physical-r4/admission-measurements.json·admission-events.json에 있다. 이번 정체는 AV 읽기 완료 전의 대기가 아니다.
+- 큐는draft/0개이고 선택 UI/패널도 없었다. offerImportedItems는57개 확장자 충돌의 선택을 먼저 요구하는 반면 패널의 sheet 호스트는 hasItems만으로 표시됐다. isPanelVisible에 미완료 선택을 포함하는 최소 수정과 빈 큐57쌍의 선택/취소/stop·늦은 선택 회귀를 추가했다. 자동 선택·큐 JSON 쓰기·원본 변경으로 우회하지 않았다.
+- 앱 재실행으로 미완료 선택을 중단하고 Files enabled/hittable, 실제 quit/exit0·자체lock 해제 후 수정했다. 같은 physical-r4.xcresult에서 정확한 RemoteControlUITests/testRemoteControlSession()은1실행/1통과/0실패/0스킵이다. 제품 입력/생성 통과로 해석하지 않는다. 생성0/57이며 외부 저장/원본 바이트·음질·alpha는 미입증이다.
+- pre-cut generic-r1 컴파일 exit0/실행 테스트0. 마지막 테스트의 dismissal 영수증 assertion은 컴파일 뒤 조정됐으므로 새 후보 집중 검사에서 최종 소스를 검증한다. 새 후보289 설치와 실제57개 선택·Start는 아직 미실행이다.
+- 근거: `ios/Reports/QUE005S332/physical-r4/verdict.json`, native/picker DCIM·DJI, candidate-288, import/post-admission/stopped-hidden-admission 화면·명령·로그와 `ios/Reports/QUE005F335/scope.json`, generic-r1.log/exit/xcresult. 종료된21018 핸들을 재사용하지 않는다.

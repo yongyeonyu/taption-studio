@@ -1,5 +1,12 @@
 # 남은 작업
 
+## QUE005F335 · 빈 큐의 확장자 선택 창이 표시되지 않음
+
+- 원인: SD 재연결 후 실제 DJI_001 폴더와 MP4/LRF57쌍을 확인했다. 288의 admission 메타데이터171회가 모두 resolved/영상 트랙 있음으로 끝났으나 큐는0개였다. 확장자 선택은 BatchCaptionQueuePanelView의 sheet가 소유하지만 Coordinator.isPanelVisible은 hasItems만 요구해 첫 혼합 확장자 입력의 선택 UI 호스트를 제거한다. 임의로 MP4/LRF를 선택하거나 큐 JSON을 조작하지 않는다.
+- 해결 범위: Coordinator의 패널 표시 조건에 대기 중인 확장자 선택을 포함한다. 취소/stop의 isPanelDismissed 우선순위와 기존 카드·설정·단계·원본·저장 규칙을 유지한다. 해당 Coordinator 회귀와 후보 버전/릴리스·temp/test만 수정한다.
+- 기준: 빈 큐의 선택 창 표시·선택 완료 전 항목0개·MP4만 선택 후57개 추가·자동 시작 없음, 선택 취소/stop 후 패널 부재·늦은 선택 차단·재추가를 집중 검사한다. 새 일반 후보에서 실제 선택 창과 MP457개/정확한 메타데이터·Start/Pause·SRT/MOV 목적지와 결과를 확인한다.
+- 안전/근거: physical-r4는 실제 앱 재실행으로 미완료 선택을 중단하고 quit/exit0·자체 lock 해제 후 소스를 수정한다. `ios/Reports/QUE005S332/physical-r4/`의 native/picker DCIM·DJI 화면, admission-measurements.json(started171/finished171/MP457/LRF57/unresolved0/max136ms), post-admission·stopped-hidden-admission 화면과 xcresult; 수정 범위는 `ios/Reports/QUE005F335/scope.json`이다. 생성은0/57이다.
+
 ## QUE005F334 · SD 큐 추가의 메타데이터 무기한 대기
 
 - 원인/관측: 일반287에서 SD root와 실제 DJI_001 폴더 추가 뒤 접근 참조는 갱신됐으나 항목0개와 가져오기 잠금이 계속됐다. 폴더 수집 뒤 addFiles의 메타데이터/원본 검증 읽기가 완료 전 모든 항목 추가를 막는 구조이며 AVAsset 읽기에는 시간 제한이 없다. 아직 정확한 정체 파일/AV 내부 원인은 미입증이다.
@@ -14,7 +21,7 @@
 - 요청: 실제 SD `DCIM/DJI_001`의 MP4 57개 전체 처리를 대표님이 승인했다. 현재 메인 자동자막 설정으로 처리하며 MOV 기본 저장은 Files/폴더 원본과 같은 폴더, Photos 원본은 앨범이다. SRT 기본값은 앱 Documents/project이며 폴더가 없으면 생성 확인을 먼저 받는다.
 - 구현/완료 근거: SRT/MOV 목적지·공통 이름 예약·SRT 목적지 영수증과 프로젝트 폴더 확인/취소/늦은 승인 차단을 구현했다. 후보00.02.83(287), 로컬 main 앱 소스 `402f4b943f98635bb3e2f76025e551fda860c0ce`. 같은 focused-unit-r1.xcresult의 정확한15개가15실행/15통과/0실패/0스킵이다. 일반 빌드·서명·설치·등록 버전·실제 Help 전체SHA를 확인했고, 임시 기기 진단 호스트 뒤에는 동일한 클린 일반 후보로 복구했다.
 - 실제 입력 판별: SD root bookmark의 실제 경로로 읽기 권한을 시작했다. 첫 진단은 root EIO5/MISC EINVAL22로 실패했다. 두 번째는 일반/조정된 읽기 모두 성공했고 결과가 같았다. 실제 MISC에는 AC006.db/IDX/THM만 있으며 재귀 MP4는0개, DCIM/DJI_001에는 MP457개(0001~0057)·LRF57개가 있다. 조정된 읽기만 오류를 고쳤다고 주장하지 않는다. 이전 빈 화면을 ‘원본 없음’ 증거로 사용하지 않는다.
-- 현재 실행 요청: 대표님이57개 처리를 승인했다. 설치본은 일반 `00.02.84 (288)`/앱 소스 `bd56f61e6d3790472cde631f2f0f50302ca615dc`이며 실제 Help에서 readback했다. native Files의 SD root에는 DCIM/LOST+FOUND/MISC가 있지만 DCIM을 누르면 시스템 파일이 보인다. SD 재연결을 요청했고 답변 대기 중이다. 파일 제공자/마운트/앱 탐색 원인은 확정하지 않았다. 재연결 후 실제 DCIM/DJI_001 MP4 목록을 확인하고 추가·Start한다. 생성0/57이며 시작을 입증하지 않았다.
+- 현재 실행 요청: 대표님이57개 처리를 승인했고 SD 재연결 완료를 알려주셨다. 설치본은 일반 `00.02.84 (288)`/앱 소스 `bd56f61e6d3790472cde631f2f0f50302ca615dc`이며 실제 Help에서 readback했다. 재연결 전 native Files의 SD root에는 DCIM/LOST+FOUND/MISC가 있지만 DCIM을 누르면 시스템 파일이 보였다. 파일 제공자/마운트/앱 탐색 원인은 확정하지 않았다. 새 physical-r4에서 실제 DCIM/DJI_001 MP4 목록을 확인하고 추가·Start한다. 아직 생성0/57이며 시작을 입증하지 않았다. 앱 소스를 바꾸거나288을 재빌드하지 않는다.
 - 보존/안전 상태: 기존78개 전체 항목·설정과 완료/무음20개 기록은 동일하다. 이전 그룹/원본/결과를 보존하고 별도 job `8B93826D-8D00-42BF-9E3D-5035FD9F393C`는 draft/0개다. physical-r1 RemoteControl selector는1/1(명령 러너만) 뒤 quit/자체lock 해제다. 읽기 전용 진단 selector는 별도 xcresult 두 개에서 각각1/1이며, 임시 테스트 추가분은 Reports에 보관하고 원래 소스로 복원했다. 기기에는 테스트 플러그인이 없는 일반287을 복구했다.
 - 남은 기준: 실제 MP4 입력·유효 메타데이터 확인→메인 설정 고정·실제 Start/Pause 전환→전체 항목 완료/실패/무음, SRT의 project 저장·MOV 원본 폴더/Photos 저장 바이트·해시·길이/FPS/프레임/실제 alpha와 원본 보존을 대조한다. 기존 실기기 OPEN을 이 결과로 닫지 않는다. 생성·외부 저장/품질은 아직 NOT_RUN이다.
 - 근거: `ios/Reports/QUE005S332/`의 focused-selector-readback, runtime-readback, sd-directory-probe, sd-directory-coordinated-probe, sd-source-classification, prior-queue-retention, safe-final-readback, normal-restoration, source-probe-only.patch. push/TestFlight·원본/기존 결과 삭제·이전 전체큐 실행은 범위 밖이다.

@@ -142,7 +142,9 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
     }
 
     var hasItems: Bool { !job.items.isEmpty }
-    var isPanelVisible: Bool { hasItems && !isPanelDismissed }
+    var isPanelVisible: Bool {
+        !isPanelDismissed && (hasItems || pendingExtensionSelection != nil)
+    }
     var isRunning: Bool { task != nil && job.phase == .running }
     var isDocumentLocked: Bool { isStopping || isForegroundOpening || job.phase == .running || job.phase == .paused }
     private var isIdleForQueueMutation: Bool { !isDocumentLocked && task == nil && !isStopping && !isImporting }
