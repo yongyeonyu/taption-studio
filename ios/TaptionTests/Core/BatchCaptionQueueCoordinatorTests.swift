@@ -102,6 +102,110 @@ struct BatchCaptionQueueCoordinatorTests {
         await fixture.cleanup()
     }
 
+    @Test func cancelledQueueCanImportFilesAgainWithoutStartingAndRetainsExistingItems() async throws {
+        let fixture = try await Fixture.make(itemCount: 2, firstItemCompleted: true)
+        let c = fixture.coordinator
+        let previous = c.job
+        let urls = try ["Fresh-A.mp4", "Fresh-B.LRF"].map {
+            try Self.makeAdmissionFile(fixture: fixture, name: $0)
+        }
+        var processingCalls = 0
+        c.runner = { _, item, _ in processingCalls += 1; return item }
+
+        c.stop()
+        #expect(!c.isPanelVisible && !c.isForegroundDocumentLocked)
+        #expect(c.canEditQueue && c.job.items == previous.items)
+        await c.addFiles(urls)
+
+        #expect(c.isPanelVisible && !c.isPanelDismissed)
+        #expect(c.job.id == previous.id && c.job.settings == previous.settings)
+        #expect(Array(c.job.items.prefix(2)) == previous.items)
+        #expect(c.job.items.count == 4)
+        #expect(Array(c.job.items.suffix(2)).map(\.displayName) == urls.map(\.lastPathComponent))
+        #expect(c.job.items.suffix(2).allSatisfy { $0.phase == .ready && $0.media.duration > 0 })
+        #expect(!c.isRunning && c.executionID == nil && processingCalls == 0)
+        let dismissedAfterImport = try c.store.isPanelDismissed(for: c.job.id)
+        #expect(c.canEditQueue && !dismissedAfterImport)
+        let saved = try await Self.waitForSavedItems(c)
+        #expect(saved.items == c.job.items)
+
+        c.stop()
+        #expect(!c.isPanelVisible && !c.isForegroundDocumentLocked)
+        let recreated = try await Fixture.restore(store: fixture.store)
+        #expect(!recreated.isPanelVisible && recreated.canEditQueue)
+        #expect(recreated.job.items == c.job.items && !recreated.job.resumeOnForeground)
+        await fixture.cleanup()
+    }
+
+    @Test func cancelledQueueCanImportFilesAgainAfterStoreRecreation() async throws {
+        let fixture = try await Fixture.make(itemCount: 1, firstItemCompleted: true)
+        let previous = fixture.coordinator.job
+        fixture.coordinator.stop()
+        _ = try await Self.waitForSavedItems(fixture.coordinator)
+        let newStore = BatchCaptionQueueStore(rootURL: fixture.root.appendingPathComponent("store"))
+        let recreated = try await Fixture.restore(store: newStore)
+        #expect(!recreated.isPanelVisible && !recreated.isForegroundDocumentLocked)
+        #expect(recreated.canEditQueue && recreated.job.items == previous.items)
+        let urls = try ["Cold-A.mp4", "Cold-B.LRF"].map {
+            try Self.makeAdmissionFile(fixture: fixture, name: $0)
+        }
+
+        await recreated.addFiles(urls)
+
+        #expect(recreated.isPanelVisible && !recreated.isRunning)
+        #expect(recreated.job.id == previous.id && recreated.job.items.count == 3)
+        #expect(recreated.job.items[0] == previous.items[0])
+        #expect(Array(recreated.job.items.suffix(2)).map(\.displayName) == urls.map(\.lastPathComponent))
+        #expect(recreated.job.items.suffix(2).allSatisfy { $0.phase == .ready && $0.media.duration > 0 })
+        let dismissedAfterImport = try newStore.isPanelDismissed(for: previous.id)
+        #expect(!recreated.job.resumeOnForeground && !dismissedAfterImport)
+        let saved = try await Self.waitForSavedItems(recreated)
+        #expect(saved.items == recreated.job.items)
+        let reopened = try await Fixture.restore(store: newStore)
+        #expect(reopened.isPanelVisible && !reopened.isRunning)
+        #expect(reopened.job.items == recreated.job.items)
+        await fixture.cleanup()
+    }
+
+    @Test func cancelledWorkerRejectsReaddUntilCleanupThenAcceptsSameFile() async throws {
+        let fixture = try await Fixture.make(itemCount: 2, firstItemCompleted: true)
+        let c = fixture.coordinator
+        let completed = c.job.items[0]
+        let url = try Self.makeAdmissionFile(fixture: fixture, name: "After-Cleanup.mp4")
+        let barrier = MainActorBarrier()
+        defer { barrier.release() }
+        var processingCalls = 0
+        c.runner = { _, item, _ in
+            processingCalls += 1
+            await barrier.wait()
+            return item
+        }
+        c.start()
+        try await Self.waitUntil { processingCalls == 1 }
+        c.stop()
+        #expect(!c.isPanelVisible && !c.isForegroundDocumentLocked)
+        let retained = c.job.items
+        // Discriminating control: the identical fresh file must be rejected
+        // while the cancelled worker still owns its cleanup lease.
+        await c.addFiles([url])
+        #expect(c.isStopping && !c.canEditQueue)
+        #expect(!c.isPanelVisible && c.job.items == retained)
+        let dismissedDuringCleanup = try c.store.isPanelDismissed(for: c.job.id)
+        #expect(dismissedDuringCleanup)
+
+        barrier.release()
+        try await Self.waitUntil { !c.isStopping }
+        await c.addFiles([url])
+
+        #expect(c.isPanelVisible && c.canEditQueue)
+        #expect(c.job.items.count == 3 && c.job.items[0] == completed)
+        #expect(c.job.items.last?.displayName == url.lastPathComponent)
+        #expect(c.job.items.last?.phase == .ready)
+        #expect(!c.isRunning && processingCalls == 1)
+        _ = try await Self.waitForSavedItems(c)
+        await fixture.cleanup()
+    }
+
     @Test func choosingNewExtensionKeepsExistingCardAndRejectsQueuedOnlyChoice() async throws {
         let fixture = try await Fixture.make(itemCount: 1)
         let c = fixture.coordinator
@@ -1072,6 +1176,35 @@ struct BatchCaptionQueueCoordinatorTests {
         #expect(c.pendingDuplicateAddition?.duplicateNames == ["Source.mp4"])
         c.cancelDuplicateAddition()
         await fixture.cleanup()
+    }
+
+    /// One-second, two-frame silent MP4 for real file admission/metadata only.
+    /// This fixture is not SD-card, recognition, export or listening evidence.
+    private static func makeAdmissionFile(fixture: Fixture, name: String) throws -> URL {
+        let encoded = """
+            AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAMxbW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAA+gAAQAAAQAAAAAAAAAAAAAAAAEAAAAA
+            AAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAlx0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAAB
+            AAAAAAAAA+gAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAACAAAAAgAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAA
+            AAEAAAPoAAAAAAABAAAAAAHUbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAABAAAAAQABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRl
+            b0hhbmRsZXIAAAABf21pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAT9zdGJsAAAAv3N0c2QA
+            AAAAAAAAAQAAAK9hdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAACAAIABIAAAASAAAAAAAAAABFExhdmM2My4xLjEwMiBsaWJ4MjY0AAAAAAAAAAAAAAAA
+            GP//AAAANWF2Y0MBZAAK/+EAGGdkAAqs2UlsBEAAAAMAQAAAAwEDxIllgAEABmjr48siwP34+AAAAAAQcGFzcAAAAAEAAAABAAAAFGJ0cnQAAAAAAAAWuAAA
+            AAAAAAAYc3R0cwAAAAAAAAABAAAAAgAAIAAAAAAUc3RzcwAAAAAAAAABAAAAAQAAABxzdHNjAAAAAAAAAAEAAAABAAAAAgAAAAEAAAAcc3RzegAAAAAAAAAA
+            AAAAAgAAAsoAAAANAAAAFHN0Y28AAAAAAAAAAQAAA2EAAABhdWR0YQAAAFltZXRhAAAAAAAAACFoZGxyAAAAAAAAAABtZGlyYXBwbAAAAAAAAAAAAAAAACxp
+            bHN0AAAAJKl0b28AAAAcZGF0YQAAAAEAAAAATGF2ZjYzLjEuMTAyAAAACGZyZWUAAALfbWRhdAAAAq0GBf//qdxF6b3m2Ui3lizYINkj7u94MjY0IC0gY29y
+            ZSAxNjUgcjMyMjIgYjM1NjA1YSAtIEguMjY0L01QRUctNCBBVkMgY29kZWMgLSBDb3B5bGVmdCAyMDAzLTIwMjUgLSBodHRwOi8vd3d3LnZpZGVvbGFuLm9y
+            Zy94MjY0Lmh0bWwgLSBvcHRpb25zOiBjYWJhYz0xIHJlZj0zIGRlYmxvY2s9MTowOjAgYW5hbHlzZT0weDM6MHgxMTMgbWU9aGV4IHN1Ym1lPTcgcHN5PTEg
+            cHN5X3JkPTEuMDA6MC4wMCBtaXhlZF9yZWY9MSBtZV9yYW5nZT0xNiBjaHJvbWFfbWU9MSB0cmVsbGlzPTEgOHg4ZGN0PTEgY3FtPTAgZGVhZHpvbmU9MjEs
+            MTEgZmFzdF9wc2tpcD0xIGNocm9tYV9xcF9vZmZzZXQ9LTIgdGhyZWFkcz0xIGxvb2thaGVhZF90aHJlYWRzPTEgc2xpY2VkX3RocmVhZHM9MCBucj0wIGRl
+            Y2ltYXRlPTEgaW50ZXJsYWNlZD0wIGJsdXJheV9jb21wYXQ9MCBjb25zdHJhaW5lZF9pbnRyYT0wIGJmcmFtZXM9MyBiX3B5cmFtaWQ9MiBiX2FkYXB0PTEg
+            Yl9iaWFzPTAgZGlyZWN0PTEgd2VpZ2h0Yj0xIG9wZW5fZ29wPTAgd2VpZ2h0cD0yIGtleWludD0yNTAga2V5aW50X21pbj0yIHNjZW5lY3V0PTQwIGludHJh
+            X3JlZnJlc2g9MCByY19sb29rYWhlYWQ9NDAgcmM9Y3JmIG1idHJlZT0xIGNyZj0yMy4wIHFjb21wPTAuNjAgcXBtaW49MCBxcG1heD02OSBxcHN0ZXA9NCBp
+            cF9yYXRpbz0xLjQwIGFxPTE6MS4wMACAAAAAFWWIhAAU//73x0/ApurcIsucSQB/4QAAAAlBmiFsQS/+tcA=
+            """
+        let data = try #require(Data(base64Encoded: encoded, options: .ignoreUnknownCharacters))
+        let url = fixture.root.appendingPathComponent(name)
+        try data.write(to: url, options: .atomic)
+        return url
     }
 
     private static func waitForSavedItems(_ c: BatchCaptionQueueCoordinator) async throws -> BatchCaptionQueueJob {

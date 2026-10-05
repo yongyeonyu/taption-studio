@@ -570,3 +570,15 @@
 - RC 증거: 최초 명령의 현재 ID가 완료되지 않아 timeout했고, 복사된 rc_out에는 이전283의 다른 ID가 남았다. 이 오래된 response를 이번 화면 실행으로 세지 않았다. actual current selector/응답이 없으므로 SD 카드 선택·2영상 실행·취소·재시작·메뉴8종·모두 삭제·확장자 선택은 미실행/OPEN이다.
 - 보존/재개: 기존57개 카드/보관20개 결과의 queue-before/current/preferences를 보관했다. 설치 후 같은 job의 queue.json을 다시 읽어 stopped·카드57/보관20·양쪽 ID와 순서 일치를 확인했다(existing-record-retention.json). 이는 기록 보존이며 원본/출력 바이트 해시 증거는 아니다. 원본·완료 생성물·기존 그룹은 삭제/자동 실행하지 않았다. SD는 Mac의 /Volumes에 마운트되지 않았으므로 iPad Files 화면 선택을 통해 두 영상만 검증한다. 대표님께 기기 직접 암호 인증을 요청했으며 인증 전 동일 UI 실행을 반복하지 않는다. 종료된 자체 러너/드라이버와 해제된 build lock을 확인했다.
 - 근거: `ios/Reports/IPD005V328/`의 candidate, focused-r1 summary/tests/selector-readback/zero gate, canonical build/compiler, signing, built-app, install/launch/registry, physical-r1 summary/tests/classification 및 after-ui-initialization-error.png. 기존 장시간 Photos·21개 촬영 원본·청취/손·성능·배포 게이트는 이 결과로 닫지 않는다.
+
+## QUE005V329 · 취소 후 숨김·파일 재추가·상태 복원
+
+- 요청/범위: 대표님의 취소 후 대기열 숨김과 다시 큐에 추가되는지 검증한다. 앱 기능 코드·현지화·버전은 변경하지 않고 코디네이터 테스트3개와 1초/2프레임/무음 MP4 fixture만 추가했다. 동일 바이트를 `.mp4`/`.LRF`로 파일 가져오기에 넣어 실제 메타데이터 읽기와 상태 전환을 확인한다. SD 촬영 원본·인식/출력 품질 증거가 아니다.
+- 정확한 실행: `focused-r2.xcresult`는 iPad Pro12.9/iPadOS27.0.1에서 **3실행/3통과/0실패/0스킵**이다. `BatchCaptionQueueCoordinatorTests/cancelledQueueCanImportFilesAgainWithoutStartingAndRetainsExistingItems()`, `cancelledQueueCanImportFilesAgainAfterStoreRecreation()`, `cancelledWorkerRejectsReaddUntilCleanupThenAcceptsSameFile()` 모두 존재/Passed이며 별도 zero gate(min3) 통과했다.
+- 결과: 취소 호출 직후 run-loop yield 없이 패널 표시/전경 잠금 해제, 기존 카드/완료 항목·설정 유지, MP4·LRF 두 입력 추가/저장/자동 처리 시작 없음, 두 번째 취소의 숨김·복원 확인. 새 디스크 store/코디네이터에서 취소 숨김을 복원한 뒤 두 입력을 추가하고 다시 재열어 표시/카드가 유지되는 것도 확인했다.
+- 대조군: 같은 신규 파일을 취소된 작업의 정리 lease가 남아 있을 때 거부하고, lease 종료 후에는 허용해야 한다. 양쪽 결과가 달라져야 통과하므로 단순 반복 호출 동등성 검사가 아니다. 정리 중에는 새 추가가 잠시 차단되는 계약이며 무조건 즉시 추가 허용으로 설명하지 않는다.
+- 빌드 이력: 단위 r1은 새 assertion3개에서 throwing accessor의 try를 누락한 테스트 작성 컴파일 오류로 실행0/NOT_RUN이었다. 함수 결과를 try로 먼저 읽도록 테스트만 수정한 뒤 r2를 실행했다. 실제 앱 오류/제품 회귀로 계산하지 않는다. 소유자 build lock·Swift5/Lifetimes/sandbox/regex/indexNO 유지, 테스트 전용 patch와 최종 source hash 보존.
+- 물리 UI: 이전 암호창이 닫힌 실제 preflight-screen을 보고 기존 컴파일된 UI 러너를 test-without-building으로 재사용했다. physical-r2는 자동화 초기화 시간 초과 오류1/통과0/스킵0이며 정확한 RemoteControl selector가 실행되지 않았다. 어떠한 실제 Cancel/파일 선택 명령도 전송하지 않았다. 대표님이 ‘지금은 인증하기 어려움’으로 답해 추가 UI 실행을 하지 않는다. 실제 플로팅 화면/SD 두 영상/콜드 재시작은 OPEN이다.
+- 호스트/전달 구분: Taption scheme의 unit xctestrun은 `com.taption.studio` 자체를 host로 쓰고 앱 bundle URL이 교체됐다. 레지스트리는285이며 unit host provenance는 `27505b937541bdaf10d17494283c23980fda254d-dirty`다. 앱 기능 구현/리소스 해시는 기존6bc와 같지만 이 호스트를 원래6bc 클린 설치본으로 설명하지 않는다. 일반 프로세스 launch 후에도 클린 후보 재설치/전체 SHA readback은 다음 물리 전달 게이트로 남긴다.
+- 기존 기록: 단위 실행 후 같은 실제 job의57개 카드·보관20개 ID/순서를 다시 읽어 비교한다(existing-record-retention.json). 원본/출력 바이트 해시·외부 저장을 대신 증명하지 않는다. 원본/완료 생성물·기존 큐를 삭제하거나 전체 처리하지 않았다.
+- 근거: `ios/Reports/QUE005V329/`의 unit-source-freeze, focused-r1/r2, requested-unit-selectors, selector-readback/zero gate, physical-r2 summary/tests/classification, preflight-screen, unit-host-provenance, installed-registry-after-unit, existing-record-retention. 이전13/13과 이번3/3은 별도 실행으로 기록하고 합쳐 한 xcresult의16통과라고 주장하지 않는다.

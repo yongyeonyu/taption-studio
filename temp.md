@@ -1,5 +1,15 @@
 # 남은 작업
 
+## QUE005V329 · 취소 숨김 후 대기열 다시 추가
+
+- 요청: 취소하면 플로팅 대기열이 즉시 사라지고, 다시 영상을 큐리스트에 넣을 수 있는지 테스트한다.
+- 원인/범위: 285의 집중 회귀13/13·설치는 완료했지만 실제 취소/추가/콜드 재시작은 XCTest 기기 암호 인증에서 미실행이었다. 이번 검증은 동일 후보의 이 전환에 집중하며 기존 큐·완료 결과·원본을 보존한다.
+- 해결: 현재 기기 화면·인증 상태와 기존 러너/lock 종료를 먼저 확인한다. 기존 UI 러너를 재사용해 실제 취소→패널 부재→Files/큐 가져오기→두 입력의 카드 추가→다시 취소→콜드 재실행을 순서대로 관찰한다. 설정이나 JSON 결과를 주입하지 않고 실제 조작·현재 명령 ID·최신 큐 기록을 대조한다. 인증 대기 중에는 동일 앱 구현의 코디네이터에 재추가/디스크 복원/작업 정리 전후 대조군을 추가해 집중 단위 검증한다.
+- 기준: 취소 직후 패널과 메뉴 잠금 해제, 재시작에서 재출현/자동 실행 없음, 명시적 다시 추가에서 입력 카드/패널 복원 및 추가만으로 처리 시작 없음, 두 번째 취소도 정상. 기존 카드·보관 결과 ID/저장 프로젝트는 보존하고 확인하지 않은 원본 바이트/외부 저장·음질·성능은 통과 처리하지 않는다.
+- 근거/수정 범위: `ios/Reports/QUE005V329/`, `ios/TaptionTests/Core/BatchCaptionQueueCoordinatorTests.swift`, `temp.md`, `test.md`, 활성285 릴리스 노트. 앱 기능 코드·버전은 변경하지 않는다.
+- 완료된 기반: 코디네이터의 취소 즉시 숨김/기존 카드 유지→MP4·LRF 두 파일 재추가/자동 실행 없음, 새 store/코디네이터에서 숨김 복원→재추가/재열기, 취소된 작업 정리 중 동일 파일 거부→정리 후 허용의 정확한 selector3개가 실제 iPad 단위 테스트 r2에서 3실행/3통과/0실패/0스킵이다. 검증된 상태 전환이며 실제 화면/SD 원본 판정은 아니다.
+- 남은 기준: physical-r2는 러너 초기화 실패1/통과0, 요청 RemoteControl selector 미실행이다. 대표님이 현재 직접 인증하기 어렵다고 답했으므로 UI 실행을 더 반복하지 않는다. 취소 버튼·패널 부재·두 SD 원본 추가·콜드 재시작·메뉴 실제 화면은 OPEN이다. Taption scheme의 단위 테스트가 실제 앱을 테스트 호스트(285, provenance27505b937541-dirty)로 교체하므로 다음 실기기 전달 전에 클린 일반 후보 복구와 버전/전체 SHA를 다시 확인한다. 과거6bc canonical 설치 증거를 현재 테스트 호스트의 전체 SHA로 사용하지 않는다.
+
 ## IPD005V328 · 새 개발 후보 설치·SD 카드 두 영상 검증
 
 - 요청: 대표님은 수정본 설치·테스트를 승인했고, 연결한 SD 카드의 LRF/MP4 영상 두 개로 실제 검증하도록 지정했다.
@@ -9,6 +19,7 @@
 - 근거: `ios/Reports/IPD005V328/`와 새 후보의 handoff. 다른 장시간 Photos·21개 촬영 원본·손/청취·성능·배포 게이트를 이번 두 영상 결과로 닫지 않는다.
 - 현재: 로컬 후보 `00.02.81 (285)` / `6bc6316ae0c804e4166f5334cf4103f39fae5ae1`을 동결했다. 실제 iPad 집중 회귀 13실행/13통과/0실패/0스킵, 요청 selector13개 모두 대조·zero gate 통과. canonical Xcode27 build·서명·설치·실행·앱 목록의285 readback은 완료했다. 설치에 사용한 서명 번들의 provenance SHA는 후보와 일치한다.
 - 남은 게이트: `physical-r1.xcresult`의 실패1은 UI 러너 초기화/자동화 인증 시간 초과이며 정확한 `RemoteControlUITests/testRemoteControlSession()`은 실행되지 않았다. 실제 캡처에 XCTest용 iPad 암호/Enable UI Automation 인증창이 보인다. 대표님이 기기에서 직접 인증한 뒤 같은 소스로 재개한다. SD 카드 두 영상·실제 취소/재시작·메뉴8종·앱 도움말 전체 SHA는 미입증이다. 앱 오류나 SD 영상 실패로 판정하지 않는다.
+- 이후 상태: QUE005V329의 추가 코디네이터 단위3/3은 통과했고 실제 UI 재시도도 인증 시간 초과였다. 대표님은 인증을 현재 하기 어렵다고 답했다. 최신 설치 앱은 단위 테스트가 설치한285 호스트이며 원래6bc 일반 후보와 provenance가 다르다. QUE005V329/unit-host-provenance.json·installed-registry-after-unit.json을 확인하고, 클린 일반 후보 복구/전체 SHA 및 실제 UI 게이트를 다음 전달 전에 완료한다.
 
 ## QUE005F327 · 취소 대기열 재출현·메인 메뉴 잠금
 
@@ -363,7 +374,7 @@ Taption Studio(/Users/u_mo_c/Documents/taption studio)의 남은 작업을 이�
 
 먼저 git status --short --branch와 AGENTS.md를 읽고 필요한 repo 스킬만 적용하세요. Claude Code를 사용한다면 repo wrapper와 caveman/ponytail 전제를 먼저 확인하세요. 시뮬레이터를 재설치하지 말고 iPhone11은 제외하세요.
 
-0. 최신 요청 QUE005F327은 취소 대기열의 재시작 복원·메뉴8종 잠금, QUE005F326은 모두 삭제·동일 이름 확장자 선택입니다. 기존 카드는 유지하고 이번 입력만 선택합니다. 설치/테스트 요청 IPD005V328의 후보00.02.81(285)/6bc6316ae0c804e4166f5334cf4103f39fae5ae1은 로컬 커밋·실제 iPad 집중13/13·canonical build/서명/설치/실행·버전 등록을 완료했습니다. ios/Reports/IPD005V328/candidate.json·focused-r1-selector-readback.json·installed-registry-readback.json을 우선 읽으세요. UI r1은 초기화 실패1/통과0이며 정확한 RemoteControlUITests/testRemoteControlSession() 미실행입니다. 실제 after-ui-initialization-error.png에 XCTest용 iPad 암호 인증창이 있습니다. 대표님의 기기 직접 인증 완료 후 SD 카드 두 영상만 같은 소스로 검증하세요. 기존57개 카드/보관20개 결과를 자동 실행하거나 없애지 말고 보존하세요. 실제 취소/재시작/메뉴·확장자 선택·앱 도움말 SHA는 OPEN입니다. 새 푸시/TestFlight 업로드는 이 설치/테스트 요청에 포함하지 않습니다. 이전284 증거를285 화면 통과로 사용하지 마세요.
+0. 최신 QUE005V329는 취소 숨김 후 재추가 검증입니다. 실제 iPad 코디네이터 단위r2는3/3이며 selector-readback/zero gate와 테스트 전용 소스 해시가 ios/Reports/QUE005V329/에 있습니다. 앱 기능 구현은6bc와 같지만 Taption scheme의 단위 검증이 실제 앱을285 테스트 호스트(provenance27505b937541-dirty)로 교체했습니다. 원래 IPD005V328의6bc canonical 설치와 현재 host를 구분하고 다음 물리 전달 전에 클린 일반 후보 복구/버전·전체 SHA를 확인하세요. UI r1/r2는 각각 초기화 실패1/통과0·RemoteControlUITests/testRemoteControlSession() 미실행이며 대표님은 직접 인증을 현재 하기 어렵다고 답했습니다. 인증 전 반복 실행하지 마세요. 실제 취소/재시작/메뉴·확장자 선택·SD 두 입력은 OPEN입니다. 기존57개 카드/보관20개 결과를 보존하고 전체 큐를 자동 시작하지 마세요. 이후 user 인증 완료 시 QUE005F327/326·IPD005V328의 미입증 단계부터 두 SD 영상만 실제 조작하세요. 새 푸시/TestFlight 업로드는 이번 설치/테스트 요청에 포함하지 않습니다.
 
 1. temp.md의 RFC005P325부터 확인하세요. 리팩토링·교정 초안 수정·문서 정리·main 커밋/푸시·archive/export·284 업로드/VALID/Internal API는 완료됐습니다. 정확한 앱 소스/후보/IPA와 전달 판정은 ios/Reports/RFC005P325/candidate.json, archive-paths.json, ipa-verdict.json, delivery-verdict.json에서 읽으세요. 이후 문서 커밋 HEAD를 내장 앱 SHA로 바꾸지 마세요.
 2. 대표님은 ‘ㄱㄱ 인터닐먼저’로 알려진 OPEN을 유지한284 Internal 검증 후보 전달을 승인했습니다. 00.02.80(284)/build ID0b7c74c3-fec8-4320-ae3d-7385415455e7은 VALID/INTERNAL_ONLY이며 Internal 그룹 포함·테스터1명·한국어/영어 안내의 API readback은 PASS입니다. Chrome 로그인 후 실제 그룹/테스터 화면과 별도 TestFlight 설치/실행/출처/후보 확인부터 이어가세요. 이미 업로드된 IPA를 다시 보내지 말고 새 코드 변경이 없다면 후보/아카이브를 다시 만들지 마세요. 촬영 원본/손/청취 게이트와 App Store 제출은 이 승인으로 완료되지 않습니다.
