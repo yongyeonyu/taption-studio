@@ -2,19 +2,24 @@ import SwiftUI
 
 private struct ProjectKindBadge: View {
     let isGroup: Bool
+    var accent: Color? = nil
     @Environment(\.appUILocalization) private var localization
     @Environment(\.editorInterfaceSettings) private var settings
+
+    private var resolvedAccent: Color {
+        accent ?? settings.palette.accentPrimary
+    }
 
     var body: some View {
         Label(localization.text(isGroup ? AppUIStrings.groupProjectTypeTitle : AppUIStrings.individualProjectTypeTitle),
               systemImage: isGroup ? "rectangle.stack" : "doc")
             .font(.system(size: TaptionTypographyMetrics.metadataFontSize, weight: .medium))
-            .foregroundStyle(settings.palette.accentPrimary)
+            .foregroundStyle(resolvedAccent)
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
             .padding(.horizontal, TaptionDesignMetrics.microSpacing)
             .padding(.vertical, TaptionDesignMetrics.microSpacing / 2)
-            .background(settings.palette.accentPrimary.opacity(0.10))
+            .background(resolvedAccent.opacity(0.10))
             .clipShape(RoundedRectangle(cornerRadius: TaptionDesignMetrics.controlCornerRadius))
             .accessibilityIdentifier("label.project_kind.\(isGroup ? "group" : "individual")")
     }
@@ -169,6 +174,7 @@ private struct HomeRecentProjectRow: View {
     var body: some View {
         let palette = editorInterfaceSettings.palette
         let resolved = resolvedMetadata
+        let projectAccent = entry.isGroupProject ? palette.infoAccentColor : palette.mutedText
 
         Button {
             onOpenProject(entry)
@@ -179,7 +185,8 @@ private struct HomeRecentProjectRow: View {
                     photoLibraryIdentifier: resolved.photoLibraryIdentifier,
                     posterFrame: resolved.posterFrame,
                     posterImagePath: resolved.posterImagePath,
-                    accent: palette.accentPrimary,
+                    accent: projectAccent,
+                    placeholderSystemName: entry.isGroupProject ? "rectangle.stack.fill" : "doc.text.fill",
                     size: HomeRecentProjectRowMetrics.thumbnailSize,
                     cornerRadius: HomeRecentProjectRowMetrics.thumbnailCornerRadius,
                     placeholderFill: palette.surfaceRecessed,
@@ -194,7 +201,7 @@ private struct HomeRecentProjectRow: View {
                             .lineLimit(1)
                             .truncationMode(.middle)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                        ProjectKindBadge(isGroup: entry.isGroupProject)
+                        ProjectKindBadge(isGroup: entry.isGroupProject, accent: projectAccent)
                     }
 
                     metadataLine(

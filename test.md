@@ -650,3 +650,20 @@
 - ‘모두 삭제’로 이전 그룹을 보존하고 새 큐로 분리했다. 실제 앱 JSON 대조에서 이전78개 전체 항목·설정·완료/무음20개 기록이 동일했고 새 job8B93826D-8D00-42BF-9E3D-5035FD9F393C는 draft/0개였다. 원본/기존 결과의 실제 바이트 해시는 이 기록 동등성으로 대신하지 않는다.
 - 대표님께 실제 DCIM/DJI_001의57개 전체 처리 또는 MISC에 원하는 MP4 준비를 질문했다. 답변 전 generation0/NOT_RUN이며 설정 고정·실제 Start/Pause·모든 결과·원본과 외부 SRT/MOV 해시·FPS/길이/프레임/decoded alpha는 OPEN이다. Photos 저장 및 누락된 실제 project 폴더 UI는 별도 미실행이다.
 - 근거: ios/Reports/QUE005S332/candidate.json, focused-selector-readback.json, runtime-readback.json, sd-directory-probe.json, sd-directory-coordinated-probe.json, sd-source-classification.json, safe-final-readback.json, normal-restoration/, source-probe-compiled-test.swift·source-probe-only.patch·freeze, physical-r1/의 commands·queue-retained-old-final·queue-fresh-final·selector readback. 실제 기기 결과로 기존 다른 OPEN을 닫지 않았다.
+
+### PRJ005U333 · 최근 프로젝트 그룹·개별 아이콘 색상 구분
+
+- 원인: 최근 행의 썸네일 기본 아이콘과 종류 배지가 그룹·개별 모두 `accentPrimary`를 사용했다.
+- 구현: `HomeRecentProjectRow`에서 그룹은 `palette.infoAccentColor`, 개별은 `palette.mutedText`를 선택해 썸네일 기본 아이콘과 종류 배지에 함께 전달한다. 그룹 기본 아이콘은 `rectangle.stack.fill`, 개별은 `doc.text.fill`이다. 실제 영상 썸네일이 있으면 기존 이미지를 유지하며 종류 배지로 색상 구분이 남는다.
+- 범위 대조: `SharedEditorHomeViews.swift`와 `ProjectThumbnailProvider.swift`만 앱 코드가 바뀌었다. 정보 강조색/중립색은 기존 TaptionThemeKit 앱 어댑터로 해석하며 색상 리터럴을 추가하지 않았다. 배지 색상 override와 기본 아이콘 이름은 기본 인자를 가지므로 프로젝트 열기 및 다른 썸네일 호출의 기본 표현을 유지한다. 행 크기·패딩·선택 강조·프로젝트 저장/열기 동작은 바뀌지 않았다.
+- 검증 구분: 소스 diff·호출/기본값 대조, `git diff --check`와 문서 검사(61개 Markdown/18개 링크/9개 스킬/3개 래퍼) 통과. 테스트 실행0, Xcode 빌드0, 신규 설치0이며 실제 화면·테마 조합은 미검증이다. 현재 iPad의 일반287/앱SHA402f4b943f98635bb3e2f76025e551fda860c0ce에는 이 미커밋 UI 변경이 포함되지 않는다. 구현 항목은 temp.md에서 제거하고 기존 SD 입력 답변·실기기 OPEN은 유지한다.
+
+### QUE005S332 / QUE005F334 · 57개 승인·287 추가 정체·수정 컴파일
+
+- 대표님이 실제 DCIM/DJI_001의 MP457개 전체 처리를 승인했다. 정상 설치287/전체SHA402f4b943f98635bb3e2f76025e551fda860c0ce를 registry와 실제 Help에서 다시 확인했다. 이전78개 큐와 새draft/0개를 읽고 보존했다.
+- 실제 SD 폴더 선택창은 DCIM 제목과 MISC 내용이 어긋나거나 Downloads로 전환되는 화면이 남았다. SD 루트를 펼쳐 DJI_001을 직접 선택하면 실제 DJI 영상 목록을 볼 수 있었다. 이 관측으로 이전 선택창 오류의 원인을 확정하거나 수정 완료로 표시하지 않았다.
+- 루트 및 DJI_001 추가 뒤 폴더 접근 참조는 갱신됐지만 항목0개였고 후속 추가는 열리지 않았다. 소스상 addFiles는 모든 항목의 AVAsset 메타데이터/원본 비교가 끝나야 한 번에 추가하며 이 읽기에 시간 제한이 없었다. 정확히 어느 파일/AV 단계가 정체했는지는 구버전 로그로 미입증이다.
+- 빈 큐와 이전 기록을 보존한 채 가져오기를 앱 재실행으로 중단하고 실제 runner quit/exit0·자체lock 해제를 확인했다. 같은 physical-r2.xcresult의 정확한 RemoteControlUITests/testRemoteControlSession()은1실행/1통과/0실패/0스킵이며 제품 입력/생성 통과와 구분한다.
+- QUE005F334는 전용 admission AVAsset 읽기에5초 제한·cancelLoading과 파일별 시작/완료·소요·취소 기록을 추가한다. 미확인 메타데이터는 실제 processing adapter가 원본을 열고 길이/FPS를 검증하는 기존 경로로 재확인한다. 정상/미확인/시간 초과/외부 취소 집중 검사를 추가했다.
+- generic-r1 build-for-testing 컴파일은 exit0, 실행 테스트0이다. 새 후보288 집중 검사·일반 설치·57개 actual Start와 생성/저장 결과는 아직 미실행이다. 원본과 기존 완료 출력은 삭제하지 않았다.
+- 근거: `ios/Reports/QUE005S332/physical-r2/`의 identity-details, 폴더 화면, queue-before/after-dji-import·panel-after-dji-import, stop-import-and-runner, xcresult-summary/tests; `ios/Reports/QUE005F334/`의 source-scope·previous-ui-verdict·generic-r1.log/xcresult/exit.

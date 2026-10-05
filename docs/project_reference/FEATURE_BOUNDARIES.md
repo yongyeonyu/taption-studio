@@ -1471,6 +1471,11 @@ requires the same owner. Each extraction remains its own reviewed change.
   without changing the native project format or schema-1 recovery contract.
   Optional collection-folder, active-child, original-media and edited-reanalysis
   references preserve compatibility with existing queue records.
+  `BatchCaptionQueueImportMetadata.swift` owns the bounded admission-only
+  AVAsset property read and cancels its dedicated asset on timeout/cancellation.
+  Unresolved preview metadata remain unknown; the processing adapter validates
+  exact loaded source timing before analysis/export. This does not mark a
+  failed recognition or unreadable source as successful.
   The optional explicit user-edit flag and save timestamp distinguish user
   edits from automatic analysis and reanalysis. Unchanged children remain
   internal checkpoints. `BatchCaptionQueueEditorSession` in the processing

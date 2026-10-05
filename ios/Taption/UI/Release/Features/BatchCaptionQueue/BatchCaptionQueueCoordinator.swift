@@ -232,8 +232,8 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
             // the only path allowed to download its media.
             let values = try? url.resourceValues(forKeys: [.isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey])
             if values?.isUbiquitousItem != true || values?.ubiquitousItemDownloadingStatus == .current {
-                let core = await VideoFileMetadata.loadCore(from: CameraProxyVideoAsset.make(url: url))
-                if core.metadata.duration > 0 || core.metadata.resolution.width > 0 {
+                if let core = await BatchCaptionQueueImportMetadata.load(from: CameraProxyVideoAsset.make(url: url)),
+                   core.metadata.duration > 0 || core.metadata.resolution.width > 0 {
                     info = BatchCaptionQueueMediaInfo(duration: core.metadata.duration, fps: core.metadata.fps,
                         width: Int(core.metadata.resolution.width), height: Int(core.metadata.resolution.height))
                 }
@@ -242,14 +242,15 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
             let originals = BatchCaptionQueueOriginalMediaResolver.candidateURLs(for: url, in: newURLs)
             if originals.count == 1, let original = originals.first {
                 let originalAccess = original.startAccessingSecurityScopedResource()
-                let core = await VideoFileMetadata.loadCore(from: CameraProxyVideoAsset.make(url: original))
-                let media = BatchCaptionQueueMediaInfo(duration: core.metadata.duration, fps: core.metadata.fps,
-                    width: Int(core.metadata.resolution.width), height: Int(core.metadata.resolution.height))
-                if (try? BatchCaptionQueueOriginalMediaResolver.resolve(
-                    proxy: .init(url: url, duration: info.duration, fps: info.fps, width: info.width, height: info.height),
-                    candidates: [.init(url: original, duration: media.duration, fps: media.fps, width: media.width, height: media.height)])) != nil {
-                    item.originalSource = .init(url: original)
-                    item.originalMedia = media
+                if let core = await BatchCaptionQueueImportMetadata.load(from: CameraProxyVideoAsset.make(url: original)) {
+                    let media = BatchCaptionQueueMediaInfo(duration: core.metadata.duration, fps: core.metadata.fps,
+                        width: Int(core.metadata.resolution.width), height: Int(core.metadata.resolution.height))
+                    if (try? BatchCaptionQueueOriginalMediaResolver.resolve(
+                        proxy: .init(url: url, duration: info.duration, fps: info.fps, width: info.width, height: info.height),
+                        candidates: [.init(url: original, duration: media.duration, fps: media.fps, width: media.width, height: media.height)])) != nil {
+                        item.originalSource = .init(url: original)
+                        item.originalMedia = media
+                    }
                 }
                 if originalAccess { original.stopAccessingSecurityScopedResource() }
             }

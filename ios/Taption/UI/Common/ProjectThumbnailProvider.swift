@@ -798,6 +798,7 @@ struct ProjectCardThumbnailView: View {
     /// build-670 cold-start defect).
     var posterImagePath: String? = nil
     let accent: Color
+    var placeholderSystemName: String = "doc.text.fill"
     var size: CGSize = CGSize(width: 96, height: 54)
     var cornerRadius: CGFloat = 5
     /// Palette-driven placeholder fill / border, so surfaces that must read in
@@ -834,7 +835,7 @@ struct ProjectCardThumbnailView: View {
     private var placeholder: some View {
         ZStack {
             placeholderFill
-            Image(systemName: "doc.text.fill")
+            Image(systemName: placeholderSystemName)
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(accent.opacity(0.95))
         }
