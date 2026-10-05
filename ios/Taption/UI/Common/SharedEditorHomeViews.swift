@@ -524,12 +524,11 @@ struct ProjectBrowserView: View {
         ))
         .listRowSeparator(.hidden)
         .swipeActions(edge: .leading, allowsFullSwipe: false) {
-            if !entry.isCollectionEntry {
-                Button(role: .destructive) { onDeleteProject(entry) } label: {
-                    Label(uiText(AppUIStrings.projectBrowserDeleteTitle), systemImage: "trash.fill")
-                }
-                .tint(.red)
+            Button(role: .destructive) { deleteConfirmationEntry = entry } label: {
+                Label(uiText(AppUIStrings.projectBrowserDeleteTitle), systemImage: "trash.fill")
             }
+            .tint(.red)
+            .accessibilityIdentifier("button.project.delete")
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             if !entry.isCollectionEntry {
@@ -551,11 +550,11 @@ struct ProjectBrowserView: View {
                 }
                 .accessibilityIdentifier("menu.project.duplicate")
                 Divider()
-                Button(role: .destructive) { deleteConfirmationEntry = entry } label: {
-                    Label(uiText(AppUIStrings.projectBrowserDeleteTitle), systemImage: "trash")
-                }
-                .accessibilityIdentifier("menu.project.delete")
             }
+            Button(role: .destructive) { deleteConfirmationEntry = entry } label: {
+                Label(uiText(AppUIStrings.projectBrowserDeleteTitle), systemImage: "trash")
+            }
+            .accessibilityIdentifier("menu.project.delete")
         }
     }
 

@@ -15,6 +15,67 @@ nonisolated enum BatchCaptionCollectionStore {
         let original: BatchCaptionQueueAccessReference
     }
 
+    static func deletionDocument(at manifestURL: URL, expectedID: UUID) throws -> Document {
+        guard manifestURL.lastPathComponent == "collection.json" else {
+            throw BatchCaptionQueueError.invalidSnapshot
+        }
+        let document = try JSONDecoder().decode(Document.self, from: Data(contentsOf: manifestURL))
+        _ = try document.manifest.validated()
+        guard document.manifest.id == expectedID, document.queue.id == expectedID,
+              document.queue.schema == BatchCaptionQueueJob.schemaVersion,
+              document.manifest.children.map(\.id) == document.queue.allItems.map(\.id),
+              Set(document.queue.allItems.map(\.id)).count == document.queue.allItems.count else {
+            throw BatchCaptionQueueError.invalidSnapshot
+        }
+        return document
+    }
+
+    /// Only native documents, generated assets and edit receipts are owned by
+    /// project deletion. Retained SRT/MOVs and all source references survive.
+    static func deleteNativeProjects(in directory: URL, preserving sources: [URL]) throws {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: directory.path) else { return }
+        let root = directory.resolvingSymlinksInPath().standardizedFileURL
+        let protectedPaths = sources.map { $0.resolvingSymlinksInPath().standardizedFileURL.path }
+        var enumerationError: Error?
+        guard let enumerator = fm.enumerator(at: root,
+            includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey], options: [],
+            errorHandler: { _, error in enumerationError = error; return false }) else {
+            throw BatchCaptionQueueError.invalidSnapshot
+        }
+        var documents: [URL] = []
+        var assets: [URL] = []
+        var receipts: [URL] = []
+        for case let url as URL in enumerator {
+            let values = try url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+            // Never follow an external link, even if a child was moved manually.
+            if values.isSymbolicLink == true { enumerator.skipDescendants(); continue }
+            if url.lastPathComponent == "project.assets", values.isDirectory == true {
+                enumerator.skipDescendants()
+                guard !protectedPaths.contains(where: { $0 == url.path || $0.hasPrefix(url.path + "/") }) else {
+                    throw BatchCaptionQueueError.invalidSnapshot
+                }
+                assets.append(url)
+            } else if url.lastPathComponent == "project.fcpxml", values.isDirectory != true {
+                documents.append(url)
+            } else if url.lastPathComponent == "user-edit.json", values.isDirectory != true {
+                receipts.append(url)
+            }
+        }
+        // Resolve the entire bounded native tree before changing any bytes.
+        if let enumerationError { throw enumerationError }
+        for url in documents + assets + receipts { try fm.removeItem(at: url) }
+    }
+
+    static func sourceURLs(in job: BatchCaptionQueueJob) -> [URL] {
+        job.allItems.flatMap { item -> [URL] in
+            var references: [BatchCaptionQueueAccessReference] = []
+            if case .file(let reference) = item.source { references.append(reference) }
+            if let original = item.originalSource { references.append(original) }
+            return references.flatMap { reference in [reference.url, (try? reference.resolve()) ?? reference.url] }
+        }
+    }
+
     static func originalBinding(for project: URL) throws -> OriginalBinding? {
         var folder = project.deletingLastPathComponent()
         for _ in 0..<6 {

@@ -1106,6 +1106,12 @@ struct ContentView: View {
         batchCaptionQueue.latestSettings = { currentBatchCaptionQueueSettings() }
         batchCaptionQueue.prepareCollectionTransition = { try await adapter.protectCurrentEditor() }
         batchCaptionQueue.onCollectionProjectsChanged = { entries in model.registerCollectionProjects(entries) }
+        model.deleteGroupProjectHandler = { url, jobID, childID in
+            guard !collectionCutExport.isRunning else {
+                throw BatchCaptionQueueError.stageFailed(BatchCaptionQueueStrings.unavailable)
+            }
+            return try await batchCaptionQueue.deleteCollectionProject(at: url, expectedID: jobID, childID: childID)
+        }
         model.openGroupProjectHandler = { url, childID in
             guard !collectionCutExport.isRunning, batchCaptionQueue.canEditQueue else {
                 model.statusMessage = BatchCaptionQueueStrings.unavailable

@@ -1939,8 +1939,8 @@
 "projectBrowserUnavailableLocation" = "사용할 수 없음";
 "projectBrowserVideoLocationTitle" = "영상 위치";
 "Video Location" = "영상 위치";
-"projectCardDeleteConfirmMessage" = "이 프로젝트와 미디어를 영구히 삭제합니다. 되돌릴 수 없습니다.";
-"This permanently deletes the project and its media. This cannot be undone." = "이 프로젝트와 미디어를 영구히 삭제합니다. 되돌릴 수 없습니다.";
+"projectCardDeleteConfirmMessage" = "프로젝트를 영구히 삭제합니다. 그룹을 삭제하면 하위 프로젝트도 삭제됩니다. 원본 영상과 내보낸 SRT·MOV 파일은 보존됩니다.";
+"This permanently deletes the project. Deleting a group also deletes its child projects. Original videos and exported SRT/MOV files are kept." = "프로젝트를 영구히 삭제합니다. 그룹을 삭제하면 하위 프로젝트도 삭제됩니다. 원본 영상과 내보낸 SRT·MOV 파일은 보존됩니다.";
 "projectCardDeleteConfirmTitle" = "프로젝트 삭제";
 "Delete Project" = "프로젝트 삭제";
 "projectCardDuplicateTitle" = "복제";

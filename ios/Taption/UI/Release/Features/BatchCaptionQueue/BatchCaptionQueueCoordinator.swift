@@ -474,6 +474,40 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         } catch { message = error.localizedDescription }
     }
 
+    func deleteCollectionProject(at manifest: URL, expectedID: UUID, childID: UUID?) async throws -> Bool {
+        guard !isImporting else { throw BatchCaptionQueueError.stageFailed(BatchCaptionQueueStrings.unavailable) }
+        isImporting = true
+        defer { isImporting = false }
+        let ownsJob = job.id == expectedID
+        if ownsJob {
+            stop()
+            foregroundOpenGeneration = nil
+            isForegroundOpening = false
+            if let execution = task { await execution.value }
+            // Drain/publish the final canceled snapshot before deleting it.
+            let alreadyDeleted = try await store.isCollectionProjectDeleted(for: expectedID)
+            if !alreadyDeleted {
+                try await store.save(job)
+            }
+        }
+        let updated = try await store.deleteCollectionProject(at: manifest, expectedID: expectedID, childID: childID)
+        if ownsJob, job.id == expectedID {
+            foregroundItemID = nil
+            if let updated {
+                job = updated
+            } else {
+                var fresh = BatchCaptionQueueJob()
+                fresh.folderAccesses = job.folderAccesses
+                fresh.photosOutputFolder = job.photosOutputFolder
+                job = fresh
+                progress = 0
+                estimatedRemainingSeconds = nil
+                try await store.save(fresh)
+            }
+        }
+        return true
+    }
+
     func restartItem(_ id: UUID, editedProject: URL, inputProofs: [String: BatchCaptionQueueFileProof]? = nil) {
         guard canEditQueue, canBeginProcessing(),
               runner != nil, let settings = latestSettings?(), settings.project.editorInterfaceSettings.autoCaptionEnabled,
@@ -923,8 +957,9 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
     }
 
     private func publishCollectionProjects(_ snapshot: BatchCaptionQueueJob) async throws {
+        let dismissalID = panelDismissalID
         let entries = try await store.collectionProjectEntries(for: snapshot)
-        guard job.id == snapshot.id else { return }
+        guard job.id == snapshot.id, panelDismissalID == dismissalID else { return }
         onCollectionProjectsChanged(entries)
     }
 }

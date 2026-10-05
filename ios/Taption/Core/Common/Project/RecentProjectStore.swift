@@ -383,7 +383,11 @@ struct RecentProjectStore {
     /// unresolvable between the filesystem mutation and the recent-list purge.
     func matchingManagedProjectEntryIDs(for entry: RecentProjectEntry) -> Set<String> {
         let deletedIdentity = canonicalProjectIdentity(for: entry)
-        return Set(load().compactMap { candidate in
+        return Set((load() + collectionProjects()).compactMap { candidate in
+            if entry.isCollectionEntry, let identity = entry.collectionIdentity,
+               candidate.collectionIdentity == identity {
+                return entry.isGroupProject || candidate.collectionChildID == entry.collectionChildID ? candidate.id : nil
+            }
             guard candidate.sourceKind != .mediaSession,
                   deletedIdentity.matches(canonicalProjectIdentity(for: candidate)) else {
                 return nil
@@ -396,6 +400,26 @@ struct RecentProjectStore {
     func removeProjects(ids: Set<String>) -> [RecentProjectEntry] {
         guard !ids.isEmpty else { return load() }
         let updated = load().filter { !ids.contains($0.id) }
+        save(updated)
+        return updated
+    }
+
+    /// Actual deletion differs from removing an opening from recent history.
+    /// The durable group catalog must forget its children in the same change.
+    @discardableResult
+    func removeDeletedProject(_ entry: RecentProjectEntry, matchingIDs: Set<String>) -> [RecentProjectEntry] {
+        func matches(_ candidate: RecentProjectEntry) -> Bool {
+            if matchingIDs.contains(candidate.id) { return true }
+            guard entry.isCollectionEntry, let identity = entry.collectionIdentity,
+                  candidate.collectionIdentity == identity else { return false }
+            return entry.isGroupProject || candidate.collectionChildID == entry.collectionChildID
+        }
+        let updated = load().filter { !matches($0) }
+        let catalog = collectionProjects().filter { !matches($0) }
+        // Persist the purge before save() merges any retained recent entries.
+        if let data = try? JSONEncoder().encode(catalog) {
+            defaults.set(data, forKey: storageKey + ".collections")
+        }
         save(updated)
         return updated
     }

@@ -5,6 +5,84 @@ actor BatchCaptionQueueStore {
     let rootURL: URL
     private let fileManager: FileManager
 
+    private struct ProjectDeletion: Codable {
+        var groupDeleted = false
+        var childEditGenerations: [String: Int] = [:]
+    }
+
+    private func projectDeletion(for id: UUID) throws -> ProjectDeletion {
+        let url = jobDirectory(id).appendingPathComponent("project-deletion.json")
+        guard fileManager.fileExists(atPath: url.path) else { return ProjectDeletion() }
+        return try JSONDecoder().decode(ProjectDeletion.self, from: Data(contentsOf: url))
+    }
+
+    private func saveProjectDeletion(_ deletion: ProjectDeletion, for id: UUID) throws {
+        let directory = jobDirectory(id)
+        try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+        try JSONEncoder().encode(deletion).write(to: directory.appendingPathComponent("project-deletion.json"), options: .atomic)
+    }
+
+    func isCollectionProjectDeleted(for id: UUID) throws -> Bool {
+        try projectDeletion(for: id).groupDeleted
+    }
+
+    private func retainingUndeletedProjects(in job: BatchCaptionQueueJob) throws -> BatchCaptionQueueJob {
+        let deletion = try projectDeletion(for: job.id)
+        guard !deletion.groupDeleted else { throw CancellationError() }
+        func retained(_ item: BatchCaptionQueueItem) -> BatchCaptionQueueItem {
+            guard let deletedGeneration = deletion.childEditGenerations[item.id.uuidString],
+                  (item.editGeneration ?? 0) <= deletedGeneration else { return item }
+            var result = item
+            result.hasUserEdits = false
+            result.lastUserEditAt = nil
+            return result
+        }
+        var result = job
+        result.items = job.items.map(retained)
+        result.archivedItems = job.archivedItems?.map(retained)
+        return result
+    }
+
+    /// Serialized with checkpoint publication. A durable marker prevents a
+    /// canceled worker's late snapshot or a cold restore from recreating data.
+    func deleteCollectionProject(at manifest: URL, expectedID: UUID, childID: UUID?) throws -> BatchCaptionQueueJob? {
+        let folder = manifest.deletingLastPathComponent()
+        let accessed = folder.startAccessingSecurityScopedResource()
+        defer { if accessed { folder.stopAccessingSecurityScopedResource() } }
+        let document = try BatchCaptionCollectionStore.deletionDocument(at: manifest, expectedID: expectedID)
+        let sources = BatchCaptionCollectionStore.sourceURLs(in: document.queue)
+        var deletion = try projectDeletion(for: expectedID)
+        if let childID {
+            guard let item = document.queue.allItems.first(where: { $0.id == childID }) else {
+                throw BatchCaptionQueueError.invalidSnapshot
+            }
+            deletion.childEditGenerations[childID.uuidString] = max(
+                deletion.childEditGenerations[childID.uuidString] ?? 0, item.editGeneration ?? 0)
+            try saveProjectDeletion(deletion, for: expectedID)
+            let edits = try BatchCaptionCollectionStore.contained("children/\(childID.uuidString)/edits", in: folder)
+            try BatchCaptionCollectionStore.deleteNativeProjects(in: edits, preserving: sources)
+            let internalEdits = jobDirectory(expectedID).appendingPathComponent("editing").appendingPathComponent(childID.uuidString)
+            try BatchCaptionCollectionStore.deleteNativeProjects(in: internalEdits, preserving: sources)
+            let updated = try retainingUndeletedProjects(in: document.queue)
+            try save(updated)
+            return updated
+        }
+        // Validate each child root before any mutation; never delete the user's
+        // selected parent directory as a whole, which may contain source media.
+        let childRoots = try document.queue.allItems.map {
+            try BatchCaptionCollectionStore.contained("children/\($0.id.uuidString)", in: folder)
+        }
+        deletion.groupDeleted = true
+        try saveProjectDeletion(deletion, for: expectedID)
+        for root in childRoots { try BatchCaptionCollectionStore.deleteNativeProjects(in: root, preserving: sources) }
+        for name in ["items", "editing"] {
+            try BatchCaptionCollectionStore.deleteNativeProjects(in: jobDirectory(expectedID).appendingPathComponent(name), preserving: sources)
+        }
+        try fileManager.removeItem(at: manifest)
+        if try fileManager.contentsOfDirectory(atPath: folder.path).isEmpty { try fileManager.removeItem(at: folder) }
+        return nil
+    }
+
     init(rootURL: URL? = nil, fileManager: FileManager = .default) {
         self.fileManager = fileManager
         self.rootURL = rootURL ?? fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -28,6 +106,7 @@ actor BatchCaptionQueueStore {
     }
 
     func save(_ job: BatchCaptionQueueJob) throws {
+        let job = try retainingUndeletedProjects(in: job)
         guard job.schema == BatchCaptionQueueJob.schemaVersion,
               Set(job.allItems.map(\.id)).count == job.allItems.count,
               (job.archivedItems ?? []).allSatisfy({ $0.phase.isSuccessful }) else {
@@ -47,6 +126,7 @@ actor BatchCaptionQueueStore {
         guard fileManager.fileExists(atPath: current.path) else { return nil }
         let identity = try String(contentsOf: current, encoding: .utf8)
         guard let id = UUID(uuidString: identity) else { throw BatchCaptionQueueError.invalidSnapshot }
+        guard try !projectDeletion(for: id).groupDeleted else { return nil }
         var job = try JSONDecoder().decode(BatchCaptionQueueJob.self,
             from: Data(contentsOf: jobDirectory(id).appendingPathComponent("queue.json")))
         guard job.schema == BatchCaptionQueueJob.schemaVersion, job.id == id,
@@ -65,7 +145,7 @@ actor BatchCaptionQueueStore {
         for index in job.items.indices {
             if job.items[index].phase.isInFlight { job.items[index].phase = .paused }
         }
-        return job
+        return try retainingUndeletedProjects(in: job)
     }
 
     func itemDirectory(jobID: UUID, itemID: UUID, revisionID: UUID? = nil) throws -> URL {
@@ -124,7 +204,12 @@ actor BatchCaptionQueueStore {
     }
 
     func restoreCollection(from url: URL) throws -> BatchCaptionQueueJob {
-        try BatchCaptionCollectionStore.restore(from: url, queueRoot: rootURL)
+        let folder = url.deletingLastPathComponent()
+        let accessed = folder.startAccessingSecurityScopedResource()
+        defer { if accessed { folder.stopAccessingSecurityScopedResource() } }
+        let document = try JSONDecoder().decode(BatchCaptionCollectionStore.Document.self, from: Data(contentsOf: url))
+        guard try !projectDeletion(for: document.queue.id).groupDeleted else { throw CancellationError() }
+        return try retainingUndeletedProjects(in: BatchCaptionCollectionStore.restore(from: url, queueRoot: rootURL))
     }
 
     func recordUserEdit(job: BatchCaptionQueueJob, item: BatchCaptionQueueItem, project: URL) throws -> Date {
@@ -132,6 +217,7 @@ actor BatchCaptionQueueStore {
     }
 
     func collectionProjectEntries(for job: BatchCaptionQueueJob) throws -> [RecentProjectEntry] {
+        let job = try retainingUndeletedProjects(in: job)
         guard let reference = job.collectionFolder else { return [] }
         let folder = try reference.resolve()
         let accessed = folder.startAccessingSecurityScopedResource()

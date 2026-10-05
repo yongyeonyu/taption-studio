@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "ab7456c239f5169ff2cecd74",
+  "signature": "4abaad0c68044c31dd239cce",
   "languageFields": [
     "eng",
     "kor",
@@ -19075,9 +19075,9 @@
     },
     {
       "variable": "projectCardDeleteConfirmMessage",
-      "source": "This permanently deletes the project and its media. This cannot be undone.",
-      "eng": "This permanently deletes the project and its media. This cannot be undone.",
-      "kor": "이 프로젝트와 미디어를 영구히 삭제합니다. 되돌릴 수 없습니다.",
+      "source": "This permanently deletes the project. Deleting a group also deletes its child projects. Original videos and exported SRT/MOV files are kept.",
+      "eng": "This permanently deletes the project. Deleting a group also deletes its child projects. Original videos and exported SRT/MOV files are kept.",
+      "kor": "프로젝트를 영구히 삭제합니다. 그룹을 삭제하면 하위 프로젝트도 삭제됩니다. 원본 영상과 내보낸 SRT·MOV 파일은 보존됩니다.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

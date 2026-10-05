@@ -745,3 +745,10 @@
 - 남은 게이트: background GPU capability/request/handler·lease/guard의 직접 측정과 전체 인식·렌더·저장 완료, 복귀 새 프로세스 원인, 외부 SD MOV/원본 전체 해시·청취·화면 잠금·만료·메모리/발열·장시간 입력이다. 다른 OPEN을 이2개로 닫지 않는다. 앱 소스·버전·설치·push/TestFlight 변경은 없다.
 - 근거: `ios/Reports/QUE005B337/physical-r1/verdict.json`, events-final-selected/serialized·background-event-timeline, queue-background-first/analysis/final-completed, output-hash-readback/output-measurements/decoded-alpha, resource-classification/normal289-entitlements/crash-index, safe-final-preservation, commands의 실제 시작·Files 전환·복귀·완료·기존 큐 복원·Help SHA, xcresult-selector-readback/summary/tests·exit-code/lock-state-after-quit.
 - 문서/버전 검사: validate_documentation.py 통과, git diff --check 통과다. validate_version.sh는 기존 활성 릴리스 노트의 필수 Evidence status 제목 누락을 지적했고 기존 Verified evidence 제목만 맞춘 뒤00.02.85/289·의존성/엔진/checkpoint 계약을 통과했다. 최초/수정 후 로그를 보존했다. 변경 경로는 temp.md·test.md·활성 릴리스 노트3개뿐이다.
+
+
+## PRJ006F339 · 프로젝트 삭제 원인과 소스 수정
+
+- UI가 그룹/하위 프로젝트 삭제를 숨기고 LocalAISSProjectStore는 일반 managed FCPXML만 삭제했다. RecentProjectStore의 최근 삭제는 별도 collection catalog를 지우지 않았으며 원시 entry.path를 사용했다. 이 경로들을 연결하고 bookmark 해석, 안전한 native/assets 삭제, catalog purge, queue actor 삭제 marker와 지연 save generation을 추가했다.
+- 일반 프로젝트 폴더에 별도 SRT/MOV가 있어도 문서와 생성 assets만 삭제한다. 그룹 삭제는 검증한 하위 native 문서/자산까지 삭제하며 원본·별도 출력은 보존한다. 개별 자식 삭제는 편집 문서만 제거하고 그룹의 불변 분석 체크포인트는 보존한다. 외부 권한 실패는 성공이나 파일 부재로 오판하지 않는다.
+- 첫 pre-cut 기기 Debug compilation PASS 뒤 마지막 catalog callback의 dismissal-generation guard를 추가했다. localization check PASS. 현재 테스트 실행0개이며 빌드 성공을 삭제 UI·재실행 통과로 해석하지 않는다. 새 후보290의 빌드/설치/아카이브/배포는 별도 기록 예정이다. 근거 ios/Reports/PRJ006F339/source-review.json, precut-build.log.

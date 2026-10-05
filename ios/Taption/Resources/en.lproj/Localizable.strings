@@ -2066,8 +2066,8 @@
 "projectBrowserUnavailableLocation" = "Unavailable";
 "projectBrowserVideoLocationTitle" = "Video Location";
 "Video Location" = "Video Location";
-"projectCardDeleteConfirmMessage" = "This permanently deletes the project and its media. This cannot be undone.";
-"This permanently deletes the project and its media. This cannot be undone." = "This permanently deletes the project and its media. This cannot be undone.";
+"projectCardDeleteConfirmMessage" = "This permanently deletes the project. Deleting a group also deletes its child projects. Original videos and exported SRT/MOV files are kept.";
+"This permanently deletes the project. Deleting a group also deletes its child projects. Original videos and exported SRT/MOV files are kept." = "This permanently deletes the project. Deleting a group also deletes its child projects. Original videos and exported SRT/MOV files are kept.";
 "projectCardDeleteConfirmTitle" = "Delete Project";
 "Delete Project" = "Delete Project";
 "projectCardDuplicateTitle" = "Duplicate";

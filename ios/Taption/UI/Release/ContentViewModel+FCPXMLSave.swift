@@ -10,6 +10,7 @@ extension ContentViewModel {
     /// working until this path is promoted to the default after device proof.
     @discardableResult
     func saveProjectAsFCPXML(to requestedURL: URL, reason: String, silent: Bool = false) async -> Bool {
+        let deletionGeneration = projectDeletionGeneration
         if shouldSkipUneditedQueueProjectSave() { return true }
         let groupSession = batchCaptionQueueEditorSession.flatMap { $0.owns(loadedAISSProjectURL) ? $0 : nil }
         if let groupSession, groupSession.savedURL == nil, !hasUnsavedQueueIndividualContentChanges { return true }
@@ -53,6 +54,7 @@ extension ContentViewModel {
         guard !blocksPersistenceForNLEClipReorder(silent: silent) else {
             return false
         }
+        guard deletionGeneration == projectDeletionGeneration else { return false }
         if let groupSession, !groupSession.owns(loadedAISSProjectURL) { return false }
         let correctedSubtitles = correctedSubtitlesForCurrentFPS()
         let createdVideoOnlyBlankSubtitle = correctedSubtitles.isEmpty

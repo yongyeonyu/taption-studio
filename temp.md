@@ -1,11 +1,18 @@
 # 남은 작업
 
+## PRJ006F339 · 개별·그룹 프로젝트 삭제와 재등장 차단
+
+- 요청/원인: 남아 있는 프로젝트가 삭제되지 않으며 그룹도 삭제해야 한다. 대표님은 그룹 모음과 하위 프로젝트를 함께 삭제하도록 선택하셨다. UI가 collection entry의 삭제를 숨기고, 저장소 삭제는 일반 managed FCPXML만 받으며, 최근 목록 삭제가 별도 collection catalog를 갱신하지 않는 경로를 확인했다. 일반 프로젝트의 bookmark 경로와 폴더/파일명 불일치도 구분한다.
+- 해결: 모든 프로젝트에 확인 후 삭제를 제공한다. 그룹 저장소가 manifest identity·자식 경로를 검증한 뒤 네이티브 프로젝트와 생성 assets만 삭제하고 원본 영상·SRT/MOV는 보존한다. 삭제된 그룹/편집 자식의 늦은 큐 저장과 복구를 차단하고 열린 문서의 자동 저장을 종료한다. 최근 목록·그룹 카탈로그를 함께 갱신한다.
+- 허용 경로/심볼: SharedEditorHomeViews.swift(projectEntryButton/confirmation), ContentViewModel.swift(deleteProjectBrowserEntry/purgeDeletedProjectFromHome 및 삭제 closure), ContentView.swift(그룹 삭제 연결), LocalAISSProjectStore.swift(deleteProject), RecentProjectStore.swift(삭제된 프로젝트 catalog purge), BatchCaptionCollectionStore.swift(검증된 native project 삭제), BatchCaptionQueueStore.swift(직렬 삭제/삭제 marker/복구), BatchCaptionQueueCoordinator.swift(실행 중단과 삭제 전환), ContentViewModel+FCPXMLSave.swift(삭제 도중 지연 save 차단), Language/screens/projects.json과 정식 생성 localization resources, temp.md/test.md/FEATURE_BOUNDARIES.md 및 활성 릴리스 노트, ios/Reports/PRJ006F339/. 새 후보 직전 AppVersion.swift/project.pbxproj/TaptionTests.swift도 버전 스킬 범위에 포함한다.
+- 검증 기준: 개별과 그룹/하위 프로젝트가 목록에서 사라지고 재실행/늦은 저장으로 복원되지 않는다. 이름 불일치와 bookmark 경로를 안전하게 처리한다. 원본/SRT/MOV 및 다른 그룹은 유지한다. 현재 사용자 57/78개와 완료 결과는 자동 삭제하지 않는다. 소스 동결 뒤 새 후보를 지정하고 REL006D338의 설치·Internal 전달을 이어간다. 미입증 기기 동작은 OPEN으로 기록한다.
+
 ## REL006D338 · main 반영·iPad 설치·Internal TestFlight 전달
 
 - 요청/원인: 대표님이 미푸시10개 커밋과 새 검증 기록을 main에 반영하고 워크트리 클린·iPad 설치·TestFlight 빌드업·새 채팅 프롬프트를 요청하셨다.
 - 실행: 앱 소스 d3594d337401a4b2b2fe27c9bed3275904534668/00.02.85(289)는 동결 상태이며 ASC289는 미업로드다. 문서3개를 경로 지정해 커밋·origin main push하고, 동일 서명 일반289을 iPad에 재설치·버전/SHA readback한다. 아카이브는 기록된 기존 후보 SHA의 clean checkout으로 수행한 뒤 main으로 복귀한다. 원본·기존57/78개·결과·.kiro·다른 lock을 보존한다.
 - 검증/전달: 기존7개 집중 테스트·정상 빌드·실기기 증거를 재사용한다. 문서/버전 검증, GitHub 실제 main 보호·CI, archive/export/IPA 서명·후보 SHA, upload·VALID·Internal 그룹/테스터·화면 readback과 별도 iPad 전달 상태를 확인한다. QUE005B337 전체 background 실패0/2와 기타 OPEN은 릴리스/베타 안내에 명시한다. 확인한 항목만 완료 처리한다.
-- 경로 범위: temp.md, test.md, docs/release_notes/RELEASE_v00.02.85.md, ios/Reports/REL006D338/, 해당 handoff 증거. 새 앱 구현·후보 bump는 현재 필요하지 않다. 완료 뒤 최신 evidence를 가리키는 이어가기 프롬프트를 이 문서와 최종 답변에 작성한다.
+- 현재 상태/범위 변경: 50444374c까지 main push와 일반289 개발 앱 재설치·등록 버전 확인을 완료했다. 이후 대표님 요청 PRJ006F339의 앱 삭제 오류를 먼저 수정하므로 새 후보가 필요하다. 다음 archive는 새 동결 소스·후보를 사용한다. 경로 범위는 PRJ006F339의 승인 소유자와 버전 파일·활성 릴리스 노트까지 확장한다. 완료 뒤 최신 evidence를 가리키는 이어가기 프롬프트를 이 문서와 최종 답변에 작성한다.
 
 ## QUE005B337 · 짧은 SD 영상 두 개의 실제 백그라운드 큐 검증
 

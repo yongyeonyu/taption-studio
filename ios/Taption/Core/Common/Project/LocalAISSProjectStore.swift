@@ -758,7 +758,13 @@ nonisolated struct LocalAISSProjectStore {
     @discardableResult
     func deleteProject(at url: URL) throws -> Bool {
         let projectURL = url.standardizedFileURL
-        guard isManagedProjectURL(projectURL) else { return false }
+        // The browser also lists a legacy folder whose FCPXML basename differs
+        // from the folder name. Delete only its native document/assets, never
+        // an arbitrary containing directory or separately exported media.
+        guard projectURL.pathExtension.lowercased() == "fcpxml",
+              Self.canonicalPath(projectURL.deletingLastPathComponent().deletingLastPathComponent())
+                == Self.canonicalPath(projectDirectoryURL),
+              Self.canonicalPath(projectURL).hasPrefix(Self.canonicalPath(projectDirectoryURL) + "/") else { return false }
         switch projectURL.pathExtension.lowercased() {
         case "fcpxml":
             return try deleteFCPXMLProject(at: projectURL)
@@ -785,11 +791,16 @@ nonisolated struct LocalAISSProjectStore {
         }?.standardizedFileURL
     }
 
-    /// Removes one folder-backed project as a unit.
+    /// Source media and separate SRT/MOV exports are not project documents.
     private func deleteFCPXMLProject(at projectURL: URL) throws -> Bool {
         let containerURL = projectURL.deletingLastPathComponent().standardizedFileURL
-        guard fileManager.fileExists(atPath: containerURL.path) else { return false }
-        try fileManager.removeItem(at: containerURL)
+        guard fileManager.fileExists(atPath: projectURL.path) else { return false }
+        let assets = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: projectURL)
+        if fileManager.fileExists(atPath: assets.path) { try fileManager.removeItem(at: assets) }
+        try fileManager.removeItem(at: projectURL)
+        if try fileManager.contentsOfDirectory(atPath: containerURL.path).isEmpty {
+            try fileManager.removeItem(at: containerURL)
+        }
         return true
     }
 

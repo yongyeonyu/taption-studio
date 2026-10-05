@@ -1493,6 +1493,17 @@ requires the same owner. Each extraction remains its own reviewed change.
   catalog. Opening a registered individual child reattaches its owning group
   before selecting the child; private working/checkpoint paths are not recents.
   The Home/browser views own only type badges and group/individual sections.
+  Project deletion (`PRJ006F339`) also purges the registered collection catalog.
+  `BatchCaptionQueueStore` serializes deletion with publication and persists a
+  group tombstone / per-child edit generation outside the portable format.
+  Canceled worker snapshots and cold recovery cannot republish deleted projects.
+  The coordinator stops the matching run before deletion; ContentViewModel only
+  bridges the request and invalidates an open document's delayed save generation.
+  `BatchCaptionCollectionStore` validates group identity and contained child
+  roots, then deletes native FCPXML/assets/edit receipts while retaining original
+  sources and separate SRT/MOV outputs. Individual deletion removes the edited
+  child document; its group's immutable analysis checkpoint remains available.
+  External access failure leaves the catalog entry available for retry.
   `BatchCaptionCollectionStore.swift` owns the external `collection.json`
   envelope and contained child checkpoint/edit/input paths. It publishes child
   native bundles before the parent manifest, validates input proofs and resolved

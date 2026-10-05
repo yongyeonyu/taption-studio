@@ -1128,6 +1128,9 @@ final class ContentViewModel: ObservableObject {
     var batchCaptionQueueOwnsDurability = false
     var batchCaptionQueueEditorSession: BatchCaptionQueueEditorSession?
     var openGroupProjectHandler: ((URL, UUID?) async -> Void)?
+    var deleteGroupProjectHandler: ((URL, UUID, UUID?) async throws -> Bool)?
+    private var projectBrowserDeletionTask: Task<Void, Never>?
+    var projectDeletionGeneration = UUID()
     var shouldSkipUneditedQueueProjectSave: () -> Bool = { false }
     @Published var collectionProjectBrowserEntries: [RecentProjectEntry] = []
     var cutBoundaryDetectionTask: Task<Void, Never>?
@@ -2686,8 +2689,25 @@ final class ContentViewModel: ObservableObject {
     }
 
     func deleteProjectBrowserEntry(_ entry: RecentProjectEntry) {
-        let projectURL = URL(fileURLWithPath: entry.path).standardizedFileURL
+        guard projectBrowserDeletionTask == nil else { return }
+        let accessEntry = entry.isCollectionEntry && !entry.isGroupProject
+            ? recentProjectStore.collectionProjects().first { $0.isGroupProject && $0.collectionIdentity == entry.collectionIdentity } ?? entry
+            : entry
+        let access = recentProjectStore.resolvedAccess(for: accessEntry)
+        let projectURL = entry.isCollectionEntry && access.url.lastPathComponent != "collection.json"
+            ? access.url.appendingPathComponent("collection.json") : access.url.standardizedFileURL
+        defer { if projectBrowserDeletionTask == nil { access.stopAccessingIfNeeded() } }
         guard !rejectMutationOfLockedBackgroundExportProject(at: projectURL) else { return }
+        let deletionRoot = entry.isGroupProject ? projectURL.deletingLastPathComponent() : recentProjectStore.resolvedURL(for: entry)
+        let canonicalRoot = deletionRoot.resolvingSymlinksInPath().standardizedFileURL.path
+        if let active = BackgroundBurnedExportCoordinator.shared.activeProjectIdentifier,
+           active.hasPrefix("project:") {
+            let path = URL(fileURLWithPath: String(active.dropFirst("project:".count))).resolvingSymlinksInPath().standardizedFileURL.path
+            if path == canonicalRoot || (entry.isGroupProject && path.hasPrefix(canonicalRoot + "/")) {
+                statusMessage = AppUIStrings.backgroundBurnedExportProjectLockedMessage
+                return
+            }
+        }
         if projectBrowserPrefetchEntryID == entry.id {
             projectBrowserPrefetchTask?.cancel()
             projectBrowserPrefetchTask = nil
@@ -2696,59 +2716,71 @@ final class ContentViewModel: ObservableObject {
             projectBrowserPrefetchedResult = nil
         }
         let matchingRecentIDs = recentProjectStore.matchingManagedProjectEntryIDs(for: entry)
-        let matchingRecentEntries = recentProjectStore.load().filter {
+        let matchingRecentEntries = (recentProjectStore.load() + recentProjectStore.collectionProjects()).filter {
             matchingRecentIDs.contains($0.id)
         }
         let posterImagePath = HomeProjectPosterStore.readPoster(
             forProjectAt: projectURL.path
         )?.imagePath
-        do {
-            let removed = try localProjectStore.deleteProject(at: projectURL)
-            let projectIsMissing = !FileManager.default.fileExists(
-                atPath: projectURL.path
-            )
-            if removed || projectIsMissing {
-                purgeDeletedProjectFromHome(
-                    entry: entry,
-                    matchingRecentIDs: matchingRecentIDs,
-                    matchingRecentEntries: matchingRecentEntries,
-                    posterImagePath: posterImagePath
-                )
+        projectBrowserDeletionTask = Task { @MainActor in
+            defer {
+                access.stopAccessingIfNeeded()
+                projectBrowserDeletionTask = nil
             }
-            statusMessage = removed
-                ? AppUIStrings.projectDeletedMessage(projectURL.lastPathComponent)
-                : AppUIStrings.projectBrowserDeleteFailedMessage
-            logAutomation(
-                "project_browser_project_deleted",
-                fields: [
+            do {
+                let loadedPath = loadedAISSProjectURL?.resolvingSymlinksInPath().standardizedFileURL.path
+                let sessionIdentity = batchCaptionQueueEditorSession?.projectIdentity
+                let ownsCollectionSession = entry.collectionIdentity.map { identity in
+                    entry.isGroupProject ? (sessionIdentity?.hasPrefix(identity + ":child:") == true)
+                        : sessionIdentity == identity + ":child:" + (entry.collectionChildID?.uuidString ?? "")
+                } ?? false
+                if ownsCollectionSession || loadedPath == canonicalRoot
+                    || (entry.isGroupProject && loadedPath?.hasPrefix(canonicalRoot + "/") == true) {
+                    projectDeletionGeneration = UUID()
+                    subtitleAutosaveTask?.cancel()
+                    subtitleAutosaveTask = nil
+                    batchCaptionQueueEditorSession = nil
+                    loadedAISSProjectURL = nil
+                    exitEditorSession()
+                }
+                let removed: Bool
+                if entry.isCollectionEntry {
+                    guard let identity = entry.collectionIdentity?.split(separator: ":").last,
+                          let jobID = UUID(uuidString: String(identity)), let deleteGroupProjectHandler else {
+                        throw BatchCaptionQueueError.invalidSnapshot
+                    }
+                    removed = try await deleteGroupProjectHandler(projectURL, jobID, entry.collectionChildID)
+                } else {
+                    removed = try localProjectStore.deleteProject(at: projectURL)
+                }
+                let projectIsMissing = !FileManager.default.fileExists(atPath: projectURL.path) && !entry.isCollectionEntry
+                if removed || projectIsMissing {
+                    purgeDeletedProjectFromHome(entry: entry, matchingRecentIDs: matchingRecentIDs,
+                        matchingRecentEntries: matchingRecentEntries, posterImagePath: posterImagePath)
+                }
+                statusMessage = removed || projectIsMissing
+                    ? AppUIStrings.projectDeletedMessage(projectURL.lastPathComponent)
+                    : AppUIStrings.projectBrowserDeleteFailedMessage
+                logAutomation("project_browser_project_deleted", fields: [
                     "filename": .string(projectURL.lastPathComponent),
-                    "removed": .bool(removed),
-                    "recent_purged": .bool(removed || projectIsMissing),
+                    "removed": .bool(removed), "recent_purged": .bool(removed || projectIsMissing),
                     "status": .string(removed ? "ok" : "missing")
-                ]
-            )
-        } catch {
-            let projectIsMissing = !FileManager.default.fileExists(
-                atPath: projectURL.path
-            )
-            if projectIsMissing {
-                purgeDeletedProjectFromHome(
-                    entry: entry,
-                    matchingRecentIDs: matchingRecentIDs,
-                    matchingRecentEntries: matchingRecentEntries,
-                    posterImagePath: posterImagePath
-                )
-            }
-            statusMessage = AppUIStrings.projectBrowserDeleteFailedMessage
-            logAutomation(
-                "project_browser_project_delete_failed",
-                fields: [
+                ])
+            } catch {
+                // An unavailable external folder is not proof that its group
+                // was deleted. Keep its catalog entry so deletion can be retried.
+                let projectIsMissing = !FileManager.default.fileExists(atPath: projectURL.path) && !entry.isCollectionEntry
+                if projectIsMissing {
+                    purgeDeletedProjectFromHome(entry: entry, matchingRecentIDs: matchingRecentIDs,
+                        matchingRecentEntries: matchingRecentEntries, posterImagePath: posterImagePath)
+                }
+                statusMessage = AppUIStrings.projectBrowserDeleteFailedMessage
+                logAutomation("project_browser_project_delete_failed", fields: [
                     "filename": .string(projectURL.lastPathComponent),
-                    "recent_purged": .bool(projectIsMissing),
-                    "status": .string("error"),
+                    "recent_purged": .bool(projectIsMissing), "status": .string("error"),
                     "reason": .string(error.localizedDescription)
-                ]
-            )
+                ])
+            }
         }
     }
 
@@ -2765,7 +2797,8 @@ final class ContentViewModel: ObservableObject {
         if let posterImagePath {
             ProjectThumbnailProvider.shared.invalidatePosterImage(at: posterImagePath)
         }
-        recentProjects = recentProjectStore.removeProjects(ids: matchingRecentIDs)
+        recentProjects = recentProjectStore.removeDeletedProject(entry, matchingIDs: matchingRecentIDs)
+        collectionProjectBrowserEntries = recentProjectStore.collectionProjects()
     }
 
     /// Owner V1: renames a managed project on disk and drops the now-stale
