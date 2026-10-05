@@ -639,3 +639,14 @@
 - 현지화/문서 정적 검사 통과. 실제 iPad Documents/project는 기존 읽기/쓰기 가능 폴더로 확인됐다. 이는 신규 저장이나 실제 MISC 처리 통과 증거가 아니다.
 - 후보00.02.83(287) 집중15개/설치/readback/SD 입력 전체 실행·외부 출력 바이트는 OPEN. 기존78개/완료20개 기록과 원본/결과를 보존하고 기존 전체큐는 실행하지 않는다.
 - 근거: ios/Reports/QUE005S332/scope.json, project-folder-readback.json, generic-r1/r2.log·exit·xcresult, generic-r2-source-freeze.json.
+
+### QUE005S332 · 후보287 집중15개·실제 SD 경로·입력 대기
+
+- 앱 소스 `402f4b943f98635bb3e2f76025e551fda860c0ce`, 일반 후보00.02.83(287). focused-unit-r1.xcresult의 출력 목적지6개, 프로젝트 폴더 확인4개, 늦은 취소1개, 외부/부분 저장3개, 버전1개가 정확히15실행/15통과/0실패/0스킵이다. 이 결과는 실제 MP4 생성·음질/출력 검증 통과가 아니다.
+- canonical 정상 빌드·strict/deep 서명·설치·등록 버전·실제 Help 버전/전체SHA readback를 통과했다. 이후 두 진단 테스트의 임시 호스트와 정상 앱을 구분했고, 진단 종료 후 테스트 플러그인이 없는 동일 클린 일반 후보로 다시 빌드/설치/등록 readback했다.
+- 실제 SD root bookmark는 userfsd/FC4AD2D6-3122-372B-BDEB-72661BAA2A06이다. 첫 읽기 진단은 scope start=true에서 root NSCocoa256/POSIX EIO5, MISC NSCocoa256/POSIX EINVAL22였다. Files/앱 선택창의 제목/내용/항목수·SD 표시가 달라지는 화면도 보존했다. 이 관찰만으로 원본 부재나 앱 인식 실패를 확정하지 않았다.
+- 두 번째 읽기 진단은 일반 읽기부터 성공했고, NSFileCoordinator 읽기와 같은 목록을 반환했다. MISC 직접/재귀 수집은 AC006.db/IDX/THM·MP40개였다. DCIM/DJI_001에는 MP457개와 LRF57개, MP4 범위 DJI_20261003113630_0001_D.MP4~DJI_20261003163823_0057_D.MP4다. 단독 조정 읽기가 오류를 고쳤다는 인과관계는 입증되지 않았다.
+- 정확한 RemoteControlUITests/testRemoteControlSession()는 physical-r1에서1실행/1통과/0실패/0스킵 후 quit/lock 해제됐다. captureGrantedSDDirectoryMetadataForRequestedRun()는 source-probe-r1/r2 각각 별도 xcresult에서1/1이며 진단 기록 수집만 뜻한다. 이3개를 제품 영상 처리 테스트3통과로 합치지 않는다. 임시 테스트 코드는 Reports에 원문/patch/hash를 보존하고 원래 테스트 소스로 복원했다.
+- ‘모두 삭제’로 이전 그룹을 보존하고 새 큐로 분리했다. 실제 앱 JSON 대조에서 이전78개 전체 항목·설정·완료/무음20개 기록이 동일했고 새 job8B93826D-8D00-42BF-9E3D-5035FD9F393C는 draft/0개였다. 원본/기존 결과의 실제 바이트 해시는 이 기록 동등성으로 대신하지 않는다.
+- 대표님께 실제 DCIM/DJI_001의57개 전체 처리 또는 MISC에 원하는 MP4 준비를 질문했다. 답변 전 generation0/NOT_RUN이며 설정 고정·실제 Start/Pause·모든 결과·원본과 외부 SRT/MOV 해시·FPS/길이/프레임/decoded alpha는 OPEN이다. Photos 저장 및 누락된 실제 project 폴더 UI는 별도 미실행이다.
+- 근거: ios/Reports/QUE005S332/candidate.json, focused-selector-readback.json, runtime-readback.json, sd-directory-probe.json, sd-directory-coordinated-probe.json, sd-source-classification.json, safe-final-readback.json, normal-restoration/, source-probe-compiled-test.swift·source-probe-only.patch·freeze, physical-r1/의 commands·queue-retained-old-final·queue-fresh-final·selector readback. 실제 기기 결과로 기존 다른 OPEN을 닫지 않았다.
