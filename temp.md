@@ -6,12 +6,14 @@
 - 원인/범위: 285 physical-r4에서 영상 선택창의 DCIM 제목 아래 IDX/THM/AC006.db가 보이는 반면 일반 Files의 DCIM에는 DJI_001이 있었다. 앱 재실행 후 LRF2개 선택은 가능했지만 검색·보기 옵션 변경 뒤 나의 iPad로 돌아가 선택이 해제됐다. 기존 representable은 매 SwiftUI 갱신마다 초기 directoryURL과 allowsMultipleSelection을 다시 지정한다. 잘못된 폴더 표시와 비영상 URL의 최종 원인은 별도이며 모두 이 코드로 확정하지 않는다.
 - 해결: 시작 폴더·선택 모드·picker 식별자는 생성 시에만 설정하고, 갱신은 delegate와 최신 완료/취소 콜백만 연결한다. 저장·원본·프로젝트 형식은 변경하지 않는다. `BatchCaptionQueuePickerView.swift`, `ios/TaptionTests/UI/BatchCaptionQueuePickerViewTests.swift`와 기존 추적 문서만 수정한다.
 - 기준: 반복 갱신 후 사용자가 탐색한 폴더/선택 모드 유지, 최신 콜백1회, 영상/폴더 목적별 초기 설정의 정확한 selector3개를 확인한다. 새 후보에서 실제 SD LRF/MP42개 선택·설정/검색 변경 후 선택 유지·실제 파일명/URL/유효 메타데이터·확장자 선택·재추가/자동 실행 없음·취소/콜드 복원을 다시 확인한다.
-- 현재: 자체 r4 종료/lock 해제, 정확한 RemoteControl selector1실행/1통과/0실패/0스킵. 제품 재추가는 선택 초기화로 미실행이며 기존78개/완료 기록·설정·중지/숨김을 보존했다. 소스 수정과 집중 테스트3개 추가만 완료, 컴파일·실행·새 후보 설치·실기기 재검증은 OPEN이다. 근거 `ios/Reports/QUE005F331/scope.json`, `ios/Reports/QUE005V329/physical-r4/`.
+- 완료 근거: 로컬 main `5b94bdff19b27ab98d07d1d60d703d0c42edabce`, 후보 `00.02.82 (286)`. 같은 focused-unit-r1.xcresult에서 요청한 picker3개와 버전 checkpoint1개를 정확히4실행/4통과/0실패/0스킵으로 확인했다. 소유자 lock의 일반 개발 빌드·서명·설치·등록 버전과 실제 Help 전체SHA readback도 통과했다. 근거 `ios/Reports/QUE005F331/`의 candidate, focused-selector-readback, built-app, installed-registry-readback, runtime-readback.
+- 남은 실기기: physical-r1의 videos chooser에서 초기 DJI_001/실제 영상0001·0002 목록은 보였지만 SD root부터 이동하면 나의 iPad로 돌아가거나 DCIM 제목 아래 WPSettings/indexerVolumeGuid가 표시됐다. 일반 Files의 DCIM에는 DJI_001/171개 항목이 보였다. 경로 내용 불일치·유효 영상2개 재추가·선택/검색/보기 안정성은 OPEN이다. lifecycle 집중 테스트를 이 문제의 전체 해결로 해석하지 않는다.
+- 안전 종료: 대표님이 현재 직접 선택하기 어려움으로 답해 native chooser를 취소하고 실제 콜드 재실행→패널 부재/Files 활성·job stopped/resumeOnForeground false를 확인했다. 기존78개 순서/전체 항목 기록·완료20개/설정은 동일하며 새 입력0개다. 정확한 RemoteControl selector1실행/1통과/0실패/0스킵 뒤 quit/자체lock 해제를 확인했다. 원본/출력 바이트 보존은 별도 OPEN이다. `physical-r1/verdict.json`과 `safe-end-retention.json`; 종료된 session43835를 재사용하지 않는다.
 
 ## QUE005F330 · SD 비영상 입력과 파일 제공자 상태 구분
 
 - 원인/관찰: physical-r4에서 새 카드1개 `WPSettings.dat`가 ready로 저장됐으나 길이/FPS/크기가 모두0이다. 원본 URL은 SD의 `System Volume Information/WPSettings.dat`다. 이후 native Files는 `1TB_Card이(가) 비어 있음`을 실제 표시했고, SD 위치를 다시 선택해5초 기다려도 DCIM이 없었다. 유효한 LRF/MP4 재추가 통과로 계산하지 않는다.
-- 해결: 해당 카드·원본 참조·기존77개 ID/완료20개 기록과 화면/명령 응답을 보존한다. 기기 UTType 판별·미디어 읽기·Files 제공자/선택 상태를 구분해 원인을 확인한다. Mac의 `.dat` UTType은 비영상이지만 이를 iPad의 타입 판별로 대체하지 않는다. 현재 앱 소스는 동결하고 같은 러너에서 SD 연결/원본 선택 답변을 기다린다.
+- 해결: 해당 카드·원본 참조·기존77개 ID/완료20개 기록과 화면/명령 응답을 보존한다. 기기 UTType 판별·미디어 읽기·Files 제공자/선택 상태를 구분해 원인을 확인한다. Mac의 `.dat` UTType은 비영상이지만 이를 iPad의 타입 판별로 대체하지 않는다. 최신286/QUE005F331 physical-r1도 DCIM 제목과 시스템 파일 내용의 불일치를 보존했다. 기존78개를 유지한 채 러너와 자체lock은 종료됐으며, 실제 기기 타입/선택URL 원인은 아직 미확정이다.
 - 기준: 실제 영상2개의 이름·원본 위치·유효한 영상 메타데이터를 확인한 뒤 재추가/자동 실행 없음/취소/콜드 복원을 검증한다. 비영상 및 접근 불가 입력을 유효한 처리 대기 영상으로 오판하지 않는다. iCloud 미다운로드·권한 상실을 비영상으로 일괄 폐기하지 않으며 기존 결과/원본은 삭제하지 않는다.
 - 근거: `ios/Reports/QUE005V329/physical-r4/owner-status-observation.json`, `queue-after-owner-status.json`, `commands/r4-sd-root-refresh.jpg`, `commands/sd-root-refresh-observation-response.json`. 수정 소유자와 방법은 아직 미확정/OPEN이다.
 
@@ -25,7 +27,7 @@
 - 완료된 기반: 코디네이터의 취소 즉시 숨김/기존 카드 유지→MP4·LRF 두 파일 재추가/자동 실행 없음, 새 store/코디네이터에서 숨김 복원→재추가/재열기, 취소된 작업 정리 중 동일 파일 거부→정리 후 허용의 정확한 selector3개가 실제 iPad 단위 테스트 r2에서 3실행/3통과/0실패/0스킵이다. 검증된 상태 전환이며 실제 화면/SD 원본 판정은 아니다.
 - physical-r4 완료 관찰: 준비 답변 후 정확한 RemoteControl selector가 실제 시작됐고, Help에서 단위 호스트285/전체SHA27505b937541bdaf10d17494283c23980fda254d-dirty를 확인했다. 그룹 열기→취소→패널 부재·메뉴8개 활성, 콜드 재실행→패널 부재, 실제 홈·Files 메뉴 전환을 확인했다. 이후 새 `.dat` 카드가 추가된78개 상태에서도 실제 두 번째 취소→패널 부재→콜드 재실행 후 패널 부재가 확인됐다. 중지 상태의 취소 관찰이며 인식/내보내기 중 취소는 아니다.
 - 보존: 그룹 재열기는 기존57 visible+보관20개를77 visible로 표시했다. 두 번째 취소 후 기존77개 ID·완료20개 단계/프로젝트/저장 플래그와 공통 설정은 보존되고 phase stopped/resumeOnForeground false/panelDismissed true다. 기존57/20 분할이나 원본/출력 바이트 동일을 주장하지 않는다.
-- 남은 기준: 유효한 SD LRF/MP42개 재추가·중복/확장자 선택, 처리 중 취소, 메뉴 나머지6종 내부 동작, 클린 일반 후보 복구가 OPEN이다. 대표님의 SD 재연결 후 목록은 보였으나 검색/보기 설정 뒤 탐색·선택이 초기화돼 실제 두 영상 가져오기를 완료하지 못했다. r4를 안전하게 quit했고 정확한 RemoteControl selector1실행/1통과/0실패/0스킵, 자체lock 해제다. 이 명령 러너 PASS로 제품 재추가를 통과 처리하지 않는다. QUE005F331의 최소 수정·새 후보 후 미입증 단계부터 재개하며 다른 러너를 중복 시작하지 않는다.
+- 남은 기준: 유효한 SD LRF/MP42개 재추가·중복/확장자 선택, 처리 중 취소, 메뉴 나머지6종 내부 동작이 OPEN이다. 일반 개발 후보286의 설치/Help 전체SHA와 취소 chooser 뒤 콜드 숨김은 QUE005F331에서 확인했다. 새 physical-r1도 폴더 내용 불일치로 실제 두 영상 가져오기는 미실행이며 대표님 직접 선택은 현재 어려움이다. r4와 physical-r1은 각각 selector1/1 뒤 quit/자체lock 해제다. 명령 러너 PASS로 제품 재추가를 통과 처리하지 않고 현재 미입증 단계부터 재개한다.
 
 ## IPD005V328 · 새 개발 후보 설치·SD 카드 두 영상 검증
 
@@ -391,7 +393,7 @@ Taption Studio(/Users/u_mo_c/Documents/taption studio)의 남은 작업을 이�
 
 먼저 git status --short --branch와 AGENTS.md를 읽고 필요한 repo 스킬만 적용하세요. Claude Code를 사용한다면 repo wrapper와 caveman/ponytail 전제를 먼저 확인하세요. 시뮬레이터를 재설치하지 말고 iPhone11은 제외하세요.
 
-0. 최신 작업은 QUE005F331 파일 선택창 갱신 수정입니다. 현재 버전/빌드는 AppVersion·활성 릴리스 노트에서 읽고 ios/Reports/QUE005F331/scope.json·candidate-source-freeze.json 및 가장 최신 실행 기록을 확인하세요. 기존 physical-r4는 안전 종료/자체lock 해제됐고 정확한 RemoteControl selector1/1입니다. 중지 큐 취소/콜드 복원은 관찰됐지만 실제 SD2개 가져오기는 검색/보기 설정 뒤 선택 초기화로 미완료입니다. Picker 초기 directoryURL/selection 반복 적용 제거와 최신 콜백 갱신·집중3개 테스트를 수정했고 generic 컴파일은 통과했습니다. 다음은 후보의 집중 실제 테스트/일반 빌드·설치/전체SHA readback/정확한 SD영상2개 재추가·취소·콜드 복원입니다. 다른 실행/lock이 있으면 재사용하고 테스트·빌드·기기 명령을 겹치지 마세요. 기존78개 카드(원래77개+WPSettings.dat 의심 입력), 완료20개 기록/원본을 보존하고 전체큐를 시작하지 마세요. 일반 Files와 앱의 DCIM 내용 차이/.dat 원인은 별도 QUE005F330·F331 게이트로 남깁니다. iPhone11·새 푸시/TestFlight는 이번 검증에 포함되지 않습니다.
+0. 최신 작업은 QUE005F331입니다. 설치된 정상 개발 후보00.02.82 (286)/전체SHA5b94bdff19b27ab98d07d1d60d703d0c42edabce는 candidate.json·runtime-readback.json에서 확인하세요. picker lifecycle3개+버전 checkpoint의 정확한 집중4/4와 일반 빌드/서명/설치/등록·Help readback은 완료했습니다. physical-r1/physical-r1.xcresult의 정확한 RemoteControl selector1/1은 명령 러너 성공이며 SD영상2개 admission은 NOT_RUN입니다. native Files DCIM에는 DJI_001/171개가 보이나 앱 videos chooser는 이동 후 나의 iPad 또는 DCIM 제목/시스템 파일 내용으로 달라집니다. 대표님은 지금 직접 조작이 어렵다고 답했습니다. picker 취소→콜드 실행에서 패널 부재/Files 활성, 기존78개 순서/전체 항목·완료20개/설정 동일, stopped/resumeOnForeground false를 확인하고 quit/자체lock을 해제했습니다. 두 이전 러너와 session43835는 모두 종료됐으므로 오래된 세션/응답을 실행 증거로 재사용하지 마세요. 첫 미입증 단계는 선택창 경로·실제 기기 UTType/URL 구분 및 유효한2개 재추가입니다. 원본/결과/의심.dat 참조를 보존하고 전체큐를 시작하지 마세요. 다른 실행/lock이 있으면 기기 작업을 겹치지 마세요. iPhone11·새 푸시/TestFlight는 이 검증 범위가 아닙니다.
 
 1. temp.md의 RFC005P325부터 확인하세요. 리팩토링·교정 초안 수정·문서 정리·main 커밋/푸시·archive/export·284 업로드/VALID/Internal API는 완료됐습니다. 정확한 앱 소스/후보/IPA와 전달 판정은 ios/Reports/RFC005P325/candidate.json, archive-paths.json, ipa-verdict.json, delivery-verdict.json에서 읽으세요. 이후 문서 커밋 HEAD를 내장 앱 SHA로 바꾸지 마세요.
 2. 대표님은 ‘ㄱㄱ 인터닐먼저’로 알려진 OPEN을 유지한284 Internal 검증 후보 전달을 승인했습니다. 00.02.80(284)/build ID0b7c74c3-fec8-4320-ae3d-7385415455e7은 VALID/INTERNAL_ONLY이며 Internal 그룹 포함·테스터1명·한국어/영어 안내의 API readback은 PASS입니다. Chrome 로그인 후 실제 그룹/테스터 화면과 별도 TestFlight 설치/실행/출처/후보 확인부터 이어가세요. 이미 업로드된 IPA를 다시 보내지 말고 새 코드 변경이 없다면 후보/아카이브를 다시 만들지 마세요. 촬영 원본/손/청취 게이트와 App Store 제출은 이 승인으로 완료되지 않습니다.
