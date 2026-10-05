@@ -1,12 +1,14 @@
-# Taption 00.02.86 (290)
+# Taption 00.02.87 (291)
 
-- Release app version: `00.02.86`
-- Document version: `00.02.86-ios`
-- App build number: `290`
+- Release app version: `00.02.87`
+- Document version: `00.02.87-ios`
+- App build number: `291`
 - Requests: `PRJ006F339`, `REL006D338`.
 - Intended delivery: main commit/push, development iPad install and Internal-only TestFlight. App Store submission is outside scope.
 
 ## Changes
+
+- Align the compiled English deletion warning with its catalog source so authored Korean clearly states that original videos and separate exported SRT/MOV are preserved. Candidate 290 exposed a stale English constant during its actual confirmation screen; no project was deleted.
 
 - Offer confirmed deletion for group and individual project entries. Group deletion includes its native child projects; original videos and separate exported SRT/MOV files are kept.
 - Resolve bookmarks before deletion and allow a listed managed FCPXML whose filename differs from its folder. Delete its document/assets rather than removing unrelated files from the folder.
@@ -16,8 +18,10 @@
 
 ## Evidence status
 
-- Source review identified the group/child UI exclusion, generic-only storage deletion, catalog omission and raw-path deletion. The first device Debug compilation passed before the final publication-generation guard. Localization catalog/resource check passed. Candidate build/sign/install/Help SHA, archive/upload and Internal group/tester readbacks are pending; they must be recorded separately under ios/Reports/PRJ006F339/ and ios/Reports/REL006D338/.
-- No new automated test execution is claimed for deletion. Existing 289 focused7 selectors and earlier SD source/output proofs remain evidence for their recorded source/input, not proof of this deletion change. Current user 57/78 queues and output records must remain unchanged.
+- Candidate 290/source f2b1ede311f4c5a989999969f6b330d87f33eb90 completed device Debug build, development install/actual Help SHA, signed archive/export, upload/VALID/INTERNAL_ONLY, Internal group/tester API and browser readbacks and actual iPad TestFlight installation/launch/Help SHA. Browser tester readback reports installed290. Retained app was replaced with a new Taption.app installation path; CoreDevice still reports builtByDeveloper=true, so that attribute alone is not used as proof of distribution origin.
+- Candidate 290 actual group context menu had an enabled Delete action and opened its confirmation. The message remained stale English describing media deletion; source/catalog comparison isolated the compiled AppUIStrings literal. Confirmation was dismissed and user groups were not deleted. Matching the literal is the only additional app change for291. Source/catalog equality with a stale-literal negative control and localization check passed.
+- The reused253 UI command host executed exactly RemoteControlUITests/testRemoteControlSession():1 executed/1 passed/0 failed/0 skipped, quit/exit0. This is command transport evidence and does not pass actual project deletion/cold restore. No new deletion unit test execution is claimed.
+- Original57/78 user queues are byte-equivalent JSON before development install and after actual290 TestFlight install, stopped with automatic foreground resume disabled. Candidate291 archive/signing, Internal and iPad warning/full-SHA readbacks remain pending until recorded under ios/Reports/PRJ006F339/ and ios/Reports/REL006D338/.
 - Actual deletion, cold reopen, permission-loss/partial-delete retry and newly edited-child republishing require physical observation. Do not delete the owner's real groups to manufacture this evidence.
 
 ## Current gates

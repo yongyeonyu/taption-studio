@@ -752,3 +752,14 @@
 - UI가 그룹/하위 프로젝트 삭제를 숨기고 LocalAISSProjectStore는 일반 managed FCPXML만 삭제했다. RecentProjectStore의 최근 삭제는 별도 collection catalog를 지우지 않았으며 원시 entry.path를 사용했다. 이 경로들을 연결하고 bookmark 해석, 안전한 native/assets 삭제, catalog purge, queue actor 삭제 marker와 지연 save generation을 추가했다.
 - 일반 프로젝트 폴더에 별도 SRT/MOV가 있어도 문서와 생성 assets만 삭제한다. 그룹 삭제는 검증한 하위 native 문서/자산까지 삭제하며 원본·별도 출력은 보존한다. 개별 자식 삭제는 편집 문서만 제거하고 그룹의 불변 분석 체크포인트는 보존한다. 외부 권한 실패는 성공이나 파일 부재로 오판하지 않는다.
 - 첫 pre-cut 기기 Debug compilation PASS 뒤 마지막 catalog callback의 dismissal-generation guard를 추가했다. localization check PASS. 현재 테스트 실행0개이며 빌드 성공을 삭제 UI·재실행 통과로 해석하지 않는다. 새 후보290의 빌드/설치/아카이브/배포는 별도 기록 예정이다. 근거 ios/Reports/PRJ006F339/source-review.json, precut-build.log.
+
+
+## PRJ006F339 / REL006D338 · 290 전달 완료와 삭제 확인 문구 실패
+
+- 동결 앱 소스 f2b1ede311f4c5a989999969f6b330d87f33eb90/00.02.86(290)의 main push·깨끗한 워크트리, 최종 기기 Debug 빌드/서명, 개발 install/launch/registry와 실제 Help 전체SHA를 확인했다. 초기 연결 불가4016은 재연결 후 해소됐고 실패 기록은 보존했다.
+- archive/export exit0, archive/IPA 버전290·전체SHA/서명 일치. IPA137699427bytes/SHA25641c14d7dcc3b3517f3810e130f2cdc7b93e9ac964b1162f982f13487c38a258a. SwiftCompile exit0/no-output 진단은 로그에 남지만 실제 명령과 산출물은 성공이며 원인을 수정했다고 주장하지 않는다.
+- 업로드 exit0, ASC ba9ba369-5189-40d2-93c1-38466bea6a07 VALID/INTERNAL_ONLY. Internal 포함·테스터1명·ko/en-US 베타 안내 API readback을 확인했다. 실제 Chrome 그룹은290/테스트 중/75builds이고, 설치 후 테스터 화면은00.02.86(290)·iPad Pro12.9/iOS27.0.1을 표시한다.
+- 실제 iPad TestFlight290 설치·대치·열기, 앱 Help 버전/전체SHA를 확인했다. 설치 path는 retained-normal-290.app에서 새 UUID/Taption.app로 바뀌었다. CoreDevice builtByDeveloper=true가 남으므로 이 값 하나로 TestFlight 출처를 추정하지 않고 실제 TestFlight 조작·ASC 테스터 설치 readback과 함께 기록했다. 기존57/78 큐 JSON은 개발 설치 전과 TestFlight 설치 후 정확히 같으며 stopped/자동 재개false다.
+- 정확한 재사용253 명령 호스트 RemoteControlUITests/testRemoteControlSession()은1실행/1통과/0실패/0스킵, quit/exit0다. 첫 Help 일괄 명령의 label not-found를 보존하고 실제 화면/활성 frame을 읽어 절대 좌표로 열었으며 SHA 조회에 성공했다. 이 transport PASS를 제품 삭제 PASS로 계산하지 않는다.
+- 실제 그룹 행의 Delete는enabled/hittable이며 확인창이 열렸다. 옛 영문 ‘project and its media’가 보여 문구 FAIL로 판정했다. 실제 삭제 버튼은 누르지 않고 확인창을 닫았다. projects.json·생성된ko/en 리소스는 보존 안내였지만 AppUIStrings의 영어source 한 줄이 달라 source-only lookup이 매칭되지 않았다. 상수만 카탈로그와 맞췄고 source equality·옛 literal negative control·localization check PASS다. 새291 runtime 확인은 별도다.
+- 실제 삭제/재실행·부분 삭제/권한 상실 retry·편집자식 재등록, 기존 background0/2와 자료/청취 OPEN은 유지한다. 근거 PRJ006F339/physical-r1/{commands,xcresult-selector-readback,testflight-preservation-readback}, warning-source-mismatch.json과 REL006D338/{artifact-admission-290,asc-internal-readback,internal-builds-290,internal-testers-after-install-290}.

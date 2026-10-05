@@ -585,7 +585,7 @@ enum AppUIStrings {
     static let projectCardRenameAlertPlaceholder = "Project name"
     static let projectCardRenameConfirmTitle = "OK"
     static let projectCardDeleteConfirmTitle = "Delete Project"
-    static let projectCardDeleteConfirmMessage = "This permanently deletes the project and its media. This cannot be undone."
+    static let projectCardDeleteConfirmMessage = "This permanently deletes the project. Deleting a group also deletes its child projects. Original videos and exported SRT/MOV files are kept."
     static let projectBrowserRenameFailedMessage = "Project rename failed."
     static let projectBrowserDuplicateFailedMessage = "Project duplicate failed."
     static let recentProjectUnavailableMessage = "Recent project unavailable. Use Open File."

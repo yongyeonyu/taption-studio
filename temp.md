@@ -5,21 +5,22 @@
 - 요청/원인: 남아 있는 프로젝트가 삭제되지 않으며 그룹도 삭제해야 한다. 대표님은 그룹 모음과 하위 프로젝트를 함께 삭제하도록 선택하셨다. UI가 collection entry의 삭제를 숨기고, 저장소 삭제는 일반 managed FCPXML만 받으며, 최근 목록 삭제가 별도 collection catalog를 갱신하지 않는 경로를 확인했다. 일반 프로젝트의 bookmark 경로와 폴더/파일명 불일치도 구분한다.
 - 해결: 모든 프로젝트에 확인 후 삭제를 제공한다. 그룹 저장소가 manifest identity·자식 경로를 검증한 뒤 네이티브 프로젝트와 생성 assets만 삭제하고 원본 영상·SRT/MOV는 보존한다. 삭제된 그룹/편집 자식의 늦은 큐 저장과 복구를 차단하고 열린 문서의 자동 저장을 종료한다. 최근 목록·그룹 카탈로그를 함께 갱신한다.
 - 허용 경로/심볼: SharedEditorHomeViews.swift(projectEntryButton/confirmation), ContentViewModel.swift(deleteProjectBrowserEntry/purgeDeletedProjectFromHome 및 삭제 closure), ContentView.swift(그룹 삭제 연결), LocalAISSProjectStore.swift(deleteProject), RecentProjectStore.swift(삭제된 프로젝트 catalog purge), BatchCaptionCollectionStore.swift(검증된 native project 삭제), BatchCaptionQueueStore.swift(직렬 삭제/삭제 marker/복구), BatchCaptionQueueCoordinator.swift(실행 중단과 삭제 전환), ContentViewModel+FCPXMLSave.swift(삭제 도중 지연 save 차단), Language/screens/projects.json과 정식 생성 localization resources, temp.md/test.md/FEATURE_BOUNDARIES.md 및 활성 릴리스 노트, ios/Reports/PRJ006F339/. 새 후보 직전 AppVersion.swift/project.pbxproj/TaptionTests.swift도 버전 스킬 범위에 포함한다.
+- 290 실기기 발견/추가 범위: 개발 앱·TestFlight 설치와 실제 버전/SHA, Internal 그룹/테스터 화면은 확인했으나 그룹 삭제 확인창에 옛 영문(원본 미디어도 삭제)이 남았다. projects.json/정식 리소스는 새 보존 안내인데 AppUIStrings.projectCardDeleteConfirmMessage 상수가 옛 source라 bySource 현지화 lookup에 실패했다. 확인창은 닫았고 실제 삭제0건이다. 추가 허용 경로는 ios/Taption/Core/Common/Utilities/AppUIStrings.swift의 이 상수 한 줄이다. 카탈로그 source와 값 일치 및 실제 한국어 보존 안내를 확인하고, 새 동결 후보291로 Internal/iPad 전달을 이어간다. 290 명령 호스트는 quit/exit0로 종료했다.
 - 검증 기준: 개별과 그룹/하위 프로젝트가 목록에서 사라지고 재실행/늦은 저장으로 복원되지 않는다. 이름 불일치와 bookmark 경로를 안전하게 처리한다. 원본/SRT/MOV 및 다른 그룹은 유지한다. 현재 사용자 57/78개와 완료 결과는 자동 삭제하지 않는다. 소스 동결 뒤 새 후보를 지정하고 REL006D338의 설치·Internal 전달을 이어간다. 미입증 기기 동작은 OPEN으로 기록한다.
 
 ## REL006D338 · main 반영·iPad 설치·Internal TestFlight 전달
 
-- 요청/원인: 대표님이 미푸시10개 커밋과 새 검증 기록을 main에 반영하고 워크트리 클린·iPad 설치·TestFlight 빌드업·새 채팅 프롬프트를 요청하셨다.
-- 실행: 앱 소스 d3594d337401a4b2b2fe27c9bed3275904534668/00.02.85(289)는 동결 상태이며 ASC289는 미업로드다. 문서3개를 경로 지정해 커밋·origin main push하고, 동일 서명 일반289을 iPad에 재설치·버전/SHA readback한다. 아카이브는 기록된 기존 후보 SHA의 clean checkout으로 수행한 뒤 main으로 복귀한다. 원본·기존57/78개·결과·.kiro·다른 lock을 보존한다.
-- 검증/전달: 기존7개 집중 테스트·정상 빌드·실기기 증거를 재사용한다. 문서/버전 검증, GitHub 실제 main 보호·CI, archive/export/IPA 서명·후보 SHA, upload·VALID·Internal 그룹/테스터·화면 readback과 별도 iPad 전달 상태를 확인한다. QUE005B337 전체 background 실패0/2와 기타 OPEN은 릴리스/베타 안내에 명시한다. 확인한 항목만 완료 처리한다.
-- 현재 상태/범위 변경: 50444374c까지 main push와 일반289 개발 앱 재설치·등록 버전 확인을 완료했다. 이후 대표님 요청 PRJ006F339의 앱 삭제 오류를 먼저 수정하므로 새 후보가 필요하다. 다음 archive는 새 동결 소스·후보를 사용한다. 경로 범위는 PRJ006F339의 승인 소유자와 버전 파일·활성 릴리스 노트까지 확장한다. 완료 뒤 최신 evidence를 가리키는 이어가기 프롬프트를 이 문서와 최종 답변에 작성한다.
+- 요청: main 커밋·푸시, 워크트리 클린, iPad 설치, TestFlight 빌드업과 새 채팅 프롬프트.
+- 확인 완료: source f2b1ede311f4c5a989999969f6b330d87f33eb90/00.02.86(290)의 main push, 개발 설치/실제 Help SHA, archive/export/서명, upload/VALID/INTERNAL_ONLY, Internal 그룹·테스터1명 API와 실제 화면, iPad TestFlight 설치·열기·앱 전체 SHA 및 ASC 테스터 설치290 readback. 기존57/78 큐 JSON은 설치 전후 같고 stopped/자동 재개false다.
+- 다음 단계:290 삭제 확인창의 source 상수 불일치를 PRJ006F339에서 한 줄 수정했다. 소스를 동결하고00.02.87(291)로 구분한다. 새 main 커밋·푸시 뒤 같은 후보의 archive/export/업로드·VALID/Internal 그룹·테스터 화면과 iPad 실제 확인창의 한국어 보존 안내/버전·전체 SHA를 확인한다. 기록/프롬프트를 최신 근거로 갱신한다.
+- 보존/기준: 원본·기존57/78개·완료 결과·.kiro·타 세션 lock은 유지한다. QUE005B337 전체 background0/2와 실제 삭제/청취/기타 OPEN을 베타 안내에 남긴다. App Store 제출은 범위 밖이다. 이전290을 새291 검증으로 계산하지 않는다.
 
 ## QUE005B337 · 짧은 SD 영상 두 개의 실제 백그라운드 큐 검증
 
 - 원인/요청: foreground 생성 성공만으로 앱 전환 중 큐의 VAD·인식·렌더·저장 진행을 입증하지 못한다. 대표님이 짧은 영상 두 개로 실제 백그라운드 실행을 요청하셨다.
 - 범위: 일반 289/d359 앱과 실제 SD 원본 약 20초·24초 두 개를 별도 네이티브 검증 그룹으로 연다. 기존 57개/78개 그룹·원본·결과를 보존한다. 메인 설정으로 실제 Start 후 Files 앱을 foreground로 유지하고 queue JSON·진행 로그·출력을 직렬 대조한다.
 - 기준: Start→활성 Pause, 앱 background 진입 시각, 그 이후 두 항목의 VAD/인식/렌더/저장 완료와 결과를 확인한다. 단순 시작 문구·runner PASS를 실제 백그라운드 PASS로 쓰지 않는다. GPU/lease 미허용·만료·기기/파일 제공자 실패는 별도 분류하며, 화면 잠금·강제 종료는 이번 두 개 앱 전환 검증과 구분한다.
-- 수정 허용 경로: temp.md, test.md, docs/release_notes/RELEASE_v00.02.85.md, ios/Reports/QUE005B337/의 검증 데이터·스크립트·증거. 앱 구현 수정이 필요하면 실패 근거와 경로를 먼저 정한다.
+- 수정 허용 경로: temp.md, test.md, 활성 릴리스 노트, ios/Reports/QUE005B337/의 검증 데이터·스크립트·증거. 앱 구현 수정이 필요하면 실패 근거와 경로를 먼저 정한다.
 - 검증 종료/실패: 일반 `00.02.85 (289)`/전체 SHA `d3594d337401a4b2b2fe27c9bed3275904534668`에서 실제 SD 0025(23.891초)·0034(20.320초)를 실행했다. 0025는 Files 전환 후 준비 단계에서 일시정지했다. 0034는 실제 background 진입 뒤 VAD를 완료했지만 자동자막 인식으로 넘어가기 전에 일시정지했다. **전체 백그라운드 완료 0/2**이며 continued-processing 등록·submit·handler 시작은 확인했고 만료는 false였다.
 - 복귀 대조/보존: foreground에서는 2/2 완료, 자막4/7개·SRT/MOV 생성과 보관본/실제 App Documents/project SRT 해시를 확인했다. 두 MOV 실제 decoded alpha·길이도 확인했다. 두 번째 복귀는 새 앱 세션으로 시작해 명시적 Resume가 필요했다. 최신 메인 설정 재수집으로 첫 항목 컷 분석 on/a4e8…, 두 번째 off/2dc6…이며 동일 설정 A/B로 해석하지 않는다. 테스트 큐는 completed2를 보존하고 닫았으며, 기존57개는 stopped/자동 재개 false·completed3/failed4/paused1/ready49로 다시 열었다. 이전78개까지 모든 항목 기록이 기준과 같다. 정확한 RemoteControl selector1실행/1통과/0실패/0스킵, quit/exit0·자체 lock 해제를 확인했다.
 - 남은 원인/재검증: 앱의 foreground/background GPU guard에서 멈추는 흐름과 일치하지만 `BGTaskScheduler.supportedResources` 원시값은 미측정이다. 서명 GPU entitlement는 true이므로 권한 누락·영구 하드웨어 미지원·OS 오류를 확정하지 않는다. 실제 supportedResources/request GPU/handler·lease/guard 값을 같은 시점에 측정하고 해당 소유자에서 수정 방향을 정한 뒤 전체 background 완료를 재검증한다. 복귀 시 새 프로세스 원인, 신규 SD MOV 외부 전체 바이트·원본 전체 해시·청취·잠금/만료/자원은 OPEN이다. native Files 검색의 결과 없음은 출력 부재 증거가 아니다.
