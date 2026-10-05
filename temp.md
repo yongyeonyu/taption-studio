@@ -5,15 +5,8 @@
 - 요청/원인: 남아 있는 프로젝트가 삭제되지 않으며 그룹도 삭제해야 한다. 대표님은 그룹 모음과 하위 프로젝트를 함께 삭제하도록 선택하셨다. UI가 collection entry의 삭제를 숨기고, 저장소 삭제는 일반 managed FCPXML만 받으며, 최근 목록 삭제가 별도 collection catalog를 갱신하지 않는 경로를 확인했다. 일반 프로젝트의 bookmark 경로와 폴더/파일명 불일치도 구분한다.
 - 해결: 모든 프로젝트에 확인 후 삭제를 제공한다. 그룹 저장소가 manifest identity·자식 경로를 검증한 뒤 네이티브 프로젝트와 생성 assets만 삭제하고 원본 영상·SRT/MOV는 보존한다. 삭제된 그룹/편집 자식의 늦은 큐 저장과 복구를 차단하고 열린 문서의 자동 저장을 종료한다. 최근 목록·그룹 카탈로그를 함께 갱신한다.
 - 허용 경로/심볼: SharedEditorHomeViews.swift(projectEntryButton/confirmation), ContentViewModel.swift(deleteProjectBrowserEntry/purgeDeletedProjectFromHome 및 삭제 closure), ContentView.swift(그룹 삭제 연결), LocalAISSProjectStore.swift(deleteProject), RecentProjectStore.swift(삭제된 프로젝트 catalog purge), BatchCaptionCollectionStore.swift(검증된 native project 삭제), BatchCaptionQueueStore.swift(직렬 삭제/삭제 marker/복구), BatchCaptionQueueCoordinator.swift(실행 중단과 삭제 전환), ContentViewModel+FCPXMLSave.swift(삭제 도중 지연 save 차단), Language/screens/projects.json과 정식 생성 localization resources, temp.md/test.md/FEATURE_BOUNDARIES.md 및 활성 릴리스 노트, ios/Reports/PRJ006F339/. 새 후보 직전 AppVersion.swift/project.pbxproj/TaptionTests.swift도 버전 스킬 범위에 포함한다.
-- 290 실기기 발견/추가 범위: 개발 앱·TestFlight 설치와 실제 버전/SHA, Internal 그룹/테스터 화면은 확인했으나 그룹 삭제 확인창에 옛 영문(원본 미디어도 삭제)이 남았다. projects.json/정식 리소스는 새 보존 안내인데 AppUIStrings.projectCardDeleteConfirmMessage 상수가 옛 source라 bySource 현지화 lookup에 실패했다. 확인창은 닫았고 실제 삭제0건이다. 추가 허용 경로는 ios/Taption/Core/Common/Utilities/AppUIStrings.swift의 이 상수 한 줄이다. 카탈로그 source와 값 일치 및 실제 한국어 보존 안내를 확인하고, 새 동결 후보291로 Internal/iPad 전달을 이어간다. 290 명령 호스트는 quit/exit0로 종료했다.
-- 검증 기준: 개별과 그룹/하위 프로젝트가 목록에서 사라지고 재실행/늦은 저장으로 복원되지 않는다. 이름 불일치와 bookmark 경로를 안전하게 처리한다. 원본/SRT/MOV 및 다른 그룹은 유지한다. 현재 사용자 57/78개와 완료 결과는 자동 삭제하지 않는다. 소스 동결 뒤 새 후보를 지정하고 REL006D338의 설치·Internal 전달을 이어간다. 미입증 기기 동작은 OPEN으로 기록한다.
-
-## REL006D338 · main 반영·iPad 설치·Internal TestFlight 전달
-
-- 요청: main 커밋·푸시, 워크트리 클린, iPad 설치, TestFlight 빌드업과 새 채팅 프롬프트.
-- 확인 완료: source f2b1ede311f4c5a989999969f6b330d87f33eb90/00.02.86(290)의 main push, 개발 설치/실제 Help SHA, archive/export/서명, upload/VALID/INTERNAL_ONLY, Internal 그룹·테스터1명 API와 실제 화면, iPad TestFlight 설치·열기·앱 전체 SHA 및 ASC 테스터 설치290 readback. 기존57/78 큐 JSON은 설치 전후 같고 stopped/자동 재개false다.
-- 다음 단계:290 삭제 확인창의 source 상수 불일치를 PRJ006F339에서 한 줄 수정했다. 소스를 동결하고00.02.87(291)로 구분한다. 새 main 커밋·푸시 뒤 같은 후보의 archive/export/업로드·VALID/Internal 그룹·테스터 화면과 iPad 실제 확인창의 한국어 보존 안내/버전·전체 SHA를 확인한다. 기록/프롬프트를 최신 근거로 갱신한다.
-- 보존/기준: 원본·기존57/78개·완료 결과·.kiro·타 세션 lock은 유지한다. QUE005B337 전체 background0/2와 실제 삭제/청취/기타 OPEN을 베타 안내에 남긴다. App Store 제출은 범위 밖이다. 이전290을 새291 검증으로 계산하지 않는다.
+- 현재 입증: 삭제 구현은 f2b1ede311f4c5a989999969f6b330d87f33eb90에서 반영했다. 290 실기기에서 발견한 AppUIStrings.projectCardDeleteConfirmMessage의 카탈로그 source 불일치는 한 줄 수정하고 316b766a7c701aea8f1ad4d4f3d7b2efb36c8630/00.02.87(291)로 전달했다. 실제 iPad의 그룹 Delete 활성·확인창 한국어 보존 안내·확인 취소와 Help 전체 SHA, Internal 그룹/테스터 및 TestFlight 설치를 확인했다. 57/78개 큐 원시 JSON은 설치 전후 동일하고 stopped/자동 재개 false다. 정확한 RemoteControl 호스트1실행/1통과/0실패/0스킵은 화면 명령 운반 근거이며 삭제 실행 테스트가 아니다. 근거 test.md와 ios/Reports/PRJ006F339/physical-r3/physical-verdict-291.json.
+- 남은 검증 기준: 통제된 검증용 복사본으로 개별과 그룹/하위 프로젝트를 실제 삭제하고 목록·재실행·늦은 저장/복구에서 재등장하지 않는지 확인한다. 이름 불일치·bookmark 경로·권한 상실·부분 삭제 재시도·편집 자식 재등록을 구분하고 원본/SRT/MOV 및 다른 그룹 보존을 대조한다. 실제 삭제0건이며 이 기준은 OPEN이다. 사용자57/78개 그룹·원본·완료 결과는 검증용으로 자동 삭제하지 않는다.
 
 ## QUE005B337 · 짧은 SD 영상 두 개의 실제 백그라운드 큐 검증
 
@@ -109,13 +102,6 @@
 - 근거/범위: `ios/Reports/QUE005F326/scope.json`. 구현·소스/현지화·빌드와 실제 화면/복구를 별도로 판정하며, 배포된284나 기존 OPEN의 완료로 확대하지 않는다.
 - 현재: 모두 삭제·확장자 선택 소스와 앱/테스트 컴파일 r2 및285 후보의 관련 집중 회귀13/13을 통과했다. 기기 자동화 초기화는physical-r4에서 통과했다. 실제 확장자/중복 선택 창·모두 삭제·처리 정리 전/후 재시작·외부 결과 바이트 보존은 아직 미입증이며 SD 원본 선택 문제와 구분해 OPEN으로 유지한다.
 
-## RFC005P325 · TestFlight 실제 화면·설치의 남은 게이트
-
-- 원인: 284의 업로드/VALID/Internal 포함·테스터1명 API readback은 완료됐으나 Chrome 로그인이 만료되어 실제 그룹·테스터 화면을 확인하지 못했다. 별도 TestFlight 클라이언트 설치·실행도 미입증이다.
-- 해결: 대표님께 요청한 Chrome ‘📦 Taption Internal 284’ 로그인 후 실제 그룹/테스터 화면을 보존한다. 설치·실행·출처·버전/전체 소스 SHA는 기기에서 별도로 확인한다. 완료된 업로드/처리/API/한국어·영어 안내 readback은 test.md에 기록하고 남은 기준만 추적한다.
-- 남은 기준: Internal 그룹/테스터 실제 화면 readback, 별도 TestFlight 설치/실행/후보 확인. 새로운 코드 변경이 없으면 후보/아카이브·업로드를 반복하지 않는다. 실제 원본·손/청취·iPhone18·도움말·자원 게이트는 그대로 OPEN이다.
-- 근거/재사용: `ios/Reports/RFC005P325/candidate.json`, `delivery-verdict.json`, `asc-284-valid.json`, `asc-internal-readback.json`, `asc-beta-notes-readback.json`, `asc-screen-gate.json`. 실제 앱 소스는87d8c2492da2cd13423ccd6a6f9574a1343b0c46이며 문서 HEAD와 구분한다.
-
 ## HLP005F323 · 실기기 도움말 녹화 신호 경로
 
 - 원인: 한국어1단계 physical pilot의 XCUITest selector는 실행됐으나, 러너 재설치로 컨테이너 UUID가 실제 바뀌어 기존 절대 신호 경로 생성에서 sandbox 권한513으로 실패했다. ready/영상 동작은 미입증이다.
@@ -128,7 +114,7 @@
 - 범위: 모든 잔여 항목의 도움말·iPhone18 검증을 재개한다. 최신 대표님 지시로 iPhone11은 제외/OPEN이며 추가 인증·재시도하지 않는다. 시뮬레이터는 재설치하지 않는다. 기존 증거는 소스·입력·설정이 일치할 때 재사용한다.
 - 순서: 프로젝트 제목 → 교정노트 → 큐/그룹 → 실행·복구·저장 → 편집 정합성 → UI/도움말/iPhone → 음성/필터 → 출력/성능/자원. 각 ID의 구현·자동·실기기·자료·손/청취 게이트를 분리한다.
 - 자료: 촬영 원본MP4 21개·AUDI_A6·실제 장시간Photos·외부 편집 왕복 자료는 지금 준비 불가다. 해당 게이트는 OPEN으로 보존하고 나머지를 먼저 진행한다.
-- 전달: 필수 원본 검증과 대표님 손/청취 판정 후 최종 소스 동결·새 후보·main 커밋/푸시·iPad 설치·TestFlight VALID/Internal/테스터 노출·설치 readback을 입증한다. 알려진 OPEN을 유지한284 Internal 검증 후보는 RFC005P325의 최신 대표님 승인으로 먼저 전달했다. 최종 검증과 App Store 제출의 승인을 의미하지 않는다.
+- 전달: 필수 원본 검증과 대표님 손/청취 판정 후 최종 소스 동결·새 후보·main 커밋/푸시·iPad 설치·TestFlight VALID/Internal/테스터 노출·설치 readback을 입증한다. 알려진 OPEN을 유지한 Internal 검증 후보의 최신 전달은00.02.87(291)/앱 SHA316b766a7이며 REL006D338의 실제 그룹·테스터 화면과 iPad TestFlight 설치·Help 전체 SHA까지 입증했다. 최종 원본/손/청취 검증과 App Store 제출의 승인을 의미하지 않는다.
 - 완료: PRJ005F319는281/앱 소스1057555d402ca0c994bb72a32524bb29116f509c에서 집중4/4·UI 호스트1/1·실제 저장 목록/폴더/전달 파일 전환·취소/최근/재열기·원문/SRT/manifest7/7로 입증해 제거했다. 근거 test.md와 Reports/PRJ005F319/delivery-verdict.json. 후속282에서 저장 규칙 적용/단일 Undo의 실제 화면도 입증했다. 다음은 영속 프레임/원문 대조·다중 자식 및 큐/그룹 게이트다.
 - 보존: 명시적 그룹 열기는 archived를 포함한 전체 자식을 표시하는 기존 설계다. 23+보관20→43+보관0 관찰에서 항목별 내용은 모두 같았다. UI 검증 뒤 원래23/20 큐와 앱 설정을 복원했고 재실행 readback도 일치했다. 자동 큐 복원·사용자 자료 손실과 구분한다.
 
@@ -441,17 +427,13 @@
 ## 새 채팅에서 이어갈 프롬프트
 
 ```text
-Taption Studio(/Users/u_mo_c/Documents/taption studio)의 남은 작업을 이어가세요. 대표님께 한국어 존댓말로 보고하세요.
+Taption Studio(/Users/u_mo_c/Documents/taption studio)의 temp.md 잔여 항목을 이어가세요. 대표님께 한국어 존댓말로 보고하세요.
 
-먼저 git status --short --branch와 AGENTS.md를 읽고 필요한 repo 스킬만 적용하세요. Claude Code를 사용한다면 repo wrapper와 caveman/ponytail 전제를 먼저 확인하세요. 시뮬레이터를 재설치하지 말고 iPhone11은 제외하세요.
-
-0. QUE005S332은 대표님 최신 지시로 약 3개 생성·SD 확인 뒤 중지했습니다. 일반 00.02.85(289)/앱 소스 d3594d337401a4b2b2fe27c9bed3275904534668입니다. 0005·0006·0007 MOV는 native Files의 SD DCIM/DJI_001에서 확인했고, SRT는 현재 기본값 App Documents/project에 저장돼 SD에는 이 실행으로 저장하지 않았습니다. 보관 MOV/SRT와 실제 project SRT의 해시, 세 MOV 실제 decoded alpha·길이/SRT 범위를 대조했습니다. 외부 SD MOV 전체 바이트 해시와 원본 전체 해시·청취는 OPEN입니다. 현재 job8B93826D-8D00-42BF-9E3D-5035FD9F393C는 stopped/자동 재개 false, completed3/failed4/paused1/ready49이며 이전 실패4개·전체57개 ID·이전78개/완료20개를 보존했습니다. 남은 전체 실행은 대표님이 설정 후 직접 진행하시므로 새 지시 없이 재개/실패 재시도하지 마세요. physical-r7/verdict·queue-final-stopped·outputs·decoded-alpha·실제 SD/정지/설정 화면을 우선 읽으세요. r7 정확한 RemoteControl selector는1/1이고 quit/exit0·자체lock 해제입니다. QUE005V336 진단은 끝나 test.md에 보존했고 원래 테스트·일반289 앱으로 복구했습니다. 메인 컷 분석은 화면에서 끔, VAD+자동자막으로 실행했으며 설정 변경은 다시 가능합니다. 종료된 UI/SDK 핸들을 재사용하거나 다른 세션 lock을 삭제하지 마세요. 새 push/TestFlight·iPhone11은 이 실행 범위가 아닙니다. 최근 그룹 아이콘 테마 시인성은 OPEN입니다.
-
-0-1. 최신 QUE005B337은 같은 일반289에서 실제 짧은 SD0025/0034로 백그라운드 검증을 끝냈습니다. 전체 background 완료0/2: 준비 중 일시정지, 또는 background VAD 완료 후 인식 전 일시정지입니다. foreground 완료2/2·SRT/MOV·실제 project SRT 해시·decoded alpha를 확인했습니다. 만료false·서명 GPU entitlement true이며 실제 supportedResources/request/handler/guard 값은 미측정입니다. 두 번째 복귀의 새 앱 세션 원인과 전체 background 완료는 OPEN이고 컷 분석 설정도 복귀 재수집으로 달라 동일 설정 A/B는 아닙니다. 새2개 completed 그룹은 닫고 원래57개 stopped 그룹을 다시 열었으며57/78개 모든 항목 기록이 r7과 같습니다. physical-r1/verdict·events-final-selected·safe-final-preservation·xcresult-selector-readback을 먼저 읽으세요. 정확한 RemoteControl1/1·quit/exit0·자체lock 해제를 확인했으니 종료된 핸들을 재사용하지 마세요. 앱 소스는 변경하지 않았고 이번 신규 SD MOV 외부 readback은 미확정입니다. 별도 승인 없이 원래57개를 자동 재개하지 마세요.
-
-1. temp.md의 RFC005P325부터 확인하세요. 리팩토링·교정 초안 수정·문서 정리·main 커밋/푸시·archive/export·284 업로드/VALID/Internal API는 완료됐습니다. 정확한 앱 소스/후보/IPA와 전달 판정은 ios/Reports/RFC005P325/candidate.json, archive-paths.json, ipa-verdict.json, delivery-verdict.json에서 읽으세요. 이후 문서 커밋 HEAD를 내장 앱 SHA로 바꾸지 마세요.
-2. 대표님은 ‘ㄱㄱ 인터닐먼저’로 알려진 OPEN을 유지한284 Internal 검증 후보 전달을 승인했습니다. 00.02.80(284)/build ID0b7c74c3-fec8-4320-ae3d-7385415455e7은 VALID/INTERNAL_ONLY이며 Internal 그룹 포함·테스터1명·한국어/영어 안내의 API readback은 PASS입니다. Chrome 로그인 후 실제 그룹/테스터 화면과 별도 TestFlight 설치/실행/출처/후보 확인부터 이어가세요. 이미 업로드된 IPA를 다시 보내지 말고 새 코드 변경이 없다면 후보/아카이브를 다시 만들지 마세요. 촬영 원본/손/청취 게이트와 App Store 제출은 이 승인으로 완료되지 않습니다.
-3. 집중 실제 iPad49/49, 후보 checkpoint1/1, Mac 패키지12/12 근거는 해당 Reports와 test.md에 있습니다. 동일 소스 검사는 재사용하세요. Mac 요약 계산 비용 개선을 실제 앱 속도·240/120Hz 통과로 해석하지 마세요.
-4. ALL005E320과 각 잔여 ID의 첫 미입증 단계부터 계속하세요. 촬영 원본21 MP4·AUDI_A6·장시간Photos·외부 편집 왕복·손/청취·실제 큐 복구·iPhone18·도움말·자원 게이트는 OPEN입니다. 없는 자료를 LRF/합성 입력으로 대신 통과시키지 마세요.
-5. 수정 전에 경로/심벌 범위를 정하고 타 세션 작업·.kiro·원본·완료 결과·실패 근거를 보존하세요. 빌드/테스트/기기 명령은 공용 소유자 lock으로 직렬 실행하고 Xcode27의 Swift5/sandbox/Lifetimes/regex 설정을 유지하세요. 실제 통과 항목만 temp.md에서 지우고 test.md와 현재 소유자 문서·활성 릴리스 노트에 근거를 남기세요.
+1. 먼저 git status --short --branch와 AGENTS.md를 읽고 필요한 repo 스킬만 끝까지 읽으세요. Claude Code를 쓰면 repo wrapper 및 caveman/ponytail 전제를 확인하세요. 시뮬레이터를 재설치하지 않고 iPhone11은 제외합니다. 원본·완료 결과·실패 증거·.kiro·다른 세션 lock을 보존합니다.
+2. 최신 설치/배포 후보는00.02.87(291), 내장 앱 전체 SHA는316b766a7c701aea8f1ad4d4f3d7b2efb36c8630입니다. main 소스 push·서명 archive/export·VALID/INTERNAL_ONLY·Internal 그룹/테스터 실제 화면·iPad TestFlight 설치/열기·Help 전체 SHA·한국어 삭제 안내를 확인했습니다. 이후 문서 HEAD와 내장 앱 SHA를 구분하세요. 정확한 근거는 ios/Reports/REL006D338/{candidate-291,artifact-admission-291,delivery-verdict-291,asc-internal-readback-291,browser-observed-readback-291,final-git-readback}.json과 ios/Reports/PRJ006F339/physical-r3/physical-verdict-291.json입니다. 같은 IPA를 다시 업로드하거나 새 코드 없이 후보를 재생성하지 마세요. 오래된284 전달 목표는291로 대체 완료했으며 실제284 설치는 NOT_RUN입니다.
+3. 첫 미입증 항목은 PRJ006F339의 실제 프로젝트 삭제/복구입니다. 구현은 그룹과 native 하위 프로젝트를 함께 삭제하고 원본·별도 SRT/MOV를 보존합니다. 290의 영문 확인창 오류는 AppUIStrings source 상수와 catalog 불일치였고291에서 실제 한국어 확인창으로 수정 확인했습니다. Delete 활성/확인 취소는 PASS지만 실제 삭제0건입니다. 통제된 복사본으로 개별/그룹 삭제·재실행·늦은 save·권한 상실/부분 삭제 retry·편집 자식 재등록을 검증하세요. 사용자의 실제57/78개 그룹을 검증용으로 삭제하지 마세요. 명령 러너의 PASS로 이 동작을 닫지 마세요.
+4. QUE005B337은 일반289/d3594d337401a4b2b2fe27c9bed3275904534668의 실제 짧은 SD0025/0034 검증에서 전체 background 완료0/2입니다. 준비 중 정지 또는 background VAD 완료 후 인식 전에 정지했으며 foreground 완료는2/2입니다. SRT/MOV·실제 project SRT 해시·decoded alpha는 보존됐습니다. 만료false·서명 GPU entitlement true이지만 실제 supportedResources/request/handler/lease/guard 동시값은 미측정입니다. 이 값을 먼저 측정하고 해당 소유자의 수정 범위를 정하세요. 두 번째 복귀의 새 앱 프로세스 원인·새 MOV 외부 전체 바이트·원본 해시·청취도 OPEN입니다. 근거 ios/Reports/QUE005B337/physical-r1/를 필요한 구간만 읽으세요. 291은 이 실패를 해결한 후보가 아닙니다.
+5. 사용자57개 job8B93826D-8D00-42BF-9E3D-5035FD9F393C와78개 job9575DD42-1DB0-4DD6-93A0-7A5F75FDBA73는291 설치 후에도 원시 바이트/파싱 JSON/SHA가 기준과 동일하고 stopped/자동 foreground 재개false입니다. 각각 completed3/failed4/paused1/ready49 및 completed17/noSpeech3/ready58을 보존했습니다. 남은 전체 작업은 대표님이 설정 후 직접 진행하시므로 새 지시 없이 자동 재개/실패 재시도하지 마세요. 근거 PRJ006F339/physical-r3/testflight-preservation-readback.json입니다. 0005–0007 MOV는 native Files의 SD에서 이름을 확인했고 실제 SRT 기본 저장은 App Documents/project였습니다. 이 실행의 SRT를 SD 저장 PASS로 계산하지 마세요.
+6. physical-r2의 정확한 RemoteControlUITests/testRemoteControlSession()은1실행/0통과/1실패/0스킵, TestFlight 설치 전환 중 snapshot timeout/exit65입니다. 제품 크래시로 해석하지 마세요. physical-r3는1실행/1통과/0실패/0스킵·quit/exit0·소유 lock 해제입니다. 재사용253 명령 호스트와291 제품 후보를 구분하세요. 모든 UI/빌드 핸들은 종료됐으며 종료 핸들을 재사용하지 마세요. 실제 TestFlight 자동 업데이트는 원래값1로 복원했고 앱에는 삭제 확인창이 남아 있지 않습니다.
+7. 나머지는 temp.md의 첫 미입증 단계와 최신 test.md 근거를 따라 진행하세요. 촬영 원본MP4 21개·AUDI_A6·장시간Photos·외부 편집 왕복·손/청취·도움말·iPhone18·실제 큐 복구·240/120Hz·메모리/발열은 기존 OPEN입니다. 없는 촬영 원본을 LRF/합성 입력의 통과로 대신하지 마세요. 수정 전 경로/심볼 범위를 정하고 집중 증거를 재사용하세요. 빌드/테스트/기기 명령은 공용 소유 lock으로 직렬 실행하며 Xcode27의 Swift5/sandbox/Lifetimes/regex 설정과 정식 스크립트를 유지합니다. 실제 완료만 temp.md에서 삭제하고 test.md·소유자 개발문서·활성 RELEASE_v00.02.87.md에 기록하세요. 새 변경의 설치/배포는 소스 동결 후 새 후보로 구분합니다.
 ```

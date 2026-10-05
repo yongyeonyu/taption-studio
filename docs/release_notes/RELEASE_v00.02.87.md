@@ -4,7 +4,7 @@
 - Document version: `00.02.87-ios`
 - App build number: `291`
 - Requests: `PRJ006F339`, `REL006D338`.
-- Intended delivery: main commit/push, development iPad install and Internal-only TestFlight. App Store submission is outside scope.
+- Delivery: main source commit/push, signed archive/export, Internal-only TestFlight and actual iPad TestFlight install/launch/readback completed. The earlier290 device Debug install is separate from the291 Release archive and TestFlight installation. App Store submission is outside scope.
 
 ## Changes
 
@@ -20,8 +20,12 @@
 
 - Candidate 290/source f2b1ede311f4c5a989999969f6b330d87f33eb90 completed device Debug build, development install/actual Help SHA, signed archive/export, upload/VALID/INTERNAL_ONLY, Internal group/tester API and browser readbacks and actual iPad TestFlight installation/launch/Help SHA. Browser tester readback reports installed290. Retained app was replaced with a new Taption.app installation path; CoreDevice still reports builtByDeveloper=true, so that attribute alone is not used as proof of distribution origin.
 - Candidate 290 actual group context menu had an enabled Delete action and opened its confirmation. The message remained stale English describing media deletion; source/catalog comparison isolated the compiled AppUIStrings literal. Confirmation was dismissed and user groups were not deleted. Matching the literal is the only additional app change for291. Source/catalog equality with a stale-literal negative control and localization check passed.
-- The reused253 UI command host executed exactly RemoteControlUITests/testRemoteControlSession():1 executed/1 passed/0 failed/0 skipped, quit/exit0. This is command transport evidence and does not pass actual project deletion/cold restore. No new deletion unit test execution is claimed.
-- Original57/78 user queues are byte-equivalent JSON before development install and after actual290 TestFlight install, stopped with automatic foreground resume disabled. Candidate291 archive/signing, Internal and iPad warning/full-SHA readbacks remain pending until recorded under ios/Reports/PRJ006F339/ and ios/Reports/REL006D338/.
+- Candidate291/source316b766a7c701aea8f1ad4d4f3d7b2efb36c8630 completed main push and signed archive/export. The IPA is137699218 bytes/SHA256 dd5cbb1515fd18218ff92bf86e64c0cff5fc0d1b4b057763f828e24877a7a8df and contains the catalog-matching compiled warning. Upload exited0; ASC build5b4e2e57-4d2c-4d89-930e-fa1717f23507 is VALID/INTERNAL_ONLY. Internal group/tester API and browser screenshots show291 available and the tester installed00.02.87(291). Authored ko/en-US notes were read back.
+- Actual iPad TestFlight selection/install, new Taption.app URL, registry291 and Help version/full sourceSHA match the admitted archive. CoreDevice still reports builtByDeveloper=true; that flag alone is not used as distribution-origin evidence. TestFlight automatic updates were restored to the original enabled value after the previous-build installation.
+- Candidate291 group Delete was enabled/hittable. Its actual Korean confirmation now explicitly preserves original videos and exported SRT/MOV and includes group children in native-project deletion. The confirmation was dismissed; zero actual projects were deleted.
+- Candidate291 physical-r2 command transport failed1/1 with a TestFlight snapshot timeout during the installer transition; this is not a product deletion/crash verdict. After installation, physical-r3 executed exactly RemoteControlUITests/testRemoteControlSession():1 executed/1 passed/0 failed/0 skipped, quit/exit0 and owner lock released. The reused253 UI command host is distinct from the291 app; no new deletion unit test execution is claimed.
+- Original57/78 user queues are byte-equivalent JSON before development/290 installation and after actual291 TestFlight install, stopped with automatic foreground resume disabled. Candidate291 delivery, warning, transport and preservation evidence is recorded under ios/Reports/PRJ006F339/physical-r3/ and ios/Reports/REL006D338/. Later documentation commits do not replace the embedded291 app sourceSHA.
+- Final documentation/version/catalog/checkpoint and whitespace checks passed. The delivery record and continuation prompt update only temp.md, test.md and this active release note. GitHub main was reported unprotected and Actions had zero runs; absence of CI is not a CI pass. Final documentation commit/push/clean readback is retained in REL006D338/final-git-readback.json.
 - Actual deletion, cold reopen, permission-loss/partial-delete retry and newly edited-child republishing require physical observation. Do not delete the owner's real groups to manufacture this evidence.
 
 ## Current gates
