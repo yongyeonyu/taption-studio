@@ -667,3 +667,14 @@
 - QUE005F334는 전용 admission AVAsset 읽기에5초 제한·cancelLoading과 파일별 시작/완료·소요·취소 기록을 추가한다. 미확인 메타데이터는 실제 processing adapter가 원본을 열고 길이/FPS를 검증하는 기존 경로로 재확인한다. 정상/미확인/시간 초과/외부 취소 집중 검사를 추가했다.
 - generic-r1 build-for-testing 컴파일은 exit0, 실행 테스트0이다. 새 후보288 집중 검사·일반 설치·57개 actual Start와 생성/저장 결과는 아직 미실행이다. 원본과 기존 완료 출력은 삭제하지 않았다.
 - 근거: `ios/Reports/QUE005S332/physical-r2/`의 identity-details, 폴더 화면, queue-before/after-dji-import·panel-after-dji-import, stop-import-and-runner, xcresult-summary/tests; `ios/Reports/QUE005F334/`의 source-scope·previous-ui-verdict·generic-r1.log/xcresult/exit.
+
+### QUE005F334 / QUE005S332 · 후보288 집중10/10·일반 설치·SD 입력 미입증
+
+- 로컬 main 앱 소스 `bd56f61e6d3790472cde631f2f0f50302ca615dc`, 후보 `00.02.84 (288)`. 새 push/TestFlight 업로드는 수행하지 않았다.
+- 같은 focused-unit-r1.xcresult에서 요청한 정확한 selector10개를 모두 찾았다. 메타데이터 정상/미확인/시간 초과/호출자 취소4개, 큐 취소 후 재추가·스토어 재생성·늦은 가져오기 차단·선택 순서·중복 취소5개, 버전 checkpoint1개가10실행/10통과/0실패/0스킵이다. `ios/Reports/QUE005F334/focused-selector-readback.json`에 각각의 전체 selector와 결과가 있다. 취소를 수용하는 테스트 입력의 결과이며 실제 SD AVAsset 응답 시간 검증으로 대신하지 않는다.
+- 소유자 lock의 일반 개발 빌드 exit0, 서명·테스트 플러그인 부재·설치·launch·등록00.02.84/288을 확인했다. 실제 Help 전체SHA도 위 앱 소스와 일치한다. 재사용253 UI 명령 러너 버전을 정상288 앱 버전과 구분한다. 근거 `QUE005F334/normal-install/`, `QUE005S332/physical-r3/commands/version-288.txt`.
+- 앱 폴더 선택창에서 SD 위치로 전환되지 않는 동안 iCloud 전환은 됐다. 기본 Files 앱을 별도로 활성화하고 실제 SD sidebar cell→DCIM cell을 눌렀다. SD root에는 DCIM/LOST+FOUND/MISC가 보였지만 DCIM 아래 WPSettings·IndexerVolumeGuid가 표시됐다. 이전 직접 디렉터리 읽기의 MP457개와 현재 화면이 다르며, 앱 선택창만의 오류나 SD 하드웨어 결함으로 원인을 확정하지 않는다. SD 재연결을 요청했고 답변 대기 중이다.
+- physical-r3.xcresult의 정확한 `TaptionUITests/RemoteControlUITests/testRemoteControlSession()`은1실행/1통과/0실패/0스킵이다. quit 응답·exit0·자체lock 해제 후 전면 일반 앱과 Files enabled/hittable을 확인했다. 홈 get의 미존재 식별자는 홈 동작 실패 증거가 아니다. 러너 PASS를 입력·생성·저장 PASS로 해석하지 않는다.
+- 최종 current `8B93826D-8D00-42BF-9E3D-5035FD9F393C`는draft/0항목·생성0/57·실행 전이며 이전 job9575DD42-1DB0-4DD6-93A0-7A5F75FDBA73의78개 항목 기록은 전후 동일하다. 원본/기존 완료 결과를 삭제하지 않았다. 원본 바이트 해시, 새 SRT/MOV 생성·외부 저장·음질·출력 투명도는 미입증이다.
+- PRJ005U333의 그룹/개별 glyph·역할이 일반288 화면에 반영됐지만 현 테마에서 색상 차이가 작다. 눈에 띄는 그룹 강조 및 다른 테마 조합은 OPEN으로 복원했다.
+- 근거: `QUE005S332/physical-r3/verdict.json`, xcresult-summary/tests, queue-final/prior-final, commands/native-sd-root·native-dcim·safe-final-app 화면/트리와 safe-quit-response.json. 종료된79887 러너를 재사용하지 않는다.
