@@ -12,6 +12,9 @@ struct BatchCaptionQueueCoordinatorTests {
             saved.phase = phase
             if phase == .completed { saved.items[1].phase = .noSpeech }
             try await fixture.store.save(saved)
+            // Each case explicitly reopens the retained job. Snapshot writes
+            // alone must never undo the previous case's durable dismissal.
+            try fixture.store.setPanelDismissed(false, for: saved.id)
             let c = try await Fixture.restore(store: fixture.store)
             #expect(c.isPanelVisible)
             c.stop()
@@ -51,8 +54,16 @@ struct BatchCaptionQueueCoordinatorTests {
         #expect(c.isPanelVisible)
         c.stop()
         #expect(!c.isPanelVisible && c.executionID == nil && !c.isRunning)
+        #expect(!c.isForegroundDocumentLocked)
+        #expect(c.isDocumentLocked && !c.canEditQueue && !c.canStartOrResume)
         #expect(c.job.phase == .stopped && cancellations == 1)
         #expect(c.job.items[0] == completed)
+        // Recreate before the cancelled runner returns or saves its terminal
+        // state. This is the app-termination window that used to restore Pause.
+        let recreated = try await Fixture.restore(store: fixture.store)
+        #expect(recreated.job.phase == .stopped && !recreated.job.resumeOnForeground)
+        #expect(!recreated.isPanelVisible && !recreated.isForegroundDocumentLocked)
+        #expect(recreated.job.items[0] == completed)
         c.stop()
         #expect(cancellations == 1 && !c.isPanelVisible)
         do {
@@ -67,6 +78,73 @@ struct BatchCaptionQueueCoordinatorTests {
         #expect(!c.isPanelVisible && c.job.items[1].phase == .paused)
         #expect(c.job.items[0] == completed)
         c.runner = nil
+        await fixture.cleanup()
+    }
+
+    @Test func stopRejectsLateImportAndForegroundOpenWithoutLockingMenus() async throws {
+        let fixture = try await Fixture.make(itemCount: 1)
+        let c = fixture.coordinator
+        let original = c.job
+        let openID = UUID()
+        c.beginForegroundOpen(openID)
+        #expect(c.isForegroundDocumentLocked && c.ownsForegroundOpen(openID))
+        c.stop()
+        #expect(!c.isForegroundDocumentLocked && !c.ownsForegroundOpen(openID))
+        #expect(!c.canEditQueue)
+        c.finishForegroundOpen(openID)
+        let late = BatchCaptionQueueItem(source: .photos("late"), displayName: "Clip-0.mp4")
+        await c.offerImportedItems([late], jobID: original.id)
+        c.didOpenForegroundItem(original.items[0], jobID: original.id)
+        #expect(c.job.items == original.items && c.foregroundItemID == nil)
+        #expect(c.pendingExtensionSelection == nil && c.pendingDuplicateAddition == nil)
+        #expect(!c.isPanelVisible && !c.isForegroundDocumentLocked)
+        _ = try await Self.waitForSavedItems(c)
+        await fixture.cleanup()
+    }
+
+    @Test func choosingNewExtensionKeepsExistingCardAndRejectsQueuedOnlyChoice() async throws {
+        let fixture = try await Fixture.make(itemCount: 1)
+        let c = fixture.coordinator
+        let original = c.job.items[0]
+        let incoming = BatchCaptionQueueItem(source: .photos("incoming-proxy"), displayName: "Clip-0.LRF")
+        await c.offerImportedItems([incoming], jobID: c.job.id)
+        let request = try #require(c.pendingExtensionSelection)
+        let conflict = try #require(request.conflicts.first)
+        c.selectExtensions(request.id, choices: [conflict.id: "mov"])
+        #expect(c.isExtensionSelectionPresented && c.job.items == [original])
+        c.selectExtensions(request.id, choices: [conflict.id: "lrf"])
+        #expect(!c.isExtensionSelectionPresented && c.job.items == [original])
+        await c.finishExtensionSelection(request.id)
+        #expect(c.job.items.count == 2 && c.job.items[0] == original)
+        #expect(c.job.items[1].source == incoming.source)
+        #expect(c.pendingExtensionSelection == nil && c.pendingDuplicateAddition == nil)
+        await fixture.cleanup()
+    }
+
+    @Test func removeAllWaitsForCancelledWorkerThenPersistsEmptyQueue() async throws {
+        let fixture = try await Fixture.make(itemCount: 2, firstItemCompleted: true)
+        let c = fixture.coordinator
+        let previous = c.job
+        let barrier = MainActorBarrier()
+        var entered = false
+        c.runner = { _, item, _ in
+            entered = true
+            await barrier.wait()
+            return item
+        }
+        c.start()
+        try await Self.waitUntil { entered }
+        c.removeAll()
+        #expect(!c.isPanelVisible && !c.isForegroundDocumentLocked)
+        #expect(c.isStopping && c.job.id == previous.id && !c.canStartOrResume)
+        barrier.release()
+        try await Self.waitUntil { !c.isStopping && c.job.id != previous.id }
+        #expect(c.job.items.isEmpty && c.progress == 0 && c.estimatedRemainingSeconds == nil)
+        let saved = try #require(try await fixture.store.restore())
+        #expect(saved.id == c.job.id && saved.allItems.isEmpty)
+        #expect(FileManager.default.fileExists(atPath: fixture.root
+            .appendingPathComponent("store").appendingPathComponent(previous.id.uuidString)
+            .appendingPathComponent("queue.json").path))
         await fixture.cleanup()
     }
 

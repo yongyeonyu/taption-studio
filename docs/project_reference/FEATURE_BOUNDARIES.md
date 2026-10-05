@@ -1549,6 +1549,11 @@ requires the same owner. Each extraction remains its own reviewed change.
   resume for every saved phase and converts interrupted running work to paused;
   explicit Resume captures current main settings. Same-process system
   interruption recovery remains owned by the coordinator.
+  A per-job, local `panel-dismissed.json` records explicit dismissal synchronously
+  and separately from queue snapshots. Late checkpoint/terminal saves cannot
+  redisplay a cancelled job; restore keeps its data but stops execution and
+  disarms auto resume. This presentation record does not change native projects
+  or portable collection manifests. Explicit import/start/group reopen resets it.
   `BatchCaptionQueueProjectProofs.swift` owns native
   proof capture/validation and shared transient-asset/containment policy.
   Required project/manifest proofs are read directly;
@@ -1562,20 +1567,41 @@ requires the same owner. Each extraction remains its own reviewed change.
   names; the app retains SRT/MOV labels, Codable values and all output I/O.
 - `UI/Release/Features/BatchCaptionQueue/BatchCaptionQueueCoordinator.swift`
   owns queue controls, one-runner locking, settings freeze, pause/resume and
-  recovery orchestration. It owns transient panel dismissal separately from
-  retained queue items. Cancel publishes dismissal and revokes execution before
-  returning; cleanup may finish asynchronously. iPad/iPhone panel adapters use
+  recovery orchestration. It owns panel presentation separately from retained
+  queue items and delegates durable dismissal to the store. Cancel publishes
+  dismissal, records it and revokes execution before returning; cleanup may
+  finish asynchronously. iPad/iPhone panel adapters use
   `isPanelVisible`, and a dismissed queue no longer owns the Auto Caption menu.
   Explicit import, successful group reopen or admitted execution redisplays it.
   Pending and completed project/output data survive dismissal.
+  A hidden queue releases the foreground editor/menu lock immediately while
+  execution, import and foreground-open cleanup still block queue mutation and
+  new runs. Initial hydration cannot preview a hidden queue. Explicit Cancel
+  cancels its in-flight preview; Pause preserves an independent editor open.
+  Foreground ownership and dismissal IDs reject late preview, reanalysis,
+  import and collection-open completion.
   Its cached `BatchCaptionQueueProgressEngineAdapter` summary forwards one
   traversal of visible/archived items to the UI-free CoreEngine progress policy.
   Job and active-ID mutations rebuild counts/samples; progress ticks read those
   values without concatenating or filtering item arrays. Unknown/nonfinite
   samples or pending durations cannot publish a nonfinite ETA. No frame timing,
   checkpoint schema or queue execution ownership moves into the library.
-  It also owns pending duplicate-import confirmation
-  and atomic batch admission; user-approved duplicates get fresh item state.
+  It also owns pending extension selection, duplicate-import confirmation and
+  atomic batch admission. The source resolver compares canonical filename stems
+  and case-insensitive extensions; a same-extension source remains independent.
+  Files, Photos and folder imports choose new inputs before identity duplicates
+  are confirmed. Existing cards are retained. Proxy/original links do not choose
+  an extension automatically. The panel owns temporary selection controls and
+  calls admission only after sheet dismissal; request/job IDs reject late results.
+  User-approved duplicates get fresh item state.
+  Remove All dismisses/cancels the run and waits for its cleanup before clearing
+  every visible/archived queue card. The store retains the preceding job,
+  projects and artifacts before the empty queue is published durably. It resets
+  progress/ETA and retains folder access; persistence failure restores the prior
+  cards only for the legacy direct clear when no new admission is pending.
+  Remove All retains its empty/hidden intent, reports publication errors and
+  still attempts an independent empty local save. No original, native project
+  or delivered output is deleted.
   Collection opening protects current edits. Selected restart captures an
   immutable native edited input and current main settings, creates a new analysis
   generation and runs only that item; other completed items remain unchanged.

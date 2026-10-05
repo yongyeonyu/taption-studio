@@ -14,7 +14,8 @@ struct BatchCaptionQueuePanelView: View {
 
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
-    @State private var confirmsClear = false
+    @State private var removalScope: QueueRemovalScope?
+    @State private var extensionSheetRequestID: UUID?
     @State private var presentedMessage: QueuePanelMessage?
     @State private var isCutExportScopeMenuPresented = false
 
@@ -84,16 +85,39 @@ struct BatchCaptionQueuePanelView: View {
                     "{filenames}": request.duplicateNames.joined(separator: "\n")]))
         }
         .confirmationDialog(
-            appUILocalization.text(BatchCaptionQueueStrings.removeCompleted),
-            isPresented: $confirmsClear,
-            titleVisibility: .visible
-        ) {
-            Button(appUILocalization.text(BatchCaptionQueueStrings.removeCompleted), role: .destructive) {
-                coordinator.removeCompleted()
+            appUILocalization.text(removalScope == .all ? BatchCaptionQueueStrings.removeAll : BatchCaptionQueueStrings.removeCompleted),
+            isPresented: Binding(get: { removalScope != nil }, set: { if !$0 { removalScope = nil } }),
+            titleVisibility: .visible,
+            presenting: removalScope
+        ) { scope in
+            Button(appUILocalization.text(scope == .all ? BatchCaptionQueueStrings.removeAll : BatchCaptionQueueStrings.removeCompleted), role: .destructive) {
+                if scope == .all {
+                    if cutExportIsRunning { onCancelCutExport() }
+                    coordinator.removeAll()
+                } else {
+                    coordinator.removeCompleted()
+                }
             }
             Button(appUILocalization.text(AppUIStrings.commonCancelTitle), role: .cancel) {}
-        } message: {
-            Text(appUILocalization.text(BatchCaptionQueueStrings.removeCompletedMessage))
+        } message: { scope in
+            Text(appUILocalization.text(scope == .all ? BatchCaptionQueueStrings.removeAllMessage : BatchCaptionQueueStrings.removeCompletedMessage))
+        }
+        .sheet(isPresented: $coordinator.isExtensionSelectionPresented, onDismiss: {
+            let requestID = extensionSheetRequestID
+            extensionSheetRequestID = nil
+            if let requestID {
+                Task { await coordinator.finishExtensionSelection(requestID) }
+            }
+        }) {
+            if let request = coordinator.pendingExtensionSelection {
+                BatchCaptionQueueExtensionSelectionView(request: request, onConfirm: { choices in
+                    coordinator.selectExtensions(request.id, choices: choices)
+                }, onCancel: {
+                    coordinator.cancelExtensionSelection(request.id)
+                })
+                .id(request.id)
+                .onAppear { extensionSheetRequestID = request.id }
+            }
         }
         .popover(item: $presentedMessage) { message in
             VStack(alignment: .leading, spacing: TaptionPopupMetrics.sectionSpacing) {
@@ -485,9 +509,13 @@ struct BatchCaptionQueuePanelView: View {
                     .disabled(!coordinator.canStart)
                 }
                 actionButton(BatchCaptionQueueStrings.removeCompleted, symbol: "trash", id: "clear", destructive: true) {
-                    confirmsClear = true
+                    removalScope = .completed
                 }
                 .disabled(!coordinator.canRemoveCompleted)
+                actionButton(BatchCaptionQueueStrings.removeAll, symbol: "trash.fill", id: "remove_all", destructive: true) {
+                    removalScope = .all
+                }
+                .disabled(!coordinator.canRemoveAll)
                 actionButton(AppUIStrings.commonCancelTitle, symbol: "stop.fill", id: "stop", destructive: true) {
                     coordinator.stop()
                 }
@@ -611,6 +639,108 @@ struct BatchCaptionQueuePanelView: View {
         let id = UUID()
         let title: String
         let message: String
+    }
+
+    private enum QueueRemovalScope: Equatable { case completed, all }
+}
+
+private struct BatchCaptionQueueExtensionSelectionView: View {
+    let request: BatchCaptionQueueCoordinator.ExtensionSelection
+    let onConfirm: ([String: String]) -> Void
+    let onCancel: () -> Void
+    @State private var choices: [String: String] = [:]
+    @Environment(\.appUILocalization) private var appUILocalization
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
+    private var palette: EditorChromePalette { editorInterfaceSettings.palette }
+
+    private var commonExtensions: [String] {
+        guard request.conflicts.count > 1, let first = request.conflicts.first else { return [] }
+        let common = request.conflicts.dropFirst().reduce(Set(first.options.filter { $0.selectedCount > 0 }.map(\.fileExtension))) { values, conflict in
+            values.intersection(conflict.options.filter { $0.selectedCount > 0 }.map(\.fileExtension))
+        }
+        return first.options.map(\.fileExtension).filter { common.contains($0) }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: TaptionPopupMetrics.sectionSpacing) {
+            Text(appUILocalization.text(BatchCaptionQueueStrings.extensionTitle))
+                .batchCaptionQueueTextStyle(.title, palette: palette)
+            Text(appUILocalization.text(BatchCaptionQueueStrings.extensionMessage))
+                .batchCaptionQueueTextStyle(.body, palette: palette)
+                .fixedSize(horizontal: false, vertical: true)
+            if !commonExtensions.isEmpty {
+                ScrollView(.horizontal) {
+                    HStack(spacing: TaptionPopupMetrics.actionSpacing) {
+                        ForEach(commonExtensions, id: \.self) { fileExtension in
+                            Button(appUILocalization.text(BatchCaptionQueueStrings.extensionSelectAllTemplate,
+                                replacements: ["{extension}": "." + fileExtension.uppercased()])) {
+                                choices = Dictionary(uniqueKeysWithValues: request.conflicts.map { ($0.id, fileExtension) })
+                            }
+                            .buttonStyle(BatchCaptionQueueSpecialButtonStyle(palette: palette))
+                            .accessibilityIdentifier("button.batch_caption_queue.extensions.all.\(fileExtension)")
+                        }
+                    }
+                }
+                .scrollIndicators(.hidden)
+            }
+            ScrollView(.vertical) {
+                LazyVStack(alignment: .leading, spacing: TaptionPopupMetrics.sectionSpacing) {
+                    ForEach(request.conflicts) { conflict in
+                        VStack(alignment: .leading, spacing: TaptionPopupMetrics.actionSpacing) {
+                            Text(conflict.displayName)
+                                .batchCaptionQueueTextStyle(.body, palette: palette)
+                                .lineLimit(2)
+                                .textSelection(.enabled)
+                            ForEach(conflict.options) { option in
+                                extensionButton(option, conflict: conflict)
+                            }
+                        }
+                    }
+                }
+            }
+            HStack(spacing: TaptionPopupMetrics.actionSpacing) {
+                Button(appUILocalization.text(AppUIStrings.commonCancelTitle), action: onCancel)
+                    .buttonStyle(BatchCaptionQueueSpecialButtonStyle(palette: palette))
+                    .accessibilityIdentifier("button.batch_caption_queue.extensions.cancel")
+                Spacer(minLength: 0)
+                Button(appUILocalization.text(BatchCaptionQueueStrings.add)) { onConfirm(choices) }
+                    .buttonStyle(BatchCaptionQueueSpecialButtonStyle(palette: palette, prominent: true))
+                    .disabled(!request.conflicts.allSatisfy { choices[$0.id] != nil })
+                    .accessibilityIdentifier("button.batch_caption_queue.extensions.confirm")
+            }
+        }
+        .padding(BatchCaptionQueuePanelMetrics.contentPadding)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(palette.controlIslandBackground)
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        .presentationBackground(palette.controlIslandBackground)
+        .accessibilityIdentifier("dialog.batch_caption_queue.extensions")
+    }
+
+    private func extensionButton(
+        _ option: BatchCaptionQueueSourceResolver.ExtensionOption,
+        conflict: BatchCaptionQueueSourceResolver.ExtensionConflict
+    ) -> some View {
+        let isSelected = choices[conflict.id] == option.fileExtension
+        let extensionLabel = "." + option.fileExtension.uppercased()
+        return Button { choices[conflict.id] = option.fileExtension } label: {
+            HStack(spacing: TaptionPopupMetrics.actionSpacing) {
+                Text(extensionLabel)
+                Text(appUILocalization.text(BatchCaptionQueueStrings.extensionCountsTemplate,
+                    replacements: ["{selected}": String(option.selectedCount), "{queued}": String(option.queuedCount)]))
+                    .batchCaptionQueueTextStyle(.metadata, palette: palette)
+                    .lineLimit(2)
+                Spacer(minLength: 0)
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .buttonStyle(BatchCaptionQueueSpecialButtonStyle(palette: palette, prominent: isSelected))
+        .disabled(option.selectedCount == 0)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityIdentifier("button.batch_caption_queue.extension.\(conflict.id).\(option.fileExtension)")
     }
 }
 

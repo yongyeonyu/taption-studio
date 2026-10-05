@@ -3,6 +3,19 @@ import Testing
 @testable import Taption
 
 struct BatchCaptionQueueSourceResolverTests {
+    @Test func extensionChoicesGroupCanonicalNamesAndKeepIncomingOrder() throws {
+        let conflicts = BatchCaptionQueueSourceResolver.extensionConflicts(
+            in: ["clip2.LRF", "clip2.mp4", "가.MOV", "가.lrf", "plain.mp4"],
+            existingFilenames: ["CLIP2.MOV", "old-only.lrf", "old-only.mp4"])
+        #expect(conflicts.map(\.displayName) == ["clip2", "가"])
+        #expect(conflicts[0].options.map(\.fileExtension) == ["lrf", "mp4", "mov"])
+        #expect(conflicts[0].options[0].selectedCount == 1 && conflicts[0].options[0].queuedCount == 0)
+        #expect(conflicts[0].options[2].selectedCount == 0 && conflicts[0].options[2].queuedCount == 1)
+        #expect(conflicts[1].options.map(\.fileExtension) == ["mov", "lrf"])
+        #expect(BatchCaptionQueueSourceResolver.extensionConflicts(
+            in: ["clip.mp4", "CLIP.MP4"], existingFilenames: ["clip.mp4"]).isEmpty)
+    }
+
     @Test func includesCameraProxyInputsWithoutTreatingUnrelatedFilesAsVideos() throws {
         let fixture = try Fixture()
         defer { try? FileManager.default.removeItem(at: fixture.root) }

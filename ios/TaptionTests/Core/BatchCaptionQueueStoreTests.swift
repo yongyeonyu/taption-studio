@@ -4,6 +4,31 @@ import Testing
 @testable import Taption
 
 struct BatchCaptionQueueStoreTests {
+    @Test func dismissalSurvivesLateRunningSaveAndStoreRecreation() async throws {
+        let fixture = try Fixture()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let store = BatchCaptionQueueStore(rootURL: fixture.root)
+        var job = BatchCaptionQueueJob()
+        var item = BatchCaptionQueueItem(source: .photos("preserved"), displayName: "Clip.mov")
+        item.phase = .analyzing
+        job.items = [item]
+        job.phase = .running
+        job.resumeOnForeground = true
+        try await store.save(job)
+        try store.setPanelDismissed(true, for: job.id)
+        // A worker may still hold this pre-cancellation snapshot.
+        try await store.save(job)
+        let reopened = BatchCaptionQueueStore(rootURL: fixture.root)
+        let restored = try #require(try await reopened.restore())
+        #expect(try reopened.isPanelDismissed(for: job.id))
+        #expect(restored.phase == .stopped && !restored.resumeOnForeground)
+        #expect(restored.items[0].id == item.id && restored.items[0].phase == .paused)
+        try reopened.setPanelDismissed(false, for: job.id)
+        let explicitlyReopened = try #require(try await reopened.restore())
+        #expect(explicitlyReopened.phase == .paused && !explicitlyReopened.resumeOnForeground)
+        #expect(!(try reopened.isPanelDismissed(for: job.id)))
+    }
+
     @Test func revisedArtifactsAndPhotosReceiptsPreserveLegacyGeneration() async throws {
         let fixture = try Fixture()
         defer { try? FileManager.default.removeItem(at: fixture.root) }

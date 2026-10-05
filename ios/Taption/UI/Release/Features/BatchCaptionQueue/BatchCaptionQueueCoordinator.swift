@@ -24,7 +24,17 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
     @Published var requestedFolderURL: URL?
     @Published private(set) var pendingDuplicateAddition: DuplicateAddition?
     @Published var isDuplicateConfirmationPresented = false
+    @Published private(set) var pendingExtensionSelection: ExtensionSelection?
+    @Published var isExtensionSelectionPresented = false
     @Published private(set) var isImporting = false
+    private var selectedExtensionItems: [BatchCaptionQueueItem]?
+
+    struct ExtensionSelection: Identifiable {
+        let id = UUID()
+        let jobID: UUID
+        let items: [BatchCaptionQueueItem]
+        let conflicts: [BatchCaptionQueueSourceResolver.ExtensionConflict]
+    }
 
     struct DuplicateAddition: Identifiable {
         let id = UUID()
@@ -41,6 +51,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
     let store: BatchCaptionQueueStore
     var runner: Runner?
     var cancelProcessing: () -> Void = {}
+    var cancelForegroundPreview: () -> Void = {}
     var onStart: (Bool) -> Void = { _ in }
     var canBeginProcessing: () -> Bool = { true }
     var latestSettings: (() -> BatchCaptionQueueSettings)?
@@ -88,6 +99,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
     @Published private(set) var isForegroundOpening = false
     private var foregroundOpenGeneration: UUID?
     private var panelDismissalID = UUID()
+    private var pendingClearJobID: UUID?
 
     func beginForegroundOpen(_ generation: UUID) {
         foregroundOpenGeneration = generation
@@ -100,11 +112,18 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         isForegroundOpening = false
     }
 
+    func ownsForegroundOpen(_ generation: UUID) -> Bool {
+        foregroundOpenGeneration == generation && !isPanelDismissed
+    }
+
     // Queue mutation stays locked; a separately opened completed project is editable.
-    var isForegroundDocumentLocked: Bool { isForegroundOpening || (isDocumentLocked && foregroundItemID == nil) }
+    var isForegroundDocumentLocked: Bool {
+        !isPanelDismissed && (isForegroundOpening || (isDocumentLocked && foregroundItemID == nil))
+    }
 
     func didOpenForegroundItem(_ item: BatchCaptionQueueItem, jobID: UUID) {
-        guard job.id == jobID, job.allItems.contains(where: { $0.id == item.id }) else { return }
+        guard job.id == jobID, !isPanelDismissed,
+              job.allItems.contains(where: { $0.id == item.id }) else { return }
         foregroundItemID = item.canOpen ? item.id : nil
         job.collectionActiveItemID = item.id
         Task { await persist() }
@@ -115,12 +134,15 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
     var isRunning: Bool { task != nil && job.phase == .running }
     var isDocumentLocked: Bool { isStopping || isForegroundOpening || job.phase == .running || job.phase == .paused }
     private var isIdleForQueueMutation: Bool { !isDocumentLocked && task == nil && !isStopping && !isImporting }
-    var canEditQueue: Bool { isIdleForQueueMutation && pendingDuplicateAddition == nil }
+    var canEditQueue: Bool {
+        isIdleForQueueMutation && pendingDuplicateAddition == nil && pendingExtensionSelection == nil
+    }
     var canStart: Bool { remainingCount > 0 && canEditQueue }
     var canResume: Bool {
         remainingCount > 0 && (job.phase == .paused || job.phase == .stopped)
             && task == nil && !isStopping && !isImporting && !isForegroundOpening
             && pendingDuplicateAddition == nil
+            && pendingExtensionSelection == nil
     }
     var canStartOrResume: Bool { canStart || canResume }
     var canChooseCollectionFolder: Bool { job.collectionFolder == nil && (canEditQueue || canResume) }
@@ -138,6 +160,9 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
     }
 
     var canRemoveCompleted: Bool { job.items.contains { $0.phase.isSuccessful && canRemove($0) } }
+    var canRemoveAll: Bool {
+        hasItems && !isImporting && !isForegroundOpening && pendingClearJobID == nil
+    }
 
     var folderNeedingAccess: URL? {
         for item in job.items {
@@ -160,9 +185,15 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         guard !didRestore else { return }
         didRestore = true
         let initialJob = job
+        let dismissalID = panelDismissalID
         do {
             if let restored = try await store.restore(), job == initialJob,
                !hasItems, canEditQueue {
+                guard panelDismissalID == dismissalID else {
+                    try store.setPanelDismissed(true, for: restored.id)
+                    return
+                }
+                isPanelDismissed = try store.isPanelDismissed(for: restored.id)
                 job = restored
                 try await publishCollectionProjects(restored)
             }
@@ -174,8 +205,9 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
 
     func addFiles(_ urls: [URL], folderAccess: URL? = nil) async {
         guard canEditQueue, pendingDuplicateAddition == nil else { return }
-        isPanelDismissed = false
+        guard showPanel() else { return }
         let identity = job.id
+        let dismissalID = panelDismissalID
         let newURLs = BatchCaptionQueueSourceResolver.uniqueVideoURLs(urls)
         if let folderAccess { grantFolder(folderAccess) }
         isImporting = true
@@ -212,23 +244,18 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
             if access { url.stopAccessingSecurityScopedResource() }
             items.append(item)
         }
-        if folderAccess != nil {
-            // Exclude only verified originals, never merely similar filenames.
-            let pairedOriginals = Set(items.compactMap { $0.originalSource?.url })
-            items.removeAll {
-                if case .file(let source) = $0.source { return pairedOriginals.contains(source.url) }
-                return false
-            }
-        }
+        // A verified proxy/original link is retained on the proxy, but does
+        // not choose the imported extension. Admission asks the user first.
         // Collection is complete before admission/persistence can suspend.
         // An old import must not clear a later import's lock on return.
         isImporting = false
+        guard panelDismissalID == dismissalID else { return }
         await offerImportedItems(items, jobID: identity)
     }
 
     func addPhotos(_ identifiers: [String]) async {
         guard canEditQueue, pendingDuplicateAddition == nil else { return }
-        isPanelDismissed = false
+        guard showPanel() else { return }
         let identity = job.id
         var items: [BatchCaptionQueueItem] = []
         for identifier in identifiers {
@@ -244,8 +271,9 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
 
     func addFolder(_ url: URL) async {
         guard canEditQueue, pendingDuplicateAddition == nil else { return }
-        isPanelDismissed = false
+        guard showPanel() else { return }
         let identity = job.id
+        let dismissalID = panelDismissalID
         isImporting = true
         let accessed = url.startAccessingSecurityScopedResource()
         defer { if accessed { url.stopAccessingSecurityScopedResource() } }
@@ -254,7 +282,8 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
                 try BatchCaptionQueueSourceResolver.videoURLs(in: url)
             }.value
             isImporting = false
-            guard job.id == identity, canEditQueue, !isPanelDismissed else { return }
+            guard job.id == identity, canEditQueue, !isPanelDismissed,
+                  panelDismissalID == dismissalID else { return }
             await addFiles(urls, folderAccess: url)
         } catch {
             isImporting = false
@@ -312,13 +341,62 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         Task { await persist() }
     }
 
+    func removeAll() {
+        guard canRemoveAll else { return }
+        pendingClearJobID = job.id
+        cancelDuplicateAddition()
+        cancelExtensionSelection()
+        stop()
+        if task == nil, !isStopping { clear() }
+    }
+
     func clear() {
         guard !isDocumentLocked, !isStopping else { return }
-        job = BatchCaptionQueueJob()
+        let previous = job
+        let ownsCleanup = pendingClearJobID == previous.id
+        var fresh = BatchCaptionQueueJob()
+        fresh.folderAccesses = previous.folderAccesses
+        fresh.photosOutputFolder = previous.photosOutputFolder
+        let empty = fresh
+        job = empty
+        pendingClearJobID = nil
         foregroundItemID = nil
+        progress = 0
+        estimatedRemainingSeconds = nil
         message = nil
         cancelDuplicateAddition()
-        Task { await persist() }
+        cancelExtensionSelection()
+        if ownsCleanup { isStopping = true }
+        Task {
+            defer { if ownsCleanup { isStopping = false } }
+            var preservationError: Error?
+            do {
+                // Retain the old group's projects/results before publishing
+                // the empty queue. No source or artifact is deleted.
+                do { try await store.save(previous) }
+                catch {
+                    guard ownsCleanup else { throw error }
+                    // External group publication must not undo Remove All.
+                    // The retained job/artifacts stay on disk, and publishing
+                    // the empty local queue is still attempted independently.
+                    preservationError = error
+                }
+                guard job.id == empty.id else { return }
+                try await store.save(job)
+                if let preservationError { message = preservationError.localizedDescription }
+            } catch {
+                if job.id == empty.id {
+                    // A direct clear may already have a later import waiting
+                    // or admitted. Roll back only the untouched empty queue.
+                    if !ownsCleanup, job == empty, !isImporting, task == nil,
+                       pendingDuplicateAddition == nil, pendingExtensionSelection == nil {
+                        job = previous
+                        isPanelDismissed = false
+                    }
+                    message = error.localizedDescription
+                }
+            }
+        }
     }
 
     func requestStart(retryFailed: Bool = false) {
@@ -361,11 +439,19 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
             restored.items = restored.allItems
             restored.archivedItems = nil
             if let selectedItemID { restored.collectionActiveItemID = selectedItemID }
+            guard panelDismissalID == dismissalID else { return }
             try await store.save(restored)
+            guard panelDismissalID == dismissalID else {
+                try store.setPanelDismissed(true, for: restored.id)
+                return
+            }
+            try store.setPanelDismissed(false, for: restored.id)
             job = restored
-            if panelDismissalID == dismissalID { isPanelDismissed = false }
+            isPanelDismissed = false
             foregroundItemID = nil
             try await publishCollectionProjects(restored)
+            guard panelDismissalID == dismissalID, !isPanelDismissed,
+                  job.id == restored.id else { return }
             if let id = job.collectionActiveItemID, let item = job.allItems.first(where: { $0.id == id }), item.canOpen {
                 onOpenItem(item)
             }
@@ -430,7 +516,8 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
 
     func start(settings: BatchCaptionQueueSettings? = nil, retryFailed: Bool = false, selectedItemIDs: Set<UUID>? = nil) {
         guard canBeginProcessing() else { return }
-        guard task == nil, !isStopping, !isImporting, pendingDuplicateAddition == nil, let runner else { return }
+        guard task == nil, !isStopping, !isImporting, pendingDuplicateAddition == nil,
+              pendingExtensionSelection == nil, let runner else { return }
         guard hasItems else { message = BatchCaptionQueueStrings.noItems; return }
         guard retryFailed ? job.failedCount > 0 : remainingCount > 0 else { return }
         let previousSettings = job.settings
@@ -454,6 +541,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
             message = BatchCaptionQueueStrings.unavailable
             return
         }
+        guard showPanel() else { return }
         let previousFingerprint = try? previousSettings?.fingerprint()
         let retriedIDs = Set(job.items.filter { $0.phase == .failed }.map(\.id))
         for index in job.items.indices where !job.items[index].phase.isSuccessful {
@@ -490,7 +578,6 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         guard job.remainingCount > 0 else { return }
         let token = UUID()
         generation = token
-        isPanelDismissed = false
         job.phase = .running
         job.resumeOnForeground = false
         message = nil
@@ -581,6 +668,15 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         // durable queue results available for explicit group reopen/resume.
         isPanelDismissed = true
         panelDismissalID = UUID()
+        do { try store.setPanelDismissed(true, for: job.id) }
+        catch { message = error.localizedDescription }
+        isImportMenuPresented = false
+        isSourceMenuPresented = false
+        isPhotosPickerPresented = false
+        pickerPurpose = nil
+        cancelDuplicateAddition()
+        cancelExtensionSelection()
+        cancelForegroundPreview()
         pause()
         guard isStopping || job.phase == .paused || remainingCount > 0 else { return }
         guard job.phase != .stopped || job.resumeOnForeground else { return }
@@ -612,11 +708,58 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
     }
 
     /// Shared Files/Photos/folder import boundary. No partial batch is published
-    /// until the user has decided how to handle existing source identities.
+    /// until filename-extension choices and source-identity duplicates are
+    /// resolved. Existing cards are never replaced by an extension choice.
     func offerImportedItems(_ items: [BatchCaptionQueueItem], jobID: UUID) async {
-        guard job.id == jobID, canEditQueue, pendingDuplicateAddition == nil else { return }
+        guard job.id == jobID, canEditQueue, !isPanelDismissed, pendingDuplicateAddition == nil else { return }
         var seen = Set<String>()
         let uniqueItems = items.filter { seen.insert($0.source.identity).inserted }
+        let conflicts = BatchCaptionQueueSourceResolver.extensionConflicts(
+            in: uniqueItems.map(\.displayName), existingFilenames: job.items.map(\.displayName)
+        )
+        if !conflicts.isEmpty {
+            pendingExtensionSelection = ExtensionSelection(jobID: jobID, items: uniqueItems, conflicts: conflicts)
+            selectedExtensionItems = nil
+            isExtensionSelectionPresented = true
+            return
+        }
+        await admitImportedItems(uniqueItems, jobID: jobID)
+    }
+
+    func selectExtensions(_ requestID: UUID, choices: [String: String]) {
+        guard let request = pendingExtensionSelection, request.id == requestID,
+              request.jobID == job.id, isIdleForQueueMutation, !isPanelDismissed,
+              Set(choices.keys) == Set(request.conflicts.map(\.id)),
+              request.conflicts.allSatisfy({ conflict in
+                  conflict.options.contains { $0.selectedCount > 0 && $0.fileExtension == choices[conflict.id] }
+              }) else { return }
+        selectedExtensionItems = request.items.filter { item in
+            guard let parts = BatchCaptionQueueSourceResolver.extensionIdentity(for: item.displayName),
+                  let chosen = choices[parts.stem] else { return true }
+            return parts.fileExtension == chosen
+        }
+        isExtensionSelectionPresented = false
+    }
+
+    /// The sheet's onDismiss is the completion signal, so an identity prompt
+    /// cannot be presented underneath a sheet that is still closing.
+    func finishExtensionSelection(_ requestID: UUID) async {
+        guard let request = pendingExtensionSelection, request.id == requestID else { return }
+        let selected = selectedExtensionItems
+        cancelExtensionSelection()
+        guard let selected, request.jobID == job.id, !isPanelDismissed, canEditQueue else { return }
+        await admitImportedItems(selected, jobID: request.jobID)
+    }
+
+    func cancelExtensionSelection(_ requestID: UUID? = nil) {
+        if let requestID, pendingExtensionSelection?.id != requestID { return }
+        pendingExtensionSelection = nil
+        selectedExtensionItems = nil
+        isExtensionSelectionPresented = false
+    }
+
+    private func admitImportedItems(_ uniqueItems: [BatchCaptionQueueItem], jobID: UUID) async {
+        guard job.id == jobID, canEditQueue, !isPanelDismissed else { return }
         let existing = Set(job.items.map { $0.source.identity })
         let duplicates = uniqueItems.filter { existing.contains($0.source.identity) }
         if !duplicates.isEmpty {
@@ -636,7 +779,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
                 message = error.localizedDescription
                 return
             }
-            guard job == previous, canEditQueue else { return }
+            guard job == previous, canEditQueue, !isPanelDismissed else { return }
             var fresh = BatchCaptionQueueJob()
             fresh.folderAccesses = previous.folderAccesses
             fresh.photosOutputFolder = previous.photosOutputFolder
@@ -705,12 +848,21 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         Task {
             do { try await store.save(terminal) } catch { message = error.localizedDescription }
             isStopping = false
-            if job.resumeOnForeground, UIApplication.shared.applicationState == .active { start() }
+            if pendingClearJobID == job.id {
+                clear()
+            } else if job.resumeOnForeground, UIApplication.shared.applicationState == .active { start() }
         }
     }
 
     private func persist() async {
         do { try await store.save(job) } catch { message = error.localizedDescription }
+    }
+
+    private func showPanel() -> Bool {
+        do { try store.setPanelDismissed(false, for: job.id) }
+        catch { message = error.localizedDescription; return false }
+        isPanelDismissed = false
+        return true
     }
 
     private static func preservingUserEdits(in checkpoint: BatchCaptionQueueItem, from current: BatchCaptionQueueItem) -> BatchCaptionQueueItem {

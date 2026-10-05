@@ -59,6 +59,7 @@ final class BatchCaptionQueueProcessingAdapter {
     private let selectTranslationModel: (String) -> Void
     private var progressSubscription: AnyCancellable?
     private var previewTask: Task<Void, Never>?
+    private var previewOpenID: UUID?
     private var previewSource: (jobID: UUID, source: BatchCaptionQueueSource)?
 
     private var isUneditedSourcePreview: Bool {
@@ -188,29 +189,44 @@ final class BatchCaptionQueueProcessingAdapter {
         model.metadataLoadTask?.cancel()
     }
 
+    func cancelForegroundPreview() {
+        guard previewOpenID != nil else { return }
+        previewTask?.cancel()
+        editorModel.mediaOpenPreparationTask?.cancel()
+        editorModel.metadataLoadTask?.cancel()
+    }
+
     func preview(_ item: BatchCaptionQueueItem, job: BatchCaptionQueueJob) {
-        guard queue?.isForegroundOpening != true else { return }
+        guard queue?.isPanelVisible == true, queue?.isForegroundOpening != true else { return }
         guard item.canOpen || (item.phase == .ready && queue?.canEditQueue == true) else { return }
         let previous = previewTask
         previous?.cancel()
         let openID = UUID()
+        previewOpenID = openID
         queue?.beginForegroundOpen(openID)
         previewTask = Task { @MainActor [weak self] in
             guard let self else { return }
-            defer { self.queue?.finishForegroundOpen(openID) }
+            defer {
+                if self.previewOpenID == openID { self.previewOpenID = nil }
+                self.queue?.finishForegroundOpen(openID)
+            }
             if let previous { await previous.value }
             do {
                 try Task.checkCancellation()
                 try await self.protectCurrentEditor()
                 try Task.checkCancellation()
-                guard self.queue?.job.id == job.id else { throw CancellationError() }
+                guard self.queue?.job.id == job.id, self.queue?.ownsForegroundOpen(openID) == true else {
+                    throw CancellationError()
+                }
                 let scoped = self.beginAccess(job: job, item: item)
                 defer { self.endAccess(scoped) }
                 if item.canOpen {
                     // Editing a completed item may never mutate retry checkpoints.
                     let url = try await self.store.editableProjectURL(job: job, item: item)
                     try Task.checkCancellation()
-                    guard self.queue?.job.id == job.id else { throw CancellationError() }
+                    guard self.queue?.job.id == job.id, self.queue?.ownsForegroundOpen(openID) == true else {
+                        throw CancellationError()
+                    }
                     self.editorModel.exitEditorSession()
                     self.editorModel.batchCaptionQueueEditorSession = nil
                     if job.collectionFolder != nil {
@@ -240,7 +256,9 @@ final class BatchCaptionQueueProcessingAdapter {
                     try await self.openSource(item, using: self.editorModel)
                 }
                 try Task.checkCancellation()
-                guard self.queue?.job.id == job.id else { throw CancellationError() }
+                guard self.queue?.job.id == job.id, self.queue?.ownsForegroundOpen(openID) == true else {
+                    throw CancellationError()
+                }
                 // Input remains locked until media preparation returns. Its
                 // hydration must not be mistaken for a user document edit.
                 self.editorModel.resetSubtitleSaveBaseline()
@@ -541,11 +559,14 @@ final class BatchCaptionQueueProcessingAdapter {
         defer { queue?.finishForegroundOpen(item.id) }
         defer { model.exitEditorSession() }
         try await protectCurrentEditor()
+        guard queue?.ownsForegroundOpen(item.id) == true else { throw CancellationError() }
         let editable = try await store.editableProjectURL(job: job, item: item)
+        guard queue?.ownsForegroundOpen(item.id) == true else { throw CancellationError() }
         model.exitEditorSession()
         guard model.loadFCPXMLProject(from: editable) else { throw BatchCaptionQueueError.invalidSnapshot }
         try await awaitProjectMedia(using: model)
         guard queue?.job.id == job.id,
+              queue?.ownsForegroundOpen(item.id) == true,
               model.loadedAISSProjectURL?.resolvingSymlinksInPath().standardizedFileURL == editable.resolvingSymlinksInPath().standardizedFileURL else {
             throw CancellationError()
         }
@@ -554,6 +575,7 @@ final class BatchCaptionQueueProcessingAdapter {
             throw BatchCaptionQueueError.stageFailed(model.statusMessage)
         }
         let proofs = try await store.captureReanalysisProofs(at: input)
+        guard queue?.ownsForegroundOpen(item.id) == true else { throw CancellationError() }
         return (input, proofs)
     }
 

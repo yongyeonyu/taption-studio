@@ -1,6 +1,63 @@
 import Foundation
 
 nonisolated enum BatchCaptionQueueSourceResolver {
+    struct ExtensionOption: Identifiable, Sendable {
+        let fileExtension: String
+        var selectedCount = 0
+        var queuedCount = 0
+        var id: String { fileExtension }
+    }
+
+    struct ExtensionConflict: Identifiable, Sendable {
+        let id: String
+        let displayName: String
+        var options: [ExtensionOption]
+    }
+
+    /// Compare filename stems, not source identities. Same-extension sources
+    /// remain independent; selecting an extension only filters the new batch.
+    static func extensionConflicts(
+        in filenames: [String], existingFilenames: [String] = []
+    ) -> [ExtensionConflict] {
+        var order: [String] = []
+        var groups: [String: ExtensionConflict] = [:]
+        for (names, isQueued) in [(filenames, false), (existingFilenames, true)] {
+            for name in names {
+                guard let parts = extensionIdentity(for: name) else { continue }
+                if groups[parts.stem] == nil {
+                    guard !isQueued else { continue }
+                    order.append(parts.stem)
+                    groups[parts.stem] = ExtensionConflict(
+                        id: parts.stem,
+                        displayName: URL(fileURLWithPath: name).deletingPathExtension().lastPathComponent,
+                        options: []
+                    )
+                }
+                var group = groups[parts.stem]!
+                if let index = group.options.firstIndex(where: { $0.fileExtension == parts.fileExtension }) {
+                    if isQueued { group.options[index].queuedCount += 1 }
+                    else { group.options[index].selectedCount += 1 }
+                } else {
+                    group.options.append(ExtensionOption(fileExtension: parts.fileExtension,
+                        selectedCount: isQueued ? 0 : 1, queuedCount: isQueued ? 1 : 0))
+                }
+                groups[parts.stem] = group
+            }
+        }
+        return order.compactMap { key in
+            guard let group = groups[key], group.options.count > 1 else { return nil }
+            return group
+        }
+    }
+
+    static func extensionIdentity(for filename: String) -> (stem: String, fileExtension: String)? {
+        let url = URL(fileURLWithPath: filename)
+        let stem = url.deletingPathExtension().lastPathComponent.precomposedStringWithCanonicalMapping
+        let fileExtension = url.pathExtension.lowercased()
+        guard !stem.isEmpty, !fileExtension.isEmpty else { return nil }
+        return (stem.folding(options: .caseInsensitive, locale: Locale(identifier: "en_US_POSIX")), fileExtension)
+    }
+
     nonisolated static func videoURLs(
         in directoryURL: URL,
         fileManager: FileManager = .default

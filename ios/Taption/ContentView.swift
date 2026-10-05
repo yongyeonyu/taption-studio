@@ -1080,6 +1080,7 @@ struct ContentView: View {
             try await adapter.run(job: job, item: item, checkpoint: checkpoint)
         }
         batchCaptionQueue.cancelProcessing = { adapter.cancel() }
+        batchCaptionQueue.cancelForegroundPreview = { adapter.cancelForegroundPreview() }
         batchCaptionQueue.canContinueWithoutBackgroundGPU = { adapter.canContinueWithoutBackgroundGPU }
         batchCaptionQueue.canBeginProcessing = {
             !model.autoCaptionMenuRunState.isRunning
@@ -1112,8 +1113,13 @@ struct ContentView: View {
                         return
                     }
                     let input = try await adapter.prepareReanalysis(item, job: batchCaptionQueue.job)
+                    guard batchCaptionQueue.isPanelVisible else { return }
                     batchCaptionQueue.restartItem(item.id, editedProject: input.url, inputProofs: input.proofs)
-                } catch { batchCaptionQueue.message = error.localizedDescription }
+                } catch is CancellationError { }
+                catch {
+                    guard batchCaptionQueue.isPanelVisible else { return }
+                    batchCaptionQueue.message = error.localizedDescription
+                }
             }
         }
         batchCaptionQueue.onOpenItem = { item in
@@ -1125,7 +1131,7 @@ struct ContentView: View {
     }
 
     private func previewFirstQueueVideoIfNeeded() {
-        guard model.isHomeScreen, batchCaptionQueue.canEditQueue,
+        guard batchCaptionQueue.isPanelVisible, model.isHomeScreen, batchCaptionQueue.canEditQueue,
               let item = batchCaptionQueue.job.items.first else { return }
         batchCaptionQueueAdapter?.preview(item, job: batchCaptionQueue.job)
     }

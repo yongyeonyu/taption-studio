@@ -11,6 +11,22 @@ actor BatchCaptionQueueStore {
             .appendingPathComponent("BatchCaptionQueue", isDirectory: true)
     }
 
+    /// Explicit dismissal is a small, synchronous local write. It cannot wait
+    /// behind an active worker's project publication or be undone by its late
+    /// queue snapshot. Native projects and collection manifests are unchanged.
+    nonisolated func setPanelDismissed(_ dismissed: Bool, for jobID: UUID) throws {
+        let directory = jobDirectory(jobID)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try JSONEncoder().encode(dismissed).write(
+            to: directory.appendingPathComponent("panel-dismissed.json"), options: .atomic)
+    }
+
+    nonisolated func isPanelDismissed(for jobID: UUID) throws -> Bool {
+        let url = jobDirectory(jobID).appendingPathComponent("panel-dismissed.json")
+        guard FileManager.default.fileExists(atPath: url.path) else { return false }
+        return try JSONDecoder().decode(Bool.self, from: Data(contentsOf: url))
+    }
+
     func save(_ job: BatchCaptionQueueJob) throws {
         guard job.schema == BatchCaptionQueueJob.schemaVersion,
               Set(job.allItems.map(\.id)).count == job.allItems.count,
@@ -38,7 +54,9 @@ actor BatchCaptionQueueStore {
               (job.archivedItems ?? []).allSatisfy({ $0.phase.isSuccessful }) else {
             throw BatchCaptionQueueError.invalidSnapshot
         }
-        if job.phase == .running {
+        if try isPanelDismissed(for: id) {
+            job.phase = .stopped
+        } else if job.phase == .running {
             job.phase = .paused
         }
         // Automatic foreground recovery belongs to the same live process.
@@ -271,7 +289,7 @@ actor BatchCaptionQueueStore {
         }
     }
 
-    private func jobDirectory(_ id: UUID) -> URL {
+    nonisolated private func jobDirectory(_ id: UUID) -> URL {
         rootURL.appendingPathComponent(id.uuidString, isDirectory: true)
     }
 }

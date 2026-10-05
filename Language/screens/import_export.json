@@ -83,6 +83,54 @@
       "key": "batchCaptionQueue.overallProgress"
     },
     {
+      "variable": "batchCaptionQueueRemoveAll",
+      "source": "Remove All",
+      "eng": "Remove All",
+      "kor": "모두 삭제",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A",
+      "key": "batchCaptionQueue.removeAll"
+    },
+    {
+      "variable": "batchCaptionQueueRemoveAllMessage",
+      "source": "Remove every queue card and stop processing? Original videos, saved subtitles and projects will be kept.",
+      "eng": "Remove every queue card and stop processing? Original videos, saved subtitles and projects will be kept.",
+      "kor": "처리를 중지하고 대기열의 모든 카드를 삭제할까요? 원본 영상, 저장한 자막과 프로젝트는 유지됩니다.",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A",
+      "key": "batchCaptionQueue.removeAllMessage"
+    },
+    {
+      "variable": "batchCaptionQueueExtensionTitle",
+      "source": "Choose Video Extensions",
+      "eng": "Choose Video Extensions",
+      "kor": "영상 확장자 선택",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A",
+      "key": "batchCaptionQueue.extensionTitle"
+    },
+    {
+      "variable": "batchCaptionQueueExtensionMessage",
+      "source": "These videos share a name but have different extensions. Choose an extension from the new files for each name. Existing queue cards are kept.",
+      "eng": "These videos share a name but have different extensions. Choose an extension from the new files for each name. Existing queue cards are kept.",
+      "kor": "이름은 같지만 확장자가 다른 영상입니다. 이번에 선택한 파일 중 이름별로 가져올 확장자를 선택하세요. 기존 대기열 카드는 유지됩니다.",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A",
+      "key": "batchCaptionQueue.extensionMessage"
+    },
+    {
+      "variable": "batchCaptionQueueExtensionCounts",
+      "source": "{selected} selected · {queued} already queued",
+      "eng": "{selected} selected · {queued} already queued",
+      "kor": "선택한 파일 {selected}개 · 대기열 {queued}개",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A",
+      "key": "batchCaptionQueue.extensionCounts"
+    },
+    {
+      "variable": "batchCaptionQueueExtensionSelectAll",
+      "source": "Select {extension} for All",
+      "eng": "Select {extension} for All",
+      "kor": "{extension} 모두 선택",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A",
+      "key": "batchCaptionQueue.extensionSelectAll"
+    },
+    {
       "variable": "batchCaptionQueueDuplicateTitle",
       "source": "Videos Already in Queue",
       "eng": "Videos Already in Queue",
