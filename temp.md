@@ -1,5 +1,13 @@
 # 남은 작업
 
+## QUE005S332 · SD MISC MP4 전체 자막 영상·저장 기본값
+
+- 요청: SD 카드 MISC 폴더의 MP4 전체를 현재 메인 자동자막 설정으로 처리하고 오류 없이 자막 영상이 완료되는지 확인한다. MOV 기본 저장은 Files/폴더 원본과 같은 폴더, Photos 원본은 앨범이다. SRT 기본 저장은 앱의 기존 Documents/project이며 폴더가 없으면 생성 확인을 먼저 받는다.
+- 원인/범위: 현재 worker는 Files SRT/MOV를 모두 원본 옆에 저장하고 Photos SRT 폴더를 필수 선택하게 한다. 새 기본값과 다르며, 앞선 SD 선택창의 폴더 제목/내용 불일치도 실제 입력 식별을 먼저 확인해야 하는 전제다.
+- 해결: output destinations 소유자에서 SRT/MOV 경로와 두 목적지의 공통 이름 예약을 분리한다. 코디네이터가 누락된 기본 project 폴더의 확인/취소/실행을 소유하고 ContentView는 현지화된 안내만 연결한다. 기존 project 폴더는 실제 기기에서 존재/쓰기 가능을 확인했다. 기존78개와 완료20개는 보존하고 MISC MP4만 별도 실행한다.
+- 기준: 파일/Photos 기본 경로, 기존 폴더 무질문·누락 폴더 승인/거절·늦은 승인 차단, 분리된 목적지 이름 충돌과 부분 저장/재시도에 집중 테스트가 실제 실행되어야 한다. 실제 MISC 경로·MP4 수/이름/메타데이터와 활성 실행/설정, 항목별 완료/실패/무음·SRT/MOV 외부 저장 해시·길이/FPS/실제 alpha와 원본 보존을 대조한다. 미실행/러너 성공을 전체 처리 통과로 사용하지 않는다.
+- 근거/수정 범위: `ios/Reports/QUE005S332/scope.json`, `project-folder-readback.json`. 저장 경로·이름 충돌·SRT 목적지 영수증·프로젝트 폴더 생성 확인을 구현했고 generic-r2 컴파일은 통과했다(실행 테스트0). 새 개발 후보는00.02.83(287)이며 집중15개·정상 설치·실제 MISC 입력과 전체 처리/외부 바이트 검증은 OPEN이다. 원본/완료 결과 삭제·기존 전체큐 실행·push/TestFlight는 포함하지 않는다.
+
 ## QUE005F331 · 파일 선택창 갱신으로 탐색·선택 초기화
 
 - 요청: 일반 Files와 앱 선택창의 SD 내용 차이를 확인하고 실제 영상2개 재추가 검증을 이어간다.
@@ -393,7 +401,7 @@ Taption Studio(/Users/u_mo_c/Documents/taption studio)의 남은 작업을 이�
 
 먼저 git status --short --branch와 AGENTS.md를 읽고 필요한 repo 스킬만 적용하세요. Claude Code를 사용한다면 repo wrapper와 caveman/ponytail 전제를 먼저 확인하세요. 시뮬레이터를 재설치하지 말고 iPhone11은 제외하세요.
 
-0. 최신 작업은 QUE005F331입니다. 설치된 정상 개발 후보00.02.82 (286)/전체SHA5b94bdff19b27ab98d07d1d60d703d0c42edabce는 candidate.json·runtime-readback.json에서 확인하세요. picker lifecycle3개+버전 checkpoint의 정확한 집중4/4와 일반 빌드/서명/설치/등록·Help readback은 완료했습니다. physical-r1/physical-r1.xcresult의 정확한 RemoteControl selector1/1은 명령 러너 성공이며 SD영상2개 admission은 NOT_RUN입니다. native Files DCIM에는 DJI_001/171개가 보이나 앱 videos chooser는 이동 후 나의 iPad 또는 DCIM 제목/시스템 파일 내용으로 달라집니다. 대표님은 지금 직접 조작이 어렵다고 답했습니다. picker 취소→콜드 실행에서 패널 부재/Files 활성, 기존78개 순서/전체 항목·완료20개/설정 동일, stopped/resumeOnForeground false를 확인하고 quit/자체lock을 해제했습니다. 두 이전 러너와 session43835는 모두 종료됐으므로 오래된 세션/응답을 실행 증거로 재사용하지 마세요. 첫 미입증 단계는 선택창 경로·실제 기기 UTType/URL 구분 및 유효한2개 재추가입니다. 원본/결과/의심.dat 참조를 보존하고 전체큐를 시작하지 마세요. 다른 실행/lock이 있으면 기기 작업을 겹치지 마세요. iPhone11·새 푸시/TestFlight는 이 검증 범위가 아닙니다.
+0. 최신 요청은 QUE005S332입니다. SD 1TB_Card/MISC의 실제 MP4 전부만 새 큐로 처리하고 자막 MOV는 해당 폴더, SRT는 앱 Documents/project에 저장합니다. 새 개발 후보00.02.83(287)의 정확한 SHA/검증/설치는 ios/Reports/QUE005S332/candidate.json과 최신 결과에서 확인하세요. generic-r2 컴파일은 통과했으나 집중15개·정상 설치·실제 MISC 입력/전체 처리/출력 readback은 아직 OPEN입니다. 이전78개 큐 및 완료20개 기록/원본/결과를 보존하고 이전 전체큐를 시작하지 마세요. 종료된 physical-r1/r4 세션은 재사용하지 마세요. 대표님은 지금 직접 선택 조작이 어렵다고 답했습니다. SD 선택창 경로/실제 반환URL 불일치는 미확정이며 .dat는 유효 영상으로 보지 않습니다. 새 push/TestFlight·iPhone11은 이 요청 범위가 아닙니다.
 
 1. temp.md의 RFC005P325부터 확인하세요. 리팩토링·교정 초안 수정·문서 정리·main 커밋/푸시·archive/export·284 업로드/VALID/Internal API는 완료됐습니다. 정확한 앱 소스/후보/IPA와 전달 판정은 ios/Reports/RFC005P325/candidate.json, archive-paths.json, ipa-verdict.json, delivery-verdict.json에서 읽으세요. 이후 문서 커밋 HEAD를 내장 앱 SHA로 바꾸지 마세요.
 2. 대표님은 ‘ㄱㄱ 인터닐먼저’로 알려진 OPEN을 유지한284 Internal 검증 후보 전달을 승인했습니다. 00.02.80(284)/build ID0b7c74c3-fec8-4320-ae3d-7385415455e7은 VALID/INTERNAL_ONLY이며 Internal 그룹 포함·테스터1명·한국어/영어 안내의 API readback은 PASS입니다. Chrome 로그인 후 실제 그룹/테스터 화면과 별도 TestFlight 설치/실행/출처/후보 확인부터 이어가세요. 이미 업로드된 IPA를 다시 보내지 말고 새 코드 변경이 없다면 후보/아카이브를 다시 만들지 마세요. 촬영 원본/손/청취 게이트와 App Store 제출은 이 승인으로 완료되지 않습니다.

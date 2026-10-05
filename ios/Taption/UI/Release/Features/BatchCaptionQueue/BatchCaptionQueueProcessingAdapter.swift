@@ -432,23 +432,16 @@ final class BatchCaptionQueueProcessingAdapter {
         item.phase = .snapshotting
         try await checkpoint(item)
 
-        let outputFolder = try outputDirectory(job: job, item: item)
+        let output = try BatchCaptionQueueOutputDestinations.directories(job: job, item: item)
         if item.outputNames == nil {
             var unavailable = try await Task.detached(priority: .utility) {
-                Set(try FileManager.default.contentsOfDirectory(atPath: outputFolder.path))
+                try BatchCaptionQueueOutputDestinations.unavailableNames(job: job, item: item)
             }.value
             if case .photos = item.source {
                 let photoNames = try await Task.detached(priority: .utility) {
                     try BatchCaptionQueuePhotosDelivery.existingNames()
                 }.value
                 unavailable.formUnion(photoNames)
-            }
-            for other in job.allItems where other.id != item.id {
-                guard let names = other.outputNames else { continue }
-                if (try? outputDirectory(job: job, item: other)) == outputFolder {
-                    unavailable.insert(names.srtFilename)
-                    unavailable.insert(names.movieFilename)
-                }
             }
             item.outputNames = BatchCaptionQueueOutputNamePlanner.reserve(stem: item.stem, unavailable: unavailable)
             try await checkpoint(item)
@@ -507,15 +500,22 @@ final class BatchCaptionQueueProcessingAdapter {
         guard let srtProof = item.srtProof else { throw BatchCaptionQueueError.invalidSnapshot }
         // Delivery is idempotent per output. A partial success is retained even
         // when the other destination disappears or the app is interrupted.
-        try await store.deliverFile(from: srtURL, to: outputFolder.appendingPathComponent(names.srtFilename), proof: srtProof,
+        let srtDestination = output.subtitles.appendingPathComponent(names.srtFilename)
+        if item.srtDelivered, item.srtDeliveryURL?.standardizedFileURL != srtDestination.standardizedFileURL {
+            item.srtDelivered = false
+            try await checkpoint(item)
+        }
+        try await store.deliverFile(from: srtURL, to: srtDestination, proof: srtProof,
             replacing: item.replaceableSRTProof)
         item.srtDelivered = true
+        item.srtDeliveryURL = srtDestination
         try await checkpoint(item)
         if !item.isNoSpeech {
             guard let proof = item.movieProof else { throw BatchCaptionQueueError.invalidSnapshot }
             switch item.source {
             case .file:
-                try await store.deliverFile(from: movieURL, to: outputFolder.appendingPathComponent(names.movieFilename), proof: proof,
+                guard let movieFolder = output.movie else { throw BatchCaptionQueueError.invalidSnapshot }
+                try await store.deliverFile(from: movieURL, to: movieFolder.appendingPathComponent(names.movieFilename), proof: proof,
                     replacing: item.replaceableMovieProof)
             case .photos:
                 let receipt = try await store.photosReceipt(jobID: job.id, itemID: item.id, revisionID: item.artifactRevisionID) ?? item.photosAssetIdentifier
@@ -657,15 +657,6 @@ final class BatchCaptionQueueProcessingAdapter {
               !ContinuedAnalysisTaskCoordinator.shared.allowsBackgroundGPU else { return }
         queue?.pause(systemInitiated: true)
         throw CancellationError()
-    }
-
-    private func outputDirectory(job: BatchCaptionQueueJob, item: BatchCaptionQueueItem) throws -> URL {
-        switch item.source {
-        case .file(let reference): return ((try? reference.resolve()) ?? reference.url).deletingLastPathComponent()
-        case .photos:
-            guard let folder = job.photosOutputFolder else { throw BatchCaptionQueueError.outputFolderRequired }
-            return try folder.resolve()
-        }
     }
 
     private func beginAccess(job: BatchCaptionQueueJob, item: BatchCaptionQueueItem) -> [URL] {

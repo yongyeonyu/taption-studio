@@ -630,3 +630,12 @@
 - 안전 종료/보존: picker 실제 취소→콜드 terminate/launch→패널 부재·Files 버튼 normal/enabled/hittable 확인. 같은 job의 기존78개 ID/순서/전체 항목 기록·공통 설정은 전후 동일하고 신규0개, ready58/noSpeech3/completed17, phase stopped/resumeOnForeground false/panel-dismissed true다. 완료20개 기록 보존이며 원본/출력 바이트 해시나 외부 저장 증거는 아니다. 전체큐는 시작하지 않았다.
 - 정확한 UI 결과: quit 후 같은 physical-r1.xcresult의 `TaptionUITests/RemoteControlUITests/testRemoteControlSession()`은1실행/1통과/0실패/0스킵이다. 실제 큐2개 admission PASS와 구분한다. 자체 Xcode PID37834 종료와 build lock 부재를 확인했다. 종료된 session43835를 다시 사용하지 않는다.
 - 근거: `ios/Reports/QUE005F331/`의 candidate·focused-selector-readback·zero-execution-gate·normal-build·built-app·installed-registry-readback·runtime-readback; `physical-r1/`의 navigation-observation·commands/sd-source-list.jpg·sd-root.jpg·native-files-now.jpg/txt·native-element-dcim.jpg·safe-after-cold.jpg·queue-before-admission·queue-after-safe-cold·safe-end-retention·xcresult-summary/tests·selector-readback·lock-after·verdict·interactive-session.
+
+### QUE005S332 · SD MISC 출력 기본값 구현·컴파일
+
+- Files SRT 기본값을 앱 Documents/project로 분리하고 MOV는 원본 폴더에 유지했다. Photos MOV는 PhotoKit, 명시적 Photos SRT 폴더는 사용자 override를 유지한다.
+- 프로젝트 폴더 부재는 확인 전 작업/폴더 생성을 시작하지 않는다. 취소/Stop과 늦은 확인을 차단하고 선택된 대상만 시작한다. 두 출력 폴더의 이름 충돌을 합쳐 번호를 예약하고 SRT 실제 저장URL을 기록한다.
+- generic-r1은 테스트 fixture의 store.rootURL actor 읽기에 await가 없어 컴파일 실패했다. 해당 읽기를 수정한 generic-r2는 build-for-testing 통과, 실행 테스트0이다. 기존 Swift6 경고는 컴파일 오류로 분류하지 않았다.
+- 현지화/문서 정적 검사 통과. 실제 iPad Documents/project는 기존 읽기/쓰기 가능 폴더로 확인됐다. 이는 신규 저장이나 실제 MISC 처리 통과 증거가 아니다.
+- 후보00.02.83(287) 집중15개/설치/readback/SD 입력 전체 실행·외부 출력 바이트는 OPEN. 기존78개/완료20개 기록과 원본/결과를 보존하고 기존 전체큐는 실행하지 않는다.
+- 근거: ios/Reports/QUE005S332/scope.json, project-folder-readback.json, generic-r1/r2.log·exit·xcresult, generic-r2-source-freeze.json.

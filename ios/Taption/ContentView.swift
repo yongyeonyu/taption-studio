@@ -914,6 +914,21 @@ struct ContentView: View {
 
     private var batchCaptionQueueImportBase: some View {
         mainNavigationAlertBase
+            .alert(
+                appUILocalization.text(BatchCaptionQueueStrings.createProjectFolderTitle),
+                isPresented: $batchCaptionQueue.isProjectFolderCreationPresented
+            ) {
+                Button(appUILocalization.text(BatchCaptionQueueStrings.createProjectFolder)) {
+                    batchCaptionQueue.confirmProjectFolderCreation()
+                }
+                .accessibilityIdentifier("button.batch_caption_queue.project_folder.create")
+                Button(appUILocalization.text(AppUIStrings.subtitleStyleCancelTitle), role: .cancel) {
+                    batchCaptionQueue.cancelProjectFolderCreation()
+                }
+                .accessibilityIdentifier("button.batch_caption_queue.project_folder.cancel")
+            } message: {
+                Text(appUILocalization.text(BatchCaptionQueueStrings.createProjectFolderMessage))
+            }
             .sheet(item: $batchCaptionQueue.pickerPurpose) { purpose in
                 BatchCaptionQueuePickerView(
                     purpose: purpose,

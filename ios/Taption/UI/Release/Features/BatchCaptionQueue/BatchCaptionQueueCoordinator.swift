@@ -27,7 +27,17 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
     @Published private(set) var pendingExtensionSelection: ExtensionSelection?
     @Published var isExtensionSelectionPresented = false
     @Published private(set) var isImporting = false
+    @Published var isProjectFolderCreationPresented = false
     private var selectedExtensionItems: [BatchCaptionQueueItem]?
+    private let subtitleProjectDirectoryURL: URL
+    private struct PendingProjectFolderStart {
+        let jobID: UUID
+        let dismissalID: UUID
+        let settings: BatchCaptionQueueSettings
+        let retryFailed: Bool
+        let selectedItemIDs: Set<UUID>?
+    }
+    private var pendingProjectFolderStart: PendingProjectFolderStart?
 
     struct ExtensionSelection: Identifiable {
         let id = UUID()
@@ -77,9 +87,11 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
     var executionID: UUID? { generation }
     var canContinueWithoutBackgroundGPU: () -> Bool = { false }
 
-    init(store: BatchCaptionQueueStore = BatchCaptionQueueStore(), usesContinuationLease: Bool = true) {
+    init(store: BatchCaptionQueueStore = BatchCaptionQueueStore(), usesContinuationLease: Bool = true,
+         subtitleProjectDirectoryURL: URL? = nil) {
         self.store = store
         self.usesContinuationLease = usesContinuationLease
+        self.subtitleProjectDirectoryURL = subtitleProjectDirectoryURL ?? LocalAISSProjectStore.defaultProjectDirectoryURL()
         NotificationCenter.default.publisher(for: .taptionContinuedAnalysisExpired)
             .sink { [weak self] _ in
                 Task { @MainActor in self?.pause(systemInitiated: true) }
@@ -352,6 +364,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
 
     func clear() {
         guard !isDocumentLocked, !isStopping else { return }
+        cancelProjectFolderCreation()
         let previous = job
         let ownsCleanup = pendingClearJobID == previous.id
         var fresh = BatchCaptionQueueJob()
@@ -517,7 +530,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
     func start(settings: BatchCaptionQueueSettings? = nil, retryFailed: Bool = false, selectedItemIDs: Set<UUID>? = nil) {
         guard canBeginProcessing() else { return }
         guard task == nil, !isStopping, !isImporting, pendingDuplicateAddition == nil,
-              pendingExtensionSelection == nil, let runner else { return }
+              pendingExtensionSelection == nil, pendingProjectFolderStart == nil, let runner else { return }
         guard hasItems else { message = BatchCaptionQueueStrings.noItems; return }
         guard retryFailed ? job.failedCount > 0 : remainingCount > 0 else { return }
         let previousSettings = job.settings
@@ -525,11 +538,23 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         guard let snapshot, snapshot.project.editorInterfaceSettings.autoCaptionEnabled else {
             message = BatchCaptionQueueStrings.requiresAutoCaption; return
         }
-        if job.items.contains(where: { if case .photos = $0.source { return true }; return false }),
-           job.photosOutputFolder == nil {
-            message = BatchCaptionQueueStrings.requiresFolder
-            pickerPurpose = .photosOutput
-            return
+        let requestedItems = job.items.filter {
+            !$0.phase.isSuccessful && (retryFailed ? $0.phase == .failed : $0.phase != .failed)
+                && (selectedItemIDs?.contains($0.id) ?? true)
+        }
+        guard !requestedItems.isEmpty else { return }
+        if BatchCaptionQueueOutputDestinations.requiresProjectDirectory(items: requestedItems, job: job) {
+            var isDirectory: ObjCBool = false
+            if !FileManager.default.fileExists(atPath: subtitleProjectDirectoryURL.path, isDirectory: &isDirectory) {
+                pendingProjectFolderStart = PendingProjectFolderStart(jobID: job.id, dismissalID: panelDismissalID,
+                    settings: snapshot, retryFailed: retryFailed, selectedItemIDs: selectedItemIDs)
+                isProjectFolderCreationPresented = true
+                return
+            }
+            guard isDirectory.boolValue else {
+                message = BatchCaptionQueueStrings.projectFolderUnavailable
+                return
+            }
         }
         if let folder = folderNeedingAccess {
             requestedFolderURL = folder
@@ -651,6 +676,24 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         }
     }
 
+    func confirmProjectFolderCreation() {
+        let pending = pendingProjectFolderStart
+        cancelProjectFolderCreation()
+        guard let pending, job.id == pending.jobID, panelDismissalID == pending.dismissalID,
+              !isStopping, !isImporting, task == nil, canBeginProcessing() else { return }
+        do {
+            try FileManager.default.createDirectory(at: subtitleProjectDirectoryURL, withIntermediateDirectories: true)
+            start(settings: pending.settings, retryFailed: pending.retryFailed, selectedItemIDs: pending.selectedItemIDs)
+        } catch {
+            message = error.localizedDescription
+        }
+    }
+
+    func cancelProjectFolderCreation() {
+        pendingProjectFolderStart = nil
+        isProjectFolderCreationPresented = false
+    }
+
     func pause(systemInitiated: Bool = false) {
         guard task != nil, !isStopping else { return }
         isStopping = true
@@ -674,6 +717,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         isSourceMenuPresented = false
         isPhotosPickerPresented = false
         pickerPurpose = nil
+        cancelProjectFolderCreation()
         cancelDuplicateAddition()
         cancelExtensionSelection()
         cancelForegroundPreview()

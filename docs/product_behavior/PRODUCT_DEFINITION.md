@@ -128,10 +128,14 @@ add duplicates or cancel the whole batch before publishing any imported cards.
 Approved duplicates get independent item IDs, checkpoints and output names;
 existing completed outputs remain intact. Each item is processed from
 an immutable native FCPXML project snapshot and may advance only after the
-current item returns an actual terminal result. Files sources save numbered
-SRT and transparent MOV outputs beside the original source under its retained
-folder access. Photos sources save the SRT in the selected Files folder and
-the transparent MOV in the Photos library. A no-speech result is successful
+current item returns an actual terminal result. Transparent MOV files default
+to the original Files folder under its retained access, or the Photos library
+for Photos sources. SRT files default to the app's managed `Documents/project`
+directory. A missing project directory requires confirmation before creation
+or execution. A user-selected Photos SRT folder remains an explicit override.
+One shared ordinal reserves names against both output destinations; an SRT
+delivery receipt identifies its actual destination for interrupted/retried work.
+A no-speech result is successful
 and writes an empty SRT. Persisted queue state, a single-runner lock and
 validated output proofs support pause, resume and recovery without replacing
 confirmed outputs. If Photos delivery status is ambiguous, users must check

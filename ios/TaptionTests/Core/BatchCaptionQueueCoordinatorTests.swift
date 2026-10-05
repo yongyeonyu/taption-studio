@@ -5,6 +5,90 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct BatchCaptionQueueCoordinatorTests {
+    @Test func missingProjectFolderRequiresConfirmationBeforeRunning() async throws {
+        let fixture = try await Fixture.make(itemCount: 1)
+        var saved = fixture.coordinator.job
+        saved.photosOutputFolder = nil
+        try await fixture.store.save(saved)
+        let missing = fixture.root.appendingPathComponent("missing-project", isDirectory: true)
+        let c = try await Fixture.restore(store: fixture.store, projectDirectory: missing, createProjectDirectory: false)
+        var calls = 0
+        c.runner = { _, item, _ in calls += 1; return item }
+        c.start()
+        #expect(c.isProjectFolderCreationPresented && !c.isRunning && calls == 0)
+        #expect(!FileManager.default.fileExists(atPath: missing.path))
+        c.cancelProjectFolderCreation()
+        #expect(!c.isProjectFolderCreationPresented && calls == 0)
+        #expect(c.job.items == saved.items && !FileManager.default.fileExists(atPath: missing.path))
+        await fixture.cleanup()
+    }
+
+    @Test func confirmedProjectFolderStartsOnlySelectedItem() async throws {
+        let fixture = try await Fixture.make(itemCount: 2)
+        var saved = fixture.coordinator.job
+        saved.photosOutputFolder = nil
+        try await fixture.store.save(saved)
+        let missing = fixture.root.appendingPathComponent("approved-project", isDirectory: true)
+        let c = try await Fixture.restore(store: fixture.store, projectDirectory: missing, createProjectDirectory: false)
+        let selected = saved.items[1].id
+        var calls: [UUID] = []
+        c.runner = { _, item, _ in
+            calls.append(item.id)
+            var done = item
+            done.phase = .completed
+            return done
+        }
+        c.start(selectedItemIDs: [selected])
+        #expect(c.isProjectFolderCreationPresented && calls.isEmpty)
+        c.confirmProjectFolderCreation()
+        try await Self.waitUntil { c.canEditQueue && c.successfulCount == 1 }
+        #expect(calls == [selected] && !c.isProjectFolderCreationPresented)
+        #expect(FileManager.default.fileExists(atPath: missing.path))
+        #expect(c.job.items[0] == saved.items[0])
+        await fixture.cleanup()
+    }
+
+    @Test func stopRejectsLateProjectFolderConfirmation() async throws {
+        let fixture = try await Fixture.make(itemCount: 1)
+        var saved = fixture.coordinator.job
+        saved.photosOutputFolder = nil
+        try await fixture.store.save(saved)
+        let missing = fixture.root.appendingPathComponent("cancelled-project", isDirectory: true)
+        let c = try await Fixture.restore(store: fixture.store, projectDirectory: missing, createProjectDirectory: false)
+        var calls = 0
+        c.runner = { _, item, _ in calls += 1; return item }
+        c.start()
+        #expect(c.isProjectFolderCreationPresented)
+        c.stop()
+        c.confirmProjectFolderCreation()
+        #expect(!c.isProjectFolderCreationPresented && !c.isPanelVisible && calls == 0)
+        #expect(!FileManager.default.fileExists(atPath: missing.path))
+        #expect(c.job.items == saved.items)
+        _ = try await Self.waitForSavedItems(c)
+        await fixture.cleanup()
+    }
+
+    @Test func existingProjectFolderStartsWithoutPrompt() async throws {
+        let fixture = try await Fixture.make(itemCount: 1)
+        var saved = fixture.coordinator.job
+        saved.photosOutputFolder = nil
+        try await fixture.store.save(saved)
+        let project = fixture.root.appendingPathComponent("existing-project", isDirectory: true)
+        let c = try await Fixture.restore(store: fixture.store, projectDirectory: project)
+        var calls = 0
+        c.runner = { _, item, _ in
+            calls += 1
+            var done = item
+            done.phase = .completed
+            return done
+        }
+        c.start()
+        #expect(!c.isProjectFolderCreationPresented)
+        try await Self.waitUntil { c.canEditQueue && c.successfulCount == 1 }
+        #expect(calls == 1 && FileManager.default.fileExists(atPath: project.path))
+        await fixture.cleanup()
+    }
+
     @Test func stopDismissesPanelSynchronouslyForIdleStatesAndRetainsResults() async throws {
         let fixture = try await Fixture.make(itemCount: 2, firstItemCompleted: true)
         for phase in [BatchCaptionQueuePhase.draft, .paused, .stopped, .completed] {
@@ -1291,8 +1375,13 @@ struct BatchCaptionQueueCoordinatorTests {
             return Fixture(root: root, folderURL: folder, store: store, coordinator: coordinator)
         }
 
-        static func restore(store: BatchCaptionQueueStore) async throws -> BatchCaptionQueueCoordinator {
-            let coordinator = BatchCaptionQueueCoordinator(store: store, usesContinuationLease: false)
+        static func restore(store: BatchCaptionQueueStore, projectDirectory: URL? = nil,
+                            createProjectDirectory: Bool = true) async throws -> BatchCaptionQueueCoordinator {
+            let storeRoot = await store.rootURL
+            let project = projectDirectory ?? storeRoot.deletingLastPathComponent().appendingPathComponent("project", isDirectory: true)
+            if createProjectDirectory { try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true) }
+            let coordinator = BatchCaptionQueueCoordinator(store: store, usesContinuationLease: false,
+                subtitleProjectDirectoryURL: project)
             await coordinator.restoreIfNeeded()
             guard coordinator.hasItems else { throw QueueRunnerError.restoreFailed }
             return coordinator

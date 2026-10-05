@@ -1317,6 +1317,18 @@
 "Recent Projects" = "Recent Projects";
 
 /* Screen: import_export */
+"batchCaptionQueueCreateProjectFolderTitle" = "Create Project Folder?";
+"batchCaptionQueue.createProjectFolderTitle" = "Create Project Folder?";
+"Create Project Folder?" = "Create Project Folder?";
+"batchCaptionQueueCreateProjectFolderMessage" = "The app's project folder is missing. Create it to save subtitle files before starting the queue?";
+"batchCaptionQueue.createProjectFolderMessage" = "The app's project folder is missing. Create it to save subtitle files before starting the queue?";
+"The app's project folder is missing. Create it to save subtitle files before starting the queue?" = "The app's project folder is missing. Create it to save subtitle files before starting the queue?";
+"batchCaptionQueueCreateProjectFolder" = "Create Folder";
+"batchCaptionQueue.createProjectFolder" = "Create Folder";
+"Create Folder" = "Create Folder";
+"batchCaptionQueueProjectFolderUnavailable" = "The project folder cannot be used. Check folder access and available storage.";
+"batchCaptionQueue.projectFolderUnavailable" = "The project folder cannot be used. Check folder access and available storage.";
+"The project folder cannot be used. Check folder access and available storage." = "The project folder cannot be used. Check folder access and available storage.";
 "collectionFolder" = "Collection Folder";
 "Collection Folder" = "Collection Folder";
 "openCollection" = "Open Collection";

@@ -153,6 +153,9 @@ nonisolated struct BatchCaptionQueueItem: Codable, Equatable, Identifiable, Send
     var srtProof: BatchCaptionQueueFileProof?
     var movieProof: BatchCaptionQueueFileProof?
     var srtDelivered = false
+    // Optional receipt keeps old queue records readable and distinguishes a
+    // retained SRT from delivery to the current default destination.
+    var srtDeliveryURL: URL?
     var movieDelivered = false
     var photosAssetIdentifier: String?
     var photosDeliveryAttempted = false

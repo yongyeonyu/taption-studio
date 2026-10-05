@@ -1565,6 +1565,14 @@ requires the same owner. Each extraction remains its own reviewed change.
   `TaptionFileSupportKit/TaptionPairedOutputNamePlanner.swift`. The package owns
   sanitization, Unicode/case collision comparison and a shared ordinal for both
   names; the app retains SRT/MOV labels, Codable values and all output I/O.
+  `BatchCaptionQueueOutputDestinations.swift` owns the separate SRT/MOV routes
+  and collision sets. SRT defaults to the managed Documents/project directory;
+  file movies stay beside their source and Photos movies use PhotoKit. An
+  explicit Photos SRT directory remains an override. The optional item SRT
+  delivery URL keeps legacy queues readable and distinguishes prior delivery
+  from writing to the current destination. The coordinator owns missing-project
+  folder confirmation and its job/dismissal-scoped pending execution intent;
+  Cancel revokes it before returning. ContentView only presents localized copy.
 - `UI/Release/Features/BatchCaptionQueue/BatchCaptionQueueCoordinator.swift`
   owns queue controls, one-runner locking, settings freeze, pause/resume and
   recovery orchestration. It owns panel presentation separately from retained
