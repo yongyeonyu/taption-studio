@@ -687,3 +687,61 @@
 - 앱 재실행으로 미완료 선택을 중단하고 Files enabled/hittable, 실제 quit/exit0·자체lock 해제 후 수정했다. 같은 physical-r4.xcresult에서 정확한 RemoteControlUITests/testRemoteControlSession()은1실행/1통과/0실패/0스킵이다. 제품 입력/생성 통과로 해석하지 않는다. 생성0/57이며 외부 저장/원본 바이트·음질·alpha는 미입증이다.
 - pre-cut generic-r1 컴파일 exit0/실행 테스트0. 마지막 테스트의 dismissal 영수증 assertion은 컴파일 뒤 조정됐으므로 새 후보 집중 검사에서 최종 소스를 검증한다. 새 후보289 설치와 실제57개 선택·Start는 아직 미실행이다.
 - 근거: `ios/Reports/QUE005S332/physical-r4/verdict.json`, native/picker DCIM·DJI, candidate-288, import/post-admission/stopped-hidden-admission 화면·명령·로그와 `ios/Reports/QUE005F335/scope.json`, generic-r1.log/exit/xcresult. 종료된21018 핸들을 재사용하지 않는다.
+
+### QUE005F335 / QUE005S332 · 후보289과 실제57개 시작·준비 실패
+
+- clean main 앱 소스 `d3594d337401a4b2b2fe27c9bed3275904534668`, 후보00.02.85(289). focused-unit-r1.xcresult의 요청한 정확한7개가7실행/7통과/0실패/0스킵이다. 서명·일반 빌드/플러그인 부재·설치/등록·실제 Help 전체SHA를 별도 확인했다. 근거 `ios/Reports/QUE005F335/focused-selector-readback.json`, normal-install, physical-r5/commands/candidate-289.txt.
+- 실제 첫 MP4/LRF 선택 창에서 MP4 모두 선택→추가로 정확히57개(draft/ready57)를 가져왔으며 자동 시작은 없었다. 메인 Auto Caption의 Large Multilingual/STT1/VAD 등 현재 설정을 확인했다. 앱 Documents/project가 이미 있으므로 생성 확인 없이 기존 폴더를 그룹 저장 위치로 지정했다. 비동기 폴더 반영 뒤 Start 버튼 활성화를 실제 확인했다.
+- 실제 Start→enabled/hittable Pause, 모든57개 설정 식별값 a4e8c436df87248dd49e2206d21d6e340020e4c175be6eb788e33666ba2b2ab3을 기록했다. 0001 MP4 정보 미확인·0002 파일 없음 오류는 인식 전 발생했다. 화면 Pause와 enabled Resume를 확인한 최종 상태는 paused/failed2/paused1/ready54다. SRT/MOV 생성0/57이며 파일 손상·삭제·코덱 비호환은 아직 확정하지 않았다.
+- 기존78개와 완료/무음20개 기록을 대조해 보존했다. physical-r5.xcresult의 정확한 RemoteControlUITests/testRemoteControlSession()은1실행/1통과/0실패/0스킵이다. quit/exit0·자체lock 해제 뒤 읽기 진단 QUE005V336을 진행한다. 명령 러너 통과를 제품 생성 성공으로 합산하지 않는다.
+- 근거 `ios/Reports/QUE005S332/physical-r5/`: verdict, admission-readback, queue-ready/running/paused, frozen-settings, start-events, 실제 Start/Pause/Resume 화면·응답, xcresult-summary/tests. 원본/외부 출력 바이트·청취·alpha·자원 등은 OPEN이다.
+
+### QUE005V336 / QUE005S332 · SD 파일 제공자 변동·진단 종료
+
+- 마지막 실제 readback: current `8B93826D-8D00-42BF-9E3D-5035FD9F393C`는 paused/57개(실패4/일시정지1/대기52), 생성0/57이다. 0001/0003은 MP4 정보 미확인, 0002/0004는 파일 없음으로 인식 전 실패했다. 기존78개 items는 실행 전과 동일하며 성공/무음20개를 보존했다.
+- 정확한 `TaptionTests/BatchCaptionQueueSourceResolverTests/capturePausedSDSourceReadVariantsForRequestedRun()`은 probe-r1·r2·r3a의 각각 별도 xcresult에서1실행/1통과/0실패/0스킵이다. probe-r3은 임시 테스트 코드 생성의 교체 구간 오류로 문법 오류/컴파일 실패/실행0이며 r3a에서 수정했다. 앱 소스나 의존성 실패로 분류하지 않는다.
+- r1은 raw/bookmark/NSFileCoordinator 내부·LRF 읽기 모두 ENOENT였다. r2는 폴더171개, 두 MP4의64바이트 헤더와1777553129/17156044208bytes를 읽었고 원래 경로 AV metadata106.3896167/1029.2115167초·59.94005966fps·3840×3840이 정상이다. 일부 후속 private 경로 AV 읽기는 트랙0이었다. r3a는 두 경로·프록시 모두 다시 ENOENT, root 열거 EINVAL22, bookmark providerNotFound(-2001)/domainNotFound(-2013), 직접 AV NSError-11800/underlying OSStatus-17913이었다. SDK 헤더에서 -2013의 provider domain 등록 부재 의미를 확인했다. 특정 URL 별칭 문제나 미지원 코덱으로 단정하지 않는다.
+- native Files에서 SD가 잠시 사라졌다 다시 나타났다. 새 DCIM/DJI_001의171개 목록·MP4 표시와 프레임 미리보기를 보존했다. physical-r6의 실제 enabled Resume 탭→enabled Pause 전환 뒤 같은 읽기 실패가 재발해 실제 Pause→enabled Resume로 중단했다. 정확한 `TaptionUITests/RemoteControlUITests/testRemoteControlSession()`은 별도 physical-r6.xcresult에서1실행/1통과이며 제품 생성 PASS가 아니다. quit/exit0·자체 lock 해제를 확인했다.
+- 재개 설정의 차이는 project.editor_interface_settings.clipAnalysisEnabled true→false 한 곳이다. r5는 a4e8c436df87248dd49e2206d21d6e340020e4c175be6eb788e33666ba2b2ab3으로57개를 고정했고 r6는 최신 메인 snapshot2dc6d4853dad223b5bdae0f6bbc19fe9f4f8f19eaab7edb610cace875a9a677a을 실행 대상55개에 적용했다. 기존 실패2개는 이전 식별값을 보존한다. 다음 실행 전 메인 컷 분석의 실제 선택값과 설정 출처를 확인한다.
+- 임시 테스트 변경은 원래 소스로 복원했다. 보관한 동일 서명 일반289(d3594d337401a4b2b2fe27c9bed3275904534668, 테스트 플러그인 없음)을 다시 설치/launch하고 등록00.02.85/289를 readback했다. physical-r6에서는 동일 번들의 실제 Help 전체SHA를 읽었다. 마지막 SDK 뒤 복구는 동일 서명 번들과 등록값으로 구분한다. 앱 기능 추가 수정은 없다.
+- 확인된 장애는 SD/provider의 반복적인 사용 불가이며 하드웨어/전원/파일시스템/OS 원인은 미구분이다. 대표님께 SD/리더기 재연결 뒤 안정적인 MP4 열림 확인을 요청했다. 외부 SRT/MOV 바이트·해시·길이/FPS/alpha·원본 전체 해시·음질/자원은 OPEN이다.
+- 근거 `ios/Reports/QUE005V336/verdict.json`, source-read-variants/r2/r3a, probe별 summary/tests, queue-final/prior-final, settings-resume-diff, retained-normal-app, normal-restore-r3a-install/launch, apps-after-normal-restore, lock-state-after-r3a; physical-r6의 verdict·native SD/미리보기·Resume/Pause/quit·xcresult. QUE005F335의 빈 큐 선택 UI 수정은 집중7/7과 실제 MP457개 선택/자동 시작 없음·Start로 완료해 temp에서 제거했다. 전체 생성 게이트는 QUE005S332에 남긴다.
+
+
+### QUE005S332 · 재연결 후 3개 생성·SD 확인·대표님 중지 요청
+
+- 대표님이 SD 재연결·MP4 정상 열림을 확인해 주셨고, 이후 전체 57개 대신 약 3개가 SD에 추가되면 중지하도록 범위를 바꾸셨다. 남은 전체 처리는 대표님이 설정 후 직접 실행하신다.
+- 일반 00.02.85(289)의 실제 Help 전체 SHA d3594d337401a4b2b2fe27c9bed3275904534668를 다시 읽었다. 실제 Resume 탭·enabled/hittable Pause 전환과 VAD 완료·자동자막·생성·저장을 확인했다. 최신 메인 설정은 VAD+자동자막, 컷 분석 끔이고 fingerprint 2dc6d4853dad223b5bdae0f6bbc19fe9f4f8f19eaab7edb610cace875a9a677a이다.
+
+| 원본 | 자막 수 | MOV 길이(초) | MOV 바이트 | 실제 alpha | SRT 바이트 |
+|---|---:|---:|---:|---|---:|
+| DJI_20261003122305_0005_D.MP4 | 19 | 78.611667 | 347792 | 투명·비투명 확인 | 1399 |
+| DJI_20261003122536_0006_D.MP4 | 24 | 90.090000 | 395816 | 투명·비투명 확인 | 1688 |
+| DJI_20261003122840_0007_D.MP4 | 16 | 56.956667 | 292886 | 투명·비투명 확인 | 1138 |
+
+- native Files에서 SD DCIM/DJI_001의 세 `_자막.mov` 파일명·크기를 별도로 확인했다. 보관 MOV/SRT의 SHA256·바이트 수는 큐 영수증과 같다. 실제 App Documents/project의 SRT 세 개를 따로 복사해 보관 SRT와 SHA256을 대조했다. **SRT는 이 실행으로 SD에 저장되지 않았다.** 기존 요청의 app project 기본값이며 자동 SD 저장 성공으로 보고하지 않는다.
+- Apple AVAssetReader BGRA의 실제 alpha를 세 보관 MOV 모든 샘플에서 확인했다. HEVC alpha의 희소 자막 상태 샘플은 24/30/22개이며 source 59.94fps의 고정 전체 프레임 수와 같다고 주장하지 않는다. MOV 길이 차이는 최대 0.234ms이고 SRT 수·시간 범위는 원본 길이 안이다. SD MOV 외부 전체 바이트/해시·원본 전체 해시·청취/인식 정확도는 미검증이다.
+- 세 완료 항목 후 실제 Pause→enabled Resume, 취소→플로팅 숨김·stopped/자동 재개 false를 확인했다. 최근 그룹을 명시적으로 다시 열어 설정 변경 가능과 Pause 부재를 확인했다. 최종 57개 상태는 completed3/failed4/paused1/ready49이며, 재연결 후 새 실패 없이 이전 실패 0001~0004와 전체 ID를 보존했다. 이전 78개 항목 내용은 진단 전후 완전히 같고 완료/무음 20개도 보존했다. 남은 항목을 자동 재개하지 않는다.
+- physical-r7.xcresult의 정확한 TaptionUITests/RemoteControlUITests/testRemoteControlSession()은 1실행/1통과/0실패/0스킵이다. 재사용 253 UI 명령 러너와 실제 289 앱을 구분하며, 이 1건은 명령 실행 검증이다. quit/exit0과 소유자 lock 해제를 확인했다. Mac alpha 측정은 별도 산출물 검사이며 XCUITest 개수에 더하지 않는다.
+- QUE005V336 읽기 진단은 원인 분류·증거 보존·원래 테스트/일반 앱 복구가 끝나 temp에서 제거했다. 재연결 후 3개 성공은 SD 제공자 반복 부재의 영구 수정이나 하드웨어 원인 확정을 의미하지 않는다. 기존 실기기·Photos·청취·자원 OPEN과 전체 57개 생성은 별도다.
+- 근거: ios/Reports/QUE005S332/physical-r7/verdict.json, limit-three-verdict, queue-final-stopped/prior-final, outputs, decoded-alpha/alpha-exit, commands의 실제 Resume/Pause·SD 세 MOV·정지/설정·Help SHA, xcresult-summary/tests·quit 응답·exit-code. 일반 앱 소스 변경·새 후보·push/TestFlight는 수행하지 않았다.
+
+### QUE005B337 · 짧은 SD 영상 2개 실제 백그라운드 검증 — 전체 완료 실패
+
+- 일반 개발 앱 `00.02.85 (289)`, Help 전체 SHA `d3594d337401a4b2b2fe27c9bed3275904534668`, iPad Pro 12.9(6세대)/iPadOS27.0.1에서 확인했다. 원본 SD MP4 참조로 새 네이티브2개 그룹을 구성하고 실제 모음 열기·Resume→enabled/hittable Pause로 실행했다. 분석·프로젝트·출력 체크포인트는 미리 넣지 않았다. 이 방법을 Files의 영상2개 가져오기 선택창 검증으로 확대하지 않는다.
+
+| 입력 | 길이 | 실제 백그라운드 결과 | foreground 복귀 후 결과 |
+|---|---:|---|---|
+| DJI_20261003131551_0025_D.MP4 | 23.890533초 | 준비 중 일시정지, VAD·인식 전 중단 | 완료, 자막4개·SRT·MOV |
+| DJI_20261003135022_0034_D.MP4 | 20.320300초 | VAD 완료 후 인식 단계 진입 전 일시정지 | 명시적 Resume 후 완료, 자막7개·SRT·MOV |
+
+- 실제 앱 로그에서 첫 background 진입은 UTC14:57:21.596, continued task failed 완료는14:57:22.365였다. foreground14:59:20.154 복귀 후 첫 항목은15:00:07.680에 완료했다. 두 번째 background15:00:13.428 뒤 VAD 완료15:00:15.593을 확인했고,15:00:17.128에 일시정지 경로의 task failed 완료가 기록됐다. 시작 문구나 오래된 running JSON 대신 실제 scene phase·Files 화면·일시정지 queue JSON·단계 이벤트를 대조했다. **전체 백그라운드 생성 완료는0/2, foreground 완료는2/2**다.
+- continued-processing handler 등록·submit·시작은 실제 발생했고 background 만료는 false였다. 현재 `BatchCaptionQueueCoordinator.applicationDidEnterBackground()`와 adapter의 `requireForegroundOrBackgroundGPU()`가 준비·인식·렌더를 제한하는 흐름과 일치한다. signed normal289 GPU entitlement는 true다. `allowsBackgroundGPU=false`는 관측·현 코드로부터의 추론이며 raw `BGTaskScheduler.supportedResources`는 미측정이다. 기기 영구 미지원·OS 오류·권한 누락은 확정하지 않는다.
+- 두 번째 복귀에서 UTC15:02:40.489의 새 app_launched와 세션19200C2A…를 확인했다. 이전 F3D512F4…와 다르며, paused 복구 뒤 실제 Resume→활성 Pause가 필요했다. 이후15:05:09.779에 두 번째가 완료했다. 종료 원인은 OPEN이다. filtered/no-recurse systemCrashLogs 목록0개를 크래시·jetsam 부재 증거로 쓰지 않는다. 최종 로그는 UI 명령 종료 뒤 직렬로 다시 복사한 events-final-serialized.jsonl이다.
+- 시작·복귀에서 최신 메인 설정을 재수집해 첫 항목은 컷 분석on/식별값a4e8c436…, 두 번째 최종 실행은 off/2dc6d485…다. VAD·Auto Caption은 모두 실행됐다. 동일 설정의 A/B 측정은 아니며, foreground 대조군의 완주 확인으로만 판정한다.
+- 보관 MOV/SRT의 바이트 수·SHA256이 큐 영수증과 같고, 실제 App Documents/project의 SRT235/500bytes도 보관본과 같다. SRT4/7개 타이밍은 원본 길이 안이다. Apple 디코더가 두 MOV 모든7/11개 희소 자막 상태 샘플에서 실제 투명·비영 alpha를 확인했다. 길이23.89/20.32초, 원본과 차이는 최대0.534ms다. 원본59.94fps의 전체 고정 프레임 수와 같다고 주장하지 않는다. SD MOV는 앱 저장 영수증이 있으나 이번 native Files의 날짜 정렬·폴더 검색으로 신규 두 파일의 외부 readback을 확정하지 못했다. 검색 결과 없음은 파일 부재 증거가 아니며 외부 전체 바이트·해시는 OPEN이다.
+- 테스트 큐 completed2·결과를 보존하고 취소 버튼으로 플로팅을 닫았다. 기존57개 그룹을 실제 최근 목록에서 다시 열어 enabled Resume/자동자막 설정·Pause 부재를 확인했다. current.txt는 원래 job8B93826D…이며 stopped/자동 재개 false·completed3/failed4/paused1/ready49다. 이전78개 stopped/완료17·무음3·대기58도 포함해 전체 항목 기록이 physical-r7 기준과 같다. 기존 남은 전체 큐를 재개·재시도하지 않았다.
+- physical-r1.xcresult의 정확한 `TaptionUITests/RemoteControlUITests/testRemoteControlSession()`은1실행/1통과/0실패/0스킵이다. 재사용253 UI 명령 러너 성공과 실제289의 백그라운드 제품 실패를 구분한다. quit/exit0·자체 build lock 해제를 확인했다. xcresulttool summary/tests 최초 동시 추출의 DB 이동 경합은 직렬 추출로 해소됐으며 제품 테스트 재실행은 없었다.
+- 남은 게이트: background GPU capability/request/handler·lease/guard의 직접 측정과 전체 인식·렌더·저장 완료, 복귀 새 프로세스 원인, 외부 SD MOV/원본 전체 해시·청취·화면 잠금·만료·메모리/발열·장시간 입력이다. 다른 OPEN을 이2개로 닫지 않는다. 앱 소스·버전·설치·push/TestFlight 변경은 없다.
+- 근거: `ios/Reports/QUE005B337/physical-r1/verdict.json`, events-final-selected/serialized·background-event-timeline, queue-background-first/analysis/final-completed, output-hash-readback/output-measurements/decoded-alpha, resource-classification/normal289-entitlements/crash-index, safe-final-preservation, commands의 실제 시작·Files 전환·복귀·완료·기존 큐 복원·Help SHA, xcresult-selector-readback/summary/tests·exit-code/lock-state-after-quit.
+- 문서/버전 검사: validate_documentation.py 통과, git diff --check 통과다. validate_version.sh는 기존 활성 릴리스 노트의 필수 Evidence status 제목 누락을 지적했고 기존 Verified evidence 제목만 맞춘 뒤00.02.85/289·의존성/엔진/checkpoint 계약을 통과했다. 최초/수정 후 로그를 보존했다. 변경 경로는 temp.md·test.md·활성 릴리스 노트3개뿐이다.

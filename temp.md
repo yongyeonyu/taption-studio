@@ -1,11 +1,23 @@
 # 남은 작업
 
-## QUE005F335 · 빈 큐의 확장자 선택 창이 표시되지 않음
+## REL006D338 · main 반영·iPad 설치·Internal TestFlight 전달
 
-- 원인: SD 재연결 후 실제 DJI_001 폴더와 MP4/LRF57쌍을 확인했다. 288의 admission 메타데이터171회가 모두 resolved/영상 트랙 있음으로 끝났으나 큐는0개였다. 확장자 선택은 BatchCaptionQueuePanelView의 sheet가 소유하지만 Coordinator.isPanelVisible은 hasItems만 요구해 첫 혼합 확장자 입력의 선택 UI 호스트를 제거한다. 임의로 MP4/LRF를 선택하거나 큐 JSON을 조작하지 않는다.
-- 해결 범위: Coordinator의 패널 표시 조건에 대기 중인 확장자 선택을 포함한다. 취소/stop의 isPanelDismissed 우선순위와 기존 카드·설정·단계·원본·저장 규칙을 유지한다. 해당 Coordinator 회귀와 후보 버전/릴리스·temp/test만 수정한다.
-- 기준: 빈 큐의 선택 창 표시·선택 완료 전 항목0개·MP4만 선택 후57개 추가·자동 시작 없음, 선택 취소/stop 후 패널 부재·늦은 선택 차단·재추가를 집중 검사한다. 새 일반 후보에서 실제 선택 창과 MP457개/정확한 메타데이터·Start/Pause·SRT/MOV 목적지와 결과를 확인한다.
-- 안전/근거: physical-r4는 실제 앱 재실행으로 미완료 선택을 중단하고 quit/exit0·자체 lock 해제 후 소스를 수정한다. `ios/Reports/QUE005S332/physical-r4/`의 native/picker DCIM·DJI 화면, admission-measurements.json(started171/finished171/MP457/LRF57/unresolved0/max136ms), post-admission·stopped-hidden-admission 화면과 xcresult; 수정 범위는 `ios/Reports/QUE005F335/scope.json`이다. 생성은0/57이다.
+- 요청/원인: 대표님이 미푸시10개 커밋과 새 검증 기록을 main에 반영하고 워크트리 클린·iPad 설치·TestFlight 빌드업·새 채팅 프롬프트를 요청하셨다.
+- 실행: 앱 소스 d3594d337401a4b2b2fe27c9bed3275904534668/00.02.85(289)는 동결 상태이며 ASC289는 미업로드다. 문서3개를 경로 지정해 커밋·origin main push하고, 동일 서명 일반289을 iPad에 재설치·버전/SHA readback한다. 아카이브는 기록된 기존 후보 SHA의 clean checkout으로 수행한 뒤 main으로 복귀한다. 원본·기존57/78개·결과·.kiro·다른 lock을 보존한다.
+- 검증/전달: 기존7개 집중 테스트·정상 빌드·실기기 증거를 재사용한다. 문서/버전 검증, GitHub 실제 main 보호·CI, archive/export/IPA 서명·후보 SHA, upload·VALID·Internal 그룹/테스터·화면 readback과 별도 iPad 전달 상태를 확인한다. QUE005B337 전체 background 실패0/2와 기타 OPEN은 릴리스/베타 안내에 명시한다. 확인한 항목만 완료 처리한다.
+- 경로 범위: temp.md, test.md, docs/release_notes/RELEASE_v00.02.85.md, ios/Reports/REL006D338/, 해당 handoff 증거. 새 앱 구현·후보 bump는 현재 필요하지 않다. 완료 뒤 최신 evidence를 가리키는 이어가기 프롬프트를 이 문서와 최종 답변에 작성한다.
+
+## QUE005B337 · 짧은 SD 영상 두 개의 실제 백그라운드 큐 검증
+
+- 원인/요청: foreground 생성 성공만으로 앱 전환 중 큐의 VAD·인식·렌더·저장 진행을 입증하지 못한다. 대표님이 짧은 영상 두 개로 실제 백그라운드 실행을 요청하셨다.
+- 범위: 일반 289/d359 앱과 실제 SD 원본 약 20초·24초 두 개를 별도 네이티브 검증 그룹으로 연다. 기존 57개/78개 그룹·원본·결과를 보존한다. 메인 설정으로 실제 Start 후 Files 앱을 foreground로 유지하고 queue JSON·진행 로그·출력을 직렬 대조한다.
+- 기준: Start→활성 Pause, 앱 background 진입 시각, 그 이후 두 항목의 VAD/인식/렌더/저장 완료와 결과를 확인한다. 단순 시작 문구·runner PASS를 실제 백그라운드 PASS로 쓰지 않는다. GPU/lease 미허용·만료·기기/파일 제공자 실패는 별도 분류하며, 화면 잠금·강제 종료는 이번 두 개 앱 전환 검증과 구분한다.
+- 수정 허용 경로: temp.md, test.md, docs/release_notes/RELEASE_v00.02.85.md, ios/Reports/QUE005B337/의 검증 데이터·스크립트·증거. 앱 구현 수정이 필요하면 실패 근거와 경로를 먼저 정한다.
+- 검증 종료/실패: 일반 `00.02.85 (289)`/전체 SHA `d3594d337401a4b2b2fe27c9bed3275904534668`에서 실제 SD 0025(23.891초)·0034(20.320초)를 실행했다. 0025는 Files 전환 후 준비 단계에서 일시정지했다. 0034는 실제 background 진입 뒤 VAD를 완료했지만 자동자막 인식으로 넘어가기 전에 일시정지했다. **전체 백그라운드 완료 0/2**이며 continued-processing 등록·submit·handler 시작은 확인했고 만료는 false였다.
+- 복귀 대조/보존: foreground에서는 2/2 완료, 자막4/7개·SRT/MOV 생성과 보관본/실제 App Documents/project SRT 해시를 확인했다. 두 MOV 실제 decoded alpha·길이도 확인했다. 두 번째 복귀는 새 앱 세션으로 시작해 명시적 Resume가 필요했다. 최신 메인 설정 재수집으로 첫 항목 컷 분석 on/a4e8…, 두 번째 off/2dc6…이며 동일 설정 A/B로 해석하지 않는다. 테스트 큐는 completed2를 보존하고 닫았으며, 기존57개는 stopped/자동 재개 false·completed3/failed4/paused1/ready49로 다시 열었다. 이전78개까지 모든 항목 기록이 기준과 같다. 정확한 RemoteControl selector1실행/1통과/0실패/0스킵, quit/exit0·자체 lock 해제를 확인했다.
+- 남은 원인/재검증: 앱의 foreground/background GPU guard에서 멈추는 흐름과 일치하지만 `BGTaskScheduler.supportedResources` 원시값은 미측정이다. 서명 GPU entitlement는 true이므로 권한 누락·영구 하드웨어 미지원·OS 오류를 확정하지 않는다. 실제 supportedResources/request GPU/handler·lease/guard 값을 같은 시점에 측정하고 해당 소유자에서 수정 방향을 정한 뒤 전체 background 완료를 재검증한다. 복귀 시 새 프로세스 원인, 신규 SD MOV 외부 전체 바이트·원본 전체 해시·청취·잠금/만료/자원은 OPEN이다. native Files 검색의 결과 없음은 출력 부재 증거가 아니다.
+- 근거: `ios/Reports/QUE005B337/physical-r1/verdict.json`, events-final-selected/serialized, queue-background-first/analysis, output-hash-readback/output-measurements/decoded-alpha, safe-final-preservation, 실제 Resume/Pause·Files·복귀·기존 큐 복원 화면과 xcresult-selector-readback. 앱 소스·후보는 변경하지 않았다.
+
 
 ## QUE005F334 · SD 큐 추가의 메타데이터 무기한 대기
 
@@ -14,18 +26,18 @@
 - 안전/검증 기준: 가져오기를 중단하고 실제 runner quit/exit0·자체 lock 해제 뒤 수정한다. 정상 메타데이터 보존, 시간 초과와 취소에서 작업 종료, 이후 입력 계속 추가·기존 중복/확장자/취소/완료 보존을 검사한다. 새 후보 실제57개 MP4 추가·Start/Pause·외부 저장을 확인하기 전 이 구현만으로 전체 생성 완료로 표시하지 않는다.
 - 근거: `ios/Reports/QUE005S332/physical-r2/`의 실제 폴더 탐색 화면, queue-before/after-dji-import, panel-after-dji-import, stop-import-and-runner 명령. 이전78개/완료20개와 원본/결과를 보존한다.
 - 완료된 단계: 로컬 main 앱 소스 `bd56f61e6d3790472cde631f2f0f50302ca615dc`, 후보 `00.02.84 (288)`의 집중 selector10개가 같은 focused-unit-r1.xcresult에서10실행/10통과/0실패/0스킵이다. 일반 개발 빌드·서명·설치·등록값과 실제 Help 전체SHA를 확인했다. `ios/Reports/QUE005F334/focused-selector-readback.json`, `normal-install/`, `QUE005S332/physical-r3/commands/version-288.txt`.
-- 남은 단계: 288에서 SD 폴더를 다시 선택하기 전 native Files에서도 DCIM 아래 WPSettings/IndexerVolumeGuid가 보여 입력 확인이 중단됐다. 실제 SD AVAsset 읽기의 시간 초과/취소 응답과57개 추가·Start는 아직 미입증이며, 협조적으로 취소하는 집중 테스트의 통과로 이를 닫지 않는다.
+- 실제 진행/남은 단계: 재연결 뒤 physical-r4의 admission 171/171이 끝났고 max 136ms였으며, 289에서 실제 MP4 57개 추가·Start/Pause를 확인했다. 재연결 확인 뒤 physical-r7의 0005~0007은 정상 생성·저장됐다. SD AVAsset가 실제 지연되는 경우의 시간 초과/취소 응답은 아직 미입증이며 협조적인 집중 검사로 이를 닫지 않는다. 근거 physical-r4/admission-measurements, QUE005F335/focused-selector-readback, physical-r7/verdict 및 QUE005V336/verdict.
 
-## QUE005S332 · SD MP4 전체 자막 영상·저장 기본값
+## QUE005S332 · SD 자막 영상·저장 기본값의 남은 검증
 
-- 요청: 실제 SD `DCIM/DJI_001`의 MP4 57개 전체 처리를 대표님이 승인했다. 현재 메인 자동자막 설정으로 처리하며 MOV 기본 저장은 Files/폴더 원본과 같은 폴더, Photos 원본은 앨범이다. SRT 기본값은 앱 Documents/project이며 폴더가 없으면 생성 확인을 먼저 받는다.
-- 구현/완료 근거: SRT/MOV 목적지·공통 이름 예약·SRT 목적지 영수증과 프로젝트 폴더 확인/취소/늦은 승인 차단을 구현했다. 후보00.02.83(287), 로컬 main 앱 소스 `402f4b943f98635bb3e2f76025e551fda860c0ce`. 같은 focused-unit-r1.xcresult의 정확한15개가15실행/15통과/0실패/0스킵이다. 일반 빌드·서명·설치·등록 버전·실제 Help 전체SHA를 확인했고, 임시 기기 진단 호스트 뒤에는 동일한 클린 일반 후보로 복구했다.
-- 실제 입력 판별: SD root bookmark의 실제 경로로 읽기 권한을 시작했다. 첫 진단은 root EIO5/MISC EINVAL22로 실패했다. 두 번째는 일반/조정된 읽기 모두 성공했고 결과가 같았다. 실제 MISC에는 AC006.db/IDX/THM만 있으며 재귀 MP4는0개, DCIM/DJI_001에는 MP457개(0001~0057)·LRF57개가 있다. 조정된 읽기만 오류를 고쳤다고 주장하지 않는다. 이전 빈 화면을 ‘원본 없음’ 증거로 사용하지 않는다.
-- 현재 실행 요청: 대표님이57개 처리를 승인했고 SD 재연결 완료를 알려주셨다. 설치본은 일반 `00.02.84 (288)`/앱 소스 `bd56f61e6d3790472cde631f2f0f50302ca615dc`이며 실제 Help에서 readback했다. 재연결 전 native Files의 SD root에는 DCIM/LOST+FOUND/MISC가 있지만 DCIM을 누르면 시스템 파일이 보였다. 파일 제공자/마운트/앱 탐색 원인은 확정하지 않았다. 새 physical-r4에서 실제 DCIM/DJI_001 MP4 목록을 확인하고 추가·Start한다. 아직 생성0/57이며 시작을 입증하지 않았다. 앱 소스를 바꾸거나288을 재빌드하지 않는다.
-- 보존/안전 상태: 기존78개 전체 항목·설정과 완료/무음20개 기록은 동일하다. 이전 그룹/원본/결과를 보존하고 별도 job `8B93826D-8D00-42BF-9E3D-5035FD9F393C`는 draft/0개다. physical-r1 RemoteControl selector는1/1(명령 러너만) 뒤 quit/자체lock 해제다. 읽기 전용 진단 selector는 별도 xcresult 두 개에서 각각1/1이며, 임시 테스트 추가분은 Reports에 보관하고 원래 소스로 복원했다. 기기에는 테스트 플러그인이 없는 일반287을 복구했다.
-- 남은 기준: 실제 MP4 입력·유효 메타데이터 확인→메인 설정 고정·실제 Start/Pause 전환→전체 항목 완료/실패/무음, SRT의 project 저장·MOV 원본 폴더/Photos 저장 바이트·해시·길이/FPS/프레임/실제 alpha와 원본 보존을 대조한다. 기존 실기기 OPEN을 이 결과로 닫지 않는다. 생성·외부 저장/품질은 아직 NOT_RUN이다.
-- 근거: `ios/Reports/QUE005S332/`의 focused-selector-readback, runtime-readback, sd-directory-probe, sd-directory-coordinated-probe, sd-source-classification, prior-queue-retention, safe-final-readback, normal-restoration, source-probe-only.patch. push/TestFlight·원본/기존 결과 삭제·이전 전체큐 실행은 범위 밖이다.
-- 최신 안전 종료: physical-r3의 정확한 RemoteControlUITests/testRemoteControlSession()은1실행/1통과/0실패/0스킵으로 명령 러너만 통과했다. 실제 quit/exit0 후 자체 lock을 해제했고 일반288이 전면에 있으며 Files 버튼은 enabled/hittable이다. 최종 current는 위 새 job, draft/0개이며 이전78개 항목 기록은 실행 전과 모두 같다. `physical-r3/verdict.json`, queue-final/prior-final, native-dcim 화면과 safe-quit 응답을 보존했다. 종료된 러너를 재사용하지 않는다.
+- 최신 범위: 대표님이 전체 57개 대신 **약 3개 생성·SD 저장 확인 뒤 중지**로 줄이셨다. 남은 전체 처리는 대표님이 설정을 바꿔 직접 실행하신다. 새 지시 없이 큐·실패 재시도를 자동 재개하지 않는다.
+- 구현 근거: SRT는 앱 Documents/project, Files/폴더 MOV는 원본 폴더, Photos MOV는 앨범 기본값이다. 공통 이름 예약·프로젝트 폴더 생성 확인·취소/늦은 승인 차단은 287 집중 15/15, 메타데이터 admission은 288 집중 10/10, 빈 큐 확장자 선택은 289 집중 7/7 및 실제 57개 추가로 확인했다.
+- 이번 완료: 일반 `00.02.85 (289)`/앱 소스 `d3594d337401a4b2b2fe27c9bed3275904534668`의 실제 Help 전체 SHA를 다시 확인했다. SD 재연결과 MP4 정상 열림 답변 뒤 실제 Resume→활성 Pause로 재개했다. 0005·0006·0007은 VAD+자동자막을 완료했고 SRT 19·24·16개와 MOV가 생성됐다. native Files의 SD `DCIM/DJI_001`에서 세 `_자막.mov` 이름·348/396/293KB를 확인했다. 실제 App Documents/project의 SRT 세 개는 보관본과 바이트 수·SHA256이 같다. 이번 설정은 SRT를 SD에 저장하지 않는다.
+- 출력 근거: 보관 MOV/SRT 세 개 해시가 큐 영수증과 같다. MOV 길이는 78.611667/90.09/56.956667초이며 원본 길이와 차이는 최대 0.234ms다. 세 MOV를 Apple 디코더로 읽어 실제 투명/비투명 alpha를 확인했다. HEVC alpha는 24/30/22개 자막 상태 샘플을 유지하는 희소 인코딩이며, 원본 59.94fps 전체 프레임 수와 동일하다고 판정하지 않는다. SRT 시간 범위·개수도 대조했다. SD MOV 외부 파일 전체 해시와 원본 전체 해시는 미입증이다.
+- 설정: 메인 컷 분석은 화면에서 **끔**으로 확인했다. 이번 대상은 최신 메인 식별값 `2dc6d4853dad223b5bdae0f6bbc19fe9f4f8f19eaab7edb610cace875a9a677a`이며, 이전 실패 0001·0002의 최초 식별값과 실패 기록을 보존했다. VAD+자동자막과 컷 분석을 혼동하지 않는다.
+- 안전 종료: 실제 Pause→enabled Resume 후 취소로 stopped/자동 재개 false를 확인했다. 최근 그룹을 명시적으로 다시 열어 설정 변경 가능·활성 Pause 부재를 확인했다. job `8B93826D-8D00-42BF-9E3D-5035FD9F393C`는 completed 3/failed 4/paused 1/ready 49다. 새 실패는 없으며 기존 0001~0004 실패와 전체 57개 ID, 이전 78개 항목·완료/무음 20개를 보존했다. 정확한 `TaptionUITests/RemoteControlUITests/testRemoteControlSession()`은 1실행/1통과/0실패/0스킵, quit/exit 0·자체 lock 해제다. 명령 러너 통과를 생성 테스트 수로 합산하지 않는다.
+- 남은 기준: SD MOV 외부 바이트·원본 전체 해시·청취/인식 정확도·전체 입력·Photos/자원 등 미입증 조건만 OPEN으로 유지한다. 3개 통과를 전체 57개나 다른 실기기 OPEN의 통과로 확대하지 않는다. SD 제공자의 반복 부재 원인은 하드웨어/전원/파일시스템/OS 중 미구분이다. 읽기 진단 QUE005V336은 기록·원래 테스트/일반 앱 복구를 마쳐 test.md에 보존했다.
+- 최신 근거: `ios/Reports/QUE005S332/physical-r7/verdict.json`, limit-three-verdict, queue-final-stopped/prior-final, outputs의 SRT/MOV/ffprobe, decoded-alpha, native SD 화면·설정/정지/Help readback, xcresult-summary/tests. 원본·이전 결과 삭제와 새 push/TestFlight는 이 범위가 아니다.
 
 ## PRJ005U333 · 최근 그룹 아이콘의 실제 테마 시인성
 
@@ -425,7 +437,9 @@ Taption Studio(/Users/u_mo_c/Documents/taption studio)의 남은 작업을 이�
 
 먼저 git status --short --branch와 AGENTS.md를 읽고 필요한 repo 스킬만 적용하세요. Claude Code를 사용한다면 repo wrapper와 caveman/ponytail 전제를 먼저 확인하세요. 시뮬레이터를 재설치하지 말고 iPhone11은 제외하세요.
 
-0. QUE005S332의 실제 SD DCIM/DJI_001 MP4 57개 처리는 대표님이 승인했습니다. 287의 항목0개 정체 뒤 QUE005F334를 최소 수정하고 정확한 집중10/10을 확인했습니다. 일반00.02.84(288)/앱 소스bd56f61e6d3790472cde631f2f0f50302ca615dc의 빌드·서명·설치·등록과 실제 Help 전체SHA는 PASS입니다. 실제 native Files에서도 DCIM 아래 WPSettings/IndexerVolumeGuid가 보여 SD 재연결을 요청했고 답변 대기 중입니다. 첫 미입증 단계는 재연결 후 실제57개 MP4 입력 확인→추가→메인 설정 고정·Start/Pause→생성/외부 저장입니다. 생성은0/57이며 current8B93826D-8D00-42BF-9E3D-5035FD9F393C는draft/0개입니다. physical-r3는 명령 러너1/1 뒤 실제quit/exit0/자체lock 해제로 종료했고 이전78개 기록은 동일합니다. candidate.json과 physical-r3/verdict.json·native-dcim 화면을 우선 읽으세요. 종료된 physical-r1/r2/r3 핸들은 재사용하지 마세요. 이전78개/완료20개와 원본/결과를 보존하세요. 새 push/TestFlight·iPhone11은 이 요청 범위가 아닙니다. 최근 그룹 색상은 실제 테마 시인성 OPEN으로 남겼으며 SD 실행 중 앱 소스를 변경하지 마세요.
+0. QUE005S332은 대표님 최신 지시로 약 3개 생성·SD 확인 뒤 중지했습니다. 일반 00.02.85(289)/앱 소스 d3594d337401a4b2b2fe27c9bed3275904534668입니다. 0005·0006·0007 MOV는 native Files의 SD DCIM/DJI_001에서 확인했고, SRT는 현재 기본값 App Documents/project에 저장돼 SD에는 이 실행으로 저장하지 않았습니다. 보관 MOV/SRT와 실제 project SRT의 해시, 세 MOV 실제 decoded alpha·길이/SRT 범위를 대조했습니다. 외부 SD MOV 전체 바이트 해시와 원본 전체 해시·청취는 OPEN입니다. 현재 job8B93826D-8D00-42BF-9E3D-5035FD9F393C는 stopped/자동 재개 false, completed3/failed4/paused1/ready49이며 이전 실패4개·전체57개 ID·이전78개/완료20개를 보존했습니다. 남은 전체 실행은 대표님이 설정 후 직접 진행하시므로 새 지시 없이 재개/실패 재시도하지 마세요. physical-r7/verdict·queue-final-stopped·outputs·decoded-alpha·실제 SD/정지/설정 화면을 우선 읽으세요. r7 정확한 RemoteControl selector는1/1이고 quit/exit0·자체lock 해제입니다. QUE005V336 진단은 끝나 test.md에 보존했고 원래 테스트·일반289 앱으로 복구했습니다. 메인 컷 분석은 화면에서 끔, VAD+자동자막으로 실행했으며 설정 변경은 다시 가능합니다. 종료된 UI/SDK 핸들을 재사용하거나 다른 세션 lock을 삭제하지 마세요. 새 push/TestFlight·iPhone11은 이 실행 범위가 아닙니다. 최근 그룹 아이콘 테마 시인성은 OPEN입니다.
+
+0-1. 최신 QUE005B337은 같은 일반289에서 실제 짧은 SD0025/0034로 백그라운드 검증을 끝냈습니다. 전체 background 완료0/2: 준비 중 일시정지, 또는 background VAD 완료 후 인식 전 일시정지입니다. foreground 완료2/2·SRT/MOV·실제 project SRT 해시·decoded alpha를 확인했습니다. 만료false·서명 GPU entitlement true이며 실제 supportedResources/request/handler/guard 값은 미측정입니다. 두 번째 복귀의 새 앱 세션 원인과 전체 background 완료는 OPEN이고 컷 분석 설정도 복귀 재수집으로 달라 동일 설정 A/B는 아닙니다. 새2개 completed 그룹은 닫고 원래57개 stopped 그룹을 다시 열었으며57/78개 모든 항목 기록이 r7과 같습니다. physical-r1/verdict·events-final-selected·safe-final-preservation·xcresult-selector-readback을 먼저 읽으세요. 정확한 RemoteControl1/1·quit/exit0·자체lock 해제를 확인했으니 종료된 핸들을 재사용하지 마세요. 앱 소스는 변경하지 않았고 이번 신규 SD MOV 외부 readback은 미확정입니다. 별도 승인 없이 원래57개를 자동 재개하지 마세요.
 
 1. temp.md의 RFC005P325부터 확인하세요. 리팩토링·교정 초안 수정·문서 정리·main 커밋/푸시·archive/export·284 업로드/VALID/Internal API는 완료됐습니다. 정확한 앱 소스/후보/IPA와 전달 판정은 ios/Reports/RFC005P325/candidate.json, archive-paths.json, ipa-verdict.json, delivery-verdict.json에서 읽으세요. 이후 문서 커밋 HEAD를 내장 앱 SHA로 바꾸지 마세요.
 2. 대표님은 ‘ㄱㄱ 인터닐먼저’로 알려진 OPEN을 유지한284 Internal 검증 후보 전달을 승인했습니다. 00.02.80(284)/build ID0b7c74c3-fec8-4320-ae3d-7385415455e7은 VALID/INTERNAL_ONLY이며 Internal 그룹 포함·테스터1명·한국어/영어 안내의 API readback은 PASS입니다. Chrome 로그인 후 실제 그룹/테스터 화면과 별도 TestFlight 설치/실행/출처/후보 확인부터 이어가세요. 이미 업로드된 IPA를 다시 보내지 말고 새 코드 변경이 없다면 후보/아카이브를 다시 만들지 마세요. 촬영 원본/손/청취 게이트와 App Store 제출은 이 승인으로 완료되지 않습니다.
