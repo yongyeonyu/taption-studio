@@ -9,6 +9,12 @@ struct BatchCaptionQueuePickerView: UIViewControllerRepresentable {
     let onCancel: () -> Void
 
     func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let picker = makePicker()
+        updatePicker(picker, coordinator: context.coordinator)
+        return picker
+    }
+
+    func makePicker() -> UIDocumentPickerViewController {
         let picker: UIDocumentPickerViewController
         switch purpose {
         case .files:
@@ -16,19 +22,16 @@ struct BatchCaptionQueuePickerView: UIViewControllerRepresentable {
                 forOpeningContentTypes: [.movie, UTType(importedAs: "com.taption.camera-proxy-video", conformingTo: .movie)],
                 asCopy: false
             )
-            picker.allowsMultipleSelection = true
         case .openCollection:
             picker = UIDocumentPickerViewController(forOpeningContentTypes: [.json], asCopy: false)
-            picker.allowsMultipleSelection = false
         case .folder, .photosOutput, .grantFolder, .collectionFolder, .cutOutputFolder:
             picker = UIDocumentPickerViewController(
                 forOpeningContentTypes: [.folder],
                 asCopy: false
             )
-            picker.allowsMultipleSelection = false
         }
-        picker.delegate = context.coordinator
         picker.directoryURL = initialDirectoryURL
+        picker.allowsMultipleSelection = allowsMultipleSelection
         picker.view.accessibilityIdentifier = accessibilityIdentifier
         return picker
     }
@@ -37,10 +40,15 @@ struct BatchCaptionQueuePickerView: UIViewControllerRepresentable {
         _ picker: UIDocumentPickerViewController,
         context: Context
     ) {
-        picker.delegate = context.coordinator
-        picker.directoryURL = initialDirectoryURL
-        picker.allowsMultipleSelection = allowsMultipleSelection
-        picker.view.accessibilityIdentifier = accessibilityIdentifier
+        updatePicker(picker, coordinator: context.coordinator)
+    }
+
+    func updatePicker(_ picker: UIDocumentPickerViewController, coordinator: PickerCoordinator) {
+        // Navigation and selection belong to the presented picker. Reapplying
+        // its starting directory or selection mode on a SwiftUI update can
+        // discard the folder and files the user has already chosen.
+        coordinator.updateCallbacks(onPick: onPick, onCancel: onCancel)
+        picker.delegate = coordinator
     }
 
     func makeCoordinator() -> PickerCoordinator {
@@ -65,10 +73,15 @@ struct BatchCaptionQueuePickerView: UIViewControllerRepresentable {
     }
 
     final class PickerCoordinator: NSObject, UIDocumentPickerDelegate {
-        private let onPick: ([URL]) -> Void
-        private let onCancel: () -> Void
+        private var onPick: ([URL]) -> Void
+        private var onCancel: () -> Void
 
         init(onPick: @escaping ([URL]) -> Void, onCancel: @escaping () -> Void) {
+            self.onPick = onPick
+            self.onCancel = onCancel
+        }
+
+        func updateCallbacks(onPick: @escaping ([URL]) -> Void, onCancel: @escaping () -> Void) {
             self.onPick = onPick
             self.onCancel = onCancel
         }

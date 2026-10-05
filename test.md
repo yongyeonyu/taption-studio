@@ -582,3 +582,40 @@
 - 호스트/전달 구분: Taption scheme의 unit xctestrun은 `com.taption.studio` 자체를 host로 쓰고 앱 bundle URL이 교체됐다. 레지스트리는285이며 unit host provenance는 `27505b937541bdaf10d17494283c23980fda254d-dirty`다. 앱 기능 구현/리소스 해시는 기존6bc와 같지만 이 호스트를 원래6bc 클린 설치본으로 설명하지 않는다. 일반 프로세스 launch 후에도 클린 후보 재설치/전체 SHA readback은 다음 물리 전달 게이트로 남긴다.
 - 기존 기록: 단위 실행 후 같은 실제 job의57개 카드·보관20개 ID/순서를 다시 읽어 비교한다(existing-record-retention.json). 원본/출력 바이트 해시·외부 저장을 대신 증명하지 않는다. 원본/완료 생성물·기존 큐를 삭제하거나 전체 처리하지 않았다.
 - 근거: `ios/Reports/QUE005V329/`의 unit-source-freeze, focused-r1/r2, requested-unit-selectors, selector-readback/zero gate, physical-r2 summary/tests/classification, preflight-screen, unit-host-provenance, installed-registry-after-unit, existing-record-retention. 이전13/13과 이번3/3은 별도 실행으로 기록하고 합쳐 한 xcresult의16통과라고 주장하지 않는다.
+
+### QUE005V329 · 새 요청의 physical-r3
+
+- 대표님의 ‘Xcuitest 실행’ 요청 후 현재 main `057d2a9133448c5852e5d2848413e3b29e9ee7e2`·clean 상태와 다른 Xcode 러너 종료를 확인했다. 동적으로 찾은 iPad Pro12.9/OS27.0.1에 기존 TaptionPhysicalUITests 러너를 소유자 lock·Swift5/Lifetimes/sandbox/regex/indexNO의 test-without-building으로 재사용했다. 앱 기능/버전은 변경하지 않았다.
+- 사전 실제 화면은 홈이며 대기열과 인증창이 보이지 않았다. 이를 취소 클릭·재추가·재시작 통과로 계산하지 않는다. XCTest 시작 후 실제 `initialization-screen.png`에 ‘XCTest 앱을 사용하려면 iPad 암호 입력 / Enable UI Automation’이 표시됐다. 63초 후 초기화 시간 초과, xcodebuild exit65다.
+- 같은 `physical-r3.xcresult`의 raw counts는 total1/passed0/failed1/skipped0이고 유일한 Test Case는 System Failures의 러너 오류다. 정확한 `TaptionUITests/RemoteControlUITests/testRemoteControlSession()`은 존재하지 않아 **요청 selector 실행0/NOT_RUN**이다. RC 명령0이며 이전 response나 SDK의 ‘Running tests’ 문구를 실행 증거로 사용하지 않는다. 제품 테스트 실패/앱 크래시로 해석하지 않는다.
+- 전후 같은 job의57개 카드·보관20개 ID/순서·전체 queue.json SHA256은 동일하고 앱 등록값도 동일하다. 원본/생성물 바이트·외부 저장을 증명하지 않는다. 현재285 단위 호스트의 provenance27505b937541-dirty와 원래 clean6bc 설치본을 계속 구분한다.
+- 자체 러너 종료·build lock 해제를 확인했다. 대표님께 기기에서 직접 암호 인증을 다시 요청했으며 인증 완료 전 추가 실행하지 않는다. 실제 취소/두 SD 원본 재추가/콜드 재실행·메뉴/일반 후보 복구/Help 전체 SHA는 OPEN이다.
+- 근거: `ios/Reports/QUE005V329/physical-r3/`의 scope, selected-device, preflight-screen, initialization-screen, xcodebuild.log, xcresult-summary/tests, selector-readback, named-selector-summary/zero gate, retention, installed-registry-before/after, verdict.
+- 현재 화면 정정: 대표님의 ‘안뜨는데?’ 직후 동적 기기 조회·실제 스크린샷 `after-owner-query.png`를 새로 수집했다. 현재 화면은 iPad 홈이고 인증창이 없다. 기존 러너/lock은 종료됐다. 실패 시점 `initialization-screen.png`를 현재 팝업으로 안내한 시점 오류를 정정하고, 대표님이 기기 앞에서 즉시 인증할 수 있는지 요청했다. 이 읽기 전용 관찰로 새 테스트 실행·인증 완료를 판정하지 않는다.
+
+### QUE005V329 · physical-r4 실제 시작과 첫 취소
+
+- 대표님의 기기 앞 준비 답변 후 같은 러너/앱 구현의 r4를 시작했다. Xcode 로그에 정확한 `RemoteControlUITests/testRemoteControlSession()`의 시작과 실제 Set Up이 존재하고 현재 명령 ID별 응답이 일치한다. 초기화 통과와 최종 테스트 PASS는 구분하며 최종 counts는 종료 후 읽는다.
+- 실제 Help의 버전285·전체 source SHA `27505b937541bdaf10d17494283c23980fda254d-dirty`가 단위 호스트 provenance와 일치했다. 원래 clean6bc 일반 설치본으로 설명하지 않는다. `runtime-identity.json`, `commands/r4-version-tree.txt`/jpg 참조.
+- 홈의 최근 그룹을 실제 열어 표시된 중지 상태에서 취소를 눌렀다. panel 부재 wait가 성공했고 홈·파일·앨범·저장·영상 출력·음성·자막·설정은 모두 enabled/hittable/normal이었다. 앱 종료/launch 후 panel 부재도 성공했다. 실제 홈/최근 목록·Files 메뉴·대기열로 열기·네이티브 Files picker 전환을 확인했다. 나머지6개 메뉴의 실제 내부 기능이나 처리 중 취소를 이 enabled 증거로 닫지 않는다.
+- 그룹 재열기는 기존57 visible+20 archived를77 visible/0 archived로 복원했다. 전체 기존ID는 모두 존재하고 추가ID0, phase stopped/resumeOnForeground false/dismissal marker true다. optional archivedItems 필드가 생략되는 스키마 때문에 첫 기록 스크립트의 직접 키 읽기가 KeyError였고 get(default[])로 증거 집계만 수정했다. 제품 오류로 분류하지 않는다.
+- SD 파일 탐색 중 예상 exact DJI_001 폴더를 찾는 RC 명령이4/9단계 뒤 중단됐다. 이 harness/navigation miss 원본 response와 화면을 보존했다. 파일 목록의 트리/화면 식별이 불충분하여 대표님께 실제 SD 영상2개 원본 선택만 요청했다. 자동 UI 조작은 멈춰 있으며 재추가/다시 취소/최종 counts는 OPEN이다. 전체77개 큐 실행 명령을 보내지 않았다.
+- 진행 근거: `ios/Reports/QUE005V329/physical-r4/`의 scope, xcodebuild.log, commands의 정확한 ID 응답·단계별 tree/jpg, first-cancel-check, running-proof, native-navigation-miss, retention-after-group-reopen. 런타임 Help SHA readback은 완료했으나 클린 일반 후보 복구는 별도 OPEN이다.
+
+### QUE005V329·QUE005F330 · 두 번째 취소와 SD 입력 구분
+
+- 대표님의 상태 확인 후 기존session54025/소유자PID2852/Xcode 러너 생존을 확인하고 재사용했다. 실제 native picker/확장자/중복 창은 없고 stopped 큐78개가 표시됐다. 기존77개 ID는 모두 남아 있으며 새1개는 SD `System Volume Information/WPSettings.dat`(ready, duration/FPS/width/height0)이다. 유효한 영상2개 재추가가 아니다. 누가 해당 입력을 선택했는지는 입증되지 않았다.
+- 실제 취소 버튼을 다시 눌러 panel 부재 wait 성공, 앱 terminate/launch 후 panel 부재도 확인했다. 첫 명령의 expected-absent get은 `ok:false` 때문에 뒤의 관찰을 중단했다. 원본 partial response를 보존하고 별도 gone wait/tree/shot로 미실행 관찰만 보완했다. 이는 제품 오류·최종 XCTest 실패가 아니다.
+- `queue-after-second-cancel.json`/dismissal readback: stopped/resumeOnForeground false/panelDismissed true,78 visible/0 archived. 원래77개 ID 전부 존재하며 기존 완료20개의 phase/completedStages/hasProjectSnapshot/movieDelivered/srtDelivered/photosDeliveryAttempted가 동일하고 공통 설정도 동일하다. 원본/출력 바이트 해시·프로젝트 파일 내용 동일까지 증명하지 않는다.
+- Files→대기열→Files picker를 실제 다시 열었다. 화면에 `1TB_Card이(가) 비어 있음`이 표시됐으며 SD sidebar 재선택/5초 대기 후에도 해당 문구가 AX에서 존재하고 DCIM은 없었다. SD의 실제 전체 내용이 삭제/소실됐다는 증거는 아니며 파일 제공자/기기 상태와 앱 admission 문제를 구분한다. 대표님께 SD 연결 확인/실제 영상2개 선택을 요청했다.
+- 정적 구분: SourceResolver는 PairedFileResolver.isVideoFile로 URL을 필터링하지만 addFiles는 코어 영상 메타데이터가 없더라도 기본0 정보로 ready 참조를 만들 수 있다. Mac의 `.dat` UTType은 dyn/비영상이며 iPad의 등록 타입 판별은 아직 측정하지 않았다. iCloud 미다운로드·접근 실패의 참조 보존 의도를 고려해 원인 확정 없이 메타데이터0 입력을 일괄 삭제하거나 앱 소스를 바꾸지 않았다.
+- 기존 러너는 SD 확인 대기로 유지한다. 정확한 RemoteControl selector의 최종 실행/통과/실패/스킵 수는 quit 후 읽는다. 화면 관찰을 최종 xcresult PASS로 바꾸지 않으며 전체 큐를 시작하거나 원본/기존 결과를 삭제하지 않았다.
+- 근거: `ios/Reports/QUE005V329/physical-r4/`의 owner-status-observation, queue-after-owner-status, commands/status-second-cancel-cold-response, second-cold-proof-response와 jpg/tree, second-cancel-retention, commands/r4-normal-sd-picker.jpg·r4-sd-root-refresh.jpg·sd-root-refresh-observation-response, interactive-session.json.
+
+### QUE005F331 · SD 선택창 비교·r4 종료
+
+- 대표님의 ‘SD 떴음’ 후 같은 러너를 재사용해 SD root/DCIM/DJI_001과 실제 LRF 이름2개를 확인했다. 이후 현재 chooser가 folder 모드인 관찰도 있었으므로 영상 모드와 구분했다. 올바른 videos 모드로 다시 열어도 앱 DCIM은 IDX/THM/AC006.db, 일반 Files DCIM은 DJI_001이 표시되는 차이가 있었다. 일반 Files/Studio 전환과 실제 picker purpose를 함께 기록했다. 단순 영상 필터 차이로 확정하지 않는다.
+- 앱 terminate/launch 후 videos chooser는 DJI_001의 LRF 목록을 다시 표시했다. `DJI_20261003113630_0001_D.LRF`, `DJI_20261003114527_0002_D.LRF`의 실제 AX 이름·두 선택 체크 화면을 보존했다. 검색/확장자 보기 옵션 변경 뒤 나의 iPad로 돌아가 선택이 사라져 ‘열기’가 비활성화됐다. 가져오기 버튼을 강제로 누르지 않았으며 실제 두 영상 admission/분석/출력은 미실행이다. 임시 ‘모든 파일 확장자 보기’는 원래0으로 복원하고 최신 AX readback을 확인했다.
+- 안전 종료: chooser 취소·패널 부재·같은 job stopped/resumeOnForeground false·기존78개 ID/설정 동일을 readback한 뒤 quit했다. 같은 physical-r4.xcresult의 정확한 RemoteControlUITests/testRemoteControlSession()은1실행/1통과/0실패/0스킵이다. 실패한 get/부분 명령/선택 초기화 제품 관찰은 별도이며 명령 루프 PASS가 제품 재추가 PASS는 아니다. 소유자PID2852/Xcode 종료·lock 해제를 확인했다.
+- 최소 수정: `BatchCaptionQueuePickerView` 초기 폴더/선택 구성의 반복 설정을 제거하고 최신 delegate 콜백만 갱신한다. 탐색 폴더 보존·최신 콜백·목적별 초기 설정3개 집중 테스트를 추가했다. 아직 컴파일/실행되지 않았으므로 소스 수정과 제품 검증을 구분한다. 잘못된 폴더 내용/비영상 URL의 OS 제공자·캐시 원인은 새 소스 실제 비교로 좁힌다.
+- 근거: `ios/Reports/QUE005V329/physical-r4/`의 commands/r4-correct-dcim.jpg·r4-native-files-comparison.jpg/txt·r4-cold-video-picker.jpg·r4-two-sd-lrf-selected.jpg·r4-two-selected-before-open.jpg, chosen-sd-inputs, native-view-preference, safe-end-before-picker-fix, xcresult-summary/tests, interactive-session; 수정 범위 `ios/Reports/QUE005F331/scope.json`.
