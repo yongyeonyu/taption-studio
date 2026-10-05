@@ -551,7 +551,7 @@
 - HRS005F322의 좁은 기기군·iPhone18 호스트/버전 readback 기준은 위 실제1/1 증거로 완료해 temp에서 제거했다. iPhone11은 대표님 보류이며 작은 화면/접근성 품질 통과로 해석하지 않는다.
 ## QUE005F326 / QUE005F327 · 확장자 선택·전체 삭제·취소 복원
 
-- 소스 상태: main HEAD `2db380cd22ddf7d9ac6b9489c246d2054286a708` 위의 미커밋 변경이다. 기존 배포 `00.02.80 (284)` IPA에는 이번 변경이 없으며 빌드 라벨을 새 전달 후보로 사용하지 않는다.
+- 소스 상태: 사전 컴파일은 main `2db380cd22ddf7d9ac6b9489c246d2054286a708` 위의 미커밋 변경이었다. 이후 로컬 후보 커밋 `6bc6316ae0c804e4166f5334cf4103f39fae5ae1` / `00.02.81 (285)`으로 고정했다. 기존 배포 `00.02.80 (284)` IPA에는 이번 변경이 없으며 사전 generic 컴파일/후보 실제 실행을 구분한다.
 - 원인: 취소 표시가 메모리에만 있고 running 스냅샷은 재실행에서 paused로 복원된다. paused/정리 상태의 공통 전경 잠금이 홈·불러오기·앨범·저장·내보내기·화자·자막 설정·설정을 막는다. 숨긴 대기열의 첫 영상 자동 열기도 별도 잠금 경로다.
 - 수정: 내부 per-job `panel-dismissed.json`에 취소를 입력 콜백에서 기록하고 늦은 queue 저장과 분리했다. 명시적 취소는 stopped·자동 재개 해제로 복원한다. 전경 잠금은 숨김과 함께 해제하고 새 실행/큐 변경은 정리가 끝날 때까지 잠근다. 초기 자동 미리보기·늦은 가져오기/그룹 열기/미리보기·재분석의 소유권을 확인하며, 일시 정지는 독립 편집 열기를 취소하지 않는다.
 - 큐 변경: 모두 삭제는 원본/완료 결과/프로젝트를 보존하고 실제 작업 종료 후 빈 목록을 저장한다. 외부 그룹 게시 오류도 목록의 빈/숨김 의도를 뒤집지 않는다. 동일 이름의 다른 확장자는 새 입력만 선택하고 기존 카드는 유지한다. LRF/MP4 연결이 자동 제외 근거가 되지 않는다. 선택 완료 뒤 기존 원본 중복 확인을 이어간다.
@@ -559,3 +559,14 @@
 - 회귀 소스: 기존 취소 테스트에 정리 전 코디네이터 재생성·메뉴 잠금 해제를 추가했다. 새 selector는 `BatchCaptionQueueCoordinatorTests/stopRejectsLateImportAndForegroundOpenWithoutLockingMenus()`, `choosingNewExtensionKeepsExistingCardAndRejectsQueuedOnlyChoice()`, `removeAllWaitsForCancelledWorkerThenPersistsEmptyQueue()`, `BatchCaptionQueueStoreTests/dismissalSurvivesLateRunningSaveAndStoreRecreation()`, `BatchCaptionQueueSourceResolverTests/extensionChoicesGroupCanonicalNamesAndKeepIncomingOrder()`이다. 작성/컴파일과 실제 실행 수를 구분한다.
 - 검증: 현지화 재생성/일치·문서61/링크18/스킬9/래퍼3·diff·allowlist 통과, TEMP trace0. Xcode27 generic iOS build-for-testing r2 exit0/TEST BUILD SUCCEEDED, xcresult errors0·warnings436이며 변경 소유자의 경고도 보존한다. 실제 expanded Swift driver의 Swift5·Lifetimes·sandbox 우회·regex·indexNO를 대조했고 동결된 앱/테스트/현지화 해시가 빌드 후 동일하다. r1은 최종 리뷰의 정상 취소 메시지 보완을 위해 패키지 해석 중 자체 중단한 exit75이며 제품 실패나 통과로 세지 않는다. XCTest/Swift Testing **실행0/통과0/실패0/스킵0(NOT_RUN)**이다. 실제 화면·새 후보 설치·재시작·외부 저장·성능은 OPEN이다.
 - 근거: `ios/Reports/QUE005F326/scope.json`; 최종 검사는 동일 폴더의 source-freeze·check/build 로그·verdict에 기록한다. 요청 2건의 실제 화면/복구 기준이 남아 temp.md에 유지한다.
+
+## IPD005V328 · 285 설치·집중 회귀와 SD 카드 자동화 전제
+
+- 후보: 깨끗한 main에서 `00.02.81 (285)` / `6bc6316ae0c804e4166f5334cf4103f39fae5ae1`을 로컬 커밋했다. 커밋·소스/설치 구분은 candidate.json에 기록했다. 이번 사이클에서 새 push·TestFlight 업로드는 하지 않았다.
+- 실제 집중 회귀: iPad Pro 12.9(6세대)/iPadOS27.0.1의 `focused-r1.xcresult`는 **13실행/13통과/0실패/0스킵**이다. Coordinator10·SourceResolver1·Store1·버전 checkpoint1이며 requested-selectors.json의 정확한 `()` 포함 selector13개가 모두 존재하고 Passed이다. selector-readback과 zero-execution gate(min13)를 별도로 보존했다. 사전 generic 빌드의 NOT_RUN을 실제 실행으로 바꿔 해석하지 않는다.
+- 빌드/서명: `build_xcode27_device.sh`의 소유자 lock으로 canonical build exit0. expanded Swift5·Lifetimes·disable-sandbox·bare-slash-regex·index store NO 확인. built-app.json의 버전/빌드/내장 SHA가 후보와 일치하고 codesign deep/strict 검증을 통과했다.
+- 설치/실행: devicectl install/launch exit0. 실제 앱 등록은 `com.taption.studio` / `00.02.81` / `285`로 readback했다. 설치에 사용한 서명 번들의 전체 SHA와 앱 목록 버전은 각각 입증했다. 실제 앱 도움말의 전체 SHA와 조작 동작은 아직 OPEN이다.
+- UI 자동화: canonical connected runner를 lock·동일 호환 flags·TaptionPhysicalUITests scheme·RemoteControl selector로 실행했다. `physical-r1.xcresult` total1/failed1/passed0/skipped0의 항목은 **러너 초기화 실패**이며 `RemoteControlUITests/testRemoteControlSession()` 자체는 미실행이다. 원인은 `Timed out while enabling automation mode`; 실제 devicectl 캡처에 ‘XCTest 앱을 사용하려면 iPad 암호 입력 / Enable UI Automation’ 인증창을 확인했다. 제품 테스트 실패나 앱 크래시로 계산하지 않는다.
+- RC 증거: 최초 명령의 현재 ID가 완료되지 않아 timeout했고, 복사된 rc_out에는 이전283의 다른 ID가 남았다. 이 오래된 response를 이번 화면 실행으로 세지 않았다. actual current selector/응답이 없으므로 SD 카드 선택·2영상 실행·취소·재시작·메뉴8종·모두 삭제·확장자 선택은 미실행/OPEN이다.
+- 보존/재개: 기존57개 카드/보관20개 결과의 queue-before/current/preferences를 보관했다. 설치 후 같은 job의 queue.json을 다시 읽어 stopped·카드57/보관20·양쪽 ID와 순서 일치를 확인했다(existing-record-retention.json). 이는 기록 보존이며 원본/출력 바이트 해시 증거는 아니다. 원본·완료 생성물·기존 그룹은 삭제/자동 실행하지 않았다. SD는 Mac의 /Volumes에 마운트되지 않았으므로 iPad Files 화면 선택을 통해 두 영상만 검증한다. 대표님께 기기 직접 암호 인증을 요청했으며 인증 전 동일 UI 실행을 반복하지 않는다. 종료된 자체 러너/드라이버와 해제된 build lock을 확인했다.
+- 근거: `ios/Reports/IPD005V328/`의 candidate, focused-r1 summary/tests/selector-readback/zero gate, canonical build/compiler, signing, built-app, install/launch/registry, physical-r1 summary/tests/classification 및 after-ui-initialization-error.png. 기존 장시간 Photos·21개 촬영 원본·청취/손·성능·배포 게이트는 이 결과로 닫지 않는다.
