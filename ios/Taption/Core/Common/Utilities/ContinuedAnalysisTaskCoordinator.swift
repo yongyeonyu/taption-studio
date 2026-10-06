@@ -108,6 +108,41 @@ final class ContinuedAnalysisTaskCoordinator {
         sessionIdentifier != nil && !pendingComponents.isEmpty
     }
 
+    /// Capture capability, request and attached-task state together at the
+    /// decision point. A successful submit alone does not prove GPU admission.
+    func logBackgroundGPUState(
+        context: String,
+        fields additionalFields: [String: AutomationLogValue] = [:]
+    ) {
+        var fields: [String: AutomationLogValue] = [
+            "context": .string(context),
+            "session_identifier": .string(sessionIdentifier ?? ""),
+            "pending_components": .string(componentList(pendingComponents)),
+            "owner_count": .string(String(Set(progressByOwnerByComponent.values.flatMap(\.keys)).count)),
+            "session_active": .bool(isActive),
+            "gpu_requested": .bool(requestedGPU),
+            "background_gpu_allowed": .bool(allowsBackgroundGPU),
+            "continuation_expired": .bool(hasExpiredBackgroundContinuation)
+        ]
+        #if os(iOS)
+        fields["application_state"] = .string(String(describing: UIApplication.shared.applicationState))
+        fields["fallback_active"] = .bool(fallbackTaskIdentifier != .invalid)
+        if #available(iOS 26.0, *) {
+            let resources = BGTaskScheduler.supportedResources
+            let task = continuedTask as? BGContinuedProcessingTask
+            fields["supported_resources_raw"] = .string(String(resources.rawValue))
+            fields["gpu_supported"] = .bool(resources.contains(.gpu))
+            fields["required_resources_raw"] = .string(String(
+                requestedGPU ? BGContinuedProcessingTaskRequest.Resources.gpu.rawValue : 0
+            ))
+            fields["handler_attached"] = .bool(task != nil)
+            fields["handler_identifier"] = .string(task?.identifier ?? "")
+        }
+        #endif
+        fields.merge(additionalFields, uniquingKeysWith: { current, _ in current })
+        AutomationLogger.shared.log("continued_analysis_gpu_state", fields: fields)
+    }
+
     @discardableResult
     func begin(
         components: Set<ContinuedAnalysisComponent>,
@@ -121,6 +156,9 @@ final class ContinuedAnalysisTaskCoordinator {
             for component in normalized {
                 progressByOwnerByComponent[component, default: [:]][lease.ownerID] = 0
             }
+            logBackgroundGPUState(context: "session_reused", fields: [
+                "operation_requires_gpu": .bool(requiresGPU)
+            ])
             publishProgress()
             return lease
         }
@@ -175,8 +213,13 @@ final class ContinuedAnalysisTaskCoordinator {
             // system task that can outlive a successful foreground run and
             // later report that completed work as failed.
             request.strategy = .fail
-            requestedGPU = requiresGPU && BGTaskScheduler.supportedResources.contains(.gpu)
+            let supportedResources = BGTaskScheduler.supportedResources
+            requestedGPU = requiresGPU && supportedResources.contains(.gpu)
             request.requiredResources = requestedGPU ? .gpu : []
+            logBackgroundGPUState(context: "request_prepared", fields: [
+                "operation_requires_gpu": .bool(requiresGPU),
+                "request_supported_resources_raw": .string(String(supportedResources.rawValue))
+            ])
             do {
                 try BGTaskScheduler.shared.submit(request)
                 logSubmission(
@@ -323,6 +366,7 @@ final class ContinuedAnalysisTaskCoordinator {
                 "status": .string("running")
             ]
         )
+        logBackgroundGPUState(context: "handler_attached")
     }
 
     private func beginFallbackBackgroundTask(identifier: String) {
@@ -455,6 +499,10 @@ final class ContinuedAnalysisTaskCoordinator {
             fields["error"] = .string(String(describing: error))
         }
         AutomationLogger.shared.log("continued_analysis_submitted", fields: fields)
+        logBackgroundGPUState(context: "request_submission", fields: [
+            "submission_route": .string(route),
+            "submission_status": .string(status)
+        ])
     }
 
     private func componentList(_ components: Set<ContinuedAnalysisComponent>) -> String {

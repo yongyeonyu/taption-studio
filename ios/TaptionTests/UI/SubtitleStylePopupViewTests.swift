@@ -2,11 +2,30 @@ import Testing
 @testable import Taption
 
 struct SubtitleStylePopupViewTests {
+    @Test(arguments: [false, true], [EditorInterfaceSettings.SubtitleSaveFormat.plain, .speakerColorTags])
+    func userDefaultRoundTripUsesDisplayedFormatWithoutChangingDraft(
+        legacyStyleTags: Bool, displayedFormat: EditorInterfaceSettings.SubtitleSaveFormat
+    ) throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = SubtitleStyleUserSettingsStore(baseDirectoryURL: root)
+        var draft = SubtitleStyleSettings.desktopDefault
+        draft.usesSpeakerColorTags = legacyStyleTags
+        draft.textColorHex = "#FF0000"
+        let before = draft
+        let saved = SubtitleStylePopupView.userDefaultSettings(draft: draft, subtitleSaveFormat: displayedFormat)
+        try store.save(saved)
+        let loaded = store.load()
+        #expect(loaded.usesSpeakerColorTags == (displayedFormat == .speakerColorTags))
+        #expect(loaded.textColorHex == "#FF0000")
+        #expect(draft == before)
+    }
+
     @Test func speakerTabAppearsWhenSpeakerSettingsAreVisible() {
         let tabIDs = SubtitleStylePopupView.availableTabIDs(showsSpeakerSettings: true)
 
         #expect(tabIDs.contains("speaker"))
-        #expect(tabIDs == ["text", "background", "speaker"])
+        #expect(tabIDs == ["text", "background", "speaker", "system"])
     }
 
     @Test func tabContentIsTypeErasedAtPopupBoundary() throws {
@@ -368,6 +387,7 @@ struct SubtitleStylePopupViewTests {
         let tabIDs = SubtitleStylePopupView.availableTabIDs(showsSpeakerSettings: false)
 
         #expect(!tabIDs.contains("speaker"))
+        #expect(tabIDs == ["text", "background", "system"])
     }
 
     @Test func backgroundAndEffectTabsDisableTheirOwnedControlsWhenOff() throws {

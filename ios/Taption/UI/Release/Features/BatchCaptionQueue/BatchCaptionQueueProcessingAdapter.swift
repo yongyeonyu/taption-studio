@@ -655,6 +655,11 @@ final class BatchCaptionQueueProcessingAdapter {
     private func requireForegroundOrBackgroundGPU() throws {
         guard UIApplication.shared.applicationState != .active,
               !ContinuedAnalysisTaskCoordinator.shared.allowsBackgroundGPU else { return }
+        ContinuedAnalysisTaskCoordinator.shared.logBackgroundGPUState(
+            context: "queue_gpu_stage_blocked", fields: [
+                "analysis_stage": .string(String(describing: model.autoCaptionMenuRunState.activeStage))
+            ]
+        )
         queue?.pause(systemInitiated: true)
         throw CancellationError()
     }

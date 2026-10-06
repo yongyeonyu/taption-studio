@@ -184,9 +184,6 @@ extension ContentViewModel {
             let normalized = settings.normalized
             do {
                 try subtitleStyleUserSettingsStore.save(normalized)
-                subtitleStyleSettings = normalized
-                analyzeCurrentSpeakerAvatarPerformancesIfNeeded()
-                refreshSubtitleUnsavedChanges()
                 statusMessage = AppUIStrings.subtitleStyleSavedMessage
                 logAutomation(
                     "subtitle_style_user_settings_saved",

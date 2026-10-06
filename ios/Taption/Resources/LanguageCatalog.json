@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "4abaad0c68044c31dd239cce",
+  "signature": "e6962395f3f7edb74b37f795",
   "languageFields": [
     "eng",
     "kor",
@@ -21626,6 +21626,20 @@
       "screen": "settings"
     },
     {
+      "variable": "settingsBugReportActionSeparator",
+      "source": "/",
+      "eng": "/",
+      "kor": "/",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "screen": "settings"
+    },
+    {
       "variable": "settingsBugReportActionTitle",
       "source": "Email",
       "eng": "Email",
@@ -27955,6 +27969,20 @@
       "source": "Speaker",
       "eng": "Speaker",
       "kor": "화자",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "screen": "subtitle_style"
+    },
+    {
+      "variable": "subtitleStyleSystemTabTitle",
+      "source": "System",
+      "eng": "System",
+      "kor": "시스템",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",
@@ -38654,6 +38682,20 @@
       "source": "Cancel",
       "eng": "Cancel",
       "kor": "취소",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "screen": "video_analysis"
+    },
+    {
+      "variable": "sourceSubtitleRecognitionIncompleteMessage",
+      "source": "Additional source caption recognition couldn't finish. Existing captions are preserved.",
+      "eng": "Additional source caption recognition couldn't finish. Existing captions are preserved.",
+      "kor": "추가 원본 자막 인식을 완료하지 못했습니다. 기존 자막은 유지됩니다.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

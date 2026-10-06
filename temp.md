@@ -1,12 +1,72 @@
 # 남은 작업
 
+## GIT006C355 · 승인 변경 main 커밋·푸시 및 워크트리 정리
+
+- 원인: 대표님이 현재 워크트리 클린·main 커밋·푸시를 명시적으로 요청했다. 현재35개 변경이296 승인 scope와 일치하며 frozen appInputs30 SHA는 동일하다.
+- 해결: 기존 source/settings/review4건/STT 진단/296 version·docs를 명시적 allowlist로 stage·main commit·일반(non-force) push한다. 완료 기록 정리의 docs commit까지 같은 main에 push하며 새 branch/worktree/PR/사용자 데이터·ignored 산출물 삭제는 하지 않는다.
+- 검증 기준: staged allowlist 외 경로0, static version/localization/docs/diff PASS, 기존19 exact selectors 증거 재사용, remote main SHA=local HEAD, porcelain status 빈 문자열. 실제296 build provenance는 기존8e28bb0e1-dirty로 유지하고 이후 Git SHA를 설치 소스로 바꿔 부르지 않는다.
+- 현재: fresh HEAD/upstream/remote main8e28bb0e18b9a49986949631a89d7d72f68209d4. GitHub branch metadata protected=false·registered workflow0을 확인했고 protection/rules 상세 API는 private plan feature403으로 조회 불가였다. Git push 우회 옵션을 사용하지 않는다.
+
+## STT006F353 · 추가 원본 자막 인식의 오디오 읽기 실패·완료 표시
+
+- 원인/관측: LOG006A352의 최신 iPad 업로드에서 이전 처리 세션의 auto_caption_remainder 4개 source digest가 audio_track_load에서 AVFoundation -11828/underlying NSOSStatus -12847로 실패했다. main 인식 후 timeline_not_source_aligned로 직접 승격을 건너뛴 경로다. 각각 failed_chunk_count1·completed_chunk_count0·recognized_frame_count0인데 최종 status는 ok다. 같은 세션에 main 큐 7개 SRT/MOV 저장 완료가 있으므로 전체 자막 생성 실패로 해석하지 않는다.
+- 해결 방향/소유자: Core/Common/Project/NLESourceSubtitleRecognitionScheduler.swift의 source abandonment/summary status와 UI/Release/ContentViewModel+SourceSubtitleDomain.swift의 직접 원본 입증·range recognizer 입력을 먼저 구분한다. 같은 원본의 main 인식 입력과 추가 sourceKey/URL·접근 scope·오디오 track load를 대조해 가장 싼 재현으로 경로/접근/컨테이너 원인을 나눈다. 형식 불지원·원본 손상이나 GPU 문제를 코드 번호만으로 확정하지 않는다. 수정 전 정확한 경로·검증 기준을 다시 고정한다.
+- 검증 기준: 성공·실패·부분 성공·취소의 summary가 실제 frame/entry/failed count와 일치하고, 실패한 원본은 coverage를 성공 처리하지 않는다. 기존 main 자막과 원본 FPS/프레임·파일 우선 병합을 보존한다. 동일 원본에서 본 인식과 추가 원본 영역 생성·재열기를 current candidate의 집중 테스트/실기기로 구분한다.
+- 실행/확정: 대표님 인터뷰·실행 승인에 따라 정상 main SRT/MOV를 보존하고 다음 큐 항목을 계속 처리한다. 실패는 기존 상태 메시지·로그로 안내하며 큐 카드/저장 형식은 확장하지 않는다. 진단 TestFlight 후 대표님 iPad 재현 로그로 실제 입력 원인을 구분한다. Git stage/commit/push와 사용자 프로젝트 삭제는 하지 않는다.
+- 수정/검증: 완료 status를 실패/부분 성공/취소/처리 없음으로 구분하고 현재 request ID에서만 기존 상태 안내를 반영했다. 추가 URL 해석 경로·파일 상태·dispatch/live-input scope·structured extraction stage/domain/code와 본 인식 AVAsset/파일 입력을 비공개 digest로 대조한다. exact18 selectors 실행18/통과18/실패0/스킵0/누락0이며 negative control/zero-execution gate PASS. AVAudioSession main-thread runtime warnings6건은 별도 기록했다.
+- 후보/전달: 버전4소유자를00.02.92(296)로 함께 갱신했다. 정확한 versionMatchesCurrentReleaseCheckpoint()1/1 및 정적 version/localization/docs/diff checks PASS. 동결 app 입력30개·소스 patch와 System.swift 사본은 Reports/STT006F353에 보존했다. canonical archive/export exit0, 아카이브·IPA 서명과296/version/source provenance/Internal-only/GPU entitlement를 확인했다. IPA137718968bytes와 전체 SHA256은 artifact-admission-296.json에 보존했다. upload exit0, ASC VALID/INTERNAL_ONLY·Internal build 포함·테스터1명·IN_BETA_TESTING·영어/한국어 안내 readback PASS로296 전달 완료. 브라우저 로그인 세션은 없어 화면 증거는 미관찰이고 실제 iPad 설치/재현/로그는 OPEN이다.
+- 현재/제한: 초기 Mac ENOSPC는 대표님 공간 확보 후 진행했고, 종료된 이번 own Simulator DD만 정리했다. 빌드 우회를 위한 source/dependency 변경과 Git stage/commit/push는 하지 않았고 기기/사용자 프로젝트/57·78 큐는 접근·재개하지 않았다. 실제 오디오 읽기 원인은 미확정이고 최신296 iPad 재현·로그가 필요하다. 이전 처리 provenance는291 source316b766a7이고 새295 세션 큐/삭제0이므로295 회귀 판정을 하지 않는다. test.md와 Reports/STT006F353 및 LOG006A352가 근거다.
+
+## PTH006F348 · 외부 URL·기록 없는 이전 sandbox의 실기기 검증
+
+- 원인/남은 범위: 다른 앱 Application/Documents도 치환하던 소스 결함은 FIX006C351에서 수정했다. 새 private 루트 기록은 앱이 실제 캡처한 현재 Documents만 저장하므로 수정 전 설치의 기록 없는 이전 UUID는 Taption 소유라고 입증할 수 없다.
+- 해결/소유자: BatchCaptionQueueStore의 app-document-roots.json과 BatchCaptionCollectionStore의 경로 복원 helper가 확인된 own root만 치환한다. 외부/unknown URL은 보존한다. 기록 없는 이전 경로를 추정하거나 사용자 프로젝트를 검증용으로 삭제하지 않는다.
+- 남은 검증 기준: 실제 Files 외부 앱 bookmark 대상과 Taption Documents의 동명 대조가 구분되는지 확인한다. 기존 설치·이전 UUID의 유효 접근/복원 가능 여부는 현재 기기 URL·bookmark·파일 근거로 판단한다. 원래 삭제 실패3개와 실제 권한·부분 삭제 재시도는 PRJ006F339에서 계속 추적한다.
+- 완료 근거/제한: 앱 target Simulator의 확인된 old root→현재 경로 그룹·자식, unknown/foreign Application Documents·AppGroup·/private alias, 외부 URL이 동명 로컬 사본을 삭제하지 못하는 대조 PASS. 실제 Files/legacy 복원은 OPEN. test.md의 FIX006C351과 ios/Reports/FIX006C351/focused-r2-selector-audit.json. 이번 소스는 기존 TestFlight295에 포함되지 않았다.
+
+## ALL006E344 · temp.md 남은 작업 실행 재개
+
+- 요청/원인: 대표님이 temp.md 실행 ㄱㄱ로 잔여 범위를 재개하도록 지시하셨다. 현재 main의 승인된 로컬 변경과 00.02.90 (294), 이전 성공·실패 근거와 사용자 자료를 보존한다.
+- 해결/순서: 현재 기기 연결·잠금을 확인하고 중단된 자막 형식 저장/취소부터 이어간다. 기기 대기 중에는 QUE005B337의 백그라운드 GPU/lease 진단과 HLP005F323의 기존 도움말 녹화 방향/동작 구간을 먼저 확인한다. 동일 소스의 통과 검사를 반복하지 않고 첫 미입증 기준만 진행한다.
+- 범위: 추적은 temp.md/test.md, 새 근거는 ios/Reports/ALL006E344/와 해당 요청의 Reports 폴더다. 앱/테스트/도움말 산출물 수정이 필요하면 정확한 소유자 경로·원인·검증 기준을 먼저 기록한다. 대표님의 최신 답변은 현재 iPhone11만 사용 가능하므로 이 기기로 공통 iPhone 화면 검증을 진행한다. 과거 iPhone11 제외 지시는 이번 사용 가능 답변으로 대체한다. Simulator 재설치는 제외한다. 기존57/78개 큐를 자동 실행하지 않으며 새 검증은 별도 통제 입력을 사용한다.
+- 검증 기준/현재 전제: 완료한 기준만 원래 ID에서 제거하고 전체 잔여를 원본/기기/손·청취/자원 근거와 별개로 추적한다. iPhone11 Pro는 connected/잠금 해제이며 기존 앱00.02.78(282)의 설정·자료를 먼저 보존한다. iPad/iPhone18 전용 검증은 해당 기기 복구 전 OPEN이다. 촬영 원본21개·AUDI_A6 등 보류된 자료를 합성 입력으로 대신하지 않는다.
+- 새 후보 범위: QUE005B337의 진단 코드가294 소스 이후 추가됐으므로 앱 소스를 동결한 뒤 iPhone 설치 직전에00.02.91(295)을 구분한다. 버전 스킬의 AppVersion.swift, 소문자 project.pbxproj, TaptionTests.swift의 네 checkpoint, 활성 RELEASE_v00.02.91.md가 버전 허용 경로이며 이전294 노트 사본은 Reports에 보존한다. 같은 설정 UI의15개 삭제 회귀를 반복하지 않고295 버전 checkpoint/정식 빌드·설치 readback·실제 설정 트랜잭션을 각각 확인한다. 새 진단은 GPU 정책 수정이나 iPad0/2 해결 근거로 계산하지 않는다.
+- 295 현재: 정식 기기/test build와 버전 selector1/1, primary 설치·registry readback, 원래 설정/아바타11개 해시 보존 PASS다. UI runner는 자동화 모드 활성화 시간 초과로 selector0실행/초기화 합성 실패1이며 자체 lock/세션은 종료됐다. 이 실패 근거를 보존한다. 대표님의 최신 출근/TestFlight 지시에 따라 UI 자동화 답변 대기는 배포 전제로 두지 않고 REL006D345의 Simulator 검증과 TestFlight 전달로 진행한다. REL006D345에서 Simulator 정확한4개 집중 테스트와 두 화면/저장·기본값 검증을 마치고00.02.91(295) TestFlight VALID/Internal1테스터 노출 및 한국어·영어 안내 readback PASS로 전달했다. 완료한 전달 항목은 test.md와 REL006D345/delivery-verdict-295.json으로 이동했다. 실제 기기 저장/취소/기본값·삭제 확대 및 iPad background0/2/raw GPU는 대표님 검증 OPEN이다.
+
+## SET006D340 · 표시 설정의 세로 모드 키보드 위치 제거
+
+- 요청/원인: 대표님이 설정 → 표시의 세로 모드 키보드 위치 기능을 제거하도록 요청하셨다.
+- 해결: 표시 화면의 선택 행과 사용하지 않는 행 구현을 제거한다. 기존 프로젝트·설정 데이터와 키보드 편집 동작은 보존한다.
+- 허용 경로/심볼: ios/Taption/UI/Release/SettingsRelease/EditorSettingsPopupView+Release.swift의 portraitKeyboardPositionRow/displayAppearanceSection, temp.md, test.md, ios/Reports/SET006D340/.
+- 검증 기준: 표시 화면에 해당 선택 항목이 없고 다른 표시 설정·프로젝트 데이터가 보존된다. 소스 검사·컴파일과 실제 화면 검증을 구분한다.
+- 현재: 소스·번역/문서 검사·컴파일과 00.02.90 (294) 실제 iPad 설치/표시 화면 위·중간·하단 검증 PASS. 기존 저장값을 바꾸지 않았다. 현재 지시에 따른 iPad/iPhone17e Simulator 화면 검증도 PASS다. iPhone 실기기 화면은 대표님 검증 OPEN으로 남기며 배포 전제로 대기하지 않는다. 완료 근거는 test.md와 ios/Reports/PRJ006F343/physical-r3/commands/settings-display*다.
+
+## SUB006M341 · 자막 저장 형식을 자막스타일의 시스템 탭으로 이동
+
+- 요청/원인: 설정 → 시스템의 자막 저장 형식을 자막스타일의 화자 옆에 새 시스템 탭을 만들어 옮긴다.
+- 해결: text/background/speaker/system 순서로 탭을 배치하고 기존 draftSubtitleSaveFormat·onSetSubtitleSaveFormat 저장 경로를 사용한다. 기존 선택값, 화자 색상 태그와 프리미엄 조건을 보존한다.
+- 허용 경로/심볼: ios/Taption/UI/Release/SubtitleStylePanelView.swift의 StyleTab/tabContent/setSpeakerColorTagsEnabled, SubtitleStylePanelView+System.swift의 systemControls, SubtitleStylePanelView+Speaker.swift의 premiumFeature(for:), SettingsRelease/EditorSettingsPopupView+Release.swift의 systemCategoryContent, 이동 후 불필요한 SettingsRelease/EditorSettingsPopupView+SpeakerSettings.swift 제거, Core/Common/Utilities/AppUIStrings.swift의 시스템 탭 문구, Language/screens/subtitle_style.json과 정식 생성 ios/Taption/Resources/LanguageCatalog.json 및 *.lproj/Localizable.strings, ios/TaptionTests/UI/SubtitleStylePopupViewTests.swift의 기존 탭 기대값, temp.md, test.md, ios/Reports/SET006D340/.
+- 검증 기준: 화자 옆 시스템 탭에서 기존 자막 저장 형식의 선택·저장·취소·기본값 의미가 유지되고 설정 시스템에는 중복 표시되지 않는다. 영어/한국어 문구, 기존 저장 트랜잭션 검사, 컴파일과 실제 iPad/iPhone 화면 검증을 구분한다.
+- 현재: 시스템 탭/저장형식 이동과 기존 draft·저장 콜백 연결 및 컴파일 PASS. 설정 관련 실기기 테스트 7개가 통과했고 UI 소스는 294까지 동일하다. 294 실제 iPad의 화자 옆 시스템 탭/일반·화자 색상 표시와 draft 선택 PASS. 295 iPad Simulator에서 취소/재열기와 직접·확인창 저장 디스크 반영, iPhone17e Simulator에서 네 탭 배치와 내 기본값 저장/불러오기/취소가 PASS다. iPad Simulator의 내 기본값 메뉴 자동화가 열리지 않은 실패 명령도 보존한다. 실제 저장·취소·사용자 기본값 왕복 및 iPhone 실기기는 대표님 검증 OPEN으로 넘긴다. 294 iPad 잠금/CoreDevice 연결 상실 근거는 보존하되 연결 복구를295 배포 전제로 요구하지 않는다. 새 근거는 ios/Reports/REL006D345/다.
+- 리뷰 수정 완료: FIX006C351에서 SUB006F349의 기본값 파일 저장/현재 적용을 분리하고 SUB006F350의 직렬화에 현재 draft 형식을 반영했다. 실제 ContentViewModel/기본값 파일 저장소의 현재 스타일·dirty/Undo·recent 보존과 명시적 Apply 대조, 두 초기 값 불일치·일치의4조합 왕복을 Simulator 앱 target에서 검증했다. 기존295 UI 근거와 구분하며 iPad My Defaults 메뉴·실제 Save/Cancel/재실행은 OPEN이다.
+
+## SET006M342 · 문제 신고의 업로드·이메일 한 줄 배치
+
+- 요청/원인: 설정 → 시스템의 로그 보내기 업로드를 아래 문제 신고에 합쳐 문제 신고 — 업로드 / 이메일 한 줄로 표시한다.
+- 해결: 기존 업로드 콜백과 이메일 동의·앵커 경로를 유지하면서 두 버튼을 같은 문제 신고 행에 배치한다. 안내에는 각 동작의 기존 설명을 함께 제공한다.
+- 허용 경로/심볼: ios/Taption/UI/Release/SettingsRelease/EditorSettingsPopupView+Release.swift의 diagnosticsLogExportRow/bugReportRow/systemCategoryContent, Core/Common/Utilities/AppUIStrings.swift의 settingsBugReportActionSeparator, Language/screens/settings.json과 정식 생성 ios/Taption/Resources/LanguageCatalog.json 및 *.lproj/Localizable.strings, temp.md, test.md, ios/Reports/SET006D340/.
+- 검증 기준: 별도 로그 보내기 행은 사라지고 문제 신고 제목·업로드·이메일이 한 줄에 표시된다. 업로드는 기존 iCloud 로그 저장, 이메일은 기존 동의 후 Mail 흐름을 유지한다. 실행 검증을 위해 실제 전송하지 않으며 컴파일과 화면·동의 검증을 분리한다.
+- 현재: 두 버튼/구분자·기존 콜백/앵커·번역·컴파일 PASS. 294 실제 iPad에서 한 줄 배치와 이메일 동의 기본 해제/끔·Mail 열기 비활성·취소를 확인했다. 외부 업로드·메일 전송은 실행하지 않았다. 295 iPad/iPhone17e Simulator의 한 줄 배치도 PASS이며 iPhone 제목·두 버튼 중심은 y440.5로 같다. iPhone 실기기 화면은 대표님 검증 OPEN이다. 근거는 test.md와 ios/Reports/PRJ006F343/physical-r3/commands/settings-{system,email}*, ios/Reports/REL006D345/의 두 Simulator verdict다.
+
 ## PRJ006F339 · 개별·그룹 프로젝트 삭제와 재등장 차단
 
 - 요청/원인: 남아 있는 프로젝트가 삭제되지 않으며 그룹도 삭제해야 한다. 대표님은 그룹 모음과 하위 프로젝트를 함께 삭제하도록 선택하셨다. UI가 collection entry의 삭제를 숨기고, 저장소 삭제는 일반 managed FCPXML만 받으며, 최근 목록 삭제가 별도 collection catalog를 갱신하지 않는 경로를 확인했다. 일반 프로젝트의 bookmark 경로와 폴더/파일명 불일치도 구분한다.
 - 해결: 모든 프로젝트에 확인 후 삭제를 제공한다. 그룹 저장소가 manifest identity·자식 경로를 검증한 뒤 네이티브 프로젝트와 생성 assets만 삭제하고 원본 영상·SRT/MOV는 보존한다. 삭제된 그룹/편집 자식의 늦은 큐 저장과 복구를 차단하고 열린 문서의 자동 저장을 종료한다. 최근 목록·그룹 카탈로그를 함께 갱신한다.
 - 허용 경로/심볼: SharedEditorHomeViews.swift(projectEntryButton/confirmation), ContentViewModel.swift(deleteProjectBrowserEntry/purgeDeletedProjectFromHome 및 삭제 closure), ContentView.swift(그룹 삭제 연결), LocalAISSProjectStore.swift(deleteProject), RecentProjectStore.swift(삭제된 프로젝트 catalog purge), BatchCaptionCollectionStore.swift(검증된 native project 삭제), BatchCaptionQueueStore.swift(직렬 삭제/삭제 marker/복구), BatchCaptionQueueCoordinator.swift(실행 중단과 삭제 전환), ContentViewModel+FCPXMLSave.swift(삭제 도중 지연 save 차단), Language/screens/projects.json과 정식 생성 localization resources, temp.md/test.md/FEATURE_BOUNDARIES.md 및 활성 릴리스 노트, ios/Reports/PRJ006F339/. 새 후보 직전 AppVersion.swift/project.pbxproj/TaptionTests.swift도 버전 스킬 범위에 포함한다.
 - 현재 입증: 삭제 구현은 f2b1ede311f4c5a989999969f6b330d87f33eb90에서 반영했다. 290 실기기에서 발견한 AppUIStrings.projectCardDeleteConfirmMessage의 카탈로그 source 불일치는 한 줄 수정하고 316b766a7c701aea8f1ad4d4f3d7b2efb36c8630/00.02.87(291)로 전달했다. 실제 iPad의 그룹 Delete 활성·확인창 한국어 보존 안내·확인 취소와 Help 전체 SHA, Internal 그룹/테스터 및 TestFlight 설치를 확인했다. 57/78개 큐 원시 JSON은 설치 전후 동일하고 stopped/자동 재개 false다. 정확한 RemoteControl 호스트1실행/1통과/0실패/0스킵은 화면 명령 운반 근거이며 삭제 실행 테스트가 아니다. 근거 test.md와 ios/Reports/PRJ006F339/physical-r3/physical-verdict-291.json.
-- 남은 검증 기준: 통제된 검증용 복사본으로 개별과 그룹/하위 프로젝트를 실제 삭제하고 목록·재실행·늦은 저장/복구에서 재등장하지 않는지 확인한다. 이름 불일치·bookmark 경로·권한 상실·부분 삭제 재시도·편집 자식 재등록을 구분하고 원본/SRT/MOV 및 다른 그룹 보존을 대조한다. 실제 삭제0건이며 이 기준은 OPEN이다. 사용자57/78개 그룹·원본·완료 결과는 검증용으로 자동 삭제하지 않는다.
+- 추가 입증: PRJ006F343에서 실제291의 collection.json 부재/이전 sandbox 경로를 확인해 삭제 경로를 수정하고 00.02.90 (294)로 설치했다. 정확한 실기기 회귀 15/15, 통제된 개별 1개·그룹 3개 실제 삭제와 재실행 후 비재등장, 원본/별도 SRT/MOV·네 owner 큐·원래 catalog·current 선택 보존 PASS다. 294 설치 소스는 8e28bb0e18b9a49986949631a89d7d72f68209d4-dirty이며 291 TestFlight와 구분한다. 완료된 PRJ006F343 항목은 test.md와 physical-r3/deletion-verdict-r294.json으로 옮겼다.
+- 남은 검증 기준: 이름 불일치·bookmark 경로의 확대 사례, 실제 권한 상실·부분 삭제 재시도·편집 자식 재등록을 검증한다. 집중 테스트의 권한/손상 거부 및 늦은 저장/복구 PASS를 이 확대 실기기 검증으로 대신하지 않는다. 사용자57/78개 그룹·원본·완료 결과는 검증용으로 자동 삭제하지 않는다.
+- 최신 업로드: LOG006A352의 2026-10-06 12:33:49 패키지는295 launch와 이전 처리 세션을 함께 담고 있지만 project_browser_project_delete 이벤트는0이다. 이 보존 구간으로 원래3개 프로젝트의 삭제 실패 원인을 확정하거나 FIX006C351 실제 적용 PASS로 닫지 않는다.
 
 ## QUE005B337 · 짧은 SD 영상 두 개의 실제 백그라운드 큐 검증
 
@@ -17,6 +77,8 @@
 - 검증 종료/실패: 일반 `00.02.85 (289)`/전체 SHA `d3594d337401a4b2b2fe27c9bed3275904534668`에서 실제 SD 0025(23.891초)·0034(20.320초)를 실행했다. 0025는 Files 전환 후 준비 단계에서 일시정지했다. 0034는 실제 background 진입 뒤 VAD를 완료했지만 자동자막 인식으로 넘어가기 전에 일시정지했다. **전체 백그라운드 완료 0/2**이며 continued-processing 등록·submit·handler 시작은 확인했고 만료는 false였다.
 - 복귀 대조/보존: foreground에서는 2/2 완료, 자막4/7개·SRT/MOV 생성과 보관본/실제 App Documents/project SRT 해시를 확인했다. 두 MOV 실제 decoded alpha·길이도 확인했다. 두 번째 복귀는 새 앱 세션으로 시작해 명시적 Resume가 필요했다. 최신 메인 설정 재수집으로 첫 항목 컷 분석 on/a4e8…, 두 번째 off/2dc6…이며 동일 설정 A/B로 해석하지 않는다. 테스트 큐는 completed2를 보존하고 닫았으며, 기존57개는 stopped/자동 재개 false·completed3/failed4/paused1/ready49로 다시 열었다. 이전78개까지 모든 항목 기록이 기준과 같다. 정확한 RemoteControl selector1실행/1통과/0실패/0스킵, quit/exit0·자체 lock 해제를 확인했다.
 - 남은 원인/재검증: 앱의 foreground/background GPU guard에서 멈추는 흐름과 일치하지만 `BGTaskScheduler.supportedResources` 원시값은 미측정이다. 서명 GPU entitlement는 true이므로 권한 누락·영구 하드웨어 미지원·OS 오류를 확정하지 않는다. 실제 supportedResources/request GPU/handler·lease/guard 값을 같은 시점에 측정하고 해당 소유자에서 수정 방향을 정한 뒤 전체 background 완료를 재검증한다. 복귀 시 새 프로세스 원인, 신규 SD MOV 외부 전체 바이트·원본 전체 해시·청취·잠금/만료/자원은 OPEN이다. native Files 검색의 결과 없음은 출력 부재 증거가 아니다.
+- 재개 진단 범위: 현재 소스의 Core/Common/Utilities/ContinuedAnalysisTaskCoordinator.swift에 supportedResources 원시값/지원·GPU 요청·session/handler·lease 수·만료·실제 app 상태의 읽기 전용 로그를 추가한다. UI/Release/Features/BatchCaptionQueue/BatchCaptionQueueCoordinator.swift의 background 진입과 BatchCaptionQueueProcessingAdapter.swift의 GPU 필요 단계 guard에서 같은 snapshot을 기록한다. 승인된 기존 설정/삭제 변경과 자료는 보존하며 이 진단은 실행 guard·자원·만료 정책을 바꾸지 않는다. 소스/컴파일과 실제 raw 측정 및 전체 완료 0/2 재검증을 별개로 판정한다. 기기 설치 직전 새 후보를 구분하고, 진단 산출물은 ios/Reports/QUE005B337/resume-r2/에 보존한다.
+- 최신 업로드: LOG006A352에서 이전 처리 세션의12:12:57 continued expiration은 inactive/preserve_foreground_runtime이며12:12:58 active 복귀 후12:17:04 완료했다. 해당 보존 구간의 main 큐7항목 저장 완료를 이전289의 실제 background0/2 해결 근거로 계산하지 않는다. 전체 패키지의 continued_analysis_gpu_state는0이고 새295 세션은 실행/로그 패키지 요청만 있어 실제 supportedResources/request/handler/lease 동시 raw 측정은 계속 OPEN이다.
 - 근거: `ios/Reports/QUE005B337/physical-r1/verdict.json`, events-final-selected/serialized, queue-background-first/analysis, output-hash-readback/output-measurements/decoded-alpha, safe-final-preservation, 실제 Resume/Pause·Files·복귀·기존 큐 복원 화면과 xcresult-selector-readback. 앱 소스·후보는 변경하지 않았다.
 
 
@@ -107,11 +169,13 @@
 - 원인: 한국어1단계 physical pilot의 XCUITest selector는 실행됐으나, 러너 재설치로 컨테이너 UUID가 실제 바뀌어 기존 절대 신호 경로 생성에서 sandbox 권한513으로 실패했다. ready/영상 동작은 미입증이다.
 - 해결: HelpScreenshotCaptureUITests에 단일 안전한 상대 캐시 폴더 옵션을 추가해 테스트 프로세스가 현재 sandbox URL을 해석한다. 기존 절대 경로 프로토콜은 유지하고 앱 코드/버전은 변경하지 않는다.
 - 입증: 테스트 소스716c2f584의 한국어 pilot r2에서 정확한 HelpScreenshotCaptureUITests/testRecordRequestedHelpTutorialClip()1실행/1통과/0실패/0스킵, 현재 sandbox ready/ACK와 홈→Photos 선택 화면 전환을 확인했다. 실제 MP4163.071667초/204프레임 전체 디코드 성공. 근거 Reports/HLP005F323/physical-ko-r2/verdict.json.
-- 남은 기준: 녹화 원본의 display matrix -45도와 옆으로 저장된 실제 픽셀 때문에 재생 방향이 잘못된다. 긴 자동화 대기/시작 화면도 포함한다. 방향과 실제 동작 구간을 정리한 도움말 영상 및 기기 재생을 확인할 때까지 OPEN이며 28개 전체 완료로 확대하지 않는다.
+- 현재 진단/허용 산출물: 기존 MP4의 회전정보를 적용하지 않은 원본 프레임0/70/90/120초는 글자가 정상인 가로 화면이다. 저장된 -45도 display matrix가 재생 방향을 바꾸는 원인으로 관측됐다. 이전 raw sideways 기록은 최신 원본 픽셀 관찰로 구분한다. 원본 attachments MP4는 보존하고 ios/Reports/HLP005F323/normalization-r1/에 회전 matrix0의 재인코딩 없는 사본과 실제 홈→Photos 동작 구간 검수용 사본만 생성한다. 원본 압축 packet SHA/PTS/DTS/duration과 디코드 프레임·회전정보를 대조하고 기기 재생/28개 전체는 별도 OPEN으로 유지한다.
+- 추가 입증: normalization-r1의 무재인코딩 사본은 회전 matrix0이며 원본과 mdat 바이트/204개 압축 packet SHA·정확한 유리수 PTS/DTS/duration/204개 디코드 픽셀 SHA·시각이 동일하다. 최종 홈→Photos 미리보기는8초/240프레임/start0이고 실제 첫 홈/마지막 Photos 화면의 정상 가로 방향을 관찰했다. 원본은 보존한다. 초기 stream-copy trim34.94초와 input-seek 파생본6.17초는 실패한 검수 시도로 구분해 보존한다. 근거 final-verdict.json/packet-preservation.json/independent-container-audit.json 및 home-to-photos-preview-final.mp4다.
+- 남은 기준: 기술적 방향/동작 구간 사본은 검수했으나 실제 기기 재생과28개 전체 도움말 동작·설명은 OPEN이다. 원본 -45도 metadata 오류를 픽셀 회전 오류로 다시 기록하지 않는다. 교정 사본의 정적 프레임이나 디코드 통과로 기기 재생을 대신하지 않는다.
 
 ## ALL005E320 · 전체 잔여 작업 실행
 
-- 범위: 모든 잔여 항목의 도움말·iPhone18 검증을 재개한다. 최신 대표님 지시로 iPhone11은 제외/OPEN이며 추가 인증·재시도하지 않는다. 시뮬레이터는 재설치하지 않는다. 기존 증거는 소스·입력·설정이 일치할 때 재사용한다.
+- 범위: 모든 잔여 항목의 도움말·iPhone 검증을 재개한다. 최신 대표님 답변에 따라 현재 사용 가능한 iPhone11 Pro에서 공통 화면을 진행하고 iPhone18 전용 게이트는 OPEN이다. 시뮬레이터는 재설치하지 않는다. 기존 증거는 소스·입력·설정이 일치할 때 재사용한다.
 - 순서: 프로젝트 제목 → 교정노트 → 큐/그룹 → 실행·복구·저장 → 편집 정합성 → UI/도움말/iPhone → 음성/필터 → 출력/성능/자원. 각 ID의 구현·자동·실기기·자료·손/청취 게이트를 분리한다.
 - 자료: 촬영 원본MP4 21개·AUDI_A6·실제 장시간Photos·외부 편집 왕복 자료는 지금 준비 불가다. 해당 게이트는 OPEN으로 보존하고 나머지를 먼저 진행한다.
 - 전달: 필수 원본 검증과 대표님 손/청취 판정 후 최종 소스 동결·새 후보·main 커밋/푸시·iPad 설치·TestFlight VALID/Internal/테스터 노출·설치 readback을 입증한다. 알려진 OPEN을 유지한 Internal 검증 후보의 최신 전달은00.02.87(291)/앱 SHA316b766a7이며 REL006D338의 실제 그룹·테스터 화면과 iPad TestFlight 설치·Help 전체 SHA까지 입증했다. 최종 원본/손/청취 검증과 App Store 제출의 승인을 의미하지 않는다.
@@ -426,14 +490,32 @@
 
 ## 새 채팅에서 이어갈 프롬프트
 
-```text
-Taption Studio(/Users/u_mo_c/Documents/taption studio)의 temp.md 잔여 항목을 이어가세요. 대표님께 한국어 존댓말로 보고하세요.
+최신 추가 지시: 대표님의 최신 업로드 로그를 LOG006A352에서 확인했습니다. TaptionLogs-20261006-123349.txt.gz의 header는295/iPadOS27.0.1이며 새0069A0EE 세션의12:33:39 launch로295를 확인했습니다. 앞선494C2ADD 처리 세션과 섞여 있고 그 생성 provenance는291 소스316b766a7입니다. 보존된 이전 main 큐7항목은 SRT/MOV 저장 완료, 추가 auto_caption_remainder4개 source는 audio_track_load -11828/-12847·인식0인데 summary statusok입니다. STT006F353에 후속 원인 구분/상태 판정 기준을 남겼습니다.12:12:57 inactive에서 expiration 후 active 복귀/12:17:04 완료는 실제 background 전체 성공의 근거가 아닙니다. 삭제/GPU 상세 이벤트0·새295 큐 처리0이므로 원래3개/295의 GPU gate를 닫지 마세요. test.md와 Reports/LOG006A352/analysis.md·analysis-verdict.json이 최신 로그 근거입니다. 소스/기기/큐/배포/Git은 변경하지 않았습니다. Mac ENOSPC로 실행 종료된 자체 FIX006C351 DD만 정리했으며 이제 그 경로는 없습니다.
 
-1. 먼저 git status --short --branch와 AGENTS.md를 읽고 필요한 repo 스킬만 끝까지 읽으세요. Claude Code를 쓰면 repo wrapper 및 caveman/ponytail 전제를 확인하세요. 시뮬레이터를 재설치하지 않고 iPhone11은 제외합니다. 원본·완료 결과·실패 증거·.kiro·다른 세션 lock을 보존합니다.
-2. 최신 설치/배포 후보는00.02.87(291), 내장 앱 전체 SHA는316b766a7c701aea8f1ad4d4f3d7b2efb36c8630입니다. main 소스 push·서명 archive/export·VALID/INTERNAL_ONLY·Internal 그룹/테스터 실제 화면·iPad TestFlight 설치/열기·Help 전체 SHA·한국어 삭제 안내를 확인했습니다. 이후 문서 HEAD와 내장 앱 SHA를 구분하세요. 정확한 근거는 ios/Reports/REL006D338/{candidate-291,artifact-admission-291,delivery-verdict-291,asc-internal-readback-291,browser-observed-readback-291,final-git-readback}.json과 ios/Reports/PRJ006F339/physical-r3/physical-verdict-291.json입니다. 같은 IPA를 다시 업로드하거나 새 코드 없이 후보를 재생성하지 마세요. 오래된284 전달 목표는291로 대체 완료했으며 실제284 설치는 NOT_RUN입니다.
-3. 첫 미입증 항목은 PRJ006F339의 실제 프로젝트 삭제/복구입니다. 구현은 그룹과 native 하위 프로젝트를 함께 삭제하고 원본·별도 SRT/MOV를 보존합니다. 290의 영문 확인창 오류는 AppUIStrings source 상수와 catalog 불일치였고291에서 실제 한국어 확인창으로 수정 확인했습니다. Delete 활성/확인 취소는 PASS지만 실제 삭제0건입니다. 통제된 복사본으로 개별/그룹 삭제·재실행·늦은 save·권한 상실/부분 삭제 retry·편집 자식 재등록을 검증하세요. 사용자의 실제57/78개 그룹을 검증용으로 삭제하지 마세요. 명령 러너의 PASS로 이 동작을 닫지 마세요.
-4. QUE005B337은 일반289/d3594d337401a4b2b2fe27c9bed3275904534668의 실제 짧은 SD0025/0034 검증에서 전체 background 완료0/2입니다. 준비 중 정지 또는 background VAD 완료 후 인식 전에 정지했으며 foreground 완료는2/2입니다. SRT/MOV·실제 project SRT 해시·decoded alpha는 보존됐습니다. 만료false·서명 GPU entitlement true이지만 실제 supportedResources/request/handler/lease/guard 동시값은 미측정입니다. 이 값을 먼저 측정하고 해당 소유자의 수정 범위를 정하세요. 두 번째 복귀의 새 앱 프로세스 원인·새 MOV 외부 전체 바이트·원본 해시·청취도 OPEN입니다. 근거 ios/Reports/QUE005B337/physical-r1/를 필요한 구간만 읽으세요. 291은 이 실패를 해결한 후보가 아닙니다.
-5. 사용자57개 job8B93826D-8D00-42BF-9E3D-5035FD9F393C와78개 job9575DD42-1DB0-4DD6-93A0-7A5F75FDBA73는291 설치 후에도 원시 바이트/파싱 JSON/SHA가 기준과 동일하고 stopped/자동 foreground 재개false입니다. 각각 completed3/failed4/paused1/ready49 및 completed17/noSpeech3/ready58을 보존했습니다. 남은 전체 작업은 대표님이 설정 후 직접 진행하시므로 새 지시 없이 자동 재개/실패 재시도하지 마세요. 근거 PRJ006F339/physical-r3/testflight-preservation-readback.json입니다. 0005–0007 MOV는 native Files의 SD에서 이름을 확인했고 실제 SRT 기본 저장은 App Documents/project였습니다. 이 실행의 SRT를 SD 저장 PASS로 계산하지 마세요.
-6. physical-r2의 정확한 RemoteControlUITests/testRemoteControlSession()은1실행/0통과/1실패/0스킵, TestFlight 설치 전환 중 snapshot timeout/exit65입니다. 제품 크래시로 해석하지 마세요. physical-r3는1실행/1통과/0실패/0스킵·quit/exit0·소유 lock 해제입니다. 재사용253 명령 호스트와291 제품 후보를 구분하세요. 모든 UI/빌드 핸들은 종료됐으며 종료 핸들을 재사용하지 마세요. 실제 TestFlight 자동 업데이트는 원래값1로 복원했고 앱에는 삭제 확인창이 남아 있지 않습니다.
-7. 나머지는 temp.md의 첫 미입증 단계와 최신 test.md 근거를 따라 진행하세요. 촬영 원본MP4 21개·AUDI_A6·장시간Photos·외부 편집 왕복·손/청취·도움말·iPhone18·실제 큐 복구·240/120Hz·메모리/발열은 기존 OPEN입니다. 없는 촬영 원본을 LRF/합성 입력의 통과로 대신하지 마세요. 수정 전 경로/심볼 범위를 정하고 집중 증거를 재사용하세요. 빌드/테스트/기기 명령은 공용 소유 lock으로 직렬 실행하며 Xcode27의 Swift5/sandbox/Lifetimes/regex 설정과 정식 스크립트를 유지합니다. 실제 완료만 temp.md에서 삭제하고 test.md·소유자 개발문서·활성 RELEASE_v00.02.87.md에 기록하세요. 새 변경의 설치/배포는 소스 동결 후 새 후보로 구분합니다.
+최신 추가 지시: 대표님의 네 Diff comments를 FIX006C351에서 수정했습니다. 삭제 preflight/pending/complete 분리, 앱이 캡처한 Documents root만 복원, 기본값 파일 저장/현재 프로젝트 적용 분리, 현재 draft 형식의 기본값 직렬화를 실제 앱 소유자에 반영했습니다. Simulator build/test r2 exit0, 정확한26 logical selectors/매개변수 포함34사례 통과·실패0·스킵0·누락0입니다. test.md와 ios/Reports/FIX006C351/focused-r2-selector-audit.json/source-freeze-r2.json이 최신 근거입니다. 소스 수정 항목은 완료해 제거했고 실제 Files/기록 없는 이전 root는 PTH006F348, 삭제 확대는 PRJ006F339, 실제 자막 Save/Cancel/기본값은 SUB006M341에 남겼습니다. 현재 미커밋 소스는 이미 배포된295와 다르며 새 version/archive/upload/install은 하지 않았습니다. 295의 과거 UI·배포 근거를 이번 수정의 실제 기기 PASS로 계산하지 마세요.
+
+```text
+Taption Studio(/Users/u_mo_c/Documents/taption studio)의 temp.md 잔여 항목을 이어가세요. 대표님께 한국어 존댓말로 보고하세요. 현재 파일·test.md의 최신 근거가 오래된 인수인계보다 우선합니다.
+
+최신 로그: LOG006A352를 먼저 읽으세요.295 launch 이후 처리/삭제가 없는 새 session과291 소스 provenance의 이전 session이 섞여 있습니다. 추가 원본 인식의 오디오 track 읽기 실패4건/statusok 문제는 STT006F353에 OPEN입니다. 원래3개 삭제/실제 GPU 진단은 해당 로그에 없어 기존 gate를 유지합니다. 로그 확인만 완료했으며 현재 app source freeze는 FIX006C351과 동일합니다. /tmp/taption-fix006c351-sim은 ENOSPC를 해결하기 위해 실행 종료/소유권을 확인한 후 정리됐습니다. 기존 xcresult/Reports를 재사용하며 삭제된 DD의 실행 핸들을 재개하지 마세요.
+
+최신 지시: 대표님이 iPad를 가지고 출근하셨으며 가능한 검증을 Simulator로 마무리하고 TestFlight에 빌드를 올리면 실제 기기로 검증해 로그를 보내신다고 명시적으로 승인하셨습니다. iPhone UI 자동화 답변이나 iPad USB 연결을 TestFlight 전달의 전제로 요구하지 마세요. 전달 요청 REL006D345를 완료했습니다.00.02.91(295)은 canonical Release archive/export·양쪽 서명·Internal 전용 IPA·업로드 exit0·ASC VALID 및 Internal그룹1테스터·웹 테스트 중 노출·한국어/영어 안내 readback PASS입니다. ASC 테스터 화면의 설치됨00.02.91(295) 표시도 보존했으나 직접 기기 version/launch/behavior 증거로 계산하지 않습니다. 배포 근거는 test.md와 ios/Reports/REL006D345/delivery-verdict-295.json/asc-internal-readback.json/asc-internal-295.jpg입니다. 완료 전달 항목은 temp.md에서 제거했고 실제 기기 기준은 기존 ID에 OPEN으로 남겼습니다. 모든 소유 실행 핸들/lock은 종료·해제됐습니다. 종료 핸들·완료 빌드를 반복하지 마세요. 대표님의295 실기기 결과/로그를 받으면 먼저 해당 실패의 raw와 가장 가까운 소유자를 구분하세요.
+
+현재 소스/배포 구분: main HEAD/upstream은8e28bb0e18b9a49986949631a89d7d72f68209d4이며 Git 커밋·stage·push·branch/worktree는 승인받지 않아 하지 않았습니다. 기존 TestFlight295 동결21개 파일/26개 변경 경로는 Reports/REL006D345/source-freeze-before-archive.json/candidate-295-source.patch/candidate-295-System.swift에 보존돼 있습니다. 현재는 FIX006C351의 미커밋 리뷰 수정이 추가된29개 변경 경로·25개 동결 입력으로 그295와 다릅니다. 수정 범위 밖의15개 기존 후보 파일은 SHA가 동일하고 추가3경로는 ContentViewModel+Settings.swift, ContentViewModelTests+SaveExport.swift, FEATURE_BOUNDARIES.md입니다. source-freeze-r2.json/final-verdict.json을 먼저 확인하세요. 버전4소유자는 여전히00.02.91(295)이지만 이 라벨이 현재 수정의 배포를 입증하지 않습니다. 새 물리 설치/배포를 수행할 때만 source freeze 뒤 version 스킬에 따라 별도 후보를 지정하세요. 이번 source 수정은295에 포함되지 않았습니다.
+
+완료한 검증:294 실제 iPad에서 PRJ006F343의 통제 그룹3개+개별1개 삭제·cold relaunch 비재등장·삭제 marker·원본/별도 SRT/MOV 및 네 owner 큐/catalog/current 보존 PASS, 정확한 collection14개+버전1개 실기기15/15 PASS입니다. 사용자 원래 프로젝트는 삭제하지 않았습니다.295는 iPhone11 Pro 정식 device/test build·버전 selector1/1·primary 설치/registry295·기존 설정 원시 바이트 및 아바타11개 해시 보존 PASS입니다. 실제 iPhone UI runner는 자동화 활성화 timeout으로 selector0실행/합성 초기화 실패1/exit65였고 소유 lock/세션 종료 근거를 보존합니다.
+
+Simulator 보완: 설치된 iOS27에서 정식 build-for-testing와 SubtitleStylePopupViewTests의 정확한4개 selector4/4 PASS. iPad13-inch/M5의 표시 키보드 행 제거, 신고 Upload/Email 한 줄(y508.5), 이메일 동의 off/Mail 비활성/취소, 화자 옆 System 탭, 형식 취소·재열기와 직접/확인창 저장 디스크 반영 PASS. iPhone17e390×844pt의366pt 패널 배치, 신고 한 줄(y440.5), 내 기본값 저장(태그 true·editor plain 보존)/불러오기/취소 PASS. iPad My Defaults 메뉴 자동화는 열리지 않아 해당 왕복 OPEN입니다. 두 RemoteControl selector는 각각 실행1/통과1/누락0이며 product assert와 구분합니다. 두 Simulator는 원래 Shutdown으로 복귀했고 이번 inactive 전용 DerivedData만 정리했습니다. 다른 Simulator·캐시·DerivedData를 재귀 검색/삭제하지 마세요. 근거 REL006D345의 simulator-focused-r1-selector-audit.json, ipad/iphone-simulator-settings-verdict.json, 두 ui-r1-selector-audit.json입니다.
+
+실기기 남은 범위: 대표님의295 TestFlight 결과/로그는 이전 배포 소스 기준으로 해석하세요. FIX006C351 네 수정의 실제 기기 검증은 이후 별도 설치/배포 없이 닫을 수 없습니다. 자막 형식 저장·취소/재실행·내 기본값, 삭제 확대 사례, 실제 Files/기록 없는 이전 root와 iPad background0/2/raw GPU 진단이 남습니다. SET006D340/SUB006M341/SET006M342의 실제 iPad 화면과 Simulator 증거는 test.md에서 재사용하며 미관찰 실제 기기 기준을 Simulator로 닫지 마세요. PRJ006F339의 실제 권한 상실/부분 삭제 재시도/편집 자식 재등록은 OPEN입니다.
+
+백그라운드: QUE005B337의289/d3594d337401a4b2b2fe27c9bed3275904534668에서 짧은 SD0025(23.891초)/0034(20.320초) 전체 background 완료0/2, foreground2/2였습니다. continued request/handler와 만료false·서명GPU entitlement true만 입증됐으며 supportedResources/request/handler/lease/guard 동시 raw는 미측정입니다.295에 읽기 전용 진단을 추가하고 정식 컴파일했으나 guard/자원/만료 정책은 바꾸지 않았습니다. 기기 로그를 받기 전에 하드웨어 미지원·OS 문제·해결을 확정하지 마세요. 문제 신고 업로드 전에 실패를 재시도/큐를 자동 재개하지 않습니다.
+
+자료 보존:57개 job8B93826D-8D00-42BF-9E3D-5035FD9F393C는271624바이트/SHA113fd2333f66863dd304d2610b72242d908cf7b51492cc3160950610cff8ebc4,78개 job9575DD42-1DB0-4DD6-93A0-7A5F75FDBA73는396085바이트/SHAff4173a3b845ecb0316eaa35151d45f90ecb7b43e96def9ab5f1cf7dbdf8f860으로294 설치/통제 삭제 전후 동일하고 stopped/자동 재개 false입니다. 네 owner 큐, 기존 recent/collection catalog와 current EC2CAD2E-2841-42C6-88AB-03A52D89E51B도 동일합니다. 사용자 프로젝트·원본·완료 결과와 다른 세션 lock을 보존하세요. 기존 큐 자동 실행/실패 재시도/자료 삭제를 하지 마세요.
+
+도움말: HLP005F323/normalization-r1의 무재인코딩 방향 사본은 잘못된 -45도 display matrix만 identity로 바꿨고 원본204 packet/decoded frame hash 및 정확한 rational timing을 보존했습니다.8초 홈→Photos 미리보기240프레임도 별도 파생 사본입니다. shipping 도움말 자산은 교체하지 않았으며 실제 재생/28개 전체, 원본21개/AUDI_A6·청취·손·외부 편집기·codec/자원은 해당 기존 ID의 OPEN 기준을 유지합니다.
+
+먼저 git status --short --branch와 AGENTS.md, 필요한 스킬만 끝까지 읽고 closest owner/정확한 경로 allowlist를 정하세요. Xcode는 owner-aware build lock과 canonical Xcode27 flags를 사용합니다. 이미 통과한 검사를 새 변경/위험 없이 반복하지 마세요. 프로젝트 작업을10자리 ID와 원인·해결·검증 기준으로 temp.md에 기록하고 근거를test.md에 남깁니다. proven-complete 항목만 제거하며 별도 채팅 인수인계 파일을 만들지 마세요.
 ```
+
+최신 실행 근거 (STT006F353): 00.02.92(296) 진단 TestFlight 전달을 완료했습니다. 현재 source.freeze는 Reports/STT006F353/source-freeze-before-archive.json의30 app inputs/8e28bb0e18b9a49986949631a89d7d72f68209d4-dirty이고 exact18 인식·UI selectors 및 후보 버전 checkpoint1/1 통과입니다. canonical archive/export/signature/upload exit0, ASC VALID/INTERNAL_ONLY·Internal·tester1·IN_BETA_TESTING 및 ko/en-US notes readback을 delivery-verdict-296.json에 기록했습니다. 기존295와 현재296의 source가 다르므로295 관측으로296 실제 기기 gate를 닫지 마세요. 기존 리뷰4건은 이번296에 포함되며 기존26 logical/34cases 소스 근거를 유지합니다. 실제 audio_track_load 원인은 새296 iPad 로그로 구분해야 하고 원래3개 삭제/외부 Files·기록 없는 legacy root/My Defaults SaveCancel/whole-background0/2는 OPEN입니다. 이 실행의 /tmp/taption-stt006f353-sim만 종료 후 정리됐으며 그 DD를 재개하지 마세요. Git stage/commit/push/기기설치/사용자 데이터 접근·삭제·57·78큐 재개는 하지 않았습니다.

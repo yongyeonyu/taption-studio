@@ -2290,6 +2290,8 @@
 "Ad Privacy" = "광고 개인정보";
 "settingsAppliedMessage" = "설정이 적용되었습니다.";
 "Settings updated." = "설정이 적용되었습니다.";
+"settingsBugReportActionSeparator" = "/";
+"/" = "/";
 "settingsBugReportActionTitle" = "이메일";
 "Email" = "이메일";
 "settingsBugReportDetail" = "최근 진단 자료를 정제한 뒤 Taption 지원팀에 이메일로 보냅니다. Mail에서 승인하기 전에는 기기 밖으로 전송되지 않습니다.";
@@ -3160,6 +3162,7 @@
 "subtitleStyleSpeakerPrefixTitle" = "접두어";
 "Prefix" = "접두어";
 "subtitleStyleSpeakerTabTitle" = "화자";
+"subtitleStyleSystemTabTitle" = "시스템";
 "subtitleStyleTextColorTitle" = "텍스트 색상";
 "Text Color" = "텍스트 색상";
 "subtitleStyleTextTabTitle" = "텍스트";
@@ -4475,6 +4478,8 @@
 "audioEnhancementBypassTitle" = "끄기";
 "Bypass" = "끄기";
 "audioEnhancementCancelTitle" = "취소";
+"sourceSubtitleRecognitionIncompleteMessage" = "추가 원본 자막 인식을 완료하지 못했습니다. 기존 자막은 유지됩니다.";
+"Additional source caption recognition couldn't finish. Existing captions are preserved." = "추가 원본 자막 인식을 완료하지 못했습니다. 기존 자막은 유지됩니다.";
 
 /* Screen: voice */
 "voiceInputLiveVADCancelledMessage" = "음성 캡처를 취소했습니다.";

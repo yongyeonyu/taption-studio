@@ -11,6 +11,32 @@ import Testing
 // the non-ad tests recovered from the removed monetization test file, adapted to
 // the direct-save flow.
 extension ContentViewModelTests {
+    @Test func savingSubtitleStyleDefaultDoesNotApplyOrDirtyCurrentProject() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = SubtitleStyleUserSettingsStore(baseDirectoryURL: root)
+        let model = ContentViewModel(previewMode: false, subtitleStyleUserSettingsStore: store)
+        let baseline = model.subtitleStyleSettings
+        let dirty = model.hasUnsavedSubtitleStyleChanges
+        let canUndo = model.canUndoSubtitleEdit
+        let canRedo = model.canRedoSubtitleEdit
+        var draft = baseline
+        draft.textColorHex = "#FF0000"
+        draft.usesSpeakerColorTags.toggle()
+
+        model.saveSubtitleStyleUserSettings(draft)
+
+        #expect(store.load() == draft.normalized)
+        #expect(model.subtitleStyleSettings == baseline)
+        #expect(model.hasUnsavedSubtitleStyleChanges == dirty)
+        #expect(model.canUndoSubtitleEdit == canUndo && model.canRedoSubtitleEdit == canRedo)
+        #expect(!FileManager.default.fileExists(atPath: store.recentSettingsURL.path))
+        // Positive control: the project's explicit Apply still commits the draft.
+        model.applySubtitleStyleSettings(draft)
+        #expect(model.subtitleStyleSettings == draft.normalized)
+        #expect(FileManager.default.fileExists(atPath: store.recentSettingsURL.path))
+    }
+
     @Test(arguments: [false, true])
     func editsDuringProjectCacheCompletionRemainUnsaved(initiallyEmpty: Bool) async throws {
         let localProject = makeLocalProjectStore()

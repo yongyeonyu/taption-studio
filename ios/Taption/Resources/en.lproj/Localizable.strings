@@ -2417,6 +2417,8 @@
 "Ad Privacy" = "Ad Privacy";
 "settingsAppliedMessage" = "Settings updated.";
 "Settings updated." = "Settings updated.";
+"settingsBugReportActionSeparator" = "/";
+"/" = "/";
 "settingsBugReportActionTitle" = "Email";
 "Email" = "Email";
 "settingsBugReportDetail" = "Review and email a sanitized recent diagnostics package to Taption Support. Nothing leaves the device until you approve it in Mail.";
@@ -3321,6 +3323,7 @@
 "subtitleStyleSpeakerPrefixTitle" = "Prefix";
 "Prefix" = "Prefix";
 "subtitleStyleSpeakerTabTitle" = "Speaker";
+"subtitleStyleSystemTabTitle" = "System";
 "subtitleStyleTextColorTitle" = "Text Color";
 "Text Color" = "Text Color";
 "subtitleStyleTextTabTitle" = "Text";
@@ -4727,6 +4730,8 @@
 "audioEnhancementBypassTitle" = "Bypass";
 "Bypass" = "Bypass";
 "audioEnhancementCancelTitle" = "Cancel";
+"sourceSubtitleRecognitionIncompleteMessage" = "Additional source caption recognition couldn't finish. Existing captions are preserved.";
+"Additional source caption recognition couldn't finish. Existing captions are preserved." = "Additional source caption recognition couldn't finish. Existing captions are preserved.";
 
 /* Screen: voice */
 "literal_voiceinputpanelcomponents_793_ead93e3d" = "Microphone waveform";

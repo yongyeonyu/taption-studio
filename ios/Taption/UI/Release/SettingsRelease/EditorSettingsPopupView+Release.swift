@@ -1264,29 +1264,6 @@ extension EditorSettingsPopupView {
     }
 
 
-    var portraitKeyboardPositionRow: some View {
-        segmentedSettingRow(
-            title: uiText(AppUIStrings.settingsPortraitKeyboardPositionTitle),
-            detail: uiText(AppUIStrings.settingsPortraitKeyboardPositionDetail),
-            selection: Binding(
-                get: { settings.portraitKeyboardPosition },
-                set: { onChange(settings.updatingPortraitKeyboardPosition($0)) }
-            ),
-            options: [
-                SettingsSegmentedOption(
-                    value: .belowTrackpad,
-                    title: uiText(AppUIStrings.settingsPortraitKeyboardBottomTitle)
-                ),
-                SettingsSegmentedOption(
-                    value: .aboveTrackpad,
-                    title: uiText(AppUIStrings.settingsPortraitKeyboardTopTitle)
-                )
-            ],
-            accessibilityID: "picker.settings.portrait_keyboard_position",
-            maxControlWidth: 260
-        )
-    }
-
     var mainPlaybackWidgetLocationRow: some View {
         segmentedSettingRow(
             title: uiText(AppUIStrings.settingsMainPlaybackWidgetTitle),
@@ -1575,88 +1552,65 @@ extension EditorSettingsPopupView {
     }
 
 
-    var diagnosticsLogExportRow: some View {
-        Group {
-            if showsDiagnosticsLogExport {
-                menuSettingRow(
-                    title: uiText(AppUIStrings.settingsDiagnosticsLogExportTitle),
-                    detail: uiText(AppUIStrings.settingsDiagnosticsLogExportDetail)
-                ) {
-                    Button(action: onPrepareDiagnosticsLogPackage) {
-                        HStack(spacing: TaptionSettingsDropdownMetrics.horizontalPadding) {
-                            Image(systemName: "square.and.arrow.up")
-                                .font(.system(
-                                    size: TaptionTypographyMetrics.standardIconSize,
-                                    weight: .semibold
-                                ))
-                                .foregroundStyle(editorInterfaceSettings.palette.accentPrimaryStroke)
-
-                            Text(uiText(AppUIStrings.settingsDiagnosticsLogExportActionTitle))
-                                .font(.system(
-                                    size: TaptionTypographyMetrics.buttonFontSize,
-                                    weight: .semibold
-                                ))
-                                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                        }
-                        .padding(.horizontal, TaptionSettingsDropdownMetrics.horizontalPadding)
-                        .frame(height: TaptionSettingsDropdownMetrics.standardVisibleHeight)
-                        .background(editorInterfaceSettings.palette.subtleControlFill)
-                        .taptionSoftControlChrome(
-                            border: editorInterfaceSettings.palette.border
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("button.settings.send_logs")
-                }
-            }
-        }
-    }
-
-    /// External support reports always begin at the non-persisted consent gate.
-    /// No package exists until the owner checks the box and opens Mail.
+    /// Email reports begin at the non-persisted consent gate; the separate
+    /// iCloud upload action retains its existing local log-export callback.
     var bugReportRow: some View {
         Group {
             if showsDiagnosticsLogExport {
                 menuSettingRow(
                     title: uiText(AppUIStrings.settingsBugReportTitle),
-                    detail: uiText(AppUIStrings.settingsBugReportDetail)
+                    detail: uiText(AppUIStrings.settingsDiagnosticsLogExportDetail)
+                        + " " + uiText(AppUIStrings.settingsBugReportDetail)
                         + " " + uiText(AppUIStrings.bugReportScreenRecordingGuidance)
                 ) {
-                    Button {
-                        var session = bugReportConsentSession
-                        session.open()
-                        bugReportConsentSession = session
-                    } label: {
-                        HStack(spacing: TaptionSettingsDropdownMetrics.horizontalPadding) {
-                            Image(systemName: "exclamationmark.bubble")
-                                .font(.system(
-                                    size: TaptionTypographyMetrics.standardIconSize,
-                                    weight: .semibold
-                                ))
-                                .foregroundStyle(editorInterfaceSettings.palette.accentPrimaryStroke)
-
-                            Text(uiText(AppUIStrings.settingsBugReportActionTitle))
-                                .font(.system(
-                                    size: TaptionTypographyMetrics.buttonFontSize,
-                                    weight: .semibold
-                                ))
-                                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                        }
+                    HStack(spacing: TaptionPopupMetrics.rowSpacing) {
+                        Button(
+                            uiText(AppUIStrings.settingsDiagnosticsLogExportActionTitle),
+                            action: onPrepareDiagnosticsLogPackage
+                        )
+                        .font(.system(
+                            size: TaptionTypographyMetrics.buttonFontSize,
+                            weight: .semibold
+                        ))
+                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                         .padding(.horizontal, TaptionSettingsDropdownMetrics.horizontalPadding)
                         .frame(height: TaptionSettingsDropdownMetrics.standardVisibleHeight)
                         .background(editorInterfaceSettings.palette.subtleControlFill)
                         .taptionSoftControlChrome(
                             border: editorInterfaceSettings.palette.border
                         )
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("button.settings.send_logs")
+
+                        Text(uiText(AppUIStrings.settingsBugReportActionSeparator))
+                            .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                            .accessibilityHidden(true)
+
+                        Button(uiText(AppUIStrings.settingsBugReportActionTitle)) {
+                            var session = bugReportConsentSession
+                            session.open()
+                            bugReportConsentSession = session
+                        }
+                        .font(.system(
+                            size: TaptionTypographyMetrics.buttonFontSize,
+                            weight: .semibold
+                        ))
+                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                        .padding(.horizontal, TaptionSettingsDropdownMetrics.horizontalPadding)
+                        .frame(height: TaptionSettingsDropdownMetrics.standardVisibleHeight)
+                        .background(editorInterfaceSettings.palette.subtleControlFill)
+                        .taptionSoftControlChrome(
+                            border: editorInterfaceSettings.palette.border
+                        )
+                        .buttonStyle(.plain)
+                        // iPad anchors the activity popover to this exact rect.
+                        .onGeometryChange(for: CGRect.self) { proxy in
+                            proxy.frame(in: .global)
+                        } action: { frame in
+                            bugReportShareAnchor = frame
+                        }
+                        .accessibilityIdentifier("button.settings.report_problem")
                     }
-                    .buttonStyle(.plain)
-                    // iPad anchors the activity popover to this exact rect.
-                    .onGeometryChange(for: CGRect.self) { proxy in
-                        proxy.frame(in: .global)
-                    } action: { frame in
-                        bugReportShareAnchor = frame
-                    }
-                    .accessibilityIdentifier("button.settings.report_problem")
                 }
             }
         }
@@ -1930,7 +1884,6 @@ extension EditorSettingsPopupView {
         VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
             accentThemeRow
             mainPlaybackWidgetLocationRow
-            portraitKeyboardPositionRow
             timeFrameWidgetToggle
             subtitleTimeFormatRow
             subtitlePreviewWidgetToggle
@@ -1972,9 +1925,7 @@ extension EditorSettingsPopupView {
             voiceInputLocaleRow
             temporaryStorageRow
             modelStorageRow
-            diagnosticsLogExportRow
             bugReportRow
-            speakerSettingsSection
             videoExportSettingsSection
             Button {
                 onFactoryReset()

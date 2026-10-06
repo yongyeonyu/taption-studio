@@ -899,6 +899,19 @@ extension ContentViewModel {
                     "status": .string("started")
                 ]
             )
+            var inputFields = NLESourceSubtitleMediaDiagnostics.fields(for: mediaURL)
+            inputFields.merge([
+                "recognition_request_id": .string(requestID.uuidString),
+                "recognition_media_source": .string(recognitionSource.recognitionMediaSource),
+                "input_asset_provided": .bool(recognitionSource.playerAsset != nil),
+                "security_scope_retained_at_dispatch": .bool(nleSecurityScopedSourceURLByKey.values.contains {
+                    $0.standardizedFileURL == mediaURL.standardizedFileURL
+                }),
+                "shared_audio_cache_key_digest": .string(AISSProjectSourceSubtitleAssetStore.digest(sharedClipAudioCacheKey)),
+                "requested_duration_sec": .double(duration),
+                "status": .string("dispatched")
+            ]) { _, new in new }
+            logAutomation("whisper_menu_recognition_media_input", fields: inputFields)
             let sharedClipAudioTask = Task.detached(priority: backgroundTaskPriority) {
                 try await Self.whisperSharedClipAudioCacheStore.acquire(
                     key: sharedClipAudioCacheKey,

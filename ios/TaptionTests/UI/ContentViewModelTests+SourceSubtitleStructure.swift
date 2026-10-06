@@ -1,6 +1,7 @@
 import Foundation
 import Combine
 import Testing
+import TaptionSpeechRuntimeKit
 @testable import Taption
 
 /// Source-subtitle structure (소스 도메인 자막 2단계) — 표시 전환 + 편집
@@ -14,6 +15,98 @@ import Testing
 /// legacy projects never enter any of these paths.
 @MainActor
 struct ContentViewModelSourceSubtitleStructureTests {
+    @Test("Additional recognition failure preserves captions and rejects a stale completion")
+    func additionalRecognitionFailurePreservesCaptionsAndRejectsStaleCompletion() throws {
+        let entry = NLESourceSubtitleEntry(startFrame: 0, endFrame: 30, text: "preserved", origin: .importedFile)
+        let model = try Self.makeModel(clips: [Self.clip(timeline: 0..<30, source: 0..<30)], entries: [entry])
+        let captions = model.subtitles
+        let revision = model.subtitleSourceRevision
+        let dirty = model.unsavedSubtitleChanges
+        let undoCount = model.subtitleEditHistory.undoCount
+        let requestID = UUID()
+        model.sourceSubtitleRecognitionRequestID = requestID
+        model.statusMessage = "main output complete"
+        var failed = NLESourceSubtitleRecognitionScheduler.Summary()
+        failed.plannedChunkCount = 2
+        failed.failedChunkCount = 1
+        model.finishSourceSubtitleRecognition(summary: failed, requestID: UUID())
+        #expect(model.statusMessage == "main output complete")
+        #expect(model.sourceSubtitleRecognitionRequestID == requestID)
+        model.finishSourceSubtitleRecognition(summary: failed, requestID: requestID)
+        #expect(model.statusMessage == AppUIStrings.sourceSubtitleRecognitionIncompleteMessage)
+        #expect(AppUILocalization.english.text(model.statusMessage) == AppUIStrings.sourceSubtitleRecognitionIncompleteMessage)
+        #expect(AppUILocalization(language: .korean).text(model.statusMessage) == "추가 원본 자막 인식을 완료하지 못했습니다. 기존 자막은 유지됩니다.")
+        #expect(model.sourceSubtitleRecognitionRequestID == nil)
+        #expect(model.subtitles == captions)
+        #expect(model.subtitleSourceRevision == revision)
+        #expect(model.unsavedSubtitleChanges == dirty)
+        #expect(model.subtitleEditHistory.undoCount == undoCount)
+        model.statusMessage = "new project"
+        model.finishSourceSubtitleRecognition(summary: failed, requestID: requestID)
+        #expect(model.statusMessage == "new project")
+    }
+
+    @Test("A cancelled additional pass does not replace the existing status with failure")
+    func cancelledAdditionalRecognitionDoesNotPublishFailure() {
+        let model = ContentViewModel()
+        let requestID = UUID()
+        model.sourceSubtitleRecognitionRequestID = requestID
+        model.statusMessage = "main output complete"
+        var cancelled = NLESourceSubtitleRecognitionScheduler.Summary()
+        cancelled.failedChunkCount = 1
+        cancelled.wasCancelled = true
+        model.finishSourceSubtitleRecognition(summary: cancelled, requestID: requestID)
+        #expect(model.statusMessage == "main output complete")
+        #expect(model.sourceSubtitleRecognitionRequestID == nil)
+    }
+
+    @Test("Media diagnostics distinguish a readable input from missing media without exposing paths")
+    func sourceRecognitionMediaDiagnosticsArePrivateAndDiscriminating() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let mediaURL = directory.appendingPathComponent("private-name.mov")
+        try Data([1, 2, 3, 4]).write(to: mediaURL)
+        let readable = NLESourceSubtitleMediaDiagnostics.fields(for: mediaURL)
+        let missing = NLESourceSubtitleMediaDiagnostics.fields(for: directory.appendingPathComponent("missing.mov"))
+        #expect(readable["input_exists"] == .bool(true))
+        #expect(readable["input_readable"] == .bool(true))
+        #expect(readable["input_size_bytes"] == .int(4))
+        #expect(missing["input_exists"] == .bool(false))
+        #expect(missing["input_size_bytes"] == .int(-1))
+        #expect(readable["input_url_digest"] != missing["input_url_digest"])
+        for value in readable.values {
+            if case .string(let text) = value {
+                #expect(!text.contains(directory.path))
+                #expect(!text.contains("private-name"))
+            }
+        }
+        let failure = WhisperRecognitionAudioExtractionError.exportFailed(
+            WhisperRecognitionAudioExtractionFailure(stage: .audioTrackLoad, route: .assetReaderWriter, sourceStartTime: 0, requestedDuration: 1, attemptCount: 1, errorDomain: "AVFoundationErrorDomain", errorCode: -11828, underlyingErrorDomain: "NSOSStatusErrorDomain", underlyingErrorCode: -12847)
+        )
+        let fields = NLESourceSubtitleMediaDiagnostics.errorFields(for: failure)
+        #expect(fields["failure_stage"] == .string("audio_track_load"))
+        #expect(fields["error_code"] == .int(-11828))
+        #expect(fields["underlying_error_code"] == .int(-12847))
+    }
+
+    @Test("Input diagnostics are correlated only with the current recognition request")
+    func sourceRecognitionDiagnosticsRejectStaleRequests() {
+        var events: [(String, [String: AutomationLogValue])] = []
+        let model = ContentViewModel(automationLogger: { event, fields in
+            events.append((event, fields))
+        })
+        events.removeAll()
+        let requestID = UUID()
+        model.sourceSubtitleRecognitionRequestID = requestID
+        model.logSourceSubtitleRecognitionDiagnostic("probe", fields: [:], requestID: UUID(), reason: "test")
+        #expect(events.isEmpty)
+        model.logSourceSubtitleRecognitionDiagnostic("probe", fields: ["input_exists": .bool(true)], requestID: requestID, reason: "test")
+        #expect(events.count == 1)
+        #expect(events.first?.1["recognition_request_id"] == .string(requestID.uuidString))
+        #expect(events.first?.1["input_exists"] == .bool(true))
+    }
+
     private final class CommittedPresentationProbe:
         SubtitleTimelineCommittedPresentationConsumer {
         private(set) var packets: [SubtitleTimelineCommittedPresentationPacket] = []

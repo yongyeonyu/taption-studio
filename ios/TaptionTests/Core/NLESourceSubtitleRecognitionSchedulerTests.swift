@@ -98,9 +98,13 @@ struct NLESourceSubtitleRecognitionSchedulerTests {
     @MainActor
     private final class LogRecorder {
         private(set) var events: [String] = []
+        private(set) var completedFields: [String: AutomationLogValue] = [:]
 
-        func append(_ event: String) {
+        func append(_ event: String, fields: [String: AutomationLogValue] = [:]) {
             events.append(event)
+            if event == "source_subtitle_recognition_completed" {
+                completedFields = fields
+            }
         }
     }
 
@@ -171,7 +175,7 @@ struct NLESourceSubtitleRecognitionSchedulerTests {
             pacing: .immediate,
             store: store,
             persist: { _, _ in },
-            log: { event, _ in logs.append(event) }
+            log: { event, fields in logs.append(event, fields: fields) }
         )
         // Visible (60 frames → one 60-frame chunk) precedes remainder chunks.
         #expect(recorder.recognizedRanges.first == 120..<180)
@@ -184,6 +188,7 @@ struct NLESourceSubtitleRecognitionSchedulerTests {
         #expect(logs.events.contains("source_subtitle_recognition_started"))
         #expect(logs.events.contains("source_subtitle_recognition_progress"))
         #expect(logs.events.contains("source_subtitle_recognition_completed"))
+        #expect(logs.completedFields["status"] == .string("ok"))
     }
 
     @Test("A yielding pacing seam is counted and logged")
@@ -328,9 +333,10 @@ struct NLESourceSubtitleRecognitionSchedulerTests {
                     )
                 )
             },
-            log: { event, _ in firstLogs.append(event) }
+            log: { event, fields in firstLogs.append(event, fields: fields) }
         )
         #expect(firstSummary.wasCancelled)
+        #expect(firstLogs.completedFields["status"] == .string("interrupted_resumable"))
         #expect(firstSummary.completedChunkCount == 1)
         #expect(firstLogs.events.contains("source_subtitle_recognition_interrupted"))
 
@@ -423,17 +429,73 @@ struct NLESourceSubtitleRecognitionSchedulerTests {
             pacing: .immediate,
             store: store,
             persist: { _, _ in },
-            log: { event, _ in logs.append(event) }
+            log: { event, fields in logs.append(event, fields: fields) }
         )
         // One failure abandons the source's remaining chunks.
         #expect(recorder.recognizedRanges.count == 1)
         #expect(summary.failedChunkCount == 1)
         #expect(summary.completedChunkCount == 0)
+        #expect(logs.completedFields["status"] == .string("failed"))
+        #expect(logs.completedFields["failed_chunk_count"] == .int(1))
         #expect(logs.events.contains("source_subtitle_recognition_chunk_failed"))
         #expect(store.domain(for: Self.sourceKey) == nil)
     }
 
     // MARK: - Open → hydrate round trip
+
+    @Test("A failed source does not stop another source or report overall success")
+    func failingSourceContinuesOtherSourceWithPartialFailure() async {
+        nonisolated struct MixedRecognizer: NLESourceSubtitleRangeRecognizing {
+            struct Failure: Error {}
+            func recognizeEntries(sourceKey: String, sourceFPS: Double, frameRange: Range<Int>) async throws -> [NLESourceSubtitleEntry] {
+                if sourceKey == "failed-source" { throw Failure() }
+                return [NLESourceSubtitleEntry(startFrame: frameRange.lowerBound, endFrame: frameRange.upperBound, text: "preserved", origin: .automaticRecognition)]
+            }
+        }
+        let store = NLESourceSubtitleStore()
+        let logs = LogRecorder()
+        let jobs = ["failed-source", "working-source"].map {
+            NLESourceSubtitleRecognitionJob(sourceKey: $0, sourceFPS: 30, mediaFrameCount: 60, visibleRanges: [0..<60], remainderRanges: [])
+        }
+        var persistedKeys: [String] = []
+        let summary = await NLESourceSubtitleRecognitionScheduler.run(
+            jobs: jobs, chunkDuration: 1, recognizer: MixedRecognizer(), pacing: .immediate, store: store,
+            persist: { key, _ in persistedKeys.append(key) },
+            log: { event, fields in logs.append(event, fields: fields) }
+        )
+        #expect(summary.failedChunkCount == 1)
+        #expect(summary.completedChunkCount == 2)
+        #expect(logs.completedFields["status"] == .string("partial_failure"))
+        #expect(persistedKeys == ["working-source", "working-source"])
+        #expect(store.domain(for: "failed-source") == nil)
+        #expect(store.domain(for: "working-source")?.recognizes(0..<60) == true)
+    }
+
+    @Test("No pending work is distinct from successful silent recognition")
+    func emptyJobsAndSilentRecognitionHaveDistinctCompletion() async {
+        nonisolated struct SilentRecognizer: NLESourceSubtitleRangeRecognizing {
+            func recognizeEntries(sourceKey: String, sourceFPS: Double, frameRange: Range<Int>) async throws -> [NLESourceSubtitleEntry] { [] }
+        }
+        let emptyLogs = LogRecorder()
+        let emptyStore = NLESourceSubtitleStore()
+        _ = await NLESourceSubtitleRecognitionScheduler.run(
+            jobs: [], recognizer: SilentRecognizer(), pacing: .immediate, store: emptyStore,
+            persist: { _, _ in Issue.record("Empty work must not persist") },
+            log: { event, fields in emptyLogs.append(event, fields: fields) }
+        )
+        #expect(emptyLogs.completedFields["status"] == .string("nothing_pending"))
+        let silentLogs = LogRecorder()
+        let job = NLESourceSubtitleRecognitionJob(sourceKey: Self.sourceKey, sourceFPS: 30, mediaFrameCount: 30, visibleRanges: [0..<30], remainderRanges: [])
+        let summary = await NLESourceSubtitleRecognitionScheduler.run(
+            jobs: [job], recognizer: SilentRecognizer(), pacing: .immediate, store: emptyStore,
+            persist: { _, _ in }, log: { event, fields in silentLogs.append(event, fields: fields) }
+        )
+        #expect(summary.completedChunkCount == 1)
+        #expect(summary.failedChunkCount == 0)
+        #expect(silentLogs.completedFields["status"] == .string("ok"))
+        #expect(emptyStore.domain(for: Self.sourceKey)?.recognizes(0..<30) == true)
+        #expect(emptyStore.domain(for: Self.sourceKey)?.entries.isEmpty == true)
+    }
 
     @Test("저장 → 재열기: domain and overlay hydrate a fresh store with edits intact")
     func openRestoreRoundTripHydratesStore() async throws {

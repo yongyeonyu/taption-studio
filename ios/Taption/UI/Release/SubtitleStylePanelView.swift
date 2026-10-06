@@ -266,6 +266,15 @@ struct SubtitleStylePopupView: View {
             || draftSubtitleSaveFormat != subtitleSaveFormat
     }
 
+    static func userDefaultSettings(
+        draft: SubtitleStyleSettings,
+        subtitleSaveFormat: EditorInterfaceSettings.SubtitleSaveFormat
+    ) -> SubtitleStyleSettings {
+        var result = draft.normalized
+        result.usesSpeakerColorTags = subtitleSaveFormat == .speakerColorTags
+        return result
+    }
+
     var body: some View {
         GeometryReader { proxy in
             let placement = TouchWidgetPopupPlacementPolicy(
@@ -810,7 +819,7 @@ struct SubtitleStylePopupView: View {
         .accessibilityAddTraits(isActive ? [.isSelected] : [])
     }
 
-    private func setSpeakerColorTagsEnabled(_ isEnabled: Bool) {
+    func setSpeakerColorTagsEnabled(_ isEnabled: Bool) {
         draft.usesSpeakerColorTags = isEnabled
         draftSubtitleSaveFormat = isEnabled ? .speakerColorTags : .plain
     }
@@ -829,6 +838,8 @@ struct SubtitleStylePopupView: View {
             return AnyView(backgroundControls)
         case .speaker:
             return AnyView(speakerControls)
+        case .system:
+            return AnyView(systemControls)
         }
     }
 
@@ -1103,7 +1114,9 @@ struct SubtitleStylePopupView: View {
                         : .plain
                 }
                 Button(uiText(AppUIStrings.subtitleStyleSaveAsUserDefaultTitle)) {
-                    onSaveUserDefault(draft.normalized)
+                    onSaveUserDefault(Self.userDefaultSettings(
+                        draft: draft, subtitleSaveFormat: draftSubtitleSaveFormat
+                    ))
                 }
             } label: {
                 HStack(spacing: 5) {
@@ -1351,6 +1364,7 @@ enum StyleTab: String, CaseIterable {
     case text
     case background
     case speaker
+    case system
 
     var title: String {
         switch self {
@@ -1360,6 +1374,8 @@ enum StyleTab: String, CaseIterable {
             return AppUIStrings.subtitleStyleBackgroundTabTitle
         case .speaker:
             return AppUIStrings.subtitleStyleSpeakerTabTitle
+        case .system:
+            return AppUIStrings.subtitleStyleSystemTabTitle
         }
     }
 }

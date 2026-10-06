@@ -15,6 +15,59 @@ nonisolated enum BatchCaptionCollectionStore {
         let original: BatchCaptionQueueAccessReference
     }
 
+    /// Rebase only roots captured by this app, never another app's Documents
+    /// merely because its container path has the same shape.
+    static func currentAppDocumentsURL(
+        for url: URL,
+        documents: URL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0],
+        knownPreviousDocuments: [URL] = []
+    ) -> URL {
+        var parts = url.standardizedFileURL.pathComponents
+        if parts.count > 1, parts[1] == "private" { parts.remove(at: 1) }
+        let prefix = ["/", "var", "mobile", "Containers", "Data", "Application"]
+        guard url.isFileURL, parts.count >= 8,
+              Array(parts.prefix(6)) == prefix,
+              UUID(uuidString: parts[6]) != nil, parts[7] == "Documents" else { return url }
+        let previous = URL(fileURLWithPath: NSString.path(withComponents: Array(parts.prefix(8))))
+        guard ([documents] + knownPreviousDocuments).contains(where: {
+            canonicalFilePath($0) == canonicalFilePath(previous)
+        }) else { return url }
+        return parts.dropFirst(8).reduce(documents) { $0.appendingPathComponent($1) }
+    }
+
+    /// Foundation only resolves the /private/var alias for an existing path.
+    /// A missing leaf must still compare equal to its readable parent scope.
+    static func canonicalFilePath(_ url: URL) -> String {
+        let path = url.resolvingSymlinksInPath().standardizedFileURL.path
+        if path == "/private/var" { return "/var" }
+        if path.hasPrefix("/private/var/") { return String(path.dropFirst("/private".count)) }
+        return path
+    }
+
+    /// fileExists alone also returns false for denied or unavailable providers.
+    /// Read an authorized ancestor and each existing component before treating
+    /// a missing name as proof; never walk above that authorization boundary.
+    static func provesMissingDocument(
+        at document: URL, within root: URL, fileManager: FileManager = .default
+    ) throws -> Bool {
+        let root = URL(fileURLWithPath: canonicalFilePath(root), isDirectory: true)
+        let document = URL(fileURLWithPath: canonicalFilePath(document))
+        guard document.path.hasPrefix(root.path + "/") else { return false }
+        let components = document.pathComponents.dropFirst(root.pathComponents.count)
+        var directory = root
+        for (index, component) in components.enumerated() {
+            let children = try fileManager.contentsOfDirectory(at: directory,
+                includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+            guard let child = children.first(where: { $0.lastPathComponent == component }) else { return true }
+            let values = try child.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+            guard values.isSymbolicLink != true else { throw BatchCaptionQueueError.invalidSnapshot }
+            if index == components.count - 1 { return false }
+            guard values.isDirectory == true else { throw BatchCaptionQueueError.invalidSnapshot }
+            directory = child
+        }
+        return false
+    }
+
     static func deletionDocument(at manifestURL: URL, expectedID: UUID) throws -> Document {
         guard manifestURL.lastPathComponent == "collection.json" else {
             throw BatchCaptionQueueError.invalidSnapshot
@@ -34,14 +87,23 @@ nonisolated enum BatchCaptionCollectionStore {
     /// project deletion. Retained SRT/MOVs and all source references survive.
     static func deleteNativeProjects(in directory: URL, preserving sources: [URL]) throws {
         let fm = FileManager.default
-        guard fm.fileExists(atPath: directory.path) else { return }
+        for url in try nativeProjectDeletionURLs(in: directory, preserving: sources, fileManager: fm) {
+            try fm.removeItem(at: url)
+        }
+    }
+
+    /// A group preflights every tree before recording intent or changing bytes.
+    static func nativeProjectDeletionURLs(
+        in directory: URL, preserving sources: [URL], fileManager fm: FileManager = .default
+    ) throws -> [URL] {
+        guard fm.fileExists(atPath: directory.path) else { return [] }
         let root = directory.resolvingSymlinksInPath().standardizedFileURL
         let protectedPaths = sources.map { $0.resolvingSymlinksInPath().standardizedFileURL.path }
         var enumerationError: Error?
         guard let enumerator = fm.enumerator(at: root,
             includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey], options: [],
             errorHandler: { _, error in enumerationError = error; return false }) else {
-            throw BatchCaptionQueueError.invalidSnapshot
+            throw enumerationError ?? BatchCaptionQueueError.invalidSnapshot
         }
         var documents: [URL] = []
         var assets: [URL] = []
@@ -64,15 +126,23 @@ nonisolated enum BatchCaptionCollectionStore {
         }
         // Resolve the entire bounded native tree before changing any bytes.
         if let enumerationError { throw enumerationError }
-        for url in documents + assets + receipts { try fm.removeItem(at: url) }
+        return documents + assets + receipts
     }
 
-    static func sourceURLs(in job: BatchCaptionQueueJob) -> [URL] {
+    static func sourceURLs(
+        in job: BatchCaptionQueueJob,
+        documents: URL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0],
+        knownPreviousDocuments: [URL] = []
+    ) -> [URL] {
         job.allItems.flatMap { item -> [URL] in
             var references: [BatchCaptionQueueAccessReference] = []
             if case .file(let reference) = item.source { references.append(reference) }
             if let original = item.originalSource { references.append(original) }
-            return references.flatMap { reference in [reference.url, (try? reference.resolve()) ?? reference.url] }
+            return references.flatMap { reference in
+                [reference.url, (try? reference.resolve()) ?? reference.url]
+                    .flatMap { [$0, currentAppDocumentsURL(for: $0, documents: documents,
+                        knownPreviousDocuments: knownPreviousDocuments)] }
+            }
         }
     }
 

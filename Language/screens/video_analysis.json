@@ -1813,6 +1813,19 @@
     {
       "variable": "audioEnhancementCancelTitle", "source": "Cancel", "eng": "Cancel", "kor": "취소",
       "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "sourceSubtitleRecognitionIncompleteMessage",
+      "source": "Additional source caption recognition couldn't finish. Existing captions are preserved.",
+      "eng": "Additional source caption recognition couldn't finish. Existing captions are preserved.",
+      "kor": "추가 원본 자막 인식을 완료하지 못했습니다. 기존 자막은 유지됩니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
     }
   ]
 }

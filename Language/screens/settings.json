@@ -1714,6 +1714,19 @@
       "zho": "N/A"
     },
     {
+      "variable": "settingsBugReportActionSeparator",
+      "source": "/",
+      "eng": "/",
+      "kor": "/",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "settingsBugReportActionTitle",
       "source": "Email",
       "eng": "Email",

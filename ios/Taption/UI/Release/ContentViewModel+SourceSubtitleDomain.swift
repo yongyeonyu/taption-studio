@@ -1,4 +1,40 @@
 import Foundation
+import TaptionSpeechRuntimeKit
+
+/// Input metadata only: never include the private path or recognition text.
+nonisolated enum NLESourceSubtitleMediaDiagnostics {
+    static func errorFields(for error: Error) -> [String: AutomationLogValue] {
+        if let extractionError = error as? WhisperRecognitionAudioExtractionError,
+           case .exportFailed(let failure) = extractionError {
+            return [
+                "failure_stage": .string(failure.stage.rawValue),
+                "extraction_route": .string(failure.route.rawValue),
+                "extraction_attempt": .int(failure.attemptCount),
+                "error_domain": .string(failure.errorDomain ?? "none"),
+                "error_code": .int(failure.errorCode ?? 0),
+                "underlying_error_domain": .string(failure.underlyingErrorDomain ?? "none"),
+                "underlying_error_code": .int(failure.underlyingErrorCode ?? 0)
+            ]
+        }
+        let failure = error as NSError
+        return ["error_domain": .string(failure.domain), "error_code": .int(failure.code)]
+    }
+
+    static func fields(for url: URL) -> [String: AutomationLogValue] {
+        let attributes = url.isFileURL
+            ? try? FileManager.default.attributesOfItem(atPath: url.path) : nil
+        let knownExtensions: Set<String> = ["mov", "mp4", "m4v", "m4a", "caf", "wav", "aiff", "mp3"]
+        let fileExtension = url.pathExtension.lowercased()
+        return [
+            "input_url_digest": .string(AISSProjectSourceSubtitleAssetStore.digest(url.standardizedFileURL.absoluteString)),
+            "input_is_file_url": .bool(url.isFileURL),
+            "input_exists": .bool(url.isFileURL && FileManager.default.fileExists(atPath: url.path)),
+            "input_readable": .bool(url.isFileURL && FileManager.default.isReadableFile(atPath: url.path)),
+            "input_size_bytes": .int((attributes?[.size] as? NSNumber)?.intValue ?? -1),
+            "input_container": .string(knownExtensions.contains(fileExtension) ? fileExtension : "other")
+        ]
+    }
+}
 
 /// WhisperKit-backed adapter for the source-caption recognition scheduler:
 /// recognizes ONE source frame range through the existing partial
@@ -10,6 +46,8 @@ nonisolated struct NLESourceSubtitleWhisperRangeRecognizer: NLESourceSubtitleRan
     let modelFolder: URL
     let scratchDirectory: URL
     let localeIdentifier: String
+    var inputMetadataBySourceKey: [String: [String: AutomationLogValue]] = [:]
+    var diagnosticLog: (@Sendable (String, [String: AutomationLogValue]) async -> Void)? = nil
 
     enum RecognizerError: Error {
         case mediaUnavailable(sourceKey: String)
@@ -27,13 +65,34 @@ nonisolated struct NLESourceSubtitleWhisperRangeRecognizer: NLESourceSubtitleRan
         let start = FrameClockSync.time(for: frameRange.lowerBound, fps: fps)
         let end = FrameClockSync.time(for: frameRange.upperBound, fps: fps)
         guard end > start else { return [] }
-        let rows = try await runtime.reRecognizeRange(
-            sourceAudioURL: mediaURL,
-            modelFolder: modelFolder,
-            scratchDirectory: scratchDirectory,
-            range: start...end,
-            localeIdentifier: localeIdentifier
-        )
+        var inputFields = NLESourceSubtitleMediaDiagnostics.fields(for: mediaURL)
+        inputFields.merge(inputMetadataBySourceKey[sourceKey] ?? [:]) { _, new in new }
+        inputFields.merge([
+            "source_digest": .string(AISSProjectSourceSubtitleAssetStore.digest(sourceKey)),
+            "source_fps": .double(fps),
+            "chunk_start_frame": .int(frameRange.lowerBound),
+            "chunk_end_frame": .int(frameRange.upperBound),
+            "range_start_sec": .double(start),
+            "range_end_sec": .double(end),
+            "input_origin": .string("source_file_url"),
+            "status": .string("started")
+        ]) { _, new in new }
+        await diagnosticLog?("source_subtitle_recognition_input", inputFields)
+        let rows: [WhisperRecognitionDraftRow]
+        do {
+            rows = try await runtime.reRecognizeRange(
+                sourceAudioURL: mediaURL,
+                modelFolder: modelFolder,
+                scratchDirectory: scratchDirectory,
+                range: start...end,
+                localeIdentifier: localeIdentifier
+            )
+        } catch {
+            inputFields.merge(NLESourceSubtitleMediaDiagnostics.errorFields(for: error)) { _, new in new }
+            inputFields["status"] = .string(error is CancellationError ? "cancelled" : "failed")
+            await diagnosticLog?("source_subtitle_recognition_input_failed", inputFields)
+            throw error
+        }
         return rows.compactMap { row in
             guard !row.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 return nil
@@ -666,6 +725,7 @@ extension ContentViewModel {
             return nil
         }
         var mediaURLBySourceKey: [String: URL] = [:]
+        var inputMetadataBySourceKey: [String: [String: AutomationLogValue]] = [:]
         let videoClips = nleTimelineClips.filter { $0.kind == .video }
         let keyByClipID = nleWaveformSourceKeyByClipID(for: videoClips)
         for clip in videoClips {
@@ -674,16 +734,25 @@ extension ContentViewModel {
             }
             if let url = resolvedFileBackedRuntimeURL(for: clip) {
                 mediaURLBySourceKey[key] = url
+                inputMetadataBySourceKey[key] = ["url_resolution": .string("runtime_resolved")]
             } else if let url = clip.sourceURL, url.isFileURL {
                 mediaURLBySourceKey[key] = url
+                inputMetadataBySourceKey[key] = ["url_resolution": .string("raw_clip_fallback")]
             }
         }
         if mediaURLBySourceKey.isEmpty,
            let key = nleWaveformSourceKeyForSelectedVideo(),
            let url = selectedVideoURL, url.isFileURL {
             mediaURLBySourceKey[key] = url
+            inputMetadataBySourceKey[key] = ["url_resolution": .string("selected_video_fallback")]
         }
         guard !mediaURLBySourceKey.isEmpty else { return nil }
+        for (key, url) in mediaURLBySourceKey {
+            let scopeRetained = nleSecurityScopedSourceURLByKey.values.contains {
+                $0.standardizedFileURL == url.standardizedFileURL
+            }
+            inputMetadataBySourceKey[key, default: [:]]["security_scope_retained_at_dispatch"] = .bool(scopeRetained)
+        }
         let scratchDirectory = TaptionTemporaryWorkspace
             .voiceDirectory(fileManager: .default)
             .appendingPathComponent("SourceSubtitleRecognition", isDirectory: true)
@@ -692,7 +761,8 @@ extension ContentViewModel {
             mediaURLBySourceKey: mediaURLBySourceKey,
             modelFolder: modelURL,
             scratchDirectory: scratchDirectory,
-            localeIdentifier: whisperRecognitionResolvedLocaleIdentifier()
+            localeIdentifier: whisperRecognitionResolvedLocaleIdentifier(),
+            inputMetadataBySourceKey: inputMetadataBySourceKey
         )
     }
 
@@ -726,7 +796,7 @@ extension ContentViewModel {
             )
             return
         }
-        guard let recognizer = makeSourceSubtitleRangeRecognizer() else {
+        guard var recognizer = makeSourceSubtitleRangeRecognizer() else {
             logAutomation(
                 "source_subtitle_recognition_start_skipped",
                 fields: [
@@ -740,10 +810,16 @@ extension ContentViewModel {
         let store = nleSourceSubtitleStore
         let recognitionRequestID = UUID()
         sourceSubtitleRecognitionRequestID = recognitionRequestID
+        recognizer.diagnosticLog = { [weak self] event, fields in
+            await self?.logSourceSubtitleRecognitionDiagnostic(
+                event, fields: fields, requestID: recognitionRequestID, reason: reason
+            )
+        }
+        let scheduledRecognizer = recognizer
         sourceSubtitleRecognitionTask = Task(priority: .utility) { @MainActor [weak self] in
-            _ = await NLESourceSubtitleRecognitionScheduler.run(
+            let summary = await NLESourceSubtitleRecognitionScheduler.run(
                 jobs: jobs,
-                recognizer: recognizer,
+                recognizer: scheduledRecognizer,
                 pacing: .production(),
                 store: store,
                 isCurrent: { [weak self] in
@@ -770,17 +846,46 @@ extension ContentViewModel {
                     self.logAutomation(
                         event,
                         fields: fields.merging(
-                            ["trigger": .string(reason)]
+                            [
+                                "trigger": .string(reason),
+                                "recognition_request_id": .string(recognitionRequestID.uuidString)
+                            ]
                         ) { current, _ in current }
                     )
                 }
             )
-            guard let self,
-                  self.sourceSubtitleRecognitionRequestID == recognitionRequestID else {
-                return
-            }
-            self.sourceSubtitleRecognitionRequestID = nil
-            self.sourceSubtitleRecognitionTask = nil
+            self?.finishSourceSubtitleRecognition(summary: summary, requestID: recognitionRequestID)
         }
+    }
+
+    func logSourceSubtitleRecognitionDiagnostic(
+        _ event: String,
+        fields: [String: AutomationLogValue],
+        requestID: UUID,
+        reason: String
+    ) {
+        guard sourceSubtitleRecognitionRequestID == requestID else { return }
+        let scopeRetained = nleSecurityScopedSourceURLByKey.values.contains {
+            fields["input_url_digest"] == .string(
+                AISSProjectSourceSubtitleAssetStore.digest($0.standardizedFileURL.absoluteString)
+            )
+        }
+        logAutomation(event, fields: fields.merging([
+            "trigger": .string(reason),
+            "recognition_request_id": .string(requestID.uuidString),
+            "security_scope_retained_at_input_log": .bool(scopeRetained)
+        ]) { _, new in new })
+    }
+
+    func finishSourceSubtitleRecognition(
+        summary: NLESourceSubtitleRecognitionScheduler.Summary,
+        requestID: UUID
+    ) {
+        guard sourceSubtitleRecognitionRequestID == requestID else { return }
+        if !summary.wasCancelled, summary.failedChunkCount > 0 {
+            statusMessage = AppUIStrings.sourceSubtitleRecognitionIncompleteMessage
+        }
+        sourceSubtitleRecognitionRequestID = nil
+        sourceSubtitleRecognitionTask = nil
     }
 }

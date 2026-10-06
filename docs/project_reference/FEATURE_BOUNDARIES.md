@@ -1496,6 +1496,12 @@ requires the same owner. Each extraction remains its own reviewed change.
   Project deletion (`PRJ006F339`) also purges the registered collection catalog.
   `BatchCaptionQueueStore` serializes deletion with publication and persists a
   group tombstone / per-child edit generation outside the portable format.
+  Its optional pending intent freezes publication after a partial remove while
+  preserving saved edit/restore fields; native-tree preflight rejects protected
+  or unreadable targets before writing intent. Completion follows native cleanup.
+  The same local store captures current Documents roots in
+  `app-document-roots.json`; only these app-authored roots permit sandbox rebasing.
+  External and unknown legacy roots retain their URLs and require valid access.
   Canceled worker snapshots and cold recovery cannot republish deleted projects.
   The coordinator stops the matching run before deletion; ContentViewModel only
   bridges the request and invalidates an open document's delayed save generation.

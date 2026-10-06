@@ -484,10 +484,10 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
             foregroundOpenGeneration = nil
             isForegroundOpening = false
             if let execution = task { await execution.value }
-            // Drain/publish the final canceled snapshot before deleting it.
+            // Drain/checkpoint without recreating a missing collection before deletion.
             let alreadyDeleted = try await store.isCollectionProjectDeleted(for: expectedID)
             if !alreadyDeleted {
-                try await store.save(job)
+                try await store.save(job, publishingCollection: false)
             }
         }
         let updated = try await store.deleteCollectionProject(at: manifest, expectedID: expectedID, childID: childID)
@@ -768,8 +768,15 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
 
     func applicationDidEnterBackground() {
         guard isRunning else { return }
-        if !ContinuedAnalysisTaskCoordinator.shared.allowsBackgroundGPU,
-           !canContinueWithoutBackgroundGPU() { pause(systemInitiated: true) }
+        let canContinue = ContinuedAnalysisTaskCoordinator.shared.allowsBackgroundGPU
+            || canContinueWithoutBackgroundGPU()
+        ContinuedAnalysisTaskCoordinator.shared.logBackgroundGPUState(
+            context: "queue_background_enter", fields: [
+                "queue_phase": .string(job.phase.rawValue),
+                "queue_stage_can_continue": .bool(canContinue)
+            ]
+        )
+        if !canContinue { pause(systemInitiated: true) }
     }
 
     func applicationWillEnterForeground() {

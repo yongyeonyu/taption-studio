@@ -4,6 +4,368 @@ import TaptionProjectFormatKit
 @testable import Taption
 
 struct BatchCaptionCollectionStoreTests {
+    @Test func missingManifestChildDeletionPreservesAnotherCurrentQueue() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let parent = root.appendingPathComponent("external")
+        let collection = parent.appendingPathComponent("group")
+        var target = BatchCaptionQueueJob()
+        var item = BatchCaptionQueueItem(source: .photos("controlled"), displayName: "Controlled.mov")
+        item.hasUserEdits = true
+        target.items = [item]
+        target.collectionFolder = .init(url: collection)
+        target.folderAccesses = [.init(url: parent)]
+        let local = root.appendingPathComponent("local")
+        let store = BatchCaptionQueueStore(rootURL: local)
+        try await store.save(target)
+        let other = BatchCaptionQueueJob()
+        try await store.save(other)
+        let selection = local.appendingPathComponent("current.txt")
+        let before = try Data(contentsOf: selection)
+        let manifest = collection.appendingPathComponent("collection.json")
+        try FileManager.default.removeItem(at: manifest)
+
+        let updated = try await store.deleteCollectionProject(at: manifest, expectedID: target.id, childID: item.id)
+        #expect(updated?.id == target.id && updated?.items[0].hasUserEdits == false)
+        #expect(try Data(contentsOf: selection) == before)
+        let restarted = BatchCaptionQueueStore(rootURL: local)
+        #expect(try await restarted.restore()?.id == other.id)
+        #expect(try await restarted.isCollectionProjectDeleted(for: target.id) == false)
+        #expect(!FileManager.default.fileExists(atPath: manifest.path))
+    }
+
+    @Test func missingCollectionManifestDeletesOnlyOwnedProjectsAndRejectsLateRestore() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let parent = root.appendingPathComponent("external")
+        let collection = parent.appendingPathComponent("group")
+        try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+        let original = root.appendingPathComponent("original.mov")
+        let originalBytes = Data("original-media".utf8)
+        try originalBytes.write(to: original)
+        var job = BatchCaptionQueueJob()
+        job.items = [.init(source: .file(.init(url: original)), displayName: "Original.mov")]
+        job.collectionFolder = .init(url: collection)
+        job.folderAccesses = [.init(url: parent)]
+        let local = root.appendingPathComponent("local")
+        let store = BatchCaptionQueueStore(rootURL: local)
+        try await store.save(job)
+        let child = collection.appendingPathComponent("children/\(job.items[0].id.uuidString)")
+        let native = child.appendingPathComponent("analysis/0/project.fcpxml")
+        try writeProject(native, text: "generated project")
+        let srt = child.appendingPathComponent("retained.srt")
+        let mov = child.appendingPathComponent("retained.mov")
+        let exportBytes = Data("separate-output".utf8)
+        try exportBytes.write(to: srt)
+        try exportBytes.write(to: mov)
+        let manifest = collection.appendingPathComponent("collection.json")
+        try FileManager.default.removeItem(at: manifest)
+        let queueFile = local.appendingPathComponent("\(job.id.uuidString)/queue.json")
+        let queueBytes = try Data(contentsOf: queueFile)
+
+        let ancestor = try job.folderAccesses[0].resolve()
+        #expect(try BatchCaptionCollectionStore.provesMissingDocument(at: manifest, within: ancestor))
+
+        let result = try await store.deleteCollectionProject(at: manifest, expectedID: job.id, childID: nil)
+        #expect(result == nil)
+        #expect(!FileManager.default.fileExists(atPath: native.path))
+        #expect(try Data(contentsOf: original) == originalBytes)
+        #expect(try Data(contentsOf: srt) == exportBytes)
+        #expect(try Data(contentsOf: mov) == exportBytes)
+        #expect(try Data(contentsOf: queueFile) == queueBytes)
+        let restarted = BatchCaptionQueueStore(rootURL: local)
+        let restored = try await restarted.restore()
+        #expect(restored == nil)
+        await #expect(throws: CancellationError.self) { try await restarted.save(job) }
+        #expect(!FileManager.default.fileExists(atPath: manifest.path))
+    }
+
+    @Test func missingCollectionFolderRequiresAnAccessibleAuthorizedAncestor() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let parent = root.appendingPathComponent("external")
+        let collection = parent.appendingPathComponent("group")
+        var job = BatchCaptionQueueJob()
+        job.collectionFolder = .init(url: collection)
+        let local = root.appendingPathComponent("local")
+        let store = BatchCaptionQueueStore(rootURL: local)
+        try await store.save(job)
+        try FileManager.default.removeItem(at: collection)
+        let manifest = collection.appendingPathComponent("collection.json")
+
+        // No parent grant is not proof of absence, even when fileExists is false.
+        await #expect(throws: CocoaError.self) {
+            try await store.deleteCollectionProject(at: manifest, expectedID: job.id, childID: nil)
+        }
+        #expect(try await store.isCollectionProjectDeleted(for: job.id) == false)
+        job.folderAccesses = [.init(url: parent)]
+        try await store.save(job, publishingCollection: false)
+        let removed = try await store.deleteCollectionProject(at: manifest, expectedID: job.id, childID: nil)
+        #expect(removed == nil)
+        #expect(try await store.isCollectionProjectDeleted(for: job.id))
+    }
+
+    @Test func inaccessibleAncestorAndCorruptManifestDoNotWriteDeletionMarkers() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let parent = root.appendingPathComponent("external")
+        let collection = parent.appendingPathComponent("group")
+        let local = root.appendingPathComponent("local")
+        var job = BatchCaptionQueueJob()
+        job.collectionFolder = .init(url: collection)
+        job.folderAccesses = [.init(url: parent)]
+        let store = BatchCaptionQueueStore(rootURL: local)
+        try await store.save(job)
+        let manifest = collection.appendingPathComponent("collection.json")
+        try Data("corrupt".utf8).write(to: manifest)
+        await #expect(throws: DecodingError.self) {
+            try await store.deleteCollectionProject(at: manifest, expectedID: job.id, childID: nil)
+        }
+        #expect(try await store.isCollectionProjectDeleted(for: job.id) == false)
+        try FileManager.default.removeItem(at: collection)
+        let denied = BatchCaptionQueueStore(rootURL: local,
+            fileManager: CollectionDeletionDeniedFileManager(denied: parent))
+        await #expect(throws: CocoaError.self) {
+            try await denied.deleteCollectionProject(at: manifest, expectedID: job.id, childID: nil)
+        }
+        #expect(try await denied.isCollectionProjectDeleted(for: job.id) == false)
+    }
+
+    @Test func sandboxRelocationKeepsDocumentSuffixAndNeverRebasesExternalProviders() {
+        let sandbox = UUID().uuidString
+        let documents = URL(fileURLWithPath: "/current/Documents", isDirectory: true)
+        let old = URL(fileURLWithPath: "/private/var/mobile/Containers/Data/Application/\(sandbox)/Documents/private/group/collection.json")
+        let known = URL(fileURLWithPath: "/var/mobile/Containers/Data/Application/\(sandbox)/Documents")
+        #expect(BatchCaptionCollectionStore.currentAppDocumentsURL(for: old, documents: documents,
+            knownPreviousDocuments: [known]).path
+            == "/current/Documents/private/group/collection.json")
+        #expect(BatchCaptionCollectionStore.currentAppDocumentsURL(for: old, documents: documents) == old)
+        let foreign = URL(fileURLWithPath: "/var/mobile/Containers/Data/Application/\(UUID().uuidString)/Documents/private/group/collection.json")
+        #expect(BatchCaptionCollectionStore.currentAppDocumentsURL(for: foreign, documents: documents,
+            knownPreviousDocuments: [known]) == foreign)
+        let external = URL(fileURLWithPath: "/var/mobile/Containers/Shared/AppGroup/\(sandbox)/File Provider Storage/Downloads/group/collection.json")
+        #expect(BatchCaptionCollectionStore.currentAppDocumentsURL(for: external, documents: documents) == external)
+    }
+
+    @Test(arguments: [false, true])
+    func protectedSourceRejectionPreservesEditsAndAllNativeTrees(child: Bool) async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let local = root.appendingPathComponent("local")
+        let folder = root.appendingPathComponent("group")
+        var job = BatchCaptionQueueJob()
+        job.collectionFolder = .init(url: folder)
+        var first = BatchCaptionQueueItem(source: .photos("first"), displayName: "First.mov")
+        first.hasUserEdits = true
+        first.editGeneration = 2
+        var protected = BatchCaptionQueueItem(source: .photos("second"), displayName: "Second.mov")
+        protected.hasUserEdits = true
+        protected.editGeneration = 3
+        let firstNative = folder.appendingPathComponent("children/\(first.id.uuidString)/edits/project.fcpxml")
+        let protectedNative = folder.appendingPathComponent("children/\(protected.id.uuidString)/edits/project.fcpxml")
+        let original = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: protectedNative).appendingPathComponent("original.mov")
+        try writeProject(firstNative, text: "first user edit")
+        try writeProject(protectedNative, text: "second user edit")
+        let originalBytes = Data("protected original".utf8)
+        try originalBytes.write(to: original)
+        protected.source = .file(.init(url: original))
+        job.items = [first, protected]
+        let store = BatchCaptionQueueStore(rootURL: local)
+        try await store.save(job)
+        let manifest = folder.appendingPathComponent("collection.json")
+        let observed = [firstNative, protectedNative, original, manifest]
+        let before = try observed.map { try Data(contentsOf: $0) }
+        await #expect(throws: BatchCaptionQueueError.invalidSnapshot) {
+            try await store.deleteCollectionProject(at: manifest, expectedID: job.id,
+                childID: child ? protected.id : nil)
+        }
+        #expect(try observed.map { try Data(contentsOf: $0) } == before)
+        #expect(try await store.isCollectionProjectDeleted(for: job.id) == false)
+        #expect(!FileManager.default.fileExists(atPath: local.appendingPathComponent("\(job.id.uuidString)/project-deletion.json").path))
+        let restarted = BatchCaptionQueueStore(rootURL: local)
+        #expect(try await restarted.restore()?.items.map(\.hasUserEdits) == [true, true])
+        // A rejected preflight has no pending intent: ordinary publication is allowed.
+        try await restarted.save(job)
+        #expect(try await restarted.restoreCollection(from: manifest).items.map(\.hasUserEdits) == [true, true])
+    }
+
+    @Test func nativeTreePermissionRejectionDoesNotRecordDeletionIntent() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let local = root.appendingPathComponent("local")
+        let folder = root.appendingPathComponent("group")
+        var job = BatchCaptionQueueJob()
+        var item = BatchCaptionQueueItem(source: .photos("controlled"), displayName: "Controlled.mov")
+        item.hasUserEdits = true
+        job.items = [item]
+        job.collectionFolder = .init(url: folder)
+        let native = folder.appendingPathComponent("children/\(item.id.uuidString)/edits/project.fcpxml")
+        try writeProject(native, text: "saved user edit")
+        let store = BatchCaptionQueueStore(rootURL: local)
+        try await store.save(job)
+        let bytes = try Data(contentsOf: native)
+        let deniedRoot = folder.appendingPathComponent("children/\(item.id.uuidString)")
+        let permissions = try FileManager.default.attributesOfItem(atPath: deniedRoot.path)[.posixPermissions]!
+        defer { try? FileManager.default.setAttributes([.posixPermissions: permissions], ofItemAtPath: deniedRoot.path) }
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: deniedRoot.path)
+        await #expect(throws: CocoaError.self) {
+            try await store.deleteCollectionProject(at: folder.appendingPathComponent("collection.json"), expectedID: job.id, childID: nil)
+        }
+        try FileManager.default.setAttributes([.posixPermissions: permissions], ofItemAtPath: deniedRoot.path)
+        #expect(try Data(contentsOf: native) == bytes)
+        #expect(try await store.restore()?.items[0].hasUserEdits == true)
+        #expect(!FileManager.default.fileExists(atPath: local.appendingPathComponent("\(job.id.uuidString)/project-deletion.json").path))
+        // Restoring access permits a normal retry with the same saved project.
+        try await store.deleteCollectionProject(at: folder.appendingPathComponent("collection.json"), expectedID: job.id, childID: nil)
+        #expect(!FileManager.default.fileExists(atPath: native.path))
+        #expect(try await store.restore() == nil)
+    }
+
+    @Test(arguments: [false, true], [false, true])
+    func removeFailurePreservesPendingEditsAndBlocksLatePublication(child: Bool, partiallyRemoved: Bool) async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let local = root.appendingPathComponent("local")
+        let folder = root.appendingPathComponent("group")
+        var job = BatchCaptionQueueJob()
+        var item = BatchCaptionQueueItem(source: .photos("controlled"), displayName: "Controlled.mov")
+        item.hasUserEdits = true
+        item.editGeneration = 2
+        job.items = [item]
+        job.collectionFolder = .init(url: folder)
+        let native = folder.appendingPathComponent("children/\(item.id.uuidString)/edits/project.fcpxml")
+        try writeProject(native, text: "saved user edit")
+        let normal = BatchCaptionQueueStore(rootURL: local)
+        try await normal.save(job)
+        let bytes = try Data(contentsOf: native)
+        let assets = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: native)
+        let failed = BatchCaptionQueueStore(rootURL: local,
+            fileManager: CollectionRemoveFailingFileManager(failedURL: partiallyRemoved ? assets : native))
+        let manifest = folder.appendingPathComponent("collection.json")
+        await #expect(throws: CocoaError.self) {
+            try await failed.deleteCollectionProject(at: manifest, expectedID: job.id, childID: child ? item.id : nil)
+        }
+        #expect(FileManager.default.fileExists(atPath: native.path) == !partiallyRemoved)
+        if !partiallyRemoved { #expect(try Data(contentsOf: native) == bytes) }
+        #expect(FileManager.default.fileExists(atPath: assets.path))
+        let restarted = BatchCaptionQueueStore(rootURL: local)
+        #expect(try await restarted.isCollectionProjectDeleted(for: job.id) == false)
+        #expect(try await restarted.restore()?.items[0].hasUserEdits == true)
+        let manifestBytes = try Data(contentsOf: manifest)
+        await #expect(throws: BatchCaptionQueueError.interrupted) { try await restarted.save(job) }
+        await #expect(throws: BatchCaptionQueueError.interrupted) {
+            try await restarted.recordUserEdit(job: job, item: item, project: native)
+        }
+        await #expect(throws: BatchCaptionQueueError.interrupted) {
+            try await restarted.projectURL(jobID: job.id, itemID: item.id)
+        }
+        if !child {
+            await #expect(throws: BatchCaptionQueueError.interrupted) {
+                try await restarted.restoreCollection(from: manifest)
+            }
+        }
+        #expect(try Data(contentsOf: manifest) == manifestBytes)
+        #expect(FileManager.default.fileExists(atPath: native.path) == !partiallyRemoved)
+        _ = try await restarted.deleteCollectionProject(at: manifest, expectedID: job.id, childID: child ? item.id : nil)
+        #expect(!FileManager.default.fileExists(atPath: native.path))
+        #expect(!FileManager.default.fileExists(atPath: assets.path))
+        if child {
+            #expect(try await restarted.restore()?.items[0].hasUserEdits == false)
+            // Completed child intent has cleared; unrelated group publication can continue.
+            try await restarted.save(job)
+        } else {
+            #expect(try await restarted.isCollectionProjectDeleted(for: job.id))
+            #expect(try await restarted.restore() == nil)
+            await #expect(throws: CancellationError.self) { try await restarted.save(job) }
+        }
+    }
+
+    @Test func legacyDeletionRecordRemainsReadable() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = BatchCaptionQueueStore(rootURL: root)
+        var job = BatchCaptionQueueJob()
+        var item = BatchCaptionQueueItem(source: .photos("controlled"), displayName: "Controlled.mov")
+        item.editGeneration = 2
+        item.hasUserEdits = true
+        job.items = [item]
+        try await store.save(job)
+        let marker = root.appendingPathComponent("\(job.id.uuidString)/project-deletion.json")
+        try Data("{\"groupDeleted\":false,\"childEditGenerations\":{\"\(item.id.uuidString)\":2}}".utf8).write(to: marker)
+        #expect(try await store.restore()?.items[0].hasUserEdits == false)
+        try Data("{\"groupDeleted\":true,\"childEditGenerations\":{}}".utf8).write(to: marker)
+        #expect(try await store.restore() == nil)
+    }
+
+    @Test(arguments: [false, true])
+    func appCapturedDocumentRootRestoresMissingManifestAfterRelocation(child: Bool) async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let local = root.appendingPathComponent("local")
+        let oldDocuments = URL(fileURLWithPath: "/var/mobile/Containers/Data/Application/\(UUID().uuidString)/Documents")
+        let documents = root.appendingPathComponent("Documents")
+        var job = BatchCaptionQueueJob()
+        let original = documents.appendingPathComponent("media/original.mov")
+        try FileManager.default.createDirectory(at: original.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let originalBytes = Data("controlled source".utf8)
+        try originalBytes.write(to: original)
+        var item = BatchCaptionQueueItem(source: .file(.init(url: oldDocuments.appendingPathComponent("media/original.mov"))), displayName: "Original.mov")
+        item.hasUserEdits = true
+        job.items = [item]
+        job.collectionFolder = .init(url: oldDocuments.appendingPathComponent("group"))
+        let previous = BatchCaptionQueueStore(rootURL: local,
+            fileManager: CollectionDocumentsFileManager(documents: oldDocuments))
+        try await previous.save(job, publishingCollection: false)
+        let fm = CollectionDocumentsFileManager(documents: documents)
+        let manifest = documents.appendingPathComponent("group/collection.json")
+        let native = documents.appendingPathComponent("group/children/\(item.id.uuidString)/edits/project.fcpxml")
+        try writeProject(native, text: "relocated generated project")
+        if child {
+            let document = BatchCaptionCollectionStore.Document(manifest: TaptionCollectionManifest(id: job.id,
+                title: "group", children: [TaptionCollectionChild(id: item.id, title: item.displayName)]), queue: job)
+            try JSONEncoder().encode(document).write(to: manifest)
+        }
+        #expect(BatchCaptionQueueStore.currentAppDocumentsURL(for: job.collectionFolder!.url.appendingPathComponent("collection.json"),
+            rootURL: local, fileManager: fm) == manifest)
+        let restarted = BatchCaptionQueueStore(rootURL: local, fileManager: fm)
+        _ = try await restarted.deleteCollectionProject(at: job.collectionFolder!.url.appendingPathComponent("collection.json"),
+            expectedID: job.id, childID: child ? item.id : nil)
+        #expect(!FileManager.default.fileExists(atPath: native.path))
+        #expect(try Data(contentsOf: original) == originalBytes)
+        #expect(try await restarted.isCollectionProjectDeleted(for: job.id) == !child)
+        if child {
+            let restored = try #require(try await restarted.restore())
+            #expect(restored.items[0].hasUserEdits == false)
+            #expect(try restored.collectionFolder?.resolve().resolvingSymlinksInPath().standardizedFileURL
+                == manifest.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL)
+        }
+    }
+
+    @Test func foreignDocumentsCannotDeleteMatchingLocalCopy() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let documents = root.appendingPathComponent("Documents")
+        let local = root.appendingPathComponent("local")
+        let foreign = URL(fileURLWithPath: "/var/mobile/Containers/Data/Application/\(UUID().uuidString)/Documents")
+        let fm = CollectionDocumentsFileManager(documents: documents)
+        let store = BatchCaptionQueueStore(rootURL: local, fileManager: fm)
+        var job = BatchCaptionQueueJob()
+        let item = BatchCaptionQueueItem(source: .photos("controlled"), displayName: "Controlled.mov")
+        job.items = [item]
+        job.collectionFolder = .init(url: foreign.appendingPathComponent("group"))
+        let native = documents.appendingPathComponent("group/children/\(item.id.uuidString)/project.fcpxml")
+        try writeProject(native, text: "independent local project")
+        let before = try Data(contentsOf: native)
+        try await store.save(job, publishingCollection: false)
+        let foreignManifest = foreign.appendingPathComponent("group/collection.json")
+        #expect(BatchCaptionQueueStore.currentAppDocumentsURL(for: foreignManifest, rootURL: local, fileManager: fm) == foreignManifest)
+        await #expect(throws: CocoaError.self) {
+            try await store.deleteCollectionProject(at: foreignManifest, expectedID: job.id, childID: nil)
+        }
+        #expect(try Data(contentsOf: native) == before)
+        #expect(try await store.isCollectionProjectDeleted(for: job.id) == false)
+    }
+
     @Test func cutInputSnapshotIsIndependentOfLaterEditorSave() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let store = BatchCaptionQueueStore(rootURL: root.appendingPathComponent("local"))
@@ -296,5 +658,37 @@ struct BatchCaptionCollectionStoreTests {
         try FileManager.default.createDirectory(at: assets, withIntermediateDirectories: true)
         try Data("<fcpxml>\(text)</fcpxml>".utf8).write(to: project, options: .atomic)
         try Data("{\"schema\":1}".utf8).write(to: assets.appendingPathComponent("manifest.json"), options: .atomic)
+    }
+}
+
+private final class CollectionDeletionDeniedFileManager: FileManager, @unchecked Sendable {
+    let denied: URL
+
+    init(denied: URL) {
+        self.denied = denied.resolvingSymlinksInPath().standardizedFileURL
+        super.init()
+    }
+
+    override func contentsOfDirectory(at url: URL, includingPropertiesForKeys keys: [URLResourceKey]?,
+        options mask: FileManager.DirectoryEnumerationOptions = []) throws -> [URL] {
+        if url.resolvingSymlinksInPath().standardizedFileURL == denied { throw CocoaError(.fileReadNoPermission) }
+        return try super.contentsOfDirectory(at: url, includingPropertiesForKeys: keys, options: mask)
+    }
+}
+
+private final class CollectionRemoveFailingFileManager: FileManager, @unchecked Sendable {
+    let failedURL: URL
+    init(failedURL: URL) { self.failedURL = failedURL.resolvingSymlinksInPath().standardizedFileURL; super.init() }
+    override func removeItem(at url: URL) throws {
+        if url.resolvingSymlinksInPath().standardizedFileURL == failedURL { throw CocoaError(.fileWriteNoPermission) }
+        try super.removeItem(at: url)
+    }
+}
+
+private final class CollectionDocumentsFileManager: FileManager, @unchecked Sendable {
+    let documents: URL
+    init(documents: URL) { self.documents = documents; super.init() }
+    override func urls(for directory: FileManager.SearchPathDirectory, in domainMask: FileManager.SearchPathDomainMask) -> [URL] {
+        directory == .documentDirectory ? [documents] : super.urls(for: directory, in: domainMask)
     }
 }

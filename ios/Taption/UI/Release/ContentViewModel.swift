@@ -2694,8 +2694,11 @@ final class ContentViewModel: ObservableObject {
             ? recentProjectStore.collectionProjects().first { $0.isGroupProject && $0.collectionIdentity == entry.collectionIdentity } ?? entry
             : entry
         let access = recentProjectStore.resolvedAccess(for: accessEntry)
-        let projectURL = entry.isCollectionEntry && access.url.lastPathComponent != "collection.json"
+        let bookmarkedProjectURL = entry.isCollectionEntry && access.url.lastPathComponent != "collection.json"
             ? access.url.appendingPathComponent("collection.json") : access.url.standardizedFileURL
+        let projectURL = entry.isCollectionEntry
+            ? BatchCaptionQueueStore.currentAppDocumentsURL(for: bookmarkedProjectURL)
+            : bookmarkedProjectURL
         defer { if projectBrowserDeletionTask == nil { access.stopAccessingIfNeeded() } }
         guard !rejectMutationOfLockedBackgroundExportProject(at: projectURL) else { return }
         let deletionRoot = entry.isGroupProject ? projectURL.deletingLastPathComponent() : recentProjectStore.resolvedURL(for: entry)

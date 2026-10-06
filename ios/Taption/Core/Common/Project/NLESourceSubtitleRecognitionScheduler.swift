@@ -205,6 +205,14 @@ enum NLESourceSubtitleRecognitionScheduler {
         var adoptedEntryCount = 0
         var recognizedFrameCount = 0
         var wasCancelled = false
+
+        var completionStatus: String {
+            if wasCancelled { return "interrupted_resumable" }
+            if plannedChunkCount == 0 { return "nothing_pending" }
+            if failedChunkCount == 0 { return "ok" }
+            return completedChunkCount > 0 || skippedChunkCount > 0
+                ? "partial_failure" : "failed"
+        }
     }
 
     /// Runs the planned chunks to completion, cancellation, or exhaustion.
@@ -244,7 +252,7 @@ enum NLESourceSubtitleRecognitionScheduler {
         guard !chunks.isEmpty else {
             log(
                 "source_subtitle_recognition_completed",
-                summaryFields(summary, status: "nothing_pending")
+                summaryFields(summary, status: summary.completionStatus)
             )
             return summary
         }
@@ -406,7 +414,7 @@ enum NLESourceSubtitleRecognitionScheduler {
 
         log(
             "source_subtitle_recognition_completed",
-            summaryFields(summary, status: summary.wasCancelled ? "interrupted_resumable" : "ok")
+            summaryFields(summary, status: summary.completionStatus)
         )
         return summary
     }

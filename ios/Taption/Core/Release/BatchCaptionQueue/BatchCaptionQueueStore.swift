@@ -6,8 +6,53 @@ actor BatchCaptionQueueStore {
     private let fileManager: FileManager
 
     private struct ProjectDeletion: Codable {
+        struct Pending: Codable {
+            var group = false
+            var childEditGenerations: [String: Int] = [:]
+        }
         var groupDeleted = false
         var childEditGenerations: [String: Int] = [:]
+        // Optional for existing two-key deletion records. Pending intent blocks
+        // publication, but never changes the saved project's edit/restore truth.
+        var pending: Pending?
+    }
+
+    nonisolated private static func defaultRootURL(fileManager: FileManager) -> URL {
+        fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("BatchCaptionQueue", isDirectory: true)
+    }
+
+    nonisolated static func currentAppDocumentsURL(
+        for url: URL, rootURL: URL? = nil, fileManager: FileManager = .default
+    ) -> URL {
+        let root = rootURL ?? defaultRootURL(fileManager: fileManager)
+        let record = root.appendingPathComponent("app-document-roots.json")
+        let known = (try? JSONDecoder().decode([URL].self, from: Data(contentsOf: record))) ?? []
+        return BatchCaptionCollectionStore.currentAppDocumentsURL(for: url,
+            documents: fileManager.urls(for: .documentDirectory, in: .userDomainMask)[0],
+            knownPreviousDocuments: known)
+    }
+
+    private func appDocumentRoots() throws -> [URL] {
+        let record = rootURL.appendingPathComponent("app-document-roots.json")
+        guard fileManager.fileExists(atPath: record.path) else { return [] }
+        return try JSONDecoder().decode([URL].self, from: Data(contentsOf: record))
+    }
+
+    private func rememberAppDocuments() throws {
+        var known = try appDocumentRoots()
+        let current = fileManager.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        guard !known.contains(where: {
+            BatchCaptionCollectionStore.canonicalFilePath($0) == BatchCaptionCollectionStore.canonicalFilePath(current)
+        }) else { return }
+        known.append(current)
+        try JSONEncoder().encode(known).write(to: rootURL.appendingPathComponent("app-document-roots.json"), options: .atomic)
+    }
+
+    private func requirePublicationAllowed(for id: UUID) throws {
+        let deletion = try projectDeletion(for: id)
+        guard !deletion.groupDeleted else { throw CancellationError() }
+        guard deletion.pending == nil else { throw BatchCaptionQueueError.interrupted }
     }
 
     private func projectDeletion(for id: UUID) throws -> ProjectDeletion {
@@ -43,50 +88,121 @@ actor BatchCaptionQueueStore {
         return result
     }
 
-    /// Serialized with checkpoint publication. A durable marker prevents a
-    /// canceled worker's late snapshot or a cold restore from recreating data.
+    /// Serialized with publication. Preflight preserves rejected deletions;
+    /// durable pending intent blocks resurrection after a partial remove.
     func deleteCollectionProject(at manifest: URL, expectedID: UUID, childID: UUID?) throws -> BatchCaptionQueueJob? {
+        let documents = fileManager.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let knownDocuments = try appDocumentRoots()
+        func relocated(_ url: URL) -> URL {
+            BatchCaptionCollectionStore.currentAppDocumentsURL(for: url, documents: documents,
+                knownPreviousDocuments: knownDocuments)
+        }
+        let manifest = relocated(manifest)
         let folder = manifest.deletingLastPathComponent()
         let accessed = folder.startAccessingSecurityScopedResource()
         defer { if accessed { folder.stopAccessingSecurityScopedResource() } }
-        let document = try BatchCaptionCollectionStore.deletionDocument(at: manifest, expectedID: expectedID)
-        let sources = BatchCaptionCollectionStore.sourceURLs(in: document.queue)
-        var deletion = try projectDeletion(for: expectedID)
-        if let childID {
-            guard let item = document.queue.allItems.first(where: { $0.id == childID }) else {
+        var ancestorScopes: [URL] = []
+        defer { for url in ancestorScopes { url.stopAccessingSecurityScopedResource() } }
+        let queue: BatchCaptionQueueJob
+        let manifestWasMissing: Bool
+        do {
+            queue = try BatchCaptionCollectionStore.deletionDocument(at: manifest, expectedID: expectedID).queue
+            manifestWasMissing = false
+        } catch {
+            let failure = error as NSError
+            guard failure.domain == NSCocoaErrorDomain,
+                  [NSFileReadNoSuchFileError, NSFileNoSuchFileError].contains(failure.code),
+                  manifest.lastPathComponent == "collection.json" else { throw error }
+            let saved = try JSONDecoder().decode(BatchCaptionQueueJob.self,
+                from: Data(contentsOf: jobDirectory(expectedID).appendingPathComponent("queue.json")))
+            guard saved.id == expectedID, saved.schema == BatchCaptionQueueJob.schemaVersion,
+                  Set(saved.allItems.map(\.id)).count == saved.allItems.count,
+                  (saved.archivedItems ?? []).allSatisfy({ $0.phase.isSuccessful }),
+                  let reference = saved.collectionFolder,
+                  BatchCaptionCollectionStore.canonicalFilePath(
+                    relocated(reference.url))
+                    == BatchCaptionCollectionStore.canonicalFilePath(folder) else {
                 throw BatchCaptionQueueError.invalidSnapshot
             }
-            deletion.childEditGenerations[childID.uuidString] = max(
-                deletion.childEditGenerations[childID.uuidString] ?? 0, item.editGeneration ?? 0)
-            try saveProjectDeletion(deletion, for: expectedID)
+            var roots = [fileManager.urls(for: .documentDirectory, in: .userDomainMask)[0]]
+            let manifestPath = BatchCaptionCollectionStore.canonicalFilePath(manifest)
+            for reference in saved.folderAccesses {
+                guard manifestPath.hasPrefix(BatchCaptionCollectionStore.canonicalFilePath(reference.url) + "/"),
+                      let root = try? reference.resolve() else { continue }
+                if root.startAccessingSecurityScopedResource() { ancestorScopes.append(root) }
+                roots.append(root)
+            }
+            var provedMissing = false
+            for root in roots where manifestPath.hasPrefix(BatchCaptionCollectionStore.canonicalFilePath(root) + "/") {
+                if try BatchCaptionCollectionStore.provesMissingDocument(at: manifest, within: root, fileManager: fileManager) {
+                    provedMissing = true
+                    break
+                }
+            }
+            guard provedMissing else { throw error }
+            queue = saved
+            manifestWasMissing = true
+        }
+        let sources = BatchCaptionCollectionStore.sourceURLs(in: queue, documents: documents,
+            knownPreviousDocuments: knownDocuments)
+        var deletion = try projectDeletion(for: expectedID)
+        if let childID {
+            guard let item = queue.allItems.first(where: { $0.id == childID }) else {
+                throw BatchCaptionQueueError.invalidSnapshot
+            }
             let edits = try BatchCaptionCollectionStore.contained("children/\(childID.uuidString)/edits", in: folder)
-            try BatchCaptionCollectionStore.deleteNativeProjects(in: edits, preserving: sources)
             let internalEdits = jobDirectory(expectedID).appendingPathComponent("editing").appendingPathComponent(childID.uuidString)
-            try BatchCaptionCollectionStore.deleteNativeProjects(in: internalEdits, preserving: sources)
-            let updated = try retainingUndeletedProjects(in: document.queue)
-            try save(updated)
+            let paths = try deletionURLs(in: [edits, internalEdits], preserving: sources)
+            var pending = deletion.pending ?? .init()
+            pending.childEditGenerations[childID.uuidString] = max(
+                pending.childEditGenerations[childID.uuidString] ?? 0, item.editGeneration ?? 0)
+            deletion.pending = pending
+            try saveProjectDeletion(deletion, for: expectedID)
+            for url in paths { try fileManager.removeItem(at: url) }
+            deletion.childEditGenerations[childID.uuidString] = max(
+                deletion.childEditGenerations[childID.uuidString] ?? 0,
+                pending.childEditGenerations[childID.uuidString] ?? 0)
+            pending.childEditGenerations.removeValue(forKey: childID.uuidString)
+            deletion.pending = pending.group || !pending.childEditGenerations.isEmpty ? pending : nil
+            try saveProjectDeletion(deletion, for: expectedID)
+            var updated = try retainingUndeletedProjects(in: queue)
+            // Publish to the validated folder just operated on, not a stale
+            // bookmark or an original folder embedded in a copied manifest.
+            updated.collectionFolder = .init(url: folder)
+            try save(updated, publishingCollection: !manifestWasMissing, selectingAsCurrent: false)
             return updated
         }
         // Validate each child root before any mutation; never delete the user's
         // selected parent directory as a whole, which may contain source media.
-        let childRoots = try document.queue.allItems.map {
+        let childRoots = try queue.allItems.map {
             try BatchCaptionCollectionStore.contained("children/\($0.id.uuidString)", in: folder)
         }
-        deletion.groupDeleted = true
+        let internalRoots = ["items", "editing"].map { jobDirectory(expectedID).appendingPathComponent($0) }
+        let paths = try deletionURLs(in: childRoots + internalRoots, preserving: sources)
+        var pending = deletion.pending ?? .init()
+        pending.group = true
+        deletion.pending = pending
         try saveProjectDeletion(deletion, for: expectedID)
-        for root in childRoots { try BatchCaptionCollectionStore.deleteNativeProjects(in: root, preserving: sources) }
-        for name in ["items", "editing"] {
-            try BatchCaptionCollectionStore.deleteNativeProjects(in: jobDirectory(expectedID).appendingPathComponent(name), preserving: sources)
-        }
-        try fileManager.removeItem(at: manifest)
-        if try fileManager.contentsOfDirectory(atPath: folder.path).isEmpty { try fileManager.removeItem(at: folder) }
+        for url in paths { try fileManager.removeItem(at: url) }
+        if !manifestWasMissing { try fileManager.removeItem(at: manifest) }
+        if fileManager.fileExists(atPath: folder.path),
+           try fileManager.contentsOfDirectory(atPath: folder.path).isEmpty { try fileManager.removeItem(at: folder) }
+        deletion.groupDeleted = true
+        deletion.pending = nil
+        try saveProjectDeletion(deletion, for: expectedID)
         return nil
+    }
+
+    private func deletionURLs(in roots: [URL], preserving sources: [URL]) throws -> [URL] {
+        var seen = Set<String>()
+        return try roots.flatMap {
+            try BatchCaptionCollectionStore.nativeProjectDeletionURLs(in: $0, preserving: sources, fileManager: fileManager)
+        }.filter { seen.insert(BatchCaptionCollectionStore.canonicalFilePath($0)).inserted }
     }
 
     init(rootURL: URL? = nil, fileManager: FileManager = .default) {
         self.fileManager = fileManager
-        self.rootURL = rootURL ?? fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("BatchCaptionQueue", isDirectory: true)
+        self.rootURL = rootURL ?? Self.defaultRootURL(fileManager: fileManager)
     }
 
     /// Explicit dismissal is a small, synchronous local write. It cannot wait
@@ -105,8 +221,9 @@ actor BatchCaptionQueueStore {
         return try JSONDecoder().decode(Bool.self, from: Data(contentsOf: url))
     }
 
-    func save(_ job: BatchCaptionQueueJob) throws {
+    func save(_ job: BatchCaptionQueueJob, publishingCollection: Bool = true, selectingAsCurrent: Bool = true) throws {
         let job = try retainingUndeletedProjects(in: job)
+        if publishingCollection { try requirePublicationAllowed(for: job.id) }
         guard job.schema == BatchCaptionQueueJob.schemaVersion,
               Set(job.allItems.map(\.id)).count == job.allItems.count,
               (job.archivedItems ?? []).allSatisfy({ $0.phase.isSuccessful }) else {
@@ -114,11 +231,14 @@ actor BatchCaptionQueueStore {
         }
         let directory = jobDirectory(job.id)
         try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+        try rememberAppDocuments()
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        try BatchCaptionCollectionStore.publish(job, queueRoot: rootURL)
+        if publishingCollection { try BatchCaptionCollectionStore.publish(job, queueRoot: rootURL) }
         try encoder.encode(job).write(to: directory.appendingPathComponent("queue.json"), options: .atomic)
-        try Data(job.id.uuidString.utf8).write(to: rootURL.appendingPathComponent("current.txt"), options: .atomic)
+        if selectingAsCurrent {
+            try Data(job.id.uuidString.utf8).write(to: rootURL.appendingPathComponent("current.txt"), options: .atomic)
+        }
     }
 
     func restore() throws -> BatchCaptionQueueJob? {
@@ -149,6 +269,7 @@ actor BatchCaptionQueueStore {
     }
 
     func itemDirectory(jobID: UUID, itemID: UUID, revisionID: UUID? = nil) throws -> URL {
+        try requirePublicationAllowed(for: jobID)
         var directory = jobDirectory(jobID).appendingPathComponent("items", isDirectory: true)
             .appendingPathComponent(itemID.uuidString, isDirectory: true)
         if let revisionID {
@@ -166,6 +287,7 @@ actor BatchCaptionQueueStore {
     /// A completed item's checkpoint is immutable to the foreground editor.
     /// Publish a complete editable copy once, then preserve subsequent edits.
     func editableProjectURL(jobID: UUID, item: BatchCaptionQueueItem) throws -> URL {
+        try requirePublicationAllowed(for: jobID)
         guard item.canOpen,
               try validatesProject(item.projectProofs, jobID: jobID, itemID: item.id, revisionID: item.artifactRevisionID),
               let proofs = item.projectProofs else { throw BatchCaptionQueueError.invalidSnapshot }
@@ -192,6 +314,7 @@ actor BatchCaptionQueueStore {
     }
 
     func editableProjectURL(job: BatchCaptionQueueJob, item: BatchCaptionQueueItem) throws -> URL {
+        try requirePublicationAllowed(for: job.id)
         guard item.canOpen,
               try validatesProject(item.projectProofs, jobID: job.id, itemID: item.id, revisionID: item.artifactRevisionID) else {
             throw BatchCaptionQueueError.invalidSnapshot
@@ -209,11 +332,17 @@ actor BatchCaptionQueueStore {
         defer { if accessed { folder.stopAccessingSecurityScopedResource() } }
         let document = try JSONDecoder().decode(BatchCaptionCollectionStore.Document.self, from: Data(contentsOf: url))
         guard try !projectDeletion(for: document.queue.id).groupDeleted else { throw CancellationError() }
+        // Group restore imports native checkpoints. A partial deletion must be
+        // retried before any importer can recreate them.
+        if try projectDeletion(for: document.queue.id).pending?.group == true {
+            throw BatchCaptionQueueError.interrupted
+        }
         return try retainingUndeletedProjects(in: BatchCaptionCollectionStore.restore(from: url, queueRoot: rootURL))
     }
 
     func recordUserEdit(job: BatchCaptionQueueJob, item: BatchCaptionQueueItem, project: URL) throws -> Date {
-        try BatchCaptionCollectionStore.recordUserEdit(job: job, item: item, project: project)
+        try requirePublicationAllowed(for: job.id)
+        return try BatchCaptionCollectionStore.recordUserEdit(job: job, item: item, project: project)
     }
 
     func collectionProjectEntries(for job: BatchCaptionQueueJob) throws -> [RecentProjectEntry] {
@@ -255,6 +384,7 @@ actor BatchCaptionQueueStore {
     }
 
     func reanalysisInputURL(job: BatchCaptionQueueJob, item: BatchCaptionQueueItem) throws -> URL {
+        try requirePublicationAllowed(for: job.id)
         if let folder = job.collectionFolder {
             let directory = try folder.resolve()
             let accessed = directory.startAccessingSecurityScopedResource()
