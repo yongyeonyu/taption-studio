@@ -1008,3 +1008,12 @@
 - 남은 실제 삭제 및 runtimeSHA gate는 DEV006I359/FIX006D357에 유지한다. .last_tested_sha는 미입증 gate 때문에 갱신하지 않는다. 후속 문서commit은 binarysource5f299와 구분한다.
 
 - GIT006D358 종료: 승인3개 문서만 eb242b9b7에 commit/push했고 main/upstream 동일·porcelain clean 확인. 완료 tracker 제거 종료도 같은 승인으로 commit/push한다. binary source5f299 및 실제 삭제 OPEN은 불변이다.
+
+
+## FIX007D361 · 남은3개 실제 삭제 완료 (2026-10-07 01:00 KST)
+
+- 사용자 명시적 실제삭제 승인 후299 iPad에서 D3 모음 삭제 재현: NSCocoa260/POSIX2, project_existsfalse/recent_purgedfalse. 3개 모음의 local checkpoint/catalog는 같은 이전 Taption Documents root0A853478...에 바인딩돼 있으나 app-document-roots에는 새설치 root1개만 있었다. Documents/COR004V314 및 project 내부모음은 현재sandbox inventory에 없고 Documents/project에는 내보낸 SRT57개만 존재했다. 알 수 없는 모든 다른 앱Documents를 rebase하지 않고 이번 데이터의 이전root1개만 roots-before backup 후 root 이력에 복구했다. source 변경이나 다른label 설치는 없다.
+- 기존299 UI에서 D3DA1CB4-737C-4113-8693-ACCD3C11EF7A,17B5366E-0E4C-4D9B-B195-ED7C9531A7ED,8B93826D-8D00-42BF-9E3D-5035FD9F393C 순서로 메뉴→삭제→확인을 실제 실행했다. 각 project_browser_project_deleted statusok/removedtrue/recent_purgedtrue/matching_browser_count_after0. 연결개별카드까지 제거되고3→2→1→0 화면기록을 보존했다. cold launch8초후 Home0 사진 및 tree로 비재등장 확인. RemoteControl exact testRemoteControlSession()1/1 PASS, failed/skipped0.
+- 두 최근catalog 모두0; 나머지10개 preference value 동일. queue57/78/current rawbytes 동일. exportedSRT57 inventory/name/size/modtime 동일(개별content해시 비교로 표현하지 않음). 실제모음파일은 이미없었으므로 삭제는 legacy missing-project 완료marker와 catalog 정리를 기존안전경로가 수행했다. 사용자원본/exports에 삭제작업 없음.
+- 원시근거 ios/Reports/FIX007D361/roots-before.json,roots-repaired.json,documents.json,projects.json,projects-after.json,deletion-success.jsonl,ui-summary.json,ui-tests.json,verdict.json; 화면 DEV006I359/commands/ui-r6-repaired-delete1/2/3 및 ui-r6-cold-final. 큰원시로그에 bookmarkaccess자료가 있어 외부전송하지 않는다.
+- FIX007D361/FIX006D357 실제삭제gate 완료. installedruntimeSHA/별도TestFlightclient readback은 이전미입증상태이며 이번삭제성공과 구분한다.

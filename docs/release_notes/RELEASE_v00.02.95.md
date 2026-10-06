@@ -25,6 +25,6 @@
 
 ## Current gates
 
-- Original3 projects were preserved. Their actual positive deletion, immediate removal and non-reappearance remain open, as does controlled fixture positive UI deletion. Opening groupD3 on299 still reports project unavailable; do not infer the exact original3 failure cause from passing fixtures.
+- Original3 deletion is now verified after explicit owner authorization. The legacy Taption Documents root was absent from this installation’s persisted root history. A targeted data repair restored that one historical root, then existing299 UI deleted all3 missing collections and their recent records. Each success logged matching count0; cold relaunch showed Home0. Other10 settings and57/78 queue/current raw bytes were preserved, and exportedSRT57 inventory metadata remained identical. App source did not change. Evidence: Reports/FIX007D361/verdict.json and DEV006I359 r6 screens/results. Controlled fixture positive UI deletion remains separately unexecuted.
 - Installed runtime SHA direct readback remains unproved after host LLDB crashed during attach. Generated build/IPA source5f299 and runtime version299 are separate proved gates. TestFlight client299 installation and ASC website screen observation remain unobserved.
 - External Files/permission UI, subtitle Save/Cancel/My Defaults, iPhone physical UI, whole-background0/2 and listening remain open in the live trackers.
