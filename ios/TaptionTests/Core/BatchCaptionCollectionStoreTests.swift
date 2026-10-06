@@ -491,7 +491,8 @@ struct BatchCaptionCollectionStoreTests {
         #expect(try await restarted.restoreCollection(from: manifest).items.map(\.hasUserEdits) == [true, true])
     }
 
-    @Test func nativeTreePermissionRejectionDoesNotRecordDeletionIntent() async throws {
+    @Test(arguments: [false, true])
+    func nativeTreePermissionRejectionDoesNotRecordDeletionIntent(child: Bool) async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let local = root.appendingPathComponent("local")
@@ -511,16 +512,20 @@ struct BatchCaptionCollectionStoreTests {
         defer { try? FileManager.default.setAttributes([.posixPermissions: permissions], ofItemAtPath: deniedRoot.path) }
         try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: deniedRoot.path)
         await #expect(throws: CocoaError.self) {
-            try await store.deleteCollectionProject(at: folder.appendingPathComponent("collection.json"), expectedID: job.id, childID: nil)
+            try await store.deleteCollectionProject(at: folder.appendingPathComponent("collection.json"), expectedID: job.id, childID: child ? item.id : nil)
         }
         try FileManager.default.setAttributes([.posixPermissions: permissions], ofItemAtPath: deniedRoot.path)
         #expect(try Data(contentsOf: native) == bytes)
         #expect(try await store.restore()?.items[0].hasUserEdits == true)
         #expect(!FileManager.default.fileExists(atPath: local.appendingPathComponent("\(job.id.uuidString)/project-deletion.json").path))
         // Restoring access permits a normal retry with the same saved project.
-        try await store.deleteCollectionProject(at: folder.appendingPathComponent("collection.json"), expectedID: job.id, childID: nil)
+        try await store.deleteCollectionProject(at: folder.appendingPathComponent("collection.json"), expectedID: job.id, childID: child ? item.id : nil)
         #expect(!FileManager.default.fileExists(atPath: native.path))
-        #expect(try await store.restore() == nil)
+        if child {
+            #expect(try await store.restore()?.items[0].hasUserEdits == false)
+        } else {
+            #expect(try await store.restore() == nil)
+        }
     }
 
     @Test(arguments: [false, true], [false, true])

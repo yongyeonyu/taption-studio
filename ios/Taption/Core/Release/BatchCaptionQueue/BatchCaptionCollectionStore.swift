@@ -96,7 +96,16 @@ nonisolated enum BatchCaptionCollectionStore {
     static func nativeProjectDeletionURLs(
         in directory: URL, preserving sources: [URL], fileManager fm: FileManager = .default
     ) throws -> [URL] {
-        guard fm.fileExists(atPath: directory.path) else { return [] }
+        // fileExists also returns false when a parent denies traversal. Only
+        // an explicit missing-file error permits an empty deletion plan.
+        do {
+            _ = try fm.attributesOfItem(atPath: directory.path)
+        } catch {
+            let failure = error as NSError
+            guard failure.domain == NSCocoaErrorDomain,
+                  [NSFileReadNoSuchFileError, NSFileNoSuchFileError].contains(failure.code) else { throw error }
+            return []
+        }
         let root = directory.resolvingSymlinksInPath().standardizedFileURL
         let protectedPaths = sources.map(canonicalFilePath)
         var enumerationError: Error?

@@ -1017,3 +1017,9 @@
 - 두 최근catalog 모두0; 나머지10개 preference value 동일. queue57/78/current rawbytes 동일. exportedSRT57 inventory/name/size/modtime 동일(개별content해시 비교로 표현하지 않음). 실제모음파일은 이미없었으므로 삭제는 legacy missing-project 완료marker와 catalog 정리를 기존안전경로가 수행했다. 사용자원본/exports에 삭제작업 없음.
 - 원시근거 ios/Reports/FIX007D361/roots-before.json,roots-repaired.json,documents.json,projects.json,projects-after.json,deletion-success.jsonl,ui-summary.json,ui-tests.json,verdict.json; 화면 DEV006I359/commands/ui-r6-repaired-delete1/2/3 및 ui-r6-cold-final. 큰원시로그에 bookmarkaccess자료가 있어 외부전송하지 않는다.
 - FIX007D361/FIX006D357 실제삭제gate 완료. installedruntimeSHA/별도TestFlightclient readback은 이전미입증상태이며 이번삭제성공과 구분한다.
+
+
+## REV007D362 · scoped 다방면 코드리뷰 및300 cut
+
+- 최근 변경8e28bb0e1..d5c180d0b를 삭제/권한/retry·외부URL소유권·원본/exports·mainactor/catalog/cancel·기본값/format·STT/GPU진단·물리test prefs·릴리스provenance 관점으로 검토했다. P1 한 건: nativeProjectDeletionURLs의 fileExists false가 denied child traversal도 missing으로 처리했다. 실제chmod와 extracted owner로 old emptyplan0→fixedCocoa257 차이를 확인했다. attributes preflight 및 기존permission test child/group양조건으로 수정했다. 추가 새blocker는 범위 내 미발견이며 전체repo/실제STT/background 검증으로 표현하지 않는다.
+- ASC300 unused를 조회하고 sourcefreeze 뒤 네version소유자를00.02.96/300으로cut. 물리baseline은 이미삭제된catalog0인 현재prefs이며 이전catalog4를 복원하지 않는다. Reports/REV007D362/review.json 및 actual-owner-permission-before/after logs.

@@ -1,5 +1,12 @@
 # 남은 작업
 
+## REV007D362 · 다방면 리뷰 및 추가 TestFlight 전달
+
+- 원인/승인: 대표님 다방면 코드리뷰·clean main commit/push·TestFlight build-up 요청. 삭제 native tree의 fileExists false는 권한거부도 숨겨 child 완료marker가 편집진실을 바꿀 수 있다. 실제chmod probe에서 false와 attributes257 확인.
+- 해결/허용 소유자: BatchCaptionCollectionStore.swift는 attributes 오류로 missing/denied를 구분, BatchCaptionCollectionStoreTests.swift는 nativeTreePermissionRejectionDoesNotRecordDeletionIntent(child:) 양조건으로 확장한다. 버전cut의 AppVersion.swift, ios/taption.xcodeproj/project.pbxproj, TaptionTests.swift, 활성release note, temp.md/test.md 및 Reports/REV007D362 허용. 다른 앱 Documents/원본/exports/queue 보존·기본값/로그/STT 진단·mainactor/cancel 재검토 근거를 Reports에 보존.
+- 검증 기준: exactfocused19 selectors/37cases와 거부시marker없음/edits보존/retry; 새candidate static/signing/provenance/upload/ASC Internal readback; main/upstream일치clean. 기존299 actual3 deletion 근거는 신규label 실기기 증거로 바꾸지 않는다.
+
+
 ## DEV006I359 · 연결 iPad의 삭제 수정 실기기 검증
 
 - 원인/승인: 대표님이 iPad 사용 가능·테스트 진행을 요청했다. 동적으로 발견한 iPad14,6/iPadOS27.0.1은 잠금 해제 상태이며 최초 설치는 296이었다. 설치 전 기존 큐/최근 목록/설정 사본을 보존했다.
