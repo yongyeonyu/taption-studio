@@ -1,12 +1,5 @@
 # 남은 작업
 
-## GIT006C355 · 승인 변경 main 커밋·푸시 및 워크트리 정리
-
-- 원인: 대표님이 현재 워크트리 클린·main 커밋·푸시를 명시적으로 요청했다. 현재35개 변경이296 승인 scope와 일치하며 frozen appInputs30 SHA는 동일하다.
-- 해결: 기존 source/settings/review4건/STT 진단/296 version·docs를 명시적 allowlist로 stage·main commit·일반(non-force) push한다. 완료 기록 정리의 docs commit까지 같은 main에 push하며 새 branch/worktree/PR/사용자 데이터·ignored 산출물 삭제는 하지 않는다.
-- 검증 기준: staged allowlist 외 경로0, static version/localization/docs/diff PASS, 기존19 exact selectors 증거 재사용, remote main SHA=local HEAD, porcelain status 빈 문자열. 실제296 build provenance는 기존8e28bb0e1-dirty로 유지하고 이후 Git SHA를 설치 소스로 바꿔 부르지 않는다.
-- 현재: fresh HEAD/upstream/remote main8e28bb0e18b9a49986949631a89d7d72f68209d4. GitHub branch metadata protected=false·registered workflow0을 확인했고 protection/rules 상세 API는 private plan feature403으로 조회 불가였다. Git push 우회 옵션을 사용하지 않는다.
-
 ## STT006F353 · 추가 원본 자막 인식의 오디오 읽기 실패·완료 표시
 
 - 원인/관측: LOG006A352의 최신 iPad 업로드에서 이전 처리 세션의 auto_caption_remainder 4개 source digest가 audio_track_load에서 AVFoundation -11828/underlying NSOSStatus -12847로 실패했다. main 인식 후 timeline_not_source_aligned로 직접 승격을 건너뛴 경로다. 각각 failed_chunk_count1·completed_chunk_count0·recognized_frame_count0인데 최종 status는 ok다. 같은 세션에 main 큐 7개 SRT/MOV 저장 완료가 있으므로 전체 자막 생성 실패로 해석하지 않는다.
@@ -501,7 +494,7 @@ Taption Studio(/Users/u_mo_c/Documents/taption studio)의 temp.md 잔여 항목�
 
 최신 지시: 대표님이 iPad를 가지고 출근하셨으며 가능한 검증을 Simulator로 마무리하고 TestFlight에 빌드를 올리면 실제 기기로 검증해 로그를 보내신다고 명시적으로 승인하셨습니다. iPhone UI 자동화 답변이나 iPad USB 연결을 TestFlight 전달의 전제로 요구하지 마세요. 전달 요청 REL006D345를 완료했습니다.00.02.91(295)은 canonical Release archive/export·양쪽 서명·Internal 전용 IPA·업로드 exit0·ASC VALID 및 Internal그룹1테스터·웹 테스트 중 노출·한국어/영어 안내 readback PASS입니다. ASC 테스터 화면의 설치됨00.02.91(295) 표시도 보존했으나 직접 기기 version/launch/behavior 증거로 계산하지 않습니다. 배포 근거는 test.md와 ios/Reports/REL006D345/delivery-verdict-295.json/asc-internal-readback.json/asc-internal-295.jpg입니다. 완료 전달 항목은 temp.md에서 제거했고 실제 기기 기준은 기존 ID에 OPEN으로 남겼습니다. 모든 소유 실행 핸들/lock은 종료·해제됐습니다. 종료 핸들·완료 빌드를 반복하지 마세요. 대표님의295 실기기 결과/로그를 받으면 먼저 해당 실패의 raw와 가장 가까운 소유자를 구분하세요.
 
-현재 소스/배포 구분: main HEAD/upstream은8e28bb0e18b9a49986949631a89d7d72f68209d4이며 Git 커밋·stage·push·branch/worktree는 승인받지 않아 하지 않았습니다. 기존 TestFlight295 동결21개 파일/26개 변경 경로는 Reports/REL006D345/source-freeze-before-archive.json/candidate-295-source.patch/candidate-295-System.swift에 보존돼 있습니다. 현재는 FIX006C351의 미커밋 리뷰 수정이 추가된29개 변경 경로·25개 동결 입력으로 그295와 다릅니다. 수정 범위 밖의15개 기존 후보 파일은 SHA가 동일하고 추가3경로는 ContentViewModel+Settings.swift, ContentViewModelTests+SaveExport.swift, FEATURE_BOUNDARIES.md입니다. source-freeze-r2.json/final-verdict.json을 먼저 확인하세요. 버전4소유자는 여전히00.02.91(295)이지만 이 라벨이 현재 수정의 배포를 입증하지 않습니다. 새 물리 설치/배포를 수행할 때만 source freeze 뒤 version 스킬에 따라 별도 후보를 지정하세요. 이번 source 수정은295에 포함되지 않았습니다.
+현재 소스/배포 구분: 대표님의 main 커밋·푸시·워크트리 클린 요청(GIT006C355)에 따라 승인된35개 경로를 main `66b9eec617cdcdbd3b8af82d1b876bb4f3d65738`에 커밋하고 일반 푸시했습니다. 296의30개 frozen app inputs는 현재 커밋 파일과 동일합니다. 이미 배포된296 바이너리의 내장 소스는 `8e28bb0e18b9a49986949631a89d7d72f68209d4-dirty`이며 이후 커밋 SHA로 바꿔 부르지 마세요. 현재 후보는00.02.92(296)이고 Reports/STT006F353/source-freeze-before-archive.json과 candidate-296-source.patch가 실제 빌드 출처입니다. 이전295/291 관측으로296 실제 기기 gate를 닫지 마세요. 최종 문서 커밋·원격 일치·clean receipt는 Reports/GIT006C355/git-delivery-verdict.json에 기록합니다.
 
 완료한 검증:294 실제 iPad에서 PRJ006F343의 통제 그룹3개+개별1개 삭제·cold relaunch 비재등장·삭제 marker·원본/별도 SRT/MOV 및 네 owner 큐/catalog/current 보존 PASS, 정확한 collection14개+버전1개 실기기15/15 PASS입니다. 사용자 원래 프로젝트는 삭제하지 않았습니다.295는 iPhone11 Pro 정식 device/test build·버전 selector1/1·primary 설치/registry295·기존 설정 원시 바이트 및 아바타11개 해시 보존 PASS입니다. 실제 iPhone UI runner는 자동화 활성화 timeout으로 selector0실행/합성 초기화 실패1/exit65였고 소유 lock/세션 종료 근거를 보존합니다.
 
@@ -519,3 +512,5 @@ Simulator 보완: 설치된 iOS27에서 정식 build-for-testing와 SubtitleStyl
 ```
 
 최신 실행 근거 (STT006F353): 00.02.92(296) 진단 TestFlight 전달을 완료했습니다. 현재 source.freeze는 Reports/STT006F353/source-freeze-before-archive.json의30 app inputs/8e28bb0e18b9a49986949631a89d7d72f68209d4-dirty이고 exact18 인식·UI selectors 및 후보 버전 checkpoint1/1 통과입니다. canonical archive/export/signature/upload exit0, ASC VALID/INTERNAL_ONLY·Internal·tester1·IN_BETA_TESTING 및 ko/en-US notes readback을 delivery-verdict-296.json에 기록했습니다. 기존295와 현재296의 source가 다르므로295 관측으로296 실제 기기 gate를 닫지 마세요. 기존 리뷰4건은 이번296에 포함되며 기존26 logical/34cases 소스 근거를 유지합니다. 실제 audio_track_load 원인은 새296 iPad 로그로 구분해야 하고 원래3개 삭제/외부 Files·기록 없는 legacy root/My Defaults SaveCancel/whole-background0/2는 OPEN입니다. 이 실행의 /tmp/taption-stt006f353-sim만 종료 후 정리됐으며 그 DD를 재개하지 마세요. Git stage/commit/push/기기설치/사용자 데이터 접근·삭제·57·78큐 재개는 하지 않았습니다.
+
+최신 Git 완료 지시 (GIT006C355): 대표님 승인으로 승인 변경 main 커밋·일반 푸시를 완료했습니다. 사용자 프로젝트·57/78 큐·ignored 증거와 산출물은 보존했고 새 브랜치/워크트리는 만들지 않았습니다. 이번 Git 완료 항목만 제거하며 STT006F353 및 원래3개 삭제·외부 Files·자막 기본값·실제 background 검증은 계속 OPEN입니다. 앱 소스는296 동결 입력과 같으며 Git 기록 정리만으로 새 버전이나 바이너리를 만들지 않습니다.
