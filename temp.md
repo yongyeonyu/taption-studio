@@ -1,5 +1,11 @@
 # 남은 작업
 
+## REL007T365 · main 정리 및 TestFlight 301 전달
+
+- 원인/승인: 대표님이 워크트리 클린·main 커밋/푸시 후 TestFlight 빌드업을 요청했다. 시작 main/upstream a3ba1d3db clean이고 로컬 삭제 권한 거부 수정의 Simulator6/6 근거를 재사용한다.
+- 해결/허용 소유자: AppVersion.swift, 소문자 ios/taption.xcodeproj/project.pbxproj, TaptionTests.swift의 version checkpoint4개, 기존 RELEASE_v00.02.96.md 교체와 새 RELEASE_v00.02.97.md, temp.md/test.md, Reports/REL007T365. ASC에서301 미사용을 확인한 뒤00.02.97/301을 함께 cut하고 clean candidate commit/push에서 archive/export/upload한다.
+- 검증 기준: 정적 버전·문서·변경 범위, exact version checkpoint 실행, archive/IPA 버전·SHA·서명·GPU entitlement, upload 및 ASC VALID/Internal 그룹/테스터/한국어·영어 안내 readback을 분리 확인한다. 물리 설치·실제 삭제 행동은 별도 미입증으로 남기고 최종 문서 커밋·푸시 및 clean 상태를 확인한다.
+
 ## DEV006I359 · 연결 iPad의 삭제 수정 실기기 검증
 
 - 원인/승인: 대표님이 iPad 사용 가능·테스트 진행을 요청했다. 동적으로 발견한 iPad14,6/iPadOS27.0.1은 잠금 해제 상태이며 최초 설치는 296이었다. 설치 전 기존 큐/최근 목록/설정 사본을 보존했다.

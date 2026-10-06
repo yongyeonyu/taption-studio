@@ -1,5 +1,10 @@
 # 검증 기록
 
+## REL007T365 · 301 TestFlight 후보 준비 (2026-10-07 KST)
+
+- 대표님 main 커밋/푸시·워크트리 클린·TestFlight 빌드업 승인. 시작 main/upstream a3ba1d3db clean을 fresh fetch로 확인했고 ASC build301 조회 결과0개였다. 리뷰된 앱/테스트4개 해시는 REV007M364의6/6 통과 시점과 동일하므로 행동 테스트는 재사용한다.
+- 버전4소유자를00.02.97/301로 함께 cut하고 기존300 활성 노트를301로 교체했다. 정적 version8쌍/checkpoint4literals·dependency48·engine01.26.00 및 documentation61/18links/9skills/3wrappers PASS. exact version test, archive/IPA 및 ASC 전달은 이후 같은 clean candidate 근거로 확정한다.
+
 ## REV007M364 · 삭제·경로·자막 설정 다방면 리뷰 (2026-10-07 KST)
 
 - 기준: main 1d4f7bb88 clean에서 최근 삭제·경로·자막 설정 소유자와 직접 호출부를 세 독립 읽기 전용 리뷰 및 통합 리뷰로 점검했다. 전체 저장소 감사로 표현하지 않는다. 리뷰 범위와 미확정 후보는 Reports/REV007M364/review.json에 기록했다.
