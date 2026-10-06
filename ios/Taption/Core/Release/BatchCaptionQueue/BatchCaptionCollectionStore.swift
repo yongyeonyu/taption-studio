@@ -98,7 +98,7 @@ nonisolated enum BatchCaptionCollectionStore {
     ) throws -> [URL] {
         guard fm.fileExists(atPath: directory.path) else { return [] }
         let root = directory.resolvingSymlinksInPath().standardizedFileURL
-        let protectedPaths = sources.map { $0.resolvingSymlinksInPath().standardizedFileURL.path }
+        let protectedPaths = sources.map(canonicalFilePath)
         var enumerationError: Error?
         guard let enumerator = fm.enumerator(at: root,
             includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey], options: [],
@@ -114,7 +114,8 @@ nonisolated enum BatchCaptionCollectionStore {
             if values.isSymbolicLink == true { enumerator.skipDescendants(); continue }
             if url.lastPathComponent == "project.assets", values.isDirectory == true {
                 enumerator.skipDescendants()
-                guard !protectedPaths.contains(where: { $0 == url.path || $0.hasPrefix(url.path + "/") }) else {
+                let assetPath = canonicalFilePath(url)
+                guard !protectedPaths.contains(where: { $0 == assetPath || $0.hasPrefix(assetPath + "/") }) else {
                     throw BatchCaptionQueueError.invalidSnapshot
                 }
                 assets.append(url)

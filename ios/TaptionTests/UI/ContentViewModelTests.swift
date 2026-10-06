@@ -40,9 +40,25 @@ final class WhisperMenuTestFileManager: FileManager {
 @MainActor
 struct ContentViewModelTests {
     init() {
+#if targetEnvironment(simulator)
         if let bundleID = Bundle.main.bundleIdentifier {
             UserDefaults.standard.removePersistentDomain(forName: bundleID)
         }
+#else
+        // A physical test host shares the owner's app data. Never clear its
+        // preferences. Restore a supplied baseline through UserDefaults so
+        // cfprefsd and the file readback agree after a recovery or test run.
+        if let relativePath = ProcessInfo.processInfo.environment["AISS_PHYSICAL_TEST_PREFERENCES_BACKUP"],
+           let bundleID = Bundle.main.bundleIdentifier {
+            let backup = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+                .appendingPathComponent(relativePath)
+            if let data = try? Data(contentsOf: backup),
+               let domain = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] {
+                UserDefaults.standard.setPersistentDomain(domain, forName: bundleID)
+                print("physical_test_preferences_baseline_restored keys=\(domain.count)")
+            }
+        }
+#endif
     }
 
     @Test func waveformSnapshotPublishesOnlyToLeafStore() {
