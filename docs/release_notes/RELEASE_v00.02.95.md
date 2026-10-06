@@ -16,19 +16,15 @@
 
 ## Evidence status
 
-- Candidate298's physical native tests executed all19 exact selectors/36 cases:17 logical/32 cases passed;2 original-protection selectors/4 cases failed with8 assertion issues. Only owned temporary originals were deleted. This is a product failure, distinct from the UI-automation timeout.
-- The physical test suite also emptied the owner's preferences through a shared initializer. The before baseline was restored while the app was stopped; immediate raw file bytes/hash and both4-entry catalogs matched. Native UserDefaults and normal-relaunch verification remain pending. Existing57/78 queue files and current pointer remained byte-identical after that run.
-- Fixed source Simulator build-for-testing and test-without-building exited0. All18 exact deletion selectors/35 argument cases passed, with0 failed/skipped/missing and successful missing-selector/missing-argument negative controls and zero-execution gate. All6 source/test input hashes remained frozen. These tests used the298 label before the299 cut;299's checkpoint is included in the physical19-selector run.
-- Reports/FIX006P360/focused-r2-selector-verdict.json and source-freeze-after-simulator.json preserve the fixed-source evidence. Reports/DEV006I359/ preserves the iPad baseline, failed298 run and recovery receipts.
-- Candidate299's clean-source physical19-selector/36-case run, installed version/source readback and preferences/queue readback are pending. Source tests do not prove rendered Home or touch behavior.
-- Canonical299 archive/export/signatures/GPU entitlement, embedded source/version/build, upload and ASC VALID/INTERNAL_ONLY, designated Internal group/tester visibility, IN_BETA_TESTING and authored Korean/English notes readback are pending.
-- Prior297 delivery remains VALID/Internal/tester1/IN_BETA_TESTING with immutable ba1dc1a42436b53ad132447662d8b695f3af259a-dirty provenance. It is not relabeled as the299 candidate.
+- Clean candidate source: 5f299ea823e5e3aac218e9250b73adbb032b4479, committed and pushed before builds. Later documentation commits do not change binary provenance.
+- Fixed source Simulator18 exact selectors/35 cases and iPad299 native19 selectors/36 cases passed; failed/skipped/missing0. All4 previously failing physical original-protection cases passed. Candidate298 failed physical evidence remains preserved and298 was not uploaded.
+- Normal299 app installed and launched separately from the test host. Runtime version299 was observed. Preferences restored through UserDefaults matched the original raw baseline after native tests. After normal/cold relaunch and UI actions, all12 preference keys and both4-entry catalog JSON meanings matched; catalog serialization key order changed raw Data. Original57/78 queues/current pointer remained byte-identical.
+- UI automation enabled by the owner: r4 and r5 exact RemoteControl session each1/1 passed. Screens show3 groups, group delete context menu, authored Korean preservation confirmation, dismissal without deletion, unchanged list and rendered Home4 entries after cold relaunch. This proves those observations, not positive deletion of a project.
+- Canonical archive/export/signatures/GPU entitlement/source/version/build admission and upload exited0. ASC299 VALID/INTERNAL_ONLY, designated Internal group build visibility, tester1/IN_BETA_TESTING and authored ko/en-US notes readback passed. IPA SHA256 ceabe4887d514cd27fc6a77b0783c5fc4347166803fd5d971d3e7761c38b960c.
+- Evidence: ios/Reports/FIX006P360/delivery-verdict-299.json and artifact-admission-299.json; ios/Reports/DEV006I359/physical-unit-r2-selector-verdict.json, preservation receipts/semantic verdicts and remote-control-r4/r5 results/screens.
 
 ## Current gates
 
-- Verify the4 previously failing original-protection cases on iPad without changing their expectations. Confirm all19 selectors/36 cases, restored preferences/catalogs and byte-identical57/78 queues/current pointer, including normal app relaunch.
-- Restore and read back the normal299 app separately from the test host, then complete signed TestFlight/Internal delivery.
-- UI automation previously timed out enabling automation mode; its synthetic runner failure executed0 RemoteControl selectors/commands. Controlled confirmation cancellation/deletion, immediate Home update and cold-relaunch screens remain unproved until automation is available.
-- Actual deletion of the original3 projects, external Files/permission cases, subtitle Save/Cancel/My Defaults and iPhone physical UI remain open. Preserve user projects, original media, exported captions and queues.
-- Whole-background0/2, GPU/expiration diagnosis and listening remain open. Other unfinished requests remain in temp.md/test.md.
-
+- Original3 projects were preserved. Their actual positive deletion, immediate removal and non-reappearance remain open, as does controlled fixture positive UI deletion. Opening groupD3 on299 still reports project unavailable; do not infer the exact original3 failure cause from passing fixtures.
+- Installed runtime SHA direct readback remains unproved after host LLDB crashed during attach. Generated build/IPA source5f299 and runtime version299 are separate proved gates. TestFlight client299 installation and ASC website screen observation remain unobserved.
+- External Files/permission UI, subtitle Save/Cancel/My Defaults, iPhone physical UI, whole-background0/2 and listening remain open in the live trackers.
