@@ -4,7 +4,7 @@
 - Document version: `00.02.96-ios`
 - App build number: `300`
 - Request: `REV007D362`.
-- Source: freeze the child-folder permission preflight fix and focused group/child regression before the authorized300 device/TestFlight cycle. Candidate source will be recorded in Reports/REV007D362/candidate-300.json; later docs commits are separate.
+- Source: freeze the child-folder permission preflight fix and focused group/child regression before the authorized300 device/TestFlight cycle. Clean binary source7bbd701c4550843d5fbf6dbd039bc58a69c50eb9 is recorded in Reports/REV007D362/candidate-300.json; later docs commits are separate.
 - Delivery: owner explicitly authorized main commit/push, clean state and additional TestFlight/Internal upload.
 
 ## Changes
@@ -17,11 +17,12 @@
 
 - Scoped review covers deletion/permissions/retry, path ownership, source/export preservation, UI publication/concurrency, subtitle defaults, recognition/background diagnostics, test isolation and release provenance. One P1 found and fixed; no additional new blockers identified in that scope. Reports/REV007D362/review.json.
 - Real chmod probe of extracted current owner before fix accepted an empty plan for denied child edits; fixed owner throws NSCocoaErrorDomain257. This is distinct from app test execution.
-- Candidate300 focused exact19 selectors/37 cases, install/runtime, canonical archive/export/signature/source/upload and ASC Internal readback remain pending.
+- Candidate300 iPad exact19 selectors/37 cases all PASS; failed/skipped/missing0, every Boolean condition confirmed, missing-selector/missing-argument negative controls and zero-execution gate passed. Previously untested child traversal denial now rejects before marker changes and retries successfully after permission restoration.
+- Normal300 app build has no unit-test plugins; generated source7bbd701c4, install/launch and runtime00.02.96/300 confirmed. Cold relaunch rendered Home0; exact RemoteControl1/1 passed. Preferences12 keys and catalogs0 remained unchanged, as did57/78 queues/current raw bytes. Direct installed SHA and TestFlight client installation remain unobserved.
+- Canonical archive/export/signatures/GPU/internal-only export/source/version/build and upload passed. ASC buildcd77bc80-0f2f-47ac-b1eb-55ad8028c483 VALID/INTERNAL_ONLY, Internal group contains build, tester1/IN_BETA_TESTING and authored ko/en-US notes readback PASS. Reports/REV007D362/delivery-verdict-300.json.
+- Shared DerivedData package manifests were missing; first build stopped before app compilation/tests. A fresh owned /tmp/taption-rev007d362-device path resolved packages and completed with all required expanded Swift5/Lifetimes/sandbox/regex flags. Shared outputs and SourcePackages were not patched or purged. All9 frozen app/test inputs stayed unchanged.
 - Prior299 actual3 deleted projects stayed absent after cold relaunch, settings/57/78 queues were preserved and exportedSRT57 inventory unchanged after targeted legacy-root data repair. These facts remain299 evidence;300 does not inherit physical UI proof.
 
 ## Current gates
 
-- Execute300 focused19 selectors/37 cases with fresh post-deletion owner baseline; preserve catalogs0, other settings and57/78 queues/current.
-- Canonical300 signed archive/export/provenance and upload; ASC VALID/INTERNAL_ONLY/Internal group/tester/IN_BETA_TESTING and authored Korean/English notes readback.
-- Direct installed runtimeSHA, new300 representative UI, TestFlight client install, external Files/iPhone UI, speech input failure, whole-background0/2 and listening remain separate unproved gates.
+- Direct installed runtimeSHA, full media/touch coverage beyond observed Home0, TestFlight client install, external Files/iPhone UI, speech input failure, whole-background0/2 and listening remain separate unproved gates.

@@ -1,12 +1,5 @@
 # 남은 작업
 
-## REV007D362 · 다방면 리뷰 및 추가 TestFlight 전달
-
-- 원인/승인: 대표님 다방면 코드리뷰·clean main commit/push·TestFlight build-up 요청. 삭제 native tree의 fileExists false는 권한거부도 숨겨 child 완료marker가 편집진실을 바꿀 수 있다. 실제chmod probe에서 false와 attributes257 확인.
-- 해결/허용 소유자: BatchCaptionCollectionStore.swift는 attributes 오류로 missing/denied를 구분, BatchCaptionCollectionStoreTests.swift는 nativeTreePermissionRejectionDoesNotRecordDeletionIntent(child:) 양조건으로 확장한다. 버전cut의 AppVersion.swift, ios/taption.xcodeproj/project.pbxproj, TaptionTests.swift, 활성release note, temp.md/test.md 및 Reports/REV007D362 허용. 다른 앱 Documents/원본/exports/queue 보존·기본값/로그/STT 진단·mainactor/cancel 재검토 근거를 Reports에 보존.
-- 검증 기준: exactfocused19 selectors/37cases와 거부시marker없음/edits보존/retry; 새candidate static/signing/provenance/upload/ASC Internal readback; main/upstream일치clean. 기존299 actual3 deletion 근거는 신규label 실기기 증거로 바꾸지 않는다.
-
-
 ## DEV006I359 · 연결 iPad의 삭제 수정 실기기 검증
 
 - 원인/승인: 대표님이 iPad 사용 가능·테스트 진행을 요청했다. 동적으로 발견한 iPad14,6/iPadOS27.0.1은 잠금 해제 상태이며 최초 설치는 296이었다. 설치 전 기존 큐/최근 목록/설정 사본을 보존했다.
@@ -531,3 +524,5 @@ Simulator 보완: 설치된 iOS27에서 정식 build-for-testing와 SubtitleStyl
 최신 Git 완료 지시 (GIT006C355): 대표님 승인으로 승인 변경 main 커밋·일반 푸시를 완료했습니다. 사용자 프로젝트·57/78 큐·ignored 증거와 산출물은 보존했고 새 브랜치/워크트리는 만들지 않았습니다. 이번 Git 완료 항목만 제거하며 STT006F353 및 원래3개 삭제·외부 Files·자막 기본값·실제 background 검증은 계속 OPEN입니다. 앱 소스는296 동결 입력과 같으며 Git 기록 정리만으로 새 버전이나 바이너리를 만들지 않습니다.
 
 최신 삭제 수정·전달 (DEV006I359/GIT006D358/FIX006D357): 00.02.95 (299)는 clean binary source5f299ea823e5e3aac218e9250b73adbb032b4479입니다. /var와 /private/var 원본 보호 별칭 수정 및 물리 테스트 preferences reset 제한 후 Simulator18/35·iPad19/36 모두 PASS, 정상 앱299 설치/실행 및 재실행 후 설정/최근4개 의미·57/78큐/current 바이트 보존을 확인했습니다. 298 실패 근거는 보존했고 미배포입니다. 299 archive/export/signature/source/GPU/upload exit0, ASC VALID/INTERNAL_ONLY·Internal/tester1/IN_BETA_TESTING·ko/en-US 안내 readback 완료입니다. UI automation은 사용자 활성화 후 r4/r5 exact RemoteControl각1/1 PASS: 그룹 메뉴/보존 안내·확인창 닫기·목록 유지·cold relaunch 렌더 Home4개 화면을 확인했습니다. FIX007D361에서 추가 삭제 승인 후 이전 설치 root 이력을 복구하고 실제3개 모두 삭제·즉시 목록제거·cold relaunch Home0/catalog0를 확인했습니다. 나머지설정10개·57/78큐/current 원시bytes 및 내보낸SRT57 inventory는 동일합니다. appsource변경 없이 기존299 삭제 경로를 실행했고 통제fixture는 별도 미실행입니다. 설치 runtime SHA 직접 readback은 LLDB host crash로 OPEN이고 TestFlight client 설치는 미관측입니다. 완료된 테스트/업로드를 반복하지 말고 Reports/DEV006I359와 FIX006P360 receipts 및 남은 실제 삭제 기준부터 이어가세요. 후속 문서 commit은 binary source와 구분합니다.
+
+최신 리뷰·전달 (완료 REV007D362): 다방면 scoped review에서 denied child traversal을 fileExists false로 missing 처리하는P1을 실제chmod/extracted owner로 재현해 attributes throwing preflight로 수정했습니다. nativeTreePermissionRejectionDoesNotRecordDeletionIntent(child:)의false/true 거부·edits/marker보존·retry를 포함한 iPad exact19 selectors/37cases 모두PASS·실패/skip/누락0 및음성대조/zero gatePASS. 00.02.96(300) clean binarysource7bbd701c4550843d5fbf6dbd039bc58a69c50eb9를main commit/push 후 정상앱설치/실행/300 runtime log, cold Home0/UI1/1·settings12/catalog0·57/78큐/current raw 보존을 확인했습니다. archive/export/signature/GPU/source/upload exit0, ASC VALID/INTERNAL_ONLY·Internal/tester1/IN_BETA_TESTING·ko/en-US notes readbackPASS입니다. 완료된 builds/tests/upload를 반복하지 말고 Reports/REV007D362/delivery-verdict-300.json 및 live unfinished 항목을 이어가세요. binarysource와 후속docscommit을 구분하며 directinstalledSHA/TestFlightclient/ASCwebsite 화면, 외부/iPhone/STT/background0/2/listening 미검증을 다른근거로 닫지 마세요.

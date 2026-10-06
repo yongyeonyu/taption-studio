@@ -1023,3 +1023,13 @@
 
 - 최근 변경8e28bb0e1..d5c180d0b를 삭제/권한/retry·외부URL소유권·원본/exports·mainactor/catalog/cancel·기본값/format·STT/GPU진단·물리test prefs·릴리스provenance 관점으로 검토했다. P1 한 건: nativeProjectDeletionURLs의 fileExists false가 denied child traversal도 missing으로 처리했다. 실제chmod와 extracted owner로 old emptyplan0→fixedCocoa257 차이를 확인했다. attributes preflight 및 기존permission test child/group양조건으로 수정했다. 추가 새blocker는 범위 내 미발견이며 전체repo/실제STT/background 검증으로 표현하지 않는다.
 - ASC300 unused를 조회하고 sourcefreeze 뒤 네version소유자를00.02.96/300으로cut. 물리baseline은 이미삭제된catalog0인 현재prefs이며 이전catalog4를 복원하지 않는다. Reports/REV007D362/review.json 및 actual-owner-permission-before/after logs.
+
+
+## REV007D362 · 300 검증·Internal 전달 완료 (2026-10-07 KST)
+
+- Clean binarysource7bbd701c4550843d5fbf6dbd039bc58a69c50eb9 main commit/push 후 실행. Static version8pairs/checkpoint4/documentation61/18links/9skills/3wrappers 및48dependency/engine01.26.00 PASS. 범위9paths(source/test2+version/checkpoint/project/old-newrelease note+temp/test)만commit했다.
+- shared /tmp/sg-dd의FluidAudio/SnapshotTesting Package.swift 누락으로physical build-r2 exit74·compile/test0. 원본실패로그보존·공유산출물손대지 않고전용DD freshresolve로전제변경 후r3만 재시도했다. expanded WhisperKit compile 명령의Swift5/Lifetimes/disable-sandbox/bare-slash-regex 모두확인.
+- physical build/test-r3 exit0; exact19 selectors/37argumentcases 전부PASS·failed/skipped/missing0. nativeTreePermissionRejectionDoesNotRecordDeletionIntent(child:)false/true가 실제chmod 권한거부/edits bytes·hasUserEdits·marker없음/permission복구후retry까지PASS. missing-selector/argument 음성대조 및zero gatePASS. physical-unit-r3-summary/tests/selector-verdict와 xcresult 근거.
+- 최신catalog0인preferences baseline을Documents/REV007D362에명시 stage하고nativeAPI복원해 userdata보존. after-unit은12keys/catalog0 rawbytes·의미 동일. canonical normal300 build exit0·generatedsource7bbd/noTestPlugins·install/launch success 및runtimeapp_launched00.02.96/300. r7 exactRemoteControl1/1 PASS 후8초cold Home0 실제사진/tree, after-normal preferences의미·catalog0 및queue57/78/current rawbytes 동일. 설치앱직접SHA/TestFlightclient 설치는미관측으로구분한다.
+- archive/export/signatures/GPU/internal-only/source/version/build admission/upload 모두PASS/exit0. ASC buildcd77bc80-0f2f-47ac-b1eb-55ad8028c483 VALID/INTERNAL_ONLY, Internal groupbd60bcb3-e583-4915-b605-6b1deb16712b containsbuild, tester1/IN_BETA_TESTING 및authoredko/en-US notes readbackPASS. delivery-verdict-300.json·artifact-admission-300.json·asc-internal-readback.json·upload-300.log 참조. TestFlightclient/ASCwebsite화면은별도미관측이다.9frozeninputs hash불변.
+- REV007D362 scopedreview/수정/검증/배포 완료로tracker제거. 기존외부Files/iPhone실물/STT입력실패/whole-background0/2/listening gate는미완료 유지. 문서종료commit은binarysource7bbd와별도이며최종main/upstream/clean은Reports/REV007D362/final-git.json에기록한다.
