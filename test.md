@@ -1,5 +1,13 @@
 # 검증 기록
 
+## REV007M364 · 삭제·경로·자막 설정 다방면 리뷰 (2026-10-07 KST)
+
+- 기준: main 1d4f7bb88 clean에서 최근 삭제·경로·자막 설정 소유자와 직접 호출부를 세 독립 읽기 전용 리뷰 및 통합 리뷰로 점검했다. 전체 저장소 감사로 표현하지 않는다. 리뷰 범위와 미확정 후보는 Reports/REV007M364/review.json에 기록했다.
+- 신규 P2: 일반 로컬 프로젝트의 상위 폴더가 탐색을 거부하면 fileExists=false가 되어 파일이 남아 있어도 Home의 최근 항목을 지웠다. 실제 chmod 및 현재/수정 코드에서 추출한 저장소 삭제 함수로 before는 delete=false/purge=true, after는 Cocoa257/purge=false를 확인했다. 둘 다 권한 복구 후 원본 bytes가 남아 있고 retry 삭제가 성공했다. actual-owner-before/after.swift 및 .log가 근거다. 사용자 기기에서 이 권한 상태가 발생했다고 주장하지 않는다.
+- 수정: LocalAISSProjectStore의 throwing attributes 기반 부재 판정을 삭제와 ContentViewModel의 성공/실패 후 목록 정리에 함께 적용했다. 명시적인 Cocoa no-such-file 오류만 부재로 인정한다. 실제 권한 거부/원본·SRT 보존/재시도 집중 테스트와 UI의 최근 목록 유지·복구 후 삭제 테스트를 추가했고 기존 두 UI 테스트는 비동기 삭제 완료를 기다린다.
+- 검증 완료: 첫 build는 테스트의 private 작업 핸들 접근4곳 때문에 exit65/테스트0이었다. 기존 AutomationEventRecorder로 완료를 기다리도록 테스트만 수정하고 오류 객체 전체 비교 대신 타입 및 UI 로그의 도메인/코드를 확인했다. 앱 소스는 그대로 유지했다. r2 build/test exit0, 같은 xcresult의 정확한6 selectors 실행6/통과6·실패0/스킵0/누락0. 없는 selector와 실행0 음성 대조 및 zero-execution gate PASS. source-freeze-r2의4개 해시는 종료 시 동일하며 expanded Swift5/Lifetimes/disable-sandbox/bare-slash-regex 옵션을 확인했다. Reports/REV007M364/selector-verdict.json·retry-cause.json·focused-r2.xcresult 참조.
+- 종료/제한: 문서 검사·허용 경로·diff 검사 PASS. 새 소스의 실기기 설치/버전 cut/TestFlight 배포는 하지 않았고 기존300 설치·배포 근거로 이번 수정을 검증했다고 표현하지 않는다. 완료된 REV007M364는 temp.md에서 제거했다. 앱2개·테스트2개 및 이 기록만 기존 main commit/push 승인으로 전달한다.
+
 ## LOG006A352 · 2026-10-06 업로드 로그 확인 완료
 
 - 요청/범위: 대표님이 올린 최신 iCloud TaptionLogs 패키지를 읽고 버전·세션·삭제/저장·인식·background 관련 구간을 가까운 소유자와 대조했다. 앱/버전/기기/큐/Git index는 바꾸거나 재실행하지 않았다. 기록은 temp.md/test.md와 ios/Reports/LOG006A352/에만 추가했다.

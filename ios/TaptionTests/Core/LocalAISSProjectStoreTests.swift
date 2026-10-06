@@ -3,6 +3,33 @@ import Testing
 @testable import Taption
 
 struct LocalAISSProjectStoreTests {
+    @Test func deniedProjectTraversalPreservesFilesAndAllowsDeletionRetry() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("local-denied-\(UUID().uuidString)")
+        let directory = root.appendingPathComponent("project")
+        let folder = directory.appendingPathComponent("Denied")
+        let project = folder.appendingPathComponent("Denied.fcpxml")
+        let output = folder.appendingPathComponent("export.srt")
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer {
+            try? fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
+            try? fm.removeItem(at: root)
+        }
+        try Data("native project".utf8).write(to: project)
+        try Data("exported subtitles".utf8).write(to: output)
+        let store = LocalAISSProjectStore(projectDirectoryURL: directory)
+        #expect(try !store.isProjectMissing(at: project))
+        try fm.setAttributes([.posixPermissions: 0], ofItemAtPath: folder.path)
+        #expect(!fm.fileExists(atPath: project.path))
+        #expect(throws: CocoaError.self) { try store.isProjectMissing(at: project) }
+        #expect(throws: CocoaError.self) { try store.deleteProject(at: project) }
+        try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
+        #expect(try Data(contentsOf: project) == Data("native project".utf8))
+        #expect(try store.deleteProject(at: project))
+        #expect(try store.isProjectMissing(at: project))
+        #expect(try Data(contentsOf: output) == Data("exported subtitles".utf8))
+    }
+
     @Test func projectFilesListsOnlyNativeFCPXMLProjects() throws {
         let projectDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent("local-project-store-\(UUID().uuidString)", isDirectory: true)

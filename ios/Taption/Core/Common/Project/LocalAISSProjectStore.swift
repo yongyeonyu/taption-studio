@@ -773,6 +773,20 @@ nonisolated struct LocalAISSProjectStore {
         }
     }
 
+    /// Inaccessible projects must remain available for a later deletion retry.
+    /// fileExists returns false for both missing files and denied traversal.
+    func isProjectMissing(at url: URL) throws -> Bool {
+        do {
+            _ = try fileManager.attributesOfItem(atPath: url.path)
+            return false
+        } catch {
+            let failure = error as NSError
+            guard failure.domain == NSCocoaErrorDomain,
+                  [NSFileReadNoSuchFileError, NSFileNoSuchFileError].contains(failure.code) else { throw error }
+            return true
+        }
+    }
+
     private func managedProjectURL(in folderURL: URL) -> URL? {
         let preferred = folderURL.appendingPathComponent(
             "\(folderURL.lastPathComponent).fcpxml"
@@ -794,7 +808,7 @@ nonisolated struct LocalAISSProjectStore {
     /// Source media and separate SRT/MOV exports are not project documents.
     private func deleteFCPXMLProject(at projectURL: URL) throws -> Bool {
         let containerURL = projectURL.deletingLastPathComponent().standardizedFileURL
-        guard fileManager.fileExists(atPath: projectURL.path) else { return false }
+        guard try !isProjectMissing(at: projectURL) else { return false }
         let assets = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: projectURL)
         if fileManager.fileExists(atPath: assets.path) { try fileManager.removeItem(at: assets) }
         try fileManager.removeItem(at: projectURL)

@@ -1156,7 +1156,7 @@ extension ContentViewModelTests {
         #expect(recentStore.load().isEmpty)
     }
 
-    @Test func projectBrowserDeletePurgesRecentRowWhenManagedProjectIsAlreadyMissing() throws {
+    @Test func projectBrowserDeletePurgesRecentRowWhenManagedProjectIsAlreadyMissing() async throws {
         let localProject = makeLocalProjectStore()
         defer {
             try? FileManager.default.removeItem(
@@ -1177,19 +1177,22 @@ extension ContentViewModelTests {
         let recentStore = RecentProjectStore(defaults: defaults)
         let entry = try #require(recentStore.recordProject(url: projectURL).first)
         try FileManager.default.removeItem(at: projectFolderURL)
+        let recorder = AutomationEventRecorder()
         let model = ContentViewModel(
             previewMode: false,
             recentProjectStore: recentStore,
-            localProjectStore: localProject.store
+            localProjectStore: localProject.store,
+            automationLogger: { event, fields in recorder.append(event, fields: fields) }
         )
 
         model.deleteProjectBrowserEntry(entry)
+        #expect(await waitForAutomationEvent(recorder, named: "project_browser_project_deleted"))
 
         #expect(model.recentProjects.isEmpty)
         #expect(recentStore.load().isEmpty)
     }
 
-    @Test func projectBrowserDeleteFailureKeepsRecentRowWhileProjectStillExists() throws {
+    @Test func projectBrowserDeleteFailureKeepsRecentRowWhileProjectStillExists() async throws {
         let localProject = makeLocalProjectStore()
         defer {
             try? FileManager.default.removeItem(
@@ -1213,18 +1216,63 @@ extension ContentViewModelTests {
             projectDirectoryURL: localProject.directory,
             fileManager: ProjectDeletionFailingFileManager()
         )
+        let recorder = AutomationEventRecorder()
         let model = ContentViewModel(
             previewMode: false,
             recentProjectStore: recentStore,
-            localProjectStore: failingStore
+            localProjectStore: failingStore,
+            automationLogger: { event, fields in recorder.append(event, fields: fields) }
         )
 
         model.deleteProjectBrowserEntry(entry)
+        #expect(await waitForAutomationEvent(recorder, named: "project_browser_project_delete_failed"))
 
         #expect(FileManager.default.fileExists(atPath: projectURL.path))
         #expect(model.recentProjects.map(\.id) == [entry.id])
         #expect(recentStore.load().map(\.id) == [entry.id])
         #expect(model.statusMessage == AppUIStrings.projectBrowserDeleteFailedMessage)
+    }
+
+    @Test func projectBrowserDeniedTraversalKeepsRecentRowAndAllowsRetry() async throws {
+        let fm = FileManager.default
+        let localProject = makeLocalProjectStore()
+        let folder = localProject.directory.appendingPathComponent("Denied")
+        let project = folder.appendingPathComponent("Denied.fcpxml")
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer {
+            try? fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
+            try? fm.removeItem(at: localProject.directory.deletingLastPathComponent())
+        }
+        let bytes = Data("retained native project".utf8)
+        try bytes.write(to: project)
+        let suite = "ContentViewModelTests.denied.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let recentStore = RecentProjectStore(defaults: defaults)
+        let entry = try #require(recentStore.recordProject(url: project).first)
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, recentProjectStore: recentStore,
+            localProjectStore: localProject.store,
+            automationLogger: { event, fields in recorder.append(event, fields: fields) })
+        try fm.setAttributes([.posixPermissions: 0], ofItemAtPath: folder.path)
+        #expect(!fm.fileExists(atPath: project.path))
+
+        model.deleteProjectBrowserEntry(entry)
+        #expect(await waitForAutomationEvent(recorder, named: "project_browser_project_delete_failed"))
+
+        let failure = try #require(recorder.events.last { $0.0 == "project_browser_project_delete_failed" })
+        #expect(failure.1["error_domain"] == .string(NSCocoaErrorDomain))
+        #expect(failure.1["error_code"] == .int(NSFileReadNoPermissionError))
+        #expect(failure.1["recent_purged"] == .bool(false))
+        #expect(recentStore.load().map(\.id) == [entry.id])
+        #expect(model.statusMessage == AppUIStrings.projectBrowserDeleteFailedMessage)
+        try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
+        #expect(try Data(contentsOf: project) == bytes)
+        model.deleteProjectBrowserEntry(entry)
+        #expect(await waitForAutomationEvent(recorder, named: "project_browser_project_deleted"))
+        #expect(!fm.fileExists(atPath: project.path))
+        #expect(recentStore.load().isEmpty)
+        #expect(model.recentProjects.isEmpty)
     }
 
     @Test func importingPlainTextBuildsPacedSubtitleSeedsAndSkipsBlankLines() throws {

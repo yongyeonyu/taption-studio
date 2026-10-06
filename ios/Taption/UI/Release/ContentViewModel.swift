@@ -2783,7 +2783,8 @@ final class ContentViewModel: ObservableObject {
                 } else {
                     removed = try localProjectStore.deleteProject(at: projectURL)
                 }
-                let projectIsMissing = !FileManager.default.fileExists(atPath: projectURL.path) && !entry.isCollectionEntry
+                let projectIsMissing = !entry.isCollectionEntry
+                    && (try? localProjectStore.isProjectMissing(at: projectURL)) == true
                 if removed || projectIsMissing {
                     purgeDeletedProjectFromHome(entry: entry, matchingRecentIDs: matchingRecentIDs,
                         matchingRecentEntries: matchingRecentEntries, posterImagePath: posterImagePath)
@@ -2801,7 +2802,8 @@ final class ContentViewModel: ObservableObject {
             } catch {
                 // An unavailable external folder is not proof that its group
                 // was deleted. Keep its catalog entry so deletion can be retried.
-                let projectIsMissing = !FileManager.default.fileExists(atPath: projectURL.path) && !entry.isCollectionEntry
+                let projectIsMissing = !entry.isCollectionEntry
+                    && (try? localProjectStore.isProjectMissing(at: projectURL)) == true
                 if projectIsMissing {
                     purgeDeletedProjectFromHome(entry: entry, matchingRecentIDs: matchingRecentIDs,
                         matchingRecentEntries: matchingRecentEntries, posterImagePath: posterImagePath)
