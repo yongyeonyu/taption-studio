@@ -4,6 +4,9 @@
 
 - 대표님 main 커밋/푸시·워크트리 클린·TestFlight 빌드업 승인. 시작 main/upstream a3ba1d3db clean을 fresh fetch로 확인했고 ASC build301 조회 결과0개였다. 리뷰된 앱/테스트4개 해시는 REV007M364의6/6 통과 시점과 동일하므로 행동 테스트는 재사용한다.
 - 버전4소유자를00.02.97/301로 함께 cut하고 기존300 활성 노트를301로 교체했다. 정적 version8쌍/checkpoint4literals·dependency48·engine01.26.00 및 documentation61/18links/9skills/3wrappers PASS. exact version test, archive/IPA 및 ASC 전달은 이후 같은 clean candidate 근거로 확정한다.
+- 전달 완료: clean candidate4796d36adf4ae8e0206af0d5cd1dca8201907380 main commit/push 후 exact TaptionTests/TaptionTests/versionMatchesCurrentReleaseCheckpoint()1/1 PASS·실패/스킵/누락0 및 zero gate PASS. canonical archive/export/upload exit0, archive/IPA의301/version/SHA·deep signature·GPU entitlement·Internal-only PASS. IPA137740642bytes/SHA7090b18a84841ada17144809abc8a9fb384f99c582284642f58f4bab53ba4965. 동결7개 입력 해시는 전후 동일하다.
+- ASC build0ede55b3-c025-4a66-9601-08080479b972 VALID/INTERNAL_ONLY, Internal 그룹 build 포함·테스터1·IN_BETA_TESTING 및 ko/en-US 안내 readback PASS. Reports/REL007T365/delivery-verdict-301.json·artifact-admission-301.json·checkpoint-verdict.json·asc-internal-readback.json이 근거다. 빌드 목록 반영 전 PROCESSING 기록도 보존했다.301 실기기 설치/실제 삭제 UI/TestFlight client 설치와 ASC 브라우저 화면은 미관측이며300 기기 근거와 구분한다.
+- 종료: REL007T365 전달 기준을 충족해 temp.md에서 제거한다. 최종 문서 commit은 binary source4796d36ad와 별도이며 최종main/upstream/clean은 Reports/REL007T365/final-git.json에 남긴다.
 
 ## REV007M364 · 삭제·경로·자막 설정 다방면 리뷰 (2026-10-07 KST)
 

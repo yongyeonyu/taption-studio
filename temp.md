@@ -1,11 +1,5 @@
 # 남은 작업
 
-## REL007T365 · main 정리 및 TestFlight 301 전달
-
-- 원인/승인: 대표님이 워크트리 클린·main 커밋/푸시 후 TestFlight 빌드업을 요청했다. 시작 main/upstream a3ba1d3db clean이고 로컬 삭제 권한 거부 수정의 Simulator6/6 근거를 재사용한다.
-- 해결/허용 소유자: AppVersion.swift, 소문자 ios/taption.xcodeproj/project.pbxproj, TaptionTests.swift의 version checkpoint4개, 기존 RELEASE_v00.02.96.md 교체와 새 RELEASE_v00.02.97.md, temp.md/test.md, Reports/REL007T365. ASC에서301 미사용을 확인한 뒤00.02.97/301을 함께 cut하고 clean candidate commit/push에서 archive/export/upload한다.
-- 검증 기준: 정적 버전·문서·변경 범위, exact version checkpoint 실행, archive/IPA 버전·SHA·서명·GPU entitlement, upload 및 ASC VALID/Internal 그룹/테스터/한국어·영어 안내 readback을 분리 확인한다. 물리 설치·실제 삭제 행동은 별도 미입증으로 남기고 최종 문서 커밋·푸시 및 clean 상태를 확인한다.
-
 ## DEV006I359 · 연결 iPad의 삭제 수정 실기기 검증
 
 - 원인/승인: 대표님이 iPad 사용 가능·테스트 진행을 요청했다. 동적으로 발견한 iPad14,6/iPadOS27.0.1은 잠금 해제 상태이며 최초 설치는 296이었다. 설치 전 기존 큐/최근 목록/설정 사본을 보존했다.
@@ -14,6 +8,7 @@
 - 현재: 299 clean binary source 5f299ea823e5e3aac218e9250b73adbb032b4479. iPad native exact19 selectors/36cases 모두 PASS·failed/skipped/missing0이며 기존 원본 보호 실패4조건도 PASS다. 정상299 앱 설치/실행·runtime299·cold relaunch와 preferences 전체 의미/catalog4·57/78큐/current 바이트 보존을 확인했다. catalog JSON key 순서만 바뀐 raw Data 차이는 원시 receipts와 의미 판정을 분리 보존했다. UI 자동화 사용 활성화 후 r3에서 실제 열기 실패를 재현했고 중단된 세션은 보존했다. r4 RemoteControl1/1 PASS로 프로젝트 목록3개·그룹 삭제 메뉴/한국어 보존 안내·확인창 밖 닫기·목록 유지가 실제 화면으로 확인됐다. r5 RemoteControl1/1 PASS로 cold relaunch 후 렌더된 Home4개를 확인했다. FIX007D361에서 사용자 추가 삭제 승인 후 이전 root 이력을 복구하고 실제3개 모음을 기존299 UI로 모두 삭제했다. 즉시 목록 제거·cold relaunch Home0/catalog0·57/78큐/설정 보존 PASS다. 별도 통제 fixture 긍정삭제는 미실행이다. installed runtime SHA 직접 readback은 LLDB host crash로 OPEN, TestFlight client299 설치는 미관측이다. 299 ASC VALID/Internal/tester1/IN_BETA_TESTING 전달 완료. Reports/DEV006I359의 physical-unit-r2, normal readbacks, remote-control-r4/r5 및 preservation-after-ui-r4를 재사용한다.
 
 - 후속300 readback: UI007S363의 도움말 버전 상세에서 설치 앱00.02.96/300 및 전체SHA7bbd701c4550843d5fbf6dbd039bc58a69c50eb9 직접 확인 PASS. 과거299 LLDB 실패는 보존하고 현재300 SHA gate만 해소한다. TestFlight client 설치는 여전히 미관측이다.
+- 후속 배포: REL007T365에서 로컬 삭제 권한 거부 수정이 포함된00.02.97/301(source4796d36ad)을 TestFlight VALID/Internal/테스터1로 전달했다.301 실기기 설치·직접SHA·실제 삭제 행동은 이번 배포에서 실행하지 않았으며 마지막 물리 관측300과 구분한다. 새 전달 근거는 test.md 및 Reports/REL007T365/delivery-verdict-301.json이다.
 
 ## STT006F353 · 추가 원본 자막 인식의 오디오 읽기 실패·완료 표시
 

@@ -15,7 +15,9 @@
 ## Evidence status
 
 - REV007M364 reviewed deletion transactions, path ownership, original/export preservation, recent-list publication and subtitle defaults. One P2 fixed. Existing-source extracted before/after permission probes and six exact Simulator tests passed; failures/skips/missing selectors were zero. These behavior tests precede this version-only cut and their unchanged source hashes are retained.
-- Candidate version checkpoint, clean-source archive/export, signatures, GPU entitlement, embedded version/build/SHA, upload and ASC Internal processing/readback are pending this cycle.
+- Clean candidate source4796d36adf4ae8e0206af0d5cd1dca8201907380 committed and pushed. Exact versionMatchesCurrentReleaseCheckpoint()1/1 passed, failed/skipped/missing0 and zero-execution gate passed.
+- Canonical archive/export and upload exited0. Archive and IPA both report00.02.97/301 and the exact candidate SHA; deep signature verification, GPU entitlement and Internal-only export passed. All7 frozen app/test inputs remained unchanged. Reports/REL007T365/artifact-admission-301.json.
+- ASC build0ede55b3-c025-4a66-9601-08080479b972 is VALID/INTERNAL_ONLY, included in the Internal group with1 designated tester and IN_BETA_TESTING state. Authored ko/en-US notes readback passed. API evidence is separate from browser and TestFlight client observation. Reports/REL007T365/delivery-verdict-301.json.
 
 ## Separate unproved gates
 
