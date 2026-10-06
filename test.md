@@ -1033,3 +1033,12 @@
 - 최신catalog0인preferences baseline을Documents/REV007D362에명시 stage하고nativeAPI복원해 userdata보존. after-unit은12keys/catalog0 rawbytes·의미 동일. canonical normal300 build exit0·generatedsource7bbd/noTestPlugins·install/launch success 및runtimeapp_launched00.02.96/300. r7 exactRemoteControl1/1 PASS 후8초cold Home0 실제사진/tree, after-normal preferences의미·catalog0 및queue57/78/current rawbytes 동일. 설치앱직접SHA/TestFlightclient 설치는미관측으로구분한다.
 - archive/export/signatures/GPU/internal-only/source/version/build admission/upload 모두PASS/exit0. ASC buildcd77bc80-0f2f-47ac-b1eb-55ad8028c483 VALID/INTERNAL_ONLY, Internal groupbd60bcb3-e583-4915-b605-6b1deb16712b containsbuild, tester1/IN_BETA_TESTING 및authoredko/en-US notes readbackPASS. delivery-verdict-300.json·artifact-admission-300.json·asc-internal-readback.json·upload-300.log 참조. TestFlightclient/ASCwebsite화면은별도미관측이다.9frozeninputs hash불변.
 - REV007D362 scopedreview/수정/검증/배포 완료로tracker제거. 기존외부Files/iPhone실물/STT입력실패/whole-background0/2/listening gate는미완료 유지. 문서종료commit은binarysource7bbd와별도이며최종main/upstream/clean은Reports/REV007D362/final-git.json에기록한다.
+
+
+## UI007S363 · 300 iPad 자막 설정 왕복·설치 SHA (2026-10-07 KST)
+
+- 대표님 다음 작업 ㄱㄱ 승인으로 기존 정상300 앱에서 진행했다. 앱 소스/버전/설치/업로드 변경 없이 도움말 버전 상세의00.02.96/300 및 전체 소스SHA7bbd701c4550843d5fbf6dbd039bc58a69c50eb9를 직접 읽었다. commands/ui-r8-version-tree.txt와 화면이 설치 앱 readback 근거이며 archive provenance와 구분한다.
+- 실제 시스템 탭 일반→화자 색상 선택 후 바깥 저장 확인창 취소/재열기에서 일반 유지. 내 기본값 저장은 user_style.json에 현재 draft의usesSpeakerColorTags=true를 기록했으나 prefs 전체와recent_style 원시 bytes는 변경하지 않았다. 불러오기에서 화자 색상 표시, 취소/재열기에서 일반 유지. 불러온 draft의 명시적 Save 후prefs subtitleSaveFormat=speakerColorTags 및recent flag=true를 확인했다.
+- 일반 선택/Save로 복원 후editor settings JSON 의미가 원래와 동일하고 나머지11개 prefs 값은 raw 동일. editor Data의 key 순서만 달라 raw 비교와 의미 비교를 분리했다. 원래recent_style raw4730bytes를 복원했고 원래 없던user_style는 trial bytes 일치 확인 후 그 파일만 AFC로 제거했다. 최종 디렉터리에는recent_style만 있고 cold relaunch 뒤 시스템 탭 일반 표시 PASS.57/78큐/current는 원래 bytes/해시 동일. Reports/UI007S363/verdict.json·queues-verdict.json 및baseline/final 사본 참조.
+- Exact TaptionUITests/RemoteControlUITests/testRemoteControlSession()1/1 PASS, failed/skipped0, xcresult의 test node명 확인. UI wrapper가 즉시 재열기 후 system tab not found로 실패한 명령은 보존했고 현재 editor 화면을 다시 측정한 뒤 wait 추가 명령에서 복원 PASS. UI test 총괄 PASS만으로 모든 명령이 통과했다고 표현하지 않는다.
+- ui-r8-final-home/ui-r8-home0 파일명에도 실제 화면은 빈 editor다. Home 버튼 뒤 Home 전환은 관측하지 못했으며 새 Home0 증거로 사용하지 않는다. Catalog0 데이터는prefs로 보존 확인했고 기존r7 Home0 근거와 별개다. 실제 프로젝트 export/iPhone/external Files/STT입력/whole-background0/2/listening 및TestFlight client 설치는 미입증 유지.

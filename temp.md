@@ -7,6 +7,8 @@
 - 검증 기준: 실제 version/build/source readback, native exact 19개·36개 조건과 설정/큐 보존, UI RemoteControl transport 실행 및 통제 화면 근거를 각각 확인한다. 원래 3개 실제 삭제·외부 권한/이동 폴더는 fixture 성공만으로 완료 처리하지 않는다.
 - 현재: 299 clean binary source 5f299ea823e5e3aac218e9250b73adbb032b4479. iPad native exact19 selectors/36cases 모두 PASS·failed/skipped/missing0이며 기존 원본 보호 실패4조건도 PASS다. 정상299 앱 설치/실행·runtime299·cold relaunch와 preferences 전체 의미/catalog4·57/78큐/current 바이트 보존을 확인했다. catalog JSON key 순서만 바뀐 raw Data 차이는 원시 receipts와 의미 판정을 분리 보존했다. UI 자동화 사용 활성화 후 r3에서 실제 열기 실패를 재현했고 중단된 세션은 보존했다. r4 RemoteControl1/1 PASS로 프로젝트 목록3개·그룹 삭제 메뉴/한국어 보존 안내·확인창 밖 닫기·목록 유지가 실제 화면으로 확인됐다. r5 RemoteControl1/1 PASS로 cold relaunch 후 렌더된 Home4개를 확인했다. FIX007D361에서 사용자 추가 삭제 승인 후 이전 root 이력을 복구하고 실제3개 모음을 기존299 UI로 모두 삭제했다. 즉시 목록 제거·cold relaunch Home0/catalog0·57/78큐/설정 보존 PASS다. 별도 통제 fixture 긍정삭제는 미실행이다. installed runtime SHA 직접 readback은 LLDB host crash로 OPEN, TestFlight client299 설치는 미관측이다. 299 ASC VALID/Internal/tester1/IN_BETA_TESTING 전달 완료. Reports/DEV006I359의 physical-unit-r2, normal readbacks, remote-control-r4/r5 및 preservation-after-ui-r4를 재사용한다.
 
+- 후속300 readback: UI007S363의 도움말 버전 상세에서 설치 앱00.02.96/300 및 전체SHA7bbd701c4550843d5fbf6dbd039bc58a69c50eb9 직접 확인 PASS. 과거299 LLDB 실패는 보존하고 현재300 SHA gate만 해소한다. TestFlight client 설치는 여전히 미관측이다.
+
 ## STT006F353 · 추가 원본 자막 인식의 오디오 읽기 실패·완료 표시
 
 - 원인/관측: LOG006A352의 최신 iPad 업로드에서 이전 처리 세션의 auto_caption_remainder 4개 source digest가 audio_track_load에서 AVFoundation -11828/underlying NSOSStatus -12847로 실패했다. main 인식 후 timeline_not_source_aligned로 직접 승격을 건너뛴 경로다. 각각 failed_chunk_count1·completed_chunk_count0·recognized_frame_count0인데 최종 status는 ok다. 같은 세션에 main 큐 7개 SRT/MOV 저장 완료가 있으므로 전체 자막 생성 실패로 해석하지 않는다.
@@ -49,6 +51,7 @@
 - 검증 기준: 화자 옆 시스템 탭에서 기존 자막 저장 형식의 선택·저장·취소·기본값 의미가 유지되고 설정 시스템에는 중복 표시되지 않는다. 영어/한국어 문구, 기존 저장 트랜잭션 검사, 컴파일과 실제 iPad/iPhone 화면 검증을 구분한다.
 - 현재: 시스템 탭/저장형식 이동과 기존 draft·저장 콜백 연결 및 컴파일 PASS. 설정 관련 실기기 테스트 7개가 통과했고 UI 소스는 294까지 동일하다. 294 실제 iPad의 화자 옆 시스템 탭/일반·화자 색상 표시와 draft 선택 PASS. 295 iPad Simulator에서 취소/재열기와 직접·확인창 저장 디스크 반영, iPhone17e Simulator에서 네 탭 배치와 내 기본값 저장/불러오기/취소가 PASS다. iPad Simulator의 내 기본값 메뉴 자동화가 열리지 않은 실패 명령도 보존한다. 실제 저장·취소·사용자 기본값 왕복 및 iPhone 실기기는 대표님 검증 OPEN으로 넘긴다. 294 iPad 잠금/CoreDevice 연결 상실 근거는 보존하되 연결 복구를295 배포 전제로 요구하지 않는다. 새 근거는 ios/Reports/REL006D345/다.
 - 리뷰 수정 완료: FIX006C351에서 SUB006F349의 기본값 파일 저장/현재 적용을 분리하고 SUB006F350의 직렬화에 현재 draft 형식을 반영했다. 실제 ContentViewModel/기본값 파일 저장소의 현재 스타일·dirty/Undo·recent 보존과 명시적 Apply 대조, 두 초기 값 불일치·일치의4조합 왕복을 Simulator 앱 target에서 검증했다. 기존295 UI 근거와 구분하며 iPad My Defaults 메뉴·실제 Save/Cancel/재실행은 OPEN이다.
+- 후속 실기기 완료: UI007S363에서 정상300 iPad의 시스템 탭 실제 Save/Cancel/내 기본값 저장·불러오기·재실행 왕복 PASS. 기본값 저장/취소는 현재 설정·recent 파일을 변경하지 않았고 명시적 Save만 speakerColorTags를 반영했다. 검증 후 일반 형식·설정12개 의미·recent 원시 파일·기본값 원래 부재 및57/78큐/current 바이트 보존을 확인했다. 이전 OPEN은 이 iPad 범위에서 해소됐으며 iPhone 실기기·실제 프로젝트 자막 내보내기는 별도 미입증이다. Reports/UI007S363/verdict.json 참조.
 
 ## SET006M342 · 문제 신고의 업로드·이메일 한 줄 배치
 
