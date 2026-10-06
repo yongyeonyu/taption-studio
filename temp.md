@@ -1,12 +1,20 @@
 # 남은 작업
 
+## DEV006I359 · 연결 iPad의 삭제 수정 실기기 검증
+
+- 원인/승인: 대표님이 iPad 사용 가능·테스트 진행을 요청했다. 연결 iPad14,6/iPadOS27.0.1은 잠금 해제됐으나 설치 앱은00.02.92(296)로 삭제 수정297보다 이전이다. host 공간은 약23.8GiB로 GIT006D358의 공간 전제가 해소됐다.
+- 해결: device discovery와 설치 정보·현재 큐/최근 목록을 읽어 보존 기준을 저장한다. 기존 installed UI runner를 Xcode의 UseDestinationArtifacts 방식으로 실행해 target 앱을 재설치하지 않고 TestFlight297 설치·실제 source/version을 확인한다. 통제 프로젝트의 확인 취소/삭제·즉시 목록·cold relaunch와 파일/카탈로그를 검증하고 기존57/78큐·대표님3개 프로젝트는 보존한다. 이후 기존 승인된 unique298 빌드업을 재개한다.
+- 허용 경로/소유자: temp.md/test.md, 현297 release note의 입증된 기기 근거, ios/Reports/DEV006I359/의 device discovery/readback/backup·bounded harness·xcresult/log·스크린샷, 해당 후보 device cycle의 handoff/. 앱 소스는 읽기 전용이며 결함이 발견되면 먼저 정확한 수정 소유자와 검증 기준을 보고한다. GIT006D358의 추가 후보4version owners/main commit/push/TestFlight 승인은 유지한다.
+- 검증 기준: 설치 후보 실제 version/build/source readback, exact RemoteControl transport1/1/0/0 별도 admission, 각 통제 삭제의 UI 전후·재실행·카탈로그/파일 근거, 기존 큐 byte/SHA 동일과 자동 재개 없음. 원래3개 실제 삭제·외부 권한/이동 폴더는 fixture 성공만으로 닫지 않는다. 과거296 로그7건의 대상ID 부족은 그대로 유지한다.
+- 현재: main1c3240cfe clean에서 시작해 upstream fetch·물리 iPad/runner/TestFlight/container·잠금 해제를 확인했다.57/78큐와 current pointer·최근/collection catalog의 before 사본을 보존했다. UseDestinationArtifacts r1은 profile output 누락, r2는 UI automation enable timeout이며 actual selector0/명령0이다. r2 xcresult의 합계1failure는 synthetic runner 오류다. target296/version/번들URL은 그대로이며 대표님께 UI 자동화 사용과297 TestFlight 업데이트 상태를 요청했다. 답변 전 같은 전제의 UI 실행을 반복하지 않는다. 독립적인 물리 앱 테스트는 새298 clean 후보로19 exact logical/36cases를 실행해 실제 Foundation bookmark·삭제 저장소·목록 모델·권한/원본 보호를 검증할 예정이다. 이 테스트들은 own temporary/defaults/unique job만 쓰며 current57/78큐를 선택하지 않는다. 실제 사용자 프로젝트 삭제와 렌더된 Home/재실행 화면 gate는 별도로 OPEN이다. GIT006D358의298 version checkpoint1/1이 실제 xcresult에서 통과했고 clean 후보 commit/push·기기 테스트·정식 배포를 이어간다.
+
 ## GIT006D358 · main 커밋·푸시·clean 및 추가 TestFlight 후보
 
 - 원인/승인: 대표님이 삭제 수정의 워크트리 클린·main 커밋·푸시 후 TestFlight 빌드업을 명시 요청했다. 기존297은 이미 VALID/Internal 전달 완료이며 미커밋11경로가 남아 있다.
 - 해결: 승인된 삭제 수정·297 기록을 main에 커밋하고 일반 push한다. source18 logical/35cases의4 입력 해시가 같으면 검증을 재사용한다. 추가 업로드는 새00.02.94(298) 후보로 버전4소유자를 함께 갱신하고 버전 exact1/1·정식 archive/export/서명·upload/processing/Internal/tester 노출을 별도로 검증한다. clean 후보 commit으로 빌드하고 전달 문서 closeout도 commit/push해 최종 local/remote SHA 일치와 clean을 확인한다.
 - 허용 경로: 기존 FIX006D357의11개 변경 경로, 297 노트를 대체하는 docs/release_notes/RELEASE_v00.02.94.md, temp.md/test.md 및 ios/Reports/GIT006D358/. main stage/commit/일반 push와 새 TestFlight/Internal 전달은 승인됐다. 새 브랜치·워크트리·사용자 프로젝트/57/78큐 삭제·다른 세션 산출물 정리는 범위 밖이다.
 - 검증 기준: 승인 경로만 stage, committed 소문자 pbxproj version/build 일치, local main/upstream main 일치, tracked/untracked porcelain clean, 새298 exact checkpoint 실행 및 signed artifact source/version/build 일치, ASC VALID/INTERNAL_ONLY·지정 Internal build 포함·tester·IN_BETA_TESTING·한/영 안내 readback. 실제 iPad 설치/원래3개 삭제·즉시 목록·재실행은 대표님 검증으로 계속 OPEN이다.
-- 현재: 삭제 수정11경로는 main9c63c93528aee78c17138cb4e02d427c342d504d에 커밋·일반 push 완료했고 원격 SHA 일치·clean·committed pbxproj8pairs를 확인했다.4 behavior 입력 해시 일치, 기존297 VALID와298 미사용도 확인했다. GitHub main protected=false/workflows0을 직접 조회했다. 다른 Xcode 빌드는 종료됐지만 host 여유 약2.5GiB라 새 lane/archive의8GiB 전제를 충족하지 못한다. 추가 후보298은 아직 cut/build/upload하지 않았다. Reports/GIT006D358/의 exact selector·lock·canonical archive/export·서명/ASC helper와 authored 한/영 안내를 준비했다. 공간 확보 후 같은 승인 범위로 version4소유자00.02.94(298) 갱신·checkpoint·후보 commit/push·clean SHA archive·전달을 재개한다. 현재 문서 closeout commit/원격/clean receipt는 git-delivery-verdict.json에 기록한다. 기존297의 ba1dc1a42436b53ad132447662d8b695f3af259a-dirty provenance는 이후 commit으로 바꿔 부르지 않는다. Git 완료만으로 이 전체 항목을 제거하지 않는다.
+- 현재: 삭제 수정11경로는 main9c63c93528aee78c17138cb4e02d427c342d504d에 commit·일반 push 완료했고 이후 문서1c3240cfe까지 원격 일치·clean을 확인했다.4 behavior 입력은 기존35cases 해시와 같다. DEV006I359 시작 때 host23.8GiB로 공간 전제가 바뀌었고 ASC298 미사용을 재조회했다.00.02.94(298) version4소유자/AppVersion·소문자pbx8pairs·checkpoint4literals·활성94note를 갱신했으며 static version/docs/diff PASS다. 대표님 요청한 추가 upload가 cut 근거이며 UI runner retry나 새 삭제 동작 때문이 아니다. own Simulator lane에서 정확한 version selector1개만 실행 후 후보 commit/push·clean SHA archive/export·서명·upload/Internal을 이어서 수행한다. 설치 iPad는 아직296이고 UI automation 전제 답변을 기다린다. 기존297의 ba1dc1a42436b53ad132447662d8b695f3af259a-dirty provenance는 이후 commit으로 바꿔 부르지 않는다. Git 완료만으로 이 전체 항목을 제거하지 않는다.
 
 ## FIX006D357 · 미존재 모음 삭제의 bookmark 접근 범위 복원
 
