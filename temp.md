@@ -7,13 +7,6 @@
 - 검증 기준: 실제 version/build/source readback, native exact 19개·36개 조건과 설정/큐 보존, UI RemoteControl transport 실행 및 통제 화면 근거를 각각 확인한다. 원래 3개 실제 삭제·외부 권한/이동 폴더는 fixture 성공만으로 완료 처리하지 않는다.
 - 현재: 299 clean binary source 5f299ea823e5e3aac218e9250b73adbb032b4479. iPad native exact19 selectors/36cases 모두 PASS·failed/skipped/missing0이며 기존 원본 보호 실패4조건도 PASS다. 정상299 앱 설치/실행·runtime299·cold relaunch와 preferences 전체 의미/catalog4·57/78큐/current 바이트 보존을 확인했다. catalog JSON key 순서만 바뀐 raw Data 차이는 원시 receipts와 의미 판정을 분리 보존했다. UI 자동화 사용 활성화 후 r3에서 실제 열기 실패를 재현했고 중단된 세션은 보존했다. r4 RemoteControl1/1 PASS로 프로젝트 목록3개·그룹 삭제 메뉴/한국어 보존 안내·확인창 밖 닫기·목록 유지가 실제 화면으로 확인됐다. r5 RemoteControl1/1 PASS로 cold relaunch 후 렌더된 Home4개를 확인했다. 실제 사용자3개와 통제 fixture의 긍정 삭제/즉시 목록 제거는 OPEN이며 삭제하지 않았다. installed runtime SHA 직접 readback은 LLDB host crash로 OPEN, TestFlight client299 설치는 미관측이다. 299 ASC VALID/Internal/tester1/IN_BETA_TESTING 전달 완료. Reports/DEV006I359의 physical-unit-r2, normal readbacks, remote-control-r4/r5 및 preservation-after-ui-r4를 재사용한다.
 
-## GIT006D358 · main 커밋·푸시·clean 및 추가 TestFlight 후보
-
-- 원인/승인: 대표님이 워크트리 clean·main commit/push 후 추가 TestFlight 빌드업을 요청했다. 기존 297은 VALID/Internal 전달 완료다.
-- 해결/허용 경로: 기존 승인 변경과 FIX006P360의 두 source/test 소유자, 네 버전 소유자, temp.md/test.md, Reports/GIT006D358/·FIX006P360/. main stage/commit/일반 push·추가 TestFlight/Internal 전달은 승인됐다. 298은 iPad 제품 결함으로 미배포하며 수정 행동이 포함된 95/299를 clean main에서 빌드한다. 전달 종료 기록도 commit/push해 최종 원격 일치·clean을 확인한다.
-- 검증 기준: 승인 경로만 stage, committed pbxproj 8개 version/build 쌍 일치, local/upstream main 일치·porcelain clean. 물리 버전 checkpoint 및 signed artifact source/version/build, ASC VALID/INTERNAL_ONLY·지정 Internal group/tester·IN_BETA_TESTING·한/영 안내 readback을 별도로 확인한다. 실제 3개 삭제·Home/relaunch는 미입증 상태를 유지한다.
-- 현재: binary source5f299ea823e5e3aac218e9250b73adbb032b4479를 main commit/push·clean 후299를 빌드했다. physical19/36 PASS, 정상 앱299 설치/실행, canonical archive/export/signatures/GPU entitlement/source299 readback/upload exit0, ASC VALID/INTERNAL_ONLY·Internal build 포함·tester1·IN_BETA_TESTING·ko/en-US 안내 readback PASS다. delivery-verdict-299.json 참조. 298은 실제 원본 보호 실패로 미배포다. 문서 종료 commit/push·최종clean 확인만 남고 실제3개/UI/runtimeSHA/TestFlight client설치는 DEV006I359/FIX006D357에서 별도 유지한다.
-
 ## FIX006D357 · 미존재 모음 삭제의 bookmark 접근 범위 복원
 
 - 원인: 대표님 296 로그에서 collection.json 미존재로 삭제가 7회 실패했고 최근 기록은 유지됐다. 화면과 관찰에서도 카드 유지·열기 불가가 확인됐다. 저장된 raw ancestor로 먼저 제한하는 경로는 유효한 bookmark가 옮겨진 대상을 가리켜도 도달하지 못한다.

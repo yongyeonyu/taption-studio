@@ -1006,3 +1006,5 @@
 - 정상 앱 runtime299 및 installed registry299는 확인했으나 installed sourceSHA 직접 readback은 OPEN. LLDB attach host crash를 앱 crash로 분류하지 않는다. archive/IPA generated embedded source5f299는 별도 PASS다.
 - canonical299 archive/export/signature/GPU/internal-only/source/version/build/upload 모두 PASS/exit0. ASC build53c734f9-c2fa-47a6-b15f-2bb5ed8ae2ad VALID/INTERNAL_ONLY, Internal groupbd60bcb3-e583-4915-b605-6b1deb16712b build포함, tester1/IN_BETA_TESTING, ko/en-US authored notes readback PASS. Reports/FIX006P360/delivery-verdict-299.json. TestFlight client299 설치와 ASC website 화면은 미관측이다. archive log의 exit0/no-output diagnostic2개는 canonical exit0·fresh signed artifact와 함께 보존했다.
 - 남은 실제 삭제 및 runtimeSHA gate는 DEV006I359/FIX006D357에 유지한다. .last_tested_sha는 미입증 gate 때문에 갱신하지 않는다. 후속 문서commit은 binarysource5f299와 구분한다.
+
+- GIT006D358 종료: 승인3개 문서만 eb242b9b7에 commit/push했고 main/upstream 동일·porcelain clean 확인. 완료 tracker 제거 종료도 같은 승인으로 commit/push한다. binary source5f299 및 실제 삭제 OPEN은 불변이다.
