@@ -861,6 +861,142 @@ extension ContentViewModelTests {
         #expect(model.projectBrowserEntries.allSatisfy { $0.sourceKind == .fcpxmlProject })
     }
 
+    @Test(arguments: [false, true])
+    func projectBrowserResolvedCollectionDeletionKeepsActiveExportLocked(child: Bool) async throws {
+        let localProject = makeLocalProjectStore()
+        let root = localProject.directory.deletingLastPathComponent()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let collection = root.appendingPathComponent("current-group")
+        let oldCollection = root.appendingPathComponent("old-group")
+        let item = BatchCaptionQueueItem(source: .photos("controlled"), displayName: "Controlled.mov")
+        let sibling = BatchCaptionQueueItem(source: .photos("sibling"), displayName: "Sibling.mov")
+        var job = BatchCaptionQueueJob()
+        job.items = [item, sibling]
+        try FileManager.default.createDirectory(at: collection, withIntermediateDirectories: true)
+        let reference = BatchCaptionQueueAccessReference(url: collection)
+        _ = try #require(reference.bookmark)
+        var object = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(reference)) as? [String: Any])
+        object["url"] = oldCollection.absoluteString
+        job.collectionFolder = try JSONDecoder().decode(BatchCaptionQueueAccessReference.self,
+            from: JSONSerialization.data(withJSONObject: object))
+        // Provide only this test's checkpoint to the production preflight.
+        // Do not select a queue or alter any other job's persisted data.
+        let checkpointDirectory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("BatchCaptionQueue").appendingPathComponent(job.id.uuidString)
+        try FileManager.default.createDirectory(at: checkpointDirectory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: checkpointDirectory) }
+        try JSONEncoder().encode(job).write(to: checkpointDirectory.appendingPathComponent("queue.json"))
+        let native = collection.appendingPathComponent("children/\(item.id.uuidString)/edits/project.fcpxml")
+        try FileManager.default.createDirectory(at: native.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let nativeBytes = Data("active export source".utf8)
+        try nativeBytes.write(to: native)
+        let group = RecentProjectEntry(id: "collection:\(job.id.uuidString)", displayName: "Group",
+            path: oldCollection.appendingPathComponent("collection.json").path,
+            bookmarkData: nil, lastOpenedAt: Date(), sourceKind: .collectionProject)
+        let selectedChild = RecentProjectEntry(id: "collection:\(job.id.uuidString):child:\(item.id.uuidString)",
+            displayName: "Child", path: oldCollection.appendingPathComponent("children/\(item.id.uuidString)/edits/project.fcpxml").path,
+            bookmarkData: nil, lastOpenedAt: Date(), sourceKind: .collectionChildProject)
+        let otherChild = RecentProjectEntry(id: "collection:\(job.id.uuidString):child:\(sibling.id.uuidString)",
+            displayName: "Sibling", path: oldCollection.appendingPathComponent("children/\(sibling.id.uuidString)/edits/project.fcpxml").path,
+            bookmarkData: nil, lastOpenedAt: Date(), sourceKind: .collectionChildProject)
+        let suiteName = "ContentViewModelTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let recentStore = RecentProjectStore(defaults: defaults)
+        recentStore.registerCollectionProjects([group, selectedChild, otherChild])
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, recentProjectStore: recentStore,
+            localProjectStore: localProject.store, automationLogger: { event, fields in recorder.append(event, fields: fields) })
+        model.loadedAISSProjectURL = native
+        var handlerCalled = false
+        model.deleteGroupProjectHandler = { url, _, _ in
+            #expect(BatchCaptionCollectionStore.canonicalFilePath(url)
+                == BatchCaptionCollectionStore.canonicalFilePath(collection.appendingPathComponent("collection.json")))
+            handlerCalled = true
+            return true
+        }
+        let coordinator = BackgroundBurnedExportCoordinator.shared
+        try #require(coordinator.beginSnapshotPreparation(projectIdentifier: "project:\(native.standardizedFileURL.path)",
+            projectDisplayName: "Controlled"))
+        defer { coordinator.finishSnapshotPreparation() }
+
+        model.deleteProjectBrowserEntry(child ? selectedChild : group)
+        #expect(!handlerCalled)
+        #expect(model.statusMessage == AppUIStrings.backgroundBurnedExportProjectLockedMessage)
+        #expect(model.loadedAISSProjectURL == native)
+        #expect(recentStore.collectionProjects().count == 3)
+        #expect(try Data(contentsOf: native) == nativeBytes)
+        if child {
+            // A different child remains independently deletable.
+            model.deleteProjectBrowserEntry(otherChild)
+            #expect(await waitForAutomationEvent(recorder, named: "project_browser_project_deleted"))
+            #expect(handlerCalled)
+            #expect(recentStore.collectionProjects().count == 2)
+            #expect(model.loadedAISSProjectURL == native)
+            #expect(try Data(contentsOf: native) == nativeBytes)
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func projectBrowserMissingCollectionDeletionPublishesOrPreservesCatalog(failed: Bool) async throws {
+        let localProject = makeLocalProjectStore()
+        let root = localProject.directory.deletingLastPathComponent()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let parent = root.appendingPathComponent("authorized")
+        let collection = parent.appendingPathComponent("group")
+        try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+        var job = BatchCaptionQueueJob()
+        let item = BatchCaptionQueueItem(source: .photos("controlled"), displayName: "Controlled.mov")
+        job.items = [item]
+        job.collectionFolder = .init(url: collection)
+        job.folderAccesses = [.init(url: parent)]
+        let queueStore = BatchCaptionQueueStore(rootURL: root.appendingPathComponent("queue"))
+        try await queueStore.save(job)
+        let manifest = collection.appendingPathComponent("collection.json")
+        let group = RecentProjectEntry(id: "collection:\(job.id.uuidString)", displayName: "Group",
+            path: manifest.path, bookmarkData: nil, lastOpenedAt: Date(), sourceKind: .collectionProject)
+        let child = RecentProjectEntry(id: "collection:\(job.id.uuidString):child:\(item.id.uuidString)",
+            displayName: "Child", path: collection.appendingPathComponent("children/child/project.fcpxml").path,
+            bookmarkData: nil, lastOpenedAt: Date(), sourceKind: .collectionChildProject)
+        let suiteName = "ContentViewModelTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let recentStore = RecentProjectStore(defaults: defaults)
+        recentStore.registerCollectionProjects([group, child])
+        _ = recentStore.recordProject(url: manifest, sourceKind: .collectionProject,
+            displayName: group.displayName, projectIdentity: group.id)
+        try FileManager.default.removeItem(at: manifest)
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, recentProjectStore: recentStore,
+            localProjectStore: localProject.store, automationLogger: { event, fields in recorder.append(event, fields: fields) })
+        model.deleteGroupProjectHandler = { url, id, childID in
+            #expect(id == job.id && childID == nil)
+            if failed { throw CocoaError(.fileReadNoSuchFile) }
+            _ = try await queueStore.deleteCollectionProject(at: url, expectedID: id, childID: childID)
+            return true
+        }
+        #expect(model.projectBrowserEntries.count == 2)
+        model.deleteProjectBrowserEntry(group)
+        let eventName = failed ? "project_browser_project_delete_failed" : "project_browser_project_deleted"
+        #expect(await waitForAutomationEvent(recorder, named: eventName))
+        let event = try #require(recorder.events.last { $0.0 == eventName })
+        #expect(event.1["collection_identity"] == .string(group.id))
+        #expect(event.1["project_exists_before"] == .bool(false))
+        #expect(event.1["matching_browser_count_after"] == .int(failed ? 2 : 0))
+        #expect(model.projectBrowserEntries.count == (failed ? 2 : 0))
+        #expect(RecentProjectStore(defaults: defaults).collectionProjects().count == (failed ? 2 : 0))
+        if failed {
+            #expect(event.1["error_domain"] == .string(NSCocoaErrorDomain))
+            #expect(event.1["error_code"] == .int(NSFileReadNoSuchFileError))
+            #expect(model.statusMessage == AppUIStrings.projectBrowserDeleteFailedMessage)
+            #expect(try await queueStore.isCollectionProjectDeleted(for: job.id) == false)
+        } else {
+            #expect(model.recentProjects.isEmpty)
+            #expect(model.statusMessage == AppUIStrings.projectDeletedMessage("collection.json"))
+            #expect(try await queueStore.isCollectionProjectDeleted(for: job.id))
+        }
+    }
+
     @Test func projectBrowserDeleteRemovesManagedProjectAndAssets() throws {
         let localProject = makeLocalProjectStore()
         let projectFolderURL = localProject.directory.appendingPathComponent("Delete Me", isDirectory: true)

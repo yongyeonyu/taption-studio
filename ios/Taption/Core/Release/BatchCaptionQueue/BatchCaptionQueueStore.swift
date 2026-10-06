@@ -33,6 +33,53 @@ actor BatchCaptionQueueStore {
             knownPreviousDocuments: known)
     }
 
+    /// Resolve a missing browser path before its caller checks export locks.
+    /// Only this queue's validated checkpoint and bookmark can redirect it.
+    nonisolated static func collectionDeletionManifest(
+        for manifest: URL, expectedID: UUID, rootURL: URL? = nil, fileManager: FileManager = .default
+    ) -> URL {
+        let root = rootURL ?? defaultRootURL(fileManager: fileManager)
+        let manifest = currentAppDocumentsURL(for: manifest, rootURL: root, fileManager: fileManager)
+        guard manifest.isFileURL, manifest.lastPathComponent == "collection.json",
+              !fileManager.fileExists(atPath: manifest.path),
+              let data = try? Data(contentsOf: root.appendingPathComponent(expectedID.uuidString).appendingPathComponent("queue.json")),
+              let saved = try? JSONDecoder().decode(BatchCaptionQueueJob.self, from: data),
+              saved.id == expectedID, saved.schema == BatchCaptionQueueJob.schemaVersion,
+              Set(saved.allItems.map(\.id)).count == saved.allItems.count,
+              (saved.archivedItems ?? []).allSatisfy({ $0.phase.isSuccessful }),
+              let reference = saved.collectionFolder else { return manifest }
+        let recordedFolder = currentAppDocumentsURL(for: reference.url, rootURL: root, fileManager: fileManager)
+        let recordedPath = BatchCaptionCollectionStore.canonicalFilePath(recordedFolder)
+        let resolvedFolder: URL
+        if reference.bookmark != nil, let resolved = try? reference.resolve(), resolved.isFileURL {
+            resolvedFolder = currentAppDocumentsURL(for: resolved, rootURL: root, fileManager: fileManager)
+        } else {
+            // Without a child bookmark, a surviving recorded folder is not
+            // proof that its contents moved into another granted parent.
+            guard !fileManager.fileExists(atPath: recordedFolder.path) else { return manifest }
+            // Older checkpoints may lack a child-folder bookmark. A granted
+            // parent's bookmark can still recover its exact recorded suffix.
+            var candidates: [String: URL] = [:]
+            for grant in saved.folderAccesses where grant.bookmark != nil {
+                let recordedRoot = currentAppDocumentsURL(for: grant.url, rootURL: root, fileManager: fileManager)
+                let recordedRootPath = BatchCaptionCollectionStore.canonicalFilePath(recordedRoot)
+                guard recordedPath.hasPrefix(recordedRootPath + "/"),
+                      let resolvedRoot = try? grant.resolve(), resolvedRoot.isFileURL else { continue }
+                let accessed = resolvedRoot.startAccessingSecurityScopedResource()
+                defer { if accessed { resolvedRoot.stopAccessingSecurityScopedResource() } }
+                let suffix = String(recordedPath.dropFirst(recordedRootPath.count + 1))
+                guard let candidate = try? BatchCaptionCollectionStore.contained(suffix, in: resolvedRoot) else { continue }
+                candidates[BatchCaptionCollectionStore.canonicalFilePath(candidate)] = candidate
+            }
+            guard candidates.count == 1, let candidate = candidates.values.first else { return manifest }
+            resolvedFolder = candidate
+        }
+        let requestedPath = BatchCaptionCollectionStore.canonicalFilePath(manifest.deletingLastPathComponent())
+        guard requestedPath == recordedPath
+                || requestedPath == BatchCaptionCollectionStore.canonicalFilePath(resolvedFolder) else { return manifest }
+        return resolvedFolder.appendingPathComponent("collection.json")
+    }
+
     private func appDocumentRoots() throws -> [URL] {
         let record = rootURL.appendingPathComponent("app-document-roots.json")
         guard fileManager.fileExists(atPath: record.path) else { return [] }
@@ -97,12 +144,25 @@ actor BatchCaptionQueueStore {
             BatchCaptionCollectionStore.currentAppDocumentsURL(for: url, documents: documents,
                 knownPreviousDocuments: knownDocuments)
         }
-        let manifest = relocated(manifest)
+        let manifest = Self.collectionDeletionManifest(for: relocated(manifest), expectedID: expectedID,
+            rootURL: rootURL, fileManager: fileManager)
         let folder = manifest.deletingLastPathComponent()
         let accessed = folder.startAccessingSecurityScopedResource()
         defer { if accessed { folder.stopAccessingSecurityScopedResource() } }
         var ancestorScopes: [URL] = []
         defer { for url in ancestorScopes { url.stopAccessingSecurityScopedResource() } }
+        // A recovered child URL may require its selected parent's grant even
+        // for the first manifest read, before the missing-document fallback.
+        if let data = try? Data(contentsOf: jobDirectory(expectedID).appendingPathComponent("queue.json")),
+           let saved = try? JSONDecoder().decode(BatchCaptionQueueJob.self, from: data),
+           saved.id == expectedID, saved.schema == BatchCaptionQueueJob.schemaVersion {
+            let manifestPath = BatchCaptionCollectionStore.canonicalFilePath(manifest)
+            for grant in saved.folderAccesses {
+                guard let root = try? grant.resolve(),
+                      manifestPath.hasPrefix(BatchCaptionCollectionStore.canonicalFilePath(root) + "/") else { continue }
+                if root.startAccessingSecurityScopedResource() { ancestorScopes.append(root) }
+            }
+        }
         let queue: BatchCaptionQueueJob
         let manifestWasMissing: Bool
         do {
@@ -118,17 +178,25 @@ actor BatchCaptionQueueStore {
             guard saved.id == expectedID, saved.schema == BatchCaptionQueueJob.schemaVersion,
                   Set(saved.allItems.map(\.id)).count == saved.allItems.count,
                   (saved.archivedItems ?? []).allSatisfy({ $0.phase.isSuccessful }),
-                  let reference = saved.collectionFolder,
-                  BatchCaptionCollectionStore.canonicalFilePath(
-                    relocated(reference.url))
-                    == BatchCaptionCollectionStore.canonicalFilePath(folder) else {
+                  let reference = saved.collectionFolder else {
                 throw BatchCaptionQueueError.invalidSnapshot
             }
-            var roots = [fileManager.urls(for: .documentDirectory, in: .userDomainMask)[0]]
+            let resolvedFolder = (try? reference.resolve()).map(relocated)
+            let boundFolder = Self.collectionDeletionManifest(for: reference.url.appendingPathComponent("collection.json"),
+                expectedID: expectedID, rootURL: rootURL, fileManager: fileManager).deletingLastPathComponent()
+            let requestedPath = BatchCaptionCollectionStore.canonicalFilePath(folder)
+            guard requestedPath == BatchCaptionCollectionStore.canonicalFilePath(relocated(reference.url))
+                    || resolvedFolder.map(BatchCaptionCollectionStore.canonicalFilePath) == requestedPath
+                    || BatchCaptionCollectionStore.canonicalFilePath(boundFolder) == requestedPath else {
+                throw BatchCaptionQueueError.invalidSnapshot
+            }
+            var roots = [documents]
             let manifestPath = BatchCaptionCollectionStore.canonicalFilePath(manifest)
             for reference in saved.folderAccesses {
-                guard manifestPath.hasPrefix(BatchCaptionCollectionStore.canonicalFilePath(reference.url) + "/"),
-                      let root = try? reference.resolve() else { continue }
+                // The persisted URL can predate a folder/container move.
+                // Only the resolved grant bounds the missing-file proof.
+                guard let root = try? reference.resolve(),
+                      manifestPath.hasPrefix(BatchCaptionCollectionStore.canonicalFilePath(root) + "/") else { continue }
                 if root.startAccessingSecurityScopedResource() { ancestorScopes.append(root) }
                 roots.append(root)
             }
@@ -143,8 +211,22 @@ actor BatchCaptionQueueStore {
             queue = saved
             manifestWasMissing = true
         }
-        let sources = BatchCaptionCollectionStore.sourceURLs(in: queue, documents: documents,
+        var sources = BatchCaptionCollectionStore.sourceURLs(in: queue, documents: documents,
             knownPreviousDocuments: knownDocuments)
+        if let reference = queue.collectionFolder {
+            let recordedPath = BatchCaptionCollectionStore.canonicalFilePath(relocated(reference.url))
+            let folderPath = BatchCaptionCollectionStore.canonicalFilePath(folder)
+            if recordedPath != folderPath {
+                // Preserve originals stored inside a relocated project's assets
+                // even when their own old reference has no usable bookmark.
+                let relocatedSources = try sources.compactMap { source -> URL? in
+                    let path = BatchCaptionCollectionStore.canonicalFilePath(source)
+                    guard path.hasPrefix(recordedPath + "/") else { return nil }
+                    return try BatchCaptionCollectionStore.contained(String(path.dropFirst(recordedPath.count + 1)), in: folder)
+                }
+                sources.append(contentsOf: relocatedSources)
+            }
+        }
         var deletion = try projectDeletion(for: expectedID)
         if let childID {
             guard let item = queue.allItems.first(where: { $0.id == childID }) else {

@@ -1,5 +1,21 @@
 # 남은 작업
 
+## GIT006D358 · main 커밋·푸시·clean 및 추가 TestFlight 후보
+
+- 원인/승인: 대표님이 삭제 수정의 워크트리 클린·main 커밋·푸시 후 TestFlight 빌드업을 명시 요청했다. 기존297은 이미 VALID/Internal 전달 완료이며 미커밋11경로가 남아 있다.
+- 해결: 승인된 삭제 수정·297 기록을 main에 커밋하고 일반 push한다. source18 logical/35cases의4 입력 해시가 같으면 검증을 재사용한다. 추가 업로드는 새00.02.94(298) 후보로 버전4소유자를 함께 갱신하고 버전 exact1/1·정식 archive/export/서명·upload/processing/Internal/tester 노출을 별도로 검증한다. clean 후보 commit으로 빌드하고 전달 문서 closeout도 commit/push해 최종 local/remote SHA 일치와 clean을 확인한다.
+- 허용 경로: 기존 FIX006D357의11개 변경 경로, 297 노트를 대체하는 docs/release_notes/RELEASE_v00.02.94.md, temp.md/test.md 및 ios/Reports/GIT006D358/. main stage/commit/일반 push와 새 TestFlight/Internal 전달은 승인됐다. 새 브랜치·워크트리·사용자 프로젝트/57/78큐 삭제·다른 세션 산출물 정리는 범위 밖이다.
+- 검증 기준: 승인 경로만 stage, committed 소문자 pbxproj version/build 일치, local main/upstream main 일치, tracked/untracked porcelain clean, 새298 exact checkpoint 실행 및 signed artifact source/version/build 일치, ASC VALID/INTERNAL_ONLY·지정 Internal build 포함·tester·IN_BETA_TESTING·한/영 안내 readback. 실제 iPad 설치/원래3개 삭제·즉시 목록·재실행은 대표님 검증으로 계속 OPEN이다.
+- 현재: upstream fetch 후 HEAD/main 일치·divergence0/0,4 behavior 입력 해시 일치, 기존297 VALID와298 미사용을 확인했다. GitHub main protected=false/workflows0을 직접 조회했다. Mac 여유 약2.2GiB와 다른 프로젝트 Xcode 실행을 확인해 새 검증·archive는 자원 확보를 기다리고 Git 작업을 먼저 진행한다. 기존297의 ba1dc1a42436b53ad132447662d8b695f3af259a-dirty provenance는 이후 commit으로 바꿔 부르지 않는다.
+
+## FIX006D357 · 미존재 모음 삭제의 bookmark 접근 범위 복원
+
+- 원인: 대표님 296 로그에서 collection.json 미존재로 삭제가 7회 실패했고 최근 기록은 유지됐다. 화면과 관찰에서도 카드 유지·열기 불가가 확인됐다. 저장된 raw ancestor로 먼저 제한하는 경로는 유효한 bookmark가 옮겨진 대상을 가리켜도 도달하지 못한다.
+- 해결: queue ID/schema/child 목록과 요청 folder binding 검증을 유지하고, 모음·ancestor bookmark의 실제 대상을 기준으로 복원한다. 모음 bookmark가 없으면 유효한 부모 grant에서 정확한 하위 경로를 복원하되 복수 후보·symlink 이탈은 거부한다. 실제 경로로 내보내기 잠금을 확인하고 옮겨진 project.assets 안의 원본도 삭제 보호에 포함한다. 읽을 수 있는 승인 ancestor로 미존재를 입증한 경우에만 삭제를 완료한다. UI 삭제 진단에 대상 ID/종류·오류 domain/code·접근 상태·목록 전후를 기록한다. 외부 폴더·원본·출력물·57/78 큐는 보존한다.
+- 허용 경로/심볼: ios/Taption/Core/Release/BatchCaptionQueue/BatchCaptionQueueStore.swift(deleteCollectionProject missing recovery), ios/Taption/UI/Release/ContentViewModel.swift(deleteProjectBrowserEntry diagnostics), ios/TaptionTests/Core/BatchCaptionCollectionStoreTests.swift(bookmark/raw path 불일치·missing/foreign/denied regressions), ios/TaptionTests/UI/ContentViewModelTests+Import.swift(collection deletion catalog publication), temp.md/test.md, ios/Reports/FIX006D357/ 및 LOG006D356/. 새 후보 준비의 추가 소유자는 ios/Taption/Core/Common/AppVersion.swift, ios/taption.xcodeproj/project.pbxproj, ios/TaptionTests/TaptionTests.swift, docs/release_notes/RELEASE_v00.02.92.md를 대체하는 RELEASE_v00.02.93.md이며 기존 노트 사본은 이번 Reports에 보존한다.
+- 검증 기준: 일치하는 saved ID/binding과 유효한 bookmark로 미존재 삭제를 완료하면 목록에서 즉시 제거되고 재실행 후에도 유지된다. ID/경로 불일치·외부 권한 거부·원본 보호 거부는 파일/완료 marker/최근 기록을 보존한다. focused exact selectors 실행과 source/build를 분리하며 대표님 실제 프로젝트는 새 설치·로그로 검증한다.
+- 현재: 소스 수정·r2 exact18 logical/35cases·버전 checkpoint1/1·정적 검사·297 TestFlight/Internal 전달을 완료했다. canonical archive/export/signature/upload exit0, ASC VALID/INTERNAL_ONLY·Internal build 포함·tester1·IN_BETA_TESTING·ko/en-US 안내 readback PASS다. source는 ba1dc1a42436b53ad132447662d8b695f3af259a-dirty의4 frozen app inputs와 patch이며 delivery-verdict-297.json에 별도 표면별 결과를 보존했다. 이번 소스는 기존296과 다르다. macOS probe6 checks/Simulator35cases/API 노출로 실제 iPad 삭제를 닫지 않는다. 대표님의297 설치·원래3개 삭제/즉시 목록/재실행 후 비재등장·새 로그만 남아 OPEN이므로 이 항목을 유지한다. 사용자 프로젝트·원본·57/78큐에는 접근하거나 변경하지 않았다. 삭제한 own Simulator DD와 완료 build/upload 핸들을 반복하지 않는다.
+
 ## STT006F353 · 추가 원본 자막 인식의 오디오 읽기 실패·완료 표시
 
 - 원인/관측: LOG006A352의 최신 iPad 업로드에서 이전 처리 세션의 auto_caption_remainder 4개 source digest가 audio_track_load에서 AVFoundation -11828/underlying NSOSStatus -12847로 실패했다. main 인식 후 timeline_not_source_aligned로 직접 승격을 건너뛴 경로다. 각각 failed_chunk_count1·completed_chunk_count0·recognized_frame_count0인데 최종 status는 ok다. 같은 세션에 main 큐 7개 SRT/MOV 저장 완료가 있으므로 전체 자막 생성 실패로 해석하지 않는다.
@@ -60,6 +76,7 @@
 - 추가 입증: PRJ006F343에서 실제291의 collection.json 부재/이전 sandbox 경로를 확인해 삭제 경로를 수정하고 00.02.90 (294)로 설치했다. 정확한 실기기 회귀 15/15, 통제된 개별 1개·그룹 3개 실제 삭제와 재실행 후 비재등장, 원본/별도 SRT/MOV·네 owner 큐·원래 catalog·current 선택 보존 PASS다. 294 설치 소스는 8e28bb0e18b9a49986949631a89d7d72f68209d4-dirty이며 291 TestFlight와 구분한다. 완료된 PRJ006F343 항목은 test.md와 physical-r3/deletion-verdict-r294.json으로 옮겼다.
 - 남은 검증 기준: 이름 불일치·bookmark 경로의 확대 사례, 실제 권한 상실·부분 삭제 재시도·편집 자식 재등록을 검증한다. 집중 테스트의 권한/손상 거부 및 늦은 저장/복구 PASS를 이 확대 실기기 검증으로 대신하지 않는다. 사용자57/78개 그룹·원본·완료 결과는 검증용으로 자동 삭제하지 않는다.
 - 최신 업로드: LOG006A352의 2026-10-06 12:33:49 패키지는295 launch와 이전 처리 세션을 함께 담고 있지만 project_browser_project_delete 이벤트는0이다. 이 보존 구간으로 원래3개 프로젝트의 삭제 실패 원인을 확정하거나 FIX006C351 실제 적용 PASS로 닫지 않는다.
+- 최신 삭제 근거/전달: LOG006D356의17:10 직접 첨부296 로그에서 collection.json 미존재 삭제 실패7건/recent_purgedfalse를 확인했다. old raw ancestor guard 결함과 경로 복원/원본/내보내기 잠금을 FIX006D357에서 수정해 Simulator18 logical/35cases PASS 후297 TestFlight VALID/Internal/tester1/IN_BETA_TESTING으로 전달했다. 이전 로그에는 대상ID가 없으므로7건 모두의 물리 원인은 미확정이다. 대표님297 실제3개 삭제·즉시 Home 목록·재실행/새 로그를 기다린다. 이전291/294/296 관측과297 source/API 근거를 섞지 않는다.
 
 ## QUE005B337 · 짧은 SD 영상 두 개의 실제 백그라운드 큐 검증
 
@@ -514,3 +531,5 @@ Simulator 보완: 설치된 iOS27에서 정식 build-for-testing와 SubtitleStyl
 최신 실행 근거 (STT006F353): 00.02.92(296) 진단 TestFlight 전달을 완료했습니다. 현재 source.freeze는 Reports/STT006F353/source-freeze-before-archive.json의30 app inputs/8e28bb0e18b9a49986949631a89d7d72f68209d4-dirty이고 exact18 인식·UI selectors 및 후보 버전 checkpoint1/1 통과입니다. canonical archive/export/signature/upload exit0, ASC VALID/INTERNAL_ONLY·Internal·tester1·IN_BETA_TESTING 및 ko/en-US notes readback을 delivery-verdict-296.json에 기록했습니다. 기존295와 현재296의 source가 다르므로295 관측으로296 실제 기기 gate를 닫지 마세요. 기존 리뷰4건은 이번296에 포함되며 기존26 logical/34cases 소스 근거를 유지합니다. 실제 audio_track_load 원인은 새296 iPad 로그로 구분해야 하고 원래3개 삭제/외부 Files·기록 없는 legacy root/My Defaults SaveCancel/whole-background0/2는 OPEN입니다. 이 실행의 /tmp/taption-stt006f353-sim만 종료 후 정리됐으며 그 DD를 재개하지 마세요. Git stage/commit/push/기기설치/사용자 데이터 접근·삭제·57·78큐 재개는 하지 않았습니다.
 
 최신 Git 완료 지시 (GIT006C355): 대표님 승인으로 승인 변경 main 커밋·일반 푸시를 완료했습니다. 사용자 프로젝트·57/78 큐·ignored 증거와 산출물은 보존했고 새 브랜치/워크트리는 만들지 않았습니다. 이번 Git 완료 항목만 제거하며 STT006F353 및 원래3개 삭제·외부 Files·자막 기본값·실제 background 검증은 계속 OPEN입니다. 앱 소스는296 동결 입력과 같으며 Git 기록 정리만으로 새 버전이나 바이너리를 만들지 않습니다.
+
+최신 삭제 수정·전달 (FIX006D357): 위296/Git 종료 문구 이후 새 소스 변경이 있습니다. LOG006D356의 직접 첨부17:10 로그에서 collection.json 미존재 삭제 실패7건을 확인하고, 실제 bookmark/부모 grant로 경로를 복원하되 기존 folder/다중 후보/symlink/권한/원본을 보호하도록 고쳤습니다. UI 잠금과 삭제 진단도 실제 복원 경로를 사용합니다. r2 exact18 logical/35cases·checkpoint1/1 PASS,00.02.93(297) canonical archive/export/signature/upload exit0·ASC VALID/INTERNAL_ONLY·Internal·tester1·IN_BETA_TESTING·ko/en-US 안내 readback PASS입니다. source는 ba1dc1a42436b53ad132447662d8b695f3af259a-dirty이며 Reports/FIX006D357/source-freeze-before-archive.json의4 app inputs·patch·delivery-verdict-297.json이 출처입니다. 현재11개 허용 경로는 미커밋이고 stage/commit/push는 하지 않았습니다. 현재 primary worktree를 clean으로 부르거나297을 base commit 단독으로 재현하지 마세요. 실제iPad 설치/원래3개 삭제/즉시 목록·재실행 비재등장/새로그는 대표님 검증 OPEN입니다. 사용자 프로젝트·57/78큐는 미접근/미변경입니다. own /tmp/taption-fix006d357-sim은 완료 검증 보존 후 정리됐고 build lock/핸들은 종료됐습니다. 기존 검증과 완료 배포를 반복하지 말고 새297 로그가 오면 대상ID/오류 domain/code/목록 전후를 먼저 확인하세요.

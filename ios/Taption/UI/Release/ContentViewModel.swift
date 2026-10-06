@@ -2696,17 +2696,31 @@ final class ContentViewModel: ObservableObject {
         let access = recentProjectStore.resolvedAccess(for: accessEntry)
         let bookmarkedProjectURL = entry.isCollectionEntry && access.url.lastPathComponent != "collection.json"
             ? access.url.appendingPathComponent("collection.json") : access.url.standardizedFileURL
-        let projectURL = entry.isCollectionEntry
+        let browserProjectURL = entry.isCollectionEntry
             ? BatchCaptionQueueStore.currentAppDocumentsURL(for: bookmarkedProjectURL)
             : bookmarkedProjectURL
+        let projectURL: URL
+        if entry.isCollectionEntry, let identity = entry.collectionIdentity?.split(separator: ":").last,
+           let jobID = UUID(uuidString: String(identity)) {
+            projectURL = BatchCaptionQueueStore.collectionDeletionManifest(for: browserProjectURL, expectedID: jobID)
+        } else {
+            projectURL = browserProjectURL
+        }
         defer { if projectBrowserDeletionTask == nil { access.stopAccessingIfNeeded() } }
         guard !rejectMutationOfLockedBackgroundExportProject(at: projectURL) else { return }
-        let deletionRoot = entry.isGroupProject ? projectURL.deletingLastPathComponent() : recentProjectStore.resolvedURL(for: entry)
+        let deletionRoot: URL
+        if entry.isGroupProject {
+            deletionRoot = projectURL.deletingLastPathComponent()
+        } else if let childID = entry.collectionChildID {
+            deletionRoot = projectURL.deletingLastPathComponent().appendingPathComponent("children").appendingPathComponent(childID.uuidString)
+        } else {
+            deletionRoot = recentProjectStore.resolvedURL(for: entry)
+        }
         let canonicalRoot = deletionRoot.resolvingSymlinksInPath().standardizedFileURL.path
         if let active = BackgroundBurnedExportCoordinator.shared.activeProjectIdentifier,
            active.hasPrefix("project:") {
             let path = URL(fileURLWithPath: String(active.dropFirst("project:".count))).resolvingSymlinksInPath().standardizedFileURL.path
-            if path == canonicalRoot || (entry.isGroupProject && path.hasPrefix(canonicalRoot + "/")) {
+            if path == canonicalRoot || (entry.isCollectionEntry && path.hasPrefix(canonicalRoot + "/")) {
                 statusMessage = AppUIStrings.backgroundBurnedExportProjectLockedMessage
                 return
             }
@@ -2725,11 +2739,24 @@ final class ContentViewModel: ObservableObject {
         let posterImagePath = HomeProjectPosterStore.readPoster(
             forProjectAt: projectURL.path
         )?.imagePath
+        let deletionFields: [String: AutomationLogValue] = [
+            "entry_id": .string(entry.isCollectionEntry ? entry.id : ""),
+            "collection_identity": .string(entry.collectionIdentity ?? ""),
+            "child_id": .string(entry.collectionChildID?.uuidString ?? ""),
+            "source_kind": .string(entry.sourceKind.rawValue),
+            "used_bookmark": .bool(access.usedBookmark),
+            "bookmark_stale": .bool(access.bookmarkWasStale),
+            "security_scope_started": .bool(access.didAccessSecurityScope),
+            "resolved_checkpoint_bookmark": .bool(projectURL != browserProjectURL),
+            "project_exists_before": .bool(FileManager.default.fileExists(atPath: projectURL.path)),
+            "matching_recent_count_before": .int(matchingRecentEntries.count)
+        ]
         projectBrowserDeletionTask = Task { @MainActor in
             defer {
                 access.stopAccessingIfNeeded()
                 projectBrowserDeletionTask = nil
             }
+            logAutomation("project_browser_project_delete_requested", fields: deletionFields)
             do {
                 let loadedPath = loadedAISSProjectURL?.resolvingSymlinksInPath().standardizedFileURL.path
                 let sessionIdentity = batchCaptionQueueEditorSession?.projectIdentity
@@ -2738,7 +2765,7 @@ final class ContentViewModel: ObservableObject {
                         : sessionIdentity == identity + ":child:" + (entry.collectionChildID?.uuidString ?? "")
                 } ?? false
                 if ownsCollectionSession || loadedPath == canonicalRoot
-                    || (entry.isGroupProject && loadedPath?.hasPrefix(canonicalRoot + "/") == true) {
+                    || (entry.isCollectionEntry && loadedPath?.hasPrefix(canonicalRoot + "/") == true) {
                     projectDeletionGeneration = UUID()
                     subtitleAutosaveTask?.cancel()
                     subtitleAutosaveTask = nil
@@ -2764,11 +2791,13 @@ final class ContentViewModel: ObservableObject {
                 statusMessage = removed || projectIsMissing
                     ? AppUIStrings.projectDeletedMessage(projectURL.lastPathComponent)
                     : AppUIStrings.projectBrowserDeleteFailedMessage
-                logAutomation("project_browser_project_deleted", fields: [
+                logAutomation("project_browser_project_deleted", fields: deletionFields.merging([
                     "filename": .string(projectURL.lastPathComponent),
                     "removed": .bool(removed), "recent_purged": .bool(removed || projectIsMissing),
-                    "status": .string(removed ? "ok" : "missing")
-                ])
+                    "project_exists_after": .bool(FileManager.default.fileExists(atPath: projectURL.path)),
+                    "matching_browser_count_after": .int(projectBrowserEntries.filter { matchingRecentIDs.contains($0.id) }.count),
+                    "status": .string(removed ? "ok" : projectIsMissing ? "missing" : "rejected")
+                ], uniquingKeysWith: { _, new in new }))
             } catch {
                 // An unavailable external folder is not proof that its group
                 // was deleted. Keep its catalog entry so deletion can be retried.
@@ -2778,11 +2807,18 @@ final class ContentViewModel: ObservableObject {
                         matchingRecentEntries: matchingRecentEntries, posterImagePath: posterImagePath)
                 }
                 statusMessage = AppUIStrings.projectBrowserDeleteFailedMessage
-                logAutomation("project_browser_project_delete_failed", fields: [
+                let failure = error as NSError
+                let underlying = failure.userInfo[NSUnderlyingErrorKey] as? NSError
+                logAutomation("project_browser_project_delete_failed", fields: deletionFields.merging([
                     "filename": .string(projectURL.lastPathComponent),
                     "recent_purged": .bool(projectIsMissing), "status": .string("error"),
-                    "reason": .string(error.localizedDescription)
-                ])
+                    "reason": .string(error.localizedDescription),
+                    "error_domain": .string(failure.domain), "error_code": .int(failure.code),
+                    "underlying_error_domain": .string(underlying?.domain ?? ""),
+                    "underlying_error_code": .int(underlying?.code ?? 0),
+                    "project_exists_after": .bool(FileManager.default.fileExists(atPath: projectURL.path)),
+                    "matching_browser_count_after": .int(projectBrowserEntries.filter { matchingRecentIDs.contains($0.id) }.count)
+                ], uniquingKeysWith: { _, new in new }))
             }
         }
     }
