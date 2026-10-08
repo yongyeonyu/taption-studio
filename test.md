@@ -4,6 +4,9 @@
 
 - 대표님 main 커밋/푸시·워크트리 클린·TestFlight 빌드업 승인. fresh upstream fetch에서 시작 main02dc78f30와 원격 일치를 확인했고 리팩토링10개 경로를 da15be2f9로 커밋·푸시했다. 검증 당시 Swift 입력7개 해시는 동일하므로 REF008Q366의61 selectors/87 cases 통과 근거를 재사용한다.
 - ASC fresh 조회에서302 사용 이력0개 및 지정 Internal 그룹을 확인했다. 버전4소유자를00.02.98/302로 갱신하고 이전301 활성 노트를 교체했다. clean 후보 SHA, checkpoint, archive/export/upload 및 Internal 전달 증거는 이후 같은 후보 기준으로 기록한다. 실기기 설치는 이번 배포와 별도다.
+- 전달 완료: clean candidate43c3fbe638769c901fd53e93c0845af92a9302f8 main 커밋·푸시, 정적 버전/문서 검사 및 exact versionMatchesCurrentReleaseCheckpoint()1/1 PASS·실패/스킵/누락0·zero gate PASS. canonical archive/export/upload exit0, archive/IPA 버전·빌드·SHA 일치, deep signature·GPU entitlement·Internal-only 검사 PASS. 동결 앱/테스트10개 입력 해시는 전후 동일하다.
+- ASC buildf147f6d0-a593-4d26-87b8-11454e136181 VALID/INTERNAL_ONLY, 지정 Internal 그룹 포함·테스터1명·IN_BETA_TESTING 및 한국어/영어 안내 readback PASS. Reports/REL008T367/delivery-verdict-302.json, artifact-admission-302.json, checkpoint-verdict.json, asc-internal-readback.json이 근거다.302 실기기 설치/동작·TestFlight client 설치·ASC 브라우저 관측은 실행하지 않았다.
+- 종료: 전달 요청을 완료해 temp.md에서 제거했다. 완료 문서 커밋은 binary source43c3fbe63과 별도이며 최종 main/upstream 일치 및 clean 상태는 Reports/REL008T367/final-git.json에 기록한다.
 
 ## REF008Q366 · 저장 계층 리팩토링 5개 (2026-10-08 KST)
 

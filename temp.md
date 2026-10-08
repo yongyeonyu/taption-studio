@@ -1,11 +1,5 @@
 # 남은 작업
 
-## REL008T367 · 리팩토링 main 전달 및 302 TestFlight Internal
-
-- 요청/원인: 대표님이 워크트리 클린·main 커밋/푸시 후 TestFlight 빌드업을 명시했다. REF008Q366의 61 selectors/87 cases 통과 소스를 해시로 확인하고 리팩토링 커밋을 전달한다.
-- 해결/허용 경로: 버전4소유자(AppVersion.swift, ios/taption.xcodeproj/project.pbxproj, TaptionTests.swift, 활성 RELEASE_v00.02.98.md), temp.md/test.md, ios/Reports/REL008T367/. 이전 활성301 노트는 Git 기록으로 보존하고302 노트로 교체한다. 앱 동작 코드는 추가 수정하지 않는다.
-- 검증 기준: 버전00.02.98/302 동시 변경·정적 검사·exact version checkpoint1개 실행, clean candidate SHA·원격 동기화, owner-aware lock archive/export, archive/IPA 버전/SHA·서명·Internal-only·GPU entitlement, upload/VALID/Internal 그룹·테스터/IN_BETA_TESTING·영어/한국어 안내 readback을 각각 확인한다. 실제 기기 설치·동작은 별도 미관측으로 남긴다.
-
 ## DEV006I359 · 연결 iPad의 삭제 수정 실기기 검증
 
 - 원인/승인: 대표님이 iPad 사용 가능·테스트 진행을 요청했다. 동적으로 발견한 iPad14,6/iPadOS27.0.1은 잠금 해제 상태이며 최초 설치는 296이었다. 설치 전 기존 큐/최근 목록/설정 사본을 보존했다.
