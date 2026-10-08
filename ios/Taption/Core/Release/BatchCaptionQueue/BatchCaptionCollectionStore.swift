@@ -15,33 +15,17 @@ nonisolated enum BatchCaptionCollectionStore {
         let original: BatchCaptionQueueAccessReference
     }
 
-    /// Rebase only roots captured by this app, never another app's Documents
-    /// merely because its container path has the same shape.
     static func currentAppDocumentsURL(
         for url: URL,
         documents: URL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0],
         knownPreviousDocuments: [URL] = []
     ) -> URL {
-        var parts = url.standardizedFileURL.pathComponents
-        if parts.count > 1, parts[1] == "private" { parts.remove(at: 1) }
-        let prefix = ["/", "var", "mobile", "Containers", "Data", "Application"]
-        guard url.isFileURL, parts.count >= 8,
-              Array(parts.prefix(6)) == prefix,
-              UUID(uuidString: parts[6]) != nil, parts[7] == "Documents" else { return url }
-        let previous = URL(fileURLWithPath: NSString.path(withComponents: Array(parts.prefix(8))))
-        guard ([documents] + knownPreviousDocuments).contains(where: {
-            canonicalFilePath($0) == canonicalFilePath(previous)
-        }) else { return url }
-        return parts.dropFirst(8).reduce(documents) { $0.appendingPathComponent($1) }
+        BatchCaptionQueueDocumentLocations.currentAppDocumentsURL(for: url,
+            documents: documents, knownPreviousDocuments: knownPreviousDocuments)
     }
 
-    /// Foundation only resolves the /private/var alias for an existing path.
-    /// A missing leaf must still compare equal to its readable parent scope.
     static func canonicalFilePath(_ url: URL) -> String {
-        let path = url.resolvingSymlinksInPath().standardizedFileURL.path
-        if path == "/private/var" { return "/var" }
-        if path.hasPrefix("/private/var/") { return String(path.dropFirst("/private".count)) }
-        return path
+        BatchCaptionQueueDocumentLocations.canonicalFilePath(url)
     }
 
     /// fileExists alone also returns false for denied or unavailable providers.
@@ -236,10 +220,8 @@ nonisolated enum BatchCaptionCollectionStore {
         let document = try JSONDecoder().decode(Document.self, from: Data(contentsOf: manifestURL))
         _ = try document.manifest.validated()
         var job = document.queue
-        guard job.schema == BatchCaptionQueueJob.schemaVersion, job.id == document.manifest.id,
-              document.manifest.children.map(\.id) == job.allItems.map(\.id),
-              Set(job.allItems.map(\.id)).count == job.allItems.count,
-              (job.archivedItems ?? []).allSatisfy({ $0.phase.isSuccessful }) else {
+        guard BatchCaptionQueueSnapshotPolicy.isValid(job, expectedID: document.manifest.id),
+              document.manifest.children.map(\.id) == job.allItems.map(\.id) else {
             throw BatchCaptionQueueError.invalidSnapshot
         }
         // Validate all selected paths before importing any checkpoint.
@@ -275,12 +257,7 @@ nonisolated enum BatchCaptionCollectionStore {
             }
         }
         job.collectionActiveItemID = document.manifest.activeChildID
-        if job.phase == .running { job.phase = .paused }
-        job.resumeOnForeground = false
-        for index in job.items.indices where job.items[index].phase.isInFlight {
-            job.items[index].phase = .paused
-        }
-        return job
+        return BatchCaptionQueueSnapshotPolicy.recovered(job)
     }
 
     static func editableProject(job: BatchCaptionQueueJob, item: BatchCaptionQueueItem,

@@ -4,6 +4,90 @@ import Testing
 @testable import Taption
 
 struct BatchCaptionQueueStoreTests {
+    @Test func snapshotValidationRejectsCrossArchiveIdentityAndFailedArchives() throws {
+        var job = BatchCaptionQueueJob()
+        let item = BatchCaptionQueueItem(source: .photos("source"), displayName: "Clip.mov")
+        job.items = [item]
+        try BatchCaptionQueueSnapshotPolicy.validate(job, expectedID: job.id)
+        #expect(throws: BatchCaptionQueueError.invalidSnapshot) {
+            try BatchCaptionQueueSnapshotPolicy.validate(job, expectedID: UUID())
+        }
+        var archived = item
+        archived.phase = .completed
+        job.archivedItems = [archived]
+        #expect(throws: BatchCaptionQueueError.invalidSnapshot) {
+            try BatchCaptionQueueSnapshotPolicy.validate(job)
+        }
+        archived = BatchCaptionQueueItem(source: .photos("other"), displayName: "Other.mov")
+        archived.phase = .failed
+        job.archivedItems = [archived]
+        #expect(throws: BatchCaptionQueueError.invalidSnapshot) {
+            try BatchCaptionQueueSnapshotPolicy.validate(job)
+        }
+        archived.phase = .noSpeech
+        job.archivedItems = [archived]
+        try BatchCaptionQueueSnapshotPolicy.validate(job)
+    }
+
+    @Test(arguments: [BatchCaptionQueuePhase.draft, .running, .paused, .stopped, .completed], [false, true])
+    func recoveryPreservesResultsAcrossEveryQueuePhase(phase: BatchCaptionQueuePhase, dismissed: Bool) {
+        let phases: [BatchCaptionQueueItemPhase] = [
+            .ready, .preparing, .analyzing, .snapshotting, .exporting, .saving, .completed, .failed, .paused, .noSpeech
+        ]
+        let expectedPhases: [BatchCaptionQueueItemPhase] = [
+            .ready, .paused, .paused, .paused, .paused, .paused, .completed, .failed, .paused, .noSpeech
+        ]
+        var job = BatchCaptionQueueJob()
+        job.phase = phase
+        job.resumeOnForeground = true
+        job.elapsedSeconds = 42
+        job.items = phases.map { itemPhase in
+            var item = BatchCaptionQueueItem(source: .photos("source"), displayName: "Clip.mov")
+            item.phase = itemPhase
+            item.hasUserEdits = true
+            item.editGeneration = 3
+            item.photosAssetIdentifier = "delivered"
+            return item
+        }
+        job.archivedItems = [job.items[6]]
+        var expected = job
+        expected.phase = dismissed ? .stopped : (phase == .running ? .paused : phase)
+        expected.resumeOnForeground = false
+        for index in expected.items.indices { expected.items[index].phase = expectedPhases[index] }
+        #expect(BatchCaptionQueueSnapshotPolicy.recovered(job, panelDismissed: dismissed) == expected)
+    }
+
+    @Test func pendingDeletionRetainsEditsAndCompletesOnlyItsOwnGeneration() throws {
+        var state = BatchCaptionProjectDeletionState()
+        var job = BatchCaptionQueueJob()
+        var item = BatchCaptionQueueItem(source: .photos("source"), displayName: "Clip.mov")
+        item.hasUserEdits = true
+        item.editGeneration = 3
+        item.lastUserEditAt = Date(timeIntervalSince1970: 1234)
+        job.items = [item]
+        let otherID = UUID()
+        state.beginChild(item.id, generation: 3)
+        state.beginChild(item.id, generation: 1)
+        state.beginChild(otherID, generation: 2)
+        #expect(try state.retainingUndeletedProjects(in: job) == job)
+        #expect(throws: BatchCaptionQueueError.interrupted) { try state.requirePublicationAllowed() }
+        state.completeChild(item.id)
+        #expect(state.childEditGenerations[item.id.uuidString] == 3)
+        #expect(state.pending?.childEditGenerations[otherID.uuidString] == 2)
+        let retained = try state.retainingUndeletedProjects(in: job)
+        #expect(retained.items[0].hasUserEdits == false && retained.items[0].lastUserEditAt == nil)
+        job.items[0].editGeneration = 4
+        #expect(try state.retainingUndeletedProjects(in: job) == job)
+        state.completeChild(otherID)
+        try state.requirePublicationAllowed()
+        state.beginGroup()
+        #expect(try state.retainingUndeletedProjects(in: job) == job)
+        state.completeGroup()
+        #expect(state.pending == nil && state.groupDeleted)
+        #expect(throws: CancellationError.self) { try state.requirePublicationAllowed() }
+        #expect(throws: CancellationError.self) { try state.retainingUndeletedProjects(in: job) }
+    }
+
     @Test func dismissalSurvivesLateRunningSaveAndStoreRecreation() async throws {
         let fixture = try Fixture()
         defer { try? FileManager.default.removeItem(at: fixture.root) }

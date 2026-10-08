@@ -1,21 +1,8 @@
-import CryptoKit
 import Foundation
 
 actor BatchCaptionQueueStore {
     let rootURL: URL
     private let fileManager: FileManager
-
-    private struct ProjectDeletion: Codable {
-        struct Pending: Codable {
-            var group = false
-            var childEditGenerations: [String: Int] = [:]
-        }
-        var groupDeleted = false
-        var childEditGenerations: [String: Int] = [:]
-        // Optional for existing two-key deletion records. Pending intent blocks
-        // publication, but never changes the saved project's edit/restore truth.
-        var pending: Pending?
-    }
 
     nonisolated private static func defaultRootURL(fileManager: FileManager) -> URL {
         fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -25,59 +12,15 @@ actor BatchCaptionQueueStore {
     nonisolated static func currentAppDocumentsURL(
         for url: URL, rootURL: URL? = nil, fileManager: FileManager = .default
     ) -> URL {
-        let root = rootURL ?? defaultRootURL(fileManager: fileManager)
-        let record = root.appendingPathComponent("app-document-roots.json")
-        let known = (try? JSONDecoder().decode([URL].self, from: Data(contentsOf: record))) ?? []
-        return BatchCaptionCollectionStore.currentAppDocumentsURL(for: url,
-            documents: fileManager.urls(for: .documentDirectory, in: .userDomainMask)[0],
-            knownPreviousDocuments: known)
+        BatchCaptionQueueDocumentLocations.recordedAppDocumentsURL(for: url,
+            rootURL: rootURL ?? defaultRootURL(fileManager: fileManager), fileManager: fileManager)
     }
 
-    /// Resolve a missing browser path before its caller checks export locks.
-    /// Only this queue's validated checkpoint and bookmark can redirect it.
     nonisolated static func collectionDeletionManifest(
         for manifest: URL, expectedID: UUID, rootURL: URL? = nil, fileManager: FileManager = .default
     ) -> URL {
-        let root = rootURL ?? defaultRootURL(fileManager: fileManager)
-        let manifest = currentAppDocumentsURL(for: manifest, rootURL: root, fileManager: fileManager)
-        guard manifest.isFileURL, manifest.lastPathComponent == "collection.json",
-              !fileManager.fileExists(atPath: manifest.path),
-              let data = try? Data(contentsOf: root.appendingPathComponent(expectedID.uuidString).appendingPathComponent("queue.json")),
-              let saved = try? JSONDecoder().decode(BatchCaptionQueueJob.self, from: data),
-              saved.id == expectedID, saved.schema == BatchCaptionQueueJob.schemaVersion,
-              Set(saved.allItems.map(\.id)).count == saved.allItems.count,
-              (saved.archivedItems ?? []).allSatisfy({ $0.phase.isSuccessful }),
-              let reference = saved.collectionFolder else { return manifest }
-        let recordedFolder = currentAppDocumentsURL(for: reference.url, rootURL: root, fileManager: fileManager)
-        let recordedPath = BatchCaptionCollectionStore.canonicalFilePath(recordedFolder)
-        let resolvedFolder: URL
-        if reference.bookmark != nil, let resolved = try? reference.resolve(), resolved.isFileURL {
-            resolvedFolder = currentAppDocumentsURL(for: resolved, rootURL: root, fileManager: fileManager)
-        } else {
-            // Without a child bookmark, a surviving recorded folder is not
-            // proof that its contents moved into another granted parent.
-            guard !fileManager.fileExists(atPath: recordedFolder.path) else { return manifest }
-            // Older checkpoints may lack a child-folder bookmark. A granted
-            // parent's bookmark can still recover its exact recorded suffix.
-            var candidates: [String: URL] = [:]
-            for grant in saved.folderAccesses where grant.bookmark != nil {
-                let recordedRoot = currentAppDocumentsURL(for: grant.url, rootURL: root, fileManager: fileManager)
-                let recordedRootPath = BatchCaptionCollectionStore.canonicalFilePath(recordedRoot)
-                guard recordedPath.hasPrefix(recordedRootPath + "/"),
-                      let resolvedRoot = try? grant.resolve(), resolvedRoot.isFileURL else { continue }
-                let accessed = resolvedRoot.startAccessingSecurityScopedResource()
-                defer { if accessed { resolvedRoot.stopAccessingSecurityScopedResource() } }
-                let suffix = String(recordedPath.dropFirst(recordedRootPath.count + 1))
-                guard let candidate = try? BatchCaptionCollectionStore.contained(suffix, in: resolvedRoot) else { continue }
-                candidates[BatchCaptionCollectionStore.canonicalFilePath(candidate)] = candidate
-            }
-            guard candidates.count == 1, let candidate = candidates.values.first else { return manifest }
-            resolvedFolder = candidate
-        }
-        let requestedPath = BatchCaptionCollectionStore.canonicalFilePath(manifest.deletingLastPathComponent())
-        guard requestedPath == recordedPath
-                || requestedPath == BatchCaptionCollectionStore.canonicalFilePath(resolvedFolder) else { return manifest }
-        return resolvedFolder.appendingPathComponent("collection.json")
+        BatchCaptionQueueDocumentLocations.collectionDeletionManifest(for: manifest, expectedID: expectedID,
+            rootURL: rootURL ?? defaultRootURL(fileManager: fileManager), fileManager: fileManager)
     }
 
     private func appDocumentRoots() throws -> [URL] {
@@ -97,18 +40,16 @@ actor BatchCaptionQueueStore {
     }
 
     private func requirePublicationAllowed(for id: UUID) throws {
-        let deletion = try projectDeletion(for: id)
-        guard !deletion.groupDeleted else { throw CancellationError() }
-        guard deletion.pending == nil else { throw BatchCaptionQueueError.interrupted }
+        try projectDeletion(for: id).requirePublicationAllowed()
     }
 
-    private func projectDeletion(for id: UUID) throws -> ProjectDeletion {
+    private func projectDeletion(for id: UUID) throws -> BatchCaptionProjectDeletionState {
         let url = jobDirectory(id).appendingPathComponent("project-deletion.json")
-        guard fileManager.fileExists(atPath: url.path) else { return ProjectDeletion() }
-        return try JSONDecoder().decode(ProjectDeletion.self, from: Data(contentsOf: url))
+        guard fileManager.fileExists(atPath: url.path) else { return BatchCaptionProjectDeletionState() }
+        return try JSONDecoder().decode(BatchCaptionProjectDeletionState.self, from: Data(contentsOf: url))
     }
 
-    private func saveProjectDeletion(_ deletion: ProjectDeletion, for id: UUID) throws {
+    private func saveProjectDeletion(_ deletion: BatchCaptionProjectDeletionState, for id: UUID) throws {
         let directory = jobDirectory(id)
         try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
         try JSONEncoder().encode(deletion).write(to: directory.appendingPathComponent("project-deletion.json"), options: .atomic)
@@ -119,20 +60,7 @@ actor BatchCaptionQueueStore {
     }
 
     private func retainingUndeletedProjects(in job: BatchCaptionQueueJob) throws -> BatchCaptionQueueJob {
-        let deletion = try projectDeletion(for: job.id)
-        guard !deletion.groupDeleted else { throw CancellationError() }
-        func retained(_ item: BatchCaptionQueueItem) -> BatchCaptionQueueItem {
-            guard let deletedGeneration = deletion.childEditGenerations[item.id.uuidString],
-                  (item.editGeneration ?? 0) <= deletedGeneration else { return item }
-            var result = item
-            result.hasUserEdits = false
-            result.lastUserEditAt = nil
-            return result
-        }
-        var result = job
-        result.items = job.items.map(retained)
-        result.archivedItems = job.archivedItems?.map(retained)
-        return result
+        try projectDeletion(for: job.id).retainingUndeletedProjects(in: job)
     }
 
     /// Serialized with publication. Preflight preserves rejected deletions;
@@ -175,9 +103,7 @@ actor BatchCaptionQueueStore {
                   manifest.lastPathComponent == "collection.json" else { throw error }
             let saved = try JSONDecoder().decode(BatchCaptionQueueJob.self,
                 from: Data(contentsOf: jobDirectory(expectedID).appendingPathComponent("queue.json")))
-            guard saved.id == expectedID, saved.schema == BatchCaptionQueueJob.schemaVersion,
-                  Set(saved.allItems.map(\.id)).count == saved.allItems.count,
-                  (saved.archivedItems ?? []).allSatisfy({ $0.phase.isSuccessful }),
+            guard BatchCaptionQueueSnapshotPolicy.isValid(saved, expectedID: expectedID),
                   let reference = saved.collectionFolder else {
                 throw BatchCaptionQueueError.invalidSnapshot
             }
@@ -235,17 +161,10 @@ actor BatchCaptionQueueStore {
             let edits = try BatchCaptionCollectionStore.contained("children/\(childID.uuidString)/edits", in: folder)
             let internalEdits = jobDirectory(expectedID).appendingPathComponent("editing").appendingPathComponent(childID.uuidString)
             let paths = try deletionURLs(in: [edits, internalEdits], preserving: sources)
-            var pending = deletion.pending ?? .init()
-            pending.childEditGenerations[childID.uuidString] = max(
-                pending.childEditGenerations[childID.uuidString] ?? 0, item.editGeneration ?? 0)
-            deletion.pending = pending
+            deletion.beginChild(childID, generation: item.editGeneration ?? 0)
             try saveProjectDeletion(deletion, for: expectedID)
             for url in paths { try fileManager.removeItem(at: url) }
-            deletion.childEditGenerations[childID.uuidString] = max(
-                deletion.childEditGenerations[childID.uuidString] ?? 0,
-                pending.childEditGenerations[childID.uuidString] ?? 0)
-            pending.childEditGenerations.removeValue(forKey: childID.uuidString)
-            deletion.pending = pending.group || !pending.childEditGenerations.isEmpty ? pending : nil
+            deletion.completeChild(childID)
             try saveProjectDeletion(deletion, for: expectedID)
             var updated = try retainingUndeletedProjects(in: queue)
             // Publish to the validated folder just operated on, not a stale
@@ -261,16 +180,13 @@ actor BatchCaptionQueueStore {
         }
         let internalRoots = ["items", "editing"].map { jobDirectory(expectedID).appendingPathComponent($0) }
         let paths = try deletionURLs(in: childRoots + internalRoots, preserving: sources)
-        var pending = deletion.pending ?? .init()
-        pending.group = true
-        deletion.pending = pending
+        deletion.beginGroup()
         try saveProjectDeletion(deletion, for: expectedID)
         for url in paths { try fileManager.removeItem(at: url) }
         if !manifestWasMissing { try fileManager.removeItem(at: manifest) }
         if fileManager.fileExists(atPath: folder.path),
            try fileManager.contentsOfDirectory(atPath: folder.path).isEmpty { try fileManager.removeItem(at: folder) }
-        deletion.groupDeleted = true
-        deletion.pending = nil
+        deletion.completeGroup()
         try saveProjectDeletion(deletion, for: expectedID)
         return nil
     }
@@ -306,11 +222,7 @@ actor BatchCaptionQueueStore {
     func save(_ job: BatchCaptionQueueJob, publishingCollection: Bool = true, selectingAsCurrent: Bool = true) throws {
         let job = try retainingUndeletedProjects(in: job)
         if publishingCollection { try requirePublicationAllowed(for: job.id) }
-        guard job.schema == BatchCaptionQueueJob.schemaVersion,
-              Set(job.allItems.map(\.id)).count == job.allItems.count,
-              (job.archivedItems ?? []).allSatisfy({ $0.phase.isSuccessful }) else {
-            throw BatchCaptionQueueError.invalidSnapshot
-        }
+        try BatchCaptionQueueSnapshotPolicy.validate(job)
         let directory = jobDirectory(job.id)
         try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
         try rememberAppDocuments()
@@ -331,22 +243,8 @@ actor BatchCaptionQueueStore {
         guard try !projectDeletion(for: id).groupDeleted else { return nil }
         var job = try JSONDecoder().decode(BatchCaptionQueueJob.self,
             from: Data(contentsOf: jobDirectory(id).appendingPathComponent("queue.json")))
-        guard job.schema == BatchCaptionQueueJob.schemaVersion, job.id == id,
-              Set(job.allItems.map(\.id)).count == job.allItems.count,
-              (job.archivedItems ?? []).allSatisfy({ $0.phase.isSuccessful }) else {
-            throw BatchCaptionQueueError.invalidSnapshot
-        }
-        if try isPanelDismissed(for: id) {
-            job.phase = .stopped
-        } else if job.phase == .running {
-            job.phase = .paused
-        }
-        // Automatic foreground recovery belongs to the same live process.
-        // A restored queue always waits for the user's explicit Resume.
-        job.resumeOnForeground = false
-        for index in job.items.indices {
-            if job.items[index].phase.isInFlight { job.items[index].phase = .paused }
-        }
+        try BatchCaptionQueueSnapshotPolicy.validate(job, expectedID: id)
+        job = BatchCaptionQueueSnapshotPolicy.recovered(job, panelDismissed: try isPanelDismissed(for: id))
         return try retainingUndeletedProjects(in: job)
     }
 
@@ -523,7 +421,7 @@ actor BatchCaptionQueueStore {
 
     func retainMovie(from source: URL, jobID: UUID, itemID: UUID, revisionID: UUID? = nil) throws -> BatchCaptionQueueFileProof {
         let destination = try movieURL(jobID: jobID, itemID: itemID, revisionID: revisionID)
-        try Self.replaceOwnedFile(from: source, at: destination, fileManager: fileManager)
+        try BatchCaptionQueueArtifactFiles.replaceOwnedFile(from: source, at: destination, fileManager: fileManager)
         return try Self.proof(at: destination)
     }
 
@@ -532,59 +430,14 @@ actor BatchCaptionQueueStore {
         return proof == actual
     }
 
-    /// A changed configuration may replace only verified bytes from this item's
-    /// prior delivery. Same-name unrelated or externally edited files stay intact.
     func deliverFile(from source: URL, to destination: URL, proof: BatchCaptionQueueFileProof,
                      replacing previousProof: BatchCaptionQueueFileProof? = nil) throws {
-        guard try Self.proof(at: source) == proof else { throw BatchCaptionQueueError.invalidSnapshot }
-        var coordinationError: NSError?
-        var operationError: Error?
-        NSFileCoordinator().coordinate(writingItemAt: destination, options: [], error: &coordinationError) { coordinated in
-            do {
-                if fileManager.fileExists(atPath: coordinated.path) {
-                    let existing = try Self.proof(at: coordinated)
-                    if existing == proof { return }
-                    guard let previousProof, existing == previousProof else { throw BatchCaptionQueueError.outputCollision }
-                    try Self.replaceOwnedFile(from: source, at: coordinated, fileManager: fileManager, expectedProof: proof)
-                    return
-                }
-                let staging = coordinated.deletingLastPathComponent()
-                    .appendingPathComponent(".taption-queue-\(UUID().uuidString).partial")
-                defer { try? fileManager.removeItem(at: staging) }
-                try fileManager.copyItem(at: source, to: staging)
-                guard try Self.proof(at: staging) == proof else { throw BatchCaptionQueueError.invalidSnapshot }
-                try fileManager.moveItem(at: staging, to: coordinated)
-            } catch { operationError = error }
-        }
-        if let error = operationError ?? coordinationError { throw error }
+        try BatchCaptionQueueArtifactFiles.deliverFile(from: source, to: destination, proof: proof,
+            replacing: previousProof, fileManager: fileManager)
     }
 
     nonisolated static func proof(at url: URL) throws -> BatchCaptionQueueFileProof {
-        let handle = try FileHandle(forReadingFrom: url)
-        defer { try? handle.close() }
-        var hasher = SHA256()
-        var byteCount: Int64 = 0
-        while let bytes = try handle.read(upToCount: 65_536), !bytes.isEmpty {
-            hasher.update(data: bytes)
-            byteCount += Int64(bytes.count)
-        }
-        return BatchCaptionQueueFileProof(byteCount: byteCount,
-            sha256: hasher.finalize().map { String(format: "%02x", $0) }.joined())
-    }
-
-    nonisolated private static func replaceOwnedFile(from source: URL, at destination: URL, fileManager: FileManager,
-                                                   expectedProof: BatchCaptionQueueFileProof? = nil) throws {
-        let staging = destination.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString).partial")
-        defer { try? fileManager.removeItem(at: staging) }
-        try fileManager.copyItem(at: source, to: staging)
-        if let expectedProof, try Self.proof(at: staging) != expectedProof {
-            throw BatchCaptionQueueError.invalidSnapshot
-        }
-        if fileManager.fileExists(atPath: destination.path) {
-            _ = try fileManager.replaceItemAt(destination, withItemAt: staging)
-        } else {
-            try fileManager.moveItem(at: staging, to: destination)
-        }
+        try BatchCaptionQueueArtifactFiles.proof(at: url)
     }
 
     nonisolated private func jobDirectory(_ id: UUID) -> URL {

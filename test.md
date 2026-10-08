@@ -1,5 +1,20 @@
 # 검증 기록
 
+## REF008Q366 · 저장 계층 리팩토링 5개 (2026-10-08 KST)
+
+- 요청/범위: main 02dc78f309 clean에서 대표님의 우선순위 5개 선정·실행 요청에 따라 최근 삭제/복원 회귀와 직접 연결된 저장 계층만 정리했다. 전체 저장소 리팩토링이나 신규 기능으로 표현하지 않는다.
+- 구현: 삭제 대기/완료·편집 세대는 BatchCaptionProjectDeletionState, Documents 이력/외부 bookmark 경로 복원은 BatchCaptionQueueDocumentLocations, 동일 스냅샷 검증과 명시적 Resume 복원은 BatchCaptionQueueSnapshotPolicy, 스트리밍 해시/조정된 파일 교체는 BatchCaptionQueueArtifactFiles로 분리했다. BatchCaptionQueueStore actor의 IO 직렬화·preflight→pending→remove→completion 순서와 기존 Codable 키/오류를 유지했다. collection의 더 좁은 삭제 문서 검사는 확장하지 않았다. actor 파일593→446줄이다.
+- 검증: owner-aware lock으로 동일 Simulator/DD 설정을 재사용했다. build-for-testing/test-without-building 모두 exit0. focused.xcresult에서 요청한 정확한61 selectors 모두 실행·통과, 실패0/스킵0/누락0이며 매개변수 포함87 cases를 확인했다. 기존 권한/원본 보호/외부 경로/부분 삭제 후 재시도/구형 JSON/출력 충돌 회귀와 신규 스냅샷 거부·전체 큐 phase 복원·pending 편집 세대 대조가 포함된다. 없는 selector 및 실행0 음성 대조도 PASS다.
+- 근거: ios/Reports/REF008Q366/selector-verdict.json, summary.json, tests.json, focused.xcresult, build.xcresult, source-freeze.json, compile-flags.json. Swift5/Lifetimes/disable-sandbox/bare-slash-regex 확장 driver 명령12개를 확인했다. 빌드 중 Swift 입력7개 해시는 불변이다. 문서 검사 및 diff/허용 경로 검사 PASS.
+- 완료/제한: 요청한 코드 분리·집중 검증을 완료해 temp.md에서 제거했다. 수정은 로컬 작업 트리에 있으며 commit/push/버전 변경/실기기 설치/TestFlight 업로드는 이번 요청에서 하지 않았다. 기존301 배포/실기기 증거와 구분한다.
+
+## BIM8F4K2Q6 · 영어 기능 패널 2장 (2026-10-08 KST)
+
+- 홈페이지 담당 채팅의 사용자 요청에 따라 실제 영어 데모 프레임020/080을 변경 없이 HTML 레이아웃에 넣었다. 흰색/딥그린/민트 구성으로 자막 생성·수정과 프레임 편집·SRT/영상/투명 오버레이/FCPXML을 소개한다. 앱 코드 변경과 독립적인 자산 작업이다.
+- 산출물: ios/Reports/BIM8F4K2Q6/bokki-studio-captions-2064x2752.png 및 bokki-studio-timeline-2064x2752.png. 각각2064×2752·알파 없음; 두 *-web.jpg는768×1024. features.html과 두 demo.jpg가 편집 원본이며 render.cjs로 재생성한다. 첫 렌더는 번들 Chromium 미설치로 실패했고, 이미 설치된 Chrome의 임시 headless 세션으로 성공했다.
+- 검증/출처: image-validation.json의 크기·알파 검사 및 두 완성본 시각 검사 PASS. 기존 HelpNatureBlue.bundle/provenance.json의 sourceBase608312196488e703b0bcb44882fcbe22d37d4c93/dirty Simulator 캡처와 Pexels waterfall 출처를 provenance.json에 기록했다. 영어 앱 UI와 원래 한국어 시스템 날짜를 그대로 유지했다. 원본 화면 파일은 변하지 않았다.
+- 분류/제한: 실제 이전 Simulator 화면을 사용한 마케팅 합성 시안이며 현재 실기기 또는 최신301 캡처가 아니다. Pre-release interface/Planned release in 2026/Centered on iPad 표기를 포함했다. 정식 스토어 제출 시 대상 기기의 현재 후보 캡처로 교체·검토가 필요하다. 가격·속도·사용자 수·iPad 전용·공개 다운로드를 주장하지 않는다. 요청한 파일 제작은 완료해 temp.md에서 제거했다.
+
 ## REL007T365 · 301 TestFlight 후보 준비 (2026-10-07 KST)
 
 - 대표님 main 커밋/푸시·워크트리 클린·TestFlight 빌드업 승인. 시작 main/upstream a3ba1d3db clean을 fresh fetch로 확인했고 ASC build301 조회 결과0개였다. 리뷰된 앱/테스트4개 해시는 REV007M364의6/6 통과 시점과 동일하므로 행동 테스트는 재사용한다.

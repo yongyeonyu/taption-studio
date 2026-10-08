@@ -1496,6 +1496,16 @@ requires the same owner. Each extraction remains its own reviewed change.
   Project deletion (`PRJ006F339`) also purges the registered collection catalog.
   `BatchCaptionQueueStore` serializes deletion with publication and persists a
   group tombstone / per-child edit generation outside the portable format.
+  `BatchCaptionProjectDeletionState.swift` owns the Codable deletion value and
+  pending/completed generation transitions; the actor retains preflight, journal
+  writes and native removals in their existing order.
+  `BatchCaptionQueueDocumentLocations.swift` owns app-root rebasing and
+  bookmark-bound manifest recovery. `BatchCaptionQueueSnapshotPolicy.swift`
+  owns full queue snapshot admission and explicit-resume cold recovery for both
+  local queues and external collections. The narrower deletion-document checks
+  remain collection-owned. `BatchCaptionQueueArtifactFiles.swift` owns streaming
+  hashes and coordinated proof-checked file replacement; the actor remains the
+  serialization boundary for its mutations.
   Its optional pending intent freezes publication after a partial remove while
   preserving saved edit/restore fields; native-tree preflight rejects protected
   or unreadable targets before writing intent. Completion follows native cleanup.
