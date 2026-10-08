@@ -1,5 +1,10 @@
 # 검증 기록
 
+## REL008T367 · 302 TestFlight 후보 준비 (2026-10-08 KST)
+
+- 대표님 main 커밋/푸시·워크트리 클린·TestFlight 빌드업 승인. fresh upstream fetch에서 시작 main02dc78f30와 원격 일치를 확인했고 리팩토링10개 경로를 da15be2f9로 커밋·푸시했다. 검증 당시 Swift 입력7개 해시는 동일하므로 REF008Q366의61 selectors/87 cases 통과 근거를 재사용한다.
+- ASC fresh 조회에서302 사용 이력0개 및 지정 Internal 그룹을 확인했다. 버전4소유자를00.02.98/302로 갱신하고 이전301 활성 노트를 교체했다. clean 후보 SHA, checkpoint, archive/export/upload 및 Internal 전달 증거는 이후 같은 후보 기준으로 기록한다. 실기기 설치는 이번 배포와 별도다.
+
 ## REF008Q366 · 저장 계층 리팩토링 5개 (2026-10-08 KST)
 
 - 요청/범위: main 02dc78f309 clean에서 대표님의 우선순위 5개 선정·실행 요청에 따라 최근 삭제/복원 회귀와 직접 연결된 저장 계층만 정리했다. 전체 저장소 리팩토링이나 신규 기능으로 표현하지 않는다.
