@@ -4,6 +4,120 @@ import XCTest
 @testable import Taption
 
 final class VideoCutBoundaryBackgroundDetectorTests: XCTestCase {
+    private struct MotionReference: Decodable, Sendable {
+        let frame: Int
+        let expectedCut: Bool
+        let expectedMotionRejection: Bool
+        private let capturedSamples: [Sample]
+        var samples: [VideoCutBoundaryDetectionSample] { capturedSamples.map(\.value) }
+        private enum CodingKeys: String, CodingKey {
+            case frame, expectedCut, expectedMotionRejection
+            case capturedSamples = "samples"
+        }
+        private struct Sample: Decodable, Sendable {
+            let frame: Int
+            let luma: Double
+            let edge: Double
+            let lumaHistogram: [Double]
+            let spatialSignature: [Double]
+            var value: VideoCutBoundaryDetectionSample {
+                .init(frame: frame, luma: luma, edge: edge,
+                      lumaHistogram: lumaHistogram, spatialSignature: spatialSignature)
+            }
+        }
+    }
+
+    private func motionReferences() throws -> [MotionReference] {
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(
+            forResource: "cut_motion_reference_samples", withExtension: "json"
+        ))
+        return try JSONDecoder().decode([MotionReference].self, from: Data(contentsOf: url))
+    }
+
+    func testMotionReviewRejectsContinuousCameraMotionFromPhysicalReference() throws {
+        let references = try motionReferences()
+        XCTAssertEqual(references.filter(\.expectedMotionRejection).count, 8)
+        for item in references {
+            let result = VideoCutBoundaryVerificationPolicy.reviewMotionBoundary(
+                frame: item.frame, samples: item.samples,
+                sourceFPS: 60_000.0 / 1_001, totalFrames: 107_669
+            )
+            XCTAssertEqual(result.status == .rejected, item.expectedMotionRejection, "frame \(item.frame)")
+            XCTAssertEqual(result.frame, item.frame)
+        }
+        // A real scene change is an independent contrast to all same-scene samples.
+        XCTAssertEqual(references.filter(\.expectedCut).map(\.frame), [2030])
+    }
+
+    func testMotionReviewKeepsIsolatedLowContrastEditButRejectsItsSmoothControl() {
+        func sample(_ frame: Int, _ offset: Double) -> VideoCutBoundaryDetectionSample {
+            .init(frame: frame, luma: 0.5, edge: 0.1,
+                  lumaHistogram: [0, 0, 0.5, 0.5, 0, 0, 0, 0],
+                  spatialSignature: (0..<64).map { $0.isMultiple(of: 2) ? 0.2 + offset : 0.8 - offset })
+        }
+        let edit = [sample(98, 0), sample(99, 0), sample(100, 0.01),
+                    sample(101, 0.01), sample(102, 0.01)]
+        let motion = (98...102).map { sample($0, Double($0 - 98) * 0.01) }
+        XCTAssertEqual(VideoCutBoundaryVerificationPolicy.reviewMotionBoundary(
+            frame: 100, samples: edit, sourceFPS: 30, totalFrames: 200
+        ).status, .confirmed)
+        XCTAssertEqual(VideoCutBoundaryVerificationPolicy.reviewMotionBoundary(
+            frame: 100, samples: motion, sourceFPS: 30, totalFrames: 200
+        ).status, .rejected)
+    }
+
+    func testMotionReviewRequiresCompleteSourceFrames() throws {
+        let item = try XCTUnwrap(try motionReferences().first { $0.frame == 2177 })
+        for samples in [Array(item.samples.dropFirst()), [],
+                        Array(item.samples.dropFirst()) + [item.samples[1]]] {
+            let result = VideoCutBoundaryVerificationPolicy.reviewMotionBoundary(
+                frame: item.frame, samples: samples, sourceFPS: 59.94, totalFrames: 107_669
+            )
+            XCTAssertEqual(result.status, .refinePending)
+            XCTAssertEqual(result.frame, 2177)
+        }
+    }
+
+    func testMotionReviewSharesDecisionsBetweenProgressiveAndFinalFrames() async throws {
+        let references = try motionReferences()
+        let review = VideoCutMotionBoundaryReview(sourceFPS: 59.94, totalFrames: 107_669) { frame in
+            references.first { $0.frame == frame }?.samples
+        }
+        var published: [Int] = []
+        for frame in [2030, 2177, 5456] {
+            if await review.review(frame: frame).status != .rejected { published.append(frame) }
+        }
+        XCTAssertEqual(published, [2030, 5456])
+        let committed = await review.acceptedFrames([2030, 2177, 5456, 9999])
+        XCTAssertEqual(committed, [2030, 5456, 9999])
+        let repeated = await review.review(frame: 2177)
+        XCTAssertEqual(repeated.status, .rejected)
+    }
+
+    func testMotionSampleClockUsesFirstSourcePTS() async throws {
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(
+            forResource: "taption_test_sample_subtitled", withExtension: "mp4"
+        ))
+        let asset = AVURLAsset(url: url)
+        let sources = try await asset.loadTracks(withMediaType: .video)
+        let source = try XCTUnwrap(sources.first)
+        let shifted = AVMutableComposition()
+        let track = try XCTUnwrap(shifted.addMutableTrack(
+            withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid
+        ))
+        try track.insertTimeRange(CMTimeRange(start: .zero, duration: CMTime(value: 20, timescale: 30)),
+                                  of: source, at: CMTime(seconds: 2, preferredTimescale: 600))
+        // Like the sealed decoder, count the composition's initial empty edit.
+        // Frame 6 is inside that gap; source image 6 is at composition frame 66.
+        let origin = try VideoCutAnalysisWindowedRunner.firstPresentationTime(asset: shifted, track: track)
+        XCTAssertEqual(origin, .zero)
+        let captured = await VideoCutBoundaryBackgroundDetector.motionVerificationSamples(
+            in: shifted, frame: 66, fps: 30, totalFrames: 80, duration: 80.0 / 30
+        )
+        let samples = try XCTUnwrap(captured)
+        XCTAssertEqual(samples.filter { (64...68).contains($0.frame) }.map(\.frame), [64, 65, 66, 67, 68])
+    }
+
     func testRecoveryRejectsSingleFrameLightingPulseBeforeHardCutFallback() {
         func shot(_ frame: Int, _ layout: [Double], _ bucket: Int) -> VideoCutBoundaryDetectionSample {
             var histogram = Array(repeating: 0.0, count: 8)

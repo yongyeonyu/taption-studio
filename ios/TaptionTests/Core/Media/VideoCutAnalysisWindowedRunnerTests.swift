@@ -7,6 +7,73 @@ import Photos
 
 @Suite(.serialized)
 struct VideoCutAnalysisWindowedRunnerTests {
+    @MainActor
+    @Test(.timeLimit(.minutes(10)), .enabled(if: FileManager.default.fileExists(
+        atPath: NSHomeDirectory() + "/Documents/CUT010F378/validation-input.json"
+    )))
+    func ownerMotionReviewUsesOriginalFramesAndKeepsTrueCut() async throws {
+        struct Input: Decodable {
+            let photosID: String
+            let fps: Double
+            let totalFrames: Int
+            let duration: Double
+            let motionFrames: [Int]
+            let rejectedFrames: [Int]
+            let referenceFrames: [Int]
+        }
+        let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("CUT010F378")
+        let input = try JSONDecoder().decode(Input.self, from: Data(contentsOf:
+            folder.appendingPathComponent("validation-input.json")))
+        #expect(input.referenceFrames.contains(2177))
+        #expect(input.referenceFrames.contains(2030))
+        let photo = try #require(PHAsset.fetchAssets(
+            withLocalIdentifiers: [input.photosID], options: nil
+        ).firstObject)
+        let asset: AVAsset = try await withCheckedThrowingContinuation { continuation in
+            let options = PHVideoRequestOptions()
+            options.version = .original
+            options.isNetworkAccessAllowed = true
+            PHImageManager.default().requestAVAsset(forVideo: photo, options: options) { asset, _, info in
+                if let asset { continuation.resume(returning: asset) }
+                else { continuation.resume(throwing: info?[PHImageErrorKey] as? Error
+                    ?? NSError(domain: "OwnerMotionReview", code: 1)) }
+            }
+        }
+        let review = VideoCutMotionBoundaryReview(sourceFPS: input.fps, totalFrames: input.totalFrames) { frame in
+            await VideoCutBoundaryBackgroundDetector.motionVerificationSamples(
+                in: asset, frame: frame, fps: input.fps, totalFrames: input.totalFrames,
+                duration: input.duration
+            )
+        }
+        var observations: [[String: Any]] = []
+        var actualRejected: [Int] = []
+        for frame in [2030] + input.motionFrames {
+            let start = ProcessInfo.processInfo.systemUptime
+            let result = await review.review(frame: frame)
+            let elapsed = ProcessInfo.processInfo.systemUptime - start
+            #expect(result.status != .refinePending)
+            #expect(result.frame == frame)
+            if result.status == .rejected { actualRejected.append(frame) }
+            observations.append([
+                "frame": frame, "status": result.status.rawValue,
+                "reason": result.rejectionReason?.rawValue ?? "", "elapsed_sec": elapsed
+            ])
+        }
+        #expect(actualRejected.sorted() == input.rejectedFrames.sorted())
+        let final = await review.acceptedFrames(input.referenceFrames)
+        #expect(final == input.referenceFrames.filter { !input.rejectedFrames.contains($0) })
+        #expect(final.contains(2030))
+        #expect(!final.contains(2177))
+        let verdict: [String: Any] = [
+            "observations": observations, "rejected_frames": actualRejected.sorted(),
+            "reference_count": input.referenceFrames.count, "accepted_frames": final,
+            "full_analysis_rerun": false
+        ]
+        try JSONSerialization.data(withJSONObject: verdict, options: [.prettyPrinted, .sortedKeys])
+            .write(to: folder.appendingPathComponent("motion-review-verdict.json"), options: .atomic)
+    }
+
     @Test func boundedExperimentDoesNotChangeDefaultOrBypassCacheLimit() {
         #expect(!VideoCutAnalysisWindow.requiresWindowing(totalFrames: 107_669))
         #expect(VideoCutAnalysisWindow.requiresWindowing(totalFrames: 107_669,

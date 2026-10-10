@@ -265,7 +265,7 @@ nonisolated enum VideoCutAnalysisWindowedRunner {
         if token.isCancelled || Task.isCancelled { throw CutAnalysisError.cancelled }
     }
 
-    private static func firstPresentationTime(asset: AVAsset, track: AVAssetTrack) throws -> CMTime {
+    static func firstPresentationTime(asset: AVAsset, track: AVAssetTrack) throws -> CMTime {
         let reader = try AVAssetReader(asset: asset)
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA

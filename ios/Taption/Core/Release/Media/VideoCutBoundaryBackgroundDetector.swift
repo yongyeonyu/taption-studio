@@ -203,6 +203,42 @@ nonisolated enum VideoCutBoundaryDetectionPolicy {
 }
 
 nonisolated enum VideoCutBoundaryVerificationPolicy {
+    /// Review only an already nominated motion boundary. Keep an isolated small
+    /// edit even when its absolute visual delta is below the recovery threshold;
+    /// reject same-scene motion only with complete, consecutive source samples.
+    static func reviewMotionBoundary(
+        frame: Int,
+        samples: [VideoCutBoundaryDetectionSample],
+        sourceFPS: Double,
+        totalFrames: Int
+    ) -> VideoCutBoundaryVerificationResult {
+        let pending = VideoCutBoundaryVerificationResult(
+            frame: frame, provisionalFrame: frame,
+            timelineSeconds: FrameTimeQuantizer.time(for: frame, fps: sourceFPS),
+            status: .refinePending, rejectionReason: nil
+        )
+        guard frame >= 2, frame + 2 < totalFrames else { return pending }
+        let range = (frame - 2)...(frame + 2)
+        let local = samples.filter { range.contains($0.frame) }.sorted { $0.frame < $1.frame }
+        guard local.map(\.frame) == Array(range),
+              local.allSatisfy({ $0.spatialSignature.count == 64
+                  && $0.spatialSignature.allSatisfy(\.isFinite) }) else { return pending }
+        let visual = verify(
+            provisionalFrame: frame, samples: local, sourceFPS: sourceFPS,
+            totalFrames: totalFrames, searchRadiusFrames: 0
+        )
+        if visual.rejectionReason == .sameSceneVeto,
+           temporallyIsolatedCutFrame(
+            samples: local, around: frame, radius: 0, minimumScore: 0
+           ) == nil {
+            return visual
+        }
+        return VideoCutBoundaryVerificationResult(
+            frame: frame, provisionalFrame: frame, timelineSeconds: pending.timelineSeconds,
+            status: .confirmed, rejectionReason: nil
+        )
+    }
+
     static func verify(
         provisionalFrame: Int,
         samples: [VideoCutBoundaryDetectionSample],
@@ -381,7 +417,8 @@ nonisolated enum VideoCutBoundaryVerificationPolicy {
     /// samples on both sides rejects sampled flashes and sustained motion,
     /// while admitting spatial edits with matching global brightness/color.
     private static func temporallyIsolatedCutFrame(
-        samples: [VideoCutBoundaryDetectionSample], around frame: Int, radius: Int
+        samples: [VideoCutBoundaryDetectionSample], around frame: Int, radius: Int,
+        minimumScore: Double = 0.09
     ) -> Int? {
         guard samples.count >= 4 else { return nil }
         func difference(_ lhs: VideoCutBoundaryDetectionSample, _ rhs: VideoCutBoundaryDetectionSample) -> Double {
@@ -405,7 +442,7 @@ nonisolated enum VideoCutBoundaryVerificationPolicy {
                abs(left.luma - right.luma) < 0.12 { continue }
             let peak = difference(left, right)
             let neighboringChange = max(difference(before, left), difference(right, after))
-            guard peak >= 0.09,
+            guard peak >= minimumScore,
                   peak > neighboringChange * 3,
                   difference(before, after) >= peak * 0.75,
                   peak > bestScore else { continue }
@@ -502,8 +539,56 @@ nonisolated enum VideoCutBoundaryVerificationPolicy {
     }
 }
 
+/// Request-local decisions shared by progressive publication and final commit.
+/// No project state or global cache is owned here.
+actor VideoCutMotionBoundaryReview {
+    typealias Samples = @Sendable (Int) async -> [VideoCutBoundaryDetectionSample]?
+    private let sourceFPS: Double
+    private let totalFrames: Int
+    private let samples: Samples
+    private var decisions: [Int: VideoCutBoundaryVerificationResult] = [:]
+
+    init(sourceFPS: Double, totalFrames: Int, samples: @escaping Samples) {
+        self.sourceFPS = sourceFPS
+        self.totalFrames = totalFrames
+        self.samples = samples
+    }
+
+    func review(frame: Int) async -> VideoCutBoundaryVerificationResult {
+        if let existing = decisions[frame] { return existing }
+        let captured = Task.isCancelled ? nil : await samples(frame)
+        let result = VideoCutBoundaryVerificationPolicy.reviewMotionBoundary(
+            frame: frame, samples: Task.isCancelled ? [] : captured ?? [],
+            sourceFPS: sourceFPS, totalFrames: totalFrames
+        )
+        decisions[frame] = result
+        return result
+    }
+
+    func acceptedFrames(_ frames: [Int]) -> [Int] {
+        frames.filter { decisions[$0]?.status != .rejected }
+    }
+}
+
 nonisolated enum VideoCutBoundaryBackgroundDetector {
     static let defaultMaximumSampleCount = 48
+
+    @concurrent
+    static func motionVerificationSamples(
+        in asset: AVAsset, frame: Int, fps: Double, totalFrames: Int,
+        duration: TimeInterval, taskPriority: TaskPriority? = nil
+    ) async -> [VideoCutBoundaryDetectionSample]? {
+        guard !Task.isCancelled, frame >= 2, frame + 2 < totalFrames,
+              let track = try? await asset.loadTracks(withMediaType: .video).first,
+              let origin = try? VideoCutAnalysisWindowedRunner.firstPresentationTime(
+                asset: asset, track: track
+              ) else { return nil }
+        return await sequentialFrameSamples(
+            from: asset, fps: fps, duration: duration,
+            frameRange: (frame - 2)...(frame + 2), sourceOrigin: origin,
+            taskPriority: taskPriority
+        )
+    }
 
     static func detect(
         in asset: AVAsset,
@@ -915,6 +1000,7 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
         fps: Double,
         duration: TimeInterval,
         frameRange: ClosedRange<Int>? = nil,
+        sourceOrigin: CMTime = .zero,
         taskPriority: TaskPriority? = nil,
         onProgress: (@Sendable (Double) -> Void)? = nil
     ) async -> [VideoCutBoundaryDetectionSample]? {
@@ -948,7 +1034,9 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
                 let endFrame = max(startFrame, frameRange.upperBound)
                 let startTime = FrameTimeQuantizer.cmTime(for: startFrame, fps: fps)
                 let endTime = FrameTimeQuantizer.cmTime(for: endFrame + 1, fps: fps)
-                reader.timeRange = CMTimeRange(start: startTime, end: endTime)
+                reader.timeRange = CMTimeRange(
+                    start: sourceOrigin + startTime, end: sourceOrigin + endTime
+                )
                 progressStartSeconds = FrameTimeQuantizer.seconds(from: startTime)
                 progressDurationSeconds = max(
                     0,
@@ -972,7 +1060,7 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
             var lastReportedProgressPercent = -1
             while !Task.isCancelled, let sampleBuffer = output.copyNextSampleBuffer() {
                 guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { continue }
-                let presentationTime = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
+                let presentationTime = CMSampleBufferGetPresentationTimeStamp(sampleBuffer) - sourceOrigin
                 let seconds = FrameTimeQuantizer.seconds(from: presentationTime)
                 guard let features = features(fromPixelBuffer: pixelBuffer) else { continue }
                 samples.append(

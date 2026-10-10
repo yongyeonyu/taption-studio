@@ -832,7 +832,30 @@ extension ContentViewModel {
                             )
                         }
                     }
+                    let motionReview = VideoCutMotionBoundaryReview(
+                        sourceFPS: fps, totalFrames: totalFrames
+                    ) { frame in
+                        await VideoCutBoundaryBackgroundDetector.motionVerificationSamples(
+                            in: asset, frame: frame, fps: fps, totalFrames: totalFrames,
+                            duration: duration, taskPriority: analysisPriority
+                        )
+                    }
                     let publishBoundary: CutBoundaryResolvedHandler = { boundary, boundaryIndex in
+                        if boundary.kind == .motionJump {
+                            let started = ProcessInfo.processInfo.systemUptime
+                            let review = await motionReview.review(frame: boundary.frame)
+                            AutomationLogger.shared.log("clip_analysis_motion_review", fields: [
+                                "run_id": .string(analysisRunID.uuidString),
+                                "timeline_frame": .int(boundary.frame),
+                                "decision": .string(review.status == .rejected ? "rejected" : "kept"),
+                                "verification_status": .string(review.status.rawValue),
+                                "reason": .string(review.rejectionReason?.rawValue ?? ""),
+                                "elapsed_ms": .double(
+                                    (ProcessInfo.processInfo.systemUptime - started) * 1_000
+                                )
+                            ])
+                            guard review.status != .rejected else { return }
+                        }
                         await MainActor.run {
                             guard let self = owner.value,
                                   !Task.isCancelled,
@@ -1215,6 +1238,8 @@ extension ContentViewModel {
                             )
                         }
                     }
+                    let acceptedRuntimeFrames = await motionReview.acceptedFrames(result.detectedFrames)
+                    let rejectedMotionFrames = Set(result.detectedFrames).subtracting(acceptedRuntimeFrames)
                     let zeroCandidateRecovery: VideoCutBoundaryDetectionResult?
                     var recoveryStartedUptime = timing.recoveryStartedUptime
                     var recoveryEndedUptime = timing.recoveryEndedUptime
@@ -1281,6 +1306,7 @@ extension ContentViewModel {
                                     }
                                 },
                                 onResolvedBoundary: { frame, boundaryIndex in
+                                    guard !rejectedMotionFrames.contains(frame) else { return }
                                     await MainActor.run {
                                         guard let self = owner.value,
                                               !Task.isCancelled,
@@ -1372,16 +1398,17 @@ extension ContentViewModel {
                             self.finishVideoCutContinuedAnalysis(success: false)
                             return
                         }
-                        let recoveredFrames = zeroCandidateRecovery?.frames ?? []
+                        let recoveredFrames = (zeroCandidateRecovery?.frames ?? [])
+                            .filter { !rejectedMotionFrames.contains($0) }
                         let confirmedFrames =
                             VideoClipAnalysisZeroCandidateRecoveryPolicy
                                 .reconciledConfirmedFrames(
-                                    detectedFrames: result.detectedFrames,
+                                    detectedFrames: acceptedRuntimeFrames,
                                     recoveredFrames: recoveredFrames,
                                     totalFrames: totalFrames
                                 )
                         let provisionalUnion = Array(
-                            Set(result.detectedFrames + recoveredFrames)
+                            Set(acceptedRuntimeFrames + recoveredFrames)
                         ).filter { $0 > 0 && $0 < totalFrames }.sorted()
                         if confirmedFrames != provisionalUnion {
                             let preservesConcurrentSubtitleEdits = self
@@ -1494,7 +1521,9 @@ extension ContentViewModel {
                                     "timeline_frame": .int(boundary.frame),
                                     "timeline_sec": .double(boundary.timeSeconds),
                                     "status": .string(
-                                        confirmedFrames.contains(boundary.frame)
+                                        rejectedMotionFrames.contains(boundary.frame)
+                                            ? "rejected_same_scene_motion"
+                                            : confirmedFrames.contains(boundary.frame)
                                             ? "confirmed"
                                             : "superseded_by_precise_recovery"
                                     )
@@ -1600,6 +1629,7 @@ extension ContentViewModel {
                                     zeroCandidateDiagnostics.maximumTrajectoryScore
                                 ),
                                 "confirmed_frame_count": .int(confirmedFrames.count),
+                                "app_motion_rejected_frame_count": .int(rejectedMotionFrames.count),
                                 "rejected_frame_count": .int(result.rejectedCount),
                                 "refine_pending_frame_count": .int(0),
                                 "refined_frame_count": .int(confirmedFrames.count),

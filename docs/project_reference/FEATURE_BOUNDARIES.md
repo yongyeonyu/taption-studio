@@ -1283,9 +1283,16 @@ or exposed, and no third-party model or substitute is implied by this boundary.
   NTSC media. The window plan is a lazy collection, independent of source length.
 - `ContentViewModel+ManualMediaAnalysis.swift` owns current-request publication,
   progress and the existing progressive analysis Undo/cancel/save transaction.
-  Short-source behavior and the immutable v1.3.3 runtime remain unchanged.
+  The immutable v1.3.3 runtime remains unchanged.
   Window results retain original-frame recovery seeds; large feature/diagnostic
   arrays are released before the next window, while accepted cut output remains.
+- `VideoCutMotionBoundaryReview` in `VideoCutBoundaryBackgroundDetector.swift`
+  owns request-local app review of sealed `motion_jump` output. It reads five
+  consecutive frames on the source's first-PTS clock, rejects same-scene motion,
+  and keeps isolated small edits or incomplete evidence. Manual analysis uses
+  the same decision for progressive publication, recovery and final commit in
+  both whole-cache and windowed routes. Decisions are discarded with the request;
+  no persisted setting, engine API or project format is added (`CUT010F378`).
 - Windowed behavior requires real encoded seam/FPS/cancellation tests plus
   source-identity checks. Simulator and compact fixtures do not close the
   representative long-source iPad memory/thermal/background gate.
