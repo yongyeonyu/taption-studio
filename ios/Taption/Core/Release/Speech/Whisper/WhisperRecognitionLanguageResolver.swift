@@ -27,8 +27,13 @@ nonisolated enum WhisperRecognitionLanguageResolver {
         let valid = speechRanges.filter {
             $0.start.isFinite && $0.end.isFinite && $0.end > $0.start && $0.start < duration && $0.end > 0
         }.sorted { $0.start < $1.start }
-        let selected = valid.first { min(duration, $0.end) - max(0, $0.start) >= 1.5 } ?? valid.first
-        let start = max(0, selected?.start ?? 0)
+        // With no speech evidence the prefix may contain only music. Pinning
+        // its detected language would force every later window into that
+        // language. Keep the decoder's per-window automatic mode instead.
+        guard let selected = valid.first(where: {
+            min(duration, $0.end) - max(0, $0.start) >= 1.5
+        }) ?? valid.first else { return nil }
+        let start = max(0, selected.start)
         return RecognitionTimeRange(start: start, end: min(duration, start + 30))
     }
 

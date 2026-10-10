@@ -465,9 +465,10 @@ actor WhisperKitRecognitionRuntime {
                     }
 
                     let detectedLanguageCode: String?
-                    if decoderLanguageCode == nil {
-                        let range = WhisperRecognitionLanguageResolver.detectionRange(
-                            duration: duration, speechRanges: vadSpeechRanges)
+                    if decoderLanguageCode == nil,
+                       let range = WhisperRecognitionLanguageResolver.detectionRange(
+                        duration: duration, speechRanges: vadSpeechRanges
+                       ) {
                         var sample: WhisperRecognitionAudioExtractionResult?
                         defer { if let sample { removeTemporaryRecognitionAudio(sample) } }
                         do {
@@ -476,7 +477,7 @@ actor WhisperKitRecognitionRuntime {
                                 costMeter.record(.languageDetection,
                                     elapsed: ProcessInfo.processInfo.systemUptime - detectionStartedAt)
                             }
-                            if let range, range.start > 0 {
+                            if range.start > 0 {
                                 sample = try await extractor.extractAudio(request: WhisperRecognitionAudioExtractionRequest(
                                     sourceMediaURL: recognitionAudioURL, outputDirectory: scratchDirectory,
                                     maximumDuration: range.duration, startTime: range.start, preprocessingMode: .filterOff))
@@ -488,8 +489,8 @@ actor WhisperKitRecognitionRuntime {
                             AutomationLogger.shared.log("whisper_automatic_language_detected", fields: [
                                 "job_id": .string(jobID.uuidString), "language": .string(detection.languageCode),
                                 "confidence": .double(Double(detection.probabilities[detection.languageCode] ?? 0)),
-                                "sample_start": .double(range?.start ?? 0),
-                                "selection": .string((range?.start ?? 0) > 0 ? "vad_speech" : "clip_prefix"),
+                                "sample_start": .double(range.start),
+                                "selection": .string("vad_speech"),
                                 "system_hint": .string(localeIdentifier)])
                         } catch {
                             try Task.checkCancellation()
@@ -501,6 +502,13 @@ actor WhisperKitRecognitionRuntime {
                         }
                     } else {
                         detectedLanguageCode = nil
+                        if decoderLanguageCode == nil {
+                            AutomationLogger.shared.log("whisper_automatic_language_detection_deferred", fields: [
+                                "job_id": .string(jobID.uuidString),
+                                "reason": .string("missing_speech_evidence"),
+                                "fallback": .string("decoder_automatic_per_window"),
+                                "system_hint": .string(localeIdentifier)])
+                        }
                     }
                     let detectedLocaleIdentifier = WhisperRecognitionLanguageResolver
                         .detectedLanguageIdentifier(for: detectedLanguageCode)

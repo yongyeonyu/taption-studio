@@ -12,10 +12,30 @@ struct WhisperRecognitionLanguagePinPolicyTests {
 
     @Test func automaticDetectionBoundsShortAndAbsentVADInputs() {
         #expect(WhisperRecognitionLanguageResolver.detectionRange(duration: 5, speechRanges: [])
-            == RecognitionTimeRange(start: 0, end: 5))
+            == nil)
         #expect(WhisperRecognitionLanguageResolver.detectionRange(duration: .infinity, speechRanges: []) == nil)
         #expect(WhisperRecognitionLanguageResolver.detectionRange(duration: 10,
             speechRanges: [.init(start: 9, end: 15)]) == RecognitionTimeRange(start: 9, end: 10))
+    }
+
+    @Test func missingVADDoesNotPinMusicPrefixLanguageForLongVideo() {
+        for duration in [30.0, 1796.2778166666667] {
+            #expect(WhisperRecognitionLanguageResolver.detectionRange(
+                duration: duration, speechRanges: []
+            ) == nil)
+            #expect(WhisperRecognitionLanguageResolver.detectionRange(
+                duration: duration, speechRanges: [
+                    .init(start: .nan, end: 8), .init(start: -5, end: -1),
+                    .init(start: 10, end: 5), .init(start: duration, end: duration + 10)
+                ]
+            ) == nil)
+        }
+    }
+
+    @Test func confirmedSpeechAtZeroStillAllowsWholeTrackLanguageDetection() {
+        #expect(WhisperRecognitionLanguageResolver.detectionRange(
+            duration: 120, speechRanges: [.init(start: 0, end: 8)]
+        ) == RecognitionTimeRange(start: 0, end: 30))
     }
 
     @Test func automaticDetectedLanguageWinsOverContradictingSystemHint() {

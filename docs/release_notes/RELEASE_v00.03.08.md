@@ -1,13 +1,15 @@
-# Taption 00.03.07 (311)
+# Taption 00.03.08 (312)
 
-- Release app version: `00.03.07`
-- Document version: `00.03.07-ios`
-- App build number: `311`
+- Release app version: `00.03.08`
+- Document version: `00.03.08-ios`
+- App build number: `312`
 - Request: `STT011Q387`. 전체 자막 음성 대조, 검수 프로젝트 보존, 개선 코드의 main 커밋·푸시, iPad 설치 후 동일 원본 자막·컷 재생성과 비교.
-- Candidate source: 이 버전 변경을 포함하는 main 후보 커밋을 `ios/Reports/STT011Q387/candidate-311.json`에 동결한다. 설치 소스는 이후 결과 문서 커밋과 구분한다.
+- Candidate source: 이 버전 변경을 포함하는 main 후보 커밋을 `ios/Reports/STT011Q387/candidate-312.json`에 동결한다. 설치 소스는 이후 결과 문서 커밋과 구분한다.
 - Delivery scope: main commit/push, connected iPad install, caption/cut generation and comparison. TestFlight는 이번 범위에 포함하지 않는다.
 
 ## Changes
+
+- VAD가 실패하거나 유효 음성 범위가 없을 때 음악/무음의 언어를 영상 전체에 고정하지 않고 각 분석 창의 자동 감지를 유지한다. 사용자 지정 언어와 실제 음성 범위 기반 감지는 유지한다.
 
 - 짧은 VAD 공백에 있는 발화가 기본 8초 분석 창에서 빠지지 않도록 기존 문맥 범위 안에서 연결한다. 집약 분석에서 이미 읽은 문맥에도 단일 게시·stable 범위를 배정한다.
 - STT2가 앞뒤 문맥을 함께 반환해도 단어별 시간·신뢰도·문구가 증명하는 후보만 빈 구간에 복구한다. 기존 자막·수동 편집 보호와 추가 인식 1회 제한은 유지한다.
@@ -22,7 +24,8 @@
 - 소스 집중 검사: planner 패키지 7/7, 앱 통합 26/26, STT2 빈 구간 20/20, 가져오기·저장 복원 4/4 exact PASS. 후보 checkpoint와 최종 동결 검사는 아래 전달 기록에서 별도로 확인한다.
 - 이름 변경/복제/실패 복구 11/11과 실제 Photos 문서 가져오기→이름 변경→복제→재열기 exact 1/1 PASS다. 후자의 초기 실패는 테스트 폴더명과 파일명이 다른 fixture로 관리 프로젝트 자격을 충족하지 못한 것이며 실제 관리 폴더 구조로 보정했다.
 - 309에서 재현한 자막 가져오기와 이름 변경 저장 문제를 정상 저장 API로 복구해 검수본 ‘포르쉐 바이브 최종’을 저장/재열기했다. 498개 문구·223클립·107669프레임·60000/1001 FPS를 확인했다. 기존 가져오기 컷 정렬이 바꾼 38개 자막 시간은 인식 개선으로 계산하지 않는다.
-- 근거: `ios/Reports/STT011Q387/`, `test.md`의 STT011Q387. 311 버전/문서 검사와 simulator build, exact checkpoint 1/1 PASS다. main 커밋·푸시·기기 빌드·설치·새 분석 결과는 아직 미완료다.
+- 311 실기기 생성은 507개 자막/222컷으로 완료했고 컷은 기존과 정확히 일치했다. 검수본 문자 차이 14.022%로 기존 8.585%보다 커 품질 개선 PASS가 아니다. STT2는 열 상태 제한으로 실행되지 않았다. 컷을 끈 두 번째 실행은 VAD 실패 후 음악 구간에서 영어를 고정해 한국어를 영어로 생성했다. 이 재현에 대한 언어 검사 exact 14/14 PASS가 312의 추가 변경 근거다.
+- 근거: `ios/Reports/STT011Q387/`, `test.md`의 STT011Q387. 이전 311 설치/소스는 `a15b0907e5b23c822516d763f420d8956eb20bd0`이며 312 후보/설치/실영상 결과는 아직 미완료다.
 
 ## Candidate-specific unproved gates
 
