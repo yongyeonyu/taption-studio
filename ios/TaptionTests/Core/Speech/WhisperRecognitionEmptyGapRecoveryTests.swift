@@ -88,6 +88,31 @@ struct WhisperRecognitionEmptyGapRecoveryTests {
         #expect(output == [primary])
     }
 
+    @Test func alignedSecondaryWordsCanExcludeOnlyProvenNeighbouringContext() {
+        let primary = row(1, 3, "Hello world")
+        let secondary = row(0, 4, "Before hello world after")
+        let words: [SubtitleWordTiming] = [
+            .init(text: "Before", start: 0, end: 0.5, probability: 0.9),
+            .init(text: " hello", start: 1, end: 1.8, probability: 0.9),
+            .init(text: " world", start: 2, end: 2.8, probability: 0.9),
+            .init(text: " after", start: 3.5, end: 4, probability: 0.9)
+        ]
+        #expect(WhisperRecognitionEmptyGapPolicy.confirmed(primary: [primary], secondary: [secondary],
+            secondaryWordTimings: words) == [primary])
+        // Text containment without word evidence must remain insufficient.
+        #expect(WhisperRecognitionEmptyGapPolicy.confirmed(primary: [primary], secondary: [secondary]).isEmpty)
+        #expect(WhisperRecognitionEmptyGapPolicy.confirmed(primary: [primary], secondary: [secondary],
+            secondaryWordTimings: Array(words[1...2])).isEmpty)
+        let weak = words.map { SubtitleWordTiming(text: $0.text, start: $0.start, end: $0.end, probability: 0.1) }
+        #expect(WhisperRecognitionEmptyGapPolicy.confirmed(primary: [primary], secondary: [secondary],
+            secondaryWordTimings: weak).isEmpty)
+        let misplaced = words.map { SubtitleWordTiming(text: $0.text, start: $0.start + 10, end: $0.end + 10, probability: 0.9) }
+        #expect(WhisperRecognitionEmptyGapPolicy.confirmed(primary: [primary], secondary: [secondary],
+            secondaryWordTimings: misplaced).isEmpty)
+        #expect(WhisperRecognitionEmptyGapPolicy.confirmed(primary: [row(1, 3, "Hello there")], secondary: [secondary],
+            secondaryWordTimings: words).isEmpty)
+    }
+
     @Test func recoveryProgressHasAuthoredKoreanAndMeasuredWindowCounts() {
         let localization = AppUILocalization(language: .korean)
         let values = ["{completed}": "2", "{total}": "5"]

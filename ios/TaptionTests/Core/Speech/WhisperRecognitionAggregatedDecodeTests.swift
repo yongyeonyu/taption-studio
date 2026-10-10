@@ -179,6 +179,43 @@ struct WhisperRecognitionAggregatedDecodeTests {
         #expect(spansSilence == false)
     }
 
+    @Test func decodedFalseSilenceCueHasOneOwnerAndSurvivesFinalization() throws {
+        let plan = WhisperRecognitionProgressivePlanner.plan(
+            duration: 200, windowDuration: 8, performanceProfile: Self.deviceProfile(),
+            windowStrategy: .aggregatedContextWindow,
+            vadSpeechRanges: [
+                .init(start: 0, end: 34.217517), .init(start: 40.8388, end: 60),
+                .init(start: 64, end: 85), .init(start: 150, end: 180)
+            ], vadWindowPolicy: .overlapMerge
+        )
+        var coordinator = WhisperRecognitionProgressiveDraftCoordinator()
+        // A packet in a VAD gap used to be lost. The ordinary neighbouring
+        // packet is a control: accepting context must preserve existing speech.
+        for window in plan.decodeWindows {
+            let packets = [(36.0, 36.4, "quiet greeting"), (61.6, 61.8, "ordinary word")]
+                .filter { window.decodeRange.start <= $0.0 && $0.1 <= window.decodeRange.end }
+                .map { start, end, text in
+                    RecognitionDraftSubtitlePacket(
+                        id: UUID(), jobID: plan.jobID, windowID: window.id,
+                        start: start, end: end, text: text, speakerID: nil,
+                        confidence: 0.9, isStable: false, sequence: 1
+                    )
+                }
+            let owned = WhisperRecognitionAggregatedDecodePolicy.ownership(
+                of: packets, decodeWindow: window,
+                isFinalDecodeWindow: window.sequence == plan.decodeWindows.count
+            )
+            for packet in owned.owned { _ = coordinator.applyDraftPacket(packet) }
+            for part in window.publishWindows {
+                _ = coordinator.completeWindow(part, jobID: plan.jobID)
+            }
+        }
+        let final = coordinator.finalizedSegments(sourceLabel: "fixture")
+        #expect(final.map(\.text) == ["quiet greeting", "ordinary word"])
+        #expect(final.map(\.start) == [36.0, 61.6])
+        #expect(final.map(\.end) == [36.4, 61.8])
+    }
+
     @Test func nonAggregatingStrategiesKeepTheOneDecodePerPublishWindowPlan() {
         for strategy in [
             WhisperRecognitionWindowStrategyID.wholeFile,

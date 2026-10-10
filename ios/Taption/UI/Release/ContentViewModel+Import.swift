@@ -744,6 +744,10 @@ extension ContentViewModel {
             _ importedSegments: [SubtitleSegment],
             quantizationContext: String
         ) {
+            // This replaces the subtitle document and detaches the project
+            // below. Its old raw captions and edit overlays must not be saved
+            // into the new document or hydrate over the imported text later.
+            resetSourceSubtitleDomainSession(reason: "subtitle_import_\(quantizationContext)")
             beginSpeechAnalysisProjectTransition(
                 reason: "subtitle_import_\(quantizationContext)"
             )

@@ -59,6 +59,23 @@ struct WhisperRecognitionEmptyGapRecoveryRunnerTests {
         #expect(calls == 2 && result.rows.isEmpty && result.rawSecondaryRows.count == 1)
     }
 
+    @Test func runnerForwardsIndependentWordEvidenceWithoutChangingRecoveredTextOrIdentity() async throws {
+        let recovered = row(1, 2, "Recovered words")
+        let result = try await WhisperRecognitionEmptyGapRunner.run(
+            windows: [.init(startFrame: 0, endFrame: 90, fps: 30)], baseline: [],
+            checkpoint: {}, protectedRanges: { [] }, primary: { _ in output([recovered]) },
+            releasePrimary: {}, secondary: { _ in
+                .init(rows: [row(0, 3, "Before recovered words after")], wordTimings: [
+                    .init(text: "Before", start: 0, end: 0.5, probability: 0.95),
+                    .init(text: " recovered words", start: 1, end: 2, probability: 0.95),
+                    .init(text: " after", start: 2.5, end: 3, probability: 0.95)
+                ], elapsed: 0.01, preparedRangeCount: 1, speechAnalysisProvenances: [])
+            }, progress: { _, _, _ in })
+        #expect(result.rows.map(\.id) == [recovered.id])
+        #expect(result.rows.map(\.text) == [recovered.text])
+        #expect(result.primaryWindowCount == 1 && result.verificationWindowCount == 1)
+    }
+
     @Test func lateCancellationDiscardsPrimaryOutputAndReleasesBeforeAnySTT2Call() async {
         var checkpoints = 0
         var releases = 0

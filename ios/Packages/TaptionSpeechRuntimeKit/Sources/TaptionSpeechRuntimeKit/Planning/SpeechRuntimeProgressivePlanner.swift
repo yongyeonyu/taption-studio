@@ -151,13 +151,25 @@ public enum SpeechRuntimeProgressivePlanner {
             strategy: windowStrategy,
             decodeWindowDuration: decodeDuration
         )
-        let decodeWindows = decodeWindows(
+        let originalDecodeWindows = decodeWindows(
             strategy: windowStrategy,
             publishWindows: windows,
             duration: clampedDuration,
             decodeWindowDuration: decodeDuration,
             overlap: overlap
         )
+        // VAD is allowed to omit audio, but audio already decoded for context
+        // must not fall between all publish owners. Keep the decoder inputs
+        // unchanged and partition that context together with its stable ranges.
+        let assignsContext = vadWindowPolicy != .raw
+            && windowStrategy.aggregatesDecodeContext
+            && originalDecodeWindows.contains(where: \.aggregatesPublishWindows)
+        let decodeWindows = assignsContext
+            ? assigningDecodedContext(originalDecodeWindows)
+            : originalDecodeWindows
+        let publishedWindows = assignsContext
+            ? decodeWindows.flatMap(\.publishWindows)
+            : windows
 
         return SpeechRuntimeProgressivePlan(
             jobID: jobID,
@@ -165,7 +177,7 @@ public enum SpeechRuntimeProgressivePlanner {
             vadWindowPolicy: vadWindowPolicy,
             effectiveWindowDuration: effectiveDuration,
             firstStableWindowDuration: firstDuration,
-            windows: windows,
+            windows: publishedWindows,
             publishMinimumInterval: performanceProfile.stagePublishMinimumInterval,
             allowsInteractivePlaybackDuringRecognition: performanceProfile.keepsPlaybackLaneIndependent,
             protectsUserEditedRows: true,
@@ -173,6 +185,47 @@ public enum SpeechRuntimeProgressivePlanner {
             decodeWindowDuration: decodeDuration,
             decodeOverlapDuration: overlap
         )
+    }
+
+    private static func assigningDecodedContext(
+        _ windows: [SpeechRuntimeDecodeWindow]
+    ) -> [SpeechRuntimeDecodeWindow] {
+        windows.enumerated().map { index, window in
+            var start = window.decodeRange.start
+            var end = window.decodeRange.end
+            if index > 0 {
+                let previous = windows[index - 1]
+                if previous.decodeRange.end >= start {
+                    start = (previous.publishRange.end + window.publishRange.start) / 2
+                }
+            }
+            if index + 1 < windows.count {
+                let next = windows[index + 1]
+                if end >= next.decodeRange.start {
+                    end = (window.publishRange.end + next.publishRange.start) / 2
+                }
+            }
+            let published = window.publishWindows.enumerated().map { offset, part in
+                let lower = offset == 0
+                    ? start
+                    : (window.publishWindows[offset - 1].timeRange.end + part.timeRange.start) / 2
+                let upper = offset + 1 == window.publishWindows.count
+                    ? end
+                    : (part.timeRange.end + window.publishWindows[offset + 1].timeRange.start) / 2
+                return SpeechRuntimeProgressiveWindow(
+                    id: part.id,
+                    timeRange: .init(start: lower, end: upper),
+                    sequence: part.sequence
+                )
+            }
+            return SpeechRuntimeDecodeWindow(
+                id: window.id,
+                sequence: window.sequence,
+                decodeRange: window.decodeRange,
+                publishRange: .init(start: start, end: end),
+                publishWindows: published
+            )
+        }
     }
 
     public static func oneDecodeWindowPerPublishWindow(
@@ -337,8 +390,12 @@ public enum SpeechRuntimeProgressivePlanner {
             merged.map { expandedSpeechRange($0, duration: duration, minimumDuration: minimum) },
             gapTolerance: 0
         )
+        // Bridge short holes only AFTER minimum-context expansion. Doing so
+        // earlier can merge two short ranges before each receives its padding,
+        // removing audio that the old planner already decoded.
+        let contextual = mergeSpeechRanges(expanded, gapTolerance: decodeHysteresisOverlapSeconds)
         var windows: [SpeechRuntimeProgressiveWindow] = []
-        for range in expanded {
+        for range in contextual {
             var start = range.start
             while start < range.end {
                 var end = min(range.end, start + effectiveWindowDuration)

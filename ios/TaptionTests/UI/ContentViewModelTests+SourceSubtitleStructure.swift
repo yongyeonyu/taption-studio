@@ -15,6 +15,71 @@ import TaptionSpeechRuntimeKit
 /// legacy projects never enter any of these paths.
 @MainActor
 struct ContentViewModelSourceSubtitleStructureTests {
+    @Test func replacingImportedDocumentCannotRestorePreviousSourceCaptionsAfterSave() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("subtitle-reimport-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let identifier = "11111111-1111-4111-8111-111111111111/L0/001"
+        for clipCount in [1, 2] {
+            let model = ContentViewModel()
+            let clips = (0..<clipCount).map { index in
+                makeNLEPhotoClip(id: "clip_\(index)", order: index, identifier: identifier,
+                    startFrame: index * 900 / clipCount, endFrame: (index + 1) * 900 / clipCount,
+                    sourceStartFrame: index * 900 / clipCount, sourceEndFrame: (index + 1) * 900 / clipCount,
+                    sourceMediaFrameCount: 900)
+            }
+            model.selectedPhotoLibraryVideoIdentifier = identifier
+            model.nleTimelinePrimaryFPS = 30
+            model.nleTimelineClips = clips
+            model.videoState = VideoPresentationState(currentTime: 0, duration: 30, currentFrame: 0,
+                totalFrames: 900, fps: 30, resolution: CGSize(width: 1920, height: 1080), sourceName: "Original.mov")
+            model.projectSourceSubtitleStructureEnabled = true
+            let key = try #require(model.nleWaveformSourceKey(for: clips[0]))
+            let oldDomain = try #require(NLESourceSubtitleDomain(fps: 30, mediaFrameCount: 900,
+                entries: [.init(startFrame: 150, endFrame: 210, text: "Old recognition", origin: .automaticRecognition)],
+                recognizedRanges: [0..<900]))
+            let overlay = NLESourceSubtitleOverlay.empty.applyingInsertion(
+                .init(startFrame: 300, endFrame: 330, text: "Old edit", origin: .userInserted))
+            model.nleSourceSubtitleStore.promote(oldDomain, for: key)
+            model.nleSourceSubtitleStore.setOverlay(overlay, for: key)
+            let originalURL = root.appendingPathComponent("original-\(clipCount)/original.fcpxml")
+            model.loadedAISSProjectURL = originalURL
+            #expect(AISSProjectSourceSubtitleAssetStore.save(domain: oldDomain, sourceKey: key, projectURL: originalURL))
+            #expect(AISSProjectSourceSubtitleAssetStore.save(overlay: overlay, sourceKey: key, projectURL: originalURL))
+            model.sourceSubtitleRecognitionRequestID = UUID()
+            model.replaceImportedSubtitles([
+                SubtitleSegment(index: 1, start: 5, end: 7, text: "Reviewed correction"),
+                SubtitleSegment(index: 2, start: 20, end: 22, text: "Recovered speech")
+            ], quantizationContext: "reviewed_file_replacement")
+            let reviewed = model.subtitles.filter { !$0.isGap }
+            #expect(reviewed.map(\.text) == ["Reviewed correction", "Recovered speech"])
+            #expect(model.loadedAISSProjectURL == nil)
+            #expect(model.sourceSubtitleRecognitionRequestID == nil)
+            #expect(model.nleTimelineClips == clips)
+            #expect(model.nleSourceSubtitleStore.overlays.isEmpty)
+            #expect(!model.nleSourceSubtitleStore.domains.values.flatMap(\.entries).contains { $0.text == "Old recognition" })
+
+            let importedURL = root.appendingPathComponent("reviewed-\(clipCount)/reviewed-\(clipCount).fcpxml")
+            #expect(await model.saveProjectAsFCPXML(to: importedURL, reason: "reviewed_import_roundtrip"))
+            let store = LocalAISSProjectStore(projectDirectoryURL: root)
+            let renamedURL = try #require(try store.renameProject(at: importedURL, to: "Reviewed final \(clipCount)"))
+            let savedURL = try #require(try store.duplicateProject(at: renamedURL))
+            let reopened = ContentViewModel(previewMode: false,
+                photoLibraryVideoProjectLoader: { _ in throw PhotoLibraryVideoPlaybackPipelineError.assetNotFound },
+                photoLibraryAccessOutcomeProvider: { .granted })
+            #expect(reopened.loadFCPXMLProject(from: savedURL))
+            reopened.projectSourceSubtitleStructureEnabled = true
+            await reopened.restoreProjectBundledSourceSubtitlesIfAvailable(projectURL: savedURL)
+            #expect(reopened.subtitles.filter { !$0.isGap }.map(\.text) == reviewed.map(\.text))
+            #expect(reopened.subtitles.filter { !$0.isGap }.map(\.id) == reviewed.map(\.id))
+            #expect(reopened.nleTimelineClips.map(\.timelineStartFrame) == clips.map(\.timelineStartFrame))
+            if case .restored(let unchanged) = AISSProjectSourceSubtitleAssetStore.restoreDomain(projectURL: originalURL, sourceKey: key) {
+                #expect(unchanged == oldDomain)
+            } else { Issue.record("Replacing a subtitle document changed its original project's source asset") }
+        }
+    }
+
     @Test func restoredFractionalPhotoSourcePreservesEditingAndRecognitionCoverage() async throws {
         let fps = 60_000.0 / 1_001
         let rawKey = "photos|11111111-1111-4111-8111-111111111111/L0/001|107669|1796272|59940"

@@ -14,6 +14,122 @@ import Testing
 /// tests while throwing on every real project — hiding the owner-reported
 /// "rename does nothing" defect. Runs device-free in a temp directory.
 struct LocalAISSProjectStoreRenameDuplicateTests {
+    private typealias FrameStore = AISSProjectTimelineFrameSidecarStore
+
+    private func restoreFrames(_ projectURL: URL) throws -> FrameStore.Hydrated {
+        let outcome = FrameStore.restore(projectURL: projectURL,
+            expectedProjectIdentity: projectURL.lastPathComponent,
+            canonicalFCPXMLData: try Data(contentsOf: projectURL),
+            canonicalSRTData: try Data(contentsOf: TaptionFCPXMLProjectWriter.srtSidecarURL(for: projectURL)))
+        guard case .restored(let hydrated) = outcome else {
+            Issue.record("Frame sidecar restore failed: \(outcome)")
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        return hydrated
+    }
+
+    private func addFrameSnapshot(to projectURL: URL) throws -> FrameStore.Hydrated {
+        let fps = FrameStore.RationalRate(numerator: 60_000, denominator: 1_001)
+        let filler = TaptionTimelineFillerState(clips: [.init(edge: .trailing,
+            startFrame: 600, endFrame: 660, fps: fps.framesPerSecond, canvasWidth: 1920, canvasHeight: 1080)])
+        #expect(FrameStore.save(
+            subtitleRecords: [.init(id: UUID().uuidString, index: 1, startFrame: 10, endFrame: 60,
+                text: "Reviewed speech", speaker: "Narrator", isGap: false, source: "importedFile")],
+            clipRecords: [.init(id: "photo-clip", trackID: "video", trackType: "video", trackOrder: 0,
+                order: 0, kind: "video", sourceInstanceID: "photo-instance", sourceRef: "ph:///fixture/L0/001",
+                displayName: "Original", timelineStartFrame: 0, timelineEndFrame: 600,
+                sourceStartFrame: 120, sourceEndFrame: 720, sourceMediaFrameCount: 1200,
+                sourceFPS: fps, sourceWidth: 1920, sourceHeight: 1080)],
+            timelineFillerState: filler, fps: fps, totalFrames: 660,
+            canonicalFCPXMLData: try Data(contentsOf: projectURL),
+            canonicalSRTData: try Data(contentsOf: TaptionFCPXMLProjectWriter.srtSidecarURL(for: projectURL)),
+            saveGeneration: 7, projectIdentity: projectURL.lastPathComponent, projectURL: projectURL))
+        return try restoreFrames(projectURL)
+    }
+
+    @Test func renameAndDuplicatePreserveVerifiedNativeFrameSnapshot() throws {
+        for duplicate in [false, true] {
+            let directory = makeTempProjectDirectory()
+            defer { try? FileManager.default.removeItem(at: directory.deletingLastPathComponent()) }
+            let store = LocalAISSProjectStore(projectDirectoryURL: directory)
+            let original = try writeProject(stem: "Original", in: directory)
+            let before = try addFrameSnapshot(to: original)
+            let changed = try #require(try duplicate ? store.duplicateProject(at: original)
+                : store.renameProject(at: original, to: "Reviewed final"))
+            let after = try restoreFrames(changed)
+            #expect(after.subtitles == before.subtitles)
+            #expect(after.clips == before.clips)
+            #expect(after.manifest.projectIdentity == changed.lastPathComponent)
+            #expect(after.manifest.saveGeneration == before.manifest.saveGeneration)
+            #expect(after.manifest.fps == before.manifest.fps)
+            #expect(after.manifest.totalFrames == before.manifest.totalFrames)
+            #expect(after.manifest.timelineFillerState == before.manifest.timelineFillerState)
+            #expect(after.manifest.canonicalFCPXMLSHA256 == before.manifest.canonicalFCPXMLSHA256)
+            #expect(after.manifest.canonicalSRTSHA256 == before.manifest.canonicalSRTSHA256)
+            if duplicate { #expect(try restoreFrames(original) == before) }
+            else { #expect(!FileManager.default.fileExists(atPath: original.path)) }
+        }
+    }
+
+    @Test func corruptFrameSnapshotCannotBeReboundByRenameOrDuplicate() throws {
+        let directory = makeTempProjectDirectory()
+        defer { try? FileManager.default.removeItem(at: directory.deletingLastPathComponent()) }
+        let store = LocalAISSProjectStore(projectDirectoryURL: directory)
+        let original = try writeProject(stem: "Original", in: directory)
+        _ = try addFrameSnapshot(to: original)
+        let payload = FrameStore.clipSidecarURL(projectURL: original)
+        try Data("corrupted".utf8).write(to: payload)
+        #expect(throws: (any Error).self) { try store.renameProject(at: original, to: "Renamed") }
+        #expect(throws: (any Error).self) { try store.duplicateProject(at: original) }
+        #expect(try Data(contentsOf: payload) == Data("corrupted".utf8))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path) == ["Original"])
+        #expect(try String(contentsOf: original, encoding: .utf8) == Self.fixtureXML)
+    }
+
+    private final class FailingFrameMoveManager: FileManager, @unchecked Sendable {
+        var hasFailed = false
+        override func moveItem(at source: URL, to destination: URL) throws {
+            if !hasFailed, source.path.contains(".frame-identity-"),
+               source.deletingLastPathComponent().pathExtension == "assets",
+               source.lastPathComponent == FrameStore.clipSidecarFilename {
+                hasFailed = true
+                throw CocoaError(.fileWriteNoPermission)
+            }
+            try super.moveItem(at: source, to: destination)
+        }
+    }
+
+    @Test func failedFrameIdentityCommitRestoresOriginalProjectAndNames() throws {
+        let directory = makeTempProjectDirectory()
+        defer { try? FileManager.default.removeItem(at: directory.deletingLastPathComponent()) }
+        let fileManager = FailingFrameMoveManager()
+        let store = LocalAISSProjectStore(projectDirectoryURL: directory, fileManager: fileManager)
+        let original = try writeProject(stem: "Original", in: directory)
+        let before = try addFrameSnapshot(to: original)
+        #expect(throws: (any Error).self) { try store.renameProject(at: original, to: "Renamed") }
+        #expect(fileManager.hasFailed)
+        #expect(try restoreFrames(original) == before)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path) == ["Original"])
+        let assets = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: original)
+        #expect(FileManager.default.fileExists(atPath: assets.appendingPathComponent("Original.srt").path))
+        #expect(!FileManager.default.fileExists(atPath: assets.appendingPathComponent("Renamed.srt").path))
+    }
+
+    @Test func failedStemRenameRestoresFilesAlreadyMoved() throws {
+        let directory = makeTempProjectDirectory()
+        defer { try? FileManager.default.removeItem(at: directory.deletingLastPathComponent()) }
+        let store = LocalAISSProjectStore(projectDirectoryURL: directory)
+        let original = try writeProject(stem: "Original", in: directory)
+        let before = try addFrameSnapshot(to: original)
+        let assets = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: original)
+        try Data("old backup".utf8).write(to: assets.appendingPathComponent("Original.backup.srt"))
+        try Data("existing asset".utf8).write(to: assets.appendingPathComponent("Renamed.backup.srt"))
+        #expect(throws: (any Error).self) { try store.renameProject(at: original, to: "Renamed") }
+        #expect(try restoreFrames(original) == before)
+        #expect(try Data(contentsOf: assets.appendingPathComponent("Original.backup.srt")) == Data("old backup".utf8))
+        #expect(try Data(contentsOf: assets.appendingPathComponent("Renamed.backup.srt")) == Data("existing asset".utf8))
+    }
+
     private static let fixtureXML = """
     <?xml version="1.0" encoding="UTF-8"?>
     <!DOCTYPE fcpxml>

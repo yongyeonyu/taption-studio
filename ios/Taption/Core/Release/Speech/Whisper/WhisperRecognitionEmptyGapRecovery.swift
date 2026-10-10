@@ -81,7 +81,8 @@ nonisolated enum WhisperRecognitionEmptyGapPolicy {
     /// support for the recovered text; disagreement stays empty. Ignore only
     /// punctuation/spacing/case, not the actual words or Korean characters.
     static func confirmed(
-        primary: [WhisperRecognitionDraftRow], secondary: [WhisperRecognitionDraftRow]
+        primary: [WhisperRecognitionDraftRow], secondary: [WhisperRecognitionDraftRow],
+        secondaryWordTimings: [SubtitleWordTiming] = []
     ) -> [WhisperRecognitionDraftRow] {
         primary.filter { row in
             let matches = secondary.filter { other in
@@ -93,8 +94,31 @@ nonisolated enum WhisperRecognitionEmptyGapPolicy {
                 return overlap > 0 && overlap / min(row.end - row.start, other.end - other.start) >= 0.5
             }.sorted(by: rowOrder)
             let text = normalizedText(row.text)
-            return !text.isEmpty && (matches.contains { normalizedText($0.text) == text }
-                || normalizedText(matches.map(\.text).joined(separator: " ")) == text)
+            guard !text.isEmpty else { return false }
+            let secondaryText = normalizedText(matches.map(\.text).joined(separator: " "))
+            if matches.contains(where: { normalizedText($0.text) == text }) || secondaryText == text {
+                return true
+            }
+            // Different segmentation can attach a neighbouring word to STT2's
+            // row. Only aligned words may exclude that context: substring or
+            // fuzzy text matching alone would also admit silence hallucinations.
+            let aligned = secondaryWordTimings.filter { word in
+                let middle = word.start + (word.end - word.start) / 2
+                return word.start.isFinite && word.end.isFinite && word.end > word.start
+                    && matches.contains { middle >= $0.start && middle < $0.end }
+            }.sorted { $0.start == $1.start ? $0.end < $1.end : $0.start < $1.start }
+            guard !aligned.isEmpty,
+                  normalizedText(aligned.map(\.text).joined()) == secondaryText else { return false }
+            let inCandidate = aligned.filter { word in
+                let middle = word.start + (word.end - word.start) / 2
+                return middle >= row.start && middle < row.end
+            }
+            return !inCandidate.isEmpty
+                && inCandidate.allSatisfy {
+                    $0.probability.isFinite
+                        && $0.probability >= WhisperRecognitionSelectiveSTT2Planner.lowConfidenceThreshold
+                }
+                && normalizedText(inCandidate.map(\.text).joined()) == text
         }
     }
 
@@ -178,7 +202,9 @@ enum WhisperRecognitionEmptyGapRunner {
                                                   sourceRowIDs: Set(eligible.map(\.id)), primaryConfidence: nil))
             try checkpoint()
             rawSecondary += output.rows
-            let verified = WhisperRecognitionEmptyGapPolicy.confirmed(primary: eligible, secondary: output.rows)
+            let verified = WhisperRecognitionEmptyGapPolicy.confirmed(
+                primary: eligible, secondary: output.rows, secondaryWordTimings: output.wordTimings
+            )
             let accepted = WhisperRecognitionEmptyGapPolicy.candidates(
                 verified, in: window, occupied: baseline + recovered, protectedRanges: protectedRanges()
             )

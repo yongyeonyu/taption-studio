@@ -853,9 +853,11 @@ nonisolated struct LocalAISSProjectStore {
         // fields — is renamed alongside it, with rollback if a move fails.
         let oldAssets = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: projectURL)
         let newAssets = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: destinationURL)
+        let frameSnapshot = try frameSnapshotForIdentityChange(projectURL: projectURL)
         try fileManager.createDirectory(at: destinationFolderURL, withIntermediateDirectories: false)
         var movedProject = false
         var movedAssets = false
+        var renamedAssetFiles = false
         do {
             try fileManager.moveItem(at: projectURL, to: destinationURL)
             movedProject = true
@@ -864,14 +866,21 @@ nonisolated struct LocalAISSProjectStore {
                 movedAssets = true
             }
             try renameStemDerivedAssetFiles(in: newAssets, oldStem: oldStem, newStem: newStem)
+            renamedAssetFiles = true
+            try saveFrameSnapshot(frameSnapshot, to: destinationURL)
         } catch {
+            if renamedAssetFiles {
+                try? renameStemDerivedAssetFiles(in: newAssets, oldStem: newStem, newStem: oldStem)
+            }
             if movedAssets {
                 try? fileManager.moveItem(at: newAssets, to: oldAssets)
             }
             if movedProject {
                 try? fileManager.moveItem(at: destinationURL, to: projectURL)
             }
-            try? fileManager.removeItem(at: destinationFolderURL)
+            if (try? fileManager.contentsOfDirectory(atPath: destinationFolderURL.path))?.isEmpty == true {
+                try? fileManager.removeItem(at: destinationFolderURL)
+            }
             throw error
         }
         removeEmptySourceProjectFolder(for: projectURL)
@@ -975,6 +984,7 @@ nonisolated struct LocalAISSProjectStore {
         // project file (which is not JSON and used to throw here).
         let oldAssets = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: projectURL)
         let newAssets = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: destinationURL)
+        let frameSnapshot = try frameSnapshotForIdentityChange(projectURL: projectURL)
         try fileManager.createDirectory(at: destinationFolderURL, withIntermediateDirectories: false)
         do {
             try fileManager.copyItem(at: projectURL, to: destinationURL)
@@ -982,6 +992,7 @@ nonisolated struct LocalAISSProjectStore {
                 try fileManager.copyItem(at: oldAssets, to: newAssets)
             }
             try renameStemDerivedAssetFiles(in: newAssets, oldStem: oldStem, newStem: newStem)
+            try saveFrameSnapshot(frameSnapshot, to: destinationURL)
         } catch {
             try? fileManager.removeItem(at: destinationFolderURL)
             throw error
@@ -992,6 +1003,87 @@ nonisolated struct LocalAISSProjectStore {
             newStem: newStem
         )
         return destinationURL
+    }
+
+    private struct FrameIdentitySnapshot {
+        let hydrated: AISSProjectTimelineFrameSidecarStore.Hydrated
+        let canonicalFCPXML: Data
+        let canonicalSRT: Data
+    }
+
+    /// Photos projects can have a caption-only FCPXML spine: their native clip
+    /// map lives in these sidecars. A filename change must rebind all three
+    /// files together instead of making the valid frame fast path unreachable.
+    private func frameSnapshotForIdentityChange(projectURL: URL) throws -> FrameIdentitySnapshot? {
+        guard fileManager.fileExists(
+            atPath: AISSProjectTimelineFrameSidecarStore.manifestURL(projectURL: projectURL).path
+        ) else { return nil }
+        let canonicalFCPXML = try Data(contentsOf: projectURL)
+        let canonicalSRT = try Data(contentsOf: TaptionFCPXMLProjectWriter.srtSidecarURL(for: projectURL))
+        guard case .restored(let hydrated) = AISSProjectTimelineFrameSidecarStore.restore(
+            projectURL: projectURL,
+            expectedProjectIdentity: projectURL.lastPathComponent,
+            canonicalFCPXMLData: canonicalFCPXML,
+            canonicalSRTData: canonicalSRT,
+            fileManager: fileManager
+        ) else { throw CocoaError(.fileReadCorruptFile) }
+        return FrameIdentitySnapshot(hydrated: hydrated, canonicalFCPXML: canonicalFCPXML, canonicalSRT: canonicalSRT)
+    }
+
+    private func saveFrameSnapshot(_ snapshot: FrameIdentitySnapshot?, to projectURL: URL) throws {
+        guard let snapshot else { return }
+        let hydrated = snapshot.hydrated
+        let assets = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: projectURL)
+        let staging = assets.appendingPathComponent(".frame-identity-\(UUID().uuidString)", isDirectory: true)
+        let stagedProject = staging.appendingPathComponent(projectURL.lastPathComponent)
+        // The canonical writer may invalidate a torn manifest. Run it in an
+        // isolated directory first, retaining the original triple until every
+        // replacement can be committed. No failed write consumes native data.
+        guard AISSProjectTimelineFrameSidecarStore.save(
+            subtitleRecords: hydrated.subtitles,
+            clipRecords: hydrated.clips,
+            timelineFillerState: hydrated.manifest.timelineFillerState ?? .empty,
+            fps: hydrated.manifest.fps,
+            totalFrames: hydrated.manifest.totalFrames,
+            canonicalFCPXMLData: snapshot.canonicalFCPXML,
+            canonicalSRTData: snapshot.canonicalSRT,
+            saveGeneration: hydrated.manifest.saveGeneration,
+            projectIdentity: projectURL.lastPathComponent,
+            projectURL: stagedProject,
+            fileManager: fileManager
+        ) else {
+            try? fileManager.removeItem(at: staging)
+            throw CocoaError(.fileWriteUnknown)
+        }
+        let stagedAssets = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: stagedProject)
+        let filenames = [
+            AISSProjectTimelineFrameSidecarStore.subtitleSidecarFilename,
+            AISSProjectTimelineFrameSidecarStore.clipSidecarFilename,
+            AISSProjectTimelineFrameSidecarStore.manifestFilename
+        ]
+        var backedUp: [String] = []
+        do {
+            for filename in filenames {
+                let destination = assets.appendingPathComponent(filename)
+                try fileManager.moveItem(at: destination, to: staging.appendingPathComponent(filename))
+                backedUp.append(filename)
+                try fileManager.moveItem(at: stagedAssets.appendingPathComponent(filename), to: destination)
+            }
+        } catch {
+            var rollbackComplete = true
+            for filename in backedUp.reversed() {
+                do {
+                    let destination = assets.appendingPathComponent(filename)
+                    if fileManager.fileExists(atPath: destination.path) {
+                        try fileManager.removeItem(at: destination)
+                    }
+                    try fileManager.moveItem(at: staging.appendingPathComponent(filename), to: destination)
+                } catch { rollbackComplete = false }
+            }
+            if rollbackComplete { try? fileManager.removeItem(at: staging) }
+            throw error
+        }
+        try? fileManager.removeItem(at: staging)
     }
 
     /// Reads the project manifest and rewrites every asset-directory reference
@@ -1016,8 +1108,17 @@ nonisolated struct LocalAISSProjectStore {
                 SubtitleMetadataSidecar.sidecarURL(forSRTURL: newSRT)
             )
         ]
-        for (oldURL, newURL) in stemDerivedPairs where fileManager.fileExists(atPath: oldURL.path) {
-            try fileManager.moveItem(at: oldURL, to: newURL)
+        var renamed: [(URL, URL)] = []
+        do {
+            for (oldURL, newURL) in stemDerivedPairs where fileManager.fileExists(atPath: oldURL.path) {
+                try fileManager.moveItem(at: oldURL, to: newURL)
+                renamed.append((oldURL, newURL))
+            }
+        } catch {
+            for (oldURL, newURL) in renamed.reversed() {
+                try? fileManager.moveItem(at: newURL, to: oldURL)
+            }
+            throw error
         }
     }
 

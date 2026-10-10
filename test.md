@@ -1,5 +1,22 @@
 # 검증 기록
 
+## STT011Q387 · 전체 자막 음성 대조·개선 및 재생성 비교 (진행 중, 2026-10-11 KST)
+
+- 기준 보존: 시작 main `8f5c85cc8`, 설치 앱 309/`6f7955d1f`. Documents/project 250개 파일을 회수했다. 대상 ‘포르쉐바이브_취합_5’는 Photos `AAFD2B58-194F-4671-8F28-DFBEDF1CB414/L0/001`, 60000/1001 FPS·107669프레임·223클립·490자막이며 빈 구간은 31개다. 모든 클립의 source/timeline 프레임이 일치한다. `Reports/STT011Q387/baseline.json`, `baseline-paths.json`, `initial-project-copy.json`.
+- 원본 접근: Photos ‘무수정 원본 내보내기’를 앱 Documents/STT011Q387에 저장했다. 실제 전송은 network다. 전체 35.24GB 전송은 중지하고 정상 페어링 AFC READ ONLY로 MP4 메타데이터와 AAC 3592청크만 회수했다(28.92MB, 97.45초). AAC bitstream→16kHz mono PCM, 원음 길이 1796.272083초. sparse MP4는 영상 데이터가 없어 원본 영상 백업으로 사용하지 않는다. `original-audio-extraction.json`, `original-audio.m4a`, `original-16k.wav`.
+- 전체 대조 완료: 490개 자막+31개 빈 구간을 531개 입력으로 분할하여 로컬 MLX Whisper large-v3-turbo와 Qwen3-ASR 0.6B가 각각 531/531 처리했다. 입력 PCM 해시가 양쪽에서 일치하며 기존 문구를 prompt로 전달하지 않았다. 같은/한쪽 지지/불일치가 179/112/199개로, 199개를 확정 오타로 취급하지 않는다. 두 모델의 75개 연속 문맥 대조도 완료했다. 원본 외부 전송·앱 모델/패키지 추가 없음. `audit-comparison.json`, `whisper-audit.jsonl`, `qwen-audit.jsonl`, `*-context.jsonl`.
+- 검수 기준본: 490개 전수 검수표·41개 gap-window 판정표를 작성했다. 문구 변경 127개에는 중복 연결 2개와 음악의 자막 제작자 환각 1개 제거가 포함된다. 확인된 빈 구간 11개를 추가해 498개 기준본을 만들었다. 고유명사·주변 화자 중첩 등 불명확한 문구는 보존/표시하며, ASR 보조 편집 기준본을 사람의 완전한 정답으로 주장하지 않는다. `review-decisions.csv/json`, `gap-review.json`, `reviewed-reference.srt/json`, `reference-verdict.json`.
+- planner 재현·수정: 시작 소스는 STT010M382의 planner SHA-256과 동일했다. 기존 903범위의 기본 경로에서 36.2초 owner/stable 0→1, decode 208→210, 누적 입력 1678.038→1688.388초(+10.350초, +0.617%)다. 집약 경로는 23→20회·1816.658→1805.388초다. 이전에 읽던 오디오가 새 계획에서 빠진 범위는 두 경로 모두 없다. 단일 게시/stable 소유와 3초 이하 VAD 공백을 보완하며 기본 전략·raw 정책·긴 무음·FPS는 유지한다. 원음을 새 기본 창에서 재인식하자 누락 인사말이 나왔고, 음악 대조군의 환각은 별도로 남았다. `planner-coverage-verdict.json`, `planner-audio-probe.json`.
+- STT2 보완: 동일 문구가 앞뒤 문맥과 함께 반환된 경우, 신뢰도·시간·전체 secondary row 문구와 일치하는 단어 근거가 있을 때만 후보 구간 문구를 비교한다. 퍼지 일치/새 호출 없이 기존 자막 ID·문구·편집 보호를 유지한다.
+- 저장 복원 실기기 재현: 309에서 새 SRT 498개를 기존 223컷에 가져와 저장한 `_6`는 timeline sidecar 498개지만 source domain 490개가 남아 재열기 시 옛 문구로 돌아왔다. 새 자막 파일 교체 시 이전 source session을 해제하도록 Import 한 곳을 수정했다. 설치 전 기존 앱의 ‘자막 닫기→가져오기’로 만든 `_7`은 저장/재열기 로그와 화면에서 498개를 유지한다. 223클립·107669프레임·60000/1001 FPS 보존, 모든 문구 순서 일치. 가져오기 자체의 기존 3초 컷 정렬로 38개 자막 시간이 조정됐으며 이를 ASR 개선으로 계산하지 않는다. `reference-save-first/`, `reference-save-closed/`, `reference-save-verdict.json`, `reference-current-automation.jsonl`.
+- 집중 검사: 패키지 7/7, 앱 planner 통합 exact 26/26(r2), empty-gap exact 20/20(r3), 가져오기/복원 exact 4/4(r4) PASS·실패/스킵/누락 0. 최종 동결과 후보 checkpoint에서 가져오기 4개를 함께 확인한다. UI r2는 재열기 직후 runner signal kill로 끝났으며 앱은 498개로 재열기 완료했다. 이를 UI suite PASS나 앱 실패로 바꾸지 않는다. 정상 309로 r3 화면 확인을 이어간다.
+- 이름 변경 문제: 309의 native rename은 frame sidecar에 이전 project_identity를 남겨 Photos FCPXML이 열리지 않았다. LocalAISSProjectStore는 검증된 frame snapshot을 새 identity로 격리 저장한 후 원본 세 파일을 보관하며 교체한다. 손상된 원본은 이동 전 거절하고, 부분 이름 변경/커밋 실패를 되돌린다. rename/duplicate/실패 복구 exact 11/11 PASS. Photos 가져오기→이름 변경→복제→재열기 exact 1/1 PASS이며 첫 시도는 fixture의 폴더/파일명 불일치로 nil, fixture 보정 후 통과했다. `rename-selector-verdict.json`, `import-rename-selector-verdict.json`.
+- 검수본 저장 완료: `_7` 백업의 엄격한 canonical frame restore/save API로 task-owned 최종 프로젝트의 identity만 복구하고 세 파일의 iPad readback을 확인했다. 기존 309 정상 앱에서 ‘포르쉐 바이브 최종’을 열어 498자막/223클립/107669프레임을 확인하고 Save/exit 저장까지 마쳤다. 필러/아바타 상태가 없는 해당 복사본에만 쓰는 보고서 하네스이며 다른 상태는 거절한다. `reference-rebind-verdict.json`, `reference-rebind-device-receipts.json`, `reference-final-automation.jsonl`, `commands/reference-final-reopened.png`.
+- 보존: 초기 250개 프로젝트 파일 중 249개 바이트/해시 동일, `_5` home-poster.json은 동일 프레임/동일 JPEG의 generated_at_ms만 갱신됐다. 57/78큐의 15/76파일은 앞선 REL011I386 보존본과 모두 동일하다. 원본 자막·컷·미디어는 수정하지 않았다. 설치 직전 `preservation-ready/`를 별도로 회수했다.
+- 후보: 310의 5개 checkpoint/가져오기 검사는 통과했으나 설치 전 이름 변경 회귀가 발견돼 전달하지 않았다. 수정 source freeze 뒤 00.03.07 (311)을 확정하며 버전 검사와 checkpoint를 새로 실행한다.
+- 311 사전 검사: source freeze 12개 파일 해시 일치, 버전/문서 검사 PASS, simulator build PASS 및 `TaptionTests/TaptionTests/versionMatchesCurrentReleaseCheckpoint()` exact 1/1 PASS·실패/스킵/누락 0. 검수본 대비 기존 490개 자막의 정규화 문자 편집 거리 469/5463=8.585%를 비교 기준으로 고정했다. 이는 ASR 보조 편집 기준과의 차이이며 사람의 정답 대비 오류율을 뜻하지 않는다.
+- 남은 전달: main 커밋·푸시, 변경 앱 설치, 동일 원본 새 자막·컷 완료 및 수치 비교. TestFlight 범위 없음.
+
 ## REL011I386 · main 커밋·푸시 및 iPad 후보 전달 (2026-10-11 KST)
 
 - 승인/범위: 대표님이 워크트리 정리·main 커밋·푸시·iPad 설치를 요청했다. 초기 dirty 경로 전체를 보존하고 버전 소유자 4곳과 전달 기록만 추가한다. 원격은 main의 configured upstream인 upstream/main이며 fetch 후 시작 HEAD와 일치했다.
