@@ -339,7 +339,8 @@ extension EditorCanvasView {
             onKeyboardNavigationMoveRight: moveKeyboardNavigationRight,
             onKeyboardEscapePressed: handleKeyboardEscapePressed,
             onKeyboardReturnCommit: {
-                commitSubtitleEditingDraftPreservingSession(
+                commitAndExitSubtitleEditing(
+                    trigger: .hardwareReturn,
                     source: route.returnCommitSource
                 )
             },

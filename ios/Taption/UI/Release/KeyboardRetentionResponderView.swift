@@ -6,6 +6,7 @@ struct KeyboardRetentionResponderView: UIViewRepresentable {
     @Environment(\.suppressesSoftwareKeyboardForHardwareKeyboard)
     private var suppressesSoftwareKeyboard
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.appUILocalization) private var appUILocalization
 
     private var softwareKeyboardAppearance: UIKeyboardAppearance {
         editorInterfaceSettings.palette.usesDarkSoftwareKeyboardAppearance
@@ -27,6 +28,10 @@ struct KeyboardRetentionResponderView: UIViewRepresentable {
         textField.onInsertedText = { [weak controller] text in
             controller?.handleKeyboardRetentionTextInput(text)
         }
+        textField.onHardwareTextCommand = { [weak controller] command in
+            controller?.handleKeyboardRetentionHardwareCommand(command)
+        }
+        textField.shortcutLocalization = appUILocalization
         textField.onUserRequestedKeyboardDismiss = { [weak controller] in
             controller?.requestSoftwareKeyboardDismissFromResponder(
                 source: "keyboard_retention_text_field"
@@ -54,6 +59,7 @@ struct KeyboardRetentionResponderView: UIViewRepresentable {
     func updateUIView(_ uiView: KeyboardRetentionUITextField, context: Context) {
         let _ = logKeyboardLifecycleFunction()
         configureDiagnostics(on: uiView)
+        uiView.shortcutLocalization = appUILocalization
         uiView.suppressesSoftwareKeyboard = suppressesSoftwareKeyboard
         if uiView.keyboardAppearance != softwareKeyboardAppearance {
             uiView.keyboardAppearance = softwareKeyboardAppearance
@@ -64,6 +70,9 @@ struct KeyboardRetentionResponderView: UIViewRepresentable {
         controller.registerKeyboardRetentionTextField(uiView)
         uiView.onInsertedText = { [weak controller] text in
             controller?.handleKeyboardRetentionTextInput(text)
+        }
+        uiView.onHardwareTextCommand = { [weak controller] command in
+            controller?.handleKeyboardRetentionHardwareCommand(command)
         }
         uiView.onUserRequestedKeyboardDismiss = { [weak controller] in
             controller?.requestSoftwareKeyboardDismissFromResponder(
@@ -107,6 +116,8 @@ struct KeyboardRetentionResponderView: UIViewRepresentable {
     static func dismantleUIView(_ uiView: KeyboardRetentionUITextField, coordinator: Coordinator) {
         let _ = logKeyboardLifecycleFunction()
         let wasFirstResponder = uiView.isFirstResponder
+        uiView.onHardwareTextCommand = nil
+        uiView.onInsertedText = nil
         uiView.onUserRequestedKeyboardDismiss = nil
         uiView.shouldTreatResignAsUserKeyboardDismiss = nil
         let resigned = !wasFirstResponder
@@ -188,6 +199,8 @@ struct WeakKeyboardRetentionTextField {
 
 final class KeyboardRetentionUITextField: UITextField {
     var onInsertedText: ((String) -> Void)?
+    var onHardwareTextCommand: ((SubtitleHardwareTextCommand) -> Void)?
+    var shortcutLocalization: AppUILocalization = .english
     var diagnosticLifecycleID: UUID?
     var onResponderTransition: ((String, Bool) -> Void)?
     var onSoftwareKeyboardSuppressionChanged: ((Bool) -> Void)?
@@ -338,6 +351,51 @@ final class KeyboardRetentionUITextField: UITextField {
         isControllerResponderTransition = true
         defer { isControllerResponderTransition = false }
         return resignFirstResponder()
+    }
+
+    override var keyCommands: [UIKeyCommand]? {
+        let returnCommands = KeyboardShortcutCatalog.keyCommandSpecs(host: .subtitleTextInput, availability: .always)
+            .compactMap { spec -> UIKeyCommand? in
+                let action: Selector
+                switch spec.id {
+                case "text.return_key": action = #selector(handleReturnKeyCommand)
+                case "text.shift_return": action = #selector(handleShiftReturnKeyCommand)
+                default: return nil
+                }
+                return KeyboardShortcutCommandFactory.makeCommand(
+                    spec: spec, action: action, localization: shortcutLocalization
+                )
+            }
+        let inheritedCommands = (super.keyCommands ?? []).filter { inherited in
+            !returnCommands.contains {
+                $0.input == inherited.input && $0.modifierFlags == inherited.modifierFlags
+            }
+        }
+        return inheritedCommands + returnCommands
+    }
+
+    @objc func handleReturnKeyCommand() {
+        onHardwareTextCommand?(.commitAndExitEditing)
+    }
+
+    @objc func handleShiftReturnKeyCommand() {
+        onHardwareTextCommand?(.commitAndInsertSoftBreak)
+    }
+
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        if let key = presses.first?.key,
+           let command = SubtitleHardwareTextCommandPolicy.command(
+               keyCode: key.keyCode, modifierFlags: key.modifierFlags
+           ) {
+            switch command {
+            case .commitAndExitEditing, .commitAndInsertSoftBreak:
+                onHardwareTextCommand?(command)
+                return
+            case .undo, .redo:
+                break
+            }
+        }
+        super.pressesBegan(presses, with: event)
     }
 
     override func insertText(_ text: String) {

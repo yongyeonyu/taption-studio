@@ -1,5 +1,15 @@
 # 남은 작업
 
+## KEY010F381 · 외부 키보드 편집 진입·종료·줄바꿈
+
+- 요청: 외부 키보드 F2는 연필 편집 진입, Enter는 저장 후 편집 종료, Shift+Enter는 현재 자막 줄바꿈. 진행 중인 iPad 분석은 유지한다.
+- 원인: iPad 로그의 Enter 5회가 `draft_committed_editing_preserved`로 끝났다. 연필 overlay는 하드웨어 Enter를 software Return의 커서 분할로 먼저 소비하며 종료 콜백도 없었다. 무음 retention 필드는 Return 조합을 구분하지 않았다. F2는 기존 진입 전용 계약이며 세션이 남아 있으면 반복 F2를 무시한다.
+- 해결/허용 경로: `UI/Release/SubtitleMultilineUITextView.swift`, `SubtitleMultilineTextInputView.swift`, `Mode/EditorMode.swift`, `EditMode/EditModeSubtitleOverlayView.swift`, `Landscape/EditMode/EditorCanvasView+LandscapeEditingFrames.swift`, `EditorCanvasView+PrimaryPanelWidgets.swift`, `EditorCanvasView+TimelineContextFactory.swift`, `SubtitleEditorRowComponents.swift`, `SegmentTimelineBlockView.swift`, `EditorCanvasView+KeyboardShortcuts.swift`, `KeyboardRetentionResponderView.swift`, `UX/Release/EditorTextInputNavigationController.swift`, 필요 시 `GlobalKeyboardShortcutView.swift`, `UX/Release/KeyboardShortcutCatalog.swift`; 해당 키보드 UI/UX 집중 테스트, 키보드 제품 계약·help 원문/생성 리소스, temp.md/test.md/Reports/KEY010F381/. 저장 형식·자막 프레임·컷 분석 소유자는 변경하지 않는다.
+- 검증 기준: F2로 편집 진입하고 반복 F2는 유지, 일반/키패드 Enter는 draft 저장과 편집·포커스 종료, Shift+Enter는 자막을 분할하지 않고 개행 1개·caret 이동·편집 유지. software Return·20줄 제한·무음 탐색·IME·Undo 기존 동작을 보존한다. exact selector 및 빌드, 가능한 시뮬레이터 연결 검사를 기록하며 실제 외부 키보드는 별도 판정한다.
+- 추가 허용 경로: `ios/TaptionUITests/RemoteControlUITests.swift`의 `hardwareKey` 검증 명령. Xcode의 `typeKey:modifierFlags:`를 사용해 문자 입력과 실제 키 조합을 구분한다.
+- 완료: typed hardware Return 종료, overlay draft 선반영, software Return 분리, 중복 시스템 키 명령 제거, 키패드 Enter 및 retention 경로, 한·영 안내를 수정했다. 집중 r1 63/64와 보정 후 r3 4/4로 현재 64개 selector를 확인했다. 시뮬레이터에서 수신 F2 코드 59로 진입·재진입·반복 유지, Shift+Enter 개행, Enter 저장·포커스 해제, 15106프레임 무음 유지 후 종료를 확인했다. `Reports/KEY010F381/result.md`, `runtime-verdict.json` 참조.
+- 남은 검증: iPad 308의 진행 중 분석·편집을 보존하기 위해 설치·재실행하지 않았다. 새 후보 버전 확정과 실제 외부 키보드·실영상 검증은 분석/사용 종료 뒤 진행한다. 마지막 읽기 전용 로그 복사는 socket timeout으로 실패했으므로 최신 분석 진행률은 확정하지 않는다. TestFlight는 범위 밖이다.
+
 ## SUB010A380 · 무음 구간 + 자막 생성 불가
 
 - 요청/관측: USB 연결된 308 iPad에서 자막 편집기와 세그먼트 캔버스의 무음 `+`를 눌러도 생성되지 않는다. 외부 무선 키보드가 연결돼 있으며 연필 버튼은 `New subtitle`을 생성한다. 진행 중인 컷 분석과 사용자 편집은 유지한다.

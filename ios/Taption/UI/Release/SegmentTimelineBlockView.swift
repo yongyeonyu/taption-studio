@@ -719,7 +719,7 @@ struct SegmentTimelineBlockView: View, Equatable {
                             scheduleTextCommit(for: newValue)
                         },
                         onReturnWithoutShift: {
-                            // Owner (08-02): Enter commits and preserves editing.
+                            // Flush before hardware Enter ends the edit session.
                             flushPendingTextCommit()
                             onKeyboardReturnCommit()
                         },

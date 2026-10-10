@@ -50,6 +50,7 @@ struct EditModeSubtitleOverlayView: View, Equatable {
     var onSplitAtCursor: (UUID, Int, String) -> Bool = { _, _, _ in false }
     var onMergeWithPrevious: (UUID) -> Bool = { _ in false }
     var onEscapePressed: () -> Void = {}
+    var onKeyboardReturnCommit: () -> Void = {}
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
@@ -382,6 +383,15 @@ struct EditModeSubtitleOverlayView: View, Equatable {
                     .correlationID(for: segment.id),
                 onTextChanged: { newValue in
                     scheduleTextCommit(segmentID: segment.id, text: newValue)
+                },
+                onReturnWithoutShift: {
+                    // The terminal exit can unmount this debounced editor now.
+                    pendingTextCommitTask?.cancel()
+                    pendingTextCommitTask = nil
+                    if draftSegmentID == segment.id, draftText != segment.text {
+                        onEditText(segment.id, draftText)
+                    }
+                    onKeyboardReturnCommit()
                 },
                 onReturnAtSelection: { range in
                     handleReturn(segment: segment, range: range)

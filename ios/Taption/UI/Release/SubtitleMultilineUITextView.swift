@@ -86,7 +86,7 @@ nonisolated enum SubtitleTextDocumentStartDeletePolicy {
 }
 
 enum SubtitleHardwareTextCommand: Equatable, Sendable {
-    case commitAndPreserveEditing
+    case commitAndExitEditing
     case commitAndInsertSoftBreak
     case undo
     case redo
@@ -110,13 +110,13 @@ nonisolated enum SubtitleHardwareTextCommandPolicy {
             return nil
         }
 
-        guard keyCode == .keyboardReturnOrEnter,
+        guard keyCode == .keyboardReturnOrEnter || keyCode == .keypadEnter,
               modifierFlags.intersection([.command, .control, .alternate]).isEmpty else {
             return nil
         }
         return modifierFlags.contains(.shift)
             ? .commitAndInsertSoftBreak
-            : .commitAndPreserveEditing
+            : .commitAndExitEditing
     }
 }
 
@@ -216,17 +216,12 @@ final class SubtitleMultilineUITextView: UITextView {
                     localization: shortcutLocalization
                 )
             }
-        // UITextView's inherited Shift+arrow selection commands would win over the
-        // catalog's subtitle-aware ones, so drop exactly those from `super`.
-        let shiftArrowInputs: Set<String> = [
-            UIKeyCommand.inputLeftArrow,
-            UIKeyCommand.inputRightArrow,
-            UIKeyCommand.inputUpArrow,
-            UIKeyCommand.inputDownArrow
-        ]
-        let inheritedCommands = (super.keyCommands ?? []).filter {
-            guard let input = $0.input else { return true }
-            return !shiftArrowInputs.contains(input) || $0.modifierFlags != [.shift]
+        // One command owns each chord. Inherited text-system Return/Shift+Return
+        // and selection commands must not precede the catalog's explicit route.
+        let inheritedCommands = (super.keyCommands ?? []).filter { inherited in
+            !catalogCommands.contains {
+                $0.input == inherited.input && $0.modifierFlags == inherited.modifierFlags
+            }
         }
         return inheritedCommands + catalogCommands
     }
@@ -360,7 +355,7 @@ final class SubtitleMultilineUITextView: UITextView {
     }
 
     @objc func handleReturnKeyCommand() {
-        handleHardwareTextCommand(.commitAndPreserveEditing)
+        handleHardwareTextCommand(.commitAndExitEditing)
     }
 
     @objc func handleShiftReturnKeyCommand() {
@@ -617,8 +612,7 @@ final class SubtitleMultilineUITextView: UITextView {
             return
         }
 
-        // Owner (07-19): F2 enters subtitle editing only. Once a text view owns
-        // the hardware keyboard, editing can end only through Enter or Escape.
+        // F2 enters editing only; repeating it preserves the current session.
         if key.keyCode == .keyboardF2 {
             publishHardwareKeyboardActivity(source: "subtitle_text_f2_ignored_while_editing")
             return
@@ -768,8 +762,12 @@ final class SubtitleMultilineUITextView: UITextView {
 
     private func handleHardwareTextCommand(_ command: SubtitleHardwareTextCommand) {
         switch command {
-        case .commitAndPreserveEditing:
+        case .commitAndExitEditing:
             publishHardwareKeyboardActivity(source: "subtitle_text_return_key_command")
+            if markedTextRange != nil {
+                unmarkText()
+                delegate?.textViewDidChange?(self)
+            }
             onReturnWithoutShift?()
         case .commitAndInsertSoftBreak:
             shiftOnlyPressWasChorded = true

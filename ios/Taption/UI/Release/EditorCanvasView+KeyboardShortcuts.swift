@@ -11,6 +11,12 @@ extension EditorCanvasView {
         textInputNavigationController.onKeyboardRetentionTextInput = { segmentID, text in
             self.handleKeyboardRetentionTextInput(segmentID: segmentID, text: text)
         }
+        textInputNavigationController.onHardwareReturnRequested = {
+            self.commitAndExitSubtitleEditing(
+                trigger: .hardwareReturn,
+                source: "return_key_keyboard_retention"
+            )
+        }
         textInputNavigationController.onSoftwareKeyboardDismissRequested = { token in
             self.handleSoftwareKeyboardDismissRequestedFromResponder(token: token)
         }

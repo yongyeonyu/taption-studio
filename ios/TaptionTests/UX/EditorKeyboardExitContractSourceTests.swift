@@ -3,10 +3,9 @@ import Testing
 import UIKit
 @testable import Taption
 
-/// Structural proof that subtitle edit mode has exactly two terminal user
-/// intents: the pencil control and the software-keyboard hide control.
+/// Structural proof of the explicit user intents that end subtitle edit mode.
 struct EditorKeyboardExitContractSourceTests {
-    @Test func terminalExitTriggerIsAClosedTwoIntentAllowlist() throws {
+    @Test func terminalExitTriggerIncludesHardwareReturn() throws {
         let source = try sourceFile(
             "Taption/UI/Release/Mode/EditorMode.swift"
         )
@@ -18,7 +17,8 @@ struct EditorKeyboardExitContractSourceTests {
 
         #expect(enumBody.contains(#"case pencilToggle = "pencil_toggle""#))
         #expect(enumBody.contains(#"case softwareKeyboardHide = "software_keyboard_hide""#))
-        #expect(enumBody.components(separatedBy: "case ").count == 3)
+        #expect(enumBody.contains(#"case hardwareReturn = "hardware_return""#))
+        #expect(enumBody.components(separatedBy: "case ").count == 4)
     }
 
     @Test func terminalWriterIsPrivateAndCalledOnlyByTypedOwner() throws {
@@ -35,7 +35,7 @@ struct EditorKeyboardExitContractSourceTests {
         #expect(source.components(separatedBy: "transitionSubtitleEditingToNormal(").count == 3)
     }
 
-    @Test func productionTerminalCallersAreOnlyPencilAndResponderHide() throws {
+    @Test func productionTerminalCallersStayWithinKnownOwners() throws {
         let editSource = try sourceFile(
             "Taption/UI/Release/EditMode/EditorCanvasView+SubtitleEditorEditMode.swift"
         )
@@ -57,10 +57,29 @@ struct EditorKeyboardExitContractSourceTests {
         #expect(responderBody.contains("trigger: .softwareKeyboardHide"))
         #expect(responderBody.contains("token: SoftwareKeyboardHideIntentToken"))
         #expect(!responderBody.contains("shouldClassifyBlockedResignAsUserKeyboardDismiss"))
-        #expect(canvasSource.components(separatedBy: "commitAndExitSubtitleEditing(").count == 1)
+        // The existing queue document lock also forces a keyboard-hide exit.
+        // Keep that gate explicit rather than treating it as a keyboard event.
+        #expect(canvasSource.components(separatedBy: "commitAndExitSubtitleEditing(").count == 2)
+        let lockBody = try sourceSlice(
+            canvasSource,
+            from: ".onChange(of: isDocumentEditingBlocked, initial: true)",
+            to: "isEditorSettingsPopupPresented = false"
+        )
+        #expect(lockBody.contains("guard locked else { return }"))
+        #expect(lockBody.contains("trigger: .softwareKeyboardHide"))
+        #expect(lockBody.contains(#"source: "batch_caption_queue_document_lock""#))
+        for path in [
+            "EditorCanvasView+PrimaryPanelWidgets.swift",
+            "EditorCanvasView+TimelineContextFactory.swift",
+            "EditorCanvasView+KeyboardShortcuts.swift"
+        ] {
+            let source = try sourceFile("Taption/UI/Release/" + path)
+            #expect(source.components(separatedBy: "commitAndExitSubtitleEditing(").count == 2)
+            #expect(source.contains("trigger: .hardwareReturn"))
+        }
     }
 
-    @Test func returnAndOutsideTouchCommitWithoutEndingTheSession() throws {
+    @Test func hardwareReturnExitsWhileOutsideTouchPreservesTheSession() throws {
         let panelSource = try sourceFile(
             "Taption/UI/Release/EditorCanvasView+PrimaryPanelWidgets.swift"
         )
@@ -70,11 +89,15 @@ struct EditorKeyboardExitContractSourceTests {
         let popupSource = try sourceFile(
             "Taption/UI/Release/EditorCanvasView+Popups.swift"
         )
-        for source in [panelSource, timelineSource, popupSource] {
-            #expect(!source.contains("commitAndExitSubtitleEditing("))
+        for source in [panelSource, timelineSource] {
+            let returnBody = try sourceSlice(
+                source, from: "onKeyboardReturnCommit: {", to: "},"
+            )
+            #expect(returnBody.contains("commitAndExitSubtitleEditing("))
+            #expect(returnBody.contains("trigger: .hardwareReturn"))
         }
+        #expect(!popupSource.contains("commitAndExitSubtitleEditing("))
         #expect(panelSource.contains("commitSubtitleEditingDraftPreservingSession"))
-        #expect(timelineSource.contains("commitSubtitleEditingDraftPreservingSession"))
         #expect(popupSource.contains("commitSubtitleEditingDraftPreservingSession"))
     }
 
@@ -344,11 +367,11 @@ struct EditorKeyboardExitContractSourceTests {
         }
     }
 
-    @Test func hardwareReturnCommitsAndPreservesEditing() {
+    @Test func hardwareReturnCommitsAndExitsEditing() {
         #expect(
             SubtitleHardwareTextCommandPolicy.command(
                 keyCode: .keyboardReturnOrEnter
-            ) == .commitAndPreserveEditing
+            ) == .commitAndExitEditing
         )
         #expect(
             SubtitleHardwareTextCommandPolicy.command(

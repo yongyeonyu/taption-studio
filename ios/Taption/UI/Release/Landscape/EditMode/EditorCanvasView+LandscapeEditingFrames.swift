@@ -125,7 +125,8 @@ extension EditorCanvasView {
                                 onMergeWithPrevious: { segmentID in
                                     mergeSubtitleWithPreviousFromOverlay(segmentID: segmentID)
                                 },
-                                onEscapePressed: callbacks.onKeyboardEscapePressed
+                                onEscapePressed: callbacks.onKeyboardEscapePressed,
+                                onKeyboardReturnCommit: callbacks.onKeyboardReturnCommit
                             )
                             // Spec 10 budget: skip the body entirely unless the
                             // resolved window identity actually changed.

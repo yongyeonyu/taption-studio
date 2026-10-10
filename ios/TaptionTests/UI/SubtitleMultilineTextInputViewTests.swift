@@ -4,11 +4,152 @@ import SwiftUI
 @testable import Taption
 
 struct SubtitleMultilineTextInputViewTests {
-    @Test func hardwareReturnCommitsWithoutEndingEditing() {
+    @Test func keypadReturnUsesTheSameExitAndSoftBreakPolicy() {
+        #expect(SubtitleHardwareTextCommandPolicy.command(keyCode: .keypadEnter) == .commitAndExitEditing)
+        #expect(SubtitleHardwareTextCommandPolicy.command(keyCode: .keypadEnter, modifierFlags: [.shift, .numericPad]) == .commitAndInsertSoftBreak)
+        #expect(SubtitleHardwareTextCommandPolicy.command(keyCode: .keyboardReturnOrEnter, modifierFlags: [.command]) == nil)
+    }
+
+    @MainActor
+    @Test func mountedHardwareReturnBypassesSoftwareSplitOnMakeAndUpdate() throws {
+        var exits: [String] = []
+        var splitCount = 0
+        var view = SubtitleMultilineTextInputView(
+            text: .constant("First second"), isFocused: .constant(false),
+            font: .systemFont(ofSize: 16), textColor: .white,
+            accessibilityIdentifier: "test.return.wiring",
+            keyboardNavigationController: EditorTextInputNavigationController(),
+            onReturnWithoutShift: { exits.append("make") },
+            onReturnAtSelection: { _ in splitCount += 1; return true }
+        )
+        let host = UIHostingController(rootView: view)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 400, height: 200))
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        host.view.layoutIfNeeded()
+        let textView = try #require(findSubtitleInput(in: host.view))
+        textView.selectedRange = NSRange(location: 5, length: 0)
+        textView.handleReturnKeyCommand()
+        #expect(exits == ["make"])
+        #expect(splitCount == 0)
+        #expect(textView.text == "First second")
+
+        view.onReturnWithoutShift = { exits.append("update") }
+        host.rootView = view
+        host.view.setNeedsLayout()
+        host.view.layoutIfNeeded()
+        textView.handleReturnKeyCommand()
+        #expect(exits == ["make", "update"])
+        #expect(splitCount == 0)
+
+        // Negative control: the software Return hook still consumes a split.
+        let coordinator = view.makeCoordinator()
+        #expect(!coordinator.textView(textView, shouldChangeTextIn: textView.selectedRange, replacementText: "\n"))
+        #expect(splitCount == 1)
+    }
+
+    @MainActor
+    @Test func mountedShiftReturnReplacesSelectionWithoutSplitOrExit() throws {
+        var text = "ABCD"
+        var exitCount = 0
+        var splitCount = 0
+        let view = SubtitleMultilineTextInputView(
+            text: Binding(get: { text }, set: { text = $0 }),
+            isFocused: .constant(false), font: .systemFont(ofSize: 16), textColor: .white,
+            accessibilityIdentifier: "test.shift_return.wiring",
+            keyboardNavigationController: EditorTextInputNavigationController(),
+            onReturnWithoutShift: { exitCount += 1 },
+            onReturnAtSelection: { _ in splitCount += 1; return true }
+        )
+        let host = UIHostingController(rootView: view)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 400, height: 200))
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        host.view.layoutIfNeeded()
+        let textView = try #require(findSubtitleInput(in: host.view))
+        textView.selectedRange = NSRange(location: 1, length: 2)
+        let commands = (textView.keyCommands ?? []).filter {
+            $0.input == "\r" && $0.modifierFlags == [.shift]
+        }
+        #expect(commands.count == 1)
+        let command = try #require(commands.first)
+        #expect(command.wantsPriorityOverSystemBehavior)
+        _ = textView.perform(command.action, with: command)
+        #expect(text == "A\nD")
+        #expect(textView.selectedRange == NSRange(location: 2, length: 0))
+        #expect(splitCount == 0)
+        #expect(exitCount == 0)
+    }
+
+    @MainActor
+    @Test func hardwareReturnPublishesComposedTextBeforeExit() {
+        var text = ""
+        var textAtExit: String?
+        let view = SubtitleMultilineTextInputView(
+            text: Binding(get: { text }, set: { text = $0 }),
+            isFocused: .constant(true), font: .systemFont(ofSize: 16), textColor: .white,
+            accessibilityIdentifier: "test.return.ime",
+            keyboardNavigationController: EditorTextInputNavigationController()
+        )
+        let coordinator = view.makeCoordinator()
+        let textView = SubtitleMultilineUITextView()
+        textView.delegate = coordinator
+        textView.onReturnWithoutShift = { textAtExit = text }
+        textView.setMarkedText("한글", selectedRange: NSRange(location: 2, length: 0))
+        textView.handleReturnKeyCommand()
+        #expect(textAtExit == "한글")
+        #expect(textView.markedTextRange == nil)
+    }
+
+    @MainActor
+    @Test func overlayHardwareReturnFlushesDraftBeforeExitWithoutSplitting() throws {
+        let segment = SubtitleSegment(index: 1, start: 1, end: 3, text: "Original")
+        var edits: [String] = []
+        var textAtExit: String?
+        var splitCount = 0
+        let view = EditModeSubtitleOverlayView(
+            subtitles: [segment], subtitlesRevision: 1, sourceName: "Keyboard test",
+            isPlaying: false, editingSubtitleID: segment.id, selectedSubtitleID: segment.id,
+            activeSubtitleID: segment.id, focusedEditingSubtitleID: segment.id, fps: 30,
+            keyboardNavigationController: EditorTextInputNavigationController(),
+            keyboardNavigationMode: .timeline, suppressesTextFocusAcquisition: true,
+            onEditText: { _, text in edits.append(text) },
+            onSplitAtCursor: { _, _, _ in splitCount += 1; return true },
+            onKeyboardReturnCommit: { textAtExit = edits.last }
+        )
+        let host = UIHostingController(rootView: view)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 700, height: 500))
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        host.view.layoutIfNeeded()
+        let textView = try #require(findSubtitleInput(in: host.view))
+        textView.text = "Edited just before Enter"
+        textView.delegate?.textViewDidChange?(textView)
+        textView.selectedRange = NSRange(location: 6, length: 0)
+        textView.handleReturnKeyCommand()
+        #expect(textAtExit == "Edited just before Enter")
+        #expect(edits == ["Edited just before Enter"])
+        #expect(splitCount == 0)
+        #expect(segment.start == 1 && segment.end == 3)
+    }
+
+    @MainActor
+    private func findSubtitleInput(in root: UIView) -> SubtitleMultilineUITextView? {
+        if let textView = root as? SubtitleMultilineUITextView { return textView }
+        for subview in root.subviews {
+            if let textView = findSubtitleInput(in: subview) { return textView }
+        }
+        return nil
+    }
+
+    @Test func hardwareReturnCommitsAndEndsEditing() {
         #expect(
             SubtitleHardwareTextCommandPolicy.command(
                 keyCode: .keyboardReturnOrEnter
-            ) == .commitAndPreserveEditing
+            ) == .commitAndExitEditing
         )
         #expect(
             SubtitleHardwareTextCommandPolicy.command(
@@ -268,7 +409,7 @@ struct SubtitleMultilineTextInputViewTests {
         #expect(requestedCommands == NLEClipKeyboardCommand.allTestRawValues)
     }
 
-    @Test func shiftEnterInsertsLineBreakWhileEnterCommitsAndPreservesEditing() {
+    @Test func shiftEnterInsertsLineBreakWhileEnterCommitsAndExitsEditing() {
         #expect(
             SubtitleHardwareTextCommandPolicy.command(
                 keyCode: .keyboardReturnOrEnter,
@@ -278,7 +419,7 @@ struct SubtitleMultilineTextInputViewTests {
         #expect(
             SubtitleHardwareTextCommandPolicy.command(
                 keyCode: .keyboardReturnOrEnter
-            ) == .commitAndPreserveEditing
+            ) == .commitAndExitEditing
         )
     }
 

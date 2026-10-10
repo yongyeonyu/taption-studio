@@ -128,7 +128,8 @@ extension EditorCanvasView {
             onTextFocusChanged: handleSubtitleEditorTextFocusChanged,
             onKeyboardEscapePressed: handleKeyboardEscapePressed,
             onKeyboardReturnCommit: {
-                commitSubtitleEditingDraftPreservingSession(
+                commitAndExitSubtitleEditing(
+                    trigger: .hardwareReturn,
                     source: "return_key_subtitle_editor"
                 )
             },

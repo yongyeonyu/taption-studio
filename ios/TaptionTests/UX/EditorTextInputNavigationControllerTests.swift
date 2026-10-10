@@ -6,6 +6,59 @@ import UIKit
 
 @Suite(.serialized)
 struct EditorTextInputNavigationControllerTests {
+    @MainActor
+    @Test func retentionReturnExitsWithoutCreatingTextInAGap() throws {
+        let controller = EditorTextInputNavigationController()
+        let field = KeyboardRetentionUITextField()
+        var exits = 0
+        var inserted: [String] = []
+        controller.onHardwareReturnRequested = { exits += 1 }
+        controller.onKeyboardRetentionTextInput = { _, text in inserted.append(text) }
+        controller.armKeyboardRetentionInput(for: UUID())
+        field.onInsertedText = { controller.handleKeyboardRetentionTextInput($0) }
+        field.onHardwareTextCommand = { controller.handleKeyboardRetentionHardwareCommand($0) }
+
+        let shiftReturn = try #require(field.keyCommands?.first {
+            $0.input == "\r" && $0.modifierFlags == [.shift]
+        })
+        _ = field.perform(shiftReturn.action, with: shiftReturn)
+        #expect(exits == 0)
+        #expect(inserted.isEmpty)
+        #expect(controller.isKeyboardRetentionActive)
+
+        let enter = try #require(field.keyCommands?.first {
+            $0.input == "\r" && $0.modifierFlags.isEmpty
+        })
+        #expect(enter.wantsPriorityOverSystemBehavior)
+        _ = field.perform(enter.action, with: enter)
+        #expect(exits == 1)
+        #expect(inserted.isEmpty)
+        field.insertText("실제 입력")
+        #expect(inserted == ["실제 입력"])
+        controller.clearLifecycleCallbacks()
+        field.handleReturnKeyCommand()
+        #expect(exits == 1)
+    }
+
+    @MainActor
+    @Test func retentionSoftBreakOnlyEditsTheCurrentRegisteredTarget() {
+        let controller = EditorTextInputNavigationController()
+        let currentID = UUID()
+        let textView = SubtitleMultilineUITextView()
+        textView.text = "AB"
+        textView.selectedRange = NSRange(location: 1, length: 0)
+        controller.register(textView: textView, mode: .timeline, segmentID: currentID)
+        controller.syncNavigationTargetForEditingEntry(to: currentID, isGap: false, mode: .timeline)
+        controller.keepKeyboardRetentionActive()
+        controller.handleKeyboardRetentionHardwareCommand(.commitAndInsertSoftBreak)
+        #expect(textView.text == "A\nB")
+
+        controller.syncNavigationTargetForEditingEntry(to: UUID(), isGap: true, mode: .timeline)
+        controller.handleKeyboardRetentionHardwareCommand(.commitAndInsertSoftBreak)
+        #expect(textView.text == "A\nB")
+        controller.clear()
+    }
+
     private static let retentionReleaseWaitNanoseconds: UInt64 = 1_700_000_000
     private static let boundaryDragReleaseWaitNanoseconds: UInt64 = 800_000_000
     private static let focusAcquisitionReleaseWaitNanoseconds: UInt64 = 1_600_000_000

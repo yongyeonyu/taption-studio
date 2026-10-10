@@ -1,5 +1,14 @@
 # 검증 기록
 
+## KEY010F381 · 외부 키보드 F2·Enter·Shift+Enter (2026-10-11 KST)
+
+- 원인 근거: 읽기 전용으로 회수한 iPad `input.jsonl`에서 Enter 5회가 편집 유지로 끝났다. 코드에서는 연필 overlay의 하드웨어 Return을 커서 분할 훅이 먼저 소비하고 종료 콜백도 빠져 있었다. 무음 retention 필드도 키 조합을 분리하지 않았다. `Reports/KEY010F381/ipad-key-observations.json`.
+- 수정: 하드웨어 Enter를 기존 typed terminal owner에 연결해 조합 글자·draft 반영 후 편집/포커스를 종료한다. overlay의 software Return 분할은 유지하고 하드웨어 경로를 분리했다. Shift+Enter는 현재 자막 개행으로 일관되게 처리하며 시스템 중복 바인딩·키패드 Enter·retention 경로를 보강했다. F2 진입 전용 정책과 저장 포맷·자막 프레임/FPS는 유지한다. 한·영 Help와 키보드 계약을 갱신했다.
+- 집중 검증: simulator build r1/r3/r4 성공. r1 exact 64개 중 63 PASS·1 FAIL·스킵/누락 0. 실패는 기존 queue document lock 강제 종료를 누락한 source assertion이다. 잠금 동작을 바꾸지 않고 해당 기존 소유자만 명시해 보정했으며 변경 영향 r3 exact 4/4 PASS. 현재 canonical 64개 selector의 성공을 `focused-final-verdict.json`에 결합하고 최초 실패도 보존했다. 실제 mounted representable make/update·overlay draft flush, Shift+Enter 선택 영역 교체, 한글 조합, software Return 분할 negative control, retention 및 F2 경로를 포함한다.
+- 화면 검증: UI runner r2/r5 각각 exact 1/1. 수신 HID 59/F2로 편집 진입·재진입·반복 유지를 확인했다. Shift+Enter 후 `First caption\nSecond line`, Enter 후 normal/커서·retention 0을 확인했다. 15106프레임 무음에서 Shift+Enter·Enter 후에도 Add subtitle/총 6행(3 cue+3 gap)을 유지했다. `commands/38113~38115`, `38120`, `runtime-verdict.json`.
+- 검증 제한: Xcode 27 simulator가 XCUI `.F2`를 F1/HID58로 전달하고 Return/Enter 상수는 전달하지 않아 `.F3`→HID59, LF→하드웨어 Return 경로를 관측해 구분했다. 잘못 전달된 38102~38108과 앱 실행 전 키 명령으로 실패한 r4는 제품 PASS에서 제외했다. 38116 행 탭은 timeline 소유자를 유지했으므로 별도 subtitle-editor 화면 증거가 아니다. 30분 통제 영상 결과이며 실영상·실제 페어링 외부 키보드 판정은 열어 둔다.
+- 보존/전달: iPad 설치·재실행·프로젝트/대기열 쓰기 없이 source/simulator만 변경했다. 마지막 iPad 로그 복사는 socket timeout으로 실패해 최신 진행률은 확인하지 못했다. 설치 전 새 버전 확정이 필요하며 TestFlight는 미실행이다. 근거 `Reports/KEY010F381/result.md`.
+
 ## SUB010A380 · 무음 + 생성 입력 경로 (2026-10-11 KST)
 
 - 사용자 재현: 외부 무선 키보드 연결 상태에서 편집기/캔버스 무음 `+`는 생성되지 않고 연필은 `New subtitle`을 만든다. 308 정상 앱과 실제 `포르쉐바이브_취합_5`를 USB로 읽었다. 앱 설치·재실행·화면 자동화는 수행하지 않았다.

@@ -264,7 +264,7 @@ nonisolated enum KeyboardShortcutCatalog {
             titleKey: "shortcuts.edit_text",
             // Owner (08-02, KEYBOARD_INPUT_SCENES.md): F2 starts editing only;
             // it never ends a live edit session.
-            titleFallback: "Start subtitle editing at the playhead; exit with the pencil or software keyboard Hide",
+            titleFallback: "Start subtitle editing at the playhead; finish with Enter, the pencil, or software keyboard Hide",
             bindings: []
         ),
         Shortcut(
@@ -322,7 +322,7 @@ nonisolated enum KeyboardShortcutCatalog {
             sectionID: "editing",
             keys: ["Return", "Esc"],
             titleKey: "shortcuts.confirm_cancel",
-            titleFallback: "Confirm the active edit or popup / cancel and close it",
+            titleFallback: "Finish subtitle editing or confirm a popup; Escape cancels the popup",
             bindings: [
                 Binding(
                     id: "global.escape",

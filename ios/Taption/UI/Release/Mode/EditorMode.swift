@@ -35,11 +35,12 @@ nonisolated enum SubtitleEditingAdmission: Equatable, Sendable {
 }
 
 /// The complete set of user intents allowed to end subtitle edit mode.
-/// Focus, drag, pinch, Return, Escape, popup, lifecycle, playback and keyboard
-/// notifications cannot express either case.
+/// Focus, drag, pinch, software Return, Escape, popup, lifecycle, playback and
+/// keyboard notifications cannot express a terminal intent.
 nonisolated enum SubtitleEditingTerminalExitTrigger: String, Equatable, Sendable {
     case pencilToggle = "pencil_toggle"
     case softwareKeyboardHide = "software_keyboard_hide"
+    case hardwareReturn = "hardware_return"
 }
 
 nonisolated public struct EditorEditingSession: Equatable {

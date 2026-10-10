@@ -126,6 +126,33 @@ final class RemoteControlUITests: XCTestCase {
                 app.typeText(text)
             }
             return ["ok": true]
+        case "hardwareKey":
+            let key = op["key"] as? String ?? ""
+            let keys: [String: XCUIKeyboardKey] = [
+                "f2": .F2, "f3": .F3, "return": .return, "enter": .enter,
+                "lineFeed": XCUIKeyboardKey(rawValue: "\n"),
+                "escape": .escape, "tab": .tab, "space": .space,
+                "left": .leftArrow, "right": .rightArrow,
+                "up": .upArrow, "down": .downArrow, "delete": .delete
+            ]
+            guard let value = keys[key] else {
+                return ["ok": false, "error": "unsupported hardware key"]
+            }
+            var modifiers: XCUIElement.KeyModifierFlags = []
+            for modifier in op["modifiers"] as? [String] ?? [] {
+                switch modifier {
+                case "shift": modifiers.insert(.shift)
+                case "command": modifiers.insert(.command)
+                case "control": modifiers.insert(.control)
+                case "option": modifiers.insert(.option)
+                default: return ["ok": false, "error": "unsupported key modifier"]
+                }
+            }
+            app.typeKey(value, modifierFlags: modifiers)
+            // A receipt proves synthesis only. Verify the app's received HID
+            // code: simulator runtimes can map function/Return constants differently.
+            return ["ok": true, "inputAPI": "typeKey:modifierFlags:",
+                    "requestedKey": key, "rawValue": value.rawValue]
         case "key":
             let key = op["key"] as? String ?? ""
             let map: [String: String] = [

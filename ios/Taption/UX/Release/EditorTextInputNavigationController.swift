@@ -400,6 +400,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     var onMoveUp: (() -> Void)?
     var onMoveDown: (() -> Void)?
     var onKeyboardRetentionTextInput: ((UUID, String) -> Void)?
+    var onHardwareReturnRequested: (() -> Void)?
     var onSoftwareKeyboardDismissRequested: ((SoftwareKeyboardHideIntentToken) -> Void)?
 
     func register(
@@ -901,6 +902,7 @@ final class EditorTextInputNavigationController: ObservableObject {
         onMoveUp = nil
         onMoveDown = nil
         onKeyboardRetentionTextInput = nil
+        onHardwareReturnRequested = nil
         onSoftwareKeyboardDismissRequested = nil
         classifiedResponderKeyboardHideIntent = nil
     }
@@ -1632,6 +1634,23 @@ final class EditorTextInputNavigationController: ObservableObject {
             flush: true
         )
         return claimed
+    }
+
+    func handleKeyboardRetentionHardwareCommand(_ command: SubtitleHardwareTextCommand) {
+        guard isKeyboardRetentionActive else { return }
+        switch command {
+        case .commitAndExitEditing:
+            onHardwareReturnRequested?()
+        case .commitAndInsertSoftBreak:
+            // A gap has no subtitle text to break. Never seed a new subtitle
+            // from a Return chord or edit an outgoing transfer's stale view.
+            guard keyboardRetentionInputSegmentID == nil,
+                  activeSegmentID == subtitleTextInputFocusTargetID,
+                  let activeTextView else { return }
+            activeTextView.handleShiftReturnKeyCommand()
+        case .undo, .redo:
+            break
+        }
     }
 
     func handleKeyboardRetentionTextInput(_ text: String) {
