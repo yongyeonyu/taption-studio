@@ -4406,6 +4406,10 @@
 "Video loaded." = "Video loaded.";
 
 /* Screen: video_analysis */
+"autoCaptionEmptyGapRecognitionTemplate" = "Checking empty subtitle segments · {completed}/{total}";
+"Checking empty subtitle segments · {completed}/{total}" = "Checking empty subtitle segments · {completed}/{total}";
+"autoCaptionEmptyGapVerificationTemplate" = "Verifying recovered subtitles with STT2 · {completed}/{total}";
+"Verifying recovered subtitles with STT2 · {completed}/{total}" = "Verifying recovered subtitles with STT2 · {completed}/{total}";
 "clipAnalysisNoCutsFoundMessage" = "Clip Analysis found no cuts.";
 "Clip Analysis found no cuts." = "Clip Analysis found no cuts.";
 "clipAnalysisCutsFoundTemplate" = "Clip Analysis found {count} cuts.";

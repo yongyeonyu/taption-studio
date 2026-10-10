@@ -11,6 +11,52 @@ import UIKit
 /// row-presentation packets instead of rebuilding them per frame.
 struct SubtitleEditorScrubSurfacePromotionTests {
     @MainActor
+    @Test func hardwareKeyboardCaretReachesRetainedRowWithoutRebuildingOrScrolling() throws {
+        let fixture = HostFixture(subtitleCount: 3)
+        fixture.host.frame = CGRect(x: 0, y: 0, width: 500, height: 200)
+        fixture.configure(revision: 1)
+        fixture.configurePromotion(editMode: false, exposedRowID: nil)
+        fixture.host.layoutIfNeeded()
+        let store = EditorTextSynchronizationStore()
+        fixture.host.setTextSynchronizationStore(store)
+        let id = fixture.segments[0].id
+        let packets = fixture.builtPacketCount
+        let offset = fixture.host.contentOffsetYForTesting
+        store.synchronize(.init(segmentID: id, text: "한글 👋 커서", selectedRange: NSRange(location: 6, length: 0)))
+        let display = try #require(fixture.host.synchronizedTextDisplayForTesting(id: id))
+        let firstRect = try #require(display.mirroredCaretRect)
+        #expect(display.text == "한글 👋 커서")
+        #expect(display.mirroredSelection == NSRange(location: 6, length: 0))
+        store.synchronize(.init(segmentID: id, text: "한글 👋 커서", selectedRange: NSRange(location: 0, length: 0)))
+        #expect(try #require(display.mirroredCaretRect).minX < firstRect.minX)
+        #expect(fixture.builtPacketCount == packets)
+        #expect(fixture.host.contentOffsetYForTesting == offset)
+        #expect(!fixture.host.hasExposureMaskForTesting)
+        #expect(!display.canBecomeFirstResponder && !display.isUserInteractionEnabled)
+    }
+
+    @MainActor
+    @Test func retainedCaretChangesRowsAndClearsWhenTheStoreDisconnects() throws {
+        let fixture = HostFixture(subtitleCount: 3)
+        fixture.host.frame = CGRect(x: 0, y: 0, width: 500, height: 200)
+        fixture.configure(revision: 1)
+        fixture.host.layoutIfNeeded()
+        let store = EditorTextSynchronizationStore()
+        fixture.host.setTextSynchronizationStore(store)
+        let firstID = fixture.segments[0].id, nextID = fixture.segments[1].id
+        store.synchronize(.init(segmentID: firstID, text: "first", selectedRange: NSRange(location: 2, length: 0)))
+        #expect(fixture.host.synchronizedTextDisplayForTesting(id: firstID) != nil)
+        store.synchronize(.init(segmentID: nextID, text: "next", selectedRange: NSRange(location: 0, length: 2)))
+        #expect(fixture.host.synchronizedTextDisplayForTesting(id: firstID) == nil)
+        let display = try #require(fixture.host.synchronizedTextDisplayForTesting(id: nextID))
+        #expect(!display.mirroredHighlightRects.isEmpty)
+        fixture.host.setTextSynchronizationStore(nil)
+        #expect(fixture.host.synchronizedTextDisplayForTesting(id: nextID) == nil)
+        store.synchronize(.init(segmentID: nextID, text: "stale", selectedRange: NSRange(location: 1, length: 0)))
+        #expect(fixture.host.synchronizedTextDisplayForTesting(id: nextID) == nil)
+    }
+
+    @MainActor
     @Test func clipEditSplitTopologyReordersWithoutRebuildingUnchangedTextAndCancels() {
         let fixture = HostFixture(subtitleCount: 1)
         fixture.host.frame = CGRect(x: 0, y: 0, width: 320, height: 176)

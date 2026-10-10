@@ -1673,6 +1673,8 @@ enum AppUIStrings {
     static let autoCaptionSTT2SkippedBehindSystemSTT1Notice =
         "STT2 is skipped while Apple SpeechTranscriber holds STT1."
     static let autoCaptionStoppedMessage = "Auto Caption stopped."
+    static let autoCaptionEmptyGapRecognitionTemplate = "Checking empty subtitle segments · {completed}/{total}"
+    static let autoCaptionEmptyGapVerificationTemplate = "Verifying recovered subtitles with STT2 · {completed}/{total}"
     static let autoCaptionFailedMessage = "Auto Caption failed."
     static let autoCaptionWaitingForEditMessage = "Auto Caption waiting for edit to finish"
     static let autoCaptionCompleteTemplate = "Auto Caption complete · {count} draft rows"

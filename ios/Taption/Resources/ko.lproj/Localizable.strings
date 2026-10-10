@@ -4167,6 +4167,10 @@
 "Video loaded." = "영상을 불러왔습니다.";
 
 /* Screen: video_analysis */
+"autoCaptionEmptyGapRecognitionTemplate" = "빈 자막 구간 추가 인식 중 · {completed}/{total}";
+"Checking empty subtitle segments · {completed}/{total}" = "빈 자막 구간 추가 인식 중 · {completed}/{total}";
+"autoCaptionEmptyGapVerificationTemplate" = "STT2로 추가 자막 검증 중 · {completed}/{total}";
+"Verifying recovered subtitles with STT2 · {completed}/{total}" = "STT2로 추가 자막 검증 중 · {completed}/{total}";
 "clipAnalysisNoCutsFoundMessage" = "컷 분석에서 컷을 찾지 못했습니다.";
 "Clip Analysis found no cuts." = "컷 분석에서 컷을 찾지 못했습니다.";
 "clipAnalysisCutsFoundTemplate" = "컷 분석에서 컷 {count}개를 찾았습니다.";

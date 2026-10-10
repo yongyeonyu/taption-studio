@@ -106,6 +106,7 @@ struct SubtitleEditHistoryReplacement: Equatable {
 }
 
 struct SubtitleEditHistoryRestore: Equatable {
+    let navigationAnchor: SubtitleEditHistoryNavigationAnchor?
     let subtitles: [SubtitleSegment]
     /// Bounded splice of this restore; nil when the caller cannot know it.
     let subtitleReplacement: SubtitleEditHistoryReplacement?
@@ -134,9 +135,11 @@ struct SubtitleEditHistoryRestore: Equatable {
         subtitleStyle: SubtitleStyleSettings? = nil,
         videoCanvasDisplaySettings: VideoCanvasDisplaySettings? = nil,
         subtitleReplacement: SubtitleEditHistoryReplacement? = nil,
-        changesSubtitles: Bool = true
+        changesSubtitles: Bool = true,
+        navigationAnchor: SubtitleEditHistoryNavigationAnchor? = nil
     ) {
         self.subtitles = subtitles
+        self.navigationAnchor = navigationAnchor
         self.subtitleReplacement = subtitleReplacement
         self.changesSubtitles = changesSubtitles
         self.nleSnapshot = nleSnapshot
@@ -258,6 +261,9 @@ private struct SubtitleEditHistoryEntry: Equatable, Codable {
     var afterSubtitleStyle: SubtitleStyleSettings?
     var beforeVideoCanvasDisplaySettings: VideoCanvasDisplaySettings?
     var afterVideoCanvasDisplaySettings: VideoCanvasDisplaySettings?
+    /// Optional for older project histories. Undo/Redo carry the same edit
+    /// location across both stacks rather than capturing later navigation.
+    var navigationAnchor: SubtitleEditHistoryNavigationAnchor?
 }
 
 struct SubtitleEditHistory: Equatable, Codable {
@@ -315,7 +321,8 @@ struct SubtitleEditHistory: Equatable, Codable {
         beforeSubtitleStyle: SubtitleStyleSettings? = nil,
         afterSubtitleStyle: SubtitleStyleSettings? = nil,
         beforeVideoCanvasDisplaySettings: VideoCanvasDisplaySettings? = nil,
-        afterVideoCanvasDisplaySettings: VideoCanvasDisplaySettings? = nil
+        afterVideoCanvasDisplaySettings: VideoCanvasDisplaySettings? = nil,
+        navigationAnchor: SubtitleEditHistoryNavigationAnchor? = nil
     ) {
         guard before != after
                 || beforeNLE != afterNLE
@@ -334,7 +341,8 @@ struct SubtitleEditHistory: Equatable, Codable {
             beforeSubtitleStyle: beforeSubtitleStyle,
             afterSubtitleStyle: afterSubtitleStyle,
             beforeVideoCanvasDisplaySettings: beforeVideoCanvasDisplaySettings,
-            afterVideoCanvasDisplaySettings: afterVideoCanvasDisplaySettings
+            afterVideoCanvasDisplaySettings: afterVideoCanvasDisplaySettings,
+            navigationAnchor: navigationAnchor
         )
     }
 
@@ -344,7 +352,8 @@ struct SubtitleEditHistory: Equatable, Codable {
         beforeRange: Range<Int>,
         afterRange: Range<Int>,
         beforeNLE: NLETimelineEditSnapshot? = nil,
-        afterNLE: NLETimelineEditSnapshot? = nil
+        afterNLE: NLETimelineEditSnapshot? = nil,
+        navigationAnchor: SubtitleEditHistoryNavigationAnchor? = nil
     ) {
         if let boundedDelta = SubtitleEditHistoryDelta.make(
             before: before,
@@ -368,7 +377,8 @@ struct SubtitleEditHistory: Equatable, Codable {
                 beforeSourceOverlays: nil,
                 afterSourceOverlays: nil,
                 beforeSubtitleStyle: nil,
-                afterSubtitleStyle: nil
+                afterSubtitleStyle: nil,
+                navigationAnchor: navigationAnchor
             )
             return
         }
@@ -385,7 +395,8 @@ struct SubtitleEditHistory: Equatable, Codable {
             beforeSourceOverlays: nil,
             afterSourceOverlays: nil,
             beforeSubtitleStyle: nil,
-            afterSubtitleStyle: nil
+            afterSubtitleStyle: nil,
+            navigationAnchor: navigationAnchor
         )
     }
 
@@ -397,7 +408,8 @@ struct SubtitleEditHistory: Equatable, Codable {
         beforeRange: Range<Int>,
         inserted: [SubtitleSegment],
         beforeNLE: NLETimelineEditSnapshot? = nil,
-        afterNLE: NLETimelineEditSnapshot? = nil
+        afterNLE: NLETimelineEditSnapshot? = nil,
+        navigationAnchor: SubtitleEditHistoryNavigationAnchor? = nil
     ) {
         guard beforeRange.lowerBound >= 0,
               beforeRange.upperBound <= before.count else {
@@ -421,7 +433,8 @@ struct SubtitleEditHistory: Equatable, Codable {
             beforeSourceOverlays: nil,
             afterSourceOverlays: nil,
             beforeSubtitleStyle: nil,
-            afterSubtitleStyle: nil
+            afterSubtitleStyle: nil,
+            navigationAnchor: navigationAnchor
         )
     }
 
@@ -463,7 +476,8 @@ struct SubtitleEditHistory: Equatable, Codable {
                     inserted: [updatedRow]
                 ),
                 beforeNLE: nil,
-                afterNLE: nil
+                afterNLE: nil,
+                navigationAnchor: newest.navigationAnchor
             )
         )
         return true
@@ -499,7 +513,8 @@ struct SubtitleEditHistory: Equatable, Codable {
             subtitleStyle: entry.beforeSubtitleStyle,
             videoCanvasDisplaySettings: entry.beforeVideoCanvasDisplaySettings,
             subtitleReplacement: entry.delta.revertReplacement,
-            changesSubtitles: entry.delta.changesSubtitles
+            changesSubtitles: entry.delta.changesSubtitles,
+            navigationAnchor: entry.navigationAnchor
         )
     }
 
@@ -527,7 +542,8 @@ struct SubtitleEditHistory: Equatable, Codable {
             subtitleStyle: entry.afterSubtitleStyle,
             videoCanvasDisplaySettings: entry.afterVideoCanvasDisplaySettings,
             subtitleReplacement: entry.delta.applyReplacement,
-            changesSubtitles: entry.delta.changesSubtitles
+            changesSubtitles: entry.delta.changesSubtitles,
+            navigationAnchor: entry.navigationAnchor
         )
     }
 
@@ -551,7 +567,8 @@ struct SubtitleEditHistory: Equatable, Codable {
         beforeSubtitleStyle: SubtitleStyleSettings? = nil,
         afterSubtitleStyle: SubtitleStyleSettings? = nil,
         beforeVideoCanvasDisplaySettings: VideoCanvasDisplaySettings? = nil,
-        afterVideoCanvasDisplaySettings: VideoCanvasDisplaySettings? = nil
+        afterVideoCanvasDisplaySettings: VideoCanvasDisplaySettings? = nil,
+        navigationAnchor: SubtitleEditHistoryNavigationAnchor? = nil
     ) {
         compositionEntrySegmentID = nil
         if let limit, undoEntries.count >= limit {
@@ -571,7 +588,8 @@ struct SubtitleEditHistory: Equatable, Codable {
                 beforeSubtitleStyle: beforeSubtitleStyle,
                 afterSubtitleStyle: afterSubtitleStyle,
                 beforeVideoCanvasDisplaySettings: beforeVideoCanvasDisplaySettings,
-                afterVideoCanvasDisplaySettings: afterVideoCanvasDisplaySettings
+                afterVideoCanvasDisplaySettings: afterVideoCanvasDisplaySettings,
+                navigationAnchor: navigationAnchor
             )
         )
         redoEntries.removeAll(keepingCapacity: true)

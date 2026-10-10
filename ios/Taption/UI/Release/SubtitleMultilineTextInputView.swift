@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import UIKit
 
@@ -229,6 +230,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         textView.onTabPressed = {
             context.coordinator.parent.onTabPressed?()
         }
+        context.coordinator.bindSynchronizedText(to: textView)
         context.coordinator.logTextFocusEvent(
             phase: "text_view_created",
             textView: textView,
@@ -356,6 +358,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
             )
         }
         uiView.mirroredCaretRange = uiView.isFirstResponder ? nil : synchronizedState?.selectedRange
+        context.coordinator.bindSynchronizedText(to: uiView)
         if synchronizedState == nil, text != clampedText {
             DispatchQueue.main.async {
                 text = clampedText
@@ -456,6 +459,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
             flush: true
         )
         coordinator.isDismantled = true
+        coordinator.disconnectSynchronizedText()
         coordinator.cancelPendingFocusRetry()
         uiView.clearKeyboardCallbacks()
         if let segmentID = coordinator.parent.keyboardNavigationSegmentID {
@@ -482,10 +486,36 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         private var lastSuppressesSoftwareKeyboard: Bool?
         private var lastFirstResponderState: Bool?
         private var focusAttemptSequence = 0
+        private var synchronizedTextSubscription: AnyCancellable?
+        private weak var synchronizedTextStore: EditorTextSynchronizationStore?
+        private weak var synchronizedTextView: SubtitleMultilineUITextView?
         weak var proofreadingMarkedTapRecognizer: UITapGestureRecognizer?
 
         init(parent: SubtitleMultilineTextInputView) {
             self.parent = parent
+        }
+
+        func bindSynchronizedText(to textView: SubtitleMultilineUITextView) {
+            let store = parent.keyboardNavigationController.textSynchronizationStore
+            guard synchronizedTextStore !== store || synchronizedTextView !== textView else { return }
+            synchronizedTextStore = store
+            synchronizedTextView = textView
+            synchronizedTextSubscription = store.$state.sink { [weak self, weak textView] state in
+                guard let self, let textView, !self.isDismantled, !textView.isFirstResponder else { return }
+                let matchingState = state?.segmentID == self.parent.keyboardNavigationSegmentID ? state : nil
+                let renderedText = SubtitleMultilineTextPolicy.clampedToMaxLines(
+                    matchingState?.text ?? self.parent.text
+                )
+                if textView.text != renderedText { textView.text = renderedText }
+                textView.mirroredCaretRange = matchingState?.selectedRange
+            }
+        }
+
+        func disconnectSynchronizedText() {
+            synchronizedTextSubscription?.cancel()
+            synchronizedTextSubscription = nil
+            synchronizedTextStore = nil
+            synchronizedTextView = nil
         }
 
         @objc func handleProofreadingMarkedTap(
@@ -1138,7 +1168,10 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         }
 
         func textViewDidChangeSelection(_ textView: UITextView) {
-            guard let segmentID = parent.keyboardNavigationSegmentID else { return }
+            // UIKit can report a programmatic selection while a passive copy
+            // receives mirrored text. Only the real responder publishes edits.
+            guard textView.isFirstResponder,
+                  let segmentID = parent.keyboardNavigationSegmentID else { return }
             SubtitleTextCompositionState.update(
                 segmentID: segmentID,
                 isComposing: textView.markedTextRange != nil

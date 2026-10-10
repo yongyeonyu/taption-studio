@@ -219,6 +219,13 @@ measurement contract. The app-wide publication order is defined in
   `ContentViewModel+AppleSpeechTranscriberRecognition.swift`,
   `ContentViewModel+WhisperRecognitionExecution.swift`,
   `ContentViewModel+WhisperMenuRecognition.swift`
+- STT2-enabled empty-gap recovery:
+  `Whisper/WhisperRecognitionEmptyGapRecovery.swift` owns frame planning,
+  independent confirmation and the bounded sequential runner;
+  `ContentViewModel+WhisperEmptyGapRecovery.swift` owns the installed-model,
+  resource/request and final-packet bridge. Focused tests:
+  `WhisperRecognitionEmptyGapRecoveryTests`,
+  `WhisperRecognitionEmptyGapRecoveryRunnerTests`.
 - VAD/audio preprocessing:
   `AudioSpeechRegionExtractor.swift`,
   `WebRTCAPMNoiseSuppressor.swift`,

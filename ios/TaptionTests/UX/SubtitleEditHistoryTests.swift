@@ -2,6 +2,58 @@ import Testing
 @testable import Taption
 
 struct SubtitleEditHistoryTests {
+    @Test func navigationAnchorSurvivesEveryRegistrationShapeAndRepeatedRestore() throws {
+        let before = [SubtitleSegment(index: 1, start: 1, end: 3, text: "A")]
+        let after = [before[0].updatingText("B")]
+        let anchor = SubtitleEditHistoryNavigationAnchor(frame: 45, fps: 30, selectedSubtitleID: before[0].id)
+        for shape in 0..<3 {
+            var history = SubtitleEditHistory()
+            switch shape {
+            case 0: history.registerChange(before: before, after: after, navigationAnchor: anchor)
+            case 1: history.registerChange(before: before, after: after, beforeRange: 0..<1,
+                                          afterRange: 0..<1, navigationAnchor: anchor)
+            default: history.registerChange(before: before, beforeRange: 0..<1, inserted: after,
+                                            navigationAnchor: anchor)
+            }
+            history = try JSONDecoder().decode(SubtitleEditHistory.self, from: JSONEncoder().encode(history))
+            for _ in 0..<3 {
+                #expect(history.undo(current: after, currentNLE: nil)?.navigationAnchor == anchor)
+                #expect(history.redo(current: before, currentNLE: nil)?.navigationAnchor == anchor)
+            }
+            #expect(history.undoCount == 1 && history.redoCount == 0)
+        }
+    }
+
+    @Test func oldHistoryWithoutNavigationMetadataStillRestores() throws {
+        var history = SubtitleEditHistory()
+        let before = [SubtitleSegment(index: 1, start: 1, end: 2, text: "A")]
+        let after = [before[0].updatingText("B")]
+        history.registerChange(before: before, after: after,
+                               navigationAnchor: .init(frame: 35, fps: 30, selectedSubtitleID: before[0].id))
+        var object = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(history)) as? [String: Any])
+        var entries = try #require(object["undoEntries"] as? [[String: Any]])
+        entries[0].removeValue(forKey: "navigationAnchor")
+        object["undoEntries"] = entries
+        var decoded = try JSONDecoder().decode(SubtitleEditHistory.self, from: JSONSerialization.data(withJSONObject: object))
+        let undoResult = decoded.undo(current: after, currentNLE: nil)
+        let restored = try #require(undoResult)
+        #expect(restored.subtitles == before && restored.navigationAnchor == nil)
+    }
+
+    @Test func compositionFoldingPreservesTheOriginalNavigationAnchor() {
+        let original = SubtitleSegment(index: 1, start: 1, end: 2, text: "소")
+        let composing = original.updatingText("소설ㄱ")
+        let final = original.updatingText("소설가")
+        let anchor = SubtitleEditHistoryNavigationAnchor(frame: 35, fps: 30, selectedSubtitleID: original.id)
+        var history = SubtitleEditHistory()
+        history.registerChange(before: [original], after: [composing], navigationAnchor: anchor)
+        history.setCompositionEntrySegmentID(original.id)
+        let folded = history.foldTextEditIntoNewest(previousRow: composing, updatedRow: final)
+        #expect(folded)
+        let restored = history.undo(current: [final], currentNLE: nil)
+        #expect(restored?.subtitles == [original] && restored?.navigationAnchor == anchor)
+    }
+
     @Test func registerChangeStoresUndoSnapshot() {
         var history = SubtitleEditHistory(limit: 3)
         let before = SubtitleSegment.examples

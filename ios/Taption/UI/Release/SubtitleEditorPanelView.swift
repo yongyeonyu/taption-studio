@@ -601,7 +601,9 @@ struct SubtitleEditorPanelView: View {
                                                     scrubTranscriptRowReuseToken(
                                                         for: segment
                                                     )
-                                                }
+                                                },
+                                                textSynchronizationStore:
+                                                    keyboardNavigationController.textSynchronizationStore
                                             )
                                             .padding(
                                                 .trailing,

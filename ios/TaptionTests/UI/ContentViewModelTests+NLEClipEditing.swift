@@ -2751,7 +2751,7 @@ extension ContentViewModelTests {
         })
     }
 
-    @Test func clipBoundaryUndoAndRedoPreserveCurrentPlayheadFrame() throws {
+    @Test func clipBoundaryUndoAndRedoReturnToTheRecordedEditLocation() throws {
         let model = ContentViewModel(previewMode: false)
         model.editorInterfaceSettings.enableMagnetSnapping = false
         appendNLEMetadataClip(
@@ -2775,11 +2775,14 @@ extension ContentViewModelTests {
         model.videoState.currentFrame = 45
         #expect(model.undoSubtitleEdit())
         #expect(model.nleTimelineClips.first?.timelineEndFrame == 120)
-        #expect(model.videoState.currentFrame == 45)
+        #expect(model.videoState.currentFrame == 30)
+        #expect(model.subtitleEditHistoryFocusTarget?.frame == 30)
 
+        model.videoState.currentFrame = 70
         #expect(model.redoSubtitleEdit())
         #expect(model.nleTimelineClips.first?.timelineEndFrame == 90)
-        #expect(model.videoState.currentFrame == 45)
+        #expect(model.videoState.currentFrame == 30)
+        #expect(model.subtitleEditHistoryFocusTarget?.frame == 30)
     }
 
     @Test func selectedNLEClipTrailingLengthenConsumesOnlyImportedGap() throws {

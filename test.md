@@ -1,5 +1,44 @@
 # 검증 기록
 
+## REL011I386 · main 커밋·푸시 및 iPad 후보 전달 (2026-10-11 KST)
+
+- 승인/범위: 대표님이 워크트리 정리·main 커밋·푸시·iPad 설치를 요청했다. 초기 dirty 경로 전체를 보존하고 버전 소유자 4곳과 전달 기록만 추가한다. 원격은 main의 configured upstream인 upstream/main이며 fetch 후 시작 HEAD와 일치했다.
+- 소스 동결: CUR011S383 7개, UND011F384 누적 16개, STT011G385 누적 27개 경로의 집중 검사 당시 SHA-256이 현재 파일과 모두 같다. 통과한 exact 74/74·39/39·34/34 검사를 재사용하며 모델 실추론/실기기 상호작용으로 확대하지 않는다. `Reports/REL011I386/reused-evidence.json`.
+- 후보 준비: source freeze 뒤 00.03.05 (309)를 한 번 확정한다. 전달 단계별 결과와 설치본 revision은 `Reports/REL011I386/`에 기록하며 아직 완료되지 않은 단계는 판정하지 않는다.
+- 후보 사전 검사: 새 버전 build-for-testing PASS, `TaptionTests/TaptionTests/versionMatchesCurrentReleaseCheckpoint()` exact 1/1 PASS·실패/스킵/누락 0. 버전/문서/번역 검사와 diff whitespace 검사 PASS. `Reports/REL011I386/checkpoint-selector-verdict.json`. 시작 dirty 31개와 버전 소유자 5개(이전 note 삭제·새 note 생성 포함)의 합 36개 경로만 변경했다.
+- 설치 전 관측: iPad14,6의 정상 앱은 00.03.04 (308). 로그에 2026-10-11 01:56:50 KST continued_analysis_completed(status=ok), 02:19:58에 포르쉐바이브_취합_5의 223클립·490자막 저장 성공이 있다. 이는 완료/저장 로그이며 원본 컷 정확도·새 후보 동작 검증으로 확장하지 않는다. `before-automation.jsonl`.
+
+## STT011G385 · STT2 선택 시 빈 구간 추가 인식·검증 (2026-10-11 KST)
+
+- 요청/원인: 완료 뒤 비어 있는 무음 세그먼트만 추가 인식하고 해당 결과를 STT2로 검증하도록 요청했다. 기존 selective STT2의 missingSpeech/longGap 계획은 VAD 음성 범위를 기반으로 하므로 STT010M382의 VAD false negative는 다시 빠질 수 있다.
+- 구현: 기존 STT1/STT2 완료 결과에서 원본 프레임 격자의 자막·사용자 편집 범위를 뺀 나머지만 한 차례 처리한다. decoder 입력은 최대 30초, 선택된 STT1 모델을 순차 호출한 뒤 해제하고 후보가 생긴 범위만 선택한 STT2로 검증한다. 양쪽 confidence ≥ 기존 0.64 기준 및 시간 중첩/문구 일치를 요구하며 문장부호·공백·대소문자만 무시한다. 확인되지 않은 후보는 게시하지 않는다. 기존 rows/ID/text를 덮지 않고 최종 보호 범위를 다시 확인하며, 기존 단일 언어/타이밍/게시 단계로 추가 결과를 전달한다. STT2 off/사용 불가/자원 차단·취소/실패는 기존 완료 결과를 보존한다. 새 영구 설정·저장 형식·모델/패키지는 추가하지 않았다.
+- 집중 실행: frozen app source build r1/r2 PASS. exact 34/34 PASS, 실패/스킵/누락 0. 새 계획/runner/문구 18개, 기존 STT2 정책/보존 계약 12개, 최종 게시·언어 처리·동시 편집·컷 완료 회귀 4개다. 처음 선택기 생성이 extension 아래의 helper struct를 suite로 잡아 4개가 누락됐으며 실제 xcresult 목록으로 대조해 ContentViewModelTests의 4개만 추가 실행했다. 소스 probe의 변경된 helper 선언 2개와 기존 자동 교정 getter 구분자 1개를 갱신했고 1회 게시 등의 원래 검증 조건은 유지했다. `Reports/STT011G385/focused-r1-selector-verdict.json`, `focused-r2-selector-verdict.json`, `final-verdict.json`.
+- 판별 사례: STT2 off decoder 0회, 30분 빈 영상의 60개 bounded window 및 마지막 프레임 도달, VAD 없이 34~37초 범위 포함, 29.97fps 경계·수동 무음 보호, primary→해제→secondary 호출 순서, 진짜 빈 decoder 출력의 secondary 0회, 고신뢰 다른 문구/시간/저신뢰 결과의 거부, 취소·실패 시 게시 결과 없음, 검증 도중 이전 구간 편집도 보호한다. 이들은 통제된 decoder 출력/정책 검사이며 음성 품질 성공을 의미하지 않는다.
+- 보존/제한: 이전 CUR/UND 등 dirty Swift 16개 해시 동일, 허용 경로 밖 0, 원본/사용자 프로젝트/57·78 큐와 iPad에 쓰기·설치·재실행을 하지 않았다. 실제 모델 추론과 인사말 원음 복구·진짜 무음 오탐·iPad 메모리/발열/지연/저장 재열기는 미실행이다. 기존 STT2 지원/자원 gate와 Apple STT1의 STT2 미지원은 그대로 유지한다. STT010M382의 VAD/planner 근본 수정도 별도로 남긴다. 버전·commit/push·배포 미실행. 근거 `Reports/STT011G385/result.md`.
+
+## UND011F384 · Undo/Redo 변경 위치로 플레이헤드 이동 (2026-10-11 KST)
+
+- 원인: 공통 Undo/Redo는 문서와 편집 창 focusTarget만 복원하고 실제 seek를 호출하지 않았다. 기존 위치 판정은 gap·비자막 스냅샷을 제외하며 이동 전후 구간의 중간이나 삭제 자막과 관계없는 생존 행을 선택할 수 있었다.
+- 수정: history entry가 optional 프레임/FPS/자막 ID를 보존한다. 순수 resolver가 복원된 변경 자막/무음·마커·클립·삭제 위치를 결정하고 source-overlay 재투영 후 공통 callback에서 실제 seek와 live playback bus를 동기 게시한다. NLE player 재구축도 같은 목표를 사용한다. 새 Undo entry나 키보드 모드 변경은 만들지 않는다. 기존 FPS/프레임/자막 내용·저장 의미를 유지하고 과거 history의 optional 필드 없는 decoding도 검사했다.
+- 집중 검증: build r2 PASS. r2 34개 + 원본 자막 복원 r3 5개 = exact 39/39 PASS, 실패·스킵·누락 0. 추가/삭제·분할/병합·먼 위치 이동·반복 왕복·마커 추가/이동/메모/삭제·canvas-only Codable·빈 history·composition folding·clip/source projection·auto snap 복원을 검사했다. 현재 프레임과 silentVideoState/live bus/focusTarget이 callback 반환 직후 일치한다. 최초 test macro 컴파일 오류 2건은 수정했고, 최초 source suite 이름 오지정 5개는 결과 대조로 발견 후 해당 5개만 정확히 추가 실행했다. 중간 실패/누락 근거는 보존한다.
+- 화면 검증: UI runner exact 1/1 PASS. 30초 통제 영상의 두 자막을 수정하고 다른 위치로 이동한 뒤 Undo/Redo 실제 버튼을 각각 눌렀다. 첫 자막 330→0프레임 2회, 둘째 자막 0→330프레임 2회 모두 편집 창의 선택 행·타임라인 플레이헤드/선택·텍스트 복원과 모델 target/presented frame이 일치했다. `commands/38402~38406` tree/화면 및 `runtime-verdict.json`에 보존했다. decoder 비활성 simulator이며 실제 iPad 영상 decode·물리 키보드 근거가 아니다.
+- 보존/제한: 이전 CUR 소스/검사 7개 해시 동일, 이번 허용 목록 밖 경로 0, 최종 Swift 소스는 build r2 freeze와 동일하다. iPad 연결·설치·재실행·사용자 프로젝트/57·78 큐 쓰기를 하지 않았다. 과거 global-only 기록의 당시 프레임은 저장되지 않았으므로 현재 위치를 유지한다. 새 기록부터 위치를 저장하며 이전 자막/마커/클립 기록은 변경점으로 이동한다. 실기기 후보 설치/실행과 commit/push·버전 변경·배포는 남아 있다. 근거 `Reports/UND011F384/result.md`, `focused-final-verdict.json`, `simulator-r1-selector-verdict.json`, `runtime-verdict.json`.
+
+## CUR011S383 · 자막 세그먼트 ↔ 편집 창 커서 동기화 (2026-10-11 KST)
+
+- 실기기 원인: 01:53:53 대표님 재현 직후 입력 로그 회수. timelineBlock first responder와 active/selected/editing ID는 일치하지만 editor responder는 비어 있었다. 정적 표시부에 문자 selection consumer가 없으며, 외부 키보드는 별도 normal 배치의 상시 transcript를 사용한다. 로그에 실제 문자 offset은 없어 포커스 근거와 위치 검증을 구분한다.
+- 수정: 기존 leaf store에서 전체 문장 overlay 및 상시 transcript의 편집 행으로 UTF-16 caret/선택/draft를 직접 전달한다. passive input selection 역전파를 차단하고 focus는 하나만 유지한다. 행 높이/스크롤·문서/Undo·저장 형식·FPS·컷/STT 소유자는 유지한다.
+- 집중 검사: 최종 build r4 성공, exact 74개 실행/통과·실패/스킵/누락 0. callback 내 전달, 한글/이모지/개행/자동 줄바꿈, 선택/잘못된 범위/행 교체/해제, packet·scroll 불변과 기존 입력·상시 transcript 회귀를 검사했다. 최초 컴파일 shadowing 및 emoji caret 높이 assertion 실패는 원시 로그로 보존하고 수정 후 최종 전체 검사를 통과했다.
+- 화면 검사: r1은 전체 문장 overlay 수정만으로 외부 키보드 화면을 고치지 못한 중간 결과다. 상시 transcript 연결 후 r2 UI exact 1/1, 상하 문자 위치·둘째 줄·동일 선택 범위·다른 자막·draft 입력·Enter 종료와 커서 제거를 실제 simulator 화면에서 확인했다. 30초 통제 fixture이며 실제 페어링 키보드/실영상 근거는 아니다. Xcode F3→HID59/F2 및 LF Return 합성 한계를 기록했다.
+- 보존/제한: iPad 읽기 전용 로그만 회수하고 설치/재실행·분석 중단·사용자 프로젝트/57·78 큐 쓰기는 하지 않았다. 실제 후보 설치·외부 키보드·한글 조합은 남아 있어 temp.md에 유지한다. 버전 변경·stage/commit/push·TestFlight는 미실행. 근거 `Reports/CUR011S383/result.md`, `live-caret-verdict.json`, `focused-final-verdict.json`, `runtime-verdict.json`과 `commands/38312~38315`.
+
+## STT010M382 · 34~37초 인사말 누락 원인 재현 (2026-10-11 KST)
+
+- 원본/인식 대조: 같은 Photos ID의 raw STT1과 recognition-original 490개 모두 첫 문장이 37.604초의 “오늘은 포르쉐…”이고 인사말은 없다. 컷 후 SRT의 36.320초는 후속 스냅이다. job A8E2AF75/run 77245C1F의 실제 완료 로그는 large_multilingual·8초 adaptive_window·overlap_merge·208창·cached VAD 903개, STT2 thermal_gate 미실행이다.
+- 누락 경로 재현: 저장 VAD의 34.217517~38.838800초 무음 구간을 포함해 프레임 보완으로 903개 범위를 복원했다. 실제 과거 SHA의 Swift planner 실행은 실제 로그와 같은 208창이며 35.467517~37.588800초(2.121283초)에 decoder 0개다. 같은 파일의 현재 aggregated 전략은 36.2초를 읽는 decoder 2개, 해당 문장을 수용하는 owner 0개다. 프레임 복원 오차 최대 1프레임과 실제 원시 subframe 기록을 구분한다.
+- 원음 비교: 기존 2177 원본 검수 clip의 4.0207초 오디오를 로컬 MLX Whisper Turbo로 offline/예상 문장 prompt 없이 인식했다. “안녕하세요. 소설가 유무시입니다. 오늘은”으로 인사말 존재는 확인되지만 고유명은 틀렸고 iPad 동일 모델 검증은 아니다.
+- 판정/제한: 원인 경로 재현 PASS, 수정·iPad 재인식 미실행. 앱 소스/프로젝트/대기열·진행 중 분석에 쓰지 않았다. 최신 기기 로그와 SRT 복사는 socket/20초 timeout 실패이고 저장된 동일 원본 기록을 사용했다. 관련 근거·해시·후속 소유자와 기준은 `Reports/STT010M382/result.md`, `diagnosis-verdict.json`, `planner-probe-result.json`에 남겼다.
+
 ## KEY010F381 · 외부 키보드 F2·Enter·Shift+Enter (2026-10-11 KST)
 
 - 원인 근거: 읽기 전용으로 회수한 iPad `input.jsonl`에서 Enter 5회가 편집 유지로 끝났다. 코드에서는 연필 overlay의 하드웨어 Return을 커서 분할 훅이 먼저 소비하고 종료 콜백도 빠져 있었다. 무음 retention 필드도 키 조합을 분리하지 않았다. `Reports/KEY010F381/ipad-key-observations.json`.

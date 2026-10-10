@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "7d110b9e2dc4023a170bfcbf",
+  "signature": "e00aef8b2fc35c3410fdeca1",
   "languageFields": [
     "eng",
     "kor",
@@ -36270,6 +36270,34 @@
       "hin": "N/A",
       "zho": "N/A",
       "screen": "video"
+    },
+    {
+      "variable": "autoCaptionEmptyGapRecognitionTemplate",
+      "source": "Checking empty subtitle segments · {completed}/{total}",
+      "eng": "Checking empty subtitle segments · {completed}/{total}",
+      "kor": "빈 자막 구간 추가 인식 중 · {completed}/{total}",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "screen": "video_analysis"
+    },
+    {
+      "variable": "autoCaptionEmptyGapVerificationTemplate",
+      "source": "Verifying recovered subtitles with STT2 · {completed}/{total}",
+      "eng": "Verifying recovered subtitles with STT2 · {completed}/{total}",
+      "kor": "STT2로 추가 자막 검증 중 · {completed}/{total}",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "screen": "video_analysis"
     },
     {
       "variable": "clipAnalysisNoCutsFoundMessage",

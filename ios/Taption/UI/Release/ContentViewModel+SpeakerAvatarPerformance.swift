@@ -101,7 +101,11 @@ extension ContentViewModel {
             beforeSourceOverlays: sourceWriteBack?.overlayCommit?.beforeOverlays,
             afterSourceOverlays: sourceWriteBack?.overlayCommit?.afterOverlays,
             beforeSubtitleStyle: beforeStyle,
-            afterSubtitleStyle: subtitleStyleSettings
+            afterSubtitleStyle: subtitleStyleSettings,
+            navigationAnchor: SubtitleEditHistoryNavigationAnchor(
+                frame: videoState.currentFrame, fps: videoState.normalizedFPS,
+                selectedSubtitleID: segmentID
+            )
         )
         canUndoSubtitleEdit = isSubtitleUndoAvailable
         canRedoSubtitleEdit = subtitleEditHistory.canRedo

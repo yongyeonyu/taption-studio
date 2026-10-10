@@ -223,9 +223,11 @@ struct SubtitleEditorScrubTranscriptView: UIViewRepresentable {
     /// Optional: when supplied, a document/visual-state change rebuilds only
     /// the rows whose inputs moved instead of every row packet.
     var rowReuseToken: SubtitleEditorScrubTranscriptRowReuseTokenProvider?
+    var textSynchronizationStore: EditorTextSynchronizationStore?
 
     func makeUIView(context: Context) -> SubtitleEditorScrubTranscriptHostView {
         let view = SubtitleEditorScrubTranscriptHostView()
+        view.setTextSynchronizationStore(textSynchronizationStore)
         view.onGapAddTapped = onGapAddTapped
         view.configure(
             sourceName: sourceName,
@@ -256,6 +258,7 @@ struct SubtitleEditorScrubTranscriptView: UIViewRepresentable {
             .scrubTranscriptUpdateUIView
         ) {
             view.onGapAddTapped = onGapAddTapped
+            view.setTextSynchronizationStore(textSynchronizationStore)
             view.configure(
                 sourceName: sourceName,
                 subtitles: subtitles,
@@ -278,6 +281,7 @@ struct SubtitleEditorScrubTranscriptView: UIViewRepresentable {
         coordinator _: ()
     ) {
         view.setSubtitlePresentationCoordinator(nil)
+        view.setTextSynchronizationStore(nil)
     }
 }
 
@@ -413,6 +417,11 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
     }
 
     private let scope: Scope
+    var hidesSubtitleText = false {
+        didSet {
+            if oldValue != hidesSubtitleText { setNeedsDisplay() }
+        }
+    }
     var presentation: SubtitleEditorScrubTranscriptRowPresentation? {
         didSet {
             setNeedsDisplay()
@@ -589,15 +598,10 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
             trailingX -= Self.trailingLaneSpacing
         }
 
-        if presentation.gapPrimaryActionText == nil {
+        if presentation.gapPrimaryActionText == nil && !hidesSubtitleText {
             drawSubtitleText(
                 presentation,
-                frame: CGRect(
-                    x: contentX,
-                    y: textStackY,
-                    width: max(0, trailingX - contentX),
-                    height: textStackHeight
-                )
+                frame: Self.subtitleTextFrame(presentation, in: rect)
             )
         }
         context.restoreGState()
@@ -923,6 +927,26 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
         context.restoreGState()
     }
 
+    static func subtitleTextFrame(
+        _ presentation: SubtitleEditorScrubTranscriptRowPresentation,
+        in bounds: CGRect
+    ) -> CGRect {
+        let leading = SubtitleEditorPanelLayoutMetrics.rowContentLeadingPadding
+            + (presentation.timeColumnWidth > 0 ? presentation.timeColumnWidth + 16 : 0)
+            + (presentation.speakerLaneWidth > 0 ? presentation.speakerLaneWidth + 12 : 0)
+        let deleteFrame = SubtitleEditorSilenceAddControlSlot.deleteControlFrame(inRow: bounds)
+        let slots = SubtitleEditorMarkerWarningTrailingClusterPolicy.slots(
+            hasMarker: presentation.markerColor != nil,
+            hasWarning: presentation.warningColor != nil
+        )
+        let trailing = deleteFrame.minX - trailingLaneSpacing
+            - CGFloat(slots.count) * (SubtitleEditorRowWarningPresentation.reservedWidth + trailingLaneSpacing)
+        let height = presentation.lineHeight * CGFloat(max(1, presentation.textLines.count))
+            + SubtitleEditorPanelLayoutMetrics.subtitleLineSpacing * CGFloat(max(0, presentation.textLines.count - 1))
+        return CGRect(x: leading, y: max(0, (bounds.height - height) / 2),
+                      width: max(0, trailing - leading), height: height)
+    }
+
     private func drawSubtitleText(
         _ presentation: SubtitleEditorScrubTranscriptRowPresentation,
         frame: CGRect
@@ -1142,6 +1166,8 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
 
 @MainActor
 private final class SubtitleEditorScrubTranscriptCell: UICollectionViewCell {
+    private var synchronizedTextState: EditorSynchronizedTextState?
+    private(set) var synchronizedTextDisplay: SubtitleEditorSynchronizedTextDisplay?
     private let rowBackgroundView =
         SubtitleEditorScrubTranscriptRowBackgroundView()
     private let drawingView = SubtitleEditorScrubTranscriptRowDrawingView(
@@ -1167,12 +1193,49 @@ private final class SubtitleEditorScrubTranscriptCell: UICollectionViewCell {
 
     func configure(
         presentation: SubtitleEditorScrubTranscriptRowPresentation,
-        selected: Bool
+        selected: Bool,
+        synchronizedTextState: EditorSynchronizedTextState? = nil
     ) {
         rowBackgroundView.presentation = presentation
         drawingView.presentation = presentation
         focusControlsView.presentation = presentation
         setFocusChrome(selected)
+        setSynchronizedTextState(synchronizedTextState)
+    }
+
+    func setSynchronizedTextState(_ state: EditorSynchronizedTextState?) {
+        synchronizedTextState = state?.segmentID == drawingView.presentation?.id ? state : nil
+        updateSynchronizedTextDisplay()
+    }
+
+    private func updateSynchronizedTextDisplay() {
+        guard let state = synchronizedTextState,
+              let presentation = drawingView.presentation, !presentation.isGap else {
+            drawingView.hidesSubtitleText = false
+            synchronizedTextDisplay?.removeFromSuperview()
+            synchronizedTextDisplay = nil
+            return
+        }
+        let display: SubtitleEditorSynchronizedTextDisplay
+        if let existing = synchronizedTextDisplay {
+            display = existing
+        } else {
+            display = SubtitleEditorSynchronizedTextDisplay()
+            synchronizedTextDisplay = display
+            contentView.insertSubview(display, aboveSubview: drawingView)
+        }
+        drawingView.hidesSubtitleText = true
+        display.frame = SubtitleEditorScrubTranscriptRowDrawingView.subtitleTextFrame(
+            presentation, in: contentView.bounds
+        )
+        // The host passes the publisher's value directly: @Published emits
+        // before store.state changes, so rereading it here would lag one key.
+        display.configure(
+            segmentID: presentation.id, text: state.text, store: nil,
+            font: .systemFont(ofSize: presentation.fontSize), textColor: presentation.textColor,
+            lineHeight: presentation.lineHeight,
+            lineSpacing: SubtitleEditorPanelLayoutMetrics.subtitleLineSpacing, state: state
+        )
     }
 
     /// This visual-only transcript does not accept collection selection input.
@@ -1191,6 +1254,7 @@ private final class SubtitleEditorScrubTranscriptCell: UICollectionViewCell {
         rowBackgroundView.presentation = nil
         drawingView.presentation = nil
         focusControlsView.presentation = nil
+        setSynchronizedTextState(nil)
     }
 
     var showsFocusChromeForTesting: Bool {
@@ -1216,6 +1280,7 @@ private final class SubtitleEditorScrubTranscriptCell: UICollectionViewCell {
         rowBackgroundView.frame = contentView.bounds
         drawingView.frame = contentView.bounds
         focusControlsView.frame = contentView.bounds
+        updateSynchronizedTextDisplay()
     }
 }
 
@@ -1230,6 +1295,41 @@ final class SubtitleEditorScrubTranscriptHostView:
     private let flowLayout: UICollectionViewFlowLayout
     private let collectionView: UICollectionView
     private var transactionCancellable: AnyCancellable?
+    private weak var textSynchronizationStore: EditorTextSynchronizationStore?
+    private var textSynchronizationCancellable: AnyCancellable?
+    private var synchronizedTextState: EditorSynchronizedTextState?
+
+    func setTextSynchronizationStore(_ store: EditorTextSynchronizationStore?) {
+        guard textSynchronizationStore !== store else { return }
+        textSynchronizationCancellable?.cancel()
+        textSynchronizationStore = store
+        if let store {
+            textSynchronizationCancellable = store.$state.sink { [weak self] state in
+                self?.applySynchronizedTextState(state)
+            }
+        } else {
+            textSynchronizationCancellable = nil
+            applySynchronizedTextState(nil)
+        }
+    }
+
+    private func applySynchronizedTextState(_ state: EditorSynchronizedTextState?) {
+        let affectedIDs = Set([synchronizedTextState?.segmentID, state?.segmentID].compactMap { $0 })
+        synchronizedTextState = state
+        for id in affectedIDs {
+            guard let index = indexByID[id],
+                  let cell = collectionView.cellForItem(at: IndexPath(item: index, section: 0))
+                    as? SubtitleEditorScrubTranscriptCell else { continue }
+            cell.setSynchronizedTextState(state)
+        }
+    }
+
+    func synchronizedTextDisplayForTesting(id: UUID) -> SubtitleEditorSynchronizedTextDisplay? {
+        guard let index = indexByID[id],
+              let cell = collectionView.cellForItem(at: IndexPath(item: index, section: 0))
+                as? SubtitleEditorScrubTranscriptCell else { return nil }
+        return cell.synchronizedTextDisplay
+    }
     private var sourceName = ""
     private var presentations:
         [SubtitleEditorScrubTranscriptRowPresentation] = []
@@ -2094,7 +2194,8 @@ final class SubtitleEditorScrubTranscriptHostView:
                 guard let index = collectionView.indexPath(for: cell)?.item,
                       presentations.indices.contains(index) else { continue }
                 let row = presentations[index]
-                cell.configure(presentation: row, selected: row.id == activeSubtitleID)
+                cell.configure(presentation: row, selected: row.id == activeSubtitleID,
+                               synchronizedTextState: synchronizedTextState)
             }
         }
         updateExposureMask()
@@ -2572,7 +2673,8 @@ final class SubtitleEditorScrubTranscriptHostView:
         let presentation = presentations[indexPath.item]
         cell.configure(
             presentation: presentation,
-            selected: presentation.id == activeSubtitleID
+            selected: presentation.id == activeSubtitleID,
+            synchronizedTextState: synchronizedTextState
         )
         return cell
     }

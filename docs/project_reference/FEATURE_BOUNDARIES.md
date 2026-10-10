@@ -949,6 +949,23 @@ position is reconciliation, with its existing fallback used before native mount.
   Reset is one atomic input that selects source resolution, source aspect ratio
   and fit, clears conflicting custom values and records one Undo entry.
 
+## Undo/Redo navigation boundary
+
+- `SubtitleEditHistory.swift` owns an optional navigation anchor on each history
+  entry: the edit frame, its FPS and the selected subtitle ID. Undo, Redo and
+  composition folding retain that anchor; later transport navigation cannot
+  replace it. Older persisted histories decode without the optional field.
+- `SubtitleEditHistoryFocusResolver.swift` resolves the restored subtitle,
+  silence, marker or clip range. Removed items focus their former position;
+  global presentation edits use the recorded location. Legacy subtitle/clip/
+  marker entries derive a target from their actual changes, while a legacy
+  global entry without location metadata retains the current frame.
+- `ContentViewModel+SubtitleEdit.swift` applies that result after canonical
+  document and source-overlay restoration. Its shared Undo/Redo callback seeks
+  and publishes the live playback position synchronously, then gives the editor
+  selection and any NLE player rebuild the same target. Navigation never creates
+  another history entry or changes source FPS, subtitle timing or keyboard mode.
+
 ## Subtitle overlay presentation boundary
 
 - `SubtitleStyleSettings` owns the persisted authored background width and
@@ -1363,9 +1380,28 @@ truth.
 
 Auto Caption retains decoder words and VAD evidence through language packaging,
 then publishes timing exactly once through the frame-native final boundary
-owner. Its fixed order is `STT1 -> selective STT2 -> language packaging once ->
+owner. Its fixed order is `STT1 -> selective STT2 -> optional empty-gap recovery
+(STT1 candidates -> STT2 confirmation) -> language packaging once ->
 word/speech-edge refinement -> learned readability timing -> short-gap boundary
 resolution -> exact-cut finalizer once -> publish`.
+
+- `WhisperRecognitionEmptyGapRecovery.swift` owns the finite empty-gap pass:
+  complement the completed cue coverage and protected edit ranges on the
+  original frame grid, process at most 30 seconds per decoder input, release
+  STT1 before STT2, and admit only independently confirmed additions. It does
+  not use the old VAD silence decision to exclude a gap, re-run existing cues,
+  replace their text, or recursively retry an empty result. Punctuation/spacing/
+  case differences are ignored for confirmation; word disagreement or low
+  confidence leaves the gap empty. This is conservative agreement evidence,
+  not a claim of measured real-audio recognition accuracy.
+- `ContentViewModel+WhisperEmptyGapRecovery.swift` supplies selected installed
+  models, request/resource checkpoints, current protected ranges and measured
+  window counts. It runs only behind an enabled, available STT2 lane; existing
+  unsupported combinations, memory/thermal restrictions and cancellation remain
+  enforced. Failures retain the prior completed packet. Raw STT1 remains the
+  first-pass snapshot, raw STT2 includes the extra verification decoder rows,
+  and `empty_gap_recovery_*` diagnostics distinguish the new pass. No new
+  project schema or persistent toggle is introduced.
 
 - `TaptionSubtitlePolicy/SubtitleFinalBoundaryPolicy.swift` owns the pure,
   runtime-independent model validation, deterministic 50:50 VAD-gap midpoint

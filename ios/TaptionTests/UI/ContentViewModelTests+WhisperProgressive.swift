@@ -2295,17 +2295,17 @@ extension ContentViewModelTests {
         let menuOwner = try sourceSlice(
             in: source,
             from: "let stt1Result = try await consumeWhisperMenuSTT1ProgressiveStream(",
-            to: "if SubtitleLearningPreferences.autoApplyWordCorrectionsAfterRecognition"
+            to: "if autoApplyWordCorrectionsAfterRecognition"
         )
         let stt1Stream = try sourceSlice(
             in: source,
             from: "private func consumeWhisperMenuSTT1ProgressiveStream(",
-            to: "private nonisolated static func whisperPacket("
+            to: "nonisolated static func whisperPacket("
         )
         let stt2Postpass = try sourceSlice(
             in: source,
             from: "private func performWhisperMenuSTT2Postpass(",
-            to: "private func performAppleSpeechTranscriberSTT2Postpass("
+            to: "func performAppleSpeechTranscriberSTT2Postpass("
         )
 
         #expect(stt1Stream.contains("let publishedPacket = packet.isFinal"))

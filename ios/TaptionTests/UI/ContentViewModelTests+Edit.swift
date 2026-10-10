@@ -2778,6 +2778,8 @@ extension ContentViewModelTests {
         #expect(model.selectedSubtitleID == changedSegment.id)
         #expect(model.subtitleEditHistoryFocusTarget?.selectedSubtitleID == changedSegment.id)
         #expect(model.subtitleEditHistoryFocusTarget.map { expectedRange.contains($0.frame) } == true)
+        #expect(model.videoState.currentFrame == model.subtitleEditHistoryFocusTarget?.frame)
+        #expect(model.lastLivePlaybackPositionPublishFrame == model.subtitleEditHistoryFocusTarget?.frame)
     }
 
     @Test func redoSubtitleEditRestoresUndoneSubtitleState() {
@@ -2813,6 +2815,8 @@ extension ContentViewModelTests {
         #expect(model.selectedSubtitleID == changedSegment.id)
         #expect(model.subtitleEditHistoryFocusTarget?.selectedSubtitleID == changedSegment.id)
         #expect(model.subtitleEditHistoryFocusTarget.map { expectedRange.contains($0.frame) } == true)
+        #expect(model.videoState.currentFrame == model.subtitleEditHistoryFocusTarget?.frame)
+        #expect(model.lastLivePlaybackPositionPublishFrame == model.subtitleEditHistoryFocusTarget?.frame)
     }
 
     @Test func undoSubtitleEditRestoresAddedAndDeletedRowsInOrder() {

@@ -6,181 +6,173 @@ struct SubtitleEditHistoryFocusTarget: Equatable, Sendable {
     let selectedSubtitleID: UUID?
 }
 
-enum SubtitleEditHistoryFocusResolver {
-    private struct FocusCandidate: Sendable {
-        let segmentID: UUID?
-        let lowerFrame: Int
-        let upperFrame: Int
-    }
+/// Navigation metadata belongs to the history entry, not to the current
+/// transport. It is optional so existing saved histories remain readable.
+struct SubtitleEditHistoryNavigationAnchor: Equatable, Codable, Sendable {
+    let frame: Int
+    let fps: Double
+    let selectedSubtitleID: UUID?
 
+    func frame(at restoredFPS: Double) -> Int {
+        FrameClockSync.frame(
+            for: FrameClockSync.time(for: max(0, frame), fps: fps),
+            fps: restoredFPS
+        )
+    }
+}
+
+enum SubtitleEditHistoryFocusResolver {
     static func resolve(
         before: [SubtitleSegment],
         after: [SubtitleSegment],
         fps: Double,
         totalFrames: Int,
-        preferredSelectedSubtitleID: UUID? = nil
+        preferredSelectedSubtitleID: UUID? = nil,
+        preferredFrame: Int? = nil
     ) -> SubtitleEditHistoryFocusTarget? {
-        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
-        let beforeRows = before.filter { !$0.isGap }
-        let afterRows = after.filter { !$0.isGap }
-        let beforeByID = Dictionary(uniqueKeysWithValues: beforeRows.map { ($0.id, $0) })
-        let afterByID = Dictionary(uniqueKeysWithValues: afterRows.map { ($0.id, $0) })
-
-        var focusCandidates: [FocusCandidate] = []
-        var changedAfterIDs = Set<UUID>()
-
-        for afterRow in afterRows {
-            guard let beforeRow = beforeByID[afterRow.id] else {
-                focusCandidates.append(candidate(for: afterRow, fps: normalizedFPS))
-                changedAfterIDs.insert(afterRow.id)
-                continue
-            }
-
-            guard hasMeaningfulDifference(beforeRow, afterRow) else { continue }
-            focusCandidates.append(candidate(for: beforeRow, fps: normalizedFPS))
-            focusCandidates.append(candidate(for: afterRow, fps: normalizedFPS))
-            changedAfterIDs.insert(afterRow.id)
+        let beforeByID = Dictionary(uniqueKeysWithValues: before.map { ($0.id, $0) })
+        let afterByID = Dictionary(uniqueKeysWithValues: after.map { ($0.id, $0) })
+        let changedAfter = after.filter { row in
+            beforeByID[row.id].map { hasMeaningfulDifference($0, row) } ?? true
         }
-
-        for beforeRow in beforeRows where afterByID[beforeRow.id] == nil {
-            focusCandidates.append(candidate(for: beforeRow, fps: normalizedFPS))
+        let changedBefore = before.filter { row in
+            afterByID[row.id].map { hasMeaningfulDifference(row, $0) } ?? true
         }
-
-        guard let minimumFrame = focusCandidates.map(\.lowerFrame).min(),
-              let maximumFrame = focusCandidates.map(\.upperFrame).max() else {
-            return nil
-        }
-
-        let resolvedTotalFrames = max(
-            totalFrames,
-            maximumFrame,
-            FrameClockSync.maxUpperFrame(for: afterRows.isEmpty ? beforeRows : afterRows, fps: normalizedFPS)
-        )
-        let targetFrame = FrameClockSync.clampedFrame(
-            minimumFrame + ((maximumFrame - minimumFrame) / 2),
-            totalFrames: resolvedTotalFrames
-        )
-
-        let selectedSubtitleID = resolvedSelectedSubtitleID(
-            in: afterRows,
-            changedAfterIDs: changedAfterIDs,
-            preferredSelectedSubtitleID: preferredSelectedSubtitleID,
-            focusCandidates: focusCandidates,
-            frame: targetFrame,
-            fps: normalizedFPS
-        )
-
-        return SubtitleEditHistoryFocusTarget(
-            token: UUID(),
-            frame: targetFrame,
-            selectedSubtitleID: selectedSubtitleID
-        )
+        // Resolve in the restored document. Averaging the old and new ranges
+        // of a moved caption can land in an unrelated gap between them.
+        let candidates = changedAfter.isEmpty ? changedBefore : changedAfter
+        guard let chosen = candidates.first(where: { $0.id == preferredSelectedSubtitleID })
+            ?? nearestRow(in: candidates, to: preferredFrame, fps: fps) else { return nil }
+        let range = FrameClockSync.segmentFrameRange(for: chosen, fps: fps)
+        let frame = preferredFrame.flatMap { contains($0, in: range) ? $0 : nil }
+            ?? range.lowerBound
+        let limit = totalFrames > 0 ? totalFrames : FrameClockSync.maxUpperFrame(for: before + after, fps: fps)
+        return target(frame: frame, rows: after, fps: fps, totalFrames: limit,
+                      preferredID: changedAfter.isEmpty ? nil : chosen.id)
     }
 
-    private static func resolvedSelectedSubtitleID(
-        in afterRows: [SubtitleSegment],
-        changedAfterIDs: Set<UUID>,
-        preferredSelectedSubtitleID: UUID?,
-        focusCandidates: [FocusCandidate],
-        frame: Int,
-        fps: Double
-    ) -> UUID? {
-        guard !afterRows.isEmpty else { return nil }
-
-        if let preferredSelectedSubtitleID,
-           changedAfterIDs.contains(preferredSelectedSubtitleID),
-           afterRows.contains(where: { $0.id == preferredSelectedSubtitleID }) {
-            return preferredSelectedSubtitleID
-        }
-
-        let changedAfterRows = afterRows.filter { changedAfterIDs.contains($0.id) }
-        if let nearestChangedRow = changedAfterRows.min(
-            by: { lhs, rhs in
-                compareDistanceToFrame(lhs, rhs, frame: frame, fps: fps)
-            }
+    static func resolveRestore(
+        before: [SubtitleSegment],
+        after: [SubtitleSegment],
+        selectionRows: [SubtitleSegment],
+        beforeNLE: NLETimelineEditSnapshot,
+        restoredNLE: NLETimelineEditSnapshot?,
+        beforeMarkers: [TimelineMarker],
+        restoredMarkers: [TimelineMarker]?,
+        anchor: SubtitleEditHistoryNavigationAnchor?,
+        fallbackFrame: Int,
+        fps: Double,
+        totalFrames: Int
+    ) -> SubtitleEditHistoryFocusTarget {
+        let anchorFrame = anchor?.frame(at: fps)
+        if let subtitleTarget = resolve(
+            before: before, after: after, fps: fps, totalFrames: totalFrames,
+            preferredSelectedSubtitleID: anchor?.selectedSubtitleID,
+            preferredFrame: anchorFrame
         ) {
-            return nearestChangedRow.id
+            return target(frame: subtitleTarget.frame, rows: selectionRows, fps: fps,
+                          totalFrames: totalFrames, preferredID: subtitleTarget.selectedSubtitleID)
         }
 
-        if let frameFocusedID = SubtitleTimelineNavigationFocus.focusedSubtitleID(
-            in: afterRows,
-            frame: frame,
-            fps: fps
-        ) {
-            return frameFocusedID
-        }
-
-        return nearestCandidateSegmentID(
-            focusCandidates: focusCandidates,
-            afterRows: afterRows,
-            frame: frame,
-            fps: fps
-        )
-    }
-
-    private static func nearestCandidateSegmentID(
-        focusCandidates: [FocusCandidate],
-        afterRows: [SubtitleSegment],
-        frame: Int,
-        fps: Double
-    ) -> UUID? {
-        let afterIDs = Set(afterRows.map(\.id))
-        let candidateIDs = focusCandidates.compactMap(\.segmentID).filter { afterIDs.contains($0) }
-        guard !candidateIDs.isEmpty else { return nil }
-        let candidateRows = afterRows.filter { candidateIDs.contains($0.id) }
-        return candidateRows.min(
-            by: { lhs, rhs in
-                compareDistanceToFrame(lhs, rhs, frame: frame, fps: fps)
+        if let restoredMarkers {
+            let beforeByID = Dictionary(uniqueKeysWithValues: beforeMarkers.map { ($0.id, $0) })
+            let afterByID = Dictionary(uniqueKeysWithValues: restoredMarkers.map { ($0.id, $0) })
+            let changed = restoredMarkers.filter { beforeByID[$0.id] != $0 }
+            let removed = beforeMarkers.filter { afterByID[$0.id] == nil }
+            if let frame = nearestFrame((changed.isEmpty ? removed : changed).map(\.frame), to: anchorFrame) {
+                return target(frame: frame, rows: selectionRows, fps: fps, totalFrames: totalFrames)
             }
-        )?.id
-    }
+        }
 
-    private static func compareDistanceToFrame(
-        _ lhs: SubtitleSegment,
-        _ rhs: SubtitleSegment,
-        frame: Int,
-        fps: Double
-    ) -> Bool {
-        let lhsDistance = distance(from: frame, to: lhs, fps: fps)
-        let rhsDistance = distance(from: frame, to: rhs, fps: fps)
-        if lhsDistance == rhsDistance {
-            let lhsRange = FrameClockSync.segmentFrameRange(for: lhs, fps: fps)
-            let rhsRange = FrameClockSync.segmentFrameRange(for: rhs, fps: fps)
-            if lhsRange.lowerBound == rhsRange.lowerBound {
-                return lhs.index < rhs.index
+        if let restoredNLE {
+            let beforeByID = Dictionary(uniqueKeysWithValues: beforeNLE.nleTimelineClips.map { ($0.id, $0) })
+            let afterByID = Dictionary(uniqueKeysWithValues: restoredNLE.nleTimelineClips.map { ($0.id, $0) })
+            let changed = restoredNLE.nleTimelineClips.filter { beforeByID[$0.id] != $0 }
+            let removed = beforeNLE.nleTimelineClips.filter { afterByID[$0.id] == nil }
+            let candidates = changed.isEmpty ? removed : changed
+            if let clip = candidates.first(where: { $0.id == restoredNLE.selectedNLEClipID })
+                ?? candidates.min(by: { lhs, rhs in
+                    let reference = anchorFrame ?? 0
+                    let lhsDistance = distance(reference, lower: lhs.timelineStartFrame, upper: lhs.timelineEndFrame)
+                    let rhsDistance = distance(reference, lower: rhs.timelineStartFrame, upper: rhs.timelineEndFrame)
+                    return lhsDistance == rhsDistance
+                        ? lhs.timelineStartFrame < rhs.timelineStartFrame : lhsDistance < rhsDistance
+                }) {
+                let frame = anchorFrame.flatMap {
+                    $0 >= clip.timelineStartFrame && $0 < clip.timelineEndFrame ? $0 : nil
+                } ?? clip.timelineStartFrame
+                return target(frame: frame, rows: selectionRows, fps: fps, totalFrames: totalFrames)
             }
-            return lhsRange.lowerBound < rhsRange.lowerBound
+            let changedCuts = Set(beforeNLE.cutBoundaries.map(\.frame))
+                .symmetricDifference(Set(restoredNLE.cutBoundaries.map(\.frame)))
+            if let frame = nearestFrame(Array(changedCuts), to: anchorFrame) {
+                return target(frame: frame, rows: selectionRows, fps: fps, totalFrames: totalFrames)
+            }
         }
-        return lhsDistance < rhsDistance
+
+        // Global presentation/overlay-only snapshots still return to their
+        // recorded location. Old entries without an anchor cannot recover a
+        // historical playhead that was never saved; keep their current frame.
+        if restoredNLE == nil, let anchor,
+           let row = selectionRows.first(where: { $0.id == anchor.selectedSubtitleID }) {
+            let range = FrameClockSync.segmentFrameRange(for: row, fps: fps)
+            let frame = anchorFrame.flatMap { contains($0, in: range) ? $0 : nil } ?? range.lowerBound
+            return target(frame: frame, rows: selectionRows, fps: fps,
+                          totalFrames: totalFrames, preferredID: row.id)
+        }
+        return target(frame: anchorFrame ?? fallbackFrame, rows: selectionRows, fps: fps,
+                      totalFrames: totalFrames, preferredID: anchor?.selectedSubtitleID)
     }
 
-    private static func distance(from frame: Int, to segment: SubtitleSegment, fps: Double) -> Int {
-        let range = FrameClockSync.segmentFrameRange(for: segment, fps: fps)
-        if frame < range.lowerBound {
-            return range.lowerBound - frame
+    private static func target(
+        frame: Int, rows: [SubtitleSegment], fps: Double, totalFrames: Int,
+        preferredID: UUID? = nil
+    ) -> SubtitleEditHistoryFocusTarget {
+        let frame = FrameClockSync.clampedFrame(frame, totalFrames: totalFrames)
+        let containing = rows.filter { contains(frame, in: FrameClockSync.segmentFrameRange(for: $0, fps: fps)) }
+        let selected = containing.first(where: { $0.id == preferredID })
+            ?? containing.first(where: { !$0.isGap }) ?? containing.first
+        return SubtitleEditHistoryFocusTarget(token: UUID(), frame: frame, selectedSubtitleID: selected?.id)
+    }
+
+    private static func nearestRow(in rows: [SubtitleSegment], to frame: Int?, fps: Double) -> SubtitleSegment? {
+        rows.min { lhs, rhs in
+            let left = FrameClockSync.segmentFrameRange(for: lhs, fps: fps)
+            let right = FrameClockSync.segmentFrameRange(for: rhs, fps: fps)
+            if let frame {
+                let a = distance(frame, lower: left.lowerBound, upper: left.upperBound)
+                let b = distance(frame, lower: right.lowerBound, upper: right.upperBound)
+                if a != b { return a < b }
+            }
+            if left.lowerBound != right.lowerBound { return left.lowerBound < right.lowerBound }
+            if lhs.index != rhs.index { return lhs.index < rhs.index }
+            return lhs.id.uuidString < rhs.id.uuidString
         }
-        if frame >= range.upperBound {
-            return frame - max(range.lowerBound, range.upperBound - 1)
+    }
+
+    private static func nearestFrame(_ frames: [Int], to reference: Int?) -> Int? {
+        frames.min { lhs, rhs in
+            if let reference, abs(lhs - reference) != abs(rhs - reference) {
+                return abs(lhs - reference) < abs(rhs - reference)
+            }
+            return lhs < rhs
         }
+    }
+
+    private static func contains(_ frame: Int, in range: ClosedRange<Int>) -> Bool {
+        frame >= range.lowerBound && frame < range.upperBound
+    }
+
+    private static func distance(_ frame: Int, lower: Int, upper: Int) -> Int {
+        if frame < lower { return lower - frame }
+        if frame >= upper { return frame - max(lower, upper - 1) }
         return 0
     }
 
-    private static func candidate(for segment: SubtitleSegment, fps: Double) -> FocusCandidate {
-        let range = FrameClockSync.segmentFrameRange(for: segment, fps: fps)
-        return FocusCandidate(
-            segmentID: segment.id,
-            lowerFrame: range.lowerBound,
-            upperFrame: max(range.lowerBound + 1, range.upperBound)
-        )
-    }
-
     private static func hasMeaningfulDifference(_ lhs: SubtitleSegment, _ rhs: SubtitleSegment) -> Bool {
-        lhs.start != rhs.start ||
-        lhs.end != rhs.end ||
-        lhs.text != rhs.text ||
-        lhs.speaker != rhs.speaker ||
-        lhs.speakerLineAssignments != rhs.speakerLineAssignments ||
-        lhs.isGap != rhs.isGap ||
-        lhs.source != rhs.source
+        lhs.start != rhs.start || lhs.end != rhs.end || lhs.text != rhs.text ||
+        lhs.speaker != rhs.speaker || lhs.speakerLineAssignments != rhs.speakerLineAssignments ||
+        lhs.speakerAvatarLinePerformances != rhs.speakerAvatarLinePerformances ||
+        lhs.isGap != rhs.isGap || lhs.source != rhs.source
     }
 }

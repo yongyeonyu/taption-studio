@@ -791,37 +791,18 @@ extension SubtitleEditorRowView {
             if showsTimeTags {
                 Color.clear.frame(width: timeTagColumnWidth, height: 1)
             }
-            VStack(
-                alignment: .leading,
-                spacing: SubtitleEditorPanelLayoutMetrics.subtitleLineSpacing
-            ) {
-                ForEach(
-                    Array(SubtitleLineDisplayPolicy.displayLines(
-                        for: draftText,
-                        maxLines: Int.max
-                    ).enumerated()),
-                    id: \.offset
-                ) { _, line in
-                    Text(line.isEmpty ? " " : line)
-                        .foregroundStyle(subtitleTextColor)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(
-                            maxWidth: .infinity,
-                            minHeight: subtitleDisplayLineHeight,
-                            alignment: .leading
-                        )
-                }
-            }
-            .font(
-                .system(
-                    size: EditorTextScaleMetrics.editorFontSize(for: editorInterfaceSettings),
-                    // Owner (07-30): the overlay covers the edit-mode selected
-                    // row, so it follows the same bold emphasis as the row text
-                    // underneath — otherwise the weight would visibly flip when
-                    // the overlay appears.
-                    weight: subtitleTextFontWeight,
-                    design: .default
-                )
+            SubtitleEditorSynchronizedTextView(
+                segmentID: segment.id,
+                text: draftText,
+                store: keyboardNavigationController.textSynchronizationStore,
+                font: .systemFont(
+                    ofSize: EditorTextScaleMetrics.editorFontSize(for: editorInterfaceSettings),
+                    weight: SubtitleEditorEditModeRowEmphasisPolicy.rendersBoldText(editModeRowEmphasis)
+                        ? .semibold : .regular
+                ),
+                textColor: UIColor(subtitleTextColor),
+                lineHeight: subtitleDisplayLineHeight,
+                lineSpacing: SubtitleEditorPanelLayoutMetrics.subtitleLineSpacing
             )
             .frame(maxWidth: .infinity, alignment: .leading)
 

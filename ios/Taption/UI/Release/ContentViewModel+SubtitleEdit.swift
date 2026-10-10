@@ -160,6 +160,8 @@ extension ContentViewModel {
             return true
         }
         let currentNLE = currentNLETimelineEditSnapshot()
+        let markersBeforeRestore = timelineMarkers.markers
+        let frameBeforeRestore = videoState.currentFrame
         guard let restore = subtitleEditHistory.undo(
             current: subtitles,
             currentNLE: currentNLE
@@ -174,25 +176,13 @@ extension ContentViewModel {
 
         let previousSubtitles = restore.subtitles
         let subtitlesBeforeRestore = subtitles
-        let focusTarget = !restore.changesSubtitles
-            ? nil
-            : SubtitleEditHistoryFocusResolver.resolve(
-                before: subtitles,
-                after: previousSubtitles,
-                fps: videoState.normalizedFPS,
-                totalFrames: editableTimelineTotalFrames,
-                preferredSelectedSubtitleID: selectedSubtitleID
-            )
         if restore.changesSubtitles, let replacement = restore.subtitleReplacement {
             commitSubtitles(previousSubtitles, replacingBeforeRange: replacement.currentRange)
         } else {
             subtitles = previousSubtitles
         }
-        if let focusTarget {
-            selectedSubtitleID = focusTarget.selectedSubtitleID
-        }
         if let nleSnapshot = restore.nleSnapshot {
-            restoreNLETimelineEditSnapshot(nleSnapshot, reason: "history_undo")
+            restoreNLETimelineEditSnapshot(nleSnapshot, reason: "history_undo", restoresPlayback: false)
         }
         if let markers = restore.markers {
             timelineMarkers = TimelineMarkerStore(markers: markers)
@@ -216,7 +206,10 @@ extension ContentViewModel {
         }
         canUndoSubtitleEdit = isSubtitleUndoAvailable
         canRedoSubtitleEdit = subtitleEditHistory.canRedo
-        subtitleEditHistoryFocusTarget = focusTarget
+        focusAfterSubtitleHistoryRestore(
+            restore, before: subtitlesBeforeRestore, beforeNLE: currentNLE,
+            beforeMarkers: markersBeforeRestore, fallbackFrame: frameBeforeRestore, reason: "history_undo"
+        )
         refreshSubtitleUnsavedChangesAfterHistoryRestore(restore, before: subtitlesBeforeRestore)
         subtitleEditHapticProvider.triggerMediumFeedback()
         statusMessage = AppUIStrings.subtitleUndoAppliedMessage
@@ -238,6 +231,8 @@ extension ContentViewModel {
     func redoSubtitleEdit() -> Bool {
         wordCorrectionLearning.cancelPending()
         let currentNLE = currentNLETimelineEditSnapshot()
+        let markersBeforeRestore = timelineMarkers.markers
+        let frameBeforeRestore = videoState.currentFrame
         guard let restore = subtitleEditHistory.redo(
             current: subtitles,
             currentNLE: currentNLE
@@ -252,22 +247,10 @@ extension ContentViewModel {
 
         let nextSubtitles = restore.subtitles
         let subtitlesBeforeRestore = subtitles
-        let focusTarget = !restore.changesSubtitles
-            ? nil
-            : SubtitleEditHistoryFocusResolver.resolve(
-                before: subtitles,
-                after: nextSubtitles,
-                fps: videoState.normalizedFPS,
-                totalFrames: editableTimelineTotalFrames,
-                preferredSelectedSubtitleID: selectedSubtitleID
-            )
         if restore.changesSubtitles, let replacement = restore.subtitleReplacement {
             commitSubtitles(nextSubtitles, replacingBeforeRange: replacement.currentRange)
         } else {
             subtitles = nextSubtitles
-        }
-        if let focusTarget {
-            selectedSubtitleID = focusTarget.selectedSubtitleID
         }
         if let markers = restore.markers {
             timelineMarkers = TimelineMarkerStore(markers: markers)
@@ -280,7 +263,7 @@ extension ContentViewModel {
             self.videoCanvasDisplaySettings = videoCanvasDisplaySettings
         }
         if let nleSnapshot = restore.nleSnapshot {
-            restoreNLETimelineEditSnapshot(nleSnapshot, reason: "history_redo")
+            restoreNLETimelineEditSnapshot(nleSnapshot, reason: "history_redo", restoresPlayback: false)
         }
         if usesSourceSubtitleStructure,
            let overlays = restore.sourceOverlays {
@@ -289,7 +272,10 @@ extension ContentViewModel {
         }
         canUndoSubtitleEdit = isSubtitleUndoAvailable
         canRedoSubtitleEdit = subtitleEditHistory.canRedo
-        subtitleEditHistoryFocusTarget = focusTarget
+        focusAfterSubtitleHistoryRestore(
+            restore, before: subtitlesBeforeRestore, beforeNLE: currentNLE,
+            beforeMarkers: markersBeforeRestore, fallbackFrame: frameBeforeRestore, reason: "history_redo"
+        )
         refreshSubtitleUnsavedChangesAfterHistoryRestore(restore, before: subtitlesBeforeRestore)
         subtitleEditHapticProvider.triggerMediumFeedback()
         statusMessage = AppUIStrings.subtitleRedoAppliedMessage
@@ -307,6 +293,43 @@ extension ContentViewModel {
         return true
     }
 
+    var subtitleHistoryNavigationAnchor: SubtitleEditHistoryNavigationAnchor {
+        SubtitleEditHistoryNavigationAnchor(
+            frame: videoState.currentFrame, fps: videoState.normalizedFPS,
+            selectedSubtitleID: selectedSubtitleID
+        )
+    }
+
+    private func focusAfterSubtitleHistoryRestore(
+        _ restore: SubtitleEditHistoryRestore, before: [SubtitleSegment],
+        beforeNLE: NLETimelineEditSnapshot, beforeMarkers: [TimelineMarker],
+        fallbackFrame: Int, reason: String
+    ) {
+        // Resolve after all source-overlay and clip projections have restored
+        // canonical UUIDs/frames. Every UI entry point uses this same callback.
+        let target = SubtitleEditHistoryFocusResolver.resolveRestore(
+            before: before, after: subtitles, selectionRows: timelineSubtitles,
+            beforeNLE: beforeNLE, restoredNLE: restore.nleSnapshot,
+            beforeMarkers: beforeMarkers, restoredMarkers: restore.markers,
+            anchor: restore.navigationAnchor, fallbackFrame: fallbackFrame,
+            fps: videoState.normalizedFPS, totalFrames: editableTimelineTotalFrames
+        )
+        selectedSubtitleID = target.selectedSubtitleID
+        seek(toFrame: target.frame, exact: true, clearsSelection: false, seekSettleReason: reason)
+        subtitleEditHistoryFocusTarget = target
+        if restore.nleSnapshot != nil {
+            scheduleNLEMultisourcePlayerRebuild(
+                reason: reason, focusFrame: target.frame, preservesExistingSpeechRanges: true
+            )
+        }
+        logAutomation("subtitle_history_focus_applied", fields: [
+            "source": .string(reason), "target_frame": .int(target.frame),
+            "presented_frame": .int(videoState.currentFrame),
+            "selected_subtitle_id": .string(target.selectedSubtitleID?.uuidString ?? ""),
+            "has_recorded_anchor": .bool(restore.navigationAnchor != nil)
+        ])
+    }
+
     /// Marker document changes ride the same history as subtitle edits so a
     /// marker add/remove/memo is undoable (owner). The subtitle splice is
     /// empty; only the marker snapshots differ.
@@ -315,7 +338,8 @@ extension ContentViewModel {
             before: subtitles,
             after: subtitles,
             beforeMarkers: before,
-            afterMarkers: timelineMarkers.markers
+            afterMarkers: timelineMarkers.markers,
+            navigationAnchor: subtitleHistoryNavigationAnchor
         )
         canUndoSubtitleEdit = isSubtitleUndoAvailable
         canRedoSubtitleEdit = subtitleEditHistory.canRedo
@@ -334,7 +358,8 @@ extension ContentViewModel {
             before: subtitles,
             after: subtitles,
             beforeVideoCanvasDisplaySettings: before,
-            afterVideoCanvasDisplaySettings: after
+            afterVideoCanvasDisplaySettings: after,
+            navigationAnchor: subtitleHistoryNavigationAnchor
         )
         canUndoSubtitleEdit = isSubtitleUndoAvailable
         canRedoSubtitleEdit = subtitleEditHistory.canRedo
@@ -370,7 +395,8 @@ extension ContentViewModel {
             beforeNLE: beforeNLE,
             afterNLE: afterNLE,
             beforeSourceOverlays: overlayCommit?.beforeOverlays,
-            afterSourceOverlays: overlayCommit?.afterOverlays
+            afterSourceOverlays: overlayCommit?.afterOverlays,
+            navigationAnchor: subtitleHistoryNavigationAnchor
         )
         canUndoSubtitleEdit = isSubtitleUndoAvailable
         canRedoSubtitleEdit = subtitleEditHistory.canRedo
@@ -410,7 +436,8 @@ extension ContentViewModel {
                 before: before,
                 after: subtitles,
                 beforeRange: beforeRange,
-                afterRange: afterRange
+                afterRange: afterRange,
+                navigationAnchor: subtitleHistoryNavigationAnchor
             )
         }
         let nextCanUndo = isSubtitleUndoAvailable
@@ -461,7 +488,8 @@ extension ContentViewModel {
         subtitleEditHistory.registerChange(
             before: before,
             beforeRange: beforeRange,
-            inserted: inserted
+            inserted: inserted,
+            navigationAnchor: subtitleHistoryNavigationAnchor
         )
         let nextCanUndo = isSubtitleUndoAvailable
         if canUndoSubtitleEdit != nextCanUndo {
@@ -495,7 +523,8 @@ extension ContentViewModel {
             return
         }
         syncWhisperProgressiveProtectedRanges(afterUserEditFrom: before)
-        subtitleEditHistory.registerChange(before: before, after: subtitles)
+        subtitleEditHistory.registerChange(before: before, after: subtitles,
+                                           navigationAnchor: subtitleHistoryNavigationAnchor)
         canUndoSubtitleEdit = isSubtitleUndoAvailable
         canRedoSubtitleEdit = subtitleEditHistory.canRedo
         subtitleEditHistoryFocusTarget = nil
@@ -549,7 +578,8 @@ extension ContentViewModel {
             beforeNLE: before,
             afterNLE: currentNLETimelineEditSnapshot(),
             beforeSourceOverlays: beforeSourceOverlays,
-            afterSourceOverlays: afterSourceOverlays
+            afterSourceOverlays: afterSourceOverlays,
+            navigationAnchor: subtitleHistoryNavigationAnchor
         )
         canUndoSubtitleEdit = isSubtitleUndoAvailable
         canRedoSubtitleEdit = subtitleEditHistory.canRedo

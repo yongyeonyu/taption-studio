@@ -1,5 +1,56 @@
 # 남은 작업
 
+## REL011I386 · main 정리·푸시 및 iPad 새 후보 설치
+
+- 요청/승인: 대표님이 현재 변경 전체의 워크트리 정리, main 커밋·푸시, iPad 다운로드를 명시했다. 기존 소스·검증 기록을 보존하여 커밋으로 정리하며 TestFlight는 이번 범위에 포함하지 않는다.
+- 원인/해결: CUR011S383·UND011F384·STT011G385는 소스/집중 검사까지 완료했지만 기기에는 이전 후보가 설치되어 있다. 승인된 변경의 해시와 검증을 확인한 후 버전/빌드를 한 번 올리고 main 커밋·푸시 → 깨끗한 동일 후보 기기 빌드 → 데이터 보존 설치·실행·설치본 확인 순서로 진행한다.
+- 허용 경로: 시작 시 dirty 31개 경로(`Reports/REL011I386/initial-paths.json`)를 함께 보존한다. 새 수정은 AppVersion.swift, lower-case taption.xcodeproj/project.pbxproj, TaptionTests.swift의 버전 checkpoint, 활성 release note 교체와 temp.md/test.md 및 Reports/REL011I386/·해당 handoff 증거로 제한한다. 앱 기능 소스를 새로 확장하지 않는다.
+- 검증 기준: 기존 집중 검사와 현재 소스 해시 일치, 버전/문서/번역 검사, main·원격 SHA 일치 및 clean, 기기 빌드/서명 성공, iPad 설치본 bundle/version/build/source readback와 실행 확인, 기존 프로젝트와 57·78개 큐의 설치 전후 보존. 분석/사용자 편집 상태를 먼저 읽고 저장 자료를 보존한다. 실기기 상호작용·실제 STT 모델 품질은 관측한 범위만 판정한다.
+
+## STT011G385 · STT2 선택 시 빈 무음 구간 추가 인식·재검증
+
+- 요청: 자막 생성이 완료되면 비어 있는 무음 세그먼트만 자동으로 추가 인식하고, 추가 결과를 STT2로 다시 검증한다. STT2를 선택한 실행에만 적용한다.
+- 원인/연계: 기존 selective STT2는 저신뢰 자막과 VAD가 음성으로 판정한 누락 구간을 중심으로 제한된 재검사만 수행한다. STT010M382처럼 VAD가 음성을 무음으로 잘못 분류한 빈 구간은 재검사에서도 제외될 수 있다. 기존 인사말 조사 결과를 재사용하되 새 기능의 실제 인식 성공으로 간주하지 않는다.
+- 해결/실행 범위: 1차 완료 결과의 비어 있는 구간을 원본 프레임 기준으로 산출하고, 선택된 1차 모델의 추가 인식 → 선택한 STT2의 해당 결과 검증을 한 번만 수행한다. STT2 미선택·사용 불가이면 기존 경로를 보존한다. 기존 자막/수동 편집/동시 수정 영역은 덮지 않고, 실제 무음에 자막을 강제 생성하지 않는다. 무제한 반복과 원본 외부 전송은 하지 않는다.
+- 조사 소유자: `ContentViewModel+WhisperRecognitionExecution.swift`의 완료/STT2 연결, `WhisperKitRecognitionRuntime.swift`의 bounded range 인식, `WhisperRecognitionSelectiveSTT2Policy.swift`, 관련 Apple Speech STT2 연결과 집중 테스트. 순수 gap 계획·검증 정책을 별도 소유자로 두며 정확한 변경 경로는 코드 조사 후 고정한다. 기록은 temp.md/test.md와 Reports/STT011G385/, 계약 변화는 FEATURE_BOUNDARIES/CODEMAP의 해당 부분이다.
+- 확정 변경 경로: 기존 runtime/선택 정책은 재사용하며 수정하지 않는다. 새 `Core/Release/Speech/Whisper/WhisperRecognitionEmptyGapRecovery.swift`가 프레임 계획·확인·단일 추가 실행 상태를 소유하고, 새 `UI/Release/ContentViewModel+WhisperEmptyGapRecovery.swift`가 모델/요청/자원/진행 표시를 연결한다. `ContentViewModel+WhisperRecognitionExecution.swift`에는 완료 연결 및 기존 packet/Apple STT2 helper 공유만 변경한다. 새 `WhisperRecognitionEmptyGapRecoveryTests.swift`와 `WhisperRecognitionEmptyGapRecoveryRunnerTests.swift`, `AppUIStrings.swift`의 진행 문구 2개, `Language/screens/video_analysis.json` 및 생성된 LanguageCatalog/Localizable.strings, FEATURE_BOUNDARIES/CODEMAP/temp/test/Reports를 허용한다. 기존 CUR/UND dirty 변경은 해시로 보존한다. 기존 STT2 완료 뒤 아직 빈 구간에 대해 추가 STT1 → 해당 결과 STT2 순서로 한 번만 실행하며 최종 언어/타이밍 게시 경로는 한 번만 통과한다.
+- 검증 기준: STT2 off 추가 호출 0, on에서 빈 구간만 대상·기존/사용자 편집 불변, VAD false negative 구간 포함, 재시도/검증 1회 제한, 중복·경계/FPS·취소/실패/발열/메모리·오래된 요청 결과 차단, 원시 결과·최종 결과 provenance 구분. 집중 실행과 실제 iPad 모델/원음 검증을 구분하고 진행 중 iPad 분석을 중지하거나 설치·재실행하지 않는다.
+- 회귀 검사 연결: `ContentViewModelTests+WhisperProgressive.swift`의 `stt2FinalPacketIsPublishedExactlyOnceByMenuOwner`는 공유 helper의 기존 `private` 선언 문자열을 범위 구분자로 사용한다. 내부 공유로 변경된 두 선언의 탐색 문자열만 실제 소스에 맞추고 기존 1회 게시·deferred final 조건은 유지한다. 이 테스트 경로만 허용 목록에 추가한다.
+- 구현/집중 검사 완료: STT2 완료 경로 뒤 남은 빈 프레임 구간만 최대 30초씩 순차 재인식하며, 1차 모델 해제 후 STT2가 같은 문구를 확인한 후보만 추가한다. VAD는 빈 구간 제외 조건으로 사용하지 않는다. 단어가 다르거나 두 결과 중 신뢰도가 부족하면 무음을 유지하고 반복 재시도하지 않는다. 기존 언어/최종 타이밍/게시 경로는 한 번만 실행한다. build r1/r2 PASS, exact 34/34 PASS·실패/스킵/누락 0(30개 r1 + suite 보정한 4개 r2), 한·영 진행 문구·문서 검사 PASS. 이전 CUR/UND dirty Swift 16개 해시 동일, 허용 범위 밖 0. `Reports/STT011G385/final-verdict.json`, `result.md`.
+- 남은 실제 검증: 테스트는 독립적인 가짜 decoder 출력과 기존 게시/편집 회귀를 사용했다. 실제 Whisper/Apple 모델 추론·원음 청취·무음 오탐·34~37초 인사말 복구·iPad 시간/메모리/발열·저장/재열기는 미검증이다. 진행 중 iPad 분석을 유지해 설치/재실행하지 않았으며 버전 변경·stage/commit/push·TestFlight도 미실행이다. STT010M382의 최초 VAD/planner 원인 자체는 별도 미완료 항목으로 남긴다. 소스 기반 검사에서 이미 바뀐 자동 교정 getter 구분자 1곳도 실제 함수 표현에 맞췄으며 게시 조건을 약화하지 않았다.
+
+## UND011F384 · 실행 취소/다시 실행 시 변경 위치로 이동
+
+- 요청: 모든 편집 스냅샷의 Undo/Redo에서 바뀐 자막 세그먼트 또는 해당 위치로 플레이헤드를 이동하고 편집 창도 함께 포커싱한다. 단순 데이터 복원만으로 변경 위치가 보이지 않는 문제를 수정한다. ‘다시 시작’은 같은 요청에서 명시한 ‘다시 실행(Redo)’으로 해석한다.
+- 원인 후보: 스냅샷의 대상 UUID/프레임 미보존, Undo/Redo 복원 후 seek 호출 누락, UI에서 현재 플레이헤드로 다시 덮는 경로를 구분한다.
+- 조사/허용 소유자: `UX/Release/SubtitleEditHistory.swift`, `SubtitleEditHistoryFocusResolver.swift`, `UI/Release/ContentViewModel+SubtitleEdit.swift`, Undo/Redo UI 연결부 및 해당 집중 테스트. 정확한 변경 경로를 조사 후 고정한다. 기록은 temp.md/test.md/Reports/UND011F384/. 기존 CUR011S383 변경은 보존하며 진행 중 iPad 분석·편집을 중지하거나 설치/재실행하지 않는다.
+- 검증 기준: 자막 텍스트·이동/경계·추가/삭제·분할/병합 및 clip/source snapshot의 Undo/Redo에서 대상 UUID가 살아 있으면 해당 구간, 삭제된 경우 변경 위치로 이동한다. video/playhead/editor selection이 같은 프레임을 가리키고 복원 자체는 추가 Undo를 만들지 않는다. 프레임/FPS·원본·문서/저장 의미 및 빈 history 동작을 보존한다. 스냅샷을 여러 번 왕복해도 이동 대상이 현재 탐색 위치로 바뀌지 않아야 한다.
+- 확정 원인/경로: Undo/Redo는 focusTarget만 게시하고 seek하지 않으며, resolver는 gap과 subtitle 비변경 스냅샷을 제외한다. `SubtitleEditHistory.swift`에 이전 기록과 호환되는 optional navigation anchor를 추가하고 `SubtitleEditHistoryFocusResolver.swift`가 복원 방향의 실제 변경 위치를 결정한다. `ContentViewModel+SubtitleEdit.swift`에서 모든 복원·재투영 후 공통 seek와 NLE player 재구축을 같은 목표로 게시한다. `ContentViewModel+SpeakerAvatarPerformance.swift`는 직접 history 등록의 anchor 전달만 추가한다. `SubtitleEditHistoryTests.swift`, `SubtitleEditHistoryFocusResolverTests.swift`, `ContentViewModelTests+Edit.swift`, `ContentViewModelTests+NLEClipEditing.swift`와 새 `ContentViewModelTests+HistoryNavigation.swift`를 집중 검증 범위로 고정하며 FEATURE_BOUNDARIES.md에 history의 위치 소유자를 기록한다. 기존 ‘NLE Undo가 탐색 위치를 보존’ 테스트 기대는 대표님의 새 위치 이동 요구로 대체한다.
+- 소스/시뮬레이터 완료: 편집 위치를 스냅샷에 보존하고 최종 복원된 자막·마커·클립 또는 삭제 위치로 동기 seek한다. build r2 성공, exact 집중 39/39 PASS·실패/스킵/누락 0(34개 r2 + 그룹명 보정한 원본 자막 5개 r3), UI runner 1/1. 두 자막의 실제 버튼 Undo/Redo 4회에서 330→0 및 0→330프레임 이동, 텍스트 복원·위 편집 창 선택·아래 타임라인 일치를 관측했다. `Reports/UND011F384/result.md`, `focused-final-verdict.json`, `runtime-verdict.json`.
+- 남은 gate/호환성: iPad 분석을 중단하지 않기 위해 설치·재실행·실물 외부 키보드 검증을 하지 않았다. 버전 확정·commit/push·배포도 이번 요청에서는 미실행이다. 이전 자막/마커/클립 기록은 차이로 위치를 계산한다. 위치를 저장하지 않았던 과거 화면 설정 전용 기록은 당시 위치를 복구할 수 없어 현재 프레임을 유지하며, 새 기록부터 위치를 보존한다. 이전 CUR 소스 7개 해시 동일·이번 허용 범위 밖 변경 0.
+
+## CUR011S383 · 자막 세그먼트와 편집 창의 커서 동기화
+
+- 요청: 아래 자막 세그먼트에서 커서를 지정하면 자막 편집 창에도 같은 자막·문자 위치의 커서를 표시하도록 수정하고, 연결된 iPad로 실시간 원인을 확인한다. 진행 중인 분석·사용자 편집을 유지한다.
+- 원인 후보: 두 입력 표면의 selection/caret 전달 누락, 실제 responder와 표시 커서의 소유권 충돌, 같은 자막 재선택 때 갱신 누락을 구분한다.
+- 조사/허용 경로: `UI/Release/EditorCanvasView+Keyboard*.swift`, `SubtitleMultilineTextInputView.swift`, `SubtitleMultilineUITextView.swift`, `SubtitleEditorRowComponents.swift`, `SegmentTimelineBlockView.swift`, `EditMode/EditModeSubtitleOverlayView.swift`, `UX/Release/EditorTextInputNavigationController.swift`와 해당 집중 테스트 및 호출 연결부. 기기 읽기 전용 연결/입력 로그와 커서 관측을 먼저 확보하고 변경할 정확한 소유자를 고정한다. temp.md/test.md/Reports/CUR011S383/에 기록한다.
+- 검증 기준: 동일 자막에서 커서를 옮길 때 두 표면의 UTF-16 위치/선택이 즉시 일치하며 responder는 하나다. 한글 조합·이모지·줄바꿈·다른 자막 이동·F2/Enter·스크럽을 보존하고, 커서 이동만으로 문서/Undo/자막/프레임을 변경하지 않는다. 소스/시뮬레이터와 실기기 관측을 구분한다.
+- 실시간 근거: 01:53:53 KST 대표님 재현 직후 기기 input.jsonl을 회수했다. timelineBlock의 같은 자막 ID가 first responder이며 편집 창은 activeEditingSubtitleEditorID가 비어 일반/전체 문장 표시로 간다. 이 표시부에는 문자 커서 consumer가 없다. CoreDevice 연결은 localNetwork로 보고하지만 이번 로그 회수는 성공했다.
+- 확정 수정 경로: `SubtitleEditorRowComponents.swift` 전체 문장 표시, 새 `SubtitleEditorSynchronizedTextView.swift` 읽기 전용 표시 consumer, `SubtitleMultilineTextInputView.swift`의 UIKit 직접 구독/비활성 selection 역전파 차단 및 해당 UI 테스트. 기존 EditorTextSynchronizationStore가 상태를 소유하고 새 뷰는 표시만 담당한다. 자막 저장·FPS·컷/STT·retained transcript 소유자는 변경하지 않는다.
+- 화면 검증에 따른 추가 소유자: 외부 키보드는 `landscape_normal` 배치를 유지하므로 위 전체 문장 overlay가 표시되지 않는다. `SubtitleEditorScrubTranscriptSurface.swift`의 상시 표시 행, `SubtitleEditorPanelView.swift`의 store 연결, `SubtitleEditorScrubSurfacePromotionTests.swift`를 허용 경로에 추가한다. 기존 행 높이·스크롤·문서와 promotion 정책을 유지하면서 실제 편집 중인 행에만 같은 읽기 전용 consumer를 연결한다. 문자 이동으로 행 packet을 재구축하거나 스크롤을 변경하지 않는 native 검사를 추가한다. 이전 retained transcript 미변경 범위는 이 실화면 근거로 대체한다.
+
+- 완료 근거: build r4 성공, exact 74/74 PASS(실패·스킵·누락 0), UI runner r2 1/1. 외부 키보드 normal 배치에서 실제 상하 같은 글자 caret·둘째 줄·선택 범위·다른 자막·draft 입력·Enter 종료를 확인했다. `Reports/CUR011S383/result.md`, `focused-final-verdict.json`, `runtime-verdict.json`.
+- 남은 gate: 진행 중 iPad 분석을 유지하여 이번 후보 설치/재실행은 하지 않았다. 분석 종료 후 실제 기기·외부 키보드·한글 조합 관측이 남는다. source commit/push와 버전 변경은 미실행이다.
+
+## STT010M382 · 34~37초 깨끗한 음성의 자막 누락 확인
+
+- 요청: 현재 iPad 영상 00:34~00:37의 “안녕하세요, 소설가 유모 씨입니다”가 인식되지 않은 이유를 확인한다. 진행 중인 컷 분석과 편집을 유지한다.
+- 원인 후보: 실제 인식 입력·VAD 제외, 원시 STT 누락, 병합/구간 경계 처리, 2177프레임 컷 주변의 자막 연결·표시를 구분한다. 예상 문장을 인식 결과로 주입하지 않는다.
+- 조사 허용 범위: 최신 iCloud/기기 진단 로그와 현재 프로젝트·raw STT SRT의 읽기 전용 복사, 같은 원본의 25~45초 음성·자막 대조, CODEMAP의 WhisperRecognitionRuntime/Skeleton·SubtitleTimingRefinementPipeline·progressive recognition/원본 자막 소유자 읽기. 기록은 temp.md/test.md와 ios/Reports/STT010M382/로 제한하며 앱 설치·재실행·분석 중단·외부 음성 전송은 하지 않는다. 수정이 필요하면 확인된 소유자와 검증 기준을 먼저 고정한다.
+- 검증 기준: 현재 프로젝트/소스 시각과 실행 모델·인식 경로를 확인하고 34~37초가 원시 결과부터 빠졌는지 이후 변환에서 사라졌는지 근거로 판정한다. 원본 청취·현재 기기 관측을 소스 추정과 구분한다.
+- 확인 완료: 동일 원본 raw STT1 첫 자막이 37.604초이며 인사말은 이미 빠져 있다. 실제 run 77245C1F/job A8E2AF75는 cached VAD 903개·8초 adaptive/overlap_merge·208창이고 STT2는 당시 thermal_gate로 미실행이다. 저장 VAD는 34.218~38.839초를 무음으로 판정한다. 실제 Swift planner에 프레임 복원 범위를 넣으면 35.468~37.589초의 약 2.12초가 인식 입력에서 제외되며 208창도 일치한다. 현재 aggregated 경로에서도 36.2초를 두 창이 읽지만 수용 owner는 0이다. 원음 4초의 오프라인 MLX 비교는 인사말을 인식했으나 고유명은 틀렸다. Reports/STT010M382/result.md 참조.
+- 남은 수정/검증: VAD 입력 판정과 planner/WhisperRecognitionAggregatedDecodePolicy의 무소유 결과 구간을 수정 대상으로 좁혔다. 이번 요청은 조사·재현까지이며 앱 소스 변경·배포는 미실행이다. 최신 기기 로그/SRT는 무선 socket timeout으로 회수하지 못했다. 진행 중 iPad 분석과 사용자 편집을 유지하고, 후속 수정에서 실제 같은 모델 인식·무음 대조군·중복/프레임·저장/재열기를 검증한다.
+
 ## KEY010F381 · 외부 키보드 편집 진입·종료·줄바꿈
 
 - 요청: 외부 키보드 F2는 연필 편집 진입, Enter는 저장 후 편집 종료, Shift+Enter는 현재 자막 줄바꿈. 진행 중인 iPad 분석은 유지한다.

@@ -1056,7 +1056,7 @@ extension ContentViewModel {
             )
             let effectiveUsesLoRA = effectiveLearnedPolicy.effectiveLoRA
             let effectiveUsesDL = effectiveLearnedPolicy.effectiveDL
-            let stt2Postpass = try await performWhisperMenuSTT2Postpass(
+            let initialSTT2Postpass = try await performWhisperMenuSTT2Postpass(
                 primaryModelID: modelID,
                 primaryModelURL: modelURL,
                 duration: duration,
@@ -1068,6 +1068,14 @@ extension ContentViewModel {
                 usesLoRA: effectiveUsesLoRA,
                 usesDL: effectiveUsesDL,
                 learnedPolicy: effectiveLearnedPolicy,
+                requestID: requestID
+            )
+            let stt2Postpass = try await recoverWhisperEmptySubtitleGaps(
+                after: initialSTT2Postpass, primaryPacket: lastPacket,
+                primaryModelID: modelID, primaryModelURL: modelURL,
+                sourceAudioURL: sharedClipAudioCache.audioResult.audioURL,
+                duration: duration, scratchDirectory: scratchURL,
+                performanceProfile: performanceProfile, learnedPolicy: effectiveLearnedPolicy,
                 requestID: requestID
             )
             var rawSnapshotFields: [String: AutomationLogValue] = [
@@ -1682,7 +1690,7 @@ extension ContentViewModel {
         appliesOverride ? override : original
     }
 
-    private nonisolated static func whisperPacket(
+    nonisolated static func whisperPacket(
         _ packet: WhisperRecognitionProgressiveSnapshotPacket,
         replacingRows rows: [WhisperRecognitionDraftRow],
         isFinal: Bool? = nil,
@@ -1690,7 +1698,9 @@ extension ContentViewModel {
         detectedLocaleIdentifier: String? = nil,
         dlTimingProfile: SubtitleDLTimingProfile? = nil,
         overridesDLTimingProfile: Bool = false,
-        speechAnalysisProvenances: [SpeechAnalysisProvenance]? = nil
+        speechAnalysisProvenances: [SpeechAnalysisProvenance]? = nil,
+        wordTimings: [SubtitleWordTiming]? = nil,
+        dirtyRanges: [WhisperRecognitionDirtyRange]? = nil
     ) -> WhisperRecognitionProgressiveSnapshotPacket {
         WhisperRecognitionProgressiveSnapshotPacket(
             jobID: packet.jobID,
@@ -1698,9 +1708,9 @@ extension ContentViewModel {
             windowRange: packet.windowRange,
             snapshot: WhisperRecognitionDraftTimelineSnapshot(
                 rows: rows,
-                dirtyRanges: packet.snapshot.dirtyRanges,
+                dirtyRanges: dirtyRanges ?? packet.snapshot.dirtyRanges,
                 generatedThrough: packet.snapshot.generatedThrough,
-                wordTimings: packet.snapshot.wordTimings
+                wordTimings: wordTimings ?? packet.snapshot.wordTimings
             ),
             progress: packet.progress,
             sequence: packet.sequence,
@@ -2186,7 +2196,7 @@ extension ContentViewModel {
         }
     }
 
-    private func performAppleSpeechTranscriberSTT2Postpass(
+    func performAppleSpeechTranscriberSTT2Postpass(
         sourceAudioURL: URL,
         scratchDirectory: URL,
         duration: TimeInterval,
