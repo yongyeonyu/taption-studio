@@ -1,5 +1,14 @@
 # 검증 기록
 
+## DEV010P372 · 303 로컬 후보·iPhone 실기기 결과 (2026-10-10 KST)
+
+- 후보: 대표님의 ㄱㄱ와 후속 명시 답변으로 로컬 main 커밋·설치·검증을 승인받았다. 허용 경로 20개를 `44f953b72ca47d29dded54873d22d7c4ac7e8f57`에 커밋했고, clean 상태에서 canonical Xcode 27 기기 빌드·서명·전체 provenance 및 303 일치를 확인했다. 동결한 Swift/project 입력 14개의 최종 해시가 동일하다. 원격 push·업로드는 이번 범위에 포함되지 않는다.
+- Native: iPhone 11 Pro/iOS 27.0.1에서 정확한 48개를 실행해 43 PASS / 5 FAIL / 0 SKIP·누락이다. 실패 5개는 Mac의 절대 소스·패키지 경로를 읽는 source-only 검사의 NSCocoaError 260·파일 없음이다. 전체 xcresult Failed를 보존하고 동작 43개의 PASS와 구분했다. Source-only 검사는 이전 Simulator PASS, 현재 test/app 소스 해시 및 버전만 바뀐 pbxproj를 대조했다. 단순 합계로 실패를 지우거나 이미 통과한 테스트를 재실행하지 않았다.
+- 컷 A/B: 160×96 H264, 8,704프레임, 60000/1001fps에서 4096→8192→8192→4096 네 번 모두 2048/4096/6144/8192 컷과 정확히 일치했다. 전체 시간은 173.4/171.9/179.8/228.7초, 첫 컷은 77.9/157.6/163.9/94.6초, sampled peak RSS는 706.6/686.6/673.6/661.5MiB다. 종료 열 상태는 모두 serious였다. 기본 4096을 유지하며 실행 순서·발열·메모리 변화의 영향을 분리하지 못해 인과적 속도 개선율·에너지 절감을 주장하지 않는다. 요청한 50ms 표본 주기는 순간 최대값을 보장하지 않는다.
+- 설치·보존: 테스트 플러그인이 없는 정상 303 서명 번들을 별도로 보존한 뒤 최종 설치했다. 앱 목록의 303, 프로세스 실행, 한국어 Home 화면을 확인했다. 설치 번들의 전체 SHA는 후보와 동일하며 설치 앱 Help의 직접 SHA는 미확인이다. 설치 전 문서 11개는 최종 바이트가 동일하고 기존 editor_interface_settings 값도 같다. 새 UI·접근 기록 3개 키는 별도로 보존했으며 기존 설정·외부 미디어를 삭제하지 않았다.
+- UI 전제: RemoteControl 러너가 `Timed out while enabling automation mode`로 초기화에 실패했다. 요청 selector 실행은 0이며 xcresult는 러너 초기화 실패를 1케이스로 집계한다. UI 자동화 활성·잠금 해제 답변 대기이며 화면 조작, 직접 SHA, 실제 STT, iPad 44분 원본·백그라운드·에너지·청취는 OPEN이다. .last_tested_sha는 갱신하지 않았다.
+- 근거: Reports/DEV010P372/result.md, verdict.json, delivery-verdict.json, native-r1.xcresult, summary-r1.json, tests-r1.json, ui-r1.xcresult, ui-verdict.json, source-readback-delivery.json, preservation-verdict.json, normal-settled-screen.png 및 handoff/00.02.99-303-20261010T050933Z/. 한 프레임 오차·잘못된 구간 크기·반복 누락·시뮬레이터 오분류·0실행 대조군은 모두 거부했다.
+
 ## DEV010P372 · iPhone 11 Pro 연결·현재 설치 앱 및 후보 준비 (2026-10-10 KST)
 
 - 동적 연결 확인: iPhone12,3/iOS27.0.1은 connected/paired/booted, Developer Mode Enabled, passcodeRequired=false다. 앱 목록에서00.02.98/302를 읽었고 devicectl 실행 성공과 Taption 프로세스를 확인했다. 실제 캡처는 TestFlight302 최초 실행 안내의 계속 버튼이다. 편집 화면·컷/자막 동작·설치 SHA는 미확인이다.

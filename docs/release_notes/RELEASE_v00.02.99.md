@@ -4,7 +4,7 @@
 - Document version: `00.02.99-ios`
 - App build number: `303`
 - Request: `DEV010P372`; source scope `CUT010L369`, `OPT010C370`, `OPT010B371`.
-- Source: reviewed optimization changes based on main9f8f4c371, followed by this candidate cut. Record the exact clean candidate revision in Reports/DEV010P372/candidate-303.json before building or installing; archive/generated provenance must match it. Later evidence-only commits remain separate.
+- Source: clean candidate `44f953b72ca47d29dded54873d22d7c4ac7e8f57`, admitted in Reports/DEV010P372/candidate-303.json. Normal device artifact provenance matches it. Later evidence-only commits remain separate.
 - Delivery: the owner explicitly approved the prepared candidate local main commit, iPhone 11 install and physical validation. No new remote push or TestFlight upload is part of this cycle.
 
 ## Changes
@@ -18,12 +18,14 @@
 - CUT010L369: exact22 Simulator selectors passed, including frame ownership, original FPS and encoded seam cases. Reports/CUT010L369/selector-verdict-r5.json.
 - OPT010C370:46 unique focused tests passed across the documented runs. Model cache/cancellation and cumulative costs are covered; product source has not changed since that source freeze. Reports/OPT010C370/final-verdict.json.
 - OPT010B371: exact2/2 Simulator selectors passed; all four8704-frame fixtures produced the authored cuts. Later paired8192 run finished5.31% sooner but delayed first publication1.93 times; default4096 retained. Reports/OPT010B371/verdict.json. This is not iPhone or iPad performance evidence.
-- DEV010P372 preflight: iPhone11 Pro connected, paired, unlocked with Developer Mode enabled; installed registry reports00.02.98/302. Candidate303 build/install/test/readback remain unproved.
+- DEV010P372: canonical iPhone build, deep signature and candidate provenance passed. Physical48 exact selectors executed:43 passed,5 source-only tests failed because their absolute Mac repository paths are inaccessible on iPhone. Preserve the aggregate Failed result; all43 runtime selectors passed. Prior Simulator/source evidence covers the5 host-only contracts, and no passed tests were rerun.
+- Four physical8704-frame A/B trials matched the authored cuts exactly.4096 first-publication77.9/94.6seconds;8192 first-publication157.6/163.9seconds. Default4096 retained. All trials ended at serious thermal state; sequential wall-time/RSS differences are not a causal speedup or energy verdict. Reports/DEV010P372/verdict.json.
+- Normal app303 installed and launched; installed registry version/build and generated full source provenance agree. Korean Home was observed. All11 pre-existing document files remain byte-identical and the original editor preference value is preserved. Reports/DEV010P372/delivery-verdict.json.
+- UI runner initialization failed while enabling automation mode. The requested RemoteControl selector did not execute; the xcresult reports a runner-initialization failure pseudo-case. Direct Help SHA and touch behavior remain unproved pending device UI Automation readiness.
 
 ## Candidate-specific unproved gates
 
-- Admit a clean candidate revision; validate versions, execute the exact checkpoint and focused tests on iPhone, then install the normal candidate and read back version/build/source.
-- On iPhone, compare4096/8192 authored cuts, first-result latency, full completion and sampled peak RSS; preserve pre-existing data.
+- Enable device UI Automation, execute the exact RemoteControl selector, and observe direct installed Help SHA and requested menu interactions. Reuse the completed native tests and preserve the normal candidate/data.
 - Actual Whisper cold/warm inference requires available model and representative audio. Prepared-resource unit tests alone do not prove inference, output quality or energy reduction.
 - The iPad159291-frame original, real gradual transitions, cancellation/background behavior, concurrent editing and save/reopen remain independent gates. Synthetic iPhone fixtures do not close them.
 - No TestFlight upload, Internal visibility, client install or listening verdict is implied.
