@@ -4,9 +4,14 @@
 
 - 승인/범위: 대표님이 워크트리 정리·main 커밋·푸시·iPad 설치를 요청했다. 초기 dirty 경로 전체를 보존하고 버전 소유자 4곳과 전달 기록만 추가한다. 원격은 main의 configured upstream인 upstream/main이며 fetch 후 시작 HEAD와 일치했다.
 - 소스 동결: CUR011S383 7개, UND011F384 누적 16개, STT011G385 누적 27개 경로의 집중 검사 당시 SHA-256이 현재 파일과 모두 같다. 통과한 exact 74/74·39/39·34/34 검사를 재사용하며 모델 실추론/실기기 상호작용으로 확대하지 않는다. `Reports/REL011I386/reused-evidence.json`.
-- 후보 준비: source freeze 뒤 00.03.05 (309)를 한 번 확정한다. 전달 단계별 결과와 설치본 revision은 `Reports/REL011I386/`에 기록하며 아직 완료되지 않은 단계는 판정하지 않는다.
+- 후보 확정: source freeze 뒤 00.03.05 (309)를 한 번 확정했다. main `6f7955d1fe55492b5e55d336d21f3fcbfdfabfe8`를 커밋·푸시한 뒤 원격 SHA 일치와 clean을 확인하여 동일 revision을 빌드했다. 설치 소스는 이후 전달 문서 커밋과 구분한다.
 - 후보 사전 검사: 새 버전 build-for-testing PASS, `TaptionTests/TaptionTests/versionMatchesCurrentReleaseCheckpoint()` exact 1/1 PASS·실패/스킵/누락 0. 버전/문서/번역 검사와 diff whitespace 검사 PASS. `Reports/REL011I386/checkpoint-selector-verdict.json`. 시작 dirty 31개와 버전 소유자 5개(이전 note 삭제·새 note 생성 포함)의 합 36개 경로만 변경했다.
 - 설치 전 관측: iPad14,6의 정상 앱은 00.03.04 (308). 로그에 2026-10-11 01:56:50 KST continued_analysis_completed(status=ok), 02:19:58에 포르쉐바이브_취합_5의 223클립·490자막 저장 성공이 있다. 이는 완료/저장 로그이며 원본 컷 정확도·새 후보 동작 검증으로 확장하지 않는다. `before-automation.jsonl`.
+
+- 실기기 전달 완료: 기기 Debug 빌드 exit 0·오류 0, Swift 5/Lifetimes expanded compile 3개 및 index store 비활성화, codesign deep/strict PASS. 설치/정상 실행 후 CoreDevice의 bundle/version/build와 앱 도움말의 소스 SHA가 후보와 일치했다. `built-app-readback.json`, `device-build-verdict.json`, `installed-readback.json`.
+- 실제 화면: UI runner `TaptionUITests/RemoteControlUITests/testRemoteControlSession()` exact 1/1 PASS·실패/스킵/누락 0. 도움말 309/SHA readback 후 가장 최근 포르쉐바이브_취합_5를 재열어 원본 영상·파형·자막 490개 표시를 확인했다(표시 목록 521개는 무음 포함). 107669프레임·59.94fps, 저장 위치106114프레임에서 열렸다. 사용자 프로젝트 편집·추가 STT 실행은 하지 않았다. `commands/38602-provenance.txt`, `commands/38604-project-reopened.jpg`.
+- 보존 PASS: 설치 전후 Documents/project 250개 파일(383803609 bytes)과 큐57의15개/큐78의76개 파일 모두 이름·크기·SHA-256이 동일하며 누락/추가/변경 0이다. 전체 큐 복사 시 제한 시간을 초과했지만 보호 대상91개는 완전하게 수신됐고 이전308 snapshot과도 일치했다. 이후 각 큐의 설치 후 복사는 exit0로 완료했다. 동시 파일 전송 중 별도 로그/중복 큐 요청의 timeout·접속 중단은 수집 오류로 보존하며 앱 실패로 판정하지 않는다. `preservation-verdict.json`, `after-copy-receipts.json`.
+- 남은 제한: 이번 UI 검증은 설치·실행·정확한 버전/소스와 재열기다. 새 F2/Enter/커서/Undo/Redo의 실물 키보드 동작, 실제 STT2 빈 구간 복구·무음 오탐·34~37초 인사말, 장시간 자원/컷 정확도는 각 기존 항목에 남긴다. TestFlight 미실행. 완료된 REL011I386만 temp.md에서 제거하고 해당 기능 항목에는 설치 결과만 추가한다.
 
 ## STT011G385 · STT2 선택 시 빈 구간 추가 인식·검증 (2026-10-11 KST)
 

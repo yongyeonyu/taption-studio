@@ -1,13 +1,8 @@
 # 남은 작업
 
-## REL011I386 · main 정리·푸시 및 iPad 새 후보 설치
-
-- 요청/승인: 대표님이 현재 변경 전체의 워크트리 정리, main 커밋·푸시, iPad 다운로드를 명시했다. 기존 소스·검증 기록을 보존하여 커밋으로 정리하며 TestFlight는 이번 범위에 포함하지 않는다.
-- 원인/해결: CUR011S383·UND011F384·STT011G385는 소스/집중 검사까지 완료했지만 기기에는 이전 후보가 설치되어 있다. 승인된 변경의 해시와 검증을 확인한 후 버전/빌드를 한 번 올리고 main 커밋·푸시 → 깨끗한 동일 후보 기기 빌드 → 데이터 보존 설치·실행·설치본 확인 순서로 진행한다.
-- 허용 경로: 시작 시 dirty 31개 경로(`Reports/REL011I386/initial-paths.json`)를 함께 보존한다. 새 수정은 AppVersion.swift, lower-case taption.xcodeproj/project.pbxproj, TaptionTests.swift의 버전 checkpoint, 활성 release note 교체와 temp.md/test.md 및 Reports/REL011I386/·해당 handoff 증거로 제한한다. 앱 기능 소스를 새로 확장하지 않는다.
-- 검증 기준: 기존 집중 검사와 현재 소스 해시 일치, 버전/문서/번역 검사, main·원격 SHA 일치 및 clean, 기기 빌드/서명 성공, iPad 설치본 bundle/version/build/source readback와 실행 확인, 기존 프로젝트와 57·78개 큐의 설치 전후 보존. 분석/사용자 편집 상태를 먼저 읽고 저장 자료를 보존한다. 실기기 상호작용·실제 STT 모델 품질은 관측한 범위만 판정한다.
-
 ## STT011G385 · STT2 선택 시 빈 무음 구간 추가 인식·재검증
+
+- 전달 갱신(REL011I386): 00.03.05 (309), 소스 `6f7955d1fe55492b5e55d336d21f3fcbfdfabfe8`의 main 커밋·푸시 및 iPad 정상 설치·도움말 SHA 확인·기존 프로젝트 재열기를 완료했다. 해당 기능의 실제 외부 키보드/모델 품질 검증은 아래 미완료 기준을 유지한다. 설치·재실행 보류였던 이전 기록은 당시 상태다.
 
 - 요청: 자막 생성이 완료되면 비어 있는 무음 세그먼트만 자동으로 추가 인식하고, 추가 결과를 STT2로 다시 검증한다. STT2를 선택한 실행에만 적용한다.
 - 원인/연계: 기존 selective STT2는 저신뢰 자막과 VAD가 음성으로 판정한 누락 구간을 중심으로 제한된 재검사만 수행한다. STT010M382처럼 VAD가 음성을 무음으로 잘못 분류한 빈 구간은 재검사에서도 제외될 수 있다. 기존 인사말 조사 결과를 재사용하되 새 기능의 실제 인식 성공으로 간주하지 않는다.
@@ -21,6 +16,8 @@
 
 ## UND011F384 · 실행 취소/다시 실행 시 변경 위치로 이동
 
+- 전달 갱신(REL011I386): 00.03.05 (309), 소스 `6f7955d1fe55492b5e55d336d21f3fcbfdfabfe8`의 main 커밋·푸시 및 iPad 정상 설치·도움말 SHA 확인·기존 프로젝트 재열기를 완료했다. 해당 기능의 실제 외부 키보드/모델 품질 검증은 아래 미완료 기준을 유지한다. 설치·재실행 보류였던 이전 기록은 당시 상태다.
+
 - 요청: 모든 편집 스냅샷의 Undo/Redo에서 바뀐 자막 세그먼트 또는 해당 위치로 플레이헤드를 이동하고 편집 창도 함께 포커싱한다. 단순 데이터 복원만으로 변경 위치가 보이지 않는 문제를 수정한다. ‘다시 시작’은 같은 요청에서 명시한 ‘다시 실행(Redo)’으로 해석한다.
 - 원인 후보: 스냅샷의 대상 UUID/프레임 미보존, Undo/Redo 복원 후 seek 호출 누락, UI에서 현재 플레이헤드로 다시 덮는 경로를 구분한다.
 - 조사/허용 소유자: `UX/Release/SubtitleEditHistory.swift`, `SubtitleEditHistoryFocusResolver.swift`, `UI/Release/ContentViewModel+SubtitleEdit.swift`, Undo/Redo UI 연결부 및 해당 집중 테스트. 정확한 변경 경로를 조사 후 고정한다. 기록은 temp.md/test.md/Reports/UND011F384/. 기존 CUR011S383 변경은 보존하며 진행 중 iPad 분석·편집을 중지하거나 설치/재실행하지 않는다.
@@ -30,6 +27,8 @@
 - 남은 gate/호환성: iPad 분석을 중단하지 않기 위해 설치·재실행·실물 외부 키보드 검증을 하지 않았다. 버전 확정·commit/push·배포도 이번 요청에서는 미실행이다. 이전 자막/마커/클립 기록은 차이로 위치를 계산한다. 위치를 저장하지 않았던 과거 화면 설정 전용 기록은 당시 위치를 복구할 수 없어 현재 프레임을 유지하며, 새 기록부터 위치를 보존한다. 이전 CUR 소스 7개 해시 동일·이번 허용 범위 밖 변경 0.
 
 ## CUR011S383 · 자막 세그먼트와 편집 창의 커서 동기화
+
+- 전달 갱신(REL011I386): 00.03.05 (309), 소스 `6f7955d1fe55492b5e55d336d21f3fcbfdfabfe8`의 main 커밋·푸시 및 iPad 정상 설치·도움말 SHA 확인·기존 프로젝트 재열기를 완료했다. 해당 기능의 실제 외부 키보드/모델 품질 검증은 아래 미완료 기준을 유지한다. 설치·재실행 보류였던 이전 기록은 당시 상태다.
 
 - 요청: 아래 자막 세그먼트에서 커서를 지정하면 자막 편집 창에도 같은 자막·문자 위치의 커서를 표시하도록 수정하고, 연결된 iPad로 실시간 원인을 확인한다. 진행 중인 분석·사용자 편집을 유지한다.
 - 원인 후보: 두 입력 표면의 selection/caret 전달 누락, 실제 responder와 표시 커서의 소유권 충돌, 같은 자막 재선택 때 갱신 누락을 구분한다.
@@ -53,6 +52,8 @@
 
 ## KEY010F381 · 외부 키보드 편집 진입·종료·줄바꿈
 
+- 전달 갱신(REL011I386): 00.03.05 (309), 소스 `6f7955d1fe55492b5e55d336d21f3fcbfdfabfe8`의 main 커밋·푸시 및 iPad 정상 설치·도움말 SHA 확인·기존 프로젝트 재열기를 완료했다. 해당 기능의 실제 외부 키보드/모델 품질 검증은 아래 미완료 기준을 유지한다. 설치·재실행 보류였던 이전 기록은 당시 상태다.
+
 - 요청: 외부 키보드 F2는 연필 편집 진입, Enter는 저장 후 편집 종료, Shift+Enter는 현재 자막 줄바꿈. 진행 중인 iPad 분석은 유지한다.
 - 원인: iPad 로그의 Enter 5회가 `draft_committed_editing_preserved`로 끝났다. 연필 overlay는 하드웨어 Enter를 software Return의 커서 분할로 먼저 소비하며 종료 콜백도 없었다. 무음 retention 필드는 Return 조합을 구분하지 않았다. F2는 기존 진입 전용 계약이며 세션이 남아 있으면 반복 F2를 무시한다.
 - 해결/허용 경로: `UI/Release/SubtitleMultilineUITextView.swift`, `SubtitleMultilineTextInputView.swift`, `Mode/EditorMode.swift`, `EditMode/EditModeSubtitleOverlayView.swift`, `Landscape/EditMode/EditorCanvasView+LandscapeEditingFrames.swift`, `EditorCanvasView+PrimaryPanelWidgets.swift`, `EditorCanvasView+TimelineContextFactory.swift`, `SubtitleEditorRowComponents.swift`, `SegmentTimelineBlockView.swift`, `EditorCanvasView+KeyboardShortcuts.swift`, `KeyboardRetentionResponderView.swift`, `UX/Release/EditorTextInputNavigationController.swift`, 필요 시 `GlobalKeyboardShortcutView.swift`, `UX/Release/KeyboardShortcutCatalog.swift`; 해당 키보드 UI/UX 집중 테스트, 키보드 제품 계약·help 원문/생성 리소스, temp.md/test.md/Reports/KEY010F381/. 저장 형식·자막 프레임·컷 분석 소유자는 변경하지 않는다.
@@ -62,6 +63,8 @@
 - 남은 검증: iPad 308의 진행 중 분석·편집을 보존하기 위해 설치·재실행하지 않았다. 새 후보 버전 확정과 실제 외부 키보드·실영상 검증은 분석/사용 종료 뒤 진행한다. 마지막 읽기 전용 로그 복사는 socket timeout으로 실패했으므로 최신 분석 진행률은 확정하지 않는다. TestFlight는 범위 밖이다.
 
 ## SUB010A380 · 무음 구간 + 자막 생성 불가
+
+- 전달 갱신(REL011I386): 00.03.05 (309), 소스 `6f7955d1fe55492b5e55d336d21f3fcbfdfabfe8`의 main 커밋·푸시 및 iPad 정상 설치·도움말 SHA 확인·기존 프로젝트 재열기를 완료했다. 해당 기능의 실제 외부 키보드/모델 품질 검증은 아래 미완료 기준을 유지한다. 설치·재실행 보류였던 이전 기록은 당시 상태다.
 
 - 요청/관측: USB 연결된 308 iPad에서 자막 편집기와 세그먼트 캔버스의 무음 `+`를 눌러도 생성되지 않는다. 외부 무선 키보드가 연결돼 있으며 연필 버튼은 `New subtitle`을 생성한다. 진행 중인 컷 분석과 사용자 편집은 유지한다.
 - 원인 후보: 확대율에 따른 편집 제한, 실제 표시 표면의 터치 소유권, 외부 키보드의 편집 진입을 구분한다. 00:26~00:27 로그에는 캔버스 무음 overlay의 `is_enabled=false`, 00:28:12 연필 경로에는 정상 생성이 기록됐다. 생성 모델 자체의 실패로 단정하지 않는다.
