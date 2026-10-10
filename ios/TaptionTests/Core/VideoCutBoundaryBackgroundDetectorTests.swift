@@ -4,6 +4,41 @@ import XCTest
 @testable import Taption
 
 final class VideoCutBoundaryBackgroundDetectorTests: XCTestCase {
+    func testRecoveryRejectsSingleFrameLightingPulseBeforeHardCutFallback() {
+        func shot(_ frame: Int, _ layout: [Double], _ bucket: Int) -> VideoCutBoundaryDetectionSample {
+            var histogram = Array(repeating: 0.0, count: 8)
+            histogram[bucket] = 1
+            return .init(frame: frame, luma: layout.reduce(0, +) / Double(layout.count),
+                edge: 0.1, lumaHistogram: histogram, spatialSignature: layout)
+        }
+        let normal = [0.1, 0.3, 0.2, 0.4]
+        let bright = normal.map { $0 + 0.4 }
+        let flash = [shot(98, normal, 2), shot(99, normal, 2), shot(100, bright, 5),
+                     shot(101, normal, 2), shot(102, normal, 2)]
+        for seed in [100, 101] {
+            let result = VideoCutBoundaryVerificationPolicy.verify(
+                provisionalFrame: seed, samples: flash, sourceFPS: 60_000.0 / 1_001,
+                totalFrames: 200, recoverySeedFrame: seed
+            )
+            XCTAssertEqual(result.status, .rejected)
+            XCTAssertEqual(result.rejectionReason, .transientIlluminationVeto)
+        }
+        // Independent contrasts: a sustained edit and a one-frame different
+        // spatial shot must not be rejected as an illumination pulse.
+        for changed in [[0.8, 0.1, 0.7, 0.2], bright] {
+            let sustained = [shot(98, normal, 2), shot(99, normal, 2), shot(100, changed, 5),
+                             shot(101, changed, 5), shot(102, changed, 5)]
+            XCTAssertEqual(VideoCutBoundaryVerificationPolicy.verify(
+                provisionalFrame: 100, samples: sustained, sourceFPS: 30, totalFrames: 200
+            ).status, .confirmed)
+        }
+        let inserted = [shot(98, normal, 2), shot(99, normal, 2), shot(100, [0.8, 0.1, 0.7, 0.2], 5),
+                        shot(101, normal, 2), shot(102, normal, 2)]
+        XCTAssertNotEqual(VideoCutBoundaryVerificationPolicy.verify(
+            provisionalFrame: 100, samples: inserted, sourceFPS: 30, totalFrames: 200
+        ).rejectionReason, .transientIlluminationVeto)
+    }
+
     func testTemporalVerificationFindsEqualHistogramSpatialCutButRejectsFlashAndMotion() {
         func spatial(_ frame: Int, _ amount: Double, edge: Double = 0.1) -> VideoCutBoundaryDetectionSample {
             VideoCutBoundaryDetectionSample(

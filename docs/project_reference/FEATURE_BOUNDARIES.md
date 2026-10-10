@@ -1268,6 +1268,12 @@ or exposed, and no third-party model or substitute is implied by this boundary.
   one RSS sample with the feature cache alive; this sample is not a peak.
   Promotion requires same-source iPad cut parity, time, peak RSS and thermal
   measurements; planning arithmetic alone cannot establish a speedup.
+- `AISS_CUT_WINDOW_MODE=bounded` opts shorter sources above 4,096 frames into
+  the same windowed runner for first-result experiments. Unknown/missing values
+  preserve automatic cache-limit routing; no flag can bypass the mandatory
+  long-source bound. The app records requested/effective routing per run.
+  Progress presentation uses engine-local frame counts and elapsed time;
+  weighted coordinator fractions are not displayed as measured completion.
 - Window origins remain multiples of 64 to preserve flow nomination cadence.
   Half-open frame ownership removes overlap duplicates without dropping adjacent
   exact cuts. Source FPS uses the shared rational frame clock; no media is

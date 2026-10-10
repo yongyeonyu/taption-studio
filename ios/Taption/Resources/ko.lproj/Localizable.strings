@@ -4250,8 +4250,8 @@
 "Analyzing…" = "분석 중…";
 "cutAnalysisAnalyzingStageTitle" = "경계 분석 중";
 "Analyzing boundaries" = "경계 분석 중";
-"cutAnalysisDecodingStageTitle" = "프레임 해석 중";
-"Decoding frames" = "프레임 해석 중";
+"cutAnalysisDecodingStageTitle" = "프레임·특징 준비 중";
+"Preparing frames and features" = "프레임·특징 준비 중";
 "cutAnalysisEstimatingRemainingTitle" = "남은 시간 계산 중";
 "Calculating remaining time" = "남은 시간 계산 중";
 "cutAnalysisFrameProgressTemplate" = "{value1}/{value2} 프레임";
@@ -4261,6 +4261,8 @@
 "Higher catches more and subtler cuts; lower keeps only confident cuts. (-10 to +10)" = "높을수록 더 많은/미세한 컷을 잡고, 낮을수록 확실한 컷만 잡습니다. (−10 ~ +10)";
 "cutAnalysisPrecisionTitle" = "정밀도";
 "Precision" = "정밀도";
+"cutAnalysisRecoveryStageTitle" = "추가 경계 확인 중";
+"Checking additional boundaries" = "추가 경계 확인 중";
 "cutAnalysisRefiningStageTitle" = "경계 정밀 확인 중";
 "Refining boundaries" = "경계 정밀 확인 중";
 "cutAnalysisRemainingMinutesTemplate" = "약 {value1}–{value2}분 남음";

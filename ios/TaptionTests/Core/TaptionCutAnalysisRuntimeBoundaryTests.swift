@@ -277,6 +277,32 @@ struct TaptionCutAnalysisRuntimeBoundaryTests {
         #expect(monotonic.overallFraction == 0.8)
     }
 
+    @Test func progressUsesPublishedFractionAndElapsedTimeWithoutInventingUnits() {
+        let detail = VideoClipAnalysisProgressEstimator.detail(
+            for: .init(stage: .decoding, completedUnits: 4_320, totalUnits: 4_352),
+            precisionStep: 10, totalFrames: 107_669, elapsedSeconds: 30,
+            minimumOverallFraction: 0.02, maximumOverallFraction: 0.9,
+            overallFraction: 0.02
+        )
+        #expect(detail.overallFraction == 0.02)
+        #expect(detail.completedUnits == 4_320)
+        #expect(detail.totalUnits == 4_352)
+        #expect(detail.currentElapsedSeconds(uptime: detail.observedUptime + 15) == 45)
+        #expect(detail.currentElapsedSeconds(uptime: detail.observedUptime - 15) == 30)
+        let recovery = VideoClipAnalysisProgressEstimator.recoveryDetail(
+            overallFraction: 0.9, precisionStep: 10, totalFrames: 107_669, elapsedSeconds: 60
+        )
+        #expect(recovery.stage == .recovering)
+        #expect(recovery.totalUnits == 0)
+        let windowComplete = VideoClipAnalysisProgressEstimator.detail(
+            for: .init(stage: .complete, completedUnits: 1, totalUnits: 1),
+            precisionStep: 10, totalFrames: 107_669, elapsedSeconds: 40,
+            minimumOverallFraction: 0.03, maximumOverallFraction: 0.9,
+            overallFraction: 0.03
+        )
+        #expect(windowComplete.stage != .complete)
+    }
+
     private static func sourceText(_ relativePath: String) throws -> String {
         try String(
             contentsOf: iosRootURL.appendingPathComponent(relativePath),

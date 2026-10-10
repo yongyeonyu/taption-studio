@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "e6962395f3f7edb74b37f795",
+  "signature": "8970101b9e35cfa3a864b1e0",
   "languageFields": [
     "eng",
     "kor",
@@ -36911,9 +36911,9 @@
     },
     {
       "variable": "cutAnalysisDecodingStageTitle",
-      "source": "Decoding frames",
-      "eng": "Decoding frames",
-      "kor": "프레임 해석 중",
+      "source": "Preparing frames and features",
+      "eng": "Preparing frames and features",
+      "kor": "프레임·특징 준비 중",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",
@@ -36985,6 +36985,20 @@
       "source": "Precision",
       "eng": "Precision",
       "kor": "정밀도",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "screen": "video_analysis"
+    },
+    {
+      "variable": "cutAnalysisRecoveryStageTitle",
+      "source": "Checking additional boundaries",
+      "eng": "Checking additional boundaries",
+      "kor": "추가 경계 확인 중",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

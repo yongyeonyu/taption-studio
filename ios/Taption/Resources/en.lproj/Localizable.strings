@@ -4489,8 +4489,8 @@
 "Analyzing…" = "Analyzing…";
 "cutAnalysisAnalyzingStageTitle" = "Analyzing boundaries";
 "Analyzing boundaries" = "Analyzing boundaries";
-"cutAnalysisDecodingStageTitle" = "Decoding frames";
-"Decoding frames" = "Decoding frames";
+"cutAnalysisDecodingStageTitle" = "Preparing frames and features";
+"Preparing frames and features" = "Preparing frames and features";
 "cutAnalysisEstimatingRemainingTitle" = "Calculating remaining time";
 "Calculating remaining time" = "Calculating remaining time";
 "cutAnalysisFrameProgressTemplate" = "{value1}/{value2} frames";
@@ -4500,6 +4500,8 @@
 "Higher catches more and subtler cuts; lower keeps only confident cuts. (-10 to +10)" = "Higher catches more and subtler cuts; lower keeps only confident cuts. (-10 to +10)";
 "cutAnalysisPrecisionTitle" = "Precision";
 "Precision" = "Precision";
+"cutAnalysisRecoveryStageTitle" = "Checking additional boundaries";
+"Checking additional boundaries" = "Checking additional boundaries";
 "cutAnalysisRefiningStageTitle" = "Refining boundaries";
 "Refining boundaries" = "Refining boundaries";
 "cutAnalysisRemainingMinutesTemplate" = "About {value1}–{value2} min remaining";

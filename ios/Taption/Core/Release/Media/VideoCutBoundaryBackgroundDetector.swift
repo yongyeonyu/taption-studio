@@ -74,6 +74,7 @@ nonisolated struct VideoCutBoundaryVerificationResult: Equatable, Sendable {
         case sameSceneVeto = "same_scene_veto"
         case fadeVeto = "fade_veto"
         case insufficientVisualDelta = "insufficient_visual_delta"
+        case transientIlluminationVeto = "transient_illumination_veto"
     }
 
     let frame: Int
@@ -267,6 +268,9 @@ nonisolated enum VideoCutBoundaryVerificationPolicy {
             )
         }
 
+        if isTransientIllumination(samples: ordered, around: resolvedFrame) {
+            return baseResult(.rejected, .transientIlluminationVeto)
+        }
         if isGradualFade(samples: ordered, around: resolvedFrame) {
             // A monotonic luma ramp is either an in-scene exposure/lighting fade
             // (spatial layout unchanged → veto as before) or a cross-scene
@@ -343,6 +347,34 @@ nonisolated enum VideoCutBoundaryVerificationPolicy {
             return baseResult(.confirmed, nil)
         }
         return baseResult(.rejected, .insufficientVisualDelta)
+    }
+
+    /// A one-frame exposure pulse returns to the same spatial image. Its entry
+    /// and exit can both exceed the hard-cut threshold, so this veto must also
+    /// precede the hard-cut and recovery-seed fallbacks. Mixed spatial changes
+    /// (including an inserted different shot) are not illumination evidence.
+    private static func isTransientIllumination(
+        samples: [VideoCutBoundaryDetectionSample], around frame: Int
+    ) -> Bool {
+        guard samples.count >= 3 else { return false }
+        for index in 1..<(samples.count - 1) {
+            let before = samples[index - 1], pulse = samples[index], after = samples[index + 1]
+            guard pulse.frame - before.frame == 1, after.frame - pulse.frame == 1,
+                  frame == pulse.frame || frame == after.frame,
+                  before.spatialSignature.count >= 4,
+                  before.spatialSignature.count == pulse.spatialSignature.count,
+                  before.spatialSignature.count == after.spatialSignature.count else { continue }
+            let differences = zip(before.spatialSignature, pulse.spatialSignature).map { $1 - $0 }
+            let totalChange = differences.reduce(0) { $0 + abs($1) }
+            let peak = totalChange / Double(differences.count)
+            guard peak >= 0.05,
+                  abs(differences.reduce(0, +)) >= totalChange * 0.9 else { continue }
+            let returnChange = VideoCutBoundaryDetectionPolicy.meanAbsoluteDifference(
+                before.spatialSignature, after.spatialSignature
+            )
+            if returnChange <= peak * 0.2 { return true }
+        }
+        return false
     }
 
     /// A cut changes between two locally stable shots. Requiring close source

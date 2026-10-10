@@ -39,8 +39,13 @@ nonisolated struct VideoCutAnalysisWindow: Equatable, Sendable {
         }
     }
 
-    static func requiresWindowing(totalFrames: Int) -> Bool {
+    static func requiresWindowing(
+        totalFrames: Int,
+        environment: [String: String] = [:]
+    ) -> Bool {
         totalFrames > CutAnalysisResourcePolicy.mobileDefault.maximumCachedFrames
+            || (environment["AISS_CUT_WINDOW_MODE"] == "bounded"
+                && totalFrames > contentFrameCount)
     }
 
     static func plan(

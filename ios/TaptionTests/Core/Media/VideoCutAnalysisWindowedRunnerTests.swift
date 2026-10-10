@@ -1,11 +1,177 @@
 @preconcurrency import AVFoundation
 import Foundation
 import Testing
+import Photos
 @_spi(Tuning) import TaptionCutAnalysisKit
 @testable import Taption
 
 @Suite(.serialized)
 struct VideoCutAnalysisWindowedRunnerTests {
+    @Test func boundedExperimentDoesNotChangeDefaultOrBypassCacheLimit() {
+        #expect(!VideoCutAnalysisWindow.requiresWindowing(totalFrames: 107_669))
+        #expect(VideoCutAnalysisWindow.requiresWindowing(totalFrames: 107_669,
+            environment: ["AISS_CUT_WINDOW_MODE": "bounded"]))
+        #expect(!VideoCutAnalysisWindow.requiresWindowing(totalFrames: 4_096,
+            environment: ["AISS_CUT_WINDOW_MODE": "bounded"]))
+        #expect(!VideoCutAnalysisWindow.requiresWindowing(totalFrames: 107_669,
+            environment: ["AISS_CUT_WINDOW_MODE": "invalid"]))
+        #expect(VideoCutAnalysisWindow.requiresWindowing(totalFrames: 159_291,
+            environment: ["AISS_CUT_WINDOW_MODE": "whole_cache"]))
+    }
+
+    /// Opt-in evidence capture. Input identifies one owner-approved Photos asset;
+    /// no library enumeration or project edits are performed.
+    @MainActor
+    @Test(.timeLimit(.minutes(15)), .enabled(if: FileManager.default.fileExists(
+        atPath: NSHomeDirectory() + "/Documents/CUT010E377/input.json"
+    )))
+    func captureOwnerRecoveryRegion() async throws {
+        let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("CUT010E377")
+        let inputURL = folder.appendingPathComponent("input.json")
+        #expect(FileManager.default.fileExists(atPath: inputURL.path))
+        struct Input: Decodable { let photosID: String; let centerFrame: Int; let fps: Double }
+        let input = try JSONDecoder().decode(Input.self, from: Data(contentsOf: inputURL))
+        let photo = try #require(PHAsset.fetchAssets(withLocalIdentifiers: [input.photosID], options: nil).firstObject)
+        let asset: AVAsset = try await withCheckedThrowingContinuation { continuation in
+            let options = PHVideoRequestOptions()
+            options.version = .original
+            options.deliveryMode = .highQualityFormat
+            options.isNetworkAccessAllowed = true
+            PHImageManager.default().requestAVAsset(forVideo: photo, options: options) { asset, _, info in
+                if let asset { continuation.resume(returning: asset) }
+                else { continuation.resume(throwing: info?[PHImageErrorKey] as? Error
+                    ?? NSError(domain: "OwnerRecoveryRegion", code: 1)) }
+            }
+        }
+        let track = try #require(try await asset.loadTracks(withMediaType: .video).first)
+        let reader = try AVAssetReader(asset: asset)
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+            kCVPixelBufferWidthKey as String: 32,
+            kCVPixelBufferHeightKey as String: 18
+        ])
+        reader.add(output)
+        reader.timeRange = CMTimeRange(
+            start: FrameTimeQuantizer.cmTime(for: max(0, input.centerFrame - 120), fps: input.fps),
+            end: FrameTimeQuantizer.cmTime(for: input.centerFrame + 121, fps: input.fps)
+        )
+        #expect(reader.startReading())
+        var rows: [[String: Any]] = []
+        while let buffer = output.copyNextSampleBuffer() {
+            let pixels = try #require(CMSampleBufferGetImageBuffer(buffer))
+            CVPixelBufferLockBaseAddress(pixels, .readOnly)
+            let width = CVPixelBufferGetWidth(pixels), height = CVPixelBufferGetHeight(pixels)
+            let stride = CVPixelBufferGetBytesPerRow(pixels)
+            let base = try #require(CVPixelBufferGetBaseAddress(pixels)).assumingMemoryBound(to: UInt8.self)
+            var luma: [Double] = []
+            for y in 0..<height {
+                for x in 0..<width {
+                    let offset = y * stride + x * 4
+                    luma.append((0.2126 * Double(base[offset + 2])
+                        + 0.7152 * Double(base[offset + 1]) + 0.0722 * Double(base[offset])) / 255)
+                }
+            }
+            CVPixelBufferUnlockBaseAddress(pixels, .readOnly)
+            rows.append([
+                "frame": FrameTimeQuantizer.frame(for: CMSampleBufferGetPresentationTimeStamp(buffer), fps: input.fps),
+                "width": width, "height": height, "luma": luma
+            ])
+        }
+        #expect(reader.status == .completed)
+        #expect(rows.count >= 240)
+        try JSONSerialization.data(withJSONObject: rows).write(
+            to: folder.appendingPathComponent("recovery-region-luma.json"), options: .atomic
+        )
+        let export = try #require(AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetPassthrough))
+        export.timeRange = reader.timeRange
+        let destination = folder.appendingPathComponent("recovery-region-\(UUID().uuidString).mov")
+        try await export.export(to: destination, as: .mov)
+        print("CUT010E377_REGION frames=\(rows.count) file=\(destination.lastPathComponent)")
+        let bounded = AVMutableComposition()
+        let boundedTrack = try #require(bounded.addMutableTrack(
+            withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid
+        ))
+        try boundedTrack.insertTimeRange(reader.timeRange, of: track, at: .zero)
+        let result = await VideoCutBoundaryBackgroundDetector.detectPreciseClipCuts(
+            in: bounded, fps: input.fps, totalFrames: 241,
+            duration: Double(241) / input.fps, precisionStep: 10, recoverySeedFrames: [120]
+        )
+        #expect(!result.frames.contains(where: { (119...121).contains($0) }))
+        #expect(result.verificationResults.contains(where: {
+            (119...121).contains($0.frame) && $0.rejectionReason == .transientIlluminationVeto
+        }))
+        let verdict: [String: Any] = [
+            "source_center_frame": input.centerFrame, "source_fps": input.fps,
+            "samples": rows.count, "detected_local_frames": result.frames,
+            "rejections": result.verificationResults.map { ["frame": String($0.frame),
+                "status": $0.status.rawValue, "reason": $0.rejectionReason?.rawValue ?? ""] }
+        ]
+        try JSONSerialization.data(withJSONObject: verdict).write(
+            to: folder.appendingPathComponent("recovery-region-verdict.json"), options: .atomic
+        )
+    }
+
+    @MainActor
+    @Test(.timeLimit(.minutes(15)))
+    func wholeCacheAndBoundedWindowsPreserveCutsInReversedOrder() async throws {
+        let frameCount = 8_704, cuts = [2_048, 4_096, 6_144, 8_192]
+        let fps = 60_000.0 / 1_001
+        let url = try await Self.makeFixture(fps: fps, frameCount: frameCount, cutFrames: cuts)
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let asset = AVURLAsset(url: url)
+        let metadata = CutAnalysisSourceMetadata(sourceFPS: fps, totalFrames: frameCount,
+            durationSeconds: Double(frameCount) / fps)
+        let level = try CutAnalysisLevel(validating: 10)
+        for (iteration, bounded) in [false, true, true, false].enumerated() {
+            let collector = CutWindowCallbackRecorder()
+            var memory = MemoryPeakAccumulator()
+            memory.record(PlaybackResourceSampler.memoryOnlySample())
+            let sampler = Task { @MainActor in
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(50))
+                    guard !Task.isCancelled else { break }
+                    memory.record(PlaybackResourceSampler.memoryOnlySample())
+                }
+            }
+            defer { sampler.cancel() }
+            let started = ProcessInfo.processInfo.systemUptime
+            let result: CutAnalysisResult
+            let publish: CutBoundaryResolvedHandler = { boundary, index in
+                await collector.append(frame: boundary.frame, index: index)
+            }
+            if bounded {
+                result = try await VideoCutAnalysisWindowedRunner.analyze(
+                    asset: asset, metadata: metadata, level: level, levelQualified: false,
+                    pacesForInteractionAndHeat: false, cancellationToken: CutAnalysisCancellationToken(),
+                    boundaryResolved: publish
+                ).result
+            } else {
+                let analyzer = try TaptionCutAnalyzer()
+                let cache = try await analyzer.prepare(source: CutAnalysisAssetSource(asset: asset, metadata: metadata))
+                result = try await analyzer.analyze(prepared: cache, level: level, boundaryResolved: publish)
+            }
+            let elapsed = ProcessInfo.processInfo.systemUptime - started
+            sampler.cancel()
+            await sampler.value
+            memory.record(PlaybackResourceSampler.memoryOnlySample())
+            #expect(result.detectedFrames == cuts)
+            #expect(await collector.frames == cuts)
+            #expect(result.detectedFrames != [2_048, 4_095, 6_144, 8_192])
+            let metrics: [String: Any] = [
+                "iteration": iteration + 1, "bounded": bounded, "precision": 10,
+                "level_qualified": false, "fixture_frames": frameCount, "fps": fps,
+                "detected_cuts": result.detectedFrames, "wall_sec": elapsed,
+                "first_boundary_sec": await collector.firstPublicationElapsed ?? -1,
+                "rss_sampled_peak_bytes": memory.summary.peakRSSBytes,
+                "rss_samples": memory.summary.sampleCount, "rss_sample_period_ms": 50,
+                "thermal_state": ProcessInfo.processInfo.thermalState.rawValue
+            ]
+            let data = try JSONSerialization.data(withJSONObject: metrics, options: [.sortedKeys])
+            print("CUT010E377_AB \(String(decoding: data, as: UTF8.self))")
+        }
+    }
+
     @MainActor
     @Test(.timeLimit(.minutes(15)))
     func productionWindowSizesKeepAuthoredCutsAcrossBothSeams() async throws {

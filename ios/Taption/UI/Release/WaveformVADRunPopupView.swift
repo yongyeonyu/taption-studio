@@ -475,7 +475,10 @@ struct WaveformVADRunPopupView: View {
             }
         case .cut:
             stage = .cutAnalysis
-            liveProgress = clipAnalysisProgress
+            // Engine phases have different costs; the weighted fraction is an
+            // internal coordinator hint, not a measured percent complete.
+            if isAnalyzing { return nil }
+            liveProgress = nil
         case .speaker:
             stage = .speakerRecognition
             liveProgress = speakerDiarizationProgress
@@ -519,10 +522,16 @@ struct WaveformVADRunPopupView: View {
                     .accessibilityIdentifier("text.auto_caption_menu.run_failures")
             }
             if shouldShowOverallProgress {
-                combinedRunProgressRow(
-                    title: uiText(AppUIStrings.autoCaptionOverallProgressTitle),
-                    progress: overallRunProgress
-                )
+                if isAnalyzing {
+                    ProgressView(uiText(AppUIStrings.cutAnalysisAnalyzingTitle))
+                        .tint(editorInterfaceSettings.palette.accentPrimaryStrongFill)
+                        .accessibilityIdentifier("progress.auto_caption_menu.cut_indeterminate")
+                } else {
+                    combinedRunProgressRow(
+                        title: uiText(AppUIStrings.autoCaptionOverallProgressTitle),
+                        progress: overallRunProgress
+                    )
+                }
             }
             if autoCaptionMenuRunState.isRunning {
                 combinedRunTimingRow
@@ -740,7 +749,9 @@ struct WaveformVADRunPopupView: View {
                         .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                         .lineLimit(1)
                     Spacer(minLength: 4)
-                    Text(detailedStageStatusText(stage))
+                    TimelineView(.periodic(from: .now, by: 1)) { _ in
+                        Text(detailedStageStatusText(stage))
+                    }
                         .font(.system(
                             size: TaptionTypographyMetrics.metadataFontSize,
                             weight: .regular,
@@ -1076,7 +1087,9 @@ struct WaveformVADRunPopupView: View {
                 }
             }
             if let clipAnalysisProgressDetail {
-                Text(cutAnalysisProgressText(clipAnalysisProgressDetail, includesPrecision: false))
+                TimelineView(.periodic(from: .now, by: 1)) { _ in
+                    Text(cutAnalysisProgressText(clipAnalysisProgressDetail, includesPrecision: false))
+                }
                     .font(.system(
                         size: TaptionTypographyMetrics.metadataFontSize,
                         weight: .semibold,
@@ -1107,7 +1120,6 @@ struct WaveformVADRunPopupView: View {
             components.append("\(uiText(AppUIStrings.cutAnalysisPrecisionTitle)) \(value)")
         }
         components.append(cutAnalysisStageTitle(detail.stage))
-        components.append("\(Int((detail.overallFraction * 100).rounded()))%")
         if detail.stage == .decoding, detail.totalUnits > 0 {
             components.append(appUILocalization.text(
                 AppUIStrings.cutAnalysisFrameProgressTemplate,
@@ -1117,7 +1129,11 @@ struct WaveformVADRunPopupView: View {
                 ]
             ))
         }
-        components.append(cutAnalysisRemainingTimeText(detail))
+        let elapsed = Int(detail.currentElapsedSeconds())
+        components.append(appUILocalization.text(
+            AppUIStrings.autoCaptionElapsedTimeTemplate,
+            replacements: ["{value1}": String(format: "%02d:%02d", elapsed / 60, elapsed % 60)]
+        ))
         return components.joined(separator: " · ")
     }
 
@@ -1131,6 +1147,8 @@ struct WaveformVADRunPopupView: View {
             return uiText(AppUIStrings.cutAnalysisAnalyzingStageTitle)
         case .refining:
             return uiText(AppUIStrings.cutAnalysisRefiningStageTitle)
+        case .recovering:
+            return uiText(AppUIStrings.cutAnalysisRecoveryStageTitle)
         case .complete:
             return uiText(AppUIStrings.autoCaptionRunCompletedReason)
         }

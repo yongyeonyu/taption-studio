@@ -237,6 +237,7 @@ nonisolated enum VideoClipAnalysisDisplayStage: String, Equatable, Sendable {
     case decoding
     case analyzing
     case refining
+    case recovering
     case complete
 }
 
@@ -253,6 +254,12 @@ nonisolated struct VideoClipAnalysisProgressDetail: Equatable, Sendable {
     let elapsedSeconds: TimeInterval
     let estimatedRemainingLowerSeconds: TimeInterval?
     let estimatedRemainingUpperSeconds: TimeInterval?
+    // Presentation can advance elapsed time without inventing engine progress.
+    let observedUptime: TimeInterval = ProcessInfo.processInfo.systemUptime
+
+    func currentElapsedSeconds(uptime: TimeInterval = ProcessInfo.processInfo.systemUptime) -> TimeInterval {
+        elapsedSeconds + max(0, uptime - observedUptime)
+    }
 
     var hasEstimatedRemainingRange: Bool {
         estimatedRemainingLowerSeconds != nil
@@ -285,16 +292,18 @@ nonisolated enum VideoClipAnalysisProgressEstimator {
         totalFrames: Int,
         elapsedSeconds: TimeInterval,
         minimumOverallFraction: Double,
-        maximumOverallFraction: Double = 1
+        maximumOverallFraction: Double = 1,
+        overallFraction: Double? = nil
     ) -> VideoClipAnalysisProgressDetail {
         makeDetail(
-            stage: displayStage(for: progress.stage),
+            stage: progress.stage == .complete && maximumOverallFraction < 1
+                ? .refining : displayStage(for: progress.stage),
             precisionStep: precisionStep,
             overallFraction: min(
                 maximumOverallFraction,
                 max(
                     minimumOverallFraction,
-                    VideoClipAnalysisProgressMapper.overallFraction(for: progress)
+                    overallFraction ?? VideoClipAnalysisProgressMapper.overallFraction(for: progress)
                 )
             ),
             completedUnits: progress.completedUnits,
@@ -330,6 +339,19 @@ nonisolated enum VideoClipAnalysisProgressEstimator {
             totalUnits: 0,
             totalFrames: totalFrames,
             elapsedSeconds: elapsedSeconds
+        )
+    }
+
+    static func recoveryDetail(
+        overallFraction: Double,
+        precisionStep: Int,
+        totalFrames: Int,
+        elapsedSeconds: TimeInterval
+    ) -> VideoClipAnalysisProgressDetail {
+        makeDetail(
+            stage: .recovering, precisionStep: precisionStep,
+            overallFraction: overallFraction, completedUnits: 0, totalUnits: 0,
+            totalFrames: totalFrames, elapsedSeconds: elapsedSeconds
         )
     }
 
@@ -591,6 +613,7 @@ extension ContentViewModel {
             let cutWindowContentFrames = VideoCutAnalysisWindow.configuredContentFrames(
                 environment: ProcessInfo.processInfo.environment
             )
+            let windowEnvironment = ProcessInfo.processInfo.environment
             let sourceRevision = metadataRequestID.uuidString
             let requestedRoute = intent.rawValue
             let requestedPrecisionStep = clipAnalysisPrecisionStep
@@ -734,6 +757,10 @@ extension ContentViewModel {
                     "effective_route": .string(effectiveRoute),
                     "source_revision": .string(sourceRevision),
                     "total_frames": .int(totalFrames),
+                    "requested_window_mode": .string(windowEnvironment["AISS_CUT_WINDOW_MODE"] ?? "automatic"),
+                    "effective_window_mode": .string(VideoCutAnalysisWindow.requiresWindowing(
+                        totalFrames: totalFrames, environment: windowEnvironment
+                    ) ? "bounded" : "whole_cache"),
                     "fps": .double(fps),
                     "duration_sec": .double(duration),
                     "did_reset_existing_splits": .bool(didResetSplits),
@@ -797,7 +824,8 @@ extension ContentViewModel {
                                     elapsedSeconds: ProcessInfo.processInfo.systemUptime
                                         - analysisStartedAt,
                                     minimumOverallFraction: monotonicFraction,
-                                    maximumOverallFraction: 0.9
+                                    maximumOverallFraction: 0.9,
+                                    overallFraction: monotonicFraction
                                 )
                             self.updateVideoCutContinuedAnalysis(
                                 progress: monotonicFraction
@@ -866,7 +894,9 @@ extension ContentViewModel {
                         }
                     }
                     let (result, zeroCandidateDiagnostics, unexplainedTransitionPeakFrames, timing) = try await withTaskCancellationHandler {
-                        if VideoCutAnalysisWindow.requiresWindowing(totalFrames: totalFrames) {
+                        if VideoCutAnalysisWindow.requiresWindowing(
+                            totalFrames: totalFrames, environment: windowEnvironment
+                        ) {
                             await MainActor.run {
                                 guard let self = owner.value,
                                       self.cutBoundaryDetectionRequestID == detectionRequestID,
@@ -892,7 +922,7 @@ extension ContentViewModel {
                                 pacesForInteractionAndHeat: intent.pacesForInteractionAndHeat,
                                 cancellationToken: cancellationToken,
                                 contentFrames: cutWindowContentFrames,
-                                progress: { _, overallFraction in
+                                progress: { localProgress, overallFraction in
                                     Task { @MainActor in
                                         guard let self = owner.value,
                                               self.cutBoundaryDetectionRequestID == detectionRequestID,
@@ -901,12 +931,15 @@ extension ContentViewModel {
                                                            min(0.9, overallFraction * 0.9))
                                         self.clipAnalysisProgress = fraction
                                         self.clipAnalysisProgressDetail =
-                                            VideoClipAnalysisProgressEstimator.legacyDetail(
-                                                overallFraction: fraction,
+                                            VideoClipAnalysisProgressEstimator.detail(
+                                                for: localProgress,
                                                 precisionStep: precisionStep,
                                                 totalFrames: totalFrames,
                                                 elapsedSeconds: ProcessInfo.processInfo.systemUptime
-                                                    - analysisStartedAt
+                                                    - analysisStartedAt,
+                                                minimumOverallFraction: fraction,
+                                                maximumOverallFraction: 0.9,
+                                                overallFraction: fraction
                                             )
                                         self.updateVideoCutContinuedAnalysis(progress: fraction)
                                     }
@@ -1234,7 +1267,7 @@ extension ContentViewModel {
                                         )
                                         self.clipAnalysisProgress = monotonicFraction
                                         self.clipAnalysisProgressDetail =
-                                            VideoClipAnalysisProgressEstimator.legacyDetail(
+                                            VideoClipAnalysisProgressEstimator.recoveryDetail(
                                                 overallFraction: monotonicFraction,
                                                 precisionStep: precisionStep,
                                                 totalFrames: totalFrames,
