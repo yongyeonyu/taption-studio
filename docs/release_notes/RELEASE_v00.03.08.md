@@ -4,7 +4,7 @@
 - Document version: `00.03.08-ios`
 - App build number: `312`
 - Request: `STT011Q387`. 전체 자막 음성 대조, 검수 프로젝트 보존, 개선 코드의 main 커밋·푸시, iPad 설치 후 동일 원본 자막·컷 재생성과 비교.
-- Candidate source: 이 버전 변경을 포함하는 main 후보 커밋을 `ios/Reports/STT011Q387/candidate-312.json`에 동결한다. 설치 소스는 이후 결과 문서 커밋과 구분한다.
+- Candidate source: `77961812d88e582f7986e90289230b855e33c701`. `ios/Reports/STT011Q387/candidate-312.json`에 동결했다. 이후 결과 문서 커밋과 앱 소스를 구분한다.
 - Delivery scope: main commit/push, connected iPad install, caption/cut generation and comparison. TestFlight는 이번 범위에 포함하지 않는다.
 
 ## Changes
@@ -25,11 +25,14 @@
 - 이름 변경/복제/실패 복구 11/11과 실제 Photos 문서 가져오기→이름 변경→복제→재열기 exact 1/1 PASS다. 후자의 초기 실패는 테스트 폴더명과 파일명이 다른 fixture로 관리 프로젝트 자격을 충족하지 못한 것이며 실제 관리 폴더 구조로 보정했다.
 - 309에서 재현한 자막 가져오기와 이름 변경 저장 문제를 정상 저장 API로 복구해 검수본 ‘포르쉐 바이브 최종’을 저장/재열기했다. 498개 문구·223클립·107669프레임·60000/1001 FPS를 확인했다. 기존 가져오기 컷 정렬이 바꾼 38개 자막 시간은 인식 개선으로 계산하지 않는다.
 - 311 실기기 생성은 507개 자막/222컷으로 완료했고 컷은 기존과 정확히 일치했다. 검수본 문자 차이 14.022%로 기존 8.585%보다 커 품질 개선 PASS가 아니다. STT2는 열 상태 제한으로 실행되지 않았다. 컷을 끈 두 번째 실행은 VAD 실패 후 음악 구간에서 영어를 고정해 한국어를 영어로 생성했다. 이 재현에 대한 언어 검사 exact 14/14 PASS가 312의 추가 변경 근거다.
-- 근거: `ios/Reports/STT011Q387/`, `test.md`의 STT011Q387. 이전 311 설치/소스는 `a15b0907e5b23c822516d763f420d8956eb20bd0`이며 312 후보/설치/실영상 결과는 아직 미완료다.
+- 312 전달: source freeze·exact 버전 checkpoint 1/1·문서/버전 검사 PASS. clean main/upstream 후보를 커밋·푸시하고 canonical 기기 빌드·서명을 검증했다. 설치/실행 exit0, CoreDevice가 com.taption.studio/00.03.08/312를 반환했다. 빌드한 앱의 embedded SHA는 후보와 같다. 앱 내 SHA 읽기와 새 전체 생성은 아래 인증 대기 게이트로 남긴다.
+- 보존: 312 설치 전후 프로젝트 385개 파일 및 큐57의15개/큐78의76개 파일 모두 이름·바이트·SHA-256이 동일하다. 검수본 ‘포르쉐 바이브 최종’과 사용자 원래 프로젝트도 포함된다. `preservation-install312-verdict.json`.
+- 로컬 언어 대조: iPad에서 회수한 동일 CAF의 8초 구간을 Mac MLX Turbo가 각자 자동 감지했을 때 음악0초는 en, 발화32/40/56/300/1500초는 모두 ko였다. 이는 언어 고정 원인의 보조 근거이며 iPad CoreML 또는 312 전체 품질 검증이 아니다. `window-language-probe.json`.
+- 근거: `ios/Reports/STT011Q387/`, `test.md`의 STT011Q387. 이전 311 설치/소스는 `a15b0907e5b23c822516d763f420d8956eb20bd0`이다.
 
 ## Candidate-specific unproved gates
 
-- 후보 main/원격 일치·clean, checkpoint 실행, 기기 빌드/서명, 설치 버전/소스 readback.
-- iPad 동일 29:56 원본의 자막·컷 완료/저장/재열기, 인사말 및 누락 복구, 검수본 대비 문자 오류와 누락 변화, 시간/메모리/발열.
-- 기존 프로젝트와 57/78개 큐의 설치 전후 바이트·해시 보존.
+- XCTest가 iPad 암호로 UI Automation을 다시 인증하라고 요구한다. 대표님 인증 전까지 앱 내 SHA 읽기, 312의 새 전체 자막 생성·저장·재열기와 검수본 비교는 OPEN이다. 설치 성공이나 이전 311 분석으로 이를 닫지 않는다.
+- 실제 STT2/빈 구간 복구 품질은 두 311 실행 모두 열 상태 gate로 차단돼 미검증이다. 보호 한계를 우회하지 않았다.
+- NLE 분석 CAF의 원본 대비 약0.1% 누적 시간 차이와 VAD 순간 실패는 실제 기기의 Photos current/원본 asset·composition mapping·추출 경로 대조가 더 필요하다. FPS 반올림 문제로 확정하지 않는다.
 - 불명확한 고유명사와 배경 화자 발화는 사람의 청취 검수와 구분한다. 12만 프레임 초과 원본 및 이전 외부 키보드 검증은 각 미완료 항목을 유지한다.

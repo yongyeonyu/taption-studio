@@ -25,7 +25,10 @@
 - 추가 음성 관측: 원본 AAC와 311 NLE 분석 CAF의 RMS envelope를 20ms 격자로 비교하면 5분 0.30초/15분 0.90초/25분 1.50초 누적 차이가 난다. 원본 MP4 자체는 video/audio duration 1796.261133/1796.272083초, 60000/1001fps다. 프레임 변환은 정확한 유리수이며 단순 FPS 반올림 원인으로 확정하지 않았다. Photos current 표현·composition audio mapping·extraction 경로를 구분할 실제 기기 메타데이터가 더 필요하다. `sequential-audio-alignment.json`, `original-container-timing.json`. 영상 payload가 없는 sparse 파일로 영상 검수는 하지 않았다.
 - 312 사전 검증: 추가 source freeze 뒤 00.03.08(312)로 확정했다. 버전/시뮬레이터 빌드와 exact checkpoint 1/1 PASS. `source-freeze-312.json`, `candidate-312-selector-verdict.json`. 311의 실제 결과를 312 품질 검증으로 재사용하지 않는다.
 - UI 제한: 311 저장 동작 후 runner가 signal kill됐으며, 후속 runner는 automation mode 초기화 시간 초과였다. CoreDevice native screenshot에서 XCTest 암호 재인증 창을 직접 확인했다. passcodeRequired=false라는 일반 잠금 조회는 UI Automation 인증을 대신하지 않는다. 기존 프로젝트/큐 백업과 코드 작업은 계속하되 추가 UI 재시도는 멈췄다. `commands/native-ui-recovery.png`, `ui-postgeneration-311-summary.json`.
-- 남은 검증: 312 main/원격·기기 설치/읽기, UI 재인증 후 새 자동 생성·정상 프로젝트 저장·재열기 및 품질 비교. TestFlight 범위 없음.
+- 312 전달: main/upstream `77961812d88e582f7986e90289230b855e33c701`·clean을 확인하고 canonical 기기 빌드·codesign deep/strict PASS, 설치/실행 exit0. 빌드 embedded SHA와 후보 일치, CoreDevice 설치본 com.taption.studio/00.03.08/312 readback PASS. 별도 LLDB plist 조회는 process connected 상태에서 expression을 평가하지 못했으므로 설치본 SHA readback으로 사용하지 않는다. 이후 정상 앱을 다시 실행했다. `candidate-312.json`, `built-app-312.json`, `install-312.json`, `installed-app-312.json`, `normal-relaunch-312.json`.
+- 312 최종 보존: 세 copy receipt가 모두 exit0인 완전 수신 뒤 비교했다. 설치 전후 프로젝트385개·큐57의15개·큐78의76개 파일 모두 바이트/해시 일치, 변경/누락/추가0. 311 준비 시점의 기존312개 프로젝트 파일도 두 실험 후 모두 그대로다. `preservation-before312-verdict.json`, `preservation-install312-verdict.json`.
+- 실제 오디오의 로컬 언어 대조: 회수한 CAF를 8초 창으로 별도 자동 감지한 Mac MLX Turbo는 음악0초를en, 발화32/40/56/300/1500초를ko로 인식했다. 입력 해시·빈 prompt·출력 문구를 기록했다. 이는 312 기기 전체 생성/품질 성공을 대신하지 않는다. `window-language-probe.json`.
+- 남은 검증: UI 재인증 후 앱 내 SHA readback, 312 새 전체 자동 생성·정상 프로젝트 저장·재열기 및 품질 비교. STT2 실제 실행/열 상태 제한과 NLE 음성 누적 시간 차이/VAD 실패의 추가 원인도 OPEN이다. TestFlight 범위 없음.
 
 ## REL011I386 · main 커밋·푸시 및 iPad 후보 전달 (2026-10-11 KST)
 
