@@ -27,6 +27,9 @@
 - Additional iPad cost evidence: exact2/2 tests passed on the same304 candidate. Four8704-frame synthetic runs retained all authored cuts.4096 took92.90/93.08s overall and42.41/42.43s to first cut;8192 took88.09/88.37s overall and80.79/81.08s to first cut. Retain default4096. Sampled peak RSS was456.9–476.8MiB and all end thermal states were nominal; real4K, startup thermal and energy are not proved. Reports/CUT010L369/physical-304/ipad-ab-verdict.json.
 - After these tests, the sealed normal304 was restored with fresh launch/registry/Home proof. All157 existing project files and1961 queue files, including57/78 queues, were unchanged; recent/access preferences only gained the separate test-copy entries (preservation-verdict.json).
 
+- Owner-selected29:56 4K/59.94fps Photos video: full manual+10 analysis completed in89m30s with231 cuts/232 clips. All prior230 boundaries were retained. A separate _3 project saved/reopened with exact FPS/frame coverage and all232 Photos clips restored; protected projects and57/78 queues remained unchanged. Exact UI transport1/1 passed; the normal304 was restored. Reports/CUT010L369/photos-30m-304/result.md.
+- Performance and quality remain open: first cut took78m44s; preparation75m11s included74m08s of features, and recovery took10m29s. The extra79733-frame boundary appears to be exposure flicker in adjacent device frames and requires CUT010F376 review. The107669-frame input exercises the whole-cache path, not the greater-than120000-frame path. Resource event observations are not continuous peak or energy proof.
+
 ## Candidate-specific unproved gates
 
 - The original44-minute159291-frame project loaded, but its referenced Photos asset was not found despite granted access. Full cut analysis was not started; the owner was asked for its current location. Whisper cold/warm model inference, real-media thermal/energy improvement and listening quality retain their independent gates in temp.md.
