@@ -599,7 +599,12 @@ extension ContentViewModel {
     /// the sequence. Stages already completed remain visible in the summary.
     func stopCombinedAutoCaptionMenuRun(reason: String = "menu_stop") {
         let activeStage = autoCaptionMenuRunState.activeStage
+        // Summary invalidation also calls this method. Only the explicit menu
+        // stop owns a standalone cut run; changing settings must not cancel it.
+        let hadStandaloneCutAnalysis = reason == "menu_stop"
+            && activeStage == nil && clipAnalysisProgress != nil
         let hadRun = combinedAutoCaptionMenuRunTask != nil || activeStage != nil
+            || hadStandaloneCutAnalysis
         let hadConcurrentCutAnalysis = combinedAutoCaptionConcurrentCutAnalysisTask != nil
         combinedAutoCaptionMenuRunTask?.cancel()
         combinedAutoCaptionMenuRunTask = nil
@@ -620,7 +625,7 @@ extension ContentViewModel {
         case nil:
             break
         }
-        if hadConcurrentCutAnalysis, activeStage != .cutAnalysis {
+        if hadConcurrentCutAnalysis || hadStandaloneCutAnalysis, activeStage != .cutAnalysis {
             cancelBackgroundCutBoundaryDetection(reason: "auto_caption_menu_stop")
         }
         resetCombinedAutoCaptionConcurrentCutAnalysisState()
@@ -635,6 +640,7 @@ extension ContentViewModel {
             "auto_caption_menu_combined_run_stopped",
             fields: [
                 "active_stage": .string(activeStage?.rawValue ?? ""),
+                "standalone_cut_analysis": .bool(hadStandaloneCutAnalysis),
                 "reason": .string(reason),
                 "status": .string("stopped")
             ]

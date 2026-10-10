@@ -127,6 +127,47 @@ struct AutoCaptionCombinedRunLifecycleTests {
 /// on `.loading` with nothing left to finish it.
 @MainActor
 struct AutoCaptionCombinedRunStopStateTests {
+    @Test func menuStopCancelsStandaloneCutAndClearsVisibleProgressSynchronously() {
+        let model = ContentViewModel(previewMode: false)
+        let task = Task<Void, Never> { try? await Task.sleep(for: .seconds(60)) }
+        model.cutBoundaryDetectionTask = task
+        model.cutBoundaryDetectionRequestID = UUID()
+        model.cutBoundaryDetectionLastStatus = "clip_analysis_started"
+        model.clipAnalysisProgress = 0.2
+        model.clipAnalysisProgressDetail = VideoClipAnalysisProgressEstimator.initial(
+            precisionStep: 10, totalFrames: 8_704
+        )
+
+        model.stopCombinedAutoCaptionMenuRun()
+
+        #expect(task.isCancelled)
+        #expect(model.cutBoundaryDetectionTask == nil)
+        #expect(model.cutBoundaryDetectionRequestID == nil)
+        #expect(model.clipAnalysisProgress == nil)
+        #expect(model.clipAnalysisProgressDetail == nil)
+        #expect(model.cutBoundaryDetectionLastStatus == "cancelled")
+        model.stopCombinedAutoCaptionMenuRun()
+        #expect(model.cutBoundaryDetectionLastStatus == "cancelled")
+    }
+
+    @Test func summaryInvalidationPreservesStandaloneCutAnalysis() {
+        let model = ContentViewModel(previewMode: false)
+        let task = Task<Void, Never> { try? await Task.sleep(for: .seconds(60)) }
+        defer { task.cancel() }
+        let requestID = UUID()
+        model.cutBoundaryDetectionTask = task
+        model.cutBoundaryDetectionRequestID = requestID
+        model.cutBoundaryDetectionLastStatus = "clip_analysis_started"
+        model.clipAnalysisProgress = 0.2
+
+        model.clearCombinedAutoCaptionMenuRunSummary(reason: "settings_changed")
+
+        #expect(!task.isCancelled)
+        #expect(model.cutBoundaryDetectionTask != nil)
+        #expect(model.cutBoundaryDetectionRequestID == requestID)
+        #expect(model.clipAnalysisProgress == 0.2)
+    }
+
     @Test func menuStopSettlesTheVADLaneWithNoLoadTaskLeftToFinishIt() {
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in

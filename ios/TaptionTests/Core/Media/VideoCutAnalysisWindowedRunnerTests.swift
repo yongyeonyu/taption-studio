@@ -113,7 +113,7 @@ struct VideoCutAnalysisWindowedRunnerTests {
     }
 
     @MainActor
-    @Test(.timeLimit(.minutes(15)))
+    @Test(.timeLimit(.minutes(30)))
     func wholeCacheAndBoundedWindowsPreserveCutsInReversedOrder() async throws {
         let frameCount = 8_704, cuts = [2_048, 4_096, 6_144, 8_192]
         let fps = 60_000.0 / 1_001
@@ -124,6 +124,18 @@ struct VideoCutAnalysisWindowedRunnerTests {
             durationSeconds: Double(frameCount) / fps)
         let level = try CutAnalysisLevel(validating: 10)
         for (iteration, bounded) in [false, true, true, false].enumerated() {
+            let cooldownStarted = ProcessInfo.processInfo.systemUptime
+#if !targetEnvironment(simulator)
+            // Sustained developer-test load can trigger an OS thermal kill.
+            // Rest outside the timed interval and admit only a nominal start.
+            if iteration > 0 { try await Task.sleep(for: .seconds(120)) }
+            for _ in 0..<24 where ProcessInfo.processInfo.thermalState != .nominal {
+                try await Task.sleep(for: .seconds(5))
+            }
+            try #require(ProcessInfo.processInfo.thermalState == .nominal)
+#endif
+            let cooldownSeconds = ProcessInfo.processInfo.systemUptime - cooldownStarted
+            let startingThermalState = ProcessInfo.processInfo.thermalState.rawValue
             let collector = CutWindowCallbackRecorder()
             var memory = MemoryPeakAccumulator()
             memory.record(PlaybackResourceSampler.memoryOnlySample())
@@ -165,6 +177,7 @@ struct VideoCutAnalysisWindowedRunnerTests {
                 "first_boundary_sec": await collector.firstPublicationElapsed ?? -1,
                 "rss_sampled_peak_bytes": memory.summary.peakRSSBytes,
                 "rss_samples": memory.summary.sampleCount, "rss_sample_period_ms": 50,
+                "cooldown_sec": cooldownSeconds, "starting_thermal_state": startingThermalState,
                 "thermal_state": ProcessInfo.processInfo.thermalState.rawValue
             ]
             let data = try JSONSerialization.data(withJSONObject: metrics, options: [.sortedKeys])

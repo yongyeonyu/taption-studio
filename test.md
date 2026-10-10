@@ -5,7 +5,12 @@
 - 재현: 기존304 iPad에서79727부터79925까지 연속 재생하고79732/79733/79734를 직접 프레임 이동했다.79733의 한 프레임만 부분 조명이 밝아지고 다음 프레임은 원래 장면으로 돌아온다. Reports/CUT010E377/commands/37703·37704·37705와 UI1/1 결과를 보존한다. 화면 crop의 공간 변화 관측은 원본 디코더 수치와 구분한다.
 - 원인/수정: 시간적으로 고립된 변화가 컷 검사를 통과하지 않아도 후속 hard-cut/recovery-seed 경로에서 승인될 수 있었다. 원래 공간 영상으로 즉시 복귀하는 단방향 밝기 펄스를 그 승인보다 먼저 배제한다. 분할4096 실험은 별도 실행 플래그이며 기본 자동 경로·봉인 엔진·FPS·저장 형식은 보존한다.
 - 집중 검사: Simulator r1 exact11/11, r2 exact2/2 PASS·실패/스킵/누락0. 밝기 펄스와 지속 컷·서로 다른 삽입 장면·점진 전환·분할 이음새·취소·진행 수치/경과 시간 회귀를 검사했다. source selectors/xcresult 판정은 Reports/CUT010E377/selector-verdict-r1.json, selector-verdict-r2.json이다. 영상 디코더 경고는 원시 로그에 남아 있으며 경고 부재로 해석하지 않는다.
-- 물리 검증:305 후보의 원본4초 검수·통제 A/B·전체29:56/스냅/저장·cold 재열기와 보존은 아직 미실행이며 이 항목에 후속 결과를 기록한다. TestFlight는 이번 범위 밖이다.
+- 305 물리 후보: main6ef5e0705312a5db56d6717ea6165d8c17f5be28을 clean 커밋·푸시했고 정상305 서명 앱을 설치·실행했다. Help 화면이 전체SHA/00.03.01/305/봉인1.3.4와 일치한다. candidate-305.json/artifact-305.json/installed-305-verdict.json 참조.
+- 원본 오탐 판정: 실제 Photos 원본241프레임 디코드·4초 연속 구간으로 검증했다.79733의 공간변화0.123635, 복귀차0.010214, 단방향성0.963671이다. 기존 seed fallback 점수0.219918은 기준0.08 이상이지만 지속 장면 전환이 아니다. 새 추가 검사에서해당119~121 로컬프레임 컷0·transient_illumination_veto이며 native 테스트PASS다. real-region/recovery-region-verdict.json, real-pulse-measurement.json.
+- Native305 r1: 5개 중4 PASS/1 FAIL. 실제 구간·밝기회귀·진행·버전은 통과, A/B는3번째 실행 중 시스템 종료됐다. 처음2회는 정답4컷 일치, 전체82.918/92.454초·첫82.913/42.144초다. 원본 구간 사본 전송이 겹친 예비 관측이며 최종 성능 결론으로 쓰지 않는다. native-r1-verdict.json/native-termination-system-local.log는19:57:41 열 경고 직후 Developer testing assertion 조건 변경에 따른강제종료를 증명한다.4회 정식 비교는 냉각과 시작상태 조건 추가 후 재실행한다.
+- 305 UI 통제: RemoteControl selector1/1 PASS는 명령 수행 증거이며 제품 취소PASS가 아니다. 별도29:56/490자막 문서에서bounded4096/정밀도+10, 준비프레임775/4352·경과33초와 백그라운드→복귀 CPU/default 전환을 확인했다. 중지 탭 뒤1936→3226 준비가 이어져 단독 분석 취소가 실패했다. 원인은 통합실행activeStage가nil이면 취소를 호출하지 않는 연결부다. commands37723~37726, control-cancelled.jsonl/control-stop-readback.jsonl 보존. 이 실행은 호스트에서 정상 종료했고 전체/첫컷 성능 표본으로 쓰지 않는다.
+- 정지 수정 집중검사: Simulator r4 정확4/4 PASS·실패/스킵/누락0. 단독 작업 취소·요약 초기화 보존 및 기존 VAD/파형 로딩 보존을 검사했다. r3은 테스트 헬퍼 Task 반환형 오류로 컴파일 실패했고 명시적Void 후 r4 통과했다.
+- 남은 검증:306 후보를 컷하고 취소/전체29:56/자동스냅/저장·cold 재열기/보존을 진행한다. TestFlight는 이번 범위 밖이다.
 
 ## DEV010P372 · 303 로컬 후보·iPhone 실기기 결과 (2026-10-10 KST)
 

@@ -6,6 +6,7 @@
 - 해결/허용 경로: UI/Release/ContentViewModel+ManualMediaAnalysis.swift, Core/Release/Media/VideoCutAnalysisWindowedRunner.swift·VideoCutBoundaryBackgroundDetector.swift, 해당 두 Core 테스트와 기존 ContentViewModel 컷 분석 테스트, 진행 표시를 소유한 AutoCaptionMenuView의 해당 부분이다. 필요한 문구는 AppUIStrings.swift·Language/screens/video_analysis.json과 정식 생성 자원만 사용한다. 기록은 temp.md/test.md, Reports/CUT010E377/, CODEMAP/FEATURE_BOUNDARIES의 변경 소유자, 최종 후보의 버전 스킬 지정 파일·활성 릴리스 노트·handoff로 제한한다. 다른 소유자 수정 전 정확한 경로·사유를 알린다.
 - 검증 기준: 원본 짧은 연속 구간 검수 후 오탐 판정, 밝기/실제 컷/점진 전환/분할 이음새 회귀, 동일 iPad 기존→4096분할→분할→기존 비교, 첫 컷·전체 시간·메모리 표본·발열·취소, 동일29:56 전체 분석과 자동 스냅·저장/cold 재열기, 통제 프로젝트의 취소/백그라운드/동시 편집을 증거별로 판정한다. 기존230개와 차이는 원본 검수하고 봉인 엔진/FPS/프로젝트/57·78큐를 보존한다.
 - 표시 소유자 확인: AutoCaptionMenuView 대신 실제 소유자 UI/Release/WaveformVADRunPopupView.swift의 컷 진행 행만 수정한다. 가중치 전체 %를 실제 완료량처럼 표시하지 않고 엔진 단계·관측 프레임 수·경과 시간을 표시한다. 관련 RuntimeBoundary 테스트를 허용 범위에 포함한다.
+- 추가 허용 소유자: iPad305에서 단독 컷 분석 중 메뉴 정지가 무효임을 재현했다. UI/Release/ContentViewModel+AutoCaptionMenuRun.swift와 UI/ContentViewModelTests+AutoCaptionCombinedRunArm.swift에서 명시적 메뉴 정지 시 단독 컷 작업도 취소하고, 설정 요약 초기화는 실행을 중단하지 않도록 회귀 검증한다. 통제 A/B는 시스템 열 경고로 테스트 앱이 종료되어 비교 사이 냉각·시작 열 상태 기록을 추가한다.
 - 전달: 집중 검사 후 새 후보 main 커밋·푸시, iPad 설치·실영상 검증까지 승인됨. TestFlight 제외. 120000프레임 초과 원본 미접근 검증은 계속 OPEN이다.
 
 ## CUT010F376 · 30분 영상의 밝기 변화 컷 오탐 의심 검수
