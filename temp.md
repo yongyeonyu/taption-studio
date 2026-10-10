@@ -1,12 +1,5 @@
 # 남은 작업
 
-## DEV010P372 · iPhone 11 Pro 화면 자동화 후속 확인
-
-- 원인/승인: 대표님이 303의 로컬 main 커밋·iPhone 설치·검증을 승인했다. 후보 `44f953b72ca47d29dded54873d22d7c4ac7e8f57`의 빌드·서명·정상 설치, 앱 목록의 303, 한국어 Home, 생성된 전체 SHA 및 데이터 보존 확인은 완료했다.
-- 완료 근거: native 48개를 모두 실행해 43 PASS / 5 Mac 소스 경로 접근 전제 FAIL / 0 SKIP·누락이다. 동작 43개와 8,704프레임 컷 비교 4회 정답 검사는 모두 PASS다. 기존 문서 11개 바이트와 편집 설정 1개도 보존했다. 원시 aggregate Failed와 source-only 5개의 기존 Simulator 근거를 분리한 Reports/DEV010P372/result.md, verdict.json, delivery-verdict.json 및 test.md를 재사용한다.
-- 남은 원인: UI RemoteControl은 `Timed out while enabling automation mode`로 초기화에 실패했다. xcresult의 1실패는 러너 전제 실패이며 요청 selector 실행은 0이다. iPhone의 설정 → 개발자 → UI 자동화 사용과 잠금 해제 상태 답변을 요청했다.
-- 해결/기준: 실제 전제가 바뀐 후 기존 303과 UI 번들로 정확한 RemoteControl selector를 실행하고 도움말 전체 SHA·실제 메뉴 조작을 확인한다. 정상 303 복원과 원래 파일·설정 재확인을 별도로 기록한다. 이미 통과한 43개는 다시 실행하지 않으며 Reports/DEV010P372/selectors-physical.txt로 Mac 소스 검사 5개를 구분한다. 사용자 프로젝트·미디어를 보존하고, 실제 STT와 iPad 44분 원본 검증은 OPT010C370/CUT010L369에 남긴다.
-
 ## OPT010C370 · 컷 경계 분석·자막 비용 최적화의 실기기 비교와 후속 실험
 
 - 원인/승인: 대표님이 최적화 지점 확인 후 시작을 지시했다. 최신 302 로그에서 시간 대부분은 음성 인식 호출이며 준비 시간과 사용자 대기가 혼재했다. 1차 구현·검증 완료 근거는 test.md 및 Reports/OPT010C370/implementation.md, final-verdict.json에 있다(고유 46개 PASS).
