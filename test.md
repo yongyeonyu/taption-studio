@@ -1158,3 +1158,10 @@
 - OFF→ON 콜백에서 현재 완료 문서의 내부 정확 컷만 정책에 전달한다. 비컷 간격은 유지하며 원본 overlay를 먼저 갱신하고 화면1회·Undo1회를 게시한다. 진행 중 분석/인식/편집은 현재 소유자에게 맡기고 적용/생략 사유를 기록한다.
 - 변경 소유자4개는 Reports/SNP010L373/implementation-allowlist.json과 source-freeze.json에 고정했다. 시뮬레이터 exact12/12 PASS(신규5·회귀7), 실패/스킵/누락0. focused-fix-r1.xcresult 및 focused-fix-r1-verdict.json. 신규 테스트는 OFF→ON·반복ON·OFF·비컷 간격·입력 없음·24/59.94fps·진행 중 상태·즉시 게시1회·Undo/Redo·overlay 직렬화 복원을 확인한다.
 - 이전303 iPad native exact7/7 PASS는 비교 기준이다(Reports/DEV010I374/native-r1-verdict.json). 실프로젝트 전체611122635bytes/2248파일 사본과 해시를 보존했다. 새304의 설치/직접readback/실화면은 아직 진행 중이며 시뮬레이터 결과와 구분한다.
+
+- 후보304: main e066425b9f4318abf19a416ced4119d0320e4b87 일반 push·원격SHA/clean PASS. canonical build/서명/기기 provisioning/내장SHA 일치 PASS. 실행파일 SHA256 7fc325bfc11002c5cb2ddd0fdd4d4d0ad21bef2a00a8ba5b5070ca1a73081af4. 정상 앱은 handoff/00.03.00-304-20261010T065215Z/Taption.app에 봉인했다.
+- iPad exact13/13 PASS: native-304-r1.xcresult, native-304-verdict.json. 새5개·기존7개·버전 checkpoint1개 모두 실행, 실패/스킵/누락0. 앞선 잠금 획득 실패는 다른 기기 테스트의 전제이며 Xcode를 실행하지 않았고, 해당 작업 종료 뒤 같은 후보로 실행했다.
+- UI는 harness 전제 미충족: ui-r1.xcresult aggregate Failed/runner failure1은 초기화 실패이며 테스트 본문/조작 실행0이다. iPad OS의 Enable UI Automation 암호 창을 ui-start-state.png로 확인했다. ui-r1-verdict.json. 대표님께 기기에서 직접 인증을 요청했고 미실행 명령은 재시도하지 않았다.
+- UI 실패 후 봉인 정상304를 재설치했다. normal-restore-304.json, normal-final-launch-304-r2.json, normal-final-apps-304.json은 설치/실행 명령/설치 목록 성공을 각각 증명한다. Help 전체SHA와 실제 스냅/저장 화면은 아직 인증 대기다. 최초 최종launch 명령은 옵션 순서 오류64이며 올바른 옵션 위치로 재호출0; 앱 소스 변경은 없다.
+- 보존 최종 PASS: 설치 전후2248파일/611122635bytes 모두 동일, 누락/변경/추가0. Preferences147·Taption3·project137·BatchCaptionQueue1961이며57/78큐의 queue.json도 동일하다. Reports/DEV010I374/preservation-304-verdict.json 및 전후 manifest에 바이트/SHA256을 보존했다.
+- 최종 정상 앱 실행의 기기 app_launched 로그는00.03.00/304다(runtime-launch-304.json). 전체SHA 직접 도움말은 인증 전제로 남겨뒀다. delivery-verdict-304.json에 각 gate를 분리했다. 실화면이 미검증이므로 handoff/.last_tested_sha는 이번304로 승격하지 않는다.
