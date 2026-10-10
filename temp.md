@@ -2,6 +2,8 @@
 
 ## OPT010C370 · 컷 경계 분석·자막 비용 최적화의 실기기 비교와 후속 실험
 
+- iPad 통제 비교 완료: 동일304/e066425b9에서8704프레임 합성 영상4096→8192→8192→4096 및 작은 NTSC 이음새 exact2/2 PASS다.4096 전체92.90/93.08초·첫 컷42.41/42.43초,8192 전체88.09/88.37초·첫 컷80.79/81.08초였다. 네 번 모두 정답 컷 일치·종료발열 nominal이며50ms 표본 최대RSS456.9~476.8MiB다.8192의 약5% 전체 단축보다 첫 결과1.9배 지연을 고려해 기본4096을 유지한다. 실제4K/44분 원본·모델 비용/에너지로 확대하지 않는다. Reports/CUT010L369/physical-304/result.md 및 ipad-ab-verdict.json.
+
 - 원인/승인: 대표님이 최적화 지점 확인 후 시작을 지시했다. 최신 302 로그에서 시간 대부분은 음성 인식 호출이며 준비 시간과 사용자 대기가 혼재했다. 1차 구현·검증 완료 근거는 test.md 및 Reports/OPT010C370/implementation.md, final-verdict.json에 있다(고유 46개 PASS).
 - 남은 실기기 검증: 동일 후보·원본·모델·정밀도로 cold/warm 준비/해시/누적 인식 비용을 비교한다. 컷 기본 4096과 명시적 AISS_CUT_WINDOW_FRAMES=8192 비교군에서 정확 컷 프레임·전체 완료 시간·연속 계측 peak RSS·발열/에너지·취소/백그라운드·동시 편집·저장/재열기를 확인한다. 비교 절차/로그 계약은 Reports/OPT010C370/ab-validation.md다. 순간 RSS와 peak, 산술 5.44% 프레임 감소와 실기기 속도 개선을 구분한다.
 - 시뮬레이터 A/B 완료: OPT010B371의8704프레임 실제 구간 비교4회 모두 정답 컷 일치, exact2/2 PASS. 재측정 전체 89.8→85.1초(5.3% 감소)이나 첫 컷 40.3→77.9초(1.93배 지연)다. 기본4096 유지. Reports/OPT010B371/result.md/verdict.json을 재사용하고 iPad 결과와 구분한다. 후속 검토는 첫 구간4096 유지·이후8192 확장이며 아직 미구현이다.
@@ -11,9 +13,11 @@
 
 ## CUT010L369 · 긴 영상 컷 분석 수정 후 iPad 검증
 
+- 현재 전제: 동일304/e066425b9에서159291프레임 프로젝트 사본은845자막·1클립으로 정상 열렸으나 영상 복원은 photo_access_status=granted / asset_not_found / reattached0이다. 참조 Photos ID FC95BEA7-7F1B-4032-ADD6-DE08C49E3596C/L0/001을 찾지 못했고 대표님에게 현재 원본 위치를 요청했다. 컷 분석은 시작하지 않았으며 삭제/손상을 단정하지 않는다. long-original-precondition.json과36909-opened.jpg 참조. 앱 소스 수정 없이 temp.md/test.md·활성304 릴리스 노트와 Reports/CUT010L369/physical-304/, 기존304 handoff만 기록한다.
+
 - 원인/승인: 대표님이 긴 영상의 컷 분석 실패를 보고하고 수정을 승인했다. 302 로그의 44분 17.5초·59.94fps·159291프레임 영상은 봉인 엔진의 120000프레임 캐시 상한에 걸렸다. 원시 근거는 Reports/CUT010L369/diagnosis.md에 보존했다.
 - 소스 수정/집중 검증은 완료했다. 기존 공개 AVAsset API로 최대 4608프레임씩 순차 분석하며, 봉인 엔진·원본 FPS·프로젝트 미디어를 보존한다. 시뮬레이터 빌드 및 정확한 22개 테스트 모두 PASS다. 완료 근거는 test.md와 Reports/CUT010L369/implementation.md, selector-verdict-r5.json에 있다.
-- 남은 검증: 수정 후보를 설치한 iPad에서 이번 159291프레임 원본의 컷 분석 완료, 구간 경계의 실제 hard cut/점진 전환, 메모리·발열, 취소·백그라운드·동시 편집 및 저장/재열기를 확인한다. 작은 인코딩 fixture와 구간 계획 테스트를 긴 원본 실기기 통과로 표현하지 않는다. 이번 수정에서는 새 버전·실기기 설치·배포를 진행하지 않았다.
+- 남은 검증: 수정 후보를 설치한 iPad에서 이번 159291프레임 원본의 컷 분석 완료, 구간 경계의 실제 hard cut/점진 전환, 메모리·발열, 취소·백그라운드·동시 편집 및 저장/재열기를 확인한다. 작은 인코딩 fixture와 구간 계획 테스트를 긴 원본 실기기 통과로 표현하지 않는다. 후속304 정상 앱은 설치됐지만 이 원본의 전체 분석은 원본 접근 전제로 남는다.
 - 수정 허용 경로: ContentViewModel+ManualMediaAnalysis.swift, Core/Release/Media/VideoCutAnalysisWindowedRunner.swift, Core/Media/VideoCutAnalysisWindowedRunnerTests.swift, 기존 컷 runtime boundary 테스트, docs/project_reference/FEATURE_BOUNDARIES.md/CODEMAP.md, temp.md/test.md와 Reports/CUT010L369/. 사용자 프로젝트·설정과 기존 JEV 기록을 보존한다.
 
 ## DEV006I359 · 연결 iPad의 삭제 수정 실기기 검증
