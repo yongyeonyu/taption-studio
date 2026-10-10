@@ -81,7 +81,9 @@ extension EditorCanvasView {
         var effectiveSegmentID = segmentID
         var effectiveMode = mode
         let requestedIsGap = subtitles.first(where: { $0.id == segmentID })?.isGap == true
-        if requestedIsGap {
+        // Retargeting an existing session follows selection only. A gap stays
+        // empty until an explicit entry or typed text asks to create a cue.
+        if requestedIsGap, case .entry = admission {
             guard let gap = subtitles.first(where: { $0.id == segmentID }),
                   let createdID = onAddSubtitleFromSilenceSegmentReturningID(gap) else {
                 return
@@ -89,7 +91,7 @@ extension EditorCanvasView {
             effectiveSegmentID = createdID
             effectiveMode = mode.updatingEditingTarget(createdID)
         }
-        let effectiveIsGap = false
+        let effectiveIsGap = requestedIsGap && effectiveSegmentID == segmentID
         let previousEditorMode = editorMode.activeEditingSession.map { "\($0.surface)" } ?? "normal"
         logEditorInteractionTrace(
             action: "text_editing",
@@ -160,12 +162,12 @@ extension EditorCanvasView {
         // the user drags.
         beginNormalSubtitleEditTextFocus(to: effectiveSegmentID, isGap: effectiveIsGap)
 
-        if effectiveMode.editingTimelineSubtitleID == effectiveSegmentID {
+        if !effectiveIsGap, effectiveMode.editingTimelineSubtitleID == effectiveSegmentID {
             scheduleDeferredSubtitleEditTextFocus(
                 to: effectiveSegmentID,
                 initialDelayNanoseconds: immediateTimelineFocus ? 0 : nil
             )
-        } else if effectiveMode.editingSubtitleEditorID == effectiveSegmentID {
+        } else if !effectiveIsGap, effectiveMode.editingSubtitleEditorID == effectiveSegmentID {
             scheduleDeferredSubtitleEditorTextFocus(
                 to: effectiveSegmentID,
                 initialDelayNanoseconds: immediateSubtitleEditorFocus ? 0 : nil

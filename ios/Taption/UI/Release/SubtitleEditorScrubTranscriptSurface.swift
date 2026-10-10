@@ -1308,13 +1308,8 @@ final class SubtitleEditorScrubTranscriptHostView:
     /// Owner 2026-08-05 defect #5. The silence row's "+" is painted here, so
     /// the tap is answered here — see `gapAddHitTarget(at:)`.
     var onGapAddTapped: ((UUID) -> Void)?
-    private var trackedGapAdd: GapAddHitTarget?
-    private var trackedGapAddOrigin: CGPoint = .zero
     private var lastDeclinedGapAddLogTime: CFTimeInterval = 0
 
-    /// Movement past this cancels the press exactly like a UIControl: a finger
-    /// that starts on the glyph and slides away must not create a subtitle.
-    private static let gapAddTouchSlop: CGFloat = 10
     /// Diagnostic band around the target. A tap inside the silence row's
     /// trailing lane but outside the glyph is the "미스" the owner asked to
     /// arbitrate from a device log; farther away it is an ordinary row tap and
@@ -1414,6 +1409,16 @@ final class SubtitleEditorScrubTranscriptHostView:
         // move, a scroll, a re-promotion or an exposure change and still be the
         // control the finger activates.
         isUserInteractionEnabled = true
+        // Ancestor recognizers can cancel raw UIView touch delivery even when
+        // this host wins hit testing. Own the tap with one recognizer so that
+        // cancellation cannot strand the visible add button. UIKit cancels a
+        // moved tap; every point outside the glyph still passes through.
+        let gapAddTap = UITapGestureRecognizer(
+            target: self,
+            action: #selector(handleGapAddTap(_:))
+        )
+        gapAddTap.numberOfTouchesRequired = 1
+        addGestureRecognizer(gapAddTap)
         alpha = 0
         // 661 regression (device XCUI keyboard lanes): this surface is VISUAL
         // ONLY. Promotion parks an opaque full-panel collection view over the
@@ -2472,61 +2477,17 @@ final class SubtitleEditorScrubTranscriptHostView:
         return self
     }
 
-    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard let touch = touches.first else {
-            super.touchesBegan(touches, with: event)
+    @objc private func handleGapAddTap(_ recognizer: UITapGestureRecognizer) {
+        guard recognizer.state == .ended,
+              let target = gapAddHitTarget(at: recognizer.location(in: self)) else {
             return
         }
-        let point = touch.location(in: self)
-        guard let target = gapAddHitTarget(at: point) else {
-            super.touchesBegan(touches, with: event)
-            return
-        }
-        trackedGapAdd = target
-        trackedGapAddOrigin = point
-    }
-
-    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard trackedGapAdd != nil, let touch = touches.first else {
-            super.touchesMoved(touches, with: event)
-            return
-        }
-        let point = touch.location(in: self)
-        if abs(point.x - trackedGapAddOrigin.x) > Self.gapAddTouchSlop
-            || abs(point.y - trackedGapAddOrigin.y) > Self.gapAddTouchSlop {
-            trackedGapAdd = nil
-        }
-    }
-
-    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard let target = trackedGapAdd, let touch = touches.first else {
-            trackedGapAdd = nil
-            super.touchesEnded(touches, with: event)
-            return
-        }
-        trackedGapAdd = nil
-        let point = touch.location(in: self)
-        guard target.hitTarget.contains(point) else {
-            noteDeclinedGapAddTouch(
-                at: point,
-                rowIndex: target.index,
-                hitTarget: target.hitTarget,
-                reason: "released_outside_target"
-            )
-            return
-        }
-        // The document mutation runs on this input callback's own main-actor
-        // turn (EDITOR_INPUT_CALLBACK_VISIBILITY): one tap, one placeholder,
-        // published before this returns.
+        // One gesture owns the commit; raw touch-up is deliberately not a
+        // second route. Publish through the canonical callback in this turn.
         performGapAdd(target)
     }
 
-    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
-        trackedGapAdd = nil
-        super.touchesCancelled(touches, with: event)
-    }
-
-    /// Test seam for the touch-up path; production goes through `touchesEnded`.
+    /// Test seam for the same commit used by the tap recognizer.
     func performGapAdd(_ target: GapAddHitTarget) {
         AutomationLogger.shared.log(
             "silence_add_tap_consumed",

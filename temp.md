@@ -1,11 +1,21 @@
 # 남은 작업
 
+## SUB010A380 · 무음 구간 + 자막 생성 불가
+
+- 요청/관측: USB 연결된 308 iPad에서 자막 편집기와 세그먼트 캔버스의 무음 `+`를 눌러도 생성되지 않는다. 외부 무선 키보드가 연결돼 있으며 연필 버튼은 `New subtitle`을 생성한다. 진행 중인 컷 분석과 사용자 편집은 유지한다.
+- 원인 후보: 확대율에 따른 편집 제한, 실제 표시 표면의 터치 소유권, 외부 키보드의 편집 진입을 구분한다. 00:26~00:27 로그에는 캔버스 무음 overlay의 `is_enabled=false`, 00:28:12 연필 경로에는 정상 생성이 기록됐다. 생성 모델 자체의 실패로 단정하지 않는다.
+- 추가 재현: 대표님은 연필 진입 뒤 `+` 없이 재생헤드를 무음 구간으로 이동하기만 해도 `New subtitle`이 생성된다고 확인했다. `EditorCanvasView+KeyboardNavigation.swift`의 공통 진입부가 `.retarget(.sessionContinuation)`에도 무음 생성 콜백을 호출한다. 이 파일과 모드/포커스 회귀 검사를 허용 범위에 추가한다. 명시적인 연필/F2 진입과 실제 텍스트 입력에 의한 생성은 유지하며 탐색만으로는 생성하지 않는다.
+- 허용 경로: `SubtitleEditorPanelView.swift`, `SubtitleEditorRowView.swift`, `SubtitleEditorRowComponents.swift`, `SubtitleEditorScrubTranscriptSurface.swift`, `SubtitleFrameTrackView.swift`, `TimelineSilenceAddTouchOverlay.swift`, `UX/Release/SubtitleEditorSilenceAddEnablement.swift`와 해당 UI/UX 집중 테스트, temp.md/test.md/Reports/SUB010A380/. 다른 생성·문서 소유자가 필요하면 경로와 이유를 먼저 기록한다.
+- 구현/재현: 편집기 +의 실제 터치가 상위 제스처에 의해 취소되는 호출 스택을 시뮬레이터에서 확인했다. 단일 탭 인식기로 변경하고, 캔버스 +의 확대율 제한 및 무음 retarget 자동 생성을 분리했다. 세 소스와 해당 두 테스트만 수정했다. 집중 exact 32/32 통과, 화면에서 두 +가 각각 자막 1개를 만들고 1회 Undo로 복원됐다. 플레이헤드 이동만 한 경우에는 생성 0회, 실제 문자 입력/연필에는 생성하며 키보드와 정확한 프레임 범위를 유지했다. 물리 외부 키보드 검증은 308 실행을 유지하므로 미완료다. Reports/SUB010A380/runtime-verdict.json 참조.
+- 검증 기준: 정상/낮은 확대율, 편집 전/중, 외부 키보드 연결 상황에서 두 `+`의 한 번 입력이 정확한 무음 프레임에 자막 하나만 동기 생성해야 한다. 문서 잠금·제스처 충돌 차단, 1회 Undo/저장, 기존 자막·원본·57/78큐를 유지한다. 진행 중인 실제 분석을 중단하거나 앱을 교체하지 않고 소스/시뮬레이터 검증과 설치 이후 물리 검증을 분리한다.
+
 ## CUT010F378 · 2177프레임 컷 오탐 재검증
 
 - 원인/요청: 대표님이 같은 29:56 원본의 2177프레임을 오탐으로 지적했다. 306 관측에는 36.3196167초의 sealed runtime `motion_jump`(score 0.3395934)가 기록돼 있다. 이전 230개 기준에 포함된 경계이므로 CUT010E377의 기준 일치를 실제 컷 정답 일치로 해석하지 않는다.
 - 해결/허용 경로: 원본의 해당 구간을 먼저 확인하고 수동 분석 연결부 `ContentViewModel+ManualMediaAnalysis.swift`, `Core/Release/Media/VideoCutAnalysisWindowedRunner.swift`, `VideoCutBoundaryBackgroundDetector.swift`와 해당 집중 테스트 안에서 원인을 좁힌다. temp.md/test.md와 Reports/CUT010F378/에 근거를 남긴다. 봉인 엔진·공개 API·원본 FPS·저장 형식은 유지하며 다른 소유자 변경이 필요하면 경로와 이유를 먼저 보고한다.
 - 검증 기준: 2177 전후 연속 원본/프레임을 검수하고 움직임·실제 hard cut 대조군으로 일반 판정을 검증한다. 진행 중 표시와 최종 확정에 같은 판정을 적용하며, 프레임 이동·누락·첫 결과 지연 및 취소 회귀를 확인한다. 기존 사용자 프로젝트와 57/78큐를 보존한다. 설치가 필요하면 소스 동결 후 새 후보로 main 커밋·푸시→iPad 설치·검증하며 TestFlight는 제외한다.
-- 원본 확인/구현: 307/d8453c9b46d3에서 지정 원본의 짧은 구간 8개를 추출했다. 2177·43081·55927·55930·71879·77283·84255·84258은 장면이 이어지는 움직임이고 2030은 실제 컷이다. 엔진 움직임 후보에만 원본 5프레임 검사를 적용하며 고립된 작은 편집과 불완전한 증거는 유지한다. 검사 결과는 요청 단위로 공유해 최종 단계에서 거부 컷이 다시 생기지 않게 한다. 수치 fixture `ios/TaptionTests/Resources/cut_motion_reference_samples.json`과 상태 계약 `docs/project_reference/FEATURE_BOUNDARIES.md`를 허용 목록에 추가했다. 집중 검사와 새 물리 후보는 진행 중이다.
+- 원본 확인/구현: 2177·43081·55927·55930·71879·77283·84255·84258은 장면이 이어지는 움직임이고 2030은 실제 컷이다. 엔진 움직임 후보에만 원본 5프레임 검사를 적용하며 고립된 작은 편집과 불완전한 증거는 유지한다. 요청별 판정을 진행 중·최종 단계에서 공유한다. 308/d16256dec752e2dfcc27c5072c24ced358c028c6 main 커밋·푸시, 정상 앱 설치와 Help 전체 SHA 확인을 완료했다. 고유 집중 검사 11개 및 iPad 원본 검사 exact 3/3 통과. 실제 재분석에서도 2177 거부, 2030·2533 표시와 첫 결과 198.125초를 기록했다. 원본 프로젝트 177파일과 57/78큐 91파일은 바이트/해시 동일하다.
+- 남은 검증: 대표님이 분석을 그대로 유지하도록 지시했다. UI runner 두 회의 signal kill은 정상 앱 종료와 구분하며 추가 화면 자동화·설치·재실행을 멈췄다. 308 전체 결과·총 시간·최종 저장/재열기 및 취소 재검증은 아직 미완료다. 현재 입력은 `nle_multisource_composition`이므로 과거 raw 원본과 동일 입력 성능 비교로 해석하지 않는다. test.md와 Reports/CUT010F378/ 참조.
 
 ## CUT010S379 · 촬영 장면 속 LED 화면 변화의 컷 오탐
 

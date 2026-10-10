@@ -5235,9 +5235,11 @@ struct TimelineSegmentSurfaceHostTests {
             source.range(of: "let requestedMode", range: gapEntry.upperBound..<source.endIndex)
         )
         let entryBody = String(source[gapEntry.lowerBound..<modePublication.lowerBound])
+        #expect(entryBody.contains("if requestedIsGap, case .entry = admission"))
         #expect(entryBody.contains("onAddSubtitleFromSilenceSegmentReturningID"))
         #expect(entryBody.contains("effectiveMode = mode.updatingEditingTarget(createdID)"))
         #expect(entryBody.contains("effectiveSegmentID = createdID"))
+        #expect(entryBody.contains("let effectiveIsGap = requestedIsGap && effectiveSegmentID == segmentID"))
     }
 
     @Test func keyboardRetentionGapInputUsesReturnedIDBeforeFocusTransfer() throws {

@@ -326,7 +326,7 @@ struct SubtitleEditorSilenceAddHitTargetTests {
         let hitTest = try sourceSlice(
             in: surfaceSource,
             from: "override func hitTest(",
-            to: "override func touchesBegan("
+            to: "@objc private func handleGapAddTap("
         )
         #expect(hitTest.contains("gapAddHitTarget("))
         #expect(hitTest.contains("return nil"))

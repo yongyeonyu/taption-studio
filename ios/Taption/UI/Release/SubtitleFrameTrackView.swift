@@ -1553,7 +1553,10 @@ struct SubtitleFrameTrackView: View, Equatable {
             // Exactly the gaps whose every touch the lane overlay answers, so
             // the tile below and the dense hit-test overlay can stand down for
             // those ids instead of racing the same finger.
-            let laneOverlayOwnsGapTouches = allowsTimelineEditing
+            // The visible add button creates the gap's exact frame range;
+            // it does not require the zoom precision of boundary editing.
+            let laneOverlayOwnsGapTouches = !isDocumentEditingBlocked
+                && showsTimelineSegmentBlocks
                 && subtitleTrackInteractionState.allowsSubtitleTrackGestures
             let laneOverlayOwnedGapIDs: Set<UUID> = laneOverlayOwnsGapTouches
                 ? Set(silenceAddTouchTargets.map(\.id))
