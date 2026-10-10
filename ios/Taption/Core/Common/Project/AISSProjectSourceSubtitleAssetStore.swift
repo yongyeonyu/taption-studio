@@ -151,6 +151,68 @@ nonisolated enum AISSProjectSourceSubtitleAssetStore {
         AISSProjectWaveformPeakAssetStore.fingerprintDigest(sourceKey)
     }
 
+    /// FCPXML restores the media end on its frame grid. Resolve only that
+    /// rounding difference, retaining the original caption/overlay fingerprint.
+    /// Exact matches win; ambiguous or different media identities fail closed.
+    static func matchingPhotoSourceKey(_ requested: String, among keys: Set<String>) -> String? {
+        if keys.contains(requested) { return requested }
+        let parts = requested.split(separator: "|", omittingEmptySubsequences: false)
+        guard parts.count == 5, parts[0] == "photos", !parts[1].isEmpty,
+              let frames = Int(parts[2]), frames > 0,
+              let milliseconds = Double(parts[3]), milliseconds.isFinite, milliseconds > 0,
+              let rate = Double(parts[4]), rate.isFinite, rate > 0 else { return nil }
+        let fps = FrameClockSync.normalizeFPS(rate / 1_000)
+        let gridEndMilliseconds = FrameClockSync.time(for: frames, fps: fps) * 1_000
+        let gridMilliseconds = gridEndMilliseconds.rounded()
+        let roundingAllowance = 500 / fps + 0.5
+        guard abs(milliseconds - gridEndMilliseconds) <= roundingAllowance else { return nil }
+        let matches = keys.filter { key in
+            let other = key.split(separator: "|", omittingEmptySubsequences: false)
+            guard other.count == 5, other[0] == parts[0], other[1] == parts[1],
+                  other[2] == parts[2], other[4] == parts[4],
+                  let otherMilliseconds = Double(other[3]), otherMilliseconds.isFinite,
+                  abs(otherMilliseconds - gridEndMilliseconds) <= roundingAllowance else { return false }
+            return milliseconds == gridMilliseconds || otherMilliseconds == gridMilliseconds
+        }
+        return matches.count == 1 ? matches.first : nil
+    }
+
+    /// Discover the existing fingerprint without changing files. The caller
+    /// still validates its payload, hash, schema and grid through restoreDomain.
+    static func restorationSourceKey(projectURL: URL, requested: String) -> String {
+        let manager = FileManager.default
+        if manager.fileExists(atPath: domainManifestURL(projectURL: projectURL, sourceKey: requested).path) {
+            return requested
+        }
+        let properties: Set<URLResourceKey> = [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]
+        let files = (try? manager.contentsOfDirectory(
+            at: assetsDirectoryURL(projectURL: projectURL),
+            includingPropertiesForKeys: Array(properties), options: [.skipsHiddenFiles]
+        )) ?? []
+        let candidates = Set(files.compactMap { url -> String? in
+            guard url.lastPathComponent.hasPrefix(domainFilenamePrefix),
+                  url.lastPathComponent.hasSuffix(".manifest.json"),
+                  let values = try? url.resourceValues(forKeys: properties),
+                  values.isRegularFile == true, values.isSymbolicLink != true,
+                  let size = values.fileSize, size > 0, size <= 16_384,
+                  let data = try? Data(contentsOf: url),
+                  let manifest = try? JSONDecoder().decode(Manifest.self, from: data),
+                  manifest.schema == schema, manifest.role == domainRole,
+                  manifest.saveGeneration == saveGeneration,
+                  domainManifestURL(projectURL: projectURL, sourceKey: manifest.sourceFingerprint)
+                    .lastPathComponent == url.lastPathComponent else { return nil }
+            let identity = manifest.sourceFingerprint.split(separator: "|", omittingEmptySubsequences: false)
+            guard identity.count == 5, identity[0] == "photos",
+                  Int(identity[2]) == manifest.mediaFrameCount,
+                  let identityRate = Int(identity[4]), identityRate > 0,
+                  manifest.fpsNumerator > 0, manifest.fpsDenominator > 0,
+                  Double(identityRate) == (Double(manifest.fpsNumerator)
+                    / Double(manifest.fpsDenominator) * 1_000).rounded() else { return nil }
+            return manifest.sourceFingerprint
+        })
+        return matchingPhotoSourceKey(requested, among: candidates) ?? requested
+    }
+
     // MARK: - Save
 
     /// Writes the raw caption layer for one source. Partial recognition coverage

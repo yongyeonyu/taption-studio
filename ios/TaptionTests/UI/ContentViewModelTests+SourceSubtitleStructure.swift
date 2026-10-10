@@ -15,6 +15,124 @@ import TaptionSpeechRuntimeKit
 /// legacy projects never enter any of these paths.
 @MainActor
 struct ContentViewModelSourceSubtitleStructureTests {
+    @Test func restoredFractionalPhotoSourcePreservesEditingAndRecognitionCoverage() async throws {
+        let fps = 60_000.0 / 1_001
+        let rawKey = "photos|11111111-1111-4111-8111-111111111111/L0/001|107669|1796272|59940"
+        let clips = NLEMulticlipTimelinePlanner.appendedClips(
+            after: [],
+            mediaDrafts: [.init(
+                sourceURL: URL(string: "ph:///11111111-1111-4111-8111-111111111111%2FL0%2F001"),
+                displayName: "restored-frame-grid.mov",
+                duration: FrameClockSync.time(for: 107_669, fps: fps),
+                fps: fps, sourceSize: nil, kind: .video
+            )],
+            timelineFPS: fps
+        )
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("caption-rounding-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let projectURL = directory.appendingPathComponent("project.fcpxml")
+        let domain = try #require(NLESourceSubtitleDomain(
+            fps: fps, mediaFrameCount: 107_669,
+            entries: [NLESourceSubtitleEntry(startFrame: 3_000, endFrame: 3_120, text: "Stored caption", origin: .importedFile)],
+            recognizedRanges: [0..<107_669]
+        ))
+        let overlay = NLESourceSubtitleOverlay.empty.applyingInsertion(
+            NLESourceSubtitleEntry(startFrame: 30, endFrame: 60, text: "Stored edit", origin: .userInserted)
+        )
+        #expect(AISSProjectSourceSubtitleAssetStore.save(domain: domain, sourceKey: rawKey, projectURL: projectURL))
+        #expect(AISSProjectSourceSubtitleAssetStore.save(overlay: overlay, sourceKey: rawKey, projectURL: projectURL))
+        let model = ContentViewModel()
+        model.nleTimelinePrimaryFPS = fps
+        model.nleTimelineClips = clips
+        model.projectSourceSubtitleStructureEnabled = true
+        model.loadedAISSProjectURL = projectURL
+        Self.setAutoSnap(false, on: model)
+        await model.restoreProjectBundledSourceSubtitlesIfAvailable(projectURL: projectURL)
+        #expect(Set(model.sourceSubtitleKeyByClipID(for: clips).values) == [rawKey])
+        #expect(model.provenDirectSourceSubtitleKey() == rawKey)
+        #expect(model.currentSourceSubtitleRecognitionJobs().isEmpty)
+        let before = model.subtitles
+        #expect(before.filter { !$0.isGap }.map(\.text) == ["Stored edit", "Stored caption"])
+        model.subtitles.append(SubtitleSegment(
+            index: model.nextSubtitlePersistentIndex(),
+            start: FrameClockSync.time(for: 100, fps: fps),
+            end: FrameClockSync.time(for: 150, fps: fps), text: "New edit"
+        ))
+        model.registerSubtitleEdit(before: before)
+        #expect(model.subtitles.filter { !$0.isGap }.count == 3)
+        #expect(model.undoSubtitleEdit())
+        #expect(model.subtitles.filter { !$0.isGap }.map(\.id) == before.filter { !$0.isGap }.map(\.id))
+        #expect(model.nleSourceSubtitleStore.overlays[rawKey] == overlay)
+    }
+
+    @Test func progressiveFractionalPhotoSplitPreservesInsertedSubtitleAndUndo() throws {
+        let fps = 60_000.0 / 1_001
+        let original = try #require(NLEMulticlipTimelinePlanner.appendedClips(
+            after: [],
+            mediaDrafts: [.init(
+                sourceURL: URL(string: "ph:///11111111-1111-4111-8111-111111111111%2FL0%2F001"),
+                displayName: "fractional-tail.mov",
+                duration: 1_796.272,
+                fps: fps,
+                sourceSize: nil,
+                kind: .video
+            )],
+            timelineFPS: fps
+        ).first)
+        let sourceKey = try #require(NLEWaveformSourceIdentity.photoLibrary(for: original))
+        let entries = (0..<490).map { index in
+            NLESourceSubtitleEntry(
+                startFrame: 3_000 + index * 200,
+                endFrame: 3_120 + index * 200,
+                text: "Caption \(index + 1)",
+                origin: .importedFile
+            )
+        }
+        let domain = try #require(NLESourceSubtitleDomain(
+            fps: fps,
+            mediaFrameCount: original.sourceMediaFrameCount,
+            entries: entries
+        ))
+        let model = ContentViewModel()
+        model.nleTimelinePrimaryFPS = fps
+        model.nleTimelineClips = [original]
+        model.projectSourceSubtitleStructureEnabled = true
+        model.nleSourceSubtitleStore.promote(domain, for: sourceKey)
+        Self.setAutoSnap(false, on: model)
+        #expect(model.sourceSubtitleKeyByClipIDOverride == nil)
+        #expect(model.reprojectSourceSubtitles(reason: "fractional_source_activation"))
+        let before = model.subtitles.filter { !$0.isGap }
+        #expect(before.count == 490)
+
+        model.beginProgressiveClipAnalysisEditBatch()
+        for frame in [2_030, 4_096, 8_192] {
+            #expect(model.applyProgressiveClipAnalysisBoundary(frame).splitCount == 1)
+        }
+        let beforeInsertion = model.subtitles
+        let inserted = SubtitleSegment(
+            index: model.nextSubtitlePersistentIndex(),
+            start: FrameClockSync.time(for: 30, fps: fps),
+            end: FrameClockSync.time(for: 60, fps: fps),
+            text: "Concurrent caption"
+        )
+        model.subtitles.append(inserted)
+        model.registerSubtitleEdit(before: beforeInsertion)
+        #expect(model.subtitles.filter { !$0.isGap }.count == 491)
+        #expect(model.subtitles.contains { $0.id == inserted.id })
+        #expect(model.undoSubtitleEdit())
+        let restored = model.subtitles.filter { !$0.isGap }
+        #expect(restored.map(\.id) == before.map(\.id))
+        #expect(restored.map(\.text) == before.map(\.text))
+        #expect(restored.map(\.start) == before.map(\.start))
+        #expect(restored.map(\.end) == before.map(\.end))
+        #expect(model.nleSourceSubtitleStore.domains[sourceKey] == domain)
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 2_030, 4_096, 8_192])
+        model.completeProgressiveClipAnalysisEditBatch(focusFrame: nil)
+        #expect(model.subtitles.filter { !$0.isGap }.count == 490)
+    }
+
     @Test("Additional recognition failure preserves captions and rejects a stale completion")
     func additionalRecognitionFailurePreservesCaptionsAndRejectsStaleCompletion() throws {
         let entry = NLESourceSubtitleEntry(startFrame: 0, endFrame: 30, text: "preserved", origin: .importedFile)

@@ -218,9 +218,13 @@ extension ContentViewModel {
             return
         }
         let projectPath = projectURL.path
-        for key in keys.sorted() {
+        for requestedKey in keys.sorted() {
             let outcome = await Task.detached(priority: .utility) {
-                (
+                let key = AISSProjectSourceSubtitleAssetStore.restorationSourceKey(
+                    projectURL: projectURL, requested: requestedKey
+                )
+                return (
+                    sourceKey: key,
                     domain: AISSProjectSourceSubtitleAssetStore.restoreDomain(
                         projectURL: projectURL,
                         sourceKey: key
@@ -236,6 +240,7 @@ extension ContentViewModel {
                 projectSourceSubtitleStructureEnabled else {
                 return
             }
+            let key = outcome.sourceKey
             var installedDomain = false
             var installedOverlay = false
             switch outcome.domain {
@@ -476,7 +481,7 @@ extension ContentViewModel {
             $0.kind == .video && $0.timelineEndFrame > $0.timelineStartFrame
         }
         if videoClips.isEmpty {
-            return nleWaveformSourceKeyForSelectedVideo()
+            return nleWaveformSourceKeyForSelectedVideo().map(resolvedSourceSubtitleKey)
         }
         guard videoClips.count == 1, let clip = videoClips.first,
               clip.timelineStartFrame == 0,
@@ -484,7 +489,7 @@ extension ContentViewModel {
               clip.sourceEndFrame >= clip.sourceMediaFrameCount else {
             return nil
         }
-        return nleWaveformSourceKey(for: clip)
+        return nleWaveformSourceKey(for: clip).map(resolvedSourceSubtitleKey)
     }
 
     /// (a) 프로젝트 생성 시 사용자가 연 자막 파일 → `.importedFile` 도메인.
@@ -674,7 +679,8 @@ extension ContentViewModel {
         }
         if videoClips.isEmpty {
             guard videoState.totalFrames > 0,
-                  let key = nleWaveformSourceKeyForSelectedVideo(), !key.isEmpty else {
+                  let key = nleWaveformSourceKeyForSelectedVideo().map(resolvedSourceSubtitleKey),
+                  !key.isEmpty else {
                 return []
             }
             let domain = nleSourceSubtitleStore.domain(for: key)
@@ -694,7 +700,7 @@ extension ContentViewModel {
                 )
             ]
         }
-        let keyByClipID = nleWaveformSourceKeyByClipID(for: videoClips)
+        let keyByClipID = sourceSubtitleKeyByClipID(for: videoClips)
         var keyOrder: [String] = []
         var clipsByKey: [String: [AISSProjectMappedClip]] = [:]
         for clip in videoClips {
@@ -727,7 +733,7 @@ extension ContentViewModel {
         var mediaURLBySourceKey: [String: URL] = [:]
         var inputMetadataBySourceKey: [String: [String: AutomationLogValue]] = [:]
         let videoClips = nleTimelineClips.filter { $0.kind == .video }
-        let keyByClipID = nleWaveformSourceKeyByClipID(for: videoClips)
+        let keyByClipID = sourceSubtitleKeyByClipID(for: videoClips)
         for clip in videoClips {
             guard let key = keyByClipID[clip.id], mediaURLBySourceKey[key] == nil else {
                 continue
@@ -741,7 +747,7 @@ extension ContentViewModel {
             }
         }
         if mediaURLBySourceKey.isEmpty,
-           let key = nleWaveformSourceKeyForSelectedVideo(),
+           let key = nleWaveformSourceKeyForSelectedVideo().map(resolvedSourceSubtitleKey),
            let url = selectedVideoURL, url.isFileURL {
             mediaURLBySourceKey[key] = url
             inputMetadataBySourceKey[key] = ["url_resolution": .string("selected_video_fallback")]

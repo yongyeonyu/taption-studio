@@ -8,6 +8,65 @@ import Testing
 /// uses the measured-equivalent level-qualified plan. The lightweight import
 /// prescan remains an app-owned detector.
 struct TaptionCutAnalysisRuntimeBoundaryTests {
+    @Test func photoIdentitySurvivesProgressiveSplitWithFractionalMediaTail() throws {
+        let fps = 60_000.0 / 1_001
+        let original = try #require(NLEMulticlipTimelinePlanner.appendedClips(
+            after: [],
+            mediaDrafts: [.init(
+                sourceURL: URL(string: "ph:///11111111-1111-4111-8111-111111111111%2FL0%2F001"),
+                displayName: "fractional-tail.mov",
+                duration: 1_796.272,
+                fps: fps,
+                sourceSize: nil,
+                kind: .video
+            )],
+            timelineFPS: fps
+        ).first)
+        #expect(original.sourceMediaFrameCount == 107_669)
+        let sourceKey = try #require(NLEWaveformSourceIdentity.photoLibrary(for: original))
+        guard case let .success(.cutAdded(result)) = NLESingleVideoTrackEditor.apply(
+            .addCut(clipID: original.id, timelineFrame: 2_030, minimumSideFrames: 1),
+            to: [original], timelineFPS: fps
+        ) else {
+            Issue.record("The valid source should split at its authored frame")
+            return
+        }
+        #expect(result.clips.map(\.timelineStartFrame) == [0, 2_030])
+        #expect(result.clips.last?.timelineEndFrame == 107_669)
+        #expect(Set(result.clips.compactMap {
+            NLEWaveformSourceIdentity.photoLibrary(for: $0)
+        }) == [sourceKey])
+        #expect(result.clips.allSatisfy {
+            $0.sourceMediaDuration == original.sourceMediaDuration
+        })
+        var clips = result.clips
+        for frame in [4_096, 8_192, 107_668] {
+            let target = try #require(clips.first {
+                $0.timelineStartFrame < frame && frame < $0.timelineEndFrame
+            })
+            guard case let .success(.cutAdded(next)) = NLESingleVideoTrackEditor.apply(
+                .addCut(clipID: target.id, timelineFrame: frame, minimumSideFrames: 1),
+                to: clips, timelineFPS: fps
+            ) else {
+                Issue.record("A repeated cut should retain its source")
+                return
+            }
+            clips = next.clips
+        }
+        let restored = try JSONDecoder().decode(
+            [AISSProjectMappedClip].self, from: JSONEncoder().encode(clips)
+        )
+        #expect(restored == clips)
+        #expect(restored.map(\.timelineStartFrame) == [0, 2_030, 4_096, 8_192, 107_668])
+        #expect(restored.last?.sourceEnd == original.sourceMediaDuration)
+        #expect(restored.allSatisfy {
+            NLEWaveformSourceIdentity.photoLibrary(for: $0) == sourceKey
+                && $0.sourceInstanceID == original.sourceInstanceID
+                && $0.sourceMediaFrameCount == 107_669
+                && $0.fps == original.fps
+        })
+    }
+
     @Test func projectReferencesOnlyCanonicalRuntimeAsActiveProduct() throws {
         let project = try Self.sourceText("taption.xcodeproj/project.pbxproj")
         #expect(

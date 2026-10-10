@@ -7,13 +7,10 @@
 - 검증 기준: 원본 짧은 연속 구간 검수 후 오탐 판정, 밝기/실제 컷/점진 전환/분할 이음새 회귀, 동일 iPad 기존→4096분할→분할→기존 비교, 첫 컷·전체 시간·메모리 표본·발열·취소, 동일29:56 전체 분석과 자동 스냅·저장/cold 재열기, 통제 프로젝트의 취소/백그라운드/동시 편집을 증거별로 판정한다. 기존230개와 차이는 원본 검수하고 봉인 엔진/FPS/프로젝트/57·78큐를 보존한다.
 - 표시 소유자 확인: AutoCaptionMenuView 대신 실제 소유자 UI/Release/WaveformVADRunPopupView.swift의 컷 진행 행만 수정한다. 가중치 전체 %를 실제 완료량처럼 표시하지 않고 엔진 단계·관측 프레임 수·경과 시간을 표시한다. 관련 RuntimeBoundary 테스트를 허용 범위에 포함한다.
 - 추가 허용 소유자: iPad305에서 단독 컷 분석 중 메뉴 정지가 무효임을 재현했다. UI/Release/ContentViewModel+AutoCaptionMenuRun.swift와 UI/ContentViewModelTests+AutoCaptionCombinedRunArm.swift에서 명시적 메뉴 정지 시 단독 컷 작업도 취소하고, 설정 요약 초기화는 실행을 중단하지 않도록 회귀 검증한다. 통제 A/B는 시스템 열 경고로 테스트 앱이 종료되어 비교 사이 냉각·시작 열 상태 기록을 추가한다.
+- 진행 중 발견: 306 전체 분석에서 원본 자막 490개를 불러온 뒤, 21:35 자막 추가(write-back)에서 표시가 1개로, 21:36 되돌리기에서 0개로 줄었다. 같은 시각 저장된 원본 자막 도메인은 490개다. 별도 검증용 _5 사본의 연결·투영 경로를 조사하며 원인과 보존 기준을 확인하기 전 자막 보존·전체 검증을 완료로 처리하지 않는다. Reports/CUT010E377/subtitle-projection-anomaly.json 참조.
+- 추가 범위 승인: 대표님이 자막 추가·되돌리기 조작을 확인했고 “자막 연결 수정까지 진행”을 승인했다. NLESingleVideoTrackEngineAdapter.swift의 앱 모델 복원부와 TaptionCutAnalysisRuntimeBoundaryTests.swift·ContentViewModelTests+SourceSubtitleStructure.swift를 허용 목록에 추가한다. 원본 1796.272초가 프레임 경계 1796.277817초로 늘어 Photos 키가 나뉘는 1/1 FAIL을 재현했으며, 프레임/FPS를 유지하면서 마지막 원본 끝값을 보존한다. 반복 컷·자막 추가/되돌리기·저장/재열기로 검증한다. scope-extension-caption-approval.json 참조.
+- 자막 연결 후속 소유자: 저장 형식은 전체 소스 길이를 프레임으로 복원하므로, 승인된 자막 연결 수정의 재열기 기준을 위해 Core/Common/Project/AISSProjectSourceSubtitleAssetStore.swift, UI/Release/ContentViewModel+SourceSubtitleDomain.swift·ContentViewModel+SourceSubtitleStructure.swift 및 해당 AssetStore/Core·SourceSubtitleStructure/UI 테스트를 추가한다. 정확 키 우선, Photos ID/프레임/FPS 동일·반 프레임 반올림 차이·유일 일치만 기존 키에 연결하며 manifest/hash 검증과 원본 파일을 보존한다. 새 포맷·전역 파형 키·공개 엔진 API는 변경하지 않는다.
 - 전달: 집중 검사 후 새 후보 main 커밋·푸시, iPad 설치·실영상 검증까지 승인됨. TestFlight 제외. 120000프레임 초과 원본 미접근 검증은 계속 OPEN이다.
-
-## CUT010F376 · 30분 영상의 밝기 변화 컷 오탐 의심 검수
-
-- 원인/근거: CUT010A375의 304 실기기 전체 분석에서 기존 230개 컷이 동일하게 재현됐고, 추가 검사 경로가 79733프레임(22:10.212)에 컷 1개를 더했다. 79729/79732/79733/79736프레임 화면은 같은 인물·배경의 움직임이 이어지고 밝기만 급변해 오탐이 의심된다. 단일 화면만으로 전체 컷 정확도를 PASS 처리하지 않는다.
-- 후속 해결: 원본의 해당 짧은 구간을 정답 검수하고, 봉인 엔진을 보존하면서 앱 소유 복구 후보의 지속성/밝기 변화 판정을 검토한다. 명확한 근거 없이 정밀도·임계값이나 전체 컷을 변경하지 않는다. 수정 시 해당 소유자와 회귀 범위를 먼저 확정한다.
-- 검증 기준: 이 밝기 변화 구간의 불필요 분할 제거, 기존 230개 경계·실제 hard cut/점진 전환·FPS·저장 의미 유지. 근거는 Reports/CUT010L369/photos-30m-304의 final-cut-frames.json과37581/37582 인접 프레임 화면이다.
 
 ## OPT010C370 · 컷 경계 분석·자막 비용 최적화의 실기기 비교와 후속 실험
 

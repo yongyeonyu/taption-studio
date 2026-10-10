@@ -73,13 +73,21 @@ extension ContentViewModel {
         if let override = sourceSubtitleKeyByClipIDOverride {
             return override
         }
-        var keys = nleWaveformSourceKeyByClipID(for: clips)
+        var keys = nleWaveformSourceKeyByClipID(for: clips).mapValues {
+            resolvedSourceSubtitleKey($0)
+        }
         if keys[Self.sourceSubtitleDirectClipID] == nil,
            clips.contains(where: { $0.id == Self.sourceSubtitleDirectClipID }),
            let directKey = nleWaveformSourceKeyForSelectedVideo() {
-            keys[Self.sourceSubtitleDirectClipID] = directKey
+            keys[Self.sourceSubtitleDirectClipID] = resolvedSourceSubtitleKey(directKey)
         }
         return keys
+    }
+
+    func resolvedSourceSubtitleKey(_ key: String) -> String {
+        AISSProjectSourceSubtitleAssetStore.matchingPhotoSourceKey(
+            key, among: Set(nleSourceSubtitleStore.domains.keys)
+        ) ?? key
     }
 
     // MARK: - Projection (표시 전환)

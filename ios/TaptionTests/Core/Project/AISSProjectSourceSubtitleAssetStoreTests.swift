@@ -7,6 +7,68 @@ import Testing
 /// source waveform asset it sits next to — a caption asset that half-restores
 /// would put text on the wrong words.
 struct AISSProjectSourceSubtitleAssetStoreTests {
+    @Test func photoFrameRoundingAliasRejectsOtherSourcesAndAmbiguity() {
+        let raw = "photos|asset/L0/001|107669|1796272|59940"
+        let grid = "photos|asset/L0/001|107669|1796278|59940"
+        #expect(AISSProjectSourceSubtitleAssetStore.matchingPhotoSourceKey(grid, among: [raw]) == raw)
+        #expect(AISSProjectSourceSubtitleAssetStore.matchingPhotoSourceKey(raw, among: [grid]) == grid)
+        #expect(AISSProjectSourceSubtitleAssetStore.matchingPhotoSourceKey(grid, among: [raw, grid]) == grid)
+        for milliseconds in [1_796_269, 1_796_286] {
+            let roundedEdge = "photos|asset/L0/001|107669|\(milliseconds)|59940"
+            #expect(AISSProjectSourceSubtitleAssetStore.matchingPhotoSourceKey(grid, among: [roundedEdge]) == roundedEdge)
+        }
+        for other in [
+            "photos|other/L0/001|107669|1796272|59940",
+            "photos|asset/L0/001|107668|1796272|59940",
+            "photos|asset/L0/001|107669|1796272|60000",
+            "photos|asset/L0/001|107669|1796250|59940",
+            "photos|asset/L0/001|107669|1796268|59940",
+            "photos|asset/L0/001|107669|1796287|59940",
+            "canonical|asset/L0/001|107669|1796272|59940"
+        ] {
+            #expect(AISSProjectSourceSubtitleAssetStore.matchingPhotoSourceKey(grid, among: [other]) == nil)
+        }
+        let secondRaw = "photos|asset/L0/001|107669|1796273|59940"
+        #expect(AISSProjectSourceSubtitleAssetStore.matchingPhotoSourceKey(grid, among: [raw, secondRaw]) == nil)
+        #expect(AISSProjectSourceSubtitleAssetStore.matchingPhotoSourceKey(raw, among: [secondRaw]) == nil)
+    }
+
+    @Test func photoFrameRoundingRestoresOriginalDomainAndOverlayWithoutRewriting() throws {
+        let projectURL = try Self.makeProjectURL()
+        defer { try? FileManager.default.removeItem(at: projectURL.deletingLastPathComponent()) }
+        let raw = "photos|asset/L0/001|107669|1796272|59940"
+        let grid = "photos|asset/L0/001|107669|1796278|59940"
+        let domain = try #require(NLESourceSubtitleDomain(
+            fps: 60_000.0 / 1_001,
+            mediaFrameCount: 107_669,
+            entries: [Self.entry(3_000, 3_100, "Preserved")]
+        ))
+        let overlay = NLESourceSubtitleOverlay.empty
+            .applyingInsertion(Self.entry(30, 60, "Inserted", origin: .userInserted))
+        #expect(AISSProjectSourceSubtitleAssetStore.save(domain: domain, sourceKey: raw, projectURL: projectURL))
+        #expect(AISSProjectSourceSubtitleAssetStore.save(overlay: overlay, sourceKey: raw, projectURL: projectURL))
+        let payloadURL = AISSProjectSourceSubtitleAssetStore.domainURL(projectURL: projectURL, sourceKey: raw)
+        let before = try Data(contentsOf: payloadURL)
+        let restoredKey = AISSProjectSourceSubtitleAssetStore.restorationSourceKey(projectURL: projectURL, requested: grid)
+        #expect(restoredKey == raw)
+        #expect(AISSProjectSourceSubtitleAssetStore.restoreDomain(projectURL: projectURL, sourceKey: restoredKey) == .restored(domain))
+        #expect(AISSProjectSourceSubtitleAssetStore.restoreOverlay(projectURL: projectURL, sourceKey: restoredKey) == .restored(overlay))
+        #expect(try Data(contentsOf: payloadURL) == before)
+        #expect(!FileManager.default.fileExists(atPath: AISSProjectSourceSubtitleAssetStore.domainURL(projectURL: projectURL, sourceKey: grid).path))
+
+        try Data("corrupt".utf8).write(to: payloadURL)
+        guard case .miss = AISSProjectSourceSubtitleAssetStore.restoreDomain(projectURL: projectURL, sourceKey: restoredKey) else {
+            Issue.record("An alias must not bypass the stored payload hash")
+            return
+        }
+        #expect(AISSProjectSourceSubtitleAssetStore.save(
+            domain: try Self.makeDomain(), sourceKey: raw, projectURL: projectURL
+        ))
+        #expect(AISSProjectSourceSubtitleAssetStore.restorationSourceKey(
+            projectURL: projectURL, requested: grid
+        ) == grid)
+    }
+
     private static let sourceKey = "canonical|source.mov|4096|1700000000"
     private static let otherSourceKey = "canonical|other.mov|2048|1700000001"
 

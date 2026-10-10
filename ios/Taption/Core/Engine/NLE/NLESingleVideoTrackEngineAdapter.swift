@@ -208,6 +208,11 @@ nonisolated enum NLESingleVideoTrackEngineAdapter {
                 sourceDuration: FrameClockSync.time(for: sourceFrameCount, fps: sourceFPS),
                 sourceStartFrame: clip.sourceStartFrame,
                 sourceEndFrame: clip.sourceEndFrame,
+                // The final frame edge can differ from the raw media end by a
+                // fraction of a frame. A cut must not change source identity.
+                sourceEnd: clip.sourceEndFrame == template.sourceMediaFrameCount
+                    ? template.sourceMediaDuration
+                    : FrameClockSync.time(for: clip.sourceEndFrame, fps: sourceFPS),
                 sourceMediaFrameCount: clip.sourceMediaFrameCount,
                 sourceMediaDuration: template.sourceMediaDuration,
                 fps: clip.sourceFPS,
