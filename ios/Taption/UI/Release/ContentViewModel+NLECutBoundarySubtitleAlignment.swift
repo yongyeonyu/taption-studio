@@ -1,6 +1,80 @@
 import Foundation
 
 extension ContentViewModel {
+    /// Enabling the switch after analysis is an explicit edit of the current
+    /// document. Active analysis retains its own timing/undo transaction.
+    func alignCurrentSubtitlesToExistingCutsAfterEnablingAutoSnap() {
+        let skipReason: String?
+        if cutBoundaryDetectionTask != nil
+            || progressiveClipAnalysisEditSnapshot != nil
+            || whisperUserRecognitionTask != nil
+            || sourceSubtitleRecognitionTask != nil
+            || autoCaptionDefersCutAlignmentUntilBothComplete {
+            skipReason = "analysis_in_progress"
+        } else if isSubtitleEditingSessionActive || isNLEClipReorderPreviewSessionActive {
+            skipReason = "edit_in_progress"
+        } else if !subtitleAutoSnapToCutEnabled {
+            skipReason = "disabled"
+        } else {
+            skipReason = nil
+        }
+        if let skipReason {
+            logAutomation("subtitle_auto_snap_existing_cuts", fields: [
+                "status": .string("skipped"), "reason": .string(skipReason)
+            ])
+            return
+        }
+
+        let totalFrames = max(
+            videoState.totalFrames,
+            nleTimelineClips.map(\.timelineEndFrame).max() ?? 0
+        )
+        // Project endpoints alone do not establish an analyzed cut.
+        let cuts = exactSubtitleAlignmentCutFrames().filter { $0 > 0 && $0 < totalFrames }
+        guard !cuts.isEmpty, subtitles.contains(where: { !$0.isGap }) else {
+            logAutomation("subtitle_auto_snap_existing_cuts", fields: [
+                "status": .string("skipped"),
+                "reason": .string(cuts.isEmpty ? "no_cuts" : "no_subtitles")
+            ])
+            return
+        }
+
+        let before = subtitles
+        let fps = currentImportedSubtitleNormalizationFPS
+        let result = SubtitleCutGapAlignmentPolicy.align(
+            before,
+            fps: fps,
+            totalFrames: totalFrames,
+            exactCutFrames: cuts,
+            speechRanges: [],
+            nearbyCutSnapThresholdFrames: max(1, FrameClockSync.frame(
+                for: 3.0, fps: fps, mode: .floor
+            )),
+            alignsNonCutGaps: false
+        )
+        guard result.didChange else {
+            logAutomation("subtitle_auto_snap_existing_cuts", fields: [
+                "status": .string("unchanged"), "cut_count": .int(cuts.count)
+            ])
+            return
+        }
+
+        // Stage source overlays before publishing, so projection cannot undo
+        // the snap and each consumer receives one canonical visible revision.
+        let writeBack = applySourceSubtitleWriteBackIfNeeded(before: before, after: result.subtitles)
+        if writeBack?.projectionApplied != true {
+            subtitles = result.subtitles
+        }
+        registerSubtitleEditAfterSourceWriteBack(before: before, overlayCommit: writeBack?.overlayCommit)
+        logSubtitleCutGapAlignment(result, context: "subtitle_auto_snap_enabled", mode: "existing_cuts")
+        logAutomation("subtitle_auto_snap_existing_cuts", fields: [
+            "status": .string("applied"),
+            "cut_count": .int(cuts.count),
+            "changed_edge_count": .int(result.changedEdgeCount),
+            "subtitle_revision": .int(subtitleSourceRevision)
+        ])
+    }
+
     struct CutBoundarySubtitleAlignmentResult {
         let snappedEdgeCount: Int
         let mergedSubtitleCount: Int

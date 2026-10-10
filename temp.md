@@ -2,15 +2,15 @@
 
 ## DEV010I374 · main 커밋·푸시 후 iPad 설치·검증
 
-- 요청/범위: 대표님이 워크트리 클린·main 커밋/푸시·iPad 다운로드와 테스트를 승인했다. 현재 main의 303 후보는44f953b72ca47d29dded54873d22d7c4ac7e8f57이며 이후 변경은 검증·진단 문서다. SNP010L373 수정 포함 여부는 별도 범위 질문으로 구분하고 기존 준비·보존 작업을 진행한다.
+- 요청/범위: 대표님이 워크트리 클린·main 커밋/푸시·iPad 다운로드와 테스트를 승인했다. 현재 main의 303 후보는44f953b72ca47d29dded54873d22d7c4ac7e8f57이며 이후 변경은 검증·진단 문서다. 대표님이 자동 스냅 수정까지 포함한 새 후보의 커밋·푸시·설치·검증을 명시 승인했다. 기존303은 비교 기준이며 새 후보를 준비한다.
 - 보존/소유자: temp.md, test.md, 활성303 릴리스 노트, Reports/DEV010I374/ 및 해당 handoff/만 현재 기록한다. 연결 iPad의 앱은302다. 설치 전 Preferences·Taption 설정·Documents/project·BatchCaptionQueue 사본과 해시를 확보한다. 기존 저장 프로젝트·원본 미디어·57/78 대기열을 삭제하거나 재시작하지 않는다.
 - 실행/기준: 기존 후보의 source·version·서명·기기 provisioning을 검증하고 현재 승인 변경만 커밋·일반 push한 뒤 원격 SHA와 clean 상태를 확인한다. iPad 설치·직접 버전/SHA·정상 실행, 실제 메뉴/스냅 검증 및 저장 자료 보존을 각각 판정한다. 알려진 자동 스냅 미수정 결과를 PASS로 바꾸지 않고 새 소스가 생기면 새 후보로 구분한다.
 
 ## SNP010L373 · 컷 분석 완료 후 자막 자동 스냅의 사후 적용 누락
 
 - 원인/확인: 대표님 요청으로 현재 iPad302의15:10~15:17 로그를 직접 수집했다.15:10:47 컷230개·분할230회는 완료됐으나, 유지된209개 progressive 경계는 스냅 게시0건이며 최종 자막 게시도 magnet=false/변경0건이다. 분석 중 보류·concurrent revision 보호가 기록됐고 최종 양쪽 완료에서도 alignment_enabled=false다. 초반 로그가 잘려 arm이 꺼진 계기는 미확정이다. 진단 완료 근거는 test.md와 Reports/SNP010L373/diagnosis.md, diagnosis-verdict.json이다.
-- 남은 수정: 자막 자동 스냅 토글은 ContentViewModel+Settings.swift에서 설정 저장만 하며 이미 분석된 컷/현재 자막에 재적용하지 않는다. 컷 정렬 소유자 ContentViewModel+NLECutBoundarySubtitleAlignment.swift 및 기존 프레임 정렬 정책과 연결해 완료 후 OFF→ON에서 한 번 적용하도록 수정해야 한다.302와 현재303의 관련5개 소유자는 바이트까지 같아303 설치만으로 해결되지 않는다. 이번 요청에서는 진단만 실행했고 앱 소스는 변경하지 않았다.
-- 검증 기준: 컷/자막이 있는 완료 상태에서 정확 컷 프레임 정렬, 컷 없음/자막 없음, 반복ON 무변경, Undo1회·저장/재열기·즉시 화면 갱신, 동시 인식/전경 편집 보호를 확인한다. 원본 FPS·미디어·자막 텍스트/화자/최신 편집을 보존하고 토글 적용/생략 이유를 기록한다. 실행별 arm 해제 원인의 추가 재현은 사후 토글 누락과 분리한다. 현재 기록 허용 경로는 temp.md, test.md, Reports/SNP010L373/이다.
+- 남은 수정: 자막 자동 스냅 토글은 ContentViewModel+Settings.swift에서 설정 저장만 하며 이미 분석된 컷/현재 자막에 재적용하지 않는다. 컷 정렬 소유자 ContentViewModel+NLECutBoundarySubtitleAlignment.swift 및 기존 프레임 정렬 정책과 연결해 완료 후 OFF→ON에서 한 번 적용하도록 수정해야 한다.302와 현재303의 관련5개 소유자는 바이트까지 같아303 설치만으로 해결되지 않는다. 진단 이후 대표님이 수정·새 후보 설치를 승인해 현재 구현·검증 중이다.
+- 검증 기준: 컷/자막이 있는 완료 상태에서 정확 컷 프레임 정렬, 컷 없음/자막 없음, 반복ON 무변경, Undo1회·저장/재열기·즉시 화면 갱신, 동시 인식/전경 편집 보호를 확인한다. 원본 FPS·미디어·자막 텍스트/화자/최신 편집을 보존하고 토글 적용/생략 이유를 기록한다. 실행별 arm 해제 원인의 추가 재현은 사후 토글 누락과 분리한다. 수정 허용 경로는 ContentViewModel+Settings.swift, ContentViewModel+NLECutBoundarySubtitleAlignment.swift, ContentViewModel+ImportCorrection.swift(설명), ContentViewModelTests+SourceSubtitleStructure.swift, temp.md/test.md, Reports/SNP010L373/ 및 DEV010I374/이다. 소스 동결 후 버전4소유자만 추가한다.
 
 ## OPT010C370 · 컷 경계 분석·자막 비용 최적화의 실기기 비교와 후속 실험
 

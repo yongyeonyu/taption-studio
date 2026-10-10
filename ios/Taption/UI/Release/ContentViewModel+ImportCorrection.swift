@@ -127,8 +127,8 @@ extension ContentViewModel {
     ) -> [SubtitleSegment] {
         // Import is deterministic regardless of the live Clip Analysis toggle:
         // existing authoritative cuts and sub-second gaps are part of the import
-        // normalization contract. The toggle only controls future progressive
-        // cut callbacks.
+        // normalization contract. The toggle controls progressive callbacks
+        // and explicit OFF-to-ON alignment of the completed document.
         guard videoState.totalFrames > 0 else {
             return source
         }

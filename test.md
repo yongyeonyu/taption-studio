@@ -1150,3 +1150,11 @@
 - 코드 진단: 자막 자동 스냅의 Popup→ContentView→updateSubtitleAutoSnapToCutEnabled는 설정 저장과 미저장 상태만 변경하며 확정 컷/현재 자막 재적용 호출이 없다. 별도 컷·공백 정렬 스위치도 다음 인식 시작용 설정만 바꾼다. 컷 적용·정렬·설정·팝업·루트 바인딩5개 파일은302 runtime SHA와 현재303에서 해시가 동일하다. 따라서 완료 후 토글만 켜서 스냅되지 않는 직접적인 경로 누락은 현재303에도 남아 있다.
 - 제한/보존: 초반 로그가 롤링되어 실행별 arm이 처음부터 꺼져 있었는지 전경 편집 보호로 해제됐는지 미확정이다. 보호 flag만으로 사용자 수동 편집이나 STT 자동 게시 오인을 단정하지 않는다. 해당 토글의 정확한 시각 이벤트도 없다. 저장된 별도 컷·공백 설정true와 실시간 실행 arm=false를 구분했고, 없는 auto-snap preference 키를false로 해석하지 않았다. iPad 화면·설정은 읽기만 했으며 앱/프로젝트/미디어/실행 상태를 변경하지 않았다.
 - 근거/후속: Reports/SNP010L373/diagnosis.md, diagnosis-verdict.json, selected-events.json, source-owner-comparison.json, current-setting-readback.json, ipad-current-screen.png 및 원시 로그. 진단은 완료했고 사후 토글 적용 수정과 실기기 검증은temp.md에 남겼다. 소스 수정·테스트/빌드·설치·Git 커밋/푸시는 실행하지 않았다.
+
+
+## SNP010L373 · 분석 완료 후 자동 스냅 수정 / DEV010I374 새 후보
+
+- 대표님이 자동 스냅 수정·새 후보 main 커밋/푸시·iPad 설치/검증을 명시 승인했다.
+- OFF→ON 콜백에서 현재 완료 문서의 내부 정확 컷만 정책에 전달한다. 비컷 간격은 유지하며 원본 overlay를 먼저 갱신하고 화면1회·Undo1회를 게시한다. 진행 중 분석/인식/편집은 현재 소유자에게 맡기고 적용/생략 사유를 기록한다.
+- 변경 소유자4개는 Reports/SNP010L373/implementation-allowlist.json과 source-freeze.json에 고정했다. 시뮬레이터 exact12/12 PASS(신규5·회귀7), 실패/스킵/누락0. focused-fix-r1.xcresult 및 focused-fix-r1-verdict.json. 신규 테스트는 OFF→ON·반복ON·OFF·비컷 간격·입력 없음·24/59.94fps·진행 중 상태·즉시 게시1회·Undo/Redo·overlay 직렬화 복원을 확인한다.
+- 이전303 iPad native exact7/7 PASS는 비교 기준이다(Reports/DEV010I374/native-r1-verdict.json). 실프로젝트 전체611122635bytes/2248파일 사본과 해시를 보존했다. 새304의 설치/직접readback/실화면은 아직 진행 중이며 시뮬레이터 결과와 구분한다.

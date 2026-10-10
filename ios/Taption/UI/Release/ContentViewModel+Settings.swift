@@ -330,6 +330,13 @@ extension ContentViewModel {
             subtitleAutoSnapToCutEnabled = enabled
             ClipAnalysisSettingsStore.saveSubtitleAutoSnapEnabled(enabled)
             refreshProjectUserSettingsUnsavedChanges()
+            logAutomation("subtitle_auto_snap_switch_changed", fields: [
+                "enabled": .bool(enabled),
+                "status": .string("ok")
+            ])
+            if enabled {
+                alignCurrentSubtitlesToExistingCutsAfterEnablingAutoSnap()
+            }
         }
 
         func applyDefaultProjectUserSettingsForProjectOpen() {

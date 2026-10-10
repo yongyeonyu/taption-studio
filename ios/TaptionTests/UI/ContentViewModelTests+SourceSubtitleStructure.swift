@@ -1490,6 +1490,145 @@ struct ContentViewModelSourceSubtitleStructureTests {
         #expect(model.subtitles.map(Self.frameRange) == [0..<60, 60..<120])
     }
 
+    private static func setAutoSnap(_ enabled: Bool, on model: ContentViewModel) {
+        let key = "taption.clipAnalysis.subtitleAutoSnapToCut"
+        let saved = UserDefaults.standard.object(forKey: key)
+        defer {
+            if let saved { UserDefaults.standard.set(saved, forKey: key) }
+            else { UserDefaults.standard.removeObject(forKey: key) }
+        }
+        model.updateSubtitleAutoSnapToCutEnabled(enabled)
+    }
+
+    @Test
+    func enablingAutoSnapAfterAnalysisPublishesOnceAndSurvivesUndoAndPersistence() throws {
+        let entries = [
+            NLESourceSubtitleEntry(startFrame: 0, endFrame: 58, text: "latest left", origin: .importedFile),
+            NLESourceSubtitleEntry(startFrame: 62, endFrame: 120, text: "latest right", origin: .importedFile)
+        ]
+        let clips = [
+            Self.clip(timeline: 0..<60, source: 0..<60),
+            Self.clip(id: "clip_b", order: 1, timeline: 60..<120, source: 60..<120)
+        ]
+        let model = try Self.makeModel(clips: clips, entries: entries)
+        model.subtitleAutoSnapToCutEnabled = false
+        let before = model.subtitles
+        let probe = CanonicalTransactionProbe(model: model)
+
+        Self.setAutoSnap(true, on: model)
+
+        #expect(model.subtitles.map(Self.frameRange) == [0..<60, 60..<120])
+        #expect(model.subtitles.map(\.text) == before.map(\.text))
+        #expect(model.subtitles.map(\.id) == before.map(\.id))
+        #expect(model.nleTimelineClips == clips)
+        Self.expectCanonicalTransactionCounts(model, probe: probe, revisions: 1, undoEntries: 1, saveRequests: 1)
+        #expect(model.timelineSubtitles.filter { !$0.isGap }.map(Self.frameRange) == [0..<60, 60..<120])
+        let encoded = try JSONEncoder().encode(model.normalizedSourceSubtitleOverlays)
+        let restored = try JSONDecoder().decode([String: NLESourceSubtitleOverlay].self, from: encoded)
+        let reopened = try Self.makeModel(clips: clips, entries: entries)
+        for (key, overlay) in restored { reopened.nleSourceSubtitleStore.setOverlay(overlay, for: key) }
+        #expect(reopened.reprojectSourceSubtitles(reason: "test_reopen"))
+        #expect(reopened.subtitles.map(Self.frameRange) == [0..<60, 60..<120])
+
+        Self.setAutoSnap(true, on: model)
+        Self.expectCanonicalTransactionCounts(model, probe: probe, revisions: 1, undoEntries: 1, saveRequests: 1)
+        #expect(model.undoSubtitleEdit())
+        #expect(model.subtitles == before)
+        #expect(model.normalizedSourceSubtitleOverlays.isEmpty)
+        #expect(model.redoSubtitleEdit())
+        #expect(model.subtitles.map(Self.frameRange) == [0..<60, 60..<120])
+        Self.setAutoSnap(false, on: model)
+        #expect(model.subtitles.map(Self.frameRange) == [0..<60, 60..<120])
+    }
+
+    @Test
+    func enablingAutoSnapLeavesNonCutGapsAndProjectEndpointsUntouched() throws {
+        let entries = [
+            NLESourceSubtitleEntry(startFrame: 5, endFrame: 28, text: "first", origin: .importedFile),
+            NLESourceSubtitleEntry(startFrame: 32, endFrame: 90, text: "second", origin: .importedFile),
+            NLESourceSubtitleEntry(startFrame: 200, endFrame: 298, text: "left", origin: .importedFile),
+            NLESourceSubtitleEntry(startFrame: 302, endFrame: 450, text: "right", origin: .importedFile)
+        ]
+        let model = try Self.makeModel(clips: [
+            Self.clip(timeline: 0..<300, source: 0..<300),
+            Self.clip(id: "clip_b", order: 1, timeline: 300..<500, source: 300..<500)
+        ], entries: entries)
+        model.subtitleAutoSnapToCutEnabled = false
+        Self.setAutoSnap(true, on: model)
+        #expect(model.subtitles.map(Self.frameRange) == [5..<28, 32..<90, 200..<300, 300..<450])
+    }
+
+    @Test
+    func enablingAutoSnapWithoutCutsOrSubtitlesDoesNotCreateEdit() throws {
+        for hasSubtitles in [true, false] {
+            let model = try Self.makeModel(
+                clips: [Self.clip(timeline: 0..<120, source: 0..<120)],
+                entries: hasSubtitles ? [NLESourceSubtitleEntry(startFrame: 5, endFrame: 118, text: "preserved", origin: .importedFile)] : []
+            )
+            model.subtitleAutoSnapToCutEnabled = false
+            let before = model.subtitles
+            let revision = model.subtitleSourceRevision
+            let undo = model.subtitleEditHistory.undoCount
+            Self.setAutoSnap(true, on: model)
+            #expect(model.subtitles == before)
+            #expect(model.subtitleSourceRevision == revision)
+            #expect(model.subtitleEditHistory.undoCount == undo)
+        }
+    }
+
+    @Test
+    func enablingAutoSnapUsesExactSourceFramesAtNonThirtyFPS() {
+        for fps in [24.0, 59.94] {
+            let model = ContentViewModel()
+            model.videoState = VideoPresentationState(
+                currentTime: 0, duration: 600 / fps, currentFrame: 0,
+                totalFrames: 600, fps: fps,
+                resolution: CGSize(width: 640, height: 360), sourceName: "snap-fixture.mp4"
+            )
+            model.timelineCutBoundaryCandidates = .exact(frames: [120, 300], totalFrames: 600)
+            model.subtitles = [SubtitleSegment(
+                index: 1,
+                start: FrameClockSync.time(for: 118, fps: fps),
+                end: FrameClockSync.time(for: 302, fps: fps), text: "preserved"
+            )]
+            model.subtitleAutoSnapToCutEnabled = false
+            Self.setAutoSnap(true, on: model)
+            #expect(model.subtitles.map { FrameClockSync.segmentFrameRange(for: $0, fps: fps) } == [120...300])
+            #expect(model.timelineSubtitles.filter { !$0.isGap }.map {
+                FrameClockSync.segmentFrameRange(for: $0, fps: fps)
+            } == [120...300])
+        }
+    }
+
+    @Test
+    func enablingAutoSnapDuringAnalysisOrEditingPreservesActiveTransaction() throws {
+        for busyOwner in 0..<4 {
+            let model = try Self.makeModel(clips: [
+                Self.clip(timeline: 0..<60, source: 0..<60),
+                Self.clip(id: "clip_b", order: 1, timeline: 60..<120, source: 60..<120)
+            ], entries: [
+                NLESourceSubtitleEntry(startFrame: 0, endFrame: 58, text: "user edit", origin: .importedFile),
+                NLESourceSubtitleEntry(startFrame: 62, endFrame: 120, text: "right", origin: .importedFile)
+            ])
+            model.subtitleAutoSnapToCutEnabled = false
+            switch busyOwner {
+            case 0: model.beginProgressiveClipAnalysisEditBatch()
+            case 1: model.autoCaptionDefersCutAlignmentUntilBothComplete = true
+            case 2: model.isSubtitleEditingSessionActive = true
+            default: model.isNLEClipReorderPreviewSessionActive = true
+            }
+            let before = model.subtitles
+            let revision = model.subtitleSourceRevision
+            let undo = model.subtitleEditHistory.undoCount
+            Self.setAutoSnap(true, on: model)
+            #expect(model.subtitleAutoSnapToCutEnabled)
+            #expect(model.subtitles == before)
+            #expect(model.subtitleSourceRevision == revision)
+            #expect(model.subtitleEditHistory.undoCount == undo)
+            #expect(!model.autoCaptionRunAlignsCutsAndGaps)
+        }
+    }
+
     // MARK: - 트림 화살표 스냅 = 의도적 변형만 오버레이 기록
 
     @Test
