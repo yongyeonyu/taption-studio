@@ -1,18 +1,5 @@
 # 남은 작업
 
-## DEV010I374 · 자동 스냅 수정304 iPad 화면 검증의 인증 대기
-
-- 승인/완료: 대표님이 자동 스냅 수정까지 포함한 새 후보 main 커밋·푸시·iPad 설치·검증을 명시 승인했다. 후보 e066425b9f4318abf19a416ced4119d0320e4b87 /00.03.00(304)를 main에 커밋·일반 push했고 원격 SHA/clean을 확인했다. canonical 기기 빌드·서명·내장 source 일치, 정상 앱 설치·실행 명령·설치목록304, iPad native exact13/13 PASS(실패/스킵/누락0)를 확인했다. 근거는 test.md와 Reports/DEV010I374/artifact-304.json, candidate-push-304.json, native-304-verdict.json이다.
-- 남은 전제: UI runner가 `Timed out while enabling automation mode`로 테스트 본문 진입 전에 실패했다. 실제 iPad 화면에 “‘XCTest’ 앱을 사용하려면 iPad 암호 입력 / Enable UI Automation” 창을 직접 확인했다(ui-start-state.png). 대표님에게 기기에서 직접 인증을 요청했으며 암호를 수집하지 않는다. 미실행 조작37401은 재전송하지 않았고 UI 초기화 실패를 제품 실패나 PASS로 판정하지 않는다.
-- 남은 검증: 인증 후 동일304의 도움말 전체SHA 직접readback과 실제 화면 OFF→ON·즉시 정렬·Undo/Redo·저장/재열기를 실행한다. 테스트는 Documents/DEV010I374 아래의 기존 저장 프로젝트 사본만 사용한다. 원본 프로젝트·원본 미디어·57/78 대기열은 보존한다. 정상304 앱은 다시 복원했고, 기존 Preferences147파일·Taption3파일·원본project137파일은 바이트/해시 동일하다. 대기열까지 포함한 기존2248파일/611122635bytes 전체가 바이트/해시 동일하다(57/78큐 포함). 런타임 app_launched 로그도00.03.00/304다.
-- 범위/소유자: 수정 소스는 동결했다. 인증만 해소되면 같은 후보/봉인 앱을 재사용하며 새버전·소스 수정·TestFlight 업로드를 하지 않는다. 허용 기록은 temp.md/test.md, 활성304 릴리스 노트, Reports/DEV010I374/ 및 해당 handoff/다.
-
-## SNP010L373 · 자동 스냅 사후 적용 수정 완료, 화면 동작 확인 대기
-
-- 원인: iPad302의 분석 완료 후 ON 콜백은 설정만 저장했다. 분석된 정확 컷을 현재 자막에 적용하는 호출이 없어, 컷230개·분할230회가 끝나도 기존 자막은 이동하지 않았다. 실행 시작 당시 arm 해제 계기는 초반 로그 유실로 미확정이며 이 결함과 구분한다. 진단은 Reports/SNP010L373/diagnosis.md에 보존했다.
-- 해결/검증: OFF→ON에서 현재 완료 문서의 내부 컷에만 한 번 정렬하고, source overlay를 먼저 반영해 화면1회·Undo1회를 게시한다. 비컷 간격·텍스트/화자/ID·원본FPS를 유지한다. 분석/인식·편집 진행 중이면 기존 트랜잭션을 보존하고 생략 사유를 기록한다. 새5개+회귀7개 Simulator12/12 PASS, 동일 후보 iPad13/13 PASS. 원본 overlay 직렬화·복원·Undo/Redo·24/59.94fps·입력 없음·반복ON도 확인했다. 소스4소유자/동결 해시는 Reports/SNP010L373/implementation-allowlist.json, source-freeze.json이다.
-- 남은 완료 기준: DEV010I374의 실제 화면 및 저장/재열기 gate를 인증 후 확인한다. native/Simulator 데이터 복원 테스트를 실화면 저장 검증으로 대체하지 않는다.
-
 ## OPT010C370 · 컷 경계 분석·자막 비용 최적화의 실기기 비교와 후속 실험
 
 - 원인/승인: 대표님이 최적화 지점 확인 후 시작을 지시했다. 최신 302 로그에서 시간 대부분은 음성 인식 호출이며 준비 시간과 사용자 대기가 혼재했다. 1차 구현·검증 완료 근거는 test.md 및 Reports/OPT010C370/implementation.md, final-verdict.json에 있다(고유 46개 PASS).
