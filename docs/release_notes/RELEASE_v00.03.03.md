@@ -4,26 +4,29 @@
 - Document version: `00.03.03-ios`
 - App build number: `307`
 - Request: `CUT010E377`; caption-connection extension explicitly approved by the owner.
-- Candidate source: recorded after commit in `ios/Reports/CUT010E377/candidate-307.json` and embedded build provenance.
+- Candidate source: `d8453c9b46d38291472c1fff886a7c467cc34a60`. Later documentation commits are not the installed source.
 - Delivery scope: main commit/push, connected iPad installation and physical verification. No TestFlight upload.
 
 ## Changes
 
-- Keep the original media end when the app rebuilds a clip after a cut. Frame positions, source FPS and instance lineage remain unchanged.
-- Reconnect stored Photos caption domains and edit overlays after frame-based project restoration. Prefer exact fingerprints; accept a unique duration-rounding match only for the same Photos identifier, frame count and FPS. Preserve schema, grid and payload-hash validation, and keep the original stored fingerprint.
-- Use the resolved caption fingerprint consistently for projection, edit write-back and pending-recognition coverage. Do not change the project format, waveform fingerprint policy or sealed cut engine.
+- Keep the original media end when rebuilding a clip after a cut. Preserve frame positions, source FPS and instance lineage.
+- Reconnect stored Photos caption domains and edit overlays after frame-based restoration. Prefer exact fingerprints; accept a unique duration-rounding match only for the same Photos identifier, frame count and FPS. Retain schema, grid and payload-hash validation and the original stored fingerprint.
+- Use the resolved caption fingerprint consistently for projection, edit write-back and pending-recognition coverage. Keep the project format, waveform fingerprint policy and sealed cut engine unchanged.
+- Retain the prior candidate's transient-illumination rejection, measured phase progress and experimental 4096-frame analysis path. The automatic default path is unchanged.
 
 ## Evidence status
 
-- The defect reproduced on 306: adding a subtitle after progressive cuts reduced the visible 490-caption document to one; Undo reduced it to zero while all 490 raw entries remained stored. The owner confirmed these actions. Simulator r5 reproduced two source fingerprints after a fractional-tail cut.
-- Simulator follow-up: r6 exact6/6 and r7 exact12/12 PASS. Manifest-grid validation passed r8 exact2/2; final fractional-millisecond boundary checks passed r9 exact3/3. Exact selectors, source freezes and xcresults are in Reports/CUT010E377. Unchanged cases are reused.
-- Prior 306 full-video cut evidence: 107669 frames, precision+10, 4096-frame windows, 230 final cuts exactly matching the previous reference. False pulse79733 is absent. First display181.399s versus4723.954s; total5771.218s versus5370.129s. These are 306 observations of the unchanged analysis path, not a 307 full-run claim.
-- Prior 306 preservation: existing177 project files and the two57/78 queues retained byte sizes and SHA256 hashes. The verification copy was saved separately with231 clips and an intact490-entry raw caption domain; its visible-caption failure remains recorded.
-- Candidate307 build, signing, install/readback, physical caption restoration/edit/Undo, auto snap, save/cold reopen and final preservation are OPEN until individually observed.
+- Source/build: clean candidate committed and pushed to main. Canonical Xcode 27 device build, signing and embedded source provenance passed. The preserved normal app contains no test PlugIns.
+- Focused regression: the defect reproduced in Simulator r5. Follow-up r6 exact 6/6 and r7 exact 12/12 passed; manifest-grid checks r8 exact 2/2 and final rounding-boundary checks r9 exact 3/3 passed. Final source hashes match the freeze.
+- iPad 307: native exact 4/4 and two UI command sessions exact 1/1 each passed. Help displayed the full candidate SHA and version/build. Console AVAudioSession main-thread warnings remain recorded separately.
+- Physical caption behavior: the saved 231-clip verification project restored all 490 raw captions. Add produced 491; Undo restored 490. With auto snap ON, 8 captions changed at 10 edges, including the controlled 2963-to-2960-frame pair. Text, order, source FPS, 107669 frames and all 230 cuts were preserved. Save, bundle-targeted cold relaunch and reopen preserved exact caption/clip semantics. The original raw-caption payload remained byte-identical.
+- Preservation: the original 177 project files and both 57/78-item queues retained byte sizes and SHA256 hashes. Editor settings and auto snap were restored to their initial semantic values; recent-project and companion-folder records include the verification copies. Normal app PID 3428 survived UI-runner exit.
+- Full-video analysis evidence is from unchanged analysis code in 306: first display 181.399s versus 4723.954s, total 5771.218s versus 5370.129s, final 230 cuts equal to the prior reference and no pulse at frame 79733. This is not a claim of a second full run on 307.
+- Exact selectors, artifacts and physical verdicts are in `ios/Reports/CUT010E377/`; the current candidate cycle is `handoff/00.03.03-307-20261010T135601Z/`.
 
 ## Candidate-specific unproved gates
 
-- Keep bounded analysis experimental. The controlled same-candidate306 ABBA improved first results by49.51% but increased total time by11.34%; the full-video comparison spans304 and306.
-- Long-run file-transfer failure and log rotation removed window-cost records15–18. Aggregate27-window completion and final230 cut events were recovered. Memory maxima describe collected samples, not continuous peaks or energy.
-- The unavailable159291-frame original remains OPEN. A107669-frame video does not close that gate.
+- Keep bounded analysis experimental. Same-candidate 306 ABBA improved first results by 49.51% but increased total time by 11.34%; the full-video comparison spans 304 and 306.
+- File-transfer failure and log rotation removed individual window-cost records 15–18. Aggregate completion of 27 windows and all final 230 cut events were recovered. Memory maxima are collected samples, not continuous peaks or energy measurements.
+- The unavailable 159291-frame original remains OPEN. A 107669-frame video does not close that gate. Actual Whisper cold/warm cost and listening checks remain separate.
 - No TestFlight processing, Internal visibility or client installation is implied.

@@ -1,18 +1,8 @@
 # 남은 작업
 
-## CUT010E377 · 컷 오탐 수정·첫 결과 표시 단축 실행
-
-- 승인/원인: 대표님이 인터뷰 계획 실행을 승인했다. 304의 30분 영상 첫 컷 78분44초·전체89분30초 및79733프레임 오탐 의심을 분리 해결한다. 빠른 경로는 비교 실험이며 사용자 메뉴를 추가하지 않는다.
-- 해결/허용 경로: UI/Release/ContentViewModel+ManualMediaAnalysis.swift, Core/Release/Media/VideoCutAnalysisWindowedRunner.swift·VideoCutBoundaryBackgroundDetector.swift, 해당 두 Core 테스트와 기존 ContentViewModel 컷 분석 테스트, 진행 표시를 소유한 AutoCaptionMenuView의 해당 부분이다. 필요한 문구는 AppUIStrings.swift·Language/screens/video_analysis.json과 정식 생성 자원만 사용한다. 기록은 temp.md/test.md, Reports/CUT010E377/, CODEMAP/FEATURE_BOUNDARIES의 변경 소유자, 최종 후보의 버전 스킬 지정 파일·활성 릴리스 노트·handoff로 제한한다. 다른 소유자 수정 전 정확한 경로·사유를 알린다.
-- 검증 기준: 원본 짧은 연속 구간 검수 후 오탐 판정, 밝기/실제 컷/점진 전환/분할 이음새 회귀, 동일 iPad 기존→4096분할→분할→기존 비교, 첫 컷·전체 시간·메모리 표본·발열·취소, 동일29:56 전체 분석과 자동 스냅·저장/cold 재열기, 통제 프로젝트의 취소/백그라운드/동시 편집을 증거별로 판정한다. 기존230개와 차이는 원본 검수하고 봉인 엔진/FPS/프로젝트/57·78큐를 보존한다.
-- 표시 소유자 확인: AutoCaptionMenuView 대신 실제 소유자 UI/Release/WaveformVADRunPopupView.swift의 컷 진행 행만 수정한다. 가중치 전체 %를 실제 완료량처럼 표시하지 않고 엔진 단계·관측 프레임 수·경과 시간을 표시한다. 관련 RuntimeBoundary 테스트를 허용 범위에 포함한다.
-- 추가 허용 소유자: iPad305에서 단독 컷 분석 중 메뉴 정지가 무효임을 재현했다. UI/Release/ContentViewModel+AutoCaptionMenuRun.swift와 UI/ContentViewModelTests+AutoCaptionCombinedRunArm.swift에서 명시적 메뉴 정지 시 단독 컷 작업도 취소하고, 설정 요약 초기화는 실행을 중단하지 않도록 회귀 검증한다. 통제 A/B는 시스템 열 경고로 테스트 앱이 종료되어 비교 사이 냉각·시작 열 상태 기록을 추가한다.
-- 진행 중 발견: 306 전체 분석에서 원본 자막 490개를 불러온 뒤, 21:35 자막 추가(write-back)에서 표시가 1개로, 21:36 되돌리기에서 0개로 줄었다. 같은 시각 저장된 원본 자막 도메인은 490개다. 별도 검증용 _5 사본의 연결·투영 경로를 조사하며 원인과 보존 기준을 확인하기 전 자막 보존·전체 검증을 완료로 처리하지 않는다. Reports/CUT010E377/subtitle-projection-anomaly.json 참조.
-- 추가 범위 승인: 대표님이 자막 추가·되돌리기 조작을 확인했고 “자막 연결 수정까지 진행”을 승인했다. NLESingleVideoTrackEngineAdapter.swift의 앱 모델 복원부와 TaptionCutAnalysisRuntimeBoundaryTests.swift·ContentViewModelTests+SourceSubtitleStructure.swift를 허용 목록에 추가한다. 원본 1796.272초가 프레임 경계 1796.277817초로 늘어 Photos 키가 나뉘는 1/1 FAIL을 재현했으며, 프레임/FPS를 유지하면서 마지막 원본 끝값을 보존한다. 반복 컷·자막 추가/되돌리기·저장/재열기로 검증한다. scope-extension-caption-approval.json 참조.
-- 자막 연결 후속 소유자: 저장 형식은 전체 소스 길이를 프레임으로 복원하므로, 승인된 자막 연결 수정의 재열기 기준을 위해 Core/Common/Project/AISSProjectSourceSubtitleAssetStore.swift, UI/Release/ContentViewModel+SourceSubtitleDomain.swift·ContentViewModel+SourceSubtitleStructure.swift 및 해당 AssetStore/Core·SourceSubtitleStructure/UI 테스트를 추가한다. 정확 키 우선, Photos ID/프레임/FPS 동일·반 프레임 반올림 차이·유일 일치만 기존 키에 연결하며 manifest/hash 검증과 원본 파일을 보존한다. 새 포맷·전역 파형 키·공개 엔진 API는 변경하지 않는다.
-- 전달: 집중 검사 후 새 후보 main 커밋·푸시, iPad 설치·실영상 검증까지 승인됨. TestFlight 제외. 120000프레임 초과 원본 미접근 검증은 계속 OPEN이다.
-
 ## OPT010C370 · 컷 경계 분석·자막 비용 최적화의 실기기 비교와 후속 실험
+
+- 첫 결과 분할 실험 완료: CUT010E377의 306에서 같은 29:56 원본·정밀도 +10·4096프레임 경로를 전체 실행했다. 첫 컷 181.399초로 기존 4723.954초보다 96.16% 단축됐지만 전체는 5771.218초로 7.47% 증가했다. 최종 230개 경계는 기준과 같고 79733 밝기 펄스 오탐은 제거됐다. 같은 후보 ABBA는 첫 결과 49.51% 단축·전체 11.34% 증가다. 분할 경로는 실험 상태로 유지하며 기본값을 바꾸지 않는다. 307에서 490개 자막 연결·자동 스냅·저장/cold 재열기와 원본/57·78큐 보존을 확인했다. test.md와 Reports/CUT010E377/result.md 참조.
 
 - 30분 실영상 관측: CUT010A375에서4K/59.94fps/107669프레임을304로 전체 분석·저장·cold 재열기했다. 전체89분30초, 첫 컷78분44초, 준비75분11초(그 안의 특징 계산74분08초), 후보 계산3분33초, 추가 검사10분29초다. 자원 로그653건은 발열nominal·메모리 압력normal이며 최댓값862.0MiB는 표본 관측이다. 65% 진행 표시가 수 분 유지돼 후속 개선은 전체 특징 계산·복구 검사 비용과 단계 표시를 우선 검토한다. 기본4096·모델·봉인 엔진은 변경하지 않는다. Reports/CUT010L369/photos-30m-304/analysis-verdict.json.
 
@@ -27,7 +17,7 @@
 
 ## CUT010L369 · 긴 영상 컷 분석 수정 후 iPad 검증
 
-- 대체 입력 검증 완료: 대표님이 지정한 앨범의29:56·107669프레임 영상은304에서 전체 분석231컷/232클립·별도 저장·cold 재열기·기존 데이터 보존을 확인했다(CUT010A375, test.md).120000프레임 이하라 전체 캐시 경로이며 아래159291프레임의 분할 경로 gate는 유지한다. 기존230컷은 같고 추가79733프레임은 밝기 변화 오탐 의심으로CUT010F376에 남겼다.
+- 대체 입력 검증 완료: 대표님이 지정한 앨범의29:56·107669프레임 영상은304에서 전체 분석231컷/232클립·별도 저장·cold 재열기·기존 데이터 보존을 확인했다(CUT010A375, test.md).120000프레임 이하라 전체 캐시 경로이며 아래159291프레임의 분할 경로 gate는 유지한다. 기존 230컷은 같고 추가 79733프레임은 CUT010E377에서 밝기 펄스 오탐으로 확정·수정했다. 후속 306의 강제 분할 실험도 같은 107669프레임에서 최종 230컷으로 완료했으나, 아래 159291프레임 원본의 미접근 검증은 계속 남는다.
 
 - 현재 전제: 동일304/e066425b9에서159291프레임 프로젝트 사본은845자막·1클립으로 정상 열렸으나 영상 복원은 photo_access_status=granted / asset_not_found / reattached0이다. 참조 Photos ID FC95BEA7-7F1B-4032-ADD6-DE08C49E3596C/L0/001을 찾지 못했고 대표님에게 현재 원본 위치를 요청했다. 컷 분석은 시작하지 않았으며 삭제/손상을 단정하지 않는다. long-original-precondition.json과36909-opened.jpg 참조. 앱 소스 수정 없이 temp.md/test.md·활성304 릴리스 노트와 Reports/CUT010L369/physical-304/, 기존304 handoff만 기록한다.
 
