@@ -1203,6 +1203,7 @@ extension ContentViewModel {
                 "status": .string("ok")
             ]
             fields.merge(timelinePrewarmFields, uniquingKeysWith: { _, new in new })
+            fields.merge(whisperKitPrepare.costFields, uniquingKeysWith: { _, new in new })
             fields.merge(
                 Self.whisperMenuEnsembleFields(
                     stt1: .complete,
@@ -1235,6 +1236,7 @@ extension ContentViewModel {
             fields["shared_clip_audio_cache_ref_count_after_acquire"] = .int(sharedClipAudioLease.referenceCountAfterAcquire)
             fields["shared_clip_audio_cache_ttl_sec"] = .double(Self.whisperSharedClipAudioCacheTTL)
             if let lastPacket {
+                fields["runtime_job_id"] = .string(lastPacket.jobID.uuidString)
                 fields["window_strategy"] = .string(lastPacket.windowStrategyID.rawValue)
                 fields["planned_window_count"] = .int(lastPacket.plannedWindowCount)
                 fields["effective_window_sec"] = .double(lastPacket.effectiveWindowDuration)

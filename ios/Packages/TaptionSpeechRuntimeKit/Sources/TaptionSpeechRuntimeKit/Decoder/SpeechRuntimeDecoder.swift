@@ -5,10 +5,12 @@ import Foundation
 public struct SpeechRuntimePreparationResult: Equatable, Sendable {
     public let elapsed: TimeInterval
     public let cacheHit: Bool
+    public let joinedInFlight: Bool
 
-    public init(elapsed: TimeInterval, cacheHit: Bool) {
+    public init(elapsed: TimeInterval, cacheHit: Bool, joinedInFlight: Bool = false) {
         self.elapsed = max(0, elapsed)
         self.cacheHit = cacheHit
+        self.joinedInFlight = joinedInFlight
     }
 }
 
@@ -173,8 +175,12 @@ public actor SpeechRuntimeDecoder {
     public static let defaultSpecialTokenBegin = 50_257
     public static let computePolicy = SpeechRuntimeComputePolicy.continuedAnalysisSafe
 
-    private var cachedModelFolderPath: String?
-    private var cachedWhisperKit: WhisperKit?
+    // The handle crosses the preparation-cache actor only. Decoder operations
+    // retain their existing owner here; the cache never invokes the model.
+    private struct PreparedModel: @unchecked Sendable {
+        let kit: WhisperKit
+    }
+    private let preparedModels = SpeechRuntimePreparedModelCache<PreparedModel>()
 
     public init() {}
 
@@ -196,28 +202,19 @@ public actor SpeechRuntimeDecoder {
         let result = try await whisperKit(for: modelFolder)
         return SpeechRuntimePreparationResult(
             elapsed: ProcessInfo.processInfo.systemUptime - started,
-            cacheHit: result.cacheHit
+            cacheHit: result.cacheHit,
+            joinedInFlight: result.joinedInFlight
         )
     }
 
-    public func clearCachedModel(at modelFolder: URL? = nil) {
-        guard let modelFolder else {
-            cachedModelFolderPath = nil
-            cachedWhisperKit = nil
-            return
-        }
-        guard cachedModelFolderPath == modelFolder.standardizedFileURL.path else { return }
-        cachedModelFolderPath = nil
-        cachedWhisperKit = nil
+    public func clearCachedModel(at modelFolder: URL? = nil) async {
+        await preparedModels.invalidate(key: modelFolder?.standardizedFileURL.path)
     }
 
     @discardableResult
-    public func releaseCachedModelForMemoryPressure(stage: String) -> Bool {
+    public func releaseCachedModelForMemoryPressure(stage: String) async -> Bool {
         guard stage == "warning" || stage == "critical" else { return false }
-        guard cachedWhisperKit != nil || cachedModelFolderPath != nil else { return false }
-        cachedModelFolderPath = nil
-        cachedWhisperKit = nil
-        return true
+        return await preparedModels.invalidate()
     }
 
     public func supportsWordTimestamps(modelFolder: URL) async throws -> Bool {
@@ -316,25 +313,24 @@ public actor SpeechRuntimeDecoder {
         }
     }
 
-    private func whisperKit(for modelFolder: URL) async throws -> (kit: WhisperKit, cacheHit: Bool) {
+    private func whisperKit(for modelFolder: URL) async throws -> (
+        kit: WhisperKit, cacheHit: Bool, joinedInFlight: Bool
+    ) {
         let path = modelFolder.standardizedFileURL.path
-        if cachedModelFolderPath == path, let cachedWhisperKit {
-            return (cachedWhisperKit, true)
+        let result = try await preparedModels.acquire(key: path) {
+            let config = WhisperKitConfig(
+                modelFolder: modelFolder.path,
+                computeOptions: Self.computePolicy.modelComputeOptions,
+                verbose: false,
+                logLevel: .error,
+                prewarm: false,
+                load: true,
+                download: false,
+                useBackgroundDownloadSession: false
+            )
+            return PreparedModel(kit: try await WhisperKit(config))
         }
-        let config = WhisperKitConfig(
-            modelFolder: modelFolder.path,
-            computeOptions: Self.computePolicy.modelComputeOptions,
-            verbose: false,
-            logLevel: .error,
-            prewarm: false,
-            load: true,
-            download: false,
-            useBackgroundDownloadSession: false
-        )
-        let kit = try await WhisperKit(config)
-        cachedModelFolderPath = path
-        cachedWhisperKit = kit
-        return (kit, false)
+        return (result.resource.kit, result.cacheHit, result.joinedInFlight)
     }
 
     private func installTimestampRulesFilter(

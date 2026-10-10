@@ -960,22 +960,20 @@ extension ContentViewModel {
                 }
                 let result = try await runtime.prepareSmallModel(from: modelURL)
                 try Task.checkCancellation()
-                let installChecksum = await Self.whisperMenuModelArtifactChecksum(for: modelURL)
+                // Passive preparation only warms the installed model. The
+                // recognition handoff still verifies every artifact byte once
+                // before decoding; hashing here repeated the same IO there.
                 await MainActor.run {
-                    let appliedChecksum = self?.refreshWhisperMenuModelInstallInfoAfterPrepare(
-                        modelID: modelID,
-                        modelURL: modelURL,
-                        checksum: installChecksum
-                    ) ?? ""
                     self?.logAutomation(
                         "whisper_menu_model_prewarm_completed",
                         fields: [
                             "model_id": .string(modelID.rawValue),
                             "model_folder": .string(modelURL.lastPathComponent),
-                            "checksum": .string(appliedChecksum),
+                            "artifact_verification_status": .string("deferred_until_recognition"),
                             "trigger": .string(reason),
                             "whisperkit_prepare_elapsed_sec": .double(result.elapsed),
                             "whisperkit_cache_hit": .bool(result.cacheHit),
+                            "model_prepare_joined_in_flight": .bool(result.joinedInFlight),
                             "status": .string("ok")
                         ]
                     )
@@ -1129,7 +1127,9 @@ extension ContentViewModel {
                     whisperModelPrewarmModelPath = nil
                 }
                 if let prewarmResult {
+                    let checksumStarted = ProcessInfo.processInfo.systemUptime
                     let computedChecksum = await Self.whisperMenuModelArtifactChecksum(for: modelURL)
+                    let checksumElapsed = ProcessInfo.processInfo.systemUptime - checksumStarted
                     if let requestID {
                         try checkWhisperRecognitionRequest(requestID)
                     }
@@ -1145,6 +1145,8 @@ extension ContentViewModel {
                         "recognition_prepare_source": .string("prewarm_task"),
                         "recognition_prepare_cache_hit": .bool(true),
                         "recognition_prepare_wait_elapsed_sec": .double(recognitionPrepareWaitElapsed),
+                        "model_checksum_elapsed_sec": .double(checksumElapsed),
+                        "model_prepare_joined_in_flight": .bool(prewarmResult.joinedInFlight),
                         "whisperkit_prepare_elapsed_sec": .double(prewarmResult.elapsed),
                         "whisperkit_cache_hit": .bool(prewarmResult.cacheHit),
                         "status": .string("ok")
@@ -1169,7 +1171,11 @@ extension ContentViewModel {
                         "whisper_menu_model_recognition_prepare_completed",
                         fields: prepareFields
                     )
-                    return prewarmResult
+                    var verifiedResult = prewarmResult
+                    verifiedResult.recognitionWaitElapsed = recognitionPrepareWaitElapsed
+                    verifiedResult.checksumElapsed = checksumElapsed
+                    verifiedResult.recognitionSource = "prewarm_task"
+                    return verifiedResult
                 }
                 logAutomation(
                     "whisper_menu_model_prewarm_await_fallback",
@@ -1200,7 +1206,9 @@ extension ContentViewModel {
             0,
             ProcessInfo.processInfo.systemUptime - recognitionPrepareStarted
         )
+        let checksumStarted = ProcessInfo.processInfo.systemUptime
         let computedChecksum = await Self.whisperMenuModelArtifactChecksum(for: modelURL)
+        let checksumElapsed = ProcessInfo.processInfo.systemUptime - checksumStarted
         if let requestID {
             try checkWhisperRecognitionRequest(requestID)
         }
@@ -1216,6 +1224,8 @@ extension ContentViewModel {
             "recognition_prepare_source": .string("direct_prepare"),
             "recognition_prepare_cache_hit": .bool(result.cacheHit),
             "recognition_prepare_wait_elapsed_sec": .double(recognitionPrepareWaitElapsed),
+            "model_checksum_elapsed_sec": .double(checksumElapsed),
+            "model_prepare_joined_in_flight": .bool(result.joinedInFlight),
             "whisperkit_prepare_elapsed_sec": .double(result.elapsed),
             "whisperkit_cache_hit": .bool(result.cacheHit),
             "status": .string("ok")
@@ -1229,7 +1239,11 @@ extension ContentViewModel {
             "whisper_menu_model_recognition_prepare_completed",
             fields: prepareFields
         )
-        return result
+        var verifiedResult = result
+        verifiedResult.recognitionWaitElapsed = recognitionPrepareWaitElapsed
+        verifiedResult.checksumElapsed = checksumElapsed
+        verifiedResult.recognitionSource = "direct_prepare"
+        return verifiedResult
     }
 
     func installedWhisperMenuModelURL(

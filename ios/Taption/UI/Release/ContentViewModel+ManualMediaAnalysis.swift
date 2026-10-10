@@ -135,7 +135,7 @@ nonisolated enum VideoClipAnalysisZeroCandidateRecoveryPolicy {
     }
 }
 
-private nonisolated struct VideoClipAnalysisZeroCandidateDiagnostics: Sendable {
+nonisolated struct VideoClipAnalysisZeroCandidateDiagnostics: Sendable {
     let transitionMetricCount: Int
     let evaluatedFlowCount: Int
     let topologyEvidenceCount: Int
@@ -146,6 +146,19 @@ private nonisolated struct VideoClipAnalysisZeroCandidateDiagnostics: Sendable {
     let maximumFlowImpulseScore: Double
     let maximumTopologyScore: Double
     let maximumTrajectoryScore: Double
+
+    init(combining summaries: [Self]) {
+        transitionMetricCount = summaries.reduce(0) { $0 + $1.transitionMetricCount }
+        evaluatedFlowCount = summaries.reduce(0) { $0 + $1.evaluatedFlowCount }
+        topologyEvidenceCount = summaries.reduce(0) { $0 + $1.topologyEvidenceCount }
+        trajectoryEvidenceCount = summaries.reduce(0) { $0 + $1.trajectoryEvidenceCount }
+        lowTextureEvidenceCount = summaries.reduce(0) { $0 + $1.lowTextureEvidenceCount }
+        maximumHardScore = summaries.map(\.maximumHardScore).max() ?? 0
+        maximumStructuralScore = summaries.map(\.maximumStructuralScore).max() ?? 0
+        maximumFlowImpulseScore = summaries.map(\.maximumFlowImpulseScore).max() ?? 0
+        maximumTopologyScore = summaries.map(\.maximumTopologyScore).max() ?? 0
+        maximumTrajectoryScore = summaries.map(\.maximumTrajectoryScore).max() ?? 0
+    }
 
     init(_ diagnostics: [CutAnalysisTransitionDiagnostic]) {
         transitionMetricCount = diagnostics.count
@@ -575,6 +588,9 @@ extension ContentViewModel {
         ) -> Bool {
             let detectionSource = "clip_analysis_precise_detection"
             let analysisRunID = UUID()
+            let cutWindowContentFrames = VideoCutAnalysisWindow.configuredContentFrames(
+                environment: ProcessInfo.processInfo.environment
+            )
             let sourceRevision = metadataRequestID.uuidString
             let requestedRoute = intent.rawValue
             let requestedPrecisionStep = clipAnalysisPrecisionStep
@@ -788,7 +804,160 @@ extension ContentViewModel {
                             )
                         }
                     }
-                    let (result, zeroCandidateDiagnostics, diagnostics, timing) = try await withTaskCancellationHandler {
+                    let publishBoundary: CutBoundaryResolvedHandler = { boundary, boundaryIndex in
+                        await MainActor.run {
+                            guard let self = owner.value,
+                                  !Task.isCancelled,
+                                  self.cutBoundaryDetectionRequestID == detectionRequestID,
+                                  self.metadataRequestID == mediaRequestID,
+                                  self.videoState.totalFrames == totalFrames,
+                                  boundary.frame > 0,
+                                  boundary.frame < totalFrames
+                            else { return }
+                            let frame = boundary.frame
+                            self.timelineCutBoundaryCandidates =
+                                self.timelineCutBoundaryCandidates.merging(
+                                    [
+                                        TimelineCutBoundaryCandidate(
+                                            frame: frame,
+                                            kind: .exact
+                                        )
+                                    ],
+                                    totalFrames: totalFrames
+                                )
+                            self.refreshCutBoundaryUnsavedChanges(
+                                scheduleAutosave: false
+                            )
+                            let boundaryApplication =
+                                self.applyProgressiveClipAnalysisBoundary(frame)
+                            self.logAutomation(
+                                "clip_analysis_boundary_applied_progressively",
+                                fields: [
+                                    "source": .string(detectionSource),
+                                    "source_name": .string(sourceName),
+                                    "analysis_engine": .string(
+                                        "taption_cut_analysis_kit_v1_3"
+                                    ),
+                                    "run_intent": .string(intent.rawValue),
+                                    "boundary_kind": .string(boundary.kind.rawValue),
+                                    "boundary_score": .double(boundary.score),
+                                    "boundary_index": .int(boundaryIndex),
+                                    "timeline_frame": .int(frame),
+                                    "timeline_sec": .double(boundary.timeSeconds),
+                                    "split_applied": .bool(
+                                        boundaryApplication.splitCount > 0
+                                    ),
+                                    "clip_count_after": .int(
+                                        self.nleTimelineClips.count
+                                    ),
+                                    "subtitle_alignment_published": .bool(
+                                        boundaryApplication.didPublishSubtitleAlignment
+                                    ),
+                                    "subtitle_source_revision_after": .int(
+                                        boundaryApplication.subtitleSourceRevisionAfter
+                                    ),
+                                    "reconciled_existing_clip_boundary": .bool(
+                                        boundaryApplication
+                                            .reconciledExistingClipBoundary
+                                    ),
+                                    "status": .string("displayed")
+                                ]
+                            )
+                        }
+                    }
+                    let (result, zeroCandidateDiagnostics, unexplainedTransitionPeakFrames, timing) = try await withTaskCancellationHandler {
+                        if VideoCutAnalysisWindow.requiresWindowing(totalFrames: totalFrames) {
+                            await MainActor.run {
+                                guard let self = owner.value,
+                                      self.cutBoundaryDetectionRequestID == detectionRequestID,
+                                      self.metadataRequestID == mediaRequestID else { return }
+                                self.logAutomation("clip_analysis_windowed_started", fields: [
+                                    "run_id": .string(analysisRunID.uuidString),
+                                    "total_frames": .int(totalFrames),
+                                    "content_frames": .int(cutWindowContentFrames),
+                                    "window_policy": .string(cutWindowContentFrames == 8_192
+                                        ? "experimental_8192" : "default_4096"),
+                                    "context_frames": .int(VideoCutAnalysisWindow.contextFrameCount),
+                                    "status": .string("started")
+                                ])
+                            }
+                            let windowed = try await VideoCutAnalysisWindowedRunner.analyze(
+                                asset: asset,
+                                metadata: CutAnalysisSourceMetadata(
+                                    sourceFPS: fps, totalFrames: totalFrames,
+                                    durationSeconds: duration
+                                ),
+                                level: level,
+                                levelQualified: intent.usesLevelQualifiedSealedRuntime,
+                                pacesForInteractionAndHeat: intent.pacesForInteractionAndHeat,
+                                cancellationToken: cancellationToken,
+                                contentFrames: cutWindowContentFrames,
+                                progress: { _, overallFraction in
+                                    Task { @MainActor in
+                                        guard let self = owner.value,
+                                              self.cutBoundaryDetectionRequestID == detectionRequestID,
+                                              self.metadataRequestID == mediaRequestID else { return }
+                                        let fraction = max(self.clipAnalysisProgress ?? 0,
+                                                           min(0.9, overallFraction * 0.9))
+                                        self.clipAnalysisProgress = fraction
+                                        self.clipAnalysisProgressDetail =
+                                            VideoClipAnalysisProgressEstimator.legacyDetail(
+                                                overallFraction: fraction,
+                                                precisionStep: precisionStep,
+                                                totalFrames: totalFrames,
+                                                elapsedSeconds: ProcessInfo.processInfo.systemUptime
+                                                    - analysisStartedAt
+                                            )
+                                        self.updateVideoCutContinuedAnalysis(progress: fraction)
+                                    }
+                                },
+                                windowMeasured: { cost in
+                                    AutomationLogger.shared.log("clip_analysis_window_cost", fields: [
+                                        "run_id": .string(analysisRunID.uuidString),
+                                        "sequence": .int(cost.sequence),
+                                        "content_frames": .int(cutWindowContentFrames),
+                                        "owned_start_frame": .int(cost.window.ownedFrames.lowerBound),
+                                        "owned_end_frame_exclusive": .int(cost.window.ownedFrames.upperBound),
+                                        "decoded_frames": .int(cost.result.decodedFrameCount),
+                                        "wall_sec": .double(cost.wallSeconds),
+                                        "decode_sec": .double(cost.result.decodeSeconds),
+                                        "feature_sec": .double(cost.result.featureExtractionSeconds),
+                                        "analysis_sec": .double(cost.result.analysisSeconds),
+                                        "diagnostics_sec": .double(cost.diagnosticsSeconds),
+                                        "phase_times_additive": .bool(false),
+                                        "prepared_rss_sample_bytes": .int(cost.preparedRSSBytes),
+                                        "thermal_state": .int(cost.thermalState),
+                                        "status": .string("completed")
+                                    ])
+                                },
+                                boundaryResolved: publishBoundary
+                            )
+                            let ready = ProcessInfo.processInfo.systemUptime
+                            await MainActor.run {
+                                guard let self = owner.value,
+                                      self.cutBoundaryDetectionRequestID == detectionRequestID,
+                                      self.metadataRequestID == mediaRequestID else { return }
+                                self.logAutomation("clip_analysis_windowed_completed", fields: [
+                                    "run_id": .string(analysisRunID.uuidString),
+                                    "window_count": .int(windowed.windowCount),
+                                    "content_frames": .int(cutWindowContentFrames),
+                                    "maximum_window_frames": .int(windowed.maximumDecodedWindowFrames),
+                                    "decoded_frames_including_context": .int(windowed.decodedFramesIncludingContext),
+                                    "diagnostics_active_ms": .double(windowed.diagnosticsActiveSeconds * 1_000),
+                                    "boundary_count": .int(windowed.result.boundaries.count),
+                                    "status": .string("completed")
+                                ])
+                            }
+                            return (
+                                windowed.result, windowed.diagnostics, windowed.recoverySeedFrames,
+                                VideoClipAnalysisTiming(
+                                    analyzerResultUptime: ready,
+                                    diagnosticsStartedUptime: windowed.diagnosticsStartedUptime,
+                                    diagnosticsEndedUptime: windowed.diagnosticsEndedUptime,
+                                    recoveryStartedUptime: ready, recoveryEndedUptime: ready
+                                )
+                            )
+                        }
                         let cache: CutAnalysisFeatureCache
                         if intent.pacesForInteractionAndHeat {
                             // Cold decode is the single most expensive phase.
@@ -818,67 +987,7 @@ extension ContentViewModel {
                             prepared: cache,
                             level: level,
                             progress: publishProgress,
-                            boundaryResolved: { boundary, boundaryIndex in
-                                await MainActor.run {
-                                    guard let self = owner.value,
-                                          !Task.isCancelled,
-                                          self.cutBoundaryDetectionRequestID == detectionRequestID,
-                                          self.metadataRequestID == mediaRequestID,
-                                          self.videoState.totalFrames == totalFrames,
-                                          boundary.frame > 0,
-                                          boundary.frame < totalFrames
-                                    else { return }
-                                    let frame = boundary.frame
-                                    self.timelineCutBoundaryCandidates =
-                                        self.timelineCutBoundaryCandidates.merging(
-                                            [
-                                                TimelineCutBoundaryCandidate(
-                                                    frame: frame,
-                                                    kind: .exact
-                                                )
-                                            ],
-                                            totalFrames: totalFrames
-                                        )
-                                    self.refreshCutBoundaryUnsavedChanges(
-                                        scheduleAutosave: false
-                                    )
-                                    let boundaryApplication =
-                                        self.applyProgressiveClipAnalysisBoundary(frame)
-                                    self.logAutomation(
-                                        "clip_analysis_boundary_applied_progressively",
-                                        fields: [
-                                            "source": .string(detectionSource),
-                                            "source_name": .string(sourceName),
-                                            "analysis_engine": .string(
-                                                "taption_cut_analysis_kit_v1_3"
-                                            ),
-                                            "run_intent": .string(intent.rawValue),
-                                            "boundary_kind": .string(boundary.kind.rawValue),
-                                            "boundary_score": .double(boundary.score),
-                                            "boundary_index": .int(boundaryIndex),
-                                            "timeline_frame": .int(frame),
-                                            "timeline_sec": .double(boundary.timeSeconds),
-                                            "split_applied": .bool(
-                                                boundaryApplication.splitCount > 0
-                                            ),
-                                            "clip_count_after": .int(
-                                                self.nleTimelineClips.count
-                                            ),
-                                            "subtitle_alignment_published": .bool(
-                                                boundaryApplication.didPublishSubtitleAlignment
-                                            ),
-                                            "subtitle_source_revision_after": .int(
-                                                boundaryApplication.subtitleSourceRevisionAfter
-                                            ),
-                                            "reconciled_existing_clip_boundary": .bool(
-                                                boundaryApplication
-                                                    .reconciledExistingClipBoundary
-                                            ),
-                                            "status": .string("displayed")
-                                        ]
-                                    )
-                                }
-                            },
+                            boundaryResolved: publishBoundary,
                             cancellationToken: cancellationToken
                         )
                         let analyzerResultUptime = ProcessInfo.processInfo.systemUptime
@@ -1002,7 +1111,11 @@ extension ContentViewModel {
                         return (
                             result,
                             VideoClipAnalysisZeroCandidateDiagnostics(diagnostics),
-                            diagnostics,
+                            VideoClipAnalysisZeroCandidateRecoveryPolicy.unexplainedTransitionPeakFrames(
+                                detectedFrames: result.detectedFrames,
+                                diagnostics: diagnostics,
+                                totalFrames: totalFrames
+                            ),
                             VideoClipAnalysisTiming(
                                 analyzerResultUptime: analyzerResultUptime,
                                 diagnosticsStartedUptime: diagnosticsStartedUptime,
@@ -1069,12 +1182,6 @@ extension ContentViewModel {
                             )
                         }
                     }
-                    let unexplainedTransitionPeakFrames =
-                        VideoClipAnalysisZeroCandidateRecoveryPolicy.unexplainedTransitionPeakFrames(
-                            detectedFrames: result.detectedFrames,
-                            diagnostics: diagnostics,
-                            totalFrames: totalFrames
-                        )
                     let zeroCandidateRecovery: VideoCutBoundaryDetectionResult?
                     var recoveryStartedUptime = timing.recoveryStartedUptime
                     var recoveryEndedUptime = timing.recoveryEndedUptime

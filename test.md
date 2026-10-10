@@ -1,5 +1,54 @@
 # 검증 기록
 
+## DEV010P372 · iPhone 11 Pro 연결·현재 설치 앱 및 후보 준비 (2026-10-10 KST)
+
+- 동적 연결 확인: iPhone12,3/iOS27.0.1은 connected/paired/booted, Developer Mode Enabled, passcodeRequired=false다. 앱 목록에서00.02.98/302를 읽었고 devicectl 실행 성공과 Taption 프로세스를 확인했다. 실제 캡처는 TestFlight302 최초 실행 안내의 계속 버튼이다. 편집 화면·컷/자막 동작·설치 SHA는 미확인이다.
+- 보존: 실행 전 Preferences 사본/해시를 저장했다. Documents 최상위는Avatars, Application Support는0항목, Caches는schema/dyld다. 확인한 앱 컨테이너 위치에 영상/Whisper 모델이 없으며 외부·app-group 저장소까지 없다고 일반화하지 않는다. 원본/프로젝트 삭제·변경은 하지 않았다.
+- 후보 준비:00.02.99/303 버전4소유자와 실기기 구분 테스트 메타데이터를 준비했고 버전/문서/diff/allowlist 검사PASS다. 제품 소스8개는 이전 시뮬레이터 검증 해시와 동일하다. native 정확selector48개와Swift/project14개freeze를 기록했다. 당시native실행0·303설치0이었다. 후속 ㄱㄱ로 준비한후보 로컬main커밋·기기설치·검증을 승인받았으며 이번범위에 원격push/업로드는 포함하지 않는다.
+- 근거: Reports/DEV010P372/preflight.md, preflight-verdict.json, candidate-review.md, candidate-source-freeze.json, selectors.txt, 기존302실행·앱목록·화면·Preferences receipts. 기존process predicate 타입 오류는 조회도구 실패이며 --search 재조회 성공과 구분했다.
+
+## OPT010B371 · 실제 컷 구간 크기 A/B 비교 (2026-10-10 KST)
+
+- 결과: 시뮬레이터 160×96 H.264 NTSC/8704프레임 원본을4096→8192→8192→4096 순서로 분석했다. 독립 정답 컷2048/4096/6144/8192 및 publication 프레임이 네 번 모두 일치했다. 실제 크기 A/B와 기본 fixture 회귀의 exact2/2 PASS, 실패/누락/건너뜀0이다.
+- 재측정: 전체 89.84→85.07초(5.31% 단축), 첫 컷 40.33→77.93초(1.93배 지연). 후반 표본 최대 RSS 약461MiB, 첫 실행은1287MiB로 서로 달라 전체 평균을 물리 개선율로 쓰지 않았다. 기본4096은 유지한다.
+- 근거: Reports/OPT010B371/result.md, metrics.json, verdict.json, focused-r1.xcresult 및 정확 selector readback. 한 프레임 오차/잘못된 effective 크기/iteration 누락/zero-execution 거부가 모두 PASS다. 11개 Swift freeze 일치, 이전 단계 이후 앱 소스 변경0이며 테스트 소유자 하나만 확장했다.
+- 제한/후속: iPad unavailable. 합성 hard cut·시뮬레이터 표본은44분 원본/점진 전환/실기기 메모리·발열·에너지/STT·취소·백그라운드 검증을 닫지 않는다. 첫4096·후속8192 혼합 정책은 관측된 첫 결과 지연을 줄일 다음 후보이며 아직 미구현이다. 설치/버전/커밋/푸시/배포 미실행.
+
+## OPT010C370 · 비용 최적화 1차 구현·검증 (2026-10-10 KST)
+
+- 결과: 동일 모델 준비 coalescing, prewarm 중복 해시 제거(실제 인식 전 전체 검증 유지), 실제 작업별 누적 비용 계측, 컷 4096/8192 A/B 및 구간별 시간/RSS 표본 로그를 구현했다. 모델/인식 구간/컷 정밀도 기본값, sealed 엔진과 사용자 프로젝트는 보존했다.
+- 취소/수명: 동일 경로의 로딩을 공유하되 경로·전체 캐시 무효화 세대를 적용했다. 한 요청 취소는 다른 요청을 유지하고 마지막 대기자 취소는 내부 준비 Task에 전파한다. 삭제/메모리 해제 뒤 늦은 완료로 캐시가 부활하지 않음을 검증했다.
+- 빌드/테스트: owner-aware Xcode lock 및 Xcode 27 호환 설정으로 simulator build PASS. r1 exact 45/45, 새 테스트 MainActor 경고 정리 r2 exact 1/1, 마지막 대기자 취소 보강 r3 cache exact 7/7 PASS. 고유 46개·총 53회 실행, 실패/건너뜀/누락/예상 외 selector 0이다. 영향 없는 통과 검증은 재사용했다.
+- 검증 근거: Reports/OPT010C370/final-verdict.json에 selector별 최신 xcresult를 연결했다. source-readback-final.json의 Swift 11개는 최종 freeze와 동일하며 허용 목록 밖 변경 0, 미수정 조사 소유자 9개 해시 동일이다. 문서 validator 및 git diff --check PASS. 구현/한계는 implementation.md, 실기기 비교 조건은 ab-validation.md에 기록했다.
+- 남은 제한: 실제 Core ML 모델을 적재한 iPad cold/warm 비용, 44분 원본의 컷 정확도/최대 메모리·발열·백그라운드 검증은 OPEN. 5.44%는 후보 구간의 산술 작업 프레임 감소이며 속도 개선율이 아니다. 버전/설치/TestFlight/커밋/푸시는 이번 범위에서 수행하지 않았다.
+
+## OPT010C370 · 컷 경계 분석·자막 생성 비용 사전 점검 (2026-10-10 KST)
+
+- 범위: 대표님의 최적화 지점 확인 요청에 따라 현 컷/Whisper/오디오/발열·동시 실행 소유자와 최신302 iPad 로그를 점검했다. 앱 코드는 변경하지 않았고 CUT010L369 수정과 기존 JEV 기록을 보존했다. 보고서는 Reports/OPT010C370/review.md, 조사 입력15개 해시는 source-receipt.json이다.
+- 실측: 자막 단계546.475초, 모델 준비 지표243.962초(cache miss), 기본8초/300구간·845자막. 보존된118~300의183개 고유 구간은 내부 작업246.625초 중 인식 호출241.376초(97.87%), 오디오 추출0.486초, 조립1.318초다. snapshot184회 중300번 재발행을 인식 비용에서 제외했다. 화면 반영184회 합계0.923초/p95 5.91ms이며,117/183구간에서thermal_throttle이 기록됐다.
+- 해석 제한: 모델 준비 지표는 prewarm 경유면 체감 대기와 다르며 원래 준비 이벤트는 보존 구간 밖이다. 완료 로그의 RTF0.17715와 인식1.073초는 마지막 구간이지 전체가 아니다. 내부 encoding/decoding 시간은 서로 겹치므로 합산하지 않았다. 컷은302에서 사전 프레임 제한에 걸렸고 현재 수정 어댑터의 실제44분 비용은 미측정이다. peak RSS/에너지 절감률과 발열 원인은 확정하지 않았다.
+- 후보/순서: 누적 비용 계측을 먼저 보완하고 모델 준비 Task 공유·같은 검증 세대의 반복 해시 축소, 긴 컷 owned4096→8192 비교부터 착수한다. 이번 원본의 문맥 포함178747→169019프레임(계산상5.44% 감소)은 속도 실측이 아니다. 자막 인식 구간 확대, 수동 컷 완료 결과 재사용/전체 특징 준비, 공동 자원 예산은 각 품질/메모리 gate를 갖춘 후속 후보로 기록했다. 기존 집계 STT 경로를 기본 활성화하지 않았다.
+- 증거 검증: analyze_costs.py가 원시 로그에서183개를 재집계하고 중복 구간 추가/별도 구간 추가 대조를 통과했다. audit-metrics.json, deduplicated-window-metrics.json, stage-completion-metrics.json, cut-window-work-estimate.json을 분리 보존했다. 앱 빌드·실기기 설치·성능 A/B는 이번 조사에서 실행하지 않았다. 후속 구현·실기기 비교는 temp.md에 유지한다.
+
+## CUT010L369 · 긴 영상 iPad 컷 분석 실패 진단 및 수정 (2026-10-10 KST)
+
+- 현재 근거: 최신 iCloud TaptionLogs-20261010-085404.txt.gz(566521bytes/SHA07896a87696bd64bee2d6401ceabc73f24cdc3b828b0ad3732258f931ca8ae11), app00.02.98/build302/source43c3fbe638769c901fd53e93c0845af92a9302f8/iPadOS27.0.1. 동적으로 조회한 iPad14,6의 installed-apps도302다. Reports/CUT010L369에 원시 사본·출처·failure-context·fps·산술 근거·diagnosis.md를 보존했다.
+- 제품 FAIL: 10/10 03:30:07 KST auto_caption_menu_stage_failed(detail=clip_analysis_resource_limited), failed_components=video_cut_analysis, combined run completed_with_failures. 같은 세션 자막845개·원본 자막 승격/저장은ok다. 영상2657.50485초/59.94005994fps/159291frames와 기본 resourcePolicy120000frames의 decoder 전 guard·오류 매핑이 일치한다. 이 fps에서 지원 상한33분22초이며 정밀도만 낮춰 해결되지 않는다.
+- 진단 당시 경계: 초기 scan_failed 상세는 현재 로그 보존 구간 밖이므로 required/maximum 원문을 직접 읽었다고 주장하지 않는다. 후기 memory stage normal/thermal serious 및 제한된 MetricKit의 종료0은 별도 근거다. 진단 시점에는 새 재현·수정·빌드·설치·배포를 하지 않았고, 대응 cut 소유자/package는 로그 소스 SHA와 HEAD 사이 diff0이었다. 기존 JEV 기록은 보존했다.
+- 수정: 120000프레임 초과 원본만 앱 소유 VideoCutAnalysisWindowedRunner로 전달한다. 4096프레임과 좌우256프레임 문맥을 순차 분석해 한 캐시는 최대4608프레임이며, 계획도 지연 컬렉션으로 유지한다. 64프레임 정렬·반개구간 소유권·첫 PTS 및 rational FPS 기준으로 원본 프레임을 복원하고, NTSC 저정밀 시간축의 끝 샘플 중복을 반 프레임 경계로 차단한다. 재인코딩·프로젝트 미디어 변경 없이 기존 recovery, progressive Undo/cancel/save 경로를 연결했다. 기존 짧은 원본 경로와 봉인 v1.3.3은 변경하지 않아 별도 엔진 후보가 필요하지 않다.
+- 앱 검증 PASS: owner-aware lock으로 동일 Simulator/DD를 재사용한 build-for-testing 및 test-without-building 모두 exit0. focused-r5.xcresult에서 기존 runtime boundary13개와 신규9개, 정확한22 selectors/22 cases 모두 PASS·실패0/스킵0/누락0. 생성한 실제 H.264/NTSC 영상의 세 정밀도(-10/0/+10) 원본 컷 일치, 이음새·샘플 누락·시작 오프셋·분석 전/첫 결과 후 취소, 159291프레임 및 초대형 원본의 제한된 계획을 검증했다. 요청한 selector의 괄호까지 대조했고 실행0·없는 selector 음성 대조도 PASS다.
+- 재현 중 발견/수정: 초기 빌드의 internal 취소 API 접근과 컬렉션 min/max 이름 충돌을 수정했다. 실제 인코딩 fixture에서 NTSC 구간 끝의 추가 프레임 디코드를 재현·수정했다. 저정밀도에서 의도적으로 생략되는 컷 및 시작 공백이 포함된 영상의 테스트 메타데이터를 원본 native 결과/실제 프레임 시간축에 맞춰 바로잡았다. 이전 실패 로그를 덮어쓰지 않고 r1~r5로 보존했다.
+- 근거: Reports/CUT010L369/implementation.md, selector-verdict-r5.json, summary-r5.json, tests-r5.json, source-freeze-r5.json/source-readback-r5.json, compile-flags-r5.json 및 두 r5 xcresult. 동결 Swift 입력4개 해시가 검증 전후 동일하고 확장 driver의 Swift5/Lifetimes/disable-sandbox/bare-slash-regex 및 index store 비활성화를 확인했다.
+- 문서/범위 검증 PASS: documentation 검사61 Markdown/18 links/9 skills/3 wrappers, git diff --check 및 최종 변경 경로 대조. 앱2개·신규 테스트1개·소유권 문서2개·temp.md/test.md만 변경했다. 기존 JEV 기록과 봉인 package는 보존했다.
+- 남은 제한: 이번 변경은 로컬 소스와 시뮬레이터에서 검증했다. 수정 후44분 원본의 iPad 메모리·발열·백그라운드·동시 편집·저장/재열기 및 화면상 컷 품질은 OPEN이다. 새 버전·실기기 설치·TestFlight 전달·main 커밋/푸시는 이번 수정에서 하지 않았다. 해당 실기기 검증만 temp.md에 유지한다.
+
+## JEV009R368 · TypeSafe JEV의 iPad 컷 경계 검토 (2026-10-09 KST)
+
+- 기준/범위: main 9f8f4c3716df4081d8dd080d7893a6e8a8f936d9에서 공식 typesafe.ai/docs.typesafe.ai 문서·공식 SDK와 현재 컷 분석 소유자를 정적으로 대조했다. 앱/패키지/봉인 바이너리는 변경하지 않았다. Reports/JEV009R368/review.md 및 합성 요청 synthetic-request.json이 근거다.
+- 결론: 현재 jev-1.13.0은 텍스트 전용 API 모델이며 Python SDK는 API 클라이언트다. 영상/이미지/오디오 직접 판정 및 공개 iPad 로컬 실행 경로는 확인되지 않았다. iPad→중계 서버→JEV 연결로 자막 문맥의 의미 관계를 보조 검토할 수 있으나 시각 컷의 진위·정확 프레임과 구분해야 한다. 기존 후보 보존, 별도 의미 태그, 버전 고정, stale 결과 폐기, 선택적 최소 전송과 비교 평가안을 기록했다.
+- 검증 경계: 공식 입력/출력/수치 한계/confidence 정의·실행 방식과 현재 native 정밀화/exact callback 소유권 확인 완료. JEV API 호출·키 사용·SDK 설치·사용자 콘텐츠 전송·iPad 성능/정확도 테스트는 실행하지 않았다. 미검증 도입 효과를 PASS로 표시하지 않는다.
+- 문서 검증: validate_documentation.py exit0(61 Markdown/18 links/9 skills/3 wrappers), git diff --check 및 합성 JSON 구문/필수 필드 점검 PASS. Xcode 빌드 대상 변경 없음. 검토 요청을 완료해 temp.md 항목을 제거했고 구현 요청은 새로 만들지 않았다.
+
 ## REL008T367 · 302 TestFlight 후보 준비 (2026-10-08 KST)
 
 - 대표님 main 커밋/푸시·워크트리 클린·TestFlight 빌드업 승인. fresh upstream fetch에서 시작 main02dc78f30와 원격 일치를 확인했고 리팩토링10개 경로를 da15be2f9로 커밋·푸시했다. 검증 당시 Swift 입력7개 해시는 동일하므로 REF008Q366의61 selectors/87 cases 통과 근거를 재사용한다.

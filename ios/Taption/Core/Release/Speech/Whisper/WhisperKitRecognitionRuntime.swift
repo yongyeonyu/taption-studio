@@ -5,6 +5,26 @@ import TaptionSpeechRuntimeKit
 nonisolated struct WhisperKitRecognitionPreparationResult: Equatable, Sendable {
     let elapsed: TimeInterval
     let cacheHit: Bool
+    var joinedInFlight: Bool = false
+    var recognitionWaitElapsed: TimeInterval? = nil
+    var checksumElapsed: TimeInterval? = nil
+    var recognitionSource: String? = nil
+
+    var costFields: [String: AutomationLogValue] {
+        var fields: [String: AutomationLogValue] = [
+            "model_prepare_joined_in_flight": .bool(joinedInFlight)
+        ]
+        if let recognitionWaitElapsed {
+            fields["recognition_prepare_wait_elapsed_sec"] = .double(recognitionWaitElapsed)
+        }
+        if let checksumElapsed {
+            fields["model_checksum_elapsed_sec"] = .double(checksumElapsed)
+        }
+        if let recognitionSource {
+            fields["recognition_prepare_source"] = .string(recognitionSource)
+        }
+        return fields
+    }
 }
 
 private struct WhisperRecognitionProgressiveWindowAudio {
@@ -297,7 +317,8 @@ actor WhisperKitRecognitionRuntime {
         try await BackgroundAnalysisCheckpointPolicy.checkpoint()
         return WhisperKitRecognitionPreparationResult(
             elapsed: result.elapsed,
-            cacheHit: result.cacheHit
+            cacheHit: result.cacheHit,
+            joinedInFlight: result.joinedInFlight
         )
     }
 
@@ -376,12 +397,15 @@ actor WhisperKitRecognitionRuntime {
     ) -> AsyncThrowingStream<WhisperRecognitionProgressiveSnapshotPacket, Error> {
         AsyncThrowingStream { continuation in
             let task = Task {
+                let jobID = UUID()
+                let costMeter = WhisperRecognitionCostMeter(jobID: jobID, sourceDuration: duration)
+                var terminalStatus = "failed"
+                defer { costMeter.finish(status: terminalStatus) }
                 do {
                     let vocabularyPromptTokens = try await self.decoder.promptTokens(
                         from: vocabularyPrompt,
                         modelFolder: modelFolder
                     )
-                    let jobID = UUID()
                     let plan = WhisperRecognitionProgressivePlanner.plan(
                         jobID: jobID,
                         duration: duration,
@@ -416,6 +440,10 @@ actor WhisperKitRecognitionRuntime {
                         ownsClipAudioResult = false
                     } else {
                         let clipAudioCacheStartedAt = ProcessInfo.processInfo.systemUptime
+                        defer {
+                            costMeter.record(.clipAudioPreparation,
+                                elapsed: ProcessInfo.processInfo.systemUptime - clipAudioCacheStartedAt)
+                        }
                         clipAudioResult = try await extractor.extractAudio(
                             request: WhisperRecognitionAudioExtractionRequest(
                                 sourceMediaURL: mediaURL,
@@ -443,6 +471,11 @@ actor WhisperKitRecognitionRuntime {
                         var sample: WhisperRecognitionAudioExtractionResult?
                         defer { if let sample { removeTemporaryRecognitionAudio(sample) } }
                         do {
+                            let detectionStartedAt = ProcessInfo.processInfo.systemUptime
+                            defer {
+                                costMeter.record(.languageDetection,
+                                    elapsed: ProcessInfo.processInfo.systemUptime - detectionStartedAt)
+                            }
                             if let range, range.start > 0 {
                                 sample = try await extractor.extractAudio(request: WhisperRecognitionAudioExtractionRequest(
                                     sourceMediaURL: recognitionAudioURL, outputDirectory: scratchDirectory,
@@ -547,15 +580,17 @@ actor WhisperKitRecognitionRuntime {
                             vadElapsed: vadElapsed,
                             audioPreprocessingMetrics: recognitionAudioPreprocessingMetrics,
                             resourceGovernorStateProvider: resourceGovernorStateProvider,
+                            costMeter: costMeter,
                             continuation: continuation
                         )
+                        terminalStatus = "completed"
                         continuation.finish()
                         return
                     }
 
                     var windowIndex = 0
                     while windowIndex < plan.windows.count {
-                        try await BackgroundAnalysisCheckpointPolicy.checkpoint()
+                        try await costMeter.checkpoint()
                         let batchGovernorState = await resourceGovernorStateProvider?() ?? .idle
                         let batchGovernorDecision = WhisperRecognitionResourceGovernor.governedProfile(
                             baseProfile: performanceProfile,
@@ -585,11 +620,13 @@ actor WhisperKitRecognitionRuntime {
                                             preprocessingMode: .filterOff
                                         )
                                     )
+                                    let extractionElapsed = ProcessInfo.processInfo.systemUptime - extractionStartedAt
+                                    costMeter.record(.windowExtraction, elapsed: extractionElapsed)
                                     batchAudio.append(WhisperRecognitionProgressiveWindowAudio(
                                         window: window,
                                         windowStartedAt: windowStartedAt,
                                         audioResult: audioResult,
-                                        extractionElapsed: ProcessInfo.processInfo.systemUptime - extractionStartedAt
+                                        extractionElapsed: extractionElapsed
                                     ))
                                 }
                             } catch {
@@ -613,11 +650,12 @@ actor WhisperKitRecognitionRuntime {
                                 )
                             )
                             let transcriptionStartedAt = ProcessInfo.processInfo.systemUptime
-                            try await BackgroundAnalysisCheckpointPolicy.checkpoint()
-                            let results = try await self.decoder.transcribe(
+                            try await costMeter.checkpoint()
+                            let results = try await self.transcribeMeasured(
                                 audioURLs: batchAudio.map { $0.audioResult.audioURL },
-                                modelFolder: modelFolder,
-                                options: options
+                                modelFolder: modelFolder, options: options,
+                                costMeter: costMeter,
+                                inputAudioSeconds: batchAudio.reduce(0) { $0 + $1.window.timeRange.duration }
                             )
                             let batchTranscriptionElapsed = ProcessInfo.processInfo.systemUptime - transcriptionStartedAt
                             try Task.checkCancellation()
@@ -665,6 +703,8 @@ actor WhisperKitRecognitionRuntime {
                                 }
                                 let snapshot = coordinator.completeWindow(item.window, jobID: jobID)
                                 let packagingElapsed = ProcessInfo.processInfo.systemUptime - packagingStartedAt
+                                costMeter.record(.packaging, elapsed: packagingElapsed)
+                                costMeter.completeWindow(item.window.id)
                                 let isFinal = item.window.sequence == plan.windows.count
                                 let progress = progressController.update(
                                     stage: isFinal ? .packaging : .recognizing,
@@ -735,7 +775,7 @@ actor WhisperKitRecognitionRuntime {
                         }
 
                         let window = plan.windows[windowIndex]
-                        try await BackgroundAnalysisCheckpointPolicy.checkpoint()
+                        try await costMeter.checkpoint()
                         let windowStartedAt = ProcessInfo.processInfo.systemUptime
                         _ = coordinator.startWindow(window, jobID: jobID)
                         let extractionStartedAt = ProcessInfo.processInfo.systemUptime
@@ -749,6 +789,7 @@ actor WhisperKitRecognitionRuntime {
                             )
                         )
                         let extractionElapsed = ProcessInfo.processInfo.systemUptime - extractionStartedAt
+                        costMeter.record(.windowExtraction, elapsed: extractionElapsed)
                         defer {
                             removeTemporaryRecognitionAudio(audioResult)
                         }
@@ -769,11 +810,11 @@ actor WhisperKitRecognitionRuntime {
                             )
                         )
                         let transcriptionStartedAt = ProcessInfo.processInfo.systemUptime
-                        try await BackgroundAnalysisCheckpointPolicy.checkpoint()
-                        let results = try await self.decoder.transcribe(
+                        try await costMeter.checkpoint()
+                        let results = try await self.transcribeMeasured(
                             audioURLs: [audioResult.audioURL],
-                            modelFolder: modelFolder,
-                            options: options
+                            modelFolder: modelFolder, options: options,
+                            costMeter: costMeter, inputAudioSeconds: window.timeRange.duration
                         )
                         let transcriptionElapsed = ProcessInfo.processInfo.systemUptime - transcriptionStartedAt
                         try Task.checkCancellation()
@@ -819,6 +860,8 @@ actor WhisperKitRecognitionRuntime {
                         }
                         let snapshot = coordinator.completeWindow(window, jobID: jobID)
                         let packagingElapsed = ProcessInfo.processInfo.systemUptime - packagingStartedAt
+                        costMeter.record(.packaging, elapsed: packagingElapsed)
+                        costMeter.completeWindow(window.id)
                         let windowElapsed = ProcessInfo.processInfo.systemUptime - windowStartedAt
                         let isFinal = window.sequence == plan.windows.count
                         let progress = progressController.update(
@@ -886,8 +929,10 @@ actor WhisperKitRecognitionRuntime {
                         try await Self.yieldToPlaybackLaneIfNeeded(governorState)
                         windowIndex += 1
                     }
+                    terminalStatus = "completed"
                     continuation.finish()
                 } catch {
+                    terminalStatus = error is CancellationError || Task.isCancelled ? "cancelled" : "failed"
                     continuation.finish(throwing: error)
                 }
             }
@@ -943,6 +988,7 @@ actor WhisperKitRecognitionRuntime {
         vadElapsed: TimeInterval,
         audioPreprocessingMetrics: WhisperRecognitionAudioProcessingMetrics?,
         resourceGovernorStateProvider: (@MainActor @Sendable () -> WhisperRecognitionResourceGovernorState)?,
+        costMeter: WhisperRecognitionCostMeter,
         continuation: AsyncThrowingStream<WhisperRecognitionProgressiveSnapshotPacket, Error>.Continuation
     ) async throws {
         let publisher = WhisperRecognitionAggregatedDecodePublisher(
@@ -960,6 +1006,7 @@ actor WhisperKitRecognitionRuntime {
             clipAudioCacheElapsed: clipAudioCacheElapsed,
             vadElapsed: vadElapsed,
             audioPreprocessingMetrics: audioPreprocessingMetrics,
+            costMeter: costMeter,
             continuation: continuation
         )
         // `<|startofprev|>` conditioning is its own opt-in: 660 proved the
@@ -967,7 +1014,7 @@ actor WhisperKitRecognitionRuntime {
         let carriesPromptContext = WhisperRecognitionWindowStrategyID.productionCarriesPromptContext
         var carriedContextText: String?
         for (index, decodeWindow) in plan.decodeWindows.enumerated() {
-            try await BackgroundAnalysisCheckpointPolicy.checkpoint()
+            try await costMeter.checkpoint()
             let isFinalDecodeWindow = index == plan.decodeWindows.count - 1
             // The resource governor is sampled once per decode window instead of
             // once per publish window. Worker count is inert here (a single
@@ -992,6 +1039,7 @@ actor WhisperKitRecognitionRuntime {
                 )
             )
             let extractionElapsed = ProcessInfo.processInfo.systemUptime - extractionStartedAt
+            costMeter.record(.windowExtraction, elapsed: extractionElapsed)
             defer { removeTemporaryRecognitionAudio(audioResult) }
 
             let contextTokens = try await decoder.promptTokens(
@@ -1030,6 +1078,7 @@ actor WhisperKitRecognitionRuntime {
                 promptTokens: promptTokens.isEmpty ? nil : promptTokens,
                 wordTimestamps: usesWordTimestamps,
                 timestampRulesSampleBegin: timestampRulesSampleBegin,
+                costMeter: costMeter, inputAudioSeconds: decodeWindow.decodeRange.duration,
                 onSegments: { [weak publisher] segments in
                     publisher?.ingestDiscoveredSegments(segments.map(Self.decodedSegment))
                 }
@@ -1056,6 +1105,7 @@ actor WhisperKitRecognitionRuntime {
                     promptTokens: nil,
                     wordTimestamps: usesWordTimestamps,
                     timestampRulesSampleBegin: nil,
+                    costMeter: costMeter, inputAudioSeconds: decodeWindow.decodeRange.duration,
                     onSegments: { [weak publisher] segments in
                         publisher?.ingestDiscoveredSegments(segments.map(Self.decodedSegment))
                     }
@@ -1102,6 +1152,8 @@ actor WhisperKitRecognitionRuntime {
         promptTokens: [Int]?,
         wordTimestamps: Bool,
         timestampRulesSampleBegin: Int?,
+        costMeter: WhisperRecognitionCostMeter,
+        inputAudioSeconds: TimeInterval,
         onSegments: (@Sendable ([SpeechRuntimeDecodedSegment]) -> Void)? = nil
     ) async throws -> DecodedWindowResult {
         let options = Self.progressiveDecodingOptions(
@@ -1111,17 +1163,34 @@ actor WhisperKitRecognitionRuntime {
             wordTimestamps: wordTimestamps,
             timestampRulesSampleBegin: timestampRulesSampleBegin
         )
-        try await BackgroundAnalysisCheckpointPolicy.checkpoint()
-        let results = try await decoder.transcribe(
+        try await costMeter.checkpoint()
+        let results = try await transcribeMeasured(
             audioURLs: [audioURL],
-            modelFolder: modelFolder,
-            options: options,
+            modelFolder: modelFolder, options: options,
+            costMeter: costMeter, inputAudioSeconds: inputAudioSeconds,
             onSegments: onSegments
         )
         let transcriptionResults = try results.map { try $0.get() }
         return DecodedWindowResult(
             segments: transcriptionResults.flatMap(\.segments).map(Self.decodedSegment),
             timings: transcriptionResults.last?.timings.map(Self.decodeTimings)
+        )
+    }
+
+    /// Account once per decoder call, including failed/cancelled calls and
+    /// prompt retries, irrespective of how many snapshots the call publishes.
+    private func transcribeMeasured(
+        audioURLs: [URL], modelFolder: URL, options: SpeechRuntimeDecodingOptions,
+        costMeter: WhisperRecognitionCostMeter, inputAudioSeconds: TimeInterval,
+        onSegments: (@Sendable ([SpeechRuntimeDecodedSegment]) -> Void)? = nil
+    ) async throws -> [Result<SpeechRuntimeDecodeResult, SpeechRuntimeDecoderFailure>] {
+        let started = ProcessInfo.processInfo.systemUptime
+        defer {
+            costMeter.record(.transcription, elapsed: ProcessInfo.processInfo.systemUptime - started,
+                             inputAudioSeconds: inputAudioSeconds)
+        }
+        return try await decoder.transcribe(
+            audioURLs: audioURLs, modelFolder: modelFolder, options: options, onSegments: onSegments
         )
     }
 
@@ -1597,6 +1666,7 @@ actor WhisperKitRecognitionRuntime {
 /// thread while the owning task is suspended inside `transcribeWithResults`.
 /// The lock is held only for bookkeeping; `continuation.yield` runs outside it.
 final class WhisperRecognitionAggregatedDecodePublisher: @unchecked Sendable {
+    private let costMeter: WhisperRecognitionCostMeter?
     private struct DecodeWindowContext {
         let decodeWindow: WhisperRecognitionDecodeWindow
         let isFinalDecodeWindow: Bool
@@ -1672,6 +1742,7 @@ final class WhisperRecognitionAggregatedDecodePublisher: @unchecked Sendable {
         clipAudioCacheElapsed: TimeInterval,
         vadElapsed: TimeInterval,
         audioPreprocessingMetrics: WhisperRecognitionAudioProcessingMetrics?,
+        costMeter: WhisperRecognitionCostMeter? = nil,
         continuation: AsyncThrowingStream<WhisperRecognitionProgressiveSnapshotPacket, Error>.Continuation
     ) {
         self.jobID = jobID
@@ -1691,6 +1762,7 @@ final class WhisperRecognitionAggregatedDecodePublisher: @unchecked Sendable {
         self.vadElapsed = vadElapsed
         self.audioPreprocessingMetrics = audioPreprocessingMetrics
         self.continuation = continuation
+        self.costMeter = costMeter
     }
 
     func beginDecodeWindow(
@@ -1935,6 +2007,7 @@ final class WhisperRecognitionAggregatedDecodePublisher: @unchecked Sendable {
         context.publishedRowCount += packagedBatch.packets.count
         self.context = context
         let packagingElapsed = ProcessInfo.processInfo.systemUptime - packagingStartedAt
+        costMeter?.record(.packaging, elapsed: packagingElapsed)
 
         // Only publish windows the decoder has demonstrably passed may be
         // completed: completing one stabilizes its rows and advances
@@ -1977,10 +2050,13 @@ final class WhisperRecognitionAggregatedDecodePublisher: @unchecked Sendable {
         timings: WhisperRecognitionDecodeTimings?
     ) -> [PendingPublish] {
         guard let context, !windows.isEmpty else { return [] }
+        let started = ProcessInfo.processInfo.systemUptime
+        defer { costMeter?.record(.packaging, elapsed: ProcessInfo.processInfo.systemUptime - started) }
         var publishes: [PendingPublish] = []
         publishes.reserveCapacity(windows.count)
         for window in windows {
             completedWindowIDs.insert(window.id)
+            costMeter?.completeWindow(window.id)
             let snapshot = coordinator.completeWindow(window, jobID: jobID)
             let isFinal = window.sequence == plan.windows.count
             let progress = progressController.update(

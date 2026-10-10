@@ -1,5 +1,27 @@
 # 남은 작업
 
+## DEV010P372 · iPhone 11 Pro 연결 및 최적화 후보 실기기 검증
+
+- 원인/승인: 대표님이 현재 iPhone 11 사용 가능 여부 확인과 검증을 요청했다. 동적 조회에서 iPhone12,3/iOS27.0.1은 연결·페어링·개발자 모드 활성·잠금 해제이며 설치 앱은00.02.98/302다. 대표님이 후속 ㄱㄱ로 준비한303의 로컬main커밋·설치·검증을 승인했다.
+- 해결/범위: Reports/DEV010P372/allowlist.json의 기존 변경을 보존하고 제품 소스를 동결한다. 실제 실행 대상 구분을 위한 기존 컷 테스트 메타데이터와 새 후보 버전4소유자만 추가로 준비한다. 기존 앱의 실행·데이터 사본을 확인한 뒤, clean 후보 Git 승인/입증 후 새 후보 설치·정확한 native selectors·컷4096/8192 비교를 진행한다. 설치 요청만으로 Git 권한을 확장하지 않는다.
+- 검증 기준: 연결/잠금, 빌드/서명, 설치 version/build/source, 정확 selector 실행 수, 실제 컷 프레임·첫 결과/완료 시간·연속 계측 RSS, 기존 데이터 보존을 각각 판정한다. 실제 Whisper 모델/입력 유무를 확인하고 없는 입력의 인식·청취 및 iPad44분 원본/전체 배경/에너지 검증은 성공 처리하지 않는다.
+- 현재: 연결·잠금·302프로세스 실행을 확인했고 화면은 TestFlight 최초 실행 안내다. 303버전/문서/허용범위 검사와정확native48개 준비를 마쳤고 로컬main커밋을 승인받았다. clean후보 입증 후 빌드·설치·실기기 실행을 진행한다. 근거는Reports/DEV010P372/preflight.md와test.md다.
+
+## OPT010C370 · 컷 경계 분석·자막 비용 최적화의 실기기 비교와 후속 실험
+
+- 원인/승인: 대표님이 최적화 지점 확인 후 시작을 지시했다. 최신 302 로그에서 시간 대부분은 음성 인식 호출이며 준비 시간과 사용자 대기가 혼재했다. 1차 구현·검증 완료 근거는 test.md 및 Reports/OPT010C370/implementation.md, final-verdict.json에 있다(고유 46개 PASS).
+- 남은 실기기 검증: 동일 후보·원본·모델·정밀도로 cold/warm 준비/해시/누적 인식 비용을 비교한다. 컷 기본 4096과 명시적 AISS_CUT_WINDOW_FRAMES=8192 비교군에서 정확 컷 프레임·전체 완료 시간·연속 계측 peak RSS·발열/에너지·취소/백그라운드·동시 편집·저장/재열기를 확인한다. 비교 절차/로그 계약은 Reports/OPT010C370/ab-validation.md다. 순간 RSS와 peak, 산술 5.44% 프레임 감소와 실기기 속도 개선을 구분한다.
+- 시뮬레이터 A/B 완료: OPT010B371의8704프레임 실제 구간 비교4회 모두 정답 컷 일치, exact2/2 PASS. 재측정 전체 89.8→85.1초(5.3% 감소)이나 첫 컷 40.3→77.9초(1.93배 지연)다. 기본4096 유지. Reports/OPT010B371/result.md/verdict.json을 재사용하고 iPad 결과와 구분한다. 후속 검토는 첫 구간4096 유지·이후8192 확장이며 아직 미구현이다.
+- 후속 구현 후보: 실측으로 병목을 좁혀 수동 컷 전체 특징/복구 및 같은 입력 결과 재사용, 공동 자원 예산을 검토한다. 자막 16/24초 실험은 기존 aggregation 품질 회귀와 actor 경계를 먼저 검증하며 기본 인식 모델·구간을 임의 변경하지 않는다.
+- 범위/보존: 이번 Swift 변경 11개 및 문서 4개 허용 목록은 Reports/OPT010C370/implementation-allowlist.json에 있다. 봉인 컷 엔진·원본 FPS·사용자 프로젝트와 기존 CUT010L369 수정은 보존했다. 실기기 설치/배포는 미실행이며 비용 절감 수치는 아직 확정하지 않았다.
+
+## CUT010L369 · 긴 영상 컷 분석 수정 후 iPad 검증
+
+- 원인/승인: 대표님이 긴 영상의 컷 분석 실패를 보고하고 수정을 승인했다. 302 로그의 44분 17.5초·59.94fps·159291프레임 영상은 봉인 엔진의 120000프레임 캐시 상한에 걸렸다. 원시 근거는 Reports/CUT010L369/diagnosis.md에 보존했다.
+- 소스 수정/집중 검증은 완료했다. 기존 공개 AVAsset API로 최대 4608프레임씩 순차 분석하며, 봉인 엔진·원본 FPS·프로젝트 미디어를 보존한다. 시뮬레이터 빌드 및 정확한 22개 테스트 모두 PASS다. 완료 근거는 test.md와 Reports/CUT010L369/implementation.md, selector-verdict-r5.json에 있다.
+- 남은 검증: 수정 후보를 설치한 iPad에서 이번 159291프레임 원본의 컷 분석 완료, 구간 경계의 실제 hard cut/점진 전환, 메모리·발열, 취소·백그라운드·동시 편집 및 저장/재열기를 확인한다. 작은 인코딩 fixture와 구간 계획 테스트를 긴 원본 실기기 통과로 표현하지 않는다. 이번 수정에서는 새 버전·실기기 설치·배포를 진행하지 않았다.
+- 수정 허용 경로: ContentViewModel+ManualMediaAnalysis.swift, Core/Release/Media/VideoCutAnalysisWindowedRunner.swift, Core/Media/VideoCutAnalysisWindowedRunnerTests.swift, 기존 컷 runtime boundary 테스트, docs/project_reference/FEATURE_BOUNDARIES.md/CODEMAP.md, temp.md/test.md와 Reports/CUT010L369/. 사용자 프로젝트·설정과 기존 JEV 기록을 보존한다.
+
 ## DEV006I359 · 연결 iPad의 삭제 수정 실기기 검증
 
 - 원인/승인: 대표님이 iPad 사용 가능·테스트 진행을 요청했다. 동적으로 발견한 iPad14,6/iPadOS27.0.1은 잠금 해제 상태이며 최초 설치는 296이었다. 설치 전 기존 큐/최근 목록/설정 사본을 보존했다.

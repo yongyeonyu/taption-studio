@@ -1141,6 +1141,20 @@ or exposed, and no third-party model or substitute is implied by this boundary.
   runtime, model catalog/install integrity and lifecycle, decoding policies,
   and the memory/thermal/low-power governor. It imports no SwiftUI, UIKit
   screen, project document, Photos, iCloud or app view-model owner.
+- `Decoder/SpeechRuntimePreparedModelCache.swift` coalesces same-path preparation
+  and owns the single warm handle plus invalidation generations. Clearing a
+  model or responding to memory pressure invalidates pending loads as well.
+  A cancelled waiter cannot cancel another caller's shared load (`OPT010C370`).
+  Removing the last waiter cancels the underlying preparation task, preserving
+  cancellation/expiration propagation when no recognition request still owns it.
+- `WhisperRecognitionCostMeter.swift` owns per-job runtime cost totals and unique
+  completed publish-window IDs. Decoder calls (including retries/batches),
+  checkpoints and callback packaging are counted where work occurs, not from
+  replayed UI snapshots. Callback packaging overlaps transcription wall time;
+  phase times are not additive. This transient meter is never persisted into a
+  project. Model preparation wait and checksum time remain separate app handoff
+  measurements. Passive prewarm skips hashing; recognition retains the existing
+  whole-artifact hash step before decoding.
 - `Core/Release/Speech/Whisper/WhisperKitRecognitionRuntime.swift` is the
   app-model composition adapter for the existing progressive packaging, STT2
   and timing policies. It delegates model download/integrity/delete, audio
@@ -1239,6 +1253,36 @@ or exposed, and no third-party model or substitute is implied by this boundary.
 - The app-side timeline, subtitle and view-model files may be split by owner
   without changing source FPS, frame truth, render order or public behavior;
   focused tests and a serialized app build are required after every split.
+
+## Long-source cut analysis window boundary (`CUT010L369`)
+
+- `Core/Release/Media/VideoCutAnalysisWindowedRunner.swift` owns the app-side
+  window plan, temporary video compositions, sequential cache lifetime,
+  original-frame result mapping and compact diagnostic/recovery aggregation.
+  Sources above the sealed runtime's cache-frame limit use 4,096 owned frames
+  with 256 context frames on each side; decoded windows stay at most 4,608 frames.
+- `OPT010C370` adds explicit `AISS_CUT_WINDOW_FRAMES=8192` experimentation with
+  at most 8,704 decoded frames. Missing/unsupported values retain 4,096. The
+  setting is captured per request, never persisted as a user preference.
+  Per-window cost events identify original frame ranges, wall/phase times and
+  one RSS sample with the feature cache alive; this sample is not a peak.
+  Promotion requires same-source iPad cut parity, time, peak RSS and thermal
+  measurements; planning arithmetic alone cannot establish a speedup.
+- Window origins remain multiples of 64 to preserve flow nomination cadence.
+  Half-open frame ownership removes overlap duplicates without dropping adjacent
+  exact cuts. Source FPS uses the shared rational frame clock; no media is
+  re-encoded, persisted, resampled or substituted in the project.
+  The source's first presentation timestamp anchors the window clock, and
+  half-frame end clipping excludes the next range's sample on coarse-timescale
+  NTSC media. The window plan is a lazy collection, independent of source length.
+- `ContentViewModel+ManualMediaAnalysis.swift` owns current-request publication,
+  progress and the existing progressive analysis Undo/cancel/save transaction.
+  Short-source behavior and the immutable v1.3.3 runtime remain unchanged.
+  Window results retain original-frame recovery seeds; large feature/diagnostic
+  arrays are released before the next window, while accepted cut output remains.
+- Windowed behavior requires real encoded seam/FPS/cancellation tests plus
+  source-identity checks. Simulator and compact fixtures do not close the
+  representative long-source iPad memory/thermal/background gate.
 
 ## Persisted silence-segment editing boundary
 
