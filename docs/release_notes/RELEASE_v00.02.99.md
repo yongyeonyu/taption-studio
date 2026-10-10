@@ -6,6 +6,7 @@
 - Request: `DEV010P372`; source scope `CUT010L369`, `OPT010C370`, `OPT010B371`.
 - Source: clean candidate `44f953b72ca47d29dded54873d22d7c4ac7e8f57`, admitted in Reports/DEV010P372/candidate-303.json. Normal device artifact provenance matches it. Later evidence-only commits remain separate.
 - Delivery: the owner explicitly approved the prepared candidate local main commit, iPhone 11 install and physical validation. No new remote push or TestFlight upload is part of this cycle.
+- Follow-up DEV010I374: the owner now requests main commit/push and connected iPad installation/testing. The unchanged303 artifact admits the connected iPad in its provisioning profile. The SNP010L373 post-analysis toggle gap is still present; install/readback and behavior must be reported separately. No TestFlight upload was requested for this follow-up.
 
 ## Changes
 
