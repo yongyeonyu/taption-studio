@@ -1,0 +1,12 @@
+{
+  "ios/Taption/UI/Release/EditorCanvasView.swift": "e631a8b7e554b9a0f8d290e9d8c0b1094eb6a105ca56255b6fb4d866e487eca2",
+  "ios/Taption/UI/Release/EditorCanvasView+SoftwareKeyboardToolbar.swift": "84a849b1f032d3bf9d1579f802b748c40eb65f60e6152419f818bdafccaa2ef6",
+  "ios/Taption/UI/Release/SubtitleMultilineUITextView.swift": "291463000d42c01ba183df27e327a676c3e165bf4fb85aa124814c959440463c",
+  "ios/Taption/UI/Release/TrackpadSpecialTouchAreaView.swift": "fa43e07847c31bdebd58b161352c534803c0b545543e40c68542c928e50823dd",
+  "ios/Taption/UX/Release/EditorTextInputNavigationController.swift": "193877e413528f0fc003649905fb1784eb4a642cf8c13890e3546157cb5ec48c",
+  "ios/TaptionTests/UX/SubtitleSoftwareKeyboardToolbarTests.swift": "60507edbbcd55355a8fed9e19e313ea89cb2d4fc64bbbca54b38f8874f1abc57",
+  "Language/screens/common.json": "9481799f061e4f06f0338a150e4312e1aa659e3a08907b4d6cbbdd05ad79c0c2",
+  "Language/screens/help_tutorial.json": "052949c32380785752d54a5fe0fe7a388f9dac1c457457b09e3105cf2ea3c660",
+  "ios/Taption/Resources/LanguageCatalog.json": "bf56034fa361bbecf8371508e7669d62c68bac232565ed93cc7618c67b979fcd",
+  "ios/Taption/UI/Release/VideoPlayerPanelView.swift": "1d09c6599461ca6aaf76dc2ce44148d80c964754bb91059806d22c247bfb4966"
+}

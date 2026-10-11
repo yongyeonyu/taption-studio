@@ -296,6 +296,15 @@
 "commonOffAccessibilityValue" = "끔";
 "Off" = "끔";
 "undoAvailableCountAccessibilityValue" = "실행 취소 가능: {count}개";
+"subtitleKeyboardBackspaceTitle" = "백스페이스";
+"editor.keyboard.backspace" = "백스페이스";
+"Backspace" = "백스페이스";
+"subtitleKeyboardLineBreakTitle" = "줄바꿈";
+"editor.keyboard.line_break" = "줄바꿈";
+"Insert line break" = "줄바꿈";
+"subtitleKeyboardSpaceTitle" = "스페이스";
+"editor.keyboard.space" = "스페이스";
+"Space" = "스페이스";
 
 /* Screen: help */
 "help.recorded.replay" = "다시 보기";
@@ -1106,8 +1115,8 @@
 "help-tutorial-16-split-and-merge-slide-5" = "나누기 창에서 왼쪽 및 오른쪽 화살표로 다이아몬드 머리를 이동하고 Enter로 나누기를 적용합니다. Shift만 누르면 자막 조각이 열립니다.";
 "help-tutorial-17-keyboard-shortcuts.title" = "키보드로 작업하기";
 "help-tutorial-17-keyboard-shortcuts.summary" = "반복 작업에서는 화면에서 손을 떼고 키보드를 사용합니다.";
-"help-tutorial-17-keyboard-shortcuts.slide-1" = "스페이스로 재생과 일시 정지를 전환합니다. F2로 선택한 자막을 편집하고, Tab으로 가까운 경계를 재생 헤드에 맞춥니다.";
-"help-tutorial-17-keyboard-shortcuts-slide-1" = "스페이스로 재생과 일시 정지를 전환합니다. F2로 선택한 자막을 편집하고, Tab으로 가까운 경계를 재생 헤드에 맞춥니다.";
+"help-tutorial-17-keyboard-shortcuts.slide-1" = "스페이스로 재생과 일시 정지를 전환합니다. F2로 선택한 자막을 편집하고, Tab으로 가까운 경계를 재생 헤드에 맞춥니다. 소프트 키보드를 열면 재생 위젯 위에 백스페이스, 커서 왼쪽, 줄바꿈, 커서 오른쪽, 스페이스 버튼이 표시됩니다. 줄바꿈은 같은 자막 안에서 편집을 이어갑니다.";
+"help-tutorial-17-keyboard-shortcuts-slide-1" = "스페이스로 재생과 일시 정지를 전환합니다. F2로 선택한 자막을 편집하고, Tab으로 가까운 경계를 재생 헤드에 맞춥니다. 소프트 키보드를 열면 재생 위젯 위에 백스페이스, 커서 왼쪽, 줄바꿈, 커서 오른쪽, 스페이스 버튼이 표시됩니다. 줄바꿈은 같은 자막 안에서 편집을 이어갑니다.";
 "help-tutorial-17-keyboard-shortcuts.slide-2" = "왼쪽 및 오른쪽 화살표로 한 프레임씩 이동하며, 누르고 있으면 속도가 빨라집니다. 위쪽 및 아래쪽 화살표로 입력 중 자막 행 사이를 이동합니다.";
 "help-tutorial-17-keyboard-shortcuts-slide-2" = "왼쪽 및 오른쪽 화살표로 한 프레임씩 이동하며, 누르고 있으면 속도가 빨라집니다. 위쪽 및 아래쪽 화살표로 입력 중 자막 행 사이를 이동합니다.";
 "help-tutorial-17-keyboard-shortcuts.slide-3" = "Enter로 현재 텍스트를 적용하고 편집 모드를 유지합니다. Shift+Enter로 줄바꿈을 넣습니다. Escape는 열린 팝업이나 클립 선택만 취소합니다.";

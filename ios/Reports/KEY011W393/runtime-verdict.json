@@ -1,0 +1,355 @@
+{
+  "passed": true,
+  "sourceFreeze": "source-freeze-r4.json",
+  "finalCommands": [
+    39332,
+    39333,
+    39342
+  ],
+  "beforeText": "한글 👋 커서 위치를 함께 확인합니다\n둘째 줄도 같은 위치입니다",
+  "ipadSoftBreak": "한글 👋 커서 위치를 함께 확인합니다\n둘째 줄도 같은 위치입니\n다",
+  "ipadSpace": "한글 👋 커서 위치를 함께 확인합니다\n둘째 줄도 같은 위치입니다 ",
+  "phoneSoftBreak": "한글 👋 커서 위치를 함께 확인합니다\n둘째 줄도 같은 위치입니\n다",
+  "phoneMiddleSpace": "한글 👋 커서 위치를 함께 확인합니다\n둘째 줄도 같은 위치입니 다",
+  "phoneRightAndBackspace": "한글 👋 커서 위치를 함께 확인합니다\n둘째 줄도 같은 위치입니",
+  "sameSubtitleCount": 3,
+  "sameSelectedFrames": [
+    0,
+    330
+  ],
+  "editingAndFocusPreserved": true,
+  "videoTapEvents": [
+    "2026-10-11T09:02:50.527Z"
+  ],
+  "outsideVideoTapRetainsRouting": true,
+  "inputTrace": [
+    {
+      "timestamp": "2026-10-11T09:01:23.407Z",
+      "phase": "began",
+      "selected_segment_line_count": 2,
+      "selected_segment_text_length": 35,
+      "selected_segment_start_frame": 0,
+      "selected_segment_end_frame": 330,
+      "editor_subtitle_count": 3
+    },
+    {
+      "timestamp": "2026-10-11T09:01:23.430Z",
+      "phase": "ended",
+      "selected_segment_line_count": 2,
+      "selected_segment_text_length": 35,
+      "selected_segment_start_frame": 0,
+      "selected_segment_end_frame": 330,
+      "editor_subtitle_count": 3
+    },
+    {
+      "timestamp": "2026-10-11T09:01:25.357Z",
+      "phase": "began",
+      "selected_segment_line_count": 2,
+      "selected_segment_text_length": 35,
+      "selected_segment_start_frame": 0,
+      "selected_segment_end_frame": 330,
+      "editor_subtitle_count": 3
+    },
+    {
+      "timestamp": "2026-10-11T09:01:25.379Z",
+      "phase": "ended",
+      "selected_segment_line_count": 2,
+      "selected_segment_text_length": 35,
+      "selected_segment_start_frame": 0,
+      "selected_segment_end_frame": 330,
+      "editor_subtitle_count": 3
+    },
+    {
+      "timestamp": "2026-10-11T09:01:28.624Z",
+      "phase": "began",
+      "selected_segment_line_count": 3,
+      "selected_segment_text_length": 36,
+      "selected_segment_start_frame": 0,
+      "selected_segment_end_frame": 330,
+      "editor_subtitle_count": 3
+    },
+    {
+      "timestamp": "2026-10-11T09:01:28.638Z",
+      "phase": "ended",
+      "selected_segment_line_count": 3,
+      "selected_segment_text_length": 36,
+      "selected_segment_start_frame": 0,
+      "selected_segment_end_frame": 330,
+      "editor_subtitle_count": 3
+    },
+    {
+      "timestamp": "2026-10-11T09:01:30.557Z",
+      "phase": "began",
+      "selected_segment_line_count": 2,
+      "selected_segment_text_length": 35,
+      "selected_segment_start_frame": 0,
+      "selected_segment_end_frame": 330,
+      "editor_subtitle_count": 3
+    },
+    {
+      "timestamp": "2026-10-11T09:01:30.585Z",
+      "phase": "ended",
+      "selected_segment_line_count": 2,
+      "selected_segment_text_length": 35,
+      "selected_segment_start_frame": 0,
+      "selected_segment_end_frame": 330,
+      "editor_subtitle_count": 3
+    },
+    {
+      "timestamp": "2026-10-11T09:01:32.490Z",
+      "phase": "began",
+      "selected_segment_line_count": 2,
+      "selected_segment_text_length": 35,
+      "selected_segment_start_frame": 0,
+      "selected_segment_end_frame": 330,
+      "editor_subtitle_count": 3
+    },
+    {
+      "timestamp": "2026-10-11T09:01:32.504Z",
+      "phase": "ended",
+      "selected_segment_line_count": 2,
+      "selected_segment_text_length": 35,
+      "selected_segment_start_frame": 0,
+      "selected_segment_end_frame": 330,
+      "editor_subtitle_count": 3
+    },
+    {
+      "timestamp": "2026-10-11T09:01:35.057Z",
+      "phase": "began",
+      "selected_segment_line_count": 2,
+      "selected_segment_text_length": 36,
+      "selected_segment_start_frame": 0,
+      "selected_segment_end_frame": 330,
+      "editor_subtitle_count": 3
+    },
+    {
+      "timestamp": "2026-10-11T09:01:35.073Z",
+      "phase": "ended",
+      "selected_segment_line_count": 2,
+      "selected_segment_text_length": 36,
+      "selected_segment_start_frame": 0,
+      "selected_segment_end_frame": 330,
+      "editor_subtitle_count": 3
+    },
+    {
+      "timestamp": "2026-10-11T09:02:39.554Z",
+      "phase": "began",
+      "selected_segment_line_count": 2,
+      "selected_segment_text_length": 35,
+      "selected_segment_start_frame": 0,
+      "selected_segment_end_frame": 330,
+      "editor_subtitle_count": 3
+    },
+    {
+      "timestamp": "2026-10-11T09:02:39.570Z",
+      "phase": "ended",
+      "selected_segment_line_count": 2,
+      "selected_segment_text_length": 35,
+      "selected_segment_start_frame": 0,
+      "selected_segment_end_frame": 330,
+      "editor_subtitle_count": 3
+    },
+    {
+      "timestamp": "2026-10-11T09:02:41.571Z",
+      "phase": "began",
+      "selected_segment_line_count": 2,
+      "selected_segment_text_length": 35,
+      "selected_segment_start_frame": 0,
+      "selected_segment_end_frame": 330,
+      "editor_subtitle_count": 3
+    },
+    {
+      "timestamp": "2026-10-11T09:02:41.586Z",
+      "phase": "ended",
+      "selected_segment_line_count": 2,
+      "selected_segment_text_length": 35,
+      "selected_segment_start_frame": 0,
+      "selected_segment_end_frame": 330,
+      "editor_subtitle_count": 3
+    },
+    {
+      "timestamp": "2026-10-11T09:02:44.155Z",
+      "phase": "began",
+      "selected_segment_line_count": 2,
+      "selected_segment_text_length": 36,
+      "selected_segment_start_frame": 0,
+      "selected_segment_end_frame": 330,
+      "editor_subtitle_count": 3
+    },
+    {
+      "timestamp": "2026-10-11T09:02:44.169Z",
+      "phase": "ended",
+      "selected_segment_line_count": 2,
+      "selected_segment_text_length": 36,
+      "selected_segment_start_frame": 0,
+      "selected_segment_end_frame": 330,
+      "editor_subtitle_count": 3
+    },
+    {
+      "timestamp": "2026-10-11T09:02:46.788Z",
+      "phase": "began",
+      "selected_segment_line_count": 2,
+      "selected_segment_text_length": 35,
+      "selected_segment_start_frame": 0,
+      "selected_segment_end_frame": 330,
+      "editor_subtitle_count": 3
+    },
+    {
+      "timestamp": "2026-10-11T09:02:46.803Z",
+      "phase": "ended",
+      "selected_segment_line_count": 2,
+      "selected_segment_text_length": 35,
+      "selected_segment_start_frame": 0,
+      "selected_segment_end_frame": 330,
+      "editor_subtitle_count": 3
+    },
+    {
+      "timestamp": "2026-10-11T09:02:48.721Z",
+      "phase": "began",
+      "selected_segment_line_count": 2,
+      "selected_segment_text_length": 35,
+      "selected_segment_start_frame": 0,
+      "selected_segment_end_frame": 330,
+      "editor_subtitle_count": 3
+    },
+    {
+      "timestamp": "2026-10-11T09:02:48.735Z",
+      "phase": "ended",
+      "selected_segment_line_count": 2,
+      "selected_segment_text_length": 35,
+      "selected_segment_start_frame": 0,
+      "selected_segment_end_frame": 330,
+      "editor_subtitle_count": 3
+    },
+    {
+      "timestamp": "2026-10-11T09:02:50.527Z",
+      "phase": "began",
+      "selected_segment_line_count": 2,
+      "selected_segment_text_length": 34,
+      "selected_segment_start_frame": 0,
+      "selected_segment_end_frame": 330,
+      "editor_subtitle_count": 3
+    },
+    {
+      "timestamp": "2026-10-11T09:02:50.566Z",
+      "phase": "ended",
+      "selected_segment_line_count": 2,
+      "selected_segment_text_length": 34,
+      "selected_segment_start_frame": 0,
+      "selected_segment_end_frame": 330,
+      "editor_subtitle_count": 3
+    },
+    {
+      "timestamp": "2026-10-11T09:05:02.115Z",
+      "phase": "began",
+      "selected_segment_line_count": 2,
+      "selected_segment_text_length": 35,
+      "selected_segment_start_frame": 0,
+      "selected_segment_end_frame": 330,
+      "editor_subtitle_count": 3
+    },
+    {
+      "timestamp": "2026-10-11T09:05:02.135Z",
+      "phase": "ended",
+      "selected_segment_line_count": 2,
+      "selected_segment_text_length": 35,
+      "selected_segment_start_frame": 0,
+      "selected_segment_end_frame": 330,
+      "editor_subtitle_count": 3
+    },
+    {
+      "timestamp": "2026-10-11T09:05:04.031Z",
+      "phase": "began",
+      "selected_segment_line_count": 2,
+      "selected_segment_text_length": 35,
+      "selected_segment_start_frame": 0,
+      "selected_segment_end_frame": 330,
+      "editor_subtitle_count": 3
+    },
+    {
+      "timestamp": "2026-10-11T09:05:04.055Z",
+      "phase": "ended",
+      "selected_segment_line_count": 2,
+      "selected_segment_text_length": 35,
+      "selected_segment_start_frame": 0,
+      "selected_segment_end_frame": 330,
+      "editor_subtitle_count": 3
+    },
+    {
+      "timestamp": "2026-10-11T09:05:07.065Z",
+      "phase": "began",
+      "selected_segment_line_count": 3,
+      "selected_segment_text_length": 36,
+      "selected_segment_start_frame": 0,
+      "selected_segment_end_frame": 330,
+      "editor_subtitle_count": 3
+    },
+    {
+      "timestamp": "2026-10-11T09:05:07.078Z",
+      "phase": "ended",
+      "selected_segment_line_count": 3,
+      "selected_segment_text_length": 36,
+      "selected_segment_start_frame": 0,
+      "selected_segment_end_frame": 330,
+      "editor_subtitle_count": 3
+    },
+    {
+      "timestamp": "2026-10-11T09:05:08.964Z",
+      "phase": "began",
+      "selected_segment_line_count": 2,
+      "selected_segment_text_length": 35,
+      "selected_segment_start_frame": 0,
+      "selected_segment_end_frame": 330,
+      "editor_subtitle_count": 3
+    },
+    {
+      "timestamp": "2026-10-11T09:05:08.978Z",
+      "phase": "ended",
+      "selected_segment_line_count": 2,
+      "selected_segment_text_length": 35,
+      "selected_segment_start_frame": 0,
+      "selected_segment_end_frame": 330,
+      "editor_subtitle_count": 3
+    },
+    {
+      "timestamp": "2026-10-11T09:05:10.864Z",
+      "phase": "began",
+      "selected_segment_line_count": 2,
+      "selected_segment_text_length": 35,
+      "selected_segment_start_frame": 0,
+      "selected_segment_end_frame": 330,
+      "editor_subtitle_count": 3
+    },
+    {
+      "timestamp": "2026-10-11T09:05:10.876Z",
+      "phase": "ended",
+      "selected_segment_line_count": 2,
+      "selected_segment_text_length": 35,
+      "selected_segment_start_frame": 0,
+      "selected_segment_end_frame": 330,
+      "editor_subtitle_count": 3
+    },
+    {
+      "timestamp": "2026-10-11T09:05:13.364Z",
+      "phase": "began",
+      "selected_segment_line_count": 2,
+      "selected_segment_text_length": 36,
+      "selected_segment_start_frame": 0,
+      "selected_segment_end_frame": 330,
+      "editor_subtitle_count": 3
+    },
+    {
+      "timestamp": "2026-10-11T09:05:13.377Z",
+      "phase": "ended",
+      "selected_segment_line_count": 2,
+      "selected_segment_text_length": 36,
+      "selected_segment_start_frame": 0,
+      "selected_segment_end_frame": 330,
+      "editor_subtitle_count": 3
+    }
+  ],
+  "remaining": [
+    "physical iPad install/runtime",
+    "iPad rotation keyboard height0: commands39304-39306; not closed by fresh portrait proof"
+  ]
+}

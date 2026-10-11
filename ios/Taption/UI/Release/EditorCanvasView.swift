@@ -1206,6 +1206,16 @@ struct EditorCanvasView: View {
                     baseMode: baseLayoutMode
                 )
             }
+            .overlay(alignment: .topLeading) {
+                softwareKeyboardEditingToolbar(
+                    transportFrames: playbackTransportFrames,
+                    containerFrame: proxy.frame(in: .global),
+                    compactPreview: baseLayoutMode == .phonePortrait
+                        ? widgetFrame(for: .videoPlayer, from: widgetSpecs,
+                                      topReservedHeight: topReservedHeight)
+                        : nil
+                )
+            }
             // Owner: the Home recents card sits BEHIND settings and every
             // other popup — applied before the popup overlays so later
             // overlays stack on top.

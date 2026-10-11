@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "e00aef8b2fc35c3410fdeca1",
+  "signature": "f1c8aee3eb93a92d780e0ce7",
   "languageFields": [
     "eng",
     "kor",
@@ -2443,6 +2443,51 @@
       "hin": "N/A",
       "zho": "N/A",
       "template": true,
+      "screen": "common"
+    },
+    {
+      "variable": "subtitleKeyboardBackspaceTitle",
+      "key": "editor.keyboard.backspace",
+      "source": "Backspace",
+      "eng": "Backspace",
+      "kor": "백스페이스",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "screen": "common"
+    },
+    {
+      "variable": "subtitleKeyboardLineBreakTitle",
+      "key": "editor.keyboard.line_break",
+      "source": "Insert line break",
+      "eng": "Insert line break",
+      "kor": "줄바꿈",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "screen": "common"
+    },
+    {
+      "variable": "subtitleKeyboardSpaceTitle",
+      "key": "editor.keyboard.space",
+      "source": "Space",
+      "eng": "Space",
+      "kor": "스페이스",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
       "screen": "common"
     },
     {
@@ -11908,8 +11953,8 @@
     {
       "variable": "help-tutorial-17-keyboard-shortcuts.slide-1",
       "source": "Space plays and pauses. F2 edits the selected subtitle. Tab snaps a nearby boundary to the playhead.",
-      "eng": "Space plays and pauses. F2 edits the selected subtitle. Tab snaps a nearby boundary to the playhead.",
-      "kor": "스페이스로 재생과 일시 정지를 전환합니다. F2로 선택한 자막을 편집하고, Tab으로 가까운 경계를 재생 헤드에 맞춥니다.",
+      "eng": "Space plays and pauses. F2 edits the selected subtitle. Tab snaps a nearby boundary to the playhead. With the software keyboard open, the row above playback offers Backspace, cursor left, line break, cursor right and Space. Line break keeps editing the same subtitle.",
+      "kor": "스페이스로 재생과 일시 정지를 전환합니다. F2로 선택한 자막을 편집하고, Tab으로 가까운 경계를 재생 헤드에 맞춥니다. 소프트 키보드를 열면 재생 위젯 위에 백스페이스, 커서 왼쪽, 줄바꿈, 커서 오른쪽, 스페이스 버튼이 표시됩니다. 줄바꿈은 같은 자막 안에서 편집을 이어갑니다.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

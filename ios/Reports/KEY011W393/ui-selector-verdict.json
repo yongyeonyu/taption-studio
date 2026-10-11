@@ -1,0 +1,12 @@
+{
+  "passed": true,
+  "executed": {
+    "ipad": {
+      "RemoteControlUITests/testRemoteControlSession()": "Passed"
+    },
+    "phone": {
+      "RemoteControlUITests/testRemoteControlSession()": "Passed"
+    }
+  },
+  "note": "Runtime assertions are separate in runtime-verdict.json; failed exploratory commands are not PASS evidence."
+}

@@ -2272,6 +2272,48 @@
       "hin": "N/A",
       "zho": "N/A",
       "template": true
+    },
+    {
+      "variable": "subtitleKeyboardBackspaceTitle",
+      "key": "editor.keyboard.backspace",
+      "source": "Backspace",
+      "eng": "Backspace",
+      "kor": "백스페이스",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "subtitleKeyboardLineBreakTitle",
+      "key": "editor.keyboard.line_break",
+      "source": "Insert line break",
+      "eng": "Insert line break",
+      "kor": "줄바꿈",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "subtitleKeyboardSpaceTitle",
+      "key": "editor.keyboard.space",
+      "source": "Space",
+      "eng": "Space",
+      "kor": "스페이스",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
     }
   ]
 }

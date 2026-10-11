@@ -400,9 +400,9 @@ final class SubtitleMultilineUITextView: UITextView {
 
     @discardableResult
     func moveCursorLeft() -> Bool {
-        let currentTextLength = ((text ?? "") as NSString).length
-        guard currentTextLength >= 0 else { return false }
+        let currentText = (text ?? "") as NSString
         let currentSelection = selectedRange
+        guard currentSelection.location <= currentText.length else { return false }
         if currentSelection.length > 0 {
             selectedRange = NSRange(location: currentSelection.location, length: 0)
             return true
@@ -410,23 +410,28 @@ final class SubtitleMultilineUITextView: UITextView {
         guard currentSelection.location > 0 else {
             return false
         }
-        selectedRange = NSRange(location: currentSelection.location - 1, length: 0)
+        let character = currentText.rangeOfComposedCharacterSequence(at: currentSelection.location - 1)
+        selectedRange = NSRange(location: character.location, length: 0)
         return true
     }
 
     @discardableResult
     func moveCursorRight() -> Bool {
-        let currentTextLength = ((text ?? "") as NSString).length
+        let currentText = (text ?? "") as NSString
+        let currentTextLength = currentText.length
         let currentSelection = selectedRange
+        guard currentSelection.location <= currentTextLength else { return false }
         if currentSelection.length > 0 {
-            let collapsedLocation = min(currentSelection.location + currentSelection.length, currentTextLength)
+            let collapsedLocation = currentSelection.location
+                + min(currentSelection.length, currentTextLength - currentSelection.location)
             selectedRange = NSRange(location: collapsedLocation, length: 0)
             return true
         }
         guard currentSelection.location < currentTextLength else {
             return false
         }
-        selectedRange = NSRange(location: currentSelection.location + 1, length: 0)
+        let character = currentText.rangeOfComposedCharacterSequence(at: currentSelection.location)
+        selectedRange = NSRange(location: NSMaxRange(character), length: 0)
         return true
     }
 

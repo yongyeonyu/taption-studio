@@ -326,6 +326,15 @@
 "commonOffAccessibilityValue" = "Off";
 "Off" = "Off";
 "undoAvailableCountAccessibilityValue" = "Undo available: {count}";
+"subtitleKeyboardBackspaceTitle" = "Backspace";
+"editor.keyboard.backspace" = "Backspace";
+"Backspace" = "Backspace";
+"subtitleKeyboardLineBreakTitle" = "Insert line break";
+"editor.keyboard.line_break" = "Insert line break";
+"Insert line break" = "Insert line break";
+"subtitleKeyboardSpaceTitle" = "Space";
+"editor.keyboard.space" = "Space";
+"Space" = "Space";
 
 /* Screen: help */
 "help.recorded.replay" = "Replay";
@@ -1140,8 +1149,8 @@
 "help-tutorial-16-split-and-merge-slide-5" = "In the split window, Left and Right arrows move the diamond head and Enter applies the split. Shift alone opens the subtitle slice.";
 "help-tutorial-17-keyboard-shortcuts.title" = "Work from the keyboard";
 "help-tutorial-17-keyboard-shortcuts.summary" = "Take your hands off the screen for the repetitive parts.";
-"help-tutorial-17-keyboard-shortcuts.slide-1" = "Space plays and pauses. F2 edits the selected subtitle. Tab snaps a nearby boundary to the playhead.";
-"help-tutorial-17-keyboard-shortcuts-slide-1" = "Space plays and pauses. F2 edits the selected subtitle. Tab snaps a nearby boundary to the playhead.";
+"help-tutorial-17-keyboard-shortcuts.slide-1" = "Space plays and pauses. F2 edits the selected subtitle. Tab snaps a nearby boundary to the playhead. With the software keyboard open, the row above playback offers Backspace, cursor left, line break, cursor right and Space. Line break keeps editing the same subtitle.";
+"help-tutorial-17-keyboard-shortcuts-slide-1" = "Space plays and pauses. F2 edits the selected subtitle. Tab snaps a nearby boundary to the playhead. With the software keyboard open, the row above playback offers Backspace, cursor left, line break, cursor right and Space. Line break keeps editing the same subtitle.";
 "help-tutorial-17-keyboard-shortcuts.slide-2" = "Left and Right arrows step one frame and accelerate while held. Up and Down move between subtitle rows while typing.";
 "help-tutorial-17-keyboard-shortcuts-slide-2" = "Left and Right arrows step one frame and accelerate while held. Up and Down move between subtitle rows while typing.";
 "help-tutorial-17-keyboard-shortcuts.slide-3" = "Enter applies the current text and stays in edit mode. Shift+Enter inserts a line break. Escape cancels an open popup or the clip selection only.";

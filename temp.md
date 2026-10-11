@@ -1,5 +1,16 @@
 # 남은 작업
 
+## KEY011W393 · 소프트 키보드 편집 아이콘 위젯
+
+- 요청: 첨부 화면의 재생 위젯 위에 백스페이스·커서 왼쪽·줄바꿈(Shift+Enter)·커서 오른쪽·스페이스 순서의 아이콘 행을 추가한다. 소프트 키보드 편집 중에만 표시한다.
+- 원인/해결: 기존 오른쪽 특수 버튼의 키보드 유지 및 텍스트 입력 소유자를 재사용하고, 같은 soft-break 경로로 줄바꿈을 실행한다. 재생 위젯의 실제 프레임 위에 배치해 기존 컨트롤 위치를 유지한다. 좌우는 UTF-16 중간이 아닌 한 글자 경계로 이동한다.
+- 허용 경로: `UI/Release/EditorCanvasView.swift`, 신규 `EditorCanvasView+SoftwareKeyboardToolbar.swift`, `TrackpadSpecialTouchAreaView.swift`의 재사용 버튼 접근 범위, `SubtitleMultilineUITextView.swift`, `UX/Release/EditorTextInputNavigationController.swift`, `TaptionTests/UX/EditorTextInputNavigationControllerTests.swift`, 신규 `SubtitleSoftwareKeyboardToolbarTests.swift`, `Language/screens/common.json`·`help_tutorial.json` 및 생성 `ios/Taption/Resources/*/Localizable.strings`·`LanguageCatalog.json`, `docs/product_behavior/KEYBOARD_INPUT_SCENES.md`, `docs/project_reference/FEATURE_BOUNDARIES.md`, temp.md/test.md, `ios/Reports/KEY011W393/`.
+- 검증 기준: 요청 순서·최소44pt 터치·한국어/영어 접근성, 소프트 키보드 편집 조건 및 정상/외부 키보드에서는 미표시, 키보드/편집 유지, 첫/중간/끝·선택/한글/이모지의 입력, 개행 한 번 및 분할/종료0, 20줄/잠금/다른 자막 오입력 방지, iPad/iPhone 배치와 시뮬레이터 실제 탭을 검증한다. iPad 설치/조작은 하지 않는다.
+- 필요한 연결 범위 추가: iPhone 세로의 입력창 가림을 피하려고 위젯을 영상 내부에 배치하자, `VideoPlayerPanelView.swift`의 window gesture가 버튼 터치를 재생으로 가져갔다(39323). 이 파일의 터치 소유권 판정과 위젯 생명주기 기반 영역 제외만 추가한다. 영상의 다른 지점·기존 pan/tap 규칙은 유지하고 실제 버튼으로 재검증한다.
+
+- 소스/검증 완료: 최종 build/test exit0·exact19/19 PASS, iPad/iPhone UI runner 각1/1과 실제5버튼 동작을 확인했다. 중간 개행·공백·삭제/좌우 이동에도 동일한 자막3개/F0–330와 편집/커서/키보드 유지. iPhone의 영상 터치 가로채기도 위젯 영역만 제외해 수정했다. 영어·한국어/Help 및 localization check PASS. 근거 `ios/Reports/KEY011W393/result.md`, `runtime-verdict.json`, `selector-verdict-r4.json`.
+- 남은 gate: 대표님 사용 중인 iPad에 설치·조작하지 않았다. 실기기 후보 설치/물리 검증과, iPad 회전 중 키보드가 보이는데 end-frame height0/settle로 layoutKeyboardHeight0이 되어 위젯이 숨는 현상은 미완료다(39304–39306). 새 세로 진입 성공으로 회전 gate를 닫지 않는다. 다른 키보드 소유자를 임의로 수정하지 않았으며 `rotation-keyboard-evidence.json`에 보존했다.
+
 ## SPL011I392 · 자막 분할 끝 커서의 3분할과 시간 경계 오류
 
 - 요청: 편집 모드의 분할 동작과 끝 글자 커서에서 세 구간이 생기는 현상을 녹화/업로드 로그로 확인하고, 현재 지정한 위치에서 정확히 분할되도록 수정한다. 사용 중인 iPad 조작·설치 없이 시뮬레이터에서 검증한다.

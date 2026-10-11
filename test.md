@@ -1,5 +1,12 @@
 # 검증 기록
 
+## KEY011W393 · 소프트 키보드 자막 편집 위젯 (2026-10-11 KST)
+
+- 반영: 백스페이스·커서 왼쪽·줄바꿈·커서 오른쪽·스페이스. iPad는 재생 위, iPhone 세로는 자막/기존 영상 컨트롤을 가리지 않는 영상 내부에 표시한다. 현재 자막/first responder만 수정하며 줄바꿈은 soft break, 좌우는 한 글자 단위다. 영어·한국어 접근성/Help와 localization check PASS.
+- 최종 r4: build/test exit0, exact19/19 PASS·실패/누락/스킵0, zero-execution PASS. 한글/이모지/선택·20줄/잠금/이전 타깃/병합·배치·영상 터치 제외 영역을 검증했다. `ios/Reports/KEY011W393/selector-verdict-r4.json`, `source-freeze-r4.json`.
+- 실제 입력: 최종 iPad/iPhone에서5버튼의 문구 변화와 편집/커서/키보드 유지, 자막3개/F0–330, 분할0을 assert했다. iPhone 영상 window gesture의 버튼 가로채기를 r3에서 발견해 실제 위젯 영역만 제외했고 r4에서는 위젯 밖 탭만 영상 재생 이벤트1회다. UI exact 각1/1·quit/종료0. `runtime-verdict.json`, `ui-selector-verdict.json`, `result.md`.
+- 제한: iPad 회전 중 height0 통지로 위젯이 숨는 현상은 새 세로 진입 성공과 별개로 미완료다. 실기기 설치/검증도 남긴다. 대표님 물리 iPad·사용자 프로젝트·57/78 큐에는 쓰지 않았고, 버전/TestFlight는 추가하지 않았다.
+
 ## SPL011I392 · 자막 분할 끝 커서의 3분할 및 시간 위치 (2026-10-11 KST)
 
 - 녹화에서 끝 글자 커서 확정 후510→512행·원문/무음/New subtitle을 확인했다. 최신 업로드 16:25 로그의 별도16:19 재현은330프레임을198/66/66으로 분배했다. 요청 프레임을 무시하는60/20/20% 분기 및 짧은 자막의 placeholder 대체를 제거하고 지정 프레임에서 원문/무음 두 구간으로 수정했다. 미리보기 빈쪽도 무음이며0.1초 최소 제한/FPS/저장 형식을 유지한다.

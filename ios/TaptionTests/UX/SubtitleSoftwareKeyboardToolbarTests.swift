@@ -1,0 +1,299 @@
+import Foundation
+import Testing
+import UIKit
+@testable import Taption
+
+@MainActor
+@Suite(.serialized)
+struct SubtitleSoftwareKeyboardToolbarTests {
+    @Test func controlsHaveRequestedOrderLocalizedNamesAndAvailableIcons() {
+        #expect(SubtitleSoftwareKeyboardAction.allCases == [
+            .backspace, .cursorLeft, .lineBreak, .cursorRight, .space
+        ])
+        let english = AppUILocalization.english
+        let korean = AppUILocalization(language: .korean)
+        #expect(SubtitleSoftwareKeyboardAction.allCases.map {
+            english.text(key: $0.localizationKey, source: "")
+        } == ["Backspace", "Move cursor left", "Insert line break", "Move cursor right", "Space"])
+        #expect(SubtitleSoftwareKeyboardAction.allCases.map {
+            korean.text(key: $0.localizationKey, source: "")
+        } == ["백스페이스", "커서 왼쪽 이동", "줄바꿈", "커서 오른쪽 이동", "스페이스"])
+        for action in SubtitleSoftwareKeyboardAction.allCases {
+            #expect(UIImage(systemName: action.systemImage) != nil)
+        }
+    }
+
+    @Test func visibilityRequiresSoftwareKeyboardEditingAndUnlockedDocument() {
+        for editing in [false, true] {
+            for hardware in [false, true] {
+                for blocked in [false, true] {
+                    for height: CGFloat in [0, 80, 81, 498] {
+                        #expect(SubtitleSoftwareKeyboardToolbarLayout.isVisible(
+                            isEditing: editing, keyboardHeight: height,
+                            hardwareKeyboardActive: hardware, isBlocked: blocked
+                        ) == (editing && !hardware && !blocked && height > 80))
+                    }
+                }
+            }
+        }
+    }
+
+    @Test func tabletAndPhoneFramesStayAboveTransportWithFullTouchTargets() throws {
+        #expect(SubtitleSoftwareKeyboardToolbarLayout.buttonSize >= 44)
+        for container in [CGRect(x: 0, y: 24, width: 1376, height: 1008),
+                          CGRect(x: 0, y: 59, width: 393, height: 759),
+                          CGRect(x: 18, y: 40, width: 320, height: 550)] {
+            for centerX in [container.minX + 60, container.midX, container.maxX - 60] {
+                let transport = CGRect(x: centerX - 60, y: container.minY + 350,
+                                       width: 120, height: 44)
+                let frame = try #require(SubtitleSoftwareKeyboardToolbarLayout.frame(
+                    transport: transport, container: container
+                ))
+                #expect(frame.minX >= 0)
+                #expect(frame.maxX <= container.width)
+                #expect(frame.maxY < transport.minY - container.minY)
+                #expect(frame.width == 256 && frame.height == 56)
+            }
+        }
+        #expect(SubtitleSoftwareKeyboardToolbarLayout.frame(
+            transport: .zero, container: CGRect(x: 0, y: 0, width: 393, height: 759)
+        ) == nil)
+    }
+
+    @Test func softBreakAtStartMiddleAndEndKeepsFocusWithoutReturnOrHardwareEvents() throws {
+        let fixture = Fixture(text: "가👋나")
+        defer { fixture.close() }
+        try #require(fixture.textView.isFirstResponder)
+        var returnCount = 0
+        var hardwareEvents = 0
+        fixture.textView.onReturnWithoutShift = { returnCount += 1 }
+        let observer = NotificationCenter.default.addObserver(
+            forName: .taptionHardwareKeyboardActivity, object: nil, queue: nil
+        ) { _ in hardwareEvents += 1 }
+        defer { NotificationCenter.default.removeObserver(observer) }
+        for (offset, expected) in [(0, "\n가👋나"), (1, "가\n👋나"), (4, "가👋나\n")] {
+            fixture.textView.text = "가👋나"
+            fixture.textView.selectedRange = NSRange(location: offset, length: 0)
+            #expect(fixture.apply(.lineBreak))
+            #expect(fixture.textView.text == expected)
+            #expect(fixture.textView.selectedRange == NSRange(location: offset + 1, length: 0))
+            #expect(fixture.controller.synchronizedTextState?.text == expected)
+            #expect(fixture.textView.isFirstResponder)
+        }
+        #expect(fixture.delegate.changes == 3)
+        #expect(fixture.delegate.returnRequests == 0)
+        #expect(returnCount == 0)
+        #expect(hardwareEvents == 0)
+    }
+
+    @Test func compactPhonePlacementLeavesTextAndPreviewControlsUncovered() throws {
+        let container = CGRect(x: 0, y: 0, width: 390, height: 844)
+        let preview = CGRect(x: 0, y: 47, width: 390, height: 205)
+        let transport = CGRect(x: 18, y: 326, width: 420, height: 61)
+        let editor = CGRect(x: 0, y: 252, width: 390, height: 96)
+        let frame = try #require(SubtitleSoftwareKeyboardToolbarLayout.frame(
+            transport: transport, container: container, compactPreview: preview
+        ))
+        #expect(frame.midX == 195)
+        #expect(frame.minY >= preview.minY + 50)
+        #expect(frame.maxY <= preview.maxY - 50)
+        #expect(!frame.intersects(editor))
+        #expect(!frame.intersects(transport))
+        #expect(SubtitleSoftwareKeyboardToolbarLayout.frame(
+            transport: transport, container: container,
+            compactPreview: CGRect(x: 0, y: 47, width: 390, height: 90)
+        ) == nil)
+    }
+
+    @Test func videoTouchExclusionTracksOnlyVisibleAttachedControlBounds() {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        let root = UIViewController()
+        window.rootViewController = root
+        window.makeKeyAndVisible()
+        let container = UIView(frame: CGRect(x: 40, y: 80, width: 300, height: 150))
+        root.view.addSubview(container)
+        let control = UIView(frame: CGRect(x: 20, y: 30, width: 256, height: 56))
+        container.addSubview(control)
+        VideoSurfaceControlExclusionRegistry.register(control)
+        defer {
+            VideoSurfaceControlExclusionRegistry.unregister(control)
+            window.isHidden = true
+        }
+        let point = CGPoint(x: 100, y: 125)
+        #expect(VideoSurfaceControlExclusionRegistry.contains(point, in: window))
+        #expect(!VideoSurfaceControlExclusionRegistry.contains(CGPoint(x: 100, y: 180), in: window))
+        #expect(!VideoSurfaceControlExclusionRegistry.contains(point, in: UIWindow()))
+        container.isHidden = true
+        #expect(!VideoSurfaceControlExclusionRegistry.contains(point, in: window))
+        container.isHidden = false
+        control.frame.origin.y += 100
+        #expect(!VideoSurfaceControlExclusionRegistry.contains(point, in: window))
+        control.frame.origin.y -= 100
+        control.removeFromSuperview()
+        #expect(!VideoSurfaceControlExclusionRegistry.contains(point, in: window))
+        container.addSubview(control)
+        VideoSurfaceControlExclusionRegistry.unregister(control)
+        #expect(!VideoSurfaceControlExclusionRegistry.contains(point, in: window))
+    }
+
+    @Test func softBreakReplacesSelectionAndCommitsKoreanComposition() throws {
+        let fixture = Fixture(text: "A👨‍👩‍👧‍👦B")
+        defer { fixture.close() }
+        try #require(fixture.textView.isFirstResponder)
+        fixture.textView.selectedRange = NSRange(location: 1, length: ("👨‍👩‍👧‍👦" as NSString).length)
+        #expect(fixture.apply(.lineBreak))
+        #expect(fixture.textView.text == "A\nB")
+        fixture.textView.text = "AB"
+        fixture.textView.selectedRange = NSRange(location: 1, length: 0)
+        fixture.textView.setMarkedText("한글", selectedRange: NSRange(location: 2, length: 0))
+        #expect(fixture.apply(.lineBreak))
+        #expect(fixture.textView.text == "A한글\nB")
+        #expect(fixture.textView.markedTextRange == nil)
+        #expect(fixture.controller.synchronizedTextState?.selectedRange == NSRange(location: 4, length: 0))
+        #expect(fixture.textView.isFirstResponder)
+    }
+
+    @Test func lineLimitRejectsBreakWithoutChangingTextOrSelection() throws {
+        let original = Array(repeating: "한 줄", count: 20).joined(separator: "\n")
+        let fixture = Fixture(text: original)
+        defer { fixture.close() }
+        try #require(fixture.textView.isFirstResponder)
+        fixture.textView.selectedRange = NSRange(location: 1, length: 0)
+        #expect(!fixture.apply(.lineBreak))
+        #expect(fixture.textView.text == original)
+        #expect(fixture.textView.selectedRange == NSRange(location: 1, length: 0))
+        #expect(fixture.delegate.changes == 0)
+        #expect(fixture.textView.isFirstResponder)
+    }
+
+    @Test func cursorMovesOneComposedCharacterAndSynchronizesPassiveCaret() throws {
+        let characters = ["가", "👨‍👩‍👧‍👦", "e\u{301}", "🇰🇷", "나"]
+        let fixture = Fixture(text: characters.joined())
+        defer { fixture.close() }
+        try #require(fixture.textView.isFirstResponder)
+        fixture.textView.selectedRange = NSRange(location: 0, length: 0)
+        var offset = 0
+        #expect(!fixture.apply(.cursorLeft))
+        for character in characters {
+            #expect(fixture.apply(.cursorRight))
+            offset += (character as NSString).length
+            #expect(fixture.textView.selectedRange == NSRange(location: offset, length: 0))
+            #expect(fixture.controller.synchronizedTextState?.selectedRange == fixture.textView.selectedRange)
+        }
+        #expect(!fixture.apply(.cursorRight))
+        for character in characters.reversed() {
+            #expect(fixture.apply(.cursorLeft))
+            offset -= (character as NSString).length
+            #expect(fixture.textView.selectedRange == NSRange(location: offset, length: 0))
+        }
+        #expect(fixture.textView.text == characters.joined())
+        #expect(fixture.textView.isFirstResponder)
+    }
+
+    @Test func cursorCollapsesSelectionInRequestedDirection() throws {
+        let fixture = Fixture(text: "가👋나")
+        defer { fixture.close() }
+        try #require(fixture.textView.isFirstResponder)
+        fixture.textView.selectedRange = NSRange(location: 1, length: 2)
+        #expect(fixture.apply(.cursorLeft))
+        #expect(fixture.textView.selectedRange == NSRange(location: 1, length: 0))
+        fixture.textView.selectedRange = NSRange(location: 1, length: 2)
+        #expect(fixture.apply(.cursorRight))
+        #expect(fixture.textView.selectedRange == NSRange(location: 3, length: 0))
+    }
+
+    @Test func backspaceAndSpaceUseNativeSelectionAndKeepFocus() throws {
+        let fixture = Fixture(text: "가👋나")
+        defer { fixture.close() }
+        try #require(fixture.textView.isFirstResponder)
+        fixture.textView.selectedRange = NSRange(location: 3, length: 0)
+        #expect(fixture.apply(.backspace))
+        #expect(fixture.textView.text == "가나")
+        #expect(fixture.textView.selectedRange == NSRange(location: 1, length: 0))
+        #expect(fixture.apply(.space))
+        #expect(fixture.textView.text == "가 나")
+        fixture.textView.selectedRange = NSRange(location: 0, length: 2)
+        #expect(fixture.apply(.space))
+        #expect(fixture.textView.text == " 나")
+        #expect(fixture.controller.synchronizedTextState?.text == " 나")
+        #expect(fixture.textView.isFirstResponder)
+    }
+
+    @Test func actionsRejectStaleTargetLockedTextAndUnfocusedInput() throws {
+        let fixture = Fixture(text: "AB")
+        defer { fixture.close() }
+        try #require(fixture.textView.isFirstResponder)
+        for action in SubtitleSoftwareKeyboardAction.allCases {
+            #expect(!fixture.controller.performSoftwareKeyboardAction(action, for: UUID()))
+        }
+        fixture.textView.isEditable = false
+        for action in SubtitleSoftwareKeyboardAction.allCases { #expect(!fixture.apply(action)) }
+        fixture.textView.isEditable = true
+        fixture.textView.resignFirstResponder()
+        try #require(!fixture.textView.isFirstResponder)
+        for action in SubtitleSoftwareKeyboardAction.allCases { #expect(!fixture.apply(action)) }
+        #expect(fixture.textView.text == "AB")
+        fixture.controller.clear()
+        #expect(!fixture.apply(.space))
+    }
+
+    @Test func backspaceMergeDoesNotOverwriteNewTargetSynchronization() throws {
+        let fixture = Fixture(text: "original")
+        defer { fixture.close() }
+        try #require(fixture.textView.isFirstResponder)
+        let incoming = SubtitleMultilineUITextView()
+        incoming.text = "merged"
+        let incomingID = UUID()
+        fixture.textView.selectedRange = NSRange(location: 0, length: 0)
+        fixture.textView.onDeleteBackwardAtDocumentStart = {
+            fixture.controller.register(textView: incoming, mode: .timeline, segmentID: incomingID)
+            return true
+        }
+        #expect(fixture.apply(.backspace))
+        #expect(fixture.controller.synchronizedTextState?.segmentID == incomingID)
+        #expect(fixture.controller.synchronizedTextState?.text == "merged")
+        #expect(!fixture.apply(.lineBreak))
+    }
+
+    @MainActor
+    private final class Delegate: NSObject, UITextViewDelegate {
+        var changes = 0
+        var returnRequests = 0
+        func textViewDidChange(_ textView: UITextView) { changes += 1 }
+        func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange,
+                      replacementText text: String) -> Bool {
+            if text == "\n" { returnRequests += 1 }
+            return true
+        }
+    }
+
+    @MainActor
+    private final class Fixture {
+        let controller = EditorTextInputNavigationController()
+        let id = UUID()
+        let textView = SubtitleMultilineUITextView(frame: CGRect(x: 0, y: 0, width: 320, height: 120))
+        let delegate = Delegate()
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 759))
+
+        init(text: String) {
+            let root = UIViewController()
+            window.rootViewController = root
+            root.view.addSubview(textView)
+            textView.text = text
+            textView.delegate = delegate
+            window.makeKeyAndVisible()
+            controller.register(textView: textView, mode: .timeline, segmentID: id)
+            textView.becomeFirstResponder()
+        }
+
+        func apply(_ action: SubtitleSoftwareKeyboardAction) -> Bool {
+            controller.performSoftwareKeyboardAction(action, for: id)
+        }
+
+        func close() {
+            textView.onDeleteBackwardAtDocumentStart = nil
+            controller.clear()
+            window.isHidden = true
+        }
+    }
+}

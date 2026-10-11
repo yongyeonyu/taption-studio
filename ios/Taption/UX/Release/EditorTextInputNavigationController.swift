@@ -2,6 +2,14 @@ import Combine
 import Foundation
 import UIKit
 
+nonisolated enum SubtitleSoftwareKeyboardAction: String, CaseIterable {
+    case backspace
+    case cursorLeft
+    case lineBreak
+    case cursorRight
+    case space
+}
+
 struct EditorSynchronizedTextState: Equatable {
     let segmentID: UUID
     let text: String
@@ -2412,6 +2420,47 @@ final class EditorTextInputNavigationController: ObservableObject {
             flush: !moved
         )
         return moved
+    }
+
+    @discardableResult
+    func performSoftwareKeyboardAction(
+        _ action: SubtitleSoftwareKeyboardAction,
+        for segmentID: UUID
+    ) -> Bool {
+        guard activeSegmentID == segmentID,
+              let textView = activeTextView,
+              textView.isFirstResponder,
+              textView.isEditable,
+              !isExplicitKeyboardHideSuppressionActive else {
+            return false
+        }
+        let applied: Bool
+        switch action {
+        case .backspace:
+            textView.deleteBackward()
+            applied = true
+        case .cursorLeft:
+            applied = textView.moveCursorLeft()
+        case .lineBreak:
+            // This is a software-keyboard edit, not a hardware Return event
+            // or the software Return delegate's subtitle-split command.
+            applied = textView.insertSoftBreakAtSelection()
+        case .cursorRight:
+            applied = textView.moveCursorRight()
+        case .space:
+            textView.insertText(" ")
+            applied = true
+        }
+        // Deletion at the start can merge rows and transfer focus. Do not
+        // publish the outgoing row over the newly registered target.
+        if applied, activeSegmentID == segmentID, activeTextView === textView {
+            synchronizeTextState(
+                segmentID: segmentID,
+                text: textView.text ?? "",
+                selectedRange: textView.selectedRange
+            )
+        }
+        return applied
     }
 
     @discardableResult

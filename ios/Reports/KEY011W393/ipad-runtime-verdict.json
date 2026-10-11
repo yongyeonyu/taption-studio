@@ -1,0 +1,19 @@
+{
+  "passed": true,
+  "sourceFreeze": "source-freeze-r2.json",
+  "commands": [
+    39302,
+    39303,
+    39304,
+    39308,
+    39309
+  ],
+  "beforeText": "한글 👋 커서 위치를 함께 확인합니다\n둘째 줄도 같은 위치입니다",
+  "afterSoftBreak": "한글 👋 커서 위치를 함께 확인합니다\n둘째 줄도 같은 위치입니\n다",
+  "afterSpace": "한글 👋 커서 위치를 함께 확인합니다\n둘째 줄도 같은 위치입니다 ",
+  "restoredText": "한글 👋 커서 위치를 함께 확인합니다\n둘째 줄도 같은 위치입니다",
+  "subtitleCount": 3,
+  "focusAndKeyboardRetained": true,
+  "normalModeHidesToolbar": true,
+  "rotationGate": "OPEN: command39306 measured keyboard height0 with visible keyboard; not counted as PASS"
+}

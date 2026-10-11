@@ -835,7 +835,7 @@ struct TrackpadFloatingTextNavigationWidgetView: View {
     }
 }
 
-private struct SpecialTouchAreaKeyboardPreservingButton<Label: View>: View {
+struct SpecialTouchAreaKeyboardPreservingButton<Label: View>: View {
     let enabled: Bool
     let preservesKeyboardOnTouch: Bool
     let endsPreservationOnTouchUp: Bool

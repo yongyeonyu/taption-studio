@@ -33,6 +33,24 @@ set.
   the existing file-import path (`ContentViewModel.handleImportedFiles`); Help
   itself never mutates the project.
 
+## Software keyboard subtitle toolbar
+
+- `UI/Release/EditorCanvasView+SoftwareKeyboardToolbar.swift` owns the five
+  keyboard editing controls, their visibility and placement above the actual
+  playback transport frame. On a portrait phone it uses the preview's interior
+  so the subtitle editor and preview controls remain accessible. It adds no
+  document or persisted state.
+- `EditorTextInputNavigationController` routes a tap only to the currently
+  focused subtitle ID. `SubtitleMultilineUITextView` retains native deletion,
+  space insertion, composed-character cursor movement and bounded soft breaks.
+  The existing keyboard-preserving button owns touch/focus retention.
+- `VideoPlayerPanelView.swift` owns the weak, view-lifetime control exclusion
+  registry. The toolbar opts out of the window-level video pan/tap owner only
+  within its live bounds; no persisted interaction region is introduced.
+- `SubtitleSoftwareKeyboardToolbarTests.swift` covers visibility, geometry,
+  action order, localization and focused text mutations. Simulator touch proof
+  separately checks keyboard retention and absence of subtitle splitting.
+
 ## Temporary/cache storage routing boundary
 
 - State and policy live in `Core/Common/Diagnostics/TaptionTemporaryWorkspace.swift`:

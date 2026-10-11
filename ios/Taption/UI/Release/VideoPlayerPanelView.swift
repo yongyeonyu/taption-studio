@@ -645,7 +645,8 @@ private final class VideoSurfaceDragOwnershipManager: NSObject {
     private func claimingStage(
         forWindowPoint windowPoint: CGPoint
     ) -> VideoSurfaceDragOwnershipProbeView? {
-        guard let window = installedWindow else { return nil }
+        guard let window = installedWindow,
+              !VideoSurfaceControlExclusionRegistry.contains(windowPoint, in: window) else { return nil }
         let resolved = stageProbes(forWindowPoint: windowPoint, in: window)
         guard let index = VideoSurfaceDragOwnershipPolicy.claimIndex(
             among: resolved.probes
@@ -1153,6 +1154,45 @@ extension VideoSurfaceDragOwnershipManager: UIGestureRecognizerDelegate {
         // scroll view — it simply may not move the live pan's owner or its
         // recorded begin point.
         return true
+    }
+}
+
+/// Overlay controls opt out of the window-level video pan/tap owner for their
+/// own bounds. Weak registrations and explicit dismantling follow the view,
+/// so a dismissed or relocated toolbar cannot leave an invisible touch hole.
+@MainActor
+enum VideoSurfaceControlExclusionRegistry {
+    private static let views = NSHashTable<UIView>.weakObjects()
+
+    static func register(_ view: UIView) { views.add(view) }
+    static func unregister(_ view: UIView) { views.remove(view) }
+
+    static func contains(_ point: CGPoint, in window: UIWindow) -> Bool {
+        views.allObjects.contains { view in
+            guard view.window === window,
+                  view.bounds.contains(view.convert(point, from: window)) else { return false }
+            var ancestor: UIView? = view
+            while let current = ancestor {
+                if current.isHidden || current.alpha <= 0.01 { return false }
+                ancestor = current.superview
+            }
+            return true
+        }
+    }
+}
+
+struct VideoSurfaceControlExclusion: UIViewRepresentable {
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.isUserInteractionEnabled = false
+        VideoSurfaceControlExclusionRegistry.register(view)
+        return view
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {}
+
+    static func dismantleUIView(_ uiView: UIView, coordinator: ()) {
+        VideoSurfaceControlExclusionRegistry.unregister(uiView)
     }
 }
 
