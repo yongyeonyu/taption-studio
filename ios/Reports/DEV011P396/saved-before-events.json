@@ -1,0 +1,67 @@
+[
+  {
+    "automation_session_id": "AB824127-1559-44B3-91D5-DD505141612B",
+    "event": "project_waveform_peak_asset_saved",
+    "fingerprint_digest": "fdbb0d2207b744fc",
+    "fingerprint_length": 322104,
+    "peak_count": 172443,
+    "peak_source": "presented",
+    "project": "포르쉐 바이브 최종.fcpxml",
+    "saved": true,
+    "status": "ok",
+    "timestamp": "2026-10-11T11:13:52.073Z"
+  },
+  {
+    "automation_session_id": "AB824127-1559-44B3-91D5-DD505141612B",
+    "clip_record_count": 223,
+    "event": "project_timeline_frame_sidecar_saved",
+    "fps_den": 1001,
+    "fps_num": 60000,
+    "project": "포르쉐 바이브 최종.fcpxml",
+    "save_generation": 46,
+    "saved": true,
+    "status": "ok",
+    "subtitle_record_count": 489,
+    "timestamp": "2026-10-11T11:13:52.086Z",
+    "total_frames": 107669
+  },
+  {
+    "assets": "포르쉐 바이브 최종.assets",
+    "automation_session_id": "AB824127-1559-44B3-91D5-DD505141612B",
+    "clip_count": 223,
+    "created_video_only_blank_subtitle": false,
+    "event": "fcpxml_project_saved",
+    "manifest": "manifest.json",
+    "project_filename": "포르쉐 바이브 최종.fcpxml",
+    "project_user_settings": "project-settings.json",
+    "reason": "save_action",
+    "sidecar": "taption-project.json",
+    "srt": "포르쉐 바이브 최종.srt",
+    "status": "ok",
+    "subtitle_count": 489,
+    "timestamp": "2026-10-11T11:13:52.108Z",
+    "video_mode": "excludeVideo"
+  },
+  {
+    "automation_session_id": "AB824127-1559-44B3-91D5-DD505141612B",
+    "event": "project_source_subtitle_structure_marker_saved",
+    "project": "포르쉐 바이브 최종.fcpxml",
+    "saved": true,
+    "status": "ok",
+    "timestamp": "2026-10-11T11:13:52.111Z"
+  },
+  {
+    "automation_session_id": "AB824127-1559-44B3-91D5-DD505141612B",
+    "clip_count": 223,
+    "event": "nle_clip_edit_projection_cache_saved",
+    "fps_den": 1001,
+    "fps_num": 60000,
+    "project": "포르쉐 바이브 최종.fcpxml",
+    "saved": true,
+    "status": "ok",
+    "subtitle_count": 489,
+    "subtitle_piece_count": 492,
+    "timestamp": "2026-10-11T11:13:52.186Z",
+    "total_frames": 107669
+  }
+]

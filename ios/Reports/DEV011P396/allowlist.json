@@ -1,0 +1,17 @@
+{
+  "request": "DEV011P396",
+  "files": [
+    "temp.md",
+    "test.md",
+    "ios/Taption/Core/Common/AppVersion.swift",
+    "ios/taption.xcodeproj/project.pbxproj",
+    "ios/TaptionTests/TaptionTests.swift",
+    "docs/release_notes/RELEASE_v00.03.09.md",
+    "docs/release_notes/RELEASE_v00.03.10.md"
+  ],
+  "prefixes": [
+    "ios/Reports/DEV011P396/",
+    "handoff/00.03.10-314-"
+  ],
+  "handoff_checkpoint": "handoff/.last_tested_sha"
+}

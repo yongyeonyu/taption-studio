@@ -1,5 +1,13 @@
 # 남은 작업
 
+## DEV011P396 · 314 iPad 설치와 편집 입력 실기기 검증
+
+- 요청/승인: 대표님 `아이패드 다운 후 검증 ㄱㄱ`. 기존 main 커밋·푸시 승인을 이어 적용한다. KEY011M395 등 앞선 실기기 보류는 이번 설치·검증 범위에서 해제한다. TestFlight와 장시간 컷/STT 재생성은 포함하지 않는다.
+- 원인/해결: 현재 iPad는 00.03.09(313), main에는 이후 VAD·Shift+Enter·경계 탐색·분할·소프트 키보드·상하 커서·Shift+좌우 합치기가 반영돼 있다. 현재 편집 저장과 새 보존 기준 확보 후 00.03.10(314)를 동결·커밋/푸시·빌드·설치한다.
+- 허용 경로: 버전 소유자 `ios/Taption/Core/Common/AppVersion.swift`, `ios/taption.xcodeproj/project.pbxproj`, `ios/TaptionTests/TaptionTests.swift`, 활성 `docs/release_notes/RELEASE_v00.03.09.md`→`RELEASE_v00.03.10.md`, temp.md/test.md, `ios/Reports/DEV011P396/`, 이번 `handoff/00.03.10-314-*/` 및 `.last_tested_sha`. 기존 구현은 수정하지 않는다. 기기는 현재 문서 저장과 별도 통제 프로젝트 검증만 수행한다.
+- 검증 기준: 버전 checkpoint 실제 selector·canonical 기기 빌드/서명, 설치 버전/전체 SHA readback, 실영상의 F2/상하/Enter·Shift+Enter·Shift+좌우 팝업/확정/취소/입력 복귀·소프트 키보드 위젯 및 경계 이동·분할을 확인한다. 합성키와 물리 키보드 수신을 구분한다. 기존 프로젝트·57/78큐 새 baseline과 설치/검증 후 바이트·해시 대조. 미실행/하네스 실패는 제품 PASS로 닫지 않는다.
+- 시작 상태: main/upstream `fe017990e5953daeb53136c7394006e65ea357ff` 일치·clean. iPad iPad14,6/iPadOS27.0.1 연결, 313 정상 앱과 ‘포르쉐 바이브 최종.srt’ 505개 표시를 확인했다. 근거 `ios/Reports/DEV011P396/`.
+
 ## KEY011M395 · Shift 좌우 자막 합치기 · 실기기/Esc 남은 검증
 
 - 확정 요청: 대표님 답변대로 **Shift+←는 이전, Shift+→는 다음 자막 합치기 팝업**이다. 일반/F2 편집 모드에서 같고, 확정 전에는 문구·행·시간을 변경하지 않는다. 초기 Shift+상하 해석은 폐기했으며 당시 증거를 현재 방향 계약의 PASS로 재사용하지 않는다.
