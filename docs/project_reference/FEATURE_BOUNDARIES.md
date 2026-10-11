@@ -1313,6 +1313,22 @@ or exposed, and no third-party model or substitute is implied by this boundary.
   Window cost events record requested and actual priority. Workers remain
   sequential, and cancellation joins the active worker before returning.
   This changes scheduling, not the sealed detector, frame clock or persistence.
+- `VideoCutAnalysisInspectionPolicy.swift` owns request-local VAD coverage.
+  Precision through +5 skips only speech interiors more than one second from
+  each completed VAD edge; +6 and above, absent/incomplete or invalid VAD retain
+  full coverage. Every supplied edge is preserved even for overlapping ranges.
+  The current media's completed waveform VAD is captured by the manual-analysis
+  bridge before any worker starts; no VAD model or new persisted preference is
+  introduced. Cut source FPS, frame indices and video duration remain unchanged.
+  The window planner keeps disjoint inspected regions on the original 4096
+  grid, with 64-aligned decoder origins and bounded context. It never joins
+  nonadjacent media, so skipped spans cannot create synthetic cut seams.
+  Progress counts inspected frames; source length, skipped frames and actual
+  decoded frames including context are logged separately. Context may be read
+  inside a skipped interval, but no boundary/diagnostic/recovery seed there is
+  published. The app's extra verifier uses the same bounded regions instead of
+  falling back to a whole-video scan. This trades interior cut recall for less
+  work only at the user's requested lower precision levels.
 - `VideoCutMotionBoundaryReview` in `VideoCutBoundaryBackgroundDetector.swift`
   owns request-local app review of sealed `motion_jump` output. It reads five
   consecutive frames on the source's first-PTS clock, rejects same-scene motion,

@@ -596,7 +596,9 @@ extension ContentViewModel {
         }
 
         /// User-requested "클립 분석" (clip analysis): frame-precise video-cut
-        /// detection decoupled from speech VAD. A required intent prevents a new
+        /// detection. At precision +5 or below, completed VAD can limit inspection
+        /// to speech edges and non-speech; higher precision examines every frame.
+        /// A required intent prevents a new
         /// automatic caller from silently changing its resource plan.
         /// Standalone and explicit stages keep the reusable all-level cache;
         /// concurrent Auto Caption uses the measured-equivalent single-level
@@ -736,6 +738,21 @@ extension ContentViewModel {
             let asset = resolved.asset
             let sourceName = resolved.sourceName
             let fps = videoState.normalizedFPS
+            let speechRanges = waveformSpeechRanges
+            let hasCompletedVAD: Bool
+            if case .loaded(_, let rangeCount, _) = waveformSpeechRegionLoadState {
+                hasCompletedVAD = rangeCount == speechRanges.count && rangeCount > 0
+            } else {
+                hasCompletedVAD = false
+            }
+            let inspection = VideoCutAnalysisInspectionPolicy.plan(
+                totalFrames: totalFrames, fps: fps, precisionStep: precisionStep,
+                speechRanges: speechRanges, hasCompletedVAD: hasCompletedVAD
+            )
+            let usesWindowedAnalysis = inspection.skippedFrameCount > 0
+                || VideoCutAnalysisWindow.requiresWindowing(
+                    totalFrames: totalFrames, environment: windowEnvironment
+                )
             let mediaRequestID = metadataRequestID
             let detectionRequestID = analysisRunID
             cutBoundaryDetectionRequestID = detectionRequestID
@@ -758,9 +775,12 @@ extension ContentViewModel {
                     "source_revision": .string(sourceRevision),
                     "total_frames": .int(totalFrames),
                     "requested_window_mode": .string(windowEnvironment["AISS_CUT_WINDOW_MODE"] ?? "automatic"),
-                    "effective_window_mode": .string(VideoCutAnalysisWindow.requiresWindowing(
-                        totalFrames: totalFrames, environment: windowEnvironment
-                    ) ? "bounded" : "whole_cache"),
+                    "effective_window_mode": .string(usesWindowedAnalysis ? "bounded" : "whole_cache"),
+                    "vad_inspection_applied": .bool(inspection.skippedFrameCount > 0),
+                    "vad_completed": .bool(hasCompletedVAD),
+                    "inspection_frame_count": .int(inspection.inspectedFrameCount),
+                    "vad_skipped_frame_count": .int(inspection.skippedFrameCount),
+                    "vad_edge_margin_sec": .double(1),
                     "fps": .double(fps),
                     "duration_sec": .double(duration),
                     "did_reset_existing_splits": .bool(didResetSplits),
@@ -785,7 +805,6 @@ extension ContentViewModel {
                 ? .userInitiated
                 : AdaptiveResourceGovernor.shared.currentBudget.analysisTaskPriority
             let initialClipCount = nleTimelineClips.count
-            let speechRanges = waveformSpeechRanges
             let owner = WeakCutAnalysisOwner(self)
             let cancellationToken = CutAnalysisCancellationToken()
             cutAnalysisCancellationToken = cancellationToken
@@ -918,9 +937,7 @@ extension ContentViewModel {
                         }
                     }
                     let (result, zeroCandidateDiagnostics, unexplainedTransitionPeakFrames, timing) = try await withTaskCancellationHandler {
-                        if VideoCutAnalysisWindow.requiresWindowing(
-                            totalFrames: totalFrames, environment: windowEnvironment
-                        ) {
+                        if usesWindowedAnalysis {
                             await MainActor.run {
                                 guard let self = owner.value,
                                       self.cutBoundaryDetectionRequestID == detectionRequestID,
@@ -946,6 +963,7 @@ extension ContentViewModel {
                                 pacesForInteractionAndHeat: intent.pacesForInteractionAndHeat,
                                 cancellationToken: cancellationToken,
                                 contentFrames: cutWindowContentFrames,
+                                inspection: inspection,
                                 progress: { localProgress, overallFraction in
                                     Task { @MainActor in
                                         guard let self = owner.value,
@@ -1006,6 +1024,8 @@ extension ContentViewModel {
                                     "content_frames": .int(cutWindowContentFrames),
                                     "maximum_window_frames": .int(windowed.maximumDecodedWindowFrames),
                                     "decoded_frames_including_context": .int(windowed.decodedFramesIncludingContext),
+                                    "inspection_frame_count": .int(inspection.inspectedFrameCount),
+                                    "vad_skipped_frame_count": .int(inspection.skippedFrameCount),
                                     "diagnostics_active_ms": .double(windowed.diagnosticsActiveSeconds * 1_000),
                                     "boundary_count": .int(windowed.result.boundaries.count),
                                     "status": .string("completed")
@@ -1260,7 +1280,7 @@ extension ContentViewModel {
                        VideoClipAnalysisZeroCandidateRecoveryPolicy.shouldRun(
                         candidateCount: result.candidateCount,
                         decodedFrameCount: result.decodedFrameCount,
-                        totalFrames: result.totalFrames,
+                        totalFrames: inspection.inspectedFrameCount,
                         unexplainedTransitionPeakCount: unexplainedTransitionPeakFrames.count
                     ), !Task.isCancelled {
                         recoveryStartedUptime = ProcessInfo.processInfo.systemUptime
@@ -1279,13 +1299,15 @@ extension ContentViewModel {
                                 ]
                             )
                         }
-                        zeroCandidateRecovery = await VideoCutBoundaryBackgroundDetector
-                            .detectPreciseClipCuts(
+                        zeroCandidateRecovery = try await VideoCutAnalysisWindowedRunner
+                            .recover(
                                 in: asset,
                                 fps: fps,
                                 totalFrames: totalFrames,
                                 duration: duration,
                                 precisionStep: precisionStep,
+                                inspection: inspection,
+                                cancellationToken: cancellationToken,
                                 recoverySeedFrames: unexplainedTransitionPeakFrames,
                                 speechRanges: speechRanges,
                                 taskPriority: analysisPriority,

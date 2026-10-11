@@ -584,6 +584,84 @@ struct VideoCutAnalysisWindowedRunnerTests {
         #expect(await collector.frames == [128])
     }
 
+    @Test func vadInspectionSkipsInteriorDecodeAndKeepsEdgeCuts() async throws {
+        let fps = 30.0
+        let cutFrames = [120, 330, 1024, 1680, 1920]
+        let url = try await Self.makeFixture(fps: fps, frameCount: 2048, cutFrames: cutFrames)
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let asset = AVURLAsset(url: url)
+        let metadata = CutAnalysisSourceMetadata(
+            sourceFPS: fps, totalFrames: 2048, durationSeconds: 2048 / fps
+        )
+        let speech = [WaveformSpeechRange(start: 10, end: 57)]
+        let selected = VideoCutAnalysisInspectionPolicy.plan(
+            totalFrames: 2048, fps: fps, precisionStep: 5,
+            speechRanges: speech, hasCompletedVAD: true
+        )
+        var runs: [[String: Any]] = []
+        for gated in [false, true, true, false] {
+            let start = ProcessInfo.processInfo.systemUptime
+            let recorder = CutWindowCallbackRecorder()
+            let output = try await VideoCutAnalysisWindowedRunner.analyze(
+                asset: asset, metadata: metadata, level: CutAnalysisLevel(validating: 5),
+                levelQualified: false, pacesForInteractionAndHeat: false,
+                cancellationToken: CutAnalysisCancellationToken(),
+                inspection: gated ? selected : nil,
+                boundaryResolved: { cut, index in await recorder.append(frame: cut.frame, index: index) }
+            )
+            let expected = gated ? cutFrames.filter(selected.contains) : cutFrames
+            #expect(output.result.detectedFrames == expected)
+            #expect(await recorder.frames == expected)
+            #expect(output.result.totalFrames == metadata.totalFrames)
+            #expect(output.result.sourceFPS == fps)
+            #expect(output.result.decodedFrameCount == (gated ? selected.inspectedFrameCount : 2048))
+            #expect(output.recoverySeedFrames.allSatisfy { !gated || selected.contains($0) })
+            if gated { #expect(output.decodedFramesIncludingContext < 2048) }
+            runs.append([
+                "gated": gated, "wall_sec": ProcessInfo.processInfo.systemUptime - start,
+                "first_boundary_sec": await recorder.firstPublicationElapsed ?? -1,
+                "decoded_frames_including_context": output.decodedFramesIncludingContext,
+                "inspected_frames": output.result.decodedFrameCount,
+                "cuts": output.result.detectedFrames
+            ])
+        }
+        let data = try JSONSerialization.data(withJSONObject: runs, options: [.sortedKeys])
+        print("CUT011V389_ABBA " + String(decoding: data, as: UTF8.self))
+
+        let recovery = try await VideoCutAnalysisWindowedRunner.recover(
+            in: asset, fps: fps, totalFrames: 2048, duration: metadata.durationSeconds,
+            precisionStep: 5, inspection: selected,
+            cancellationToken: CutAnalysisCancellationToken(), recoverySeedFrames: cutFrames,
+            speechRanges: speech, taskPriority: .userInitiated
+        )
+        #expect(!recovery.frames.contains(1024))
+        #expect(recovery.frames.allSatisfy(selected.contains))
+        #expect(recovery.verificationResults.allSatisfy { selected.contains($0.frame) })
+        #expect(recovery.sampleCount < 2048)
+        #expect(recovery.frames.contains(330))
+        #expect(recovery.frames.contains(1680))
+    }
+
+    @Test func cancelledVADInspectionDoesNotDecodeOrRecover() async throws {
+        let token = CutAnalysisCancellationToken()
+        token.cancel()
+        let inspection = VideoCutAnalysisInspectionPolicy.plan(
+            totalFrames: 2048, fps: 30, precisionStep: 5,
+            speechRanges: [.init(start: 10, end: 57)], hasCompletedVAD: true
+        )
+        do {
+            _ = try await VideoCutAnalysisWindowedRunner.recover(
+                in: AVURLAsset(url: URL(fileURLWithPath: "/nonexistent/cancelled.mov")),
+                fps: 30, totalFrames: 2048, duration: 2048 / 30.0,
+                precisionStep: 5, inspection: inspection, cancellationToken: token,
+                recoverySeedFrames: [330], speechRanges: [], taskPriority: .userInitiated
+            )
+            Issue.record("cancelled recovery succeeded")
+        } catch {
+            #expect((error as? CutAnalysisError) == .cancelled)
+        }
+    }
+
     private static func makeFixture(
         fps: Double, omittedFrames: Set<Int> = [], frameCount: Int = 384,
         cutFrames: [Int] = [128, 256]

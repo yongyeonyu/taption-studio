@@ -24,15 +24,27 @@ nonisolated struct VideoCutAnalysisWindow: Equatable, Sendable {
         let totalFrames: Int
         let contentFrames: Int
         let contextFrames: Int
+        let regions: [Range<Int>]
+        let windowOffsets: [Int]
+        let inspectedFrameCount: Int
         var startIndex: Int { 0 }
-        var endIndex: Int { (totalFrames - 1) / contentFrames + 1 }
+        var endIndex: Int { windowOffsets.last ?? 0 }
         subscript(position: Int) -> VideoCutAnalysisWindow {
             precondition(indices.contains(position))
-            let start = position * contentFrames
-            let end = start + Swift.min(contentFrames, totalFrames - start)
+            var low = 0
+            var high = regions.count
+            while low + 1 < high {
+                let mid = (low + high) / 2
+                if windowOffsets[mid] <= position { low = mid } else { high = mid }
+            }
+            let region = regions[low]
+            let gridIndex = region.lowerBound / contentFrames + position - windowOffsets[low]
+            let gridStart = gridIndex * contentFrames
+            let start = Swift.max(region.lowerBound, gridStart)
+            let end = Swift.min(region.upperBound, gridStart + Swift.min(contentFrames, totalFrames - gridStart))
             return VideoCutAnalysisWindow(
                 ownedFrames: start..<end,
-                decodedFrames: Swift.max(0, start - contextFrames)..<(
+                decodedFrames: (Swift.max(0, start - contextFrames) / 64 * 64)..<(
                     end + Swift.min(contextFrames, totalFrames - end)
                 )
             )
@@ -55,7 +67,8 @@ nonisolated struct VideoCutAnalysisWindow: Equatable, Sendable {
     static func plan(
         totalFrames: Int,
         contentFrames: Int = contentFrameCount,
-        contextFrames: Int = contextFrameCount
+        contextFrames: Int = contextFrameCount,
+        inspection: VideoCutAnalysisInspectionPlan? = nil
     ) throws -> Plan {
         guard totalFrames > 1,
               contentFrames > 0, contentFrames.isMultiple(of: 64),
@@ -65,7 +78,23 @@ nonisolated struct VideoCutAnalysisWindow: Equatable, Sendable {
                 - 2 * contextFrames else {
             throw CutAnalysisError.decodeFailed("invalid bounded cut-analysis window plan")
         }
-        return Plan(totalFrames: totalFrames, contentFrames: contentFrames, contextFrames: contextFrames)
+        let regions = inspection?.ranges ?? [0..<totalFrames]
+        guard inspection == nil || inspection?.totalFrames == totalFrames,
+              !regions.isEmpty,
+              regions.allSatisfy({ !$0.isEmpty && $0.lowerBound >= 0 && $0.upperBound <= totalFrames }),
+              zip(regions, regions.dropFirst()).allSatisfy({ $0.0.upperBound <= $0.1.lowerBound }) else {
+            throw CutAnalysisError.decodeFailed("invalid cut inspection coverage")
+        }
+        var offsets = [0]
+        for range in regions {
+            let count = (range.upperBound - 1) / contentFrames - range.lowerBound / contentFrames + 1
+            offsets.append(offsets.last! + count)
+        }
+        return Plan(
+            totalFrames: totalFrames, contentFrames: contentFrames, contextFrames: contextFrames,
+            regions: regions, windowOffsets: offsets,
+            inspectedFrameCount: regions.reduce(0) { $0 + $1.count }
+        )
     }
 
     func sourceFrame(forLocalFrame frame: Int) -> Int? {
@@ -138,6 +167,7 @@ nonisolated enum VideoCutAnalysisWindowedRunner {
         cancellationToken: CutAnalysisCancellationToken,
         contentFrames: Int = VideoCutAnalysisWindow.contentFrameCount,
         contextFrames: Int = VideoCutAnalysisWindow.contextFrameCount,
+        inspection: VideoCutAnalysisInspectionPlan? = nil,
         priorityProvider: (@Sendable () -> TaskPriority)? = nil,
         progress: (@Sendable (CutAnalysisProgress, Double) -> Void)? = nil,
         windowMeasured: (@Sendable (WindowCost) -> Void)? = nil,
@@ -150,7 +180,7 @@ nonisolated enum VideoCutAnalysisWindowedRunner {
         let windows = try VideoCutAnalysisWindow.plan(
             totalFrames: metadata.totalFrames,
             contentFrames: contentFrames,
-            contextFrames: contextFrames
+            contextFrames: contextFrames, inspection: inspection
         )
         let tracks = try await asset.loadTracks(withMediaType: .video)
         guard let track = tracks.first else { throw CutAnalysisError.missingVideoTrack }
@@ -175,6 +205,7 @@ nonisolated enum VideoCutAnalysisWindowedRunner {
         var diagnosticsEnded = 0.0
         var diagnosticsActiveSeconds = 0.0
 
+        var completedFrames = 0
         for (index, window) in windows.enumerated() {
             try checkCancellation(cancellationToken)
             if pacesForInteractionAndHeat {
@@ -183,6 +214,7 @@ nonisolated enum VideoCutAnalysisWindowedRunner {
             let requestedPriority = priorityProvider?()
                 ?? (pacesForInteractionAndHeat
                     ? VideoCutAnalysisExecutionPolicy.currentPriority : Task.currentPriority)
+            let completedFrameCount = completedFrames
             let windowStarted = ProcessInfo.processInfo.systemUptime
             let output = try await VideoCutAnalysisWorkExecutor.run(
                 priority: requestedPriority, cancellationToken: cancellationToken
@@ -197,9 +229,9 @@ nonisolated enum VideoCutAnalysisWindowedRunner {
                         let localFraction = VideoClipAnalysisProgressMapper.overallFraction(
                             for: localProgress
                         )
-                        let overallFraction = (Double(window.ownedFrames.lowerBound)
+                        let overallFraction = (Double(completedFrameCount)
                             + Double(window.ownedFrames.count) * localFraction)
-                            / Double(metadata.totalFrames)
+                            / Double(windows.inspectedFrameCount)
                         progress?(localProgress, overallFraction)
                     }
                 )
@@ -244,6 +276,7 @@ nonisolated enum VideoCutAnalysisWindowedRunner {
                 combining: [diagnosticsSummary, output.diagnostics]
             )
             seeds.append(contentsOf: output.recoverySeedFrames)
+            completedFrames += window.ownedFrames.count
             decodedFrames += local.decodedFrameCount
             maximumWindowFrames = max(maximumWindowFrames, local.decodedFrameCount)
             candidates += local.candidateCount
@@ -260,7 +293,7 @@ nonisolated enum VideoCutAnalysisWindowedRunner {
         try checkCancellation(cancellationToken)
         let result = CutAnalysisResult(
             level: level, sourceFPS: metadata.sourceFPS, totalFrames: metadata.totalFrames,
-            decodedFrameCount: metadata.totalFrames,
+            decodedFrameCount: windows.inspectedFrameCount,
             candidateCount: candidates, verifiedCount: boundaries.count,
             rejectedCount: max(0, candidates - boundaries.count), boundaries: boundaries,
             decodeSeconds: decodeSeconds, featureExtractionSeconds: featureSeconds,
@@ -324,34 +357,16 @@ nonisolated enum VideoCutAnalysisWindowedRunner {
             try await BackgroundAnalysisCheckpointPolicy.checkpoint()
         }
         try checkCancellation(cancellationToken)
-        let start = sourceOrigin + (try VideoCutAnalysisWindow.time(
-            frame: window.decodedFrames.lowerBound, fps: metadata.sourceFPS
-        ))
-        let end = sourceOrigin + (try VideoCutAnalysisWindow.time(
-            frame: window.decodedFrames.upperBound, fps: metadata.sourceFPS
-        ))
-        // A 600-tick track can place the next frame just before the rational
-        // end (e.g. NTSC frame 320), so a composition ending there emits it.
-        // The half-frame boundary matches the decoder's nearest-frame rule:
-        // keep every requested frame, exclude the first frame of the next range.
-        let halfFrame = CMTimeMultiplyByRatio(
-            try VideoCutAnalysisWindow.time(frame: 1, fps: metadata.sourceFPS),
-            multiplier: 1, divisor: 2
+        let composition = try boundedAsset(
+            window, track: track, transform: transform, sourceOrigin: sourceOrigin,
+            fps: metadata.sourceFPS
         )
-        let composition = AVMutableComposition()
-        guard let video = composition.addMutableTrack(
-            withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid
-        ) else { throw CutAnalysisError.cannotCreateReader("cannot create bounded video track") }
-        try video.insertTimeRange(
-            CMTimeRange(start: start, end: end - halfFrame), of: track, at: .zero
-        )
-        video.preferredTransform = transform
         let source = CutAnalysisAssetSource(
             asset: composition,
             metadata: CutAnalysisSourceMetadata(
                 sourceFPS: metadata.sourceFPS,
                 totalFrames: window.decodedFrames.count,
-                durationSeconds: CMTimeGetSeconds(end - start)
+                durationSeconds: Double(window.decodedFrames.count) / metadata.sourceFPS
             )
         )
         let cache: CutAnalysisFeatureCache
@@ -398,5 +413,122 @@ nonisolated enum VideoCutAnalysisWindowedRunner {
             preparedRSSBytes: preparedRSSBytes, thermalState: thermalState,
             actualPriority: actualPriority
         )
+    }
+
+    /// The app's extra verifier must honor the same coverage as the sealed
+    /// pass. In particular, +5 must not fall back to its whole-movie scan.
+    @concurrent
+    static func recover(
+        in asset: AVAsset, fps: Double, totalFrames: Int, duration: TimeInterval,
+        precisionStep: Int, inspection: VideoCutAnalysisInspectionPlan,
+        cancellationToken: CutAnalysisCancellationToken,
+        recoverySeedFrames: [Int], speechRanges: [WaveformSpeechRange],
+        taskPriority: TaskPriority,
+        onProgress: (@Sendable (Double) -> Void)? = nil,
+        onResolvedBoundary: (@Sendable (Int, Int) async -> Void)? = nil
+    ) async throws -> VideoCutBoundaryDetectionResult {
+        try checkCancellation(cancellationToken)
+        guard inspection.skippedFrameCount > 0 else {
+            return await VideoCutBoundaryBackgroundDetector.detectPreciseClipCuts(
+                in: asset, fps: fps, totalFrames: totalFrames, duration: duration,
+                precisionStep: precisionStep, recoverySeedFrames: recoverySeedFrames,
+                speechRanges: speechRanges, taskPriority: taskPriority,
+                onProgress: onProgress, onResolvedBoundary: onResolvedBoundary
+            )
+        }
+        let started = ProcessInfo.processInfo.systemUptime
+        let windows = try VideoCutAnalysisWindow.plan(totalFrames: totalFrames, inspection: inspection)
+        guard let track = try await asset.loadTracks(withMediaType: .video).first else {
+            throw CutAnalysisError.missingVideoTrack
+        }
+        let transform = try await track.load(.preferredTransform)
+        let origin = try firstPresentationTime(asset: asset, track: track)
+        var frames: [Int] = []
+        var verifications: [VideoCutBoundaryVerificationResult] = []
+        var samples = 0
+        var verificationSamples = 0
+        var completed = 0
+        for window in windows {
+            try checkCancellation(cancellationToken)
+            let offset = window.decodedFrames.lowerBound
+            let localDuration = Double(window.decodedFrames.count) / fps
+            let localSpeech = speechRanges.compactMap { range -> WaveformSpeechRange? in
+                let start = max(0, range.start - Double(offset) / fps)
+                let end = min(localDuration, range.end - Double(offset) / fps)
+                return start < end ? WaveformSpeechRange(start: start, end: end) : nil
+            }
+            let localSeeds = recoverySeedFrames.filter(window.ownedFrames.contains).map { $0 - offset }
+            let completedCount = completed
+            let result = try await VideoCutAnalysisWorkExecutor.run(
+                priority: VideoCutAnalysisExecutionPolicy.currentPriority,
+                cancellationToken: cancellationToken
+            ) {
+                let localAsset = try boundedAsset(
+                    window, track: track, transform: transform, sourceOrigin: origin, fps: fps
+                )
+                return await VideoCutBoundaryBackgroundDetector.detectPreciseClipCuts(
+                    in: localAsset, fps: fps, totalFrames: window.decodedFrames.count,
+                    duration: localDuration, precisionStep: precisionStep,
+                    recoverySeedFrames: localSeeds, speechRanges: localSpeech,
+                    taskPriority: Task.currentPriority,
+                    onProgress: { fraction in
+                        onProgress?((Double(completedCount) + Double(window.ownedFrames.count) * fraction)
+                            / Double(windows.inspectedFrameCount))
+                    }
+                )
+            }
+            try checkCancellation(cancellationToken)
+            for localFrame in result.frames {
+                guard let frame = window.sourceFrame(forLocalFrame: localFrame) else { continue }
+                frames.append(frame)
+                await onResolvedBoundary?(frame, frames.count - 1)
+                try checkCancellation(cancellationToken)
+            }
+            for result in result.verificationResults {
+                guard let frame = window.sourceFrame(forLocalFrame: result.frame) else { continue }
+                verifications.append(VideoCutBoundaryVerificationResult(
+                    frame: frame, provisionalFrame: result.provisionalFrame + offset,
+                    timelineSeconds: Double(frame) / fps, status: result.status,
+                    rejectionReason: result.rejectionReason
+                ))
+            }
+            samples += result.sampleCount
+            verificationSamples += result.verificationSampleCount
+            completed += window.ownedFrames.count
+        }
+        return VideoCutBoundaryDetectionResult(
+            frames: frames, sampleCount: samples, verificationSampleCount: verificationSamples,
+            verificationResults: verifications,
+            durationSeconds: ProcessInfo.processInfo.systemUptime - started
+        )
+    }
+
+    private static func boundedAsset(
+        _ window: VideoCutAnalysisWindow, track: AVAssetTrack,
+        transform: CGAffineTransform, sourceOrigin: CMTime, fps: Double
+    ) throws -> AVMutableComposition {
+        let start = sourceOrigin + (try VideoCutAnalysisWindow.time(
+            frame: window.decodedFrames.lowerBound, fps: fps
+        ))
+        let end = sourceOrigin + (try VideoCutAnalysisWindow.time(
+            frame: window.decodedFrames.upperBound, fps: fps
+        ))
+        // A 600-tick track can place the next frame just before the rational
+        // end (e.g. NTSC frame 320), so a composition ending there emits it.
+        // The half-frame boundary matches the decoder's nearest-frame rule:
+        // keep every requested frame, exclude the first frame of the next range.
+        let halfFrame = CMTimeMultiplyByRatio(
+            try VideoCutAnalysisWindow.time(frame: 1, fps: fps),
+            multiplier: 1, divisor: 2
+        )
+        let composition = AVMutableComposition()
+        guard let video = composition.addMutableTrack(
+            withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid
+        ) else { throw CutAnalysisError.cannotCreateReader("cannot create bounded video track") }
+        try video.insertTimeRange(
+            CMTimeRange(start: start, end: end - halfFrame), of: track, at: .zero
+        )
+        video.preferredTransform = transform
+        return composition
     }
 }
