@@ -1,0 +1,92 @@
+{
+  "status" : "done",
+  "results" : [
+    {
+      "inputAPI" : "typeKey:modifierFlags:",
+      "ms" : 654,
+      "ok" : true,
+      "requestedKey" : "down",
+      "rawValue" : "↓",
+      "op" : "hardwareKey"
+    },
+    {
+      "ms" : 1570,
+      "op" : "type",
+      "ok" : true
+    },
+    {
+      "label" : "한글 👋 커서 위치를 함께 확인합니다\n둘째 줄도 같은 위치입니다",
+      "exists" : true,
+      "op" : "get",
+      "ok" : true,
+      "enabled" : true,
+      "frame" : "838,42,165,26",
+      "hittable" : true,
+      "ms" : 740,
+      "value" : ""
+    },
+    {
+      "ms" : 479,
+      "ok" : true,
+      "rawValue" : "↑",
+      "op" : "hardwareKey",
+      "inputAPI" : "typeKey:modifierFlags:",
+      "requestedKey" : "up"
+    },
+    {
+      "ms" : 1567,
+      "ok" : true,
+      "op" : "type"
+    },
+    {
+      "op" : "get",
+      "frame" : "693,565,165,26",
+      "ms" : 747,
+      "hittable" : true,
+      "label" : "한글 👋 커서 위치를 함께 확인합니다\n둘째 줄도 같은 위치입니다ZA",
+      "value" : "",
+      "enabled" : true,
+      "exists" : true,
+      "ok" : true
+    },
+    {
+      "ok" : true,
+      "inputAPI" : "typeKey:modifierFlags:",
+      "ms" : 638,
+      "requestedKey" : "right",
+      "rawValue" : "→",
+      "op" : "hardwareKey"
+    },
+    {
+      "ok" : true,
+      "requestedKey" : "lineFeed",
+      "rawValue" : "\n",
+      "op" : "hardwareKey",
+      "inputAPI" : "typeKey:modifierFlags:",
+      "ms" : 668
+    },
+    {
+      "exists" : true,
+      "value" : "",
+      "label" : "한글 👋 커서 위치를 함께 확인합니다\n둘째 줄도 같은 위치입니다ZA",
+      "hittable" : true,
+      "ok" : true,
+      "enabled" : true,
+      "ms" : 686,
+      "op" : "get",
+      "frame" : "693,565,165,26"
+    },
+    {
+      "ms" : 664,
+      "op" : "get",
+      "frame" : "0,0,1374,1044",
+      "ok" : true,
+      "enabled" : true,
+      "exists" : true,
+      "hittable" : true,
+      "value" : "overlap 0 | keyboardHide 4 | keyboardWillShow 2 | keyboardDidShow 3 | editingSession 1 | editingSurface timeline | route 1 | controllerRoute 1 | retain 1 | retentionResponder 0 | activeReg 1 | focusedReg 1 | textResponder 1 | visibleSession 1 | hardwareKeyboard 1 | layoutKeyboardHeight 0 | pending 0 | acquire 0 | selectedIndex 1 | editingTimelineIndex 1 | editingTimeline 1 | forceTimeline 0 | didForceTimeline 0 | editorCount 3 | timelineCount 3 | lastTrace keyboard_frame:hardware_keyboard_ignored_software_frame>keyboard_hide:will_hide_notification_observed>keyboard_hide:did_hide_notification_observed>keyboard_frame:hardware_keyboard_ignored_software_frame>keyboard_hide:will_hide_notification_observed>keyboard_hide:did_hide_notification_observed>keyboard_hide:did_hide_notification_observed>keyboard_show:did_show",
+      "label" : ""
+    }
+  ],
+  "id" : 39637
+}

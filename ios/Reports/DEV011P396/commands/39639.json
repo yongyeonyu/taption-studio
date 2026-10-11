@@ -1,0 +1,1 @@
+{"id": 39639, "ops": [{"op": "hardwareKey", "key": "escape"}, {"op": "get", "id": "button.subtitle_merge.merge1", "stopOnFail": false}, {"op": "get", "id": "screen.editor"}]}

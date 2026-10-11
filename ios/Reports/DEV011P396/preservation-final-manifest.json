@@ -1,0 +1,2332 @@
+{
+  "projects": {
+    "DEV011P396-keyboard/DEV011P396-keyboard.assets/.save-journal/7320F275-BDC6-4A24-9BAD-4D6F80740B72/previous/DEV011P396-keyboard.fcpxml": {
+      "size": 2547,
+      "sha256": "5c466ac789681d3cb6ebf3d306f90d7425c18f3760aa7be5b23d8fd611837457"
+    },
+    "DEV011P396-keyboard/DEV011P396-keyboard.assets/.save-journal/7320F275-BDC6-4A24-9BAD-4D6F80740B72/previous/DEV011P396-keyboard.srt": {
+      "size": 210,
+      "sha256": "bc043dd3da700dcb7e9dfdbba706425e990095daadd987b2a6d5c881fcb2c78a"
+    },
+    "DEV011P396-keyboard/DEV011P396-keyboard.assets/.save-journal/7320F275-BDC6-4A24-9BAD-4D6F80740B72/previous/manifest.json": {
+      "size": 1370,
+      "sha256": "582f0dd127cf3cec7247d187a7191e9ebd8545f07dbef56327ff65f84c8a257c"
+    },
+    "DEV011P396-keyboard/DEV011P396-keyboard.assets/.save-journal/7320F275-BDC6-4A24-9BAD-4D6F80740B72/previous/project-settings.json": {
+      "size": 7557,
+      "sha256": "f567a2b2bc7fd9f4bfa9196412b78bcf7e9b657ce86371b3e232a7aabea42214"
+    },
+    "DEV011P396-keyboard/DEV011P396-keyboard.assets/.save-journal/7320F275-BDC6-4A24-9BAD-4D6F80740B72/previous/subtitle-translation-tracks.json": {
+      "size": 252,
+      "sha256": "5d52659d94e306b0bda6ae135a00a8655535da1b8d944eaed75bb559e8b2cf6a"
+    },
+    "DEV011P396-keyboard/DEV011P396-keyboard.assets/.save-journal/7320F275-BDC6-4A24-9BAD-4D6F80740B72/previous/taption-project.json": {
+      "size": 8148,
+      "sha256": "987cd66097b9dab56a33a8c3bd61f7939f8a4152ed020b7aa8f15063d7b61d41"
+    },
+    "DEV011P396-keyboard/DEV011P396-keyboard.assets/.save-journal/BAD37B24-C134-4534-A086-D52BCA422677/previous/DEV011P396-keyboard.fcpxml": {
+      "size": 2220,
+      "sha256": "a34844c0de5e716d64d118424eff40649d628d8560c43cfed9e7be334185c86d"
+    },
+    "DEV011P396-keyboard/DEV011P396-keyboard.assets/.save-journal/BAD37B24-C134-4534-A086-D52BCA422677/previous/DEV011P396-keyboard.srt": {
+      "size": 172,
+      "sha256": "ce3fc63f8320b4aab4550841b4a87f06577d2521a6d2e02b8b93b5bc72c313e3"
+    },
+    "DEV011P396-keyboard/DEV011P396-keyboard.assets/.save-journal/BAD37B24-C134-4534-A086-D52BCA422677/previous/manifest.json": {
+      "size": 1370,
+      "sha256": "d3ca44f1366b1f9adb1727c284511be7e7dd2628d6fba39cdc1be78e78547540"
+    },
+    "DEV011P396-keyboard/DEV011P396-keyboard.assets/.save-journal/BAD37B24-C134-4534-A086-D52BCA422677/previous/project-settings.json": {
+      "size": 7557,
+      "sha256": "f567a2b2bc7fd9f4bfa9196412b78bcf7e9b657ce86371b3e232a7aabea42214"
+    },
+    "DEV011P396-keyboard/DEV011P396-keyboard.assets/.save-journal/BAD37B24-C134-4534-A086-D52BCA422677/previous/subtitle-translation-tracks.json": {
+      "size": 252,
+      "sha256": "5d52659d94e306b0bda6ae135a00a8655535da1b8d944eaed75bb559e8b2cf6a"
+    },
+    "DEV011P396-keyboard/DEV011P396-keyboard.assets/.save-journal/BAD37B24-C134-4534-A086-D52BCA422677/previous/taption-project.json": {
+      "size": 8148,
+      "sha256": "6f7b6484b949af072f8f8d4867e8006c0202174f0c82ff18173088d997693f7e"
+    },
+    "DEV011P396-keyboard/DEV011P396-keyboard.assets/DEV011P396-keyboard.srt": {
+      "size": 211,
+      "sha256": "e545ab07f23c732f56376269b2efdae3844e3e11f8fbec95b36b8a20b337ddd3"
+    },
+    "DEV011P396-keyboard/DEV011P396-keyboard.assets/home-poster-f30.jpg": {
+      "size": 11978,
+      "sha256": "e9495e2c2631dc255a1bc2efdabc61dfce980bdd31b461d4d693066550821474"
+    },
+    "DEV011P396-keyboard/DEV011P396-keyboard.assets/home-poster.json": {
+      "size": 102,
+      "sha256": "8187f9d65e199bedcfb3d0d70cb0949a095948d6784956fd8b527615c2a4d31a"
+    },
+    "DEV011P396-keyboard/DEV011P396-keyboard.assets/manifest.json": {
+      "size": 1370,
+      "sha256": "d35c7c992839063e614aa5eedef0de3ad6d734c5254f834d2b86f98ced7acfbd"
+    },
+    "DEV011P396-keyboard/DEV011P396-keyboard.assets/project-settings.json": {
+      "size": 7557,
+      "sha256": "f567a2b2bc7fd9f4bfa9196412b78bcf7e9b657ce86371b3e232a7aabea42214"
+    },
+    "DEV011P396-keyboard/DEV011P396-keyboard.assets/source-subtitle-overlay-ff9d0fc50497aff3.json": {
+      "size": 1151,
+      "sha256": "adf2d9b403cef046b085c4321cf976021557b52396b291733de140ddd1e0f9b8"
+    },
+    "DEV011P396-keyboard/DEV011P396-keyboard.assets/source-subtitle-overlay-ff9d0fc50497aff3.manifest.json": {
+      "size": 540,
+      "sha256": "02b78e95cb60ce0780b5ecf58c9a215c45f944f9b5212b3a17ad6f962a6f459e"
+    },
+    "DEV011P396-keyboard/DEV011P396-keyboard.assets/source-subtitle-structure.json": {
+      "size": 108,
+      "sha256": "1b1e53935cf3b934a6481a43186adb01e3cede3ce2054e8bbdbcb459341fab1e"
+    },
+    "DEV011P396-keyboard/DEV011P396-keyboard.assets/source-subtitles-ff9d0fc50497aff3.json": {
+      "size": 975,
+      "sha256": "0783d8e147eac86c1952d7d4ba7cb45011af11d9b65e5f4eda70d2bec0b0d554"
+    },
+    "DEV011P396-keyboard/DEV011P396-keyboard.assets/source-subtitles-ff9d0fc50497aff3.manifest.json": {
+      "size": 549,
+      "sha256": "5b6758119f631d21a133d4222d5950215a38ceb1f0c790e876cef3024b1eab83"
+    },
+    "DEV011P396-keyboard/DEV011P396-keyboard.assets/subtitle-translation-tracks.json": {
+      "size": 252,
+      "sha256": "5d52659d94e306b0bda6ae135a00a8655535da1b8d944eaed75bb559e8b2cf6a"
+    },
+    "DEV011P396-keyboard/DEV011P396-keyboard.assets/taption-project.json": {
+      "size": 8151,
+      "sha256": "623f1328d5391458a9cd58866774afeff95c7b2d02a58502aadd6ce3dccb3fc0"
+    },
+    "DEV011P396-keyboard/DEV011P396-keyboard.assets/timeline-clips.frames.json": {
+      "size": 1075,
+      "sha256": "ed95183a508f6f1996781c1239a033d47b7cf6072b5191ab56906eac00d8f4e8"
+    },
+    "DEV011P396-keyboard/DEV011P396-keyboard.assets/timeline-frames.manifest.json": {
+      "size": 905,
+      "sha256": "e1e3ba0e6a97881d5da26b595c38081d19a9cdebd388fb8a02593b607dc9e05c"
+    },
+    "DEV011P396-keyboard/DEV011P396-keyboard.assets/timeline-subtitles.frames.json": {
+      "size": 787,
+      "sha256": "ec1d115d09b15fb9e7b1bad5eefb19b259c016409535ddcc3e93e19f0f53e5ed"
+    },
+    "DEV011P396-keyboard/DEV011P396-keyboard.assets/waveform-peaks.manifest.json": {
+      "size": 507,
+      "sha256": "8c8df34dfa79a7b283ca0fe66118f51dcf626e719a123651a848b0b151577586"
+    },
+    "DEV011P396-keyboard/DEV011P396-keyboard.assets/waveform-peaks.tpwpeak": {
+      "size": 262,
+      "sha256": "73a9c7dde64a76e0e2c4d3ff84782e48136dbb595ee5fdf739892eb3a5d9ce23"
+    },
+    "DEV011P396-keyboard/DEV011P396-keyboard.assets/waveform-source-peaks-ff9d0fc50497aff3.manifest.json": {
+      "size": 527,
+      "sha256": "903b23ea81e1a97dbfa3c52544ed3b0a65c448a9b200c5d6615db9d6cd81d0ba"
+    },
+    "DEV011P396-keyboard/DEV011P396-keyboard.assets/waveform-source-peaks-ff9d0fc50497aff3.tpwpeak": {
+      "size": 260,
+      "sha256": "b7db55a3719c7919686a28352b03549a41e422cbf192c8db91445bbcc732c2ab"
+    },
+    "DEV011P396-keyboard/DEV011P396-keyboard.fcpxml": {
+      "size": 2549,
+      "sha256": "bf6e2e18974ba2a20d08b2a9958c19774d22e1281a2af753743a5313b8ae0f5c"
+    },
+    "DEV011P396-keyboard_1/DEV011P396-keyboard_1.assets/.save-journal/B8206904-CF20-4CD9-B1EE-DEC3E0943165/previous/DEV011P396-keyboard_1.fcpxml": {
+      "size": 2549,
+      "sha256": "15cd02562cb86e9e2e691b127d8ea075d2159f8d7846ba7df47ec532484e029d"
+    },
+    "DEV011P396-keyboard_1/DEV011P396-keyboard_1.assets/.save-journal/B8206904-CF20-4CD9-B1EE-DEC3E0943165/previous/DEV011P396-keyboard_1.srt": {
+      "size": 208,
+      "sha256": "9a7811cc38f33e732e98614fe351ed7b0e9d212328fb106bcdad43a7e8ffc652"
+    },
+    "DEV011P396-keyboard_1/DEV011P396-keyboard_1.assets/.save-journal/B8206904-CF20-4CD9-B1EE-DEC3E0943165/previous/manifest.json": {
+      "size": 1376,
+      "sha256": "532c9671654dd7f02030b3303e605b421b78d60ec73b57a0839c5e9886192b0d"
+    },
+    "DEV011P396-keyboard_1/DEV011P396-keyboard_1.assets/.save-journal/B8206904-CF20-4CD9-B1EE-DEC3E0943165/previous/project-settings.json": {
+      "size": 7557,
+      "sha256": "f567a2b2bc7fd9f4bfa9196412b78bcf7e9b657ce86371b3e232a7aabea42214"
+    },
+    "DEV011P396-keyboard_1/DEV011P396-keyboard_1.assets/.save-journal/B8206904-CF20-4CD9-B1EE-DEC3E0943165/previous/subtitle-translation-tracks.json": {
+      "size": 252,
+      "sha256": "5d52659d94e306b0bda6ae135a00a8655535da1b8d944eaed75bb559e8b2cf6a"
+    },
+    "DEV011P396-keyboard_1/DEV011P396-keyboard_1.assets/.save-journal/B8206904-CF20-4CD9-B1EE-DEC3E0943165/previous/taption-project.json": {
+      "size": 8166,
+      "sha256": "41123fdb7ab3fc213e2c8d66d719a8b9413d7083c793b90f6d2033a0144ccd20"
+    },
+    "DEV011P396-keyboard_1/DEV011P396-keyboard_1.assets/DEV011P396-keyboard_1.srt": {
+      "size": 208,
+      "sha256": "9a7811cc38f33e732e98614fe351ed7b0e9d212328fb106bcdad43a7e8ffc652"
+    },
+    "DEV011P396-keyboard_1/DEV011P396-keyboard_1.assets/home-poster-f15.jpg": {
+      "size": 11942,
+      "sha256": "45b59422b17530bc540b36aa9e943f3190c41b6d00e859ccd8c44f8d5ee6c6a1"
+    },
+    "DEV011P396-keyboard_1/DEV011P396-keyboard_1.assets/home-poster.json": {
+      "size": 102,
+      "sha256": "1f4621954406080fe2500eb26f441fa859892135b74caea53fedf15c3478297d"
+    },
+    "DEV011P396-keyboard_1/DEV011P396-keyboard_1.assets/manifest.json": {
+      "size": 1376,
+      "sha256": "3b70e8ccb6651db8594879c49651ed5c3c9720fe6bae3fd835788da78e532ff0"
+    },
+    "DEV011P396-keyboard_1/DEV011P396-keyboard_1.assets/nle-clip-edit.cache.g1.tpnlec": {
+      "size": 755,
+      "sha256": "7b06fe4a7ddcb4375b078a6bb37323bb529f0839289d42b8729da321e8dc614a"
+    },
+    "DEV011P396-keyboard_1/DEV011P396-keyboard_1.assets/nle-clip-edit.cache.manifest.json": {
+      "size": 1165,
+      "sha256": "c05f01e4123d130b406ddca41bf8deb2cf1284aa52cd7e7e6aaedd6976c16b6f"
+    },
+    "DEV011P396-keyboard_1/DEV011P396-keyboard_1.assets/project-settings.json": {
+      "size": 7557,
+      "sha256": "f567a2b2bc7fd9f4bfa9196412b78bcf7e9b657ce86371b3e232a7aabea42214"
+    },
+    "DEV011P396-keyboard_1/DEV011P396-keyboard_1.assets/source-subtitle-overlay-ff9d0fc50497aff3.json": {
+      "size": 789,
+      "sha256": "e8987b80cacbb23a428036c9ab9bb3743598f76b086a713ab87c5cecbd9043ae"
+    },
+    "DEV011P396-keyboard_1/DEV011P396-keyboard_1.assets/source-subtitle-overlay-ff9d0fc50497aff3.manifest.json": {
+      "size": 539,
+      "sha256": "4dfdce5636f3dffbe042546b08d534fb47bf02084261fc2fda87654b543dabc7"
+    },
+    "DEV011P396-keyboard_1/DEV011P396-keyboard_1.assets/source-subtitle-structure.json": {
+      "size": 108,
+      "sha256": "1b1e53935cf3b934a6481a43186adb01e3cede3ce2054e8bbdbcb459341fab1e"
+    },
+    "DEV011P396-keyboard_1/DEV011P396-keyboard_1.assets/source-subtitles-ff9d0fc50497aff3.json": {
+      "size": 975,
+      "sha256": "0b93357de1f0b80cd1ba5dc4ccb41aaffe1a7bf253db924c1a9fc97e8c1572ec"
+    },
+    "DEV011P396-keyboard_1/DEV011P396-keyboard_1.assets/source-subtitles-ff9d0fc50497aff3.manifest.json": {
+      "size": 549,
+      "sha256": "667ad90aa3a9908f293cf7e176938c4390fee8e1c0b7c1e2d0cbb12ed240e0e7"
+    },
+    "DEV011P396-keyboard_1/DEV011P396-keyboard_1.assets/subtitle-translation-tracks.json": {
+      "size": 252,
+      "sha256": "5d52659d94e306b0bda6ae135a00a8655535da1b8d944eaed75bb559e8b2cf6a"
+    },
+    "DEV011P396-keyboard_1/DEV011P396-keyboard_1.assets/taption-project.json": {
+      "size": 8728,
+      "sha256": "4b1f9627532e96f526229aa2662adb1f689b48493b54d0d70b4843accb3b9ed2"
+    },
+    "DEV011P396-keyboard_1/DEV011P396-keyboard_1.assets/timeline-clips.frames.json": {
+      "size": 1879,
+      "sha256": "1ccb4044282285de88d96dd1fa355e749838aa6bede431b73579c3a9455ed052"
+    },
+    "DEV011P396-keyboard_1/DEV011P396-keyboard_1.assets/timeline-frames.manifest.json": {
+      "size": 907,
+      "sha256": "228822fd3eb23118c3683954177a0e70d9f322419180e80d33d9600d8cc512a9"
+    },
+    "DEV011P396-keyboard_1/DEV011P396-keyboard_1.assets/timeline-subtitles.frames.json": {
+      "size": 786,
+      "sha256": "e5caef7ee8d455bc7c6a386e806daa45195d48af775b723818c750e596a56612"
+    },
+    "DEV011P396-keyboard_1/DEV011P396-keyboard_1.assets/waveform-peaks.manifest.json": {
+      "size": 507,
+      "sha256": "a74de69fe74bf035abd4f2ed6c7ed81da6addccfd476a1233828fed39f45a129"
+    },
+    "DEV011P396-keyboard_1/DEV011P396-keyboard_1.assets/waveform-peaks.tpwpeak": {
+      "size": 263,
+      "sha256": "6413b535a295d5c5b37bd4ef99738b951257f9005fb8fc17c90702578ebb38b3"
+    },
+    "DEV011P396-keyboard_1/DEV011P396-keyboard_1.assets/waveform-source-peaks-ff9d0fc50497aff3.manifest.json": {
+      "size": 527,
+      "sha256": "a63e1ac7c09edd49b2c0a3ae98f0f9c432f438d0c4eb92cc86378e6c31913bda"
+    },
+    "DEV011P396-keyboard_1/DEV011P396-keyboard_1.assets/waveform-source-peaks-ff9d0fc50497aff3.tpwpeak": {
+      "size": 261,
+      "sha256": "a157b19c2268646a49fe9abe8e33b09e9957bbbd0768500c914e4e0d514206f4"
+    },
+    "DEV011P396-keyboard_1/DEV011P396-keyboard_1.fcpxml": {
+      "size": 3200,
+      "sha256": "544d8eacc39431555f9f9d11ef7d5ffb7e1f5ff2bb011072e3a299b69687331a"
+    },
+    "DJI_20261003113630_0001_D.srt": {
+      "size": 1302,
+      "sha256": "d4eeaec36cbb248a588e1e699aba6fa206c051cbaf6782a658fe4ca562cdd74d"
+    },
+    "DJI_20261003114527_0002_D.srt": {
+      "size": 21911,
+      "sha256": "fdc67d54200e0cccb9f57f83c8786b572eedc13a51c960140b2ed20f5468d388"
+    },
+    "DJI_20261003120237_0003_D.srt": {
+      "size": 9111,
+      "sha256": "c0d4b505a22c3202e53bf50ce94983feb64708378727b18dde025085fd0dcb1e"
+    },
+    "DJI_20261003121810_0004_D.srt": {
+      "size": 3194,
+      "sha256": "9456fa620d887d54a6d898ccdb566f6f930a7d1a475b9d102d48e2f8ef080dcc"
+    },
+    "DJI_20261003122305_0005_D.srt": {
+      "size": 1443,
+      "sha256": "7caf2c2a4ebe7708b763d2626bf0d79786a1371e3e30e160384b5d492779b933"
+    },
+    "DJI_20261003122536_0006_D.srt": {
+      "size": 1733,
+      "sha256": "cb176ca476c6dbbd116ea48977de41b321795a25ff201a0c1a18eec8e2851398"
+    },
+    "DJI_20261003122840_0007_D.srt": {
+      "size": 1142,
+      "sha256": "1966f11470c6c6fa07a4b6d30749566af9354debb7fd58698c830f6ba7298ae8"
+    },
+    "DJI_20261003123112_0008_D.srt": {
+      "size": 1934,
+      "sha256": "fa73120a57a176286f14d56655dcdfcee1674331d079e3c0783d53947402dfa4"
+    },
+    "DJI_20261003123243_0009_D.srt": {
+      "size": 414,
+      "sha256": "853fcc38e01c2672fdbeab65eb81b45bda162aa910b971f863ddb44dea435ff7"
+    },
+    "DJI_20261003123416_0010_D.srt": {
+      "size": 2122,
+      "sha256": "269547e955c312805510280bf67d11d54ecde0bab47fe763baff1927373d72dd"
+    },
+    "DJI_20261003123658_0011_D.srt": {
+      "size": 1836,
+      "sha256": "849ac01be70e6688cc09490fb5caa9af79b27bafd0a8bd5657691ee5a18b572d"
+    },
+    "DJI_20261003123856_0012_D.srt": {
+      "size": 2152,
+      "sha256": "2ce5359a9085b990567413c47cc29503300af0343a299472c1f4439b1092f84a"
+    },
+    "DJI_20261003124201_0013_D.srt": {
+      "size": 3089,
+      "sha256": "0ab20b8e2052778fe07ae8ef6a26abc9768da522b543284dbbb0aac1ac8847ce"
+    },
+    "DJI_20261003124703_0014_D.srt": {
+      "size": 326,
+      "sha256": "a38a80d47187644cfa4a77a2dab4dd4209c9e763515a410c3458e0721b267445"
+    },
+    "DJI_20261003124733_0015_D.srt": {
+      "size": 238,
+      "sha256": "54badc80bf9f81ec3600d82ce1ba23c2ce4472303d355a345f6b3adbd3b57adb"
+    },
+    "DJI_20261003124853_0016_D.srt": {
+      "size": 777,
+      "sha256": "e542be25b3bf7d2d39faae9b45ccc248d4aa5f825390d856e1c12f84b6805bf3"
+    },
+    "DJI_20261003125054_0017_D.srt": {
+      "size": 1892,
+      "sha256": "a694faeaaa307123704ec552e53d64e7cece22d97cab65c9f3f837cbf82b57f2"
+    },
+    "DJI_20261003125321_0018_D.srt": {
+      "size": 1645,
+      "sha256": "598d53aa0d8199569fb1ba3b76255746d3497d8fceb2b18593f0c48e94232199"
+    },
+    "DJI_20261003125526_0019_D.srt": {
+      "size": 1901,
+      "sha256": "b5c4f38dda55317026c7d62272d26db3f24e1f652c517384d620aee6ab82b7c0"
+    },
+    "DJI_20261003125807_0020_D.srt": {
+      "size": 1286,
+      "sha256": "837d774736de596619b9c93662ba5dfa533bb271eb8a6048ecd9ed9ae3b61045"
+    },
+    "DJI_20261003130008_0021_D.srt": {
+      "size": 793,
+      "sha256": "6ec79a97a0ac9e4a6ca55300d9d5333f990d4c8a2d9b6928b4792ab738e2e71c"
+    },
+    "DJI_20261003130110_0022_D.srt": {
+      "size": 678,
+      "sha256": "85d2dc6930098d6d15fea3826178200acfde5982db0bb7755aaa287e3b267a92"
+    },
+    "DJI_20261003130947_0023_D.srt": {
+      "size": 3107,
+      "sha256": "288a06cb919301723fc7b560b4051914b9a2a6b560da491a75de21128f948bcc"
+    },
+    "DJI_20261003131538_0024_D.srt": {
+      "size": 42,
+      "sha256": "0bc093805135e36e8675fb6db5c44b217788ade5a119117201429a688f6f7ec3"
+    },
+    "DJI_20261003131551_0025_D.srt": {
+      "size": 278,
+      "sha256": "b0c110edc0a8bf0a53f8d34fd975afcef24e62bf24a47e20d86bfc6ea236158a"
+    },
+    "DJI_20261003131721_0026_D.srt": {
+      "size": 2065,
+      "sha256": "c395eb7c95e92973ff473850f0aa9b2397caa603056c759945e2f95f336efbd3"
+    },
+    "DJI_20261003132037_0027_D.srt": {
+      "size": 391,
+      "sha256": "efeb6665fd92cc713d2ee583326053e3fd4d6c2ed05fcc903ba214a7300b7195"
+    },
+    "DJI_20261003132152_0028_D.srt": {
+      "size": 40,
+      "sha256": "e36bf65bd8d0aa4f03459d56bb9656b38d7b517b295df7ec4192393a491a1012"
+    },
+    "DJI_20261003132331_0029_D.srt": {
+      "size": 3033,
+      "sha256": "bfe5bdb3b5349a7e0aa62bc2a04c6640157b2bda96573e9230f4ab16d741d92d"
+    },
+    "DJI_20261003132703_0030_D.srt": {
+      "size": 4761,
+      "sha256": "8edb71ed254d305bf4a167deb18c4977a3888bea37da99fade5baa0cc89e558a"
+    },
+    "DJI_20261003133537_0031_D.srt": {
+      "size": 568,
+      "sha256": "aff5f12d19bd5476099007b4548ecf4481f6ef20a7e2bfb085122363f70e376e"
+    },
+    "DJI_20261003133647_0032_D.srt": {
+      "size": 1793,
+      "sha256": "02ed0fc637e41ca659ab1086dcc83a78b9b2cf25668ad469da1e6cbfa8ad93e6"
+    },
+    "DJI_20261003134130_0033_D.srt": {
+      "size": 4359,
+      "sha256": "228133822ee1a02f1b3ab6f2351e74b3b8bbf6fae274473e339779908db86387"
+    },
+    "DJI_20261003135022_0034_D.srt": {
+      "size": 492,
+      "sha256": "e56fdad437da4826071685a71ab36edd0d0bd71ae809cc3b45fe8e0d8ce288af"
+    },
+    "DJI_20261003135245_0035_D.srt": {
+      "size": 478,
+      "sha256": "f5357d5af4300bf0cf9810dc09c5d928bacaf79050d727da6f7efeadbf0f9a43"
+    },
+    "DJI_20261003140519_0036_D.srt": {
+      "size": 6428,
+      "sha256": "b5e501527b0ec4450d8a071a9ab9a474bbf8ce16d8acedea6e11e2e6cf5ef26f"
+    },
+    "DJI_20261003141835_0037_D.srt": {
+      "size": 480,
+      "sha256": "5770c1847179b336498ff1a386745d183b41524fa393ac2a49e5ef5c41c997ac"
+    },
+    "DJI_20261003145204_0038_D.srt": {
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "DJI_20261003145449_0039_D.srt": {
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "DJI_20261003145508_0040_D.srt": {
+      "size": 1243,
+      "sha256": "9d72372fab82f83a30c9bf2fa51a339a8ca2654d1cda5253eb7d72bac3f70dc3"
+    },
+    "DJI_20261003145752_0041_D.srt": {
+      "size": 1090,
+      "sha256": "131b9f2fb155c20b9635a97361d6aeaaeca440ecc75a6e9debb53fcf30a7b13b"
+    },
+    "DJI_20261003150135_0042_D.srt": {
+      "size": 42,
+      "sha256": "c1ed4676a7a3f01ef0250b11c3931b2f0ae2c3ecaab06d03069697974e281a41"
+    },
+    "DJI_20261003150235_0043_D.srt": {
+      "size": 1259,
+      "sha256": "d66a40309e34421af7c906f36f016d8a65dff1776a6f0bb531f4d8e6544ca52e"
+    },
+    "DJI_20261003150444_0044_D.srt": {
+      "size": 713,
+      "sha256": "388da7d7304bad1aeca7f149a2bef3c917f0e75ce428bb0c560e01686d4035b6"
+    },
+    "DJI_20261003150553_0045_D.srt": {
+      "size": 101,
+      "sha256": "36d0d3173efcd4f59ac7244112e5688f3e81ce34393904c735fb1476bedb0058"
+    },
+    "DJI_20261003150718_0046_D.srt": {
+      "size": 224,
+      "sha256": "c855427b63ea3675162fa83c4b70db66fd026cded9e052da7bde557e5c2cb373"
+    },
+    "DJI_20261003153109_0047_D.srt": {
+      "size": 997,
+      "sha256": "abb19bd0afffe66e2faad00cc89f8389c19b5cb668c812205787f0ad71eca9e0"
+    },
+    "DJI_20261003153849_0048_D.srt": {
+      "size": 1907,
+      "sha256": "7d9abbcba4d9578a043722362a9f435cba79d5503653d6469dcce7938a6141ae"
+    },
+    "DJI_20261003154055_0049_D.srt": {
+      "size": 2314,
+      "sha256": "da84f583f802364735adc12d660098cbbcab456d29ac2035dbb3836aac9a8b0d"
+    },
+    "DJI_20261003160455_0050_D.srt": {
+      "size": 2840,
+      "sha256": "a7841ccb6bca9e74858a64aa292cd0cb7bc3a9b9e91ec6294ccd474084a62d68"
+    },
+    "DJI_20261003160845_0051_D.srt": {
+      "size": 329,
+      "sha256": "c44e0b69968c9ce66343d6782fffec15a2a9bf30197a0df6275e0f6d05b3136b"
+    },
+    "DJI_20261003161029_0052_D.srt": {
+      "size": 147,
+      "sha256": "a938df04f6026eae9624d0dd748f8d57fa6354e3c7bed0808f91373df52f115e"
+    },
+    "DJI_20261003161244_0053_D.srt": {
+      "size": 302,
+      "sha256": "20a7e732e35727bb75533bbacbeeb45dc1182ddaa9e40dac018468e62d05caf9"
+    },
+    "DJI_20261003162410_0054_D.srt": {
+      "size": 356,
+      "sha256": "cdd3bc3a52a973c6926f3a807e83be1684c1bdb65a0528d6cef079bd0c18d9f6"
+    },
+    "DJI_20261003163340_0055_D.srt": {
+      "size": 489,
+      "sha256": "5ac5a2a04b708d6f719ea04d4c1d3e9fb9235bda60bb82f7ae225b7f5552d3be"
+    },
+    "DJI_20261003163439_0056_D.srt": {
+      "size": 2097,
+      "sha256": "c14af92d7ee8b9d2c58809540cd8b6c1f84bd2aa91e17a12835e0ecccc44287c"
+    },
+    "DJI_20261003163823_0057_D.srt": {
+      "size": 5867,
+      "sha256": "4ef30d9012421f3beb06ab19cc7ea527fc5c4919dda8c2b66243c2319db35de0"
+    },
+    "포르쉐 바이브 STT1 311/포르쉐 바이브 STT1 311.assets/.save-journal/07238FAD-21A6-4E14-95BD-31C8748B0732/previous/manifest.json": {
+      "size": 1946,
+      "sha256": "f2cfe55656c7b6db64f902c89031f017413afa4bc06b432165ea2ef2b7718f75"
+    },
+    "포르쉐 바이브 STT1 311/포르쉐 바이브 STT1 311.assets/.save-journal/07238FAD-21A6-4E14-95BD-31C8748B0732/previous/project-settings.json": {
+      "size": 7513,
+      "sha256": "db23ad3426fcd5d2d3f9915892312108b266210e52ac64997d70e331d31acc41"
+    },
+    "포르쉐 바이브 STT1 311/포르쉐 바이브 STT1 311.assets/.save-journal/07238FAD-21A6-4E14-95BD-31C8748B0732/previous/recognition-original-subtitles.json": {
+      "size": 134041,
+      "sha256": "1ab42c7b96636987780035bcdc8f2aca48267d2f603a004a10fb3e5fb33d2439"
+    },
+    "포르쉐 바이브 STT1 311/포르쉐 바이브 STT1 311.assets/.save-journal/07238FAD-21A6-4E14-95BD-31C8748B0732/previous/speech-timeline-analysis.json": {
+      "size": 18278309,
+      "sha256": "bac764549ec4e6168bf8c51437a182a8a064d831092a2614031330eca7757003"
+    },
+    "포르쉐 바이브 STT1 311/포르쉐 바이브 STT1 311.assets/.save-journal/07238FAD-21A6-4E14-95BD-31C8748B0732/previous/subtitle-translation-tracks.json": {
+      "size": 252,
+      "sha256": "5d52659d94e306b0bda6ae135a00a8655535da1b8d944eaed75bb559e8b2cf6a"
+    },
+    "포르쉐 바이브 STT1 311/포르쉐 바이브 STT1 311.assets/.save-journal/07238FAD-21A6-4E14-95BD-31C8748B0732/previous/taption-project.json": {
+      "size": 1421348,
+      "sha256": "8446cc2c9716be64595a7d1654d3dcd64730fb2781bb3924725c346e902c3aa0"
+    },
+    "포르쉐 바이브 STT1 311/포르쉐 바이브 STT1 311.assets/.save-journal/07238FAD-21A6-4E14-95BD-31C8748B0732/previous/포르쉐바이브_취합_7.fcpxml": {
+      "size": 192513,
+      "sha256": "d886a1feb2e6c35648fe0d92bce307341e7db20403599416d29b912a242e595c"
+    },
+    "포르쉐 바이브 STT1 311/포르쉐 바이브 STT1 311.assets/.save-journal/07238FAD-21A6-4E14-95BD-31C8748B0732/previous/포르쉐바이브_취합_7.srt": {
+      "size": 35317,
+      "sha256": "17a200c5df58436072a845628c941d3409f63ca3fb45aabade92c56f0da5c909"
+    },
+    "포르쉐 바이브 STT1 311/포르쉐 바이브 STT1 311.assets/home-poster-f106114.jpg": {
+      "size": 17643,
+      "sha256": "e40631850bd439c58c93c173d0bda87e80b643769f86cb0aeedc8cae540fbab3"
+    },
+    "포르쉐 바이브 STT1 311/포르쉐 바이브 STT1 311.assets/home-poster.json": {
+      "size": 110,
+      "sha256": "da0df0ad17ce4b6004be60b7ec6afef7ebddaf98ce91c7724687106435973a44"
+    },
+    "포르쉐 바이브 STT1 311/포르쉐 바이브 STT1 311.assets/manifest.json": {
+      "size": 1887,
+      "sha256": "e9dd0bf13cccb5a329ae4c5b45b3a32233786f4ffd4e1d4e070e99b62c90a85b"
+    },
+    "포르쉐 바이브 STT1 311/포르쉐 바이브 STT1 311.assets/nle-clip-edit.cache.g2.tpnlec": {
+      "size": 56710,
+      "sha256": "be2eeff78fd2a0809ced941504cc46267933fe2b1269a5426225015e923641d7"
+    },
+    "포르쉐 바이브 STT1 311/포르쉐 바이브 STT1 311.assets/nle-clip-edit.cache.manifest.json": {
+      "size": 1211,
+      "sha256": "f42ef1666e6ecad5f1c45f5a8af726a645eed76a6dbca77a79f557da2ac5ee57"
+    },
+    "포르쉐 바이브 STT1 311/포르쉐 바이브 STT1 311.assets/project-settings.json": {
+      "size": 7513,
+      "sha256": "db23ad3426fcd5d2d3f9915892312108b266210e52ac64997d70e331d31acc41"
+    },
+    "포르쉐 바이브 STT1 311/포르쉐 바이브 STT1 311.assets/recognition-original-subtitles.json": {
+      "size": 134041,
+      "sha256": "1ab42c7b96636987780035bcdc8f2aca48267d2f603a004a10fb3e5fb33d2439"
+    },
+    "포르쉐 바이브 STT1 311/포르쉐 바이브 STT1 311.assets/source-subtitle-structure.json": {
+      "size": 108,
+      "sha256": "1b1e53935cf3b934a6481a43186adb01e3cede3ce2054e8bbdbcb459341fab1e"
+    },
+    "포르쉐 바이브 STT1 311/포르쉐 바이브 STT1 311.assets/speech-timeline-analysis.json": {
+      "size": 18278309,
+      "sha256": "bac764549ec4e6168bf8c51437a182a8a064d831092a2614031330eca7757003"
+    },
+    "포르쉐 바이브 STT1 311/포르쉐 바이브 STT1 311.assets/subtitle-translation-tracks.json": {
+      "size": 252,
+      "sha256": "5d52659d94e306b0bda6ae135a00a8655535da1b8d944eaed75bb559e8b2cf6a"
+    },
+    "포르쉐 바이브 STT1 311/포르쉐 바이브 STT1 311.assets/taption-project.json": {
+      "size": 1421348,
+      "sha256": "8446cc2c9716be64595a7d1654d3dcd64730fb2781bb3924725c346e902c3aa0"
+    },
+    "포르쉐 바이브 STT1 311/포르쉐 바이브 STT1 311.assets/timeline-clips.frames.json": {
+      "size": 417730,
+      "sha256": "8edc611efeb155bda7a360fca9f1954d9239d0cb753f02ddb65ae2db798ecd67"
+    },
+    "포르쉐 바이브 STT1 311/포르쉐 바이브 STT1 311.assets/timeline-frames.manifest.json": {
+      "size": 943,
+      "sha256": "9b6de1320d50bdff8edc3df7facbce583e4bd3d9bd38b650b8535a259931f182"
+    },
+    "포르쉐 바이브 STT1 311/포르쉐 바이브 STT1 311.assets/timeline-subtitles.frames.json": {
+      "size": 155968,
+      "sha256": "569e653fbd6d3cd36f1ab3c62515a78f892006237a45c03f8b0d01f3313536fb"
+    },
+    "포르쉐 바이브 STT1 311/포르쉐 바이브 STT1 311.assets/waveform-peaks.manifest.json": {
+      "size": 322456,
+      "sha256": "1a86ef8cdcfd928fbc90f8d1e57421aa6bfd417e7ffa6d5b264814defb870a88"
+    },
+    "포르쉐 바이브 STT1 311/포르쉐 바이브 STT1 311.assets/waveform-peaks.tpwpeak": {
+      "size": 442747,
+      "sha256": "d4cee055a5a6a36cb2a2225a3845daa7f613bc802765161d55c0612f97c26d21"
+    },
+    "포르쉐 바이브 STT1 311/포르쉐 바이브 STT1 311.assets/waveform-source-peaks-207906c4532e5e59.manifest.json": {
+      "size": 444,
+      "sha256": "cfe4e6432458e547c6625d8c819c0093ca91bcc446b4749d4babbb91c64b1fd2"
+    },
+    "포르쉐 바이브 STT1 311/포르쉐 바이브 STT1 311.assets/waveform-source-peaks-207906c4532e5e59.tpwpeak": {
+      "size": 430487,
+      "sha256": "f745d4eee10dc02b904a5e5aba189160f28ec95783ce916b0e35f31e79967599"
+    },
+    "포르쉐 바이브 STT1 311/포르쉐 바이브 STT1 311.assets/포르쉐 바이브 STT1 311.backup.srt": {
+      "size": 35317,
+      "sha256": "17a200c5df58436072a845628c941d3409f63ca3fb45aabade92c56f0da5c909"
+    },
+    "포르쉐 바이브 STT1 311/포르쉐 바이브 STT1 311.assets/포르쉐 바이브 STT1 311.srt": {
+      "size": 35317,
+      "sha256": "17a200c5df58436072a845628c941d3409f63ca3fb45aabade92c56f0da5c909"
+    },
+    "포르쉐 바이브 STT1 311/포르쉐 바이브 STT1 311.fcpxml": {
+      "size": 192513,
+      "sha256": "d886a1feb2e6c35648fe0d92bce307341e7db20403599416d29b912a242e595c"
+    },
+    "포르쉐 바이브 STT1 311 copy/포르쉐 바이브 STT1 311 copy.assets/.save-journal/07238FAD-21A6-4E14-95BD-31C8748B0732/previous/manifest.json": {
+      "size": 1946,
+      "sha256": "f2cfe55656c7b6db64f902c89031f017413afa4bc06b432165ea2ef2b7718f75"
+    },
+    "포르쉐 바이브 STT1 311 copy/포르쉐 바이브 STT1 311 copy.assets/.save-journal/07238FAD-21A6-4E14-95BD-31C8748B0732/previous/project-settings.json": {
+      "size": 7513,
+      "sha256": "db23ad3426fcd5d2d3f9915892312108b266210e52ac64997d70e331d31acc41"
+    },
+    "포르쉐 바이브 STT1 311 copy/포르쉐 바이브 STT1 311 copy.assets/.save-journal/07238FAD-21A6-4E14-95BD-31C8748B0732/previous/recognition-original-subtitles.json": {
+      "size": 134041,
+      "sha256": "1ab42c7b96636987780035bcdc8f2aca48267d2f603a004a10fb3e5fb33d2439"
+    },
+    "포르쉐 바이브 STT1 311 copy/포르쉐 바이브 STT1 311 copy.assets/.save-journal/07238FAD-21A6-4E14-95BD-31C8748B0732/previous/speech-timeline-analysis.json": {
+      "size": 18278309,
+      "sha256": "bac764549ec4e6168bf8c51437a182a8a064d831092a2614031330eca7757003"
+    },
+    "포르쉐 바이브 STT1 311 copy/포르쉐 바이브 STT1 311 copy.assets/.save-journal/07238FAD-21A6-4E14-95BD-31C8748B0732/previous/subtitle-translation-tracks.json": {
+      "size": 252,
+      "sha256": "5d52659d94e306b0bda6ae135a00a8655535da1b8d944eaed75bb559e8b2cf6a"
+    },
+    "포르쉐 바이브 STT1 311 copy/포르쉐 바이브 STT1 311 copy.assets/.save-journal/07238FAD-21A6-4E14-95BD-31C8748B0732/previous/taption-project.json": {
+      "size": 1421348,
+      "sha256": "8446cc2c9716be64595a7d1654d3dcd64730fb2781bb3924725c346e902c3aa0"
+    },
+    "포르쉐 바이브 STT1 311 copy/포르쉐 바이브 STT1 311 copy.assets/.save-journal/07238FAD-21A6-4E14-95BD-31C8748B0732/previous/포르쉐바이브_취합_7.fcpxml": {
+      "size": 192513,
+      "sha256": "d886a1feb2e6c35648fe0d92bce307341e7db20403599416d29b912a242e595c"
+    },
+    "포르쉐 바이브 STT1 311 copy/포르쉐 바이브 STT1 311 copy.assets/.save-journal/07238FAD-21A6-4E14-95BD-31C8748B0732/previous/포르쉐바이브_취합_7.srt": {
+      "size": 35317,
+      "sha256": "17a200c5df58436072a845628c941d3409f63ca3fb45aabade92c56f0da5c909"
+    },
+    "포르쉐 바이브 STT1 311 copy/포르쉐 바이브 STT1 311 copy.assets/.save-journal/C71EF2E7-6DBB-49EB-8814-ADCC3A785B26/previous/manifest.json": {
+      "size": 1938,
+      "sha256": "ab40bc5e4c6c57be9235a31e8bfc953391d8dd46424c2f17d79315523655f7a8"
+    },
+    "포르쉐 바이브 STT1 311 copy/포르쉐 바이브 STT1 311 copy.assets/.save-journal/C71EF2E7-6DBB-49EB-8814-ADCC3A785B26/previous/project-settings.json": {
+      "size": 7513,
+      "sha256": "db23ad3426fcd5d2d3f9915892312108b266210e52ac64997d70e331d31acc41"
+    },
+    "포르쉐 바이브 STT1 311 copy/포르쉐 바이브 STT1 311 copy.assets/.save-journal/C71EF2E7-6DBB-49EB-8814-ADCC3A785B26/previous/recognition-original-subtitles.json": {
+      "size": 134041,
+      "sha256": "1ab42c7b96636987780035bcdc8f2aca48267d2f603a004a10fb3e5fb33d2439"
+    },
+    "포르쉐 바이브 STT1 311 copy/포르쉐 바이브 STT1 311 copy.assets/.save-journal/C71EF2E7-6DBB-49EB-8814-ADCC3A785B26/previous/speech-timeline-analysis.json": {
+      "size": 18278309,
+      "sha256": "bac764549ec4e6168bf8c51437a182a8a064d831092a2614031330eca7757003"
+    },
+    "포르쉐 바이브 STT1 311 copy/포르쉐 바이브 STT1 311 copy.assets/.save-journal/C71EF2E7-6DBB-49EB-8814-ADCC3A785B26/previous/subtitle-translation-tracks.json": {
+      "size": 252,
+      "sha256": "5d52659d94e306b0bda6ae135a00a8655535da1b8d944eaed75bb559e8b2cf6a"
+    },
+    "포르쉐 바이브 STT1 311 copy/포르쉐 바이브 STT1 311 copy.assets/.save-journal/C71EF2E7-6DBB-49EB-8814-ADCC3A785B26/previous/taption-project.json": {
+      "size": 1421348,
+      "sha256": "8446cc2c9716be64595a7d1654d3dcd64730fb2781bb3924725c346e902c3aa0"
+    },
+    "포르쉐 바이브 STT1 311 copy/포르쉐 바이브 STT1 311 copy.assets/.save-journal/C71EF2E7-6DBB-49EB-8814-ADCC3A785B26/previous/포르쉐 바이브 STT1 311 copy.backup.srt": {
+      "size": 35317,
+      "sha256": "17a200c5df58436072a845628c941d3409f63ca3fb45aabade92c56f0da5c909"
+    },
+    "포르쉐 바이브 STT1 311 copy/포르쉐 바이브 STT1 311 copy.assets/.save-journal/C71EF2E7-6DBB-49EB-8814-ADCC3A785B26/previous/포르쉐 바이브 STT1 311 copy.fcpxml": {
+      "size": 192513,
+      "sha256": "d886a1feb2e6c35648fe0d92bce307341e7db20403599416d29b912a242e595c"
+    },
+    "포르쉐 바이브 STT1 311 copy/포르쉐 바이브 STT1 311 copy.assets/.save-journal/C71EF2E7-6DBB-49EB-8814-ADCC3A785B26/previous/포르쉐 바이브 STT1 311 copy.srt": {
+      "size": 35317,
+      "sha256": "17a200c5df58436072a845628c941d3409f63ca3fb45aabade92c56f0da5c909"
+    },
+    "포르쉐 바이브 STT1 311 copy/포르쉐 바이브 STT1 311 copy.assets/home-poster-f106114.jpg": {
+      "size": 17643,
+      "sha256": "e40631850bd439c58c93c173d0bda87e80b643769f86cb0aeedc8cae540fbab3"
+    },
+    "포르쉐 바이브 STT1 311 copy/포르쉐 바이브 STT1 311 copy.assets/home-poster.json": {
+      "size": 110,
+      "sha256": "58bac7db7d1e77caad029077e1cc104509b9fa87f4d3e651734d281de55668b0"
+    },
+    "포르쉐 바이브 STT1 311 copy/포르쉐 바이브 STT1 311 copy.assets/manifest.json": {
+      "size": 1933,
+      "sha256": "03acff8bf4e11ea80a10b6953a7e2512efe1254300390852d0d4c709843e5e13"
+    },
+    "포르쉐 바이브 STT1 311 copy/포르쉐 바이브 STT1 311 copy.assets/nle-clip-edit.cache.g2.tpnlec": {
+      "size": 56710,
+      "sha256": "be2eeff78fd2a0809ced941504cc46267933fe2b1269a5426225015e923641d7"
+    },
+    "포르쉐 바이브 STT1 311 copy/포르쉐 바이브 STT1 311 copy.assets/nle-clip-edit.cache.manifest.json": {
+      "size": 1211,
+      "sha256": "f42ef1666e6ecad5f1c45f5a8af726a645eed76a6dbca77a79f557da2ac5ee57"
+    },
+    "포르쉐 바이브 STT1 311 copy/포르쉐 바이브 STT1 311 copy.assets/project-settings.json": {
+      "size": 7514,
+      "sha256": "f258dea5f56f07613210f52fc2e90dce154df5e3ef064894ca4d0e19884f8f5c"
+    },
+    "포르쉐 바이브 STT1 311 copy/포르쉐 바이브 STT1 311 copy.assets/recognition-original-subtitles.json": {
+      "size": 72982,
+      "sha256": "c5afc1ae3b22fdc9fccea212a6cf1f8528fb77f7ad3bd8acb5c903a0bd1cee89"
+    },
+    "포르쉐 바이브 STT1 311 copy/포르쉐 바이브 STT1 311 copy.assets/source-subtitle-structure.json": {
+      "size": 108,
+      "sha256": "1b1e53935cf3b934a6481a43186adb01e3cede3ce2054e8bbdbcb459341fab1e"
+    },
+    "포르쉐 바이브 STT1 311 copy/포르쉐 바이브 STT1 311 copy.assets/source-subtitles-1bd0f81f345bc931.json": {
+      "size": 81502,
+      "sha256": "6964995cd60c4fafc2c6eb5329840c62fd33cb3da8f34717affe294a29b086de"
+    },
+    "포르쉐 바이브 STT1 311 copy/포르쉐 바이브 STT1 311 copy.assets/source-subtitles-1bd0f81f345bc931.manifest.json": {
+      "size": 461,
+      "sha256": "d19bb8746131937fa6ef1e2b825d5ba685a21b50ea0862f76143514c42c978f7"
+    },
+    "포르쉐 바이브 STT1 311 copy/포르쉐 바이브 STT1 311 copy.assets/speech-timeline-analysis.json": {
+      "size": 4839080,
+      "sha256": "2450e841a0c1cf0e0d5614847646910d665ea4e142a7225d058471b4c9d67d49"
+    },
+    "포르쉐 바이브 STT1 311 copy/포르쉐 바이브 STT1 311 copy.assets/subtitle-translation-tracks.json": {
+      "size": 252,
+      "sha256": "5d52659d94e306b0bda6ae135a00a8655535da1b8d944eaed75bb559e8b2cf6a"
+    },
+    "포르쉐 바이브 STT1 311 copy/포르쉐 바이브 STT1 311 copy.assets/taption-project.json": {
+      "size": 13019,
+      "sha256": "651c21727f50865f018f4e6b9d41e2512bec556342029d9ad53257586d816762"
+    },
+    "포르쉐 바이브 STT1 311 copy/포르쉐 바이브 STT1 311 copy.assets/timeline-clips.frames.json": {
+      "size": 1082,
+      "sha256": "1e1049dfd84b130cc36c2126bd0455514365329a72215209c5aa9e77de855e50"
+    },
+    "포르쉐 바이브 STT1 311 copy/포르쉐 바이브 STT1 311 copy.assets/timeline-frames.manifest.json": {
+      "size": 944,
+      "sha256": "0a6b543ed62297cf7293ee56c76a639428e93cb3f0ccea063b40f1460fc2216c"
+    },
+    "포르쉐 바이브 STT1 311 copy/포르쉐 바이브 STT1 311 copy.assets/timeline-subtitles.frames.json": {
+      "size": 131653,
+      "sha256": "a1338cff092d7b2881e05d113d38078b9d93a2ae55832f6582264beaea1253a2"
+    },
+    "포르쉐 바이브 STT1 311 copy/포르쉐 바이브 STT1 311 copy.assets/waveform-peaks.manifest.json": {
+      "size": 750,
+      "sha256": "4fa7ee935c02983aabb1d63a9acb27a6ddbff251fc89084d5868dfbc95f2f0db"
+    },
+    "포르쉐 바이브 STT1 311 copy/포르쉐 바이브 STT1 311 copy.assets/waveform-peaks.tpwpeak": {
+      "size": 430717,
+      "sha256": "7f830da299c7e940c1071b1e6d3fa984f8a6598479244bd12ea6efa4a7194dba"
+    },
+    "포르쉐 바이브 STT1 311 copy/포르쉐 바이브 STT1 311 copy.assets/waveform-source-peaks-1bd0f81f345bc931.manifest.json": {
+      "size": 444,
+      "sha256": "c2256c3a7edfb9331c5e27ee793149b3dc80ebb5be8d9d17fc773c667aacbdb4"
+    },
+    "포르쉐 바이브 STT1 311 copy/포르쉐 바이브 STT1 311 copy.assets/waveform-source-peaks-1bd0f81f345bc931.tpwpeak": {
+      "size": 430491,
+      "sha256": "02c21bbd81c7177cf47ba61266a38d1d78f3ceb9d8e9625f0e9b5134a83479bd"
+    },
+    "포르쉐 바이브 STT1 311 copy/포르쉐 바이브 STT1 311 copy.assets/waveform-source-peaks-207906c4532e5e59.manifest.json": {
+      "size": 444,
+      "sha256": "4c84e95c64a06b56f710e000af009ddcbdd0a32ab045bf27a3211adcdaf5cd79"
+    },
+    "포르쉐 바이브 STT1 311 copy/포르쉐 바이브 STT1 311 copy.assets/waveform-source-peaks-207906c4532e5e59.tpwpeak": {
+      "size": 430487,
+      "sha256": "39c73fe08d8b71d482b378e8319a88d7b46bc34e6c9efc438a1fdc5133634011"
+    },
+    "포르쉐 바이브 STT1 311 copy/포르쉐 바이브 STT1 311 copy.assets/포르쉐 바이브 STT1 311 copy.backup.srt": {
+      "size": 35317,
+      "sha256": "17a200c5df58436072a845628c941d3409f63ca3fb45aabade92c56f0da5c909"
+    },
+    "포르쉐 바이브 STT1 311 copy/포르쉐 바이브 STT1 311 copy.assets/포르쉐 바이브 STT1 311 copy.srt": {
+      "size": 16537,
+      "sha256": "5310c6be4bfe1f2b845ce176977be419429b6c1468c23881fde3fc0e60ccb024"
+    },
+    "포르쉐 바이브 STT1 311 copy/포르쉐 바이브 STT1 311 copy.fcpxml": {
+      "size": 103669,
+      "sha256": "eaa4689fa69f41388dcb9cc154d7907e00af8f6e6b5d5ae036a1f64d9462ab16"
+    },
+    "포르쉐 바이브 STT1 311 copy/포르쉐바이브_취합_stt1.srt": {
+      "size": 16538,
+      "sha256": "44ba20532909c975171802d52ad4ab5679540200867b6be151a70d5409589319"
+    },
+    "포르쉐 바이브 STT1 311 copy/포르쉐바이브_취합_stt2.srt": {
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "포르쉐 바이브 자동 312/포르쉐 바이브 자동 312.assets/.save-journal/932C8784-DC8B-4FF0-A48F-ACA6B6220F0F/previous/manifest.json": {
+      "size": 1898,
+      "sha256": "874d2d42fb3a0b2141c2430dd4a3299876c42068d4380071733536ca866fa18d"
+    },
+    "포르쉐 바이브 자동 312/포르쉐 바이브 자동 312.assets/.save-journal/932C8784-DC8B-4FF0-A48F-ACA6B6220F0F/previous/project-settings.json": {
+      "size": 7514,
+      "sha256": "f258dea5f56f07613210f52fc2e90dce154df5e3ef064894ca4d0e19884f8f5c"
+    },
+    "포르쉐 바이브 자동 312/포르쉐 바이브 자동 312.assets/.save-journal/932C8784-DC8B-4FF0-A48F-ACA6B6220F0F/previous/recognition-original-subtitles.json": {
+      "size": 72982,
+      "sha256": "c5afc1ae3b22fdc9fccea212a6cf1f8528fb77f7ad3bd8acb5c903a0bd1cee89"
+    },
+    "포르쉐 바이브 자동 312/포르쉐 바이브 자동 312.assets/.save-journal/932C8784-DC8B-4FF0-A48F-ACA6B6220F0F/previous/speech-timeline-analysis.json": {
+      "size": 4839080,
+      "sha256": "2450e841a0c1cf0e0d5614847646910d665ea4e142a7225d058471b4c9d67d49"
+    },
+    "포르쉐 바이브 자동 312/포르쉐 바이브 자동 312.assets/.save-journal/932C8784-DC8B-4FF0-A48F-ACA6B6220F0F/previous/subtitle-translation-tracks.json": {
+      "size": 252,
+      "sha256": "5d52659d94e306b0bda6ae135a00a8655535da1b8d944eaed75bb559e8b2cf6a"
+    },
+    "포르쉐 바이브 자동 312/포르쉐 바이브 자동 312.assets/.save-journal/932C8784-DC8B-4FF0-A48F-ACA6B6220F0F/previous/taption-project.json": {
+      "size": 13019,
+      "sha256": "651c21727f50865f018f4e6b9d41e2512bec556342029d9ad53257586d816762"
+    },
+    "포르쉐 바이브 자동 312/포르쉐 바이브 자동 312.assets/.save-journal/932C8784-DC8B-4FF0-A48F-ACA6B6220F0F/previous/포르쉐 바이브 자동 312.backup.srt": {
+      "size": 35317,
+      "sha256": "17a200c5df58436072a845628c941d3409f63ca3fb45aabade92c56f0da5c909"
+    },
+    "포르쉐 바이브 자동 312/포르쉐 바이브 자동 312.assets/.save-journal/932C8784-DC8B-4FF0-A48F-ACA6B6220F0F/previous/포르쉐 바이브 자동 312.fcpxml": {
+      "size": 103669,
+      "sha256": "eaa4689fa69f41388dcb9cc154d7907e00af8f6e6b5d5ae036a1f64d9462ab16"
+    },
+    "포르쉐 바이브 자동 312/포르쉐 바이브 자동 312.assets/.save-journal/932C8784-DC8B-4FF0-A48F-ACA6B6220F0F/previous/포르쉐 바이브 자동 312.srt": {
+      "size": 16537,
+      "sha256": "5310c6be4bfe1f2b845ce176977be419429b6c1468c23881fde3fc0e60ccb024"
+    },
+    "포르쉐 바이브 자동 312/포르쉐 바이브 자동 312.assets/.save-journal/AFA25F05-1525-4A84-A830-191CCBF167E6/previous/manifest.json": {
+      "size": 1952,
+      "sha256": "83919854aaf5e76b06315b860747255d44e540bec3abd4332fff883403074306"
+    },
+    "포르쉐 바이브 자동 312/포르쉐 바이브 자동 312.assets/.save-journal/AFA25F05-1525-4A84-A830-191CCBF167E6/previous/project-settings.json": {
+      "size": 7515,
+      "sha256": "51102cde1878e9e88c682e71fa4ba75b7a657fefaeecf27942feb9f4f308ef08"
+    },
+    "포르쉐 바이브 자동 312/포르쉐 바이브 자동 312.assets/.save-journal/AFA25F05-1525-4A84-A830-191CCBF167E6/previous/recognition-original-subtitles.json": {
+      "size": 122963,
+      "sha256": "99033165bafe90650bc69bee47248874a37f09c5a82939682f7c31caccb3e00c"
+    },
+    "포르쉐 바이브 자동 312/포르쉐 바이브 자동 312.assets/.save-journal/AFA25F05-1525-4A84-A830-191CCBF167E6/previous/speech-timeline-analysis.json": {
+      "size": 8356129,
+      "sha256": "a05c1cac24e304bed693323ffd88dbf9e01fdb1a26850a7f7a378347d9a8e057"
+    },
+    "포르쉐 바이브 자동 312/포르쉐 바이브 자동 312.assets/.save-journal/AFA25F05-1525-4A84-A830-191CCBF167E6/previous/subtitle-translation-tracks.json": {
+      "size": 252,
+      "sha256": "5d52659d94e306b0bda6ae135a00a8655535da1b8d944eaed75bb559e8b2cf6a"
+    },
+    "포르쉐 바이브 자동 312/포르쉐 바이브 자동 312.assets/.save-journal/AFA25F05-1525-4A84-A830-191CCBF167E6/previous/taption-project.json": {
+      "size": 14221,
+      "sha256": "6c2a31948dbed854c1213c3b35656877ad48097da22bcd461945655643727632"
+    },
+    "포르쉐 바이브 자동 312/포르쉐 바이브 자동 312.assets/.save-journal/AFA25F05-1525-4A84-A830-191CCBF167E6/previous/포르쉐 바이브 자동 312.backup.srt": {
+      "size": 16537,
+      "sha256": "5310c6be4bfe1f2b845ce176977be419429b6c1468c23881fde3fc0e60ccb024"
+    },
+    "포르쉐 바이브 자동 312/포르쉐 바이브 자동 312.assets/.save-journal/AFA25F05-1525-4A84-A830-191CCBF167E6/previous/포르쉐 바이브 자동 312.fcpxml": {
+      "size": 177506,
+      "sha256": "e437fb2860cb1565bd7348fe075bc68867b58fe581966a04d164feb64a76391d"
+    },
+    "포르쉐 바이브 자동 312/포르쉐 바이브 자동 312.assets/.save-journal/AFA25F05-1525-4A84-A830-191CCBF167E6/previous/포르쉐 바이브 자동 312.srt": {
+      "size": 33364,
+      "sha256": "bd3aa48addae130378a01d79087a148689eb7ae2f1b73e4fbef0703e38519fb6"
+    },
+    "포르쉐 바이브 자동 312/포르쉐 바이브 자동 312.assets/home-poster-f106114.jpg": {
+      "size": 17643,
+      "sha256": "e40631850bd439c58c93c173d0bda87e80b643769f86cb0aeedc8cae540fbab3"
+    },
+    "포르쉐 바이브 자동 312/포르쉐 바이브 자동 312.assets/home-poster.json": {
+      "size": 110,
+      "sha256": "82d340256bc243fcfbae2f2aabd3e88f5afb5d3a293a2c7000afa68527e62d06"
+    },
+    "포르쉐 바이브 자동 312/포르쉐 바이브 자동 312.assets/manifest.json": {
+      "size": 1952,
+      "sha256": "778902904112f5239540263220c1f1e695552a12bc65dd2e56d6db6c27ab9423"
+    },
+    "포르쉐 바이브 자동 312/포르쉐 바이브 자동 312.assets/nle-clip-edit.cache.g2.tpnlec": {
+      "size": 56710,
+      "sha256": "be2eeff78fd2a0809ced941504cc46267933fe2b1269a5426225015e923641d7"
+    },
+    "포르쉐 바이브 자동 312/포르쉐 바이브 자동 312.assets/nle-clip-edit.cache.manifest.json": {
+      "size": 1211,
+      "sha256": "f42ef1666e6ecad5f1c45f5a8af726a645eed76a6dbca77a79f557da2ac5ee57"
+    },
+    "포르쉐 바이브 자동 312/포르쉐 바이브 자동 312.assets/project-settings.json": {
+      "size": 7514,
+      "sha256": "45f5d74db947646256f8c23457e060c70d1bdb81b40405094b62a3b66faa80c9"
+    },
+    "포르쉐 바이브 자동 312/포르쉐 바이브 자동 312.assets/recognition-original-subtitles.json": {
+      "size": 122963,
+      "sha256": "99033165bafe90650bc69bee47248874a37f09c5a82939682f7c31caccb3e00c"
+    },
+    "포르쉐 바이브 자동 312/포르쉐 바이브 자동 312.assets/source-subtitle-structure.json": {
+      "size": 108,
+      "sha256": "1b1e53935cf3b934a6481a43186adb01e3cede3ce2054e8bbdbcb459341fab1e"
+    },
+    "포르쉐 바이브 자동 312/포르쉐 바이브 자동 312.assets/source-subtitles-1bd0f81f345bc931.json": {
+      "size": 81502,
+      "sha256": "6964995cd60c4fafc2c6eb5329840c62fd33cb3da8f34717affe294a29b086de"
+    },
+    "포르쉐 바이브 자동 312/포르쉐 바이브 자동 312.assets/source-subtitles-1bd0f81f345bc931.manifest.json": {
+      "size": 461,
+      "sha256": "d19bb8746131937fa6ef1e2b825d5ba685a21b50ea0862f76143514c42c978f7"
+    },
+    "포르쉐 바이브 자동 312/포르쉐 바이브 자동 312.assets/speech-timeline-analysis.json": {
+      "size": 8356129,
+      "sha256": "a05c1cac24e304bed693323ffd88dbf9e01fdb1a26850a7f7a378347d9a8e057"
+    },
+    "포르쉐 바이브 자동 312/포르쉐 바이브 자동 312.assets/subtitle-translation-tracks.json": {
+      "size": 252,
+      "sha256": "5d52659d94e306b0bda6ae135a00a8655535da1b8d944eaed75bb559e8b2cf6a"
+    },
+    "포르쉐 바이브 자동 312/포르쉐 바이브 자동 312.assets/taption-project.json": {
+      "size": 14221,
+      "sha256": "6c2a31948dbed854c1213c3b35656877ad48097da22bcd461945655643727632"
+    },
+    "포르쉐 바이브 자동 312/포르쉐 바이브 자동 312.assets/timeline-clips.frames.json": {
+      "size": 1088,
+      "sha256": "11189319fca214d5d6d80a29c6238fe44a41c1f492b3f27659741b87c3819d76"
+    },
+    "포르쉐 바이브 자동 312/포르쉐 바이브 자동 312.assets/timeline-frames.manifest.json": {
+      "size": 950,
+      "sha256": "752b9d85b901a3454fe251b504bef12550a330a8152f862d47d8efddd27e9be9"
+    },
+    "포르쉐 바이브 자동 312/포르쉐 바이브 자동 312.assets/timeline-subtitles.frames.json": {
+      "size": 229788,
+      "sha256": "1c208c1126bbc9857f4de1a04d5fcb28df791ad2cfe0cfe0453f142a97ad3944"
+    },
+    "포르쉐 바이브 자동 312/포르쉐 바이브 자동 312.assets/waveform-peaks.manifest.json": {
+      "size": 750,
+      "sha256": "4fa7ee935c02983aabb1d63a9acb27a6ddbff251fc89084d5868dfbc95f2f0db"
+    },
+    "포르쉐 바이브 자동 312/포르쉐 바이브 자동 312.assets/waveform-peaks.tpwpeak": {
+      "size": 430717,
+      "sha256": "7f830da299c7e940c1071b1e6d3fa984f8a6598479244bd12ea6efa4a7194dba"
+    },
+    "포르쉐 바이브 자동 312/포르쉐 바이브 자동 312.assets/waveform-source-peaks-1bd0f81f345bc931.manifest.json": {
+      "size": 444,
+      "sha256": "b0f8307fd96b5522f0e22697ec6db6d491eb3050b52d97cd923281a4f1eba012"
+    },
+    "포르쉐 바이브 자동 312/포르쉐 바이브 자동 312.assets/waveform-source-peaks-1bd0f81f345bc931.tpwpeak": {
+      "size": 427443,
+      "sha256": "b7fc88cb8860891a363e12c843cb7183a534bd102de3c55ce43418e606204111"
+    },
+    "포르쉐 바이브 자동 312/포르쉐 바이브 자동 312.assets/waveform-source-peaks-207906c4532e5e59.manifest.json": {
+      "size": 444,
+      "sha256": "4c84e95c64a06b56f710e000af009ddcbdd0a32ab045bf27a3211adcdaf5cd79"
+    },
+    "포르쉐 바이브 자동 312/포르쉐 바이브 자동 312.assets/waveform-source-peaks-207906c4532e5e59.tpwpeak": {
+      "size": 430487,
+      "sha256": "39c73fe08d8b71d482b378e8319a88d7b46bc34e6c9efc438a1fdc5133634011"
+    },
+    "포르쉐 바이브 자동 312/포르쉐 바이브 자동 312.assets/포르쉐 바이브 자동 312.backup.srt": {
+      "size": 33364,
+      "sha256": "bd3aa48addae130378a01d79087a148689eb7ae2f1b73e4fbef0703e38519fb6"
+    },
+    "포르쉐 바이브 자동 312/포르쉐 바이브 자동 312.assets/포르쉐 바이브 자동 312.srt": {
+      "size": 33364,
+      "sha256": "bd3aa48addae130378a01d79087a148689eb7ae2f1b73e4fbef0703e38519fb6"
+    },
+    "포르쉐 바이브 자동 312/포르쉐 바이브 자동 312.fcpxml": {
+      "size": 177506,
+      "sha256": "e437fb2860cb1565bd7348fe075bc68867b58fe581966a04d164feb64a76391d"
+    },
+    "포르쉐 바이브 자동 312/포르쉐바이브_취합_stt1.srt": {
+      "size": 33365,
+      "sha256": "f489f08646d42d176b7626f9feb2a5c45ae33b0e089c0f87331ac27edb6b1fa5"
+    },
+    "포르쉐 바이브 자동 312/포르쉐바이브_취합_stt2.srt": {
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "포르쉐 바이브 최종/포르쉐 바이브 최종.assets/.save-journal/31A289A6-DF2E-4A08-958E-549C53DACCEF/previous/manifest.json": {
+      "size": 1478,
+      "sha256": "24d11577332545a0a1640028eba14c28a3b825128c62495c2cf8eb5c78ed37d3"
+    },
+    "포르쉐 바이브 최종/포르쉐 바이브 최종.assets/.save-journal/31A289A6-DF2E-4A08-958E-549C53DACCEF/previous/project-settings.json": {
+      "size": 7517,
+      "sha256": "f97023d1d6985f53f59d8684d83b5b638a8c771dcd132cbd860b82c7e5151a7f"
+    },
+    "포르쉐 바이브 최종/포르쉐 바이브 최종.assets/.save-journal/31A289A6-DF2E-4A08-958E-549C53DACCEF/previous/subtitle-translation-tracks.json": {
+      "size": 252,
+      "sha256": "5d52659d94e306b0bda6ae135a00a8655535da1b8d944eaed75bb559e8b2cf6a"
+    },
+    "포르쉐 바이브 최종/포르쉐 바이브 최종.assets/.save-journal/31A289A6-DF2E-4A08-958E-549C53DACCEF/previous/taption-project.json": {
+      "size": 370257,
+      "sha256": "557cf6960d7112df99575d632a7368cb01d1e806e7e97b2125bb69f088ac71d9"
+    },
+    "포르쉐 바이브 최종/포르쉐 바이브 최종.assets/.save-journal/31A289A6-DF2E-4A08-958E-549C53DACCEF/previous/포르쉐 바이브 최종.backup.srt": {
+      "size": 35177,
+      "sha256": "e15b1ad6c2d54c26f9dee2f598944237686aa66a64092f28eefb192b972636cb"
+    },
+    "포르쉐 바이브 최종/포르쉐 바이브 최종.assets/.save-journal/31A289A6-DF2E-4A08-958E-549C53DACCEF/previous/포르쉐 바이브 최종.fcpxml": {
+      "size": 188006,
+      "sha256": "d397e5bde9bcec5a248a82c4fd7e4403f8fc07ee55537886b2f4006bd5ace23c"
+    },
+    "포르쉐 바이브 최종/포르쉐 바이브 최종.assets/.save-journal/31A289A6-DF2E-4A08-958E-549C53DACCEF/previous/포르쉐 바이브 최종.srt": {
+      "size": 35177,
+      "sha256": "e15b1ad6c2d54c26f9dee2f598944237686aa66a64092f28eefb192b972636cb"
+    },
+    "포르쉐 바이브 최종/포르쉐 바이브 최종.assets/.save-journal/9DEE9072-8DC5-48B1-B767-D5041D2D0A4A/previous/manifest.json": {
+      "size": 1478,
+      "sha256": "24d11577332545a0a1640028eba14c28a3b825128c62495c2cf8eb5c78ed37d3"
+    },
+    "포르쉐 바이브 최종/포르쉐 바이브 최종.assets/.save-journal/9DEE9072-8DC5-48B1-B767-D5041D2D0A4A/previous/project-settings.json": {
+      "size": 7517,
+      "sha256": "f97023d1d6985f53f59d8684d83b5b638a8c771dcd132cbd860b82c7e5151a7f"
+    },
+    "포르쉐 바이브 최종/포르쉐 바이브 최종.assets/.save-journal/9DEE9072-8DC5-48B1-B767-D5041D2D0A4A/previous/subtitle-translation-tracks.json": {
+      "size": 252,
+      "sha256": "5d52659d94e306b0bda6ae135a00a8655535da1b8d944eaed75bb559e8b2cf6a"
+    },
+    "포르쉐 바이브 최종/포르쉐 바이브 최종.assets/.save-journal/9DEE9072-8DC5-48B1-B767-D5041D2D0A4A/previous/taption-project.json": {
+      "size": 370257,
+      "sha256": "557cf6960d7112df99575d632a7368cb01d1e806e7e97b2125bb69f088ac71d9"
+    },
+    "포르쉐 바이브 최종/포르쉐 바이브 최종.assets/.save-journal/9DEE9072-8DC5-48B1-B767-D5041D2D0A4A/previous/포르쉐 바이브 최종.backup.srt": {
+      "size": 35177,
+      "sha256": "e15b1ad6c2d54c26f9dee2f598944237686aa66a64092f28eefb192b972636cb"
+    },
+    "포르쉐 바이브 최종/포르쉐 바이브 최종.assets/.save-journal/9DEE9072-8DC5-48B1-B767-D5041D2D0A4A/previous/포르쉐 바이브 최종.fcpxml": {
+      "size": 188006,
+      "sha256": "d397e5bde9bcec5a248a82c4fd7e4403f8fc07ee55537886b2f4006bd5ace23c"
+    },
+    "포르쉐 바이브 최종/포르쉐 바이브 최종.assets/.save-journal/9DEE9072-8DC5-48B1-B767-D5041D2D0A4A/previous/포르쉐 바이브 최종.srt": {
+      "size": 35177,
+      "sha256": "e15b1ad6c2d54c26f9dee2f598944237686aa66a64092f28eefb192b972636cb"
+    },
+    "포르쉐 바이브 최종/포르쉐 바이브 최종.assets/home-poster-f41015.jpg": {
+      "size": 18913,
+      "sha256": "b1261ff4de4e304ffed063c24b79d65b4985271ed440c5a857d4eed000c96167"
+    },
+    "포르쉐 바이브 최종/포르쉐 바이브 최종.assets/home-poster.json": {
+      "size": 108,
+      "sha256": "cd5d1fd1e671956feba86e6ab3e5d201bb191c94110245b77b4af54453faa580"
+    },
+    "포르쉐 바이브 최종/포르쉐 바이브 최종.assets/manifest.json": {
+      "size": 1478,
+      "sha256": "24d11577332545a0a1640028eba14c28a3b825128c62495c2cf8eb5c78ed37d3"
+    },
+    "포르쉐 바이브 최종/포르쉐 바이브 최종.assets/nle-clip-edit.cache.g47.tpnlec": {
+      "size": 49152,
+      "sha256": "28805b5f9f3fc0643a46dc17fdbd8c048265a764de6489215c119d26fcff431f"
+    },
+    "포르쉐 바이브 최종/포르쉐 바이브 최종.assets/nle-clip-edit.cache.manifest.json": {
+      "size": 1211,
+      "sha256": "24bed87c8fc82deac47cd24f1f5081703fec1cd5445b6977a066043debf17f46"
+    },
+    "포르쉐 바이브 최종/포르쉐 바이브 최종.assets/project-settings.json": {
+      "size": 7517,
+      "sha256": "f97023d1d6985f53f59d8684d83b5b638a8c771dcd132cbd860b82c7e5151a7f"
+    },
+    "포르쉐 바이브 최종/포르쉐 바이브 최종.assets/source-subtitle-structure.json": {
+      "size": 108,
+      "sha256": "1b1e53935cf3b934a6481a43186adb01e3cede3ce2054e8bbdbcb459341fab1e"
+    },
+    "포르쉐 바이브 최종/포르쉐 바이브 최종.assets/subtitle-translation-tracks.json": {
+      "size": 252,
+      "sha256": "5d52659d94e306b0bda6ae135a00a8655535da1b8d944eaed75bb559e8b2cf6a"
+    },
+    "포르쉐 바이브 최종/포르쉐 바이브 최종.assets/taption-project.json": {
+      "size": 370257,
+      "sha256": "557cf6960d7112df99575d632a7368cb01d1e806e7e97b2125bb69f088ac71d9"
+    },
+    "포르쉐 바이브 최종/포르쉐 바이브 최종.assets/timeline-clips.frames.json": {
+      "size": 417738,
+      "sha256": "2043bb92c69b10b8b2a0838dce355f1b3df786c338ce512e493d60c74c05bcb2"
+    },
+    "포르쉐 바이브 최종/포르쉐 바이브 최종.assets/timeline-frames.manifest.json": {
+      "size": 951,
+      "sha256": "9fad8fe3a2d369ce49bd4f40e2199803519a00f58698deafb871a3f0458e29ee"
+    },
+    "포르쉐 바이브 최종/포르쉐 바이브 최종.assets/timeline-subtitles.frames.json": {
+      "size": 108386,
+      "sha256": "0e2ef605f926b0a3d6bacc493156b52d41347e8ce6fd57822eceeb2e76bded0c"
+    },
+    "포르쉐 바이브 최종/포르쉐 바이브 최종.assets/waveform-peaks.manifest.json": {
+      "size": 322456,
+      "sha256": "0920aa3626618920fa527e7f1325fd9bde4f2acdf2ffa3e2eead2a4ff6b65dc1"
+    },
+    "포르쉐 바이브 최종/포르쉐 바이브 최종.assets/waveform-peaks.tpwpeak": {
+      "size": 439965,
+      "sha256": "3435d8f2d554927c30d62c1ad33e58df8611ce754a2a216bbdc564cbacf423ca"
+    },
+    "포르쉐 바이브 최종/포르쉐 바이브 최종.assets/waveform-source-peaks-1bd0f81f345bc931.manifest.json": {
+      "size": 444,
+      "sha256": "b291e882ce490bb12f341f1d56fd4c840522a20f42d04d4c2a5a9aa4b024f2f5"
+    },
+    "포르쉐 바이브 최종/포르쉐 바이브 최종.assets/waveform-source-peaks-1bd0f81f345bc931.tpwpeak": {
+      "size": 427443,
+      "sha256": "90916f81cf7eef5686c838ef7bb4b3bdc47332ffa1258e8d86c3c432cfa526cf"
+    },
+    "포르쉐 바이브 최종/포르쉐 바이브 최종.assets/포르쉐 바이브 최종.backup.srt": {
+      "size": 35177,
+      "sha256": "e15b1ad6c2d54c26f9dee2f598944237686aa66a64092f28eefb192b972636cb"
+    },
+    "포르쉐 바이브 최종/포르쉐 바이브 최종.assets/포르쉐 바이브 최종.srt": {
+      "size": 35177,
+      "sha256": "e15b1ad6c2d54c26f9dee2f598944237686aa66a64092f28eefb192b972636cb"
+    },
+    "포르쉐 바이브 최종/포르쉐 바이브 최종.fcpxml": {
+      "size": 188006,
+      "sha256": "d397e5bde9bcec5a248a82c4fd7e4403f8fc07ee55537886b2f4006bd5ace23c"
+    },
+    "포르쉐바이브_취합/포르쉐바이브_취합.assets/.save-journal/608C786A-EA8E-4AA3-B9A6-24BA1589252A/previous/manifest.json": {
+      "size": 1467,
+      "sha256": "221689086cc8a4dae32257a38a91333f0530be02a37bc3dca7491f7cd0fdac45"
+    },
+    "포르쉐바이브_취합/포르쉐바이브_취합.assets/.save-journal/608C786A-EA8E-4AA3-B9A6-24BA1589252A/previous/project-settings.json": {
+      "size": 7513,
+      "sha256": "db23ad3426fcd5d2d3f9915892312108b266210e52ac64997d70e331d31acc41"
+    },
+    "포르쉐바이브_취합/포르쉐바이브_취합.assets/.save-journal/608C786A-EA8E-4AA3-B9A6-24BA1589252A/previous/subtitle-translation-tracks.json": {
+      "size": 252,
+      "sha256": "5d52659d94e306b0bda6ae135a00a8655535da1b8d944eaed75bb559e8b2cf6a"
+    },
+    "포르쉐바이브_취합/포르쉐바이브_취합.assets/.save-journal/608C786A-EA8E-4AA3-B9A6-24BA1589252A/previous/taption-project.json": {
+      "size": 8028,
+      "sha256": "8d84ea32ac037f32bcb01b09f50bcb46aa959f6cf2668c58a43b1af42d0c0aa1"
+    },
+    "포르쉐바이브_취합/포르쉐바이브_취합.assets/.save-journal/608C786A-EA8E-4AA3-B9A6-24BA1589252A/previous/포르쉐바이브_취합.fcpxml": {
+      "size": 1909,
+      "sha256": "3433d67ddae3a457eed2364bf7d96fb2e4e841b11b283c645b8fbf1301960c10"
+    },
+    "포르쉐바이브_취합/포르쉐바이브_취합.assets/.save-journal/608C786A-EA8E-4AA3-B9A6-24BA1589252A/previous/포르쉐바이브_취합.srt": {
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "포르쉐바이브_취합/포르쉐바이브_취합.assets/.save-journal/EFB17BBB-E4DC-44E7-86C2-BE6C96D16ABD/previous/manifest.json": {
+      "size": 1940,
+      "sha256": "e507a36a63e31f2f3ba99453890fbb388f24c9e3d0c6419a9f08ec2d2112ad61"
+    },
+    "포르쉐바이브_취합/포르쉐바이브_취합.assets/.save-journal/EFB17BBB-E4DC-44E7-86C2-BE6C96D16ABD/previous/project-settings.json": {
+      "size": 7513,
+      "sha256": "db23ad3426fcd5d2d3f9915892312108b266210e52ac64997d70e331d31acc41"
+    },
+    "포르쉐바이브_취합/포르쉐바이브_취합.assets/.save-journal/EFB17BBB-E4DC-44E7-86C2-BE6C96D16ABD/previous/recognition-original-subtitles.json": {
+      "size": 178105,
+      "sha256": "5640be32db3e8ad250aa900c16efac4ad2ce2039c3574d0bca9b911ed8a412b0"
+    },
+    "포르쉐바이브_취합/포르쉐바이브_취합.assets/.save-journal/EFB17BBB-E4DC-44E7-86C2-BE6C96D16ABD/previous/speech-timeline-analysis.json": {
+      "size": 13806829,
+      "sha256": "4445ce2228ca33a1195d79ab6f8998e99362e1cc6f70f5b038087b7b3de5460e"
+    },
+    "포르쉐바이브_취합/포르쉐바이브_취합.assets/.save-journal/EFB17BBB-E4DC-44E7-86C2-BE6C96D16ABD/previous/subtitle-translation-tracks.json": {
+      "size": 252,
+      "sha256": "5d52659d94e306b0bda6ae135a00a8655535da1b8d944eaed75bb559e8b2cf6a"
+    },
+    "포르쉐바이브_취합/포르쉐바이브_취합.assets/.save-journal/EFB17BBB-E4DC-44E7-86C2-BE6C96D16ABD/previous/taption-project.json": {
+      "size": 1266238,
+      "sha256": "403bb3802343e72213c8f5b28267adf66e627ced8717b4828058b07839f76465"
+    },
+    "포르쉐바이브_취합/포르쉐바이브_취합.assets/.save-journal/EFB17BBB-E4DC-44E7-86C2-BE6C96D16ABD/previous/포르쉐바이브_취합.backup.srt": {
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "포르쉐바이브_취합/포르쉐바이브_취합.assets/.save-journal/EFB17BBB-E4DC-44E7-86C2-BE6C96D16ABD/previous/포르쉐바이브_취합.fcpxml": {
+      "size": 254894,
+      "sha256": "9e736e2f3671b22cd0323c8252303a545027119ab77caef31ec89ddbefdcb79c"
+    },
+    "포르쉐바이브_취합/포르쉐바이브_취합.assets/.save-journal/EFB17BBB-E4DC-44E7-86C2-BE6C96D16ABD/previous/포르쉐바이브_취합.srt": {
+      "size": 46524,
+      "sha256": "317a97c08b431b328382f97ae2ebe7b5559b6f9e613306fdae29e61314749001"
+    },
+    "포르쉐바이브_취합/포르쉐바이브_취합.assets/AudioEnhancement/64a63243208054d6e725e658fdca070f9570177cd2d5e098b93b37c0fb03db02/derivative.g1.m4a": {
+      "size": 160440268,
+      "sha256": "277f39d34a1ffa285c130f141d2351bf58308444b5f9ef54a9ce54a941b52362"
+    },
+    "포르쉐바이브_취합/포르쉐바이브_취합.assets/AudioEnhancement/64a63243208054d6e725e658fdca070f9570177cd2d5e098b93b37c0fb03db02/manifest.json": {
+      "size": 2096,
+      "sha256": "caa7109acbc0f034b6716a23a3bdb35b8725b9522c19c41f69828da40499f897"
+    },
+    "포르쉐바이브_취합/포르쉐바이브_취합.assets/home-poster-f0.jpg": {
+      "size": 20596,
+      "sha256": "bf1cf118d2f7dce2f45dea12f54114636f562cfdd8026dbd72ef3c1cfd88dccd"
+    },
+    "포르쉐바이브_취합/포르쉐바이브_취합.assets/home-poster.json": {
+      "size": 100,
+      "sha256": "b8cc9f6604874d27bd611986b732a5bbde45962bce588f9d246c97470fbcf55f"
+    },
+    "포르쉐바이브_취합/포르쉐바이브_취합.assets/manifest.json": {
+      "size": 1940,
+      "sha256": "e507a36a63e31f2f3ba99453890fbb388f24c9e3d0c6419a9f08ec2d2112ad61"
+    },
+    "포르쉐바이브_취합/포르쉐바이브_취합.assets/project-settings.json": {
+      "size": 7513,
+      "sha256": "db23ad3426fcd5d2d3f9915892312108b266210e52ac64997d70e331d31acc41"
+    },
+    "포르쉐바이브_취합/포르쉐바이브_취합.assets/recognition-original-subtitles.json": {
+      "size": 178105,
+      "sha256": "5640be32db3e8ad250aa900c16efac4ad2ce2039c3574d0bca9b911ed8a412b0"
+    },
+    "포르쉐바이브_취합/포르쉐바이브_취합.assets/source-subtitle-structure.json": {
+      "size": 108,
+      "sha256": "1b1e53935cf3b934a6481a43186adb01e3cede3ce2054e8bbdbcb459341fab1e"
+    },
+    "포르쉐바이브_취합/포르쉐바이브_취합.assets/source-subtitles-3f45cb8d9af27526.json": {
+      "size": 197819,
+      "sha256": "4df4975cc62f4f324f5aac4d1ce49673f5a1c2fbe712c768604e361db7183dd1"
+    },
+    "포르쉐바이브_취합/포르쉐바이브_취합.assets/source-subtitles-3f45cb8d9af27526.manifest.json": {
+      "size": 462,
+      "sha256": "099fe293344afe99275117749272d4046c11139dab19c1597987a6355cec3929"
+    },
+    "포르쉐바이브_취합/포르쉐바이브_취합.assets/speech-timeline-analysis.json": {
+      "size": 13806829,
+      "sha256": "4445ce2228ca33a1195d79ab6f8998e99362e1cc6f70f5b038087b7b3de5460e"
+    },
+    "포르쉐바이브_취합/포르쉐바이브_취합.assets/subtitle-translation-tracks.json": {
+      "size": 252,
+      "sha256": "5d52659d94e306b0bda6ae135a00a8655535da1b8d944eaed75bb559e8b2cf6a"
+    },
+    "포르쉐바이브_취합/포르쉐바이브_취합.assets/taption-project.json": {
+      "size": 1266238,
+      "sha256": "403bb3802343e72213c8f5b28267adf66e627ced8717b4828058b07839f76465"
+    },
+    "포르쉐바이브_취합/포르쉐바이브_취합.assets/timeline-clips.frames.json": {
+      "size": 1083,
+      "sha256": "a5f9fc84f8570182971ab66a2e5ab828d38f83ad7f0ca3066d6650325f3dcbd9"
+    },
+    "포르쉐바이브_취합/포르쉐바이브_취합.assets/timeline-frames.manifest.json": {
+      "size": 945,
+      "sha256": "0e2b3240ac83d012b57350ca8de61969315bcc8b0075b4b3ca2bcd10ceebba04"
+    },
+    "포르쉐바이브_취합/포르쉐바이브_취합.assets/timeline-subtitles.frames.json": {
+      "size": 220770,
+      "sha256": "3bba81abad84802a6672f71166872623349b31b666d6491b7acb2548ab45d660"
+    },
+    "포르쉐바이브_취합/포르쉐바이브_취합.assets/waveform-peaks.manifest.json": {
+      "size": 742,
+      "sha256": "bffccf43ae4671b7df352e3e45672a7c74637ff3bfecb974b4a1c70fa54bc76e"
+    },
+    "포르쉐바이브_취합/포르쉐바이브_취합.assets/waveform-peaks.tpwpeak": {
+      "size": 626795,
+      "sha256": "f1bc8bef3591846caaba5fbdc95212564ec8c8cb7757fb717b0682e1d7d404aa"
+    },
+    "포르쉐바이브_취합/포르쉐바이브_취합.assets/waveform-source-peaks-3f45cb8d9af27526.manifest.json": {
+      "size": 432,
+      "sha256": "e3e1acdd30ba8596fedd18e953b6a95faf798ad52ee88840e5bb25cc291a58df"
+    },
+    "포르쉐바이브_취합/포르쉐바이브_취합.assets/waveform-source-peaks-3f45cb8d9af27526.tpwpeak": {
+      "size": 626545,
+      "sha256": "0e67a58bd701aa6b9127535e85983f33aac0ebce5d086dbbbb595b3510935343"
+    },
+    "포르쉐바이브_취합/포르쉐바이브_취합.assets/포르쉐바이브_취합.backup.srt": {
+      "size": 46524,
+      "sha256": "317a97c08b431b328382f97ae2ebe7b5559b6f9e613306fdae29e61314749001"
+    },
+    "포르쉐바이브_취합/포르쉐바이브_취합.assets/포르쉐바이브_취합.srt": {
+      "size": 46524,
+      "sha256": "317a97c08b431b328382f97ae2ebe7b5559b6f9e613306fdae29e61314749001"
+    },
+    "포르쉐바이브_취합/포르쉐바이브_취합.fcpxml": {
+      "size": 254894,
+      "sha256": "9e736e2f3671b22cd0323c8252303a545027119ab77caef31ec89ddbefdcb79c"
+    },
+    "포르쉐바이브_취합/포르쉐바이브_취합_stt1.srt": {
+      "size": 46525,
+      "sha256": "4954bb778d8a9f607908af085c7a8521b34e23c524d33681a4fa0b697ef9f160"
+    },
+    "포르쉐바이브_취합/포르쉐바이브_취합_stt2.srt": {
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "포르쉐바이브_취합_1/포르쉐바이브_취합_1.assets/.save-journal/6E782411-D178-477D-BDD1-E565CA71192B/previous/manifest.json": {
+      "size": 1473,
+      "sha256": "e420fb8dec41ed6daf70a00b0483e58c5a24e88d50dbf915a8d167314522c1ce"
+    },
+    "포르쉐바이브_취합_1/포르쉐바이브_취합_1.assets/.save-journal/6E782411-D178-477D-BDD1-E565CA71192B/previous/project-settings.json": {
+      "size": 7513,
+      "sha256": "db23ad3426fcd5d2d3f9915892312108b266210e52ac64997d70e331d31acc41"
+    },
+    "포르쉐바이브_취합_1/포르쉐바이브_취합_1.assets/.save-journal/6E782411-D178-477D-BDD1-E565CA71192B/previous/subtitle-translation-tracks.json": {
+      "size": 252,
+      "sha256": "5d52659d94e306b0bda6ae135a00a8655535da1b8d944eaed75bb559e8b2cf6a"
+    },
+    "포르쉐바이브_취합_1/포르쉐바이브_취합_1.assets/.save-journal/6E782411-D178-477D-BDD1-E565CA71192B/previous/taption-project.json": {
+      "size": 8042,
+      "sha256": "23c453338f4654236757b96a3cd19c42ccdc05da68907aa2a379df579d1abf53"
+    },
+    "포르쉐바이브_취합_1/포르쉐바이브_취합_1.assets/.save-journal/6E782411-D178-477D-BDD1-E565CA71192B/previous/포르쉐바이브_취합_1.fcpxml": {
+      "size": 1918,
+      "sha256": "47017399c2cc788067cb3833c7caa69ca949bf10eb0987ca00e897f7546715c2"
+    },
+    "포르쉐바이브_취합_1/포르쉐바이브_취합_1.assets/.save-journal/6E782411-D178-477D-BDD1-E565CA71192B/previous/포르쉐바이브_취합_1.srt": {
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "포르쉐바이브_취합_1/포르쉐바이브_취합_1.assets/.save-journal/EEE23954-D9AF-4796-84F7-FCA43C24BA62/previous/manifest.json": {
+      "size": 1946,
+      "sha256": "c00188bacde7fa115aee23bae9cd4fbf338f421aec4b71ae3d68143c9639fca6"
+    },
+    "포르쉐바이브_취합_1/포르쉐바이브_취합_1.assets/.save-journal/EEE23954-D9AF-4796-84F7-FCA43C24BA62/previous/project-settings.json": {
+      "size": 7513,
+      "sha256": "db23ad3426fcd5d2d3f9915892312108b266210e52ac64997d70e331d31acc41"
+    },
+    "포르쉐바이브_취합_1/포르쉐바이브_취합_1.assets/.save-journal/EEE23954-D9AF-4796-84F7-FCA43C24BA62/previous/recognition-original-subtitles.json": {
+      "size": 129820,
+      "sha256": "d12f324f04f806c8d2a13db73797d8347fed3e4f64f4effa1cf53bd1229123ef"
+    },
+    "포르쉐바이브_취합_1/포르쉐바이브_취합_1.assets/.save-journal/EEE23954-D9AF-4796-84F7-FCA43C24BA62/previous/speech-timeline-analysis.json": {
+      "size": 18189239,
+      "sha256": "3a9e228905d44e8e1f288e1e7bfc8dd81018acbc77de8efa526e10734b282542"
+    },
+    "포르쉐바이브_취합_1/포르쉐바이브_취합_1.assets/.save-journal/EEE23954-D9AF-4796-84F7-FCA43C24BA62/previous/subtitle-translation-tracks.json": {
+      "size": 252,
+      "sha256": "5d52659d94e306b0bda6ae135a00a8655535da1b8d944eaed75bb559e8b2cf6a"
+    },
+    "포르쉐바이브_취합_1/포르쉐바이브_취합_1.assets/.save-journal/EEE23954-D9AF-4796-84F7-FCA43C24BA62/previous/taption-project.json": {
+      "size": 1392493,
+      "sha256": "25282397ca9a6637fb5573e701f58154d9f3119ed0c7350cde502a4fd772169c"
+    },
+    "포르쉐바이브_취합_1/포르쉐바이브_취합_1.assets/.save-journal/EEE23954-D9AF-4796-84F7-FCA43C24BA62/previous/포르쉐바이브_취합_1.backup.srt": {
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "포르쉐바이브_취합_1/포르쉐바이브_취합_1.assets/.save-journal/EEE23954-D9AF-4796-84F7-FCA43C24BA62/previous/포르쉐바이브_취합_1.fcpxml": {
+      "size": 186585,
+      "sha256": "d8fe4f2ac01b3360abe95027ab964736441a5424f390a4e18bfba3d7139e0285"
+    },
+    "포르쉐바이브_취합_1/포르쉐바이브_취합_1.assets/.save-journal/EEE23954-D9AF-4796-84F7-FCA43C24BA62/previous/포르쉐바이브_취합_1.srt": {
+      "size": 34399,
+      "sha256": "3c2524c24220db836ae3a93ae62435cbea19ab478692f9aa93b42aeb14a0bcab"
+    },
+    "포르쉐바이브_취합_1/포르쉐바이브_취합_1.assets/AudioEnhancement/ad95e0cbc841cb7e852a880bfb8ecc00a096cd60d6cccfdc2d16a37dd94e5a6d/derivative.g1.m4a": {
+      "size": 118236118,
+      "sha256": "c7e184abab9402e5b0cfb5a820af45f253e35bea47a298034fd32022ad7af8f8"
+    },
+    "포르쉐바이브_취합_1/포르쉐바이브_취합_1.assets/AudioEnhancement/ad95e0cbc841cb7e852a880bfb8ecc00a096cd60d6cccfdc2d16a37dd94e5a6d/manifest.json": {
+      "size": 2098,
+      "sha256": "07daeeb5b9282488f45ab85a46de61154319bf3e211bafba6a5ee85701b952af"
+    },
+    "포르쉐바이브_취합_1/포르쉐바이브_취합_1.assets/home-poster-f3304.jpg": {
+      "size": 19580,
+      "sha256": "ca72713b007941ddf54ae7b539a71f48326ef423ef7495219c0b9d8e6adf9570"
+    },
+    "포르쉐바이브_취합_1/포르쉐바이브_취합_1.assets/home-poster.json": {
+      "size": 106,
+      "sha256": "70ef8eec9e94baac211a64dd6f346ab0e4a3a84c951dbf134101664b6bf46868"
+    },
+    "포르쉐바이브_취합_1/포르쉐바이브_취합_1.assets/manifest.json": {
+      "size": 1946,
+      "sha256": "c00188bacde7fa115aee23bae9cd4fbf338f421aec4b71ae3d68143c9639fca6"
+    },
+    "포르쉐바이브_취합_1/포르쉐바이브_취합_1.assets/nle-clip-edit.cache.g2.tpnlec": {
+      "size": 54895,
+      "sha256": "f4234c97bb9cac8a704ddd67263b7397ef0556ab29cdc77847f84265228354d5"
+    },
+    "포르쉐바이브_취합_1/포르쉐바이브_취합_1.assets/nle-clip-edit.cache.manifest.json": {
+      "size": 1211,
+      "sha256": "e5e29311d3a8608ee0ecb068e64ab6510f630ea73472965977ee12a3767abfd6"
+    },
+    "포르쉐바이브_취합_1/포르쉐바이브_취합_1.assets/project-settings.json": {
+      "size": 7513,
+      "sha256": "db23ad3426fcd5d2d3f9915892312108b266210e52ac64997d70e331d31acc41"
+    },
+    "포르쉐바이브_취합_1/포르쉐바이브_취합_1.assets/recognition-original-subtitles.json": {
+      "size": 129820,
+      "sha256": "d12f324f04f806c8d2a13db73797d8347fed3e4f64f4effa1cf53bd1229123ef"
+    },
+    "포르쉐바이브_취합_1/포르쉐바이브_취합_1.assets/source-subtitle-structure.json": {
+      "size": 108,
+      "sha256": "1b1e53935cf3b934a6481a43186adb01e3cede3ce2054e8bbdbcb459341fab1e"
+    },
+    "포르쉐바이브_취합_1/포르쉐바이브_취합_1.assets/speech-timeline-analysis.json": {
+      "size": 18189239,
+      "sha256": "3a9e228905d44e8e1f288e1e7bfc8dd81018acbc77de8efa526e10734b282542"
+    },
+    "포르쉐바이브_취합_1/포르쉐바이브_취합_1.assets/subtitle-translation-tracks.json": {
+      "size": 252,
+      "sha256": "5d52659d94e306b0bda6ae135a00a8655535da1b8d944eaed75bb559e8b2cf6a"
+    },
+    "포르쉐바이브_취합_1/포르쉐바이브_취합_1.assets/taption-project.json": {
+      "size": 1392493,
+      "sha256": "25282397ca9a6637fb5573e701f58154d9f3119ed0c7350cde502a4fd772169c"
+    },
+    "포르쉐바이브_취합_1/포르쉐바이브_취합_1.assets/timeline-clips.frames.json": {
+      "size": 441729,
+      "sha256": "10c7a6beac3720f4b04b61c698c1fee58d8521ffd327d065c93c4cbea140000e"
+    },
+    "포르쉐바이브_취합_1/포르쉐바이브_취합_1.assets/timeline-frames.manifest.json": {
+      "size": 951,
+      "sha256": "10d3e7905e279c2b0f29376af923064dd4b5578b7a5412ee7dc5a8f759e67585"
+    },
+    "포르쉐바이브_취합_1/포르쉐바이브_취합_1.assets/timeline-subtitles.frames.json": {
+      "size": 154510,
+      "sha256": "b84cd01a9dd8726b9c6e2077ecb53387d99f8f3d2bf213bf299cab8056f71217"
+    },
+    "포르쉐바이브_취합_1/포르쉐바이브_취합_1.assets/waveform-peaks.manifest.json": {
+      "size": 343011,
+      "sha256": "2b99f662f46c59d642726a3e42127f3c63120e0b3402a85bfea7975574722813"
+    },
+    "포르쉐바이브_취합_1/포르쉐바이브_취합_1.assets/waveform-peaks.tpwpeak": {
+      "size": 443174,
+      "sha256": "a281344821a62bf90fc2312053eb4e9ccb9b2198038ceb0d459fa573f53d4846"
+    },
+    "포르쉐바이브_취합_1/포르쉐바이브_취합_1.assets/waveform-source-peaks-207906c4532e5e59.manifest.json": {
+      "size": 444,
+      "sha256": "32b3b3cb31134a3747139f1c723400e2c7e7ccd0fc9da0cb69019423bb3a5788"
+    },
+    "포르쉐바이브_취합_1/포르쉐바이브_취합_1.assets/waveform-source-peaks-207906c4532e5e59.tpwpeak": {
+      "size": 430489,
+      "sha256": "dbd515153bca5b15aa274e28cbe37568df4a9d1d3f50fc8826bcea871a9115ed"
+    },
+    "포르쉐바이브_취합_1/포르쉐바이브_취합_1.assets/포르쉐바이브_취합_1.backup.srt": {
+      "size": 34399,
+      "sha256": "3c2524c24220db836ae3a93ae62435cbea19ab478692f9aa93b42aeb14a0bcab"
+    },
+    "포르쉐바이브_취합_1/포르쉐바이브_취합_1.assets/포르쉐바이브_취합_1.srt": {
+      "size": 34399,
+      "sha256": "3c2524c24220db836ae3a93ae62435cbea19ab478692f9aa93b42aeb14a0bcab"
+    },
+    "포르쉐바이브_취합_1/포르쉐바이브_취합_1.fcpxml": {
+      "size": 186585,
+      "sha256": "d8fe4f2ac01b3360abe95027ab964736441a5424f390a4e18bfba3d7139e0285"
+    },
+    "포르쉐바이브_취합_1/포르쉐바이브_취합_stt1.srt": {
+      "size": 34400,
+      "sha256": "3e7817f65beb90106770a2f01a5c053746912439b4dcb9965bf235397d7f6b07"
+    },
+    "포르쉐바이브_취합_1/포르쉐바이브_취합_stt2.srt": {
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "포르쉐바이브_취합_2/포르쉐바이브_취합_2.assets/home-poster-f3304.jpg": {
+      "size": 19580,
+      "sha256": "ca72713b007941ddf54ae7b539a71f48326ef423ef7495219c0b9d8e6adf9570"
+    },
+    "포르쉐바이브_취합_2/포르쉐바이브_취합_2.assets/home-poster.json": {
+      "size": 106,
+      "sha256": "d167cb50c339751b455c69291492afd577766a537d41204fe80d46f7970e4d83"
+    },
+    "포르쉐바이브_취합_2/포르쉐바이브_취합_2.assets/manifest.json": {
+      "size": 1946,
+      "sha256": "86bdd782d4efc0f35104d6fcdc8be9ba64774e6456646613c436dde5432d8ab5"
+    },
+    "포르쉐바이브_취합_2/포르쉐바이브_취합_2.assets/nle-clip-edit.cache.g1.tpnlec": {
+      "size": 50056,
+      "sha256": "3cc9b060bd52b39605627a4307945f3b8a66386e38c565e166613ee13c97a49f"
+    },
+    "포르쉐바이브_취합_2/포르쉐바이브_취합_2.assets/nle-clip-edit.cache.manifest.json": {
+      "size": 1210,
+      "sha256": "4ea5e02522eae3fecc2705bdd038646110baae324262e934b438c0f9a943f161"
+    },
+    "포르쉐바이브_취합_2/포르쉐바이브_취합_2.assets/project-settings.json": {
+      "size": 7513,
+      "sha256": "db23ad3426fcd5d2d3f9915892312108b266210e52ac64997d70e331d31acc41"
+    },
+    "포르쉐바이브_취합_2/포르쉐바이브_취합_2.assets/recognition-original-subtitles.json": {
+      "size": 129820,
+      "sha256": "d12f324f04f806c8d2a13db73797d8347fed3e4f64f4effa1cf53bd1229123ef"
+    },
+    "포르쉐바이브_취합_2/포르쉐바이브_취합_2.assets/source-subtitle-structure.json": {
+      "size": 108,
+      "sha256": "1b1e53935cf3b934a6481a43186adb01e3cede3ce2054e8bbdbcb459341fab1e"
+    },
+    "포르쉐바이브_취합_2/포르쉐바이브_취합_2.assets/speech-timeline-analysis.json": {
+      "size": 18189239,
+      "sha256": "3a9e228905d44e8e1f288e1e7bfc8dd81018acbc77de8efa526e10734b282542"
+    },
+    "포르쉐바이브_취합_2/포르쉐바이브_취합_2.assets/subtitle-translation-tracks.json": {
+      "size": 252,
+      "sha256": "5d52659d94e306b0bda6ae135a00a8655535da1b8d944eaed75bb559e8b2cf6a"
+    },
+    "포르쉐바이브_취합_2/포르쉐바이브_취합_2.assets/taption-project.json": {
+      "size": 1318788,
+      "sha256": "376d2763ab2e72729a76c89215e036045d19c8a9dfd8e857ca1a71007f405ffa"
+    },
+    "포르쉐바이브_취합_2/포르쉐바이브_취합_2.assets/timeline-clips.frames.json": {
+      "size": 441729,
+      "sha256": "f4aa2ca3aba644c44869512354bcd48e53778f5a38b88fd27903805b92e2e481"
+    },
+    "포르쉐바이브_취합_2/포르쉐바이브_취합_2.assets/timeline-frames.manifest.json": {
+      "size": 951,
+      "sha256": "c59d31006f27f227353a52835410495aa62d67e1849db717dc721aa653839936"
+    },
+    "포르쉐바이브_취합_2/포르쉐바이브_취합_2.assets/timeline-subtitles.frames.json": {
+      "size": 150986,
+      "sha256": "9ca13cfa2eb36b0a5d60f1ff8956b9adf4e3e92df7f39226e366961f4a22e58d"
+    },
+    "포르쉐바이브_취합_2/포르쉐바이브_취합_2.assets/waveform-peaks.manifest.json": {
+      "size": 343011,
+      "sha256": "d7f724ec57bc69e5b40829ee32abf2a3911892455c6370e59df20c7da28c7ef6"
+    },
+    "포르쉐바이브_취합_2/포르쉐바이브_취합_2.assets/waveform-peaks.tpwpeak": {
+      "size": 440387,
+      "sha256": "d6f637d992fc57cff07c5adc75775000f8b6fff3d110501a91c8e052cc849d98"
+    },
+    "포르쉐바이브_취합_2/포르쉐바이브_취합_2.assets/waveform-source-peaks-1bd0f81f345bc931.manifest.json": {
+      "size": 444,
+      "sha256": "85ec5c9fd6c9e4efcc0230ce972e671af172322d96d566422406fbe74ad8eb14"
+    },
+    "포르쉐바이브_취합_2/포르쉐바이브_취합_2.assets/waveform-source-peaks-1bd0f81f345bc931.tpwpeak": {
+      "size": 427424,
+      "sha256": "9d804e9f05669da79f030700efde84ddd5d493e3c2031c65964e7fe5015f8163"
+    },
+    "포르쉐바이브_취합_2/포르쉐바이브_취합_2.assets/포르쉐바이브_취합_2.srt": {
+      "size": 34399,
+      "sha256": "6f5338159df5984153a001213ef0a846c8d235a329cb69f55ddc2a63c45515f0"
+    },
+    "포르쉐바이브_취합_2/포르쉐바이브_취합_2.fcpxml": {
+      "size": 186646,
+      "sha256": "bf5427bec2aa311c73a8da24eb8711212dbcf10d76c04cea482fb3b10dcd447f"
+    },
+    "포르쉐바이브_취합_3/포르쉐바이브_취합_3.assets/home-poster-f79736.jpg": {
+      "size": 17271,
+      "sha256": "74821173d40ae84b55dcdcb0976886de8c01fb21852d6dbaef7f69612d1984d8"
+    },
+    "포르쉐바이브_취합_3/포르쉐바이브_취합_3.assets/home-poster.json": {
+      "size": 108,
+      "sha256": "1af223b579e7e4f2b930c79c2fefbfc7a93c523f408ce711558831d755471250"
+    },
+    "포르쉐바이브_취합_3/포르쉐바이브_취합_3.assets/manifest.json": {
+      "size": 1475,
+      "sha256": "5999b61ff9a25dba1896f0137949b7c7050dd38fb897c23c1a582b8cb02618d6"
+    },
+    "포르쉐바이브_취합_3/포르쉐바이브_취합_3.assets/nle-clip-edit.cache.g1.tpnlec": {
+      "size": 17377,
+      "sha256": "9faa46fb6713cd390da2488c908a6c8299f9b33f77cfdbd40c9b14d6fc0b097b"
+    },
+    "포르쉐바이브_취합_3/포르쉐바이브_취합_3.assets/nle-clip-edit.cache.manifest.json": {
+      "size": 1202,
+      "sha256": "4cbb169c04128cc3492e7152f676c724c6eb01be119ca624d4aa7986f8b6d360"
+    },
+    "포르쉐바이브_취합_3/포르쉐바이브_취합_3.assets/project-settings.json": {
+      "size": 7513,
+      "sha256": "db23ad3426fcd5d2d3f9915892312108b266210e52ac64997d70e331d31acc41"
+    },
+    "포르쉐바이브_취합_3/포르쉐바이브_취합_3.assets/source-subtitle-structure.json": {
+      "size": 108,
+      "sha256": "1b1e53935cf3b934a6481a43186adb01e3cede3ce2054e8bbdbcb459341fab1e"
+    },
+    "포르쉐바이브_취합_3/포르쉐바이브_취합_3.assets/subtitle-translation-tracks.json": {
+      "size": 252,
+      "sha256": "5d52659d94e306b0bda6ae135a00a8655535da1b8d944eaed75bb559e8b2cf6a"
+    },
+    "포르쉐바이브_취합_3/포르쉐바이브_취합_3.assets/taption-project.json": {
+      "size": 394467,
+      "sha256": "1e62d5c54d5108d954fad767a51080b0e62118711ce73d5d841d5d31ee1be375"
+    },
+    "포르쉐바이브_취합_3/포르쉐바이브_취합_3.assets/timeline-clips.frames.json": {
+      "size": 443939,
+      "sha256": "b654156bb9a1e1c704f6fa412e11b6ae82e722eb625e302f8eb5ab9ac95ac7d1"
+    },
+    "포르쉐바이브_취합_3/포르쉐바이브_취합_3.assets/timeline-frames.manifest.json": {
+      "size": 940,
+      "sha256": "d780233bab8ab98c4692c90188734d068ad25d24e121645244e754401090ef18"
+    },
+    "포르쉐바이브_취합_3/포르쉐바이브_취합_3.assets/timeline-subtitles.frames.json": {
+      "size": 550,
+      "sha256": "41da5d8bf30dc77d309008c2c2ce38501e499848ebffc6f8dfa395936dbfd0d0"
+    },
+    "포르쉐바이브_취합_3/포르쉐바이브_취합_3.assets/waveform-peaks.manifest.json": {
+      "size": 344795,
+      "sha256": "e3c13b02fdb0bbe7176173d335d7f9b97636febe2f03313e865bd16bd5516ab7"
+    },
+    "포르쉐바이브_취합_3/포르쉐바이브_취합_3.assets/waveform-peaks.tpwpeak": {
+      "size": 440429,
+      "sha256": "a48069f7427718bfa0783c059a179fed093d3f3a54f2beadcfa6aabe01038080"
+    },
+    "포르쉐바이브_취합_3/포르쉐바이브_취합_3.assets/waveform-source-peaks-1bd0f81f345bc931.manifest.json": {
+      "size": 444,
+      "sha256": "47ab20e7cd27ceb4cc535c661d9c64b493cf0cc2762b149f3e0a05083a4dcf0a"
+    },
+    "포르쉐바이브_취합_3/포르쉐바이브_취합_3.assets/waveform-source-peaks-1bd0f81f345bc931.tpwpeak": {
+      "size": 427426,
+      "sha256": "59163dc73d348fd9816c28ca151118558e4fb7b526fecf3742433e6f7ec28842"
+    },
+    "포르쉐바이브_취합_3/포르쉐바이브_취합_3.assets/waveform-source-peaks-207906c4532e5e59.manifest.json": {
+      "size": 444,
+      "sha256": "41adeb21ec0e1674ffb7e331db9325be569860a29625703dfa22166c2dd60a6b"
+    },
+    "포르쉐바이브_취합_3/포르쉐바이브_취합_3.assets/waveform-source-peaks-207906c4532e5e59.tpwpeak": {
+      "size": 430487,
+      "sha256": "3b62c5a4e7d1cb1c2f0163f9ba8c8346ce53e35478b97431458fcae38f8b65c2"
+    },
+    "포르쉐바이브_취합_3/포르쉐바이브_취합_3.assets/포르쉐바이브_취합_3.srt": {
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "포르쉐바이브_취합_3/포르쉐바이브_취합_3.fcpxml": {
+      "size": 1871,
+      "sha256": "c2a447aa4c80a0abf187b96503ae24ff4759d9d7b3932b99563183a47eccc75d"
+    },
+    "포르쉐바이브_취합_4/포르쉐바이브_취합_4.assets/.save-journal/C94CB177-BD15-4060-9A5C-76B0B2F19E38/previous/manifest.json": {
+      "size": 1479,
+      "sha256": "b6ae66d112e0538f9b4b649742166d68f3ab42805fe30d6b40fb6b61af7da830"
+    },
+    "포르쉐바이브_취합_4/포르쉐바이브_취합_4.assets/.save-journal/C94CB177-BD15-4060-9A5C-76B0B2F19E38/previous/project-settings.json": {
+      "size": 7514,
+      "sha256": "f36bbbf39b37ed1ebf520de4c7700b35201e884dcb8db23328a7760385f572b8"
+    },
+    "포르쉐바이브_취합_4/포르쉐바이브_취합_4.assets/.save-journal/C94CB177-BD15-4060-9A5C-76B0B2F19E38/previous/subtitle-translation-tracks.json": {
+      "size": 252,
+      "sha256": "5d52659d94e306b0bda6ae135a00a8655535da1b8d944eaed75bb559e8b2cf6a"
+    },
+    "포르쉐바이브_취합_4/포르쉐바이브_취합_4.assets/.save-journal/C94CB177-BD15-4060-9A5C-76B0B2F19E38/previous/taption-project.json": {
+      "size": 8311,
+      "sha256": "aa95c95e1a21ffced089db5ccce2c029e4c32b6820a9c69a75334d8d208cc93c"
+    },
+    "포르쉐바이브_취합_4/포르쉐바이브_취합_4.assets/.save-journal/C94CB177-BD15-4060-9A5C-76B0B2F19E38/previous/포르쉐바이브_취합_4.fcpxml": {
+      "size": 187053,
+      "sha256": "605aa3ea6e0bc3851d0b8021d5dd76f9e5e8f3609072ff99affb0c932bf3f16a"
+    },
+    "포르쉐바이브_취합_4/포르쉐바이브_취합_4.assets/.save-journal/C94CB177-BD15-4060-9A5C-76B0B2F19E38/previous/포르쉐바이브_취합_4.srt": {
+      "size": 34447,
+      "sha256": "d6c88eeb85d59e5b65bcc1327ffefd25f4fb2bbae9d1f3609c3096eef0cbc623"
+    },
+    "포르쉐바이브_취합_4/포르쉐바이브_취합_4.assets/.save-journal/FA13B3B5-58CA-4724-9EBB-BEFBCDB3DC96/previous/manifest.json": {
+      "size": 1479,
+      "sha256": "f62e0d18e28a467584a5b9e6dc072c3146979981a0c536709e9540482b7f24e4"
+    },
+    "포르쉐바이브_취합_4/포르쉐바이브_취합_4.assets/.save-journal/FA13B3B5-58CA-4724-9EBB-BEFBCDB3DC96/previous/project-settings.json": {
+      "size": 7514,
+      "sha256": "f36bbbf39b37ed1ebf520de4c7700b35201e884dcb8db23328a7760385f572b8"
+    },
+    "포르쉐바이브_취합_4/포르쉐바이브_취합_4.assets/.save-journal/FA13B3B5-58CA-4724-9EBB-BEFBCDB3DC96/previous/subtitle-translation-tracks.json": {
+      "size": 252,
+      "sha256": "5d52659d94e306b0bda6ae135a00a8655535da1b8d944eaed75bb559e8b2cf6a"
+    },
+    "포르쉐바이브_취합_4/포르쉐바이브_취합_4.assets/.save-journal/FA13B3B5-58CA-4724-9EBB-BEFBCDB3DC96/previous/taption-project.json": {
+      "size": 8296,
+      "sha256": "edfb30304a514094535b87a6249f67ac3d9af7fc4247ef607acc681c99d01b53"
+    },
+    "포르쉐바이브_취합_4/포르쉐바이브_취합_4.assets/.save-journal/FA13B3B5-58CA-4724-9EBB-BEFBCDB3DC96/previous/포르쉐바이브_취합_4.backup.srt": {
+      "size": 34447,
+      "sha256": "d6c88eeb85d59e5b65bcc1327ffefd25f4fb2bbae9d1f3609c3096eef0cbc623"
+    },
+    "포르쉐바이브_취합_4/포르쉐바이브_취합_4.assets/.save-journal/FA13B3B5-58CA-4724-9EBB-BEFBCDB3DC96/previous/포르쉐바이브_취합_4.fcpxml": {
+      "size": 187053,
+      "sha256": "605aa3ea6e0bc3851d0b8021d5dd76f9e5e8f3609072ff99affb0c932bf3f16a"
+    },
+    "포르쉐바이브_취합_4/포르쉐바이브_취합_4.assets/.save-journal/FA13B3B5-58CA-4724-9EBB-BEFBCDB3DC96/previous/포르쉐바이브_취합_4.srt": {
+      "size": 34447,
+      "sha256": "d6c88eeb85d59e5b65bcc1327ffefd25f4fb2bbae9d1f3609c3096eef0cbc623"
+    },
+    "포르쉐바이브_취합_4/포르쉐바이브_취합_4.assets/home-poster-f0.jpg": {
+      "size": 20703,
+      "sha256": "b375edf8c577518e6529a3dd8b85ebcbfd1c44df818d9bf8ad2ce83ba5f7052e"
+    },
+    "포르쉐바이브_취합_4/포르쉐바이브_취합_4.assets/home-poster.json": {
+      "size": 100,
+      "sha256": "1b62ff23e1d6fa5a63399a5e6b722539833ddd66ced1e42ce5687209c5236336"
+    },
+    "포르쉐바이브_취합_4/포르쉐바이브_취합_4.assets/manifest.json": {
+      "size": 1479,
+      "sha256": "f62e0d18e28a467584a5b9e6dc072c3146979981a0c536709e9540482b7f24e4"
+    },
+    "포르쉐바이브_취합_4/포르쉐바이브_취합_4.assets/project-settings.json": {
+      "size": 7514,
+      "sha256": "f36bbbf39b37ed1ebf520de4c7700b35201e884dcb8db23328a7760385f572b8"
+    },
+    "포르쉐바이브_취합_4/포르쉐바이브_취합_4.assets/source-subtitle-structure.json": {
+      "size": 108,
+      "sha256": "1b1e53935cf3b934a6481a43186adb01e3cede3ce2054e8bbdbcb459341fab1e"
+    },
+    "포르쉐바이브_취합_4/포르쉐바이브_취합_4.assets/source-subtitles-207906c4532e5e59.json": {
+      "size": 110618,
+      "sha256": "c13235cb2afc6572a5e061254fa9bdb35d8800983d6088cccf052c2e96c9d767"
+    },
+    "포르쉐바이브_취합_4/포르쉐바이브_취합_4.assets/source-subtitles-207906c4532e5e59.manifest.json": {
+      "size": 463,
+      "sha256": "5b3a673f0e8130634dc9088ee192b182240437444516cd7adddbe3cbf9e92f78"
+    },
+    "포르쉐바이브_취합_4/포르쉐바이브_취합_4.assets/subtitle-translation-tracks.json": {
+      "size": 252,
+      "sha256": "5d52659d94e306b0bda6ae135a00a8655535da1b8d944eaed75bb559e8b2cf6a"
+    },
+    "포르쉐바이브_취합_4/포르쉐바이브_취합_4.assets/taption-project.json": {
+      "size": 8296,
+      "sha256": "edfb30304a514094535b87a6249f67ac3d9af7fc4247ef607acc681c99d01b53"
+    },
+    "포르쉐바이브_취합_4/포르쉐바이브_취합_4.assets/timeline-clips.frames.json": {
+      "size": 1085,
+      "sha256": "65bfe99271b14d33626e713676f3a9a4c4a136db09b9477dc14a4c82cbc5017f"
+    },
+    "포르쉐바이브_취합_4/포르쉐바이브_취합_4.assets/timeline-frames.manifest.json": {
+      "size": 947,
+      "sha256": "e6b6ed482157fb3df4dd4af4710588948019026ea2177bb240d7d8fd54eadd55"
+    },
+    "포르쉐바이브_취합_4/포르쉐바이브_취합_4.assets/timeline-subtitles.frames.json": {
+      "size": 107947,
+      "sha256": "7908ec5578b85020acbdd8cbeebc2102f85844d9e82f1c457bd8cf611d73a463"
+    },
+    "포르쉐바이브_취합_4/포르쉐바이브_취합_4.assets/waveform-peaks.manifest.json": {
+      "size": 750,
+      "sha256": "8e41df49e5552ad141c3b03da9154ec46f955cb9c1a2bd73c854375cc22f0f8a"
+    },
+    "포르쉐바이브_취합_4/포르쉐바이브_취합_4.assets/waveform-peaks.tpwpeak": {
+      "size": 430709,
+      "sha256": "cdb3d33300f1780576d8987bbca681c4ee3c76b687dcf2464657c3ea10dd40d6"
+    },
+    "포르쉐바이브_취합_4/포르쉐바이브_취합_4.assets/waveform-source-peaks-1bd0f81f345bc931.manifest.json": {
+      "size": 444,
+      "sha256": "084886c72dac657dd110ff785c2c35fa345256a9d74d8a6f19abe365dd6b4ff2"
+    },
+    "포르쉐바이브_취합_4/포르쉐바이브_취합_4.assets/waveform-source-peaks-1bd0f81f345bc931.tpwpeak": {
+      "size": 430490,
+      "sha256": "57e63f12c5e497059a6763a2980efc9e30f69e2287e8c482ebe7e6ebfd5774a2"
+    },
+    "포르쉐바이브_취합_4/포르쉐바이브_취합_4.assets/waveform-source-peaks-207906c4532e5e59.manifest.json": {
+      "size": 444,
+      "sha256": "a4a2df6c059321934160c4b61622c75d9c9b6f4e2c6058bb66f78235538820bb"
+    },
+    "포르쉐바이브_취합_4/포르쉐바이브_취합_4.assets/waveform-source-peaks-207906c4532e5e59.tpwpeak": {
+      "size": 430488,
+      "sha256": "41794f19bd1ab67ad1c48d5bb7afd47656487fb5af4266b936a94635e76e0b47"
+    },
+    "포르쉐바이브_취합_4/포르쉐바이브_취합_4.assets/포르쉐바이브_취합_4.backup.srt": {
+      "size": 34447,
+      "sha256": "d6c88eeb85d59e5b65bcc1327ffefd25f4fb2bbae9d1f3609c3096eef0cbc623"
+    },
+    "포르쉐바이브_취합_4/포르쉐바이브_취합_4.assets/포르쉐바이브_취합_4.srt": {
+      "size": 34447,
+      "sha256": "d6c88eeb85d59e5b65bcc1327ffefd25f4fb2bbae9d1f3609c3096eef0cbc623"
+    },
+    "포르쉐바이브_취합_4/포르쉐바이브_취합_4.fcpxml": {
+      "size": 187053,
+      "sha256": "605aa3ea6e0bc3851d0b8021d5dd76f9e5e8f3609072ff99affb0c932bf3f16a"
+    },
+    "포르쉐바이브_취합_5/포르쉐바이브_취합_5.assets/.save-journal/99D071E4-4B5B-4376-8A97-9AAF6D0F4A80/previous/manifest.json": {
+      "size": 1480,
+      "sha256": "e95201e9168157e387e899dcd4c86e340e38e13b5b9d93897378b382892ed789"
+    },
+    "포르쉐바이브_취합_5/포르쉐바이브_취합_5.assets/.save-journal/99D071E4-4B5B-4376-8A97-9AAF6D0F4A80/previous/project-settings.json": {
+      "size": 7513,
+      "sha256": "db23ad3426fcd5d2d3f9915892312108b266210e52ac64997d70e331d31acc41"
+    },
+    "포르쉐바이브_취합_5/포르쉐바이브_취합_5.assets/.save-journal/99D071E4-4B5B-4376-8A97-9AAF6D0F4A80/previous/subtitle-translation-tracks.json": {
+      "size": 252,
+      "sha256": "5d52659d94e306b0bda6ae135a00a8655535da1b8d944eaed75bb559e8b2cf6a"
+    },
+    "포르쉐바이브_취합_5/포르쉐바이브_취합_5.assets/.save-journal/99D071E4-4B5B-4376-8A97-9AAF6D0F4A80/previous/taption-project.json": {
+      "size": 48682,
+      "sha256": "0559b0aac68294c70b02c7bee8518ab9c084b75c8f8dcf9a149f906abd61ab08"
+    },
+    "포르쉐바이브_취합_5/포르쉐바이브_취합_5.assets/.save-journal/99D071E4-4B5B-4376-8A97-9AAF6D0F4A80/previous/포르쉐바이브_취합_5.backup.srt": {
+      "size": 34658,
+      "sha256": "337d6c80ccff63abe08376cc591a857ef7b2bef02da7744c8fa7f4901de8e7bb"
+    },
+    "포르쉐바이브_취합_5/포르쉐바이브_취합_5.assets/.save-journal/99D071E4-4B5B-4376-8A97-9AAF6D0F4A80/previous/포르쉐바이브_취합_5.fcpxml": {
+      "size": 187949,
+      "sha256": "8428d1deb962ca6b8631245411976cd85585e7b8e0ccb31f9359f5bf403412fe"
+    },
+    "포르쉐바이브_취합_5/포르쉐바이브_취합_5.assets/.save-journal/99D071E4-4B5B-4376-8A97-9AAF6D0F4A80/previous/포르쉐바이브_취합_5.srt": {
+      "size": 34682,
+      "sha256": "d92fe48212afbdc24635696d869ed79ed739db321bd18eabc3d614baf8b9ff2b"
+    },
+    "포르쉐바이브_취합_5/포르쉐바이브_취합_5.assets/.save-journal/B87F1E7F-44E0-4694-B43A-0E58075991EC/previous/manifest.json": {
+      "size": 1480,
+      "sha256": "326b237f7f2e4b7280d4a1668e4bc9277fdf0f1d07d41b05f48434f3700f1986"
+    },
+    "포르쉐바이브_취합_5/포르쉐바이브_취합_5.assets/.save-journal/B87F1E7F-44E0-4694-B43A-0E58075991EC/previous/project-settings.json": {
+      "size": 7513,
+      "sha256": "db23ad3426fcd5d2d3f9915892312108b266210e52ac64997d70e331d31acc41"
+    },
+    "포르쉐바이브_취합_5/포르쉐바이브_취합_5.assets/.save-journal/B87F1E7F-44E0-4694-B43A-0E58075991EC/previous/subtitle-translation-tracks.json": {
+      "size": 252,
+      "sha256": "5d52659d94e306b0bda6ae135a00a8655535da1b8d944eaed75bb559e8b2cf6a"
+    },
+    "포르쉐바이브_취합_5/포르쉐바이브_취합_5.assets/.save-journal/B87F1E7F-44E0-4694-B43A-0E58075991EC/previous/taption-project.json": {
+      "size": 48682,
+      "sha256": "a740ead3d15b32c3527026143954d7eacef0fce40995a2c1938356a81896baea"
+    },
+    "포르쉐바이브_취합_5/포르쉐바이브_취합_5.assets/.save-journal/B87F1E7F-44E0-4694-B43A-0E58075991EC/previous/포르쉐바이브_취합_5.backup.srt": {
+      "size": 34737,
+      "sha256": "d48b3753f663d8275e3653d6b00f25a731f4056686b570ff69b79becbd62d246"
+    },
+    "포르쉐바이브_취합_5/포르쉐바이브_취합_5.assets/.save-journal/B87F1E7F-44E0-4694-B43A-0E58075991EC/previous/포르쉐바이브_취합_5.fcpxml": {
+      "size": 187900,
+      "sha256": "c07c408b54a73a33a60d101c7c67506370b7b0563eb458af213a92c4a09dbeb9"
+    },
+    "포르쉐바이브_취합_5/포르쉐바이브_취합_5.assets/.save-journal/B87F1E7F-44E0-4694-B43A-0E58075991EC/previous/포르쉐바이브_취합_5.srt": {
+      "size": 34658,
+      "sha256": "337d6c80ccff63abe08376cc591a857ef7b2bef02da7744c8fa7f4901de8e7bb"
+    },
+    "포르쉐바이브_취합_5/포르쉐바이브_취합_5.assets/home-poster-f106114.jpg": {
+      "size": 17643,
+      "sha256": "e40631850bd439c58c93c173d0bda87e80b643769f86cb0aeedc8cae540fbab3"
+    },
+    "포르쉐바이브_취합_5/포르쉐바이브_취합_5.assets/home-poster.json": {
+      "size": 110,
+      "sha256": "4cb77831cb9666602376e5a51ec45da11e7c7034327da2100704daf46916209c"
+    },
+    "포르쉐바이브_취합_5/포르쉐바이브_취합_5.assets/manifest.json": {
+      "size": 1481,
+      "sha256": "90f445145179b0216194874f6849fa4bbc4ed37de6e12711f8d8519ecb866252"
+    },
+    "포르쉐바이브_취합_5/포르쉐바이브_취합_5.assets/nle-clip-edit.cache.g16.tpnlec": {
+      "size": 49277,
+      "sha256": "f3d09fd0c4e765a6f971846f753219bb2bd16cf293099557c4ae5134e0335539"
+    },
+    "포르쉐바이브_취합_5/포르쉐바이브_취합_5.assets/nle-clip-edit.cache.manifest.json": {
+      "size": 1212,
+      "sha256": "fd86b4554e9adea77e1cf2db9131a37163f9d39e6380c567276192e053411c7e"
+    },
+    "포르쉐바이브_취합_5/포르쉐바이브_취합_5.assets/project-settings.json": {
+      "size": 7513,
+      "sha256": "db23ad3426fcd5d2d3f9915892312108b266210e52ac64997d70e331d31acc41"
+    },
+    "포르쉐바이브_취합_5/포르쉐바이브_취합_5.assets/source-subtitle-overlay-207906c4532e5e59.json": {
+      "size": 3014,
+      "sha256": "53e7070a49246fa942b85e945e4b0b564a793923356bd03a03cff0ecbda3ff97"
+    },
+    "포르쉐바이브_취합_5/포르쉐바이브_취합_5.assets/source-subtitle-overlay-207906c4532e5e59.manifest.json": {
+      "size": 450,
+      "sha256": "123fc8aea387f5a0265b03015b5fc2d804e9d6d9ecbb92715d3993faac15c167"
+    },
+    "포르쉐바이브_취합_5/포르쉐바이브_취합_5.assets/source-subtitle-structure.json": {
+      "size": 108,
+      "sha256": "1b1e53935cf3b934a6481a43186adb01e3cede3ce2054e8bbdbcb459341fab1e"
+    },
+    "포르쉐바이브_취합_5/포르쉐바이브_취합_5.assets/source-subtitles-207906c4532e5e59.json": {
+      "size": 110618,
+      "sha256": "02a498efdf8c1092b207d6e56034809be760efa6987e0f7533df59bc23591dbe"
+    },
+    "포르쉐바이브_취합_5/포르쉐바이브_취합_5.assets/source-subtitles-207906c4532e5e59.manifest.json": {
+      "size": 463,
+      "sha256": "5f4dd2562ca1124588d828e3e6b6732942e658ce5d108ade27fd4c050bc8c8df"
+    },
+    "포르쉐바이브_취합_5/포르쉐바이브_취합_5.assets/subtitle-translation-tracks.json": {
+      "size": 252,
+      "sha256": "5d52659d94e306b0bda6ae135a00a8655535da1b8d944eaed75bb559e8b2cf6a"
+    },
+    "포르쉐바이브_취합_5/포르쉐바이브_취합_5.assets/taption-project.json": {
+      "size": 371579,
+      "sha256": "cd3a0c03678527e518f59adee028f60f271beec77d6d6e64ff8a557ba6e46273"
+    },
+    "포르쉐바이브_취합_5/포르쉐바이브_취합_5.assets/timeline-clips.frames.json": {
+      "size": 417739,
+      "sha256": "d22a7badfbf0e6cc0586cb452fc7b882baed702dbd41de1d38753e975c7814bb"
+    },
+    "포르쉐바이브_취합_5/포르쉐바이브_취합_5.assets/timeline-frames.manifest.json": {
+      "size": 952,
+      "sha256": "2de9d5f0cab2edcc125a490797507731bb653027aedd39d70d6236f98ec0ca71"
+    },
+    "포르쉐바이브_취합_5/포르쉐바이브_취합_5.assets/timeline-subtitles.frames.json": {
+      "size": 107723,
+      "sha256": "e96ad315c7ab0b97b7c8c8dc0cd59d92ab7bcb70ee89ded2fcad614abf7c01c2"
+    },
+    "포르쉐바이브_취합_5/포르쉐바이브_취합_5.assets/waveform-peaks.manifest.json": {
+      "size": 322456,
+      "sha256": "6627b6832e51fd7e85865932575dca97dfd11758bcbcbdd970fc03c518a65cac"
+    },
+    "포르쉐바이브_취합_5/포르쉐바이브_취합_5.assets/waveform-peaks.tpwpeak": {
+      "size": 439967,
+      "sha256": "d5bcae10ab3e0f6f6152f042363e5c7c5540ee805d092de089d262b59882c571"
+    },
+    "포르쉐바이브_취합_5/포르쉐바이브_취합_5.assets/waveform-source-peaks-1bd0f81f345bc931.manifest.json": {
+      "size": 444,
+      "sha256": "e77e29ff56d2f7028aa7cee264dbf0665c081b513a52741577c8d9f50e30782c"
+    },
+    "포르쉐바이브_취합_5/포르쉐바이브_취합_5.assets/waveform-source-peaks-1bd0f81f345bc931.tpwpeak": {
+      "size": 427439,
+      "sha256": "ad48f64ad37840096139eb566053ff5e676e5dee3878443bbe545ff4d25945d2"
+    },
+    "포르쉐바이브_취합_5/포르쉐바이브_취합_5.assets/waveform-source-peaks-207906c4532e5e59.manifest.json": {
+      "size": 444,
+      "sha256": "56bffed1579266f8c978b92491c23f95265b4eac432f75b80126c53def6abeb5"
+    },
+    "포르쉐바이브_취합_5/포르쉐바이브_취합_5.assets/waveform-source-peaks-207906c4532e5e59.tpwpeak": {
+      "size": 430485,
+      "sha256": "269aabd9bb2dda601755552baa1479b66e5326734dc1f5ac76d6d4e996999c48"
+    },
+    "포르쉐바이브_취합_5/포르쉐바이브_취합_5.assets/포르쉐바이브_취합_5.backup.srt": {
+      "size": 34682,
+      "sha256": "d92fe48212afbdc24635696d869ed79ed739db321bd18eabc3d614baf8b9ff2b"
+    },
+    "포르쉐바이브_취합_5/포르쉐바이브_취합_5.assets/포르쉐바이브_취합_5.srt": {
+      "size": 34399,
+      "sha256": "280ef9ba979141ff476bb90a658f46e047671da46fb06dce95ed3b4c44d20410"
+    },
+    "포르쉐바이브_취합_5/포르쉐바이브_취합_5.fcpxml": {
+      "size": 186690,
+      "sha256": "121ea5c47db21cb488b5bdadfe8cd8a8facd1d204cbfe9b32f8590320051d8e0"
+    },
+    "포르쉐바이브_취합_6/포르쉐바이브_취합_6.assets/.save-journal/19B49EAF-1755-48F8-99E5-52DCE4F831BA/previous/manifest.json": {
+      "size": 1481,
+      "sha256": "c52da11fdd44614305e12bad6e7778b6e4408c980114dd1e9c33f5c21dbe02fa"
+    },
+    "포르쉐바이브_취합_6/포르쉐바이브_취합_6.assets/.save-journal/19B49EAF-1755-48F8-99E5-52DCE4F831BA/previous/project-settings.json": {
+      "size": 7513,
+      "sha256": "db23ad3426fcd5d2d3f9915892312108b266210e52ac64997d70e331d31acc41"
+    },
+    "포르쉐바이브_취합_6/포르쉐바이브_취합_6.assets/.save-journal/19B49EAF-1755-48F8-99E5-52DCE4F831BA/previous/subtitle-translation-tracks.json": {
+      "size": 252,
+      "sha256": "5d52659d94e306b0bda6ae135a00a8655535da1b8d944eaed75bb559e8b2cf6a"
+    },
+    "포르쉐바이브_취합_6/포르쉐바이브_취합_6.assets/.save-journal/19B49EAF-1755-48F8-99E5-52DCE4F831BA/previous/taption-project.json": {
+      "size": 371332,
+      "sha256": "da5c53704e0690d1aba7902146fb2197e0925cdeb4886eebd6d460e96b85d679"
+    },
+    "포르쉐바이브_취합_6/포르쉐바이브_취합_6.assets/.save-journal/19B49EAF-1755-48F8-99E5-52DCE4F831BA/previous/포르쉐바이브_취합_6.fcpxml": {
+      "size": 190057,
+      "sha256": "1b9cb8dca739c9da32e8c1986ef343a70dd145ed8286dee99b647c38adbaba9e"
+    },
+    "포르쉐바이브_취합_6/포르쉐바이브_취합_6.assets/.save-journal/19B49EAF-1755-48F8-99E5-52DCE4F831BA/previous/포르쉐바이브_취합_6.srt": {
+      "size": 35125,
+      "sha256": "1811ec7a3812b02d35454bfaad9dcdfbce36ecc095eee1b1eea09425206c073f"
+    },
+    "포르쉐바이브_취합_6/포르쉐바이브_취합_6.assets/home-poster-f106114.jpg": {
+      "size": 17643,
+      "sha256": "e40631850bd439c58c93c173d0bda87e80b643769f86cb0aeedc8cae540fbab3"
+    },
+    "포르쉐바이브_취합_6/포르쉐바이브_취합_6.assets/home-poster.json": {
+      "size": 110,
+      "sha256": "4e0ffcd0d4228b95a88286b79dd5495e510a59ae342349163672cca0107cad56"
+    },
+    "포르쉐바이브_취합_6/포르쉐바이브_취합_6.assets/manifest.json": {
+      "size": 1481,
+      "sha256": "c52da11fdd44614305e12bad6e7778b6e4408c980114dd1e9c33f5c21dbe02fa"
+    },
+    "포르쉐바이브_취합_6/포르쉐바이브_취합_6.assets/nle-clip-edit.cache.g2.tpnlec": {
+      "size": 49904,
+      "sha256": "b7492974c306355de761f35433fde5fddcc93317e032aa4a186adbf5673d484c"
+    },
+    "포르쉐바이브_취합_6/포르쉐바이브_취합_6.assets/nle-clip-edit.cache.manifest.json": {
+      "size": 1210,
+      "sha256": "f0ebcc8658094b825b612e45fa15708515ad63515c4e64905fb532f7e6ddfa74"
+    },
+    "포르쉐바이브_취합_6/포르쉐바이브_취합_6.assets/project-settings.json": {
+      "size": 7513,
+      "sha256": "db23ad3426fcd5d2d3f9915892312108b266210e52ac64997d70e331d31acc41"
+    },
+    "포르쉐바이브_취합_6/포르쉐바이브_취합_6.assets/source-subtitle-overlay-207906c4532e5e59.json": {
+      "size": 3014,
+      "sha256": "53e7070a49246fa942b85e945e4b0b564a793923356bd03a03cff0ecbda3ff97"
+    },
+    "포르쉐바이브_취합_6/포르쉐바이브_취합_6.assets/source-subtitle-overlay-207906c4532e5e59.manifest.json": {
+      "size": 450,
+      "sha256": "123fc8aea387f5a0265b03015b5fc2d804e9d6d9ecbb92715d3993faac15c167"
+    },
+    "포르쉐바이브_취합_6/포르쉐바이브_취합_6.assets/source-subtitle-structure.json": {
+      "size": 108,
+      "sha256": "1b1e53935cf3b934a6481a43186adb01e3cede3ce2054e8bbdbcb459341fab1e"
+    },
+    "포르쉐바이브_취합_6/포르쉐바이브_취합_6.assets/source-subtitles-207906c4532e5e59.json": {
+      "size": 110618,
+      "sha256": "02a498efdf8c1092b207d6e56034809be760efa6987e0f7533df59bc23591dbe"
+    },
+    "포르쉐바이브_취합_6/포르쉐바이브_취합_6.assets/source-subtitles-207906c4532e5e59.manifest.json": {
+      "size": 463,
+      "sha256": "5f4dd2562ca1124588d828e3e6b6732942e658ce5d108ade27fd4c050bc8c8df"
+    },
+    "포르쉐바이브_취합_6/포르쉐바이브_취합_6.assets/subtitle-translation-tracks.json": {
+      "size": 252,
+      "sha256": "5d52659d94e306b0bda6ae135a00a8655535da1b8d944eaed75bb559e8b2cf6a"
+    },
+    "포르쉐바이브_취합_6/포르쉐바이브_취합_6.assets/taption-project.json": {
+      "size": 371332,
+      "sha256": "da5c53704e0690d1aba7902146fb2197e0925cdeb4886eebd6d460e96b85d679"
+    },
+    "포르쉐바이브_취합_6/포르쉐바이브_취합_6.assets/timeline-clips.frames.json": {
+      "size": 417738,
+      "sha256": "ae0773b3af1c341b92a7062b40734611b0a195d116260e65d0e0f3cd3e683f42"
+    },
+    "포르쉐바이브_취합_6/포르쉐바이브_취합_6.assets/timeline-frames.manifest.json": {
+      "size": 951,
+      "sha256": "76e3eabc517f33aae0781b0fbf8f243a7b65172f5e046baeb9a70eed83cb673e"
+    },
+    "포르쉐바이브_취합_6/포르쉐바이브_취합_6.assets/timeline-subtitles.frames.json": {
+      "size": 109632,
+      "sha256": "21f3efcac5d6affd92b11cd48abb643d16f3e1d431aa8ad8cdad5f1e5a907e9c"
+    },
+    "포르쉐바이브_취합_6/포르쉐바이브_취합_6.assets/waveform-peaks.manifest.json": {
+      "size": 322456,
+      "sha256": "c2aa7e6c0c54b049925c8bc7ffd821dd79aeb4be11bf6336ab12cf7be88be6f7"
+    },
+    "포르쉐바이브_취합_6/포르쉐바이브_취합_6.assets/waveform-peaks.tpwpeak": {
+      "size": 439968,
+      "sha256": "30e7c5c760851160608cb1cc300229d3611299b2ed70b0b4f332dd7cd87e507c"
+    },
+    "포르쉐바이브_취합_6/포르쉐바이브_취합_6.assets/waveform-source-peaks-1bd0f81f345bc931.manifest.json": {
+      "size": 444,
+      "sha256": "2a20aa5a0ff3bc44ee8607ffee1002d09518146cc001369fd60d63e690ab6a96"
+    },
+    "포르쉐바이브_취합_6/포르쉐바이브_취합_6.assets/waveform-source-peaks-1bd0f81f345bc931.tpwpeak": {
+      "size": 427441,
+      "sha256": "6b5f1f5eb918d4fca35a01ebc0dc2d3877afec58f6e051d6910b94f74c0d855e"
+    },
+    "포르쉐바이브_취합_6/포르쉐바이브_취합_6.assets/포르쉐바이브_취합_6.backup.srt": {
+      "size": 35125,
+      "sha256": "1811ec7a3812b02d35454bfaad9dcdfbce36ecc095eee1b1eea09425206c073f"
+    },
+    "포르쉐바이브_취합_6/포르쉐바이브_취합_6.assets/포르쉐바이브_취합_6.srt": {
+      "size": 35125,
+      "sha256": "1811ec7a3812b02d35454bfaad9dcdfbce36ecc095eee1b1eea09425206c073f"
+    },
+    "포르쉐바이브_취합_6/포르쉐바이브_취합_6.fcpxml": {
+      "size": 190057,
+      "sha256": "1b9cb8dca739c9da32e8c1986ef343a70dd145ed8286dee99b647c38adbaba9e"
+    }
+  },
+  "queue57": {
+    "items/172531F8-5167-4398-AD03-7FA4C479F156/revisions/31EA6BFA-73AE-460C-9EB1-3B7826B1F4CA/DJI_20261003122305_0005_D_stt1.srt": {
+      "size": 1400,
+      "sha256": "e12837f3ebc2ea06e96a92b6d3cdcb75db76036ba4355454a653325ed356fcce"
+    },
+    "items/172531F8-5167-4398-AD03-7FA4C479F156/revisions/31EA6BFA-73AE-460C-9EB1-3B7826B1F4CA/DJI_20261003122305_0005_D_stt2.srt": {
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "items/172531F8-5167-4398-AD03-7FA4C479F156/revisions/31EA6BFA-73AE-460C-9EB1-3B7826B1F4CA/captions.mov": {
+      "size": 347792,
+      "sha256": "db433f2c4f8880ba78a9e048ea9c4b56c5215da68ebfa40900c7e86a169850c1"
+    },
+    "items/172531F8-5167-4398-AD03-7FA4C479F156/revisions/31EA6BFA-73AE-460C-9EB1-3B7826B1F4CA/captions.srt": {
+      "size": 1399,
+      "sha256": "829fb001c06f67028e5561be8b203afef4c7f5522949a46005f1c099ab3a2799"
+    },
+    "items/24EA2499-A328-4637-B295-7EB9AA609F8C/revisions/D0AB6AD0-7697-4486-BD22-1B7BEBAE68F3/DJI_20261003122536_0006_D_stt1.srt": {
+      "size": 1689,
+      "sha256": "e65f5e77c50a8aac68c68a6680f8de471162f4b05334c20a317e2bb950f7960b"
+    },
+    "items/24EA2499-A328-4637-B295-7EB9AA609F8C/revisions/D0AB6AD0-7697-4486-BD22-1B7BEBAE68F3/DJI_20261003122536_0006_D_stt2.srt": {
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "items/24EA2499-A328-4637-B295-7EB9AA609F8C/revisions/D0AB6AD0-7697-4486-BD22-1B7BEBAE68F3/captions.mov": {
+      "size": 395816,
+      "sha256": "62ae280301ac78a22bd066dda1bc6da959044de950e04735a0a52489636ae37f"
+    },
+    "items/24EA2499-A328-4637-B295-7EB9AA609F8C/revisions/D0AB6AD0-7697-4486-BD22-1B7BEBAE68F3/captions.srt": {
+      "size": 1688,
+      "sha256": "81c5cbe460079e556172051745bf5d6930257a0a8956df0928a29a6b703c5d6d"
+    },
+    "items/FFA1D3B6-B85A-4B1B-9DA2-86AA08B8ABD2/revisions/0DB2CA93-B03E-4A75-8A33-A1536F1292DF/DJI_20261003122840_0007_D_stt1.srt": {
+      "size": 1139,
+      "sha256": "fb21240256fe8cbf121fbcf6b547931cd1fec0e1ac25a1b5b6ba971e93e7719f"
+    },
+    "items/FFA1D3B6-B85A-4B1B-9DA2-86AA08B8ABD2/revisions/0DB2CA93-B03E-4A75-8A33-A1536F1292DF/DJI_20261003122840_0007_D_stt2.srt": {
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "items/FFA1D3B6-B85A-4B1B-9DA2-86AA08B8ABD2/revisions/0DB2CA93-B03E-4A75-8A33-A1536F1292DF/captions.mov": {
+      "size": 292886,
+      "sha256": "5383311356158aae80eeccb3aaa7f52f82863c90099260d146e3b4ac1d7834cd"
+    },
+    "items/FFA1D3B6-B85A-4B1B-9DA2-86AA08B8ABD2/revisions/0DB2CA93-B03E-4A75-8A33-A1536F1292DF/captions.srt": {
+      "size": 1138,
+      "sha256": "a31b8c1e7cf417a16e74c971ea41f5f822468fe6916f1438901a599c773c637e"
+    },
+    "panel-dismissed.json": {
+      "size": 5,
+      "sha256": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa"
+    },
+    "project-deletion.json": {
+      "size": 47,
+      "sha256": "9243cfa41f334a11951257477eaf41cbf2811a3e917502d776f9a166f9b26444"
+    },
+    "queue.json": {
+      "size": 271624,
+      "sha256": "113fd2333f66863dd304d2610b72242d908cf7b51492cc3160950610cff8ebc4"
+    }
+  },
+  "queue78": {
+    "items/05BB3110-B49C-449B-BA11-A10683FF3A2A/revisions/DFE33BF4-C667-4759-8D3D-96FBFE158809/DJI_20260619142437_0076_D_stt1.srt": {
+      "size": 2789,
+      "sha256": "a95949e33844e2f9bbcf59c9962c23b10597024b66a79b9d2dee9799dd6fef18"
+    },
+    "items/05BB3110-B49C-449B-BA11-A10683FF3A2A/revisions/DFE33BF4-C667-4759-8D3D-96FBFE158809/DJI_20260619142437_0076_D_stt2.srt": {
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "items/05BB3110-B49C-449B-BA11-A10683FF3A2A/revisions/DFE33BF4-C667-4759-8D3D-96FBFE158809/captions.mov": {
+      "size": 216482,
+      "sha256": "215919f5a33aae99ef30ad698276c5f165b65ddb5deaa0b9ecb99dbe5ca22ada"
+    },
+    "items/05BB3110-B49C-449B-BA11-A10683FF3A2A/revisions/DFE33BF4-C667-4759-8D3D-96FBFE158809/captions.srt": {
+      "size": 2788,
+      "sha256": "5bda2ad52408e86eb4fedc2953563804100cbb6228dca3c60b31e923ffbbded4"
+    },
+    "items/0EA60977-8627-4EFF-A115-A652C4CF0753/revisions/2C7F6EA9-B666-4097-B84E-34A0E0B01B22/DJI_20260619142657_0077_D_stt1.srt": {
+      "size": 3858,
+      "sha256": "926aaf86526b0f3c9b086ac41aa6ef3c2918d78c1834d22cb309dcc83003b3ec"
+    },
+    "items/0EA60977-8627-4EFF-A115-A652C4CF0753/revisions/2C7F6EA9-B666-4097-B84E-34A0E0B01B22/DJI_20260619142657_0077_D_stt2.srt": {
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "items/0EA60977-8627-4EFF-A115-A652C4CF0753/revisions/2C7F6EA9-B666-4097-B84E-34A0E0B01B22/captions.mov": {
+      "size": 304159,
+      "sha256": "a37bef2c7fd8d17e756413fa4c8d5830053d607ceb07f57c7e2c2b19f1a495c8"
+    },
+    "items/0EA60977-8627-4EFF-A115-A652C4CF0753/revisions/2C7F6EA9-B666-4097-B84E-34A0E0B01B22/captions.srt": {
+      "size": 3857,
+      "sha256": "2dde881221f9d044d33efa8f9b1b620aa35626b638ef45b9a0a7c44b171a8f0a"
+    },
+    "items/0FDEFB87-8ACD-44BF-AF85-94644C209707/revisions/E17E4630-5278-47D2-8893-89774B4AA0BB/captions.mov": {
+      "size": 76858,
+      "sha256": "cf69eee1bfc3eedbd1901d1fcb2299e0246a83bd682f2fcfec2da5824566a8b7"
+    },
+    "items/0FDEFB87-8ACD-44BF-AF85-94644C209707/revisions/E17E4630-5278-47D2-8893-89774B4AA0BB/captions.srt": {
+      "size": 1129,
+      "sha256": "d477b62e01c6bb6137104a09258063b5282f08301ee329c41570b271acac0aed"
+    },
+    "items/162E82B6-7BF1-4904-B794-9C0CF84FB60B/revisions/2B6B019B-FB9D-4EC5-A7C2-C20E060E3E1B/DJI_20260619144459_0080_D_stt1.srt": {
+      "size": 9804,
+      "sha256": "6bf927a021d63d3a7d4a935fa4de94543f119a713ab02edd9305bc515c04ad27"
+    },
+    "items/162E82B6-7BF1-4904-B794-9C0CF84FB60B/revisions/2B6B019B-FB9D-4EC5-A7C2-C20E060E3E1B/DJI_20260619144459_0080_D_stt2.srt": {
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "items/162E82B6-7BF1-4904-B794-9C0CF84FB60B/revisions/2B6B019B-FB9D-4EC5-A7C2-C20E060E3E1B/captions.mov": {
+      "size": 681223,
+      "sha256": "89a5a6bb2eb5c3ba06c99f4f3a9d37658358b7cbef828e674ccd4ffcf503883c"
+    },
+    "items/162E82B6-7BF1-4904-B794-9C0CF84FB60B/revisions/2B6B019B-FB9D-4EC5-A7C2-C20E060E3E1B/captions.srt": {
+      "size": 9803,
+      "sha256": "50da0cc6d16b76e57cfb9a057b2f33ff6d0b613ceb4da0afb510900684ae42c6"
+    },
+    "items/162E82B6-7BF1-4904-B794-9C0CF84FB60B/revisions/DC037824-C72E-4171-B058-B96C676EACEF/DJI_20260619144459_0080_D_stt1.srt": {
+      "size": 9712,
+      "sha256": "661a5e86555891eb95cb015f5ea7bdab6b864b119ee94ae7bd3343416c512b2f"
+    },
+    "items/162E82B6-7BF1-4904-B794-9C0CF84FB60B/revisions/DC037824-C72E-4171-B058-B96C676EACEF/DJI_20260619144459_0080_D_stt2.srt": {
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "items/1B668EE3-8D5A-44DE-9094-137304BD787F/revisions/526C9D1B-FB30-431C-8C91-3788F9131F90/DJI_20260619142135_0074_D_stt1.srt": {
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "items/1B668EE3-8D5A-44DE-9094-137304BD787F/revisions/526C9D1B-FB30-431C-8C91-3788F9131F90/DJI_20260619142135_0074_D_stt2.srt": {
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "items/1B668EE3-8D5A-44DE-9094-137304BD787F/revisions/526C9D1B-FB30-431C-8C91-3788F9131F90/captions.srt": {
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "items/1FB7BE30-93C1-4436-9FC6-D6A99E58FB9E/revisions/1725C02E-4D66-4613-B5C7-E68054B951EE/DJI_20260619150746_0083_D_stt1.srt": {
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "items/1FB7BE30-93C1-4436-9FC6-D6A99E58FB9E/revisions/1725C02E-4D66-4613-B5C7-E68054B951EE/DJI_20260619150746_0083_D_stt2.srt": {
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "items/1FB7BE30-93C1-4436-9FC6-D6A99E58FB9E/revisions/1725C02E-4D66-4613-B5C7-E68054B951EE/captions.srt": {
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "items/2A3A013E-FF7C-4A55-A022-E9403C486EA0/revisions/7E90FB39-361E-4A2A-90D6-EE0843B111C2/captions.mov": {
+      "size": 117590,
+      "sha256": "b3d301ab70cb76c48f11086e182349a68c96b898c43a47b6e5be256dee012b7a"
+    },
+    "items/2A3A013E-FF7C-4A55-A022-E9403C486EA0/revisions/7E90FB39-361E-4A2A-90D6-EE0843B111C2/captions.srt": {
+      "size": 1669,
+      "sha256": "56baf037850b48e3dea33a9d4e0a2d6fa875c9f0e95ba0399bfbc011b2b2ced6"
+    },
+    "items/434F644F-F1E6-444F-ABF0-C6B6641B33CB/revisions/16BB25CB-2DF9-48ED-9D78-C0B95AB6B0CC/DJI_20260619152021_0087_D_stt1.srt": {
+      "size": 4589,
+      "sha256": "2b8db835086862f4bc40b40d3f5d557fb60a0b9a46489fe489f2b99a1ac54581"
+    },
+    "items/434F644F-F1E6-444F-ABF0-C6B6641B33CB/revisions/16BB25CB-2DF9-48ED-9D78-C0B95AB6B0CC/DJI_20260619152021_0087_D_stt2.srt": {
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "items/434F644F-F1E6-444F-ABF0-C6B6641B33CB/revisions/16BB25CB-2DF9-48ED-9D78-C0B95AB6B0CC/captions.mov": {
+      "size": 316076,
+      "sha256": "037a2aa68a137f019f2b3c941481a1bfdddf9b3fe2e89a0c850cf7e0a65df6fc"
+    },
+    "items/434F644F-F1E6-444F-ABF0-C6B6641B33CB/revisions/16BB25CB-2DF9-48ED-9D78-C0B95AB6B0CC/captions.srt": {
+      "size": 4588,
+      "sha256": "995012c4d2006da14ca50e4aef60afe239bee4289744efd154fe9b10910355ac"
+    },
+    "items/4C76A1A8-0766-4AC2-806E-E55E224B0E18/revisions/596CFD18-053F-402B-AA9E-138C2D87BCAE/captions.mov": {
+      "size": 2144363,
+      "sha256": "458503ff1da9e9e26b48e32b441e90e08113d144878a1c4661e4a60fd397eb7a"
+    },
+    "items/4C76A1A8-0766-4AC2-806E-E55E224B0E18/revisions/596CFD18-053F-402B-AA9E-138C2D87BCAE/captions.srt": {
+      "size": 30710,
+      "sha256": "455e12b7729907869d8f8dcce43fc636513ab6c8963da2dd6e753bfb15e5aa5a"
+    },
+    "items/4F98EB6A-5C43-434A-AB16-C19C21AD3F39/revisions/D5A37875-4F2A-48C3-9B66-958C3F9296B5/captions.mov": {
+      "size": 2151257,
+      "sha256": "93ae374606969af3f89f27e5579c17980adcda06e4dfea8b211e8a9d48ea2e0c"
+    },
+    "items/4F98EB6A-5C43-434A-AB16-C19C21AD3F39/revisions/D5A37875-4F2A-48C3-9B66-958C3F9296B5/captions.srt": {
+      "size": 29331,
+      "sha256": "d1a92c73a6a3f60bd591c496471dd24b1af597abbdbd9601bbf6a359e81bd21c"
+    },
+    "items/54A3DD9B-6550-4F4F-8508-CA175CECC5D3/revisions/A961AE78-D00C-41B6-86C4-C6159E671134/captions.mov": {
+      "size": 1171069,
+      "sha256": "024369a193103637cc8ab94b60c1fbf624f7607197460251233eaa155ff31e60"
+    },
+    "items/54A3DD9B-6550-4F4F-8508-CA175CECC5D3/revisions/A961AE78-D00C-41B6-86C4-C6159E671134/captions.srt": {
+      "size": 16326,
+      "sha256": "5b8b40cb6ac206d6f69a374df7799e71366c4cedb8cf4118899fdb937ad9363f"
+    },
+    "items/6C298A32-90BE-4343-AB20-E9A4E2278D39/revisions/FAD3DD51-3727-4C5D-844F-B441A046C4A9/DJI_20260619144211_0079_D_stt1.srt": {
+      "size": 2375,
+      "sha256": "97bc7dac23fba962268d23a09f6a4f794771a7da27a66bb769ec4a638ee720b7"
+    },
+    "items/6C298A32-90BE-4343-AB20-E9A4E2278D39/revisions/FAD3DD51-3727-4C5D-844F-B441A046C4A9/DJI_20260619144211_0079_D_stt2.srt": {
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "items/6C298A32-90BE-4343-AB20-E9A4E2278D39/revisions/FAD3DD51-3727-4C5D-844F-B441A046C4A9/captions.mov": {
+      "size": 160361,
+      "sha256": "92f127794c3d5605628cbf324f7876f3c4399701d1ff641576223b638c84d0df"
+    },
+    "items/6C298A32-90BE-4343-AB20-E9A4E2278D39/revisions/FAD3DD51-3727-4C5D-844F-B441A046C4A9/captions.srt": {
+      "size": 2374,
+      "sha256": "4e3360f208325c3a59426296b247e949ee46f0160b86c6a87090a57e89340f90"
+    },
+    "items/6FDA56F1-3B71-4C51-86EE-139F2F51E9BE/revisions/30B25185-91F9-49EB-B524-A2148C8815BE/DJI_20260619151806_0086_D_stt1.srt": {
+      "size": 2490,
+      "sha256": "9d2c1ec0ab41c762eb5e71130f3c1ffb6a33e75023fdad97f2f4167a4c9d806e"
+    },
+    "items/6FDA56F1-3B71-4C51-86EE-139F2F51E9BE/revisions/30B25185-91F9-49EB-B524-A2148C8815BE/DJI_20260619151806_0086_D_stt2.srt": {
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "items/6FDA56F1-3B71-4C51-86EE-139F2F51E9BE/revisions/30B25185-91F9-49EB-B524-A2148C8815BE/captions.mov": {
+      "size": 175955,
+      "sha256": "591c707ba39d8255f109ba5069390925302923159900347a988a03cb2e6361ef"
+    },
+    "items/6FDA56F1-3B71-4C51-86EE-139F2F51E9BE/revisions/30B25185-91F9-49EB-B524-A2148C8815BE/captions.srt": {
+      "size": 2489,
+      "sha256": "feef9dca3c48868cbf88a34507f0078eae151bc23db6f2d25cbd9c0517c7f130"
+    },
+    "items/7A6E9FE8-6147-410B-AD14-2C89643394D1/revisions/02DF6597-676F-4218-8FA4-419A66A0DF15/DJI_20260619150831_0084_D_stt1.srt": {
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "items/7A6E9FE8-6147-410B-AD14-2C89643394D1/revisions/02DF6597-676F-4218-8FA4-419A66A0DF15/DJI_20260619150831_0084_D_stt2.srt": {
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "items/7A6E9FE8-6147-410B-AD14-2C89643394D1/revisions/02DF6597-676F-4218-8FA4-419A66A0DF15/captions.srt": {
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "items/7CA803ED-7D40-4E00-9E01-36B06003E9F1/revisions/80D02EA7-F55C-42A8-910B-3A7B831B98A1/DJI_20260619145118_0081_D_stt1.srt": {
+      "size": 7042,
+      "sha256": "17705e96c78fdd787d3b43e14732404adb4e7c13a7522d8f1b38a4cb8658b780"
+    },
+    "items/7CA803ED-7D40-4E00-9E01-36B06003E9F1/revisions/80D02EA7-F55C-42A8-910B-3A7B831B98A1/DJI_20260619145118_0081_D_stt2.srt": {
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "items/7CA803ED-7D40-4E00-9E01-36B06003E9F1/revisions/80D02EA7-F55C-42A8-910B-3A7B831B98A1/captions.mov": {
+      "size": 465934,
+      "sha256": "06cea06649c419eb5fa02522bca996afb533cd0cd312f99d7d84a762ef4089e6"
+    },
+    "items/7CA803ED-7D40-4E00-9E01-36B06003E9F1/revisions/80D02EA7-F55C-42A8-910B-3A7B831B98A1/captions.srt": {
+      "size": 7041,
+      "sha256": "fac968060cbd1b291422b49567f8ee5058a4c9611fd522df8c0ea7519174656c"
+    },
+    "items/7E424CBC-8F4C-46BA-B3BD-F9EBE7F6C6FB/revisions/4145B402-6EAD-4ECB-A74F-CA5B038B21A8/DJI_20260619150841_0085_D_stt1.srt": {
+      "size": 6496,
+      "sha256": "74c5e151b9675bdf5709de71b2208d36895f4a6cb515bce183ffc2a3e2eda046"
+    },
+    "items/7E424CBC-8F4C-46BA-B3BD-F9EBE7F6C6FB/revisions/4145B402-6EAD-4ECB-A74F-CA5B038B21A8/DJI_20260619150841_0085_D_stt2.srt": {
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "items/7E424CBC-8F4C-46BA-B3BD-F9EBE7F6C6FB/revisions/F0A18489-CB70-4EB5-B131-E694B3883533/DJI_20260619150841_0085_D_stt1.srt": {
+      "size": 6660,
+      "sha256": "c3de9b583ff15a3422e14d25d132c44b33e45b3d215815cf141b68e140707e6a"
+    },
+    "items/7E424CBC-8F4C-46BA-B3BD-F9EBE7F6C6FB/revisions/F0A18489-CB70-4EB5-B131-E694B3883533/DJI_20260619150841_0085_D_stt2.srt": {
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "items/7E424CBC-8F4C-46BA-B3BD-F9EBE7F6C6FB/revisions/F0A18489-CB70-4EB5-B131-E694B3883533/captions.mov": {
+      "size": 404042,
+      "sha256": "5fff8323c9d47242cf7424dce49e92f5d7c524afeb0cf8fc24a7a473f4361e78"
+    },
+    "items/7E424CBC-8F4C-46BA-B3BD-F9EBE7F6C6FB/revisions/F0A18489-CB70-4EB5-B131-E694B3883533/captions.srt": {
+      "size": 6659,
+      "sha256": "e05ff37d4553af842fa64add8c96bf1756869ede93bcf873e1448094a5ea1121"
+    },
+    "items/B080A530-2AF5-4CD2-9BD8-A9A74FAF8D4B/revisions/83419119-0EAD-4942-B79D-55FC607B4C01/DJI_20260619142931_0078_D_stt1.srt": {
+      "size": 17777,
+      "sha256": "39802583276617be17e3a9ad5f1a5a52f2b0b63d23f828ce0b569a2a723fff77"
+    },
+    "items/B080A530-2AF5-4CD2-9BD8-A9A74FAF8D4B/revisions/83419119-0EAD-4942-B79D-55FC607B4C01/DJI_20260619142931_0078_D_stt2.srt": {
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "items/B080A530-2AF5-4CD2-9BD8-A9A74FAF8D4B/revisions/83419119-0EAD-4942-B79D-55FC607B4C01/captions.mov": {
+      "size": 1308813,
+      "sha256": "009f6b3ae9e2d4f04feeef03ca1d3cfaca15513ded6a33a3748df57350500331"
+    },
+    "items/B080A530-2AF5-4CD2-9BD8-A9A74FAF8D4B/revisions/83419119-0EAD-4942-B79D-55FC607B4C01/captions.srt": {
+      "size": 17776,
+      "sha256": "148ccb58dd563c5a5ba6b929f4c1afd81c61869aa10a0a1e4b218f38a411e39f"
+    },
+    "items/B080A530-2AF5-4CD2-9BD8-A9A74FAF8D4B/revisions/D252C686-A3DA-4ADC-9966-3C482569025F/DJI_20260619142931_0078_D_stt1.srt": {
+      "size": 17740,
+      "sha256": "4f29839ff3f457330390a4de38eb6240ec4aec646a53507f0cfbf91acb5c8788"
+    },
+    "items/B080A530-2AF5-4CD2-9BD8-A9A74FAF8D4B/revisions/D252C686-A3DA-4ADC-9966-3C482569025F/DJI_20260619142931_0078_D_stt2.srt": {
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "items/B1D4CF2F-C6C1-4304-AC72-776D55FE7F67/revisions/53B34D81-E05A-46B6-B09B-98DFFA4C1EC1/DJI_20260619142342_0075_D_stt1.srt": {
+      "size": 409,
+      "sha256": "349df5c0a4c31e34adee47c701da8789464a26509c1037f11a26bafcd7cfc29c"
+    },
+    "items/B1D4CF2F-C6C1-4304-AC72-776D55FE7F67/revisions/53B34D81-E05A-46B6-B09B-98DFFA4C1EC1/DJI_20260619142342_0075_D_stt2.srt": {
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "items/B1D4CF2F-C6C1-4304-AC72-776D55FE7F67/revisions/53B34D81-E05A-46B6-B09B-98DFFA4C1EC1/captions.mov": {
+      "size": 30462,
+      "sha256": "f87268577b410b4caa1e918a7beaf15b9d84596e8003550cee74ef6140f594a4"
+    },
+    "items/B1D4CF2F-C6C1-4304-AC72-776D55FE7F67/revisions/53B34D81-E05A-46B6-B09B-98DFFA4C1EC1/captions.srt": {
+      "size": 408,
+      "sha256": "1a4a4fee6ba528a453e07a3862361edcad92a4a4e1eb991dbcea64281734839e"
+    },
+    "items/D583D14B-9705-45E8-801F-F9B9852FEFC9/revisions/2A4732BE-B250-4AB4-BDB5-E7B5C68DCBEF/DJI_20260619145741_0082_D_stt1.srt": {
+      "size": 11429,
+      "sha256": "81a02f100834432adb50e01ce9f5107942855ad73c25cbd4e4d69090114a8153"
+    },
+    "items/D583D14B-9705-45E8-801F-F9B9852FEFC9/revisions/2A4732BE-B250-4AB4-BDB5-E7B5C68DCBEF/DJI_20260619145741_0082_D_stt2.srt": {
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "items/D583D14B-9705-45E8-801F-F9B9852FEFC9/revisions/2A4732BE-B250-4AB4-BDB5-E7B5C68DCBEF/captions.mov": {
+      "size": 829967,
+      "sha256": "ff17480fd5e974bd021639059c65f2529a19eac3417cbd8ed6c4a7b39c7e71bf"
+    },
+    "items/D583D14B-9705-45E8-801F-F9B9852FEFC9/revisions/2A4732BE-B250-4AB4-BDB5-E7B5C68DCBEF/captions.srt": {
+      "size": 11428,
+      "sha256": "c097b8fae2f91436a1fa91058d1fa010ac19eba9c4da840057d053b0c122e561"
+    },
+    "items/F857970B-3560-4115-BDEF-FAC90A805926/revisions/407A5356-1783-4022-B519-B2EB7AA4DBBC/DJI_20260619152417_0088_D_stt1.srt": {
+      "size": 1716,
+      "sha256": "0a0384d5e4505169a1a60f59bd80494b1aa9d04fd7ecf05a85815b7f87a36882"
+    },
+    "items/F857970B-3560-4115-BDEF-FAC90A805926/revisions/407A5356-1783-4022-B519-B2EB7AA4DBBC/DJI_20260619152417_0088_D_stt2.srt": {
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "items/F857970B-3560-4115-BDEF-FAC90A805926/revisions/407A5356-1783-4022-B519-B2EB7AA4DBBC/captions.mov": {
+      "size": 131415,
+      "sha256": "ebf235d2e9f4f113ec08390eaef9df863e291d90813613c2577a3cd94f1ca232"
+    },
+    "items/F857970B-3560-4115-BDEF-FAC90A805926/revisions/407A5356-1783-4022-B519-B2EB7AA4DBBC/captions.srt": {
+      "size": 1715,
+      "sha256": "ad318c510803c8544dd71824f462dabe18173d8c3bb8c07151a4f6e62126b41d"
+    },
+    "panel-dismissed.json": {
+      "size": 4,
+      "sha256": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+    },
+    "project-deletion.json": {
+      "size": 47,
+      "sha256": "7879a76c13b8aa435dba2122219d3423015fa2daee73fc7535c5b1775fa8eaee"
+    },
+    "queue.json": {
+      "size": 396085,
+      "sha256": "ff4173a3b845ecb0316eaa35151d45f90ecb7b43e96def9ab5f1cf7dbdf8f860"
+    }
+  }
+}

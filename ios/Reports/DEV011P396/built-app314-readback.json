@@ -1,0 +1,14 @@
+{
+  "bundle_id": "com.taption.studio",
+  "version": "00.03.10",
+  "build": "314",
+  "provenance": {
+    "build_tag": "main@157c3beb5296",
+    "commit_sha": "157c3beb529650cdec3c2f69bf585b4903a54b97",
+    "source_date": "2026-10-11"
+  },
+  "signature": "verified_deep_strict",
+  "app_path": "/tmp/taption-dev010p372-device/Build/Products/Debug-iphoneos/Taption.app",
+  "executable_sha256": "08915299be482adcb01ea798b03465b57c6345f237dabb0168b56620a2e411f0",
+  "build_exit": 0
+}

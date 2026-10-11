@@ -1,0 +1,53 @@
+{
+  "id" : 39651,
+  "status" : "done",
+  "results" : [
+    {
+      "ok" : true,
+      "ms" : 1973,
+      "op" : "tap"
+    },
+    {
+      "op" : "wait",
+      "ok" : true,
+      "ms" : 805
+    },
+    {
+      "ok" : true,
+      "ms" : 2030,
+      "op" : "tap"
+    },
+    {
+      "op" : "tap",
+      "ms" : 2025,
+      "ok" : true
+    },
+    {
+      "op" : "tap",
+      "ms" : 2039,
+      "ok" : true
+    },
+    {
+      "exists" : true,
+      "frame" : "572,396,221,45",
+      "enabled" : true,
+      "hittable" : true,
+      "ok" : true,
+      "label" : "프레임 이동",
+      "value" : "15",
+      "op" : "get",
+      "ms" : 713
+    },
+    {
+      "exists" : true,
+      "hittable" : true,
+      "ok" : true,
+      "op" : "get",
+      "ms" : 675,
+      "enabled" : true,
+      "label" : "확인",
+      "frame" : "765,676,82,44",
+      "value" : ""
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "status" : "done",
+  "id" : 39620,
+  "results" : [
+    {
+      "ok" : true,
+      "op" : "activate",
+      "ms" : 64
+    },
+    {
+      "op" : "tap",
+      "ms" : 2067,
+      "ok" : true
+    },
+    {
+      "ok" : true,
+      "op" : "wait",
+      "ms" : 1005
+    }
+  ]
+}

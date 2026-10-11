@@ -1,0 +1,69 @@
+{
+  "synthesized_command": 39639,
+  "popup_remained_visible": true,
+  "escape_callbacks": 0,
+  "enter_positive_control_events": [
+    {
+      "automation_session_id": "EC9B7F2C-38DA-4C29-8D77-151B419890E7",
+      "event": "input_keyboard",
+      "input_kind": "keyboard",
+      "is_text_editing": false,
+      "key": "\r",
+      "key_code": 40,
+      "log_sequence": 457,
+      "modifiers": "none",
+      "phase": "began",
+      "process_uptime_ms": 168350196,
+      "screen": "editor",
+      "screen_mode": "editor",
+      "timestamp": "2026-10-11T11:34:25.988Z"
+    },
+    {
+      "automation_session_id": "EC9B7F2C-38DA-4C29-8D77-151B419890E7",
+      "event": "input_keyboard",
+      "input_kind": "keyboard",
+      "is_text_editing": true,
+      "key": "\r",
+      "key_code": 40,
+      "log_sequence": 491,
+      "modifiers": "none",
+      "phase": "ended",
+      "process_uptime_ms": 168350325,
+      "screen": "editor",
+      "screen_mode": "editor_text_editing",
+      "timestamp": "2026-10-11T11:34:26.117Z"
+    },
+    {
+      "automation_session_id": "EC9B7F2C-38DA-4C29-8D77-151B419890E7",
+      "event": "input_keyboard",
+      "input_kind": "keyboard",
+      "is_text_editing": false,
+      "key": "\r",
+      "key_code": 40,
+      "log_sequence": 725,
+      "modifiers": "none",
+      "phase": "began",
+      "process_uptime_ms": 168504083,
+      "screen": "editor",
+      "screen_mode": "editor",
+      "timestamp": "2026-10-11T11:36:59.871Z"
+    },
+    {
+      "automation_session_id": "EC9B7F2C-38DA-4C29-8D77-151B419890E7",
+      "event": "input_keyboard",
+      "input_kind": "keyboard",
+      "is_text_editing": false,
+      "key": "\r",
+      "key_code": 40,
+      "log_sequence": 727,
+      "modifiers": "none",
+      "phase": "ended",
+      "process_uptime_ms": 168504200,
+      "screen": "editor",
+      "screen_mode": "editor",
+      "timestamp": "2026-10-11T11:36:59.987Z"
+    }
+  ],
+  "verdict": "unproved_physical_escape; synthetic Escape did not reach instrumented responder",
+  "optional_user_keyboard_check": "requested; no reply at time of continuing other UI checks"
+}

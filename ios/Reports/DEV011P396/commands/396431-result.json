@@ -1,0 +1,58 @@
+{
+  "status" : "done",
+  "id" : 396431,
+  "results" : [
+    {
+      "inputAPI" : "typeKey:modifierFlags:",
+      "ms" : 578,
+      "ok" : true,
+      "requestedKey" : "left",
+      "rawValue" : "←",
+      "op" : "hardwareKey"
+    },
+    {
+      "ok" : false,
+      "op" : "get",
+      "exists" : false,
+      "ms" : 121
+    },
+    {
+      "rawValue" : "",
+      "ok" : true,
+      "requestedKey" : "f3",
+      "op" : "hardwareKey",
+      "ms" : 516,
+      "inputAPI" : "typeKey:modifierFlags:"
+    },
+    {
+      "ok" : true,
+      "op" : "wait",
+      "ms" : 505
+    },
+    {
+      "inputAPI" : "typeKey:modifierFlags:",
+      "requestedKey" : "left",
+      "op" : "hardwareKey",
+      "ms" : 673,
+      "rawValue" : "←",
+      "ok" : true
+    },
+    {
+      "ok" : false,
+      "op" : "get",
+      "exists" : false,
+      "ms" : 142
+    },
+    {
+      "op" : "get",
+      "ok" : true,
+      "label" : "",
+      "value" : "overlap 0 | keyboardHide 9 | keyboardWillShow 2 | keyboardDidShow 6 | editingSession 1 | editingSurface timeline | route 1 | controllerRoute 1 | retain 0 | retentionResponder 0 | activeReg 1 | focusedReg 1 | textResponder 1 | visibleSession 0 | hardwareKeyboard 1 | layoutKeyboardHeight 0 | pending 0 | acquire 1 | selectedIndex 1 | editingTimelineIndex 1 | editingTimeline 1 | forceTimeline 0 | didForceTimeline 0 | editorCount 3 | timelineCount 3 | lastTrace edit_mode_toggle:scene_resolved>edit_mode_toggle:target_resolved>text_editing:begin_requested:timeline-edit>text_focus_transfer:prepared>timeline_user_navigation:began>text_focus:focus_acquisition_scheduled>text_editing:begin_committed:timeline-edit>edit_mode_toggle:entry_result",
+      "frame" : "0,0,1374,1044",
+      "ms" : 684,
+      "enabled" : true,
+      "exists" : true,
+      "hittable" : true
+    }
+  ]
+}

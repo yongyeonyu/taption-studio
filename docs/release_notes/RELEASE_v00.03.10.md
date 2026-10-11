@@ -4,7 +4,7 @@
 - Document version: `00.03.10-ios`
 - App build number: `314`
 - Request: `DEV011P396`. 승인된 편집 수정의 main 커밋·푸시, iPad 설치와 실기기 검증.
-- Source freeze: `fe017990e5953daeb53136c7394006e65ea357ff`의 앱 구현을 유지하고 버전 소유자만 갱신한다. 설치 후보의 정확한 커밋은 `ios/Reports/DEV011P396/candidate-314.json`에 기록하며 이후 결과 문서 커밋과 구분한다.
+- Source freeze: `fe017990e5953daeb53136c7394006e65ea357ff`의 앱 구현을 유지하고 버전 소유자만 갱신한다. 설치 후보는 `157c3beb529650cdec3c2f69bf585b4903a54b97`이며 이후 결과 문서 커밋과 구분한다.
 - Delivery scope: connected iPad install, installed version/source readback, focused editing verification and project/queue preservation. TestFlight와 장시간 컷/STT 재생성은 포함하지 않는다.
 
 ## Changes
@@ -19,11 +19,13 @@
 
 - Shift+좌우 최종 소스 동결 exact58/58 PASS, 누락/실패/스킵0. iPad/iPhone 시뮬레이터에서 실제 첨부 영상과 통제 자막으로 방향·경계·Enter 확정·Undo·터치 취소 후 입력 등32항목 PASS. `ios/Reports/KEY011M395/`.
 - 위/아래 커서 exact41/41, 소프트 키보드19/19, 자막 분할42/42, 경계 탐색29/29 및 각 소유자의 시뮬레이터 실행 근거는 기존 Reports에서 재사용한다. 실기기 결과로 확대하지 않는다.
-- 314 버전 checkpoint exact1/1·실패/누락/스킵0, 버전/문서 검사 PASS. 기기 빌드/서명, 설치/실행과 설치본 SHA, 물리 화면 및 최종 보존 검증은 이번 전달 사이클에서 확인 후 기록한다.
+- 314 checkpoint exact1/1, canonical 기기 빌드/서명/설치/실행 PASS. Help의 전체 후보 SHA와 CoreDevice314 일치. iPad UI runner exact1/1과 별도 동작24개 PASS. 실제 Esc 사용자 확인/수신 로그, 소프트 키보드5버튼, 자막+NLE clip 경계, 끝 글자2분할을 확인했다. 하드웨어 키 대부분은 XCTest 합성이며 전체 물리 키보드 확인과 구분한다.
+- 정상 `포르쉐 바이브 최종`505표시행/489원본자막 및 F41015·11:24로 복귀. 기존 프로젝트428파일/큐91파일 동일·누락0, 파생 waveform cache2파일만 재열기에서 갱신됐고 시험 프로젝트60파일이 추가됐다. 문구·프레임·프로젝트 본체는 바이트 동일하다.
 
 ## Candidate-specific unproved gates
 
-- 실제 외부 키보드의 Shift+좌우·F2·Shift+Enter 및 Esc 수신/취소는 아직 미검증이다. 시뮬레이터 합성 Esc는 callback에 도달하지 않아 제품 성공/실패로 단정하지 않는다.
+- 실제 물리 Esc는 iPad의 합치기 팝업 취소를 확인했다. F2/Shift+좌우/Shift+Enter 등의 나머지 물리 키 조합은 미완료다. XCTest F2 명칭과 수신 HID가 다르고 합성 Esc는 미전달이었다.
+- 분할 팝업 끝 좌표 탭이 영상 gesture로 재생을 시작한 관측은 안쪽 터치와 대조가 필요하다. 끝 커서 분할 PASS는 값을 읽은 실제 화살표 버튼 경로이며 물리 I 진입은 미입증이다.
 - 소프트 키보드가 보이는 중 iPad 회전 시 위젯 표시 문제는 미완료다. 정상 최초 진입 성공과 구분한다.
 - 313 통제 ABBA의 첫 경계는91.875→50.360초였지만 전체91.882→111.704초로 늘었다. 이번 후보의 전체 실영상 컷 성능 및 VAD 경계 정확도는 별도 gate이며 설치 성공으로 닫지 않는다.
 - STT011Q387의 전체 품질, STT2/빈 구간 실제 재검증, NLE VAD 실패 및 음성 시간 차이와 사람 청취 검증은 미완료로 유지한다.

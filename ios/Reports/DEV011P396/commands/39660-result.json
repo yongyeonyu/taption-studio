@@ -1,0 +1,34 @@
+{
+  "results" : [
+    {
+      "ms" : 3770,
+      "op" : "launch",
+      "ok" : true
+    },
+    {
+      "ms" : 3005,
+      "ok" : true,
+      "op" : "wait"
+    },
+    {
+      "ok" : true,
+      "hittable" : true,
+      "frame" : "414,479,537,68",
+      "op" : "get",
+      "value" : "한글 👋 커서 위치를 함께 확인합 | 니다\n둘째 줄도 같은 위치입니다",
+      "enabled" : true,
+      "label" : "원본 자막 텍스트 분할",
+      "ms" : 792,
+      "exists" : true
+    },
+    {
+      "count" : 150,
+      "ms" : 327,
+      "op" : "tree",
+      "ok" : true,
+      "file" : "39660-split-before.txt"
+    }
+  ],
+  "status" : "done",
+  "id" : 39660
+}

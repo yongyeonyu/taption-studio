@@ -1,0 +1,59 @@
+{
+  "devices": [
+    {
+      "architecture": "arm64e",
+      "deviceId": "00008112-000964980E45401E",
+      "deviceName": "\uc18c\uc124\uac00\uc720\ubaa8\uc528\uc758 iPad Pro",
+      "modelName": "iPad Pro (12.9-inch) (6th generation)",
+      "osBuildNumber": "24A446",
+      "osVersion": "27.0.1",
+      "platform": "iOS"
+    }
+  ],
+  "testNodes": [
+    {
+      "children": [
+        {
+          "children": [
+            {
+              "children": [
+                {
+                  "children": [
+                    {
+                      "name": "Multiple Runtime Warnings",
+                      "nodeType": "Runtime Warning"
+                    }
+                  ],
+                  "duration": "33\ubd84",
+                  "durationInSeconds": 2027.6042850017548,
+                  "name": "testRemoteControlSession()",
+                  "nodeIdentifier": "RemoteControlUITests/testRemoteControlSession()",
+                  "nodeIdentifierURL": "test://com.apple.xcode/taption/TaptionUITests/RemoteControlUITests/testRemoteControlSession",
+                  "nodeType": "Test Case",
+                  "result": "Passed"
+                }
+              ],
+              "name": "RemoteControlUITests",
+              "nodeIdentifierURL": "test://com.apple.xcode/taption/TaptionUITests/RemoteControlUITests",
+              "nodeType": "Test Suite",
+              "result": "Passed"
+            }
+          ],
+          "name": "TaptionUITests",
+          "nodeIdentifierURL": "test://com.apple.xcode/taption/TaptionUITests",
+          "nodeType": "UI test bundle",
+          "result": "Passed"
+        }
+      ],
+      "name": "Taption",
+      "nodeType": "Test Plan",
+      "result": "Passed"
+    }
+  ],
+  "testPlanConfigurations": [
+    {
+      "configurationId": "1",
+      "configurationName": "Test Scheme Action"
+    }
+  ]
+}

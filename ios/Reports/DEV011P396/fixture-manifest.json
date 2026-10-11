@@ -1,0 +1,16 @@
+{
+  "source": "/Users/u_mo_c/Downloads/ScreenRecording_10-11-2026 16-48-34_1.mov",
+  "source_sha256": "4066bf25f29b69e67dd60124413f3feb968389e954b7de7426590e8d172dbfff",
+  "device_directory": "Documents/DEV011P396",
+  "files": {
+    "DEV011P396-keyboard.mov": {
+      "size": 2355021,
+      "sha256": "4066bf25f29b69e67dd60124413f3feb968389e954b7de7426590e8d172dbfff"
+    },
+    "DEV011P396-keyboard.srt": {
+      "size": 204,
+      "sha256": "1c9ace5728788ba717f4dabc87d8929f8538c6899ecd50a839ebbe2850e4c9ab"
+    }
+  },
+  "content": "User-provided real screen recording with controlled Korean multiline emoji subtitles; decoder remains enabled; not ASR or full-source cut accuracy evidence."
+}

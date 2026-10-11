@@ -1,0 +1,1 @@
+{"id": 39655, "ops": [{"op": "hardwareKey", "key": "right", "modifiers": ["shift"]}, {"op": "wait", "id": "button.subtitle_merge.merge1", "timeout": 5}, {"op": "get", "id": "button.subtitle_merge.merge1"}, {"op": "get", "id": "screen.editor"}]}

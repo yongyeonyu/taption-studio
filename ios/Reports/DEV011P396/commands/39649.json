@@ -1,0 +1,1 @@
+{"id": 39649, "ops": [{"op": "tap", "id": "button.video.editSubtitle"}, {"op": "wait", "sec": 1.5}, {"op": "get", "id": "screen.editor"}, {"op": "tap", "id": "widget.playhead.time_frame"}, {"op": "wait", "sec": 1.5}, {"op": "tree", "name": "39649-frame-popup.txt", "limit": 220}]}

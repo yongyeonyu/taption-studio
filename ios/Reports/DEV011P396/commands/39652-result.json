@@ -1,0 +1,55 @@
+{
+  "id" : 39652,
+  "status" : "done",
+  "results" : [
+    {
+      "ok" : true,
+      "ms" : 2013,
+      "op" : "tap"
+    },
+    {
+      "exists" : true,
+      "frame" : "0,555,1,2",
+      "enabled" : true,
+      "hittable" : true,
+      "ok" : true,
+      "label" : "Waveform",
+      "value" : "333 peaks | 8 cache levels | waveform loaded 333 peaks 8 cache levels | 00:00 \/ 00:03 | F 15 \/ 87",
+      "op" : "get",
+      "ms" : 700
+    },
+    {
+      "op" : "tap",
+      "ok" : true,
+      "ms" : 1963
+    },
+    {
+      "hittable" : true,
+      "op" : "get",
+      "value" : "2",
+      "ms" : 666,
+      "label" : "",
+      "frame" : "683,602,1377,72",
+      "ok" : true,
+      "enabled" : true,
+      "exists" : true
+    },
+    {
+      "ok" : false,
+      "exists" : false,
+      "ms" : 92,
+      "op" : "get"
+    },
+    {
+      "exists" : true,
+      "value" : "overlap 0 | keyboardHide 2 | keyboardWillShow 2 | keyboardDidShow 2 | editingSession 0 | editingSurface normal | route 0 | controllerRoute 0 | retain 0 | retentionResponder 0 | activeReg 0 | focusedReg 0 | textResponder 0 | visibleSession 0 | hardwareKeyboard 0 | layoutKeyboardHeight 0 | pending 0 | acquire 0 | selectedIndex 1 | editingTimelineIndex -1 | editingTimeline 0 | forceTimeline 0 | didForceTimeline 0 | editorCount 3 | timelineCount 3 | lastTrace keyboard_hide:will_hide_notification_observed>keyboard_focus_context:none_cleared_navigation_controller>keyboard_hide:did_hide_notification_observed>hardware_keyboard_activity:connection_candidate_not_promoted>hardware_keyboard_activity:layout_normalized>hardware_keyboard_activity:disconnected>timeline_user_navigation:began>nle_clip_split:requested",
+      "ok" : true,
+      "hittable" : true,
+      "ms" : 635,
+      "enabled" : true,
+      "op" : "get",
+      "label" : "",
+      "frame" : "0,0,1374,1044"
+    }
+  ]
+}

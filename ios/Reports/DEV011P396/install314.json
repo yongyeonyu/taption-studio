@@ -1,0 +1,39 @@
+{
+  "info" : {
+    "arguments" : [
+      "devicectl",
+      "device",
+      "install",
+      "app",
+      "--device",
+      "00008112-000964980E45401E",
+      "/tmp/taption-dev010p372-device/Build/Products/Debug-iphoneos/Taption.app",
+      "--timeout",
+      "180",
+      "--json-output",
+      "ios/Reports/DEV011P396/install314.json"
+    ],
+    "commandType" : "devicectl.device.install.app",
+    "environment" : {
+      "TERM" : "dumb"
+    },
+    "jsonVersion" : 5,
+    "outcome" : "success",
+    "version" : "642.16"
+  },
+  "result" : {
+    "deviceIdentifier" : "4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E",
+    "installedApplications" : [
+      {
+        "bundleID" : "com.taption.studio",
+        "databaseSequenceNumber" : 4048,
+        "databaseUUID" : "1E19BC53-DED1-4CC6-8B01-12A55CA43783",
+        "installationURL" : "file:///private/var/containers/Bundle/Application/57F53422-9B31-4994-8361-6CCC31779A43/Taption.app/",
+        "launchServicesIdentifier" : "unknown",
+        "options" : {
+
+        }
+      }
+    ]
+  }
+}

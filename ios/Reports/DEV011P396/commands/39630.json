@@ -1,0 +1,1 @@
+{"id": 39630, "ops": [{"op": "activate", "bundle": "com.taption.studio"}, {"op": "tap", "x": 1328, "y": 1003}, {"op": "wait", "sec": 1}, {"op": "get", "id": "label.help.version"}, {"op": "tap", "id": "label.help.version"}, {"op": "tree", "name": "39630-help.txt", "limit": 150}]}

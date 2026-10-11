@@ -1,0 +1,1 @@
+{"id": 39620, "ops": [{"op": "activate", "bundle": "com.taption.studio"}, {"op": "tap", "x": 235, "y": 1003}, {"op": "wait", "sec": 1}]}

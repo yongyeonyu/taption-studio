@@ -1,0 +1,1 @@
+{"id": 39650, "ops": [{"op": "tap", "x": 100, "y": 480}, {"op": "hardwareKey", "key": "lineFeed"}, {"op": "wait", "sec": 1}, {"op": "get", "id": "screen.editor"}]}

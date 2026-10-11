@@ -1,0 +1,104 @@
+{
+  "id" : 39641,
+  "results" : [
+    {
+      "ms" : 720,
+      "ok" : true,
+      "rawValue" : "",
+      "op" : "hardwareKey",
+      "inputAPI" : "typeKey:modifierFlags:",
+      "requestedKey" : "f3"
+    },
+    {
+      "ok" : true,
+      "op" : "wait",
+      "ms" : 802
+    },
+    {
+      "ok" : true,
+      "value" : "overlap 0 | keyboardHide 6 | keyboardWillShow 2 | keyboardDidShow 4 | editingSession 1 | editingSurface timeline | route 1 | controllerRoute 1 | retain 0 | retentionResponder 0 | activeReg 0 | focusedReg 0 | textResponder 0 | visibleSession 0 | hardwareKeyboard 1 | layoutKeyboardHeight 0 | pending 0 | acquire 1 | selectedIndex 1 | editingTimelineIndex 1 | editingTimeline 1 | forceTimeline 0 | didForceTimeline 0 | editorCount 3 | timelineCount 3 | lastTrace edit_mode_toggle:scene_resolved>edit_mode_toggle:target_resolved>text_editing:begin_requested:timeline-edit>text_focus_transfer:prepared>timeline_user_navigation:began>text_focus:focus_acquisition_scheduled>text_editing:begin_committed:timeline-edit>edit_mode_toggle:entry_result",
+      "exists" : true,
+      "enabled" : true,
+      "label" : "",
+      "frame" : "0,0,1374,1044",
+      "hittable" : true,
+      "op" : "get",
+      "ms" : 845
+    },
+    {
+      "inputAPI" : "typeKey:modifierFlags:",
+      "ok" : true,
+      "op" : "hardwareKey",
+      "ms" : 619,
+      "rawValue" : "↑",
+      "requestedKey" : "up"
+    },
+    {
+      "ms" : 300,
+      "ok" : true,
+      "op" : "wait"
+    },
+    {
+      "op" : "type",
+      "ok" : true,
+      "ms" : 1698
+    },
+    {
+      "op" : "wait",
+      "ok" : true,
+      "ms" : 300
+    },
+    {
+      "op" : "get",
+      "value" : "",
+      "ok" : true,
+      "ms" : 804,
+      "label" : "B한글 👋 커서 위치를 함께 확인합니다\n둘째 줄도 같은 위치입니다ZA",
+      "exists" : true,
+      "frame" : "693,565,172,26",
+      "enabled" : true,
+      "hittable" : true
+    },
+    {
+      "inputAPI" : "typeKey:modifierFlags:",
+      "requestedKey" : "down",
+      "op" : "hardwareKey",
+      "ms" : 514,
+      "rawValue" : "↓",
+      "ok" : true
+    },
+    {
+      "ok" : true,
+      "op" : "type",
+      "ms" : 1570
+    },
+    {
+      "op" : "wait",
+      "ok" : true,
+      "ms" : 305
+    },
+    {
+      "label" : "B한글 👋 커서 위치를 함께 확인합니다\n둘째 줄도 같은 위치입니다ZA\nY",
+      "enabled" : true,
+      "ms" : 685,
+      "value" : "",
+      "frame" : "693,565,172,26",
+      "hittable" : true,
+      "ok" : true,
+      "op" : "get",
+      "exists" : true
+    },
+    {
+      "exists" : true,
+      "ok" : true,
+      "frame" : "0,0,1374,1044",
+      "value" : "overlap 0 | keyboardHide 6 | keyboardWillShow 2 | keyboardDidShow 4 | editingSession 1 | editingSurface timeline | route 1 | controllerRoute 1 | retain 0 | retentionResponder 0 | activeReg 1 | focusedReg 1 | textResponder 1 | visibleSession 0 | hardwareKeyboard 1 | layoutKeyboardHeight 0 | pending 0 | acquire 0 | selectedIndex 1 | editingTimelineIndex 1 | editingTimeline 1 | forceTimeline 0 | didForceTimeline 0 | editorCount 3 | timelineCount 3 | lastTrace edit_mode_toggle:scene_resolved>edit_mode_toggle:target_resolved>text_editing:begin_requested:timeline-edit>text_focus_transfer:prepared>timeline_user_navigation:began>text_focus:focus_acquisition_scheduled>text_editing:begin_committed:timeline-edit>edit_mode_toggle:entry_result",
+      "enabled" : true,
+      "hittable" : true,
+      "ms" : 654,
+      "op" : "get",
+      "label" : ""
+    }
+  ],
+  "status" : "done"
+}

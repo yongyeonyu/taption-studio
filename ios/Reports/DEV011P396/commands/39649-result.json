@@ -1,0 +1,44 @@
+{
+  "id" : 39649,
+  "results" : [
+    {
+      "op" : "tap",
+      "ms" : 1992,
+      "ok" : true
+    },
+    {
+      "op" : "wait",
+      "ms" : 1505,
+      "ok" : true
+    },
+    {
+      "value" : "overlap 0 | keyboardHide 2 | keyboardWillShow 2 | keyboardDidShow 2 | editingSession 0 | editingSurface normal | route 0 | controllerRoute 0 | retain 0 | retentionResponder 0 | activeReg 0 | focusedReg 0 | textResponder 0 | visibleSession 0 | hardwareKeyboard 0 | layoutKeyboardHeight 0 | pending 0 | acquire 0 | selectedIndex 1 | editingTimelineIndex -1 | editingTimeline 0 | forceTimeline 0 | didForceTimeline 0 | editorCount 3 | timelineCount 3 | lastTrace editor_mode_transition:dismiss_active_subtitle_editor_requested:pencil_toggle>timeline_navigation_focus:cleared_for_editing_exit>editor_mode_transition:dismiss_active_subtitle_editor_committed:pencil_toggle>edit_mode_toggle:entry_result>keyboard_frame:shown_or_changed>keyboard_hide:will_hide_notification_observed>keyboard_focus_context:none_cleared_navigation_controller>keyboard_hide:did_hide_notification_observed",
+      "ok" : true,
+      "label" : "",
+      "exists" : true,
+      "op" : "get",
+      "ms" : 689,
+      "frame" : "0,0,1374,1044",
+      "enabled" : true,
+      "hittable" : true
+    },
+    {
+      "op" : "tap",
+      "ms" : 2042,
+      "ok" : true
+    },
+    {
+      "ok" : true,
+      "ms" : 1505,
+      "op" : "wait"
+    },
+    {
+      "count" : 200,
+      "op" : "tree",
+      "ok" : true,
+      "ms" : 379,
+      "file" : "39649-frame-popup.txt"
+    }
+  ],
+  "status" : "done"
+}

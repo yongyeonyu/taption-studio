@@ -1,0 +1,45 @@
+{
+  "status" : "done",
+  "id" : 39658,
+  "results" : [
+    {
+      "ms" : 3455,
+      "ok" : true,
+      "op" : "launch"
+    },
+    {
+      "ms" : 3004,
+      "ok" : true,
+      "op" : "wait"
+    },
+    {
+      "hittable" : true,
+      "label" : "원본 자막 텍스트 분할",
+      "op" : "get",
+      "enabled" : true,
+      "frame" : "414,479,537,68",
+      "exists" : true,
+      "ms" : 764,
+      "ok" : true,
+      "value" : "한글 👋 커서 위치를 함께 확인합 | 니다\n둘째 줄도 같은 위치입니다"
+    },
+    {
+      "exists" : true,
+      "ok" : true,
+      "hittable" : true,
+      "frame" : "0,682,1,2",
+      "enabled" : true,
+      "op" : "get",
+      "ms" : 744,
+      "label" : "Subtitle Segments",
+      "value" : "00:00 \/ 00:03 | F 0 \/ 87; Editing enabled"
+    },
+    {
+      "ok" : true,
+      "ms" : 323,
+      "count" : 110,
+      "file" : "39658-split-before.txt",
+      "op" : "tree"
+    }
+  ]
+}

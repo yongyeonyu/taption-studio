@@ -1,0 +1,40 @@
+{
+  "results" : [
+    {
+      "ok" : true,
+      "op" : "tap",
+      "ms" : 1968
+    },
+    {
+      "ms" : 701,
+      "ok" : true,
+      "op" : "wait"
+    },
+    {
+      "ok" : false,
+      "exists" : false,
+      "op" : "get",
+      "ms" : 141
+    },
+    {
+      "hittable" : true,
+      "label" : "",
+      "op" : "get",
+      "enabled" : true,
+      "frame" : "0,0,1366,999",
+      "exists" : true,
+      "ms" : 644,
+      "ok" : true,
+      "value" : "overlap 0 | keyboardHide 3 | keyboardWillShow 4 | keyboardDidShow 4 | editingSession 1 | editingSurface timeline | route 1 | controllerRoute 1 | retain 1 | retentionResponder 0 | activeReg 1 | focusedReg 1 | textResponder 1 | visibleSession 1 | hardwareKeyboard 0 | layoutKeyboardHeight 498 | pending 0 | acquire 1 | selectedIndex 1 | editingTimelineIndex 1 | editingTimeline 1 | forceTimeline 0 | didForceTimeline 0 | editorCount 3 | timelineCount 3 | lastTrace edit_mode_subtitle_transport:timeline_boundary_selected>text_focus:focused_committed>nle_boundary_jump_editing_sync:coalesced_focus_acquisition>text_focus:focus_acquisition_scheduled>nle_boundary_jump_editing_sync:logical_target_published_with_retained_focus>edit_mode_subtitle_transport:timeline_boundary_selected>selected_subtitle_change:observed>selected_subtitle_change:applied_existing_editing_target"
+    },
+    {
+      "count" : 210,
+      "op" : "tree",
+      "file" : "39654-split-popup.txt",
+      "ok" : true,
+      "ms" : 315
+    }
+  ],
+  "id" : 39654,
+  "status" : "done"
+}

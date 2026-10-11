@@ -1,0 +1,109 @@
+{
+  "id" : 39661,
+  "status" : "done",
+  "results" : [
+    {
+      "ms" : 1939,
+      "op" : "tap",
+      "ok" : true
+    },
+    {
+      "op" : "tap",
+      "ms" : 1966,
+      "ok" : true
+    },
+    {
+      "ms" : 1936,
+      "ok" : true,
+      "op" : "tap"
+    },
+    {
+      "op" : "tap",
+      "ms" : 1954,
+      "ok" : true
+    },
+    {
+      "ms" : 1945,
+      "op" : "tap",
+      "ok" : true
+    },
+    {
+      "ms" : 2070,
+      "op" : "tap",
+      "ok" : true
+    },
+    {
+      "ms" : 1940,
+      "ok" : true,
+      "op" : "tap"
+    },
+    {
+      "op" : "tap",
+      "ms" : 1936,
+      "ok" : true
+    },
+    {
+      "ms" : 1919,
+      "op" : "tap",
+      "ok" : true
+    },
+    {
+      "ms" : 1940,
+      "ok" : true,
+      "op" : "tap"
+    },
+    {
+      "ok" : true,
+      "op" : "tap",
+      "ms" : 1916
+    },
+    {
+      "ok" : true,
+      "op" : "tap",
+      "ms" : 1936
+    },
+    {
+      "ms" : 1926,
+      "op" : "tap",
+      "ok" : true
+    },
+    {
+      "ms" : 1931,
+      "ok" : true,
+      "op" : "tap"
+    },
+    {
+      "ok" : true,
+      "op" : "tap",
+      "ms" : 1945
+    },
+    {
+      "ok" : true,
+      "op" : "tap",
+      "ms" : 2076
+    },
+    {
+      "op" : "tap",
+      "ms" : 1934,
+      "ok" : true
+    },
+    {
+      "hittable" : true,
+      "label" : "원본 자막 텍스트 분할",
+      "op" : "get",
+      "enabled" : true,
+      "frame" : "414,479,537,68",
+      "exists" : true,
+      "ms" : 703,
+      "ok" : true,
+      "value" : "한글 👋 커서 위치를 함께 확인합니다\n둘째 줄도 같은 위치입니다 | "
+    },
+    {
+      "count" : 140,
+      "ok" : true,
+      "file" : "39661-split-end-preview.txt",
+      "op" : "tree",
+      "ms" : 309
+    }
+  ]
+}

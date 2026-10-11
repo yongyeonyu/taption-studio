@@ -1,0 +1,59 @@
+{
+  "info" : {
+    "arguments" : [
+      "devicectl",
+      "device",
+      "process",
+      "launch",
+      "--device",
+      "00008112-000964980E45401E",
+      "--terminate-existing",
+      "--timeout",
+      "30",
+      "--json-output",
+      "ios/Reports/DEV011P396/normal-launch-final314.json",
+      "com.taption.studio"
+    ],
+    "commandType" : "devicectl.device.process.launch",
+    "environment" : {
+      "TERM" : "dumb"
+    },
+    "jsonVersion" : 5,
+    "outcome" : "success",
+    "version" : "642.16"
+  },
+  "result" : {
+    "deviceIdentifier" : "4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E",
+    "launchOptions" : {
+      "activatedWhenStarted" : true,
+      "arguments" : [
+
+      ],
+      "environmentVariables" : {
+        "TERM" : "dumb"
+      },
+      "platformSpecificOptions" : {
+
+      },
+      "startStopped" : false,
+      "terminateExistingInstances" : true,
+      "user" : {
+        "active" : true
+      }
+    },
+    "process" : {
+      "auditToken" : [
+        4294967295,
+        501,
+        501,
+        501,
+        501,
+        4997,
+        0,
+        13523
+      ],
+      "executable" : "file:///private/var/containers/Bundle/Application/C0B2C9FC-177B-490E-BED4-B18F0360A9F6/Taption.app/Taption",
+      "processIdentifier" : 4997
+    }
+  }
+}

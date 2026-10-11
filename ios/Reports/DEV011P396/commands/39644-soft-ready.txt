@@ -1,0 +1,183 @@
+2||Taption Studio||0,0,1366,1024
+1|screen.editor||overlap 0 | keyboardHide 0 | keyboardWillShow 0 | keyboardDidShow 0 | editingSession 0 | editingSurface normal | route 0 | controllerRoute 0 | retain 0 | retent|0,0,1374,1044
+1|panel.subtitle_editor||Editing enabled|0,0,1015,556
+48|label.subtitle_editor.filename|DEV011P396-keyboard.srt||10,41,158,14
+9|menu.subtitle_editor.speaker_filter|화자 필터|전체: 3|540,36,68,23
+48||전체: 3||549,41,40,14
+43|chevron.down|아래로 이동||592,46,8,4
+9|button.subtitle_editor.search|자막 검색||615,34,28,28
+9|button.subtitle_editor.close_subtitles|자막 닫기||647,34,28,28
+46|list.subtitle_segments|||0,64,670,492
+9|row.subtitle_segment.1|Select subtitle row|active|10,84,144,23
+48||00:00.00||19,90,54,13
+48||00:01.19||92,90,54,13
+9|row.subtitle_segment.1|화자|active|164,76,42,20
+48|row.subtitle_segment.1|한글 👋 커서 위치를 함께 확인합니다 ⏎|active|213,78,207,16
+9|row.subtitle_segment.1|화자|active|164,96,42,20
+1|row.subtitle_segment.1||active|212,77,342,38
+1|row.subtitle_segment.1||active|595,96,14,1
+9|row.subtitle_segment.1|자막 경고 표시|active|620,92,10,9
+48|row.subtitle_segment.1|둘째 줄도 같은 위치입니다|active|213,98,132,16
+9|row.subtitle_segment.1|삭제|active|639,82,28,28
+9|row.subtitle_segment.2|Select subtitle row|ok|10,123,144,23
+48||00:01.19||19,128,54,13
+48||00:02.38||92,128,54,13
+9|row.subtitle_segment.2|화자|ok|164,120,42,30
+1|row.subtitle_segment.2||ok|212,126,342,18
+48|row.subtitle_segment.2|다른 자막의 커서도 함께 이동합니다|ok|212,126,342,18
+1|row.subtitle_segment.2||ok|595,134,14,1
+9|row.subtitle_segment.2|자막 경고 표시|ok|620,130,10,9
+9|row.subtitle_segment.2|삭제|ok|639,120,28,28
+9|row.subtitle_segment.3|Select subtitle row|ok|19,157,54,13
+9|row.subtitle_segment.3|Select subtitle row|ok|82,152,64,23
+48||00:03.45||92,157,53,13
+1|row.subtitle_segment.3||ok|595,163,14,1
+9|row.subtitle_segment.3|Add subtitle|ok|610,150,28,28
+9|row.subtitle_segment.3|삭제|ok|639,150,28,28
+1||수평 스크롤 막대, 1페이지|0%|0,522,670,30
+1||수평 스크롤 막대, 1페이지|0%|0,522,670,30
+1|scrollbar.subtitle_editor|Subtitle editor scrollbar|0 percent|651,64,30,492
+1|popup.subtitle_editor_marker_preview|읽는 속도가 너무 빠릅니다, 초당 21.84자로, 허용 한도는 초당 10자입니다. 자막을 더 오래 띄우거나 글자를 줄여 다 읽을 수 있게 하세요||683,64,332,84
+1|debug.external_keyboard_layout_contract||hardwareKeyboard 0 | layoutKeyboardHeight 0 | uiMode landscape_normal | textEntryMode normal | editing 0|0,32,1,1
+9|button.video.seek_zero|처음||684,32,1,2
+9|button.video.canvas_settings|원본 해상도 / 원본 비율 / 맞춤||694,37,64,22
+43|rectangle.inset.filled|채워진 사각형이 들어 있는 직사각형||706,42,16,12
+48||화면||728,41,20,14
+9|button.video.canvas_adjust|조정||757,26,86,44
+43|hand.draw.fill|선을 그리는 채워진 손||779,40,17,16
+48||조정||802,41,20,14
+1|button.video.info|영상 정보||806,34,524,28
+9|label.video.info-label.video.filename|2732x2048 | 25.20fps, DEV011P396-keyboard.mov||806,34,524,28
+48|label.video.info|2732x2048 | 25.20fps||1209,36,112,11
+48|label.video.filename|DEV011P396-keyboard.mov||1177,48,144,12
+9|button.video.close|영상 닫기||1338,34,28,28
+1|VideoSurfaceDragOwnershipProbe|||684,64,656,492
+1|button.video_panel.mute_toggle|음소거 전환||1342,317,20,20
+43|speaker.2.fill|음파 두 개가 있는 채워진 스피커||1342,317,20,20
+1|slider.video_panel.volume|음량 슬라이더 트랙|40%|1342,343,20,162
+1|video_player.active_subtitle|한글 👋 커서 위치를 함께 확인합니다
+둘째 줄도 같은 위치입니다||684,446,656,110
+9|button.video_panel.fullscreen|영상을 전체 화면으로 재생||1330,510,44,44
+1|handle.editor_layout.corner|자막·타임라인 크기 조절||677,530,44,44
+1|panel.timeline|Waveform|333 peaks | 8 cache levels | waveform loaded 333 peaks 8 cache levels | 00:00 / 00:03 | F 0 / 87|0,555,1,2
+48||Waveform||0,555,1,2
+1|timeline.surface.waveform_panel||Timeline zoom 100 percent offset 0|0,556,1366,119
+1|diagnostic.timeline_projection.waveform_panel|waveform_panel timeline projection | viewport=1366.000;content=1366.000;offset=6|viewport=1366.000;content=1366.000;offset=683.000;playhead=683.000;frame0=683.000;frameCurrent=683.000|0,555,1,2
+48||waveform_panel timeline projection | viewport=1366.000;content=1366.000;offset=6||0,555,1,2
+1|diagnostic.retained_lane_residency.waveform_panel|retained lane residency waveform_panel|role=waveform_panel;resolved=1;verdict=aligned;resident_identity=m0.c0.t87.d358955967145245883.h57a6d16b0c4e3a5c;resident_offset=683.0;resident_origin=0.0;resid|683,556,1,1
+1|gesture.timeline_markers|시간대 나침반 마커||683,556,1366,46
+48||00:00||690,562,31,12
+48||00:00||1060,562,31,12
+1|diagnostic.retained_lane_residency.waveform_clip_overlay|retained lane residency waveform_clip_overlay|role=waveform_clip_overlay;resolved=1;verdict=aligned;resident_identity=m0.c0.t87.d358955967145245883.ha7bd1af739a3a068;resident_offset=683.0;resident_origin=0.|683,556,1,1
+1|strip.nle_clips||1|672,602,1388,72
+1|handle.nle_clip.clip_0_dev011p396_keyboard.leading.trim|Trim clip leading edge|Inactive|672,612,72,52
+9|button.nle_clip.clip_0_dev011p396_keyboard|DEV011P396-keyboard.mov||683,602,1366,72
+48||DEV011P396-keyboard.mov||683,602,1366,72
+48|widget.playhead.time_frame|00:00 / 00:03||579,564,88,14
+48|widget.playhead.subtitle_preview|한글 👋 커서 위치를 함께 확인합니다
+둘째 줄도 같은 위치입니다||693,565,165,26
+48||F 0 / 87||579,579,54,14
+1|panel.subtitle_track|Subtitle Segments|00:00 / 00:03 | F 0 / 87; Editing enabled|0,682,1,2
+48||Subtitle Segments||0,682,1,2
+1|timeline.surface.subtitle_frame_track||Timeline zoom 100 percent offset 0|0,682,1366,70
+1|diagnostic.timeline_projection.subtitle_frame_track|subtitle_frame_track timeline projection | viewport=1366.000;content=1366.000;of|viewport=1366.000;content=1366.000;offset=683.000;playhead=683.000;frame0=683.000;frameCurrent=683.000|0,682,1,2
+48||subtitle_frame_track timeline projection | viewport=1366.000;content=1366.000;of||0,682,1,2
+1|handle.diamond.end|End diamond handle|normal|1128,660,52,52
+1|handle.subtitle_arrow.start|Start segment arrow handle|selected|672,692,72,52
+1|diagnostic.retained_lane_residency.subtitle_frame_track|retained lane residency subtitle_frame_track|role=subtitle_frame_track;resolved=1;verdict=aligned;resident_identity=m0.c0.t87.d2820041844391346973.h3295e16808c6e066;resident_offset=683.0;resident_origin=0.|683,682,1,1
+9|tile.subtitle_segment.1|자막 구간|selected no | 한글 👋 커서 위치를 함께 확인합니다
+둘째 줄도 같은 위치입니다|683,686,471,64
+1|handle.subtitle_arrow.end|End segment arrow handle|selected|1093,692,72,52
+1|handle.subtitle_arrow.start|Start segment arrow handle|normal|1143,692,72,52
+9|tile.subtitle_segment.2|자막 구간|selected no | 다른 자막의 커서도 함께 이동합니다|1154,686,471,64
+1|handle.diamond.end|End diamond handle|normal|1128,724,52,52
+1|panel.global_canvas|글로벌 캔버스|frame 0 / 87, viewport 0-100 percent|0,758,1,2
+48||글로벌 캔버스||0,758,1,2
+1|panel.global_canvas|글로벌 캔버스|frame 0 / 87, viewport 0-100 percent|0,758,1366,28
+1|panel.global_canvas|Global canvas|overlap 0|0,760,1,2
+48||Global canvas||0,760,1,2
+1|trackpad.timeline|Timeline Trackpad|One finger pans; press and hold, then drag for slow search; double-tap and hold, then drag for fast search; two-finger double tap aligns the nearest subtitle bo|0,784,1366,196
+1|group.video.transport|||458,780,450,63
+1|button.video.prevCut|<<||470,790,44,44
+9|button.video.prevCut|뒤로||470,790,44,44
+1|button.video.prevFrame|<||518,790,44,44
+9|button.video.prevFrame|뒤로||518,790,44,44
+1|button.video.slice|✂||566,790,44,44
+43|button.video.slice|오려두기||566,790,44,44
+1|button.video.erase|지우개||614,790,44,44
+43|button.video.erase|지우개||614,790,44,44
+1|button.video.playPause|▶||661,790,44,44
+9|button.video.playPause|재생||661,790,44,44
+1|button.video.tabTiming|I||708,790,44,44
+1|button.video.tabTiming|||708,790,44,44
+1|button.video.editSubtitle|✎||756,790,44,44
+9|button.video.editSubtitle|편집||756,790,44,44
+1|button.video.nextFrame|>||804,790,44,44
+9|button.video.nextFrame|앞으로||804,790,44,44
+1|button.video.nextCut|>>||852,790,44,44
+9|button.video.nextCut|앞으로||852,790,44,44
+1|toolbar.trackpad.zoom|||1234,790,127,28
+1|button.trackpad.zoom_in|Zoom subtitle segments in||1234,790,28,28
+9|plus|추가||1234,790,28,28
+1|button.trackpad.zoom_out|Zoom subtitle segments out||1267,790,28,28
+9|minus|제거||1267,790,28,28
+1|button.trackpad.one_frame_scale|Show 8 seconds zoom scale|8s|1300,790,28,28
+9||8s||1300,790,28,28
+1|button.trackpad.fit_timeline|Fit timeline|0%|1333,790,28,28
+9||0%||1333,790,28,28
+9|button.trackpad.special.previous|Previous segment||1234,822,64,30
+48||<<||1234,822,64,30
+9|button.trackpad.special.next|Next segment||1298,822,64,30
+48||>>||1298,822,64,30
+9|button.trackpad.special.playback|Play or pause from the touch widget||1234,853,64,30
+43|play.fill|재생||1234,853,64,30
+9|button.trackpad.special.repeat|Repeat selected subtitle segment||1298,853,64,30
+43|repeat|한 번 반복||1298,853,64,30
+9|button.trackpad.special.marker_memo|Add marker or memo||1234,884,64,30
+43|flag.checkered|체크 무늬 깃발||1234,884,64,30
+9|button.trackpad.special.speaker_avatar_expression|아바타 표정 선택||1298,884,64,30
+43|face.smiling|웃는 얼굴||1298,884,64,30
+9|button.trackpad.clip_reorder.begin|클립 편집||1234,914,64,30
+43|film|영화||1256,922,19,15
+43|pencil|편집||1270,932,7,7
+9|button.trackpad.clip_transition.edit|선택한 클립 전환 편집||1298,914,64,30
+43|slider.horizontal.3|편집||1298,914,64,30
+9|button.trackpad.history.undo|실행 취소||1234,944,64,30
+43|arrow.uturn.backward|실행 취소||1234,944,64,30
+9|button.trackpad.history.redo|다시 실행||1298,944,64,30
+43|arrow.uturn.forward|실행 복귀||1298,944,64,30
+1|button.exit|홈|normal|13,980,50,44
+43|house|집||13,980,50,44
+1|button.openFiles|파일|normal|64,980,44,44
+43|doc|문서||64,980,44,44
+1|button.openVideo|앨범|normal|108,980,52,44
+43|photo|사진||108,980,52,44
+9|button.project_menu|프로젝트||159,980,50,44
+43|folder|이동||159,980,50,44
+1|button.save|저장|selected|210,980,51,44
+43|externaldrive|외장 하드 드라이브||210,980,51,44
+1|button.subtitleExport|영상 출력|normal|260,980,45,44
+43|square.and.arrow.up|공유||260,980,45,44
+1|label.status_log|||560,991,245,24
+48|label.status_log.entry.2|20:38:41, 비디오 로드됨: DEV011P396-keyboard.mov|20:38:41 비디오 로드됨: DEV011P396-keyboard.mov|560,1002,245,12
+48||20:38:41||560,1004,41,11
+48||비디오 로드됨: DEV011P396-keyboard.mov||606,1002,199,12
+48|label.status_log.entry.1|20:38:41, 1 일치하는 파일명 쌍이  함께 열렸다.|20:38:41 1 일치하는 파일명 쌍이  함께 열렸다.|587,991,192,12
+48||20:38:41||587,992,41,11
+48||1 일치하는 파일명 쌍이  함께 열렸다.||633,991,146,12
+1|button.voice|음성|normal|1028,980,48,44
+43|person.wave.2|두 개의 신호 파형이 있는 사람||1028,980,48,44
+9|button.youtube_chapters|챕터||1088,985,24,34
+43|flag|깃발||1088,985,24,34
+1|button.style|자막|normal|1124,980,54,44
+43|textformat|텍스트 포맷||1124,980,54,44
+9|button.stt_recognition|자동 자막|Large Multilingual | idle | STT1 on · STT2 off · VAD on | Whisper ready|1188,980,56,44
+43||BottomMenuAutoCaption||1188,980,56,44
+1|button.settings|설정|normal|1257,980,47,44
+43|gearshape|기어 모양||1257,980,47,44
+1|button.help|도움말|normal|1306,980,46,44
+43|questionmark.circle|원 안의 물음표||1306,980,46,44
+1|debug.editor.metrics|편집기 진단|overlap 0 | keyboardHide 0 | keyboardWillShow 0 | keyboardDidShow 0 | editingSession 0 | editingSurface normal | route 0 | controllerRoute 0 | retain 0 | retent|0,32,2,2
+9||편집기 진단||0,32,2,2
+24|Toolbar|도구 막대||0,0,1366,1024
+1|VolumeSliderWindowOverlay|||1340,314,26,194

@@ -1,0 +1,54 @@
+{
+  "devicesAndConfigurations": [
+    {
+      "device": {
+        "architecture": "arm64e",
+        "deviceId": "00008112-000964980E45401E",
+        "deviceName": "\uc18c\uc124\uac00\uc720\ubaa8\uc528\uc758 iPad Pro",
+        "modelName": "iPad Pro (12.9-inch) (6th generation)",
+        "osBuildNumber": "24A446",
+        "osVersion": "27.0.1",
+        "platform": "iOS"
+      },
+      "expectedFailures": 0,
+      "failedTests": 0,
+      "passedTests": 1,
+      "skippedTests": 0,
+      "testPlanConfiguration": {
+        "configurationId": "1",
+        "configurationName": "Test Scheme Action"
+      }
+    }
+  ],
+  "environmentDescription": "Taption \u00b7 Built with macOS 26.6.2",
+  "expectedFailures": 0,
+  "failedTests": 0,
+  "finishTime": 1791720024.105,
+  "passedTests": 1,
+  "result": "Passed",
+  "runtimeWarnings": [
+    {
+      "issueType": "Runtime Warning",
+      "message": "           SessionCore.mm:631   This method can lead to UI unresponsiveness if called on the main thread while the audio session is active."
+    },
+    {
+      "issueType": "Runtime Warning",
+      "message": "    AVAudioSession_iOS.mm:978   This method can lead to UI unresponsiveness if called on the main thread. Consider using the asynchronous activate/deactivate API instead for calls from the main thread."
+    },
+    {
+      "issueType": "Runtime Warning",
+      "message": "Modifying state during view update, this will cause undefined behavior."
+    },
+    {
+      "issueType": "Runtime Warning",
+      "message": "Publishing changes from within view updates is not allowed, this will cause undefined behavior."
+    }
+  ],
+  "skippedTests": 0,
+  "startTime": 1791717989.212,
+  "statistics": [],
+  "testFailures": [],
+  "title": "Test - Taption",
+  "topInsights": [],
+  "totalTestCount": 1
+}

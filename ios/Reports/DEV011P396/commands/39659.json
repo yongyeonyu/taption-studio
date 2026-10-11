@@ -1,0 +1,1 @@
+{"id": 39659, "ops": [{"op": "tap", "id": "control.subtitle_text_slice", "dx": 0.999}, {"op": "get", "id": "control.subtitle_text_slice"}, {"op": "tap", "id": "button.subtitle_split.confirm"}, {"op": "wait", "sec": 1}, {"op": "get", "id": "screen.editor"}, {"op": "get", "id": "panel.subtitle_track"}, {"op": "tree", "name": "39659-split-end.txt", "limit": 170}]}

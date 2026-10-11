@@ -1,0 +1,1 @@
+{"id": 39633, "ops": [{"op": "tap", "id": "button.trackpad.one_frame_scale"}, {"op": "hardwareKey", "key": "f2"}, {"op": "get", "id": "screen.editor"}]}

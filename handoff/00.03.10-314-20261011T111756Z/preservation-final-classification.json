@@ -1,0 +1,38 @@
+{
+  "original_project_files": 430,
+  "byte_identical_original_project_files": 428,
+  "missing_original_project_files": 0,
+  "changed_original_project_files": [
+    {
+      "path": "포르쉐 바이브 최종/포르쉐 바이브 최종.assets/waveform-source-peaks-1bd0f81f345bc931.manifest.json",
+      "before": {
+        "size": 444,
+        "sha256": "0106759ee6619499ead674af22c7bb8f18159c14cbf93216a24a0c902c57fd43"
+      },
+      "after": {
+        "size": 444,
+        "sha256": "b291e882ce490bb12f341f1d56fd4c840522a20f42d04d4c2a5a9aa4b024f2f5"
+      },
+      "changed_manifest_keys": [
+        "byte_size",
+        "sha256"
+      ]
+    },
+    {
+      "path": "포르쉐 바이브 최종/포르쉐 바이브 최종.assets/waveform-source-peaks-1bd0f81f345bc931.tpwpeak",
+      "before": {
+        "size": 427441,
+        "sha256": "924a1894040baf1dc3ea6232c216f7905f7928fe5e12aeabe4810bd072a23705"
+      },
+      "after": {
+        "size": 427443,
+        "sha256": "90916f81cf7eef5686c838ef7bb4b3bdc47332ffa1258e8d86c3c432cfa526cf"
+      }
+    }
+  ],
+  "original_document_and_caption_timing_payloads_byte_identical": true,
+  "added_control_fixture_files": 60,
+  "queue57_files_byte_identical": 15,
+  "queue78_files_byte_identical": 76,
+  "classification": "Original editing documents, captions, frame data and queue payloads preserved. Two derived waveform cache files were refreshed on reopening; do not claim all 430 project files remained byte-identical after UI testing."
+}

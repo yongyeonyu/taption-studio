@@ -1,0 +1,48 @@
+{
+  "info" : {
+    "arguments" : [
+      "devicectl",
+      "device",
+      "info",
+      "apps",
+      "--device",
+      "00008112-000964980E45401E",
+      "--filter",
+      "bundleIdentifier == \"com.taption.studio\"",
+      "--json-output",
+      "ios/Reports/DEV011P396/installed-app314.json",
+      "--timeout",
+      "30"
+    ],
+    "commandType" : "devicectl.device.info.apps",
+    "environment" : {
+      "TERM" : "dumb"
+    },
+    "jsonVersion" : 5,
+    "outcome" : "success",
+    "version" : "642.16"
+  },
+  "result" : {
+    "apps" : [
+      {
+        "appClip" : false,
+        "builtByDeveloper" : true,
+        "bundleIdentifier" : "com.taption.studio",
+        "bundleVersion" : "314",
+        "containerAccessible" : true,
+        "defaultApp" : false,
+        "hidden" : false,
+        "internalApp" : false,
+        "name" : "Taption Studio",
+        "removable" : true,
+        "url" : "file:///private/var/containers/Bundle/Application/57F53422-9B31-4994-8361-6CCC31779A43/Taption.app/",
+        "version" : "00.03.10"
+      }
+    ],
+    "defaultAppsIncluded" : false,
+    "deviceIdentifier" : "4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E",
+    "hiddenAppsIncluded" : false,
+    "internalAppsIncluded" : false,
+    "removableAppsIncluded" : true
+  }
+}

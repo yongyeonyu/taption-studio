@@ -1,0 +1,135 @@
+{
+  "id" : 39646,
+  "status" : "done",
+  "results" : [
+    {
+      "ms" : 1969,
+      "ok" : true,
+      "op" : "tap"
+    },
+    {
+      "frame" : "291,32,1,2",
+      "hittable" : true,
+      "ms" : 763,
+      "op" : "get",
+      "enabled" : true,
+      "label" : "Waveform",
+      "exists" : true,
+      "ok" : true,
+      "value" : "333 peaks | 8 cache levels | waveform loaded 333 peaks 8 cache levels | 00:01 \/ 00:03 | F 30 \/ 87"
+    },
+    {
+      "enabled" : true,
+      "label" : "",
+      "exists" : true,
+      "op" : "get",
+      "hittable" : true,
+      "frame" : "0,0,1366,999",
+      "ok" : true,
+      "value" : "overlap 0 | keyboardHide 1 | keyboardWillShow 2 | keyboardDidShow 2 | editingSession 1 | editingSurface timeline | route 1 | controllerRoute 1 | retain 1 | retentionResponder 0 | activeReg 1 | focusedReg 1 | textResponder 1 | visibleSession 1 | hardwareKeyboard 0 | layoutKeyboardHeight 498 | pending 0 | acquire 1 | selectedIndex 2 | editingTimelineIndex 2 | editingTimeline 1 | forceTimeline 0 | didForceTimeline 0 | editorCount 3 | timelineCount 3 | lastTrace text_focus:focused_committed>text_focus:focused_committed>text_focus:focused_committed>nle_boundary_jump_editing_sync:logical_target_published_pending_focus>edit_mode_subtitle_transport:timeline_boundary_selected>text_focus:focused_committed>nle_boundary_jump_editing_sync:coalesced_focus_acquisition>text_focus:focus_acquisition_scheduled",
+      "ms" : 622
+    },
+    {
+      "ms" : 1954,
+      "ok" : true,
+      "op" : "tap"
+    },
+    {
+      "op" : "get",
+      "label" : "Waveform",
+      "value" : "333 peaks | 8 cache levels | waveform loaded 333 peaks 8 cache levels | 00:02 \/ 00:03 | F 60 \/ 87",
+      "exists" : true,
+      "enabled" : true,
+      "ok" : true,
+      "ms" : 638,
+      "frame" : "291,32,1,2",
+      "hittable" : true
+    },
+    {
+      "exists" : true,
+      "frame" : "0,0,1366,999",
+      "enabled" : true,
+      "hittable" : true,
+      "ok" : true,
+      "label" : "",
+      "value" : "overlap 0 | keyboardHide 1 | keyboardWillShow 2 | keyboardDidShow 2 | editingSession 1 | editingSurface timeline | route 1 | controllerRoute 1 | retain 1 | retentionResponder 0 | activeReg 1 | focusedReg 1 | textResponder 1 | visibleSession 1 | hardwareKeyboard 0 | layoutKeyboardHeight 498 | pending 0 | acquire 1 | selectedIndex 2 | editingTimelineIndex 2 | editingTimeline 1 | forceTimeline 0 | didForceTimeline 0 | editorCount 3 | timelineCount 3 | lastTrace text_focus:focused_committed>text_focus:focused_committed>nle_boundary_jump_editing_sync:logical_target_published_pending_focus>edit_mode_subtitle_transport:timeline_boundary_selected>text_focus:focused_committed>nle_boundary_jump_editing_sync:coalesced_focus_acquisition>text_focus:focus_acquisition_scheduled>edit_mode_subtitle_transport:timeline_boundary_selected",
+      "op" : "get",
+      "ms" : 723
+    },
+    {
+      "ok" : true,
+      "op" : "tap",
+      "ms" : 1934
+    },
+    {
+      "label" : "Waveform",
+      "exists" : true,
+      "ok" : true,
+      "frame" : "291,32,1,2",
+      "enabled" : true,
+      "op" : "get",
+      "hittable" : true,
+      "value" : "333 peaks | 8 cache levels | waveform loaded 333 peaks 8 cache levels | 00:03 \/ 00:03 | F 87 \/ 87",
+      "ms" : 640
+    },
+    {
+      "ok" : true,
+      "op" : "tap",
+      "ms" : 1941
+    },
+    {
+      "hittable" : true,
+      "exists" : true,
+      "ms" : 655,
+      "ok" : true,
+      "frame" : "291,32,1,2",
+      "op" : "get",
+      "value" : "333 peaks | 8 cache levels | waveform loaded 333 peaks 8 cache levels | 00:02 \/ 00:03 | F 60 \/ 87",
+      "enabled" : true,
+      "label" : "Waveform"
+    },
+    {
+      "op" : "tap",
+      "ms" : 1946,
+      "ok" : true
+    },
+    {
+      "frame" : "291,32,1,2",
+      "exists" : true,
+      "op" : "get",
+      "ok" : true,
+      "enabled" : true,
+      "ms" : 647,
+      "hittable" : true,
+      "label" : "Waveform",
+      "value" : "333 peaks | 8 cache levels | waveform loaded 333 peaks 8 cache levels | 00:01 \/ 00:03 | F 30 \/ 87"
+    },
+    {
+      "ok" : true,
+      "ms" : 1935,
+      "op" : "tap"
+    },
+    {
+      "op" : "get",
+      "frame" : "291,32,1,2",
+      "exists" : true,
+      "value" : "333 peaks | 8 cache levels | waveform loaded 333 peaks 8 cache levels | 00:00 \/ 00:03 | F 0 \/ 87",
+      "hittable" : true,
+      "ms" : 759,
+      "enabled" : true,
+      "ok" : true,
+      "label" : "Waveform"
+    },
+    {
+      "value" : "overlap 0 | keyboardHide 1 | keyboardWillShow 2 | keyboardDidShow 2 | editingSession 1 | editingSurface timeline | route 1 | controllerRoute 1 | retain 1 | retentionResponder 0 | activeReg 1 | focusedReg 1 | textResponder 1 | visibleSession 1 | hardwareKeyboard 0 | layoutKeyboardHeight 498 | pending 0 | acquire 1 | selectedIndex 1 | editingTimelineIndex 1 | editingTimeline 1 | forceTimeline 0 | didForceTimeline 0 | editorCount 3 | timelineCount 3 | lastTrace nle_boundary_jump_editing_sync:logical_target_published_pending_focus>edit_mode_subtitle_transport:timeline_boundary_selected>nle_boundary_jump_editing_sync:coalesced_focus_acquisition>text_focus:focus_acquisition_scheduled>nle_boundary_jump_editing_sync:logical_target_published_with_retained_focus>edit_mode_subtitle_transport:timeline_boundary_selected>selected_subtitle_change:observed>selected_subtitle_change:applied_existing_editing_target",
+      "ok" : true,
+      "label" : "",
+      "exists" : true,
+      "op" : "get",
+      "ms" : 631,
+      "frame" : "0,0,1366,999",
+      "enabled" : true,
+      "hittable" : true
+    }
+  ]
+}

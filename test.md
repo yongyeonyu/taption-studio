@@ -1,11 +1,14 @@
 # 검증 기록
 
-## DEV011P396 · 314 iPad 전달 (2026-10-11 KST)
+## DEV011P396 · 314 iPad 설치·입력 검증 완료 (2026-10-11 KST)
 
-- 전달 준비: main/upstream `fe017990e` clean에서 구현을 동결하고00.03.10(314) 버전 소유자를 갱신했다. 버전/문서 검사 PASS, 새 checkpoint exact1/1 PASS·실패/누락/스킵0. KEY011M395 최종15파일 해시 일치로58개 집중 검사와32개 시뮬레이터 동작 근거를 재사용한다.
-- 현재 편집 보존: 정상313 앱의 실제 저장 버튼과 Home 복귀 저장에서 `포르쉐 바이브 최종` 489개 원본 자막/223클립/107669프레임/60000:1001fps 저장 성공을 확인했다. 화면505행은 무음 등을 포함한 표시 행이며 저장 자막 개수와 구분한다. Home 뒤 프로젝트430파일·57/78큐91파일 새 전체 복사와 해시 baseline을 확보했다.
-- 실행 구분: 저장용 기존 UI runner exact1/1 PASS. 최초 잠금 대기는 다른 프로젝트의 유효한 owner PID를 보존하고 종료 뒤 진행했다. 최초60초 제한 복사는 프로젝트에서 시간 초과로 성공 처리하지 않았으며180초 한도의 새 baseline 복사는 모두 exit0이다.
-- 기기 빌드/서명·설치/SHA와 새 입력 동작/보존 대조는 이어서 검증한다. TestFlight와 전체 컷/STT 재생성은 범위 밖이다. 근거 `ios/Reports/DEV011P396/`.
+- 후보/main 커밋·푸시: `157c3beb529650cdec3c2f69bf585b4903a54b97`,00.03.10(314), exact clean revision으로 canonical 기기 빌드/서명/설치 PASS. Help 전체 SHA와 CoreDevice314를 읽었다. 이후 결과 문서 커밋과 설치 소스는 구분한다.
+- 테스트: 새314 checkpoint exact1/1, 저장용/입력용 UI runner 각각 exact1/1 PASS·실패/누락/스킵0. 최종38개 소스 동결 해시 일치. KEY011M395의15파일 일치로 기존58개 집중 검사/32개 시뮬레이터 동작을 재사용했다.
+- 실기기: 실제 첨부 영상 decoder ON·별도 한글/이모지 자막으로24개 동작 PASS. F2 수신 HID59, 상하 처음/끝·Enter 종료·중간 Shift+Enter, Shift 좌우 합치기/Enter/Undo/터치 취소 후 입력, 소프트 키보드5버튼, 자막+실제 NLE clip F15 경계 이동, 끝 글자2분할과 무음/Undo/Redo를 확인했다. 대부분의 하드웨어 키는 XCTest 합성이다.
+- 실제 Esc: 대표님 답변 `Esc로 닫힙니다`, 팝업 표시→물리 began/ended(11:54:09Z)→팝업 없음과 native 전후 화면을 확인했다. F2 명칭/HID 오프셋과 합성 Esc 미전달은 하네스 한계로 분리했다.
+- 보존: 설치 직후 기존 프로젝트430/큐91파일 모두 동일. UI 검증·원본 재열기 후 프로젝트428파일 동일, 파생 waveform cache2파일만 갱신·누락0. 문구/프레임/프로젝트 본체와57/78큐91파일은 그대로다. 시험 프로젝트2개에60파일 추가. 정상 앱 `포르쉐 바이브 최종`505표시행/489원본자막, F41015·11:24로 복귀했고 runner 종료 후 화면도 확인했다.
+- 제외/남은 검증: 초기 GC 전환·가려진 숫자판·잘못된 fixture 경로는 성공 처리하지 않았다. 분할 팝업 끝 좌표의 영상 gesture 수신 관측은 안쪽 터치와 비교가 필요하다. iPad 회전·물리 I 및 나머지 실제 키 조합, 장시간 컷/VAD/STT 품질과 TestFlight는 이번 결과로 닫지 않는다.
+- 근거: `ios/Reports/DEV011P396/result.md`, `runtime314-verdict.json`, `physical-escape314.json`, `ui-runtime314-selector-verdict.json`, `preservation-final-classification.json`, 이번314 handoff. 원본 FPS·저장 형식·기능 소스 수정은 이번 전달에서 없었다.
 
 
 ## KEY011M395 · 확정: Shift+좌우로 인접 자막 합치기 (2026-10-11 KST)

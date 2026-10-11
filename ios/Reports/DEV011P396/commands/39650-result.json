@@ -1,0 +1,35 @@
+{
+  "status" : "done",
+  "results" : [
+    {
+      "ok" : true,
+      "ms" : 712,
+      "op" : "tap"
+    },
+    {
+      "inputAPI" : "typeKey:modifierFlags:",
+      "rawValue" : "\n",
+      "ok" : true,
+      "requestedKey" : "lineFeed",
+      "op" : "hardwareKey",
+      "ms" : 548
+    },
+    {
+      "ok" : true,
+      "op" : "wait",
+      "ms" : 1005
+    },
+    {
+      "exists" : true,
+      "frame" : "0,0,1374,1044",
+      "enabled" : true,
+      "hittable" : true,
+      "ok" : true,
+      "label" : "",
+      "value" : "overlap 0 | keyboardHide 2 | keyboardWillShow 2 | keyboardDidShow 2 | editingSession 0 | editingSurface normal | route 0 | controllerRoute 0 | retain 0 | retentionResponder 0 | activeReg 0 | focusedReg 0 | textResponder 0 | visibleSession 0 | hardwareKeyboard 0 | layoutKeyboardHeight 0 | pending 0 | acquire 0 | selectedIndex 1 | editingTimelineIndex -1 | editingTimeline 0 | forceTimeline 0 | didForceTimeline 0 | editorCount 3 | timelineCount 3 | lastTrace edit_mode_toggle:entry_result>keyboard_frame:shown_or_changed>keyboard_hide:will_hide_notification_observed>keyboard_focus_context:none_cleared_navigation_controller>keyboard_hide:did_hide_notification_observed>hardware_keyboard_activity:connection_candidate_not_promoted>hardware_keyboard_activity:layout_normalized>hardware_keyboard_activity:disconnected",
+      "op" : "get",
+      "ms" : 668
+    }
+  ],
+  "id" : 39650
+}

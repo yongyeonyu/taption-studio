@@ -1,0 +1,30 @@
+{
+  "results" : [
+    {
+      "ok" : true,
+      "op" : "tap",
+      "ms" : 2098
+    },
+    {
+      "op" : "hardwareKey",
+      "rawValue" : "",
+      "requestedKey" : "f2",
+      "ms" : 762,
+      "ok" : true,
+      "inputAPI" : "typeKey:modifierFlags:"
+    },
+    {
+      "ms" : 667,
+      "frame" : "0,0,1374,1044",
+      "exists" : true,
+      "op" : "get",
+      "ok" : true,
+      "value" : "overlap 0 | keyboardHide 0 | keyboardWillShow 0 | keyboardDidShow 0 | editingSession 0 | editingSurface normal | route 0 | controllerRoute 0 | retain 0 | retentionResponder 0 | activeReg 0 | focusedReg 0 | textResponder 0 | visibleSession 0 | hardwareKeyboard 0 | layoutKeyboardHeight 0 | pending 0 | acquire 0 | selectedIndex -1 | editingTimelineIndex -1 | editingTimeline 0 | forceTimeline 0 | didForceTimeline 0 | editorCount 3 | timelineCount 3 | lastTrace editor_canvas:appeared>timeline_user_navigation:began>hardware_keyboard_activity:layout_normalized>hardware_keyboard_activity:connection_candidate_notification_presumption_retired>hardware_keyboard_activity:disconnected",
+      "label" : "",
+      "enabled" : true,
+      "hittable" : true
+    }
+  ],
+  "id" : 39633,
+  "status" : "done"
+}

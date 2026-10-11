@@ -1,0 +1,1 @@
+{"id": 39652, "ops": [{"op": "tap", "id": "button.video.frame_jump.ok"}, {"op": "get", "id": "panel.timeline"}, {"op": "tap", "id": "button.video.slice"}, {"op": "get", "id": "strip.nle_clips"}, {"op": "get", "id": "control.subtitle_text_slice", "stopOnFail": false}, {"op": "get", "id": "screen.editor"}]}

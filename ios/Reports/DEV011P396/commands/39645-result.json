@@ -1,0 +1,125 @@
+{
+  "status" : "done",
+  "id" : 39645,
+  "results" : [
+    {
+      "ok" : true,
+      "op" : "tap",
+      "ms" : 1949
+    },
+    {
+      "ms" : 1504,
+      "ok" : true,
+      "op" : "wait"
+    },
+    {
+      "op" : "get",
+      "label" : "자막 텍스트 편집. Enter는 커서 위치에서 자막을 나누고, 맨 앞에서 Backspace를 누르면 앞 자막과 합칩니다.",
+      "value" : "한글 👋 커서 위치를 함께 확인합니다\n둘째 줄도 같은 위치입니다",
+      "exists" : true,
+      "enabled" : true,
+      "ok" : true,
+      "ms" : 758,
+      "frame" : "117,280,355,29",
+      "hittable" : true
+    },
+    {
+      "ms" : 1980,
+      "ok" : true,
+      "op" : "tap"
+    },
+    {
+      "ms" : 1978,
+      "op" : "tap",
+      "ok" : true
+    },
+    {
+      "enabled" : true,
+      "label" : "자막 텍스트 편집. Enter는 커서 위치에서 자막을 나누고, 맨 앞에서 Backspace를 누르면 앞 자막과 합칩니다.",
+      "exists" : true,
+      "op" : "get",
+      "hittable" : true,
+      "frame" : "117,276,355,43",
+      "ok" : true,
+      "value" : "한글 👋 커서 위치를 함께 확인합니다\n둘째 줄도 같은 위치입니\n다",
+      "ms" : 727
+    },
+    {
+      "ms" : 316,
+      "file" : "39645-software-break.jpg",
+      "op" : "shot",
+      "ok" : true
+    },
+    {
+      "op" : "get",
+      "value" : "overlap 0 | keyboardHide 1 | keyboardWillShow 2 | keyboardDidShow 2 | editingSession 1 | editingSurface timeline | route 1 | controllerRoute 1 | retain 1 | retentionResponder 0 | activeReg 1 | focusedReg 1 | textResponder 1 | visibleSession 1 | hardwareKeyboard 0 | layoutKeyboardHeight 498 | pending 0 | acquire 0 | selectedIndex 1 | editingTimelineIndex 1 | editingTimeline 1 | forceTimeline 0 | didForceTimeline 0 | editorCount 3 | timelineCount 3 | lastTrace keyboard_frame:collapse_settle_scheduled>keyboard_frame:hidden_or_collapsed>keyboard_frame:collapse_settle_scheduled>keyboard_hide:will_hide_notification_observed>keyboard_frame:collapse_settle_scheduled>keyboard_hide:did_hide_collapse_deferred_for_live_session>text_focus:focused_committed>text_focus:focused_committed",
+      "enabled" : true,
+      "frame" : "0,0,1366,999",
+      "ms" : 640,
+      "exists" : true,
+      "ok" : true,
+      "hittable" : true,
+      "label" : ""
+    },
+    {
+      "ok" : true,
+      "op" : "tap",
+      "ms" : 1942
+    },
+    {
+      "ok" : true,
+      "op" : "tap",
+      "ms" : 1924
+    },
+    {
+      "ms" : 1953,
+      "ok" : true,
+      "op" : "tap"
+    },
+    {
+      "value" : "한글 👋 커서 위치를 함께 확인합니다\n둘째 줄도 같은 위치입니다 ",
+      "hittable" : true,
+      "ok" : true,
+      "exists" : true,
+      "label" : "자막 텍스트 편집. Enter는 커서 위치에서 자막을 나누고, 맨 앞에서 Backspace를 누르면 앞 자막과 합칩니다.",
+      "frame" : "117,280,355,29",
+      "ms" : 867,
+      "enabled" : true,
+      "op" : "get"
+    },
+    {
+      "op" : "tap",
+      "ms" : 1943,
+      "ok" : true
+    },
+    {
+      "enabled" : true,
+      "frame" : "117,280,355,29",
+      "ms" : 722,
+      "label" : "자막 텍스트 편집. Enter는 커서 위치에서 자막을 나누고, 맨 앞에서 Backspace를 누르면 앞 자막과 합칩니다.",
+      "value" : "한글 👋 커서 위치를 함께 확인합니다\n둘째 줄도 같은 위치입니다",
+      "ok" : true,
+      "hittable" : true,
+      "exists" : true,
+      "op" : "get"
+    },
+    {
+      "frame" : "0,0,1366,999",
+      "hittable" : true,
+      "ms" : 614,
+      "op" : "get",
+      "enabled" : true,
+      "label" : "",
+      "exists" : true,
+      "ok" : true,
+      "value" : "overlap 0 | keyboardHide 1 | keyboardWillShow 2 | keyboardDidShow 2 | editingSession 1 | editingSurface timeline | route 1 | controllerRoute 1 | retain 1 | retentionResponder 0 | activeReg 1 | focusedReg 1 | textResponder 1 | visibleSession 1 | hardwareKeyboard 0 | layoutKeyboardHeight 498 | pending 0 | acquire 0 | selectedIndex 1 | editingTimelineIndex 1 | editingTimeline 1 | forceTimeline 0 | didForceTimeline 0 | editorCount 3 | timelineCount 3 | lastTrace keyboard_hide:will_hide_notification_observed>keyboard_frame:collapse_settle_scheduled>keyboard_hide:did_hide_collapse_deferred_for_live_session>text_focus:focused_committed>text_focus:focused_committed>text_focus:focused_committed>text_focus:focused_committed>text_focus:focused_committed"
+    },
+    {
+      "ok" : true,
+      "file" : "39645-software-final.txt",
+      "count" : 200,
+      "op" : "tree",
+      "ms" : 313
+    }
+  ]
+}

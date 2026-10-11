@@ -1,0 +1,23 @@
+[
+  {
+    "label": "queue57",
+    "source": "Library/Application Support/BatchCaptionQueue/8B93826D-8D00-42BF-9E3D-5035FD9F393C",
+    "exit": 0,
+    "started": "2026-10-11T12:00:22.616115+00:00",
+    "ended": "2026-10-11T12:00:24.919048+00:00"
+  },
+  {
+    "label": "queue78",
+    "source": "Library/Application Support/BatchCaptionQueue/9575DD42-1DB0-4DD6-93A0-7A5F75FDBA73",
+    "exit": 0,
+    "started": "2026-10-11T12:00:24.919213+00:00",
+    "ended": "2026-10-11T12:00:41.017745+00:00"
+  },
+  {
+    "label": "projects",
+    "source": "Documents/project",
+    "exit": 0,
+    "started": "2026-10-11T12:00:41.018062+00:00",
+    "ended": "2026-10-11T12:02:06.450510+00:00"
+  }
+]

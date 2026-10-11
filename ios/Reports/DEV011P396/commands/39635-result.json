@@ -1,0 +1,23 @@
+{
+  "status" : "done",
+  "results" : [
+    {
+      "exists" : true,
+      "value" : "overlap 0 | keyboardHide 0 | keyboardWillShow 1 | keyboardDidShow 1 | editingSession 1 | editingSurface timeline | route 1 | controllerRoute 1 | retain 1 | retentionResponder 0 | activeReg 1 | focusedReg 1 | textResponder 1 | visibleSession 1 | hardwareKeyboard 0 | layoutKeyboardHeight 498 | pending 0 | acquire 0 | selectedIndex 1 | editingTimelineIndex 1 | editingTimeline 1 | forceTimeline 0 | didForceTimeline 0 | editorCount 3 | timelineCount 3 | lastTrace selected_subtitle_change:applied_existing_editing_target>hardware_keyboard_activity:disconnected>keyboard_frame:collapse_settle_scheduled>keyboard_hide:did_hide_collapse_deferred_for_live_session>keyboard_frame:shown_or_changed>keyboard_show:will_show>keyboard_show:did_show>text_focus:focused_committed",
+      "ok" : true,
+      "frame" : "0,0,1366,999",
+      "enabled" : true,
+      "label" : "",
+      "op" : "get",
+      "ms" : 655,
+      "hittable" : true
+    },
+    {
+      "exists" : false,
+      "op" : "get",
+      "ms" : 85,
+      "ok" : false
+    }
+  ],
+  "id" : 39635
+}

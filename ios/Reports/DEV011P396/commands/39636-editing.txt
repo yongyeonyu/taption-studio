@@ -1,0 +1,222 @@
+2||Taption Studio||0,0,1366,1024
+1|screen.editor||overlap 0 | keyboardHide 0 | keyboardWillShow 1 | keyboardDidShow 1 | editingSession 1 | editingSurface timeline | route 1 | controllerRoute 1 | retain 1 | rete|0,0,1366,999
+1|debug.external_keyboard_layout_contract||hardwareKeyboard 0 | layoutKeyboardHeight 498 | uiMode landscape_editing | textEntryMode software_keyboard_editing | editing 1|0,32,1,1
+9|button.video.seek_zero|처음||0,32,1,2
+1|VideoSurfaceDragOwnershipProbe|||0,32,291,218
+1|frame.landscape.video_player|videoPlayer 절대 프레임||0,32,291,218
+1|panel.timeline|Waveform|333 peaks | 8 cache levels | waveform loaded 333 peaks 8 cache levels | 00:00 / 00:03 | F 0 / 87|291,32,1,2
+48||Waveform||291,32,1,2
+1|timeline.surface.waveform_panel||Timeline zoom 100 percent offset 538|291,32,1075,116
+1|diagnostic.timeline_projection.waveform_panel|waveform_panel timeline projection | viewport=1075.138;content=1366.000;offset=5|viewport=1075.138;content=1366.000;offset=537.500;playhead=537.500;frame0=537.500;frameCurrent=537.500|291,32,1,2
+48||waveform_panel timeline projection | viewport=1075.138;content=1366.000;offset=5||291,32,1,2
+1|diagnostic.retained_lane_residency.waveform_panel|retained lane residency waveform_panel|role=waveform_panel;resolved=1;verdict=stale_resident_page;resident_identity=m0.c0.t87.d358955967145245883.h2bd92add2c02b5ff;resident_offset=537.5;resident_orig|828,32,1,1
+1|gesture.timeline_markers|시간대 나침반 마커||828,32,1366,46
+48||00:00||835,38,31,12
+48||00:00||1206,38,31,12
+1|diagnostic.retained_lane_residency.waveform_clip_overlay|retained lane residency waveform_clip_overlay|role=waveform_clip_overlay;resolved=1;verdict=stale_resident_page;resident_identity=m0.c0.t87.d358955967145245883.ha65d2924c6795e12;resident_offset=537.5;reside|828,32,1,1
+1|strip.nle_clips||1|818,79,1388,69
+1|handle.nle_clip.clip_0_dev011p396_keyboard.leading.trim|Trim clip leading edge|Inactive|818,88,72,52
+9|button.nle_clip.clip_0_dev011p396_keyboard|DEV011P396-keyboard.mov||828,79,1366,69
+48||DEV011P396-keyboard.mov||828,79,1366,69
+1|frame.landscape.timeline_stack|timelineStack 절대 프레임||291,32,1075,218
+48|widget.playhead.time_frame|00:00 / 00:03||724,41,88,14
+48|widget.playhead.subtitle_preview|한글 👋 커서 위치를 함께 확인합니다
+둘째 줄도 같은 위치입니다||838,42,165,26
+1|button.video_panel.mute_toggle|음소거 전환||281,58,20,20
+43|speaker.2.fill|음파 두 개가 있는 채워진 스피커||281,58,20,20
+48||F 0 / 87||724,56,54,14
+1|slider.video_panel.volume|음량 슬라이더 트랙|40%|281,84,20,116
+1|panel.subtitle_track|Subtitle Segments|00:00 / 00:03 | F 0 / 87; Editing enabled|291,148,1,2
+48||Subtitle Segments||291,148,1,2
+1|timeline.surface.subtitle_frame_track||Timeline zoom 100 percent offset 538|291,148,1075,70
+1|diagnostic.timeline_projection.subtitle_frame_track|subtitle_frame_track timeline projection | viewport=1075.138;content=1366.000;of|viewport=1075.138;content=1366.000;offset=537.500;playhead=537.500;frame0=537.500;frameCurrent=537.500|291,148,1,2
+48||subtitle_frame_track timeline projection | viewport=1075.138;content=1366.000;of||291,148,1,2
+1|handle.diamond.start|Start diamond handle|selected|802,125,52,52
+1|handle.diamond.end|End diamond handle|selected|1274,125,52,52
+1|handle.subtitle_arrow.start|Start segment arrow handle|selected|818,157,72,52
+1|diagnostic.retained_lane_residency.subtitle_frame_track|retained lane residency subtitle_frame_track|role=subtitle_frame_track;resolved=1;verdict=stale_resident_page;resident_identity=m0.c0.t87.d15234575031684752676.h3abd0968a432e1a4;resident_offset=537.5;resid|828,148,1,1
+9|tile.subtitle_segment.1|자막 구간|selected yes | 한글 👋 커서 위치를 함께 확인합니다
+둘째 줄도 같은 위치입니다|828,151,471,64
+48||한글 👋 커서 위치를 함께 확인합니다 ⏎
+둘째 줄도 같은 위치입니다||828,151,471,64
+1|handle.subtitle_arrow.end|End segment arrow handle|selected|1238,157,72,52
+1|handle.subtitle_arrow.start|Start segment arrow handle|normal|1288,157,72,52
+9|tile.subtitle_segment.2|자막 구간|selected no | 다른 자막의 커서도 함께 이동합니다|1300,151,471,64
+1|handle.diamond.start|Start diamond handle|selected|802,189,52,52
+1|handle.diamond.end|End diamond handle|selected|1274,189,52,52
+1|video_player.active_subtitle|한글 👋 커서 위치를 함께 확인합니다
+둘째 줄도 같은 위치입니다||0,202,291,48
+9|button.video_panel.fullscreen|영상을 전체 화면으로 재생||269,204,44,44
+1|handle.video.bottom_left_resize|Resize subtitle and timeline||267,226,96,96
+1|panel.global_canvas|글로벌 캔버스|frame 15 / 87, viewport 0-100 percent|291,224,1,2
+48||글로벌 캔버스||291,224,1,2
+1|panel.global_canvas|Global canvas|overlap 0|291,226,1,2
+48||Global canvas||291,226,1,2
+1|panel.global_canvas|글로벌 캔버스|frame 15 / 87, viewport 0-100 percent|291,224,1075,28
+1|panel.touchpad.frame|||0,250,1366,251
+1|trackpad.timeline|Timeline Trackpad|One finger pans; press and hold, then drag for slow search; double-tap and hold, then drag for fast search; two-finger double tap aligns the nearest subtitle bo|0,250,1366,251
+1|frame.landscape.touchpad|touchpad 절대 프레임||0,250,1366,251
+1|toolbar.trackpad.zoom|||1230,250,136,47
+1|button.trackpad.zoom_in|Zoom subtitle segments in||1232,258,31,31
+9|plus|추가||1232,258,31,31
+1|button.trackpad.zoom_out|Zoom subtitle segments out||1266,258,30,31
+9|minus|제거||1266,258,30,31
+1|button.trackpad.one_frame_scale|Show 8 seconds zoom scale|8s|1299,258,31,31
+9||8s||1299,258,31,31
+1|button.trackpad.fit_timeline|Fit timeline|0%|1333,258,31,31
+9||0%||1333,258,31,31
+1|frame.landscape.zoom_widget|zoomWidget 절대 프레임||1230,250,136,47
+1|overlay.edit_mode.subtitles|자막 오버레이|editing|12,283,460,70
+1|overlay.edit_mode.subtitle_row.previous|||12,258,460,24
+1|overlay.edit_mode.subtitle_row.current|||12,283,460,24
+48||00:00.00||12,283,45,11
+48||00:01.19||64,283,45,11
+52|field.edit_mode_overlay_text.1|자막 텍스트 편집. Enter는 커서 위치에서 자막을 나누고, 맨 앞에서 Backspace를 누르면 앞 자막과 합칩니다.|한글 👋 커서 위치를 함께 확인합니다
+둘째 줄도 같은 위치입니다|117,280,355,29
+1|_UITextSelectionRangeAdjustmentContainerView|||117,280,0,0
+1|com.apple.text.grabber.leading|||117,280,0,0
+1|com.apple.text.grabber.leading|||117,280,0,0
+1||수직 스크롤 막대, 1페이지|0%|439,280,30,29
+1||수평 스크롤 막대, 1페이지|0%|117,292,355,14
+1||자막 텍스트 편집. Enter는 커서 위치에서 자막을 나누고, 맨 앞에서 Backspace를 누르면 앞 자막과 합칩니다.||0,0,0,0
+1|overlay.edit_mode.subtitle_row.next|||12,308,460,22
+48||00:01.19||12,314,45,11
+48||00:02.38||64,314,45,11
+48|text.edit_mode_overlay.2|다른 자막의 커서도 함께 이동합니다||117,312,355,14
+1|overlay.edit_mode.subtitle_row.following_2|||12,330,460,22
+48||00:02.38||12,337,45,11
+48||00:03.45||64,337,45,11
+48|text.edit_mode_overlay.3|||117,334,355,14
+1|overlay.edit_mode.subtitle_row.following_3|||12,354,460,24
+1|overlay.edit_mode.subtitle_row.following_4|||12,378,460,24
+1|overlay.edit_mode.subtitle_row.following_5|||12,403,460,24
+1|overlay.edit_mode.subtitle_row.following_6|||12,428,460,24
+1|overlay.edit_mode.subtitle_row.following_7|||12,453,460,24
+1|overlay.edit_mode.subtitle_row.following_8|||12,477,460,24
+1|panel.trackpad.special.frame|||1229,298,138,201
+9|button.trackpad.special.backspace|Backspace||1230,299,68,40
+43|delete.backward|Backspace||1230,299,68,40
+9|button.trackpad.special.space|Space||1298,299,68,40
+48||ㄷ||1298,299,68,40
+9|button.trackpad.special.cursor_left|Move cursor left||1230,339,68,40
+48||<-||1230,339,68,40
+9|button.trackpad.special.cursor_right|Move cursor right||1298,339,68,40
+48||->||1298,339,68,40
+9|button.trackpad.special.marker_memo|Add marker or memo||1230,379,68,40
+43|flag.checkered|체크 무늬 깃발||1230,379,68,40
+9|button.trackpad.special.speaker_avatar_expression|아바타 표정 선택||1298,379,68,40
+43|face.smiling|웃는 얼굴||1298,379,68,40
+9|button.trackpad.clip_reorder.begin|클립 편집||1230,419,68,40
+43|film|영화||1254,432,19,15
+43|pencil|편집||1267,442,7,7
+9|button.trackpad.clip_transition.edit|선택한 클립 전환 편집||1298,419,68,40
+43|slider.horizontal.3|편집||1298,419,68,40
+9|button.trackpad.history.undo|실행 취소||1230,459,68,40
+43|arrow.uturn.backward|실행 취소||1230,459,68,40
+9|button.trackpad.history.redo|다시 실행||1298,459,68,40
+43|arrow.uturn.forward|실행 복귀||1298,459,68,40
+1|frame.landscape.special_buttons|specialButtons 절대 프레임||1230,297,136,204
+1|toolbar.subtitle_software_keyboard|||554,370,257,57
+9|button.subtitle_keyboard.backspace|백스페이스||561,376,44,44
+43|delete.left|Backspace||561,376,44,44
+9|button.subtitle_keyboard.cursorLeft|커서 왼쪽 이동||611,376,44,44
+43|arrow.left|왼쪽||611,376,44,44
+9|button.subtitle_keyboard.lineBreak|줄바꿈||661,376,44,44
+43|arrow.turn.down.left|아래로 향한 후 왼쪽으로 꺾이는 화살표||661,376,44,44
+9|button.subtitle_keyboard.cursorRight|커서 오른쪽 이동||711,376,44,44
+43|arrow.right|오른쪽||711,376,44,44
+9|button.subtitle_keyboard.space|스페이스||761,376,44,44
+43|space|스페이스 바 키||761,376,44,44
+1|frame.landscape.main_playback|mainPlayback 절대 프레임||410,416,546,84
+1|group.video.transport|||458,427,450,64
+1|button.video.prevCut|<<||470,436,44,44
+9|button.video.prevCut|뒤로||470,436,44,44
+1|button.video.prevFrame|<||518,436,44,44
+9|button.video.prevFrame|뒤로||518,436,44,44
+1|button.video.slice|✂||566,436,44,44
+43|button.video.slice|오려두기||566,436,44,44
+1|button.video.erase|지우개||613,436,44,44
+43|button.video.erase|지우개||613,436,44,44
+1|button.video.playPause|▶||661,436,44,44
+9|button.video.playPause|재생||661,436,44,44
+1|button.video.tabTiming|I||708,436,44,44
+1|button.video.tabTiming|||708,436,44,44
+1|button.video.editSubtitle|✎||756,436,44,44
+9|button.video.editSubtitle|편집||756,436,44,44
+1|button.video.nextFrame|>||804,436,44,44
+9|button.video.nextFrame|앞으로||804,436,44,44
+1|button.video.nextCut|>>||851,436,44,44
+9|button.video.nextCut|앞으로||851,436,44,44
+1|debug.editor.metrics|편집기 진단|overlap 0 | keyboardHide 0 | keyboardWillShow 1 | keyboardDidShow 1 | editingSession 1 | editingSurface timeline | route 1 | controllerRoute 1 | retain 1 | rete|0,32,2,2
+9||편집기 진단||0,32,2,2
+24|Toolbar|도구 막대||0,0,1366,1024
+1|VolumeSliderWindowOverlay|||278,55,26,148
+1|inputView|||0,526,1366,498
+1|SystemInputAssistantView|||0,526,1366,55
+1|LeftButtonBar|||0,526,352,49
+9|assistantUndo|실행 취소||28,527,22,49
+9|assistantRedo|실행 복귀||74,527,22,49
+9|assistantPaste:forEvent:|붙여넣기||120,527,22,49
+1|CenterPageView|||352,532,662,49
+1||예상 단어 입력하기||352,532,662,49
+1|RightButtonBar|||1014,526,352,49
+1|UIKeyboardLayoutStar Preview|||0,581,1366,440
+20||`||2,588,94,68
+20||1||96,588,94,68
+20||2||190,588,94,68
+20||3||284,588,94,68
+20||4||378,588,94,68
+20||5||472,588,94,68
+20||6||566,588,94,68
+20||7||660,588,94,68
+20||8||754,588,94,68
+20||9||848,588,94,68
+20||0||942,588,94,68
+20||-||1036,588,94,68
+20||=||1130,588,94,68
+20|delete|삭제||1224,588,144,68
+9|tab|탭||2,656,144,88
+20||ㅂ||146,656,94,88
+20||ㅈ||240,656,94,88
+20||ㄷ||334,656,94,88
+20||ㄱ||428,656,94,88
+20||ㅅ||522,656,94,88
+20||ㅛ||616,656,94,88
+20||ㅕ||710,656,94,88
+20||ㅑ||804,656,94,88
+20||ㅐ||898,656,94,88
+20||ㅔ||992,656,94,88
+20||[||1086,656,94,88
+20||]||1180,656,94,88
+20||\||1274,656,94,88
+20||로만체 키에서 전환||2,744,166,88
+20||ㅁ||168,744,94,88
+20||ㄴ||262,744,94,88
+20||ㅇ||356,744,94,88
+20||ㄹ||450,744,94,88
+20||ㅎ||544,744,94,88
+20||ㅗ||638,744,94,88
+20||ㅓ||732,744,94,88
+20||ㅏ||826,744,94,88
+20||ㅣ||920,744,94,88
+20||;||1014,744,94,88
+20||'||1108,744,94,88
+9|Return|Return 키||1202,744,166,88
+9|shift|shift||2,832,214,88
+20||ㅋ||216,832,94,88
+20||ㅌ||309,832,94,88
+20||ㅊ||403,832,94,88
+20||ㅍ||497,832,94,88
+20||ㅠ||591,832,94,88
+20||ㅜ||685,832,94,88
+20||ㅡ||779,832,94,88
+20||,||873,832,94,88
+20||.||967,832,94,88
+20||/||1061,832,94,88
+20||shift||1154,832,214,88
+9|emoji|이모지||2,920,134,88
+20|more|숫자||136,920,134,88
+9|dictation|받아쓰기||270,920,134,88
+20||space||404,920,562,88
+20|more|숫자||965,920,202,88
+9||키보드 가리기||1166,920,202,88

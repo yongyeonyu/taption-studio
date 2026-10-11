@@ -1,0 +1,82 @@
+{
+  "status" : "done",
+  "id" : 39647,
+  "results" : [
+    {
+      "ok" : true,
+      "op" : "tap",
+      "ms" : 2083
+    },
+    {
+      "ok" : true,
+      "op" : "tap",
+      "ms" : 1982
+    },
+    {
+      "ms" : 2009,
+      "ok" : true,
+      "op" : "tap"
+    },
+    {
+      "ms" : 2142,
+      "ok" : true,
+      "op" : "tap"
+    },
+    {
+      "ok" : true,
+      "op" : "tap",
+      "ms" : 1992
+    },
+    {
+      "op" : "get",
+      "frame" : "291,32,1,2",
+      "exists" : true,
+      "value" : "333 peaks | 8 cache levels | waveform loaded 333 peaks 8 cache levels | 00:00 \/ 00:03 | F 0 \/ 87",
+      "hittable" : true,
+      "ms" : 760,
+      "enabled" : true,
+      "ok" : true,
+      "label" : "Waveform"
+    },
+    {
+      "op" : "tap",
+      "ms" : 1999,
+      "ok" : true
+    },
+    {
+      "ok" : false,
+      "exists" : false,
+      "op" : "get",
+      "ms" : 131
+    },
+    {
+      "frame" : "818,79,1388,69",
+      "exists" : true,
+      "op" : "get",
+      "ok" : true,
+      "enabled" : true,
+      "ms" : 701,
+      "hittable" : false,
+      "label" : "",
+      "value" : "1"
+    },
+    {
+      "value" : "overlap 0 | keyboardHide 1 | keyboardWillShow 2 | keyboardDidShow 2 | editingSession 1 | editingSurface timeline | route 1 | controllerRoute 1 | retain 1 | retentionResponder 0 | activeReg 1 | focusedReg 1 | textResponder 1 | visibleSession 1 | hardwareKeyboard 0 | layoutKeyboardHeight 498 | pending 0 | acquire 1 | selectedIndex 1 | editingTimelineIndex 1 | editingTimeline 1 | forceTimeline 0 | didForceTimeline 0 | editorCount 3 | timelineCount 3 | lastTrace edit_mode_subtitle_transport:timeline_boundary_selected>nle_boundary_jump_editing_sync:coalesced_focus_acquisition>text_focus:focus_acquisition_scheduled>nle_boundary_jump_editing_sync:logical_target_published_with_retained_focus>edit_mode_subtitle_transport:timeline_boundary_selected>selected_subtitle_change:observed>selected_subtitle_change:applied_existing_editing_target>stale_text_editing_state_reset:preserved_non_terminal",
+      "ok" : true,
+      "label" : "",
+      "exists" : true,
+      "op" : "get",
+      "ms" : 660,
+      "frame" : "0,0,1366,999",
+      "enabled" : true,
+      "hittable" : true
+    },
+    {
+      "count" : 239,
+      "op" : "tree",
+      "ok" : true,
+      "file" : "39647-slice.txt",
+      "ms" : 317
+    }
+  ]
+}

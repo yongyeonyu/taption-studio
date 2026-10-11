@@ -1,0 +1,44 @@
+{
+  "status" : "done",
+  "id" : 39630,
+  "results" : [
+    {
+      "ms" : 55,
+      "op" : "activate",
+      "ok" : true
+    },
+    {
+      "ok" : true,
+      "op" : "tap",
+      "ms" : 643
+    },
+    {
+      "ok" : true,
+      "op" : "wait",
+      "ms" : 1000
+    },
+    {
+      "ms" : 928,
+      "frame" : "946,53,338,31",
+      "exists" : true,
+      "op" : "get",
+      "ok" : true,
+      "value" : "",
+      "label" : "버전 v00.03.10 (314) · LoRA Policy v01.02.00",
+      "enabled" : true,
+      "hittable" : true
+    },
+    {
+      "ok" : true,
+      "op" : "tap",
+      "ms" : 2199
+    },
+    {
+      "op" : "tree",
+      "ok" : true,
+      "ms" : 561,
+      "file" : "39630-help.txt",
+      "count" : 150
+    }
+  ]
+}

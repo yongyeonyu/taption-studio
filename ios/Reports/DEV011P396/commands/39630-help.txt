@@ -1,0 +1,150 @@
+2||Taption Studio||0,0,1366,1024
+1|screen.help|||0,32,1366,967
+48||도움말 가이드||18,46,119,26
+9|label.help.version|버전 v00.03.10 (314) · LoRA Policy v01.02.00||946,53,338,31
+9|button.help.close|완료||1297,51,52,35
+48||모바일 자막 편집기 기능 안내.||18,76,142,14
+46|panel.help.tutorial_step_list|||0,105,260,766
+48||1. 프로젝트 시작||12,115,84,14
+9|button.help.tutorial_step.help-tutorial-01-welcome|여기서 시작하세요||10,132,241,45
+48||1||22,144,20,20
+48||여기서 시작하세요||51,144,100,17
+9|button.help.tutorial_step.help-tutorial-02-open-media|영상 열기||10,180,241,45
+48||2||22,192,20,20
+48||영상 열기||51,192,52,17
+9|button.help.tutorial_step.help-tutorial-03-editor-tour|편집기 한눈에 보기||10,228,241,45
+48||3||22,240,20,20
+48||편집기 한눈에 보기||51,240,104,17
+9|button.help.tutorial_step.help-tutorial-04-playback|영상 재생 및 확인||10,276,241,45
+48||4||22,288,20,20
+48||영상 재생 및 확인||51,288,96,17
+48||2. 타임라인 이동||12,340,84,14
+9|button.help.tutorial_step.help-tutorial-05-timeline-overview|전체 타임라인 보기||10,358,241,45
+48||5||22,370,20,20
+48||전체 타임라인 보기||51,370,104,17
+9|button.help.tutorial_step.help-tutorial-06-zoom|파형 확대/축소||10,406,241,45
+48||6||22,418,20,20
+48||파형 확대/축소||51,418,81,17
+9|button.help.tutorial_step.help-tutorial-07-scrub|한 손가락으로 이동||10,454,241,45
+48||7||22,466,20,20
+48||한 손가락으로 이동||51,466,104,17
+9|button.help.tutorial_step.help-tutorial-08-precise-scrub|한 프레임씩 이동||10,502,241,45
+48||8||22,514,20,20
+48||한 프레임씩 이동||51,514,92,17
+9|button.help.tutorial_step.help-tutorial-09-playback-nav|자막 사이 이동||10,550,241,45
+48||9||22,562,20,20
+48||자막 사이 이동||51,562,80,17
+48||3. 자막 만들기||12,614,75,14
+9|button.help.tutorial_step.help-tutorial-10-auto-caption|자동으로 자막 생성||10,631,241,45
+48||10||22,644,20,20
+48||자동으로 자막 생성||51,644,104,17
+9|button.help.tutorial_step.help-tutorial-11-recognition-progress|진행 상황을 확인하며 계속 편집||10,679,241,45
+48||11||22,692,20,20
+48||진행 상황을 확인하며 계속 편집||51,692,172,17
+9|button.help.tutorial_step.help-tutorial-12-video-analysis|VAD, 컷 분석 및 화자||10,727,241,45
+48||12||22,740,20,20
+48||VAD, 컷 분석 및 화자||51,740,120,17
+9|button.help.tutorial_step.help-tutorial-13-align-cuts|컷 정렬 및 공백 닫기||10,775,241,45
+48||13||22,788,20,20
+48||컷 정렬 및 공백 닫기||51,788,112,17
+48||4. 자막 편집||12,840,66,14
+9|button.help.tutorial_step.help-tutorial-14-select-and-edit|자막 선택 및 편집||10,856,241,45
+48||14||22,869,20,20
+48||자막 선택 및 편집||51,869,96,17
+9|button.help.tutorial_step.help-tutorial-15-resize-and-move|세그먼트 크기 조절 및 이동||10,904,241,45
+48||15||22,917,20,20
+48||세그먼트 크기 조절 및 이동||51,917,148,17
+9|button.help.tutorial_step.help-tutorial-16-split-and-merge|나누기 및 병합||10,952,241,45
+48||16||22,965,20,20
+48||나누기 및 병합||51,965,80,17
+9|button.help.tutorial_step.help-tutorial-17-keyboard-shortcuts|키보드로 작업하기||10,1000,241,45
+48||17||22,1013,20,20
+48||키보드로 작업하기||51,1013,100,17
+1||수직 스크롤 막대, 3페이지|0%|227,105,30,766
+1||수직 스크롤 막대, 3페이지|0%|227,105,30,766
+46|panel.help.tutorial_step.help-tutorial-01-welcome|||261,105,1105,834
+48|label.help.tutorial_step_position-label.help.tutorial_step_position-label.help.tutorial_step_title|단계, 1 / 28, 여기서 시작하세요, 1. 프로젝트 시작||285,121,129,58
+48|label.help.tutorial_step_position|단계||285,121,20,14
+48|label.help.tutorial_step_position|1 / 28||310,121,41,14
+48|label.help.tutorial_step_title|여기서 시작하세요||285,138,129,22
+48||1. 프로젝트 시작||285,164,78,14
+48|card.help.tutorial_screen|화면||285,190,18,12
+48|card.help.tutorial_clip|데모||820,190,18,12
+43|card.help.tutorial_screen|사진||534,250,24,18
+48|card.help.tutorial_screen|화면 캡처 준비 중||508,278,76,14
+1|card.help.tutorial_clip|예제 프레임|7|820,210,522,752
+33|card.help.tutorial_clip|예제 프레임|7|820,970,522,31
+9|card.help.tutorial_clip|다시 보기||1002,1009,78,45
+9|card.help.tutorial_clip|일시정지||1086,1009,74,45
+1||수직 스크롤 막대, 2페이지|0%|1333,105,30,834
+1||수직 스크롤 막대, 2페이지|0%|1333,105,30,834
+9|button.help.legal.help-privacy-policy|개인정보 처리방침||10,888,241,45
+9|button.help.legal.help-open-source-licenses|오픈소스 고지||10,936,241,45
+9|button.help.tutorial.prev|<-, 이전||284,946,72,45
+48||<-||297,960,16,17
+48||이전||319,960,24,17
+9|button.help.tutorial.next|다음, ->||1271,946,72,45
+48||다음||1284,960,24,17
+48||->||1314,960,16,17
+48|label.help.tutorial_progress|1 / 28||791,962,45,14
+1|popup.help.version_details|||422,255,521,521
+48||세부 버전||439,268,67,22
+1|group.help.version_details.app_information|||438,317,489,174
+48|heading.help.version_details.app_information|앱 정보||455,326,40,17
+48|row.help.version_details.app|앱 버전, v00.03.10||463,344,464,46
+48||앱 버전||463,358,40,17
+48||v00.03.10||844,360,67,14
+48|row.help.version_details.build|빌드, 314||463,378,464,46
+48||빌드||463,392,24,17
+48||314||888,394,22,14
+48|row.help.version_details.commit|소스 커밋, 157c3beb529650cdec3c2f69bf585b4903a54b97||463,412,464,46
+48||소스 커밋||463,426,52,17
+48||157c3beb529650cdec3c2f69bf585b4903a54b97||614,428,297,14
+48|row.help.version_details.date|날짜, 2026-10-11||463,445,464,46
+48||날짜||463,459,24,17
+48||2026-10-11||836,461,74,14
+1|group.help.version_details.packages|||438,496,489,710
+48|heading.help.version_details.packages|패키지||455,504,36,17
+48|row.help.version_details.dependency-swift-package-argmax-oss-swift|argmax-oss-swift, 1.0.0||463,523,464,46
+48||argmax-oss-swift||463,537,118,17
+48||1.0.0||874,539,38,14
+48|row.help.version_details.dependency-swift-package-fluidaudio|FluidAudio, 0.15.5||463,556,464,46
+48||FluidAudio||463,570,70,17
+48||0.15.5||866,572,45,14
+48|row.help.version_details.dependency-swift-package-mlx-swift-lm|mlx-swift-lm, 3.31.4||463,590,464,46
+48||mlx-swift-lm||463,604,84,17
+48||3.31.4||866,606,45,14
+48|row.help.version_details.dependency-swift-package-swift-transformers|swift-transformers, 1.3.0||463,624,464,46
+48||swift-transformers||463,638,124,17
+48||1.3.0||874,640,38,14
+48|row.help.version_details.dependency-taptionaomcodecs|TaptionAOMCodecs, 3.14.1||463,657,464,46
+48||TaptionAOMCodecs||463,671,132,17
+48||3.14.1||866,673,45,14
+48|row.help.version_details.dependency-taptionavatarpolicy|TaptionAvatarPolicy, 01.00.00||463,690,464,46
+48||TaptionAvatarPolicy||463,704,131,17
+48||01.00.00||852,706,60,14
+48|row.help.version_details.dependency-taptionbottommenukit|TaptionBottomMenuKit, 01.01.00||463,724,464,46
+48||TaptionBottomMenuKit||463,738,152,17
+48||01.01.00||852,740,60,14
+48|row.help.version_details.dependency-taptioncoreengine|TaptionCoreEngine, 01.26.00||463,758,464,46
+48||TaptionCoreEngine||463,772,126,17
+48||01.26.00||852,774,60,14
+48|row.help.version_details.dependency-taptioncutanalysisruntime|TaptionCutAnalysisRuntime, 1.3.4||463,791,464,46
+48||TaptionCutAnalysisRuntime||463,805,182,17
+48||1.3.4||874,807,38,14
+48|row.help.version_details.dependency-taptiondav1d|TaptionDav1d, 1.0.0||463,824,464,46
+48||TaptionDav1d||463,838,90,17
+48||1.0.0||874,840,38,14
+48|row.help.version_details.dependency-taptionfilesupportkit|TaptionFileSupportKit, 01.01.00||463,858,464,46
+48||TaptionFileSupportKit||463,872,144,17
+48||01.01.00||852,874,60,14
+48|row.help.version_details.dependency-taptionprojectformatkit|TaptionProjectFormatKit, 01.01.00||463,892,464,46
+48||TaptionProjectFormatKit||463,906,162,17
+48||01.01.00||852,908,60,14
+48|row.help.version_details.dependency-taptionspeechpolicy|TaptionSpeechPolicy, 01.02.00||463,925,464,46
+48||TaptionSpeechPolicy||463,939,138,17
+48||01.02.00||852,941,60,14
+48|row.help.version_details.dependency-taptionspeechruntimekit|TaptionSpeechRuntimeKit, 01.00.00||463,958,464,46
+48||TaptionSpeechRuntimeKit||463,972,172,17
+48||01.00.00||852,974,60,14
+48|row.help.version_details.dependency-taptionsubtitlelearningkit|TaptionSubtitleLearningKit, 01.00.00||463,992,464,46

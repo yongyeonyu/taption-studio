@@ -1,0 +1,1 @@
+{"id": 39654, "ops": [{"op": "tap", "id": "Return"}, {"op": "wait", "sec": 0.7}, {"op": "get", "id": "control.subtitle_text_slice", "stopOnFail": false}, {"op": "get", "id": "screen.editor"}, {"op": "tree", "name": "39654-split-popup.txt", "limit": 210}]}

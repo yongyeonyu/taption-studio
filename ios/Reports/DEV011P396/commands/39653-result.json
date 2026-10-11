@@ -1,0 +1,123 @@
+{
+  "status" : "done",
+  "results" : [
+    {
+      "ok" : true,
+      "op" : "tap",
+      "ms" : 1951
+    },
+    {
+      "exists" : true,
+      "value" : "333 peaks | 8 cache levels | waveform loaded 333 peaks 8 cache levels | 00:00 \/ 00:03 | F 0 \/ 87",
+      "ok" : true,
+      "hittable" : true,
+      "ms" : 819,
+      "enabled" : true,
+      "op" : "get",
+      "label" : "Waveform",
+      "frame" : "0,555,1,2"
+    },
+    {
+      "ms" : 1967,
+      "ok" : true,
+      "op" : "tap"
+    },
+    {
+      "label" : "Waveform",
+      "ok" : true,
+      "hittable" : true,
+      "value" : "333 peaks | 8 cache levels | waveform loaded 333 peaks 8 cache levels | 00:00 \/ 00:03 | F 15 \/ 87",
+      "ms" : 692,
+      "frame" : "0,555,1,2",
+      "op" : "get",
+      "enabled" : true,
+      "exists" : true
+    },
+    {
+      "ms" : 1971,
+      "ok" : true,
+      "op" : "tap"
+    },
+    {
+      "hittable" : true,
+      "op" : "get",
+      "value" : "333 peaks | 8 cache levels | waveform loaded 333 peaks 8 cache levels | 00:01 \/ 00:03 | F 30 \/ 87",
+      "ms" : 687,
+      "label" : "Waveform",
+      "frame" : "0,555,1,2",
+      "ok" : true,
+      "enabled" : true,
+      "exists" : true
+    },
+    {
+      "ok" : true,
+      "op" : "tap",
+      "ms" : 1982
+    },
+    {
+      "exists" : true,
+      "frame" : "0,555,1,2",
+      "enabled" : true,
+      "hittable" : true,
+      "ok" : true,
+      "label" : "Waveform",
+      "value" : "333 peaks | 8 cache levels | waveform loaded 333 peaks 8 cache levels | 00:00 \/ 00:03 | F 15 \/ 87",
+      "op" : "get",
+      "ms" : 687
+    },
+    {
+      "op" : "tap",
+      "ok" : true,
+      "ms" : 1961
+    },
+    {
+      "ok" : true,
+      "op" : "wait",
+      "ms" : 1202
+    },
+    {
+      "op" : "tap",
+      "ok" : true,
+      "ms" : 1971
+    },
+    {
+      "op" : "get",
+      "label" : "Waveform",
+      "value" : "333 peaks | 8 cache levels | waveform loaded 333 peaks 8 cache levels | 00:01 \/ 00:03 | F 30 \/ 87",
+      "exists" : true,
+      "enabled" : true,
+      "ok" : true,
+      "ms" : 666,
+      "frame" : "291,32,1,2",
+      "hittable" : true
+    },
+    {
+      "op" : "tap",
+      "ms" : 1942,
+      "ok" : true
+    },
+    {
+      "enabled" : true,
+      "label" : "Waveform",
+      "exists" : true,
+      "op" : "get",
+      "hittable" : true,
+      "frame" : "291,32,1,2",
+      "ok" : true,
+      "value" : "333 peaks | 8 cache levels | waveform loaded 333 peaks 8 cache levels | 00:00 \/ 00:03 | F 15 \/ 87",
+      "ms" : 652
+    },
+    {
+      "ok" : true,
+      "label" : "",
+      "exists" : true,
+      "enabled" : true,
+      "hittable" : true,
+      "value" : "overlap 0 | keyboardHide 3 | keyboardWillShow 4 | keyboardDidShow 4 | editingSession 1 | editingSurface timeline | route 1 | controllerRoute 1 | retain 1 | retentionResponder 0 | activeReg 1 | focusedReg 1 | textResponder 1 | visibleSession 1 | hardwareKeyboard 0 | layoutKeyboardHeight 498 | pending 0 | acquire 1 | selectedIndex 1 | editingTimelineIndex 1 | editingTimeline 1 | forceTimeline 0 | didForceTimeline 0 | editorCount 3 | timelineCount 3 | lastTrace edit_mode_subtitle_transport:timeline_boundary_selected>text_focus:focused_committed>nle_boundary_jump_editing_sync:coalesced_focus_acquisition>text_focus:focus_acquisition_scheduled>nle_boundary_jump_editing_sync:logical_target_published_with_retained_focus>edit_mode_subtitle_transport:timeline_boundary_selected>selected_subtitle_change:observed>selected_subtitle_change:applied_existing_editing_target",
+      "op" : "get",
+      "ms" : 624,
+      "frame" : "0,0,1366,999"
+    }
+  ],
+  "id" : 39653
+}

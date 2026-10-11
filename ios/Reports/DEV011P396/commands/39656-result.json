@@ -1,0 +1,30 @@
+{
+  "status" : "done",
+  "results" : [
+    {
+      "requestedKey" : "right",
+      "op" : "hardwareKey",
+      "inputAPI" : "typeKey:modifierFlags:",
+      "ok" : true,
+      "rawValue" : "→",
+      "ms" : 562
+    },
+    {
+      "ms" : 2002,
+      "ok" : true,
+      "op" : "wait"
+    },
+    {
+      "enabled" : true,
+      "label" : "Merge 1",
+      "value" : "",
+      "ms" : 695,
+      "ok" : true,
+      "hittable" : true,
+      "frame" : "519,476,160,44",
+      "op" : "get",
+      "exists" : true
+    }
+  ],
+  "id" : 39656
+}

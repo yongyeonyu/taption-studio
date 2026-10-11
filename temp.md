@@ -1,13 +1,5 @@
 # 남은 작업
 
-## DEV011P396 · 314 iPad 설치와 편집 입력 실기기 검증
-
-- 요청/승인: 대표님 `아이패드 다운 후 검증 ㄱㄱ`. 기존 main 커밋·푸시 승인을 이어 적용한다. KEY011M395 등 앞선 실기기 보류는 이번 설치·검증 범위에서 해제한다. TestFlight와 장시간 컷/STT 재생성은 포함하지 않는다.
-- 원인/해결: 현재 iPad는 00.03.09(313), main에는 이후 VAD·Shift+Enter·경계 탐색·분할·소프트 키보드·상하 커서·Shift+좌우 합치기가 반영돼 있다. 현재 편집 저장과 새 보존 기준 확보 후 00.03.10(314)를 동결·커밋/푸시·빌드·설치한다.
-- 허용 경로: 버전 소유자 `ios/Taption/Core/Common/AppVersion.swift`, `ios/taption.xcodeproj/project.pbxproj`, `ios/TaptionTests/TaptionTests.swift`, 활성 `docs/release_notes/RELEASE_v00.03.09.md`→`RELEASE_v00.03.10.md`, temp.md/test.md, `ios/Reports/DEV011P396/`, 이번 `handoff/00.03.10-314-*/` 및 `.last_tested_sha`. 기존 구현은 수정하지 않는다. 기기는 현재 문서 저장과 별도 통제 프로젝트 검증만 수행한다.
-- 검증 기준: 버전 checkpoint 실제 selector·canonical 기기 빌드/서명, 설치 버전/전체 SHA readback, 실영상의 F2/상하/Enter·Shift+Enter·Shift+좌우 팝업/확정/취소/입력 복귀·소프트 키보드 위젯 및 경계 이동·분할을 확인한다. 합성키와 물리 키보드 수신을 구분한다. 기존 프로젝트·57/78큐 새 baseline과 설치/검증 후 바이트·해시 대조. 미실행/하네스 실패는 제품 PASS로 닫지 않는다.
-- 시작 상태: main/upstream `fe017990e5953daeb53136c7394006e65ea357ff` 일치·clean. iPad iPad14,6/iPadOS27.0.1 연결, 313 정상 앱과 ‘포르쉐 바이브 최종.srt’ 505개 표시를 확인했다. 근거 `ios/Reports/DEV011P396/`.
-
 ## KEY011M395 · Shift 좌우 자막 합치기 · 실기기/Esc 남은 검증
 
 - 확정 요청: 대표님 답변대로 **Shift+←는 이전, Shift+→는 다음 자막 합치기 팝업**이다. 일반/F2 편집 모드에서 같고, 확정 전에는 문구·행·시간을 변경하지 않는다. 초기 Shift+상하 해석은 폐기했으며 당시 증거를 현재 방향 계약의 PASS로 재사용하지 않는다.
@@ -16,6 +8,8 @@
 - 완료 근거: `source-freeze-resume-r2.json`, build/test exit0·exact58/58 PASS·누락/실패/스킵0. iPad 가로/iPhone 세로에서 첨부 실제 녹화 파일과 통제 자막/decoder ON으로 좌우 방향·편집/일반·첫/끝·Enter 확정·Undo·터치 취소 후 입력을 대조한32항목 PASS. 최종 UI runner 각1/1. `horizontal-runtime-verdict.json`, `result.md`, test.md.
 - 남은 원인 구분/검증: Esc 합성 receipt 뒤 팝업이 남고, instrumented began/command/ended/cancelled 이벤트는0이었다. 같은 상태의 Enter/HID40은 정상 수신됐다. 실제 Esc 입력이 처리부에 도달하지 않은 경계를 좁혔으며 물리 키보드 원인까지 단정하지 않는다. raw UIPress/명령 중복 방지·취소 후 재시도·기존 Esc+좌우 탐색 집중 검사는 PASS이나 전체 Esc 취소 PASS가 아니다.
 - 다음 gate: 대표님 편집이 끝나고 실기기 검증이 가능한 후보에서 F2→Shift+←/→→Enter/Esc, 취소 후 동일 자막 입력과 실제 물리 키 수신을 확인한다. 물리 iPad/iPhone·사용자 프로젝트·57/78 큐에 접근/쓰지 않았다. 기존 main 커밋·푸시 승인은 유지한다.
+- 314 실기기 갱신(DEV011P396): 설치/전체 SHA 확인, 실제 영상+합성 좌우의 일반/편집 팝업·Enter 확정·Undo·터치 취소 후 입력 PASS. 대표님 실제 Esc 수신과 팝업 취소도 확인했다. 실제 외부 키보드의 편집 모드 전체 F2→Shift 좌우→Enter/Esc 연속 흐름은 별도로 남긴다. 앞선 설치 금지는 이번 승인으로 해제됐으며 근거는 test.md와 `Reports/DEV011P396/result.md`다.
+
 
 ## KEY011A394 · 외부 키보드 편집 중 위·아래 커서 이동
 
@@ -25,6 +19,8 @@
 - 검증 기준: 여러 줄·한글/이모지·선택 범위·조합 글자에서 처음/끝 커서와 동기화 상태를 콜백 안에 게시한다. 경계에서 반복해도 다른 자막으로 넘어가지 않는다. Shift 선택/Shift+Enter는 유지, Enter는 분할 없이 초안 저장 후 종료, 일반 모드 ↑·↓ 탐색은 기존 동작을 유지한다. exact selector 검사 및 시뮬레이터 하드웨어 입력을 검증하고 물리 키보드 gate와 구분한다.
 - 구현/검증 완료: 수정 전 iPad 시뮬레이터의 F2→↓에서 편집 자막1→2 전환을 재현했다. 일반 화살표를 자막 텍스트 처음/끝으로 소비하며 선택/조합·동기화를 유지한다. build r2 exit0·exact41/41 PASS·누락/실패/스킵0, iPad/iPhone UI runner 각1/1 및 actual text/state 검증 PASS. Enter 종료 뒤 ↓·↑의 인접 자막 탐색도 유지. `ios/Reports/KEY011A394/result.md`, `runtime-verdict.json`.
 - 남은 gate: 대표님이 사용 중인 iPad는 설치·조작하지 않았다. 다음 후보의 실제 외부 키보드에서 F2·↑·↓·Enter를 확인한다. 시뮬레이터 통제 영상/decoder 비활성 입력 증거로 실기기 gate를 닫지 않는다.
+- 314 실기기 갱신(DEV011P396): 설치 후 실제 영상에서 수신 HID59 진입·합성 상하 처음/끝·Enter 종료·일반 상하 자막 탐색 PASS. XCTest 요청 F2→HID58, F3→HID59 차이를 기록했다. 대표님 실제 외부 키보드 전체 조합 확인은 남으며 당시 설치/조작 보류와 구분한다.
+
 
 ## KEY011W393 · 소프트 키보드 편집 아이콘 위젯
 
@@ -36,6 +32,8 @@
 
 - 소스/검증 완료: 최종 build/test exit0·exact19/19 PASS, iPad/iPhone UI runner 각1/1과 실제5버튼 동작을 확인했다. 중간 개행·공백·삭제/좌우 이동에도 동일한 자막3개/F0–330와 편집/커서/키보드 유지. iPhone의 영상 터치 가로채기도 위젯 영역만 제외해 수정했다. 영어·한국어/Help 및 localization check PASS. 근거 `ios/Reports/KEY011W393/result.md`, `runtime-verdict.json`, `selector-verdict-r4.json`.
 - 남은 gate: 대표님 사용 중인 iPad에 설치·조작하지 않았다. 실기기 후보 설치/물리 검증과, iPad 회전 중 키보드가 보이는데 end-frame height0/settle로 layoutKeyboardHeight0이 되어 위젯이 숨는 현상은 미완료다(39304–39306). 새 세로 진입 성공으로 회전 gate를 닫지 않는다. 다른 키보드 소유자를 임의로 수정하지 않았으며 `rotation-keyboard-evidence.json`에 보존했다.
+- 314 실기기 갱신(DEV011P396): 실제 소프트 키보드와5버튼의 중간 개행/삭제/공백/커서 이동·포커스 유지 PASS. 기기 설치 gate는 완료했고 회전 중 height0/위젯 숨김은 미검증으로 남긴다. 기존 simulator 최초 진입으로 회전 gate를 닫지 않는다.
+
 
 ## SPL011I392 · 자막 분할 끝 커서의 3분할과 시간 경계 오류
 
@@ -46,6 +44,8 @@
 
 - 소스/시뮬레이터 완료: 기존 60/20/20% 세 구간과 짧은 자막의 placeholder 생성 경로를 제거했다. 빈쪽은 무음, 미리보기와 확정은 같은 프레임이다. 수정 전 exact5 중4 FAIL, 수정 후42/42 PASS·실패/누락/스킵0. 실제 popup의 처음/중간/끝 확정 및 취소·Undo/Redo를 검증했다. UI runner1/1 PASS·quit/종료0. 근거 `Reports/SPL011I392/result.md`, `selector-verdict-r1.json`, `runtime-verdict.json`.
 - 남은 gate: 대표님 사용 중인 iPad에는 설치·조작하지 않았다. 기존 debug entry로 production popup을 열어 실제 UI를 검사했고, 현재 메인 I는 경계 정렬로 관측돼 그 입력 자체의 3분할 재현과 수정 후 물리 키보드/편집 흐름은 다음 후보에서 확인한다. 이번 수정이 iPad에 설치됐다고 보고하지 않는다.
+- 314 실기기 갱신(DEV011P396): decoder ON 실제 영상에서 기존 debug entry의 F18 고정, 실제`>` 버튼으로 끝 커서→원문0–18/무음18–30 두 구간·placeholder0·Undo/Redo를 확인했다. 물리 I 진입은 남는다. 추가 관측: 텍스트 오른쪽 끝 탭(x951,y513)이 컨트롤 경계로 반올림돼 영상 window gesture에서 재생으로 처리됐다. 안쪽 터치도 같은지와 가장자리 좌표 오차를 구분해야 한다. 후보 소스는 변경하지 않았고 `split-touch-observation314.json`에 보존했다. 후속 검증 기준은 popup 내부 좌/중/우·drag에서 재생0·커서/프레임 유지이며, 필요 owner는 `SubtitleTextSliceControlView.swift`, `TouchWidgetPopupViews.swift`, `VideoPlayerPanelView.swift`의 터치 소유권이다.
+
 
 ## NAV011C391 · 메인 재생 이전·다음의 자막·컷 통합 경계 이동
 
@@ -55,6 +55,8 @@
 - 검증 기준: 일반/편집 모두 자막 시작·끝/NLE clip edge/검출 컷을 시간순으로 방문한다. 같은 프레임은 중복 방문하지 않고 경계 위에서는 다음 경계로 이동한다. 기존 marker·시작/끝 이동은 유지한다. 컷 추가·이동·삭제 후 캐시가 갱신되며 컷이 자막 내부/무음에 있어도 건너뛰지 않는다. caret 재취득이 컷 프레임을 자막 시작으로 되돌리지 않고 무음 이동으로 자막을 생성하지 않는다.
 - 소스/시뮬레이터 완료: 공통 경계 정책에 검출/수동 컷을 포함하고 편집 모드도 같은 순서로 이동한다. 컷 revision으로 cache를 갱신하며 컷 내부 caret 복원은 해당 프레임을 보존한다. exact29/29·UI runner1/1 PASS, 누락/실패/스킵0. 실제 메인 버튼의 일반 모드330→450→660, 편집 모드450→330→450 및 무음/끝660→900→660→450을 확인했다. 편집/caret 유지, 자막 행3개 유지. `Reports/NAV011C391/result.md`, `selector-verdict-r1.json`, `runtime-verdict.json`.
 - 남은 gate: 대표님이 편집 중인 iPad는 조작/설치하지 않았다. 다음 후보 설치 뒤 실제 프로젝트의 이전·다음 버튼, 영상/플레이헤드와 키보드 보존을 확인한다. 시뮬레이터는 통제 영상이며 실제 decoder/외부 키보드 증거로 확대하지 않는다.
+- 314 실기기 갱신(DEV011P396): 실제 녹화 decoder ON·별도 통제 프로젝트의 첫 자막 안 NLE clip F15를 만들고 일반 F0→15→30→15, 편집 F30→15, 무음/끝 F60↔87을 실제 버튼으로 확인했다. 키보드/포커스·3행 유지. 장시간 원본의 분석 컷 후보 전체 탐색과 실제 외부 키보드 병용은 별도 gate다.
+
 
 ## KEY011N390 · 자막 중간 Shift+Enter 줄바꿈 재발
 
@@ -64,6 +66,8 @@
 - 검증 기준: 처음·중간·끝 caret 및 선택 영역에서 Shift+Enter가 개행 하나를 삽입하고 UTF-16 caret·편집·동기 표시를 유지한다. 한글 조합·이모지·20줄 제한, 일반 Enter 종료, software Return 분할을 보존한다. 실제 수신 경로와 helper 호출을 구분하고 설치/재실행 없이 실기기 로그는 필요한 범위만 읽는다.
 - 소스/시뮬레이터 완료: 텍스트 시스템으로 들어온 Return이 Shift 조합으로 기록되지 않아 Shift release의 분할창을 열 수 있고, delegate의 software Return 분할 또는 일반 Return 종료로 흘러가는 세 경로를 수정 전 재현했다(r0 1 PASS/3 FAIL). 두 공통 입력 파일에서 Shift 유지 상태를 개행 처리에 연결했다. UIKit Shift press/release·개행·한글 조합·UTF-16 caret 동기화와 기존 계약을 포함한 exact50/50 PASS, 실패/스킵/누락0. 근거 `Reports/KEY011N390/result.md`, `selector-verdict-r0.json`, `selector-verdict-r1.json`.
 - 남은 gate: 대표님 편집 중인 iPad에는 설치·재실행·UI 자동화를 하지 않았다. 최근 입력 로그만 읽기 전용 회수했으며 해당 Shift+Enter의 물리 이벤트는 tail에 없어 실제 입력 경로를 확정하지 않는다. 다음 설치 후보에서 실물 외부 키보드·현재 프로젝트의 중간 줄바꿈/Shift release를 검증한다. 버전 변경·TestFlight는 이번 범위 밖이다.
+- 314 실기기 갱신(DEV011P396): 설치된 앱의 실제 영상/별도 자막에서 합성 Shift+Enter가 중간 개행1개만 삽입하고3행/편집/포커스를 유지했다. 실제 외부 키보드의 한글 조합·Shift release 전체 흐름은 남긴다. Help314/전체SHA와 정상 프로젝트 복귀를 확인했다.
+
 
 ## CUT011P388 · 전체 컷 분석 성능 개선
 
