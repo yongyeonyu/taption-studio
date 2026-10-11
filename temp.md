@@ -15,6 +15,8 @@
 
 - 설치 추가 허용 경로: 소스 동결 후 `ios/Taption/Core/Common/AppVersion.swift`, `ios/taption.xcodeproj/project.pbxproj`, `ios/TaptionTests/TaptionTests.swift`, 활성 `docs/release_notes/RELEASE_v00.03.08.md`→`RELEASE_v00.03.09.md`, 해당 handoff 증거. 컷/실행 정책 집중 검사를 재사용하고 새 버전 checkpoint·빌드·설치/출처 readback·보존만 확인한다.
 
+- 설치 완료: main 후보 `e57a8c13d`를 푸시하고313 설치/실행/전체SHA를 확인했다. 설치 전후 프로젝트430·큐91파일이 동일하다. UI/자동 후속은 종료·PAUSED이며 iPad는 대표님 편집용이다. 남은 성능 작업은 시뮬레이터만 사용한다. 전체 시간/실영상 정확도 완료로 닫지 않는다.
+
 ## STT011Q387 · 전체 자막 음성 대조·개선 및 iPad 재생성 비교
 
 - 요청/승인: 연결된 iPad의 자동 생성 자막 전체를 각 세그먼트 음성과 대조하여 오타·누락 및 원인을 조사·수정한다. 검수본을 ‘포르쉐 바이브 최종’으로 별도 저장한다. 개선 코드를 검증하는 동안 설치하지 않고, 검수본 보존과 소스 검증이 끝나면 main 커밋·푸시 → 새 iPad 후보 설치 → 동일 원본의 자동 자막·컷 구분 → 검수본과 개선 전후 비교까지 수행한다. 원본 외부 업로드·TestFlight는 요청 범위가 아니다.

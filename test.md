@@ -9,6 +9,8 @@
 - 기존312 정상 중지/저장: 06:56:38.024Z `auto_caption_menu_stop` 취소를 확인했다. 첫 컷 없이 약112분46초 후 대표님 편집 복귀 요청으로 중지한 실행이며 완료로 판정하지 않는다. 실제 저장 버튼 명령38827 뒤 저장 표시가 해제된 정상 편집 화면을 확인했다. 명령38828로 UI runner만 종료했으며 exact RemoteControl1개 PASS다. `cut312-cancel-events.json`, `commands/saved-before-install.png`, `ui-resume-baseline312-tests.json`.
 - 313 후보: 버전 소유자4곳을 함께 갱신하고 버전/문서 검사, 새 simulator build 및 `TaptionTests/versionMatchesCurrentReleaseCheckpoint()` exact1/1 PASS·스킵/누락0을 확인했다. 컷 소스/집중 테스트6파일은 r3 동결 해시와 일치한다. 설치 소스는 `Reports/CUT011P388/candidate-313.json`에 별도로 기록한다.
 
+- 313 전달 완료: clean main 후보 `e57a8c13de0a48e201bf1661a7fc9d4b6402b202`를 정상 푸시하고 원격 SHA를 확인했다. canonical 기기 build exit0·서명 deep/strict PASS, 설치/실행 exit0. CoreDevice와 도움말이00.03.09(313)/전체SHA를 반환했다. UI RemoteControl exact1/1 PASS 뒤 명령38830 quit로 화면 자동화를 종료했다. 현재 앱은 정상 Home이며 이후 iPad를 조작하지 않는다. 설치 전후 프로젝트430파일과 큐57/78의91파일 모두 바이트·해시 일치·누락/추가/변경0이다. `built-app313-readback.json`, `installed-source313-readback.json`, `preservation-install313-verdict.json`. iPad 성능 개선 검증은 수행하지 않았다.
+
 ## STT011Q387 · 전체 자막 음성 대조·개선 및 재생성 비교 (진행 중, 2026-10-11 KST)
 
 - 기준 보존: 시작 main `8f5c85cc8`, 설치 앱 309/`6f7955d1f`. Documents/project 250개 파일을 회수했다. 대상 ‘포르쉐바이브_취합_5’는 Photos `AAFD2B58-194F-4671-8F28-DFBEDF1CB414/L0/001`, 60000/1001 FPS·107669프레임·223클립·490자막이며 빈 구간은 31개다. 모든 클립의 source/timeline 프레임이 일치한다. `Reports/STT011Q387/baseline.json`, `baseline-paths.json`, `initial-project-copy.json`.
