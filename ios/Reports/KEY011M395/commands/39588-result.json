@@ -1,0 +1,125 @@
+{
+  "id": 39588,
+  "status": "done",
+  "results": [
+    {
+      "ms": 457,
+      "rawValue": "",
+      "inputAPI": "typeKey:modifierFlags:",
+      "requestedKey": "f3",
+      "ok": true,
+      "op": "hardwareKey"
+    },
+    {
+      "ok": true,
+      "rawValue": "↓",
+      "ms": 467,
+      "requestedKey": "down",
+      "inputAPI": "typeKey:modifierFlags:",
+      "op": "hardwareKey"
+    },
+    {
+      "ms": 1224,
+      "op": "wait",
+      "ok": true
+    },
+    {
+      "ms": 330,
+      "ok": true,
+      "requestedKey": "escape",
+      "inputAPI": "typeKey:modifierFlags:",
+      "rawValue": "\u001b",
+      "op": "hardwareKey"
+    },
+    {
+      "ok": true,
+      "ms": 220,
+      "count": 190,
+      "op": "tree",
+      "file": "39588-real-escape.txt"
+    },
+    {
+      "ms": 531,
+      "ok": true,
+      "op": "tap"
+    },
+    {
+      "op": "get",
+      "hittable": true,
+      "frame": "0,0,1384,1052",
+      "exists": true,
+      "label": "",
+      "ms": 694,
+      "ok": true,
+      "value": "overlap 0 | keyboardHide 3 | keyboardWillShow 0 | keyboardDidShow 2 | editingSession 1 | editingSurface timeline | route 1 | controllerRoute 1 | retain 1 | retentionResponder 0 | activeReg 1 | focusedReg 1 | textResponder 1 | visibleSession 1 | hardwareKeyboard 1 | layoutKeyboardHeight 0 | pending 0 | acquire 1 | selectedIndex 1 | editingTimelineIndex 1 | editingTimeline 1 | forceTimeline 0 | didForceTimeline 0 | editorCount 3 | timelineCount 3 | lastTrace text_focus:blur_preserved_acquisition_shield>keyboard_frame:hardware_keyboard_ignored_software_frame>keyboard_hide:will_hide_notification_observed>keyboard_hide:did_hide_notification_observed>keyboard_navigation_touch:ended>text_focus:focused_event>text_focus:focused_committed>keyboard_show:did_show",
+      "enabled": true
+    },
+    {
+      "ms": 1532,
+      "op": "type",
+      "ok": true
+    },
+    {
+      "value": "한글 👋 커서 위치를 함께 확인합니다\n둘째 줄도 같은 위치입니다RT",
+      "frame": "727,693,396,48",
+      "op": "get",
+      "exists": true,
+      "hittable": true,
+      "enabled": true,
+      "ms": 729,
+      "ok": true,
+      "label": "Subtitle segment text"
+    },
+    {
+      "ok": true,
+      "rawValue": "\n",
+      "op": "hardwareKey",
+      "requestedKey": "lineFeed",
+      "inputAPI": "typeKey:modifierFlags:",
+      "ms": 483
+    },
+    {
+      "exists": true,
+      "enabled": true,
+      "value": "overlap 0 | keyboardHide 4 | keyboardWillShow 0 | keyboardDidShow 2 | editingSession 0 | editingSurface normal | route 0 | controllerRoute 0 | retain 0 | retentionResponder 0 | activeReg 0 | focusedReg 0 | textResponder 0 | visibleSession 0 | hardwareKeyboard 1 | layoutKeyboardHeight 0 | pending 0 | acquire 0 | selectedIndex 1 | editingTimelineIndex -1 | editingTimeline 0 | forceTimeline 0 | didForceTimeline 0 | editorCount 3 | timelineCount 3 | lastTrace text_focus:cancelled_deferred_focus_for_explicit_hide>editor_mode_transition:dismiss_active_subtitle_editor_requested:hardware_return>timeline_navigation_focus:cleared_for_editing_exit>editor_mode_transition:dismiss_active_subtitle_editor_committed:hardware_return>keyboard_focus_context:none_cleared_navigation_controller>text_focus:blurred_event>text_focus:blurred_rejected_stale_or_wrong_surface>keyboard_hide:did_hide_notification_observed",
+      "ok": true,
+      "frame": "0,0,1384,1052",
+      "hittable": true,
+      "op": "get",
+      "ms": 597,
+      "label": ""
+    },
+    {
+      "ok": true,
+      "ms": 1929,
+      "op": "tap"
+    },
+    {
+      "ok": true,
+      "op": "wait",
+      "ms": 710
+    },
+    {
+      "value": "333 peaks | 8 cache levels | waveform loaded 333 peaks 8 cache levels | 00:00 / 00:03 | F 0 / 87",
+      "ms": 649,
+      "label": "Waveform",
+      "enabled": true,
+      "ok": true,
+      "frame": "0,559,1,2",
+      "exists": true,
+      "hittable": true,
+      "op": "get"
+    },
+    {
+      "ok": true,
+      "file": "39588-real-playback.jpg",
+      "op": "shot",
+      "ms": 187
+    },
+    {
+      "ms": 0,
+      "ok": true,
+      "op": "quit"
+    }
+  ]
+}

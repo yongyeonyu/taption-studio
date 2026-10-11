@@ -1,5 +1,40 @@
 # KEY011M395 · Shift 방향키 인접 자막 합치기
 
+## 현재 결과 · 대표님 확인 답변 반영
+
+최종 계약은 **Shift+← 이전 / Shift+→ 다음 자막 합치기 팝업**이다. 일반 모드와 F2 편집 모드에 동일하게 적용한다. 아래의 이전 r7 기록은 답변 전 상하 해석에 대한 과거 증거이며 현재 방향 계약을 대신하지 않는다.
+
+- 최종 소스: `source-freeze-resume-r2.json`, build/test exit0, exact **58/58 PASS**, 실패·누락·스킵0. `focused-resume-r2-verdict.json`, `zero-execution-resume-r2.json`.
+- 최종 화면: iPad 가로/iPhone 세로의 실제 합성 입력·팝업·문구·행·시간 대조 **32항목 PASS**, exact UI runner 각각1/1. `horizontal-runtime-verdict.json`, `verify-horizontal-runtime.py`.
+- 변경: native/raw 및 key command의 좌우를 공통 합치기 정책으로 연결했고, 중복 일반 모드 경로를 제거했다. Shift+상하는 현재 자막 처음/끝까지 글자 선택으로 복원했다. 영어/한국어 도움말·현재 계약도 일치시켰다. 초안/조합/선택·포커스와 기존 Enter/Shift+Enter·일반 상하 탐색을 유지한다.
+- 설치/전달: 기존 main 커밋·푸시 범위. 실기기 설치·조작, 버전 변경, TestFlight는 없다. 사용자 프로젝트·57/78 큐에 접근/쓰지 않았고 제공한 녹화 파일 해시는 변하지 않았다.
+
+### 최종 화면 근거
+
+대표님이 제공한 실제 HEVC 화면 녹화 `ScreenRecording_10-11-2026 16-48-34_1.mov`를 원본 그대로 읽고 대표 통제 자막을 얹었다. `AISS_DISABLE_PLAYER_FOR_UI_TESTS` 없이 decoder를 켰으며 iPad 영상 표면의 실제 디코딩 화면을 확인했다. 이는 30분 원본 프로젝트나 전사 정확도 검증이 아니다. 파일 해시/원래 stream 정보는 `resume-real-media-manifest.json`에 있다. 기존 import가 만든 프로젝트는 87프레임/표시25.20fps, 두 자막 F0–30/F30–60과 무음 F60–87이었다. 이번 수정에서 FPS나 import 경로는 변경하지 않았다.
+
+| 검사 | 증거 | 결과 |
+| --- | --- | --- |
+| 편집 중 첫 자막 Shift+← / 마지막 실자막 Shift+→ | 39603-first-edge, 39604-last-edge tree | 이웃 없음·팝업0·문구 유지 |
+| 편집 Shift+→ / Shift+← | iPad39603/39604, iPhone39611 | next/previous UUID·F0–60 일치, 확정 전3행 유지 |
+| 편집에서 연 팝업 Enter | iPad39603, iPhone39611 | 한 번 합치기·2행·편집/입력 포커스 복귀 |
+| 일반 모드 좌우 / Enter | iPad39604 | 올바른 이웃 팝업·Enter2행·Undo3행 |
+| 터치 취소 후 같은 자막 입력 | iPad39604, iPhone39611 | 문구 보존, 뒤에 Q 입력, 같은 세션/초점 |
+| Undo/취소 후 시간 | 세 최종 tree | 00:00.00/00:01.19/00:02.38/00:03.45 보존 |
+| 재입력/Shift 해제 | 39603 반복 chord와 집중 검사 | 팝업 중복·확정 전 merge·Shift release 분할0 |
+
+`horizontal-source-events.json`은 최종 두 앱 실행의 merge 원본 이벤트만 발췌했다. 검증기는 조기 행 감소와 팝업이 남은 Esc receipt를 성공으로 받아들이지 않는다. 실제 실행되지 않은39601도 제외한다. 최종 앱 소스 해시는 화면 검증 후에도 동결값과 일치했다.
+
+### Esc 진단과 남은 제한
+
+답변 전 재개 시 기존 r7 앱으로 편집에서 연 팝업 Enter를 먼저 확인했다(39581). 이어 기존 Esc 처리부에 began/command/ended/cancelled와 포커스·popup·chord 상태를 기록하도록 계측했다. 39584/39585/39588 및 최종39603에서 Esc 합성 receipt 후 팝업이 남았고, 계측한 Esc 처리부 수신은0이었다. 같은 포커스에서 Enter/HID40 수신과 합치기는 정상이다. `resume-escape-diagnosis.json`에 양성 대조와 원본 발췌를 남겼다. 진단은 처리부 이전 전달 문제까지 좁혔으며 특정 UIKit 원인이나 물리 Esc 성공을 단정하지 않는다. raw UIPress/명령 중복 방지·cancelled 후 재시도·기존 Esc+좌우 탐색의 집중 검사는 통과했다. **물리 키보드와 Esc 전체 취소 경로는 미완료**다.
+
+최초 최종 UI launcher는 다른 프로젝트 빌드 PID45072가 owner-aware lock을 소유해 실행하지 못했다. 잠금을 제거하지 않았고 소유자 종료/소스 해시 일치 후 재개했다.39601은 미실행 timeout으로 성공에 포함하지 않는다(`resume-lock-wait.json`).
+
+언어/문서/diff 검증은 `localization-check-resume.txt`, `documentation-check-resume.txt`에 남긴다. 최종 원격 SHA/clean은 커밋 후 로컬 `delivery-resume.json`으로 읽어 기록한다.
+
+## 이전 r7 기록 · 상하 해석은 현재 계약으로 대체됨
+
 ## 결과와 범위
 
 외부 키보드 **Shift+↑는 이전, Shift+↓는 다음 자막**의 기존 합치기 팝업을 연다. 일반 모드와 F2 편집 모드에서 사용할 수 있다. 방향 확인 질문에 응답이 없어 직전 ↑·↓ 요청의 연장으로 해석했고, 사용자에게 이 해석을 알린 뒤 구현했다. 편집 중 Shift+←·→ 글자 선택과 일반 모드의 기존 Shift+←·→ 경계 팝업은 유지한다.

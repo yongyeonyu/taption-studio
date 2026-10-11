@@ -1,14 +1,14 @@
 # 검증 기록
 
 
-## KEY011M395 · Shift 방향키로 인접 자막 합치기 팝업 (2026-10-11 KST)
+## KEY011M395 · 확정: Shift+좌우로 인접 자막 합치기 (2026-10-11 KST)
 
-- 구현: 외부 키보드 Shift+↑는 이전, Shift+↓는 다음 자막의 기존 합치기 팝업을 연다. 편집 중에는 등록된 입력창과 현재 편집 대상을 우선하며 조합/초안을 보존한다. 첫/마지막 또는 무음에서 대상이 없으면 합치지 않는다. Shift 해제로 분할창을 열지 않으며 Shift+←·→ 글자 선택, 일반 ↑·↓ 탐색, 편집 ↑·↓ 처음/끝 및 Enter/Shift+Enter 계약을 유지한다.
-- 소스/빌드: 최종 r7 build/test exit0·exact54/54 PASS·실패/누락/스킵0. `focused-r7-verdict.json`, `source-freeze-r7.json`; localization check·문서 검사·diff check PASS. 공개 엔진·FPS·프로젝트 저장 형식 변경 없음.
-- 시뮬레이터: iPad 가로/iPhone 세로에서 실제 Shift 단축키와 팝업 표시, 터치 취소 후 동일 문구/편집 복귀, 합치기와 한 번 Undo의 문구·시간 보존을 확인했다. 일반 모드에서 연 팝업은 Enter 확정도 확인했다. 최종 runner 각1/1 및 독립 runtime 대조31항목 PASS. 첫/끝에서 팝업 없음은 실제 tree와 unit 양쪽으로 확인했다. F3 합성 요청이 앱에서 F2/HID59로 수신되는 readback을 보존했다.
-- 추가로 발견한 원인: 포커스 허용 policy 뒤의 두 번째 foreign-input guard가 획득을 다시 막았고, guard 수정만으로는 프로그램에 의한 resign이 사용자 키보드 닫기로 오분류됐다. 기존 controller의 동기 handoff를 사용해 비종료 전환으로 처리했다. 취소/확정 후 navigation suppression을 종료해 같은 세션 입력을 복원했다.
-- 미확인: 실물 외부 키보드와 편집에서 연 팝업의 Enter/Esc 경로. Esc 합성 receipt 후 팝업 잔존을 확인했으며 원인은 미확정이다. r3 typeText의 focus 없음으로 runner가 실패했고, 이 결과를 성공에 포함하지 않는다. r5의 39573 최초 no-next 조회는 앞 팝업이 남은 상태여서 제외하고, iPhone39522에서 터치 취소·Enter 종료 후 마지막 자막 조건을 검증했다. `runtime-verdict.json`은 요청 단축키/터치 흐름 PASS와 open gates를 분리한다.
-- 보존/전달: 실기기·원본 프로젝트·57/78큐에 접근/쓰기 없음. 기존 main 커밋·푸시 승인을 적용하며 설치·버전 상승·TestFlight는 하지 않는다. 남은 gate는 temp.md에 유지한다. 상세 근거 `ios/Reports/KEY011M395/result.md`.
+- 현재 계약/수정: 대표님 확인 답변으로 Shift+← 이전/Shift+→ 다음 합치기 팝업으로 정정했다. native raw와 우선순위 key command, 일반 모드가 같은 정책을 사용한다. 편집 중 Shift+상하는 자막 처음/끝까지 글자 선택으로 복원한다. 조합/초안/선택 보존, Shift 해제로 분할0, 일반 ↑·↓ 탐색, 편집 ↑·↓ 커서 이동·Enter 종료·Shift+Enter 개행을 유지한다. 도움말 영어/한국어와 계약 문서를 갱신했다.
+- 최종 소스/빌드: `source-freeze-resume-r2.json`, build/test exit0, exact **58/58 PASS**, 실패/누락/스킵0, zero-execution gate PASS. `focused-resume-r2-verdict.json`. Esc raw/command 조합의 중복 취소 방지, cancelled 뒤 재시도와 기존 Esc+좌우 탐색 검사 포함. 소스 동결 해시는 화면 검증 뒤에도 일치했다.
+- 최종 시뮬레이터: iPad 가로39603–39604/iPhone 세로39611, 실제 첨부 HEVC 화면 녹화 파일과 대표 통제 자막, decoder ON. 이전/다음 대상 UUID와 F0–60, 첫/마지막 이웃 없음, 확정 전3행·Enter 확정2행·Undo3행 및 원래0/30/60/87프레임 시간, 터치 취소 뒤 같은 편집/문구 입력을 확인했다. **32항목 PASS**, `horizontal-runtime-verdict.json`; exact UI selector 각1/1 PASS. 이전 상하 매핑의 r7/재개 baseline 증거는 현재 매핑과 분리한다.
+- Enter/Esc 구분: 편집에서 연 팝업의 Enter 확정도 전체 경로로 확인했다. Esc 합성은 성공 receipt 뒤에도 팝업이 남고, 새 수신 단계 로그가0이다. Enter/HID40 양성 대조는 성공했다. `resume-escape-diagnosis.json`, 39603-escape.txt. 입력 전달이 해당 처리부에 도달하지 않은 상태이며, 실제 Esc 취소 또는 물리 키보드 성공으로 보고하지 않는다.
+- 제외/보존: 첫 추가 UI 시도는 다른 프로젝트가 build lock을 소유해 시작하지 못했으며, 미실행39601/receipt timeout은 검증에서 제외했다. 소유자 종료와 소스 해시 일치 뒤 재시작했다. 기존 락·원본 첨부·사용자 데이터는 보존했다. 실기기 설치·조작/새 버전/TestFlight 없음. main 커밋·푸시 후 SHA/clean은 Reports의 로컬 `delivery-resume.json`에 읽어 기록한다.
+- 상세 근거: `ios/Reports/KEY011M395/result.md`. 물리 Shift+좌우와 Esc 전체 입력 gate는 temp.md에 유지한다.
 
 ## KEY011A394 · F2 편집 중 위·아래 커서 및 Enter 종료 (2026-10-11 KST)
 

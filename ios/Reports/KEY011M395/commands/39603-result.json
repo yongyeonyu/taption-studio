@@ -1,0 +1,183 @@
+{
+  "results": [
+    {
+      "op": "tap",
+      "ms": 1998,
+      "ok": true
+    },
+    {
+      "ok": true,
+      "requestedKey": "f3",
+      "ms": 493,
+      "inputAPI": "typeKey:modifierFlags:",
+      "op": "hardwareKey",
+      "rawValue": ""
+    },
+    {
+      "ok": true,
+      "rawValue": "↓",
+      "requestedKey": "down",
+      "inputAPI": "typeKey:modifierFlags:",
+      "op": "hardwareKey",
+      "ms": 1004
+    },
+    {
+      "ms": 1524,
+      "op": "type",
+      "ok": true
+    },
+    {
+      "ok": true,
+      "inputAPI": "typeKey:modifierFlags:",
+      "rawValue": "←",
+      "requestedKey": "left",
+      "ms": 559,
+      "op": "hardwareKey"
+    },
+    {
+      "ms": 224,
+      "file": "39603-first-edge.txt",
+      "count": 188,
+      "op": "tree",
+      "ok": true
+    },
+    {
+      "op": "get",
+      "hittable": true,
+      "frame": "727,693,396,48",
+      "ms": 608,
+      "value": "한글 👋 커서 위치를 함께 확인합니다\n둘째 줄도 같은 위치입니다Z",
+      "exists": true,
+      "ok": true,
+      "label": "Subtitle segment text",
+      "enabled": true
+    },
+    {
+      "rawValue": "→",
+      "op": "hardwareKey",
+      "ok": true,
+      "inputAPI": "typeKey:modifierFlags:",
+      "ms": 462,
+      "requestedKey": "right"
+    },
+    {
+      "op": "wait",
+      "ms": 1226,
+      "ok": true
+    },
+    {
+      "op": "get",
+      "ms": 613,
+      "value": "overlap 0 | keyboardHide 1 | keyboardWillShow 0 | keyboardDidShow 0 | editingSession 1 | editingSurface timeline | route 1 | controllerRoute 1 | retain 1 | retentionResponder 0 | activeReg 0 | focusedReg 0 | textResponder 0 | visibleSession 0 | hardwareKeyboard 1 | layoutKeyboardHeight 0 | pending 0 | acquire 1 | selectedIndex 1 | editingTimelineIndex 1 | editingTimeline 1 | forceTimeline 0 | didForceTimeline 0 | editorCount 3 | timelineCount 3 | lastTrace keyboard_hide:did_hide_notification_observed>stale_text_editing_state_reset:preserved_non_terminal>timeline_user_navigation:began>text_focus:blurred_event>text_focus:blur_preserved_acquisition_shield>keyboard_frame:hardware_keyboard_ignored_software_frame>keyboard_hide:will_hide_notification_observed>keyboard_hide:did_hide_notification_observed",
+      "label": "",
+      "exists": true,
+      "ok": true,
+      "frame": "0,0,1384,1052",
+      "enabled": true,
+      "hittable": true
+    },
+    {
+      "file": "39603-next-popup.jpg",
+      "op": "shot",
+      "ok": true,
+      "ms": 175
+    },
+    {
+      "op": "hardwareKey",
+      "ok": true,
+      "rawValue": "→",
+      "inputAPI": "typeKey:modifierFlags:",
+      "requestedKey": "right",
+      "ms": 464
+    },
+    {
+      "ms": 644,
+      "label": "",
+      "ok": true,
+      "value": "overlap 0 | keyboardHide 1 | keyboardWillShow 0 | keyboardDidShow 0 | editingSession 1 | editingSurface timeline | route 1 | controllerRoute 1 | retain 1 | retentionResponder 0 | activeReg 0 | focusedReg 0 | textResponder 0 | visibleSession 0 | hardwareKeyboard 1 | layoutKeyboardHeight 0 | pending 0 | acquire 1 | selectedIndex 1 | editingTimelineIndex 1 | editingTimeline 1 | forceTimeline 0 | didForceTimeline 0 | editorCount 3 | timelineCount 3 | lastTrace keyboard_hide:did_hide_notification_observed>stale_text_editing_state_reset:preserved_non_terminal>timeline_user_navigation:began>text_focus:blurred_event>text_focus:blur_preserved_acquisition_shield>keyboard_frame:hardware_keyboard_ignored_software_frame>keyboard_hide:will_hide_notification_observed>keyboard_hide:did_hide_notification_observed",
+      "frame": "0,0,1384,1052",
+      "enabled": true,
+      "exists": true,
+      "hittable": true,
+      "op": "get"
+    },
+    {
+      "op": "hardwareKey",
+      "ok": true,
+      "inputAPI": "typeKey:modifierFlags:",
+      "requestedKey": "escape",
+      "ms": 337,
+      "rawValue": "\u001b"
+    },
+    {
+      "ms": 222,
+      "file": "39603-escape.txt",
+      "ok": true,
+      "count": 193,
+      "op": "tree"
+    },
+    {
+      "rawValue": "\n",
+      "op": "hardwareKey",
+      "ms": 460,
+      "ok": true,
+      "requestedKey": "lineFeed",
+      "inputAPI": "typeKey:modifierFlags:"
+    },
+    {
+      "frame": "0,0,1384,1052",
+      "enabled": true,
+      "hittable": true,
+      "op": "get",
+      "value": "overlap 0 | keyboardHide 1 | keyboardWillShow 0 | keyboardDidShow 1 | editingSession 1 | editingSurface timeline | route 1 | controllerRoute 1 | retain 1 | retentionResponder 0 | activeReg 1 | focusedReg 1 | textResponder 1 | visibleSession 1 | hardwareKeyboard 1 | layoutKeyboardHeight 0 | pending 0 | acquire 1 | selectedIndex 1 | editingTimelineIndex 1 | editingTimeline 1 | forceTimeline 0 | didForceTimeline 0 | editorCount 2 | timelineCount 2 | lastTrace text_focus:blur_preserved_acquisition_shield>keyboard_frame:hardware_keyboard_ignored_software_frame>keyboard_hide:will_hide_notification_observed>keyboard_hide:did_hide_notification_observed>keyboard_navigation_touch:ended>text_focus:focused_event>text_focus:focused_committed>keyboard_show:did_show",
+      "ms": 577,
+      "ok": true,
+      "label": "",
+      "exists": true
+    },
+    {
+      "op": "get",
+      "ms": 579,
+      "value": "한글 👋 커서 위치를 함께 확인합니다 둘째 줄도 같은 위치입니다Z 다른 자막의 커서도 함께 이동합니다",
+      "label": "Subtitle segment text",
+      "enabled": true,
+      "hittable": true,
+      "frame": "727,693,871,48",
+      "exists": true,
+      "ok": true
+    },
+    {
+      "rawValue": "\n",
+      "requestedKey": "lineFeed",
+      "inputAPI": "typeKey:modifierFlags:",
+      "ok": true,
+      "op": "hardwareKey",
+      "ms": 476
+    },
+    {
+      "ms": 1943,
+      "ok": true,
+      "op": "tap"
+    },
+    {
+      "hittable": true,
+      "ok": true,
+      "enabled": true,
+      "label": "",
+      "frame": "0,0,1384,1052",
+      "exists": true,
+      "ms": 623,
+      "op": "get",
+      "value": "overlap 0 | keyboardHide 2 | keyboardWillShow 0 | keyboardDidShow 1 | editingSession 0 | editingSurface normal | route 0 | controllerRoute 0 | retain 0 | retentionResponder 0 | activeReg 0 | focusedReg 0 | textResponder 0 | visibleSession 0 | hardwareKeyboard 1 | layoutKeyboardHeight 0 | pending 0 | acquire 0 | selectedIndex 1 | editingTimelineIndex -1 | editingTimeline 0 | forceTimeline 0 | didForceTimeline 0 | editorCount 3 | timelineCount 3 | lastTrace text_focus:cancelled_deferred_focus_for_explicit_hide>editor_mode_transition:dismiss_active_subtitle_editor_requested:hardware_return>timeline_navigation_focus:cleared_for_editing_exit>editor_mode_transition:dismiss_active_subtitle_editor_committed:hardware_return>keyboard_focus_context:none_cleared_navigation_controller>text_focus:blurred_event>text_focus:blurred_rejected_stale_or_wrong_surface>keyboard_hide:did_hide_notification_observed"
+    },
+    {
+      "ms": 181,
+      "file": "39603-undo.txt",
+      "op": "tree",
+      "count": 183,
+      "ok": true
+    }
+  ],
+  "id": 39603,
+  "status": "done"
+}

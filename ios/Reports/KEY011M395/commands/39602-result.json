@@ -1,0 +1,34 @@
+{
+  "id": 39602,
+  "results": [
+    {
+      "ms": 5358,
+      "ok": true,
+      "op": "launch"
+    },
+    {
+      "ok": true,
+      "op": "orientation",
+      "ms": 46
+    },
+    {
+      "op": "wait",
+      "ms": 3010,
+      "ok": true
+    },
+    {
+      "ok": true,
+      "file": "39602-ready.txt",
+      "ms": 7320,
+      "op": "tree",
+      "count": 180
+    },
+    {
+      "ok": true,
+      "ms": 249,
+      "file": "39602-ready.jpg",
+      "op": "shot"
+    }
+  ],
+  "status": "done"
+}

@@ -8,8 +8,8 @@ nonisolated enum SubtitleHardwareMergeShortcutPolicy {
         guard modifierFlags.contains(.shift),
               modifierFlags.intersection([.control, .alternate, .command]).isEmpty else { return nil }
         switch keyCode {
-        case .keyboardUpArrow: return true
-        case .keyboardDownArrow: return false
+        case .keyboardLeftArrow: return true
+        case .keyboardRightArrow: return false
         default: return nil
         }
     }
@@ -32,10 +32,10 @@ nonisolated enum SubtitleHardwareTextSelectionPolicy {
             return nil
         }
         switch keyCode {
-        case .keyboardLeftArrow:
-            return .characterBackward
-        case .keyboardRightArrow:
-            return .characterForward
+        case .keyboardUpArrow:
+            return .documentStart
+        case .keyboardDownArrow:
+            return .documentEnd
         default:
             return nil
         }
@@ -182,9 +182,11 @@ extension SubtitleMultilineUITextView {
     func runBetaDeviceTestShiftArrowSelectionSequence()
         -> BetaDeviceTestShiftArrowSelectionEvidence {
         // This legacy probe assumes all four Shift arrows select text. Do not
-        // report that obsolete shortcut contract as PASS after vertical arrows
+        // report that obsolete shortcut contract as PASS after horizontal arrows
         // have become merge commands. Current routing needs its own UI proof.
-        guard Self.selector(forBindingID: "text.shift_up") != nil,
+        guard Self.selector(forBindingID: "text.shift_left") != nil,
+              Self.selector(forBindingID: "text.shift_right") != nil,
+              Self.selector(forBindingID: "text.shift_up") != nil,
               Self.selector(forBindingID: "text.shift_down") != nil else { return .unavailable }
         let textLength = ((text ?? "") as NSString).length
         guard textLength >= 4 else { return .unavailable }

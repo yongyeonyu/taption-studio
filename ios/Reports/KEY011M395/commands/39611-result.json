@@ -1,0 +1,227 @@
+{
+  "id": 39611,
+  "status": "done",
+  "results": [
+    {
+      "ok": true,
+      "op": "tap",
+      "ms": 2140
+    },
+    {
+      "rawValue": "",
+      "inputAPI": "typeKey:modifierFlags:",
+      "op": "hardwareKey",
+      "ms": 785,
+      "ok": true,
+      "requestedKey": "f3"
+    },
+    {
+      "rawValue": "↓",
+      "ms": 1319,
+      "inputAPI": "typeKey:modifierFlags:",
+      "requestedKey": "down",
+      "op": "hardwareKey",
+      "ok": true
+    },
+    {
+      "ok": true,
+      "op": "type",
+      "ms": 1409
+    },
+    {
+      "ok": true,
+      "inputAPI": "typeKey:modifierFlags:",
+      "requestedKey": "right",
+      "rawValue": "→",
+      "op": "hardwareKey",
+      "ms": 483
+    },
+    {
+      "ok": true,
+      "ms": 1186,
+      "op": "wait"
+    },
+    {
+      "enabled": true,
+      "value": "overlap 0 | keyboardHide 1 | keyboardWillShow 0 | keyboardDidShow 0 | editingSession 1 | editingSurface timeline | route 1 | controllerRoute 1 | retain 1 | retentionResponder 0 | activeReg 0 | focusedReg 0 | textResponder 0 | visibleSession 0 | hardwareKeyboard 1 | layoutKeyboardHeight 0 | pending 0 | acquire 1 | selectedIndex 1 | editingTimelineIndex 1 | editingTimeline 1 | forceTimeline 0 | didForceTimeline 0 | editorCount 3 | timelineCount 3 | lastTrace keyboard_hide:did_hide_notification_observed>stale_text_editing_state_reset:preserved_non_terminal>timeline_user_navigation:began>text_focus:blurred_event>text_focus:blur_preserved_acquisition_shield>keyboard_frame:hardware_keyboard_ignored_software_frame>keyboard_hide:will_hide_notification_observed>keyboard_hide:did_hide_notification_observed",
+      "frame": "-0,0,391,844",
+      "label": "",
+      "hittable": true,
+      "ok": true,
+      "exists": true,
+      "op": "get",
+      "ms": 349
+    },
+    {
+      "rawValue": "\n",
+      "inputAPI": "typeKey:modifierFlags:",
+      "requestedKey": "lineFeed",
+      "ms": 409,
+      "ok": true,
+      "op": "hardwareKey"
+    },
+    {
+      "ms": 330,
+      "ok": true,
+      "hittable": true,
+      "op": "get",
+      "enabled": true,
+      "label": "",
+      "value": "overlap 0 | keyboardHide 1 | keyboardWillShow 0 | keyboardDidShow 1 | editingSession 1 | editingSurface timeline | route 1 | controllerRoute 1 | retain 1 | retentionResponder 0 | activeReg 1 | focusedReg 1 | textResponder 1 | visibleSession 1 | hardwareKeyboard 1 | layoutKeyboardHeight 0 | pending 0 | acquire 1 | selectedIndex 1 | editingTimelineIndex 1 | editingTimeline 1 | forceTimeline 0 | didForceTimeline 0 | editorCount 2 | timelineCount 2 | lastTrace text_focus:blur_preserved_acquisition_shield>keyboard_frame:hardware_keyboard_ignored_software_frame>keyboard_hide:will_hide_notification_observed>keyboard_hide:did_hide_notification_observed>keyboard_navigation_touch:ended>text_focus:focused_event>text_focus:focused_committed>keyboard_show:did_show",
+      "exists": true,
+      "frame": "-0,0,468,844"
+    },
+    {
+      "value": "",
+      "op": "get",
+      "ok": true,
+      "enabled": true,
+      "ms": 323,
+      "exists": true,
+      "frame": "12,63,447,13",
+      "label": "한글 👋 커서 위치를 함께 확인합니다 둘째 줄도 같은 위치입니다P 다른 자막의 커서도 함께 이동합니다",
+      "hittable": true
+    },
+    {
+      "ok": true,
+      "op": "hardwareKey",
+      "requestedKey": "lineFeed",
+      "rawValue": "\n",
+      "ms": 396,
+      "inputAPI": "typeKey:modifierFlags:"
+    },
+    {
+      "ok": true,
+      "op": "tap",
+      "ms": 1848
+    },
+    {
+      "ok": true,
+      "hittable": true,
+      "exists": true,
+      "frame": "-0,0,456,882",
+      "op": "get",
+      "enabled": true,
+      "label": "",
+      "value": "overlap 0 | keyboardHide 2 | keyboardWillShow 0 | keyboardDidShow 1 | editingSession 0 | editingSurface normal | route 0 | controllerRoute 0 | retain 0 | retentionResponder 0 | activeReg 0 | focusedReg 0 | textResponder 0 | visibleSession 0 | hardwareKeyboard 1 | layoutKeyboardHeight 0 | pending 0 | acquire 0 | selectedIndex 1 | editingTimelineIndex -1 | editingTimeline 0 | forceTimeline 0 | didForceTimeline 0 | editorCount 3 | timelineCount 3 | lastTrace editor_mode_transition:dismiss_active_subtitle_editor_requested:hardware_return>timeline_navigation_focus:cleared_for_editing_exit>editor_mode_transition:dismiss_active_subtitle_editor_committed:hardware_return>keyboard_hide:did_hide_notification_observed>keyboard_focus_context:none_cleared_navigation_controller>text_focus:blurred_event>text_focus:blurred_rejected_stale_or_wrong_surface>keyboard_hide:did_hide_notification_observed",
+      "ms": 524
+    },
+    {
+      "ok": true,
+      "rawValue": "↓",
+      "ms": 435,
+      "op": "hardwareKey",
+      "inputAPI": "typeKey:modifierFlags:",
+      "requestedKey": "down"
+    },
+    {
+      "ok": true,
+      "inputAPI": "typeKey:modifierFlags:",
+      "rawValue": "",
+      "requestedKey": "f3",
+      "ms": 468,
+      "op": "hardwareKey"
+    },
+    {
+      "ok": true,
+      "inputAPI": "typeKey:modifierFlags:",
+      "requestedKey": "left",
+      "rawValue": "←",
+      "op": "hardwareKey",
+      "ms": 429
+    },
+    {
+      "op": "wait",
+      "ok": true,
+      "ms": 1189
+    },
+    {
+      "enabled": true,
+      "ok": true,
+      "exists": true,
+      "op": "get",
+      "hittable": true,
+      "label": "",
+      "ms": 307,
+      "value": "overlap 0 | keyboardHide 3 | keyboardWillShow 0 | keyboardDidShow 1 | editingSession 1 | editingSurface timeline | route 1 | controllerRoute 1 | retain 1 | retentionResponder 0 | activeReg 0 | focusedReg 0 | textResponder 0 | visibleSession 0 | hardwareKeyboard 1 | layoutKeyboardHeight 0 | pending 0 | acquire 1 | selectedIndex 2 | editingTimelineIndex 2 | editingTimeline 1 | forceTimeline 0 | didForceTimeline 0 | editorCount 3 | timelineCount 3 | lastTrace edit_mode_toggle:entry_result>stale_text_editing_state_reset:preserved_non_terminal>timeline_user_navigation:began>text_focus:blurred_event>text_focus:blur_preserved_acquisition_shield>keyboard_frame:hardware_keyboard_ignored_software_frame>keyboard_hide:will_hide_notification_observed>keyboard_hide:did_hide_notification_observed",
+      "frame": "0,0,390,844"
+    },
+    {
+      "file": "39611-previous-popup.jpg",
+      "op": "shot",
+      "ms": 79,
+      "ok": true
+    },
+    {
+      "ms": 447,
+      "ok": true,
+      "op": "tap"
+    },
+    {
+      "ok": true,
+      "inputAPI": "typeKey:modifierFlags:",
+      "rawValue": "↓",
+      "ms": 410,
+      "requestedKey": "down",
+      "op": "hardwareKey"
+    },
+    {
+      "ms": 1444,
+      "ok": true,
+      "op": "type"
+    },
+    {
+      "hittable": true,
+      "op": "get",
+      "ms": 354,
+      "frame": "154,63,164,13",
+      "ok": true,
+      "exists": true,
+      "value": "",
+      "enabled": true,
+      "label": "다른 자막의 커서도 함께 이동합니다Q"
+    },
+    {
+      "enabled": true,
+      "op": "get",
+      "exists": true,
+      "ok": true,
+      "label": "",
+      "hittable": true,
+      "ms": 299,
+      "frame": "-0,0,391,844",
+      "value": "overlap 0 | keyboardHide 3 | keyboardWillShow 0 | keyboardDidShow 2 | editingSession 1 | editingSurface timeline | route 1 | controllerRoute 1 | retain 0 | retentionResponder 0 | activeReg 1 | focusedReg 1 | textResponder 1 | visibleSession 0 | hardwareKeyboard 1 | layoutKeyboardHeight 0 | pending 0 | acquire 0 | selectedIndex 2 | editingTimelineIndex 2 | editingTimeline 1 | forceTimeline 0 | didForceTimeline 0 | editorCount 3 | timelineCount 3 | lastTrace keyboard_frame:hardware_keyboard_ignored_software_frame>keyboard_hide:will_hide_notification_observed>keyboard_hide:did_hide_notification_observed>keyboard_navigation_touch:ended>text_focus:focused_event>text_focus:focused_committed>keyboard_show:did_show>keyboard_hide:did_hide_notification_observed"
+    },
+    {
+      "ms": 406,
+      "requestedKey": "lineFeed",
+      "inputAPI": "typeKey:modifierFlags:",
+      "rawValue": "\n",
+      "op": "hardwareKey",
+      "ok": true
+    },
+    {
+      "hittable": true,
+      "label": "",
+      "value": "overlap 0 | keyboardHide 4 | keyboardWillShow 0 | keyboardDidShow 2 | editingSession 0 | editingSurface normal | route 0 | controllerRoute 0 | retain 0 | retentionResponder 0 | activeReg 0 | focusedReg 0 | textResponder 0 | visibleSession 0 | hardwareKeyboard 1 | layoutKeyboardHeight 0 | pending 0 | acquire 0 | selectedIndex 2 | editingTimelineIndex -1 | editingTimeline 0 | forceTimeline 0 | didForceTimeline 0 | editorCount 3 | timelineCount 3 | lastTrace text_focus:cancelled_deferred_focus_for_explicit_hide>editor_mode_transition:dismiss_active_subtitle_editor_requested:hardware_return>timeline_navigation_focus:cleared_for_editing_exit>editor_mode_transition:dismiss_active_subtitle_editor_committed:hardware_return>keyboard_focus_context:none_cleared_navigation_controller>text_focus:blurred_event>text_focus:blurred_rejected_stale_or_wrong_surface>keyboard_hide:did_hide_notification_observed",
+      "enabled": true,
+      "ok": true,
+      "op": "get",
+      "exists": true,
+      "frame": "-0,0,456,882",
+      "ms": 550
+    },
+    {
+      "file": "39611-final.txt",
+      "ok": true,
+      "op": "tree",
+      "count": 169,
+      "ms": 173
+    },
+    {
+      "ok": true,
+      "ms": 0,
+      "op": "quit"
+    }
+  ]
+}

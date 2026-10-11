@@ -222,8 +222,8 @@ import UIKit
         #expect(catalogChords == Self.preConsolidationChords.union([
             "subtitleTextInput|\(UIKeyCommand.inputUpArrow)|0",
             "subtitleTextInput|\(UIKeyCommand.inputDownArrow)|0",
-            "global|\(UIKeyCommand.inputUpArrow)|\(UIKeyModifierFlags.shift.rawValue)",
-            "global|\(UIKeyCommand.inputDownArrow)|\(UIKeyModifierFlags.shift.rawValue)"
+            "global|\(UIKeyCommand.inputLeftArrow)|\(UIKeyModifierFlags.shift.rawValue)",
+            "global|\(UIKeyCommand.inputRightArrow)|\(UIKeyModifierFlags.shift.rawValue)"
         ]))
     }
 

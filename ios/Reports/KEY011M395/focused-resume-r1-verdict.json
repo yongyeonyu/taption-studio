@@ -1,0 +1,14 @@
+{
+  "requested": [
+    "TaptionTests/GlobalKeyboardShortcutResponderTests/escapeArrowChordRoutesPlaybackJumpsWhileSoloEscapeStillCancels()",
+    "TaptionTests/GlobalKeyboardShortcutResponderTests/mergePopupCanAcquireShortcutFocusFromItsOutgoingTextInput()"
+  ],
+  "executed": {
+    "GlobalKeyboardShortcutResponderTests/mergePopupCanAcquireShortcutFocusFromItsOutgoingTextInput()": "Passed",
+    "GlobalKeyboardShortcutResponderTests/escapeArrowChordRoutesPlaybackJumpsWhileSoloEscapeStillCancels()": "Passed"
+  },
+  "missing": [],
+  "notPassed": {},
+  "passed": true,
+  "missingSelectorNegativeControlRejected": true
+}

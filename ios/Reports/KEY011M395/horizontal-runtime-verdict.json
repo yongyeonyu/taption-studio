@@ -1,0 +1,49 @@
+{
+  "horizontal_merge_flow_pass": true,
+  "checks": {
+    "ipad_first_edge_no_previous": true,
+    "ipad_last_real_subtitle_no_next": true,
+    "ipad_first_draft_and_enter_merge_text": true,
+    "ipad_editing_next_popup_no_early_merge": true,
+    "ipad_repeated_chord_no_duplicate_or_merge": true,
+    "ipad_editing_enter_merges_and_restores_focus": true,
+    "ipad_undo_restores_three_rows": true,
+    "ipad_normal_next_enter_merges": true,
+    "ipad_normal_merge_undo": true,
+    "ipad_normal_down_and_previous_popup": true,
+    "ipad_normal_cancel_preserves_selection": true,
+    "ipad_editing_previous_popup_keeps_session": true,
+    "ipad_previous_cancel_restores_typing": true,
+    "ipad_return_after_cancel_exits": true,
+    "ipad_previous_cancel_preserves_draft": true,
+    "phone_editing_next_popup_keeps_session": true,
+    "phone_editing_enter_merges_and_restores_focus": true,
+    "phone_undo_restores_three_rows": true,
+    "phone_editing_previous_popup_keeps_session": true,
+    "phone_cancel_restores_typing": true,
+    "phone_return_after_cancel_exits": true,
+    "phone_merge_and_cancel_text": true,
+    "39603-undo.txt:time_ranges_retained": true,
+    "39603-undo.txt:popup_closed": true,
+    "39604-final.txt:time_ranges_retained": true,
+    "39604-final.txt:popup_closed": true,
+    "39611-final.txt:time_ranges_retained": true,
+    "39611-final.txt:popup_closed": true,
+    "horizontal-ipad-simulator.jsonl:event_counts": true,
+    "horizontal-ipad-simulator.jsonl:previous_next_targets_and_frames": true,
+    "horizontal-phone-simulator.jsonl:event_counts": true,
+    "horizontal-phone-simulator.jsonl:previous_next_targets_and_frames": true
+  },
+  "negative_controls_rejected": [
+    "premature_merge",
+    "escape_popup_still_visible"
+  ],
+  "source_freeze": "source-freeze-resume-r2.json",
+  "fixture": "resume-real-media-manifest.json",
+  "decoder_enabled": true,
+  "open_gates": [
+    "Physical external keyboard",
+    "Esc end-to-end delivery: XCTest event did not reach instrumented callbacks"
+  ],
+  "physical_device_touched": false
+}

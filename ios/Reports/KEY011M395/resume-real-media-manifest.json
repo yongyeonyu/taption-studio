@@ -1,0 +1,32 @@
+{
+  "programs": [],
+  "stream_groups": [],
+  "streams": [
+    {
+      "codec_name": "hevc",
+      "codec_type": "video",
+      "width": 2732,
+      "height": 2048,
+      "r_frame_rate": "120/1",
+      "avg_frame_rate": "2856/139",
+      "duration": "3.453333",
+      "nb_frames": "119"
+    },
+    {
+      "codec_name": "aac",
+      "codec_type": "audio",
+      "r_frame_rate": "0/0",
+      "avg_frame_rate": "0/0",
+      "duration": "3.451678",
+      "nb_frames": "151"
+    }
+  ],
+  "format": {
+    "duration": "3.453333"
+  },
+  "video_path": "/Users/u_mo_c/Downloads/ScreenRecording_10-11-2026 16-48-34_1.mov",
+  "video_sha256": "4066bf25f29b69e67dd60124413f3feb968389e954b7de7426590e8d172dbfff",
+  "subtitles": "ios/Reports/KEY011M395/resume-real-media.srt",
+  "subtitle_sha256": "1c9ace5728788ba717f4dabc87d8929f8538c6899ecd50a839ebbe2850e4c9ab",
+  "note": "User-provided real screen recording with representative controlled Korean multiline/emoji subtitle rows. Not original 30-minute source or transcription accuracy proof; no transcode or FPS override."
+}

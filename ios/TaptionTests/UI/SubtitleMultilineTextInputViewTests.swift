@@ -39,7 +39,7 @@ struct SubtitleMultilineTextInputViewTests {
     }
 
     @MainActor
-    @Test func shiftVerticalMergeCommandsPreserveTextAndDoNotSliceOnShiftRelease() throws {
+    @Test func shiftHorizontalMergeCommandsPreserveTextAndDoNotSliceOnShiftRelease() throws {
         var text = "앞 뒤\n끝"
         let controller = EditorTextInputNavigationController()
         let view = SubtitleMultilineTextInputView(
@@ -80,12 +80,12 @@ struct SubtitleMultilineTextInputViewTests {
         textView.selectedRange = NSRange(location: 1, length: 0)
         textView.setMarkedText("한글", selectedRange: NSRange(location: 2, length: 0))
         textView.isShiftOnlyPressActive = true
-        textView.pressesBegan([VerticalPress(code: .keyboardUpArrow, modifiers: [.shift])], with: nil)
+        textView.pressesBegan([VerticalPress(code: .keyboardLeftArrow, modifiers: [.shift])], with: nil)
         textView.pressesEnded([ShiftPress()], with: nil)
         #expect(targets == [true] && textsAtRequest == ["앞한글 뒤\n끝"])
         #expect(textView.markedTextRange == nil && slices == 0)
 
-        for (input, previous) in [(UIKeyCommand.inputUpArrow, true), (UIKeyCommand.inputDownArrow, false)] {
+        for (input, previous) in [(UIKeyCommand.inputLeftArrow, true), (UIKeyCommand.inputRightArrow, false)] {
             let commands = (textView.keyCommands ?? []).filter {
                 $0.input == input && $0.modifierFlags == [.shift]
             }
@@ -111,14 +111,14 @@ struct SubtitleMultilineTextInputViewTests {
     }
 
     @MainActor
-    @Test func shiftMergePolicyDoesNotClaimHorizontalSelectionOrOtherModifiers() {
-        #expect(SubtitleHardwareMergeShortcutPolicy.targetPrevious(keyCode: .keyboardUpArrow, modifierFlags: [.shift]) == true)
-        #expect(SubtitleHardwareMergeShortcutPolicy.targetPrevious(keyCode: .keyboardDownArrow, modifierFlags: [.shift, .numericPad]) == false)
-        for key in [UIKeyboardHIDUsage.keyboardLeftArrow, .keyboardRightArrow, .keyboardReturnOrEnter] {
+    @Test func shiftMergePolicyDoesNotClaimVerticalSelectionOrOtherModifiers() {
+        #expect(SubtitleHardwareMergeShortcutPolicy.targetPrevious(keyCode: .keyboardLeftArrow, modifierFlags: [.shift]) == true)
+        #expect(SubtitleHardwareMergeShortcutPolicy.targetPrevious(keyCode: .keyboardRightArrow, modifierFlags: [.shift, .numericPad]) == false)
+        for key in [UIKeyboardHIDUsage.keyboardUpArrow, .keyboardDownArrow, .keyboardReturnOrEnter] {
             #expect(SubtitleHardwareMergeShortcutPolicy.targetPrevious(keyCode: key, modifierFlags: [.shift]) == nil)
         }
         for flags in [UIKeyModifierFlags(), [.shift, .control], [.shift, .command], [.shift, .alternate]] {
-            #expect(SubtitleHardwareMergeShortcutPolicy.targetPrevious(keyCode: .keyboardUpArrow, modifierFlags: flags) == nil)
+            #expect(SubtitleHardwareMergeShortcutPolicy.targetPrevious(keyCode: .keyboardLeftArrow, modifierFlags: flags) == nil)
         }
         let textView = SubtitleMultilineUITextView()
         textView.text = "abcdef"
@@ -142,6 +142,46 @@ struct SubtitleMultilineTextInputViewTests {
         #expect(next?.coveredSegmentIDs == [last.id])
         #expect(next?.proposedStartFrame == 0 && next?.proposedEndFrame == 90)
         #expect(rows.map(\.text) == ["앞", "", "뒤"])
+    }
+
+    @MainActor
+    @Test func shiftVerticalSelectionCommandsDoNotRequestMergingOrSlice() throws {
+        let textView = SubtitleMultilineUITextView(frame: CGRect(x: 0, y: 0, width: 300, height: 120))
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 240))
+        window.rootViewController = UIViewController()
+        window.rootViewController?.view.addSubview(textView)
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        textView.text = "앞뒤\n끝"
+        try #require(textView.becomeFirstResponder())
+        var mergeRequests = 0
+        var slices = 0
+        let mergeObserver = NotificationCenter.default.addObserver(
+            forName: .taptionSubtitleMergeShortcutRequested, object: textView, queue: nil
+        ) { _ in mergeRequests += 1 }
+        let sliceObserver = NotificationCenter.default.addObserver(
+            forName: .taptionSubtitleSliceShortcutRequested, object: nil, queue: nil
+        ) { _ in slices += 1 }
+        defer {
+            NotificationCenter.default.removeObserver(mergeObserver)
+            NotificationCenter.default.removeObserver(sliceObserver)
+        }
+        textView.selectedRange = NSRange(location: 3, length: 0)
+        textView.isShiftOnlyPressActive = true
+        textView.pressesBegan([VerticalPress(code: .keyboardUpArrow, modifiers: [.shift])], with: nil)
+        textView.pressesEnded([ShiftPress()], with: nil)
+        #expect(textView.selectedRange == NSRange(location: 0, length: 3))
+        textView.selectedRange = NSRange(location: 2, length: 0)
+        textView.resetHardwareTextSelectionAnchor()
+        let command = try #require(textView.keyCommands?.first {
+            $0.input == UIKeyCommand.inputDownArrow && $0.modifierFlags == [.shift]
+        })
+        textView.isShiftOnlyPressActive = true
+        _ = textView.perform(command.action, with: command)
+        textView.pressesEnded([ShiftPress()], with: nil)
+        #expect(textView.selectedRange == NSRange(location: 2, length: 2))
+        #expect(textView.text == "앞뒤\n끝" && textView.isFirstResponder)
+        #expect(mergeRequests == 0 && slices == 0)
     }
 
     @MainActor
@@ -723,25 +763,25 @@ struct SubtitleMultilineTextInputViewTests {
             SubtitleHardwareTextSelectionPolicy.direction(
                 keyCode: .keyboardLeftArrow,
                 modifierFlags: [.shift]
-            ) == .characterBackward
+            ) == nil
         )
         #expect(
             SubtitleHardwareTextSelectionPolicy.direction(
                 keyCode: .keyboardRightArrow,
                 modifierFlags: [.shift]
-            ) == .characterForward
+            ) == nil
         )
         #expect(
             SubtitleHardwareTextSelectionPolicy.direction(
                 keyCode: .keyboardUpArrow,
                 modifierFlags: [.shift]
-            ) == nil
+            ) == .documentStart
         )
         #expect(
             SubtitleHardwareTextSelectionPolicy.direction(
                 keyCode: .keyboardDownArrow,
                 modifierFlags: [.shift]
-            ) == nil
+            ) == .documentEnd
         )
         #expect(
             SubtitleHardwareTextSelectionPolicy.direction(

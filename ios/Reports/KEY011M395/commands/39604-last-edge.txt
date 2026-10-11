@@ -1,0 +1,189 @@
+2||Taption Studio||0,0,1376,1032
+1|screen.editor||overlap 0 | keyboardHide 2 | keyboardWillShow 0 | keyboardDidShow 1 | editingSession 1 | editingSurface timeline | route 1 | controllerRoute 1 | retain 0 | rete|0,0,1384,1052
+1|panel.subtitle_editor||Editing enabled|0,0,1020,559
+48|label.subtitle_editor.filename|ScreenRecording_10-11-2026 16-48-34_1_1.srt||10,41,281,14
+9|menu.subtitle_editor.speaker_filter|Speaker filter|All: 3|544,36,70,23
+48||All: 3||552,41,41,14
+43|chevron.down|Go Down||596,46,8,4
+9|button.subtitle_editor.search|Search Subtitles||620,34,28,28
+9|button.subtitle_editor.close_subtitles|Close Subtitles||652,34,28,28
+46|list.subtitle_segments|||0,64,675,495
+9|row.subtitle_segment.1|Select subtitle row|ok|10,84,144,23
+48||00:00.00||19,90,54,13
+48||00:01.19||92,90,54,13
+9|row.subtitle_segment.1|Speaker|ok|164,76,42,20
+48|row.subtitle_segment.1|한글 👋 커서 위치를 함께 확인합니다 ⏎|ok|213,78,207,16
+9|row.subtitle_segment.1|Speaker|ok|164,96,42,20
+1|row.subtitle_segment.1||ok|212,77,348,38
+1|row.subtitle_segment.1||ok|600,96,14,1
+9|row.subtitle_segment.1|Show subtitle warnings|ok|624,92,10,9
+48|row.subtitle_segment.1|둘째 줄도 같은 위치입니다Z|ok|213,98,141,16
+9|row.subtitle_segment.1|Del|ok|644,82,28,28
+9|row.subtitle_segment.2|Select subtitle row|active|10,123,144,23
+48||00:01.19||19,128,54,13
+48||00:02.38||92,128,54,13
+9|row.subtitle_segment.2|Speaker|active|164,120,42,30
+1|row.subtitle_segment.2||active|212,126,348,18
+48|row.subtitle_segment.2|다른 자막의 커서도 함께 이동합니다|active|212,126,348,18
+1|row.subtitle_segment.2||active|600,134,14,1
+9|row.subtitle_segment.2|Show subtitle warnings|active|624,130,10,9
+9|row.subtitle_segment.2|Del|active|644,120,28,28
+9|row.subtitle_segment.3|Select subtitle row|ok|19,157,54,13
+9|row.subtitle_segment.3|Select subtitle row|ok|82,152,64,23
+48||00:03.45||92,157,53,13
+1|row.subtitle_segment.3||ok|600,163,14,1
+9|row.subtitle_segment.3|Add subtitle|ok|615,150,28,28
+9|row.subtitle_segment.3|Del|ok|644,150,28,28
+1||Horizontal scroll bar, 1 page|0%|0,526,675,30
+1||Horizontal scroll bar, 1 page|0%|0,526,675,30
+1|scrollbar.subtitle_editor|Subtitle editor scrollbar|0 percent|656,64,30,495
+1|popup.subtitle_editor_marker_preview|Text and timing edited, Both the text and the start/end times no longer match th||688,112,332,96
+1|debug.external_keyboard_layout_contract||hardwareKeyboard 1 | layoutKeyboardHeight 0 | uiMode landscape_normal | textEntryMode hardware_keyboard_editing | editing 1|0,32,1,1
+9|button.video.seek_zero|Zero||689,32,1,2
+9|button.video.canvas_settings|Source Resolution / Source Aspect / Fit||699,37,86,22
+43|rectangle.inset.filled|Rectangle With A Filled Inset||710,42,16,12
+48||Canvas||734,41,41,14
+9|button.video.canvas_adjust|Adjust||784,26,102,44
+43|hand.draw.fill|Hand Drawing A Line, Filled||806,40,17,16
+48||Adjust||828,41,36,14
+1|button.video.info|Video Information||816,34,524,28
+9|label.video.info-label.video.filename|2732x2048 | 25.20fps, ScreenRecording_10-11-2026 16-48-34_1.mov||816,34,524,28
+48|label.video.info|2732x2048 | 25.20fps||1219,36,112,11
+48|label.video.filename|ScreenRecording_10-11-2026 16-48-34_1.mov||1089,48,242,12
+9|button.video.close|Close Video||1348,34,28,28
+1|VideoSurfaceDragOwnershipProbe|||689,64,660,495
+1|button.video_panel.mute_toggle|Toggle mute||1352,320,20,20
+43|speaker.2.fill|Speaker With Two Sound Waves, Filled||1352,320,20,20
+1|slider.video_panel.volume|Volume slider track|60%|1352,346,20,162
+1|video_player.active_subtitle|다른 자막의 커서도 함께 이동합니다||689,450,660,110
+9|button.video_panel.fullscreen|Play video full screen||1340,514,44,44
+1|panel.timeline|Waveform|333 peaks | 8 cache levels | waveform loaded 333 peaks 8 cache levels | 00:01 / 00:03 | F 30 / 87|0,559,1,2
+48||Waveform||0,559,1,2
+1|timeline.surface.waveform_panel||Timeline zoom 100 percent offset 0|0,559,1376,120
+1|diagnostic.timeline_projection.waveform_panel|waveform_panel timeline projection | viewport=1376.000;content=1376.000;offset=2|viewport=1376.000;content=1376.000;offset=213.500;playhead=688.000;frame0=213.500;frameCurrent=687.983|0,559,1,2
+48||waveform_panel timeline projection | viewport=1376.000;content=1376.000;offset=2||0,559,1,2
+1|gesture.timeline_markers|Timeline ruler markers||214,559,1376,46
+48||00:00||220,565,31,12
+48||00:00||593,565,31,12
+1|diagnostic.retained_lane_residency.waveform_panel|retained lane residency waveform_panel|role=waveform_panel;resolved=1;verdict=aligned;resident_identity=m30.c30.t87.d13800363966073473991.hcc691ce4758deb4c;resident_offset=213.5;resident_origin=0.0;r|688,559,1,1
+48||00:01||989,565,31,12
+1|diagnostic.retained_lane_residency.waveform_clip_overlay|retained lane residency waveform_clip_overlay|role=waveform_clip_overlay;resolved=1;verdict=aligned;resident_identity=m30.c30.t87.d13800363966073473991.h107577649ed0a871;resident_offset=213.5;resident_origi|688,559,1,1
+1|strip.nle_clips||1|202,606,1398,73
+1|handle.nle_clip.clip_0_screenrecording_10_11_2026_16_48.leading.trim|Trim clip leading edge|Inactive|202,616,72,52
+9|button.nle_clip.clip_0_screenrecording_10_11_2026_16_48|ScreenRecording_10-11-2026 16-48-34_1.mov||214,606,1376,73
+48||ScreenRecording_10-11-2026 16-48-34_1.mov||214,606,1376,73
+48|widget.playhead.time_frame|00:01 / 00:03||584,568,88,14
+48||F 30 / 87||584,582,62,14
+48|widget.playhead.subtitle_preview|다른 자막의 커서도 함께 이동합니다||698,575,155,14
+1|panel.subtitle_track|Subtitle Segments|00:01 / 00:03 | F 30 / 87; Editing enabled|0,687,1,2
+48||Subtitle Segments||0,687,1,2
+1|timeline.surface.subtitle_frame_track||Timeline zoom 100 percent offset 0|0,687,1376,70
+1|diagnostic.timeline_projection.subtitle_frame_track|subtitle_frame_track timeline projection | viewport=1376.000;content=1376.000;of|viewport=1376.000;content=1376.000;offset=213.500;playhead=688.000;frame0=213.500;frameCurrent=687.983|0,687,1,2
+48||subtitle_frame_track timeline projection | viewport=1376.000;content=1376.000;of||0,687,1,2
+1|handle.diamond.start|Start diamond handle|selected|662,664,52,52
+1|handle.diamond.end|End diamond handle|selected|1136,664,52,52
+1|handle.subtitle_arrow.start|Start segment arrow handle|normal|202,696,72,52
+9|tile.subtitle_segment.1|Subtitle segment|selected no | 한글 👋 커서 위치를 함께 확인합니다
+둘째 줄도 같은 위치입니다Z|214,690,474,64
+1|handle.subtitle_arrow.end|End segment arrow handle|normal|627,696,72,52
+1|handle.subtitle_arrow.start|Start segment arrow handle|selected|677,696,72,52
+1|diagnostic.retained_lane_residency.subtitle_frame_track|retained lane residency subtitle_frame_track|role=subtitle_frame_track;resolved=1;verdict=aligned;resident_identity=m30.c30.t87.d13245358907655079745.h22edfeab0bd4849f;resident_offset=213.5;resident_origin|688,687,1,1
+9|tile.subtitle_segment.2|Subtitle segment|selected yes | 다른 자막의 커서도 함께 이동합니다|688,690,474,64
+52|field.subtitle_timeline_text.2|Subtitle segment text|다른 자막의 커서도 함께 이동합니다|727,693,396,48
+1|_UITextSelectionRangeAdjustmentContainerView|||727,693,0,0
+1|com.apple.text.grabber.leading|||727,693,0,0
+1|com.apple.text.grabber.leading|||727,693,0,0
+1||Vertical scroll bar, 1 page|0%|1090,693,30,48
+1||Horizontal scroll bar, 1 page|0%|727,714,396,24
+1|handle.subtitle_arrow.end|End segment arrow handle|selected|1102,696,72,52
+1|tile.silence_segment.3|Silence segment|selected no|1162,690,427,64
+1|handle.diamond.start|Start diamond handle|selected|662,728,52,52
+1|handle.diamond.end|End diamond handle|selected|1136,728,52,52
+1|panel.global_canvas|Global canvas|frame 45 / 87, viewport 0-100 percent|0,763,1,2
+48||Global canvas||0,763,1,2
+1|panel.global_canvas|Global canvas|frame 45 / 87, viewport 0-100 percent|0,763,1376,28
+1|panel.global_canvas|Global canvas|overlap 0|0,765,1,2
+48||Global canvas||0,765,1,2
+1|trackpad.timeline|Timeline Trackpad|One finger pans; press and hold, then drag for slow search; double-tap and hold, then drag for fast search; two-finger double tap aligns the nearest subtitle bo|0,789,1376,199
+1|group.video.transport|||463,785,450,64
+1|button.video.prevCut|<<||476,794,44,44
+9|button.video.prevCut|Back||476,794,44,44
+1|button.video.prevFrame|<||523,794,44,44
+9|button.video.prevFrame|Back||523,794,44,44
+1|button.video.slice|✂||570,794,44,44
+43|button.video.slice|Cut||570,794,44,44
+1|button.video.erase|Eraser||618,794,44,44
+43|button.video.erase|Eraser||618,794,44,44
+1|button.video.playPause|▶||666,794,44,44
+9|button.video.playPause|Play||666,794,44,44
+1|button.video.tabTiming|I||714,794,44,44
+1|button.video.tabTiming|||714,794,44,44
+1|button.video.editSubtitle|✎||761,794,44,44
+9|button.video.editSubtitle|Edit||761,794,44,44
+1|button.video.nextFrame|>||808,794,44,44
+9|button.video.nextFrame|Forward||808,794,44,44
+1|button.video.nextCut|>>||856,794,44,44
+9|button.video.nextCut|Forward||856,794,44,44
+1|toolbar.trackpad.zoom|||1244,794,127,28
+1|button.trackpad.zoom_in|Zoom subtitle segments in||1244,794,28,28
+9|plus|Add||1244,794,28,28
+1|button.trackpad.zoom_out|Zoom subtitle segments out||1277,794,28,28
+9|minus|Remove||1277,794,28,28
+1|button.trackpad.one_frame_scale|Show 8 seconds zoom scale|8s|1310,794,28,28
+9||8s||1310,794,28,28
+1|button.trackpad.fit_timeline|Fit timeline|0%|1343,794,28,28
+9||0%||1343,794,28,28
+9|button.trackpad.special.backspace|Backspace||1244,827,64,31
+43|delete.backward|Backspace||1244,827,64,31
+9|button.trackpad.special.space|Space||1308,827,64,31
+48||ㄷ||1308,827,64,31
+9|button.trackpad.special.cursor_left|Move cursor left||1244,858,64,32
+48||<-||1244,858,64,32
+9|button.trackpad.special.cursor_right|Move cursor right||1308,858,64,32
+48||->||1308,858,64,32
+9|button.trackpad.special.marker_memo|Add marker or memo||1244,890,64,31
+43|flag.checkered|Checkered Flag||1244,890,64,31
+9|button.trackpad.special.speaker_avatar_expression|Choose avatar expression||1308,890,64,31
+43|face.smiling|Smiling Face||1308,890,64,31
+9|button.trackpad.clip_reorder.begin|Clip Edit||1244,920,64,32
+43|film|Movie||1266,928,19,15
+43|pencil|Edit||1280,940,7,7
+9|button.trackpad.clip_transition.edit|Edit selected clip transition||1308,920,64,32
+43|slider.horizontal.3|Edit||1308,920,64,32
+9|button.trackpad.history.undo|Undo|Undo available: 1|1244,952,64,31
+43|arrow.uturn.backward|Undo||1268,960,16,16
+48||1||1293,958,5,11
+9|button.trackpad.history.redo|Redo||1308,952,64,31
+43|arrow.uturn.forward|Redo||1308,952,64,31
+1|button.exit|Home|normal|13,988,50,44
+43|house|Home||13,988,50,44
+1|button.openFiles|File|normal|64,988,44,44
+43|doc|Document||64,988,44,44
+1|button.openVideo|Video|normal|108,988,52,44
+43|photo|Photo||108,988,52,44
+9|button.project_menu|Project||159,988,50,44
+43|folder|Move||159,988,50,44
+1|button.save|Save|selected|210,988,51,44
+43|externaldrive|External Hard Drive||210,988,51,44
+1|button.subtitleExport|Video Export|normal|260,988,45,44
+43|square.and.arrow.up|Share||260,988,45,44
+1|button.voice|Voice|normal|1042,988,48,44
+43|person.wave.2|Person With Two Signal Waves||1042,988,48,44
+9|button.stt_recognition|Auto Caption|Small Multilingual | idle | STT1 off · STT2 off · VAD on | Whisper ready|1198,988,56,44
+43||BottomMenuAutoCaption||1198,988,56,44
+1|button.settings|Settings|normal|1267,988,47,44
+43|gearshape|Gear Shape||1267,988,47,44
+1|button.help|Help|normal|1316,988,46,44
+43|questionmark.circle|Question Mark In A Circle||1316,988,46,44
+1|label.status_log|||613,1005,150,12
+48|label.status_log.entry.1|19:41:14, Subtitle edit undone.|19:41:14 Subtitle edit undone.|613,1005,150,12
+48||19:41:14||613,1006,41,11
+48||Subtitle edit undone.||659,1005,104,12
+9|button.youtube_chapters|Chapters||1102,993,24,34
+43|flag|Flag||1102,993,24,34
+1|button.style|Caption|normal|1137,988,50,44
+43|textformat|Text Formatting||1137,988,50,44
+1|debug.editor.metrics|Editor diagnostics|overlap 0 | keyboardHide 2 | keyboardWillShow 0 | keyboardDidShow 1 | editingSession 1 | editingSurface timeline | route 1 | controllerRoute 1 | retain 0 | rete|0,32,2,2
+9||Editor diagnostics||0,32,2,2
+24|Toolbar|Toolbar||0,0,1376,1032
+1|VolumeSliderWindowOverlay|||1350,317,26,194

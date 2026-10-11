@@ -1,0 +1,76 @@
+{
+  "id": 39582,
+  "status": "done",
+  "results": [
+    {
+      "op": "hardwareKey",
+      "requestedKey": "lineFeed",
+      "inputAPI": "typeKey:modifierFlags:",
+      "ok": true,
+      "ms": 468,
+      "rawValue": "\n"
+    },
+    {
+      "ok": true,
+      "op": "tap",
+      "ms": 1908
+    },
+    {
+      "requestedKey": "f3",
+      "rawValue": "",
+      "ms": 474,
+      "op": "hardwareKey",
+      "inputAPI": "typeKey:modifierFlags:",
+      "ok": true
+    },
+    {
+      "ok": true,
+      "ms": 485,
+      "requestedKey": "down",
+      "inputAPI": "typeKey:modifierFlags:",
+      "rawValue": "↓",
+      "op": "hardwareKey"
+    },
+    {
+      "ms": 1204,
+      "ok": true,
+      "op": "wait"
+    },
+    {
+      "op": "hardwareKey",
+      "requestedKey": "escape",
+      "ms": 338,
+      "inputAPI": "typeKey:modifierFlags:",
+      "ok": true,
+      "rawValue": "\u001b"
+    },
+    {
+      "ok": true,
+      "op": "wait",
+      "ms": 403
+    },
+    {
+      "op": "tree",
+      "ms": 223,
+      "count": 187,
+      "ok": true,
+      "file": "39582-escape-baseline.txt"
+    },
+    {
+      "exists": true,
+      "hittable": true,
+      "ok": true,
+      "label": "",
+      "enabled": true,
+      "value": "overlap 0 | keyboardHide 3 | keyboardWillShow 0 | keyboardDidShow 2 | editingSession 1 | editingSurface timeline | route 1 | controllerRoute 1 | retain 1 | retentionResponder 0 | activeReg 0 | focusedReg 0 | textResponder 0 | visibleSession 0 | hardwareKeyboard 1 | layoutKeyboardHeight 0 | pending 0 | acquire 1 | selectedIndex 1 | editingTimelineIndex 1 | editingTimeline 1 | forceTimeline 0 | didForceTimeline 0 | editorCount 3 | timelineCount 3 | lastTrace stale_text_editing_state_reset:preserved_non_terminal>timeline_user_navigation:began>text_focus:blurred_event>text_focus:blur_preserved_acquisition_shield>keyboard_show:did_show>keyboard_frame:hardware_keyboard_ignored_software_frame>keyboard_hide:will_hide_notification_observed>keyboard_hide:did_hide_notification_observed",
+      "frame": "0,0,1380,1052",
+      "ms": 619,
+      "op": "get"
+    },
+    {
+      "ok": true,
+      "op": "quit",
+      "ms": 0
+    }
+  ]
+}

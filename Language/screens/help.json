@@ -4502,9 +4502,9 @@
     },
     {
       "variable": "keyboardShortcutSelectText",
-      "source": "Extend or shrink the text selection by character",
-      "eng": "Extend or shrink the text selection by character",
-      "kor": "텍스트 선택 범위를 글자 단위로 늘리거나 줄입니다",
+      "source": "Extend the text selection to the start / end of the subtitle",
+      "eng": "Extend the text selection to the start / end of the subtitle",
+      "kor": "현재 자막의 처음 / 끝까지 글자를 선택합니다",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

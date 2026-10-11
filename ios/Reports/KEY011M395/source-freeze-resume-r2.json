@@ -1,0 +1,24 @@
+{
+  "base": "8097632773f52371277420665a20ec9054bfc0d7",
+  "utc": "2026-10-11T10:35:39.273238+00:00",
+  "files": {
+    "Language/screens/help.json": "26f5005d6c6b92614858b23768bd1edff9a1466ec5e5f965f440576e98c83fc5",
+    "ios/Taption/Resources/LanguageCatalog.json": "a4910709160afc3f8a1e44d6a07e689c3c8753f3e0a2d7fae6a155eb5298b9db",
+    "ios/Taption/Resources/en.lproj/Localizable.strings": "90c222fe4962512a816374e3076b86af1c52450e69ec64fb24b69b8524186a51",
+    "ios/Taption/Resources/ko.lproj/Localizable.strings": "18a821edb68d39e7e0ffbea55d2f7c8ec2d5365ec2134088b0185d07523a868d",
+    "ios/Taption/UI/Release/EditorCanvasView+KeyboardShortcuts.swift": "82fb8d2a4874f29b7b3a735343e544980a4c5e6c08c21df7bd2bb2b2fd21a8cb",
+    "ios/Taption/UI/Release/EditorCanvasView+Popups.swift": "a6308366c9a15a5b9338b0ba3c161518a258ca8aceca25e2bcf1d34727f7a8a6",
+    "ios/Taption/UI/Release/GlobalKeyboardShortcutView.swift": "0c63523b18680102608cafe10a1db2b30122e6e82d65a1fea4c66d5ad63fbb88",
+    "ios/Taption/UI/Release/SubtitleHardwareTextSelection.swift": "b2f5f431fa7803dd2b3c6a8aada6d859533672525d99f50af366f0eb610649fb",
+    "ios/Taption/UI/Release/SubtitleMultilineUITextView.swift": "509f9e56d0c117f5bf721fb5c30b5a07b9fe3e16c9da13dda71d675ed7850fe0",
+    "ios/Taption/UX/Release/KeyboardShortcutCatalog.swift": "78d25cc7f2601479340108311cf49a47183d2af7cc9eec152a137814c143695a",
+    "ios/TaptionTests/UI/GlobalKeyboardShortcutResponderTests.swift": "e7519af4d8c5627bd93a08b415700d32af9d6f5e94232f7ebe6f294c40d556a6",
+    "ios/TaptionTests/UI/SubtitleMultilineTextInputViewTests.swift": "e592b474550242f833596146cba3eab47866b616fe51fbfb3a966dd3ca71ca25",
+    "ios/TaptionTests/UX/EditorCanvasPopupKeyboardCleanupSourceTests.swift": "38b6f8468ab5fee59cf11badeb0edf04e13eaaa513ed2b136711f57cf8dac49d",
+    "ios/TaptionTests/UX/KeyboardShortcutCatalogTests.swift": "3a4675570e9b7979beb081c05a29dcc243ed55f569a7ff732511410f028137aa",
+    "ios/Taption/UX/Release/EditorTextInputNavigationController.swift": "0c6d111f9ca8c610058027c4896f2b06c198dc9b4482da54c6a1414f594c9c82"
+  },
+  "exact_test_count": 58,
+  "writers_frozen": true,
+  "followup": "User clarified Shift+Left/Right for previous/next merge. Restore Shift+Up/Down text selection. Escape delivery diagnostics and raw/command cancellation tests retained."
+}

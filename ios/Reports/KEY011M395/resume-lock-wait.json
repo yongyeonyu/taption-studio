@@ -1,0 +1,8 @@
+{
+  "first_launch_started": false,
+  "xcresult_created": false,
+  "reason": "Owner-aware build lock held by another project build PID 45072; 20-second acquisition timeout. No lock removed.",
+  "excluded_command": 39601,
+  "excluded_reason": "Runner never started, command receipt timed out.",
+  "retry_precondition": "Lock owner absent and frozen source hashes unchanged."
+}

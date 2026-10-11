@@ -1,0 +1,11 @@
+{
+  "detail": {
+    "total_test_count": 2
+  },
+  "executed_unit_count": 2,
+  "gate": "zero_execution",
+  "min_executed": 2,
+  "passed": true,
+  "reason": "",
+  "source": "xcresult"
+}

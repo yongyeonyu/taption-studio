@@ -501,6 +501,7 @@ final class GlobalKeyboardShortcutResponder: UIView {
     }
 
     @objc private func escapePressed() {
+        logEscapeInput(phase: "command")
         guard !isEscapeChordCandidateActive else { return }
         stopRepeat()
         onEscapePressed?()
@@ -1247,28 +1248,10 @@ final class GlobalKeyboardShortcutResponder: UIView {
             }
         }
 
-        let hasShiftOnly = key.modifierFlags.contains(.shift)
-            && key.modifierFlags.intersection([.control, .alternate, .command]).isEmpty
-
         if let targetPrevious = SubtitleHardwareMergeShortcutPolicy.targetPrevious(
             keyCode: key.keyCode, modifierFlags: key.modifierFlags
         ) {
             requestNeighborMergeFromShiftArrow(targetPrevious: targetPrevious)
-            return
-        }
-
-        if !isSubtitleSplitPopupPresented,
-           !isEditingText,
-           !isSubtitleMergePopupPresented,
-           hasShiftOnly,
-           (key.keyCode == .keyboardLeftArrow || key.keyCode == .keyboardRightArrow) {
-            stopRepeat()
-            publishHardwareKeyboardActivity(
-                source: key.keyCode == .keyboardLeftArrow
-                    ? "subtitle_overwrite_shift_left"
-                    : "subtitle_overwrite_shift_right"
-            )
-            onRequestSubtitleOverwrite?(key.keyCode == .keyboardLeftArrow)
             return
         }
 
@@ -1393,6 +1376,9 @@ final class GlobalKeyboardShortcutResponder: UIView {
     }
 
     override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        if presses.contains(where: { $0.key?.keyCode == .keyboardEscape }) {
+            logEscapeInput(phase: "cancelled")
+        }
         stopRepeat()
         isShiftOnlyPressActive = false
         shiftOnlyPressWasChorded = false
@@ -1481,6 +1467,7 @@ final class GlobalKeyboardShortcutResponder: UIView {
     }
 
     private func beginEscapeChordCandidate() {
+        logEscapeInput(phase: "began")
         guard !isEscapeChordCandidateActive else { return }
         isEscapeChordCandidateActive = true
         escapeChordWasConsumed = false
@@ -1541,6 +1528,7 @@ final class GlobalKeyboardShortcutResponder: UIView {
     }
 
     private func finishEscapeChordCandidate() {
+        logEscapeInput(phase: "ended")
         guard isEscapeChordCandidateActive else { return }
         let shouldDispatchEscape = !escapeChordWasConsumed
         resetEscapeChordCandidate()
@@ -1553,6 +1541,22 @@ final class GlobalKeyboardShortcutResponder: UIView {
     private func resetEscapeChordCandidate() {
         isEscapeChordCandidateActive = false
         escapeChordWasConsumed = false
+    }
+
+    private func logEscapeInput(phase: String) {
+        InteractionDiagnosticsLogger.shared.log(
+            "input_keyboard_escape",
+            fields: [
+                "phase": .string(phase),
+                "is_first_responder": .bool(isFirstResponder),
+                "is_text_editing": .bool(isEditingText),
+                "split_popup": .bool(isSubtitleSplitPopupPresented),
+                "merge_popup": .bool(isSubtitleMergePopupPresented),
+                "chord_candidate_active": .bool(isEscapeChordCandidateActive),
+                "chord_consumed": .bool(escapeChordWasConsumed)
+            ],
+            flush: true
+        )
     }
 
     private func beginDownArrowChordCandidate(

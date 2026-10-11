@@ -442,20 +442,20 @@ nonisolated enum KeyboardShortcutCatalog {
         Shortcut(
             id: "select_text",
             sectionID: "editing",
-            keys: ["⇧", "← / →"],
+            keys: ["⇧", "↑ / ↓"],
             titleKey: "shortcuts.select_text",
-            titleFallback: "Extend or shrink the text selection by character",
+            titleFallback: "Extend the text selection to the start / end of the subtitle",
             bindings: [
                 Binding(
-                    id: "text.shift_left",
+                    id: "text.shift_up",
                     host: .subtitleTextInput,
-                    input: .leftArrow,
+                    input: .upArrow,
                     modifiers: [.shift]
                 ),
                 Binding(
-                    id: "text.shift_right",
+                    id: "text.shift_down",
                     host: .subtitleTextInput,
-                    input: .rightArrow,
+                    input: .downArrow,
                     modifiers: [.shift]
                 )
             ]
@@ -463,33 +463,33 @@ nonisolated enum KeyboardShortcutCatalog {
         Shortcut(
             id: "merge_neighbor",
             sectionID: "editing",
-            keys: ["⇧", "↑ / ↓"],
+            keys: ["⇧", "← / →"],
             titleKey: "shortcuts.merge_neighbor",
             titleFallback: "Open the merge popup with the previous / next subtitle",
             bindings: [
                 Binding(
                     id: "text.merge_previous",
                     host: .subtitleTextInput,
-                    input: .upArrow,
+                    input: .leftArrow,
                     modifiers: [.shift]
                 ),
                 Binding(
                     id: "text.merge_next",
                     host: .subtitleTextInput,
-                    input: .downArrow,
+                    input: .rightArrow,
                     modifiers: [.shift]
                 ),
                 Binding(
                     id: "global.merge_previous",
                     host: .global,
-                    input: .upArrow,
+                    input: .leftArrow,
                     modifiers: [.shift],
                     availability: .interactiveOnly
                 ),
                 Binding(
                     id: "global.merge_next",
                     host: .global,
-                    input: .downArrow,
+                    input: .rightArrow,
                     modifiers: [.shift],
                     availability: .interactiveOnly
                 )

@@ -1,0 +1,82 @@
+{
+  "status": "done",
+  "results": [
+    {
+      "ok": true,
+      "ms": 1942,
+      "op": "tap"
+    },
+    {
+      "ok": true,
+      "ms": 477,
+      "inputAPI": "typeKey:modifierFlags:",
+      "requestedKey": "f3",
+      "rawValue": "",
+      "op": "hardwareKey"
+    },
+    {
+      "op": "hardwareKey",
+      "ms": 854,
+      "ok": true,
+      "inputAPI": "typeKey:modifierFlags:",
+      "requestedKey": "down",
+      "rawValue": "↓"
+    },
+    {
+      "op": "wait",
+      "ok": true,
+      "ms": 1225
+    },
+    {
+      "inputAPI": "typeKey:modifierFlags:",
+      "requestedKey": "escape",
+      "rawValue": "\u001b",
+      "ok": true,
+      "ms": 340,
+      "op": "hardwareKey"
+    },
+    {
+      "ok": true,
+      "ms": 402,
+      "op": "wait"
+    },
+    {
+      "file": "39584-escape-diagnostic.txt",
+      "ok": true,
+      "count": 186,
+      "ms": 212,
+      "op": "tree"
+    },
+    {
+      "value": "overlap 0 | keyboardHide 1 | keyboardWillShow 0 | keyboardDidShow 0 | editingSession 1 | editingSurface timeline | route 1 | controllerRoute 1 | retain 1 | retentionResponder 0 | activeReg 0 | focusedReg 0 | textResponder 0 | visibleSession 0 | hardwareKeyboard 1 | layoutKeyboardHeight 0 | pending 0 | acquire 1 | selectedIndex 1 | editingTimelineIndex 1 | editingTimeline 1 | forceTimeline 0 | didForceTimeline 0 | editorCount 3 | timelineCount 3 | lastTrace keyboard_hide:did_hide_notification_observed>stale_text_editing_state_reset:preserved_non_terminal>timeline_user_navigation:began>text_focus:blurred_event>text_focus:blur_preserved_acquisition_shield>keyboard_frame:hardware_keyboard_ignored_software_frame>keyboard_hide:will_hide_notification_observed>keyboard_hide:did_hide_notification_observed",
+      "ok": true,
+      "ms": 630,
+      "label": "",
+      "frame": "0,0,1380,1052",
+      "exists": true,
+      "enabled": true,
+      "hittable": true,
+      "op": "get"
+    },
+    {
+      "requestedKey": "lineFeed",
+      "inputAPI": "typeKey:modifierFlags:",
+      "ok": true,
+      "rawValue": "\n",
+      "op": "hardwareKey",
+      "ms": 468
+    },
+    {
+      "exists": true,
+      "frame": "0,0,1380,1052",
+      "ok": true,
+      "enabled": true,
+      "hittable": true,
+      "op": "get",
+      "ms": 631,
+      "label": "",
+      "value": "overlap 0 | keyboardHide 1 | keyboardWillShow 0 | keyboardDidShow 1 | editingSession 1 | editingSurface timeline | route 1 | controllerRoute 1 | retain 1 | retentionResponder 0 | activeReg 1 | focusedReg 1 | textResponder 1 | visibleSession 1 | hardwareKeyboard 1 | layoutKeyboardHeight 0 | pending 0 | acquire 1 | selectedIndex 1 | editingTimelineIndex 1 | editingTimeline 1 | forceTimeline 0 | didForceTimeline 0 | editorCount 2 | timelineCount 2 | lastTrace text_focus:blur_preserved_acquisition_shield>keyboard_frame:hardware_keyboard_ignored_software_frame>keyboard_hide:will_hide_notification_observed>keyboard_hide:did_hide_notification_observed>keyboard_navigation_touch:ended>text_focus:focused_event>text_focus:focused_committed>keyboard_show:did_show"
+    }
+  ],
+  "id": 39584
+}

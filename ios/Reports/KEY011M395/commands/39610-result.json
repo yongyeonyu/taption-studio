@@ -1,0 +1,34 @@
+{
+  "results": [
+    {
+      "ms": 17980,
+      "ok": true,
+      "op": "launch"
+    },
+    {
+      "op": "orientation",
+      "ms": 90,
+      "ok": true
+    },
+    {
+      "ok": true,
+      "ms": 3010,
+      "op": "wait"
+    },
+    {
+      "ok": true,
+      "count": 164,
+      "op": "tree",
+      "ms": 17896,
+      "file": "39610-ready.txt"
+    },
+    {
+      "op": "shot",
+      "ms": 222,
+      "ok": true,
+      "file": "39610-ready.jpg"
+    }
+  ],
+  "status": "done",
+  "id": 39610
+}

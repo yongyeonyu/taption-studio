@@ -785,8 +785,8 @@
 "shortcuts.section.navigation" = "Navigation";
 "keyboardShortcutSectionPlayback" = "Playback";
 "shortcuts.section.playback" = "Playback";
-"keyboardShortcutSelectText" = "Extend or shrink the text selection by character";
-"shortcuts.select_text" = "Extend or shrink the text selection by character";
+"keyboardShortcutSelectText" = "Extend the text selection to the start / end of the subtitle";
+"shortcuts.select_text" = "Extend the text selection to the start / end of the subtitle";
 "keyboardShortcutSlice" = "Open subtitle slicing; use arrows and Return to apply";
 "shortcuts.slice" = "Open subtitle slicing; use arrows and Return to apply";
 "keyboardShortcutSnapBoundary" = "Align the nearest subtitle boundary within 3 seconds to the playhead";

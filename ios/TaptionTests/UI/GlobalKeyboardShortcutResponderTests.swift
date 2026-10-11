@@ -4,12 +4,12 @@ import UIKit
 
 @MainActor
 struct GlobalKeyboardShortcutResponderTests {
-    @Test func shiftVerticalMergeCommandsRespectPopupAndEditingOwnership() throws {
+    @Test func shiftHorizontalMergeCommandsRespectPopupAndEditingOwnership() throws {
         let responder = GlobalKeyboardShortcutResponder()
         var targets: [Bool] = []
         responder.onRequestSubtitleOverwrite = { targets.append($0) }
         defer { responder.tearDownForDismantle() }
-        for (input, previous) in [(UIKeyCommand.inputUpArrow, true), (UIKeyCommand.inputDownArrow, false)] {
+        for (input, previous) in [(UIKeyCommand.inputLeftArrow, true), (UIKeyCommand.inputRightArrow, false)] {
             let command = try #require(responder.keyCommands?.first {
                 $0.input == input && $0.modifierFlags == [.shift]
             })
@@ -22,7 +22,7 @@ struct GlobalKeyboardShortcutResponderTests {
         }
         #expect(targets == [true, false])
         let up = try #require(responder.keyCommands?.first {
-            $0.input == UIKeyCommand.inputUpArrow && $0.modifierFlags == [.shift]
+            $0.input == UIKeyCommand.inputLeftArrow && $0.modifierFlags == [.shift]
         })
         responder.isEditingText = true
         _ = responder.perform(up.action, with: up)
@@ -1299,6 +1299,68 @@ struct GlobalKeyboardShortcutResponderTests {
         responder.finishEscapeChordCandidateForTesting()
         #expect(escapeCount == 1)
         #expect(!responder.isEscapeChordCandidateActiveForTesting)
+    }
+
+    @Test func mergePopupRawEscapeAndKeyCommandCancelExactlyOnce() throws {
+        let responder = GlobalKeyboardShortcutResponder()
+        responder.isSubtitleMergePopupPresented = true
+        var cancellations = 0
+        var jumps = 0
+        responder.onEscapePressed = {
+            cancellations += 1
+            responder.isSubtitleMergePopupPresented = false
+        }
+        responder.onJumpBackward = { jumps += 1 }
+        responder.onJumpForward = { jumps += 1 }
+        defer { responder.tearDownForDismantle() }
+        let command = try #require(responder.keyCommands?.first {
+            $0.input == UIKeyCommand.inputEscape && $0.modifierFlags.isEmpty
+        })
+        let press = EscapePress()
+        responder.pressesBegan([press], with: nil)
+        _ = responder.perform(command.action, with: command)
+        #expect(cancellations == 0)
+        #expect(!responder.consumeEscapeArrowChordForTesting(forward: false))
+        #expect(!responder.consumeEscapeArrowChordForTesting(forward: true))
+        #expect(jumps == 0)
+        responder.pressesEnded([press], with: nil)
+        #expect(cancellations == 1)
+        #expect(!responder.isSubtitleMergePopupPresented)
+        #expect(!responder.isEscapeChordCandidateActiveForTesting)
+        responder.pressesEnded([press], with: nil)
+        #expect(cancellations == 1)
+    }
+
+    @Test func cancelledEscapeDoesNotBlockTheNextPopupCancellation() throws {
+        let responder = GlobalKeyboardShortcutResponder()
+        responder.isSubtitleMergePopupPresented = true
+        var cancellations = 0
+        responder.onEscapePressed = { cancellations += 1 }
+        defer { responder.tearDownForDismantle() }
+        let press = EscapePress()
+        responder.pressesBegan([press], with: nil)
+        responder.pressesCancelled([press], with: nil)
+        #expect(cancellations == 0)
+        #expect(!responder.isEscapeChordCandidateActiveForTesting)
+        responder.pressesBegan([press], with: nil)
+        responder.pressesEnded([press], with: nil)
+        #expect(cancellations == 1)
+        let command = try #require(responder.keyCommands?.first {
+            $0.input == UIKeyCommand.inputEscape && $0.modifierFlags.isEmpty
+        })
+        _ = responder.perform(command.action, with: command)
+        #expect(cancellations == 2)
+    }
+
+    private final class EscapeKey: UIKey {
+        override var keyCode: UIKeyboardHIDUsage { .keyboardEscape }
+        override var modifierFlags: UIKeyModifierFlags { [] }
+        override var characters: String { "\u{1b}" }
+        override var charactersIgnoringModifiers: String { "\u{1b}" }
+    }
+
+    private final class EscapePress: UIPress {
+        override var key: UIKey? { EscapeKey() }
     }
 
     private func classify(
