@@ -1,18 +1,11 @@
 # 남은 작업
 
-## REL012I410 · main 정리·커밋·푸시 → TestFlight Internal → iPad 전달
-
-- 요청/원인: 대표님이 검증된 현재 변경을 모두 main에 커밋·푸시하고 TestFlight 빌드업 및 iPad 다운로드를 명시했다. 기존315 이후 KEY402/403·UIF404·KEY405·PRJ406·FIL407·CUT408·RUN409 변경은 아직 dirty source다.
-- 허용 경로/해결: `ios/Reports/REL012I410/allowlist.json`의 기존68개 변경 파일과 버전4소유자/AppVersion·lower-case pbxproj·checkpoint·새 활성 release note. 제품 소스를 동결하고00.03.12(316)을 한 번 확정한다. 이전 활성315 note는 Git에 보존하고 교체한다. 새로운 제품 코드/엔진/API/저장 형식 변경 또는 프로젝트/원본/큐 삭제는 이 전달에서 추가하지 않는다.
-- 검증 기준: 현재 변경 해시와 기존 exact 검사 증거 재사용, 새 checkpoint exact1/1·version/docs/localization 검증, main 정상 commit/push·원격SHA/clean, clean 후보에서 canonical archive/export/upload 및 ASC VALID·실제 Internal 그룹 빌드/테스터 표시, iPad 설치/버전·build·전체SHA/정상 실행·기존 프로젝트/57·78큐 보존을 구분한다. developer 설치와 TestFlight client 설치는 별도 판정한다. 사용자 저장 상태를 먼저 보존하고 다른 문서로 전환하지 않는다.
-- 남은 제한: RUN409 iPhone 세로 메뉴 입력/카드 중앙·Esc,30분 정상 앱 전체 컷/정확도·열/취소/배경,STT2/청취/35.24GB 실제 회수/외부 provider 등의 gate를 배포 성공으로 닫지 않는다. 현재 요청은 Internal 전달이며 stable public 전체 판정이 아니다.
-
 ## RUN012T409 · temp/test 실행 후 남은 입력·실기기/원본 검증
 
 - 요청/원인: temp.md/test.md의 남은 실행과 실기기 불가 시 시뮬레이터 검증.106개 기존 요청에는 이미 끝난 소스 검사, 중복 실행 router와 손·청취·provider·원본/장시간 gate가 혼재한다. `ios/Reports/RUN012T409/execution-map.json`으로 연결했으며 모두 완료한 것으로 처리하지 않는다.
 - 완료 근거 위치: iPhone transport 잘림 수정, 집중68개·+10 통제4종, iPad/iPhone 가로·세로9버튼과 자막 편집/undo·redo, iPad 여러 줄 저장·앱 재실행·제목 탭 재열기, 기존 simulator572파일 보존 결과를 `test.md`와 `ios/Reports/RUN012T409/result.md`/`final-verdict.json`에 남겼다. 분할 첫 backend 콜백은 빨라졌으나 전체 시간은 늘었고 실제 앱 첫 화면 시간은 미측정이다.
 - 남은 입력: iPhone 세로 더보기의 중앙/글자 탭 뒤 저장·팝업 닫힘을 실제 입력/로그/파일로 확인한다. 가로 저장은 toast/파일이 확인되어 AX hittable=false만으로 저장 기능 실패라 단정하지 않는다. iPad 최근 카드 중앙 탭은 미관측, 제목 탭 재열기는 PASS다. 합성 Esc 미수신/미동작과 XCTest F2→F1 매핑은 물리 키보드 gate를 대체하지 않는다.320pt fallback, 전체 iPhone 세로 safe-area/VoiceOver·큰 글꼴도 미입증이다.
-- 남은 실기기/원본: 현재 정상 iPad315 readback은 이후 dirty 소스를 증명하지 못한다. 새 후보 버전/전체SHA·설치 이후 현재 편집키/팝업, 동일29:56 정상 앱 첫 컷/전체 시간/정답·스냅/저장·재열기와 peak/열/취소/백그라운드/동시 편집을 확인한다. STT2/빈 구간·누락 음성 청취, Files/provider/모델·아바타 migration,35.24GB 실제 회수,>120,000프레임 및 각 기존 입력별 gate는 해당 요청에 유지한다.
+- 남은 실기기/원본: REL012I410에서 정상 iPad의 TestFlight00.03.12(316) 설치·전체 소스 SHA `bbac6b2078ff3c8d169cb806f526e595f4a1c939`·정상 실행과 프로젝트/57·78큐 바이트 보존을 확인했다. 현재 편집키/팝업, 동일29:56 정상 앱 첫 컷/전체 시간/정답·스냅/저장·재열기와 peak/열/취소/백그라운드/동시 편집은 아직 확인해야 한다. STT2/빈 구간·누락 음성 청취, Files/provider/모델 사용·아바타 등록/전체 migration 의미,35.24GB 실제 회수,>120,000프레임 및 각 기존 입력별 gate는 해당 요청에 유지한다.
 - 허용 경로/검증 기준: temp.md/test.md, 이 요청 Reports, `allowlist.json`의 PhoneBottomMenuBarView.swift·PhonePortraitTimelinePresentation.swift·SharedEditorBottomMenuViews.swift·PhoneTransportPillLayoutTests.swift. 다른 소유자 수정 전 정확한 경로/이유를 고지한다. 실제 callback·화면·저장 문구/UUID/프레임/FPS와 exact selector를 각각 판정하며 러너 PASS로 입력 실패를 닫지 않는다. 기본 봉인 엔진·사용자 프로젝트/57·78큐·원본과 다른 dirty 변경을 보존한다. 이번 실행에서 새 버전/main commit/push/clean/TestFlight/정상 실기기 앱 종료·설치·프로젝트 전환은 추가하지 않았다.
 
 ## CUT012B408 · 컷 단계 축소/집중·iPad pilot 완료 · 기본 엔진 승격/전체 영상 gate 대기
@@ -30,7 +23,7 @@
 - 허용 경로: 저장 위치 신규 TaptionFileStorageLayout.swift, SpeakerAvatarPackStore.swift, 모델 경로 CVM+WhisperMenuModelStorage.swift/WhisperKitRecognitionRuntime.swift/SpeakerDiarizationEngineModelInstaller.swift, 진단 inventory TaptionDiagnosticsLogPackage.swift, TaptionApp.swift/ContentView.swift/Info.plist, 신규 SRTDocumentPreview.swift 및 UI/Release/Features/SRTDocumentPreview/, 대응 저장 위치·SRT·avatar·FileSupport 검사, Language/screens/import_export.json·help.json과 AppUIStrings/생성 리소스, FEATURE_BOUNDARIES.md, temp.md/test.md, ios/Reports/FIL012S407/. 정확한 목록은 allowlist.json. 모델 위치 진단 기대값 갱신을 위해 기존 ContentViewModelTests+WhisperMenu.swift도 포함한다. 로컬라이제이션 생성기는 en/ko와 함께 ja/es/fr/de/pt/hi/zh-Hans 리소스도 갱신하므로 같은 생성 산출물 소유자로 포함한다.
 - 검증 기준: 내부 파일의 Documents 노출 해소, 이전 내용/충돌/권한 실패/재실행 보존, 기본 아바타 삭제 불가와 사용자 PNG 등록 유지, 기존 모델 발견/다운로드/삭제 경로 일치, UTF-8/UTF-16/한글·여러 줄 SRT 미리보기 및 실패/취소·현재 프로젝트 미변경, 실제 외부 파일 URL/파일 형식 등록과 시뮬레이터 UI. iPad Files/연결 기본 앱 실증은 별도 gate.
 - 완료 근거: 최종 R5 build exit0, R2 31/31·R3 10/10·R4 5/5의 exact selector/zero-execution PASS(합집합35개, 단일35개 실행 아님). 최종 시뮬레이터8명령/53조작 및 UI selector1/1 PASS. Files에서 모델/BuiltIn 비노출·사용자 Avatars3폴더, UTF-8/UTF-16 한글 여러 줄, 실제 Files의 Taption Studio Open In 버튼을 통한 cold launch와 Close·현재 편집 문구 보존을 확인했다. 기존 프로젝트410파일 바이트 동일·독립 dirty32파일 해시 동일. 근거 `ios/Reports/FIL012S407/result.md`, `runtime-verdict.json`, `focused-coverage-verdict.json`, `sim-project-preservation-verdict.json`.
-- 남은 gate: 새 후보 iPad 설치/실제 Files·외부 provider·모델 사용/아바타 등록 확인. 기존 CUT/DEV/STT 복구 폴더는 유효 프로젝트/원본 참조가 있어 이름만으로 이동하지 않았으며 공개 루트가 두 폴더만 남았다는 판정은 보류한다. Files 첫 탭은 Quick Look일 수 있고 사용자의 LumaFusion 기본 연결은 자동 변경하지 않는다. 필요 시 SRT 길게 누르기→정보 가져오기→항상 다음으로 열기→Taption Studio로 파일 유형 기본 연결을 설정한다. 경로 숨김은 용량 회수가 아니며35.24GB 회수는 PRJ012S406의 별도 실기기 gate다.
+- 남은 gate: REL012I410의 iPad316 설치 후 내부 모델/기본 아바타93파일을 Application Support에서 확인했다.91파일은 이전 크기/mtime 동일,2개 모델 설치 JSON은 새 category로 갱신됐다. 큰 모델/아바타의 독립 바이트 비교·모델 실제 사용, 실제 Files·외부 provider·아바타 등록과 SRT 연결은 남는다. 기존 CUT/DEV/STT 복구 메타데이터69파일은 바이트 보존됐으며 유효 프로젝트/원본 참조가 있는 폴더를 이름만으로 이동하지 않았다. 공개 루트가 두 폴더만 남았다는 판정은 보류한다. Files 첫 탭은 Quick Look일 수 있고 사용자의 LumaFusion 기본 연결은 자동 변경하지 않는다. 필요 시 SRT 길게 누르기→정보 가져오기→항상 다음으로 열기→Taption Studio로 파일 유형 기본 연결을 설정한다. 경로 숨김은 용량 회수가 아니며35.24GB 회수는 PRJ012S406의 별도 실기기 gate다.
 - 보존/전달: 시작 main 0d0572a5의41 dirty 경로를 보존한다. 이번은 소스·시뮬레이터 검증이며 현재 iPad 편집을 종료하거나 재설치하지 않는다. 57/78큐·검수본·35.24GB 복사본/검수 SRT와 기존 PRJ/키보드 변경 유지. 새 버전/커밋/푸시/TestFlight를 추가하지 않는다.
 
 ## PRJ012S406 · 프로젝트 다중 삭제와 미참조 생성 파일 용량 회수 · 소스/시뮬레이터 완료 · 실기기 전달/회수량 대기

@@ -1,9 +1,13 @@
 ## REL012I410 · 316 후보 확정과 main/TestFlight/iPad 전달 (2026-10-12 KST)
 
-- 후보 준비: 기존 검증된68파일 변경 해시 유지, AppVersion·lower-case pbxproj·checkpoint·활성 note를00.03.12(316)으로 함께 갱신했다. version/docs/diff/localization check PASS, checkpoint exact `TaptionTests/TaptionTests/versionMatchesCurrentReleaseCheckpoint()`1/1·실패/스킵/누락0·미실행 negative control 거부. 이전 기능/Simulator 근거는 note와 각 Reports에 구분한다.
-- Git/ASC 사전 확인: main/upstream 모두0d0572a5, GitHub main protected=false 실조회. ASC com.taption.studio app6797375445, 실제 `Internal` 그룹 확인, 최신302 VALID·316 기존 없음. 이 확인은 새316 업로드/그룹 배포/기기 설치 결과가 아니다.
-- 현재 기기: iPad14,6/iPadOS27.0.1, localNetwork 재연결. native screenshot은 Home이며 최신 runtime의 background 프로젝트 저장1문구/1클립 완료를 확인했다. 현재 Documents의 native/복구 프로젝트·SRT 및57/78큐를 새로 회수해 설치 전 기준을 만든다. 무선 AFC lookup 실패는 CoreDevice copy 성공과 별도로 기록한다.
-- 보존/제한: 원본35.24GB·사용자 프로젝트·기존 큐·모델을 삭제/정리하지 않는다. 기존62파일/68focused/32controls/physical listening gate는 그대로이며 새 후보 전달이 미완료 제품/실기기 gate를 닫지 않는다. 전체 한국어159 N/A는 공개 shipping 조건 미충족이고 이번 Internal 전달과 구분한다. 근거 `ios/Reports/REL012I410/`, 단계별 결과를 완료 후 추가한다.
+- 후보/검사: 기존 검증된68파일 변경 해시 유지, AppVersion·lower-case pbxproj·checkpoint·활성 note를00.03.12(316)으로 함께 갱신했다. version/docs/diff/localization check PASS. 새 checkpoint exact `TaptionTests/TaptionTests/versionMatchesCurrentReleaseCheckpoint()`1/1·실패/스킵/누락0·미실행 negative control 거부. 이전68 focused·32 controls 등은 이전 요청의 별도 실행 근거로 유지한다.
+- Git/빌드: 후보 `bbac6b2078ff3c8d169cb806f526e595f4a1c939`를 main에73파일 커밋·정상 upstream/main 푸시하고 원격 SHA/clean을 읽었다. GitHub main protected=false·후보 check-runs0이며 서버 CI PASS라고 표현하지 않는다. exact clean 후보에서 owner-aware lock으로 canonical archive/export exit0, expanded Swift5/Lifetimes 전체 플래그 및 deep/strict signing PASS. IPA138,332,281B와 빌드 provenance 전체 SHA를 확인했다. 최종 문서 후속 commit은 설치 소스와 구분하고 `final-git-readback.json`에 원격 SHA/clean을 기록한다.
+- TestFlight 서버: canonical upload exit0, build ID `adc6d89b-0a97-4c69-becc-1a0a2013ebd6`,316 `VALID`·`IN_BETA_TESTING`. `Internal` 그룹 자동 연결/84개 빌드/테스터1명, 실제 브라우저 목록에서00.03.12(316)·`테스트 중`을 읽었다. 별도 이메일 전송 없음.
+- iPad 설치/실행: iPad14,6/iPadOS27.0.1/localNetwork에서 TestFlight4.4.0(692.1)의316 설치→현재 앱 대치 확인→열기를 실제 조작했다. CoreDevice 설치 bundle com.taption.studio/00.03.12/316과 정상 앱 Help 세부 버전의 전체 SHA가 후보와 일치했다. 사용자 문서로 전환/수정하지 않고 Home으로 돌아왔다. `builtByDeveloper=true` 속성은 배포 경로 판정에 쓰지 않았으며 실제 TestFlight flow/화면으로 구분했다.
+- 자동화 분류: 초기 세션은 iPadOS 재인증 대기에서1개 initialization failure·제품 명령 미실행으로 분류했다. 대표님 인증 후 r2 exact `TaptionUITests/RemoteControlUITests/testRemoteControlSession()`1/1 PASS·누락/실패/스킵0·미실행 negative control 거부.41002~41008의 ID/길이/모든 성공 receipt를 확인했다. `UseDestinationArtifacts=true`로 이전315 앱/러너 산출물 재설치를 막았다. 러너 PASS는 편집키/컷 등 미실행 기능의 PASS가 아니다. Xcode owner lock 해제.
+- 바이트 보존: 설치 전후 project81파일/1,140,227B,57큐15파일/1,316,623B,78큐76파일/11,337,139B 및 별도 CUT/DEV/STT 복구 자료69파일이 모두 bytes/SHA 동일·변경/누락0. 큐 항목 수57/78 유지. 현재 사용자 자료를 삭제/재생성/과거 상태로 복원하지 않았다.
+- 저장 위치/제한: Documents의208파일은 같은 경로/크기/mtime 유지. 모델·기본 아바타93파일을 Application Support에서 확인했고91파일은 크기/mtime 동일,2개 설치 JSON은 새 category로 갱신됐다. 큰 모델/원본/아바타 전체 해시 비교와 모델 실제 사용은 미입증이다. 원본35,235,119,400B 크기/mtime 유지, 실제 공간 회수는 실행하지 않았다. 물리 편집키·Files/provider·30분 컷/정답/스냅/peak/열·STT2/청취/12만 프레임 gate를 유지한다. 한국어159 N/A는 공개 shipping 조건 미충족이며 Internal 전달과 구분한다.
+- 근거/마감: `ios/Reports/REL012I410/result.md`, `delivery-verdict.json`, 단계별 archive/ASC/client/설치 SHA·xcresult·전후 manifest와 `handoff/00.03.12-316-20261011T232821Z/summary.md`. 요청한 전달 gate가 완료돼 이 ID만 temp.md에서 제거했다. `handoff/.last_tested_sha`는 실제 설치 후보 전체 SHA로 갱신했다. 다른 미완료 요청을 완료 처리하지 않는다.
 
 ## RUN012T409 · temp/test 실행과 현재 소스 시뮬레이터 통합 검증 (2026-10-12 KST)
 
