@@ -1,0 +1,210 @@
+{
+  "requested": 50,
+  "executed": 50,
+  "passed": 50,
+  "failed": 0,
+  "skipped": 0,
+  "missing": [],
+  "tests": [
+    {
+      "selector": "SubtitleMultilineTextInputViewTests/textSystemShiftReturnInMiddleDoesNotSplitSubtitle()",
+      "result": "Passed"
+    },
+    {
+      "selector": "SubtitleMultilineTextInputViewTests/delegateShiftReturnReplacesSelectionWithoutSoftwareSplit()",
+      "result": "Passed"
+    },
+    {
+      "selector": "SubtitleMultilineTextInputViewTests/returnCommandWhileShiftIsHeldInsertsBreakInsteadOfExiting()",
+      "result": "Passed"
+    },
+    {
+      "selector": "SubtitleMultilineTextInputViewTests/shiftReleaseAfterTextSystemReturnDoesNotOpenSlicePopup()",
+      "result": "Passed"
+    },
+    {
+      "selector": "SubtitleMultilineTextInputViewTests/textSystemShiftReturnPreservesBoundaryCaretsAndUTF16()",
+      "result": "Passed"
+    },
+    {
+      "selector": "SubtitleMultilineTextInputViewTests/textSystemShiftReturnCommitsKoreanCompositionAndSynchronizesCaret()",
+      "result": "Passed"
+    },
+    {
+      "selector": "SubtitleMultilineTextInputViewTests/rejectedShiftReturnCannotFallThroughToSplitOrExit()",
+      "result": "Passed"
+    },
+    {
+      "selector": "SubtitleMultilineTextInputViewTests/desktopSoftBreakReplacementDoesNotUseSoftwareReturnSplit()",
+      "result": "Passed"
+    },
+    {
+      "selector": "SubtitleMultilineTextInputViewTests/keypadReturnUsesTheSameExitAndSoftBreakPolicy()",
+      "result": "Passed"
+    },
+    {
+      "selector": "SubtitleMultilineTextInputViewTests/mountedHardwareReturnBypassesSoftwareSplitOnMakeAndUpdate()",
+      "result": "Passed"
+    },
+    {
+      "selector": "SubtitleMultilineTextInputViewTests/mountedShiftReturnReplacesSelectionWithoutSplitOrExit()",
+      "result": "Passed"
+    },
+    {
+      "selector": "SubtitleMultilineTextInputViewTests/hardwareReturnPublishesComposedTextBeforeExit()",
+      "result": "Passed"
+    },
+    {
+      "selector": "SubtitleMultilineTextInputViewTests/overlayHardwareReturnFlushesDraftBeforeExitWithoutSplitting()",
+      "result": "Passed"
+    },
+    {
+      "selector": "SubtitleMultilineTextInputViewTests/hardwareReturnCommitsAndEndsEditing()",
+      "result": "Passed"
+    },
+    {
+      "selector": "SubtitleMultilineTextInputViewTests/displayLinesClampToMaxRowsAndMergeOverflowIntoLastRow()",
+      "result": "Passed"
+    },
+    {
+      "selector": "SubtitleMultilineTextInputViewTests/displayLinesCanResolveThreeRowsForSubtitleEditorDisplay()",
+      "result": "Passed"
+    },
+    {
+      "selector": "SubtitleMultilineTextInputViewTests/displayLinesKeepSingleLineUnchanged()",
+      "result": "Passed"
+    },
+    {
+      "selector": "SubtitleMultilineTextInputViewTests/inlineEditorCentersSingleLineTextWithinEditRow()",
+      "result": "Passed"
+    },
+    {
+      "selector": "SubtitleMultilineTextInputViewTests/editViewDrawsManualLineBreakMarkersWithoutMutatingText()",
+      "result": "Passed"
+    },
+    {
+      "selector": "SubtitleMultilineTextInputViewTests/cursorNavigationMovesAndCollapsesSelection()",
+      "result": "Passed"
+    },
+    {
+      "selector": "SubtitleMultilineTextInputViewTests/cursorNavigationAtTextEdgesDoesNotChangeSelection()",
+      "result": "Passed"
+    },
+    {
+      "selector": "SubtitleMultilineTextInputViewTests/documentBoundaryHelpersRemainAvailableForShiftSelectionPolicy()",
+      "result": "Passed"
+    },
+    {
+      "selector": "SubtitleMultilineTextInputViewTests/shiftArrowSelectionPolicyAcceptsOnlyShiftInsideTextEditing()",
+      "result": "Passed"
+    },
+    {
+      "selector": "SubtitleMultilineTextInputViewTests/shiftLeftAndRightExtendShrinkAndCrossTheOriginalCaret()",
+      "result": "Passed"
+    },
+    {
+      "selector": "SubtitleMultilineTextInputViewTests/shiftUpAndDownSelectToDocumentBoundaries()",
+      "result": "Passed"
+    },
+    {
+      "selector": "SubtitleMultilineTextInputViewTests/shiftArrowKeyCommandsOverrideSystemBehaviorOnlyOnSubtitleTextView()",
+      "result": "Passed"
+    },
+    {
+      "selector": "SubtitleMultilineTextInputViewTests/modifiedClipCommandsRemainAvailableWhileSubtitleTextOwnsFocus()",
+      "result": "Passed"
+    },
+    {
+      "selector": "SubtitleMultilineTextInputViewTests/shiftEnterInsertsLineBreakWhileEnterCommitsAndExitsEditing()",
+      "result": "Passed"
+    },
+    {
+      "selector": "SubtitleMultilineTextInputViewTests/hardwareUndoRedoUsesMacStandardAndCommandYAlias()",
+      "result": "Passed"
+    },
+    {
+      "selector": "SubtitleMultilineTextInputViewTests/escapeKeyCommandSignalsCancellationAndHardwareKeyboardActivity()",
+      "result": "Passed"
+    },
+    {
+      "selector": "SubtitleMultilineTextInputViewTests/hardwareReturnKeyCommandConfirmsEditingBeforeSystemCompletionUI()",
+      "result": "Passed"
+    },
+    {
+      "selector": "SubtitleMultilineTextInputViewTests/hardwareShiftReturnPublishesTheSoftBreakInTheSameCallback()",
+      "result": "Passed"
+    },
+    {
+      "selector": "SubtitleMultilineTextInputViewTests/typingOnNewSubtitlePlaceholderClearsItImmediately()",
+      "result": "Passed"
+    },
+    {
+      "selector": "SubtitleMultilineTextInputViewTests/textViewChangeImmediatelyNotifiesModelCommitScheduler()",
+      "result": "Passed"
+    },
+    {
+      "selector": "SubtitleMultilineTextInputViewTests/softwareKeyboardReturnKeepsCurrentSubtitleEditingAndInsertsLineBreak()",
+      "result": "Passed"
+    },
+    {
+      "selector": "SubtitleMultilineTextInputViewTests/lockedInputBlocksTextMutationWhileKeepingViewFocused()",
+      "result": "Passed"
+    },
+    {
+      "selector": "SubtitleMultilineTextInputViewTests/dismantleClearsKeyboardCallbacksFromTextView()",
+      "result": "Passed"
+    },
+    {
+      "selector": "SubtitleMultilineTextInputViewTests/blockedSystemResignRoutesUserKeyboardHideRequestImmediately()",
+      "result": "Passed"
+    },
+    {
+      "selector": "SubtitleMultilineTextInputViewTests/attachedBlockedSystemResignForwardsUIKitHideOnTheSameCall()",
+      "result": "Passed"
+    },
+    {
+      "selector": "SubtitleMultilineTextInputViewTests/programmaticFocusResignPreservesPersistentEditingSession()",
+      "result": "Passed"
+    },
+    {
+      "selector": "SubtitleMultilineTextInputViewTests/focusRetryClaimsFirstResponderAfterDelayedWindowAttachment()",
+      "result": "Passed"
+    },
+    {
+      "selector": "SubtitleMultilineTextInputViewTests/focusRetrySuppressesStaleQueuedRefocusAfterExplicitKeyboardHide()",
+      "result": "Passed"
+    },
+    {
+      "selector": "SubtitleMultilineTextInputViewTests/dormantTextViewCannotRequestEditorEntryOrKeyboardFocus()",
+      "result": "Passed"
+    },
+    {
+      "selector": "SubtitleMultilineTextInputViewTests/explicitKeyboardHideBlocksTextViewEditorEntryCallback()",
+      "result": "Passed"
+    },
+    {
+      "selector": "SubtitleMultilineTextInputViewTests/liveResponderRepairsParentFocusWithoutRequestingEditorEntry()",
+      "result": "Passed"
+    },
+    {
+      "selector": "SubtitleMultilineTextInputViewTests/representableUpdateKeepsLiveResponderWhenSwiftUIFocusBrieflyDrops()",
+      "result": "Passed"
+    },
+    {
+      "selector": "SubtitleMultilineTextInputViewTests/textViewIsSeededBeforeTheFirstRepresentableUpdate()",
+      "result": "Passed"
+    },
+    {
+      "selector": "SubtitleMultilineTextPolicyTests/shiftEnterCandidateKeepsSingleSubtitleAsTwoExplicitLines()",
+      "result": "Passed"
+    },
+    {
+      "selector": "SubtitleMultilineTextPolicyTests/multilineTextIsClampedToMaxSubtitleLines()",
+      "result": "Passed"
+    },
+    {
+      "selector": "SubtitleMultilineTextPolicyTests/desktopSoftBreakSeparatorNormalizesToNewline()",
+      "result": "Passed"
+    }
+  ]
+}

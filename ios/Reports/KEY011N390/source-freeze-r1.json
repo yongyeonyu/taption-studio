@@ -1,0 +1,9 @@
+{
+  "head": "9f233dc8f47f8ce2958c3efda53c61df50e8d38b",
+  "files": {
+    "ios/Taption/UI/Release/SubtitleMultilineUITextView.swift": "397e73b5b327a5b7f3e572460c5ce36d0c0d2aaa1eaa5d5e33867ddaab98716e",
+    "ios/Taption/UI/Release/SubtitleMultilineTextInputView.swift": "40379272c29f2eea9d3787e47664432a71a60f1dc683c4944a02c12fd9886417",
+    "ios/TaptionTests/UI/SubtitleMultilineTextInputViewTests.swift": "40fb9a525d1a57199062d2d77785bc695e32b934232f06caaa9ef713eece9f79",
+    "ios/TaptionTests/UI/SubtitleMultilineTextPolicyTests.swift": "d107e2c4aad19746e42c92b761b99e720f4128d500705681b6a98ff5c913601d"
+  }
+}

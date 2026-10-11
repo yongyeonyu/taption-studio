@@ -355,11 +355,39 @@ final class SubtitleMultilineUITextView: UITextView {
     }
 
     @objc func handleReturnKeyCommand() {
-        handleHardwareTextCommand(.commitAndExitEditing)
+        handleHardwareTextCommand(
+            isShiftOnlyPressActive ? .commitAndInsertSoftBreak : .commitAndExitEditing
+        )
     }
 
     @objc func handleShiftReturnKeyCommand() {
         handleHardwareTextCommand(.commitAndInsertSoftBreak)
+    }
+
+    override func insertText(_ text: String) {
+        if consumeTextSystemShiftReturn(replacing: selectedRange, with: text) {
+            return
+        }
+        // IME/text-system input need not pass through pressesBegan. A character
+        // typed with Shift held must also cancel the Shift-only slice shortcut.
+        if isShiftOnlyPressActive, !text.isEmpty {
+            shiftOnlyPressWasChorded = true
+        }
+        super.insertText(text)
+    }
+
+    /// Covers UIKit replacement callbacks that bypass the key-command route.
+    /// Consume even a rejected (20-line limit/locked) break so it cannot split
+    /// a subtitle or trigger the Shift-only shortcut on key release.
+    func consumeTextSystemShiftReturn(replacing range: NSRange, with replacement: String) -> Bool {
+        guard isShiftOnlyPressActive,
+              SubtitleMultilineTextPolicy.normalizedLineBreaks(replacement) == "\n" else {
+            return false
+        }
+        shiftOnlyPressWasChorded = true
+        publishHardwareKeyboardActivity(source: "subtitle_text_shift_return_soft_break")
+        _ = insertSoftBreak(replacing: range)
+        return true
     }
 
     @objc func handleUndoSubtitleKeyCommand() {
@@ -814,8 +842,12 @@ final class SubtitleMultilineUITextView: UITextView {
 
     @discardableResult
     func insertSoftBreakAtSelection() -> Bool {
+        insertSoftBreak(replacing: selectedRange)
+    }
+
+    private func insertSoftBreak(replacing range: NSRange) -> Bool {
+        guard isEditable else { return false }
         let currentText = text ?? ""
-        let range = selectedRange
         guard SubtitleMultilineTextPolicy.canReplace(range: range, in: currentText, with: "\n"),
               let candidate = SubtitleMultilineTextPolicy.candidateText(
                 replacing: range,
@@ -824,6 +856,8 @@ final class SubtitleMultilineUITextView: UITextView {
               ) else {
             return false
         }
+        if markedTextRange != nil { unmarkText() }
+        resetHardwareTextSelectionAnchor()
         text = candidate
         selectedRange = NSRange(location: range.location + 1, length: 0)
         setNeedsDisplay()

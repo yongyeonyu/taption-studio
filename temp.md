@@ -1,5 +1,14 @@
 # 남은 작업
 
+## KEY011N390 · 자막 중간 Shift+Enter 줄바꿈 재발
+
+- 요청: 편집 중인 자막 중간에서 외부 키보드 Shift+Enter로 두 줄이 만들어지지 않는 문제를 확인·수정한다. KEY010F381의 구현 이후 실제 사용 재발로 분리하며 기존 물리 키보드 검증 미완료를 유지한다. iPad 편집·프로젝트를 건드리지 않고 시뮬레이터로 검증한다.
+- 원인 후보: 하드웨어 Return 전달/조합키 판정, 한글 조합 중 개행, 상·하단 편집 표면의 draft·caret 동기화에 의한 덮어쓰기를 구분한다.
+- 허용 경로: `ios/Taption/UI/Release/SubtitleMultilineUITextView.swift`, `SubtitleMultilineTextInputView.swift`, `ios/TaptionTests/UI/SubtitleMultilineTextInputViewTests.swift`, `SubtitleMultilineTextPolicyTests.swift`, `temp.md`, `test.md`, `ios/Reports/KEY011N390/`. 다른 소유자가 원인이면 근거와 경로를 먼저 기록한다.
+- 검증 기준: 처음·중간·끝 caret 및 선택 영역에서 Shift+Enter가 개행 하나를 삽입하고 UTF-16 caret·편집·동기 표시를 유지한다. 한글 조합·이모지·20줄 제한, 일반 Enter 종료, software Return 분할을 보존한다. 실제 수신 경로와 helper 호출을 구분하고 설치/재실행 없이 실기기 로그는 필요한 범위만 읽는다.
+- 소스/시뮬레이터 완료: 텍스트 시스템으로 들어온 Return이 Shift 조합으로 기록되지 않아 Shift release의 분할창을 열 수 있고, delegate의 software Return 분할 또는 일반 Return 종료로 흘러가는 세 경로를 수정 전 재현했다(r0 1 PASS/3 FAIL). 두 공통 입력 파일에서 Shift 유지 상태를 개행 처리에 연결했다. UIKit Shift press/release·개행·한글 조합·UTF-16 caret 동기화와 기존 계약을 포함한 exact50/50 PASS, 실패/스킵/누락0. 근거 `Reports/KEY011N390/result.md`, `selector-verdict-r0.json`, `selector-verdict-r1.json`.
+- 남은 gate: 대표님 편집 중인 iPad에는 설치·재실행·UI 자동화를 하지 않았다. 최근 입력 로그만 읽기 전용 회수했으며 해당 Shift+Enter의 물리 이벤트는 tail에 없어 실제 입력 경로를 확정하지 않는다. 다음 설치 후보에서 실물 외부 키보드·현재 프로젝트의 중간 줄바꿈/Shift release를 검증한다. 버전 변경·TestFlight는 이번 범위 밖이다.
+
 ## CUT011P388 · 전체 컷 분석 성능 개선
 
 - 요청/우선순위 변경: 대표님이 312의 과도한 컷 분석 시간 개선을 지시했고, 이어 현재 변경의 clean main 커밋·푸시와 iPad 설치를 우선 요청했다. 기존 분석은 정상 중지·현재 문서 저장 후 교체한다. 설치 뒤 대표님 편집을 위해 iPad 조작/자동 검증을 중단하고 이후 컷 최적화는 시뮬레이터에서만 진행한다. 사용자 프로젝트·57/78 대기열은 보존한다.

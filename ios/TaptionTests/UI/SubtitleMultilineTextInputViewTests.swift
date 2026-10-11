@@ -4,6 +4,193 @@ import SwiftUI
 @testable import Taption
 
 struct SubtitleMultilineTextInputViewTests {
+    @MainActor
+    @Test func textSystemShiftReturnInMiddleDoesNotSplitSubtitle() {
+        var text = "안녕하세요 대표님"
+        var splitCount = 0
+        var exitCount = 0
+        let view = SubtitleMultilineTextInputView(
+            text: Binding(get: { text }, set: { text = $0 }),
+            isFocused: .constant(true), font: .systemFont(ofSize: 16), textColor: .white,
+            accessibilityIdentifier: "test.shift_return.text_system",
+            keyboardNavigationController: EditorTextInputNavigationController(),
+            onReturnWithoutShift: { exitCount += 1 },
+            onReturnAtSelection: { _ in splitCount += 1; return true }
+        )
+        let coordinator = view.makeCoordinator()
+        let textView = SubtitleMultilineUITextView()
+        textView.delegate = coordinator
+        textView.text = text
+        textView.selectedRange = NSRange(location: 5, length: 0)
+        textView.isShiftOnlyPressActive = true
+
+        // UIKit/IME can deliver Return through UIKeyInput instead of a key command.
+        textView.insertText("\n")
+
+        #expect(text == "안녕하세요\n 대표님")
+        #expect(textView.selectedRange == NSRange(location: 6, length: 0))
+        #expect(textView.shiftOnlyPressWasChorded)
+        #expect(splitCount == 0)
+        #expect(exitCount == 0)
+    }
+
+    @MainActor
+    @Test func delegateShiftReturnReplacesSelectionWithoutSoftwareSplit() {
+        var text = "A😀BC"
+        var splitCount = 0
+        let view = SubtitleMultilineTextInputView(
+            text: Binding(get: { text }, set: { text = $0 }),
+            isFocused: .constant(true), font: .systemFont(ofSize: 16), textColor: .white,
+            accessibilityIdentifier: "test.shift_return.delegate",
+            keyboardNavigationController: EditorTextInputNavigationController(),
+            onReturnAtSelection: { _ in splitCount += 1; return true }
+        )
+        let coordinator = view.makeCoordinator()
+        let textView = SubtitleMultilineUITextView()
+        textView.delegate = coordinator
+        textView.text = text
+        textView.selectedRange = NSRange(location: 1, length: 2)
+        textView.isShiftOnlyPressActive = true
+
+        #expect(!coordinator.textView(textView, shouldChangeTextIn: textView.selectedRange, replacementText: "\n"))
+        #expect(text == "A\nBC")
+        #expect(textView.selectedRange == NSRange(location: 2, length: 0))
+        #expect(textView.shiftOnlyPressWasChorded)
+        #expect(splitCount == 0)
+    }
+
+    @MainActor
+    @Test func returnCommandWhileShiftIsHeldInsertsBreakInsteadOfExiting() {
+        let textView = SubtitleMultilineUITextView()
+        textView.text = "First second"
+        textView.selectedRange = NSRange(location: 5, length: 0)
+        textView.isShiftOnlyPressActive = true
+        var exitCount = 0
+        textView.onReturnWithoutShift = { exitCount += 1 }
+
+        textView.handleReturnKeyCommand()
+
+        #expect(textView.text == "First\n second")
+        #expect(textView.selectedRange == NSRange(location: 6, length: 0))
+        #expect(textView.shiftOnlyPressWasChorded)
+        #expect(exitCount == 0)
+    }
+
+    @MainActor
+    @Test func shiftReleaseAfterTextSystemReturnDoesNotOpenSlicePopup() {
+        let textView = SubtitleMultilineUITextView()
+        textView.text = "앞뒤"
+        textView.selectedRange = NSRange(location: 1, length: 0)
+        let shift = ShiftPress()
+        var sliceCount = 0
+        let observer = NotificationCenter.default.addObserver(
+            forName: .taptionSubtitleSliceShortcutRequested, object: nil, queue: nil
+        ) { _ in sliceCount += 1 }
+        defer { NotificationCenter.default.removeObserver(observer) }
+
+        textView.pressesBegan([shift], with: nil)
+        textView.insertText("\n")
+        textView.pressesEnded([shift], with: nil)
+        #expect(textView.text == "앞\n뒤")
+        #expect(sliceCount == 0)
+        #expect(!textView.isShiftOnlyPressActive)
+
+        // Negative control: an actual Shift-only tap still requests slicing.
+        textView.pressesBegan([shift], with: nil)
+        textView.pressesEnded([shift], with: nil)
+        #expect(sliceCount == 1)
+    }
+
+    @MainActor
+    @Test func textSystemShiftReturnPreservesBoundaryCaretsAndUTF16() {
+        for (offset, expected) in [(0, "\nA😀B"), (3, "A😀\nB"), (4, "A😀B\n")] {
+            let textView = SubtitleMultilineUITextView()
+            textView.text = "A😀B"
+            textView.selectedRange = NSRange(location: offset, length: 0)
+            textView.isShiftOnlyPressActive = true
+            textView.insertText("\r")
+            #expect(textView.text == expected)
+            #expect(textView.selectedRange == NSRange(location: offset + 1, length: 0))
+        }
+    }
+
+    @MainActor
+    @Test func textSystemShiftReturnCommitsKoreanCompositionAndSynchronizesCaret() {
+        let controller = EditorTextInputNavigationController()
+        let segmentID = UUID()
+        var text = "앞 뒤"
+        let view = SubtitleMultilineTextInputView(
+            text: Binding(get: { text }, set: { text = $0 }),
+            isFocused: .constant(true), font: .systemFont(ofSize: 16), textColor: .white,
+            accessibilityIdentifier: "test.shift_return.composition",
+            keyboardNavigationController: controller, keyboardNavigationSegmentID: segmentID
+        )
+        let coordinator = view.makeCoordinator()
+        let textView = SubtitleMultilineUITextView()
+        textView.delegate = coordinator
+        textView.text = text
+        textView.selectedRange = NSRange(location: 1, length: 0)
+        textView.setMarkedText("한글", selectedRange: NSRange(location: 2, length: 0))
+        textView.isShiftOnlyPressActive = true
+
+        textView.insertText("\n")
+
+        #expect(text == "앞한글\n 뒤")
+        #expect(textView.markedTextRange == nil)
+        #expect(textView.selectedRange == NSRange(location: 4, length: 0))
+        #expect(controller.synchronizedTextState?.text == text)
+        #expect(controller.synchronizedTextState?.selectedRange == textView.selectedRange)
+    }
+
+    @MainActor
+    @Test func rejectedShiftReturnCannotFallThroughToSplitOrExit() {
+        let textView = SubtitleMultilineUITextView()
+        let original = Array(repeating: "line", count: 20).joined(separator: "\n")
+        textView.text = original
+        textView.selectedRange = NSRange(location: 2, length: 0)
+        textView.isShiftOnlyPressActive = true
+        textView.insertText("\n")
+        #expect(textView.text == original)
+        #expect(textView.selectedRange == NSRange(location: 2, length: 0))
+        #expect(textView.shiftOnlyPressWasChorded)
+
+        textView.text = "Locked"
+        textView.isEditable = false
+        textView.insertText("\n")
+        #expect(textView.text == "Locked")
+    }
+
+    @MainActor
+    @Test func desktopSoftBreakReplacementDoesNotUseSoftwareReturnSplit() {
+        var splitCount = 0
+        let view = SubtitleMultilineTextInputView(
+            text: .constant("앞뒤"), isFocused: .constant(true),
+            font: .systemFont(ofSize: 16), textColor: .white,
+            accessibilityIdentifier: "test.soft_break.separator",
+            keyboardNavigationController: EditorTextInputNavigationController(),
+            onReturnAtSelection: { _ in splitCount += 1; return true }
+        )
+        let coordinator = view.makeCoordinator()
+        let textView = SubtitleMultilineUITextView()
+        textView.text = "앞뒤"
+        let range = NSRange(location: 1, length: 0)
+        #expect(coordinator.textView(textView, shouldChangeTextIn: range, replacementText: "\u{2028}"))
+        #expect(splitCount == 0)
+        #expect(!coordinator.textView(textView, shouldChangeTextIn: range, replacementText: "\n"))
+        #expect(splitCount == 1)
+    }
+
+    @MainActor
+    private final class ShiftKey: UIKey {
+        override var keyCode: UIKeyboardHIDUsage { .keyboardLeftShift }
+        override var modifierFlags: UIKeyModifierFlags { .shift }
+    }
+
+    @MainActor
+    private final class ShiftPress: UIPress {
+        override var key: UIKey? { ShiftKey() }
+    }
+
     @Test func keypadReturnUsesTheSameExitAndSoftBreakPolicy() {
         #expect(SubtitleHardwareTextCommandPolicy.command(keyCode: .keypadEnter) == .commitAndExitEditing)
         #expect(SubtitleHardwareTextCommandPolicy.command(keyCode: .keypadEnter, modifierFlags: [.shift, .numericPad]) == .commitAndInsertSoftBreak)

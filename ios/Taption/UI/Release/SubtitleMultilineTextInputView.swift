@@ -1242,6 +1242,10 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
             guard !parent.isInputLocked else {
                 return false
             }
+            if let subtitleTextView = textView as? SubtitleMultilineUITextView,
+               subtitleTextView.consumeTextSystemShiftReturn(replacing: range, with: replacement) {
+                return false
+            }
             if textView.text == AppUIStrings.newSubtitleText {
                 textView.text = replacement
                 textView.selectedRange = NSRange(location: (replacement as NSString).length, length: 0)
@@ -1255,13 +1259,14 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
             // here, so the caret-split contract has to be consulted on this
             // route too — otherwise Enter would insert a soft break on the very
             // surface (software keyboard) the overlay lives on.
-            if SubtitleMultilineTextPolicy.normalizedLineBreaks(replacement) == "\n",
+            if replacement != "\u{2028}",
+               SubtitleMultilineTextPolicy.normalizedLineBreaks(replacement) == "\n",
                parent.onReturnAtSelection?(range) == true {
                 return false
             }
             // The on-screen Return key arrives here as a plain newline.
-            // Hardware Enter and Shift+Enter are handled by the text view's
-            // key-command path before this delegate. Keep software-keyboard
+            // A text-system Shift+Return was consumed above. U+2028 is an
+            // explicit soft break, including pasted desktop text. Keep software-keyboard
             // editing on the current subtitle and apply the same bounded
             // multiline policy as pasted line breaks.
             let existing = textView.text ?? ""

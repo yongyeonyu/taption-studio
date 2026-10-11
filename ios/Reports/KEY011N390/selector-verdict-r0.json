@@ -1,0 +1,26 @@
+{
+  "requested": 4,
+  "executed": 4,
+  "passed": 1,
+  "failed": 3,
+  "skipped": 0,
+  "missing": [],
+  "tests": [
+    {
+      "selector": "SubtitleMultilineTextInputViewTests/textSystemShiftReturnInMiddleDoesNotSplitSubtitle()",
+      "result": "Failed"
+    },
+    {
+      "selector": "SubtitleMultilineTextInputViewTests/delegateShiftReturnReplacesSelectionWithoutSoftwareSplit()",
+      "result": "Failed"
+    },
+    {
+      "selector": "SubtitleMultilineTextInputViewTests/returnCommandWhileShiftIsHeldInsertsBreakInsteadOfExiting()",
+      "result": "Failed"
+    },
+    {
+      "selector": "SubtitleMultilineTextInputViewTests/mountedHardwareReturnBypassesSoftwareSplitOnMakeAndUpdate()",
+      "result": "Passed"
+    }
+  ]
+}

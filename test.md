@@ -1,5 +1,12 @@
 # 검증 기록
 
+## KEY011N390 · 자막 중간 Shift+Enter 분할 오인 수정 (2026-10-11 KST)
+
+- 사용자 관측: Shift+Enter에서 줄바꿈 대신 자막 분할창이 뜨거나 분할된다. 키 명령 밖의 UIKit 텍스트 입력은 Shift chord 표시가 없어 Shift release에서 단독 분할로 오인할 수 있다. delegate는 이 개행을 software Return의 자막 분할로 전달하며 일반 Return selector도 Shift 유지 상태를 확인하지 않았다.
+- 수정: 공통 UITextView의 `insertText`와 delegate 우회 입력, Return selector가 Shift 유지 시 같은 bounded soft-break 소유자를 사용한다. 조합 중 한글을 확정하고 caret·동기 텍스트를 같은 콜백에서 게시한다. U+2028 soft break는 software Return 분할에 보내지 않는다. 편집 UI 두 파일만 변경하며 저장/FPS/프레임·컷/VAD 소유자는 유지했다.
+- 회귀 근거: 수정 전 exact4 실행·1 PASS/3 FAIL/0 SKIP; 수정 후 simulator build exit0, exact50/50 PASS·실패/스킵/누락0·zero-execution gate PASS. 실제 UIKit Shift press→텍스트 시스템 개행→Shift release에서 분할 알림0, Shift 단독 negative control은1이다. 문장 처음/중간/끝, 선택 영역/이모지 UTF-16, 한글 조합·커서 동기화, 20줄·locked 제한, 기존 Enter 종료·software Return 분할도 통과했다. 동결4파일 해시 일치.
+- 전달/제한: iPad의 16:27:27~16:28:36 KST 입력 로그를 읽기 전용 회수했다. 문제 조합키 이벤트는 남아 있지 않아 기기의 정확한 수신 경로와 수정 후 물리 동작은 미확인이다. 앱 설치/재실행/UI 자동화·프로젝트/57·78 큐 쓰기 없이 대표님 편집을 유지했다. 후보 버전과 TestFlight는 추가하지 않았다. 근거 `ios/Reports/KEY011N390/result.md`, `selector-verdict-r0.json`, `selector-verdict-r1.json`, `source-freeze-r1.json`; 남은 실기기 gate는 temp.md에 유지한다.
+
 ## CUT011V389 · VAD 내부 컷 검사 생략 (시뮬레이터 완료, 2026-10-11 KST)
 
 - 요청/구현: 정밀도 +5 이하에서 완료되고 현재 시간 범위가 유효한 VAD의 시작·끝 전후1초와 음성 밖을 검사한다. +6 이상, VAD 없음/미완료/손상은 전체 검사를 유지한다. 2초 이하와 겹치는 VAD의 각 경계를 보호한다. 모델·봉인 엔진·원본 FPS/프레임·프로젝트 형식은 유지했다.
