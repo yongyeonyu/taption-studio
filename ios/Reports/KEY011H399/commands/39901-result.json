@@ -1,0 +1,34 @@
+{
+  "status": "done",
+  "results": [
+    {
+      "ms": 5412,
+      "ok": true,
+      "op": "launch"
+    },
+    {
+      "ms": 42,
+      "ok": true,
+      "op": "orientation"
+    },
+    {
+      "ms": 1899,
+      "op": "wait",
+      "ok": true
+    },
+    {
+      "file": "39901-help-ko.txt",
+      "count": 80,
+      "op": "tree",
+      "ms": 561,
+      "ok": true
+    },
+    {
+      "op": "shot",
+      "ms": 241,
+      "file": "39901-help-ko.jpg",
+      "ok": true
+    }
+  ],
+  "id": 39901
+}

@@ -1,0 +1,37 @@
+{
+  "id": 39902,
+  "ops": [
+    {
+      "op": "tap",
+      "id": "button.help.keyboard_shortcuts"
+    },
+    {
+      "op": "wait",
+      "id": "popup.keyboard_shortcuts"
+    },
+    {
+      "op": "tree",
+      "name": "39902-shortcuts-ko-all.txt",
+      "filter": "keyboard_shortcuts",
+      "all": true,
+      "limit": 120
+    },
+    {
+      "op": "shot",
+      "name": "39902-shortcuts-ko-top.jpg",
+      "scale": 0.8
+    },
+    {
+      "op": "get",
+      "id": "row.keyboard_shortcuts.soft_break"
+    },
+    {
+      "op": "get",
+      "id": "row.keyboard_shortcuts.move_subtitle"
+    },
+    {
+      "op": "get",
+      "id": "row.keyboard_shortcuts.confirm_cancel"
+    }
+  ]
+}

@@ -337,6 +337,34 @@
 "Space" = "Space";
 
 /* Screen: help */
+"shortcuts.help.menu" = "Shortcuts";
+"shortcuts.guide.introduction" = "Connect an external keyboard to use these shortcuts. Keys can behave differently during playback, subtitle editing, or in a popup. The descriptions below explain each mode. ⌘ is Command, ⌥ is Option, ⌃ is Control, and ⇧ is Shift.";
+"shortcuts.guide.custom" = "Your assigned shortcuts for editor buttons appear below. Unmodified character keys remain available for typing while you edit subtitle text.";
+"shortcuts.guide.custom.empty" = "No custom shortcuts are assigned.";
+"shortcuts.guide.play_pause" = "Outside text editing, Space starts or pauses playback. While editing a subtitle, it inserts a space.";
+"shortcuts.guide.stop_playback" = "During playback, press an arrow key without a modifier to stop on the current frame. Release the key before pressing it again to navigate.";
+"shortcuts.guide.step_frame" = "When playback is stopped, ← or → moves one source frame backward or forward. Hold to move faster. While editing text, these keys move the cursor; an open popup takes priority.";
+"shortcuts.guide.jump_playback_boundary" = "Outside text editing, hold Esc and press ← or → to jump to the previous or next subtitle, video clip, cut, marker, or timeline boundary. Boundaries on the same frame are visited once.";
+"shortcuts.guide.move_subtitle" = "Outside text editing, ↑ or ↓ moves to the previous or next subtitle; in a silent gap, it moves to the gap's start or end. While editing, ↑ moves the cursor to the start of the current subtitle text and ↓ to its end.";
+"shortcuts.guide.snap_boundary" = "Tab moves the nearest subtitle boundary within three seconds to the playhead. It also works during text editing. A merge or overwrite popup may appear when the change affects a neighboring subtitle.";
+"shortcuts.guide.edit_text" = "F2 starts editing the subtitle at the playhead and pauses playback if needed. In a silent gap, it creates a subtitle for editing. Press Enter to finish editing.";
+"shortcuts.guide.delete_subtitle" = "Outside text editing, Backspace or Forward Delete deletes the selected subtitle. While editing, it deletes characters or selected text.";
+"shortcuts.guide.soft_break" = "While editing a subtitle, Shift+Enter inserts one line break at the cursor or replaces the selected text with a line break. Editing continues, and the subtitle stays as one segment.";
+"shortcuts.guide.slice" = "Press and release Shift on its own to open subtitle splitting at the playhead. Use ← or → in the popup to adjust the text split point, Enter to confirm, or Esc to cancel. Using Shift with another key does not trigger this action.";
+"shortcuts.guide.confirm_cancel" = "In subtitle editing, Enter saves the text and exits editing. In a popup, Enter confirms the selected action and Esc cancels it. After a popup opened from editing closes, focus returns to the subtitle; press Enter again to finish editing.";
+"shortcuts.guide.undo_redo" = "Command+Z undoes the last edit. Command+Shift+Z or Command+Y redoes it. These shortcuts also work while editing subtitle text.";
+"shortcuts.guide.popup_navigation" = "In the subtitle merge popup, use the arrow keys to choose a merge, overwrite, or delete action. Enter runs the selected available action; Esc closes the popup.";
+"shortcuts.guide.select_text" = "While editing, Shift+↑ selects text to the start of the current subtitle, and Shift+↓ selects to its end. Shift+← or → opens the neighboring-subtitle merge popup.";
+"shortcuts.guide.merge_neighbor" = "Shift+← opens the popup for the previous subtitle; Shift+→ opens it for the next. This also works during text editing. Choose an action to confirm, or press Esc to return. If no subtitle exists in that direction, nothing opens.";
+"shortcuts.guide.toggle_marker" = "Outside text editing, M adds a marker at the playhead and opens its memo. While editing, M types a character.";
+"shortcuts.guide.jump_marker" = "Outside text editing, [ jumps to the previous marker and ] to the next. While editing, these keys type brackets.";
+"shortcuts.guide.split_clip" = "Command+B splits the video clip at the playhead. It also works during subtitle editing when video is loaded and a split is possible. Close any split or merge popup before using it.";
+"shortcuts.guide.trim_clip_to_playhead" = "Select a video clip, then use Option+[ to trim its start to the playhead or Option+] to trim its end. This also works during subtitle editing when the trim range is valid and no related popup is open.";
+"shortcuts.guide.move_clip" = "Command+Option+← moves the selected video clip one position earlier on its track; → moves it one position later. This also works during subtitle editing. Close related popups first.";
+"shortcuts.guide.adjust_start" = "Outside text editing, hold Control or Command and press ← or → to move the selected subtitle's start by one source frame. Hold the arrow to repeat faster.";
+"shortcuts.guide.adjust_end" = "Outside text editing, hold Option and press ← or → to move the selected subtitle's end by one source frame. Hold the arrow to repeat faster.";
+"shortcuts.guide.overwrite_neighbor" = "Open the same neighboring-subtitle popup with Shift+← or →, then choose Overwrite. The key combination opens the popup; overwriting happens only after you confirm the action.";
+"shortcuts.guide.overwrite_neighbor_chord" = "Outside text editing, press ↓ together with ← or → to open the previous or next subtitle's merge and overwrite popup. During text editing, use Shift+← or → instead.";
 "help.recorded.replay" = "Replay";
 "help.recorded.pause" = "Pause";
 "help.recorded.frame" = "Example frame";

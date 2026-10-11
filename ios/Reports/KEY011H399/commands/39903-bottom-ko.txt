@@ -1,0 +1,13 @@
+7|popup.keyboard_shortcuts|||378,182,621,681
+9|button.keyboard_shortcuts.done|완료||933,194,50,45
+46|scroll.keyboard_shortcuts|||378,250,620,612
+1|section.keyboard_shortcuts.clip_editing|||394,-220,589,412
+48|row.keyboard_shortcuts.trim_clip_to_playhead|⌥[, ⌥], 선택 클립의 시작 / 끝을 플레이헤드까지 트림합니다, 비디오 클립을 선택한 뒤 Option+[로 시작점을, Option+]로 끝점||394,-67,589,126
+48|row.keyboard_shortcuts.move_clip|⌘⌥←, ⌘⌥→, 선택 클립을 한 칸 뒤 / 앞으로 이동합니다, Command+Option+←는 선택한 비디오 클립을 같은 트랙에서 한 칸 앞으||394,66,589,126
+1|section.keyboard_shortcuts.boundary_adjust|||394,206,589,544
+48|row.keyboard_shortcuts.adjust_start|⌃/⌘, ←, →, 자막 시작 경계를 당기거나 밀어냅니다, 자막 편집 밖에서 Control 또는 Command를 누른 채 ←·→를 누르면 선택한||394,228,589,126
+48|row.keyboard_shortcuts.adjust_end|⌥, ←, →, Option+방향키로 자막 끝 경계를 당기거나 밀어냅니다, 자막 편집 밖에서 Option을 누른 채 ←·→를 누르면 선택한 자막||394,360,589,126
+48|row.keyboard_shortcuts.overwrite_neighbor|⇧, ← / →, 현재 선택에서 이전 / 다음 자막 덮어쓰기 메뉴를 엽니다, Shift+←·→로 이웃 자막 팝업을 연 뒤 ‘덮어쓰기’를 선택합니||394,492,589,126
+48|row.keyboard_shortcuts.overwrite_neighbor_chord|↓, ← / →, 이전 / 다음 자막 덮어쓰기의 대체 조합입니다. 두 키는 어느 순서로 눌러도 됩니다, 자막 편집 밖에서 ↓와 ←·→를 함께 누||394,625,589,126
+1|section.keyboard_shortcuts.custom|||394,766,586,80
+48|label.keyboard_shortcuts.custom.empty|지정한 사용자 단축키가 없습니다.||394,829,185,17

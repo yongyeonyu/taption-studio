@@ -14,38 +14,47 @@ struct KeyboardShortcutsHelpView: View {
     private var palette: EditorChromePalette { editorInterfaceSettings.palette }
 
     private var panelWidth: CGFloat {
-        horizontalSizeClass == .compact ? 340 : 460
+        horizontalSizeClass == .compact ? 340 : 620
     }
 
     var body: some View {
-        ZStack {
-            palette.overlayScrim
-                .ignoresSafeArea()
-                .contentShape(Rectangle())
-                .onTapGesture(perform: onDismiss)
-                .accessibilityHidden(true)
+        GeometryReader { proxy in
+            ZStack {
+                palette.overlayScrim
+                    .ignoresSafeArea()
+                    .contentShape(Rectangle())
+                    .onTapGesture(perform: onDismiss)
+                    .accessibilityHidden(true)
 
-            VStack(spacing: 0) {
-                header
-                Divider().background(palette.border)
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        ForEach(KeyboardShortcutReference.sections) { section in
-                            sectionView(section)
-                        }
-                        if !editorInterfaceSettings.specialButtonKeyBindings.isEmpty {
+                VStack(spacing: 0) {
+                    header
+                    Divider().background(palette.border)
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 16) {
+                            Text(loc("shortcuts.guide.introduction", ""))
+                                .font(.system(size: TaptionTypographyMetrics.bodyFontSize))
+                                .foregroundStyle(palette.secondaryText)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityIdentifier("label.keyboard_shortcuts.introduction")
+
+                            ForEach(KeyboardShortcutReference.sections) { section in
+                                sectionView(section)
+                            }
                             customShortcutSection
                         }
+                        .padding(16)
                     }
-                    .padding(16)
+                    .background(palette.scrollSurface(replacingDark: Color.clear))
+                    .accessibilityIdentifier("scroll.keyboard_shortcuts")
                 }
-                .background(palette.scrollSurface(replacingDark: Color.clear))
+                .frame(width: min(panelWidth, max(0, proxy.size.width - 24)))
+                .frame(height: min(680, max(0, proxy.size.height - 24)))
+                .taptionMainScreenPopupChrome(palette: palette)
+                .accessibilityElement(children: .contain)
+                .accessibilityAddTraits(.isModal)
+                .accessibilityIdentifier("popup.keyboard_shortcuts")
+                .accessibilityAction(.escape) { onDismiss() }
             }
-            .frame(width: panelWidth)
-            .frame(maxHeight: 520)
-            .taptionMainScreenPopupChrome(palette: palette)
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("popup.keyboard_shortcuts")
         }
     }
 
@@ -58,13 +67,25 @@ struct KeyboardShortcutsHelpView: View {
                 ))
                 .tracking(0.8)
                 .foregroundStyle(palette.accentPrimaryStroke)
+                .accessibilityAddTraits(.isHeader)
+
+            Text(loc("shortcuts.guide.custom", ""))
+                .font(.system(size: TaptionTypographyMetrics.bodyFontSize))
+                .foregroundStyle(palette.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if editorInterfaceSettings.specialButtonKeyBindings.isEmpty {
+                Text(loc("shortcuts.guide.custom.empty", ""))
+                    .font(.system(size: TaptionTypographyMetrics.bodyFontSize))
+                    .foregroundStyle(palette.secondaryText)
+                    .accessibilityIdentifier("label.keyboard_shortcuts.custom.empty")
+            }
 
             ForEach(editorInterfaceSettings.specialButtonKeyBindings) { binding in
-                HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 4) {
                         keyCap(binding.chord.displayString)
                     }
-                    .frame(width: 124, alignment: .leading)
 
                     Text(
                         appUILocalization.text(
@@ -78,10 +99,11 @@ struct KeyboardShortcutsHelpView: View {
                     ))
                     .foregroundStyle(palette.primaryText)
                     .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 0)
                 }
             }
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("section.keyboard_shortcuts.custom")
     }
 
     private var header: some View {
@@ -92,6 +114,7 @@ struct KeyboardShortcutsHelpView: View {
                     weight: .semibold
                 ))
                 .foregroundStyle(palette.primaryText)
+                .fixedSize(horizontal: false, vertical: true)
             Spacer()
             Button(action: onDismiss) {
                 Text(loc("help.close", AppUIStrings.helpCloseTitle))
@@ -118,30 +141,41 @@ struct KeyboardShortcutsHelpView: View {
                 ))
                 .tracking(0.8)
                 .foregroundStyle(palette.accentPrimaryStroke)
+                .accessibilityAddTraits(.isHeader)
             ForEach(section.entries) { entry in
                 entryRow(entry)
             }
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("section.keyboard_shortcuts.\(section.id)")
     }
 
     private func entryRow(_ entry: KeyboardShortcutReference.Entry) -> some View {
-        HStack(alignment: .top, spacing: 12) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 4) {
                 ForEach(Array(entry.keys.enumerated()), id: \.offset) { _, key in
                     keyCap(key)
                 }
             }
-            .frame(width: 124, alignment: .leading)
 
             Text(loc(entry.localizationKey, entry.fallbackLabel))
                 .font(.system(
                     size: TaptionTypographyMetrics.bodyFontSize,
-                    weight: .regular
+                    weight: .semibold
                 ))
                 .foregroundStyle(palette.primaryText)
                 .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
+            Text(loc(entry.descriptionLocalizationKey, ""))
+                .font(.system(size: TaptionTypographyMetrics.bodyFontSize))
+                .foregroundStyle(palette.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(TaptionDesignMetrics.standardPadding)
+        .background(palette.subtleControlFill)
+        .taptionSoftControlChrome(border: palette.border)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("row.keyboard_shortcuts.\(entry.id)")
     }
 
     private func keyCap(_ key: String) -> some View {

@@ -1,0 +1,42 @@
+{
+  "id": 39901,
+  "ops": [
+    {
+      "op": "launch",
+      "bundle": "com.taption.studio",
+      "env": {
+        "AISS_APP_CHANNEL": "internal",
+        "AISS_PRODUCT_SURFACE": "beta",
+        "AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT": "1",
+        "AISS_DEBUG_PREMIUM_OVERRIDE": "premium",
+        "AISS_FORCE_LAUNCH_AD_MODE": "0",
+        "AISS_FORCE_HELP_SCREEN": "1"
+      },
+      "args": [
+        "-AppleLanguages",
+        "(ko)",
+        "-AppleLocale",
+        "ko_KR"
+      ]
+    },
+    {
+      "op": "orientation",
+      "value": "landscapeLeft"
+    },
+    {
+      "op": "wait",
+      "id": "button.help.keyboard_shortcuts",
+      "timeout": 15
+    },
+    {
+      "op": "tree",
+      "name": "39901-help-ko.txt",
+      "limit": 80
+    },
+    {
+      "op": "shot",
+      "name": "39901-help-ko.jpg",
+      "scale": 0.7
+    }
+  ]
+}

@@ -1,0 +1,87 @@
+{
+  "status": "done",
+  "results": [
+    {
+      "ms": 5212,
+      "ok": true,
+      "op": "launch"
+    },
+    {
+      "op": "wait",
+      "ok": true,
+      "ms": 1818
+    },
+    {
+      "ok": true,
+      "ms": 2166,
+      "op": "tap"
+    },
+    {
+      "ms": 1283,
+      "op": "wait",
+      "ok": true
+    },
+    {
+      "file": "39904-shortcuts-en-all.txt",
+      "ok": true,
+      "op": "tree",
+      "count": 35,
+      "ms": 401
+    },
+    {
+      "file": "39904-shortcuts-en-top.jpg",
+      "ms": 170,
+      "op": "shot",
+      "ok": true
+    },
+    {
+      "op": "swipe",
+      "ms": 2109,
+      "ok": true
+    },
+    {
+      "ms": 2125,
+      "op": "swipe",
+      "ok": true
+    },
+    {
+      "ok": true,
+      "op": "swipe",
+      "ms": 2122
+    },
+    {
+      "ok": true,
+      "op": "swipe",
+      "ms": 2109
+    },
+    {
+      "op": "swipe",
+      "ok": true,
+      "ms": 2227
+    },
+    {
+      "op": "swipe",
+      "ok": true,
+      "ms": 2649
+    },
+    {
+      "ok": true,
+      "op": "swipe",
+      "ms": 2307
+    },
+    {
+      "count": 40,
+      "op": "tree",
+      "file": "39904-custom-en.txt",
+      "ok": true,
+      "ms": 651
+    },
+    {
+      "ok": true,
+      "op": "shot",
+      "ms": 300,
+      "file": "39904-custom-en.jpg"
+    }
+  ],
+  "id": 39904
+}

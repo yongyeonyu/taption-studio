@@ -1,0 +1,152 @@
+{
+  "id": 39910,
+  "ops": [
+    {
+      "op": "launch",
+      "bundle": "com.taption.studio",
+      "env": {
+        "AISS_APP_CHANNEL": "internal",
+        "AISS_PRODUCT_SURFACE": "beta",
+        "AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT": "1",
+        "AISS_DEBUG_PREMIUM_OVERRIDE": "premium",
+        "AISS_FORCE_LAUNCH_AD_MODE": "0",
+        "AISS_FORCE_HELP_SCREEN": "1"
+      },
+      "args": [
+        "-AppleLanguages",
+        "(ko)",
+        "-AppleLocale",
+        "ko_KR"
+      ]
+    },
+    {
+      "op": "orientation",
+      "value": "portrait"
+    },
+    {
+      "op": "wait",
+      "id": "button.help.keyboard_shortcuts",
+      "timeout": 15
+    },
+    {
+      "op": "get",
+      "id": "button.help.keyboard_shortcuts"
+    },
+    {
+      "op": "tap",
+      "id": "button.help.keyboard_shortcuts"
+    },
+    {
+      "op": "wait",
+      "id": "popup.keyboard_shortcuts"
+    },
+    {
+      "op": "tree",
+      "name": "39910-phone-ko-all.txt",
+      "filter": "keyboard_shortcuts",
+      "all": true,
+      "limit": 100
+    },
+    {
+      "op": "shot",
+      "name": "39910-phone-ko-top.jpg",
+      "scale": 1
+    },
+    {
+      "op": "get",
+      "id": "row.keyboard_shortcuts.play_pause"
+    },
+    {
+      "op": "get",
+      "id": "row.keyboard_shortcuts.stop_playback"
+    },
+    {
+      "op": "get",
+      "id": "row.keyboard_shortcuts.step_frame"
+    },
+    {
+      "op": "get",
+      "id": "row.keyboard_shortcuts.jump_playback_boundary"
+    },
+    {
+      "op": "get",
+      "id": "row.keyboard_shortcuts.move_subtitle"
+    },
+    {
+      "op": "get",
+      "id": "row.keyboard_shortcuts.snap_boundary"
+    },
+    {
+      "op": "get",
+      "id": "row.keyboard_shortcuts.edit_text"
+    },
+    {
+      "op": "get",
+      "id": "row.keyboard_shortcuts.delete_subtitle"
+    },
+    {
+      "op": "get",
+      "id": "row.keyboard_shortcuts.soft_break"
+    },
+    {
+      "op": "get",
+      "id": "row.keyboard_shortcuts.slice"
+    },
+    {
+      "op": "get",
+      "id": "row.keyboard_shortcuts.confirm_cancel"
+    },
+    {
+      "op": "get",
+      "id": "row.keyboard_shortcuts.undo_redo"
+    },
+    {
+      "op": "get",
+      "id": "row.keyboard_shortcuts.popup_navigation"
+    },
+    {
+      "op": "get",
+      "id": "row.keyboard_shortcuts.select_text"
+    },
+    {
+      "op": "get",
+      "id": "row.keyboard_shortcuts.merge_neighbor"
+    },
+    {
+      "op": "get",
+      "id": "row.keyboard_shortcuts.toggle_marker"
+    },
+    {
+      "op": "get",
+      "id": "row.keyboard_shortcuts.jump_marker"
+    },
+    {
+      "op": "get",
+      "id": "row.keyboard_shortcuts.split_clip"
+    },
+    {
+      "op": "get",
+      "id": "row.keyboard_shortcuts.trim_clip_to_playhead"
+    },
+    {
+      "op": "get",
+      "id": "row.keyboard_shortcuts.move_clip"
+    },
+    {
+      "op": "get",
+      "id": "row.keyboard_shortcuts.adjust_start"
+    },
+    {
+      "op": "get",
+      "id": "row.keyboard_shortcuts.adjust_end"
+    },
+    {
+      "op": "get",
+      "id": "row.keyboard_shortcuts.overwrite_neighbor"
+    },
+    {
+      "op": "get",
+      "id": "row.keyboard_shortcuts.overwrite_neighbor_chord"
+    }
+  ]
+}

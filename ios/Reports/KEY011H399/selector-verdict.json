@@ -1,0 +1,30 @@
+{
+  "status": "PASS",
+  "requested": 19,
+  "executed": 19,
+  "passed": 19,
+  "failed": 0,
+  "skipped": 0,
+  "missing": [],
+  "selectors": {
+    "TaptionTests/HelpScreenViewTests/mainHelpDefaultsToReferenceListAndTouchGuideOptsIntoTabs()": "Passed",
+    "TaptionTests/HelpScreenViewTests/koreanHelpUsesAuthoredCatalogWithoutTranslationTask()": "Passed",
+    "TaptionTests/KeyboardShortcutCatalogTests/aNewCatalogRecordReachesBothTheHelpListAndTheDiscoverabilityHUD()": "Passed",
+    "TaptionTests/KeyboardShortcutCatalogTests/aBindinglessRecordStillGetsAHelpRowButNoCommand()": "Passed",
+    "TaptionTests/KeyboardShortcutCatalogTests/everyRegisteredBindingIsExposedToTheDiscoverabilityHUD()": "Passed",
+    "TaptionTests/KeyboardShortcutCatalogTests/everyConstructedCommandCarriesADiscoverabilityTitle()": "Passed",
+    "TaptionTests/KeyboardShortcutCatalogTests/everyDiscoverabilityTitleIsLocalizedInKorean()": "Passed",
+    "TaptionTests/KeyboardShortcutCatalogTests/consolidationLostNoChord()": "Passed",
+    "TaptionTests/KeyboardShortcutCatalogTests/consolidationKeptTheExactCommandCount()": "Passed",
+    "TaptionTests/KeyboardShortcutCatalogTests/globalAvailabilitySplitMatchesTheOriginalBranches()": "Passed",
+    "TaptionTests/KeyboardShortcutCatalogTests/systemPriorityFlagsSurvivedTheMove()": "Passed",
+    "TaptionTests/KeyboardShortcutCatalogTests/everyGlobalBindingHasASelector()": "Passed",
+    "TaptionTests/KeyboardShortcutCatalogTests/everySubtitleTextInputBindingHasASelector()": "Passed",
+    "TaptionTests/KeyboardShortcutCatalogTests/noSelectorCaseIsOrphaned()": "Passed",
+    "TaptionTests/KeyboardShortcutCatalogTests/keyCommandsAreConstructedOnlyFromTheCatalog()": "Passed",
+    "TaptionTests/KeyboardShortcutCatalogTests/theHelpSheetHasNoHardcodedShortcutList()": "Passed",
+    "TaptionTests/KeyboardShortcutCatalogTests/helpSectionsAreDerivedNotDuplicated()": "Passed",
+    "TaptionTests/KeyboardShortcutCatalogTests/everyShortcutBelongsToADeclaredSection()": "Passed",
+    "TaptionTests/KeyboardShortcutCatalogTests/shortcutIdentifiersAndTitleKeysAreWellFormed()": "Passed"
+  }
+}

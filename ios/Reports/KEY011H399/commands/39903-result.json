@@ -1,0 +1,99 @@
+{
+  "status": "done",
+  "results": [
+    {
+      "ok": true,
+      "op": "swipe",
+      "ms": 2137
+    },
+    {
+      "ok": true,
+      "op": "swipe",
+      "ms": 2181
+    },
+    {
+      "op": "tree",
+      "ms": 506,
+      "ok": true,
+      "file": "39903-editing-ko.txt",
+      "count": 14
+    },
+    {
+      "ms": 321,
+      "file": "39903-editing-ko.jpg",
+      "op": "shot",
+      "ok": true
+    },
+    {
+      "ms": 2122,
+      "ok": true,
+      "op": "swipe"
+    },
+    {
+      "ms": 2113,
+      "ok": true,
+      "op": "swipe"
+    },
+    {
+      "ms": 2082,
+      "op": "swipe",
+      "ok": true
+    },
+    {
+      "ok": true,
+      "op": "swipe",
+      "ms": 2123
+    },
+    {
+      "ms": 2149,
+      "ok": true,
+      "op": "swipe"
+    },
+    {
+      "ok": true,
+      "value": "",
+      "frame": "394,829,185,17",
+      "enabled": true,
+      "op": "get",
+      "ms": 1383,
+      "hittable": true,
+      "exists": true,
+      "label": "지정한 사용자 단축키가 없습니다."
+    },
+    {
+      "file": "39903-bottom-ko.txt",
+      "ms": 412,
+      "ok": true,
+      "count": 13,
+      "op": "tree"
+    },
+    {
+      "ms": 162,
+      "ok": true,
+      "file": "39903-bottom-ko.jpg",
+      "op": "shot"
+    },
+    {
+      "ms": 2797,
+      "ok": true,
+      "op": "tap"
+    },
+    {
+      "ms": 1198,
+      "ok": true,
+      "op": "wait"
+    },
+    {
+      "ok": true,
+      "hittable": true,
+      "exists": true,
+      "op": "get",
+      "label": "단축키",
+      "ms": 799,
+      "frame": "16,112,90,45",
+      "enabled": true,
+      "value": ""
+    }
+  ],
+  "id": 39903
+}

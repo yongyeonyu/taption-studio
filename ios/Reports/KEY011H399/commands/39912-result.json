@@ -1,0 +1,32 @@
+{
+  "id": 39912,
+  "results": [
+    {
+      "op": "tap",
+      "ms": 2548,
+      "ok": true
+    },
+    {
+      "op": "wait",
+      "ms": 1158,
+      "ok": true
+    },
+    {
+      "op": "get",
+      "hittable": true,
+      "value": "",
+      "label": "단축키",
+      "ok": true,
+      "exists": true,
+      "ms": 614,
+      "frame": "62,80,90,45",
+      "enabled": true
+    },
+    {
+      "ok": true,
+      "op": "quit",
+      "ms": 0
+    }
+  ],
+  "status": "done"
+}

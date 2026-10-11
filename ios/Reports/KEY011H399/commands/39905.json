@@ -1,0 +1,22 @@
+{
+  "id": 39905,
+  "ops": [
+    {
+      "op": "tap",
+      "x": 200,
+      "y": 140
+    },
+    {
+      "op": "wait",
+      "id": "popup.keyboard_shortcuts",
+      "gone": true
+    },
+    {
+      "op": "get",
+      "id": "button.help.keyboard_shortcuts"
+    },
+    {
+      "op": "quit"
+    }
+  ]
+}

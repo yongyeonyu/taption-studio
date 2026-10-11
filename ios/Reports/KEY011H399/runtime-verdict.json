@@ -1,0 +1,33 @@
+{
+  "request": "KEY011H399",
+  "status": "PASS",
+  "simulators": [
+    "iPad Pro 13-inch (M5), iOS 27.0",
+    "iPhone 17e, iOS 27.0"
+  ],
+  "menu": "visible and tappable in tutorial Help on both simulators",
+  "ipad_rendered_ids": {
+    "ko": 24,
+    "en": 24
+  },
+  "iphone_korean_descriptions_matching_json": 24,
+  "custom_empty_state": "visible after scrolling on both simulators",
+  "custom_assignment": "Command+Shift+P / Play / Pause displayed; simulator settings restored byte-for-byte",
+  "dismissal": [
+    "Done on iPad",
+    "outside tap on iPad",
+    "Done on iPhone portrait and landscape"
+  ],
+  "phone_landscape_popup_frame": "252,12,341,347",
+  "ui_harness_selectors": {
+    "executed": 2,
+    "passed": 2,
+    "failed": 0,
+    "skipped": 0,
+    "missing": 0
+  },
+  "reference_layout": "common menu is outside tutorial/reference branching; no separate reference-layout UI fixture used",
+  "physical_device_accessed": false,
+  "shortcut_behavior_change": false,
+  "source_freeze_matches": true
+}

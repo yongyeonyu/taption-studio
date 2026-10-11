@@ -1,0 +1,79 @@
+{
+  "id": 39903,
+  "ops": [
+    {
+      "op": "swipe",
+      "id": "scroll.keyboard_shortcuts",
+      "dir": "up"
+    },
+    {
+      "op": "swipe",
+      "id": "scroll.keyboard_shortcuts",
+      "dir": "up"
+    },
+    {
+      "op": "tree",
+      "name": "39903-editing-ko.txt",
+      "filter": "keyboard_shortcuts",
+      "limit": 70
+    },
+    {
+      "op": "shot",
+      "name": "39903-editing-ko.jpg",
+      "scale": 0.8
+    },
+    {
+      "op": "swipe",
+      "id": "scroll.keyboard_shortcuts",
+      "dir": "up"
+    },
+    {
+      "op": "swipe",
+      "id": "scroll.keyboard_shortcuts",
+      "dir": "up"
+    },
+    {
+      "op": "swipe",
+      "id": "scroll.keyboard_shortcuts",
+      "dir": "up"
+    },
+    {
+      "op": "swipe",
+      "id": "scroll.keyboard_shortcuts",
+      "dir": "up"
+    },
+    {
+      "op": "swipe",
+      "id": "scroll.keyboard_shortcuts",
+      "dir": "up"
+    },
+    {
+      "op": "get",
+      "id": "label.keyboard_shortcuts.custom.empty"
+    },
+    {
+      "op": "tree",
+      "name": "39903-bottom-ko.txt",
+      "filter": "keyboard_shortcuts",
+      "limit": 60
+    },
+    {
+      "op": "shot",
+      "name": "39903-bottom-ko.jpg",
+      "scale": 0.8
+    },
+    {
+      "op": "tap",
+      "id": "button.keyboard_shortcuts.done"
+    },
+    {
+      "op": "wait",
+      "id": "popup.keyboard_shortcuts",
+      "gone": true
+    },
+    {
+      "op": "get",
+      "id": "button.help.keyboard_shortcuts"
+    }
+  ]
+}

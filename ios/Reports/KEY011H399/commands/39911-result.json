@@ -1,0 +1,139 @@
+{
+  "id": 39911,
+  "status": "done",
+  "results": [
+    {
+      "ok": true,
+      "op": "swipe",
+      "ms": 2055
+    },
+    {
+      "ms": 2002,
+      "ok": true,
+      "op": "swipe"
+    },
+    {
+      "ok": true,
+      "file": "39911-phone-editing-ko.jpg",
+      "op": "shot",
+      "ms": 95
+    },
+    {
+      "ok": true,
+      "ms": 2020,
+      "op": "swipe"
+    },
+    {
+      "ok": true,
+      "ms": 2031,
+      "op": "swipe"
+    },
+    {
+      "ok": true,
+      "op": "swipe",
+      "ms": 2012
+    },
+    {
+      "ms": 2003,
+      "op": "swipe",
+      "ok": true
+    },
+    {
+      "ms": 2006,
+      "ok": true,
+      "op": "swipe"
+    },
+    {
+      "ok": true,
+      "ms": 2023,
+      "op": "swipe"
+    },
+    {
+      "ms": 2023,
+      "ok": true,
+      "op": "swipe"
+    },
+    {
+      "ok": true,
+      "ms": 2019,
+      "op": "swipe"
+    },
+    {
+      "enabled": true,
+      "hittable": true,
+      "frame": "41,736,185,17",
+      "ok": true,
+      "exists": true,
+      "ms": 1249,
+      "label": "지정한 사용자 단축키가 없습니다.",
+      "op": "get",
+      "value": ""
+    },
+    {
+      "file": "39911-phone-bottom-ko.jpg",
+      "ok": true,
+      "op": "shot",
+      "ms": 75
+    },
+    {
+      "ok": true,
+      "ms": 2466,
+      "op": "tap"
+    },
+    {
+      "ok": true,
+      "ms": 1160,
+      "op": "wait"
+    },
+    {
+      "op": "orientation",
+      "ok": true,
+      "ms": 43
+    },
+    {
+      "ok": true,
+      "op": "wait",
+      "ms": 1005
+    },
+    {
+      "op": "get",
+      "hittable": true,
+      "value": "",
+      "label": "단축키",
+      "ok": true,
+      "exists": true,
+      "ms": 770,
+      "frame": "62,80,90,45",
+      "enabled": true
+    },
+    {
+      "op": "tap",
+      "ms": 1995,
+      "ok": true
+    },
+    {
+      "ms": 1178,
+      "label": "",
+      "ok": true,
+      "exists": true,
+      "value": "",
+      "enabled": true,
+      "frame": "252,12,341,347",
+      "hittable": true,
+      "op": "get"
+    },
+    {
+      "op": "tree",
+      "ms": 414,
+      "count": 7,
+      "file": "39911-phone-landscape-ko.txt",
+      "ok": true
+    },
+    {
+      "ok": true,
+      "file": "39911-phone-landscape-ko.jpg",
+      "op": "shot",
+      "ms": 115
+    }
+  ]
+}

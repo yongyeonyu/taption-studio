@@ -20,6 +20,10 @@ nonisolated struct KeyboardShortcutReference: Equatable, Sendable {
         let keys: [String]
         let localizationKey: String
         let fallbackLabel: String
+
+        /// Mode-specific prose is authored in Language/screens/help.json.
+        /// Keys and command titles remain derived from the runtime catalog.
+        var descriptionLocalizationKey: String { "shortcuts.guide.\(id)" }
     }
 
     /// A titled group of shortcut rows.

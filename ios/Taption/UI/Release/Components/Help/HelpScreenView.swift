@@ -114,6 +114,8 @@ struct HelpScreenView: View {
                     onClose: onClose
                 )
 
+                keyboardShortcutsMenu
+
                 if tutorialSteps.isEmpty {
                     if showsGuideTabs { sectionTabs }
                     if compact {
@@ -384,15 +386,43 @@ struct HelpScreenView: View {
         }
     }
 
+    private var keyboardShortcutsMenu: some View {
+        let metrics = TaptionButtonFamily.listRowAction.metrics
+        let palette = editorInterfaceSettings.palette
+        return HStack {
+            Button {
+                isVersionDetailsPresented = false
+                isKeyboardShortcutsPresented = true
+            } label: {
+                Label(
+                    appUILocalization.text(key: "shortcuts.help.menu", source: ""),
+                    systemImage: "keyboard"
+                )
+                .font(.system(size: metrics.fontSize, weight: metrics.fontWeight))
+                .foregroundStyle(palette.accentPrimary)
+                .padding(.horizontal, metrics.horizontalPadding)
+                .frame(minHeight: metrics.minimumHitHeight)
+                .background(palette.subtleControlFill)
+                .taptionSoftControlChrome(border: palette.border)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(appUILocalization.text(
+                key: AppUIStrings.shortcutsHelpRowActionKey,
+                source: AppUIStrings.shortcutsHelpRowAction
+            ))
+            .accessibilityIdentifier("button.help.keyboard_shortcuts")
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, TaptionPopupMetrics.contentPadding)
+        .padding(.vertical, TaptionPopupMetrics.rowSpacing)
+    }
+
     private var regularBody: some View {
         HStack(spacing: 0) {
             HelpTopicListView(
                 topics: sectionTopics,
                 selectedTopicID: $selectedTopicID,
-                isCompact: false,
-                onShowKeyboardShortcuts: {
-                    isKeyboardShortcutsPresented = true
-                }
+                isCompact: false
             )
             .frame(width: 260)
 
@@ -419,10 +449,7 @@ struct HelpScreenView: View {
             HelpTopicListView(
                 topics: sectionTopics,
                 selectedTopicID: $selectedTopicID,
-                isCompact: true,
-                onShowKeyboardShortcuts: {
-                    isKeyboardShortcutsPresented = true
-                }
+                isCompact: true
             )
             .frame(height: TaptionButtonFamily.listRowAction.metrics.minimumHitHeight
                 + 2 * TaptionPopupMetrics.rowSpacing)
@@ -895,14 +922,12 @@ private struct HelpTopicListView: View {
     let topics: [HelpTopic]
     @Binding var selectedTopicID: String
     let isCompact: Bool
-    let onShowKeyboardShortcuts: () -> Void
 
     var body: some View {
         Group {
             if isCompact {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        shortcutButton
                         ForEach(topics) { topic in
                             topicButton(topic)
                         }
@@ -920,8 +945,6 @@ private struct HelpTopicListView: View {
                                 .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.48))
                                 .padding(.horizontal, 12)
                                 .padding(.top, 12)
-
-                            shortcutButton
 
                             ForEach(topics.filter { !isLegalTopic($0) }) { topic in
                                 topicButton(topic)
@@ -953,86 +976,6 @@ private struct HelpTopicListView: View {
             )
         )
         .accessibilityIdentifier("panel.help.topic_list")
-    }
-
-    private var shortcutButton: some View {
-        Button(action: onShowKeyboardShortcuts) {
-            if isCompact {
-                HStack(spacing: 7) {
-                    Image(systemName: "keyboard")
-                    Text(
-                        appUILocalization.text(
-                            key: AppUIStrings.shortcutsHelpRowTitleKey,
-                            source: AppUIStrings.shortcutsHelpRowTitle
-                        )
-                    )
-                    .lineLimit(1)
-                }
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
-                .padding(.horizontal, 12)
-                .frame(height: 32)
-                .background(editorInterfaceSettings.palette.accentPrimary.opacity(0.12))
-                .overlay(
-                    Rectangle()
-                        .stroke(editorInterfaceSettings.palette.accentPrimary.opacity(0.45), lineWidth: 1)
-                )
-            } else {
-                HStack(spacing: 9) {
-                    Image(systemName: "keyboard")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(
-                            appUILocalization.text(
-                                key: AppUIStrings.shortcutsHelpRowTitleKey,
-                                source: AppUIStrings.shortcutsHelpRowTitle
-                            )
-                        )
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
-
-                        Text(
-                            appUILocalization.text(
-                                key: AppUIStrings.shortcutsHelpRowDetailKey,
-                                source: AppUIStrings.shortcutsHelpRowDetail
-                            )
-                        )
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.58))
-                        .lineLimit(2)
-                    }
-
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.78))
-                }
-                .padding(.horizontal, 10)
-                .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-                .background(editorInterfaceSettings.palette.accentPrimary.opacity(0.09))
-                .overlay(
-                    Rectangle()
-                        .stroke(editorInterfaceSettings.palette.accentPrimary.opacity(0.45), lineWidth: 1)
-                )
-                .padding(.horizontal, 10)
-            }
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(
-            appUILocalization.text(
-                key: AppUIStrings.shortcutsHelpRowTitleKey,
-                source: AppUIStrings.shortcutsHelpRowTitle
-            )
-        )
-        .accessibilityHint(
-            appUILocalization.text(
-                key: AppUIStrings.shortcutsHelpRowActionKey,
-                source: AppUIStrings.shortcutsHelpRowAction
-            )
-        )
-        .accessibilityIdentifier("button.help.keyboard_shortcuts")
     }
 
     private func isLegalTopic(_ topic: HelpTopic) -> Bool {

@@ -1,0 +1,36 @@
+7|popup.keyboard_shortcuts|||378,182,621,681
+9|button.keyboard_shortcuts.done|완료||933,194,50,45
+46|scroll.keyboard_shortcuts|||378,250,620,612
+48|label.keyboard_shortcuts.introduction|외부 키보드를 연결하면 사용할 수 있습니다. 같은 키도 재생 중, 자막 편집 중, 팝업에서 동작이 달라집니다. 각 항목에서 모드별 동작을 확인하||394,266,586,34
+1|section.keyboard_shortcuts.playback|||394,316,589,262
+48|row.keyboard_shortcuts.play_pause|Space, 재생 / 일시정지, 자막을 편집하지 않을 때 Space로 재생하거나 일시정지합니다. 자막 편집 중에는 공백을 입력합니다.||394,337,589,109
+48|row.keyboard_shortcuts.stop_playback|← / → / ↑ / ↓, 현재 프레임을 이동하지 않고 재생을 정지합니다, 재생 중 수정키 없이 방향키를 누르면 현재 프레임에서 멈춥니다. 키를||394,453,589,126
+1|section.keyboard_shortcuts.navigation|||394,594,589,560
+48|row.keyboard_shortcuts.step_frame|← / →, 한 프레임 뒤 / 앞으로 이동합니다. 길게 누르면 반복됩니다, 재생이 멈춘 상태에서 ←·→로 원본 프레임을 한 칸씩 이동합니다. 길||394,615,589,126
+48|row.keyboard_shortcuts.jump_playback_boundary|Esc, ← / →, 이전 / 다음 재생 경계로 이동합니다. << / >>와 같습니다, 자막 편집을 종료한 뒤 Esc를 누른 채 ←·→를 누르면||394,748,589,126
+48|row.keyboard_shortcuts.move_subtitle|↑ / ↓, 편집 중에는 현재 자막 텍스트의 맨 처음 / 맨 끝으로 커서를 이동합니다. 편집 밖에서는 이전 / 다음 자막 또는 무음 경계로 이동||394,880,589,142
+48|row.keyboard_shortcuts.snap_boundary|Tab, 플레이헤드에서 3초 이내의 가장 가까운 자막 경계를 플레이헤드에 정렬합니다, Tab을 누르면 3초 이내의 가장 가까운 자막 경계를 플레||394,1029,589,126
+1|section.keyboard_shortcuts.editing|||394,1170,589,1258
+48|row.keyboard_shortcuts.edit_text|F2, 플레이헤드의 자막 편집을 시작합니다. Enter, 연필 또는 소프트키보드 숨김 버튼으로 종료합니다, F2를 누르면 재생을 멈추고 플레이헤||394,1191,589,126
+48|row.keyboard_shortcuts.delete_subtitle|⌫, 텍스트 편집 중에는 커서의 글자를, 편집 밖에서는 선택 자막을 삭제합니다, 자막 편집 밖에서는 Backspace 또는 Delete로 선택한||394,1324,589,126
+48|row.keyboard_shortcuts.soft_break|⇧, Return, 현재 자막에 줄바꿈을 삽입합니다, 자막 편집 중 Shift+Enter를 누르면 커서 위치에 줄바꿈을 넣습니다. 선택한 텍스트||394,1456,589,126
+48|row.keyboard_shortcuts.slice|⇧, 자막 분할 창을 엽니다. 방향키로 조절하고 Return으로 적용합니다, Shift만 눌렀다가 놓으면 플레이헤드 위치에서 자막 분할 팝업이 ||394,1588,589,142
+48|row.keyboard_shortcuts.confirm_cancel|Return, Esc, 자막 편집을 종료하거나 팝업을 적용합니다. Esc는 팝업을 취소합니다, 자막 편집 중 Enter를 누르면 입력한 내용을 ||394,1738,589,142
+48|row.keyboard_shortcuts.undo_redo|⌘Z, ⇧⌘Z / ⌘Y, 자막 편집을 실행 취소 / 다시 실행합니다, Command+Z로 실행을 취소하고 Command+Shift+Z 또는 Co||394,1888,589,126
+48|row.keyboard_shortcuts.popup_navigation|↑ / ↓ / ← / →, 병합 / 덮어쓰기 팝업에서 선택 항목을 이동합니다, 자막 합치기 팝업에서 방향키로 합치기, 덮어쓰기, 삭제 항목을 선||394,2020,589,126
+48|row.keyboard_shortcuts.select_text|⇧, ↑ / ↓, 현재 자막의 처음 / 끝까지 글자를 선택합니다, 자막 편집 중 Shift+↑는 현재 자막의 맨 앞까지, Shift+↓는 맨 끝||394,2152,589,126
+48|row.keyboard_shortcuts.merge_neighbor|⇧, ← / →, 이전 / 다음 자막과 합치기 팝업을 엽니다, Shift+←는 이전 자막, Shift+→는 다음 자막과의 합치기 팝업을 엽니다.||394,2285,589,142
+1|section.keyboard_shortcuts.markers|||394,2443,589,262
+48|row.keyboard_shortcuts.toggle_marker|M, 플레이헤드에 마커와 메모를 추가합니다, 자막 편집 밖에서 M을 누르면 플레이헤드에 마커를 만들고 메모를 편집합니다. 자막 편집 중에는 글자||394,2464,589,126
+48|row.keyboard_shortcuts.jump_marker|[ / ], 이전 / 다음 마커로 이동합니다, 자막 편집 밖에서 [는 이전 마커, ]는 다음 마커로 이동합니다. 자막 편집 중에는 대괄호를 입력||394,2596,589,109
+1|section.keyboard_shortcuts.clip_editing|||394,2721,589,412
+48|row.keyboard_shortcuts.split_clip|⌘B, 플레이헤드에서 클립을 분할합니다, Command+B로 플레이헤드 위치의 비디오 클립을 분할합니다. 영상이 열려 있고 분할 가능한 위치라면||394,2742,589,126
+48|row.keyboard_shortcuts.trim_clip_to_playhead|⌥[, ⌥], 선택 클립의 시작 / 끝을 플레이헤드까지 트림합니다, 비디오 클립을 선택한 뒤 Option+[로 시작점을, Option+]로 끝점||394,2874,589,126
+48|row.keyboard_shortcuts.move_clip|⌘⌥←, ⌘⌥→, 선택 클립을 한 칸 뒤 / 앞으로 이동합니다, Command+Option+←는 선택한 비디오 클립을 같은 트랙에서 한 칸 앞으||394,3007,589,126
+1|section.keyboard_shortcuts.boundary_adjust|||394,3148,589,544
+48|row.keyboard_shortcuts.adjust_start|⌃/⌘, ←, →, 자막 시작 경계를 당기거나 밀어냅니다, 자막 편집 밖에서 Control 또는 Command를 누른 채 ←·→를 누르면 선택한||394,3169,589,126
+48|row.keyboard_shortcuts.adjust_end|⌥, ←, →, Option+방향키로 자막 끝 경계를 당기거나 밀어냅니다, 자막 편집 밖에서 Option을 누른 채 ←·→를 누르면 선택한 자막||394,3302,589,126
+48|row.keyboard_shortcuts.overwrite_neighbor|⇧, ← / →, 현재 선택에서 이전 / 다음 자막 덮어쓰기 메뉴를 엽니다, Shift+←·→로 이웃 자막 팝업을 연 뒤 ‘덮어쓰기’를 선택합니||394,3434,589,126
+48|row.keyboard_shortcuts.overwrite_neighbor_chord|↓, ← / →, 이전 / 다음 자막 덮어쓰기의 대체 조합입니다. 두 키는 어느 순서로 눌러도 됩니다, 자막 편집 밖에서 ↓와 ←·→를 함께 누||394,3566,589,126
+1|section.keyboard_shortcuts.custom|||394,3708,586,80
+48|label.keyboard_shortcuts.custom.empty|지정한 사용자 단축키가 없습니다.||394,3770,185,17

@@ -1,0 +1,12 @@
+{
+  "head": "f25f3290be432e3760c493d8b232f4b777bd9795",
+  "sha256": {
+    "Language/screens/help.json": "f8bae6dbac5982a9fae31f2b8e5b432c2951c5c039b2580ca1ad7fbaff71d848",
+    "ios/Taption/Resources/LanguageCatalog.json": "3de3fe44e4e90f1c4fe1a286a57412d7ea7e1c13a78f82e25025316f189e2eb3",
+    "ios/Taption/Resources/en.lproj/Localizable.strings": "a1e763b6697e21194fa252db613f040dd3d7fec4dd9dc0f9a1b34f2712c154a0",
+    "ios/Taption/Resources/ko.lproj/Localizable.strings": "14eae819efc9b7f1734ec89102c0c14fd42497171f4fe88aa0c8f4570ccc6edf",
+    "ios/Taption/UI/Release/Components/Help/HelpScreenView.swift": "961ba0154b4826e586a9c5cbdbd5c051bec1ab83001703842b89e314ea72e3bd",
+    "ios/Taption/UI/Release/KeyboardShortcutsHelpView.swift": "3839e780a29af3b3ff3a407db048a20ad57a8b31f3b8299c7d0a9e26e44ab0f5",
+    "ios/Taption/UX/Release/KeyboardShortcutReference.swift": "c57845de08c3e0e3d455604b29a54b17f694d1fa9c1b0f83da79738f0cf16a6d"
+  }
+}

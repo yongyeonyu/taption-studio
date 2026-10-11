@@ -1,0 +1,32 @@
+{
+  "status": "done",
+  "results": [
+    {
+      "op": "tap",
+      "ok": true,
+      "ms": 1515
+    },
+    {
+      "ms": 1314,
+      "op": "wait",
+      "ok": true
+    },
+    {
+      "ok": true,
+      "hittable": true,
+      "exists": true,
+      "op": "get",
+      "label": "Shortcuts",
+      "ms": 1285,
+      "frame": "16,112,120,45",
+      "enabled": true,
+      "value": ""
+    },
+    {
+      "op": "quit",
+      "ok": true,
+      "ms": 0
+    }
+  ],
+  "id": 39905
+}

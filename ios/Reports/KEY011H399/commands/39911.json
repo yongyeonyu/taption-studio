@@ -1,0 +1,109 @@
+{
+  "id": 39911,
+  "ops": [
+    {
+      "op": "swipe",
+      "id": "scroll.keyboard_shortcuts",
+      "dir": "up"
+    },
+    {
+      "op": "swipe",
+      "id": "scroll.keyboard_shortcuts",
+      "dir": "up"
+    },
+    {
+      "op": "shot",
+      "name": "39911-phone-editing-ko.jpg",
+      "scale": 1
+    },
+    {
+      "op": "swipe",
+      "id": "scroll.keyboard_shortcuts",
+      "dir": "up"
+    },
+    {
+      "op": "swipe",
+      "id": "scroll.keyboard_shortcuts",
+      "dir": "up"
+    },
+    {
+      "op": "swipe",
+      "id": "scroll.keyboard_shortcuts",
+      "dir": "up"
+    },
+    {
+      "op": "swipe",
+      "id": "scroll.keyboard_shortcuts",
+      "dir": "up"
+    },
+    {
+      "op": "swipe",
+      "id": "scroll.keyboard_shortcuts",
+      "dir": "up"
+    },
+    {
+      "op": "swipe",
+      "id": "scroll.keyboard_shortcuts",
+      "dir": "up"
+    },
+    {
+      "op": "swipe",
+      "id": "scroll.keyboard_shortcuts",
+      "dir": "up"
+    },
+    {
+      "op": "swipe",
+      "id": "scroll.keyboard_shortcuts",
+      "dir": "up"
+    },
+    {
+      "op": "get",
+      "id": "label.keyboard_shortcuts.custom.empty"
+    },
+    {
+      "op": "shot",
+      "name": "39911-phone-bottom-ko.jpg",
+      "scale": 1
+    },
+    {
+      "op": "tap",
+      "id": "button.keyboard_shortcuts.done"
+    },
+    {
+      "op": "wait",
+      "id": "popup.keyboard_shortcuts",
+      "gone": true
+    },
+    {
+      "op": "orientation",
+      "value": "landscapeLeft"
+    },
+    {
+      "op": "wait",
+      "sec": 1
+    },
+    {
+      "op": "get",
+      "id": "button.help.keyboard_shortcuts"
+    },
+    {
+      "op": "tap",
+      "id": "button.help.keyboard_shortcuts"
+    },
+    {
+      "op": "get",
+      "id": "popup.keyboard_shortcuts"
+    },
+    {
+      "op": "tree",
+      "name": "39911-phone-landscape-ko.txt",
+      "filter": "keyboard_shortcuts",
+      "limit": 40
+    },
+    {
+      "op": "shot",
+      "name": "39911-phone-landscape-ko.jpg",
+      "scale": 1
+    }
+  ]
+}

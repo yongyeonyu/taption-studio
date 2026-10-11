@@ -1,0 +1,40 @@
+2||Taption Studio||0,0,1376,1032
+7|popup.keyboard_shortcuts|||378,182,621,681
+48||⌨️ Keyboard Shortcuts||394,205,196,22
+9|button.keyboard_shortcuts.done|Done||922,194,60,45
+46|scroll.keyboard_shortcuts|||378,250,620,612
+1|section.keyboard_shortcuts.clip_editing|||394,-357,589,462
+48|row.keyboard_shortcuts.move_clip|⌘⌥←, ⌘⌥→, Move the selected clip one position backward / forward, Command+Option||394,-37,589,142
+48||Move the selected clip one position backward / forward||410,14,370,17
+48||Command+Option+← moves the selected video clip one position earlier on its track||410,38,545,50
+1|section.keyboard_shortcuts.boundary_adjust|||394,121,589,561
+48||ADJUST BOUNDARIES||394,121,136,14
+48|row.keyboard_shortcuts.adjust_start|⌃/⌘, ←, →, Pull in / push out the subtitle start, Outside text editing, hold Con||394,142,589,126
+48||⌃/⌘||417,164,22,14
+48||←||460,164,8,14
+48||→||490,164,8,14
+48||Pull in / push out the subtitle start||410,192,227,17
+48||Outside text editing, hold Control or Command and press ← or → to move the selec||410,218,502,34
+48|row.keyboard_shortcuts.adjust_end|⌥, ←, →, Pull in / push out the subtitle end (⌥ + arrows), Outside text editing,||394,274,589,126
+48||⌥||419,297,8,14
+48||←||449,297,8,14
+48||→||479,297,8,14
+48||Pull in / push out the subtitle end (⌥ + arrows)||410,325,311,17
+48||Outside text editing, hold Option and press ← or → to move the selected subtitle||410,350,532,34
+48|row.keyboard_shortcuts.overwrite_neighbor|⇧, ← / →, Open overwrite actions for the previous / next subtitle from the curre||394,407,589,142
+48||⇧||419,429,8,14
+48||← / →||447,429,38,14
+48||Open overwrite actions for the previous / next subtitle from the current selecti||410,458,540,17
+48||Open the same neighboring-subtitle popup with Shift+← or →, then choose Overwrit||410,482,556,50
+48|row.keyboard_shortcuts.overwrite_neighbor_chord|↓, ← / →, Alternative chord for previous / next subtitle overwrite actions (eith||394,556,589,126
+48||↓||419,579,8,14
+48||← / →||447,579,38,14
+48||Alternative chord for previous / next subtitle overwrite actions (either key ord||410,607,537,17
+48||Outside text editing, press ↓ together with ← or → to open the previous or next ||410,632,542,34
+1|section.keyboard_shortcuts.custom|||394,698,547,114
+48||CUSTOM SHORTCUTS||394,698,136,14
+48||Your assigned shortcuts for editor buttons appear below. Unmodified character ke||394,719,547,34
+48||⌘⇧P||401,766,22,14
+48||Play / Pause||394,794,78,17
+1||Vertical scroll bar, 7 pages|100%|965,250,30,612
+1||Vertical scroll bar, 7 pages|100%|965,250,30,612

@@ -1,5 +1,12 @@
 # 검증 기록
 
+## KEY011H399 · 도움말 단축키 메뉴·모드별 설명 (2026-10-11 KST)
+
+- 도움말 공통 헤더 아래에 ‘단축키’ 메뉴를 추가했다. 참고 목록 안에만 있던 버튼을 옮겨 기본 튜토리얼에서도 접근할 수 있다. 취합된 JSON의 24개 항목으로 일반·편집·재생·팝업 설명을 작성했고, 실제 키 목록은 기존 Swift 카탈로그에서 계속 파생한다. 한국어·영어 28개 현지화 항목 및 사용자 지정 키/빈 상태를 반영했다.
+- 현지화 생성/검사 및 JSON 대조 PASS. 카탈로그 24개 ID·키·해시 일치, 한국어·영어 설명 누락 0. 항목이나 한국어를 의도적으로 누락하면 검증이 실패하는 것도 확인했다. 빌드 exit 0, exact 19/19 PASS·실패/스킵/누락 0, zero-execution PASS. 동결 소스 7개 해시 동일.
+- iPad·iPhone 시뮬레이터에서 메뉴 열기·24개 항목 표시·끝까지 스크롤·닫기 PASS. iPhone은 한국어 24개 설명 전문을 JSON과 대조하고 세로/가로 레이아웃을 확인했다. iPad는 영어 및 사용자 지정 Command+Shift+P 표시를 확인하고 설정을 원래 바이트로 복구했다. UI 하네스 exact 1/1씩 합계 2/2 PASS, 실제 표시 근거는 별도 명령 readback/화면이다.
+- 참고 목록은 공통 메뉴 위치·기존 정책 검사로 확인했으며 별도 참고 목록 UI fixture는 실행하지 않았다. 실제 iPad 및 프로젝트는 조작하지 않았고 앱 버전/설치/TestFlight 작업은 없다. 기존 물리 키 미완료 검증은 유지한다. 근거 `ios/Reports/KEY011H399/result.md`, `selector-verdict.json`, `localization-inventory-audit.json`, `runtime-verdict.json`.
+
 ## KEY011J398 · 외부 키보드 단축키 JSON 정리 (2026-10-11 KST)
 
 - `docs/product_behavior/EXTERNAL_KEYBOARD_SHORTCUTS.json`: 기능키1·일반키11·조합키12, 사용자 지정16동작을 분리했다. 편집/재생/팝업의 조건과 같은 키의 다른 동작, raw 입력·별칭·현재 소유자·원본 SHA를 포함한다. 기존 입력 계약에서 목록을 연결했다.

@@ -1,0 +1,35 @@
+7|popup.keyboard_shortcuts|||378,182,621,681
+9|button.keyboard_shortcuts.done|Done||922,194,60,45
+46|scroll.keyboard_shortcuts|||378,250,620,612
+48|label.keyboard_shortcuts.introduction|Connect an external keyboard to use these shortcuts. Keys can behave differently||394,266,576,50
+1|section.keyboard_shortcuts.playback|||394,333,589,279
+48|row.keyboard_shortcuts.play_pause|Space, Play / Pause, Outside text editing, Space starts or pauses playback. Whil||394,354,589,126
+48|row.keyboard_shortcuts.stop_playback|← / → / ↑ / ↓, Stop playback without moving the current frame, During playback, ||394,486,589,126
+1|section.keyboard_shortcuts.navigation|||394,628,589,628
+48|row.keyboard_shortcuts.step_frame|← / →, Step one frame back / forward (hold to repeat), When playback is stopped,||394,648,589,142
+48|row.keyboard_shortcuts.jump_playback_boundary|Esc, ← / →, Jump to the previous / next playback boundary (same as << / >>), Out||394,798,589,142
+48|row.keyboard_shortcuts.move_subtitle|↑ / ↓, While editing, move the caret to the subtitle start / end; otherwise sele||394,948,589,159
+48|row.keyboard_shortcuts.snap_boundary|Tab, Align the nearest subtitle boundary within 3 seconds to the playhead, Tab m||394,1114,589,142
+1|section.keyboard_shortcuts.editing|||394,1272,589,1291
+48|row.keyboard_shortcuts.edit_text|F2, Start subtitle editing at the playhead; finish with Enter, the pencil, or so||394,1292,589,142
+48|row.keyboard_shortcuts.delete_subtitle|⌫, Delete text at the caret, or delete the selected subtitle outside text entry,||394,1442,589,126
+48|row.keyboard_shortcuts.soft_break|⇧, Return, Insert a line break in the current subtitle, While editing a subtitle||394,1574,589,142
+48|row.keyboard_shortcuts.slice|⇧, Open subtitle slicing; use arrows and Return to apply, Press and release Shif||394,1724,589,142
+48|row.keyboard_shortcuts.confirm_cancel|Return, Esc, Finish subtitle editing or confirm a popup; Escape cancels the popu||394,1873,589,142
+48|row.keyboard_shortcuts.undo_redo|⌘Z, ⇧⌘Z / ⌘Y, Undo / Redo subtitle editing, Command+Z undoes the last edit. Comm||394,2022,589,126
+48|row.keyboard_shortcuts.popup_navigation|↑ / ↓ / ← / →, Move the focused action in a merge / overwrite popup, In the subt||394,2155,589,126
+48|row.keyboard_shortcuts.select_text|⇧, ↑ / ↓, Extend the text selection to the start / end of the subtitle, While ed||394,2288,589,126
+48|row.keyboard_shortcuts.merge_neighbor|⇧, ← / →, Open the merge popup with the previous / next subtitle, Shift+← opens ||394,2420,589,142
+1|section.keyboard_shortcuts.markers|||394,2578,589,279
+48|row.keyboard_shortcuts.toggle_marker|M, Add a marker memo at the playhead, Outside text editing, M adds a marker at t||394,2599,589,126
+48|row.keyboard_shortcuts.jump_marker|[ / ], Jump to the previous / next marker, Outside text editing, [ jumps to the ||394,2732,589,126
+1|section.keyboard_shortcuts.clip_editing|||394,2872,589,462
+48|row.keyboard_shortcuts.split_clip|⌘B, Split the clip at the playhead, Command+B splits the video clip at the playh||394,2894,589,142
+48|row.keyboard_shortcuts.trim_clip_to_playhead|⌥[, ⌥], Trim the selected clip start / end to the playhead, Select a video clip,||394,3043,589,142
+48|row.keyboard_shortcuts.move_clip|⌘⌥←, ⌘⌥→, Move the selected clip one position backward / forward, Command+Option||394,3192,589,142
+1|section.keyboard_shortcuts.boundary_adjust|||394,3350,589,561
+48|row.keyboard_shortcuts.adjust_start|⌃/⌘, ←, →, Pull in / push out the subtitle start, Outside text editing, hold Con||394,3372,589,126
+48|row.keyboard_shortcuts.adjust_end|⌥, ←, →, Pull in / push out the subtitle end (⌥ + arrows), Outside text editing,||394,3504,589,126
+48|row.keyboard_shortcuts.overwrite_neighbor|⇧, ← / →, Open overwrite actions for the previous / next subtitle from the curre||394,3636,589,142
+48|row.keyboard_shortcuts.overwrite_neighbor_chord|↓, ← / →, Alternative chord for previous / next subtitle overwrite actions (eith||394,3786,589,126
+1|section.keyboard_shortcuts.custom|||394,3927,547,114

@@ -1,0 +1,319 @@
+{
+  "status": "done",
+  "results": [
+    {
+      "ok": true,
+      "ms": 15494,
+      "op": "launch"
+    },
+    {
+      "ok": true,
+      "ms": 67,
+      "op": "orientation"
+    },
+    {
+      "ok": true,
+      "ms": 2155,
+      "op": "wait"
+    },
+    {
+      "ok": true,
+      "label": "단축키",
+      "op": "get",
+      "enabled": true,
+      "ms": 1611,
+      "hittable": true,
+      "exists": true,
+      "value": "",
+      "frame": "16,142,90,45"
+    },
+    {
+      "op": "tap",
+      "ms": 2278,
+      "ok": true
+    },
+    {
+      "op": "wait",
+      "ms": 1271,
+      "ok": true
+    },
+    {
+      "ms": 410,
+      "op": "tree",
+      "file": "39910-phone-ko-all.txt",
+      "ok": true,
+      "count": 36
+    },
+    {
+      "file": "39910-phone-ko-top.jpg",
+      "ok": true,
+      "op": "shot",
+      "ms": 178
+    },
+    {
+      "op": "get",
+      "ms": 1391,
+      "exists": true,
+      "value": "",
+      "ok": true,
+      "label": "Space, 재생 / 일시정지, 자막을 편집하지 않을 때 Space로 재생하거나 일시정지합니다. 자막 편집 중에는 공백을 입력합니다.",
+      "frame": "40,277,309,142",
+      "enabled": true,
+      "hittable": true
+    },
+    {
+      "label": "← / → / ↑ / ↓, 현재 프레임을 이동하지 않고 재생을 정지합니다, 재생 중 수정키 없이 방향키를 누르면 현재 프레임에서 멈춥니다. 키를 놓은 뒤 다시 누르면 해당 방향으로 이동합니다.",
+      "op": "get",
+      "ok": true,
+      "value": "",
+      "exists": true,
+      "hittable": true,
+      "ms": 1281,
+      "frame": "40,426,309,142",
+      "enabled": true
+    },
+    {
+      "enabled": true,
+      "ok": true,
+      "value": "",
+      "frame": "40,605,309,176",
+      "hittable": true,
+      "op": "get",
+      "label": "← / →, 한 프레임 뒤 / 앞으로 이동합니다. 길게 누르면 반복됩니다, 재생이 멈춘 상태에서 ←·→로 원본 프레임을 한 칸씩 이동합니다. 길게 누르면 이동이 빨라집니다. 자막 편집 중에는 커서를 이동하며, 팝업이 열려 있으면 팝업을 조작합니다.",
+      "ms": 1249,
+      "exists": true
+    },
+    {
+      "exists": true,
+      "hittable": false,
+      "ms": 1248,
+      "ok": true,
+      "value": "",
+      "enabled": true,
+      "op": "get",
+      "label": "Esc, ← / →, 이전 / 다음 재생 경계로 이동합니다. << / >>와 같습니다, 자막 편집을 종료한 뒤 Esc를 누른 채 ←·→를 누르면 이전·다음 자막, 비디오 클립, 컷, 마커 또는 타임라인 경계로 이동합니다. 같은 프레임에 겹친 경계에서는 한 번만 멈춥니다.",
+      "frame": "40,788,309,176"
+    },
+    {
+      "ok": true,
+      "label": "↑ / ↓, 편집 중에는 현재 자막 텍스트의 맨 처음 / 맨 끝으로 커서를 이동합니다. 편집 밖에서는 이전 / 다음 자막 또는 무음 경계로 이동합니다, 자막 편집 밖에서는 ↑·↓로 이전·다음 자막으로 이동하고, 무음 구간에서는 구간의 시작·끝으로 이동합니다. 자막 편집 중에는 ↑가 현재 자막의 맨 앞, ↓가 맨 끝으로 커서를 옮깁니다.",
+      "value": "",
+      "exists": true,
+      "frame": "40,970,309,192",
+      "op": "get",
+      "hittable": false,
+      "enabled": true,
+      "ms": 1336
+    },
+    {
+      "enabled": true,
+      "ok": true,
+      "op": "get",
+      "label": "Tab, 플레이헤드에서 3초 이내의 가장 가까운 자막 경계를 플레이헤드에 정렬합니다, Tab을 누르면 3초 이내의 가장 가까운 자막 경계를 플레이헤드에 맞춥니다. 자막 편집 중에도 사용할 수 있습니다. 이웃 자막에 영향을 주는 경우 합치기·덮어쓰기 팝업이 열릴 수 있습니다.",
+      "hittable": false,
+      "value": "",
+      "frame": "40,1170,309,176",
+      "exists": true,
+      "ms": 1302
+    },
+    {
+      "value": "",
+      "enabled": true,
+      "exists": true,
+      "label": "F2, 플레이헤드의 자막 편집을 시작합니다. Enter, 연필 또는 소프트키보드 숨김 버튼으로 종료합니다, F2를 누르면 재생을 멈추고 플레이헤드 위치의 자막을 편집합니다. 무음 구간에서는 새 자막을 만들어 편집합니다. 편집을 마치려면 Enter를 누르세요.",
+      "hittable": false,
+      "op": "get",
+      "ms": 1286,
+      "frame": "40,1382,309,176",
+      "ok": true
+    },
+    {
+      "hittable": false,
+      "enabled": true,
+      "ms": 1254,
+      "op": "get",
+      "ok": true,
+      "value": "",
+      "label": "⌫, 텍스트 편집 중에는 커서의 글자를, 편집 밖에서는 선택 자막을 삭제합니다, 자막 편집 밖에서는 Backspace 또는 Delete로 선택한 자막을 삭제합니다. 자막 편집 중에는 글자나 선택한 텍스트를 삭제합니다.",
+      "exists": true,
+      "frame": "40,1564,309,159"
+    },
+    {
+      "hittable": false,
+      "op": "get",
+      "ms": 1319,
+      "enabled": true,
+      "label": "⇧, Return, 현재 자막에 줄바꿈을 삽입합니다, 자막 편집 중 Shift+Enter를 누르면 커서 위치에 줄바꿈을 넣습니다. 선택한 텍스트가 있으면 줄바꿈으로 바꿉니다. 편집을 유지하며 자막 세그먼트는 하나로 유지됩니다.",
+      "ok": true,
+      "value": "",
+      "exists": true,
+      "frame": "40,1730,309,159"
+    },
+    {
+      "ok": true,
+      "exists": true,
+      "enabled": true,
+      "value": "",
+      "frame": "40,1896,309,192",
+      "hittable": false,
+      "label": "⇧, 자막 분할 창을 엽니다. 방향키로 조절하고 Return으로 적용합니다, Shift만 눌렀다가 놓으면 플레이헤드 위치에서 자막 분할 팝업이 열립니다. 팝업에서 ←·→로 글자 분할 위치를 조절하고 Enter로 확정하거나 Esc로 취소합니다. Shift를 다른 키와 함께 사용하면 이 동작은 실행되지 않습니다.",
+      "ms": 1298,
+      "op": "get"
+    },
+    {
+      "ms": 1236,
+      "ok": true,
+      "exists": true,
+      "value": "",
+      "label": "Return, Esc, 자막 편집을 종료하거나 팝업을 적용합니다. Esc는 팝업을 취소합니다, 자막 편집 중 Enter를 누르면 입력한 내용을 반영하고 편집을 종료합니다. 팝업에서는 Enter로 선택한 동작을 확정하고 Esc로 취소합니다. 편집 중 연 팝업을 닫으면 자막으로 포커스가 돌아오며, 편집을 끝내려면 Enter를 다시 누릅니다.",
+      "hittable": false,
+      "enabled": true,
+      "frame": "40,2096,309,192",
+      "op": "get"
+    },
+    {
+      "ok": true,
+      "frame": "40,2295,309,159",
+      "op": "get",
+      "label": "⌘Z, ⇧⌘Z / ⌘Y, 자막 편집을 실행 취소 / 다시 실행합니다, Command+Z로 실행을 취소하고 Command+Shift+Z 또는 Command+Y로 다시 실행합니다. 자막 편집 중에도 사용할 수 있습니다.",
+      "enabled": true,
+      "exists": true,
+      "hittable": false,
+      "ms": 1221,
+      "value": ""
+    },
+    {
+      "label": "↑ / ↓ / ← / →, 병합 / 덮어쓰기 팝업에서 선택 항목을 이동합니다, 자막 합치기 팝업에서 방향키로 합치기, 덮어쓰기, 삭제 항목을 선택합니다. Enter로 선택한 사용 가능한 항목을 실행하고 Esc로 팝업을 닫습니다.",
+      "enabled": true,
+      "hittable": false,
+      "value": "",
+      "ms": 1192,
+      "ok": true,
+      "exists": true,
+      "frame": "40,2461,309,142",
+      "op": "get"
+    },
+    {
+      "enabled": true,
+      "ms": 1286,
+      "hittable": false,
+      "op": "get",
+      "value": "",
+      "exists": true,
+      "ok": true,
+      "frame": "40,2610,309,142",
+      "label": "⇧, ↑ / ↓, 현재 자막의 처음 / 끝까지 글자를 선택합니다, 자막 편집 중 Shift+↑는 현재 자막의 맨 앞까지, Shift+↓는 맨 끝까지 텍스트를 선택합니다. Shift+←·→는 이웃 자막 합치기 팝업을 엽니다."
+    },
+    {
+      "enabled": true,
+      "exists": true,
+      "hittable": false,
+      "ok": true,
+      "op": "get",
+      "label": "⇧, ← / →, 이전 / 다음 자막과 합치기 팝업을 엽니다, Shift+←는 이전 자막, Shift+→는 다음 자막과의 합치기 팝업을 엽니다. 자막 편집 중에도 사용할 수 있습니다. 항목을 선택해 확정하거나 Esc로 돌아갑니다. 해당 방향에 이웃 자막이 없으면 팝업이 열리지 않습니다.",
+      "frame": "40,2760,309,176",
+      "value": "",
+      "ms": 1161
+    },
+    {
+      "ms": 1140,
+      "label": "M, 플레이헤드에 마커와 메모를 추가합니다, 자막 편집 밖에서 M을 누르면 플레이헤드에 마커를 만들고 메모를 편집합니다. 자막 편집 중에는 글자를 입력합니다.",
+      "value": "",
+      "exists": true,
+      "op": "get",
+      "hittable": false,
+      "enabled": true,
+      "frame": "40,2972,309,142",
+      "ok": true
+    },
+    {
+      "label": "[ / ], 이전 / 다음 마커로 이동합니다, 자막 편집 밖에서 [는 이전 마커, ]는 다음 마커로 이동합니다. 자막 편집 중에는 대괄호를 입력합니다.",
+      "frame": "40,3121,309,142",
+      "hittable": false,
+      "op": "get",
+      "ok": true,
+      "exists": true,
+      "enabled": true,
+      "value": "",
+      "ms": 1235
+    },
+    {
+      "hittable": false,
+      "exists": true,
+      "value": "",
+      "label": "⌘B, 플레이헤드에서 클립을 분할합니다, Command+B로 플레이헤드 위치의 비디오 클립을 분할합니다. 영상이 열려 있고 분할 가능한 위치라면 자막 편집 중에도 사용할 수 있습니다. 분할·합치기 팝업은 먼저 닫아 주세요.",
+      "ms": 1275,
+      "op": "get",
+      "ok": true,
+      "frame": "40,3300,309,159",
+      "enabled": true
+    },
+    {
+      "value": "",
+      "exists": true,
+      "label": "⌥[, ⌥], 선택 클립의 시작 / 끝을 플레이헤드까지 트림합니다, 비디오 클립을 선택한 뒤 Option+[로 시작점을, Option+]로 끝점을 플레이헤드까지 다듬습니다. 유효한 범위이고 관련 팝업이 닫혀 있으면 자막 편집 중에도 사용할 수 있습니다.",
+      "frame": "40,3466,309,176",
+      "ms": 1213,
+      "enabled": true,
+      "hittable": false,
+      "op": "get",
+      "ok": true
+    },
+    {
+      "label": "⌘⌥←, ⌘⌥→, 선택 클립을 한 칸 뒤 / 앞으로 이동합니다, Command+Option+←는 선택한 비디오 클립을 같은 트랙에서 한 칸 앞으로, →는 한 칸 뒤로 옮깁니다. 자막 편집 중에도 사용할 수 있으며 관련 팝업은 먼저 닫아 주세요.",
+      "frame": "40,3648,309,159",
+      "value": "",
+      "enabled": true,
+      "op": "get",
+      "ok": true,
+      "hittable": false,
+      "ms": 1159,
+      "exists": true
+    },
+    {
+      "frame": "40,3844,309,159",
+      "ms": 1196,
+      "exists": true,
+      "value": "",
+      "label": "⌃/⌘, ←, →, 자막 시작 경계를 당기거나 밀어냅니다, 자막 편집 밖에서 Control 또는 Command를 누른 채 ←·→를 누르면 선택한 자막의 시작점을 원본 프레임 단위로 조절합니다. 방향키를 길게 누르면 조절이 빨라집니다.",
+      "op": "get",
+      "ok": true,
+      "enabled": true,
+      "hittable": false
+    },
+    {
+      "exists": true,
+      "op": "get",
+      "ok": true,
+      "frame": "40,4010,309,176",
+      "ms": 1285,
+      "value": "",
+      "label": "⌥, ←, →, Option+방향키로 자막 끝 경계를 당기거나 밀어냅니다, 자막 편집 밖에서 Option을 누른 채 ←·→를 누르면 선택한 자막의 끝점을 원본 프레임 단위로 조절합니다. 방향키를 길게 누르면 조절이 빨라집니다.",
+      "hittable": false,
+      "enabled": true
+    },
+    {
+      "enabled": true,
+      "ms": 1184,
+      "label": "⇧, ← / →, 현재 선택에서 이전 / 다음 자막 덮어쓰기 메뉴를 엽니다, Shift+←·→로 이웃 자막 팝업을 연 뒤 ‘덮어쓰기’를 선택합니다. 키 조합은 팝업을 열며, 항목을 확정해야 덮어쓰기가 실행됩니다.",
+      "ok": true,
+      "frame": "40,4192,309,159",
+      "hittable": false,
+      "op": "get",
+      "exists": true,
+      "value": ""
+    },
+    {
+      "ok": true,
+      "frame": "40,4358,309,159",
+      "exists": true,
+      "label": "↓, ← / →, 이전 / 다음 자막 덮어쓰기의 대체 조합입니다. 두 키는 어느 순서로 눌러도 됩니다, 자막 편집 밖에서 ↓와 ←·→를 함께 누르면 이전·다음 자막의 합치기·덮어쓰기 팝업을 엽니다. 자막 편집 중에는 Shift+←·→를 사용하세요.",
+      "value": "",
+      "enabled": true,
+      "hittable": false,
+      "ms": 1147,
+      "op": "get"
+    }
+  ],
+  "id": 39910
+}

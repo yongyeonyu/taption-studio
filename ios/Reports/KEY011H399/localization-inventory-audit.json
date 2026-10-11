@@ -1,0 +1,16 @@
+{
+  "request": "KEY011H399",
+  "status": "PASS",
+  "catalog_items": 24,
+  "inventory_items": 24,
+  "localized_entries": 28,
+  "authored_languages": [
+    "eng",
+    "kor"
+  ],
+  "negative_controls": [
+    "missing item rejected",
+    "missing Korean rejected"
+  ],
+  "runtime_catalog_changed": false
+}

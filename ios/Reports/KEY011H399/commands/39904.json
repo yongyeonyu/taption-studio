@@ -1,0 +1,93 @@
+{
+  "id": 39904,
+  "ops": [
+    {
+      "op": "launch",
+      "bundle": "com.taption.studio",
+      "env": {
+        "AISS_APP_CHANNEL": "internal",
+        "AISS_PRODUCT_SURFACE": "beta",
+        "AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT": "1",
+        "AISS_DEBUG_PREMIUM_OVERRIDE": "premium",
+        "AISS_FORCE_LAUNCH_AD_MODE": "0",
+        "AISS_FORCE_HELP_SCREEN": "1"
+      },
+      "args": [
+        "-AppleLanguages",
+        "(en)",
+        "-AppleLocale",
+        "en_US"
+      ]
+    },
+    {
+      "op": "wait",
+      "id": "button.help.keyboard_shortcuts",
+      "timeout": 15
+    },
+    {
+      "op": "tap",
+      "id": "button.help.keyboard_shortcuts"
+    },
+    {
+      "op": "wait",
+      "id": "popup.keyboard_shortcuts"
+    },
+    {
+      "op": "tree",
+      "name": "39904-shortcuts-en-all.txt",
+      "all": true,
+      "filter": "keyboard_shortcuts",
+      "limit": 100
+    },
+    {
+      "op": "shot",
+      "name": "39904-shortcuts-en-top.jpg",
+      "scale": 0.8
+    },
+    {
+      "op": "swipe",
+      "id": "scroll.keyboard_shortcuts",
+      "dir": "up"
+    },
+    {
+      "op": "swipe",
+      "id": "scroll.keyboard_shortcuts",
+      "dir": "up"
+    },
+    {
+      "op": "swipe",
+      "id": "scroll.keyboard_shortcuts",
+      "dir": "up"
+    },
+    {
+      "op": "swipe",
+      "id": "scroll.keyboard_shortcuts",
+      "dir": "up"
+    },
+    {
+      "op": "swipe",
+      "id": "scroll.keyboard_shortcuts",
+      "dir": "up"
+    },
+    {
+      "op": "swipe",
+      "id": "scroll.keyboard_shortcuts",
+      "dir": "up"
+    },
+    {
+      "op": "swipe",
+      "id": "scroll.keyboard_shortcuts",
+      "dir": "up"
+    },
+    {
+      "op": "tree",
+      "name": "39904-custom-en.txt",
+      "limit": 100
+    },
+    {
+      "op": "shot",
+      "name": "39904-custom-en.jpg",
+      "scale": 0.8
+    }
+  ]
+}
