@@ -1,0 +1,40 @@
+{
+  "surface": "simulator controls and runtime",
+  "test": "TaptionUITests/RemoteControlUITests/testRemoteControlSession()",
+  "passed": true,
+  "counts": {
+    "executed": 1,
+    "passed": 1,
+    "failed": 0,
+    "skipped": 0
+  },
+  "observations": {
+    "39102": {
+      "frames": [
+        330,
+        450,
+        660
+      ]
+    },
+    "39103": {
+      "frames": [
+        450,
+        330,
+        450
+      ],
+      "editing_and_caret_retained": true,
+      "subtitle_count": 3
+    },
+    "39104": {
+      "frames": [
+        660,
+        900,
+        660,
+        450
+      ],
+      "editing_and_caret_retained": true,
+      "subtitle_count": 3
+    }
+  },
+  "limitation": "Controlled simulator fixture; AISS_DISABLE_PLAYER_FOR_UI_TESTS=1; no physical video playback or hardware-keyboard proof."
+}

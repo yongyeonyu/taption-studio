@@ -1,5 +1,12 @@
 # 검증 기록
 
+## NAV011C391 · 메인 재생 자막·클립·컷 경계 이동 (2026-10-11 KST)
+
+- 원인/수정: 편집 모드의 인접 자막 전용 탐색을 일반 모드와 같은 프레임 경계 정책으로 연결했다. 자막 시작·끝, NLE clip edge, 검출/수동 컷, 기존 marker와 양 끝을 정렬·중복 제거한다. 컷 revision을 탐색 cache key에 포함했다. 컷이 자막 중간에 있으면 커서 재취득도 그 프레임을 유지하며 무음 이동은 자막을 생성하지 않는다.
+- Simulator build/test exit0, exact29/29 PASS·실패/스킵/누락0·zero-execution gate PASS. 60000/1001fps 원래 프레임, 경계 중복, 자막 없는 컷/무음, 컷 추가·이동·삭제 cache 갱신, selection과 입력 콜백/기존 키보드 보존을 검사했다. 동결6파일 해시 일치.
+- 실제 시뮬레이터 메인 버튼: 일반 모드330→450→660 및 뒤로450, 편집 모드450→330→450, 무음/끝660→900→660→450. 자막 중간450프레임에서1초 후에도 원위치·editingSession1/focusedReg1/textResponder1이며 자막 행3개 유지. RemoteControl exact1/1 PASS·정상 quit. 앱의 실제 NLE clip 경계450과 자막 경계330/660을 독립 기대값으로 확인했다.
+- 제한/보존: 통제 영상·decoder 비활성 UI lane이므로 영상 재생/실물 키보드 PASS가 아니다. 검출 컷은 모델 검사, 실제 버튼은 NLE clip 경계에서 검증했다. iPad 설치/재실행/연결 및 사용자 프로젝트·57/78 큐 쓰기 없이 편집을 유지했다. 버전/TestFlight는 미실행이며 다음 실기기 gate는 temp.md에 남겼다. 근거 `ios/Reports/NAV011C391/result.md`, `selector-verdict-r1.json`, `runtime-verdict.json`, `ui-selector-verdict.json`, `source-freeze-r1.json`.
+
 ## KEY011N390 · 자막 중간 Shift+Enter 분할 오인 수정 (2026-10-11 KST)
 
 - 사용자 관측: Shift+Enter에서 줄바꿈 대신 자막 분할창이 뜨거나 분할된다. 키 명령 밖의 UIKit 텍스트 입력은 Shift chord 표시가 없어 Shift release에서 단독 분할로 오인할 수 있다. delegate는 이 개행을 software Return의 자막 분할로 전달하며 일반 Return selector도 Shift 유지 상태를 확인하지 않았다.

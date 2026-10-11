@@ -1,0 +1,126 @@
+{
+  "requested": 29,
+  "executed": 29,
+  "passed": 29,
+  "failed": 0,
+  "skipped": 0,
+  "missing": [],
+  "tests": [
+    {
+      "selector": "ContentViewModelTests/mainBoundaryJumpUsesNearestSubtitleOrClipEdgeRegardlessOfClipSelection()",
+      "result": "Passed"
+    },
+    {
+      "selector": "ContentViewModelTests/mainBoundaryJumpVisitsDetectedCutsWithinSubtitlesAndSilence()",
+      "result": "Passed"
+    },
+    {
+      "selector": "ContentViewModelTests/mainBoundaryJumpRefreshesCutCacheAfterAddMoveAndDelete()",
+      "result": "Passed"
+    },
+    {
+      "selector": "ContentViewModelTests/mainBoundaryJumpKeepsFractionalFPSAndDeduplicatesSharedCut()",
+      "result": "Passed"
+    },
+    {
+      "selector": "ContentViewModelTests/nextBoundaryJumpVisitsNearestSubtitleEndAndClearsGapSelection()",
+      "result": "Passed"
+    },
+    {
+      "selector": "ContentViewModelTests/previousBoundaryJumpVisitsNearestSubtitleStartAndKeepsRightSelection()",
+      "result": "Passed"
+    },
+    {
+      "selector": "EditorCanvasPopupKeyboardCleanupSourceTests/rapidBoundaryJumpPublishesTargetNowAndCoalescesOnlyResponderFocus()",
+      "result": "Passed"
+    },
+    {
+      "selector": "EditorCanvasPopupKeyboardCleanupSourceTests/mainBoundaryTransportStaysYellowAndDoesNotRouteThroughSelectedClip()",
+      "result": "Passed"
+    },
+    {
+      "selector": "EditorInputCallbackVisibilityContractTests/boundaryJumpDefersResponderOnlyAfterLogicalPublication()",
+      "result": "Passed"
+    },
+    {
+      "selector": "PlaybackBoundaryNavigationPolicyTests/BoundariesCombineSubtitleStartsEndsClipsAndTimelineEdges()",
+      "result": "Passed"
+    },
+    {
+      "selector": "PlaybackBoundaryNavigationPolicyTests/PreviousAndNextChooseNearestSortedBoundaryAroundPlayhead()",
+      "result": "Passed"
+    },
+    {
+      "selector": "PlaybackBoundaryNavigationPolicyTests/NavigationIsStrictWhenPlayheadAlreadySitsOnBoundary()",
+      "result": "Passed"
+    },
+    {
+      "selector": "PlaybackBoundaryNavigationPolicyTests/NavigationFallsBackToTimelineEndpoints()",
+      "result": "Passed"
+    },
+    {
+      "selector": "PlaybackBoundaryNavigationPolicyTests/MarkerFramesJoinTheSortedBoundarySet()",
+      "result": "Passed"
+    },
+    {
+      "selector": "PlaybackBoundaryNavigationPolicyTests/NavigationSnapsToNearestMarkerFrame()",
+      "result": "Passed"
+    },
+    {
+      "selector": "PlaybackBoundaryNavigationPolicyTests/OmittedMarkerFramesLeaveBoundarySetUnchanged()",
+      "result": "Passed"
+    },
+    {
+      "selector": "PlaybackBoundaryNavigationPolicyTests/ReusedBoundaryIndexMatchesOneShotNavigationAcrossFrames()",
+      "result": "Passed"
+    },
+    {
+      "selector": "PlaybackBoundaryNavigationPolicyTests/EditModeTransportVisitsSubtitleClipAndCutEdgesInBothDirections()",
+      "result": "Passed"
+    },
+    {
+      "selector": "PlaybackBoundaryNavigationPolicyTests/EditModeTransportStopsAtCutsInSilenceWithoutCreatingEditingTarget()",
+      "result": "Passed"
+    },
+    {
+      "selector": "PlaybackBoundaryNavigationPolicyTests/DetectedCutsRemainNavigableWithoutAnySubtitles()",
+      "result": "Passed"
+    },
+    {
+      "selector": "PlaybackBoundaryNavigationPolicyTests/FractionalFPSKeepsDetectedCutsOnExactOriginalFrames()",
+      "result": "Passed"
+    },
+    {
+      "selector": "PlaybackStopCaretRestorePolicyTests/sameSegmentStopRestoresThatSegment()",
+      "result": "Passed"
+    },
+    {
+      "selector": "PlaybackStopCaretRestorePolicyTests/crossSegmentStopRestoresUnderPlayheadSegmentNotStartSegment()",
+      "result": "Passed"
+    },
+    {
+      "selector": "PlaybackStopCaretRestorePolicyTests/stopFrameOnSegmentBoundaryResolvesToUpperSegment()",
+      "result": "Passed"
+    },
+    {
+      "selector": "PlaybackStopCaretRestorePolicyTests/gapStopReturnsNilSoKeyboardKeepsNoCaret()",
+      "result": "Passed"
+    },
+    {
+      "selector": "PlaybackStopCaretRestorePolicyTests/frameBeforeAnySubtitleReturnsNil()",
+      "result": "Passed"
+    },
+    {
+      "selector": "PlaybackStopCaretRestorePolicyTests/naturalEndUsesTheLastMediaFrameForTargetResolution()",
+      "result": "Passed"
+    },
+    {
+      "selector": "PlaybackStopCaretRestorePolicyTests/naturalEndWithATrailingGapStillReturnsNil()",
+      "result": "Passed"
+    },
+    {
+      "selector": "PlaybackStopCaretRestorePolicyTests/programmaticCaretRestoreSelectionCarriesCommittedFrame()",
+      "result": "Passed"
+    }
+  ]
+}

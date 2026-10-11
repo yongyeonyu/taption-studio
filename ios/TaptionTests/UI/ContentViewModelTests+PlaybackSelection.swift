@@ -8,6 +8,63 @@ import Testing
 @testable import Taption
 
 extension ContentViewModelTests {
+    @Test func mainBoundaryJumpVisitsDetectedCutsWithinSubtitlesAndSilence() {
+        let model = ContentViewModel(previewMode: false)
+        model.videoState = VideoPresentationState(
+            currentTime: 0, duration: 10, currentFrame: 0, totalFrames: 300,
+            fps: 30, resolution: .zero, sourceName: "boundary-cuts.mp4"
+        )
+        let first = SubtitleSegment(index: 1, start: 1, end: 4, text: "Across a cut")
+        let second = SubtitleSegment(index: 2, start: 6, end: 9, text: "Later")
+        model.subtitles = [first, second]
+        model.timelineCutBoundaryCandidates = .detected(frames: [75, 150, 240], totalFrames: 300)
+
+        for frame in [30, 75, 120, 150, 180, 240, 270, 300] {
+            model.jumpToNextBoundary()
+            #expect(model.videoState.currentFrame == frame)
+            if frame == 75 { #expect(model.selectedSubtitleID == first.id) }
+            if frame == 150 { #expect(model.selectedSubtitleID == nil) }
+        }
+        for frame in [270, 240, 180, 150, 120, 75, 30, 0] {
+            model.jumpToPreviousBoundary()
+            #expect(model.videoState.currentFrame == frame)
+        }
+        #expect(model.subtitles == [first, second])
+    }
+
+    @Test func mainBoundaryJumpRefreshesCutCacheAfterAddMoveAndDelete() {
+        let model = ContentViewModel(previewMode: false)
+        model.videoState = VideoPresentationState(
+            currentTime: 2, duration: 10, currentFrame: 60, totalFrames: 300,
+            fps: 30, resolution: .zero, sourceName: "boundary-cache.mp4"
+        )
+        model.subtitles = [SubtitleSegment(index: 1, start: 1, end: 4, text: "Cue")]
+        #expect(model.playbackBoundaryNavigationIndex().sortedFrames == [0, 30, 120, 300])
+
+        for (cuts, expected) in [([75], 75), ([90], 90), ([], 120)] {
+            model.timelineCutBoundaryCandidates = .detected(frames: cuts, totalFrames: 300)
+            model.seek(toFrame: 60, exact: true, clearsSelection: false)
+            model.jumpToNextBoundary()
+            #expect(model.videoState.currentFrame == expected)
+        }
+    }
+
+    @Test func mainBoundaryJumpKeepsFractionalFPSAndDeduplicatesSharedCut() {
+        let model = ContentViewModel(previewMode: false)
+        let fps = 60_000.0 / 1001.0
+        model.videoState = VideoPresentationState(
+            currentTime: 90 / fps, duration: 300 / fps, currentFrame: 90, totalFrames: 300,
+            fps: fps, resolution: .zero, sourceName: "boundary-ntsc.mp4"
+        )
+        model.subtitles = [SubtitleSegment(index: 1, start: 120 / fps, end: 240 / fps, text: "NTSC")]
+        model.timelineCutBoundaryCandidates = .detected(frames: [101, 120, 201], totalFrames: 300)
+        for frame in [101, 120, 201, 240] {
+            model.jumpToNextBoundary()
+            #expect(model.videoState.currentFrame == frame)
+        }
+        #expect(model.videoState.normalizedFPS == fps)
+    }
+
     @Test func activeSubtitleSyncDiagnosticsStayOffTheInteractionHotPath() {
         #expect(
             !PlaybackActiveSubtitleSyncDiagnosticPolicy.shouldLog(

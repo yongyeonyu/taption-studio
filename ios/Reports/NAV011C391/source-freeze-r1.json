@@ -1,0 +1,11 @@
+{
+  "head": "6a8d278fa461e11dc5402e118908ef998e991465",
+  "files": {
+    "ios/Taption/Core/Engine/Policy/PlaybackBoundaryNavigationPolicy.swift": "7b2557a1a6af6425ad08da338cd90940c7c899a20f7a3fc095259191a6523687",
+    "ios/Taption/UI/Release/ContentViewModel+Playback.swift": "9607614ae8509decd0fb3aa69ccdbfb692cf95d6e132d089ba251e87183c50c2",
+    "ios/Taption/UI/Release/Landscape/EditMode/EditorCanvasView+LandscapeEditingFrames.swift": "cca12bd73c2af92a6902353a00293055a84641e7b15b3bead0cc0219cc8d3d4e",
+    "ios/TaptionTests/UI/ContentViewModelTests+PlaybackSelection.swift": "7ce001a2a35c62e49ead62a0de92f2852cde9dbf37b08930591a80b4899a1e77",
+    "ios/TaptionTests/UX/EditorCanvasPopupKeyboardCleanupSourceTests.swift": "dbe099941d90e937386a0baa9e87272053ded99a22633fd1aec0f42f178ca879",
+    "ios/TaptionTests/UX/PlaybackBoundaryNavigationPolicyTests.swift": "af52fa369cb5bb322bdf295af4d335d551eb8e64321d9e7914989d0833cc8480"
+  }
+}

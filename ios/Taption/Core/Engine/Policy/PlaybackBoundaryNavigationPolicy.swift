@@ -6,7 +6,7 @@ enum PlaybackBoundaryNavigationDirection: Sendable {
 }
 
 /// Selection-independent `<<` / `>>` navigation. The playhead is the cursor;
-/// real subtitle edges, video clip edges, user marker frames and timeline
+/// real subtitle edges, video clip edges, detected cuts, user marker frames and timeline
 /// endpoints form one sorted and deduplicated boundary sequence. Markers join
 /// the same snap candidate set as subtitle/clip edges (owner P7), so a
 /// bookmarked instant is reachable with the standard transport controls.
@@ -17,6 +17,7 @@ enum PlaybackBoundaryNavigationPolicy {
         init(
             subtitles: [SubtitleSegment],
             clipBoundaryFrames: [Int],
+            cutBoundaryFrames: [Int] = [],
             markerFrames: [Int] = [],
             fps: Double,
             totalFrames: Int
@@ -24,6 +25,7 @@ enum PlaybackBoundaryNavigationPolicy {
             sortedFrames = PlaybackBoundaryNavigationPolicy.sortedBoundaryFrames(
                 subtitles: subtitles,
                 clipBoundaryFrames: clipBoundaryFrames,
+                cutBoundaryFrames: cutBoundaryFrames,
                 markerFrames: markerFrames,
                 fps: fps,
                 totalFrames: totalFrames
@@ -70,6 +72,7 @@ enum PlaybackBoundaryNavigationPolicy {
     static func sortedBoundaryFrames(
         subtitles: [SubtitleSegment],
         clipBoundaryFrames: [Int],
+        cutBoundaryFrames: [Int] = [],
         markerFrames: [Int] = [],
         fps: Double,
         totalFrames: Int
@@ -83,7 +86,7 @@ enum PlaybackBoundaryNavigationPolicy {
             }
         return Array(
             Set(
-                ([0, resolvedTotalFrames] + subtitleFrames + clipBoundaryFrames + markerFrames)
+                ([0, resolvedTotalFrames] + subtitleFrames + clipBoundaryFrames + cutBoundaryFrames + markerFrames)
                     .map { FrameClockSync.clampedFrame($0, totalFrames: resolvedTotalFrames) }
             )
         ).sorted()
@@ -94,6 +97,7 @@ enum PlaybackBoundaryNavigationPolicy {
         currentFrame: Int,
         subtitles: [SubtitleSegment],
         clipBoundaryFrames: [Int],
+        cutBoundaryFrames: [Int] = [],
         markerFrames: [Int] = [],
         fps: Double,
         totalFrames: Int
@@ -101,6 +105,7 @@ enum PlaybackBoundaryNavigationPolicy {
         BoundaryIndex(
             subtitles: subtitles,
             clipBoundaryFrames: clipBoundaryFrames,
+            cutBoundaryFrames: cutBoundaryFrames,
             markerFrames: markerFrames,
             fps: fps,
             totalFrames: totalFrames
@@ -113,84 +118,43 @@ enum PlaybackBoundaryNavigationPolicy {
 }
 
 struct EditingSubtitleTransportNavigationTarget: Sendable {
-    let segmentID: UUID
+    let segmentID: UUID?
     let frame: Int
 }
 
-/// Edit-mode `<<` / `>>` is subtitle navigation, not unified timeline-boundary
-/// navigation. Clip edges and the current subtitle's end must never consume a
-/// press while a subtitle text-editing session is active.
+/// Editing keeps the same ordered boundary stops as the main transport.
+/// The destination may lie inside the current subtitle or in silence; focus
+/// follows the subtitle at that exact frame without changing the stop itself.
 enum EditingSubtitleTransportNavigationPolicy {
     static func target(
         direction: PlaybackBoundaryNavigationDirection,
-        currentSubtitleID: UUID?,
         currentFrame: Int,
         subtitles: [SubtitleSegment],
+        clipBoundaryFrames: [Int] = [],
+        cutBoundaryFrames: [Int] = [],
+        markerFrames: [Int] = [],
         fps: Double,
         totalFrames: Int
     ) -> EditingSubtitleTransportNavigationTarget? {
-        let orderedEntries = subtitles
-            .filter { !$0.isGap }
-            .map { segment in
-                (
-                    segment: segment,
-                    range: FrameClockSync.segmentFrameRange(for: segment, fps: fps)
-                )
-            }
-            .sorted { lhs, rhs in
-                if lhs.range.lowerBound == rhs.range.lowerBound {
-                    return lhs.segment.index < rhs.segment.index
-                }
-                return lhs.range.lowerBound < rhs.range.lowerBound
-            }
-        guard !orderedEntries.isEmpty else { return nil }
-
-        let anchorIndex: Int?
-        if let currentSubtitleID,
-           let currentIndex = orderedEntries.firstIndex(where: {
-               $0.segment.id == currentSubtitleID
-           }) {
-            anchorIndex = currentIndex
-        } else {
-            anchorIndex = orderedEntries.firstIndex(where: { entry in
-                entry.range.lowerBound <= currentFrame
-                    && currentFrame < entry.range.upperBound
-            })
-        }
-
-        let targetIndex: Int?
-        if let anchorIndex {
-            switch direction {
-            case .backward:
-                targetIndex = orderedEntries.indices.contains(anchorIndex - 1)
-                    ? anchorIndex - 1
-                    : nil
-            case .forward:
-                targetIndex = orderedEntries.indices.contains(anchorIndex + 1)
-                    ? anchorIndex + 1
-                    : nil
-            }
-        } else {
-            switch direction {
-            case .backward:
-                targetIndex = orderedEntries.lastIndex(where: {
-                    $0.range.lowerBound < currentFrame
-                })
-            case .forward:
-                targetIndex = orderedEntries.firstIndex(where: {
-                    $0.range.lowerBound > currentFrame
-                })
-            }
-        }
-
-        guard let targetIndex else { return nil }
-        let target = orderedEntries[targetIndex]
+        let frame = PlaybackBoundaryNavigationPolicy.targetFrame(
+            direction: direction,
+            currentFrame: currentFrame,
+            subtitles: subtitles,
+            clipBoundaryFrames: clipBoundaryFrames,
+            cutBoundaryFrames: cutBoundaryFrames,
+            markerFrames: markerFrames,
+            fps: fps,
+            totalFrames: totalFrames
+        )
+        guard frame != currentFrame else { return nil }
         return EditingSubtitleTransportNavigationTarget(
-            segmentID: target.segment.id,
-            frame: FrameClockSync.clampedFrame(
-                target.range.lowerBound,
-                totalFrames: totalFrames
-            )
+            segmentID: PlaybackStopCaretRestorePolicy.restoreTargetID(
+                subtitles: subtitles,
+                committedFrame: frame,
+                totalFrames: totalFrames,
+                fps: fps
+            ),
+            frame: frame
         )
     }
 }

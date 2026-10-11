@@ -211,8 +211,8 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         #expect(body.contains("textInputNavigationController.beginKeyboardNavigationInteraction("))
         #expect(body.contains("textInputNavigationController.noteBoundaryJumpKeyboardPreservation()"))
         #expect(body.contains("EditingSubtitleTransportNavigationPolicy.target("))
-        #expect(body.contains("onSelectSubtitleWithPlayhead(target.segmentID, targetFrame)"))
-        #expect(body.contains(#""navigation_kind": .string("adjacent_subtitle")"#))
+        #expect(body.contains("onSelectSubtitleWithPlayhead(targetID, targetFrame)"))
+        #expect(body.contains(#""navigation_kind": .string("subtitle_clip_or_cut_boundary")"#))
         try expect(
             "publishBoundaryJumpEditingTarget(",
             before: "scheduleBoundaryJumpFocusAcquisition(",
@@ -221,6 +221,11 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         #expect(source.contains("private func publishBoundaryJumpEditingTarget("))
         #expect(source.contains("private func scheduleBoundaryJumpFocusAcquisition("))
         #expect(source.contains("pendingBoundaryJumpFocusTask?.cancel()"))
+        #expect(body.contains("cutBoundaryFrames: timelineCutBoundaryCandidates.candidates.map(\\.frame)"))
+        #expect(body.contains("markerFrames: timelineMarkers.map(\\.frame)"))
+        #expect(body.contains("if let targetID = target.segmentID"))
+        #expect(!body.contains("onAddSubtitle"))
+
 
         let publishBody = try sourceSlice(
             source,
@@ -229,6 +234,9 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         )
         #expect(publishBody.contains("editorModeTransitionStore.updateEditingSession("))
         #expect(publishBody.contains("timelineNavigationFocusFrame ="))
+        #expect(publishBody.contains("programmaticCaretRestoreSelection = ProgrammaticCaretRestoreSelection("))
+        #expect(publishBody.contains("committedFrame: frame"))
+
         #expect(publishBody.contains(#""logical_target_published_before_callback_return""#))
         #expect(!publishBody.contains("Task.sleep"))
         #expect(!publishBody.contains("DispatchQueue"))

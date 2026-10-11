@@ -28,16 +28,19 @@ extension Notification.Name {
 
 struct PlaybackBoundaryNavigationCache {
     let subtitleRevision: Int
+    let cutBoundaryRevision: Int
     let fps: Double
     let totalFrames: Int
     let index: PlaybackBoundaryNavigationPolicy.BoundaryIndex
 
     func matches(
         subtitleRevision: Int,
+        cutBoundaryRevision: Int,
         fps: Double,
         totalFrames: Int
     ) -> Bool {
         self.subtitleRevision == subtitleRevision
+            && self.cutBoundaryRevision == cutBoundaryRevision
             && self.fps == fps
             && self.totalFrames == totalFrames
     }
@@ -794,6 +797,7 @@ extension ContentViewModel {
         if let cache = playbackBoundaryNavigationCache,
            cache.matches(
                subtitleRevision: subtitleSourceRevision,
+               cutBoundaryRevision: timelineCutBoundaryCandidatesRevision,
                fps: fps,
                totalFrames: totalFrames
            ) {
@@ -810,12 +814,14 @@ extension ContentViewModel {
         let index = PlaybackBoundaryNavigationPolicy.BoundaryIndex(
             subtitles: subtitles,
             clipBoundaryFrames: clipBoundaryFrames,
+            cutBoundaryFrames: timelineCutBoundaryCandidates.candidates.map(\.frame),
             markerFrames: timelineMarkers.markers.map(\.frame),
             fps: fps,
             totalFrames: totalFrames
         )
         playbackBoundaryNavigationCache = PlaybackBoundaryNavigationCache(
             subtitleRevision: subtitleSourceRevision,
+            cutBoundaryRevision: timelineCutBoundaryCandidatesRevision,
             fps: fps,
             totalFrames: totalFrames,
             index: index

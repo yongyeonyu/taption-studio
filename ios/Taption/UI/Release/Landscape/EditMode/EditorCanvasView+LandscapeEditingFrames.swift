@@ -824,15 +824,19 @@ extension EditorCanvasView {
             }
             guard let target = EditingSubtitleTransportNavigationPolicy.target(
                 direction: navigationDirection,
-                currentSubtitleID: currentSubtitleID,
                 currentFrame: videoState.currentFrame,
                 subtitles: subtitles,
+                clipBoundaryFrames: nleTimelineClips
+                    .filter { $0.kind == .video || $0.timelineTrackType == "video" }
+                    .flatMap { [$0.timelineStartFrame, $0.timelineEndFrame] },
+                cutBoundaryFrames: timelineCutBoundaryCandidates.candidates.map(\.frame),
+                markerFrames: timelineMarkers.map(\.frame),
                 fps: videoState.normalizedFPS,
                 totalFrames: timelineTotalFrames
             ) else {
                 logEditorInteractionTrace(
                     action: "edit_mode_subtitle_transport",
-                    phase: "no_adjacent_subtitle",
+                    phase: "at_timeline_endpoint",
                     source: "boundary_jump",
                     fields: [
                         "direction": .string("\(direction)"),
@@ -846,28 +850,38 @@ extension EditorCanvasView {
             // The boundary jump can replace the active subtitle UITextView.
             // Claim the stable responder before that mutation so UIKit never
             // emits a keyboard 498 -> 0 -> 498 collapse.
-            textInputNavigationController.prepareKeyboardRetentionForViewReplacement()
-            onSelectSubtitleWithPlayhead(target.segmentID, targetFrame)
-            let requiresFocusAcquisition = publishBoundaryJumpEditingTarget(
-                target.segmentID,
-                at: targetFrame
-            )
-            if requiresFocusAcquisition {
-                scheduleBoundaryJumpFocusAcquisition(
-                    to: target.segmentID,
+            if target.segmentID != currentSubtitleID {
+                textInputNavigationController.prepareKeyboardRetentionForViewReplacement()
+            }
+            if let targetID = target.segmentID {
+                onSelectSubtitleWithPlayhead(targetID, targetFrame)
+                let requiresFocusAcquisition = publishBoundaryJumpEditingTarget(
+                    targetID,
                     at: targetFrame
                 )
+                if requiresFocusAcquisition {
+                    scheduleBoundaryJumpFocusAcquisition(to: targetID, at: targetFrame)
+                }
+            } else {
+                // A cut in silence is still a transport stop. Keep the edit
+                // session, but never manufacture a subtitle to acquire a caret.
+                cancelDeferredSubtitleEditTextFocus()
+                subtitleEditTextFocusTargetID = nil
+                programmaticCaretRestoreSelection = nil
+                action()
+                timelineNavigationFocusFrame = targetFrame
+                subtitleEditorScrollFollowSource = .boundaryJump
             }
             logEditorInteractionTrace(
                 action: "edit_mode_subtitle_transport",
-                phase: "adjacent_subtitle_selected",
+                phase: "timeline_boundary_selected",
                 source: "boundary_jump",
                 fields: [
                     "direction": .string("\(direction)"),
                     "source_segment_id": .string(currentSubtitleID?.uuidString ?? ""),
-                    "target_segment_id": .string(target.segmentID.uuidString),
+                    "target_segment_id": .string(target.segmentID?.uuidString ?? ""),
                     "target_frame": .int(targetFrame),
-                    "navigation_kind": .string("adjacent_subtitle")
+                    "navigation_kind": .string("subtitle_clip_or_cut_boundary")
                 ],
                 flush: true
             )
@@ -942,6 +956,8 @@ extension EditorCanvasView {
             currentFrame: videoState.currentFrame,
             subtitles: subtitles,
             clipBoundaryFrames: clipBoundaryFrames,
+            cutBoundaryFrames: timelineCutBoundaryCandidates.candidates.map(\.frame),
+            markerFrames: timelineMarkers.map(\.frame),
             fps: fps,
             totalFrames: timelineTotalFrames
         )
@@ -986,10 +1002,15 @@ extension EditorCanvasView {
             ?? editingSubtitleEditorID
             ?? selectedSubtitleID
             ?? activeSubtitleID
-        textInputNavigationController.beginFastVerticalNavigation(
-            to: targetID,
-            from: sourceID
-        )
+        let targetHasFocusedRegistration =
+            textInputNavigationController.hasActiveTextInputRegistration(
+                mode: .timeline,
+                segmentID: targetID
+            )
+            && textInputNavigationController.hasFocusedTextInputRegistration
+        if !targetHasFocusedRegistration {
+            textInputNavigationController.beginFastVerticalNavigation(to: targetID, from: sourceID)
+        }
         cancelDeferredSubtitleEditTextFocus()
         subtitleEditTextFocusTargetID = nil
         // v360 (device 20260718-163012 + owner): moving only the
@@ -1002,12 +1023,6 @@ extension EditorCanvasView {
         // row does not already hold the focused registration, arm fast-navigation
         // focus acquisition and defer the text focus so selection, editing
         // target, focus and caret land together with the keyboard retained.
-        let targetHasFocusedRegistration =
-            textInputNavigationController.hasActiveTextInputRegistration(
-                mode: .timeline,
-                segmentID: targetID
-            )
-            && textInputNavigationController.hasFocusedTextInputRegistration
         // 659 (owner caret contract): a `<<` / `>>` settle is a STOPPED highlight
         // change, so the acquired caret belongs at the end of the new segment,
         // not wherever the outgoing row left it. The decision still runs through
@@ -1021,10 +1036,16 @@ extension EditorCanvasView {
             editorModeTransitionStore.updateEditingSession(
                 editorMode.updatingEditingTarget(
                     targetID,
-                    focusState: .keyboardRetained
+                    focusState: .focused
                 )
             )
         } else {
+            // A cut can be inside a subtitle. A later focus callback must keep
+            // this frame instead of seeking back to that subtitle's start.
+            programmaticCaretRestoreSelection = ProgrammaticCaretRestoreSelection(
+                segmentID: targetID,
+                committedFrame: frame
+            )
             if caretDecision.requestsCaret {
                 textInputNavigationController.requestDocumentEndCaretOnNextFocus(
                     for: targetID

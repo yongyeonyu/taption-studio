@@ -1,5 +1,14 @@
 # 남은 작업
 
+## NAV011C391 · 메인 재생 이전·다음의 자막·컷 통합 경계 이동
+
+- 요청: 메인 재생 위젯 `<<` / `>>`가 자막 세그먼트와 클립/컷 경계 중 현재 프레임에서 가장 가까운 이전·다음 경계에 모두 멈추도록 수정한다. 대표님 iPad 편집을 유지하고 시뮬레이터에서 먼저 검증한다.
+- 원인: 편집 모드 연결부는 인접 자막 시작만 탐색하는 별도 정책으로 전환한다. 일반 탐색은 NLE clip edge를 포함하지만 분석된 컷 후보를 넣지 않는다. 컷 후보 변경도 탐색 cache key에 없다.
+- 허용 경로: `ios/Taption/Core/Engine/Policy/PlaybackBoundaryNavigationPolicy.swift`, `ios/Taption/UI/Release/ContentViewModel+Playback.swift`, `ios/Taption/UI/Release/Landscape/EditMode/EditorCanvasView+LandscapeEditingFrames.swift`, `ios/TaptionTests/UX/PlaybackBoundaryNavigationPolicyTests.swift`, `EditorCanvasPopupKeyboardCleanupSourceTests.swift`, `ios/TaptionTests/UI/ContentViewModelTests+PlaybackSelection.swift`, 관련 입력 콜백 기존 검사, `docs/product_behavior/KEYBOARD_INPUT_SCENES.md`, `temp.md`, `test.md`, `ios/Reports/NAV011C391/`. 기존 프레임 탐색·키보드 보존 소유자를 재사용하며 저장 형식·FPS·컷 판정 자체를 변경하지 않는다.
+- 검증 기준: 일반/편집 모두 자막 시작·끝/NLE clip edge/검출 컷을 시간순으로 방문한다. 같은 프레임은 중복 방문하지 않고 경계 위에서는 다음 경계로 이동한다. 기존 marker·시작/끝 이동은 유지한다. 컷 추가·이동·삭제 후 캐시가 갱신되며 컷이 자막 내부/무음에 있어도 건너뛰지 않는다. caret 재취득이 컷 프레임을 자막 시작으로 되돌리지 않고 무음 이동으로 자막을 생성하지 않는다.
+- 소스/시뮬레이터 완료: 공통 경계 정책에 검출/수동 컷을 포함하고 편집 모드도 같은 순서로 이동한다. 컷 revision으로 cache를 갱신하며 컷 내부 caret 복원은 해당 프레임을 보존한다. exact29/29·UI runner1/1 PASS, 누락/실패/스킵0. 실제 메인 버튼의 일반 모드330→450→660, 편집 모드450→330→450 및 무음/끝660→900→660→450을 확인했다. 편집/caret 유지, 자막 행3개 유지. `Reports/NAV011C391/result.md`, `selector-verdict-r1.json`, `runtime-verdict.json`.
+- 남은 gate: 대표님이 편집 중인 iPad는 조작/설치하지 않았다. 다음 후보 설치 뒤 실제 프로젝트의 이전·다음 버튼, 영상/플레이헤드와 키보드 보존을 확인한다. 시뮬레이터는 통제 영상이며 실제 decoder/외부 키보드 증거로 확대하지 않는다.
+
 ## KEY011N390 · 자막 중간 Shift+Enter 줄바꿈 재발
 
 - 요청: 편집 중인 자막 중간에서 외부 키보드 Shift+Enter로 두 줄이 만들어지지 않는 문제를 확인·수정한다. KEY010F381의 구현 이후 실제 사용 재발로 분리하며 기존 물리 키보드 검증 미완료를 유지한다. iPad 편집·프로젝트를 건드리지 않고 시뮬레이터로 검증한다.

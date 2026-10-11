@@ -1,0 +1,14 @@
+{
+  "requested": 1,
+  "executed": 1,
+  "passed": 1,
+  "failed": 0,
+  "skipped": 0,
+  "missing": [],
+  "tests": [
+    {
+      "selector": "RemoteControlUITests/testRemoteControlSession()",
+      "result": "Passed"
+    }
+  ]
+}
