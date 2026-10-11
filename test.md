@@ -1,5 +1,12 @@
 # 검증 기록
 
+## SPL011I392 · 자막 분할 끝 커서의 3분할 및 시간 위치 (2026-10-11 KST)
+
+- 녹화에서 끝 글자 커서 확정 후510→512행·원문/무음/New subtitle을 확인했다. 최신 업로드 16:25 로그의 별도16:19 재현은330프레임을198/66/66으로 분배했다. 요청 프레임을 무시하는60/20/20% 분기 및 짧은 자막의 placeholder 대체를 제거하고 지정 프레임에서 원문/무음 두 구간으로 수정했다. 미리보기 빈쪽도 무음이며0.1초 최소 제한/FPS/저장 형식을 유지한다.
+- 수정 전 exact5 실행·1 PASS/4 FAIL. 수정 후 simulator build/test exit0, exact42/42 PASS·실패/스킵/누락0·zero-execution PASS. 60000/1001fps F26817, 처음/중간/끝 글자, 최소 길이/불가 길이, 인접 자막 및 한 번 Undo/Redo, 동기 committed 게시와 기존 caret 분할 계약을 검증했다. 동결3파일 해시 일치.
+- UI: 기존 debug entry로 production popup을 열고 실제 커서/확인/취소/Undo/Redo를 눌렀다. F150에서0–150/150–330 두 구간, 전체3→4행, placeholder0. 취소3행 유지·Undo/Redo4→3→4. RemoteControl exact1/1 PASS·정상 quit/종료0. `Reports/SPL011I392/result.md`, `runtime-verdict.json`, `ui-selector-verdict.json`.
+- 제한/보존: 초기 메인 I는 경계 정렬로 관측되어 분할창 생성과 구분했다. 소프트 키보드에 가려진 초기 harness 시도는 제외하고 새 fixture의39211–39216만 채택했다. decoder/실물 외부 키보드/현재 iPad의 편집 흐름 PASS로 확대하지 않는다. 물리 iPad 설치·재실행·조작 및 사용자 프로젝트·57/78 큐 쓰기는 하지 않았다. 다음 물리 gate는 temp.md에 유지한다.
+
 ## NAV011C391 · 메인 재생 자막·클립·컷 경계 이동 (2026-10-11 KST)
 
 - 원인/수정: 편집 모드의 인접 자막 전용 탐색을 일반 모드와 같은 프레임 경계 정책으로 연결했다. 자막 시작·끝, NLE clip edge, 검출/수동 컷, 기존 marker와 양 끝을 정렬·중복 제거한다. 컷 revision을 탐색 cache key에 포함했다. 컷이 자막 중간에 있으면 커서 재취득도 그 프레임을 유지하며 무음 이동은 자막을 생성하지 않는다.

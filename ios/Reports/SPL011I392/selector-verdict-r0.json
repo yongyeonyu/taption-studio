@@ -1,0 +1,21 @@
+{
+  "requested": [
+    "TaptionTests/ContentViewModelTests/splitSubtitleSegmentAtEndCreatesOnlyTrailingSilenceAtRequestedFrame()",
+    "TaptionTests/ContentViewModelTests/subtitleSplitPopupCursorExtremesKeepTheRequestedNTSCFrame()",
+    "TaptionTests/ContentViewModelTests/subtitleSplitTimingLimitsMatchPreviewForEveryTextPartition()",
+    "TaptionTests/ContentViewModelTests/minimumLengthTrailingSplitDoesNotInventSubtitleText()",
+    "TaptionTests/ContentViewModelTests/tooShortSubtitleSplitKeepsDocumentAndHistoryUnchanged()"
+  ],
+  "executed": [
+    "ContentViewModelTests/splitSubtitleSegmentAtEndCreatesOnlyTrailingSilenceAtRequestedFrame()",
+    "ContentViewModelTests/subtitleSplitPopupCursorExtremesKeepTheRequestedNTSCFrame()",
+    "ContentViewModelTests/subtitleSplitTimingLimitsMatchPreviewForEveryTextPartition()",
+    "ContentViewModelTests/minimumLengthTrailingSplitDoesNotInventSubtitleText()",
+    "ContentViewModelTests/tooShortSubtitleSplitKeepsDocumentAndHistoryUnchanged()"
+  ],
+  "total": 5,
+  "passed": 1,
+  "failed": 4,
+  "skipped": 0,
+  "verdict": "Expected pre-fix regression failure; 3 rows and invented text reproduced."
+}

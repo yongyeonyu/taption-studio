@@ -952,9 +952,6 @@ extension ContentViewModel {
             : splitTextWithoutLeadingDash(rawLeftText)
         let sharesRawText = rawRightText == rawLeftText
         let isLeadingSplit = leftText.isEmpty
-        let isTrailingSplit = sharesRawText
-            ? isLeadingSplit
-            : rawRightText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
 
         if isLeadingSplit {
             let totalFrames = endFrame - startFrame
@@ -1008,88 +1005,14 @@ extension ContentViewModel {
             }
         }
 
-        if isTrailingSplit {
-            let totalFrames = endFrame - startFrame
-            if totalFrames >= minimumFrames * 3 {
-                let leftFrames = max(minimumFrames, Int(Double(totalFrames) * 0.6))
-                let silenceFrames = max(minimumFrames, Int(Double(totalFrames) * 0.2))
-
-                let leftEndFrame = startFrame + leftFrames
-                let silenceEndFrame = leftEndFrame + silenceFrames
-                let nextPersistentIndex = nextSubtitlePersistentIndex()
-
-                let left = preanalyzingSpeakerAvatarPerformance(in: SubtitleSegment(
-                    id: current.id,
-                    index: current.index,
-                    start: FrameTimeQuantizer.time(for: startFrame, rate: frameRate),
-                    end: FrameTimeQuantizer.time(for: leftEndFrame, rate: frameRate),
-                    text: leftText,
-                    speaker: current.speaker,
-                    speakerLineAssignments: current.speakerLineAssignments,
-                    speakerAvatarLinePerformances: current.speakerAvatarLinePerformances,
-                    isGap: false,
-                    source: current.source
-                ))
-                let silence = SubtitleTimelineRows.silenceSegment(
-                    startFrame: leftEndFrame,
-                    endFrame: silenceEndFrame,
-                    fps: fps,
-                    index: nextPersistentIndex
-                )
-                let right = preanalyzingSpeakerAvatarPerformance(in: SubtitleSegment(
-                    index: nextPersistentIndex + 1,
-                    start: FrameTimeQuantizer.time(for: silenceEndFrame, rate: frameRate),
-                    end: FrameTimeQuantizer.time(for: endFrame, rate: frameRate),
-                    text: AppUIStrings.newSubtitleText,
-                    speaker: current.speaker,
-                    speakerLineAssignments: current.speakerLineAssignments,
-                    speakerAvatarLinePerformances: current.speakerAvatarLinePerformances,
-                    isGap: false,
-                    source: current.source
-                ))
-
-                let before = subtitles
-                var updated = before
-                updated[index] = left
-                updated.insert(contentsOf: [silence, right], at: index + 1)
-                commitSubtitles(
-                    updated,
-                    replacingBeforeRange: index..<(index + 1)
-                )
-                selectedSubtitleID = right.id
-                registerSubtitleEdit(
-                    before: before,
-                    beforeRange: index..<(index + 1),
-                    afterRange: index..<(index + 3)
-                )
-                statusMessage = AppUIStrings.subtitleSplitMessage
-                logAutomation(
-                    "subtitle_segment_split_with_silence",
-                    fields: [
-                        "segment_id": .string(segmentID.uuidString),
-                        "start_frame": .int(startFrame),
-                        "left_end_frame": .int(leftEndFrame),
-                        "silence_end_frame": .int(silenceEndFrame),
-                        "end_frame": .int(endFrame),
-                        "status": .string("ok")
-                    ]
-                )
-                return
-            }
-        }
-
         let splitFrame = max(startFrame + minimumFrames, min(endFrame - minimumFrames, requestedSplitFrame))
-        var rightText = sharesRawText
+        let rightText = sharesRawText
             ? leftText
             : splitTextWithoutLeadingDash(rawRightText)
         guard !leftText.isEmpty else {
             statusMessage = AppUIStrings.subtitleSplitUnavailableMessage
             return
         }
-        if rightText.isEmpty {
-            rightText = AppUIStrings.newSubtitleText
-        }
-
         let before = subtitles
         let nextPersistentIndex = nextSubtitlePersistentIndex()
         let rawLeft = SubtitleSegment(
@@ -1104,7 +1027,14 @@ extension ContentViewModel {
             isGap: false,
             source: current.source
         )
-        let rawRight = SubtitleSegment(
+        // An empty text half is silence at the same requested frame. Never
+        // redistribute the duration or invent a third caption on confirmation.
+        let rawRight = rightText.isEmpty ? SubtitleTimelineRows.silenceSegment(
+            startFrame: splitFrame,
+            endFrame: endFrame,
+            fps: fps,
+            index: nextPersistentIndex
+        ) : SubtitleSegment(
             index: nextPersistentIndex,
             start: FrameTimeQuantizer.time(for: splitFrame, rate: frameRate),
             end: FrameTimeQuantizer.time(for: endFrame, rate: frameRate),
@@ -1121,7 +1051,7 @@ extension ContentViewModel {
         let left = leftText == current.text
             ? rawLeft
             : preanalyzingSpeakerAvatarPerformance(in: rawLeft)
-        let right = rightText == current.text
+        let right = rawRight.isGap || rightText == current.text
             ? rawRight
             : preanalyzingSpeakerAvatarPerformance(in: rawRight)
         // Build the count-changing document once at its final capacity. Copying
@@ -1139,7 +1069,7 @@ extension ContentViewModel {
         // second full reference before history/dirty-state publication; only
         // the exact replacement rows are needed from here.
         updated.removeAll(keepingCapacity: false)
-        selectedSubtitleID = right.id
+        selectedSubtitleID = right.isGap ? left.id : right.id
         registerSubtitleEdit(
             before: before,
             beforeRange: beforeRange,

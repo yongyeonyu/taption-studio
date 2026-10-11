@@ -81,6 +81,17 @@ Normal mode and text-edit mode use this same transient presentation, handle,
 arrow, diamond and commit path. Edit mode may add text focus, but it must not
 fork or weaken any subtitle-segment behavior.
 
+## Subtitle split confirmation
+
+The split popup owns an independent text cursor and timeline split frame.
+Moving the text cursor changes only the text partition. Confirmation creates
+exactly two contiguous ranges at the requested frame, clamped only to the
+existing 0.1-second minimum for each side. A blank text half remains silence;
+it must not insert placeholder text, a third row or proportional time ranges.
+Preview and commit expose the same boundary and silence state. When the right
+half is silence, keep the remaining real subtitle selected. Confirmation is
+one document/Undo transaction; cancellation does not modify the document.
+
 ## Protected interaction owner and visual contract
 
 `TaptionCoreEngine/SubtitleEditing/` owns the public UI-free subtitle behavior:

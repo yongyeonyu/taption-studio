@@ -154,44 +154,138 @@ extension ContentViewModelTests {
         #expect(model.subtitles[1].text == "Right")
     }
 
-    @Test func splitSubtitleSegmentAtEndCreatesSilenceAndNewSubtitle() {
+    @Test func splitSubtitleSegmentAtEndCreatesOnlyTrailingSilenceAtRequestedFrame() throws {
         let model = ContentViewModel(previewMode: false)
-        let segment = SubtitleSegment(index: 1, start: 1.0, end: 4.0, text: "Hello there world")
+        let segment = SubtitleSegment(index: 1, start: 1, end: 4, text: "Hello there world")
         model.videoState = VideoPresentationState(
-            currentTime: 0,
-            duration: 5,
-            currentFrame: 0,
-            totalFrames: 150,
-            fps: 30,
-            resolution: .zero,
-            sourceName: "sample.mp4"
+            currentTime: 2.5, duration: 5, currentFrame: 75, totalFrames: 150,
+            fps: 30, resolution: .zero, sourceName: "split.mp4"
         )
         model.subtitles = [segment]
 
-        model.splitSubtitleSegment(
-            segmentID: segment.id,
-            splitFrame: 120,
-            leftText: "Hello there world",
-            rightText: ""
+        model.splitSubtitleSegment(segmentID: segment.id, splitFrame: 105,
+                                   leftText: segment.text, rightText: "")
+
+        try #require(model.subtitles.count == 2)
+        #expect(model.subtitles.map(\.index) == [1, 2])
+        #expect(model.subtitles[0].id == segment.id)
+        #expect(model.subtitles[0].text == segment.text)
+        #expect(model.subtitles.map(\.isGap) == [false, true])
+        #expect(model.subtitles[1].text.isEmpty)
+        #expect(model.subtitles.map { Int(($0.start * 30).rounded()) } == [30, 105])
+        #expect(model.subtitles.map { Int(($0.end * 30).rounded()) } == [105, 120])
+        #expect(model.selectedSubtitleID == segment.id)
+        #expect(model.videoState.currentFrame == 75)
+        #expect(model.subtitleUndoCount == 1)
+        let committed = model.subtitles
+        #expect(model.undoSubtitleEdit())
+        #expect(model.subtitles == [segment])
+        #expect(!model.canUndoSubtitleEdit)
+        #expect(model.redoSubtitleEdit())
+        #expect(model.subtitles == committed)
+    }
+
+    @Test func subtitleSplitPopupCursorExtremesKeepTheRequestedNTSCFrame() throws {
+        let fps = 60_000.0 / 1_001.0
+        let text = "그래서 헤드램프 모양까지 좀 크게 바뀌었어요"
+        // Recording: the text cursor moves to its end, independently of F26817.
+        for cursor in [0, 10, text.count] {
+            let segment = SubtitleSegment(index: 2, start: 26615 / fps,
+                                          end: 26920 / fps, text: text, speaker: "00")
+            let before = SubtitleSegment(index: 1, start: 26000 / fps,
+                                         end: 26615 / fps, text: "Before")
+            let after = SubtitleSegment(index: 3, start: 26920 / fps,
+                                        end: 27300 / fps, text: "After")
+            let model = ContentViewModel(previewMode: false)
+            model.videoState = VideoPresentationState(
+                currentTime: 26817 / fps, duration: 107669 / fps,
+                currentFrame: 26817, totalFrames: 107669, fps: fps,
+                resolution: .zero, sourceName: "recording-timing.mp4"
+            )
+            model.subtitles = [before, segment, after]
+            let draft = SubtitleSplitDraftState(segment: segment, splitFrame: 26817, fps: fps)
+                .updatingTextCursor(cursor)
+            let preview = SubtitleSegmentSplitPreview.rows(from: [segment], preview: draft.preview, fps: fps)
+            let parts = draft.textParts
+            model.splitSubtitleSegment(segmentID: segment.id, splitFrame: draft.splitFrame,
+                                       leftText: parts.left, rightText: parts.right)
+
+            try #require(model.subtitles.count == 4)
+            try #require(preview.count == 2)
+            #expect(model.subtitles.first == before && model.subtitles.last == after)
+            let committed = Array(model.subtitles[1...2])
+            for rows in [preview, committed] {
+                #expect(rows.map { Int(($0.start * fps).rounded()) } == [26615, 26817])
+                #expect(rows.map { Int(($0.end * fps).rounded()) } == [26817, 26920])
+                #expect(rows.map(\.text) == [parts.left, parts.right])
+                #expect(rows.map(\.isGap) == [cursor == 0, cursor == text.count])
+            }
+            #expect(!committed.contains { $0.text == AppUIStrings.newSubtitleText })
+            #expect(model.videoState.currentFrame == 26817)
+            #expect(model.videoState.fps == fps)
+            #expect(model.subtitleUndoCount == 1)
+        }
+    }
+
+    @Test func subtitleSplitTimingLimitsMatchPreviewForEveryTextPartition() throws {
+        // Independent expected frames include both minimum-span clamps and
+        // distinct interior requests; moving only text must never move time.
+        let requests = [(30, 33), (31, 33), (50, 50), (105, 105), (118, 117), (120, 117)]
+        for cursor in [0, 4, 9] {
+            for (requested, expected) in requests {
+                let segment = SubtitleSegment(index: 1, start: 1, end: 4, text: "LeftRight")
+                let model = ContentViewModel(previewMode: false)
+                model.videoState = VideoPresentationState(
+                    currentTime: 0, duration: 4, currentFrame: 0, totalFrames: 120,
+                    fps: 30, resolution: .zero, sourceName: "limits.mp4"
+                )
+                model.subtitles = [segment]
+                let draft = SubtitleSplitDraftState(segment: segment, splitFrame: requested, fps: 30)
+                    .updatingTextCursor(cursor)
+                let preview = SubtitleSegmentSplitPreview.rows(from: [segment], preview: draft.preview, fps: 30)
+                model.splitSubtitleSegment(segmentID: segment.id, splitFrame: draft.splitFrame,
+                                           leftText: draft.textParts.left, rightText: draft.textParts.right)
+                try #require(model.subtitles.count == 2)
+                try #require(preview.count == 2)
+                for rows in [preview, model.subtitles] {
+                    #expect(rows.map { Int(($0.start * 30).rounded()) } == [30, expected])
+                    #expect(rows.map { Int(($0.end * 30).rounded()) } == [expected, 120])
+                    #expect(rows.map(\.isGap) == [cursor == 0, cursor == 9])
+                }
+            }
+        }
+    }
+
+    @Test func minimumLengthTrailingSplitDoesNotInventSubtitleText() throws {
+        let model = ContentViewModel(previewMode: false)
+        let segment = SubtitleSegment(index: 1, start: 0, end: 0.2, text: "원문")
+        model.videoState = VideoPresentationState(
+            currentTime: 0.1, duration: 1, currentFrame: 3, totalFrames: 30,
+            fps: 30, resolution: .zero, sourceName: "short.mp4"
         )
+        model.subtitles = [segment]
+        model.splitSubtitleSegment(segmentID: segment.id, splitFrame: 3,
+                                   leftText: segment.text, rightText: " ")
+        try #require(model.subtitles.count == 2)
+        #expect(model.subtitles.map(\.text) == ["원문", ""])
+        #expect(model.subtitles.map(\.isGap) == [false, true])
+        #expect(model.subtitles[0].end == 0.1 && model.subtitles[1].start == 0.1)
+        #expect(model.selectedSubtitleID == segment.id)
+    }
 
-        #expect(model.subtitles.count == 3)
-        #expect(model.subtitles.map(\.index) == [1, 2, 3])
-        #expect(model.subtitles[0].text == "Hello there world")
-        #expect(model.subtitles[0].isGap == false)
-        #expect(model.subtitles[1].text == "")
-        #expect(model.subtitles[1].isGap == true)
-        #expect(model.subtitles[2].text == AppUIStrings.newSubtitleText)
-        #expect(model.subtitles[2].isGap == false)
-
-        #expect(abs(model.subtitles[0].start - 1.0) < 0.0001)
-        #expect(abs(model.subtitles[0].end - 2.8) < 0.0001)
-        #expect(abs(model.subtitles[1].start - 2.8) < 0.0001)
-        #expect(abs(model.subtitles[1].end - 3.4) < 0.0001)
-        #expect(abs(model.subtitles[2].start - 3.4) < 0.0001)
-        #expect(abs(model.subtitles[2].end - 4.0) < 0.0001)
-
-        #expect(model.selectedSubtitleID == model.subtitles[2].id)
+    @Test func tooShortSubtitleSplitKeepsDocumentAndHistoryUnchanged() {
+        let model = ContentViewModel(previewMode: false)
+        let segment = SubtitleSegment(index: 1, start: 0, end: 5.0 / 30, text: "Short")
+        model.videoState = VideoPresentationState(
+            currentTime: 0, duration: 1, currentFrame: 0, totalFrames: 30,
+            fps: 30, resolution: .zero, sourceName: "short.mp4"
+        )
+        model.subtitles = [segment]
+        model.splitSubtitleSegment(segmentID: segment.id, splitFrame: 3,
+                                   leftText: segment.text, rightText: "")
+        #expect(model.subtitles == [segment])
+        #expect(!model.canUndoSubtitleEdit)
+        #expect(model.statusMessage == AppUIStrings.subtitleSplitUnavailableMessage)
     }
 
     @Test func splitSubtitleSegmentAtStartCreatesSilenceAndOriginalText() {

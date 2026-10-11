@@ -1,5 +1,15 @@
 # 남은 작업
 
+## SPL011I392 · 자막 분할 끝 커서의 3분할과 시간 경계 오류
+
+- 요청: 편집 모드의 분할 동작과 끝 글자 커서에서 세 구간이 생기는 현상을 녹화/업로드 로그로 확인하고, 현재 지정한 위치에서 정확히 분할되도록 수정한다. 사용 중인 iPad 조작·설치 없이 시뮬레이터에서 검증한다.
+- 원인: `splitSubtitleSegment`의 오른쪽 빈 문자열 분기가 요청 프레임을 무시하고 전체 길이의 60/20/20%로 원문·무음·`New subtitle`을 생성한다. 녹화 510→512행 및 16:25 업로드 로그의 `subtitle_segment_split_with_silence`가 같은 경로를 뒷받침한다(서로 다른 시각의 재현).
+- 해결/허용 경로: `ios/Taption/UI/Release/ContentViewModel+SubtitleSegmentEdit.swift`, `ios/Taption/UX/Release/SubtitleSegmentSplitPreview.swift`, `ios/TaptionTests/UI/ContentViewModelTests+Boundary.swift`, `ios/TaptionTests/UX/SubtitleSplitDraftStateTests.swift`, `docs/product_behavior/SUBTITLE_SEGMENT_UX_SCENARIO.md`, temp.md/test.md, `ios/Reports/SPL011I392/`. 지정 시간에서 두 구간만 만들고 빈 텍스트 쪽은 무음으로 보존한다. 기존 최소 길이 0.1초 제한, FPS·원본·저장 형식을 유지한다.
+- 검증 기준: 글자 처음/중간/끝, 시간 중간/양끝 최소 제한, 60000/1001fps에서 미리보기·확정의 동일한 프레임과 두 구간, 새 문구 자동 생성 0, 한 번 Undo/Redo, 인접 자막 보존, callback 내 게시를 검사한다. 실제 분할창 확인/취소와 반복 분할을 시뮬레이터로 확인하고 물리 키 입력·현재 iPad 설치와 구분한다.
+
+- 소스/시뮬레이터 완료: 기존 60/20/20% 세 구간과 짧은 자막의 placeholder 생성 경로를 제거했다. 빈쪽은 무음, 미리보기와 확정은 같은 프레임이다. 수정 전 exact5 중4 FAIL, 수정 후42/42 PASS·실패/누락/스킵0. 실제 popup의 처음/중간/끝 확정 및 취소·Undo/Redo를 검증했다. UI runner1/1 PASS·quit/종료0. 근거 `Reports/SPL011I392/result.md`, `selector-verdict-r1.json`, `runtime-verdict.json`.
+- 남은 gate: 대표님 사용 중인 iPad에는 설치·조작하지 않았다. 기존 debug entry로 production popup을 열어 실제 UI를 검사했고, 현재 메인 I는 경계 정렬로 관측돼 그 입력 자체의 3분할 재현과 수정 후 물리 키보드/편집 흐름은 다음 후보에서 확인한다. 이번 수정이 iPad에 설치됐다고 보고하지 않는다.
+
 ## NAV011C391 · 메인 재생 이전·다음의 자막·컷 통합 경계 이동
 
 - 요청: 메인 재생 위젯 `<<` / `>>`가 자막 세그먼트와 클립/컷 경계 중 현재 프레임에서 가장 가까운 이전·다음 경계에 모두 멈추도록 수정한다. 대표님 iPad 편집을 유지하고 시뮬레이터에서 먼저 검증한다.

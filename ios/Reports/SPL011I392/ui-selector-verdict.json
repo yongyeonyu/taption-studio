@@ -1,0 +1,17 @@
+{
+  "selector": "TaptionUITests/RemoteControlUITests/testRemoteControlSession()",
+  "executed": [
+    {
+      "selector": "RemoteControlUITests/testRemoteControlSession()",
+      "result": "Passed"
+    }
+  ],
+  "counts": {
+    "totalTestCount": 1,
+    "passedTests": 1,
+    "failedTests": 0,
+    "skippedTests": 0
+  },
+  "quit_command": 39216,
+  "pass": true
+}

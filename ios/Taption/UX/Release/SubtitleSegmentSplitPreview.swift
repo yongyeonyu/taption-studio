@@ -45,7 +45,7 @@ nonisolated struct SubtitleSegmentSplitPreview: Equatable, Sendable {
             speaker: current.speaker,
             speakerLineAssignments: current.speakerLineAssignments,
             speakerAvatarLinePerformances: current.speakerAvatarLinePerformances,
-            isGap: false,
+            isGap: preview.leftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
             source: current.source
         )
         let right = SubtitleSegment(
@@ -60,7 +60,7 @@ nonisolated struct SubtitleSegmentSplitPreview: Equatable, Sendable {
             speaker: current.speaker,
             speakerLineAssignments: current.speakerLineAssignments,
             speakerAvatarLinePerformances: current.speakerAvatarLinePerformances,
-            isGap: false,
+            isGap: preview.rightText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
             source: current.source
         )
 

@@ -1,0 +1,31 @@
+{
+  "pass": true,
+  "simulator": "9A9B8A89-20D0-4E44-BE25-525DEC18107B",
+  "fixture": "CUR011S383/fixture/caret.mp4 + caret.srt",
+  "admitted_commands": [
+    39211,
+    39212,
+    39213,
+    39214,
+    39215,
+    39216
+  ],
+  "entry": "Existing AISS_FORCE_SUBTITLE_SPLIT_POPUP opens production popup; actual cursor/confirm/cancel/undo/redo UI used.",
+  "split_frame": 150,
+  "fps": 30,
+  "initial_timeline_rows": 3,
+  "committed_timeline_rows": 4,
+  "cases": {
+    "end": "original 0-150 + silence 150-330",
+    "middle": "left 0-150 + right 150-330",
+    "start": "silence 0-150 + original 150-330",
+    "cancel": "3 original rows, no split boundary",
+    "undo_redo": "one undo 4->3, one redo 3->4"
+  },
+  "placeholder_count": 0,
+  "limitations": [
+    "Decoder disabled; no physical playback or keyboard proof.",
+    "Preliminary I alignment action did not open a split popup. Earlier frame-jump/cut-selector harness attempts are excluded; soft-keyboard occlusion affected test fixture inputs.",
+    "Current iPad was not operated or installed."
+  ]
+}
