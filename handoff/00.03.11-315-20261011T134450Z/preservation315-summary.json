@@ -1,0 +1,40 @@
+{
+  "status": "PASS",
+  "projects": {
+    "files": 519,
+    "byte_identical": 517,
+    "missing": 0,
+    "added": 0,
+    "changed_derived_waveform_files": [
+      "포르쉐 바이브 최종/포르쉐 바이브 최종.assets/waveform-source-peaks-1bd0f81f345bc931.manifest.json",
+      "포르쉐 바이브 최종/포르쉐 바이브 최종.assets/waveform-source-peaks-1bd0f81f345bc931.tpwpeak"
+    ]
+  },
+  "queues": {
+    "queue57_files_identical": 15,
+    "queue78_files_identical": 76,
+    "missing": 0,
+    "changed": 0
+  },
+  "original_project": {
+    "name": "포르쉐 바이브 최종",
+    "subtitle_records": 491,
+    "display_rows": 506,
+    "clips": 223,
+    "cut_boundaries": 222,
+    "fps": {
+      "denominator": 1001,
+      "numerator": 60000
+    },
+    "total_frames": 107669,
+    "saved_playhead_frame": 59620,
+    "srt_and_frame_sidecars_byte_identical": true,
+    "edit_environment_unchanged": true
+  },
+  "evidence": [
+    "preservation-before-manifest.json",
+    "preservation-after-manifest.json",
+    "preservation-after-verdict.json",
+    "final315.png"
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "candidate": {
+    "version": "00.03.11",
+    "build": "315",
+    "sha": "6d55175d53a68badb8be0eaa466f68930a7354a8",
+    "clean_before_build": true
+  },
+  "head": "6d55175d53a68badb8be0eaa466f68930a7354a8",
+  "remote_sha": "6d55175d53a68badb8be0eaa466f68930a7354a8",
+  "status": "",
+  "admitted_utc": "2026-10-11T13:44:50.480824+00:00"
+}

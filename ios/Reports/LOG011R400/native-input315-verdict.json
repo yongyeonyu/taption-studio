@@ -1,0 +1,39 @@
+{
+  "session_id": "87957FEA-C39F-4401-B3F7-6B662C6A01BB",
+  "record_count": 79,
+  "phases": [
+    "become_first_responder_attempt_completed",
+    "become_first_responder_forwarded",
+    "did_begin_editing",
+    "focus_acquired",
+    "focus_request_rejected_competing_surface",
+    "focus_requested",
+    "focus_retry_attempt",
+    "hardware_action",
+    "hardware_began",
+    "hardware_ended",
+    "repaired_parent_focus_from_live_responder",
+    "representable_update_focus_policy",
+    "resign_first_responder_forwarded",
+    "selection_published",
+    "should_begin_editing",
+    "software_keyboard_suppression_changed",
+    "suppressed_recent_touch_refocus_for_explicit_hide",
+    "text_view_created",
+    "text_view_dismantling"
+  ],
+  "received_control_keys": [
+    40,
+    80
+  ],
+  "caret_published": true,
+  "body_fields_absent": true,
+  "scope": "Normal installed315, original saved caption, no text typing; touched pencil, XCTest Left and Enter. Native screenshot confirms original frame before/after separately.",
+  "physical_ui_runner": "First runner killed with signal kill after help query. App remained active; root system crash index contains no matching new report. Cause unproved.",
+  "readback_retry_selector": "ui-readback315-r2-selector-verdict.json",
+  "readback_retry_result": "1/1 passed, missing/failed/skipped0",
+  "native_final_screen": "final315.png",
+  "returned_project": "포르쉐 바이브 최종",
+  "returned_frame": 59620,
+  "returned_display_rows": 506
+}

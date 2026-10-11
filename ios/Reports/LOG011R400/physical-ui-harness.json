@@ -1,0 +1,13 @@
+{
+  "xctestrun": "/tmp/taption-dev010p372-device/Build/Products/Taption_Taption_iphoneos27.0-arm64.xctestrun",
+  "sha256": "818376b8b788fd517c3c56c0e1ea00e4c722115a45863bfd585189d8a3540eeb",
+  "ui_harness_source_unchanged_since314": true,
+  "test_configurations": [
+    {
+      "BlueprintName": "TaptionUITests",
+      "TestBundlePath": "__TESTHOST__/PlugIns/TaptionUITests.xctest",
+      "TestHostPath": "__TESTROOT__/Debug-iphoneos/TaptionUITests-Runner.app",
+      "UITargetAppPath": "__TESTROOT__/Debug-iphoneos/Taption.app"
+    }
+  ]
+}

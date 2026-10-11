@@ -1,0 +1,26 @@
+{
+  "projects": {
+    "files_before": 519,
+    "files_after": 519,
+    "missing": [],
+    "added": [],
+    "changed": [
+      "포르쉐 바이브 최종/포르쉐 바이브 최종.assets/waveform-source-peaks-1bd0f81f345bc931.manifest.json",
+      "포르쉐 바이브 최종/포르쉐 바이브 최종.assets/waveform-source-peaks-1bd0f81f345bc931.tpwpeak"
+    ]
+  },
+  "queue57": {
+    "files_before": 15,
+    "files_after": 15,
+    "missing": [],
+    "added": [],
+    "changed": []
+  },
+  "queue78": {
+    "files_before": 76,
+    "files_after": 76,
+    "missing": [],
+    "added": [],
+    "changed": []
+  }
+}

@@ -4,7 +4,7 @@
 - Document version: `00.03.11-ios`
 - App build number: `315`
 - Request: `LOG011R400`. 실시간 편집 진단, 다방면 리뷰 수정, main 커밋·푸시와 iPad 설치.
-- Source freeze: `ios/Reports/LOG011R400/source-freeze-r2.json`의 앱/집중 검사 소스를 유지하고 버전 소유자만 갱신한다. 설치 후보는 이번 버전 컷 커밋으로 기록하며, 이후 결과 문서 커밋과 구분한다.
+- Source freeze: `ios/Reports/LOG011R400/source-freeze-r2.json`의 앱/집중 검사 소스를 유지하고 버전 소유자만 갱신한다. 설치 후보는 `6d55175d53a68badb8be0eaa466f68930a7354a8`이며 이후 결과 문서 커밋과 구분한다.
 - Delivery scope: connected iPad install, installed version/source readback, normal launch/log readiness and latest project/queue preservation. TestFlight는 이번 요청에 포함하지 않는다.
 
 ## Changes
@@ -20,7 +20,9 @@
 - 실제 첨부 녹화와 통제 자막을 사용한 시뮬레이터 화면/로그9항목 PASS. 줄바꿈 표시, Enter 종료, Undo/Redo와 문서 게시 revision 연결, 제어키 allowlist, 본문 비노출을 확인했다. XCTest 합성 키이며 물리 키보드 관측과 구분한다.
 - 독립 읽기 전용 리뷰3개와 최종 동시성/입력 리뷰를 반영했다. 확정된 idle tail 기록 누락과 입력 잠금 우회를 수정했다. 도움말의 현재 정상 카탈로그에서 추가 동작 결함은 재현되지 않았다.
 - iPad 설치 전 최신 ‘포르쉐 바이브 최종’491자막/223클립·107669프레임·FPS60000/1001·플레이헤드59620을 회수했다. 프로젝트519파일과 기존57/78대기열91파일을 보존 기준으로 삼는다.
-- 후보 checkpoint·기기 빌드/서명·설치/버전/전체 SHA·정상 실행·최종 보존 대조는 아래 전달 결과가 기록될 때까지 미입증이다.
+- 후보 checkpoint exact1/1, canonical 기기 빌드/서명, 설치/정상 실행/버전·전체 SHA 확인 PASS. 도움말→단축키의 한국어 설명을 iPad에서 확인했다. 기존 자막에 본문 입력 없이 편집 진입·합성 Left/Enter를 처리한 새 입력 로그79개가 기록됐고 커서/동기화 필드를 확인했다.
+- 최초 기기 UI runner1/1은 Help 조회 뒤 signal kill로 종료됐고 정상 앱은 계속 실행됐다. 원인은 미입증이다. 전체 AX 조회를 제외한 짧은 재검증 exact1/1 PASS, 실패/스킵/누락0. 최초 실패와 재검증 결과를 모두 보존한다.
+- 최종 프로젝트517/519파일 동일·누락/추가0, 파생 파형 캐시2개만 변경. 기존57/78대기열91/91파일 동일. 자막491개/클립223개/컷222개/FPS/107669프레임 및F59620을 보존했다. 정상 앱을 최신 프로젝트506표시행/F59620의 편집 화면으로 복귀했다.
 
 ## Candidate-specific unproved gates
 
