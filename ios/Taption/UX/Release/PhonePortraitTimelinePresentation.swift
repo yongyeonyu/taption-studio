@@ -1,5 +1,45 @@
 import CoreGraphics
 
+nonisolated enum PhoneTransportButtonFlowLayoutPolicy {
+    struct Arrangement {
+        let size: CGSize
+        let frames: [CGRect]
+    }
+
+    static func arrange(
+        buttonCount: Int,
+        buttonSize: CGSize,
+        spacing: CGFloat,
+        availableWidth: CGFloat? = nil
+    ) -> Arrangement {
+        guard buttonCount > 0 else { return Arrangement(size: .zero, frames: []) }
+        let intrinsicWidth = CGFloat(buttonCount) * buttonSize.width
+            + CGFloat(buttonCount - 1) * spacing
+        let width = min(intrinsicWidth, max(buttonSize.width, availableWidth ?? intrinsicWidth))
+        // Subpoint rounding at an exact fit must not create an extra row.
+        let capacity = max(1, min(buttonCount,
+            Int((width + spacing + 0.000_001) / (buttonSize.width + spacing))))
+        let rows = (buttonCount + capacity - 1) / capacity
+        // Balance the last row without changing the left-to-right action order.
+        let columns = (buttonCount + rows - 1) / rows
+        let frames = (0..<buttonCount).map { index in
+            let row = index / columns
+            let count = min(columns, buttonCount - row * columns)
+            let rowWidth = CGFloat(count) * buttonSize.width + CGFloat(count - 1) * spacing
+            return CGRect(
+                x: (width - rowWidth) / 2 + CGFloat(index % columns) * (buttonSize.width + spacing),
+                y: CGFloat(row) * (buttonSize.height + spacing),
+                width: buttonSize.width, height: buttonSize.height
+            )
+        }
+        return Arrangement(
+            size: CGSize(width: width, height: CGFloat(rows) * buttonSize.height
+                + CGFloat(rows - 1) * spacing),
+            frames: frames
+        )
+    }
+}
+
 /// Phase 2 of the iPhone portrait restructure (owner batch 2026-08-04 #10,
 /// approved "승인"): navigation and tool actions fold into ONE floating
 /// transport pill anchored directly above the timeline stack (waveform lane +
@@ -26,6 +66,34 @@ nonisolated enum PhoneTransportPillPlacement {
     static let compactTransportButtonSize: CGFloat = 58 * 0.7
     /// Compact transport button spacing shared with `PhoneBottomMenuBarView`.
     static let compactTransportButtonSpacing: CGFloat = 5 * 0.7
+    static let compactBarHorizontalInset: CGFloat = 14
+    struct CompactGeometry {
+        let barInset: CGFloat
+        let buttonSpacing: CGFloat
+        let innerPadding: CGFloat
+        let outerPadding: CGFloat
+
+        var intrinsicWidth: CGFloat {
+            CGFloat(PlaybackShuttleGuideLayoutPolicy.transportButtonCount) * compactTransportButtonSize
+                + CGFloat(PlaybackShuttleGuideLayoutPolicy.transportButtonCount - 1) * buttonSpacing
+                + (innerPadding + outerPadding) * 2
+        }
+    }
+
+    static func compactGeometry(containerWidth: CGFloat) -> CompactGeometry {
+        let full = CompactGeometry(barInset: compactBarHorizontalInset,
+                                   buttonSpacing: compactTransportButtonSpacing,
+                                   innerPadding: PlaybackShuttleGuideLayoutPolicy.transportHorizontalPadding,
+                                   outerPadding: transportChromeOuterPadding)
+        guard full.intrinsicWidth + full.barInset * 2 > containerWidth else { return full }
+        let rowWidth = max(0, containerWidth - 8)
+        let buttonsWidth = CGFloat(PlaybackShuttleGuideLayoutPolicy.transportButtonCount)
+            * compactTransportButtonSize
+        return CompactGeometry(barInset: 4,
+                               buttonSpacing: min(compactTransportButtonSpacing,
+                                                  max(0, (rowWidth - buttonsWidth) / 8)),
+                               innerPadding: 0, outerPadding: 0)
+    }
     /// `PhoneBottomMenuBarView` insets its content by this from the bar's
     /// bottom edge before any lift applies (compact and expanded share it).
     static let barBottomContentInset: CGFloat = 4 + 12
@@ -52,14 +120,18 @@ nonisolated enum PhoneTransportPillPlacement {
         bottomMenuFrame: CGRect?
     ) -> CGRect? {
         guard let waveformFrame, bottomMenuFrame != nil else { return nil }
-        let height = compactVisiblePillHeight
+        let geometry = compactGeometry(containerWidth: waveformFrame.width)
+        let width = min(geometry.intrinsicWidth - geometry.outerPadding * 2,
+                        max(0, waveformFrame.width - (geometry.barInset + geometry.outerPadding) * 2))
+        let buttons = PhoneTransportButtonFlowLayoutPolicy.arrange(
+            buttonCount: PlaybackShuttleGuideLayoutPolicy.transportButtonCount,
+            buttonSize: CGSize(width: compactTransportButtonSize, height: compactTransportButtonSize),
+            spacing: geometry.buttonSpacing,
+            availableWidth: width - geometry.innerPadding * 2
+        )
+        let height = buttons.size.height + transportChromeVerticalPadding * 2
         let bottomY = waveformFrame.minY - gapAboveTimeline
         guard bottomY - height >= 0 else { return nil }
-        let intrinsicWidth = PlaybackShuttleGuideLayoutPolicy.transportIntrinsicWidth(
-            buttonSize: compactTransportButtonSize,
-            buttonSpacing: compactTransportButtonSpacing
-        )
-        let width = min(intrinsicWidth, waveformFrame.width)
         return CGRect(
             x: waveformFrame.midX - width / 2,
             y: bottomY - height,

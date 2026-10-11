@@ -4,6 +4,158 @@ import Testing
 @testable import Taption
 
 struct SubtitleTimelineRowsTests {
+    @Test func keyboardSilenceSourceUsesPlayheadGapInsteadOfRetainedRealOrSilenceSelection() throws {
+        let caption = SubtitleSegment(index: 2, start: 1, end: 2, text: "Keep")
+        let rows = SubtitleTimelineRows.rows(for: [caption], duration: 3, fps: 30, includeTrailing: true)
+        let leading = try #require(rows.first { $0.isGap && $0.start == 0 })
+        let trailing = try #require(rows.first { $0.isGap && $0.start == 2 })
+        for selected in [caption.id, leading.id] {
+            let source = SubtitleSegmentMergeProposal.keyboardSourceSegmentID(
+                from: rows, editingSegmentID: nil, selectedSegmentID: selected,
+                activeSegmentID: caption.id, currentFrame: 61, fps: 30
+            )
+            #expect(source == trailing.id)
+            let sourceID = try #require(source)
+            let proposal = try #require(SubtitleSegmentMergeProposal.resolveForKeyboardMerge(
+                from: rows, segmentID: sourceID, target: .previous, fps: 30, totalFrames: 90
+            ))
+            #expect(proposal.keepSegmentID == caption.id)
+            #expect(proposal.proposedStartFrame == 30)
+            #expect(proposal.proposedEndFrame == 90)
+        }
+    }
+
+    @Test func keyboardSilenceSourceKeepsLiveEditingTargetAndRejectsAStaleSession() {
+        let caption = SubtitleSegment(index: 1, start: 1, end: 2, text: "Editing")
+        let rows = SubtitleTimelineRows.rows(for: [caption], duration: 3, fps: 30, includeTrailing: true)
+        #expect(SubtitleSegmentMergeProposal.keyboardSourceSegmentID(
+            from: rows, editingSegmentID: caption.id, selectedSegmentID: rows.first?.id,
+            activeSegmentID: nil, currentFrame: 0, fps: 30
+        ) == caption.id)
+        #expect(SubtitleSegmentMergeProposal.keyboardSourceSegmentID(
+            from: rows, editingSegmentID: UUID(), selectedSegmentID: caption.id,
+            activeSegmentID: nil, currentFrame: 0, fps: 30
+        ) == nil)
+    }
+
+    @Test func keyboardSilenceSourceKeepsRealSelectionAndUsesHalfOpenBoundaries() {
+        let caption = SubtitleSegment(index: 1, start: 1, end: 2, text: "First")
+        let next = SubtitleSegment(index: 2, start: 2, end: 3, text: "Next")
+        let rows = SubtitleTimelineRows.rows(for: [caption, next], duration: 3, fps: 30)
+        #expect(SubtitleSegmentMergeProposal.keyboardSourceSegmentID(
+            from: rows, editingSegmentID: nil, selectedSegmentID: caption.id,
+            activeSegmentID: next.id, currentFrame: 75, fps: 30
+        ) == caption.id)
+        #expect(SubtitleSegmentMergeProposal.keyboardSourceSegmentID(
+            from: rows, editingSegmentID: nil, selectedSegmentID: nil,
+            activeSegmentID: nil, currentFrame: 30, fps: 30
+        ) == caption.id)
+    }
+
+    @Test func keyboardSilenceSourceFallsBackFromMissingSelectionWithoutInventingRows() {
+        let caption = SubtitleSegment(index: 1, start: 1, end: 2, text: "Keep")
+        #expect(SubtitleSegmentMergeProposal.keyboardSourceSegmentID(
+            from: [caption], editingSegmentID: nil, selectedSegmentID: UUID(),
+            activeSegmentID: caption.id, currentFrame: 60, fps: 30
+        ) == caption.id)
+        #expect(SubtitleSegmentMergeProposal.keyboardSourceSegmentID(
+            from: [], editingSegmentID: nil, selectedSegmentID: nil,
+            activeSegmentID: nil, currentFrame: 0, fps: 30
+        ) == nil)
+    }
+
+    @Test func keyboardSilenceMergeChoosesTheRequestedNeighborWithoutChangingRows() throws {
+        let previous = SubtitleSegment(index: 1, start: 0, end: 1, text: "Previous")
+        let silence = SubtitleTimelineRows.silenceSegment(startFrame: 30, endFrame: 90, fps: 30, index: 2)
+        let next = SubtitleSegment(index: 3, start: 3, end: 4, text: "Next")
+        let rows = [previous, silence, next]
+        for target in [SubtitleSegmentMergeProposal.Target.previous, .next] {
+            let proposal = try #require(SubtitleSegmentMergeProposal.resolveForKeyboardMerge(
+                from: rows, segmentID: silence.id, target: target, fps: 30, totalFrames: 120
+            ))
+            let neighbor = target == .previous ? previous : next
+            #expect(proposal.presentation == .silenceNeighbor)
+            #expect(proposal.keepSegmentID == neighbor.id)
+            #expect(proposal.draggedSegmentID == silence.id)
+            #expect(proposal.coveredSegmentIDs == [silence.id])
+            #expect(proposal.selectedSegmentIDs == (target == .previous ? [previous.id, silence.id] : [silence.id, next.id]))
+            #expect(proposal.proposedStartFrame == (target == .previous ? 0 : 30))
+            #expect(proposal.proposedEndFrame == (target == .previous ? 90 : 120))
+            #expect(proposal.isMergeOnly)
+        }
+        #expect(rows == [previous, silence, next])
+    }
+
+    @Test func keyboardSilenceMergeKeepsAdjacentSilenceAsSilence() throws {
+        let left = SubtitleTimelineRows.silenceSegment(startFrame: 30, endFrame: 60, fps: 30, index: 1)
+        let right = SubtitleTimelineRows.silenceSegment(startFrame: 60, endFrame: 90, fps: 30, index: 2)
+        for target in [SubtitleSegmentMergeProposal.Target.previous, .next] {
+            let current = target == .previous ? right : left
+            let proposal = try #require(SubtitleSegmentMergeProposal.resolveForKeyboardMerge(
+                from: [right, left], segmentID: current.id, target: target, fps: 30, totalFrames: 120
+            ))
+            #expect(proposal.keepSegmentID == current.id)
+            #expect(proposal.selectedSegmentIDs == [left.id, right.id])
+            #expect(proposal.proposedStartFrame == 30)
+            #expect(proposal.proposedEndFrame == 90)
+        }
+    }
+
+    @Test func keyboardSilenceMergeDoesNothingBeyondFirstOrLastRow() {
+        let leading = SubtitleTimelineRows.silenceSegment(startFrame: 0, endFrame: 30, fps: 30, index: 1)
+        let caption = SubtitleSegment(index: 2, start: 1, end: 2, text: "Caption")
+        let trailing = SubtitleTimelineRows.silenceSegment(startFrame: 60, endFrame: 90, fps: 30, index: 3)
+        #expect(SubtitleSegmentMergeProposal.resolveForKeyboardMerge(
+            from: [leading, caption, trailing], segmentID: leading.id, target: .previous, fps: 30, totalFrames: 90
+        ) == nil)
+        #expect(SubtitleSegmentMergeProposal.resolveForKeyboardMerge(
+            from: [leading, caption, trailing], segmentID: trailing.id, target: .next, fps: 30, totalFrames: 90
+        ) == nil)
+        for target in [SubtitleSegmentMergeProposal.Target.previous, .next] {
+            #expect(SubtitleSegmentMergeProposal.resolveForKeyboardMerge(
+                from: [leading], segmentID: leading.id, target: target, fps: 30, totalFrames: 90
+            ) == nil)
+        }
+    }
+
+    @Test func keyboardSilenceMergeRejectsMissingOverlappingAndDetachedNeighbors() {
+        let silence = SubtitleTimelineRows.silenceSegment(startFrame: 30, endFrame: 60, fps: 30, index: 2)
+        for endFrame in [29, 31] {
+            let caption = SubtitleSegment(index: 1, start: 0, end: Double(endFrame) / 30, text: "Caption")
+            #expect(SubtitleSegmentMergeProposal.resolveForKeyboardMerge(
+                from: [caption, silence], segmentID: silence.id, target: .previous, fps: 30, totalFrames: 90
+            ) == nil)
+        }
+        #expect(SubtitleSegmentMergeProposal.resolveForKeyboardMerge(
+            from: [silence], segmentID: UUID(), target: .next, fps: 30, totalFrames: 90
+        ) == nil)
+    }
+
+    @Test func keyboardSilenceMergePreservesNonintegerFPSAndOneFrameNeighbors() throws {
+        let fps = 60_000.0 / 1001
+        let silence = SubtitleTimelineRows.silenceSegment(startFrame: 12_000, endFrame: 12_001, fps: fps, index: 2)
+        let caption = SubtitleSegment(index: 1, start: FrameClockSync.time(for: 11_999, fps: fps), end: silence.start, text: "Caption")
+        let proposal = try #require(SubtitleSegmentMergeProposal.resolveForKeyboardMerge(
+            from: [caption, silence], segmentID: silence.id, target: .previous, fps: fps, totalFrames: 12_001
+        ))
+        #expect(proposal.proposedStartFrame == 11_999)
+        #expect(proposal.proposedEndFrame == 12_001)
+        #expect(SubtitleSegmentMergeProposal.resolveForKeyboardMerge(
+            from: [caption, silence], segmentID: silence.id, target: .previous, fps: fps, totalFrames: 12_000
+        ) == nil)
+    }
+
+    @Test func keyboardRealSubtitleMergeRetainsTheExistingLongPressProposal() {
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        let second = SubtitleSegment(index: 2, start: 3, end: 4, text: "Second")
+        let rows = SubtitleTimelineRows.rows(for: [first, second], duration: 4, fps: 30)
+        #expect(SubtitleSegmentMergeProposal.resolveForKeyboardMerge(
+            from: rows, segmentID: second.id, target: .previous, fps: 30, totalFrames: 120
+        ) == SubtitleSegmentMergeProposal.resolveForSegmentLongPress(
+            from: rows, segmentID: second.id, target: .previous, fps: 30, totalFrames: 120
+        ))
+    }
+
     @Test func silenceIDsMatchTheHistoricalFormattedUUIDContract() throws {
         let framePairs = [
             (0, 1),

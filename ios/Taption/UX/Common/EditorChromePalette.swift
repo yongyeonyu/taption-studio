@@ -4,6 +4,20 @@ import TaptionThemeKit
 import UIKit
 
 private extension EditorThemeColorMath.QuantizedColor {
+    init(swiftUIColor color: Color) {
+        var red: CGFloat = 0
+        var green: CGFloat = 0
+        var blue: CGFloat = 0
+        var alpha: CGFloat = 0
+        UIColor(color).getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+        self.init(
+            red: EditorThemeColorMath.quantize(Double(red), scale: 255),
+            green: EditorThemeColorMath.quantize(Double(green), scale: 255),
+            blue: EditorThemeColorMath.quantize(Double(blue), scale: 255),
+            alpha: EditorThemeColorMath.quantize(Double(alpha), scale: 1_000)
+        )
+    }
+
     var swiftUIColor: Color {
         Color(
             red: Double(red) / 255,
@@ -1581,6 +1595,19 @@ struct EditorChromePalette {
         isWhiteModeEnabled
             ? subtleControlStroke
             : Color.white.opacity(darkWashOpacity)
+    }
+
+    /// Shared popup action focus/press ink, resolved from the live built-in or
+    /// custom theme. Color arithmetic stays in the UI-free theme package.
+    func popupButtonSelectionStroke(on buttonFill: Color) -> Color {
+        EditorThemeSemanticColors.popupButtonSelectionStroke(
+            buttonFill: .init(swiftUIColor: buttonFill),
+            popupSurface: .init(swiftUIColor: popupBackground),
+            paletteColors: Set(themeDefinition.colors.values).sorted().compactMap {
+                try? EditorThemeRGB(hex: $0)
+            },
+            requiresLowBlue: LowBlueChromeContract.themes.contains(accentTheme)
+        ).swiftUIColor
     }
 
     static func inkOpacityOnLight(forWhiteWash darkWashOpacity: Double) -> Double {

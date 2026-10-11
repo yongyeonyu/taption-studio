@@ -921,6 +921,7 @@ extension ContentViewModelTests {
         defer { coordinator.finishSnapshotPreparation() }
 
         model.deleteProjectBrowserEntry(child ? selectedChild : group)
+        await model.projectBrowserDeletionTask?.value
         #expect(!handlerCalled)
         #expect(model.statusMessage == AppUIStrings.backgroundBurnedExportProjectLockedMessage)
         #expect(model.loadedAISSProjectURL == native)
@@ -929,6 +930,7 @@ extension ContentViewModelTests {
         if child {
             // A different child remains independently deletable.
             model.deleteProjectBrowserEntry(otherChild)
+            await model.projectBrowserDeletionTask?.value
             #expect(await waitForAutomationEvent(recorder, named: "project_browser_project_deleted"))
             #expect(handlerCalled)
             #expect(recentStore.collectionProjects().count == 2)
@@ -997,7 +999,57 @@ extension ContentViewModelTests {
         }
     }
 
-    @Test func projectBrowserDeleteRemovesManagedProjectAndAssets() throws {
+    @Test func batchProjectBrowserDeletionContinuesAfterFailureAndPreservesUnselectedProject() async throws {
+        let local = makeLocalProjectStore()
+        defer { try? FileManager.default.removeItem(at: local.directory) }
+        let suite = "batch-project-delete-\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let recent = RecentProjectStore(defaults: defaults)
+        var entries: [RecentProjectEntry] = []
+        for name in ["First", "Denied", "Keep"] {
+            let folder = local.directory.appendingPathComponent(name)
+            let project = folder.appendingPathComponent("\(name).fcpxml")
+            let assets = folder.appendingPathComponent("\(name).assets")
+            try FileManager.default.createDirectory(at: assets, withIntermediateDirectories: true)
+            try Data("<fcpxml/>".utf8).write(to: project)
+            try Data("\(name) caption".utf8).write(to: assets.appendingPathComponent("final.srt"))
+            entries.append(try #require(recent.recordProject(url: project).first))
+        }
+        let deniedFolder = local.directory.appendingPathComponent("Denied")
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: deniedFolder.path) }
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, recentProjectStore: recent,
+            localProjectStore: local.store, automationLogger: { event, fields in recorder.append(event, fields: fields) })
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: deniedFolder.path)
+        model.deleteProjectBrowserEntries([entries[1], entries[0], entries[0]])
+        let task = try #require(model.projectBrowserDeletionTask)
+        model.deleteProjectBrowserEntries([entries[2]]) // an active batch must reject a second writer
+        await task.value
+        #expect(model.projectBrowserDeletionTask == nil)
+        let result = try #require(recorder.events.last { $0.0 == "project_browser_batch_delete_completed" })
+        #expect(result.1["requested_count"] == .int(2))
+        #expect(result.1["deleted_count"] == .int(1))
+        #expect(result.1["failed_count"] == .int(1))
+        #expect(model.statusMessage == AppUIStrings.projectsDeletedMessage(deleted: 1, failed: 1))
+        #expect(!FileManager.default.fileExists(atPath: entries[0].path))
+        #expect(Set(recent.load().map(\.id)) == Set([entries[1].id, entries[2].id]))
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: deniedFolder.path)
+        #expect(try Data(contentsOf: deniedFolder.appendingPathComponent("Denied.assets/final.srt")) == Data("Denied caption".utf8))
+        #expect(try Data(contentsOf: local.directory.appendingPathComponent("Keep/Keep.assets/final.srt")) == Data("Keep caption".utf8))
+        model.deleteProjectBrowserEntries([entries[1]])
+        await model.projectBrowserDeletionTask?.value
+        #expect(recent.load().map(\.id) == [entries[2].id])
+        #expect(!FileManager.default.fileExists(atPath: entries[1].path))
+    }
+
+    @Test func cacheClearDefersWhileAdditionalWorkerIsActive() async {
+        let model = ContentViewModel(previewMode: true)
+        await model.clearTemporaryWorkspace(additionalWorkActive: { true })
+        #expect(model.statusMessage == AppUIStrings.temporaryStorageActiveWorkMessage)
+    }
+
+    @Test func projectBrowserDeleteRemovesManagedProjectAndAssets() async throws {
         let localProject = makeLocalProjectStore()
         let projectFolderURL = localProject.directory.appendingPathComponent("Delete Me", isDirectory: true)
         let projectURL = projectFolderURL.appendingPathComponent("Delete Me.fcpxml")
@@ -1018,6 +1070,7 @@ extension ContentViewModelTests {
 
         let entry = try #require(model.projectBrowserEntries.first)
         model.deleteProjectBrowserEntry(entry)
+        await model.projectBrowserDeletionTask?.value
 
         #expect(!FileManager.default.fileExists(atPath: projectURL.path))
         #expect(!FileManager.default.fileExists(atPath: assetsURL.path))
@@ -1026,7 +1079,7 @@ extension ContentViewModelTests {
         #expect(model.statusMessage == AppUIStrings.projectDeletedMessage("Delete Me.fcpxml"))
     }
 
-    @Test func projectBrowserDeletePurgesCanonicalAliasesAndPersistsAfterReload() throws {
+    @Test func projectBrowserDeletePurgesCanonicalAliasesAndPersistsAfterReload() async throws {
         let localProject = makeLocalProjectStore()
         let root = localProject.directory.deletingLastPathComponent()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -1098,6 +1151,7 @@ extension ContentViewModelTests {
         )
 
         model.deleteProjectBrowserEntry(browserEntry)
+        await model.projectBrowserDeletionTask?.value
 
         #expect(model.recentProjects.map(\.id) == [unrelated.id])
         #expect(recentStore.load().map(\.id) == [unrelated.id])
@@ -1111,7 +1165,7 @@ extension ContentViewModelTests {
         #expect(FileManager.default.fileExists(atPath: unrelatedURL.path))
     }
 
-    @Test func projectBrowserDeleteCancelsMatchingPrefetchBeforePurgingHome() throws {
+    @Test func projectBrowserDeleteCancelsMatchingPrefetchBeforePurgingHome() async throws {
         let localProject = makeLocalProjectStore()
         defer {
             try? FileManager.default.removeItem(
@@ -1146,6 +1200,7 @@ extension ContentViewModelTests {
         model.projectBrowserPrefetchModifiedAt = browserEntry.lastOpenedAt
 
         model.deleteProjectBrowserEntry(browserEntry)
+        await model.projectBrowserDeletionTask?.value
 
         #expect(prefetchTask.isCancelled)
         #expect(model.projectBrowserPrefetchTask == nil)

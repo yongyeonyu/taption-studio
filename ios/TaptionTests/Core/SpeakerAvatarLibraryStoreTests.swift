@@ -602,6 +602,35 @@ struct SpeakerAvatarLibraryStoreTests {
             }
         }
         #expect(packStore.importedManifests().isEmpty)
+        #expect(!imageSheetStore.basicDirectoryURL.path.hasPrefix(imageSheetStore.rootDirectoryURL.path + "/"))
+        #expect(!FileManager.default.fileExists(atPath: imageSheetStore.rootDirectoryURL.appendingPathComponent("BuiltIn").path))
+        let visible = try FileManager.default.contentsOfDirectory(atPath: imageSheetStore.rootDirectoryURL.path)
+        #expect(Set(visible) == ["Talking", "Expression", "Templates"])
+    }
+
+    @Test func imageSheetWorkspacePreservesOldBuiltInCopiesPrivatelyAndKeepsUserSheets() throws {
+        let root = temporaryDirectory(prefix: "speaker-avatar-private-migration").resolvingSymlinksInPath()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let publicRoot = root.appendingPathComponent("Avatars")
+        let oldBasic = publicRoot.appendingPathComponent("BuiltIn/Talking/custom.png")
+        try FileManager.default.createDirectory(at: oldBasic.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("previous-user-modification".utf8).write(to: oldBasic)
+        let user = publicRoot.appendingPathComponent("Talking/User.png")
+        try FileManager.default.createDirectory(at: user.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let userData = try Data(contentsOf: builtInSheetURL(.talking))
+        try userData.write(to: user)
+        let packStore = SpeakerAvatarPackStore(baseDirectoryURL: root.appendingPathComponent("packs"))
+        let store = makeImageSheetStore(root: publicRoot, packStore: packStore)
+        try store.prepareWorkspace()
+        #expect(!FileManager.default.fileExists(atPath: publicRoot.appendingPathComponent("BuiltIn").path))
+        #expect(try Data(contentsOf: store.privateRootDirectoryURL.appendingPathComponent("Legacy/BuiltIn/Talking/custom.png")) == Data("previous-user-modification".utf8))
+        #expect(try Data(contentsOf: user) == userData)
+        #expect(try store.synchronizeUserPacks().manifests.count == 1)
+        try FileManager.default.removeItem(at: publicRoot)
+        #expect(FileManager.default.fileExists(atPath: store.basicDirectoryURL.appendingPathComponent("Talking/Tapty.png").path))
+        #expect(SpeakerAvatarPackStore.shared.hasPack(for: SpeakerAvatarBuiltInPacks.tapti.character))
+        try store.prepareWorkspace()
+        #expect(try Data(contentsOf: store.privateRootDirectoryURL.appendingPathComponent("Legacy/BuiltIn/Talking/custom.png")) == Data("previous-user-modification".utf8))
     }
 
     @Test func imageSheetWorkspaceMigratesLegacyUserPNGsOnceWithoutOverwritingNewFiles() throws {

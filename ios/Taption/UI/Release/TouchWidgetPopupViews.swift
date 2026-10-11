@@ -521,7 +521,9 @@ struct SubtitleActionGridButton: View {
                     style: .continuous
                 )
                     .stroke(
-                        editorInterfaceSettings.palette.chromeOutline(1).opacity(
+                        (isKeyboardFocused
+                            ? editorInterfaceSettings.palette.popupButtonSelectionStroke(on: background)
+                            : editorInterfaceSettings.palette.chromeOutline(1)).opacity(
                             isKeyboardFocused ? 1 : (showsKeyboardBorder ? 0.48 : 0)
                         ),
                         lineWidth: isKeyboardFocused ? 3 : 1
@@ -620,7 +622,10 @@ private struct SubtitleActionGridButtonStyle: ButtonStyle {
                     cornerRadius: TaptionDesignMetrics.controlCornerRadius,
                     style: .continuous
                 )
-                    .stroke(palette.chromeOutline(0.95).opacity(active ? 1 : 0), lineWidth: 2)
+                    .stroke(
+                        palette.popupButtonSelectionStroke(on: background).opacity(active ? 1 : 0),
+                        lineWidth: 2
+                    )
             )
             .scaleEffect(active ? 0.96 : 1)
             .brightness(active ? -0.06 : 0)

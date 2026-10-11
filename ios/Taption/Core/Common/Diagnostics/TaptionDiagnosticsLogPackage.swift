@@ -201,7 +201,8 @@ enum TaptionDiagnosticsLogPackageBuilder {
 
         // Named subtrees we expect to grow, reported by their absolute footprint.
         let named: [(String, URL)] = [
-            ("whisper_models", documents.appendingPathComponent("WhisperModels", isDirectory: true)),
+            ("whisper_models", containerRoot.appendingPathComponent("Library/Application Support/WhisperModels", isDirectory: true)),
+            ("legacy_whisper_models", documents.appendingPathComponent("WhisperModels", isDirectory: true)),
             ("caches", containerRoot.appendingPathComponent("Library/Caches", isDirectory: true)),
             ("tmp", containerRoot.appendingPathComponent("tmp", isDirectory: true))
         ]

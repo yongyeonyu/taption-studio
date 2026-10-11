@@ -249,6 +249,82 @@ public enum EditorThemeTransportModeColorPolicy {
 /// all theme consumers. App targets convert these values to their UI framework;
 /// they do not choose channels or alpha locally.
 public enum EditorThemeSemanticColors {
+    /// A selection ring contrasts with the rendered button fill, rather than
+    /// inheriting the popup's text ink. Prefer an authored complementary color;
+    /// synthesize that hue only when the palette has no readable candidate.
+    public static func popupButtonSelectionStroke(
+        buttonFill: EditorThemeColorMath.QuantizedColor,
+        popupSurface: EditorThemeColorMath.QuantizedColor,
+        paletteColors: [EditorThemeRGB],
+        requiresLowBlue: Bool = false
+    ) -> EditorThemeColorMath.QuantizedColor {
+        let fill = EditorThemeColorMath.composite(buttonFill, over: popupSurface)
+        let minimumContrast = 3.1 // Leave room for channel/contrast rounding.
+        func isReadable(_ candidate: EditorThemeColorMath.QuantizedColor) -> Bool {
+            EditorThemeColorMath.contrastRatio(of: candidate, on: fill) >= minimumContrast
+                && (!requiresLowBlue || EditorThemeColorMath.satisfiesLowBlueContract(
+                    red: Double(candidate.red) / 255,
+                    green: Double(candidate.green) / 255,
+                    blue: Double(candidate.blue) / 255
+                ))
+        }
+        let palette = paletteColors.map {
+            color(Int($0.red), Int($0.green), Int($0.blue))
+        }
+        if EditorThemeColorMath.chroma(fill) >= 0.08,
+           let hue = EditorThemeColorMath.hueDegrees(fill) {
+            var target = (hue + 180).truncatingRemainder(dividingBy: 360)
+            if requiresLowBlue, target > 90 {
+                target = EditorThemeColorMath.hueDistanceDegrees(target, 90)
+                    <= EditorThemeColorMath.hueDistanceDegrees(target, 0) ? 90 : 0
+            }
+            let candidates = palette.filter {
+                guard EditorThemeColorMath.chroma($0) >= 0.08,
+                      let candidateHue = EditorThemeColorMath.hueDegrees($0) else { return false }
+                return EditorThemeColorMath.hueDistanceDegrees(candidateHue, target) <= 45
+                    && isReadable($0)
+            }.sorted {
+                let left = EditorThemeColorMath.hueDistanceDegrees(
+                    EditorThemeColorMath.hueDegrees($0)!, target
+                )
+                let right = EditorThemeColorMath.hueDistanceDegrees(
+                    EditorThemeColorMath.hueDegrees($1)!, target
+                )
+                return left == right ? $0.hexString < $1.hexString : left < right
+            }
+            if let authored = candidates.first { return authored }
+
+            let saturation = min(0.90, max(0.55, EditorThemeColorMath.saturation(fill)))
+            for candidateSaturation in [saturation, saturation * 0.75, saturation * 0.5, 0.15] {
+                for value in [1.0, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1] {
+                    let candidate = EditorThemeColorMath.color(
+                        hue: target, saturation: candidateSaturation, value: value
+                    )
+                    if EditorThemeColorMath.chroma(candidate) >= 0.08,
+                       isReadable(candidate) { return candidate }
+                }
+            }
+        }
+
+        // Neutral fills have no complementary hue. Keep a readable neutral
+        // from the theme, or use the opposite luminance with the low-blue
+        // restriction retained for the eye-comfort themes.
+        let neutral = palette.filter {
+            EditorThemeColorMath.chroma($0) < 0.08 && isReadable($0)
+        }.max {
+            EditorThemeColorMath.contrastRatio(of: $0, on: fill)
+                < EditorThemeColorMath.contrastRatio(of: $1, on: fill)
+        }
+        if let neutral { return neutral }
+        let fallback = requiresLowBlue
+            ? [color(20, 19, 10), color(255, 250, 220)]
+            : [color(0, 0, 0), color(255, 255, 255)]
+        return fallback.max {
+            EditorThemeColorMath.contrastRatio(of: $0, on: fill)
+                < EditorThemeColorMath.contrastRatio(of: $1, on: fill)
+        }!
+    }
+
     public static func globalCanvasSubtitleAccent(
         usesLightAppearance: Bool
     ) -> EditorThemeColorMath.QuantizedColor {

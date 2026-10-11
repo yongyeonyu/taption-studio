@@ -8,6 +8,7 @@ import UniformTypeIdentifiers
 
 struct ContentView: View {
     @StateObject private var model: ContentViewModel
+    @StateObject private var srtDocumentPreview = SRTDocumentPreviewCoordinator()
     @StateObject private var subtitleTranslationCoordinator: AutoCaptionTranslationCoordinator
     @StateObject private var aiTranslationProviderCoordinator: AITranslationProviderCoordinator
     @StateObject private var batchQueueTranslationCoordinator = AutoCaptionTranslationCoordinator()
@@ -382,6 +383,10 @@ struct ContentView: View {
             onDeleteProject: { entry in
                 model.deleteProjectBrowserEntry(entry)
             },
+            onDeleteProjects: { entries in
+                model.deleteProjectBrowserEntries(entries)
+            },
+            isDeletingProjects: model.projectBrowserDeletionTask != nil,
             onEditProject: { entry, newName, memo in
                 model.editProjectBrowserEntry(entry, title: newName, memo: memo)
             },
@@ -648,7 +653,7 @@ struct ContentView: View {
                 // underlying tree as a second line of defence while Help owns
                 // the screen; the recognizers receive the same state through
                 // `EditorCanvasView` below.
-                .allowsHitTesting(!isHelpPresented)
+                .allowsHitTesting(!isHelpPresented && srtDocumentPreview.session == nil)
                 .environment(\.appUILocalization, appUILocalization)
                 .environment(\.projectOpenRowTouchDownHandler) { entry, surface in
                     model.recordProjectRowTouchDown(entry, surface: surface)
@@ -1494,6 +1499,24 @@ struct ContentView: View {
         )
         #endif
         decoratedMainNavigationStack
+            .onOpenURL { url in
+                guard SRTDocumentPreview.supports(url) else { return }
+                isHelpPresented = false
+                // The external document owns presentation. Cancel automatic
+                // UI-copy translation so its system consent/error sheet cannot
+                // cover the read-only preview or its Close button.
+                pendingAppUITranslationLanguage = nil
+                appUITranslationConfiguration = nil
+                srtDocumentPreview.open(url)
+            }
+            .sheet(isPresented: Binding(
+                get: { srtDocumentPreview.session != nil },
+                set: { if !$0 { srtDocumentPreview.close() } }
+            )) {
+                SRTDocumentPreviewView(coordinator: srtDocumentPreview,
+                    palette: model.editorInterfaceSettings.palette)
+                    .environment(\.appUILocalization, appUILocalization)
+            }
     }
 
     private func applyAppUILanguage(_ language: HelpLanguage) {
@@ -1511,7 +1534,8 @@ struct ContentView: View {
             for: language,
             excluding: Set(cached.keys)
         )
-        guard language != .english, !requests.isEmpty else {
+        guard language != .english, !requests.isEmpty,
+              srtDocumentPreview.session == nil else {
             pendingAppUITranslationLanguage = nil
             appUITranslationConfiguration = nil
             return
@@ -2821,7 +2845,9 @@ struct ContentView: View {
             },
             onClearTemporaryWorkspace: {
                 Task { @MainActor in
-                    await model.clearTemporaryWorkspace()
+                    await model.clearTemporaryWorkspace(additionalWorkActive: {
+                        batchCaptionQueue.isRunning || batchCaptionQueue.isStopping
+                    })
                 }
             },
             onPrepareDiagnosticsLogPackage: {
@@ -2881,7 +2907,7 @@ struct ContentView: View {
                 )
             },
             timelineInteraction: model.timelineInteraction,
-            isAppModalInputBlocked: isHelpPresented
+            isAppModalInputBlocked: isHelpPresented || srtDocumentPreview.session != nil
                 || batchCaptionQueue.isImportMenuPresented
                 || batchCaptionQueue.isSourceMenuPresented
         )

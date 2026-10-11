@@ -5,6 +5,20 @@ import Testing
 
 @Suite("Subtitle merge proposal action menu state")
 struct SubtitleMergeProposalActionMenuStateTests {
+    @Test func keyboardSilenceProposalEnablesMergeWithoutDestructiveTextActions() throws {
+        let caption = SubtitleSegment(index: 1, start: 0, end: 1, text: "Keep")
+        let silence = SubtitleTimelineRows.silenceSegment(startFrame: 30, endFrame: 60, fps: 30, index: 2)
+        let proposal = try #require(SubtitleSegmentMergeProposal.resolveForKeyboardMerge(
+            from: [caption, silence], segmentID: silence.id, target: .previous, fps: 30, totalFrames: 60
+        ))
+        let state = SubtitleMergeProposalActionMenuState.resolve(from: proposal)
+        #expect(state.mergeEnabled)
+        #expect(!state.overwriteEnabled)
+        #expect(!state.deleteEnabled)
+        #expect(state.isEnabled(.mergeSingle))
+        #expect(state.isEnabled(.mergeMulti))
+    }
+
     @Test func mergeOnlyProposalKeepsThreeSlotsButDisablesOverwriteAndDelete() {
         let proposal = SubtitleSegmentMergeProposal(
             leftSegmentID: UUID(),

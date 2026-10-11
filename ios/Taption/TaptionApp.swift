@@ -21,6 +21,16 @@ struct TaptionApp: App {
             BackgroundBurnedExportCoordinator.shared.registerBackgroundTaskAtLaunch()
         }
         #endif
+        do {
+            let moved = try TaptionFileStorageLayout.prepare()
+            AutomationLogger.shared.log("files_private_storage_migration", fields: [
+                "moved_item_count": .int(moved), "status": .string("ok")
+            ])
+        } catch {
+            AutomationLogger.shared.log("files_private_storage_migration", fields: [
+                "status": .string("deferred"), "reason": .string(error.localizedDescription)
+            ])
+        }
         _ = CustomFontLibraryCatalog.registeredSnapshot(forceReload: true)
         let deferredE5RTPurgeRequested = TaptionManagedCacheWorkspace.isE5RTPurgeDeferred()
         if deferredE5RTPurgeRequested {
@@ -77,7 +87,13 @@ struct TaptionApp: App {
         }
         #endif
         Task.detached(priority: .utility) {
-            _ = try? SpeakerAvatarImageSheetStore.shared.synchronizeUserPacks()
+            do {
+                _ = try SpeakerAvatarImageSheetStore.shared.synchronizeUserPacks()
+            } catch {
+                AutomationLogger.shared.log("avatar_private_storage_migration", fields: [
+                    "status": .string("deferred"), "reason": .string(error.localizedDescription)
+                ])
+            }
         }
         Task.detached(priority: .background) {
             let before = TaptionManagedCacheWorkspace.inventory()

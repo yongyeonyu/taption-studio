@@ -218,10 +218,10 @@ extension EditorCanvasView {
         if editorMode.isEditing {
             textInputNavigationController.moveHardwareEditingCaretToBoundary(towardEnd: false)
             return
-        } else if movePlayheadToCurrentSilenceBoundaryForKeyboardShortcut(start: true) {
+        } else if movePlayheadToCurrentSubtitleBoundaryForKeyboardShortcut(direction: .up) {
             return
         } else {
-            selectAdjacentSubtitle(direction: .up)
+            _ = movePlayheadToCurrentSilenceBoundaryForKeyboardShortcut(start: true)
         }
     }
 
@@ -229,11 +229,26 @@ extension EditorCanvasView {
         if editorMode.isEditing {
             textInputNavigationController.moveHardwareEditingCaretToBoundary(towardEnd: true)
             return
-        } else if movePlayheadToCurrentSilenceBoundaryForKeyboardShortcut(start: false) {
+        } else if movePlayheadToCurrentSubtitleBoundaryForKeyboardShortcut(direction: .down) {
             return
         } else {
-            selectAdjacentSubtitle(direction: .down)
+            _ = movePlayheadToCurrentSilenceBoundaryForKeyboardShortcut(start: false)
         }
+    }
+
+    private func movePlayheadToCurrentSubtitleBoundaryForKeyboardShortcut(
+        direction: KeyboardNavigationOverlayVerticalDirection
+    ) -> Bool {
+        guard let target = KeyboardNavigationOverlayPolicy.currentSubtitleBoundaryTarget(
+            in: timelineSubtitles,
+            selectedID: selectedSubtitleID,
+            activeID: activeSubtitleID,
+            currentFrame: videoState.currentFrame,
+            fps: videoState.normalizedFPS,
+            direction: direction
+        ) else { return false }
+        onSelectSubtitleWithPlayhead(target.segmentID, target.frame)
+        return true
     }
 
     private func movePlayheadToCurrentSilenceBoundaryForKeyboardShortcut(start: Bool) -> Bool {

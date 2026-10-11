@@ -145,6 +145,32 @@ struct EditorInputCallbackVisibilityContractTests {
         #expect(!body.contains("hasLiveEditingContext"))
     }
 
+    @Test func pencilEntryResolvesOneSurfaceBeforePlanningAndPublishing() throws {
+        let source = try sourceFile(
+            "Taption/UI/Release/EditMode/EditorCanvasView+SubtitleEditorEditMode.swift"
+        )
+        let body = try sourceSlice(
+            source,
+            from: "func handleEditModeTogglePressed(",
+            to: "private func performPackagedSubtitleEditEntry("
+        )
+        try expect(
+            "reconcileHardwareKeyboardPresumptionIfExpired(source: source)",
+            before: "EditorEditingEntryPresentationPolicy.entrySurface(",
+            in: body
+        )
+        try expect(
+            "EditorEditingEntryPresentationPolicy.entrySurface(",
+            before: "SubtitleEditModeDecisionEngineAdapter.resolve(",
+            in: body
+        )
+        #expect(body.contains("inputScene: resolvedInputScene"))
+        #expect(body.contains("requestedSurface: resolvedEntrySurface"))
+        #expect(body.components(separatedBy: "entrySurface: resolvedEntrySurface").count == 4)
+        #expect(!body.contains("entrySurface: entrySurface"))
+        #expect(body.contains("\"resolved_editing_surface\""))
+    }
+
     @Test func pencilButtonAdmissionAndEditOutcomeShareOneCorrelationID() throws {
         let transportSource = try sourceFile(
             "Taption/UI/Common/SharedEditorBottomMenuViews.swift"

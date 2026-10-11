@@ -819,8 +819,8 @@ nonisolated enum SpeakerAvatarImageSheetStoreError: Error, Equatable, Sendable {
 }
 
 /// Files-visible source of truth for user-authored avatar packs. `Talking`
-/// owns registration; a same-named `Expression` PNG is optional. `BuiltIn`
-/// contains reference copies only, and every provided PNG uses the same
+/// owns registration; a same-named `Expression` PNG is optional. Built-in
+/// references and migration state are private, and every provided PNG uses the same
 /// validation pipeline as the in-app importer.
 nonisolated final class SpeakerAvatarImageSheetStore: @unchecked Sendable {
     static let shared = SpeakerAvatarImageSheetStore()
@@ -837,6 +837,7 @@ nonisolated final class SpeakerAvatarImageSheetStore: @unchecked Sendable {
         ".image-sheet-migration-v1-complete"
 
     let rootDirectoryURL: URL
+    let privateRootDirectoryURL: URL
     let packStore: SpeakerAvatarPackStore
 
     private let fileManager: FileManager
@@ -849,6 +850,7 @@ nonisolated final class SpeakerAvatarImageSheetStore: @unchecked Sendable {
 
     init(
         rootDirectoryURL: URL? = nil,
+        privateRootDirectoryURL: URL? = nil,
         packStore: SpeakerAvatarPackStore = .shared,
         fileManager: FileManager = .default,
         legacyRootDirectoryURL: URL? = nil,
@@ -858,6 +860,11 @@ nonisolated final class SpeakerAvatarImageSheetStore: @unchecked Sendable {
         ) -> URL? = SpeakerAvatarImageSheetStore.defaultBundledSheetURL
     ) {
         self.rootDirectoryURL = rootDirectoryURL ?? Self.defaultRootDirectoryURL()
+        self.privateRootDirectoryURL = privateRootDirectoryURL
+            ?? (rootDirectoryURL.map {
+                $0.deletingLastPathComponent().appendingPathComponent("PrivateAvatarReferences")
+            } ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+                .resolvingSymlinksInPath().appendingPathComponent("TaptionAvatarReferences"))
         self.legacyRootDirectoryURL = legacyRootDirectoryURL
             ?? (rootDirectoryURL == nil ? Self.defaultLegacyRootDirectoryURL() : nil)
         self.packStore = packStore
@@ -887,7 +894,7 @@ nonisolated final class SpeakerAvatarImageSheetStore: @unchecked Sendable {
     }
 
     var basicDirectoryURL: URL {
-        rootDirectoryURL.appendingPathComponent(
+        privateRootDirectoryURL.appendingPathComponent(
             Self.basicDirectoryName,
             isDirectory: true
         )
@@ -1064,6 +1071,15 @@ nonisolated final class SpeakerAvatarImageSheetStore: @unchecked Sendable {
     }
 
     private func prepareWorkspaceLocked() throws {
+        let legacyPrivateRoot = privateRootDirectoryURL.appendingPathComponent("Legacy", isDirectory: true)
+        try TaptionFileStorageLayout.movePreservingExistingItem(
+            from: rootDirectoryURL.appendingPathComponent(Self.basicDirectoryName),
+            to: legacyPrivateRoot.appendingPathComponent(Self.basicDirectoryName),
+            archiveRoot: legacyPrivateRoot.appendingPathComponent("Conflicts"), fileManager: fileManager)
+        try TaptionFileStorageLayout.movePreservingExistingItem(
+            from: rootDirectoryURL.appendingPathComponent(Self.legacyMigrationMarkerFilename),
+            to: privateRootDirectoryURL.appendingPathComponent(Self.legacyMigrationMarkerFilename),
+            archiveRoot: legacyPrivateRoot.appendingPathComponent("Conflicts"), fileManager: fileManager)
         let basicTalkingDirectory = basicDirectoryURL.appendingPathComponent(
             Self.talkingDirectoryName,
             isDirectory: true
@@ -1127,7 +1143,7 @@ nonisolated final class SpeakerAvatarImageSheetStore: @unchecked Sendable {
     }
 
     private func migrateLegacyUserSheetsIfNeeded() throws {
-        let markerURL = rootDirectoryURL.appendingPathComponent(
+        let markerURL = privateRootDirectoryURL.appendingPathComponent(
             Self.legacyMigrationMarkerFilename
         )
         guard !fileManager.fileExists(atPath: markerURL.path),
@@ -1253,7 +1269,7 @@ nonisolated final class SpeakerAvatarImageSheetStore: @unchecked Sendable {
             for: .documentDirectory,
             in: .userDomainMask
         ).first ?? fileManager.temporaryDirectory
-        return documents.appendingPathComponent(directoryName, isDirectory: true)
+        return documents.resolvingSymlinksInPath().appendingPathComponent(directoryName, isDirectory: true)
     }
 
     private static func defaultLegacyRootDirectoryURL() -> URL {
@@ -1262,7 +1278,7 @@ nonisolated final class SpeakerAvatarImageSheetStore: @unchecked Sendable {
             for: .documentDirectory,
             in: .userDomainMask
         ).first ?? fileManager.temporaryDirectory
-        return documents.appendingPathComponent("Image Sheet", isDirectory: true)
+        return documents.resolvingSymlinksInPath().appendingPathComponent("Image Sheet", isDirectory: true)
     }
 
     private static func defaultBundledSheetURL(

@@ -46,6 +46,30 @@ struct EditorInputScenePolicyTests {
         #expect(EditorInputScene.internalEditing.pencilAction == .exitEditing)
     }
 
+    @Test func hardwareKeyboardEntryAlwaysUsesTheSubtitleSegmentSurface() {
+        for scene in [EditorInputScene.externalPlayback, .externalEditing] {
+            for requestedSurface in [EditorEditingSurface.subtitleEditor, .timeline] {
+                #expect(EditorEditingEntryPresentationPolicy.entrySurface(
+                    requestedSurface: requestedSurface,
+                    inputScene: scene
+                ) == .timeline)
+            }
+        }
+    }
+
+    @Test func softwareKeyboardEntryPreservesTheRequestedSurface() {
+        for scene in [EditorInputScene.internalPlayback, .internalEditing] {
+            #expect(EditorEditingEntryPresentationPolicy.entrySurface(
+                requestedSurface: .subtitleEditor,
+                inputScene: scene
+            ) == .subtitleEditor)
+            #expect(EditorEditingEntryPresentationPolicy.entrySurface(
+                requestedSurface: .timeline,
+                inputScene: scene
+            ) == .timeline)
+        }
+    }
+
     /// Contract 2 (owner 2026-07-29): "소프트키보드 → 외장키보드 연결시
     /// 키보드 사라지고 일반모드에서 편집이 되야함". Connecting a hardware
     /// keyboard mid-session flips only the keyboard axis: the editing session

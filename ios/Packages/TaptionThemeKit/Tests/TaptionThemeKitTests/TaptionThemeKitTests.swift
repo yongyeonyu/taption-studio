@@ -244,6 +244,76 @@ struct TaptionThemeKitTests {
         }
     }
 
+    @Test func popupSelectionPrefersTheReadableAuthoredComplement() throws {
+        let yellow = EditorThemeColorMath.QuantizedColor(red: 255, green: 255, blue: 0, alpha: 1_000)
+        let surface = EditorThemeColorMath.QuantizedColor(red: 30, green: 30, blue: 30, alpha: 1_000)
+        let colors = try ["#000000", "#8800DD", "#0000FF", "#DD4400"].map(EditorThemeRGB.init(hex:))
+        let result = EditorThemeSemanticColors.popupButtonSelectionStroke(
+            buttonFill: yellow, popupSurface: surface, paletteColors: colors
+        )
+        #expect(result.hexString == "#0000FF")
+        #expect(result.alpha == 1_000)
+        // The old white ring is the discriminating, independently known bad pair.
+        let white = EditorThemeColorMath.QuantizedColor(red: 255, green: 255, blue: 255, alpha: 1_000)
+        #expect(EditorThemeColorMath.contrastRatio(of: white, on: yellow) < 1.1)
+        #expect(EditorThemeColorMath.contrastRatio(of: result, on: yellow) >= 8)
+    }
+
+    @Test func popupSelectionRejectsAPaleComplementAndKeepsDeterministicPaletteChoice() throws {
+        let yellow = EditorThemeColorMath.QuantizedColor(red: 255, green: 255, blue: 0, alpha: 1_000)
+        let surface = EditorThemeColorMath.QuantizedColor(red: 30, green: 30, blue: 30, alpha: 1_000)
+        for colors in [["#EEEEFF", "#0000FF", "#8800DD"], ["#8800DD", "#0000FF", "#EEEEFF"]] {
+            let result = EditorThemeSemanticColors.popupButtonSelectionStroke(
+                buttonFill: yellow, popupSurface: surface,
+                paletteColors: try colors.map(EditorThemeRGB.init(hex:))
+            )
+            #expect(result.hexString == "#0000FF")
+        }
+    }
+
+    @Test func popupSelectionSynthesizesAReadableOppositeHueWhenThePaletteCannotSupplyOne() {
+        let yellow = EditorThemeColorMath.QuantizedColor(red: 255, green: 255, blue: 0, alpha: 1_000)
+        let result = EditorThemeSemanticColors.popupButtonSelectionStroke(
+            buttonFill: yellow, popupSurface: yellow, paletteColors: []
+        )
+        #expect(EditorThemeColorMath.hueDegrees(result) == 240)
+        #expect(EditorThemeColorMath.contrastRatio(of: result, on: yellow) >= 3)
+    }
+
+    @Test func popupSelectionResolvesTransparentFillBeforeChoosingItsComplement() throws {
+        let transparentBlue = EditorThemeColorMath.QuantizedColor(red: 0, green: 0, blue: 255, alpha: 0)
+        let red = EditorThemeColorMath.QuantizedColor(red: 255, green: 0, blue: 0, alpha: 1_000)
+        let result = EditorThemeSemanticColors.popupButtonSelectionStroke(
+            buttonFill: transparentBlue, popupSurface: red,
+            paletteColors: try ["#FFFF00", "#00FFFF"].map(EditorThemeRGB.init(hex:))
+        )
+        #expect(result.hexString == "#00FFFF")
+    }
+
+    @Test func popupSelectionUsesLuminanceForNeutralButtons() {
+        for (channel, expected) in [(255, "#000000"), (85, "#FFFFFF")] {
+            let fill = EditorThemeColorMath.QuantizedColor(red: channel, green: channel, blue: channel, alpha: 1_000)
+            let result = EditorThemeSemanticColors.popupButtonSelectionStroke(
+                buttonFill: fill, popupSurface: fill, paletteColors: []
+            )
+            #expect(result.hexString == expected)
+            #expect(EditorThemeColorMath.contrastRatio(of: result, on: fill) >= 3)
+        }
+    }
+
+    @Test func popupSelectionPreservesTheLowBlueColorRestriction() throws {
+        let fill = EditorThemeColorMath.QuantizedColor(red: 255, green: 220, blue: 100, alpha: 1_000)
+        let result = EditorThemeSemanticColors.popupButtonSelectionStroke(
+            buttonFill: fill, popupSurface: fill,
+            paletteColors: try ["#0000FF", "#EEEEFF"].map(EditorThemeRGB.init(hex:)),
+            requiresLowBlue: true
+        )
+        #expect(result.blue < result.red)
+        #expect(result.blue < result.green)
+        #expect(Double(result.blue) <= Double(result.red) * 0.9)
+        #expect(EditorThemeColorMath.contrastRatio(of: result, on: fill) >= 3)
+    }
+
     @Test func themeColorMathOwnsQuantizationContrastAndHueArithmetic() {
         let black = EditorThemeColorMath.QuantizedColor(
             red: 0,

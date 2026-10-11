@@ -2031,6 +2031,175 @@ extension ContentViewModelTests {
         #expect(model.selectedSubtitleID == nil)
     }
 
+    private func keyboardSilenceMergeFixture(fps: Double = 30) throws -> (
+        model: ContentViewModel, previous: SubtitleSegment, silence: SubtitleSegment,
+        next: SubtitleSegment, later: SubtitleSegment
+    ) {
+        let model = ContentViewModel(previewMode: false)
+        model.videoState = VideoPresentationState(
+            currentTime: FrameClockSync.time(for: 45, fps: fps),
+            duration: FrameClockSync.time(for: 210, fps: fps),
+            currentFrame: 45, totalFrames: 210, fps: fps,
+            resolution: .zero, sourceName: "keyboard-silence.mp4"
+        )
+        func caption(_ index: Int, _ start: Int, _ end: Int, _ text: String) -> SubtitleSegment {
+            SubtitleSegment(index: index,
+                start: FrameClockSync.time(for: start, fps: fps),
+                end: FrameClockSync.time(for: end, fps: fps),
+                text: text, speaker: "S\(index)", source: "fixture")
+        }
+        let previous = caption(1, 0, 30, "Keep\nprevious")
+        let next = caption(2, 90, 120, "Keep next")
+        let later = caption(3, 180, 210, "Unchanged")
+        model.subtitles = [previous, next, later]
+        let silence = try #require(model.timelineSubtitles.first { $0.isGap && $0.start == previous.end })
+        model.selectSubtitle(silence.id)
+        return (model, previous, silence, next, later)
+    }
+
+    @Test func keyboardSilenceMergeAbsorbsOnlyTheRequestedSideAndPreservesCaptionMetadata() throws {
+        for target in [SubtitleSegmentMergeProposal.Target.previous, .next] {
+            let (model, previous, silence, next, later) = try keyboardSilenceMergeFixture()
+            let keep = target == .previous ? previous : next
+            let untouched = target == .previous ? next : previous
+            let proposal = try #require(SubtitleSegmentMergeProposal.resolveForKeyboardMerge(
+                from: model.timelineSubtitles, segmentID: silence.id, target: target, fps: 30, totalFrames: 210
+            ))
+            model.mergeSubtitleSegments(proposal)
+            let merged = try #require(model.subtitles.first { $0.id == keep.id })
+            #expect(merged.text == keep.text)
+            #expect(merged.speaker == keep.speaker)
+            #expect(merged.source == keep.source)
+            #expect(merged.index == keep.index)
+            #expect(!merged.isGap)
+            #expect(FrameClockSync.segmentFrameRange(for: merged, fps: 30) == (target == .previous ? 0...90 : 30...120))
+            #expect(model.subtitles.first { $0.id == untouched.id } == untouched)
+            #expect(model.subtitles.last == later)
+            #expect(model.subtitles.count == 3)
+            #expect(model.timelineSubtitles.filter(\.isGap).count == 1)
+            #expect(model.selectedSubtitleID == keep.id)
+            #expect(model.canUndoSubtitleEdit)
+        }
+    }
+
+    @Test func keyboardSilenceProposalCancellationCreatesNoEditAndCanBeRequestedAgain() throws {
+        let (model, _, silence, _, _) = try keyboardSilenceMergeFixture()
+        let before = model.subtitles
+        let timelineBefore = model.timelineSubtitles
+        let first = try #require(SubtitleSegmentMergeProposal.resolveForKeyboardMerge(
+            from: timelineBefore, segmentID: silence.id, target: .next, fps: 30, totalFrames: 210
+        ))
+        // Cancelling drops the transient proposal without calling the document
+        // owner. Re-requesting must still describe the same immutable targets.
+        let again = try #require(SubtitleSegmentMergeProposal.resolveForKeyboardMerge(
+            from: model.timelineSubtitles, segmentID: silence.id, target: .next, fps: 30, totalFrames: 210
+        ))
+        #expect(first == again)
+        #expect(model.subtitles == before)
+        #expect(model.timelineSubtitles == timelineBefore)
+        #expect(model.selectedSubtitleID == silence.id)
+        #expect(!model.canUndoSubtitleEdit)
+    }
+
+    @Test func keyboardSilenceMergeUndoRedoRoundTripsGeneratedRowsAtNonintegerFPS() throws {
+        let fps = 60_000.0 / 1001
+        for target in [SubtitleSegmentMergeProposal.Target.previous, .next] {
+            let (model, _, silence, _, _) = try keyboardSilenceMergeFixture(fps: fps)
+            let before = model.subtitles
+            let displayedBefore = model.timelineSubtitles
+            let proposal = try #require(SubtitleSegmentMergeProposal.resolveForKeyboardMerge(
+                from: displayedBefore, segmentID: silence.id, target: target, fps: fps, totalFrames: 210
+            ))
+            model.mergeSubtitleSegments(proposal, mergeStyle: .multiLine)
+            let after = model.subtitles
+            let displayedAfter = model.timelineSubtitles
+            #expect(model.undoSubtitleEdit())
+            #expect(model.subtitles == before)
+            #expect(model.timelineSubtitles == displayedBefore)
+            #expect(model.redoSubtitleEdit())
+            #expect(model.subtitles == after)
+            #expect(model.timelineSubtitles == displayedAfter)
+            #expect(model.videoState.normalizedFPS == FrameClockSync.normalizeFPS(fps))
+        }
+    }
+
+    @Test func keyboardSilenceMergePreservesOtherHalfOfASplitSilence() throws {
+        for target in [SubtitleSegmentMergeProposal.Target.previous, .next] {
+            let (model, previous, silence, next, later) = try keyboardSilenceMergeFixture()
+            model.splitSilenceSegment(silence, splitFrame: 60)
+            let selected = try #require(model.timelineSubtitles.first {
+                $0.isGap && FrameClockSync.segmentFrameRange(for: $0, fps: 30) == (target == .previous ? 30...60 : 60...90)
+            })
+            let untouchedGap = try #require(model.timelineSubtitles.first { $0.isGap && $0.id != selected.id && $0.end <= next.start })
+            let before = model.subtitles
+            let proposal = try #require(SubtitleSegmentMergeProposal.resolveForKeyboardMerge(
+                from: model.timelineSubtitles, segmentID: selected.id, target: target, fps: 30, totalFrames: 210
+            ))
+            model.mergeSubtitleSegments(proposal)
+            #expect(model.subtitles.first { $0.id == untouchedGap.id } == untouchedGap)
+            #expect(model.subtitles.first { $0.id == (target == .previous ? previous.id : next.id) }.map {
+                FrameClockSync.segmentFrameRange(for: $0, fps: 30)
+            } == (target == .previous ? 0...60 : 60...120))
+            #expect(model.subtitles.last == later)
+            #expect(model.undoSubtitleEdit())
+            #expect(model.subtitles == before)
+        }
+    }
+
+    @Test func keyboardSilenceMergeCombinesTwoSplitSilencesWithoutCreatingText() throws {
+        for target in [SubtitleSegmentMergeProposal.Target.previous, .next] {
+            let (model, previous, silence, next, later) = try keyboardSilenceMergeFixture()
+            model.splitSilenceSegment(silence, splitFrame: 60)
+            let selected = try #require(model.timelineSubtitles.first {
+                $0.isGap && FrameClockSync.segmentFrameRange(for: $0, fps: 30) == (target == .previous ? 60...90 : 30...60)
+            })
+            let before = model.subtitles
+            let proposal = try #require(SubtitleSegmentMergeProposal.resolveForKeyboardMerge(
+                from: model.timelineSubtitles, segmentID: selected.id, target: target, fps: 30, totalFrames: 210
+            ))
+            model.mergeSubtitleSegments(proposal)
+            let merged = try #require(model.subtitles.first { $0.id == selected.id })
+            #expect(merged.isGap)
+            #expect(merged.text.isEmpty)
+            #expect(FrameClockSync.segmentFrameRange(for: merged, fps: 30) == 30...90)
+            #expect(model.subtitles.filter { !$0.isGap } == [previous, next, later])
+            #expect(model.timelineSubtitles.filter { $0.isGap && $0.start < next.start }.count == 1)
+            #expect(model.undoSubtitleEdit())
+            #expect(model.subtitles == before)
+            #expect(model.redoSubtitleEdit())
+            #expect(model.subtitles.first { $0.id == selected.id } == merged)
+        }
+    }
+
+    @Test func keyboardSilenceMergeSupportsLeadingAndTrailingSilences() throws {
+        for target in [SubtitleSegmentMergeProposal.Target.previous, .next] {
+            let (model, _, _, _, _) = try keyboardSilenceMergeFixture()
+            let caption = SubtitleSegment(index: 1, start: 1, end: 2, text: "Keep")
+            model.videoState = VideoPresentationState(currentTime: 0, duration: 3, currentFrame: 0, totalFrames: 90, fps: 30, resolution: .zero, sourceName: "edges.mp4")
+            model.subtitles = [caption]
+            let silence = try #require(model.timelineSubtitles.first { $0.isGap && (target == .next ? $0.start == 0 : $0.end == 3) })
+            let proposal = try #require(SubtitleSegmentMergeProposal.resolveForKeyboardMerge(
+                from: model.timelineSubtitles, segmentID: silence.id, target: target, fps: 30, totalFrames: 90
+            ))
+            model.mergeSubtitleSegments(proposal)
+            #expect(model.subtitles[0].id == caption.id)
+            #expect(model.subtitles[0].text == caption.text)
+            #expect(FrameClockSync.segmentFrameRange(for: model.subtitles[0], fps: 30) == (target == .next ? 0...60 : 30...90))
+        }
+    }
+
+    @Test func keyboardSilenceMergeRejectsAStaleProposalWithoutUndoOrMutation() throws {
+        let (model, previous, silence, next, later) = try keyboardSilenceMergeFixture()
+        let proposal = try #require(SubtitleSegmentMergeProposal.resolveForKeyboardMerge(
+            from: model.timelineSubtitles, segmentID: silence.id, target: .next, fps: 30, totalFrames: 210
+        ))
+        model.subtitles = [previous, next.updatingTiming(start: next.start + 1.0 / 30, end: next.end), later]
+        let before = model.subtitles
+        model.mergeSubtitleSegments(proposal)
+        #expect(model.subtitles == before)
+        #expect(!model.canUndoSubtitleEdit)
+    }
+
     @Test func mergeSubtitleSegmentsCombinesTextTimingAndUndoState() {
         let model = ContentViewModel(previewMode: false)
         let left = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Hello")

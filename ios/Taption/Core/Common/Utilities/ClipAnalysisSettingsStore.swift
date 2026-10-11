@@ -6,6 +6,9 @@ import Foundation
 enum ClipAnalysisSettingsStore {
     static let minimumPrecisionStep = -10
     static let maximumPrecisionStep = 10
+    /// Representative UI choices from the measured ladder. Raw persisted
+    /// levels remain -10...10 so existing projects/preferences are lossless.
+    static let selectablePrecisionSteps = [-10, -5, -1, 0, 1, 5, 6, 10]
     static var defaultPrecisionStep: Int {
         TaptionFactoryDefaults.current.clipAnalysisPrecisionStep
     }
@@ -16,6 +19,13 @@ enum ClipAnalysisSettingsStore {
 
     static func clampedPrecisionStep(_ value: Int) -> Int {
         min(maximumPrecisionStep, max(minimumPrecisionStep, value))
+    }
+
+    static func nextPrecisionStep(from value: Int, increasing: Bool) -> Int? {
+        let current = clampedPrecisionStep(value)
+        return increasing
+            ? selectablePrecisionSteps.first { $0 > current }
+            : selectablePrecisionSteps.last { $0 < current }
     }
 
     static func loadPrecisionStep() -> Int {

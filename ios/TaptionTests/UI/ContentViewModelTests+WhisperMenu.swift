@@ -345,7 +345,7 @@ extension ContentViewModelTests {
         #expect(restoredInfo.checksumAlgorithm == WhisperRecognitionModelChecksum.algorithm)
         #expect(restoredInfo.checksumSource == WhisperRecognitionModelChecksumSource.artifactDigest)
         #expect(restoredInfo.installedByteCount == expectedByteCount)
-        #expect(restoredInfo.localPathCategory == WhisperRecognitionModelLocalPathCategory.documentsWhisperMenu)
+        #expect(restoredInfo.localPathCategory == WhisperRecognitionModelLocalPathCategory.applicationSupportWhisperMenu)
         #expect(recorder.events.contains { event, fields in
             event == "whisper_menu_model_cache_restored"
                 && fields["restored_model_count"] == .int(1)
@@ -399,7 +399,7 @@ extension ContentViewModelTests {
         #expect(restoredInfo.checksumAlgorithm == WhisperRecognitionModelChecksum.algorithm)
         #expect(restoredInfo.checksumSource == WhisperRecognitionModelChecksumSource.artifactDigest)
         #expect(restoredInfo.installedByteCount == expectedByteCount)
-        #expect(restoredInfo.localPathCategory == WhisperRecognitionModelLocalPathCategory.documentsWhisperMenu)
+        #expect(restoredInfo.localPathCategory == WhisperRecognitionModelLocalPathCategory.applicationSupportWhisperMenu)
         #expect(fileManager.fileExists(atPath: modelURL.path))
         #expect(recorder.events.contains { event, fields in
             event == "whisper_menu_model_cache_restored"

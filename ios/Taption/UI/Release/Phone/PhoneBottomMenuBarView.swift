@@ -90,7 +90,6 @@ struct PhoneBottomMenuBarView: View {
     private let expandedBarVerticalPadding: CGFloat = 2
     // Widened per button: 406/430 (6) -> 474/502 (7, scissors) -> 542/574
     // (8, pencil — review C1) -> 610/646 (9, eraser mode button).
-    private let compactTransportReserveWidth: CGFloat = 610 * 0.7
     private let expandedTransportReserveWidth: CGFloat = 646 * 0.7
     private let compactTransportVerticalLift: CGFloat = 8 * 0.7 + 12
     private let expandedTransportVerticalLift: CGFloat = 12 * 0.7 + 12
@@ -102,14 +101,18 @@ struct PhoneBottomMenuBarView: View {
     var body: some View {
         GeometryReader { proxy in
             let compact = proxy.size.width < 520
-            let outerHorizontalInset: CGFloat = compact ? 14 : 28
+            let compactGeometry = PhoneTransportPillPlacement.compactGeometry(containerWidth: proxy.size.width)
+            let outerHorizontalInset: CGFloat = compact
+                ? compactGeometry.barInset : 28
             let tabRowHorizontalInset: CGFloat = compact ? 12 : 16
             let tabItemWidth = PhoneTabBarLayoutPolicy.itemWidth(
                 containerWidth: proxy.size.width,
                 horizontalInset: outerHorizontalInset + tabRowHorizontalInset,
                 itemCount: visibleTabActionIDs.count + 1
             )
-            let transportReservedWidth: CGFloat = compact ? compactTransportReserveWidth : expandedTransportReserveWidth
+            let transportReservedWidth: CGFloat = compact
+                ? min(compactGeometry.intrinsicWidth, max(0, proxy.size.width - outerHorizontalInset * 2))
+                : expandedTransportReserveWidth
             let transportButtonSize: CGFloat = compact ? compactTransportButtonSize : expandedTransportButtonSize
             let transportIconSize: CGFloat = compact ? compactTransportIconSize : expandedTransportIconSize
             let barVerticalPadding: CGFloat = compact ? compactBarVerticalPadding : expandedBarVerticalPadding
@@ -221,7 +224,10 @@ struct PhoneBottomMenuBarView: View {
                         compact: compact,
                         size: transportButtonSize,
                         iconFontSize: transportIconSize,
-                        buttonSpacing: compact ? compactTransportHorizontalSpacing : expandedTransportHorizontalSpacing,
+                        buttonSpacing: compact ? compactGeometry.buttonSpacing : expandedTransportHorizontalSpacing,
+                        maximumWidth: compact ? transportReservedWidth : nil,
+                        horizontalPadding: compact ? compactGeometry.innerPadding : nil,
+                        outerPadding: compact ? compactGeometry.outerPadding : nil,
                         onJumpBackward: onJumpBackward,
                         onStepBackwardFrame: onStepBackwardFrame,
                         onTogglePlayback: onTogglePlayback,
@@ -243,7 +249,8 @@ struct PhoneBottomMenuBarView: View {
                         shuttleGuidePlacement: usesTopPlaybackLane ? .below : .above,
                         repositionPlan: repositionPlan
                     )
-                    .frame(width: transportReservedWidth, alignment: .center)
+                    // Floating content must not enlarge the bottom-menu lane.
+                    .frame(width: transportReservedWidth, height: 0, alignment: .bottom)
                     .offset(y: -transportVerticalLift)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                 }

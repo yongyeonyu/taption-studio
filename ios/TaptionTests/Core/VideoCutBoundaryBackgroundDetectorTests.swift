@@ -4,6 +4,42 @@ import XCTest
 @testable import Taption
 
 final class VideoCutBoundaryBackgroundDetectorTests: XCTestCase {
+    func testIndexedVerificationWindowMatchesIndependentLinearSelection() {
+        let frames = [0, 1, 2, 4, 4, 5, 8, 11, 12, 40, 41]
+        let samples = frames.enumerated().map { index, frame in
+            VideoCutBoundaryDetectionSample(
+                frame: frame, luma: Double(index) / 20, edge: 0.2,
+                lumaHistogram: [0.5, 0.5], spatialSignature: [Double(index)]
+            )
+        }
+        for center in -4...45 {
+            for radius in 0...4 {
+                let expected = samples.filter { abs($0.frame - center) <= radius }
+                XCTAssertEqual(
+                    VideoCutBoundaryVerificationPolicy.nearbySamples(
+                        in: samples, around: center, radiusFrames: radius
+                    ), expected
+                )
+            }
+        }
+        XCTAssertNotEqual(
+            VideoCutBoundaryVerificationPolicy.nearbySamples(in: samples, around: 4),
+            samples.filter { abs($0.frame - 12) <= 2 }
+        )
+    }
+
+    func testIndexedVerificationWindowHandlesEmptyAndOverflowingFrameBounds() {
+        func sample(_ frame: Int) -> VideoCutBoundaryDetectionSample {
+            .init(frame: frame, luma: 0, edge: 0, lumaHistogram: [])
+        }
+        let samples = [sample(Int.min), sample(Int.min + 1), sample(0), sample(Int.max - 1), sample(Int.max)]
+        XCTAssertEqual(VideoCutBoundaryVerificationPolicy.nearbySamples(in: [], around: 10), [])
+        XCTAssertEqual(VideoCutBoundaryVerificationPolicy.nearbySamples(in: samples, around: 0, radiusFrames: -1), [])
+        XCTAssertEqual(VideoCutBoundaryVerificationPolicy.nearbySamples(in: samples, around: Int.min), Array(samples.prefix(2)))
+        XCTAssertEqual(VideoCutBoundaryVerificationPolicy.nearbySamples(in: samples, around: Int.max), Array(samples.suffix(2)))
+        XCTAssertEqual(VideoCutBoundaryVerificationPolicy.nearbySamples(in: samples, around: 0, radiusFrames: 0), [samples[2]])
+    }
+
     private struct MotionReference: Decodable, Sendable {
         let frame: Int
         let expectedCut: Bool

@@ -203,6 +203,34 @@ nonisolated enum VideoCutBoundaryDetectionPolicy {
 }
 
 nonisolated enum VideoCutBoundaryVerificationPolicy {
+    /// The sequential reader supplies presentation-ordered samples. Locate the
+    /// same inclusive verification window without rescanning the complete video
+    /// for each nominated boundary. Keep duplicate/sparse source frames intact.
+    static func nearbySamples(
+        in ordered: [VideoCutBoundaryDetectionSample],
+        around frame: Int,
+        radiusFrames: Int = 2
+    ) -> [VideoCutBoundaryDetectionSample] {
+        guard radiusFrames >= 0, !ordered.isEmpty else { return [] }
+        let lowerFrame = frame < Int.min + radiusFrames ? Int.min : frame - radiusFrames
+        let upperFrame = frame > Int.max - radiusFrames ? Int.max : frame + radiusFrames
+        var lower = 0
+        var upper = ordered.count
+        while lower < upper {
+            let middle = lower + (upper - lower) / 2
+            if ordered[middle].frame < lowerFrame { lower = middle + 1 }
+            else { upper = middle }
+        }
+        let start = lower
+        upper = ordered.count
+        while lower < upper {
+            let middle = lower + (upper - lower) / 2
+            if ordered[middle].frame <= upperFrame { lower = middle + 1 }
+            else { upper = middle }
+        }
+        return Array(ordered[start..<lower])
+    }
+
     /// Review only an already nominated motion boundary. Keep an isolated small
     /// edit even when its absolute visual delta is below the recovery threshold;
     /// reject same-scene motion only with complete, consecutive source samples.
@@ -729,7 +757,9 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
             for frame in verificationCandidates {
                 let verification = VideoCutBoundaryVerificationPolicy.verify(
                     provisionalFrame: frame,
-                    samples: sequentialSamples.filter { abs($0.frame - frame) <= 2 },
+                    samples: VideoCutBoundaryVerificationPolicy.nearbySamples(
+                        in: sequentialSamples, around: frame
+                    ),
                     sourceFPS: normalizedFPS,
                     totalFrames: totalFrames,
                     speechRanges: speechRanges,

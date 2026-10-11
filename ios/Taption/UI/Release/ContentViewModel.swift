@@ -1129,7 +1129,7 @@ final class ContentViewModel: ObservableObject {
     var batchCaptionQueueEditorSession: BatchCaptionQueueEditorSession?
     var openGroupProjectHandler: ((URL, UUID?) async -> Void)?
     var deleteGroupProjectHandler: ((URL, UUID, UUID?) async throws -> Bool)?
-    private var projectBrowserDeletionTask: Task<Void, Never>?
+    @Published private(set) var projectBrowserDeletionTask: Task<Void, Never>?
     var projectDeletionGeneration = UUID()
     var shouldSkipUneditedQueueProjectSave: () -> Bool = { false }
     @Published var collectionProjectBrowserEntries: [RecentProjectEntry] = []
@@ -2689,7 +2689,35 @@ final class ContentViewModel: ObservableObject {
     }
 
     func deleteProjectBrowserEntry(_ entry: RecentProjectEntry) {
+        deleteProjectBrowserEntries([entry])
+    }
+
+    func deleteProjectBrowserEntries(_ entries: [RecentProjectEntry]) {
         guard projectBrowserDeletionTask == nil else { return }
+        let admitted = ProjectBrowserSelectionPolicy.deletionEntries(entries)
+        guard !admitted.isEmpty else { return }
+        projectBrowserDeletionTask = Task { @MainActor in
+            defer { projectBrowserDeletionTask = nil }
+            var deleted = 0
+            for entry in admitted {
+                if await deleteProjectBrowserEntrySerially(entry) { deleted += 1 }
+            }
+            // Preserve individual-delete status wording and existing receipts.
+            if admitted.count > 1 {
+                statusMessage = AppUIStrings.projectsDeletedMessage(
+                    deleted: deleted, failed: admitted.count - deleted
+                )
+            }
+            if deleted > 0 { reclaimUnreferencedGeneratedDocuments(reason: "project_delete") }
+            logAutomation("project_browser_batch_delete_completed", fields: [
+                "requested_count": .int(admitted.count), "deleted_count": .int(deleted),
+                "failed_count": .int(admitted.count - deleted),
+                "status": .string(deleted == admitted.count ? "ok" : "partial")
+            ])
+        }
+    }
+
+    private func deleteProjectBrowserEntrySerially(_ entry: RecentProjectEntry) async -> Bool {
         let accessEntry = entry.isCollectionEntry && !entry.isGroupProject
             ? recentProjectStore.collectionProjects().first { $0.isGroupProject && $0.collectionIdentity == entry.collectionIdentity } ?? entry
             : entry
@@ -2706,8 +2734,8 @@ final class ContentViewModel: ObservableObject {
         } else {
             projectURL = browserProjectURL
         }
-        defer { if projectBrowserDeletionTask == nil { access.stopAccessingIfNeeded() } }
-        guard !rejectMutationOfLockedBackgroundExportProject(at: projectURL) else { return }
+        defer { access.stopAccessingIfNeeded() }
+        guard !rejectMutationOfLockedBackgroundExportProject(at: projectURL) else { return false }
         let deletionRoot: URL
         if entry.isGroupProject {
             deletionRoot = projectURL.deletingLastPathComponent()
@@ -2722,7 +2750,7 @@ final class ContentViewModel: ObservableObject {
             let path = URL(fileURLWithPath: String(active.dropFirst("project:".count))).resolvingSymlinksInPath().standardizedFileURL.path
             if path == canonicalRoot || (entry.isCollectionEntry && path.hasPrefix(canonicalRoot + "/")) {
                 statusMessage = AppUIStrings.backgroundBurnedExportProjectLockedMessage
-                return
+                return false
             }
         }
         if projectBrowserPrefetchEntryID == entry.id {
@@ -2751,77 +2779,73 @@ final class ContentViewModel: ObservableObject {
             "project_exists_before": .bool(FileManager.default.fileExists(atPath: projectURL.path)),
             "matching_recent_count_before": .int(matchingRecentEntries.count)
         ]
-        projectBrowserDeletionTask = Task { @MainActor in
-            defer {
-                access.stopAccessingIfNeeded()
-                projectBrowserDeletionTask = nil
+        logAutomation("project_browser_project_delete_requested", fields: deletionFields)
+        do {
+            let loadedPath = loadedAISSProjectURL?.resolvingSymlinksInPath().standardizedFileURL.path
+            let sessionIdentity = batchCaptionQueueEditorSession?.projectIdentity
+            let ownsCollectionSession = entry.collectionIdentity.map { identity in
+                entry.isGroupProject ? (sessionIdentity?.hasPrefix(identity + ":child:") == true)
+                    : sessionIdentity == identity + ":child:" + (entry.collectionChildID?.uuidString ?? "")
+            } ?? false
+            if ownsCollectionSession || loadedPath == canonicalRoot
+                || (entry.isCollectionEntry && loadedPath?.hasPrefix(canonicalRoot + "/") == true) {
+                projectDeletionGeneration = UUID()
+                subtitleAutosaveTask?.cancel()
+                subtitleAutosaveTask = nil
+                batchCaptionQueueEditorSession = nil
+                loadedAISSProjectURL = nil
+                exitEditorSession()
             }
-            logAutomation("project_browser_project_delete_requested", fields: deletionFields)
-            do {
-                let loadedPath = loadedAISSProjectURL?.resolvingSymlinksInPath().standardizedFileURL.path
-                let sessionIdentity = batchCaptionQueueEditorSession?.projectIdentity
-                let ownsCollectionSession = entry.collectionIdentity.map { identity in
-                    entry.isGroupProject ? (sessionIdentity?.hasPrefix(identity + ":child:") == true)
-                        : sessionIdentity == identity + ":child:" + (entry.collectionChildID?.uuidString ?? "")
-                } ?? false
-                if ownsCollectionSession || loadedPath == canonicalRoot
-                    || (entry.isCollectionEntry && loadedPath?.hasPrefix(canonicalRoot + "/") == true) {
-                    projectDeletionGeneration = UUID()
-                    subtitleAutosaveTask?.cancel()
-                    subtitleAutosaveTask = nil
-                    batchCaptionQueueEditorSession = nil
-                    loadedAISSProjectURL = nil
-                    exitEditorSession()
+            let removed: Bool
+            if entry.isCollectionEntry {
+                guard let identity = entry.collectionIdentity?.split(separator: ":").last,
+                      let jobID = UUID(uuidString: String(identity)), let deleteGroupProjectHandler else {
+                    throw BatchCaptionQueueError.invalidSnapshot
                 }
-                let removed: Bool
-                if entry.isCollectionEntry {
-                    guard let identity = entry.collectionIdentity?.split(separator: ":").last,
-                          let jobID = UUID(uuidString: String(identity)), let deleteGroupProjectHandler else {
-                        throw BatchCaptionQueueError.invalidSnapshot
-                    }
-                    removed = try await deleteGroupProjectHandler(projectURL, jobID, entry.collectionChildID)
-                } else {
-                    removed = try localProjectStore.deleteProject(at: projectURL)
-                }
-                let projectIsMissing = !entry.isCollectionEntry
-                    && (try? localProjectStore.isProjectMissing(at: projectURL)) == true
-                if removed || projectIsMissing {
-                    purgeDeletedProjectFromHome(entry: entry, matchingRecentIDs: matchingRecentIDs,
-                        matchingRecentEntries: matchingRecentEntries, posterImagePath: posterImagePath)
-                }
-                statusMessage = removed || projectIsMissing
-                    ? AppUIStrings.projectDeletedMessage(projectURL.lastPathComponent)
-                    : AppUIStrings.projectBrowserDeleteFailedMessage
-                logAutomation("project_browser_project_deleted", fields: deletionFields.merging([
-                    "filename": .string(projectURL.lastPathComponent),
-                    "removed": .bool(removed), "recent_purged": .bool(removed || projectIsMissing),
-                    "project_exists_after": .bool(FileManager.default.fileExists(atPath: projectURL.path)),
-                    "matching_browser_count_after": .int(projectBrowserEntries.filter { matchingRecentIDs.contains($0.id) }.count),
-                    "status": .string(removed ? "ok" : projectIsMissing ? "missing" : "rejected")
-                ], uniquingKeysWith: { _, new in new }))
-            } catch {
-                // An unavailable external folder is not proof that its group
-                // was deleted. Keep its catalog entry so deletion can be retried.
-                let projectIsMissing = !entry.isCollectionEntry
-                    && (try? localProjectStore.isProjectMissing(at: projectURL)) == true
-                if projectIsMissing {
-                    purgeDeletedProjectFromHome(entry: entry, matchingRecentIDs: matchingRecentIDs,
-                        matchingRecentEntries: matchingRecentEntries, posterImagePath: posterImagePath)
-                }
-                statusMessage = AppUIStrings.projectBrowserDeleteFailedMessage
-                let failure = error as NSError
-                let underlying = failure.userInfo[NSUnderlyingErrorKey] as? NSError
-                logAutomation("project_browser_project_delete_failed", fields: deletionFields.merging([
-                    "filename": .string(projectURL.lastPathComponent),
-                    "recent_purged": .bool(projectIsMissing), "status": .string("error"),
-                    "reason": .string(error.localizedDescription),
-                    "error_domain": .string(failure.domain), "error_code": .int(failure.code),
-                    "underlying_error_domain": .string(underlying?.domain ?? ""),
-                    "underlying_error_code": .int(underlying?.code ?? 0),
-                    "project_exists_after": .bool(FileManager.default.fileExists(atPath: projectURL.path)),
-                    "matching_browser_count_after": .int(projectBrowserEntries.filter { matchingRecentIDs.contains($0.id) }.count)
-                ], uniquingKeysWith: { _, new in new }))
+                removed = try await deleteGroupProjectHandler(projectURL, jobID, entry.collectionChildID)
+            } else {
+                removed = try localProjectStore.deleteProject(at: projectURL)
             }
+            let projectIsMissing = !entry.isCollectionEntry
+                && (try? localProjectStore.isProjectMissing(at: projectURL)) == true
+            if removed || projectIsMissing {
+                purgeDeletedProjectFromHome(entry: entry, matchingRecentIDs: matchingRecentIDs,
+                    matchingRecentEntries: matchingRecentEntries, posterImagePath: posterImagePath)
+            }
+            statusMessage = removed || projectIsMissing
+                ? AppUIStrings.projectDeletedMessage(projectURL.lastPathComponent)
+                : AppUIStrings.projectBrowserDeleteFailedMessage
+            logAutomation("project_browser_project_deleted", fields: deletionFields.merging([
+                "filename": .string(projectURL.lastPathComponent),
+                "removed": .bool(removed), "recent_purged": .bool(removed || projectIsMissing),
+                "project_exists_after": .bool(FileManager.default.fileExists(atPath: projectURL.path)),
+                "matching_browser_count_after": .int(projectBrowserEntries.filter { matchingRecentIDs.contains($0.id) }.count),
+                "status": .string(removed ? "ok" : projectIsMissing ? "missing" : "rejected")
+            ], uniquingKeysWith: { _, new in new }))
+            return removed || projectIsMissing
+        } catch {
+            // An unavailable external folder is not proof that its group
+            // was deleted. Keep its catalog entry so deletion can be retried.
+            let projectIsMissing = !entry.isCollectionEntry
+                && (try? localProjectStore.isProjectMissing(at: projectURL)) == true
+            if projectIsMissing {
+                purgeDeletedProjectFromHome(entry: entry, matchingRecentIDs: matchingRecentIDs,
+                    matchingRecentEntries: matchingRecentEntries, posterImagePath: posterImagePath)
+            }
+            statusMessage = AppUIStrings.projectBrowserDeleteFailedMessage
+            let failure = error as NSError
+            let underlying = failure.userInfo[NSUnderlyingErrorKey] as? NSError
+            logAutomation("project_browser_project_delete_failed", fields: deletionFields.merging([
+                "filename": .string(projectURL.lastPathComponent),
+                "recent_purged": .bool(projectIsMissing), "status": .string("error"),
+                "reason": .string(error.localizedDescription),
+                "error_domain": .string(failure.domain), "error_code": .int(failure.code),
+                "underlying_error_domain": .string(underlying?.domain ?? ""),
+                "underlying_error_code": .int(underlying?.code ?? 0),
+                "project_exists_after": .bool(FileManager.default.fileExists(atPath: projectURL.path)),
+                "matching_browser_count_after": .int(projectBrowserEntries.filter { matchingRecentIDs.contains($0.id) }.count)
+            ], uniquingKeysWith: { _, new in new }))
+            return false
         }
     }
 
@@ -3303,22 +3327,87 @@ final class ContentViewModel: ObservableObject {
             && whisperMenuLaunchHydrationTask == nil
     }
 
+    private var generatedDocumentWorkActive: Bool {
+        cutBoundaryDetectionTask != nil || whisperUserRecognitionTask != nil
+            || sourceSubtitleRecognitionTask != nil || combinedAutoCaptionMenuRunTask != nil
+            || waveformLoadTask != nil || waveformSpeechRegionCombinedLoadTask != nil
+            || speakerDiarizationTask != nil || subtitleVideoExportTask != nil
+            || audioEnhancementSessionOwner.task != nil || activeAV1TranscodeTask != nil
+            || explicitProjectSaveTask != nil || editorSessionExitSaveTask != nil
+            || taptionProjectExportTask != nil || mediaOpenPreparationTask != nil
+            || taptionProjectArchiveImportTask != nil || subtitleAutosaveBackupWriteTask != nil
+            || whisperDeviceProofTask != nil || whisperProgressiveProofTask != nil
+            || BackgroundBurnedExportCoordinator.shared.activeProjectIdentifier != nil
+            || BackgroundBurnedExportCoordinator.shared.isPreparingSnapshot
+    }
+
+    private func generatedDocumentContext(ignoreProjectDeletion: Bool = false) -> (
+        preserved: [URL], projects: [URL], active: Bool, accesses: [ResolvedRecentProjectAccess]
+    ) {
+        let entries = recentProjectStore.load() + recentProjectStore.collectionProjects()
+        let accesses = entries.map { recentProjectStore.resolvedAccess(for: $0) }
+        // A media-session SRT is not a collection manifest. Only native/group
+        // entries belong in the project read set; media URLs still pin files.
+        let nativeProjects = zip(entries, accesses).compactMap { entry, access -> URL? in
+            guard entry.sourceKind == .aissProject || entry.sourceKind == .fcpxmlProject || entry.isCollectionEntry else { return nil }
+            return entry.isCollectionEntry && access.url.lastPathComponent != "collection.json"
+                ? access.url.appendingPathComponent("collection.json") : access.url
+        }
+        let preserved = [selectedVideoURL, loadedAISSProjectURL,
+            audioEnhancementSessionOwner.sourceMediaURL,
+            audioEnhancementSessionOwner.photoLibrarySourceAudioURL].compactMap { $0 }
+            + nleTimelineClips.compactMap(\.sourceURL)
+            + entries.compactMap(\.videoPath).map { URL(fileURLWithPath: $0) }
+            + accesses.map(\.url)
+        return (preserved, nativeProjects + [loadedAISSProjectURL].compactMap { $0 },
+            generatedDocumentWorkActive || (!ignoreProjectDeletion && projectBrowserDeletionTask != nil), accesses)
+    }
+
+    @discardableResult
+    private func reclaimUnreferencedGeneratedDocuments(reason: String) -> TaptionGeneratedDocumentStore.CleanupResult {
+        let context = generatedDocumentContext(ignoreProjectDeletion: reason == "project_delete")
+        defer { context.accesses.forEach { $0.stopAccessingIfNeeded() } }
+        do {
+            let result = try TaptionGeneratedDocumentStore().clear(preserving: context.preserved,
+                projectURLs: context.projects, workActive: context.active)
+            let removed = result.removed
+            logAutomation("generated_document_cleanup_completed", fields: [
+                "reason": .string(reason), "removed_file_count": .int(removed.fileCount),
+                "removed_byte_count": .int(Int(removed.byteCount)),
+                "removed_allocated_byte_count": .int(Int(removed.allocatedByteCount)),
+                "active_work_deferred": .bool(context.active), "failed_file_count": .int(result.failedFileCount),
+                "status": .string(result.failedFileCount == 0 ? "ok" : "partial")
+            ])
+            return result
+        } catch {
+            logAutomation("generated_document_cleanup_deferred", fields: [
+                "reason": .string(reason), "error_domain": .string((error as NSError).domain),
+                "error_code": .int((error as NSError).code), "status": .string("reference_or_ownership_unknown")
+            ])
+            return .init(removed: .empty, failedFileCount: 1)
+        }
+    }
+
     func refreshTemporaryWorkspaceUsage() {
         // The usage scan walks every temp/cache file (~128 ms on iPad with a
         // test workspace). Settings presents at once with the last value and
         // the fresh total replaces it when the off-main scan finishes.
         let includesE5RT = e5rtCacheReclaimIsSafe
         let includesModelDownloadStaging = modelDownloadCacheReclaimIsSafe
+        let documentContext = generatedDocumentContext()
         temporaryWorkspaceUsageRefreshTask?.cancel()
         temporaryWorkspaceUsageRefreshTask = Task { @MainActor [weak self] in
+            defer { documentContext.accesses.forEach { $0.stopAccessingIfNeeded() } }
             let scanned = await Task.detached(priority: .userInitiated) {
                 (
                     TaptionTemporaryWorkspace.usage(),
                     TaptionManagedCacheWorkspace.usage(
                         includesE5RTInReclaimableByteCount: includesE5RT,
                         includesModelDownloadStagingInReclaimableByteCount:
-                            includesModelDownloadStaging
-                    )
+                        includesModelDownloadStaging
+                    ).adding((try? TaptionGeneratedDocumentStore().usage(
+                        preserving: documentContext.preserved, projectURLs: documentContext.projects,
+                        workActive: documentContext.active)) ?? .empty)
                 )
             }.value
             guard let self, !Task.isCancelled else { return }
@@ -3343,7 +3432,11 @@ final class ContentViewModel: ObservableObject {
         )
     }
 
-    func clearTemporaryWorkspace() async {
+    func clearTemporaryWorkspace(additionalWorkActive: @MainActor () -> Bool = { false }) async {
+        guard !additionalWorkActive(), !generatedDocumentWorkActive, projectBrowserDeletionTask == nil else {
+            statusMessage = AppUIStrings.temporaryStorageActiveWorkMessage
+            return
+        }
         AutomationLogger.shared.resetSilently()
         InteractionDiagnosticsLogger.shared.discardBufferedRecords()
         previewProxyGenerationTask?.cancel()
@@ -3357,7 +3450,17 @@ final class ContentViewModel: ObservableObject {
             statusMessage = AppUIStrings.temporaryStorageStoppingModelPreparation
             _ = await cancelledPrewarmTask.value
         }
-        var clearErrorCount = 0
+        // Recheck after the cancellation await; a new analysis/export could
+        // have been admitted while model preparation was winding down.
+        guard !additionalWorkActive(), !generatedDocumentWorkActive, projectBrowserDeletionTask == nil else {
+            statusMessage = AppUIStrings.temporaryStorageActiveWorkMessage
+            return
+        }
+        temporaryWorkspaceUsageRefreshTask?.cancel()
+        temporaryWorkspaceUsageRefreshTask = nil
+        let generatedDocumentCleanup = reclaimUnreferencedGeneratedDocuments(reason: "clear_cache")
+        let removedGeneratedDocuments = generatedDocumentCleanup.removed
+        var clearErrorCount = generatedDocumentCleanup.failedFileCount
         let removedUsage: TaptionTemporaryWorkspaceUsage
         do {
             removedUsage = try TaptionTemporaryWorkspace.clear()
@@ -3412,23 +3515,31 @@ final class ContentViewModel: ObservableObject {
                 ]
             )
         }
+        let documentContext = generatedDocumentContext()
+        defer { documentContext.accesses.forEach { $0.stopAccessingIfNeeded() } }
         temporaryWorkspaceUsage = TaptionTemporaryWorkspace.usage()
             .adding(TaptionManagedCacheWorkspace.usage(
                 includesE5RTInReclaimableByteCount: e5rtReclaimSafe,
                 includesModelDownloadStagingInReclaimableByteCount:
                     !modelDownloadInFlight
-            ))
+            )).adding((try? TaptionGeneratedDocumentStore().usage(
+                preserving: documentContext.preserved, projectURLs: documentContext.projects,
+                workActive: documentContext.active)) ?? .empty)
         let totalReclaimedBytes = removedUsage.allocatedByteCount
             + removedManagedCacheUsage.allocatedByteCount
             + removedModelDownloadStaging.allocatedByteCount
+            + removedGeneratedDocuments.allocatedByteCount
         let reclaimedFileCount = removedUsage.fileCount
             + removedManagedCacheUsage.fileCount
             + removedModelDownloadStaging.fileCount
+            + removedGeneratedDocuments.fileCount
         let reclaimedBytesText = ByteCountFormatter.string(
             fromByteCount: totalReclaimedBytes,
             countStyle: .file
         )
-        if temporaryWorkspaceUsage == .empty, clearErrorCount == 0 {
+        let clearedReclaimableFiles = temporaryWorkspaceUsage.reclaimableByteCount == 0
+            && !temporaryWorkspaceUsage.e5rtPurgeDeferred && clearErrorCount == 0
+        if clearedReclaimableFiles {
             statusMessage = AppUIStrings.temporaryStorageClearedMessage(
                 bytes: reclaimedBytesText,
                 fileCount: reclaimedFileCount
@@ -3450,6 +3561,8 @@ final class ContentViewModel: ObservableObject {
                 "removed_byte_count": .int(Int(removedUsage.byteCount)),
                 "removed_allocated_byte_count": .int(Int(removedUsage.allocatedByteCount)),
                 "removed_file_count": .int(removedUsage.fileCount),
+                "removed_generated_document_file_count": .int(removedGeneratedDocuments.fileCount),
+                "removed_generated_document_byte_count": .int(Int(removedGeneratedDocuments.byteCount)),
                 "removed_managed_cache_logical_byte_count": .int(Int(removedManagedCacheUsage.byteCount)),
                 "removed_managed_cache_byte_count": .int(Int(removedManagedCacheUsage.byteCount)),
                 "removed_managed_cache_allocated_byte_count": .int(Int(removedManagedCacheUsage.allocatedByteCount)),
@@ -3486,7 +3599,7 @@ final class ContentViewModel: ObservableObject {
                 "recent_project_count": .int(recentProjects.count),
                 "recent_projects_preserved": .bool(true),
                 "status": .string(
-                    temporaryWorkspaceUsage == .empty && clearErrorCount == 0
+                    clearedReclaimableFiles
                         ? "ok"
                         : "partial"
                 )
@@ -3496,12 +3609,7 @@ final class ContentViewModel: ObservableObject {
 
     func prepareDiagnosticsLogPackage() throws -> URL {
         let packageURL = try TaptionDiagnosticsLogPackageBuilder.makePackage()
-        temporaryWorkspaceUsage = TaptionTemporaryWorkspace.usage()
-            .adding(TaptionManagedCacheWorkspace.usage(
-                includesE5RTInReclaimableByteCount: e5rtCacheReclaimIsSafe,
-                includesModelDownloadStagingInReclaimableByteCount:
-                    modelDownloadCacheReclaimIsSafe
-            ))
+        refreshTemporaryWorkspaceUsage()
         statusMessage = AppUIStrings.diagnosticsLogPackagePreparedMessage
         return packageURL
     }
@@ -3539,7 +3647,7 @@ final class ContentViewModel: ObservableObject {
                 localPackageURL: packageURL
             )
         }
-        temporaryWorkspaceUsage = TaptionTemporaryWorkspace.usage()
+        refreshTemporaryWorkspaceUsage()
         statusMessage = AppUIStrings.diagnosticsLogICloudExportedMessage(
             filename: result.destinationURL.lastPathComponent
         )

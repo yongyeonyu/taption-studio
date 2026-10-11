@@ -10,12 +10,13 @@
     "maintenance_ko": "Swift 카탈로그가 선언의 정본이다. 바인딩 변경 시 카탈로그·responder·제품 계약을 수정/검증한 다음 이 JSON을 함께 갱신한다. JSON에는 현재 선언과 raw 입력 경로 설명을 보존한다."
   },
   "source_snapshot": {
-    "revision": "ace1c535ecde8d1aebc3b782150b29c639529a7f",
-    "catalog_sha256": "78d25cc7f2601479340108311cf49a47183d2af7cc9eec152a137814c143695a",
-    "app_version": "00.03.10",
-    "build": 314,
+    "revision": "0d0572a5de335c36c6d474aa3842afc624c205a7",
+    "catalog_sha256": "95b3254a7eadbd4b9e01852ff9676a1beb33c842e004f87733eb8a80eae0089a",
+    "app_version": "00.03.11",
+    "build": 315,
     "catalog_shortcuts": 24,
-    "ui_key_command_bindings": 37
+    "ui_key_command_bindings": 37,
+    "working_tree": true
   },
   "notation": {
     "⌘": "Command",
@@ -233,9 +234,9 @@
       "keys": [
         "↑ / ↓"
       ],
-      "title_ko": "자막 이동 / 자막 처음·끝 커서 이동",
+      "title_ko": "선택 자막 첫·마지막 프레임 / 텍스트 처음·끝 커서 이동",
       "contexts": {
-        "normal": "↑는 이전, ↓는 다음 자막으로 이동한다. 무음에서는 해당 구간 시작/끝 이동을 따른다.",
+        "normal": "↑는 선택 자막의 첫 프레임, ↓는 마지막 프레임으로 플레이헤드를 옮기고 같은 자막을 선택한다. 반복 입력으로 이웃 자막에 넘어가지 않는다. 선택이 없으면 플레이헤드 자막을 사용하며 무음에서는 구간 시작/끝으로 이동한다.",
         "editing": "↑는 현재 자막 텍스트 맨 처음, ↓는 맨 끝으로 이동한다. 선택 범위도 해당 끝으로 접으며 다른 자막으로 넘어가지 않는다.",
         "playing": "전역 방향키 정지가 먼저 적용된다.",
         "popup": "팝업 이동 동작이 먼저 적용된다."
@@ -248,7 +249,7 @@
       "catalog": {
         "section": "navigation",
         "title_key": "shortcuts.move_subtitle",
-        "title_en": "While editing, move the caret to the subtitle start / end; otherwise select the previous / next subtitle or silence boundary",
+        "title_en": "While editing, move the caret to the subtitle start / end; otherwise move the playhead to the selected subtitle's first / last frame",
         "bindings": [
           {
             "id": "text.document_start",
@@ -729,10 +730,10 @@
       ],
       "title_ko": "이전 / 다음 자막 합치기 팝업",
       "contexts": {
-        "normal": "Shift+←는 이전, Shift+→는 다음 자막과의 합치기 팝업을 연다.",
+        "normal": "Shift+←는 이전, Shift+→는 다음 자막과의 합치기 팝업을 연다. 플레이헤드가 무음에 있으면 이전 선택보다 현재 무음을 우선한다. 해당 방향의 인접 자막이나 무음과 합치며 자막 문구를 보존한다. 실제 자막에서는 기존 선택 우선순위를 유지한다. 무음 제안은 합치기만 허용하며 확정 전에는 문구·프레임을 변경하지 않는다.",
         "editing": "조합 글자·초안을 먼저 반영한 뒤 현재 편집 대상의 이전/다음 자막 팝업을 연다. 확인 전에는 문구·개수·프레임을 바꾸지 않는다.",
         "popup": "이미 합치기/분할/다른 관련 팝업이 있으면 중복 팝업 요청을 차단한다.",
-        "no_neighbor": "해당 방향에 이웃 자막이 없으면 아무 동작도 하지 않는다."
+        "no_neighbor": "해당 방향에 이웃 자막 또는 무음 세그먼트가 없으면 아무 동작도 하지 않는다."
       },
       "owner_refs": [
         "global",

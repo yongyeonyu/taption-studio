@@ -353,6 +353,10 @@ extension EditorCanvasView {
         // keyboard presumption is examined here rather than inside one branch.
         reconcileHardwareKeyboardPresumptionIfExpired(source: source)
         let resolvedInputScene = editorInputScene
+        let resolvedEntrySurface = EditorEditingEntryPresentationPolicy.entrySurface(
+            requestedSurface: entrySurface,
+            inputScene: resolvedInputScene
+        )
         let subtitles = timelineSubtitles.isEmpty
             ? editorSubtitles
             : timelineSubtitles
@@ -370,7 +374,7 @@ extension EditorCanvasView {
             selectedSegmentID: selectedSubtitleID,
             segments: subtitles,
             fps: fps,
-            requestedSurface: entrySurface,
+            requestedSurface: resolvedEntrySurface,
             isPlaying: isPlaying
         )
         let pencilActionName = resolvedInputScene.isEditing
@@ -382,6 +386,8 @@ extension EditorCanvasView {
             correlationID: correlationID,
             fields: [
                 "input_scene": .string(resolvedInputScene.rawValue),
+                "requested_editing_surface": .string(String(describing: entrySurface)),
+                "resolved_editing_surface": .string(String(describing: resolvedEntrySurface)),
                 "pencil_action": .string(pencilActionName),
                 "allows_editing_at_current_zoom": .bool(
                     allowsSubtitleTimelineEditingAtCurrentZoom
@@ -487,7 +493,7 @@ extension EditorCanvasView {
                 targetSource: targetSource,
                 source: source,
                 trigger: trigger,
-                entrySurface: entrySurface,
+                entrySurface: resolvedEntrySurface,
                 correlationID: correlationID
             )
 
@@ -523,7 +529,7 @@ extension EditorCanvasView {
                 targetSource: "playhead_gap_created",
                 source: source,
                 trigger: trigger,
-                entrySurface: entrySurface,
+                entrySurface: resolvedEntrySurface,
                 correlationID: correlationID
             )
 
@@ -556,7 +562,7 @@ extension EditorCanvasView {
                 targetSource: "empty_project_playhead",
                 source: source,
                 trigger: trigger,
-                entrySurface: entrySurface,
+                entrySurface: resolvedEntrySurface,
                 correlationID: correlationID
             )
         }

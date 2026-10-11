@@ -11,6 +11,62 @@ import Testing
 /// `EditorWidgetLayoutTests`: the pill never overlaps a timeline lane
 /// (waveform or the subtitle-segments panel) nor the tab bar.
 struct PhoneTransportPillLayoutTests {
+    @Test func commonPhoneWidthsKeepNineUnchangedButtonsOnOneRow() throws {
+        for width: CGFloat in [375, 390, 393, 430, 480] {
+            let geometry = PhoneTransportPillPlacement.compactGeometry(containerWidth: width)
+            let buttons = PhoneTransportButtonFlowLayoutPolicy.arrange(
+                buttonCount: 9,
+                buttonSize: CGSize(width: 40.6, height: 40.6),
+                spacing: geometry.buttonSpacing,
+                availableWidth: min(geometry.intrinsicWidth, width - geometry.barInset * 2)
+                    - (geometry.innerPadding + geometry.outerPadding) * 2
+            )
+            #expect(buttons.frames.count == 9)
+            #expect(buttons.frames.allSatisfy { $0.minY == 0 && $0.width == 40.6 })
+            #expect(buttons.size.width + (geometry.innerPadding + geometry.outerPadding
+                + geometry.barInset) * 2 <= width + 0.001)
+        }
+    }
+
+    @Test func narrowTransportKeepsEveryButtonWholeAndInActionOrder() {
+        let buttons = PhoneTransportButtonFlowLayoutPolicy.arrange(
+            buttonCount: 9, buttonSize: CGSize(width: 44, height: 44),
+            spacing: 4, availableWidth: 280
+        )
+        #expect(buttons.size == CGSize(width: 280, height: 92))
+        #expect(buttons.frames == [
+            CGRect(x: 22, y: 0, width: 44, height: 44),
+            CGRect(x: 70, y: 0, width: 44, height: 44),
+            CGRect(x: 118, y: 0, width: 44, height: 44),
+            CGRect(x: 166, y: 0, width: 44, height: 44),
+            CGRect(x: 214, y: 0, width: 44, height: 44),
+            CGRect(x: 46, y: 48, width: 44, height: 44),
+            CGRect(x: 94, y: 48, width: 44, height: 44),
+            CGRect(x: 142, y: 48, width: 44, height: 44),
+            CGRect(x: 190, y: 48, width: 44, height: 44)
+        ])
+    }
+
+    @Test func wideTransportRetainsItsSingleRowAndNarrowWidthsNeverShrinkButtons() {
+        let size = CGSize(width: 44, height: 44)
+        let wide = PhoneTransportButtonFlowLayoutPolicy.arrange(
+            buttonCount: 9, buttonSize: size, spacing: 4, availableWidth: 600
+        )
+        #expect(wide.size == CGSize(width: 428, height: 44))
+        #expect(wide.frames.map(\.minX) == [0, 48, 96, 144, 192, 240, 288, 336, 384])
+        for width: CGFloat in [224, 280, 320, 348, 375, 390, 430] {
+            let arrangement = PhoneTransportButtonFlowLayoutPolicy.arrange(
+                buttonCount: 9, buttonSize: size, spacing: 4, availableWidth: width
+            )
+            #expect(arrangement.frames.count == 9)
+            for (index, frame) in arrangement.frames.enumerated() {
+                #expect(frame.size == size)
+                #expect(CGRect(origin: .zero, size: arrangement.size).contains(frame))
+                #expect(!arrangement.frames.dropFirst(index + 1).contains { frame.intersects($0) })
+            }
+        }
+    }
+
     /// Same fixture set as `phoneCompactWidthLayoutAvoidsOverflowAcrossFutureFixtures`.
     private static let phonePortraitFixtures = [
         CGSize(width: 320, height: 568),

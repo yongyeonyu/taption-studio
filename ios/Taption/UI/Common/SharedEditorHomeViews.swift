@@ -322,6 +322,8 @@ struct ProjectBrowserView: View {
     let onOpenProject: (RecentProjectEntry) -> Void
     let onOpenProjectFromFiles: () -> Void
     let onDeleteProject: (RecentProjectEntry) -> Void
+    var onDeleteProjects: ([RecentProjectEntry]) -> Void = { _ in }
+    var isDeletingProjects = false
     // Owner V1: card long-press context menu — rename / duplicate / delete.
     var onEditProject: (RecentProjectEntry, String, String) -> Void = { _, _, _ in }
     var onDuplicateProject: (RecentProjectEntry) -> Void = { _ in }
@@ -342,12 +344,20 @@ struct ProjectBrowserView: View {
         }
         editEntry = nil
     }
-    @State private var deleteConfirmationEntry: RecentProjectEntry?
+    @State private var pendingDeletionEntries: [RecentProjectEntry] = []
+    @State private var isSelectingProjects = false
+    @State private var selectedProjectIDs: Set<String> = []
+
+    private var selectedEntries: [RecentProjectEntry] {
+        ProjectBrowserSelectionPolicy.deletionEntries(entries.filter { selectedProjectIDs.contains($0.id) })
+    }
 
     var body: some View {
         let _ = logKeyboardLifecycleFunction()
         VStack(alignment: .leading, spacing: 14) {
             header
+
+            if isSelectingProjects { selectionCommands }
 
             VStack(alignment: .leading, spacing: TaptionPopupMetrics.rowSpacing) {
                 Text(uiText(AppUIStrings.projectBrowserSupportedFormatsDetail))
@@ -364,6 +374,7 @@ struct ProjectBrowserView: View {
                     action: onOpenProjectFromFiles
                 )
                 .accessibilityIdentifier("button.project_browser.open_files")
+                .disabled(isSelectingProjects || isDeletingProjects)
             }
 
             if entries.isEmpty {
@@ -377,24 +388,33 @@ struct ProjectBrowserView: View {
         .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("sheet.project_browser")
+        .disabled(isDeletingProjects)
+        .onChange(of: entries.map(\.id)) { _, ids in
+            selectedProjectIDs.formIntersection(ids)
+            if ids.isEmpty { isSelectingProjects = false }
+        }
         .overlay { projectEditorOverlay }
         .confirmationDialog(
-            uiText(AppUIStrings.projectCardDeleteConfirmTitle),
+            uiText(pendingDeletionEntries.count > 1
+                ? AppUIStrings.projectsDeleteConfirmTitle(count: pendingDeletionEntries.count)
+                : AppUIStrings.projectCardDeleteConfirmTitle),
             isPresented: Binding(
-                get: { deleteConfirmationEntry != nil },
-                set: { if !$0 { deleteConfirmationEntry = nil } }
+                get: { !pendingDeletionEntries.isEmpty },
+                set: { if !$0 { pendingDeletionEntries = [] } }
             ),
             titleVisibility: .visible
         ) {
             Button(uiText(AppUIStrings.projectBrowserDeleteTitle), role: .destructive) {
-                if let entry = deleteConfirmationEntry {
+                if isSelectingProjects {
+                    onDeleteProjects(pendingDeletionEntries)
+                } else if let entry = pendingDeletionEntries.first {
                     onDeleteProject(entry)
                 }
-                deleteConfirmationEntry = nil
+                pendingDeletionEntries = []
             }
             .accessibilityIdentifier("button.project.delete_confirm")
             Button(uiText(AppUIStrings.subtitleStyleCancelTitle), role: .cancel) {
-                deleteConfirmationEntry = nil
+                pendingDeletionEntries = []
             }
         } message: {
             Text(uiText(AppUIStrings.projectCardDeleteConfirmMessage))
@@ -420,7 +440,45 @@ struct ProjectBrowserView: View {
                 .lineLimit(1)
 
             Spacer(minLength: 8)
+
+            if !entries.isEmpty {
+                Button {
+                    isSelectingProjects.toggle()
+                    selectedProjectIDs = []
+                } label: {
+                    Text(uiText(isSelectingProjects ? AppUIStrings.projectSelectionDoneTitle
+                        : AppUIStrings.projectSelectionTitle))
+                        .font(.system(size: TaptionTypographyMetrics.buttonFontSize, weight: .semibold))
+                        .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
+                        .frame(minHeight: TaptionControlMetrics.minimumTouchTargetHeight)
+                }
+                .accessibilityIdentifier("button.project_browser.select")
+            }
         }
+    }
+
+    private var selectionCommands: some View {
+        HStack {
+            Button {
+                selectedProjectIDs = selectedProjectIDs.count == entries.count ? [] : Set(entries.map(\.id))
+            } label: {
+                Text(uiText(selectedProjectIDs.count == entries.count
+                    ? AppUIStrings.projectDeselectAllTitle : AppUIStrings.projectSelectAllTitle))
+                    .frame(minHeight: TaptionControlMetrics.minimumTouchTargetHeight)
+            }
+            .accessibilityIdentifier("button.project_browser.select_all")
+            Spacer()
+            Button(role: .destructive) { pendingDeletionEntries = selectedEntries } label: {
+                Label(uiText(AppUIStrings.projectsDeleteSelectedTitle(count: selectedEntries.count)), systemImage: "trash")
+                    .foregroundStyle(editorInterfaceSettings.palette.destructiveAccent)
+                    .frame(minHeight: TaptionControlMetrics.minimumTouchTargetHeight)
+            }
+            .disabled(selectedEntries.isEmpty)
+            .accessibilityIdentifier("button.project_browser.delete_selected")
+        }
+        .font(.system(size: TaptionTypographyMetrics.buttonFontSize, weight: .semibold))
+        .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
+        .frame(minHeight: TaptionControlMetrics.minimumTouchTargetHeight)
     }
 
     private var emptyState: some View {
@@ -504,16 +562,33 @@ struct ProjectBrowserView: View {
 
     private func projectEntryButton(_ entry: RecentProjectEntry, index: Int) -> some View {
         Button {
-            onOpenProject(entry)
+            if isSelectingProjects {
+                if !selectedProjectIDs.insert(entry.id).inserted { selectedProjectIDs.remove(entry.id) }
+            } else {
+                onOpenProject(entry)
+            }
         } label: {
-            entryRowLabel(entry)
+            HStack(spacing: TaptionDesignMetrics.standardSpacing) {
+                if isSelectingProjects {
+                    Image(systemName: selectedProjectIDs.contains(entry.id) ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
+                        .font(.system(size: TaptionTypographyMetrics.standardIconSize))
+                        .frame(minWidth: TaptionControlMetrics.minimumTouchTargetHeight)
+                }
+                entryRowLabel(entry)
+            }
         }
         .buttonStyle(ProjectCardPressedFeedbackButtonStyle(
             cornerRadius: TaptionDesignMetrics.cardCornerRadius,
             tint: editorInterfaceSettings.palette.accentPrimary,
-            onPressStarted: { projectOpenRowTouchDownHandler(entry, "project_browser") }
+            onPressStarted: {
+                if !isSelectingProjects { projectOpenRowTouchDownHandler(entry, "project_browser") }
+            }
         ))
-        .accessibilityLabel(AppUIStrings.openManagedProjectAccessibility(entry.displayName))
+        .accessibilityLabel(isSelectingProjects
+            ? uiText(AppUIStrings.selectManagedProjectAccessibility(entry.displayName))
+            : AppUIStrings.openManagedProjectAccessibility(entry.displayName))
+        .accessibilityAddTraits(selectedProjectIDs.contains(entry.id) ? .isSelected : [])
         .accessibilityIdentifier("button.project_browser.\(index)")
         .listRowBackground(Color.clear)
         .listRowInsets(EdgeInsets(
@@ -524,14 +599,16 @@ struct ProjectBrowserView: View {
         ))
         .listRowSeparator(.hidden)
         .swipeActions(edge: .leading, allowsFullSwipe: false) {
-            Button(role: .destructive) { deleteConfirmationEntry = entry } label: {
+            if !isSelectingProjects {
+            Button(role: .destructive) { pendingDeletionEntries = [entry] } label: {
                 Label(uiText(AppUIStrings.projectBrowserDeleteTitle), systemImage: "trash.fill")
             }
             .tint(.red)
             .accessibilityIdentifier("button.project.delete")
+            }
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-            if !entry.isCollectionEntry {
+            if !isSelectingProjects && !entry.isCollectionEntry {
                 Button { beginEditing(entry) } label: {
                     Label(uiText(AppUIStrings.projectCardEditTitle), systemImage: "pencil")
                 }
@@ -540,6 +617,7 @@ struct ProjectBrowserView: View {
             }
         }
         .contextMenu {
+            if !isSelectingProjects {
             if !entry.isCollectionEntry {
                 Button { beginEditing(entry) } label: {
                     Label(uiText(AppUIStrings.projectCardEditTitle), systemImage: "pencil")
@@ -551,10 +629,11 @@ struct ProjectBrowserView: View {
                 .accessibilityIdentifier("menu.project.duplicate")
                 Divider()
             }
-            Button(role: .destructive) { deleteConfirmationEntry = entry } label: {
+            Button(role: .destructive) { pendingDeletionEntries = [entry] } label: {
                 Label(uiText(AppUIStrings.projectBrowserDeleteTitle), systemImage: "trash")
             }
             .accessibilityIdentifier("menu.project.delete")
+            }
         }
     }
 

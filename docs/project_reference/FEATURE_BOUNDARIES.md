@@ -51,7 +51,48 @@ set.
   action order, localization and focused text mutations. Simulator touch proof
   separately checks keyboard retention and absence of subtitle splitting.
 
+## Files-visible storage and external SRT preview
+
+- `Core/Common/Utilities/TaptionFileStorageLayout.swift` owns launch-time migration
+  of the known model roots from public Documents to private Application Support.
+  Same-volume moves retain bytes; conflicts are archived without replacement,
+  failures leave unmoved input for retry. Unknown user documents and recovery
+  projects outside `project` are not classified by their names or relocated.
+- `SpeakerAvatarImageSheetStore` exposes only user-authored Talking/Expression
+  sheets and Templates under Documents/Avatars. Bundled references, previous
+  BuiltIn copies and the migration receipt reside in private Application Support.
+  Imported-pack/project identities and their existing private pack store remain
+  unchanged. Deleting the user workspace cannot delete bundled avatars.
+- Whisper menu and recognition lifecycle adapters, and the diarization model
+  installer share private model roots. Existing model validation and deletion
+  owners retain their responsibilities; Documents is a legacy read/migration path.
+- `Core/Common/SRT/SRTDocumentPreview.swift` owns a bounded, coordinated, scoped
+  read-only SRT snapshot. `UI/Release/Features/SRTDocumentPreview/` owns loading,
+  cancellation, stale-completion rejection and themed presentation. ContentView
+  only routes external file URLs and blocks editor input while the preview is
+  presented. External preview clears a pending UI-copy translation prompt; its
+  presence prevents a new automatic prompt from covering the document. Preview
+  never invokes editor import, undo or save.
+- Info.plist imports the existing SubRip interchange type and registers Taption
+  as a Viewer with Default handler rank. iPadOS chooses the active handler; an
+  app cannot overwrite another app's or the user's association preference.
+- Storage migration and SRT tests prove bytes/encoding/input limits; Files and
+  real external-provider association are separate physical behavior gates.
+
 ## Temporary/cache storage routing boundary
+
+- `Core/Common/Project/ProjectBrowserSelectionPolicy.swift` normalizes transient
+  browser selection; `SharedEditorHomeViews.swift` owns the selection UI. The
+  existing deletion bridge serializes native/group owners, preserves failed
+  entries, and purges only successfully deleted catalog entries.
+- `Core/Common/Diagnostics/TaptionGeneratedDocumentStore.swift` owns explicit
+  receipts for disposable analysis copies/derivatives under Documents. It
+  excludes native documents, exports, models and queue truth; identity,
+  symlink containment and retained project/queue/current-media references gate
+  unlink. Unknown ownership or unreadable references defer reclamation. The
+  settings bridge admits cleanup only while analysis/save/export is idle.
+  Focused tests: `ProjectBrowserSelectionPolicyTests`,
+  `TaptionGeneratedDocumentStoreTests`, and the project-browser import tests.
 
 - State and policy live in `Core/Common/Diagnostics/TaptionTemporaryWorkspace.swift`:
   owner/path inventory reports logical and allocated bytes, active files are
@@ -1319,7 +1360,7 @@ or exposed, and no third-party model or substitute is implied by this boundary.
   NTSC media. The window plan is a lazy collection, independent of source length.
 - `ContentViewModel+ManualMediaAnalysis.swift` owns current-request publication,
   progress and the existing progressive analysis Undo/cancel/save transaction.
-  The immutable v1.3.3 runtime remains unchanged.
+  The immutable v1.3.4 runtime remains unchanged.
   Window results retain original-frame recovery seeds; large feature/diagnostic
   arrays are released before the next window, while accepted cut output remains.
 - `VideoCutAnalysisExecutionPolicy.swift` owns live cut-worker priority and
@@ -1347,6 +1388,19 @@ or exposed, and no third-party model or substitute is implied by this boundary.
   published. The app's extra verifier uses the same bounded regions instead of
   falling back to a whole-video scan. This trades interior cut recall for less
   work only at the user's requested lower precision levels.
+- `ClipAnalysisSettingsStore` owns the representative precision choices
+  (`CUT012B408`): -10, -5, -1, 0, +1, +5, +6 and +10. The popup advances to
+  the nearest representative in the requested direction. Existing raw -10...10
+  preferences are loaded unchanged and are not quantized until an explicit
+  selection. +5/+6 remain separate because they change VAD inspection coverage.
+  This changes selection granularity, not engine profiles or project storage.
+- `VideoCutBoundaryVerificationPolicy.nearbySamples` owns the indexed lookup
+  of an inclusive verification window in presentation-ordered samples. It
+  preserves sparse/duplicate frame entries and verification values while
+  avoiding a complete sample-array scan for every candidate. The verifier's
+  acceptance rules, source FPS and cut-frame mapping remain unchanged.
+  Report-only 320x180/256x144 engine experiments do not replace the sealed
+  runtime; time improvements require independent cut-quality validation.
 - `VideoCutMotionBoundaryReview` in `VideoCutBoundaryBackgroundDetector.swift`
   owns request-local app review of sealed `motion_jump` output. It reads five
   consecutive frames on the source's first-PTS clock, rejects same-scene motion,

@@ -13,17 +13,18 @@ import TaptionFileSupportKit
 struct TaptionFileSupportMigrationTests {
     private static let fileManager = FileManager.default
 
-    @Test func menuModelStorageKeepsDocumentsFirst() throws {
+    @Test func menuModelStorageUsesPrivateApplicationSupport() throws {
         let url = ContentViewModel.whisperMenuModelBaseURL(fileManager: Self.fileManager)
         let documents = try #require(
             Self.fileManager.urls(for: .documentDirectory, in: .userDomainMask).first
         )
 
         #expect(url.pathComponents.suffix(2) == ["WhisperModels", "Menu"])
-        #expect(url.path.hasPrefix(documents.path))
+        #expect(!url.path.hasPrefix(documents.path))
+        #expect(url.path.hasPrefix(Self.fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].path))
     }
 
-    @Test func legacyMenuModelStorageStaysOutOfDocuments() throws {
+    @Test func legacyMenuModelStorageFindsOldDocuments() throws {
         let url = ContentViewModel.legacyWhisperMenuModelBaseURL(fileManager: Self.fileManager)
         let documents = try #require(
             Self.fileManager.urls(for: .documentDirectory, in: .userDomainMask).first
@@ -33,8 +34,8 @@ struct TaptionFileSupportMigrationTests {
         )
 
         #expect(url.pathComponents.suffix(2) == ["WhisperModels", "Menu"])
-        #expect(!url.path.hasPrefix(documents.path))
-        #expect(url.path.hasPrefix(applicationSupport.path))
+        #expect(url.path.hasPrefix(documents.path))
+        #expect(!url.path.hasPrefix(applicationSupport.path))
     }
 
     @Test func diarizationModelsKeepTheirOwnRoot() {
@@ -42,6 +43,7 @@ struct TaptionFileSupportMigrationTests {
 
         #expect(url.lastPathComponent == "SpeakerDiarizationModels")
         #expect(url.hasDirectoryPath)
+        #expect(url.path.hasPrefix(Self.fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].path))
     }
 
     @Test func threeDistinctResolutionsRemainAvailable() {

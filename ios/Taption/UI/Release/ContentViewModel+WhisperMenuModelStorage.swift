@@ -35,7 +35,7 @@ extension ContentViewModel {
 
     nonisolated static func whisperMenuModelBaseURL(fileManager: FileManager) -> URL {
         TaptionFileSystemRootLocator.url(
-            for: .documentsThenApplicationSupportThenTemporary,
+            for: .applicationSupportThenTemporary,
             appendingPathComponents: ["WhisperModels", "Menu"],
             fileManager: fileManager
         )
@@ -43,7 +43,7 @@ extension ContentViewModel {
 
     nonisolated static func legacyWhisperMenuModelBaseURL(fileManager: FileManager) -> URL {
         TaptionFileSystemRootLocator.url(
-            for: .applicationSupportThenTemporary,
+            for: .documentsThenApplicationSupportThenTemporary,
             appendingPathComponents: ["WhisperModels", "Menu"],
             fileManager: fileManager
         )
@@ -370,7 +370,10 @@ extension ContentViewModel {
                     withIntermediateDirectories: true
                 )
                 if fileManager.fileExists(atPath: modelURL.path) {
-                    try? fileManager.removeItem(at: modelURL)
+                    let archive = whisperMenuModelBaseURL(fileManager: fileManager)
+                        .appendingPathComponent(".legacy-conflicts/" + UUID().uuidString, isDirectory: true)
+                    try fileManager.createDirectory(at: archive, withIntermediateDirectories: true)
+                    try fileManager.moveItem(at: modelURL, to: archive.appendingPathComponent(modelURL.lastPathComponent))
                 }
                 try fileManager.moveItem(at: restoreCandidate, to: modelURL)
                 markWhisperMenuStorageUserVisible(at: modelURL.deletingLastPathComponent())

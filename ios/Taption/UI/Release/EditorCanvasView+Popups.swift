@@ -175,9 +175,15 @@ extension EditorCanvasView {
               pendingSubtitleMergeProposal == nil,
               pendingSubtitleSelectionAction == nil,
               pendingNLEClipMergeProposal == nil,
-              let segmentID = editorMode.activeEditingSession?.targetSegmentID
-                ?? selectedSubtitleID ?? activeSubtitleID,
-              let proposal = SubtitleSegmentMergeProposal.resolveForSegmentLongPress(
+              let segmentID = SubtitleSegmentMergeProposal.keyboardSourceSegmentID(
+                from: timelineSubtitles,
+                editingSegmentID: editorMode.activeEditingSession?.targetSegmentID,
+                selectedSegmentID: selectedSubtitleID,
+                activeSegmentID: activeSubtitleID,
+                currentFrame: videoState.currentFrame,
+                fps: videoState.normalizedFPS
+              ),
+              let proposal = SubtitleSegmentMergeProposal.resolveForKeyboardMerge(
                 from: timelineSubtitles,
                 segmentID: segmentID,
                 target: targetPrevious ? .previous : .next,

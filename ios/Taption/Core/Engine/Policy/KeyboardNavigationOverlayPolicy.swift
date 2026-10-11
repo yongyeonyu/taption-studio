@@ -536,6 +536,30 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
         return controlRects + [centerRect]
     }
 
+    /// Normal-mode hardware arrows stay on one subtitle. End timestamps are
+    /// exclusive, so its last displayed frame is one before that boundary.
+    /// Touch previous/next controls continue to use adjacentEditableSubtitleID.
+    static func currentSubtitleBoundaryTarget(
+        in subtitles: [SubtitleSegment],
+        selectedID: UUID?,
+        activeID: UUID?,
+        currentFrame: Int,
+        fps: Double,
+        direction: KeyboardNavigationOverlayVerticalDirection
+    ) -> (segmentID: UUID, frame: Int)? {
+        let selected = selectedID.flatMap { id in subtitles.first { $0.id == id } }
+        let active = activeID.flatMap { id in subtitles.first { $0.id == id } }
+        let segment = selected ?? active ?? subtitles.first { subtitle in
+            let range = FrameClockSync.segmentFrameRange(for: subtitle, fps: fps)
+            return currentFrame >= range.lowerBound && currentFrame < range.upperBound
+        }
+        guard let segment, !segment.isGap, segment.end > 0 else { return nil }
+        let range = FrameClockSync.segmentFrameRange(for: segment, fps: fps)
+        let firstFrame = max(0, range.lowerBound)
+        let lastFrame = max(firstFrame, range.upperBound - 1)
+        return (segment.id, direction == .up ? firstFrame : lastFrame)
+    }
+
     static func adjacentEditableSubtitleID(
         in subtitles: [SubtitleSegment],
         currentID: UUID,

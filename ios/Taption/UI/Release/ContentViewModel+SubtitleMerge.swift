@@ -89,6 +89,10 @@ extension ContentViewModel {
     }
 
     func mergeSubtitleSegments(_ proposal: SubtitleSegmentMergeProposal, mergeStyle: SubtitleMergeStyle = .singleLine) {
+        if proposal.presentation == .silenceNeighbor {
+            mergeSilenceNeighbor(proposal)
+            return
+        }
         let ordered = orderedRealSubtitleSegments(withIDs: proposal.selectedSegmentIDs)
         guard ordered.count >= 2 else { return }
 
@@ -176,6 +180,47 @@ extension ContentViewModel {
             "subtitle_segments_merged",
             fields: fields
         )
+    }
+
+    private func mergeSilenceNeighbor(_ proposal: SubtitleSegmentMergeProposal) {
+        // Re-resolve against the live projection: a popup must not commit old
+        // frame ranges after another edit changed either of its target rows.
+        guard let currentProposal = SubtitleSegmentMergeProposal.resolveForKeyboardMerge(
+            from: timelineSubtitles,
+            segmentID: proposal.draggedSegmentID,
+            target: proposal.target,
+            fps: videoState.normalizedFPS,
+            totalFrames: videoState.totalFrames
+        ), currentProposal == proposal,
+              let keep = subtitle(for: proposal.keepSegmentID) else { return }
+        let before = subtitles
+        let merged = keep.updatingTiming(
+            start: FrameClockSync.time(for: proposal.proposedStartFrame, fps: videoState.normalizedFPS),
+            end: FrameClockSync.time(for: proposal.proposedEndFrame, fps: videoState.normalizedFPS)
+        )
+        let updated = renumberedSubtitles(
+            replacing: Set(proposal.selectedSegmentIDs),
+            with: merged
+        )
+        guard commitSubtitleDragRows(
+            updated,
+            before: before,
+            rowsAlreadyPreservePersistentIndices: true
+        ) else { return }
+        syncVoiceScriptRecordingState(
+            replacing: keep.id,
+            removing: proposal.coveredSegmentIDs
+        )
+        selectedSubtitleID = merged.id
+        if voiceScriptState.isActive {
+            voiceScriptState.selectedSegmentID = merged.id
+        }
+        statusMessage = AppUIStrings.subtitleSegmentsMergedMessage
+        var fields = AutomationLogger.proposalFields(prefix: "proposal", proposal: proposal)
+        fields["merged_segment_id"] = .string(merged.id.uuidString)
+        fields["merged_is_gap"] = .bool(merged.isGap)
+        fields["status"] = .string("ok")
+        logAutomation("silence_segment_merged", fields: fields)
     }
 
     func mergeSubtitleSegments(

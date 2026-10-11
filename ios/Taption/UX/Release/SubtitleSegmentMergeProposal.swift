@@ -15,6 +15,7 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
         case boundary
         case segmentLongPress
         case overwriteSweep
+        case silenceNeighbor
     }
 
     let id: UUID
@@ -250,6 +251,82 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
         case .pairedBoundary:
             return nil
         }
+    }
+
+    static func keyboardSourceSegmentID(
+        from subtitles: [SubtitleSegment],
+        editingSegmentID: UUID?,
+        selectedSegmentID: UUID?,
+        activeSegmentID: UUID?,
+        currentFrame: Int,
+        fps: Double
+    ) -> UUID? {
+        func row(_ id: UUID?) -> SubtitleSegment? {
+            guard let id else { return nil }
+            return subtitles.first { $0.id == id }
+        }
+        // A stale editing session must not redirect its command to another row.
+        if let editingSegmentID { return row(editingSegmentID)?.id }
+        let selected = row(selectedSegmentID)
+        let current = subtitles.first { segment in
+            let range = FrameClockSync.segmentFrameRange(for: segment, fps: fps)
+            return currentFrame >= range.lowerBound && currentFrame < range.upperBound
+        }
+        // Frame stepping can retain a previous subtitle or silence selection.
+        // On silence, use the playhead row instead of that retained selection.
+        if let current, current.isGap { return current.id }
+        return selected?.id ?? row(activeSegmentID)?.id ?? current?.id
+    }
+
+    /// Keyboard silence merges use adjacent timeline rows, including another
+    /// silence. Body long-press keeps its existing real-subtitle semantics.
+    static func resolveForKeyboardMerge(
+        from subtitles: [SubtitleSegment],
+        segmentID: UUID,
+        target: Target,
+        fps: Double,
+        totalFrames: Int
+    ) -> SubtitleSegmentMergeProposal? {
+        let rows = orderedSubtitleRows(from: subtitles)
+        guard let index = rows.firstIndex(where: { $0.id == segmentID }) else { return nil }
+        let current = rows[index]
+        guard current.isGap else {
+            return resolveForSegmentLongPress(
+                from: subtitles,
+                segmentID: segmentID,
+                target: target,
+                fps: fps,
+                totalFrames: totalFrames
+            )
+        }
+        let neighborIndex = target == .previous ? index - 1 : index + 1
+        guard rows.indices.contains(neighborIndex) else { return nil }
+        let neighbor = rows[neighborIndex]
+        let currentRange = FrameClockSync.segmentFrameRange(for: current, fps: fps)
+        let neighborRange = FrameClockSync.segmentFrameRange(for: neighbor, fps: fps)
+        // Absorb only a touching row; never bridge across an omitted interval
+        // or swallow overlapping captions from an invalid projection.
+        guard target == .previous
+            ? neighborRange.upperBound == currentRange.lowerBound
+            : currentRange.upperBound == neighborRange.lowerBound else { return nil }
+        let startFrame = min(currentRange.lowerBound, neighborRange.lowerBound)
+        let endFrame = max(currentRange.upperBound, neighborRange.upperBound)
+        guard startFrame >= 0, endFrame > startFrame,
+              totalFrames <= 0 || endFrame <= totalFrames else { return nil }
+        let selected = target == .previous ? [neighbor, current] : [current, neighbor]
+        let keep = neighbor.isGap ? current : neighbor
+        return SubtitleSegmentMergeProposal(
+            leftSegmentID: selected[0].id,
+            rightSegmentID: selected[1].id,
+            keepSegmentID: keep.id,
+            coveredSegmentIDs: selected.map(\.id).filter { $0 != keep.id },
+            draggedSegmentID: current.id,
+            isMergeOnly: true,
+            target: target,
+            proposedStartFrame: startFrame,
+            proposedEndFrame: endFrame,
+            presentation: .silenceNeighbor
+        )
     }
 
     static func resolveForSegmentLongPress(

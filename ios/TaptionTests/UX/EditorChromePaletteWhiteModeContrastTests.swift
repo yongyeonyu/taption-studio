@@ -1,6 +1,7 @@
 import SwiftUI
 import Testing
 import UIKit
+import TaptionThemeKit
 @testable import Taption
 
 /// White mode (`whiteModeEnabled == accentTheme.prefersLightAppearance`) put
@@ -15,6 +16,68 @@ import UIKit
 /// exempt from 1.4.11 and only carry a perceptibility floor.
 @MainActor
 struct EditorChromePaletteWhiteModeContrastTests {
+    @Test func popupSelectionStrokesContrastWithAllThirtySixThemeActionFills() {
+        #expect(EditorAccentTheme.allCases.count == 36)
+        for theme in EditorAccentTheme.allCases {
+            let palette = Self.palette(theme)
+            let fills = [palette.accentPrimaryStrongFill, palette.accentWarning.opacity(0.92), palette.destructiveAccent.opacity(0.92)]
+            for fill in fills {
+                let renderedFill = ContrastMath.composite(fill, over: palette.popupBackground)
+                let stroke = palette.popupButtonSelectionStroke(on: fill)
+                #expect(ContrastMath.ratio(of: stroke, on: renderedFill) >= 3,
+                        "\(theme.rawValue) popup selection ring is under contrast")
+                let components = ContrastMath.components(renderedFill)
+                let chroma = max(components.red, max(components.green, components.blue))
+                    - min(components.red, min(components.green, components.blue))
+                if chroma >= 0.08, !LowBlueChromeContract.themes.contains(theme) {
+                    #expect(ContrastMath.hueDistanceDegrees(stroke, renderedFill) >= 134,
+                            "\(theme.rawValue) popup selection ring is not near the complementary hue")
+                }
+                if LowBlueChromeContract.themes.contains(theme) {
+                    let components = ContrastMath.components(stroke)
+                    #expect(LowBlueChromeContract.satisfies(
+                        red: components.red, green: components.green, blue: components.blue
+                    ))
+                }
+            }
+        }
+    }
+
+    @Test func popupSelectionStrokeUsesTheCurrentCustomPalette() throws {
+        let seed = try EditorThemeCustomPalette.factorySeed()
+        let custom = try EditorThemeCustomPalette(
+            baseThemeID: seed.baseThemeID,
+            appearanceFamily: seed.appearanceFamily,
+            splitArrangement: seed.splitArrangement,
+            colors: seed.colors.mapValues { _ in "#0000FF" }
+        )
+        let palette = EditorChromePalette(isWhiteModeEnabled: false, accentTheme: .custom, customTheme: custom)
+        let referenceYellow = Color(red: 1, green: 1, blue: 0)
+        let stroke = palette.popupButtonSelectionStroke(on: referenceYellow)
+        let components = ContrastMath.components(stroke)
+        #expect(components.red == 0)
+        #expect(components.green == 0)
+        #expect(components.blue == 1)
+        #expect(ContrastMath.ratio(of: stroke, on: referenceYellow) >= 8)
+    }
+
+    @Test func popupSelectionStrokeSupportsNeutralCustomPalettesAndRejectsTheOldWhiteRing() throws {
+        let seed = try EditorThemeCustomPalette.factorySeed()
+        let custom = try EditorThemeCustomPalette(
+            baseThemeID: seed.baseThemeID,
+            appearanceFamily: seed.appearanceFamily,
+            splitArrangement: seed.splitArrangement,
+            colors: seed.colors.mapValues { _ in "#888888" }
+        )
+        let palette = EditorChromePalette(isWhiteModeEnabled: false, accentTheme: .custom, customTheme: custom)
+        let fill = palette.accentWarning.opacity(0.92)
+        let renderedFill = ContrastMath.composite(fill, over: palette.popupBackground)
+        let stroke = palette.popupButtonSelectionStroke(on: fill)
+        #expect(ContrastMath.ratio(of: stroke, on: renderedFill) >= 3)
+        #expect(ContrastMath.ratio(of: .white, on: .yellow) < 3)
+        #expect(ContrastMath.ratio(of: palette.popupButtonSelectionStroke(on: .yellow), on: .yellow) >= 3)
+    }
+
     private static let textMinimum = 4.5
     private static let graphicMinimum = 3.0
     private static let decorativeMinimum = 1.6

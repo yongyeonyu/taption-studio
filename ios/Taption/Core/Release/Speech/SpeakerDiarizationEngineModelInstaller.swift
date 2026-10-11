@@ -54,7 +54,7 @@ nonisolated enum SpeakerDiarizationEngineModelInstaller {
 
     static func baseURL(fileManager: FileManager = .default) -> URL {
         TaptionFileSystemRootLocator.url(
-            for: .documentsThenApplicationSupportThenTemporary,
+            for: .applicationSupportThenTemporary,
             appendingPathComponents: ["SpeakerDiarizationModels"],
             fileManager: fileManager
         )

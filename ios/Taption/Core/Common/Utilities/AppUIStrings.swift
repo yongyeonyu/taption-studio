@@ -488,7 +488,7 @@ enum AppUIStrings {
     static let cutAnalysisExternalPowerRequiredMessage =
         "Connect this device to a charger before starting Cut Analysis."
     static let cutAnalysisPrecisionTitle = "Precision"
-    static let cutAnalysisPrecisionDetail = "Higher catches more and subtler cuts; lower keeps only confident cuts. (-10 to +10)"
+    static let cutAnalysisPrecisionDetail = "Choose speed with negative levels, balance at 0, or finer cut detection with positive levels."
     static let cutAnalysisAnalyzingTitle = "Analyzing…"
     static let cutAnalysisStartButtonTitle = "Start Cut Analysis"
     static let cutAnalysisSubtitleAutoSnapTitle = "Subtitle Auto Snap"
@@ -510,7 +510,7 @@ enum AppUIStrings {
     static let settingsSubtitleSaveFormatSpeakerColorsTitle = "Speaker Colors"
     static let settingsSubtitleSaveFormatPremiumLockedTitle = "Premium"
     static let settingsTemporaryStorageTitle = "Temporary Files"
-    static let settingsTemporaryStorageDetail = "Shows app-owned temporary data. The primary value is reclaimable storage; logical and allocated sizes are shown separately. Clear preserves projects, downloaded models, and active files."
+    static let settingsTemporaryStorageDetail = "Shows reclaimable temporary files and unused app-owned working copies, including registered generated files in Documents. Projects, original videos, exports, downloaded models and files still in use are preserved."
     static let settingsTemporaryStorageRefreshTitle = "Refresh"
     static let settingsTemporaryStorageFilesTemplate = "{count} files"
     static let settingsTemporaryStorageReclaimableTemplate = "Reclaimable {bytes}"
@@ -579,6 +579,11 @@ enum AppUIStrings {
         "This project format is unsupported or invalid."
     static let projectBrowserDeleteTitle = "Delete"
     static let projectBrowserDeleteFailedMessage = "Project delete failed."
+    static let projectSelectionTitle = "Select"
+    static let projectSelectionDoneTitle = "Done"
+    static let projectSelectAllTitle = "Select All"
+    static let projectDeselectAllTitle = "Deselect All"
+    static let temporaryStorageActiveWorkMessage = "Stop analysis or export before clearing cache."
     static let projectCardRenameTitle = "Rename"
     static let projectCardEditTitle = "Edit Project"
     static let projectCardMemoTitle = "Memo"
@@ -587,7 +592,7 @@ enum AppUIStrings {
     static let projectCardRenameAlertPlaceholder = "Project name"
     static let projectCardRenameConfirmTitle = "OK"
     static let projectCardDeleteConfirmTitle = "Delete Project"
-    static let projectCardDeleteConfirmMessage = "This permanently deletes the project. Deleting a group also deletes its child projects. Original videos and exported SRT/MOV files are kept."
+    static let projectCardDeleteConfirmMessage = "Deletes the selected projects and their generated assets. Deleting a group also deletes its child projects. Unused app-owned working copies are removed. Original videos, exports and files used by other projects are kept."
     static let projectBrowserRenameFailedMessage = "Project rename failed."
     static let projectBrowserDuplicateFailedMessage = "Project duplicate failed."
     static let recentProjectUnavailableMessage = "Recent project unavailable. Use Open File."
@@ -1747,6 +1752,22 @@ enum AppUIStrings {
         "Open project: \(name)"
     }
 
+    static func selectManagedProjectAccessibility(_ name: String) -> String {
+        "Select project: \(name)"
+    }
+
+    static func projectsDeleteSelectedTitle(count: Int) -> String {
+        "Delete Selected (\(count))"
+    }
+
+    static func projectsDeleteConfirmTitle(count: Int) -> String {
+        "Delete \(count) Projects"
+    }
+
+    static func projectsDeletedMessage(deleted: Int, failed: Int) -> String {
+        "Projects deleted: \(deleted). Failed: \(failed)."
+    }
+
     static func projectDeletedMessage(_ filename: String) -> String {
         "Project deleted: \(filename)"
     }
@@ -1770,6 +1791,12 @@ enum AppUIStrings {
     static func photoVideoLoadedMessage(_ filename: String) -> String {
         "Photos video loaded: \(filename)"
     }
+
+    static let srtDocumentPreviewTitle = "Subtitle Preview"
+    static let srtDocumentPreviewReadOnly = "Read-only preview. Your current project is unchanged."
+    static let srtDocumentPreviewFailed = "This subtitle file could not be previewed. Check that it is a readable SRT file in UTF-8 or UTF-16."
+    static let srtDocumentPreviewTooLarge = "This subtitle file is larger than the 16 MB preview limit."
+    static let srtDocumentPreviewClose = "Close Preview"
 
     static func srtLoadedMessage(_ filename: String, subtitleCount: Int) -> String {
         "SRT loaded: \(filename) (\(subtitleCount) items)"

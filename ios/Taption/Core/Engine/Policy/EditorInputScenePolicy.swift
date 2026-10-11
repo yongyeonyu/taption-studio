@@ -101,6 +101,21 @@ nonisolated enum EditorInputScene: String, Equatable, Sendable {
 /// reveal the same subtitle on both editing surfaces immediately. Pencil/tap
 /// entry retains its existing viewport behaviour.
 nonisolated enum EditorEditingEntryPresentationPolicy {
+    /// Hardware editing uses the subtitle segment input used by F2 even when
+    /// the transport button is presented in a portrait/list-oriented layout.
+    /// Software-keyboard entry retains the caller's existing editing surface.
+    nonisolated static func entrySurface(
+        requestedSurface: EditorEditingSurface,
+        inputScene: EditorInputScene
+    ) -> EditorEditingSurface {
+        switch inputScene {
+        case .externalPlayback, .externalEditing:
+            return .timeline
+        case .internalPlayback, .internalEditing:
+            return requestedSurface
+        }
+    }
+
     nonisolated static func recentersSynchronizedSurfaces(source: String) -> Bool {
         source == "keyboard_f2"
     }

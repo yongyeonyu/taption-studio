@@ -244,7 +244,7 @@ nonisolated enum KeyboardShortcutCatalog {
             sectionID: "navigation",
             keys: ["↑ / ↓"],
             titleKey: "shortcuts.move_subtitle",
-            titleFallback: "While editing, move the caret to the subtitle start / end; otherwise select the previous / next subtitle or silence boundary",
+            titleFallback: "While editing, move the caret to the subtitle start / end; otherwise move the playhead to the selected subtitle's first / last frame",
             bindings: [
                 Binding(
                     id: "text.document_start",

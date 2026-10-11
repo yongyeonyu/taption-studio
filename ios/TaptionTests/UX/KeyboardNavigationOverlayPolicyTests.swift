@@ -604,6 +604,131 @@ struct KeyboardNavigationOverlayPolicyTests {
         )
     }
 
+    @Test func normalArrowsStayOnSelectedSubtitleAcrossRepeatedBoundaryJumps() throws {
+        let subtitles = [
+            SubtitleSegment(index: 1, start: 0, end: 1, text: "Previous"),
+            SubtitleSegment(index: 2, start: 1, end: 2, text: "Selected"),
+            SubtitleSegment(index: 3, start: 2, end: 3, text: "Next")
+        ]
+        var frame = 45
+        let directions: [KeyboardNavigationOverlayVerticalDirection] = [.down, .down, .up, .up, .down]
+        for (direction, expectedFrame) in zip(directions, [59, 59, 30, 30, 59]) {
+            let target = try #require(KeyboardNavigationOverlayPolicy.currentSubtitleBoundaryTarget(
+                in: subtitles, selectedID: subtitles[1].id, activeID: subtitles[1].id,
+                currentFrame: frame, fps: 30, direction: direction
+            ))
+            #expect(target.segmentID == subtitles[1].id)
+            #expect(target.frame == expectedFrame)
+            frame = target.frame
+        }
+    }
+
+    @Test func normalArrowsKeepExplicitSelectionAtTouchingSubtitleSeam() throws {
+        let subtitles = [
+            SubtitleSegment(index: 1, start: 0, end: 1, text: "Selected"),
+            SubtitleSegment(index: 2, start: 1, end: 2, text: "Next")
+        ]
+        for (direction, frame) in [(KeyboardNavigationOverlayVerticalDirection.up, 0), (.down, 29)] {
+            let target = try #require(KeyboardNavigationOverlayPolicy.currentSubtitleBoundaryTarget(
+                in: subtitles, selectedID: subtitles[0].id, activeID: subtitles[1].id,
+                currentFrame: 30, fps: 30, direction: direction
+            ))
+            #expect(target.segmentID == subtitles[0].id)
+            #expect(target.frame == frame)
+        }
+    }
+
+    @Test func normalArrowsUseActiveOrPlayheadSubtitleWithoutInventingAnAdjacentTarget() throws {
+        let subtitle = SubtitleSegment(index: 1, start: 2, end: 3, text: "Current")
+        for selectedID in [Optional<UUID>.none, UUID()] {
+            for activeID in [Optional<UUID>.none, subtitle.id] {
+                let target = try #require(KeyboardNavigationOverlayPolicy.currentSubtitleBoundaryTarget(
+                    in: [subtitle], selectedID: selectedID, activeID: activeID,
+                    currentFrame: 75, fps: 30, direction: .up
+                ))
+                #expect(target.segmentID == subtitle.id)
+                #expect(target.frame == 60)
+            }
+        }
+        #expect(KeyboardNavigationOverlayPolicy.currentSubtitleBoundaryTarget(
+            in: [subtitle], selectedID: nil, activeID: nil,
+            currentFrame: 90, fps: 30, direction: .down
+        ) == nil)
+    }
+
+    @Test func normalArrowsLeaveSilenceBoundaryNavigationWithItsExistingOwner() {
+        let gap = SubtitleSegment(index: 1, start: 1, end: 2, text: "", isGap: true)
+        let next = SubtitleSegment(index: 2, start: 2, end: 3, text: "Next")
+        for direction in [KeyboardNavigationOverlayVerticalDirection.up, .down] {
+            #expect(KeyboardNavigationOverlayPolicy.currentSubtitleBoundaryTarget(
+                in: [gap, next], selectedID: gap.id, activeID: next.id,
+                currentFrame: 60, fps: 30, direction: direction
+            ) == nil)
+            #expect(KeyboardNavigationOverlayPolicy.currentSubtitleBoundaryTarget(
+                in: [gap, next], selectedID: nil, activeID: nil,
+                currentFrame: 45, fps: 30, direction: direction
+            ) == nil)
+        }
+    }
+
+    @Test func normalArrowsUseExactFramesAtFractionalSourceRates() throws {
+        for numerator in [30_000, 60_000] {
+            let subtitle = SubtitleSegment(
+                index: 1, start: 107_660.0 * 1_001 / Double(numerator),
+                end: 107_669.0 * 1_001 / Double(numerator), text: "Final"
+            )
+            for (direction, frame) in [(KeyboardNavigationOverlayVerticalDirection.up, 107_660), (.down, 107_668)] {
+                let target = try #require(KeyboardNavigationOverlayPolicy.currentSubtitleBoundaryTarget(
+                    in: [subtitle], selectedID: subtitle.id, activeID: nil,
+                    currentFrame: 107_665, fps: Double(numerator) / 1_001, direction: direction
+                ))
+                #expect(target.frame == frame)
+            }
+        }
+    }
+
+    @Test func normalArrowsKeepSingleFrameAndFirstSubtitleInBounds() throws {
+        for start in [0, 29] {
+            let subtitle = SubtitleSegment(
+                index: 1, start: Double(start) / 30, end: Double(start + 1) / 30, text: "One frame"
+            )
+            for direction in [KeyboardNavigationOverlayVerticalDirection.up, .down] {
+                let target = try #require(KeyboardNavigationOverlayPolicy.currentSubtitleBoundaryTarget(
+                    in: [subtitle], selectedID: subtitle.id, activeID: nil,
+                    currentFrame: start, fps: 30, direction: direction
+                ))
+                #expect(target.frame == start)
+            }
+        }
+    }
+
+    @MainActor @Test func normalArrowSeekPublishesFrameAndSelectionWithoutChangingSubtitles() throws {
+        let model = ContentViewModel(previewMode: false)
+        model.videoState = VideoPresentationState(
+            currentTime: 1.5, duration: 3, currentFrame: 45, totalFrames: 90,
+            fps: 30, resolution: .zero, sourceName: "selected-boundary.mp4"
+        )
+        let subtitles = [
+            SubtitleSegment(index: 1, start: 0, end: 1, text: "Previous"),
+            SubtitleSegment(index: 2, start: 1, end: 2, text: "Selected"),
+            SubtitleSegment(index: 3, start: 2, end: 3, text: "Next")
+        ]
+        model.subtitles = subtitles
+        model.selectedSubtitleID = subtitles[1].id
+        for (direction, expectedFrame) in [(KeyboardNavigationOverlayVerticalDirection.down, 59), (.up, 30), (.up, 30), (.down, 59)] {
+            let target = try #require(KeyboardNavigationOverlayPolicy.currentSubtitleBoundaryTarget(
+                in: model.timelineSubtitles, selectedID: model.selectedSubtitleID,
+                activeID: nil, currentFrame: model.videoState.currentFrame,
+                fps: 30, direction: direction
+            ))
+            model.selectSubtitleAndSyncPlayback(target.segmentID, preferredFrame: target.frame)
+            // No run-loop turn: the existing callback must publish both values.
+            #expect(model.videoState.currentFrame == expectedFrame)
+            #expect(model.selectedSubtitleID == subtitles[1].id)
+            #expect(model.subtitles == subtitles)
+        }
+    }
+
     @Test func adjacentEditableSubtitleIncludesGapRows() {
         let subtitles = [
             SubtitleSegment(index: 1, start: 0, end: 1, text: "One"),

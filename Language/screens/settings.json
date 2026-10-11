@@ -3,6 +3,19 @@
   "screen": "settings",
   "entries": [
     {
+      "variable": "temporaryStorageActiveWorkMessage",
+      "source": "Stop analysis or export before clearing cache.",
+      "eng": "Stop analysis or export before clearing cache.",
+      "kor": "캐시를 비우기 전에 분석이나 내보내기를 중지하세요.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "bugReportScreenRecordingGuidance",
       "source": "Send a screen recording of the problem together with this report and it will be fixed much faster.",
       "eng": "Send a screen recording of the problem together with this report and it will be fixed much faster.",
@@ -2718,9 +2731,9 @@
     },
     {
       "variable": "settingsTemporaryStorageDetail",
-      "source": "Shows app-owned temporary data. The primary value is reclaimable storage; logical and allocated sizes are shown separately. Clear preserves projects, downloaded models, and active files.",
-      "eng": "Shows app-owned temporary data. The primary value is reclaimable storage; logical and allocated sizes are shown separately. Clear preserves projects, downloaded models, and active files.",
-      "kor": "앱이 소유한 임시 데이터를 표시합니다. 회수 가능한 용량을 대표값으로 표시하고 논리 용량과 할당 용량을 구분합니다. 지우기는 프로젝트, 다운로드한 모델 및 사용 중인 파일을 보존합니다.",
+      "source": "Shows reclaimable temporary files and unused app-owned working copies, including registered generated files in Documents. Projects, original videos, exports, downloaded models and files still in use are preserved.",
+      "eng": "Shows reclaimable temporary files and unused app-owned working copies, including registered generated files in Documents. Projects, original videos, exports, downloaded models and files still in use are preserved.",
+      "kor": "회수할 수 있는 임시 파일과 사용하지 않는 앱 작업용 복사본을 표시합니다. 문서 폴더에 등록된 생성 파일도 포함합니다. 프로젝트, 원본 영상, 내보낸 파일, 다운로드한 모델, 사용 중인 파일은 보존합니다.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

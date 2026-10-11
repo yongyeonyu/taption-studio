@@ -15,6 +15,64 @@ import TaptionSpeechRuntimeKit
 /// legacy projects never enter any of these paths.
 @MainActor
 struct ContentViewModelSourceSubtitleStructureTests {
+    @Test func keyboardSilenceMergeWritesOneSourceTransactionAndSurvivesReprojectionUndoRedo() throws {
+        for target in [SubtitleSegmentMergeProposal.Target.previous, .next] {
+            let first = NLESourceSubtitleEntry(startFrame: 0, endFrame: 30, text: "Keep first", origin: .importedFile)
+            let second = NLESourceSubtitleEntry(startFrame: 60, endFrame: 90, text: "Keep second", origin: .importedFile)
+            let model = try Self.makeModel(clips: [Self.clip(timeline: 0..<120, source: 0..<120)], entries: [first, second])
+            model.videoState = VideoPresentationState(currentTime: 1.5, duration: 4, currentFrame: 45, totalFrames: 120, fps: Self.fps, resolution: .zero, sourceName: "source-silence.mov")
+            let before = model.subtitles
+            let gap = try #require(model.timelineSubtitles.first { $0.isGap && Self.frameRange(of: $0) == 30..<60 })
+            let proposal = try #require(SubtitleSegmentMergeProposal.resolveForKeyboardMerge(
+                from: model.timelineSubtitles, segmentID: gap.id, target: target, fps: Self.fps, totalFrames: 120
+            ))
+            let probe = CanonicalTransactionProbe(model: model)
+            model.mergeSubtitleSegments(proposal)
+            Self.expectCanonicalTransactionCounts(model, probe: probe, revisions: 1, undoEntries: 1, saveRequests: 1)
+            let after = model.subtitles
+            #expect(after.map(\.text) == before.map(\.text))
+            #expect(after.map(\.id) == before.map(\.id))
+            #expect(after.map(Self.frameRange) == (target == .previous ? [0..<60, 60..<90] : [0..<30, 30..<90]))
+            #expect(!model.normalizedSourceSubtitleOverlays.isEmpty)
+            #expect(model.reprojectSourceSubtitles(reason: "keyboard_silence_reopen_projection"))
+            #expect(model.subtitles == after)
+            #expect(model.undoSubtitleEdit())
+            #expect(model.subtitles == before)
+            #expect(model.normalizedSourceSubtitleOverlays.isEmpty)
+            #expect(model.redoSubtitleEdit())
+            #expect(model.subtitles == after)
+        }
+    }
+
+    @Test func keyboardSplitSilencesMergePersistsAsSilenceThroughSourceProjectionAndFrameSidecar() throws {
+        let first = NLESourceSubtitleEntry(startFrame: 0, endFrame: 30, text: "Keep first", origin: .importedFile)
+        let second = NLESourceSubtitleEntry(startFrame: 90, endFrame: 120, text: "Keep second", origin: .importedFile)
+        let model = try Self.makeModel(clips: [Self.clip(timeline: 0..<120, source: 0..<120)], entries: [first, second])
+        model.videoState = VideoPresentationState(currentTime: 1.5, duration: 4, currentFrame: 45, totalFrames: 120, fps: Self.fps, resolution: .zero, sourceName: "split-source-silence.mov")
+        let gap = try #require(model.timelineSubtitles.first { $0.isGap && Self.frameRange(of: $0) == 30..<90 })
+        model.splitSilenceSegment(gap, splitFrame: 60)
+        let before = model.subtitles
+        let left = try #require(model.timelineSubtitles.first { $0.isGap && Self.frameRange(of: $0) == 30..<60 })
+        let proposal = try #require(SubtitleSegmentMergeProposal.resolveForKeyboardMerge(
+            from: model.timelineSubtitles, segmentID: left.id, target: .next, fps: Self.fps, totalFrames: 120
+        ))
+        let probe = CanonicalTransactionProbe(model: model)
+        model.mergeSubtitleSegments(proposal)
+        Self.expectCanonicalTransactionCounts(model, probe: probe, revisions: 1, undoEntries: 1, saveRequests: 1)
+        let after = model.subtitles
+        let merged = try #require(after.first { $0.id == left.id })
+        #expect(merged.isGap && merged.text.isEmpty)
+        #expect(Self.frameRange(of: merged) == 30..<90)
+        #expect(model.reprojectSourceSubtitles(reason: "keyboard_silence_sidecar_projection", preservingGapSegments: after.filter(\.isGap)))
+        #expect(model.subtitles == after)
+        let records = ContentViewModel.timelineSubtitleFrameRecords(from: after, fps: Self.fps)
+        #expect(TimelineFrameSidecarIndexBuilder.subtitleSegments(from: records, fps: Self.fps) == after)
+        #expect(model.undoSubtitleEdit())
+        #expect(model.subtitles == before)
+        #expect(model.redoSubtitleEdit())
+        #expect(model.subtitles == after)
+    }
+
     @Test func replacingImportedDocumentCannotRestorePreviousSourceCaptionsAfterSave() async throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("subtitle-reimport-\(UUID().uuidString)", isDirectory: true)

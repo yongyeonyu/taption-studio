@@ -107,7 +107,7 @@ actor WhisperKitRecognitionRuntime {
 
     private nonisolated static func defaultModelLifecycleContainerURL() -> URL {
         TaptionFileSystemRootLocator.url(
-            for: .documentsThenApplicationSupportThenTemporary,
+            for: .applicationSupportThenTemporary,
             appendingPathComponents: ["WhisperModels", "Menu"],
             fileManager: .default
         )

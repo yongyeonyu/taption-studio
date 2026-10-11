@@ -1988,6 +1988,9 @@ struct FooterVideoTransportControlsView: View {
     var size: CGFloat? = nil
     let iconFontSize: CGFloat
     let buttonSpacing: CGFloat
+    var maximumWidth: CGFloat? = nil
+    var horizontalPadding: CGFloat? = nil
+    var outerPadding: CGFloat? = nil
     let onJumpBackward: () -> Void
     let onStepBackwardFrame: () -> Void
     let onTogglePlayback: () -> Void
@@ -2059,10 +2062,29 @@ struct FooterVideoTransportControlsView: View {
     }
 
     private var transportIntrinsicWidth: CGFloat {
-        PlaybackShuttleGuideLayoutPolicy.transportIntrinsicWidth(
+        let width = PlaybackShuttleGuideLayoutPolicy.transportIntrinsicWidth(
             buttonSize: resolvedButtonSize,
             buttonSpacing: buttonSpacing
-        )
+        ) - PlaybackShuttleGuideLayoutPolicy.transportHorizontalPadding * 2 + resolvedHorizontalPadding * 2
+        return maximumWidth.map {
+            min(width, $0 - resolvedOuterPadding * 2)
+        } ?? width
+    }
+
+    private var resolvedHorizontalPadding: CGFloat {
+        horizontalPadding ?? PlaybackShuttleGuideLayoutPolicy.transportHorizontalPadding
+    }
+
+    private var resolvedOuterPadding: CGFloat {
+        outerPadding ?? WidgetRepositionGesturePolicy.transportOuterPadding
+    }
+
+    private var buttonLayout: AnyLayout {
+        guard let maximumWidth else { return AnyLayout(HStackLayout(spacing: buttonSpacing)) }
+        return AnyLayout(PhoneTransportButtonFlowLayout(
+            width: maximumWidth - (resolvedHorizontalPadding + resolvedOuterPadding) * 2,
+            spacing: buttonSpacing
+        ))
     }
 
     /// The transport presents the engaged fast-search guide on its existing
@@ -2084,7 +2106,7 @@ struct FooterVideoTransportControlsView: View {
     }
 
     var body: some View {
-        HStack(spacing: buttonSpacing) {
+        buttonLayout {
             VideoTransportButton(
                 title: "<<",
                 symbolName: "backward.fill",
@@ -2265,7 +2287,7 @@ struct FooterVideoTransportControlsView: View {
         )
         .padding(
             .horizontal,
-            PlaybackShuttleGuideLayoutPolicy.transportHorizontalPadding
+            resolvedHorizontalPadding
         )
         .padding(
             .vertical,
@@ -2334,10 +2356,38 @@ struct FooterVideoTransportControlsView: View {
             )
         )
         .offset(y: repositionPreviewOffset)
-        .padding(WidgetRepositionGesturePolicy.transportOuterPadding)
+        .padding(resolvedOuterPadding)
         .contentShape(Rectangle())
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("group.video.transport")
+    }
+}
+
+private struct PhoneTransportButtonFlowLayout: Layout {
+    let width: CGFloat
+    let spacing: CGFloat
+
+    private func arrangement(_ subviews: Subviews) -> PhoneTransportButtonFlowLayoutPolicy.Arrangement {
+        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        return PhoneTransportButtonFlowLayoutPolicy.arrange(
+            buttonCount: sizes.count,
+            buttonSize: CGSize(width: sizes.map(\.width).max() ?? 0,
+                               height: sizes.map(\.height).max() ?? 0),
+            spacing: spacing, availableWidth: width
+        )
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        arrangement(subviews).size
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let frames = arrangement(subviews).frames
+        for (index, subview) in subviews.enumerated() {
+            let frame = frames[index]
+            subview.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
+                          anchor: .topLeading, proposal: ProposedViewSize(frame.size))
+        }
     }
 }
 

@@ -10,9 +10,14 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
             from: "func requestSubtitleOverwriteProposalFromKeyboard",
             to: "func navigateSubtitleMergePopupFromKeyboard"
         )
-        try expect("editorMode.activeEditingSession?.targetSegmentID", before: "selectedSubtitleID ?? activeSubtitleID", in: request)
+        #expect(request.contains("SubtitleSegmentMergeProposal.keyboardSourceSegmentID("))
+        #expect(request.contains("editingSegmentID: editorMode.activeEditingSession?.targetSegmentID"))
+        #expect(request.contains("selectedSegmentID: selectedSubtitleID"))
+        #expect(request.contains("activeSegmentID: activeSubtitleID"))
+        #expect(request.contains("currentFrame: videoState.currentFrame"))
         #expect(request.contains("pendingSubtitleMergeProposal == nil"))
         #expect(request.contains("target: targetPrevious ? .previous : .next"))
+        #expect(request.contains("SubtitleSegmentMergeProposal.resolveForKeyboardMerge("))
         #expect(!request.contains("onMerge"))
         let shortcuts = try sourceFile("Taption/UI/Release/EditorCanvasView+KeyboardShortcuts.swift")
         #expect(shortcuts.contains("&& pendingSubtitleMergeProposal == nil,"))
@@ -1067,10 +1072,15 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
             )
         )
 
-        // Only hardware editing arrows change meaning. Non-editing arrows and
-        // the on-screen previous/next navigation keep their existing owners.
-        #expect(shortcutSource.contains("selectAdjacentSubtitle(direction: .up)"))
-        #expect(shortcutSource.contains("selectAdjacentSubtitle(direction: .down)"))
+        // Normal hardware arrows seek within the selected subtitle and preserve
+        // its identity. On-screen previous/next controls retain their owner.
+        #expect(shortcutSource.contains("KeyboardNavigationOverlayPolicy.currentSubtitleBoundaryTarget("))
+        #expect(shortcutSource.contains("onSelectSubtitleWithPlayhead(target.segmentID, target.frame)"))
+        #expect(!shortcutSource.contains("selectAdjacentSubtitle(direction:"))
+        let selectionSource = try sourceFile(
+            "Taption/UI/Release/EditMode/EditorCanvasView+SubtitleSegmentEditMode.swift"
+        )
+        #expect(selectionSource.contains("KeyboardNavigationOverlayPolicy.adjacentEditableSubtitleID("))
         let textViewSource = try sourceFile(
             "Taption/UI/Release/SubtitleMultilineUITextView.swift"
         )

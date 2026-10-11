@@ -1,5 +1,87 @@
 # 남은 작업
 
+## REL012I410 · main 정리·커밋·푸시 → TestFlight Internal → iPad 전달
+
+- 요청/원인: 대표님이 검증된 현재 변경을 모두 main에 커밋·푸시하고 TestFlight 빌드업 및 iPad 다운로드를 명시했다. 기존315 이후 KEY402/403·UIF404·KEY405·PRJ406·FIL407·CUT408·RUN409 변경은 아직 dirty source다.
+- 허용 경로/해결: `ios/Reports/REL012I410/allowlist.json`의 기존68개 변경 파일과 버전4소유자/AppVersion·lower-case pbxproj·checkpoint·새 활성 release note. 제품 소스를 동결하고00.03.12(316)을 한 번 확정한다. 이전 활성315 note는 Git에 보존하고 교체한다. 새로운 제품 코드/엔진/API/저장 형식 변경 또는 프로젝트/원본/큐 삭제는 이 전달에서 추가하지 않는다.
+- 검증 기준: 현재 변경 해시와 기존 exact 검사 증거 재사용, 새 checkpoint exact1/1·version/docs/localization 검증, main 정상 commit/push·원격SHA/clean, clean 후보에서 canonical archive/export/upload 및 ASC VALID·실제 Internal 그룹 빌드/테스터 표시, iPad 설치/버전·build·전체SHA/정상 실행·기존 프로젝트/57·78큐 보존을 구분한다. developer 설치와 TestFlight client 설치는 별도 판정한다. 사용자 저장 상태를 먼저 보존하고 다른 문서로 전환하지 않는다.
+- 남은 제한: RUN409 iPhone 세로 메뉴 입력/카드 중앙·Esc,30분 정상 앱 전체 컷/정확도·열/취소/배경,STT2/청취/35.24GB 실제 회수/외부 provider 등의 gate를 배포 성공으로 닫지 않는다. 현재 요청은 Internal 전달이며 stable public 전체 판정이 아니다.
+
+## RUN012T409 · temp/test 실행 후 남은 입력·실기기/원본 검증
+
+- 요청/원인: temp.md/test.md의 남은 실행과 실기기 불가 시 시뮬레이터 검증.106개 기존 요청에는 이미 끝난 소스 검사, 중복 실행 router와 손·청취·provider·원본/장시간 gate가 혼재한다. `ios/Reports/RUN012T409/execution-map.json`으로 연결했으며 모두 완료한 것으로 처리하지 않는다.
+- 완료 근거 위치: iPhone transport 잘림 수정, 집중68개·+10 통제4종, iPad/iPhone 가로·세로9버튼과 자막 편집/undo·redo, iPad 여러 줄 저장·앱 재실행·제목 탭 재열기, 기존 simulator572파일 보존 결과를 `test.md`와 `ios/Reports/RUN012T409/result.md`/`final-verdict.json`에 남겼다. 분할 첫 backend 콜백은 빨라졌으나 전체 시간은 늘었고 실제 앱 첫 화면 시간은 미측정이다.
+- 남은 입력: iPhone 세로 더보기의 중앙/글자 탭 뒤 저장·팝업 닫힘을 실제 입력/로그/파일로 확인한다. 가로 저장은 toast/파일이 확인되어 AX hittable=false만으로 저장 기능 실패라 단정하지 않는다. iPad 최근 카드 중앙 탭은 미관측, 제목 탭 재열기는 PASS다. 합성 Esc 미수신/미동작과 XCTest F2→F1 매핑은 물리 키보드 gate를 대체하지 않는다.320pt fallback, 전체 iPhone 세로 safe-area/VoiceOver·큰 글꼴도 미입증이다.
+- 남은 실기기/원본: 현재 정상 iPad315 readback은 이후 dirty 소스를 증명하지 못한다. 새 후보 버전/전체SHA·설치 이후 현재 편집키/팝업, 동일29:56 정상 앱 첫 컷/전체 시간/정답·스냅/저장·재열기와 peak/열/취소/백그라운드/동시 편집을 확인한다. STT2/빈 구간·누락 음성 청취, Files/provider/모델·아바타 migration,35.24GB 실제 회수,>120,000프레임 및 각 기존 입력별 gate는 해당 요청에 유지한다.
+- 허용 경로/검증 기준: temp.md/test.md, 이 요청 Reports, `allowlist.json`의 PhoneBottomMenuBarView.swift·PhonePortraitTimelinePresentation.swift·SharedEditorBottomMenuViews.swift·PhoneTransportPillLayoutTests.swift. 다른 소유자 수정 전 정확한 경로/이유를 고지한다. 실제 callback·화면·저장 문구/UUID/프레임/FPS와 exact selector를 각각 판정하며 러너 PASS로 입력 실패를 닫지 않는다. 기본 봉인 엔진·사용자 프로젝트/57·78큐·원본과 다른 dirty 변경을 보존한다. 이번 실행에서 새 버전/main commit/push/clean/TestFlight/정상 실기기 앱 종료·설치·프로젝트 전환은 추가하지 않았다.
+
+## CUT012B408 · 컷 단계 축소/집중·iPad pilot 완료 · 기본 엔진 승격/전체 영상 gate 대기
+
+- 요청/원인:21개 정밀도(−10…+10)의 속도·검출력이 비슷한 단계를 줄이고 +10의 과도한 시간 병목을 개선·벤치마크한다. all-level 특징 준비 비용이 주요 병목이며, 높은 정밀도의 추가 검증은 후보마다 전체 sample array를 재탐색했다.
+- 허용 경로/소유자: `Core/Release/Media/VideoCutBoundaryBackgroundDetector.swift`, `VideoCutAnalysisWindowedRunner.swift`와 대응 검사, `UI/Release/ContentViewModel+ManualMediaAnalysis.swift`/runtime boundary 검사, `Core/Common/Utilities/ClipAnalysisSettingsStore.swift`와 새 정책 검사, `UI/Release/WaveformVADRunPopupView.swift`, `Language/screens/video_analysis.json`·AppUIStrings/생성 리소스, FEATURE_BOUNDARIES.md, temp.md/test.md, `ios/Reports/CUT012B408/`의 독립 Bench와 점수화 산출물. 구체적 목록은 allowlist.json. 기존 Help의 컷 설명 한 항목은8단계/+5·+6 VAD 구분을 위해 `Language/screens/help.json` 소유자에 추가했다. 현재 봉인1.3.4 source/profile/binary/API는 변경하지 않는다.
+- 완료 근거: 대표8단계(−10,−5,−1,0,+1,+5,+6,+10), 레거시 raw 값 읽기 보존, 검증 구간 이진 탐색을 반영했다. exact33+4의 합집합37검사·zero-execution PASS, 최종 UI build/selector1/1·왕복20이동/legacy+9→+10/한국어 설명 PASS. iPad 독립 Release bench에서21raw×2=42행을 비교했다. cold feature-cache ABBA320→256→256→320은28.648→21.077초(26.43% 단축),29→33작성 경계/기존 누락0·프레임 이동0. 전체63경계 미검출34→30으로 기본 승격 NO_GO다. iPad107,669샘플/231후보의 탐색 함수 median20.527→0.083ms·동일 결과. 전체 디코드/앱 시간이 아닌 함수 결과다. 상세 근거는 `test.md`/`ios/Reports/CUT012B408/result.md`로 이동했다.
+- 남은 검증/기준:256격자는 전체 정답/밝기 급변·실제 hard cut·점진 전환·미세 컷·4096 seam 누락/추가/프레임 이동과 reseal을 통과해야 기본 엔진 후보가 된다. 동일 전체29:56 입력/원본 FPS로 정상 앱 첫 컷 화면 표시·조건부 추가 검사 포함 총 시간/자막 스냅/저장·재실행·재열기, full peak memory/thermal/취소/백그라운드/동시 편집을 별도로 확인한다.96초 또는4.02초 pilot/backend 콜백·자원 point표본으로 이 gate를 닫지 않는다.
+- 실험/보존 제한:4K 원본 구간은 원본 clock60000/1001/241프레임으로 유효 재실행했다. clone3.611초/후보120·123,256격자2.701초/후보123이며 연속 카메라 회전의 최종 motion review parity는 남긴다. 최초 nominal FPS59.690308과 잘못된 embedded-tag consumer는 비교에서 제외했다. 기존 dirty58경로 중 독립50파일 해시 동일, 예상 밖 경로0·main/index 보존, source8/profile1/binary25 봉인 manifest PASS. 정상 앱315 설치/원본/검수본/57·78큐에 직접 쓰기·삭제·재설치하지 않았다. 별도 Bench PID1119 종료 후 정상 앱00.03.11(315)을 종료 없이 활성화/readback했다. 새 버전/커밋/푸시/TestFlight는 이번 범위에서 추가하지 않는다.
+
+## FIL012S407 · Files 공개 폴더 분리와 SRT 열기 미리보기 · 소스/시뮬레이터 완료 · iPad/기존 복구 폴더 대기
+
+- 요청/원인: Files에 앱 내부 모델·기본 아바타 사본이 노출되어 삭제할 수 있고, SRT를 Taption으로 여는 형식 등록/입력 연결부가 없다.
+- 해결/소유자: 공개 Documents는 project와 사용자 Avatars/Talking·Expression·Templates로 운영한다. 모델 및 기본 아바타/마이그레이션 기록은 Application Support로 분리한다. 알려진 앱 소유 폴더만 비덮어쓰기 이동하며 충돌/실패는 원본 보존/재시도한다. 기존 사용자 프로젝트·원본·미등록 산출물을 폴더 이름만으로 숨기거나 삭제하지 않는다. SRT 파일 형식을 등록하고 외부 열기를 독립 읽기 전용 미리보기로 연결한다.
+- 허용 경로: 저장 위치 신규 TaptionFileStorageLayout.swift, SpeakerAvatarPackStore.swift, 모델 경로 CVM+WhisperMenuModelStorage.swift/WhisperKitRecognitionRuntime.swift/SpeakerDiarizationEngineModelInstaller.swift, 진단 inventory TaptionDiagnosticsLogPackage.swift, TaptionApp.swift/ContentView.swift/Info.plist, 신규 SRTDocumentPreview.swift 및 UI/Release/Features/SRTDocumentPreview/, 대응 저장 위치·SRT·avatar·FileSupport 검사, Language/screens/import_export.json·help.json과 AppUIStrings/생성 리소스, FEATURE_BOUNDARIES.md, temp.md/test.md, ios/Reports/FIL012S407/. 정확한 목록은 allowlist.json. 모델 위치 진단 기대값 갱신을 위해 기존 ContentViewModelTests+WhisperMenu.swift도 포함한다. 로컬라이제이션 생성기는 en/ko와 함께 ja/es/fr/de/pt/hi/zh-Hans 리소스도 갱신하므로 같은 생성 산출물 소유자로 포함한다.
+- 검증 기준: 내부 파일의 Documents 노출 해소, 이전 내용/충돌/권한 실패/재실행 보존, 기본 아바타 삭제 불가와 사용자 PNG 등록 유지, 기존 모델 발견/다운로드/삭제 경로 일치, UTF-8/UTF-16/한글·여러 줄 SRT 미리보기 및 실패/취소·현재 프로젝트 미변경, 실제 외부 파일 URL/파일 형식 등록과 시뮬레이터 UI. iPad Files/연결 기본 앱 실증은 별도 gate.
+- 완료 근거: 최종 R5 build exit0, R2 31/31·R3 10/10·R4 5/5의 exact selector/zero-execution PASS(합집합35개, 단일35개 실행 아님). 최종 시뮬레이터8명령/53조작 및 UI selector1/1 PASS. Files에서 모델/BuiltIn 비노출·사용자 Avatars3폴더, UTF-8/UTF-16 한글 여러 줄, 실제 Files의 Taption Studio Open In 버튼을 통한 cold launch와 Close·현재 편집 문구 보존을 확인했다. 기존 프로젝트410파일 바이트 동일·독립 dirty32파일 해시 동일. 근거 `ios/Reports/FIL012S407/result.md`, `runtime-verdict.json`, `focused-coverage-verdict.json`, `sim-project-preservation-verdict.json`.
+- 남은 gate: 새 후보 iPad 설치/실제 Files·외부 provider·모델 사용/아바타 등록 확인. 기존 CUT/DEV/STT 복구 폴더는 유효 프로젝트/원본 참조가 있어 이름만으로 이동하지 않았으며 공개 루트가 두 폴더만 남았다는 판정은 보류한다. Files 첫 탭은 Quick Look일 수 있고 사용자의 LumaFusion 기본 연결은 자동 변경하지 않는다. 필요 시 SRT 길게 누르기→정보 가져오기→항상 다음으로 열기→Taption Studio로 파일 유형 기본 연결을 설정한다. 경로 숨김은 용량 회수가 아니며35.24GB 회수는 PRJ012S406의 별도 실기기 gate다.
+- 보존/전달: 시작 main 0d0572a5의41 dirty 경로를 보존한다. 이번은 소스·시뮬레이터 검증이며 현재 iPad 편집을 종료하거나 재설치하지 않는다. 57/78큐·검수본·35.24GB 복사본/검수 SRT와 기존 PRJ/키보드 변경 유지. 새 버전/커밋/푸시/TestFlight를 추가하지 않는다.
+
+## PRJ012S406 · 프로젝트 다중 삭제와 미참조 생성 파일 용량 회수 · 소스/시뮬레이터 완료 · 실기기 전달/회수량 대기
+
+- 요청/원인: 프로젝트 여러 개를 한 번에 삭제할 수 없고 삭제 후 iPad 문서 용량 약40GB가 남으며 시스템 캐시 비우기로 줄지 않는다고 보고됐다. 현재 삭제 소유자와 생성 파일·참조 소유권, 실제 기기 파일 목록/크기를 대조해 원인을 구분한다.
+- 해결/허용 경로: `ios/Taption/UI/Common/SharedEditorHomeViews.swift`, `ios/Taption/ContentView.swift`, `ios/Taption/UI/Release/ContentViewModel.swift`의 기존 프로젝트 삭제·캐시 연결부, `ios/Taption/Core/Common/Project/LocalAISSProjectStore.swift`, 기존 `Core/Common/Diagnostics/TaptionTemporaryWorkspace.swift` 및 필요한 단일 프로젝트 정리/선택 정책 소유자, 대응 프로젝트·캐시·UI 검사, `Language/screens/projects.json`·`settings.json`·`help.json`의 해당 문구와 생성 리소스/`AppUIStrings.swift`, `docs/project_reference/FEATURE_BOUNDARIES.md`, temp.md/test.md 및 `ios/Reports/PRJ012S406/`. 실제 파일 책임 확인 후 구체적인 추가 경로를 편집 전에 기록한다.
+- 소유자 확정: 다중 선택/중복 정규화는 신규 `ios/Taption/Core/Common/Project/ProjectBrowserSelectionPolicy.swift`; Documents 생성 파일의 등록·파일 정체성/참조 검사·회수는 신규 `ios/Taption/Core/Common/Diagnostics/TaptionGeneratedDocumentStore.swift`와 기존 CVM 캐시 연결부가 담당한다. 신규 `ios/TaptionTests/Core/ProjectBrowserSelectionPolicyTests.swift`, `TaptionGeneratedDocumentStoreTests.swift`, 기존 `ContentViewModelTests+Import.swift`·`HomeRecentProjectRowCompositionTests.swift`에 집중 검사를 둔다. 프로젝트·소스 저장 형식과 큐 삭제 상태 머신은 변경하지 않는다.
+- 실기기 원인: 읽기 전용 inventory의 Documents37,689,060,004B + Library2,594,534,069B + tmp33,969,455B =40,317,563,528B. `Documents/STT011Q387/포르쉐바이브_취합.MP4` 작업용 앨범 복사본35,235,119,400B가 대부분이며 현재 정리 루트에 포함되지 않는다. Documents/project에는 FCPXML 없이242,379B의 보존 SRT만 남았다. 모델 약3.55GB·대기열257MB·Documents 다른 위치의 유효 프로젝트는 별도 보존한다. 대형 영상은 내려받지 않고 목록/크기만 확인했다.
+- 검증 기준: 개별/그룹/자식 중복 선택을 정규화한 다중 삭제, 취소·부분 실패·잠긴 프로젝트 재시도, 삭제 후 목록 갱신을 확인한다. 프로젝트에 소속된 생성물과 고아 생성물만 지우고 남은 프로젝트/공유 원본·외부 영상·57/78큐·다운로드 모델·미완료 저장/활성 작업을 보존한다. 실제 파일 존재/해시와 삭제 전후 크기, 집중 검사·시뮬레이터 UI, 물리 기기 증거를 구분한다.
+- 보존/전달: 시작29개 dirty 변경과 기존 KEY402/403·UIF404·KEY405 완료 증거를 유지한다. iPad 파일 목록/참조 회수는 읽기 전용이며 사용자 편집 중 앱 설치·종료·문서 전환 없이 조사한다. 새 버전·커밋·푸시·TestFlight는 현재 구현 검증에서 추가하지 않는다.
+
+- 소스/시뮬레이터 완료: R3 exact36/36 PASS, 최종 캐시 보완 R4 관련6/6 PASS·build/test exit0·누락/실패/스킵0·zero-execution PASS. 최종 참조 보강 R6은15/15 PASS·build/test exit0, 큐/원본의 bookmark 해석 실패와 비 FCPXML 루트 정리 보류. unique selector 합집합37/37이며 각 실행 근거를 구분한다. UI R3/R4 각1/1·9명령/60조작 PASS.2개 선택 삭제/취소·목록/재실행 유지·전체 선택/해제, 미사용4MiB 자동 회수·실제 캐시2MiB 회수/완료/반복0B 및 보호6파일 해시 동일. 새 저장 형식/FPS/엔진 변경 없음. `ios/Reports/PRJ012S406/result.md`, `runtime-verdict.json`, test.md.
+- 작은 기기 소유 기록: 기존 검증 복사본에 확인된 원본 Photos ID를 연결한 새 `Library/Application Support/TaptionGeneratedDocuments/registry.json`327B 한 파일만 추가하고 회수 바이트 동일을 확인했다. 원본·프로젝트·queue payload 삭제는 없음. 큰 복사본/검수 SRT 크기·mtime와57/78큐 바이트·해시 유지. 미등록 추출물·다른 위치 native·모델은 보존한다.
+- 남은 gate: 새 후보 버전/전체SHA와 iPad 설치 후 다중 삭제·잠금/부분 실패 재시도, 새 캐시 표시/비우기를 확인한다.35.24GB 복사본은 앱에서 Photos 원본 접근과 현재 프로젝트/큐/활성 참조 부재를 최종 검사한 경우만 회수하며, 실제 할당 회수 및 iPadOS 저장 공간 갱신은 아직 미검증이다. 소스/시뮬레이터로 물리 gate를 닫지 않는다.
+
+## KEY012P405 · 외부 키보드의 연필 버튼 자막 세그먼트 편집 진입 · 실기기 전달 대기
+
+- 요청/원인: 외부 키보드 연결 상태의 연필 버튼도 F2처럼 자막 세그먼트 편집으로 진입해야 한다. 수정 전 실제 버튼의 세로40504는 external_playback에서 subtitle_editor에 진입했고 F2의40505는 timeline에 진입했다. 가로 연필은 이미 timeline이었다. 화면 방향이 키보드 입력 씬보다 우선하는 표면 결정 불일치를 재현했다.
+- 해결/허용 경로: `ios/Taption/UI/Release/EditMode/EditorCanvasView+SubtitleEditorEditMode.swift`, 기존 입력 씬/진입 정책 `ios/Taption/Core/Engine/Policy/EditorInputScenePolicy.swift`, 대응 `ios/TaptionTests/UX/EditorInputScenePolicyTests.swift`·`EditorInputCallbackVisibilityContractTests.swift`, `docs/product_behavior/KEYBOARD_INPUT_SCENES.md`, temp.md/test.md 및 `ios/Reports/KEY012P405/`. 외부 키보드의 편집 표면 결정을 기존 공통 진입 소유자로 모으고 기존 키보드/responder 획득을 사용한다. 패키지 공개 API·저장/FPS·테마 소유자는 변경하지 않는다.
+- 검증 기준: 가로/세로에서 현재 플레이헤드 자막으로 연필 진입→문자 입력·↑/↓ 처음/끝·Shift+Enter 줄바꿈·Enter 종료, 연필 재탭 종료와 다시 진입을 확인한다. F2와 내부 소프트키보드의 기존 표면/종료 규칙, 문서 잠금·현재 프레임/자막 정체성·초안 저장을 보존한다. 소스/집중 검사와 시뮬레이터의 실제 버튼/로그 증거를 분리한다.
+- 보존/전달: 시작25개 dirty 경로와 UIF012C404·KEY011B402·KEY011G403를 보존한다. 대표님 편집 중인 물리 iPad에 설치·종료·화면 조작/프로젝트·57/78큐 쓰기를 하지 않는다. 새 버전·커밋·푸시·TestFlight는 이번 구현 검증 범위에 추가하지 않는다.
+- 소스/시뮬레이터 완료: 최종 build/test exit0·exact28/28 PASS·누락/실패/스킵0. 가로/세로 실제 영상의 연필→세그먼트 입력·↑/↓ 처음/끝·문자 입력·Shift+Enter 줄바꿈·Enter 종료·연필 재진입/재탭과 F2 재진입을 확인했다. 최종11명령/75조작·문구6상태/화면6상태/외부 씬2개 PASS, UI exact1/1·quit40529/exit0. 실제 first responder와 편집 대상UUID, 자막2개/첫 자막[0,44)/F0/87·원본25.202429fps 유지. `ios/Reports/KEY012P405/result.md`, `baseline-verdict.json`, `runtime-verdict.json`, test.md.
+- 남은 gate: 마지막 확인한 물리 iPad315에는 이번 수정이 미설치다. 다음 후보 전달에서 버전/전체SHA 확인 후 실제 연결 키보드로 연필 진입·문자/줄바꿈·Enter·연필 재탭을 확인한다. 이번 키 활동은 XCTest 합성이며 현재 기기의 재현/새 save-reopen/프로젝트·큐 바이트 동일 검사는 수행하지 않았다. 초기40510/40511은 로그 경로가 상대 경로여서 전체 trace 판정에서 제외하고 절대 경로로 재실행했다. 최종 소스와 기존 독립 변경 해시를 유지했다.
+
+## UIF012C404 · 팝업 선택 테두리의 테마별 보색 대비 · 실기기 전달 대기
+
+- 요청/원인: 첨부 합치기 팝업에서 선택된 Overwrite의 흰 테두리가 노란 버튼 배경과 구분되지 않는다. 공통 `SubtitleActionGridButton`의 키보드 선택과 눌림 테두리가 버튼 배경과 무관한 `chromeOutline`을 사용한다.
+- 해결/허용 경로: `ios/Taption/UI/Release/TouchWidgetPopupViews.swift`, `ios/Taption/UX/Common/EditorChromePalette.swift`, `ios/Packages/TaptionThemeKit/Sources/TaptionThemeKit/EditorThemeColorMath.swift`와 기존 `Tests/TaptionThemeKitTests/TaptionThemeKitTests.swift`, `ios/TaptionTests/UX/EditorChromePaletteWhiteModeContrastTests.swift`, temp.md/test.md 및 `ios/Reports/UIF012C404/`. 공통 팝업 버튼은 테마 어댑터의 의미 색상을 사용하며 패키지가 현재 팔레트의 보색 근접 색·대비/알파 합성·부족한 밝기 보정을 소유한다. 색이 없는 테마는 밝기 대비, 저블루 테마는 기존 색역 제한을 유지한다.
+- 검증 기준: 36개 내장 테마·밝은/어두운/split 및 사용자 테마에서 Primary/Overwrite/Delete 버튼에 대한 선택 테두리 대비3:1 이상, 채도가 있는 버튼의 보색 근접 및 팔레트 우선/대비 보정·무채색·알파 처리/재계산을 확인한다. 실제 팝업의 선택 이동 화면과 색상 readback을 대조한다. 폭·모서리·버튼 위치·키보드/확정 동작·문서/FPS/Undo/저장 형식은 유지한다.
+- 보존/전달: KEY011B402와 KEY011G403의 기존 dirty 변경을 유지한다. 대표님이 사용 중인 iPad는 조작/설치/종료하지 않는다. 이번 변경은 소스·검사·시뮬레이터에서 검증하며 후보 버전/커밋/푸시/설치는 추가하지 않는다.
+- 소스/시뮬레이터 완료: 패키지 exact7/7, 최종 앱 집중 검사 exact15/15·누락/실패/스킵0, UI selector1/1·runner exit0. 36개 테마×Primary/Overwrite/Delete의108조합과 사용자·무채색·알파·저블루 색역을 통과했다. 실제 첨부 영상의 팝업9명령/40조작·선택5상태와 원본 PNG 픽셀 대비3.1331–5.6563:1을 확인했다. Overwrite→Delete→Merge N 선택 이동, 자막2행/F0/87과160×44버튼 유지 및 시뮬레이터 설정 복원 PASS. `ios/Reports/UIF012C404/result.md`, `runtime-verdict.json`, `pixel-verdict.json`, test.md.
+- 남은 gate: 현재 iPad315에 이번 색상 수정은 미설치다. 다음 후보 전달에서 버전/전체SHA 확인 후 실제 외부 키보드로 팝업 선택 이동과 대표님 사용 테마의 테두리를 확인한다. 이번 UI 입력은 XCTest 합성이고 숫자 대비는 선택 상태에 대한 검증이다. 사용자 프로젝트/57·78큐의 새 바이트 검사는 수행하지 않았으며 해당 기기에 쓰지 않았다. 기존18개 독립 dirty 파일은 시작 해시와 동일하다.
+
+## KEY011G403 · 무음 세그먼트 Shift 좌우 합치기 · 실기기 전달 대기
+
+- 요청/원인: 대표님이 무음에서 Shift+←·→를 눌렀지만 합치기가 실행되지 않았다. 기존 키보드가 호출하는 `resolveForSegmentLongPress`는 무음 행을 제외하며 확정 소유자도 실제 자막 두 개만 허용한다. 첫 후보 화면 검증에서 F25→F51로 이동해도 이전 자막 선택이 남아 Shift+←가 그 자막의 이웃을 찾는 추가 원인을 재현했다. 편집 대상은 우선하고 일반 모드의 플레이헤드 무음을 이전 선택보다 우선한다. 최신 실기기 입력을 읽기 전용으로 회수해 선택/입력 경로를 대조한다.
+- 해결/허용 경로: `ios/Taption/UI/Release/EditorCanvasView+Popups.swift`, `ios/Taption/UX/Release/SubtitleSegmentMergeProposal.swift`, `ios/Taption/UI/Release/ContentViewModel+SubtitleMerge.swift`, 대응 기존 `TaptionTests/UX/SubtitleTimelineRowsTests.swift`·`SubtitleMergeProposalActionMenuStateTests.swift`·`EditorCanvasPopupKeyboardCleanupSourceTests.swift`와 `TaptionTests/UI/ContentViewModelTests+Edit.swift`·`ContentViewModelTests+SourceSubtitleStructure.swift`, `docs/product_behavior/KEYBOARD_INPUT_SCENES.md`·`EXTERNAL_KEYBOARD_SHORTCUTS.json`, temp.md/test.md 및 `ios/Reports/KEY011G403/`. `Language/screens/help.json`과 생성 `ios/Taption/Resources/LanguageCatalog.json`·`en.lproj/Localizable.strings`·`ko.lproj/Localizable.strings`에 무음 설명을 반영한다. 무음 전용 키보드 제안과 기존 자막 타이밍/undo 커밋을 연결한다. 이전 KEY011B402의 dirty 변경은 보존한다.
+- 검증 기준: Shift+←는 이전 자막, Shift+→는 다음 자막으로 무음을 붙이는 기존 합치기 팝업을 연다. 팝업 제시/취소는 문구·프레임을 변경하지 않으며 확정은 인접 자막의 문구·정체성을 보존하고 정확한 무음 프레임만 흡수한다. 첫/끝 무음과 이웃 없음, 분할 무음·noninteger FPS·반복 입력·Undo/Redo를 검사한다. 일반 자막 합치기는 유지한다.
+- 보존/전달: 대표님 편집 중 iPad 앱/화면/문서에 쓰거나 설치·종료하지 않는다. 이번 구현은 소스·집중 검사·시뮬레이터에서 검증한다. 현재 설치315는 이전 후보이고 KEY011B402도 아직 미설치다. 이번 새 후보 확정·커밋/푸시·설치는 별도 전달 단계다.
+- 소스/시뮬레이터 완료: 최종 build/test exit0·exact59/59 PASS·누락/실패/스킵0, 실제 첨부 영상 decoder ON·상태29항목 및 UI selector1/1 PASS. 앞 무음 Shift+→는 자막[25,50)→[0,50), 뒤 무음 F51의 Shift+←는[25,87), 분할 무음[0,12)/[12,25)는[0,25) 무음으로 합친다. 문구/UUID·canonical revision1회·취소/재시도·Undo/Redo 및 포커스 보존을 확인했다. 초기 뒤 무음 선택 실패와 검사 컴파일/조회 실패는 PASS에서 제외·보존했다. `ios/Reports/KEY011G403/result.md`, `focused-r3-verdict.json`, `runtime-verdict.json`, test.md.
+- 남은 gate: 현재 iPad315에 두 수정은 미설치다. 다음 후보 전달에서 버전/전체SHA 확인 및 실제 외부 키보드로 앞·뒤/분할 무음 Shift+←·→→Enter/Esc·Undo/Redo를 검증한다. 이번 Shift는 합성 UIKeyCommand+팝업 관측이며 Enter는 HID40 수신이고 새 물리 Esc 확인이 아니다. 사용 중인 iPad와 사용자 프로젝트·57/78큐에 쓰지 않았다.
+
+## KEY011B402 · 현재 자막 첫·마지막 프레임 이동 · 실기기 확인 대기
+
+- 요청/원인: 편집 종료 뒤 플레이헤드가 선택 자막에 있을 때 ↑는 현재 자막 시작, ↓는 현재 자막 끝으로 이동해야 한다. 현재 일반 경로가 `selectAdjacentSubtitle`을 호출해 이웃 자막으로 이동한다. 최신 요청이 이전의 일반 모드 이전/다음 이동 계약을 대체한다.
+- 해결/허용 경로: `ios/Taption/UI/Release/EditorCanvasView+KeyboardShortcuts.swift`, `ios/Taption/Core/Engine/Policy/KeyboardNavigationOverlayPolicy.swift`, 대응 `TaptionTests/UX/EditorCanvasPopupKeyboardCleanupSourceTests.swift`·`KeyboardNavigationOverlayPolicyTests.swift`·필요한 기존 탐색/단축키 검사, `ios/Taption/UX/Release/KeyboardShortcutCatalog.swift`, `Language/screens/help.json` 및 생성 `ios/Taption/Resources/*/Localizable.strings`·`LanguageCatalog.json`, `docs/product_behavior/KEYBOARD_INPUT_SCENES.md`·`EXTERNAL_KEYBOARD_SHORTCUTS.json`, temp.md/test.md와 `ios/Reports/KEY011B402/`. 기존 탐색 소유자로 선택/플레이헤드를 동기 게시한다.
+- 검증 기준: ↑는 선택 자막의 첫 프레임, ↓는 배타적 종료 경계 직전의 마지막 유효 프레임이다. 반복해도 같은 선택을 유지한다. 붙은 자막·무음·첫/끝·편집 종료 직후와 noninteger FPS를 검사한다. 편집 중 글자 처음/끝과 화면 이전/다음 위젯은 유지한다. 집중 검사와 실제 영상 시뮬레이터 증거를 구분한다.
+- 보존/전달: 시작 dirty는 직전 LOG011U401의 test.md 기록뿐이다. iPad 로그는 읽기 전용으로 회수하고 대표님 편집 중 기기 설치·재시작·화면 조작을 하지 않는다. 앱 후보 버전·커밋·푸시·설치는 이번 수정 검증 뒤 별도 전달 시점에 다룬다.
+- 소스/검증 완료: 빌드 exit0, exact39/39 PASS·누락/실패/스킵0, 실제 첨부 영상 시뮬레이터의 선택·프레임·편집 커서·Enter 종료 후 이동21항목 PASS. 일반 모드 F0↔75, F76↔86 및 반복 입력에서 같은 자막 선택을 확인했다. 최종 UI40220의 정상 화면과 HID40 수신을 확인했다. 자막 시간 팝업을 열었던 초기 조작과 Return 합성 미수신은 제외했다. 영어/한국어 도움말·JSON·문서 검사 PASS. `ios/Reports/KEY011B402/result.md`, test.md.
+- 남은 gate: 수정 코드는 현재 iPad315에 설치하지 않았다. 다음 승인된 전달에서 새 후보 확정·설치/SHA 확인 후 실제 외부 키보드의 편집 종료→↑·↓·반복 입력을 확인한다. 대표님이 편집 중인 프로젝트와57/78큐에는 쓰지 않았다.
+
 ## KEY011E397 · 편집 팝업 Enter/Esc 물리 입력 후속 검증
 
 - 요청: 대표님이 남아 있는 편집 팝업 Enter/Esc 검증 항목을 선택해 `진행`을 지시했다. 기존314의 일반 모드 물리 Esc PASS와 구분해 편집에서 연 합치기 팝업의 취소/확정, 편집 유지와 같은 자막 재입력을 검증한다.

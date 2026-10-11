@@ -1059,11 +1059,14 @@ struct WaveformVADRunPopupView: View {
                 stepButton(
                     title: "-",
                     accessibilityID: "button.clip_analysis.precision.decrease",
-                    isEnabled: precisionStep > ClipAnalysisSettingsStore.minimumPrecisionStep && !isAnalyzing
+                    isEnabled: ClipAnalysisSettingsStore.nextPrecisionStep(from: precisionStep, increasing: false) != nil && !isAnalyzing
                 ) {
-                    onChangePrecision(ClipAnalysisSettingsStore.clampedPrecisionStep(precisionStep - 1))
+                    if let next = ClipAnalysisSettingsStore.nextPrecisionStep(from: precisionStep, increasing: false) {
+                        onChangePrecision(next)
+                    }
                 }
                 Text("\(precisionStep > 0 ? "+" : "")\(precisionStep)")
+                    .accessibilityIdentifier("label.clip_analysis.precision.value")
                     .font(.system(
                         size: TaptionTypographyMetrics.timecodeFontSize,
                         weight: .semibold,
@@ -1081,9 +1084,11 @@ struct WaveformVADRunPopupView: View {
                 stepButton(
                     title: "+",
                     accessibilityID: "button.clip_analysis.precision.increase",
-                    isEnabled: precisionStep < ClipAnalysisSettingsStore.maximumPrecisionStep && !isAnalyzing
+                    isEnabled: ClipAnalysisSettingsStore.nextPrecisionStep(from: precisionStep, increasing: true) != nil && !isAnalyzing
                 ) {
-                    onChangePrecision(ClipAnalysisSettingsStore.clampedPrecisionStep(precisionStep + 1))
+                    if let next = ClipAnalysisSettingsStore.nextPrecisionStep(from: precisionStep, increasing: true) {
+                        onChangePrecision(next)
+                    }
                 }
             }
             if let clipAnalysisProgressDetail {
