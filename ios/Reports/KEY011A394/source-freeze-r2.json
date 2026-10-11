@@ -1,0 +1,21 @@
+{
+  "base": "876fccabab98554614485e01d078ce75f940a08b",
+  "utc": "2026-10-11T09:22:11.563371+00:00",
+  "files": {
+    "Language/screens/help.json": "eaf542e20a92b2252e860afe75ffd98e67a8135a3c9ed188976fe22b31708267",
+    "ios/Taption/Resources/LanguageCatalog.json": "06d25d5a8e18d29f2317e047d471137d541ab3a90458b899e87f616800db82ea",
+    "ios/Taption/Resources/en.lproj/Localizable.strings": "579bc648131b59dd74fdfe206ef01de749fa2fd3cf6a1e4be5fbaf4c7658dff2",
+    "ios/Taption/Resources/ko.lproj/Localizable.strings": "4760f091151123f0c08f5c31992a958930a233a504e91597de1e78f383f9ad5d",
+    "ios/Taption/UI/Release/EditorCanvasView+KeyboardShortcuts.swift": "65e91cc8877d82e15b5f1b3d7db89d53ac304b7f351a558b18ed83bc15471f3a",
+    "ios/Taption/UI/Release/SubtitleMultilineUITextView.swift": "b8160994b1770d7b1e70435b20ee5945dfc969214cd658f2d2755b407d2b2e7a",
+    "ios/Taption/UX/Release/EditorTextInputNavigationController.swift": "23f6ce550f06c12a78236bab06b5742c6b4d73eda4089c9a3e7e3ea70f4ef65e",
+    "ios/Taption/UX/Release/KeyboardShortcutCatalog.swift": "bfeadf4983b1740809cd55bba260ba83fe14bb990673e4d3ee18e84e0f03576a",
+    "ios/TaptionTests/UI/SubtitleMultilineTextInputViewTests.swift": "23503f7d6ca7f9b9f8921dcea10a9b60996e71e4908ba86e353a72222fa096d9",
+    "ios/TaptionTests/UX/EditorCanvasPopupKeyboardCleanupSourceTests.swift": "46c71c75c108c10062531b41c7aff9214600fec9d1e4a2800bbf06c75224b5f6",
+    "ios/TaptionTests/UX/EditorTextInputNavigationControllerTests.swift": "dd3dd5a2822c2bda72438a9c891000822a1183e537d801a74cfd8d73bac9724a",
+    "ios/TaptionTests/UX/KeyboardShortcutCatalogTests.swift": "aec6306877fe6de8806fdbf26bea1ac5aca6e96c3acca877adf5378162b08727"
+  },
+  "exact_test_count": 41,
+  "writers_frozen": true,
+  "previous_build_failure": "Test UIKey subclass declared an initializer without required coder initializer; removed custom initializer."
+}

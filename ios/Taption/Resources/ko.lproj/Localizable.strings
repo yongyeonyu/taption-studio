@@ -731,8 +731,8 @@
 "shortcuts.jump_playback_boundary" = "이전 / 다음 재생 경계로 이동합니다. << / >>와 같습니다";
 "keyboardShortcutMoveClip" = "선택 클립을 한 칸 뒤 / 앞으로 이동합니다";
 "shortcuts.move_clip" = "선택 클립을 한 칸 뒤 / 앞으로 이동합니다";
-"keyboardShortcutMoveSubtitle" = "현재 자막 또는 무음 구간의 시작 / 끝으로 이동하고, 해당 구간이 없으면 인접 자막을 선택합니다";
-"shortcuts.move_subtitle" = "현재 자막 또는 무음 구간의 시작 / 끝으로 이동하고, 해당 구간이 없으면 인접 자막을 선택합니다";
+"keyboardShortcutMoveSubtitle" = "편집 중에는 현재 자막 텍스트의 맨 처음 / 맨 끝으로 커서를 이동합니다. 편집 밖에서는 이전 / 다음 자막 또는 무음 경계로 이동합니다";
+"shortcuts.move_subtitle" = "편집 중에는 현재 자막 텍스트의 맨 처음 / 맨 끝으로 커서를 이동합니다. 편집 밖에서는 이전 / 다음 자막 또는 무음 경계로 이동합니다";
 "keyboardShortcutOverwriteNeighbor" = "현재 선택에서 이전 / 다음 자막 덮어쓰기 메뉴를 엽니다";
 "shortcuts.overwrite_neighbor" = "현재 선택에서 이전 / 다음 자막 덮어쓰기 메뉴를 엽니다";
 "keyboardShortcutOverwriteNeighborChord" = "이전 / 다음 자막 덮어쓰기의 대체 조합입니다. 두 키는 어느 순서로 눌러도 됩니다";

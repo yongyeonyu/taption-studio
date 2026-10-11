@@ -1,0 +1,26 @@
+{
+  "base": "876fccabab98554614485e01d078ce75f940a08b",
+  "sourceHashesUnchangedSinceBuild": true,
+  "changedPaths": [
+    "Language/screens/help.json",
+    "docs/product_behavior/KEYBOARD_INPUT_SCENES.md",
+    "ios/Taption/Resources/LanguageCatalog.json",
+    "ios/Taption/Resources/en.lproj/Localizable.strings",
+    "ios/Taption/Resources/ko.lproj/Localizable.strings",
+    "ios/Taption/UI/Release/EditorCanvasView+KeyboardShortcuts.swift",
+    "ios/Taption/UI/Release/SubtitleMultilineUITextView.swift",
+    "ios/Taption/UX/Release/EditorTextInputNavigationController.swift",
+    "ios/Taption/UX/Release/KeyboardShortcutCatalog.swift",
+    "ios/TaptionTests/UI/SubtitleMultilineTextInputViewTests.swift",
+    "ios/TaptionTests/UX/EditorCanvasPopupKeyboardCleanupSourceTests.swift",
+    "ios/TaptionTests/UX/EditorTextInputNavigationControllerTests.swift",
+    "ios/TaptionTests/UX/KeyboardShortcutCatalogTests.swift",
+    "temp.md",
+    "test.md"
+  ],
+  "unexpectedPaths": [],
+  "physicalDeviceTouched": false,
+  "focusedExactPassed": 41,
+  "finalIPadUIExactPassed": 1,
+  "finalIPhoneUIExactPassed": 1
+}

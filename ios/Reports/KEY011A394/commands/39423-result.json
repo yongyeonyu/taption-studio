@@ -1,0 +1,117 @@
+{
+  "results": [
+    {
+      "ms": 2154,
+      "ok": true,
+      "op": "tap"
+    },
+    {
+      "rawValue": "",
+      "ms": 919,
+      "requestedKey": "f3",
+      "ok": true,
+      "op": "hardwareKey",
+      "inputAPI": "typeKey:modifierFlags:"
+    },
+    {
+      "ok": true,
+      "op": "wait",
+      "ms": 609
+    },
+    {
+      "ms": 1363,
+      "enabled": true,
+      "hittable": true,
+      "ok": true,
+      "label": "",
+      "value": "overlap 0 | keyboardHide 0 | keyboardWillShow 0 | keyboardDidShow 0 | editingSession 1 | editingSurface timeline | route 1 | controllerRoute 1 | retain 0 | retentionResponder 0 | activeReg 1 | focusedReg 1 | textResponder 1 | visibleSession 0 | hardwareKeyboard 1 | layoutKeyboardHeight 0 | pending 0 | acquire 1 | selectedIndex 1 | editingTimelineIndex 1 | editingTimeline 1 | forceTimeline 0 | didForceTimeline 0 | editorCount 3 | timelineCount 3 | lastTrace text_focus_transfer:prepared>timeline_user_navigation:began>text_focus:focus_acquisition_scheduled>text_editing:begin_committed:timeline-edit>edit_mode_toggle:entry_result>selected_subtitle_change:observed>selected_subtitle_change:applied_existing_editing_target>keyboard_hide:did_hide_notification_observed",
+      "frame": "0,0,390,844",
+      "exists": true,
+      "op": "get"
+    },
+    {
+      "op": "tree",
+      "ms": 208,
+      "count": 81,
+      "file": "39423-phone-edit.txt",
+      "ok": true
+    },
+    {
+      "ok": true,
+      "requestedKey": "down",
+      "rawValue": "↓",
+      "ms": 477,
+      "inputAPI": "typeKey:modifierFlags:",
+      "op": "hardwareKey"
+    },
+    {
+      "ok": true,
+      "requestedKey": "down",
+      "inputAPI": "typeKey:modifierFlags:",
+      "rawValue": "↓",
+      "op": "hardwareKey",
+      "ms": 472
+    },
+    {
+      "ok": true,
+      "op": "type",
+      "ms": 1399
+    },
+    {
+      "frame": "154,57,165,26",
+      "hittable": true,
+      "ms": 526,
+      "value": "",
+      "exists": true,
+      "enabled": true,
+      "ok": true,
+      "op": "get",
+      "label": "한글 👋 커서 위치를 함께 확인합니다\n둘째 줄도 같은 위치입니다Z"
+    },
+    {
+      "ok": true,
+      "inputAPI": "typeKey:modifierFlags:",
+      "requestedKey": "up",
+      "rawValue": "↑",
+      "op": "hardwareKey",
+      "ms": 435
+    },
+    {
+      "ok": true,
+      "ms": 434,
+      "requestedKey": "up",
+      "op": "hardwareKey",
+      "inputAPI": "typeKey:modifierFlags:",
+      "rawValue": "↑"
+    },
+    {
+      "op": "type",
+      "ok": true,
+      "ms": 1450
+    },
+    {
+      "ms": 382,
+      "ok": true,
+      "exists": true,
+      "enabled": true,
+      "hittable": true,
+      "op": "get",
+      "label": "A한글 👋 커서 위치를 함께 확인합니다\n둘째 줄도 같은 위치입니다Z",
+      "value": "",
+      "frame": "154,57,172,26"
+    },
+    {
+      "ms": 396,
+      "label": "",
+      "value": "overlap 0 | keyboardHide 0 | keyboardWillShow 0 | keyboardDidShow 0 | editingSession 1 | editingSurface timeline | route 1 | controllerRoute 1 | retain 0 | retentionResponder 0 | activeReg 1 | focusedReg 1 | textResponder 1 | visibleSession 0 | hardwareKeyboard 1 | layoutKeyboardHeight 0 | pending 0 | acquire 0 | selectedIndex 1 | editingTimelineIndex 1 | editingTimeline 1 | forceTimeline 0 | didForceTimeline 0 | editorCount 3 | timelineCount 3 | lastTrace text_focus_transfer:prepared>timeline_user_navigation:began>text_focus:focus_acquisition_scheduled>text_editing:begin_committed:timeline-edit>edit_mode_toggle:entry_result>selected_subtitle_change:observed>selected_subtitle_change:applied_existing_editing_target>keyboard_hide:did_hide_notification_observed",
+      "ok": true,
+      "hittable": true,
+      "exists": true,
+      "enabled": true,
+      "op": "get",
+      "frame": "0,0,390,844"
+    }
+  ],
+  "id": 39423,
+  "status": "done"
+}

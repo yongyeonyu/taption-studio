@@ -4322,9 +4322,9 @@
     },
     {
       "variable": "keyboardShortcutMoveSubtitle",
-      "source": "Go to the current subtitle or silence start / end; otherwise select the adjacent subtitle",
-      "eng": "Go to the current subtitle or silence start / end; otherwise select the adjacent subtitle",
-      "kor": "현재 자막 또는 무음 구간의 시작 / 끝으로 이동하고, 해당 구간이 없으면 인접 자막을 선택합니다",
+      "source": "While editing, move the caret to the subtitle start / end; otherwise select the previous / next subtitle or silence boundary",
+      "eng": "While editing, move the caret to the subtitle start / end; otherwise select the previous / next subtitle or silence boundary",
+      "kor": "편집 중에는 현재 자막 텍스트의 맨 처음 / 맨 끝으로 커서를 이동합니다. 편집 밖에서는 이전 / 다음 자막 또는 무음 경계로 이동합니다",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

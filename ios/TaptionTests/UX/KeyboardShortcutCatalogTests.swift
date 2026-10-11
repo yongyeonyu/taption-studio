@@ -219,18 +219,22 @@ import UIKit
         let catalogChords = Set(
             KeyboardShortcutCatalog.allBindings().map(Self.chordSignature)
         )
-        #expect(catalogChords == Self.preConsolidationChords)
+        #expect(catalogChords == Self.preConsolidationChords.union([
+            "subtitleTextInput|\(UIKeyCommand.inputUpArrow)|0",
+            "subtitleTextInput|\(UIKeyCommand.inputDownArrow)|0"
+        ]))
     }
 
     /// 18 (`GlobalKeyboardShortcutResponder`) + 15 (`SubtitleMultilineUITextView`)
-    /// `UIKeyCommand` constructions existed before the consolidation. The chord
+    /// `UIKeyCommand` constructions existed before the consolidation.
+    /// Two plain text-arrow bindings were added for KEY011A394. The chord
     /// SET above is smaller (the two responders share chords with different
     /// availabilities), so the count is pinned separately.
     @Test func consolidationKeptTheExactCommandCount() {
         let bindings = KeyboardShortcutCatalog.allBindings()
-        #expect(bindings.count == 33)
+        #expect(bindings.count == 35)
         #expect(bindings.filter { $0.host == .global }.count == 18)
-        #expect(bindings.filter { $0.host == .subtitleTextInput }.count == 15)
+        #expect(bindings.filter { $0.host == .subtitleTextInput }.count == 17)
         #expect(Set(bindings.map(\.id)).count == bindings.count)
     }
 
@@ -250,7 +254,7 @@ import UIKit
         #expect(
             KeyboardShortcutCatalog
                 .keyCommandSpecs(host: .subtitleTextInput, availability: .always)
-                .count == 15
+                .count == 17
         )
     }
 

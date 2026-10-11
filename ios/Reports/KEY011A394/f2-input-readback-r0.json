@@ -1,0 +1,32 @@
+[
+  {
+    "automation_session_id": "6742DD10-6FA1-4C0E-B531-D5C330DA80D0",
+    "event": "input_keyboard",
+    "input_kind": "keyboard",
+    "is_text_editing": false,
+    "key": "UIKeyInputF2",
+    "key_code": 59,
+    "log_sequence": 28,
+    "modifiers": "none",
+    "phase": "began",
+    "process_uptime_ms": 404244541,
+    "screen": "editor",
+    "screen_mode": "editor",
+    "timestamp": "2026-10-11T09:17:45.588Z"
+  },
+  {
+    "automation_session_id": "6742DD10-6FA1-4C0E-B531-D5C330DA80D0",
+    "event": "input_keyboard",
+    "input_kind": "keyboard",
+    "is_text_editing": true,
+    "key": "UIKeyInputF2",
+    "key_code": 59,
+    "log_sequence": 96,
+    "modifiers": "none",
+    "phase": "ended",
+    "process_uptime_ms": 404244963,
+    "screen": "editor",
+    "screen_mode": "editor_text_editing",
+    "timestamp": "2026-10-11T09:17:46.010Z"
+  }
+]

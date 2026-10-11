@@ -7,6 +7,52 @@ import UIKit
 @Suite(.serialized)
 struct EditorTextInputNavigationControllerTests {
     @MainActor
+    @Test func hardwareCaretFallbackKeepsCurrentTargetAndPublishesSelection() throws {
+        let controller = EditorTextInputNavigationController()
+        let textView = SubtitleMultilineUITextView(frame: CGRect(x: 0, y: 0, width: 300, height: 120))
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 240))
+        window.rootViewController = UIViewController()
+        window.rootViewController?.view.addSubview(textView)
+        window.makeKeyAndVisible()
+        defer { controller.clear(); window.isHidden = true }
+        let segmentID = UUID()
+        textView.text = "가👋나\n끝"
+        controller.register(textView: textView, mode: .timeline, segmentID: segmentID)
+        try #require(textView.becomeFirstResponder())
+        var rowMoves = 0
+        controller.onMoveUp = { rowMoves += 1 }
+        controller.onMoveDown = { rowMoves += 1 }
+        textView.selectedRange = NSRange(location: 1, length: 2)
+        #expect(controller.moveHardwareEditingCaretToBoundary(towardEnd: false))
+        #expect(controller.synchronizedTextState?.selectedRange == NSRange(location: 0, length: 0))
+        #expect(controller.moveHardwareEditingCaretToBoundary(towardEnd: true))
+        #expect(controller.synchronizedTextState?.selectedRange == NSRange(location: 6, length: 0))
+        #expect(controller.moveHardwareEditingCaretToBoundary(towardEnd: true))
+        #expect(controller.synchronizedTextState?.segmentID == segmentID)
+        #expect(controller.synchronizedTextState?.text == "가👋나\n끝")
+        #expect(textView.isFirstResponder && rowMoves == 0)
+
+        controller.syncNavigationTargetForEditingEntry(to: UUID(), isGap: true, mode: .timeline)
+        #expect(!controller.moveHardwareEditingCaretToBoundary(towardEnd: false))
+        #expect(textView.selectedRange == NSRange(location: 6, length: 0))
+    }
+
+    @MainActor
+    @Test func hardwareCaretFallbackRejectsUnfocusedAndLockedRegistration() {
+        let controller = EditorTextInputNavigationController()
+        let textView = SubtitleMultilineUITextView()
+        textView.text = "원문"
+        textView.selectedRange = NSRange(location: 1, length: 0)
+        controller.register(textView: textView, mode: .timeline, segmentID: UUID())
+        defer { controller.clear() }
+        #expect(!controller.moveHardwareEditingCaretToBoundary(towardEnd: true))
+        textView.isEditable = false
+        #expect(!controller.moveHardwareEditingCaretToBoundary(towardEnd: false))
+        #expect(textView.selectedRange == NSRange(location: 1, length: 0))
+        #expect(textView.text == "원문")
+    }
+
+    @MainActor
     @Test func retentionReturnExitsWithoutCreatingTextInAGap() throws {
         let controller = EditorTextInputNavigationController()
         let field = KeyboardRetentionUITextField()

@@ -1021,7 +1021,7 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
             shortcutSource.contains(
                 """
                 if editorMode.isEditing {
-                            applySubtitleEditModeVerticalNavigation(.up)
+                            textInputNavigationController.moveHardwareEditingCaretToBoundary(towardEnd: false)
                 """
             )
         )
@@ -1029,7 +1029,7 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
             shortcutSource.contains(
                 """
                 if editorMode.isEditing {
-                            applySubtitleEditModeVerticalNavigation(.down)
+                            textInputNavigationController.moveHardwareEditingCaretToBoundary(towardEnd: true)
                 """
             )
         )
@@ -1039,25 +1039,16 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
             )
         )
 
+        // Only hardware editing arrows change meaning. Non-editing arrows and
+        // the on-screen previous/next navigation keep their existing owners.
+        #expect(shortcutSource.contains("selectAdjacentSubtitle(direction: .up)"))
+        #expect(shortcutSource.contains("selectAdjacentSubtitle(direction: .down)"))
         let textViewSource = try sourceFile(
             "Taption/UI/Release/SubtitleMultilineUITextView.swift"
         )
-        #expect(
-            textViewSource.contains(
-                """
-                if key.keyCode == .keyboardUpArrow {
-                            onMoveUp?()
-                """
-            )
-        )
-        #expect(
-            textViewSource.contains(
-                """
-                if key.keyCode == .keyboardDownArrow {
-                            onMoveDown?()
-                """
-            )
-        )
+        #expect(textViewSource.contains("handleHardwareVerticalArrow(keyCode: key.keyCode, modifierFlags: key.modifierFlags)"))
+        #expect(!textViewSource.contains("onMoveUp?()"))
+        #expect(!textViewSource.contains("onMoveDown?()"))
     }
 
     @Test func editorInteractionTraceSchemaHasDedicatedDiagnosticsOwner() throws {

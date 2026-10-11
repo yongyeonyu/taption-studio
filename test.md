@@ -1,5 +1,13 @@
 # 검증 기록
 
+## KEY011A394 · F2 편집 중 위·아래 커서 및 Enter 종료 (2026-10-11 KST)
+
+- 재현: 수정 전 UI command39401에서 F2(HID59) 후 ↓가 편집 자막을1→2로 전환했다. `baseline-r0.json`.
+- 수정: UITextView 우선순위 key command/raw press가 현재 자막의 맨 처음/끝 이동을 소비한다. 전역 편집 fallback도 같은 커서를 이동하고, 일반 모드 자막·무음 이동은 유지한다. 조합 확정·공유 커서 게시, stale/focus/잠금 검사 포함. English/Korean Help 갱신.
+- 빌드/집중: r1은 테스트 UIKey 생성자 오류, 원인 수정 뒤 r2 build/test exit0. exact41/41 PASS·실패/누락/스킵0, zero-execution PASS. Shift 선택/개행·Enter 초안 flush/종료·F2 계약·카탈로그·일반 탐색 포함. `focused-r2-verdict.json`, `source-freeze-r2.json`.
+- 화면: iPad 가로와 iPhone 세로의 최종 runner 각1/1 PASS. ↑·↓ 반복 후 A/Z 입력 위치로 현재 자막 처음/끝을 확인했다. Shift+Enter 후 동일 자막3개 유지, Enter 후 editingSession0/focusedReg0, 이후 ↓는 index2/↑는index1. `runtime-verdict.json`, UI commands39411–39412/39423–39424. iPhone39421은 launch 전 tap 실패로 제외하고39422에서 시작했다.
+- 제한/보존: 통제 fixture/decoder 비활성이므로 실물 키보드·영상 재생 증거는 아니다. 현재 iPad 설치/조작과 사용자 프로젝트·57/78큐 쓰기 없이 작업했다. main 커밋·푸시 승인을 이어 적용하며 새 버전/TestFlight는 추가하지 않는다. 실기기 gate는 temp.md에 유지한다. 근거 `ios/Reports/KEY011A394/result.md`.
+
 ## KEY011W393 · 소프트 키보드 자막 편집 위젯 (2026-10-11 KST)
 
 - 반영: 백스페이스·커서 왼쪽·줄바꿈·커서 오른쪽·스페이스. iPad는 재생 위, iPhone 세로는 자막/기존 영상 컨트롤을 가리지 않는 영상 내부에 표시한다. 현재 자막/first responder만 수정하며 줄바꿈은 soft break, 좌우는 한 글자 단위다. 영어·한국어 접근성/Help와 localization check PASS.

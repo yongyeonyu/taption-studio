@@ -1,0 +1,110 @@
+{
+  "results": [
+    {
+      "op": "tap",
+      "ok": true,
+      "ms": 1988
+    },
+    {
+      "ok": true,
+      "op": "hardwareKey",
+      "inputAPI": "typeKey:modifierFlags:",
+      "requestedKey": "f3",
+      "rawValue": "",
+      "ms": 488
+    },
+    {
+      "ok": true,
+      "op": "wait",
+      "ms": 607
+    },
+    {
+      "label": "",
+      "value": "overlap 0 | keyboardHide 0 | keyboardWillShow 0 | keyboardDidShow 0 | editingSession 1 | editingSurface timeline | route 1 | controllerRoute 1 | retain 0 | retentionResponder 0 | activeReg 1 | focusedReg 1 | textResponder 1 | visibleSession 0 | hardwareKeyboard 1 | layoutKeyboardHeight 0 | pending 0 | acquire 1 | selectedIndex 1 | editingTimelineIndex 1 | editingTimeline 1 | forceTimeline 0 | didForceTimeline 0 | editorCount 3 | timelineCount 3 | lastTrace text_focus_transfer:prepared>timeline_user_navigation:began>text_focus:focus_acquisition_scheduled>text_editing:begin_committed:timeline-edit>edit_mode_toggle:entry_result>selected_subtitle_change:observed>selected_subtitle_change:applied_existing_editing_target>keyboard_hide:did_hide_notification_observed",
+      "frame": "0,0,1380,1052",
+      "exists": true,
+      "hittable": true,
+      "op": "get",
+      "ok": true,
+      "enabled": true,
+      "ms": 746
+    },
+    {
+      "inputAPI": "typeKey:modifierFlags:",
+      "ms": 472,
+      "ok": true,
+      "requestedKey": "down",
+      "rawValue": "↓",
+      "op": "hardwareKey"
+    },
+    {
+      "rawValue": "↓",
+      "ok": true,
+      "inputAPI": "typeKey:modifierFlags:",
+      "requestedKey": "down",
+      "ms": 504,
+      "op": "hardwareKey"
+    },
+    {
+      "ok": true,
+      "op": "type",
+      "ms": 1574
+    },
+    {
+      "label": "Subtitle segment text",
+      "frame": "727,564,1814,48",
+      "ok": true,
+      "exists": true,
+      "value": "한글 👋 커서 위치를 함께 확인합니다\n둘째 줄도 같은 위치입니다Z",
+      "hittable": true,
+      "enabled": true,
+      "op": "get",
+      "ms": 733
+    },
+    {
+      "op": "hardwareKey",
+      "ms": 472,
+      "ok": true,
+      "rawValue": "↑",
+      "requestedKey": "up",
+      "inputAPI": "typeKey:modifierFlags:"
+    },
+    {
+      "op": "hardwareKey",
+      "inputAPI": "typeKey:modifierFlags:",
+      "ok": true,
+      "ms": 505,
+      "requestedKey": "up",
+      "rawValue": "↑"
+    },
+    {
+      "ok": true,
+      "ms": 1564,
+      "op": "type"
+    },
+    {
+      "ms": 748,
+      "exists": true,
+      "frame": "727,564,1814,48",
+      "label": "Subtitle segment text",
+      "value": "A한글 👋 커서 위치를 함께 확인합니다\n둘째 줄도 같은 위치입니다Z",
+      "enabled": true,
+      "ok": true,
+      "op": "get",
+      "hittable": true
+    },
+    {
+      "enabled": true,
+      "label": "",
+      "frame": "0,0,1380,1052",
+      "ok": true,
+      "exists": true,
+      "value": "overlap 0 | keyboardHide 0 | keyboardWillShow 0 | keyboardDidShow 0 | editingSession 1 | editingSurface timeline | route 1 | controllerRoute 1 | retain 0 | retentionResponder 0 | activeReg 1 | focusedReg 1 | textResponder 1 | visibleSession 0 | hardwareKeyboard 1 | layoutKeyboardHeight 0 | pending 0 | acquire 0 | selectedIndex 1 | editingTimelineIndex 1 | editingTimeline 1 | forceTimeline 0 | didForceTimeline 0 | editorCount 3 | timelineCount 3 | lastTrace text_focus_transfer:prepared>timeline_user_navigation:began>text_focus:focus_acquisition_scheduled>text_editing:begin_committed:timeline-edit>edit_mode_toggle:entry_result>selected_subtitle_change:observed>selected_subtitle_change:applied_existing_editing_target>keyboard_hide:did_hide_notification_observed",
+      "op": "get",
+      "ms": 632,
+      "hittable": true
+    }
+  ],
+  "id": 39411,
+  "status": "done"
+}

@@ -5,6 +5,123 @@ import SwiftUI
 
 struct SubtitleMultilineTextInputViewTests {
     @MainActor
+    @Test func plainVerticalPressesMoveWithinCurrentSubtitleWithoutRowNavigation() {
+        let textView = SubtitleMultilineUITextView()
+        textView.text = "가👋나\n둘째 줄\n끝"
+        var rowMoves = 0
+        var exits = 0
+        textView.onMoveUp = { rowMoves += 1 }
+        textView.onMoveDown = { rowMoves += 1 }
+        textView.onReturnWithoutShift = { exits += 1 }
+        textView.selectedRange = NSRange(location: 6, length: 2)
+        textView.pressesBegan([VerticalPress(code: .keyboardUpArrow)], with: nil)
+        #expect(textView.selectedRange == NSRange(location: 0, length: 0))
+        textView.pressesBegan([VerticalPress(code: .keyboardDownArrow)], with: nil)
+        #expect(textView.selectedRange == NSRange(location: 11, length: 0))
+        for _ in 0..<3 {
+            textView.pressesBegan([VerticalPress(code: .keyboardDownArrow)], with: nil)
+        }
+        #expect(textView.selectedRange == NSRange(location: 11, length: 0))
+        #expect(textView.text == "가👋나\n둘째 줄\n끝")
+        #expect(rowMoves == 0 && exits == 0)
+    }
+
+    @MainActor
+    @Test func plainVerticalKeyCommandsOverrideSystemLineMovementWithoutChangingShiftSelection() throws {
+        let textView = SubtitleMultilineUITextView()
+        textView.text = "가👋나\n둘째 줄\n끝"
+        for (input, target) in [(UIKeyCommand.inputUpArrow, 0), (UIKeyCommand.inputDownArrow, 11)] {
+            let commands = (textView.keyCommands ?? []).filter {
+                $0.input == input && $0.modifierFlags.isEmpty
+            }
+            #expect(commands.count == 1)
+            let command = try #require(commands.first)
+            #expect(command.wantsPriorityOverSystemBehavior)
+            textView.selectedRange = NSRange(location: 6, length: 1)
+            _ = textView.perform(command.action, with: command)
+            #expect(textView.selectedRange == NSRange(location: target, length: 0))
+        }
+        for modifier in [UIKeyModifierFlags.shift, .command, .control, .alternate] {
+            textView.selectedRange = NSRange(location: 6, length: 0)
+            #expect(!textView.handleHardwareVerticalArrow(keyCode: .keyboardUpArrow, modifierFlags: modifier))
+            #expect(textView.selectedRange == NSRange(location: 6, length: 0))
+        }
+        textView.handleShiftUpSelectionKeyCommand()
+        #expect(textView.selectedRange == NSRange(location: 0, length: 6))
+        textView.handleDocumentEndKeyCommand()
+        #expect(textView.hardwareTextSelectionAnchorPosition == nil)
+        textView.handleShiftUpSelectionKeyCommand()
+        #expect(textView.selectedRange == NSRange(location: 0, length: 11))
+    }
+
+    @MainActor
+    @Test func verticalCaretCommitsCompositionAndSynchronizesBothTextSurfacesImmediately() throws {
+        let controller = EditorTextInputNavigationController()
+        let segmentID = UUID()
+        var text = "앞 뒤\n끝"
+        let view = SubtitleMultilineTextInputView(
+            text: Binding(get: { text }, set: { text = $0 }),
+            isFocused: .constant(true), font: .systemFont(ofSize: 16), textColor: .white,
+            accessibilityIdentifier: "test.vertical.composition",
+            keyboardNavigationController: controller, keyboardNavigationSegmentID: segmentID
+        )
+        let coordinator = view.makeCoordinator()
+        let textView = SubtitleMultilineUITextView(frame: CGRect(x: 0, y: 0, width: 300, height: 120))
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 240))
+        window.rootViewController = UIViewController()
+        window.rootViewController?.view.addSubview(textView)
+        window.makeKeyAndVisible()
+        defer { controller.clear(); window.isHidden = true }
+        textView.text = text
+        try #require(textView.becomeFirstResponder())
+        textView.delegate = coordinator
+        controller.register(textView: textView, mode: .timeline, segmentID: segmentID)
+        textView.selectedRange = NSRange(location: 1, length: 0)
+        textView.setMarkedText("한글", selectedRange: NSRange(location: 2, length: 0))
+        textView.handleDocumentStartKeyCommand()
+        #expect(text == "앞한글 뒤\n끝")
+        #expect(textView.markedTextRange == nil)
+        #expect(controller.synchronizedTextState?.text == text)
+        #expect(controller.synchronizedTextState?.selectedRange == NSRange(location: 0, length: 0))
+        textView.handleDocumentEndKeyCommand()
+        #expect(controller.synchronizedTextState?.selectedRange == NSRange(location: 7, length: 0))
+        #expect(controller.synchronizedTextState?.segmentID == segmentID)
+        #expect(textView.isFirstResponder)
+    }
+
+    @MainActor
+    @Test func verticalCaretConsumesEmptyAndLockedSubtitleWithoutGeneratingText() {
+        let textView = SubtitleMultilineUITextView()
+        textView.text = ""
+        #expect(textView.handleHardwareVerticalArrow(keyCode: .keyboardDownArrow))
+        #expect(textView.selectedRange == NSRange(location: 0, length: 0))
+        textView.text = "잠금"
+        textView.selectedRange = NSRange(location: 1, length: 0)
+        textView.isEditable = false
+        #expect(textView.handleHardwareVerticalArrow(keyCode: .keyboardUpArrow))
+        #expect(textView.selectedRange == NSRange(location: 1, length: 0))
+        #expect(textView.text == "잠금")
+    }
+
+    @MainActor
+    private final class VerticalKey: UIKey {
+        var code: UIKeyboardHIDUsage = .keyboardUpArrow
+        override var keyCode: UIKeyboardHIDUsage { code }
+        override var modifierFlags: UIKeyModifierFlags { [] }
+    }
+
+    @MainActor
+    private final class VerticalPress: UIPress {
+        let code: UIKeyboardHIDUsage
+        init(code: UIKeyboardHIDUsage) { self.code = code; super.init() }
+        override var key: UIKey? {
+            let value = VerticalKey()
+            value.code = code
+            return value
+        }
+    }
+
+    @MainActor
     @Test func textSystemShiftReturnInMiddleDoesNotSplitSubtitle() {
         var text = "안녕하세요 대표님"
         var splitCount = 0

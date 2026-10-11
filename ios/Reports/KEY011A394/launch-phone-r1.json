@@ -1,0 +1,47 @@
+{
+  "id": 39422,
+  "ops": [
+    {
+      "op": "launch",
+      "bundle": "com.taption.studio",
+      "env": {
+        "AISS_PRELOAD_LOCAL_FIXTURE": "1",
+        "AISS_PRELOAD_VIDEO_PATH": "/Users/u_mo_c/Documents/taption studio/ios/Reports/CUR011S383/fixture/caret.mp4",
+        "AISS_PRELOAD_SRT_PATH": "/Users/u_mo_c/Documents/taption studio/ios/Reports/CUR011S383/fixture/caret.srt",
+        "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "1",
+        "AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT": "1",
+        "AISS_APP_CHANNEL": "internal",
+        "AISS_PRODUCT_SURFACE": "beta",
+        "AISS_DEBUG_PREMIUM_OVERRIDE": "premium",
+        "AISS_FORCE_LAUNCH_AD_MODE": "0",
+        "AISS_AUTOMATION_LOG_PATH": "/Users/u_mo_c/Documents/taption studio/ios/Reports/KEY011A394/phone-r1-simulator.jsonl",
+        "AISS_ENABLE_KEYBOARD_HIDE_DEBUG": "1",
+        "AISS_INTERACTION_LOG_PATH": "/Users/u_mo_c/Documents/taption studio/ios/Reports/KEY011A394/phone-r1-input.jsonl"
+      },
+      "args": [
+        "-AppleLanguages",
+        "(en)",
+        "-AppleLocale",
+        "en_US"
+      ]
+    },
+    {
+      "op": "orientation",
+      "value": "portrait"
+    },
+    {
+      "op": "wait",
+      "sec": 3
+    },
+    {
+      "op": "tree",
+      "name": "39422-ready.txt",
+      "limit": 180
+    },
+    {
+      "op": "shot",
+      "name": "39422-ready.jpg",
+      "scale": 0.7
+    }
+  ]
+}

@@ -200,7 +200,7 @@ extension EditorCanvasView {
 
     private func moveUpForKeyboardShortcut() {
         if editorMode.isEditing {
-            applySubtitleEditModeVerticalNavigation(.up)
+            textInputNavigationController.moveHardwareEditingCaretToBoundary(towardEnd: false)
             return
         } else if movePlayheadToCurrentSilenceBoundaryForKeyboardShortcut(start: true) {
             return
@@ -211,7 +211,7 @@ extension EditorCanvasView {
 
     private func moveDownForKeyboardShortcut() {
         if editorMode.isEditing {
-            applySubtitleEditModeVerticalNavigation(.down)
+            textInputNavigationController.moveHardwareEditingCaretToBoundary(towardEnd: true)
             return
         } else if movePlayheadToCurrentSilenceBoundaryForKeyboardShortcut(start: false) {
             return

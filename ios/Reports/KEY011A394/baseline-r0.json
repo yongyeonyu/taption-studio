@@ -1,0 +1,10 @@
+{
+  "verdict": "REPRODUCED",
+  "input": "F2 (XCTest F3 maps to F2 on this simulator), Down",
+  "before": "overlap 0 | keyboardHide 0 | keyboardWillShow 0 | keyboardDidShow 0 | editingSession 1 | editingSurface timeline | route 1 | controllerRoute 1 | retain 0 | retentionResponder 0 | activeReg 1 | focusedReg 1 | textResponder 1 | visibleSession 0 | hardwareKeyboard 1 | layoutKeyboardHeight 0 | pending 0 | acquire 1 | selectedIndex 1 | editingTimelineIndex 1 | editingTimeline 1 | forceTimeline 0 | didForceTimeline 0 | editorCount 3 | timelineCount 3 | lastTrace text_focus_transfer:prepared>timeline_user_navigation:began>text_focus:focus_acquisition_scheduled>text_editing:begin_committed:timeline-edit>edit_mode_toggle:entry_result>selected_subtitle_change:observed>selected_subtitle_change:applied_existing_editing_target>keyboard_hide:did_hide_notification_observed",
+  "after": "overlap 0 | keyboardHide 0 | keyboardWillShow 0 | keyboardDidShow 1 | editingSession 1 | editingSurface timeline | route 1 | controllerRoute 1 | retain 1 | retentionResponder 0 | activeReg 1 | focusedReg 1 | textResponder 1 | visibleSession 1 | hardwareKeyboard 1 | layoutKeyboardHeight 0 | pending 0 | acquire 1 | selectedIndex 2 | editingTimelineIndex 2 | editingTimeline 1 | forceTimeline 0 | didForceTimeline 0 | editorCount 3 | timelineCount 3 | lastTrace text_editing:begin_requested:timeline-edit>text_focus_transfer:prepared>timeline_user_navigation:began>text_focus:focus_acquisition_scheduled>text_editing:begin_committed:timeline-edit>text_focus:focused_event>text_focus:focused_committed>keyboard_show:did_show",
+  "expected": "editingTimelineIndex 1 with caret at text end",
+  "observed": "editingTimelineIndex changed from 1 to 2",
+  "physical_device": false,
+  "video_decoder_disabled": true
+}

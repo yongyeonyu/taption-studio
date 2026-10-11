@@ -193,6 +193,8 @@ final class SubtitleMultilineUITextView: UITextView {
         case "text.shift_right": return #selector(handleShiftRightSelectionKeyCommand)
         case "text.shift_up": return #selector(handleShiftUpSelectionKeyCommand)
         case "text.shift_down": return #selector(handleShiftDownSelectionKeyCommand)
+        case "text.document_start": return #selector(handleDocumentStartKeyCommand)
+        case "text.document_end": return #selector(handleDocumentEndKeyCommand)
         default: return nil
         }
     }
@@ -362,6 +364,44 @@ final class SubtitleMultilineUITextView: UITextView {
 
     @objc func handleShiftReturnKeyCommand() {
         handleHardwareTextCommand(.commitAndInsertSoftBreak)
+    }
+
+    @objc func handleDocumentStartKeyCommand() {
+        _ = handleHardwareVerticalArrow(keyCode: .keyboardUpArrow)
+    }
+
+    @objc func handleDocumentEndKeyCommand() {
+        _ = handleHardwareVerticalArrow(keyCode: .keyboardDownArrow)
+    }
+
+    /// Both UIKit key-command and raw-press routes own the caret in this text
+    /// view. Even at an edge, consume the arrow without selecting another cue.
+    @discardableResult
+    func handleHardwareVerticalArrow(
+        keyCode: UIKeyboardHIDUsage,
+        modifierFlags: UIKeyModifierFlags = []
+    ) -> Bool {
+        guard keyCode == .keyboardUpArrow || keyCode == .keyboardDownArrow,
+              modifierFlags.intersection([.shift, .control, .alternate, .command]).isEmpty else {
+            return false
+        }
+        guard isEditable, isSelectable else { return true }
+        resetHardwareTextSelectionAnchor()
+        if markedTextRange != nil {
+            unmarkText()
+            delegate?.textViewDidChange?(self)
+        }
+        let towardEnd = keyCode == .keyboardDownArrow
+        if towardEnd {
+            _ = moveCursorToDocumentEnd()
+        } else {
+            _ = moveCursorToDocumentStart()
+        }
+        scrollRangeToVisible(selectedRange)
+        publishHardwareKeyboardActivity(
+            source: towardEnd ? "subtitle_text_down_document_end" : "subtitle_text_up_document_start"
+        )
+        return true
     }
 
     override func insertText(_ text: String) {
@@ -689,13 +729,7 @@ final class SubtitleMultilineUITextView: UITextView {
             return
         }
 
-        if key.keyCode == .keyboardUpArrow {
-            onMoveUp?()
-            return
-        }
-
-        if key.keyCode == .keyboardDownArrow {
-            onMoveDown?()
+        if handleHardwareVerticalArrow(keyCode: key.keyCode, modifierFlags: key.modifierFlags) {
             return
         }
 

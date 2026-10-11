@@ -1,5 +1,14 @@
 # 남은 작업
 
+## KEY011A394 · 외부 키보드 편집 중 위·아래 커서 이동
+
+- 요청: F2로 들어간 자막 편집에서 ↑는 현재 자막 텍스트 처음, ↓는 끝으로 이동한다. Enter는 편집을 종료하고, 편집 밖의 ↑·↓ 이전/다음 자막 이동은 유지한다. 대표님 편집 중인 실기기는 조작·설치하지 않는다.
+- 원인: UITextView의 bare arrow는 자막 전환 콜백을 부르고, 전역 fallback도 편집 대상 자막을 전환한다. 우선순위 key command에는 Shift 화살표만 있어 일반 화살표가 UIKit 행 이동으로 흐를 수 있다. Enter는 현재 종료 계약을 재검증한다.
+- 해결/허용 경로: `ios/Taption/UI/Release/SubtitleMultilineUITextView.swift`, `ios/Taption/UX/Release/EditorTextInputNavigationController.swift`, `UI/Release/EditorCanvasView+KeyboardShortcuts.swift`, `UX/Release/KeyboardShortcutCatalog.swift`, `TaptionTests/UI/SubtitleMultilineTextInputViewTests.swift`, `TaptionTests/UX/EditorTextInputNavigationControllerTests.swift`, `KeyboardShortcutCatalogTests.swift`, `EditorCanvasPopupKeyboardCleanupSourceTests.swift`, `Language/screens/help.json` 및 생성 리소스, `docs/product_behavior/KEYBOARD_INPUT_SCENES.md`, temp.md/test.md, `ios/Reports/KEY011A394/`. 텍스트 소유자에서 현재 자막의 처음/끝 이동을 소비하고 전역 fallback도 같은 경로를 사용한다. 터치 이전/다음 위젯·FPS·시간·저장 형식은 유지한다.
+- 검증 기준: 여러 줄·한글/이모지·선택 범위·조합 글자에서 처음/끝 커서와 동기화 상태를 콜백 안에 게시한다. 경계에서 반복해도 다른 자막으로 넘어가지 않는다. Shift 선택/Shift+Enter는 유지, Enter는 분할 없이 초안 저장 후 종료, 일반 모드 ↑·↓ 탐색은 기존 동작을 유지한다. exact selector 검사 및 시뮬레이터 하드웨어 입력을 검증하고 물리 키보드 gate와 구분한다.
+- 구현/검증 완료: 수정 전 iPad 시뮬레이터의 F2→↓에서 편집 자막1→2 전환을 재현했다. 일반 화살표를 자막 텍스트 처음/끝으로 소비하며 선택/조합·동기화를 유지한다. build r2 exit0·exact41/41 PASS·누락/실패/스킵0, iPad/iPhone UI runner 각1/1 및 actual text/state 검증 PASS. Enter 종료 뒤 ↓·↑의 인접 자막 탐색도 유지. `ios/Reports/KEY011A394/result.md`, `runtime-verdict.json`.
+- 남은 gate: 대표님이 사용 중인 iPad는 설치·조작하지 않았다. 다음 후보의 실제 외부 키보드에서 F2·↑·↓·Enter를 확인한다. 시뮬레이터 통제 영상/decoder 비활성 입력 증거로 실기기 gate를 닫지 않는다.
+
 ## KEY011W393 · 소프트 키보드 편집 아이콘 위젯
 
 - 요청: 첨부 화면의 재생 위젯 위에 백스페이스·커서 왼쪽·줄바꿈(Shift+Enter)·커서 오른쪽·스페이스 순서의 아이콘 행을 추가한다. 소프트 키보드 편집 중에만 표시한다.

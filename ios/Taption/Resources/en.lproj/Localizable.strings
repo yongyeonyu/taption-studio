@@ -761,8 +761,8 @@
 "shortcuts.jump_playback_boundary" = "Jump to the previous / next playback boundary (same as << / >>)";
 "keyboardShortcutMoveClip" = "Move the selected clip one position backward / forward";
 "shortcuts.move_clip" = "Move the selected clip one position backward / forward";
-"keyboardShortcutMoveSubtitle" = "Go to the current subtitle or silence start / end; otherwise select the adjacent subtitle";
-"shortcuts.move_subtitle" = "Go to the current subtitle or silence start / end; otherwise select the adjacent subtitle";
+"keyboardShortcutMoveSubtitle" = "While editing, move the caret to the subtitle start / end; otherwise select the previous / next subtitle or silence boundary";
+"shortcuts.move_subtitle" = "While editing, move the caret to the subtitle start / end; otherwise select the previous / next subtitle or silence boundary";
 "keyboardShortcutOverwriteNeighbor" = "Open overwrite actions for the previous / next subtitle from the current selection";
 "shortcuts.overwrite_neighbor" = "Open overwrite actions for the previous / next subtitle from the current selection";
 "keyboardShortcutOverwriteNeighborChord" = "Alternative chord for previous / next subtitle overwrite actions (either key order)";

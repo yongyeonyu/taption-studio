@@ -244,8 +244,19 @@ nonisolated enum KeyboardShortcutCatalog {
             sectionID: "navigation",
             keys: ["↑ / ↓"],
             titleKey: "shortcuts.move_subtitle",
-            titleFallback: "Go to the current subtitle or silence start / end; otherwise select the adjacent subtitle",
-            bindings: []
+            titleFallback: "While editing, move the caret to the subtitle start / end; otherwise select the previous / next subtitle or silence boundary",
+            bindings: [
+                Binding(
+                    id: "text.document_start",
+                    host: .subtitleTextInput,
+                    input: .upArrow
+                ),
+                Binding(
+                    id: "text.document_end",
+                    host: .subtitleTextInput,
+                    input: .downArrow
+                )
+            ]
         ),
         Shortcut(
             id: "snap_boundary",

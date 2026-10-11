@@ -1,0 +1,128 @@
+{
+  "sourceFreeze": "source-freeze-r2.json",
+  "originalText": "한글 👋 커서 위치를 함께 확인합니다\n둘째 줄도 같은 위치입니다",
+  "iPad": {
+    "entry": {
+      "editingSession": "1",
+      "selectedIndex": "1",
+      "editingTimelineIndex": "1",
+      "focusedReg": "1",
+      "textResponder": "1",
+      "editorCount": "3",
+      "timelineCount": "3"
+    },
+    "afterRepeatedArrows": {
+      "editingSession": "1",
+      "selectedIndex": "1",
+      "editingTimelineIndex": "1",
+      "focusedReg": "1",
+      "textResponder": "1",
+      "editorCount": "3",
+      "timelineCount": "3"
+    },
+    "afterShiftEnterAndRepeatedF2": {
+      "editingSession": "1",
+      "selectedIndex": "1",
+      "editingTimelineIndex": "1",
+      "focusedReg": "1",
+      "textResponder": "1",
+      "editorCount": "3",
+      "timelineCount": "3"
+    },
+    "afterEnter": {
+      "editingSession": "0",
+      "selectedIndex": "1",
+      "editingTimelineIndex": "-1",
+      "focusedReg": "0",
+      "textResponder": "0",
+      "editorCount": "3",
+      "timelineCount": "3"
+    },
+    "outsideDown": {
+      "editingSession": "0",
+      "selectedIndex": "2",
+      "editingTimelineIndex": "-1",
+      "focusedReg": "0",
+      "textResponder": "0",
+      "editorCount": "3",
+      "timelineCount": "3"
+    },
+    "outsideUp": {
+      "editingSession": "0",
+      "selectedIndex": "1",
+      "editingTimelineIndex": "-1",
+      "focusedReg": "0",
+      "textResponder": "0",
+      "editorCount": "3",
+      "timelineCount": "3"
+    },
+    "afterDownText": "한글 👋 커서 위치를 함께 확인합니다\n둘째 줄도 같은 위치입니다Z",
+    "afterUpText": "A한글 👋 커서 위치를 함께 확인합니다\n둘째 줄도 같은 위치입니다Z",
+    "committedText": "A\nB한글 👋 커서 위치를 함께 확인합니다\n둘째 줄도 같은 위치입니다Z"
+  },
+  "iPhone": {
+    "entry": {
+      "editingSession": "1",
+      "selectedIndex": "1",
+      "editingTimelineIndex": "1",
+      "focusedReg": "1",
+      "textResponder": "1",
+      "editorCount": "3",
+      "timelineCount": "3"
+    },
+    "afterRepeatedArrows": {
+      "editingSession": "1",
+      "selectedIndex": "1",
+      "editingTimelineIndex": "1",
+      "focusedReg": "1",
+      "textResponder": "1",
+      "editorCount": "3",
+      "timelineCount": "3"
+    },
+    "afterShiftEnterAndRepeatedF2": {
+      "editingSession": "1",
+      "selectedIndex": "1",
+      "editingTimelineIndex": "1",
+      "focusedReg": "1",
+      "textResponder": "1",
+      "editorCount": "3",
+      "timelineCount": "3"
+    },
+    "afterEnter": {
+      "editingSession": "0",
+      "selectedIndex": "1",
+      "editingTimelineIndex": "-1",
+      "focusedReg": "0",
+      "textResponder": "0",
+      "editorCount": "3",
+      "timelineCount": "3"
+    },
+    "outsideDown": {
+      "editingSession": "0",
+      "selectedIndex": "2",
+      "editingTimelineIndex": "-1",
+      "focusedReg": "0",
+      "textResponder": "0",
+      "editorCount": "3",
+      "timelineCount": "3"
+    },
+    "outsideUp": {
+      "editingSession": "0",
+      "selectedIndex": "1",
+      "editingTimelineIndex": "-1",
+      "focusedReg": "0",
+      "textResponder": "0",
+      "editorCount": "3",
+      "timelineCount": "3"
+    },
+    "afterDownText": "한글 👋 커서 위치를 함께 확인합니다\n둘째 줄도 같은 위치입니다Z",
+    "afterUpText": "A한글 👋 커서 위치를 함께 확인합니다\n둘째 줄도 같은 위치입니다Z",
+    "committedText": "A\nB한글 👋 커서 위치를 함께 확인합니다\n둘째 줄도 같은 위치입니다Z"
+  },
+  "wrongSubtitleNegativeControlRejected": true,
+  "passed": true,
+  "physicalKeyboardVerified": false,
+  "physicalDeviceInstalled": false,
+  "controlledFixture": true,
+  "videoDecoderDisabled": true
+}

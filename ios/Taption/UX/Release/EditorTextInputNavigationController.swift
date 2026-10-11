@@ -2368,6 +2368,25 @@ final class EditorTextInputNavigationController: ObservableObject {
         applySpecialCursorMove(direction: "right") { $0.moveCursorRight() }
     }
 
+    @discardableResult
+    func moveHardwareEditingCaretToBoundary(towardEnd: Bool) -> Bool {
+        guard let textView = activeTextView,
+              let segmentID = activeSegmentID,
+              keyboardNavigationCurrentSegmentID(fallback: segmentID) == segmentID,
+              textView.isFirstResponder,
+              textView.isEditable,
+              !isExplicitKeyboardHideSuppressionActive else { return false }
+        let consumed = textView.handleHardwareVerticalArrow(
+            keyCode: towardEnd ? .keyboardDownArrow : .keyboardUpArrow
+        )
+        synchronizeTextState(
+            segmentID: segmentID,
+            text: textView.text ?? "",
+            selectedRange: textView.selectedRange
+        )
+        return consumed
+    }
+
     /// Owner report: the special widget's `←` / `→` (one-character caret move)
     /// buttons do nothing. The wire from the button to here is intact
     /// (`TrackpadSpecialTouchAreaView` → `onCursorLeft` →
