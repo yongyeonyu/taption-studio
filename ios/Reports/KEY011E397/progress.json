@@ -1,0 +1,21 @@
+{
+  "request": "KEY011E397",
+  "version": "00.03.10",
+  "build": 314,
+  "candidate": "157c3beb529650cdec3c2f69bf585b4903a54b97",
+  "baseline_preserved": true,
+  "fixture_loaded": true,
+  "physical_keyboard_sequence": "right_direction_observed",
+  "ui_exec_session": null,
+  "latest_command": 39707,
+  "original_restore_frame": 41015,
+  "physical_sequence_pass": "PASS_OBSERVED_RIGHT_DIRECTION_ONLY",
+  "first_launch_excluded": "XCTest refreshed container URL; stale absolute fixture paths selected bundled fallback. Updated paths, second launch confirmed actual user recording.",
+  "ui_runner_finished": true,
+  "application_left_running_on_control_fixture": false,
+  "next_step": "No device automation running. JSON inventory complete. Remaining physical Shift+Left and text input immediately after popup Enter are recorded in temp.md; preserve current user editing.",
+  "standalone_fixture_launch": false,
+  "pending_physical_sequence_started_after": "2026-10-11T12:23:00Z",
+  "original_restored": true,
+  "restored_frame": 42663
+}

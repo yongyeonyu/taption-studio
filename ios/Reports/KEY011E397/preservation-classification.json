@@ -1,0 +1,69 @@
+{
+  "request": "KEY011E397",
+  "classification": "latest_original_edits_preserved_not_byte_identical",
+  "original_caption_count_before": 489,
+  "original_caption_count_after": 489,
+  "unchanged_caption_text_and_frames": 483,
+  "changed_existing_captions": [
+    {
+      "id": "510938EF-0FEC-46F5-B448-08D96D934396",
+      "fields": [
+        "text"
+      ]
+    },
+    {
+      "id": "C856D908-B6B8-4871-911C-D01D49397AD6",
+      "fields": [
+        "text"
+      ]
+    },
+    {
+      "id": "A433D608-095F-4164-B85B-A37E733EB368",
+      "fields": [
+        "text",
+        "start_frame"
+      ]
+    },
+    {
+      "id": "35718DA9-AA69-4765-A57B-375C790C0BF3",
+      "fields": [
+        "text",
+        "start_frame",
+        "end_frame"
+      ]
+    },
+    {
+      "id": "8B91EEF4-B05A-42A2-BB59-5F7CF9768C2F",
+      "fields": [
+        "text",
+        "end_frame"
+      ]
+    }
+  ],
+  "removed_caption_ids": [
+    "7400D081-FE49-457E-BD86-FCBE23505574"
+  ],
+  "added_caption_ids": [
+    "E4D1DFE8-CAFD-414B-B044-1414F85ABB69"
+  ],
+  "fps_preserved": true,
+  "fps": {
+    "denominator": 1001,
+    "numerator": 60000
+  },
+  "total_frames_preserved": true,
+  "total_frames": 107669,
+  "clip_records_preserved": true,
+  "clip_count": 223,
+  "cut_evidence_preserved": true,
+  "cut_count": 222,
+  "project_graph_preserved": true,
+  "playhead_before": 41015,
+  "playhead_latest": 42663,
+  "queue57_and_queue78_all_91_files_byte_identical": true,
+  "backup_overwritten_onto_original": false,
+  "notes": [
+    "Project content changed between the baseline and final readback while user input was available. No baseline restore was performed.",
+    "Both snapshots retained. Home/save rotated save journals, generation cache and poster; original caption changes are reported separately."
+  ]
+}

@@ -1,5 +1,20 @@
 # 검증 기록
 
+## KEY011J398 · 외부 키보드 단축키 JSON 정리 (2026-10-11 KST)
+
+- `docs/product_behavior/EXTERNAL_KEYBOARD_SHORTCUTS.json`: 기능키1·일반키11·조합키12, 사용자 지정16동작을 분리했다. 편집/재생/팝업의 조건과 같은 키의 다른 동작, raw 입력·별칭·현재 소유자·원본 SHA를 포함한다. 기존 입력 계약에서 목록을 연결했다.
+- 소스 대조 PASS: 카탈로그24항목과37바인딩의 키/수정키/host/availability/priority/제목·현지화 키가 일치하고 누락·중복·차이0이다. 사용자 지정 action16개/빈 기본값, 파일·심볼·원본 해시도 확인했다. JSON은 참조 목록이며 Swift 선언 정본과 앱 동작은 유지했다.
+- 문서 validator PASS, diff 검사 PASS. 앱 빌드/버전 변경 없이 처리했다. 물리 키 전수 검증과 Esc 편집 조합의 미확인 경로는 구분했다. 근거 `ios/Reports/KEY011J398/result.md`, `inventory-verdict.json`, `validate-inventory.py`.
+
+## KEY011E397 · 편집 팝업 물리 Enter/Esc 재개 (2026-10-11 KST)
+
+- 314 설치 버전 재조회, 앱 구현38파일과 기존 UI 앱/test bundle 해시 일치. 새 빌드/제품 변경 없이 동결 하네스를 재사용했다.
+- 원래 프로젝트의 실제 Save/Home 저장 성공과33파일+57/78큐91파일 baseline 확보. 별도 실제 녹화/통제 한글 자막3행/F0–87 준비. 첫 launch의 container 경로 변경/fallback은 제외하고39703의 실제 파일 로드를 확인했다.
+- 대기 중 UI runner는 quit39704/exit0, exact1/1 PASS·실패/누락/스킵0으로 종료했다. teardown에서 닫힌 앱은 devicectl 독립 실행으로 다시 열었으며 이1개 결과는 준비 도구 증거다.
+- 물리 확인: 대표님이 F2→Shift+→→Esc 뒤 같은 자막 입력을 ‘정상동작하네’로 답변했다. 실제 F2/HID59와 next 합치기 팝업에서 Esc began/ended→취소2회, 같은 자막 ID·26글자·F6와 편집 대상 복귀를 확인했다. Enter 확정2회(12:24:36.422Z/12:25:17.113Z)는 같은 key-up에서 편집을 유지했고, 다음 독립 Enter에서만12:25:20.250Z에 종료했다.
+- 판정 범위: 편집 중 오른쪽 합치기 팝업 Esc 취소·같은 자막 입력은 사용자 확인+물리 로그, Enter 확정·후속 종료는 물리 로그로 확인했다. 물리 왼쪽 조합 및 Enter 확정 직후 문자 재입력은 미확인으로 남긴다. 기존 일반 모드 Esc 증거와 구분한다. 근거 `ios/Reports/KEY011E397/result.md`, `physical-escape-confirmed-events.json`, `progress.json`.
+- 복귀/보존: 별도 복귀 하네스 exact1/1 PASS·quit39707/exit0, 종료 후 정상 ‘포르쉐 바이브 최종’505행·최신F42663/107669 화면 유지. 큐91파일 동일. 원래 자막은 대기 중 수정으로5개 문구/일부 프레임 변경·ID1개 교체가 있어 바이트 동일로 선언하지 않았다. 총489개 중483개 문구/프레임,223클립·222컷·FPS는 동일하며 최신 저장본을 보존했다. `physical-input-verdict.json`, `preservation-classification.json`, `ui-restore314-selector-verdict.json`, `after-runner-exit.png`.
+
 ## DEV011P396 · 314 iPad 설치·입력 검증 완료 (2026-10-11 KST)
 
 - 후보/main 커밋·푸시: `157c3beb529650cdec3c2f69bf585b4903a54b97`,00.03.10(314), exact clean revision으로 canonical 기기 빌드/서명/설치 PASS. Help 전체 SHA와 CoreDevice314를 읽었다. 이후 결과 문서 커밋과 설치 소스는 구분한다.

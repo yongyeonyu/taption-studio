@@ -1,0 +1,111 @@
+{
+  "request": "KEY011E397",
+  "device": "iPad14,6",
+  "version": "00.03.10",
+  "build": 314,
+  "user_report": {
+    "sequence": "F2 -> Shift+Right -> Esc -> same caption text input",
+    "answer": "정상동작하네",
+    "status": "PASS_USER_OBSERVATION"
+  },
+  "f2_hid59_received": true,
+  "esc_cancel_timestamps": [
+    "2026-10-11T12:24:44.771Z",
+    "2026-10-11T12:25:01.002Z"
+  ],
+  "enter_confirm_timestamps": [
+    "2026-10-11T12:24:36.422Z",
+    "2026-10-11T12:25:17.113Z"
+  ],
+  "physical_enter_key_up_editing": [
+    {
+      "timestamp": "2026-10-11T12:24:36.576Z",
+      "is_text_editing": true
+    },
+    {
+      "timestamp": "2026-10-11T12:25:17.245Z",
+      "is_text_editing": true
+    }
+  ],
+  "final_edit_exit": [
+    {
+      "timestamp": "2026-10-11T12:25:20.250Z",
+      "source": "return_key_embedded_timeline",
+      "editing_surface": ""
+    }
+  ],
+  "restored_focus": [
+    {
+      "timestamp": "2026-10-11T12:24:33.219Z",
+      "segment_id": "19F3506F-B35C-4648-A60E-874CC90AF649",
+      "text_length": 26,
+      "frame": 6
+    },
+    {
+      "timestamp": "2026-10-11T12:24:36.528Z",
+      "segment_id": "19F3506F-B35C-4648-A60E-874CC90AF649",
+      "text_length": 40,
+      "frame": 6
+    },
+    {
+      "timestamp": "2026-10-11T12:24:36.529Z",
+      "segment_id": "19F3506F-B35C-4648-A60E-874CC90AF649",
+      "text_length": 40,
+      "frame": 6
+    },
+    {
+      "timestamp": "2026-10-11T12:24:44.845Z",
+      "segment_id": "19F3506F-B35C-4648-A60E-874CC90AF649",
+      "text_length": 26,
+      "frame": 6
+    },
+    {
+      "timestamp": "2026-10-11T12:24:44.847Z",
+      "segment_id": "19F3506F-B35C-4648-A60E-874CC90AF649",
+      "text_length": 26,
+      "frame": 6
+    },
+    {
+      "timestamp": "2026-10-11T12:24:44.848Z",
+      "segment_id": "19F3506F-B35C-4648-A60E-874CC90AF649",
+      "text_length": 26,
+      "frame": 6
+    },
+    {
+      "timestamp": "2026-10-11T12:25:01.075Z",
+      "segment_id": "19F3506F-B35C-4648-A60E-874CC90AF649",
+      "text_length": 26,
+      "frame": 6
+    },
+    {
+      "timestamp": "2026-10-11T12:25:01.077Z",
+      "segment_id": "19F3506F-B35C-4648-A60E-874CC90AF649",
+      "text_length": 26,
+      "frame": 6
+    },
+    {
+      "timestamp": "2026-10-11T12:25:01.078Z",
+      "segment_id": "19F3506F-B35C-4648-A60E-874CC90AF649",
+      "text_length": 26,
+      "frame": 6
+    },
+    {
+      "timestamp": "2026-10-11T12:25:17.205Z",
+      "segment_id": "19F3506F-B35C-4648-A60E-874CC90AF649",
+      "text_length": 40,
+      "frame": 6
+    },
+    {
+      "timestamp": "2026-10-11T12:25:17.206Z",
+      "segment_id": "19F3506F-B35C-4648-A60E-874CC90AF649",
+      "text_length": 40,
+      "frame": 6
+    }
+  ],
+  "not_proved": [
+    "physical Shift+Left flow",
+    "actual text input immediately after popup Enter"
+  ],
+  "source_changed": false,
+  "synthetic_keyboard": false
+}

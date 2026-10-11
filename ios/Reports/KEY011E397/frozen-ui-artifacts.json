@@ -1,0 +1,11 @@
+{
+  "app_executable_sha256": "f04727492e8a404e6f3e13b8ea693a01d397028d8d503e1028bac49e7a50bb74",
+  "runner_executable_sha256": "dcacb77a9066a5b5b0dc074541039b737e6cb058758943e817fe6d83573e7d48",
+  "app_provenance": {
+    "build_tag": "main@157c3beb5296",
+    "commit_sha": "157c3beb529650cdec3c2f69bf585b4903a54b97",
+    "source_date": "2026-10-11"
+  },
+  "frozen_artifacts_match": true,
+  "test_executable": "/tmp/taption-dev010p372-device/Build/Products/Debug-iphoneos/TaptionUITests-Runner.app/PlugIns/TaptionUITests.xctest/TaptionUITests"
+}

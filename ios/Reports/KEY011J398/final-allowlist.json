@@ -1,0 +1,26 @@
+{
+  "files": [
+    "docs/product_behavior/EXTERNAL_KEYBOARD_SHORTCUTS.json",
+    "docs/product_behavior/KEYBOARD_INPUT_SCENES.md",
+    "docs/release_notes/RELEASE_v00.03.10.md",
+    "handoff/00.03.10-314-20261011T111756Z/summary.md",
+    "temp.md",
+    "test.md",
+    "ios/Reports/KEY011J398/read-catalog.py",
+    "ios/Reports/KEY011J398/validate-inventory.py",
+    "ios/Reports/KEY011J398/inventory-verdict.json",
+    "ios/Reports/KEY011J398/result.md",
+    "ios/Reports/KEY011E397/result.md",
+    "ios/Reports/KEY011E397/progress.json",
+    "ios/Reports/KEY011E397/physical-input-verdict.json",
+    "ios/Reports/KEY011E397/physical-escape-confirmed-events.json",
+    "ios/Reports/KEY011E397/preservation-classification.json",
+    "ios/Reports/KEY011E397/ui-restore314-selector-verdict.json",
+    "ios/Reports/KEY011E397/ui-edit-popup314-selector-verdict.json",
+    "ios/Reports/KEY011E397/source-freeze-verdict.json",
+    "ios/Reports/KEY011E397/frozen-ui-artifacts.json",
+    "ios/Reports/KEY011J398/final-allowlist.json"
+  ],
+  "unexpected_changes": [],
+  "application_source_changes": []
+}
