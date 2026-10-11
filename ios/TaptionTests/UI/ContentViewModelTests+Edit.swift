@@ -179,6 +179,51 @@ extension ContentViewModelTests {
         #expect(warningEvents.first?.1["warning_count"] == .int(2))
     }
 
+    @Test func textEditDiagnosticsDistinguishNoChangeAndLinkPublishedMutationAndHistory() throws {
+        var events: [(String, [String: AutomationLogValue])] = []
+        let model = ContentViewModel(previewMode: true, automationLogger: { events.append(($0, $1)) })
+        let segment = model.subtitles[1]
+        let revisionBefore = model.subtitleSourceRevision
+        let missingID = UUID()
+        model.updateSubtitleText(for: missingID, to: "비밀 본문")
+        model.updateSubtitleText(for: segment.id, to: segment.text)
+        model.updateSubtitleText(for: segment.id, to: "비밀 본문😀", isComposing: true)
+
+        let results = events.filter { $0.0 == "subtitle_text_edit_result" }.map(\.1)
+        #expect(results.count == 3)
+        #expect(results[0]["outcome"] == .string("target_missing"))
+        #expect(results[0]["segment_id"] == .string(missingID.uuidString))
+        #expect(results[0]["mutation_id"] == .string(""))
+        #expect(results[1]["outcome"] == .string("unchanged"))
+        #expect(results[1]["before_subtitles_revision"] == .int(revisionBefore))
+        #expect(results[1]["subtitles_revision"] == .int(revisionBefore))
+        #expect(results[1]["mutation_id"] == .string(""))
+        #expect(results[2]["outcome"] == .string("applied"))
+        #expect(results[2]["is_composing"] == .bool(true))
+        #expect(results[2]["requested_utf16_length"] == .int(7))
+        #expect(results[2]["subtitles_revision"] == .int(model.subtitleSourceRevision))
+        let published = try #require(events.last { $0.0 == "subtitle_committed_presentation_published" })
+        #expect(results[2]["mutation_id"] == published.1["mutation_id"])
+        #expect(results[2]["mutation_id"] != .string(""))
+
+        #expect(model.undoSubtitleEdit())
+        #expect(model.subtitles[1].text == segment.text)
+        let undo = try #require(events.last { $0.0 == "subtitle_edit_undone" })
+        #expect(undo.1["current_frame"] == .int(model.videoState.currentFrame))
+        #expect(undo.1["selected_segment_id"] == .string(segment.id.uuidString))
+        #expect(undo.1["mutation_id"] == .string("subtitle-r\(model.subtitleSourceRevision)"))
+        #expect(model.redoSubtitleEdit())
+        #expect(model.subtitles[1].text == "비밀 본문😀")
+        let redo = try #require(events.last { $0.0 == "subtitle_edit_redone" })
+        #expect(redo.1["current_frame"] == .int(model.videoState.currentFrame))
+        #expect(redo.1["selected_segment_id"] == .string(segment.id.uuidString))
+        #expect(redo.1["mutation_id"] == .string("subtitle-r\(model.subtitleSourceRevision)"))
+        for fields in results + [undo.1, redo.1] {
+            #expect(fields["text"] == nil && fields["new_text"] == nil)
+            #expect(!fields.values.contains(.string("비밀 본문😀")))
+        }
+    }
+
     @Test func updateSubtitleTextReplacesMatchingSegment() {
         let model = ContentViewModel(previewMode: true)
         let segmentID = model.subtitles[1].id

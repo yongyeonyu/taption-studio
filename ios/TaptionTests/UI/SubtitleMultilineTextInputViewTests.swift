@@ -5,6 +5,82 @@ import SwiftUI
 
 struct SubtitleMultilineTextInputViewTests {
     @MainActor
+    @Test func editingDiagnosticsRecordControlKeysWithoutPrintableKeyValues() {
+        let textView = SubtitleMultilineUITextView()
+        textView.text = "개인 자막"
+        var records: [(String, [String: AutomationLogValue])] = []
+        textView.onEditingDiagnostic = { records.append(($0, $1)) }
+        let arrow = VerticalPress(code: .keyboardDownArrow)
+        textView.pressesBegan([arrow], with: nil)
+        textView.pressesEnded([arrow], with: nil)
+        #expect(records.contains { $0.0 == "hardware_began" && $0.1["key_code"] == .int(81) })
+        #expect(records.contains { $0.0 == "hardware_ended" && $0.1["key_code"] == .int(81) })
+        records.removeAll()
+        let printable = VerticalPress(code: .keyboardA)
+        textView.pressesBegan([printable], with: nil)
+        textView.pressesEnded([printable], with: nil)
+        #expect(records.allSatisfy { $0.1["key_code"] == nil })
+        #expect(records.allSatisfy { $0.1["text"] == nil && $0.1["characters"] == nil })
+        textView.clearKeyboardCallbacks()
+        #expect(textView.onEditingDiagnostic == nil)
+    }
+
+    @MainActor
+    @Test func editingDiagnosticsPublishCaretCompositionAndSoftBreakOutcomeWithoutBody() throws {
+        let logURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("LOG011R400-\(UUID().uuidString).jsonl")
+        defer { try? FileManager.default.removeItem(at: logURL) }
+        let logger = InteractionDiagnosticsLogger(outputURL: logURL)
+        let controller = EditorTextInputNavigationController()
+        let segmentID = UUID()
+        var draft = "비밀😀자막"
+        let view = SubtitleMultilineTextInputView(
+            text: Binding(get: { draft }, set: { draft = $0 }),
+            isFocused: .constant(true), font: .systemFont(ofSize: 16), textColor: .white,
+            accessibilityIdentifier: "test.editing_diagnostics",
+            keyboardNavigationController: controller,
+            keyboardNavigationMode: .timeline,
+            keyboardNavigationSegmentID: segmentID
+        )
+        let coordinator = view.makeCoordinator()
+        coordinator.diagnosticsLogger = logger
+        let textView = SubtitleMultilineUITextView(frame: CGRect(x: 0, y: 0, width: 300, height: 120))
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 240))
+        window.rootViewController = UIViewController()
+        window.rootViewController?.view.addSubview(textView)
+        window.makeKeyAndVisible()
+        defer { controller.clear(); window.isHidden = true }
+        textView.text = draft
+        try #require(textView.becomeFirstResponder())
+        textView.selectedRange = NSRange(location: 2, length: 2)
+        textView.delegate = coordinator
+        coordinator.installDiagnostics(on: textView)
+        textView.handleShiftReturnKeyCommand()
+        #expect(draft == "비밀\n자막")
+        #expect(controller.synchronizedTextState?.selectedRange == NSRange(location: 3, length: 0))
+        // A marked Hangul composition uses UTF-16 offsets independently of
+        // character count. Log the state, never the marked or committed body.
+        textView.setMarkedText("한", selectedRange: NSRange(location: 1, length: 0))
+        coordinator.logTextFocusEvent(phase: "composition_probe", textView: textView)
+        logger.flush()
+        let content = try String(contentsOf: logURL, encoding: .utf8)
+        let rows = try content.split(separator: "\n").map {
+            try #require(JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any])
+        }
+        let applied = try #require(rows.first { $0["phase"] as? String == "soft_break_result" })
+        #expect(applied["outcome"] as? String == "applied")
+        #expect(applied["segment_id"] as? String == segmentID.uuidString)
+        #expect(applied["selection_location"] as? Int == 3)
+        #expect(applied["selection_length"] as? Int == 0)
+        #expect(applied["synchronized_matches_live"] as? Bool == true)
+        #expect(applied["utf16_length"] as? Int == 5)
+        let composition = try #require(rows.first { $0["phase"] as? String == "composition_probe" })
+        #expect(composition["is_composing"] as? Bool == true)
+        #expect(composition["marked_length"] as? Int == 1)
+        #expect(!content.contains("비밀") && !content.contains("자막") && !content.contains("😀"))
+    }
+
+    @MainActor
     @Test func mergePopupFocusTransferClearsShiftBeforeReturningToEditor() throws {
         let textView = SubtitleMultilineUITextView(frame: CGRect(x: 0, y: 0, width: 300, height: 100))
         let popupInput = UITextField(frame: CGRect(x: 0, y: 110, width: 200, height: 40))
@@ -538,6 +614,53 @@ struct SubtitleMultilineTextInputViewTests {
         let coordinator = view.makeCoordinator()
         #expect(!coordinator.textView(textView, shouldChangeTextIn: textView.selectedRange, replacementText: "\n"))
         #expect(splitCount == 1)
+    }
+
+    @MainActor
+    @Test func mountedInputLockBlocksDirectShiftReturnAndTracksParentUpdates() throws {
+        var text = "앞뒤"
+        var view = SubtitleMultilineTextInputView(
+            text: Binding(get: { text }, set: { text = $0 }),
+            isFocused: .constant(false), font: .systemFont(ofSize: 16), textColor: .white,
+            accessibilityIdentifier: "test.input_lock",
+            keyboardNavigationController: EditorTextInputNavigationController(),
+            isInputLocked: true
+        )
+        let host = UIHostingController(rootView: view)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 400, height: 200))
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        host.view.layoutIfNeeded()
+        let textView = try #require(findSubtitleInput(in: host.view))
+        textView.selectedRange = NSRange(location: 1, length: 0)
+        var outcomes: [AutomationLogValue] = []
+        textView.onEditingDiagnostic = { phase, fields in
+            if phase == "soft_break_result", let outcome = fields["outcome"] { outcomes.append(outcome) }
+        }
+        #expect(textView.isEditable && textView.isInputLocked)
+        textView.handleShiftReturnKeyCommand()
+        #expect(text == "앞뒤" && textView.text == text)
+        #expect(textView.selectedRange == NSRange(location: 1, length: 0))
+        #expect(outcomes == [.string("input_locked")])
+
+        view.isInputLocked = false
+        host.rootView = view
+        host.view.setNeedsLayout()
+        host.view.layoutIfNeeded()
+        #expect(!textView.isInputLocked)
+        textView.handleShiftReturnKeyCommand()
+        #expect(text == "앞\n뒤")
+        #expect(textView.selectedRange == NSRange(location: 2, length: 0))
+
+        view.isInputLocked = true
+        host.rootView = view
+        host.view.setNeedsLayout()
+        host.view.layoutIfNeeded()
+        #expect(textView.isInputLocked)
+        textView.selectedRange = NSRange(location: 1, length: 1)
+        #expect(!textView.insertSoftBreakAtSelection())
+        #expect(text == "앞\n뒤" && textView.text == text)
     }
 
     @MainActor

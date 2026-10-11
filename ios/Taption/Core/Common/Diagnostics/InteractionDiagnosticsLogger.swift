@@ -11,10 +11,10 @@ final class InteractionDiagnosticsLogger: @unchecked Sendable {
     static let shared = InteractionDiagnosticsLogger(outputURL: InteractionDiagnosticsLogger.defaultOutputURL())
 
     private static let flushRecordThreshold = 8
-    private static let flushInterval: TimeInterval = 1.0
     static let hotPathMinimumSampleInterval: TimeInterval = 0.1
 
     private let outputURL: URL
+    private let flushInterval: TimeInterval
     private let clock: @Sendable () -> Date
     private let timestampString: @Sendable (Date) -> String
     private let fieldMask: @Sendable (
@@ -33,6 +33,10 @@ final class InteractionDiagnosticsLogger: @unchecked Sendable {
     private var hotPathLastSampleUptimeByKey: [String: TimeInterval] = [:]
     private var lastFlushDate: Date
     private var nextSequence = 0
+    // Lock-owned: one deadline for the current pending batch. A generation
+    // keeps an already-started cancelled deadline from draining a newer batch.
+    private var scheduledFlush: DispatchWorkItem?
+    private var flushGeneration: UInt64 = 0
     // Size cap for the append-only interaction log, mirroring AutomationLogger so
     // input.jsonl can't grow unbounded across sessions. Only mutated on writeQueue.
     private static let maximumLogBytes = 8_000_000
@@ -47,6 +51,7 @@ final class InteractionDiagnosticsLogger: @unchecked Sendable {
     init(
         outputURL: URL,
         clock: @escaping @Sendable () -> Date = Date.init,
+        flushInterval: TimeInterval = 1.0,
         timestampString: @escaping @Sendable (Date) -> String = {
             AutomationLogger.timestampString(from: $0)
         },
@@ -55,6 +60,8 @@ final class InteractionDiagnosticsLogger: @unchecked Sendable {
         ) -> [String: AutomationLogValue] = DiagnosticsUserContentMaskPolicy.applied(to:)
     ) {
         self.outputURL = outputURL
+        precondition(flushInterval.isFinite && flushInterval > 0)
+        self.flushInterval = flushInterval
         self.clock = clock
         self.timestampString = timestampString
         self.fieldMask = fieldMask
@@ -114,12 +121,13 @@ final class InteractionDiagnosticsLogger: @unchecked Sendable {
         pendingRecords.append(record)
         let shouldFlush = flush
             || pendingRecords.count >= Self.flushRecordThreshold
-            || now.timeIntervalSince(lastFlushDate) >= Self.flushInterval
+            || now.timeIntervalSince(lastFlushDate) >= flushInterval
         let recordsToWrite = shouldFlush ? drainPendingRecordsLocked(now: now) : []
         // Enqueue before releasing the ordering lock. Otherwise a concurrent
         // caller could drain a later sequence and reach the serial writer
         // first even though this record owns the earlier log_sequence.
         enqueueWrite(recordsToWrite)
+        if !shouldFlush { scheduleFlushLocked() }
         lock.unlock()
     }
 
@@ -139,6 +147,7 @@ final class InteractionDiagnosticsLogger: @unchecked Sendable {
     func discardBufferedRecords() {
         lock.lock()
         pendingRecords.removeAll(keepingCapacity: true)
+        cancelScheduledFlushLocked()
         lastFlushDate = clock()
         lock.unlock()
         writeQueue.sync {
@@ -158,6 +167,7 @@ final class InteractionDiagnosticsLogger: @unchecked Sendable {
     }
 
     private func drainPendingRecordsLocked(now: Date) -> [PendingRecord] {
+        cancelScheduledFlushLocked()
         guard !pendingRecords.isEmpty else {
             lastFlushDate = now
             return []
@@ -167,6 +177,27 @@ final class InteractionDiagnosticsLogger: @unchecked Sendable {
         pendingRecords.removeAll(keepingCapacity: true)
         lastFlushDate = now
         return records
+    }
+
+    private func scheduleFlushLocked() {
+        guard scheduledFlush == nil, !pendingRecords.isEmpty else { return }
+        let generation = flushGeneration
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.lock.lock()
+            defer { self.lock.unlock() }
+            guard self.flushGeneration == generation, self.scheduledFlush != nil else { return }
+            let records = self.drainPendingRecordsLocked(now: self.clock())
+            self.enqueueWrite(records)
+        }
+        scheduledFlush = work
+        writeQueue.asyncAfter(deadline: .now() + flushInterval, execute: work)
+    }
+
+    private func cancelScheduledFlushLocked() {
+        scheduledFlush?.cancel()
+        scheduledFlush = nil
+        flushGeneration &+= 1
     }
 
     /// Rewrites input.jsonl to its recent tail when it passes the size cap. Runs

@@ -121,6 +121,10 @@ nonisolated enum SubtitleHardwareTextCommandPolicy {
 }
 
 final class SubtitleMultilineUITextView: UITextView {
+    // Keep focus/selectability while the parent temporarily blocks text edits.
+    // Direct hardware mutations must obey the same lock as the delegate path.
+    var isInputLocked = false
+    var onEditingDiagnostic: ((String, [String: AutomationLogValue]) -> Void)?
     var onFirstResponderTransition: ((String, Bool) -> Void)?
     var onSoftwareKeyboardSuppressionChanged: ((Bool) -> Void)?
     /// Returns true when the typed Hide intent was accepted synchronously and
@@ -663,6 +667,7 @@ final class SubtitleMultilineUITextView: UITextView {
 
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         let _ = logKeyboardLifecycleFunction()
+        recordControlKeyDiagnostics(presses, phase: "hardware_began")
         guard let press = presses.first,
               let key = press.key else {
             super.pressesBegan(presses, with: event)
@@ -744,6 +749,7 @@ final class SubtitleMultilineUITextView: UITextView {
     }
 
     override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        recordControlKeyDiagnostics(presses, phase: "hardware_ended")
         var forwards: Set<UIPress> = []
         for press in presses {
             guard let key = press.key else {
@@ -771,6 +777,7 @@ final class SubtitleMultilineUITextView: UITextView {
     }
 
     override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        recordControlKeyDiagnostics(presses, phase: "hardware_cancelled")
         isShiftOnlyPressActive = false
         shiftOnlyPressWasChorded = false
         resetHardwareTextSelectionAnchor()
@@ -874,6 +881,7 @@ final class SubtitleMultilineUITextView: UITextView {
 
     func publishHardwareKeyboardActivity(source: String) {
         let _ = logKeyboardLifecycleFunction()
+        onEditingDiagnostic?("hardware_action", ["action": .string(source)])
         NotificationCenter.default.post(
             name: .taptionHardwareKeyboardActivity,
             object: nil,
@@ -883,6 +891,7 @@ final class SubtitleMultilineUITextView: UITextView {
 
     func clearKeyboardCallbacks() {
         resetHardwareTextSelectionAnchor()
+        onEditingDiagnostic = nil
         onReturnWithoutShift = nil
         onDeleteBackwardAtDocumentStart = nil
         shouldBlockResignFirstResponder = nil
@@ -902,7 +911,14 @@ final class SubtitleMultilineUITextView: UITextView {
     }
 
     private func insertSoftBreak(replacing range: NSRange) -> Bool {
-        guard isEditable else { return false }
+        guard !isInputLocked else {
+            onEditingDiagnostic?("soft_break_result", ["outcome": .string("input_locked")])
+            return false
+        }
+        guard isEditable else {
+            onEditingDiagnostic?("soft_break_result", ["outcome": .string("not_editable")])
+            return false
+        }
         let currentText = text ?? ""
         guard SubtitleMultilineTextPolicy.canReplace(range: range, in: currentText, with: "\n"),
               let candidate = SubtitleMultilineTextPolicy.candidateText(
@@ -910,6 +926,7 @@ final class SubtitleMultilineUITextView: UITextView {
                 in: currentText,
                 with: "\n"
               ) else {
+            onEditingDiagnostic?("soft_break_result", ["outcome": .string("invalid_range_or_line_limit")])
             return false
         }
         if markedTextRange != nil { unmarkText() }
@@ -919,7 +936,30 @@ final class SubtitleMultilineUITextView: UITextView {
         setNeedsDisplay()
         delegate?.textViewDidChange?(self)
         delegate?.textViewDidChangeSelection?(self)
+        onEditingDiagnostic?("soft_break_result", ["outcome": .string("applied")])
         return true
+    }
+
+    private func recordControlKeyDiagnostics(_ presses: Set<UIPress>, phase: String) {
+        guard let onEditingDiagnostic else { return }
+        for press in presses {
+            guard let key = press.key else { continue }
+            // Never record printable key values, character strings or their
+            // HID codes: successive records must not reconstruct typed text.
+            switch key.keyCode {
+            case .keyboardReturnOrEnter, .keypadEnter, .keyboardEscape,
+                 .keyboardF2, .keyboardTab, .keyboardDeleteOrBackspace,
+                 .keyboardDeleteForward, .keyboardLeftArrow, .keyboardRightArrow,
+                 .keyboardUpArrow, .keyboardDownArrow,
+                 .keyboardLeftShift, .keyboardRightShift:
+                onEditingDiagnostic(phase, [
+                    "key_code": .int(Int(key.keyCode.rawValue)),
+                    "modifier_flags": .int(Int(key.modifierFlags.rawValue))
+                ])
+            default:
+                break
+            }
+        }
     }
 
     private func recenterVisibleTextIfNeeded() {

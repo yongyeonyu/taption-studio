@@ -192,6 +192,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         textView.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         textView.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
         textView.accessibilityIdentifier = accessibilityIdentifier
+        textView.isInputLocked = isInputLocked
         textView.suppressesSoftwareKeyboard = suppressesSoftwareKeyboard
         context.coordinator.installDiagnostics(on: textView)
         let proofreadingMarkedTap = UITapGestureRecognizer(
@@ -258,6 +259,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         uiView.textColor = UIColor(textColor)
         uiView.textAlignment = textAlignment
         uiView.accessibilityIdentifier = accessibilityIdentifier
+        uiView.isInputLocked = isInputLocked
         uiView.shortcutLocalization = appUILocalization
         uiView.suppressesSoftwareKeyboard = suppressesSoftwareKeyboard
         context.coordinator.installDiagnostics(on: uiView)
@@ -480,6 +482,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         var parent: SubtitleMultilineTextInputView
         var isDismantled = false
         let diagnosticTextInputID = UUID()
+        var diagnosticsLogger = InteractionDiagnosticsLogger.shared
         private var pendingFocusRetryWorkItem: DispatchWorkItem?
         private var lastRepresentableFocusState: Bool?
         private var lastAllowsFocusAcquisition: Bool?
@@ -653,6 +656,10 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         }
 
         func installDiagnostics(on textView: SubtitleMultilineUITextView) {
+            textView.onEditingDiagnostic = { [weak self, weak textView] phase, fields in
+                guard let self, let textView else { return }
+                self.logTextFocusEvent(phase: phase, textView: textView, fields: fields)
+            }
             textView.onFirstResponderTransition = { [weak self, weak textView] phase, result in
                 guard let self, let textView else { return }
                 self.logTextFocusEvent(
@@ -990,6 +997,15 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
             fields additionalFields: [String: AutomationLogValue] = [:],
             flush: Bool = false
         ) {
+            let selection = textView.selectedRange
+            let liveText = textView.text ?? ""
+            let markedRange = textView.markedTextRange.map {
+                NSRange(
+                    location: textView.offset(from: textView.beginningOfDocument, to: $0.start),
+                    length: textView.offset(from: $0.start, to: $0.end)
+                )
+            }
+            let synchronized = parent.keyboardNavigationController.synchronizedTextState
             var fields: [String: AutomationLogValue] = [
                 "input_kind": .string("text_focus"),
                 "phase": .string(phase),
@@ -1010,10 +1026,25 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
                 "is_first_responder": .bool(textView.isFirstResponder),
                 "is_parent_focused": .bool(parent.isFocused),
                 "is_dismantled": .bool(isDismantled),
-                "text_length": .int(textView.text?.count ?? 0)
+                "text_length": .int(liveText.count),
+                "utf16_length": .int((liveText as NSString).length),
+                "selection_location": .int(selection.location == NSNotFound ? -1 : selection.location),
+                "selection_length": .int(selection.length),
+                "is_composing": .bool(markedRange != nil),
+                "marked_location": .int(markedRange?.location ?? -1),
+                "marked_length": .int(markedRange?.length ?? 0),
+                "is_input_locked": .bool(parent.isInputLocked),
+                "synchronized_segment_id": .string(synchronized?.segmentID.uuidString ?? ""),
+                "synchronized_selection_location": .int(synchronized?.selectedRange.location ?? -1),
+                "synchronized_selection_length": .int(synchronized?.selectedRange.length ?? 0),
+                "synchronized_matches_live": .bool(
+                    synchronized?.segmentID == parent.keyboardNavigationSegmentID
+                        && synchronized?.selectedRange == selection
+                        && synchronized?.text == liveText
+                )
             ]
             fields.merge(additionalFields, uniquingKeysWith: { _, new in new })
-            InteractionDiagnosticsLogger.shared.log(
+            diagnosticsLogger.log(
                 "input_text_focus",
                 fields: fields,
                 flush: flush
@@ -1172,6 +1203,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
             // receives mirrored text. Only the real responder publishes edits.
             guard textView.isFirstResponder,
                   let segmentID = parent.keyboardNavigationSegmentID else { return }
+            let priorState = parent.keyboardNavigationController.synchronizedTextState
             SubtitleTextCompositionState.update(
                 segmentID: segmentID,
                 isComposing: textView.markedTextRange != nil
@@ -1181,6 +1213,9 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
                 text: textView.text ?? "",
                 selectedRange: textView.selectedRange
             )
+            if priorState != parent.keyboardNavigationController.synchronizedTextState {
+                logTextFocusEvent(phase: "selection_published", textView: textView)
+            }
         }
 
         func textViewShouldBeginEditing(_ textView: UITextView) -> Bool {
@@ -1240,8 +1275,22 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
             replacementText replacement: String
         ) -> Bool {
             guard !parent.isInputLocked else {
+                logTextFocusEvent(
+                    phase: "replacement_rejected",
+                    textView: textView,
+                    fields: ["outcome": .string("input_locked")]
+                )
                 return false
             }
+            logTextFocusEvent(
+                phase: "replacement_requested",
+                textView: textView,
+                fields: [
+                    "replacement_location": .int(range.location == NSNotFound ? -1 : range.location),
+                    "replacement_length": .int(range.length),
+                    "inserted_utf16_length": .int((replacement as NSString).length)
+                ]
+            )
             if let subtitleTextView = textView as? SubtitleMultilineUITextView,
                subtitleTextView.consumeTextSystemShiftReturn(replacing: range, with: replacement) {
                 return false

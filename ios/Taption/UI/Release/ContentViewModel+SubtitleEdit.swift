@@ -150,6 +150,7 @@ extension ContentViewModel {
 
     @discardableResult
     func undoSubtitleEdit() -> Bool {
+        let diagnosticBeforeRevision = subtitleSourceRevision
         wordCorrectionLearning.cancelPending()
         // Owner directive: closing the video / the subtitles is undoable. The
         // close is by construction the most recent action, so LIFO order puts
@@ -216,6 +217,13 @@ extension ContentViewModel {
         logAutomation(
             "subtitle_edit_undone",
             fields: [
+                "before_subtitles_revision": .int(diagnosticBeforeRevision),
+                "subtitles_revision": .int(subtitleSourceRevision),
+                "mutation_id": .string(diagnosticBeforeRevision == subtitleSourceRevision
+                    ? "" : "subtitle-r\(subtitleSourceRevision)"),
+                "frame_before": .int(frameBeforeRestore),
+                "current_frame": .int(videoState.currentFrame),
+                "selected_segment_id": .string(selectedSubtitleID?.uuidString ?? ""),
                 "segment_count": .int(subtitles.count),
                 "nle_clip_count": .int(nleTimelineClips.count),
                 "restored_nle_snapshot": .bool(restore.nleSnapshot != nil),
@@ -229,6 +237,7 @@ extension ContentViewModel {
 
     @discardableResult
     func redoSubtitleEdit() -> Bool {
+        let diagnosticBeforeRevision = subtitleSourceRevision
         wordCorrectionLearning.cancelPending()
         let currentNLE = currentNLETimelineEditSnapshot()
         let markersBeforeRestore = timelineMarkers.markers
@@ -282,6 +291,13 @@ extension ContentViewModel {
         logAutomation(
             "subtitle_edit_redone",
             fields: [
+                "before_subtitles_revision": .int(diagnosticBeforeRevision),
+                "subtitles_revision": .int(subtitleSourceRevision),
+                "mutation_id": .string(diagnosticBeforeRevision == subtitleSourceRevision
+                    ? "" : "subtitle-r\(subtitleSourceRevision)"),
+                "frame_before": .int(frameBeforeRestore),
+                "current_frame": .int(videoState.currentFrame),
+                "selected_segment_id": .string(selectedSubtitleID?.uuidString ?? ""),
                 "segment_count": .int(subtitles.count),
                 "nle_clip_count": .int(nleTimelineClips.count),
                 "restored_nle_snapshot": .bool(restore.nleSnapshot != nil),

@@ -205,6 +205,61 @@ struct AutomationLoggerTests {
         #expect(records.count == 8)
     }
 
+    @Test func interactionSparseTailFlushesWithoutAnotherInput() async throws {
+        let url = temporaryLogURL(filename: "idle-input.jsonl")
+        let logger = InteractionDiagnosticsLogger(
+            outputURL: url,
+            clock: { Date(timeIntervalSince1970: 1_800_000_100) },
+            flushInterval: 0.02
+        )
+        logger.log("last_edit", fields: ["index": .int(7)])
+        // No second input, wall-clock advance or explicit flush: the idle
+        // deadline itself must publish the final record.
+        for _ in 0..<50 {
+            if FileManager.default.fileExists(atPath: url.path) { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let rows = try readRecords(from: url)
+        #expect(rows.count == 1)
+        #expect(rows.first?["index"] as? Int == 7)
+        #expect(rows.first?["log_sequence"] as? Int == 0)
+        withExtendedLifetime(logger) {}
+    }
+
+    @Test func interactionDeadlineAndExplicitFlushKeepOneOrderedCopy() async throws {
+        let url = temporaryLogURL(filename: "flush-race.jsonl")
+        let logger = InteractionDiagnosticsLogger(outputURL: url, flushInterval: 0.002)
+        DispatchQueue.concurrentPerform(iterations: 64) { index in
+            logger.log("edit", fields: ["index": .int(index)])
+            if index.isMultiple(of: 3) { logger.flush() }
+        }
+        try await Task.sleep(for: .milliseconds(20))
+        logger.flush()
+        let rows = try readRecords(from: url)
+        #expect(rows.count == 64)
+        #expect(rows.compactMap { $0["log_sequence"] as? Int } == Array(0..<64))
+        #expect(Set(rows.compactMap { $0["index"] as? Int }) == Set(0..<64))
+    }
+
+    @Test func interactionDiscardInvalidatesTheIdleDeadline() async throws {
+        let url = temporaryLogURL(filename: "discard-idle.jsonl")
+        let logger = InteractionDiagnosticsLogger(outputURL: url, flushInterval: 0.02)
+        logger.log("discarded_edit")
+        logger.discardBufferedRecords()
+        try await Task.sleep(for: .milliseconds(40))
+        #expect(!FileManager.default.fileExists(atPath: url.path))
+        logger.log("retained_edit")
+        for _ in 0..<50 {
+            if FileManager.default.fileExists(atPath: url.path) { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let rows = try readRecords(from: url)
+        #expect(rows.count == 1)
+        #expect(rows.first?["event"] as? String == "retained_edit")
+        #expect(rows.first?["log_sequence"] as? Int == 1)
+        withExtendedLifetime(logger) {}
+    }
+
     @Test func interactionDiagnosticsExplicitFlushDrainsQueuedWrites() throws {
         let url = temporaryLogURL(filename: "input.jsonl")
         let logger = InteractionDiagnosticsLogger(outputURL: url)

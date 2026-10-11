@@ -1,5 +1,19 @@
 # 남은 작업
 
+## LOG011R400 · 실시간 편집 로그·다방면 리뷰·iPad 전달
+
+- 요청: 실시간 편집 동작을 추적할 로그를 추가하고 키보드·편집 문서·도움말을 독립 리뷰한다. 발견한 문제를 수정·검증한 뒤 clean main 커밋·푸시 → 새 후보 iPad 설치·읽기 확인까지 진행한다.
+- 원인/해결 기준: 현재 입력·커서·초안·문서 반영 로그의 기본 활성 조건과 연결 정보를 확인하여 실제 실패 지점을 구분한다. 자막 본문·문자 키는 기록하지 않고 ID·선택 범위·길이·프레임·이벤트 순서로 추적한다. 기존 비동기·용량 제한 로그를 재사용하고 입력 callback에 파일 I/O를 추가하지 않는다.
+- 초기 허용 경로: `Core/Common/Diagnostics/InteractionDiagnosticsLogger.swift` 및 필요한 작은 편집 진단 소유자, `UI/Release/SubtitleMultilineTextInputView.swift`, `SubtitleMultilineUITextView.swift`, `GlobalKeyboardShortcutView.swift`, `ContentViewModel+SubtitleSegmentEdit.swift`, `UX/Release/EditorTextInputNavigationController.swift`와 해당 집중 테스트. 리뷰로 확인한 추가 소유자는 원인·정확한 경로를 먼저 기록한다. 릴리스 직전에 버전 4개 소유자, `FEATURE_BOUNDARIES.md`(새 진단 소유자가 필요한 경우), temp.md/test.md, `ios/Reports/LOG011R400/`, 이번 handoff만 갱신한다.
+- 검증 기준: 입력→초안/커서→문서 반영과 거부 이유의 로그 대조, 본문 누출 없음, 고빈도 샘플링·최종 이벤트 보존, 기존 키보드·편집 focused selector PASS. 사용자 프로젝트·57/78 대기열을 보존하고 최신 프로젝트 상태를 설치 전 확인한다. 설치 버전·소스 SHA·실행·로그 생성은 따로 읽는다. 기존 물리 키 미완료 항목 및 TestFlight를 설치 성공으로 닫지 않는다.
+- 시작: main/upstream `f8c8b30195373f5fdeef2818d5de5523fb213abf` clean. iPad Pro 12.9 6세대는 현재 available(paired)로 조회됐다. 리뷰는 읽기 전용 3개, 소스 수정은 한 소유자가 진행한다.
+- 리뷰 확인/범위 구체화: 입력이 멈춘 뒤 8개 미만의 로그가 무기한 버퍼에 남는 문제를 재현 검사로 고친다. 기존 `AutomationLoggerTests.swift`, `SubtitleMultilineTextInputViewTests.swift`를 사용한다. Undo/Redo 결과와 화면 반영 revision·포커스를 연결하기 위해 `UI/Release/ContentViewModel+SubtitleEdit.swift`의 기존 결과 이벤트 필드만 추가한다. 이력 저장 형식은 변경하지 않는다. 도움말/키보드 리뷰의 현재 정상 경로에는 확정된 동작 결함이 없으며, 전체 카탈로그 손상 가정은 실재 결함으로 확대하지 않는다.
+- 집중 검증: 로거10개·텍스트 입력58개·문서 편집5개·본문 마스킹5개 exact78/78 PASS(실패/스킵/누락0). 문서 편집 결과 연결은 가장 가까운 `TaptionTests/UI/ContentViewModelTests+Edit.swift`의 새 검사에서 missing/unchanged/applied와 Undo/Redo를 대조했다. 현재 시뮬레이터 화면·로그 관측 후 후보를 확정한다.
+
+- 추가 리뷰 수정: `isInputLocked=true`인데 UITextView는 선택/포커스를 위해 editable 상태인 경우 Shift+Enter 직접 경로가 delegate 잠금을 우회했다. 기존 두 텍스트 입력 소유자에 잠금 전달/검사를 추가하고 make·update·재잠금 회귀 검사를 추가했다. 이 변경 후 다시 소스를 동결하고 집중 검사를 실행한다.
+
+- 전달 준비: 최종 exact79/79, 실첨부 영상 시뮬레이터9/9·UI selector1/1,315 checkpoint1/1 PASS. 버전/문서 검사 통과. 새 후보00.03.11(315)의 main 커밋·푸시 후 연결 iPad에 설치하며, 후속 결과를 확인할 때까지 이 항목은 유지한다.
+
 ## KEY011E397 · 편집 팝업 Enter/Esc 물리 입력 후속 검증
 
 - 요청: 대표님이 남아 있는 편집 팝업 Enter/Esc 검증 항목을 선택해 `진행`을 지시했다. 기존314의 일반 모드 물리 Esc PASS와 구분해 편집에서 연 합치기 팝업의 취소/확정, 편집 유지와 같은 자막 재입력을 검증한다.

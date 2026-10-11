@@ -1,0 +1,14 @@
+{
+  "utc": "2026-10-11T13:32:53.710193+00:00",
+  "head": "f8c8b30195373f5fdeef2818d5de5523fb213abf",
+  "files": {
+    "ios/Taption/Core/Common/Diagnostics/InteractionDiagnosticsLogger.swift": "b566fe5ab8143c6f9af767b661813a583db6ba00e3df9987eb4627a465dee155",
+    "ios/Taption/UI/Release/ContentViewModel+SubtitleEdit.swift": "5cd310c2980ee84b80442a439ddff3aaa746ad7f039bc26cea99665392a505cc",
+    "ios/Taption/UI/Release/ContentViewModel+SubtitleSegmentEdit.swift": "b3abc9d3ca1a054cc3e915e4769efe45d8d2c6abf7394fcfe6495ae82a94c6f3",
+    "ios/Taption/UI/Release/SubtitleMultilineTextInputView.swift": "41a67fa13db9e2173e4ac0c0573a8c0daae781d245852b2b7aca5dae412bcb1e",
+    "ios/Taption/UI/Release/SubtitleMultilineUITextView.swift": "432e53e7e9e59ef24230ad07ca2148528479609ef438479d704e3208808f2da7",
+    "ios/TaptionTests/Core/AutomationLoggerTests.swift": "bd5a4323df24aadb90e064a433303df03fee292d1ef71592ba22dd0b254ddc26",
+    "ios/TaptionTests/UI/ContentViewModelTests+Edit.swift": "226e98c30fa0467773841965eb915378cd0a8ea66738746557a9819749a14da8",
+    "ios/TaptionTests/UI/SubtitleMultilineTextInputViewTests.swift": "09a101bd11334046905c5e37e260a71a5aa64985aeefe73cb12f74dcd237021b"
+  }
+}

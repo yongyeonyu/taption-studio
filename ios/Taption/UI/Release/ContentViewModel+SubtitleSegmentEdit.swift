@@ -56,15 +56,46 @@ extension ContentViewModel {
     /// step with the following commit of the same row, so undo never restores
     /// a half-composed syllable.
     func updateSubtitleText(for segmentID: UUID, to newText: String, isComposing: Bool = false) {
+        let diagnosticStartedAt = DiagnosticsClock.now()
+        let diagnosticBeforeRevision = subtitleSourceRevision
+        var diagnosticOutcome = "target_missing"
+        var diagnosticPreviousUTF16Length = -1
+        var diagnosticResolvedSegmentID = segmentID
+        defer {
+            logAutomation(
+                "subtitle_text_edit_result",
+                fields: [
+                    "segment_id": .string(segmentID.uuidString),
+                    "resolved_segment_id": .string(diagnosticResolvedSegmentID.uuidString),
+                    "outcome": .string(diagnosticOutcome),
+                    "is_composing": .bool(isComposing),
+                    "previous_utf16_length": .int(diagnosticPreviousUTF16Length),
+                    "requested_utf16_length": .int((newText as NSString).length),
+                    "before_subtitles_revision": .int(diagnosticBeforeRevision),
+                    "subtitles_revision": .int(subtitleSourceRevision),
+                    "mutation_id": .string(diagnosticBeforeRevision == subtitleSourceRevision
+                        ? "" : "subtitle-r\(subtitleSourceRevision)"),
+                    "current_frame": .int(videoState.currentFrame),
+                    "selected_segment_id": .string(selectedSubtitleID?.uuidString ?? ""),
+                    "undo_count": .int(subtitleEditHistory.undoCount),
+                    "elapsed_ms": .double(DiagnosticsClock.elapsedMilliseconds(since: diagnosticStartedAt))
+                ]
+            )
+        }
         guard let current = subtitle(for: segmentID) else { return }
+        diagnosticPreviousUTF16Length = (current.text as NSString).length
 
         if current.isGap {
+            diagnosticOutcome = "empty_gap"
             guard !newText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 return
             }
+            diagnosticOutcome = "gap_conversion_rejected"
             guard let createdID = convertSilenceSegmentToSubtitle(current, text: newText) else {
                 return
             }
+            diagnosticResolvedSegmentID = createdID
+            diagnosticOutcome = "gap_converted"
             markWhisperProgressiveInteractiveEditActive()
             statusMessage = AppUIStrings.subtitleTextEditedMessage
             logAutomation(
@@ -83,7 +114,9 @@ extension ContentViewModel {
             return
         }
 
+        diagnosticOutcome = "index_missing"
         guard let index = subtitleIndex(for: segmentID) else { return }
+        diagnosticOutcome = "unchanged"
         guard current.text != newText else { return }
 
         let before = subtitles
@@ -120,6 +153,7 @@ extension ContentViewModel {
         }
         markWhisperProgressiveInteractiveEditActive()
         statusMessage = AppUIStrings.subtitleTextEditedMessage
+        diagnosticOutcome = "applied"
         logAutomation(
             "subtitle_text_edited",
             fields: [
