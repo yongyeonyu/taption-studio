@@ -38,6 +38,7 @@
 - UI runner 구분: 인증 뒤 도움말·복제·이름 변경·시작 명령은 실행됐지만13:51 runner는signal kill로 끝났다. xcresult exact RemoteControl1개는Failed이며 정상 앱은중단 없이 전체 자막을 마쳤다. 생성 완료 뒤 새 UI 세션으로 Save를 실행하고 current SRT/프레임/raw STT1·STT2를 회수했다. `ui-authenticated-312-summary.json`, `generation-312-progress-readback.json`, `commands/38820-result.json`.
 - 컷 진행: 05:03:51.709Z standalone +10/auto snap ON,60000/1001fps·107669프레임·whole_cache,run92CC9BFB-E203-4EF5-81A3-28C1679A0B59로 시작했다. 시작thermal0/메모리normal. 자막 직후 열 차단은 약4분 뒤 정상화됐으나 새STT2 실행을 완료한 것은 아니다. 컷 완료·전후 자막 시간·저장/재열기·최종 보존은 진행 중이다. `generation-312-cut-events.json`, `commands/312-cut-enabled.png`.
 - 남은 검증: 312 컷 완료·저장/재열기·최종 보존 비교. STT2 실제 실행/열 상태 회복 뒤 재개 정책과 NLE 음성 누적 시간 차이/VAD 실패의 추가 원인도 OPEN이다. TestFlight 범위 없음.
+- 컷 지연 조사(15:15 KST): 최신 로그 06:14:46.057Z, 시작 후 4254.348초·표시 22.199%·첫 경계 0이다. 코드 진행률 매핑으로 디코딩·특징 준비 단계임을 확인했으며 기기 화면도 22%를 표시한다. 전체 준비 후 분석하는 whole_cache 구조가 첫 결과를 막고 있다. 전체 원인별 비용은 미확정이다. 이전 311 컷 1985.758522초와 입력(Photos/NLE), 실행 의도·작업 우선순위·캐시 API가 달라 직접 성능 회귀 비율로 판정하지 않는다. 특히 +10에서는 all_levels 기본 특징 계획과 단일 +10 계획이 같아 해당 이름 차이를 원인으로 단정하지 않는다. 관측 thermal 0/메모리 normal, 앱·UI 변경 없음. `Reports/STT011Q387/cut-delay-312-investigation.json`, `commands/312-cut-delay-0615.png`.
 
 ## REL011I386 · main 커밋·푸시 및 iPad 후보 전달 (2026-10-11 KST)
 
