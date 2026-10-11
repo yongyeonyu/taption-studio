@@ -43,9 +43,13 @@ nonisolated struct VideoCutAnalysisWindow: Equatable, Sendable {
         totalFrames: Int,
         environment: [String: String] = [:]
     ) -> Bool {
-        totalFrames > CutAnalysisResourcePolicy.mobileDefault.maximumCachedFrames
-            || (environment["AISS_CUT_WINDOW_MODE"] == "bounded"
-                && totalFrames > contentFrameCount)
+        // Retain an explicit, bounded baseline lane for A/B measurement. Long
+        // media must never bypass the sealed runtime's allocation limit.
+        if totalFrames > CutAnalysisResourcePolicy.mobileDefault.maximumCachedFrames {
+            return true
+        }
+        return totalFrames > contentFrameCount
+            && environment["AISS_CUT_WINDOW_MODE"] != "whole_cache"
     }
 
     static func plan(
@@ -95,6 +99,8 @@ nonisolated enum VideoCutAnalysisWindowedRunner {
         // One point sample with the feature cache alive, not the process peak.
         let preparedRSSBytes: Int
         let thermalState: Int
+        let requestedPriority: TaskPriority
+        let actualPriority: TaskPriority
     }
 
     struct Output: Sendable {
@@ -119,6 +125,7 @@ nonisolated enum VideoCutAnalysisWindowedRunner {
         let diagnosticsEnded: TimeInterval
         let preparedRSSBytes: Int
         let thermalState: Int
+        let actualPriority: TaskPriority
     }
 
     @concurrent
@@ -131,6 +138,7 @@ nonisolated enum VideoCutAnalysisWindowedRunner {
         cancellationToken: CutAnalysisCancellationToken,
         contentFrames: Int = VideoCutAnalysisWindow.contentFrameCount,
         contextFrames: Int = VideoCutAnalysisWindow.contextFrameCount,
+        priorityProvider: (@Sendable () -> TaskPriority)? = nil,
         progress: (@Sendable (CutAnalysisProgress, Double) -> Void)? = nil,
         windowMeasured: (@Sendable (WindowCost) -> Void)? = nil,
         boundaryResolved: CutBoundaryResolvedHandler? = nil
@@ -169,23 +177,33 @@ nonisolated enum VideoCutAnalysisWindowedRunner {
 
         for (index, window) in windows.enumerated() {
             try checkCancellation(cancellationToken)
+            if pacesForInteractionAndHeat {
+                try await BackgroundAnalysisCheckpointPolicy.checkpoint()
+            }
+            let requestedPriority = priorityProvider?()
+                ?? (pacesForInteractionAndHeat
+                    ? VideoCutAnalysisExecutionPolicy.currentPriority : Task.currentPriority)
             let windowStarted = ProcessInfo.processInfo.systemUptime
-            let output = try await analyzeWindow(
-                window, track: track, transform: transform, sourceOrigin: sourceOrigin,
-                metadata: metadata, analyzer: analyzer, level: level,
-                levelQualified: levelQualified,
-                pacesForInteractionAndHeat: pacesForInteractionAndHeat,
-                cancellationToken: cancellationToken,
-                progress: { localProgress in
-                    let localFraction = VideoClipAnalysisProgressMapper.overallFraction(
-                        for: localProgress
-                    )
-                    let overallFraction = (Double(window.ownedFrames.lowerBound)
-                        + Double(window.ownedFrames.count) * localFraction)
-                        / Double(metadata.totalFrames)
-                    progress?(localProgress, overallFraction)
-                }
-            )
+            let output = try await VideoCutAnalysisWorkExecutor.run(
+                priority: requestedPriority, cancellationToken: cancellationToken
+            ) {
+                try await analyzeWindow(
+                    window, track: track, transform: transform, sourceOrigin: sourceOrigin,
+                    metadata: metadata, analyzer: analyzer, level: level,
+                    levelQualified: levelQualified,
+                    pacesForInteractionAndHeat: pacesForInteractionAndHeat,
+                    cancellationToken: cancellationToken,
+                    progress: { localProgress in
+                        let localFraction = VideoClipAnalysisProgressMapper.overallFraction(
+                            for: localProgress
+                        )
+                        let overallFraction = (Double(window.ownedFrames.lowerBound)
+                            + Double(window.ownedFrames.count) * localFraction)
+                            / Double(metadata.totalFrames)
+                        progress?(localProgress, overallFraction)
+                    }
+                )
+            }
             try checkCancellation(cancellationToken)
             let local = output.result
             guard local.totalFrames == window.decodedFrames.count,
@@ -198,7 +216,8 @@ nonisolated enum VideoCutAnalysisWindowedRunner {
                 wallSeconds: ProcessInfo.processInfo.systemUptime - windowStarted,
                 result: local,
                 diagnosticsSeconds: output.diagnosticsEnded - output.diagnosticsStarted,
-                preparedRSSBytes: output.preparedRSSBytes, thermalState: output.thermalState
+                preparedRSSBytes: output.preparedRSSBytes, thermalState: output.thermalState,
+                requestedPriority: requestedPriority, actualPriority: output.actualPriority
             ))
             // Half-open ownership publishes each source boundary exactly once.
             // Keep adjacent exact cuts; proximity alone is not duplication.
@@ -300,6 +319,7 @@ nonisolated enum VideoCutAnalysisWindowedRunner {
         cancellationToken: CutAnalysisCancellationToken,
         progress: CutAnalysisProgressHandler?
     ) async throws -> WindowOutput {
+        let actualPriority = Task.currentPriority
         if pacesForInteractionAndHeat {
             try await BackgroundAnalysisCheckpointPolicy.checkpoint()
         }
@@ -375,7 +395,8 @@ nonisolated enum VideoCutAnalysisWindowedRunner {
             recoverySeedFrames: seeds,
             diagnosticsStarted: diagnosticsStarted,
             diagnosticsEnded: ProcessInfo.processInfo.systemUptime,
-            preparedRSSBytes: preparedRSSBytes, thermalState: thermalState
+            preparedRSSBytes: preparedRSSBytes, thermalState: thermalState,
+            actualPriority: actualPriority
         )
     }
 }

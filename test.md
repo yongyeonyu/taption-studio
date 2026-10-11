@@ -1,5 +1,14 @@
 # 검증 기록
 
+## CUT011P388 · 컷 분석 지연 수정 및 편집용 iPad 전달 (2026-10-11 KST)
+
+- 원인 근거: 312 수동 컷 시작 직전 raw thermal0이지만 열 회복 유예로 budget background였다. 시작 직후 utility로 회복해도 실행 Task의 시작 우선순위는 고정돼 있었다. 전체 캐시 준비 전에는 첫 경계를 게시하지 않는다. 입력 Photos/NLE·실행 의도 차이의 비용은 아직 분리하지 않았으며 이전 311과 직접 회귀 비율을 계산하지 않는다. `Reports/CUT011P388/baseline-recovery-priority.json`.
+- 수정: 4096프레임 초과는 기존 4096 소유/256 문맥의 순차 구간 분석으로 게시한다. 매 구간/전체 캐시 단계에서 현재 회복 유예 포함 자원 예산을 적용하고 이전 coordinator 우선순위가 worker에 기부되지 않게 한다. 취소는 token과 worker에 전달하고 worker 종료 후 성공 게시를 차단한다. 봉인 엔진·FPS/프레임·자막/저장 형식은 유지한다.
+- 집중 검사 r2: exact32 실행,31 PASS/1 FAIL/0 SKIP. 실패1은 바뀐 기본 경로의 이전 기대값이며 해당 라우팅 기대만 수정했다. 우선순위 상승/하락·취소·실제 encoded 영상 경계·PTS·누락 sample 검사는 PASS다. 실제 수행 selector와 소스 해시는 `focused-r2-selectors.json`, `source-freeze-r2.json`에 있다. 수정 라우팅과 whole→bounded→bounded→whole 통제 영상 r3 exact2/2 PASS·누락/스킵0이며 최종 서로 다른 통과 selector는33개다. 동일8704프레임/+10 경계4개 모두 정확했고 첫 경계 평균91.875→50.360초, 전체 평균91.882→111.704초다. 첫 표시는 빨라졌으나 이 fixture의 전체 시간은 증가했으므로 전체 성능PASS로 표시하지 않는다. `controlled-abba-r3.json`.
+- 대표님 우선순위 변경: 진행 중인 312 컷을 정상 중지·저장하고 현재 수정의 main 커밋·푸시→새 후보 설치·readback을 우선한다. 자동 후속 `ipad-312`를 PAUSED로 확인했다. 설치 후 iPad를 편집용으로 돌려드리고 성능 최적화는 시뮬레이터만 사용한다. iPad 전체 분석/자막 재생성을 새로 시작하지 않는다.
+- 기존312 정상 중지/저장: 06:56:38.024Z `auto_caption_menu_stop` 취소를 확인했다. 첫 컷 없이 약112분46초 후 대표님 편집 복귀 요청으로 중지한 실행이며 완료로 판정하지 않는다. 실제 저장 버튼 명령38827 뒤 저장 표시가 해제된 정상 편집 화면을 확인했다. 명령38828로 UI runner만 종료했으며 exact RemoteControl1개 PASS다. `cut312-cancel-events.json`, `commands/saved-before-install.png`, `ui-resume-baseline312-tests.json`.
+- 313 후보: 버전 소유자4곳을 함께 갱신하고 버전/문서 검사, 새 simulator build 및 `TaptionTests/versionMatchesCurrentReleaseCheckpoint()` exact1/1 PASS·스킵/누락0을 확인했다. 컷 소스/집중 테스트6파일은 r3 동결 해시와 일치한다. 설치 소스는 `Reports/CUT011P388/candidate-313.json`에 별도로 기록한다.
+
 ## STT011Q387 · 전체 자막 음성 대조·개선 및 재생성 비교 (진행 중, 2026-10-11 KST)
 
 - 기준 보존: 시작 main `8f5c85cc8`, 설치 앱 309/`6f7955d1f`. Documents/project 250개 파일을 회수했다. 대상 ‘포르쉐바이브_취합_5’는 Photos `AAFD2B58-194F-4671-8F28-DFBEDF1CB414/L0/001`, 60000/1001 FPS·107669프레임·223클립·490자막이며 빈 구간은 31개다. 모든 클립의 source/timeline 프레임이 일치한다. `Reports/STT011Q387/baseline.json`, `baseline-paths.json`, `initial-project-copy.json`.

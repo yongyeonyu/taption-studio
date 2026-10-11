@@ -837,7 +837,8 @@ extension ContentViewModel {
                     ) { frame in
                         await VideoCutBoundaryBackgroundDetector.motionVerificationSamples(
                             in: asset, frame: frame, fps: fps, totalFrames: totalFrames,
-                            duration: duration, taskPriority: analysisPriority
+                            duration: duration,
+                            taskPriority: VideoCutAnalysisExecutionPolicy.currentPriority
                         )
                     }
                     let publishBoundary: CutBoundaryResolvedHandler = { boundary, boundaryIndex in
@@ -983,6 +984,12 @@ extension ContentViewModel {
                                         "phase_times_additive": .bool(false),
                                         "prepared_rss_sample_bytes": .int(cost.preparedRSSBytes),
                                         "thermal_state": .int(cost.thermalState),
+                                        "requested_task_priority": .string(
+                                            BackgroundMediaExecutionPolicy.priorityLabel(cost.requestedPriority)
+                                        ),
+                                        "actual_task_priority": .string(
+                                            BackgroundMediaExecutionPolicy.priorityLabel(cost.actualPriority)
+                                        ),
                                         "status": .string("completed")
                                     ])
                                 },
@@ -1014,7 +1021,6 @@ extension ContentViewModel {
                                 )
                             )
                         }
-                        let cache: CutAnalysisFeatureCache
                         if intent.pacesForInteractionAndHeat {
                             // Cold decode is the single most expensive phase.
                             // Starting it inside a live gesture competes with
@@ -1022,30 +1028,36 @@ extension ContentViewModel {
                             // editing needs the headroom.
                             try await BackgroundAnalysisCheckpointPolicy.checkpoint()
                         }
-                        if intent.usesLevelQualifiedSealedRuntime {
-                            cache = try await analyzer.prepare(
-                                source: source,
-                                level: level,
-                                progress: publishProgress,
-                                cancellationToken: cancellationToken
-                            )
-                        } else {
-                            cache = try await analyzer.prepare(
-                                source: source,
-                                progress: publishProgress,
+                        let cache = try await VideoCutAnalysisWorkExecutor.run(
+                            priority: VideoCutAnalysisExecutionPolicy.currentPriority,
+                            cancellationToken: cancellationToken
+                        ) {
+                            if intent.usesLevelQualifiedSealedRuntime {
+                                return try await analyzer.prepare(
+                                    source: source,
+                                    level: level,
+                                    progress: publishProgress,
+                                    cancellationToken: cancellationToken
+                                )
+                            }
+                            return try await analyzer.prepare(
+                                source: source, progress: publishProgress,
                                 cancellationToken: cancellationToken
                             )
                         }
                         if intent.pacesForInteractionAndHeat {
                             try await BackgroundAnalysisCheckpointPolicy.checkpoint()
                         }
-                        let result = try await analyzer.analyze(
-                            prepared: cache,
-                            level: level,
-                            progress: publishProgress,
-                            boundaryResolved: publishBoundary,
+                        let result = try await VideoCutAnalysisWorkExecutor.run(
+                            priority: VideoCutAnalysisExecutionPolicy.currentPriority,
                             cancellationToken: cancellationToken
-                        )
+                        ) {
+                            try await analyzer.analyze(
+                                prepared: cache, level: level, progress: publishProgress,
+                                boundaryResolved: publishBoundary,
+                                cancellationToken: cancellationToken
+                            )
+                        }
                         let analyzerResultUptime = ProcessInfo.processInfo.systemUptime
                         await MainActor.run {
                             guard let self = owner.value,
@@ -1130,15 +1142,16 @@ extension ContentViewModel {
                             if intent.pacesForInteractionAndHeat {
                                 try await BackgroundAnalysisCheckpointPolicy.checkpoint()
                             }
-                            diagnostics = try await Task.detached(
-                                priority: analysisPriority
+                            diagnostics = try await VideoCutAnalysisWorkExecutor.run(
+                                priority: VideoCutAnalysisExecutionPolicy.currentPriority,
+                                cancellationToken: cancellationToken
                             ) {
                                 try analyzer.transitionDiagnostics(
                                     prepared: cache,
                                     includesGradualTransitions: false,
                                     cancellationToken: cancellationToken
                                 )
-                            }.value
+                            }
                         }
                         let diagnosticsEndedUptime = ProcessInfo.processInfo.systemUptime
                         if !intent.usesLevelQualifiedSealedRuntime {

@@ -1,0 +1,105 @@
+import Foundation
+import os
+import TaptionCutAnalysisKit
+
+/// A cut request can outlive the thermal state in which it started. Resolve
+/// each bounded unit from the effective (including recovery hysteresis) budget.
+nonisolated enum VideoCutAnalysisExecutionPolicy {
+    static func priority(
+        budget: AdaptiveResourceBudget,
+        signals: AdaptiveResourceSignals
+    ) -> TaskPriority {
+        if budget.analysisTaskPriority == .background
+            || signals.lowPowerModeEnabled
+            || signals.thermalState == .serious
+            || signals.thermalState == .critical
+            || signals.memoryPressureStage == "critical"
+            || (!signals.isAppActive && !signals.isContinuedProcessingActive) {
+            return .background
+        }
+        // A user-started analysis may use the foreground lane only while the
+        // governor leaves headroom. Fair heat, memory warnings and gestures
+        // retain its normal non-real-time priority.
+        if signals.thermalState == .nominal,
+           signals.memoryPressureStage == "normal",
+           !signals.isInteractionCritical,
+           budget.analysisWorkerCount > 1 {
+            return .userInitiated
+        }
+        return budget.analysisTaskPriority
+    }
+
+    static var currentPriority: TaskPriority {
+        let governor = AdaptiveResourceGovernor.shared
+        return priority(
+            budget: governor.currentBudget,
+            signals: governor.currentEffectiveSignals
+        )
+    }
+}
+
+/// Returning through a continuation avoids donating the coordinator's old
+/// priority to every new worker. Cancellation still owns and joins the worker;
+/// it cannot publish a successful result after its parent has been cancelled.
+nonisolated enum VideoCutAnalysisWorkExecutor {
+    static func run<Value: Sendable>(
+        priority: TaskPriority,
+        cancellationToken: CutAnalysisCancellationToken,
+        operation: @escaping @Sendable () async throws -> Value
+    ) async throws -> Value {
+        try Task.checkCancellation()
+        guard !cancellationToken.isCancelled else { throw CutAnalysisError.cancelled }
+        let state = WorkerState()
+        let value: Value = try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                let worker = Task.detached(priority: priority) {
+                    do {
+                        try Task.checkCancellation()
+                        guard !cancellationToken.isCancelled else {
+                            throw CutAnalysisError.cancelled
+                        }
+                        let result = try await operation()
+                        try Task.checkCancellation()
+                        guard !cancellationToken.isCancelled else {
+                            throw CutAnalysisError.cancelled
+                        }
+                        continuation.resume(returning: result)
+                    } catch {
+                        continuation.resume(throwing: error)
+                    }
+                }
+                state.install(worker)
+            }
+        } onCancel: {
+            cancellationToken.cancel()
+            state.cancel()
+        }
+        try Task.checkCancellation()
+        guard !cancellationToken.isCancelled else { throw CutAnalysisError.cancelled }
+        return value
+    }
+
+    private final class WorkerState: Sendable {
+        private struct Storage {
+            var task: Task<Void, Never>?
+            var cancelled = false
+        }
+        private let storage = OSAllocatedUnfairLock(initialState: Storage())
+
+        func install(_ task: Task<Void, Never>) {
+            let cancelled = storage.withLock {
+                $0.task = task
+                return $0.cancelled
+            }
+            if cancelled { task.cancel() }
+        }
+
+        func cancel() {
+            let task = storage.withLock {
+                $0.cancelled = true
+                return $0.task
+            }
+            task?.cancel()
+        }
+    }
+}

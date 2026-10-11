@@ -1276,8 +1276,9 @@ or exposed, and no third-party model or substitute is implied by this boundary.
 - `Core/Release/Media/VideoCutAnalysisWindowedRunner.swift` owns the app-side
   window plan, temporary video compositions, sequential cache lifetime,
   original-frame result mapping and compact diagnostic/recovery aggregation.
-  Sources above the sealed runtime's cache-frame limit use 4,096 owned frames
-  with 256 context frames on each side; decoded windows stay at most 4,608 frames.
+  Sources above 4,096 frames use 4,096 owned frames with 256 context frames on
+  each side; decoded windows stay at most 4,608 frames. Whole-source preparation
+  therefore cannot delay every result until the end of a long video.
 - `OPT010C370` adds explicit `AISS_CUT_WINDOW_FRAMES=8192` experimentation with
   at most 8,704 decoded frames. Missing/unsupported values retain 4,096. The
   setting is captured per request, never persisted as a user preference.
@@ -1285,10 +1286,10 @@ or exposed, and no third-party model or substitute is implied by this boundary.
   one RSS sample with the feature cache alive; this sample is not a peak.
   Promotion requires same-source iPad cut parity, time, peak RSS and thermal
   measurements; planning arithmetic alone cannot establish a speedup.
-- `AISS_CUT_WINDOW_MODE=bounded` opts shorter sources above 4,096 frames into
-  the same windowed runner for first-result experiments. Unknown/missing values
-  preserve automatic cache-limit routing; no flag can bypass the mandatory
-  long-source bound. The app records requested/effective routing per run.
+- `AISS_CUT_WINDOW_MODE=whole_cache` retains an explicit A/B baseline only up
+  to the sealed cache-frame limit. Missing/unknown values and `bounded` use the
+  incremental default; no flag can bypass the mandatory long-source bound.
+  The app records requested/effective routing per run.
   Progress presentation uses engine-local frame counts and elapsed time;
   weighted coordinator fractions are not displayed as measured completion.
 - Window origins remain multiples of 64 to preserve flow nomination cadence.
@@ -1303,6 +1304,15 @@ or exposed, and no third-party model or substitute is implied by this boundary.
   The immutable v1.3.3 runtime remains unchanged.
   Window results retain original-frame recovery seeds; large feature/diagnostic
   arrays are released before the next window, while accepted cut output remains.
+- `VideoCutAnalysisExecutionPolicy.swift` owns live cut-worker priority and
+  cancellation delivery. Each window resolves the governor's effective budget
+  after its interaction/thermal checkpoint. Recovery hysteresis, memory, power
+  and activity restrictions remain authoritative. An idle nominal user request
+  uses user-initiated priority; restriction or recovery changes the next unit.
+  The old coordinator cannot donate its captured priority to these workers.
+  Window cost events record requested and actual priority. Workers remain
+  sequential, and cancellation joins the active worker before returning.
+  This changes scheduling, not the sealed detector, frame clock or persistence.
 - `VideoCutMotionBoundaryReview` in `VideoCutBoundaryBackgroundDetector.swift`
   owns request-local app review of sealed `motion_jump` output. It reads five
   consecutive frames on the source's first-PTS clock, rejects same-scene motion,

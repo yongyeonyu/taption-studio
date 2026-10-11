@@ -1,0 +1,130 @@
+import Foundation
+import Testing
+import TaptionCutAnalysisKit
+@testable import Taption
+
+struct VideoCutAnalysisExecutionPolicyTests {
+    private func signals(
+        thermal: ProcessInfo.ThermalState = .nominal,
+        memory: String = "normal", lowPower: Bool = false,
+        interacting: Bool = false, active: Bool = true, continued: Bool = false
+    ) -> AdaptiveResourceSignals {
+        AdaptiveResourceSignals(
+            activeProcessorCount: 8, thermalState: thermal,
+            lowPowerModeEnabled: lowPower, memoryPressureStage: memory,
+            isInteractionCritical: interacting, isAppActive: active,
+            isContinuedProcessingActive: continued
+        )
+    }
+
+    @Test func thermalRecoveryChangesNewWorkerPriorityWithoutBypassingHysteresis() {
+        let hot = signals(thermal: .serious)
+        let cool = signals()
+        let retainedHotBudget = AdaptiveResourceBudgetPolicy.budget(for: hot)
+        #expect(VideoCutAnalysisExecutionPolicy.priority(
+            budget: retainedHotBudget, signals: cool
+        ) == .background)
+        #expect(VideoCutAnalysisExecutionPolicy.priority(
+            budget: AdaptiveResourceBudgetPolicy.budget(for: cool), signals: cool
+        ) == .userInitiated)
+        #expect(VideoCutAnalysisExecutionPolicy.priority(
+            budget: AdaptiveResourceBudgetPolicy.budget(for: hot), signals: hot
+        ) == .background)
+    }
+
+    @Test func recoveredJobKeepsThermalMemoryPowerAndInteractionLimits() {
+        for sample in [signals(thermal: .serious), signals(thermal: .critical),
+                       signals(memory: "critical"), signals(lowPower: true),
+                       signals(active: false)] {
+            #expect(VideoCutAnalysisExecutionPolicy.priority(
+                budget: AdaptiveResourceBudgetPolicy.budget(for: sample), signals: sample
+            ) == .background)
+        }
+        for sample in [signals(thermal: .fair), signals(memory: "warning"),
+                       signals(interacting: true)] {
+            #expect(VideoCutAnalysisExecutionPolicy.priority(
+                budget: AdaptiveResourceBudgetPolicy.budget(for: sample), signals: sample
+            ) == .utility)
+        }
+        let continued = signals(active: false, continued: true)
+        #expect(VideoCutAnalysisExecutionPolicy.priority(
+            budget: AdaptiveResourceBudgetPolicy.budget(for: continued), signals: continued
+        ) == .userInitiated)
+    }
+
+    @Test func newerRestrictionWinsOverAnOlderUnrestrictedBudget() {
+        let budget = AdaptiveResourceBudgetPolicy.budget(for: signals())
+        #expect(VideoCutAnalysisExecutionPolicy.priority(
+            budget: budget, signals: signals(thermal: .serious)
+        ) == .background)
+        #expect(VideoCutAnalysisExecutionPolicy.priority(
+            budget: budget, signals: signals(memory: "critical")
+        ) == .background)
+    }
+
+    @Test func workersCanRecoverAndReducePriorityWithoutParentDonation() async throws {
+        // Swift's ordinary task.value wait can promote a background child to
+        // this test's priority. Observe the actual worker, not only the policy.
+        for requested in [TaskPriority.background, .userInitiated, .background] {
+            let actual = try await VideoCutAnalysisWorkExecutor.run(
+                priority: requested, cancellationToken: CutAnalysisCancellationToken()
+            ) { Task.currentPriority }
+            #expect(actual == requested)
+        }
+    }
+
+    @Test func preCancelledWorkDoesNotExecute() async {
+        let token = CutAnalysisCancellationToken()
+        token.cancel()
+        do {
+            _ = try await VideoCutAnalysisWorkExecutor.run(
+                priority: .userInitiated, cancellationToken: token
+            ) {
+                Issue.record("Cancelled work must not execute")
+                return 1
+            }
+            Issue.record("Cancelled work returned success")
+        } catch {
+            #expect((error as? CutAnalysisError) == .cancelled)
+        }
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func cancellationStopsAndJoinsAnInFlightWorker() async throws {
+        let token = CutAnalysisCancellationToken()
+        let (events, started) = AsyncStream<Void>.makeStream()
+        let task = Task {
+            try await VideoCutAnalysisWorkExecutor.run(
+                priority: .background, cancellationToken: token
+            ) {
+                started.yield(())
+                started.finish()
+                try await Task.sleep(for: .seconds(10))
+                Issue.record("A cancelled worker continued to publish")
+                return 1
+            }
+        }
+        for await _ in events { break }
+        let cancelledAt = ContinuousClock.now
+        task.cancel()
+        do {
+            _ = try await task.value
+            Issue.record("Cancelled parent returned success")
+        } catch {
+            #expect(error is CancellationError || (error as? CutAnalysisError) == .cancelled)
+        }
+        #expect(token.isCancelled)
+        #expect(cancelledAt.duration(to: .now) < .seconds(5))
+    }
+
+    @Test func workerErrorsReachTheParent() async {
+        do {
+            let _: Int = try await VideoCutAnalysisWorkExecutor.run(
+                priority: .utility, cancellationToken: CutAnalysisCancellationToken()
+            ) { throw CutAnalysisError.missingVideoTrack }
+            Issue.record("Worker error was swallowed")
+        } catch {
+            #expect((error as? CutAnalysisError) == .missingVideoTrack)
+        }
+    }
+}

@@ -2,6 +2,7 @@
 import Foundation
 import Testing
 import Photos
+import os
 @_spi(Tuning) import TaptionCutAnalysisKit
 @testable import Taption
 
@@ -74,14 +75,18 @@ struct VideoCutAnalysisWindowedRunnerTests {
             .write(to: folder.appendingPathComponent("motion-review-verdict.json"), options: .atomic)
     }
 
-    @Test func boundedExperimentDoesNotChangeDefaultOrBypassCacheLimit() {
-        #expect(!VideoCutAnalysisWindow.requiresWindowing(totalFrames: 107_669))
+    @Test func incrementalDefaultKeepsSmallInputsAndBoundedBaselineWithinCacheLimit() {
+        #expect(VideoCutAnalysisWindow.requiresWindowing(totalFrames: 107_669))
         #expect(VideoCutAnalysisWindow.requiresWindowing(totalFrames: 107_669,
             environment: ["AISS_CUT_WINDOW_MODE": "bounded"]))
         #expect(!VideoCutAnalysisWindow.requiresWindowing(totalFrames: 4_096,
             environment: ["AISS_CUT_WINDOW_MODE": "bounded"]))
-        #expect(!VideoCutAnalysisWindow.requiresWindowing(totalFrames: 107_669,
+        #expect(VideoCutAnalysisWindow.requiresWindowing(totalFrames: 107_669,
             environment: ["AISS_CUT_WINDOW_MODE": "invalid"]))
+        #expect(!VideoCutAnalysisWindow.requiresWindowing(totalFrames: 107_669,
+            environment: ["AISS_CUT_WINDOW_MODE": "whole_cache"]))
+        #expect(!VideoCutAnalysisWindow.requiresWindowing(totalFrames: 4_096))
+        #expect(VideoCutAnalysisWindow.requiresWindowing(totalFrames: 4_097))
         #expect(VideoCutAnalysisWindow.requiresWindowing(totalFrames: 159_291,
             environment: ["AISS_CUT_WINDOW_MODE": "whole_cache"]))
     }
@@ -369,7 +374,9 @@ struct VideoCutAnalysisWindowedRunnerTests {
     }
 
     @Test func longIPadSourceUsesBoundedWindowsWithoutDroppingFrames() throws {
-        #expect(!VideoCutAnalysisWindow.requiresWindowing(totalFrames: 120_000))
+        #expect(VideoCutAnalysisWindow.requiresWindowing(totalFrames: 120_000))
+        #expect(!VideoCutAnalysisWindow.requiresWindowing(totalFrames: 120_000,
+            environment: ["AISS_CUT_WINDOW_MODE": "whole_cache"]))
         #expect(VideoCutAnalysisWindow.requiresWindowing(totalFrames: 120_001))
         let windows = try VideoCutAnalysisWindow.plan(totalFrames: 159_291)
         #expect(windows.count == 39)
@@ -464,11 +471,19 @@ struct VideoCutAnalysisWindowedRunnerTests {
             if rawLevel == 10 { #expect(baseline.detectedFrames == [128, 256]) }
             let collector = CutWindowCallbackRecorder()
             let costs = CutWindowCostRecorder()
+            let priorityIndex = OSAllocatedUnfairLock(initialState: 0)
+            let priorities: [TaskPriority] = [.background, .userInitiated, .background]
             let windowed = try await VideoCutAnalysisWindowedRunner.analyze(
                 asset: asset, metadata: metadata, level: level,
                 levelQualified: rawLevel != 0, pacesForInteractionAndHeat: false,
                 cancellationToken: CutAnalysisCancellationToken(),
                 contentFrames: 128, contextFrames: 64,
+                priorityProvider: {
+                    priorityIndex.withLock { index in
+                        defer { index += 1 }
+                        return priorities[index]
+                    }
+                },
                 windowMeasured: { costs.append($0) },
                 boundaryResolved: { boundary, index in
                     await collector.append(frame: boundary.frame, index: index)
@@ -483,6 +498,8 @@ struct VideoCutAnalysisWindowedRunnerTests {
             #expect(await collector.indices == Array(baseline.detectedFrames.indices))
             let samples = costs.snapshot()
             #expect(samples.map(\.sequence) == [1, 2, 3])
+            #expect(samples.map(\.requestedPriority) == priorities)
+            #expect(samples.map(\.actualPriority) == priorities)
             #expect(samples.map { $0.window.ownedFrames } == [0..<128, 128..<256, 256..<384])
             #expect(samples.map { $0.result.decodedFrameCount } == [192, 256, 192])
             #expect(samples.allSatisfy { $0.wallSeconds >= 0 && $0.preparedRSSBytes > 0 })
