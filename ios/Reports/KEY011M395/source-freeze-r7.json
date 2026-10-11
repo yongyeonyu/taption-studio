@@ -1,0 +1,26 @@
+{
+  "base": "f7669c963e6fb343bf2265973c8a26bd771fdb13",
+  "utc": "2026-10-11T10:07:14.854343+00:00",
+  "files": {
+    "Language/screens/help.json": "29606033c59c23b45397b636bc27c3207e38fbde9309c679096f7700b4293039",
+    "ios/Taption/Resources/LanguageCatalog.json": "73e6a29f9a6f2c906737ebf0b3ccd7d75f7da1be7b3ee5d5ff7212d7d23b4c18",
+    "ios/Taption/Resources/en.lproj/Localizable.strings": "f566e4258e61237ecf896686abe12316aada519b2b4437e19e73ff36df87a06d",
+    "ios/Taption/Resources/ko.lproj/Localizable.strings": "11610adf061a29ee83264315700ac2951c00126d5aae29de10550ac3263409be",
+    "ios/Taption/UI/Release/EditorCanvasView+KeyboardShortcuts.swift": "82fb8d2a4874f29b7b3a735343e544980a4c5e6c08c21df7bd2bb2b2fd21a8cb",
+    "ios/Taption/UI/Release/EditorCanvasView+Popups.swift": "a6308366c9a15a5b9338b0ba3c161518a258ca8aceca25e2bcf1d34727f7a8a6",
+    "ios/Taption/UI/Release/GlobalKeyboardShortcutView.swift": "ad759e7af5581c9ae94ef68274e5cad523ab3b3b4b58db7a188008204ff7a9a9",
+    "ios/Taption/UI/Release/SubtitleHardwareTextSelection.swift": "17998728f2d28aeed1e14a48a3054f6d88eae88336ead12f2b7b9e65183e8568",
+    "ios/Taption/UI/Release/SubtitleMultilineUITextView.swift": "3dfe1479f9389f00d0d77e64dae9ad8a8528a29c33a6a2ca0edff040b1f3d276",
+    "ios/Taption/UX/Release/KeyboardShortcutCatalog.swift": "36ee669ac6a1207cce92ae05236af512d54cbda618a5108df574676187b47112",
+    "ios/TaptionTests/UI/GlobalKeyboardShortcutResponderTests.swift": "869d4b7175efe0617b5a332cd6783bb348d255ea4ceec1293bc58908b26e5f43",
+    "ios/TaptionTests/UI/SubtitleMultilineTextInputViewTests.swift": "3ab024ddf3dc08f1bdfe18c34041fcc0b5718be8ca303f49ff92ab07749bbf4f",
+    "ios/TaptionTests/UX/EditorCanvasPopupKeyboardCleanupSourceTests.swift": "38b6f8468ab5fee59cf11badeb0edf04e13eaaa513ed2b136711f57cf8dac49d",
+    "ios/TaptionTests/UX/KeyboardShortcutCatalogTests.swift": "cd171dac9de1d9653a19bdda6a06b849171ca01bc8797f43a10d902e1e0c6fc3",
+    "ios/Taption/UX/Release/EditorTextInputNavigationController.swift": "0c6d111f9ca8c610058027c4896f2b06c198dc9b4482da54c6a1414f594c9c82"
+  },
+  "exact_test_count": 54,
+  "writers_frozen": true,
+  "previous_build_failure": "Private activeTextView access; replaced with focused ownership query.",
+  "followup": "Popup cancellation restores native typing; confirmation merged and undo restored text/frames but left focus suppression. Finish navigation suppression after every confirmation as well. Mounted popup focus test invokes confirm/Escape key commands.",
+  "test_setup_correction": "Mounted focus test requires a UIWindowScene because production foreign-input lookup enumerates scene windows. A detached test window could not exercise its negative control."
+}

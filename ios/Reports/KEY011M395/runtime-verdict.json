@@ -1,0 +1,66 @@
+{
+  "requested_shortcut_and_touch_flow_pass": true,
+  "checks": {
+    "ipad_first_edge_no_popup": true,
+    "phone_first_edge_no_popup": true,
+    "phone_last_real_subtitle_no_next_popup": true,
+    "ipad_cancel_preserves_draft_and_typing": true,
+    "ipad_popup_does_not_merge_or_exit": true,
+    "ipad_cancel_restores_focus": true,
+    "ipad_return_after_cancel_exits": true,
+    "ipad_merge_text_order": true,
+    "ipad_confirm_restores_focus": true,
+    "ipad_return_after_confirm_exits": true,
+    "ipad_undo_restores_three_rows": true,
+    "normal_down_still_selects_next": true,
+    "native_previous_cancel_keeps_second_text": true,
+    "normal_enter_confirms_previous_merge": true,
+    "normal_previous_merge_undo": true,
+    "phone_cancel_preserves_draft_and_typing": true,
+    "phone_cancel_restores_focus": true,
+    "phone_return_exits": true,
+    "phone_last_edge_preserves_selection": true,
+    "phone_normal_enter_confirms": true,
+    "phone_undo_restores": true,
+    "ipad-r5-simulator.jsonl:directions_and_frames": true,
+    "ipad-r5-simulator.jsonl:both_directions": true,
+    "phone-r1-simulator.jsonl:directions_and_frames": true,
+    "phone-r1-simulator.jsonl:both_directions": true,
+    "39572-undo.txt:restored_times": true,
+    "39572-undo.txt:restored_draft": true,
+    "39573-undo.txt:restored_times": true,
+    "39573-undo.txt:restored_draft": true,
+    "39523-undo.txt:restored_times": true,
+    "39523-undo.txt:restored_draft": true
+  },
+  "negative_controls_rejected": [
+    "premature_merge",
+    "popup_still_visible",
+    "escape_receipt_without_cancellation"
+  ],
+  "open_gates": [
+    "Physical external keyboard",
+    "Esc cancellation: simulator synthesis had no cancellation receipt; root cause unconfirmed",
+    "Editing-origin popup Enter confirmation: mounted native responder passed; end-to-end hardware delivery not established"
+  ],
+  "fixture": {
+    "fps": 30,
+    "frames": 900,
+    "subtitle_ranges_before_and_after_undo": [
+      [
+        0,
+        330
+      ],
+      [
+        330,
+        660
+      ],
+      [
+        660,
+        900
+      ]
+    ],
+    "decoder_disabled": true
+  },
+  "physical_device_touched": false
+}

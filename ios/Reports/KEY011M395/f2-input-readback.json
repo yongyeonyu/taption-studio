@@ -1,0 +1,50 @@
+[
+  {
+    "timestamp": "2026-10-11T10:09:01.035Z",
+    "key": "UIKeyInputF2",
+    "key_code": 59,
+    "phase": "began"
+  },
+  {
+    "timestamp": "2026-10-11T10:09:01.382Z",
+    "key": "UIKeyInputF2",
+    "key_code": 59,
+    "phase": "ended"
+  },
+  {
+    "timestamp": "2026-10-11T10:09:29.157Z",
+    "key": "UIKeyInputF2",
+    "key_code": 59,
+    "phase": "began"
+  },
+  {
+    "timestamp": "2026-10-11T10:09:29.320Z",
+    "key": "UIKeyInputF2",
+    "key_code": 59,
+    "phase": "ended"
+  },
+  {
+    "timestamp": "2026-10-11T10:10:04.957Z",
+    "key": "UIKeyInputF2",
+    "key_code": 59,
+    "phase": "began"
+  },
+  {
+    "timestamp": "2026-10-11T10:10:05.113Z",
+    "key": "UIKeyInputF2",
+    "key_code": 59,
+    "phase": "ended"
+  },
+  {
+    "timestamp": "2026-10-11T10:12:21.775Z",
+    "key": "UIKeyInputF2",
+    "key_code": 59,
+    "phase": "began"
+  },
+  {
+    "timestamp": "2026-10-11T10:12:22.334Z",
+    "key": "UIKeyInputF2",
+    "key_code": 59,
+    "phase": "ended"
+  }
+]

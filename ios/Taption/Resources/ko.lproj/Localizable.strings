@@ -755,8 +755,8 @@
 "shortcuts.section.navigation" = "탐색";
 "keyboardShortcutSectionPlayback" = "재생";
 "shortcuts.section.playback" = "재생";
-"keyboardShortcutSelectText" = "텍스트 선택 범위를 글자 단위 또는 자막의 시작 / 끝까지 확장합니다";
-"shortcuts.select_text" = "텍스트 선택 범위를 글자 단위 또는 자막의 시작 / 끝까지 확장합니다";
+"keyboardShortcutSelectText" = "텍스트 선택 범위를 글자 단위로 늘리거나 줄입니다";
+"shortcuts.select_text" = "텍스트 선택 범위를 글자 단위로 늘리거나 줄입니다";
 "keyboardShortcutSlice" = "자막 분할 창을 엽니다. 방향키로 조절하고 Return으로 적용합니다";
 "shortcuts.slice" = "자막 분할 창을 엽니다. 방향키로 조절하고 Return으로 적용합니다";
 "keyboardShortcutSnapBoundary" = "플레이헤드에서 3초 이내의 가장 가까운 자막 경계를 플레이헤드에 정렬합니다";
@@ -937,6 +937,8 @@
 "help.group.ve_editor" = "자막 편집기";
 "help.group.ve_menu" = "상단 메뉴";
 "help.group.ve_player" = "비디오 플레이어";
+"keyboardShortcutMergeNeighbor" = "이전 / 다음 자막과 합치기 팝업을 엽니다";
+"shortcuts.merge_neighbor" = "이전 / 다음 자막과 합치기 팝업을 엽니다";
 "help-tutorial-01-welcome.title" = "여기서 시작하세요";
 "help-tutorial-01-welcome.summary" = "무엇을 만들고 있는지, 각 기능이 어디에 있는지 먼저 알아보세요.";
 "help-tutorial-01-welcome.slide-1" = "Taption은 iPad와 iPhone을 위한 로컬 우선 자막 스튜디오입니다. 내보내거나 공유하지 않는 한 영상, 자막, 프로젝트 데이터는 기기에 보관됩니다.";

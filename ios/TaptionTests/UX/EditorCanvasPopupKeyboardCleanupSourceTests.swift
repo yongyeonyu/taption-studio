@@ -3,6 +3,34 @@ import TaptionBottomMenuKit
 import Testing
 
 struct EditorCanvasPopupKeyboardCleanupSourceTests {
+    @Test func keyboardMergeUsesTheLiveEditingTargetAndPopupOwnsKeyboardFocus() throws {
+        let popups = try sourceFile("Taption/UI/Release/EditorCanvasView+Popups.swift")
+        let request = try sourceSlice(
+            popups,
+            from: "func requestSubtitleOverwriteProposalFromKeyboard",
+            to: "func navigateSubtitleMergePopupFromKeyboard"
+        )
+        try expect("editorMode.activeEditingSession?.targetSegmentID", before: "selectedSubtitleID ?? activeSubtitleID", in: request)
+        #expect(request.contains("pendingSubtitleMergeProposal == nil"))
+        #expect(request.contains("target: targetPrevious ? .previous : .next"))
+        #expect(!request.contains("onMerge"))
+        let shortcuts = try sourceFile("Taption/UI/Release/EditorCanvasView+KeyboardShortcuts.swift")
+        #expect(shortcuts.contains("&& pendingSubtitleMergeProposal == nil,"))
+        #expect(shortcuts.contains("textInputNavigationController.ownsFocusedTextInput(textView)"))
+        #expect(shortcuts.contains(".taptionSubtitleMergeShortcutRequested"))
+        #expect(shortcuts.contains("textInputNavigationController.performTextViewFocusHandoff("))
+        let cancel = try sourceSlice(popups, from: "func cancelSubtitleMergeProposalPopup", to: "func confirmSubtitleMergeProposal")
+        try expect("pendingSubtitleMergeProposal = nil", before: "endKeyboardNavigationInteraction()", in: cancel)
+        for (start, end) in [
+            ("func confirmSubtitleMergeProposal", "func confirmSubtitleOverwriteProposal"),
+            ("func confirmSubtitleOverwriteProposal", "func confirmDeleteSubtitleMergeProposal"),
+            ("func confirmDeleteSubtitleMergeProposal", "func cancelSubtitleSelectionActionPopup")
+        ] {
+            let confirmation = try sourceSlice(popups, from: start, to: end)
+            try expect("pendingSubtitleMergeProposal = nil", before: "endKeyboardNavigationInteraction()", in: confirmation)
+        }
+    }
+
     @Test func timelineEditingNeverMountsSubtitleListTextInputAndLiveSessionWinsStaleRegistration() throws {
         let widgets = try sourceFile(
             "Taption/UI/Release/EditorCanvasView+PrimaryPanelWidgets.swift"

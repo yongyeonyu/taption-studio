@@ -1,0 +1,32 @@
+{
+  "r3": {
+    "status": "incomplete",
+    "editing_session_preserved": true,
+    "escape_synthesis_receipt_without_cancel": true,
+    "type_text_failed": "Neither element nor any descendant has keyboard focus",
+    "root_cause": "not established; do not label keyboard confirmation/cancellation PASS"
+  },
+  "r4": {
+    "touch_cancel": true,
+    "typing_after_cancel": "original + ZY",
+    "return_exits": true,
+    "merge_rows": 2,
+    "undo_rows": 3,
+    "source_frames_before_after_undo": [
+      [
+        0,
+        330
+      ],
+      [
+        330,
+        660
+      ],
+      [
+        660,
+        900
+      ]
+    ],
+    "confirmation_focus_suppression_remaining": true
+  },
+  "followup": "r7 closes navigation suppression after confirmation, scoped mounted responder test also dispatches popup confirm/Escape commands."
+}

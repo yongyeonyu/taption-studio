@@ -1,0 +1,46 @@
+{
+  "devicesAndConfigurations": [
+    {
+      "device": {
+        "architecture": "arm64",
+        "deviceId": "9A9B8A89-20D0-4E44-BE25-525DEC18107B",
+        "deviceName": "Taption FIX006C351",
+        "modelName": "iPad Pro 13-inch (M5)",
+        "osBuildNumber": "24A434",
+        "osVersion": "27.0",
+        "platform": "iOS Simulator"
+      },
+      "expectedFailures": 0,
+      "failedTests": 0,
+      "passedTests": 1,
+      "skippedTests": 0,
+      "testPlanConfiguration": {
+        "configurationId": "1",
+        "configurationName": "Test Scheme Action"
+      }
+    }
+  ],
+  "environmentDescription": "Taption \u00b7 Built with macOS 26.6.2",
+  "expectedFailures": 0,
+  "failedTests": 0,
+  "finishTime": 1791713434.235,
+  "passedTests": 1,
+  "result": "Passed",
+  "runtimeWarnings": [
+    {
+      "issueType": "Runtime Warning",
+      "message": "Modifying state during view update, this will cause undefined behavior."
+    },
+    {
+      "issueType": "Runtime Warning",
+      "message": "Publishing changes from within view updates is not allowed, this will cause undefined behavior."
+    }
+  ],
+  "skippedTests": 0,
+  "startTime": 1791713315.632,
+  "statistics": [],
+  "testFailures": [],
+  "title": "Test - Taption",
+  "topInsights": [],
+  "totalTestCount": 1
+}

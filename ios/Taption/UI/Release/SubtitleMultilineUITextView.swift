@@ -191,8 +191,8 @@ final class SubtitleMultilineUITextView: UITextView {
         case "text.move_clip_next": return #selector(handleMoveNLEClipNextKeyCommand)
         case "text.shift_left": return #selector(handleShiftLeftSelectionKeyCommand)
         case "text.shift_right": return #selector(handleShiftRightSelectionKeyCommand)
-        case "text.shift_up": return #selector(handleShiftUpSelectionKeyCommand)
-        case "text.shift_down": return #selector(handleShiftDownSelectionKeyCommand)
+        case "text.merge_previous": return #selector(handleMergePreviousSubtitleKeyCommand)
+        case "text.merge_next": return #selector(handleMergeNextSubtitleKeyCommand)
         case "text.document_start": return #selector(handleDocumentStartKeyCommand)
         case "text.document_end": return #selector(handleDocumentEndKeyCommand)
         default: return nil
@@ -702,6 +702,13 @@ final class SubtitleMultilineUITextView: UITextView {
             shiftOnlyPressWasChorded = true
         }
 
+        if let targetPrevious = SubtitleHardwareMergeShortcutPolicy.targetPrevious(
+            keyCode: key.keyCode, modifierFlags: key.modifierFlags
+        ) {
+            requestNeighborMergeFromHardwareKeyboard(targetPrevious: targetPrevious)
+            return
+        }
+
         if let selectionDirection = SubtitleHardwareTextSelectionPolicy.direction(
             keyCode: key.keyCode,
             modifierFlags: key.modifierFlags
@@ -797,6 +804,10 @@ final class SubtitleMultilineUITextView: UITextView {
                 // route above. Forward UIKit's original request in this same
                 // responder call rather than waiting for another run-loop turn.
                 let result = super.resignFirstResponder()
+                if result {
+                    isShiftOnlyPressActive = false
+                    shiftOnlyPressWasChorded = false
+                }
                 onFirstResponderTransition?(
                     "resign_first_responder_user_keyboard_hide_forwarded",
                     result
@@ -807,6 +818,12 @@ final class SubtitleMultilineUITextView: UITextView {
             return false
         }
         let result = super.resignFirstResponder()
+        if result {
+            // A popup can receive the Shift release after taking focus. The
+            // outgoing editor must not carry that held key into its next visit.
+            isShiftOnlyPressActive = false
+            shiftOnlyPressWasChorded = false
+        }
         onFirstResponderTransition?("resign_first_responder_forwarded", result)
         return result
     }

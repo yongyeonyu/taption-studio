@@ -1,0 +1,11 @@
+{
+  "passed": false,
+  "issue": "Popup and Escape work, but incoming shortcut responder causes a blocked outgoing text resign to classify as user software-keyboard hide; editingSession becomes 0.",
+  "evidence": [
+    "39531-result.json",
+    "39532-result.json"
+  ],
+  "rows_before_after": 3,
+  "draft_preserved": true,
+  "user_device_touched": false
+}

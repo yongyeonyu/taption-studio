@@ -24,7 +24,8 @@ extension EditorCanvasView {
 
     var globalKeyboardShortcutOverlay: some View {
         GlobalKeyboardShortcutView(
-            isEditing: editorMode.isEditing && pendingSubtitleSplitDraft == nil,
+            isEditing: editorMode.isEditing && pendingSubtitleSplitDraft == nil
+                && pendingSubtitleMergeProposal == nil,
             isPlaying: isPlaying,
             editorModeDescription: editorMode.keyboardShortcutDiagnosticsDescription,
             suppressesFocusAcquisitionForKeyboardDismissal:
@@ -73,6 +74,15 @@ extension EditorCanvasView {
             isSubtitleMergePopupPresented: pendingSubtitleMergeProposal != nil,
             onNavigateSubtitleMergePopup: navigateSubtitleMergePopupFromKeyboard,
             onConfirmSubtitleMergePopup: confirmSubtitleMergePopupFromKeyboard,
+            performMergePopupFocusHandoff: { claimFocus in
+                guard let targetID = editorMode.activeEditingSession?.targetSegmentID else {
+                    return claimFocus()
+                }
+                return textInputNavigationController.performTextViewFocusHandoff(
+                    to: targetID,
+                    claimFocus
+                )
+            },
             onToggleMarker: {
                 if let marker = onCreateTimelineMarkerAtFrame(videoState.currentFrame) {
                     pendingTimelineMarkerMemo = marker
@@ -99,6 +109,12 @@ extension EditorCanvasView {
         }
         .onReceive(NotificationCenter.default.publisher(for: .taptionAdvanceSubtitleEditingRequested)) { _ in
             advanceSubtitleEditingFromHardwareReturn()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .taptionSubtitleMergeShortcutRequested)) { notification in
+            guard let textView = notification.object as? SubtitleMultilineUITextView,
+                  textInputNavigationController.ownsFocusedTextInput(textView),
+                  let targetPrevious = notification.userInfo?["targetPrevious"] as? Bool else { return }
+            requestSubtitleOverwriteProposalFromKeyboard(targetPrevious: targetPrevious)
         }
         .onReceive(NotificationCenter.default.publisher(for: .taptionSubtitleUndoRequested)) { _ in
             NotificationCenter.default.post(

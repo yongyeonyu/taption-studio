@@ -8,6 +8,9 @@ extension Notification.Name {
     static let taptionSubtitleSliceShortcutRequested = Notification.Name(
         "com.taption.studio.subtitle-slice-shortcut-requested"
     )
+    static let taptionSubtitleMergeShortcutRequested = Notification.Name(
+        "com.taption.studio.subtitle-merge-shortcut-requested"
+    )
     static let taptionAdvanceSubtitleEditingRequested = Notification.Name(
         "com.taption.studio.advance-subtitle-editing-requested"
     )
@@ -68,6 +71,7 @@ struct GlobalKeyboardShortcutView: UIViewRepresentable {
     var isSubtitleMergePopupPresented = false
     var onNavigateSubtitleMergePopup: (_ horizontal: Int, _ vertical: Int) -> Void = { _, _ in }
     var onConfirmSubtitleMergePopup: () -> Void = {}
+    var performMergePopupFocusHandoff: ((_ claimFocus: () -> Bool) -> Bool)?
     // Owner-approved commercial-NLE UX candidate: user timeline markers.
     var onToggleMarker: () -> Void = {}
     var onJumpToAdjacentMarker: (_ forward: Bool) -> Void = { _ in }
@@ -119,6 +123,7 @@ struct GlobalKeyboardShortcutView: UIViewRepresentable {
         uiView.isSubtitleMergePopupPresented = isSubtitleMergePopupPresented
         uiView.onNavigateSubtitleMergePopup = onNavigateSubtitleMergePopup
         uiView.onConfirmSubtitleMergePopup = onConfirmSubtitleMergePopup
+        uiView.performMergePopupFocusHandoff = performMergePopupFocusHandoff
         uiView.onToggleMarker = onToggleMarker
         uiView.onJumpToAdjacentMarker = onJumpToAdjacentMarker
         uiView.onNLEClipCommand = onNLEClipCommand
@@ -351,6 +356,7 @@ final class GlobalKeyboardShortcutResponder: UIView {
     var isSubtitleSplitPopupPresented = false
     var onNavigateSubtitleMergePopup: ((_ horizontal: Int, _ vertical: Int) -> Void)?
     var onConfirmSubtitleMergePopup: (() -> Void)?
+    var performMergePopupFocusHandoff: ((_ claimFocus: () -> Bool) -> Bool)?
     var isSubtitleMergePopupPresented = false
     // Owner-approved commercial-NLE UX candidate: user timeline markers.
     var onToggleMarker: (() -> Void)?
@@ -455,6 +461,8 @@ final class GlobalKeyboardShortcutResponder: UIView {
         case "global.merge_popup_up": return #selector(subtitleMergePopupUpPressed)
         case "global.merge_popup_down": return #selector(subtitleMergePopupDownPressed)
         case "global.merge_popup_confirm": return #selector(subtitleMergePopupConfirmPressed)
+        case "global.merge_previous": return #selector(mergePreviousSubtitlePressed)
+        case "global.merge_next": return #selector(mergeNextSubtitlePressed)
         case "global.space": return #selector(spacebarPressed)
         default: return nil
         }
@@ -496,6 +504,23 @@ final class GlobalKeyboardShortcutResponder: UIView {
         guard !isEscapeChordCandidateActive else { return }
         stopRepeat()
         onEscapePressed?()
+    }
+
+    @objc private func mergePreviousSubtitlePressed() {
+        requestNeighborMergeFromShiftArrow(targetPrevious: true)
+    }
+
+    @objc private func mergeNextSubtitlePressed() {
+        requestNeighborMergeFromShiftArrow(targetPrevious: false)
+    }
+
+    private func requestNeighborMergeFromShiftArrow(targetPrevious: Bool) {
+        shiftOnlyPressWasChorded = true
+        guard !isEditingText, !isSubtitleSplitPopupPresented,
+              !isSubtitleMergePopupPresented else { return }
+        stopRepeat()
+        publishHardwareKeyboardActivity(source: "subtitle_merge_shift_arrow")
+        onRequestSubtitleOverwrite?(targetPrevious)
     }
 
     @objc private func undoSubtitleEditPressed() {
@@ -701,7 +726,8 @@ final class GlobalKeyboardShortcutResponder: UIView {
             Self.hasBlockingForeignTextInputFirstResponder(
                 hasForeignTextInputFirstResponder:
                     foreignTextInputFirstResponder() != nil,
-                isSubtitleSplitPopupPresented: isSubtitleSplitPopupPresented
+                isSubtitleSplitPopupPresented: isSubtitleSplitPopupPresented,
+                isSubtitleMergePopupPresented: isSubtitleMergePopupPresented
             )
         switch Self.focusDecision(
             isEditing: isEditingText,
@@ -727,9 +753,11 @@ final class GlobalKeyboardShortcutResponder: UIView {
 
     nonisolated static func hasBlockingForeignTextInputFirstResponder(
         hasForeignTextInputFirstResponder: Bool,
-        isSubtitleSplitPopupPresented: Bool
+        isSubtitleSplitPopupPresented: Bool,
+        isSubtitleMergePopupPresented: Bool = false
     ) -> Bool {
-        hasForeignTextInputFirstResponder && !isSubtitleSplitPopupPresented
+        hasForeignTextInputFirstResponder
+            && !isSubtitleSplitPopupPresented && !isSubtitleMergePopupPresented
     }
 
     static func focusDecision(
@@ -1089,6 +1117,7 @@ final class GlobalKeyboardShortcutResponder: UIView {
         onEscapePressed = nil
         onAdjustSubtitleSplitPlayhead = nil
         onConfirmSubtitleSplit = nil
+        performMergePopupFocusHandoff = nil
         onSpecialButtonShortcut = nil
     }
 
@@ -1220,6 +1249,13 @@ final class GlobalKeyboardShortcutResponder: UIView {
 
         let hasShiftOnly = key.modifierFlags.contains(.shift)
             && key.modifierFlags.intersection([.control, .alternate, .command]).isEmpty
+
+        if let targetPrevious = SubtitleHardwareMergeShortcutPolicy.targetPrevious(
+            keyCode: key.keyCode, modifierFlags: key.modifierFlags
+        ) {
+            requestNeighborMergeFromShiftArrow(targetPrevious: targetPrevious)
+            return
+        }
 
         if !isSubtitleSplitPopupPresented,
            !isEditingText,
@@ -1592,7 +1628,11 @@ final class GlobalKeyboardShortcutResponder: UIView {
             )
             return
         }
-        if foreignTextInputFirstResponder() != nil {
+        if Self.hasBlockingForeignTextInputFirstResponder(
+            hasForeignTextInputFirstResponder: foreignTextInputFirstResponder() != nil,
+            isSubtitleSplitPopupPresented: isSubtitleSplitPopupPresented,
+            isSubtitleMergePopupPresented: isSubtitleMergePopupPresented
+        ) {
             logKeyboardResponderLifecycle(
                 phase: "become_attempt",
                 source: source,
@@ -1602,7 +1642,12 @@ final class GlobalKeyboardShortcutResponder: UIView {
         }
         logFirstResponderProbe(trigger: "become_attempt")
         let wasFirstResponder = isFirstResponder
-        let result = becomeFirstResponder()
+        let result: Bool
+        if isSubtitleMergePopupPresented, let performMergePopupFocusHandoff {
+            result = performMergePopupFocusHandoff { self.becomeFirstResponder() }
+        } else {
+            result = becomeFirstResponder()
+        }
         logKeyboardResponderLifecycle(
             phase: "become_attempt",
             source: source,

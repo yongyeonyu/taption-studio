@@ -785,8 +785,8 @@
 "shortcuts.section.navigation" = "Navigation";
 "keyboardShortcutSectionPlayback" = "Playback";
 "shortcuts.section.playback" = "Playback";
-"keyboardShortcutSelectText" = "Extend the text selection by character or to the subtitle start / end";
-"shortcuts.select_text" = "Extend the text selection by character or to the subtitle start / end";
+"keyboardShortcutSelectText" = "Extend or shrink the text selection by character";
+"shortcuts.select_text" = "Extend or shrink the text selection by character";
 "keyboardShortcutSlice" = "Open subtitle slicing; use arrows and Return to apply";
 "shortcuts.slice" = "Open subtitle slicing; use arrows and Return to apply";
 "keyboardShortcutSnapBoundary" = "Align the nearest subtitle boundary within 3 seconds to the playhead";
@@ -971,6 +971,8 @@
 "help.group.ve_editor" = "Subtitle Editor";
 "help.group.ve_menu" = "Top Menu";
 "help.group.ve_player" = "Video Player";
+"keyboardShortcutMergeNeighbor" = "Open the merge popup with the previous / next subtitle";
+"shortcuts.merge_neighbor" = "Open the merge popup with the previous / next subtitle";
 "help-tutorial-01-welcome.title" = "Start here";
 "help-tutorial-01-welcome.summary" = "Know what you are building and where everything lives before you touch a control.";
 "help-tutorial-01-welcome.slide-1" = "Taption is a local-first subtitle studio for iPad and iPhone. Video, subtitles and project data stay on the device unless you export or share them.";

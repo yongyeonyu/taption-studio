@@ -175,7 +175,8 @@ extension EditorCanvasView {
               pendingSubtitleMergeProposal == nil,
               pendingSubtitleSelectionAction == nil,
               pendingNLEClipMergeProposal == nil,
-              let segmentID = selectedSubtitleID ?? activeSubtitleID,
+              let segmentID = editorMode.activeEditingSession?.targetSegmentID
+                ?? selectedSubtitleID ?? activeSubtitleID,
               let proposal = SubtitleSegmentMergeProposal.resolveForSegmentLongPress(
                 from: timelineSubtitles,
                 segmentID: segmentID,
@@ -913,6 +914,7 @@ extension EditorCanvasView {
     }
 
     func cancelSubtitleMergeProposalPopup() {
+        let restoresEditingFocus = pendingSubtitleMergeProposal != nil && editorMode.isEditing
         if let proposal = pendingSubtitleMergeProposal {
             AutomationLogger.shared.log(
                 "subtitle_merge_proposal_popup_cancelled",
@@ -958,6 +960,9 @@ extension EditorCanvasView {
         }
         pendingSubtitleMergeProposal = nil
         subtitleMergeKeyboardSelection = .mergeSingle
+        if restoresEditingFocus {
+            endKeyboardNavigationInteraction()
+        }
     }
 
     func confirmSubtitleMergeProposal(mergeStyle: SubtitleMergeStyle) {
@@ -969,6 +974,9 @@ extension EditorCanvasView {
         onMergeSubtitleSegments(proposal, mergeStyle)
         pendingSubtitleMergeProposal = nil
         subtitleMergeKeyboardSelection = .mergeSingle
+        if editorMode.isEditing {
+            endKeyboardNavigationInteraction()
+        }
     }
 
     func confirmSubtitleOverwriteProposal() {
@@ -1017,6 +1025,9 @@ extension EditorCanvasView {
         }
         pendingSubtitleMergeProposal = nil
         subtitleMergeKeyboardSelection = .mergeSingle
+        if editorMode.isEditing {
+            endKeyboardNavigationInteraction()
+        }
     }
 
     func confirmDeleteSubtitleMergeProposal() {
@@ -1027,6 +1038,9 @@ extension EditorCanvasView {
         onDeleteSubtitleMergeProposal(proposal)
         pendingSubtitleMergeProposal = nil
         subtitleMergeKeyboardSelection = .mergeSingle
+        if editorMode.isEditing {
+            endKeyboardNavigationInteraction()
+        }
     }
 
     func cancelSubtitleSelectionActionPopup() {

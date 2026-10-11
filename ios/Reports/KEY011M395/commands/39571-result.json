@@ -1,0 +1,178 @@
+{
+  "results": [
+    {
+      "ok": true,
+      "op": "tap",
+      "ms": 1965
+    },
+    {
+      "requestedKey": "f3",
+      "rawValue": "",
+      "ms": 478,
+      "ok": true,
+      "inputAPI": "typeKey:modifierFlags:",
+      "op": "hardwareKey"
+    },
+    {
+      "ok": true,
+      "ms": 950,
+      "op": "hardwareKey",
+      "rawValue": "↓",
+      "inputAPI": "typeKey:modifierFlags:",
+      "requestedKey": "down"
+    },
+    {
+      "op": "type",
+      "ok": true,
+      "ms": 1572
+    },
+    {
+      "op": "hardwareKey",
+      "ms": 547,
+      "rawValue": "↑",
+      "ok": true,
+      "inputAPI": "typeKey:modifierFlags:",
+      "requestedKey": "up"
+    },
+    {
+      "ok": true,
+      "label": "Subtitle segment text",
+      "ms": 645,
+      "value": "한글 👋 커서 위치를 함께 확인합니다\n둘째 줄도 같은 위치입니다Z",
+      "hittable": true,
+      "exists": true,
+      "enabled": true,
+      "op": "get",
+      "frame": "727,564,1814,48"
+    },
+    {
+      "hittable": true,
+      "op": "get",
+      "ok": true,
+      "label": "",
+      "ms": 616,
+      "exists": true,
+      "value": "overlap 0 | keyboardHide 0 | keyboardWillShow 0 | keyboardDidShow 0 | editingSession 1 | editingSurface timeline | route 1 | controllerRoute 1 | retain 0 | retentionResponder 0 | activeReg 1 | focusedReg 1 | textResponder 1 | visibleSession 0 | hardwareKeyboard 1 | layoutKeyboardHeight 0 | pending 0 | acquire 0 | selectedIndex 1 | editingTimelineIndex 1 | editingTimeline 1 | forceTimeline 0 | didForceTimeline 0 | editorCount 3 | timelineCount 3 | lastTrace text_focus_transfer:prepared>timeline_user_navigation:began>text_focus:focus_acquisition_scheduled>text_editing:begin_committed:timeline-edit>edit_mode_toggle:entry_result>selected_subtitle_change:observed>selected_subtitle_change:applied_existing_editing_target>keyboard_hide:did_hide_notification_observed",
+      "frame": "0,0,1380,1052",
+      "enabled": true
+    },
+    {
+      "ms": 213,
+      "file": "39571-no-previous.txt",
+      "count": 185,
+      "op": "tree",
+      "ok": true
+    },
+    {
+      "rawValue": "↓",
+      "op": "hardwareKey",
+      "inputAPI": "typeKey:modifierFlags:",
+      "ms": 477,
+      "ok": true,
+      "requestedKey": "down"
+    },
+    {
+      "ok": true,
+      "op": "wait",
+      "ms": 1213
+    },
+    {
+      "value": "overlap 0 | keyboardHide 1 | keyboardWillShow 0 | keyboardDidShow 0 | editingSession 1 | editingSurface timeline | route 1 | controllerRoute 1 | retain 1 | retentionResponder 0 | activeReg 0 | focusedReg 0 | textResponder 0 | visibleSession 0 | hardwareKeyboard 1 | layoutKeyboardHeight 0 | pending 0 | acquire 1 | selectedIndex 1 | editingTimelineIndex 1 | editingTimeline 1 | forceTimeline 0 | didForceTimeline 0 | editorCount 3 | timelineCount 3 | lastTrace keyboard_hide:did_hide_notification_observed>stale_text_editing_state_reset:preserved_non_terminal>timeline_user_navigation:began>text_focus:blurred_event>text_focus:blur_preserved_acquisition_shield>keyboard_frame:hardware_keyboard_ignored_software_frame>keyboard_hide:will_hide_notification_observed>keyboard_hide:did_hide_notification_observed",
+      "hittable": true,
+      "enabled": true,
+      "frame": "0,0,1380,1052",
+      "ms": 639,
+      "ok": true,
+      "exists": true,
+      "op": "get",
+      "label": ""
+    },
+    {
+      "ok": true,
+      "file": "39571-next-popup.jpg",
+      "ms": 162,
+      "op": "shot"
+    },
+    {
+      "ms": 567,
+      "op": "tap",
+      "ok": true
+    },
+    {
+      "ok": true,
+      "op": "wait",
+      "ms": 410
+    },
+    {
+      "hittable": true,
+      "frame": "0,0,1380,1052",
+      "op": "get",
+      "ok": true,
+      "value": "overlap 0 | keyboardHide 1 | keyboardWillShow 0 | keyboardDidShow 1 | editingSession 1 | editingSurface timeline | route 1 | controllerRoute 1 | retain 1 | retentionResponder 0 | activeReg 1 | focusedReg 1 | textResponder 1 | visibleSession 1 | hardwareKeyboard 1 | layoutKeyboardHeight 0 | pending 0 | acquire 1 | selectedIndex 1 | editingTimelineIndex 1 | editingTimeline 1 | forceTimeline 0 | didForceTimeline 0 | editorCount 3 | timelineCount 3 | lastTrace text_focus:blur_preserved_acquisition_shield>keyboard_frame:hardware_keyboard_ignored_software_frame>keyboard_hide:will_hide_notification_observed>keyboard_hide:did_hide_notification_observed>keyboard_navigation_touch:ended>text_focus:focused_event>text_focus:focused_committed>keyboard_show:did_show",
+      "label": "",
+      "exists": true,
+      "enabled": true,
+      "ms": 666
+    },
+    {
+      "ok": true,
+      "frame": "727,564,1814,48",
+      "hittable": true,
+      "exists": true,
+      "label": "Subtitle segment text",
+      "value": "한글 👋 커서 위치를 함께 확인합니다\n둘째 줄도 같은 위치입니다Z",
+      "enabled": true,
+      "ms": 627,
+      "op": "get"
+    },
+    {
+      "ms": 1537,
+      "ok": true,
+      "op": "type"
+    },
+    {
+      "frame": "727,564,1814,48",
+      "hittable": true,
+      "ok": true,
+      "op": "get",
+      "ms": 664,
+      "exists": true,
+      "enabled": true,
+      "label": "Subtitle segment text",
+      "value": "한글 👋 커서 위치를 함께 확인합니다\n둘째 줄도 같은 위치입니다ZY"
+    },
+    {
+      "ok": true,
+      "rawValue": "\n",
+      "inputAPI": "typeKey:modifierFlags:",
+      "ms": 462,
+      "op": "hardwareKey",
+      "requestedKey": "lineFeed"
+    },
+    {
+      "op": "wait",
+      "ok": true,
+      "ms": 405
+    },
+    {
+      "ok": true,
+      "label": "",
+      "hittable": true,
+      "exists": true,
+      "enabled": true,
+      "op": "get",
+      "frame": "0,0,1380,1052",
+      "value": "overlap 0 | keyboardHide 2 | keyboardWillShow 0 | keyboardDidShow 1 | editingSession 0 | editingSurface normal | route 0 | controllerRoute 0 | retain 0 | retentionResponder 0 | activeReg 0 | focusedReg 0 | textResponder 0 | visibleSession 0 | hardwareKeyboard 1 | layoutKeyboardHeight 0 | pending 0 | acquire 0 | selectedIndex 1 | editingTimelineIndex -1 | editingTimeline 0 | forceTimeline 0 | didForceTimeline 0 | editorCount 3 | timelineCount 3 | lastTrace text_focus:cancelled_deferred_focus_for_explicit_hide>editor_mode_transition:dismiss_active_subtitle_editor_requested:hardware_return>timeline_navigation_focus:cleared_for_editing_exit>editor_mode_transition:dismiss_active_subtitle_editor_committed:hardware_return>keyboard_focus_context:none_cleared_navigation_controller>text_focus:blurred_event>text_focus:blurred_rejected_stale_or_wrong_surface>keyboard_hide:did_hide_notification_observed",
+      "ms": 672
+    },
+    {
+      "file": "39571-cancel-return.txt",
+      "ms": 227,
+      "count": 178,
+      "ok": true,
+      "op": "tree"
+    }
+  ],
+  "id": 39571,
+  "status": "done"
+}

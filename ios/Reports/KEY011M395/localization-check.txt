@@ -1,0 +1,2 @@
+check: current AppUIStrings, SwiftUI literals, and Help are cataloged
+check: Language catalog and generated app resources match

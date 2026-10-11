@@ -1,0 +1,13 @@
+{
+  "passed": false,
+  "issue": "Popup shown for next subtitle, but Escape leaves it visible and Enter exits the editor instead of confirming merge.",
+  "root_cause": "attemptBecomeFirstResponder repeated an unconditional foreign text-input guard after applyRepresentableFocusPolicy admitted the popup.",
+  "evidence": [
+    "39513-current.jpg",
+    "39514-cancelled.txt",
+    "39514-exited.txt"
+  ],
+  "rows_before_after": 3,
+  "user_device_touched": false,
+  "runner_pass_does_not_mean_behavior_pass": true
+}

@@ -1,0 +1,95 @@
+{
+  "id": 39521,
+  "status": "done",
+  "results": [
+    {
+      "ok": true,
+      "op": "tap",
+      "ms": 2156
+    },
+    {
+      "rawValue": "",
+      "op": "hardwareKey",
+      "inputAPI": "typeKey:modifierFlags:",
+      "requestedKey": "f3",
+      "ms": 878,
+      "ok": true
+    },
+    {
+      "ok": true,
+      "requestedKey": "down",
+      "inputAPI": "typeKey:modifierFlags:",
+      "rawValue": "↓",
+      "ms": 1725,
+      "op": "hardwareKey"
+    },
+    {
+      "ms": 1501,
+      "op": "type",
+      "ok": true
+    },
+    {
+      "rawValue": "↑",
+      "op": "hardwareKey",
+      "ok": true,
+      "inputAPI": "typeKey:modifierFlags:",
+      "requestedKey": "up",
+      "ms": 1920
+    },
+    {
+      "value": "overlap 0 | keyboardHide 0 | keyboardWillShow 0 | keyboardDidShow 0 | editingSession 1 | editingSurface timeline | route 1 | controllerRoute 1 | retain 0 | retentionResponder 0 | activeReg 1 | focusedReg 1 | textResponder 1 | visibleSession 0 | hardwareKeyboard 1 | layoutKeyboardHeight 0 | pending 0 | acquire 0 | selectedIndex 1 | editingTimelineIndex 1 | editingTimeline 1 | forceTimeline 0 | didForceTimeline 0 | editorCount 3 | timelineCount 3 | lastTrace text_focus_transfer:prepared>timeline_user_navigation:began>text_focus:focus_acquisition_scheduled>text_editing:begin_committed:timeline-edit>edit_mode_toggle:entry_result>selected_subtitle_change:observed>selected_subtitle_change:applied_existing_editing_target>keyboard_hide:did_hide_notification_observed",
+      "exists": true,
+      "frame": "-0,0,391,844",
+      "enabled": true,
+      "ok": true,
+      "ms": 1291,
+      "hittable": true,
+      "op": "get",
+      "label": ""
+    },
+    {
+      "op": "tree",
+      "file": "39521-first-edge.txt",
+      "count": 82,
+      "ms": 673,
+      "ok": true
+    },
+    {
+      "inputAPI": "typeKey:modifierFlags:",
+      "op": "hardwareKey",
+      "ms": 870,
+      "requestedKey": "down",
+      "rawValue": "↓",
+      "ok": true
+    },
+    {
+      "op": "wait",
+      "ms": 1210,
+      "ok": true
+    },
+    {
+      "ok": true,
+      "value": "overlap 0 | keyboardHide 1 | keyboardWillShow 0 | keyboardDidShow 0 | editingSession 1 | editingSurface timeline | route 1 | controllerRoute 1 | retain 1 | retentionResponder 0 | activeReg 0 | focusedReg 0 | textResponder 0 | visibleSession 0 | hardwareKeyboard 1 | layoutKeyboardHeight 0 | pending 0 | acquire 1 | selectedIndex 1 | editingTimelineIndex 1 | editingTimeline 1 | forceTimeline 0 | didForceTimeline 0 | editorCount 3 | timelineCount 3 | lastTrace keyboard_hide:did_hide_notification_observed>stale_text_editing_state_reset:preserved_non_terminal>timeline_user_navigation:began>text_focus:blurred_event>text_focus:blur_preserved_acquisition_shield>keyboard_frame:hardware_keyboard_ignored_software_frame>keyboard_hide:will_hide_notification_observed>keyboard_hide:did_hide_notification_observed",
+      "label": "",
+      "frame": "0,0,390,844",
+      "enabled": true,
+      "hittable": true,
+      "exists": true,
+      "op": "get",
+      "ms": 1577
+    },
+    {
+      "ok": true,
+      "op": "tree",
+      "count": 87,
+      "ms": 495,
+      "file": "39521-next-popup.txt"
+    },
+    {
+      "file": "39521-next-popup.jpg",
+      "ok": true,
+      "op": "shot",
+      "ms": 596
+    }
+  ]
+}

@@ -1852,6 +1852,10 @@ final class EditorTextInputNavigationController: ObservableObject {
         activeTextView?.isFirstResponder == true
     }
 
+    func ownsFocusedTextInput(_ textView: SubtitleMultilineUITextView) -> Bool {
+        activeTextView === textView && activeSegmentID != nil && textView.isFirstResponder
+    }
+
     var activeTextViewIsFirstResponderForDiagnostics: Bool {
         activeTextView?.isFirstResponder == true
     }

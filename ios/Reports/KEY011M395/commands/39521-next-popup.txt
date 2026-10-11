@@ -1,0 +1,90 @@
+2||Taption Studio||0,0,390,844
+1|screen.editor||overlap 0 | keyboardHide 1 | keyboardWillShow 0 | keyboardDidShow 0 | editingSession 1 | editingSurface timeline | route 1 | controllerRoute 1 | retain 1 | rete|0,0,390,844
+1|panel.timeline|Waveform|0 peaks | 0 cache levels | waveform fallback no waveform | 00:00 / 00:30 | F 0 / 900|0,47,1,1
+48||Waveform||0,47,1,1
+1|debug.external_keyboard_layout_contract||hardwareKeyboard 1 | layoutKeyboardHeight 0 | uiMode fallback | textEntryMode hardware_keyboard_editing | editing 1|0,47,1,1
+1|timeline.surface.waveform_panel||Timeline zoom 375 percent offset -73|0,47,390,128
+1|diagnostic.timeline_projection.waveform_panel|waveform_panel timeline projection | viewport=390.000;content=1462.500;offset=19|viewport=390.000;content=1462.500;offset=195.000;playhead=195.000;frame0=195.000;frameCurrent=195.000|0,47,1,1
+48||waveform_panel timeline projection | viewport=390.000;content=1462.500;offset=19||0,47,1,1
+1|diagnostic.retained_lane_residency.waveform_panel|retained lane residency waveform_panel|role=waveform_panel;resolved=1;verdict=aligned;resident_identity=m0.c0.t900.d11496786037519735327.h95cfa56cd7f553f9;resident_offset=195.0;resident_origin=0.0;re|195,47,1,1
+1|gesture.timeline_markers|Timeline ruler markers||195,47,1463,46
+48||00:00||202,53,31,12
+48||00:04||374,53,31,12
+1||No audio waveform. Edit with ruler and subtitle segments.|fallback no waveform|0,94,390,81
+1|diagnostic.retained_lane_residency.waveform_clip_overlay|retained lane residency waveform_clip_overlay|role=waveform_clip_overlay;resolved=1;verdict=aligned;resident_identity=m0.c0.t900.d11496786037519735327.h5ca068dc70465e12;resident_offset=195.0;resident_origin|195,47,1,1
+1|strip.nle_clips||1|184,94,1485,81
+9|button.nle_clip.clip_0_caret|caret.mp4||195,94,1463,81
+48||caret.mp4||195,94,1463,81
+1|handle.nle_clip.clip_0_caret.leading.trim|Trim clip leading edge|Inactive|184,108,72,52
+48||No audio waveform. Edit with ruler and subtitle segments.||74,119,243,31
+1|panel.touch_widget_popup|||0,47,390,797
+9|button.subtitle_merge.merge1|Merge 1||48,394,143,44
+9|button.subtitle_merge.overwrite|Overwrite||199,394,143,44
+9|button.subtitle_merge.merge2|Merge N||48,446,143,44
+9|button.subtitle_merge.delete|Delete||199,446,143,44
+48|widget.playhead.time_frame|00:00 / 00:30||40,56,89,13
+48|widget.playhead.subtitle_preview|한글 👋 커서 위치를 함께 확인합니다
+둘째 줄도 같은 위치입니다Z||154,57,165,26
+48||F 0 / 900||40,70,61,13
+1|panel.subtitle_track|Subtitle Segments|00:00 / 00:30 | F 0 / 900; Editing enabled|0,182,1,1
+48||Subtitle Segments||0,182,1,1
+1|timeline.surface.subtitle_frame_track||Timeline zoom 375 percent offset -73|0,183,390,70
+1|diagnostic.timeline_projection.subtitle_frame_track|subtitle_frame_track timeline projection | viewport=390.000;content=1462.500;off|viewport=390.000;content=1462.500;offset=195.000;playhead=195.000;frame0=195.000;frameCurrent=195.000|0,182,1,1
+48||subtitle_frame_track timeline projection | viewport=390.000;content=1462.500;off||0,182,1,1
+1|handle.diamond.start|Start diamond handle|selected|169,160,52,52
+1|diagnostic.retained_lane_residency.subtitle_frame_track|retained lane residency subtitle_frame_track|role=subtitle_frame_track;resolved=1;verdict=aligned;resident_identity=m0.c0.t900.d9721381731295891901.h50fbf1d62c85ae3a;resident_offset=195.0;resident_origin=0|195,183,1,1
+1|handle.subtitle_arrow.start|Start segment arrow handle|selected|184,192,72,52
+9|tile.subtitle_segment.1|Subtitle segment|selected yes | 한글 👋 커서 위치를 함께 확인합니다
+둘째 줄도 같은 위치입니다Z|195,186,536,64
+52|field.subtitle_timeline_text.1|Subtitle segment text|한글 👋 커서 위치를 함께 확인합니다
+둘째 줄도 같은 위치입니다Z|234,189,458,48
+1|_UITextSelectionRangeAdjustmentContainerView|||234,189,0,0
+1|com.apple.text.grabber.leading|||234,189,0,0
+1|com.apple.text.grabber.leading|||234,189,0,0
+1||Horizontal scroll bar, 1 page|0%|234,210,458,24
+1|handle.diamond.start|Start diamond handle|selected|169,224,52,52
+1|panel.global_canvas|Global canvas|frame 165 / 900, viewport 5-32 percent|0,260,1,1
+48||Global canvas||0,260,1,1
+1|panel.global_canvas|Global canvas|overlap 0|0,260,1,1
+48||Global canvas||0,260,1,1
+1|panel.global_canvas|Global canvas|frame 165 / 900, viewport 5-32 percent|0,261,390,36
+1|toolbar.trackpad.zoom|||100,299,191,44
+1|button.trackpad.zoom_in|Zoom subtitle segments in||100,299,44,44
+9|plus|Add||100,299,44,44
+1|button.trackpad.zoom_out|Zoom subtitle segments out||149,299,44,44
+9|minus|Remove||149,299,44,44
+1|button.trackpad.one_frame_scale|Show 8 seconds zoom scale|8s|198,299,44,44
+9||8s||198,299,44,44
+1|button.trackpad.fit_timeline|Fit timeline|16%|247,299,44,44
+9||16%||247,299,44,44
+1|trackpad.timeline|Timeline Trackpad|One finger pans; press and hold, then drag for slow search; double-tap and hold, then drag for fast search; two-finger double tap aligns the nearest subtitle bo|0,345,390,445
+9|button.trackpad.special.backspace|Backspace||258,350,64,56
+43|delete.backward|Backspace||258,350,64,56
+9|button.trackpad.special.space|Space||322,350,63,56
+48||ㄷ||322,350,63,56
+9|button.trackpad.special.cursor_left|Move cursor left||258,406,64,56
+48||<-||258,406,64,56
+9|button.trackpad.special.cursor_right|Move cursor right||322,406,63,56
+48||->||322,406,63,56
+9|button.trackpad.special.marker_memo|Add marker or memo||258,462,64,56
+43|flag.checkered|Checkered Flag||258,462,64,56
+9|button.trackpad.special.speaker_avatar_expression|Choose avatar expression||322,462,63,56
+43|face.smiling|Smiling Face||322,462,63,56
+9|button.trackpad.clip_reorder.begin|Clip Edit||258,518,64,56
+43|film|Movie||280,538,19,15
+43|pencil|Edit||293,549,7,7
+9|button.trackpad.clip_transition.edit|Edit selected clip transition||322,518,63,56
+43|slider.horizontal.3|Edit||322,518,63,56
+9|button.trackpad.history.undo|Undo|Undo available: 1|258,574,64,56
+43|arrow.uturn.backward|Undo||258,574,64,56
+48||1||307,580,5,11
+9|button.trackpad.history.redo|Redo||322,574,63,56
+43|arrow.uturn.forward|Redo||322,574,63,56
+1|bar.keyboard_edit|Keyboard edit bar||0,790,1,1
+48||Keyboard edit bar||0,790,1,1
+9|button.keyboard_edit.settings|Edit settings||12,798,38,46
+48|label.keyboard_edit_prompt|Describe the edit...||60,796,271,48
+9|button.keyboard_edit.apply|Apply edit||346,804,27,27
+1|debug.editor.metrics|Editor diagnostics|overlap 0 | keyboardHide 1 | keyboardWillShow 0 | keyboardDidShow 0 | editingSession 1 | editingSurface timeline | route 1 | controllerRoute 1 | retain 1 | rete|0,47,2,1
+9||Editor diagnostics||0,47,2,1
+24|Toolbar|Toolbar||0,0,390,844

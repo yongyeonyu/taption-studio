@@ -1,5 +1,18 @@
 # 남은 작업
 
+## KEY011M395 · Shift 방향키로 인접 자막 합치기 팝업
+
+- 요청/해석: 외부 키보드 Shift+화살표로 해당 방향의 자막과 합치기 팝업을 연다. 직전 ↑·↓ 요청의 연장으로 Shift+↑는 이전, Shift+↓는 다음 자막으로 진행한다. 방향 확인 질문은 전송했고 답변이 오면 반영한다. 일반/편집 모두 팝업만 열고 확정 전에는 합치지 않는다.
+- 원인/해결: 편집 중 Shift+↑·↓는 문서 시작/끝 텍스트 선택에 연결돼 있고 일반 모드는 합치기 단축키가 좌우에만 있다. 기존 인접 자막 proposal 및 팝업을 재사용하고, 편집 중 현재 대상/초안을 보존한다. 일반 ↑·↓와 편집 ↑·↓/Enter/Shift+Enter, 좌우 글자 선택은 유지한다.
+- 허용 경로: `UI/Release/GlobalKeyboardShortcutView.swift`, `SubtitleMultilineUITextView.swift`, `SubtitleHardwareTextSelection.swift`, `EditorCanvasView+KeyboardShortcuts.swift`, `EditorCanvasView+Popups.swift`, `UX/Release/KeyboardShortcutCatalog.swift`, `TaptionTests/UI/SubtitleMultilineTextInputViewTests.swift`, `GlobalKeyboardShortcutResponderTests.swift`, `TaptionTests/UX/EditorCanvasPopupKeyboardCleanupSourceTests.swift`, `KeyboardShortcutCatalogTests.swift`, `Language/screens/help.json` 및 생성 리소스, `docs/product_behavior/KEYBOARD_INPUT_SCENES.md`, temp.md/test.md 및 `ios/Reports/KEY011M395/`. 경로는 `ios/Taption/` 또는 `ios/` 기준이며 FPS·프레임·저장 형식과 merge 엔진은 유지한다.
+- 검증 기준: 이전/다음 올바른 대상, 문서 처음/끝·무음·잠금·이미 열린 팝업에서 오동작/중복 없음, 조합/초안 보존, Shift 해제로 분할창 중복 없음, 팝업 취소 보존·확정/Undo와 키보드 편집/일반 동작 회귀를 집중 검사 및 시뮬레이터로 확인한다. 사용 중 iPad에는 설치·조작하지 않는다.
+- 추가 연결 범위: `ios/Taption/UX/Release/EditorTextInputNavigationController.swift`에 focused text view 소유권 조회만 추가한다. private 등록 필드를 노출하지 않고 다른 창·stale 입력 요청을 거부하기 위한 함수이며 동작/상태 소유자는 유지한다.
+- 실제 화면 재현: r3 집중54/54 뒤 iPad 시뮬레이터에서 다음 자막 팝업은 열렸으나 Esc·Enter가 편집창에 남았다. 포커스 획득의 두 번째 guard가 첫 policy의 팝업 허용을 무시한 원인으로 확인했고 같은 규칙을 적용한다. r1 UI runner1/1 성공과 기능 실패를 구분하며 command39511–39515를 보존한다. 실물 iPad는 조작하지 않았다.
+
+- 소스/집중 검사: 최종 r7 build/test exit0, exact54/54 PASS·누락/실패/스킵0. native/raw·카탈로그 경로, 조합/잠금/무음/이웃 없음, 문서 커서·Enter/Shift+Enter 회귀를 검사했다. `ios/Reports/KEY011M395/source-freeze-r7.json`, `focused-r7-verdict.json`.
+- 시뮬레이터 확인: iPad/iPhone runner 각각1/1, 실제 동작 대조31항목 PASS. Shift+↑ 이전/Shift+↓ 다음 proposal, 확정 전3행 유지, 터치 취소 뒤 같은 자막 입력/Enter 종료, Merge 1 확정2행·F0–660/실행 취소3행·F0–330/330–660/660–900, 일반 모드 Enter 확정을 확인했다. 도움말 영어/한국어와 기존 Shift+←·→ 글자 선택을 유지한다.
+- 남은 gate: 사용 중인 iPad는 설치·조작하지 않았다. 물리 키보드 Shift+↑·↓ 및 편집에서 연 팝업의 Enter/Esc 입력은 별도 확인한다. 시뮬레이터 Esc 합성 receipt 뒤 팝업이 남았으며 원인은 아직 확정하지 못했다. r3 추가 typeText는 keyboard focus 없음으로 runner 실패했다. native mounted popup command 검사는 통과했으나 이를 실제 Esc 취소 PASS로 쓰지 않는다. 이전 네 방향 선택 진단은 새 계약에 맞지 않아 unavailable로 표시한다. 근거 `ios/Reports/KEY011M395/result.md`, `runtime-verdict.json`.
+
 ## KEY011A394 · 외부 키보드 편집 중 위·아래 커서 이동
 
 - 요청: F2로 들어간 자막 편집에서 ↑는 현재 자막 텍스트 처음, ↓는 끝으로 이동한다. Enter는 편집을 종료하고, 편집 밖의 ↑·↓ 이전/다음 자막 이동은 유지한다. 대표님 편집 중인 실기기는 조작·설치하지 않는다.

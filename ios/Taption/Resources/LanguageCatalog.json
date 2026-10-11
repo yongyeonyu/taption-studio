@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "629f4a1e93741fec7c9caf32",
+  "signature": "11016ddaa2e18ba92c5153be",
   "languageFields": [
     "eng",
     "kor",
@@ -7257,9 +7257,9 @@
     },
     {
       "variable": "keyboardShortcutSelectText",
-      "source": "Extend the text selection by character or to the subtitle start / end",
-      "eng": "Extend the text selection by character or to the subtitle start / end",
-      "kor": "텍스트 선택 범위를 글자 단위 또는 자막의 시작 / 끝까지 확장합니다",
+      "source": "Extend or shrink the text selection by character",
+      "eng": "Extend or shrink the text selection by character",
+      "kor": "텍스트 선택 범위를 글자 단위로 늘리거나 줄입니다",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",
@@ -9757,6 +9757,22 @@
       "hin": "N/A",
       "zho": "N/A",
       "key": "help.group.ve_player",
+      "emitSource": false,
+      "screen": "help"
+    },
+    {
+      "variable": "keyboardShortcutMergeNeighbor",
+      "source": "Open the merge popup with the previous / next subtitle",
+      "eng": "Open the merge popup with the previous / next subtitle",
+      "kor": "이전 / 다음 자막과 합치기 팝업을 엽니다",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "shortcuts.merge_neighbor",
       "emitSource": false,
       "screen": "help"
     },

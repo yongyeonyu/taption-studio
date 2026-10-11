@@ -1,0 +1,151 @@
+2||Taption Studio||0,0,390,844
+1|screen.editor||overlap 0 | keyboardHide 2 | keyboardWillShow 0 | keyboardDidShow 1 | editingSession 0 | editingSurface normal | route 0 | controllerRoute 0 | retain 0 | retent|0,0,455,882
+1|debug.external_keyboard_layout_contract||hardwareKeyboard 1 | layoutKeyboardHeight 0 | uiMode fallback | textEntryMode normal | editing 0|0,47,1,1
+9|button.video.seek_zero|Zero||0,47,1,1
+9|button.video.canvas_adjust|Adjust||83,41,92,44
+43|hand.draw.fill|Hand Drawing A Line, Filled||103,56,15,14
+48||Adjust||123,57,33,12
+9|button.video.canvas_settings|Source Resolution / Source Aspect / Fit||10,52,74,22
+43|rectangle.inset.filled|Rectangle With A Filled Inset||19,57,14,11
+48||Canvas||39,57,38,12
+9|button.video.close|Close Video||354,49,28,28
+1|VideoSurfaceDragOwnershipProbe|||0,81,322,181
+48||Video loaded.||105,161,113,22
+1|button.video_panel.volume_toggle|Show volume|hidden|296,218,44,44
+9|speaker.wave.2|Volume High||296,218,44,44
+9|button.video_panel.fullscreen|Play video full screen||342,218,44,44
+1|panel.subtitle_editor||Editing enabled|0,262,390,96
+48|label.subtitle_editor.filename|caret_1.srt||10,271,63,14
+9|menu.subtitle_editor.speaker_filter|Speaker filter|All: 3|247,267,69,23
+48||All: 3||256,272,41,13
+43|chevron.down|Go Down||300,276,7,4
+9|button.subtitle_editor.search|Search Subtitles||323,264,28,28
+9|button.subtitle_editor.close_subtitles|Close Subtitles||355,264,28,28
+46|list.subtitle_segments|||0,294,378,64
+48|row.subtitle_segment.1|한글 👋 커서|ok|213,239,33,15
+9|row.subtitle_segment.1|Select subtitle row|ok|10,255,145,23
+48||00:00.00||19,260,54,13
+48||00:11.00||92,260,54,13
+9|row.subtitle_segment.1|Speaker|ok|165,246,42,20
+48|row.subtitle_segment.1|위치를 함께 확|ok|213,259,44,15
+9|row.subtitle_segment.1|Speaker|ok|165,266,42,20
+48|row.subtitle_segment.1|인합니다 ⏎|ok|213,279,44,15
+1|row.subtitle_segment.1||ok|213,237,50,58
+1|row.subtitle_segment.1||ok|303,266,14,1
+9|row.subtitle_segment.1|Show subtitle warnings|ok|327,262,10,9
+9|row.subtitle_segment.1|Del|ok|347,252,28,28
+48|row.subtitle_segment.2|다른 자막의 커|active|213,307,48,15
+9|row.subtitle_segment.2|Select subtitle row|active|10,323,145,23
+48||00:11.00||19,328,54,13
+48||00:22.00||92,328,54,13
+9|row.subtitle_segment.2|Speaker|active|165,319,42,30
+48|row.subtitle_segment.2|서도 함께 이동|active|213,327,47,15
+48|row.subtitle_segment.2|합니다|active|213,347,33,15
+1|row.subtitle_segment.2||active|213,305,50,58
+1|row.subtitle_segment.2||active|303,334,14,1
+1|row.subtitle_segment.2||active|325,334,14,1
+9|row.subtitle_segment.2|Del|active|347,320,28,28
+9|row.subtitle_segment.3|Select subtitle row|ok|19,376,54,13
+9|row.subtitle_segment.3|Select subtitle row|ok|82,371,64,23
+48||00:30.00||92,376,54,13
+1|row.subtitle_segment.3||ok|303,382,14,1
+9|row.subtitle_segment.3|Add subtitle|ok|318,369,28,28
+9|row.subtitle_segment.3|Del|ok|347,369,28,28
+1||Horizontal scroll bar, 1 page|0%|0,325,378,30
+1||Horizontal scroll bar, 1 page|0%|0,325,378,30
+1|scrollbar.subtitle_editor|Subtitle editor scrollbar|69 percent|359,294,30,64
+1|group.video.transport|||18,335,420,61
+1|button.video.prevCut|<<||30,344,42,42
+9|button.video.prevCut|Back||30,344,42,42
+1|button.video.prevFrame|<||74,344,42,42
+9|button.video.prevFrame|Back||74,344,42,42
+1|button.video.slice|✂||118,344,42,42
+43|button.video.slice|Cut||118,344,42,42
+1|button.video.erase|Eraser||162,344,42,42
+43|button.video.erase|Eraser||162,344,42,42
+1|button.video.playPause|▶||207,344,41,42
+9|button.video.playPause|Play||207,344,41,42
+1|button.video.tabTiming|I||251,344,42,42
+1|button.video.tabTiming|||251,344,42,42
+1|button.video.editSubtitle|✎||295,344,42,42
+9|button.video.editSubtitle|Edit||295,344,42,42
+1|button.video.nextFrame|>||339,344,41,42
+9|button.video.nextFrame|Forward||339,344,41,42
+1|button.video.nextCut|>>||383,344,42,42
+9|button.video.nextCut|Forward||383,344,42,42
+1|panel.timeline|Waveform|0 peaks | 0 cache levels | waveform fallback no waveform | 00:11 / 00:30 | F 330 / 900|0,358,1,1
+48||Waveform||0,358,1,1
+1|timeline.surface.waveform_panel||Timeline zoom 375 percent offset -73|0,358,390,95
+1|diagnostic.timeline_projection.waveform_panel|waveform_panel timeline projection | viewport=390.000;content=1462.500;offset=-3|viewport=390.000;content=1462.500;offset=-341.333;playhead=195.000;frame0=-341.333;frameCurrent=194.917|0,358,1,1
+48||waveform_panel timeline projection | viewport=390.000;content=1462.500;offset=-3||0,358,1,1
+1|gesture.timeline_markers|Timeline ruler markers||195,358,1463,46
+48||00:00||202,364,31,12
+48||00:04||374,364,31,12
+1|strip.nle_clips||1|184,404,1485,52
+1|handle.nle_clip.clip_0_caret.leading.trim|Trim clip leading edge|Inactive|184,404,72,52
+9|button.nle_clip.clip_0_caret|caret.mp4||195,405,1463,48
+48||caret.mp4||195,405,1463,48
+48||No audio waveform. Edit with ruler and subtitle segments.||74,414,243,31
+48|widget.playhead.time_frame|00:11 / 00:30||40,367,89,13
+48||F 330 / 900||40,382,75,13
+48|widget.playhead.subtitle_preview|다른 자막의 커서도 함께 이동합니다||154,375,155,13
+1|panel.subtitle_track|Subtitle Segments|00:11 / 00:30 | F 330 / 900; Editing enabled|0,462,1,1
+48||Subtitle Segments||0,462,1,1
+1|timeline.surface.subtitle_frame_track||Timeline zoom 375 percent offset -73|0,462,390,70
+1|diagnostic.timeline_projection.subtitle_frame_track|subtitle_frame_track timeline projection | viewport=390.000;content=1462.500;off|viewport=390.000;content=1462.500;offset=-341.333;playhead=195.000;frame0=-341.333;frameCurrent=194.917|0,462,1,1
+48||subtitle_frame_track timeline projection | viewport=390.000;content=1462.500;off||0,462,1,1
+9|tile.subtitle_segment.1|Subtitle segment|selected no | 한글 👋 커서 위치를 함께 확인합니다
+둘째 줄도 같은 위치입니다ZY|195,465,536,64
+1|handle.subtitle_arrow.start|Start segment arrow handle|normal|184,471,72,52
+1|panel.global_canvas|Global canvas|frame 330 / 900, viewport 12-39 percent|0,539,1,1
+48||Global canvas||0,539,1,1
+1|panel.global_canvas|Global canvas|frame 330 / 900, viewport 12-39 percent|0,539,390,28
+1|panel.global_canvas|Global canvas|overlap 0|0,540,1,1
+48||Global canvas||0,540,1,1
+1|toolbar.trackpad.zoom|||100,568,191,44
+1|button.trackpad.zoom_in|Zoom subtitle segments in||100,568,44,44
+9|plus|Add||100,568,44,44
+1|button.trackpad.zoom_out|Zoom subtitle segments out||149,568,44,44
+9|minus|Remove||149,568,44,44
+1|button.trackpad.one_frame_scale|Show 8 seconds zoom scale|8s|198,568,44,44
+9||8s||198,568,44,44
+1|button.trackpad.fit_timeline|Fit timeline|16%|247,568,44,44
+9||16%||247,568,44,44
+1|trackpad.timeline|Timeline Trackpad|One finger pans; press and hold, then drag for slow search; double-tap and hold, then drag for fast search; two-finger double tap aligns the nearest subtitle bo|0,614,390,188
+9|button.trackpad.special.previous|Previous segment||258,619,64,29
+48||<<||258,619,64,29
+9|button.trackpad.special.next|Next segment||322,619,63,29
+48||>>||322,619,63,29
+9|button.trackpad.special.playback|Play or pause from the touch widget||258,648,64,29
+43|play.fill|Play||258,648,64,29
+9|button.trackpad.special.repeat|Repeat selected subtitle segment||322,648,63,29
+43|repeat|Repeat 1||322,648,63,29
+9|button.trackpad.special.marker_memo|Add marker or memo||258,677,64,29
+43|flag.checkered|Checkered Flag||258,677,64,29
+9|button.trackpad.special.speaker_avatar_expression|Choose avatar expression||322,677,63,29
+43|face.smiling|Smiling Face||322,677,63,29
+9|button.trackpad.clip_reorder.begin|Clip Edit||258,706,64,29
+43|film|Movie||280,713,19,15
+43|pencil|Edit||293,724,7,7
+9|button.trackpad.clip_transition.edit|Edit selected clip transition||322,706,63,29
+43|slider.horizontal.3|Edit||322,706,63,29
+9|button.trackpad.history.undo|Undo|Undo available: 2|258,735,64,29
+43|arrow.uturn.backward|Undo||282,742,15,16
+48||2||306,741,6,11
+9|button.trackpad.history.redo|Redo||322,735,63,29
+43|arrow.uturn.forward|Redo||322,735,63,29
+1|File|File|normal|65,806,44,44
+43|doc|Document||65,806,44,44
+1|button.phone.tab.voice|Voice|normal|121,806,44,44
+43|person.wave.2|Person With Two Signal Waves||121,806,44,44
+1|button.youtube_chapters|Chapters|normal|177,806,44,44
+43|flag|Flag||177,806,44,44
+1|button.phone.tab.style|Caption|normal|234,806,44,44
+43|textformat|Text Formatting||234,806,44,44
+1|button.phone.tab.stt|Auto Caption|normal|290,806,44,44
+43||BottomMenuAutoCaption||290,806,44,44
+1|button.phone.tab.more|More|normal|346,806,44,44
+43|ellipsis.circle|More||346,806,44,44
+1|debug.editor.metrics|Editor diagnostics|overlap 0 | keyboardHide 2 | keyboardWillShow 0 | keyboardDidShow 1 | editingSession 0 | editingSurface normal | route 0 | controllerRoute 0 | retain 0 | retent|0,47,2,1
+9||Editor diagnostics||0,47,2,1
+24|Toolbar|Toolbar||0,0,390,844

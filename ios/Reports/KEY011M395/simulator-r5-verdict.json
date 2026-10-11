@@ -1,0 +1,12 @@
+{
+  "requested": [
+    "TaptionUITests/RemoteControlUITests/testRemoteControlSession()"
+  ],
+  "executed": {
+    "RemoteControlUITests/testRemoteControlSession()": "Passed"
+  },
+  "missing": [],
+  "notPassed": {},
+  "passed": true,
+  "missingSelectorNegativeControlRejected": true
+}

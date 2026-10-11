@@ -1,0 +1,170 @@
+{
+  "status": "done",
+  "results": [
+    {
+      "ok": true,
+      "requestedKey": "down",
+      "op": "hardwareKey",
+      "inputAPI": "typeKey:modifierFlags:",
+      "ms": 493,
+      "rawValue": "↓"
+    },
+    {
+      "file": "39573-no-next.txt",
+      "op": "tree",
+      "ok": true,
+      "ms": 209,
+      "count": 174
+    },
+    {
+      "hittable": true,
+      "op": "get",
+      "ok": true,
+      "label": "",
+      "ms": 554,
+      "exists": true,
+      "value": "overlap 0 | keyboardHide 4 | keyboardWillShow 0 | keyboardDidShow 2 | editingSession 0 | editingSurface normal | route 0 | controllerRoute 0 | retain 0 | retentionResponder 0 | activeReg 0 | focusedReg 0 | textResponder 0 | visibleSession 0 | hardwareKeyboard 1 | layoutKeyboardHeight 0 | pending 0 | acquire 0 | selectedIndex 2 | editingTimelineIndex -1 | editingTimeline 0 | forceTimeline 0 | didForceTimeline 0 | editorCount 3 | timelineCount 3 | lastTrace editor_mode_transition:dismiss_active_subtitle_editor_committed:hardware_return>keyboard_focus_context:none_cleared_navigation_controller>text_focus:blurred_event>text_focus:blurred_rejected_stale_or_wrong_surface>keyboard_hide:did_hide_notification_observed>timeline_user_navigation:began>selected_subtitle_change:observed>timeline_user_navigation:began",
+      "frame": "0,0,1380,1052",
+      "enabled": true
+    },
+    {
+      "requestedKey": "f3",
+      "ok": true,
+      "ms": 452,
+      "rawValue": "",
+      "inputAPI": "typeKey:modifierFlags:",
+      "op": "hardwareKey"
+    },
+    {
+      "inputAPI": "typeKey:modifierFlags:",
+      "ms": 491,
+      "requestedKey": "up",
+      "ok": true,
+      "op": "hardwareKey",
+      "rawValue": "↑"
+    },
+    {
+      "op": "wait",
+      "ms": 1175,
+      "ok": true
+    },
+    {
+      "value": "overlap 0 | keyboardHide 5 | keyboardWillShow 0 | keyboardDidShow 2 | editingSession 1 | editingSurface timeline | route 1 | controllerRoute 1 | retain 1 | retentionResponder 0 | activeReg 0 | focusedReg 0 | textResponder 0 | visibleSession 0 | hardwareKeyboard 1 | layoutKeyboardHeight 0 | pending 0 | acquire 1 | selectedIndex 2 | editingTimelineIndex 2 | editingTimeline 1 | forceTimeline 0 | didForceTimeline 0 | editorCount 3 | timelineCount 3 | lastTrace edit_mode_toggle:entry_result>stale_text_editing_state_reset:preserved_non_terminal>timeline_user_navigation:began>text_focus:blurred_event>text_focus:blur_preserved_acquisition_shield>keyboard_frame:hardware_keyboard_ignored_software_frame>keyboard_hide:will_hide_notification_observed>keyboard_hide:did_hide_notification_observed",
+      "frame": "0,0,1380,1052",
+      "op": "get",
+      "label": "",
+      "hittable": true,
+      "ok": true,
+      "enabled": true,
+      "ms": 600,
+      "exists": true
+    },
+    {
+      "ok": true,
+      "op": "tap",
+      "ms": 554
+    },
+    {
+      "ok": true,
+      "ms": 410,
+      "op": "wait"
+    },
+    {
+      "frame": "727,564,1814,48",
+      "hittable": true,
+      "ok": true,
+      "op": "get",
+      "ms": 628,
+      "exists": true,
+      "enabled": true,
+      "label": "Subtitle segment text",
+      "value": "다른 자막의 커서도 함께 이동합니다"
+    },
+    {
+      "ms": 467,
+      "requestedKey": "lineFeed",
+      "ok": true,
+      "inputAPI": "typeKey:modifierFlags:",
+      "rawValue": "\n",
+      "op": "hardwareKey"
+    },
+    {
+      "ms": 410,
+      "ok": true,
+      "op": "wait"
+    },
+    {
+      "ms": 500,
+      "rawValue": "↑",
+      "inputAPI": "typeKey:modifierFlags:",
+      "requestedKey": "up",
+      "ok": true,
+      "op": "hardwareKey"
+    },
+    {
+      "op": "wait",
+      "ms": 1160,
+      "ok": true
+    },
+    {
+      "inputAPI": "typeKey:modifierFlags:",
+      "rawValue": "\n",
+      "op": "hardwareKey",
+      "ok": true,
+      "ms": 469,
+      "requestedKey": "lineFeed"
+    },
+    {
+      "ms": 403,
+      "ok": true,
+      "op": "wait"
+    },
+    {
+      "ms": 589,
+      "ok": true,
+      "op": "get",
+      "frame": "0,0,1380,1052",
+      "exists": true,
+      "label": "",
+      "value": "overlap 0 | keyboardHide 6 | keyboardWillShow 0 | keyboardDidShow 3 | editingSession 0 | editingSurface normal | route 0 | controllerRoute 0 | retain 0 | retentionResponder 0 | activeReg 0 | focusedReg 0 | textResponder 0 | visibleSession 0 | hardwareKeyboard 1 | layoutKeyboardHeight 0 | pending 0 | acquire 0 | selectedIndex 2 | editingTimelineIndex -1 | editingTimeline 0 | forceTimeline 0 | didForceTimeline 0 | editorCount 2 | timelineCount 2 | lastTrace timeline_navigation_focus:cleared_for_editing_exit>editor_mode_transition:dismiss_active_subtitle_editor_committed:hardware_return>keyboard_hide:did_hide_notification_observed>keyboard_focus_context:none_cleared_navigation_controller>text_focus:blurred_event>text_focus:blurred_rejected_stale_or_wrong_surface>keyboard_hide:did_hide_notification_observed>timeline_user_navigation:began",
+      "enabled": true,
+      "hittable": true
+    },
+    {
+      "ms": 181,
+      "ok": true,
+      "count": 168,
+      "file": "39573-keyboard-merged.txt",
+      "op": "tree"
+    },
+    {
+      "ok": true,
+      "ms": 1871,
+      "op": "tap"
+    },
+    {
+      "ms": 410,
+      "ok": true,
+      "op": "wait"
+    },
+    {
+      "op": "get",
+      "ok": true,
+      "value": "overlap 0 | keyboardHide 6 | keyboardWillShow 0 | keyboardDidShow 3 | editingSession 0 | editingSurface normal | route 0 | controllerRoute 0 | retain 0 | retentionResponder 0 | activeReg 0 | focusedReg 0 | textResponder 0 | visibleSession 0 | hardwareKeyboard 1 | layoutKeyboardHeight 0 | pending 0 | acquire 0 | selectedIndex 2 | editingTimelineIndex -1 | editingTimeline 0 | forceTimeline 0 | didForceTimeline 0 | editorCount 3 | timelineCount 3 | lastTrace timeline_navigation_focus:cleared_for_editing_exit>editor_mode_transition:dismiss_active_subtitle_editor_committed:hardware_return>keyboard_hide:did_hide_notification_observed>keyboard_focus_context:none_cleared_navigation_controller>text_focus:blurred_event>text_focus:blurred_rejected_stale_or_wrong_surface>keyboard_hide:did_hide_notification_observed>timeline_user_navigation:began",
+      "exists": true,
+      "ms": 617,
+      "hittable": true,
+      "frame": "0,0,1380,1052",
+      "label": "",
+      "enabled": true
+    },
+    {
+      "file": "39573-undo.txt",
+      "ok": true,
+      "op": "tree",
+      "count": 185,
+      "ms": 207
+    }
+  ],
+  "id": 39573
+}

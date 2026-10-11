@@ -442,9 +442,9 @@ nonisolated enum KeyboardShortcutCatalog {
         Shortcut(
             id: "select_text",
             sectionID: "editing",
-            keys: ["⇧", "← / → / ↑ / ↓"],
+            keys: ["⇧", "← / →"],
             titleKey: "shortcuts.select_text",
-            titleFallback: "Extend the text selection by character or to the subtitle start / end",
+            titleFallback: "Extend or shrink the text selection by character",
             bindings: [
                 Binding(
                     id: "text.shift_left",
@@ -457,18 +457,41 @@ nonisolated enum KeyboardShortcutCatalog {
                     host: .subtitleTextInput,
                     input: .rightArrow,
                     modifiers: [.shift]
-                ),
+                )
+            ]
+        ),
+        Shortcut(
+            id: "merge_neighbor",
+            sectionID: "editing",
+            keys: ["⇧", "↑ / ↓"],
+            titleKey: "shortcuts.merge_neighbor",
+            titleFallback: "Open the merge popup with the previous / next subtitle",
+            bindings: [
                 Binding(
-                    id: "text.shift_up",
+                    id: "text.merge_previous",
                     host: .subtitleTextInput,
                     input: .upArrow,
                     modifiers: [.shift]
                 ),
                 Binding(
-                    id: "text.shift_down",
+                    id: "text.merge_next",
                     host: .subtitleTextInput,
                     input: .downArrow,
                     modifiers: [.shift]
+                ),
+                Binding(
+                    id: "global.merge_previous",
+                    host: .global,
+                    input: .upArrow,
+                    modifiers: [.shift],
+                    availability: .interactiveOnly
+                ),
+                Binding(
+                    id: "global.merge_next",
+                    host: .global,
+                    input: .downArrow,
+                    modifiers: [.shift],
+                    availability: .interactiveOnly
                 )
             ]
         ),

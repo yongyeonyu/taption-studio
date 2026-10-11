@@ -1,5 +1,20 @@
 import UIKit
 
+nonisolated enum SubtitleHardwareMergeShortcutPolicy {
+    static func targetPrevious(
+        keyCode: UIKeyboardHIDUsage,
+        modifierFlags: UIKeyModifierFlags
+    ) -> Bool? {
+        guard modifierFlags.contains(.shift),
+              modifierFlags.intersection([.control, .alternate, .command]).isEmpty else { return nil }
+        switch keyCode {
+        case .keyboardUpArrow: return true
+        case .keyboardDownArrow: return false
+        default: return nil
+        }
+    }
+}
+
 enum SubtitleHardwareTextSelectionDirection: Equatable, Sendable {
     case characterBackward
     case characterForward
@@ -21,10 +36,6 @@ nonisolated enum SubtitleHardwareTextSelectionPolicy {
             return .characterBackward
         case .keyboardRightArrow:
             return .characterForward
-        case .keyboardUpArrow:
-            return .documentStart
-        case .keyboardDownArrow:
-            return .documentEnd
         default:
             return nil
         }
@@ -48,6 +59,29 @@ struct BetaDeviceTestShiftArrowSelectionEvidence: Sendable {
 }
 
 extension SubtitleMultilineUITextView {
+    @objc func handleMergePreviousSubtitleKeyCommand() {
+        requestNeighborMergeFromHardwareKeyboard(targetPrevious: true)
+    }
+
+    @objc func handleMergeNextSubtitleKeyCommand() {
+        requestNeighborMergeFromHardwareKeyboard(targetPrevious: false)
+    }
+
+    func requestNeighborMergeFromHardwareKeyboard(targetPrevious: Bool) {
+        shiftOnlyPressWasChorded = true
+        guard isFirstResponder, isEditable else { return }
+        if markedTextRange != nil {
+            unmarkText()
+            delegate?.textViewDidChange?(self)
+        }
+        publishHardwareKeyboardActivity(source: "subtitle_text_merge_shift_arrow")
+        NotificationCenter.default.post(
+            name: .taptionSubtitleMergeShortcutRequested,
+            object: self,
+            userInfo: ["targetPrevious": targetPrevious]
+        )
+    }
+
     @discardableResult
     func extendHardwareTextSelection(
         _ direction: SubtitleHardwareTextSelectionDirection
@@ -147,6 +181,11 @@ extension SubtitleMultilineUITextView {
     #if DEBUG
     func runBetaDeviceTestShiftArrowSelectionSequence()
         -> BetaDeviceTestShiftArrowSelectionEvidence {
+        // This legacy probe assumes all four Shift arrows select text. Do not
+        // report that obsolete shortcut contract as PASS after vertical arrows
+        // have become merge commands. Current routing needs its own UI proof.
+        guard Self.selector(forBindingID: "text.shift_up") != nil,
+              Self.selector(forBindingID: "text.shift_down") != nil else { return .unavailable }
         let textLength = ((text ?? "") as NSString).length
         guard textLength >= 4 else { return .unavailable }
         let midpoint = textLength / 2

@@ -4,6 +4,104 @@ import UIKit
 
 @MainActor
 struct GlobalKeyboardShortcutResponderTests {
+    @Test func shiftVerticalMergeCommandsRespectPopupAndEditingOwnership() throws {
+        let responder = GlobalKeyboardShortcutResponder()
+        var targets: [Bool] = []
+        responder.onRequestSubtitleOverwrite = { targets.append($0) }
+        defer { responder.tearDownForDismantle() }
+        for (input, previous) in [(UIKeyCommand.inputUpArrow, true), (UIKeyCommand.inputDownArrow, false)] {
+            let command = try #require(responder.keyCommands?.first {
+                $0.input == input && $0.modifierFlags == [.shift]
+            })
+            #expect(command.wantsPriorityOverSystemBehavior)
+            _ = responder.perform(command.action, with: command)
+            #expect(targets.last == previous)
+            responder.isSubtitleMergePopupPresented = true
+            _ = responder.perform(command.action, with: command)
+            responder.isSubtitleMergePopupPresented = false
+        }
+        #expect(targets == [true, false])
+        let up = try #require(responder.keyCommands?.first {
+            $0.input == UIKeyCommand.inputUpArrow && $0.modifierFlags == [.shift]
+        })
+        responder.isEditingText = true
+        _ = responder.perform(up.action, with: up)
+        responder.isEditingText = false
+        responder.isSubtitleSplitPopupPresented = true
+        _ = responder.perform(up.action, with: up)
+        #expect(targets == [true, false])
+    }
+
+    @Test func mergePopupCanAcquireShortcutFocusFromItsOutgoingTextInput() throws {
+        #expect(!GlobalKeyboardShortcutResponder.hasBlockingForeignTextInputFirstResponder(
+            hasForeignTextInputFirstResponder: true,
+            isSubtitleSplitPopupPresented: false,
+            isSubtitleMergePopupPresented: true
+        ))
+        #expect(GlobalKeyboardShortcutResponder.hasBlockingForeignTextInputFirstResponder(
+            hasForeignTextInputFirstResponder: true,
+            isSubtitleSplitPopupPresented: false,
+            isSubtitleMergePopupPresented: false
+        ))
+
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 320, height: 240)
+        let controller = UIViewController()
+        window.rootViewController = controller
+        let textView = SubtitleMultilineUITextView(frame: CGRect(x: 0, y: 0, width: 200, height: 80))
+        let responder = GlobalKeyboardShortcutResponder()
+        controller.view.addSubview(textView)
+        controller.view.addSubview(responder)
+        let navigation = EditorTextInputNavigationController()
+        let segmentID = UUID()
+        var userHideRequests = 0
+        textView.shouldBlockResignFirstResponder = {
+            navigation.shouldBlockKeyboardResignDuringNavigation(
+                for: segmentID, keepsPersistentSoftwareKeyboardSession: true
+            )
+        }
+        textView.shouldTreatBlockedResignAsUserKeyboardDismiss = {
+            navigation.shouldClassifyBlockedResignAsUserKeyboardDismiss
+        }
+        textView.onUserRequestedKeyboardDismiss = {
+            userHideRequests += 1
+            return false
+        }
+        responder.performMergePopupFocusHandoff = { claimFocus in
+            navigation.performTextViewFocusHandoff(to: segmentID, claimFocus)
+        }
+        window.makeKeyAndVisible()
+        defer {
+            responder.tearDownForDismantle()
+            window.isHidden = true
+        }
+        #expect(textView.becomeFirstResponder())
+        responder.applyRepresentableFocusPolicy()
+        #expect(textView.isFirstResponder)
+        #expect(!responder.isFirstResponder)
+        responder.isSubtitleMergePopupPresented = true
+        responder.applyRepresentableFocusPolicy()
+        #expect(responder.isFirstResponder)
+        #expect(!textView.isFirstResponder)
+        #expect(userHideRequests == 0)
+        var confirmations = 0
+        var cancellations = 0
+        responder.onConfirmSubtitleMergePopup = { confirmations += 1 }
+        responder.onEscapePressed = { cancellations += 1 }
+        for input in ["\r", UIKeyCommand.inputEscape] {
+            let command = try #require(responder.keyCommands?.first {
+                $0.input == input && $0.modifierFlags.isEmpty
+            })
+            _ = responder.perform(command.action, with: command)
+        }
+        #expect(confirmations == 1)
+        #expect(cancellations == 1)
+        #expect(navigation.shouldBlockKeyboardResignDuringNavigation(
+            for: segmentID, keepsPersistentSoftwareKeyboardSession: true
+        ))
+    }
+
     @Test func modeToggleRejectsExpiredOrAmbiguousContact() {
         for active in [false, true] {
             for token in [false, true] {
