@@ -19,9 +19,9 @@
 - 319 버전 체크포인트 `TaptionTests/versionMatchesCurrentReleaseCheckpoint()` 1/1 PASS.
 - clean main `2ec7f9c133505793fcbba98bc075edcc95acbc54`의 기기 빌드·설치·실행·전체 SHA readback을 확인했다. 최근 `mediaSession` 두 건의 SRT/MOV 재연결·오래된 카드 제거·재실행과 원본 파일 해시 보존을 실기기에서 확인했다.
 - 앱 캐시 비우기는 원본·참조 보호 조건 때문에 35,235,119,400B 분석 복사본을 회수하지 않았다. 대표님이 별도 보존 불필요와 NAS 완성본 보유를 명시한 후 iPad Files에서 해당 MP4 한 개를 최근 삭제 항목까지 제거했다. SRT는 유지됐고 iPadOS Taption Studio 사용량은 40.7→5.47GB로 줄었다. 사용자의 다른 프로젝트와 57/78 대기열은 삭제하지 않았다.
-- I7의 MP4 20개가 큐에 들어 있고 STT1 Large Multilingual/STT2 Large V3 Turbo 전체 비교가 켜져 있다. 이전 실패 2건은 STT2까지 재처리되어 SRT/MOV 저장을 완료했다. 남은 18건은 같은 큐에서 재개했다. 물리 근거는 `ios/Reports/IPD012R423/result.md`에 둔다.
+- I7의 MP4 20개가 큐에 들어 있고 STT1 Large Multilingual/STT2 Large V3 Turbo 전체 비교가 켜져 있다. 이전 실패 2건을 포함한 5건이 STT2까지 완료됐다. 다섯 항목의 SRT/MOV 10개를 다시 읽어 큐 proof와 파일 크기·SHA-256·cue 수·영상 길이를 확인했다. 23:29 KST 기준 1건 분석·14건 준비 상태로 큐가 계속 실행 중이다. 물리 근거는 `ios/Reports/IPD012R423/result.md`에 둔다.
 
 ## Candidate-specific unproved gates
 
-- 동일 iPad의 남은 I7 MP4 18건 STT2 전체 완료, 출력 재열기, 장시간 열·메모리·배터리와 실제 자막 청취/정확도.
+- 동일 iPad의 남은 I7 MP4 15건 STT2 전체 완료, 출력 재열기, 장시간 열·메모리·배터리와 실제 자막 청취/정확도.
 - 캐시 비우기가 보호하는 분석 복사본을 원본 사진의 부재·참조 중 어느 조건 때문에 보존했는지는 미진단이다. 이번 용량 회수는 대표님이 특정 파일 삭제를 승인한 뒤 Files에서 수행한 일회성 정리다.
