@@ -13,6 +13,7 @@ final class CollectionCutExportCoordinator: ObservableObject {
         let clips: [AISSProjectMappedClip]
         let assets: [AVAsset]
         let cues: [SmartCutSubtitleCue]
+        let subtitles: [SubtitleSegment]
         let fps: Double
         let outputFPS: Double
         let sourceSize: CGSize

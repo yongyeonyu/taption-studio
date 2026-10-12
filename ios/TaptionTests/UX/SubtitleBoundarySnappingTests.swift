@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import Taption
 
@@ -140,6 +141,71 @@ struct SubtitleBoundarySnappingTests {
 
         #expect(store.candidates.map(\.frame) == [120, 180])
         #expect(store.candidates.map(\.kind) == [.exact, .exact])
+    }
+
+    @Test func subtitleAutoSnapKeepsAnalysisAndManualButExcludesSilence() {
+        let store = TimelineCutBoundaryCandidateStore(
+            candidates: [
+                .init(frame: 30, kind: .exact, origin: .analysis),
+                .init(frame: 60, kind: .exact, origin: .manual),
+                .init(frame: 90, kind: .exact, origin: .silence),
+                .init(frame: 120, kind: .exact, origin: .legacy)
+            ],
+            totalFrames: 150
+        )
+        #expect(store.exactFrames == Set([30, 60, 90, 120]))
+        #expect(store.subtitleAutoSnapFrames == Set([30, 60, 120]))
+
+        let restored = TimelineCutBoundaryCandidateStore.projectMetadata(
+            clips: [],
+            cutBoundaries: [AISSProjectCutBoundary(
+                frame: 90, time: 3, fps: 30, kind: .exact,
+                source: TimelineCutBoundaryCandidate.Origin.silence.rawValue,
+                detector: "", status: "confirmed"
+            )],
+            totalFrames: 150
+        )
+        #expect(restored.candidates.first?.origin == .silence)
+        #expect(restored.subtitleAutoSnapFrames.isEmpty)
+    }
+
+    @Test func laterAnalysisDoesNotReclassifyManualOrSilenceCutsAtTheSameFrame() {
+        let existing = TimelineCutBoundaryCandidateStore(
+            candidates: [
+                .init(frame: 30, kind: .exact, origin: .manual),
+                .init(frame: 60, kind: .exact, origin: .silence)
+            ],
+            totalFrames: 120
+        )
+        let analyzed = existing.merging([
+            .init(frame: 30, kind: .exact, origin: .analysis),
+            .init(frame: 60, kind: .exact, origin: .analysis),
+            .init(frame: 90, kind: .exact, origin: .analysis)
+        ])
+        #expect(analyzed.candidates.map(\.origin) == [.manual, .silence, .analysis])
+        #expect(analyzed.subtitleAutoSnapFrames == Set([30, 90]))
+
+        let userReplacedSilence = analyzed.merging([
+            .init(frame: 60, kind: .exact, origin: .manual)
+        ])
+        #expect(userReplacedSilence.candidates[1].origin == .manual)
+        #expect(userReplacedSilence.subtitleAutoSnapFrames == Set([30, 60, 90]))
+    }
+
+    @Test func cutEvidenceOriginJSONRoundTripsAndLegacyEvidenceStillDecodes() throws {
+        let evidence = TaptionFCPXMLProjectAssetState.CutEvidence(
+            frame: 90, kind: "cut_exact", origin: TimelineCutBoundaryCandidate.Origin.silence.rawValue
+        )
+        let decoded = try JSONDecoder().decode(
+            TaptionFCPXMLProjectAssetState.CutEvidence.self,
+            from: JSONEncoder().encode(evidence)
+        )
+        #expect(decoded == evidence)
+        let legacy = try JSONDecoder().decode(
+            TaptionFCPXMLProjectAssetState.CutEvidence.self,
+            from: Data("{\"frame\":90,\"kind\":\"cut_exact\"}".utf8)
+        )
+        #expect(legacy.origin == nil)
     }
 
     @Test func cutExactCandidateOutranksSubtitleAtSameBoundaryFrame() throws {

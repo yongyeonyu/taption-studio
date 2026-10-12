@@ -81,11 +81,24 @@ struct TaptionCutAnalysisRuntimeBoundaryTests {
         )
     }
 
-    @Test func onlyConcurrentAutoCaptionUsesTheLevelQualifiedSealedPlan() {
+    @Test func concurrentAutoCaptionAndFastestManualTiersUseTheLevelQualifiedSealedPlan() {
         #expect(VideoClipAnalysisRunIntent.automaticConcurrent.usesLevelQualifiedSealedRuntime)
         #expect(!VideoClipAnalysisRunIntent.standaloneManual.usesLevelQualifiedSealedRuntime)
         #expect(!VideoClipAnalysisRunIntent.combinedExplicitStage.usesLevelQualifiedSealedRuntime)
         #expect(!VideoClipAnalysisRunIntent.deviceValidation.usesLevelQualifiedSealedRuntime)
+        for raw in [-10, -5] {
+            #expect(VideoClipAnalysisFeaturePlanPolicy.usesLevelQualifiedCache(
+                intent: .standaloneManual, rawPrecisionStep: raw
+            ))
+        }
+        for raw in [-1, 0, 5, 6, 10] {
+            #expect(!VideoClipAnalysisFeaturePlanPolicy.usesLevelQualifiedCache(
+                intent: .standaloneManual, rawPrecisionStep: raw
+            ))
+            #expect(VideoClipAnalysisFeaturePlanPolicy.usesLevelQualifiedCache(
+                intent: .automaticConcurrent, rawPrecisionStep: raw
+            ))
+        }
     }
 
     @Test func explicitAndConcurrentAdaptersUseTheirBoundedSealedRuntimePlans() throws {
@@ -215,9 +228,29 @@ struct TaptionCutAnalysisRuntimeBoundaryTests {
             "Taption/UI/Release/ContentViewModel+ManualMediaAnalysis.swift"
         )
         #expect(source.contains("if confirmedFrames != provisionalUnion"))
+        #expect(source.contains(".mayRebuildProgressiveSplits("))
+        #expect(source.contains("precise_recovery_preserved_existing_cut_state"))
         #expect(source.contains("resetNLETimelineToSingleClipForFreshVAD("))
         #expect(source.contains("self.subtitles = subtitlesBeforeAnalysis"))
         #expect(source.contains("superseded_by_precise_recovery"))
+    }
+
+    @Test func preciseRecoveryPreservesPreexistingManualAndSilenceCuts() {
+        func mayRebuild(_ intent: VideoClipAnalysisRunIntent, clips: Int?,
+                        boundaries: Int?, candidates: Int?) -> Bool {
+            VideoClipAnalysisPreciseRecoveryPolicy.mayRebuildProgressiveSplits(
+                intent: intent, baselineVideoClipCount: clips,
+                baselineCutBoundaryCount: boundaries, baselineCandidateCount: candidates
+            )
+        }
+        #expect(mayRebuild(.standaloneManual, clips: 3, boundaries: 2, candidates: 2))
+        #expect(mayRebuild(.combinedAfterSilence, clips: 1, boundaries: 0, candidates: 0))
+        #expect(mayRebuild(.editedQueueReanalysis, clips: 1, boundaries: 0, candidates: 0))
+        #expect(!mayRebuild(.combinedAfterSilence, clips: 3, boundaries: 2, candidates: 2))
+        #expect(!mayRebuild(.editedQueueReanalysis, clips: 2, boundaries: 1, candidates: 1))
+        #expect(!mayRebuild(.automaticConcurrent, clips: 1, boundaries: 1, candidates: 0))
+        #expect(!mayRebuild(.combinedAfterSilence, clips: 1, boundaries: 0, candidates: 1))
+        #expect(!mayRebuild(.combinedAfterSilence, clips: nil, boundaries: nil, candidates: nil))
     }
 
     @Test func sealedAnalysisYieldsToEditingAndHeatBeforeEveryRuntimePhase() throws {

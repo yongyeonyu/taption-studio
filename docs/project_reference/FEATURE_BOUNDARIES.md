@@ -284,6 +284,20 @@ forbidden edges apply before implementation:
   reconciliation and a shipping-app compile. Frame decisions and segment
   boundaries must remain exact across the package seam.
 
+## VAD display boundary (`VAD013D433`)
+
+- `EditorInterfaceSettings.showsVADRegions` owns the per-project display choice.
+  `WaveformPanelView` and the GPU draw configuration use it only to gate
+  speech-band drawing; switching visibility reuses the prepared VAD buffer.
+  Subtitle, marker and clip snapping still consume the original VAD ranges.
+- `VADDisplayAnalysisPolicy` and the existing model VAD loader run detection
+  once when display is requested and the current project has no completed VAD
+  result. Current sensitivity and noise settings are reused without changing
+  the Auto Caption VAD gate. Project VAD provenance and storage stay with their
+  existing owners.
+- Focused proof covers settings round-trip, result reuse, an empty completed
+  result, duplicate-request prevention, waveform visibility and project reopen.
+
 ## Factory and project-settings boundary
 
 - `Resources/FactoryDefaults.json` is the single immutable factory-value
@@ -1421,9 +1435,10 @@ or exposed, and no third-party model or substitute is implied by this boundary.
   sequential, and cancellation joins the active worker before returning.
   This changes scheduling, not the sealed detector, frame clock or persistence.
 - `VideoCutAnalysisInspectionPolicy.swift` owns request-local VAD coverage.
-  Precision through +5 skips only speech interiors more than one second from
-  each completed VAD edge; +6 and above, absent/incomplete or invalid VAD retain
-  full coverage. Every supplied edge is preserved even for overlapping ranges.
+  Display tiers -3/-2/-1 inspect completed VAD edges with 0.5/0.75/1-second
+  margins, and tier 0 also inspects a one-second band around each speech
+  midpoint. Positive tiers, absent/incomplete or invalid VAD retain full
+  coverage. Every supplied edge is preserved even for overlapping ranges.
   The current media's completed waveform VAD is captured by the manual-analysis
   bridge before any worker starts; no VAD model or new persisted preference is
   introduced. Cut source FPS, frame indices and video duration remain unchanged.
@@ -1436,12 +1451,25 @@ or exposed, and no third-party model or substitute is implied by this boundary.
   published. The app's extra verifier uses the same bounded regions instead of
   falling back to a whole-video scan. This trades interior cut recall for less
   work only at the user's requested lower precision levels.
-- `ClipAnalysisSettingsStore` owns the representative precision choices
-  (`CUT012B408`): -10, -5, -1, 0, +1, +5, +6 and +10. The popup advances to
-  the nearest representative in the requested direction. Existing raw -10...10
-  preferences are loaded unchanged and are not quantized until an explicit
-  selection. +5/+6 remain separate because they change VAD inspection coverage.
-  This changes selection granularity, not engine profiles or project storage.
+- `SilenceCutFramePolicy.swift` owns VAD speech-complement ranges, the 0.5-second
+  minimum and 0.2-second speech guard. `SilenceCutEditPlanner.swift` plans NLE
+  split/ripple deletion without media I/O; `ContentViewModel+SilenceCutEditing.swift`
+  publishes one Undo/save transaction after current media/VAD revision checks.
+  Cut-candidate origin persists as analysis, manual, silence or backward-compatible
+  legacy; subtitle auto-snap excludes silence origin.
+- `ClipAnalysisSettingsStore` owns the seven display tiers (`CUT013P432`):
+  -3...+3. An explicit selection maps to sealed engine levels -10, -5, -1,
+  0, +5, +6, +10. Existing raw -10...+10 project/preferences remain stored
+  unchanged; the UI maps them to the nearest displayed tier. Factory default is
+  raw/display 0. This changes selection and inspection coverage, not sealed
+  profiles or the project storage schema.
+- `VideoClipAnalysisFeaturePlanPolicy` selects the sealed runtime's level-only
+  feature cache for manual/explicit display tiers -3 and -2 as well as the
+  existing concurrent Auto Caption route. The -1 tier remains on the all-level
+  cache: a 63-cut control video lost an authored frame at 1260 with the
+  level-only cache. Balance and positive tiers retain all-level diagnostics and
+  conditional recovery. Source FPS, decoded-window ownership and sealed
+  detector code remain unchanged.
 - `VideoCutBoundaryVerificationPolicy.nearbySamples` owns the indexed lookup
   of an inclusive verification window in presentation-ordered samples. It
   preserves sparse/duplicate frame entries and verification values while
@@ -1806,6 +1834,14 @@ requires the same owner. Each extraction remains its own reviewed change.
   Hashing runs off the main actor with bounded reads and cancellation propagation;
   its cache lasts only one output group. Physical termination/permission and large
   source hashing cost remain separate gates.
+  `CollectionQueueOutputCoordinator.swift` owns explicit individual/combined
+  queue output for subtitle-only MOV, burned-caption MOV, and SRT. It sorts
+  completed cards by natural filename, reads the same proof-checked edited
+  child snapshots through `BatchCaptionQueueProcessingAdapter`, keeps source
+  access scopes until delivery, and maps exact cut/caption times through
+  `CollectionCutTimelinePlanner`. Subtitle rendering and flattened composition
+  remain with their existing export owners. It does not mutate automatic queue
+  delivery receipts or user projects.
   Compatible sources use SmartCut with soft captions and a cut SRT sidecar.
   Mixed FPS/container formats use explicit reencoding and the same timed SRT;
   the UI identifies that policy. Physical output/termination recovery gates are

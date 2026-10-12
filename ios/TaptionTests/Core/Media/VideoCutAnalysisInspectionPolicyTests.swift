@@ -4,7 +4,7 @@ import Testing
 struct VideoCutAnalysisInspectionPolicyTests {
     private func plan(
         _ ranges: [WaveformSpeechRange] = [.init(start: 10, end: 50)],
-        precision: Int = 5, ready: Bool = true, fps: Double = 30, frames: Int = 1800
+        precision: Int = -1, ready: Bool = true, fps: Double = 30, frames: Int = 1800
     ) -> VideoCutAnalysisInspectionPlan {
         VideoCutAnalysisInspectionPolicy.plan(
             totalFrames: frames, fps: fps, precisionStep: precision,
@@ -12,14 +12,29 @@ struct VideoCutAnalysisInspectionPolicyTests {
         )
     }
 
-    @Test func onlyLowerPrecisionSkipsSpeechInteriors() {
-        for level in [-10, 0, 5] {
-            let result = plan(precision: level)
-            #expect(result.ranges == [0..<331, 1470..<1800])
-            #expect(result.inspectedFrameCount == 661)
-            #expect(result.skippedFrameCount == 1139)
+    @Test func sevenTiersIncreaseInspectedCoverageWithoutMovingSourceFrames() {
+        let rawLevels = [-10, -5, -1, 0, 5, 6, 10]
+        let results = rawLevels.map { plan(precision: $0) }
+        #expect(results.map(\.inspectedFrameCount) == [631, 645, 661, 722, 1800, 1800, 1800])
+        for (narrow, wide) in zip(results, results.dropFirst()) {
+            for frame in 0..<1800 where narrow.contains(frame) {
+                #expect(wide.contains(frame))
+            }
         }
-        for level in [6, 10] { #expect(plan(precision: level).ranges == [0..<1800]) }
+        #expect(results[2].ranges == [0..<331, 1470..<1800])
+        #expect(results[3].ranges == [0..<331, 870..<931, 1470..<1800])
+    }
+
+    @Test func balancedTierInspectsTheMiddleOfSixSecondSpeechAndSkipsOtherInterior() {
+        let result = plan([.init(start: 10, end: 16)], precision: 0)
+        for second in [10, 11, 12, 13, 14, 15, 16] {
+            #expect(result.contains(second * 30))
+        }
+        for frame in [Int(11.5 * 30), Int(14.5 * 30)] {
+            #expect(!result.contains(frame))
+        }
+        #expect(plan([.init(start: 10, end: 16)], precision: -1).contains(13 * 30) == false)
+        #expect(plan([.init(start: 10, end: 16)], precision: 5).contains(13 * 30))
     }
 
     @Test func exactOneSecondEdgesAndAllSilenceRemainInspectable() {

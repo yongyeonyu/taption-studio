@@ -7,7 +7,7 @@ private struct ProjectKindBadge: View {
     @Environment(\.editorInterfaceSettings) private var settings
 
     private var resolvedAccent: Color {
-        accent ?? settings.palette.accentPrimary
+        accent ?? (isGroup ? settings.palette.recentProjectGroupIcon : settings.palette.accentPrimary)
     }
 
     var body: some View {
@@ -177,7 +177,7 @@ private struct HomeRecentProjectRow: View {
     var body: some View {
         let palette = editorInterfaceSettings.palette
         let resolved = resolvedMetadata
-        let projectAccent = entry.isGroupProject ? palette.infoAccentColor : palette.mutedText
+        let projectAccent = entry.isGroupProject ? palette.recentProjectGroupIcon : palette.mutedText
 
         Button {
             onOpenProject(entry)

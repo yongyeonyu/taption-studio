@@ -31,6 +31,23 @@ extension ContentViewModel {
             guard let self, await self.prepareAudioEnhancementForVAD(),
                   !Task.isCancelled else { return }
             self.startManualWaveformSpeechRegionDetection(reason: .settingsChange)
+            guard self.silenceCutSplitEnabled,
+                  case .loading = self.waveformSpeechRegionLoadState else { return }
+            let requestID = self.waveformSpeechRegionSession.requestID
+            if let deferredTask = self.waveformSpeechRegionSession.deferredStartTask {
+                await deferredTask.value
+            }
+            guard let terminalTask = self.waveformSpeechRegionSession.terminalTask else {
+                return
+            }
+            let terminalRequestID = await terminalTask.value
+            guard terminalRequestID == requestID, !Task.isCancelled else { return }
+            if case .loaded = self.waveformSpeechRegionLoadState {
+                let applied = await self.applySilenceCutEditsAfterVAD()
+                if !applied {
+                    self.statusMessage = AppUIStrings.silenceCutApplyFailedMessage
+                }
+            }
         }
     }
 

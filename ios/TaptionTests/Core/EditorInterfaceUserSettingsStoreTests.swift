@@ -52,7 +52,8 @@ struct EditorInterfaceUserSettingsStoreTests {
             waveformHeightScale: 1.25,
             voiceInputLocaleIdentifier: "ko-KR",
             playbackWidgetPosition: .topOfTouchpad,
-            subtitleSaveFormat: .speakerColorTags
+            subtitleSaveFormat: .speakerColorTags,
+            showsVADRegions: true
         )
 
         try store.save(saved)
@@ -66,6 +67,7 @@ struct EditorInterfaceUserSettingsStoreTests {
         #expect(abs(loaded.waveformHeightScale - 1.25) < 0.0001)
         #expect(loaded.voiceInputLocaleIdentifier == "ko-KR")
         #expect(loaded.playbackWidgetPosition == .topOfTouchpad)
+        #expect(loaded.showsVADRegions)
         #expect(loaded.subtitleSaveFormat == .speakerColorTags)
     }
 
@@ -102,7 +104,7 @@ struct EditorInterfaceUserSettingsStoreTests {
         #expect(document.schemaVersion == 1)
         #expect(document.themes.count == 1)
         #expect(document.themes[0].name == "My Theme")
-        #expect(document.themes[0].palette.colors.count == 108)
+        #expect(document.themes[0].palette.colors.count == 116)
         #expect(store.load().accentTheme == .custom)
         #expect(store.load().customTheme == custom)
         #expect(store.load().selectedUserThemeID == document.themes[0].id)

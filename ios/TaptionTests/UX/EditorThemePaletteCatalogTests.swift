@@ -13,13 +13,13 @@ struct EditorThemePaletteCatalogTests {
         #expect(Self.catalog.colorGroupOrder == EditorThemeColorGroupID.ordered)
         #expect(Self.catalog.themes.map(\.id) == EditorAccentTheme.allCases.map(\.rawValue))
         #expect(Self.catalog.themes.count == 36)
-        #expect(EditorThemeColorID.requiredThemeIDs.count == 108)
+        #expect(EditorThemeColorID.requiredThemeIDs.count == 116)
         #expect(Set(Self.catalog.roleBindings.keys) == EditorThemeRoleID.required)
 
         for theme in Self.catalog.themes {
             #expect(Set(theme.colorGroups.keys) == EditorThemeColorGroupID.required)
             #expect(Set(theme.colors.keys) == EditorThemeColorID.requiredThemeIDs)
-            #expect(theme.colors.count == 108)
+            #expect(theme.colors.count == 116)
         }
     }
 
@@ -35,7 +35,7 @@ struct EditorThemePaletteCatalogTests {
         #expect(bindings[EditorThemeRoleID.transportModePrecise] == EditorThemeColorID.stateWarning)
         #expect(bindings[EditorThemeRoleID.transportModeFast] == EditorThemeColorID.stateDestructive)
         #expect(Self.catalog.stateRules.disabledOpacity == 0.38)
-        #expect(EditorThemeColorID.pairedThemeBases.count == 48)
+        #expect(EditorThemeColorID.pairedThemeBases.count == 52)
 
         let independentlyEditableSelectionAndTransportItems: Set<String> = [
             EditorThemeColorID.subtitleEditorSilenceAddActive,
@@ -86,6 +86,47 @@ struct EditorThemePaletteCatalogTests {
                     "\(theme.rawValue) mode color is not visible"
                 )
             }
+        }
+    }
+
+    @Test func queueFilenameColorsResolveOnTheActualControlSurface() {
+        for theme in EditorAccentTheme.allCases {
+            let palette = Self.palette(theme)
+            let definition = Self.catalog.theme(id: theme.rawValue)
+            let onLightSurface = theme.appearanceFamily == .split
+                ? !theme.usesDarkTouchWidgetAppearance
+                : theme.prefersLightAppearance
+            for (id, ink) in [
+                (EditorThemeColorID.stateQueueFilenameCompleted, palette.queueCompletedFilename),
+                (EditorThemeColorID.stateQueueFilenameFailed, palette.queueFailedFilename),
+                (EditorThemeColorID.stateQueueFilenameNoSpeech, palette.queueNoSpeechFilename)
+            ] {
+                #expect(ink == definition.pairedColor(id, onLightSurface: onLightSurface))
+                #expect(
+                    ContrastMath.ratio(of: ink, on: palette.controlIslandBackground) >= 4.5,
+                    "\(theme.rawValue).\(id) is unreadable on its queue row"
+                )
+            }
+        }
+    }
+
+    @Test func recentGroupIconUsesUpperThemeBlueWithoutChangingIndividualAccent() {
+        for theme in EditorAccentTheme.allCases {
+            let palette = Self.palette(theme)
+            let definition = Self.catalog.theme(id: theme.rawValue)
+            let expected = definition.pairedColor(
+                EditorThemeColorID.stateProjectGroupIcon,
+                onLightSurface: theme.prefersLightAppearance
+            )
+            #expect(palette.recentProjectGroupIcon == expected)
+            #expect(ContrastMath.ratio(
+                of: palette.recentProjectGroupIcon,
+                on: palette.cardBackground
+            ) >= 4.5)
+            #expect(ContrastMath.ratio(
+                of: palette.recentProjectGroupIcon,
+                on: palette.surfaceRecessed
+            ) >= 4.5)
         }
     }
 

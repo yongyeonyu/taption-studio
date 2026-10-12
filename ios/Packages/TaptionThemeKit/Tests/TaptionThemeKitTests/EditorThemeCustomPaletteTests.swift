@@ -3,7 +3,7 @@ import Testing
 @testable import TaptionThemeKit
 
 struct EditorThemeCustomPaletteTests {
-    @Test func factorySeedUsesBundledCustomDefaultAndAll108Leaves() throws {
+    @Test func factorySeedUsesBundledCustomDefaultAndAll116Leaves() throws {
         let catalog = EditorThemePaletteCatalog.bundled
         let seed = try EditorThemeCustomPalette.factorySeed(in: catalog)
         let customDefault = try #require(catalog.customThemeDefault)
@@ -17,8 +17,40 @@ struct EditorThemeCustomPaletteTests {
         #expect(seed.colors[EditorThemeColorID.accentA + ".onDark"] == "#7B3DFF")
         #expect(seed.colors[EditorThemeColorID.accentB + ".onDark"] == "#00D4FF")
         #expect(seed.colors[EditorThemeColorID.stateDestructive + ".onDark"] == "#FF4D9E")
-        #expect(seed.colors.count == 108)
+        #expect(seed.colors.count == 116)
         #expect(Set(seed.colors.keys) == EditorThemeColorID.requiredThemeIDs)
+        let background = try #require(seed.colors[EditorThemeColorID.surfaceToolbar])
+        let backgroundRGB = try EditorThemeRGB(hex: background)
+        let backgroundColor = EditorThemeColorMath.QuantizedColor(
+            red: Int(backgroundRGB.red), green: Int(backgroundRGB.green),
+            blue: Int(backgroundRGB.blue), alpha: 1_000
+        )
+        for id in [
+            EditorThemeColorID.stateQueueFilenameCompleted,
+            EditorThemeColorID.stateQueueFilenameFailed,
+            EditorThemeColorID.stateQueueFilenameNoSpeech
+        ] {
+            let hex = try #require(seed.colors["\(id).onDark"])
+            let rgb = try EditorThemeRGB(hex: hex)
+            let ink = EditorThemeColorMath.QuantizedColor(
+                red: Int(rgb.red), green: Int(rgb.green),
+                blue: Int(rgb.blue), alpha: 1_000
+            )
+            #expect(EditorThemeColorMath.contrastRatio(of: ink, on: backgroundColor) >= 4.5)
+        }
+        let groupHex = try #require(seed.colors[EditorThemeColorID.stateProjectGroupIcon + ".onDark"])
+        let groupRGB = try EditorThemeRGB(hex: groupHex)
+        let groupInk = EditorThemeColorMath.QuantizedColor(
+            red: Int(groupRGB.red), green: Int(groupRGB.green),
+            blue: Int(groupRGB.blue), alpha: 1_000
+        )
+        let cardHex = try #require(seed.colors[EditorThemeColorID.surfaceElevated])
+        let cardRGB = try EditorThemeRGB(hex: cardHex)
+        let card = EditorThemeColorMath.QuantizedColor(
+            red: Int(cardRGB.red), green: Int(cardRGB.green),
+            blue: Int(cardRGB.blue), alpha: 1_000
+        )
+        #expect(EditorThemeColorMath.contrastRatio(of: groupInk, on: card) >= 4.5)
     }
 
     @Test func payloadRoundTripCanonicalizesHexWithoutChangingRGB() throws {
@@ -172,7 +204,7 @@ struct EditorThemeCustomPaletteTests {
         )
         #expect(resolved.id == "custom-preview")
         #expect(resolved.colors[EditorThemeColorID.accentA + ".onDark"] == "#010203")
-        #expect(resolved.colors.count == 108)
+        #expect(resolved.colors.count == 116)
 
         let withCustom = try bundled.addingCustomPalette(custom)
         let expectedAccent = try EditorThemeRGB(hex: "#010203")
@@ -209,5 +241,64 @@ struct EditorThemeCustomPaletteTests {
         #expect(resolved.colors["timeline.futureRole.onDark"] == "#A1B2C3")
         #expect(resolved.colors[EditorThemeColorID.accentA + ".onDark"] ==
             seed.colors[EditorThemeColorID.accentA + ".onDark"])
+    }
+
+    @Test func olderSavedPaletteFillsOnlyNewColorLeavesOnEditing() throws {
+        let catalog = EditorThemePaletteCatalog.bundled
+        let seed = try EditorThemeCustomPalette.factorySeed(in: catalog)
+        var savedColors = seed.colors
+        let authoredID = EditorThemeColorID.accentA + ".onDark"
+        savedColors[authoredID] = "#123456"
+        for id in EditorThemeColorID.backwardCompatibleAddedIDs {
+            savedColors.removeValue(forKey: id)
+        }
+
+        let oldPayload = try EditorThemeCustomPalette(
+            baseThemeID: seed.baseThemeID,
+            appearanceFamily: seed.appearanceFamily,
+            splitArrangement: seed.splitArrangement,
+            colors: savedColors
+        )
+        let reloaded = try JSONDecoder().decode(
+            EditorThemeCustomPalette.self,
+            from: JSONEncoder().encode(oldPayload)
+        )
+        let resolved = try reloaded.resolvedDefinition(in: catalog)
+        let editable = try reloaded.completingMissingColors(in: catalog)
+        let base = catalog.theme(id: seed.baseThemeID)
+
+        #expect(reloaded.colors.count == 108)
+        #expect(reloaded.colors[authoredID] == "#123456")
+        #expect(resolved.colors[authoredID] == "#123456")
+        #expect(editable.colors.count == 116)
+        #expect(editable.colors[authoredID] == "#123456")
+        for id in EditorThemeColorID.backwardCompatibleAddedIDs {
+            #expect(reloaded.colors[id] == nil)
+            #expect(resolved.colors[id] == base.colors[id])
+            #expect(editable.colors[id] == base.colors[id])
+        }
+    }
+
+    @Test func recentSavedPaletteKeepsQueueColorsWhenAddingGroupIcon() throws {
+        let catalog = EditorThemePaletteCatalog.bundled
+        let seed = try EditorThemeCustomPalette.factorySeed(in: catalog)
+        var colors = seed.colors
+        for id in EditorThemeColorID.backwardCompatibleProjectGroupIconIDs {
+            colors.removeValue(forKey: id)
+        }
+        let saved = try EditorThemeCustomPalette(
+            baseThemeID: seed.baseThemeID,
+            appearanceFamily: seed.appearanceFamily,
+            colors: colors
+        )
+        let editable = try saved.completingMissingColors(in: catalog)
+        #expect(saved.colors.count == 114)
+        #expect(editable.colors.count == 116)
+        for id in EditorThemeColorID.backwardCompatibleQueueFilenameIDs {
+            #expect(editable.colors[id] == seed.colors[id])
+        }
+        for id in EditorThemeColorID.backwardCompatibleProjectGroupIconIDs {
+            #expect(editable.colors[id] == catalog.theme(id: seed.baseThemeID).colors[id])
+        }
     }
 }

@@ -33,7 +33,8 @@ public struct EditorThemeCustomPalette: Codable, Equatable, Sendable {
         case overrides
     }
 
-    /// Creates a validated complete custom color table.
+    /// Creates a validated color table; older saved palettes may omit only
+    /// newly introduced color leaves until they are opened for editing.
     public init(
         schemaVersion: Int = Self.currentSchemaVersion,
         baseThemeID: String,
@@ -146,8 +147,9 @@ public struct EditorThemeCustomPalette: Codable, Equatable, Sendable {
         try container.encode(colors, forKey: .colors)
     }
 
-    /// Validates the payload's schema, identity fields and exact 108-leaf
-    /// stable table without requiring a catalog lookup.
+    /// Validates the payload's schema, identity fields and stable color table
+    /// without requiring a catalog lookup. Older saved tables may omit only
+    /// the color leaves added after their original schema.
     public func validate() throws {
         try validateShape()
     }
@@ -212,6 +214,30 @@ public struct EditorThemeCustomPalette: Codable, Equatable, Sendable {
         )
     }
 
+    /// Expands an older saved palette for the editable color table while
+    /// retaining every authored color and filling only new leaves from its base.
+    public func completingMissingColors(
+        in catalog: EditorThemePaletteCatalog = .bundled
+    ) throws -> Self {
+        try validate(in: catalog)
+        let missing = EditorThemeColorID.requiredThemeIDs.subtracting(colors.keys)
+        guard !missing.isEmpty else { return self }
+        guard let base = catalog.themes.first(where: { $0.id == baseThemeID }) else {
+            throw EditorThemeCustomPaletteError.baseThemeNotFound(baseThemeID)
+        }
+        var completed = colors
+        for colorID in missing {
+            completed[colorID] = base.colors[colorID]
+        }
+        return try Self(
+            schemaVersion: schemaVersion,
+            baseThemeID: baseThemeID,
+            appearanceFamily: appearanceFamily,
+            splitArrangement: splitArrangement,
+            colors: completed
+        )
+    }
+
     private func validateShape() throws {
         guard schemaVersion == Self.currentSchemaVersion else {
             throw EditorThemeCustomPaletteError.unsupportedSchema(schemaVersion)
@@ -234,7 +260,8 @@ public struct EditorThemeCustomPalette: Codable, Equatable, Sendable {
         let actual = Set(colors.keys)
         let missing = expected.subtracting(actual).sorted()
         let extra = actual.subtracting(expected).sorted()
-        guard missing.isEmpty, extra.isEmpty, colors.count == expected.count else {
+        guard Set(missing).isSubset(of: EditorThemeColorID.backwardCompatibleAddedIDs),
+              extra.isEmpty else {
             throw EditorThemeCustomPaletteError.invalidLeafIDs(
                 missing: missing,
                 extra: extra

@@ -11,6 +11,9 @@ struct BatchCaptionQueuePanelView: View {
     var cutExportIsRunning = false
     var cutExportProgress: Double = 0
     var onCancelCutExport: () -> Void = {}
+    var outputIsRunning = false
+    var outputProgress: Double = 0
+    var onCancelOutput: () -> Void = {}
 
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -18,6 +21,9 @@ struct BatchCaptionQueuePanelView: View {
     @State private var extensionSheetRequestID: UUID?
     @State private var presentedMessage: QueuePanelMessage?
     @State private var isCutExportScopeMenuPresented = false
+    @State private var isOutputMenuPresented = false
+    @State private var outputScope: CollectionQueueOutputCoordinator.Scope?
+    @State private var outputKind: CollectionQueueOutputCoordinator.Kind?
 
     private var palette: EditorChromePalette { editorInterfaceSettings.palette }
     private var usesNarrowViewport: Bool {
@@ -25,9 +31,6 @@ struct BatchCaptionQueuePanelView: View {
     }
     private var minimumExpandedContentWidth: CGFloat {
         isPortraitMode ? 600 - BatchCaptionQueuePanelMetrics.contentPadding * 2 : 300
-    }
-    private var usesShortViewport: Bool {
-        (availableHeight ?? .infinity) < BatchCaptionQueuePanelMetrics.minimumExpandedHeight
     }
     private var expandedViewportHeight: CGFloat? {
         availableHeight.map {
@@ -40,17 +43,14 @@ struct BatchCaptionQueuePanelView: View {
             if coordinator.isCollapsed {
                 collapsedHeader
             } else if usesNarrowViewport {
-                ScrollView([.horizontal, .vertical]) {
+                ScrollView(.horizontal) {
                     expandedContent.frame(
                         width: minimumExpandedContentWidth,
-                        height: usesShortViewport ? nil : expandedViewportHeight,
+                        height: expandedViewportHeight,
                         alignment: .topLeading
                     )
                 }
                 .defaultScrollAnchor(.topLeading, for: .alignment)
-            } else if usesShortViewport {
-                ScrollView(.vertical) { expandedContent }
-                    .defaultScrollAnchor(.top, for: .alignment)
             } else {
                 expandedContent
             }
@@ -168,6 +168,61 @@ struct BatchCaptionQueuePanelView: View {
             .modifier(BatchCaptionQueueSurfaceChrome(palette: palette))
             .presentationCompactAdaptation(.popover)
         }
+        .popover(isPresented: $isOutputMenuPresented) {
+            VStack(alignment: .leading, spacing: TaptionPopupMetrics.actionSpacing) {
+                if let outputScope, let outputKind {
+                    if outputKind == .burnedVideo {
+                        Text(appUILocalization.text(BatchCaptionQueueStrings.burnedVideoNotice))
+                            .batchCaptionQueueTextStyle(.metadata, palette: palette)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if outputKind != .srt {
+                        actionButton(BatchCaptionQueueStrings.exportToPhotos,
+                                     symbol: "photo", id: "output.photos") {
+                            chooseOutput(scope: outputScope, kind: outputKind, destination: .photos)
+                        }
+                    }
+                    actionButton(BatchCaptionQueueStrings.exportToFolder,
+                                 symbol: "folder", id: "output.folder") {
+                        chooseOutput(scope: outputScope, kind: outputKind, destination: .files)
+                    }
+                    actionButton(BatchCaptionQueueStrings.back,
+                                 symbol: "chevron.left", id: "output.back_kind") {
+                        self.outputKind = nil
+                    }
+                } else if outputScope != nil {
+                    actionButton(BatchCaptionQueueStrings.subtitleVideoOutput,
+                                 symbol: "captions.bubble", id: "output.subtitle_video") {
+                        outputKind = .subtitleVideo
+                    }
+                    actionButton(BatchCaptionQueueStrings.burnedVideoOutput,
+                                 symbol: "film", id: "output.burned_video") {
+                        outputKind = .burnedVideo
+                    }
+                    actionButton(BatchCaptionQueueStrings.srtOutput,
+                                 symbol: "text.document", id: "output.srt") {
+                        outputKind = .srt
+                    }
+                    actionButton(BatchCaptionQueueStrings.back,
+                                 symbol: "chevron.left", id: "output.back_scope") {
+                        self.outputScope = nil
+                    }
+                } else {
+                    actionButton(BatchCaptionQueueStrings.individualOutput,
+                                 symbol: "rectangle.stack", id: "output.individual") {
+                        outputScope = .individual
+                    }
+                    actionButton(BatchCaptionQueueStrings.combinedOutput,
+                                 symbol: "rectangle.on.rectangle", id: "output.combined") {
+                        outputScope = .combined
+                    }
+                }
+            }
+            .padding(BatchCaptionQueuePanelMetrics.contentPadding)
+            .frame(width: TaptionPopupMetrics.standardCardWidth)
+            .modifier(BatchCaptionQueueSurfaceChrome(palette: palette))
+            .presentationCompactAdaptation(.popover)
+        }
     }
 
     private var expandedContent: some View {
@@ -188,16 +243,15 @@ struct BatchCaptionQueuePanelView: View {
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityIdentifier("text.batch_caption_queue.message")
                     }
-                    destinationControls
                 }
                 .padding(BatchCaptionQueuePanelMetrics.listPadding)
             }
-            .frame(minHeight: BatchCaptionQueuePanelMetrics.minimumListHeight, maxHeight: .infinity)
-            .frame(height: usesShortViewport ? BatchCaptionQueuePanelMetrics.minimumListHeight : nil)
+            .frame(minHeight: TaptionControlMetrics.minimumTouchTargetHeight, maxHeight: .infinity)
             .background(palette.controlIslandSubtleFill)
             .clipShape(RoundedRectangle(cornerRadius: TaptionDesignMetrics.controlCornerRadius, style: .continuous))
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("list.batch_caption_queue.items")
+            destinationControls
         }
     }
 
@@ -337,6 +391,14 @@ struct BatchCaptionQueuePanelView: View {
         .accessibilityIdentifier("button.batch_caption_queue.toggle")
     }
 
+    private func filenameColor(for item: BatchCaptionQueueItem) -> Color {
+        if item.phase == .failed { return palette.queueFailedFilename }
+        if item.phase == .ready { return palette.controlIslandPrimaryText }
+        if item.phase == .noSpeech || item.isNoSpeech { return palette.queueNoSpeechFilename }
+        if item.phase == .completed { return palette.queueCompletedFilename }
+        return palette.controlIslandPrimaryText
+    }
+
     private func itemRow(_ item: BatchCaptionQueueItem, index: Int) -> some View {
         HStack(alignment: .center, spacing: isPortraitMode ? TaptionDesignMetrics.microSpacing : TaptionPopupMetrics.actionSpacing) {
             if item.canOpen || (item.phase == .ready && coordinator.canEditQueue) {
@@ -356,7 +418,7 @@ struct BatchCaptionQueuePanelView: View {
                         HStack(spacing: TaptionDesignMetrics.microSpacing) {
                             Text(item.displayName)
                                 .font(.system(size: BatchCaptionQueuePanelMetrics.cardNameFontSize))
-                                .foregroundStyle(palette.controlIslandPrimaryText)
+                                .foregroundStyle(filenameColor(for: item))
                                 .lineLimit(1)
                                 .textSelection(.enabled)
                                 .accessibilityIdentifier("text.batch_caption_queue.filename.\(item.id)")
@@ -442,7 +504,7 @@ struct BatchCaptionQueuePanelView: View {
         HStack(spacing: TaptionPopupMetrics.actionSpacing) {
             Text(item.displayName)
                 .font(.system(size: TaptionPopupMetrics.bodyFontSize - BatchCaptionQueuePanelMetrics.fontReduction))
-                .foregroundStyle(palette.controlIslandPrimaryText)
+                .foregroundStyle(filenameColor(for: item))
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .minimumScaleFactor(0.85)
@@ -542,6 +604,18 @@ struct BatchCaptionQueuePanelView: View {
                              action: onCancelCutExport)
             }
         }
+        if outputIsRunning {
+            HStack(spacing: TaptionPopupMetrics.actionSpacing) {
+                Text(appUILocalization.text(BatchCaptionQueueStrings.exporting))
+                    .batchCaptionQueueTextStyle(.metadata, palette: palette)
+                    .lineLimit(1)
+                ProgressView(value: min(1, max(0, outputProgress)))
+                    .tint(palette.controlAccentA)
+                    .accessibilityIdentifier("progress.batch_caption_queue.output")
+                actionButton(AppUIStrings.commonCancelTitle, symbol: "xmark", id: "output.cancel",
+                             action: onCancelOutput)
+            }
+        }
     }
 
     @ViewBuilder
@@ -563,15 +637,30 @@ struct BatchCaptionQueuePanelView: View {
                 actionButton(BatchCaptionQueueStrings.cutExport, symbol: "scissors", id: "cut_export") {
                     isCutExportScopeMenuPresented = true
                 }
-                .disabled(!coordinator.canEditQueue || !hasCompletedVisibleItems)
+                .disabled(!coordinator.canEditQueue || !hasCompletedVisibleItems || outputIsRunning)
+                actionButton(BatchCaptionQueueStrings.output, symbol: "square.and.arrow.up", id: "output") {
+                    outputScope = nil
+                    outputKind = nil
+                    isOutputMenuPresented = true
+                }
+                .disabled(!coordinator.canEditQueue || !hasCompletedVisibleItems || cutExportIsRunning || outputIsRunning)
             }
         }
         .scrollIndicators(.hidden)
-
+        .frame(height: TaptionButtonFamily.popupPrimary.metrics.minimumHitHeight)
     }
 
     private var hasCompletedVisibleItems: Bool {
         coordinator.job.items.contains { $0.phase.isSuccessful }
+    }
+
+    private func chooseOutput(scope: CollectionQueueOutputCoordinator.Scope,
+                              kind: CollectionQueueOutputCoordinator.Kind,
+                              destination: CollectionQueueOutputCoordinator.Destination) {
+        isOutputMenuPresented = false
+        outputScope = nil
+        outputKind = nil
+        coordinator.onExportOutput(.init(scope: scope, kind: kind, destination: destination))
     }
 
     private var queueStatus: String {

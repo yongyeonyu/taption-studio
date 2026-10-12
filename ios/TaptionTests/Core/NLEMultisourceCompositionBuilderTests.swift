@@ -382,6 +382,173 @@ final class NLEMultisourceCompositionBuilderTests: XCTestCase {
         ))
     }
 
+    func testHLGTransitionKeepsSourceColorOnSoloFrames() async throws {
+        let bundle = Bundle(for: HDRTransitionFixtureBundleToken.self)
+        let sourceURL = try XCTUnwrap(
+            bundle.url(
+                forResource: "transition_hlg_30fps",
+                withExtension: "mov",
+                subdirectory: "Fixtures/HDR"
+            ) ?? bundle.url(forResource: "transition_hlg_30fps", withExtension: "mov")
+        )
+        let source = AVURLAsset(url: sourceURL)
+        let first = mappedClip(
+            id: "hlg_left",
+            sourceURL: sourceURL,
+            displayName: "transition_hlg_30fps.mov",
+            timelineStartFrame: 0,
+            timelineEndFrame: 18,
+            sourceStartFrame: 0,
+            sourceFrameCount: 18,
+            sourceMediaFrameCount: 36
+        )
+        let second = mappedClip(
+            id: "hlg_right",
+            sourceURL: sourceURL,
+            displayName: "transition_hlg_30fps.mov",
+            order: 1,
+            timelineStartFrame: 18,
+            timelineEndFrame: 36,
+            sourceStartFrame: 18,
+            sourceFrameCount: 18,
+            sourceMediaFrameCount: 36
+        )
+        let transition = NLEClipTransition(
+            leftClipID: first.id,
+            rightClipID: second.id,
+            durationFrames: 6
+        )
+        let product = try await NLEMultisourceCompositionBuilder.buildProduct(
+            clips: [first, second],
+            transitions: [transition],
+            assetForClip: { _ in source },
+            timelineFPS: 30,
+            minimumTimelineFrames: 36
+        )
+        XCTAssertEqual(product.acceptedTransitions, [transition])
+        let composition = try XCTUnwrap(product.videoComposition)
+        XCTAssertEqual(
+            composition.colorTransferFunction,
+            kCMFormatDescriptionTransferFunction_ITU_R_2100_HLG as String
+        )
+        XCTAssertEqual(
+            composition.colorPrimaries,
+            kCMFormatDescriptionColorPrimaries_ITU_R_2020 as String
+        )
+        let sourceGenerator = AVAssetImageGenerator(asset: source)
+        let transitionGenerator = AVAssetImageGenerator(asset: product.composition)
+        transitionGenerator.videoComposition = composition
+        for generator in [sourceGenerator, transitionGenerator] {
+            generator.requestedTimeToleranceBefore = .zero
+            generator.requestedTimeToleranceAfter = .zero
+        }
+        let time = FrameClockSync.cmTime(for: 5, fps: 30)
+        let sourceImage = try await sourceGenerator.image(at: time).image
+        let transitionImage = try await transitionGenerator.image(at: time).image
+        let original = try averageColorChannels(sourceImage)
+        let composed = try averageColorChannels(transitionImage)
+        for (sourceChannel, composedChannel) in zip(original, composed) {
+            XCTAssertLessThanOrEqual(
+                abs(sourceChannel - composedChannel),
+                12,
+                "A transition must not recolor frames outside its overlap"
+            )
+        }
+    }
+
+    func testHLGDissolveKeepsConstantColorThroughOverlap() async throws {
+        try await assertConstantColorThroughDissolve(
+            resource: "transition_hlg_constant_30fps",
+            fileExtension: "mov",
+            expectedTransfer: kCMFormatDescriptionTransferFunction_ITU_R_2100_HLG as String
+        )
+    }
+
+    func testSDRDissolveKeepsConstantColorThroughOverlap() async throws {
+        try await assertConstantColorThroughDissolve(
+            resource: "transition_sdr_constant_30fps",
+            fileExtension: "mp4",
+            expectedTransfer: kCMFormatDescriptionTransferFunction_ITU_R_709_2 as String
+        )
+    }
+
+    private func assertConstantColorThroughDissolve(
+        resource: String,
+        fileExtension: String,
+        expectedTransfer: String
+    ) async throws {
+        let bundle = Bundle(for: HDRTransitionFixtureBundleToken.self)
+        let sourceURL = try XCTUnwrap(
+            bundle.url(
+                forResource: resource,
+                withExtension: fileExtension,
+                subdirectory: "Fixtures/HDR"
+            ) ?? bundle.url(forResource: resource, withExtension: fileExtension)
+        )
+        let source = AVURLAsset(url: sourceURL)
+        let first = mappedClip(
+            id: "constant_left",
+            sourceURL: sourceURL,
+            displayName: sourceURL.lastPathComponent,
+            timelineStartFrame: 0,
+            timelineEndFrame: 18,
+            sourceStartFrame: 0,
+            sourceFrameCount: 18,
+            sourceMediaFrameCount: 36
+        )
+        let second = mappedClip(
+            id: "constant_right",
+            sourceURL: sourceURL,
+            displayName: sourceURL.lastPathComponent,
+            order: 1,
+            timelineStartFrame: 18,
+            timelineEndFrame: 36,
+            sourceStartFrame: 18,
+            sourceFrameCount: 18,
+            sourceMediaFrameCount: 36
+        )
+        let transition = NLEClipTransition(
+            leftClipID: first.id,
+            rightClipID: second.id,
+            kind: .dissolve,
+            durationFrames: 6
+        )
+        let product = try await NLEMultisourceCompositionBuilder.buildProduct(
+            clips: [first, second],
+            transitions: [transition],
+            assetForClip: { _ in source },
+            timelineFPS: 30,
+            minimumTimelineFrames: 36
+        )
+        XCTAssertEqual(product.acceptedTransitions, [transition])
+        let composition = try XCTUnwrap(product.videoComposition)
+        XCTAssertEqual(composition.colorTransferFunction, expectedTransfer)
+        let sourceGenerator = AVAssetImageGenerator(asset: source)
+        let transitionGenerator = AVAssetImageGenerator(asset: product.composition)
+        transitionGenerator.videoComposition = composition
+        for generator in [sourceGenerator, transitionGenerator] {
+            generator.requestedTimeToleranceBefore = .zero
+            generator.requestedTimeToleranceAfter = .zero
+        }
+        let sourceImage = try await sourceGenerator.image(
+            at: FrameClockSync.cmTime(for: 5, fps: 30)
+        ).image
+        let expected = try averageColorChannels(sourceImage)
+        for frame in [5, 14, 16, 18, 20, 22, 27] {
+            let composedImage = try await transitionGenerator.image(
+                at: FrameClockSync.cmTime(for: frame, fps: 30)
+            ).image
+            let actual = try averageColorChannels(composedImage)
+            for (sourceChannel, composedChannel) in zip(expected, actual) {
+                XCTAssertLessThanOrEqual(
+                    abs(sourceChannel - composedChannel),
+                    12,
+                    "\(resource) dissolve recolored constant input at frame \(frame)"
+                )
+            }
+        }
+    }
+
     func testSubtitleTailExtendsAHardCutTimelineWithBlackSilentFrames() async throws {
         let sourceURL = temporaryURL(filename: "subtitle-tail.mp4")
         defer {
@@ -1366,6 +1533,25 @@ final class NLEMultisourceCompositionBuilderTests: XCTestCase {
         }
     }
 
+    private func averageColorChannels(_ image: CGImage) throws -> [Int] {
+        var pixel = [UInt8](repeating: 0, count: 4)
+        return try pixel.withUnsafeMutableBytes { bytes in
+            let context = try XCTUnwrap(CGContext(
+                data: bytes.baseAddress,
+                width: 1,
+                height: 1,
+                bitsPerComponent: 8,
+                bytesPerRow: 4,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ))
+            context.interpolationQuality = .medium
+            context.draw(image, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            let channels = bytes.bindMemory(to: UInt8.self)
+            return (0..<3).map { Int(channels[$0]) }
+        }
+    }
+
     private func mappedClip(
         id: String,
         sourceURL: URL,
@@ -1407,3 +1593,5 @@ private enum BuilderTestVideoError: Error {
     case finishFailed
     case pixelBufferFailed
 }
+
+private final class HDRTransitionFixtureBundleToken: NSObject {}

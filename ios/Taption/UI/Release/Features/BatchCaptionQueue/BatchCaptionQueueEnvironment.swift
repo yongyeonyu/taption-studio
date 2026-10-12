@@ -4,6 +4,9 @@ struct BatchCaptionQueueCutExportPresentation {
     var isRunning = false
     var progress: Double = 0
     var cancel: () -> Void = {}
+    var outputIsRunning = false
+    var outputProgress: Double = 0
+    var outputCancel: () -> Void = {}
 }
 private struct BatchCaptionQueueCutExportPresentationKey: EnvironmentKey {
     static let defaultValue = BatchCaptionQueueCutExportPresentation()

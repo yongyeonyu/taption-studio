@@ -108,6 +108,7 @@ extension ContentViewModel {
             createPreloadedVoiceInputPlaceholderIfNeeded()
             prewarmLoadedProjectEditingRuntime(source: "media_metadata_apply")
             applyForcedGlobalCanvasOverlapIfNeeded()
+            ensureVADDisplayAnalysisIfNeeded(reason: "media_metadata_ready")
         }
 
         /// Phase-2 apply for the staged metadata load: patches the display-only

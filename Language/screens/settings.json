@@ -2557,6 +2557,32 @@
       "zho": "N/A"
     },
     {
+      "variable": "settingsVADRegionsDetail",
+      "source": "Show detected speech regions on the waveform. If this project has no VAD result, analyze it with the current VAD settings.",
+      "eng": "Show detected speech regions on the waveform. If this project has no VAD result, analyze it with the current VAD settings.",
+      "kor": "파형에 감지된 음성 구간을 표시합니다. 프로젝트에 VAD 결과가 없으면 현재 VAD 설정으로 분석합니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "settingsVADRegionsTitle",
+      "source": "Show VAD Regions",
+      "eng": "Show VAD Regions",
+      "kor": "VAD 표시",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "settingsSubtitlePreviewWidgetDetail",
       "source": "Show or hide the real-time subtitle preview widget beside the playhead.",
       "eng": "Show or hide the real-time subtitle preview widget beside the playhead.",

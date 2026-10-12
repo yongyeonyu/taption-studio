@@ -3,27 +3,30 @@ import XCTest
 @testable import Taption
 
 @MainActor final class ClipAnalysisSettingsStoreTests: XCTestCase {
-    func testRepresentativeStepsVisitSpeedBalanceAndDetailInBothDirections() {
-        let steps = [-10, -5, -1, 0, 1, 5, 6, 10]
+    func testSevenDisplayStepsVisitSpeedBalanceAndDetailInBothDirections() {
+        let steps = [-3, -2, -1, 0, 1, 2, 3]
         XCTAssertEqual(ClipAnalysisSettingsStore.selectablePrecisionSteps, steps)
         for (previous, next) in zip(steps, steps.dropFirst()) {
             XCTAssertEqual(ClipAnalysisSettingsStore.nextPrecisionStep(from: previous, increasing: true), next)
             XCTAssertEqual(ClipAnalysisSettingsStore.nextPrecisionStep(from: next, increasing: false), previous)
         }
-        XCTAssertNil(ClipAnalysisSettingsStore.nextPrecisionStep(from: -10, increasing: false))
-        XCTAssertNil(ClipAnalysisSettingsStore.nextPrecisionStep(from: 10, increasing: true))
+        XCTAssertNil(ClipAnalysisSettingsStore.nextPrecisionStep(from: -3, increasing: false))
+        XCTAssertNil(ClipAnalysisSettingsStore.nextPrecisionStep(from: 3, increasing: true))
     }
 
-    func testLegacyIntermediateStepsArePreservedUntilExplicitSelection() {
+    func testDisplayStepsMapToSealedLevelsWithoutRewritingLegacyRawValues() {
+        let raw = [-10, -5, -1, 0, 5, 6, 10]
+        for (display, level) in zip(-3...3, raw) {
+            XCTAssertEqual(ClipAnalysisSettingsStore.rawPrecision(forDisplayStep: display), level)
+            XCTAssertEqual(ClipAnalysisSettingsStore.displayStep(forRawPrecision: level), display)
+        }
         for value in -10...10 {
             XCTAssertEqual(ClipAnalysisSettingsStore.clampedPrecisionStep(value), value)
         }
-        XCTAssertEqual(ClipAnalysisSettingsStore.nextPrecisionStep(from: -8, increasing: false), -10)
-        XCTAssertEqual(ClipAnalysisSettingsStore.nextPrecisionStep(from: -8, increasing: true), -5)
-        XCTAssertEqual(ClipAnalysisSettingsStore.nextPrecisionStep(from: 3, increasing: false), 1)
-        XCTAssertEqual(ClipAnalysisSettingsStore.nextPrecisionStep(from: 3, increasing: true), 5)
-        XCTAssertEqual(ClipAnalysisSettingsStore.nextPrecisionStep(from: 9, increasing: false), 6)
-        XCTAssertEqual(ClipAnalysisSettingsStore.nextPrecisionStep(from: 9, increasing: true), 10)
+        XCTAssertEqual(ClipAnalysisSettingsStore.displayStep(forRawPrecision: -8), -3)
+        XCTAssertEqual(ClipAnalysisSettingsStore.displayStep(forRawPrecision: -3), -2)
+        XCTAssertEqual(ClipAnalysisSettingsStore.displayStep(forRawPrecision: 3), 1)
+        XCTAssertEqual(ClipAnalysisSettingsStore.displayStep(forRawPrecision: 9), 3)
     }
 
     func testLegacyPreferenceReadDoesNotQuantizeOrRewriteSavedValue() {
@@ -44,7 +47,52 @@ import XCTest
     func testOutOfRangeInputsClampWithoutWrappingOrAddingSteps() {
         XCTAssertEqual(ClipAnalysisSettingsStore.clampedPrecisionStep(Int.min), -10)
         XCTAssertEqual(ClipAnalysisSettingsStore.clampedPrecisionStep(Int.max), 10)
-        XCTAssertEqual(ClipAnalysisSettingsStore.nextPrecisionStep(from: Int.min, increasing: true), -5)
-        XCTAssertEqual(ClipAnalysisSettingsStore.nextPrecisionStep(from: Int.max, increasing: false), 6)
+        XCTAssertEqual(ClipAnalysisSettingsStore.nextPrecisionStep(from: Int.min, increasing: true), -2)
+        XCTAssertEqual(ClipAnalysisSettingsStore.nextPrecisionStep(from: Int.max, increasing: false), 2)
+        XCTAssertEqual(ClipAnalysisSettingsStore.rawPrecision(forDisplayStep: Int.min), -10)
+        XCTAssertEqual(ClipAnalysisSettingsStore.rawPrecision(forDisplayStep: Int.max), 10)
+    }
+
+    func testSilenceAutoDeleteRequiresSplitAndTurningSplitOffClearsDelete() {
+        let defaults = UserDefaults.standard
+        let splitKey = "taption.clipAnalysis.silenceCutSplit"
+        let deleteKey = "taption.clipAnalysis.silenceCutAutoDelete"
+        let oldSplit = defaults.object(forKey: splitKey)
+        let oldDelete = defaults.object(forKey: deleteKey)
+        defer {
+            if let oldSplit { defaults.set(oldSplit, forKey: splitKey) }
+            else { defaults.removeObject(forKey: splitKey) }
+            if let oldDelete { defaults.set(oldDelete, forKey: deleteKey) }
+            else { defaults.removeObject(forKey: deleteKey) }
+        }
+
+        ClipAnalysisSettingsStore.saveSilenceCutSplitEnabled(false)
+        XCTAssertFalse(ClipAnalysisSettingsStore.loadSilenceCutSplitEnabled())
+        ClipAnalysisSettingsStore.saveSilenceCutAutoDeleteEnabled(true)
+        XCTAssertTrue(ClipAnalysisSettingsStore.loadSilenceCutSplitEnabled())
+        XCTAssertTrue(ClipAnalysisSettingsStore.loadSilenceCutAutoDeleteEnabled())
+        ClipAnalysisSettingsStore.saveSilenceCutSplitEnabled(false)
+        XCTAssertFalse(ClipAnalysisSettingsStore.loadSilenceCutAutoDeleteEnabled())
+    }
+
+    func testProjectSettingsKeepSilenceDependencyAndDecodeOlderDocuments() throws {
+        let data = try JSONEncoder().encode(TaptionProjectUserSettingsAsset.default)
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        object.removeValue(forKey: "silence_cut_split_enabled")
+        object.removeValue(forKey: "silence_cut_auto_delete_enabled")
+        let legacy = try JSONDecoder().decode(
+            TaptionProjectUserSettingsAsset.self,
+            from: JSONSerialization.data(withJSONObject: object)
+        )
+        XCTAssertFalse(legacy.silenceCutSplitEnabled)
+        XCTAssertFalse(legacy.silenceCutAutoDeleteEnabled)
+
+        object["silence_cut_auto_delete_enabled"] = true
+        let restored = try JSONDecoder().decode(
+            TaptionProjectUserSettingsAsset.self,
+            from: JSONSerialization.data(withJSONObject: object)
+        )
+        XCTAssertTrue(restored.silenceCutSplitEnabled)
+        XCTAssertTrue(restored.silenceCutAutoDeleteEnabled)
     }
 }

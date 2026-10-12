@@ -29,6 +29,16 @@ extension ContentViewModel {
         let speechRangeCountBefore = waveformSpeechRanges.count
         reconcileNLERuntimeAssets(previousClips: previousClips, updatedClips: result.clips)
         nleTimelineClips = result.clips
+        if let seamFrame = previousClips.first(where: { $0.id == result.leftClipID })?
+            .timelineEndFrame {
+            timelineCutBoundaryCandidates = TimelineCutBoundaryCandidateStore(
+                candidates: timelineCutBoundaryCandidates.candidates.filter {
+                    $0.frame != seamFrame
+                },
+                totalFrames: result.timelineTotalFrames
+            )
+            refreshCutBoundaryUnsavedChanges(scheduleAutosave: false)
+        }
         let speechRangeRemap = applyNLETimelineSpeechRangeRemap(
             previousClips: previousClips,
             updatedClips: result.clips
@@ -45,7 +55,8 @@ extension ContentViewModel {
             sourceName: result.clips.first(where: { $0.id == result.keptClipID })?.displayName ?? videoState.sourceName,
             resolution: videoState.resolution,
             details: videoState.details,
-            sourceTimecode: videoState.sourceTimecode
+            sourceTimecode: videoState.sourceTimecode,
+            cutCandidatesOverride: timelineCutBoundaryCandidates
         )
         seek(toFrame: focusedFrame, exact: true, clearsSelection: false)
         scheduleNLEMultisourcePlayerRebuild(

@@ -24,6 +24,84 @@ import Testing
 struct MediaAttachAutoAnalysisTests {
     // MARK: - Behavioural: single-media attach loads waveform, skips analysis
 
+    @Test func vadDisplayRunsOnceForMissingResultAndKeepsItWhenHidden() async {
+        let recorder = AutomationEventRecorder()
+        let speechRanges = [WaveformSpeechRange(start: 0.4, end: 0.9)]
+        let model = ContentViewModel(
+            previewMode: false,
+            waveformLoader: { request in Self.neverCompletingWaveform(request) },
+            speechRegionAssetLoader: { request in
+                let requestID = request.requestID
+                return Task.detached(priority: .utility) {
+                    try? await Task.sleep(nanoseconds: 5_000_000)
+                    return WaveformSpeechRegionLoadResult(
+                        requestID: requestID,
+                        extraction: AudioSpeechRegionExtractionResult(
+                            speechRanges: speechRanges,
+                            duration: 2,
+                            detectorLabel: "WebRTC VAD (BSD)",
+                            detectorSource: "webrtc_vad_bsd"
+                        ),
+                        elapsedMilliseconds: 5,
+                        isCancelled: false
+                    )
+                }
+            },
+            automationLogger: { event, fields in recorder.append(event, fields: fields) }
+        )
+        model.loadVideo(from: URL(fileURLWithPath: "/tmp/vad_display_on_demand.mp4"))
+        model.videoState = VideoPresentationState(
+            currentTime: 0, duration: 2, currentFrame: 0, totalFrames: 60,
+            fps: 30, resolution: CGSize(width: 160, height: 90),
+            sourceName: "vad_display_on_demand.mp4"
+        )
+        model.editorInterfaceSettings.waveformVADEnabled = false
+        model.applyEditorInterfaceSettings(
+            model.editorInterfaceSettings.updatingShowsVADRegions(true)
+        )
+        model.ensureVADDisplayAnalysisIfNeeded(reason: "duplicate_check")
+        #expect(recorder.events.filter { $0.0 == "vad_display_analysis_requested" }.count == 1)
+        await waitForViewModelTasks(until: { model.waveformSpeechRanges == speechRanges })
+        #expect(model.waveformSpeechRanges == speechRanges)
+
+        model.applyEditorInterfaceSettings(
+            model.editorInterfaceSettings.updatingShowsVADRegions(false)
+        )
+        #expect(model.waveformSpeechRanges == speechRanges)
+        model.applyEditorInterfaceSettings(
+            model.editorInterfaceSettings.updatingShowsVADRegions(true)
+        )
+        #expect(recorder.events.filter { $0.0 == "vad_display_analysis_requested" }.count == 1)
+        #expect(model.waveformSpeechRanges == speechRanges)
+        #expect(!model.editorInterfaceSettings.waveformVADEnabled)
+        model.cancelWaveformLoad(resetState: true)
+    }
+
+    @Test func vadDisplayPolicyReusesCompletedEmptyAndSavedResults() {
+        let requestID = UUID()
+        #expect(VADDisplayAnalysisPolicy.shouldStart(
+            isVisible: true, hasRuntimeMedia: true, speechRangeCount: 0,
+            hasSavedResult: false, loadState: .idle
+        ))
+        #expect(!VADDisplayAnalysisPolicy.shouldStart(
+            isVisible: true, hasRuntimeMedia: true, speechRangeCount: 0,
+            hasSavedResult: false,
+            loadState: .empty(requestID: requestID, detectorLabel: "WebRTC VAD")
+        ))
+        #expect(!VADDisplayAnalysisPolicy.shouldStart(
+            isVisible: true, hasRuntimeMedia: true, speechRangeCount: 0,
+            hasSavedResult: true, loadState: .idle
+        ))
+        #expect(!VADDisplayAnalysisPolicy.shouldStart(
+            isVisible: false, hasRuntimeMedia: true, speechRangeCount: 0,
+            hasSavedResult: false, loadState: .idle
+        ))
+        #expect(!VADDisplayAnalysisPolicy.shouldStart(
+            isVisible: true, hasRuntimeMedia: false, speechRangeCount: 0,
+            hasSavedResult: false, loadState: .idle
+        ))
+    }
+
     @Test func fileMediaAttachStartsWaveformSkipsAutoAnalysisAndLogsSkip() {
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(

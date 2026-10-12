@@ -13,8 +13,14 @@ extension ContentViewModel {
         let deletionGeneration = projectDeletionGeneration
         if shouldSkipUneditedQueueProjectSave() { return true }
         let groupSession = batchCaptionQueueEditorSession.flatMap { $0.owns(loadedAISSProjectURL) ? $0 : nil }
-        if let groupSession, groupSession.savedURL == nil, !hasUnsavedQueueIndividualContentChanges { return true }
-        if let groupSession, !hasUnsavedPersistenceMetadataChanges {
+        // A tap on Save is an explicit request to publish this queue item as
+        // both an individual project and a child of its collection. The dirty
+        // checks below only suppress automatic/navigation saves; otherwise a
+        // clean edit session silently acknowledges Save without writing either.
+        let explicitlySavesQueueItem = groupSession != nil && reason == "save_action" && !silent
+        if let groupSession, !explicitlySavesQueueItem,
+           groupSession.savedURL == nil, !hasUnsavedQueueIndividualContentChanges { return true }
+        if let groupSession, !explicitlySavesQueueItem, !hasUnsavedPersistenceMetadataChanges {
             do {
                 if groupSession.pendingPublication, let saved = groupSession.savedURL {
                     try await groupSession.finishPublication(at: saved)

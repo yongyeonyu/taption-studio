@@ -974,7 +974,10 @@ struct SubtitleSegmentsPanelView: View {
                             isPortraitMode: isPortraitMode,
                             cutExportIsRunning: cutExportPresentation.isRunning,
                             cutExportProgress: cutExportPresentation.progress,
-                            onCancelCutExport: cutExportPresentation.cancel
+                            onCancelCutExport: cutExportPresentation.cancel,
+                            outputIsRunning: cutExportPresentation.outputIsRunning,
+                            outputProgress: cutExportPresentation.outputProgress,
+                            onCancelOutput: cutExportPresentation.outputCancel
                         )
                         .frame(width: layout.frame.width, height: layout.frame.height, alignment: .top)
                         .position(

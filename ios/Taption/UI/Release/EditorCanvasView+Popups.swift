@@ -1614,6 +1614,8 @@ extension EditorCanvasView {
                     initialTab: autoCaptionMenuInitialTab,
                     precisionStep: clipAnalysisPrecisionStep,
                     subtitleAutoSnapEnabled: subtitleAutoSnapToCutEnabled,
+                    silenceCutSplitEnabled: silenceCutSplitEnabled,
+                    silenceCutAutoDeleteEnabled: silenceCutAutoDeleteEnabled,
                     clipAnalysisProgress: clipAnalysisProgress,
                     clipAnalysisProgressDetail: clipAnalysisProgressDetail,
                     canStartSpeakerRecognition: isVideoLoaded && timelineSubtitles.contains {
@@ -1671,7 +1673,11 @@ extension EditorCanvasView {
                         onStartRecognition: { authorization in
                             guard !isBatchCaptionQueueMode, !isDocumentEditingBlocked else { return }
                             onResetNLETimelineForFreshVAD()
-                            onStartWhisperRecognition(authorization)
+                            if silenceCutSplitEnabled {
+                                onStartSilencePreparedAutoCaption(authorization)
+                            } else {
+                                onStartWhisperRecognition(authorization)
+                            }
                             dismissAutoCaptionMenu()
                         }
                     ),
@@ -1724,6 +1730,22 @@ extension EditorCanvasView {
                     onStopRun: onStopCombinedAutoCaptionRun,
                     onChangePrecision: onChangeClipAnalysisPrecision,
                     onChangeSubtitleAutoSnap: onChangeSubtitleAutoSnapToCut,
+                    onChangeSilenceCutSplit: { enabled in
+                        if enabled && !editorInterfaceSettings.waveformVADEnabled {
+                            onApplyEditorInterfaceSettings(
+                                editorInterfaceSettings.updatingWaveformVADEnabled(true)
+                            )
+                        }
+                        onChangeSilenceCutSplit(enabled)
+                    },
+                    onChangeSilenceCutAutoDelete: { enabled in
+                        if enabled && !editorInterfaceSettings.waveformVADEnabled {
+                            onApplyEditorInterfaceSettings(
+                                editorInterfaceSettings.updatingWaveformVADEnabled(true)
+                            )
+                        }
+                        onChangeSilenceCutAutoDelete(enabled)
+                    },
                     onStartClipAnalysis: {
                         guard !isBatchCaptionQueueMode, !isDocumentEditingBlocked else { return }
                         // Background run (owner): start analysis, close the popup so
@@ -1741,6 +1763,7 @@ extension EditorCanvasView {
                         onApplyEditorInterfaceSettings(
                             editorInterfaceSettings.updatingWaveformVADEnabled(enabled)
                         )
+                        if !enabled { onChangeSilenceCutSplit(false) }
                     },
                     onSetCutAnalysisEnabled: { enabled in
                         onApplyEditorInterfaceSettings(

@@ -8,7 +8,8 @@ extension ContentViewModel {
         sourceName: String,
         resolution: CGSize,
         details: VideoFileExtendedMetadata,
-        sourceTimecode: VideoSourceTimecode?
+        sourceTimecode: VideoSourceTimecode?,
+        cutCandidatesOverride: TimelineCutBoundaryCandidateStore? = nil
     ) {
         let canonicalTotalFrames = nleTimelineClips.map(\.timelineEndFrame).max() ?? 0
         let transitionTotalFrames = NLEClipTransitionEngineAdapter.projection(
@@ -33,7 +34,8 @@ extension ContentViewModel {
             details: details,
             sourceTimecode: sourceTimecode
         )
-        timelineCutBoundaryCandidates = TimelineCutBoundaryCandidateStore.projectMetadata(
+        timelineCutBoundaryCandidates = cutCandidatesOverride
+            ?? TimelineCutBoundaryCandidateStore.projectMetadata(
             clips: nleTimelineClips,
             cutBoundaries: [],
             totalFrames: totalFrames

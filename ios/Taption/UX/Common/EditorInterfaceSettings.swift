@@ -123,6 +123,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         case subtitleSaveFormat
         case showsTimeFrameWidget
         case timeFrameWidgetLocation
+        case showsVADRegions
         case showsSubtitlePreviewWidget
         case showsSubtitleEditLog
         case autoCaptionEnabled
@@ -174,6 +175,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     static let defaultFastSearchMaximumRate = 6
     static let defaultTrackpadHapticsEnabled = true
     static let defaultShowsSubtitleEditLog = true
+    static let defaultShowsVADRegions = false
     static let minimumZoomWindowDurationSeconds: Double = 5
     static let maximumZoomWindowDurationSeconds: Double = 20
     static let defaultZoomWindowDurationSeconds: Double = 8
@@ -245,6 +247,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     var subtitleSaveFormat: SubtitleSaveFormat = .plain
     var showsTimeFrameWidget = true
     var timeFrameWidgetLocation: TimeFrameWidgetLocation = .playhead
+    var showsVADRegions = defaultShowsVADRegions
     var showsSubtitlePreviewWidget = true
     var showsSubtitleEditLog = defaultShowsSubtitleEditLog
     var autoCaptionEnabled = defaultAutoCaptionEnabled
@@ -378,6 +381,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         subtitleSaveFormat: SubtitleSaveFormat = .plain,
         showsTimeFrameWidget: Bool = true,
         timeFrameWidgetLocation: TimeFrameWidgetLocation = .playhead,
+        showsVADRegions: Bool = defaultShowsVADRegions,
         showsSubtitlePreviewWidget: Bool = true,
         showsSubtitleEditLog: Bool = defaultShowsSubtitleEditLog,
         waveformVADEnabled: Bool = defaultWaveformVADEnabled,
@@ -434,6 +438,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         self.fastSearchMaximumRate = Self.clampedFastSearchMaximumRate(
             fastSearchMaximumRate
         )
+        self.showsVADRegions = showsVADRegions
         self.showsSubtitleEditLog = showsSubtitleEditLog
         self.customTheme = Self.validatedCustomTheme(customTheme)
         self.selectedUserThemeID = selectedUserThemeID
@@ -491,6 +496,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             fastSearchMaximumRate
         )
         normalized.showsSubtitleEditLog = showsSubtitleEditLog
+        normalized.showsVADRegions = showsVADRegions
         normalized.autoCaptionUsesLoRA = autoCaptionUsesLoRA
         normalized.autoCaptionUsesDL = autoCaptionUsesDL
         normalized.clipAnalysisEnabled = clipAnalysisEnabled
@@ -778,6 +784,12 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         return copy.normalized
     }
 
+    func updatingShowsVADRegions(_ show: Bool) -> EditorInterfaceSettings {
+        var copy = self
+        copy.showsVADRegions = show
+        return copy.normalized
+    }
+
     func updatingShowsSubtitleEditLog(_ show: Bool) -> EditorInterfaceSettings {
         var copy = self
         copy.showsSubtitleEditLog = show
@@ -983,6 +995,10 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             forKey: .timeFrameWidgetLocation
         ) ?? .playhead
         let showsSubtitlePreviewWidget = try container.decodeIfPresent(Bool.self, forKey: .showsSubtitlePreviewWidget) ?? true
+        let showsVADRegions = try container.decodeIfPresent(
+            Bool.self,
+            forKey: .showsVADRegions
+        ) ?? Self.defaultShowsVADRegions
         let showsSubtitleEditLog = try container.decodeIfPresent(
             Bool.self,
             forKey: .showsSubtitleEditLog
@@ -1091,6 +1107,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawAccentTheme: accentTheme
         )
         decoded.autoCaptionEnabled = autoCaptionEnabled
+        decoded.showsVADRegions = showsVADRegions
         decoded.trackpadHapticsEnabled = trackpadHapticsEnabled
         decoded.fastSearchMaximumRate = fastSearchMaximumRate
         decoded.showsSubtitleEditLog = showsSubtitleEditLog
@@ -1142,6 +1159,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         try container.encode(normalized.showsTimeFrameWidget, forKey: .showsTimeFrameWidget)
         try container.encode(normalized.timeFrameWidgetLocation, forKey: .timeFrameWidgetLocation)
         try container.encode(normalized.showsSubtitlePreviewWidget, forKey: .showsSubtitlePreviewWidget)
+        try container.encode(normalized.showsVADRegions, forKey: .showsVADRegions)
         try container.encode(normalized.showsSubtitleEditLog, forKey: .showsSubtitleEditLog)
         try container.encode(normalized.autoCaptionEnabled, forKey: .autoCaptionEnabled)
         try container.encode(normalized.autoCaptionUsesLoRA, forKey: .autoCaptionUsesLoRA)

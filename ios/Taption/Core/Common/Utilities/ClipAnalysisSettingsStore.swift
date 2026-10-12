@@ -6,9 +6,10 @@ import Foundation
 enum ClipAnalysisSettingsStore {
     static let minimumPrecisionStep = -10
     static let maximumPrecisionStep = 10
-    /// Representative UI choices from the measured ladder. Raw persisted
-    /// levels remain -10...10 so existing projects/preferences are lossless.
-    static let selectablePrecisionSteps = [-10, -5, -1, 0, 1, 5, 6, 10]
+    /// Public seven-step ladder. Persisted values remain the sealed engine's
+    /// -10...10 levels so existing projects/preferences retain their meaning.
+    static let selectablePrecisionSteps = [-3, -2, -1, 0, 1, 2, 3]
+    private static let rawLevels = [-10, -5, -1, 0, 5, 6, 10]
     static var defaultPrecisionStep: Int {
         TaptionFactoryDefaults.current.clipAnalysisPrecisionStep
     }
@@ -16,16 +17,53 @@ enum ClipAnalysisSettingsStore {
     private static let precisionKey = "taption.clipAnalysis.precisionStep"
     private static let autoCutKey = "taption.clipAnalysis.autoCutDuringVAD"
     private static let subtitleAutoSnapKey = "taption.clipAnalysis.subtitleAutoSnapToCut"
+    private static let silenceCutSplitKey = "taption.clipAnalysis.silenceCutSplit"
+    private static let silenceCutAutoDeleteKey = "taption.clipAnalysis.silenceCutAutoDelete"
+
+    static func loadSilenceCutSplitEnabled() -> Bool {
+        UserDefaults.standard.bool(forKey: silenceCutSplitKey)
+            || loadSilenceCutAutoDeleteEnabled()
+    }
+
+    static func saveSilenceCutSplitEnabled(_ enabled: Bool) {
+        UserDefaults.standard.set(enabled, forKey: silenceCutSplitKey)
+        if !enabled { saveSilenceCutAutoDeleteEnabled(false) }
+    }
+
+    static func loadSilenceCutAutoDeleteEnabled() -> Bool {
+        UserDefaults.standard.bool(forKey: silenceCutAutoDeleteKey)
+    }
+
+    static func saveSilenceCutAutoDeleteEnabled(_ enabled: Bool) {
+        UserDefaults.standard.set(enabled, forKey: silenceCutAutoDeleteKey)
+        if enabled { UserDefaults.standard.set(true, forKey: silenceCutSplitKey) }
+    }
 
     static func clampedPrecisionStep(_ value: Int) -> Int {
         min(maximumPrecisionStep, max(minimumPrecisionStep, value))
     }
 
-    static func nextPrecisionStep(from value: Int, increasing: Bool) -> Int? {
-        let current = clampedPrecisionStep(value)
+    static func nextPrecisionStep(from displayStep: Int, increasing: Bool) -> Int? {
+        let current = min(3, max(-3, displayStep))
         return increasing
             ? selectablePrecisionSteps.first { $0 > current }
             : selectablePrecisionSteps.last { $0 < current }
+    }
+
+    static func rawPrecision(forDisplayStep step: Int) -> Int {
+        rawLevels[min(3, max(-3, step)) + 3]
+    }
+
+    static func displayStep(forRawPrecision raw: Int) -> Int {
+        switch clampedPrecisionStep(raw) {
+        case ..<(-5): return -3
+        case -5..<(-1): return -2
+        case -1: return -1
+        case 0: return 0
+        case 1...5: return 1
+        case 6: return 2
+        default: return 3
+        }
     }
 
     static func loadPrecisionStep() -> Int {

@@ -21,7 +21,42 @@ struct BatchCaptionQueuePanelLayoutTests {
             #expect(container.contains(result.frame))
             #expect(!result.frame.intersects(bar.insetBy(dx: -8, dy: -8)))
             #expect(trailing ? result.frame.minX > bar.maxX : result.frame.maxX < bar.minX)
+            let freeMinX = trailing ? bar.maxX + 8 : container.minX
+            let freeMaxX = trailing ? container.maxX : bar.minX - 8
+            #expect(result.frame.minX - freeMinX == freeMaxX - result.frame.maxX)
         }
+    }
+
+    @Test func queueCardHasEqualHorizontalMarginsInsideAvailableRegion() {
+        let bounds = CGRect(x: 100, y: 700, width: 900, height: 600)
+        let bar = CGRect(x: 450, y: 700, width: 260, height: 58)
+        for portrait in [false, true] {
+            for collapsed in [false, true] {
+                let layout = BatchCaptionQueuePanelLayout.resolve(
+                    container: bounds,
+                    transportFrames: portrait ? [bar] : [],
+                    controlColumnWidth: 0,
+                    prefersTrailing: false,
+                    isCollapsed: collapsed,
+                    prefersWideRows: portrait,
+                    gap: 8,
+                    minimumTouchHeight: 44
+                )
+                #expect(!layout.frame.isEmpty)
+                #expect(layout.frame.minX - bounds.minX == bounds.maxX - layout.frame.maxX)
+                #expect(layout.frame.minX - bounds.minX >= 8)
+                if portrait { #expect(!layout.frame.intersects(bar.insetBy(dx: -8, dy: -8))) }
+            }
+        }
+    }
+
+    @Test func narrowRegionKeepsBalancedMarginsAndTouchWidth() {
+        let bounds = CGRect(x: 100, y: 700, width: 250, height: 80)
+        let layout = resolve(collapsed: true, in: bounds, column: 0)
+        #expect(!layout.frame.isEmpty)
+        #expect(layout.frame.minX - bounds.minX == bounds.maxX - layout.frame.maxX)
+        #expect(layout.frame.minX - bounds.minX >= 8)
+        #expect(layout.frame.width >= 44)
     }
 
     @Test func duplicateAndReorderedBarsHaveDeterministicPlacement() {
@@ -71,7 +106,7 @@ struct BatchCaptionQueuePanelLayoutTests {
             controlColumnFrame: CGRect(x: 920, y: 700, width: 80, height: 200)
         )
         #expect(side.frame.width < wide.frame.width)
-        #expect(wide.frame == CGRect(x: 100, y: 972, width: 740, height: 320))
+        #expect(wide.frame == CGRect(x: 180, y: 972, width: 740, height: 320))
         #expect(!wide.frame.intersects(bar.insetBy(dx: -8, dy: -8)))
         #expect(bounds.contains(wide.frame))
     }
@@ -92,7 +127,8 @@ struct BatchCaptionQueuePanelLayoutTests {
             #expect(bounds.contains(layout.frame))
             #expect(!layout.frame.intersects(bar.insetBy(dx: -8, dy: -8)))
             #expect(!layout.frame.intersects(column.insetBy(dx: -8, dy: -8)))
-            #expect(layout.frame.minX == (trailing ? bounds.maxX - 740 : bounds.minX))
+            #expect(layout.frame.minX == bounds.minX + (bounds.width - 740) / 2)
+            #expect(layout.frame.minX - bounds.minX == bounds.maxX - layout.frame.maxX)
         }
     }
 }

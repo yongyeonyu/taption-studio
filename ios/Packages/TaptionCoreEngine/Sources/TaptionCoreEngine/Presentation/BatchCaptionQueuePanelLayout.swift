@@ -106,11 +106,13 @@ public struct PackagedBatchCaptionQueuePanelLayout: Equatable, Sendable {
         }) else {
             return Self(frame: .zero, collapsedHeight: collapsedHeight)
         }
-        let width = min(maximumWidth, region.width)
+        let horizontalInset = min(gap, max(0, (region.width - minimumWidth) / 2))
+        let paddedRegion = region.insetBy(dx: horizontalInset, dy: 0)
+        let width = min(maximumWidth, paddedRegion.width)
         let height = isCollapsed ? collapsedHeight
             : (prefersWideRows ? min(expandedHeight, region.height) : region.height)
         return Self(frame: CGRect(
-            x: prefersTrailing ? region.maxX - width : region.minX,
+            x: paddedRegion.midX - width / 2,
             y: prefersWideRows ? region.maxY - height : region.minY,
             width: width,
             height: height

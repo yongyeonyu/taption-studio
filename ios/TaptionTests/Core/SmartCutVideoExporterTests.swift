@@ -250,7 +250,9 @@ struct SmartCutVideoExporterTests {
             let sourceURL = directory.appendingPathComponent("bframes.mov")
             try await Self.writeFixture(to: sourceURL, audioSampleRate: sampleRate, reordered: true)
             let asset = AVURLAsset(url: sourceURL)
-            let ranges = [15..<76, 5..<29, 60..<89]
+            // Short clips around GOP boundaries and reordered source ranges
+            // expose a one-sample drift that a duration-only check can miss.
+            let ranges = [15..<76, 5..<29, 60..<89, 1..<2, 29..<30, 40..<69]
             var cursor = 0
             var expectedAudio: [Float32] = []
             let sourceAudio = try await Self.decodedPCM(of: asset, sampleRate: sampleRate)
@@ -276,7 +278,11 @@ struct SmartCutVideoExporterTests {
             for (offset, frame) in expectedFrames.enumerated() where offset < decoded.count {
                 #expect(abs(Int(decoded[offset]) - Int(Self.gray(frame))) <= 3, "B-frame cut \(sampleRate) Hz frame \(offset)")
             }
-            let actual = try await Self.decodedPCM(of: output, sampleRate: sampleRate)
+            let timeline = try await Self.decodedPCMTimeline(of: output, sampleRate: sampleRate)
+            let actual = timeline.values
+            #expect(timeline.firstSample == 0)
+            #expect(timeline.discontinuities.isEmpty, "PCM output must have no missing or repeated samples at cuts")
+            #expect(timeline.lastSampleEnd == Int64(expectedAudio.count))
             #expect(actual.count == expectedAudio.count)
             let mismatches = zip(actual, expectedAudio).enumerated().filter { $0.element.0 != $0.element.1 }
             if let first = mismatches.first {
@@ -287,6 +293,127 @@ struct SmartCutVideoExporterTests {
                       "maximumError", mismatches.map { abs($0.element.0 - $0.element.1) }.max() ?? 0)
             }
             #expect(zip(actual, expectedAudio).allSatisfy { $0 == $1 }, "PCM samples must not receive another lossy encode or a sample shift")
+
+            let gapURL = directory.appendingPathComponent("gap.mov")
+            let invalidSegments = [
+                SmartCutVideoSegment(asset: asset, sourceStart: Self.syncTime(5), sourceEnd: Self.syncTime(20),
+                                     outputStart: .zero, outputEnd: Self.syncTime(15)),
+                SmartCutVideoSegment(asset: asset, sourceStart: Self.syncTime(30), sourceEnd: Self.syncTime(45),
+                                     outputStart: Self.syncTime(16), outputEnd: Self.syncTime(31))
+            ]
+            do {
+                _ = try await SmartCutVideoExporter.export(request: .init(
+                    segments: invalidSegments, cues: [], subtitleLanguageCode: "und", outputURL: gapURL
+                ), reportProgress: { _ in })
+                Issue.record("A timeline gap must not silently shift the audio")
+            } catch {
+                #expect(error as? SmartCutVideoExportError == .incompatibleSources("timeline_gap_or_overlap"))
+            }
+            #expect(!FileManager.default.fileExists(atPath: gapURL.path))
+
+            let retimedURL = directory.appendingPathComponent("retimed.mov")
+            do {
+                _ = try await SmartCutVideoExporter.export(request: .init(
+                    segments: [SmartCutVideoSegment(
+                        asset: asset, sourceStart: Self.syncTime(5), sourceEnd: Self.syncTime(20),
+                        outputStart: .zero, outputEnd: Self.syncTime(16)
+                    )], cues: [], subtitleLanguageCode: "und", outputURL: retimedURL
+                ), reportProgress: { _ in })
+                Issue.record("An unsupported speed change must not trim audio against unretimed video")
+            } catch {
+                #expect(error as? SmartCutVideoExportError == .incompatibleSources("source_output_duration_mismatch"))
+            }
+            #expect(!FileManager.default.fileExists(atPath: retimedURL.path))
+        }
+    }
+
+    @Test func exportKeepsAACSpeechSampleAlignedAcrossCuts() async throws {
+        let bundle = Bundle(for: SmartCutFixtureBundleToken.self)
+        let sourceURL = try #require(
+            bundle.url(forResource: "burned_export_sample_30s", withExtension: "mp4", subdirectory: "Fixtures/BurnedExport")
+                ?? bundle.url(forResource: "burned_export_sample_30s", withExtension: "mp4")
+        )
+        let asset = AVURLAsset(url: sourceURL)
+        let sampleRate: Int32 = 22_050
+        let sourceRanges = [2..<3, 10..<11, 27..<28]
+        let segments = sourceRanges.enumerated().map { index, seconds in
+            SmartCutVideoSegment(
+                asset: asset,
+                sourceStart: CMTime(seconds: Double(seconds.lowerBound), preferredTimescale: 600),
+                sourceEnd: CMTime(seconds: Double(seconds.upperBound), preferredTimescale: 600),
+                outputStart: CMTime(seconds: Double(index), preferredTimescale: 600),
+                outputEnd: CMTime(seconds: Double(index + 1), preferredTimescale: 600)
+            )
+        }
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("SmartCutAAC-\(UUID())")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let outputURL = directory.appendingPathComponent("cut.mov")
+        let diagnostics = try await SmartCutVideoExporter.export(request: .init(
+            segments: segments, cues: [], subtitleLanguageCode: "und", outputURL: outputURL
+        ), reportProgress: { _ in })
+        #expect(diagnostics.hasAudio)
+        let timeline = try await Self.decodedPCMTimeline(of: AVURLAsset(url: outputURL), sampleRate: sampleRate)
+        #expect(try await Self.decodedGrayLevels(of: AVURLAsset(url: outputURL)).count == 90)
+        #expect(timeline.firstSample == 0)
+        #expect(timeline.lastSampleEnd == 3 * Int64(sampleRate))
+        #expect(timeline.discontinuities.isEmpty)
+        #expect(timeline.values.count == 3 * Int(sampleRate))
+        // Independent FFmpeg 9.0.2 reference: decode the fixture with
+        // aresample=async=1:first_pts=0 so its three missing AAC packets
+        // retain their real timeline positions. Comparing against a flat
+        // AVAssetReader array would hide those timestamp gaps.
+        let probePositions = [1_024, 2_048, 4_096, 8_192, 12_000, 16_000, 20_000]
+        let reference: [[Float32]] = [
+            [-0.01927025, 0.14683898, -0.17043012, 0.10981060, -0.08269372, -0.11230196, 0.36612785],
+            [0.00006915, 0.32343423, -0.03670148, -0.05706484, 0.31582996, 0.05585296, -0.17717150],
+            [0.00089854, -0.02572150, -0.10223760, -0.08416461, -0.04314152, -0.04043439, -0.30432647]
+        ]
+        for cut in sourceRanges.indices {
+            for (probe, expected) in zip(probePositions, reference[cut]) {
+                let actual = timeline.values[cut * Int(sampleRate) + probe]
+                #expect(abs(actual - expected) < 0.002, "AAC cut \(cut + 1) drifted at sample \(probe)")
+            }
+        }
+    }
+
+    @Test func exportKeepsTimelineWhenMiddleClipHasNoAudioTrack() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("SmartCutSilent-\(UUID())")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let spokenURL = directory.appendingPathComponent("spoken.mov")
+        let silentURL = directory.appendingPathComponent("silent.mov")
+        try await Self.writeFixture(to: spokenURL, audioSampleRate: 48_000, reordered: true)
+        try await Self.writeFixture(to: silentURL, reordered: true, fractionalFrameRate: true)
+        let spoken = AVURLAsset(url: spokenURL)
+        let silent = AVURLAsset(url: silentURL)
+        let ranges = [(spoken, 5..<20), (silent, 15..<30), (spoken, 40..<55)]
+        let segments = ranges.enumerated().map { index, part in
+            SmartCutVideoSegment(asset: part.0,
+                sourceStart: Self.syncTime(part.1.lowerBound), sourceEnd: Self.syncTime(part.1.upperBound),
+                outputStart: Self.syncTime(index * 15), outputEnd: Self.syncTime((index + 1) * 15))
+        }
+        let outputURL = directory.appendingPathComponent("out.mov")
+        let diagnostics = try await SmartCutVideoExporter.export(request: .init(
+            segments: segments, cues: [], subtitleLanguageCode: "und", outputURL: outputURL
+        ), reportProgress: { _ in })
+        #expect(diagnostics.hasAudio)
+        let output = AVURLAsset(url: outputURL)
+        let sourcePCM = try await Self.decodedPCM(of: spoken, sampleRate: 48_000)
+        let count = Self.sample(frame: 15, rate: 48_000)
+        let expected = Array(sourcePCM[Self.sample(frame: 5, rate: 48_000)..<Self.sample(frame: 5, rate: 48_000) + count])
+            + Array(repeating: Float32.zero, count: count)
+            + Array(sourcePCM[Self.sample(frame: 40, rate: 48_000)..<Self.sample(frame: 40, rate: 48_000) + count])
+        let timeline = try await Self.decodedPCMTimeline(of: output, sampleRate: 48_000)
+        #expect(timeline.firstSample == 0)
+        #expect(timeline.discontinuities.isEmpty)
+        #expect(timeline.values.count == expected.count)
+        #expect(timeline.values == expected, "A silent clip must occupy its exact sample window")
+        let frames = try await Self.decodedGrayLevels(of: output)
+        let expectedFrames = ranges.flatMap { Array($0.1) }
+        #expect(frames.count == expectedFrames.count)
+        for (offset, sourceFrame) in expectedFrames.enumerated() where offset < frames.count {
+            #expect(abs(Int(frames[offset]) - Int(Self.gray(sourceFrame))) <= 3)
         }
     }
 
@@ -300,8 +427,14 @@ struct SmartCutVideoExporterTests {
 
     // MARK: - Fixture
 
-    private static func writeFixture(to url: URL, audioSampleRate: Int32? = nil, reordered: Bool = false) async throws {
+    private static func writeFixture(
+        to url: URL,
+        audioSampleRate: Int32? = nil,
+        reordered: Bool = false,
+        fractionalFrameRate: Bool = false
+    ) async throws {
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+        let useFractionalRate = audioSampleRate != nil || fractionalFrameRate
         writer.movieTimeScale = audioSampleRate == 44_100 ? 4_410_000 : 240_000
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
             AVVideoCodecKey: AVVideoCodecType.h264,
@@ -314,7 +447,7 @@ struct SmartCutVideoExporterTests {
             ]
         ])
         input.expectsMediaDataInRealTime = false
-        input.mediaTimeScale = audioSampleRate == nil ? fps : 30_000
+        input.mediaTimeScale = useFractionalRate ? 30_000 : fps
         let adaptor = AVAssetWriterInputPixelBufferAdaptor(
             assetWriterInput: input,
             sourcePixelBufferAttributes: [
@@ -376,7 +509,7 @@ struct SmartCutVideoExporterTests {
             CVPixelBufferUnlockBaseAddress(pixelBuffer, [])
             #expect(adaptor.append(
                 pixelBuffer,
-                withPresentationTime: audioSampleRate == nil ? CMTime(value: CMTimeValue(index), timescale: fps) : syncTime(index)
+                withPresentationTime: useFractionalRate ? syncTime(index) : CMTime(value: CMTimeValue(index), timescale: fps)
             ))
             index += 1
             if index == frameCount { input.markAsFinished() }
@@ -412,8 +545,16 @@ struct SmartCutVideoExporterTests {
     }
 
     private static func decodedPCM(of asset: AVAsset, sampleRate: Int32) async throws -> [Float32] {
+        try await decodedPCMTimeline(of: asset, sampleRate: sampleRate).values
+    }
+
+    private static func decodedPCMTimeline(
+        of asset: AVAsset,
+        sampleRate: Int32
+    ) async throws -> (values: [Float32], firstSample: Int64?, lastSampleEnd: Int64, discontinuities: [Int64]) {
         let track = try #require(try await asset.loadTracks(withMediaType: .audio).first)
         let reader = try AVAssetReader(asset: asset)
+        defer { reader.cancelReading() }
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
             AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: sampleRate, AVNumberOfChannelsKey: 1,
             AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true,
@@ -422,7 +563,16 @@ struct SmartCutVideoExporterTests {
         reader.add(output)
         #expect(reader.startReading())
         var values: [Float32] = []
+        var firstSample: Int64?
+        var expectedNextSample: Int64?
+        var discontinuities: [Int64] = []
         while let sample = output.copyNextSampleBuffer(), let block = CMSampleBufferGetDataBuffer(sample) {
+            let sampleStart = CMSampleBufferGetPresentationTimeStamp(sample)
+                .convertScale(sampleRate, method: .roundHalfAwayFromZero).value
+            if firstSample == nil { firstSample = sampleStart }
+            if let expectedNextSample, sampleStart != expectedNextSample {
+                discontinuities.append(sampleStart - expectedNextSample)
+            }
             var chunk = [Float32](repeating: 0, count: CMSampleBufferGetNumSamples(sample))
             let count = chunk.count * 4
             let result = chunk.withUnsafeMutableBytes { raw in
@@ -430,15 +580,17 @@ struct SmartCutVideoExporterTests {
             }
             #expect(result == noErr)
             values.append(contentsOf: chunk)
+            expectedNextSample = sampleStart + Int64(chunk.count)
         }
         #expect(reader.status == .completed)
-        return values
+        return (values, firstSample, expectedNextSample ?? 0, discontinuities)
     }
 
     /// Center-pixel green channel of every decoded frame, in presentation order.
     private static func decodedGrayLevels(of asset: AVAsset) async throws -> [UInt8] {
         let track = try #require(try await asset.loadTracks(withMediaType: .video).first)
         let reader = try AVAssetReader(asset: asset)
+        defer { reader.cancelReading() }
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
         ])
@@ -459,3 +611,5 @@ struct SmartCutVideoExporterTests {
         return levels
     }
 }
+
+private final class SmartCutFixtureBundleToken: NSObject {}

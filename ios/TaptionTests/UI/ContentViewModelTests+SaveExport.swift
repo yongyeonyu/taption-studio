@@ -11,6 +11,96 @@ import Testing
 // the non-ad tests recovered from the removed monetization test file, adapted to
 // the direct-save flow.
 extension ContentViewModelTests {
+    @Test func explicitQueueSavePublishesIndividualAndCollectionEvenWhenSubtitleIsClean() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("queue-explicit-save-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let collection = root.appendingPathComponent("collection", isDirectory: true)
+        let queueStore = BatchCaptionQueueStore(rootURL: root.appendingPathComponent("queue"))
+        let localProject = LocalAISSProjectStore(projectDirectoryURL: root.appendingPathComponent("projects"))
+        let suiteName = "QueueExplicitSave.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let recentStore = RecentProjectStore(defaults: defaults, storageKey: suiteName)
+        let model = ContentViewModel(previewMode: false, recentProjectStore: recentStore,
+            localProjectStore: localProject)
+        model.selectedPhotoLibraryVideoIdentifier = "queue-explicit-save-media"
+        model.videoState = VideoPresentationState(
+            currentTime: 0, duration: 3, currentFrame: 0, totalFrames: 90,
+            fps: 30, resolution: CGSize(width: 1920, height: 1080), sourceName: "Queue Item.mov"
+        )
+        model.subtitles = [SubtitleSegment(index: 1, start: 0, end: 1.2, text: "Queue subtitle")]
+
+        // A completed queue card opens its checkpoint, not an individual edit.
+        let workingURL = root.appendingPathComponent("checkpoint/project.fcpxml")
+        #expect(await model.saveProjectAsFCPXML(to: workingURL, reason: "queue_fixture", silent: true))
+        model.resetSubtitleSaveBaseline()
+        var job = BatchCaptionQueueJob()
+        var item = BatchCaptionQueueItem(source: .photos("queue-explicit-save-media"),
+            displayName: "Queue Item.mov")
+        item.phase = .completed
+        job.items = [item]
+        job.phase = .completed
+        job.collectionFolder = .init(url: collection)
+        try await queueStore.save(job)
+        let session = try BatchCaptionQueueEditorSession(job: job, item: item, workingURL: workingURL) { url in
+            let savedAt = try BatchCaptionCollectionStore.recordUserEdit(job: job, item: item, project: url)
+            var editedJob = job
+            editedJob.items[0].hasUserEdits = true
+            editedJob.items[0].lastUserEditAt = savedAt
+            editedJob.items[0].editGeneration = 1
+            try await queueStore.save(editedJob)
+        }
+        model.batchCaptionQueueEditorSession = session
+        let individualURL = session.individualURL
+
+        // Automatic clean exit must leave the queue preview unpromoted.
+        #expect(await model.saveProjectAsFCPXML(to: workingURL, reason: "edit_mode_exit", silent: true))
+        #expect(!FileManager.default.fileExists(atPath: individualURL.path))
+        #expect(try await queueStore.restore()?.items[0].hasUserEdits == false)
+
+        model.requestProjectSave()
+        await waitForViewModelTasks(until: { model.explicitProjectSaveTask == nil })
+        #expect(model.statusMessage.hasPrefix("Project saved:"))
+        #expect(model.loadedAISSProjectURL?.standardizedFileURL == individualURL.standardizedFileURL)
+        #expect(FileManager.default.fileExists(atPath: individualURL.path))
+        let srtURL = TaptionFCPXMLProjectWriter.srtSidecarURL(for: individualURL)
+        #expect(try String(contentsOf: srtURL, encoding: .utf8).contains("Queue subtitle"))
+        let manifestURL = collection.appendingPathComponent("collection.json")
+        let document = try JSONDecoder().decode(BatchCaptionCollectionStore.Document.self,
+            from: Data(contentsOf: manifestURL))
+        let child = try #require(document.manifest.children.first)
+        #expect(child.id == item.id)
+        #expect(child.projectRelativePath == "children/\(item.id.uuidString)/edits/0/project.fcpxml")
+        #expect(document.queue.items[0].hasUserEdits == true)
+        #expect(try await queueStore.restore()?.items[0].hasUserEdits == true)
+        #expect(recentStore.load().first?.sourceKind == .collectionChildProject)
+
+        // An edit to that same child must replace its own SRT without changing
+        // the collection's selected project path.
+        let subtitleID = try #require(model.subtitles.first?.id)
+        model.updateSubtitleText(for: subtitleID, to: "Edited queue subtitle")
+        model.requestProjectSave()
+        await waitForViewModelTasks(until: {
+            model.explicitProjectSaveTask == nil && !model.hasUnsavedPersistenceMetadataChanges
+        })
+        #expect(try String(contentsOf: srtURL, encoding: .utf8).contains("Edited queue subtitle"))
+        let updatedDocument = try JSONDecoder().decode(BatchCaptionCollectionStore.Document.self,
+            from: Data(contentsOf: manifestURL))
+        #expect(updatedDocument.manifest.children.first?.projectRelativePath == child.projectRelativePath)
+
+        model.batchCaptionQueueEditorSession = try BatchCaptionQueueEditorSession(
+            job: job, item: item, workingURL: individualURL
+        ) { _ in throw BatchCaptionQueueError.accessExpired }
+        #expect(!(await model.saveProjectAsFCPXML(to: individualURL, reason: "save_action")))
+        #expect(model.statusMessage == AppUIStrings.localProjectSaveFailed(
+            BatchCaptionQueueError.accessExpired.localizedDescription
+        ))
+        let reopened = ContentViewModel(previewMode: false, localProjectStore: localProject)
+        #expect(reopened.loadFCPXMLProject(from: individualURL))
+        #expect(reopened.subtitles.map(\.text) == ["Edited queue subtitle"])
+    }
+
     @Test func savingSubtitleStyleDefaultDoesNotApplyOrDirtyCurrentProject() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

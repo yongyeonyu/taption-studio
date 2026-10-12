@@ -397,6 +397,28 @@ import UIKit
         }
     }
 
+    @Test func helpShowsSeparatedCombinationKeysAndBriefTitles() throws {
+        let entries = Dictionary(uniqueKeysWithValues: KeyboardShortcutCatalog.helpSections()
+            .flatMap(\.entries)
+            .map { ($0.id, $0) })
+        let softBreak = try #require(entries["soft_break"])
+        let undoRedo = try #require(entries["undo_redo"])
+        let moveClip = try #require(entries["move_clip"])
+        #expect(softBreak.keys == ["⇧+Return"])
+        #expect(undoRedo.keys == ["⌘+Z", "⇧+⌘+Z / ⌘+Y"])
+        #expect(moveClip.keys == ["⌘+⌥+←", "⌘+⌥+→"])
+        #expect(KeyboardShortcutCatalog.helpDisplayString(for: .init(
+            keyInput: "g", modifiers: [.command, .shift]
+        )) == "⌘+⇧+G")
+        #expect(KeyboardShortcutCatalog.helpDisplayString(for: .init(
+            keyInput: "space", modifiers: []
+        )) == "Space")
+        for entry in entries.values {
+            #expect(!entry.fallbackLabel.contains("\n"))
+            #expect(entry.fallbackLabel.count <= 32)
+        }
+    }
+
     @Test func remappingKeepsDirectionsSeparateAndDerivesHelpAndHUDFromOneChord() throws {
         let override = KeyboardShortcutCatalog.Override(
             actionID: "step_frame_next",
@@ -404,7 +426,7 @@ import UIKit
         )
         let sections = KeyboardShortcutCatalog.helpSections(overrides: [override])
         let entry = try #require(sections.flatMap(\.entries).first { $0.id == "step_frame" })
-        #expect(entry.keys == ["←", "⌘G"])
+        #expect(entry.keys == ["←", "⌘+G"])
         let spec = try #require(KeyboardShortcutCatalog.effectiveKeyCommandSpecs(
             host: .global,
             availability: .interactiveOnly,

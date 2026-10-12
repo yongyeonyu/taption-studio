@@ -595,7 +595,7 @@ struct VideoCutAnalysisWindowedRunnerTests {
         )
         let speech = [WaveformSpeechRange(start: 10, end: 57)]
         let selected = VideoCutAnalysisInspectionPolicy.plan(
-            totalFrames: 2048, fps: fps, precisionStep: 5,
+            totalFrames: 2048, fps: fps, precisionStep: -1,
             speechRanges: speech, hasCompletedVAD: true
         )
         var runs: [[String: Any]] = []
@@ -642,6 +642,182 @@ struct VideoCutAnalysisWindowedRunnerTests {
         #expect(recovery.frames.contains(1680))
     }
 
+    @Test(.timeLimit(.minutes(30)))
+    func sevenStepLadderMeasuresFirstCutTotalCostAndAuthoredRecall() async throws {
+        let fps = 30.0
+        let authored = [120, 330, 1024, 1680, 1920]
+        let frameCount = 2048
+        let url = try await Self.makeFixture(
+            fps: fps, frameCount: frameCount, cutFrames: authored
+        )
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let asset = AVURLAsset(url: url)
+        let metadata = CutAnalysisSourceMetadata(
+            sourceFPS: fps, totalFrames: frameCount,
+            durationSeconds: Double(frameCount) / fps
+        )
+        let speech = [WaveformSpeechRange(start: 10, end: 57)]
+        var rows: [[String: Any]] = []
+        for (pass, displaySteps) in [Array(-3...3), Array((-3...3).reversed())].enumerated() {
+            for displayStep in displaySteps {
+                let rawLevel = ClipAnalysisSettingsStore.rawPrecision(
+                    forDisplayStep: displayStep
+                )
+                let inspection = VideoCutAnalysisInspectionPolicy.plan(
+                    totalFrames: frameCount, fps: fps, precisionStep: rawLevel,
+                    speechRanges: speech, hasCompletedVAD: true
+                )
+                let levelQualified = VideoClipAnalysisFeaturePlanPolicy.usesLevelQualifiedCache(
+                    intent: .standaloneManual, rawPrecisionStep: rawLevel
+                )
+                let recorder = CutWindowCallbackRecorder()
+                let started = ProcessInfo.processInfo.systemUptime
+                let output = try await VideoCutAnalysisWindowedRunner.analyze(
+                    asset: asset, metadata: metadata,
+                    level: CutAnalysisLevel(validating: rawLevel),
+                    levelQualified: levelQualified, pacesForInteractionAndHeat: false,
+                    cancellationToken: CutAnalysisCancellationToken(),
+                    contextFrames: VideoCutAnalysisWindow.contextFrames(for: inspection),
+                    inspection: inspection,
+                    boundaryResolved: { cut, index in
+                        await recorder.append(frame: cut.frame, index: index)
+                    }
+                )
+                let elapsed = ProcessInfo.processInfo.systemUptime - started
+                let detected = output.result.detectedFrames
+                #expect(output.result.decodedFrameCount == inspection.inspectedFrameCount)
+                #expect(detected.allSatisfy(inspection.contains))
+                #expect(await recorder.frames == detected)
+                rows.append([
+                    "pass": pass == 0 ? "ascending" : "descending",
+                    "display_step": displayStep,
+                    "sealed_raw_level": rawLevel,
+                    "level_qualified_cache": levelQualified,
+                    "inspected_frames": inspection.inspectedFrameCount,
+                    "decoded_frames_with_context": output.decodedFramesIncludingContext,
+                    "first_cut_seconds": await recorder.firstPublicationElapsed ?? -1,
+                    "total_seconds": elapsed,
+                    "authored_hits": authored.filter(detected.contains),
+                    "extra_frames": detected.filter { !authored.contains($0) },
+                    "detected_frames": detected
+                ])
+            }
+        }
+        let data = try JSONSerialization.data(withJSONObject: rows, options: [.sortedKeys])
+        print("CUT013P432_FINAL_LADDER " + String(decoding: data, as: UTF8.self))
+    }
+
+    @Test(.timeLimit(.minutes(15)))
+    func levelQualifiedPreparationCandidateMeasuresSevenStepParityAndCost() async throws {
+        let fps = 30.0
+        let authored = [120, 330, 1024, 1680, 1920]
+        let frameCount = 2048
+        let url = try await Self.makeFixture(
+            fps: fps, frameCount: frameCount, cutFrames: authored
+        )
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let asset = AVURLAsset(url: url)
+        let metadata = CutAnalysisSourceMetadata(
+            sourceFPS: fps, totalFrames: frameCount,
+            durationSeconds: Double(frameCount) / fps
+        )
+        let speech = [WaveformSpeechRange(start: 10, end: 57)]
+        var rows: [[String: Any]] = []
+        for displayStep in -3...3 {
+            let rawLevel = ClipAnalysisSettingsStore.rawPrecision(
+                forDisplayStep: displayStep
+            )
+            let inspection = VideoCutAnalysisInspectionPolicy.plan(
+                totalFrames: frameCount, fps: fps, precisionStep: rawLevel,
+                speechRanges: speech, hasCompletedVAD: true
+            )
+            let recorder = CutWindowCallbackRecorder()
+            let started = ProcessInfo.processInfo.systemUptime
+            let output = try await VideoCutAnalysisWindowedRunner.analyze(
+                asset: asset, metadata: metadata,
+                level: CutAnalysisLevel(validating: rawLevel),
+                levelQualified: true, pacesForInteractionAndHeat: false,
+                cancellationToken: CutAnalysisCancellationToken(),
+                contextFrames: VideoCutAnalysisWindow.contextFrames(for: inspection),
+                inspection: inspection,
+                boundaryResolved: { cut, index in
+                    await recorder.append(frame: cut.frame, index: index)
+                }
+            )
+            let detected = output.result.detectedFrames
+            #expect(output.result.decodedFrameCount == inspection.inspectedFrameCount)
+            #expect(detected.allSatisfy(inspection.contains))
+            #expect(await recorder.frames == detected)
+            rows.append([
+                "display_step": displayStep,
+                "sealed_raw_level": rawLevel,
+                "first_cut_seconds": await recorder.firstPublicationElapsed ?? -1,
+                "total_seconds": ProcessInfo.processInfo.systemUptime - started,
+                "authored_hits": authored.filter(detected.contains),
+                "extra_frames": detected.filter { !authored.contains($0) },
+                "detected_frames": detected,
+                "inspected_frames": inspection.inspectedFrameCount,
+                "decoded_frames_with_context": output.decodedFramesIncludingContext
+            ])
+        }
+        let data = try JSONSerialization.data(withJSONObject: rows, options: [.sortedKeys])
+        print("CUT013P432_LEVEL_QUALIFIED " + String(decoding: data, as: UTF8.self))
+    }
+
+    @Test(.timeLimit(.minutes(30)), .enabled(if: FileManager.default.fileExists(
+        atPath: NSHomeDirectory() + "/Documents/CUT013P432/level-ladder.mp4"
+    )))
+    func qualifiedPreparationMatchesAllLevelPrimaryOnSixtyThreeCutFixture() async throws {
+        let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("CUT013P432", isDirectory: true)
+        let movie = folder.appendingPathComponent("level-ladder.mp4")
+        let truthURL = folder.appendingPathComponent("level-ladder-ground-truth.json")
+        let truth = try #require(
+            JSONSerialization.jsonObject(with: Data(contentsOf: truthURL)) as? [String: Any]
+        )
+        let boundaries = try #require(truth["boundaries"] as? [[String: Any]])
+        let authored = Set(boundaries.compactMap { $0["frame"] as? Int })
+        #expect(authored.count == 63)
+        let source = CutAnalysisAssetSource(
+            asset: AVURLAsset(url: movie),
+            metadata: CutAnalysisSourceMetadata(
+                sourceFPS: 30, totalFrames: 2880, durationSeconds: 96
+            )
+        )
+        let analyzer = try TaptionCutAnalyzer()
+        let allLevelCache = try await analyzer.prepare(source: source)
+        var rows: [[String: Any]] = []
+        for displayStep in -3...3 {
+            let raw = ClipAnalysisSettingsStore.rawPrecision(forDisplayStep: displayStep)
+            let level = try CutAnalysisLevel(validating: raw)
+            let reference = try await analyzer.analyze(prepared: allLevelCache, level: level)
+            let started = ProcessInfo.processInfo.systemUptime
+            let qualifiedCache = try await analyzer.prepare(source: source, level: level)
+            let preparedSeconds = ProcessInfo.processInfo.systemUptime - started
+            let candidate = try await analyzer.analyze(prepared: qualifiedCache, level: level)
+            let parity = candidate.detectedFrames == reference.detectedFrames
+            if displayStep <= -2 { #expect(parity) }
+            rows.append([
+                "display_step": displayStep,
+                "sealed_raw_level": raw,
+                "authored_hits": candidate.detectedFrames.filter(authored.contains).count,
+                "extra_count": candidate.detectedFrames.filter { !authored.contains($0) }.count,
+                "cut_frames": candidate.detectedFrames,
+                "level_qualified_preparation_seconds": preparedSeconds,
+                "level_qualified_total_seconds": ProcessInfo.processInfo.systemUptime - started,
+                "parity_with_all_level_primary": parity,
+                "missing_vs_all_level_primary": reference.detectedFrames.filter {
+                    !candidate.detectedFrames.contains($0)
+                },
+                "added_vs_all_level_primary": candidate.detectedFrames.filter {
+                    !reference.detectedFrames.contains($0)
+                }
+            ])
+        }
+        let data = try JSONSerialization.data(withJSONObject: rows, options: [.sortedKeys])
+        print("CUT013P432_63_CUT_PARITY " + String(decoding: data, as: UTF8.self))
+    }
+
     @Test func shortVADContextKeepsAuthoredEdgeCuts() async throws {
         let fps = 30.0
         let url = try await Self.makeFixture(
@@ -650,7 +826,7 @@ struct VideoCutAnalysisWindowedRunnerTests {
         )
         defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
         let inspection = VideoCutAnalysisInspectionPolicy.plan(
-            totalFrames: 2048, fps: fps, precisionStep: 5,
+            totalFrames: 2048, fps: fps, precisionStep: -1,
             speechRanges: [.init(start: 10, end: 57)], hasCompletedVAD: true
         )
         #expect(VideoCutAnalysisWindow.contextFrames(for: inspection) == 64)
@@ -685,7 +861,7 @@ struct VideoCutAnalysisWindowedRunnerTests {
         )
         defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
         let inspection = VideoCutAnalysisInspectionPolicy.plan(
-            totalFrames: frames, fps: fps, precisionStep: 5,
+            totalFrames: frames, fps: fps, precisionStep: -1,
             speechRanges: [
                 .init(start: 67.5, end: 72),
                 .init(start: 135.9, end: 140.4)
@@ -716,7 +892,7 @@ struct VideoCutAnalysisWindowedRunnerTests {
         let token = CutAnalysisCancellationToken()
         token.cancel()
         let inspection = VideoCutAnalysisInspectionPolicy.plan(
-            totalFrames: 2048, fps: 30, precisionStep: 5,
+            totalFrames: 2048, fps: 30, precisionStep: -1,
             speechRanges: [.init(start: 10, end: 57)], hasCompletedVAD: true
         )
         do {

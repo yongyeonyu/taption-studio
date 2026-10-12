@@ -7,7 +7,8 @@ extension ContentViewModel {
         _ clipID: String,
         atFrame splitFrame: Int,
         defersExpensiveMediaRefresh: Bool = false,
-        allowsSubtitleAutoSnap: Bool = true
+        allowsSubtitleAutoSnap: Bool = true,
+        cutOrigin: TimelineCutBoundaryCandidate.Origin = .manual
     ) -> Bool {
         let operationStartedAt = ProcessInfo.processInfo.systemUptime
         guard case let .success(.cutAdded(result)) = NLESingleVideoTrackEditor.apply(
@@ -57,6 +58,15 @@ extension ContentViewModel {
         cancelNLEClipTransitionDraftForTopologyMutation()
         reconcileNLERuntimeAssets(previousClips: previousClips, updatedClips: result.clips)
         nleTimelineClips = result.clips
+        timelineCutBoundaryCandidates = timelineCutBoundaryCandidates.merging(
+            [TimelineCutBoundaryCandidate(
+                frame: result.splitFrame,
+                kind: .exact,
+                origin: cutOrigin
+            )],
+            totalFrames: result.timelineTotalFrames
+        )
+        refreshCutBoundaryUnsavedChanges(scheduleAutosave: false)
         nleClipTransitions = retargetedTransitions
         nleClipTransitionDetailsByPair = retargetedDetailsByPair
         nleClipTransitionSubtitleAdjustmentByPair = Dictionary(
@@ -101,7 +111,8 @@ extension ContentViewModel {
                 sourceName: result.clips.first(where: { $0.id == result.rightClipID })?.displayName ?? videoState.sourceName,
                 resolution: videoState.resolution,
                 details: videoState.details,
-                sourceTimecode: videoState.sourceTimecode
+                sourceTimecode: videoState.sourceTimecode,
+                cutCandidatesOverride: timelineCutBoundaryCandidates
             )
         }
         if !defersExpensiveMediaRefresh {
@@ -144,6 +155,7 @@ extension ContentViewModel {
                 "merged_subtitle_count": .int(subtitleAlignment.mergedSubtitleCount),
                 "closed_short_gap_count": .int(subtitleAlignment.closedGapCount),
                 "subtitle_auto_snap_allowed": .bool(allowsSubtitleAutoSnap),
+                "cut_origin": .string(cutOrigin.rawValue),
                 "deferred_expensive_media_refresh": .bool(defersExpensiveMediaRefresh),
                 "active_playback_presentation_preserved": .bool(preservesActivePlaybackPresentation),
                 "operation_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),

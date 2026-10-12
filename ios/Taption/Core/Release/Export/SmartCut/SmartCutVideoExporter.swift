@@ -77,8 +77,26 @@ nonisolated enum SmartCutVideoExporter {
         reportProgress: @escaping @Sendable (Double) async -> Void
     ) async throws -> SmartCutVideoExportDiagnostics {
         guard !request.segments.isEmpty else { throw SmartCutVideoExportError.noSegments }
+        // The editor's hard-cut timeline is contiguous. Reject malformed
+        // callers here too: otherwise the audio feed would pack each clip at
+        // the previous clip's end while video keeps its requested timestamps.
+        var expectedStart = CMTime.zero
+        for segment in request.segments {
+            guard segment.outputStart == expectedStart,
+                  segment.outputEnd > segment.outputStart,
+                  segment.sourceEnd > segment.sourceStart else {
+                throw SmartCutVideoExportError.incompatibleSources("timeline_gap_or_overlap")
+            }
+            guard segment.sourceEnd - segment.sourceStart == segment.outputEnd - segment.outputStart else {
+                throw SmartCutVideoExportError.incompatibleSources("source_output_duration_mismatch")
+            }
+            expectedStart = segment.outputEnd
+        }
         let sources = try await SmartCutSourceCatalog.load(request.segments.map(\.asset))
         var plan = try SmartCutPlanner.plan(segments: request.segments, sources: sources)
+        guard plan.firstFrameTimeBySegment.count == request.segments.count else {
+            throw SmartCutVideoExportError.incompatibleSources("empty_video_segment")
+        }
         try SmartCutPlanner.assignDecodeTimeline(&plan, sources: sources)
 
         var diagnostics = SmartCutVideoExportDiagnostics()
@@ -1078,6 +1096,7 @@ nonisolated final class SmartCutEncodedFrameCollector: @unchecked Sendable {
 nonisolated final class SmartCutAudioFeed: SmartCutSampleProducer {
     private struct Piece {
         let asset: AVAsset
+        let outputStartSample: Int64
         let sourceStartSample: Int64
         let sampleCount: Int64
     }
@@ -1123,15 +1142,15 @@ nonisolated final class SmartCutAudioFeed: SmartCutSampleProducer {
         )
         formatDescription = description
 
-        let rate = Double(sampleRate)
         for (index, segment) in segments.enumerated() {
             guard let firstFrameTime = plan.firstFrameTimeBySegment[index] else { continue }
-            let outStart = Int64((segment.outputStart.seconds * rate).rounded())
-            let outEnd = Int64((segment.outputEnd.seconds * rate).rounded())
+            let outStart = segment.outputStart.convertScale(sampleRate, method: .roundHalfAwayFromZero).value
+            let outEnd = segment.outputEnd.convertScale(sampleRate, method: .roundHalfAwayFromZero).value
             guard outEnd > outStart else { continue }
             pieces.append(Piece(
                 asset: segment.asset,
-                sourceStartSample: Int64((firstFrameTime.seconds * rate).rounded()),
+                outputStartSample: outStart,
+                sourceStartSample: firstFrameTime.convertScale(sampleRate, method: .roundHalfAwayFromZero).value,
                 sampleCount: outEnd - outStart
             ))
         }
@@ -1153,6 +1172,9 @@ nonisolated final class SmartCutAudioFeed: SmartCutSampleProducer {
                 continue
             }
             if reader == nil {
+                guard outputCursor == piece.outputStartSample else {
+                    throw SmartCutVideoExportError.incompatibleSources("audio_timeline_alignment")
+                }
                 try openReader(for: piece)
             }
             if let buffer = pendingSourceBuffer ?? output?.copyNextSampleBuffer() {
@@ -1181,10 +1203,11 @@ nonisolated final class SmartCutAudioFeed: SmartCutSampleProducer {
             output = nil
             return
         }
-        // Decode preroll before trimming, so AAC's overlap state at a cut is
-        // identical to continuous source decoding. Keep timestamps/sample
-        // boundaries; preroll is never appended to the exported timeline.
-        let readerStart = max(0, piece.sourceStartSample - Int64(sampleRate) / 10)
+        // A short seek after a missing AAC packet can return PCM one packet
+        // early under the requested presentation timestamp. Decode across a
+        // wider local window, then trim by source PTS; preroll never enters
+        // the output. The 30-second AAC fixture catches the 1,024-sample slip.
+        let readerStart = max(0, piece.sourceStartSample - Int64(sampleRate) * 3)
         placeholder.timeRange = CMTimeRange(
             start: CMTime(value: readerStart, timescale: sampleRate),
             duration: CMTime(value: piece.sourceStartSample + piece.sampleCount

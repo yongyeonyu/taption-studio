@@ -16,6 +16,13 @@ struct CollectionCutExportCoordinatorTests {
         #expect(environment.batchCaptionQueueCutExportPresentation.progress == 0.35)
         environment.batchCaptionQueueCutExportPresentation.cancel()
         #expect(cancelled)
+        var outputCancelled = false
+        environment.batchCaptionQueueCutExportPresentation = .init(
+            outputIsRunning: true, outputProgress: 0.65, outputCancel: { outputCancelled = true })
+        #expect(environment.batchCaptionQueueCutExportPresentation.outputIsRunning)
+        #expect(environment.batchCaptionQueueCutExportPresentation.outputProgress == 0.65)
+        environment.batchCaptionQueueCutExportPresentation.outputCancel()
+        #expect(outputCancelled)
     }
     @Test func childCaptionIsClampedBeforeMovingIntoCombinedTimeline() {
         let first = CollectionCutExportCoordinator.offsetCues([
@@ -202,7 +209,8 @@ struct CollectionCutExportCoordinatorTests {
             startFrame: 0, endFrame: 30, sourceStartFrame: 0, sourceEndFrame: 30, sourceMediaFrameCount: 60)
         func child(clips: [AISSProjectMappedClip]) -> CollectionCutExportCoordinator.PreparedChild {
             .init(id: f.output.childIDs[0], name: "video", clips: clips, assets: [AVURLAsset(url: source)],
-                cues: [], fps: 30, outputFPS: 30, sourceSize: CGSize(width: 320, height: 180), accessURLs: [])
+                cues: [], subtitles: [], fps: 30, outputFPS: 30,
+                sourceSize: CGSize(width: 320, height: 180), accessURLs: [])
         }
         func fingerprint(_ clips: [AISSProjectMappedClip], size: CGSize = CGSize(width: 320, height: 180),
                          cues: [SmartCutSubtitleCue] = []) async throws -> String? {

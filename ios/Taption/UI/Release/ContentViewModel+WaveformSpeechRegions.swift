@@ -1,7 +1,60 @@
 import Foundation
 import AVFoundation
 
+nonisolated enum VADDisplayAnalysisPolicy {
+    static func shouldStart(
+        isVisible: Bool,
+        hasRuntimeMedia: Bool,
+        speechRangeCount: Int,
+        hasSavedResult: Bool,
+        loadState: WaveformSpeechRegionLoadState,
+        retriesCancelled: Bool = false
+    ) -> Bool {
+        guard isVisible, hasRuntimeMedia, speechRangeCount == 0,
+              !hasSavedResult else { return false }
+        switch loadState {
+        case .idle: return true
+        case .cancelled: return retriesCancelled
+        case .loading, .loaded, .empty: return false
+        }
+    }
+}
+
 extension ContentViewModel {
+
+        /// Turning on the visual layer may need a one-time VAD result. Existing
+        /// speech ranges and completed empty results remain project truth; the
+        /// display switch never clears or recomputes either one.
+        func ensureVADDisplayAnalysisIfNeeded(
+            reason: String,
+            ignoresSavedResult: Bool = false,
+            retriesCancelled: Bool = false
+        ) {
+            let hasRuntimeMedia = selectedVideoURL != nil
+                || player?.currentItem?.asset != nil
+            let hasSavedResult = !ignoresSavedResult
+                && transcriptStore.snapshot.provenances.contains {
+                    $0.purpose == "vad_silence_boundaries"
+                }
+            guard VADDisplayAnalysisPolicy.shouldStart(
+                isVisible: editorInterfaceSettings.showsVADRegions,
+                hasRuntimeMedia: hasRuntimeMedia,
+                speechRangeCount: waveformSpeechRanges.count,
+                hasSavedResult: hasSavedResult,
+                loadState: waveformSpeechRegionLoadState,
+                retriesCancelled: retriesCancelled
+            ) else { return }
+            logAutomation("vad_display_analysis_requested", fields: [
+                "reason": .string(reason),
+                "vad_feature_enabled": .bool(editorInterfaceSettings.waveformVADEnabled),
+                "vad_preset_level": .int(editorInterfaceSettings.waveformVADPresetLevel),
+                "speech_range_count": .int(waveformSpeechRanges.count)
+            ])
+            startManualWaveformSpeechRegionDetection(
+                reason: .settingsChange,
+                allowsDisplayOnlyRun: true
+            )
+        }
 
         func startWaveformSpeechRegionLoad(from url: URL, requestID: UUID) {
             waveformSpeechRegionSession.clearDeferredStartTaskReference()

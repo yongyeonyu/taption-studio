@@ -124,13 +124,14 @@ struct KeyboardShortcutsHelpView: View {
         let chordDisplay = action.id == "delete_subtitle"
             && KeyboardShortcutCatalog.override(for: action.id, in: overrides) == nil
             ? "⌫ / ⌦"
-            : chord.map(KeyboardShortcutCatalog.displayString)
+            : chord.map(KeyboardShortcutCatalog.helpDisplayString)
                 ?? loc("shortcuts.unassigned", "Unassigned")
         return VStack(alignment: .leading, spacing: 7) {
             Text(loc(action.titleKey, action.titleFallback))
                 .font(.system(size: TaptionTypographyMetrics.bodyFontSize, weight: .semibold))
                 .foregroundStyle(palette.primaryText)
-                .fixedSize(horizontal: false, vertical: true)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
             HStack(spacing: 8) {
                 keyCap(chordDisplay)
                 Button {
@@ -148,6 +149,10 @@ struct KeyboardShortcutsHelpView: View {
                         .accessibilityIdentifier("button.keyboard_shortcuts.reset.\(action.id)")
                 }
             }
+            Text(loc("shortcuts.guide.\(action.shortcutID)", ""))
+                .font(.system(size: TaptionTypographyMetrics.bodyFontSize))
+                .foregroundStyle(palette.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
             if let savedChord = KeyboardShortcutCatalog.override(for: action.id, in: overrides)?.chord,
                projectChords.contains(savedChord) {
                 Text(loc("shortcuts.error.project_conflict", "That shortcut is already used by a project shortcut."))
@@ -221,7 +226,7 @@ struct KeyboardShortcutsHelpView: View {
             ForEach(editorInterfaceSettings.specialButtonKeyBindings) { binding in
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 4) {
-                        keyCap(binding.chord.displayString)
+                        keyCap(KeyboardShortcutCatalog.helpDisplayString(for: binding.chord))
                     }
 
                     Text(
@@ -288,7 +293,11 @@ struct KeyboardShortcutsHelpView: View {
     }
 
     private func entryRow(_ entry: KeyboardShortcutReference.Entry) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let isRemapped = KeyboardShortcutCatalog.remappableActions.contains { action in
+            action.shortcutID == entry.id
+                && KeyboardShortcutCatalog.override(for: action.id, in: overrides) != nil
+        }
+        return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 4) {
                 ForEach(Array(entry.keys.enumerated()), id: \.offset) { _, key in
                     keyCap(key)
@@ -301,14 +310,18 @@ struct KeyboardShortcutsHelpView: View {
                     weight: .semibold
                 ))
                 .foregroundStyle(palette.primaryText)
-                .fixedSize(horizontal: false, vertical: true)
-            Text(loc(
-                overrides.isEmpty ? entry.descriptionLocalizationKey : "shortcuts.guide.effective",
-                overrides.isEmpty ? "" : "The keys shown above are the current app assignments."
-            ))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Text(loc(entry.descriptionLocalizationKey, ""))
                 .font(.system(size: TaptionTypographyMetrics.bodyFontSize))
                 .foregroundStyle(palette.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
+            if isRemapped {
+                Text(loc("shortcuts.guide.effective", "The keys shown above are the current app assignments."))
+                    .font(.system(size: TaptionTypographyMetrics.metadataFontSize))
+                    .foregroundStyle(palette.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(TaptionDesignMetrics.standardPadding)

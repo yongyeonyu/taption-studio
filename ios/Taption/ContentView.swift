@@ -15,6 +15,7 @@ struct ContentView: View {
     @StateObject private var batchQueueAITranslationCoordinator = AITranslationProviderCoordinator()
     @StateObject private var batchCaptionQueue = BatchCaptionQueueCoordinator()
     @StateObject private var collectionCutExport = CollectionCutExportCoordinator()
+    @StateObject private var collectionQueueOutput = CollectionQueueOutputCoordinator()
     @State private var batchCaptionQueueAdapter: BatchCaptionQueueProcessingAdapter?
     @State private var selectedQueuePhotoItems: [PhotosPickerItem] = []
     @ObservedObject private var backgroundBurnedExportCoordinator =
@@ -973,10 +974,21 @@ struct ContentView: View {
                                         protectEditor: { try await adapter.protectCurrentEditor() },
                                         canvas: model.videoCanvasDisplaySettings)
                                 }
+                            case .queueOutputFolder:
+                                if let url = urls.first, let adapter = batchCaptionQueueAdapter {
+                                    collectionQueueOutput.start(queue: batchCaptionQueue, directory: url,
+                                        prepare: { try await adapter.prepareCutExport(job: $0, item: $1) },
+                                        protectEditor: { try await adapter.protectCurrentEditor() },
+                                        style: model.subtitleStyleSettings,
+                                        canvas: model.videoCanvasDisplaySettings)
+                                }
                             }
                             previewFirstQueueVideoIfNeeded()
                         }
-                    }, onCancel: { batchCaptionQueue.pickerPurpose = nil }
+                    }, onCancel: {
+                        batchCaptionQueue.pickerPurpose = nil
+                        if purpose == .queueOutputFolder { collectionQueueOutput.pendingRequest = nil }
+                    }
                 )
             }
             .photosPicker(isPresented: $batchCaptionQueue.isPhotosPickerPresented,
@@ -1021,7 +1033,10 @@ struct ContentView: View {
                                 availableWidth: layout.frame.width,
                                 cutExportIsRunning: collectionCutExport.isRunning,
                                 cutExportProgress: collectionCutExport.progress,
-                                onCancelCutExport: { collectionCutExport.cancel() }
+                                onCancelCutExport: { collectionCutExport.cancel() },
+                                outputIsRunning: collectionQueueOutput.isRunning,
+                                outputProgress: collectionQueueOutput.progress,
+                                onCancelOutput: { collectionQueueOutput.cancel() }
                             )
                             .frame(width: layout.frame.width, height: layout.frame.height, alignment: .top)
                             .contentShape(Rectangle())
@@ -1124,19 +1139,21 @@ struct ContentView: View {
             !model.autoCaptionMenuRunState.isRunning
                 && !model.isSubtitleVideoExportInProgress
                 && !backgroundBurnedExportCoordinator.isProjectLocked(model.backgroundBurnedExportProjectIdentifier)
+                && !collectionCutExport.isRunning && !collectionQueueOutput.isRunning
         }
         batchCaptionQueue.onStart = { retryFailed in startBatchCaptionQueue(retryFailed: retryFailed) }
         batchCaptionQueue.latestSettings = { currentBatchCaptionQueueSettings() }
         batchCaptionQueue.prepareCollectionTransition = { try await adapter.protectCurrentEditor() }
         batchCaptionQueue.onCollectionProjectsChanged = { entries in model.registerCollectionProjects(entries) }
         model.deleteGroupProjectHandler = { url, jobID, childID in
-            guard !collectionCutExport.isRunning else {
+            guard !collectionCutExport.isRunning, !collectionQueueOutput.isRunning else {
                 throw BatchCaptionQueueError.stageFailed(BatchCaptionQueueStrings.unavailable)
             }
             return try await batchCaptionQueue.deleteCollectionProject(at: url, expectedID: jobID, childID: childID)
         }
         model.openGroupProjectHandler = { url, childID in
-            guard !collectionCutExport.isRunning, batchCaptionQueue.canEditQueue else {
+            guard !collectionCutExport.isRunning, !collectionQueueOutput.isRunning,
+                  batchCaptionQueue.canEditQueue else {
                 model.statusMessage = BatchCaptionQueueStrings.unavailable
                 return
             }
@@ -1144,9 +1161,23 @@ struct ContentView: View {
         }
         batchCaptionQueue.onExportCuts = { scope in
             guard batchCaptionQueue.canEditQueue, batchCaptionQueue.canBeginProcessing(),
-                  !collectionCutExport.isRunning else { return }
+                  !collectionCutExport.isRunning, !collectionQueueOutput.isRunning else { return }
             collectionCutExport.pendingScope = scope
             batchCaptionQueue.pickerPurpose = .cutOutputFolder
+        }
+        batchCaptionQueue.onExportOutput = { request in
+            guard batchCaptionQueue.canEditQueue, batchCaptionQueue.canBeginProcessing(),
+                  !collectionCutExport.isRunning, !collectionQueueOutput.isRunning else { return }
+            collectionQueueOutput.pendingRequest = request
+            if request.destination == .files {
+                batchCaptionQueue.pickerPurpose = .queueOutputFolder
+            } else if let adapter = batchCaptionQueueAdapter {
+                collectionQueueOutput.start(queue: batchCaptionQueue, directory: nil,
+                    prepare: { try await adapter.prepareCutExport(job: $0, item: $1) },
+                    protectEditor: { try await adapter.protectCurrentEditor() },
+                    style: model.subtitleStyleSettings,
+                    canvas: model.videoCanvasDisplaySettings)
+            }
         }
         batchCaptionQueue.onRestartItem = { item in
             Task { @MainActor in
@@ -2168,6 +2199,18 @@ struct ContentView: View {
                     }
                 )
             },
+            onStartSilencePreparedAutoCaption: { authorization in
+                guard !batchCaptionQueue.isPanelVisible,
+                      !batchCaptionQueue.isForegroundDocumentLocked else { return }
+                var stages: [AutoCaptionMenuRunStage] = [.vad, .autoCaption]
+                if model.editorInterfaceSettings.clipAnalysisEnabled {
+                    stages.append(.cutAnalysis)
+                }
+                model.startCombinedAutoCaptionMenuRun(
+                    powerAuthorization: authorization,
+                    stagesOverride: stages
+                )
+            },
             onStopCombinedAutoCaptionRun: {
                 if batchCaptionQueue.isRunning { batchCaptionQueue.stop(); return }
                 subtitleTranslationCoordinator.cancel()
@@ -2193,6 +2236,8 @@ struct ContentView: View {
             },
             clipAnalysisPrecisionStep: model.clipAnalysisPrecisionStep,
             autoCutBoundaryDuringVADEnabled: model.autoCutBoundaryDuringVADEnabled,
+            silenceCutSplitEnabled: model.silenceCutSplitEnabled,
+            silenceCutAutoDeleteEnabled: model.silenceCutAutoDeleteEnabled,
             subtitleAutoSnapToCutEnabled: model.subtitleAutoSnapToCutEnabled,
             clipAnalysisProgress: model.clipAnalysisProgress,
             clipAnalysisProgressDetail: model.clipAnalysisProgressDetail,
@@ -2204,6 +2249,14 @@ struct ContentView: View {
             onChangeAutoCutBoundaryDuringVAD: { enabled in
                 guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.updateAutoCutBoundaryDuringVADEnabled(enabled)
+            },
+            onChangeSilenceCutSplit: { enabled in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
+                model.updateSilenceCutSplitEnabled(enabled)
+            },
+            onChangeSilenceCutAutoDelete: { enabled in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
+                model.updateSilenceCutAutoDeleteEnabled(enabled)
             },
             onChangeSubtitleAutoSnapToCut: { enabled in
                 guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
@@ -2936,7 +2989,9 @@ struct ContentView: View {
         .environment(\.batchCaptionQueueCoordinator, batchCaptionQueue)
         .environment(\.batchCaptionQueueCutExportPresentation, BatchCaptionQueueCutExportPresentation(
             isRunning: collectionCutExport.isRunning, progress: collectionCutExport.progress,
-            cancel: { collectionCutExport.cancel() }))
+            cancel: { collectionCutExport.cancel() },
+            outputIsRunning: collectionQueueOutput.isRunning, outputProgress: collectionQueueOutput.progress,
+            outputCancel: { collectionQueueOutput.cancel() }))
         .environment(\.batchCaptionQueueMode, batchCaptionQueue.isPanelVisible && UIDevice.current.userInterfaceIdiom != .phone)
         .environment(\.batchCaptionQueueDocumentLocked, batchCaptionQueue.isForegroundDocumentLocked)
         .environment(\.batchCaptionQueueRunning, batchCaptionQueue.isRunning)

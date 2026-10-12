@@ -805,6 +805,7 @@ extension NLEMultisourceCompositionBuilder {
         }
         var renderSize = fillerCanvasSize ?? .zero
         var colorProperties: NLETransitionColorProperties?
+        var colorPropertiesByClipID: [String: NLETransitionColorProperties] = [:]
 
         for clip in ordered {
             if isSuperseded() { throw BuildError.superseded }
@@ -819,9 +820,12 @@ extension NLEMultisourceCompositionBuilder {
             }
             if let candidate = await NLETransitionColorProperties.load(
                 from: sourceVideoTrack
-            ), colorProperties == nil
-                || candidate.isHDR && colorProperties?.isHDR == false {
-                colorProperties = candidate
+            ) {
+                colorPropertiesByClipID[clip.id] = candidate
+                if colorProperties == nil
+                    || candidate.isHDR && colorProperties?.isHDR == false {
+                    colorProperties = candidate
+                }
             }
             let sourceRange = sourceTimeRange(for: clip)
             guard sourceRange.duration > .zero else {
@@ -962,7 +966,8 @@ extension NLEMultisourceCompositionBuilder {
             outputTotalFrames: outputTotalFrames,
             timelineFPS: fps,
             renderSize: renderSize,
-            colorProperties: colorProperties
+            colorProperties: colorProperties,
+            colorPropertiesByClipID: colorPropertiesByClipID
         )
         let audioMix = NLETransitionAVFoundationMaterializer.audioMix(
             audioTracks: audioTracks,
@@ -994,6 +999,25 @@ private struct NLETransitionColorProperties {
     let yCbCrMatrix: String
     let transferFunction: String
     let isHDR: Bool
+
+    var renderColorSpace: CGColorSpace? {
+        if transferFunction == (kCMFormatDescriptionTransferFunction_ITU_R_2100_HLG as String) {
+            return CGColorSpace(name: CGColorSpace.itur_2100_HLG)
+        }
+        if transferFunction == (kCMFormatDescriptionTransferFunction_SMPTE_ST_2084_PQ as String) {
+            return CGColorSpace(name: CGColorSpace.itur_2100_PQ)
+        }
+        if primaries == (kCMFormatDescriptionColorPrimaries_P3_D65 as String) {
+            return CGColorSpace(name: CGColorSpace.displayP3)
+        }
+        if primaries == (kCMFormatDescriptionColorPrimaries_ITU_R_2020 as String) {
+            return CGColorSpace(name: CGColorSpace.itur_2020)
+        }
+        if primaries == (kCMFormatDescriptionColorPrimaries_ITU_R_709_2 as String) {
+            return CGColorSpace(name: CGColorSpace.itur_709)
+        }
+        return nil
+    }
 
     static func load(from track: AVAssetTrack) async -> Self? {
         guard let description = try? await track.load(.formatDescriptions).first,
@@ -1039,7 +1063,8 @@ private nonisolated enum NLETransitionAVFoundationMaterializer {
         outputTotalFrames: Int,
         timelineFPS: Double,
         renderSize: CGSize,
-        colorProperties: NLETransitionColorProperties?
+        colorProperties: NLETransitionColorProperties?,
+        colorPropertiesByClipID: [String: NLETransitionColorProperties]
     ) -> AVMutableVideoComposition {
         if !projection.overlaps.isEmpty {
             return customVideoComposition(
@@ -1050,7 +1075,8 @@ private nonisolated enum NLETransitionAVFoundationMaterializer {
                 outputTotalFrames: outputTotalFrames,
                 timelineFPS: timelineFPS,
                 renderSize: renderSize,
-                colorProperties: colorProperties
+                colorProperties: colorProperties,
+                colorPropertiesByClipID: colorPropertiesByClipID
             )
         }
         let result = AVMutableVideoComposition()
@@ -1176,7 +1202,8 @@ private nonisolated enum NLETransitionAVFoundationMaterializer {
         outputTotalFrames: Int,
         timelineFPS: Double,
         renderSize: CGSize,
-        colorProperties: NLETransitionColorProperties?
+        colorProperties: NLETransitionColorProperties?,
+        colorPropertiesByClipID: [String: NLETransitionColorProperties]
     ) -> AVMutableVideoComposition {
         let result = AVMutableVideoComposition()
         result.frameDuration = FrameClockSync.cmTime(for: 1, fps: timelineFPS)
@@ -1186,6 +1213,7 @@ private nonisolated enum NLETransitionAVFoundationMaterializer {
         )
         colorProperties?.apply(to: result)
         result.customVideoCompositorClass = NLETransitionVideoCompositor.self
+        let renderColorSpace = colorProperties?.renderColorSpace
         let overlapByPair = Dictionary(
             uniqueKeysWithValues: projection.overlaps.map {
                 ($0.transition.pair, $0)
@@ -1197,7 +1225,8 @@ private nonisolated enum NLETransitionAVFoundationMaterializer {
             instructions.append(
                 NLETransitionVideoCompositionInstruction(
                     timeRange: frameRange(0..<firstFrame, fps: timelineFPS),
-                    operation: .black
+                    operation: .black,
+                    renderColorSpace: renderColorSpace
                 )
             )
         }
@@ -1223,7 +1252,13 @@ private nonisolated enum NLETransitionAVFoundationMaterializer {
                     operation: .source(
                         trackID: videoTracks[current.lane].trackID,
                         transform: current.transform
-                    )
+                    ),
+                    renderColorSpace: renderColorSpace,
+                    inputColorSpaceByTrackID: colorPropertiesByClipID[
+                        projected.clip.id
+                    ]?.renderColorSpace.map {
+                        [videoTracks[current.lane].trackID: $0]
+                    } ?? [:]
                 )
             )
         }
@@ -1247,6 +1282,18 @@ private nonisolated enum NLETransitionAVFoundationMaterializer {
                         editPointFrame: overlap.editPointFrame,
                         durationFrames: overlap.durationFrames,
                         timelineFPS: timelineFPS
+                    ),
+                    renderColorSpace: renderColorSpace,
+                    inputColorSpaceByTrackID: Dictionary(
+                        uniqueKeysWithValues: [
+                            (videoTracks[left.lane].trackID,
+                             colorPropertiesByClipID[left.clip.id]?.renderColorSpace),
+                            (videoTracks[right.lane].trackID,
+                             colorPropertiesByClipID[right.clip.id]?.renderColorSpace)
+                        ].compactMap { entry in
+                            let (trackID, colorSpace) = entry
+                            return colorSpace.map { (trackID, $0) }
+                        }
                     )
                 )
             )
@@ -1258,7 +1305,8 @@ private nonisolated enum NLETransitionAVFoundationMaterializer {
                         projection.totalFrames..<outputTotalFrames,
                         fps: timelineFPS
                     ),
-                    operation: .black
+                    operation: .black,
+                    renderColorSpace: renderColorSpace
                 )
             )
         }

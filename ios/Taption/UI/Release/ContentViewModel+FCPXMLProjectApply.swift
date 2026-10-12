@@ -142,7 +142,17 @@ extension ContentViewModel {
             clips: clips,
             cutBoundaries: [],
             totalFrames: totalFrames
-        )
+        ).merging((assetState?.cutEvidence ?? []).compactMap { evidence in
+            guard let kind = TimelineCutBoundaryCandidate.Kind(rawValue: evidence.kind) else {
+                return nil
+            }
+            return TimelineCutBoundaryCandidate(
+                frame: evidence.frame,
+                kind: kind,
+                origin: evidence.origin.flatMap(TimelineCutBoundaryCandidate.Origin.init(rawValue:))
+                    ?? .legacy
+            )
+        })
         // Marker state belongs to the opened project. A standalone FCPXML has
         // no Taption sidecar and must clear markers from the previous project.
         applyLoadedProjectMarkers(assetState?.markers ?? [])
@@ -165,6 +175,8 @@ extension ContentViewModel {
                     projectUserSettings.autoCutBoundaryDuringVADEnabled
                 subtitleAutoSnapToCutEnabled =
                     projectUserSettings.subtitleAutoSnapToCutEnabled
+                silenceCutSplitEnabled = projectUserSettings.silenceCutSplitEnabled
+                silenceCutAutoDeleteEnabled = projectUserSettings.silenceCutAutoDeleteEnabled
                 autoCaptionAlignsCutsAndGapsOnStart =
                     projectUserSettings.autoCaptionAlignsCutsAndGapsOnStart
                 if !isBatchCaptionQueueWorker {
@@ -545,6 +557,7 @@ extension ContentViewModel {
         // Pre-`48a97fca1` frame-143 damage OFFER. Queued for the next main-actor
         // turn, so it adds nothing to the measured open path above.
         scheduleSubtitleDamageScanAfterProjectOpen(context: "fcpxml_project_open")
+        ensureVADDisplayAnalysisIfNeeded(reason: "project_open_ready")
     }
 
 }

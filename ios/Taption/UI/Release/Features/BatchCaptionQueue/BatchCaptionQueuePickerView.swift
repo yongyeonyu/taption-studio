@@ -24,7 +24,7 @@ struct BatchCaptionQueuePickerView: UIViewControllerRepresentable {
             )
         case .openCollection:
             picker = UIDocumentPickerViewController(forOpeningContentTypes: [.json], asCopy: false)
-        case .folder, .photosOutput, .grantFolder, .collectionFolder, .cutOutputFolder:
+        case .folder, .photosOutput, .grantFolder, .collectionFolder, .cutOutputFolder, .queueOutputFolder:
             picker = UIDocumentPickerViewController(
                 forOpeningContentTypes: [.folder],
                 asCopy: false
@@ -64,6 +64,7 @@ struct BatchCaptionQueuePickerView: UIViewControllerRepresentable {
         case .collectionFolder: return "picker.batch_caption_queue.collection_folder"
         case .openCollection: return "picker.batch_caption_queue.open_collection"
         case .cutOutputFolder: return "picker.batch_caption_queue.cut_output_folder"
+        case .queueOutputFolder: return "picker.batch_caption_queue.output_folder"
         }
     }
 

@@ -165,6 +165,62 @@
       "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
     },
     {
+      "variable": "batchCaptionQueueOutput",
+      "source": "Queue Output",
+      "eng": "Queue Output",
+      "kor": "대기열 출력",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "batchCaptionQueueIndividualOutput",
+      "source": "Individual Output",
+      "eng": "Individual Output",
+      "kor": "개별 출력",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "batchCaptionQueueCombinedOutput",
+      "source": "Combined Output",
+      "eng": "Combined Output",
+      "kor": "통합 출력",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "batchCaptionQueueSubtitleVideoOutput",
+      "source": "Subtitle Video Output",
+      "eng": "Subtitle Video Output",
+      "kor": "자막 영상 출력",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "batchCaptionQueueSRTOutput",
+      "source": "SRT Output",
+      "eng": "SRT Output",
+      "kor": "SRT 출력",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "batchCaptionQueueSaveToFolder",
+      "source": "Save to Folder",
+      "eng": "Save to Folder",
+      "kor": "폴더에 저장",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "batchCaptionQueueBurnedVideoNotice",
+      "source": "Edited cuts and captions are rendered together. The entire video is reencoded.",
+      "eng": "Edited cuts and captions are rendered together. The entire video is reencoded.",
+      "kor": "편집된 컷과 자막을 함께 합성합니다. 영상 전체를 다시 인코딩합니다.",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "batchCaptionQueueSubtitleVideoSkippedNoSpeech",
+      "source": "Videos without captions were skipped for subtitle video output.",
+      "eng": "Videos without captions were skipped for subtitle video output.",
+      "kor": "자막이 없는 영상은 자막 영상 출력에서 건너뛰었습니다.",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
       "variable": "batchCaptionQueueRemoveCompleted",
       "source": "Remove Completed",
       "eng": "Remove Completed",
@@ -1373,9 +1429,9 @@
     },
     {
       "variable": "smartCutExportUnsupportedTimelineMessage",
-      "source": "Cut video export supports hard cuts only. Remove transitions and timeline gaps, then try again.",
-      "eng": "Cut video export supports hard cuts only. Remove transitions and timeline gaps, then try again.",
-      "kor": "컷 편집 영상 출력은 하드 컷만 지원합니다. 전환 효과와 타임라인 빈 구간을 없앤 뒤 다시 시도해 주세요.",
+      "source": "Speed Cut Export supports hard cuts only. Remove transitions and timeline gaps, then try again.",
+      "eng": "Speed Cut Export supports hard cuts only. Remove transitions and timeline gaps, then try again.",
+      "kor": "스피드 컷 출력은 하드 컷만 지원합니다. 전환 효과와 타임라인 빈 구간을 없앤 뒤 다시 시도해 주세요.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",
@@ -1386,9 +1442,9 @@
     },
     {
       "variable": "smartCutExportUnsupportedSourceMessage",
-      "source": "Cut video export needs H.264 or HEVC clips with the same size and orientation.",
-      "eng": "Cut video export needs H.264 or HEVC clips with the same size and orientation.",
-      "kor": "컷 편집 영상 출력은 크기와 방향이 같은 H.264 또는 HEVC 클립에서만 쓸 수 있습니다.",
+      "source": "Speed Cut Export needs H.264 or HEVC clips with the same size and orientation.",
+      "eng": "Speed Cut Export needs H.264 or HEVC clips with the same size and orientation.",
+      "kor": "스피드 컷 출력은 크기와 방향이 같은 H.264 또는 HEVC 클립에서만 쓸 수 있습니다.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

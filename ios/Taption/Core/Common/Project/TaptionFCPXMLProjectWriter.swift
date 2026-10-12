@@ -419,7 +419,11 @@ nonisolated struct TaptionFCPXMLProjectWriter {
                 editEnvironment: environment,
                 subtitleStyle: styleSettings.normalized,
                 cutEvidence: cutCandidates.candidates.map {
-                    TaptionFCPXMLProjectAssetState.CutEvidence(frame: $0.frame, kind: $0.kind.rawValue)
+                    TaptionFCPXMLProjectAssetState.CutEvidence(
+                        frame: $0.frame,
+                        kind: $0.kind.rawValue,
+                        origin: $0.origin.rawValue
+                    )
                 },
                 cutEvidenceTotalFrames: cutCandidates.totalFrames,
                 speechRanges: speechRanges,
@@ -780,6 +784,8 @@ nonisolated struct TaptionProjectUserSettingsAsset: Codable, Equatable, Sendable
         clipAnalysisPrecisionStep: TaptionFactoryDefaults.current.clipAnalysisPrecisionStep,
         autoCutBoundaryDuringVADEnabled: TaptionFactoryDefaults.current.autoCutBoundaryDuringVADEnabled,
         subtitleAutoSnapToCutEnabled: TaptionFactoryDefaults.current.subtitleAutoSnapToCutEnabled,
+        silenceCutSplitEnabled: false,
+        silenceCutAutoDeleteEnabled: false,
         autoCaptionAlignsCutsAndGapsOnStart: TaptionFactoryDefaults.current.autoCaptionAlignsCutsAndGapsOnStart,
         trackpadDetailSearchRate: TaptionFactoryDefaults.current.trackpadDetailSearchRate,
         speakerDiarizationEngineID: TaptionFactoryDefaults.current.speakerDiarizationEngineID
@@ -792,6 +798,8 @@ nonisolated struct TaptionProjectUserSettingsAsset: Codable, Equatable, Sendable
     let clipAnalysisPrecisionStep: Int
     let autoCutBoundaryDuringVADEnabled: Bool
     let subtitleAutoSnapToCutEnabled: Bool
+    let silenceCutSplitEnabled: Bool
+    let silenceCutAutoDeleteEnabled: Bool
     let autoCaptionAlignsCutsAndGapsOnStart: Bool
     let trackpadDetailSearchRate: Double
     let speakerDiarizationEngineID: String
@@ -803,6 +811,8 @@ nonisolated struct TaptionProjectUserSettingsAsset: Codable, Equatable, Sendable
         clipAnalysisPrecisionStep: Int,
         autoCutBoundaryDuringVADEnabled: Bool,
         subtitleAutoSnapToCutEnabled: Bool,
+        silenceCutSplitEnabled: Bool = false,
+        silenceCutAutoDeleteEnabled: Bool = false,
         autoCaptionAlignsCutsAndGapsOnStart: Bool = TaptionFactoryDefaults.current.autoCaptionAlignsCutsAndGapsOnStart,
         trackpadDetailSearchRate: Double = TaptionFactoryDefaults.current.trackpadDetailSearchRate,
         speakerDiarizationEngineID: String = TaptionFactoryDefaults.current.speakerDiarizationEngineID
@@ -814,6 +824,8 @@ nonisolated struct TaptionProjectUserSettingsAsset: Codable, Equatable, Sendable
         self.clipAnalysisPrecisionStep = min(10, max(-10, clipAnalysisPrecisionStep))
         self.autoCutBoundaryDuringVADEnabled = autoCutBoundaryDuringVADEnabled
         self.subtitleAutoSnapToCutEnabled = subtitleAutoSnapToCutEnabled
+        self.silenceCutAutoDeleteEnabled = silenceCutAutoDeleteEnabled
+        self.silenceCutSplitEnabled = silenceCutSplitEnabled || silenceCutAutoDeleteEnabled
         self.autoCaptionAlignsCutsAndGapsOnStart = autoCaptionAlignsCutsAndGapsOnStart
         self.trackpadDetailSearchRate = trackpadDetailSearchRate
         self.speakerDiarizationEngineID = speakerDiarizationEngineID
@@ -827,6 +839,8 @@ nonisolated struct TaptionProjectUserSettingsAsset: Codable, Equatable, Sendable
         case clipAnalysisPrecisionStep = "clip_analysis_precision_step"
         case autoCutBoundaryDuringVADEnabled = "auto_cut_boundary_during_vad_enabled"
         case subtitleAutoSnapToCutEnabled = "subtitle_auto_snap_to_cut_enabled"
+        case silenceCutSplitEnabled = "silence_cut_split_enabled"
+        case silenceCutAutoDeleteEnabled = "silence_cut_auto_delete_enabled"
         case autoCaptionAlignsCutsAndGapsOnStart = "auto_caption_aligns_cuts_and_gaps_on_start"
         case trackpadDetailSearchRate = "trackpad_detail_search_rate"
         case speakerDiarizationEngineID = "speaker_diarization_engine_id"
@@ -873,6 +887,12 @@ nonisolated struct TaptionProjectUserSettingsAsset: Codable, Equatable, Sendable
             clipAnalysisPrecisionStep: clipAnalysisPrecisionStep,
             autoCutBoundaryDuringVADEnabled: autoCutBoundaryDuringVADEnabled,
             subtitleAutoSnapToCutEnabled: subtitleAutoSnapToCutEnabled,
+            silenceCutSplitEnabled: try container.decodeIfPresent(
+                Bool.self, forKey: .silenceCutSplitEnabled
+            ) ?? false,
+            silenceCutAutoDeleteEnabled: try container.decodeIfPresent(
+                Bool.self, forKey: .silenceCutAutoDeleteEnabled
+            ) ?? false,
             autoCaptionAlignsCutsAndGapsOnStart: decodedSchema == Self.legacySchema
                 ? false
                 : try container.decode(Bool.self, forKey: .autoCaptionAlignsCutsAndGapsOnStart),
@@ -892,6 +912,7 @@ nonisolated struct TaptionFCPXMLProjectAssetState: Codable, Equatable, Sendable 
     struct CutEvidence: Codable, Equatable, Sendable {
         let frame: Int
         let kind: String
+        let origin: String?
     }
 
     struct ClipState: Codable, Equatable, Sendable {

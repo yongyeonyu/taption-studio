@@ -599,6 +599,8 @@ final class ContentViewModel: ObservableObject {
     /// Whether a VAD run also detects + splits video cut boundaries (owner: VAD 하단
     /// "자동 컷 경계" on/off). Off = VAD only does speech regions.
     @Published var autoCutBoundaryDuringVADEnabled: Bool = ClipAnalysisSettingsStore.loadAutoCutEnabled()
+    @Published var silenceCutSplitEnabled: Bool = ClipAnalysisSettingsStore.loadSilenceCutSplitEnabled()
+    @Published var silenceCutAutoDeleteEnabled: Bool = ClipAnalysisSettingsStore.loadSilenceCutAutoDeleteEnabled()
     /// 0…1 progress of an in-flight clip analysis, or nil when idle (drives the
     /// analysis progress bar, mirroring auto-subtitle recognition).
     @Published var clipAnalysisProgress: Double?

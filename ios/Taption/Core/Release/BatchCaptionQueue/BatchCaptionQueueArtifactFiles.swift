@@ -24,6 +24,7 @@ nonisolated enum BatchCaptionQueueArtifactFiles {
                 defer { try? fileManager.removeItem(at: staging) }
                 try fileManager.copyItem(at: source, to: staging)
                 guard try Self.proof(at: staging) == proof else { throw BatchCaptionQueueError.invalidSnapshot }
+                try Task.checkCancellation()
                 try fileManager.moveItem(at: staging, to: coordinated)
             } catch { operationError = error }
         }
@@ -35,7 +36,9 @@ nonisolated enum BatchCaptionQueueArtifactFiles {
         defer { try? handle.close() }
         var hasher = SHA256()
         var byteCount: Int64 = 0
-        while let bytes = try handle.read(upToCount: 65_536), !bytes.isEmpty {
+        while true {
+            try Task.checkCancellation()
+            guard let bytes = try handle.read(upToCount: 65_536), !bytes.isEmpty else { break }
             hasher.update(data: bytes)
             byteCount += Int64(bytes.count)
         }
@@ -51,6 +54,7 @@ nonisolated enum BatchCaptionQueueArtifactFiles {
         if let expectedProof, try Self.proof(at: staging) != expectedProof {
             throw BatchCaptionQueueError.invalidSnapshot
         }
+        try Task.checkCancellation()
         if fileManager.fileExists(atPath: destination.path) {
             _ = try fileManager.replaceItemAt(destination, withItemAt: staging)
         } else {

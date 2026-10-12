@@ -33,6 +33,8 @@ enum BatchCaptionQueueWorkerConfiguration {
         model.videoCanvasDisplaySettings = project.videoCanvasDisplaySettings
         model.clipAnalysisPrecisionStep = project.clipAnalysisPrecisionStep
         model.autoCutBoundaryDuringVADEnabled = project.autoCutBoundaryDuringVADEnabled
+        model.silenceCutSplitEnabled = project.silenceCutSplitEnabled
+        model.silenceCutAutoDeleteEnabled = project.silenceCutAutoDeleteEnabled
         model.subtitleAutoSnapToCutEnabled = project.subtitleAutoSnapToCutEnabled
         model.autoCaptionAlignsCutsAndGapsOnStart = project.autoCaptionAlignsCutsAndGapsOnStart
         model.batchCaptionQueueTrackpadRate = project.trackpadDetailSearchRate

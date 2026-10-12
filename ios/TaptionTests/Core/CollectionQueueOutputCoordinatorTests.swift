@@ -1,0 +1,340 @@
+import AVFoundation
+import Foundation
+import Testing
+@testable import Taption
+
+@MainActor
+struct CollectionQueueOutputCoordinatorTests {
+    @Test func filenameOrderIsNaturalAndDoesNotDependOnQueuePosition() {
+        func item(_ name: String) -> BatchCaptionQueueItem {
+            .init(id: UUID(), source: .file(.init(url: URL(fileURLWithPath: "/tmp/\(name)"))),
+                displayName: name)
+        }
+        let ordered = CollectionQueueOutputCoordinator.orderedItems([
+            item("scene10.mp4"), item("scene2.mp4"), item("scene1.mp4")
+        ])
+        #expect(ordered.map(\.displayName) == ["scene1.mp4", "scene2.mp4", "scene10.mp4"])
+    }
+
+    @Test func combinedSRTUsesEditedChildCutsAndCumulativeTimelineOffsets() throws {
+        func child(name: String, frames: Int, captionStart: Int, captionEnd: Int, text: String)
+            -> CollectionCutExportCoordinator.PreparedChild {
+            let id = UUID()
+            let source = URL(fileURLWithPath: "/tmp/\(name).mp4")
+            let clip = makeNLESaveClip(id: name, order: 0, sourcePath: source.path,
+                startFrame: 0, endFrame: frames,
+                sourceStartFrame: 10, sourceEndFrame: 10 + frames,
+                sourceMediaFrameCount: 120)
+            let cue = SmartCutSubtitleCue(
+                start: CMTime(value: Int64(captionStart), timescale: 30),
+                end: CMTime(value: Int64(captionEnd), timescale: 30), text: text)
+            let subtitle = SubtitleSegment(index: 1, start: Double(captionStart) / 30,
+                end: Double(captionEnd) / 30, text: text, speaker: "Speaker")
+            return .init(id: id, name: name, clips: [clip], assets: [AVURLAsset(url: source)],
+                cues: [cue], subtitles: [subtitle], fps: 30, outputFPS: 30,
+                sourceSize: CGSize(width: 320, height: 180), accessURLs: [])
+        }
+        let first = child(name: "scene2", frames: 30, captionStart: 15, captionEnd: 30, text: "첫째")
+        let second = child(name: "scene10", frames: 60, captionStart: 15, captionEnd: 45, text: "둘째")
+        let planned = try CollectionQueueOutputCoordinator.plan(for: [first, second])
+        #expect(CMTimeGetSeconds(planned.duration) == 3)
+        #expect(planned.segments.count == 2)
+        #expect(planned.segments[0].sourceStart == CMTime(value: 10, timescale: 30))
+        #expect(planned.segments[1].outputStart == CMTime(value: 1, timescale: 1))
+        #expect(planned.subtitles.map(\.text) == ["첫째", "둘째"])
+        #expect(planned.subtitles[1].start == 1.5)
+        #expect(CollectionCutExportCoordinator.srt(planned.cues) ==
+            "1\n00:00:00,500 --> 00:00:01,000\n첫째\n\n2\n00:00:01,500 --> 00:00:02,500\n둘째\n")
+    }
+
+    @Test func noSpeechProducesEmptySRTWithoutAddingFalseCaptions() throws {
+        let source = URL(fileURLWithPath: "/tmp/silent.mp4")
+        let clip = makeNLESaveClip(id: "silent", order: 0, sourcePath: source.path,
+            startFrame: 0, endFrame: 30, sourceStartFrame: 0, sourceEndFrame: 30,
+            sourceMediaFrameCount: 30)
+        let child = CollectionCutExportCoordinator.PreparedChild(id: UUID(), name: "silent.mp4",
+            clips: [clip], assets: [AVURLAsset(url: source)], cues: [], subtitles: [],
+            fps: 30, outputFPS: 30, sourceSize: CGSize(width: 320, height: 180), accessURLs: [])
+        let planned = try CollectionQueueOutputCoordinator.plan(for: [child])
+        #expect(planned.segments.count == 1)
+        #expect(planned.subtitles.isEmpty)
+        #expect(CollectionCutExportCoordinator.srt(planned.cues).isEmpty)
+    }
+
+    @Test func existingFileIsPreservedWhenNewExportNameIsReserved() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("QueueOutputNames-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let old = directory.appendingPathComponent("scene_자막.mov")
+        try Data("old".utf8).write(to: old)
+        let new = CollectionQueueOutputCoordinator.availableURL(for: old.lastPathComponent, in: directory)
+        #expect(new.lastPathComponent == "scene_자막_2.mov")
+        #expect(try Data(contentsOf: old) == Data("old".utf8))
+    }
+
+    @Test func combinedSRTFilesExportUsesNameOrderAndLeavesQueueCardsUntouched() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("QueueSRTDelivery-\(UUID().uuidString)", isDirectory: true)
+        let output = root.appendingPathComponent("output", isDirectory: true)
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = BatchCaptionQueueStore(rootURL: root.appendingPathComponent("queue"))
+        func item(_ name: String) -> BatchCaptionQueueItem {
+            var value = BatchCaptionQueueItem(id: UUID(),
+                source: .file(.init(url: root.appendingPathComponent(name))), displayName: name)
+            value.hasProjectSnapshot = true
+            value.phase = .completed
+            return value
+        }
+        var job = BatchCaptionQueueJob()
+        job.items = [item("scene10.mp4"), item("scene2.mp4")]
+        job.phase = .completed
+        try await store.save(job)
+        let queue = BatchCaptionQueueCoordinator(store: store, usesContinuationLease: false)
+        await queue.restoreIfNeeded()
+        let originalCards = queue.job.items
+        let exporter = CollectionQueueOutputCoordinator()
+        let stagingRoot = TaptionTemporaryWorkspace.exportDirectory()
+        let stagingBefore = (try? FileManager.default.contentsOfDirectory(at: stagingRoot,
+            includingPropertiesForKeys: nil))?.filter { $0.lastPathComponent.hasPrefix("queue-srt-") } ?? []
+        exporter.pendingRequest = .init(scope: .combined, kind: .srt, destination: .files)
+        exporter.start(queue: queue, directory: output, prepare: { _, item in
+            let source = root.appendingPathComponent(item.displayName)
+            let clip = makeNLESaveClip(id: item.displayName, order: 0, sourcePath: source.path,
+                startFrame: 0, endFrame: 30, sourceStartFrame: 0, sourceEndFrame: 30,
+                sourceMediaFrameCount: 30)
+            let cue = SmartCutSubtitleCue(start: .zero,
+                end: CMTime(value: 15, timescale: 30), text: item.displayName)
+            return .init(id: item.id, name: item.displayName, clips: [clip],
+                assets: [AVURLAsset(url: source)], cues: [cue], subtitles: [],
+                fps: 30, outputFPS: 30, sourceSize: CGSize(width: 320, height: 180),
+                accessURLs: [])
+        }, protectEditor: {}, style: .init(), canvas: .default)
+        for _ in 0..<300 where exporter.isRunning {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        #expect(!exporter.isRunning)
+        #expect(queue.job.items == originalCards)
+        #expect(!queue.isForegroundDocumentLocked)
+        let stagingAfter = try FileManager.default.contentsOfDirectory(at: stagingRoot,
+            includingPropertiesForKeys: nil).filter { $0.lastPathComponent.hasPrefix("queue-srt-") }
+        #expect(Set(stagingAfter) == Set(stagingBefore))
+        let files = try FileManager.default.contentsOfDirectory(at: output, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == "srt" }
+        #expect(files.count == 1)
+        let text = try String(contentsOf: #require(files.first), encoding: .utf8)
+        #expect(text == "1\n00:00:00,000 --> 00:00:00,500\nscene2.mp4\n\n" +
+            "2\n00:00:01,000 --> 00:00:01,500\nscene10.mp4\n")
+    }
+
+    @Test func individualSRTFilesExportIncludesEmptyNoSpeechResult() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("QueueIndividualSRT-\(UUID().uuidString)", isDirectory: true)
+        let output = root.appendingPathComponent("output", isDirectory: true)
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = BatchCaptionQueueStore(rootURL: root.appendingPathComponent("queue"))
+        func item(_ name: String, phase: BatchCaptionQueueItemPhase) -> BatchCaptionQueueItem {
+            var value = BatchCaptionQueueItem(id: UUID(),
+                source: .file(.init(url: root.appendingPathComponent(name))), displayName: name)
+            value.hasProjectSnapshot = true
+            value.phase = phase
+            return value
+        }
+        var job = BatchCaptionQueueJob()
+        job.items = [item("scene10.mp4", phase: .noSpeech), item("scene2.mp4", phase: .completed)]
+        job.phase = .completed
+        try await store.save(job)
+        let queue = BatchCaptionQueueCoordinator(store: store, usesContinuationLease: false)
+        await queue.restoreIfNeeded()
+        let originalCards = queue.job.items
+        let exporter = CollectionQueueOutputCoordinator()
+        exporter.pendingRequest = .init(scope: .individual, kind: .srt, destination: .files)
+        exporter.start(queue: queue, directory: output, prepare: { _, item in
+            let source = root.appendingPathComponent(item.displayName)
+            let clip = makeNLESaveClip(id: item.displayName, order: 0, sourcePath: source.path,
+                startFrame: 0, endFrame: 30, sourceStartFrame: 0, sourceEndFrame: 30,
+                sourceMediaFrameCount: 30)
+            let hasSpeech = item.phase == .completed
+            let cues = hasSpeech
+                ? [SmartCutSubtitleCue(start: .zero, end: CMTime(value: 15, timescale: 30), text: "자막")]
+                : []
+            return .init(id: item.id, name: item.displayName, clips: [clip],
+                assets: [AVURLAsset(url: source)], cues: cues, subtitles: [],
+                fps: 30, outputFPS: 30, sourceSize: CGSize(width: 320, height: 180), accessURLs: [])
+        }, protectEditor: {}, style: .init(), canvas: .default)
+        for _ in 0..<300 where exporter.isRunning {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        #expect(!exporter.isRunning && !queue.isForegroundDocumentLocked)
+        #expect(queue.job.items == originalCards)
+        let files = try FileManager.default.contentsOfDirectory(at: output, includingPropertiesForKeys: nil)
+        #expect(Set(files.map(\.lastPathComponent)) == Set(["scene2.srt", "scene10.srt"]))
+        let spoken = try String(contentsOf: output.appendingPathComponent("scene2.srt"), encoding: .utf8)
+        let silent = try String(contentsOf: output.appendingPathComponent("scene10.srt"), encoding: .utf8)
+        #expect(spoken == "1\n00:00:00,000 --> 00:00:00,500\n자막\n")
+        #expect(silent.isEmpty)
+    }
+
+    @Test func cancellationDuringPreparationLeavesQueueAndDestinationUntouched() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("QueueOutputCancel-\(UUID().uuidString)", isDirectory: true)
+        let output = root.appendingPathComponent("output", isDirectory: true)
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = BatchCaptionQueueStore(rootURL: root.appendingPathComponent("queue"))
+        var item = BatchCaptionQueueItem(id: UUID(),
+            source: .file(.init(url: root.appendingPathComponent("source.mp4"))),
+            displayName: "source.mp4")
+        item.phase = .completed
+        item.hasProjectSnapshot = true
+        var job = BatchCaptionQueueJob()
+        job.items = [item]
+        job.phase = .completed
+        try await store.save(job)
+        let queue = BatchCaptionQueueCoordinator(store: store, usesContinuationLease: false)
+        await queue.restoreIfNeeded()
+        let originalCards = queue.job.items
+        let exporter = CollectionQueueOutputCoordinator()
+        exporter.pendingRequest = .init(scope: .individual, kind: .srt, destination: .files)
+        var preparing = false
+        exporter.start(queue: queue, directory: output, prepare: { _, _ in
+            preparing = true
+            while true { try await Task.sleep(nanoseconds: 10_000_000) }
+        }, protectEditor: {}, style: .init(), canvas: .default)
+        for _ in 0..<200 where !preparing { try await Task.sleep(nanoseconds: 10_000_000) }
+        #expect(preparing && exporter.isRunning && queue.isForegroundDocumentLocked)
+        exporter.cancel()
+        for _ in 0..<200 where exporter.isRunning { try await Task.sleep(nanoseconds: 10_000_000) }
+        #expect(!exporter.isRunning && !queue.isForegroundDocumentLocked)
+        #expect(queue.job.items == originalCards)
+        #expect(try FileManager.default.contentsOfDirectory(at: output, includingPropertiesForKeys: nil).isEmpty)
+    }
+
+    @Test func cancellationWhileProofRunsRejectsItsResultBeforeDelivery() async throws {
+        let proof = BatchCaptionQueueFileProof(byteCount: 3, sha256: "digest")
+        let accepted = try await CollectionQueueOutputCoordinator.cancellableProof { proof }
+        #expect(accepted == proof)
+
+        let started = DispatchSemaphore(value: 0)
+        let release = DispatchSemaphore(value: 0)
+        let verifying = Task {
+            try await CollectionQueueOutputCoordinator.cancellableProof {
+                started.signal()
+                _ = release.wait(timeout: .now() + 5)
+                return proof
+            }
+        }
+        var didStart = false
+        for _ in 0..<500 {
+            if started.wait(timeout: .now()) == .success {
+                didStart = true
+                break
+            }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        verifying.cancel()
+        release.signal()
+        #expect(didStart)
+        do {
+            _ = try await verifying.value
+            Issue.record("A cancelled digest authorized delivery")
+        } catch is CancellationError {
+            // Expected even if a noncooperative digest returned valid bytes.
+        } catch {
+            Issue.record("Unexpected proof error: \(error)")
+        }
+    }
+
+    @Test func cancellationDuringStagedCopyLeavesDestinationUntouched() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("QueueCancelCopy-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = root.appendingPathComponent("source.srt")
+        let destination = root.appendingPathComponent("destination.srt")
+        try Data("generated subtitle".utf8).write(to: source)
+        let proof = try BatchCaptionQueueStore.proof(at: source)
+
+        let delivery = Task.detached {
+            try BatchCaptionQueueArtifactFiles.deliverFile(
+                from: source, to: destination, proof: proof,
+                fileManager: CancelAfterCopyFileManager()
+            )
+        }
+        do {
+            try await delivery.value
+            Issue.record("Cancelled staged copy published a destination file")
+        } catch is CancellationError {
+            // The staged bytes must be removed without replacing user bytes.
+        } catch {
+            Issue.record("Unexpected delivery error: \(error)")
+        }
+        #expect(!FileManager.default.fileExists(atPath: destination.path))
+        let remaining = try FileManager.default.contentsOfDirectory(atPath: root.path)
+        #expect(remaining == ["source.srt"])
+    }
+
+    @Test func editedCutBurnedOutputPreservesDurationAndAudioOrReportsHardwareGate() async throws {
+        let source = try #require(Bundle.main.url(forResource: "taption_test_sample", withExtension: "mp4"))
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("QueueBurnedOutput-\(UUID().uuidString)", isDirectory: true)
+        let output = root.appendingPathComponent("output", isDirectory: true)
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = BatchCaptionQueueStore(rootURL: root.appendingPathComponent("queue"))
+        var item = BatchCaptionQueueItem(id: UUID(), source: .file(.init(url: source)),
+            displayName: "edited-cut.mp4")
+        item.phase = .completed
+        item.hasProjectSnapshot = true
+        var job = BatchCaptionQueueJob()
+        job.items = [item]
+        job.phase = .completed
+        try await store.save(job)
+        let queue = BatchCaptionQueueCoordinator(store: store, usesContinuationLease: false)
+        await queue.restoreIfNeeded()
+        let exporter = CollectionQueueOutputCoordinator()
+        exporter.pendingRequest = .init(scope: .individual, kind: .burnedVideo, destination: .files)
+        exporter.start(queue: queue, directory: output, prepare: { _, item in
+            let first = makeNLESaveClip(id: "first", order: 0, sourcePath: source.path,
+                startFrame: 0, endFrame: 30, sourceStartFrame: 0, sourceEndFrame: 30,
+                sourceMediaFrameCount: 236)
+            let second = makeNLESaveClip(id: "second", order: 1, sourcePath: source.path,
+                startFrame: 30, endFrame: 60, sourceStartFrame: 90, sourceEndFrame: 120,
+                sourceMediaFrameCount: 236)
+            let subtitles = [SubtitleSegment(index: 1, start: 0.1, end: 0.8, text: "컷 자막")]
+            let cues = SmartCutTimelineRequestBuilder.cues(subtitles: subtitles, fps: 30)
+            let asset = AVURLAsset(url: source)
+            return .init(id: item.id, name: item.displayName, clips: [first, second],
+                assets: [asset, asset], cues: cues, subtitles: subtitles, fps: 30,
+                outputFPS: 30, sourceSize: CGSize(width: 320, height: 180), accessURLs: [])
+        }, protectEditor: {}, style: .init(), canvas: .default)
+        for _ in 0..<1_200 where exporter.isRunning {
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+        #expect(!exporter.isRunning && !queue.isForegroundDocumentLocked)
+        let movies = try FileManager.default.contentsOfDirectory(at: output, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == "mov" }
+        #if targetEnvironment(simulator)
+        #expect(movies.isEmpty)
+        #expect(queue.message == AppUIStrings.videoHardwareEncoderUnavailableMessage)
+        #else
+        let movie = try #require(movies.first)
+        #expect(movies.count == 1)
+        let asset = AVURLAsset(url: movie)
+        let duration = CMTimeGetSeconds(try await asset.load(.duration))
+        let tracks = try await asset.load(.tracks)
+        #expect(abs(duration - 2) < 1.0 / 30.0)
+        #expect(tracks.contains { $0.mediaType == .video })
+        #expect(tracks.contains { $0.mediaType == .audio })
+        #endif
+    }
+}
+
+private final class CancelAfterCopyFileManager: FileManager {
+    override func copyItem(at srcURL: URL, to dstURL: URL) throws {
+        try super.copyItem(at: srcURL, to: dstURL)
+        withUnsafeCurrentTask { $0?.cancel() }
+    }
+}

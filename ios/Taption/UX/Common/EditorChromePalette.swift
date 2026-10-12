@@ -1336,6 +1336,29 @@ struct EditorChromePalette {
             : Color(red: 0.08, green: 0.11, blue: 0.18).opacity(0.96)
     }
 
+    /// Queue filenames sit on the control island, including the lower surface
+    /// of split themes. Resolve their authored light/dark pair for that surface.
+    var queueCompletedFilename: Color {
+        stateColor(
+            EditorThemeColorID.stateQueueFilenameCompleted,
+            onLightSurface: usesLightControlAppearance
+        )
+    }
+
+    var queueFailedFilename: Color {
+        stateColor(
+            EditorThemeColorID.stateQueueFilenameFailed,
+            onLightSurface: usesLightControlAppearance
+        )
+    }
+
+    var queueNoSpeechFilename: Color {
+        stateColor(
+            EditorThemeColorID.stateQueueFilenameNoSpeech,
+            onLightSurface: usesLightControlAppearance
+        )
+    }
+
     var controlIslandMutedText: Color {
         guard hasSplitControlAppearance else { return mutedText }
         return usesDarkControlAppearance
@@ -1467,6 +1490,15 @@ struct EditorChromePalette {
     /// warning colors remain unchanged.
     var cardBackground: Color {
         popupBackground
+    }
+
+    /// Blue group identity on the upper recent-project surfaces. Individual
+    /// project tint remains owned by each existing call site.
+    var recentProjectGroupIcon: Color {
+        stateColor(
+            EditorThemeColorID.stateProjectGroupIcon,
+            onLightSurface: isWhiteModeEnabled
+        )
     }
 
     /// Low-emphasis outline used only where shape needs separation. Functional

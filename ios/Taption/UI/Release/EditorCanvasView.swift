@@ -197,6 +197,7 @@ struct EditorCanvasView: View {
     /// 화자 인식, each through its existing execution entry point. Defaulted so
     /// preview and test construction sites stay unchanged.
     var onStartCombinedAutoCaptionRun: (AutoCaptionPowerRunAuthorization?) -> Void = { _ in }
+    var onStartSilencePreparedAutoCaption: (AutoCaptionPowerRunAuthorization?) -> Void = { _ in }
     /// The merged menu's 정지: stops whatever that run started.
     var onStopCombinedAutoCaptionRun: () -> Void = {}
     /// The merged menu's 적용: commits the whole menu's configuration in one
@@ -212,12 +213,16 @@ struct EditorCanvasView: View {
     let onStartVideoClipAnalysis: () -> Void
     let clipAnalysisPrecisionStep: Int
     let autoCutBoundaryDuringVADEnabled: Bool
+    var silenceCutSplitEnabled: Bool = false
+    var silenceCutAutoDeleteEnabled: Bool = false
     let subtitleAutoSnapToCutEnabled: Bool
     let clipAnalysisProgress: Double?
     let clipAnalysisProgressDetail: VideoClipAnalysisProgressDetail?
     let speakerDiarizationProgress: Double?
     let onChangeClipAnalysisPrecision: (Int) -> Void
     let onChangeAutoCutBoundaryDuringVAD: (Bool) -> Void
+    var onChangeSilenceCutSplit: (Bool) -> Void = { _ in }
+    var onChangeSilenceCutAutoDelete: (Bool) -> Void = { _ in }
     let onChangeSubtitleAutoSnapToCut: (Bool) -> Void
     let onResetNLETimelineForFreshVAD: () -> Void
     let onStartSpeakerDiarization: () -> Void

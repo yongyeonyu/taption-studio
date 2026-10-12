@@ -77,8 +77,28 @@ nonisolated struct TimelineCutBoundaryCandidate: Equatable, Sendable {
         case detected = "cut_detected"
     }
 
+    enum Origin: String, Sendable {
+        case analysis = "video_analysis"
+        case manual
+        case silence
+        /// Old projects stored exactness but did not record who made the cut.
+        /// Keep their prior snap behavior until the user replaces that boundary.
+        case legacy
+
+        var allowsSubtitleAutoSnap: Bool {
+            self != .silence
+        }
+    }
+
     let frame: Int
     let kind: Kind
+    let origin: Origin
+
+    init(frame: Int, kind: Kind, origin: Origin = .legacy) {
+        self.frame = frame
+        self.kind = kind
+        self.origin = origin
+    }
 }
 
 nonisolated struct TimelineCutBoundaryCandidateStore: Equatable, Sendable {
@@ -94,7 +114,8 @@ nonisolated struct TimelineCutBoundaryCandidateStore: Equatable, Sendable {
             candidates.map { candidate in
                 TimelineCutBoundaryCandidate(
                     frame: min(max(0, candidate.frame), resolvedTotalFrames),
-                    kind: candidate.kind
+                    kind: candidate.kind,
+                    origin: candidate.origin
                 )
             }
         )
@@ -115,6 +136,13 @@ nonisolated struct TimelineCutBoundaryCandidateStore: Equatable, Sendable {
     var exactFrames: Set<Int> {
         Set(candidates.compactMap { candidate in
             candidate.kind == .exact ? candidate.frame : nil
+        })
+    }
+
+    var subtitleAutoSnapFrames: Set<Int> {
+        Set(candidates.compactMap { candidate in
+            candidate.kind == .exact && candidate.origin.allowsSubtitleAutoSnap
+                ? candidate.frame : nil
         })
     }
 
@@ -181,7 +209,8 @@ nonisolated struct TimelineCutBoundaryCandidateStore: Equatable, Sendable {
         let explicitCandidates = cutBoundaries.map { boundary in
             TimelineCutBoundaryCandidate(
                 frame: boundary.frame,
-                kind: boundary.kind == .exact ? .exact : .detected
+                kind: boundary.kind == .exact ? .exact : .detected,
+                origin: TimelineCutBoundaryCandidate.Origin(rawValue: boundary.source) ?? .legacy
             )
         }
         return TimelineCutBoundaryCandidateStore(
@@ -250,7 +279,10 @@ nonisolated struct TimelineCutBoundaryCandidateStore: Equatable, Sendable {
         guard !candidates.isEmpty else { return [] }
         let sorted = candidates.sorted { lhs, rhs in
             if lhs.frame == rhs.frame {
-                return priority(lhs.kind) > priority(rhs.kind)
+                if priority(lhs.kind) != priority(rhs.kind) {
+                    return priority(lhs.kind) > priority(rhs.kind)
+                }
+                return originPriority(lhs.origin) > originPriority(rhs.origin)
             }
             return lhs.frame < rhs.frame
         }
@@ -258,7 +290,9 @@ nonisolated struct TimelineCutBoundaryCandidateStore: Equatable, Sendable {
         result.reserveCapacity(sorted.count)
         for candidate in sorted {
             if let previous = result.last, previous.frame == candidate.frame {
-                if priority(candidate.kind) > priority(previous.kind) {
+                if priority(candidate.kind) > priority(previous.kind)
+                    || (candidate.kind == previous.kind
+                        && originPriority(candidate.origin) > originPriority(previous.origin)) {
                     result[result.count - 1] = candidate
                 }
             } else {
@@ -274,6 +308,18 @@ nonisolated struct TimelineCutBoundaryCandidateStore: Equatable, Sendable {
             return 2
         case .detected:
             return 1
+        }
+    }
+
+    private static func originPriority(_ origin: TimelineCutBoundaryCandidate.Origin) -> Int {
+        switch origin {
+        // Preserve an existing user or VAD cut when later scene analysis
+        // nominates that same frame. Manual replacement is the only action
+        // that turns a silence seam into a subtitle auto-snap boundary.
+        case .manual: 3
+        case .silence: 2
+        case .analysis: 1
+        case .legacy: 0
         }
     }
 }

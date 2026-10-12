@@ -1336,6 +1336,32 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(projected.candidates.filter { $0.frame == 95 }.count == 1)
     }
 
+    @Test func projectedClipEdgeKeepsExplicitSilenceOriginOutOfSubtitleAutoSnap() {
+        let clips = [
+            makeNLESaveClip(
+                id: "left", order: 0, sourcePath: "/tmp/source.mov",
+                startFrame: 0, endFrame: 60,
+                sourceStartFrame: 0, sourceEndFrame: 60,
+                sourceMediaFrameCount: 120
+            ),
+            makeNLESaveClip(
+                id: "right", order: 1, sourcePath: "/tmp/source.mov",
+                startFrame: 60, endFrame: 120,
+                sourceStartFrame: 60, sourceEndFrame: 120,
+                sourceMediaFrameCount: 120
+            )
+        ]
+        let base = TimelineCutBoundaryCandidateStore(
+            candidates: [.init(frame: 60, kind: .exact, origin: .silence)],
+            totalFrames: 120
+        )
+        let projected = NLEClipTransitionSnapCandidateProjection.store(
+            base: base, clips: clips, transitions: []
+        )
+        #expect(projected.candidates.first { $0.frame == 60 }?.origin == .silence)
+        #expect(!projected.subtitleAutoSnapFrames.contains(60))
+    }
+
     @Test func projectedClipFrameResolvesToCanonicalFrameAfterDissolveRipple() {
         let clips = [
             makeNLESaveClip(

@@ -6,6 +6,7 @@ import TaptionSpeechPolicy
 nonisolated enum VideoClipAnalysisRunIntent: String, Sendable {
     case standaloneManual = "standalone_manual"
     case combinedExplicitStage = "combined_explicit_stage"
+    case combinedAfterSilence = "combined_after_silence"
     case automaticConcurrent = "automatic_concurrent"
     case deviceValidation = "device_validation"
     case editedQueueReanalysis = "edited_queue_reanalysis"
@@ -16,6 +17,7 @@ nonisolated enum VideoClipAnalysisRunIntent: String, Sendable {
 
     var resetsExistingSplits: Bool {
         self != .automaticConcurrent && self != .editedQueueReanalysis
+            && self != .combinedAfterSilence
     }
 
     var usesLevelQualifiedSealedRuntime: Bool {
@@ -28,6 +30,33 @@ nonisolated enum VideoClipAnalysisRunIntent: String, Sendable {
     /// from it.
     var pacesForInteractionAndHeat: Bool {
         self != .deviceValidation
+    }
+}
+
+nonisolated enum VideoClipAnalysisFeaturePlanPolicy {
+    static func usesLevelQualifiedCache(
+        intent: VideoClipAnalysisRunIntent,
+        rawPrecisionStep: Int
+    ) -> Bool {
+        intent.usesLevelQualifiedSealedRuntime
+            || ClipAnalysisSettingsStore.displayStep(forRawPrecision: rawPrecisionStep) <= -2
+    }
+}
+
+nonisolated enum VideoClipAnalysisPreciseRecoveryPolicy {
+    static func mayRebuildProgressiveSplits(
+        intent: VideoClipAnalysisRunIntent,
+        baselineVideoClipCount: Int?,
+        baselineCutBoundaryCount: Int?,
+        baselineCandidateCount: Int?
+    ) -> Bool {
+        guard let baselineVideoClipCount, baselineVideoClipCount > 0,
+              let baselineCutBoundaryCount,
+              let baselineCandidateCount else { return false }
+        return intent.resetsExistingSplits
+            || (baselineVideoClipCount == 1
+                && baselineCutBoundaryCount == 0
+                && baselineCandidateCount == 0)
     }
 }
 
@@ -494,6 +523,8 @@ extension ContentViewModel {
 
         func reloadWaveformSpeechRegionsForCurrentMedia(reason: WaveformSpeechRegionReloadReason) {
             waveformSpeechRanges = []
+            transcriptStore.removeProvenances(forPurposes: ["vad_silence_boundaries"])
+            waveformVADProjectAssetResolvedCacheKey = nil
             waveformSpeechRegionSession.cancel(resetRequestID: true)
             finishWaveformVADContinuedAnalysis(success: false)
             waveformSpeechRegionLoadState = .idle
@@ -507,7 +538,10 @@ extension ContentViewModel {
             )
         }
 
-        func startManualWaveformSpeechRegionDetection(reason: WaveformSpeechRegionReloadReason = .settingsChange) {
+        func startManualWaveformSpeechRegionDetection(
+            reason: WaveformSpeechRegionReloadReason = .settingsChange,
+            allowsDisplayOnlyRun: Bool = false
+        ) {
             guard selectedVideoURL != nil || player?.currentItem?.asset != nil else {
                 statusMessage = AppUIStrings.waveformVADNeedsVideoMessage
                 EditorStatusEventCenter.post(AppUIStrings.waveformVADNeedsVideoMessage)
@@ -521,7 +555,7 @@ extension ContentViewModel {
                 return
             }
             waveformSpeechRanges = []
-            guard editorInterfaceSettings.waveformVADEnabled else {
+            guard editorInterfaceSettings.waveformVADEnabled || allowsDisplayOnlyRun else {
                 waveformSpeechRegionSession.cancel(resetRequestID: true)
                 finishWaveformVADContinuedAnalysis(success: false)
                 waveformSpeechRegionLoadState = .idle
@@ -596,8 +630,9 @@ extension ContentViewModel {
         }
 
         /// User-requested "클립 분석" (clip analysis): frame-precise video-cut
-        /// detection. At precision +5 or below, completed VAD can limit inspection
-        /// to speech edges and non-speech; higher precision examines every frame.
+        /// detection. With completed VAD, negative display tiers inspect speech
+        /// edges, 0 also inspects each speech midpoint, and positive tiers inspect
+        /// every frame. The persisted engine level remains on its original scale.
         /// A required intent prevents a new
         /// automatic caller from silently changing its resource plan.
         /// Standalone and explicit stages keep the reusable all-level cache;
@@ -622,12 +657,17 @@ extension ContentViewModel {
             let precisionStep = ClipAnalysisSettingsStore.clampedPrecisionStep(
                 precisionStepOverride ?? requestedPrecisionStep
             )
+            let displayPrecisionStep = ClipAnalysisSettingsStore.displayStep(
+                forRawPrecision: precisionStep
+            )
             let resolvedPowerRoute = powerRoute ?? AutoCaptionPowerDeviceSnapshot.currentRoute()
             let powerAuthorization = AutoCaptionPowerRunPolicy.authorization(
                 route: resolvedPowerRoute,
                 requestedCutPrecisionStep: precisionStep
             )
-            let effectiveRoute = intent.usesLevelQualifiedSealedRuntime
+            let usesLevelQualifiedCache = VideoClipAnalysisFeaturePlanPolicy
+                .usesLevelQualifiedCache(intent: intent, rawPrecisionStep: precisionStep)
+            let effectiveRoute = usesLevelQualifiedCache
                 ? "sealed_runtime_single_level"
                 : "sealed_runtime_all_levels"
             let prefersMaximumPerformance = intent.prefersMaximumPerformance
@@ -652,6 +692,7 @@ extension ContentViewModel {
                     "restart_active_scan": .bool(restartActiveScan),
                     "requested_precision_step": .int(requestedPrecisionStep),
                     "effective_precision_step": .int(precisionStep),
+                    "display_precision_step": .int(displayPrecisionStep),
                     "power_route": .string(resolvedPowerRoute.rawValue),
                     "lifecycle": .string("requested")
                 ]
@@ -781,13 +822,21 @@ extension ContentViewModel {
                     "vad_completed": .bool(hasCompletedVAD),
                     "inspection_frame_count": .int(inspection.inspectedFrameCount),
                     "vad_skipped_frame_count": .int(inspection.skippedFrameCount),
-                    "vad_edge_margin_sec": .double(1),
+                    "vad_edge_margin_sec": .double(
+                        VideoCutAnalysisInspectionPolicy.edgeMarginSeconds(
+                            forRawPrecision: precisionStep
+                        ) ?? 0
+                    ),
+                    "vad_midpoint_inspected": .bool(
+                        inspection.skippedFrameCount > 0 && displayPrecisionStep == 0
+                    ),
                     "fps": .double(fps),
                     "duration_sec": .double(duration),
                     "did_reset_existing_splits": .bool(didResetSplits),
                     "precision_step": .int(precisionStep),
                     "requested_precision_step": .int(requestedPrecisionStep),
                     "effective_precision_step": .int(precisionStep),
+                    "display_precision_step": .int(displayPrecisionStep),
                     "power_route": .string(resolvedPowerRoute.rawValue),
                     "run_intent": .string(intent.rawValue),
                     "analysis_engine": .string("taption_cut_analysis_kit_v1_3"),
@@ -892,7 +941,8 @@ extension ContentViewModel {
                                     [
                                         TimelineCutBoundaryCandidate(
                                             frame: frame,
-                                            kind: .exact
+                                            kind: .exact,
+                                            origin: .analysis
                                         )
                                     ],
                                     totalFrames: totalFrames
@@ -960,7 +1010,7 @@ extension ContentViewModel {
                                     durationSeconds: duration
                                 ),
                                 level: level,
-                                levelQualified: intent.usesLevelQualifiedSealedRuntime,
+                                levelQualified: usesLevelQualifiedCache,
                                 pacesForInteractionAndHeat: intent.pacesForInteractionAndHeat,
                                 cancellationToken: cancellationToken,
                                 contentFrames: cutWindowContentFrames,
@@ -1054,7 +1104,7 @@ extension ContentViewModel {
                             priority: VideoCutAnalysisExecutionPolicy.currentPriority,
                             cancellationToken: cancellationToken
                         ) {
-                            if intent.usesLevelQualifiedSealedRuntime {
+                            if usesLevelQualifiedCache {
                                 return try await analyzer.prepare(
                                     source: source,
                                     level: level,
@@ -1125,7 +1175,7 @@ extension ContentViewModel {
                         }
                         let diagnosticsStartedUptime = ProcessInfo.processInfo.systemUptime
                         let diagnostics: [CutAnalysisTransitionDiagnostic]
-                        if intent.usesLevelQualifiedSealedRuntime {
+                        if usesLevelQualifiedCache {
                             diagnostics = []
                             await MainActor.run {
                                 guard let self = owner.value,
@@ -1176,7 +1226,7 @@ extension ContentViewModel {
                             }
                         }
                         let diagnosticsEndedUptime = ProcessInfo.processInfo.systemUptime
-                        if !intent.usesLevelQualifiedSealedRuntime {
+                        if !usesLevelQualifiedCache {
                             await MainActor.run {
                                 guard let self = owner.value,
                                       self.cutBoundaryDetectionRequestID == detectionRequestID,
@@ -1278,7 +1328,7 @@ extension ContentViewModel {
                     let zeroCandidateRecovery: VideoCutBoundaryDetectionResult?
                     var recoveryStartedUptime = timing.recoveryStartedUptime
                     var recoveryEndedUptime = timing.recoveryEndedUptime
-                    if !intent.usesLevelQualifiedSealedRuntime,
+                    if !usesLevelQualifiedCache,
                        VideoClipAnalysisZeroCandidateRecoveryPolicy.shouldRun(
                         candidateCount: result.candidateCount,
                         decodedFrameCount: result.decodedFrameCount,
@@ -1358,7 +1408,8 @@ extension ContentViewModel {
                                                 [
                                                     TimelineCutBoundaryCandidate(
                                                         frame: frame,
-                                                        kind: .exact
+                                                        kind: .exact,
+                                                        origin: .analysis
                                                     )
                                                 ],
                                                 totalFrames: totalFrames
@@ -1456,13 +1507,29 @@ extension ContentViewModel {
                             let progressiveVideoClipCount = self.nleTimelineClips.filter {
                                 $0.kind == .video || $0.timelineTrackType == "video"
                             }.count
-                            let didResetProgressiveSplits = progressiveVideoClipCount <= 1
-                                || self.resetNLETimelineToSingleClipForFreshVAD(
-                                    defersEditCommit: true
+                            let baseline = self.progressiveClipAnalysisEditSnapshot
+                            let baselineVideoClipCount = baseline?.nleTimelineClips.filter {
+                                $0.kind == .video || $0.timelineTrackType == "video"
+                            }.count
+                            let mayRebuild = VideoClipAnalysisPreciseRecoveryPolicy
+                                .mayRebuildProgressiveSplits(
+                                    intent: intent,
+                                    baselineVideoClipCount: baselineVideoClipCount,
+                                    baselineCutBoundaryCount: baseline?.cutBoundaries.count,
+                                    baselineCandidateCount: self
+                                        .progressiveClipAnalysisCutBoundaryCandidatesBefore?
+                                        .candidates.count
                                 )
+                            let didResetProgressiveSplits = mayRebuild
+                                && (progressiveVideoClipCount <= 1
+                                    || self.resetNLETimelineToSingleClipForFreshVAD(
+                                        defersEditCommit: true
+                                    ))
                             guard didResetProgressiveSplits else {
                                 self.cancelProgressiveClipAnalysisEditBatch(
-                                    reason: "precise_recovery_reconciliation_failed"
+                                    reason: mayRebuild
+                                        ? "precise_recovery_reconciliation_failed"
+                                        : "precise_recovery_preserved_existing_cut_state"
                                 )
                                 self.cutBoundaryDetectionLastStatus = "clip_analysis_failed"
                                 self.cutBoundaryDetectionRequestID = nil
@@ -1503,7 +1570,11 @@ extension ContentViewModel {
                                 ? "zero_nomination_recovery"
                                 : "unexplained_transition_peak_recovery"
                         let verifiedCandidates = confirmedFrames.map {
-                            TimelineCutBoundaryCandidate(frame: $0, kind: .exact)
+                            TimelineCutBoundaryCandidate(
+                                frame: $0,
+                                kind: .exact,
+                                origin: .analysis
+                            )
                         }
                         self.timelineCutBoundaryCandidates = self.timelineCutBoundaryCandidates.merging(
                             verifiedCandidates,

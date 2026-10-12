@@ -759,14 +759,15 @@ nonisolated final class TimelineWaveformGPUSceneRenderTelemetry: @unchecked
     }
 }
 
-/// Content and style input prepared at model/UI cadence. Peak buffers are
-/// rebuilt only when `waveformRevision` changes; zoom, drag and playback only
-/// change the small presentation packet/uniform buffer.
+/// Content and style input prepared at model/UI cadence. Waveform and VAD
+/// buffer changes rebuild resident data; showing or hiding an already prepared
+/// VAD result only changes the draw configuration.
 struct TimelineWaveformGPUSceneConfiguration: Equatable {
     let waveformRevision: UInt64
     let styleRevision: UInt64
     let cache: WaveformLowResolutionCache
     let speechRanges: [WaveformSpeechRange]
+    let showsSpeechRanges: Bool
     let topY: CGFloat
     let height: CGFloat
     let displayScale: CGFloat
@@ -2973,6 +2974,16 @@ final class TimelineWaveformGPUSceneUIView: UIView,
     private var residentWaveformCache: WaveformLowResolutionCache?
     private var speechRangeBuffer: MTLBuffer?
     private var speechRangeCount = 0
+    #if DEBUG
+    var preparedSpeechRangeCountForTests: Int { speechRangeCount }
+    var speechBufferPreparationGenerationForTests: UInt64 { pendingBufferGeneration }
+    var isSpeechOverlayVisibleForTests: Bool {
+        configuration?.showsSpeechRanges == true && speechRangeCount > 0
+    }
+    var canPrepareSpeechRangesForTests: Bool {
+        speechPipeline != nil && commandQueue != nil && device != nil
+    }
+    #endif
     private var preparedWaveformRevision: UInt64?
     private var preparingWaveformRevision: UInt64?
     private var preparedMetalCacheByteLimit: Int?
@@ -3127,6 +3138,8 @@ final class TimelineWaveformGPUSceneUIView: UIView,
         let cacheBudgetChanged =
             preparedMetalCacheByteLimit != metalCacheByteLimit
         let visualChanged = self.configuration != configuration
+        let speechChanged = visualChanged
+            && self.configuration?.speechRanges != configuration.speechRanges
         self.configuration = configuration
         if visualChanged || waveformChanged || cacheBudgetChanged {
             // Any accepted configuration change invalidates the duplicate
@@ -3140,8 +3153,8 @@ final class TimelineWaveformGPUSceneUIView: UIView,
             notifyReadiness(false)
             return
         }
-        if waveformChanged || cacheBudgetChanged {
-            if preparingWaveformRevision
+        if waveformChanged || cacheBudgetChanged || speechChanged {
+            if speechChanged || preparingWaveformRevision
                 != configuration.waveformRevision
                 || preparingMetalCacheByteLimit != metalCacheByteLimit {
                 // IMPORTANT!! Keep the previously presented Metal drawable on
@@ -4035,7 +4048,8 @@ final class TimelineWaveformGPUSceneUIView: UIView,
         let viewportWidth = Float(max(1, bounds.width))
         let viewportHeight = Float(max(1, bounds.height))
         let displayScale = Float(max(1, configuration.displayScale))
-        if let speechRangeBuffer, speechRangeCount > 0 {
+        if configuration.showsSpeechRanges,
+           let speechRangeBuffer, speechRangeCount > 0 {
             encoder.setRenderPipelineState(speechPipeline)
             encoder.setVertexBuffer(
                 speechRangeBuffer,

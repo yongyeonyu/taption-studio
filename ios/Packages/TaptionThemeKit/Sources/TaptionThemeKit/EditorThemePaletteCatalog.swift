@@ -90,6 +90,25 @@ public enum EditorThemeColorID {
     public static let stateAlert = "state.alert"
     public static let stateWarning = "state.warning"
     public static let stateSuccess = "state.success"
+    public static let stateQueueFilenameCompleted = "state.queueFilename.completed"
+    public static let stateQueueFilenameFailed = "state.queueFilename.failed"
+    public static let stateQueueFilenameNoSpeech = "state.queueFilename.noSpeech"
+    public static let stateProjectGroupIcon = "state.projectGroup.icon"
+
+    /// Older saved custom themes predate these independently editable queue colors.
+    static let backwardCompatibleQueueFilenameIDs: Set<String> = Set(
+        [stateQueueFilenameCompleted, stateQueueFilenameFailed, stateQueueFilenameNoSpeech]
+            .flatMap { ["\($0).onLight", "\($0).onDark"] }
+    )
+
+    /// User themes saved before the recent-project group icon was introduced.
+    static let backwardCompatibleProjectGroupIconIDs: Set<String> = [
+        "\(stateProjectGroupIcon).onLight",
+        "\(stateProjectGroupIcon).onDark"
+    ]
+
+    static let backwardCompatibleAddedIDs = backwardCompatibleQueueFilenameIDs
+        .union(backwardCompatibleProjectGroupIconIDs)
 
     public static let singleThemeIDs: Set<String> = [
         surfaceApp, surfacePanel, surfaceElevated, surfaceRecessed,
@@ -119,7 +138,9 @@ public enum EditorThemeColorID {
         globalCanvasClipSegment, globalCanvasSubtitleSegment,
         globalCanvasSilenceSegment,
         videoCanvasClose,
-        stateDestructive, stateAlert, stateWarning, stateSuccess
+        stateDestructive, stateAlert, stateWarning, stateSuccess,
+        stateQueueFilenameCompleted, stateQueueFilenameFailed,
+        stateQueueFilenameNoSpeech, stateProjectGroupIcon
     ]
 
     public static let requiredThemeIDs: Set<String> = {

@@ -490,11 +490,24 @@ nonisolated enum AudioEnhancementAssetStore {
         sourceMediaURL: URL,
         fileManager: FileManager = .default
     ) -> RestoreOutcome {
+        restoreMatchingSource(
+            projectURL: projectURL,
+            sourceMediaURL: sourceMediaURL,
+            fileManager: fileManager,
+            sourceDigest: sha256(fileAt:)
+        )
+    }
+
+    static func restoreMatchingSource(
+        projectURL: URL,
+        sourceMediaURL: URL,
+        fileManager: FileManager = .default,
+        sourceDigest: (URL) throws -> String
+    ) -> RestoreOutcome {
         accessLock.lock()
         defer { accessLock.unlock() }
 
-        guard fileManager.fileExists(atPath: sourceMediaURL.path),
-              let sourceSHA = try? sha256(fileAt: sourceMediaURL) else {
+        guard fileManager.fileExists(atPath: sourceMediaURL.path) else {
             return .miss(reason: "source_unreadable")
         }
 
@@ -511,7 +524,7 @@ nonisolated enum AudioEnhancementAssetStore {
             return .miss(reason: "manifest_missing")
         }
 
-        var matchingSources: [SourceIdentity] = []
+        var persistedSources: [SourceIdentity] = []
         for entry in entries {
             guard let values = try? entry.resourceValues(forKeys: [.isDirectoryKey]),
                   values.isDirectory == true,
@@ -520,12 +533,23 @@ nonisolated enum AudioEnhancementAssetStore {
             }
             let manifestURL = entry.appendingPathComponent(manifestFilename)
             guard let data = try? Data(contentsOf: manifestURL),
-                  let manifest = try? JSONDecoder().decode(Manifest.self, from: data),
-                  manifest.source.originalMediaSHA256 == sourceSHA else {
+                  let manifest = try? JSONDecoder().decode(Manifest.self, from: data) else {
                 continue
             }
-            matchingSources.append(manifest.source)
+            persistedSources.append(manifest.source)
         }
+
+        // Queue projects normally have no audio-enhancement derivative. Avoid
+        // reading an entire source video merely to discover that no matching
+        // manifest exists. A persisted candidate still takes the full SHA and
+        // delegates final source/payload validation to `restore` below.
+        guard !persistedSources.isEmpty else {
+            return .miss(reason: "manifest_missing")
+        }
+        guard let sourceSHA = try? sourceDigest(sourceMediaURL) else {
+            return .miss(reason: "source_unreadable")
+        }
+        let matchingSources = persistedSources.filter { $0.originalMediaSHA256 == sourceSHA }
 
         guard matchingSources.count == 1, let source = matchingSources.first else {
             return .miss(

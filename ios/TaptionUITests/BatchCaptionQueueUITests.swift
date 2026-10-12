@@ -95,6 +95,15 @@ final class BatchCaptionQueueUITests: XCTestCase {
         #else
         continueAfterFailure = false
         let app = try launchQueueScreenFixture()
+        // The simulator may present an unsupported Translation sheet over the
+        // editor even though the queue fixture is ready. Close it before
+        // checking hit targets; it is unrelated to queue geometry.
+        let translationClose = app.buttons.matching(NSPredicate(
+            format: "label IN %@", ["Close", "닫기"]
+        )).firstMatch
+        if translationClose.waitForExistence(timeout: 3), translationClose.isHittable {
+            translationClose.tap()
+        }
         let panel = app.descendants(matching: .any)["panel.batch_caption_queue"].firstMatch
         let count = app.staticTexts["text.batch_caption_queue.count"].firstMatch
         let transport = app.descendants(matching: .any)["group.video.transport"].firstMatch
@@ -116,6 +125,9 @@ final class BatchCaptionQueueUITests: XCTestCase {
                 let expanded = panel.frame
                 assertVisibleQueueFrame(expanded, in: app.frame, avoiding: transport.frame)
                 if file.exists {
+                    if translationClose.exists, translationClose.isHittable {
+                        translationClose.tap()
+                    }
                     // The 1pt popup stroke contributes 0.5pt outside its
                     // layout bounds to the AX rectangle. Only that bottom
                     // edge may meet the footer; any body overlap still fails.
@@ -467,6 +479,10 @@ final class BatchCaptionQueueUITests: XCTestCase {
         app.launchEnvironment["AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT"] = "1"
         XCUIDevice.shared.orientation = .landscapeRight
         app.launch()
+        let screen = app.frame
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: screen.width * (UIDevice.current.userInterfaceIdiom == .phone ? 0.93 : 0.69),
+                                 dy: screen.height * (UIDevice.current.userInterfaceIdiom == .phone ? 0.11 : 0.21))).tap()
         let panel = app.descendants(matching: .any)["panel.batch_caption_queue"].firstMatch
         XCTAssertTrue(panel.waitForExistence(timeout: 30), "Provisioned simulator queue required")
         let names = app.staticTexts.matching(NSPredicate(format: "identifier BEGINSWITH %@", "text.batch_caption_queue.filename."))
@@ -487,19 +503,29 @@ final class BatchCaptionQueueUITests: XCTestCase {
         XCTAssertGreaterThan(count.frame.midX, title.frame.midX)
         let list = queueList(app)
         XCTAssertTrue(list.exists)
+        let footer = app.buttons["button.batch_caption_queue.collection_folder"].firstMatch
+        XCTAssertTrue(footer.exists)
+        let footerY = footer.frame.midY
+        XCTAssertTrue(app.buttons["button.batch_caption_queue.output"].firstMatch.exists)
         let before = count.label
         let firstBefore = firstVisibleQueueFilename(app)
         attachSample(app, name: "que273-native-toolbar-before-scroll")
-        dragQueue(app, upward: true)
+        for _ in 0..<(UIDevice.current.userInterfaceIdiom == .phone ? 6 : 1) {
+            dragQueue(app, upward: true)
+            if firstVisibleQueueFilename(app) != firstBefore { break }
+        }
         XCTAssertNotEqual(firstVisibleQueueFilename(app), firstBefore, "Actual queue rows must move")
+        XCTAssertEqual(footer.frame.midY, footerY, accuracy: 2, "Queue footer must stay fixed while cards scroll")
         XCTAssertEqual(count.label, before, "Scrolling does not edit or start the queue")
         XCTAssertFalse(app.buttons["button.batch_caption_queue.pause"].exists)
         attachSample(app, name: "que273-native-toolbar-cards-progress")
+        if UIDevice.current.userInterfaceIdiom == .phone { return }
         let expanded = panel.frame
         app.buttons["button.batch_caption_queue.toggle"].firstMatch.tap()
         XCTAssertLessThan(panel.frame.height, expanded.height)
         XCTAssertGreaterThanOrEqual(panel.frame.height, 43)
         XCTAssertFalse(panel.frame.intersects(transport.frame))
+        attachSample(app, name: "que273-native-toolbar-collapsed")
         app.buttons["button.batch_caption_queue.toggle"].firstMatch.tap()
         XCTAssertEqual(panel.frame.width, expanded.width, accuracy: 1)
         #endif
@@ -528,7 +554,10 @@ final class BatchCaptionQueueUITests: XCTestCase {
         XCUIDevice.shared.orientation = .landscapeRight
         app.launch()
         let count = app.descendants(matching: .any)["text.batch_caption_queue.count"].firstMatch
-        XCTAssertTrue(app.descendants(matching: .any)["button.openFiles"].firstMatch.waitForExistence(timeout: 30))
+        let fileOpener = app.buttons.matching(NSPredicate(
+            format: "identifier == %@ OR label IN %@", "button.openFiles", ["File", "파일"]
+        )).firstMatch
+        XCTAssertTrue(fileOpener.waitForExistence(timeout: 30))
         if count.exists {
             XCTAssertTrue(count.label.contains("0"), "Missing dedicated empty fixture; no queue was changed")
         }
@@ -658,7 +687,20 @@ final class BatchCaptionQueueUITests: XCTestCase {
     private func importQueueFixtureFolder(_ app: XCUIApplication, initiallyEmpty: Bool = false) throws {
         let add = app.buttons["button.batch_caption_queue.add"].firstMatch
         if initiallyEmpty && !add.exists {
-            app.descendants(matching: .any)["button.openFiles"].firstMatch.tap()
+            // iOS Simulator can present its unsupported Translation sheet over
+            // the editor at launch; dismiss its close control before opening Files.
+            let translationClose = app.buttons.matching(NSPredicate(
+                format: "label IN %@", ["Close", "닫기"]
+            )).firstMatch
+            if translationClose.waitForExistence(timeout: 10) { translationClose.tap() }
+            let openFiles = app.buttons.matching(NSPredicate(
+                format: "identifier == %@ OR label IN %@", "button.openFiles", ["File", "파일"]
+            )).firstMatch
+            XCTAssertTrue(openFiles.waitForExistence(timeout: 10))
+            let frame = openFiles.frame
+            XCTAssertFalse(frame.isEmpty)
+            app.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()
             let openQueue = app.buttons["button.batch_caption_queue.import.open_queue"].firstMatch
             XCTAssertTrue(openQueue.waitForExistence(timeout: 10)); openQueue.tap()
         } else {

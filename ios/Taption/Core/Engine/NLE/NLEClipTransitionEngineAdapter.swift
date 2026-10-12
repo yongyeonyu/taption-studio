@@ -361,12 +361,20 @@ nonisolated enum NLEClipTransitionSnapCandidateProjection {
         let projectedBase = base.candidates.map { candidate in
             TimelineCutBoundaryCandidate(
                 frame: projectedFrame(candidate.frame),
-                kind: candidate.kind
+                kind: candidate.kind,
+                origin: candidate.origin
             )
         }
+        // An explicit silence cut must retain its origin when a projected clip
+        // edge lands on the same frame. Otherwise the synthetic manual edge
+        // wins deduplication and silently re-enables subtitle auto-snap.
+        let explicitExactFrames = Set(projectedBase.compactMap { candidate in
+            candidate.kind == .exact ? candidate.frame : nil
+        })
         let projectedClipEdges = projection.clips.flatMap { clip in
-            [clip.timelineStartFrame, clip.timelineEndFrame].map {
-                TimelineCutBoundaryCandidate(frame: $0, kind: .exact)
+            [clip.timelineStartFrame, clip.timelineEndFrame]
+                .filter { !explicitExactFrames.contains($0) }.map {
+                TimelineCutBoundaryCandidate(frame: $0, kind: .exact, origin: .manual)
             }
         }
         let transitionFrames = projection.overlaps.flatMap { overlap in
@@ -374,8 +382,8 @@ nonisolated enum NLEClipTransitionSnapCandidateProjection {
                 overlap.timelineStartFrame,
                 overlap.editPointFrame,
                 overlap.timelineEndFrame
-            ].map {
-                TimelineCutBoundaryCandidate(frame: $0, kind: .exact)
+            ].filter { !explicitExactFrames.contains($0) }.map {
+                TimelineCutBoundaryCandidate(frame: $0, kind: .exact, origin: .manual)
             }
         }
         return TimelineCutBoundaryCandidateStore(

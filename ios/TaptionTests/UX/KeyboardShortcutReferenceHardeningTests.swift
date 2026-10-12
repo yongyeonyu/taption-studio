@@ -21,7 +21,7 @@ enum KeyboardShortcutCatalogShape {
         ("navigation", 4),
         ("editing", 9),
         ("markers", 2),
-        // ⌘B split, ⌥[ / ⌥] trim to playhead, ⌘⌥← / ⌘⌥→ move clip.
+        // ⌘+B split, ⌥+[ / ⌥+] trim to playhead, ⌘+⌥+← / ⌘+⌥+→ move clip.
         ("clip_editing", 3),
         ("boundary_adjust", 4)
     ]
@@ -72,13 +72,13 @@ enum KeyboardShortcutCatalogShape {
 
     @Test func keyCombosAreUniqueAcrossCatalog() {
         let keyed = sections.flatMap { section in
-            section.entries.map { ($0.keys.joined(separator: "+"), $0.id) }
+            section.entries.map { ($0.keys.joined(separator: " / "), $0.id) }
         }
         let duplicates = Dictionary(grouping: keyed, by: { $0.0 })
             .filter { $0.value.count > 1 }
             .mapValues { $0.map(\.1).sorted() }
         #expect(duplicates == [
-            "⇧+← / →": ["merge_neighbor", "overwrite_neighbor"]
+            "⇧+← / ⇧+→": ["merge_neighbor", "overwrite_neighbor"]
         ])
     }
 
@@ -90,10 +90,10 @@ enum KeyboardShortcutCatalogShape {
     @Test func modifierBearingEntriesCarryTheirModifiers() {
         let entries = Dictionary(uniqueKeysWithValues: sections.flatMap { $0.entries }.map { ($0.id, $0) })
         #expect(entries["delete_subtitle"]?.keys == ["⌫"])
-        #expect(entries["soft_break"]?.keys == ["⇧", "Return"])
-        #expect(entries["adjust_start"]?.keys.first == "⌃/⌘")
-        #expect(entries["adjust_end"]?.keys.first == "⌥")
-        #expect(entries["jump_playback_boundary"]?.keys.first == "Esc")
+        #expect(entries["soft_break"]?.keys == ["⇧+Return"])
+        #expect(entries["adjust_start"]?.keys.first == "⌃+← / ⌘+←")
+        #expect(entries["adjust_end"]?.keys.first == "⌥+← / ⌥+→")
+        #expect(entries["jump_playback_boundary"]?.keys.first == "Esc+← / Esc+→")
     }
 
     @Test func totalEntryCountMatchesFlattenedEntries() {

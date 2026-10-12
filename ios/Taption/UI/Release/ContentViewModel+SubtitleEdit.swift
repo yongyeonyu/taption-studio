@@ -645,6 +645,8 @@ extension ContentViewModel {
             clipAnalysisPrecisionStep: clipAnalysisPrecisionStep,
             autoCutBoundaryDuringVADEnabled: autoCutBoundaryDuringVADEnabled,
             subtitleAutoSnapToCutEnabled: subtitleAutoSnapToCutEnabled,
+            silenceCutSplitEnabled: silenceCutSplitEnabled,
+            silenceCutAutoDeleteEnabled: silenceCutAutoDeleteEnabled,
             autoCaptionAlignsCutsAndGapsOnStart: autoCaptionAlignsCutsAndGapsOnStart,
             trackpadDetailSearchRate: batchCaptionQueueTrackpadRate
                 ?? Double(TrackpadPreciseScrubRatePolicy.initialRate),

@@ -21,6 +21,15 @@ nonisolated struct VideoCutAnalysisInspectionPlan: Equatable, Sendable {
 }
 
 nonisolated enum VideoCutAnalysisInspectionPolicy {
+    static func edgeMarginSeconds(forRawPrecision precisionStep: Int) -> Double? {
+        switch ClipAnalysisSettingsStore.displayStep(forRawPrecision: precisionStep) {
+        case -3: return 0.5
+        case -2: return 0.75
+        case -1, 0: return 1.0
+        default: return nil
+        }
+    }
+
     static func plan(
         totalFrames: Int,
         fps: Double,
@@ -32,17 +41,23 @@ nonisolated enum VideoCutAnalysisInspectionPolicy {
         let full = VideoCutAnalysisInspectionPlan(
             totalFrames: count, ranges: count > 0 ? [0..<count] : []
         )
+        let displayStep = ClipAnalysisSettingsStore.displayStep(
+            forRawPrecision: precisionStep
+        )
         guard count > 1, fps.isFinite, fps >= 1, fps <= 240,
-              precisionStep <= 5, hasCompletedVAD, !speechRanges.isEmpty else { return full }
+              displayStep <= 0, hasCompletedVAD, !speechRanges.isEmpty else { return full }
         let duration = Double(count) / fps
         guard speechRanges.allSatisfy({
             $0.start.isFinite && $0.end.isFinite && $0.start >= 0
                 && $0.end > $0.start && $0.end <= duration + 1 / fps
         }) else { return full }
 
-        // Strictly inside start+1 ... end-1: the exact one-second boundary
-        // frame remains inspected. Preserve every supplied edge even when VAD
-        // ranges overlap; merging speech first would erase those edge bands.
+        // Each faster tier inspects a narrower VAD edge band. At balance (0),
+        // the original speech interval is bisected and the midpoint gains its
+        // own one-second edge band. Other speech interiors remain uninspected.
+        // Preserve every supplied edge even when VAD ranges overlap; merging
+        // speech first would erase those edge bands.
+        let marginSeconds = edgeMarginSeconds(forRawPrecision: precisionStep) ?? 1.0
         var interiors: [Range<Int>] = []
         var protected: [Range<Int>] = []
         func frameRange(_ start: Double, _ end: Double, interior: Bool) -> Range<Int>? {
@@ -53,12 +68,21 @@ nonisolated enum VideoCutAnalysisInspectionPolicy {
             return a < b ? a..<b : nil
         }
         for speech in speechRanges {
-            if speech.end - speech.start > 2,
-               let interior = frameRange(speech.start + 1, speech.end - 1, interior: true) {
+            if speech.end - speech.start > 2 * marginSeconds,
+               let interior = frameRange(
+                   speech.start + marginSeconds,
+                   speech.end - marginSeconds,
+                   interior: true
+               ) {
                 interiors.append(interior)
             }
-            for edge in [speech.start, speech.end] {
-                if let band = frameRange(edge - 1, edge + 1, interior: false) {
+            let edges = displayStep == 0
+                ? [speech.start, (speech.start + speech.end) / 2, speech.end]
+                : [speech.start, speech.end]
+            for edge in edges {
+                if let band = frameRange(
+                    edge - marginSeconds, edge + marginSeconds, interior: false
+                ) {
                     protected.append(band)
                 }
             }

@@ -92,26 +92,26 @@ nonisolated enum KeyboardShortcutCatalog {
     /// to previous/next and pull/push operations.
     nonisolated static let remappableActions: [RemappableAction] = [
         .init(id: "play_pause", shortcutID: "play_pause", titleKey: "shortcuts.play_pause", titleFallback: "Play / Pause", defaultChord: chord("space"), routeID: "play_pause"),
-        .init(id: "step_frame_previous", shortcutID: "step_frame", titleKey: "shortcuts.step_frame.previous", titleFallback: "Step one frame backward", defaultChord: chord("leftArrow"), routeID: "step_frame_left"),
-        .init(id: "step_frame_next", shortcutID: "step_frame", titleKey: "shortcuts.step_frame.next", titleFallback: "Step one frame forward", defaultChord: chord("rightArrow"), routeID: "step_frame_right"),
-        .init(id: "move_subtitle_start", shortcutID: "move_subtitle", titleKey: "shortcuts.move_subtitle.start", titleFallback: "Move to subtitle start", defaultChord: chord("upArrow"), routeID: "move_up"),
-        .init(id: "move_subtitle_end", shortcutID: "move_subtitle", titleKey: "shortcuts.move_subtitle.end", titleFallback: "Move to subtitle end", defaultChord: chord("downArrow"), routeID: "move_down"),
-        .init(id: "slice_subtitle", shortcutID: "slice", titleKey: "shortcuts.slice", titleFallback: "Open subtitle slicing", defaultChord: nil, routeID: "slice"),
-        .init(id: "merge_previous", shortcutID: "merge_neighbor", titleKey: "shortcuts.merge_neighbor.previous", titleFallback: "Open merge popup with previous subtitle", defaultChord: chord("leftArrow", [.shift]), routeID: "merge_previous"),
-        .init(id: "merge_next", shortcutID: "merge_neighbor", titleKey: "shortcuts.merge_neighbor.next", titleFallback: "Open merge popup with next subtitle", defaultChord: chord("rightArrow", [.shift]), routeID: "merge_next"),
-        .init(id: "delete_subtitle", shortcutID: "delete_subtitle", titleKey: "shortcuts.delete_subtitle", titleFallback: "Delete selected subtitle", defaultChord: chord("backspace"), routeID: "delete_selected"),
-        .init(id: "adjust_start_pull", shortcutID: "adjust_start", titleKey: "shortcuts.adjust_start.pull", titleFallback: "Pull in subtitle start", defaultChord: chord("leftArrow", [.control]), routeID: "adjust_start_pull"),
-        .init(id: "adjust_start_push", shortcutID: "adjust_start", titleKey: "shortcuts.adjust_start.push", titleFallback: "Push out subtitle start", defaultChord: chord("rightArrow", [.control]), routeID: "adjust_start_push"),
-        .init(id: "adjust_end_pull", shortcutID: "adjust_end", titleKey: "shortcuts.adjust_end.pull", titleFallback: "Pull in subtitle end", defaultChord: chord("leftArrow", [.option]), routeID: "adjust_end_pull"),
-        .init(id: "adjust_end_push", shortcutID: "adjust_end", titleKey: "shortcuts.adjust_end.push", titleFallback: "Push out subtitle end", defaultChord: chord("rightArrow", [.option]), routeID: "adjust_end_push"),
-        .init(id: "toggle_marker", shortcutID: "toggle_marker", titleKey: "shortcuts.toggle_marker", titleFallback: "Add a marker memo at the playhead", defaultChord: chord("m"), routeID: "toggle_marker"),
-        .init(id: "jump_previous_marker", shortcutID: "jump_marker", titleKey: "shortcuts.jump_marker.previous", titleFallback: "Jump to previous marker", defaultChord: chord("["), routeID: "jump_previous_marker"),
-        .init(id: "jump_next_marker", shortcutID: "jump_marker", titleKey: "shortcuts.jump_marker.next", titleFallback: "Jump to next marker", defaultChord: chord("]"), routeID: "jump_next_marker"),
-        .init(id: "split_clip", shortcutID: "split_clip", titleKey: "shortcuts.split_clip", titleFallback: "Split the clip at the playhead", defaultChord: chord("b", [.command]), routeID: "split_clip"),
-        .init(id: "trim_clip_leading", shortcutID: "trim_clip_to_playhead", titleKey: "shortcuts.trim_clip.leading", titleFallback: "Trim clip start to the playhead", defaultChord: chord("[", [.option]), routeID: "trim_clip_leading"),
-        .init(id: "trim_clip_trailing", shortcutID: "trim_clip_to_playhead", titleKey: "shortcuts.trim_clip.trailing", titleFallback: "Trim clip end to the playhead", defaultChord: chord("]", [.option]), routeID: "trim_clip_trailing"),
-        .init(id: "move_clip_previous", shortcutID: "move_clip", titleKey: "shortcuts.move_clip.previous", titleFallback: "Move selected clip backward", defaultChord: chord("leftArrow", [.command, .option]), routeID: "move_clip_previous"),
-        .init(id: "move_clip_next", shortcutID: "move_clip", titleKey: "shortcuts.move_clip.next", titleFallback: "Move selected clip forward", defaultChord: chord("rightArrow", [.command, .option]), routeID: "move_clip_next")
+        .init(id: "step_frame_previous", shortcutID: "step_frame", titleKey: "shortcuts.step_frame.previous", titleFallback: "Previous frame", defaultChord: chord("leftArrow"), routeID: "step_frame_left"),
+        .init(id: "step_frame_next", shortcutID: "step_frame", titleKey: "shortcuts.step_frame.next", titleFallback: "Next frame", defaultChord: chord("rightArrow"), routeID: "step_frame_right"),
+        .init(id: "move_subtitle_start", shortcutID: "move_subtitle", titleKey: "shortcuts.move_subtitle.start", titleFallback: "Subtitle start", defaultChord: chord("upArrow"), routeID: "move_up"),
+        .init(id: "move_subtitle_end", shortcutID: "move_subtitle", titleKey: "shortcuts.move_subtitle.end", titleFallback: "Subtitle end", defaultChord: chord("downArrow"), routeID: "move_down"),
+        .init(id: "slice_subtitle", shortcutID: "slice", titleKey: "shortcuts.slice", titleFallback: "Split subtitle", defaultChord: nil, routeID: "slice"),
+        .init(id: "merge_previous", shortcutID: "merge_neighbor", titleKey: "shortcuts.merge_neighbor.previous", titleFallback: "Merge with previous", defaultChord: chord("leftArrow", [.shift]), routeID: "merge_previous"),
+        .init(id: "merge_next", shortcutID: "merge_neighbor", titleKey: "shortcuts.merge_neighbor.next", titleFallback: "Merge with next", defaultChord: chord("rightArrow", [.shift]), routeID: "merge_next"),
+        .init(id: "delete_subtitle", shortcutID: "delete_subtitle", titleKey: "shortcuts.delete_subtitle", titleFallback: "Delete subtitle / text", defaultChord: chord("backspace"), routeID: "delete_selected"),
+        .init(id: "adjust_start_pull", shortcutID: "adjust_start", titleKey: "shortcuts.adjust_start.pull", titleFallback: "Pull subtitle start", defaultChord: chord("leftArrow", [.control]), routeID: "adjust_start_pull"),
+        .init(id: "adjust_start_push", shortcutID: "adjust_start", titleKey: "shortcuts.adjust_start.push", titleFallback: "Push subtitle start", defaultChord: chord("rightArrow", [.control]), routeID: "adjust_start_push"),
+        .init(id: "adjust_end_pull", shortcutID: "adjust_end", titleKey: "shortcuts.adjust_end.pull", titleFallback: "Pull subtitle end", defaultChord: chord("leftArrow", [.option]), routeID: "adjust_end_pull"),
+        .init(id: "adjust_end_push", shortcutID: "adjust_end", titleKey: "shortcuts.adjust_end.push", titleFallback: "Push subtitle end", defaultChord: chord("rightArrow", [.option]), routeID: "adjust_end_push"),
+        .init(id: "toggle_marker", shortcutID: "toggle_marker", titleKey: "shortcuts.toggle_marker", titleFallback: "Add marker", defaultChord: chord("m"), routeID: "toggle_marker"),
+        .init(id: "jump_previous_marker", shortcutID: "jump_marker", titleKey: "shortcuts.jump_marker.previous", titleFallback: "Previous marker", defaultChord: chord("["), routeID: "jump_previous_marker"),
+        .init(id: "jump_next_marker", shortcutID: "jump_marker", titleKey: "shortcuts.jump_marker.next", titleFallback: "Next marker", defaultChord: chord("]"), routeID: "jump_next_marker"),
+        .init(id: "split_clip", shortcutID: "split_clip", titleKey: "shortcuts.split_clip", titleFallback: "Split clip", defaultChord: chord("b", [.command]), routeID: "split_clip"),
+        .init(id: "trim_clip_leading", shortcutID: "trim_clip_to_playhead", titleKey: "shortcuts.trim_clip.leading", titleFallback: "Trim clip start", defaultChord: chord("[", [.option]), routeID: "trim_clip_leading"),
+        .init(id: "trim_clip_trailing", shortcutID: "trim_clip_to_playhead", titleKey: "shortcuts.trim_clip.trailing", titleFallback: "Trim clip end", defaultChord: chord("]", [.option]), routeID: "trim_clip_trailing"),
+        .init(id: "move_clip_previous", shortcutID: "move_clip", titleKey: "shortcuts.move_clip.previous", titleFallback: "Move clip earlier", defaultChord: chord("leftArrow", [.command, .option]), routeID: "move_clip_previous"),
+        .init(id: "move_clip_next", shortcutID: "move_clip", titleKey: "shortcuts.move_clip.next", titleFallback: "Move clip later", defaultChord: chord("rightArrow", [.command, .option]), routeID: "move_clip_next")
     ]
 
     nonisolated static func override(for actionID: String, in overrides: [Override]) -> Override? {
@@ -169,6 +169,13 @@ nonisolated enum KeyboardShortcutCatalog {
         default: key = chord.keyInput.count == 1 ? chord.keyInput.uppercased() : chord.keyInput
         }
         return chord.modifiers.sorted().map(\.displaySymbol).joined() + key
+    }
+
+    /// Help labels separate simultaneous keys; the compact HUD/error label above
+    /// keeps its established representation.
+    nonisolated static func helpDisplayString(for chord: SpecialButtonKeyChord) -> String {
+        let key = displayString(for: SpecialButtonKeyChord(keyInput: chord.keyInput, modifiers: []))
+        return (chord.modifiers.sorted().map(\.displaySymbol) + [key]).joined(separator: "+")
     }
 
     nonisolated static func action(forBindingID bindingID: String) -> RemappableAction? {
@@ -496,7 +503,7 @@ nonisolated enum KeyboardShortcutCatalog {
             sectionID: "playback",
             keys: ["← / → / ↑ / ↓"],
             titleKey: "shortcuts.stop_playback",
-            titleFallback: "Stop playback without moving the current frame",
+            titleFallback: "Stop playback",
             bindings: []
         ),
 
@@ -506,15 +513,15 @@ nonisolated enum KeyboardShortcutCatalog {
             sectionID: "navigation",
             keys: ["← / →"],
             titleKey: "shortcuts.step_frame",
-            titleFallback: "Step one frame back / forward (hold to repeat)",
+            titleFallback: "Step frame",
             bindings: []
         ),
         Shortcut(
             id: "jump_playback_boundary",
             sectionID: "navigation",
-            keys: ["Esc", "← / →"],
+            keys: ["Esc+← / Esc+→"],
             titleKey: "shortcuts.jump_playback_boundary",
-            titleFallback: "Jump to the previous / next playback boundary (same as << / >>)",
+            titleFallback: "Jump boundary",
             bindings: []
         ),
         Shortcut(
@@ -522,7 +529,7 @@ nonisolated enum KeyboardShortcutCatalog {
             sectionID: "navigation",
             keys: ["↑ / ↓"],
             titleKey: "shortcuts.move_subtitle",
-            titleFallback: "While editing, move the caret to the subtitle start / end; otherwise move the playhead to the selected subtitle's first / last frame",
+            titleFallback: "Subtitle start / end",
             bindings: [
                 Binding(
                     id: "text.document_start",
@@ -541,7 +548,7 @@ nonisolated enum KeyboardShortcutCatalog {
             sectionID: "navigation",
             keys: ["Tab"],
             titleKey: "shortcuts.snap_boundary",
-            titleFallback: "Align the nearest subtitle boundary within 3 seconds to the playhead",
+            titleFallback: "Snap subtitle boundary",
             bindings: []
         ),
 
@@ -553,7 +560,7 @@ nonisolated enum KeyboardShortcutCatalog {
             titleKey: "shortcuts.edit_text",
             // Owner (08-02, KEYBOARD_INPUT_SCENES.md): F2 starts editing only;
             // it never ends a live edit session.
-            titleFallback: "Start subtitle editing at the playhead; finish with Enter, the pencil, or software keyboard Hide",
+            titleFallback: "Edit subtitle",
             bindings: []
         ),
         Shortcut(
@@ -561,15 +568,15 @@ nonisolated enum KeyboardShortcutCatalog {
             sectionID: "editing",
             keys: ["⌫"],
             titleKey: "shortcuts.delete_subtitle",
-            titleFallback: "Delete text at the caret, or delete the selected subtitle outside text entry",
+            titleFallback: "Delete subtitle / text",
             bindings: []
         ),
         Shortcut(
             id: "soft_break",
             sectionID: "editing",
-            keys: ["⇧", "Return"],
+            keys: ["⇧+Return"],
             titleKey: "shortcuts.soft_break",
-            titleFallback: "Insert a line break in the current subtitle",
+            titleFallback: "Insert line break",
             bindings: [
                 Binding(
                     id: "text.shift_return",
@@ -584,7 +591,7 @@ nonisolated enum KeyboardShortcutCatalog {
             sectionID: "editing",
             keys: ["⇧"],
             titleKey: "shortcuts.slice",
-            titleFallback: "Open subtitle slicing; use arrows and Return to apply",
+            titleFallback: "Split subtitle",
             bindings: [
                 Binding(
                     id: "global.split_popup_left",
@@ -611,7 +618,7 @@ nonisolated enum KeyboardShortcutCatalog {
             sectionID: "editing",
             keys: ["Return", "Esc"],
             titleKey: "shortcuts.confirm_cancel",
-            titleFallback: "Finish subtitle editing or confirm a popup; Escape cancels the popup",
+            titleFallback: "Confirm / cancel",
             bindings: [
                 Binding(
                     id: "global.escape",
@@ -636,9 +643,9 @@ nonisolated enum KeyboardShortcutCatalog {
         Shortcut(
             id: "undo_redo",
             sectionID: "editing",
-            keys: ["⌘Z", "⇧⌘Z / ⌘Y"],
+            keys: ["⌘+Z", "⇧+⌘+Z / ⌘+Y"],
             titleKey: "shortcuts.undo_redo",
-            titleFallback: "Undo / Redo subtitle editing",
+            titleFallback: "Undo / redo",
             bindings: [
                 Binding(
                     id: "global.undo",
@@ -683,7 +690,7 @@ nonisolated enum KeyboardShortcutCatalog {
             sectionID: "editing",
             keys: ["↑ / ↓ / ← / →"],
             titleKey: "shortcuts.popup_navigation",
-            titleFallback: "Move the focused action in a merge / overwrite popup",
+            titleFallback: "Choose popup action",
             bindings: [
                 Binding(
                     id: "global.merge_popup_left",
@@ -720,9 +727,9 @@ nonisolated enum KeyboardShortcutCatalog {
         Shortcut(
             id: "select_text",
             sectionID: "editing",
-            keys: ["⇧", "↑ / ↓"],
+            keys: ["⇧+↑ / ⇧+↓"],
             titleKey: "shortcuts.select_text",
-            titleFallback: "Extend the text selection to the start / end of the subtitle",
+            titleFallback: "Select subtitle text",
             bindings: [
                 Binding(
                     id: "text.shift_up",
@@ -741,9 +748,9 @@ nonisolated enum KeyboardShortcutCatalog {
         Shortcut(
             id: "merge_neighbor",
             sectionID: "editing",
-            keys: ["⇧", "← / →"],
+            keys: ["⇧+← / ⇧+→"],
             titleKey: "shortcuts.merge_neighbor",
-            titleFallback: "Open the merge popup with the previous / next subtitle",
+            titleFallback: "Neighbor segment actions",
             bindings: [
                 Binding(
                     id: "text.merge_previous",
@@ -780,7 +787,7 @@ nonisolated enum KeyboardShortcutCatalog {
             sectionID: "markers",
             keys: ["M"],
             titleKey: "shortcuts.toggle_marker",
-            titleFallback: "Add a marker memo at the playhead",
+            titleFallback: "Add marker",
             bindings: []
         ),
         Shortcut(
@@ -788,7 +795,7 @@ nonisolated enum KeyboardShortcutCatalog {
             sectionID: "markers",
             keys: ["[ / ]"],
             titleKey: "shortcuts.jump_marker",
-            titleFallback: "Jump to the previous / next marker",
+            titleFallback: "Jump marker",
             bindings: []
         ),
 
@@ -796,9 +803,9 @@ nonisolated enum KeyboardShortcutCatalog {
         Shortcut(
             id: "split_clip",
             sectionID: "clip_editing",
-            keys: ["⌘B"],
+            keys: ["⌘+B"],
             titleKey: "shortcuts.split_clip",
-            titleFallback: "Split the clip at the playhead",
+            titleFallback: "Split clip",
             bindings: [
                 Binding(
                     id: "global.split_clip",
@@ -817,9 +824,9 @@ nonisolated enum KeyboardShortcutCatalog {
         Shortcut(
             id: "trim_clip_to_playhead",
             sectionID: "clip_editing",
-            keys: ["⌥[", "⌥]"],
+            keys: ["⌥+[", "⌥+]"],
             titleKey: "shortcuts.trim_clip_to_playhead",
-            titleFallback: "Trim the selected clip start / end to the playhead",
+            titleFallback: "Trim clip to playhead",
             bindings: [
                 Binding(
                     id: "global.trim_clip_leading",
@@ -850,9 +857,9 @@ nonisolated enum KeyboardShortcutCatalog {
         Shortcut(
             id: "move_clip",
             sectionID: "clip_editing",
-            keys: ["⌘⌥←", "⌘⌥→"],
+            keys: ["⌘+⌥+←", "⌘+⌥+→"],
             titleKey: "shortcuts.move_clip",
-            titleFallback: "Move the selected clip one position backward / forward",
+            titleFallback: "Reorder clip",
             bindings: [
                 Binding(
                     id: "global.move_clip_previous",
@@ -885,33 +892,33 @@ nonisolated enum KeyboardShortcutCatalog {
         Shortcut(
             id: "adjust_start",
             sectionID: "boundary_adjust",
-            keys: ["⌃/⌘", "←", "→"],
+            keys: ["⌃+← / ⌘+←", "⌃+→ / ⌘+→"],
             titleKey: "shortcuts.adjust_start",
-            titleFallback: "Pull in / push out the subtitle start",
+            titleFallback: "Adjust subtitle start",
             bindings: []
         ),
         Shortcut(
             id: "adjust_end",
             sectionID: "boundary_adjust",
-            keys: ["⌥", "←", "→"],
+            keys: ["⌥+← / ⌥+→"],
             titleKey: "shortcuts.adjust_end",
-            titleFallback: "Pull in / push out the subtitle end (⌥ + arrows)",
+            titleFallback: "Adjust subtitle end",
             bindings: []
         ),
         Shortcut(
             id: "overwrite_neighbor",
             sectionID: "boundary_adjust",
-            keys: ["⇧", "← / →"],
+            keys: ["⇧+← / ⇧+→"],
             titleKey: "shortcuts.overwrite_neighbor",
-            titleFallback: "Open overwrite actions for the previous / next subtitle from the current selection",
+            titleFallback: "Overwrite neighbor",
             bindings: []
         ),
         Shortcut(
             id: "overwrite_neighbor_chord",
             sectionID: "boundary_adjust",
-            keys: ["↓", "← / →"],
+            keys: ["↓+← / ↓+→"],
             titleKey: "shortcuts.overwrite_neighbor_chord",
-            titleFallback: "Alternative chord for previous / next subtitle overwrite actions (either key order)",
+            titleFallback: "Alternate neighbor popup",
             bindings: []
         )
     ]
@@ -932,7 +939,7 @@ nonisolated enum KeyboardShortcutCatalog {
                 .map { shortcut in
                     let actions = remappableActions.filter { $0.shortcutID == shortcut.id }
                     let effectiveKeys = actions.compactMap { action in
-                        effectiveChord(for: action, in: overrides).map { displayString(for: $0) }
+                        effectiveChord(for: action, in: overrides).map { helpDisplayString(for: $0) }
                     }
                     let usesBuiltInKeys = actions.allSatisfy {
                         override(for: $0.id, in: overrides) == nil

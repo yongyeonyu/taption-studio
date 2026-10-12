@@ -56,7 +56,11 @@ extension ContentViewModel {
 
         timelineCutBoundaryCandidates = TimelineCutBoundaryCandidateStore(
             candidates: remainingCandidates + [
-                TimelineCutBoundaryCandidate(frame: targetFrame, kind: movingCandidate.kind)
+                TimelineCutBoundaryCandidate(
+                    frame: targetFrame,
+                    kind: movingCandidate.kind,
+                    origin: movingCandidate.origin
+                )
             ],
             totalFrames: totalFrames
         )
@@ -103,7 +107,7 @@ extension ContentViewModel {
         }
 
         timelineCutBoundaryCandidates = timelineCutBoundaryCandidates.merging(
-            [TimelineCutBoundaryCandidate(frame: clampedFrame, kind: .exact)],
+            [TimelineCutBoundaryCandidate(frame: clampedFrame, kind: .exact, origin: .manual)],
             totalFrames: totalFrames
         )
         refreshCutBoundaryUnsavedChanges()

@@ -41,7 +41,7 @@ struct TaptionCoreEnginePublicAPIContractTests {
             transportFrames: [], controlColumnWidth: 0, prefersTrailing: false,
             isCollapsed: false, gap: 8, minimumTouchHeight: 44
         )
-        #expect(layout.frame == CGRect(x: 0, y: 0, width: 480, height: 100))
+        #expect(layout.frame == CGRect(x: 10, y: 0, width: 480, height: 100))
         #expect(layout.collapsedHeight == 44)
         #expect(PackagedBatchCaptionQueueMediaFormatting.duration(60.9) == "1:01")
         #expect(PackagedBatchCaptionQueueMediaFormatting.fps(29.97) == "29.97")

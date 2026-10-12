@@ -859,7 +859,7 @@ extension EditorSettingsPopupView {
         let snapshot = effectiveSettingsForSave
         let seed: EditorThemeCustomPalette?
         if let custom = snapshot.customTheme {
-            seed = custom
+            seed = (try? custom.completingMissingColors()) ?? custom
         } else {
             seed = try? EditorThemeCustomPalette.factorySeed()
         }
@@ -1308,6 +1308,17 @@ extension EditorSettingsPopupView {
             accessibilityID: "picker.settings.time_frame_widget_location",
             maxControlWidth: 260
         )
+    }
+
+    var vadRegionsToggle: some View {
+        settingToggleRow(
+            title: uiText(AppUIStrings.settingsVADRegionsTitle),
+            detail: uiText(AppUIStrings.settingsVADRegionsDetail),
+            isOn: settings.showsVADRegions,
+            accessibilityID: "toggle.settings.shows_vad_regions"
+        ) {
+            onChange(settings.updatingShowsVADRegions(!settings.showsVADRegions))
+        }
     }
 
     var subtitlePreviewWidgetToggle: some View {
@@ -1886,6 +1897,7 @@ extension EditorSettingsPopupView {
             mainPlaybackWidgetLocationRow
             timeFrameWidgetToggle
             subtitleTimeFormatRow
+            vadRegionsToggle
             subtitlePreviewWidgetToggle
         }
     }

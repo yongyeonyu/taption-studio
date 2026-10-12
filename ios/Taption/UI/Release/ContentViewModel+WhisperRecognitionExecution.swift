@@ -230,9 +230,12 @@ extension ContentViewModel {
 
         let combinedMenuOwnsSequence = combinedAutoCaptionMenuOwnsAutoCaptionStage
         let cutAnalysisRequested = editorInterfaceSettings.clipAnalysisEnabled
+        // A VAD silence edit changes the media timebase. Its scene analysis
+        // must follow completed recognition, never overlap the old source.
         let shouldRunConcurrentCutAnalysis = cutAnalysisRequested
+            && !silenceCutSplitEnabled
         let requestedCutAnalysisRoute = cutAnalysisRequested
-            ? "automatic_concurrent"
+            ? (silenceCutSplitEnabled ? "sequential_after_silence" : "automatic_concurrent")
             : "not_requested"
         let mediaSourceRevision = metadataRequestID
         let sourceRevision = mediaSourceRevision.uuidString

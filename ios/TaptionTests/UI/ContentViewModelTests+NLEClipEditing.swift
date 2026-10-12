@@ -3506,6 +3506,49 @@ extension ContentViewModelTests {
         })
     }
 
+    @Test func progressiveAnalysisAtSilenceBoundarySkipsSnapAndCancellationRestoresCuts() throws {
+        let model = ContentViewModel(previewMode: false)
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Silence boundary.mov",
+            duration: 4,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        let clipID = try #require(model.nleTimelineClips.first?.id)
+        #expect(model.splitNLEClip(clipID, atFrame: 60, cutOrigin: .silence))
+        #expect(!model.timelineCutBoundaryCandidates.subtitleAutoSnapFrames.contains(60))
+        model.subtitleAutoSnapToCutEnabled = true
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 1, end: 58.0 / 30, text: "left"),
+            SubtitleSegment(index: 2, start: 62.0 / 30, end: 3, text: "right")
+        ]
+        let originalClips = model.nleTimelineClips
+        let originalCandidates = model.timelineCutBoundaryCandidates
+        let originalSubtitles = model.subtitles
+        let revisionBefore = model.subtitleSourceRevision
+
+        model.beginProgressiveClipAnalysisEditBatch()
+        let existing = model.applyProgressiveClipAnalysisBoundary(60)
+        #expect(existing.splitCount == 0)
+        #expect(existing.reconciledExistingClipBoundary)
+        #expect(existing.fallbackSnappedSubtitleEdgeCount == 0)
+        #expect(!existing.didPublishSubtitleAlignment)
+        #expect(model.subtitleSourceRevision == revisionBefore)
+        #expect(model.subtitles == originalSubtitles)
+
+        let progressive = model.applyProgressiveClipAnalysisBoundary(90)
+        #expect(progressive.splitCount == 1)
+        model.cancelProgressiveClipAnalysisEditBatch(
+            reason: "precise_recovery_preserved_existing_cut_state",
+            restoresPlayback: false
+        )
+        #expect(model.nleTimelineClips == originalClips)
+        #expect(model.timelineCutBoundaryCandidates == originalCandidates)
+        #expect(model.subtitles == originalSubtitles)
+        #expect(!model.timelineCutBoundaryCandidates.subtitleAutoSnapFrames.contains(60))
+    }
+
     @Test func progressiveCutBatchDefersHeavyMediaRefreshAndRegistersOneUndo() async {
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in

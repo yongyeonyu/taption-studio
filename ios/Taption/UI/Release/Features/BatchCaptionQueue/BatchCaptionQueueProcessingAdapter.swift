@@ -169,11 +169,12 @@ final class BatchCaptionQueueProcessingAdapter {
         }
         guard let first = resolved.first else { throw SmartCutVideoExportError.noSegments }
         let metadata = await VideoFileMetadata.loadCore(from: first).metadata
-        let cues = SmartCutTimelineRequestBuilder.cues(subtitles: model.effectiveSubtitlePresentationSubtitles(
-            for: model.correctedSubtitlesForCurrentFPS()), fps: model.nleTimelinePrimaryFPS)
+        let subtitles = model.effectiveSubtitlePresentationSubtitles(
+            for: model.correctedSubtitlesForCurrentFPS())
+        let cues = SmartCutTimelineRequestBuilder.cues(subtitles: subtitles, fps: model.nleTimelinePrimaryFPS)
         try Task.checkCancellation()
         let result = CollectionCutExportCoordinator.PreparedChild(id: item.id,
-            name: item.displayName, clips: clips, assets: resolved, cues: cues,
+            name: item.displayName, clips: clips, assets: resolved, cues: cues, subtitles: subtitles,
             fps: model.nleTimelinePrimaryFPS, outputFPS: metadata.fps,
             sourceSize: metadata.resolution, accessURLs: scoped)
         handedOff = true

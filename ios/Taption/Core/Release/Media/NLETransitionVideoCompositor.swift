@@ -30,10 +30,19 @@ nonisolated final class NLETransitionVideoCompositionInstruction: NSObject,
     let requiredSourceTrackIDs: [NSValue]?
     let passthroughTrackID = kCMPersistentTrackID_Invalid
     let operation: Operation
+    let renderColorSpace: CGColorSpace?
+    let inputColorSpaceByTrackID: [CMPersistentTrackID: CGColorSpace]
 
-    init(timeRange: CMTimeRange, operation: Operation) {
+    init(
+        timeRange: CMTimeRange,
+        operation: Operation,
+        renderColorSpace: CGColorSpace? = nil,
+        inputColorSpaceByTrackID: [CMPersistentTrackID: CGColorSpace] = [:]
+    ) {
         self.timeRange = timeRange
         self.operation = operation
+        self.renderColorSpace = renderColorSpace
+        self.inputColorSpaceByTrackID = inputColorSpaceByTrackID
         switch operation {
         case .black:
             containsTweening = false
@@ -117,8 +126,9 @@ nonisolated final class NLETransitionVideoCompositor: NSObject,
                 image,
                 to: destination,
                 bounds: bounds,
-                colorSpace: CVImageBufferGetColorSpace(destination)?
-                    .takeUnretainedValue() ?? fallbackColorSpace
+                colorSpace: instruction.renderColorSpace
+                    ?? CVImageBufferGetColorSpace(destination)?.takeUnretainedValue()
+                    ?? fallbackColorSpace
             )
             asyncVideoCompositionRequest.finish(
                 withComposedVideoFrame: destination
@@ -145,7 +155,9 @@ nonisolated final class NLETransitionVideoCompositor: NSObject,
                 transform: transform,
                 request: request,
                 bounds: bounds,
-                background: black
+                background: black,
+                fallbackColorSpace: instruction.inputColorSpaceByTrackID[trackID]
+                    ?? instruction.renderColorSpace
             )
         case .transition(
             let leftTrackID,
@@ -162,14 +174,18 @@ nonisolated final class NLETransitionVideoCompositor: NSObject,
                 transform: leftTransform,
                 request: request,
                 bounds: bounds,
-                background: black
+                background: black,
+                fallbackColorSpace: instruction.inputColorSpaceByTrackID[leftTrackID]
+                    ?? instruction.renderColorSpace
             )
             let right = try sourceImage(
                 trackID: rightTrackID,
                 transform: rightTransform,
                 request: request,
                 bounds: bounds,
-                background: black
+                background: black,
+                fallbackColorSpace: instruction.inputColorSpaceByTrackID[rightTrackID]
+                    ?? instruction.renderColorSpace
             )
             let elapsed = CMTimeGetSeconds(
                 CMTimeSubtract(request.compositionTime, instruction.timeRange.start)
@@ -205,12 +221,23 @@ nonisolated final class NLETransitionVideoCompositor: NSObject,
         transform: CGAffineTransform,
         request: AVAsynchronousVideoCompositionRequest,
         bounds: CGRect,
-        background: CIImage
+        background: CIImage,
+        fallbackColorSpace: CGColorSpace?
     ) throws -> CIImage {
         guard let buffer = request.sourceFrame(byTrackID: trackID) else {
             throw NLETransitionVideoCompositorError.missingSourceFrame(trackID)
         }
-        return CIImage(cvPixelBuffer: buffer)
+        let sourceColorSpace = CVImageBufferGetColorSpace(buffer)?
+            .takeUnretainedValue() ?? fallbackColorSpace
+        let image = if let sourceColorSpace {
+            CIImage(
+                cvPixelBuffer: buffer,
+                options: [.colorSpace: sourceColorSpace]
+            )
+        } else {
+            CIImage(cvPixelBuffer: buffer)
+        }
+        return image
             .transformed(by: transform)
             .transformed(by: request.renderContext.renderTransform)
             .composited(over: background)

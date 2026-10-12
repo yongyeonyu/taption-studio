@@ -1542,7 +1542,7 @@ extension ContentViewModel {
                 runsBundledBoundaryModel: packet.dlTimingProfile != nil,
                 framesPerSecond: fps,
                 exactCutFrames: packet.isFinal && appliesCutBoundaryMagnet
-                    ? Set(cutCandidates.exactFrames)
+                    ? Set(cutCandidates.subtitleAutoSnapFrames)
                     : [],
                 cutSnapThresholdFrames: cutSnapThresholdFrames,
                 vadSpeechRanges: packet.vadSpeechRanges,

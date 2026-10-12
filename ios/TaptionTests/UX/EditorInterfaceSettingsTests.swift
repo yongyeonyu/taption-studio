@@ -4,6 +4,28 @@ import TaptionThemeKit
 
 @MainActor
 struct EditorInterfaceSettingsTests {
+    @Test func vadDisplayDefaultsOffAndPersistsWithoutChangingAnalysisGate() throws {
+        let defaults = EditorInterfaceSettings()
+        #expect(!defaults.showsVADRegions)
+        #expect(defaults.waveformVADEnabled)
+
+        let visible = defaults.updatingShowsVADRegions(true)
+        #expect(visible.showsVADRegions)
+        #expect(visible.waveformVADEnabled)
+        let decoded = try JSONDecoder().decode(
+            EditorInterfaceSettings.self,
+            from: JSONEncoder().encode(visible)
+        )
+        #expect(decoded.showsVADRegions)
+        #expect(!decoded.updatingShowsVADRegions(false).showsVADRegions)
+
+        let legacy = try JSONDecoder().decode(
+            EditorInterfaceSettings.self,
+            from: Data(#"{"waveformVADEnabled":true}"#.utf8)
+        )
+        #expect(!legacy.showsVADRegions)
+    }
+
     @Test func touchWidgetHapticsDefaultOnAndPersistPerProject() throws {
         let defaults = EditorInterfaceSettings()
         #expect(defaults.trackpadHapticsEnabled)

@@ -91,6 +91,11 @@ struct WaveformPanelView: View {
     var clipTrimSnapCandidateProvider: () -> [SubtitleBoundarySnapCandidate] = { [] }
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.displayScale) private var displayScale
+    // The VAD result remains available to editing policies through the model.
+    // Only its waveform bands obey this display choice.
+    private var visibleSpeechRanges: [WaveformSpeechRange] {
+        editorInterfaceSettings.showsVADRegions ? speechRanges : []
+    }
     @StateObject private var nleClipStripBlockCache = NLEClipStripBlockCacheOwner()
     @StateObject private var nleClipStripPresentationCache =
         NLEClipStripPresentationCacheOwner()
@@ -307,6 +312,7 @@ struct WaveformPanelView: View {
                                     ),
                             cache: cache,
                             speechRanges: speechRanges,
+                            showsSpeechRanges: editorInterfaceSettings.showsVADRegions,
                             topY: rulerHeight + rulerDividerHeight,
                             height: waveformPanelHeight,
                             displayScale: displayScale,
@@ -1139,7 +1145,7 @@ struct WaveformPanelView: View {
                     // single Canvas.
                     WaveformPlaybackHighlightedDetailView(
                         cache: cache,
-                        speechRanges: speechRanges,
+                        speechRanges: visibleSpeechRanges,
                         renderWindows: retainedWaveformRenderWindows,
                         waveformDuration: authoritativeWaveformDuration,
                         nleTimelineClips: nleTimelineClips,
@@ -1159,7 +1165,7 @@ struct WaveformPanelView: View {
                 } else {
                     WaveformPlaybackHighlightedDetailView(
                         cache: cache,
-                        speechRanges: speechRanges,
+                        speechRanges: visibleSpeechRanges,
                         renderWindows: [
                             WaveformRetainedRenderWindow(
                                 startX: 0,

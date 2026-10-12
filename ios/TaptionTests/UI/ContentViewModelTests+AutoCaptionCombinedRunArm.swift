@@ -11,9 +11,30 @@ import Testing
 struct AutoCaptionCombinedRunLifecycleTests {
     @Test func editedQueueReanalysisKeepsExistingSplitsWithoutChangingStandalonePolicy() {
         #expect(!VideoClipAnalysisRunIntent.editedQueueReanalysis.resetsExistingSplits)
+        #expect(!VideoClipAnalysisRunIntent.combinedAfterSilence.resetsExistingSplits)
         #expect(VideoClipAnalysisRunIntent.combinedExplicitStage.resetsExistingSplits)
         #expect(VideoClipAnalysisRunIntent.standaloneManual.resetsExistingSplits)
         #expect(!VideoClipAnalysisRunIntent.automaticConcurrent.resetsExistingSplits)
+    }
+    @Test func silencePreparedRecognitionPlansOnlyVADCaptionAndCutAndStopsOnVADFailure() async {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        model.silenceCutSplitEnabled = true
+        model.editorInterfaceSettings = model.editorInterfaceSettings
+            .updatingSpeakerRecognitionEnabled(true)
+        model.startCombinedAutoCaptionMenuRun(
+            stagesOverride: [.vad, .autoCaption, .cutAnalysis]
+        )
+        #expect(model.autoCaptionMenuRunState.plannedStages == [.vad, .autoCaption, .cutAnalysis])
+        await waitForViewModelTasks(until: {
+            model.combinedAutoCaptionMenuRunTask == nil
+        })
+        #expect(model.autoCaptionMenuRunState.failures.map(\.stage) == [.vad])
+        #expect(model.autoCaptionMenuRunState.completedStages.isEmpty)
+        let vadFailure = recorder.events.first { $0.0 == "auto_caption_menu_stage_failed" }
+        #expect(vadFailure?.1["remaining_stages_continue"] == .bool(false))
     }
     @Test func batteryAuthorizationIsRunScopedAndDoesNotMutateStoredCutPrecision() {
         let recorder = AutomationEventRecorder()

@@ -54,7 +54,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
     }
 
     enum PickerPurpose: String, Identifiable {
-        case files, folder, photosOutput, grantFolder, collectionFolder, openCollection, cutOutputFolder
+        case files, folder, photosOutput, grantFolder, collectionFolder, openCollection, cutOutputFolder, queueOutputFolder
         var id: String { rawValue }
     }
 
@@ -68,6 +68,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
     var onOpenItem: (BatchCaptionQueueItem) -> Void = { _ in }
     var onRestartItem: (BatchCaptionQueueItem) -> Void = { _ in }
     var onExportCuts: (CollectionCutExportCoordinator.Scope) -> Void = { _ in }
+    var onExportOutput: (CollectionQueueOutputCoordinator.Request) -> Void = { _ in }
     var prepareCollectionTransition: () async throws -> Void = {}
     var onCollectionProjectsChanged: ([RecentProjectEntry]) -> Void = { _ in }
     private var task: Task<Void, Never>?

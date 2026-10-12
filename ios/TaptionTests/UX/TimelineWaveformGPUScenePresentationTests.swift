@@ -13,6 +13,70 @@ import UIKit
 /// the main actor once the drawable pool stops recycling.
 final class TimelineWaveformGPUScenePresentationTests: XCTestCase {
     @MainActor
+    func testVADDisplayChangeRefreshesSpeechBufferAtSameWaveformRevision() async throws {
+        let cache = WaveformLowResolutionCache.build(
+            peaks: Array(repeating: 0.5, count: 60),
+            duration: 2, fps: 30, sourceID: "vad-display", maxLevels: 4
+        )
+        func configuration(
+            _ ranges: [WaveformSpeechRange],
+            showsSpeechRanges: Bool = true
+        )
+            -> TimelineWaveformGPUSceneConfiguration {
+            TimelineWaveformGPUSceneConfiguration(
+                waveformRevision: 17, styleRevision: 1,
+                cache: cache, speechRanges: ranges,
+                showsSpeechRanges: showsSpeechRanges,
+                topY: 0, height: 80, displayScale: 2,
+                waveformFloor: 0, waveformHeightScale: 1,
+                waveformColumnWidthMultiplier: 1,
+                backgroundColor: .black,
+                inactiveWaveformColor: .cyan,
+                activeWaveformColor: .blue,
+                speechFillColor: .red,
+                speechStrokeColor: .red,
+                whiteModeEnabled: false,
+                followsPlayheadClipHighlightDuringPlayback: false
+            )
+        }
+        let host = TimelineWaveformGPUSceneUIView(
+            frame: CGRect(x: 0, y: 0, width: 600, height: 80)
+        )
+        guard host.canPrepareSpeechRangesForTests else {
+            throw XCTSkip("Metal speech pipeline unavailable on this simulator")
+        }
+
+        host.configure(configuration([.init(start: 0.4, end: 0.9)]))
+        for _ in 0..<100 where host.preparedSpeechRangeCountForTests != 1 {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertEqual(host.preparedSpeechRangeCountForTests, 1)
+        XCTAssertTrue(host.isSpeechOverlayVisibleForTests)
+
+        let preparationGeneration = host.speechBufferPreparationGenerationForTests
+        let sameRanges = [WaveformSpeechRange(start: 0.4, end: 0.9)]
+        host.configure(configuration(sameRanges, showsSpeechRanges: false))
+        XCTAssertFalse(host.isSpeechOverlayVisibleForTests)
+        XCTAssertEqual(host.preparedSpeechRangeCountForTests, 1)
+        XCTAssertEqual(host.speechBufferPreparationGenerationForTests, preparationGeneration)
+        host.configure(configuration(sameRanges, showsSpeechRanges: true))
+        XCTAssertTrue(host.isSpeechOverlayVisibleForTests)
+        XCTAssertEqual(host.speechBufferPreparationGenerationForTests, preparationGeneration)
+
+        host.configure(configuration([]))
+        for _ in 0..<100 where host.preparedSpeechRangeCountForTests != 0 {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertEqual(host.preparedSpeechRangeCountForTests, 0)
+
+        host.configure(configuration([.init(start: 0.4, end: 0.9)]))
+        for _ in 0..<100 where host.preparedSpeechRangeCountForTests != 1 {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertEqual(host.preparedSpeechRangeCountForTests, 1)
+    }
+
+    @MainActor
     func testRetainedClipWaveformMovesInlineWithoutPreparingPathsAgainAndCancels() throws {
         let source = [TimelineSnapshot.Clip(id: "a", startFrame: 0, endFrame: 60),
                       TimelineSnapshot.Clip(id: "b", startFrame: 60, endFrame: 90)]
@@ -25,7 +89,8 @@ final class TimelineWaveformGPUScenePresentationTests: XCTestCase {
         let cache = WaveformLowResolutionCache.build(peaks: Array(repeating: 0.5, count: 90),
             duration: 3, fps: 30, sourceID: "clip-edit-waveform", maxLevels: 4)
         let config = TimelineWaveformGPUSceneConfiguration(waveformRevision: 1, styleRevision: 1,
-            cache: cache, speechRanges: [], topY: 0, height: 80, displayScale: 2,
+            cache: cache, speechRanges: [], showsSpeechRanges: false,
+            topY: 0, height: 80, displayScale: 2,
             waveformFloor: 0, waveformHeightScale: 1, waveformColumnWidthMultiplier: 1,
             backgroundColor: .black, inactiveWaveformColor: .cyan, activeWaveformColor: .blue,
             speechFillColor: .red, speechStrokeColor: .red, whiteModeEnabled: false,
@@ -242,6 +307,7 @@ final class TimelineWaveformGPUScenePresentationTests: XCTestCase {
             styleRevision: 1,
             cache: cache,
             speechRanges: [],
+            showsSpeechRanges: false,
             topY: 0,
             height: 80,
             displayScale: 2,

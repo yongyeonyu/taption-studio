@@ -390,6 +390,7 @@ extension ContentViewModel {
     /// recorded and the next enabled stage still starts.
     func startCombinedAutoCaptionMenuRun(
         powerAuthorization: AutoCaptionPowerRunAuthorization? = nil,
+        stagesOverride: [AutoCaptionMenuRunStage]? = nil,
         translationRunner: (@MainActor (SubtitleTranslationRunRequest) async -> SubtitleTranslationRunResult)? = nil,
         translationProgress: (() -> Double?)? = nil,
         translationCancellation: (() -> Void)? = nil,
@@ -402,7 +403,12 @@ extension ContentViewModel {
     ) {
         guard combinedAutoCaptionMenuRunTask == nil,
               !autoCaptionMenuRunState.isRunning else { return }
-        let stages = AutoCaptionMenuRunStage.plan(
+        if silenceCutSplitEnabled && !editorInterfaceSettings.waveformVADEnabled {
+            applyEditorInterfaceSettings(
+                editorInterfaceSettings.updatingWaveformVADEnabled(true)
+            )
+        }
+        let stages = stagesOverride ?? AutoCaptionMenuRunStage.plan(
             for: editorInterfaceSettings,
             translationEnabled: subtitleTranslationState.isEnabled
         )
@@ -526,7 +532,9 @@ extension ContentViewModel {
                             "stage": .string(stage.rawValue),
                             "reason": .string(reason.rawValue),
                             "detail": .string(detail ?? ""),
-                            "remaining_stages_continue": .bool(true),
+                            "remaining_stages_continue": .bool(
+                                !(stopsAfterFailure || (stage == .vad && self.silenceCutSplitEnabled))
+                            ),
                             "status": .string("failed")
                         ]
                     )
@@ -549,7 +557,8 @@ extension ContentViewModel {
                         break
                     }
                 }
-                if stopsAfterFailure, !self.autoCaptionMenuRunState.failures.isEmpty { break }
+                if (stopsAfterFailure || (stage == .vad && self.silenceCutSplitEnabled)),
+                   !self.autoCaptionMenuRunState.failures.isEmpty { break }
             }
             // `stopCombinedAutoCaptionMenuRun` publishes the terminal state
             // synchronously. A cancelled coordinator must not wake later and
@@ -750,6 +759,12 @@ extension ContentViewModel {
             case .idle, .loading:
                 return .failed(.failed, statusMessage)
             }
+            if silenceCutSplitEnabled,
+               case .loaded = waveformSpeechRegionLoadState {
+                guard await applySilenceCutEditsAfterVAD() else {
+                    return .failed(.failed, AppUIStrings.silenceCutApplyFailedMessage)
+                }
+            }
             return .completed(
                 logCombinedAutoCaptionMenuStageHandoff(
                     request,
@@ -783,7 +798,8 @@ extension ContentViewModel {
                 startedAt: stageStartedAt
             )
             if autoCaptionMenuRunState.plannedStages.contains(.cutAnalysis),
-               !autoCaptionMenuRunState.completedStages.contains(.cutAnalysis) {
+               !autoCaptionMenuRunState.completedStages.contains(.cutAnalysis),
+               !silenceCutSplitEnabled {
                 captureCombinedAutoCaptionConcurrentCutAnalysis(
                     generationID: generationID,
                     precisionStep: powerAuthorization?.effectiveCutPrecisionStep,
@@ -858,7 +874,8 @@ extension ContentViewModel {
                 return .failed(.failed, cutBoundaryDetectionLastStatus)
             }
             guard startVideoClipAnalysisDetection(
-                intent: preservesEditedCuts ? .editedQueueReanalysis : .combinedExplicitStage,
+                intent: preservesEditedCuts ? .editedQueueReanalysis
+                    : silenceCutSplitEnabled ? .combinedAfterSilence : .combinedExplicitStage,
                 restartActiveScan: true,
                 precisionStepOverride: powerAuthorization?.effectiveCutPrecisionStep,
                 powerRoute: nil

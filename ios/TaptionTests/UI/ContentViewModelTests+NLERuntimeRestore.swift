@@ -8,6 +8,87 @@ import Testing
 
 @MainActor
 extension ContentViewModelTests {
+    @Test func vadSilenceAutoDeleteBuildsTrimmedRecognitionAssetAndOneUndo() async throws {
+        let url = temporaryNLEVideoURL(filename: "vad-silence-one-survivor.mov")
+        try await makeTinyNLEVideo(at: url, frameCount: 60)
+        let model = ContentViewModel(previewMode: false)
+        model.selectedVideoURL = url
+        model.videoState = VideoPresentationState(
+            currentTime: 0, duration: 2, currentFrame: 0,
+            totalFrames: 60, fps: 30, resolution: CGSize(width: 160, height: 90),
+            sourceName: url.lastPathComponent
+        )
+        model.nleTimelinePrimaryFPS = 30
+        let clip = makeNLESaveClip(
+            id: "vad-source", order: 0, sourcePath: url.path,
+            startFrame: 0, endFrame: 60, sourceStartFrame: 0,
+            sourceEndFrame: 60, sourceMediaFrameCount: 60, fps: 30
+        )
+        model.nleTimelineClips = [clip]
+        model.nleRuntimeAssetByClipID = [clip.id: AVURLAsset(url: url)]
+        model.waveformSpeechRanges = [WaveformSpeechRange(start: 0.5, end: 1.5)]
+        model.waveformSpeechRegionLoadState = .loaded(
+            requestID: UUID(), rangeCount: 1, detectorLabel: "fixture"
+        )
+        model.silenceCutSplitEnabled = true
+        model.silenceCutAutoDeleteEnabled = true
+        let undoCount = model.subtitleEditHistory.undoCount
+
+        #expect(await model.applySilenceCutEditsAfterVAD())
+        #expect(model.nleTimelineClips.count == 1)
+        #expect(model.nleTimelineClips[0].sourceStartFrame == 9)
+        #expect(model.nleTimelineClips[0].sourceEndFrame == 51)
+        #expect(model.videoState.totalFrames == 42)
+        #expect(model.subtitleEditHistory.undoCount == undoCount + 1)
+        #expect(model.currentWhisperMenuRecognitionSource()?.recognitionMediaSource == "nle_player_asset")
+        let duration = try await model.player?.currentItem?.asset.load(.duration)
+        #expect(duration.map { abs(CMTimeGetSeconds($0) - 1.4) < 0.000001 } == true)
+        #expect(model.undoSubtitleEdit())
+        #expect(model.nleTimelineClips.map(\.sourceFrameCount) == [60])
+        #expect(model.redoSubtitleEdit())
+        #expect(model.nleTimelineClips.map(\.sourceFrameCount) == [42])
+        model.exitEditorSession()
+    }
+
+    @Test func vadSilenceSplitKeepsSourceDurationAndExcludesNewEdgesFromAutoSnap() async throws {
+        let url = temporaryNLEVideoURL(filename: "vad-silence-split-only.mov")
+        try await makeTinyNLEVideo(at: url, frameCount: 120)
+        let model = ContentViewModel(previewMode: false)
+        model.selectedVideoURL = url
+        model.videoState = VideoPresentationState(
+            currentTime: 0, duration: 4, currentFrame: 0,
+            totalFrames: 120, fps: 30, resolution: CGSize(width: 160, height: 90),
+            sourceName: url.lastPathComponent
+        )
+        model.nleTimelinePrimaryFPS = 30
+        let clip = makeNLESaveClip(
+            id: "vad-source", order: 0, sourcePath: url.path,
+            startFrame: 0, endFrame: 120, sourceStartFrame: 0,
+            sourceEndFrame: 120, sourceMediaFrameCount: 120, fps: 30
+        )
+        model.nleTimelineClips = [clip]
+        model.nleRuntimeAssetByClipID = [clip.id: AVURLAsset(url: url)]
+        model.waveformSpeechRanges = [
+            WaveformSpeechRange(start: 0, end: 1),
+            WaveformSpeechRange(start: 2, end: 4)
+        ]
+        model.waveformSpeechRegionLoadState = .loaded(
+            requestID: UUID(), rangeCount: 2, detectorLabel: "fixture"
+        )
+        model.silenceCutSplitEnabled = true
+        model.silenceCutAutoDeleteEnabled = false
+
+        #expect(await model.applySilenceCutEditsAfterVAD())
+        #expect(model.nleTimelineClips.map { $0.timelineEndFrame - $0.timelineStartFrame }
+            == [36, 18, 66])
+        #expect(model.videoState.totalFrames == 120)
+        #expect(model.timelineCutBoundaryCandidates.exactFrames == Set([36, 54]))
+        #expect(model.timelineCutBoundaryCandidates.subtitleAutoSnapFrames.isEmpty)
+        let duration = try await model.player?.currentItem?.asset.load(.duration)
+        #expect(duration.map { abs(CMTimeGetSeconds($0) - 4) < 0.000001 } == true)
+        model.exitEditorSession()
+    }
+
     @Test func editedQueueSingleTrimUsesCompositionRecognitionSource() async throws {
         let url = temporaryNLEVideoURL(filename: "queue-single-trim.mov")
         try await makeTinyNLEVideo(at: url, frameCount: 30)
@@ -1899,11 +1980,15 @@ extension ContentViewModelTests {
 
         #expect(model.splitNLEClip("clip_1_second", atFrame: 120))
         #expect(model.selectedNLEClipID == "clip_1_second_cut_120")
+        #expect(model.timelineCutBoundaryCandidates.candidates.first {
+            $0.frame == 120
+        }?.origin == .manual)
         model.waveformSpeechRanges = [
             WaveformSpeechRange(start: 3.2, end: 3.5),
             WaveformSpeechRange(start: 4.2, end: 4.6)
         ]
         #expect(model.joinSelectedNLEClip(.previous))
+        #expect(!model.timelineCutBoundaryCandidates.exactFrames.contains(120))
 
         #expect(model.nleTimelineClips.map(\.id) == ["clip_0_first", "clip_1_second"])
         #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 90])

@@ -44,12 +44,86 @@ struct TaptionThemeKitTests {
         #expect(catalog.colorGroupOrder == EditorThemeColorGroupID.ordered)
         #expect(catalog.themes.map(\.id) == Self.themeIDs)
         #expect(catalog.themes.count == 36)
-        #expect(EditorThemeColorID.requiredThemeIDs.count == 108)
+        #expect(EditorThemeColorID.requiredThemeIDs.count == 116)
 
         for theme in catalog.themes {
             #expect(Set(theme.colorGroups.keys) == EditorThemeColorGroupID.required)
             #expect(Set(theme.colors.keys) == EditorThemeColorID.requiredThemeIDs)
-            #expect(theme.colors.count == 108)
+            #expect(theme.colors.count == 116)
+        }
+    }
+
+    @Test func recentProjectGroupIconIsBlueAndReadableOnAllThemeCards() throws {
+        for theme in EditorThemePaletteCatalog.bundled.themes {
+            let upperIsLight = theme.appearanceFamily == "light"
+                || theme.splitArrangement == "lightUpperDarkLower"
+            let ink = Self.quantized(theme.pairedRGB(
+                EditorThemeColorID.stateProjectGroupIcon,
+                onLightSurface: upperIsLight
+            ))
+            let individual = Self.quantized(theme.pairedRGB(
+                EditorThemeColorID.accentA,
+                onLightSurface: upperIsLight
+            ))
+            let hue = try #require(EditorThemeColorMath.hueDegrees(ink))
+            #expect(EditorThemeColorMath.hueDistanceDegrees(hue, 212.5) <= 20)
+            #expect(EditorThemeColorMath.chroma(ink) >= 0.25)
+            #expect(EditorThemeColorMath.channelDistance(ink, individual) >= 40)
+
+            let panel = Self.quantized(theme.rgb(EditorThemeColorID.surfacePanel))
+            let selection = EditorThemeColorMath.QuantizedColor(
+                red: individual.red, green: individual.green, blue: individual.blue,
+                alpha: upperIsLight ? 140 : 180
+            )
+            let selectedCard = EditorThemeColorMath.composite(selection, over: panel)
+            let badgeFill = EditorThemeColorMath.QuantizedColor(
+                red: ink.red, green: ink.green, blue: ink.blue, alpha: 100
+            )
+            let surfaces = [
+                theme.rgb(EditorThemeColorID.surfaceElevated),
+                theme.rgb(EditorThemeColorID.surfaceRecessed),
+                theme.rgb(EditorThemeColorID.surfacePanel)
+            ].map(Self.quantized) + [selectedCard]
+            for surface in surfaces {
+                let tinted = EditorThemeColorMath.composite(badgeFill, over: surface)
+                #expect(
+                    EditorThemeColorMath.contrastRatio(of: ink, on: tinted) >= 4.5,
+                    "\(theme.id) group icon is unreadable on a recent-project card"
+                )
+            }
+        }
+    }
+
+    @Test func queueFilenameStatusColorsStayReadableAcrossControlSurfaces() throws {
+        let roles: [(id: String, hue: Double, tolerance: Double)] = [
+            (EditorThemeColorID.stateQueueFilenameCompleted, 120, 55),
+            (EditorThemeColorID.stateQueueFilenameFailed, 0, 30),
+            (EditorThemeColorID.stateQueueFilenameNoSpeech, 48, 25)
+        ]
+
+        for theme in EditorThemePaletteCatalog.bundled.themes {
+            let isSplit = theme.appearanceFamily == "split"
+            let onLightSurface = isSplit
+                ? theme.splitArrangement == "darkUpperLightLower"
+                : theme.appearanceFamily == "light"
+            let backgroundID = isSplit
+                ? EditorThemeColorID.surfaceTouchWidget
+                : EditorThemeColorID.surfaceToolbar
+            let background = Self.quantized(theme.rgb(backgroundID))
+
+            for role in roles {
+                let ink = Self.quantized(theme.pairedRGB(
+                    role.id,
+                    onLightSurface: onLightSurface
+                ))
+                let contrast = EditorThemeColorMath.contrastRatio(of: ink, on: background)
+                #expect(contrast >= 4.5, "\(theme.id).\(role.id) contrast \(contrast)")
+                let hue = try #require(EditorThemeColorMath.hueDegrees(ink))
+                #expect(
+                    EditorThemeColorMath.hueDistanceDegrees(hue, role.hue) <= role.tolerance,
+                    "\(theme.id).\(role.id) is outside its status color family"
+                )
+            }
         }
     }
 

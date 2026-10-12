@@ -92,6 +92,7 @@
     "subtitleSaveFormat": "plain",
     "showsTimeFrameWidget": true,
     "timeFrameWidgetLocation": "playhead",
+    "showsVADRegions": false,
     "showsSubtitlePreviewWidget": true,
     "showsSubtitleEditLog": true,
     "autoCaptionEnabled": true,
@@ -134,7 +135,7 @@
     "positionX": 0,
     "positionY": 0
   },
-  "clip_analysis_precision_step": -5,
+  "clip_analysis_precision_step": 0,
   "auto_cut_boundary_during_vad_enabled": true,
   "subtitle_auto_snap_to_cut_enabled": true,
   "auto_caption_aligns_cuts_and_gaps_on_start": true,

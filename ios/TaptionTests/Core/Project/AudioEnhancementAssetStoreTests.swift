@@ -62,6 +62,67 @@ private final class AudioEnhancementSourceMutatingFileManager: FileManager {
 struct AudioEnhancementAssetStoreTests {
     private typealias Store = AudioEnhancementAssetStore
 
+    @Test func queueProjectWithoutAudioManifestDoesNotReadSourceDigest() throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.rootURL) }
+        var digestReads = 0
+        let unreadDigest: (URL) throws -> String = { _ in
+            digestReads += 1
+            return fixture.sourceIdentity.originalMediaSHA256
+        }
+
+        let missingRoot = Store.restoreMatchingSource(
+            projectURL: fixture.projectURL,
+            sourceMediaURL: fixture.sourceURL,
+            sourceDigest: unreadDigest
+        )
+        #expect(missingRoot == .miss(reason: "manifest_missing"))
+        #expect(digestReads == 0)
+
+        try FileManager.default.createDirectory(
+            at: Store.rootDirectoryURL(projectURL: fixture.projectURL),
+            withIntermediateDirectories: true
+        )
+        let emptyRoot = Store.restoreMatchingSource(
+            projectURL: fixture.projectURL,
+            sourceMediaURL: fixture.sourceURL,
+            sourceDigest: unreadDigest
+        )
+        #expect(emptyRoot == .miss(reason: "manifest_missing"))
+        #expect(digestReads == 0)
+    }
+
+    @Test func persistedAudioManifestStillValidatesLiveSourceAfterDigestScreening() throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.rootURL) }
+        _ = try install(fixture.derivative, fixture: fixture)
+        var digestReads = 0
+        let sourceDigest: (URL) throws -> String = { _ in
+            digestReads += 1
+            return fixture.sourceIdentity.originalMediaSHA256
+        }
+
+        let restored = Store.restoreMatchingSource(
+            projectURL: fixture.projectURL,
+            sourceMediaURL: fixture.sourceURL,
+            sourceDigest: sourceDigest
+        )
+        guard case .restored = restored else {
+            Issue.record("Persisted audio derivative did not restore")
+            return
+        }
+        #expect(digestReads == 1)
+
+        try Data("modified source media".utf8).write(to: fixture.sourceURL)
+        let changed = Store.restoreMatchingSource(
+            projectURL: fixture.projectURL,
+            sourceMediaURL: fixture.sourceURL,
+            sourceDigest: sourceDigest
+        )
+        #expect(changed == .miss(reason: "source_hash_mismatch"))
+        #expect(digestReads == 2)
+    }
+
     @Test func readyDerivativePublishesOriginalSelectionAtomically() throws {
         let fixture = try makeFixture()
         defer { try? FileManager.default.removeItem(at: fixture.rootURL) }

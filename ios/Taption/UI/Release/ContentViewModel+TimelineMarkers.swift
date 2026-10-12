@@ -20,7 +20,7 @@ extension ContentViewModel {
                 time: FrameClockSync.time(for: frame, fps: fps),
                 fps: fps,
                 kind: kind,
-                source: "taption",
+                source: candidate.origin.rawValue,
                 detector: kind == .exact ? "timeline-cut-boundary-store" : "manual-vad-provisional-detection",
                 status: kind == .exact ? "confirmed" : "provisional"
             )

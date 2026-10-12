@@ -220,6 +220,7 @@ extension ContentViewModel {
             // Pre-`48a97fca1` frame-143 damage OFFER. Queued for the next
             // main-actor turn; never mutates the opened document by itself.
             scheduleSubtitleDamageScanAfterProjectOpen(context: "aiss_project_open")
+            ensureVADDisplayAnalysisIfNeeded(reason: "legacy_project_open_ready")
         } catch {
             reportAISSProjectLoadFailure(error, url: url)
         }

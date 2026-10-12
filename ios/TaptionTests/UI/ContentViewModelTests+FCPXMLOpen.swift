@@ -12,6 +12,55 @@ import Testing
 /// Dex-verified `FinalCutProjectImportAppModelTests`.
 @MainActor
 extension ContentViewModelTests {
+    @Test func savedSilenceCutReopensWithOriginAndAutoSnapExclusion() async throws {
+        let mediaURL = temporaryNLEVideoURL(filename: "silence-origin-reopen.mov")
+        try await makeTinyNLEVideo(at: mediaURL, frameCount: 60)
+        defer { try? FileManager.default.removeItem(at: mediaURL) }
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SilenceCutReopen-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let projectURL = root.appendingPathComponent("Silence.fcpxml")
+
+        let writer = ContentViewModel(previewMode: false)
+        writer.selectedVideoURL = mediaURL
+        writer.nleTimelinePrimaryFPS = 30
+        writer.nleTimelineClips = [
+            makeNLESaveClip(
+                id: "silence-left", order: 0, sourcePath: mediaURL.path,
+                startFrame: 0, endFrame: 30, sourceStartFrame: 0,
+                sourceEndFrame: 30, sourceMediaFrameCount: 60, fps: 30
+            ),
+            makeNLESaveClip(
+                id: "silence-right", order: 1, sourcePath: mediaURL.path,
+                startFrame: 30, endFrame: 60, sourceStartFrame: 30,
+                sourceEndFrame: 60, sourceMediaFrameCount: 60, fps: 30
+            )
+        ]
+        writer.timelineCutBoundaryCandidates = TimelineCutBoundaryCandidateStore(
+            candidates: [.init(frame: 30, kind: .exact, origin: .silence)],
+            totalFrames: 60
+        )
+        writer.videoState = VideoPresentationState(
+            currentTime: 0, duration: 2, currentFrame: 0,
+            totalFrames: 60, fps: 30, resolution: CGSize(width: 160, height: 90),
+            sourceName: mediaURL.lastPathComponent
+        )
+        writer.silenceCutSplitEnabled = true
+        #expect(await writer.saveProjectAsFCPXML(
+            to: projectURL, reason: "silence_origin_reopen"
+        ))
+
+        let reader = ContentViewModel(previewMode: false)
+        #expect(reader.loadFCPXMLProject(from: projectURL))
+        #expect(reader.nleTimelineClips.map(\.timelineStartFrame) == [0, 30])
+        #expect(reader.timelineCutBoundaryCandidates.candidates.first {
+            $0.frame == 30
+        }?.origin == .silence)
+        #expect(!reader.timelineCutBoundaryCandidates.subtitleAutoSnapFrames.contains(30))
+        #expect(reader.silenceCutSplitEnabled)
+    }
+
     @Test func photoLibraryProjectSaveReopensWithSavedIdentifierAndClipMap() async throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent(

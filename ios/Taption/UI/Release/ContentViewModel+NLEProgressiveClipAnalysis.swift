@@ -46,7 +46,8 @@ extension ContentViewModel {
                 containingClip.id,
                 atFrame: frame,
                 defersExpensiveMediaRefresh: defersExpensiveMediaRefresh,
-                allowsSubtitleAutoSnap: allowsSubtitleAutoSnap
+                allowsSubtitleAutoSnap: allowsSubtitleAutoSnap,
+                cutOrigin: .analysis
             ) {
                 splitCount += 1
             }
@@ -107,6 +108,7 @@ extension ContentViewModel {
         let reconcilesExistingBoundary = splitCount == 0
             && isExistingNLEVideoClipBoundary(at: boundaryFrame)
         let fallbackAlignment = reconcilesExistingBoundary
+            && timelineCutBoundaryCandidates.subtitleAutoSnapFrames.contains(boundaryFrame)
             && !preservesConcurrentSubtitleEdits
             && !defersSubtitleAlignment
             ? snapSubtitleEdgesToNLEClipBoundary(atTimelineFrame: boundaryFrame)

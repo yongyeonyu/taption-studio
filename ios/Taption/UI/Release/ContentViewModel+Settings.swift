@@ -278,19 +278,28 @@ extension ContentViewModel {
             let previousVADEnabled = editorInterfaceSettings.waveformVADEnabled
             let previousVADNoiseSuppressionEnabled = editorInterfaceSettings.waveformVADNoiseSuppressionEnabled
             let previousVADSettings = editorInterfaceSettings.effectiveWaveformVADSettings
+            let previouslyShowingVAD = editorInterfaceSettings.showsVADRegions
             editorInterfaceSettings = normalized
             if autoCaptionFeatureGatesChanged {
                 clearCombinedAutoCaptionMenuRunSummary(reason: "feature_gates_changed")
             }
             editorInterfaceSettingsStore.save(normalized)
             refreshProjectUserSettingsUnsavedChanges()
-            if previousVADEnabled != normalized.waveformVADEnabled
+            let vadSettingsChanged = previousVADEnabled != normalized.waveformVADEnabled
                 || previousVADNoiseSuppressionEnabled != normalized.waveformVADNoiseSuppressionEnabled
                 || (
                     normalized.waveformVADEnabled
                     && previousVADSettings != normalized.effectiveWaveformVADSettings
-                ) {
+                )
+            if vadSettingsChanged {
                 reloadWaveformSpeechRegionsForCurrentMedia(reason: .settingsChange)
+            }
+            if normalized.showsVADRegions && (!previouslyShowingVAD || vadSettingsChanged) {
+                ensureVADDisplayAnalysisIfNeeded(
+                    reason: "display_settings_enabled",
+                    ignoresSavedResult: vadSettingsChanged,
+                    retriesCancelled: !previouslyShowingVAD
+                )
             }
             statusMessage = AppUIStrings.settingsAppliedMessage
             var fields = editorInterfaceSettingsAutomationFields(
@@ -345,6 +354,32 @@ extension ContentViewModel {
             refreshProjectUserSettingsUnsavedChanges()
         }
 
+        func updateSilenceCutSplitEnabled(_ enabled: Bool) {
+            guard silenceCutSplitEnabled != enabled || (!enabled && silenceCutAutoDeleteEnabled) else {
+                return
+            }
+            silenceCutSplitEnabled = enabled
+            if !enabled { silenceCutAutoDeleteEnabled = false }
+            ClipAnalysisSettingsStore.saveSilenceCutSplitEnabled(enabled)
+            refreshProjectUserSettingsUnsavedChanges()
+            logAutomation("silence_cut_settings_changed", fields: [
+                "split_enabled": .bool(silenceCutSplitEnabled),
+                "auto_delete_enabled": .bool(silenceCutAutoDeleteEnabled)
+            ])
+        }
+
+        func updateSilenceCutAutoDeleteEnabled(_ enabled: Bool) {
+            guard silenceCutAutoDeleteEnabled != enabled else { return }
+            silenceCutAutoDeleteEnabled = enabled
+            if enabled { silenceCutSplitEnabled = true }
+            ClipAnalysisSettingsStore.saveSilenceCutAutoDeleteEnabled(enabled)
+            refreshProjectUserSettingsUnsavedChanges()
+            logAutomation("silence_cut_settings_changed", fields: [
+                "split_enabled": .bool(silenceCutSplitEnabled),
+                "auto_delete_enabled": .bool(silenceCutAutoDeleteEnabled)
+            ])
+        }
+
         /// Auto Caption 컷·공백 정렬 switch. Unlike the clip-analysis pair this is
         /// a menu preference rather than project state, so it persists
         /// immediately and survives relaunch with or without an open project.
@@ -385,6 +420,8 @@ extension ContentViewModel {
             videoCanvasDisplaySettings = TaptionFactoryDefaults.current.videoCanvasDisplay
             clipAnalysisPrecisionStep = ClipAnalysisSettingsStore.loadPrecisionStep()
             autoCutBoundaryDuringVADEnabled = ClipAnalysisSettingsStore.loadAutoCutEnabled()
+            silenceCutSplitEnabled = ClipAnalysisSettingsStore.loadSilenceCutSplitEnabled()
+            silenceCutAutoDeleteEnabled = ClipAnalysisSettingsStore.loadSilenceCutAutoDeleteEnabled()
             subtitleAutoSnapToCutEnabled =
                 ClipAnalysisSettingsStore.loadSubtitleAutoSnapEnabled()
         }
@@ -396,6 +433,7 @@ extension ContentViewModel {
             editorInterfaceSettingsStore.save(defaults.editorInterface)
             ClipAnalysisSettingsStore.savePrecisionStep(defaults.clipAnalysisPrecisionStep)
             ClipAnalysisSettingsStore.saveAutoCutEnabled(defaults.autoCutBoundaryDuringVADEnabled)
+            ClipAnalysisSettingsStore.saveSilenceCutSplitEnabled(false)
             ClipAnalysisSettingsStore.saveSubtitleAutoSnapEnabled(defaults.subtitleAutoSnapToCutEnabled)
             AutoCaptionSettingsStore.saveCutGapAlignmentEnabled(defaults.autoCaptionAlignsCutsAndGapsOnStart)
             TrackpadPreciseScrubRatePolicy.setConfiguredRate(CGFloat(defaults.trackpadDetailSearchRate))
@@ -407,6 +445,8 @@ extension ContentViewModel {
             videoCanvasDisplaySettings = defaults.videoCanvasDisplay
             clipAnalysisPrecisionStep = defaults.clipAnalysisPrecisionStep
             autoCutBoundaryDuringVADEnabled = defaults.autoCutBoundaryDuringVADEnabled
+            silenceCutSplitEnabled = false
+            silenceCutAutoDeleteEnabled = false
             subtitleAutoSnapToCutEnabled = defaults.subtitleAutoSnapToCutEnabled
             autoCaptionAlignsCutsAndGapsOnStart = defaults.autoCaptionAlignsCutsAndGapsOnStart
             applyEditorInterfaceSettings(defaults.editorInterface)
@@ -418,18 +458,27 @@ extension ContentViewModel {
             let previousVADEnabled = editorInterfaceSettings.waveformVADEnabled
             let previousVADNoiseSuppressionEnabled = editorInterfaceSettings.waveformVADNoiseSuppressionEnabled
             let previousVADSettings = editorInterfaceSettings.effectiveWaveformVADSettings
+            let previouslyShowingVAD = editorInterfaceSettings.showsVADRegions
             let normalized = editorInterfaceUserSettingsStore
                 .load(defaultSettings: editorInterfaceSettings)
                 .normalized
             editorInterfaceSettings = normalized
             editorInterfaceSettingsStore.save(normalized)
-            if previousVADEnabled != normalized.waveformVADEnabled
+            let vadSettingsChanged = previousVADEnabled != normalized.waveformVADEnabled
                 || previousVADNoiseSuppressionEnabled != normalized.waveformVADNoiseSuppressionEnabled
                 || (
                     normalized.waveformVADEnabled
                     && previousVADSettings != normalized.effectiveWaveformVADSettings
-                ) {
+                )
+            if vadSettingsChanged {
                 reloadWaveformSpeechRegionsForCurrentMedia(reason: .settingsChange)
+            }
+            if normalized.showsVADRegions && (!previouslyShowingVAD || vadSettingsChanged) {
+                ensureVADDisplayAnalysisIfNeeded(
+                    reason: "display_user_default_loaded",
+                    ignoresSavedResult: vadSettingsChanged,
+                    retriesCancelled: !previouslyShowingVAD
+                )
             }
             statusMessage = AppUIStrings.settingsDefaultLoadedMessage
             logAutomation(
@@ -538,6 +587,7 @@ extension ContentViewModel {
                 "shows_subtitle_preview_widget": .bool(
                     normalized.showsSubtitlePreviewWidget
                 ),
+                "shows_vad_regions": .bool(normalized.showsVADRegions),
                 "auto_caption_enabled": .bool(normalized.autoCaptionEnabled),
                 "auto_caption_uses_lora": .bool(normalized.autoCaptionUsesLoRA),
                 "auto_caption_uses_dl": .bool(normalized.autoCaptionUsesDL),

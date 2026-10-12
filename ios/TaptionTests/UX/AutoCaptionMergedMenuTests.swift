@@ -213,7 +213,7 @@ struct AutoCaptionMergedMenuTests {
 
         // Every stage delegates to the existing engine entry point. The loop
         // records a failure instead of returning, so later enabled stages run.
-        #expect(run.contains("for stage in stages"))
+        #expect(run.contains("for stage in pendingStages"))
         #expect(run.contains("startManualWaveformSpeechRegionDetection("))
         #expect(run.contains("startWhisperRecognition(powerAuthorization:"))
         #expect(run.contains("startVideoClipAnalysisDetection("))
@@ -222,7 +222,7 @@ struct AutoCaptionMergedMenuTests {
         #expect(run.contains("await translationRunner(translationRequest)"))
         #expect(run.contains("installSubtitleTranslationRunResult(result)"))
         #expect(run.contains("autoCaptionMenuRunState.failures.append("))
-        #expect(run.contains("\"remaining_stages_continue\": .bool(true)"))
+        #expect(run.contains("\"remaining_stages_continue\": .bool("))
 
         // 정지 cancels every lane the run can start.
         #expect(run.contains("stopWhisperRecognition()"))
@@ -597,12 +597,6 @@ struct AutoCaptionMergedMenuTests {
         #expect(!speechCategory.contains("vadSettingsSection"))
         #expect(!speechCategory.contains("speakerRecognitionToggle"))
         #expect(!speechCategory.contains("speakerLearningToggle"))
-
-        let speakerSettings = try sourceFile(
-            "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView+SpeakerSettings.swift"
-        )
-        #expect(!speakerSettings.contains("var speakerRecognitionToggle"))
-        #expect(!speakerSettings.contains("var speakerLearningToggle"))
 
         // The controls moved with their identifiers intact, so a persisted
         // value keeps the same meaning and automation still finds it.

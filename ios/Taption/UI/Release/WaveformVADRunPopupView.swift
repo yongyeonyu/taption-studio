@@ -35,6 +35,8 @@ struct WaveformVADRunPopupView: View {
     let hasLoadedMedia: Bool
     let precisionStep: Int
     let subtitleAutoSnapEnabled: Bool
+    let silenceCutSplitEnabled: Bool
+    let silenceCutAutoDeleteEnabled: Bool
     let clipAnalysisProgress: Double?
     let clipAnalysisProgressDetail: VideoClipAnalysisProgressDetail?
     let canStartSpeakerRecognition: Bool
@@ -78,6 +80,8 @@ struct WaveformVADRunPopupView: View {
     let onStopRun: () -> Void
     let onChangePrecision: (Int) -> Void
     let onChangeSubtitleAutoSnap: (Bool) -> Void
+    let onChangeSilenceCutSplit: (Bool) -> Void
+    let onChangeSilenceCutAutoDelete: (Bool) -> Void
     let onStartClipAnalysis: () -> Void
     let onStartSpeakerRecognition: () -> Void
     let onSetVADEnabled: (Bool) -> Void
@@ -136,6 +140,8 @@ struct WaveformVADRunPopupView: View {
         initialTab: Tab = .autoCaption,
         precisionStep: Int = 0,
         subtitleAutoSnapEnabled: Bool = true,
+        silenceCutSplitEnabled: Bool = false,
+        silenceCutAutoDeleteEnabled: Bool = false,
         clipAnalysisProgress: Double? = nil,
         clipAnalysisProgressDetail: VideoClipAnalysisProgressDetail? = nil,
         canStartSpeakerRecognition: Bool = false,
@@ -168,6 +174,8 @@ struct WaveformVADRunPopupView: View {
         onStopRun: @escaping () -> Void = {},
         onChangePrecision: @escaping (Int) -> Void = { _ in },
         onChangeSubtitleAutoSnap: @escaping (Bool) -> Void = { _ in },
+        onChangeSilenceCutSplit: @escaping (Bool) -> Void = { _ in },
+        onChangeSilenceCutAutoDelete: @escaping (Bool) -> Void = { _ in },
         onStartClipAnalysis: @escaping () -> Void = {},
         onStartSpeakerRecognition: @escaping () -> Void = {},
         onSetVADEnabled: @escaping (Bool) -> Void = { _ in },
@@ -206,6 +214,8 @@ struct WaveformVADRunPopupView: View {
         self.hasLoadedMedia = hasLoadedMedia
         self.precisionStep = precisionStep
         self.subtitleAutoSnapEnabled = subtitleAutoSnapEnabled
+        self.silenceCutSplitEnabled = silenceCutSplitEnabled
+        self.silenceCutAutoDeleteEnabled = silenceCutAutoDeleteEnabled
         self.clipAnalysisProgress = clipAnalysisProgress
         self.clipAnalysisProgressDetail = clipAnalysisProgressDetail
         self.canStartSpeakerRecognition = canStartSpeakerRecognition
@@ -235,6 +245,8 @@ struct WaveformVADRunPopupView: View {
         self.onStopRun = onStopRun
         self.onChangePrecision = onChangePrecision
         self.onChangeSubtitleAutoSnap = onChangeSubtitleAutoSnap
+        self.onChangeSilenceCutSplit = onChangeSilenceCutSplit
+        self.onChangeSilenceCutAutoDelete = onChangeSilenceCutAutoDelete
         self.onStartClipAnalysis = onStartClipAnalysis
         self.onStartSpeakerRecognition = onStartSpeakerRecognition
         self.onSetVADEnabled = onSetVADEnabled
@@ -1025,6 +1037,26 @@ struct WaveformVADRunPopupView: View {
             ) {
                 onSetCutAnalysisEnabled(!settings.clipAnalysisEnabled)
             }
+            tabDescription(
+                title: uiText(AppUIStrings.silenceCutSplitTitle),
+                detail: uiText(AppUIStrings.silenceCutSplitDetail),
+                isOn: silenceCutSplitEnabled,
+                accessibilityID: "text.auto_caption_menu.description.silence_cut_split",
+                toggleAccessibilityID: "toggle.auto_caption_menu.silence_cut_split"
+            ) {
+                onChangeSilenceCutSplit(!silenceCutSplitEnabled)
+            }
+            .disabled(isAnalyzing)
+            tabDescription(
+                title: uiText(AppUIStrings.silenceCutAutoDeleteTitle),
+                detail: uiText(AppUIStrings.silenceCutAutoDeleteDetail),
+                isOn: silenceCutAutoDeleteEnabled,
+                accessibilityID: "text.auto_caption_menu.description.silence_cut_delete",
+                toggleAccessibilityID: "toggle.auto_caption_menu.silence_cut_delete"
+            ) {
+                onChangeSilenceCutAutoDelete(!silenceCutAutoDeleteEnabled)
+            }
+            .disabled(isAnalyzing)
             Group {
                 precisionRow
                 subtitleAutoSnapRow
@@ -1036,7 +1068,8 @@ struct WaveformVADRunPopupView: View {
     }
 
     private var precisionRow: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let displayStep = ClipAnalysisSettingsStore.displayStep(forRawPrecision: precisionStep)
+        return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(uiText(AppUIStrings.cutAnalysisPrecisionTitle))
@@ -1059,13 +1092,13 @@ struct WaveformVADRunPopupView: View {
                 stepButton(
                     title: "-",
                     accessibilityID: "button.clip_analysis.precision.decrease",
-                    isEnabled: ClipAnalysisSettingsStore.nextPrecisionStep(from: precisionStep, increasing: false) != nil && !isAnalyzing
+                    isEnabled: ClipAnalysisSettingsStore.nextPrecisionStep(from: displayStep, increasing: false) != nil && !isAnalyzing
                 ) {
-                    if let next = ClipAnalysisSettingsStore.nextPrecisionStep(from: precisionStep, increasing: false) {
-                        onChangePrecision(next)
+                    if let next = ClipAnalysisSettingsStore.nextPrecisionStep(from: displayStep, increasing: false) {
+                        onChangePrecision(ClipAnalysisSettingsStore.rawPrecision(forDisplayStep: next))
                     }
                 }
-                Text("\(precisionStep > 0 ? "+" : "")\(precisionStep)")
+                Text("\(displayStep > 0 ? "+" : "")\(displayStep)")
                     .accessibilityIdentifier("label.clip_analysis.precision.value")
                     .font(.system(
                         size: TaptionTypographyMetrics.timecodeFontSize,
@@ -1084,10 +1117,10 @@ struct WaveformVADRunPopupView: View {
                 stepButton(
                     title: "+",
                     accessibilityID: "button.clip_analysis.precision.increase",
-                    isEnabled: ClipAnalysisSettingsStore.nextPrecisionStep(from: precisionStep, increasing: true) != nil && !isAnalyzing
+                    isEnabled: ClipAnalysisSettingsStore.nextPrecisionStep(from: displayStep, increasing: true) != nil && !isAnalyzing
                 ) {
-                    if let next = ClipAnalysisSettingsStore.nextPrecisionStep(from: precisionStep, increasing: true) {
-                        onChangePrecision(next)
+                    if let next = ClipAnalysisSettingsStore.nextPrecisionStep(from: displayStep, increasing: true) {
+                        onChangePrecision(ClipAnalysisSettingsStore.rawPrecision(forDisplayStep: next))
                     }
                 }
             }
@@ -1121,7 +1154,10 @@ struct WaveformVADRunPopupView: View {
     ) -> String {
         var components: [String] = []
         if includesPrecision {
-            let value = "\(detail.precisionStep > 0 ? "+" : "")\(detail.precisionStep)"
+            let displayStep = ClipAnalysisSettingsStore.displayStep(
+                forRawPrecision: detail.precisionStep
+            )
+            let value = "\(displayStep > 0 ? "+" : "")\(displayStep)"
             components.append("\(uiText(AppUIStrings.cutAnalysisPrecisionTitle)) \(value)")
         }
         components.append(cutAnalysisStageTitle(detail.stage))
