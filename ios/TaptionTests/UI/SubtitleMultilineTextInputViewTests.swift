@@ -5,6 +5,62 @@ import SwiftUI
 
 struct SubtitleMultilineTextInputViewTests {
     @MainActor
+    @Test func remappedTextResponderCommandPublishesTheSameActionID() throws {
+        let textView = SubtitleMultilineUITextView()
+        textView.keyboardShortcutOverrides = [
+            .init(
+                actionID: "trim_clip_leading",
+                chord: SpecialButtonKeyChord(keyInput: "u", modifiers: [.control])
+            )
+        ]
+        var routedActionID: String?
+        let observer = NotificationCenter.default.addObserver(
+            forName: .taptionRemappableKeyboardShortcutRequested,
+            object: nil,
+            queue: nil
+        ) { notification in
+            routedActionID = notification.userInfo?["actionID"] as? String
+        }
+        defer { NotificationCenter.default.removeObserver(observer) }
+
+        let command = try #require(textView.keyCommands?.first {
+            $0.input == "u" && $0.modifierFlags == [.control]
+        })
+        _ = textView.perform(command.action, with: command)
+        #expect(routedActionID == "trim_clip_leading")
+    }
+
+    @MainActor
+    @Test func remappedVerticalNavigationMovesTheCaretWithoutTimelineDispatch() throws {
+        let textView = SubtitleMultilineUITextView()
+        textView.text = "테스트 자막"
+        textView.keyboardShortcutOverrides = [
+            .init(actionID: "move_subtitle_start", chord: .init(keyInput: "u", modifiers: [.control])),
+            .init(actionID: "move_subtitle_end", chord: .init(keyInput: "d", modifiers: [.control]))
+        ]
+        textView.selectedRange = NSRange(location: 3, length: 0)
+        var dispatched = false
+        let observer = NotificationCenter.default.addObserver(
+            forName: .taptionRemappableKeyboardShortcutRequested,
+            object: nil,
+            queue: nil
+        ) { _ in dispatched = true }
+        defer { NotificationCenter.default.removeObserver(observer) }
+
+        let start = try #require(textView.keyCommands?.first {
+            $0.input == "u" && $0.modifierFlags == [.control]
+        })
+        _ = textView.perform(start.action, with: start)
+        #expect(textView.selectedRange.location == 0)
+        let end = try #require(textView.keyCommands?.first {
+            $0.input == "d" && $0.modifierFlags == [.control]
+        })
+        _ = textView.perform(end.action, with: end)
+        #expect(textView.selectedRange.location == (textView.text as NSString).length)
+        #expect(!dispatched)
+    }
+
+    @MainActor
     @Test func editingDiagnosticsRecordControlKeysWithoutPrintableKeyValues() {
         let textView = SubtitleMultilineUITextView()
         textView.text = "개인 자막"

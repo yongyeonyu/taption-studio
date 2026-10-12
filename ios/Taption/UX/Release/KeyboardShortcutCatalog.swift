@@ -36,6 +36,263 @@ import UIKit
 /// test (`keyCommandsAreConstructedOnlyFromTheCatalog`) fails if you do.
 nonisolated enum KeyboardShortcutCatalog {
 
+    /// App-wide remapping is deliberately separate from project-specific
+    /// `SpecialButtonKeyBinding` values. IDs here are stable command IDs used
+    /// by persistence, the help editor, raw input routing and UIKeyCommands.
+    nonisolated struct RemappableAction: Equatable, Sendable, Identifiable {
+        let id: String
+        let shortcutID: String
+        let titleKey: String
+        let titleFallback: String
+        let defaultChord: SpecialButtonKeyChord?
+        let routeID: String
+    }
+
+    nonisolated struct Override: Codable, Equatable, Sendable, Identifiable {
+        let actionID: String
+        let chord: SpecialButtonKeyChord
+        var id: String { actionID }
+    }
+
+    nonisolated struct PreferencesDocument: Codable, Equatable, Sendable {
+        static let currentSchemaVersion = 1
+        let schemaVersion: Int
+        let overrides: [Override]
+
+        init(overrides: [Override]) {
+            schemaVersion = Self.currentSchemaVersion
+            self.overrides = KeyboardShortcutCatalog.normalized(overrides)
+        }
+
+        func validated(projectChords: [SpecialButtonKeyChord] = []) -> Bool {
+            schemaVersion == Self.currentSchemaVersion
+                && KeyboardShortcutCatalog.validationError(
+                    for: overrides,
+                    projectChords: projectChords
+                ) == nil
+                && overrides == KeyboardShortcutCatalog.normalized(overrides)
+        }
+    }
+
+    nonisolated enum OverrideValidationError: Equatable, Sendable {
+        case unsupportedAction(String)
+        case duplicateAction(String)
+        case duplicateChord(String)
+        case requiresCommandOrControl(String)
+        case reservedSystemChord(String)
+        case conflictsWithProjectShortcut(String)
+        case conflictsWithDefaultShortcut(String)
+    }
+
+    private static func chord(_ key: String, _ modifiers: Set<SpecialButtonKeyModifier> = []) -> SpecialButtonKeyChord {
+        SpecialButtonKeyChord(keyInput: key, modifiers: modifiers)
+    }
+
+    /// Directions are separate action IDs so users can assign different keys
+    /// to previous/next and pull/push operations.
+    nonisolated static let remappableActions: [RemappableAction] = [
+        .init(id: "play_pause", shortcutID: "play_pause", titleKey: "shortcuts.play_pause", titleFallback: "Play / Pause", defaultChord: chord("space"), routeID: "play_pause"),
+        .init(id: "step_frame_previous", shortcutID: "step_frame", titleKey: "shortcuts.step_frame.previous", titleFallback: "Step one frame backward", defaultChord: chord("leftArrow"), routeID: "step_frame_left"),
+        .init(id: "step_frame_next", shortcutID: "step_frame", titleKey: "shortcuts.step_frame.next", titleFallback: "Step one frame forward", defaultChord: chord("rightArrow"), routeID: "step_frame_right"),
+        .init(id: "move_subtitle_start", shortcutID: "move_subtitle", titleKey: "shortcuts.move_subtitle.start", titleFallback: "Move to subtitle start", defaultChord: chord("upArrow"), routeID: "move_up"),
+        .init(id: "move_subtitle_end", shortcutID: "move_subtitle", titleKey: "shortcuts.move_subtitle.end", titleFallback: "Move to subtitle end", defaultChord: chord("downArrow"), routeID: "move_down"),
+        .init(id: "slice_subtitle", shortcutID: "slice", titleKey: "shortcuts.slice", titleFallback: "Open subtitle slicing", defaultChord: nil, routeID: "slice"),
+        .init(id: "merge_previous", shortcutID: "merge_neighbor", titleKey: "shortcuts.merge_neighbor.previous", titleFallback: "Open merge popup with previous subtitle", defaultChord: chord("leftArrow", [.shift]), routeID: "merge_previous"),
+        .init(id: "merge_next", shortcutID: "merge_neighbor", titleKey: "shortcuts.merge_neighbor.next", titleFallback: "Open merge popup with next subtitle", defaultChord: chord("rightArrow", [.shift]), routeID: "merge_next"),
+        .init(id: "delete_subtitle", shortcutID: "delete_subtitle", titleKey: "shortcuts.delete_subtitle", titleFallback: "Delete selected subtitle", defaultChord: chord("backspace"), routeID: "delete_selected"),
+        .init(id: "adjust_start_pull", shortcutID: "adjust_start", titleKey: "shortcuts.adjust_start.pull", titleFallback: "Pull in subtitle start", defaultChord: chord("leftArrow", [.control]), routeID: "adjust_start_pull"),
+        .init(id: "adjust_start_push", shortcutID: "adjust_start", titleKey: "shortcuts.adjust_start.push", titleFallback: "Push out subtitle start", defaultChord: chord("rightArrow", [.control]), routeID: "adjust_start_push"),
+        .init(id: "adjust_end_pull", shortcutID: "adjust_end", titleKey: "shortcuts.adjust_end.pull", titleFallback: "Pull in subtitle end", defaultChord: chord("leftArrow", [.option]), routeID: "adjust_end_pull"),
+        .init(id: "adjust_end_push", shortcutID: "adjust_end", titleKey: "shortcuts.adjust_end.push", titleFallback: "Push out subtitle end", defaultChord: chord("rightArrow", [.option]), routeID: "adjust_end_push"),
+        .init(id: "toggle_marker", shortcutID: "toggle_marker", titleKey: "shortcuts.toggle_marker", titleFallback: "Add a marker memo at the playhead", defaultChord: chord("m"), routeID: "toggle_marker"),
+        .init(id: "jump_previous_marker", shortcutID: "jump_marker", titleKey: "shortcuts.jump_marker.previous", titleFallback: "Jump to previous marker", defaultChord: chord("["), routeID: "jump_previous_marker"),
+        .init(id: "jump_next_marker", shortcutID: "jump_marker", titleKey: "shortcuts.jump_marker.next", titleFallback: "Jump to next marker", defaultChord: chord("]"), routeID: "jump_next_marker"),
+        .init(id: "split_clip", shortcutID: "split_clip", titleKey: "shortcuts.split_clip", titleFallback: "Split the clip at the playhead", defaultChord: chord("b", [.command]), routeID: "split_clip"),
+        .init(id: "trim_clip_leading", shortcutID: "trim_clip_to_playhead", titleKey: "shortcuts.trim_clip.leading", titleFallback: "Trim clip start to the playhead", defaultChord: chord("[", [.option]), routeID: "trim_clip_leading"),
+        .init(id: "trim_clip_trailing", shortcutID: "trim_clip_to_playhead", titleKey: "shortcuts.trim_clip.trailing", titleFallback: "Trim clip end to the playhead", defaultChord: chord("]", [.option]), routeID: "trim_clip_trailing"),
+        .init(id: "move_clip_previous", shortcutID: "move_clip", titleKey: "shortcuts.move_clip.previous", titleFallback: "Move selected clip backward", defaultChord: chord("leftArrow", [.command, .option]), routeID: "move_clip_previous"),
+        .init(id: "move_clip_next", shortcutID: "move_clip", titleKey: "shortcuts.move_clip.next", titleFallback: "Move selected clip forward", defaultChord: chord("rightArrow", [.command, .option]), routeID: "move_clip_next")
+    ]
+
+    nonisolated static func override(for actionID: String, in overrides: [Override]) -> Override? {
+        overrides.first { $0.actionID == actionID }
+    }
+
+    /// A project owns its special-button chords while it is open. Keep the
+    /// app-wide preference on disk so it becomes active again in other projects.
+    nonisolated static func activeOverrides(
+        from overrides: [Override],
+        projectChords: [SpecialButtonKeyChord]
+    ) -> [Override] {
+        let occupied = Set(projectChords)
+        return normalized(overrides).filter { !occupied.contains($0.chord) }
+    }
+
+    nonisolated static func actionID(
+        forInput input: String?,
+        modifiers: UIKeyModifierFlags,
+        in overrides: [Override]
+    ) -> String? {
+        guard let input else { return nil }
+        let keyInput: String
+        switch input {
+        case UIKeyCommand.inputLeftArrow: keyInput = "leftArrow"
+        case UIKeyCommand.inputRightArrow: keyInput = "rightArrow"
+        case UIKeyCommand.inputUpArrow: keyInput = "upArrow"
+        case UIKeyCommand.inputDownArrow: keyInput = "downArrow"
+        case " ": keyInput = "space"
+        default: keyInput = SpecialButtonKeyChord.normalizedKeyInput(input)
+        }
+        var resolved: Set<SpecialButtonKeyModifier> = []
+        if modifiers.contains(.command) { resolved.insert(.command) }
+        if modifiers.contains(.shift) { resolved.insert(.shift) }
+        if modifiers.contains(.alternate) { resolved.insert(.option) }
+        if modifiers.contains(.control) { resolved.insert(.control) }
+        let chord = SpecialButtonKeyChord(keyInput: keyInput, modifiers: resolved)
+        return overrides.first(where: { $0.chord == chord })?.actionID
+    }
+
+    nonisolated static func effectiveChord(for action: RemappableAction, in overrides: [Override]) -> SpecialButtonKeyChord? {
+        override(for: action.id, in: overrides)?.chord ?? action.defaultChord
+    }
+
+    nonisolated static func displayString(for chord: SpecialButtonKeyChord) -> String {
+        let key: String
+        switch chord.keyInput {
+        case "space": key = "Space"
+        case "leftArrow": key = "←"
+        case "rightArrow": key = "→"
+        case "upArrow": key = "↑"
+        case "downArrow": key = "↓"
+        case "backspace": key = "⌫"
+        case "delete": key = "⌦"
+        default: key = chord.keyInput.count == 1 ? chord.keyInput.uppercased() : chord.keyInput
+        }
+        return chord.modifiers.sorted().map(\.displaySymbol).joined() + key
+    }
+
+    nonisolated static func action(forBindingID bindingID: String) -> RemappableAction? {
+        let actionID: String?
+        switch bindingID {
+        case "global.space": actionID = "play_pause"
+        case "text.document_start": actionID = "move_subtitle_start"
+        case "text.document_end": actionID = "move_subtitle_end"
+        case "global.merge_previous", "text.merge_previous": actionID = "merge_previous"
+        case "global.merge_next", "text.merge_next": actionID = "merge_next"
+        case "global.split_clip", "text.split_clip": actionID = "split_clip"
+        case "global.trim_clip_leading", "text.trim_clip_leading": actionID = "trim_clip_leading"
+        case "global.trim_clip_trailing", "text.trim_clip_trailing": actionID = "trim_clip_trailing"
+        case "global.move_clip_previous", "text.move_clip_previous": actionID = "move_clip_previous"
+        case "global.move_clip_next", "text.move_clip_next": actionID = "move_clip_next"
+        default: actionID = nil
+        }
+        guard let actionID else { return nil }
+        return remappableActions.first { $0.id == actionID }
+    }
+
+    nonisolated static func isOverrideAvailable(
+        actionID: String,
+        host: Host,
+        availability: Availability
+    ) -> Bool {
+        // The global responder owns app commands only outside text editing and
+        // popups. Text input offers just the actions it already supported (and
+        // the Shift-only subtitle slice), leaving playback, deletion and plain
+        // character entry to their existing owners.
+        if host == .global { return availability == .interactiveOnly }
+        guard availability == .always else { return false }
+        let textActions = Set(shortcuts.flatMap { shortcut in
+            shortcut.bindings.compactMap { binding in
+                binding.host == .subtitleTextInput
+                    ? action(forBindingID: binding.id)?.id : nil
+            }
+        }).union(["slice_subtitle"])
+        return textActions.contains(actionID)
+    }
+
+    nonisolated static func overrideCommandSpecs(
+        host: Host,
+        availability: Availability,
+        overrides: [Override]
+    ) -> [KeyCommandSpec] {
+        return normalized(overrides).compactMap { item in
+            guard isOverrideAvailable(
+                actionID: item.actionID,
+                host: host,
+                availability: availability
+            ) else { return nil }
+            guard let action = remappableActions.first(where: { $0.id == item.actionID }),
+                  let input = Input(shortcutKeyInput: item.chord.keyInput) else { return nil }
+            return KeyCommandSpec(
+                id: "override.\(host.rawValue).\(action.id)",
+                input: input,
+                modifiers: Modifiers(item.chord.modifiers),
+                wantsPriorityOverSystemBehavior: true,
+                titleKey: action.titleKey,
+                titleFallback: action.titleFallback
+            )
+        }
+    }
+
+    nonisolated static func normalized(_ overrides: [Override]) -> [Override] {
+        var byAction: [String: SpecialButtonKeyChord] = [:]
+        var chordOwner: [SpecialButtonKeyChord: String] = [:]
+        var order: [String] = []
+        for item in overrides {
+            guard remappableActions.contains(where: { $0.id == item.actionID }),
+                  item.chord.modifiers.contains(.command) || item.chord.modifiers.contains(.control),
+                  !isReservedSystemChord(item.chord) else { continue }
+            if let previous = chordOwner[item.chord], previous != item.actionID { byAction[previous] = nil }
+            if let old = byAction[item.actionID], old != item.chord { chordOwner[old] = nil }
+            if !order.contains(item.actionID) { order.append(item.actionID) }
+            byAction[item.actionID] = item.chord
+            chordOwner[item.chord] = item.actionID
+        }
+        return order.compactMap { actionID in
+            guard let chord = byAction[actionID],
+                  let action = remappableActions.first(where: { $0.id == actionID }),
+                  chord != action.defaultChord else { return nil }
+            return Override(actionID: actionID, chord: chord)
+        }
+    }
+
+    nonisolated static func validationError(
+        for overrides: [Override],
+        projectChords: [SpecialButtonKeyChord] = []
+    ) -> OverrideValidationError? {
+        var seenActions = Set<String>()
+        var seenChords = Set<SpecialButtonKeyChord>()
+        for item in overrides {
+            guard remappableActions.contains(where: { $0.id == item.actionID }) else {
+                return .unsupportedAction(item.actionID)
+            }
+            guard seenActions.insert(item.actionID).inserted else { return .duplicateAction(item.actionID) }
+            guard seenChords.insert(item.chord).inserted else { return .duplicateChord(displayString(for: item.chord)) }
+            guard item.chord.modifiers.contains(.command) || item.chord.modifiers.contains(.control) else {
+                return .requiresCommandOrControl(item.actionID)
+            }
+            guard !isReservedSystemChord(item.chord) else { return .reservedSystemChord(displayString(for: item.chord)) }
+            guard !remappableActions.contains(where: {
+                $0.id != item.actionID && $0.defaultChord == item.chord
+            }) else { return .conflictsWithDefaultShortcut(displayString(for: item.chord)) }
+            guard !projectChords.contains(item.chord) else { return .conflictsWithProjectShortcut(displayString(for: item.chord)) }
+        }
+        return nil
+    }
+
+    nonisolated static func isReservedSystemChord(_ chord: SpecialButtonKeyChord) -> Bool {
+        let key = chord.keyInput
+        let mods = chord.modifiers
+        if ["escape", "return", "enter", "tab", "backspace", "delete", "f2"].contains(key) { return true }
+        if key == "space" && (mods.contains(.command) || mods.contains(.control)) { return true }
+        if ["m", "w"].contains(key), mods.contains(.command) { return true }
+        if ["3", "4"].contains(key), mods.contains(.command), mods.contains(.shift) { return true }
+        if ["z", "y", "c", "v", "x", "a"].contains(key), mods.contains(.command) { return true }
+        if ["leftArrow", "rightArrow", "upArrow", "downArrow"].contains(key),
+           mods.contains(.option) || mods.contains(.command) || mods.contains(.control) { return true }
+        return false
+    }
+
     // MARK: - Vocabulary
 
     /// The responder that owns a `UIKeyCommand`. The same chord can be owned by
@@ -86,6 +343,18 @@ nonisolated enum KeyboardShortcutCatalog {
             case .character(let value): return value
             }
         }
+
+        nonisolated init?(shortcutKeyInput: String) {
+            switch shortcutKeyInput {
+            case "space": self = .space
+            case "leftArrow": self = .leftArrow
+            case "rightArrow": self = .rightArrow
+            case "upArrow": self = .upArrow
+            case "downArrow": self = .downArrow
+            case let value where value.count == 1: self = .character(value)
+            default: return nil
+            }
+        }
     }
 
     nonisolated struct Modifiers: OptionSet, Equatable, Sendable, Hashable {
@@ -96,6 +365,15 @@ nonisolated enum KeyboardShortcutCatalog {
         static let shift = Modifiers(rawValue: 1 << 1)
         static let alternate = Modifiers(rawValue: 1 << 2)
         static let control = Modifiers(rawValue: 1 << 3)
+
+        nonisolated init(_ modifiers: Set<SpecialButtonKeyModifier>) {
+            var flags: Self = []
+            if modifiers.contains(.command) { flags.insert(.command) }
+            if modifiers.contains(.shift) { flags.insert(.shift) }
+            if modifiers.contains(.option) { flags.insert(.alternate) }
+            if modifiers.contains(.control) { flags.insert(.control) }
+            self = flags
+        }
 
         var uiKeyModifierFlags: UIKeyModifierFlags {
             var flags: UIKeyModifierFlags = []
@@ -645,15 +923,25 @@ nonisolated enum KeyboardShortcutCatalog {
     /// leave an empty header behind.
     nonisolated static func helpSections(
         from catalog: [Shortcut] = shortcuts,
-        sections: [SectionSpec] = sectionSpecs
+        sections: [SectionSpec] = sectionSpecs,
+        overrides: [Override] = []
     ) -> [KeyboardShortcutReference.Section] {
         sections.compactMap { spec in
             let entries = catalog
                 .filter { $0.sectionID == spec.id }
                 .map { shortcut in
-                    KeyboardShortcutReference.Entry(
+                    let actions = remappableActions.filter { $0.shortcutID == shortcut.id }
+                    let effectiveKeys = actions.compactMap { action in
+                        effectiveChord(for: action, in: overrides).map { displayString(for: $0) }
+                    }
+                    let usesBuiltInKeys = actions.allSatisfy {
+                        override(for: $0.id, in: overrides) == nil
+                    }
+                    return KeyboardShortcutReference.Entry(
                         id: shortcut.id,
-                        keys: shortcut.keys,
+                        keys: effectiveKeys.isEmpty || usesBuiltInKeys
+                            ? shortcut.keys
+                            : effectiveKeys,
                         localizationKey: shortcut.titleKey,
                         fallbackLabel: shortcut.titleFallback
                     )
@@ -706,6 +994,25 @@ nonisolated enum KeyboardShortcutCatalog {
         }
     }
 
+    nonisolated static func effectiveKeyCommandSpecs(
+        host: Host,
+        availability: Availability,
+        overrides: [Override],
+        from catalog: [Shortcut] = shortcuts
+    ) -> [KeyCommandSpec] {
+        let overriddenIDs = Set(normalized(overrides).map(\.actionID))
+        let builtIn = keyCommandSpecs(host: host, availability: availability, from: catalog)
+            .filter { spec in
+                guard let action = action(forBindingID: spec.id) else { return true }
+                return !overriddenIDs.contains(action.id)
+            }
+        return builtIn + overrideCommandSpecs(
+            host: host,
+            availability: availability,
+            overrides: overrides
+        )
+    }
+
     /// Every binding id `host` owns, across all availabilities. Responder tests
     /// compare this against the responder's selector table so a binding added
     /// here without a selector — or a selector left behind after a binding is
@@ -753,6 +1060,9 @@ nonisolated enum KeyboardShortcutCommandFactory {
             action: action
         )
         command.wantsPriorityOverSystemBehavior = spec.wantsPriorityOverSystemBehavior
+        if spec.id.hasPrefix("override.") {
+            command.allowsAutomaticLocalization = false
+        }
         // Same string the help sheet renders — one localisation key, two surfaces.
         command.discoverabilityTitle = localization.text(
             key: spec.titleKey,

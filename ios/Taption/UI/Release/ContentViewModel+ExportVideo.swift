@@ -463,8 +463,10 @@ extension ContentViewModel {
     ) {
         guard !blocksPersistenceForNLEClipReorder(silent: false) else { return }
         let normalizedSettings = styleSettings.normalized
-        if destination == .srt {
-            applySubtitleStyleSettings(normalizedSettings)
+        if destination == .srt || destination == .webVTT {
+            if destination == .srt {
+                applySubtitleStyleSettings(normalizedSettings)
+            }
             logAutomation(
                 "subtitle_style_footer_export_requested",
                 fields: [
@@ -472,7 +474,11 @@ extension ContentViewModel {
                     "status": .string("direct_subtitle_export")
                 ]
             )
-            requestSubtitleSRTExport(requestSource: "main_footer_export_menu")
+            if destination == .srt {
+                requestSubtitleSRTExport(requestSource: "main_footer_export_menu")
+            } else {
+                requestWebVTTExport()
+            }
             return
         }
         guard isVideoLoaded else {
@@ -548,6 +554,8 @@ extension ContentViewModel {
             case .smartCutVideo:
                 self.requestSmartCutVideoExport()
             case .srt:
+                return
+            case .webVTT:
                 return
             }
         }

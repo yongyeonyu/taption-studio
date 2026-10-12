@@ -1,5 +1,39 @@
 # 남은 작업
 
+## FCK012B414 · 단축키 재매핑 독립 리뷰 보완
+
+- 요청/원인: FilmCraft 참고 2단계의 집중 검사 후 독립 리뷰에서 저장된 앱 단축키가 나중에 연 프로젝트 전용 키를 가릴 수 있고, 재생 재매핑이 자막 입력 중에도 노출되는 두 입력 장면 결함을 확인했다.
+- 해결/허용 소유자: 기존 단축키 카탈로그·설정 저장소·Help·전역/텍스트 responder·`ContentViewModel` 연결과 직접 검사, `temp.md`·`test.md`에 한정한다. 앱 재매핑은 프로젝트 충돌 시 현재 프로젝트에서만 비활성화하고 저장 값은 보존한다. 텍스트 편집 중에는 해당 장면에서 지원하던 명령만 제공하며 위/아래 이동은 플레이헤드 대신 입력 커서에 적용한다.
+- 검증 기준: 프로젝트 A 저장→충돌하는 B 열기→프로젝트 키 실행→A 복귀 시 앱 키 복원, 충돌 중 다른 단축키 변경·초기화, 편집/팝업/재생 장면별 명령 목록, 커서·한글 입력·줄바꿈·Undo 회귀와 iPad/iPhone 시뮬레이터 검사.
+- 소스·시뮬레이터 완료: 최종 통합 iPad/iPhone 각236/236 PASS. 실제 외부 키보드·IME·포커스 캡처는 TestFlight 이후 실기기 gate로 유지한다.
+
+## FCK012C415 · 선택형 음량 표준화와 영상 출력
+
+- 요청/원인: FilmCraft 참고 실행 3단계. 기존 영상 출력에 최종 편집 오디오 LUFS·true-peak 계측 및 전체 gain 조정 선택이 없다.
+- 해결/허용 소유자: 일반 자막 영상 내보내기는 `ContentViewModel+ExportVideo.swift`에서 백그라운드 `BackgroundBurnedExportRuntime.swift`로 연결된다. 신규 `StreamingLoudnessNormalizer.swift`와 직접 검사, `ios/Taption/Core/Release/Export/BurnedSubtitleVideoExportRenderer.swift`의 최종 편집 PCM, `BackgroundBurnedExportJobStore.swift` job snapshot, `ContentViewModel+BackgroundBurnedExport.swift`, WebM Opus 출력 확인용 `AV1WebMExportCoordinator.swift`, 설정 소유자 `ios/Taption/UX/Common/EditorInterfaceSettings.swift`·`ios/Taption/UI/Release/SettingsRelease/EditorSettingsPopupView+VideoExportSettings.swift`·`ios/Taption/Core/Common/Utilities/AppUIStrings.swift`, `Language/screens/settings.json` 및 생성 localization 리소스와 직접 검사에 한정한다. 대표님이 ‘자막 입히기 영상 전체’를 선택했으며 Smart Cut 원본 구간 복사 경로는 제외한다. 기존 FCK03 연구의 ‘측정만’ 초기 단위보다 승인된 출력 적용 계획을 우선한다. 기본 끔, 목표 -16 LUFS(선택 -24…-14), 상한 -1 dBTP, uniform gain, 무음·무오디오 제외, 인코딩 후 초과 시 한 번 보정 재출력한다. 피크 제한·오디오 없음의 결과 이유를 출력하려고 `BackgroundBurnedExportStatusView.swift`와 해당 문구·검사를 직접 소유자로 추가했다.
+- 검증 기준: 독립 PCM oracle LUFS 0.2 LU/true-peak 0.3 dB 이내, mono/stereo/무음/피크/컷 연결, 취소·재개·입력 식별자, 샘플-영상 동기 및 옵션 끔 회귀. 실기기 청취·열·배터리 gate는 배포 이후 별도다.
+- 소스·시뮬레이터 완료: 공식 48k 계수와 독립 FFmpeg PCM oracle, AAC 측정→gain→출력→재측정, iPad/iPhone 각236/236 PASS. 독립 리뷰의 옵션 끔 WebM Opus 불필요 디코딩을 막고 관련 회귀 각33/33 PASS. 실제 전체 영상/Opus 완성 출력과 취소·백그라운드, 청취·열·배터리는 물리 기기 gate로 남긴다.
+
+## FCK012D416 · WebVTT 자막 내보내기
+
+- 요청/원인: FilmCraft 참고 실행 4단계. 현재 자막 교환 출력은 SRT 중심이다.
+- 해결/허용 소유자: `ios/Taption/Core/Common/SRT/SRTExport.swift`의 기존 자막 스냅샷·시간 규칙을 공유하는 새 WebVTT 직렬화기, 내보내기 UI/전달 및 해당 localization/검사로 한정한다. 프로젝트 schema와 SRT 스타일 설정은 변경하지 않는다.
+- 검증 기준: 한글/여러 줄/escaping/화자 voice annotation/겹침/끝 경계/무음 제외/결정적 순서, 기존 SRT 회귀와 Safari 시뮬레이터 표시·동기.
+- 소스·시뮬레이터 완료: iPad/iPhone 각236/236 PASS 및 Safari 통제 영상 자막 표시·빈 구간·다음 cue 시각 확인. 실제 Files/provider 저장은 실기기 gate로 남긴다.
+
+## FCK012R417 · 네 기능 통합 후보와 Internal TestFlight 전달
+
+- 요청/해결: 네 기능을 순서대로 집중 검사·iPad/iPhone 시뮬레이터 검증한 뒤 소스를 동결하고 후보 버전/릴리스 노트, main 커밋·정상 푸시, TestFlight 업로드·처리·기존 Internal 그룹/테스터 가시성까지 확인한다. FilmCraft 코드는 참조만 한다.
+- 허용 소유자: 위 기능별 승인 경로, `temp.md`, `test.md`, `ios/Reports/FCK012*/`, `docs/project_reference/FEATURE_BOUNDARIES.md`, `docs/project_reference/CODEMAP.md`, 버전4소유자와 활성 릴리스 노트. 다른 변경은 보존한다.
+- 검증 기준: 기능별 정확한 테스트 selector/실행수·시뮬레이터 동작·문서/localization/버전, 동결 SHA·원격 SHA·작업 트리 상태, archive/ASC/그룹 가시성을 구분한다. iPad 실제 설치·외부 키보드·청취는 회사 기기 사용 시 별도 gate로 남긴다.
+
+## FCK012P412 · FilmCraft 적용 후보를 이후 한 기능씩 구현
+
+- 요청/원인: 대표님이 FilmCraft KO를 분석하고 적용 가능한 기능은 나중에 하나씩 구현하도록 요청했다. 소스 다운로드·Luna 전체 모듈 구조 분석 EXT012F411은 완료했으며 근거는 test.md와 `ios/Reports/EXT012F411/result.md`에 있다.
+- 단일 후보 목록: `/Users/u_mo_c/Downloads/filmcraft-ko-analysis/feature-backlog.json`(Reports의 동일 스냅샷). 9개 후보의 우선순위·정적 근거·현재 Taption 소유자·초기 단위·수용 기준을 저장했다. FCK01~FCK04는 대표님이 승인한 순서로 소스·시뮬레이터 구현을 마쳤고, 배포 및 실기기 gate는 각 요청에 남겨 두었다. 나머지 후보는 별도 실행 지시 전까지 미구현이다.
+- 허용 범위/해결: 다음 실제 구현 전 기존 owner/중복·제품 계약·localization·순수 정책/앱 adapter/test allowlist를 좁힌다. 다운로드 소스는 참조용으로 보존하고 개념을 독립 구현한다. 컷 후보 FCK05는 별도 비교 실험이며 현재 봉인 엔진·기본 경로 교체를 포함하지 않는다. 첫 프레임/원본 FPS·자막/프로젝트/Undo/save·큐·원본 및 foreground edit 보호를 유지한다.
+- 검증 기준/제한: 후보별 `acceptance`와 현재 CUT/실기기 gate를 함께 사용한다. 전체 구조 색인과 핵심 본문 검토는 전 라인 감사·실행 테스트·iPad 속도/정확도·전체 dependency 권리 인증이 아니다. FilmCraft flash 진입컷/밝기+12 오탐, width256·sequence-frame sampling, macOS-only backend·영어 TTS·브랜드 조건을 고려한다. 이번 연구 요청에서는 Taption 제품 소스·버전·기기·배포·main 커밋/푸시를 변경하지 않았다.
+
 ## RUN012T409 · temp/test 실행 후 남은 입력·실기기/원본 검증
 
 - 요청/원인: temp.md/test.md의 남은 실행과 실기기 불가 시 시뮬레이터 검증.106개 기존 요청에는 이미 끝난 소스 검사, 중복 실행 router와 손·청취·provider·원본/장시간 gate가 혼재한다. `ios/Reports/RUN012T409/execution-map.json`으로 연결했으며 모두 완료한 것으로 처리하지 않는다.

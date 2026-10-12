@@ -21,6 +21,19 @@
     <array>
         <dict>
             <key>UTTypeIdentifier</key>
+            <string>org.w3c.webvtt</string>
+            <key>UTTypeDescription</key>
+            <string>WebVTT Subtitle</string>
+            <key>UTTypeConformsTo</key>
+            <array><string>public.plain-text</string><string>public.data</string></array>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key><array><string>vtt</string></array>
+                <key>public.mime-type</key><array><string>text/vtt</string></array>
+            </dict>
+        </dict>
+        <dict>
+            <key>UTTypeIdentifier</key>
             <string>org.matroska.srt</string>
             <key>UTTypeDescription</key>
             <string>SubRip Subtitle</string>

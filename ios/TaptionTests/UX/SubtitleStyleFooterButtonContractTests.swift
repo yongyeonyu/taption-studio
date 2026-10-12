@@ -13,7 +13,8 @@ struct SubtitleStyleFooterButtonContractTests {
         #expect(footer.contains("AppUIStrings.subtitleStyleLoadUserDefaultTitle"))
         #expect(footer.contains("let loaded = onLoadUserDefault().normalized"))
         #expect(footer.contains("AppUIStrings.subtitleStyleSaveAsUserDefaultTitle"))
-        #expect(footer.contains("onSaveUserDefault(draft.normalized)"))
+        #expect(footer.contains("onSaveUserDefault(Self.userDefaultSettings("))
+        #expect(footer.contains("draft: draft, subtitleSaveFormat: draftSubtitleSaveFormat"))
         #expect(footer.contains("AppUIStrings.subtitleStyleSaveTitle"))
         #expect(footer.contains("onApply(draft.normalized)"))
         #expect(!footer.contains("square.and.arrow.up"))
@@ -67,7 +68,7 @@ struct SubtitleStyleFooterButtonContractTests {
         #expect(padSource.contains("AppUIStrings.subtitleStyleFooterExportAccessibilityTitle"))
     }
 
-    @Test func homeFooterExportMenuHasExactlyTheFourApprovedDestinations() throws {
+    @Test func homeFooterExportMenuHasExactlyTheApprovedDestinations() throws {
         let source = try sourceFile(
             "Taption/UI/Release/SubtitleStylePanelView+Export.swift"
         )
@@ -75,25 +76,30 @@ struct SubtitleStyleFooterButtonContractTests {
             .transparentMOV,
             .videoWithSubtitles,
             .smartCutVideo,
-            .srt
+            .srt,
+            .webVTT
         ])
         #expect(source.contains("struct SubtitleStyleFooterExportPopupView: View"))
         #expect(source.contains("AppUIStrings.subtitleStyleExportTransparentMOVTitle"))
         #expect(source.contains("AppUIStrings.subtitleStyleExportVideoTitle"))
         #expect(source.contains("AppUIStrings.subtitleStyleExportSRTTitle"))
+        #expect(source.contains("AppUIStrings.subtitleStyleExportWebVTTTitle"))
         #expect(source.contains("onExport(.transparentMOV)"))
         #expect(source.contains("onExport(.videoWithSubtitles)"))
         #expect(source.contains("onExport(.srt)"))
         #expect(source.contains("button.subtitle_style.footer_export.srt"))
+        #expect(source.contains("button.subtitle_style.footer_export.webvtt"))
         #expect(source.contains("systemImage: \"doc.text\""))
         let transparentIndex = try #require(source.range(of: "onExport(.transparentMOV)")?.lowerBound)
         let videoIndex = try #require(source.range(of: "onExport(.videoWithSubtitles)")?.lowerBound)
         let smartCutIndex = try #require(source.range(of: "onExport(.smartCutVideo)")?.lowerBound)
         let srtIndex = try #require(source.range(of: "onExport(.srt)")?.lowerBound)
+        let webVTTIndex = try #require(source.range(of: "onExport(.webVTT)")?.lowerBound)
         #expect(source.contains("AppUIStrings.subtitleStyleExportSmartCutTitle"))
         #expect(transparentIndex < videoIndex)
         #expect(videoIndex < smartCutIndex)
         #expect(smartCutIndex < srtIndex)
+        #expect(srtIndex < webVTTIndex)
         #expect(source.contains("ProjectMenuPopupPlacement.cardWidth"))
         #expect(source.contains("ProjectMenuPopupPlacement.leadingInset"))
         #expect(source.contains("ProjectMenuPopupPlacement.bottomInset"))
@@ -161,6 +167,7 @@ struct SubtitleStyleFooterButtonContractTests {
         #expect(strings.contains("\"subtitleStyleMyDefaultsTitle\" = \"내 기본값\";"))
         #expect(strings.contains("\"subtitleStyleSaveAsUserDefaultTitle\" = \"내 기본값으로 저장\";"))
         #expect(strings.contains("\"subtitleStyleExportSRTTitle\" = \"SRT 자막 출력\";"))
+        #expect(strings.contains("\"subtitleStyleExportWebVTTTitle\" = \"WebVTT 자막 출력\";"))
         #expect(!strings.contains("subtitle_style.move_right"))
     }
 

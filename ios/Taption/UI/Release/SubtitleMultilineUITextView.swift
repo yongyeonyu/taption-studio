@@ -181,6 +181,9 @@ final class SubtitleMultilineUITextView: UITextView {
     /// routes them. `SubtitleTextInputCatalogWiringTests` asserts these keys equal
     /// `KeyboardShortcutCatalog.bindingIDs(host: .subtitleTextInput)`.
     static func selector(forBindingID id: String) -> Selector? {
+        if id.hasPrefix("override.subtitleTextInput.") {
+            return #selector(handleRemappedShortcutKeyCommand(_:))
+        }
         switch id {
         case "text.escape": return #selector(handleEscapeKeyCommand)
         case "text.return_key": return #selector(handleReturnKeyCommand)
@@ -205,6 +208,7 @@ final class SubtitleMultilineUITextView: UITextView {
 
     /// Language for the ⌘-HUD `discoverabilityTitle`s.
     var shortcutLocalization: AppUILocalization = .english
+    var keyboardShortcutOverrides: [KeyboardShortcutCatalog.Override] = []
 
     override var keyCommands: [UIKeyCommand]? {
         // A connected iPad keyboard can route Return to the system completion
@@ -213,7 +217,11 @@ final class SubtitleMultilineUITextView: UITextView {
         // inserts a soft line break inside the current subtitle text. That is
         // `wantsPriorityOverSystemBehavior` on the catalog binding, not here.
         let catalogCommands = KeyboardShortcutCatalog
-            .keyCommandSpecs(host: .subtitleTextInput, availability: .always)
+            .effectiveKeyCommandSpecs(
+                host: .subtitleTextInput,
+                availability: .always,
+                overrides: keyboardShortcutOverrides
+            )
             .compactMap { spec -> UIKeyCommand? in
                 guard let action = Self.selector(forBindingID: spec.id) else { return nil }
                 return KeyboardShortcutCommandFactory.makeCommand(
@@ -230,6 +238,31 @@ final class SubtitleMultilineUITextView: UITextView {
             }
         }
         return inheritedCommands + catalogCommands
+    }
+
+    @objc private func handleRemappedShortcutKeyCommand(_ command: UIKeyCommand) {
+        guard let actionID = KeyboardShortcutCatalog.actionID(
+            forInput: command.input,
+            modifiers: command.modifierFlags,
+            in: keyboardShortcutOverrides
+        ), KeyboardShortcutCatalog.isOverrideAvailable(
+            actionID: actionID,
+            host: .subtitleTextInput,
+            availability: .always
+        ) else { return }
+        if actionID == "move_subtitle_start" {
+            handleDocumentStartKeyCommand()
+            return
+        }
+        if actionID == "move_subtitle_end" {
+            handleDocumentEndKeyCommand()
+            return
+        }
+        NotificationCenter.default.post(
+            name: .taptionRemappableKeyboardShortcutRequested,
+            object: self,
+            userInfo: ["actionID": actionID]
+        )
     }
 
     @objc private func handleSplitNLEClipKeyCommand() {
@@ -709,7 +742,9 @@ final class SubtitleMultilineUITextView: UITextView {
 
         if let targetPrevious = SubtitleHardwareMergeShortcutPolicy.targetPrevious(
             keyCode: key.keyCode, modifierFlags: key.modifierFlags
-        ) {
+        ), !keyboardShortcutOverrides.contains(where: {
+            $0.actionID == (targetPrevious ? "merge_previous" : "merge_next")
+        }) {
             requestNeighborMergeFromHardwareKeyboard(targetPrevious: targetPrevious)
             return
         }
@@ -757,7 +792,9 @@ final class SubtitleMultilineUITextView: UITextView {
                 continue
             }
             if key.keyCode == .keyboardLeftShift || key.keyCode == .keyboardRightShift {
-                let shouldSlice = isShiftOnlyPressActive && !shiftOnlyPressWasChorded
+                let shouldSlice = isShiftOnlyPressActive
+                    && !shiftOnlyPressWasChorded
+                    && !keyboardShortcutOverrides.contains(where: { $0.actionID == "slice_subtitle" })
                 isShiftOnlyPressActive = false
                 shiftOnlyPressWasChorded = false
                 resetHardwareTextSelectionAnchor()

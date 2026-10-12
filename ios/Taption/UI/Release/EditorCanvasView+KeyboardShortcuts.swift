@@ -91,6 +91,8 @@ extension EditorCanvasView {
             onJumpToAdjacentMarker: onJumpToAdjacentTimelineMarker,
             onNLEClipCommand: handleNLEClipKeyboardCommand,
             specialButtonKeyBindings: editorInterfaceSettings.specialButtonKeyBindings,
+            keyboardShortcutOverrides: keyboardShortcutOverrides,
+            onRemappableShortcut: performRemappableKeyboardShortcut,
             onSpecialButtonShortcut: { button in
                 SpecialButtonActionDispatcher.dispatch(button, using: specialButtonActionHandlers)
             }
@@ -137,6 +139,41 @@ extension EditorCanvasView {
                 return
             }
             handleNLEClipKeyboardCommand(command)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .taptionRemappableKeyboardShortcutRequested)) { notification in
+            guard let actionID = notification.userInfo?["actionID"] as? String else { return }
+            performRemappableKeyboardShortcut(actionID)
+        }
+    }
+
+    private func performRemappableKeyboardShortcut(_ actionID: String) {
+        switch actionID {
+        case "play_pause": onTogglePlayback()
+        case "step_frame_previous": onStepFrames(-1)
+        case "step_frame_next": onStepFrames(1)
+        case "move_subtitle_start": moveUpForKeyboardShortcut()
+        case "move_subtitle_end": moveDownForKeyboardShortcut()
+        case "slice_subtitle":
+            NotificationCenter.default.post(name: .taptionSubtitleSliceShortcutRequested, object: nil)
+        case "merge_previous": requestSubtitleOverwriteProposalFromKeyboard(targetPrevious: true)
+        case "merge_next": requestSubtitleOverwriteProposalFromKeyboard(targetPrevious: false)
+        case "delete_subtitle": deleteSelectedSubtitleForKeyboardShortcut()
+        case "adjust_start_pull": adjustSelectedSubtitleStartForKeyboardShortcut(push: false, frameCount: 1)
+        case "adjust_start_push": adjustSelectedSubtitleStartForKeyboardShortcut(push: true, frameCount: 1)
+        case "adjust_end_pull": adjustSelectedSubtitleEndForKeyboardShortcut(push: false, frameCount: 1)
+        case "adjust_end_push": adjustSelectedSubtitleEndForKeyboardShortcut(push: true, frameCount: 1)
+        case "toggle_marker":
+            if let marker = onCreateTimelineMarkerAtFrame(videoState.currentFrame) {
+                pendingTimelineMarkerMemo = marker
+            }
+        case "jump_previous_marker": onJumpToAdjacentTimelineMarker(false)
+        case "jump_next_marker": onJumpToAdjacentTimelineMarker(true)
+        case "split_clip": handleNLEClipKeyboardCommand(.splitAtPlayhead)
+        case "trim_clip_leading": handleNLEClipKeyboardCommand(.trimLeadingToPlayhead)
+        case "trim_clip_trailing": handleNLEClipKeyboardCommand(.trimTrailingToPlayhead)
+        case "move_clip_previous": handleNLEClipKeyboardCommand(.movePrevious)
+        case "move_clip_next": handleNLEClipKeyboardCommand(.moveNext)
+        default: break
         }
     }
 

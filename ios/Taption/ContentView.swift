@@ -281,6 +281,10 @@ struct ContentView: View {
             language: currentAppLanguage,
             isBetaMode: model.surfaceMode == .beta,
             automaticTranslations: appUILocalization.automaticTranslations,
+            keyboardShortcutOverrides: model.keyboardShortcutOverrides,
+            keyboardShortcutProjectChords: model.editorInterfaceSettings.specialButtonKeyBindings.map(\.chord),
+            onSetKeyboardShortcutOverride: model.setKeyboardShortcutOverride,
+            onResetKeyboardShortcutOverrides: model.resetKeyboardShortcutOverrides,
             onOpenTutorialSample: { url in
                 isHelpPresented = false
                 model.handleImportedFiles([url])
@@ -692,6 +696,16 @@ struct ContentView: View {
                     defaultFilename: model.srtExportFilename
                 ) { result in
                     model.handleSRTExportCompletion(result)
+                }
+                .fileExporter(
+                    isPresented: $model.isWebVTTExportPresented,
+                    document: model.isWebVTTExportPresented
+                        ? model.webVTTExportDocument
+                        : WebVTTExportDocument(content: ""),
+                    contentType: WebVTTExportDocument.contentType,
+                    defaultFilename: model.webVTTExportFilename
+                ) { result in
+                    model.handleWebVTTExportCompletion(result)
                 }
                 .fileImporter(
                     isPresented: model.previewMode ? .constant(false) : $model.isImportPickerPresented,
@@ -1941,6 +1955,7 @@ struct ContentView: View {
             timelineTotalFrames: timelineSnapshot.timelineTotalFrames,
             timelineDuration: timelineSnapshot.timelineDurationFrameTime,
             nleTimelineClipsRevision: presentedNLETimelineRevision,
+            keyboardShortcutOverrides: model.effectiveKeyboardShortcutOverrides,
             isHomeScreen: model.isHomeScreen,
             recentProjects: model.recentProjects,
             subtitleImportRepairPrompt: model.subtitleImportRepairPrompt,
@@ -2763,9 +2778,11 @@ struct ContentView: View {
             },
             onSaveAndExportSubtitleStyle: { destination, settings, saveFormat in
                 guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
-                model.applyEditorInterfaceSettings(
-                    model.editorInterfaceSettings.updatingSubtitleSaveFormat(saveFormat)
-                )
+                if destination != .webVTT {
+                    model.applyEditorInterfaceSettings(
+                        model.editorInterfaceSettings.updatingSubtitleSaveFormat(saveFormat)
+                    )
+                }
                 model.requestSubtitleStyleFooterExport(
                     destination: destination,
                     styleSettings: settings

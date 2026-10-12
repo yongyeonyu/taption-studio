@@ -110,6 +110,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         case voiceInputMicrophoneGainDecibels
         case videoExportFormat
         case videoExportAV1Profile
+        case videoExportLoudnessNormalizationEnabled
+        case videoExportTargetLUFS
         case waveformFloor
         case waveformHeightScale
         case silenceRemovalThreshold
@@ -183,6 +185,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     nonisolated static let maximumVoiceInputMicrophoneGainDecibels: Double = 12
     static let voiceInputMicrophoneGainStepDecibels: Double = 1
     nonisolated static let defaultVoiceInputMicrophoneGainDecibels: Double = 5
+    nonisolated static let defaultVideoExportTargetLUFS: Double = -16
     static let defaultAutoCaptionEnabled = true
     static let defaultAutoCaptionUsesLoRA = true
     static let defaultAutoCaptionUsesDL = true
@@ -229,6 +232,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     var voiceInputMicrophoneGainDecibels = defaultVoiceInputMicrophoneGainDecibels
     var videoExportFormat: VideoExportFormat = .mp4
     var videoExportAV1Profile: MediaCodecAV1OutputProfile = .main8Bit420SDR
+    var videoExportLoudnessNormalizationEnabled = false
+    var videoExportTargetLUFS = Self.defaultVideoExportTargetLUFS
     var waveformFloor: Double = defaultWaveformFloor
     var waveformHeightScale: Double = defaultWaveformHeightScale
     var silenceRemovalThreshold: Double = defaultSilenceRemovalThreshold
@@ -283,6 +288,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         rawVoiceInputMicrophoneGainDecibels: Double,
         rawVideoExportFormat: VideoExportFormat,
         rawVideoExportAV1Profile: MediaCodecAV1OutputProfile,
+        rawVideoExportLoudnessNormalizationEnabled: Bool,
+        rawVideoExportTargetLUFS: Double,
         rawWaveformFloor: Double,
         rawWaveformHeightScale: Double,
         rawSilenceRemovalThreshold: Double,
@@ -316,6 +323,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         voiceInputMicrophoneGainDecibels = Self.clampedVoiceInputMicrophoneGainDecibels(rawVoiceInputMicrophoneGainDecibels)
         videoExportFormat = rawVideoExportFormat
         videoExportAV1Profile = rawVideoExportAV1Profile
+        videoExportLoudnessNormalizationEnabled = rawVideoExportLoudnessNormalizationEnabled
+        videoExportTargetLUFS = Self.clampedVideoExportTargetLUFS(rawVideoExportTargetLUFS)
         waveformFloor = Self.clampedWaveformFloor(rawWaveformFloor)
         waveformHeightScale = Self.clampedWaveformHeightScale(rawWaveformHeightScale)
         silenceRemovalThreshold = rawSilenceRemovalThreshold
@@ -356,6 +365,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         voiceInputMicrophoneGainDecibels: Double = defaultVoiceInputMicrophoneGainDecibels,
         videoExportFormat: VideoExportFormat = .mp4,
         videoExportAV1Profile: MediaCodecAV1OutputProfile = .main8Bit420SDR,
+        videoExportLoudnessNormalizationEnabled: Bool = false,
+        videoExportTargetLUFS: Double = defaultVideoExportTargetLUFS,
         waveformFloor: Double = defaultWaveformFloor,
         waveformHeightScale: Double = defaultWaveformHeightScale,
         silenceRemovalThreshold: Double = defaultSilenceRemovalThreshold,
@@ -393,6 +404,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawVoiceInputMicrophoneGainDecibels: voiceInputMicrophoneGainDecibels,
             rawVideoExportFormat: videoExportFormat,
             rawVideoExportAV1Profile: videoExportAV1Profile,
+            rawVideoExportLoudnessNormalizationEnabled: videoExportLoudnessNormalizationEnabled,
+            rawVideoExportTargetLUFS: videoExportTargetLUFS,
             rawWaveformFloor: Self.clampedWaveformFloor(waveformFloor),
             rawWaveformHeightScale: Self.clampedWaveformHeightScale(waveformHeightScale),
             rawSilenceRemovalThreshold: Self.clampedSilenceRemovalThreshold(silenceRemovalThreshold),
@@ -442,6 +455,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawVoiceInputMicrophoneGainDecibels: voiceInputMicrophoneGainDecibels,
             rawVideoExportFormat: videoExportFormat,
             rawVideoExportAV1Profile: videoExportAV1Profile,
+            rawVideoExportLoudnessNormalizationEnabled: videoExportLoudnessNormalizationEnabled,
+            rawVideoExportTargetLUFS: videoExportTargetLUFS,
             rawWaveformFloor: Self.clampedWaveformFloor(waveformFloor),
             rawWaveformHeightScale: Self.clampedWaveformHeightScale(waveformHeightScale),
             rawSilenceRemovalThreshold: Self.clampedSilenceRemovalThreshold(silenceRemovalThreshold),
@@ -625,6 +640,23 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         var copy = self
         copy.videoExportAV1Profile = profile
         return copy.normalized
+    }
+
+    func updatingVideoExportLoudnessNormalization(_ enabled: Bool) -> EditorInterfaceSettings {
+        var copy = self
+        copy.videoExportLoudnessNormalizationEnabled = enabled
+        return copy.normalized
+    }
+
+    func updatingVideoExportTargetLUFS(_ target: Double) -> EditorInterfaceSettings {
+        var copy = self
+        copy.videoExportTargetLUFS = Self.clampedVideoExportTargetLUFS(target)
+        return copy.normalized
+    }
+
+    nonisolated static func clampedVideoExportTargetLUFS(_ value: Double) -> Double {
+        guard value.isFinite else { return defaultVideoExportTargetLUFS }
+        return min(-14, max(-24, value.rounded()))
     }
 
     func steppingWaveformFloor(_ delta: Double) -> EditorInterfaceSettings {
@@ -922,6 +954,14 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             MediaCodecAV1OutputProfile.self,
             forKey: .videoExportAV1Profile
         ) ?? .main8Bit420SDR
+        let videoExportLoudnessNormalizationEnabled = try container.decodeIfPresent(
+            Bool.self,
+            forKey: .videoExportLoudnessNormalizationEnabled
+        ) ?? false
+        let videoExportTargetLUFS = try container.decodeIfPresent(
+            Double.self,
+            forKey: .videoExportTargetLUFS
+        ) ?? Self.defaultVideoExportTargetLUFS
         let waveformFloor = try container.decodeIfPresent(Double.self, forKey: .waveformFloor) ?? Self.defaultWaveformFloor
         let waveformHeightScale = try container.decodeIfPresent(Double.self, forKey: .waveformHeightScale) ?? Self.defaultWaveformHeightScale
         // Settings written by shipped builds carry a `waveformResolution` key. It is
@@ -1023,6 +1063,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawVoiceInputMicrophoneGainDecibels: voiceInputMicrophoneGainDecibels,
             rawVideoExportFormat: videoExportFormat,
             rawVideoExportAV1Profile: videoExportAV1Profile,
+            rawVideoExportLoudnessNormalizationEnabled: videoExportLoudnessNormalizationEnabled,
+            rawVideoExportTargetLUFS: videoExportTargetLUFS,
             rawWaveformFloor: waveformFloor,
             rawWaveformHeightScale: waveformHeightScale,
             rawSilenceRemovalThreshold: Self.clampedSilenceRemovalThreshold(silenceRemovalThreshold),
@@ -1082,6 +1124,11 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         try container.encode(normalized.voiceInputMicrophoneGainDecibels, forKey: .voiceInputMicrophoneGainDecibels)
         try container.encode(normalized.videoExportFormat, forKey: .videoExportFormat)
         try container.encode(normalized.videoExportAV1Profile, forKey: .videoExportAV1Profile)
+        try container.encode(
+            normalized.videoExportLoudnessNormalizationEnabled,
+            forKey: .videoExportLoudnessNormalizationEnabled
+        )
+        try container.encode(normalized.videoExportTargetLUFS, forKey: .videoExportTargetLUFS)
         try container.encode(normalized.waveformFloor, forKey: .waveformFloor)
         try container.encode(normalized.waveformHeightScale, forKey: .waveformHeightScale)
         try container.encode(normalized.silenceRemovalThreshold, forKey: .silenceRemovalThreshold)

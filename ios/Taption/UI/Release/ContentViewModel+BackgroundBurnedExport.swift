@@ -179,6 +179,20 @@ extension ContentViewModel {
                     ? editorInterfaceSettings.videoExportAV1Profile.rawValue
                     : "",
                 renderResources: renderResources,
+                loudnessNormalization: BackgroundBurnedExportLoudnessSettings(
+                    enabled: editorInterfaceSettings.videoExportLoudnessNormalizationEnabled,
+                    targetLUFS: editorInterfaceSettings.videoExportTargetLUFS,
+                    maximumTruePeakDBTP: -1,
+                    inputIdentifier: SHA256.hash(data: Data((
+                        staged.mediaAssets.map(\.sha256).joined(separator: ":")
+                            + ":" + (staged.standaloneMedia?.sha256 ?? "")
+                            + ":" + backgroundBurnedExportProjectGeneration(
+                                mediaAssets: staged.mediaAssets,
+                                subtitles: subtitles,
+                                styleSettings: styleSettings
+                            )
+                    ).utf8)).map { String(format: "%02x", $0) }.joined()
+                ),
                 customFontSnapshot: renderResources.customFontSnapshot
             )
             let runtimeSource = try await BackgroundBurnedExportRuntime.makeSource(

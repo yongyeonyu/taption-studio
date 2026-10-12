@@ -342,7 +342,7 @@ nonisolated struct BackgroundBurnedExportOutputConfiguration: Codable, Equatable
 }
 
 nonisolated struct BackgroundBurnedExportSnapshot: Codable, Equatable, Sendable {
-    static let currentSchemaVersion = 2
+    static let currentSchemaVersion = 3
 
     let schemaVersion: Int
     let jobID: UUID
@@ -368,6 +368,7 @@ nonisolated struct BackgroundBurnedExportSnapshot: Codable, Equatable, Sendable 
     let outputProfileIdentifier: String
     let outputConfiguration: BackgroundBurnedExportOutputConfiguration?
     let renderResources: BackgroundBurnedExportRenderResourcesSnapshot?
+    let loudnessNormalization: BackgroundBurnedExportLoudnessSettings?
     let createdAt: Date
 
     init(
@@ -395,6 +396,7 @@ nonisolated struct BackgroundBurnedExportSnapshot: Codable, Equatable, Sendable 
         outputProfileIdentifier: String = "",
         outputConfiguration: BackgroundBurnedExportOutputConfiguration? = nil,
         renderResources: BackgroundBurnedExportRenderResourcesSnapshot? = nil,
+        loudnessNormalization: BackgroundBurnedExportLoudnessSettings? = nil,
         customFontSnapshot: CustomFontLibrarySnapshot? = nil,
         createdAt: Date = Date()
     ) {
@@ -426,6 +428,7 @@ nonisolated struct BackgroundBurnedExportSnapshot: Codable, Equatable, Sendable 
         self.outputProfileIdentifier = outputProfileIdentifier
         self.outputConfiguration = outputConfiguration
         self.renderResources = renderResources
+        self.loudnessNormalization = loudnessNormalization
         self.createdAt = createdAt
     }
 
@@ -457,6 +460,7 @@ nonisolated struct BackgroundBurnedExportSnapshot: Codable, Equatable, Sendable 
             outputProfileIdentifier: outputProfileIdentifier,
             outputConfiguration: outputConfiguration,
             renderResources: renderResources,
+            loudnessNormalization: loudnessNormalization,
             customFontSnapshot: renderResources?.customFontSnapshot,
             createdAt: createdAt
         )
@@ -468,7 +472,7 @@ nonisolated struct BackgroundBurnedExportSnapshot: Codable, Equatable, Sendable 
     }
 
     func isValid() -> Bool {
-        schemaVersion == Self.currentSchemaVersion
+        (schemaVersion == Self.currentSchemaVersion || schemaVersion == 2)
             && !projectIdentifier.isEmpty
             && frameRateNumerator > 0
             && frameRateDenominator > 0
@@ -488,12 +492,27 @@ nonisolated struct BackgroundBurnedExportSnapshot: Codable, Equatable, Sendable 
                     && $0.sha256.allSatisfy(\.isHexDigit)
             } ?? true)
             && outputConfiguration.map { $0.isValid(for: self) } == true
+            && (loudnessNormalization?.isValid ?? true)
             && renderResources?.isValid == true
             && Set(mediaAssets.map(\.relativePath)).count == mediaAssets.count
             && clips.allSatisfy { clip in
                 guard let sourceURL = clip.sourceURL else { return false }
                 return sourceURL.isFileURL
             }
+    }
+}
+
+nonisolated struct BackgroundBurnedExportLoudnessSettings: Codable, Equatable, Sendable {
+    let enabled: Bool
+    let targetLUFS: Double
+    let maximumTruePeakDBTP: Double
+    let inputIdentifier: String
+
+    var isValid: Bool {
+        targetLUFS.isFinite && (-24 ... -14).contains(targetLUFS)
+            && maximumTruePeakDBTP == -1
+            && inputIdentifier.count == 64
+            && inputIdentifier.allSatisfy(\.isHexDigit)
     }
 }
 
@@ -549,6 +568,12 @@ nonisolated struct BackgroundBurnedExportJob: Codable, Equatable, Sendable {
     var audioStageComplete: Bool
     var photosAssetIdentifier: String?
     var deliveryNeedsUserConfirmation: Bool
+    var loudnessMeasurement: StreamingLoudnessMeasurement?
+    var encodedLoudnessMeasurement: StreamingLoudnessMeasurement?
+    var loudnessGainDB: Double?
+    var correctiveGainDB: Double?
+    var loudnessCorrectionCount: Int
+    var loudnessAnalysisComplete: Bool
 
     private enum CodingKeys: String, CodingKey {
         case snapshot
@@ -567,6 +592,12 @@ nonisolated struct BackgroundBurnedExportJob: Codable, Equatable, Sendable {
         case audioStageComplete
         case photosAssetIdentifier
         case deliveryNeedsUserConfirmation
+        case loudnessMeasurement
+        case encodedLoudnessMeasurement
+        case loudnessGainDB
+        case correctiveGainDB
+        case loudnessCorrectionCount
+        case loudnessAnalysisComplete
     }
 
     init(snapshot: BackgroundBurnedExportSnapshot) {
@@ -586,6 +617,12 @@ nonisolated struct BackgroundBurnedExportJob: Codable, Equatable, Sendable {
         audioStageComplete = false
         photosAssetIdentifier = nil
         deliveryNeedsUserConfirmation = false
+        loudnessMeasurement = nil
+        encodedLoudnessMeasurement = nil
+        loudnessGainDB = nil
+        correctiveGainDB = nil
+        loudnessCorrectionCount = 0
+        loudnessAnalysisComplete = false
     }
 
     init(from decoder: Decoder) throws {
@@ -606,10 +643,28 @@ nonisolated struct BackgroundBurnedExportJob: Codable, Equatable, Sendable {
         audioStageComplete = try values.decodeIfPresent(Bool.self, forKey: .audioStageComplete) ?? false
         photosAssetIdentifier = try values.decodeIfPresent(String.self, forKey: .photosAssetIdentifier)
         deliveryNeedsUserConfirmation = try values.decodeIfPresent(Bool.self, forKey: .deliveryNeedsUserConfirmation) ?? false
+        loudnessMeasurement = try values.decodeIfPresent(StreamingLoudnessMeasurement.self, forKey: .loudnessMeasurement)
+        encodedLoudnessMeasurement = try values.decodeIfPresent(StreamingLoudnessMeasurement.self, forKey: .encodedLoudnessMeasurement)
+        loudnessGainDB = try values.decodeIfPresent(Double.self, forKey: .loudnessGainDB)
+        correctiveGainDB = try values.decodeIfPresent(Double.self, forKey: .correctiveGainDB)
+        loudnessCorrectionCount = try values.decodeIfPresent(Int.self, forKey: .loudnessCorrectionCount) ?? 0
+        loudnessAnalysisComplete = try values.decodeIfPresent(Bool.self, forKey: .loudnessAnalysisComplete) ?? false
     }
 
     var completedFrameCount: Int {
         completedChunks.reduce(0) { $0 + $1.frameCount }
+    }
+
+    var loudnessStateIsValid: Bool {
+        (0 ... 1).contains(loudnessCorrectionCount)
+            && [loudnessGainDB, correctiveGainDB].compactMap { $0 }.allSatisfy {
+                $0.isFinite && (-96 ... 96).contains($0)
+            }
+            && (loudnessMeasurement?.isValid ?? true)
+            && (encodedLoudnessMeasurement?.isValid ?? true)
+            && (loudnessCorrectionCount == 0
+                ? correctiveGainDB == nil
+                : correctiveGainDB != nil && snapshot.loudnessNormalization?.enabled == true)
     }
 
     var progress: Double {
@@ -752,10 +807,11 @@ actor BackgroundBurnedExportJobStore {
             guard job.snapshot.jobID == jobID else {
                 throw BackgroundBurnedExportJobStoreError.invalidManifest
             }
-            guard job.snapshot.schemaVersion == BackgroundBurnedExportSnapshot.currentSchemaVersion else {
+            guard [2, BackgroundBurnedExportSnapshot.currentSchemaVersion].contains(job.snapshot.schemaVersion) else {
                 throw BackgroundBurnedExportJobStoreError.unsupportedSchema(job.snapshot.schemaVersion)
             }
             guard job.snapshot.isValid(),
+                  job.loudnessStateIsValid,
                   snapshotReferencesStayInsideJob(job.snapshot, directory: directory) else {
                 throw BackgroundBurnedExportJobStoreError.invalidManifest
             }
@@ -1211,6 +1267,43 @@ actor BackgroundBurnedExportJobStore {
         current.audioStageComplete = true
         current.audioRelativePath = current.audioArtifact?.relativePath
         try write(current, to: jobDirectory(for: job.snapshot.jobID, root: try requireRootURL()))
+        return current
+    }
+
+    func beginLoudnessCorrection(
+        _ job: BackgroundBurnedExportJob,
+        correctionGainDB: Double
+    ) throws -> BackgroundBurnedExportJob {
+        var current = try loadJob(job.snapshot.jobID)
+        guard current.executionGeneration == job.executionGeneration,
+              current.snapshot.loudnessNormalization?.enabled == true,
+              current.audioStageComplete,
+              current.loudnessCorrectionCount == 0,
+              correctionGainDB.isFinite,
+              (-96 ... 96).contains(correctionGainDB),
+              let audioArtifact = current.audioArtifact else {
+            throw BackgroundBurnedExportJobStoreError.invalidManifest
+        }
+        let directory = jobDirectory(for: job.snapshot.jobID, root: try requireRootURL())
+        let oldOutputArtifact = current.outputArtifact
+        current.audioArtifact = nil
+        current.audioRelativePath = nil
+        current.audioStageComplete = false
+        current.outputArtifact = nil
+        current.outputRelativePath = nil
+        current.correctiveGainDB = correctionGainDB
+        current.loudnessCorrectionCount = 1
+        current.phase = .processingAudio
+        current.phaseProgress = 0
+        current.lastError = nil
+        try write(current, to: directory)
+        // Persist the correction intent before invalidating old artifacts. A
+        // crash between these steps can only leave ignored files to reclaim;
+        // it cannot leave a manifest pointing at already removed audio.
+        removeArtifactIfSafe(audioArtifact, in: directory)
+        if let oldOutputArtifact {
+            removeArtifactIfSafe(oldOutputArtifact, in: directory)
+        }
         return current
     }
 

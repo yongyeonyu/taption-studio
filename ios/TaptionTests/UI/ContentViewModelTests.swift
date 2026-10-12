@@ -61,6 +61,25 @@ struct ContentViewModelTests {
 #endif
     }
 
+    @Test func projectShortcutTemporarilyOwnsItsChordWithoutErasingTheAppPreference() {
+        let model = ContentViewModel(
+            previewMode: false,
+            editorInterfaceSettings: .factoryDefault.updatingSpecialButtonKeyBindings([])
+        )
+        let chord = SpecialButtonKeyChord(keyInput: "q", modifiers: [.command])
+        let saved = KeyboardShortcutCatalog.Override(actionID: "play_pause", chord: chord)
+        model.keyboardShortcutOverrides = [saved]
+        let projectA = model.editorInterfaceSettings
+        #expect(model.effectiveKeyboardShortcutOverrides == [saved])
+
+        model.editorInterfaceSettings = projectA.updatingSpecialButtonKeyBinding(.playPause, chord: chord)
+        #expect(model.keyboardShortcutOverrides == [saved])
+        #expect(model.effectiveKeyboardShortcutOverrides.isEmpty)
+
+        model.editorInterfaceSettings = projectA
+        #expect(model.effectiveKeyboardShortcutOverrides == [saved])
+    }
+
     @Test func waveformSnapshotPublishesOnlyToLeafStore() {
         let model = ContentViewModel(previewMode: false)
         let peaks: [Float] = [0, 0.5, 1, 0.5, 0]

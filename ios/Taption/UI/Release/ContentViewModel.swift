@@ -517,6 +517,7 @@ final class ContentViewModel: ObservableObject {
     var statusLogProgressBucketByOperation: [String: Int] = [:]
     var statusLogProgressRequestIDByOperation: [String: UUID] = [:]
     @Published var isSRTExportPresented = false
+    @Published var isWebVTTExportPresented = false
     @Published var isSubtitleVideoExportPickerPresented = false
     @Published var isFCPXMLExportPickerPresented = false
     @Published var isLumaExportPickerPresented = false
@@ -528,6 +529,7 @@ final class ContentViewModel: ObservableObject {
     @Published var fcpExportExcludeVideo = true
     @Published var fcpExportTargetIsMacbook = false
     @Published var srtExportFilename: String
+    @Published var webVTTExportFilename = "edited_subtitles.vtt"
     @Published var subtitleVideoExportPreparedURL: URL?
     @Published var fcpxmlExportPreparedURL: URL?
     @Published var fcpxmlExportPreparedExportURLs: [URL] = []
@@ -574,6 +576,13 @@ final class ContentViewModel: ObservableObject {
                 whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
             )
         }
+    }
+    @Published var keyboardShortcutOverrides: [KeyboardShortcutCatalog.Override] = []
+    var effectiveKeyboardShortcutOverrides: [KeyboardShortcutCatalog.Override] {
+        KeyboardShortcutCatalog.activeOverrides(
+            from: keyboardShortcutOverrides,
+            projectChords: editorInterfaceSettings.specialButtonKeyBindings.map(\.chord)
+        )
     }
     @Published var projectReferenceTracks: [AISSProjectReferenceTrackSnapshot]
     @Published var loadedAISSProjectURL: URL?
@@ -1446,6 +1455,9 @@ final class ContentViewModel: ObservableObject {
             shouldLoadFromStore: shouldLoadEditorInterfaceUserSettings
         )
         self.editorInterfaceSettings = initialEditorInterfaceSettings
+        self.keyboardShortcutOverrides = shouldLoadEditorInterfaceUserSettings
+            ? resolvedEditorInterfaceUserSettingsStore.loadKeyboardShortcutOverrides()
+            : []
         if !batchCaptionQueueWorker {
             EditorAccentThemeRuntime.update(
                 theme: initialEditorInterfaceSettings.accentTheme,
@@ -2461,6 +2473,14 @@ final class ContentViewModel: ObservableObject {
         SRTExportDocument(
             content: srtExportContent(for: effectiveSRTSaveFormat),
             preferredFilename: srtExportFilename
+        )
+    }
+
+    var webVTTExportDocument: WebVTTExportDocument {
+        let corrected = correctedSubtitlesForCurrentFPS()
+        return WebVTTExportDocument(
+            content: WebVTTFormatter.format(subtitlesApplyingPreparedBilingualTrack(corrected)),
+            preferredFilename: webVTTExportFilename
         )
     }
 

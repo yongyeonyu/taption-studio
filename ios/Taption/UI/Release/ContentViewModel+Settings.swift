@@ -224,6 +224,43 @@ extension ContentViewModel {
             )
         }
 
+        @discardableResult
+        func setKeyboardShortcutOverride(
+            actionID: String,
+            chord: SpecialButtonKeyChord?
+        ) -> Bool {
+            guard KeyboardShortcutCatalog.remappableActions.contains(where: { $0.id == actionID }) else {
+                return false
+            }
+            var candidate = keyboardShortcutOverrides.filter { $0.actionID != actionID }
+            if let chord {
+                candidate.append(KeyboardShortcutCatalog.Override(actionID: actionID, chord: chord))
+            }
+            let projectChords = editorInterfaceSettings.specialButtonKeyBindings.map(\.chord)
+            guard chord.map({ !projectChords.contains($0) }) ?? true else { return false }
+            guard KeyboardShortcutCatalog.validationError(
+                for: candidate
+            ) == nil else { return false }
+            do {
+                try editorInterfaceUserSettingsStore.saveKeyboardShortcutOverrides(candidate)
+                keyboardShortcutOverrides = KeyboardShortcutCatalog.normalized(candidate)
+                return true
+            } catch {
+                return false
+            }
+        }
+
+        @discardableResult
+        func resetKeyboardShortcutOverrides() -> Bool {
+            do {
+                try editorInterfaceUserSettingsStore.resetKeyboardShortcutOverrides()
+                keyboardShortcutOverrides = []
+                return true
+            } catch {
+                return false
+            }
+        }
+
         func applyEditorInterfaceSettings(_ settings: EditorInterfaceSettings) {
             let normalized = settings.normalized
             guard editorInterfaceSettings != normalized else { return }

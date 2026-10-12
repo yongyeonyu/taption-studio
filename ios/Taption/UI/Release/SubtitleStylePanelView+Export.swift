@@ -7,6 +7,7 @@ nonisolated enum SubtitleStyleFooterExportDestination: String, CaseIterable, Sen
     /// source samples, cut GOPs re-encoded, subtitles as a soft track.
     case smartCutVideo
     case srt
+    case webVTT
 }
 
 struct SubtitleStyleFooterExportPopupView: View {
@@ -102,6 +103,16 @@ struct SubtitleStyleFooterExportPopupView: View {
                     }
                     .accessibilityIdentifier(
                         "button.subtitle_style.footer_export.srt"
+                    )
+
+                    STTPopupCommandButton(
+                        title: AppUIStrings.subtitleStyleExportWebVTTTitle,
+                        systemImage: "captions.bubble"
+                    ) {
+                        onExport(.webVTT)
+                    }
+                    .accessibilityIdentifier(
+                        "button.subtitle_style.footer_export.webvtt"
                     )
                 }
             }

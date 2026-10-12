@@ -103,6 +103,12 @@ struct BackgroundBurnedExportStatusView: View {
                             .foregroundStyle(palette.secondaryText)
                     }
 
+                    if let loudnessOutcome = loudnessOutcomeMessage(for: job) {
+                        Text(text(loudnessOutcome))
+                            .font(.footnote)
+                            .foregroundStyle(palette.secondaryText)
+                    }
+
                     if isCurrentProjectLocked {
                         Text(text(AppUIStrings.backgroundBurnedExportProjectLockedMessage))
                             .font(.footnote)
@@ -237,6 +243,21 @@ struct BackgroundBurnedExportStatusView: View {
         case .completed: key = AppUIStrings.backgroundBurnedExportStateCompleted
         }
         return text(key)
+    }
+
+    private func loudnessOutcomeMessage(for job: BackgroundBurnedExportJob) -> String? {
+        guard job.snapshot.loudnessNormalization?.enabled == true,
+              job.audioStageComplete else { return nil }
+        guard let measurement = job.loudnessMeasurement else {
+            return AppUIStrings.settingsVideoExportLoudnessSkippedMessage
+        }
+        guard let settings = job.snapshot.loudnessNormalization,
+              let gain = job.loudnessGainDB,
+              job.encodedLoudnessMeasurement != nil else { return nil }
+        let estimatedLUFS = measurement.integratedLUFS + gain + (job.correctiveGainDB ?? 0)
+        return estimatedLUFS < settings.targetLUFS - 0.05
+            ? AppUIStrings.settingsVideoExportLoudnessPeakLimitedMessage
+            : nil
     }
 
     private func text(_ source: String) -> String {

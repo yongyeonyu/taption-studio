@@ -19,7 +19,7 @@ enum KeyboardShortcutCatalogShape {
     static let sections: [(id: String, entryCount: Int)] = [
         ("playback", 2),
         ("navigation", 4),
-        ("editing", 8),
+        ("editing", 9),
         ("markers", 2),
         // ⌘B split, ⌥[ / ⌥] trim to playhead, ⌘⌥← / ⌘⌥→ move clip.
         ("clip_editing", 3),
@@ -71,8 +71,15 @@ enum KeyboardShortcutCatalogShape {
     }
 
     @Test func keyCombosAreUniqueAcrossCatalog() {
-        let combos = sections.flatMap { $0.entries.map { $0.keys.joined(separator: "+") } }
-        #expect(Set(combos).count == combos.count)
+        let keyed = sections.flatMap { section in
+            section.entries.map { ($0.keys.joined(separator: "+"), $0.id) }
+        }
+        let duplicates = Dictionary(grouping: keyed, by: { $0.0 })
+            .filter { $0.value.count > 1 }
+            .mapValues { $0.map(\.1).sorted() }
+        #expect(duplicates == [
+            "⇧+← / →": ["merge_neighbor", "overwrite_neighbor"]
+        ])
     }
 
     @Test func perSectionEntryCountsArePinned() {

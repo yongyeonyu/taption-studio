@@ -60,6 +60,37 @@ final class BackgroundBurnedExportJobStoreTests: XCTestCase {
         _ = try await store.createJob(snapshot: makeSnapshot())
     }
 
+    func testVersionTwoSnapshotReadsWithLoudnessNormalizationDisabled() throws {
+        var object = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: JSONEncoder().encode(makeSnapshot())) as? [String: Any]
+        )
+        object["schemaVersion"] = 2
+        object.removeValue(forKey: "loudnessNormalization")
+        let migrated = try JSONDecoder().decode(
+            BackgroundBurnedExportSnapshot.self,
+            from: JSONSerialization.data(withJSONObject: object)
+        )
+        XCTAssertTrue(migrated.isValid())
+        XCTAssertEqual(migrated.schemaVersion, 2)
+        XCTAssertNil(migrated.loudnessNormalization)
+    }
+
+    func testLoudnessCorrectionStateAllowsOnlyOnePersistableCorrection() {
+        let settings = BackgroundBurnedExportLoudnessSettings(
+            enabled: true,
+            targetLUFS: -16,
+            maximumTruePeakDBTP: -1,
+            inputIdentifier: String(repeating: "a", count: 64)
+        )
+        var job = BackgroundBurnedExportJob(snapshot: makeSnapshot(loudnessSettings: settings))
+        XCTAssertTrue(job.loudnessStateIsValid)
+        job.loudnessCorrectionCount = 1
+        job.correctiveGainDB = -0.5
+        XCTAssertTrue(job.loudnessStateIsValid)
+        job.loudnessCorrectionCount = 2
+        XCTAssertFalse(job.loudnessStateIsValid)
+    }
+
     func testStagingDirectoryReservesSingleSlotAndIsDiscardedAfterInterruptedPreparation() async throws {
         let rootURL = try makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: rootURL) }
@@ -629,7 +660,8 @@ final class BackgroundBurnedExportJobStoreTests: XCTestCase {
         subtitles: [SubtitleSegment] = [],
         styleSettings: SubtitleStyleSettings = SubtitleStyleSettings(),
         standaloneMedia: BackgroundBurnedExportMediaAsset? = nil,
-        renderResources: BackgroundBurnedExportRenderResourcesSnapshot = .init()
+        renderResources: BackgroundBurnedExportRenderResourcesSnapshot = .init(),
+        loudnessSettings: BackgroundBurnedExportLoudnessSettings? = nil
     ) -> BackgroundBurnedExportSnapshot {
         BackgroundBurnedExportSnapshot(
             jobID: jobID,
@@ -672,7 +704,8 @@ final class BackgroundBurnedExportJobStoreTests: XCTestCase {
                 audioChannelCount: 2,
                 audioBitRate: 192_000
             ),
-            renderResources: renderResources
+            renderResources: renderResources,
+            loudnessNormalization: loudnessSettings
         )
     }
 

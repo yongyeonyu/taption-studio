@@ -73,11 +73,59 @@ set.
   presented. External preview clears a pending UI-copy translation prompt; its
   presence prevents a new automatic prompt from covering the document. Preview
   never invokes editor import, undo or save.
+- The SRT-only decoder in `SRTDocumentPreview.swift` owns BOM/UTF-8 and strict
+  CP949/EUC-KR/Windows-1252 selection for both preview and import. The import
+  bridge validates the complete cue and sidecar snapshot before changing the
+  selected file, project subtitles, style, autosave or Undo state. General text
+  import keeps its existing decoding route.
 - Info.plist imports the existing SubRip interchange type and registers Taption
   as a Viewer with Default handler rank. iPadOS chooses the active handler; an
   app cannot overwrite another app's or the user's association preference.
 - Storage migration and SRT tests prove bytes/encoding/input limits; Files and
   real external-provider association are separate physical behavior gates.
+
+## App-wide external keyboard remapping
+
+- `UX/Release/KeyboardShortcutCatalog.swift` owns stable action IDs, default
+  chords, conflict validation and the effective Help/HUD route projection.
+  `Core/Common/Utilities/EditorInterfaceUserSettingsStore.swift` owns the
+  versioned app-wide `keyboard_shortcuts.json` overrides. Project-specific
+  special-button bindings remain in the existing project settings.
+- The global and subtitle-text responders dispatch effective commands to the
+  existing editor actions. `KeyboardShortcutsHelpView.swift` owns capture and
+  reset controls; `ContentViewModel` publishes a settings mirror for view
+  composition and does not persist shortcuts into a project file. Fixed text,
+  Undo/Redo and iPadOS keys remain outside the override catalog.
+- Catalog, persistence and responder tests cover simulator behavior. Actual
+  external keyboard/IME and focus capture remain a physical-device gate.
+
+## Burned-video loudness normalization
+
+- `Core/Release/Export/StreamingLoudnessNormalizer.swift` owns streaming
+  integrated loudness, true-peak measurement and uniform PCM gain. The
+  burned-video renderer measures the final edited audio, applies gain to the
+  continuous export audio and reads the encoded result back. WebM Opus has a
+  format-specific decoded readback in `AV1WebMExportCoordinator.swift`.
+- `BackgroundBurnedExportJobStore.swift` owns the opt-in settings, input
+  identity, measurement and single correction attempt in the durable job.
+  The runtime orchestrates measurement, render, readback and fail-closed peak
+  validation. `ContentViewModel+BackgroundBurnedExport.swift` only snapshots
+  the app setting; Smart Cut's source-copy path is outside this feature.
+- Streaming analyzer, job-store and settings tests own focused proof. A
+  hardware export and listening/thermal check remain separate physical gates.
+
+## WebVTT subtitle export
+
+- `Core/Common/WebVTT/WebVTTFormatter.swift` owns the WebVTT header, cue
+  timestamps, text escaping and per-line voice annotations. It consumes the
+  existing FPS-corrected subtitle snapshot and preserves cue order, overlap
+  and silent-gap filtering without changing the SRT serializer.
+- `UI/Release/WebVTTExportDocument.swift` owns UTF-8 file delivery;
+  `ContentViewModel+Export.swift` and the footer route only connect the
+  existing subtitle snapshot to that document. Exporting VTT does not modify
+  SRT style defaults or the native project schema.
+- Formatter, model export and footer contract tests own direct proof. Safari
+  subtitle-track playback is a separate simulator display gate.
 
 ## Temporary/cache storage routing boundary
 

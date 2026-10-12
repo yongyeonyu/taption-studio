@@ -36,6 +36,10 @@ struct HelpScreenView: View {
     /// Opens the generated tutorial sample in the editor. `nil` hides the entry.
     private let onOpenTutorialSample: ((URL) -> Void)?
     let onClose: () -> Void
+    var keyboardShortcutOverrides: [KeyboardShortcutCatalog.Override] = []
+    var keyboardShortcutProjectChords: [SpecialButtonKeyChord] = []
+    var onSetKeyboardShortcutOverride: (String, SpecialButtonKeyChord?) -> Bool = { _, _ in false }
+    var onResetKeyboardShortcutOverrides: () -> Bool = { false }
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var selectedTopicID: String
@@ -63,6 +67,10 @@ struct HelpScreenView: View {
         isBetaMode: Bool = true,
         showsGuideTabs: Bool = false,
         automaticTranslations: [String: String] = [:],
+        keyboardShortcutOverrides: [KeyboardShortcutCatalog.Override] = [],
+        keyboardShortcutProjectChords: [SpecialButtonKeyChord] = [],
+        onSetKeyboardShortcutOverride: @escaping (String, SpecialButtonKeyChord?) -> Bool = { _, _ in false },
+        onResetKeyboardShortcutOverrides: @escaping () -> Bool = { false },
         onOpenTutorialSample: ((URL) -> Void)? = nil,
         onClose: @escaping () -> Void
     ) {
@@ -82,6 +90,10 @@ struct HelpScreenView: View {
         self.showsVoiceMenu = isBetaMode
         self.onOpenTutorialSample = onOpenTutorialSample
         self.onClose = onClose
+        self.keyboardShortcutOverrides = keyboardShortcutOverrides
+        self.keyboardShortcutProjectChords = keyboardShortcutProjectChords
+        self.onSetKeyboardShortcutOverride = onSetKeyboardShortcutOverride
+        self.onResetKeyboardShortcutOverrides = onResetKeyboardShortcutOverrides
         _selectedTopicID = State(initialValue: showsGuideTabs
             ? HelpGuideSection.mainMenu.topics(
                 from: filteredTopics,
@@ -149,9 +161,13 @@ struct HelpScreenView: View {
         }
         .overlay {
             if isKeyboardShortcutsPresented {
-                KeyboardShortcutsHelpView {
-                    isKeyboardShortcutsPresented = false
-                }
+                KeyboardShortcutsHelpView(
+                    onDismiss: { isKeyboardShortcutsPresented = false },
+                    overrides: keyboardShortcutOverrides,
+                    projectChords: keyboardShortcutProjectChords,
+                    onSetOverride: onSetKeyboardShortcutOverride,
+                    onResetAll: onResetKeyboardShortcutOverrides
+                )
                 .transition(.opacity)
                 .zIndex(1)
             }

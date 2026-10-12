@@ -104,6 +104,38 @@ extension ContentViewModel {
         )
     }
 
+    func requestWebVTTExport() {
+        guard !blocksPersistenceForNLEClipReorder(silent: false) else { return }
+        let sourceStem = exactLoadedMediaStem
+            ?? activeSRTSaveURL?.deletingPathExtension().lastPathComponent
+        webVTTExportFilename = sourceStem.map { "\($0).vtt" } ?? "edited_subtitles.vtt"
+        isWebVTTExportPresented = true
+        logAutomation(
+            "webvtt_export_requested",
+            fields: [
+                "subtitle_count": .int(correctedSubtitlesForCurrentFPS().count),
+                "filename": .string(webVTTExportFilename),
+                "status": .string("ready")
+            ]
+        )
+    }
+
+    func handleWebVTTExportCompletion(_ result: Result<URL, Error>) {
+        isWebVTTExportPresented = false
+        switch result {
+        case .success(let url):
+            logAutomation(
+                "webvtt_export_completed",
+                fields: ["filename": .string(url.lastPathComponent), "status": .string("ok")]
+            )
+        case .failure(let error):
+            logAutomation(
+                "webvtt_export_completed",
+                fields: ["reason": .string(error.localizedDescription), "status": .string("failed")]
+            )
+        }
+    }
+
     var exactLoadedMediaStem: String? {
         guard isVideoLoaded else { return nil }
         return SRTExport.exactMediaStem(

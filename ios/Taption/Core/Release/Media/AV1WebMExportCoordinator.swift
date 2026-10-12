@@ -365,6 +365,7 @@ nonisolated struct AV1WebMExportResult: Sendable {
     let readbackPacketCount: Int
     let hasOpusTrack: Bool
     let readback: AV1WebMReadbackMetadata
+    let audioMeasurement: StreamingLoudnessMeasurement?
 }
 
 nonisolated struct AV1WebMReadbackMetadata: Equatable, Sendable {
@@ -406,6 +407,45 @@ nonisolated enum AV1WebMExportError: Error, Equatable, LocalizedError {
 
 nonisolated private final class AV1WebMReadbackCounter: @unchecked Sendable {
     var packetCount = 0
+    var audioAnalyzer: StreamingLoudnessAnalyzer?
+    var audioError: String?
+
+    func append(audio: TaptionWebMAudioView) throws {
+        guard audio.frameCount > 0, (1...2).contains(audio.channelCount),
+              audio.sampleRate > 0, let samples = audio.interleavedSamples else {
+            throw StreamingLoudnessError.invalidPCM
+        }
+        if audioAnalyzer == nil {
+            audioAnalyzer = StreamingLoudnessAnalyzer(
+                sampleRate: Int(audio.sampleRate),
+                channelCount: Int(audio.channelCount)
+            )
+        }
+        guard audioAnalyzer != nil else { throw StreamingLoudnessError.invalidPCM }
+        let count = Int(audio.frameCount) * Int(audio.channelCount) * MemoryLayout<Int16>.size
+        guard count <= 16 * 1_024 * 1_024 else { throw StreamingLoudnessError.invalidPCM }
+        let pcm = Data(bytes: samples, count: count)
+        try audioAnalyzer?.append(interleavedS16LE: pcm)
+    }
+
+    func finishAudio() -> StreamingLoudnessMeasurement? {
+        audioAnalyzer?.finish()
+    }
+}
+
+nonisolated private func av1WebMReadbackAudioCallback(
+    _ context: UnsafeMutableRawPointer?,
+    _ audio: UnsafePointer<TaptionWebMAudioView>?
+) -> Int32 {
+    guard let context, let audio else { return -1 }
+    let counter = Unmanaged<AV1WebMReadbackCounter>.fromOpaque(context).takeUnretainedValue()
+    do {
+        try counter.append(audio: audio.pointee)
+        return 0
+    } catch {
+        counter.audioError = error.localizedDescription
+        return -1
+    }
 }
 
 nonisolated private final class AV1WebMAssemblyCallbackContext: @unchecked Sendable {
@@ -596,7 +636,8 @@ nonisolated final class AV1WebMExportCoordinator: @unchecked Sendable {
     func assemble(
         request: AV1WebMExportRequest,
         segments: [AV1WebMExportSegment],
-        opusPacketURL: URL? = nil
+        opusPacketURL: URL? = nil,
+        measureAudioLoudness: Bool = false
     ) throws -> AV1WebMExportResult {
         guard !segments.isEmpty,
               request.width > 0, request.height > 0,
@@ -723,6 +764,7 @@ nonisolated final class AV1WebMExportCoordinator: @unchecked Sendable {
                 expectedWidth: Int(resolvedRequest.width),
                 expectedHeight: Int(resolvedRequest.height),
                 expectedAudio: audioReader != nil,
+                measureAudioLoudness: measureAudioLoudness,
                 expectedMetadata: resolvedRequest.colorMetadata,
                 expectedBitDepth: expectedBitDepth
             )
@@ -736,7 +778,8 @@ nonisolated final class AV1WebMExportCoordinator: @unchecked Sendable {
                 encodedPacketCount: context.packetCount,
                 readbackPacketCount: readbackResult.packetCount,
                 hasOpusTrack: audioReader != nil,
-                readback: readbackResult.metadata
+                readback: readbackResult.metadata,
+                audioMeasurement: readbackResult.audioMeasurement
             )
         } catch {
             try? fileManager.removeItem(at: resolvedRequest.outputURL)
@@ -900,6 +943,7 @@ nonisolated final class AV1WebMExportCoordinator: @unchecked Sendable {
                 expectedWidth: Int(request.width),
                 expectedHeight: Int(request.height),
                 expectedAudio: !audioPackets.isEmpty,
+                measureAudioLoudness: false,
                 expectedMetadata: request.colorMetadata,
                 expectedBitDepth: expectedBitDepth
             )
@@ -908,7 +952,8 @@ nonisolated final class AV1WebMExportCoordinator: @unchecked Sendable {
                 encodedPacketCount: encodedPacketCount,
                 readbackPacketCount: readbackResult.packetCount,
                 hasOpusTrack: !audioPackets.isEmpty,
-                readback: readbackResult.metadata
+                readback: readbackResult.metadata,
+                audioMeasurement: readbackResult.audioMeasurement
             )
         } catch {
             try? fileManager.removeItem(at: request.outputURL)
@@ -1130,9 +1175,10 @@ nonisolated final class AV1WebMExportCoordinator: @unchecked Sendable {
         expectedWidth: Int,
         expectedHeight: Int,
         expectedAudio: Bool,
+        measureAudioLoudness: Bool,
         expectedMetadata: MediaCodecAV1ColorMetadata,
         expectedBitDepth: Int
-    ) throws -> (packetCount: Int, metadata: AV1WebMReadbackMetadata) {
+    ) throws -> (packetCount: Int, metadata: AV1WebMReadbackMetadata, audioMeasurement: StreamingLoudnessMeasurement?) {
         var mediaInfo = TaptionWebMMediaInfo()
         guard let decoder = outputURL.path.withCString({
             taption_webm_decoder_open($0, &mediaInfo)
@@ -1159,10 +1205,10 @@ nonisolated final class AV1WebMExportCoordinator: @unchecked Sendable {
         let result = taption_webm_decoder_decode_av1(
             decoder,
             av1WebMReadbackPacketCallback,
-            nil,
+            expectedAudio && measureAudioLoudness ? av1WebMReadbackAudioCallback : nil,
             Unmanaged.passUnretained(counter).toOpaque()
         )
-        guard result == 0, counter.packetCount > 0 else {
+        guard result == 0, counter.packetCount > 0, counter.audioError == nil else {
             throw AV1WebMExportError.outputReadbackFailure(
                 String(cString: taption_webm_decoder_last_error(decoder))
             )
@@ -1175,7 +1221,8 @@ nonisolated final class AV1WebMExportCoordinator: @unchecked Sendable {
                 transferCharacteristics: Int(mediaInfo.videoTransferCharacteristics),
                 matrixCoefficients: Int(mediaInfo.videoMatrixCoefficients),
                 colorRange: Int(mediaInfo.videoColorRange)
-            )
+            ),
+            audioMeasurement: counter.finishAudio()
         )
     }
 

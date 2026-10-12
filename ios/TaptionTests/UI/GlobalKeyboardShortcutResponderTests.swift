@@ -4,6 +4,53 @@ import UIKit
 
 @MainActor
 struct GlobalKeyboardShortcutResponderTests {
+    @Test func remappedChordUsesCatalogSelectorAndDispatchesTheStableActionID() throws {
+        let responder = GlobalKeyboardShortcutResponder()
+        defer { responder.tearDownForDismantle() }
+        let override = KeyboardShortcutCatalog.Override(
+            actionID: "play_pause",
+            chord: SpecialButtonKeyChord(keyInput: "q", modifiers: [.command])
+        )
+        var routed: [String] = []
+        responder.keyboardShortcutOverrides = [override]
+        responder.onRemappableShortcut = { routed.append($0) }
+
+        let command = try #require(responder.keyCommands?.first {
+            $0.input == "q" && $0.modifierFlags == [.command]
+        })
+        #expect(command.discoverabilityTitle == "Play / Pause")
+        #expect(command.allowsAutomaticLocalization == false)
+        _ = responder.perform(command.action, with: command)
+        #expect(routed == ["play_pause"])
+        responder.isEditingText = true
+        #expect(responder.keyCommands?.contains(where: {
+            $0.input == "q" && $0.modifierFlags == [.command]
+        }) == false)
+        _ = responder.perform(command.action, with: command)
+        #expect(routed == ["play_pause"])
+    }
+
+    @Test func overriddenBuiltInArrowNoLongerUsesItsPreviousRawPressRoute() {
+        let input = GlobalKeyboardShortcutRouteInput(
+            keyName: "left",
+            keyCode: .keyboardLeftArrow,
+            modifiers: [.control]
+        )
+        let defaultRoute = GlobalKeyboardShortcutRouteClassifier.route(input: input, isEditing: false)
+        let mappedRoute = GlobalKeyboardShortcutRouteClassifier.route(
+            input: input,
+            isEditing: false,
+            overrides: [
+                .init(
+                    actionID: "adjust_start_pull",
+                    chord: SpecialButtonKeyChord(keyInput: "u", modifiers: [.command])
+                )
+            ]
+        )
+        #expect(defaultRoute == .handled("adjust_start_pull"))
+        #expect(mappedRoute == .ignored)
+    }
+
     @Test func shiftHorizontalMergeCommandsRespectPopupAndEditingOwnership() throws {
         let responder = GlobalKeyboardShortcutResponder()
         var targets: [Bool] = []

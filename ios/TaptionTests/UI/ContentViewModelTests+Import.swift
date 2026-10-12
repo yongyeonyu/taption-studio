@@ -2,6 +2,7 @@ import AVFoundation
 import CoreGraphics
 import CoreVideo
 import Foundation
+import CoreFoundation
 import TaptionProjectFormatKit
 import UniformTypeIdentifiers
 import Testing
@@ -481,6 +482,95 @@ private final class ProjectDeletionFailingFileManager: FileManager, @unchecked S
 }
 
 extension ContentViewModelTests {
+    @Test func oversizedSRTFailsBeforeReplacingCurrentDocument() throws {
+        let oversizedURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("oversized-\(UUID().uuidString).srt")
+        defer { try? FileManager.default.removeItem(at: oversizedURL) }
+        try Data(repeating: 0x41, count: SRTDocumentPreview.maximumByteCount + 1)
+            .write(to: oversizedURL)
+
+        let model = ContentViewModel(previewMode: true)
+        let priorSRT = URL(fileURLWithPath: "/tmp/prior-document.srt")
+        model.selectedSrtURL = priorSRT
+        let priorSubtitles = model.subtitles
+
+        #expect(!model.loadSrt(from: oversizedURL))
+        #expect(model.selectedSrtURL == priorSRT)
+        #expect(model.subtitles == priorSubtitles)
+    }
+
+    @Test func CP949ExclusiveSRTMatchesPreviewAndImport() throws {
+        let cp949 = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(0x0422)))
+        let source = "1\n00:00:00,000 --> 00:00:01,000\n똠\n"
+        let bytes = try #require(source.data(using: cp949))
+        let preview = try SRTDocumentPreview.decode(bytes, filename: "cp949.srt")
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("cp949-\(UUID().uuidString).srt")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try bytes.write(to: url)
+        let model = ContentViewModel(previewMode: false)
+
+        #expect(preview.cues.map(\.text) == ["똠"])
+        #expect(model.loadSrt(from: url))
+        #expect(model.subtitles.map(\.text) == preview.cues.map(\.text))
+    }
+
+    @Test func invalidSRTKeepsCurrentProjectSelectionSubtitleStyleAndUndo() throws {
+        let model = ContentViewModel(previewMode: true)
+        let segmentID = try #require(model.subtitles.first?.id)
+        model.updateSubtitleText(for: segmentID, to: "Edited current project")
+        let selectedSRT = URL(fileURLWithPath: "/tmp/current-project.srt")
+        let projectURL = URL(fileURLWithPath: "/tmp/current-project.aissproj")
+        model.selectedSrtURL = selectedSRT
+        model.loadedAISSProjectURL = projectURL
+        var style = model.subtitleStyleSettings
+        style.fontSize += 1
+        model.subtitleStyleSettings = style
+
+        let beforeSubtitles = model.subtitles
+        let beforeStyle = model.subtitleStyleSettings
+        let beforeUndoCount = model.subtitleEditHistory.undoCount
+        let invalidURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("invalid-\(UUID().uuidString).srt")
+        defer { try? FileManager.default.removeItem(at: invalidURL) }
+        try Data("this is not an SRT document".utf8).write(to: invalidURL)
+
+        #expect(!model.loadSrt(from: invalidURL))
+        #expect(model.selectedSrtURL == selectedSRT)
+        #expect(model.loadedAISSProjectURL == projectURL)
+        #expect(model.subtitles == beforeSubtitles)
+        #expect(model.subtitleStyleSettings == beforeStyle)
+        #expect(model.subtitleEditHistory.undoCount == beforeUndoCount)
+
+        let corruptedSRT = Data("1\n00:00:00,000 --> 00:00:01,000\n".utf8)
+            + Data([0x81])
+            + Data("\n".utf8)
+        try corruptedSRT.write(to: invalidURL)
+        #expect(!model.loadSrt(from: invalidURL))
+        #expect(model.selectedSrtURL == selectedSRT)
+        #expect(model.loadedAISSProjectURL == projectURL)
+        #expect(model.subtitles == beforeSubtitles)
+        #expect(model.subtitleStyleSettings == beforeStyle)
+        #expect(model.subtitleEditHistory.undoCount == beforeUndoCount)
+
+        let cp949 = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(0x0422)))
+        var truncatedKorean = try #require(
+            "1\n00:00:00,000 --> 00:00:01,000\n안녕하세요\n".data(using: cp949)
+        )
+        truncatedKorean.removeLast()
+        truncatedKorean.removeLast()
+        truncatedKorean.append(0x0a)
+        try truncatedKorean.write(to: invalidURL)
+        #expect(!model.loadSrt(from: invalidURL))
+        #expect(model.selectedSrtURL == selectedSRT)
+        #expect(model.loadedAISSProjectURL == projectURL)
+        #expect(model.subtitles == beforeSubtitles)
+        #expect(model.subtitleStyleSettings == beforeStyle)
+        #expect(model.subtitleEditHistory.undoCount == beforeUndoCount)
+        #expect(model.undoSubtitleEdit())
+        #expect(model.subtitles.first?.text != "Edited current project")
+    }
+
     @Test func loadingSRTInvalidatesPriorRecognitionGeneration() async throws {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("recognition-transition-\(UUID().uuidString).srt")

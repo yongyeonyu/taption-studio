@@ -26,12 +26,17 @@ enum EditorInterfaceCustomThemeCatalogError: Error, Equatable {
     case unsupportedSchema(Int)
 }
 
+enum KeyboardShortcutPreferenceStoreError: Error, Equatable {
+    case invalidOverrides
+}
+
 struct EditorInterfaceUserSettingsStore: Sendable {
     let baseDirectoryURL: URL
     let settingsURL: URL
     /// Legacy single-palette location retained only for one-time migration.
     let customThemeCatalogURL: URL
     let userThemeCatalogURL: URL
+    let keyboardShortcutPreferencesURL: URL
 
     init(baseDirectoryURL: URL? = nil) {
         let resolvedBaseDirectoryURL = baseDirectoryURL ?? Self.defaultBaseDirectoryURL()
@@ -42,6 +47,9 @@ struct EditorInterfaceUserSettingsStore: Sendable {
         )
         self.userThemeCatalogURL = resolvedBaseDirectoryURL.appendingPathComponent(
             "custom_themes.json"
+        )
+        self.keyboardShortcutPreferencesURL = resolvedBaseDirectoryURL.appendingPathComponent(
+            "keyboard_shortcuts.json"
         )
     }
 
@@ -70,6 +78,43 @@ struct EditorInterfaceUserSettingsStore: Sendable {
         let encoder = TaptionJSONFileStore.makeEncoder(.prettySorted)
         let data = try encoder.encode(normalized)
         try data.write(to: settingsURL, options: .atomic)
+    }
+
+    func loadKeyboardShortcutOverrides() -> [KeyboardShortcutCatalog.Override] {
+        guard let data = try? Data(contentsOf: keyboardShortcutPreferencesURL),
+              let document = try? JSONDecoder().decode(
+                KeyboardShortcutCatalog.PreferencesDocument.self,
+                from: data
+              ),
+              document.validated() else { return [] }
+        return document.overrides
+    }
+
+    func saveKeyboardShortcutOverrides(
+        _ overrides: [KeyboardShortcutCatalog.Override]
+    ) throws {
+        guard KeyboardShortcutCatalog.validationError(
+            for: overrides
+        ) == nil else {
+            throw KeyboardShortcutPreferenceStoreError.invalidOverrides
+        }
+        let document = KeyboardShortcutCatalog.PreferencesDocument(overrides: overrides)
+        guard document.validated() else {
+            throw KeyboardShortcutPreferenceStoreError.invalidOverrides
+        }
+        try FileManager.default.createDirectory(
+            at: baseDirectoryURL,
+            withIntermediateDirectories: true
+        )
+        let encoder = TaptionJSONFileStore.makeEncoder(.prettySorted)
+        try encoder.encode(document).write(to: keyboardShortcutPreferencesURL, options: .atomic)
+    }
+
+    func resetKeyboardShortcutOverrides() throws {
+        guard FileManager.default.fileExists(atPath: keyboardShortcutPreferencesURL.path) else {
+            return
+        }
+        try FileManager.default.removeItem(at: keyboardShortcutPreferencesURL)
     }
 
     func saveCustomTheme(_ customTheme: EditorThemeCustomPalette?) throws {

@@ -8,6 +8,10 @@ extension EditorSettingsPopupView {
             if settings.videoExportFormat == .webmAV1 {
                 av1VideoProfileRow
             }
+            videoExportLoudnessNormalizationRow
+            if settings.videoExportLoudnessNormalizationEnabled {
+                videoExportLoudnessTargetRow
+            }
         }
     }
 
@@ -71,5 +75,46 @@ extension EditorSettingsPopupView {
             accessibilityID: "picker.settings.av1_video_profile",
             maxControlWidth: 390
         )
+    }
+
+    var videoExportLoudnessNormalizationRow: some View {
+        Toggle(
+            uiText(AppUIStrings.settingsVideoExportLoudnessTitle),
+            isOn: Binding(
+                get: { settings.videoExportLoudnessNormalizationEnabled },
+                set: { onChange(settings.updatingVideoExportLoudnessNormalization($0)) }
+            )
+        )
+        .tint(editorInterfaceSettings.palette.accentPrimary)
+        .accessibilityIdentifier("toggle.settings.video_export_loudness_normalization")
+        .accessibilityHint(uiText(AppUIStrings.settingsVideoExportLoudnessDetail))
+    }
+
+    var videoExportLoudnessTargetRow: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(uiText(AppUIStrings.settingsVideoExportLoudnessTargetTitle))
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                Spacer()
+                Text("\(Int(settings.videoExportTargetLUFS))")
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                Text(uiText(AppUIStrings.settingsVideoExportLoudnessLUFSUnit))
+                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+            }
+            Slider(
+                value: Binding(
+                    get: { settings.videoExportTargetLUFS },
+                    set: { onChange(settings.updatingVideoExportTargetLUFS($0)) }
+                ),
+                in: -24 ... -14,
+                step: 1
+            )
+            .tint(editorInterfaceSettings.palette.accentPrimary)
+            .accessibilityLabel(uiText(AppUIStrings.settingsVideoExportLoudnessTargetTitle))
+            .accessibilityValue("\(Int(settings.videoExportTargetLUFS)) \(uiText(AppUIStrings.settingsVideoExportLoudnessLUFSUnit))")
+            .accessibilityIdentifier("slider.settings.video_export_loudness_target_lufs")
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityHint(uiText(AppUIStrings.settingsVideoExportLoudnessDetail))
     }
 }

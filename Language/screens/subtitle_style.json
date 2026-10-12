@@ -525,6 +525,19 @@
       "zho": "N/A"
     },
     {
+      "variable": "subtitleStyleExportWebVTTTitle",
+      "source": "Export WebVTT Subtitles",
+      "eng": "Export WebVTT Subtitles",
+      "kor": "WebVTT 자막 출력",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "subtitleStyleFontAddTitle",
       "source": "Add",
       "eng": "Add",

@@ -123,6 +123,29 @@ extension ContentViewModelTests {
         })
     }
 
+    @Test func footerWebVTTExportUsesVideoStemAndLeavesSRTSaveFormatAlone() {
+        let model = ContentViewModel(previewMode: false)
+        model.selectedVideoURL = URL(fileURLWithPath: "/tmp/Summer Trip 01.mp4")
+        model.editorInterfaceSettings = model.editorInterfaceSettings
+            .updatingSubtitleSaveFormat(.speakerColorTags)
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 0, end: 1, text: "Hello", speaker: "00")
+        ]
+
+        model.requestSubtitleStyleFooterExport(
+            destination: .webVTT,
+            styleSettings: .desktopDefault
+        )
+
+        #expect(model.isWebVTTExportPresented)
+        #expect(!model.isSRTExportPresented)
+        #expect(model.webVTTExportFilename == "Summer Trip 01.vtt")
+        #expect(model.webVTTExportDocument.preferredFilename == "Summer Trip 01.vtt")
+        #expect(model.webVTTExportDocument.content.contains("<v Speaker 1>Hello</v>"))
+        #expect(model.editorInterfaceSettings.subtitleSaveFormat == .speakerColorTags)
+        #expect(model.explicitProjectSaveTask == nil)
+    }
+
     @Test func footerSRTExportKeepsExactFilenameThroughSpeakerPrompt() {
         let model = ContentViewModel(previewMode: false)
         model.selectedVideoURL = URL(fileURLWithPath: "/tmp/Summer Trip 01.mp4")

@@ -6,10 +6,16 @@ import SwiftUI
 /// list stays a single source of truth. Presented as a modal overlay.
 struct KeyboardShortcutsHelpView: View {
     let onDismiss: () -> Void
+    var overrides: [KeyboardShortcutCatalog.Override] = []
+    var projectChords: [SpecialButtonKeyChord] = []
+    var onSetOverride: (String, SpecialButtonKeyChord?) -> Bool = { _, _ in false }
+    var onResetAll: () -> Bool = { false }
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @State private var recordingActionID: String?
+    @State private var shortcutMessage: String?
 
     private var palette: EditorChromePalette { editorInterfaceSettings.palette }
 
@@ -37,9 +43,10 @@ struct KeyboardShortcutsHelpView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                                 .accessibilityIdentifier("label.keyboard_shortcuts.introduction")
 
-                            ForEach(KeyboardShortcutReference.sections) { section in
+                            ForEach(KeyboardShortcutCatalog.helpSections(overrides: overrides)) { section in
                                 sectionView(section)
                             }
+                            remappableShortcutSection
                             customShortcutSection
                         }
                         .padding(16)
@@ -55,6 +62,136 @@ struct KeyboardShortcutsHelpView: View {
                 .accessibilityIdentifier("popup.keyboard_shortcuts")
                 .accessibilityAction(.escape) { onDismiss() }
             }
+        }
+        .overlay(alignment: .bottom) {
+            if recordingActionID != nil {
+                KeyboardShortcutCaptureView { chord in
+                    guard let actionID = recordingActionID else { return }
+                    guard let chord else {
+                        recordingActionID = nil
+                        shortcutMessage = loc("shortcuts.error.unsupported", "That key cannot be assigned.")
+                        return
+                    }
+                    save(chord, for: actionID)
+                }
+                .frame(width: 2, height: 2)
+                .opacity(0.01)
+                .accessibilityHidden(true)
+            }
+        }
+    }
+
+    private var remappableShortcutSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(loc("shortcuts.section.remappable", "App shortcuts").uppercased())
+                    .font(.system(size: TaptionTypographyMetrics.metadataFontSize, weight: .semibold))
+                    .tracking(0.8)
+                    .foregroundStyle(palette.accentPrimaryStroke)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button {
+                    guard onResetAll() else { shortcutMessage = loc("shortcuts.error.save", "Could not save shortcuts."); return }
+                    shortcutMessage = loc("shortcuts.reset_all.done", "All app shortcuts reset.")
+                } label: {
+                    Text(loc("shortcuts.reset_all", "Reset all"))
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("button.keyboard_shortcuts.reset_all")
+            }
+
+            Text(loc("shortcuts.guide.remappable", "Change app-wide shortcuts. Fixed editing and system keys cannot be reassigned."))
+                .font(.system(size: TaptionTypographyMetrics.bodyFontSize))
+                .foregroundStyle(palette.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+
+            ForEach(KeyboardShortcutCatalog.remappableActions) { action in
+                remappableActionRow(action)
+            }
+            if let shortcutMessage {
+                Text(shortcutMessage)
+                    .font(.system(size: TaptionTypographyMetrics.bodyFontSize))
+                    .foregroundStyle(palette.accentWarning)
+                    .accessibilityIdentifier("label.keyboard_shortcuts.message")
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("section.keyboard_shortcuts.remappable")
+    }
+
+    private func remappableActionRow(_ action: KeyboardShortcutCatalog.RemappableAction) -> some View {
+        let chord = KeyboardShortcutCatalog.effectiveChord(for: action, in: overrides)
+        let chordDisplay = action.id == "delete_subtitle"
+            && KeyboardShortcutCatalog.override(for: action.id, in: overrides) == nil
+            ? "⌫ / ⌦"
+            : chord.map(KeyboardShortcutCatalog.displayString)
+                ?? loc("shortcuts.unassigned", "Unassigned")
+        return VStack(alignment: .leading, spacing: 7) {
+            Text(loc(action.titleKey, action.titleFallback))
+                .font(.system(size: TaptionTypographyMetrics.bodyFontSize, weight: .semibold))
+                .foregroundStyle(palette.primaryText)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                keyCap(chordDisplay)
+                Button {
+                    shortcutMessage = loc("shortcuts.recording", "Press a shortcut with Command or Control.")
+                    recordingActionID = action.id
+                } label: { Text(loc("shortcuts.change", "Change")) }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("button.keyboard_shortcuts.change.\(action.id)")
+                if KeyboardShortcutCatalog.override(for: action.id, in: overrides) != nil {
+                    Button {
+                        guard onSetOverride(action.id, nil) else { shortcutMessage = loc("shortcuts.error.save", "Could not save shortcuts."); return }
+                        shortcutMessage = nil
+                    } label: { Text(loc("shortcuts.reset_one", "Reset")) }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("button.keyboard_shortcuts.reset.\(action.id)")
+                }
+            }
+            if let savedChord = KeyboardShortcutCatalog.override(for: action.id, in: overrides)?.chord,
+               projectChords.contains(savedChord) {
+                Text(loc("shortcuts.error.project_conflict", "That shortcut is already used by a project shortcut."))
+                    .font(.system(size: TaptionTypographyMetrics.metadataFontSize))
+                    .foregroundStyle(palette.accentWarning)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(TaptionDesignMetrics.standardPadding)
+        .background(palette.subtleControlFill)
+        .taptionSoftControlChrome(border: palette.border)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("row.keyboard_shortcuts.remappable.\(action.id)")
+    }
+
+    private func save(_ chord: SpecialButtonKeyChord, for actionID: String) {
+        recordingActionID = nil
+        var candidate = overrides.filter { $0.actionID != actionID }
+        candidate.append(.init(actionID: actionID, chord: chord))
+        if projectChords.contains(chord) {
+            shortcutMessage = validationMessage(.conflictsWithProjectShortcut(
+                KeyboardShortcutCatalog.displayString(for: chord)
+            ))
+            return
+        }
+        if let error = KeyboardShortcutCatalog.validationError(for: candidate) {
+            shortcutMessage = validationMessage(error)
+            return
+        }
+        guard onSetOverride(actionID, chord) else {
+            shortcutMessage = loc("shortcuts.error.save", "Could not save shortcuts.")
+            return
+        }
+        shortcutMessage = nil
+    }
+
+    private func validationMessage(_ error: KeyboardShortcutCatalog.OverrideValidationError) -> String {
+        switch error {
+        case .requiresCommandOrControl: return loc("shortcuts.error.command_control", "Use Command or Control for app shortcuts.")
+        case .reservedSystemChord: return loc("shortcuts.error.reserved", "That key is reserved by editing or the system.")
+        case .conflictsWithProjectShortcut: return loc("shortcuts.error.project_conflict", "That shortcut is already used by a project shortcut.")
+        case .conflictsWithDefaultShortcut: return loc("shortcuts.error.default_conflict", "That shortcut is already used by another app action.")
+        case .duplicateChord: return loc("shortcuts.error.duplicate", "That shortcut is already assigned to another action.")
+        case .unsupportedAction, .duplicateAction: return loc("shortcuts.error.save", "Could not save shortcuts.")
         }
     }
 
@@ -165,7 +302,10 @@ struct KeyboardShortcutsHelpView: View {
                 ))
                 .foregroundStyle(palette.primaryText)
                 .fixedSize(horizontal: false, vertical: true)
-            Text(loc(entry.descriptionLocalizationKey, ""))
+            Text(loc(
+                overrides.isEmpty ? entry.descriptionLocalizationKey : "shortcuts.guide.effective",
+                overrides.isEmpty ? "" : "The keys shown above are the current app assignments."
+            ))
                 .font(.system(size: TaptionTypographyMetrics.bodyFontSize))
                 .foregroundStyle(palette.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
@@ -199,5 +339,57 @@ struct KeyboardShortcutsHelpView: View {
 
     private func loc(_ key: String, _ fallback: String) -> String {
         appUILocalization.text(key: key, source: fallback)
+    }
+}
+
+private struct KeyboardShortcutCaptureView: UIViewRepresentable {
+    let onCapture: (SpecialButtonKeyChord?) -> Void
+
+    func makeUIView(context: Context) -> KeyboardShortcutCaptureResponder {
+        let view = KeyboardShortcutCaptureResponder()
+        view.onCapture = onCapture
+        DispatchQueue.main.async { _ = view.becomeFirstResponder() }
+        return view
+    }
+
+    func updateUIView(_ uiView: KeyboardShortcutCaptureResponder, context: Context) {
+        uiView.onCapture = onCapture
+        if !uiView.isFirstResponder { DispatchQueue.main.async { _ = uiView.becomeFirstResponder() } }
+    }
+}
+
+private final class KeyboardShortcutCaptureResponder: UIView {
+    var onCapture: ((SpecialButtonKeyChord?) -> Void)?
+    override var canBecomeFirstResponder: Bool { true }
+
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        guard let key = presses.first?.key else { return }
+        let keyInput: String
+        switch key.keyCode {
+        case .keyboardLeftArrow: keyInput = "leftArrow"
+        case .keyboardRightArrow: keyInput = "rightArrow"
+        case .keyboardUpArrow: keyInput = "upArrow"
+        case .keyboardDownArrow: keyInput = "downArrow"
+        case .keyboardSpacebar: keyInput = "space"
+        case .keyboardEscape: keyInput = "escape"
+        case .keyboardReturnOrEnter, .keypadEnter: keyInput = "return"
+        case .keyboardTab: keyInput = "tab"
+        case .keyboardDeleteOrBackspace: keyInput = "backspace"
+        case .keyboardF2: keyInput = "f2"
+        default:
+            let chars = key.charactersIgnoringModifiers
+            guard !chars.isEmpty else { return }
+            guard chars.count == 1 else {
+                onCapture?(nil)
+                return
+            }
+            keyInput = chars
+        }
+        var modifiers = Set<SpecialButtonKeyModifier>()
+        if key.modifierFlags.contains(.command) { modifiers.insert(.command) }
+        if key.modifierFlags.contains(.control) { modifiers.insert(.control) }
+        if key.modifierFlags.contains(.alternate) { modifiers.insert(.option) }
+        if key.modifierFlags.contains(.shift) { modifiers.insert(.shift) }
+        onCapture?(SpecialButtonKeyChord(keyInput: keyInput, modifiers: modifiers))
     }
 }

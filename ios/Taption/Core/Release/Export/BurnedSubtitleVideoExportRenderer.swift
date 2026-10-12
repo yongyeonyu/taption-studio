@@ -1477,6 +1477,135 @@ enum BurnedSubtitleVideoExportRenderer {
         ]
     }
 
+    nonisolated static func measureContinuousAudio(
+        source: BurnedSubtitleVideoExportSource,
+        duration: CMTime,
+        outputConfiguration: BackgroundBurnedExportOutputConfiguration
+    ) async throws -> StreamingLoudnessMeasurement? {
+        let asset = try await source.loadAsset()
+        let loadedTracks = try await asset.load(.tracks)
+        let tracks = loadedTracks.filter { $0.mediaType == .audio }
+        guard !tracks.isEmpty else { return nil }
+        let reader = try AVAssetReader(asset: asset)
+        let sampleRate = outputConfiguration.audioSampleRate
+        let channels = outputConfiguration.audioChannelCount
+        let settings: [String: Any] = [
+            AVFormatIDKey: kAudioFormatLinearPCM,
+            AVSampleRateKey: sampleRate,
+            AVNumberOfChannelsKey: channels,
+            AVLinearPCMBitDepthKey: 16,
+            AVLinearPCMIsFloatKey: false,
+            AVLinearPCMIsBigEndianKey: false,
+            AVLinearPCMIsNonInterleaved: false
+        ]
+        let output = AVAssetReaderAudioMixOutput(audioTracks: tracks, audioSettings: settings)
+        output.audioTimePitchAlgorithm = audioTimePitchAlgorithm(
+            maxScaleDeviation: audioSegmentScaleSummary(tracks).maxScaleDeviation
+        )
+        if let sourceAudioMix = source.runtimeAudioMix {
+            output.audioMix = sourceAudioMix
+        } else {
+            let mix = AVMutableAudioMix()
+            mix.inputParameters = tracks.map { track in
+                let parameters = AVMutableAudioMixInputParameters(track: track)
+                parameters.setVolume(1, at: .zero)
+                return parameters
+            }
+            output.audioMix = mix
+        }
+        guard reader.canAdd(output) else {
+            throw BurnedSubtitleVideoExportRenderError.exportFailed("The loudness analysis reader is unavailable.")
+        }
+        reader.add(output)
+        reader.timeRange = CMTimeRange(start: .zero, duration: duration)
+        guard reader.startReading() else {
+            throw BurnedSubtitleVideoExportRenderError.exportFailed(
+                reader.error?.localizedDescription ?? unavailableReason
+            )
+        }
+        guard var analyzer = StreamingLoudnessAnalyzer(sampleRate: sampleRate, channelCount: channels) else {
+            throw BurnedSubtitleVideoExportRenderError.exportFailed("The loudness analysis PCM format is unsupported.")
+        }
+        do {
+            while let sample = output.copyNextSampleBuffer() {
+                try Task.checkCancellation()
+                guard let block = CMSampleBufferGetDataBuffer(sample) else {
+                    throw StreamingLoudnessError.invalidPCM
+                }
+                let byteCount = CMBlockBufferGetDataLength(block)
+                var pcm = Data(repeating: 0, count: byteCount)
+                let status = pcm.withUnsafeMutableBytes { destination in
+                    CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: byteCount, destination: destination.baseAddress!)
+                }
+                guard status == kCMBlockBufferNoErr else { throw StreamingLoudnessError.invalidPCM }
+                try analyzer.append(interleavedS16LE: pcm)
+            }
+            guard reader.status == .completed else {
+                throw BurnedSubtitleVideoExportRenderError.exportFailed(
+                    reader.error?.localizedDescription ?? "The loudness analysis reader did not complete."
+                )
+            }
+            return analyzer.finish()
+        } catch {
+            reader.cancelReading()
+            throw error
+        }
+    }
+
+    nonisolated static func measureEncodedAACAudio(
+        at url: URL,
+        outputConfiguration: BackgroundBurnedExportOutputConfiguration
+    ) async throws -> StreamingLoudnessMeasurement? {
+        let asset = AVURLAsset(url: url)
+        let loadedTracks = try await asset.load(.tracks)
+        guard let track = loadedTracks.first(where: { $0.mediaType == .audio }) else { return nil }
+        let reader = try AVAssetReader(asset: asset)
+        let channels = outputConfiguration.audioChannelCount
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
+            AVFormatIDKey: kAudioFormatLinearPCM,
+            AVSampleRateKey: outputConfiguration.audioSampleRate,
+            AVNumberOfChannelsKey: channels,
+            AVLinearPCMBitDepthKey: 16,
+            AVLinearPCMIsFloatKey: false,
+            AVLinearPCMIsBigEndianKey: false,
+            AVLinearPCMIsNonInterleaved: false
+        ])
+        output.alwaysCopiesSampleData = false
+        guard reader.canAdd(output) else { throw StreamingLoudnessError.invalidPCM }
+        reader.add(output)
+        guard reader.startReading(),
+              var analyzer = StreamingLoudnessAnalyzer(
+                sampleRate: outputConfiguration.audioSampleRate,
+                channelCount: channels
+              ) else {
+            throw BurnedSubtitleVideoExportRenderError.exportFailed(
+                reader.error?.localizedDescription ?? "The encoded AAC readback could not start."
+            )
+        }
+        do {
+            while let sample = output.copyNextSampleBuffer() {
+                try Task.checkCancellation()
+                guard let block = CMSampleBufferGetDataBuffer(sample) else { throw StreamingLoudnessError.invalidPCM }
+                let byteCount = CMBlockBufferGetDataLength(block)
+                var pcm = Data(repeating: 0, count: byteCount)
+                let status = pcm.withUnsafeMutableBytes { destination in
+                    CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: byteCount, destination: destination.baseAddress!)
+                }
+                guard status == kCMBlockBufferNoErr else { throw StreamingLoudnessError.invalidPCM }
+                try analyzer.append(interleavedS16LE: pcm)
+            }
+            guard reader.status == .completed else {
+                throw BurnedSubtitleVideoExportRenderError.exportFailed(
+                    reader.error?.localizedDescription ?? "The encoded AAC readback did not complete."
+                )
+            }
+            return analyzer.finish()
+        } catch {
+            reader.cancelReading()
+            throw error
+        }
+    }
+
     private nonisolated static func makePlan(
         asset: AVAsset,
         sourceDisplayName: String,
@@ -2645,6 +2774,7 @@ enum BurnedSubtitleVideoExportRenderer {
         duration: CMTime,
         outputURL: URL,
         outputConfiguration: BackgroundBurnedExportOutputConfiguration? = nil,
+        gainDB: Double = 0,
         reportProgress: @escaping @Sendable (Double) async -> Void = { _ in }
     ) async throws -> Bool {
         let asset = try await source.loadAsset()
@@ -2735,6 +2865,9 @@ enum BurnedSubtitleVideoExportRenderer {
                 guard copyStatus == kCMBlockBufferNoErr else {
                     throw AV1WebMExportError.encoderFailure("A continuous Opus PCM sample could not be copied.")
                 }
+                if gainDB != 0 {
+                    try StreamingPCMUniformGain.apply(decibels: gainDB, toInterleavedS16LE: &pcm)
+                }
                 let samplePTS = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
                 let timestamp = samplePTS.isFinite && samplePTS >= 0
                     ? Int64((samplePTS * 1_000_000_000).rounded())
@@ -2793,6 +2926,7 @@ enum BurnedSubtitleVideoExportRenderer {
         duration: CMTime,
         outputURL: URL,
         outputConfiguration: BackgroundBurnedExportOutputConfiguration? = nil,
+        gainDB: Double = 0,
         reportProgress: @escaping @Sendable (Double) async -> Void = { _ in }
     ) async throws -> Bool {
         let asset = try await source.loadAsset()
@@ -2901,7 +3035,8 @@ enum BurnedSubtitleVideoExportRenderer {
                 }
                 guard let sample = pendingSample else { break }
                 if audioInput.isReadyForMoreMediaData {
-                    guard audioInput.append(sample) else {
+                    let sampleToAppend = gainDB == 0 ? sample : try sampleBufferByApplyingUniformGain(sample, decibels: gainDB)
+                    guard audioInput.append(sampleToAppend) else {
                         throw BurnedSubtitleVideoExportRenderError.exportFailed(
                             writer.error?.localizedDescription ?? "The continuous AAC sample could not be appended."
                         )
@@ -2971,6 +3106,36 @@ enum BurnedSubtitleVideoExportRenderer {
             }
             throw error
         }
+    }
+
+    private nonisolated static func sampleBufferByApplyingUniformGain(
+        _ sampleBuffer: CMSampleBuffer,
+        decibels: Double
+    ) throws -> CMSampleBuffer {
+        guard let block = CMSampleBufferGetDataBuffer(sampleBuffer) else {
+            throw StreamingLoudnessError.invalidPCM
+        }
+        let byteCount = CMBlockBufferGetDataLength(block)
+        guard byteCount > 0, byteCount.isMultiple(of: MemoryLayout<Int16>.size),
+              CMBlockBufferAssureBlockMemory(block) == kCMBlockBufferNoErr else {
+            throw StreamingLoudnessError.invalidPCM
+        }
+        var pcm = Data(repeating: 0, count: byteCount)
+        let copyStatus = pcm.withUnsafeMutableBytes { destination in
+            CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: byteCount, destination: destination.baseAddress!)
+        }
+        guard copyStatus == kCMBlockBufferNoErr else { throw StreamingLoudnessError.invalidPCM }
+        try StreamingPCMUniformGain.apply(decibels: decibels, toInterleavedS16LE: &pcm)
+        let replaceStatus = pcm.withUnsafeBytes { bytes in
+            CMBlockBufferReplaceDataBytes(
+                with: bytes.baseAddress!,
+                blockBuffer: block,
+                offsetIntoDestination: 0,
+                dataLength: byteCount
+            )
+        }
+        guard replaceStatus == kCMBlockBufferNoErr else { throw StreamingLoudnessError.invalidPCM }
+        return sampleBuffer
     }
 
     nonisolated static func assembleMP4OrMOV(

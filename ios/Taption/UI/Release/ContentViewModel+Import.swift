@@ -396,15 +396,22 @@ extension ContentViewModel {
     
         @discardableResult
         func loadSrt(from url: URL, allowCompanionFolderFallback: Bool = true) -> Bool {
-            flushAutosaveBackupIfNeeded(reason: SubtitleAutosaveTrigger.importReplace.rawValue)
             do {
-                let content = try textFileContent(from: url)
-                replaceSelectedSrtURL(with: url)
+                let data = try textFileData(
+                    from: url,
+                    maximumByteCount: SRTDocumentPreview.maximumByteCount
+                )
+                guard let content = SRTTextDecoder.decode(data) else {
+                    throw SRTDocumentPreview.LoadError.unsupportedEncoding
+                }
                 let parsedSubtitles = SRTParser.parse(
                     content,
                     speakerColorMap: subtitleStyleSettings.normalized.srtColorMapByHex,
                     allowsSpeakerColorMapping: canUseSpeakerColorTaggedSRT
-                )
+                ).filter { SRTDocumentPreview.isValidCue(start: $0.start, end: $0.end) }
+                guard !parsedSubtitles.isEmpty else {
+                    throw SRTDocumentPreview.LoadError.invalidSubtitles
+                }
                 let loadedSidecar = loadSubtitleMetadataSidecarIfPresent(
                     alongside: url,
                     context: "srt_load"
@@ -415,6 +422,9 @@ extension ContentViewModel {
                     sourceURL: url,
                     context: "srt_load"
                 )
+
+                flushAutosaveBackupIfNeeded(reason: SubtitleAutosaveTrigger.importReplace.rawValue)
+                replaceSelectedSrtURL(with: url)
                 subtitleStyleSettings = appliedImport.styleSettings
                 let missingSpeakerAvatarPackCount = restoreProjectSpeakerAvatarPacks(
                     projectURL: nil
@@ -878,13 +888,20 @@ extension ContentViewModel {
             throw CocoaError(.fileReadUnknownStringEncoding)
         }
     
-        func textFileData(from url: URL) throws -> Data {
+        func textFileData(from url: URL, maximumByteCount: Int? = nil) throws -> Data {
             guard FileManager.default.isReadableFile(atPath: url.path) else {
                 throw CocoaError(.fileReadNoPermission)
             }
             do {
+                if maximumByteCount != nil {
+                    return try SRTDocumentPreview.readData(from: url)
+                }
                 return try Data(contentsOf: url)
             } catch let directReadError {
+                if let loadError = directReadError as? SRTDocumentPreview.LoadError,
+                   loadError == .tooLarge {
+                    throw loadError
+                }
                 var coordinatedData: Data?
                 var coordinatedReadError: Error?
                 var coordinationError: NSError?
@@ -894,7 +911,10 @@ extension ContentViewModel {
                     error: &coordinationError
                 ) { coordinatedURL in
                     do {
-                        coordinatedData = try Data(contentsOf: coordinatedURL)
+                        coordinatedData = try boundedTextData(
+                            at: coordinatedURL,
+                            maximumByteCount: maximumByteCount
+                        )
                     } catch {
                         coordinatedReadError = error
                     }
@@ -905,7 +925,10 @@ extension ContentViewModel {
                 }
                 var bridgedReadError: Error?
                 do {
-                    if let bridgeData = try bridgedTextFileData(from: url) {
+                    if let bridgeData = try bridgedTextFileData(
+                        from: url,
+                        maximumByteCount: maximumByteCount
+                    ) {
                         logAutomation(
                             "text_file_read_bridged",
                             fields: [
@@ -921,7 +944,10 @@ extension ContentViewModel {
                 }
                 var companionFolderReadError: Error?
                 do {
-                    if let companionFolderData = try companionFolderTextFileData(from: url) {
+                    if let companionFolderData = try companionFolderTextFileData(
+                        from: url,
+                        maximumByteCount: maximumByteCount
+                    ) {
                         logAutomation(
                             "text_file_read_companion_folder",
                             fields: [
@@ -978,7 +1004,10 @@ extension ContentViewModel {
             }
         }
     
-        func bridgedTextFileData(from url: URL) throws -> Data? {
+        func bridgedTextFileData(
+            from url: URL,
+            maximumByteCount: Int? = nil
+        ) throws -> Data? {
             guard let bridgeURL = accessBridgeURL(for: url) else {
                 return nil
             }
@@ -1012,10 +1041,16 @@ extension ContentViewModel {
                 resolvedCandidateURL = candidateURL
                 resolvedCandidateSource = matchedCandidateURL == nil ? "fallback_path" : "directory_listing"
                 do {
-                    if let coordinatedCandidateData = try coordinatedData(at: candidateURL) {
+                    if let coordinatedCandidateData = try coordinatedData(
+                        at: candidateURL,
+                        maximumByteCount: maximumByteCount
+                    ) {
                         bridgedData = coordinatedCandidateData
                     } else {
-                        bridgedData = try Data(contentsOf: candidateURL)
+                        bridgedData = try boundedTextData(
+                            at: candidateURL,
+                            maximumByteCount: maximumByteCount
+                        )
                     }
                 } catch {
                     bridgedReadError = error
@@ -1046,7 +1081,10 @@ extension ContentViewModel {
             return nil
         }
     
-        func companionFolderTextFileData(from url: URL) throws -> Data? {
+        func companionFolderTextFileData(
+            from url: URL,
+            maximumByteCount: Int? = nil
+        ) throws -> Data? {
             let preferredFolderPath = accessBridgeURL(for: url)?
                 .deletingLastPathComponent()
                 .standardizedFileURL
@@ -1058,13 +1096,19 @@ extension ContentViewModel {
                 return nil
             }
     
-            if let coordinatedCandidateData = try coordinatedData(at: candidateURL) {
+            if let coordinatedCandidateData = try coordinatedData(
+                at: candidateURL,
+                maximumByteCount: maximumByteCount
+            ) {
                 return coordinatedCandidateData
             }
-            return try Data(contentsOf: candidateURL)
+            return try boundedTextData(at: candidateURL, maximumByteCount: maximumByteCount)
         }
     
-        func coordinatedData(at url: URL) throws -> Data? {
+        func coordinatedData(
+            at url: URL,
+            maximumByteCount: Int? = nil
+        ) throws -> Data? {
             guard FileManager.default.isReadableFile(atPath: url.path) else {
                 throw CocoaError(.fileReadNoPermission)
             }
@@ -1077,7 +1121,10 @@ extension ContentViewModel {
                 error: &coordinationError
             ) { coordinatedURL in
                 do {
-                    coordinatedData = try Data(contentsOf: coordinatedURL)
+                    coordinatedData = try boundedTextData(
+                        at: coordinatedURL,
+                        maximumByteCount: maximumByteCount
+                    )
                 } catch {
                     coordinatedReadError = error
                 }
@@ -1093,6 +1140,40 @@ extension ContentViewModel {
                 throw coordinationError
             }
             return nil
+        }
+
+        private func boundedTextData(at url: URL, maximumByteCount: Int?) throws -> Data {
+            if let maximumByteCount {
+                let values = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+                guard values.isRegularFile == true else {
+                    throw SRTDocumentPreview.LoadError.unavailable
+                }
+                guard let size = values.fileSize, size <= maximumByteCount else {
+                    throw SRTDocumentPreview.LoadError.tooLarge
+                }
+
+                guard let stream = InputStream(url: url) else {
+                    throw SRTDocumentPreview.LoadError.unavailable
+                }
+                stream.open()
+                defer { stream.close() }
+                var data = Data()
+                var buffer = [UInt8](repeating: 0, count: 64 * 1024)
+                while true {
+                    try Task.checkCancellation()
+                    let count = stream.read(&buffer, maxLength: buffer.count)
+                    guard count >= 0 else {
+                        throw stream.streamError ?? SRTDocumentPreview.LoadError.unavailable
+                    }
+                    if count == 0 { break }
+                    guard count <= maximumByteCount - data.count else {
+                        throw SRTDocumentPreview.LoadError.tooLarge
+                    }
+                    data.append(contentsOf: buffer.prefix(count))
+                }
+                return data
+            }
+            return try Data(contentsOf: url)
         }
     
         static func bridgedFilenameKey(for url: URL) -> String {

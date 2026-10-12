@@ -1,3 +1,13 @@
+## EXT012F411 · FilmCraft KO 소스 다운로드와 Luna 구조 분석 (2026-10-12 KST)
+
+- 다운로드: `/Users/u_mo_c/Downloads/filmcraft-ko`, origin `https://github.com/tlsdlftn79/filmcraft-ko.git`, main `6a76615bc99389a19654570c6ea2962bce0ef3cf`, shallow clean. tracked1,301파일/35,307,440B·Rust45crate/854파일/345,869줄, LFS pointer/symlink0. 모델·패키지·release 실행 파일 추가 설치와 downloaded script 실행 없음.
+- Luna: gpt-6-luna/high 4개로 timeline7/interface6/rendering9/platform23개 모듈과 앱/빌드·포장 경로를 독립 읽기 분석했다. 전체 Rust854파일의 선언/모듈/테스트 구조 확인, 핵심 본문108/구조903/인벤토리만290파일로 구분했다.108개도 관련 본문 구간 검토이며 전39만줄 수동 감사가 아니다. 스크립트/셰이더74개·Rust 선언20,835개 텍스트 색인은 AST/실행 보장이 아니다.
+- 검산/보존: 전체1,301경로·45모듈 unique, 누락/중복0·missing/duplicate negative control 거부. 소스 HEAD/clean과1,301파일 bytes/SHA 유지. Taption 시작 main `c7ef41ac7435ec1a389e676a79f6270fc247d24c`/clean을 확인했고 연구 기록 temp.md/test.md 외 제품 소스·버전·기기·배포/Git commit/push를 추가하지 않았다. 테스트·빌드·실기기 실행 PASS 없음.
+- 결과: 현재 기능과 중복된 history/save/ASR/VAD/codec/cache 재구현을 제외하고 개별 후보9개를 `feature-backlog.json`에 정리했다. 첫 추천은 CP949/EUC-KR SRT 공통 decoder이며 미리보기와 loadSrt가 별도 경로이고 Foundation 자동 판별 가능성을 포함해 재현해야 한다. 단축키 remap/LUFS/WebVTT, 별도 컷 비교와 기존 cache/metadata/PTS audit, OTIO/Mac 연동은 각각 범위를 구분한다.
+- 컷 제한: 실제 FilmCraft는 width256 공간 축소·모든 sequence-frame 요청·분석 끝 one Undo 적용이며 초기 화면 결과 단축 근거 없음. 기본 threshold0.285. flash 테스트는 진입컷20 유지/복귀22 제거, 높은 sensitivity에서 밝기+12만으로 컷15를 기대하므로 기존 오탐 해결책으로 채택하지 않는다. revision/foreground 보호 및 원본 clock/VAD edge 유지·실제 시간/품질 비교는 후속 실험이다.
+- 권리/플랫폼: source workspace MIT OR Apache-2.0와 MPL-2.0 오디오 의존성·OFL 폰트·별도 브랜드 조건을 구분했다. 브랜드·영어 한정 TTS·macOS cfg/외부 FFmpeg를 iPad 구현 후보로 직접 복사하지 않는다. 전체 transitive license/legal 인증은 미실시.
+- 근거: `ios/Reports/EXT012F411/result.md`, `download.json`, `inventory.json`, `modules.json`, `coverage-verdict.json`, Luna `review_*.md`/`coverage_*.json`, `feature-backlog.json`; 사용자 보기용 동일 자료는 `/Users/u_mo_c/Downloads/filmcraft-ko-analysis/README.md`에 연결했다. EXT012F411 완료 항목은 temp.md에서 제거하고 나중 개별 구현은 FCK012P412 한 목록으로 남겼다.
+
 ## REL012I410 · 316 후보 확정과 main/TestFlight/iPad 전달 (2026-10-12 KST)
 
 - 후보/검사: 기존 검증된68파일 변경 해시 유지, AppVersion·lower-case pbxproj·checkpoint·활성 note를00.03.12(316)으로 함께 갱신했다. version/docs/diff/localization check PASS. 새 checkpoint exact `TaptionTests/TaptionTests/versionMatchesCurrentReleaseCheckpoint()`1/1·실패/스킵/누락0·미실행 negative control 거부. 이전68 focused·32 controls 등은 이전 요청의 별도 실행 근거로 유지한다.
@@ -1549,3 +1559,39 @@
 - 보존 PASS:기존 project157파일/375332647bytes·BatchCaptionQueue1961파일/257147372bytes 및57/78큐가 바이트·해시 동일하다. Taption3파일·나머지Preferences146파일도 같다. 최근 프로젝트 키1개만6→8로 바뀌었고 기존6개·폴더 접근5개 항목이 그대로다. 누락0·새_3 프로젝트20파일만 추가됐다. 새 프로젝트의 프로젝트·편집 데이터를 포함한 나머지16파일은 재열기 후 그대로이며 파형 캐시2개가 재생성되고 소스 파형 캐시2파일이 추가됐다. 파형의 크기/SHA/gzipCRC/헤더/유한 표본 수를 검증했으며172442→172443 표본 차이와 첫 소스 길이 지문1796272→1796278ms를 별도 기록했다. 기존 사용자 파일 변경으로 분류하지 않는다. 초기 감사의 접근 키 변경·새 캐시 바이트 동일 가정을 바로잡은 근거도 보존했다. preservation-verdict.json / waveform-cache-readback.json / new-source-waveform-cache-verdict.json.
 - 일반304 복원 PASS:봉인 실행파일SHA2567fc325bfc11002c5cb2ddd0fdd4d4d0ad21bef2a00a8ba5b5070ca1a73081af4·서명·XCTest plugin 없음을 확인하고 설치·실행·registry 읽기에 성공했다.19:03:17 KST 새session1446A3FB-DC18-411C-8FBE-D821C9D26619의 app_launched00.03.00/304와 Home 화면을 확인했다. normal-restore-admission.json / normal-final-verdict.json / normal-final-screen.png.
 - 검증 실행·저장 기준 완료로 CUT010A375는 temp.md에서 제거했다. 느린 특징 계산·복구·진행 표시는 OPT010C370, 오탐 의심은 CUT010F376에 남는다. 이번107669프레임은120000이하인 전체 캐시 경로라159291프레임 분할 경로 실기기 gate를 닫지 않는다. Whisper 모델 cold/warm·에너지·취소/백그라운드·모든 컷 정답 검수와TestFlight는 이번 결과에서 완료로 표현하지 않는다. .last_tested_sha는 앞선 자동 스냅 검증의e066425b9를 유지한다.
+## FCK012A413 · CP949/EUC-KR SRT 공통 읽기 (2026-10-12 KST)
+
+- 결과: 미리보기와 실제 `loadSrt`가 SRT 전용 decoder와 16 MiB 제한·조정 스트리밍 읽기를 공유한다. UTF BOM/UTF-8 우선, CP949/EUC-KR 왕복·한글 검사, Windows-1252 왕복 및 손상 한국어 끝 바이트 거부를 적용했다. 파싱·타이밍·sidecar 준비 뒤에만 autosave/선택 URL/자막·스타일을 변경한다. 일반 text-seed는 기존 경로를 유지한다.
+- 독립 리뷰: 첫 수정에서 실제 읽기 상한 후검사(P1), 잘린 한국어의 CP1252 오인(P2)을 발견해 수정했다. `0xFF`는 CP1252 유효 문자이므로 기존 ‘인코딩 불가’ fixture를 정의되지 않은 `0x81`로 바로잡았다. 서유럽 `café`·`été`·`30°` 회귀와 CP949 전용 `똠`, 잘린 한국어, >16 MiB 거부·현재 문서/Undo 보존을 검사했다.
+- 빌드/실행: 첫 iPad Simulator 빌드 exit0, 8개 중7 PASS·1 fixture 실패 (`ios/Reports/FCK012A413/test.xcresult`). 수정 후 같은 iPad Pro M5 시뮬레이터 build exit0 및 exact9/9 PASS·failed0/skipped0 (`build-r2.xcresult`, `test-r2.xcresult`). iPhone17e 시뮬레이터는 SRT 미리보기/파서/내보내기와 가져오기 검사 exact31/31 PASS·failed0/skipped0 (`iphone-test.xcresult`). 결과는 두 xcresult의 test-results summary와 로그에서 확인했다.
+- 한계: 이 단계의 실기기 Files/provider 입력은 TestFlight 이후 기기 사용 시 확인한다. 정적·시뮬레이터 결과를 실제 외부 저장소 동작으로 확대하지 않는다. 변경 경로는 SRTDocumentPreview.swift, ContentViewModel+Import.swift 및 해당 두 직접 검사, temp.md/test.md로 제한했다.
+
+## FCK012B414 · 앱 전체 단축키 재매핑 (2026-10-12 KST)
+
+- 결과: 21개 방향별 안정 명령 ID를 `KeyboardShortcutCatalog`에 정의하고 Help의 변경·개별/전체 초기화, 버전 1 `keyboard_shortcuts.json` 앱 설정 저장, 실제 global/자막 텍스트 응답자 경로를 연결했다. 고정 편집·시스템 키와 프로젝트 특수 버튼 충돌은 저장 전에 거부한다. 원래 Shift 합치기/분할 키는 해당 명령이 재매핑되면 중복 실행되지 않도록 억제했다. 사용자 지정 `UIKeyCommand`는 자동 키보드 배열 현지화를 끈다.
+- 정적 검사: Swift parse·localization catalog check·카탈로그↔제품 JSON action/route 및 EN/KO 제목 일치·`git diff --check` PASS. 빌드 초기에는 Help 생성자 순서, UIKit의 없는 `setNeedsUpdateOfKeyCommands`, 키 입력 타입·Swift closure `return`, 뷰 인자 순서 컴파일 오류가 있었고 수정 후 최종 build-for-testing exit0 (`ios/Reports/FCK012B414/build-r10.xcresult`).
+- 시뮬레이터: iPad Pro M5 iOS 27.0에서 9개 관련 suite exact249/249 PASS·failed0/skipped0 (`test-r4.xcresult`). iPhone17e iOS 27.0에서 신규 7 selector exact7/7 PASS·failed0/skipped0 (`iphone-test.xcresult`). xcresult summary와 실행 로그를 확인했다. 기존 고정 개수 검사 기대 23은 HEAD 카탈로그 실제 24와 달라 24로 수정했다. 도움말의 Shift+←/→ 합치기·덮어쓰기 별칭 한 쌍만 중복 허용하는 고정 검사로 바꾸고 다른 중복은 거부한다.
+- 근거/제한: [Apple iPad 단축키](https://support.apple.com/en-us/102393), [UIKeyCommand 자동 현지화](https://developer.apple.com/documentation/uikit/uikeycommand/allowsautomaticlocalization). 시뮬레이터 검사는 코드·응답자 실행을 증명하며 실제 iPad 외부 키보드·IME·키 캡처 포커스와 장시간 편집은 TestFlight 이후 별도다.
+
+## FCK012B414 · 독립 리뷰 보완 (2026-10-12 KST)
+
+- 저장된 앱 재매핑이 나중에 연 프로젝트 전용 조합을 가리는 문제와 재생 명령이 자막 입력 중 노출되는 문제를 Luna 읽기 전용 리뷰에서 확인했다. 현재 프로젝트와 충돌하는 재매핑만 실행 시 임시 비활성화하고 저장 값은 보존한다. Help에는 충돌 이유를 표시한다. 텍스트 편집 중에는 원래 허용된 명령만 노출하고 위/아래 재매핑도 텍스트 커서에 적용한다.
+- 현재 프로젝트 충돌/복귀, 다른 재매핑의 유지·초기화, 편집/팝업/재생 명령 분리와 커서 이동 직접 검사를 추가했다. 최종 통합 iPad/iPhone xcresult는 아래 FCK012R417의 236/236이며 `projectShortcutTemporarilyOwnsItsChordWithoutErasingTheAppPreference()`를 실제 실행해 PASS했다. 외부 물리 키보드/IME는 별도다.
+
+## FCK012C415 · 영상 음량 표준화 (2026-10-12 KST)
+
+- 자막 입히기 일반·백그라운드 출력에 기본 끔, 목표 −16 LUFS(−24…−14 선택), −1 dBTP 상한을 추가했다. Smart Cut 원본 복사는 그대로다. 최종 편집 PCM을 스트리밍 측정한 뒤 하나의 gain을 AAC/Opus 출력에 적용하고, 인코딩 후 디코드해 피크를 다시 측정한다. 초과 시 작업 manifest에 보정 의도를 먼저 저장한 다음 오디오를 한 번 재출력하며 재초과는 실패 처리한다. 원본·프레임 수는 변경하지 않는다. 목표가 피크 상한에 막히거나 측정 가능한 오디오가 없으면 완료 상세 화면에 이유를 표시한다.
+- 공식 ITU-R BS.1770-5 48 kHz K-weighting·Annex 2 true-peak FIR 계수를 사용한다. FFmpeg `ebur128=peak=true` 독립 PCM oracle 대비 1 kHz mono −27.086/−27.1 LUFS·−24.076/−24.1 dBTP, stereo −24.076/−24.1 LUFS다. 8/15/19 kHz의 100ms fade 신호는 −7.939/−7.962/−7.791 dBTP와 oracle −8.0 dBTP로 0.3 dB 이내다. 급격한 시작/끝은 meter 간 최대 약 0.8 dB 차이를 보여 상한 계산에 1.0 dB 여유를 둔다. 시작 샘플과 마지막 100ms 미만 피크도 직접 검사한다. 근거: `ios/Reports/FCK012C415/check-oracle.swift`, `check-fade.swift`, PCM/FFmpeg 로그와 직접 검사.
+- 3초 48 kHz 합성 오디오의 실제 AVAssetReader 측정→균일 gain→AAC 출력→디코드 재측정과 길이 확인이 iPad/iPhone Simulator 각각 1/1 PASS (`test-aac-integration-*.xcresult`). 최종 통합 검사 236/236에도 포함된다. 무음·mono/stereo·chunk 경계·설정 기본값/복원·job v2 복원/보정 회수 검사가 통과했다. 전체 하드웨어 영상 출력, WebM/Opus 완성 파일 재측정, 취소·백그라운드 복원, 실제 청취·발열·배터리는 실기기 검증으로 남긴다. 방송 규격 준수 표시는 하지 않는다.
+
+## FCK012D416 · WebVTT 내보내기 (2026-10-12 KST)
+
+- SRT와 동일한 FPS 보정 자막 snapshot을 읽어 `WEBVTT` 헤더, 밀리초 시각, UTF-8 텍스트 escape, 알려진 화자별 voice annotation을 출력한다. 무음/빈 cue는 제외하고 겹침·입력 순서를 유지한다. 자막 스타일의 SRT 형식과 프로젝트 저장 상태를 바꾸지 않는 별도 `.vtt` fileExporter 및 EN/KO 메뉴를 연결했다.
+- formatter/모델/footer 검사는 최종 통합 iPad/iPhone 각각 236/236에 포함된다. Safari 시뮬레이터에서 통제 H.264+WebVTT 자막 트랙을 재생/seek해 iPhone 1.81초 첫 한국어·화자 자막, 2.77초 빈 구간, 3.71초 다음 자막, iPad 1.73초 첫 자막의 실제 화면과 `activeCues`를 확인했다. 화면 증거는 `ios/Reports/FCK012D416/safari/iphone-t1_5-autoplay.png`, `iphone-gap.png`, `iphone-t3_5.png`, `ipad-t1_5.png`다. 물리 Files export/provider 동작은 별도다.
+
+## FCK012R417 · 네 기능 통합 소스·시뮬레이터 (2026-10-12 KST)
+
+- 소스 동결 빌드 `ios/Reports/FCK012R417/build-integration-r5.xcresult` TEST BUILD SUCCEEDED. 최종 피크 여유·결과 안내까지 반영한 iPad Pro M5/iPhone 17e iOS 27.0 집중 검사 각 236/236 PASS·failed0/skipped0 (`test-integration-ipad-final.xcresult`, `test-integration-iphone-final.xcresult`). 이전 iPad r2는 오래된 footer 소스 문자열 기대 1건으로 234/235였고 검사를 현재 동작에 맞게 고친 뒤 단일 1/1과 최종 236/236을 확인했다. 정확 selector는 각 xcresult의 test-results tree와 실행 로그에 존재한다.
+- `swiftc -parse`, localization catalog check, `git diff --check`, plist 파싱과 Safari 통제 재생을 별도 확인했다. 버전·main SHA/원격 SHA·TestFlight 처리/Internal 그룹 가시성은 아래 전달 단계에서 읽어 기록한다. 실기기 설치, 외부 키보드, Files/provider, 실제 영상 청취·열·배터리는 이 시뮬레이터 결과로 닫지 않는다.
+- 독립 읽기 전용 리뷰에서 음량 표준화 OFF인 WebM 출력이 오디오 분석 콜백을 등록해 Opus를 전량 재디코드하는 성능 회귀를 발견했다. `AV1WebMExportCoordinator.assemble`에 측정 의도를 전달해 ON에서만 콜백을 등록한다. C bridge의 `decode_opus_frame`은 콜백이 없으면 즉시 반환한다. 변경 후 `build-integration-r6.xcresult` 성공, AV1/WebM·음량·job 관련 exact iPad/iPhone 각33/33 PASS·failed0/skipped0 (`test-webm-loudness-ipad.xcresult`, `test-webm-loudness-iphone.xcresult`). 기존 전체 통합 236/236은 이 보완 직전의 별도 빌드 근거로 구분한다.
+- 최종 소스 동결 뒤 00.03.13 (317)의 네 버전 소유자를 맞췄다. `ios/Scripts/validate_version.sh` PASS, iPad 시뮬레이터 `TaptionTests/versionMatchesCurrentReleaseCheckpoint()` exact1/1 PASS·failed0/skipped0 (`build-317-checkpoint.xcresult`, `test-317-checkpoint.xcresult`). `git diff --check`와 localization catalog check도 PASS. 배포 결과는 별도 기록한다.

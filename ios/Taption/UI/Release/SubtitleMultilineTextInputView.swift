@@ -37,6 +37,10 @@ private struct PersistentEditingSoftwareKeyboardLockKey: EnvironmentKey {
     static let defaultValue = false
 }
 
+private struct AppKeyboardShortcutOverridesKey: EnvironmentKey {
+    static let defaultValue: [KeyboardShortcutCatalog.Override] = []
+}
+
 extension EnvironmentValues {
     var suppressesSoftwareKeyboardForHardwareKeyboard: Bool {
         get { self[HardwareKeyboardSoftInputSuppressionKey.self] }
@@ -46,6 +50,11 @@ extension EnvironmentValues {
     var locksSoftwareKeyboardForPersistentEditing: Bool {
         get { self[PersistentEditingSoftwareKeyboardLockKey.self] }
         set { self[PersistentEditingSoftwareKeyboardLockKey.self] = newValue }
+    }
+
+    var appKeyboardShortcutOverrides: [KeyboardShortcutCatalog.Override] {
+        get { self[AppKeyboardShortcutOverridesKey.self] }
+        set { self[AppKeyboardShortcutOverridesKey.self] = newValue }
     }
 }
 
@@ -59,6 +68,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     /// Feeds the ⌘-HUD `discoverabilityTitle`s the text view's key commands carry.
     @Environment(\.appUILocalization) private var appUILocalization
+    @Environment(\.appKeyboardShortcutOverrides) private var appKeyboardShortcutOverrides
 
     let font: UIFont
     let textColor: Color
@@ -169,6 +179,8 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
     func makeUIView(context: Context) -> SubtitleMultilineUITextView {
         let _ = logKeyboardLifecycleFunction()
         let textView = SubtitleMultilineUITextView()
+        textView.shortcutLocalization = appUILocalization
+        textView.keyboardShortcutOverrides = appKeyboardShortcutOverrides
         textView.tintColor = UIColor(EditorAccentThemeRuntime.currentTheme.alertAccent)
         textView.keyboardAppearance = softwareKeyboardAppearance
         textView.delegate = context.coordinator
@@ -261,6 +273,9 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         uiView.accessibilityIdentifier = accessibilityIdentifier
         uiView.isInputLocked = isInputLocked
         uiView.shortcutLocalization = appUILocalization
+        let overridesChanged = uiView.keyboardShortcutOverrides != appKeyboardShortcutOverrides
+        uiView.keyboardShortcutOverrides = appKeyboardShortcutOverrides
+        if overridesChanged && uiView.isFirstResponder { uiView.reloadInputViews() }
         uiView.suppressesSoftwareKeyboard = suppressesSoftwareKeyboard
         context.coordinator.installDiagnostics(on: uiView)
         uiView.onReturnWithoutShift = {

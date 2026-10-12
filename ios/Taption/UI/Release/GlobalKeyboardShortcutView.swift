@@ -23,6 +23,9 @@ extension Notification.Name {
     static let taptionNLEClipKeyboardCommandRequested = Notification.Name(
         "com.taption.studio.nle-clip-keyboard-command-requested"
     )
+    static let taptionRemappableKeyboardShortcutRequested = Notification.Name(
+        "com.taption.studio.remappable-keyboard-shortcut-requested"
+    )
 }
 
 nonisolated enum NLEClipKeyboardCommand: String, Equatable, Sendable {
@@ -79,6 +82,8 @@ struct GlobalKeyboardShortcutView: UIViewRepresentable {
     // Phase 3 (Q7): user-assigned external-keyboard shortcuts firing special-button
     // actions. Empty by default, so the built-in shortcuts above are unchanged.
     var specialButtonKeyBindings: [SpecialButtonKeyBinding] = []
+    var keyboardShortcutOverrides: [KeyboardShortcutCatalog.Override] = []
+    var onRemappableShortcut: (_ actionID: String) -> Void = { _ in }
     var onSpecialButtonShortcut: (_ button: SpecialButtonCatalog) -> Void = { _ in }
 
     func makeUIView(context: Context) -> GlobalKeyboardShortcutResponder {
@@ -128,6 +133,8 @@ struct GlobalKeyboardShortcutView: UIViewRepresentable {
         uiView.onJumpToAdjacentMarker = onJumpToAdjacentMarker
         uiView.onNLEClipCommand = onNLEClipCommand
         uiView.specialButtonKeyBindings = specialButtonKeyBindings
+        uiView.keyboardShortcutOverrides = keyboardShortcutOverrides
+        uiView.onRemappableShortcut = onRemappableShortcut
         uiView.onSpecialButtonShortcut = onSpecialButtonShortcut
 
         DispatchQueue.main.async {
@@ -210,10 +217,12 @@ enum GlobalKeyboardShortcutRoutePhase: Equatable {
 nonisolated enum GlobalKeyboardShortcutRouteClassifier {
     static func route(
         input: GlobalKeyboardShortcutRouteInput,
-        isEditing: Bool
+        isEditing: Bool,
+        overrides: [KeyboardShortcutCatalog.Override] = []
     ) -> GlobalKeyboardShortcutDispatchResult {
         let keyCode = input.keyCode
         let modifiers = input.modifiers
+        let overridden = Set(overrides.map(\.actionID))
 
         let hasCommand = modifiers.contains(.command)
         let hasUnsupportedCommandModifier =
@@ -233,7 +242,8 @@ nonisolated enum GlobalKeyboardShortcutRouteClassifier {
             return .ignored
         }
 
-        if keyCode == .keyboardDeleteOrBackspace || keyCode == .keyboardDeleteForward {
+        if !overridden.contains("delete_subtitle"),
+           keyCode == .keyboardDeleteOrBackspace || keyCode == .keyboardDeleteForward {
             if modifiers.intersection([.shift, .alternate, .command]).isEmpty {
                 return .handled("delete_selected")
             }
@@ -248,13 +258,13 @@ nonisolated enum GlobalKeyboardShortcutRouteClassifier {
         }
 
         // Owner-approved commercial-NLE UX candidate: user timeline markers.
-        if keyCode == .keyboardM {
+        if !overridden.contains("toggle_marker"), keyCode == .keyboardM {
             return .handled("toggle_marker")
         }
-        if keyCode == .keyboardOpenBracket {
+        if !overridden.contains("jump_previous_marker"), keyCode == .keyboardOpenBracket {
             return .handled("jump_previous_marker")
         }
-        if keyCode == .keyboardCloseBracket {
+        if !overridden.contains("jump_next_marker"), keyCode == .keyboardCloseBracket {
             return .handled("jump_next_marker")
         }
 
@@ -262,33 +272,35 @@ nonisolated enum GlobalKeyboardShortcutRouteClassifier {
 
         // Ctrl/Cmd+Arrow adjusts the start and Option+Arrow the end.
         if keyCode == .keyboardLeftArrow {
-            if modifiers.contains(.control) || modifiers.contains(.command) {
+            if (modifiers.contains(.control) || modifiers.contains(.command)),
+               !overridden.contains("adjust_start_pull") {
                 return .handled("adjust_start_pull")
-            } else if modifiers.contains(.alternate) {
+            } else if modifiers.contains(.alternate), !overridden.contains("adjust_end_pull") {
                 return .handled("adjust_end_pull")
-            } else if hasNoRelevantModifiers {
+            } else if hasNoRelevantModifiers, !overridden.contains("step_frame_previous") {
                 return .handled("step_frame_left")
             }
         }
 
         if keyCode == .keyboardRightArrow {
-            if modifiers.contains(.control) || modifiers.contains(.command) {
+            if (modifiers.contains(.control) || modifiers.contains(.command)),
+               !overridden.contains("adjust_start_push") {
                 return .handled("adjust_start_push")
-            } else if modifiers.contains(.alternate) {
+            } else if modifiers.contains(.alternate), !overridden.contains("adjust_end_push") {
                 return .handled("adjust_end_push")
-            } else if hasNoRelevantModifiers {
+            } else if hasNoRelevantModifiers, !overridden.contains("step_frame_next") {
                 return .handled("step_frame_right")
             }
         }
 
         if keyCode == .keyboardUpArrow {
-            if hasNoRelevantModifiers {
+            if hasNoRelevantModifiers, !overridden.contains("move_subtitle_start") {
                 return .handled("move_up")
             }
         }
 
         if keyCode == .keyboardDownArrow {
-            if hasNoRelevantModifiers {
+            if hasNoRelevantModifiers, !overridden.contains("move_subtitle_end") {
                 return .handled("move_down")
             }
         }
@@ -365,6 +377,8 @@ final class GlobalKeyboardShortcutResponder: UIView {
     // Phase 3 (Q7): configurable special-button keyboard shortcuts.
     var specialButtonKeyBindings: [SpecialButtonKeyBinding] = []
     var onSpecialButtonShortcut: ((_ button: SpecialButtonCatalog) -> Void)?
+    var keyboardShortcutOverrides: [KeyboardShortcutCatalog.Override] = []
+    var onRemappableShortcut: ((_ actionID: String) -> Void)?
     var isEditingText = false
     var isPlaying = false
     /// Language for the ⌘-HUD `discoverabilityTitle`s. Same catalog + same
@@ -443,6 +457,9 @@ final class GlobalKeyboardShortcutResponder: UIView {
     /// a binding added to the catalog without a selector — or a selector orphaned
     /// after a binding is deleted — fails a test instead of silently dying.
     static func selector(forBindingID id: String) -> Selector? {
+        if id.hasPrefix("override.global.") {
+            return #selector(remappedShortcutPressed(_:))
+        }
         switch id {
         case "global.escape": return #selector(escapePressed)
         case "global.undo": return #selector(undoSubtitleEditPressed)
@@ -471,8 +488,17 @@ final class GlobalKeyboardShortcutResponder: UIView {
     private func catalogCommands(
         availability: KeyboardShortcutCatalog.Availability
     ) -> [UIKeyCommand] {
-        KeyboardShortcutCatalog
-            .keyCommandSpecs(host: .global, availability: availability)
+        let specs = KeyboardShortcutCatalog
+            .effectiveKeyCommandSpecs(
+                host: .global,
+                availability: availability,
+                overrides: keyboardShortcutOverrides
+            )
+            .filter { spec in
+                guard isSubtitleSplitPopupPresented || isSubtitleMergePopupPresented else { return true }
+                return !spec.id.hasPrefix("override.")
+            }
+        return specs
             .compactMap { spec in
                 guard let action = Self.selector(forBindingID: spec.id) else { return nil }
                 return KeyboardShortcutCommandFactory.makeCommand(
@@ -825,6 +851,19 @@ final class GlobalKeyboardShortcutResponder: UIView {
         }
     }
 
+    @objc private func remappedShortcutPressed(_ command: UIKeyCommand) {
+        guard !isEditingText, !isSubtitleSplitPopupPresented,
+              !isSubtitleMergePopupPresented else { return }
+        guard let actionID = KeyboardShortcutCatalog.actionID(
+            forInput: command.input,
+            modifiers: command.modifierFlags,
+            in: keyboardShortcutOverrides
+        ) else { return }
+        stopRepeat()
+        publishHardwareKeyboardActivity(source: "remapped_shortcut")
+        onRemappableShortcut?(actionID)
+    }
+
     @discardableResult
     func handleShortcutKeyBegan(
         keyName: String,
@@ -845,7 +884,8 @@ final class GlobalKeyboardShortcutResponder: UIView {
                 keyCode: keyCode,
                 modifiers: modifiers
             ),
-            isEditing: isEditingText
+            isEditing: isEditingText,
+            overrides: keyboardShortcutOverrides
         )
 
         if isEditingText {
@@ -1151,6 +1191,22 @@ final class GlobalKeyboardShortcutResponder: UIView {
             return
         }
 
+        if !isEditingText, !isSubtitleSplitPopupPresented,
+           !isSubtitleMergePopupPresented,
+           let actionID = KeyboardShortcutCatalog.actionID(
+            forInput: keyCommandInput(for: key),
+            modifiers: key.modifierFlags,
+            in: keyboardShortcutOverrides
+        ) {
+            if isShiftOnlyPressActive { shiftOnlyPressWasChorded = true }
+            publishHardwareKeyboardActivity(source: "remapped_shortcut_press")
+            super.pressesBegan(presses, with: event)
+            // Let UIKit deliver the matching UIKeyCommand, which keeps the
+            // help row and discoverability HUD on the same effective chord.
+            _ = actionID
+            return
+        }
+
         if consumePlaybackStopArrowIfNeeded(key) {
             return
         }
@@ -1250,7 +1306,9 @@ final class GlobalKeyboardShortcutResponder: UIView {
 
         if let targetPrevious = SubtitleHardwareMergeShortcutPolicy.targetPrevious(
             keyCode: key.keyCode, modifierFlags: key.modifierFlags
-        ) {
+        ), !keyboardShortcutOverrides.contains(where: {
+            $0.actionID == (targetPrevious ? "merge_previous" : "merge_next")
+        }) {
             requestNeighborMergeFromShiftArrow(targetPrevious: targetPrevious)
             return
         }
@@ -1315,6 +1373,17 @@ final class GlobalKeyboardShortcutResponder: UIView {
         super.pressesBegan(presses, with: event)
     }
 
+    private func keyCommandInput(for key: UIKey) -> String {
+        switch key.keyCode {
+        case .keyboardLeftArrow: return UIKeyCommand.inputLeftArrow
+        case .keyboardRightArrow: return UIKeyCommand.inputRightArrow
+        case .keyboardUpArrow: return UIKeyCommand.inputUpArrow
+        case .keyboardDownArrow: return UIKeyCommand.inputDownArrow
+        case .keyboardSpacebar: return " "
+        default: return key.charactersIgnoringModifiers
+        }
+    }
+
     override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         for press in presses {
             if let key = press.key {
@@ -1334,6 +1403,7 @@ final class GlobalKeyboardShortcutResponder: UIView {
                 if key.keyCode == .keyboardLeftShift || key.keyCode == .keyboardRightShift {
                     let shouldSlice = isShiftOnlyPressActive
                         && !shiftOnlyPressWasChorded
+                        && !keyboardShortcutOverrides.contains { $0.actionID == "slice_subtitle" }
                         && !isSubtitleSplitPopupPresented
                         && !isSubtitleMergePopupPresented
                     isShiftOnlyPressActive = false

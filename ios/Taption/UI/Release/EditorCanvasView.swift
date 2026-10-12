@@ -127,6 +127,7 @@ struct EditorCanvasView: View {
     /// Model-owned document cadence used by clip presentation caches. The
     /// default keeps preview/test construction sites source compatible.
     var nleTimelineClipsRevision: Int = 0
+    var keyboardShortcutOverrides: [KeyboardShortcutCatalog.Override] = []
     let isHomeScreen: Bool
     let recentProjects: [RecentProjectEntry]
     let subtitleImportRepairPrompt: SubtitleImportRepairPromptState?
@@ -1688,6 +1689,7 @@ struct EditorCanvasView: View {
             guard ProcessInfo.processInfo.environment["TAPTION_BETA_DEVICE_TEST"] == "1" else { return }
             focusClipSliceEditTarget(source: "beta_device_test_hook")
         }
+        .environment(\.appKeyboardShortcutOverrides, keyboardShortcutOverrides)
     }
 
     private var editorAccessibilityValue: String {

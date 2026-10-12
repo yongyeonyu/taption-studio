@@ -221,6 +221,30 @@ enum BackgroundBurnedExportRuntime {
         try await store.save(job)
         await report(job)
         if !job.audioStageComplete {
+            if job.snapshot.loudnessNormalization?.enabled == true,
+               !job.loudnessAnalysisComplete {
+                let duration = FrameTimeQuantizer.cmTime(for: snapshot.totalFrameCount, fps: outputFPS)
+                if let measurement = try await BurnedSubtitleVideoExportRenderer.measureContinuousAudio(
+                    source: source,
+                    duration: duration,
+                    outputConfiguration: outputConfiguration
+                ) {
+                    guard let settings = snapshot.loudnessNormalization,
+                          let plan = StreamingLoudnessNormalizationPlan.make(
+                            measurement: measurement,
+                            targetLUFS: settings.targetLUFS,
+                            maximumTruePeakDBTP: settings.maximumTruePeakDBTP
+                          ) else {
+                        throw BackgroundBurnedExportRuntimeError.outputValidationFailed
+                    }
+                    job.loudnessMeasurement = measurement
+                    job.loudnessGainDB = plan.appliedGainDB
+                }
+                job.loudnessAnalysisComplete = true
+                try await store.save(job)
+                await report(job)
+            }
+            let gainDB = (job.loudnessGainDB ?? 0) + (job.correctiveGainDB ?? 0)
             AutomationLogger.shared.log("background_burned_audio_stage_started", fields: [
                 "job_id": .string(snapshot.jobID.uuidString),
                 "run_generation": .string(job.executionGeneration.uuidString),
@@ -252,6 +276,7 @@ enum BackgroundBurnedExportRuntime {
                     duration: duration,
                     outputURL: pendingAudioURL,
                     outputConfiguration: outputConfiguration,
+                    gainDB: gainDB,
                     reportProgress: audioProgress
                 )
                 #else
@@ -263,6 +288,7 @@ enum BackgroundBurnedExportRuntime {
                     duration: duration,
                     outputURL: pendingAudioURL,
                     outputConfiguration: outputConfiguration,
+                    gainDB: gainDB,
                     reportProgress: audioProgress
                 )
             }
@@ -329,6 +355,7 @@ enum BackgroundBurnedExportRuntime {
             throw BackgroundBurnedExportRuntimeError.outputValidationFailed
         }
         let outputFormatSignature = outputConfiguration.videoFormatSignature
+        var encodedAudioMeasurement: StreamingLoudnessMeasurement?
         if snapshot.outputFormat == .webmAV1 {
             #if canImport(TaptionAOMCodecs) && canImport(TaptionWebMCodecs)
             let request = try makeWebMAssemblyRequest(
@@ -351,7 +378,8 @@ enum BackgroundBurnedExportRuntime {
             let assembled = try AV1WebMExportCoordinator().assemble(
                 request: request,
                 segments: segments,
-                opusPacketURL: audioURL
+                opusPacketURL: audioURL,
+                measureAudioLoudness: job.snapshot.loudnessNormalization?.enabled == true
             )
             guard assembled.outputURL == pendingOutputURL,
                   assembled.encodedPacketCount == snapshot.totalFrameCount,
@@ -359,6 +387,7 @@ enum BackgroundBurnedExportRuntime {
                   assembled.hasOpusTrack == (audioURL != nil) else {
                 throw BackgroundBurnedExportRuntimeError.outputValidationFailed
             }
+            encodedAudioMeasurement = assembled.audioMeasurement
             AutomationLogger.shared.log("background_burned_webm_readback_complete", fields: [
                 "job_id": .string(snapshot.jobID.uuidString),
                 "run_generation": .string(job.executionGeneration.uuidString),
@@ -400,6 +429,33 @@ enum BackgroundBurnedExportRuntime {
                 expectedCount: snapshot.totalFrameCount,
                 jobID: snapshot.jobID
             )
+            if job.snapshot.loudnessNormalization?.enabled == true, job.audioArtifact != nil {
+                encodedAudioMeasurement = try await BurnedSubtitleVideoExportRenderer.measureEncodedAACAudio(
+                    at: pendingOutputURL,
+                    outputConfiguration: outputConfiguration
+                )
+            }
+        }
+        if job.snapshot.loudnessNormalization?.enabled == true,
+           job.audioArtifact != nil,
+           job.loudnessMeasurement != nil {
+            guard let encodedAudioMeasurement, encodedAudioMeasurement.isValid else {
+                throw BackgroundBurnedExportRuntimeError.outputValidationFailed
+            }
+            job.encodedLoudnessMeasurement = encodedAudioMeasurement
+            try await store.save(job)
+            let safeMeasuredPeakDBTP = -1
+                - StreamingLoudnessNormalizationPlan.truePeakSafetyReserveDB
+            if encodedAudioMeasurement.truePeakDBTP > safeMeasuredPeakDBTP {
+                guard job.loudnessCorrectionCount == 0 else {
+                    throw BackgroundBurnedExportRuntimeError.outputValidationFailed
+                }
+                let correctionGain = safeMeasuredPeakDBTP
+                    - encodedAudioMeasurement.truePeakDBTP - 0.15
+                let corrected = try await store.beginLoudnessCorrection(job, correctionGainDB: correctionGain)
+                await report(corrected)
+                return try await run(job: corrected, store: store, report: report)
+            }
         }
         try Task.checkCancellation()
         let committedOutput = try await store.commitArtifact(

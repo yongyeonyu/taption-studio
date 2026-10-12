@@ -348,7 +348,7 @@ import UIKit
     /// back into either the view or the reference type fails here.
     @Test func theHelpSheetHasNoHardcodedShortcutList() throws {
         let view = try Self.source("Taption/UI/Release/KeyboardShortcutsHelpView.swift")
-        #expect(view.contains("KeyboardShortcutReference.sections"))
+        #expect(view.contains("KeyboardShortcutCatalog.helpSections(overrides: overrides)"))
         #expect(!view.contains("KeyboardShortcutReference.Entry("))
         #expect(!view.contains("KeyboardShortcutReference.Section("))
 
@@ -395,6 +395,127 @@ import UIKit
             #expect(shortcut.titleKey.hasPrefix("shortcuts."))
             #expect(!shortcut.titleFallback.isEmpty)
         }
+    }
+
+    @Test func remappingKeepsDirectionsSeparateAndDerivesHelpAndHUDFromOneChord() throws {
+        let override = KeyboardShortcutCatalog.Override(
+            actionID: "step_frame_next",
+            chord: SpecialButtonKeyChord(keyInput: "g", modifiers: [.command])
+        )
+        let sections = KeyboardShortcutCatalog.helpSections(overrides: [override])
+        let entry = try #require(sections.flatMap(\.entries).first { $0.id == "step_frame" })
+        #expect(entry.keys == ["←", "⌘G"])
+        let spec = try #require(KeyboardShortcutCatalog.effectiveKeyCommandSpecs(
+            host: .global,
+            availability: .interactiveOnly,
+            overrides: [override]
+        ).first { $0.id == "override.global.step_frame_next" })
+        #expect(spec.input.uiKeyCommandInput == "g")
+        #expect(spec.modifiers.uiKeyModifierFlags == [.command])
+        #expect(spec.titleKey == "shortcuts.step_frame.next")
+        #expect(KeyboardShortcutCatalog.remappableActions.filter { $0.id.hasPrefix("step_frame_") }.count == 2)
+    }
+
+    @Test func projectConflictsSuspendOnlyTheOccupiedAppShortcut() {
+        let play = KeyboardShortcutCatalog.Override(
+            actionID: "play_pause",
+            chord: .init(keyInput: "q", modifiers: [.command])
+        )
+        let marker = KeyboardShortcutCatalog.Override(
+            actionID: "toggle_marker",
+            chord: .init(keyInput: "r", modifiers: [.command])
+        )
+        let saved = [play, marker]
+        #expect(KeyboardShortcutCatalog.activeOverrides(
+            from: saved, projectChords: [play.chord]
+        ) == [marker])
+        #expect(KeyboardShortcutCatalog.activeOverrides(
+            from: saved, projectChords: []
+        ) == saved)
+        #expect(KeyboardShortcutCatalog.validationError(for: saved) == nil)
+    }
+
+    @Test func remappedCommandsRespectTextAndPopupScenes() {
+        let play = KeyboardShortcutCatalog.Override(
+            actionID: "play_pause",
+            chord: .init(keyInput: "q", modifiers: [.command])
+        )
+        let caret = KeyboardShortcutCatalog.Override(
+            actionID: "move_subtitle_start",
+            chord: .init(keyInput: "u", modifiers: [.control])
+        )
+        let saved = [play, caret]
+        let globalAlways = KeyboardShortcutCatalog.effectiveKeyCommandSpecs(
+            host: .global, availability: .always, overrides: saved
+        )
+        let globalInteractive = KeyboardShortcutCatalog.effectiveKeyCommandSpecs(
+            host: .global, availability: .interactiveOnly, overrides: saved
+        )
+        let globalPopup = KeyboardShortcutCatalog.effectiveKeyCommandSpecs(
+            host: .global, availability: .subtitleMergePopup, overrides: saved
+        )
+        let text = KeyboardShortcutCatalog.effectiveKeyCommandSpecs(
+            host: .subtitleTextInput, availability: .always, overrides: saved
+        )
+        #expect(!globalAlways.contains { $0.id == "override.global.play_pause" })
+        #expect(globalInteractive.contains { $0.id == "override.global.play_pause" })
+        #expect(!globalPopup.contains { $0.id.hasPrefix("override.") })
+        #expect(!text.contains { $0.id == "override.subtitleTextInput.play_pause" })
+        #expect(text.contains { $0.id == "override.subtitleTextInput.move_subtitle_start" })
+    }
+
+    @Test func remappingRejectsFixedKeysAndSceneConflicts() {
+        func override(_ action: String, _ key: String) -> KeyboardShortcutCatalog.Override {
+            .init(actionID: action, chord: .init(keyInput: key, modifiers: [.command]))
+        }
+        #expect(KeyboardShortcutCatalog.validationError(for: [
+            .init(actionID: "play_pause", chord: .init(keyInput: "q", modifiers: []))
+        ]) == .requiresCommandOrControl("play_pause"))
+        #expect(KeyboardShortcutCatalog.validationError(for: [override("play_pause", "escape")] ) == .reservedSystemChord("⌘escape"))
+        #expect(KeyboardShortcutCatalog.validationError(for: [override("play_pause", "z")] ) == .reservedSystemChord("⌘Z"))
+        #expect(KeyboardShortcutCatalog.validationError(for: [override("play_pause", "leftArrow")] ) == .reservedSystemChord("⌘←"))
+        #expect(KeyboardShortcutCatalog.validationError(for: [override("play_pause", "m")] ) == .reservedSystemChord("⌘M"))
+        #expect(KeyboardShortcutCatalog.validationError(for: [
+            .init(actionID: "play_pause", chord: .init(keyInput: "3", modifiers: [.command, .shift]))
+        ]) == .reservedSystemChord("⌘⇧3"))
+        #expect(KeyboardShortcutCatalog.validationError(for: [override("play_pause", "b")] ) == .conflictsWithDefaultShortcut("⌘B"))
+        let projectChord = SpecialButtonKeyChord(keyInput: "q", modifiers: [.command])
+        #expect(KeyboardShortcutCatalog.validationError(
+            for: [override("play_pause", "q")],
+            projectChords: [projectChord]
+        ) == .conflictsWithProjectShortcut("⌘Q"))
+        #expect(KeyboardShortcutCatalog.validationError(for: [
+            .init(actionID: "play_pause", chord: projectChord),
+            .init(actionID: "toggle_marker", chord: projectChord)
+        ]) == .duplicateChord("⌘Q"))
+    }
+
+    @Test func appOverrideActionsStayInParityWithTheProductBehaviorJSON() throws {
+        let url = Self.iosRoot.deletingLastPathComponent()
+            .appendingPathComponent("docs/product_behavior/EXTERNAL_KEYBOARD_SHORTCUTS.json")
+        let data = try Data(contentsOf: url)
+        let root = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let overrides = try #require(root["app_wide_overrides"] as? [String: Any])
+        let actions = try #require(overrides["actions"] as? [[String: Any]])
+        let documented = Dictionary(
+            uniqueKeysWithValues: try actions.map { item -> (String, String) in
+                let id = try #require(item["id"] as? String)
+                let route = try #require(item["route"] as? String)
+                return (id, route)
+            }
+        )
+        #expect(documented.count == KeyboardShortcutCatalog.remappableActions.count)
+        #expect(Set(documented.keys) == Set(KeyboardShortcutCatalog.remappableActions.map(\.id)))
+        for action in KeyboardShortcutCatalog.remappableActions {
+            #expect(documented[action.id] == action.routeID)
+            let korean = AppUILocalization(language: .korean).text(
+                key: action.titleKey,
+                source: action.titleFallback
+            )
+            #expect(korean != action.titleFallback, "Missing Korean title for \(action.id)")
+        }
+        #expect(overrides["storage_file"] as? String == "keyboard_shortcuts.json")
+        #expect(overrides["schema_version"] as? Int == KeyboardShortcutCatalog.PreferencesDocument.currentSchemaVersion)
     }
 
     // MARK: - Helpers

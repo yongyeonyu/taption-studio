@@ -1,4 +1,5 @@
 import Foundation
+import CoreFoundation
 import Testing
 import UniformTypeIdentifiers
 @testable import Taption
@@ -20,8 +21,41 @@ struct SRTDocumentPreviewTests {
         }
     }
 
+    @Test func strictLegacyKoreanAndWesternEncodingsDecode() throws {
+        let cp949 = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(0x0422)))
+        let eucKR = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(0x0940)))
+        let koreanSRT = "1\n00:00:00,000 --> 00:00:01,000\n안녕하세요\n"
+        let cp949ExclusiveSRT = "1\n00:00:00,000 --> 00:00:01,000\n똠\n"
+        let westernSRT = "1\n00:00:00,000 --> 00:00:01,000\ncafé\n"
+        let accentedMajoritySRT = "1\n00:00:00,000 --> 00:00:01,000\nété\n"
+        let degreeSRT = "1\n00:00:00,000 --> 00:00:01,000\n30°\n"
+        let samples = [
+            (try #require(koreanSRT.data(using: cp949)), "안녕하세요"),
+            (try #require(koreanSRT.data(using: eucKR)), "안녕하세요"),
+            (try #require(cp949ExclusiveSRT.data(using: cp949)), "똠"),
+            (try #require(westernSRT.data(using: .windowsCP1252)), "café"),
+            (try #require(accentedMajoritySRT.data(using: .windowsCP1252)), "été"),
+            (try #require(degreeSRT.data(using: .windowsCP1252)), "30°")
+        ]
+
+        for (data, expectedText) in samples {
+            let document = try SRTDocumentPreview.decode(data, filename: "legacy.srt")
+            #expect(document.cues.map(\.text) == [expectedText])
+        }
+        let cp949ExclusiveBytes = try #require(cp949ExclusiveSRT.data(using: cp949))
+        #expect(String(data: cp949ExclusiveBytes, encoding: eucKR) == nil)
+    }
+
     @Test func invalidEncodingTimingAndOversizedFilesDoNotBecomePreview() throws {
-        #expect(throws: SRTDocumentPreview.LoadError.unsupportedEncoding) { try SRTDocumentPreview.decode(Data([0xff]), filename: "bad.srt") }
+        #expect(throws: SRTDocumentPreview.LoadError.unsupportedEncoding) { try SRTDocumentPreview.decode(Data([0x81]), filename: "bad.srt") }
+        let corruptedSRT = Data("1\n00:00:00,000 --> 00:00:01,000\n".utf8) + Data([0x81]) + Data("\n".utf8)
+        #expect(throws: SRTDocumentPreview.LoadError.unsupportedEncoding) { try SRTDocumentPreview.decode(corruptedSRT, filename: "corrupt.srt") }
+        let cp949 = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(0x0422)))
+        var truncatedKorean = try #require("1\n00:00:00,000 --> 00:00:01,000\n안녕하세요\n".data(using: cp949))
+        truncatedKorean.removeLast()
+        truncatedKorean.removeLast()
+        truncatedKorean.append(0x0a)
+        #expect(throws: SRTDocumentPreview.LoadError.unsupportedEncoding) { try SRTDocumentPreview.decode(truncatedKorean, filename: "truncated-korean.srt") }
         #expect(throws: SRTDocumentPreview.LoadError.invalidSubtitles) { try SRTDocumentPreview.decode(Data("just plain text".utf8), filename: "bad.srt") }
         #expect(throws: SRTDocumentPreview.LoadError.invalidSubtitles) { try SRTDocumentPreview.decode(Data("1\n00:00:37,000 --> 00:00:34,000\ninvalid".utf8), filename: "bad.srt") }
         #expect(throws: SRTDocumentPreview.LoadError.tooLarge) { try SRTDocumentPreview.decode(Data(repeating: 65, count: SRTDocumentPreview.maximumByteCount + 1), filename: "big.srt") }

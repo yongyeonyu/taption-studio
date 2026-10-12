@@ -22,6 +22,25 @@ struct EditorInterfaceSettingsTests {
         #expect(legacy.trackpadHapticsEnabled)
     }
 
+    @Test func videoExportLoudnessNormalizationDefaultsOffAndPersistsTarget() throws {
+        let defaults = EditorInterfaceSettings()
+        #expect(!defaults.videoExportLoudnessNormalizationEnabled)
+        #expect(defaults.videoExportTargetLUFS == -16)
+
+        let settings = defaults
+            .updatingVideoExportLoudnessNormalization(true)
+            .updatingVideoExportTargetLUFS(-20.4)
+        #expect(settings.videoExportTargetLUFS == -20)
+        let decoded = try JSONDecoder().decode(
+            EditorInterfaceSettings.self,
+            from: JSONEncoder().encode(settings)
+        )
+        #expect(decoded.videoExportLoudnessNormalizationEnabled)
+        #expect(decoded.videoExportTargetLUFS == -20)
+        #expect(EditorInterfaceSettings().updatingVideoExportTargetLUFS(-99).videoExportTargetLUFS == -24)
+        #expect(EditorInterfaceSettings().updatingVideoExportTargetLUFS(99).videoExportTargetLUFS == -14)
+    }
+
     @Test func subtitleEditLogDefaultsOnAndPersistsPerProject() throws {
         let defaults = EditorInterfaceSettings()
         #expect(defaults.showsSubtitleEditLog)

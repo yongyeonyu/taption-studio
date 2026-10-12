@@ -4,6 +4,40 @@ import Testing
 @testable import Taption
 
 struct EditorInterfaceUserSettingsStoreTests {
+    @Test func appKeyboardShortcutOverridesPersistVersionedAndResetIndependently() throws {
+        let directoryURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("EditorInterfaceUserSettingsStoreTests.keyboard.\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directoryURL) }
+        let store = EditorInterfaceUserSettingsStore(baseDirectoryURL: directoryURL)
+        let override = KeyboardShortcutCatalog.Override(
+            actionID: "play_pause",
+            chord: SpecialButtonKeyChord(keyInput: "q", modifiers: [.command])
+        )
+
+        try store.saveKeyboardShortcutOverrides([override])
+
+        let document = try JSONDecoder().decode(
+            KeyboardShortcutCatalog.PreferencesDocument.self,
+            from: Data(contentsOf: store.keyboardShortcutPreferencesURL)
+        )
+        #expect(document.schemaVersion == KeyboardShortcutCatalog.PreferencesDocument.currentSchemaVersion)
+        #expect(document.validated())
+        #expect(store.loadKeyboardShortcutOverrides() == [override])
+        #expect(KeyboardShortcutCatalog.activeOverrides(
+            from: store.loadKeyboardShortcutOverrides(),
+            projectChords: [override.chord]
+        ).isEmpty)
+        #expect(store.loadKeyboardShortcutOverrides() == [override])
+
+        try store.resetKeyboardShortcutOverrides()
+        #expect(!FileManager.default.fileExists(atPath: store.keyboardShortcutPreferencesURL.path))
+        #expect(store.loadKeyboardShortcutOverrides().isEmpty)
+
+        try Data("{\"schemaVersion\":99,\"overrides\":[]}".utf8)
+            .write(to: store.keyboardShortcutPreferencesURL, options: .atomic)
+        #expect(store.loadKeyboardShortcutOverrides().isEmpty)
+    }
+
     @Test func saveAndLoadUserEditorInterfaceSettingsFromFile() throws {
         let directoryURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("EditorInterfaceUserSettingsStoreTests.\(UUID().uuidString)", isDirectory: true)
