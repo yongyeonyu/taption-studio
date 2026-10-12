@@ -15,10 +15,10 @@
 
 ## Evidence status
 
-- 소스별 집중 시뮬레이터 검사와 벤치마크는 `test.md` 및 각 요청 ID의 `ios/Reports/`에 기록했다. 이번 후보의 320 버전 체크포인트·기기 빌드·설치·readback은 별도 게이트로 확인한다.
+- 소스별 집중 시뮬레이터 검사와 벤치마크는 `test.md` 및 각 요청 ID의 `ios/Reports/`에 기록했다. 320 후보 소스 `3740f20fc90b558207936948c376acded49140d4`의 기기 빌드·서명·iPad 업데이트 설치·실행·버전 readback을 `ios/Reports/REL013H439/result.md`와 이번 `handoff/` 주기에 기록했다.
 - `REV013M438`의 최종 컷/출력 집중 검사는 iPad Pro M5(iOS 27) 시뮬레이터에서 통과했다. 초기에 실패한 취소 검사 1건은 검사 자체의 동기 대기 문제였으며 비차단 방식으로 고쳐 재검사했다.
 - 320 버전 체크포인트의 정확한 `TaptionTests/versionMatchesCurrentReleaseCheckpoint()` 1/1 PASS. 버전 계약, 지역화 리소스, 문서 링크, diff 형식 검사 PASS.
-- 이전 319 iPad 설치·프로젝트 복구·저장 공간 확인은 319의 근거이며 320의 물리 동작 증거로 전용하지 않는다.
+- 320 설치 후 최근 프로젝트 화면에서 `IMG_2153`과 기존 검증 프로젝트 카드가 보이는 것을 확인했다. 프로젝트·큐의 내용 해시, 실제 편집 동작과 영상 품질은 이 설치 스모크 검증 범위 밖이다.
 
 ## Candidate-specific unproved gates
 
