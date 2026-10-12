@@ -689,6 +689,19 @@ struct WhisperRecognitionSkeletonTests {
         #expect(result.preprocessingMetrics.outputRMSDBFS > result.preprocessingMetrics.inputRMSDBFS)
         #expect(result.preprocessingMetrics.outputPeakDBFS <= result.preprocessingMetrics.peakCeilingDBFS + 0.1)
         #expect(result.preprocessingMetrics.processedAudioChanged)
+        let sourceVAD = await AudioSpeechRegionExtractor.load(
+            from: sourceURL, framesPerSecondHint: 60, noiseSuppressionEnabled: true
+        )
+        let processedVAD = await AudioSpeechRegionExtractor.load(
+            from: result.audioURL, framesPerSecondHint: 60, noiseSuppressionEnabled: true
+        )
+        #expect(sourceVAD.failureDescription == nil,
+            "Source VAD failed: \(sourceVAD.failureDescription ?? "unknown")")
+        #expect(processedVAD.failureDescription == nil,
+            "Shared CAF VAD failed: \(processedVAD.failureDescription ?? "unknown")")
+        #expect(await ContentViewModel.whisperRecognitionSharedClipAudioCacheIsReusable(
+            WhisperRecognitionSharedClipAudioCache(audioResult: result, elapsed: 0)
+        ))
     }
 
     @Test func audioExtractorReadsAVMutableCompositionAudioSource() async throws {

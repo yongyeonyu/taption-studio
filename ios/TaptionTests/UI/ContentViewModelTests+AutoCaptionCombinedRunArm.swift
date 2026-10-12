@@ -282,6 +282,47 @@ struct AutoCaptionCombinedRunStopStateTests {
 /// failures. The VAD fixture finishes through the production loader terminal.
 @MainActor
 struct AutoCaptionCombinedQueuePipelineTests {
+    @Test func completedVADCheckpointRestoresCutCoverageAfterMediaAttach() {
+        let recorder = AutomationEventRecorder()
+        let probe = WaveformSpeechRegionLoadInvocationProbe()
+        let model = makeVADModel(recorder: recorder, probe: probe)
+        defer { model.cancelWaveformLoad(resetState: true) }
+        model.videoState = VideoPresentationState(
+            currentTime: 0, duration: 12, currentFrame: 0, totalFrames: 360, fps: 30,
+            resolution: CGSize(width: 1920, height: 1080), sourceName: "queue-vad.mov"
+        )
+        let savedRanges = [WaveformSpeechRange(start: 1, end: 10)]
+
+        _ = model.beginMediaLoadSession()
+        model.restoreQueueCheckpointedSpeechRanges(savedRanges)
+        #expect(model.waveformSpeechRanges.isEmpty)
+
+        model.transcriptStore.registerProvenances([
+            AudioSpeechRegionExtractor.provenance(
+                sensitivitySettings: .default,
+                noiseSuppressionEnabled: false,
+                sourceFPS: 30
+            )
+        ])
+        model.restoreQueueCheckpointedSpeechRanges([
+            WaveformSpeechRange(start: 1, end: 20)
+        ])
+        #expect(model.waveformSpeechRanges.isEmpty)
+
+        model.restoreQueueCheckpointedSpeechRanges(savedRanges)
+        #expect(model.waveformSpeechRanges == savedRanges)
+        guard case .loaded(_, let count, _) = model.waveformSpeechRegionLoadState else {
+            Issue.record("Checkpointed VAD was not marked complete")
+            return
+        }
+        #expect(count == 1)
+        let coverage = VideoCutAnalysisInspectionPolicy.plan(
+            totalFrames: 360, fps: 30, precisionStep: 0,
+            speechRanges: model.waveformSpeechRanges, hasCompletedVAD: true
+        )
+        #expect(coverage.skippedFrameCount > 0)
+    }
+
     @Test func completedVADStageIsReusedWithoutRestartingLoader() async throws {
         let recorder = AutomationEventRecorder()
         let probe = WaveformSpeechRegionLoadInvocationProbe()

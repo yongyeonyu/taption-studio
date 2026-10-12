@@ -2,6 +2,22 @@
 
 기존 항목의 `test.md` 완료 근거 참조는 정리 전 Git 이력에서 찾는다. 현재 미완료 판정은 아래 조건과 `test.md`, 해당 `ios/Reports/` 근거를 따른다.
 
+## IPD012R423 · iPad 저장 공간·최근 프로젝트·i7 STT2 대기열 실기기 검증
+
+- 요청/원인: 대표님은 현재 변경의 clean main 커밋·푸시와 iPad 설치 후, 앱 약40GB 점유·열리지 않고 삭제되지 않는 최근 프로젝트2건을 해결하고 `LumaFusion/UserMedia/i7`의 MP4 전체를 STT2 ON 대기열로 검증하도록 요청했다. 기존 기록상 35,235,119,400B 작업용 앨범 복사본이 주원인이지만 현재 참조·Photos 원본 접근·실제 할당 회수는 재확인이 필요하다. 최근 두 항목의 실제 저장/목록 원인은 아직 미확정이다.
+- 해결/허용 경로: 설치 전 iPad의 작은 목록·설정·소유 기록·57/78 대기열과 원본 경로를 읽기 전용으로 보존한다. 기존 `QUE012P421` 변경을 검토·검증해 새 버전과 활성 릴리스 노트를 확정하고 main 커밋·정상 푸시·clean readback 후 동결 SHA를 빌드·설치한다. 사용 중인 프로젝트/큐/원본을 보존하면서 앱의 소유권·참조 검사를 통과한 생성 파일만 회수한다. 최근2건은 실제 파일·bookmark·catalog·삭제 로그를 대조해 원인 소유자만 수정하거나 안전하게 복구/제거한다. i7의 실제 MP4 수와 접근권한을 확인한 뒤 원본을 복사/삭제하지 않고 폴더 전체 추가, STT2 실행/출력/재열기를 추적한다.
+- 최초 편집 허용 경로: 현재 dirty `QUE012P421`의 12개 앱/검사 파일과 `temp.md`·`test.md`, 후보 버전 소유자 `AppVersion.swift`·소문자 `project.pbxproj`·`TaptionTests.swift`·활성 릴리스 노트, `ios/Reports/IPD012R423/`와 새 `handoff/` 주기. 저장/삭제 결함의 추가 소유자는 증거와 정확한 경로를 먼저 기록한 뒤 수정한다. 사용자 데이터는 근거 없는 일괄 정리 대상으로 삼지 않는다.
+- 검증 기준: 원격 main SHA와 clean, 새 후보 버전/전체SHA의 설치 readback; 저장 공간 전후 논리 크기와 가능하면 iPadOS 실제 할당, 보호 파일·원본·57/78큐 해시/의미 보존; 최근2건 각각 열기 실패·삭제 원인 및 재실행 후 해결; i7 MP4 전체 개수/입력 경로와 STT2 요청·실행·SRT/MOV·큐 재개/재열기·시간/자원 증거를 분리한다. 미완료 STT2 또는 사용자 기기 개입이 필요한 단계는 OPEN으로 남긴다.
+- 설치 전 읽기 근거: 317 iPad Documents는260개 파일/36,354,919,674B이며 그중 35,235,119,400B가 `STT011Q387`의 앨범 작업 복사본이다. 소유 registry는 Photos 원본 ID와 이 파일 크기/mtime을 기록한다. 최근 목록3개 중2개는 `KEY011E397-keyboard`·`DEV011P396-keyboard` mediaSession으로 이전 앱 UUID의 절대 SRT/MOV 경로를 저장하지만 같은 이름의 파일은 현 앱 Documents에 존재한다. 현재 삭제 코드는 mediaSession도 native FCPXML 삭제 소유자에게 보내므로 실패 가능성이 있다. 설정·registry·57/78큐·SRT/두 편집 세션을 `ios/Reports/IPD012R423/baseline/`에 보존했다. 실제 앱 열기/삭제 오류 코드는 아직 관측 전이다.
+
+## QUE012P421 · 큐 자막 생성 시간 진단·개선
+
+- 요청/원인: 대표님은 파일을 대기열에 추가하는 시간보다 ‘시작’ 후 각 영상의 자막 생성이 너무 느리다고 보고했다. 2026-10-12 18:25 iCloud 로그에서 현재 실행의 설정은 컷 ON·정밀도 0·STT2 전체 비교 ON이다. 12분 26초 영상의 자막 단계 873.123초 중 동시 컷 검사가 872.921초를 차지했고 STT1·STT2 실행은 합계 약 227.65초였다. 첫 항목은 컷 완료 직후 앱이 일시중지되어 192.735초 컷 검사를 다시 했고, 이후 자막 자산 임시 파일을 검사하다 저장 증거 캡처가 실패했다. 첫 항목과 둘째 항목 재개의 공유 CAF VAD는 실패했다. 둘째 항목의 첫 실행은 429개 VAD 구간을 완료·저장했으나 재개 시 미디어 재연결로 구간이 지워져 컷 검사 44,708프레임을 모두 다시 대상으로 삼았다. 시뮬레이터에서 CAF를 AVURLAsset으로 읽을 때 duration 단계가 AVFoundation -11800/OSStatus -17770으로 실패함을 재현했다.
+- 해결/허용 경로: `BatchCaptionQueueProcessingAdapter.swift`에서 SRT를 MOV 렌더링 전에 전달하고 항목 시작·SRT 전달 로그를 남긴다. 동시 컷 결과가 성공으로 종료되었으면 자동 자막과 같은 네이티브 저장 증거로 컷 단계를 함께 체크포인트한다. `BatchCaptionQueueProjectProofs.swift`/`BatchCaptionQueueStore.swift`에서 소유된 source-subtitle 임시 파일만 캡처·복사 검증 대상에서 제외한다. `AudioSpeechRegionExtractor.swift`는 공유 CAF를 AVAudioFile로 제한 메모리 스트리밍 처리한다. `ContentViewModel+WhisperRecognitionExecution.swift`는 같은 CAF 파일을 실제 읽는 방식으로 재사용 확인한다. `ContentViewModel+WaveformSpeechRegionResultApplication.swift`와 큐 어댑터는 검증된 기존 VAD 체크포인트의 구간·출처·FPS를 재개 후 복원한다. 해당 `BatchCaptionQueueStoreTests.swift`, `WhisperRecognitionSkeletonTests.swift`, `ContentViewModelTests+AutoCaptionCombinedRunArm.swift`, `ContentViewModelTests+VoiceInput.swift`, 기존 컷 검사와 `test.md`, `ios/Reports/QUE012P421/`에 근거를 남긴다. 사용자가 선택한 인식 품질·STT2·컷·출력 설정은 유지한다.
+- 검증 기준: 동일 입력·동일 모델·설정에서 변경 전후 항목별/전체 시간과 자막 문구·원본 FPS/프레임·SRT/MOV·저장/재열기·취소/재개·자원 상태를 분리 비교한다. 로그가 없는 단계는 추정으로 표시하고, 기존 사용자 큐·프로젝트·원본은 건드리지 않는다. 시뮬레이터 수치로 실제 iPad 속도 개선을 단정하지 않는다.
+- 후속 범위/근거: `VideoCutAnalysisWindowedRunner.swift`와 `ContentViewModel+ManualMediaAnalysis.swift`에서 VAD가 실제 제외한 프레임이 있을 때의 문맥만 256→64로 줄이고, `VideoCutAnalysisWindowedRunnerTests.swift`에서 실제 영상·2,048/8,704프레임 통제 구간의 경계·시간·디코딩량을 확인한다. 4,798프레임 실제 영상은 VAD 60구간·263프레임 제외에서 기존 256문맥이 전체 검사보다 느렸고 64문맥은 컷 10개를 유지하면서 중복 디코딩을 줄였다. 최종 집중 검사 3/3 PASS. 전체 12분 사용자 큐·실제 iPad 성능 및 자막/SRT/MOV 완료는 아직 OPEN이다. 근거 `ios/Reports/QUE012P421/result.md`.
+- 현재: SRT 선전달·시각 계측 소스의 이전 시뮬레이터 집중 검사 3/3 PASS. 실제 병목은 컷 분석의 프레임 특징 추출 856.113초/동시 컷 전체 872.921초다. 동시 컷 재검사 방지와 임시 파일 오인 실패 수정의 시뮬레이터 정확한 selector 4/4 PASS. CAF VAD·공유 오디오 재사용·검증된 체크포인트 복원 최종 집중 검사 3/3 PASS, 통제 컷 ABBA 1/1 PASS. 통제 2048프레임에서 전체 19초→11.5초, 첫 컷 19초→5.5초였으나 사용자 12분 영상의 VAD 구간 길이 분포가 없어 실제 절감량은 미확정이다. XCU012P422에서 연결 iPad의 XCUITest 자동화 세션과 TestFlight 실행 1/1 PASS로 기기 자동화 전제만 확인했다. 전체 컷 첫 실행 시간과 실제 iPad 처리·저장·재열기는 OPEN. `test.md`, `ios/Reports/QUE012P421/result.md`, `ios/Reports/XCU012P422/result.md` 참조.
+
 ## QUE012S420 · 추가한 자막 대기열 시작 시 폴더 탐색기 재등장
 
 - 원인: 317 iPad의 최신 iCloud 로그에는 영상 메타데이터 읽기와 자동 자막 설정 변경이 기록됐지만 대기열 실행 이벤트는 없다. 현재 `ContentView.startBatchCaptionQueue`는 항목이 있어도 모음 폴더가 비어 있으면 시작 대신 폴더 탐색기를 연다.

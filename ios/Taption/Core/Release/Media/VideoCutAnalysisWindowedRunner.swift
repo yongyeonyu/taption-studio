@@ -12,6 +12,14 @@ nonisolated struct VideoCutAnalysisWindow: Equatable, Sendable {
 
     static let contentFrameCount = 4_096
     static let contextFrameCount = 256
+    // VAD islands keep the sealed runtime's 36/20/15-frame lookaround while
+    // avoiding repeated 256-frame decode on both sides of short speech gaps.
+    static let speechInspectionContextFrameCount = 64
+
+    static func contextFrames(for inspection: VideoCutAnalysisInspectionPlan) -> Int {
+        inspection.skippedFrameCount > 0
+            ? speechInspectionContextFrameCount : contextFrameCount
+    }
 
     /// Explicit A/B lane only; shipping behavior stays on the validated bound.
     static func configuredContentFrames(environment: [String: String]) -> Int {

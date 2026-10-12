@@ -282,8 +282,8 @@ actor BatchCaptionQueueStore {
         try fileManager.copyItem(at: TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: original),
             to: staging.appendingPathComponent("project.assets", isDirectory: true))
         for (relative, proof) in proofs {
-            if relative.hasPrefix("project.assets/"),
-               BatchCaptionQueueProjectProofs.isAtomicWaveformStagingAsset(URL(fileURLWithPath: relative).lastPathComponent) { continue }
+            if relative == "project.assets/" + URL(fileURLWithPath: relative).lastPathComponent,
+               BatchCaptionQueueProjectProofs.isAtomicProjectStagingAsset(URL(fileURLWithPath: relative).lastPathComponent) { continue }
             guard validates(proof, at: staging.appendingPathComponent(relative)) else {
                 throw BatchCaptionQueueError.invalidSnapshot
             }

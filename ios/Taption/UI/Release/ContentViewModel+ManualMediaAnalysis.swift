@@ -749,6 +749,7 @@ extension ContentViewModel {
                 totalFrames: totalFrames, fps: fps, precisionStep: precisionStep,
                 speechRanges: speechRanges, hasCompletedVAD: hasCompletedVAD
             )
+            let cutWindowContextFrames = VideoCutAnalysisWindow.contextFrames(for: inspection)
             let usesWindowedAnalysis = inspection.skippedFrameCount > 0
                 || VideoCutAnalysisWindow.requiresWindowing(
                     totalFrames: totalFrames, environment: windowEnvironment
@@ -948,7 +949,7 @@ extension ContentViewModel {
                                     "content_frames": .int(cutWindowContentFrames),
                                     "window_policy": .string(cutWindowContentFrames == 8_192
                                         ? "experimental_8192" : "default_4096"),
-                                    "context_frames": .int(VideoCutAnalysisWindow.contextFrameCount),
+                                    "context_frames": .int(cutWindowContextFrames),
                                     "status": .string("started")
                                 ])
                             }
@@ -963,6 +964,7 @@ extension ContentViewModel {
                                 pacesForInteractionAndHeat: intent.pacesForInteractionAndHeat,
                                 cancellationToken: cancellationToken,
                                 contentFrames: cutWindowContentFrames,
+                                contextFrames: cutWindowContextFrames,
                                 inspection: inspection,
                                 progress: { localProgress, overallFraction in
                                     Task { @MainActor in

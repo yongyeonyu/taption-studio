@@ -881,6 +881,53 @@ struct BatchCaptionQueueStoreTests {
         #expect(!(try await store.validatesProject(proofs, jobID: jobID, itemID: itemID)))
     }
 
+    @Test func nativeProjectProofsIgnoreOwnedSourceSubtitleStagingAcrossCaptureAndEditableCopy() async throws {
+        let fixture = try Fixture()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let store = BatchCaptionQueueStore(rootURL: fixture.root)
+        let jobID = UUID(), itemID = UUID()
+        let project = try await store.projectURL(jobID: jobID, itemID: itemID)
+        let files = try fixture.writeNativeProject(at: project)
+        let assets = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: project)
+        let digest = "98b53e9a60c0a2e9"
+        let durable = "source-subtitle-overlay-\(digest).json"
+        let names = [
+            "source-subtitles-\(digest).json.tmp-\(UUID().uuidString)",
+            "source-subtitles-\(digest).manifest.json.tmp-\(UUID().uuidString)",
+            "source-subtitle-overlay-\(digest).json.tmp-\(UUID().uuidString)",
+            "source-subtitle-overlay-\(digest).manifest.json.tmp-\(UUID().uuidString)",
+        ]
+        let invalid = "source-subtitle-overlay-not-a-digest.json.tmp-\(UUID().uuidString)"
+        for name in names + [invalid, durable] {
+            try Data(name.utf8).write(to: assets.appendingPathComponent(name))
+        }
+        for name in names {
+            #expect(BatchCaptionQueueProjectProofs.isOwnedAtomicProjectStagingFile(
+                assets.appendingPathComponent(name), assets: assets))
+        }
+        #expect(!BatchCaptionQueueProjectProofs.isOwnedAtomicProjectStagingFile(
+            assets.appendingPathComponent(invalid), assets: assets))
+        let proofs = try await store.captureProjectProofs(jobID: jobID, itemID: itemID)
+        #expect(Set(proofs.keys) == Set(files.keys).union([
+            "project.assets/" + invalid, "project.assets/" + durable
+        ]))
+        var legacy = proofs
+        let transient = assets.appendingPathComponent(names[2])
+        legacy["project.assets/" + names[2]] = try BatchCaptionQueueStore.proof(at: transient)
+        for name in names { try FileManager.default.removeItem(at: assets.appendingPathComponent(name)) }
+        #expect(try await store.validatesProject(legacy, jobID: jobID, itemID: itemID))
+        var item = BatchCaptionQueueItem(id: itemID, source: .photos("owned"), displayName: "Interview.mov")
+        item.projectProofs = legacy
+        item.hasProjectSnapshot = true
+        item.phase = .completed
+        item.srtProof = try await store.writeSRT("original subtitle", jobID: jobID, itemID: itemID)
+        let editable = try await store.editableProjectURL(jobID: jobID, item: item)
+        #expect(try Data(contentsOf: editable.deletingLastPathComponent()
+            .appendingPathComponent("project.assets/" + durable)) == Data(durable.utf8))
+        #expect(!FileManager.default.fileExists(atPath: editable.deletingLastPathComponent()
+            .appendingPathComponent("project.assets/" + names[2]).path))
+    }
+
     private struct Fixture {
         let root: URL
 

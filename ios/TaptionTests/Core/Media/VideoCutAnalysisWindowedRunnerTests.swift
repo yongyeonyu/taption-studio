@@ -642,6 +642,76 @@ struct VideoCutAnalysisWindowedRunnerTests {
         #expect(recovery.frames.contains(1680))
     }
 
+    @Test func shortVADContextKeepsAuthoredEdgeCuts() async throws {
+        let fps = 30.0
+        let url = try await Self.makeFixture(
+            fps: fps, frameCount: 2048,
+            cutFrames: [120, 330, 1024, 1680, 1920]
+        )
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let inspection = VideoCutAnalysisInspectionPolicy.plan(
+            totalFrames: 2048, fps: fps, precisionStep: 5,
+            speechRanges: [.init(start: 10, end: 57)], hasCompletedVAD: true
+        )
+        #expect(VideoCutAnalysisWindow.contextFrames(for: inspection) == 64)
+        let fullInspection = VideoCutAnalysisInspectionPolicy.plan(
+            totalFrames: 2048, fps: fps, precisionStep: 10,
+            speechRanges: [.init(start: 10, end: 57)], hasCompletedVAD: true
+        )
+        #expect(VideoCutAnalysisWindow.contextFrames(for: fullInspection) == 256)
+        let output = try await VideoCutAnalysisWindowedRunner.analyze(
+            asset: AVURLAsset(url: url),
+            metadata: CutAnalysisSourceMetadata(
+                sourceFPS: fps, totalFrames: 2048, durationSeconds: 2048 / fps
+            ),
+            level: CutAnalysisLevel(validating: 5), levelQualified: false,
+            pacesForInteractionAndHeat: false,
+            cancellationToken: CutAnalysisCancellationToken(),
+            contextFrames: VideoCutAnalysisWindow.contextFrames(for: inspection),
+            inspection: inspection
+        )
+        #expect(output.result.detectedFrames == [120, 330, 1680, 1920])
+        #expect(output.result.decodedFrameCount == inspection.inspectedFrameCount)
+        #expect(output.result.sourceFPS == fps)
+    }
+
+    @Test(.timeLimit(.minutes(15)))
+    func shortVADContextKeepsCutsAtBothProductionSeams() async throws {
+        let fps = 60_000.0 / 1_001
+        let frames = 8_704
+        let authored = [2_048, 4_096, 6_144, 8_192]
+        let url = try await Self.makeFixture(
+            fps: fps, frameCount: frames, cutFrames: authored
+        )
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let inspection = VideoCutAnalysisInspectionPolicy.plan(
+            totalFrames: frames, fps: fps, precisionStep: 5,
+            speechRanges: [
+                .init(start: 67.5, end: 72),
+                .init(start: 135.9, end: 140.4)
+            ], hasCompletedVAD: true
+        )
+        #expect(inspection.skippedFrameCount > 0)
+        #expect(authored.allSatisfy(inspection.contains))
+        let asset = AVURLAsset(url: url)
+        let metadata = CutAnalysisSourceMetadata(
+            sourceFPS: fps, totalFrames: frames, durationSeconds: Double(frames) / fps
+        )
+        for contextFrames in [256, 64] {
+            let output = try await VideoCutAnalysisWindowedRunner.analyze(
+                asset: asset, metadata: metadata,
+                level: CutAnalysisLevel(validating: 5), levelQualified: false,
+                pacesForInteractionAndHeat: false,
+                cancellationToken: CutAnalysisCancellationToken(),
+                contextFrames: contextFrames, inspection: inspection
+            )
+            #expect(output.result.detectedFrames == authored)
+            #expect(output.result.decodedFrameCount == inspection.inspectedFrameCount)
+            #expect(output.result.sourceFPS == fps)
+            print("QUE012P421_SEAM context=\(contextFrames) decoded=\(output.decodedFramesIncludingContext) cuts=\(output.result.detectedFrames)")
+        }
+    }
+
     @Test func cancelledVADInspectionDoesNotDecodeOrRecover() async throws {
         let token = CutAnalysisCancellationToken()
         token.cancel()
@@ -737,6 +807,112 @@ struct VideoCutAnalysisExternalSourceTests {
     private static let sourceKey = "TAPTION_CUT_VALIDATION_MOVIE"
     private static let frameCountKey = "TAPTION_CUT_VALIDATION_FRAMES"
     private static let fpsKey = "TAPTION_CUT_VALIDATION_FPS"
+
+    /// Opt-in queue-speed comparison on the same real movie. The provided
+    /// source is read only; no user project or queue is opened.
+    @MainActor
+    @Test(.timeLimit(.minutes(60)), .enabled(if: ProcessInfo.processInfo.environment[
+        "TAPTION_QUE012P421_BENCH"
+    ] == "1"))
+    func realMovieVADInspectionKeepsInspectedCutFrames() async throws {
+        let path = try #require(ProcessInfo.processInfo.environment[Self.sourceKey])
+        let frames = try #require(Int(ProcessInfo.processInfo.environment[Self.frameCountKey] ?? ""))
+        let fps = try #require(Double(ProcessInfo.processInfo.environment[Self.fpsKey] ?? ""))
+        let asset = AVURLAsset(url: URL(fileURLWithPath: path))
+        let duration = CMTimeGetSeconds(try await asset.load(.duration))
+        let frameDuration = Double(frames) / fps
+        #expect(abs(duration - frameDuration) < 0.25)
+
+        let vadStarted = ProcessInfo.processInfo.systemUptime
+        let vad = await AudioSpeechRegionExtractor.load(from: asset, framesPerSecondHint: fps)
+        let vadSeconds = ProcessInfo.processInfo.systemUptime - vadStarted
+        #expect(vad.failureDescription == nil)
+        let speech = vad.speechRanges.compactMap { range -> WaveformSpeechRange? in
+            let end = min(range.end, frameDuration)
+            return range.start < end ? WaveformSpeechRange(start: range.start, end: end) : nil
+        }
+        let inspection = VideoCutAnalysisInspectionPolicy.plan(
+            totalFrames: frames, fps: fps, precisionStep: 0,
+            speechRanges: speech, hasCompletedVAD: vad.failureDescription == nil
+        )
+        let metadata = CutAnalysisSourceMetadata(
+            sourceFPS: fps, totalFrames: frames, durationSeconds: frameDuration
+        )
+        var runs: [[String: Any]] = []
+        var reference: [Int]?
+        var gatedReference: [Int]?
+        let gates = inspection.skippedFrameCount > 0 ? [false, true, true, false] : [false]
+        for (iteration, gated) in gates.enumerated() {
+            let collector = CutWindowCallbackRecorder()
+            var memory = MemoryPeakAccumulator()
+            memory.record(PlaybackResourceSampler.memoryOnlySample())
+            let sampler = Task { @MainActor in
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(100))
+                    guard !Task.isCancelled else { break }
+                    memory.record(PlaybackResourceSampler.memoryOnlySample())
+                }
+            }
+            defer { sampler.cancel() }
+            let started = ProcessInfo.processInfo.systemUptime
+            let output = try await VideoCutAnalysisWindowedRunner.analyze(
+                asset: asset, metadata: metadata, level: CutAnalysisLevel(validating: 0),
+                levelQualified: true, pacesForInteractionAndHeat: false,
+                cancellationToken: CutAnalysisCancellationToken(),
+                contextFrames: gated
+                    ? VideoCutAnalysisWindow.contextFrames(for: inspection)
+                    : VideoCutAnalysisWindow.contextFrameCount,
+                inspection: gated ? inspection : nil,
+                boundaryResolved: { cut, index in
+                    await collector.append(frame: cut.frame, index: index)
+                }
+            )
+            let elapsed = ProcessInfo.processInfo.systemUptime - started
+            sampler.cancel()
+            await sampler.value
+            memory.record(PlaybackResourceSampler.memoryOnlySample())
+            let cuts = output.result.detectedFrames
+            #expect(await collector.frames == cuts)
+            #expect(output.result.sourceFPS == fps)
+            #expect(output.result.totalFrames == frames)
+            if gated {
+                #expect(cuts.allSatisfy(inspection.contains))
+                if let gatedReference { #expect(cuts == gatedReference) }
+                else { gatedReference = cuts }
+            } else if let reference { #expect(cuts == reference) }
+            else { reference = cuts }
+            runs.append([
+                "iteration": iteration + 1, "gated": gated,
+                "context_frames": gated ? 64 : VideoCutAnalysisWindow.contextFrameCount,
+                "wall_sec": elapsed,
+                "first_backend_boundary_sec": await collector.firstPublicationElapsed ?? -1,
+                "decoded_frames_including_context": output.decodedFramesIncludingContext,
+                "inspected_frames": output.result.decodedFrameCount,
+                "peak_rss_bytes": memory.summary.peakRSSBytes,
+                "cuts": cuts
+            ])
+        }
+        let baselineInspectedCuts = (reference ?? []).filter(inspection.contains)
+        #expect(!baselineInspectedCuts.isEmpty)
+        if inspection.skippedFrameCount > 0 {
+            #expect(gatedReference == baselineInspectedCuts)
+        }
+        let verdict: [String: Any] = [
+            "source_frames": frames, "source_fps": fps,
+            "source_duration_sec": duration,
+            "vad_sec": vadSeconds,
+            "vad_failure": vad.failureDescription ?? "",
+            "vad_range_count": speech.count,
+            "effective_vad_applied": inspection.skippedFrameCount > 0,
+            "inspected_frames": inspection.inspectedFrameCount,
+            "skipped_frames": inspection.skippedFrameCount,
+            "baseline_inspected_cuts": baselineInspectedCuts,
+            "runs": runs,
+            "scope": "real-media simulator primary cut analysis; pacing, recovery, editor and device excluded"
+        ]
+        let data = try JSONSerialization.data(withJSONObject: verdict, options: [.sortedKeys])
+        print("QUE012P421_REAL_ABBA " + String(decoding: data, as: UTF8.self))
+    }
 
     @Test(.timeLimit(.minutes(3)), .enabled(if: ProcessInfo.processInfo.environment[Self.sourceKey] != nil))
     func externallyProvidedMovieDecodesAnOriginalFrame() async throws {

@@ -2,6 +2,44 @@ import Foundation
 
 extension ContentViewModel {
 
+        /// A queue retry may skip VAD only after its native checkpoint and
+        /// source fingerprint were validated. Media attach intentionally hides
+        /// stale VAD state, so republish the authenticated sidecar ranges after
+        /// attach completes and before the resumed cut stage is planned.
+        func restoreQueueCheckpointedSpeechRanges(_ ranges: [WaveformSpeechRange]) {
+            guard let vadProvenance = transcriptStore.snapshot.provenances.first(where: {
+                $0.purpose == "vad_silence_boundaries"
+            }),
+                  let savedFPS = vadProvenance.sourceFPS else { return }
+            guard isVideoLoaded,
+                  case .idle = waveformSpeechRegionLoadState,
+                  videoState.totalFrames > 1,
+                  videoState.normalizedFPS.isFinite,
+                  videoState.normalizedFPS > 0,
+                  abs(savedFPS - videoState.normalizedFPS) < 0.000_001,
+                  !ranges.isEmpty else { return }
+            let duration = Double(videoState.totalFrames) / videoState.normalizedFPS
+            guard ranges.allSatisfy({
+                $0.start.isFinite && $0.end.isFinite && $0.start >= 0
+                    && $0.end > $0.start && $0.end <= duration + 1 / videoState.normalizedFPS
+            }) else { return }
+            waveformSpeechRanges = ranges
+            let noiseSuppressionEnabled = vadProvenance.parameters.contains {
+                $0.key == "apm_noise_suppression" && $0.value == "on"
+            }
+            waveformSpeechRegionLoadState = .loaded(
+                requestID: UUID(), rangeCount: ranges.count,
+                detectorLabel: AudioSpeechRegionExtractor.detectorLabel(
+                    noiseSuppressionEnabled: noiseSuppressionEnabled
+                )
+            )
+            logAutomation("caption_queue_vad_checkpoint_restored", fields: [
+                "speech_range_count": .int(ranges.count),
+                "total_frames": .int(videoState.totalFrames),
+                "fps": .double(videoState.normalizedFPS)
+            ])
+        }
+
         /// Speech-analysis evidence is project-owned. A new media or project
         /// session must never inherit transcript/provenance state or the cache
         /// identity from the previously open project.

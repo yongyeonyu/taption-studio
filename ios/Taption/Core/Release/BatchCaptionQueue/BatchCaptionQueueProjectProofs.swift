@@ -113,8 +113,27 @@ nonisolated enum BatchCaptionQueueProjectProofs {
 
     nonisolated static func isAtomicProjectStagingAsset(_ name: String) -> Bool {
         if isAtomicWaveformStagingAsset(name) { return true }
+        if isAtomicSourceSubtitleStagingAsset(name) { return true }
         let prefix = AISSProjectSourceSubtitleStructureMarker.filename + ".tmp-"
         return name.hasPrefix(prefix) && UUID(uuidString: String(name.dropFirst(prefix.count))) != nil
+    }
+
+    nonisolated static func isAtomicSourceSubtitleStagingAsset(_ name: String) -> Bool {
+        guard let range = name.range(of: ".tmp-", options: .backwards),
+              UUID(uuidString: String(name[range.upperBound...])) != nil else { return false }
+        let base = String(name[..<range.lowerBound])
+        for prefix in [AISSProjectSourceSubtitleAssetStore.domainFilenamePrefix,
+                       AISSProjectSourceSubtitleAssetStore.overlayFilenamePrefix] {
+            guard base.hasPrefix(prefix) else { continue }
+            for suffix in [".json", ".manifest.json"] {
+                guard base.hasSuffix(suffix) else { continue }
+                let digest = base.dropFirst(prefix.count).dropLast(suffix.count)
+                if digest.utf8.count == 16 && digest.utf8.allSatisfy({
+                    (48...57).contains($0) || (97...102).contains($0)
+                }) { return true }
+            }
+        }
+        return false
     }
 
     nonisolated static func isAtomicWaveformStagingAsset(_ name: String) -> Bool {

@@ -273,6 +273,20 @@ enum AudioSpeechRegionExtractor {
         fusionStrategy: AudioSpeechRegionFusionStrategy = .productionDefault,
         onProgress: (@Sendable (Double) -> Void)? = nil
     ) async -> AudioSpeechRegionExtractionResult {
+        // Whisper's reusable audio is a CAF. On iOS 27 AVURLAsset can reject
+        // its duration even though AVAudioFile reads the same PCM successfully.
+        // Keep this path streaming so long queue items do not allocate all audio.
+        if url.pathExtension.lowercased() == "caf",
+           let file = try? AVAudioFile(
+               forReading: url, commonFormat: .pcmFormatInt16, interleaved: true
+           ) {
+            return await loadPCMFile(
+                file, framesPerSecondHint: framesPerSecondHint,
+                sensitivitySettings: sensitivitySettings.normalized,
+                noiseSuppressionEnabled: noiseSuppressionEnabled,
+                fusionStrategy: fusionStrategy, onProgress: onProgress
+            )
+        }
         let asset = CameraProxyVideoAsset.make(
             url: url,
             options: [AVURLAssetPreferPreciseDurationAndTimingKey: false]
@@ -373,6 +387,134 @@ enum AudioSpeechRegionExtractor {
                     ? "cancelled"
                     : "speech_region_extraction_failed"
             )
+        }
+    }
+
+    private static func loadPCMFile(
+        _ file: AVAudioFile,
+        framesPerSecondHint: Double?,
+        sensitivitySettings: WaveformVADSensitivitySettings,
+        noiseSuppressionEnabled: Bool,
+        fusionStrategy: AudioSpeechRegionFusionStrategy,
+        onProgress: (@Sendable (Double) -> Void)?
+    ) async -> AudioSpeechRegionExtractionResult {
+        let sampleRate = Int(file.processingFormat.sampleRate.rounded())
+        let channelCount = Int(file.processingFormat.channelCount)
+        let duration = sampleRate > 0
+            ? SourceDurationQuantization.resolve(
+                rawDuration: Double(file.length) / Double(sampleRate),
+                framesPerSecondHint: framesPerSecondHint,
+                reason: "speech_region"
+            ).duration
+            : 0
+        let analysisProvenance = provenance(
+            sensitivitySettings: sensitivitySettings,
+            noiseSuppressionEnabled: noiseSuppressionEnabled,
+            fusionStrategy: fusionStrategy,
+            sourceFPS: framesPerSecondHint
+        )
+        func failure(_ reason: String) -> AudioSpeechRegionExtractionResult {
+            AudioSpeechRegionExtractionResult(
+                speechRanges: [], duration: duration,
+                detectorLabel: detectorLabel(noiseSuppressionEnabled: noiseSuppressionEnabled),
+                detectorSource: detectorSource(noiseSuppressionEnabled: noiseSuppressionEnabled),
+                provenance: analysisProvenance, failureDescription: reason
+            )
+        }
+        guard duration > 0 else { return failure("invalid_media_duration") }
+        guard (8_000...192_000).contains(sampleRate),
+              (1...8).contains(channelCount),
+              file.processingFormat.isInterleaved else {
+            return failure("unsupported_audio_format")
+        }
+
+        do {
+            // One source second per read keeps resampling drift and peak memory
+            // bounded. The common 16-kHz mono cache is passed through unchanged.
+            guard let buffer = AVAudioPCMBuffer(
+                pcmFormat: file.processingFormat,
+                frameCapacity: AVAudioFrameCount(sampleRate)
+            ) else { return failure("audio_buffer_unavailable") }
+            let preferredRate = OfflineVADTuning.preferredSampleRate
+            let detector = try VoiceInputWebRTCVADStream(
+                sampleRate: preferredRate, mode: sensitivitySettings.mode,
+                detectorLabel: detectorLabel(noiseSuppressionEnabled: noiseSuppressionEnabled),
+                detectorSource: detectorSource(noiseSuppressionEnabled: noiseSuppressionEnabled),
+                frameDurationMilliseconds: sensitivitySettings.frameDurationMilliseconds,
+                minimumSpeechDuration: sensitivitySettings.minimumSpeechDuration,
+                silenceHoldDuration: sensitivitySettings.silenceHoldDuration,
+                leadingPadding: sensitivitySettings.leadingPadding,
+                trailingPadding: sensitivitySettings.trailingPadding
+            )
+            let noiseSuppressor = noiseSuppressionEnabled
+                ? try WebRTCAPMNoiseSuppressor(sampleRate: preferredRate) : nil
+            let energyFrameSampleCount = max(
+                1, preferredRate * sensitivitySettings.frameDurationMilliseconds / 1_000
+            )
+            var energy = EnergyFrameAmplitudeAccumulator(
+                frameSampleCount: energyFrameSampleCount,
+                expectedFrameCapacity: max(1, Int((duration * Double(preferredRate)
+                    / Double(energyFrameSampleCount)).rounded(.up)) + 1)
+            )
+            var segments: [VoiceInputVADSegment] = []
+            var processedDuration = 0.0
+            var progressState = WaveformProgressPublishState(
+                startUptime: ProcessInfo.processInfo.systemUptime
+            )
+            while file.framePosition < file.length {
+                try Task.checkCancellation()
+                try await BackgroundAnalysisCheckpointPolicy.checkpoint()
+                let remaining = file.length - file.framePosition
+                try file.read(into: buffer, frameCount: AVAudioFrameCount(
+                    min(Int64(sampleRate), remaining)
+                ))
+                let received = Int(buffer.frameLength)
+                guard received > 0,
+                      let pointer = UnsafeMutableAudioBufferListPointer(buffer.mutableAudioBufferList)
+                        .first?.mData?.assumingMemoryBound(to: Int16.self) else {
+                    return failure("audio_read_failed")
+                }
+                let raw = UnsafeBufferPointer(start: pointer, count: received * channelCount)
+                let mono = downmixInterleavedInt16ToMono(raw, channelCount: channelCount)
+                let prepared = sampleRate == preferredRate ? mono : resampleMonoInt16(
+                    mono, fromSampleRate: sampleRate, toSampleRate: preferredRate
+                )
+                let processed = try noiseSuppressor?.append(prepared) ?? prepared
+                if !processed.isEmpty {
+                    energy.append(processed)
+                    segments.append(contentsOf: try detector.consume(samples: processed))
+                }
+                processedDuration += Double(prepared.count) / Double(preferredRate)
+                publishProgressIfNeeded(
+                    processedDuration: processedDuration, duration: duration,
+                    progressPublishState: &progressState, onProgress: onProgress
+                )
+            }
+            try Task.checkCancellation()
+            if let trailing = try noiseSuppressor?.finalize(), !trailing.isEmpty {
+                energy.append(trailing)
+                segments.append(contentsOf: try detector.consume(samples: trailing))
+            }
+            segments.append(contentsOf: try detector.finalize(at: duration))
+            let vadRanges = normalizeSpeechRanges(
+                from: segments, durationLimit: duration,
+                mergeGapTolerance: sensitivitySettings.mergeGapTolerance
+            )
+            let energyRanges = detectEnergySpeechRanges(
+                from: energy.finalize(), sampleRate: preferredRate,
+                sensitivitySettings: sensitivitySettings, fusionStrategy: fusionStrategy
+            )
+            return AudioSpeechRegionExtractionResult(
+                speechRanges: refineSpeechRanges(
+                    vadRanges: vadRanges, energyRanges: energyRanges,
+                    durationLimit: duration, sensitivitySettings: sensitivitySettings,
+                    fusionStrategy: fusionStrategy
+                ),
+                duration: duration, detectorLabel: detector.detectorLabel,
+                detectorSource: detector.detectorSource, provenance: analysisProvenance
+            )
+        } catch {
+            return failure(Task.isCancelled ? "cancelled" : "speech_region_extraction_failed")
         }
     }
 

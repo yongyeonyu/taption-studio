@@ -2356,8 +2356,8 @@ extension ContentViewModel {
     }
 
     /// A cancelled run may leave an in-memory cache entry after its temporary
-    /// CAF has been purged or become unreadable. Validate the exact AVAsset
-    /// track load used by the next recognition window before reusing it.
+    /// audio has been purged or become unreadable. Probe CAF via the PCM reader
+    /// used by VAD/recognition; retain the asset check for other formats.
     nonisolated static func whisperRecognitionSharedClipAudioCacheIsReusable(
         _ cache: WhisperRecognitionSharedClipAudioCache
     ) async -> Bool {
@@ -2366,6 +2366,19 @@ extension ContentViewModel {
               let values = try? audioURL.resourceValues(forKeys: [.fileSizeKey]),
               (values.fileSize ?? 0) > 0 else {
             return false
+        }
+        if audioURL.pathExtension.lowercased() == "caf" {
+            // The VAD and recognition owners both read this PCM through
+            // AVAudioFile. AVURLAsset can reject the duration of an otherwise
+            // valid extracted CAF and needlessly force another extraction.
+            guard let file = try? AVAudioFile(
+                forReading: audioURL, commonFormat: .pcmFormatInt16, interleaved: true
+            ), file.length > 0, file.processingFormat.sampleRate > 0,
+                  let probe = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 1),
+                  (try? file.read(into: probe, frameCount: 1)) != nil else {
+                return false
+            }
+            return probe.frameLength == 1
         }
         do {
             let asset = AVURLAsset(url: audioURL)

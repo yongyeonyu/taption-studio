@@ -292,6 +292,10 @@ final class BatchCaptionQueueProcessingAdapter {
         item.error = nil
         item.phase = .preparing
         try await checkpoint(item)
+        let itemStartedAt = ProcessInfo.processInfo.systemUptime
+        model.logAutomation("caption_queue_item_started", fields: [
+            "job_id": .string(job.id.uuidString), "item_id": .string(item.id.uuidString)
+        ])
         let savedSRT = try await store.srtURL(jobID: job.id, itemID: item.id, revisionID: item.artifactRevisionID)
         let savedMovie = try await store.movieURL(jobID: job.id, itemID: item.id, revisionID: item.artifactRevisionID)
         let validSRT = await store.validates(item.srtProof, at: savedSRT)
@@ -320,11 +324,27 @@ final class BatchCaptionQueueProcessingAdapter {
         // checkpoint. Reopening a damaged bundle must never silently degrade
         // into a successful recognition with zero subtitles.
         let canRestore = validProject
+        if !canRestore, item.srtDelivered, let deliveredProof = item.srtProof {
+            // Early SRT delivery may outlive an interrupted movie render. If
+            // its native checkpoint later needs regeneration, replace only
+            // bytes that still match this queue-owned delivery proof.
+            item.replaceableSRTProof = deliveredProof
+        }
         if canRestore {
             let url = try await store.projectURL(jobID: job.id, itemID: item.id, revisionID: item.artifactRevisionID)
             model.exitEditorSession()
             guard model.loadFCPXMLProject(from: url) else { throw BatchCaptionQueueError.invalidSnapshot }
+            // The project sidecar restores these ranges synchronously. Media
+            // reattachment clears its visible waveform/VAD state while loading,
+            // so retain only a verified completed VAD checkpoint across it.
+            let checkpointedSpeechRanges = item.completedStages.contains(.vad)
+                ? model.waveformSpeechRanges : []
             try await awaitProjectMedia(using: model)
+            if !checkpointedSpeechRanges.isEmpty,
+               original.sourceFingerprint != nil,
+               model.loadedAISSProjectURL?.standardizedFileURL == url.standardizedFileURL {
+                model.restoreQueueCheckpointedSpeechRanges(checkpointedSpeechRanges)
+            }
         } else if let edited = item.reanalysisProject {
             BatchCaptionQueueProjectProofs.invalidateStageResults(in: &item)
             let url = try edited.resolve()
@@ -410,6 +430,20 @@ final class BatchCaptionQueueProcessingAdapter {
                     throw error
                 }
                 if !item.completedStages.contains(stage) { item.completedStages.append(stage) }
+                // Auto Caption can finish after its concurrent cut lane. The
+                // saved native checkpoint already contains that cut result;
+                // record both stages together so a pause cannot repeat the scan.
+                if stage == .autoCaption, settings.stages.contains(.cutAnalysis),
+                   let cutRequestID = model.combinedAutoCaptionConcurrentCutAnalysisRequestID,
+                   model.cutBoundaryDetectionLastTerminalRequestID == cutRequestID,
+                   (model.cutBoundaryDetectionLastStatus.hasPrefix("clip_analysis_ok")
+                    || model.cutBoundaryDetectionLastStatus.hasPrefix("clip_analysis_empty")) {
+                    if !item.completedStages.contains(.cutAnalysis) { item.completedStages.append(.cutAnalysis) }
+                    model.logAutomation("caption_queue_concurrent_cut_checkpointed", fields: [
+                        "job_id": .string(job.id.uuidString), "item_id": .string(item.id.uuidString),
+                        "cut_request_id": .string(cutRequestID.uuidString)
+                    ])
+                }
                 if stage == .autoCaption { item.subtitleCount = captionCount() }
                 try await checkpoint(item)
             }
@@ -458,10 +492,32 @@ final class BatchCaptionQueueProcessingAdapter {
             item.srtProof = try await store.writeSRT(srt, jobID: job.id, itemID: item.id, revisionID: item.artifactRevisionID)
             try await checkpoint(item)
         }
+        guard let srtProof = item.srtProof else { throw BatchCaptionQueueError.invalidSnapshot }
+        // Deliver the durable subtitle result before burning the movie so a
+        // long render does not delay access to the already completed captions.
+        // The receipt is checkpointed independently for interruption/retry.
+        let srtDestination = output.subtitles.appendingPathComponent(names.srtFilename)
+        if item.srtDelivered, item.srtDeliveryURL?.standardizedFileURL != srtDestination.standardizedFileURL {
+            item.srtDelivered = false
+            try await checkpoint(item)
+        }
+        try await store.deliverFile(from: srtURL, to: srtDestination, proof: srtProof,
+            replacing: item.replaceableSRTProof)
+        item.srtDelivered = true
+        item.srtDeliveryURL = srtDestination
+        try await checkpoint(item)
+        model.logAutomation("caption_queue_srt_delivered", fields: [
+            "job_id": .string(job.id.uuidString), "item_id": .string(item.id.uuidString),
+            "elapsed_seconds": .double(max(0, ProcessInfo.processInfo.systemUptime - itemStartedAt))
+        ])
         if !item.isNoSpeech, !(await store.validates(item.movieProof, at: movieURL)) {
             try requireForegroundOrBackgroundGPU()
             item.phase = .exporting
             try await checkpoint(item)
+            let movieStartedAt = ProcessInfo.processInfo.systemUptime
+            model.logAutomation("caption_queue_movie_render_started", fields: [
+                "job_id": .string(job.id.uuidString), "item_id": .string(item.id.uuidString)
+            ])
             let captions = model.effectiveSubtitlePresentationSubtitles(for: model.correctedSubtitlesForCurrentFPS())
             let plan = try SubtitleVideoExportRenderer.makePlan(
                 subtitles: captions, settings: settings.project.subtitleStyle, outputFormat: .mov,
@@ -491,25 +547,15 @@ final class BatchCaptionQueueProcessingAdapter {
             model.logAutomation("caption_queue_movie_rendered", fields: [
                 "item_id": .string(item.id.uuidString), "fps": .double(item.media.fps),
                 "duration": .double(item.media.duration), "encoder": .string(rendered.1.encodingBackend),
-                "sha256": .string(item.movieProof?.sha256 ?? "")
+                "sha256": .string(item.movieProof?.sha256 ?? ""),
+                "elapsed_seconds": .double(max(0, ProcessInfo.processInfo.systemUptime - movieStartedAt))
             ])
         }
         item.phase = .saving
         try await checkpoint(item)
         queue?.updateProgress(0.92, force: true)
-        guard let srtProof = item.srtProof else { throw BatchCaptionQueueError.invalidSnapshot }
         // Delivery is idempotent per output. A partial success is retained even
         // when the other destination disappears or the app is interrupted.
-        let srtDestination = output.subtitles.appendingPathComponent(names.srtFilename)
-        if item.srtDelivered, item.srtDeliveryURL?.standardizedFileURL != srtDestination.standardizedFileURL {
-            item.srtDelivered = false
-            try await checkpoint(item)
-        }
-        try await store.deliverFile(from: srtURL, to: srtDestination, proof: srtProof,
-            replacing: item.replaceableSRTProof)
-        item.srtDelivered = true
-        item.srtDeliveryURL = srtDestination
-        try await checkpoint(item)
         if !item.isNoSpeech {
             guard let proof = item.movieProof else { throw BatchCaptionQueueError.invalidSnapshot }
             switch item.source {
