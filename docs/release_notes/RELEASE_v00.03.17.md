@@ -4,7 +4,7 @@
 - Document version: `00.03.17-ios`
 - App build number: `321`
 - Request: `REV013N440`. 320 후보 교차 리뷰에서 확인한 무음 컷·사진 출력 경로를 보완한 다음 iPad와 TestFlight Internal에 전달한다.
-- Candidate source: 이 노트를 포함해 main에 고정한 정확한 앱 소스 커밋. 전체 SHA와 설치 readback은 이번 `handoff/` 주기에 기록한다.
+- Candidate source: `b6aa99bdd0da1d4a5348c54c61753753fc53f118`. TestFlight iPad 앱의 세부 버전 화면에서도 전체 SHA가 일치한다.
 
 ## Changes
 
@@ -14,7 +14,8 @@
 ## Evidence status
 
 - 수정 전 실패 재현, 수정 후 iPad Pro M5 iOS 27 시뮬레이터의 관련 17개 검사 통과와 이전 HDR·스마트 컷 검사 재사용 근거는 `ios/Reports/REV013N440/result.md`에 있다.
-- 버전 체크포인트, 소스 SHA 고정, 기기 빌드·iPad 다운로드/실행, TestFlight 처리와 Internal 노출은 각각 확인한 뒤 같은 보고서에 기록한다.
+- 321 버전 체크포인트 exact 1/1, clean main 후보 고정·푸시, 아카이브/IPA 버전·소스 SHA·서명, TestFlight 업로드 `VALID`·Internal/테스터 1명 노출을 확인했다.
+- iPad에서 TestFlight 321을 실제 설치·실행하고 앱 세부 버전의 전체 소스 SHA를 읽었다. 기존 문서 286파일의 경로·크기·수정 시각과 대기열 3,970파일의 경로가 유지됐다. 대기열 메타데이터 3파일은 재실행 중 갱신됐다. 세부 근거는 `ios/Reports/REV013N440/result.md`와 `handoff/00.03.17-321-20261012T233519Z/summary.md`에 있다.
 
 ## Candidate-specific unproved gates
 
