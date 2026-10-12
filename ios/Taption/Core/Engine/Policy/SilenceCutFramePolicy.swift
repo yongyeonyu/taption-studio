@@ -22,10 +22,15 @@ nonisolated enum SilenceCutFramePolicy {
         let minimumFrames = max(1, FrameClockSync.frame(
             for: minimumSilenceSeconds, fps: normalizedFPS, mode: .ceil
         ))
+        let duration = Double(totalFrames) / normalizedFPS
+        // A partial VAD result is not proof that its unreported intervals are
+        // silent. Fail closed before deriving any destructive complement.
+        guard speechRanges.allSatisfy({
+            $0.start.isFinite && $0.end.isFinite && $0.start >= 0
+                && $0.start < duration && $0.end > $0.start
+                && $0.end <= duration + 1 / normalizedFPS
+        }) else { return [] }
         let speech = speechRanges.compactMap { range -> Range<Int>? in
-            guard range.start.isFinite, range.end.isFinite, range.end > range.start else {
-                return nil
-            }
             let start = max(0, FrameClockSync.frame(
                 for: range.start, fps: normalizedFPS, mode: .floor
             ))
@@ -34,7 +39,7 @@ nonisolated enum SilenceCutFramePolicy {
             ))
             return start < end ? start..<end : nil
         }.sorted { lhs, rhs in lhs.lowerBound < rhs.lowerBound }
-        guard !speech.isEmpty else { return [] }
+        guard speech.count == speechRanges.count else { return [] }
 
         var merged: [Range<Int>] = []
         for range in speech {

@@ -14,7 +14,7 @@ extension ContentViewModelTests {
         let model = ContentViewModel(previewMode: false)
         model.selectedVideoURL = url
         model.videoState = VideoPresentationState(
-            currentTime: 0, duration: 2, currentFrame: 0,
+            currentTime: 1.5, duration: 2, currentFrame: 45,
             totalFrames: 60, fps: 30, resolution: CGSize(width: 160, height: 90),
             sourceName: url.lastPathComponent
         )
@@ -39,6 +39,7 @@ extension ContentViewModelTests {
         #expect(model.nleTimelineClips[0].sourceStartFrame == 9)
         #expect(model.nleTimelineClips[0].sourceEndFrame == 51)
         #expect(model.videoState.totalFrames == 42)
+        #expect(model.videoState.currentFrame == 36)
         #expect(model.subtitleEditHistory.undoCount == undoCount + 1)
         #expect(model.currentWhisperMenuRecognitionSource()?.recognitionMediaSource == "nle_player_asset")
         let duration = try await model.player?.currentItem?.asset.load(.duration)

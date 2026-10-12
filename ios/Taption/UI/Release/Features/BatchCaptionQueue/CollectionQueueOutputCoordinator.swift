@@ -74,6 +74,9 @@ final class CollectionQueueOutputCoordinator: ObservableObject {
                 self.isRunning = false
             }
             do {
+                if request.destination == .photos {
+                    try await BatchCaptionQueuePhotosDelivery.ensureReadWriteAccess()
+                }
                 try await protectEditor()
                 var children: [CollectionCutExportCoordinator.PreparedChild] = []
                 for item in items {
@@ -160,6 +163,7 @@ final class CollectionQueueOutputCoordinator: ObservableObject {
                             throw BatchCaptionQueueError.ambiguousDelivery
                         }
                     }
+                    try Task.checkCancellation()
                     self.progress = Double(index + 1) / Double(batches.count)
                 }
                 queue.message = skippedWithoutSubtitles

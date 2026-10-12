@@ -2,6 +2,13 @@
 
 기존 항목의 `test.md` 완료 근거 참조는 정리 전 Git 이력에서 찾는다. 현재 미완료 판정은 아래 조건과 `test.md`, 해당 `ios/Reports/` 근거를 따른다.
 
+## REV013N440 · 320 후보 교차 코드 리뷰와 다음 iPad/TestFlight 후보
+
+- 원인: 320 후보는 무음 컷·대기열 출력·정밀도·HDR·테마·편집 연결을 한 번에 포함해 소유자 사이의 데이터 보존·취소·프레임/색·출력 회귀를 배포 전 다시 확인해야 한다.
+- 해결/허용 경로: 320 후보의 변경을 컷/VAD·대기열/저장·영상/오디오·UI/설정으로 나누어 현재 코드와 집중 검사를 독립적으로 검토한다. 확인된 결함의 정확한 소유 경로와 이유를 기록한 뒤 해당 코드·검사만 수정한다. 검토 기록은 `temp.md`, `test.md`, `ios/Reports/REV013N440/`에 둔다. 소스 동결 후 버전 네 소유자와 새 릴리스 노트를 함께 갱신한다.
+- 확인된 수정 소유자: 삭제 후 플레이헤드가 옛 프레임에 남는 `Core/Engine/NLE/SilenceCutEditPlanner.swift`·`UI/Release/ContentViewModel+SilenceCutEditing.swift`와 `SilenceCutEditPlannerTests.swift`·`ContentViewModelTests+NLERuntimeRestore.swift`; 영상 범위 밖 VAD를 일부만 버리고 삭제하는 `Core/Engine/Policy/SilenceCutFramePolicy.swift`와 `SilenceCutFramePolicyTests.swift`; 사진 추가만 허용일 때 저장 후 검증 실패하는 `Core/Release/BatchCaptionQueue/BatchCaptionQueuePhotosDelivery.swift`·`UI/Release/Features/BatchCaptionQueue/CollectionQueueOutputCoordinator.swift`와 `CollectionQueueOutputCoordinatorTests.swift`. 다른 소유자는 추가 근거를 먼저 기록한다.
+- 검증 기준: 결함별 재현/부정 대조와 정확한 selector 실행, 지역화·문서·버전 계약, iPad/iPhone 시뮬레이터 관련 빌드를 확인한다. 승인된 변경만 clean main에 커밋·정상 푸시하고, 같은 SHA에서 기기 빌드·iPad 설치·실행·버전/소스 readback과 TestFlight archive·업로드·처리·Internal 그룹/테스터 노출을 각각 증명한다. 사용자 프로젝트·대기열·원본은 보존하고 실제 영상 품질/장시간 동작은 실행한 범위만 판정한다.
+
 ## HDR013T435 · IMG_2153 전환 효과의 iPhone HDR 색감 변형
 
 - 원인 조사: iPad 00.03.15(319)의 `IMG_2153`은 사진 보관함 `IMG_2153.MOV` 한 개를 두 클립으로 편집한 프로젝트다. 전환 편집 시 540×960 H.264 캐시가 재사용됐지만, 시험 HLG 캐시에는 HDR 태그가 남고 평균 RGB도 근접해 이를 직접 원인으로 볼 수 없다. 반면 단색 HLG의 사용자 화면 전환 합성에서는 픽셀 버퍼의 입력·출력 색 공간이 모두 nil이어서 선형 BT.2020 대체값으로 렌더링되고, 결과에 HLG 태그가 붙어 주황색이 빨강으로 바뀌는 현상을 재현했다. 대표님은 색 변화가 편집 미리보기에서 발생한다고 확인했다. 실제 원본의 HDR/Dolby Vision 형식과 출력에도 같은 현상이 있는지는 미확인이다.

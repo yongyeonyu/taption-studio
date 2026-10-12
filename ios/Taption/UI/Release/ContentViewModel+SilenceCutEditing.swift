@@ -111,7 +111,11 @@ extension ContentViewModel {
            !rebuilt.contains(where: { $0.id == selectedNLEClipID }) {
             self.selectedNLEClipID = rebuilt.first?.id
         }
-        let focusFrame = min(videoState.currentFrame, max(0, remainingFrames - 1))
+        let focusFrame = SilenceCutEditPlanner.playbackFrame(
+            afterRemoving: plan.removedRanges,
+            previousFrame: videoState.currentFrame,
+            remainingFrames: remainingFrames
+        )
         refreshNLETimelinePresentation(
             focusFrame: focusFrame,
             sourceName: rebuilt.first(where: { $0.id == selectedNLEClipID })?.displayName

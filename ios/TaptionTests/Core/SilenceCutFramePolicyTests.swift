@@ -35,4 +35,16 @@ final class SilenceCutFramePolicyTests: XCTestCase {
             speechRanges: [], totalFrames: 600, fps: 30
         ), [])
     }
+
+    func testOutOfMediaSpeechRangeRefusesAutomaticDeletion() {
+        let valid = WaveformSpeechRange(start: 1, end: 2)
+        let outside = WaveformSpeechRange(start: 12, end: 13)
+        XCTAssertEqual(SilenceCutFramePolicy.removableRanges(
+            speechRanges: [valid, outside], totalFrames: 300, fps: 30
+        ), [])
+        XCTAssertEqual(SilenceCutFramePolicy.removableRanges(
+            speechRanges: [valid, WaveformSpeechRange(start: -2, end: -1)],
+            totalFrames: 300, fps: 30
+        ), [])
+    }
 }

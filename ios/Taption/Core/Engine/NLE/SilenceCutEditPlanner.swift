@@ -116,4 +116,17 @@ nonisolated enum SilenceCutEditPlanner {
         }
         return frame - removedBefore
     }
+
+    static func playbackFrame(
+        afterRemoving removedRanges: [Range<Int>],
+        previousFrame: Int,
+        remainingFrames: Int
+    ) -> Int {
+        guard remainingFrames > 0 else { return 0 }
+        let retainedFrame = survivingFrame(previousFrame, removedRanges: removedRanges)
+            ?? removedRanges.first(where: { $0.contains(previousFrame) })
+                .flatMap { survivingFrame($0.lowerBound, removedRanges: removedRanges) }
+            ?? previousFrame
+        return min(max(0, retainedFrame), remainingFrames - 1)
+    }
 }

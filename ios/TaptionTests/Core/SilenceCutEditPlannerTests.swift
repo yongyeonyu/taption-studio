@@ -37,6 +37,18 @@ final class SilenceCutEditPlannerTests: XCTestCase {
         XCTAssertEqual(SilenceCutEditPlanner.survivingFrame(
             84, removedRanges: deleted.removedRanges
         ), 42)
+        XCTAssertEqual(SilenceCutEditPlanner.playbackFrame(
+            afterRemoving: deleted.removedRanges, previousFrame: 100,
+            remainingFrames: 84
+        ), 58)
+        XCTAssertEqual(SilenceCutEditPlanner.playbackFrame(
+            afterRemoving: deleted.removedRanges, previousFrame: 75,
+            remainingFrames: 84
+        ), 42)
+        XCTAssertEqual(SilenceCutEditPlanner.playbackFrame(
+            afterRemoving: deleted.removedRanges, previousFrame: 275,
+            remainingFrames: 84
+        ), 83)
         XCTAssertEqual(deleted.clips.map(\.sourceFrameCount).reduce(0, +), 84)
     }
 

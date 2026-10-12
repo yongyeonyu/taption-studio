@@ -3,6 +3,24 @@ import Foundation
 import Photos
 
 nonisolated enum BatchCaptionQueuePhotosDelivery {
+    /// Explicit exports verify the saved resource by reading it back. Resolve
+    /// that permission before creating an asset; add-only access would allow a
+    /// save that the verifier must then report as a failure.
+    static func ensureReadWriteAccess(
+        authorizationStatus: () -> PHAuthorizationStatus = {
+            PHPhotoLibrary.authorizationStatus(for: .readWrite)
+        },
+        requestAuthorization: () async -> PHAuthorizationStatus = {
+            await PHPhotoLibrary.requestAuthorization(for: .readWrite)
+        }
+    ) async throws {
+        let current = authorizationStatus()
+        let resolved = current == .notDetermined ? await requestAuthorization() : current
+        guard resolved == .authorized || resolved == .limited else {
+            throw BatchCaptionQueueError.accessExpired
+        }
+    }
+
     static func existingNames() throws -> Set<String> {
         let status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
         guard status == .authorized || status == .limited else { throw BatchCaptionQueueError.accessExpired }

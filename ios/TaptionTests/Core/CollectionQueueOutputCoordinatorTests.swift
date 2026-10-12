@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import Photos
 import Testing
 @testable import Taption
 
@@ -14,6 +15,31 @@ struct CollectionQueueOutputCoordinatorTests {
             item("scene10.mp4"), item("scene2.mp4"), item("scene1.mp4")
         ])
         #expect(ordered.map(\.displayName) == ["scene1.mp4", "scene2.mp4", "scene10.mp4"])
+    }
+
+    @Test func photosOutputRequiresReadableAccessBeforeAnyAssetIsCreated() async throws {
+        var requestCount = 0
+        do {
+            try await BatchCaptionQueuePhotosDelivery.ensureReadWriteAccess(
+                authorizationStatus: { .denied },
+                requestAuthorization: {
+                    requestCount += 1
+                    return .authorized
+                }
+            )
+            Issue.record("Add-only export could save before its readback is authorized")
+        } catch BatchCaptionQueueError.accessExpired {
+            #expect(requestCount == 0)
+        }
+
+        try await BatchCaptionQueuePhotosDelivery.ensureReadWriteAccess(
+            authorizationStatus: { .notDetermined },
+            requestAuthorization: {
+                requestCount += 1
+                return .limited
+            }
+        )
+        #expect(requestCount == 1)
     }
 
     @Test func combinedSRTUsesEditedChildCutsAndCumulativeTimelineOffsets() throws {
