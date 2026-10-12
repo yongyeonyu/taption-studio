@@ -17,7 +17,8 @@
 
 - iPad Pro M5·iPhone 17e iOS 27.0 시뮬레이터의 네 기능 통합 집중 검사 각 236/236 PASS·실패/스킵 0. 이후 WebM 표준화 OFF 시 불필요한 Opus 재디코딩을 막고 관련 AV1/WebM·음량·작업 검사 각 33/33 PASS·실패/스킵 0을 확인했다. 정확한 xcresult는 `test.md`의 FCK012R417과 `ios/Reports/FCK012R417/`에 기록한다.
 - FFmpeg 독립 PCM oracle 대비 48 kHz LUFS/true-peak 오차를 검사하고, AAC 측정→gain→인코딩→재측정은 두 시뮬레이터에서 실행했다. Safari 시뮬레이터의 WebVTT cue 시각·빈 구간 표시를 확인했다. localization catalog, plist, Swift 구문, 변경 공백 검사 PASS.
-- 버전 정적 검증 PASS 및 `TaptionTests/versionMatchesCurrentReleaseCheckpoint()` exact 1/1 PASS·실패/스킵 0 (`ios/Reports/FCK012R417/test-317-checkpoint.xcresult`). Archive/export/upload, ASC VALID·Internal 그룹/테스터 가시성과 main 원격 SHA는 전달 단계에서 별도로 기록한다.
+- 버전 정적 검증 PASS 및 `TaptionTests/versionMatchesCurrentReleaseCheckpoint()` exact 1/1 PASS·실패/스킵 0 (`ios/Reports/FCK012R417/test-317-checkpoint.xcresult`). 후보 앱 소스 커밋 `1abef49cd446df71bb4fa1671334a7490358666f`는 main 원격 SHA와 일치했고, 317 아카이브/IPA 안의 provenance에서도 읽혔다. Archive/export/upload exit 0, IPA 깊은 Apple Distribution 서명 검증 PASS.
+- ASC 빌드 317은 `VALID`·`IN_BETA_TESTING`. 기존 Internal 그룹의 빌드 목록에 연결됐고 테스터 1명을 API에서 읽었다. `ios/Reports/FCK012R417/archive-readback.json`, `asc-build317.json`, `asc-group317.json`에 증거를 남겼다. 이 결과 문서의 후속 커밋은 앱 소스 커밋과 구분한다.
 
 ## Candidate-specific unproved gates
 

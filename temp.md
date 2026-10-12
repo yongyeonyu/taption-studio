@@ -1,5 +1,11 @@
 # 남은 작업
 
+## FCK012A413 · SRT 레거시 인코딩 실기기 Files/provider 검증
+
+- 요청/원인: CP949/EUC-KR SRT의 공통 읽기·시뮬레이터 검사는 완료했으나 실제 iPad Files/provider에서 미리보기와 가져오기 결과가 일치하는지는 아직 확인하지 않았다.
+- 해결/허용 소유자: 배포된 00.03.13 (317)의 독립 검증 프로젝트에서 UTF-8·CP949·EUC-KR·손상 SRT를 Files로 열어 읽기와 거부 결과를 확인한다. 기존 사용자 프로젝트·원본은 보존하고 결과만 `temp.md`·`test.md`·이 요청 Reports에 기록한다.
+- 검증 기준: 물리 iPad의 미리보기/가져오기 문구 또는 오류가 동일하고, 실패 입력에서 현재 자막·Undo가 유지된다. 시뮬레이터 PASS로 이 gate를 닫지 않는다.
+
 ## FCK012B414 · 단축키 재매핑 독립 리뷰 보완
 
 - 요청/원인: FilmCraft 참고 2단계의 집중 검사 후 독립 리뷰에서 저장된 앱 단축키가 나중에 연 프로젝트 전용 키를 가릴 수 있고, 재생 재매핑이 자막 입력 중에도 노출되는 두 입력 장면 결함을 확인했다.
@@ -20,12 +26,6 @@
 - 해결/허용 소유자: `ios/Taption/Core/Common/SRT/SRTExport.swift`의 기존 자막 스냅샷·시간 규칙을 공유하는 새 WebVTT 직렬화기, 내보내기 UI/전달 및 해당 localization/검사로 한정한다. 프로젝트 schema와 SRT 스타일 설정은 변경하지 않는다.
 - 검증 기준: 한글/여러 줄/escaping/화자 voice annotation/겹침/끝 경계/무음 제외/결정적 순서, 기존 SRT 회귀와 Safari 시뮬레이터 표시·동기.
 - 소스·시뮬레이터 완료: iPad/iPhone 각236/236 PASS 및 Safari 통제 영상 자막 표시·빈 구간·다음 cue 시각 확인. 실제 Files/provider 저장은 실기기 gate로 남긴다.
-
-## FCK012R417 · 네 기능 통합 후보와 Internal TestFlight 전달
-
-- 요청/해결: 네 기능을 순서대로 집중 검사·iPad/iPhone 시뮬레이터 검증한 뒤 소스를 동결하고 후보 버전/릴리스 노트, main 커밋·정상 푸시, TestFlight 업로드·처리·기존 Internal 그룹/테스터 가시성까지 확인한다. FilmCraft 코드는 참조만 한다.
-- 허용 소유자: 위 기능별 승인 경로, `temp.md`, `test.md`, `ios/Reports/FCK012*/`, `docs/project_reference/FEATURE_BOUNDARIES.md`, `docs/project_reference/CODEMAP.md`, 버전4소유자와 활성 릴리스 노트. 다른 변경은 보존한다.
-- 검증 기준: 기능별 정확한 테스트 selector/실행수·시뮬레이터 동작·문서/localization/버전, 동결 SHA·원격 SHA·작업 트리 상태, archive/ASC/그룹 가시성을 구분한다. iPad 실제 설치·외부 키보드·청취는 회사 기기 사용 시 별도 gate로 남긴다.
 
 ## FCK012P412 · FilmCraft 적용 후보를 이후 한 기능씩 구현
 
