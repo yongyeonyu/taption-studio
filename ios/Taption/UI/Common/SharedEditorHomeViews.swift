@@ -80,6 +80,7 @@ struct HomeRecentProjectsView: View {
     /// moves it on the Home state (`HomeRecentProjectTrackpadRoutingPolicy`).
     var highlightedIndex: Int = 0
     let onOpenProject: (RecentProjectEntry) -> Void
+    let onRemoveMediaSession: (RecentProjectEntry) -> Void
 
     @Environment(\.appUILocalization) private var appUILocalization
 
@@ -106,7 +107,8 @@ struct HomeRecentProjectsView: View {
                     HomeRecentProjectRow(
                         entry: entry,
                         isHighlighted: index == highlightedIndex,
-                        onOpenProject: onOpenProject
+                        onOpenProject: onOpenProject,
+                        onRemoveMediaSession: onRemoveMediaSession
                     )
                     .accessibilityIdentifier("button.recent_project.\(index)")
                 }
@@ -158,6 +160,7 @@ private struct HomeRecentProjectRow: View {
     /// the touch widget can move it on the Home state.
     let isHighlighted: Bool
     let onOpenProject: (RecentProjectEntry) -> Void
+    let onRemoveMediaSession: (RecentProjectEntry) -> Void
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
@@ -258,6 +261,14 @@ private struct HomeRecentProjectRow: View {
             )
         )
         .accessibilityLabel(AppUIStrings.openRecentProjectAccessibility(entry.displayName))
+        .contextMenu {
+            if entry.sourceKind == .mediaSession {
+                Button(role: .destructive) { onRemoveMediaSession(entry) } label: {
+                    Label(appUILocalization.text(AppUIStrings.recentProjectRemoveFromHistoryTitle), systemImage: "xmark.circle")
+                }
+                .accessibilityIdentifier("menu.recent_project.remove")
+            }
+        }
         .task(id: HomeRecentProjectMetadataResolver.cacheKey(for: entry)) {
             await loadMetadata()
         }
@@ -846,6 +857,7 @@ struct CompactPhoneHomeView: View {
     let onHelp: () -> Void
     let onExit: () -> Void
     let onOpenProject: (RecentProjectEntry) -> Void
+    let onRemoveMediaSession: (RecentProjectEntry) -> Void
 
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -914,7 +926,8 @@ struct CompactPhoneHomeView: View {
                     if !recentProjects.isEmpty {
                         HomeRecentProjectsView(
                             entries: recentProjects,
-                            onOpenProject: onOpenProject
+                            onOpenProject: onOpenProject,
+                            onRemoveMediaSession: onRemoveMediaSession
                         )
                     }
                 }

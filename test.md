@@ -21,7 +21,7 @@
 
 ## 장시간·기기 게이트
 
-- `IPD012R423` 설치 전 기준: 317 iPad Documents260파일/36,354,919,674B와 35,235,119,400B 작업용 MP4의 경로/크기·소유 registry를 읽었다. 최근3항목 중2 mediaSession의 오래된 앱 UUID 경로와 현재 존재하는 같은 이름의 SRT/MOV를 확인했고, 57큐15파일/1,316,623B·78큐76파일/11,337,139B 및 설정/검증 세션을 회수했다. 현재 코드의 실패 경로는 의심되나 실제 삭제 이벤트·새 후보 설치·실제 용량 회수·i7 STT2는 미실행이다. 근거: `ios/Reports/IPD012R423/baseline/`.
+- `IPD012R423`: clean main `295c7b736832f5f3de3ae6878500a1f17e07dcde`의 318을 설치·도움말 전체 SHA로 확인했고, 설정·생성물 소유 기록·57/78 큐·보존 SRT/검증 세션 해시가 유지됐다. 35,235,119,400B 작업용 MP4가 앱 용량의 주원인이다. 실제 캐시 비우기는 이전 provider 북마크 `NSFileProviderErrorDomain -2001`로 생성물0B, 다른 관리 캐시694,615,429B만 회수했고 논리35,235,258,229B가 남았다. 최근2개 `mediaSession`은 SRT가 열려도 과거 앱 UUID의 MOV 경로가 실패하며, 홈 제거 메뉴·프로젝트 브라우저 진입이 없어 목록에서 지울 수 없다. LumaFusion/UserMedia/I7을 Files에서 직접 열어 MP4 20개가 기존 활성 큐에 모두 있음을 확인했고 STT2 저장값은 true이나 두 실패·한 일시정지 상태다. 319 수정 소스의 최근 항목·생성 문서 집중 검사 32/32 PASS(`focused-319-r2.xcresult`), 버전 체크포인트 1/1 PASS(`version-319.xcresult`), localization·문서·버전 정적 검사 PASS. 수정 후보의 실제 용량 회수·영상 재연결·최근 제거·STT2 재개/SRT·재실행은 아직 OPEN이다. 근거: `ios/Reports/IPD012R423/result.md`.
 - `XCU012P422`: 2026-10-12 연결 iPad에서 기존 설치 XCUITest 러너를 재사용한 TestFlight 실행 selector `TaptionUITests/TaptionUITestsLaunchTests/testLaunch()`가 자동화 세션을 열고 1/1 PASS했다. Taption 앱 설치나 사용자 프로젝트 조작 없이 기기 자동화 전제만 확인했다. 큐 성능·편집·보존의 실제 제품 검증은 여전히 OPEN이다. 근거: `ios/Reports/XCU012P422/result.md`, `permission.xcresult`.
 - `QUE005B337`과 기존 큐 요청: 짧은 SD 2건의 백그라운드 전체 완료는 0/2였다. 실제 원본·권한·만료·GPU 자원/lease 원인을 분리하고 큐 저장·재개·출력·보존을 확인해야 한다. 기기 없이 통과 처리하지 않는다. 근거: `ios/Reports/QUE005B337/`와 각 큐 ID의 `ios/Reports/`.
 - `HLP005F323` 및 이전 출력·UI 요청: 도움말 28개 실제 재생, iPad/iPhone의 손·청취·접근성, 장시간 출력과 120,000프레임 초과 원본은 해당 `temp.md` ID의 미완료 조건대로 유지한다. 근거: 각 ID의 `ios/Reports/`.

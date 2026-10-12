@@ -587,4 +587,32 @@ struct RecentProjectStoreTests {
                 .matches(store.canonicalProjectIdentity(for: fileEntry))
         )
     }
+
+    @Test func mediaSessionVideoRebasesOnlyItsSiblingAfterSubtitleBookmarkMoves() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("recent-video-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let old = root.appendingPathComponent("old-app/KEY011E397")
+        let current = root.appendingPathComponent("current-app/KEY011E397")
+        try FileManager.default.createDirectory(at: current, withIntermediateDirectories: true)
+        let subtitle = current.appendingPathComponent("keyboard.srt")
+        let companion = current.appendingPathComponent("keyboard.mov")
+        try Data("1".utf8).write(to: subtitle)
+        try Data("video".utf8).write(to: companion)
+
+        #expect(RecentMediaSessionVideoRecovery.availableURL(
+            storedVideoPath: old.appendingPathComponent("keyboard.mov").path,
+            storedSubtitlePath: old.appendingPathComponent("keyboard.srt").path,
+            resolvedSubtitleURL: subtitle
+        ) == companion)
+        #expect(RecentMediaSessionVideoRecovery.availableURL(
+            storedVideoPath: root.appendingPathComponent("other-app/keyboard.mov").path,
+            storedSubtitlePath: old.appendingPathComponent("keyboard.srt").path,
+            resolvedSubtitleURL: subtitle
+        ) == nil)
+        #expect(RecentMediaSessionVideoRecovery.availableURL(
+            storedVideoPath: old.appendingPathComponent("keyboard.mov").path,
+            storedSubtitlePath: old.appendingPathComponent("keyboard.srt").path,
+            resolvedSubtitleURL: root.appendingPathComponent("unrelated/keyboard.srt")
+        ) == nil)
+    }
 }

@@ -2143,6 +2143,8 @@
 "projectBrowserDeleteFailedMessage" = "Project delete failed.";
 "Project delete failed." = "Project delete failed.";
 "projectBrowserDeleteTitle" = "Delete";
+"recentProjectRemoveFromHistoryTitle" = "Remove from Recent Projects";
+"Remove from Recent Projects" = "Remove from Recent Projects";
 "projectBrowserDuplicateFailedMessage" = "Project duplicate failed.";
 "Project duplicate failed." = "Project duplicate failed.";
 "projectBrowserEmptyDetail" = "Saved projects will appear here.";

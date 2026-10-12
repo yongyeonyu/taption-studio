@@ -1,7 +1,39 @@
 import AVFoundation
 import Foundation
 
+/// A media-session bookmark may follow its SRT across app-container changes,
+/// while its companion video is stored only as an absolute path. Rebase only
+/// a sibling video in the same original folder; unrelated external media is
+/// never silently redirected into Taption Documents.
+nonisolated enum RecentMediaSessionVideoRecovery {
+    static func availableURL(
+        storedVideoPath: String,
+        storedSubtitlePath: String,
+        resolvedSubtitleURL: URL,
+        fileManager: FileManager = .default
+    ) -> URL? {
+        let video = URL(fileURLWithPath: storedVideoPath).standardizedFileURL
+        if fileManager.fileExists(atPath: video.path) { return video }
+        let storedSubtitle = URL(fileURLWithPath: storedSubtitlePath).standardizedFileURL
+        guard video.deletingLastPathComponent() == storedSubtitle.deletingLastPathComponent(),
+              storedSubtitle != resolvedSubtitleURL.standardizedFileURL else { return nil }
+        let companion = resolvedSubtitleURL.deletingLastPathComponent()
+            .appendingPathComponent(video.lastPathComponent).standardizedFileURL
+        return fileManager.fileExists(atPath: companion.path) ? companion : nil
+    }
+}
+
 extension ContentViewModel {
+    func removeRecentMediaSessionFromHistory(_ entry: RecentProjectEntry) {
+        guard entry.sourceKind == .mediaSession else { return }
+        recentProjects = recentProjectStore.removeProject(id: entry.id)
+        logAutomation("recent_media_session_removed_from_history", fields: [
+            "filename": .string(entry.displayName),
+            "recent_count": .int(recentProjects.count),
+            "status": .string("ok")
+        ])
+    }
+
     func recordRecentMediaSessionIfPossible(
         reason: String,
         lastTemporarySaveAt: Date? = nil
@@ -432,9 +464,18 @@ extension ContentViewModel {
         let restoredVideoURL: URL?
         if let videoPath = entry.videoPath?.trimmingCharacters(in: .whitespacesAndNewlines),
            !videoPath.isEmpty {
-            let videoURL = URL(fileURLWithPath: videoPath)
-            if FileManager.default.fileExists(atPath: videoURL.path) {
+            if let videoURL = RecentMediaSessionVideoRecovery.availableURL(
+                storedVideoPath: videoPath,
+                storedSubtitlePath: entry.path,
+                resolvedSubtitleURL: access.url
+            ) {
                 restoredVideoURL = videoURL
+                if videoURL.path != videoPath {
+                    logAutomation("recent_media_session_video_rebased", fields: [
+                        "filename": .string(entry.displayName),
+                        "status": .string("ok")
+                    ])
+                }
                 if restoresAutosavedNLETimeline {
                     replaceSelectedVideoURL(with: videoURL)
                 } else {

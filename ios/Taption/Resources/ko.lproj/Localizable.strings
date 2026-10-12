@@ -2015,6 +2015,8 @@
 "projectBrowserDeleteFailedMessage" = "프로젝트 삭제에 실패했습니다.";
 "Project delete failed." = "프로젝트 삭제에 실패했습니다.";
 "projectBrowserDeleteTitle" = "삭제";
+"recentProjectRemoveFromHistoryTitle" = "최근 프로젝트에서 제거";
+"Remove from Recent Projects" = "최근 프로젝트에서 제거";
 "projectBrowserDuplicateFailedMessage" = "프로젝트 복제에 실패했습니다.";
 "Project duplicate failed." = "프로젝트 복제에 실패했습니다.";
 "projectBrowserEmptyDetail" = "저장한 프로젝트가 여기에 표시됩니다.";

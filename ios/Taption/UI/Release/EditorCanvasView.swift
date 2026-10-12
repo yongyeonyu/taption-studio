@@ -341,6 +341,7 @@ struct EditorCanvasView: View {
     var onImportProjectFile: () -> Void = {}
     var onPresentProjectExport: () -> Void = {}
     let onOpenRecentProject: (RecentProjectEntry) -> Void
+    let onRemoveRecentMediaSession: (RecentProjectEntry) -> Void
     let onJumpBackward: () -> Void
     let onStepBackwardFrame: () -> Void
     let onTogglePlayback: () -> Void
@@ -1225,7 +1226,8 @@ struct EditorCanvasView: View {
                     HomeRecentProjectsView(
                         entries: recentProjects,
                         highlightedIndex: homeRecentTrackpadState?.highlightedIndex ?? 0,
-                        onOpenProject: onOpenRecentProject
+                        onOpenProject: onOpenRecentProject,
+                        onRemoveMediaSession: onRemoveRecentMediaSession
                     )
                     .padding(
                         .top,

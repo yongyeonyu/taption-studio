@@ -561,6 +561,7 @@ enum AppUIStrings {
     /// The Home screen's own app-exit button keeps `exitMenuTitle`.
     static let editorHomeMenuTitle = "Home"
     static let recentProjectsTitle = "Recent Projects"
+    static let recentProjectRemoveFromHistoryTitle = "Remove from Recent Projects"
     static let projectBrowserTitle = "Projects"
     static let projectBrowserImportTitle = "Open File or Folder"
     static let projectBrowserSupportedFormatsDetail =

@@ -1547,6 +1547,19 @@
       "zho": "N/A"
     },
     {
+      "variable": "recentProjectRemoveFromHistoryTitle",
+      "source": "Remove from Recent Projects",
+      "eng": "Remove from Recent Projects",
+      "kor": "최근 프로젝트에서 제거",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "projectBrowserDuplicateFailedMessage",
       "source": "Project duplicate failed.",
       "eng": "Project duplicate failed.",

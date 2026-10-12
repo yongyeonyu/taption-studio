@@ -207,6 +207,41 @@ struct TaptionGeneratedDocumentStoreTests {
         #expect(try f.clear().removed.fileCount == 1)
     }
 
+    @Test(arguments: [false, true])
+    func photoBackedCopyIgnoresOnlyUnrelatedUnavailableQueueBookmark(pointsAtCopy: Bool) throws {
+        let f = try Fixture(); defer { f.remove() }
+        let copy = try f.file("Analysis/clip.mp4")
+        // The local original supplies the test's availability proof; the
+        // Photos identifier exercises the distinct app-created-copy policy.
+        try f.store.register(copy, kind: .analysisInputCopy,
+            originalSourceURL: f.original, originalPhotoIdentifier: "known-photo")
+        let recordedURL = pointsAtCopy ? copy : URL(fileURLWithPath: "/old-external/unknown.mov")
+        let object: [String: Any] = [
+            "url": recordedURL.absoluteString,
+            "bookmark": Data([0, 1, 2, 3]).base64EncodedString()
+        ]
+        let access = try JSONDecoder().decode(BatchCaptionQueueAccessReference.self,
+            from: JSONSerialization.data(withJSONObject: object))
+        var job = BatchCaptionQueueJob()
+        job.items = [BatchCaptionQueueItem(source: .file(access), displayName: "Clip")]
+        let queue = f.store.applicationSupport.appendingPathComponent("BatchCaptionQueue/\(job.id)/queue.json")
+        try FileManager.default.createDirectory(at: queue.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let queueBytes = try JSONEncoder().encode(job)
+        try queueBytes.write(to: queue)
+
+        if pointsAtCopy {
+            #expect(try f.store.usage(preserving: [], projectURLs: [], workActive: false).reclaimableByteCount == 0)
+            #expect(throws: NSError.self) { try f.clear() }
+            #expect(try Data(contentsOf: copy) == Data("working-copy".utf8))
+        } else {
+            #expect(try f.store.usage(preserving: [], projectURLs: [], workActive: false).reclaimableByteCount > 0)
+            #expect(try f.clear().removed.fileCount == 1)
+            #expect(!FileManager.default.fileExists(atPath: copy.path))
+        }
+        #expect(try Data(contentsOf: queue) == queueBytes)
+        #expect(try Data(contentsOf: f.original) == Data("working-copy".utf8))
+    }
+
     @Test func recordedTaptionContainerPinsMediaButOtherAppContainerDoesNot() throws {
         let f = try Fixture(); defer { f.remove() }
         let copy = try f.file("Analysis/clip.mp4")

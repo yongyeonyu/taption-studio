@@ -238,6 +238,10 @@ struct ContentView: View {
                 onOpenProject: { entry in
                     guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                     model.openRecentProject(entry)
+                },
+                onRemoveMediaSession: { entry in
+                    guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
+                    model.removeRecentMediaSessionFromHistory(entry)
                 }
             )
         } else {
@@ -2565,6 +2569,10 @@ struct ContentView: View {
             onOpenRecentProject: { entry in
                 guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.openRecentProject(entry)
+            },
+            onRemoveRecentMediaSession: { entry in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
+                model.removeRecentMediaSessionFromHistory(entry)
             },
             onJumpBackward: { model.jumpToPreviousBoundary() },
             onStepBackwardFrame: { model.stepFrame(-1) },

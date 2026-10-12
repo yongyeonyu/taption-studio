@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "84d6a820224a5489ace034b0",
+  "signature": "b492184d8e9a7f98417e1938",
   "languageFields": [
     "eng",
     "kor",
@@ -20093,6 +20093,20 @@
       "source": "Delete",
       "eng": "Delete",
       "kor": "삭제",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "screen": "projects"
+    },
+    {
+      "variable": "recentProjectRemoveFromHistoryTitle",
+      "source": "Remove from Recent Projects",
+      "eng": "Remove from Recent Projects",
+      "kor": "최근 프로젝트에서 제거",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

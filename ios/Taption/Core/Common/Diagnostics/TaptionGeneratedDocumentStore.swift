@@ -68,11 +68,16 @@ nonisolated struct TaptionGeneratedDocumentStore {
     func usage(preserving urls: [URL], projectURLs: [URL], workActive: Bool) throws -> TaptionTemporaryWorkspaceUsage {
         let records = try load().files
         guard !records.isEmpty else { return .empty }
-        // Unreadable or malformed documents/queues fail closed. Their source
-        // ownership is unknown, so none of the registered files is reclaimable.
-        let references = workActive ? nil : try? sourceReferences(preserving: urls, projectURLs: projectURLs)
+        let strictReferences = workActive ? nil : try? sourceReferences(
+            preserving: urls, projectURLs: projectURLs)
         return try records.reduce(.empty) { total, record in
             guard let file = try existingFile(record) else { return total }
+            // A broken provider bookmark may be unrelated to one Photos-backed
+            // copy yet relevant to another record. Evaluate each candidate
+            // independently; unreadable documents/queues still fail closed.
+            let references = strictReferences ?? (workActive ? nil : photoCopyCandidate(record, file: file)
+                .flatMap { candidate in try? sourceReferences(preserving: urls,
+                    projectURLs: projectURLs, photoCopyCandidate: candidate) })
             let reclaimable = references.map { !isProtected(file.url, by: $0) && file.matches && originalAvailable(for: record) } ?? false
             return total.adding(TaptionTemporaryWorkspaceUsage(byteCount: file.logical,
                 fileCount: 1, allocatedByteCount: file.allocated,
@@ -86,19 +91,31 @@ nonisolated struct TaptionGeneratedDocumentStore {
     func clear(preserving urls: [URL], projectURLs: [URL], workActive: Bool) throws -> CleanupResult {
         let registry = try load()
         guard !registry.files.isEmpty, !workActive else { return .empty }
-        let references = try sourceReferences(preserving: urls, projectURLs: projectURLs)
+        let strictReferences: Result<Set<String>, Error> = Result { try sourceReferences(
+            preserving: urls, projectURLs: projectURLs) }
         var removed = TaptionTemporaryWorkspaceUsage.empty
         var failed = 0
         for record in registry.files {
-            do {
-            guard let file = try existingFile(record), file.matches,
-                  originalAvailable(for: record),
+            let file: File?
+            do { file = try existingFile(record) }
+            catch { failed += 1; continue }
+            guard let file, file.matches else { continue }
+            let references: Set<String>
+            switch strictReferences {
+            case .success(let resolved): references = resolved
+            case .failure(let error):
+                guard let candidate = photoCopyCandidate(record, file: file) else { throw error }
+                references = try sourceReferences(preserving: urls, projectURLs: projectURLs,
+                    photoCopyCandidate: candidate)
+            }
+            guard originalAvailable(for: record),
                   !isProtected(file.url, by: references) else { continue }
-            // Revalidate identity immediately before changing filesystem bytes.
-            guard let current = try existingFile(record), current.matches else { continue }
-            try fileManager.removeItem(at: current.url)
-            removed = removed.adding(TaptionTemporaryWorkspaceUsage(byteCount: current.logical,
-                fileCount: 1, allocatedByteCount: current.allocated))
+            do {
+                // Revalidate identity immediately before changing filesystem bytes.
+                guard let current = try existingFile(record), current.matches else { continue }
+                try fileManager.removeItem(at: current.url)
+                removed = removed.adding(TaptionTemporaryWorkspaceUsage(byteCount: current.logical,
+                    fileCount: 1, allocatedByteCount: current.allocated))
             } catch { failed += 1 }
         }
         // Receipts are intentionally retained: a partial failure is retryable,
@@ -111,6 +128,11 @@ nonisolated struct TaptionGeneratedDocumentStore {
         let logical: Int64
         let allocated: Int64
         let matches: Bool
+    }
+
+    private func photoCopyCandidate(_ record: Record, file: File) -> URL? {
+        record.kind == .analysisInputCopy && record.originalPhotoIdentifier?.isEmpty == false
+            ? file.url : nil
     }
 
     private func existingFile(_ record: Record) throws -> File? {
@@ -169,7 +191,8 @@ nonisolated struct TaptionGeneratedDocumentStore {
         return registry
     }
 
-    private func sourceReferences(preserving urls: [URL], projectURLs: [URL]) throws -> Set<String> {
+    private func sourceReferences(preserving urls: [URL], projectURLs: [URL],
+                                  photoCopyCandidate: URL? = nil) throws -> Set<String> {
         let queueRoot = applicationSupport.appendingPathComponent("BatchCaptionQueue")
         let previousRootsURL = queueRoot.appendingPathComponent("app-document-roots.json")
         let previousRoots: [URL]
@@ -205,7 +228,8 @@ nonisolated struct TaptionGeneratedDocumentStore {
                 if url.lastPathComponent == "queue.json", root == queueRoot {
                     let job = try JSONDecoder().decode(BatchCaptionQueueJob.self, from: Data(contentsOf: url))
                     references.formUnion(try queueSourceReferences(job,
-                        knownPreviousDocuments: previousRoots).map(canonical))
+                        knownPreviousDocuments: previousRoots,
+                        photoCopyCandidate: photoCopyCandidate).map(canonical))
                 }
                 if url.lastPathComponent == "collection.json", root == documents {
                     collectionsToRead.insert(url)
@@ -217,7 +241,8 @@ nonisolated struct TaptionGeneratedDocumentStore {
             let collection = try JSONDecoder().decode(BatchCaptionCollectionStore.Document.self,
                 from: Data(contentsOf: manifest))
             references.formUnion(try queueSourceReferences(collection.queue,
-                knownPreviousDocuments: previousRoots).map(canonical))
+                knownPreviousDocuments: previousRoots,
+                photoCopyCandidate: photoCopyCandidate).map(canonical))
         }
         for document in documentsToRead {
             let data = try Data(contentsOf: document, options: .mappedIfSafe)
@@ -260,19 +285,46 @@ nonisolated struct TaptionGeneratedDocumentStore {
         return references
     }
 
-    private func queueSourceReferences(_ job: BatchCaptionQueueJob, knownPreviousDocuments: [URL]) throws -> [URL] {
+    private func queueSourceReferences(_ job: BatchCaptionQueueJob,
+                                       knownPreviousDocuments: [URL],
+                                       photoCopyCandidate: URL?) throws -> [URL] {
         for item in job.allItems {
             var accesses: [BatchCaptionQueueAccessReference] = []
             if case .file(let reference) = item.source { accesses.append(reference) }
             if let original = item.originalSource { accesses.append(original) }
             for access in accesses {
-                // Queue restoration can fall back to the stored path. Cache
-                // deletion cannot: a failed bookmark may hide a live source.
-                guard try access.resolve().isFileURL else { throw invalidOwnership() }
+                let resolved: URL
+                do {
+                    resolved = try access.resolve()
+                } catch {
+                    // An app-created Photos working copy is a distinct file,
+                    // not a moved provider original. A failed bookmark whose
+                    // recorded location is unrelated cannot point to this
+                    // candidate. Keep every other candidate fail-closed, and
+                    // keep a matching/ancestor path protected even here.
+                    guard let photoCopyCandidate,
+                          unrelatedRecordedSource(access.url, to: photoCopyCandidate,
+                              knownPreviousDocuments: knownPreviousDocuments) else { throw error }
+                    continue
+                }
+                guard resolved.isFileURL else { throw invalidOwnership() }
             }
         }
         return BatchCaptionCollectionStore.sourceURLs(in: job,
             documents: documents, knownPreviousDocuments: knownPreviousDocuments)
+    }
+
+    private func unrelatedRecordedSource(_ stored: URL, to candidate: URL,
+                                         knownPreviousDocuments: [URL]) -> Bool {
+        guard stored.isFileURL else { return false }
+        func canonical(_ url: URL) -> String {
+            BatchCaptionQueueDocumentLocations.currentAppDocumentsURL(for: url,
+                documents: documents, knownPreviousDocuments: knownPreviousDocuments)
+                .resolvingSymlinksInPath().standardizedFileURL.path
+        }
+        let source = canonical(stored)
+        let target = canonical(candidate)
+        return source != target && !target.hasPrefix(source + "/") && !source.hasPrefix(target + "/")
     }
 
     private func metadataReferences(_ object: Any, key: String = "", relativeTo directory: URL) throws -> [URL] {
