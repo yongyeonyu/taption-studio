@@ -580,7 +580,8 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
                 && (selectedItemIDs?.contains($0.id) ?? true)
         }
         guard !requestedItems.isEmpty else { return }
-        if BatchCaptionQueueOutputDestinations.requiresProjectDirectory(items: requestedItems, job: job) {
+        if job.collectionFolder == nil
+            || BatchCaptionQueueOutputDestinations.requiresProjectDirectory(items: requestedItems, job: job) {
             var isDirectory: ObjCBool = false
             if !FileManager.default.fileExists(atPath: subtitleProjectDirectoryURL.path, isDirectory: &isDirectory) {
                 pendingProjectFolderStart = PendingProjectFolderStart(jobID: job.id, dismissalID: panelDismissalID,
@@ -603,7 +604,28 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
             message = BatchCaptionQueueStrings.unavailable
             return
         }
+        var managedCollectionFolder: URL?
+        if job.collectionFolder == nil {
+            let folder = subtitleProjectDirectoryURL.appendingPathComponent(
+                "TaptionCollection-" + job.id.uuidString, isDirectory: true)
+            var isDirectory: ObjCBool = false
+            if FileManager.default.fileExists(atPath: folder.path, isDirectory: &isDirectory) {
+                guard isDirectory.boolValue else {
+                    message = BatchCaptionQueueStrings.projectFolderUnavailable
+                    return
+                }
+            } else {
+                do { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false) }
+                catch { message = error.localizedDescription; return }
+            }
+            managedCollectionFolder = folder
+        }
         guard showPanel() else { return }
+        if let managedCollectionFolder {
+            // The queue's managed project directory is already the default SRT
+            // destination. Keep an explicit Files collection choice when present.
+            job.collectionFolder = .init(url: managedCollectionFolder)
+        }
         let previousFingerprint = try? previousSettings?.fingerprint()
         let retriedIDs = Set(job.items.filter { $0.phase == .failed }.map(\.id))
         for index in job.items.indices where !job.items[index].phase.isSuccessful {

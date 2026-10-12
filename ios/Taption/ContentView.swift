@@ -1182,10 +1182,6 @@ struct ContentView: View {
               !model.autoCaptionMenuRunState.isRunning,
               !model.isSubtitleVideoExportInProgress,
               !backgroundBurnedExportCoordinator.isProjectLocked(model.backgroundBurnedExportProjectIdentifier) else { return }
-        if batchCaptionQueue.job.collectionFolder == nil {
-            batchCaptionQueue.pickerPurpose = .collectionFolder
-            return
-        }
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         cancelNLEClipReorderModeIfNeeded()
         batchCaptionQueue.start(settings: currentBatchCaptionQueueSettings(), retryFailed: retryFailed)

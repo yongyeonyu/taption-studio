@@ -5,6 +5,91 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct BatchCaptionQueueCoordinatorTests {
+    @Test func addedItemsStartWithChangedSettingsWithoutASecondFolderPicker() async throws {
+        let fixture = try await Fixture.make(itemCount: 1)
+        let c = fixture.coordinator
+        let originalItems = c.job.items
+        let original = try #require(c.job.settings)
+        let changed = BatchCaptionQueueSettings(project: original.project,
+            audioPipeline: original.audioPipeline, applyAudioFilter: original.applyAudioFilter,
+            translation: original.translation, recognitionModelIDs: [.largeMultilingual])
+        var calls = 0
+        c.runner = { job, item, _ in
+            calls += 1
+            #expect(job.settings == changed)
+            var result = item
+            result.phase = .completed
+            return result
+        }
+        c.onStart = { retryFailed in c.start(settings: changed, retryFailed: retryFailed) }
+
+        #expect(c.job.collectionFolder == nil && c.canStart)
+        c.requestStart()
+        c.requestStart()
+        #expect(c.pickerPurpose == nil && !c.isSourceMenuPresented)
+        let expectedFolder = fixture.root.appendingPathComponent("project/TaptionCollection-" + c.job.id.uuidString,
+            isDirectory: true)
+        #expect(try c.job.collectionFolder?.resolve() == expectedFolder)
+        try await Self.waitUntil { c.job.phase == .completed && !c.isStopping }
+        #expect(calls == 1 && c.job.items.map(\.id) == originalItems.map(\.id))
+        let saved = try #require(try await fixture.store.restore())
+        #expect(saved.settings == changed && saved.items == c.job.items)
+        #expect(try saved.collectionFolder?.resolve() == expectedFolder)
+        #expect(FileManager.default.fileExists(atPath: expectedFolder.appendingPathComponent("collection.json").path))
+        await fixture.cleanup()
+    }
+
+    @Test func importedFolderDoesNotRequestFolderAccessAgainAtStart() async throws {
+        let fixture = try await Fixture.make(itemCount: 1)
+        let c = fixture.coordinator
+        try Data([0]).write(to: fixture.folderURL.appendingPathComponent("NewClip.mov"))
+        await c.addFolder(fixture.folderURL)
+        #expect(c.job.items.count == 2 && c.folderNeedingAccess == nil)
+        var calls = 0
+        c.runner = { _, item, _ in
+            calls += 1
+            var result = item
+            result.phase = .completed
+            return result
+        }
+
+        c.start(settings: Self.settings(autoCaptionEnabled: true))
+        #expect(c.pickerPurpose == nil && c.job.collectionFolder != nil)
+        try await Self.waitUntil { c.job.phase == .completed && !c.isStopping }
+        #expect(calls == 2 && c.job.items.allSatisfy { $0.phase == .completed })
+        await fixture.cleanup()
+    }
+
+    @Test func defaultCollectionWriteFailureKeepsItemsForRetry() async throws {
+        let fixture = try await Fixture.make(itemCount: 1)
+        let c = fixture.coordinator
+        let originalJob = c.job
+        let collection = fixture.root.appendingPathComponent(
+            "project/TaptionCollection-" + c.job.id.uuidString, isDirectory: true)
+        try Data([0]).write(to: collection)
+        var calls = 0
+        c.runner = { _, item, _ in
+            calls += 1
+            var result = item
+            result.phase = .completed
+            return result
+        }
+
+        c.start()
+        #expect(!c.isRunning && !c.isStopping && calls == 0)
+        #expect(c.job == originalJob && c.job.collectionFolder == nil && c.message != nil)
+        let saved = try #require(try await fixture.store.restore())
+        #expect(saved.items == originalJob.items)
+
+        try FileManager.default.removeItem(at: collection)
+        c.start()
+        #expect(c.isRunning)
+        try await Self.waitUntil { c.job.phase == .completed && !c.isStopping }
+        #expect(calls == 1 && c.job.items[0].phase == .completed)
+        #expect(FileManager.default.fileExists(atPath: collection.appendingPathComponent("collection.json").path))
+        await fixture.cleanup()
+    }
+
     @Test func missingProjectFolderRequiresConfirmationBeforeRunning() async throws {
         let fixture = try await Fixture.make(itemCount: 1)
         var saved = fixture.coordinator.job
@@ -20,6 +105,45 @@ struct BatchCaptionQueueCoordinatorTests {
         c.cancelProjectFolderCreation()
         #expect(!c.isProjectFolderCreationPresented && calls == 0)
         #expect(c.job.items == saved.items && !FileManager.default.fileExists(atPath: missing.path))
+        await fixture.cleanup()
+    }
+
+    @Test func defaultCollectionFolderWaitsForMissingManagedProjectDirectory() async throws {
+        let fixture = try await Fixture.make(itemCount: 1)
+        let missing = fixture.root.appendingPathComponent("missing-project", isDirectory: true)
+        let c = try await Fixture.restore(store: fixture.store, projectDirectory: missing, createProjectDirectory: false)
+        let original = c.job
+        var calls = 0
+        c.runner = { _, item, _ in calls += 1; return item }
+
+        c.start()
+        #expect(c.isProjectFolderCreationPresented && c.pickerPurpose == nil)
+        #expect(c.job == original && calls == 0 && !FileManager.default.fileExists(atPath: missing.path))
+        c.cancelProjectFolderCreation()
+        #expect(c.job == original && !c.isProjectFolderCreationPresented)
+        await fixture.cleanup()
+    }
+
+    @Test func chosenCollectionFolderStartsWithoutCreatingManagedProjectDirectory() async throws {
+        let fixture = try await Fixture.make(itemCount: 1)
+        let c = fixture.coordinator
+        await c.setCollectionFolder(fixture.folderURL)
+        let selected = try #require(c.job.collectionFolder).resolve()
+        try FileManager.default.removeItem(at: fixture.root.appendingPathComponent("project"))
+        var calls = 0
+        c.runner = { _, item, _ in
+            calls += 1
+            var result = item
+            result.phase = .completed
+            return result
+        }
+
+        c.start()
+        #expect(!c.isProjectFolderCreationPresented && c.pickerPurpose == nil)
+        try await Self.waitUntil { c.job.phase == .completed && !c.isStopping }
+        let resultingFolder = try #require(c.job.collectionFolder).resolve()
+        #expect(calls == 1 && resultingFolder == selected)
+        #expect(FileManager.default.fileExists(atPath: selected.appendingPathComponent("collection.json").path))
         await fixture.cleanup()
     }
 

@@ -730,6 +730,129 @@ struct VideoCutAnalysisWindowedRunnerTests {
     }
 }
 
+/// Opt-in source validation. The caller supplies a read-only original through
+/// the test-run environment; ordinary CI never opens private media.
+@Suite(.serialized)
+struct VideoCutAnalysisExternalSourceTests {
+    private static let sourceKey = "TAPTION_CUT_VALIDATION_MOVIE"
+    private static let frameCountKey = "TAPTION_CUT_VALIDATION_FRAMES"
+    private static let fpsKey = "TAPTION_CUT_VALIDATION_FPS"
+
+    @Test(.timeLimit(.minutes(3)), .enabled(if: ProcessInfo.processInfo.environment[Self.sourceKey] != nil))
+    func externallyProvidedMovieDecodesAnOriginalFrame() async throws {
+        let path = try #require(ProcessInfo.processInfo.environment[Self.sourceKey])
+        let frames = try #require(Int(ProcessInfo.processInfo.environment[Self.frameCountKey] ?? ""))
+        let fps = try #require(Double(ProcessInfo.processInfo.environment[Self.fpsKey] ?? ""))
+        let asset = AVURLAsset(url: URL(fileURLWithPath: path))
+        let duration = CMTimeGetSeconds(try await asset.load(.duration))
+        let track = try #require(try await asset.loadTracks(withMediaType: .video).first)
+        #expect(abs(duration - Double(frames) / fps) < 0.25)
+
+        let reader = try AVAssetReader(asset: asset)
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
+        ])
+        #expect(reader.canAdd(output))
+        reader.add(output)
+        #expect(reader.startReading())
+        let sample = output.copyNextSampleBuffer()
+        #expect(sample != nil)
+        #expect(sample.map { CMSampleBufferGetImageBuffer($0) != nil } == true)
+        reader.cancelReading()
+        print("SIM012V418_ACCESS duration=\(duration) frames=\(frames) fps=\(fps) first_frame_decoded=\(sample != nil)")
+    }
+
+    @Test(.timeLimit(.minutes(10)), .enabled(if: ProcessInfo.processInfo.environment[Self.sourceKey] != nil))
+    func externallyProvidedMovieReviewsReportedMotionFalsePositive() async throws {
+        let path = try #require(ProcessInfo.processInfo.environment[Self.sourceKey])
+        let frames = try #require(Int(ProcessInfo.processInfo.environment[Self.frameCountKey] ?? ""))
+        let fps = try #require(Double(ProcessInfo.processInfo.environment[Self.fpsKey] ?? ""))
+        let asset = AVURLAsset(url: URL(fileURLWithPath: path))
+        let duration = CMTimeGetSeconds(try await asset.load(.duration))
+        let review = VideoCutMotionBoundaryReview(sourceFPS: fps, totalFrames: frames) { frame in
+            await VideoCutBoundaryBackgroundDetector.motionVerificationSamples(
+                in: asset, frame: frame, fps: fps, totalFrames: frames,
+                duration: duration
+            )
+        }
+        let realCut = await review.review(frame: 2030)
+        let reportedFalseCut = await review.review(frame: 2177)
+        let results: [String: Any] = [
+            "2030": ["status": realCut.status.rawValue,
+                     "reason": realCut.rejectionReason?.rawValue ?? ""],
+            "2177": ["status": reportedFalseCut.status.rawValue,
+                     "reason": reportedFalseCut.rejectionReason?.rawValue ?? ""]
+        ]
+        let data = try JSONSerialization.data(withJSONObject: results, options: [.sortedKeys])
+        print("SIM012V418_MOTION " + String(decoding: data, as: UTF8.self))
+        #expect(realCut.status != .rejected)
+        #expect(reportedFalseCut.status == .rejected)
+    }
+
+    @MainActor
+    @Test(.timeLimit(.minutes(120)), .enabled(if: ProcessInfo.processInfo.environment["TAPTION_CUT_VALIDATION_FULL"] == "1"))
+    func externallyProvidedMovieKeepsOriginalCutFrames() async throws {
+        let path = try #require(ProcessInfo.processInfo.environment[Self.sourceKey])
+        let frames = try #require(Int(ProcessInfo.processInfo.environment[Self.frameCountKey] ?? ""))
+        let fps = try #require(Double(ProcessInfo.processInfo.environment[Self.fpsKey] ?? ""))
+        let asset = AVURLAsset(url: URL(fileURLWithPath: path))
+        let duration = CMTimeGetSeconds(try await asset.load(.duration))
+        let metadata = CutAnalysisSourceMetadata(
+            sourceFPS: fps, totalFrames: frames, durationSeconds: duration
+        )
+        let collector = CutWindowCallbackRecorder()
+        var memory = MemoryPeakAccumulator()
+        memory.record(PlaybackResourceSampler.memoryOnlySample())
+        let sampler = Task { @MainActor in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(100))
+                guard !Task.isCancelled else { break }
+                memory.record(PlaybackResourceSampler.memoryOnlySample())
+            }
+        }
+        defer { sampler.cancel() }
+
+        let started = ProcessInfo.processInfo.systemUptime
+        let output = try await VideoCutAnalysisWindowedRunner.analyze(
+            asset: asset, metadata: metadata, level: CutAnalysisLevel(validating: 10),
+            levelQualified: true, pacesForInteractionAndHeat: false,
+            cancellationToken: CutAnalysisCancellationToken(),
+            windowMeasured: { cost in
+                print("SIM012V418_WINDOW sequence=\(cost.sequence) wall_sec=\(cost.wallSeconds) rss_bytes=\(cost.preparedRSSBytes)")
+            },
+            boundaryResolved: { cut, index in
+                await collector.append(frame: cut.frame, index: index)
+            }
+        )
+        let elapsed = ProcessInfo.processInfo.systemUptime - started
+        sampler.cancel()
+        await sampler.value
+        memory.record(PlaybackResourceSampler.memoryOnlySample())
+
+        #expect(output.result.sourceFPS == fps)
+        #expect(output.result.totalFrames == frames)
+        #expect(output.result.decodedFrameCount == frames)
+        #expect(await collector.frames == output.result.detectedFrames)
+        #expect(await collector.indices == Array(output.result.detectedFrames.indices))
+        #expect(!output.result.detectedFrames.isEmpty)
+        let result: [String: Any] = [
+            "source_fps": fps, "source_frames": frames, "duration_seconds": duration,
+            "precision": 10, "content_frames": VideoCutAnalysisWindow.contentFrameCount,
+            "window_count": output.windowCount,
+            "decoded_frames_with_context": output.decodedFramesIncludingContext,
+            "detected_frames": output.result.detectedFrames,
+            "first_backend_boundary_seconds": await collector.firstPublicationElapsed ?? -1,
+            "total_seconds": elapsed,
+            "peak_sampled_rss_bytes": memory.summary.peakRSSBytes,
+            "rss_sample_count": memory.summary.sampleCount,
+            "thermal_state": ProcessInfo.processInfo.thermalState.rawValue,
+            "scope": "simulator bounded primary analyzer; no conditional recovery or editor publication"
+        ]
+        let data = try JSONSerialization.data(withJSONObject: result, options: [.sortedKeys])
+        print("SIM012V418_FULL " + String(decoding: data, as: UTF8.self))
+    }
+}
+
 private actor CutWindowCallbackRecorder {
     private let startedAt = ProcessInfo.processInfo.systemUptime
     var frames: [Int] = []
