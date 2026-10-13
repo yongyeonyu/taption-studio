@@ -5,6 +5,7 @@
 - App build number: `323`
 - Request: `REL013C449`. 대표님이 승인한 대기열 개선·정밀 컷 복구 소스를 새 TestFlight Internal 후보로 전달한다.
 - Candidate source: `main` HEAD `e17dc162a9bfef746c33433c8937ffdde1216363`과 동결된 미커밋 변경. 정확한 경로·해시·패치와 배포 결과는 `ios/Reports/REL013C449/`에 기록한다.
+- Source publication: 동일 앱 소스를 후속 main 커밋 `9839486d14ed23ab5be21e677f9bb7d882bb8292`에 기록하고 정상 푸시했다. 배포 앱의 내장 provenance는 원래 `e17dc162a9bfef746c33433c8937ffdde1216363-dirty`이며 이 후속 Git 기록으로 바뀌지 않는다.
 
 ## Changes
 
@@ -17,7 +18,7 @@
 ## Evidence status
 
 - 동결 전 소스 해시가 기존 검증 기록과 일치한다. `QEP013B448` 집중 검사 132/132, 최종 보완 8/8과 iPad·iPhone 각각 3개 UI selector PASS를 재사용한다. 정밀 복구의 iPad 27/27·iPhone 6/6 근거는 `RCV013A447`에 있다.
-- 323 버전 체크포인트 exact 1/1, Release 아카이브와 IPA의 버전·전체 HEAD-dirty provenance·서명을 확인했다. TestFlight 업로드가 `VALID`, Internal 상태가 `IN_BETA_TESTING`이며 지정 Internal 그룹의 동일 빌드 연결과 테스터 1명 가시성을 확인했다. 근거는 `ios/Reports/REL013C449/result.md`에 있다. 커밋·푸시는 수행하지 않았다.
+- 323 버전 체크포인트 exact 1/1, Release 아카이브와 IPA의 버전·전체 HEAD-dirty provenance·서명을 확인했다. TestFlight 업로드가 `VALID`, Internal 상태가 `IN_BETA_TESTING`이며 지정 Internal 그룹의 동일 빌드 연결과 테스터 1명 가시성을 확인했다. 배포 근거는 `ios/Reports/REL013C449/result.md`, 후속 main 게시·작업 트리 정리 근거는 `ios/Reports/GIT013D450/result.md`에 있다.
 
 ## Candidate-specific unproved gates
 

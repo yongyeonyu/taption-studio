@@ -4,7 +4,7 @@
 
 ## 화면·입력
 
-- `QEP013B448`: 6개 소스 구현과 대기열/메뉴/출력 집중 검사 132/132, 최종 전원 분류·미리보기·실패 기록 iPhone 8/8을 통과했다. iPad·iPhone 각각 하단·두 슬라이더 조작/재열기·출력 위 팝업/폴더 피커의 정확한 3개 selector별 PASS. 후속 `REL013C449`의 00.03.19 (323)은 버전 체크포인트 1/1, archive/IPA 버전·dirty 소스·서명 확인을 거쳐 TestFlight `VALID`·`IN_BETA_TESTING`, Internal 그룹 연결·테스터 1명 가시성을 확인했다. 실제 사용자 영상의 충전 미연결 처리·실시간 영상/자막·청취·싱크·열/메모리와 앨범/폴더 출력은 물리 설치·동작 검증 전까지 남긴다. 근거: `ios/Reports/QEP013B448/result.md`, `ios/Reports/REL013C449/result.md`.
+- `QEP013B448`: 6개 소스 구현과 대기열/메뉴/출력 집중 검사 132/132, 최종 전원 분류·미리보기·실패 기록 iPhone 8/8을 통과했다. iPad·iPhone 각각 하단·두 슬라이더 조작/재열기·출력 위 팝업/폴더 피커의 정확한 3개 selector별 PASS. 후속 `REL013C449`의 00.03.19 (323)은 버전 체크포인트 1/1, archive/IPA 버전·dirty 소스·서명 확인을 거쳐 TestFlight `VALID`·`IN_BETA_TESTING`, Internal 그룹 연결·테스터 1명 가시성을 확인했다. 동일 앱 소스를 후속 main 커밋 `9839486d1`로 정상 푸시하고 원격 SHA 일치·깨끗한 작업 트리를 확인했다. 실제 사용자 영상의 충전 미연결 처리·실시간 영상/자막·청취·싱크·열/메모리와 앨범/폴더 출력은 물리 설치·동작 검증 전까지 남긴다. 근거: `ios/Reports/QEP013B448/result.md`, `ios/Reports/REL013C449/result.md`, `ios/Reports/GIT013D450/result.md`.
 
 - `SIL013X444`: iPad 한국어 화면과 사용자 영상의 VAD·무음 삭제 후 자막/음성 싱크가 남았다. iPhone 작은 팝업의 두 슬라이더 조작·재열기는 `QEP013B448`의 해당 selector에서 PASS다. 근거: `ios/Reports/SIL013X444/result.md`, `ios/Reports/QEP013B448/result.md`.
 - `VPC013W443`: iPhone 시뮬레이터의 번역 안내창이 가린 세로 미리보기 실제 화면과 물리 기기 배치를 확인해야 한다. 근거: `ios/Reports/VPC013W443/result.md`.

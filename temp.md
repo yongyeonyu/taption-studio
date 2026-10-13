@@ -2,17 +2,11 @@
 
 완료된 구현·배포·검사 기록은 Git과 `ios/Reports/`에서 찾는다. 아래에는 미완료 조건이 있는 요청을 남기고, 관측 근거는 `test.md`와 해당 보고서에 연결한다.
 
-## GIT013D450 · 승인된 변경 main 커밋·푸시와 작업 트리 정리
-
-- 원인: 배포된 후보의 검증 소스·버전·릴리스 기록과 이전 완료 항목 정리가 아직 미커밋 상태다. 대표님이 작업 트리 정리와 main 커밋·푸시를 명시적으로 요청했다.
-- 해결/허용 경로: `ios/Reports/REL013C449/frozen-source-manifest.json`의 기존 36개 허용 경로를 하나의 소스 변경 묶음으로 커밋한다. `temp.md`, `test.md`, 활성 릴리스 노트와 `ios/Reports/GIT013D450/`에서 실제 원격 SHA·배포 소스 대응·완료 근거를 갱신한다. 기존 원본·실기기 미완료 조건·무관한 변경은 보존한다.
-- 검증 기준: staged 경로와 파일 내용이 승인 범위·배포 동결 소스에 일치하고, 버전·문서·지역화·diff 검사가 통과한다. main 정상 푸시 뒤 원격 HEAD와 로컬 HEAD 일치, 커밋된 소문자 pbxproj 버전 일치, `git status --porcelain=v1` 비어 있음을 확인한다. 같은 소스의 Xcode 검사는 기존 근거를 재사용한다.
-
 ## QEP013B448 · 대기열 전원 경고·실시간 미리보기·실패 사유와 메뉴 개선
 
 - 원인: 배터리 상태에서 대기열 컷 분석이 외부 전원 필수 조건에 막히고 독립 작업 모델의 영상·진행 중 자막은 메인 화면에 전달되지 않는다. 실패 기록은 요약에 그치며 컷 설정과 하단 출력 위치 선택도 요청 구조와 다르다.
 - 해결/허용 경로: `ContentViewModel+ManualMediaAnalysis.swift`의 대기열 전원 예외, `UI/Release/Features/BatchCaptionQueue/`의 `BatchCaptionQueueProcessingAdapter.swift`, `BatchCaptionQueueCoordinator.swift`, `BatchCaptionQueuePanelView.swift`, `CollectionCutExportCoordinator.swift`, 새 `BatchCaptionQueueLivePreview.swift`, `Core/Release/BatchCaptionQueue/BatchCaptionQueueFailureDetail.swift`, `ContentView.swift`, `WaveformVADRunPopupView.swift`, `BatchCaptionQueueStrings.swift`를 수정한다. 집중 검사는 대기열 coordinator/live-preview/failure/picker/UI 구조와 컷 메뉴·전원 소유자로 한정한다. `Language/screens/import_export.json`, `video_analysis.json`, `help.json`과 생성 지역화 리소스, `CODEMAP.md`·`FEATURE_BOUNDARIES.md`, `temp.md`·`test.md`·`ios/Reports/QEP013B448/`에 근거를 남긴다. 기존 정밀 복구 변경과 사용자 프로젝트는 보존한다.
-- 검증 기준: 대기열은 배터리/전원 미확인 상태에서도 경고 후 컷 분석까지 시작하고 발열·메모리·취소 제한은 유지한다. 현재 처리 항목의 영상과 생성 자막을 메인 화면에 게시하며 이전 항목/취소된 작업의 늦은 결과가 덮어쓰지 않는다. 사용자 편집을 저장·보존한 뒤 전환하고 작업 모델은 영속 결과를 계속 소유한다. 실패 카드·저장 기록·진단에 단계와 도메인/코드/하위 원인을 남긴다. 컷 탭은 영상 컷 분석(정밀도→자동 스냅), 무음 컷 분할(자동 삭제→무음 기준→발화 여백) 두 섹션으로 표시한다. 하단 폴더 버튼을 제거하고 각 출력 버튼 위에서 앨범/폴더를 선택한다. 폴더는 매 요청 피커를 열며 SRT의 앨범은 저장 불가를 안내한다. 개별/통합 범위 버튼은 테마 색을 채운다. 소스·시뮬레이터·실기기 증거를 구분한다. 후속 승인된 버전·배포 근거는 `REL013C449`를 따르며 커밋·푸시는 요청 범위에 포함하지 않는다.
+- 검증 기준: 대기열은 배터리/전원 미확인 상태에서도 경고 후 컷 분석까지 시작하고 발열·메모리·취소 제한은 유지한다. 현재 처리 항목의 영상과 생성 자막을 메인 화면에 게시하며 이전 항목/취소된 작업의 늦은 결과가 덮어쓰지 않는다. 사용자 편집을 저장·보존한 뒤 전환하고 작업 모델은 영속 결과를 계속 소유한다. 실패 카드·저장 기록·진단에 단계와 도메인/코드/하위 원인을 남긴다. 컷 탭은 영상 컷 분석(정밀도→자동 스냅), 무음 컷 분할(자동 삭제→무음 기준→발화 여백) 두 섹션으로 표시한다. 하단 폴더 버튼을 제거하고 각 출력 버튼 위에서 앨범/폴더를 선택한다. 폴더는 매 요청 피커를 열며 SRT의 앨범은 저장 불가를 안내한다. 개별/통합 범위 버튼은 테마 색을 채운다. 소스·시뮬레이터·실기기 증거를 구분한다. 후속 승인된 버전·배포 근거는 `REL013C449`, 소스 커밋·푸시 근거는 `GIT013D450`을 따른다.
 - 현재 근거: 6개 소스 구현, iPad 집중 검사 132/132와 최종 전원/미리보기/실패 기록 iPhone 검사 8/8 통과. iPad·iPhone 각각 하단·두 슬라이더·4종 출력 팝업/폴더 피커의 정확한 3개 selector별 PASS. 전원 실패 분류의 추가 소유자는 `ContentViewModel+AutoCaptionMenuRun.swift`다. 후속 TestFlight `VALID`·Internal 배포도 확인했다. 근거: `ios/Reports/QEP013B448/result.md`, `ios/Reports/REL013C449/result.md`.
 - 남은 검증: 물리 후보 설치/readback 뒤 사용자 영상의 배터리 상태 VAD→STT→컷, 실제 영상/자막 실시간 표시·청취·싱크·장시간 열/메모리와 앨범/폴더 출력. 시뮬레이터 모델·메뉴 fixture를 실제 추론/출력 완료로 간주하지 않는다.
 
