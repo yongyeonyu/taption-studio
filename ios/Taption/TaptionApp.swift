@@ -162,6 +162,8 @@ struct TaptionApp: App {
             fields: [
                 "version": .string(AppVersion.bundleShortVersion),
                 "build": .string(AppVersion.bundleBuildNumber),
+                "commit_sha": .string(BuildInfo.commitSHA),
+                "build_tag": .string(BuildInfo.buildTag),
                 "app_channel": .string(appEnvironment.channel.rawValue),
                 "performance_tier": .string(resourceProfile.performanceTier.rawValue),
                 "hardware_performance_tier": .string(
