@@ -2,14 +2,6 @@
 
 완료된 구현·배포·검사 기록은 Git과 `ios/Reports/`에서 찾는다. 아래에는 미완료 조건이 있는 요청을 남기고, 관측 근거는 `test.md`와 해당 보고서에 연결한다.
 
-## REV014K455 · 다방면 코드 리뷰·리팩토링 Top 10·main 정리·iPad/TestFlight
-
-- 요청/원인: 대표님이 현재 저장소의 공격적인 코드 리뷰와 수정 반영, 근거 있는 리팩토링 상위 10개, 작업 트리 clean·main 커밋/푸시 뒤 iPad 설치와 TestFlight 빌드/배포를 승인했다. 시작 main/upstream 로컬 SHA는 `23151db79d689142bae237b10fa2ef7e6cd2f11d`, 앱 00.03.20 (324), 기존 dirty 40개 경로다. 이전 IPQ의 UI 재열기·청취·동일 조건 성능과 recent shortcut 원인 gate는 별도다.
-- 해결/최초 허용 경로: `temp.md`, `test.md`, `ios/Reports/REV014K455/`에 기존 변경 snapshot을 보존하고, 현 변경분과 관련 소유자의 정확성·동시성·데이터 보존·성능·UI·실패/취소·테스트를 대조한다. 근거/위험 순으로 Top 10을 정하고 소스 허용 경로를 알린 뒤 수정한다. 앱 소스 동결·집중 검사 후 버전 4종을 갱신하고 main commit/push, 무선 iPad 설치/readback/가능한 동작, archive/upload/processing/Internal 가시성을 검증한다. 사용자 원본/프로젝트·다른 세션 lock·shared cache는 보존하며 불필요한 branch/worktree는 만들지 않는다.
-- 검증 기준: Top 10 각 문제의 위치·원인·수정·회귀 기준과 실제 실행 근거, 요청 selector 실행/실패/누락 확인, 승인 경로만 staging·원격 SHA 일치·clean worktree, 새 candidate의 build/sign/install/launch/version/전체 SHA와 TestFlight VALID·Internal build/tester visibility를 각각 증명한다. 보호 규칙/CI를 우회하지 않으며 실제로 못 한 gate는 미완료로 유지한다. 근거는 `test.md`와 `ios/Reports/REV014K455/`에 둔다.
-- 완료 근거/남은 단계: Top 10의 소유자·원인·수정은 `review.md`·`top10-review.json`, 서로 다른 정확 selector100/100 PASS와 새 회귀8개는 `focused-selector-proof.json`에 있다. r1의99 PASS를 재사용했고 유효한 두 모델 slot으로 고친 STT2 fixture1개만 r2 PASS다. 앱 소스 동결 후 00.03.21 (325) 버전4종·checkpoint1/1, 정적 문서/버전/공백 검사를 통과했다. 기존 다른 dirty hash와 사용자 기기 queue22개 metadata를 보존했다. main commit/push·325 install/readback·TestFlight delivery는 아직 진행 전이며 이 소스 검사로 닫지 않는다.
-- 후속 증거/326 필요: main `a061dd2c54e7caf9e0a103a221ef77a5bf904a61` 정상 push·clean, iPad325 설치/launch/버전·queue22 byte 동일, Release/IPA 서명·dirty 없는 SHA·업로드 UUID `4f85cb5b-8299-41d3-81a9-4096dbc972c9` VALID·IN_BETA_TESTING·Internal/tester1 가시성을 확인했다. Main 설치 앱의 전체SHA 직접 readback은 debugger 연결/파일 domain 제약으로 미증명이고 Beta 진단 hook은 tests 앱만 실행돼 무실행이다. `TaptionApp.swift` 기존 app_launched 진단에 전체SHA/태그를 추가하는 정확한 owner 확장을 알렸고, 바뀐 소스를 00.03.22 (326)로 새 cut했다. 325 산출물·실패 검증은 보존한다. 326 checkpoint/commit/push/설치 runtime SHA와 배포 gate만 남긴다.
-
 ## IPQ013H454 · 무선 iPad 설치·i7 대기열 설정과 속도 벤치마크
 
 - 요청/원인: 무선 iPad의 대기열 열기→폴더 추가→i7에서 첫 원본 미리보기가 자동 자막 기능 스위치를 기본값으로 초기화해 요청한 영상 컷 끔이 켬으로 바뀌었다. 시작 HEAD/upstream은 `23151db79d689142bae237b10fa2ef7e6cd2f11d`, 설치 앱은 00.03.19 (323), 기존 dirty 33개 경로였다.
@@ -21,7 +13,7 @@
 
 - 원인/해결: 새 323 iPad 로그의 STT runtime 159.552/33.278초와 동시 컷 799.177/358.889초를 구분했다. 저우선순위의 긴 컷 작업이 발열 회복 뒤에도 끝날 때까지 고정되므로 소유 프레임을 최대 2,048개로 나눠 자원 상태를 다시 판단한다. 기존 문맥·원본 FPS/PTS·VAD 범위·발열 히스테리시스와 취소를 보존했다.
 - 완료 근거: 새 로그 버전/세션·실행 분석, 구현과 정확 selector 24/24 PASS(실패·스킵·누락 0), zero-execution gate를 통과했다. 실제 인코딩 NTSC 영상에서 우선순위 복구/재하향·작성 컷 정답·one-frame 부정 대조와 VAD/취소를 확인했다. 기존 별도 dirty 25개 경로와 검사 중 Swift 소스 해시를 보존했다. 허용 8개 경로·해시는 `ios/Reports/QOP013G453/source-manifest-final.json`, 상세는 `test.md`·`ios/Reports/QOP013G453/result.md`에 있다.
-- 남은 수용 기준: 실제 같은 iPad/영상/설정의 전후 첫 컷·전체 시간, 열/peak 메모리, 컷 정답·자막 청취/싱크, 취소/재개·저장/재열기를 확인한다. 분할에 따른 추가 문맥 디코딩 비용을 함께 측정하며 통제 우선순위 fixture 시간을 사용자 영상의 개선율로 바꾸지 않는다. 이 소스와 앞선 QCP/QRT는 324 개발 후보로 물리 설치했지만 IPQ013H454는 대표님이 선택한 컷 끔 실행이라 CUT ON 최적화는 미검증이다. 기존 TestFlight 323에는 미반영이며 추가 커밋·푸시·배포는 수행하지 않았다.
+- 남은 수용 기준: 실제 같은 iPad/영상/설정의 전후 첫 컷·전체 시간, 열/peak 메모리, 컷 정답·자막 청취/싱크, 취소/재개·저장/재열기를 확인한다. 분할에 따른 추가 문맥 디코딩 비용을 함께 측정하며 통제 우선순위 fixture 시간을 사용자 영상의 개선율로 바꾸지 않는다. 이 소스와 앞선 QCP/QRT는 REV014K455의 main 커밋·326 iPad 개발 설치·TestFlight VALID/Internal 배포에 포함됐다. IPQ013H454는 대표님이 선택한 컷 끔 실행이라 CUT ON 최적화는 계속 미검증이다.
 
 ## QRT013F452 · 자동 1회 재시도·다음 항목의 실기기 관측
 
@@ -32,7 +24,7 @@
 ## QCP013E451 · 대기열 자막 전용 처리·무음 스킵의 실기기 검증
 
 - 원인/해결: 자동 MOV 렌더와 MOV 필수 재개를 제거하고, 확정된 무음의 후속 분석·중복 저장을 생략했다. 검증된 빈 VAD 체크포인트 재개와 하단 자막 출력의 SRT/WebVTT 팝업·폴더 선택을 구현했다. 출력 팝업/폴더 창 동안 편집 입력을 차단해 iPhone 재선택 시 키보드 간섭을 해결했다. 원본·기존 영화 결과·사용자 자막·인식 품질 설정은 보존했다.
-- 완료 근거: 변경 없는 통과 근거를 재사용한 소스 정확 selector 67개와 최종 iPhone/iPad 메뉴 각 1/1 PASS다. 허용/변경 경로 27개와 최종 해시는 `ios/Reports/QCP013E451/source-manifest-final.json`에 있다. IPQ013H454의 324 iPad 실제 20개 처리에서 17개 자막·3개 NoSpeech, 생성 실패 0·자동 영상 0, native 프로젝트/SRT/설정/프레임 80개 저장 hash와 중단/재개 후 보존을 확인했다. 첫 게시·인식 시간·sampled 열/메모리는 조건을 구분해 측정했다. 소스는 미커밋이며 기존 TestFlight 323에 미반영이다. 근거: `test.md`, 두 ID의 `result.md`.
+- 완료 근거: 변경 없는 통과 근거를 재사용한 소스 정확 selector 67개와 최종 iPhone/iPad 메뉴 각 1/1 PASS다. 허용/변경 경로 27개와 최종 해시는 `ios/Reports/QCP013E451/source-manifest-final.json`에 있다. IPQ013H454의 324 iPad 실제 20개 처리에서 17개 자막·3개 NoSpeech, 생성 실패 0·자동 영상 0, native 프로젝트/SRT/설정/프레임 80개 저장 hash와 중단/재개 후 보존을 확인했다. 첫 게시·인식 시간·sampled 열/메모리는 조건을 구분해 측정했다. 소스는 REV014K455에서 main에 커밋/푸시되고326 iPad 개발 설치·TestFlight VALID/Internal 배포에 포함됐다. 근거: `test.md`, 각 ID와 REV014K455의 `result.md`.
 - 남은 수용 기준: 사용자 영상의 청취 품질·무음 정답/경계·음성 싱크, 완료 프로젝트 실제 UI 재열기와 하단 명시적 두 자막 형식/영상 Files·Photos 출력. IPQ의 NoSpeech 3개는 STT 뒤 판정이므로 무오디오 트랙/확정 빈 VAD의 조기 스킵 물리 관측은 남긴다. 같은 설정의 중단 없는 전후 benchmark·열/peak 전체 메모리 비교 없이 STT 개선율을 확정하지 않는다. 소스 빌드·배포·설치·물리 동작을 각각 판정한다.
 
 ## QEP013B448 · 대기열 전원 경고·실시간 미리보기·실패 사유와 메뉴 개선
