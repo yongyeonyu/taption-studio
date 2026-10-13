@@ -160,6 +160,8 @@ nonisolated struct BatchCaptionQueueItem: Codable, Equatable, Identifiable, Send
     var photosAssetIdentifier: String?
     var photosDeliveryAttempted = false
     var error: String?
+    // Optional structured diagnostics keep older schema-1 items readable.
+    var failureDetail: BatchCaptionQueueFailureDetail?
     var processingSeconds: Double = 0
     // An explicit edited native input is separate from immutable analysis results.
     var reanalysisProject: BatchCaptionQueueAccessReference?

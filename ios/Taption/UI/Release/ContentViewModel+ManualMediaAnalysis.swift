@@ -697,7 +697,7 @@ extension ContentViewModel {
                     "lifecycle": .string("requested")
                 ]
             )
-            guard powerAuthorization.allowsCutAnalysis else {
+            guard powerAuthorization.allowsCutAnalysis || isBatchCaptionQueueWorker else {
                 statusMessage = AppUIStrings.cutAnalysisExternalPowerRequiredMessage
                 logAutomation(
                     "clip_analysis_scan_refused",
@@ -1499,37 +1499,11 @@ extension ContentViewModel {
                             Set(acceptedRuntimeFrames + recoveredFrames)
                         ).filter { $0 > 0 && $0 < totalFrames }.sorted()
                         if confirmedFrames != provisionalUnion {
-                            let preservesConcurrentSubtitleEdits = self
-                                .detectProgressiveClipAnalysisConcurrentSubtitleEdit()
-                            let subtitlesBeforeAnalysis = preservesConcurrentSubtitleEdits
-                                ? self.subtitles
-                                : self.progressiveClipAnalysisSubtitlesBefore ?? self.subtitles
-                            let progressiveVideoClipCount = self.nleTimelineClips.filter {
-                                $0.kind == .video || $0.timelineTrackType == "video"
-                            }.count
-                            let baseline = self.progressiveClipAnalysisEditSnapshot
-                            let baselineVideoClipCount = baseline?.nleTimelineClips.filter {
-                                $0.kind == .video || $0.timelineTrackType == "video"
-                            }.count
-                            let mayRebuild = VideoClipAnalysisPreciseRecoveryPolicy
-                                .mayRebuildProgressiveSplits(
-                                    intent: intent,
-                                    baselineVideoClipCount: baselineVideoClipCount,
-                                    baselineCutBoundaryCount: baseline?.cutBoundaries.count,
-                                    baselineCandidateCount: self
-                                        .progressiveClipAnalysisCutBoundaryCandidatesBefore?
-                                        .candidates.count
-                                )
-                            let didResetProgressiveSplits = mayRebuild
-                                && (progressiveVideoClipCount <= 1
-                                    || self.resetNLETimelineToSingleClipForFreshVAD(
-                                        defersEditCommit: true
-                                    ))
-                            guard didResetProgressiveSplits else {
+                            guard self.restoreProgressiveClipAnalysisBaselineForPreciseRecovery(
+                                intent: intent
+                            ) else {
                                 self.cancelProgressiveClipAnalysisEditBatch(
-                                    reason: mayRebuild
-                                        ? "precise_recovery_reconciliation_failed"
-                                        : "precise_recovery_preserved_existing_cut_state"
+                                    reason: "precise_recovery_reconciliation_failed"
                                 )
                                 self.cutBoundaryDetectionLastStatus = "clip_analysis_failed"
                                 self.cutBoundaryDetectionRequestID = nil
@@ -1540,17 +1514,6 @@ extension ContentViewModel {
                                 self.finishVideoCutContinuedAnalysis(success: false)
                                 return
                             }
-                            if progressiveVideoClipCount <= 1 {
-                                self.timelineCutBoundaryCandidates =
-                                    TimelineCutBoundaryCandidateStore.projectMetadata(
-                                        clips: self.nleTimelineClips,
-                                        cutBoundaries: [],
-                                        totalFrames: totalFrames
-                                    )
-                            }
-                            self.subtitles = subtitlesBeforeAnalysis
-                            self.progressiveClipAnalysisExpectedSubtitleRevision =
-                                self.subtitleSourceRevision
                             self.logAutomation(
                                 "clip_analysis_boundary_recovery_reconciled",
                                 fields: [

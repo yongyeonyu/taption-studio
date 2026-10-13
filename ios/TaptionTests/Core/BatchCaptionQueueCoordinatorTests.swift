@@ -5,6 +5,27 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct BatchCaptionQueueCoordinatorTests {
+    @Test func failurePersistsDetailedPhaseAndUnderlyingFilesystemCause() async throws {
+        let fixture = try await Fixture.make(itemCount: 1)
+        let coordinator = fixture.coordinator
+        coordinator.runner = { _, item, checkpoint in
+            var running = item
+            running.phase = .saving
+            try await checkpoint(running)
+            throw NSError(domain: NSCocoaErrorDomain, code: 640, userInfo: [
+                NSFilePathErrorKey: "/tmp/queue-result.srt",
+                NSUnderlyingErrorKey: NSError(domain: NSPOSIXErrorDomain, code: 28)
+            ])
+        }
+        coordinator.start()
+        try await Self.waitUntil { coordinator.job.phase == .completed && !coordinator.isStopping }
+        let restored = try #require(try await fixture.store.restore())
+        let failure = try #require(restored.items.first?.failureDetail)
+        #expect(restored.items.first?.phase == .failed)
+        #expect(failure.phase == .saving && failure.code == 640)
+        #expect(failure.path == "/tmp/queue-result.srt" && failure.underlying.count == 1)
+        await fixture.cleanup()
+    }
     @Test func addedItemsStartWithChangedSettingsWithoutASecondFolderPicker() async throws {
         let fixture = try await Fixture.make(itemCount: 1)
         let c = fixture.coordinator

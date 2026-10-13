@@ -364,10 +364,10 @@ struct AutoCaptionMergedMenuTests {
         #expect(!panel.contains("guidance = .batteryAuthorization(authorization)"))
         #expect(run.contains("precisionStepOverride: powerAuthorization?.effectiveCutPrecisionStep"))
         #expect(cut.contains("precisionStepOverride ?? requestedPrecisionStep"))
-        #expect(cut.contains("guard powerAuthorization.allowsCutAnalysis else"))
+        #expect(cut.contains("guard powerAuthorization.allowsCutAnalysis || isBatchCaptionQueueWorker else"))
         #expect(cut.contains("\"external_power_required\""))
         #expect(
-            cut.range(of: "guard powerAuthorization.allowsCutAnalysis else")!.lowerBound
+            cut.range(of: "guard powerAuthorization.allowsCutAnalysis || isBatchCaptionQueueWorker else")!.lowerBound
                 < cut.range(of: "cancelBackgroundCutBoundaryDetection(reason: \"clip_analysis_started\")")!.lowerBound
         )
         #expect(!cut.contains("clipAnalysisPrecisionStep = precisionStep"))

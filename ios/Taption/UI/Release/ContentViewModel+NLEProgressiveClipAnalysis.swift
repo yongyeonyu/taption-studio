@@ -1,4 +1,5 @@
 import Foundation
+import TaptionCoreEngine
 
 nonisolated struct ProgressiveClipAnalysisBoundaryApplicationResult: Equatable, Sendable {
     let boundaryFrame: Int
@@ -173,6 +174,66 @@ extension ContentViewModel {
                 "status": .string("ok")
             ]
         )
+    }
+
+    @discardableResult
+    func restoreProgressiveClipAnalysisBaselineForPreciseRecovery(
+        intent: VideoClipAnalysisRunIntent
+    ) -> Bool {
+        guard let baseline = progressiveClipAnalysisEditSnapshot,
+              let candidatesBefore = progressiveClipAnalysisCutBoundaryCandidatesBefore else {
+            return false
+        }
+        let preservesConcurrentSubtitleEdits =
+            detectProgressiveClipAnalysisConcurrentSubtitleEdit()
+        let subtitlesBeforeAnalysis = preservesConcurrentSubtitleEdits
+            ? subtitles
+            : progressiveClipAnalysisSubtitlesBefore ?? subtitles
+        if !intent.resetsExistingSplits {
+            // Replay final analysis cuts over the original edit instead of merging
+            // its clips. This keeps deleted/reordered source spans, clip identities,
+            // transitions and manual/silence boundary provenance intact. Keep the
+            // batch snapshot alive so completion/cancellation still owns one edit.
+            guard NLEClipTransitionDetailsResolver.validatedIndex(
+                baseline.nleClipTransitionDetails,
+                matching: baseline.nleClipTransitions
+            ) != nil else { return false }
+            restoreNLETimelineEditSnapshot(
+                baseline,
+                reason: "clip_analysis_precise_recovery_baseline",
+                restoresPlayback: false
+            )
+            timelineCutBoundaryCandidates = candidatesBefore
+            subtitles = subtitlesBeforeAnalysis
+            progressiveClipAnalysisExpectedSubtitleRevision = subtitleSourceRevision
+            return true
+        }
+        let progressiveVideoClipCount = nleTimelineClips.filter {
+            $0.kind == .video || $0.timelineTrackType == "video"
+        }.count
+        let mayRebuild = VideoClipAnalysisPreciseRecoveryPolicy.mayRebuildProgressiveSplits(
+            intent: intent,
+            baselineVideoClipCount: baseline.nleTimelineClips.filter {
+                $0.kind == .video || $0.timelineTrackType == "video"
+            }.count,
+            baselineCutBoundaryCount: baseline.cutBoundaries.count,
+            baselineCandidateCount: candidatesBefore.candidates.count
+        )
+        guard mayRebuild,
+              progressiveVideoClipCount <= 1
+                || resetNLETimelineToSingleClipForFreshVAD(defersEditCommit: true) else {
+            return false
+        }
+        if progressiveVideoClipCount <= 1 {
+            timelineCutBoundaryCandidates = TimelineCutBoundaryCandidateStore.projectMetadata(
+                clips: nleTimelineClips,
+                cutBoundaries: [],
+                totalFrames: videoState.totalFrames
+            )
+        }
+        subtitles = subtitlesBeforeAnalysis
+        progressiveClipAnalysisExpectedSubtitleRevision = subtitleSourceRevision
+        return true
     }
 
     func completeProgressiveClipAnalysisEditBatch(focusFrame: Int?) {

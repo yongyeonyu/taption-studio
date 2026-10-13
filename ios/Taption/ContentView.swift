@@ -1154,24 +1154,27 @@ struct ContentView: View {
             guard batchCaptionQueue.canEditQueue, batchCaptionQueue.canBeginProcessing(),
                   !collectionCutExport.isRunning, !collectionQueueOutput.isRunning else { return }
             collectionCutExport.pendingScope = scope
-            if let reference = batchCaptionQueue.job.photosOutputFolder,
-               let directory = try? reference.resolve() {
+            collectionCutExport.pendingPhotosDelivery = false
+            batchCaptionQueue.pickerPurpose = .cutOutputFolder
+        }
+        batchCaptionQueue.onExportCutPhotos = { scope in
+            guard batchCaptionQueue.canEditQueue, batchCaptionQueue.canBeginProcessing(),
+                  !collectionCutExport.isRunning, !collectionQueueOutput.isRunning else { return }
+            let directory = TaptionTemporaryWorkspace.exportDirectory()
+                .appendingPathComponent("queue-cut-" + UUID().uuidString, isDirectory: true)
+            do {
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                collectionCutExport.pendingScope = scope
+                collectionCutExport.pendingPhotosDelivery = true
                 startCollectionCutExport(directory: directory)
-            } else {
-                batchCaptionQueue.pickerPurpose = .cutOutputFolder
-            }
+            } catch { batchCaptionQueue.message = error.localizedDescription }
         }
         batchCaptionQueue.onExportOutput = { request in
             guard batchCaptionQueue.canEditQueue, batchCaptionQueue.canBeginProcessing(),
                   !collectionCutExport.isRunning, !collectionQueueOutput.isRunning else { return }
             collectionQueueOutput.pendingRequest = request
             if request.destination == .files {
-                if let reference = batchCaptionQueue.job.photosOutputFolder,
-                   let directory = try? reference.resolve() {
-                    startCollectionQueueOutput(directory: directory)
-                } else {
-                    batchCaptionQueue.pickerPurpose = .queueOutputFolder
-                }
+                batchCaptionQueue.pickerPurpose = .queueOutputFolder
             } else {
                 startCollectionQueueOutput(directory: nil)
             }

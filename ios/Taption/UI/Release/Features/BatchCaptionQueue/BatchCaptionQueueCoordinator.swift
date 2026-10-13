@@ -69,6 +69,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
     var onRestartItem: (BatchCaptionQueueItem) -> Void = { _ in }
     var onExportCuts: (CollectionCutExportCoordinator.Scope) -> Void = { _ in }
     var onExportOutput: (CollectionQueueOutputCoordinator.Request) -> Void = { _ in }
+    var onExportCutPhotos: (CollectionCutExportCoordinator.Scope) -> Void = { _ in }
     var prepareCollectionTransition: () async throws -> Void = {}
     var onCollectionProjectsChanged: ([RecentProjectEntry]) -> Void = { _ in }
     private var task: Task<Void, Never>?
@@ -140,6 +141,11 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         foregroundItemID = item.canOpen ? item.id : nil
         job.collectionActiveItemID = item.id
         Task { await persist() }
+    }
+
+    func followProcessingItem(_ id: UUID, jobID: UUID) {
+        guard job.id == jobID, activeItemID == id, !isPanelDismissed else { return }
+        foregroundItemID = nil
     }
 
     var hasItems: Bool { !job.items.isEmpty }
@@ -588,6 +594,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         job.items[index].photosDeliveryAttempted = false
         job.items[index].phase = .ready
         job.items[index].error = nil
+        job.items[index].failureDetail = nil
         start(settings: settings, selectedItemIDs: [id])
     }
 
@@ -710,6 +717,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
             for index in job.items.indices where job.items[index].phase == .failed {
                 job.items[index].phase = .ready
                 job.items[index].error = nil
+                job.items[index].failureDetail = nil
             }
         }
         guard job.remainingCount > 0 else { return }
@@ -763,14 +771,24 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
                             return
                         }
                         guard let current = self.job.items.firstIndex(where: { $0.id == id }) else { return }
+                        let detail = BatchCaptionQueueFailureDetail(error: error,
+                            phase: self.job.items[current].phase)
                         self.job.items[current].phase = .failed
                         self.job.items[current].error = error.localizedDescription
+                        self.job.items[current].failureDetail = detail
                         self.job.items[current].processingSeconds += max(0,
                             ProcessInfo.processInfo.systemUptime - (self.itemStartedAt ?? 0))
                         self.message = error.localizedDescription
                         AutomationLogger.shared.log("caption_queue_item_failed", fields: [
                             "job_id": .string(self.job.id.uuidString), "item_id": .string(id.uuidString),
-                            "error": .string(error.localizedDescription), "status": .string("failed")])
+                            "error": .string(error.localizedDescription),
+                            "phase": .string(detail.phase.rawValue),
+                            "stage": .string(detail.stage?.rawValue ?? ""),
+                            "reason": .string(detail.reason ?? ""),
+                            "error_domain": .string(detail.domain), "error_code": .int(detail.code),
+                            "failed_path": .string(detail.path ?? ""),
+                            "underlying_error": .string(detail.underlying.joined(separator: "\n")),
+                            "status": .string("failed")])
                     }
                     try await self.store.save(self.job)
                     self.updateProgress(1, force: true)

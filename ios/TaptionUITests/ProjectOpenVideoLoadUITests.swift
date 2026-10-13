@@ -73,9 +73,6 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
 
     @MainActor
     func testSilenceCutTimingSlidersCommitAndReopenInAutoCaptionMenu() throws {
-        guard UIDevice.current.userInterfaceIdiom == .pad else {
-            throw XCTSkip("Compact phone popup scrolling needs a separate interaction test")
-        }
         let fixture = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Reports/Fixtures/no_audio_fallback_8s.mp4")
@@ -95,7 +92,17 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
             translationClose.tap()
         }
 
-        let menu = app.descendants(matching: .any)["button.stt_recognition"].firstMatch
+        // A restored queue panel overlays the phone's popup content. Dismiss
+        // that panel through its normal control while retaining queue results.
+        let queueStop = app.buttons["button.batch_caption_queue.stop"].firstMatch
+        if queueStop.waitForExistence(timeout: 3), queueStop.isHittable {
+            queueStop.tap()
+            XCTAssertFalse(app.descendants(matching: .any)["panel.batch_caption_queue"].firstMatch
+                .waitForExistence(timeout: 2))
+        }
+
+        let menu = app.descendants(matching: .any)[UIDevice.current.userInterfaceIdiom == .phone
+            ? "button.phone.tab.stt" : "button.stt_recognition"].firstMatch
         XCTAssertTrue(menu.waitForExistence(timeout: 20))
         menu.tap()
         let popup = app.descendants(matching: .any)["popup.waveform_vad_run"].firstMatch
@@ -115,16 +122,32 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
         XCTAssertEqual(minimum.label, "Minimum Silence Duration")
         XCTAssertEqual(margin.label, "Speech Margin")
         let scroll = popup.scrollViews.firstMatch
-        for _ in 0..<5 where !minimum.isHittable { scroll.swipeUp() }
+        for _ in 0..<24 where !minimum.isHittable || !scroll.frame.insetBy(dx: 0, dy: 8).contains(minimum.frame) {
+            let down = minimum.frame.midY < scroll.frame.midY
+            scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                .press(forDuration: 0.05, thenDragTo: scroll.coordinate(
+                    withNormalizedOffset: CGVector(dx: 0.5, dy: down ? 0.7 : 0.3)))
+        }
+        attach(XCUIScreen.main.screenshot(), named: "QEP013B448-minimum-scroll-target")
         XCTAssertTrue(minimum.isHittable)
+        XCTAssertTrue(minimum.isEnabled)
+        attach(XCUIScreen.main.screenshot(), named: "QEP013B448-minimum-before-adjustment")
         minimum.adjust(toNormalizedSliderPosition: 0.1)
         let lowMinimum = minimum.value as? String
         minimum.adjust(toNormalizedSliderPosition: 0.8)
         let changedMinimum = minimum.value as? String
         XCTAssertNotNil(changedMinimum)
         XCTAssertNotEqual(changedMinimum, lowMinimum)
-        for _ in 0..<5 where !margin.isHittable { scroll.swipeUp() }
+        for _ in 0..<24 where !margin.isHittable || !scroll.frame.insetBy(dx: 0, dy: 8).contains(margin.frame) {
+            let down = margin.frame.midY < scroll.frame.midY
+            scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                .press(forDuration: 0.05, thenDragTo: scroll.coordinate(
+                    withNormalizedOffset: CGVector(dx: 0.5, dy: down ? 0.7 : 0.3)))
+        }
+        attach(XCUIScreen.main.screenshot(), named: "QEP013B448-margin-scroll-target")
         XCTAssertTrue(margin.isHittable)
+        XCTAssertTrue(margin.isEnabled)
+        attach(XCUIScreen.main.screenshot(), named: "QEP013B448-margin-before-adjustment")
         margin.adjust(toNormalizedSliderPosition: 0.1)
         let lowMargin = margin.value as? String
         margin.adjust(toNormalizedSliderPosition: 0.8)

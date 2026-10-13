@@ -114,6 +114,12 @@ line numbers or per-build behavior summaries here.
 
 ## Net-new feature registration
 
+Queue live-preview publication and stale-session rejection are owned by
+`UI/Release/Features/BatchCaptionQueue/BatchCaptionQueueLivePreview.swift`,
+with focused `BatchCaptionQueueLivePreviewTests`. Structured queue failure
+records are owned by `Core/Release/BatchCaptionQueue/BatchCaptionQueueFailureDetail.swift`,
+with `BatchCaptionQueueFailureDetailTests` and queue persistence/coordinator tests.
+
 Before implementing a new feature, register its exact UI state/coordinator,
 UI-free policy/runtime, persistence adapter and focused-test owners in the table
 above. Follow `FEATURE_BOUNDARIES.md`; a `ContentViewModel+<Feature>.swift` file

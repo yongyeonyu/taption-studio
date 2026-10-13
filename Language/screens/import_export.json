@@ -3,6 +3,24 @@
   "screen": "import_export",
   "entries": [
     {
+      "variable": "batchCaptionQueueBatteryWarning",
+      "source": "The queue will continue on battery. Connect to power for long videos.",
+      "eng": "The queue will continue on battery. Connect to power for long videos.",
+      "kor": "배터리 상태에서도 대기열 작업을 계속 진행합니다. 긴 영상은 충전기를 연결해 주세요.",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A",
+      "key": "batchCaptionQueue.batteryWarning"
+    },
+    {
+      "variable": "batchCaptionQueueFailureDetail",
+      "source": "Stage: {stage}\n{message}\nReason: {reason}\nError: {domain} ({code})\nPath: {path}\nUnderlying errors:\n{underlying}",
+      "eng": "Stage: {stage}\n{message}\nReason: {reason}\nError: {domain} ({code})\nPath: {path}\nUnderlying errors:\n{underlying}",
+      "kor": "실패 단계: {stage}\n{message}\n실패 분류: {reason}\n오류: {domain} ({code})\n파일 경로: {path}\n하위 오류:\n{underlying}",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A",
+      "key": "batchCaptionQueue.failureDetail"
+    },
+    {
       "variable": "srtDocumentPreviewTitle",
       "source": "Subtitle Preview",
       "eng": "Subtitle Preview",

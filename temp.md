@@ -1,34 +1,48 @@
 # 남은 작업
 
-기존 항목의 `test.md` 완료 근거 참조는 정리 전 Git 이력에서 찾는다. 현재 미완료 판정은 아래 조건과 `test.md`, 해당 `ios/Reports/` 근거를 따른다.
+완료된 구현·배포·검사 기록은 Git과 `ios/Reports/`에서 찾는다. 아래에는 미완료 조건이 있는 요청을 남기고, 관측 근거는 `test.md`와 해당 보고서에 연결한다.
+
+## GIT013D450 · 승인된 변경 main 커밋·푸시와 작업 트리 정리
+
+- 원인: 배포된 후보의 검증 소스·버전·릴리스 기록과 이전 완료 항목 정리가 아직 미커밋 상태다. 대표님이 작업 트리 정리와 main 커밋·푸시를 명시적으로 요청했다.
+- 해결/허용 경로: `ios/Reports/REL013C449/frozen-source-manifest.json`의 기존 36개 허용 경로를 하나의 소스 변경 묶음으로 커밋한다. `temp.md`, `test.md`, 활성 릴리스 노트와 `ios/Reports/GIT013D450/`에서 실제 원격 SHA·배포 소스 대응·완료 근거를 갱신한다. 기존 원본·실기기 미완료 조건·무관한 변경은 보존한다.
+- 검증 기준: staged 경로와 파일 내용이 승인 범위·배포 동결 소스에 일치하고, 버전·문서·지역화·diff 검사가 통과한다. main 정상 푸시 뒤 원격 HEAD와 로컬 HEAD 일치, 커밋된 소문자 pbxproj 버전 일치, `git status --porcelain=v1` 비어 있음을 확인한다. 같은 소스의 Xcode 검사는 기존 근거를 재사용한다.
+
+## QEP013B448 · 대기열 전원 경고·실시간 미리보기·실패 사유와 메뉴 개선
+
+- 원인: 배터리 상태에서 대기열 컷 분석이 외부 전원 필수 조건에 막히고 독립 작업 모델의 영상·진행 중 자막은 메인 화면에 전달되지 않는다. 실패 기록은 요약에 그치며 컷 설정과 하단 출력 위치 선택도 요청 구조와 다르다.
+- 해결/허용 경로: `ContentViewModel+ManualMediaAnalysis.swift`의 대기열 전원 예외, `UI/Release/Features/BatchCaptionQueue/`의 `BatchCaptionQueueProcessingAdapter.swift`, `BatchCaptionQueueCoordinator.swift`, `BatchCaptionQueuePanelView.swift`, `CollectionCutExportCoordinator.swift`, 새 `BatchCaptionQueueLivePreview.swift`, `Core/Release/BatchCaptionQueue/BatchCaptionQueueFailureDetail.swift`, `ContentView.swift`, `WaveformVADRunPopupView.swift`, `BatchCaptionQueueStrings.swift`를 수정한다. 집중 검사는 대기열 coordinator/live-preview/failure/picker/UI 구조와 컷 메뉴·전원 소유자로 한정한다. `Language/screens/import_export.json`, `video_analysis.json`, `help.json`과 생성 지역화 리소스, `CODEMAP.md`·`FEATURE_BOUNDARIES.md`, `temp.md`·`test.md`·`ios/Reports/QEP013B448/`에 근거를 남긴다. 기존 정밀 복구 변경과 사용자 프로젝트는 보존한다.
+- 검증 기준: 대기열은 배터리/전원 미확인 상태에서도 경고 후 컷 분석까지 시작하고 발열·메모리·취소 제한은 유지한다. 현재 처리 항목의 영상과 생성 자막을 메인 화면에 게시하며 이전 항목/취소된 작업의 늦은 결과가 덮어쓰지 않는다. 사용자 편집을 저장·보존한 뒤 전환하고 작업 모델은 영속 결과를 계속 소유한다. 실패 카드·저장 기록·진단에 단계와 도메인/코드/하위 원인을 남긴다. 컷 탭은 영상 컷 분석(정밀도→자동 스냅), 무음 컷 분할(자동 삭제→무음 기준→발화 여백) 두 섹션으로 표시한다. 하단 폴더 버튼을 제거하고 각 출력 버튼 위에서 앨범/폴더를 선택한다. 폴더는 매 요청 피커를 열며 SRT의 앨범은 저장 불가를 안내한다. 개별/통합 범위 버튼은 테마 색을 채운다. 소스·시뮬레이터·실기기 증거를 구분한다. 후속 승인된 버전·배포 근거는 `REL013C449`를 따르며 커밋·푸시는 요청 범위에 포함하지 않는다.
+- 현재 근거: 6개 소스 구현, iPad 집중 검사 132/132와 최종 전원/미리보기/실패 기록 iPhone 검사 8/8 통과. iPad·iPhone 각각 하단·두 슬라이더·4종 출력 팝업/폴더 피커의 정확한 3개 selector별 PASS. 전원 실패 분류의 추가 소유자는 `ContentViewModel+AutoCaptionMenuRun.swift`다. 후속 TestFlight `VALID`·Internal 배포도 확인했다. 근거: `ios/Reports/QEP013B448/result.md`, `ios/Reports/REL013C449/result.md`.
+- 남은 검증: 물리 후보 설치/readback 뒤 사용자 영상의 배터리 상태 VAD→STT→컷, 실제 영상/자막 실시간 표시·청취·싱크·장시간 열/메모리와 앨범/폴더 출력. 시뮬레이터 모델·메뉴 fixture를 실제 추론/출력 완료로 간주하지 않는다.
 
 ## SIL013X444 · 무음 컷 기준·발화 여백 조절과 설명 수정
 
 - 원인: 무음 컷의 최소 길이 0.5초와 발화 여백 0.2초가 정책에 고정돼 있어 영상별 조절이 불가능하다. 분할·자동 삭제·정밀도 설명에도 고정 시간이 노출되거나 편집 결과와 혼동되는 문장이 있다.
 - 해결/허용 경로: `SilenceCutFramePolicy.swift`에 범위·0.1초 단위 정규화와 실행 입력을 두고 `ClipAnalysisSettingsStore.swift`, `TaptionFCPXMLProjectWriter.swift`, `ContentViewModel.swift`, `ContentViewModel+Settings.swift`, `ContentViewModel+SubtitleEdit.swift`, `ContentViewModel+FCPXMLProjectApply.swift`, `ContentViewModel+SilenceCutEditing.swift`, `BatchCaptionQueueWorkerConfiguration.swift`에서 설정값의 기본값·저장·재열기·대기열·실제 적용을 연결한다. `ContentView.swift`, `EditorCanvasView.swift`, `EditorCanvasView+Popups.swift`, `WaveformVADRunPopupView.swift`에서 슬라이더와 콜백을 연결한다. `AppUIStrings.swift`, `Language/screens/video_analysis.json`, `Language/screens/help.json` 및 생성된 지역화 리소스에서 화면 문구를 수정한다. `CODEMAP.md`와 `FEATURE_BOUNDARIES.md`의 기존 무음 컷 소유자를 갱신한다. 집중 검사는 `SilenceCutFramePolicyTests.swift`, `ClipAnalysisSettingsStoreTests.swift`, `ContentViewModelTests+NLERuntimeRestore.swift`, `ContentViewModelTests+FCPXMLOpen.swift`, `BatchCaptionQueueWorkerConfigurationTests.swift`, `AutoCaptionMergedMenuTests.swift`, `ProjectOpenVideoLoadUITests.swift`에 한정하고 `test.md`, `ios/Reports/SIL013X444/`에 근거를 남긴다. 다른 더티 작업은 보존한다.
 - 검증 기준: 무음 판단 0.1~3.0초·기본 0.5초, 발화 여백 0.1~1.0초·기본 0.2초를 0.1초 단위로 조절한다. 화면 값이 실제 프레임 컷 결과에 적용되고 프로젝트·앱 기본값·대기열·기존 프로젝트에서 일관되게 복원된다. 분할 설명에서 고정 시간을 제거하고 자동 삭제 설명에서 원본 영상 문장을 제거하며, 정밀도 설명을 요청 문구로 바꾼다. 기존 컷/자막 경계·미디어 원본은 보존한다.
-- 현재: iPad 시뮬레이터 정책·설정·저장/재열기·실제 삭제 프레임 13/13, 대기열 고정값·메뉴 32/32, 최종 소스의 두 슬라이더 조작·팝업 재열기 UI 1/1 PASS. 현지화·문서·diff 검사 PASS. iPhone 작은 화면의 두 번째 슬라이더 조작은 자동 스크롤이 행을 지나쳐 검증 OPEN이다. 실제 iPad 한국어 화면·사용자 영상의 VAD 결과와 자동 삭제·자막/음성 싱크는 설치 요청 시 별도 검증한다. 근거: `test.md`, `ios/Reports/SIL013X444/result.md`.
+- 남은 검증: iPad 한국어 화면·사용자 영상의 VAD, 자동 삭제 후 자막/음성 싱크. iPhone 작은 팝업의 두 슬라이더 조작·재열기는 `QEP013B448`에서 통과했다. 근거: `test.md`, `ios/Reports/SIL013X444/result.md`, `ios/Reports/QEP013B448/result.md`.
 
 ## VPC013W443 · 세로 영상 미리보기 가운데 배치
 
 - 원인: 일반 편집 화면은 원본 영상의 세로 비율에 맞춰 미리보기 폭을 줄이면서도 수평 위치를 `.leading`으로 유지해 좁은 화면이 영상 위젯 왼쪽에 붙는다.
 - 해결/허용 경로: `ios/Taption/UI/Release/VideoPlayerPanelView.swift`의 미리보기 배치 정책에서 실제 세로 원본(폭 < 높이)의 기본 정렬만 가운데로 바꾼다. `ios/TaptionTests/UX/VideoPlayerPanelViewportPolicyTests.swift`에서 세로/가로/기존 명시적 정렬 회귀를 확인한다. 근거는 `test.md`와 `ios/Reports/VPC013W443/`에 남긴다. 관련 없는 대기열·전환 작업은 보존한다.
 - 검증 기준: 세로 영상의 미리보기 중심이 위젯 중심과 일치하고 화면 밖으로 넘지 않으며, 가로 원본의 선행 정렬과 명시적 중앙/후행 정렬, 영상 비율·프레임·자막 위치를 유지한다. iPad/iPhone 시뮬레이터의 세로 원본 화면을 확인한다.
-- 현재: iPad·iPhone 시뮬레이터 배치 정책 검사 각각 26/26 PASS, iPad 실제 세로 원본 화면의 중앙 배치 확인. iPhone 시뮬레이터는 기존 번역 안내창이 전체 화면을 가려 실제 화면 판정만 OPEN이다. 근거는 `test.md`, `ios/Reports/VPC013W443/result.md`.
+- 남은 검증: 번역 안내창에 가렸던 iPhone 세로 미리보기 화면과 물리 기기 배치. 근거: `test.md`, `ios/Reports/VPC013W443/result.md`.
 
 ## TRN013V442 · 전환 영상 방향·보타이 재편집·A/B 미리보기
 
 - 원인: 전환 적용 후 합성 영상이 상하 반전될 수 있고, 적용된 보타이는 선택만 하므로 아이콘에서 편집창이 재개되지 않는다. 선택 시 보타이 문양과 배경이 유사한 색으로 바뀌며, 효과 카드는 실제 A→B 동작 대신 고정 색상만 표시한다.
 - 해결/허용 경로: `ios/Taption/Core/Release/Media/NLETransitionVideoCompositor.swift`의 방향 변환을 실제 비대칭 프레임으로 검증·수정한다. `ios/Taption/UI/Release/NLEClipStripView.swift`에서 적용 보타이를 각 테마에서 식별 가능한 문양으로 유지하고 탭하면 기존 효과를 편집한다. 터치를 선점하는 타임라인 스크럽 예외 소유자인 `ios/Taption/UI/Release/WaveformPanelView.swift`에서 화면에 나타난 보타이 위치만 입력을 통과시킨다. `ios/Taption/UI/Release/Features/ClipTransition/ClipTransitionEditor.swift`에서 큰 미리보기 화면을 제거하고, 앱 팝업 토큰 안에 스레드 예시의 번호·이름·짧은 설명이 붙은 A→B 애니메이션 버튼을 현재 지원 효과별로 제공한다. 추가 설명 문구는 `Language/screens/timeline.json`, `ios/Taption/Core/Common/Utilities/AppUIStrings.swift`와 생성된 `ios/Taption/Resources/LanguageCatalog.json`, `ios/Taption/Resources/{en,ko}.lproj/Localizable.strings`에서 관리한다. `ios/TaptionTests/Core/NLEMultisourceCompositionBuilderTests.swift`, `ios/TaptionTests/UX/NLEClipStripTimelineLayoutTests.swift`, `ios/TaptionTests/UX/ClipTransitionEditorTests.swift`, `ios/TaptionUITests/TaptionUITests.swift`, `ios/TaptionUITests/QESurfaceMatrixUITests.swift`의 집중 검사와 `temp.md`·`test.md`·`ios/Reports/TRN013V442/`만 수정한다. 기존 대기열 더티 변경은 보존한다.
 - 검증 기준: 상하 비대칭 SDR 영상의 전환 전/중/후 방향 일치, 적용 보타이의 테마별 가시성과 탭→기존 설정 재열기→다른 효과 적용, 전환 카드 A/B의 시작·중간·끝 동작 및 실제 렌더 효과 대응, iPad/iPhone 시뮬레이터 화면과 현지화·집중 검사를 확인한다. 실기기 사용자 영상은 별도 판정한다.
-- 현재: 기존 지원 효과를 스레드식 2열 A/B 애니메이션 카드로 바꾸고 큰 미리보기를 제거했다. 방향 픽셀 검사와 iPad 시뮬레이터의 보타이 재편집, 원형 카드의 중심·반전 중간 픽셀 검사는 PASS다. iPhone 화면 입력은 가로 화면 AX 터치 좌표 오류로 미완료이며, 모든 카드 중간 프레임의 실제 출력 일치와 사용자 영상 실기기 확인도 OPEN이다. 근거: `test.md`, `ios/Reports/TRN013V442/result.md`.
+- 남은 검증: iPhone 가로 화면에서 실제 전환창 진입, 모든 효과 카드 중간 프레임과 출력 일치, 사용자 영상의 물리 기기 방향·색감·재편집. 근거: `test.md`, `ios/Reports/TRN013V442/result.md`.
 
 ## QUE013U441 · 자막 작업 대기열 하단 출력 메뉴 통합
 
 - 원인: 모음 저장·사진 출력·접근 권한 폴더 선택이 각각 노출되고, 출력 범위·종류가 중첩 메뉴 안에 있어 하단에서 원하는 출력을 바로 찾기 어렵다.
 - 해결/허용 경로: `BatchCaptionQueuePanelView.swift`에서 폴더 선택 하나, 개별/통합 전환(기본 개별), 자막 영상·자막+컷 영상·스피드 컷 출력·SRT 출력을 순서대로 고정 표시한다. `BatchCaptionQueuePickerView.swift`, `BatchCaptionQueueCoordinator.swift`, `ContentView.swift`는 단일 선택 폴더를 기존 모음·사진 SRT·원본 접근·명시적 폴더 출력 경로에 연결한다. 문구는 `BatchCaptionQueueStrings.swift`, `Language/screens/import_export.json`, `Language/screens/help.json`과 생성 리소스에서 관리한다. 직접 UI/피커 검사 및 이 기록만 수정한다. 기존 프로젝트 저장 형식·출력 엔진·사용자 데이터는 유지한다.
 - 검증 기준: 하단 순서와 개별 기본값·왕복 전환, 네 출력의 개별/통합 범위 및 사진/폴더 목적지 선택, 폴더 한 번 선택 후 권한·저장·출력 재사용, 취소/실패 시 대기열 불변, iPad/iPhone 시뮬레이터 레이아웃과 현지화 검사를 확인한다. 실기기 출력은 별도 판정한다.
-- 현재: 단일 폴더 선택과 개별/통합 토글, 네 출력의 고정 하단 배치 및 기존 출력 경로 연결을 구현했다. iPad/iPhone 시뮬레이터 화면 각 1/1, 폴더 저장·복원/피커 집중 검사 2/2와 현지화 검사가 통과했다. 실제 사진·폴더 영상 출력과 iPad 사용 영상의 파일·오디오 싱크는 이번 메뉴 검증에서 실행하지 않아 OPEN이다. 근거: `test.md`, `ios/Reports/QUE013U441/result.md`.
+- 남은 검증: 실제 iPad 폴더 선택 뒤 사진·폴더 영상/SRT 출력과 사용자 영상의 파일·오디오 싱크. 근거: `test.md`, `ios/Reports/QUE013U441/result.md`.
 
 ## HDR013T435 · IMG_2153 전환 효과의 iPhone HDR 색감 변형
 
@@ -41,7 +55,7 @@
 - 원인: 영상 컷 분석/수동 컷/무음 컷이 같은 경계로 취급되면 VAD 무음 경계가 자막 자동 스냅에 섞이고, 자동 자막 전에 무음을 제거할 수 없다.
 - 해결/허용 경로: 무음 구간은 VAD 결과의 여집합을 프레임으로 계산하고 `무음 컷 분할`·`무음 컷 자동 삭제` 메뉴를 연동한다. 자동 삭제는 분할을 선행한다. 컷 출처(분석/수동/무음)를 경계·저장·복원·스냅 경로에서 보존하고 무음 삭제 후 자막 인식·영상 컷 분석 순서를 적용한다. 소유 경로는 자동 자막 메뉴/실행, VAD→NLE 편집 정책, 컷 경계 모델/저장, 해당 UI 문구·집중 검사 및 이 기록으로 제한한다. 기존 더티 작업은 보존한다.
 - 검증 기준: VAD 무음의 시작·중간·끝 구간과 짧은 간격의 프레임 판정, 연결된 두 스위치, 분할만/자동 삭제/취소·Undo, STT가 삭제 후의 영상 시간축을 사용하고 이후 영상 컷 분석이 실행됨을 확인한다. 세 출처 모두 컷 나누기·합치기가 작동하고 자막 자동 스냅은 영상 분석 컷과 수동 컷만 사용한다. 저장·재열기에서 출처와 편집이 유지되며 원본은 불변이다. 대표님이 승인한 기준은 VAD 바깥 0.5초 이상, 발화 양쪽 0.2초 보존, 시작·끝 무음 포함이다. 실기기 품질·오디오 싱크는 물리 실행 전까지 OPEN이다.
-- 현재: iPad Pro M5 시뮬레이터에서 시작·중간·끝/0.5초 판정, 분할·삭제 후 영상 길이, 단일 잔존 클립의 편집 영상 STT 입력, 한 번의 Undo/Redo, 분석·수동·무음 출처와 스냅 정책, 프로젝트 저장·재열기를 확인했다. 20개 고유 집중 검사 최종 PASS, localization·정적 검사 PASS. 실제 VAD 추론→STT 문구→영상 컷 분석 전체 실행, 음성 싱크·iPad 발열/성능 및 실기기 메뉴 조작은 OPEN이며 해당 근거는 `test.md`와 `ios/Reports/SIL013C430/result.md`에 있다.
+- 남은 검증: 실제 iPad에서 VAD 추론→무음 컷→STT→영상 컷 분석 전체 실행, 음성 싱크·발열/성능과 메뉴 조작. 근거: `test.md`, `ios/Reports/SIL013C430/result.md`.
 
 ## QEX013P429 · 대기열 출력 메뉴와 개별·통합 자막/SRT/영상
 
@@ -49,21 +63,21 @@
 - 해결/허용 경로: `BatchCaptionQueuePanelView.swift`의 목적지 메뉴를 고정 영역으로 옮긴다. 개별/통합→자막 영상·자막+영상·SRT의 출력 선택과 목적지는 큐 UI/환경, 별도 출력 조정자, 기존 자막 렌더러·컷/오디오 소유자에서 연결한다. 문구는 `Language/screens/*.json`과 `BatchCaptionQueueStrings.swift`에서 관리하고 `temp.md`·`test.md`·`ios/Reports/QEX013P429/`에 근거를 남긴다. 다른 더티 파일은 보존한다.
 - 확정 의미: 자막 영상은 현재 자막 스타일의 투명 MOV 출력이다. 자막+영상은 편집된 컷과 자막을 한 화면에 합성하여 전체 영상 재인코딩한다. 기존 스마트 컷 보존 방식은 별도의 컷 영상 출력에 유지한다. SRT는 파일 폴더에만 저장한다.
 - 검증 기준: 각 3종×개별/통합의 파일 수·이름순 순서·시간 오프셋·컷 반영·SRT 문구와 목적지, 취소/실패 후 재요청의 기존 파일 보존을 확인한다. 명시적 출력은 새 요청으로 다시 실행하며 영속 재개 기록은 만들지 않는다. 자막+영상은 프레임·오디오 샘플/싱크와 코덱을 실제 파일에서 읽어 판정한다. iPad/iPhone 시뮬레이터와 실기기 출력을 분리한다.
-- 현재: ARM64 iPad 시뮬레이터 빌드, 이름순·컷/시간 오프셋·실제 개별/통합 SRT 폴더 전달·무음 빈 SRT·취소·파일 충돌 보호·임시 폴더 정리·iPad/iPhone 하단 고정 UI가 통과했다. 시뮬레이터에는 요구 하드웨어 인코더가 없어 자막 영상/자막+영상의 실제 MOV 출력, 사진 전달, 프레임/음성 싱크는 판정하지 않았다. iPhone 시뮬레이터의 접기 버튼 탭 후 목록이 숨겨지지 않는 별도 동작이 관측됐으며 원인/실기기 판정은 OPEN. 실기기 출력도 OPEN. `ios/Reports/QEX013P429/result.md`.
+- 남은 검증: 물리 iPad의 자막 영상·자막+영상 MOV/사진 출력과 프레임·음성 싱크. iPhone 접기 탭 뒤 목록 잔류의 원인과 실기기 재현도 열려 있다. 근거: `ios/Reports/QEX013P429/result.md`.
 
 ## QSV013M428 · 대기열 편집본의 개별·그룹 저장과 저장 아이콘 무반응
 
 - 원인: 연결 iPad의 대기열 22개 항목 모두 사용자 편집 표시가 없고, 완료 항목 편집 세션의 명시적 저장도 변경 감지가 0이면 `saveProjectAsFCPXML`이 확인 메시지 없이 성공으로 조기 반환한다. 수집된 로그의 일반 프로젝트 저장 탭은 전달됐지만, 현재 대기열 항목을 연 뒤의 저장 탭은 수집 시점까지 확인되지 않았다.
 - 해결/허용 경로: `UI/Release/ContentViewModel+FCPXMLSave.swift`의 대기열 명시적 저장 분기를 고쳐 개별 FCPXML/SRT와 그룹 게시를 실행하고 성공·실패를 표시한다. 대응 `TaptionTests/UI/ContentViewModelTests+SaveExport.swift`, `temp.md`·`test.md`·`ios/Reports/QSV013M428/`에서 회귀와 결과를 기록한다. 이미 변경 중인 다른 소유자는 보존한다.
 - 검증 기준: 완료 항목에서 편집 후 저장과 내용이 같아진 뒤 명시적 저장 모두 개별 파일·그룹 manifest·재열기 문구를 유지한다. 자동 저장·탐색만으로 신규 개별 프로젝트가 생기지 않으며, 실패는 성공으로 보이지 않는다. 설치된 새 빌드의 실제 저장 동작은 OPEN이다.
-- 현재: ARM64 iPad 시뮬레이터에서 명시적 저장·재저장·그룹 게시·재열기·실패 표시·깨끗한 자동 저장 비승격을 한 집중 검사 1/1 PASS. iPad에 320 앱을 설치·실행했으나 버튼 동작과 사용자 항목 저장은 아직 확인하지 않아 OPEN이다. `ios/Reports/QSV013M428/result.md`.
+- 남은 검증: 실제 iPad 대기열 완료 항목에서 저장 아이콘을 눌러 개별·그룹 게시와 재열기를 확인한다. 근거: `ios/Reports/QSV013M428/result.md`.
 
 ## QOP013L426 · 큐 화살표의 완료 영상 열기 지연
 
 - 원인: iPad 현재 로그의 완료 항목 두 건은 FCPXML 적용에 각각 11.102초·2.300초가 걸렸다. `AudioEnhancementAssetStore.restoreMatchingSource`가 음성 보정 manifest 존재를 확인하기 전에 원본 영상 전체 SHA-256을 읽고, 프로젝트 열기에서 이 경로가 반복된다. 파형은 해당 두 건에서 각각 7ms·2ms였으므로 주된 지연으로 볼 수 없다.
 - 해결/허용 경로: `Core/Common/Project/AudioEnhancementAssetStore.swift`에서 원본 경로 존재와 관리 manifest 후보를 먼저 확인해 저장된 보정 결과가 전혀 없을 때 원본 전체 해시를 생략한다. manifest가 있으면 기존 전체 해시·payload 검증을 유지한다. `TaptionTests/Core/Project/AudioEnhancementAssetStoreTests.swift`, `temp.md`·`test.md`·`ios/Reports/QOP013L426/`만 수정한다. 큐 항목·원본 미디어·프로젝트 저장 형식은 유지한다.
 - 검증 기준: manifest 없음·빈 관리 폴더에서 해시 미호출, 유효한 보정 결과의 복원과 원본 변경의 거부, 기존 검사·시뮬레이터 빌드, 현재 로그 기준과 변경 후 근거를 분리한다. 실제 iPad 개선 시간은 새 앱 설치 후 같은 영상에서만 확정하며 기존 실행 중 큐는 건드리지 않는다.
-- 현재: 저장본 없음의 해시 미호출·저장본 있음의 원본 변경 거부를 포함한 ARM64 iPad 시뮬레이터 집중 검사 27/27 PASS, 결과 목록·실행 수 gate 확인. iPad 319의 실제 기준은 프로젝트 적용 11.102초·2.300초였다. 수정된 320 앱은 설치·실행했으나 같은 항목의 새 버전 시간·편집 화면 표시·저장/재열기는 아직 확인하지 않아 OPEN이다. `ios/Reports/QOP013L426/result.md`.
+- 남은 검증: 같은 iPad 완료 항목의 열기 시간·편집 화면 표시·저장/재열기를 이전 11.102초·2.300초와 비교한다. 근거: `ios/Reports/QOP013L426/result.md`.
 
 ## IPD012R423 · iPad 저장 공간·최근 프로젝트·i7 STT2 대기열 실기기 검증
 
@@ -83,7 +97,7 @@
 - 해결/허용 경로: `BatchCaptionQueueProcessingAdapter.swift`에서 SRT를 MOV 렌더링 전에 전달하고 항목 시작·SRT 전달 로그를 남긴다. 동시 컷 결과가 성공으로 종료되었으면 자동 자막과 같은 네이티브 저장 증거로 컷 단계를 함께 체크포인트한다. `BatchCaptionQueueProjectProofs.swift`/`BatchCaptionQueueStore.swift`에서 소유된 source-subtitle 임시 파일만 캡처·복사 검증 대상에서 제외한다. `AudioSpeechRegionExtractor.swift`는 공유 CAF를 AVAudioFile로 제한 메모리 스트리밍 처리한다. `ContentViewModel+WhisperRecognitionExecution.swift`는 같은 CAF 파일을 실제 읽는 방식으로 재사용 확인한다. `ContentViewModel+WaveformSpeechRegionResultApplication.swift`와 큐 어댑터는 검증된 기존 VAD 체크포인트의 구간·출처·FPS를 재개 후 복원한다. 해당 `BatchCaptionQueueStoreTests.swift`, `WhisperRecognitionSkeletonTests.swift`, `ContentViewModelTests+AutoCaptionCombinedRunArm.swift`, `ContentViewModelTests+VoiceInput.swift`, 기존 컷 검사와 `test.md`, `ios/Reports/QUE012P421/`에 근거를 남긴다. 사용자가 선택한 인식 품질·STT2·컷·출력 설정은 유지한다.
 - 검증 기준: 동일 입력·동일 모델·설정에서 변경 전후 항목별/전체 시간과 자막 문구·원본 FPS/프레임·SRT/MOV·저장/재열기·취소/재개·자원 상태를 분리 비교한다. 로그가 없는 단계는 추정으로 표시하고, 기존 사용자 큐·프로젝트·원본은 건드리지 않는다. 시뮬레이터 수치로 실제 iPad 속도 개선을 단정하지 않는다.
 - 후속 범위/근거: `VideoCutAnalysisWindowedRunner.swift`와 `ContentViewModel+ManualMediaAnalysis.swift`에서 VAD가 실제 제외한 프레임이 있을 때의 문맥만 256→64로 줄이고, `VideoCutAnalysisWindowedRunnerTests.swift`에서 실제 영상·2,048/8,704프레임 통제 구간의 경계·시간·디코딩량을 확인한다. 4,798프레임 실제 영상은 VAD 60구간·263프레임 제외에서 기존 256문맥이 전체 검사보다 느렸고 64문맥은 컷 10개를 유지하면서 중복 디코딩을 줄였다. 최종 집중 검사 3/3 PASS. 전체 12분 사용자 큐·실제 iPad 성능 및 자막/SRT/MOV 완료는 아직 OPEN이다. 근거 `ios/Reports/QUE012P421/result.md`.
-- 현재: SRT 선전달·시각 계측 소스의 이전 시뮬레이터 집중 검사 3/3 PASS. 실제 병목은 컷 분석의 프레임 특징 추출 856.113초/동시 컷 전체 872.921초다. 동시 컷 재검사 방지와 임시 파일 오인 실패 수정의 시뮬레이터 정확한 selector 4/4 PASS. CAF VAD·공유 오디오 재사용·검증된 체크포인트 복원 최종 집중 검사 3/3 PASS, 통제 컷 ABBA 1/1 PASS. 통제 2048프레임에서 전체 19초→11.5초, 첫 컷 19초→5.5초였으나 사용자 12분 영상의 VAD 구간 길이 분포가 없어 실제 절감량은 미확정이다. XCU012P422에서 연결 iPad의 XCUITest 자동화 세션과 TestFlight 실행 1/1 PASS로 기기 자동화 전제만 확인했다. 전체 컷 첫 실행 시간과 실제 iPad 처리·저장·재열기는 OPEN. `test.md`, `ios/Reports/QUE012P421/result.md`, `ios/Reports/XCU012P422/result.md` 참조.
+- 남은 검증: 실제 12분 큐 영상의 첫 컷·전체 처리 시간과 SRT/MOV 출력·저장·재열기, 열/메모리를 확인한다. 통제 영상의 속도 향상을 실제 원본으로 외삽하지 않는다. 근거: `test.md`, `ios/Reports/QUE012P421/result.md`.
 
 ## QUE012S420 · 추가한 자막 대기열 시작 시 폴더 탐색기 재등장
 
@@ -435,16 +449,6 @@
 - 남은 검증: 수정 후보를 설치한 iPad에서 이번 159291프레임 원본의 컷 분석 완료, 구간 경계의 실제 hard cut/점진 전환, 메모리·발열, 취소·백그라운드·동시 편집 및 저장/재열기를 확인한다. 작은 인코딩 fixture와 구간 계획 테스트를 긴 원본 실기기 통과로 표현하지 않는다. 후속304 정상 앱은 설치됐지만 이 원본의 전체 분석은 원본 접근 전제로 남는다.
 - 수정 허용 경로: ContentViewModel+ManualMediaAnalysis.swift, Core/Release/Media/VideoCutAnalysisWindowedRunner.swift, Core/Media/VideoCutAnalysisWindowedRunnerTests.swift, 기존 컷 runtime boundary 테스트, docs/project_reference/FEATURE_BOUNDARIES.md/CODEMAP.md, temp.md/test.md와 Reports/CUT010L369/. 사용자 프로젝트·설정과 기존 JEV 기록을 보존한다.
 
-## DEV006I359 · 연결 iPad의 삭제 수정 실기기 검증
-
-- 원인/승인: 대표님이 iPad 사용 가능·테스트 진행을 요청했다. 동적으로 발견한 iPad14,6/iPadOS27.0.1은 잠금 해제 상태이며 최초 설치는 296이었다. 설치 전 기존 큐/최근 목록/설정 사본을 보존했다.
-- 해결/허용 소유자: temp.md/test.md, 활성 release note, Reports/DEV006I359/ 및 해당 후보 device cycle의 handoff/. 앱 결함은 FIX006P360의 명시한 두 소유자에서 수정한다. 299 clean 후보의 native 테스트를 실행하고 정상 앱 설치·실행/보존 readback을 분리한다. UI 자동화 전제가 해소되면 통제 프로젝트 확인 취소/삭제·즉시 Home·cold relaunch 화면을 검증한다. 사용자 3개·57/78큐는 보존한다.
-- 검증 기준: 실제 version/build/source readback, native exact 19개·36개 조건과 설정/큐 보존, UI RemoteControl transport 실행 및 통제 화면 근거를 각각 확인한다. 원래 3개 실제 삭제·외부 권한/이동 폴더는 fixture 성공만으로 완료 처리하지 않는다.
-- 현재: 299 clean binary source 5f299ea823e5e3aac218e9250b73adbb032b4479. iPad native exact19 selectors/36cases 모두 PASS·failed/skipped/missing0이며 기존 원본 보호 실패4조건도 PASS다. 정상299 앱 설치/실행·runtime299·cold relaunch와 preferences 전체 의미/catalog4·57/78큐/current 바이트 보존을 확인했다. catalog JSON key 순서만 바뀐 raw Data 차이는 원시 receipts와 의미 판정을 분리 보존했다. UI 자동화 사용 활성화 후 r3에서 실제 열기 실패를 재현했고 중단된 세션은 보존했다. r4 RemoteControl1/1 PASS로 프로젝트 목록3개·그룹 삭제 메뉴/한국어 보존 안내·확인창 밖 닫기·목록 유지가 실제 화면으로 확인됐다. r5 RemoteControl1/1 PASS로 cold relaunch 후 렌더된 Home4개를 확인했다. FIX007D361에서 사용자 추가 삭제 승인 후 이전 root 이력을 복구하고 실제3개 모음을 기존299 UI로 모두 삭제했다. 즉시 목록 제거·cold relaunch Home0/catalog0·57/78큐/설정 보존 PASS다. 별도 통제 fixture 긍정삭제는 미실행이다. installed runtime SHA 직접 readback은 LLDB host crash로 OPEN, TestFlight client299 설치는 미관측이다. 299 ASC VALID/Internal/tester1/IN_BETA_TESTING 전달 완료. Reports/DEV006I359의 physical-unit-r2, normal readbacks, remote-control-r4/r5 및 preservation-after-ui-r4를 재사용한다.
-
-- 후속300 readback: UI007S363의 도움말 버전 상세에서 설치 앱00.02.96/300 및 전체SHA7bbd701c4550843d5fbf6dbd039bc58a69c50eb9 직접 확인 PASS. 과거299 LLDB 실패는 보존하고 현재300 SHA gate만 해소한다. TestFlight client 설치는 여전히 미관측이다.
-- 후속 배포: REL007T365에서 로컬 삭제 권한 거부 수정이 포함된00.02.97/301(source4796d36ad)을 TestFlight VALID/Internal/테스터1로 전달했다.301 실기기 설치·직접SHA·실제 삭제 행동은 이번 배포에서 실행하지 않았으며 마지막 물리 관측300과 구분한다. 새 전달 근거는 test.md 및 Reports/REL007T365/delivery-verdict-301.json이다.
-
 ## STT006F353 · 추가 원본 자막 인식의 오디오 읽기 실패·완료 표시
 
 - 원인/관측: LOG006A352의 최신 iPad 업로드에서 이전 처리 세션의 auto_caption_remainder 4개 source digest가 audio_track_load에서 AVFoundation -11828/underlying NSOSStatus -12847로 실패했다. main 인식 후 timeline_not_source_aligned로 직접 승격을 건너뛴 경로다. 각각 failed_chunk_count1·completed_chunk_count0·recognized_frame_count0인데 최종 status는 ok다. 같은 세션에 main 큐 7개 SRT/MOV 저장 완료가 있으므로 전체 자막 생성 실패로 해석하지 않는다.
@@ -468,7 +472,7 @@
 - 해결: 표시 화면의 선택 행과 사용하지 않는 행 구현을 제거한다. 기존 프로젝트·설정 데이터와 키보드 편집 동작은 보존한다.
 - 허용 경로/심볼: ios/Taption/UI/Release/SettingsRelease/EditorSettingsPopupView+Release.swift의 portraitKeyboardPositionRow/displayAppearanceSection, temp.md, test.md, ios/Reports/SET006D340/.
 - 검증 기준: 표시 화면에 해당 선택 항목이 없고 다른 표시 설정·프로젝트 데이터가 보존된다. 소스 검사·컴파일과 실제 화면 검증을 구분한다.
-- 현재: 소스·번역/문서 검사·컴파일과 00.02.90 (294) 실제 iPad 설치/표시 화면 위·중간·하단 검증 PASS. 기존 저장값을 바꾸지 않았다. 현재 지시에 따른 iPad/iPhone17e Simulator 화면 검증도 PASS다. iPhone 실기기 화면은 대표님 검증 OPEN으로 남기며 배포 전제로 대기하지 않는다. 완료 근거는 test.md와 ios/Reports/PRJ006F343/physical-r3/commands/settings-display*다.
+- 남은 검증: iPhone 실기기 표시 화면에서 항목 제거와 다른 설정의 배치를 확인한다. iPad 및 시뮬레이터 완료 근거는 `ios/Reports/PRJ006F343/physical-r3/commands/settings-display*`와 Git 기록에 있다.
 
 ## SUB006M341 · 자막 저장 형식을 자막스타일의 시스템 탭으로 이동
 
@@ -476,9 +480,7 @@
 - 해결: text/background/speaker/system 순서로 탭을 배치하고 기존 draftSubtitleSaveFormat·onSetSubtitleSaveFormat 저장 경로를 사용한다. 기존 선택값, 화자 색상 태그와 프리미엄 조건을 보존한다.
 - 허용 경로/심볼: ios/Taption/UI/Release/SubtitleStylePanelView.swift의 StyleTab/tabContent/setSpeakerColorTagsEnabled, SubtitleStylePanelView+System.swift의 systemControls, SubtitleStylePanelView+Speaker.swift의 premiumFeature(for:), SettingsRelease/EditorSettingsPopupView+Release.swift의 systemCategoryContent, 이동 후 불필요한 SettingsRelease/EditorSettingsPopupView+SpeakerSettings.swift 제거, Core/Common/Utilities/AppUIStrings.swift의 시스템 탭 문구, Language/screens/subtitle_style.json과 정식 생성 ios/Taption/Resources/LanguageCatalog.json 및 *.lproj/Localizable.strings, ios/TaptionTests/UI/SubtitleStylePopupViewTests.swift의 기존 탭 기대값, temp.md, test.md, ios/Reports/SET006D340/.
 - 검증 기준: 화자 옆 시스템 탭에서 기존 자막 저장 형식의 선택·저장·취소·기본값 의미가 유지되고 설정 시스템에는 중복 표시되지 않는다. 영어/한국어 문구, 기존 저장 트랜잭션 검사, 컴파일과 실제 iPad/iPhone 화면 검증을 구분한다.
-- 현재: 시스템 탭/저장형식 이동과 기존 draft·저장 콜백 연결 및 컴파일 PASS. 설정 관련 실기기 테스트 7개가 통과했고 UI 소스는 294까지 동일하다. 294 실제 iPad의 화자 옆 시스템 탭/일반·화자 색상 표시와 draft 선택 PASS. 295 iPad Simulator에서 취소/재열기와 직접·확인창 저장 디스크 반영, iPhone17e Simulator에서 네 탭 배치와 내 기본값 저장/불러오기/취소가 PASS다. iPad Simulator의 내 기본값 메뉴 자동화가 열리지 않은 실패 명령도 보존한다. 실제 저장·취소·사용자 기본값 왕복 및 iPhone 실기기는 대표님 검증 OPEN으로 넘긴다. 294 iPad 잠금/CoreDevice 연결 상실 근거는 보존하되 연결 복구를295 배포 전제로 요구하지 않는다. 새 근거는 ios/Reports/REL006D345/다.
-- 리뷰 수정 완료: FIX006C351에서 SUB006F349의 기본값 파일 저장/현재 적용을 분리하고 SUB006F350의 직렬화에 현재 draft 형식을 반영했다. 실제 ContentViewModel/기본값 파일 저장소의 현재 스타일·dirty/Undo·recent 보존과 명시적 Apply 대조, 두 초기 값 불일치·일치의4조합 왕복을 Simulator 앱 target에서 검증했다. 기존295 UI 근거와 구분하며 iPad My Defaults 메뉴·실제 Save/Cancel/재실행은 OPEN이다.
-- 후속 실기기 완료: UI007S363에서 정상300 iPad의 시스템 탭 실제 Save/Cancel/내 기본값 저장·불러오기·재실행 왕복 PASS. 기본값 저장/취소는 현재 설정·recent 파일을 변경하지 않았고 명시적 Save만 speakerColorTags를 반영했다. 검증 후 일반 형식·설정12개 의미·recent 원시 파일·기본값 원래 부재 및57/78큐/current 바이트 보존을 확인했다. 이전 OPEN은 이 iPad 범위에서 해소됐으며 iPhone 실기기·실제 프로젝트 자막 내보내기는 별도 미입증이다. Reports/UI007S363/verdict.json 참조.
+- 남은 검증: iPhone 실기기의 시스템 탭·형식 저장/취소와 실제 프로젝트 자막 내보내기의 형식을 확인한다. iPad 저장·기본값·재실행 완료 근거는 `ios/Reports/UI007S363/verdict.json`과 이전 Git 기록에 있다.
 
 ## SET006M342 · 문제 신고의 업로드·이메일 한 줄 배치
 
@@ -486,7 +488,7 @@
 - 해결: 기존 업로드 콜백과 이메일 동의·앵커 경로를 유지하면서 두 버튼을 같은 문제 신고 행에 배치한다. 안내에는 각 동작의 기존 설명을 함께 제공한다.
 - 허용 경로/심볼: ios/Taption/UI/Release/SettingsRelease/EditorSettingsPopupView+Release.swift의 diagnosticsLogExportRow/bugReportRow/systemCategoryContent, Core/Common/Utilities/AppUIStrings.swift의 settingsBugReportActionSeparator, Language/screens/settings.json과 정식 생성 ios/Taption/Resources/LanguageCatalog.json 및 *.lproj/Localizable.strings, temp.md, test.md, ios/Reports/SET006D340/.
 - 검증 기준: 별도 로그 보내기 행은 사라지고 문제 신고 제목·업로드·이메일이 한 줄에 표시된다. 업로드는 기존 iCloud 로그 저장, 이메일은 기존 동의 후 Mail 흐름을 유지한다. 실행 검증을 위해 실제 전송하지 않으며 컴파일과 화면·동의 검증을 분리한다.
-- 현재: 두 버튼/구분자·기존 콜백/앵커·번역·컴파일 PASS. 294 실제 iPad에서 한 줄 배치와 이메일 동의 기본 해제/끔·Mail 열기 비활성·취소를 확인했다. 외부 업로드·메일 전송은 실행하지 않았다. 295 iPad/iPhone17e Simulator의 한 줄 배치도 PASS이며 iPhone 제목·두 버튼 중심은 y440.5로 같다. iPhone 실기기 화면은 대표님 검증 OPEN이다. 근거는 test.md와 ios/Reports/PRJ006F343/physical-r3/commands/settings-{system,email}*, ios/Reports/REL006D345/의 두 Simulator verdict다.
+- 남은 검증: iPhone 실기기 문제 신고 행의 한 줄 배치와 업로드·이메일 버튼을 확인한다. 외부 업로드·메일 전송은 실행하지 않는다. 근거: `ios/Reports/PRJ006F343/physical-r3/commands/settings-{system,email}*`, `ios/Reports/REL006D345/`.
 
 ## PRJ006F339 · 개별·그룹 프로젝트 삭제와 재등장 차단
 
@@ -567,16 +569,11 @@
 - 보존: 그룹 재열기는 기존57 visible+보관20개를77 visible로 표시했다. 두 번째 취소 후 기존77개 ID·완료20개 단계/프로젝트/저장 플래그와 공통 설정은 보존되고 phase stopped/resumeOnForeground false/panelDismissed true다. 기존57/20 분할이나 원본/출력 바이트 동일을 주장하지 않는다.
 - 남은 기준: 유효한 SD LRF/MP42개 재추가·중복/확장자 선택, 처리 중 취소, 메뉴 나머지6종 내부 동작이 OPEN이다. 일반 개발 후보286의 설치/Help 전체SHA와 취소 chooser 뒤 콜드 숨김은 QUE005F331에서 확인했다. 새 physical-r1도 폴더 내용 불일치로 실제 두 영상 가져오기는 미실행이며 대표님 직접 선택은 현재 어려움이다. r4와 physical-r1은 각각 selector1/1 뒤 quit/자체lock 해제다. 명령 러너 PASS로 제품 재추가를 통과 처리하지 않고 현재 미입증 단계부터 재개한다.
 
-## IPD005V328 · 새 개발 후보 설치·SD 카드 두 영상 검증
+## IPD005V328 · SD 카드 두 영상의 실제 대기열 검증
 
-- 요청: 대표님은 수정본 설치·테스트를 승인했고, 연결한 SD 카드의 LRF/MP4 영상 두 개로 실제 검증하도록 지정했다.
-- 원인/범위: QUE005F326/327은 소스·컴파일만 입증했고 실제 취소·재시작·메뉴/확장자 선택은 미실행이었다. 원본·완료 결과·기존 큐와 설정을 보존하면서 새 후보를 구분해야 한다.
-- 해결: 이전 main 커밋 승인 범위에서 변경을 로컬 후보 SHA로 고정한다. 새 버전/빌드 일치·Xcode27 집중 회귀·서명/설치/버전·전체 SHA readback 후 XCUITest 명령 러너로 SD 카드 두 영상의 확장자 선택·큐 실행/취소·모두 삭제·재시작·메뉴8종을 확인한다. 테스트·빌드·기기/화면 명령을 직렬화한다.
-- 기준: 요청 selector 모두 실제 실행/통과 및 정확한 counts, 실제 Resume/Pause·진행/취소·패널 부재·콜드 재실행에서 메뉴 동작, 같은 이름의 확장자 선택·원본/기존 카드 유지, 두 영상 결과/프로젝트 저장과 원본 바이트 보존의 입증 범위를 구분한다. 설치/러너 성공으로 제품 동작을 통과 처리하지 않는다.
-- 근거: `ios/Reports/IPD005V328/`와 새 후보의 handoff. 다른 장시간 Photos·21개 촬영 원본·손/청취·성능·배포 게이트를 이번 두 영상 결과로 닫지 않는다.
-- 현재: 로컬 후보 `00.02.81 (285)` / `6bc6316ae0c804e4166f5334cf4103f39fae5ae1`을 동결했다. 실제 iPad 집중 회귀 13실행/13통과/0실패/0스킵, 요청 selector13개 모두 대조·zero gate 통과. canonical Xcode27 build·서명·설치·실행·앱 목록의285 readback은 완료했다. 설치에 사용한 서명 번들의 provenance SHA는 후보와 일치한다.
-- 남은 게이트: 이후 QUE005V329 physical-r4에서 정확한 RemoteControl selector가 시작됐고 실제 중지 큐 취소/콜드 재실행/메뉴8개 활성·홈/Files 전환·테스트 호스트 Help 전체 SHA를 확인했다. SD 유효 영상2개·실제 처리/출력·나머지 메뉴 내부 동작과 클린 일반 후보 복구는 OPEN이다. 이전 초기화 실패를 제품 오류나 SD 영상 실패로 판정하지 않는다.
-- 이후 상태: QUE005V329의 추가 코디네이터 단위3/3은 통과했고 실제 UI 재시도도 인증 시간 초과였다. 대표님은 인증을 현재 하기 어렵다고 답했다. 최신 설치 앱은 단위 테스트가 설치한285 호스트이며 원래6bc 일반 후보와 provenance가 다르다. QUE005V329/unit-host-provenance.json·installed-registry-after-unit.json을 확인하고, 클린 일반 후보 복구/전체 SHA 및 실제 UI 게이트를 다음 전달 전에 완료한다.
+- 원인: 이전 후보의 설치·집중 회귀는 끝났지만, 지정된 LRF/MP4 두 영상의 실제 처리·출력과 동일 이름의 확장자 선택은 검증되지 않았다.
+- 남은 실행/기준: 현재 후보의 버전·전체 SHA를 먼저 확인하고 두 영상의 선택·처리·취소·재시작·프로젝트 저장·출력을 실제 화면과 결과 파일로 대조한다. 원본·기존 카드와 설정의 바이트를 보존하고, 메뉴 내부 동작과 청취·발열을 설치 성공과 구분한다.
+- 근거: `ios/Reports/IPD005V328/`, `ios/Reports/QUE005V329/`. 285 후보의 완료/인증 시간 초과 이력은 해당 보고서와 Git에 남긴다.
 
 ## QUE005F327 · 취소 대기열 재출현·메인 메뉴 잠금
 
@@ -584,7 +581,7 @@
 - 해결: 큐 스냅샷과 분리된 앱 내부 표시 기록에 명시적 취소를 즉시 보존한다. 늦은 스냅샷 저장으로 숨김을 덮어쓰지 않으며, 취소된 큐는 stopped·자동 재개 해제 상태로 복구한다. 숨긴 큐의 전경 편집 잠금은 해제하되 새 실행/큐 변경은 실제 작업 정리가 끝날 때까지 막는다. 원본·완료 결과·그룹 프로젝트는 보존하고 명시적 가져오기·그룹 열기·시작만 다시 표시한다.
 - 기준: 처리 중/일시 정지/완료에서 취소 직후 패널과 메뉴 잠금 해제, 늦은 가져오기/결과 차단, 종료 정리 전 앱 재시작에서 패널 재출현·자동 재개 없음. 실제 전경 영상 열기의 잠금과 중단 복구는 유지한다. 메뉴 8종과 모두 삭제 후 복원은 새 소스 실기기에서 별도 확인한다.
 - 근거/범위: `ios/Reports/QUE005F326/scope.json`에 큐 저장/미리보기 소유자, ContentView의 좁은 시작 연결·초기 미리보기 조건, 관련 테스트 3개를 추가했다. 원인 소유자를 넘는 메뉴별 변경은 하지 않는다. 기존 배포284·다른 OPEN의 검증과 구분한다.
-- 현재: 소스 수정·정적 리뷰·현지화/문서/diff/범위 검사와 앱/테스트 generic 컴파일 r2 통과. 이후285 후보의 실제 iPad 집중 회귀13/13과 설치/실행을 완료했다(`ios/Reports/IPD005V328/`). 같은 기능 구현의 physical-r4에서 중지 큐 취소2회·콜드 재실행2회 패널 부재, 메뉴8개 활성·홈/Files 실제 전환을 확인했다. 인식/출력 중 취소·나머지6개 메뉴 내부 동작·클린 일반 후보 복구는 OPEN이다. 사전 generic 빌드의 실행0과 이후 실제13실행을 구분한다.
+- 남은 검증: 실제 인식·출력 중 취소, 나머지 메뉴 내부 동작과 현재 정상 앱의 복구·재실행을 확인한다. 근거: `ios/Reports/IPD005V328/`, `ios/Reports/QUE005V329/`.
 
 ## QUE005F326 · 대기열 모두 삭제·동일 이름 확장자 선택
 
@@ -593,7 +590,7 @@
 - 확정: 대표님은 기존 카드를 유지하고 이번에 추가할 확장자만 선택하도록 답변했다. LRF/MP4도 자동 제외하지 않고 사용자에게 묻는다. 여러 이름에 공통인 확장자는 명시적인 전체 선택 버튼으로 한 번에 선택할 수 있다.
 - 기준: 실행/일시 정지/완료 상태의 전체 삭제·복구에서 빈 목록, 이전 결과 보존, 진행률 초기화와 오래된 가져오기/콜백 차단. Files/Photos/폴더에서 여러 이름·확장자·대소문자/Unicode·선택 취소·기존 중복 확인을 처리하고 선택한 입력만 한 번에 추가한다.
 - 근거/범위: `ios/Reports/QUE005F326/scope.json`. 구현·소스/현지화·빌드와 실제 화면/복구를 별도로 판정하며, 배포된284나 기존 OPEN의 완료로 확대하지 않는다.
-- 현재: 모두 삭제·확장자 선택 소스와 앱/테스트 컴파일 r2 및285 후보의 관련 집중 회귀13/13을 통과했다. 기기 자동화 초기화는physical-r4에서 통과했다. 실제 확장자/중복 선택 창·모두 삭제·처리 정리 전/후 재시작·외부 결과 바이트 보존은 아직 미입증이며 SD 원본 선택 문제와 구분해 OPEN으로 유지한다.
+- 남은 검증: 실제 동일 이름·다른 확장자 선택창, 모두 삭제, 처리 전후 재시작과 외부 결과 바이트 보존을 SD 원본으로 확인한다. 근거: `ios/Reports/IPD005V328/`.
 
 ## HLP005F323 · 실기기 도움말 녹화 신호 경로
 
@@ -642,7 +639,7 @@
 - 원인: 최근/프로젝트 목록에 그룹 유형이 없고, 큐 카드 열기와 전환이 무조건 편집용 프로젝트 복사·개별 저장을 수행한다.
 - 해결: 모음은 그룹 프로젝트로 한 번 등록하고 실제 편집한 자식만 개별 프로젝트로 공개·등록한다. 읽기·재생만 한 영상은 그룹의 내부 분석 체크포인트로 보관한다. 최근 목록에 유형을 표시하고 프로젝트 열기는 그룹/개별 구분으로 제공한다.
 - 기준: 그룹 재열기/재저장 후 최근 중복 없음, 자동 분석/카드 열기/재생/탐색만으로 개별 프로젝트 생성 없음, 자막/컷 실제 편집 후 개별 저장·최근 등록 및 그룹 재열기에서 편집 보존, 부분 실패/재시도·기존 자료 보존. 소스/컴파일 근거와 실제 화면·저장/재열기 OPEN을 test.md 및 ios/Reports/PRJ004G308/에 기록한다.
-- 현재: 구현·Xcode27 generic iOS Debug 컴파일 완료. 실제 화면·편집/Undo·저장/재열기·권한 만료·중단 복구·동시 큐 진행은 OPEN으로 유지한다. 최종 근거: ios/Reports/PRJ004G308/build-verdict.json 및 summary.md.
+- 남은 검증: 실제 화면에서 그룹/개별 편집·Undo·저장/재열기, 권한 만료·중단 복구와 동시 대기열 진행을 확인한다. 근거: `ios/Reports/PRJ004G308/build-verdict.json`, `summary.md`.
 
 ## CUT004R306 · 컷 출력 중단 복구와 완료 결과 재사용
 
@@ -895,15 +892,13 @@
 - 요청/원인: 현재 화면의 8단계(-10,-5,-1,0,+1,+5,+6,+10)는 음수·0·양수의 VAD 검사 범위가 요구한 속도/정확도 계층과 다르고 공장 기본값이 -5다. 특히 +1~+5가 발화 내부를 건너뛴다. 이전 iPad 탐색 벤치에서는 단계별 공통 특징 준비 시간이 지배적이므로 시간 순서가 실제로 보장되는지도 검증해야 한다.
 - 해결/허용 경로: `ClipAnalysisSettingsStore.swift`에서 화면 7단계(-3…3)를 기존 봉인 엔진 대표 raw(-10,-5,-1,0,+5,+6,+10)에 연결하고 옛 프로젝트 raw 저장값은 그대로 보존한다. `VideoCutAnalysisInspectionPolicy.swift`에서 음수는 단계별 VAD 경계 여백, 0은 VAD 시작·중간·끝 경계 여백, 양수는 전 프레임 검사를 적용한다. `WaveformVADRunPopupView.swift`는 표시 단계만 사용하며 기본값은 `FactoryDefaults.json`의 0으로 바꾼다. `ContentViewModel+ManualMediaAnalysis.swift`의 진단과 `Language/screens/help.json`·`video_analysis.json` 및 생성 리소스를 실제 의미에 맞게 수정한다. `VideoCutAnalysisInspectionPolicyTests.swift`, `VideoCutAnalysisWindowedRunnerTests.swift`, `ClipAnalysisSettingsStoreTests.swift`, `FactoryDefaultsTests.swift`와 필요 시 해당 UI 검사를 수행한다. 봉인 엔진, 원본 FPS/프레임, 프로젝트 저장 형식, 다른 더티 변경은 보존한다.
 - 검증 기준: 7단계 왕복·기본 0·옛 raw 저장값 무손실, 각 단계의 검사 범위 포함관계, VAD 미완료 시 전 구간, 6초 발화 가운데 경계, 분할 창 원본 프레임·컷·취소를 확인한다. 동일 통제 영상으로 7단계 첫 컷/전체 시간·검사/디코드 프레임·정답/오탐을 기록하고 속도·정확도 단조성이 깨지면 명시한다. 시뮬레이터 수치를 실제 iPad 성능으로 단정하지 않는다. 근거는 `test.md`와 `ios/Reports/CUT013P432/`에 남긴다.
-- 현재: 7단계·기본 0·기존 raw 보존·VAD 경계/가운데·원본 프레임 창 정책을 적용했다. 가장 빠른 −3/−2는 봉인 엔진 선택 단계 준비로 단축하고, −1에서는 별도 63컷 영상의 실제 1260프레임 누락이 있어 전체 준비를 유지했다. iPad Pro M5 시뮬레이터에서 정책/경계/설정 19/19, 최종 빠른 경로·63컷 3/3, 최종 7단계 벤치 selector PASS다. 5컷 영상의 전체 시간 중앙값은 단계 순서대로 1.287/2.836/8.007/9.770/19.064/19.272/19.322초였으나 +1…+3 검출 결과가 동률이고 시간 반복 범위도 겹친다. 이전 메뉴 31/32 실패의 오래된 테스트 파일 경로는 `REV013M438`에서 고쳐 해당 selector와 60/60 집중 검사 PASS로 확인했다. 상세 `test.md`·`ios/Reports/CUT013P432/result.md`·`ios/Reports/REV013M438/result.md`.
-- 남은 gate: 실제 29:56 영상의 정상 앱 첫 화면 컷/전체 완료, 단계별 사람 정답·오탐, 실제 VAD와 자막 스냅/저장·재열기, peak 메모리·발열·취소 및 동일 iPad A/B. VAD가 없거나 발화가 짧은 영상에서는 음수의 시간 이득이 없을 수 있고, 정확도·시간의 엄격한 7단계 순서는 보장하지 않는다. 기존 무음·수동 컷과 분석 최종 정확 프레임 복구가 충돌하는 경우 현재는 안전하게 원래 컷으로 롤백하고 분석을 실패 처리한다. 기존 컷을 유지하며 정확 프레임까지 재구성하는 후속 처리는 아직 필요하다. 이번 소스는 새 버전·실기기 설치·main 커밋/푸시를 하지 않는다.
+- 남은 gate: 실제 29:56 영상의 정상 앱 첫 화면 컷/전체 완료, 단계별 사람 정답·오탐, 실제 VAD와 자막 스냅/저장·재열기, peak 메모리·발열·취소 및 동일 iPad A/B. VAD가 없거나 발화가 짧은 영상에서는 음수의 시간 이득이 없을 수 있고, 정확도·시간의 엄격한 7단계 순서는 보장하지 않는다. `RCV013A447`에서 비초기화 분석의 시작 스냅샷을 복원한 뒤 확정 컷을 다시 적용해 기존 수동·무음 컷과 삭제/재배열 원본 구간을 보존하는 경로를 구현했다. iPad 27/27·iPhone 6/6 집중 검사는 통과했으나 사용자 긴 영상의 물리 관측은 남긴다. 근거: `ios/Reports/RCV013A447/result.md`. 이번 소스는 새 버전·실기기 설치·main 커밋/푸시를 하지 않는다.
 
 ## VAD013D433 · 표시 설정에서 VAD 구간 켜기·끄기
 
 - 요청/원인: VAD 분석 결과가 파형에 항상 그려져 표시만 독립적으로 끌 수 없고, 결과가 없는 프로젝트에서 표시를 켜도 기존의 명시적 VAD 실행과 이어지지 않는다.
 - 해결/허용 경로: `EditorInterfaceSettings.swift`와 `FactoryDefaults.json`에 분석 설정과 분리된 표시 상태를 두고, `EditorSettingsPopupView+Release.swift`의 자막 미리보기 위젯 바로 위에 토글을 배치한다. `WaveformPanelView.swift`는 그 상태로 VAD 음성 구간 밴드만 숨기고 원본 결과·스냅 데이터는 보존한다. 실제 GPU 파형이 표시값 변경에 맞춰 음성 버퍼를 갱신하도록 `TimelineWaveformGPUScene.swift`의 기존 구성 갱신 조건도 수정한다. `ContentViewModel+Settings.swift`, 기존 VAD 시작 연결부, 미디어/프로젝트 열기 연결부는 표시 ON이며 저장된 결과가 없을 때만 현재 VAD 민감도·노이즈 설정으로 한 번 분석한다. `Language/screens/settings.json` 및 생성 리소스, 해당 설정·정책 검사를 수정한다. 새 설정 상태의 소유권은 `FEATURE_BOUNDARIES.md`에 기록한다. 나머지 더티 변경은 보존한다.
 - 검증 기준: 토글 순서·국/영 문구, 결과 재사용/빈 결과 재실행 방지/중복 요청 방지, ON 후 결과 없는 영상의 VAD 실행과 파형 표시, OFF에서 시각 밴드만 숨김, 설정·프로젝트 저장/재열기 및 자막·컷 스냅 불변을 확인한다. 기존 프로젝트의 자동 분석을 피하도록 기본 표시는 끔으로 두었다. 실제 iPad 화면·장시간 발열은 별도 gate로 둔다.
-- 현재: 설정/프로젝트 Codable·기본값·기존 설정 호환, 결과 없는 영상의 단일 요청, 결과/빈 결과 재사용, GPU 표시 즉시 전환과 실제 VAD 변경 시 버퍼 갱신의 iPad Pro M5 시뮬레이터 집중 검사 7/7 PASS. 국/영 현지화·문서·diff 검사를 통과했다. 근거는 `ios/Reports/VAD013D433/result.md`와 최종 `focused-r3.xcresult`·`gpu-r2.xcresult`에 있다.
 - 남은 gate: 사용자 프로젝트의 실제 저장·재실행·재열기, iPad에서 ON/OFF 표시와 기존 자막·컷 스냅의 동작, 장시간 분석의 취소·발열·배터리. 이 확인 전에는 실기기 완료로 닫지 않는다. 이번 범위에서 설치·새 버전·main 커밋/푸시는 하지 않는다.
 
 ## QUE013P434 · 자막 작업 대기열 박스 좌우 여백 대칭
@@ -911,5 +906,4 @@
 - 요청/원인: 대기열 박스의 내용 패딩은 좌우가 같지만 배치 계산은 박스를 선택된 빈 영역의 왼쪽 또는 오른쪽 끝에 붙인다. 그래서 실제 박스의 왼쪽 바깥 여백이 0이 되는 화면이 있다.
 - 해결/허용 경로: `ios/Packages/TaptionCoreEngine/Sources/TaptionCoreEngine/Presentation/BatchCaptionQueuePanelLayout.swift`에서 선택 영역 내부의 좌우 여백을 동일하게 확보하고 박스를 가운데 배치한다. 정확한 기하 검사는 `ios/TaptionTests/Core/BatchCaptionQueuePanelLayoutTests.swift`와 `ios/Packages/TaptionCoreEngine/Tests/TaptionCoreEngineTests/TaptionCoreEnginePublicAPIContractTests.swift`에 반영한다. 시뮬레이터의 무관한 시스템 번역 팝업이 화면 검증을 막아 `ios/TaptionUITests/BatchCaptionQueueUITests.swift`의 해당 화면 검사에서만 팝업을 닫는다. 다른 대기열 동작·진행 중 변경은 보존한다.
 - 검증 기준: 세로/가로·접힘/펼침·좌우 컨트롤 배치에서 박스 양옆 여백이 같고 최소 여백이 확보되며, 재생 위젯·컨트롤 열과 겹치지 않는다. 좁은 영역에서는 최소 터치 폭을 지키고 안전하게 축소한다. 집중 검사와 시뮬레이터 배치 확인 근거를 `test.md`와 `ios/Reports/QUE013P434/`에 남긴다.
-- 현재: iPad Pro M5 iOS 27 시뮬레이터 배치 검사 9/9, 패키지 계약 1/1, 실제 화면 회전·접기/펼치기 UI 검사 1/1 PASS. 첫 UI 실행은 시스템 번역 팝업이 파일 버튼을 가려 실패했고, 이를 닫는 테스트 하네스를 보완한 최종 실행이 통과했다. 가로/세로 캡처와 상세 근거는 `ios/Reports/QUE013P434/result.md`.
 - 남은 gate: 사용자 iPad 정상 앱의 물리 화면·터치. 이번 수정은 설치·릴리스 버전·main 커밋/푸시 범위에 넣지 않았다.

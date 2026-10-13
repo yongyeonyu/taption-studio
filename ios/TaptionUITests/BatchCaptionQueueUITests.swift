@@ -5,6 +5,66 @@ import XCTest
 /// Downloads contents; no queue state or processing result is injected.
 final class BatchCaptionQueueUITests: XCTestCase {
     @MainActor
+    func testQueueOutputDestinationsOpenAboveButtonAndFolderPickerCancels() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("Owned QEP013B448 simulator menu fixture only")
+        #else
+        continueAfterFailure = false
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            let files = XCUIApplication(bundleIdentifier: "com.apple.DocumentsApp")
+            files.launch()
+            XCTAssertTrue(files.wait(for: .runningForeground, timeout: 15))
+        }
+        let app = try launchQueueScreenFixture()
+        let close = app.buttons.matching(NSPredicate(format: "label IN %@", ["Close", "닫기"])).firstMatch
+        if close.waitForExistence(timeout: 3), close.isHittable { close.tap() }
+        let panel = app.descendants(matching: .any)["panel.batch_caption_queue"].firstMatch
+        XCTAssertFalse(app.buttons["button.batch_caption_queue.folder"].exists)
+        let scope = app.buttons["button.batch_caption_queue.output_scope"].firstMatch
+        XCTAssertTrue(scope.waitForExistence(timeout: 10))
+        bringQueueControlIntoView(scope, panel: panel, in: app)
+        let initial = scope.label
+        scope.tap()
+        XCTAssertNotEqual(scope.label, initial)
+        scope.tap()
+        XCTAssertEqual(scope.label, initial)
+        for id in ["output.subtitle_video", "output.burned_video", "cut_export", "output.srt"] {
+            let button = app.buttons["button.batch_caption_queue.\(id)"].firstMatch
+            bringQueueControlIntoView(button, panel: panel, in: app)
+            XCTAssertTrue(button.isEnabled && button.isHittable, "Output unavailable: \(id)")
+            button.tap()
+            let photos = app.buttons["button.batch_caption_queue.output.photos"].firstMatch
+            let folder = app.buttons["button.batch_caption_queue.output.folder"].firstMatch
+            XCTAssertTrue(folder.waitForExistence(timeout: 5))
+            XCTAssertTrue(photos.exists)
+            XCTAssertEqual(photos.isEnabled, id != "output.srt")
+            XCTAssertLessThanOrEqual(folder.frame.maxY, button.frame.minY + 2,
+                                     "Destination popup should open above its output: \(id)")
+            attachSample(app, name: "QEP013B448-destination-\(id)")
+            if id == "output.srt" {
+                folder.tap()
+                let picker = app.descendants(matching: .any)["picker.batch_caption_queue.output_folder"].firstMatch
+                XCTAssertTrue(picker.waitForExistence(timeout: 8))
+                attachSample(app, name: "QEP013B448-native-folder-picker")
+                let labels = ["Cancel", "취소", "Close", "닫기"]
+                let sidebar = app.navigationBars["DOCSidebarView"].firstMatch
+                let navigation = sidebar.exists ? sidebar
+                    : app.navigationBars["FullDocumentManagerViewControllerNavigationBar"].firstMatch
+                let cancel = navigation.descendants(matching: .any).matching(
+                    NSPredicate(format: "label IN %@ OR identifier IN %@", labels, labels)
+                ).firstMatch
+                XCTAssertTrue(cancel.waitForExistence(timeout: 8))
+                XCTAssertTrue(cancel.isHittable)
+                cancel.tap()
+                XCTAssertFalse(picker.waitForExistence(timeout: 2))
+            } else {
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.04)).tap()
+                XCTAssertFalse(folder.waitForExistence(timeout: 2))
+            }
+        }
+        #endif
+    }
+    @MainActor
     func testQueueLightThemeLargeTextAndLeftToolsOnSimulator() throws {
         try verifyQueueThemeControlsOnSimulator(
             name: "light-left-bottom",
@@ -475,10 +535,8 @@ final class BatchCaptionQueueUITests: XCTestCase {
         throw XCTSkip("Owned simulator only; no physical queue mutation.")
         #else
         continueAfterFailure = false
-        let app = XCUIApplication(bundleIdentifier: "com.taption.studio")
-        app.launchEnvironment["AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT"] = "1"
+        let app = try launchQueueScreenFixture()
         XCUIDevice.shared.orientation = .landscapeRight
-        app.launch()
         let screen = app.frame
         app.coordinate(withNormalizedOffset: .zero)
             .withOffset(CGVector(dx: screen.width * (UIDevice.current.userInterfaceIdiom == .phone ? 0.93 : 0.69),
@@ -503,8 +561,9 @@ final class BatchCaptionQueueUITests: XCTestCase {
         XCTAssertGreaterThan(count.frame.midX, title.frame.midX)
         let list = queueList(app)
         XCTAssertTrue(list.exists)
-        let footer = app.buttons["button.batch_caption_queue.folder"].firstMatch
+        let footer = app.buttons["button.batch_caption_queue.output_scope"].firstMatch
         XCTAssertTrue(footer.exists)
+        XCTAssertFalse(app.buttons["button.batch_caption_queue.folder"].exists)
         let footerY = footer.frame.midY
         let scope = app.buttons["button.batch_caption_queue.output_scope"].firstMatch
         XCTAssertTrue(scope.exists)

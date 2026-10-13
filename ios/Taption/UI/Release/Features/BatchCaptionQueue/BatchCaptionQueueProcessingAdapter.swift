@@ -2,6 +2,7 @@ import AVFoundation
 import Combine
 import Foundation
 import Photos
+import TaptionSpeechPolicy
 import UIKit
 
 /// Foreground group-card publication policy. Navigation and playback do not
@@ -58,6 +59,7 @@ final class BatchCaptionQueueProcessingAdapter {
     private let translationCancellation: () -> Void
     private let selectTranslationModel: (String) -> Void
     private var progressSubscription: AnyCancellable?
+    private var livePreview: BatchCaptionQueueLivePreview?
     private var previewTask: Task<Void, Never>?
     private var previewOpenID: UUID?
     private var previewSource: (jobID: UUID, source: BatchCaptionQueueSource)?
@@ -215,6 +217,8 @@ final class BatchCaptionQueueProcessingAdapter {
             do {
                 try Task.checkCancellation()
                 try await self.protectCurrentEditor()
+                self.livePreview?.end()
+                self.livePreview = nil
                 try Task.checkCancellation()
                 guard self.queue?.job.id == job.id, self.queue?.ownsForegroundOpen(openID) == true else {
                     throw CancellationError()
@@ -286,11 +290,13 @@ final class BatchCaptionQueueProcessingAdapter {
         defer {
             endAccess(scoped)
             progressSubscription = nil
+            livePreview?.end()
             // Keep only the current worker media resident alongside the editor.
             model.exitEditorSession()
         }
         var item = original
         item.error = nil
+        item.failureDetail = nil
         item.phase = .preparing
         try await checkpoint(item)
         let itemStartedAt = ProcessInfo.processInfo.systemUptime
@@ -382,6 +388,25 @@ final class BatchCaptionQueueProcessingAdapter {
         BatchCaptionQueueWorkerConfiguration.apply(settings, to: model, installedIn: editorModel,
             preservingTranslation: item.completedStages.contains(.translation),
             selectTranslationModel: selectTranslationModel)
+        try await protectCurrentEditor()
+        try Task.checkCancellation()
+        livePreview?.end()
+        let followedItemID = item.id
+        let followedJobID = job.id
+        livePreview = BatchCaptionQueueLivePreview(worker: model, editor: editorModel,
+            isCurrent: { [weak queue] in
+                queue?.job.id == followedJobID && queue?.activeItemID == followedItemID
+                    && queue?.executionID == executionID && queue?.isPanelVisible == true
+            })
+        queue?.followProcessingItem(item.id, jobID: job.id)
+        livePreview?.begin()
+        if AutoCaptionPowerDeviceSnapshot.currentRoute() != .externalPower {
+            queue?.message = BatchCaptionQueueStrings.batteryWarning
+            model.logAutomation("caption_queue_power_warning", fields: [
+                "job_id": .string(job.id.uuidString), "item_id": .string(item.id.uuidString),
+                "power_route": .string(AutoCaptionPowerDeviceSnapshot.currentRoute().rawValue),
+                "status": .string("continuing")])
+        }
         model.logAutomation("caption_queue_recognition_preflight", fields: [
             "job_id": .string(job.id.uuidString), "item_id": .string(item.id.uuidString),
             "requested_model_ids": .string(model.whisperRecognitionMenuState.modelSelectionOrder.map(\.rawValue).joined(separator: ",")),
@@ -398,6 +423,7 @@ final class BatchCaptionQueueProcessingAdapter {
                   self.queue?.executionID == executionID else { return }
             let active: Double? = state.activeStage == .autoCaption
                 ? self.model.whisperRecognitionMenuState.progressFraction : nil
+            self.livePreview?.publish()
             self.queue?.updateProgress(0.1 + 0.5 * state.overallProgress(activeStageProgress: active))
         }
         let projectURL = try await store.projectURL(jobID: job.id, itemID: item.id, revisionID: item.artifactRevisionID)
@@ -412,6 +438,7 @@ final class BatchCaptionQueueProcessingAdapter {
             },
             onStageCompleted: { [self] stage in
                 try Task.checkCancellation()
+                livePreview?.publish()
                 // Save the native result before marking the stage durable.
                 guard await model.saveProjectAsFCPXML(to: projectURL, reason: "caption_queue_checkpoint", silent: true) else {
                     throw BatchCaptionQueueError.stageFailed(model.statusMessage)
@@ -457,7 +484,8 @@ final class BatchCaptionQueueProcessingAdapter {
         let result = model.autoCaptionMenuRunState
         if let failure = result.failures.first {
             let detail = failure.detail?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            throw BatchCaptionQueueError.stageFailed(detail.isEmpty ? BatchCaptionQueueStrings.unavailable : detail)
+            throw BatchCaptionQueueStageFailure(stage: failure.stage, reason: failure.reason.rawValue,
+                detail: detail.isEmpty ? BatchCaptionQueueStrings.unavailable : detail)
         }
         guard Set(settings.stages).isSubset(of: Set(item.completedStages)) else {
             throw BatchCaptionQueueError.invalidSnapshot
@@ -631,6 +659,7 @@ final class BatchCaptionQueueProcessingAdapter {
         if let task = editorModel.subtitleAutosaveTask { await task.value }
         editorModel.subtitleAutosaveTask = nil
         guard editorModel.isVideoLoaded else { return }
+        if livePreview?.ownsEditor == true && !editorModel.hasUnsavedQueueIndividualContentChanges { return }
         if isUneditedSourcePreview { return }
         if editorModel.batchCaptionQueueEditorSession?.owns(editorModel.loadedAISSProjectURL) == true,
            !editorModel.hasUnsavedPersistenceMetadataChanges,

@@ -27,6 +27,7 @@ final class CollectionCutExportCoordinator: ObservableObject {
         var subtitleFilename: String?
         var subtitleProof: BatchCaptionQueueFileProof?
         var inputFingerprint: String?
+        var photosAssetIdentifier: String?
     }
     nonisolated struct Journal: Codable, Sendable {
         let id: UUID
@@ -51,6 +52,7 @@ final class CollectionCutExportCoordinator: ObservableObject {
     private let usesContinuationLease: Bool
     private let recoveryRootURL: URL
     var pendingScope: Scope?
+    var pendingPhotosDelivery = false
 
     init(usesContinuationLease: Bool = true, recoveryRootURL: URL? = nil) {
         self.usesContinuationLease = usesContinuationLease
@@ -83,6 +85,8 @@ final class CollectionCutExportCoordinator: ObservableObject {
         guard !isRunning, let scope = pendingScope, queue.canEditQueue,
               queue.canBeginProcessing() else { return }
         pendingScope = nil
+        let deliversToPhotos = pendingPhotosDelivery
+        pendingPhotosDelivery = false
         let job = queue.job
         let items = job.items.filter(\.canOpen)
         guard !items.isEmpty else { return }
@@ -112,6 +116,7 @@ final class CollectionCutExportCoordinator: ObservableObject {
                 }
             }
             do {
+                if deliversToPhotos { try await BatchCaptionQueuePhotosDelivery.ensureReadWriteAccess() }
                 try await protectEditor()
                 try await Self.persist(journal, external: journalURL, receipt: receiptURL)
                 let priorRuns = try await Self.loadRecoverableRuns(at: receiptDirectory, excluding: id)
@@ -198,6 +203,17 @@ final class CollectionCutExportCoordinator: ObservableObject {
                     journal.outputs.append(.init(childIDs: batch.map(\.id), filename: result.outputURL.lastPathComponent,
                         proof: proof, reencoded: strategy == .reencode, inputFingerprint: fingerprint))
                     try await Self.persist(journal, external: journalURL, receipt: receiptURL)
+                    if deliversToPhotos {
+                        try Task.checkCancellation()
+                        let identifier = try await PhotoLibraryVideoSavePipeline.saveVideo(
+                            at: result.outputURL, originalFilename: result.outputURL.lastPathComponent)
+                        guard try await BatchCaptionQueuePhotosDelivery.reconcile(identifier: identifier,
+                            filename: result.outputURL.lastPathComponent, proof: proof) == identifier else {
+                            throw BatchCaptionQueueError.ambiguousDelivery
+                        }
+                        journal.outputs[journal.outputs.count - 1].photosAssetIdentifier = identifier
+                        try await Self.persist(journal, external: journalURL, receipt: receiptURL)
+                    }
                     try Task.checkCancellation()
                     try await Self.finishSubtitle(outputIndex: journal.outputs.count - 1,
                         journal: &journal, directory: directory, text: Self.srt(cues))

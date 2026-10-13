@@ -2,6 +2,8 @@ import Foundation
 
 nonisolated enum BatchCaptionQueueStrings {
     nonisolated static let title = "Caption Queue"
+    nonisolated static let batteryWarning = "The queue will continue on battery. Connect to power for long videos."
+    nonisolated static let failureDetailTemplate = "Stage: {stage}\n{message}\nReason: {reason}\nError: {domain} ({code})\nPath: {path}\nUnderlying errors:\n{underlying}"
     nonisolated static let collectionFolder = "Collection Folder"
     nonisolated static let openCollection = "Open Collection"
     nonisolated static let restartSelected = "Restart Selected Video"

@@ -3549,6 +3549,227 @@ extension ContentViewModelTests {
         #expect(!model.timelineCutBoundaryCandidates.subtitleAutoSnapFrames.contains(60))
     }
 
+    @Test func preciseRecoveryRestoresManualAndSilenceCutsBeforeApplyingExactFrames() throws {
+        let model = ContentViewModel(previewMode: false)
+        appendNLEMetadataClip(
+            to: model, sourceName: "Precise recovery.mov", duration: 4, fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        let firstID = try #require(model.nleTimelineClips.first?.id)
+        #expect(model.splitNLEClip(firstID, atFrame: 30, cutOrigin: .manual))
+        let lastID = try #require(model.nleTimelineClips.last?.id)
+        #expect(model.splitNLEClip(lastID, atFrame: 60, cutOrigin: .silence))
+        let baselineClips = model.nleTimelineClips
+        let baselineCandidates = model.timelineCutBoundaryCandidates
+
+        model.beginProgressiveClipAnalysisEditBatch()
+        #expect(model.applyProgressiveClipAnalysisBoundary(89).splitCount == 1)
+        #expect(model.applyProgressiveClipAnalysisBoundary(91).splitCount == 1)
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [30, 60, 89, 91, 120])
+
+        try #require(model.restoreProgressiveClipAnalysisBaselineForPreciseRecovery(
+            intent: .combinedAfterSilence
+        ))
+        #expect(model.nleTimelineClips == baselineClips)
+        #expect(model.timelineCutBoundaryCandidates == baselineCandidates)
+        model.timelineCutBoundaryCandidates = model.timelineCutBoundaryCandidates.merging(
+            [30, 60, 90].map { .init(frame: $0, kind: .exact, origin: .analysis) },
+            totalFrames: 120
+        )
+        #expect(model.autoSplitNLETimelineAtConfirmedCutBoundaries(
+            [30, 60, 90], defersExpensiveMediaRefresh: true
+        ) == 1)
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [30, 60, 90, 120])
+        #expect(model.nleTimelineClips.map(\.sourceStartFrame) == [0, 30, 60, 90])
+        #expect(model.nleTimelineClips.map(\.sourceFrameCount) == [30, 30, 30, 30])
+        #expect(model.timelineCutBoundaryCandidates.candidates.map(\.frame) == [30, 60, 90])
+        #expect(model.timelineCutBoundaryCandidates.candidates.map(\.origin) == [
+            .manual, .silence, .analysis
+        ])
+        #expect(!model.timelineCutBoundaryCandidates.subtitleAutoSnapFrames.contains(60))
+        model.cancelProgressiveClipAnalysisEditBatch(
+            reason: "unit_test", restoresPlayback: false
+        )
+        #expect(model.nleTimelineClips == baselineClips)
+        #expect(model.timelineCutBoundaryCandidates == baselineCandidates)
+    }
+
+    @Test func preciseRecoveryKeepsPreexistingNearbyCutsForEditedAndConcurrentAnalysis() throws {
+        for intent in [VideoClipAnalysisRunIntent.editedQueueReanalysis, .automaticConcurrent] {
+            let model = ContentViewModel(previewMode: false)
+            appendNLEMetadataClip(
+                to: model, sourceName: "Nearby manual cut.mov", duration: 4, fps: 30,
+                resolution: CGSize(width: 1920, height: 1080)
+            )
+            let firstID = try #require(model.nleTimelineClips.first?.id)
+            #expect(model.splitNLEClip(firstID, atFrame: 89, cutOrigin: .manual))
+            let baseline = model.nleTimelineClips
+            model.beginProgressiveClipAnalysisEditBatch()
+            #expect(model.applyProgressiveClipAnalysisBoundary(91).splitCount == 1)
+            try #require(model.restoreProgressiveClipAnalysisBaselineForPreciseRecovery(
+                intent: intent
+            ))
+            #expect(model.nleTimelineClips == baseline)
+            model.timelineCutBoundaryCandidates = model.timelineCutBoundaryCandidates.merging(
+                [.init(frame: 89, kind: .exact, origin: .analysis),
+                 .init(frame: 90, kind: .exact, origin: .analysis)],
+                totalFrames: 120
+            )
+            #expect(model.autoSplitNLETimelineAtConfirmedCutBoundaries(
+                [90], defersExpensiveMediaRefresh: true
+            ) == 1)
+            #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [89, 90, 120])
+            #expect(model.timelineCutBoundaryCandidates.candidates.map(\.origin) == [
+                .manual, .analysis
+            ])
+            model.cancelProgressiveClipAnalysisEditBatch(
+                reason: "unit_test", restoresPlayback: false
+            )
+            #expect(model.nleTimelineClips == baseline)
+        }
+    }
+
+    @Test func preciseRecoveryRetainsReorderedSourceSpansThroughSaveAndReopen() throws {
+        let localProject = makeLocalProjectStore()
+        defer { try? FileManager.default.removeItem(at: localProject.directory.deletingLastPathComponent()) }
+        let model = ContentViewModel(previewMode: false, localProjectStore: localProject.store)
+        appendNLEMetadataClip(
+            to: model, sourceName: "Reordered recovery.mov", duration: 3, fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        // Source frames 30..<60 were deleted, and the tail was moved to the front.
+        model.nleTimelineClips = [
+            makeNLESaveClip(id: "tail", order: 0, sourcePath: "/tmp/Reordered recovery.mov",
+                startFrame: 0, endFrame: 30, sourceStartFrame: 90, sourceEndFrame: 120,
+                sourceMediaFrameCount: 120, sourceInstanceID: "original"),
+            makeNLESaveClip(id: "head", order: 1, sourcePath: "/tmp/Reordered recovery.mov",
+                startFrame: 30, endFrame: 60, sourceStartFrame: 0, sourceEndFrame: 30,
+                sourceMediaFrameCount: 120, sourceInstanceID: "original"),
+            makeNLESaveClip(id: "middle", order: 2, sourcePath: "/tmp/Reordered recovery.mov",
+                startFrame: 60, endFrame: 90, sourceStartFrame: 60, sourceEndFrame: 90,
+                sourceMediaFrameCount: 120, sourceInstanceID: "original")
+        ]
+        model.timelineCutBoundaryCandidates = .init(candidates: [
+            .init(frame: 30, kind: .exact, origin: .manual),
+            .init(frame: 60, kind: .exact, origin: .silence)
+        ], totalFrames: 90)
+        model.subtitles = [SubtitleSegment(index: 1, start: 0.1, end: 0.8, text: "tail")]
+        let baseline = model.nleTimelineClips
+        model.beginProgressiveClipAnalysisEditBatch()
+        #expect(model.applyProgressiveClipAnalysisBoundary(44).splitCount == 1)
+        #expect(model.applyProgressiveClipAnalysisBoundary(46).splitCount == 1)
+        try #require(model.restoreProgressiveClipAnalysisBaselineForPreciseRecovery(
+            intent: .editedQueueReanalysis
+        ))
+        #expect(model.nleTimelineClips == baseline)
+        #expect(model.autoSplitNLETimelineAtConfirmedCutBoundaries(
+            [45], defersExpensiveMediaRefresh: true
+        ) == 1)
+        model.completeProgressiveClipAnalysisEditBatch(focusFrame: 45)
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [30, 45, 60, 90])
+        #expect(model.nleTimelineClips.map(\.sourceStartFrame) == [90, 0, 15, 60])
+        #expect(model.nleTimelineClips.map(\.sourceEndFrame) == [120, 15, 30, 90])
+        #expect(model.nleTimelineClips.allSatisfy { $0.sourceInstanceID == "original" })
+
+        let saved = try #require(model.saveCurrentLocalProjectSnapshot(
+            reason: "precise_recovery_roundtrip_test", updatesStatus: false
+        ))
+        let loaded = try AISSProjectEditableTrackLoader.loadEditableFinalTrack(from: saved.projectURL)
+        #expect(loaded.mappedFields.clips.map(\.timelineEndFrame) == [30, 45, 60, 90])
+        #expect(loaded.mappedFields.clips.map(\.sourceStartFrame) == [90, 0, 15, 60])
+        #expect(loaded.mappedFields.clips.map(\.sourceEndFrame) == [120, 15, 30, 90])
+        #expect(loaded.mappedFields.cutBoundaries.map(\.frame) == [30, 45, 60])
+        #expect(loaded.mappedFields.cutBoundaries.map(\.source) == ["manual", "video_analysis", "silence"])
+        let reopened = ContentViewModel(previewMode: false, localProjectStore: localProject.store)
+        reopened.loadAISSProject(from: saved.projectURL)
+        #expect(reopened.nleTimelineClips == model.nleTimelineClips)
+        #expect(reopened.timelineCutBoundaryCandidates == model.timelineCutBoundaryCandidates)
+        #expect(reopened.subtitles.map(\.text) == ["tail"])
+    }
+
+    @Test func preciseRecoveryKeepsForegroundSubtitleEditAndOneAnalysisUndo() async throws {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        appendNLEMetadataClip(
+            to: model, sourceName: "Edited recovery.mov", duration: 4, fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        let firstID = try #require(model.nleTimelineClips.first?.id)
+        #expect(model.splitNLEClip(firstID, atFrame: 60, cutOrigin: .silence))
+        let baselineClips = model.nleTimelineClips
+        let baselineCandidates = model.timelineCutBoundaryCandidates
+        let subtitle = SubtitleSegment(index: 1, start: 1.8, end: 2.2, text: "Draft")
+        model.subtitles = [subtitle]
+        model.subtitleAutoSnapToCutEnabled = true
+        model.beginProgressiveClipAnalysisEditBatch()
+        #expect(model.applyProgressiveClipAnalysisBoundary(89).splitCount == 1)
+        #expect(model.applyProgressiveClipAnalysisBoundary(91).splitCount == 1)
+        model.updateSubtitleText(for: subtitle.id, to: "Owner edit")
+        let ownerSubtitles = model.subtitles
+        try #require(model.restoreProgressiveClipAnalysisBaselineForPreciseRecovery(
+            intent: .automaticConcurrent
+        ))
+        #expect(model.subtitles == ownerSubtitles)
+        #expect(model.detectProgressiveClipAnalysisConcurrentSubtitleEdit())
+        #expect(model.autoSplitNLETimelineAtConfirmedCutBoundaries(
+            [90], defersExpensiveMediaRefresh: true, allowsSubtitleAutoSnap: false
+        ) == 1)
+        model.completeProgressiveClipAnalysisEditBatch(focusFrame: 90)
+        await model.nleClipEditProjectionCacheHydrationTask?.value
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [60, 90, 120])
+        #expect(model.nleClipEditProjectionCache?.clipCount == 3)
+        #expect(model.subtitles == ownerSubtitles)
+        #expect(recorder.events.filter { $0.0 == "clip_analysis_edit_batch_completed" }.count == 1)
+        #expect(model.undoSubtitleEdit())
+        #expect(model.nleTimelineClips == baselineClips)
+        #expect(model.timelineCutBoundaryCandidates == baselineCandidates)
+        #expect(model.subtitles == ownerSubtitles)
+    }
+
+    @Test func preciseRecoveryKeepsExplicitFreshResetSemantics() throws {
+        let model = ContentViewModel(previewMode: false)
+        appendNLEMetadataClip(
+            to: model, sourceName: "Fresh recovery.mov", duration: 4, fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        let firstID = try #require(model.nleTimelineClips.first?.id)
+        #expect(model.splitNLEClip(firstID, atFrame: 60, cutOrigin: .silence))
+        let baseline = model.nleTimelineClips
+        model.beginProgressiveClipAnalysisEditBatch()
+        #expect(model.resetNLETimelineToSingleClipForFreshVAD(defersEditCommit: true))
+        #expect(model.applyProgressiveClipAnalysisBoundary(89).splitCount == 1)
+        #expect(model.applyProgressiveClipAnalysisBoundary(91).splitCount == 1)
+        try #require(model.restoreProgressiveClipAnalysisBaselineForPreciseRecovery(
+            intent: .standaloneManual
+        ))
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [120])
+        #expect(model.timelineCutBoundaryCandidates.candidates.isEmpty)
+        #expect(model.autoSplitNLETimelineAtConfirmedCutBoundaries(
+            [90], defersExpensiveMediaRefresh: true
+        ) == 1)
+        model.completeProgressiveClipAnalysisEditBatch(focusFrame: 90)
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [90, 120])
+        #expect(model.undoSubtitleEdit())
+        #expect(model.nleTimelineClips == baseline)
+    }
+
+    @Test func preciseRecoveryWithoutAnalysisSnapshotDoesNotMutateTimeline() throws {
+        let model = ContentViewModel(previewMode: false)
+        appendNLEMetadataClip(
+            to: model, sourceName: "No recovery batch.mov", duration: 4, fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        let firstID = try #require(model.nleTimelineClips.first?.id)
+        #expect(model.splitNLEClip(firstID, atFrame: 60, cutOrigin: .manual))
+        let baseline = model.currentNLETimelineEditSnapshot()
+        #expect(!model.restoreProgressiveClipAnalysisBaselineForPreciseRecovery(
+            intent: .combinedAfterSilence
+        ))
+        #expect(model.currentNLETimelineEditSnapshot() == baseline)
+    }
+
     @Test func progressiveCutBatchDefersHeavyMediaRefreshAndRegistersOneUndo() async {
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in

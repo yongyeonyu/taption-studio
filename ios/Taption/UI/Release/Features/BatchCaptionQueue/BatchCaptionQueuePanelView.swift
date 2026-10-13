@@ -22,7 +22,7 @@ struct BatchCaptionQueuePanelView: View {
     @State private var presentedMessage: QueuePanelMessage?
     @State private var isOutputMenuPresented = false
     @State private var outputScope: CollectionQueueOutputCoordinator.Scope = .individual
-    @State private var outputKind: CollectionQueueOutputCoordinator.Kind?
+    @State private var outputKind: QueueOutputKind?
 
     private var palette: EditorChromePalette { editorInterfaceSettings.palette }
     private var usesNarrowViewport: Bool {
@@ -144,7 +144,9 @@ struct BatchCaptionQueuePanelView: View {
             .modifier(BatchCaptionQueueSurfaceChrome(palette: palette))
             .presentationCompactAdaptation(.popover)
         }
-        .popover(isPresented: $isOutputMenuPresented) {
+    }
+
+    private var outputDestinationMenu: some View {
             VStack(alignment: .leading, spacing: TaptionPopupMetrics.actionSpacing) {
                 if let outputKind {
                     if outputKind == .burnedVideo {
@@ -156,6 +158,11 @@ struct BatchCaptionQueuePanelView: View {
                                  symbol: "photo", id: "output.photos") {
                         chooseOutput(kind: outputKind, destination: .photos)
                     }
+                    .disabled(outputKind == .srt)
+                    if outputKind == .srt {
+                        Text(appUILocalization.text(BatchCaptionQueueStrings.requiresFolder))
+                            .batchCaptionQueueTextStyle(.metadata, palette: palette)
+                    }
                     actionButton(BatchCaptionQueueStrings.exportToFolder,
                                  symbol: "folder", id: "output.folder") {
                         chooseOutput(kind: outputKind, destination: .files)
@@ -166,7 +173,6 @@ struct BatchCaptionQueuePanelView: View {
             .frame(width: TaptionPopupMetrics.standardCardWidth)
             .modifier(BatchCaptionQueueSurfaceChrome(palette: palette))
             .presentationCompactAdaptation(.popover)
-        }
     }
 
     private var expandedContent: some View {
@@ -349,7 +355,7 @@ struct BatchCaptionQueuePanelView: View {
                 rowAction(BatchCaptionQueueStrings.openTitle, symbol: "arrow.up.right.square", id: "open.\(item.id)") {
                     coordinator.onOpenItem(item)
                 }
-            } else if let error = item.error, !error.isEmpty {
+            } else if let error = failureMessage(for: item), !error.isEmpty {
                 rowAction(error, symbol: "exclamationmark.circle", id: "error.\(item.id)", destructive: true) {
                     presentedMessage = QueuePanelMessage(title: item.displayName, message: appUILocalization.text(error))
                 }
@@ -398,7 +404,7 @@ struct BatchCaptionQueuePanelView: View {
                         }
                         .font(.system(size: BatchCaptionQueuePanelMetrics.cardMetadataFontSize))
                         .foregroundStyle(palette.controlIslandPrimaryText.opacity(0.72))
-                        if let error = item.error, !error.isEmpty {
+                        if let error = failureMessage(for: item), !error.isEmpty {
                             Text(appUILocalization.text(error))
                             .font(.system(size: BatchCaptionQueuePanelMetrics.cardMetadataFontSize))
                             .foregroundStyle(palette.destructiveAccent)
@@ -484,7 +490,7 @@ struct BatchCaptionQueuePanelView: View {
                     .fixedSize(horizontal: true, vertical: false)
                     .accessibilityLabel("\(appUILocalization.text(BatchCaptionQueueStrings.duration)): \(formatDuration(item.media.duration))")
             }
-            if item.canOpen, let error = item.error, !error.isEmpty {
+            if item.canOpen, let error = failureMessage(for: item), !error.isEmpty {
                 rowAction(error, symbol: "exclamationmark.circle", id: "error.\(item.id)", destructive: true) {
                     presentedMessage = QueuePanelMessage(title: item.displayName, message: appUILocalization.text(error))
                 }
@@ -566,37 +572,23 @@ struct BatchCaptionQueuePanelView: View {
     private var destinationControls: some View {
         ScrollView(.horizontal) {
             HStack(spacing: TaptionDesignMetrics.microSpacing) {
-                actionButton(BatchCaptionQueueStrings.grantFolder, symbol: "folder", id: "folder", compact: true) {
-                    coordinator.pickerPurpose = .unifiedFolder
-                }
-                .disabled(!coordinator.canEditQueue)
                 actionButton(outputScope == .individual ? BatchCaptionQueueStrings.individualOutput
                              : BatchCaptionQueueStrings.combinedOutput,
-                             symbol: "arrow.left.arrow.right", id: "output_scope", compact: true) {
+                             symbol: "arrow.left.arrow.right", id: "output_scope", compact: true, filled: true) {
                     outputScope = outputScope == .individual ? .combined : .individual
                 }
                 .disabled(cutExportIsRunning || outputIsRunning)
-                actionButton(BatchCaptionQueueStrings.subtitleVideoOutput,
-                             symbol: "captions.bubble", id: "output.subtitle_video", compact: true) {
-                    outputKind = .subtitleVideo
-                    isOutputMenuPresented = true
-                }
+                outputButton(BatchCaptionQueueStrings.subtitleVideoOutput,
+                             symbol: "captions.bubble", id: "output.subtitle_video", kind: .subtitleVideo)
                 .disabled(!coordinator.canEditQueue || !hasCompletedVisibleItems || cutExportIsRunning || outputIsRunning)
-                actionButton(BatchCaptionQueueStrings.burnedVideoOutput,
-                             symbol: "film", id: "output.burned_video", compact: true) {
-                    outputKind = .burnedVideo
-                    isOutputMenuPresented = true
-                }
+                outputButton(BatchCaptionQueueStrings.burnedVideoOutput,
+                             symbol: "film", id: "output.burned_video", kind: .burnedVideo)
                 .disabled(!coordinator.canEditQueue || !hasCompletedVisibleItems || cutExportIsRunning || outputIsRunning)
-                actionButton(BatchCaptionQueueStrings.cutExport, symbol: "scissors", id: "cut_export", compact: true) {
-                    coordinator.onExportCuts(outputScope == .individual ? .individual : .combined)
-                }
+                outputButton(BatchCaptionQueueStrings.cutExport, symbol: "scissors", id: "cut_export", kind: .speedCut)
                 .disabled(!coordinator.canEditQueue || !hasCompletedVisibleItems || cutExportIsRunning || outputIsRunning)
                 .accessibilityHint(appUILocalization.text(BatchCaptionQueueStrings.cutExportNotice))
-                actionButton(BatchCaptionQueueStrings.srtOutput,
-                             symbol: "text.document", id: "output.srt", compact: true) {
-                    chooseOutput(kind: .srt, destination: .files)
-                }
+                outputButton(BatchCaptionQueueStrings.srtOutput,
+                             symbol: "text.document", id: "output.srt", kind: .srt)
                 .disabled(!coordinator.canEditQueue || !hasCompletedVisibleItems || cutExportIsRunning || outputIsRunning)
             }
         }
@@ -608,11 +600,30 @@ struct BatchCaptionQueuePanelView: View {
         coordinator.job.items.contains { $0.phase.isSuccessful }
     }
 
-    private func chooseOutput(kind: CollectionQueueOutputCoordinator.Kind,
+    private func outputButton(_ title: String, symbol: String, id: String, kind: QueueOutputKind) -> some View {
+        actionButton(title, symbol: symbol, id: id, compact: true) {
+            outputKind = kind
+            isOutputMenuPresented = true
+        }
+        .popover(isPresented: Binding(
+            get: { isOutputMenuPresented && outputKind == kind },
+            set: { if !$0 { isOutputMenuPresented = false } }
+        ), attachmentAnchor: .rect(.bounds), arrowEdge: .bottom) {
+            outputDestinationMenu
+        }
+    }
+
+    private func chooseOutput(kind: QueueOutputKind,
                               destination: CollectionQueueOutputCoordinator.Destination) {
         isOutputMenuPresented = false
         outputKind = nil
-        coordinator.onExportOutput(.init(scope: outputScope, kind: kind, destination: destination))
+        if kind == .speedCut {
+            let scope: CollectionCutExportCoordinator.Scope = outputScope == .individual ? .individual : .combined
+            if destination == .photos { coordinator.onExportCutPhotos(scope) }
+            else { coordinator.onExportCuts(scope) }
+        } else if let standard = kind.standardKind {
+            coordinator.onExportOutput(.init(scope: outputScope, kind: standard, destination: destination))
+        }
     }
 
     private var queueStatus: String {
@@ -638,6 +649,7 @@ struct BatchCaptionQueuePanelView: View {
         prominent: Bool = false,
         destructive: Bool = false,
         compact: Bool = false,
+        filled: Bool = false,
         action: @escaping () -> Void
     ) -> some View {
         return Button(action: action) {
@@ -647,7 +659,7 @@ struct BatchCaptionQueuePanelView: View {
                 .fixedSize(horizontal: true, vertical: false)
         }
         .buttonStyle(BatchCaptionQueueSpecialButtonStyle(
-            palette: palette, prominent: prominent, destructive: destructive, compact: compact
+            palette: palette, prominent: prominent, destructive: destructive, compact: compact, filled: filled
         ))
         .accessibilityIdentifier("button.batch_caption_queue.\(id)")
     }
@@ -673,6 +685,10 @@ struct BatchCaptionQueuePanelView: View {
         PackagedBatchCaptionQueueMediaFormatting.duration(seconds)
     }
 
+    private func failureMessage(for item: BatchCaptionQueueItem) -> String? {
+        item.failureDetail?.text(localization: appUILocalization) ?? item.error
+    }
+
     private func formatFPS(_ fps: Double) -> String {
         PackagedBatchCaptionQueueMediaFormatting.fps(fps)
     }
@@ -684,6 +700,17 @@ struct BatchCaptionQueuePanelView: View {
     }
 
     private enum QueueRemovalScope: Equatable { case completed, all }
+    private enum QueueOutputKind: Equatable {
+        case subtitleVideo, burnedVideo, speedCut, srt
+        var standardKind: CollectionQueueOutputCoordinator.Kind? {
+            switch self {
+            case .subtitleVideo: .subtitleVideo
+            case .burnedVideo: .burnedVideo
+            case .srt: .srt
+            case .speedCut: nil
+            }
+        }
+    }
 }
 
 private struct BatchCaptionQueueExtensionSelectionView: View {
@@ -862,12 +889,13 @@ private struct BatchCaptionQueueSpecialButtonStyle: ButtonStyle {
     var prominent = false
     var destructive = false
     var compact = false
+    var filled = false
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         let metrics = TaptionButtonFamily.touchWidgetAction.metrics
         let accent = destructive ? palette.destructiveAccent : palette.controlAccentA
-        let ink = isEnabled
+        let ink = isEnabled && filled ? palette.controlIslandBackground : isEnabled
             ? (prominent || configuration.isPressed ? accent : palette.controlIslandPrimaryText)
             : palette.controlIslandMutedText.opacity(0.42)
         configuration.label
@@ -883,7 +911,7 @@ private struct BatchCaptionQueueSpecialButtonStyle: ButtonStyle {
             )
             .frame(height: isIconOnly ? BatchCaptionQueuePanelMetrics.iconVisibleSize : metrics.visibleHeight)
             .taptionSpecialControlCellChrome(
-                palette: palette, accent: accent, backgroundFill: palette.controlIslandBackground,
+                palette: palette, accent: accent, backgroundFill: filled ? accent : palette.controlIslandBackground,
                 isPressed: configuration.isPressed
             )
             .frame(minWidth: metrics.minimumHitWidth, minHeight: metrics.minimumHitHeight)

@@ -1118,6 +1118,7 @@ struct WaveformVADRunPopupView: View {
 
     private var cutTab: some View {
         VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 12) {
             tabDescription(
                 title: uiText(AppUIStrings.cutAnalysisSectionTitle),
                 detail: uiText(AppUIStrings.cutAnalysisSectionDetail),
@@ -1127,6 +1128,19 @@ struct WaveformVADRunPopupView: View {
             ) {
                 onSetCutAnalysisEnabled(!settings.clipAnalysisEnabled)
             }
+            Group {
+                precisionRow
+                subtitleAutoSnapRow
+                cutFooter
+            }
+            .disabled(!settings.clipAnalysisEnabled)
+            .opacity(settings.clipAnalysisEnabled ? 1 : 0.4)
+            }
+            .padding(TaptionPopupMetrics.actionSpacing)
+            .background(editorInterfaceSettings.palette.panelBackgroundAlt)
+            .clipShape(RoundedRectangle(cornerRadius: TaptionDesignMetrics.cardCornerRadius))
+
+            VStack(alignment: .leading, spacing: 12) {
             tabDescription(
                 title: uiText(AppUIStrings.silenceCutSplitTitle),
                 detail: uiText(AppUIStrings.silenceCutSplitDetail),
@@ -1135,6 +1149,16 @@ struct WaveformVADRunPopupView: View {
                 toggleAccessibilityID: "toggle.auto_caption_menu.silence_cut_split"
             ) {
                 onChangeSilenceCutSplit(!silenceCutSplitEnabled)
+            }
+            .disabled(isAnalyzing)
+            tabDescription(
+                title: uiText(AppUIStrings.silenceCutAutoDeleteTitle),
+                detail: uiText(AppUIStrings.silenceCutAutoDeleteDetail),
+                isOn: silenceCutAutoDeleteEnabled,
+                accessibilityID: "text.auto_caption_menu.description.silence_cut_delete",
+                toggleAccessibilityID: "toggle.auto_caption_menu.silence_cut_delete"
+            ) {
+                onChangeSilenceCutAutoDelete(!silenceCutAutoDeleteEnabled)
             }
             .disabled(isAnalyzing)
             SilenceCutTimingControl(
@@ -1157,23 +1181,10 @@ struct WaveformVADRunPopupView: View {
                 onCommit: onChangeSilenceCutSpeechGuardSeconds
             )
             .disabled(isAnyNonAudioRunActive)
-            tabDescription(
-                title: uiText(AppUIStrings.silenceCutAutoDeleteTitle),
-                detail: uiText(AppUIStrings.silenceCutAutoDeleteDetail),
-                isOn: silenceCutAutoDeleteEnabled,
-                accessibilityID: "text.auto_caption_menu.description.silence_cut_delete",
-                toggleAccessibilityID: "toggle.auto_caption_menu.silence_cut_delete"
-            ) {
-                onChangeSilenceCutAutoDelete(!silenceCutAutoDeleteEnabled)
             }
-            .disabled(isAnalyzing)
-            Group {
-                precisionRow
-                subtitleAutoSnapRow
-                cutFooter
-            }
-            .disabled(!settings.clipAnalysisEnabled)
-            .opacity(settings.clipAnalysisEnabled ? 1 : 0.4)
+            .padding(TaptionPopupMetrics.actionSpacing)
+            .background(editorInterfaceSettings.palette.panelBackgroundAlt)
+            .clipShape(RoundedRectangle(cornerRadius: TaptionDesignMetrics.cardCornerRadius))
         }
     }
 

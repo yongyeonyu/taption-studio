@@ -9,6 +9,23 @@ import Testing
 /// to every later enabled stage without a hidden speaker-recognition arm.
 @MainActor
 struct AutoCaptionCombinedRunLifecycleTests {
+    @Test func queueCutAnalysisOnBatteryReachesSourceValidationWithoutPowerFailure() {
+        let worker = ContentViewModel(previewMode: false, batchCaptionQueueWorker: true)
+        #expect(!worker.startVideoClipAnalysisDetection(intent: .editedQueueReanalysis, powerRoute: .battery))
+        #expect(worker.cutBoundaryDetectionLastStatus == "clip_analysis_skipped")
+        let foreground = ContentViewModel(previewMode: false)
+        #expect(!foreground.startVideoClipAnalysisDetection(intent: .standaloneManual, powerRoute: .battery))
+        #expect(foreground.statusMessage == AppUIStrings.cutAnalysisExternalPowerRequiredMessage)
+    }
+
+    @Test func missingQueueMediaOnBatteryIsNotReportedAsExternalPowerFailure() async {
+        let worker = ContentViewModel(previewMode: false, batchCaptionQueueWorker: true)
+        worker.startCombinedAutoCaptionMenuRun(powerAuthorization: AutoCaptionPowerRunPolicy.authorization(
+            route: .battery, requestedCutPrecisionStep: 0))
+        await waitForViewModelTasks(until: { worker.combinedAutoCaptionMenuRunTask == nil })
+        #expect(worker.autoCaptionMenuRunState.failures.contains { $0.stage == .cutAnalysis })
+        #expect(!worker.autoCaptionMenuRunState.failures.contains { $0.reason == .externalPowerRequired })
+    }
     @Test func editedQueueReanalysisKeepsExistingSplitsWithoutChangingStandalonePolicy() {
         #expect(!VideoClipAnalysisRunIntent.editedQueueReanalysis.resetsExistingSplits)
         #expect(!VideoClipAnalysisRunIntent.combinedAfterSilence.resetsExistingSplits)

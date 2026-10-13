@@ -884,7 +884,7 @@ extension ContentViewModel {
                     route: AutoCaptionPowerDeviceSnapshot.currentRoute(),
                     requestedCutPrecisionStep: clipAnalysisPrecisionStep
                 )
-                if !authorization.allowsCutAnalysis {
+                if !authorization.allowsCutAnalysis && !isBatchCaptionQueueWorker {
                     return .failed(
                         .externalPowerRequired,
                         AppUIStrings.cutAnalysisExternalPowerRequiredMessage

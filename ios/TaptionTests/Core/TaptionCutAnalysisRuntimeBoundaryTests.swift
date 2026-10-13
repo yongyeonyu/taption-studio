@@ -227,11 +227,14 @@ struct TaptionCutAnalysisRuntimeBoundaryTests {
         let source = try Self.sourceText(
             "Taption/UI/Release/ContentViewModel+ManualMediaAnalysis.swift"
         )
+        let progressive = try Self.sourceText(
+            "Taption/UI/Release/ContentViewModel+NLEProgressiveClipAnalysis.swift"
+        )
         #expect(source.contains("if confirmedFrames != provisionalUnion"))
-        #expect(source.contains(".mayRebuildProgressiveSplits("))
-        #expect(source.contains("precise_recovery_preserved_existing_cut_state"))
-        #expect(source.contains("resetNLETimelineToSingleClipForFreshVAD("))
-        #expect(source.contains("self.subtitles = subtitlesBeforeAnalysis"))
+        #expect(source.contains("restoreProgressiveClipAnalysisBaselineForPreciseRecovery("))
+        #expect(source.contains("precise_recovery_reconciliation_failed"))
+        #expect(progressive.contains("if !intent.resetsExistingSplits"))
+        #expect(progressive.contains("timelineCutBoundaryCandidates = candidatesBefore"))
         #expect(source.contains("superseded_by_precise_recovery"))
     }
 

@@ -1193,15 +1193,14 @@ position is reconciliation, with its existing fallback used before native mount.
 ## Auto Caption start-power boundary
 
 - `TaptionSpeechPolicy/AutoCaptionPowerRunPolicy.swift` owns the UI-free power
-  route and effective cut-analysis precision. Charging/full starts immediately;
-  unplugged and unknown require an explicit continuation before a recognition
-  job exists. On continuation only a requested positive precision is clamped to
-  zero; `-10...0` remains unchanged.
-- Popup adapters own the localized prompt and cancel/continue interaction.
-  Recognition and combined-run coordinators receive the immutable authorization
-  and log requested/effective precision plus power route. The persisted
-  precision preference and existing canonical cut boundaries are never mutated
-  by this runtime gate.
+  route and effective cut-analysis precision. Recognition, including STT2,
+  starts independently of battery state. Foreground cut analysis requires
+  external power; independent caption-queue workers continue on battery or
+  unknown power with localized warning presentation owned by the queue adapter.
+  Thermal, memory and execution-expiration admission still applies.
+- Recognition and combined-run coordinators receive immutable authorization
+  and log requested/effective precision plus the actual power route. This gate
+  does not clamp the stored preference or mutate existing canonical boundaries.
 
 ## Audio enhancement boundary (`NF8R4M2Q7V`, `NR8R4M2Q7V`, `DFNOUT0903`, P2 project-store foundation)
 
@@ -1731,6 +1730,19 @@ requires the same owner. Each extraction remains its own reviewed change.
   composer evidence.
 
 ## Batch Caption Queue boundary (`QUE930F258`)
+
+- `BatchCaptionQueueLivePreview.swift` owns transient, read-only foreground
+  presentation of active worker media and generated captions. Item/run and
+  foreground-session identities reject stale publication. Caption updates use
+  the worker's synchronous post-cache callback; worker checkpoints retain
+  persistence ownership. Existing foreground edits are protected before
+  replacement. The observer owns no recognition task or saved document. Queue
+  workers treat unavailable external power as a localized warning and retain
+  thermal, memory, cancellation and expiration gates.
+- `BatchCaptionQueueFailureDetail.swift` owns optional per-item phase/stage,
+  error domain/code/path and bounded underlying-cause diagnostics. Queue records
+  remain schema-1 compatible. The coordinator captures failures before changing
+  the phase; the UI localizes presentation without discarding saved diagnostics.
 
 - `Core/Release/Media/CameraProxyVideoAsset.swift` owns the bounded LRF/LRV
   MP4-header check and public AVFoundation MIME option. Media ingest,
