@@ -20,7 +20,6 @@ struct BatchCaptionQueuePanelView: View {
     @State private var removalScope: QueueRemovalScope?
     @State private var extensionSheetRequestID: UUID?
     @State private var presentedMessage: QueuePanelMessage?
-    @State private var isOutputMenuPresented = false
     @State private var outputScope: CollectionQueueOutputCoordinator.Scope = .individual
     @State private var outputKind: QueueOutputKind?
 
@@ -64,7 +63,7 @@ struct BatchCaptionQueuePanelView: View {
         .onChange(of: coordinator.job.id) { _, _ in
             outputScope = .individual
             outputKind = nil
-            isOutputMenuPresented = false
+            coordinator.isOutputMenuPresented = false
         }
         .alert(
             appUILocalization.text(BatchCaptionQueueStrings.duplicateTitle),
@@ -154,18 +153,24 @@ struct BatchCaptionQueuePanelView: View {
                             .batchCaptionQueueTextStyle(.metadata, palette: palette)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    actionButton(BatchCaptionQueueStrings.exportToPhotos,
-                                 symbol: "photo", id: "output.photos") {
-                        chooseOutput(kind: outputKind, destination: .photos)
-                    }
-                    .disabled(outputKind == .srt)
                     if outputKind == .srt {
-                        Text(appUILocalization.text(BatchCaptionQueueStrings.requiresFolder))
-                            .batchCaptionQueueTextStyle(.metadata, palette: palette)
-                    }
-                    actionButton(BatchCaptionQueueStrings.exportToFolder,
-                                 symbol: "folder", id: "output.folder") {
-                        chooseOutput(kind: outputKind, destination: .files)
+                        actionButton(AppUIStrings.subtitleStyleExportSRTTitle,
+                                     symbol: "text.document", id: "output.format.srt") {
+                            chooseSubtitleOutput(.srt)
+                        }
+                        actionButton(AppUIStrings.subtitleStyleExportWebVTTTitle,
+                                     symbol: "text.document", id: "output.format.vtt") {
+                            chooseSubtitleOutput(.webVTT)
+                        }
+                    } else {
+                        actionButton(BatchCaptionQueueStrings.exportToPhotos,
+                                     symbol: "photo", id: "output.photos") {
+                            chooseOutput(kind: outputKind, destination: .photos)
+                        }
+                        actionButton(BatchCaptionQueueStrings.exportToFolder,
+                                     symbol: "folder", id: "output.folder") {
+                            chooseOutput(kind: outputKind, destination: .files)
+                        }
                     }
                 }
             }
@@ -587,7 +592,7 @@ struct BatchCaptionQueuePanelView: View {
                 outputButton(BatchCaptionQueueStrings.cutExport, symbol: "scissors", id: "cut_export", kind: .speedCut)
                 .disabled(!coordinator.canEditQueue || !hasCompletedVisibleItems || cutExportIsRunning || outputIsRunning)
                 .accessibilityHint(appUILocalization.text(BatchCaptionQueueStrings.cutExportNotice))
-                outputButton(BatchCaptionQueueStrings.srtOutput,
+                outputButton(BatchCaptionQueueStrings.subtitleOutput,
                              symbol: "text.document", id: "output.srt", kind: .srt)
                 .disabled(!coordinator.canEditQueue || !hasCompletedVisibleItems || cutExportIsRunning || outputIsRunning)
             }
@@ -600,22 +605,31 @@ struct BatchCaptionQueuePanelView: View {
         coordinator.job.items.contains { $0.phase.isSuccessful }
     }
 
+    @ViewBuilder
     private func outputButton(_ title: String, symbol: String, id: String, kind: QueueOutputKind) -> some View {
         actionButton(title, symbol: symbol, id: id, compact: true) {
             outputKind = kind
-            isOutputMenuPresented = true
+            coordinator.isOutputMenuPresented = true
         }
         .popover(isPresented: Binding(
-            get: { isOutputMenuPresented && outputKind == kind },
-            set: { if !$0 { isOutputMenuPresented = false } }
+            get: { coordinator.isOutputMenuPresented && outputKind == kind },
+            set: { if !$0 { coordinator.isOutputMenuPresented = false } }
         ), attachmentAnchor: .rect(.bounds), arrowEdge: .bottom) {
             outputDestinationMenu
         }
     }
 
+    private func chooseSubtitleOutput(_ kind: CollectionQueueOutputCoordinator.Kind) {
+        AutomationLogger.shared.log("caption_queue_subtitle_output_selected", fields: [
+            "format": .string(kind.subtitleExtension ?? "unknown")])
+        coordinator.isOutputMenuPresented = false
+        outputKind = nil
+        coordinator.onExportOutput(.init(scope: outputScope, kind: kind, destination: .files))
+    }
+
     private func chooseOutput(kind: QueueOutputKind,
                               destination: CollectionQueueOutputCoordinator.Destination) {
-        isOutputMenuPresented = false
+        coordinator.isOutputMenuPresented = false
         outputKind = nil
         if kind == .speedCut {
             let scope: CollectionCutExportCoordinator.Scope = outputScope == .individual ? .individual : .combined
@@ -712,6 +726,8 @@ struct BatchCaptionQueuePanelView: View {
         }
     }
 }
+
+
 
 private struct BatchCaptionQueueExtensionSelectionView: View {
     let request: BatchCaptionQueueCoordinator.ExtensionSelection

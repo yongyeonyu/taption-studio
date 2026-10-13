@@ -225,6 +225,19 @@
       "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
     },
     {
+      "variable": "batchCaptionQueueSubtitleOutput",
+      "source": "Subtitle Output",
+      "eng": "Subtitle Output",
+      "kor": "자막 출력",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "batchCaptionQueueSaveToFolder",
       "source": "Save to Folder",
       "eng": "Save to Folder",

@@ -5,6 +5,76 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct BatchCaptionQueueWorkerConfigurationTests {
+    @Test func legacySTT2PreferenceAppliesWithoutReplacingModelSelection() {
+        let editor = ContentViewModel(previewMode: true)
+        let worker = ContentViewModel(previewMode: true)
+        let models: [WhisperRecognitionModelID] = [.largeMultilingual, .largeV3TurboSTT2]
+        worker.updateWhisperRecognitionMenuState(modelSelectionOrder: models,
+            usesFullSTT2Comparison: false, phase: .idle, progressFraction: 0, detailText: "")
+        let snapshot = BatchCaptionQueueSettings(project: .default, audioPipeline: .init(),
+            applyAudioFilter: false, translation: .initial, usesFullSTT2Comparison: true)
+        BatchCaptionQueueWorkerConfiguration.apply(snapshot, to: worker, installedIn: editor,
+            preservingTranslation: false, selectTranslationModel: { _ in })
+        #expect(worker.whisperRecognitionMenuState.usesFullSTT2Comparison)
+        #expect(worker.whisperRecognitionMenuState.modelSelectionOrder == models)
+        #expect(BatchCaptionQueueWorkerConfiguration.configurationMatches(snapshot, model: worker))
+    }
+
+    @Test func configurationEvidenceRejectsStyleTranslationAndSnapDrift() {
+        let editor = ContentViewModel(previewMode: true)
+        let worker = ContentViewModel(previewMode: true)
+        let snapshot = BatchCaptionQueueSettings(project: .default, audioPipeline: .init(),
+            applyAudioFilter: false, translation: .initial)
+        func apply() {
+            BatchCaptionQueueWorkerConfiguration.apply(snapshot, to: worker, installedIn: editor,
+                preservingTranslation: false, selectTranslationModel: { _ in })
+        }
+        apply()
+        #expect(BatchCaptionQueueWorkerConfiguration.configurationMatches(snapshot, model: worker))
+        worker.subtitleAutoSnapToCutEnabled.toggle()
+        #expect(!BatchCaptionQueueWorkerConfiguration.configurationMatches(snapshot, model: worker))
+        apply()
+        worker.subtitleStyleSettings.fontSize += 1
+        #expect(!BatchCaptionQueueWorkerConfiguration.configurationMatches(snapshot, model: worker))
+        apply()
+        worker.subtitleTranslationState.isEnabled.toggle()
+        #expect(!BatchCaptionQueueWorkerConfiguration.configurationMatches(snapshot, model: worker))
+    }
+
+    @Test func captionOnlySelectedStagesReachWorkerWithoutFactoryCutOrSpeakerGates() {
+        let editor = ContentViewModel(previewMode: true)
+        let worker = ContentViewModel(previewMode: true)
+        var interface = EditorInterfaceSettings.factoryDefault
+        interface.clipAnalysisEnabled = false
+        interface.speakerRecognitionEnabled = false
+        interface.waveformVADEnabled = true
+        interface.autoCaptionEnabled = true
+        interface.waveformVADPresetLevel = 7
+        interface.waveformVADNoiseSuppressionEnabled = false
+        let base = TaptionProjectUserSettingsAsset.default
+        let project = TaptionProjectUserSettingsAsset(subtitleStyle: .desktopDefault,
+            editorInterfaceSettings: interface, videoCanvasDisplaySettings: base.videoCanvasDisplaySettings,
+            clipAnalysisPrecisionStep: 5,
+            autoCutBoundaryDuringVADEnabled: base.autoCutBoundaryDuringVADEnabled,
+            subtitleAutoSnapToCutEnabled: base.subtitleAutoSnapToCutEnabled,
+            silenceCutSplitEnabled: true, silenceCutAutoDeleteEnabled: false,
+            silenceCutMinimumSeconds: 0.7, silenceCutSpeechGuardSeconds: 0.3)
+        let snapshot = BatchCaptionQueueSettings(project: project, audioPipeline: .init(),
+            applyAudioFilter: false, translation: .initial,
+            recognitionModelIDs: [.largeMultilingual], usesFullSTT2Comparison: false)
+        BatchCaptionQueueWorkerConfiguration.apply(snapshot, to: worker, installedIn: editor,
+            preservingTranslation: false, selectTranslationModel: { _ in })
+        #expect(AutoCaptionMenuRunStage.plan(for: worker.editorInterfaceSettings,
+            translationEnabled: false) == [.vad, .autoCaption])
+        #expect(worker.editorInterfaceSettings.waveformVADPresetLevel == 7)
+        #expect(!worker.editorInterfaceSettings.waveformVADNoiseSuppressionEnabled)
+        #expect(worker.clipAnalysisPrecisionStep == 5)
+        #expect(worker.silenceCutSplitEnabled && !worker.silenceCutAutoDeleteEnabled)
+        #expect(worker.silenceCutMinimumSeconds == 0.7 && worker.silenceCutSpeechGuardSeconds == 0.3)
+        #expect(worker.whisperRecognitionMenuState.modelSelectionOrder == [.largeMultilingual])
+        #expect(!worker.whisperRecognitionMenuState.usesFullSTT2Comparison)
+    }
+
     @Test func frozenSilenceTimingReachesWorkerAndChangesQueueFingerprint() throws {
         let base = TaptionProjectUserSettingsAsset.default
         let project = TaptionProjectUserSettingsAsset(

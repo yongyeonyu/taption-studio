@@ -4,6 +4,29 @@ import Testing
 @testable import Taption
 
 struct BatchCaptionQueueStoreTests {
+    @Test func automaticRetryLedgerRoundTripsAndLegacyItemsDefaultToNoRetry() async throws {
+        let fixture = try Fixture()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let store = BatchCaptionQueueStore(rootURL: fixture.root)
+        var item = BatchCaptionQueueItem(source: .photos("owned"), displayName: "A.mov")
+        item.automaticRetryCount = 1
+        item.automaticRetryFailure = .init(error: BatchCaptionQueueStageFailure(
+            stage: .autoCaption, reason: "first_failure", detail: "First failure"), phase: .analyzing)
+        var job = BatchCaptionQueueJob()
+        job.items = [item]
+        try await store.save(job)
+        let restored = try #require(try await store.restore())
+        #expect(restored.items[0].automaticRetryCount == 1)
+        #expect(restored.items[0].automaticRetryFailure == item.automaticRetryFailure)
+        var legacy = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(item)) as? [String: Any])
+        legacy.removeValue(forKey: "automaticRetryCount")
+        legacy.removeValue(forKey: "automaticRetryFailure")
+        let decoded = try JSONDecoder().decode(BatchCaptionQueueItem.self,
+            from: JSONSerialization.data(withJSONObject: legacy))
+        #expect(decoded.automaticRetryCount == nil && decoded.automaticRetryFailure == nil)
+        #expect(decoded.id == item.id && decoded.source == item.source)
+    }
+
     @Test func snapshotValidationRejectsCrossArchiveIdentityAndFailedArchives() throws {
         var job = BatchCaptionQueueJob()
         let item = BatchCaptionQueueItem(source: .photos("source"), displayName: "Clip.mov")
@@ -166,19 +189,19 @@ struct BatchCaptionQueueStoreTests {
         item.subtitleCount = 3
         let stages: [AutoCaptionMenuRunStage] = [.vad, .autoCaption]
         #expect(BatchCaptionQueueProjectProofs.canReuseOutputs(item: item, requiredStages: stages,
-            projectIsValid: true, srtIsValid: true, movieIsValid: true))
+            projectIsValid: true, srtIsValid: true))
         #expect(!BatchCaptionQueueProjectProofs.canReuseOutputs(item: item, requiredStages: stages,
-            projectIsValid: false, srtIsValid: true, movieIsValid: true))
+            projectIsValid: false, srtIsValid: true))
         #expect(!BatchCaptionQueueProjectProofs.canReuseOutputs(item: item, requiredStages: stages,
-            projectIsValid: true, srtIsValid: true, movieIsValid: false))
+            projectIsValid: true, srtIsValid: false))
         item.completedStages = [.vad]
         #expect(!BatchCaptionQueueProjectProofs.canReuseOutputs(item: item, requiredStages: stages,
-            projectIsValid: true, srtIsValid: true, movieIsValid: true))
+            projectIsValid: true, srtIsValid: true))
         item.subtitleCount = 0
         #expect(!item.isNoSpeech)
         item.completedStages.append(.autoCaption)
         #expect(BatchCaptionQueueProjectProofs.canReuseOutputs(item: item, requiredStages: stages,
-            projectIsValid: true, srtIsValid: true, movieIsValid: false))
+            projectIsValid: true, srtIsValid: true))
     }
 
     @Test func invalidatedStageArtifactsRetainNamesReceiptsAndExternalBytes() async throws {

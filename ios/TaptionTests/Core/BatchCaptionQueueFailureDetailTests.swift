@@ -3,6 +3,19 @@ import Testing
 @testable import Taption
 
 struct BatchCaptionQueueFailureDetailTests {
+    @Test func wrappedFileFailureFindsTheInnerPathWithoutReplacingOuterAuthority() throws {
+        let cause = NSError(domain: NSCocoaErrorDomain, code: NSFileReadNoSuchFileError,
+            userInfo: [NSFilePathErrorKey: "/tmp/missing/project.fcpxml"])
+        let wrapper = NSError(domain: "Taption.Checkpoint", code: 1,
+            userInfo: [NSUnderlyingErrorKey: cause])
+        let detail = BatchCaptionQueueFailureDetail(error: wrapper, phase: .snapshotting)
+        #expect(detail.path == "/tmp/missing/project.fcpxml")
+        #expect(detail.domain == "Taption.Checkpoint" && detail.code == 1)
+        #expect(detail.underlying.count == 1)
+        #expect(try JSONDecoder().decode(BatchCaptionQueueFailureDetail.self,
+            from: JSONEncoder().encode(detail)) == detail)
+    }
+
     @Test func nestedFileFailureRetainsPhaseCodePathAndUnderlyingCause() throws {
         let cause = NSError(domain: NSPOSIXErrorDomain, code: 28,
             userInfo: [NSLocalizedDescriptionKey: "No space"])

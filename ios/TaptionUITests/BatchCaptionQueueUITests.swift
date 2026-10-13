@@ -28,23 +28,61 @@ final class BatchCaptionQueueUITests: XCTestCase {
         XCTAssertNotEqual(scope.label, initial)
         scope.tap()
         XCTAssertEqual(scope.label, initial)
-        for id in ["output.subtitle_video", "output.burned_video", "cut_export", "output.srt"] {
+        let selections: [(String, String?)] = [("output.subtitle_video", nil),
+            ("output.burned_video", nil), ("cut_export", nil),
+            ("output.srt", "srt"), ("output.srt", "vtt")]
+        for (id, format) in selections {
             let button = app.buttons["button.batch_caption_queue.\(id)"].firstMatch
             bringQueueControlIntoView(button, panel: panel, in: app)
             XCTAssertTrue(button.isEnabled && button.isHittable, "Output unavailable: \(id)")
+            let triggerFrame = button.frame
             button.tap()
             let photos = app.buttons["button.batch_caption_queue.output.photos"].firstMatch
-            let folder = app.buttons["button.batch_caption_queue.output.folder"].firstMatch
+            let folder = app.buttons[format.map { "button.batch_caption_queue.output.format.\($0)" }
+                ?? "button.batch_caption_queue.output.folder"].firstMatch
             XCTAssertTrue(folder.waitForExistence(timeout: 5))
-            XCTAssertTrue(photos.exists)
-            XCTAssertEqual(photos.isEnabled, id != "output.srt")
-            XCTAssertLessThanOrEqual(folder.frame.maxY, button.frame.minY + 2,
-                                     "Destination popup should open above its output: \(id)")
-            attachSample(app, name: "QEP013B448-destination-\(id)")
-            if id == "output.srt" {
+            if format != nil {
+                XCTAssertTrue(["Subtitle Output", "자막 출력"].contains(button.label))
+                XCTAssertFalse(photos.exists)
+                XCTAssertTrue(app.buttons["button.batch_caption_queue.output.format.srt"].exists)
+                XCTAssertTrue(app.buttons["button.batch_caption_queue.output.format.vtt"].exists)
+            } else {
+                XCTAssertTrue(photos.exists && photos.isEnabled)
+            }
+            if format != nil {
+                let srt = app.buttons["button.batch_caption_queue.output.format.srt"].firstMatch
+                let vtt = app.buttons["button.batch_caption_queue.output.format.vtt"].firstMatch
+                let selectable = XCTNSPredicateExpectation(
+                    predicate: NSPredicate(format: "enabled == true AND hittable == true"), object: folder
+                )
+                let selectableResult = XCTWaiter.wait(for: [selectable], timeout: 5)
+                if selectableResult != .completed {
+                    attachSample(app, name: "QCP013E451-unselectable-\(format ?? "")")
+                    let state = XCTAttachment(string:
+                        "srt enabled=\(srt.isEnabled) hittable=\(srt.isHittable) frame=\(srt.frame)\n"
+                        + "vtt enabled=\(vtt.isEnabled) hittable=\(vtt.isHittable) frame=\(vtt.frame)\n"
+                        + "keyboards=\(app.keyboards.count)")
+                    state.name = "QCP013E451-format-touch-state"
+                    state.lifetime = .keepAlways
+                    add(state)
+                }
+                XCTAssertEqual(selectableResult, .completed,
+                               "The selected subtitle format must accept a tap: \(format ?? "")")
+                XCTAssertLessThan(min(srt.frame.minY, vtt.frame.minY), triggerFrame.minY,
+                                  "Subtitle format menu should rise from the footer")
+                XCTAssertTrue(app.frame.contains(srt.frame) && app.frame.contains(vtt.frame))
+            } else {
+                XCTAssertLessThanOrEqual(folder.frame.maxY, triggerFrame.minY + 2,
+                                         "Destination popup should open above its output: \(id)")
+            }
+            attachSample(app, name: "QCP013E451-destination-\(id)-\(format ?? "video")")
+            if format != nil {
+                XCTAssertTrue(folder.isEnabled && folder.isHittable)
                 folder.tap()
                 let picker = app.descendants(matching: .any)["picker.batch_caption_queue.output_folder"].firstMatch
-                XCTAssertTrue(picker.waitForExistence(timeout: 8))
+                let didOpenPicker = picker.waitForExistence(timeout: 8)
+                attachSample(app, name: "QCP013E451-picker-attempt-\(format ?? "video")")
+                XCTAssertTrue(didOpenPicker)
                 attachSample(app, name: "QEP013B448-native-folder-picker")
                 let labels = ["Cancel", "취소", "Close", "닫기"]
                 let sidebar = app.navigationBars["DOCSidebarView"].firstMatch
@@ -57,6 +95,7 @@ final class BatchCaptionQueueUITests: XCTestCase {
                 XCTAssertTrue(cancel.isHittable)
                 cancel.tap()
                 XCTAssertFalse(picker.waitForExistence(timeout: 2))
+                attachSample(app, name: "QCP013E451-after-picker-cancel-\(format ?? "")")
             } else {
                 app.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.04)).tap()
                 XCTAssertFalse(folder.waitForExistence(timeout: 2))
@@ -805,6 +844,218 @@ final class BatchCaptionQueueUITests: XCTestCase {
     }
 
     @MainActor
+    func testI7FolderImportPreservesSelectedAutoCaptionSettings() throws {
+        executionTimeAllowance = 600
+        continueAfterFailure = false
+        Self.disableQuiescenceWaits()
+        let app = XCUIApplication(bundleIdentifier: "com.taption.studio")
+        app.launch()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30))
+        XCUIDevice.shared.orientation = .landscapeRight
+        waitForOrientation(.landscapeRight, in: app)
+        let existing = app.descendants(matching: .any)["panel.batch_caption_queue"].firstMatch
+        if existing.exists {
+            let rows = visibleQueueItemSnapshot(in: app)
+            if !rows.isEmpty {
+                attachSample(app, name: "IPQ013H454-retained-queue-preserved")
+                XCTFail("An existing nonempty queue was preserved; import cannot replace it.")
+                return
+            }
+        }
+        let home = app.descendants(matching: .any)["button.exit"].firstMatch
+        if home.exists, home.isHittable { home.tap() }
+        let openFiles = app.descendants(matching: .any)["button.openFiles"].firstMatch
+        XCTAssertTrue(openFiles.waitForExistence(timeout: 30))
+        waitForStableFrame(openFiles)
+        attachSample(app, name: "IPQ013H454-stable-home-before-folder-import")
+        let fileButton = openFiles.buttons.firstMatch
+        if fileButton.exists { fileButton.tap() } else { openFiles.tap() }
+        let openQueue = app.buttons["button.batch_caption_queue.import.open_queue"].firstMatch
+        XCTAssertTrue(openQueue.waitForExistence(timeout: 10)); openQueue.tap()
+        let addFolder = app.buttons["button.batch_caption_queue.import.folder"].firstMatch
+        XCTAssertTrue(addFolder.waitForExistence(timeout: 10)); addFolder.tap()
+        let pickers = waitForFolderPicker(primary: app, timeout: 30)
+        XCTAssertFalse(pickers.isEmpty)
+        attachPickerEvidence(pickers, name: "IPQ013H454-picker-initial")
+        let insideI7 = pickers.contains { $0.navigationBars.matching(NSPredicate(
+            format: "label IN %@", ["i7", "I7"])).firstMatch.exists }
+        if !insideI7 && !tapLabel(["i7", "I7"], in: pickers, timeout: 5) {
+            _ = tapLabel(["Downloads", "다운로드"], in: pickers, timeout: 8)
+            if !tapLabel(["i7", "I7"], in: pickers, timeout: 8) {
+                _ = tapLabel(["Browse", "둘러보기"], in: pickers, timeout: 2)
+                _ = tapLabel(["On My iPad", "나의 iPad"], in: pickers, timeout: 8)
+                _ = tapLabel(["Downloads", "다운로드"], in: pickers, timeout: 8)
+                XCTAssertTrue(tapLabel(["i7", "I7"], in: pickers, timeout: 10), "Actual i7 folder was not found")
+            }
+        }
+        attachPickerEvidence(pickers, name: "IPQ013H454-i7-folder-before-open")
+        XCTAssertTrue(tapLabel(["Open", "열기"], in: pickers, timeout: 15))
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30))
+        let extensionDialog = app.descendants(matching: .any)["dialog.batch_caption_queue.extensions"].firstMatch
+        if extensionDialog.waitForExistence(timeout: 20) {
+            let originals = app.buttons["button.batch_caption_queue.extensions.all.mp4"].firstMatch
+            XCTAssertTrue(originals.waitForExistence(timeout: 10)); originals.tap()
+            attachSample(app, name: "IPQ013H454-original-mp4-selection")
+            let confirm = app.buttons["button.batch_caption_queue.extensions.confirm"].firstMatch
+            XCTAssertTrue(confirm.waitForExistence(timeout: 10)); confirm.tap()
+        }
+        verifyI7ImportedCurrentSettings(in: app)
+    }
+
+    @MainActor
+    func testI7ImportedQueuePreservesCurrentSettingsBeforeBenchmark() throws {
+        executionTimeAllowance = 600
+        continueAfterFailure = false
+        Self.disableQuiescenceWaits()
+        let app = XCUIApplication(bundleIdentifier: "com.taption.studio")
+        app.launch()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30))
+        XCUIDevice.shared.orientation = .landscapeRight
+        waitForOrientation(.landscapeRight, in: app)
+        verifyI7ImportedCurrentSettings(in: app)
+    }
+
+    @MainActor
+    private func verifyI7ImportedCurrentSettings(in app: XCUIApplication) {
+        let filename = app.descendants(matching: .any)["label.video.filename"].firstMatch
+        XCTAssertTrue(filename.waitForExistence(timeout: 180), "Imported first video was not previewed")
+        let opener = app.buttons["button.stt_recognition"].firstMatch
+        XCTAssertTrue(opener.waitForExistence(timeout: 30)); opener.tap()
+        let popup = app.descendants(matching: .any)["popup.waveform_vad_run"].firstMatch
+        XCTAssertTrue(popup.waitForExistence(timeout: 10))
+        waitForStableFrame(popup)
+        let captionTab = app.buttons["button.video_analysis.tab.auto_caption"].firstMatch
+        XCTAssertTrue(captionTab.waitForExistence(timeout: 5)); captionTab.tap()
+        let caption = app.buttons["toggle.auto_caption_menu.auto_caption"].firstMatch
+        XCTAssertTrue(caption.waitForExistence(timeout: 10))
+        XCTAssertTrue(["on", "켬"].contains(caption.value as? String ?? ""))
+        attachSample(app, name: "IPQ013H454-selected-auto-caption-on")
+        let vadTab = app.buttons["button.video_analysis.tab.vad"].firstMatch
+        XCTAssertTrue(vadTab.waitForExistence(timeout: 5)); vadTab.tap()
+        let vad = app.buttons["toggle.auto_caption_menu.vad"].firstMatch
+        XCTAssertTrue(vad.waitForExistence(timeout: 5))
+        XCTAssertTrue(["on", "켬"].contains(vad.value as? String ?? ""))
+        attachSample(app, name: "IPQ013H454-selected-vad-on")
+        let cutTab = app.buttons["button.video_analysis.tab.cut"].firstMatch
+        XCTAssertTrue(cutTab.waitForExistence(timeout: 5)); cutTab.tap()
+        let cut = app.buttons["toggle.auto_caption_menu.cut_analysis"].firstMatch
+        XCTAssertTrue(cut.waitForExistence(timeout: 5))
+        XCTAssertTrue(["off", "끔"].contains(cut.value as? String ?? ""))
+        attachSample(app, name: "IPQ013H454-selected-cut-off-after-real-folder-import")
+        // The popup has a full-screen tap-dismiss scrim and no close button.
+        // The physical iPad's centered panel leaves this edge inside the scrim.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5)).tap()
+        XCTAssertFalse(popup.waitForExistence(timeout: 3))
+        let panel = app.descendants(matching: .any)["panel.batch_caption_queue"].firstMatch
+        if !panel.waitForExistence(timeout: 5) {
+            let exit = app.descendants(matching: .any)["button.exit"].firstMatch
+            XCTAssertTrue(exit.waitForExistence(timeout: 15)); exit.tap()
+        }
+        XCTAssertTrue(panel.waitForExistence(timeout: 30))
+        let items = collectVisibleQueueItems(in: app, expected: 20, timeout: 180)
+        XCTAssertEqual(items.count, 20, "Real i7 MP4 count differs; preserved imported queue for inspection")
+        XCTAssertTrue(items.values.allSatisfy { $0.name.hasPrefix("DJI_") && $0.name.uppercased().hasSuffix(".MP4") })
+        XCTAssertTrue(items.values.allSatisfy { isReady($0.status) })
+        attachSample(app, name: "IPQ013H454-all-i7-inputs-ready")
+    }
+
+    @MainActor
+    func testI7QueueBenchmarksAllCurrentSettingsWithoutChangingTheSelection() throws {
+        try exerciseI7QueueBenchmark(resumingExisting: false)
+    }
+
+    @MainActor
+    func testI7QueueResumesExistingBenchmarkAndReopensGeneratedSubtitles() throws {
+        try exerciseI7QueueBenchmark(resumingExisting: true)
+    }
+
+    @MainActor
+    private func exerciseI7QueueBenchmark(resumingExisting: Bool) throws {
+        executionTimeAllowance = 4 * 3600
+        continueAfterFailure = false
+        Self.disableQuiescenceWaits()
+        let app = XCUIApplication(bundleIdentifier: "com.taption.studio")
+        if resumingExisting { app.activate() }
+        else if app.state == .runningBackground || app.state == .runningForeground { app.activate() }
+        else { app.launch() }
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30))
+        let panel = app.descendants(matching: .any)["panel.batch_caption_queue"].firstMatch
+        XCTAssertTrue(panel.waitForExistence(timeout: 30))
+        if resumingExisting {
+            attachSample(app, name: "IPQ013H454-retained-benchmark-before-resume")
+            let resume = app.buttons["button.batch_caption_queue.resume"].firstMatch
+            if resume.waitForExistence(timeout: 5) {
+                let ready = XCTNSPredicateExpectation(
+                    predicate: NSPredicate(format: "enabled == true AND hittable == true"), object: resume)
+                XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 30), .completed)
+                resume.tap()
+            } else {
+                XCTAssertTrue(app.buttons["button.batch_caption_queue.pause"].firstMatch.exists
+                              || (queueProgressCount(in: app) ?? 0) >= 20,
+                              "Retained queue must be running or complete; never reset its completed items")
+            }
+        } else {
+            let initial = collectVisibleQueueItems(in: app, expected: 20, timeout: 180)
+            XCTAssertEqual(initial.count, 20)
+            XCTAssertTrue(initial.values.allSatisfy { isReady($0.status) })
+            let start = app.buttons["button.batch_caption_queue.start"].firstMatch
+            XCTAssertTrue(start.waitForExistence(timeout: 15)); XCTAssertTrue(start.isEnabled); start.tap()
+        }
+        attachSample(app, name: "IPQ013H454-current-settings-queue-started")
+        let begun = Date(), deadline = begun.addingTimeInterval(4 * 3600)
+        var nextSample = Date().addingTimeInterval(60)
+        var reachedTerminal = false
+        while Date() < deadline {
+            XCTAssertEqual(app.state, .runningForeground, "Main app left foreground during the physical benchmark")
+            let status = app.descendants(matching: .any)["text.batch_caption_queue.status"].firstMatch
+            if (queueProgressCount(in: app) ?? 0) >= 20
+                || (status.exists && ["Completed", "완료"].contains(status.label)) {
+                reachedTerminal = true; break
+            }
+            let resume = app.buttons["button.batch_caption_queue.resume"].firstMatch
+            if resume.exists {
+                attachSample(app, name: "IPQ013H454-unexpected-pause-preserved")
+                XCTFail("Actual queue paused; retained state and logs must identify its cause")
+                return
+            }
+            if Date() >= nextSample {
+                attachSample(app, name: "IPQ013H454-progress-\(Int(Date().timeIntervalSince(begun)))s")
+                nextSample = Date().addingTimeInterval(60)
+            }
+            Thread.sleep(forTimeInterval: 2)
+        }
+        XCTAssertTrue(reachedTerminal, "i7 queue did not complete within its bounded four-hour benchmark")
+        if !panel.exists {
+            let exit = app.descendants(matching: .any)["button.exit"].firstMatch
+            XCTAssertTrue(exit.waitForExistence(timeout: 15)); exit.tap()
+            XCTAssertTrue(panel.waitForExistence(timeout: 30))
+        }
+        let final = collectVisibleQueueItems(in: app, expected: 20, timeout: 180)
+        XCTAssertEqual(final.count, 20)
+        XCTAssertTrue(final.values.allSatisfy { isSuccessful($0.status) }, queueSnapshot(in: app))
+        attachSample(app, name: "IPQ013H454-all-i7-terminal")
+        print("IPQ013H454_NATIVE_UI elapsed_sec=\(Date().timeIntervalSince(begun)) count=\(final.count)")
+        guard let captioned = final.sorted(by: { $0.value.name < $1.value.name })
+            .first(where: { isCaptionComplete($0.value.status) }) else {
+            XCTFail("No completed caption-bearing source to reopen; No Speech alone is not recognition proof")
+            return
+        }
+        let itemID = String(captioned.key.dropFirst("row.batch_caption_queue.".count))
+        let open = app.buttons["button.batch_caption_queue.open.\(itemID)"].firstMatch
+        let list = app.scrollViews["list.batch_caption_queue.items"].firstMatch
+        for _ in 0..<20 {
+            if open.exists, open.isHittable { break }
+            if list.exists, list.isHittable { list.swipeUp() }
+        }
+        XCTAssertTrue(open.waitForExistence(timeout: 15)); open.tap()
+        let subtitle = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier BEGINSWITH %@", "label.subtitle_segment_text.")).firstMatch
+        XCTAssertTrue(subtitle.waitForExistence(timeout: 60))
+        XCTAssertFalse(subtitle.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        attachSample(app, name: "IPQ013H454-real-generated-subtitles-reopened")
+    }
+
+    @MainActor
     func testOsmoDownloadsTwentyVideoQueue() throws {
         try exerciseOsmoDownloadsQueue(resumingExistingDraft: false)
     }
@@ -1134,13 +1385,22 @@ final class BatchCaptionQueueUITests: XCTestCase {
         var found = [String: (name: String, status: String)]()
         var noGrowthPasses = 0
         let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline, found.count < expected, noGrowthPasses < 3 {
+        if list.exists, list.isHittable {
+            for _ in 0..<6 { list.swipeDown(velocity: .fast) }
+        }
+        while Date() < deadline, found.count < expected, noGrowthPasses < 6 {
             let before = found.count
             found.merge(visibleQueueItemSnapshot(in: app)) { _, latest in latest }
             observedQueueItems.merge(found) { _, new in new }
             noGrowthPasses = found.count == before ? noGrowthPasses + 1 : 0
             if found.count < expected, list.exists, list.isHittable {
-                list.swipeUp()
+                // A fling crosses several lazy rows in the compact iPad card.
+                // Move less than half a viewport and stop before the next AX
+                // snapshot so every original input is actually observed.
+                let from = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.78))
+                let to = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.37))
+                from.press(forDuration: 0.05, thenDragTo: to,
+                           withVelocity: .slow, thenHoldForDuration: 0.15)
                 Thread.sleep(forTimeInterval: 0.35)
             } else if found.count == before {
                 Thread.sleep(forTimeInterval: 0.3)
@@ -1149,6 +1409,9 @@ final class BatchCaptionQueueUITests: XCTestCase {
         // Return to the first row so later UI controls and item-open checks are stable.
         if list.exists, list.isHittable {
             for _ in 0..<6 { list.swipeDown(velocity: .fast) }
+        }
+        if found.count < expected {
+            attachSample(app, name: "queue-visible-item-count-\(found.count)-of-\(expected)")
         }
         return found
     }
@@ -1170,15 +1433,14 @@ final class BatchCaptionQueueUITests: XCTestCase {
 
     @MainActor
     private func queueProgressCount(in app: XCUIApplication) -> Int? {
-        let log = app.descendants(matching: .any)["label.status_log"].firstMatch
-        guard log.exists else { return nil }
-        let values = [log.label, (log.value as? String) ?? ""] + log.descendants(matching: .any).allElementsBoundByIndex.map {
-            ($0.value as? String) ?? $0.label
-        }
+        // Entries are replaced while recognition progresses. Query one tree;
+        // resolving a previously captured child index races with that update.
+        let values = app.debugDescription.components(separatedBy: .newlines)
+            .filter { $0.contains("label.status_log") }
         let expression = try? NSRegularExpression(
             pattern: #"(?:Completed\s+|완료\s+)(\d+)(?:\s+of\s+\d+|/\d+개?)"#
         )
-        for value in values.reversed() {
+        for value in values {
             let range = NSRange(value.startIndex..<value.endIndex, in: value)
             if let match = expression?.firstMatch(in: value, range: range),
                let countRange = Range(match.range(at: 1), in: value),
@@ -1193,10 +1455,8 @@ final class BatchCaptionQueueUITests: XCTestCase {
     private func queueSnapshot(in app: XCUIApplication) -> String {
         let rows = visibleQueueItemSnapshot(in: app).values.map { "\($0.name): \($0.status)" }.sorted()
         let status = app.descendants(matching: .any)["text.batch_caption_queue.status"].firstMatch
-        let log = app.descendants(matching: .any)["label.status_log"].firstMatch
-        let logValues = log.exists
-            ? log.descendants(matching: .any).allElementsBoundByIndex.map { ($0.value as? String) ?? $0.label }
-            : []
+        let logValues = app.debugDescription.components(separatedBy: .newlines)
+            .filter { $0.contains("label.status_log") }
         let inventory = observedQueueItems.values.map { "\($0.name): \($0.status)" }.sorted().joined(separator: "\n")
         return "appState=\(app.state) queueStatus=\(status.exists ? status.label : "<missing>")\n"
             + "statusLog=\(logValues.joined(separator: " | "))\n"

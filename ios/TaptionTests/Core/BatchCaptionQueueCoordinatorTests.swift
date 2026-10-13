@@ -5,6 +5,133 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct BatchCaptionQueueCoordinatorTests {
+    @Test func automaticRetryReusesCheckpointRejectsOldAttemptAndThenAdvances() async throws {
+        let fixture = try await Fixture.make(itemCount: 2)
+        let c = fixture.coordinator
+        let firstID = c.job.items[0].id
+        let revision = c.job.items[0].artifactRevisionID
+        var calls: [UUID] = []
+        var oldCheckpoint: BatchCaptionQueueCoordinator.Checkpoint?
+        c.runner = { _, item, checkpoint in
+            calls.append(item.id)
+            if calls.count == 1 {
+                oldCheckpoint = checkpoint
+                var partial = item
+                partial.phase = .analyzing
+                partial.completedStages = [.vad]
+                try await checkpoint(partial)
+                throw BatchCaptionQueueStageFailure(stage: .autoCaption, reason: "first_failure", detail: "First failure")
+            }
+            if item.id == firstID {
+                #expect(item.automaticRetryCount == 1)
+                #expect(item.automaticRetryFailure?.reason == "first_failure")
+                #expect(item.completedStages == [.vad] && item.artifactRevisionID == revision)
+                var stale = item
+                stale.completedStages = [.translation]
+                let old = try #require(oldCheckpoint)
+                do {
+                    try await old(stale)
+                    Issue.record("The failed attempt's late checkpoint must be rejected.")
+                } catch { #expect(error is CancellationError) }
+                #expect(c.job.items[0].completedStages == [.vad])
+                // A runner cannot clear the coordinator-owned retry ledger.
+                var checkpointWithoutLedger = item
+                checkpointWithoutLedger.automaticRetryCount = nil
+                checkpointWithoutLedger.automaticRetryFailure = nil
+                try await checkpoint(checkpointWithoutLedger)
+            }
+            var complete = item
+            complete.phase = .completed
+            complete.automaticRetryCount = nil
+            complete.automaticRetryFailure = nil
+            return complete
+        }
+        c.start()
+        try await Self.waitUntil { c.job.phase == .completed && !c.isStopping }
+        #expect(calls == [firstID, firstID, c.job.items[1].id])
+        #expect(c.successfulCount == 2 && c.failedCount == 0)
+        #expect(c.job.items[0].automaticRetryCount == 1 && c.job.items[0].error == nil)
+        let saved = try #require(try await fixture.store.restore())
+        #expect(saved.items[0].automaticRetryCount == 1)
+        #expect(saved.items[0].automaticRetryFailure?.reason == "first_failure")
+        await fixture.cleanup()
+    }
+
+    @Test func automaticRetryBudgetSurvivesInterruptionAndColdRestore() async throws {
+        let fixture = try await Fixture.make(itemCount: 2)
+        let c = fixture.coordinator
+        let firstID = c.job.items[0].id
+        var calls = 0
+        c.runner = { _, _, _ in
+            calls += 1
+            if calls == 1 { throw QueueRunnerError.expectedFailure }
+            throw BatchCaptionQueueError.interrupted
+        }
+        c.start()
+        try await Self.waitUntil { c.job.phase == .paused && !c.isStopping }
+        #expect(calls == 2 && c.job.items[0].automaticRetryCount == 1)
+        let resumed = try await Fixture.restore(store: fixture.store)
+        #expect(resumed.job.items[0].automaticRetryCount == 1)
+        var resumedCalls: [UUID] = []
+        resumed.runner = { _, item, _ in
+            resumedCalls.append(item.id)
+            if item.id == firstID { throw QueueRunnerError.expectedFailure }
+            var completed = item
+            completed.phase = .completed
+            return completed
+        }
+        resumed.start()
+        try await Self.waitUntil { resumed.job.phase == .completed && !resumed.isStopping }
+        #expect(resumedCalls == [firstID, resumed.job.items[1].id])
+        #expect(resumed.job.items.map(\.phase) == [.failed, .completed])
+        resumed.runner = nil
+        await fixture.cleanup()
+    }
+
+    @Test(arguments: [true, false])
+    func cancellationOrInterruptionDoesNotRetryOrAdvance(_ cancellation: Bool) async throws {
+        let fixture = try await Fixture.make(itemCount: 2)
+        let c = fixture.coordinator
+        var calls = 0
+        c.runner = { _, _, _ in
+            calls += 1
+            if cancellation { throw CancellationError() }
+            throw BatchCaptionQueueError.interrupted
+        }
+        c.start()
+        try await Self.waitUntil { c.job.phase == .paused && !c.isStopping }
+        #expect(calls == 1 && c.job.items[1].phase == .ready)
+        #expect(c.job.items[0].automaticRetryCount == nil && c.failedCount == 0)
+        await fixture.cleanup()
+    }
+
+    @Test func explicitFailedRetryReceivesOneFreshAutomaticRetry() async throws {
+        let fixture = try await Fixture.make(itemCount: 1)
+        var job = fixture.coordinator.job
+        job.items[0].phase = .failed
+        job.items[0].automaticRetryCount = 1
+        job.items[0].automaticRetryFailure = .init(error: QueueRunnerError.expectedFailure, phase: .analyzing)
+        try await fixture.store.save(job)
+        let c = try await Fixture.restore(store: fixture.store)
+        var calls = 0
+        c.runner = { _, item, _ in
+            calls += 1
+            if calls == 1 {
+                #expect(item.automaticRetryCount == nil && item.automaticRetryFailure == nil)
+                throw QueueRunnerError.expectedFailure
+            }
+            #expect(item.automaticRetryCount == 1)
+            var completed = item
+            completed.phase = .completed
+            return completed
+        }
+        c.start(retryFailed: true)
+        try await Self.waitUntil { c.job.phase == .completed && !c.isStopping }
+        #expect(calls == 2 && c.successfulCount == 1)
+        c.runner = nil
+        await fixture.cleanup()
+    }
+
     @Test func failurePersistsDetailedPhaseAndUnderlyingFilesystemCause() async throws {
         let fixture = try await Fixture.make(itemCount: 1)
         let coordinator = fixture.coordinator
@@ -24,6 +151,8 @@ struct BatchCaptionQueueCoordinatorTests {
         #expect(restored.items.first?.phase == .failed)
         #expect(failure.phase == .saving && failure.code == 640)
         #expect(failure.path == "/tmp/queue-result.srt" && failure.underlying.count == 1)
+        #expect(restored.items.first?.automaticRetryCount == 1)
+        #expect(restored.items.first?.automaticRetryFailure == failure)
         await fixture.cleanup()
     }
     @Test func addedItemsStartWithChangedSettingsWithoutASecondFolderPicker() async throws {
@@ -967,9 +1096,14 @@ struct BatchCaptionQueueCoordinatorTests {
         let fixture = try await Fixture.make(itemCount: 2)
         let coordinator = fixture.coordinator
         var attempted: [UUID] = []
+        let firstID = coordinator.job.items[0].id
         coordinator.runner = { _, item, _ in
             attempted.append(item.id)
-            if attempted.count == 1 { throw QueueRunnerError.expectedFailure }
+            if item.id == firstID {
+                throw BatchCaptionQueueStageFailure(stage: .autoCaption,
+                    reason: attempted.count == 1 ? "first_failure" : "retry_failure",
+                    detail: attempted.count == 1 ? "First failure" : "Retry failure")
+            }
             var completed = item
             completed.phase = .completed
             return completed
@@ -977,11 +1111,13 @@ struct BatchCaptionQueueCoordinatorTests {
 
         coordinator.start()
         try await Self.waitUntil { coordinator.job.phase == .completed && !coordinator.isStopping }
-        #expect(attempted == coordinator.job.items.map(\.id))
+        #expect(attempted == [firstID, firstID, coordinator.job.items[1].id])
         #expect(coordinator.job.items[0].phase == .failed)
         #expect(coordinator.job.items[1].phase == .completed)
         #expect(coordinator.failedCount == 1)
         #expect(coordinator.successfulCount == 1)
+        #expect(coordinator.job.items[0].automaticRetryFailure?.reason == "first_failure")
+        #expect(coordinator.job.items[0].failureDetail?.reason == "retry_failure")
         await fixture.cleanup()
     }
 
@@ -1218,6 +1354,71 @@ struct BatchCaptionQueueCoordinatorTests {
             recognitionModelIDs: settings.recognitionModelIDs,
             usesFullSTT2Comparison: settings.usesFullSTT2Comparison,
             translationLocalModelID: settings.translationLocalModelID)
+    }
+
+    @Test func selectedFailedRetryPreservesOtherFailureAndBudgetExactly() async throws {
+        let fixture = try await Fixture.make(itemCount: 2)
+        var job = fixture.coordinator.job
+        for index in job.items.indices {
+            job.items[index].phase = .failed
+            job.items[index].error = "prior failure \(index)"
+            job.items[index].automaticRetryCount = 1
+            job.items[index].failureDetail = .init(error: NSError(domain: "fixture", code: index), phase: .saving)
+        }
+        try await fixture.store.save(job)
+        let coordinator = try await Fixture.restore(store: fixture.store)
+        var calls: [UUID] = []
+        coordinator.runner = { _, item, _ in
+            calls.append(item.id)
+            var completed = item
+            completed.phase = .completed
+            return completed
+        }
+        coordinator.start(retryFailed: true, selectedItemIDs: [job.items[0].id])
+        try await Self.waitUntil { coordinator.job.phase == .completed && !coordinator.isStopping }
+        #expect(calls == [job.items[0].id])
+        #expect(coordinator.job.items[1] == job.items[1])
+        #expect(try await fixture.store.restore()?.items[1] == job.items[1])
+        coordinator.runner = nil
+        await fixture.cleanup()
+    }
+
+    @Test func runningCheckpointPersistsElapsedTimeWithoutDoubleCountingCompletion() async throws {
+        let fixture = try await Fixture.make(itemCount: 1)
+        var job = fixture.coordinator.job
+        job.elapsedSeconds = 11
+        job.items[0].processingSeconds = 3
+        try await fixture.store.save(job)
+        var uptime = 100.0
+        let coordinator = BatchCaptionQueueCoordinator(store: fixture.store, usesContinuationLease: false,
+            subtitleProjectDirectoryURL: fixture.root.appendingPathComponent("project"), monotonicNow: { uptime })
+        await coordinator.restoreIfNeeded()
+        let barrier = MainActorBarrier()
+        var checkpointSaved = false
+        coordinator.runner = { _, item, checkpoint in
+            var result = item
+            result.phase = .analyzing
+            uptime = 112
+            try await checkpoint(result)
+            checkpointSaved = true
+            await barrier.wait()
+            result.phase = .completed
+            return result
+        }
+        coordinator.start()
+        try await Self.waitUntil { checkpointSaved }
+        let recovered = try #require(try await fixture.store.restore())
+        #expect(recovered.elapsedSeconds == 23)
+        #expect(recovered.items[0].processingSeconds == 15)
+        #expect(coordinator.elapsedSeconds == 23)
+        uptime = 118
+        barrier.release()
+        try await Self.waitUntil { coordinator.job.phase == .completed && !coordinator.isStopping }
+        #expect(coordinator.job.elapsedSeconds == 29)
+        #expect(coordinator.job.items[0].processingSeconds == 21)
+        #expect(try await fixture.store.restore()?.elapsedSeconds == 29)
+        coordinator.runner = nil
+        await fixture.cleanup()
     }
 
     @Test func retryFailedRunsOnlyFailedItems() async throws {

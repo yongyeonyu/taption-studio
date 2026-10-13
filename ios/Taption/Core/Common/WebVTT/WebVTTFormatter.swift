@@ -2,23 +2,22 @@ import Foundation
 import TaptionProjectFormatKit
 
 enum WebVTTFormatter {
-    nonisolated static func format(_ segments: [SubtitleSegment]) -> String {
-        let cueIndexes = SubtitleSegmentIndexing.exportCueIndexByID(
-            for: segments,
-            shouldInclude: shouldFormat
-        )
+    nonisolated static func format(_ segments: [SubtitleSegment], minimumCueDuration: TimeInterval = 0.1) -> String {
+        var cueIndex = 0
         let cues = segments.compactMap { segment -> String? in
-            guard let cueIndex = cueIndexes[segment.id] else { return nil }
-            return formatCue(index: cueIndex, segment: segment)
+            guard shouldFormat(segment) else { return nil }
+            cueIndex += 1
+            return formatCue(index: cueIndex, segment: segment, minimumCueDuration: minimumCueDuration)
         }
         guard !cues.isEmpty else { return "WEBVTT\n\n" }
         return (["WEBVTT"] + cues).joined(separator: "\n\n") + "\n"
     }
 
-    nonisolated static func formatCue(index: Int, segment: SubtitleSegment) -> String {
+    nonisolated static func formatCue(index: Int, segment: SubtitleSegment, minimumCueDuration: TimeInterval = 0.1) -> String {
         let start = SRTFormatter.timestampString(for: segment.start)
             .replacingOccurrences(of: ",", with: ".")
-        let end = SRTFormatter.timestampString(for: normalizedEndTime(segment.end, start: segment.start))
+        let end = SRTFormatter.timestampString(for: normalizedEndTime(segment.end, start: segment.start,
+                                                                    minimumCueDuration: minimumCueDuration))
             .replacingOccurrences(of: ",", with: ".")
         let lines = normalizedLines(segment.text)
         let assignments = SpeakerPresentation.lineAssignments(
@@ -45,11 +44,13 @@ enum WebVTTFormatter {
 
     private nonisolated static func normalizedEndTime(
         _ end: TimeInterval,
-        start: TimeInterval
+        start: TimeInterval,
+        minimumCueDuration: TimeInterval
     ) -> TimeInterval {
         let clampedStart = max(0, start.isFinite ? start : 0)
         let clampedEnd = max(0, end.isFinite ? end : 0)
-        return max(clampedEnd, clampedStart + 0.1)
+        let minimum = minimumCueDuration.isFinite ? max(0, minimumCueDuration) : 0.1
+        return max(clampedEnd, clampedStart + minimum)
     }
 
     private nonisolated static func normalizedLines(_ value: String) -> [String] {

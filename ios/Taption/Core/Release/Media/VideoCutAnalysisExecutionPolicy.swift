@@ -5,6 +5,14 @@ import TaptionCutAnalysisKit
 /// A cut request can outlive the thermal state in which it started. Resolve
 /// each bounded unit from the effective (including recovery hysteresis) budget.
 nonisolated enum VideoCutAnalysisExecutionPolicy {
+    // A cooled device can otherwise remain inside one background 4,096-frame
+    // prepare for minutes. Keep pressured units smaller so the next worker
+    // observes the governor's recovery; its priority/hysteresis remain intact.
+    static func contentFrames(configuredFrames: Int, priority: TaskPriority) -> Int {
+        priority.rawValue < TaskPriority.userInitiated.rawValue
+            ? min(configuredFrames, 2_048) : configuredFrames
+    }
+
     static func priority(
         budget: AdaptiveResourceBudget,
         signals: AdaptiveResourceSignals

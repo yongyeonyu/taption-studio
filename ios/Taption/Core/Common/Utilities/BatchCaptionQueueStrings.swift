@@ -18,6 +18,7 @@ nonisolated enum BatchCaptionQueueStrings {
     nonisolated static let subtitleVideoOutput = "Subtitle Video"
     nonisolated static let burnedVideoOutput = "Subtitles + Cut Video"
     nonisolated static let srtOutput = "SRT Output"
+    nonisolated static let subtitleOutput = "Subtitle Output"
     nonisolated static let exportToPhotos = "Save to Photos"
     nonisolated static let exportToFolder = "Save to Folder"
     nonisolated static let burnedVideoNotice = "Edited cuts and captions are rendered together. The entire video is reencoded."

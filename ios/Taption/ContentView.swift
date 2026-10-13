@@ -3011,6 +3011,8 @@ struct ContentView: View {
             isAppModalInputBlocked: isHelpPresented || srtDocumentPreview.session != nil
                 || batchCaptionQueue.isImportMenuPresented
                 || batchCaptionQueue.isSourceMenuPresented
+                || batchCaptionQueue.isOutputMenuPresented
+                || batchCaptionQueue.pickerPurpose == .queueOutputFolder
         )
         .environmentObject(clipReorderModeCoordinator)
         .environment(\.batchCaptionQueueCoordinator, batchCaptionQueue)

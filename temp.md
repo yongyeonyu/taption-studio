@@ -2,13 +2,45 @@
 
 완료된 구현·배포·검사 기록은 Git과 `ios/Reports/`에서 찾는다. 아래에는 미완료 조건이 있는 요청을 남기고, 관측 근거는 `test.md`와 해당 보고서에 연결한다.
 
+## REV014K455 · 다방면 코드 리뷰·리팩토링 Top 10·main 정리·iPad/TestFlight
+
+- 요청/원인: 대표님이 현재 저장소의 공격적인 코드 리뷰와 수정 반영, 근거 있는 리팩토링 상위 10개, 작업 트리 clean·main 커밋/푸시 뒤 iPad 설치와 TestFlight 빌드/배포를 승인했다. 시작 main/upstream 로컬 SHA는 `23151db79d689142bae237b10fa2ef7e6cd2f11d`, 앱 00.03.20 (324), 기존 dirty 40개 경로다. 이전 IPQ의 UI 재열기·청취·동일 조건 성능과 recent shortcut 원인 gate는 별도다.
+- 해결/최초 허용 경로: `temp.md`, `test.md`, `ios/Reports/REV014K455/`에 기존 변경 snapshot을 보존하고, 현 변경분과 관련 소유자의 정확성·동시성·데이터 보존·성능·UI·실패/취소·테스트를 대조한다. 근거/위험 순으로 Top 10을 정하고 소스 허용 경로를 알린 뒤 수정한다. 앱 소스 동결·집중 검사 후 버전 4종을 갱신하고 main commit/push, 무선 iPad 설치/readback/가능한 동작, archive/upload/processing/Internal 가시성을 검증한다. 사용자 원본/프로젝트·다른 세션 lock·shared cache는 보존하며 불필요한 branch/worktree는 만들지 않는다.
+- 검증 기준: Top 10 각 문제의 위치·원인·수정·회귀 기준과 실제 실행 근거, 요청 selector 실행/실패/누락 확인, 승인 경로만 staging·원격 SHA 일치·clean worktree, 새 candidate의 build/sign/install/launch/version/전체 SHA와 TestFlight VALID·Internal build/tester visibility를 각각 증명한다. 보호 규칙/CI를 우회하지 않으며 실제로 못 한 gate는 미완료로 유지한다. 근거는 `test.md`와 `ios/Reports/REV014K455/`에 둔다.
+- 완료 근거/남은 단계: Top 10의 소유자·원인·수정은 `review.md`·`top10-review.json`, 서로 다른 정확 selector100/100 PASS와 새 회귀8개는 `focused-selector-proof.json`에 있다. r1의99 PASS를 재사용했고 유효한 두 모델 slot으로 고친 STT2 fixture1개만 r2 PASS다. 앱 소스 동결 후 00.03.21 (325) 버전4종·checkpoint1/1, 정적 문서/버전/공백 검사를 통과했다. 기존 다른 dirty hash와 사용자 기기 queue22개 metadata를 보존했다. main commit/push·325 install/readback·TestFlight delivery는 아직 진행 전이며 이 소스 검사로 닫지 않는다.
+
+## IPQ013H454 · 무선 iPad 설치·i7 대기열 설정과 속도 벤치마크
+
+- 요청/원인: 무선 iPad의 대기열 열기→폴더 추가→i7에서 첫 원본 미리보기가 자동 자막 기능 스위치를 기본값으로 초기화해 요청한 영상 컷 끔이 켬으로 바뀌었다. 시작 HEAD/upstream은 `23151db79d689142bae237b10fa2ef7e6cd2f11d`, 설치 앱은 00.03.19 (323), 기존 dirty 33개 경로였다.
+- 해결/허용 경로: 원본 preview에서 선택한 실행 스위치를 기존 merge policy로 보존하고 worker가 frozen 설정을 실제로 적용한 뒤 일치를 기록했다. 소유자는 ProcessingAdapter/WorkerConfiguration, 집중 source/UI 검사, CODEMAP/FEATURE_BOUNDARIES, 버전 4종, 이 기록과 `ios/Reports/IPQ013H454/`·물리 주기다. 정확한 허용 경로·최종 해시는 해당 `scope.json`·`source-manifest-final.json`에 둔다. 원본/다른 dirty를 보존하며 커밋·푸시·업로드는 수행하지 않았다.
+- 완료 근거: 설정 source 정확 8/8·버전 체크포인트 1/1·실제 iPad 설정 selector 1/1 PASS(실패·스킵·누락 0, zero-execution 확인), 00.03.20 (324) 무선 빌드·서명·설치·launch·버전/전체 SHA readback. native I7 원본 MP4 20개를 가져와 대표님이 선택한 VAD/자막 켬·컷 끔을 20 worker와 저장 설정에서 확인했다. 17개 자막·3개 NoSpeech·생성 실패 0, 2,119 cue, native 프로젝트/SRT/설정/프레임 hash 80/80 일치·자동 영상 0개. 원본 112분 6초 대비 항목 처리 합 45분 53초는 두 중단/재개를 포함한 측정이며 연속 전체 시간/개선율로 판정하지 않는다. 기존 다른 큐 21개 metadata와 완료된 첫 6개 출력은 불변이다. 근거: `test.md`, `ios/Reports/IPQ013H454/result.md`, `handoff/00.03.20-324-20261013T144917Z/summary.md`.
+- 남은 수용 기준: 완료 프로젝트 실제 UI 재열기·청취/음성 싱크·무음 정답, 동일 설정의 중단 없는 전후 benchmark와 CUT ON의 첫 컷/전체 시간·품질. 323은 컷 켬이라 324 컷 끔과 개선율을 직접 비교하지 않는다. UI runner SIGKILL 후 automation mode timeout으로 최종 재열기 검사는 미실행이다. 설치 전후 최근 프로젝트 바로가기 기록 1→0의 원인은 미확인이고 baseline을 보존했다. 저장 hash·설치·numeric 시간으로 위 조건이나 재시도/명시적 출력/배포 조건을 닫지 않는다.
+
+## QOP013G453 · 대기열 컷 처리 최적화의 실기기 검증
+
+- 원인/해결: 새 323 iPad 로그의 STT runtime 159.552/33.278초와 동시 컷 799.177/358.889초를 구분했다. 저우선순위의 긴 컷 작업이 발열 회복 뒤에도 끝날 때까지 고정되므로 소유 프레임을 최대 2,048개로 나눠 자원 상태를 다시 판단한다. 기존 문맥·원본 FPS/PTS·VAD 범위·발열 히스테리시스와 취소를 보존했다.
+- 완료 근거: 새 로그 버전/세션·실행 분석, 구현과 정확 selector 24/24 PASS(실패·스킵·누락 0), zero-execution gate를 통과했다. 실제 인코딩 NTSC 영상에서 우선순위 복구/재하향·작성 컷 정답·one-frame 부정 대조와 VAD/취소를 확인했다. 기존 별도 dirty 25개 경로와 검사 중 Swift 소스 해시를 보존했다. 허용 8개 경로·해시는 `ios/Reports/QOP013G453/source-manifest-final.json`, 상세는 `test.md`·`ios/Reports/QOP013G453/result.md`에 있다.
+- 남은 수용 기준: 실제 같은 iPad/영상/설정의 전후 첫 컷·전체 시간, 열/peak 메모리, 컷 정답·자막 청취/싱크, 취소/재개·저장/재열기를 확인한다. 분할에 따른 추가 문맥 디코딩 비용을 함께 측정하며 통제 우선순위 fixture 시간을 사용자 영상의 개선율로 바꾸지 않는다. 이 소스와 앞선 QCP/QRT는 324 개발 후보로 물리 설치했지만 IPQ013H454는 대표님이 선택한 컷 끔 실행이라 CUT ON 최적화는 미검증이다. 기존 TestFlight 323에는 미반영이며 추가 커밋·푸시·배포는 수행하지 않았다.
+
+## QRT013F452 · 자동 1회 재시도·다음 항목의 실기기 관측
+
+- 원인/해결: 첫 생성 실패 뒤 바로 다음 항목으로 가던 실행에 자동 재시도 1회를 추가했다. 체크포인트·사용자 편집·첫/최종 사유를 보존하고, 중단/콜드 복원에서 예산을 유지하며 과거 시도의 늦은 콜백을 거부한다. 취소/자원 중단은 재시도하지 않는다.
+- 완료 근거: Coordinator/Store 정확 selector 101/101 PASS, 예전 JSON·저장 왕복·두 실패/다음 항목·수동 재시도·취소/재개를 통과했다. 변경 범위와 소스 해시는 `ios/Reports/QRT013F452/source-manifest-final.json`, 상세 근거는 `test.md`·`ios/Reports/QRT013F452/result.md`에 있다. IPQ013H454에서 324 물리 설치·전체 20개 처리/중단 재개를 관측했지만 생성 실패가 0개여서 자동 실패 재시도 예산은 사용하지 않았다. 기존 dirty 작업·원본을 보존했고 추가 배포는 하지 않았다.
+- 남은 수용 기준: 실제 사용자 기기에서 인식/저장 실패→자동 재시도→재실패 후 다음 영상·자막 미리보기와 중단/재개를 관측한다. 통제 runner의 시뮬레이터 결과를 실제 Whisper 오류·물리 인식/청취/성능 결과로 바꾸지 않는다.
+
+## QCP013E451 · 대기열 자막 전용 처리·무음 스킵의 실기기 검증
+
+- 원인/해결: 자동 MOV 렌더와 MOV 필수 재개를 제거하고, 확정된 무음의 후속 분석·중복 저장을 생략했다. 검증된 빈 VAD 체크포인트 재개와 하단 자막 출력의 SRT/WebVTT 팝업·폴더 선택을 구현했다. 출력 팝업/폴더 창 동안 편집 입력을 차단해 iPhone 재선택 시 키보드 간섭을 해결했다. 원본·기존 영화 결과·사용자 자막·인식 품질 설정은 보존했다.
+- 완료 근거: 변경 없는 통과 근거를 재사용한 소스 정확 selector 67개와 최종 iPhone/iPad 메뉴 각 1/1 PASS다. 허용/변경 경로 27개와 최종 해시는 `ios/Reports/QCP013E451/source-manifest-final.json`에 있다. IPQ013H454의 324 iPad 실제 20개 처리에서 17개 자막·3개 NoSpeech, 생성 실패 0·자동 영상 0, native 프로젝트/SRT/설정/프레임 80개 저장 hash와 중단/재개 후 보존을 확인했다. 첫 게시·인식 시간·sampled 열/메모리는 조건을 구분해 측정했다. 소스는 미커밋이며 기존 TestFlight 323에 미반영이다. 근거: `test.md`, 두 ID의 `result.md`.
+- 남은 수용 기준: 사용자 영상의 청취 품질·무음 정답/경계·음성 싱크, 완료 프로젝트 실제 UI 재열기와 하단 명시적 두 자막 형식/영상 Files·Photos 출력. IPQ의 NoSpeech 3개는 STT 뒤 판정이므로 무오디오 트랙/확정 빈 VAD의 조기 스킵 물리 관측은 남긴다. 같은 설정의 중단 없는 전후 benchmark·열/peak 전체 메모리 비교 없이 STT 개선율을 확정하지 않는다. 소스 빌드·배포·설치·물리 동작을 각각 판정한다.
+
 ## QEP013B448 · 대기열 전원 경고·실시간 미리보기·실패 사유와 메뉴 개선
 
 - 원인: 배터리 상태에서 대기열 컷 분석이 외부 전원 필수 조건에 막히고 독립 작업 모델의 영상·진행 중 자막은 메인 화면에 전달되지 않는다. 실패 기록은 요약에 그치며 컷 설정과 하단 출력 위치 선택도 요청 구조와 다르다.
 - 해결/허용 경로: `ContentViewModel+ManualMediaAnalysis.swift`의 대기열 전원 예외, `UI/Release/Features/BatchCaptionQueue/`의 `BatchCaptionQueueProcessingAdapter.swift`, `BatchCaptionQueueCoordinator.swift`, `BatchCaptionQueuePanelView.swift`, `CollectionCutExportCoordinator.swift`, 새 `BatchCaptionQueueLivePreview.swift`, `Core/Release/BatchCaptionQueue/BatchCaptionQueueFailureDetail.swift`, `ContentView.swift`, `WaveformVADRunPopupView.swift`, `BatchCaptionQueueStrings.swift`를 수정한다. 집중 검사는 대기열 coordinator/live-preview/failure/picker/UI 구조와 컷 메뉴·전원 소유자로 한정한다. `Language/screens/import_export.json`, `video_analysis.json`, `help.json`과 생성 지역화 리소스, `CODEMAP.md`·`FEATURE_BOUNDARIES.md`, `temp.md`·`test.md`·`ios/Reports/QEP013B448/`에 근거를 남긴다. 기존 정밀 복구 변경과 사용자 프로젝트는 보존한다.
 - 검증 기준: 대기열은 배터리/전원 미확인 상태에서도 경고 후 컷 분석까지 시작하고 발열·메모리·취소 제한은 유지한다. 현재 처리 항목의 영상과 생성 자막을 메인 화면에 게시하며 이전 항목/취소된 작업의 늦은 결과가 덮어쓰지 않는다. 사용자 편집을 저장·보존한 뒤 전환하고 작업 모델은 영속 결과를 계속 소유한다. 실패 카드·저장 기록·진단에 단계와 도메인/코드/하위 원인을 남긴다. 컷 탭은 영상 컷 분석(정밀도→자동 스냅), 무음 컷 분할(자동 삭제→무음 기준→발화 여백) 두 섹션으로 표시한다. 하단 폴더 버튼을 제거하고 각 출력 버튼 위에서 앨범/폴더를 선택한다. 폴더는 매 요청 피커를 열며 SRT의 앨범은 저장 불가를 안내한다. 개별/통합 범위 버튼은 테마 색을 채운다. 소스·시뮬레이터·실기기 증거를 구분한다. 후속 승인된 버전·배포 근거는 `REL013C449`, 소스 커밋·푸시 근거는 `GIT013D450`을 따른다.
 - 현재 근거: 6개 소스 구현, iPad 집중 검사 132/132와 최종 전원/미리보기/실패 기록 iPhone 검사 8/8 통과. iPad·iPhone 각각 하단·두 슬라이더·4종 출력 팝업/폴더 피커의 정확한 3개 selector별 PASS. 전원 실패 분류의 추가 소유자는 `ContentViewModel+AutoCaptionMenuRun.swift`다. 후속 TestFlight `VALID`·Internal 배포도 확인했다. 근거: `ios/Reports/QEP013B448/result.md`, `ios/Reports/REL013C449/result.md`.
-- 남은 검증: 물리 후보 설치/readback 뒤 사용자 영상의 배터리 상태 VAD→STT→컷, 실제 영상/자막 실시간 표시·청취·싱크·장시간 열/메모리와 앨범/폴더 출력. 시뮬레이터 모델·메뉴 fixture를 실제 추론/출력 완료로 간주하지 않는다.
+- 남은 검증: IPQ013H454의 324 물리 설치/readback·VAD/자막 20개 완료 후에도 배터리 상태의 VAD→STT→컷, 실제 영상/자막 화면 전환·실시간 표시와 청취·싱크·앨범/폴더 출력은 남는다. sampled 자원/게시 로그를 실제 motion·청취나 CUT ON 장시간 성능으로 바꾸지 않는다. 시뮬레이터 모델·메뉴 fixture를 실제 추론/출력 완료로 간주하지 않는다.
 
 ## SIL013X444 · 무음 컷 기준·발화 여백 조절과 설명 수정
 

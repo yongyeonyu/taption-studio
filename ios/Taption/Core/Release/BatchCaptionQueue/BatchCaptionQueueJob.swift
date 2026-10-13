@@ -149,6 +149,7 @@ nonisolated struct BatchCaptionQueueItem: Codable, Equatable, Identifiable, Send
     var hasProjectSnapshot = false
     var projectProofs: [String: BatchCaptionQueueFileProof]?
     var subtitleCount: Int?
+    var noSpeechReason: BatchCaptionQueueProcessingPolicy.NoSpeechReason?
     var outputNames: BatchCaptionQueueOutputNames?
     var srtProof: BatchCaptionQueueFileProof?
     var movieProof: BatchCaptionQueueFileProof?
@@ -162,6 +163,10 @@ nonisolated struct BatchCaptionQueueItem: Codable, Equatable, Identifiable, Send
     var error: String?
     // Optional structured diagnostics keep older schema-1 items readable.
     var failureDetail: BatchCaptionQueueFailureDetail?
+    // Optional ledger fields preserve schema-1 compatibility and the retry
+    // budget across interruption/recreation of the queue owner.
+    var automaticRetryCount: Int?
+    var automaticRetryFailure: BatchCaptionQueueFailureDetail?
     var processingSeconds: Double = 0
     // An explicit edited native input is separate from immutable analysis results.
     var reanalysisProject: BatchCaptionQueueAccessReference?
@@ -185,7 +190,9 @@ nonisolated struct BatchCaptionQueueItem: Codable, Equatable, Identifiable, Send
     }
 
     var stem: String { URL(fileURLWithPath: displayName).deletingPathExtension().lastPathComponent }
-    var isNoSpeech: Bool { subtitleCount == 0 && completedStages.contains(.autoCaption) }
+    var isNoSpeech: Bool {
+        subtitleCount == 0 && (completedStages.contains(.autoCaption) || noSpeechReason != nil)
+    }
     var canOpen: Bool { hasProjectSnapshot && phase.isSuccessful }
     var hasIndividualProject: Bool { hasUserEdits ?? ((editGeneration ?? 0) > 0) }
 }

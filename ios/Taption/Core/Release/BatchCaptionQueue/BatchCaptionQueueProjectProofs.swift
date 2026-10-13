@@ -4,9 +4,9 @@ import Foundation
 /// Presentation caches and owned atomic staging never become authorities.
 nonisolated enum BatchCaptionQueueProjectProofs {
     static func canReuseOutputs(item: BatchCaptionQueueItem, requiredStages: [AutoCaptionMenuRunStage],
-                                projectIsValid: Bool, srtIsValid: Bool, movieIsValid: Bool) -> Bool {
+                                projectIsValid: Bool, srtIsValid: Bool) -> Bool {
         projectIsValid && Set(requiredStages).isSubset(of: Set(item.completedStages))
-            && srtIsValid && (item.isNoSpeech || movieIsValid)
+            && srtIsValid
     }
 
     static func invalidateStageResults(in item: inout BatchCaptionQueueItem) {
@@ -14,6 +14,7 @@ nonisolated enum BatchCaptionQueueProjectProofs {
         item.hasProjectSnapshot = false
         item.projectProofs = nil
         item.subtitleCount = nil
+        item.noSpeechReason = nil
         item.srtProof = nil
         item.movieProof = nil
         item.srtDelivered = false

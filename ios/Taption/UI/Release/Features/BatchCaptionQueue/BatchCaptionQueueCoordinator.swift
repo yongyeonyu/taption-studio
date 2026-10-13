@@ -18,6 +18,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
     @Published var isCollapsed = false
     @Published var isImportMenuPresented = false
     @Published var isSourceMenuPresented = false
+    @Published var isOutputMenuPresented = false
     @Published var isPhotosPickerPresented = false
     @Published var pickerPurpose: PickerPurpose?
     @Published var message: String?
@@ -74,8 +75,12 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
     var onCollectionProjectsChanged: ([RecentProjectEntry]) -> Void = { _ in }
     private var task: Task<Void, Never>?
     private var generation: UUID?
+    // Cancellation revokes generation; that task still owns its cleanup.
+    private var taskExecutionID: UUID?
+    private var itemAttemptID: UUID?
     private var runStartedAt: Double?
     private var itemStartedAt: Double?
+    private let monotonicNow: () -> Double
     private var lastProgressPublication: Double = 0
     private var continuationLease: ContinuedAnalysisTaskLease?
     private var subscriptions = Set<AnyCancellable>()
@@ -90,9 +95,11 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
     var canContinueWithoutBackgroundGPU: () -> Bool = { false }
 
     init(store: BatchCaptionQueueStore = BatchCaptionQueueStore(), usesContinuationLease: Bool = true,
-         subtitleProjectDirectoryURL: URL? = nil) {
+         subtitleProjectDirectoryURL: URL? = nil,
+         monotonicNow: @escaping () -> Double = { ProcessInfo.processInfo.systemUptime }) {
         self.store = store
         self.usesContinuationLease = usesContinuationLease
+        self.monotonicNow = monotonicNow
         self.subtitleProjectDirectoryURL = subtitleProjectDirectoryURL ?? LocalAISSProjectStore.defaultProjectDirectoryURL()
         NotificationCenter.default.publisher(for: .taptionContinuedAnalysisExpired)
             .sink { [weak self] _ in
@@ -199,7 +206,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         return nil
     }
     var elapsedSeconds: Double {
-        job.elapsedSeconds + (runStartedAt.map { max(0, ProcessInfo.processInfo.systemUptime - $0) } ?? 0)
+        job.elapsedSeconds + BatchCaptionQueueExecutionPolicy.elapsed(since: runStartedAt, at: monotonicNow())
     }
 
     func restoreIfNeeded() async {
@@ -595,6 +602,8 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         job.items[index].phase = .ready
         job.items[index].error = nil
         job.items[index].failureDetail = nil
+        job.items[index].automaticRetryCount = nil
+        job.items[index].automaticRetryFailure = nil
         start(settings: settings, selectedItemIDs: [id])
     }
 
@@ -635,10 +644,9 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         guard let snapshot, snapshot.project.editorInterfaceSettings.autoCaptionEnabled else {
             message = BatchCaptionQueueStrings.requiresAutoCaption; return
         }
-        let requestedItems = job.items.filter {
-            !$0.phase.isSuccessful && (retryFailed ? $0.phase == .failed : $0.phase != .failed)
-                && (selectedItemIDs?.contains($0.id) ?? true)
-        }
+        let selectedRunIDs = BatchCaptionQueueExecutionPolicy.selectedIDs(in: job,
+            retryFailed: retryFailed, requested: selectedItemIDs)
+        let requestedItems = job.items.filter { selectedRunIDs.contains($0.id) }
         guard !requestedItems.isEmpty else { return }
         if job.collectionFolder == nil
             || BatchCaptionQueueOutputDestinations.requiresProjectDirectory(items: requestedItems, job: job) {
@@ -706,6 +714,8 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
                     job.items[index].replaceableMovieProof = job.items[index].movieProof
                 }
                 BatchCaptionQueueProjectProofs.invalidateStageResults(in: &job.items[index])
+                job.items[index].automaticRetryCount = nil
+                job.items[index].automaticRetryFailure = nil
                 job.items[index].artifactRevisionID = UUID()
                 job.items[index].photosAssetIdentifier = nil
                 job.items[index].photosDeliveryAttempted = false
@@ -714,19 +724,25 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         }
         job.settings = snapshot
         if retryFailed {
-            for index in job.items.indices where job.items[index].phase == .failed {
+            for index in job.items.indices where job.items[index].phase == .failed
+                && selectedRunIDs.contains(job.items[index].id) {
                 job.items[index].phase = .ready
                 job.items[index].error = nil
                 job.items[index].failureDetail = nil
+                if selectedItemIDs?.contains(job.items[index].id) ?? true {
+                    job.items[index].automaticRetryCount = nil
+                    job.items[index].automaticRetryFailure = nil
+                }
             }
         }
         guard job.remainingCount > 0 else { return }
         let token = UUID()
         generation = token
+        taskExecutionID = token
         job.phase = .running
         job.resumeOnForeground = false
         message = nil
-        runStartedAt = ProcessInfo.processInfo.systemUptime
+        runStartedAt = monotonicNow()
         if usesContinuationLease {
             continuationLease = ContinuedAnalysisTaskCoordinator.shared.begin(components: [.captionQueue], requiresGPU: true)
         }
@@ -734,65 +750,92 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
             guard let self else { return }
             defer { self.finishExecution(token) }
             do {
-                try await self.store.save(self.job)
-                let itemIDs = self.job.items.filter {
-                    !$0.phase.isSuccessful && $0.phase != .failed && (!retryFailed || retriedIDs.contains($0.id))
-                        && (selectedItemIDs?.contains($0.id) ?? true)
-                }.map(\.id)
+                try await self.store.save(self.persistenceSnapshot())
+                let itemIDs = self.job.items.filter { selectedRunIDs.contains($0.id) }.map(\.id)
                 for id in itemIDs {
                     try self.requireOwnership(token)
-                    guard let index = self.job.items.firstIndex(where: { $0.id == id }) else { continue }
-                    let item = self.job.items[index]
+                    guard self.job.items.contains(where: { $0.id == id }) else { continue }
                     self.activeItemID = id
-                    self.progress = 0
-                    self.itemStartedAt = ProcessInfo.processInfo.systemUptime
-                    do {
-                        var completed = try await runner(self.job, item) { [weak self] checkpoint in
-                            guard let self else { throw CancellationError() }
+                    while true {
+                        try self.requireOwnership(token)
+                        guard let index = self.job.items.firstIndex(where: { $0.id == id }) else { break }
+                        let item = self.job.items[index]
+                        let attemptID = UUID()
+                        self.itemAttemptID = attemptID
+                        self.progress = 0
+                        self.itemStartedAt = self.monotonicNow()
+                        do {
+                            var completed = try await runner(self.job, item) { [weak self] checkpoint in
+                                guard let self else { throw CancellationError() }
+                                try self.requireOwnership(token)
+                                guard self.itemAttemptID == attemptID, checkpoint.id == id,
+                                      let current = self.job.items.firstIndex(where: { $0.id == id }) else {
+                                    throw CancellationError()
+                                }
+                                self.job.items[current] = BatchCaptionQueueExecutionPolicy.merging(checkpoint, with: self.job.items[current])
+                                try await self.store.save(self.persistenceSnapshot())
+                            }
                             try self.requireOwnership(token)
-                            guard checkpoint.id == id, let current = self.job.items.firstIndex(where: { $0.id == id }) else {
+                            guard completed.id == id,
+                                  let current = self.job.items.firstIndex(where: { $0.id == id }) else {
                                 throw CancellationError()
                             }
-                            self.job.items[current] = Self.preservingUserEdits(in: checkpoint, from: self.job.items[current])
-                            try await self.store.save(self.job)
+                            completed.processingSeconds += BatchCaptionQueueExecutionPolicy.elapsed(since: self.itemStartedAt, at: self.monotonicNow())
+                            completed = BatchCaptionQueueExecutionPolicy.merging(completed, with: self.job.items[current])
+                            self.job.items[current] = completed
+                        } catch {
+                            guard self.generation == token, !Task.isCancelled else { return }
+                            self.itemAttemptID = nil
+                            if error is CancellationError || error as? BatchCaptionQueueError == .interrupted {
+                                self.pause(systemInitiated: true)
+                                return
+                            }
+                            guard let current = self.job.items.firstIndex(where: { $0.id == id }) else { return }
+                            let detail = BatchCaptionQueueFailureDetail(error: error,
+                                phase: self.job.items[current].phase)
+                            let retries = max(0, self.job.items[current].automaticRetryCount ?? 0)
+                            let shouldRetry = BatchCaptionQueueExecutionPolicy.permitsAutomaticRetry(for: self.job.items[current])
+                            self.job.items[current].processingSeconds += BatchCaptionQueueExecutionPolicy.elapsed(
+                                since: self.itemStartedAt, at: self.monotonicNow())
+                            self.itemStartedAt = nil
+                            if shouldRetry {
+                                self.job.items[current].automaticRetryCount = 1
+                                self.job.items[current].automaticRetryFailure = detail
+                                self.job.items[current].phase = .ready
+                                self.job.items[current].error = nil
+                                self.job.items[current].failureDetail = nil
+                                self.message = nil
+                            } else {
+                                self.job.items[current].phase = .failed
+                                self.job.items[current].error = error.localizedDescription
+                                self.job.items[current].failureDetail = detail
+                                self.message = error.localizedDescription
+                            }
+                            AutomationLogger.shared.log(shouldRetry ? "caption_queue_item_retrying" : "caption_queue_item_failed", fields: [
+                                "job_id": .string(self.job.id.uuidString), "item_id": .string(id.uuidString),
+                                "error": .string(error.localizedDescription),
+                                "phase": .string(detail.phase.rawValue),
+                                "stage": .string(detail.stage?.rawValue ?? ""),
+                                "reason": .string(detail.reason ?? ""),
+                                "error_domain": .string(detail.domain), "error_code": .int(detail.code),
+                                "failed_path": .string(detail.path ?? ""),
+                                "underlying_error": .string(detail.underlying.joined(separator: "\n")),
+                                "attempt": .int(retries + 1),
+                                "automatic_retry_limit": .int(BatchCaptionQueueExecutionPolicy.automaticRetryLimit),
+                                "status": .string(shouldRetry ? "retrying" : "failed")])
+                            if shouldRetry {
+                                // Persist the spent budget and partial checkpoint
+                                // before another runner can start on the same item.
+                                try await self.store.save(self.persistenceSnapshot())
+                                continue
+                            }
                         }
-                        try self.requireOwnership(token)
-                        guard completed.id == id,
-                              let current = self.job.items.firstIndex(where: { $0.id == id }) else {
-                            throw CancellationError()
-                        }
-                        completed.processingSeconds += max(0, ProcessInfo.processInfo.systemUptime - (self.itemStartedAt ?? 0))
-                        completed = Self.preservingUserEdits(in: completed, from: self.job.items[current])
-                        self.job.items[current] = completed
-                    } catch {
-                        guard self.generation == token, !Task.isCancelled else { return }
-                        if error is CancellationError || error as? BatchCaptionQueueError == .interrupted {
-                            self.pause(systemInitiated: true)
-                            return
-                        }
-                        guard let current = self.job.items.firstIndex(where: { $0.id == id }) else { return }
-                        let detail = BatchCaptionQueueFailureDetail(error: error,
-                            phase: self.job.items[current].phase)
-                        self.job.items[current].phase = .failed
-                        self.job.items[current].error = error.localizedDescription
-                        self.job.items[current].failureDetail = detail
-                        self.job.items[current].processingSeconds += max(0,
-                            ProcessInfo.processInfo.systemUptime - (self.itemStartedAt ?? 0))
-                        self.message = error.localizedDescription
-                        AutomationLogger.shared.log("caption_queue_item_failed", fields: [
-                            "job_id": .string(self.job.id.uuidString), "item_id": .string(id.uuidString),
-                            "error": .string(error.localizedDescription),
-                            "phase": .string(detail.phase.rawValue),
-                            "stage": .string(detail.stage?.rawValue ?? ""),
-                            "reason": .string(detail.reason ?? ""),
-                            "error_domain": .string(detail.domain), "error_code": .int(detail.code),
-                            "failed_path": .string(detail.path ?? ""),
-                            "underlying_error": .string(detail.underlying.joined(separator: "\n")),
-                            "status": .string("failed")])
+                        self.itemAttemptID = nil
+                        try await self.store.save(self.persistenceSnapshot())
+                        self.updateProgress(1, force: true)
+                        self.itemStartedAt = nil
+                        break
                     }
-                    try await self.store.save(self.job)
-                    self.updateProgress(1, force: true)
-                    self.itemStartedAt = nil
                 }
                 try self.requireOwnership(token)
                 self.job.phase = self.job.remainingCount > 0 ? .stopped : .completed
@@ -845,6 +888,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         catch { message = error.localizedDescription }
         isImportMenuPresented = false
         isSourceMenuPresented = false
+        isOutputMenuPresented = false
         isPhotosPickerPresented = false
         pickerPurpose = nil
         cancelProjectFolderCreation()
@@ -1010,24 +1054,29 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
     }
 
     private func finishExecution(_ token: UUID) {
+        guard taskExecutionID == token else { return }
         isStopping = true
         if let start = itemStartedAt, let id = activeItemID,
            let index = job.items.firstIndex(where: { $0.id == id }), job.items[index].phase == .paused {
-            job.items[index].processingSeconds += max(0, ProcessInfo.processInfo.systemUptime - start)
+            job.items[index].processingSeconds += BatchCaptionQueueExecutionPolicy.elapsed(since: start, at: monotonicNow())
         }
-        if let start = runStartedAt { job.elapsedSeconds += max(0, ProcessInfo.processInfo.systemUptime - start) }
+        job.elapsedSeconds += BatchCaptionQueueExecutionPolicy.elapsed(since: runStartedAt, at: monotonicNow())
         runStartedAt = nil
         itemStartedAt = nil
+        itemAttemptID = nil
         task = nil
         activeItemID = nil
         generation = nil
+        taskExecutionID = nil
         if let lease = continuationLease {
             ContinuedAnalysisTaskCoordinator.shared.finish(.captionQueue, success: job.phase == .completed && job.failedCount == 0, lease: lease)
         }
         continuationLease = nil
         let terminal = job
         Task {
-            do { try await store.save(terminal) } catch { message = error.localizedDescription }
+            do { try await store.save(terminal) }
+            catch { if job.id == terminal.id { message = error.localizedDescription } }
+            guard job.id == terminal.id, taskExecutionID == nil else { return }
             isStopping = false
             if pendingClearJobID == job.id {
                 clear()
@@ -1036,7 +1085,13 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
     }
 
     private func persist() async {
-        do { try await store.save(job) } catch { message = error.localizedDescription }
+        let snapshot = persistenceSnapshot()
+        let dismissalID = panelDismissalID
+        do { try await store.save(snapshot) }
+        catch {
+            guard job.id == snapshot.id, panelDismissalID == dismissalID else { return }
+            message = error.localizedDescription
+        }
     }
 
     private func showPanel() -> Bool {
@@ -1046,14 +1101,9 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         return true
     }
 
-    private static func preservingUserEdits(in checkpoint: BatchCaptionQueueItem, from current: BatchCaptionQueueItem) -> BatchCaptionQueueItem {
-        guard checkpoint.id == current.id, checkpoint.analysisGeneration == current.analysisGeneration,
-              current.hasIndividualProject else { return checkpoint }
-        var result = checkpoint
-        result.hasUserEdits = current.hasUserEdits
-        result.lastUserEditAt = current.lastUserEditAt
-        result.editGeneration = max(checkpoint.editGeneration ?? 0, current.editGeneration ?? 0)
-        return result
+    private func persistenceSnapshot() -> BatchCaptionQueueJob {
+        BatchCaptionQueueExecutionPolicy.persistenceSnapshot(job, runStartedAt: runStartedAt,
+            itemStartedAt: itemStartedAt, activeItemID: activeItemID, at: monotonicNow())
     }
 
     private func publishCollectionProjects(_ snapshot: BatchCaptionQueueJob) async throws {

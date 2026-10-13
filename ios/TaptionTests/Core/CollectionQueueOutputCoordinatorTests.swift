@@ -6,6 +6,36 @@ import Testing
 
 @MainActor
 struct CollectionQueueOutputCoordinatorTests {
+    @Test func clonedCueIdentitiesAreStableAndIndependentInCombinedOutput() throws {
+        let sharedID = UUID()
+        let first = Self.identityFixture(childID: UUID(), cueID: sharedID)
+        let second = Self.identityFixture(childID: UUID(), cueID: sharedID)
+        let plan = try CollectionQueueOutputCoordinator.plan(for: [first, second])
+        #expect(plan.subtitles.map(\.text) == ["shared", "shared"])
+        #expect(Set(plan.subtitles.map(\.id)).count == 2)
+        #expect(plan.subtitles.map(\.start) == [0, 1])
+        #expect(first.subtitles[0].id == sharedID && second.subtitles[0].id == sharedID)
+        #expect(try CollectionQueueOutputCoordinator.plan(for: [first, second]).subtitles.map(\.id)
+            == plan.subtitles.map(\.id))
+    }
+
+    @Test func duplicateChildIdentityFailsBeforeExportProjection() throws {
+        let child = Self.identityFixture(childID: UUID(), cueID: UUID())
+        #expect(throws: BatchCaptionQueueError.invalidSnapshot) {
+            try CollectionQueueOutputCoordinator.plan(for: [child, child])
+        }
+    }
+
+    private static func identityFixture(childID: UUID, cueID: UUID) -> CollectionCutExportCoordinator.PreparedChild {
+        let source = URL(fileURLWithPath: "/tmp/shared.mov")
+        let clip = makeNLESaveClip(id: "shared", order: 0, sourcePath: source.path,
+            startFrame: 0, endFrame: 30, sourceStartFrame: 0, sourceEndFrame: 30, sourceMediaFrameCount: 30)
+        return .init(id: childID, name: "shared.mov", clips: [clip], assets: [AVURLAsset(url: source)],
+            cues: [.init(start: .zero, end: CMTime(value: 1, timescale: 1), text: "shared")],
+            subtitles: [.init(id: cueID, index: 1, start: 0, end: 1, text: "shared")],
+            fps: 30, outputFPS: 30, sourceSize: CGSize(width: 320, height: 180), accessURLs: [])
+    }
+
     @Test func filenameOrderIsNaturalAndDoesNotDependOnQueuePosition() {
         func item(_ name: String) -> BatchCaptionQueueItem {
             .init(id: UUID(), source: .file(.init(url: URL(fileURLWithPath: "/tmp/\(name)"))),
@@ -99,7 +129,8 @@ struct CollectionQueueOutputCoordinatorTests {
         #expect(try Data(contentsOf: old) == Data("old".utf8))
     }
 
-    @Test func combinedSRTFilesExportUsesNameOrderAndLeavesQueueCardsUntouched() async throws {
+    @Test(arguments: [CollectionQueueOutputCoordinator.Kind.srt, .webVTT])
+    func combinedSRTFilesExportUsesNameOrderAndLeavesQueueCardsUntouched(_ kind: CollectionQueueOutputCoordinator.Kind) async throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("QueueSRTDelivery-\(UUID().uuidString)", isDirectory: true)
         let output = root.appendingPathComponent("output", isDirectory: true)
@@ -124,7 +155,7 @@ struct CollectionQueueOutputCoordinatorTests {
         let stagingRoot = TaptionTemporaryWorkspace.exportDirectory()
         let stagingBefore = (try? FileManager.default.contentsOfDirectory(at: stagingRoot,
             includingPropertiesForKeys: nil))?.filter { $0.lastPathComponent.hasPrefix("queue-srt-") } ?? []
-        exporter.pendingRequest = .init(scope: .combined, kind: .srt, destination: .files)
+        exporter.pendingRequest = .init(scope: .combined, kind: kind, destination: .files)
         exporter.start(queue: queue, directory: output, prepare: { _, item in
             let source = root.appendingPathComponent(item.displayName)
             let clip = makeNLESaveClip(id: item.displayName, order: 0, sourcePath: source.path,
@@ -133,7 +164,8 @@ struct CollectionQueueOutputCoordinatorTests {
             let cue = SmartCutSubtitleCue(start: .zero,
                 end: CMTime(value: 15, timescale: 30), text: item.displayName)
             return .init(id: item.id, name: item.displayName, clips: [clip],
-                assets: [AVURLAsset(url: source)], cues: [cue], subtitles: [],
+                assets: [AVURLAsset(url: source)], cues: [cue],
+                subtitles: [SubtitleSegment(index: 1, start: 0, end: 0.5, text: item.displayName, speaker: "")],
                 fps: 30, outputFPS: 30, sourceSize: CGSize(width: 320, height: 180),
                 accessURLs: [])
         }, protectEditor: {}, style: .init(), canvas: .default)
@@ -147,14 +179,16 @@ struct CollectionQueueOutputCoordinatorTests {
             includingPropertiesForKeys: nil).filter { $0.lastPathComponent.hasPrefix("queue-srt-") }
         #expect(Set(stagingAfter) == Set(stagingBefore))
         let files = try FileManager.default.contentsOfDirectory(at: output, includingPropertiesForKeys: nil)
-            .filter { $0.pathExtension == "srt" }
+            .filter { $0.pathExtension == kind.subtitleExtension }
         #expect(files.count == 1)
         let text = try String(contentsOf: #require(files.first), encoding: .utf8)
-        #expect(text == "1\n00:00:00,000 --> 00:00:00,500\nscene2.mp4\n\n" +
-            "2\n00:00:01,000 --> 00:00:01,500\nscene10.mp4\n")
+        let srt = "1\n00:00:00,000 --> 00:00:00,500\nscene2.mp4\n\n" +
+            "2\n00:00:01,000 --> 00:00:01,500\nscene10.mp4\n"
+        #expect(text == (kind == .srt ? srt : "WEBVTT\n\n" + srt.replacingOccurrences(of: ",", with: ".")))
     }
 
-    @Test func individualSRTFilesExportIncludesEmptyNoSpeechResult() async throws {
+    @Test(arguments: [CollectionQueueOutputCoordinator.Kind.srt, .webVTT])
+    func individualSRTFilesExportIncludesEmptyNoSpeechResult(_ kind: CollectionQueueOutputCoordinator.Kind) async throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("QueueIndividualSRT-\(UUID().uuidString)", isDirectory: true)
         let output = root.appendingPathComponent("output", isDirectory: true)
@@ -176,7 +210,7 @@ struct CollectionQueueOutputCoordinatorTests {
         await queue.restoreIfNeeded()
         let originalCards = queue.job.items
         let exporter = CollectionQueueOutputCoordinator()
-        exporter.pendingRequest = .init(scope: .individual, kind: .srt, destination: .files)
+        exporter.pendingRequest = .init(scope: .individual, kind: kind, destination: .files)
         exporter.start(queue: queue, directory: output, prepare: { _, item in
             let source = root.appendingPathComponent(item.displayName)
             let clip = makeNLESaveClip(id: item.displayName, order: 0, sourcePath: source.path,
@@ -184,10 +218,11 @@ struct CollectionQueueOutputCoordinatorTests {
                 sourceMediaFrameCount: 30)
             let hasSpeech = item.phase == .completed
             let cues = hasSpeech
-                ? [SmartCutSubtitleCue(start: .zero, end: CMTime(value: 15, timescale: 30), text: "자막")]
+                ? [SmartCutSubtitleCue(start: .zero, end: CMTime(value: 1, timescale: 30), text: "자막")]
                 : []
             return .init(id: item.id, name: item.displayName, clips: [clip],
-                assets: [AVURLAsset(url: source)], cues: cues, subtitles: [],
+                assets: [AVURLAsset(url: source)], cues: cues,
+                subtitles: hasSpeech ? [SubtitleSegment(index: 1, start: 0, end: 1.0 / 30, text: "자막", speaker: "")] : [],
                 fps: 30, outputFPS: 30, sourceSize: CGSize(width: 320, height: 180), accessURLs: [])
         }, protectEditor: {}, style: .init(), canvas: .default)
         for _ in 0..<300 where exporter.isRunning {
@@ -196,11 +231,13 @@ struct CollectionQueueOutputCoordinatorTests {
         #expect(!exporter.isRunning && !queue.isForegroundDocumentLocked)
         #expect(queue.job.items == originalCards)
         let files = try FileManager.default.contentsOfDirectory(at: output, includingPropertiesForKeys: nil)
-        #expect(Set(files.map(\.lastPathComponent)) == Set(["scene2.srt", "scene10.srt"]))
-        let spoken = try String(contentsOf: output.appendingPathComponent("scene2.srt"), encoding: .utf8)
-        let silent = try String(contentsOf: output.appendingPathComponent("scene10.srt"), encoding: .utf8)
-        #expect(spoken == "1\n00:00:00,000 --> 00:00:00,500\n자막\n")
-        #expect(silent.isEmpty)
+        let ext = try #require(kind.subtitleExtension)
+        #expect(Set(files.map(\.lastPathComponent)) == Set(["scene2.\(ext)", "scene10.\(ext)"]))
+        let spoken = try String(contentsOf: output.appendingPathComponent("scene2.\(ext)"), encoding: .utf8)
+        let silent = try String(contentsOf: output.appendingPathComponent("scene10.\(ext)"), encoding: .utf8)
+        let srt = "1\n00:00:00,000 --> 00:00:00,033\n자막\n"
+        #expect(spoken == (kind == .srt ? srt : "WEBVTT\n\n" + srt.replacingOccurrences(of: ",", with: ".")))
+        #expect(silent == (kind == .srt ? "" : "WEBVTT\n\n"))
     }
 
     @Test func cancellationDuringPreparationLeavesQueueAndDestinationUntouched() async throws {

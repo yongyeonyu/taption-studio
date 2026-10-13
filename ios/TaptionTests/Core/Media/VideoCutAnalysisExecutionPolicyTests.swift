@@ -4,6 +4,26 @@ import TaptionCutAnalysisKit
 @testable import Taption
 
 struct VideoCutAnalysisExecutionPolicyTests {
+    @Test func pressuredUnitsBoundRecoveryWaitWithoutExpandingTheConfiguredCache() {
+        for priority in [TaskPriority.background, .utility, .medium] {
+            #expect(VideoCutAnalysisExecutionPolicy.contentFrames(
+                configuredFrames: 4_096, priority: priority
+            ) == 2_048)
+            #expect(VideoCutAnalysisExecutionPolicy.contentFrames(
+                configuredFrames: 128, priority: priority
+            ) == 128)
+            #expect(VideoCutAnalysisExecutionPolicy.contentFrames(
+                configuredFrames: 8_192, priority: priority
+            ) == 2_048)
+        }
+        #expect(VideoCutAnalysisExecutionPolicy.contentFrames(
+            configuredFrames: 4_096, priority: .userInitiated
+        ) == 4_096)
+        #expect(VideoCutAnalysisExecutionPolicy.contentFrames(
+            configuredFrames: 8_192, priority: .high
+        ) == 8_192)
+    }
+
     private func signals(
         thermal: ProcessInfo.ThermalState = .nominal,
         memory: String = "normal", lowPower: Bool = false,

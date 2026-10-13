@@ -397,6 +397,8 @@ extension ContentViewModel {
         completedStages: Set<AutoCaptionMenuRunStage> = [],
         stopsAfterFailure: Bool = false,
         skipsEmptySpeechConsumers: Bool = false,
+        queueHasNoAudioTrack: Bool = false,
+        queueHasVerifiedEmptyVADCheckpoint: Bool = false,
         preservesEditedCuts: Bool = false,
         onStageWillStart: (@MainActor (AutoCaptionMenuRunStage) throws -> Void)? = nil,
         onStageCompleted: (@MainActor (AutoCaptionMenuRunStage) async throws -> Void)? = nil
@@ -466,7 +468,19 @@ extension ContentViewModel {
             for stage in pendingStages {
                 guard !Task.isCancelled,
                       self.combinedAutoCaptionMenuRunGenerationID == generationID else { break }
-                do { try onStageWillStart?(stage) }
+                let noSpeechReason = skipsEmptySpeechConsumers
+                    ? BatchCaptionQueueProcessingPolicy.noSpeechReason(
+                        hasNoAudioTrack: queueHasNoAudioTrack,
+                        completedStages: Set(self.autoCaptionMenuRunState.completedStages),
+                        vadState: self.waveformSpeechRegionLoadState,
+                        hasVerifiedEmptyVADCheckpoint: queueHasVerifiedEmptyVADCheckpoint)
+                    : nil
+                let hasNoCaptions = skipsEmptySpeechConsumers
+                    && self.autoCaptionMenuRunState.completedStages.contains(.autoCaption)
+                    && !self.subtitles.contains { !$0.isGap && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+                let skipsStage = noSpeechReason != nil || (hasNoCaptions
+                    && (stage == .speakerRecognition || stage == .translation))
+                do { if !skipsStage { try onStageWillStart?(stage) } }
                 catch {
                     guard !Task.isCancelled,
                           self.combinedAutoCaptionMenuRunGenerationID == generationID else { return }
@@ -474,14 +488,15 @@ extension ContentViewModel {
                     break
                 }
                 self.autoCaptionMenuRunState.activeStage = stage
-                // A successful empty recognition has no speaker/translation
-                // consumers. This queue-only policy never converts a failed
-                // recognition into an empty result.
-                let hasNoSpeech = skipsEmptySpeechConsumers
-                    && self.autoCaptionMenuRunState.completedStages.contains(.autoCaption)
-                    && !self.subtitles.contains { !$0.isGap && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+                // Confirmed empty audio/VAD has no downstream consumers. Empty
+                // recognition alone only skips speaker/translation; failed or
+                // unstarted analysis never establishes absence of speech.
                 let outcome: CombinedStageOutcome
-                if hasNoSpeech && (stage == .speakerRecognition || stage == .translation) {
+                if skipsStage {
+                    self.logAutomation("caption_queue_stage_skipped", fields: [
+                        "stage": .string(stage.rawValue),
+                        "reason": .string(noSpeechReason?.rawValue ?? "empty_recognition"),
+                        "status": .string("not_run")])
                     outcome = .completed(CombinedStageTerminal(
                         requestID: UUID(), terminalUptime: ProcessInfo.processInfo.systemUptime,
                         processingMilliseconds: 0, coordinatorHandoffMilliseconds: 0

@@ -1731,6 +1731,29 @@ requires the same owner. Each extraction remains its own reviewed change.
 
 ## Batch Caption Queue boundary (`QUE930F258`)
 
+- The queue coordinator retries a failed generation item automatically once,
+  then records terminal failure and advances to the next eligible item. The
+  job's optional `automaticRetryCount` and `automaticRetryFailure` retain the
+  spent budget and first diagnostic across pause/cold restore; ordinary runner
+  checkpoints cannot rewrite them. A coordinator-owned attempt identity rejects
+  callbacks from the failed attempt. Cancellation, expiration and resource pause
+  retain their existing interruption path. Explicit failed-item retry, edited
+  reanalysis or a new settings fingerprint starts a fresh retry budget.
+
+- `BatchCaptionQueueProcessingPolicy.swift` owns confirmed empty-audio/VAD
+  admission and unchanged no-speech checkpoint reuse. Only successful VAD and
+  verified absence of an audio track skip downstream engines; failure,
+  cancellation and unknown state never establish no speech. The item stores
+  the optional reason without changing schema-1 compatibility. The processing
+  adapter creates captions/project checkpoints, reuses them without a MOV,
+  and leaves video encoding/Photos delivery to explicit footer outputs.
+  Verified empty-VAD checkpoints survive the presentation reset during media
+  reattachment; the adapter requires matching native proofs and source identity.
+- The queue coordinator owns transient output-popup visibility. The panel's
+  popover binds that state, and `ContentView` blocks editor input while the
+  output popup or its folder picker is active. This does not introduce a new
+  terminal editing exit or change draft/keyboard retention ownership.
+
 - `BatchCaptionQueueLivePreview.swift` owns transient, read-only foreground
   presentation of active worker media and generated captions. Item/run and
   foreground-session identities reject stale publication. Caption updates use
@@ -1853,7 +1876,7 @@ requires the same owner. Each extraction remains its own reviewed change.
   its cache lasts only one output group. Physical termination/permission and large
   source hashing cost remain separate gates.
   `CollectionQueueOutputCoordinator.swift` owns explicit individual/combined
-  queue output for subtitle-only MOV, burned-caption MOV, and SRT. It sorts
+  queue output for subtitle-only MOV, burned-caption MOV, SRT and WebVTT. It sorts
   completed cards by natural filename, reads the same proof-checked edited
   child snapshots through `BatchCaptionQueueProcessingAdapter`, keeps source
   access scopes until delivery, and maps exact cut/caption times through
@@ -1900,7 +1923,15 @@ requires the same owner. Each extraction remains its own reviewed change.
   Cancel revokes it before returning. ContentView only presents localized copy.
 - `UI/Release/Features/BatchCaptionQueue/BatchCaptionQueueCoordinator.swift`
   owns queue controls, one-runner locking, settings freeze, pause/resume and
-  recovery orchestration. It owns panel presentation separately from retained
+  recovery orchestration. `BatchCaptionQueueExecutionPolicy.swift` owns selected-run IDs,
+  one-retry authority, metadata merge and copied job/item timing for durable
+  checkpoints. Live monotonic clock bases remain coordinator-owned and are
+  folded once at cleanup; saving does not rebase them. Cancellation revokes
+  result admission while retaining the task's separate cleanup identity.
+  `CollectionQueueOutputPlan.swift` owns indexed child/clip lookup and stable
+  namespaced cue identities for transient exports, preserving authored source
+  IDs, FPS, source frames, offsets and editable project data.
+  The coordinator owns panel presentation separately from retained
   queue items and delegates durable dismissal to the store. Cancel publishes
   dismissal, records it and revokes execution before returning; cleanup may
   finish asynchronously. iPad/iPhone panel adapters use
@@ -2026,6 +2057,12 @@ requires the same owner. Each extraction remains its own reviewed change.
   calls this configuration owner after media preparation and before analysis. Frozen queue model
   selections and active recognition tasks remain independent; the worker does
   not require an editor appearance to know the installed models.
+  A ready-source queue preview captures the foreground Auto Caption gates
+  before media attachment and restores only those gates through the existing
+  interface merge policy before releasing foreground-open ownership. Saved
+  completed-project previews retain their project gates. The configuration
+  owner emits snapshot/actual-stage, model, filter and silence-setting evidence
+  without logging user note or subtitle text (`IPQ013H454`).
   It composes a dedicated headless `ContentViewModel` for sequential
   processing, separate from the visible
   editor. Worker settings stores, recent entries and backups are isolated;
@@ -2046,15 +2083,16 @@ requires the same owner. Each extraction remains its own reviewed change.
   checkpoint, publishes a proof-checked project/assets copy under the job's
   editing directory and reuses that copy on subsequent opens. Editor saves
   never target the immutable queue checkpoint or its delivered SRT/MOV. Queue
-  processing cannot switch the visible editor to the next input. The existing
+  processing publishes the current worker into a transient foreground preview
+  after protecting user edits. The existing
   continued-analysis lease, GPU eligibility, expiration and thermal pause
   policy still govern execution when the app leaves the foreground.
-- Folder imports recursively include videos. Files outputs return to the
-  original source folder under that folder's retained access permission.
-  Photos sources write SRT files to the user-selected Files folder and
-  transparent MOVs to the Photos library. Every output is numbered and
-  collision-checked. Successful recognition with no detected speech produces
-  an empty SRT and omits MOV; a recognition failure is never no-speech success.
+- Folder imports recursively include videos. Processing stores numbered,
+  collision-safe SRT captions in the managed project folder or an explicit
+  subtitle-folder override. Videos are encoded/delivered only from explicit
+  output actions. Confirmed no-speech items keep an empty SRT; a recognition
+  failure is never no-speech success. The subtitle footer popup chooses SRT or
+  WebVTT before the folder picker.
 - A single active-run lock prevents overlapping queue runners. Recovery
   restores the persisted job, validates source/output proofs and resumes only
   unfinished work without overwriting confirmed assets. If Photos delivery

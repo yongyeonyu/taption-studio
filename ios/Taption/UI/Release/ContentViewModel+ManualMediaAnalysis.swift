@@ -1000,6 +1000,7 @@ extension ContentViewModel {
                                     "window_policy": .string(cutWindowContentFrames == 8_192
                                         ? "experimental_8192" : "default_4096"),
                                     "context_frames": .int(cutWindowContextFrames),
+                                    "priority_resample_policy": .string("pressured_units_max_2048"),
                                     "status": .string("started")
                                 ])
                             }
@@ -1043,6 +1044,8 @@ extension ContentViewModel {
                                         "run_id": .string(analysisRunID.uuidString),
                                         "sequence": .int(cost.sequence),
                                         "content_frames": .int(cutWindowContentFrames),
+                                        "owned_frames": .int(cost.window.ownedFrames.count),
+                                        "priority_resample_policy": .string("pressured_units_max_2048"),
                                         "owned_start_frame": .int(cost.window.ownedFrames.lowerBound),
                                         "owned_end_frame_exclusive": .int(cost.window.ownedFrames.upperBound),
                                         "decoded_frames": .int(cost.result.decodedFrameCount),

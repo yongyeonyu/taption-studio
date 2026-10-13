@@ -111,6 +111,19 @@ nonisolated struct VideoCutAnalysisWindow: Equatable, Sendable {
         return ownedFrames.contains(sourceFrame) ? sourceFrame : nil
     }
 
+    func executionUnit(
+        startingAt frame: Int, contentFrames: Int, totalFrames: Int, contextFrames: Int
+    ) -> VideoCutAnalysisWindow {
+        precondition(ownedFrames.contains(frame) && contentFrames > 0)
+        let end = frame + min(contentFrames, ownedFrames.upperBound - frame)
+        return VideoCutAnalysisWindow(
+            ownedFrames: frame..<end,
+            decodedFrames: (max(0, frame - contextFrames) / 64 * 64)..<(
+                end + min(contextFrames, totalFrames - end)
+            )
+        )
+    }
+
     static func time(frame: Int, fps: Double) throws -> CMTime {
         guard frame >= 0, fps.isFinite, fps >= 1, fps <= 240 else {
             throw CutAnalysisError.decodeFailed("invalid source frame time")
@@ -214,7 +227,10 @@ nonisolated enum VideoCutAnalysisWindowedRunner {
         var diagnosticsActiveSeconds = 0.0
 
         var completedFrames = 0
-        for (index, window) in windows.enumerated() {
+        var completedWindowCount = 0
+        var windowIndex = windows.startIndex
+        var pendingOwnedStart: Int?
+        while windowIndex < windows.endIndex {
             try checkCancellation(cancellationToken)
             if pacesForInteractionAndHeat {
                 try await BackgroundAnalysisCheckpointPolicy.checkpoint()
@@ -222,6 +238,16 @@ nonisolated enum VideoCutAnalysisWindowedRunner {
             let requestedPriority = priorityProvider?()
                 ?? (pacesForInteractionAndHeat
                     ? VideoCutAnalysisExecutionPolicy.currentPriority : Task.currentPriority)
+            let unitFrames = pacesForInteractionAndHeat || priorityProvider != nil
+                ? VideoCutAnalysisExecutionPolicy.contentFrames(
+                    configuredFrames: contentFrames, priority: requestedPriority
+                ) : contentFrames
+            let plannedWindow = windows[windowIndex]
+            let window = plannedWindow.executionUnit(
+                startingAt: pendingOwnedStart ?? plannedWindow.ownedFrames.lowerBound,
+                contentFrames: unitFrames, totalFrames: metadata.totalFrames,
+                contextFrames: contextFrames
+            )
             let completedFrameCount = completedFrames
             let windowStarted = ProcessInfo.processInfo.systemUptime
             let output = try await VideoCutAnalysisWorkExecutor.run(
@@ -252,7 +278,7 @@ nonisolated enum VideoCutAnalysisWindowedRunner {
                 throw CutAnalysisError.decodeFailed("incomplete or mismatched cut-analysis window")
             }
             windowMeasured?(WindowCost(
-                sequence: index + 1, window: window,
+                sequence: completedWindowCount + 1, window: window,
                 wallSeconds: ProcessInfo.processInfo.systemUptime - windowStarted,
                 result: local,
                 diagnosticsSeconds: output.diagnosticsEnded - output.diagnosticsStarted,
@@ -285,6 +311,13 @@ nonisolated enum VideoCutAnalysisWindowedRunner {
             )
             seeds.append(contentsOf: output.recoverySeedFrames)
             completedFrames += window.ownedFrames.count
+            completedWindowCount += 1
+            if window.ownedFrames.upperBound == plannedWindow.ownedFrames.upperBound {
+                windowIndex += 1
+                pendingOwnedStart = nil
+            } else {
+                pendingOwnedStart = window.ownedFrames.upperBound
+            }
             decodedFrames += local.decodedFrameCount
             maximumWindowFrames = max(maximumWindowFrames, local.decodedFrameCount)
             candidates += local.candidateCount
@@ -312,7 +345,7 @@ nonisolated enum VideoCutAnalysisWindowedRunner {
             result: result,
             diagnostics: diagnosticsSummary,
             recoverySeedFrames: Array(Set(seeds)).sorted(),
-            windowCount: windows.count,
+            windowCount: completedWindowCount,
             maximumDecodedWindowFrames: maximumWindowFrames,
             decodedFramesIncludingContext: decodedFrames,
             diagnosticsStartedUptime: diagnosticsStarted ?? diagnosticsEnded,

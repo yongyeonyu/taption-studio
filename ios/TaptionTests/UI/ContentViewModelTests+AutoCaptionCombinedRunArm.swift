@@ -9,6 +9,62 @@ import Testing
 /// to every later enabled stage without a hidden speaker-recognition arm.
 @MainActor
 struct AutoCaptionCombinedRunLifecycleTests {
+    @Test func confirmedEmptyVADSkipsEveryDownstreamStageWithoutStartingEngines() async {
+        let recorder = AutomationEventRecorder()
+        let worker = ContentViewModel(previewMode: false, batchCaptionQueueWorker: true,
+            automationLogger: { recorder.append($0, fields: $1) })
+        worker.waveformSpeechRegionLoadState = .empty(requestID: UUID(), detectorLabel: "VAD")
+        var started: [AutoCaptionMenuRunStage] = []
+        var checkpoints: [AutoCaptionMenuRunStage] = []
+        worker.startCombinedAutoCaptionMenuRun(
+            stagesOverride: [.vad, .autoCaption, .cutAnalysis, .speakerRecognition, .translation],
+            completedStages: [.vad], stopsAfterFailure: true, skipsEmptySpeechConsumers: true,
+            onStageWillStart: { started.append($0) }, onStageCompleted: { checkpoints.append($0) })
+        await waitForViewModelTasks(until: { worker.combinedAutoCaptionMenuRunTask == nil })
+        #expect(started.isEmpty)
+        #expect(checkpoints == [.autoCaption, .cutAnalysis, .speakerRecognition, .translation])
+        #expect(worker.autoCaptionMenuRunState.failures.isEmpty)
+        let skipped = recorder.events.filter { $0.0 == "caption_queue_stage_skipped" }
+        #expect(skipped.count == 4 && skipped.allSatisfy { $0.1["status"] == .string("not_run") })
+    }
+
+    @Test func verifiedEmptyVADCheckpointSkipsResumedEnginesAfterMediaAttach() async {
+        let worker = ContentViewModel(previewMode: false, batchCaptionQueueWorker: true)
+        worker.waveformSpeechRegionLoadState = .idle
+        var started: [AutoCaptionMenuRunStage] = []
+        worker.startCombinedAutoCaptionMenuRun(
+            stagesOverride: [.vad, .autoCaption, .cutAnalysis, .speakerRecognition, .translation],
+            completedStages: [.vad], stopsAfterFailure: true, skipsEmptySpeechConsumers: true,
+            queueHasVerifiedEmptyVADCheckpoint: true, onStageWillStart: { started.append($0) })
+        await waitForViewModelTasks(until: { worker.combinedAutoCaptionMenuRunTask == nil })
+        #expect(started.isEmpty && worker.autoCaptionMenuRunState.failures.isEmpty)
+        #expect(worker.autoCaptionMenuRunState.completedStages ==
+            [.vad, .autoCaption, .cutAnalysis, .speakerRecognition, .translation])
+    }
+
+    @Test func missingAudioSkipsVADAndModelsWhilePreservingExistingCaptions() async {
+        let worker = ContentViewModel(previewMode: false, batchCaptionQueueWorker: true)
+        worker.subtitles = [SubtitleSegment(index: 1, start: 0, end: 1, text: "User caption")]
+        var starts = 0
+        worker.startCombinedAutoCaptionMenuRun(stagesOverride: [.vad, .autoCaption, .cutAnalysis],
+            skipsEmptySpeechConsumers: true, queueHasNoAudioTrack: true,
+            onStageWillStart: { _ in starts += 1 })
+        await waitForViewModelTasks(until: { worker.combinedAutoCaptionMenuRunTask == nil })
+        #expect(starts == 0 && worker.autoCaptionMenuRunState.failures.isEmpty)
+        #expect(worker.autoCaptionMenuRunState.completedStages == [.vad, .autoCaption, .cutAnalysis])
+        #expect(worker.subtitles.map(\.text) == ["User caption"])
+    }
+
+    @Test func failedOrUnstartedVADIsNotNoSpeechSuccess() async {
+        let worker = ContentViewModel(previewMode: false, batchCaptionQueueWorker: true)
+        worker.waveformSpeechRegionLoadState = .idle
+        var starts = 0
+        worker.startCombinedAutoCaptionMenuRun(stagesOverride: [.autoCaption], completedStages: [.vad],
+            stopsAfterFailure: true, skipsEmptySpeechConsumers: true,
+            onStageWillStart: { _ in starts += 1 })
+        await waitForViewModelTasks(until: { worker.combinedAutoCaptionMenuRunTask == nil })
+        #expect(starts == 1 && !worker.autoCaptionMenuRunState.failures.isEmpty)
+    }
     @Test func queueCutAnalysisOnBatteryReachesSourceValidationWithoutPowerFailure() {
         let worker = ContentViewModel(previewMode: false, batchCaptionQueueWorker: true)
         #expect(!worker.startVideoClipAnalysisDetection(intent: .editedQueueReanalysis, powerRoute: .battery))

@@ -26,16 +26,21 @@ nonisolated struct BatchCaptionQueueFailureDetail: Codable, Equatable, Sendable 
         let diagnostic = error as NSError
         domain = diagnostic.domain
         code = diagnostic.code
-        path = diagnostic.userInfo[NSFilePathErrorKey] as? String
+        var diagnosticPath = diagnostic.userInfo[NSFilePathErrorKey] as? String
             ?? (diagnostic.userInfo[NSURLErrorKey] as? URL)?.path
         var causes: [String] = []
         var cause = diagnostic.userInfo[NSUnderlyingErrorKey] as? NSError
-        var seen = Set<ObjectIdentifier>()
+        var seen: Set<ObjectIdentifier> = [ObjectIdentifier(diagnostic)]
         while let current = cause, causes.count < 8, seen.insert(ObjectIdentifier(current)).inserted {
+            if diagnosticPath == nil {
+                diagnosticPath = current.userInfo[NSFilePathErrorKey] as? String
+                    ?? (current.userInfo[NSURLErrorKey] as? URL)?.path
+            }
             causes.append("\(current.domain) (\(current.code)): \(current.localizedDescription)")
             cause = current.userInfo[NSUnderlyingErrorKey] as? NSError
         }
         underlying = causes
+        path = diagnosticPath
     }
 
     func text(localization: AppUILocalization) -> String {

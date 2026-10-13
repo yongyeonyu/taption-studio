@@ -506,6 +506,117 @@ struct VideoCutAnalysisWindowedRunnerTests {
         }
     }
 
+    @Test func pressuredExecutionUnitsKeepVADOwnershipAndAlignedContext() throws {
+        let inspection = VideoCutAnalysisInspectionPlan(
+            totalFrames: 8_300, ranges: [31..<3_100, 3_400..<8_300]
+        )
+        let plan = try VideoCutAnalysisWindow.plan(
+            totalFrames: 8_300, contextFrames: 64, inspection: inspection
+        )
+        var units: [VideoCutAnalysisWindow] = []
+        for window in plan {
+            var start = window.ownedFrames.lowerBound
+            while start < window.ownedFrames.upperBound {
+                let unit = window.executionUnit(
+                    startingAt: start, contentFrames: 2_048, totalFrames: 8_300,
+                    contextFrames: 64
+                )
+                units.append(unit)
+                start = unit.ownedFrames.upperBound
+            }
+        }
+        #expect(units.map(\.ownedFrames) == [31..<2_079, 2_079..<3_100,
+            3_400..<4_096, 4_096..<6_144, 6_144..<8_192, 8_192..<8_300])
+        let actual = units.flatMap { Array($0.ownedFrames) }
+        let expected = Array(31..<3_100) + Array(3_400..<8_300)
+        #expect(actual == expected)
+        #expect(Set(actual).count == expected.count)
+        #expect(!actual.contains(3_200))
+        #expect(units.allSatisfy { $0.decodedFrames.lowerBound.isMultiple(of: 64)
+            && $0.decodedFrames.count <= 2_048 + 2 * 64 + 63 })
+        for unit in units {
+            for frame in unit.ownedFrames {
+                #expect(unit.sourceFrame(forLocalFrame: frame - unit.decodedFrames.lowerBound) == frame)
+            }
+            #expect(unit.sourceFrame(forLocalFrame:
+                unit.ownedFrames.upperBound - unit.decodedFrames.lowerBound) == nil)
+        }
+    }
+
+    @Test(.timeLimit(.minutes(10)))
+    func pressuredRunRecoversInsideTheOriginalWindowAndKeepsAuthoredNTSCFrames() async throws {
+        let fps = 60_000.0 / 1_001
+        let frames = 4_352
+        let authoredCuts = [1_024, 2_048, 4_096]
+        let url = try await Self.makeFixture(fps: fps, frameCount: frames, cutFrames: authoredCuts)
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let metadata = CutAnalysisSourceMetadata(
+            sourceFPS: fps, totalFrames: frames, durationSeconds: Double(frames) / fps
+        )
+        let asset = AVURLAsset(url: url)
+        let level = try CutAnalysisLevel(validating: 10)
+        let baseline = try await VideoCutAnalysisWindowedRunner.analyze(
+            asset: asset, metadata: metadata, level: level,
+            levelQualified: true, pacesForInteractionAndHeat: false,
+            cancellationToken: CutAnalysisCancellationToken()
+        )
+        #expect(baseline.result.detectedFrames == authoredCuts)
+        #expect(baseline.windowCount == 2)
+        let costs = CutWindowCostRecorder()
+        let callbacks = CutWindowCallbackRecorder()
+        let progressValues = OSAllocatedUnfairLock(initialState: [Double]())
+        let nextPriority = OSAllocatedUnfairLock(initialState: TaskPriority.background)
+        let started = ProcessInfo.processInfo.systemUptime
+        let output = try await VideoCutAnalysisWindowedRunner.analyze(
+            asset: asset, metadata: metadata, level: level,
+            levelQualified: true, pacesForInteractionAndHeat: false,
+            cancellationToken: CutAnalysisCancellationToken(),
+            priorityProvider: { nextPriority.withLock { $0 } },
+            progress: { _, fraction in progressValues.withLock { $0.append(fraction) } },
+            windowMeasured: { cost in
+                costs.append(cost)
+                // Deterministic governor recovery after the first pressured
+                // unit, before the original 4,096-frame window ends.
+                nextPriority.withLock { $0 = cost.sequence == 1 ? .userInitiated : .background }
+            },
+            boundaryResolved: { boundary, index in
+                await callbacks.append(frame: boundary.frame, index: index)
+            }
+        )
+        let samples = costs.snapshot()
+        #expect(samples.map { $0.window.ownedFrames } == [0..<2_048, 2_048..<4_096, 4_096..<4_352])
+        #expect(samples.map(\.sequence) == [1, 2, 3])
+        #expect(samples.map(\.actualPriority) == [.background, .userInitiated, .background])
+        #expect(output.result.detectedFrames == authoredCuts)
+        #expect(output.result.detectedFrames == baseline.result.detectedFrames)
+        // A one-frame mutation must not satisfy the original-frame oracle.
+        #expect(output.result.detectedFrames != [1_024, 2_049, 4_096])
+        #expect(await callbacks.frames == authoredCuts)
+        #expect(await callbacks.indices == [0, 1, 2])
+        #expect(output.result.sourceFPS == fps && output.result.totalFrames == frames)
+        #expect(output.result.decodedFrameCount == frames)
+        #expect(output.windowCount == 3)
+        #expect(output.decodedFramesIncludingContext == 5_376)
+        #expect(baseline.decodedFramesIncludingContext == 4_864)
+        #expect(output.maximumDecodedWindowFrames <= baseline.maximumDecodedWindowFrames)
+        let fractions = progressValues.withLock { $0 }
+        #expect(!fractions.isEmpty)
+        #expect(zip(fractions, fractions.dropFirst()).allSatisfy { $0.0 <= $0.1 })
+        #expect(fractions.last == 1)
+        let metrics: [String: Any] = [
+            "fixture_frames": frames, "source_fps": fps, "authored_cut_frames": authoredCuts,
+            "detected_cut_frames": output.result.detectedFrames,
+            "baseline_decoded_frames_with_context": baseline.decodedFramesIncludingContext,
+            "adaptive_decoded_frames_with_context": output.decodedFramesIncludingContext,
+            "adaptive_wall_sec": ProcessInfo.processInfo.systemUptime - started,
+            "priority_recovery_owned_frame": samples[1].window.ownedFrames.lowerBound,
+            "physical_device_evidence": false
+        ]
+        print("QOP013G453_METRIC " + String(decoding: try JSONSerialization.data(
+            withJSONObject: metrics, options: [.sortedKeys]
+        ), as: UTF8.self))
+    }
+
     @Test func missingSamplesAtWindowStartsPreserveOriginalCutFrames() async throws {
         let url = try await Self.makeFixture(fps: 60_000.0 / 1_001, omittedFrames: [64, 192])
         defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }

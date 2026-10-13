@@ -8,7 +8,16 @@ import UIKit
 @MainActor
 final class CollectionQueueOutputCoordinator: ObservableObject {
     enum Scope: Equatable, Sendable { case individual, combined }
-    enum Kind: Equatable, Sendable { case subtitleVideo, burnedVideo, srt }
+    enum Kind: Equatable, Sendable {
+        case subtitleVideo, burnedVideo, srt, webVTT
+        var subtitleExtension: String? {
+            switch self {
+            case .srt: "srt"
+            case .webVTT: "vtt"
+            default: nil
+            }
+        }
+    }
     enum Destination: Equatable, Sendable { case photos, files }
 
     struct Request: Sendable {
@@ -53,7 +62,7 @@ final class CollectionQueueOutputCoordinator: ObservableObject {
                style: SubtitleStyleSettings, canvas: VideoCanvasDisplaySettings) {
         guard !isRunning, let request = pendingRequest, queue.canEditQueue,
               queue.canBeginProcessing(), request.destination == .photos || directory != nil,
-              request.kind != .srt || request.destination == .files else { return }
+              request.kind.subtitleExtension == nil || request.destination == .files else { return }
         pendingRequest = nil
         let job = queue.job
         let items = Self.orderedItems(job.items.filter(\.canOpen))
@@ -94,12 +103,15 @@ final class CollectionQueueOutputCoordinator: ObservableObject {
                     let sourceSize = batch[0].sourceSize
                     let renderSize = canvas.canvasSize(sourceSize: sourceSize)
                     let outputURL: URL
-                    if request.kind == .srt {
+                    if let subtitleExtension = request.kind.subtitleExtension {
                         let staging = try TaptionTemporaryWorkspace.makeScopedDirectory(
                             in: TaptionTemporaryWorkspace.exportDirectory(), prefix: "queue-srt")
-                        outputURL = staging.appendingPathComponent("\(baseName).srt")
+                        outputURL = staging.appendingPathComponent("\(baseName).\(subtitleExtension)")
                         do {
-                            try Data(CollectionCutExportCoordinator.srt(plan.cues).utf8).write(to: outputURL, options: .atomic)
+                            let contents = request.kind == .webVTT
+                                ? WebVTTFormatter.format(plan.subtitles, minimumCueDuration: 0)
+                                : CollectionCutExportCoordinator.srt(plan.cues)
+                            try Data(contents.utf8).write(to: outputURL, options: .atomic)
                         } catch {
                             try? FileManager.default.removeItem(at: staging)
                             throw error
@@ -197,56 +209,10 @@ final class CollectionQueueOutputCoordinator: ObservableObject {
         return proof
     }
 
-    struct PlannedBatch {
-        let duration: CMTime
-        let segments: [SmartCutVideoSegment]
-        let cues: [SmartCutSubtitleCue]
-        let subtitles: [SubtitleSegment]
-    }
+    typealias PlannedBatch = CollectionQueueOutputPlan.Plan
 
     static func plan(for batch: [CollectionCutExportCoordinator.PreparedChild]) throws -> PlannedBatch {
-        let timeline = try CollectionCutTimelinePlanner.plan(children: batch.map {
-            .init(id: $0.id, clips: $0.clips, timelineFPS: $0.fps)
-        })
-        var segments: [SmartCutVideoSegment] = []
-        for reference in timeline.clips {
-            guard let child = batch.first(where: { $0.id == reference.childID }),
-                  let clipIndex = child.clips.firstIndex(where: { $0.id == reference.clipID }),
-                  child.assets.indices.contains(clipIndex) else { throw BatchCaptionQueueError.invalidSnapshot }
-            segments.append(.init(asset: child.assets[clipIndex],
-                sourceStart: reference.sourceRange.start, sourceEnd: reference.sourceRange.end,
-                outputStart: reference.outputRange.start, outputEnd: reference.outputRange.end))
-        }
-        var cues: [SmartCutSubtitleCue] = []
-        var subtitles: [SubtitleSegment] = []
-        for child in batch {
-            guard let first = timeline.clips.first(where: { $0.childID == child.id }),
-                  let last = timeline.clips.last(where: { $0.childID == child.id }) else {
-                throw BatchCaptionQueueError.invalidSnapshot
-            }
-            let duration = CMTimeSubtract(last.outputRange.end, first.outputRange.start)
-            cues += CollectionCutExportCoordinator.offsetCues(child.cues,
-                duration: duration, offset: first.outputRange.start)
-            let offsetSeconds = CMTimeGetSeconds(first.outputRange.start)
-            let durationSeconds = CMTimeGetSeconds(duration)
-            var nextIndex = subtitles.count + 1
-            let shifted = child.subtitles.compactMap { subtitle -> SubtitleSegment? in
-                guard !subtitle.isGap, !subtitle.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-                let start = max(0, min(durationSeconds, subtitle.start))
-                let end = max(start, min(durationSeconds, subtitle.end))
-                guard end > start else { return nil }
-                defer { nextIndex += 1 }
-                return SubtitleSegment(id: subtitle.id, index: nextIndex,
-                    start: offsetSeconds + start, end: offsetSeconds + end,
-                    text: subtitle.text, speaker: subtitle.speaker,
-                    speakerLineAssignments: subtitle.speakerLineAssignments,
-                    speakerAvatarLinePerformances: subtitle.speakerAvatarLinePerformances,
-                    source: subtitle.source)
-            }
-            subtitles.append(contentsOf: shifted)
-        }
-        return PlannedBatch(duration: timeline.duration, segments: segments,
-            cues: SmartCutSubtitleTrack.normalizedCues(cues, duration: timeline.duration), subtitles: subtitles)
+        try CollectionQueueOutputPlan.make(for: batch)
     }
 
     private static func fixedCanvas(_ size: CGSize) -> VideoCanvasDisplaySettings {
