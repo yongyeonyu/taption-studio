@@ -319,6 +319,28 @@ struct NLEClipTransitionBowtieShape: Shape {
     }
 }
 
+nonisolated enum NLEClipTransitionBowtieContrast {
+    static func usesDarkInk(on fill: SubtitleBoundaryHandleRGB) -> Bool {
+        relativeLuminance(of: fill) > 0.179
+    }
+
+    static func contrastRatio(on fill: SubtitleBoundaryHandleRGB) -> Double {
+        let luminance = relativeLuminance(of: fill)
+        return usesDarkInk(on: fill)
+            ? (luminance + 0.05) / 0.05
+            : 1.05 / (luminance + 0.05)
+    }
+
+    private static func relativeLuminance(of color: SubtitleBoundaryHandleRGB) -> Double {
+        func linear(_ value: Double) -> Double {
+            value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * linear(color.red)
+            + 0.7152 * linear(color.green)
+            + 0.0722 * linear(color.blue)
+    }
+}
+
 struct NLEClipTransitionTimelineMaskShape: Shape {
     let kind: NLEClipTransition.Kind
 
@@ -327,7 +349,9 @@ struct NLEClipTransitionTimelineMaskShape: Shape {
         case .bowtie:
             return NLEClipTransitionBowtieShape().path(in: rect)
         case .none:
-            return Path()
+            return kind.isKnown
+                ? NLEClipTransitionBowtieShape().path(in: rect)
+                : Path()
         }
     }
 }
@@ -531,14 +555,12 @@ struct NLEClipStripView: View {
                     clipButton(cachedSelectedBlock)
                 }
                 if let cachedSelectedTransitionOverlap {
-                    transitionSegmentControl(
-                        NLEClipTransitionSegment(
-                            overlap: cachedSelectedTransitionOverlap,
-                            durationFrames:
-                                cachedSelectedTransitionOverlap.transition
-                                    .durationFrames
-                        )
+                    let segment = NLEClipTransitionSegment(
+                        overlap: cachedSelectedTransitionOverlap,
+                        durationFrames:
+                            cachedSelectedTransitionOverlap.transition.durationFrames
                     )
+                    transitionControls(for: segment)
                 } else if let selectedTransitionPair,
                           let cachedSelectedTransitionSeamFrame,
                           transitionByPair[selectedTransitionPair] == nil {
@@ -560,7 +582,7 @@ struct NLEClipStripView: View {
                 }
 
                 ForEach(visibleTransitionSegments) { segment in
-                    transitionSegmentControl(segment)
+                    transitionControls(for: segment)
                 }
             }
 
@@ -691,63 +713,37 @@ struct NLEClipStripView: View {
         }
     }
 
+    @ViewBuilder
+    private func transitionControls(for segment: NLEClipTransitionSegment) -> some View {
+        transitionSegmentControl(segment)
+        transitionAppliedButton(segment)
+    }
+
     private func transitionSegmentControl(
         _ segment: NLEClipTransitionSegment
     ) -> some View {
         let startX = contentX(forFrame: segment.overlap.timelineStartFrame)
         let endX = contentX(forFrame: segment.overlap.timelineEndFrame)
         let width = max(1, endX - startX)
-        let interactionWidth = max(
-            width,
-            BoundaryHandleInteractionTuning.touchTargetSize
-        )
-        let visualInset = (interactionWidth - width) / 2
         let isSelected = selectedTransitionPair == segment.pair
-        let bowtieVisualSize = NLEClipTransitionBoundaryHitTestingPolicy.visualSize * 1.3
         return ZStack {
-            ZStack {
-                NLEClipTransitionTimelineMaskShape(
-                    kind: segment.overlap.transition.kind
-                )
-                    .fill(Color.green.opacity(0.50))
-                NLEClipTransitionHandleChrome(
-                    size: bowtieVisualSize,
-                    isSelected: isSelected,
-                    isPressed: false
-                ) {
-                    NLEClipTransitionTimelineMaskShape(
-                        kind: segment.overlap.transition.kind
-                    )
-                        .fill(editorInterfaceSettings.palette.accentPrimary)
-                        .padding(3)
-                }
-                    .position(
-                        x: max(0, min(width, contentX(forFrame: segment.overlap.editPointFrame) - startX)),
-                        y: trimHandleSurfaceHeight / 2
-                    )
-                if isSelected {
-                    Rectangle()
-                        .stroke(
-                            editorInterfaceSettings.palette.accentPrimary,
-                            lineWidth: 2
-                        )
-                }
-            }
-            .frame(width: width, height: trimHandleSurfaceHeight)
-            .position(
-                x: interactionWidth / 2,
-                y: trimHandleSurfaceHeight / 2
+            NLEClipTransitionTimelineMaskShape(
+                kind: segment.overlap.transition.kind
             )
+                .fill(Color.green.opacity(0.50))
+            if isSelected {
+                Rectangle()
+                    .stroke(
+                        editorInterfaceSettings.palette.accentPrimary,
+                        lineWidth: 2
+                    )
+            }
         }
-        .frame(width: interactionWidth, height: trimHandleSurfaceHeight)
+        .frame(width: width, height: trimHandleSurfaceHeight)
         .contentShape(Rectangle())
         .gesture(
             SpatialTapGesture().onEnded { value in
-                let visualLocalX = value.location.x - visualInset
-                let fraction = max(
-                    0,
-                    min(1, visualLocalX / max(width, 1))
-                )
+                let fraction = max(0, min(1, value.location.x / max(width, 1)))
                 let tappedFrame = segment.overlap.timelineStartFrame + Int(
                     (CGFloat(segment.durationFrames) * fraction).rounded(.down)
                 )
@@ -760,13 +756,66 @@ struct NLEClipStripView: View {
         .accessibilityLabel(
             appUILocalization.text(AppUIStrings.clipTransitionDissolveTitle)
         )
-        .accessibilityValue("\(segment.durationFrames)")
         .accessibilityIdentifier("segment.nle_clip.transition.\(segment.id)")
         .position(
             x: (startX + endX) / 2,
             y: trimHandleSurfaceHeight / 2
         )
         .zIndex(7)
+    }
+
+    private func transitionAppliedButton(
+        _ segment: NLEClipTransitionSegment
+    ) -> some View {
+        let isSelected = selectedTransitionPair == segment.pair
+        let bowtieFill = SubtitleBoundaryHandleVisualState.resolve(
+            kind: .diamond,
+            isSelected: isSelected
+        ).fill
+        let bowtieInk: Color = NLEClipTransitionBowtieContrast.usesDarkInk(on: bowtieFill)
+            ? .black : .white
+        return Button {
+            AutomationLogger.shared.log(
+                "nle_clip_transition_applied_button_tapped",
+                fields: [
+                    "left_clip_id": .string(segment.pair.leftClipID),
+                    "right_clip_id": .string(segment.pair.rightClipID)
+                ]
+            )
+            onSelectClipTransition(segment.pair, segment.overlap.editPointFrame)
+            onRequestNewClipTransition(segment.pair)
+        } label: {
+            Rectangle()
+                .fill(Color.clear)
+                .frame(
+                    width: BoundaryHandleInteractionTuning.touchTargetSize,
+                    height: BoundaryHandleInteractionTuning.touchTargetSize
+                )
+                .overlay {
+                    NLEClipTransitionHandleChrome(
+                        size: NLEClipTransitionBoundaryHitTestingPolicy.visualSize * 1.3,
+                        isSelected: isSelected,
+                        isPressed: false
+                    ) {
+                        NLEClipTransitionBowtieShape()
+                            .fill(bowtieInk)
+                            .padding(3)
+                    }
+                    .allowsHitTesting(false)
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(
+            appUILocalization.text(AppUIStrings.clipTransitionBoundaryHandleTitle)
+        )
+        .accessibilityValue("\(segment.durationFrames)")
+        .accessibilityIdentifier("button.nle_clip.transition_applied.\(segment.id)")
+        .position(
+            x: contentX(forFrame: segment.overlap.editPointFrame),
+            y: Self.height
+        )
+        .zIndex(8)
     }
 
     private func sharedTransitionBoundaryControl(

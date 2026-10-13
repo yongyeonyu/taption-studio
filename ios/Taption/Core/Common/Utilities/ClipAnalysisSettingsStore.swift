@@ -19,6 +19,34 @@ enum ClipAnalysisSettingsStore {
     private static let subtitleAutoSnapKey = "taption.clipAnalysis.subtitleAutoSnapToCut"
     private static let silenceCutSplitKey = "taption.clipAnalysis.silenceCutSplit"
     private static let silenceCutAutoDeleteKey = "taption.clipAnalysis.silenceCutAutoDelete"
+    private static let silenceCutMinimumSecondsKey = "taption.clipAnalysis.silenceCutMinimumSeconds"
+    private static let silenceCutSpeechGuardSecondsKey = "taption.clipAnalysis.silenceCutSpeechGuardSeconds"
+
+    static func loadSilenceCutMinimumSeconds() -> Double {
+        guard let value = UserDefaults.standard.object(forKey: silenceCutMinimumSecondsKey)
+            as? Double else { return SilenceCutFramePolicy.defaultMinimumSilenceSeconds }
+        return SilenceCutFramePolicy.normalizedMinimumSilenceSeconds(value)
+    }
+
+    static func saveSilenceCutMinimumSeconds(_ value: Double) {
+        UserDefaults.standard.set(
+            SilenceCutFramePolicy.normalizedMinimumSilenceSeconds(value),
+            forKey: silenceCutMinimumSecondsKey
+        )
+    }
+
+    static func loadSilenceCutSpeechGuardSeconds() -> Double {
+        guard let value = UserDefaults.standard.object(forKey: silenceCutSpeechGuardSecondsKey)
+            as? Double else { return SilenceCutFramePolicy.defaultSpeechGuardSeconds }
+        return SilenceCutFramePolicy.normalizedSpeechGuardSeconds(value)
+    }
+
+    static func saveSilenceCutSpeechGuardSeconds(_ value: Double) {
+        UserDefaults.standard.set(
+            SilenceCutFramePolicy.normalizedSpeechGuardSeconds(value),
+            forKey: silenceCutSpeechGuardSecondsKey
+        )
+    }
 
     static func loadSilenceCutSplitEnabled() -> Bool {
         UserDefaults.standard.bool(forKey: silenceCutSplitKey)

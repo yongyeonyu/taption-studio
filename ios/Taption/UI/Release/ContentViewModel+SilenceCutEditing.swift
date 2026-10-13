@@ -21,7 +21,9 @@ extension ContentViewModel {
         let silence = SilenceCutFramePolicy.removableRanges(
             speechRanges: waveformSpeechRanges,
             totalFrames: totalFrames,
-            fps: fps
+            fps: fps,
+            minimumSilenceSeconds: silenceCutMinimumSeconds,
+            speechGuardSeconds: silenceCutSpeechGuardSeconds
         )
         guard !silence.isEmpty else {
             logAutomation("silence_cut_apply_completed", fields: [

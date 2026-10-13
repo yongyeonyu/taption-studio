@@ -2506,6 +2506,65 @@ final class TaptionUITests: XCTestCase {
         XCTAssertFalse(popupPanel.exists, "Tapping the staged trim handle should arm the edge without opening merge actions")
     }
 
+    @MainActor
+    func testAppliedTransitionBowtieReopensEditorForcedFixture() throws {
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: [
+                "AISS_FORCE_NLE_MULTICLIP_FIXTURE": "1",
+                "TAPTION_NLE_CLIP_TRIM_DIAGNOSTICS": "1"
+            ]
+        )
+        let boundary = app.descendants(matching: .any).matching(
+            NSPredicate(
+                format: "identifier BEGINSWITH %@",
+                "button.nle_clip.transition."
+            )
+        ).firstMatch
+        XCTAssertTrue(boundary.waitForExistence(timeout: 15), "Missing hard-cut transition button")
+        boundary.tap()
+
+        let popup = app.descendants(matching: .any)["popup.clip_transition.editor"].firstMatch
+        XCTAssertTrue(popup.waitForExistence(timeout: 8), "Hard cut did not open transition editor")
+        let apply = app.buttons["button.clip_transition.apply"].firstMatch
+        XCTAssertTrue(apply.waitForExistence(timeout: 5))
+        apply.tap()
+
+        let bowtie = app.descendants(matching: .any).matching(
+            NSPredicate(
+                format: "identifier BEGINSWITH %@",
+                "button.nle_clip.transition_applied."
+            )
+        ).firstMatch
+        XCTAssertTrue(bowtie.waitForExistence(timeout: 8), "Applied bowtie disappeared")
+        // The retained timeline layer can report its previous accessibility
+        // frame while the viewport settles after Apply. Hit the visible
+        // centered control in this fixed two-clip fixture.
+        let visibleBowtie = app.coordinate(
+            withNormalizedOffset: CGVector(dx: 0.5, dy: 0.495)
+        )
+        visibleBowtie.tap()
+        XCTAssertTrue(popup.waitForExistence(timeout: 8), "Applied bowtie did not reopen editor")
+
+        let push = app.buttons["tile.clip_transition.push"].firstMatch
+        XCTAssertTrue(push.waitForExistence(timeout: 5))
+        // In this fixed iPad fixture the card is the third-row left tile.
+        // The animated LazyVGrid can publish a stale AX hit frame while the
+        // visible tile is stable, so exercise the actual on-screen hit area.
+        app.coordinate(
+            withNormalizedOffset: CGVector(dx: 0.395, dy: 0.605)
+        ).tap()
+        XCTAssertTrue(push.isSelected, "Visible Push card did not select Push")
+        apply.tap()
+        visibleBowtie.tap()
+        XCTAssertTrue(popup.waitForExistence(timeout: 8))
+        XCTAssertTrue(push.isSelected, "Reopened editor did not keep the replacement effect")
+
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "transition-bowtie-reopened-with-push"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+    }
+
     /// Owner 2026-07-25 ("클립이 줄어들기는 되지만 늘어나지는 않음"): the mirror of
     /// the shorten drag below. A slow OUTWARD drag crosses the merge long-press
     /// timer before it travels far enough to cancel that recognizer, and the

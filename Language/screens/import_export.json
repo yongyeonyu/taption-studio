@@ -131,9 +131,9 @@
     },
     {
       "variable": "batchCaptionQueueCutExport",
-      "source": "Cut Export",
-      "eng": "Cut Export",
-      "kor": "컷 영상 내보내기",
+      "source": "Speed Cut Export",
+      "eng": "Speed Cut Export",
+      "kor": "스피드 컷 출력",
       "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
     },
     {
@@ -187,9 +187,16 @@
     },
     {
       "variable": "batchCaptionQueueSubtitleVideoOutput",
-      "source": "Subtitle Video Output",
-      "eng": "Subtitle Video Output",
-      "kor": "자막 영상 출력",
+      "source": "Subtitle Video",
+      "eng": "Subtitle Video",
+      "kor": "자막 영상",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "batchCaptionQueueBurnedVideoOutput",
+      "source": "Subtitles + Cut Video",
+      "eng": "Subtitles + Cut Video",
+      "kor": "자막+컷 영상",
       "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
     },
     {

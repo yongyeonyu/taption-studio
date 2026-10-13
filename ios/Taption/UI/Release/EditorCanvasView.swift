@@ -215,6 +215,8 @@ struct EditorCanvasView: View {
     let autoCutBoundaryDuringVADEnabled: Bool
     var silenceCutSplitEnabled: Bool = false
     var silenceCutAutoDeleteEnabled: Bool = false
+    var silenceCutMinimumSeconds: Double = SilenceCutFramePolicy.defaultMinimumSilenceSeconds
+    var silenceCutSpeechGuardSeconds: Double = SilenceCutFramePolicy.defaultSpeechGuardSeconds
     let subtitleAutoSnapToCutEnabled: Bool
     let clipAnalysisProgress: Double?
     let clipAnalysisProgressDetail: VideoClipAnalysisProgressDetail?
@@ -223,6 +225,8 @@ struct EditorCanvasView: View {
     let onChangeAutoCutBoundaryDuringVAD: (Bool) -> Void
     var onChangeSilenceCutSplit: (Bool) -> Void = { _ in }
     var onChangeSilenceCutAutoDelete: (Bool) -> Void = { _ in }
+    var onChangeSilenceCutMinimumSeconds: (Double) -> Void = { _ in }
+    var onChangeSilenceCutSpeechGuardSeconds: (Double) -> Void = { _ in }
     let onChangeSubtitleAutoSnapToCut: (Bool) -> Void
     let onResetNLETimelineForFreshVAD: () -> Void
     let onStartSpeakerDiarization: () -> Void

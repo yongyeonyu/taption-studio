@@ -8,6 +8,84 @@ extension Notification.Name {
     )
 }
 
+private struct SilenceCutTimingControl: View {
+    let title: String
+    let detail: String
+    let value: Double
+    let range: ClosedRange<Double>
+    let accessibilityID: String
+    let normalize: (Double) -> Double
+    let onCommit: (Double) -> Void
+
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.appUILocalization) private var appUILocalization
+    @State private var draftValue: Double
+    @State private var isDragging = false
+
+    init(title: String, detail: String, value: Double, range: ClosedRange<Double>,
+         accessibilityID: String, normalize: @escaping (Double) -> Double,
+         onCommit: @escaping (Double) -> Void) {
+        self.title = title
+        self.detail = detail
+        self.value = value
+        self.range = range
+        self.accessibilityID = accessibilityID
+        self.normalize = normalize
+        self.onCommit = onCommit
+        self._draftValue = State(initialValue: normalize(value))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title)
+                        .font(.system(size: TaptionTypographyMetrics.panelTitleFontSize,
+                                      weight: .semibold))
+                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                    Text(detail)
+                        .font(.system(size: TaptionTypographyMetrics.metadataFontSize))
+                        .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Text(formattedValue)
+                    .font(.system(size: TaptionTypographyMetrics.timecodeFontSize,
+                                  weight: .semibold, design: .monospaced))
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+            }
+            Slider(value: $draftValue, in: range, step: 0.1) { editing in
+                isDragging = editing
+                if !editing {
+                    let committed = normalize(draftValue)
+                    draftValue = committed
+                    onCommit(committed)
+                }
+            }
+            .tint(editorInterfaceSettings.palette.accentPrimary)
+            .accessibilityLabel(title)
+            .accessibilityValue(formattedValue)
+            .accessibilityIdentifier(accessibilityID)
+        }
+        .padding(10)
+        .background(editorInterfaceSettings.palette.panelBackgroundAlt)
+        .clipShape(RoundedRectangle(
+            cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+            style: .continuous
+        ))
+        .onChange(of: value) { _, newValue in
+            if !isDragging { draftValue = normalize(newValue) }
+        }
+    }
+
+    private var formattedValue: String {
+        appUILocalization.text(
+            AppUIStrings.silenceCutSecondsValue,
+            replacements: ["{value1}": String(format: "%.1f", draftValue)]
+        )
+    }
+}
+
 /// The merged 자동 자막 (Auto Caption) menu.
 ///
 /// One menu now owns all analysis functions. The 영상 분석 popup's settings
@@ -37,6 +115,8 @@ struct WaveformVADRunPopupView: View {
     let subtitleAutoSnapEnabled: Bool
     let silenceCutSplitEnabled: Bool
     let silenceCutAutoDeleteEnabled: Bool
+    let silenceCutMinimumSeconds: Double
+    let silenceCutSpeechGuardSeconds: Double
     let clipAnalysisProgress: Double?
     let clipAnalysisProgressDetail: VideoClipAnalysisProgressDetail?
     let canStartSpeakerRecognition: Bool
@@ -82,6 +162,8 @@ struct WaveformVADRunPopupView: View {
     let onChangeSubtitleAutoSnap: (Bool) -> Void
     let onChangeSilenceCutSplit: (Bool) -> Void
     let onChangeSilenceCutAutoDelete: (Bool) -> Void
+    let onChangeSilenceCutMinimumSeconds: (Double) -> Void
+    let onChangeSilenceCutSpeechGuardSeconds: (Double) -> Void
     let onStartClipAnalysis: () -> Void
     let onStartSpeakerRecognition: () -> Void
     let onSetVADEnabled: (Bool) -> Void
@@ -142,6 +224,8 @@ struct WaveformVADRunPopupView: View {
         subtitleAutoSnapEnabled: Bool = true,
         silenceCutSplitEnabled: Bool = false,
         silenceCutAutoDeleteEnabled: Bool = false,
+        silenceCutMinimumSeconds: Double = SilenceCutFramePolicy.defaultMinimumSilenceSeconds,
+        silenceCutSpeechGuardSeconds: Double = SilenceCutFramePolicy.defaultSpeechGuardSeconds,
         clipAnalysisProgress: Double? = nil,
         clipAnalysisProgressDetail: VideoClipAnalysisProgressDetail? = nil,
         canStartSpeakerRecognition: Bool = false,
@@ -176,6 +260,8 @@ struct WaveformVADRunPopupView: View {
         onChangeSubtitleAutoSnap: @escaping (Bool) -> Void = { _ in },
         onChangeSilenceCutSplit: @escaping (Bool) -> Void = { _ in },
         onChangeSilenceCutAutoDelete: @escaping (Bool) -> Void = { _ in },
+        onChangeSilenceCutMinimumSeconds: @escaping (Double) -> Void = { _ in },
+        onChangeSilenceCutSpeechGuardSeconds: @escaping (Double) -> Void = { _ in },
         onStartClipAnalysis: @escaping () -> Void = {},
         onStartSpeakerRecognition: @escaping () -> Void = {},
         onSetVADEnabled: @escaping (Bool) -> Void = { _ in },
@@ -216,6 +302,8 @@ struct WaveformVADRunPopupView: View {
         self.subtitleAutoSnapEnabled = subtitleAutoSnapEnabled
         self.silenceCutSplitEnabled = silenceCutSplitEnabled
         self.silenceCutAutoDeleteEnabled = silenceCutAutoDeleteEnabled
+        self.silenceCutMinimumSeconds = silenceCutMinimumSeconds
+        self.silenceCutSpeechGuardSeconds = silenceCutSpeechGuardSeconds
         self.clipAnalysisProgress = clipAnalysisProgress
         self.clipAnalysisProgressDetail = clipAnalysisProgressDetail
         self.canStartSpeakerRecognition = canStartSpeakerRecognition
@@ -247,6 +335,8 @@ struct WaveformVADRunPopupView: View {
         self.onChangeSubtitleAutoSnap = onChangeSubtitleAutoSnap
         self.onChangeSilenceCutSplit = onChangeSilenceCutSplit
         self.onChangeSilenceCutAutoDelete = onChangeSilenceCutAutoDelete
+        self.onChangeSilenceCutMinimumSeconds = onChangeSilenceCutMinimumSeconds
+        self.onChangeSilenceCutSpeechGuardSeconds = onChangeSilenceCutSpeechGuardSeconds
         self.onStartClipAnalysis = onStartClipAnalysis
         self.onStartSpeakerRecognition = onStartSpeakerRecognition
         self.onSetVADEnabled = onSetVADEnabled
@@ -1047,6 +1137,26 @@ struct WaveformVADRunPopupView: View {
                 onChangeSilenceCutSplit(!silenceCutSplitEnabled)
             }
             .disabled(isAnalyzing)
+            SilenceCutTimingControl(
+                title: uiText(AppUIStrings.silenceCutMinimumTitle),
+                detail: uiText(AppUIStrings.silenceCutMinimumDetail),
+                value: silenceCutMinimumSeconds,
+                range: 0.1...3.0,
+                accessibilityID: "slider.auto_caption_menu.silence_minimum",
+                normalize: SilenceCutFramePolicy.normalizedMinimumSilenceSeconds,
+                onCommit: onChangeSilenceCutMinimumSeconds
+            )
+            .disabled(isAnyNonAudioRunActive)
+            SilenceCutTimingControl(
+                title: uiText(AppUIStrings.silenceCutSpeechMarginTitle),
+                detail: uiText(AppUIStrings.silenceCutSpeechMarginDetail),
+                value: silenceCutSpeechGuardSeconds,
+                range: 0.1...1.0,
+                accessibilityID: "slider.auto_caption_menu.speech_margin",
+                normalize: SilenceCutFramePolicy.normalizedSpeechGuardSeconds,
+                onCommit: onChangeSilenceCutSpeechGuardSeconds
+            )
+            .disabled(isAnyNonAudioRunActive)
             tabDescription(
                 title: uiText(AppUIStrings.silenceCutAutoDeleteTitle),
                 detail: uiText(AppUIStrings.silenceCutAutoDeleteDetail),

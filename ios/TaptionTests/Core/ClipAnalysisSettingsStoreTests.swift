@@ -75,17 +75,43 @@ import XCTest
         XCTAssertFalse(ClipAnalysisSettingsStore.loadSilenceCutAutoDeleteEnabled())
     }
 
+    func testSilenceTimingDefaultsAndSavedValuesStayWithinSliderSteps() {
+        let defaults = UserDefaults.standard
+        let minimumKey = "taption.clipAnalysis.silenceCutMinimumSeconds"
+        let marginKey = "taption.clipAnalysis.silenceCutSpeechGuardSeconds"
+        let previousMinimum = defaults.object(forKey: minimumKey)
+        let previousMargin = defaults.object(forKey: marginKey)
+        defer {
+            if let previousMinimum { defaults.set(previousMinimum, forKey: minimumKey) }
+            else { defaults.removeObject(forKey: minimumKey) }
+            if let previousMargin { defaults.set(previousMargin, forKey: marginKey) }
+            else { defaults.removeObject(forKey: marginKey) }
+        }
+        defaults.removeObject(forKey: minimumKey)
+        defaults.removeObject(forKey: marginKey)
+        XCTAssertEqual(ClipAnalysisSettingsStore.loadSilenceCutMinimumSeconds(), 0.5)
+        XCTAssertEqual(ClipAnalysisSettingsStore.loadSilenceCutSpeechGuardSeconds(), 0.2)
+        ClipAnalysisSettingsStore.saveSilenceCutMinimumSeconds(2.84)
+        ClipAnalysisSettingsStore.saveSilenceCutSpeechGuardSeconds(1.2)
+        XCTAssertEqual(ClipAnalysisSettingsStore.loadSilenceCutMinimumSeconds(), 2.8)
+        XCTAssertEqual(ClipAnalysisSettingsStore.loadSilenceCutSpeechGuardSeconds(), 1.0)
+    }
+
     func testProjectSettingsKeepSilenceDependencyAndDecodeOlderDocuments() throws {
         let data = try JSONEncoder().encode(TaptionProjectUserSettingsAsset.default)
         var object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
         object.removeValue(forKey: "silence_cut_split_enabled")
         object.removeValue(forKey: "silence_cut_auto_delete_enabled")
+        object.removeValue(forKey: "silence_cut_minimum_seconds")
+        object.removeValue(forKey: "silence_cut_speech_guard_seconds")
         let legacy = try JSONDecoder().decode(
             TaptionProjectUserSettingsAsset.self,
             from: JSONSerialization.data(withJSONObject: object)
         )
         XCTAssertFalse(legacy.silenceCutSplitEnabled)
         XCTAssertFalse(legacy.silenceCutAutoDeleteEnabled)
+        XCTAssertEqual(legacy.silenceCutMinimumSeconds, 0.5)
+        XCTAssertEqual(legacy.silenceCutSpeechGuardSeconds, 0.2)
 
         object["silence_cut_auto_delete_enabled"] = true
         let restored = try JSONDecoder().decode(
@@ -94,5 +120,13 @@ import XCTest
         )
         XCTAssertTrue(restored.silenceCutSplitEnabled)
         XCTAssertTrue(restored.silenceCutAutoDeleteEnabled)
+        object["silence_cut_minimum_seconds"] = 2.2
+        object["silence_cut_speech_guard_seconds"] = 0.6
+        let configured = try JSONDecoder().decode(
+            TaptionProjectUserSettingsAsset.self,
+            from: JSONSerialization.data(withJSONObject: object)
+        )
+        XCTAssertEqual(configured.silenceCutMinimumSeconds, 2.2)
+        XCTAssertEqual(configured.silenceCutSpeechGuardSeconds, 0.6)
     }
 }

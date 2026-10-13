@@ -54,7 +54,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
     }
 
     enum PickerPurpose: String, Identifiable {
-        case files, folder, photosOutput, grantFolder, collectionFolder, openCollection, cutOutputFolder, queueOutputFolder
+        case files, folder, photosOutput, grantFolder, collectionFolder, unifiedFolder, openCollection, cutOutputFolder, queueOutputFolder
         var id: String { rawValue }
     }
 
@@ -327,6 +327,45 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         Task { await persist() }
     }
 
+    func setUnifiedFolder(_ url: URL) async {
+        guard canEditQueue else { return }
+        let previous = job
+        let dismissalID = panelDismissalID
+        let needsCollection = previous.collectionFolder == nil
+        isImporting = true
+        defer { isImporting = false }
+        let accessed = url.startAccessingSecurityScopedResource()
+        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+        do {
+            if needsCollection { try await prepareCollectionTransition() }
+            guard ownsFolderSelection(previous, dismissalID: dismissalID) else { return }
+            var updated = previous
+            updated.folderAccesses.removeAll {
+                BatchCaptionQueueSourceResolver.sameFolder((try? $0.resolve()) ?? $0.url, url)
+            }
+            updated.folderAccesses.append(.init(url: url))
+            updated.photosOutputFolder = .init(url: url)
+            if needsCollection {
+                let destination = url.appendingPathComponent("TaptionCollection-" + previous.id.uuidString)
+                try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+                updated.collectionFolder = .init(url: destination)
+            }
+            let previousRequestedFolderURL = requestedFolderURL
+            job = updated
+            requestedFolderURL = url
+            do { try await store.save(updated) }
+            catch {
+                if job == updated && panelDismissalID == dismissalID {
+                    job = previous
+                    requestedFolderURL = previousRequestedFolderURL
+                }
+                throw error
+            }
+            guard job == updated, panelDismissalID == dismissalID, !isPanelDismissed else { return }
+            if needsCollection { try await publishCollectionProjects(updated) }
+        } catch { message = error.localizedDescription }
+    }
+
     func remove(_ id: UUID) {
         guard let item = job.items.first(where: { $0.id == id }), canRemove(item) else { return }
         var updated = job
@@ -423,21 +462,34 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
 
     func setCollectionFolder(_ selectedFolder: URL) async {
         guard canChooseCollectionFolder else { return }
+        let previous = job
+        let dismissalID = panelDismissalID
         isImporting = true
         defer { isImporting = false }
         let accessed = selectedFolder.startAccessingSecurityScopedResource()
         defer { if accessed { selectedFolder.stopAccessingSecurityScopedResource() } }
         do {
             try await prepareCollectionTransition()
-            var updated = job
-            let destination = selectedFolder.appendingPathComponent("TaptionCollection-" + job.id.uuidString)
+            guard ownsFolderSelection(previous, dismissalID: dismissalID) else { return }
+            var updated = previous
+            let destination = selectedFolder.appendingPathComponent("TaptionCollection-" + previous.id.uuidString)
             // Capture the bookmark after the granted child directory exists.
             try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
             updated.collectionFolder = .init(url: destination)
-            try await store.save(updated)
             job = updated
+            do { try await store.save(updated) }
+            catch {
+                if job == updated && panelDismissalID == dismissalID { job = previous }
+                throw error
+            }
+            guard job == updated, panelDismissalID == dismissalID, !isPanelDismissed else { return }
             try await publishCollectionProjects(updated)
         } catch { message = error.localizedDescription }
+    }
+
+    private func ownsFolderSelection(_ previous: BatchCaptionQueueJob, dismissalID: UUID) -> Bool {
+        job == previous && panelDismissalID == dismissalID
+            && !isPanelDismissed && !isStopping && !isForegroundOpening && task == nil
     }
 
     func openCollection(_ url: URL, selectedItemID: UUID? = nil) async {

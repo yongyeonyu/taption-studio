@@ -389,6 +389,94 @@
       "por": "N/A", "hin": "N/A", "zho": "N/A"
     },
     {
+      "variable": "clipTransitionNoneSummary",
+      "source": "Cut directly from A to B.",
+      "eng": "Cut directly from A to B.",
+      "kor": "A에서 B로 즉시 전환합니다.",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionCrossDissolveSummary",
+      "source": "Fade A into B.",
+      "eng": "Fade A into B.",
+      "kor": "A가 사라지며 B가 나타납니다.",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionDipToColorSummary",
+      "source": "Pass through a solid color.",
+      "eng": "Pass through a solid color.",
+      "kor": "단색 화면을 거쳐 B로 전환합니다.",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionLinearWipeSummary",
+      "source": "Reveal B across the frame.",
+      "eng": "Reveal B across the frame.",
+      "kor": "한 방향으로 B 화면을 드러냅니다.",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionPushSummary",
+      "source": "B pushes A out of frame.",
+      "eng": "B pushes A out of frame.",
+      "kor": "B가 A를 밀어내며 들어옵니다.",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionSlideSummary",
+      "source": "B slides over A.",
+      "eng": "B slides over A.",
+      "kor": "B가 A 위로 미끄러져 들어옵니다.",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionCrossZoomSummary",
+      "source": "Zoom A and B as they blend.",
+      "eng": "Zoom A and B as they blend.",
+      "kor": "A와 B를 확대하며 겹칩니다.",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionBlurDissolveSummary",
+      "source": "Blur A as B comes into focus.",
+      "eng": "Blur A as B comes into focus.",
+      "kor": "A가 흐려지고 B가 선명해집니다.",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionLumaFadeSummary",
+      "source": "Reveal B by A's brightness.",
+      "eng": "Reveal B by A's brightness.",
+      "kor": "A의 밝은 부분부터 B를 드러냅니다.",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionCircleIrisSummary",
+      "source": "Reveal B through a growing circle.",
+      "eng": "Reveal B through a growing circle.",
+      "kor": "커지는 원 안으로 B를 드러냅니다.",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionABBadgeTitle",
+      "source": "A → B",
+      "eng": "A → B",
+      "kor": "A → B",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
       "variable": "clipTransitionPreviewTitle",
       "source": "A/B Preview",
       "eng": "A/B Preview",

@@ -1616,6 +1616,8 @@ extension EditorCanvasView {
                     subtitleAutoSnapEnabled: subtitleAutoSnapToCutEnabled,
                     silenceCutSplitEnabled: silenceCutSplitEnabled,
                     silenceCutAutoDeleteEnabled: silenceCutAutoDeleteEnabled,
+                    silenceCutMinimumSeconds: silenceCutMinimumSeconds,
+                    silenceCutSpeechGuardSeconds: silenceCutSpeechGuardSeconds,
                     clipAnalysisProgress: clipAnalysisProgress,
                     clipAnalysisProgressDetail: clipAnalysisProgressDetail,
                     canStartSpeakerRecognition: isVideoLoaded && timelineSubtitles.contains {
@@ -1746,6 +1748,8 @@ extension EditorCanvasView {
                         }
                         onChangeSilenceCutAutoDelete(enabled)
                     },
+                    onChangeSilenceCutMinimumSeconds: onChangeSilenceCutMinimumSeconds,
+                    onChangeSilenceCutSpeechGuardSeconds: onChangeSilenceCutSpeechGuardSeconds,
                     onStartClipAnalysis: {
                         guard !isBatchCaptionQueueMode, !isDocumentEditingBlocked else { return }
                         // Background run (owner): start analysis, close the popup so

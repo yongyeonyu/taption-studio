@@ -360,6 +360,161 @@ final class NLEMultisourceCompositionBuilderTests: XCTestCase {
         XCTAssertGreaterThan(lastValue, 150)
     }
 
+    func testTransitionPreservesTopAndBottomAcrossSoloAndOverlapFrames() async throws {
+        let leftURL = temporaryURL(filename: "transition-direction-left.mp4")
+        let rightURL = temporaryURL(filename: "transition-direction-right.mp4")
+        try await makeTinyVideo(
+            at: leftURL,
+            frameCount: 30,
+            topBottomPixelValues: (40, 220)
+        )
+        try await makeTinyVideo(
+            at: rightURL,
+            frameCount: 30,
+            topBottomPixelValues: (90, 170)
+        )
+        let clips = [
+            mappedClip(
+                id: "direction_left",
+                sourceURL: leftURL,
+                displayName: "direction-left.mp4",
+                timelineStartFrame: 0,
+                timelineEndFrame: 30,
+                sourceStartFrame: 0,
+                sourceFrameCount: 30,
+                sourceMediaFrameCount: 30
+            ),
+            mappedClip(
+                id: "direction_right",
+                sourceURL: rightURL,
+                displayName: "direction-right.mp4",
+                order: 1,
+                timelineStartFrame: 30,
+                timelineEndFrame: 60,
+                sourceStartFrame: 0,
+                sourceFrameCount: 30,
+                sourceMediaFrameCount: 30
+            )
+        ]
+        let product = try await NLEMultisourceCompositionBuilder.buildProduct(
+            clips: clips,
+            transitions: [NLEClipTransition(
+                leftClipID: clips[0].id,
+                rightClipID: clips[1].id,
+                durationFrames: 10
+            )],
+            assetForClip: { clip in
+                try XCTUnwrap(clip.sourceURL.map(AVURLAsset.init(url:)))
+            },
+            timelineFPS: 30
+        )
+        let generator = AVAssetImageGenerator(asset: product.composition)
+        generator.videoComposition = try XCTUnwrap(product.videoComposition)
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = .zero
+        let leftSource = AVAssetImageGenerator(asset: AVURLAsset(url: leftURL))
+        let rightSource = AVAssetImageGenerator(asset: AVURLAsset(url: rightURL))
+        for source in [leftSource, rightSource] {
+            source.requestedTimeToleranceBefore = .zero
+            source.requestedTimeToleranceAfter = .zero
+        }
+        let expectedLeft = try rasterTopBottom(
+            (await leftSource.image(at: FrameClockSync.cmTime(for: 5, fps: 30))).image
+        )
+        let expectedRight = try rasterTopBottom(
+            (await rightSource.image(at: FrameClockSync.cmTime(for: 5, fps: 30))).image
+        )
+        for (frame, expected) in [
+            (5, expectedLeft),
+            (20, expectedLeft),
+            (29, expectedRight),
+            (40, expectedRight)
+        ] {
+            let image = try await generator.image(
+                at: FrameClockSync.cmTime(for: frame, fps: 30)
+            ).image
+            let actual = try rasterTopBottom(image)
+            XCTAssertGreaterThan(abs(expected.top - expected.bottom), 50)
+            XCTAssertGreaterThan(abs(actual.top - actual.bottom), 50)
+            XCTAssertEqual(
+                actual.top > actual.bottom,
+                expected.top > expected.bottom,
+                "vertical orientation at frame \(frame)"
+            )
+        }
+    }
+
+    func testTransitionPreservesRotatedSourceCornerOrder() async throws {
+        let leftURL = temporaryURL(filename: "transition-rotated-left.mp4")
+        let rightURL = temporaryURL(filename: "transition-rotated-right.mp4")
+        let rotation = CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: 90, ty: 0)
+        for url in [leftURL, rightURL] {
+            try await makeTinyVideo(
+                at: url,
+                frameCount: 30,
+                preferredTransform: rotation,
+                quadrantPixelValues: (35, 90, 160, 225)
+            )
+        }
+        let clips = [
+            mappedClip(
+                id: "rotated_left",
+                sourceURL: leftURL,
+                displayName: "rotated-left.mp4",
+                timelineStartFrame: 0,
+                timelineEndFrame: 30,
+                sourceStartFrame: 0,
+                sourceFrameCount: 30,
+                sourceMediaFrameCount: 30
+            ),
+            mappedClip(
+                id: "rotated_right",
+                sourceURL: rightURL,
+                displayName: "rotated-right.mp4",
+                order: 1,
+                timelineStartFrame: 30,
+                timelineEndFrame: 60,
+                sourceStartFrame: 0,
+                sourceFrameCount: 30,
+                sourceMediaFrameCount: 30
+            )
+        ]
+        let product = try await NLEMultisourceCompositionBuilder.buildProduct(
+            clips: clips,
+            transitions: [NLEClipTransition(
+                leftClipID: clips[0].id,
+                rightClipID: clips[1].id,
+                durationFrames: 10
+            )],
+            assetForClip: { clip in
+                try XCTUnwrap(clip.sourceURL.map(AVURLAsset.init(url:)))
+            },
+            timelineFPS: 30
+        )
+        let source = AVAssetImageGenerator(asset: AVURLAsset(url: leftURL))
+        source.appliesPreferredTrackTransform = true
+        source.requestedTimeToleranceBefore = .zero
+        source.requestedTimeToleranceAfter = .zero
+        let expected = try rasterCorners(
+            (await source.image(at: FrameClockSync.cmTime(for: 5, fps: 30))).image
+        )
+        let generator = AVAssetImageGenerator(asset: product.composition)
+        generator.videoComposition = try XCTUnwrap(product.videoComposition)
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = .zero
+        for frame in [5, 20, 29, 40] {
+            let image = try await generator.image(
+                at: FrameClockSync.cmTime(for: frame, fps: 30)
+            ).image
+            let actual = try rasterCorners(image)
+            XCTAssertEqual(
+                sortedCornerIndices(actual),
+                sortedCornerIndices(expected),
+                "corner order at frame \(frame): expected \(expected), actual \(actual)"
+            )
+        }
+    }
+
     func testTransitionCompositorAdvertisesHDRCapableBuffers() throws {
         let compositor = NLETransitionVideoCompositor()
         XCTAssertTrue(compositor.supportsHDRSourceFrames)
@@ -1410,7 +1565,10 @@ final class NLEMultisourceCompositionBuilderTests: XCTestCase {
         height: Int = 90,
         frameRate: Int32 = 30,
         frameCount: Int,
-        constantPixelValue: Int? = nil
+        constantPixelValue: Int? = nil,
+        topBottomPixelValues: (top: Int, bottom: Int)? = nil,
+        preferredTransform: CGAffineTransform? = nil,
+        quadrantPixelValues: (Int, Int, Int, Int)? = nil
     ) async throws {
         try FileManager.default.createDirectory(
             at: url.deletingLastPathComponent(),
@@ -1423,6 +1581,9 @@ final class NLEMultisourceCompositionBuilderTests: XCTestCase {
             width: width,
             height: height
         )
+        if let preferredTransform {
+            videoWriter.input.transform = preferredTransform
+        }
 
         XCTAssertTrue(videoWriter.canAddInput)
         videoWriter.addInput()
@@ -1441,7 +1602,9 @@ final class NLEMultisourceCompositionBuilderTests: XCTestCase {
                             width: width,
                             height: height,
                             frame: currentFrame,
-                            constantPixelValue: constantPixelValue
+                            constantPixelValue: constantPixelValue,
+                            topBottomPixelValues: topBottomPixelValues,
+                            quadrantPixelValues: quadrantPixelValues
                         )
                         try videoWriter.append(
                             pixelBuffer,
@@ -1477,7 +1640,9 @@ final class NLEMultisourceCompositionBuilderTests: XCTestCase {
         width: Int,
         height: Int,
         frame: Int,
-        constantPixelValue: Int? = nil
+        constantPixelValue: Int? = nil,
+        topBottomPixelValues: (top: Int, bottom: Int)? = nil,
+        quadrantPixelValues: (Int, Int, Int, Int)? = nil
     ) throws -> CVPixelBuffer {
         var pixelBuffer: CVPixelBuffer?
         let status = CVPixelBufferCreate(
@@ -1507,7 +1672,74 @@ final class NLEMultisourceCompositionBuilderTests: XCTestCase {
             Int32(constantPixelValue ?? ((frame * 17) % 255)),
             byteCount
         )
+        if let quadrantPixelValues {
+            let values = [
+                quadrantPixelValues.0, quadrantPixelValues.1,
+                quadrantPixelValues.2, quadrantPixelValues.3
+            ]
+            for row in 0..<height {
+                let rowBase = baseAddress.advanced(by: row * bytesPerRow)
+                for column in 0..<width {
+                    memset(
+                        rowBase.advanced(by: column * 4),
+                        Int32(values[(row >= height / 2 ? 2 : 0)
+                            + (column >= width / 2 ? 1 : 0)]),
+                        4
+                    )
+                }
+            }
+        } else if let topBottomPixelValues {
+            for row in 0..<height {
+                memset(
+                    baseAddress.advanced(by: row * bytesPerRow),
+                    Int32(row < height / 2
+                        ? topBottomPixelValues.top
+                        : topBottomPixelValues.bottom),
+                    bytesPerRow
+                )
+            }
+        }
         return pixelBuffer
+    }
+
+    private func rasterTopBottom(_ image: CGImage) throws -> (top: Int, bottom: Int) {
+        var pixels = [UInt8](repeating: 0, count: 8)
+        try pixels.withUnsafeMutableBytes { bytes in
+            let context = try XCTUnwrap(CGContext(
+                data: bytes.baseAddress,
+                width: 1,
+                height: 2,
+                bitsPerComponent: 8,
+                bytesPerRow: 4,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ))
+            context.interpolationQuality = .none
+            context.draw(image, in: CGRect(x: 0, y: 0, width: 1, height: 2))
+        }
+        return (Int(pixels[0]), Int(pixels[4]))
+    }
+
+    private func rasterCorners(_ image: CGImage) throws -> [Int] {
+        var pixels = [UInt8](repeating: 0, count: 16)
+        try pixels.withUnsafeMutableBytes { bytes in
+            let context = try XCTUnwrap(CGContext(
+                data: bytes.baseAddress,
+                width: 2,
+                height: 2,
+                bitsPerComponent: 8,
+                bytesPerRow: 8,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ))
+            context.interpolationQuality = .none
+            context.draw(image, in: CGRect(x: 0, y: 0, width: 2, height: 2))
+        }
+        return [0, 4, 8, 12].map { Int(pixels[$0]) }
+    }
+
+    private func sortedCornerIndices(_ values: [Int]) -> [Int] {
+        values.indices.sorted { values[$0] < values[$1] }
     }
 
     private func averageRGB(_ image: CGImage) throws -> Int {

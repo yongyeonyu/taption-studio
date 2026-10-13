@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 import TaptionCoreEngine
 @testable import Taption
@@ -52,6 +53,76 @@ struct ClipTransitionEditorTests {
         #expect(model.nleClipTransitionEditPresentation?.audioMode == .equalPower)
         #expect(model.nleClipTransitions.isEmpty)
         #expect(model.nleClipTransitionPreviewTransitions?.count == 1)
+    }
+
+    @Test func appliedTransitionCanReopenWithItsCurrentEffectAndBeReplaced() {
+        let model = ContentViewModel(previewMode: true)
+        model.nleTimelinePrimaryFPS = 30
+        model.nleTimelineClips = transitionClips
+
+        model.beginNLEClipTransitionEdit(pair: pair)
+        model.applyNLEClipTransitionEdit()
+        #expect(model.nleClipTransitionEditPresentation == nil)
+        #expect(model.nleClipTransitions.first?.kind == .dissolve)
+
+        model.beginNLEClipTransitionEdit(pair: pair)
+        #expect(model.nleClipTransitionEditPresentation?.effect == .dissolve)
+        model.setNLEClipTransitionEffect(.effect(.push))
+        model.applyNLEClipTransitionEdit()
+        #expect(model.nleClipTransitions.count == 1)
+        #expect(model.nleClipTransitions.first?.kind == .push)
+    }
+
+    @Test func everyEffectArtworkStartsWithAAndEndsWithB() throws {
+        for kind in NLEClipTransition.Kind.allCases {
+            let parameters = NLETransitionEffectDispatch.effectDescriptor(for: kind)?
+                .defaultParameters ?? []
+            let first = try artworkAverageColor(
+                kind: kind,
+                parameters: parameters,
+                progress: 0
+            )
+            let last = try artworkAverageColor(
+                kind: kind,
+                parameters: parameters,
+                progress: 1
+            )
+            #expect(first.blue > first.red, "A must be visible for \(kind.rawValue)")
+            #expect(last.red > last.blue, "B must be visible for \(kind.rawValue)")
+        }
+    }
+
+    @Test func circleIrisArtworkUsesConfiguredCenterAndReverseAtMidpoint() throws {
+        let leftCenter = try #require(NLETransitionEffectParameter(
+            key: "centerX", value: "0.1"
+        ))
+        let rightCenter = try #require(NLETransitionEffectParameter(
+            key: "centerX", value: "0.9"
+        ))
+        let reversed = try #require(NLETransitionEffectParameter(
+            key: "reverse", value: "true"
+        ))
+        let left = try artworkPixelColor(
+            kind: .circleIris,
+            parameters: [leftCenter],
+            progress: 0.35,
+            x: 20
+        )
+        let right = try artworkPixelColor(
+            kind: .circleIris,
+            parameters: [rightCenter],
+            progress: 0.35,
+            x: 20
+        )
+        let reverse = try artworkPixelColor(
+            kind: .circleIris,
+            parameters: [leftCenter, reversed],
+            progress: 0.35,
+            x: 20
+        )
+        #expect(left.red > left.blue)
+        #expect(right.blue > right.red)
+        #expect(reverse.blue > reverse.red)
     }
 
     @Test func unavailableAudioProbeDoesNotEraseAnExistingAudioMode() async {
@@ -391,9 +462,11 @@ struct ClipTransitionEditorTests {
 
         #expect(NLEClipTransitionEffectCatalog.allDefinitions.count == 9)
         #expect(source.contains("LazyVGrid("))
-        #expect(source.contains("VideoPlayer(player: previewPlayer)"))
+        #expect(source.contains("TimelineView(.animation("))
+        #expect(source.contains("effectTile(choice, progress: progress)"))
+        #expect(!source.contains("private var previewCard"))
+        #expect(!source.contains("VideoPlayer(player: previewPlayer)"))
         #expect(source.contains("slider.horizontal.3"))
-        #expect(source.contains("onSetPreviewProgress"))
         #expect(!browser.contains("durationAndAudioControls"))
         #expect(source.contains("advancedPanel"))
         #expect(source.contains("durationAndAudioControls"))
@@ -894,6 +967,72 @@ struct ClipTransitionEditorTests {
             contentsOf: iosRoot.appendingPathComponent(path),
             encoding: .utf8
         )
+    }
+
+    private func artworkAverageColor(
+        kind: NLEClipTransition.Kind,
+        parameters: [NLETransitionEffectParameter],
+        progress: Double
+    ) throws -> (red: Int, blue: Int) {
+        let renderer = ImageRenderer(content:
+            ClipTransitionEffectArtwork(
+                kind: kind,
+                parameters: parameters,
+                progress: progress
+            )
+            .frame(width: 160, height: 90)
+        )
+        renderer.scale = 1
+        let image = try #require(renderer.uiImage?.cgImage)
+        var pixel = [UInt8](repeating: 0, count: 4)
+        try pixel.withUnsafeMutableBytes { bytes in
+            let context = try #require(CGContext(
+                data: bytes.baseAddress,
+                width: 1,
+                height: 1,
+                bitsPerComponent: 8,
+                bytesPerRow: 4,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        }
+        return (red: Int(pixel[0]), blue: Int(pixel[2]))
+    }
+
+    private func artworkPixelColor(
+        kind: NLEClipTransition.Kind,
+        parameters: [NLETransitionEffectParameter],
+        progress: Double,
+        x: CGFloat
+    ) throws -> (red: Int, blue: Int) {
+        let renderer = ImageRenderer(content:
+            ClipTransitionEffectArtwork(
+                kind: kind,
+                parameters: parameters,
+                progress: progress
+            )
+            .frame(width: 160, height: 90)
+        )
+        renderer.scale = 1
+        let image = try #require(renderer.uiImage?.cgImage)
+        var pixel = [UInt8](repeating: 0, count: 4)
+        try pixel.withUnsafeMutableBytes { bytes in
+            let context = try #require(CGContext(
+                data: bytes.baseAddress,
+                width: 1,
+                height: 1,
+                bitsPerComponent: 8,
+                bytesPerRow: 4,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ))
+            context.draw(
+                image,
+                in: CGRect(x: -x, y: -45, width: 160, height: 90)
+            )
+        }
+        return (red: Int(pixel[0]), blue: Int(pixel[2]))
     }
 
     private func makePresentation(

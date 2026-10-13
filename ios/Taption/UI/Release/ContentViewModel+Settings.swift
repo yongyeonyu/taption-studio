@@ -380,6 +380,28 @@ extension ContentViewModel {
             ])
         }
 
+        func updateSilenceCutMinimumSeconds(_ seconds: Double) {
+            let normalized = SilenceCutFramePolicy.normalizedMinimumSilenceSeconds(seconds)
+            guard silenceCutMinimumSeconds != normalized else { return }
+            silenceCutMinimumSeconds = normalized
+            ClipAnalysisSettingsStore.saveSilenceCutMinimumSeconds(normalized)
+            refreshProjectUserSettingsUnsavedChanges()
+            logAutomation("silence_cut_settings_changed", fields: [
+                "minimum_silence_seconds": .double(normalized)
+            ])
+        }
+
+        func updateSilenceCutSpeechGuardSeconds(_ seconds: Double) {
+            let normalized = SilenceCutFramePolicy.normalizedSpeechGuardSeconds(seconds)
+            guard silenceCutSpeechGuardSeconds != normalized else { return }
+            silenceCutSpeechGuardSeconds = normalized
+            ClipAnalysisSettingsStore.saveSilenceCutSpeechGuardSeconds(normalized)
+            refreshProjectUserSettingsUnsavedChanges()
+            logAutomation("silence_cut_settings_changed", fields: [
+                "speech_guard_seconds": .double(normalized)
+            ])
+        }
+
         /// Auto Caption 컷·공백 정렬 switch. Unlike the clip-analysis pair this is
         /// a menu preference rather than project state, so it persists
         /// immediately and survives relaunch with or without an open project.
@@ -422,6 +444,8 @@ extension ContentViewModel {
             autoCutBoundaryDuringVADEnabled = ClipAnalysisSettingsStore.loadAutoCutEnabled()
             silenceCutSplitEnabled = ClipAnalysisSettingsStore.loadSilenceCutSplitEnabled()
             silenceCutAutoDeleteEnabled = ClipAnalysisSettingsStore.loadSilenceCutAutoDeleteEnabled()
+            silenceCutMinimumSeconds = ClipAnalysisSettingsStore.loadSilenceCutMinimumSeconds()
+            silenceCutSpeechGuardSeconds = ClipAnalysisSettingsStore.loadSilenceCutSpeechGuardSeconds()
             subtitleAutoSnapToCutEnabled =
                 ClipAnalysisSettingsStore.loadSubtitleAutoSnapEnabled()
         }
@@ -434,6 +458,12 @@ extension ContentViewModel {
             ClipAnalysisSettingsStore.savePrecisionStep(defaults.clipAnalysisPrecisionStep)
             ClipAnalysisSettingsStore.saveAutoCutEnabled(defaults.autoCutBoundaryDuringVADEnabled)
             ClipAnalysisSettingsStore.saveSilenceCutSplitEnabled(false)
+            ClipAnalysisSettingsStore.saveSilenceCutMinimumSeconds(
+                SilenceCutFramePolicy.defaultMinimumSilenceSeconds
+            )
+            ClipAnalysisSettingsStore.saveSilenceCutSpeechGuardSeconds(
+                SilenceCutFramePolicy.defaultSpeechGuardSeconds
+            )
             ClipAnalysisSettingsStore.saveSubtitleAutoSnapEnabled(defaults.subtitleAutoSnapToCutEnabled)
             AutoCaptionSettingsStore.saveCutGapAlignmentEnabled(defaults.autoCaptionAlignsCutsAndGapsOnStart)
             TrackpadPreciseScrubRatePolicy.setConfiguredRate(CGFloat(defaults.trackpadDetailSearchRate))
@@ -447,6 +477,8 @@ extension ContentViewModel {
             autoCutBoundaryDuringVADEnabled = defaults.autoCutBoundaryDuringVADEnabled
             silenceCutSplitEnabled = false
             silenceCutAutoDeleteEnabled = false
+            silenceCutMinimumSeconds = SilenceCutFramePolicy.defaultMinimumSilenceSeconds
+            silenceCutSpeechGuardSeconds = SilenceCutFramePolicy.defaultSpeechGuardSeconds
             subtitleAutoSnapToCutEnabled = defaults.subtitleAutoSnapToCutEnabled
             autoCaptionAlignsCutsAndGapsOnStart = defaults.autoCaptionAlignsCutsAndGapsOnStart
             applyEditorInterfaceSettings(defaults.editorInterface)

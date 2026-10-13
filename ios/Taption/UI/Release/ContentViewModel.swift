@@ -601,6 +601,8 @@ final class ContentViewModel: ObservableObject {
     @Published var autoCutBoundaryDuringVADEnabled: Bool = ClipAnalysisSettingsStore.loadAutoCutEnabled()
     @Published var silenceCutSplitEnabled: Bool = ClipAnalysisSettingsStore.loadSilenceCutSplitEnabled()
     @Published var silenceCutAutoDeleteEnabled: Bool = ClipAnalysisSettingsStore.loadSilenceCutAutoDeleteEnabled()
+    @Published var silenceCutMinimumSeconds: Double = ClipAnalysisSettingsStore.loadSilenceCutMinimumSeconds()
+    @Published var silenceCutSpeechGuardSeconds: Double = ClipAnalysisSettingsStore.loadSilenceCutSpeechGuardSeconds()
     /// 0…1 progress of an in-flight clip analysis, or nil when idle (drives the
     /// analysis progress bar, mirroring auto-subtitle recognition).
     @Published var clipAnalysisProgress: Double?

@@ -119,8 +119,9 @@ nonisolated enum VideoPlayerPanelViewportPolicy {
             )
         let height = max(1, size.height - baselineY)
         // The container is sized to the LOADED SOURCE aspect ratio and aligned
-        // by the owning layout mode: normal mode snaps it leading, while
-        // software-keyboard edit mode centers it in its reserved player box.
+        // by the owning layout mode: normal mode keeps landscape sources at
+        // the leading edge and centers portrait sources, while software-keyboard
+        // edit mode centers its reserved player box.
         // It still never exceeds the widget:
         // when the source-aspect width would overflow, the stage clamps to the
         // full width and the video aspect-fits (letterboxes) inside via
@@ -132,7 +133,7 @@ nonisolated enum VideoPlayerPanelViewportPolicy {
         let x: CGFloat
         switch horizontalAlignment {
         case .leading:
-            x = 0
+            x = aspect < 1 ? max(0, (size.width - width) / 2) : 0
         case .center:
             x = max(0, (size.width - width) / 2)
         case .trailing:

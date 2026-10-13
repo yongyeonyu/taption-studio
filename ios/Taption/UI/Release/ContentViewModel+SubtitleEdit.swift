@@ -647,6 +647,8 @@ extension ContentViewModel {
             subtitleAutoSnapToCutEnabled: subtitleAutoSnapToCutEnabled,
             silenceCutSplitEnabled: silenceCutSplitEnabled,
             silenceCutAutoDeleteEnabled: silenceCutAutoDeleteEnabled,
+            silenceCutMinimumSeconds: silenceCutMinimumSeconds,
+            silenceCutSpeechGuardSeconds: silenceCutSpeechGuardSeconds,
             autoCaptionAlignsCutsAndGapsOnStart: autoCaptionAlignsCutsAndGapsOnStart,
             trackpadDetailSearchRate: batchCaptionQueueTrackpadRate
                 ?? Double(TrackpadPreciseScrubRatePolicy.initialRate),

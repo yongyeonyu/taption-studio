@@ -5,6 +5,40 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct BatchCaptionQueueWorkerConfigurationTests {
+    @Test func frozenSilenceTimingReachesWorkerAndChangesQueueFingerprint() throws {
+        let base = TaptionProjectUserSettingsAsset.default
+        let project = TaptionProjectUserSettingsAsset(
+            subtitleStyle: base.subtitleStyle,
+            editorInterfaceSettings: base.editorInterfaceSettings,
+            videoCanvasDisplaySettings: base.videoCanvasDisplaySettings,
+            clipAnalysisPrecisionStep: base.clipAnalysisPrecisionStep,
+            autoCutBoundaryDuringVADEnabled: base.autoCutBoundaryDuringVADEnabled,
+            subtitleAutoSnapToCutEnabled: base.subtitleAutoSnapToCutEnabled,
+            silenceCutSplitEnabled: true,
+            silenceCutMinimumSeconds: 1.3,
+            silenceCutSpeechGuardSeconds: 0.6
+        )
+        let frozen = BatchCaptionQueueSettings(
+            project: project, audioPipeline: .init(),
+            applyAudioFilter: false, translation: .initial
+        )
+        let previous = BatchCaptionQueueSettings(
+            project: base, audioPipeline: .init(),
+            applyAudioFilter: false, translation: .initial
+        )
+        #expect(try frozen.fingerprint() != previous.fingerprint())
+
+        let editor = ContentViewModel(previewMode: true)
+        let worker = ContentViewModel(previewMode: true)
+        BatchCaptionQueueWorkerConfiguration.apply(
+            frozen, to: worker, installedIn: editor,
+            preservingTranslation: false, selectTranslationModel: { _ in }
+        )
+        #expect(worker.silenceCutSplitEnabled)
+        #expect(worker.silenceCutMinimumSeconds == 1.3)
+        #expect(worker.silenceCutSpeechGuardSeconds == 0.6)
+    }
+
     @Test func correctionNoteAndPreferenceAreFrozenAndFingerprintAffecting() throws {
         let editor = ContentViewModel(previewMode: true)
         let worker = ContentViewModel(previewMode: true)

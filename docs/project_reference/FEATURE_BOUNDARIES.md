@@ -1451,10 +1451,16 @@ or exposed, and no third-party model or substitute is implied by this boundary.
   published. The app's extra verifier uses the same bounded regions instead of
   falling back to a whole-video scan. This trades interior cut recall for less
   work only at the user's requested lower precision levels.
-- `SilenceCutFramePolicy.swift` owns VAD speech-complement ranges, the 0.5-second
-  minimum and 0.2-second speech guard. `SilenceCutEditPlanner.swift` plans NLE
-  split/ripple deletion without media I/O; `ContentViewModel+SilenceCutEditing.swift`
-  publishes one Undo/save transaction after current media/VAD revision checks.
+- `SilenceCutFramePolicy.swift` owns VAD speech-complement ranges and normalizes
+  the adjustable minimum silence (0.1–3.0 seconds, default 0.5) and speech guard
+  (0.1–1.0 seconds, default 0.2) to 0.1-second steps before frame conversion.
+  `ClipAnalysisSettingsStore.swift` owns the app preference, and the optional
+  `TaptionProjectUserSettingsAsset` fields own project restore and queue snapshots.
+  `WaveformVADRunPopupView.swift` previews slider movement, then commits each
+  value on release through `ContentViewModel+Settings.swift`.
+  `SilenceCutEditPlanner.swift` plans NLE split/ripple deletion without media
+  I/O; `ContentViewModel+SilenceCutEditing.swift` publishes one Undo/save
+  transaction after current media/VAD revision checks.
   Cut-candidate origin persists as analysis, manual, silence or backward-compatible
   legacy; subtitle auto-snap excludes silence origin.
 - `ClipAnalysisSettingsStore` owns the seven display tiers (`CUT013P432`):

@@ -47,6 +47,8 @@ extension ContentViewModelTests {
             sourceName: mediaURL.lastPathComponent
         )
         writer.silenceCutSplitEnabled = true
+        writer.silenceCutMinimumSeconds = 1.7
+        writer.silenceCutSpeechGuardSeconds = 0.4
         #expect(await writer.saveProjectAsFCPXML(
             to: projectURL, reason: "silence_origin_reopen"
         ))
@@ -59,6 +61,8 @@ extension ContentViewModelTests {
         }?.origin == .silence)
         #expect(!reader.timelineCutBoundaryCandidates.subtitleAutoSnapFrames.contains(30))
         #expect(reader.silenceCutSplitEnabled)
+        #expect(reader.silenceCutMinimumSeconds == 1.7)
+        #expect(reader.silenceCutSpeechGuardSeconds == 0.4)
     }
 
     @Test func photoLibraryProjectSaveReopensWithSavedIdentifierAndClipMap() async throws {

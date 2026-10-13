@@ -8,6 +8,26 @@ import Testing
 @testable import Taption
 
 struct NLEClipStripTimelineLayoutTests {
+    @Test func appliedBowtieInkKeepsContrastAcrossThemes() {
+        for theme in EditorAccentTheme.allCases where theme != .custom {
+            let fill = theme.boundaryHandleColors(customPalette: nil).diamondSelected
+            #expect(
+                NLEClipTransitionBowtieContrast.contrastRatio(on: fill) >= 4.5,
+                "Selected bowtie must remain visible in \(theme.rawValue)"
+            )
+        }
+    }
+
+    @Test func everySupportedAppliedEffectKeepsItsBowtieShape() {
+        let frame = CGRect(x: 0, y: 0, width: 24, height: 24)
+        for kind in NLEClipTransition.Kind.allCases {
+            #expect(
+                !NLEClipTransitionTimelineMaskShape(kind: kind).path(in: frame).isEmpty,
+                "Applied \(kind.rawValue) must remain editable from its bowtie"
+            )
+        }
+    }
+
     @Test func selectedTrimInteractionSurfaceContainsBothSubtitleSizedTargets() {
         let targetSize = SubtitleBoundaryArrowHandleLayoutPolicy.touchTargetWidth
         let layout = NLEClipTrimInteractionSurfaceLayout.resolve(
@@ -1452,7 +1472,8 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(transitionSegment.contains("NLEClipTransitionTimelineMaskShape("))
         #expect(transitionSegment.contains("NLEClipTransitionBoundaryHitTestingPolicy.visualSize * 1.3"))
         #expect(transitionSegment.contains("height: trimHandleSurfaceHeight"))
-        #expect(transitionSegment.contains("interactionWidth"))
+        #expect(transitionSegment.contains("private func transitionAppliedButton("))
+        #expect(transitionSegment.contains("nle_clip_transition_applied_button_tapped"))
         #expect(transitionSegment.contains("BoundaryHandleInteractionTuning.touchTargetSize"))
         #expect(transitionSegment.contains("y: trimHandleSurfaceHeight / 2"))
         #expect(!transitionSegment.contains(".frame(height: 1)"))
@@ -1974,7 +1995,8 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(detectorCall.contains("withTaskCancellationHandler"))
         #expect(detectorCall.contains("cancellationToken: cancellationToken"))
         #expect(detectorCall.contains("cancellationToken.cancel()"))
-        #expect(detectorCall.contains("boundaryResolved: { boundary, boundaryIndex in"))
+        #expect(detectorCall.contains("let publishBoundary: CutBoundaryResolvedHandler = { boundary, boundaryIndex in"))
+        #expect(detectorCall.contains("boundaryResolved: publishBoundary"))
         #expect(detectorCall.contains("boundary.frame > 0"))
         #expect(detectorCall.contains("boundary.frame < totalFrames"))
         #expect(detectorCall.contains("kind: .exact"))
@@ -2014,7 +2036,8 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(manual.contains("usesLevelQualifiedSealedRuntime"))
         #expect(manual.contains("sealed_runtime_single_level"))
         #expect(!manual.contains("if !intent.usesSealedRuntime"))
-        #expect(manual.contains(".detectPreciseClipCuts("))
+        #expect(manual.contains("VideoCutAnalysisWorkExecutor.run("))
+        #expect(manual.contains("analyzer.analyze("))
         #expect(manual.contains("let analyzer = try TaptionCutAnalyzer()"))
 
         let whisper = try sourceText(
@@ -2031,7 +2054,7 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(apple.contains("intent: .automaticConcurrent"))
         #expect(whisper.contains("restartActiveScan: true"))
         #expect(apple.contains("restartActiveScan: true"))
-        #expect(combined.contains("intent: .combinedExplicitStage"))
+        #expect(combined.contains("silenceCutSplitEnabled ? .combinedAfterSilence : .combinedExplicitStage"))
         #expect(combined.contains("restartActiveScan: true"))
         #expect(content.contains("intent: .standaloneManual"))
     }
@@ -2261,7 +2284,8 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(panelSource.contains("let canvasGuideRect = VideoCanvasDisplayLayout.guideRect("))
         #expect(panelSource.contains("let adjustedVideoContentRect = VideoCanvasDisplayLayout.adjustedSourceRect("))
         #expect(panelSource.contains("let committedCanAdjustVideoCanvas = committedVideoContentOverflowsSafeArea"))
-        #expect(panelSource.contains("let canAdjustVideoCanvas = isCanvasAdjustModeActive || committedCanAdjustVideoCanvas"))
+        #expect(panelSource.contains("let canAdjustVideoCanvas = !isDocumentEditingBlocked"))
+        #expect(panelSource.contains("&& (isCanvasAdjustModeActive || committedCanAdjustVideoCanvas)"))
         #expect(!panelSource.contains("sourceVideoContentRect"))
         #expect(panelSource.contains("VideoCanvasDisplayLayout.contentOverflowsContainer("))
         #expect(panelSource.contains("VideoCanvasDisplayLayout.contentIsSmallerThanContainer("))
@@ -2309,7 +2333,9 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(String(canvasGuideSource).contains(".frame(width: activeGuideRect.width, height: activeGuideRect.height)"))
         #expect(String(canvasGuideSource).contains(".position(x: activeGuideRect.midX, y: activeGuideRect.midY)"))
         #expect(!String(canvasGuideSource).contains("adjustedVideoContentRect"))
-        #expect(primaryPanelSource.contains("onApplyVideoCanvasDisplaySettingsToAllClips: onApplyVideoCanvasDisplaySettingsToAllClips"))
+        #expect(primaryPanelSource.contains("onApplyVideoCanvasDisplaySettingsToAllClips: { settings in"))
+        #expect(primaryPanelSource.contains("guard !isDocumentEditingBlocked else { return }"))
+        #expect(primaryPanelSource.contains("onApplyVideoCanvasDisplaySettingsToAllClips(settings)"))
         #expect(primaryPanelSource.contains("&& !isSubtitleStylePopupPresented"))
         #expect(panelSource.contains("isCanvasControlsPresented = false"))
         #expect(panelSource.contains("isCanvasAdjustModeActive = false"))
@@ -2905,7 +2931,7 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(!widgetSource.contains("hidesTimeTags: hidesSoftwareKeyboardEditingChrome"))
         #expect(widgetSource.contains("usesEditModeRowPresentation:"))
         #expect(widgetSource.contains(
-            "allowsVideoClose: allowsVideoPlayerClose && !hidesSoftwareKeyboardEditingChrome"
+            "&& allowsVideoPlayerClose && !hidesSoftwareKeyboardEditingChrome"
         ))
         #expect(panelSource.contains("if !hidesTopActions {"))
         #expect(panelSource.contains("if !hidesTopActions && !subtitles.isEmpty"))
@@ -2924,7 +2950,7 @@ struct NLEClipStripTimelineLayoutTests {
         let editorCanvasSource = try sourceSlice(
             in: contentSource,
             from: "private var editorCanvasView: AnyView",
-            to: "onOpenFiles: { model.presentFilePicker() }"
+            to: "onOpenFiles: {"
         )
 
         #expect(editorCanvasSource.contains(

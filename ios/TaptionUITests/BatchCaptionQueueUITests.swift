@@ -503,10 +503,37 @@ final class BatchCaptionQueueUITests: XCTestCase {
         XCTAssertGreaterThan(count.frame.midX, title.frame.midX)
         let list = queueList(app)
         XCTAssertTrue(list.exists)
-        let footer = app.buttons["button.batch_caption_queue.collection_folder"].firstMatch
+        let footer = app.buttons["button.batch_caption_queue.folder"].firstMatch
         XCTAssertTrue(footer.exists)
         let footerY = footer.frame.midY
-        XCTAssertTrue(app.buttons["button.batch_caption_queue.output"].firstMatch.exists)
+        let scope = app.buttons["button.batch_caption_queue.output_scope"].firstMatch
+        XCTAssertTrue(scope.exists)
+        let initialScope = scope.label
+        let translationClose = app.buttons.matching(NSPredicate(
+            format: "label IN %@", ["Close", "닫기"]
+        )).firstMatch
+        if translationClose.waitForExistence(timeout: 3), translationClose.isHittable {
+            translationClose.tap()
+        }
+        bringQueueControlIntoView(scope, panel: panel, in: app)
+        XCTAssertTrue(scope.isHittable)
+        scope.tap()
+        XCTAssertNotEqual(scope.label, initialScope)
+        scope.tap()
+        XCTAssertEqual(scope.label, initialScope)
+        let outputIDs = ["output.subtitle_video", "output.burned_video", "cut_export", "output.srt"]
+        let outputs = outputIDs.map { app.buttons["button.batch_caption_queue.\($0)"].firstMatch }
+        for (id, button) in zip(outputIDs, outputs) {
+            XCTAssertTrue(button.exists, "Missing footer output: \(id)")
+            if UIDevice.current.userInterfaceIdiom == .pad {
+                XCTAssertTrue(panel.frame.insetBy(dx: -1, dy: -1).contains(button.frame),
+                              "Footer output clipped on iPad: \(id)")
+            }
+        }
+        XCTAssertEqual(outputs.map { $0.frame.minX }, outputs.map { $0.frame.minX }.sorted())
+        XCTAssertFalse(app.buttons["button.batch_caption_queue.collection_folder"].exists)
+        XCTAssertFalse(app.buttons["button.batch_caption_queue.photos_output_folder"].exists)
+        XCTAssertFalse(app.buttons["button.batch_caption_queue.grant_folder"].exists)
         let before = count.label
         let firstBefore = firstVisibleQueueFilename(app)
         attachSample(app, name: "que273-native-toolbar-before-scroll")

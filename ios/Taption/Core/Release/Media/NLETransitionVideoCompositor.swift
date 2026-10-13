@@ -237,11 +237,39 @@ nonisolated final class NLETransitionVideoCompositor: NSObject,
         } else {
             CIImage(cvPixelBuffer: buffer)
         }
+        // AVFoundation track and render-context transforms use a top-left
+        // origin; Core Image's image space uses a bottom-left origin. Applying
+        // either matrix directly reverses rotation/mirroring for camera media.
+        let orientedTransform = Self.coreImageTransform(
+            fromTopLeft: transform,
+            sourceHeight: image.extent.height,
+            destinationHeight: bounds.height
+        )
+        let renderTransform = Self.coreImageTransform(
+            fromTopLeft: request.renderContext.renderTransform,
+            sourceHeight: bounds.height,
+            destinationHeight: bounds.height
+        )
         return image
-            .transformed(by: transform)
-            .transformed(by: request.renderContext.renderTransform)
+            .transformed(by: orientedTransform)
+            .transformed(by: renderTransform)
             .composited(over: background)
             .cropped(to: bounds)
+    }
+
+    private static func coreImageTransform(
+        fromTopLeft transform: CGAffineTransform,
+        sourceHeight: CGFloat,
+        destinationHeight: CGFloat
+    ) -> CGAffineTransform {
+        CGAffineTransform(
+            a: transform.a,
+            b: -transform.b,
+            c: -transform.c,
+            d: transform.d,
+            tx: transform.c * sourceHeight + transform.tx,
+            ty: destinationHeight - transform.d * sourceHeight - transform.ty
+        )
     }
 
     private func transitionImage(

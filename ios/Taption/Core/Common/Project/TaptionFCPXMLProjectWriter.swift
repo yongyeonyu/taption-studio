@@ -786,6 +786,8 @@ nonisolated struct TaptionProjectUserSettingsAsset: Codable, Equatable, Sendable
         subtitleAutoSnapToCutEnabled: TaptionFactoryDefaults.current.subtitleAutoSnapToCutEnabled,
         silenceCutSplitEnabled: false,
         silenceCutAutoDeleteEnabled: false,
+        silenceCutMinimumSeconds: SilenceCutFramePolicy.defaultMinimumSilenceSeconds,
+        silenceCutSpeechGuardSeconds: SilenceCutFramePolicy.defaultSpeechGuardSeconds,
         autoCaptionAlignsCutsAndGapsOnStart: TaptionFactoryDefaults.current.autoCaptionAlignsCutsAndGapsOnStart,
         trackpadDetailSearchRate: TaptionFactoryDefaults.current.trackpadDetailSearchRate,
         speakerDiarizationEngineID: TaptionFactoryDefaults.current.speakerDiarizationEngineID
@@ -800,6 +802,8 @@ nonisolated struct TaptionProjectUserSettingsAsset: Codable, Equatable, Sendable
     let subtitleAutoSnapToCutEnabled: Bool
     let silenceCutSplitEnabled: Bool
     let silenceCutAutoDeleteEnabled: Bool
+    let silenceCutMinimumSeconds: Double
+    let silenceCutSpeechGuardSeconds: Double
     let autoCaptionAlignsCutsAndGapsOnStart: Bool
     let trackpadDetailSearchRate: Double
     let speakerDiarizationEngineID: String
@@ -813,6 +817,8 @@ nonisolated struct TaptionProjectUserSettingsAsset: Codable, Equatable, Sendable
         subtitleAutoSnapToCutEnabled: Bool,
         silenceCutSplitEnabled: Bool = false,
         silenceCutAutoDeleteEnabled: Bool = false,
+        silenceCutMinimumSeconds: Double = SilenceCutFramePolicy.defaultMinimumSilenceSeconds,
+        silenceCutSpeechGuardSeconds: Double = SilenceCutFramePolicy.defaultSpeechGuardSeconds,
         autoCaptionAlignsCutsAndGapsOnStart: Bool = TaptionFactoryDefaults.current.autoCaptionAlignsCutsAndGapsOnStart,
         trackpadDetailSearchRate: Double = TaptionFactoryDefaults.current.trackpadDetailSearchRate,
         speakerDiarizationEngineID: String = TaptionFactoryDefaults.current.speakerDiarizationEngineID
@@ -826,6 +832,12 @@ nonisolated struct TaptionProjectUserSettingsAsset: Codable, Equatable, Sendable
         self.subtitleAutoSnapToCutEnabled = subtitleAutoSnapToCutEnabled
         self.silenceCutAutoDeleteEnabled = silenceCutAutoDeleteEnabled
         self.silenceCutSplitEnabled = silenceCutSplitEnabled || silenceCutAutoDeleteEnabled
+        self.silenceCutMinimumSeconds = SilenceCutFramePolicy.normalizedMinimumSilenceSeconds(
+            silenceCutMinimumSeconds
+        )
+        self.silenceCutSpeechGuardSeconds = SilenceCutFramePolicy.normalizedSpeechGuardSeconds(
+            silenceCutSpeechGuardSeconds
+        )
         self.autoCaptionAlignsCutsAndGapsOnStart = autoCaptionAlignsCutsAndGapsOnStart
         self.trackpadDetailSearchRate = trackpadDetailSearchRate
         self.speakerDiarizationEngineID = speakerDiarizationEngineID
@@ -841,6 +853,8 @@ nonisolated struct TaptionProjectUserSettingsAsset: Codable, Equatable, Sendable
         case subtitleAutoSnapToCutEnabled = "subtitle_auto_snap_to_cut_enabled"
         case silenceCutSplitEnabled = "silence_cut_split_enabled"
         case silenceCutAutoDeleteEnabled = "silence_cut_auto_delete_enabled"
+        case silenceCutMinimumSeconds = "silence_cut_minimum_seconds"
+        case silenceCutSpeechGuardSeconds = "silence_cut_speech_guard_seconds"
         case autoCaptionAlignsCutsAndGapsOnStart = "auto_caption_aligns_cuts_and_gaps_on_start"
         case trackpadDetailSearchRate = "trackpad_detail_search_rate"
         case speakerDiarizationEngineID = "speaker_diarization_engine_id"
@@ -893,6 +907,12 @@ nonisolated struct TaptionProjectUserSettingsAsset: Codable, Equatable, Sendable
             silenceCutAutoDeleteEnabled: try container.decodeIfPresent(
                 Bool.self, forKey: .silenceCutAutoDeleteEnabled
             ) ?? false,
+            silenceCutMinimumSeconds: try container.decodeIfPresent(
+                Double.self, forKey: .silenceCutMinimumSeconds
+            ) ?? SilenceCutFramePolicy.defaultMinimumSilenceSeconds,
+            silenceCutSpeechGuardSeconds: try container.decodeIfPresent(
+                Double.self, forKey: .silenceCutSpeechGuardSeconds
+            ) ?? SilenceCutFramePolicy.defaultSpeechGuardSeconds,
             autoCaptionAlignsCutsAndGapsOnStart: decodedSchema == Self.legacySchema
                 ? false
                 : try container.decode(Bool.self, forKey: .autoCaptionAlignsCutsAndGapsOnStart),

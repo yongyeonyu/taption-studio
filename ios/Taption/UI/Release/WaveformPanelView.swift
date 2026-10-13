@@ -378,6 +378,10 @@ struct WaveformPanelView: View {
                                     clipPresentation.selectedTransitionOverlap,
                                 selectedTransitionSeamFrame:
                                     clipPresentation.selectedTransitionSeamFrame,
+                                transitionOverlaps:
+                                    clipPresentation.transitionOverlaps,
+                                transitionOverlapIndex:
+                                    clipPresentation.transitionOverlapIndex,
                                 protectedLeadingClipIDs:
                                     clipPresentation.protectedLeadingClipIDs,
                                 protectedTrailingClipIDs:
@@ -1509,6 +1513,8 @@ struct WaveformPanelView: View {
         selectedBlock: NLEMulticlipTimelinePlanner.ClipStripBlock?,
         selectedTransitionOverlap: NLEClipTransitionOverlap?,
         selectedTransitionSeamFrame: Int?,
+        transitionOverlaps: [NLEClipTransitionOverlap],
+        transitionOverlapIndex: TimelineIntervalIndex<Int>,
         protectedLeadingClipIDs: Set<String>,
         protectedTrailingClipIDs: Set<String>,
         layout: TimelineViewportLayout,
@@ -1529,10 +1535,11 @@ struct WaveformPanelView: View {
         ) else {
             return []
         }
-        let materializedBlocks: [NLEMulticlipTimelinePlanner.ClipStripBlock]
-        if NLEClipStripPresentationPolicy.usesOverviewLOD(
+        let usesOverviewLOD = NLEClipStripPresentationPolicy.usesOverviewLOD(
             visibleClipCount: visibleRange.count
-        ) {
+        )
+        let materializedBlocks: [NLEMulticlipTimelinePlanner.ClipStripBlock]
+        if usesOverviewLOD {
             materializedBlocks = selectedBlock.map { [$0] } ?? []
         } else {
             materializedBlocks = visibleRange.map { blocks[$0] }
@@ -1570,6 +1577,49 @@ struct WaveformPanelView: View {
                 return nil
             }
             return rect
+        }
+
+        // The high-priority scrub overlay must also pass through every applied
+        // bowtie that the strip actually materializes. Restrict this to the
+        // visible overlap index; overview LOD draws only the selected one.
+        if !usesOverviewLOD {
+            let visibleFrames = SubtitleSegmentRenderWindow
+                .visibleFrameRangeWithViewportPadding(
+                    for: layout,
+                    totalFrames: resolvedTotalFrames
+                )
+            if let range = transitionOverlapIndex.candidateIndexRange(
+                overlapping: visibleFrames
+            ) {
+                for sortedIndex in range {
+                    guard let overlapIndex = transitionOverlapIndex.interval(
+                        atSortedIndex: sortedIndex
+                    )?.id,
+                        transitionOverlaps.indices.contains(overlapIndex)
+                    else { continue }
+                    let overlap = transitionOverlaps[overlapIndex]
+                    guard overlap.timelineEndFrame >= visibleFrames.lowerBound,
+                          overlap.timelineStartFrame <= visibleFrames.upperBound,
+                          overlap.timelineEndFrame > overlap.timelineStartFrame
+                    else { continue }
+                    let centerX = NLEClipStripTimelineLayout.contentX(
+                        forFrame: overlap.editPointFrame,
+                        totalFrames: resolvedTotalFrames,
+                        contentWidth: layout.contentWidth,
+                        viewportWidth: layout.viewportWidth
+                    ) + layout.contentOffsetX
+                    let rect = CGRect(
+                        x: centerX - hitSize / 2,
+                        y: hitY,
+                        width: hitSize,
+                        height: availableHeight
+                    )
+                    if rect.maxX >= 0,
+                       rect.minX <= canvasSize.width {
+                        rects.append(rect)
+                    }
+                }
+            }
         }
 
         // Overview LOD keeps exactly one selected transition control. Punch

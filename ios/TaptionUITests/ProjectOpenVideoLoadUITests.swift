@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import XCTest
 
 /// LANE A (real-touch) — OWNER PAIN #3: "프로젝트 불러오면 영상 안 나와" — open a
@@ -68,6 +69,77 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .landscapeLeft
         attachLifecycle(stage: "setup_completed")
+    }
+
+    @MainActor
+    func testSilenceCutTimingSlidersCommitAndReopenInAutoCaptionMenu() throws {
+        guard UIDevice.current.userInterfaceIdiom == .pad else {
+            throw XCTSkip("Compact phone popup scrolling needs a separate interaction test")
+        }
+        let fixture = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Reports/Fixtures/no_audio_fallback_8s.mp4")
+        let app = XCUIApplication()
+        app.launchEnvironment["AISS_PRELOAD_LOCAL_FIXTURE"] = "1"
+        app.launchEnvironment["AISS_PRELOAD_VIDEO_PATH"] = fixture.path
+        app.launchEnvironment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] = "1"
+        app.launchEnvironment["AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT"] = "1"
+        app.launchEnvironment["AISS_APP_CHANNEL"] = "internal"
+        app.launchArguments.append(contentsOf: ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"])
+        app.launch()
+
+        let translationClose = app.buttons.matching(NSPredicate(
+            format: "label IN %@", ["Close", "닫기"]
+        )).firstMatch
+        if translationClose.waitForExistence(timeout: 3), translationClose.isHittable {
+            translationClose.tap()
+        }
+
+        let menu = app.descendants(matching: .any)["button.stt_recognition"].firstMatch
+        XCTAssertTrue(menu.waitForExistence(timeout: 20))
+        menu.tap()
+        let popup = app.descendants(matching: .any)["popup.waveform_vad_run"].firstMatch
+        XCTAssertTrue(popup.waitForExistence(timeout: 5))
+        let cutTab = app.buttons["button.video_analysis.tab.cut"].firstMatch
+        XCTAssertTrue(cutTab.waitForExistence(timeout: 5))
+        cutTab.tap()
+
+        let minimum = app.descendants(matching: .any)[
+            "slider.auto_caption_menu.silence_minimum"
+        ].firstMatch
+        let margin = app.descendants(matching: .any)[
+            "slider.auto_caption_menu.speech_margin"
+        ].firstMatch
+        XCTAssertTrue(minimum.waitForExistence(timeout: 5))
+        XCTAssertTrue(margin.waitForExistence(timeout: 5))
+        XCTAssertEqual(minimum.label, "Minimum Silence Duration")
+        XCTAssertEqual(margin.label, "Speech Margin")
+        let scroll = popup.scrollViews.firstMatch
+        for _ in 0..<5 where !minimum.isHittable { scroll.swipeUp() }
+        XCTAssertTrue(minimum.isHittable)
+        minimum.adjust(toNormalizedSliderPosition: 0.1)
+        let lowMinimum = minimum.value as? String
+        minimum.adjust(toNormalizedSliderPosition: 0.8)
+        let changedMinimum = minimum.value as? String
+        XCTAssertNotNil(changedMinimum)
+        XCTAssertNotEqual(changedMinimum, lowMinimum)
+        for _ in 0..<5 where !margin.isHittable { scroll.swipeUp() }
+        XCTAssertTrue(margin.isHittable)
+        margin.adjust(toNormalizedSliderPosition: 0.1)
+        let lowMargin = margin.value as? String
+        margin.adjust(toNormalizedSliderPosition: 0.8)
+        let changedMargin = margin.value as? String
+        XCTAssertNotNil(changedMargin)
+        XCTAssertNotEqual(changedMargin, lowMargin)
+        attach(XCUIScreen.main.screenshot(), named: "silence-cut-timing-sliders")
+
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.09)).tap()
+        XCTAssertFalse(popup.waitForExistence(timeout: 2))
+        menu.tap()
+        XCTAssertTrue(popup.waitForExistence(timeout: 5))
+        cutTab.tap()
+        XCTAssertEqual(minimum.value as? String, changedMinimum)
+        XCTAssertEqual(margin.value as? String, changedMargin)
     }
 
     @MainActor

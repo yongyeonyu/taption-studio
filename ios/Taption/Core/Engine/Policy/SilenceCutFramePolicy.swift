@@ -4,23 +4,44 @@ import Foundation
 /// The media endpoints are treated exactly like interior gaps. A speech-free
 /// result is deliberately not an instruction to delete the whole project.
 nonisolated enum SilenceCutFramePolicy {
-    static let minimumSilenceSeconds = 0.5
-    static let speechGuardSeconds = 0.2
+    static let defaultMinimumSilenceSeconds = 0.5
+    static let defaultSpeechGuardSeconds = 0.2
+
+    static func normalizedMinimumSilenceSeconds(_ value: Double) -> Double {
+        normalizedTenths(value, minimum: 0.1, maximum: 3.0,
+                         fallback: defaultMinimumSilenceSeconds)
+    }
+
+    static func normalizedSpeechGuardSeconds(_ value: Double) -> Double {
+        normalizedTenths(value, minimum: 0.1, maximum: 1.0,
+                         fallback: defaultSpeechGuardSeconds)
+    }
+
+    private static func normalizedTenths(
+        _ value: Double, minimum: Double, maximum: Double, fallback: Double
+    ) -> Double {
+        guard value.isFinite else { return fallback }
+        return (min(maximum, max(minimum, value)) * 10).rounded() / 10
+    }
 
     static func removableRanges(
         speechRanges: [WaveformSpeechRange],
         totalFrames: Int,
-        fps: Double
+        fps: Double,
+        minimumSilenceSeconds: Double = defaultMinimumSilenceSeconds,
+        speechGuardSeconds: Double = defaultSpeechGuardSeconds
     ) -> [Range<Int>] {
         guard totalFrames > 1, fps.isFinite, fps > 0, !speechRanges.isEmpty else {
             return []
         }
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
         let guardFrames = max(0, FrameClockSync.frame(
-            for: speechGuardSeconds, fps: normalizedFPS, mode: .ceil
+            for: normalizedSpeechGuardSeconds(speechGuardSeconds),
+            fps: normalizedFPS, mode: .ceil
         ))
         let minimumFrames = max(1, FrameClockSync.frame(
-            for: minimumSilenceSeconds, fps: normalizedFPS, mode: .ceil
+            for: normalizedMinimumSilenceSeconds(minimumSilenceSeconds),
+            fps: normalizedFPS, mode: .ceil
         ))
         let duration = Double(totalFrames) / normalizedFPS
         // A partial VAD result is not proof that its unreported intervals are

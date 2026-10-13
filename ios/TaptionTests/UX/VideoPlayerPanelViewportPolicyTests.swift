@@ -562,7 +562,7 @@ struct VideoPlayerPanelViewportPolicyTests {
         )
     }
 
-    @Test func portraitSourceHugsItsAspectRectWithNoLeftBand() {
+    @Test func portraitSourceHugsItsAspectRectAndCentersTheStage() {
         let size = CGSize(width: 1_200, height: 500)
         let rect = VideoPlayerPanelViewportPolicy.baselineAlignedVideoRect(
             in: size,
@@ -571,12 +571,22 @@ struct VideoPlayerPanelViewportPolicyTests {
             sourceSize: CGSize(width: 1080, height: 1920)
         )
 
-        // The stage is exactly the source-aspect rectangle, leading-aligned and
-        // strictly narrower than a 16:9 stage of the same height — the removed
-        // width is the old left blank band.
+        // A narrow portrait stage sits in the center of the full widget without
+        // changing its source aspect or extending past either edge.
         #expect(abs((rect.width / rect.height) - (1080.0 / 1920.0)) <= 0.0001)
-        #expect(rect.minX == 0)
+        #expect(abs(rect.midX - size.width / 2) <= 0.0001)
+        #expect(rect.minX > 0)
+        #expect(rect.maxX < size.width)
         #expect(rect.width < rect.height * 16.0 / 9.0)
+
+        let trailing = VideoPlayerPanelViewportPolicy.baselineAlignedVideoRect(
+            in: size,
+            compact: false,
+            topMenuRailLift: 20,
+            sourceSize: CGSize(width: 1080, height: 1920),
+            horizontalAlignment: .trailing
+        )
+        #expect(abs(trailing.maxX - size.width) <= 0.0001)
     }
 
     @Test func squareSourceHugsItsAspectRect() {
@@ -615,6 +625,7 @@ struct VideoPlayerPanelViewportPolicyTests {
             sourceSize: CGSize(width: 2560, height: 1080)
         )
         #expect(abs((ultraWide.width / ultraWide.height) - (2560.0 / 1080.0)) <= 0.0001)
+        #expect(ultraWide.minX == 0)
 
         let unknown = VideoPlayerPanelViewportPolicy.baselineAlignedVideoRect(
             in: size,

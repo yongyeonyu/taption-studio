@@ -2,6 +2,40 @@
 
 기존 항목의 `test.md` 완료 근거 참조는 정리 전 Git 이력에서 찾는다. 현재 미완료 판정은 아래 조건과 `test.md`, 해당 `ios/Reports/` 근거를 따른다.
 
+## REL013R446 · 322 TestFlight Internal 전달
+
+- 원인: 현재 main 작업 트리에 검증된 무음 컷 설정, 전환 효과, 대기열 메뉴, 세로 미리보기와 리팩토링 변경이 남아 있어 321 배포본에는 포함되지 않았다.
+- 해결/허용 경로: 기존 승인된 변경을 `00.03.18 (322)` 후보로 고정한다. 버전 소유자인 `ios/Taption/Core/Common/AppVersion.swift`, `ios/taption.xcodeproj/project.pbxproj`, `ios/TaptionTests/TaptionTests.swift`, 활성 릴리스 노트와 이 `temp.md`·`test.md`, `ios/Reports/REL013R446/` 근거만 추가로 수정한다. 기존 미완료 실기기 항목은 보존한다.
+- 검증 기준: 버전·문서·현지화·변경 경로 검사와 322 체크포인트, 동일 소스 아카이브/IPA의 버전·서명 확인을 마친다. main 커밋·정상 푸시 후 TestFlight 업로드가 처리 완료되고 Internal 그룹·테스터에서 보이는 것을 확인하며, 마지막에 원격 SHA와 깨끗한 작업 트리를 확인한다. 기기 설치·실제 영상 동작은 별도 근거로 구분한다.
+
+## SIL013X444 · 무음 컷 기준·발화 여백 조절과 설명 수정
+
+- 원인: 무음 컷의 최소 길이 0.5초와 발화 여백 0.2초가 정책에 고정돼 있어 영상별 조절이 불가능하다. 분할·자동 삭제·정밀도 설명에도 고정 시간이 노출되거나 편집 결과와 혼동되는 문장이 있다.
+- 해결/허용 경로: `SilenceCutFramePolicy.swift`에 범위·0.1초 단위 정규화와 실행 입력을 두고 `ClipAnalysisSettingsStore.swift`, `TaptionFCPXMLProjectWriter.swift`, `ContentViewModel.swift`, `ContentViewModel+Settings.swift`, `ContentViewModel+SubtitleEdit.swift`, `ContentViewModel+FCPXMLProjectApply.swift`, `ContentViewModel+SilenceCutEditing.swift`, `BatchCaptionQueueWorkerConfiguration.swift`에서 설정값의 기본값·저장·재열기·대기열·실제 적용을 연결한다. `ContentView.swift`, `EditorCanvasView.swift`, `EditorCanvasView+Popups.swift`, `WaveformVADRunPopupView.swift`에서 슬라이더와 콜백을 연결한다. `AppUIStrings.swift`, `Language/screens/video_analysis.json`, `Language/screens/help.json` 및 생성된 지역화 리소스에서 화면 문구를 수정한다. `CODEMAP.md`와 `FEATURE_BOUNDARIES.md`의 기존 무음 컷 소유자를 갱신한다. 집중 검사는 `SilenceCutFramePolicyTests.swift`, `ClipAnalysisSettingsStoreTests.swift`, `ContentViewModelTests+NLERuntimeRestore.swift`, `ContentViewModelTests+FCPXMLOpen.swift`, `BatchCaptionQueueWorkerConfigurationTests.swift`, `AutoCaptionMergedMenuTests.swift`, `ProjectOpenVideoLoadUITests.swift`에 한정하고 `test.md`, `ios/Reports/SIL013X444/`에 근거를 남긴다. 다른 더티 작업은 보존한다.
+- 검증 기준: 무음 판단 0.1~3.0초·기본 0.5초, 발화 여백 0.1~1.0초·기본 0.2초를 0.1초 단위로 조절한다. 화면 값이 실제 프레임 컷 결과에 적용되고 프로젝트·앱 기본값·대기열·기존 프로젝트에서 일관되게 복원된다. 분할 설명에서 고정 시간을 제거하고 자동 삭제 설명에서 원본 영상 문장을 제거하며, 정밀도 설명을 요청 문구로 바꾼다. 기존 컷/자막 경계·미디어 원본은 보존한다.
+- 현재: iPad 시뮬레이터 정책·설정·저장/재열기·실제 삭제 프레임 13/13, 대기열 고정값·메뉴 32/32, 최종 소스의 두 슬라이더 조작·팝업 재열기 UI 1/1 PASS. 현지화·문서·diff 검사 PASS. iPhone 작은 화면의 두 번째 슬라이더 조작은 자동 스크롤이 행을 지나쳐 검증 OPEN이다. 실제 iPad 한국어 화면·사용자 영상의 VAD 결과와 자동 삭제·자막/음성 싱크는 설치 요청 시 별도 검증한다. 근거: `test.md`, `ios/Reports/SIL013X444/result.md`.
+
+## VPC013W443 · 세로 영상 미리보기 가운데 배치
+
+- 원인: 일반 편집 화면은 원본 영상의 세로 비율에 맞춰 미리보기 폭을 줄이면서도 수평 위치를 `.leading`으로 유지해 좁은 화면이 영상 위젯 왼쪽에 붙는다.
+- 해결/허용 경로: `ios/Taption/UI/Release/VideoPlayerPanelView.swift`의 미리보기 배치 정책에서 실제 세로 원본(폭 < 높이)의 기본 정렬만 가운데로 바꾼다. `ios/TaptionTests/UX/VideoPlayerPanelViewportPolicyTests.swift`에서 세로/가로/기존 명시적 정렬 회귀를 확인한다. 근거는 `test.md`와 `ios/Reports/VPC013W443/`에 남긴다. 관련 없는 대기열·전환 작업은 보존한다.
+- 검증 기준: 세로 영상의 미리보기 중심이 위젯 중심과 일치하고 화면 밖으로 넘지 않으며, 가로 원본의 선행 정렬과 명시적 중앙/후행 정렬, 영상 비율·프레임·자막 위치를 유지한다. iPad/iPhone 시뮬레이터의 세로 원본 화면을 확인한다.
+- 현재: iPad·iPhone 시뮬레이터 배치 정책 검사 각각 26/26 PASS, iPad 실제 세로 원본 화면의 중앙 배치 확인. iPhone 시뮬레이터는 기존 번역 안내창이 전체 화면을 가려 실제 화면 판정만 OPEN이다. 근거는 `test.md`, `ios/Reports/VPC013W443/result.md`.
+
+## TRN013V442 · 전환 영상 방향·보타이 재편집·A/B 미리보기
+
+- 원인: 전환 적용 후 합성 영상이 상하 반전될 수 있고, 적용된 보타이는 선택만 하므로 아이콘에서 편집창이 재개되지 않는다. 선택 시 보타이 문양과 배경이 유사한 색으로 바뀌며, 효과 카드는 실제 A→B 동작 대신 고정 색상만 표시한다.
+- 해결/허용 경로: `ios/Taption/Core/Release/Media/NLETransitionVideoCompositor.swift`의 방향 변환을 실제 비대칭 프레임으로 검증·수정한다. `ios/Taption/UI/Release/NLEClipStripView.swift`에서 적용 보타이를 각 테마에서 식별 가능한 문양으로 유지하고 탭하면 기존 효과를 편집한다. 터치를 선점하는 타임라인 스크럽 예외 소유자인 `ios/Taption/UI/Release/WaveformPanelView.swift`에서 화면에 나타난 보타이 위치만 입력을 통과시킨다. `ios/Taption/UI/Release/Features/ClipTransition/ClipTransitionEditor.swift`에서 큰 미리보기 화면을 제거하고, 앱 팝업 토큰 안에 스레드 예시의 번호·이름·짧은 설명이 붙은 A→B 애니메이션 버튼을 현재 지원 효과별로 제공한다. 추가 설명 문구는 `Language/screens/timeline.json`, `ios/Taption/Core/Common/Utilities/AppUIStrings.swift`와 생성된 `ios/Taption/Resources/LanguageCatalog.json`, `ios/Taption/Resources/{en,ko}.lproj/Localizable.strings`에서 관리한다. `ios/TaptionTests/Core/NLEMultisourceCompositionBuilderTests.swift`, `ios/TaptionTests/UX/NLEClipStripTimelineLayoutTests.swift`, `ios/TaptionTests/UX/ClipTransitionEditorTests.swift`, `ios/TaptionUITests/TaptionUITests.swift`, `ios/TaptionUITests/QESurfaceMatrixUITests.swift`의 집중 검사와 `temp.md`·`test.md`·`ios/Reports/TRN013V442/`만 수정한다. 기존 대기열 더티 변경은 보존한다.
+- 검증 기준: 상하 비대칭 SDR 영상의 전환 전/중/후 방향 일치, 적용 보타이의 테마별 가시성과 탭→기존 설정 재열기→다른 효과 적용, 전환 카드 A/B의 시작·중간·끝 동작 및 실제 렌더 효과 대응, iPad/iPhone 시뮬레이터 화면과 현지화·집중 검사를 확인한다. 실기기 사용자 영상은 별도 판정한다.
+- 현재: 기존 지원 효과를 스레드식 2열 A/B 애니메이션 카드로 바꾸고 큰 미리보기를 제거했다. 방향 픽셀 검사와 iPad 시뮬레이터의 보타이 재편집, 원형 카드의 중심·반전 중간 픽셀 검사는 PASS다. iPhone 화면 입력은 가로 화면 AX 터치 좌표 오류로 미완료이며, 모든 카드 중간 프레임의 실제 출력 일치와 사용자 영상 실기기 확인도 OPEN이다. 근거: `test.md`, `ios/Reports/TRN013V442/result.md`.
+
+## QUE013U441 · 자막 작업 대기열 하단 출력 메뉴 통합
+
+- 원인: 모음 저장·사진 출력·접근 권한 폴더 선택이 각각 노출되고, 출력 범위·종류가 중첩 메뉴 안에 있어 하단에서 원하는 출력을 바로 찾기 어렵다.
+- 해결/허용 경로: `BatchCaptionQueuePanelView.swift`에서 폴더 선택 하나, 개별/통합 전환(기본 개별), 자막 영상·자막+컷 영상·스피드 컷 출력·SRT 출력을 순서대로 고정 표시한다. `BatchCaptionQueuePickerView.swift`, `BatchCaptionQueueCoordinator.swift`, `ContentView.swift`는 단일 선택 폴더를 기존 모음·사진 SRT·원본 접근·명시적 폴더 출력 경로에 연결한다. 문구는 `BatchCaptionQueueStrings.swift`, `Language/screens/import_export.json`, `Language/screens/help.json`과 생성 리소스에서 관리한다. 직접 UI/피커 검사 및 이 기록만 수정한다. 기존 프로젝트 저장 형식·출력 엔진·사용자 데이터는 유지한다.
+- 검증 기준: 하단 순서와 개별 기본값·왕복 전환, 네 출력의 개별/통합 범위 및 사진/폴더 목적지 선택, 폴더 한 번 선택 후 권한·저장·출력 재사용, 취소/실패 시 대기열 불변, iPad/iPhone 시뮬레이터 레이아웃과 현지화 검사를 확인한다. 실기기 출력은 별도 판정한다.
+- 현재: 단일 폴더 선택과 개별/통합 토글, 네 출력의 고정 하단 배치 및 기존 출력 경로 연결을 구현했다. iPad/iPhone 시뮬레이터 화면 각 1/1, 폴더 저장·복원/피커 집중 검사 2/2와 현지화 검사가 통과했다. 실제 사진·폴더 영상 출력과 iPad 사용 영상의 파일·오디오 싱크는 이번 메뉴 검증에서 실행하지 않아 OPEN이다. 근거: `test.md`, `ios/Reports/QUE013U441/result.md`.
+
 ## HDR013T435 · IMG_2153 전환 효과의 iPhone HDR 색감 변형
 
 - 원인 조사: iPad 00.03.15(319)의 `IMG_2153`은 사진 보관함 `IMG_2153.MOV` 한 개를 두 클립으로 편집한 프로젝트다. 전환 편집 시 540×960 H.264 캐시가 재사용됐지만, 시험 HLG 캐시에는 HDR 태그가 남고 평균 RGB도 근접해 이를 직접 원인으로 볼 수 없다. 반면 단색 HLG의 사용자 화면 전환 합성에서는 픽셀 버퍼의 입력·출력 색 공간이 모두 nil이어서 선형 BT.2020 대체값으로 렌더링되고, 결과에 HLG 태그가 붙어 주황색이 빨강으로 바뀌는 현상을 재현했다. 대표님은 색 변화가 편집 미리보기에서 발생한다고 확인했다. 실제 원본의 HDR/Dolby Vision 형식과 출력에도 같은 현상이 있는지는 미확인이다.

@@ -147,6 +147,85 @@ struct BatchCaptionQueueCoordinatorTests {
         await fixture.cleanup()
     }
 
+    @Test func unifiedFolderPersistsCollectionPhotosOutputAndSourceAccess() async throws {
+        let fixture = try await Fixture.make(itemCount: 1)
+        let c = fixture.coordinator
+        let first = fixture.root.appendingPathComponent("unified-first", isDirectory: true)
+        let second = fixture.root.appendingPathComponent("unified-second", isDirectory: true)
+        try FileManager.default.createDirectory(at: first, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: second, withIntermediateDirectories: true)
+
+        await c.setUnifiedFolder(first)
+        let collection = try #require(c.job.collectionFolder).resolve()
+        #expect(collection == first.appendingPathComponent("TaptionCollection-" + c.job.id.uuidString))
+        #expect(try c.job.photosOutputFolder?.resolve() == first)
+        #expect(c.job.folderAccesses.contains { (try? $0.resolve()) == first })
+        let saved = try #require(try await fixture.store.restore())
+        #expect(try saved.collectionFolder?.resolve() == collection)
+        #expect(try saved.photosOutputFolder?.resolve() == first)
+
+        await c.setUnifiedFolder(second)
+        #expect(try c.job.collectionFolder?.resolve() == collection)
+        #expect(try c.job.photosOutputFolder?.resolve() == second)
+        #expect(c.job.folderAccesses.contains { (try? $0.resolve()) == second })
+        #expect(c.message == nil)
+        await fixture.cleanup()
+    }
+
+    @Test(arguments: [false, true])
+    func stoppedFolderSelectionRejectsLateEditorProtection(_ unified: Bool) async throws {
+        let fixture = try await Fixture.make(itemCount: 1)
+        let c = fixture.coordinator
+        let before = c.job
+        let selected = fixture.root.appendingPathComponent("late-folder", isDirectory: true)
+        try FileManager.default.createDirectory(at: selected, withIntermediateDirectories: true)
+        var resumeProtection: CheckedContinuation<Void, Never>?
+        c.prepareCollectionTransition = {
+            await withCheckedContinuation { resumeProtection = $0 }
+        }
+
+        let operation = Task { @MainActor in
+            if unified { await c.setUnifiedFolder(selected) }
+            else { await c.setCollectionFolder(selected) }
+        }
+        try await Self.waitUntil { resumeProtection != nil }
+        c.stop()
+        resumeProtection?.resume()
+        await operation.value
+
+        #expect(!c.isPanelVisible)
+        #expect(c.job.collectionFolder == before.collectionFolder)
+        #expect(c.job.photosOutputFolder == before.photosOutputFolder)
+        #expect(c.job.folderAccesses == before.folderAccesses)
+        #expect(!FileManager.default.fileExists(atPath: selected.appendingPathComponent(
+            "TaptionCollection-" + before.id.uuidString
+        ).path))
+        await fixture.cleanup()
+    }
+
+    @Test(arguments: [false, true])
+    func failedFolderPublicationRestoresTheVisibleQueue(_ unified: Bool) async throws {
+        let fixture = try await Fixture.make(itemCount: 1)
+        let c = fixture.coordinator
+        let before = c.job
+        let requestedBefore = c.requestedFolderURL
+        let selected = fixture.root.appendingPathComponent("invalid-collection", isDirectory: true)
+        let collection = selected.appendingPathComponent("TaptionCollection-" + before.id.uuidString,
+            isDirectory: true)
+        try FileManager.default.createDirectory(at: collection, withIntermediateDirectories: true)
+        try Data("invalid manifest".utf8).write(to: collection.appendingPathComponent("collection.json"))
+
+        if unified { await c.setUnifiedFolder(selected) }
+        else { await c.setCollectionFolder(selected) }
+
+        #expect(c.job == before)
+        #expect(c.requestedFolderURL == requestedBefore)
+        #expect(c.message != nil)
+        let persisted = try await fixture.store.restore()
+        #expect(persisted?.id == before.id)
+        await fixture.cleanup()
+    }
+
     @Test func confirmedProjectFolderStartsOnlySelectedItem() async throws {
         let fixture = try await Fixture.make(itemCount: 2)
         var saved = fixture.coordinator.job
@@ -1076,6 +1155,16 @@ struct BatchCaptionQueueCoordinatorTests {
             job.items[0].completedStages = [.vad]
             job.items[0].hasProjectSnapshot = true
             job.items[0].subtitleCount = 7
+            // The queue now publishes a native project into its managed collection
+            // before resuming. A reusable checkpoint needs its actual proof files.
+            let project = try await fixture.store.projectURL(jobID: job.id, itemID: job.items[0].id)
+            let assets = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: project)
+            try FileManager.default.createDirectory(at: assets, withIntermediateDirectories: true)
+            try Data("<fcpxml/>".utf8).write(to: project)
+            try Data("{}".utf8).write(to: TaptionFCPXMLProjectWriter.manifestURL(for: project))
+            job.items[0].projectProofs = try BatchCaptionQueueProjectProofs.capture(
+                at: project, fileManager: .default
+            )
             let expected = Self.settings(autoCaptionEnabled: true)
             try await fixture.store.save(job)
             let c = try await Fixture.restore(store: fixture.store)

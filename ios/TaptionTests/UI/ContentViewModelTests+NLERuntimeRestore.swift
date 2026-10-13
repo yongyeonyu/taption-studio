@@ -32,22 +32,24 @@ extension ContentViewModelTests {
         )
         model.silenceCutSplitEnabled = true
         model.silenceCutAutoDeleteEnabled = true
+        model.silenceCutMinimumSeconds = 0.3
+        model.silenceCutSpeechGuardSeconds = 0.1
         let undoCount = model.subtitleEditHistory.undoCount
 
         #expect(await model.applySilenceCutEditsAfterVAD())
         #expect(model.nleTimelineClips.count == 1)
-        #expect(model.nleTimelineClips[0].sourceStartFrame == 9)
-        #expect(model.nleTimelineClips[0].sourceEndFrame == 51)
-        #expect(model.videoState.totalFrames == 42)
-        #expect(model.videoState.currentFrame == 36)
+        #expect(model.nleTimelineClips[0].sourceStartFrame == 12)
+        #expect(model.nleTimelineClips[0].sourceEndFrame == 48)
+        #expect(model.videoState.totalFrames == 36)
+        #expect(model.videoState.currentFrame == 33)
         #expect(model.subtitleEditHistory.undoCount == undoCount + 1)
         #expect(model.currentWhisperMenuRecognitionSource()?.recognitionMediaSource == "nle_player_asset")
         let duration = try await model.player?.currentItem?.asset.load(.duration)
-        #expect(duration.map { abs(CMTimeGetSeconds($0) - 1.4) < 0.000001 } == true)
+        #expect(duration.map { abs(CMTimeGetSeconds($0) - 1.2) < 0.000001 } == true)
         #expect(model.undoSubtitleEdit())
         #expect(model.nleTimelineClips.map(\.sourceFrameCount) == [60])
         #expect(model.redoSubtitleEdit())
-        #expect(model.nleTimelineClips.map(\.sourceFrameCount) == [42])
+        #expect(model.nleTimelineClips.map(\.sourceFrameCount) == [36])
         model.exitEditorSession()
     }
 

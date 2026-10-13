@@ -163,7 +163,6 @@ struct ClipTransitionEditorView: View {
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @State private var advancedDurationText = ""
-    @State private var previewProgress = 0.5
     @State private var showsAdvanced = false
     @FocusState private var advancedDurationIsFocused: Bool
 
@@ -185,30 +184,13 @@ struct ClipTransitionEditorView: View {
         .accessibilityIdentifier("popup.clip_transition.editor")
         .onAppear {
             advancedDurationText = formattedDuration(presentation.durationSeconds)
-            startPreviewIfAllowed()
+            onSetPreviewPlaying(false)
         }
         .onDisappear {
             onSetPreviewPlaying(false)
         }
         .onChange(of: presentation.durationFrames) { _, _ in
             advancedDurationText = formattedDuration(presentation.durationSeconds)
-        }
-        .onChange(of: presentation.effect) { _, effect in
-            if effect.kind == nil {
-                onSetPreviewPlaying(false)
-            } else {
-                previewProgress = reduceMotion ? 0.5 : 0
-                startPreviewIfAllowed()
-            }
-        }
-        .onChange(of: reduceMotion) { _, enabled in
-            if enabled {
-                previewProgress = 0.5
-                onSetPreviewPlaying(false)
-                onSetPreviewProgress(0.5)
-            } else {
-                startPreviewIfAllowed()
-            }
         }
     }
 
@@ -223,7 +205,6 @@ struct ClipTransitionEditorView: View {
                     alignment: .leading,
                     spacing: TaptionDesignMetrics.compactSpacing
                 ) {
-                    previewCard
                     SettingsPopupCard {
                         VStack(alignment: .leading, spacing: 10) {
                             SettingsPopupSectionLabel(
@@ -231,15 +212,25 @@ struct ClipTransitionEditorView: View {
                                     AppUIStrings.clipTransitionEffectTitle
                                 )
                             )
-                            LazyVGrid(
-                                columns: [
-                                    GridItem(.flexible(), spacing: 10),
-                                    GridItem(.flexible(), spacing: 10)
-                                ],
-                                spacing: 10
-                            ) {
-                                ForEach(effectChoices) { choice in
-                                    effectTile(choice)
+                            TimelineView(.animation(
+                                minimumInterval: 1.0 / 15.0,
+                                paused: reduceMotion
+                            )) { timeline in
+                                let cycle = timeline.date.timeIntervalSinceReferenceDate
+                                    .truncatingRemainder(dividingBy: 2.6) / 2.6
+                                let progress = reduceMotion
+                                    ? 0.5
+                                    : min(1, max(0, (cycle - 0.15) / 0.7))
+                                LazyVGrid(
+                                    columns: [
+                                        GridItem(.flexible(), spacing: 10),
+                                        GridItem(.flexible(), spacing: 10)
+                                    ],
+                                    spacing: 10
+                                ) {
+                                    ForEach(effectChoices) { choice in
+                                        effectTile(choice, progress: progress)
+                                    }
                                 }
                             }
                         }
@@ -252,7 +243,7 @@ struct ClipTransitionEditorView: View {
         .padding(20)
         .frame(
             width: min(620, max(300, proxy.size.width - 32)),
-            height: min(720, max(360, proxy.size.height - 32))
+            height: min(820, max(360, proxy.size.height - 32))
         )
         .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
         .contentShape(Rectangle())
@@ -328,125 +319,40 @@ struct ClipTransitionEditorView: View {
                 .frame(width: 44, height: 44)
         }
         .buttonStyle(.plain)
-        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+        .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.8))
+        .background(editorInterfaceSettings.palette.subtleControlFill)
+        .taptionSoftControlChrome(
+            border: editorInterfaceSettings.palette.chromeOutline(0.14)
+        )
         .accessibilityLabel(localized(AppUIStrings.clipTransitionAdvancedTitle))
         .accessibilityIdentifier(accessibilityID)
     }
 
-    private var previewCard: some View {
-        SettingsPopupCard {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    SettingsPopupSectionLabel(
-                        title: localized(AppUIStrings.clipTransitionPreviewTitle)
-                    )
-                    Spacer()
-                    if presentation.effect.kind != nil {
-                        advancedButton(
-                            accessibilityID:
-                                "button.clip_transition.preview.advanced"
-                        )
-                    }
-                }
-                ZStack {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(editorInterfaceSettings.palette.surfaceRecessed)
-                    if let previewPlayer, presentation.effect.kind != nil {
-                        VideoPlayer(player: previewPlayer)
-                            .disabled(true)
-                            .clipShape(RoundedRectangle(
-                                cornerRadius: 12,
-                                style: .continuous
-                            ))
-                    } else {
-                        ClipTransitionEffectArtwork(
-                            kind: presentation.effect.kind,
-                            progress: previewProgress
-                        )
-                        .padding(12)
-                    }
-                    HStack {
-                        previewBadge(
-                            localized(AppUIStrings.clipTransitionPreviewATitle)
-                        )
-                        Spacer()
-                        previewBadge(
-                            localized(AppUIStrings.clipTransitionPreviewBTitle)
-                        )
-                    }
-                    .padding(10)
-                    .frame(maxHeight: .infinity, alignment: .top)
-                }
-                .aspectRatio(16 / 9, contentMode: .fit)
-                .accessibilityIdentifier("preview.clip_transition.ab")
-                HStack(spacing: 10) {
-                    Button {
-                        onSetPreviewPlaying(!previewIsPlaying)
-                    } label: {
-                        Image(
-                            systemName: previewIsPlaying
-                                ? "pause.fill"
-                                : "play.fill"
-                        )
-                        .frame(width: 40, height: 40)
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(reduceMotion || presentation.effect.kind == nil)
-                    .accessibilityLabel(localized(
-                        previewIsPlaying
-                            ? AppUIStrings.clipTransitionPreviewPauseTitle
-                            : AppUIStrings.clipTransitionPreviewPlayTitle
-                    ))
-                    .accessibilityIdentifier(
-                        "button.clip_transition.preview.play"
-                    )
-                    Slider(
-                        value: Binding(
-                            get: { previewProgress },
-                            set: {
-                                previewProgress = $0
-                                onSetPreviewProgress($0)
-                            }
-                        ),
-                        in: 0...1
-                    )
-                    .disabled(presentation.effect.kind == nil)
-                    .accessibilityLabel(localized(
-                        AppUIStrings.clipTransitionPreviewScrubTitle
-                    ))
-                    .accessibilityIdentifier("slider.clip_transition.preview")
-                }
-            }
-        }
-    }
-
-    private func previewBadge(_ title: String) -> some View {
-        Text(title)
-            .font(.system(size: 12, weight: .bold))
-            .foregroundStyle(.white)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(.black.opacity(0.68), in: Capsule())
-    }
-
     private struct EffectChoice: Identifiable {
         let id: String
+        let number: Int
         let selection: ClipTransitionEffectSelection
         let kind: NLEClipTransition.Kind?
+        let defaultParameters: [NLETransitionEffectParameter]
     }
 
-    private var effectChoices: [EffectChoice] {
-        [EffectChoice(id: "none", selection: .none, kind: nil)]
-            + NLEClipTransitionEffectCatalog.allDefinitions.map {
+    private let effectChoices: [EffectChoice] = {
+        [EffectChoice(id: "none", number: 0, selection: .none, kind: nil,
+                      defaultParameters: [])]
+            + NLEClipTransitionEffectCatalog.allDefinitions.enumerated().map { index, definition in
                 EffectChoice(
-                    id: $0.kind.rawValue,
-                    selection: .effect($0.kind),
-                    kind: $0.kind
+                    id: definition.kind.rawValue,
+                    number: index + 1,
+                    selection: .effect(definition.kind),
+                    kind: definition.kind,
+                    defaultParameters: NLETransitionEffectDispatch.effectDescriptor(
+                        for: definition.kind
+                    )?.defaultParameters ?? []
                 )
             }
-    }
+    }()
 
-    private func effectTile(_ choice: EffectChoice) -> some View {
+    private func effectTile(_ choice: EffectChoice, progress: Double) -> some View {
         let selected = presentation.effect == choice.selection
         return ZStack(alignment: .topTrailing) {
             Button {
@@ -455,22 +361,46 @@ struct ClipTransitionEditorView: View {
                 VStack(alignment: .leading, spacing: 7) {
                     ClipTransitionEffectArtwork(
                         kind: choice.kind,
-                        progress: selected ? previewProgress : 0.5
+                        parameters: selected ? presentation.parameters : choice.defaultParameters,
+                        progress: progress
                     )
-                    .frame(height: 64)
-                    Text(effectTitle(choice.kind))
-                        .font(.system(size: 13, weight: .semibold))
-                        .lineLimit(1)
-                        .foregroundStyle(
-                            editorInterfaceSettings.palette.primaryText
-                        )
+                    .frame(height: 72)
+                    .overlay(alignment: .topTrailing) {
+                        Text(localized(AppUIStrings.clipTransitionABBadgeTitle))
+                            .font(.system(size: 10, weight: .bold, design: .rounded))
+                            .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 3)
+                            .background(
+                                editorInterfaceSettings.palette.badgeBackground,
+                                in: Capsule()
+                            )
+                            .padding(5)
+                    }
+                    HStack(alignment: .firstTextBaseline, spacing: 7) {
+                        Text(String(format: "%02d", choice.number))
+                            .font(.system(size: 20, weight: .heavy, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
+                        Text(effectTitle(choice.kind))
+                            .font(.system(
+                                size: TaptionTypographyMetrics.bodyFontSize,
+                                weight: .bold
+                            ))
+                            .lineLimit(1)
+                            .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                    }
+                    .padding(.trailing, selected && choice.kind != nil ? 38 : 0)
+                    Text(effectSummary(choice.kind))
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                        .lineLimit(2)
+                        .frame(maxWidth: .infinity, minHeight: 28, alignment: .topLeading)
                 }
                 .padding(9)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(
-                    selected
-                        ? editorInterfaceSettings.palette.chromeChipActiveSurface
-                        : editorInterfaceSettings.palette.surfaceRecessed,
+                    editorInterfaceSettings.palette.surfaceRecessed,
                     in: RoundedRectangle(cornerRadius: 12, style: .continuous)
                 )
                 .overlay {
@@ -478,12 +408,13 @@ struct ClipTransitionEditorView: View {
                         .stroke(
                             selected
                                 ? editorInterfaceSettings.palette.accentPrimary
-                                : editorInterfaceSettings.palette.border,
+                                : editorInterfaceSettings.palette.border.opacity(0.35),
                             lineWidth: selected ? 2 : 1
                         )
                 }
             }
             .buttonStyle(.plain)
+            .accessibilityAddTraits(selected ? .isSelected : [])
             .accessibilityIdentifier("tile.clip_transition.\(choice.id)")
             if selected, choice.kind != nil {
                 Button {
@@ -492,11 +423,15 @@ struct ClipTransitionEditorView: View {
                     Image(systemName: "slider.horizontal.3")
                         .font(.system(size: 12, weight: .bold))
                         .frame(width: 34, height: 34)
-                        .background(.black.opacity(0.58), in: Circle())
-                        .foregroundStyle(.white)
+                        .background(
+                            editorInterfaceSettings.palette.subtleControlFill,
+                            in: Circle()
+                        )
+                        .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.8))
                 }
                 .buttonStyle(.plain)
-                .padding(6)
+                .padding(.top, 83)
+                .padding(.trailing, 6)
                 .accessibilityLabel(localized(
                     AppUIStrings.clipTransitionAdvancedTitle
                 ))
@@ -871,19 +806,20 @@ struct ClipTransitionEditorView: View {
             Text(localized(title))
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
-            Picker(
-                localized(title),
+            SettingsPopupSegmentedControl(
                 selection: Binding(
                     get: { parameterValue(key) },
                     set: { onSetEffectParameter(key, $0) }
-                )
-            ) {
-                ForEach(options, id: \.value) { option in
-                    Text(localized(option.title)).tag(option.value)
-                }
-            }
-            .pickerStyle(.segmented)
-            .accessibilityIdentifier("picker.clip_transition.\(key)")
+                ),
+                options: options.map {
+                    SettingsSegmentedOption(
+                        value: $0.value,
+                        title: localized($0.title),
+                        id: $0.value
+                    )
+                },
+                accessibilityID: "picker.clip_transition.\(key)"
+            )
         }
     }
 
@@ -1039,6 +975,26 @@ struct ClipTransitionEditorView: View {
         return localized(source)
     }
 
+    private func effectSummary(_ kind: NLEClipTransition.Kind?) -> String {
+        guard let kind else {
+            return localized(AppUIStrings.clipTransitionNoneSummary)
+        }
+        let source: String
+        switch kind {
+        case .dissolve: source = AppUIStrings.clipTransitionCrossDissolveSummary
+        case .dipToColor: source = AppUIStrings.clipTransitionDipToColorSummary
+        case .linearWipe: source = AppUIStrings.clipTransitionLinearWipeSummary
+        case .push: source = AppUIStrings.clipTransitionPushSummary
+        case .slide: source = AppUIStrings.clipTransitionSlideSummary
+        case .crossZoom: source = AppUIStrings.clipTransitionCrossZoomSummary
+        case .blurDissolve: source = AppUIStrings.clipTransitionBlurDissolveSummary
+        case .lumaFade: source = AppUIStrings.clipTransitionLumaFadeSummary
+        case .circleIris: source = AppUIStrings.clipTransitionCircleIrisSummary
+        default: source = AppUIStrings.clipTransitionNoneSummary
+        }
+        return localized(source)
+    }
+
     private func parameterValue(_ key: String) -> String {
         presentation.parameters.first { $0.key == key }?.value ?? ""
     }
@@ -1051,16 +1007,6 @@ struct ClipTransitionEditorView: View {
             ))
             .foregroundStyle(color)
             .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private func startPreviewIfAllowed() {
-        guard presentation.effect.kind != nil else { return }
-        if reduceMotion {
-            previewProgress = 0.5
-            onSetPreviewProgress(0.5)
-        } else {
-            onSetPreviewPlaying(true)
-        }
     }
 
     private func commitAdvancedDuration() {
@@ -1133,59 +1079,244 @@ struct ClipTransitionEditorView: View {
     }
 }
 
-private struct ClipTransitionEffectArtwork: View {
+struct ClipTransitionEffectArtwork: View {
     let kind: NLEClipTransition.Kind?
+    let parameters: [NLETransitionEffectParameter]
     let progress: Double
 
     var body: some View {
         GeometryReader { proxy in
             let value = min(1, max(0, progress))
-            ZStack {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(Color(red: 0.15, green: 0.43, blue: 0.86))
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(Color(red: 0.95, green: 0.36, blue: 0.24))
-                    .opacity(rightOpacity(value))
-                    .mask(effectMask(value, size: proxy.size))
-                if kind == nil {
-                    Rectangle()
-                        .fill(.white.opacity(0.8))
-                        .frame(width: 2)
-                }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            effectFrames(progress: value, size: proxy.size)
+                .frame(width: proxy.size.width, height: proxy.size.height)
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
         .accessibilityHidden(true)
     }
 
-    private func rightOpacity(_ progress: Double) -> Double {
-        guard let kind else { return progress < 0.5 ? 0 : 1 }
-        if kind == .dipToColor {
-            return progress < 0.5 ? 0 : (progress - 0.5) * 2
+    @ViewBuilder
+    private func effectFrames(progress rawProgress: Double, size: CGSize) -> some View {
+        let progress = easedProgress(rawProgress)
+        // The reference cards keep one large letter centered on a simple,
+        // high-contrast A/B frame. Reusing the same pair makes each motion
+        // directly comparable rather than disguising it with different art.
+        let from = sampleFrame(
+            "A",
+            color: Color(red: 0.08, green: 0.10, blue: 0.14),
+            ink: .white,
+            size: size
+        )
+        let to = sampleFrame(
+            "B",
+            color: Color(red: 1.00, green: 0.35, blue: 0.59),
+            ink: .black,
+            size: size
+        )
+        if let kind {
+            switch kind {
+            case .dissolve:
+                ZStack {
+                    from
+                    to.opacity(progress)
+                }
+            case .dipToColor:
+                let midpoint = min(0.99, max(0.01, Double(parameter("midpoint")) ?? 0.5))
+                let dipColor = parsedDipColor()
+                ZStack {
+                    dipColor
+                    from.opacity(max(0, 1 - progress / midpoint))
+                    to.opacity(max(0, (progress - midpoint) / (1 - midpoint)))
+                }
+            case .linearWipe:
+                ZStack {
+                    from
+                    to.mask(wipeMask(progress: progress, size: size))
+                }
+            case .push:
+                let motion = motionVector(size: size)
+                ZStack {
+                    from.offset(
+                        x: motion.width * progress,
+                        y: motion.height * progress
+                    )
+                    to.offset(
+                        x: motion.width * (progress - 1),
+                        y: motion.height * (progress - 1)
+                    )
+                }
+            case .slide:
+                let motion = motionVector(size: size)
+                ZStack {
+                    from
+                    to.offset(
+                        x: motion.width * (progress - 1),
+                        y: motion.height * (progress - 1)
+                    )
+                }
+            case .crossZoom:
+                let amount = min(1, max(0, Double(parameter("zoomAmount")) ?? 0.2))
+                let emphasis = parameter("emphasis")
+                ZStack {
+                    from
+                        .scaleEffect(emphasis == "in" ? 1 : 1 + amount * progress)
+                        .opacity(1 - progress)
+                    to
+                        .scaleEffect(emphasis == "out" ? 1 : 1 + amount * (1 - progress))
+                        .opacity(progress)
+                }
+            case .blurDissolve:
+                let strength = min(40, max(0, Double(parameter("blurStrength")) ?? 20))
+                let radius = sin(.pi * progress) * strength * 0.45
+                ZStack {
+                    from
+                        .blur(radius: radius)
+                        .opacity(1 - progress)
+                    to
+                        .blur(radius: radius)
+                        .opacity(progress)
+                }
+            case .lumaFade:
+                ZStack {
+                    from
+                    to.mask(lumaMask(progress: progress, size: size))
+                }
+            case .circleIris:
+                if progress <= 0 {
+                    from
+                } else if progress >= 1 {
+                    to
+                } else {
+                    ZStack {
+                        from
+                        to.mask(irisMask(progress: progress, size: size))
+                    }
+                }
+            default:
+                progress < 0.5 ? from : to
+            }
+        } else {
+            progress < 0.5 ? from : to
         }
-        return progress
+    }
+
+    private func sampleFrame(
+        _ letter: String,
+        color: Color,
+        ink: Color,
+        size: CGSize
+    ) -> some View {
+        ZStack {
+            color
+            Text(letter)
+                .font(.system(
+                    size: min(42, max(24, size.height * 0.58)),
+                    weight: .heavy,
+                    design: .rounded
+                ))
+                .foregroundStyle(ink)
+        }
+        .frame(width: size.width, height: size.height)
+    }
+
+    private func parameter(_ key: String) -> String {
+        parameters.first(where: { $0.key == key })?.value ?? ""
+    }
+
+    private func parsedDipColor() -> Color {
+        let components = parameter("color").split(separator: ",").compactMap {
+            Double($0.trimmingCharacters(in: .whitespaces))
+        }
+        guard components.count == 4 else { return .black }
+        return Color(
+            .sRGB,
+            red: min(1, max(0, components[0])),
+            green: min(1, max(0, components[1])),
+            blue: min(1, max(0, components[2])),
+            opacity: min(1, max(0, components[3]))
+        )
+    }
+
+    private func easedProgress(_ progress: Double) -> Double {
+        parameter("easing") == "smooth"
+            ? progress * progress * (3 - 2 * progress)
+            : progress
+    }
+
+    private func motionVector(size: CGSize) -> CGSize {
+        switch parameter("direction") {
+        case "right": CGSize(width: size.width, height: 0)
+        case "up": CGSize(width: 0, height: -size.height)
+        case "down": CGSize(width: 0, height: size.height)
+        default: CGSize(width: -size.width, height: 0)
+        }
     }
 
     @ViewBuilder
-    private func effectMask(_ progress: Double, size: CGSize) -> some View {
-        if kind == .linearWipe {
+    private func wipeMask(progress: Double, size: CGSize) -> some View {
+        let fraction = parameter("reverse") == "true" ? 1 - progress : progress
+        switch parameter("direction") {
+        case "rightToLeft":
             Rectangle()
-                .frame(width: max(1, size.width * progress))
-                .frame(maxWidth: .infinity, alignment: .leading)
-        } else if kind == .circleIris {
-            Circle()
-                .frame(
-                    width: max(
-                        1,
-                        max(size.width, size.height) * 1.6 * progress
-                    ),
-                    height: max(
-                        1,
-                        max(size.width, size.height) * 1.6 * progress
-                    )
-                )
-        } else {
+                .frame(width: size.width * fraction)
+                .frame(width: size.width, height: size.height, alignment: .trailing)
+        case "topToBottom":
             Rectangle()
+                .frame(height: size.height * fraction)
+                .frame(width: size.width, height: size.height, alignment: .top)
+        case "bottomToTop":
+            Rectangle()
+                .frame(height: size.height * fraction)
+                .frame(width: size.width, height: size.height, alignment: .bottom)
+        default:
+            Rectangle()
+                .frame(width: size.width * fraction)
+                .frame(width: size.width, height: size.height, alignment: .leading)
         }
+    }
+
+    private func lumaMask(progress: Double, size: CGSize) -> some View {
+        let softness = min(1, max(0.001, Double(parameter("softness")) ?? 0.1))
+        let darkFirst = parameter("order") == "darkToLight"
+        let scale = (darkFirst ? -1.0 : 1.0) / softness
+        let threshold = darkFirst ? progress : 1 - progress
+        let opacity = { (luma: Double) -> Double in
+            if progress <= 0 { return 0 }
+            if progress >= 1 { return 1 }
+            return min(1, max(0, 0.5 + (luma - threshold) * scale))
+        }
+        return ZStack {
+            Color.white.opacity(opacity(0.10))
+            Text("A")
+                .font(.system(
+                    size: min(42, max(24, size.height * 0.58)),
+                    weight: .heavy,
+                    design: .rounded
+                ))
+                .foregroundStyle(Color.white.opacity(opacity(1)))
+        }
+        .frame(width: size.width, height: size.height)
+    }
+
+    private func irisMask(progress: Double, size: CGSize) -> some View {
+        let maximumRadius = max(1, hypot(size.width, size.height))
+        let reverse = parameter("reverse") == "true"
+        let radius = maximumRadius * CGFloat(reverse ? 1 - progress : progress)
+        let softness = CGFloat(min(1, max(0, Double(parameter("softness")) ?? 0.02)))
+        let feather = max(0.5, maximumRadius * softness)
+        let inner = max(0, (radius - feather) / maximumRadius)
+        let outer = min(1, (radius + feather) / maximumRadius)
+        let centerX = min(1, max(0, Double(parameter("centerX")) ?? 0.5))
+        // The video compositor uses a bottom-left CI coordinate origin.
+        let centerY = 1 - min(1, max(0, Double(parameter("centerY")) ?? 0.5))
+        return RadialGradient(
+            stops: [
+                .init(color: reverse ? .clear : .white, location: inner),
+                .init(color: reverse ? .white : .clear, location: outer)
+            ],
+            center: UnitPoint(x: centerX, y: centerY),
+            startRadius: 0,
+            endRadius: maximumRadius
+        )
+        .frame(width: size.width, height: size.height)
     }
 }

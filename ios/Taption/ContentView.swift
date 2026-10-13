@@ -966,27 +966,18 @@ struct ContentView: View {
                             case .photosOutput: if let url = urls.first { batchCaptionQueue.setPhotosOutputFolder(url) }
                             case .grantFolder: if let url = urls.first { batchCaptionQueue.grantFolder(url) }
                             case .collectionFolder: if let url = urls.first { await batchCaptionQueue.setCollectionFolder(url) }
+                            case .unifiedFolder: if let url = urls.first { await batchCaptionQueue.setUnifiedFolder(url) }
                             case .openCollection: if let url = urls.first { await batchCaptionQueue.openCollection(url) }
                             case .cutOutputFolder:
-                                if let url = urls.first, let adapter = batchCaptionQueueAdapter {
-                                    collectionCutExport.start(queue: batchCaptionQueue, directory: url,
-                                        prepare: { try await adapter.prepareCutExport(job: $0, item: $1) },
-                                        protectEditor: { try await adapter.protectCurrentEditor() },
-                                        canvas: model.videoCanvasDisplaySettings)
-                                }
+                                if let url = urls.first { startCollectionCutExport(directory: url) }
                             case .queueOutputFolder:
-                                if let url = urls.first, let adapter = batchCaptionQueueAdapter {
-                                    collectionQueueOutput.start(queue: batchCaptionQueue, directory: url,
-                                        prepare: { try await adapter.prepareCutExport(job: $0, item: $1) },
-                                        protectEditor: { try await adapter.protectCurrentEditor() },
-                                        style: model.subtitleStyleSettings,
-                                        canvas: model.videoCanvasDisplaySettings)
-                                }
+                                if let url = urls.first { startCollectionQueueOutput(directory: url) }
                             }
                             previewFirstQueueVideoIfNeeded()
                         }
                     }, onCancel: {
                         batchCaptionQueue.pickerPurpose = nil
+                        if purpose == .cutOutputFolder { collectionCutExport.pendingScope = nil }
                         if purpose == .queueOutputFolder { collectionQueueOutput.pendingRequest = nil }
                     }
                 )
@@ -1163,20 +1154,26 @@ struct ContentView: View {
             guard batchCaptionQueue.canEditQueue, batchCaptionQueue.canBeginProcessing(),
                   !collectionCutExport.isRunning, !collectionQueueOutput.isRunning else { return }
             collectionCutExport.pendingScope = scope
-            batchCaptionQueue.pickerPurpose = .cutOutputFolder
+            if let reference = batchCaptionQueue.job.photosOutputFolder,
+               let directory = try? reference.resolve() {
+                startCollectionCutExport(directory: directory)
+            } else {
+                batchCaptionQueue.pickerPurpose = .cutOutputFolder
+            }
         }
         batchCaptionQueue.onExportOutput = { request in
             guard batchCaptionQueue.canEditQueue, batchCaptionQueue.canBeginProcessing(),
                   !collectionCutExport.isRunning, !collectionQueueOutput.isRunning else { return }
             collectionQueueOutput.pendingRequest = request
             if request.destination == .files {
-                batchCaptionQueue.pickerPurpose = .queueOutputFolder
-            } else if let adapter = batchCaptionQueueAdapter {
-                collectionQueueOutput.start(queue: batchCaptionQueue, directory: nil,
-                    prepare: { try await adapter.prepareCutExport(job: $0, item: $1) },
-                    protectEditor: { try await adapter.protectCurrentEditor() },
-                    style: model.subtitleStyleSettings,
-                    canvas: model.videoCanvasDisplaySettings)
+                if let reference = batchCaptionQueue.job.photosOutputFolder,
+                   let directory = try? reference.resolve() {
+                    startCollectionQueueOutput(directory: directory)
+                } else {
+                    batchCaptionQueue.pickerPurpose = .queueOutputFolder
+                }
+            } else {
+                startCollectionQueueOutput(directory: nil)
             }
         }
         batchCaptionQueue.onRestartItem = { item in
@@ -1203,6 +1200,23 @@ struct ContentView: View {
                   !backgroundBurnedExportCoordinator.isProjectLocked(model.backgroundBurnedExportProjectIdentifier) else { return }
             adapter.preview(item, job: batchCaptionQueue.job)
         }
+    }
+
+    private func startCollectionCutExport(directory: URL) {
+        guard let adapter = batchCaptionQueueAdapter else { return }
+        collectionCutExport.start(queue: batchCaptionQueue, directory: directory,
+            prepare: { try await adapter.prepareCutExport(job: $0, item: $1) },
+            protectEditor: { try await adapter.protectCurrentEditor() },
+            canvas: model.videoCanvasDisplaySettings)
+    }
+
+    private func startCollectionQueueOutput(directory: URL?) {
+        guard let adapter = batchCaptionQueueAdapter else { return }
+        collectionQueueOutput.start(queue: batchCaptionQueue, directory: directory,
+            prepare: { try await adapter.prepareCutExport(job: $0, item: $1) },
+            protectEditor: { try await adapter.protectCurrentEditor() },
+            style: model.subtitleStyleSettings,
+            canvas: model.videoCanvasDisplaySettings)
     }
 
     private func previewFirstQueueVideoIfNeeded() {
@@ -2238,6 +2252,8 @@ struct ContentView: View {
             autoCutBoundaryDuringVADEnabled: model.autoCutBoundaryDuringVADEnabled,
             silenceCutSplitEnabled: model.silenceCutSplitEnabled,
             silenceCutAutoDeleteEnabled: model.silenceCutAutoDeleteEnabled,
+            silenceCutMinimumSeconds: model.silenceCutMinimumSeconds,
+            silenceCutSpeechGuardSeconds: model.silenceCutSpeechGuardSeconds,
             subtitleAutoSnapToCutEnabled: model.subtitleAutoSnapToCutEnabled,
             clipAnalysisProgress: model.clipAnalysisProgress,
             clipAnalysisProgressDetail: model.clipAnalysisProgressDetail,
@@ -2257,6 +2273,14 @@ struct ContentView: View {
             onChangeSilenceCutAutoDelete: { enabled in
                 guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.updateSilenceCutAutoDeleteEnabled(enabled)
+            },
+            onChangeSilenceCutMinimumSeconds: { seconds in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
+                model.updateSilenceCutMinimumSeconds(seconds)
+            },
+            onChangeSilenceCutSpeechGuardSeconds: { seconds in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
+                model.updateSilenceCutSpeechGuardSeconds(seconds)
             },
             onChangeSubtitleAutoSnapToCut: { enabled in
                 guard !batchCaptionQueue.isForegroundDocumentLocked else { return }

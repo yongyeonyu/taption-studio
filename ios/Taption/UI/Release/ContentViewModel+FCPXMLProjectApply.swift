@@ -177,6 +177,8 @@ extension ContentViewModel {
                     projectUserSettings.subtitleAutoSnapToCutEnabled
                 silenceCutSplitEnabled = projectUserSettings.silenceCutSplitEnabled
                 silenceCutAutoDeleteEnabled = projectUserSettings.silenceCutAutoDeleteEnabled
+                silenceCutMinimumSeconds = projectUserSettings.silenceCutMinimumSeconds
+                silenceCutSpeechGuardSeconds = projectUserSettings.silenceCutSpeechGuardSeconds
                 autoCaptionAlignsCutsAndGapsOnStart =
                     projectUserSettings.autoCaptionAlignsCutsAndGapsOnStart
                 if !isBatchCaptionQueueWorker {

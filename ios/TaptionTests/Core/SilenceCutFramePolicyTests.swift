@@ -47,4 +47,23 @@ final class SilenceCutFramePolicyTests: XCTestCase {
             totalFrames: 300, fps: 30
         ), [])
     }
+
+    func testSelectedMinimumAndSpeechMarginChangeExactRemovableFrames() {
+        let speech = [
+            WaveformSpeechRange(start: 1, end: 2),
+            WaveformSpeechRange(start: 3, end: 4)
+        ]
+        XCTAssertEqual(SilenceCutFramePolicy.removableRanges(
+            speechRanges: speech, totalFrames: 180, fps: 30,
+            minimumSilenceSeconds: 1.2, speechGuardSeconds: 0.1
+        ), [123..<180])
+        XCTAssertEqual(SilenceCutFramePolicy.removableRanges(
+            speechRanges: speech, totalFrames: 180, fps: 30,
+            minimumSilenceSeconds: 0.5, speechGuardSeconds: 0.5
+        ), [0..<15, 135..<180])
+        XCTAssertEqual(SilenceCutFramePolicy.normalizedMinimumSilenceSeconds(.infinity), 0.5)
+        XCTAssertEqual(SilenceCutFramePolicy.normalizedMinimumSilenceSeconds(5), 3.0)
+        XCTAssertEqual(SilenceCutFramePolicy.normalizedSpeechGuardSeconds(-1), 0.1)
+        XCTAssertEqual(SilenceCutFramePolicy.normalizedSpeechGuardSeconds(0.26), 0.3)
+    }
 }
