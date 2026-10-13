@@ -2,7 +2,7 @@
 
 현재 수용 기준과 실행 범위는 `temp.md`의 각 요청 ID에 있다. 이 파일은 아직 닫지 못한 판정에 필요한 근거만 둔다. 완료된 실행의 상세 로그·xcresult·보존 명세는 동일 ID의 `ios/Reports/`와 이전 Git 기록에서 확인한다.
 
-- `REL013R446`: 322 후보에서 버전 정적 검사, 문서 검사, 현지화 생성 일치, diff 검사가 PASS다. iPad Pro M5 iOS 27 시뮬레이터의 정확한 `TaptionTests/versionMatchesCurrentReleaseCheckpoint()` 1/1을 `checkpoint322.xcresult`에서 확인했다. 기존 변경 소유자의 집중 검사는 아래 `REF013A445`, `SIL013X444`, `VPC013W443`, `TRN013V442`, `QUE013U441` 근거를 재사용한다. 아카이브·IPA·TestFlight 처리·Internal 노출 및 iPad 설치는 각각 별도 판정한다. 기존 한국어 카탈로그의 N/A 159개는 공개 출시 게이트의 남은 항목이다. 근거: `ios/Reports/REL013R446/result.md`.
+- `REL013R446`: 00.03.18 (322) 후보의 버전·문서·현지화 생성 일치·diff 검사 PASS, iPad Pro M5 iOS 27 시뮬레이터 `TaptionTests/versionMatchesCurrentReleaseCheckpoint()` 1/1 PASS(실패·스킵 0). 앱 소스 `44d7148c4311190401f754e2721f98706499acac`를 main에 정상 푸시했고, 아카이브·IPA의 버전/전체 SHA/서명 일치, TestFlight `VALID`·`IN_BETA_TESTING`, Internal 그룹 빌드 연결과 테스터 1명을 확인했다. 기능별 기존 집중 검사는 아래 요청들의 결과를 재사용한다. 실기기 설치·사용자 영상의 전환/HDR·무음 컷/음성 싱크·사진/폴더 출력은 OPEN이며 한국어 카탈로그의 기존 N/A 159개도 공개 출시 게이트에 남는다. 근거: `ios/Reports/REL013R446/result.md`, `checkpoint322.xcresult`, `archive-readback.json`, `ipa-readback.json`, `upload.log`, `asc-build322.json`, `asc-group322.json`.
 
 - `REF013A445`: 현재 더티 변경에서 위험도 상위 5개 파일(대기열 코디네이터·`ContentView`·컷 스트립·전환 편집기·무음 설정)을 리뷰/리팩토링했다. 취소 후 늦은 폴더 선택, 컷 출력 피커의 남은 범위, 무음 슬라이더 외부 설정 동기화를 수정했고 네이티브 프로젝트 증명 없는 구식 시험 데이터와 현재 구현에 맞지 않는 소스 검사를 갱신했다. iPad Pro M5 iOS27 시뮬레이터 4개 집중 묶음 213/213, 최종 대기열 60/60, 슬라이더 실제 UI 1/1 PASS(각 실패·스킵 0), `git diff --check` PASS. 실제 iPad Files 제공자 취소·영상 출력 및 사용자 전환 성능은 관측하지 않았다. 근거: `ios/Reports/REF013A445/result.md`와 `focused-final.xcresult`, `queue-final.xcresult`, `silence-slider-ui.xcresult`.
 

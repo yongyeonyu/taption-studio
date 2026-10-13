@@ -16,7 +16,7 @@
 ## Evidence status
 
 - 변경 소유자별 시뮬레이터 집중 검사와 문서·현지화 검사는 `test.md`, `ios/Reports/SIL013X444/`, `VPC013W443/`, `TRN013V442/`, `QUE013U441/`, `REF013A445/`에 기록돼 있다.
-- 322 후보의 버전 체크포인트, 아카이브·IPA, TestFlight 처리·Internal 노출은 `ios/Reports/REL013R446/result.md`에서 별도로 판정한다.
+- 322 버전 체크포인트 exact 1/1, clean main 후보 고정·푸시, 아카이브/IPA 버전·전체 소스 SHA·서명을 확인했다. TestFlight 업로드가 `VALID`로 처리됐고 `Internal` 그룹에 빌드와 테스터 1명이 보인다. 근거는 `ios/Reports/REL013R446/result.md`에 있다.
 
 ## Candidate-specific unproved gates
 
