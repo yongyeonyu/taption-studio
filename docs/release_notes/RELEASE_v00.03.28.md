@@ -1,12 +1,17 @@
-# Taption 00.03.27 (331)
+# Taption 00.03.28 (332)
 
-- Release app version: `00.03.27`
-- Document version: `00.03.27-ios`
-- App build number: `331`
+- Release app version: `00.03.28`
+- Document version: `00.03.28-ios`
+- App build number: `332`
 - Request: `ALL015R481`. 대표님이 기존 142개 미완료 항목의 구현·검증, main 커밋·푸시, iPad/iPhone 검증, TestFlight Internal 전달·클라이언트 설치 확인을 승인했다. App Store 공개 심사 제출은 제외한다.
-- Candidate source: 이 버전 checkpoint를 포함하는 main 후보 커밋. 커밋 직후 전체 SHA와 clean 상태를 `ios/Reports/ALL015R481/candidate-commit.json`에 기록하고 그 SHA에서만 빌드한다. 후속 문서 전용 커밋은 새 앱 후보가 아니다.
+- Candidate source: 이 버전 checkpoint를 포함하는 main 후보 커밋. 커밋 직후 전체 SHA와 clean 상태를 `ios/Reports/ALL015R481/candidate332-commit.json`에 기록하고 그 SHA에서만 빌드한다. 후속 문서 전용 커밋은 새 앱 후보가 아니다.
 
 ## Changes
+
+- iPhone 더보기 팝업의 입력 영역을 영상 제스처에서 제외해 저장 등의 버튼이 뒤쪽 영상 재생으로 전달되지 않도록 한다. 331에서 두 번 재현한 경로이며 332 물리 재검증 전에는 완료로 세지 않는다.
+
+- 원본 파일·Photos 영상을 연결할 수 없는 프로젝트를 열면 이전 재생기·파형 및 이전 미디어 작업을 동기 정리한다. 새 프로젝트의 자막·프레임·클립·Photos 식별자는 유지한다. 늦게 끝나는 이전 재생기 준비 결과도 차단한다.
+- 테스트 앱에서만 NavigationStack 콘텐츠의 타입 경계를 분리했다. iPhone의 테스트 시작 시 Swift metadata 스택 초과에 대한 제한 실험이며 실제 재실행 결과 전에는 해결 완료로 판정하지 않는다.
 
 - 프로젝트 삭제를 intent/commit 기록과 native 문서·assets의 임시 보관으로 처리한다. 미완료 삭제는 assets부터 복구하고, 완료 삭제는 정리를 재시도한다. 손상·불명확한 보관 상태는 원본과 최근 항목을 보존한다. 별도 SRT/MOV와 공유 원본은 삭제하지 않는다.
 - 이름이 같은 Photos 기반 native 프로젝트를 가져올 때 새 파일 이름에 맞춰 frame snapshot과 cue/binding sidecar identity를 함께 다시 저장한다. 원본·자막·원본 프레임과 기존 충돌 대상은 보존한다.
@@ -18,17 +23,21 @@
 
 ## Evidence status
 
+- 직전331 `967b5605ab639d94e7e1001b48816827c6c4dedf`는 main/upstream/원격 SHA 일치, Debug 빌드·서명·iPad/iPhone 설치·전체 runtime SHA readback을 통과했다. TestFlight에는 업로드하지 않았다.
+- 331 Device Hub에서 자동자막 STT1/STT2/full 설정 저장→콜드 재실행→동일 값 복원 및 변경 2건/변경 없음 로그를 확인했다. 음량 표준화 OFF 표시·슬라이더 숨김·설정 false, 시간 팝업 프레임 탭도 관측했다. 일반 iPhone 앱은 독립 영상/SRT 열기·재생이 동작했다.
+- 331 긴 Photos 프로젝트의 충돌 이름 가져오기는 845개 자막·159,291프레임을 복원했다. 원본 Photos는 asset_not_found이며 이전 영상 잔류가 재현되어 332에서 수정했다. R9의 기존 재열기·Photos ID·파형 유지 3검사는 PASS, R10 신규 원본 누락 파일/Photos 2경우 PASS·skip0이다. 이 수정의 실기기 재검증은 남아 있다.
+
 - 소스 동결 전 집중 검사: R1의 병합7·캐시8 통과를 해당 불변 소스에 재사용한다. R2는 설정34·미리보기4·B-frame 및 관련 선택 검사 통과, 실패했던 두 source guard는 R3에서 통과했다. R3 18/18, R4 시간팝업/기하2/2, R5 삭제·복구10/10(매개변수 실행 포함), R6 다운로드→인식 진행률/최종게시2/2 PASS. 이후 R8은 이름 충돌 Photos 프로젝트 identity 회귀를 포함한 저장소11/11 PASS. 정확 selector·입력 해시·xcresult는 `ios/Reports/ALL015R481/`에 보존한다.
 - 도움말 파일 열기 검증을 실제 Files UI와 영상/SRT로 바꿨다. 녹화 준비는 실제 관측65–81초에 맞춰 상한120초로 수정해 handshake를 통과했다. 이후 시뮬레이터 Files 화면 로딩으로 step02 clip 실패가 남아 있으며 파일 열기 동작 통과로 계산하지 않는다. Help R3 build-for-testing은 통과했다. 테스트 호스트의 waveform failed 상태 처리는 준비 미완료로 처리한다.
 - Python 성능 분석기2/2 PASS. 문서 계약 검사 PASS. 숫자/시뮬레이터 검사를 실기기 품질로 대체하지 않는다.
 - 설치330 기준선: 같은 42.926초 0092 사본·Large/Turbo 전체비교·VAD ON/CUT OFF 5회 전체20.657–22.211초, p50 21.472초/p95 22.096초. 새 후보 개선 수치가 아니다.
 - 설치330 실패 주입: 손상된 검증 영상의 preparing 실패→자동 재시도1회→재실패→다음 영상 완료를 로그/체크포인트/화면으로 확인했다. 다음 영상 SRT1개·영상 출력0개이며 recognition/storage 실패 주입과 중지/복원은 별도 조건이다.
-- 설치330 Device Hub: 무음/오디오 없음/대화3항목 큐 완료, SRT만 저장 후 기존 자막 재사용3종 출력; 독립 도구로 프레임/PTS/길이/오디오·알파 확인. 수동1프레임 무음 생성→Undo/Redo→저장·재열기와 저장29/30프레임 경계 확인. 331 동작 근거로 바꾸지 않는다.
-- 이 후보의 빌드·서명·설치·전체 SHA readback·물리 동작·archive·업로드·Apple 처리·Internal 그룹/테스터 가시성·TestFlight 클라이언트 설치는 아직 미완료이며 각각 확인 후 기록한다.
+- 설치330 Device Hub: 무음/오디오 없음/대화3항목 큐 완료, SRT만 저장 후 기존 자막 재사용3종 출력; 독립 도구로 프레임/PTS/길이/오디오·알파 확인. 수동1프레임 무음 생성→Undo/Redo→저장·재열기와 저장29/30프레임 경계 확인. 332 동작 근거로 바꾸지 않는다.
+- 332 후보의 빌드·서명·설치·전체 SHA readback·물리 동작·archive·업로드·Apple 처리·Internal 그룹/테스터 가시성·TestFlight 클라이언트 설치는 아직 미완료이며 각각 확인 후 기록한다.
 
 ## Candidate-specific unproved gates
 
-- iPad/iPhone 18 Pro Max: 저장 설정의 재실행 복원, 대기열 파일/파형 전환·실시간 자막, CUT 진행/완료·취소, 시간 팝업 프레임 탭, 프로젝트 사본 삭제·복구를 새 후보에서 재검증한다.
+- iPad/iPhone 18 Pro Max: 원본 없는 프로젝트에서 이전 영상/파형이 없어지는지와 테스트 앱 시작/실행을 확인한다.  저장 설정의 재실행 복원, 대기열 파일/파형 전환·실시간 자막, CUT 진행/완료·취소, 시간 팝업 프레임 탭, 프로젝트 사본 삭제·복구를 새 후보에서 재검증한다.
 - 같은0092 입력·설정의 최소5회 비교와 최초 준비를 분리한다. 모델 준비 대기 감소·양성 빈 구간 품질·34–37초 누락·실제 청취·장시간 peak memory/발열은 미확정이다.
 - 원래 i7 20개와 별도21개/정확20분·29:56·120,000프레임 초과 원본의 접근/완주, 전체 편집/출력 조합, 도움말28개 실제 동작·언어/테마/접근성, Debug/Release 편집 지연은 각 temp/test 조건을 유지한다.
 - 외부 키보드·실제 SD 제공자·대표님 직접 손가락/트랙패드·청취 판정은 이번 환경에서 미완료다. FilmCraft는 제한 비교 실험 근거이며 기본 엔진 채택 결과가 아니다.

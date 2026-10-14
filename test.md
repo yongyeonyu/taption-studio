@@ -360,3 +360,15 @@
 
 - 정확 selector `TaptionTests/TaptionTests/versionMatchesCurrentReleaseCheckpoint()`가331 소스로 실제 실행되어1/1 PASS·skip0이다. xcresult의 nodeIdentifier/결과를 직접 확인했다. `ios/Reports/ALL015R481/version-checkpoint331-verdict.json`. 최초 동일 결과 경로 충돌은 검사 실행 전 종료였으며 새 R2 경로에서 실행했다. 동결 후 앱·검사 입력 해시는 동일하고 변경은 증거 문서뿐이다.
 - 설치330의512.512초 독립 큐를 실제 음성 인식 도중 다시 중지했다. 취소 로그 뒤 약1분 동안 checkpoint가 완전히 동일했고 재실행 후 Device Hub에서도 일시정지1항목·자동 재개 없음으로 복원됐다. `pause-long-recognition-paused330.json`, `pause-long-recognition-settled330.json`, `pause-long-recognition-ui-cold330.json`, `pause-long-recognition-events330.json`. devicectl 재실행 한 번은 CoreDevice10004로 실패했지만 Device Hub 앱 아이콘 실행은 정상이다. 시스템 CrashLogs 최상위의 Taption 검색 결과만 비어 있으며 이를 모든 앱 크래시 없음으로 확대하지 않는다. 명시적 이어하기의 최종 SRT 출력은 실행 중이다.
+
+
+### ALL015R481 · 331 설치·설정·실기기 동작 및 332 결함 수정
+
+- 331 main/upstream/원격 SHA `967b5605ab639d94e7e1001b48816827c6c4dedf` 일치, canonical Debug 빌드·서명·양 기기 설치/실행/full runtime SHA readback PASS. `main-push331-verdict.json`, `ipad331-readback-proof.json`, `iphone331-readback-proof.json`. archive/upload/Internal은 미실행이다.
+- SET014A468: iPad Device Hub에서 Large→Turbo STT2/전체 비교 저장 후 콜드 재실행해 동일 모델 순서·full ON 복원. 저장 로그 changed_count2/두 키와 재저장 changed_count0/빈 키를 확인했다. `settings331-persistence-verdict.json`, `settings331-save-events.json`. 음량 표준화 ON→OFF 즉시 토글·슬라이더 숨김·설정 false 확인. `normalization-style331-verdict.json`. 전체 테마/언어 검증으로 확대하지 않는다.
+- 330 일시정지 큐 이어하기는 명시적 resume 후91.323초에 완주, 누적188.550초/128개 자막/SRT9,939B/영상0개. `pause-resume330-verdict.json`. OS 만료/실제 원본 성능과는 구분한다.
+- PRJ015M482: 331에서 긴 Photos 프로젝트 이름 충돌 가져오기 자체는845자막/159,291프레임 복원 PASS. 원본 Photos asset_not_found 뒤 이전512초 영상이 남는 실패를 native capture 픽셀차이0과 로그로 확정. 원본 없는 프로젝트 적용 시 이전 player·파형·준비 task를 정리하고 새 프로젝트 상태를 보존하도록 수정했다. R9 기존3selector PASS, 신규 fixture의2실패는 split clip/forced composition 준비 조건 누락으로 기록한다. 이를 바로잡은 R10 정확 `TaptionTests/ContentViewModelTests/missingSourceProjectOpenClearsPriorMediaPreview(usesPhotos:)`는 false/true2case PASS·skip0. 물리 재검증 전에는 temp 항목을 지우지 않는다.
+- iPhone331 일반 앱에서 독립90프레임 MP4+SRT 열기·2자막 표시·재생 프레임 전진을 Device Hub에서 확인했다. `iphone331-shipping-editor.png`, `iphone331-shipping-editor-events.jsonl`. Beta 전용 앱은 시작 중 Swift metadata 스택 초과로 plan0개 실행, 제품 검사를 통과한 것이 아니다. TST015B483은 테스트 빌드에만 type-erasure 경계를 추가한 최소 실험이며 새 실행으로 판정한다.
+- 위 소스를 동결해00.03.28(332) 버전4소유자와 활성 릴리스 노트를 갱신했다. 이전331과 새332의 설치/검증/배포 근거를 분리한다.
+
+- 추가 iPhone331: 시간 팝업 프레임 탭0/30/30 전환, 이후 자막 이동OFF·끝29프레임으로1프레임 무음 생성, Undo2행/Redo3행 확인. `iphone331-one-frame-redo.png`, `iphone331-one-frame-events.jsonl`. 이어 더보기 저장 두 번은19:34:06.039Z·19:34:33.290Z에 window_tap/playback_toggle_forwarded=true로 전달되어 실패했다. `iphone331-more-save-events.jsonl`. POP015I484에 같은 팝업의 기존 exclusion 연결만 추가하고 332 소스 동결을 다시 기록한다.

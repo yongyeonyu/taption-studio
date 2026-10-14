@@ -1496,6 +1496,7 @@ extension EditorCanvasView {
                         isPhoneMoreMenuPopupPresented = false
                     }
                 )
+                .background(VideoSurfaceControlExclusion())
             }
             if isEditorSettingsPopupPresented && !isDocumentEditingBlocked {
                 EditorSettingsPopupView(

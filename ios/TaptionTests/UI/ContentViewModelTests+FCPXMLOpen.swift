@@ -142,6 +142,117 @@ extension ContentViewModelTests {
         )
     }
 
+    @Test(arguments: [false, true])
+    func missingSourceProjectOpenClearsPriorMediaPreview(usesPhotos: Bool) async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("MissingSourceReopen-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let priorURL = root.appendingPathComponent("Previous.mov")
+        let missingURL = root.appendingPathComponent("Missing.mov")
+        try await makeTinyNLEVideo(at: priorURL, frameCount: 60)
+        try await makeTinyNLEVideo(at: missingURL, frameCount: 90)
+        let projectURL = root.appendingPathComponent("Saved.fcpxml")
+        let identifier = "C44AF739-127D-572D-AD83-417C7E879045/L0/001"
+        let clip = usesPhotos
+            ? makeNLEPhotoClip(
+                id: "missing-source", order: 0, identifier: identifier,
+                startFrame: 0, endFrame: 90, sourceEndFrame: 90,
+                sourceMediaFrameCount: 90
+            )
+            : makeNLESaveClip(
+                id: "missing-source", order: 0, sourcePath: missingURL.path,
+                startFrame: 0, endFrame: 90, sourceStartFrame: 0,
+                sourceEndFrame: 90, sourceMediaFrameCount: 90, fps: 30
+            )
+        let writer = ContentViewModel(previewMode: false)
+        writer.selectedVideoURL = usesPhotos ? nil : missingURL
+        writer.selectedPhotoLibraryVideoIdentifier = usesPhotos ? identifier : nil
+        writer.nleTimelineClips = [clip]
+        writer.nleTimelinePrimaryFPS = 30
+        writer.videoState = VideoPresentationState(
+            currentTime: 0, duration: 3, currentFrame: 0,
+            totalFrames: 90, fps: 30, resolution: CGSize(width: 160, height: 90),
+            sourceName: "Missing.mov"
+        )
+        writer.subtitles = [SubtitleSegment(index: 1, start: 0, end: 1, text: "New project")]
+        writer.waveformSpeechRanges = [WaveformSpeechRange(start: 1, end: 2)]
+        #expect(await writer.saveProjectAsFCPXML(to: projectURL, reason: "missing_source_reopen"))
+        try FileManager.default.removeItem(at: missingURL)
+
+        let recorder = AutomationEventRecorder()
+        let reader = ContentViewModel(
+            previewMode: false,
+            photoLibraryVideoProjectLoader: { _ in
+                throw PhotoLibraryVideoPlaybackPipelineError.assetNotFound
+            },
+            photoLibraryAccessOutcomeProvider: { .granted },
+            automationLogger: { event, fields in recorder.append(event, fields: fields) }
+        )
+        reader.replaceSelectedVideoURL(with: priorURL)
+        reader.player = AVPlayer(url: priorURL)
+        reader.videoState = VideoPresentationState(
+            currentTime: 0, duration: 2, currentFrame: 0,
+            totalFrames: 60, fps: 30, resolution: CGSize(width: 160, height: 90),
+            sourceName: priorURL.lastPathComponent
+        )
+        reader.nleTimelinePrimaryFPS = 30
+        reader.nleTimelineClips = [makeNLESaveClip(
+            id: "prior-source", order: 0, sourcePath: priorURL.path,
+            startFrame: 0, endFrame: 30, sourceStartFrame: 0,
+            sourceEndFrame: 30, sourceMediaFrameCount: 60, fps: 30
+        )]
+        let priorPlayerTask: Task<Void, Never>
+        if usesPhotos {
+            reader.scheduleNLEMultisourcePlayerRebuild(
+                reason: "prior_project_test", forcesEditedQueueComposition: true
+            )
+            priorPlayerTask = try #require(reader.nleMultisourceCompositionTask)
+        } else {
+            reader.nleTimelineClips.append(makeNLESaveClip(
+                id: "prior-source-tail", order: 1, sourcePath: priorURL.path,
+                startFrame: 30, endFrame: 60, sourceStartFrame: 30,
+                sourceEndFrame: 60, sourceMediaFrameCount: 60, fps: 30
+            ))
+            #expect(reader.prepareDirectSingleLoadedSourcePlayerForProjectOpen(clips: reader.nleTimelineClips))
+            priorPlayerTask = try #require(reader.directProjectOpenPlayerPreparationTask)
+        }
+        reader.waveformPeaks = [0.25, 0.75, 0.5]
+        reader.waveformCache = WaveformLowResolutionCache.build(
+            peaks: reader.waveformPeaks, duration: 2, fps: 30, sourceID: priorURL.path
+        )
+        reader.waveformLoadState = .loaded(requestID: UUID(), peakCount: 3, cacheLevelCount: 1)
+        let priorMetadataRequestID = reader.metadataRequestID
+        let priorWaveformRequestID = reader.waveformRequestID
+
+        #expect(reader.loadFCPXMLProject(from: projectURL))
+        #expect(reader.player == nil)
+        #expect(reader.selectedVideoURL == nil)
+        #expect(reader.waveformPeaks.isEmpty)
+        #expect(reader.waveformCache.isEmpty)
+        #expect(reader.waveformLoadState == .idle)
+        #expect(reader.metadataRequestID != priorMetadataRequestID)
+        #expect(reader.waveformRequestID != priorWaveformRequestID)
+        #expect(reader.loadedAISSProjectURL == projectURL)
+        #expect(reader.selectedPhotoLibraryVideoIdentifier == (usesPhotos ? identifier : nil))
+        #expect(reader.nleTimelineClips.map(\.id) == [clip.id])
+        #expect(reader.nleTimelineClips.first?.sourceURL == clip.sourceURL)
+        #expect(reader.subtitles.map(\.text) == ["New project"])
+        #expect(reader.videoState.totalFrames == 90)
+        #expect(reader.videoState.fps == 30)
+        #expect(reader.waveformSpeechRanges == writer.waveformSpeechRanges)
+        #expect(priorPlayerTask.isCancelled)
+        await priorPlayerTask.value
+        #expect(reader.player == nil)
+        #expect(reader.waveformPeaks.isEmpty)
+        if usesPhotos {
+            #expect(await waitForAutomationEvent(recorder, named: "project_photo_video_restore_failed"))
+            #expect(reader.player == nil)
+            #expect(reader.waveformPeaks.isEmpty)
+            #expect(reader.videoState.totalFrames == 90)
+        }
+    }
+
     @Test func loadFCPXMLProjectRestoresClipSpineAndSubtitles() async throws {
         let videoURL = temporaryNLEVideoURL(filename: "fcpxml_open.mov")
         try await makeTinyNLEVideo(at: videoURL, frameCount: 60)

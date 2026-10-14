@@ -1543,15 +1543,19 @@ struct ContentView: View {
 
     private var mainNavigationStack: some View {
         NavigationStack {
-            mainNavigationNotificationBase
-                #if TAPTION_TESTS_APP
+            #if TAPTION_TESTS_APP
+            // Keep the test-only sheet/marker wrappers from expanding the
+            // editor's already large navigation content type at startup.
+            AnyView(mainNavigationNotificationBase)
                 .modifier(HelpScreenshotScenarioMarkerModifier())
                 // DEX-175: owner-free launch autorun for the Test Console. On an
                 // internal test build with `TAPTION_TEST_CONSOLE_AUTORUN` set,
                 // this presents the real console sheet (and optionally runs one
                 // plan) without an owner tap.
                 .modifier(TestConsoleAutorunModifier(channel: model.appEnvironment.channel))
-                #endif
+            #else
+            mainNavigationNotificationBase
+            #endif
         }
     }
 

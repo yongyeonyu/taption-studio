@@ -7,6 +7,24 @@
 - 검증 기준: 항목별 수정/검증/대체/환경 부족을 실제 근거와 연결한다. 재현된 데이터 손상·저장/복구 실패·크래시는 배포 전 해결한다. 정확 selector 실행·원본 보존·Device Hub 동작·독립 출력 분석·같은 조건의 성능을 각각 판정한다. 외부 키보드·실제 SD·직접 청취/손가락/트랙패드는 미완료로 유지한다. 소스 동결 후 새 후보의 clean main/SHA·설치·푸시·archive/서명·업로드/처리·Internal 가시성·TestFlight 클라이언트 다운로드/실행을 따로 입증한다.
 - 시작 기준선: main `299ef1cf17d4966cfab110ea4f306915ca962a2a`, 00.03.26 (330), 작업트리/index clean, upstream/main보다 4개 커밋 앞섬. 기존 330 실기기/보존 근거는 `ios/Reports/DEV014R480/`. 이번 결과는 `ios/Reports/ALL015R481/`와 test.md에 기록한다.
 
+## POP015I484 · iPhone 더보기 저장 입력이 영상 재생으로 전달됨
+
+- 원인: 331 실기기 Device Hub에서 더보기 저장을 두 번 누르면 메뉴가 유지되고 영상이 재생됐다. 같은 시각 `video_surface_tap_ownership/source=window_tap` 2건이 확인됐다. 전체 화면 팝업이 영상 입력 제외 영역을 등록하지 않았다.
+- 해결/허용 경로: `ios/Taption/UI/Release/EditorCanvasView+Popups.swift`의 PhoneMoreMenuPopupView에 기존 VideoSurfaceControlExclusion을 연결한다. 메뉴 내용·배치·저장 동작은 유지한다.
+- 검증: 332 iPhone에서 저장 행이 실제 저장 동작을 열고 뒤영상 재생을 바꾸지 않으며, 닫은 뒤 정상 영상 탭이 복원되어야 한다. 기존 visible/attached exclusion 기하 검사는 불변 소스로 재사용한다.
+
+## TST015B483 · iPhone 테스트 앱 시작 중 타입 메타데이터 스택 초과
+
+- 원인/재현: 같은 331 SHA의 일반 앱은 독립 MP4/SRT 편집·재생이 정상이나 TAPTION_TESTS_APP은 Swift generic metadata 반복 중 SIGSEGV로 시작에 실패했다. 테스트 전용 modifier가 확장하는 화면 타입이 원인 후보이며 아직 확정하지 않는다.
+- 해결/허용 경로: `ios/Taption/ContentView.swift`의 테스트 빌드 NavigationStack 내부만 AnyView 경계로 제한한다. 일반 앱 경로·제품 동작은 유지한다.
+- 검증: 동일 기기·계획에서 테스트 앱 시작과 실제 완료 이벤트를 확인한다. 컴파일/설치 또는 0개 실행을 통과로 계산하지 않는다.
+
+## PRJ015M482 · 원본 없는 프로젝트를 열 때 이전 영상·파형 잔류
+
+- 원인: ALL015R481의 331 실기기 검증에서 Photos 원본이 없는 44분 프로젝트 사본을 열면 새 자막·타임라인 아래에 이전 512초 검증 영상과 파형이 남았다. 기기 원본 캡처의 영상 영역은 이전 영상 캡처와 픽셀 차이 0이며, 같은 실행에 `missing_runtime_asset`·`asset_not_found`가 기록됐다.
+- 해결/허용 경로: `ios/Taption/UI/Release/ContentViewModel+FCPXMLProjectApply.swift`, `ios/TaptionTests/UI/ContentViewModelTests+FCPXMLOpen.swift`, temp/test 및 `ios/Reports/ALL015R481/`. 원본을 연결할 수 없는 프로젝트 적용 시 이전 재생기·미디어 로드·파형을 동기 정리하고 새 프로젝트 자막·컷·FPS·Photos 식별자를 보존한다. 정상 파일의 직접 재열기 경로는 유지한다.
+- 검증 기준: 이전 미디어가 열린 상태에서 Photos/파일 원본 없는 프로젝트를 열어 이전 player·파형·선택 파일이 남지 않고 늦은 결과를 차단하는 집중 검사. 연결 가능한 프로젝트 재열기와 새 후보의 동일 실기기 재현 경로를 확인한다. 원본 없는 긴 영상의 전체 분석·성능은 접근 불가로 남긴다.
+
 ## STT014R479 · STT2 전체 비교와 빈 구간 인식의 모델 재준비 감소
 
 - 요청/원인: STT2 전체 비교와 빈 구간 재인식 비용 최적화 승인. 현재 STT1→STT2 전체→빈 구간 STT1→후보 확인 STT2 순서가 모델 캐시를 두 번 더 해제·준비한다. 기존 iCloud 근거는 QUE014A475이며 실제 감소량은 별도 검증한다.

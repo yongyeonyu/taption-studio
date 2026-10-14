@@ -77,6 +77,44 @@ extension ContentViewModel {
         let mediaExists = primaryURL.map {
             $0.isFileURL && FileManager.default.fileExists(atPath: $0.path)
         } ?? false
+        if !mediaExists {
+            // A missing file or pending Photos restore must never display or
+            // export the previous project's player and waveform. Clear only
+            // transient media before installing this project's saved state.
+            mediaOpenPreparationTask?.cancel()
+            mediaOpenPreparationTask = nil
+            photoLibraryVideoLoadRequestID = UUID()
+            nleMultisourceCompositionGeneration += 1
+            directProjectOpenPlayerPreparationTask?.cancel()
+            directProjectOpenPlayerPreparationTask = nil
+            nleMultisourceCompositionTask?.cancel()
+            nleMultisourceCompositionTask = nil
+            nleMultisourceCompositionInFlightRequest = nil
+            pendingNLEMultisourcePlaybackGeneration = nil
+            pendingNLEMultisourcePlaybackPreservesSelection = false
+            pendingNLEMultisourcePlaybackAfterRuntimeReattach = false
+            pendingNLEMultisourcePlaybackAfterRuntimeReattachPreservesSelection = false
+            playbackController.clear()
+            player = nil
+            setPlaybackActive(false)
+            selectedVideoURL?.stopAccessingSecurityScopedResource()
+            selectedVideoURL = nil
+            selectedPhotoLibraryVideoIdentifier = nil
+            loadedMediaRuntimeOverrides = nil
+            pendingNLETimelineMediaOpen = nil
+            _ = beginMediaLoadSession()
+            metadataLoadTask = nil
+            waveformLoadState = .idle
+            waveformVADProjectAssetResolvedCacheKey = nil
+            activeTimelineScrubPreviewFrame = nil
+            logAutomation(
+                "project_open_unresolved_media_preview_cleared",
+                fields: fieldsWithProjectOpenTrace([
+                    "project": .string(AutomationLogger.pathTail(url)),
+                    "status": .string("awaiting_project_source")
+                ], context: projectOpenTraceContext)
+            )
+        }
         phaseStartedUptime = logProjectOpenMainActorPhase(
             "apply_plan_and_source_healing",
             source: "fcpxml_project_apply",
