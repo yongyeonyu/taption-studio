@@ -1,12 +1,17 @@
 # 미완료 검증 근거
 
-## DEV014R477 · iPad 연결 확인 및 329 설치 후보 준비 (2026-10-14)
+## DEV014R477 · main 후보 커밋·329 iPad 설치 및 실동작 검증 (2026-10-14)
 
-- 실기기 iPad Pro 12.9-inch/27.0.1이 localNetwork로 connected, Developer Mode Enabled다. 설치 앱을 직접 조회해 com.taption.studio 00.03.24 (328)을 확인했고 진단 로그를 읽기 전용으로 복사했다. 이 조회는 새 후보의 설치/동작 검증이 아니다.
-- 요청된 실기기 검증을 위해 00.03.25 (329) 버전 소유 4종을 준비했다. 정적 버전/문서/diff PASS, 정확 `TaptionTests/TaptionTests/versionMatchesCurrentReleaseCheckpoint()` 1/1 PASS·실패/스킵/누락 0·zero-execution PASS. 입력 3,813개 검사 전후 불변이며 기존 기능 검사 이후 AppVersion/프로젝트/버전 검사 외 소스 변화 0이다.
-- 오디오 최적화·영상 최적화·자막 사용 방식 선택의 기존 승인 경로와 버전 준비 범위로 현재 변경을 대조했다. 예정 변경 49개, 예상 밖 경로 0, 인덱스 비움·main/upstream 동일이다. 변경 diff/새 파일 해시와 정확 검증 목록을 보고서에 보존한다.
-- 대표님이 main 커밋 후 iPad 설치·검증을 명시 승인했다. 검증된 소스와 329 버전을 후보 커밋으로 확정한 뒤 같은 SHA에서 빌드한다. 기존 준비 단계의 조회와 이후 설치/readback/실제 기능 결과는 구분한다. 푸시·TestFlight 배포는 이번 범위에 없다. 사용자 큐/프로젝트·원본 변경 없음.
-- 근거: `ios/Reports/DEV014R477/result.md`, `candidate-review.json`, `selector-proof-r1.json`, `source-integrity-r1.json`, `review.patch`, `untracked-source-sha256.json` 및 QUE014R476의 iPad 조회/로그 근거.
+- 대표님의 명시적 main 커밋→설치·검증 승인 후 정확 49개 경로를 `2b9eaa4f441c7b7307ae387351f9e540970a5986`으로 커밋했다. clean main에서 canonical Xcode 27 device Debug 빌드·codesign PASS, Swift 5/Lifetimes/disable-sandbox/bare-slash-regex/index 비활성화 확인. 빌드 및 실기기 검증 전후 소스 입력 3,813개 불변. 푸시·archive·TestFlight 업로드 없음.
+- iPad Pro 12.9-inch (6th generation)/iPadOS 27.0.1에 com.taption.studio **00.03.25 (329)** 직접 설치·실행 PASS. 설치 앱 조회와 실제 app_launched의 전체 SHA가 위 후보와 일치한다. 22:37 KST에는 별도 진단 경로 환경 변수를 해제해 정상 재실행했고 기본 로그에서도 같은 버전/SHA를 읽었다.
+- 기존 사용자 큐 20개(17개 자막 완료·3개 음성 없음)와 선택한 원래 native 프로젝트 파일 39개를 설치/검증 전후 SHA로 대조해 바이트 동일을 확인했다. 실제 0092 영상의 독립 native 사본을 사용했고 원래 큐를 전체 재생성하거나 덮어쓰지 않았다.
+- 실제 큐에서 영상 2종 선택→기존/새/취소 공통 팝업, 취소 복귀, 기존/새 선택 각각→SRT 폴더 팝업→취소를 확인했다. 편집기 기존 자막 재사용은 Whisper/자동자막 이벤트 0회, canonical 프로젝트 저장 뒤 42.926초·3840×2160 투명 자막 HEVC-alpha 렌더 **1.064초**와 Photos 저장을 완료했다.
+- 새 생성 첫 실행은 VAD→자동자막 1회 **95.066초**, 그중 모델 준비 **86.067초**, 오디오 준비 **0.851초**였다. 실제 자막이 채워지는 화면과 생성 완료→합성 출력 자동 전환, 렌더 43%→완료 100%를 관측했다. 현재 설정은 VAD ON·컷 분석 OFF·large multilingual·STT2 OFF·빈 구간 복구 user_disabled였다.
+- 같은 사본/설정의 재실행은 새 생성 **9.208초**, 모델 준비 대기 **0.000230초**, 오디오 준비 **0.794초**, 이어 투명 자막 렌더 **1.092초**와 Photos 저장 완료다. 두 실행 모두 측정 재사용 true·별도 measurement_sec=0. 첫 실행의 준비 비용을 반복 오디오 변환으로 오인하지 않으며, 이 비교는 전후 코드 개선율이 아니다. 328 큐 로그의 STT2/빈 구간 설정과도 다르다.
+- 합성 영상은 요청→최종 파일 확정 **47.065초**. completed 작업/Photos asset ID와 실제 파일 593,495,468바이트/SHA를 대조했고, ffprobe 전체 decode로 HEVC Main10 4K **2573프레임**, AAC 48kHz mono를 확인했다. 모든 영상 PTS가 60000/1001 FPS 기준과 최대 0.000334ms 차이이며 원래 단일 클립의 소스/타임라인 0~2573프레임 경계를 유지한다. 비디오 track 42.923333초·오디오 42.925000초를 원시값으로 남겼고 5.5초 출력 프레임에 자막 표시를 확인했다.
+- 이전 집중 검증 QUE014A472(오디오 7/앱 11), QEP014A474(패키지 5/고유 앱 17), QUE014R476(고유 정확 selector 19) 및 이번 버전 checkpoint 정확 1/1 PASS를 소스 동일성 근거로 재사용했다. 이유 없는 Xcode 재검사는 하지 않았다.
+- 제한: 직접 화면 조작/관찰은 Device Hub로 연결한 실기기이며 대표님의 손가락·트랙패드 관측은 아니다. 기기 화면 녹화 capability 미지원으로 스크린샷 연속 상태와 현재 세션 로그를 사용했다. 혼합 큐 전체/폴더 저장·편집된 컷 조합·전후 동일 조건 성능·청취/싱크·아바타/투명도·peak memory/장시간 발열은 관련 temp 항목에 남긴다. 진단 파일 복사 실패/경로 대소문자 실패는 수집 도구 전제이며 제품 실패로 세지 않았다.
+- 근거: `ios/Reports/DEV014R477/result.md`, `device-verdict.json`, `candidate-commit.json`, `device-build-proof.json`, `install-readback-proof.json`, `ipad-runtime-final.jsonl`, `ipad-normal-runtime.jsonl`, `ipad-burned-output-ffprobe.json`, `ipad-burned-video-packets.json`, `queue-final-preservation.json`, `native-source-preservation-final.json`, `handoff/00.03.25-329-20261014T130548Z/summary.md`. 설치/대표 경로 검증 항목 DEV014R477만 완료하고 나머지 기능의 미검증 조건은 유지한다.
 
 ## QUE014R476 · 자막 영상 출력 전 기존 자막/새 생성 선택 (2026-10-14)
 
@@ -15,6 +20,7 @@
 - UI는 합성 완료 항목이 포함된 전용 3개 큐에서 팝업의 세 선택과 다음 SRT 목적지/취소를 확인했고 화면을 직접 검토했다. 실제 Whisper·영상 출력 완주 대역 검사를 물리 동작 근거로 확대하지 않는다. 기능 입력 2,992개 검사 전후 동일, 호환 플래그·지역화/문서/diff PASS.
 - 사용자 지시에 따라 현재 iPad 무선 연결/Developer Mode 및 설치 앱 00.03.24 (328)을 읽었다. 직접 복사한 로그의 마지막 기록 20:29 KST는 기존 실행이며 이 기능 미포함이다. 새 후보 설치/실제 재사용·새 생성·출력·성능 조건은 DEV014R477과 temp에 유지한다.
 - 기존 dirty 작업·원본 보존, 인덱스 비움·HEAD/upstream 동일, 예상 밖 경로 0. 근거: `ios/Reports/QUE014R476/result.md`, `selector-proof-final.json`, `source-integrity-r3.json`, `attachments-r3/manifest.json`, `preservation-proof.json`. 이번 기능에서 커밋·푸시·배포 없음.
+- 후속 DEV014R477에서 위 소스는 329 후보로 main 커밋·직접 설치됐다. 실제 재사용/새 생성/영상 저장 근거와 남은 혼합 큐·폴더·편집 컷 실기기 조건은 위 항목 및 temp에 기록했다. 앞선 소스/시뮬레이터 단계의 역사적 상태와 구분한다.
 
 ## QUE014A475 · 최신 iCloud 지연 원인과 기존 수정 효과 감사 (2026-10-14)
 
