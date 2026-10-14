@@ -1,10 +1,6 @@
 # 남은 작업
 
-## REL014X465 · 통합 변경 main 커밋·푸시와 TestFlight 빌드업
-
-- 요청/원인: 대표님이 워크트리 클린, main 커밋·푸시 후 TestFlight 새 빌드를 명시적으로 요청했다. INT014W464의 검증된 미커밋 통합 변경 66개 경로를 보존하고 한 변경 세트로 전달한다.
-- 해결/허용 경로: `ios/Reports/INT014W464/integration-scope.json`의 66개 경로를 커밋 대상으로 고정한다. 추가 수정은 `ios/Taption/Core/Common/AppVersion.swift`, `ios/taption.xcodeproj/project.pbxproj`, `ios/TaptionTests/TaptionTests.swift`, 기존 활성 릴리스 노트의 다음 후보 교체, temp/test와 `ios/Reports/REL014X465/` 배포 근거뿐이다. 앱 동작·기존 사용자 프로젝트·미완료 검증은 바꾸지 않는다.
-- 수용 기준: 원격 main/최신 ASC 빌드 확인, 고정 소스의 버전 일치·정확 체크포인트 검사, 정상 main 커밋·푸시 및 원격 SHA 일치, clean 후보의 archive/IPA 서명·버전·소스 근거, 업로드·VALID·Internal 빌드 및 테스터 가시성을 각각 증명한다. 배포 결과 기록까지 커밋·푸시해 워크트리를 깨끗하게 마친다. 실기기 설치·동작과 기존 UI 실패/미검증 항목은 별도로 유지한다.
+통합 소스는 REL014X465에서 00.03.23 (327) TestFlight Internal로 전달했다. 아래 항목의 이전 미배포 기록은 각 작업 당시의 상태이며, 실제 기기 설치·동작과 남은 수용 기준은 계속 미완료다. 최신 배포 근거는 `test.md`의 REL014X465를 따른다.
 
 ## VAD014V463 · VAD 표시를 켜도 파형에 나타나지 않음
 

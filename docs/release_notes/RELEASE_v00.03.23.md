@@ -4,7 +4,7 @@
 - Document version: `00.03.23-ios`
 - App build number: `327`
 - Request: `REL014X465`. 승인된 통합 변경을 main에 커밋·푸시하고 TestFlight Internal로 배포한다.
-- Candidate source: INT014W464에서 고정·검증한 통합 변경 66개 경로와 이번 버전 체크포인트. clean 후보의 전체 SHA와 파일 해시는 `ios/Reports/REL014X465/`에 기록한다. 배포 결과만 기록한 후속 문서 커밋과 앱 소스를 구분한다.
+- Candidate source: clean main `c65d661a7b9f6d4fca7869566a320d5cf3037eb7`. 통합 변경과 버전 체크포인트를 함께 커밋·푸시한 뒤 이 SHA로 archive/IPA를 생성했다. 배포 결과만 기록한 후속 문서 커밋은 앱 소스 SHA가 아니다. 근거: `ios/Reports/REL014X465/result.md`.
 
 ## Changes
 
@@ -20,7 +20,13 @@
 - INT014W464의 현재 정본 앱·검사 컴파일과 대기열 다중 선택/SRT 목적지/취소 UI 정확 selector 1/1 PASS를 재사용한다. 소스 동결 해시와 입력·화면 근거가 있다.
 - 변경되지 않은 소유자의 집중 검사 QLG 11개, QEX 14개, QEP 10개, QFL 10개, SGF 16개, VAD 5개는 각 보고서의 최종 정확 selector 결과를 재사용한다. 이 개수를 중복 없는 전체 회귀 통과 수로 합산하지 않는다.
 - MNU 집중 검사 결과는 16 PASS/1 FAIL이다. 실패한 `MenuStyleConsistencyTests/noiseFilterUsesSharedPopupCardsAndFooterActions()`와 검사 대상 화면은 기존 HEAD와 같으며, 그 실패를 이번 배포에서 통과로 바꾸지 않는다.
-- 327 버전·문서 정적 일치 PASS. `TaptionTests/versionMatchesCurrentReleaseCheckpoint()` 정확 1/1 PASS, 실패/스킵/누락 0, zero-execution PASS다. 실행 전후 3,901개 고정 입력이 일치하고 실제 컴파일의 Swift 5 및 Xcode 27 호환 플래그를 확인했다. clean main 커밋/푸시, archive/IPA 서명·소스 확인, 업로드·ASC 처리·Internal 가시성은 다음 단계에서 각각 기록한다.
+- 327 버전·문서 정적 일치 PASS. `TaptionTests/versionMatchesCurrentReleaseCheckpoint()` 정확 1/1 PASS, 실패/스킵/누락 0, zero-execution PASS다. 실행 전후 3,901개 고정 입력이 일치하고 실제 컴파일의 Swift 5 및 Xcode 27 호환 플래그를 확인했다. clean main 커밋·푸시 및 원격 SHA 일치, 3,901개 고정 입력의 archive 전후 일치를 확인했다.
+
+
+- 327 Release archive와 IPA 내보내기 최종 exit 0, 버전·번들 ID·Apple Distribution 서명·전체 소스 SHA 일치 PASS. IPA 139,433,796 bytes, SHA256 `043d3b7f2c0112bd8970593890ad97e7dd01f09f41367e5f5a9144362006ea04`. 디버깅 비허용과 beta reports 활성화를 확인했다.
+- 아카이브 도중 종료 코드 0 명령의 출력 없음 진단 2건과 경고 824줄이 기록됐다. 원본 로그를 보존하며 진단을 없었다고 하지 않는다. 최종 archive exit 0과 서명/소스 검증 및 Apple import 결과는 각각 별도 확인했다. 이 진단 때문에 소스/의존성을 변경하거나 재빌드하지 않았다.
+- 업로드 UUID `57489d9f-7cf6-44d6-8966-859dad4d2a42`: 오류 0, BUILD/IMPORT VALID, INTERNAL_ONLY. ASC의 00.03.23 (327)은 VALID/IN_BETA_TESTING이며 지정 Internal 그룹에 자동 연결됐고 테스터 1명 가시성을 확인했다. `distribution-verdict.json`, `asc-build327.json`, `asc-group327.json`.
+- 배포 기록은 후속 문서 커밋으로 main에 반영한다. 이번 설치·기기 실행·TestFlight 클라이언트 다운로드는 수행하지 않았으며 아래 실기기 조건은 유지한다.
 
 ## Candidate-specific unproved gates
 

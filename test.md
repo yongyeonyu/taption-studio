@@ -4,10 +4,13 @@
 
 ## REL014X465 · main 통합 커밋·TestFlight 327 배포
 
-- 대표님이 워크트리 클린·main 커밋/푸시 후 TestFlight 빌드업을 명시적으로 승인했다. INT014W464의 66개 입력과 현재 파일이 모두 일치하고, 새 버전 소유 파일·활성 릴리스 노트·배포 기록만 추가 변경한다.
-- 원격 fetch 후 main과 upstream/main은 `aaf1b063044b937d45dd85126696d91e4d741c9e`로 일치한다. ASC 최신 326 VALID와 지정 Internal 그룹을 확인해 00.03.23 (327)을 절단했다. GitHub 보호/rules API는 403이며 check runs/status contexts는 0이다. 보호/CI 통과를 주장하지 않는다.
-- 327 정적 버전·문서 검사 PASS 및 `TaptionTests/versionMatchesCurrentReleaseCheckpoint()` 정확 1/1 PASS·실패/스킵/누락 0·zero-execution PASS. 3,901개 입력은 실행 전후 일치하며 실제 Swift 5/전체 Xcode 27 호환 플래그/index 비활성화를 확인했다.
-- 기존 통합 UI 및 집중 검사 근거를 재사용하며 기존 MNU 검사 실패 1개와 실기기 미확인 조건은 유지한다. 새 후보 체크포인트, archive/IPA, 업로드와 Internal 배포 결과는 `ios/Reports/REL014X465/`에 개별 기록한다. 배포 결과 문서 커밋은 앱 소스 SHA와 구분한다.
+- 대표님이 승인한 통합 변경 66개와 버전/릴리스 파일을 71개 경로의 한 변경 세트로 main `c65d661a7b9f6d4fca7869566a320d5cf3037eb7`에 커밋·푸시했고 실제 원격 SHA·clean 상태를 확인했다. 후보는 **00.03.23 (327)**이다. 소문자 project.pbxproj의 버전/빌드 8개 설정이 커밋에 반영됐다.
+- 새 버전 체크포인트 `TaptionTests/versionMatchesCurrentReleaseCheckpoint()` 정확 1/1 PASS·실패/스킵/누락 0·zero-execution PASS. 3,901개 입력이 실행 전후 일치하고 실제 Swift 5/전체 Xcode 27 호환 플래그/index 비활성화를 확인했다. 기존 INT의 현재 대기열 UI 1/1과 변경 없는 관련 집중 검사는 재사용했다.
+- Release archive/IPA export 최종 exit 0·서명·버전·전체 SHA 일치 PASS. 중간 출력 없음 진단 2건/경고 824줄은 보존하며 최종 성공과 별도로 기록했다. 앱 소스/의존성 변경이나 재빌드로 숨기지 않았다.
+- 업로드 오류 0, UUID `57489d9f-7cf6-44d6-8966-859dad4d2a42`, BUILD/IMPORT VALID·INTERNAL_ONLY. ASC 327 VALID/IN_BETA_TESTING, Internal 자동 연결·테스터 1명 가시성 PASS다. IPA 139,433,796 bytes/SHA256 `043d3b7f2c0112bd8970593890ad97e7dd01f09f41367e5f5a9144362006ea04`.
+- **미완료 유지:** 기존 MNU 소음 필터 소스 검사 1 FAIL, 삭제 확인/홈 길게 누르기/화자·아바타 메뉴 입력, 실제 iPad/iPhone 설치·readback·VAD/짧은 무음 관측, 세 종류 MOV 완주·저장/싱크/FPS·전체 시간/발열. TestFlight 전달을 이 조건의 완료로 쓰지 않는다.
+- GitHub 보호/rules API는 403, 조회한 check runs/status contexts는 0이므로 보호/CI 통과를 주장하지 않는다. 이번 전용 시뮬레이터와 비활성 임시 빌드/IPA 검증 복제본 약 2.63GB만 정리했고 공유 캐시·다른 기기/프로젝트·archive/IPA·근거는 보존했다.
+- 근거: `ios/Reports/REL014X465/result.md`, `checkpoint-selector-proof.json`, `checkpoint-zero-execution.json`, `archive-identity.json`, `ipa-identity.json`, `distribution-verdict.json`, `cleanup.json`. 후속 배포 기록 커밋/푸시와 최종 clean 검증은 `final-git.json`에 둔다. 배포 앱의 소스 SHA는 이후 문서 HEAD와 구분한다.
 
 ## INT014W464 · 팝업 인계·현재 main 통합 준비
 
