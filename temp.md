@@ -7,6 +7,12 @@
 - 검증 기준: 항목별 수정/검증/대체/환경 부족을 실제 근거와 연결한다. 재현된 데이터 손상·저장/복구 실패·크래시는 배포 전 해결한다. 정확 selector 실행·원본 보존·Device Hub 동작·독립 출력 분석·같은 조건의 성능을 각각 판정한다. 외부 키보드·실제 SD·직접 청취/손가락/트랙패드는 미완료로 유지한다. 소스 동결 후 새 후보의 clean main/SHA·설치·푸시·archive/서명·업로드/처리·Internal 가시성·TestFlight 클라이언트 다운로드/실행을 따로 입증한다.
 - 시작 기준선: main `299ef1cf17d4966cfab110ea4f306915ca962a2a`, 00.03.26 (330), 작업트리/index clean, upstream/main보다 4개 커밋 앞섬. 기존 330 실기기/보존 근거는 `ios/Reports/DEV014R480/`. 이번 결과는 `ios/Reports/ALL015R481/`와 test.md에 기록한다.
 
+## PRJ015S485 · 단일 클립 프로젝트 콜드 재열기에서 영상 미연결
+
+- 원인: 332 iPhone에서 독립03_one_frame_gap 프로젝트를 콜드 재열면 파일 존재·90프레임·자막은 복원되지만 player가 없다. 단일 클립은 direct-source 판정에서 제외되고 composition scheduler의 기존 다중클립 조건에서도 제외되어 준비가 실행되지 않는다.
+- 해결/허용 경로: `ios/Taption/UI/Release/ContentViewModel+NLEMulticlip.swift`, `ContentViewModel+NLECompositionRebuild.swift`와 `ios/TaptionTests/UI/ContentViewModelTests+FCPXMLOpen.swift`. 프로젝트가 명시적으로 선택한 composition 경로를 단일 클립에서도 실행한다. 출력 identity classifier는 유지한다.
+- 검증: R11 정확3selector/4case PASS. cold model/player nil에서 파일 존재1clip90frame 프로젝트 열기→실제 player ready·자막29/30프레임 보존을 확인했다. 남은 기준은 새 후보 iPhone에서 동일 저장 사본 열기·재생과 저장 재열기다. 근거: `ios/Reports/ALL015R481/focused-r11-selector-verdict.json`.
+
 ## POP015I484 · iPhone 더보기 저장 입력이 영상 재생으로 전달됨
 
 - 원인: 331 실기기 Device Hub에서 더보기 저장을 두 번 누르면 메뉴가 유지되고 영상이 재생됐다. 같은 시각 `video_surface_tap_ownership/source=window_tap` 2건이 확인됐다. 전체 화면 팝업이 영상 입력 제외 영역을 등록하지 않았다.
@@ -17,13 +23,7 @@
 
 - 원인/재현: 같은 331 SHA의 일반 앱은 독립 MP4/SRT 편집·재생이 정상이나 TAPTION_TESTS_APP은 Swift generic metadata 반복 중 SIGSEGV로 시작에 실패했다. 테스트 전용 modifier가 확장하는 화면 타입이 원인 후보이며 아직 확정하지 않는다.
 - 해결/허용 경로: `ios/Taption/ContentView.swift`의 테스트 빌드 NavigationStack 내부만 AnyView 경계로 제한한다. 일반 앱 경로·제품 동작은 유지한다.
-- 검증: 동일 기기·계획에서 테스트 앱 시작과 실제 완료 이벤트를 확인한다. 컴파일/설치 또는 0개 실행을 통과로 계산하지 않는다.
-
-## PRJ015M482 · 원본 없는 프로젝트를 열 때 이전 영상·파형 잔류
-
-- 원인: ALL015R481의 331 실기기 검증에서 Photos 원본이 없는 44분 프로젝트 사본을 열면 새 자막·타임라인 아래에 이전 512초 검증 영상과 파형이 남았다. 기기 원본 캡처의 영상 영역은 이전 영상 캡처와 픽셀 차이 0이며, 같은 실행에 `missing_runtime_asset`·`asset_not_found`가 기록됐다.
-- 해결/허용 경로: `ios/Taption/UI/Release/ContentViewModel+FCPXMLProjectApply.swift`, `ios/TaptionTests/UI/ContentViewModelTests+FCPXMLOpen.swift`, temp/test 및 `ios/Reports/ALL015R481/`. 원본을 연결할 수 없는 프로젝트 적용 시 이전 재생기·미디어 로드·파형을 동기 정리하고 새 프로젝트 자막·컷·FPS·Photos 식별자를 보존한다. 정상 파일의 직접 재열기 경로는 유지한다.
-- 검증 기준: 이전 미디어가 열린 상태에서 Photos/파일 원본 없는 프로젝트를 열어 이전 player·파형·선택 파일이 남지 않고 늦은 결과를 차단하는 집중 검사. 연결 가능한 프로젝트 재열기와 새 후보의 동일 실기기 재현 경로를 확인한다. 원본 없는 긴 영상의 전체 분석·성능은 접근 불가로 남긴다.
+- 검증: 332 AnyView 경계 이후에도 nle_clip_editing_assertions는 요청 로그2행 후 signal11·완료0·assertion0으로 실패했다. 테스트 환경 없는 동일332 시작은 프로세스 생존을 확인했으며 수동 editor 열기로 원인을 구분 중이다. 같은 crash frame은332 IPS 부재로 미확인이다. 컴파일/설치 또는0개 실행을 통과로 계산하지 않는다. 근거: `ios/Reports/ALL015R481/postinstall332/beta-nle/nle-20261014T194047Z/run-verdict.md`.
 
 ## STT014R479 · STT2 전체 비교와 빈 구간 인식의 모델 재준비 감소
 
@@ -73,14 +73,6 @@
 - 소스/집중 검증 완료: 오디오 7 tests(취소 2 parameter cases), 앱 정확 selector 11/11 PASS·실패/스킵/누락 0. PCM 전후 출력 동일, AAC 기존 반복 오차와 구분한 수치 검증 PASS. Mac 627초 입력 중앙값 PCM 28.86%·AAC 1.86% 감소. `test.md`·`ios/Reports/QUE014A472/result.md`.
 - 실기기 일부 완료: DEV014R477의 329에서 42.926초 입력 두 실행 모두 reused_decoded_measurements=true, 별도 measurement_sec=0, 오디오 준비 0.851/0.794초다. 첫 모델 준비 86.067초와 구분했고 자막이 실시간으로 채워져 출력으로 이어지는 화면을 관측했다. main 커밋/329 직접 설치 완료.
 - 남은 기준: 같은 조건의 전후 초기 준비/전체 시간, 대기열 준비 단계/%·취소 실기기 관측, 청취/인식 품질·장시간 발열. 첫/재실행 로그의 nominal/normal은 지속 부하·peak 측정이 아니다. 푸시·TestFlight 배포 없음.
-
-## SET014A468 · 음량 표준화 스타일·자동자막 저장/복원·변경 로그
-
-- 요청/원인: 시스템 음량 표준화 행만 기본 Toggle/Slider를 사용한다. 자동자막 저장 버튼은 실제 사용자 기본값 저장 콜백을 호출하지 않아 재실행 시 이전 저장 파일이 현재 값을 덮는다. 영상 열기 시에도 자동자막 기능 스위치 4개를 공장 기본값으로 덮는다. 저장 시 변경 항목/변경 없음 로그도 없다.
-- 해결/허용 경로: `SettingsRelease/EditorSettingsPopupView+VideoExportSettings.swift`, `WaveformVADRunPopupView.swift`, `EditorCanvasView.swift`·`+Popups.swift`, `ContentView.swift`, `ContentViewModel+Settings.swift`·`ContentViewModel.swift`·`+SubtitleTranslation.swift`·`+LoadedMediaSession.swift`, `Core/Release/Translation/AITranslationProviderCoordinator.swift`, `Core/Common/Utilities/AutoCaptionSettingsStore.swift`·`AutoCaptionMenuSettingsSnapshot.swift`·`AppUIStrings.swift`, `Language/screens/settings.json`·생성 지역화 리소스, `AutoCaptionMergedMenuTests.swift`·`AutoCaptionMenuOwnerBuild38Tests.swift`·`AutoCaptionSettingsUITests.swift`, CODEMAP/FEATURE_BOUNDARIES·temp/test·`ios/Reports/SET014A468/`. 정확 경로와 기존 변경 해시는 보고서 baseline.json에 둔다.
-- 수용 기준: 공통 설정 토글/값 컨트롤로 스타일 통일. 저장 후 메뉴 재열기/앱 재실행에서 선택 설정 복원, 반복 저장은 변경 없음, 변경 시 항목과 전후 값 표시/구조화 로그, 저장 실패는 성공으로 처리하지 않음. 프로젝트 고유 데이터/번역 결과/기존 변경 보존. 집중 검사 및 iPad 시뮬레이터 UI로 검증하고 실기기/배포는 구분한다.
-- 소스/시뮬레이터 완료: 스타일 통일, 사용자 기본값 저장 콜백 연결, 새 영상 열기의 공장값 덮어쓰기 수정, 저장 전후/변경 없음 로그 구현. 집중 정확 selector 9/9·UI 2/2 PASS, 누락/스킵 0. 저장 파일 readback 및 메뉴 재열기/앱 재실행·영상 로드 후 선택값 유지 확인. 근거: `test.md`·`ios/Reports/SET014A468/result.md`.
-- 남은 조건: 실제 iPad에서 새 후보 설치 후 기존 사용자 설정 저장·재실행/화면 확인. 버전 327 유지, 커밋·푸시·실기기 설치·TestFlight 업로드는 수행하지 않았다.
 
 ## PRJ014Y466 · 그룹 프로젝트 삭제 실패와 생성 과정 추적 로그
 

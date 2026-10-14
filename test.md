@@ -372,3 +372,13 @@
 - 위 소스를 동결해00.03.28(332) 버전4소유자와 활성 릴리스 노트를 갱신했다. 이전331과 새332의 설치/검증/배포 근거를 분리한다.
 
 - 추가 iPhone331: 시간 팝업 프레임 탭0/30/30 전환, 이후 자막 이동OFF·끝29프레임으로1프레임 무음 생성, Undo2행/Redo3행 확인. `iphone331-one-frame-redo.png`, `iphone331-one-frame-events.jsonl`. 이어 더보기 저장 두 번은19:34:06.039Z·19:34:33.290Z에 window_tap/playback_toggle_forwarded=true로 전달되어 실패했다. `iphone331-more-save-events.jsonl`. POP015I484에 같은 팝업의 기존 exclusion 연결만 추가하고 332 소스 동결을 다시 기록한다.
+
+
+### ALL015R481 · 332 실기기 재검증과 단일 클립 재열기 R11
+
+- 332 main/upstream/원격 `181ba3526ac5810620aca90e74059bc3fcc0df17` 일치, canonical Debug 빌드·서명·iPad/iPhone 설치·full runtime SHA readback PASS. `main-push332-verdict.json`, `ipad332-readback-proof.json`, `iphone332-readback-proof.json`. archive/upload/Internal은 미실행이다.
+- PRJ015M482 완료: 332 iPad Device Hub에서 이전512.512초 영상/파형이 열린 상태로 독립 긴 Photos 프로젝트를 가져왔다. 원본 asset_not_found 뒤 이전 미디어가 제거되고 새845자막·159,291프레임은 유지됐다. `missing-source332-verdict.json`, `ipad332-missing-source-cleared.png`, `ipad332-missing-source-current-events.json`. R10/R11 파일·Photos 집중 검사와 함께 해당 stale-preview 항목을 temp에서 제거한다. 접근 불가 원본의 긴 분석·성능은 여전히 미완료다.
+- SET014A468은331 설정 변경 저장→콜드 복원→변경없음 로그와 음량 표준화 실제 토글 근거를 충족하여 temp에서 제거한다. 이 판단은 `settings331-persistence-verdict.json`, `settings331-save-events.json`, `normalization-style331-verdict.json`에 한정한다.
+- PRJ015S485 신규 재현: 332 iPhone에서90프레임 독립 프로젝트 콜드 재열기는 자막0–29/30–90과3행은 복원하지만 player가 만들어지지 않았다. 파일 존재·composition route 선택 뒤 단일클립 guard가 준비를 거부한 원인을 확인하고 해당 명시적 프로젝트 경로만 강제 준비하도록 수정했다. `iphone332-project-open-current-events.json`, `iphone332-project-reopen-black.png`. R11 exact3selector/4case PASS·skip0·누락0, `focused-r11-selector-verdict.json`. 새 후보 물리 재생/저장 재열기는 아직 미완료다.
+- POP015I484: 332 iPhone 더보기 저장은 팝업이 닫히고 저장 완료 안내가 나왔다. 위 player 미준비 조건이므로 뒤영상 재생 불변·닫은 뒤 정상 영상 탭 회복은 아직 미완료다.
+- TST015B483: Beta332 build/sign/install/readback은 PASS이나 nle_clip_editing_assertions는 요청/설정2행 후 signal11, 완료0·assertion0이다. 331 IPS는 editorCanvasView 경유 stack guard를 보여주며332 IPS는 확보되지 않아 동일 stack이라고 단정하지 않는다. test env 없는332 launch는 프로세스 생존; 실제 editor 수동 진입을 추가 구별 측정한다. `postinstall332/beta-nle/nle-20261014T194047Z/run-verdict.md`. 제품 검사를 통과한 근거로 사용하지 않는다.

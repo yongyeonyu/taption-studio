@@ -81,7 +81,10 @@ extension ContentViewModel {
             )
             scheduleNLEMultisourcePlayerRebuild(
                 reason: "project_metadata",
-                projectOpenTraceContext: currentProjectOpenTraceContext()
+                projectOpenTraceContext: currentProjectOpenTraceContext(),
+                // Direct preparation declined this timeline. A cold project
+                // still needs a player when its spine contains only one clip.
+                forcesProjectComposition: true
             )
         }
         scheduleNLEPhotoLibraryRuntimeReattachmentIfNeeded(reason: "project_metadata")

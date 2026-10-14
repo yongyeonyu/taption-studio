@@ -91,13 +91,14 @@ extension ContentViewModel {
         startsPlaybackWhenReady: Bool = false,
         preservingSelectionForEditingOnPlaybackStart: Bool = false,
         projectOpenTraceContext: ProjectOpenTraceContext? = nil,
-        forcesEditedQueueComposition: Bool = false
+        forcesEditedQueueComposition: Bool = false,
+        forcesProjectComposition: Bool = false
     ) {
         let clips = nleTimelineClips
         let fillerState = timelineFillerState
         let minimumTimelineFrames = nlePlaybackMinimumTimelineFrames()
         guard !clips.isEmpty,
-              forcesEditedQueueComposition || clips.count > 1
+              forcesEditedQueueComposition || forcesProjectComposition || clips.count > 1
                 || nleMultisourceCompositionGeneration > 0
                 || minimumTimelineFrames > nleTimelineTotalFrames
                 || !fillerState.isEmpty else { return }

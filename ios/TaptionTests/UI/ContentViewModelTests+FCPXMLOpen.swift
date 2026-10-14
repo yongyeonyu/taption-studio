@@ -12,6 +12,52 @@ import Testing
 /// Dex-verified `FinalCutProjectImportAppModelTests`.
 @MainActor
 extension ContentViewModelTests {
+    @Test func singleClipProjectOpenBuildsPlayerWhenCompositionRouteIsSelected() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SingleClipColdOpen-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let mediaURL = root.appendingPathComponent("Source.mov")
+        try await makeTinyNLEVideo(at: mediaURL, frameCount: 90)
+        let projectURL = root.appendingPathComponent("Saved.fcpxml")
+        let writer = ContentViewModel(previewMode: false)
+        writer.selectedVideoURL = mediaURL
+        writer.nleTimelinePrimaryFPS = 30
+        writer.nleTimelineClips = [
+            makeNLESaveClip(
+                id: "single-source", order: 0, sourcePath: mediaURL.path,
+                startFrame: 0, endFrame: 90, sourceStartFrame: 0,
+                sourceEndFrame: 90, sourceMediaFrameCount: 90, fps: 30
+            )
+        ]
+        writer.videoState = VideoPresentationState(
+            currentTime: 3, duration: 3, currentFrame: 90,
+            totalFrames: 90, fps: 30, resolution: CGSize(width: 160, height: 90),
+            sourceName: mediaURL.lastPathComponent
+        )
+        writer.subtitles = [
+            SubtitleSegment(index: 1, start: 0, end: 29.0 / 30.0, text: "Before"),
+            SubtitleSegment(index: 2, start: 1, end: 3, text: "After")
+        ]
+        #expect(await writer.saveProjectAsFCPXML(to: projectURL, reason: "single_clip_cold_open"))
+        let recorder = AutomationEventRecorder()
+        let reader = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        #expect(reader.player == nil)
+        #expect(reader.nleMultisourceCompositionGeneration == 0)
+        #expect(reader.loadFCPXMLProject(from: projectURL))
+        #expect(await waitForAutomationEvent(recorder, named: "nle_multisource_player_ready"))
+        #expect(reader.player?.currentItem != nil)
+        #expect(reader.nleTimelineClips.count == 1)
+        #expect(reader.videoState.totalFrames == 90)
+        #expect(reader.subtitles.map(\.text) == ["Before", "After"])
+        #expect(abs(reader.subtitles[0].end - 29.0 / 30.0) < 0.0001)
+        #expect(reader.subtitles[1].start == 1)
+        reader.tearDownPlaybackObservers()
+        reader.clearNLETimeline()
+    }
+
     @Test func savedSilenceCutReopensWithOriginAndAutoSnapExclusion() async throws {
         let mediaURL = temporaryNLEVideoURL(filename: "silence-origin-reopen.mov")
         try await makeTinyNLEVideo(at: mediaURL, frameCount: 60)
