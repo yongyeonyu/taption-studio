@@ -1,5 +1,15 @@
 # 미완료 검증 근거
 
+## DEV014R480 · 330 main 커밋·iPad 설치·STT2 비교 (2026-10-15)
+
+- 승인된 16개 경로를 `1c69eac68e4dbc3251d0e805a7738fb58744c4b6`으로 main 커밋했다. clean 후보의 canonical Xcode 27 device Debug·서명 PASS, 설치 앱 00.03.26 (330)/전체 SHA readback 일치. 기능 검사32/32 재사용, 새 버전 checkpoint 정확1/1 PASS·누락/실패/스킵0·zero-execution PASS. 후보 입력3,022개 불변. 푸시·archive·TestFlight 업로드 없음.
+- Device Hub의 같은 0092 사본42.926초/Large STT1·Turbo STT2 전체 비교/VAD ON·컷 OFF에서 정상 생성3회·중지1회. 330 반복 전체21.708·22.435초, STT2(준비 포함)6.499·7.019초, gap4.628·4.656초. 329 반복22.610/6.495/6.007초와 비교하면 gap 약22.5~23.0%, 전체 약0.8~4.0% 감소 관측이다. 이전1회/신규2회이고 계산 gain·인식 경계가 달라 확정적 일반 개선율로 보고하지 않는다.
+- 세 정상 실행 모두 STT1 gap 준비→STT2 전체 비교→독립 확인→캐시 해제를 실제 로그로 확인했다. STT1 12행 전부 유지, gap10창/후보1개/확인1창/추가0개, 최종 편집기·타임라인15행. STT2 decoder5회는 유지된다. 완료 시 nominal/normal이나 연속 RSS/peak·장시간 발열 또는 청취 품질 증거는 아니다.
+- 설치 직후 첫 전체392.668초는 STT1 사전 준비 대기197.422초 후 cancelled/fallback과 STT2 준비175.348초가 지배한다. 오디오 준비0.835초·measurement0·측정 재사용 true. 이미 STT1이 준비된329 첫198.235초와 직접 비교하지 않는다. 최초 준비 내부 원인과 후처리 중100%표시 문제는 미완료로 유지한다.
+- 자동자막 단계 중지 후 UI 제어 복귀, 로그 종료15:09:06.595Z까지 늦은 성공/영상 저장0회. 검증 사본에는 부분 인식 자막이 남으므로 전체 rollback 증거가 아니다. 원래 큐 JSON/원래0092 native39파일은 바이트 동일. STT2 선택·전체 비교OFF 저장 및 첫 큐 영상 로드 후 메뉴 재열기로 복원 유지 확인.
+- 무선 큰 로그 전송이7000/POSIX60·timeout으로 실패해 대표님 승인 후 본인 iCloud에 업로드했다. `TaptionLogs-20261015-000906.txt.gz` 도착/압축 검증, 헤더330/전체SHA·현재session 일치. 이후 작은 큐/프로젝트 복사는 회복됐다. 수집 도구 실패와 앱 결과를 구분한다.
+- 근거: `ios/Reports/DEV014R480/result.md`, `comparison-summary.json`, `comparison-verdict.json`, `settings-comparison.json`, `first-run-preparation-events.json`, `version-checkpoint-proof.json`, `install-readback-proof.json`, `icloud-transfer-proof.json`, `queue-preservation.json`, `native-source-preservation.json`, `handoff/00.03.26-330-20261014T144151Z/summary.md`. DEV014R480 설치/대표 비교 판정만 완료하고 품질·장시간·추가 취소/최초 준비 후속은 STT014R479에 유지한다.
+
 ## STT014R479 · STT2 전체 비교·빈 구간 모델 재준비 감소 (2026-10-14)
 
 - 전체 Whisper 비교만 STT1→빈 구간 후보 준비→모델 해제→STT2 전체 비교→후보 독립 확인 순서로 묶었다. 유한한 요청 값과 current request/모델/FPS/기준 자막/현재 gap 계획을 검사하며, 조건 변경 시 캐시 해제 후 기존 순서로 처리한다. 선택형/Apple 순서·VAD 무음 포함/1프레임 gap·원본 자막·raw snapshot·최종 게시를 유지한다.
@@ -7,6 +17,7 @@
 - 실제 Device Hub의 설치329/`2b9eaa4f441c7b7307ae387351f9e540970a5986`, 0092 독립 사본 42.926초·VAD ON·컷 OFF·Large STT1/Turbo STT2 전체 비교. 첫 실행 전체198.235초/STT2 179.298초/gap8.362초, 동일 빌드 반복22.610초/6.495초/6.007초. STT2 decoder 호출은4.528/4.325초(각5회). 이 차이는 새 코드 개선율이 아니다. 모델 준비 계측과 신규 후보 동일조건 비교가 필요하다.
 - STT2 진행 중100%표시를 상세 UI/완료 로그로 구분했다. 원래 큐20개JSON 해시 동일, 검증 뒤STT2 OFF설정 저장/원래 미리보기 복귀. 실기기 출력 품질·청취·peak/발열·새 후보 성능은 미검증이다. 기존 규칙/사용자 자료 보존, main HEAD87921d7·버전329 유지, 이번 커밋/푸시/설치/업로드 없음.
 - 근거: `ios/Reports/STT014R479/result.md`, `selector-proof-r1.json`, `source-contract-proof.json`, `baseline-summary.json`, `ipad-baseline-final.jsonl`, `queue-preservation.json`. 실기기/커밋 승인 및100%표시 후속 조건은 temp에 유지한다.
+- 후속: 위 내용은 후보 컷 전 단계 기록이다. main 커밋·330 설치/실측은 DEV014R480에서 완료했고 새 후보의 제한된 개선 관측과 남은 기준은 위 항목 및 temp를 우선한다.
 
 ## DOC014R478 · Device Hub 기본 테스트 규칙 (2026-10-14)
 
