@@ -17,7 +17,7 @@ final class BatchCaptionQueueRunCoordinator: ObservableObject {
     }
     enum Output: Equatable { case srt, video(Video) }
     enum Phase: Equatable {
-        case idle, destination(Output), folder(Output), authorizing, processing, paused, exporting(Output)
+        case idle, captionChoice, destination(Output), folder(Output), authorizing, processing, paused, exporting(Output)
     }
     struct Delivery {
         let output: Output
@@ -27,6 +27,7 @@ final class BatchCaptionQueueRunCoordinator: ObservableObject {
     typealias Completion = @MainActor (Result<Void, Error>) -> Void
     var export: (Delivery, @escaping Completion) -> Bool = { _, _ in false }
     var cancelExport: () -> Void = {}
+    var protectEditorBeforeRegeneration: () async throws -> Void = {}
     var authorizePhotos: () async throws -> Void = { try await BatchCaptionQueuePhotosDelivery.ensureReadWriteAccess() }
 
     @Published private(set) var selectedVideos: Set<Video> = []
@@ -35,7 +36,9 @@ final class BatchCaptionQueueRunCoordinator: ObservableObject {
     var isActive: Bool { phase != .idle }
     var isChoosingDestination: Bool { if case .destination = phase { true } else { false } }
     var isChoosingFolder: Bool { if case .folder = phase { true } else { false } }
+    var isChoosingCaptionSource: Bool { phase == .captionChoice }
     var destinationTitle: String {
+        if isChoosingCaptionSource { return BatchCaptionQueueStrings.captionChoiceTitle }
         if case .destination(.video(let video)) = phase { return video.title }
         return BatchCaptionQueueStrings.srtFolder
     }
@@ -49,6 +52,9 @@ final class BatchCaptionQueueRunCoordinator: ObservableObject {
     private var retryFailed = false
     private var beginProcessing: ((Bool) -> Void)?
     private var authorizationTask: Task<Void, Never>?
+    private(set) var preparationSession: BatchCaptionQueueOutputPreparationSession?
+    private(set) var captionChoice: SubtitleVideoCaptionChoice = .reuse
+    private(set) var regenerationInputs: [BatchCaptionQueueSubtitleRegenerationInput] = []
 
     func toggle(_ video: Video) {
         guard !isActive else { return }
@@ -75,13 +81,33 @@ final class BatchCaptionQueueRunCoordinator: ObservableObject {
         self.queue = queue
         requiresProcessing = retryFailed || queue.remainingCount > 0
         self.retryFailed = retryFailed
+        captionChoice = .reuse
+        regenerationInputs = []
         jobID = queue.job.id
         token = UUID()
+        preparationSession = BatchCaptionQueueOutputPreparationSession()
         self.beginProcessing = beginProcessing
         outputs = [.srt] + Video.allCases.filter { selectedVideos.contains($0) }.map(Output.video)
         deliveries = []
         queue.isCollapsed = false
         queue.beginForegroundOpen(token!)
+        if !selectedVideos.isDisjoint(with: [.subtitleVideo, .burnedVideo]),
+           queue.job.items.contains(where: \.offersExistingCaptions) {
+            phase = .captionChoice
+            queue.isOutputMenuPresented = true
+        } else {
+            presentNextDestination()
+        }
+    }
+
+    func chooseCaptions(_ choice: SubtitleVideoCaptionChoice) {
+        guard phase == .captionChoice, let queue, queue.job.id == jobID, !queue.isPanelDismissed else { return }
+        captionChoice = choice
+        if choice == .regenerate { requiresProcessing = true; retryFailed = false }
+        AutomationLogger.shared.log("caption_queue_output_caption_choice", fields: [
+            "job_id": .string(queue.job.id.uuidString), "choice": .string(choice.rawValue),
+            "existing_item_count": .int(queue.job.items.filter(\.offersExistingCaptions).count)
+        ])
         presentNextDestination()
     }
 
@@ -126,6 +152,20 @@ final class BatchCaptionQueueRunCoordinator: ObservableObject {
                 if self.deliveries.contains(where: { $0.destination == .photos }) { try await self.authorizePhotos() }
                 try Task.checkCancellation()
                 guard self.token == token, queue.job.id == self.jobID, !queue.isPanelDismissed else { return }
+                if self.captionChoice == .regenerate {
+                    try await self.protectEditorBeforeRegeneration()
+                    try Task.checkCancellation()
+                    guard self.token == token, queue.job.id == self.jobID, !queue.isPanelDismissed else { return }
+                    let snapshot = queue.job
+                    let inputJob = try queue.jobForCaptionRegeneration()
+                    var inputs: [BatchCaptionQueueSubtitleRegenerationInput] = []
+                    for item in snapshot.items where item.offersExistingCaptions {
+                        inputs.append(try await queue.store.subtitleRegenerationInput(job: inputJob, item: item))
+                        try Task.checkCancellation()
+                        guard self.token == token, queue.job == snapshot, !queue.isPanelDismissed else { throw CancellationError() }
+                    }
+                    self.regenerationInputs = inputs
+                }
                 self.authorizationTask = nil
                 queue.finishForegroundOpen(token)
                 if self.requiresProcessing {
@@ -148,7 +188,7 @@ final class BatchCaptionQueueRunCoordinator: ObservableObject {
     func continueProcessing() {
         guard phase == .processing, let queue, queue.job.id == jobID, !queue.isRunning else { return }
         beginProcessing?(retryFailed)
-        if queue.isRunning { retryFailed = false }
+        if queue.isRunning { retryFailed = false; regenerationInputs = [] }
     }
 
     /// Called only after the queue's terminal snapshot and cleanup have settled.
@@ -191,6 +231,8 @@ final class BatchCaptionQueueRunCoordinator: ObservableObject {
     }
 
     private func finish() {
+        preparationSession?.invalidate()
+        preparationSession = nil
         authorizationTask?.cancel()
         authorizationTask = nil
         if let token { queue?.finishForegroundOpen(token) }
@@ -202,6 +244,8 @@ final class BatchCaptionQueueRunCoordinator: ObservableObject {
         outputs = []
         deliveries = []
         beginProcessing = nil
+        regenerationInputs = []
+        captionChoice = .reuse
         phase = .idle
     }
 }

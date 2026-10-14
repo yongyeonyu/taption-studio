@@ -916,23 +916,27 @@ extension ContentViewModel {
             ]) { _, new in new }
             logAutomation("whisper_menu_recognition_media_input", fields: inputFields)
             let reportRuntimeActivity = await whisperRecognitionRuntime.capturedActivityReporter()
+            let preparationActivity = WhisperRecognitionPreparationActivity(receive: reportRuntimeActivity)
+            defer { preparationActivity.finish() }
             try checkWhisperRecognitionRequest(requestID)
             let sharedClipAudioTask = Task.detached(priority: backgroundTaskPriority) {
-                try await Self.whisperSharedClipAudioCacheStore.acquire(
+                defer { preparationActivity.finishAudio() }
+                return try await Self.whisperSharedClipAudioCacheStore.acquire(
                     key: sharedClipAudioCacheKey,
                     validate: Self.whisperRecognitionSharedClipAudioCacheIsReusable
                 ) {
-                    reportRuntimeActivity?(.init(operation: .preparingAudio))
                     return try await Self.prepareWhisperRecognitionSharedClipAudioCache(
                         mediaURL: mediaURL,
                         sourceAsset: recognitionSource.playerAsset,
                         duration: duration,
-                        scratchDirectory: scratchURL
+                        scratchDirectory: scratchURL,
+                        progress: { preparationActivity.reportAudio($0) }
                     )
                 }
             }
             defer { sharedClipAudioTask.cancel() }
             let vadTask = Task { @MainActor [weak self] in
+                defer { preparationActivity.finishVAD() }
                 guard let sharedClipAudioLease = try? await sharedClipAudioTask.value else {
                     return WhisperRecognitionVADWindowPlan(
                         runtimeStatus: "unavailable",
@@ -979,8 +983,10 @@ extension ContentViewModel {
             let whisperKitPrepare = try await prepareWhisperMenuModelForRecognition(
                 modelID: modelID,
                 modelURL: modelURL,
-                requestID: requestID
+                requestID: requestID,
+                activityReporter: { preparationActivity.reportModel($0) }
             )
+            preparationActivity.finishModel()
             try checkWhisperRecognitionRequest(requestID)
             let sharedClipAudioLease = try await sharedClipAudioTask.value
             try checkWhisperRecognitionRequest(requestID)
@@ -1009,6 +1015,19 @@ extension ContentViewModel {
                 }
             }
             let sharedClipAudioCache = sharedClipAudioLease.cache
+            if let audioMetrics = sharedClipAudioCache.audioResult.preparationMetrics {
+                logAutomation("whisper_audio_preparation_completed", fields: [
+                    "recognition_request_id": .string(requestID.uuidString),
+                    "duration_sec": .double(duration),
+                    "cache_hit": .bool(sharedClipAudioLease.cacheHit),
+                    "cache_build_elapsed_sec": .double(sharedClipAudioCache.elapsed),
+                    "extraction_sec": .double(audioMetrics.extractionSeconds),
+                    "measurement_sec": .double(audioMetrics.measurementSeconds),
+                    "processing_sec": .double(audioMetrics.processingSeconds),
+                    "reused_decoded_measurements": .bool(audioMetrics.reusedDecodedMeasurements),
+                    "status": .string("completed")
+                ])
+            }
             let vadPlan = await vadTask.value
             try checkWhisperRecognitionRequest(requestID)
             finishAutoCaptionContinuedAnalysisComponent(
@@ -1017,6 +1036,7 @@ extension ContentViewModel {
                     || vadPlan.runtimeStatus == "empty"
             )
             try checkWhisperRecognitionRequest(requestID)
+            preparationActivity.finish()
             preparationProgressTask.cancel()
             updateAutoCaptionContinuedAnalysis(
                 .autoCaption,
@@ -2327,7 +2347,8 @@ extension ContentViewModel {
         sourceAsset: AVAsset? = nil,
         duration: TimeInterval,
         scratchDirectory: URL,
-        preprocessingMode: WhisperAudioPreprocessingMode = .denoisePlusClearVoice
+        preprocessingMode: WhisperAudioPreprocessingMode = .denoisePlusClearVoice,
+        progress: (@Sendable (WhisperRecognitionAudioPreparationProgress) -> Void)? = nil
     ) async throws -> WhisperRecognitionSharedClipAudioCache {
         let startedAt = ProcessInfo.processInfo.systemUptime
         let extractor = WhisperRecognitionMediaAudioExtractor()
@@ -2342,7 +2363,8 @@ extension ContentViewModel {
                     maximumDuration: maximumDuration,
                     startTime: 0,
                     preprocessingMode: preprocessingMode
-                )
+                ),
+                progress: progress
             )
         } else {
             result = try await extractor.extractAudio(
@@ -2352,7 +2374,8 @@ extension ContentViewModel {
                     maximumDuration: maximumDuration,
                     startTime: 0,
                     preprocessingMode: preprocessingMode
-                )
+                ),
+                progress: progress
             )
         }
         return WhisperRecognitionSharedClipAudioCache(

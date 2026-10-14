@@ -489,6 +489,26 @@ public nonisolated enum SubtitleVideoExportRenderBuffers {
         return true
     }
 
+    /// Draw directly into immutable-to-the-encoder BGRA storage. The closure
+    /// receives the same unflipped Core Graphics coordinate system as a bitmap.
+    public static func drawPixelBuffer(_ pixelBuffer: CVPixelBuffer,
+                                       draw: (CGContext) throws -> Void) rethrows -> Bool {
+        guard CVPixelBufferGetPixelFormatType(pixelBuffer) == kCVPixelFormatType_32BGRA,
+              CVPixelBufferLockBaseAddress(pixelBuffer, []) == kCVReturnSuccess else { return false }
+        defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, []) }
+        guard let base = CVPixelBufferGetBaseAddress(pixelBuffer) else { return false }
+        let width = CVPixelBufferGetWidth(pixelBuffer)
+        let height = CVPixelBufferGetHeight(pixelBuffer)
+        let stride = CVPixelBufferGetBytesPerRow(pixelBuffer)
+        memset(base, 0, stride * height)
+        guard let context = CGContext(data: base, width: width, height: height,
+            bitsPerComponent: 8, bytesPerRow: stride, space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue)
+        else { return false }
+        try draw(context)
+        return true
+    }
+
     public static func bitmapContext(width: Int, height: Int) -> CGContext? {
         CGContext(
             data: nil,

@@ -26,6 +26,8 @@ struct BatchCaptionQueueRunCoordinatorTests {
         }
         #expect(run.selectedVideos.isEmpty && q.canStartWithOutput && !q.canStart)
         run.requestStart(queue: q) { _ in starts += 1 }
+        let preparationSession = try #require(run.preparationSession)
+        #expect(preparationSession.isActive)
         #expect(outputs == 0 && starts == 0 && !q.canRemoveCompleted)
         run.choose(.photos)
         #expect(run.phase == .destination(.srt))
@@ -33,6 +35,7 @@ struct BatchCaptionQueueRunCoordinatorTests {
         run.chooseFolder(f.output)
         try await Self.wait { !run.isActive }
         #expect(starts == 0 && outputs == 1 && q.job == original)
+        #expect(run.preparationSession == nil && !preparationSession.isActive)
         let first = try String(contentsOf: f.output.appendingPathComponent("Clip-0.srt"), encoding: .utf8)
         #expect(first.contains("00:00:00,000 --> 00:00:01,000") && first.contains("caption"))
         #expect(try Data(contentsOf: f.output.appendingPathComponent("Clip-1.srt")).isEmpty)
@@ -51,6 +54,8 @@ struct BatchCaptionQueueRunCoordinatorTests {
         run.authorizePhotos = { authorizations += 1 }
         run.export = { delivery, completion in deliveries.append(delivery); completions.append(completion); return true }
         run.requestStart(queue: q) { _ in Issue.record("Completed queue must not recognize again") }
+        #expect(run.phase == .captionChoice)
+        run.chooseCaptions(.reuse)
         run.toggle(.cutVideo)
         #expect(run.selectedVideos.count == 3)
         run.choose(.files); run.chooseFolder(f.output)
@@ -103,7 +108,7 @@ struct BatchCaptionQueueRunCoordinatorTests {
         var cancelled = 0
         run.cancelExport = { cancelled += 1 }
         run.export = { _, completion in completions.append(completion); return true }
-        func start() { run.requestStart(queue: q) { _ in }; run.choose(.files); run.chooseFolder(f.output); run.choose(.files); run.chooseFolder(f.output) }
+        func start() { run.requestStart(queue: q) { _ in }; run.chooseCaptions(.reuse); run.choose(.files); run.chooseFolder(f.output); run.choose(.files); run.chooseFolder(f.output) }
         start()
         try await Self.wait { completions.count == 1 }
         q.message = "fixture failure"
@@ -178,6 +183,87 @@ struct BatchCaptionQueueRunCoordinatorTests {
     }
 
     private enum Failure: Error { case expected, timeout }
+
+    @Test func captionChoiceCancelPreservesQueueAndReuseOnlyRecognizesMissingItems() async throws {
+        let f = try await Fixture.make(phases: [.completed, .ready])
+        defer { f.remove() }
+        let q = f.queue, run = q.outputRun
+        let original = q.job
+        var calls: [UUID] = [], outputs: [BatchCaptionQueueRunCoordinator.Output] = []
+        q.runner = { job, item, _ in calls.append(item.id); return try await f.completed(item, job: job) }
+        run.export = { delivery, done in outputs.append(delivery.output); done(.success(())); return true }
+        run.toggle(.subtitleVideo); run.toggle(.burnedVideo)
+        func start() { run.requestStart(queue: q) { q.start(retryFailed: $0) } }
+        start()
+        #expect(run.phase == .captionChoice && q.isOutputMenuPresented)
+        run.cancel()
+        run.chooseCaptions(.regenerate)
+        #expect(q.job == original && calls.isEmpty && outputs.isEmpty && q.canEditQueue)
+        start(); run.chooseCaptions(.reuse)
+        for _ in 0..<3 { run.choose(.files); run.chooseFolder(f.output) }
+        try await Self.wait { !run.isActive }
+        #expect(calls == [original.items[1].id])
+        #expect(q.job.items[0] == original.items[0])
+        #expect(outputs == [.srt, .video(.subtitleVideo), .video(.burnedVideo)])
+    }
+
+    @Test func regenerateCreatesIndependentInputsAndRecognizesOnceBeforeTwoVideos() async throws {
+        let f = try await Fixture.make(phases: [.completed, .completed])
+        defer { f.remove() }
+        let q = f.queue, run = q.outputRun
+        let old = q.job.items[0]
+        let oldURL = try await q.store.projectURL(jobID: q.job.id, itemID: old.id, revisionID: old.artifactRevisionID)
+        let oldBytes = try Data(contentsOf: oldURL)
+        var calls: [UUID] = [], outputs: [BatchCaptionQueueRunCoordinator.Output] = []
+        var capturedInput: URL?
+        q.runner = { job, item, _ in
+            calls.append(item.id)
+            if item.id == old.id {
+                let input = try #require(item.reanalysisProject?.url)
+                capturedInput = input
+                #expect(input != oldURL && item.artifactRevisionID != old.artifactRevisionID)
+                #expect(try Data(contentsOf: input) == oldBytes)
+                #expect(item.completedStages.isEmpty)
+            }
+            return try await f.completed(item, job: job)
+        }
+        run.export = { delivery, done in
+            #expect(calls == [old.id, q.job.items[1].id])
+            outputs.append(delivery.output); done(.success(())); return true
+        }
+        run.toggle(.subtitleVideo); run.toggle(.burnedVideo)
+        run.requestStart(queue: q) { retry in
+            q.start(settings: q.job.settings?.enablingCaptionGeneration, retryFailed: retry,
+                regenerationInputs: run.regenerationInputs)
+        }
+        run.chooseCaptions(.regenerate)
+        #expect(q.job.items[0] == old && calls.isEmpty)
+        for _ in 0..<3 { run.choose(.files); run.chooseFolder(f.output) }
+        try await Self.wait { !run.isActive }
+        #expect(calls == [old.id, q.job.items[1].id])
+        #expect(outputs == [.srt, .video(.subtitleVideo), .video(.burnedVideo)])
+        #expect(try Data(contentsOf: oldURL) == oldBytes)
+        #expect(capturedInput != nil && run.regenerationInputs.isEmpty)
+    }
+
+    @Test func regenerateDestinationCancellationAndLatePreparationDoNotResetCaptions() async throws {
+        let f = try await Fixture.make(phases: [.completed])
+        defer { f.remove() }
+        let q = f.queue, run = q.outputRun, original = q.job
+        run.toggle(.burnedVideo)
+        var starts = 0
+        func start() { run.requestStart(queue: q) { _ in starts += 1 }; run.chooseCaptions(.regenerate) }
+        start(); run.cancel()
+        #expect(q.job == original && starts == 0)
+        var blocked: CheckedContinuation<Void, Never>?
+        run.protectEditorBeforeRegeneration = { await withCheckedContinuation { blocked = $0 } }
+        start()
+        for _ in 0..<2 { run.choose(.files); run.chooseFolder(f.output) }
+        try await Self.wait { blocked != nil }
+        run.cancel(); blocked?.resume()
+        await Task.yield()
+        #expect(q.job == original && starts == 0 && !run.isActive && run.regenerationInputs.isEmpty)
+    }
     private static func wait(_ condition: () -> Bool) async throws {
         for _ in 0..<1_000 {
             if condition() { return }

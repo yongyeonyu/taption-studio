@@ -813,6 +813,14 @@ position is reconciliation, with its existing fallback used before native mount.
   conversion, progress/status publication, Photos/share delivery and cleanup.
   Unsupported output fails before a destination file is created; no software
   encoder or export-session fallback is permitted.
+- `VideoOutputSamplePipeline` owns bounded immutable in-flight pixels, ordered
+  encoder callback consumption, writer backpressure and final drain. Transparent
+  output uses at most three frames and a 64 MiB input-pixel budget (one-frame
+  floor for larger canvases); encoder-internal allocations remain separate.
+  The app renderer shares canonical drawing with still/burned overlays and
+  draws transparent output directly into BGRA storage without an intermediate
+  CGImage. Source FPS, sparse timestamps, alpha and explicit track end remain
+  unchanged; completion is published only after mux and writer finalization.
 - Focused proof starts with SubtitlePolicy geometry parity, then package
   overlay/append/encoding/thermal/hardware tests, public consumer and import
   boundaries, app export adapters, serialized generic build and separate
@@ -1599,6 +1607,26 @@ truth.
   fallback behavior; this compatibility path cannot be reported as an
   authoritative silence result.
 
+## Captions used for video output
+
+`BatchCaptionQueueRunCoordinator` owns one transient existing/new-caption choice
+for a Start intent when subtitle or burned video is selected and the queue has
+completed captions. SRT-only and cut-only runs keep their existing route. Reuse
+does not reset completed items; missing captions follow normal processing. New
+generation protects the current editor, asks the queue store for proof-checked
+immutable edited inputs, and admits new revisions only after destination and
+authorization preflight. `BatchCaptionQueueSubtitleRegeneration` preserves old
+revision artifacts and validates the original item against the current queue.
+The new revision is processed once before the selected outputs run serially.
+
+`SubtitleVideoCaptionChoiceCoordinator` owns the standalone editor's pending
+choice/task. `ContentView` supplies document identity and existing export actions;
+`ContentViewModel+ExportCaptionRegeneration` awaits the existing canonical run
+and rejects failed, cancelled or superseded recognition before export. Regeneration
+enables captioning for this invocation and retains edited cuts. Both flows use
+`SubtitleVideoCaptionChoiceMenu` and the shared popup card. No new project schema,
+persistent setting, renderer, or speech engine is introduced.
+
 ## Auto Caption final boundary ownership
 
 Auto Caption retains decoder words and VAD evidence through language packaging,
@@ -1774,6 +1802,23 @@ requires the same owner. Each extraction remains its own reviewed change.
   composer evidence.
 
 ## Batch Caption Queue boundary (`QUE930F258`)
+
+- `BatchCaptionQueueRunCoordinator` owns one revocable
+  `BatchCaptionQueueOutputPreparationSession` per Start intent. The session
+  reuses immutable cut-input copies only for identical job/item/project proofs;
+  prepared file-backed metadata additionally requires the same preparation
+  route and current original-file identity. It retains at most 32 entries,
+  20,000 prepared cues, 64 assets and 2,048 clips. Photos/composition assets and
+  entries beyond the budget use normal preparation. Security access is retained
+  independently and released on eviction, cancellation, failure or completion.
+  Late preparation cannot repopulate an invalidated session. No cache is
+  persisted and `ContentView` only connects the existing adapters. One speculative
+  next-file input copy may overlap rendering/delivery; it never opens the
+  headless editor or starts decoding/encoding, and is cancelled with its run.
+- `CollectionQueueOutputCoordinator` hydrates, renders, verifies and delivers
+  each individual file while allowing one next-file input-copy lookahead. Combined output still
+  snapshots every child before composition; original protection and delivery
+  proofs remain mandatory in both paths.
 
 - The queue coordinator retries a failed generation item automatically once,
   then records terminal failure and advances to the next eligible item. The
@@ -2004,6 +2049,14 @@ requires the same owner. Each extraction remains its own reviewed change.
   observations in the Whisper runtime. Streams capture a single subscription;
   token-matched removal cannot clear another attempt. No recognition options,
   timing, transcript, persistence or ContentViewModel feature state moves here.
+  `WhisperRecognitionPreparationActivity.swift` owns the request-local concurrent
+  audio/model/VAD presentation lanes and completion selection. Its delivery-order
+  counter lets the queue reject older callbacks after a main-actor hop.
+  `TaptionSpeechRuntimeKit/Audio/WhisperRecognitionAudioPreparation.swift` owns
+  bounded sample-based progress, per-stage elapsed metrics and decoded PCM
+  measurements. Reuse requires contiguous signed 16-bit mono 16 kHz samples and
+  matching written-file format/frame count; other inputs retain file measurement.
+  The extraction adapter logs the cache-build costs separately from a cache hit.
   It also owns pending extension selection, duplicate-import confirmation and
   atomic batch admission. The source resolver compares canonical filename stems
   and case-insensitive extensions; a same-extension source remains independent.

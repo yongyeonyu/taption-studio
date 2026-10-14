@@ -582,12 +582,21 @@ struct BatchCaptionQueuePanelView: View {
                     Task { @MainActor in
                         // A row command may advance the preflight in this callback.
                         if !coordinator.isOutputMenuPresented, coordinator.outputRun.phase == previous,
-                           coordinator.outputRun.isChoosingDestination { coordinator.outputRun.cancel() }
+                           (coordinator.outputRun.isChoosingDestination || coordinator.outputRun.isChoosingCaptionSource) {
+                            coordinator.outputRun.cancel()
+                        }
                     }
                 }
             }), identifier: "batch_caption_queue.output",
             anchorsToSource: false
-        ) { outputDestinationMenu }
+        ) {
+            if coordinator.outputRun.isChoosingCaptionSource {
+                SubtitleVideoCaptionChoiceMenu(isQueue: true,
+                    choose: coordinator.outputRun.chooseCaptions, cancel: coordinator.outputRun.cancel)
+            } else {
+                outputDestinationMenu
+            }
+        }
     }
 
     private func outputButton(_ video: BatchCaptionQueueRunCoordinator.Video, symbol: String, id: String) -> some View {

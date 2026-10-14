@@ -324,9 +324,10 @@ actor WhisperKitRecognitionRuntime {
         try await prepareSmallModel(from: modelFolder)
     }
 
-    func prepareSmallModel(from modelFolder: URL) async throws -> WhisperKitRecognitionPreparationResult {
+    func prepareSmallModel(from modelFolder: URL,
+                           activityReporter: (@Sendable (WhisperRecognitionRuntimeActivity) -> Void)? = nil) async throws -> WhisperKitRecognitionPreparationResult {
         try await BackgroundAnalysisCheckpointPolicy.checkpoint()
-        let reportActivity = capturedActivityReporter()
+        let reportActivity = activityReporter ?? capturedActivityReporter()
         reportActivity?(.init(operation: .loadingModel))
         let result = try await decoder.prepareModel(from: modelFolder)
         try await BackgroundAnalysisCheckpointPolicy.checkpoint()

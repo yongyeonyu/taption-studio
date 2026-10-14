@@ -9,6 +9,53 @@ import Testing
 
 @MainActor
 struct CollectionQueueOutputCoordinatorTests {
+    @Test func individualOutputDeliversFirstFileBeforePreparingSecond() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("QueueStreaming-\(UUID())")
+        let output = root.appendingPathComponent("output")
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = BatchCaptionQueueStore(rootURL: root.appendingPathComponent("queue"))
+        var job = BatchCaptionQueueJob()
+        job.items = ["1.mov", "2.mov"].map { name in
+            var item = BatchCaptionQueueItem(source: .file(.init(url: root.appendingPathComponent(name))), displayName: name)
+            item.phase = .completed; item.hasProjectSnapshot = true; return item
+        }
+        job.phase = .completed
+        try await store.save(job)
+        let queue = BatchCaptionQueueCoordinator(store: store, usesContinuationLease: false)
+        await queue.restoreIfNeeded()
+        let exporter = CollectionQueueOutputCoordinator()
+        var prepared = 0
+        var prefetched: UUID?
+        var values: [Double] = []
+        let observer = exporter.$progress.sink { values.append($0) }
+        defer { observer.cancel() }
+        exporter.pendingRequest = .init(scope: .individual, kind: .srt, destination: .files)
+        let accepted = exporter.start(queue: queue, directory: output, prepare: { _, item in
+            prepared += 1
+            if prepared == 2 {
+                let saved = try String(contentsOf: output.appendingPathComponent("1.srt"), encoding: .utf8)
+                #expect(saved.contains("shared"))
+                #expect(exporter.progress == 0.5)
+                #expect(prefetched == item.id)
+            }
+            let child = Self.identityFixture(childID: item.id, cueID: UUID())
+            return .init(id: child.id, name: item.displayName, clips: child.clips, assets: child.assets,
+                cues: child.cues, subtitles: child.subtitles, fps: child.fps, outputFPS: child.outputFPS,
+                sourceSize: child.sourceSize, accessURLs: [])
+        }, prefetch: { _, item in
+            #expect(prepared == 1)
+            #expect(!FileManager.default.fileExists(atPath: output.appendingPathComponent("1.srt").path))
+            prefetched = item.id
+        }, protectEditor: {}, style: .init(), canvas: .default)
+        #expect(accepted)
+        let deadline = Date().addingTimeInterval(10)
+        while exporter.isRunning, Date() < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(!exporter.isRunning && prepared == 2 && exporter.progress == 1)
+        #expect(zip(values, values.dropFirst()).allSatisfy { $0 <= $1 })
+        #expect(try String(contentsOf: output.appendingPathComponent("2.srt"), encoding: .utf8).contains("shared"))
+    }
+
     @Test func outputPreparationProgressAndCenteredLogStayLiveUntilDelivery() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("QueueProgress-\(UUID())")
         let output = root.appendingPathComponent("output")

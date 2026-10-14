@@ -102,6 +102,125 @@ struct WhisperRecognitionAudioExtractorTests {
         #expect(description.contains("error_code=-11847"))
     }
 
+    @Test("Decoded measurements match the actual PCM, without a separate measurement pass")
+    func decodedMeasurementsPreservePCMAndProcessing() async throws {
+        let directory = try fixtureDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let source = directory.appendingPathComponent("levels.wav")
+        try writeLevels(to: source)
+        let sourceBytes = try Data(contentsOf: source)
+        let progress = ProgressEvents()
+        let result = try await WhisperRecognitionMediaAudioExtractor().extractAudio(
+            request: .init(sourceMediaURL: source, outputDirectory: directory, maximumDuration: 4),
+            progress: { progress.append($0) })
+        #expect(result.preparationMetrics?.reusedDecodedMeasurements == true)
+        #expect(result.preparationMetrics?.measurementSeconds == 0)
+        #expect(!progress.values.contains { $0.stage == .measuring })
+        #expect(progress.values.contains { $0.stage == .extracting && $0.fraction == 1 })
+        #expect(progress.values.contains { $0.stage == .processing && $0.fraction == 1 })
+        let raw = try readSamples(result.rawAudioURL)
+        let processed = try readSamples(result.audioURL)
+        #expect(raw.count == 64_000 && processed.count == raw.count)
+        let rms = sqrt(raw.reduce(0.0) { $0 + Double($1) * Double($1) } / Double(raw.count))
+        #expect(abs(result.preprocessingMetrics.inputRMSDBFS - 20 * log10(rms)) < 1e-9)
+        #expect(abs(result.preprocessingMetrics.inputPeakDBFS - 20 * log10(0.25)) < 1e-9)
+        // These fixture levels are above the target RMS and below the limiter.
+        // Only the two quiet levels should be attenuated; they discriminate the
+        // filtered path from a pass-through implementation.
+        let expected = raw.map { abs($0) < 0.01 ? $0 * 0.55 : $0 }
+        #expect(zip(processed, expected).allSatisfy { abs($0 - $1) <= 1.0 / 32_768 })
+        #expect(zip(processed, raw).contains { abs($0 - $1) > 0.001 })
+        #expect(try Data(contentsOf: source) == sourceBytes)
+        for stage in [WhisperRecognitionAudioPreparationProgress.Stage.extracting, .processing] {
+            let fractions = progress.values.filter { $0.stage == stage }.compactMap(\.fraction)
+            #expect(fractions == fractions.sorted())
+            #expect(fractions.allSatisfy { (0...1).contains($0) })
+            #expect(fractions.count <= 101)
+        }
+    }
+
+    @Test("Offset asset ranges fall back to measuring the written audio")
+    func offsetAssetFallsBackToFileMeasurements() async throws {
+        let directory = try fixtureDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let source = directory.appendingPathComponent("levels.wav")
+        try writeLevels(to: source)
+        let asset = AVURLAsset(url: source)
+        let track = try #require(try await asset.loadTracks(withMediaType: .audio).first)
+        let composition = AVMutableComposition()
+        let outputTrack = try #require(composition.addMutableTrack(withMediaType: .audio,
+            preferredTrackID: kCMPersistentTrackID_Invalid))
+        try outputTrack.insertTimeRange(.init(start: .zero, duration: CMTime(seconds: 1, preferredTimescale: 16_000)),
+            of: track, at: CMTime(seconds: 0.5, preferredTimescale: 16_000))
+        let progress = ProgressEvents()
+        let result = try await WhisperRecognitionMediaAudioExtractor().extractAudio(
+            request: WhisperRecognitionAudioAssetExtractionRequest(sourceAsset: composition,
+                sourceMediaURL: source, outputDirectory: directory, maximumDuration: 0.5, startTime: 0.75), progress: { progress.append($0) })
+        #expect(result.preparationMetrics?.reusedDecodedMeasurements == false)
+        #expect(progress.values.contains { $0.stage == .measuring })
+        let raw = try readSamples(result.rawAudioURL)
+        let rms = sqrt(raw.reduce(0.0) { $0 + Double($1) * Double($1) } / Double(raw.count))
+        #expect(abs(result.preprocessingMetrics.inputRMSDBFS - 20 * log10(rms)) < 1e-9)
+    }
+
+    @Test("Cancellation during measurement or processing removes partial derivatives",
+          arguments: [WhisperRecognitionAudioPreparationProgress.Stage.measuring, .processing])
+    func preparationCancellationRemovesPartialFiles(stage: WhisperRecognitionAudioPreparationProgress.Stage) async throws {
+        let directory = try fixtureDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let source = directory.appendingPathComponent("canonical.caf")
+        try writeCanonicalCAF(to: source, frameCount: 64_000)
+        let task = Task {
+            try await WhisperRecognitionMediaAudioExtractor().extractAudio(
+                request: .init(sourceMediaURL: source, outputDirectory: directory, maximumDuration: 4),
+                progress: { value in
+                    if value.stage == stage && value.fraction == nil {
+                        withUnsafeCurrentTask { $0?.cancel() }
+                    }
+                })
+        }
+        do {
+            _ = try await task.value
+            Issue.record("Cancelled preparation returned an audio file")
+        } catch is CancellationError { }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path) == ["canonical.caf"])
+    }
+
+    private final class ProgressEvents: @unchecked Sendable {
+        private let lock = NSLock()
+        private var events: [WhisperRecognitionAudioPreparationProgress] = []
+        func append(_ event: WhisperRecognitionAudioPreparationProgress) { lock.withLock { events.append(event) } }
+        var values: [WhisperRecognitionAudioPreparationProgress] { lock.withLock { events } }
+    }
+
+    private func fixtureDirectory() throws -> URL {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("QUE014A472-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        return directory
+    }
+
+    private func writeLevels(to url: URL) throws {
+        let format = try #require(AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000,
+                                               channels: 1, interleaved: false))
+        let file = try AVAudioFile(forWriting: url, settings: [AVFormatIDKey: kAudioFormatLinearPCM,
+            AVSampleRateKey: 16_000, AVNumberOfChannelsKey: 1, AVLinearPCMBitDepthKey: 16,
+            AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false], commonFormat: .pcmFormatFloat32,
+            interleaved: false)
+        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 64_000))
+        buffer.frameLength = 64_000
+        let levels: [Float] = [-0.25, -0.005, 0.005, 0.25]
+        for index in 0..<64_000 { buffer.floatChannelData![0][index] = levels[index % levels.count] }
+        try file.write(from: buffer)
+    }
+
+    private func readSamples(_ url: URL) throws -> [Float] {
+        let file = try AVAudioFile(forReading: url)
+        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: file.processingFormat,
+                                                frameCapacity: AVAudioFrameCount(file.length)))
+        try file.read(into: buffer)
+        return Array(UnsafeBufferPointer(start: buffer.floatChannelData![0], count: Int(buffer.frameLength)))
+    }
+
     private func writeCanonicalCAF(to url: URL, frameCount: AVAudioFrameCount) throws {
         let format = try #require(
             AVAudioFormat(

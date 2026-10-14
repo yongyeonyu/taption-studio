@@ -62,6 +62,7 @@ final class BatchCaptionQueueProcessingAdapter {
     private var activitySubscriptions: [AnyCancellable] = []
     private var activityStage: AutoCaptionMenuRunStage?
     private var recognitionActivity: WhisperRecognitionRuntimeActivity?
+    private var activityDeliverySequence: UInt64 = 0
     private var isCheckpointing = false
 
     private func reportAnalysisActivity(context: BatchCaptionQueueActivity.Context) {
@@ -77,6 +78,10 @@ final class BatchCaptionQueueProcessingAdapter {
             switch recognitionActivity?.operation {
             case .loadingModel: operation = .loadingModel
             case .preparingAudio: operation = .preparingAudio
+            case .convertingAudio: operation = .convertingAudio
+            case .measuringAudio: operation = .measuringAudio
+            case .processingAudio: operation = .processingAudio
+            case .detectingSpeech: operation = .vad
             case .detectingLanguage: operation = .detectingLanguage
             case .recognizing: operation = .recognizing
             case .processingCaptions: operation = .processingCaptions
@@ -87,7 +92,7 @@ final class BatchCaptionQueueProcessingAdapter {
                 model.cutBoundaryDetectionLastTerminalRequestID == id ? nil : model.clipAnalysisProgress
             }
             queue?.reportActivity(operation, context: context, range: recognitionActivity?.range,
-                fraction: operation == .downloadingModel ? model.whisperRecognitionMenuState.progressFraction : nil,
+                fraction: operation == .downloadingModel ? model.whisperRecognitionMenuState.progressFraction : recognitionActivity?.fraction,
                 concurrentCutFraction: concurrentCut)
         case .cutAnalysis: queue?.reportActivity(.cutAnalysis, context: context, fraction: model.clipAnalysisProgress)
         case .speakerRecognition: queue?.reportActivity(.speakerRecognition, context: context, fraction: model.speakerDiarizationProgress)
@@ -149,7 +154,9 @@ final class BatchCaptionQueueProcessingAdapter {
     }
 
     func prepareCutExport(job: BatchCaptionQueueJob, item: BatchCaptionQueueItem,
-                          prefersSubtitleSnapshot: Bool = false) async throws -> CollectionCutExportCoordinator.PreparedChild {
+                          prefersSubtitleSnapshot: Bool = false,
+                          preparationSession: BatchCaptionQueueOutputPreparationSession? = nil) async throws -> CollectionCutExportCoordinator.PreparedChild {
+        try await preparationSession?.waitForPrefetch(itemID: item.id)
         var scoped = beginAccess(job: job, item: item)
         var handedOff = false
         defer {
@@ -161,7 +168,28 @@ final class BatchCaptionQueueProcessingAdapter {
             throw BatchCaptionQueueError.sourceChanged
         }
         let editingURL = try await store.editableProjectURL(job: job, item: item)
-        let url = try await store.cutInputSnapshot(from: editingURL, jobID: job.id, itemID: item.id)
+        let identity: BatchCaptionQueueOutputPreparationSession.Identity?
+        if preparationSession != nil {
+            let proofs = try await Task.detached(priority: .utility) {
+                try BatchCaptionQueueProjectProofs.capture(at: editingURL, fileManager: .default)
+            }.value
+            identity = .init(jobID: job.id, item: item, projectURL: editingURL, proofs: proofs)
+        } else { identity = nil }
+        if let preparationSession, let identity,
+           let cached = try preparationSession.prepared(for: identity, subtitleOnly: prefersSubtitleSnapshot) {
+            AutomationLogger.shared.log("caption_queue_output_preparation_route", fields: [
+                "filename": .string(item.displayName), "route": .string("run_prepared_snapshot")
+            ])
+            handedOff = true
+            return cached.withAccessURLs(scoped + cached.accessURLs)
+        }
+        let url: URL
+        if let preparationSession, let identity, let cached = try preparationSession.snapshot(for: identity) {
+            url = cached
+        } else {
+            url = try await store.cutInputSnapshot(from: editingURL, jobID: job.id, itemID: item.id)
+            if let preparationSession, let identity { try preparationSession.storeSnapshot(url, identity: identity) }
+        }
         let snapshot = prefersSubtitleSnapshot
             ? await Task.detached(priority: .utility) { Self.subtitleExportSnapshot(at: url) }.value
             : nil
@@ -240,8 +268,42 @@ final class BatchCaptionQueueProcessingAdapter {
             name: item.displayName, clips: clips, assets: resolved, cues: cues, subtitles: subtitles,
             fps: timelineFPS, outputFPS: metadata.fps,
             sourceSize: metadata.resolution, accessURLs: scoped)
+        if let preparationSession, let identity {
+            let current = try await Task.detached(priority: .utility) {
+                try BatchCaptionQueueProjectProofs.capture(at: editingURL, fileManager: .default)
+            }.value
+            guard current == identity.proofs else { throw BatchCaptionQueueError.sourceChanged }
+            try preparationSession.storePrepared(result, identity: identity, subtitleOnly: prefersSubtitleSnapshot)
+        }
         handedOff = true
         return result
+    }
+
+    /// Snapshot-only lookahead is independent of the mutable headless editor.
+    func prefetchCutExportSnapshot(job: BatchCaptionQueueJob, item: BatchCaptionQueueItem,
+                                  session: BatchCaptionQueueOutputPreparationSession) async throws {
+        let scoped = beginAccess(job: job, item: item)
+        defer { endAccess(scoped) }
+        if let previous = item.sourceFingerprint,
+           !BatchCaptionQueueSourceFingerprint.matches(previous, try sourceFingerprint(item.source)) {
+            throw BatchCaptionQueueError.sourceChanged
+        }
+        let project = try await store.editableProjectURL(job: job, item: item)
+        let proofs = try await Task.detached(priority: .utility) {
+            try BatchCaptionQueueProjectProofs.capture(at: project, fileManager: .default)
+        }.value
+        let identity = BatchCaptionQueueOutputPreparationSession.Identity(jobID: job.id,
+            item: item, projectURL: project, proofs: proofs)
+        if try session.snapshot(for: identity) != nil { return }
+        let snapshot = try await store.cutInputSnapshot(from: project, jobID: job.id, itemID: item.id)
+        let current = try await Task.detached(priority: .utility) {
+            try BatchCaptionQueueProjectProofs.capture(at: project, fileManager: .default)
+        }.value
+        guard current == proofs else { throw BatchCaptionQueueError.sourceChanged }
+        try session.storeSnapshot(snapshot, identity: identity)
+        AutomationLogger.shared.log("caption_queue_output_prefetch_completed", fields: [
+            "job_id": .string(job.id.uuidString), "item_id": .string(item.id.uuidString)
+        ])
     }
 
     /// Fail closed to canonical preparation when presentation requires project
@@ -385,6 +447,8 @@ final class BatchCaptionQueueProcessingAdapter {
         recognitionActivity = nil
         isCheckpointing = false
         let observationID = UUID()
+        let deliveryOrder = WhisperRecognitionActivityDeliveryOrder()
+        activityDeliverySequence = 0
         try Task.checkCancellation()
         let scoped = beginAccess(job: job, item: original)
         defer {
@@ -400,9 +464,21 @@ final class BatchCaptionQueueProcessingAdapter {
             model.exitEditorSession()
         }
         await model.whisperRecognitionRuntime.observeActivity(.init(id: observationID, receive: { [weak self] activity in
+            let sequence = deliveryOrder.next()
             Task { @MainActor in
                 guard let self, self.queue?.activityContext == activityContext,
-                      self.activityStage == .autoCaption, !self.isCheckpointing else { return }
+                      self.activityStage == .autoCaption, !self.isCheckpointing,
+                      sequence > self.activityDeliverySequence else { return }
+                self.activityDeliverySequence = sequence
+                if self.recognitionActivity?.operation != activity.operation {
+                    self.model.logAutomation("caption_queue_recognition_activity", fields: [
+                        "job_id": .string(activityContext.jobID.uuidString),
+                        "item_id": .string(activityContext.itemID.uuidString),
+                        "attempt_id": .string(activityContext.attemptID.uuidString),
+                        "operation": .string(String(describing: activity.operation)),
+                        "status": .string("entered")
+                    ])
+                }
                 self.recognitionActivity = activity
                 self.reportAnalysisActivity(context: activityContext)
             }

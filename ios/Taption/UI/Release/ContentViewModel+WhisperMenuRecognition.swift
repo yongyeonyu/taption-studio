@@ -1075,8 +1075,10 @@ extension ContentViewModel {
     func prepareWhisperMenuModelForRecognition(
         modelID: WhisperRecognitionModelID,
         modelURL: URL,
-        requestID: UUID? = nil
+        requestID: UUID? = nil,
+        activityReporter: (@Sendable (WhisperRecognitionRuntimeActivity) -> Void)? = nil
     ) async throws -> WhisperKitRecognitionPreparationResult {
+        activityReporter?(.init(operation: .loadingModel))
         if let requestID {
             try checkWhisperRecognitionRequest(requestID)
         }
@@ -1198,7 +1200,8 @@ extension ContentViewModel {
                 "status": .string("started")
             ]
         )
-        let result = try await whisperRecognitionRuntime.prepareSmallModel(from: modelURL)
+        let result = try await whisperRecognitionRuntime.prepareSmallModel(from: modelURL,
+            activityReporter: activityReporter)
         if let requestID {
             try checkWhisperRecognitionRequest(requestID)
         }

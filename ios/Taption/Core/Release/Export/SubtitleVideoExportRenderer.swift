@@ -752,6 +752,14 @@ enum SubtitleVideoExportRenderer {
             throw error.attachingHardwareEncoderDiagnostics(
                 encoder.diagnosticsSnapshot
             )
+        } catch HardwareVideoEncoderError.cancelled {
+            throw SubtitleVideoExportRenderError.cancelled
+        } catch let error as HardwareVideoEncoderError {
+            throw SubtitleVideoExportRenderError.hardwareEncoderUnavailable(error.localizedDescription,
+                diagnostics: logHardwareEncoderFailure(error, encoder: encoder))
+        } catch {
+            throw SubtitleVideoExportRenderError.finalizeFailed(String(describing: error),
+                diagnostics: encoder.diagnosticsSnapshot)
         }
         keepsScopedOutput = true
         return (
@@ -791,7 +799,8 @@ enum SubtitleVideoExportRenderer {
             colorSpace: .bt709,
             sourceImageBufferAttributes: attributes as CFDictionary,
             pixelFormat: kCVPixelFormatType_32BGRA,
-            preservesAlpha: true
+            preservesAlpha: true,
+            maximumQueuedFrameCount: VideoOutputSamplePipeline.frameLimit(width: plan.renderWidth, height: plan.renderHeight)
         )
         try encoder.prepareFormatHint(
             width: plan.renderWidth,
@@ -1054,7 +1063,7 @@ enum SubtitleVideoExportRenderer {
             uniqueKeysWithValues: cues.indices.map { ("subtitle-\($0)", $0) }
         )
         var activeCueSignature = ""
-        var activeCueImage: CGImage?
+        var activeRenderedCue: SubtitleVideoExportRenderedCue?
         var lastReportedPercent = -1
 
         // The rendered pixel content only changes at cue/gap boundaries (tracked
@@ -1089,7 +1098,8 @@ enum SubtitleVideoExportRenderer {
         var evaluatedFrames = 0
         var encodedFrames = 0
         var rasterSeconds = 0.0
-        var encodeSeconds = 0.0
+        let pipeline = VideoOutputSamplePipeline(encoder: encoder, input: writerInput, writer: writer,
+            maximumQueuedFrames: VideoOutputSamplePipeline.frameLimit(width: plan.renderWidth, height: plan.renderHeight))
         var lastActivityPercent = -1
         await reportProgress(0)
         var frame = 0
@@ -1122,41 +1132,39 @@ enum SubtitleVideoExportRenderer {
                     String(format: "%.4f", activeLayer.opacity)
                 ].joined(separator: "|")
                 if layerSignature != activeCueSignature {
-                    let rasterStarted = ProcessInfo.processInfo.systemUptime
-                    activeCueImage = try autoreleasepool {
-                        try makeFrameImage(
-                            cue: renderedCue,
-                            width: plan.renderWidth,
-                            height: plan.renderHeight,
-                            style: renderStyle,
-                            avatarCache: avatarImageCache
-                        )
-                    }
-                    rasterSeconds += ProcessInfo.processInfo.systemUptime - rasterStarted
+                    activeRenderedCue = renderedCue
                     activeCueSignature = layerSignature
                 }
             } else {
                 activeCueSignature = ""
-                activeCueImage = nil
+                activeRenderedCue = nil
             }
 
             if !appendedAnyFrame || lastAppendedSignature != activeCueSignature {
                 if reportsActivity {
                     await reportActivity(.init(stage: .encoding, completedFrames: frame, totalFrames: plan.totalFrames))
                 }
-                try await waitUntilReadyForMoreMediaData(writerInput, writer: writer)
+                try await pipeline.waitForCapacity()
 
                 if cachedBuffer == nil || cachedBufferSignature != activeCueSignature {
+                    // Drop our previous hold before allocation; the pipeline retains
+                    // any still-pending immutable frame independently.
+                    cachedBuffer = nil
+                    let rasterStarted = ProcessInfo.processInfo.systemUptime
                     guard let pixelBuffer = SubtitleVideoExportRenderBuffers.makePixelBuffer(from: pool) else {
                         writerInput.markAsFinished()
                         writer.cancelWriting()
                         throw SubtitleVideoExportRenderError.pixelBufferCreationFailed()
                     }
-                    guard autoreleasepool(invoking: { SubtitleVideoExportRenderBuffers.clearPixelBuffer(pixelBuffer, image: activeCueImage) }) else {
+                    guard try autoreleasepool(invoking: {
+                        try drawOverlay(into: pixelBuffer, cue: activeRenderedCue, style: renderStyle,
+                            avatarCache: avatarImageCache)
+                    }) else {
                         writerInput.markAsFinished()
                         writer.cancelWriting()
                         throw SubtitleVideoExportRenderError.pixelBufferCreationFailed()
                     }
+                    rasterSeconds += ProcessInfo.processInfo.systemUptime - rasterStarted
                     cachedBuffer = pixelBuffer
                     cachedBufferSignature = activeCueSignature
                 }
@@ -1177,37 +1185,10 @@ enum SubtitleVideoExportRenderer {
                     kCVImageBufferAlphaChannelMode_PremultipliedAlpha,
                     .shouldPropagate
                 )
-                let compressedSample: CMSampleBuffer
-                let encodeStarted = ProcessInfo.processInfo.systemUptime
-                do {
-                    compressedSample = try encoder.encode(
-                        pixelBuffer: pixelBuffer,
-                        presentationTime: presentationTime,
-                        duration: FrameTimeQuantizer.cmTime(for: 1, fps: plan.fps)
-                    )
-                } catch HardwareVideoEncoderError.cancelled {
-                    writerInput.markAsFinished()
-                    writer.cancelWriting()
-                    throw SubtitleVideoExportRenderError.cancelled
-                } catch let encoderError as HardwareVideoEncoderError {
-                    let diagnostics = logHardwareEncoderFailure(encoderError, encoder: encoder)
-                    writerInput.markAsFinished()
-                    writer.cancelWriting()
-                    throw SubtitleVideoExportRenderError.hardwareEncoderUnavailable(
-                        encoderError.localizedDescription,
-                        diagnostics: diagnostics
-                    )
-                } catch {
-                    writerInput.markAsFinished()
-                    writer.cancelWriting()
-                    throw SubtitleVideoExportRenderError.finalizeFailed(error.localizedDescription)
-                }
-                guard writerInput.append(compressedSample) else {
-                    writerInput.markAsFinished()
-                    writer.cancelWriting()
-                    throw SubtitleVideoExportRenderError.appendFailed()
-                }
-                encodeSeconds += ProcessInfo.processInfo.systemUptime - encodeStarted
+                try pipeline.submit(pixelBuffer, at: presentationTime,
+                    duration: FrameTimeQuantizer.cmTime(for: 1, fps: plan.fps),
+                    completedTimelineFrames: evaluationSchedule.nextFrame(after: frame, hasVisibleCue: activeLayer != nil))
+                try pipeline.drainAvailable()
                 encodedFrames += 1
                 lastAppendedSignature = activeCueSignature
                 appendedAnyFrame = true
@@ -1283,8 +1264,11 @@ enum SubtitleVideoExportRenderer {
             }
 
             let nextFrame = evaluationSchedule.nextFrame(after: frame, hasVisibleCue: activeLayer != nil)
+            try pipeline.drainAvailable()
+            let completedFrame = pipeline.metrics.submittedFrames == pipeline.metrics.writtenFrames
+                ? nextFrame : min(nextFrame, pipeline.metrics.completedTimelineFrames)
             // Reserve 100% for successful writer finalization, including the final hold sample.
-            let progress = min(0.99, Double(nextFrame) / Double(max(plan.totalFrames, 1)))
+            let progress = min(0.99, Double(completedFrame) / Double(max(plan.totalFrames, 1)))
             let percent = Int((progress * 100).rounded(.down))
             if percent != lastReportedPercent {
                 lastReportedPercent = percent
@@ -1302,41 +1286,14 @@ enum SubtitleVideoExportRenderer {
            appendedAnyFrame,
            lastAppendedFrame != plan.totalFrames - 1,
            let pixelBuffer = cachedBuffer {
-            try await waitUntilReadyForMoreMediaData(writerInput, writer: writer)
-            let finalPresentationTime = FrameTimeQuantizer.cmTime(
-                for: plan.totalFrames - 1,
-                fps: plan.fps
-            )
-            let compressedSample: CMSampleBuffer
-            do {
-                compressedSample = try encoder.encode(
-                    pixelBuffer: pixelBuffer,
-                    presentationTime: finalPresentationTime,
-                    duration: FrameTimeQuantizer.cmTime(for: 1, fps: plan.fps)
-                )
-            } catch HardwareVideoEncoderError.cancelled {
-                writerInput.markAsFinished()
-                writer.cancelWriting()
-                throw SubtitleVideoExportRenderError.cancelled
-            } catch let encoderError as HardwareVideoEncoderError {
-                let diagnostics = logHardwareEncoderFailure(encoderError, encoder: encoder)
-                writerInput.markAsFinished()
-                writer.cancelWriting()
-                throw SubtitleVideoExportRenderError.hardwareEncoderUnavailable(
-                    encoderError.localizedDescription,
-                    diagnostics: diagnostics
-                )
-            } catch {
-                writerInput.markAsFinished()
-                writer.cancelWriting()
-                throw SubtitleVideoExportRenderError.finalizeFailed(error.localizedDescription)
-            }
-            guard writerInput.append(compressedSample) else {
-                writerInput.markAsFinished()
-                writer.cancelWriting()
-                throw SubtitleVideoExportRenderError.appendFailed()
-            }
+            try await pipeline.waitForCapacity()
+            try pipeline.submit(pixelBuffer,
+                at: FrameTimeQuantizer.cmTime(for: plan.totalFrames - 1, fps: plan.fps),
+                duration: FrameTimeQuantizer.cmTime(for: 1, fps: plan.fps),
+                completedTimelineFrames: plan.totalFrames)
         }
+        // Flush once and mux every accepted frame before fixing the track end.
+        try await pipeline.finish()
 
         // Bound the session to the planned track duration. In VFR sparse-append a
         // held frame's duration is (next sample PTS − this PTS); the *last* sample
@@ -1353,25 +1310,7 @@ enum SubtitleVideoExportRenderer {
             )
             writer.endSession(atSourceTime: endTime)
         }
-        do {
-            try encoder.completeFrames()
-        } catch HardwareVideoEncoderError.cancelled {
-            writerInput.markAsFinished()
-            writer.cancelWriting()
-            throw SubtitleVideoExportRenderError.cancelled
-        } catch let encoderError as HardwareVideoEncoderError {
-            let diagnostics = logHardwareEncoderFailure(encoderError, encoder: encoder)
-            writerInput.markAsFinished()
-            writer.cancelWriting()
-            throw SubtitleVideoExportRenderError.hardwareEncoderUnavailable(
-                encoderError.localizedDescription,
-                diagnostics: diagnostics
-            )
-        } catch {
-            writerInput.markAsFinished()
-            writer.cancelWriting()
-            throw SubtitleVideoExportRenderError.finalizeFailed(error.localizedDescription)
-        }
+        let finalizationStarted = ProcessInfo.processInfo.systemUptime
         writerInput.markAsFinished()
         await writer.finishWriting()
         guard writer.status == .completed else {
@@ -1382,35 +1321,20 @@ enum SubtitleVideoExportRenderer {
         AutomationLogger.shared.log("subtitle_video_render_completed", fields: [
             "filename": .string(outputURL.lastPathComponent), "total_frames": .int(plan.totalFrames),
             "evaluated_frames": .int(evaluatedFrames), "encoded_content_frames": .int(encodedFrames),
-            "raster_ms": .double(rasterSeconds * 1_000), "encode_ms": .double(encodeSeconds * 1_000),
+            "raster_ms": .double(rasterSeconds * 1_000),
+            "encode_ms": .double((pipeline.metrics.submitSeconds + pipeline.metrics.encoderWaitSeconds) * 1_000),
+            "encode_submit_ms": .double(pipeline.metrics.submitSeconds * 1_000),
+            "encoder_wait_ms": .double(pipeline.metrics.encoderWaitSeconds * 1_000),
+            "writer_wait_ms": .double(pipeline.metrics.writerWaitSeconds * 1_000),
+            "mux_ms": .double(pipeline.metrics.muxSeconds * 1_000),
+            "encoder_finish_ms": .double(pipeline.metrics.finishSeconds * 1_000),
+            "writer_finish_ms": .double((ProcessInfo.processInfo.systemUptime - finalizationStarted) * 1_000),
+            "submitted_frames": .int(pipeline.metrics.submittedFrames),
+            "written_frames": .int(pipeline.metrics.writtenFrames),
+            "peak_queued_frames": .int(pipeline.metrics.peakQueuedFrames),
             "elapsed_ms": .double((ProcessInfo.processInfo.systemUptime - renderStarted) * 1_000)
         ])
         await reportProgress(1)
-    }
-
-    private nonisolated static func waitUntilReadyForMoreMediaData(
-        _ writerInput: AVAssetWriterInput,
-        writer: AVAssetWriter
-    ) async throws {
-        var loopCount = 0
-        while !writerInput.isReadyForMoreMediaData {
-            loopCount += 1
-            if loopCount % 500 == 0 {
-                // Keep back-pressure diagnostics out of stdout; this loop can run often on long renders.
-                let writerError = writer.error as NSError?
-                logger.debug(
-                    "wait for ready status=\(writer.status.rawValue) error_domain=\(writerError?.domain ?? "none", privacy: .public) error_code=\(writerError?.code ?? 0) isReady=\(writerInput.isReadyForMoreMediaData)"
-                )
-            }
-            if Task.isCancelled {
-                throw SubtitleVideoExportRenderError.cancelled
-            }
-            if writer.status == .failed {
-                let reason = writer.error?.localizedDescription ?? "AVAssetWriter failed."
-                throw SubtitleVideoExportRenderError.finalizeFailed(reason)
-            }
-            try await Task.sleep(nanoseconds: 1_000_000)
-        }
     }
 
     private nonisolated static func makeCues(
@@ -1662,6 +1586,25 @@ enum SubtitleVideoExportRenderer {
             height: height,
             style: renderStyle
         )
+    }
+
+    nonisolated static func drawOverlay(into pixelBuffer: CVPixelBuffer,
+        cue: SubtitleVideoExportRenderedCue?, settings: SubtitleStyleSettings) throws -> Bool {
+        let width = CVPixelBufferGetWidth(pixelBuffer), height = CVPixelBufferGetHeight(pixelBuffer)
+        return try drawOverlay(into: pixelBuffer, cue: cue,
+            style: makeRenderStyle(settings: settings.normalized, width: width, height: height))
+    }
+
+    private nonisolated static func drawOverlay(into pixelBuffer: CVPixelBuffer,
+        cue: SubtitleVideoExportRenderedCue?, style: RenderStyle,
+        avatarCache: ExportAvatarImageCache? = nil) throws -> Bool {
+        try SubtitleVideoExportRenderBuffers.drawPixelBuffer(pixelBuffer) { context in
+            if let cue {
+                try drawFrame(cue: cue, context: context,
+                    width: CVPixelBufferGetWidth(pixelBuffer), height: CVPixelBufferGetHeight(pixelBuffer),
+                    style: style, avatarCache: avatarCache)
+            }
+        }
     }
 
     /// Still-image exports resolve the requested project frame through the
@@ -2152,6 +2095,17 @@ enum SubtitleVideoExportRenderer {
             throw SubtitleVideoExportRenderError.pixelBufferCreationFailed()
         }
         context.clear(CGRect(x: 0, y: 0, width: width, height: height))
+        try drawFrame(cue: cue, context: context, width: width, height: height, style: style,
+            avatarCache: avatarCache, avatarRegionCollector: avatarRegionCollector)
+        guard let image = context.makeImage() else { throw SubtitleVideoExportRenderError.pixelBufferCreationFailed() }
+        return image
+    }
+
+    private nonisolated static func drawFrame(cue: SubtitleVideoExportRenderedCue, context: CGContext,
+        width: Int, height: Int, style: RenderStyle, avatarCache: ExportAvatarImageCache? = nil,
+        avatarRegionCollector: ((Int, CGRect) -> Void)? = nil) throws {
+        context.saveGState()
+        defer { context.restoreGState() }
         context.translateBy(x: 0, y: CGFloat(height))
         context.scaleBy(x: 1, y: -1)
 
@@ -2186,7 +2140,7 @@ enum SubtitleVideoExportRenderer {
         }
 
         if !cue.lines.isEmpty {
-            return try makeFrameImage(
+            try drawFrameLines(
                 lines: cue.lines,
                 context: context,
                 style: style,
@@ -2196,6 +2150,7 @@ enum SubtitleVideoExportRenderer {
                 avatarCache: avatarCache,
                 avatarRegionCollector: avatarRegionCollector
             )
+            return
         }
 
         let cueFillAttributes = attributes(
@@ -2352,13 +2307,10 @@ enum SubtitleVideoExportRenderer {
             context: context
         )
 
-        guard let image = context.makeImage() else {
-            throw SubtitleVideoExportRenderError.pixelBufferCreationFailed()
-        }
-        return image
+
     }
 
-    private nonisolated static func makeFrameImage(
+    private nonisolated static func drawFrameLines(
         lines: [SubtitleVideoExportRenderedLine],
         context: CGContext,
         style: RenderStyle,
@@ -2367,7 +2319,7 @@ enum SubtitleVideoExportRenderer {
         shadowAttributes: [NSAttributedString.Key: Any]?,
         avatarCache: ExportAvatarImageCache? = nil,
         avatarRegionCollector: ((Int, CGRect) -> Void)? = nil
-    ) throws -> CGImage {
+    ) throws {
         let layouts = lines
             .filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
             .map { line -> RenderedLineLayout in
@@ -2430,12 +2382,7 @@ enum SubtitleVideoExportRenderer {
                     prefixBoxAttributes: prefixSpan == nil ? nil : lineFillAttributes
                 )
             }
-        guard !layouts.isEmpty else {
-            guard let image = context.makeImage() else {
-                throw SubtitleVideoExportRenderError.pixelBufferCreationFailed()
-            }
-            return image
-        }
+        guard !layouts.isEmpty else { return }
 
         let fitBackgroundWidth = resolvedFitBackgroundWidth(for: style)
         let canonicalPlan = style.canonicalPlan
@@ -2564,10 +2511,7 @@ enum SubtitleVideoExportRenderer {
             currentY += layout.rowHeight + lineSpacing
         }
 
-        guard let image = context.makeImage() else {
-            throw SubtitleVideoExportRenderError.pixelBufferCreationFailed()
-        }
-        return image
+
     }
 
     /// Keeps drawing geometry free to move outside the video while clipping

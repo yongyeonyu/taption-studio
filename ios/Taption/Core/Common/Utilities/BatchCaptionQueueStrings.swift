@@ -1,6 +1,11 @@
 import Foundation
 
 nonisolated enum BatchCaptionQueueStrings {
+    nonisolated static let captionChoiceTitle = "Use Existing Captions?"
+    nonisolated static let reuseCaptions = "Use Existing Captions"
+    nonisolated static let regenerateCaptions = "Generate New Captions"
+    nonisolated static let captionChoiceQueueMessage = "Use saved captions for this queue, or generate new captions before saving the selected videos. Items without captions are processed normally. Edited cuts are preserved."
+    nonisolated static let captionChoiceEditorMessage = "Use the current captions, or generate new captions with your Auto Caption settings before creating the video. Edited cuts are preserved."
     nonisolated static let cutVideoOutput = "Cut Video"
     nonisolated static let srtFolder = "SRT Save Folder"
     nonisolated static let queueOutputNotice = "SRT is always saved to a folder. Selected videos are saved separately for each queue item."
@@ -27,6 +32,9 @@ nonisolated enum BatchCaptionQueueStrings {
     nonisolated static let activityVAD = "Detecting speech"
     nonisolated static let activityLoadingModel = "Loading speech model"
     nonisolated static let activityPreparingAudio = "Preparing recognition audio"
+    nonisolated static let activityConvertingAudio = "Converting recognition audio and measuring levels"
+    nonisolated static let activityMeasuringAudio = "Measuring recognition audio levels"
+    nonisolated static let activityProcessingAudio = "Enhancing recognition audio"
     nonisolated static let activityDetectingLanguage = "Detecting spoken language"
     nonisolated static let activityRecognizing = "Recognizing speech"
     nonisolated static let activityProcessingCaptions = "Processing caption results"

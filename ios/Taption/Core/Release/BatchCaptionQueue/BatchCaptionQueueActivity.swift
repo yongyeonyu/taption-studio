@@ -11,6 +11,7 @@ nonisolated struct BatchCaptionQueueActivity: Equatable {
     }
     enum Operation: Equatable {
         case preparing, preparingRecognition, downloadingModel, vad, loadingModel, preparingAudio, detectingLanguage
+        case convertingAudio, measuringAudio, processingAudio
         case recognizing, processingCaptions, cutAnalysis, speakerRecognition, translation
         case checkpoint, writingSubtitles, deliveringSubtitles, completed, noSpeech, retrying, failed, paused
 
@@ -22,6 +23,9 @@ nonisolated struct BatchCaptionQueueActivity: Equatable {
             case .vad: return BatchCaptionQueueStrings.activityVAD
             case .loadingModel: return BatchCaptionQueueStrings.activityLoadingModel
             case .preparingAudio: return BatchCaptionQueueStrings.activityPreparingAudio
+            case .convertingAudio: return BatchCaptionQueueStrings.activityConvertingAudio
+            case .measuringAudio: return BatchCaptionQueueStrings.activityMeasuringAudio
+            case .processingAudio: return BatchCaptionQueueStrings.activityProcessingAudio
             case .detectingLanguage: return BatchCaptionQueueStrings.activityDetectingLanguage
             case .recognizing: return BatchCaptionQueueStrings.activityRecognizing
             case .processingCaptions: return BatchCaptionQueueStrings.activityProcessingCaptions

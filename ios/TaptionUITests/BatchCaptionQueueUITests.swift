@@ -5,6 +5,46 @@ import XCTest
 /// Downloads contents; no queue state or processing result is injected.
 final class BatchCaptionQueueUITests: XCTestCase {
     @MainActor
+    func testExistingCaptionsOfferReuseRegenerateAndCancelBeforeDestinations() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("Owned queue simulator fixture only")
+        #else
+        continueAfterFailure = false
+        let app = try launchQueueScreenFixture()
+        let close = app.buttons.matching(NSPredicate(format: "label IN %@", ["Close", "닫기"])).firstMatch
+        if close.waitForExistence(timeout: 3), close.isHittable { close.tap() }
+        let panel = app.descendants(matching: .any)["panel.batch_caption_queue"].firstMatch
+        for suffix in ["output.subtitle_video", "output.burned_video"] {
+            let button = app.buttons["button.batch_caption_queue.\(suffix)"].firstMatch
+            bringMenuControlIntoView(button, panel: panel, in: app)
+            tapMenuControl(button, in: app)
+            XCTAssertTrue(button.isSelected)
+        }
+        let start = app.buttons["button.batch_caption_queue.start"].firstMatch
+        for choice in ["cancel", "reuse", "regenerate"] {
+            bringMenuControlIntoView(start, panel: panel, in: app)
+            tapMenuControl(start, in: app)
+            let reuse = app.buttons["button.caption_output.reuse"].firstMatch
+            XCTAssertTrue(reuse.waitForExistence(timeout: 5))
+            XCTAssertTrue(app.buttons["button.caption_output.regenerate"].firstMatch.isHittable)
+            XCTAssertFalse(app.buttons["button.batch_caption_queue.output.folder"].exists)
+            attachSample(app, name: "QUE014R476-caption-choice-\(choice)")
+            app.buttons["button.caption_output.\(choice)"].firstMatch.tap()
+            if choice != "cancel" {
+                let folder = app.buttons["button.batch_caption_queue.output.folder"].firstMatch
+                XCTAssertTrue(folder.waitForExistence(timeout: 5))
+                XCTAssertFalse(app.buttons["button.caption_output.reuse"].exists)
+                app.buttons["button.batch_caption_queue.output.close"].firstMatch.tap()
+            }
+            XCTAssertTrue(start.waitForExistence(timeout: 5))
+            XCTAssertTrue(start.isEnabled)
+            XCTAssertFalse(app.buttons["button.batch_caption_queue.pause"].exists)
+            XCTAssertTrue(app.staticTexts["text.batch_caption_queue.count"].firstMatch.label.contains("3"))
+        }
+        #endif
+    }
+
+    @MainActor
     func testQueueMultiSelectStartsWithSRTFolderAndCancelsBeforeProcessing() throws {
         #if !targetEnvironment(simulator)
         throw XCTSkip("Owned queue simulator fixture only")

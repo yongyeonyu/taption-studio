@@ -16,6 +16,7 @@ struct ContentView: View {
     @StateObject private var batchCaptionQueue = BatchCaptionQueueCoordinator()
     @StateObject private var collectionCutExport = CollectionCutExportCoordinator()
     @StateObject private var collectionQueueOutput = CollectionQueueOutputCoordinator()
+    @StateObject private var captionOutputChoice = SubtitleVideoCaptionChoiceCoordinator()
     @State private var batchCaptionQueueAdapter: BatchCaptionQueueProcessingAdapter?
     @State private var selectedQueuePhotoItems: [PhotosPickerItem] = []
     @ObservedObject private var backgroundBurnedExportCoordinator =
@@ -1202,6 +1203,9 @@ struct ContentView: View {
             collectionQueueOutput.cancel()
             collectionCutExport.cancel()
         }
+        batchCaptionQueue.outputRun.protectEditorBeforeRegeneration = {
+            try await adapter.protectCurrentEditor()
+        }
         batchCaptionQueue.outputRun.export = { delivery, completion in
             switch delivery.output {
             case .video(.cutVideo):
@@ -1258,8 +1262,10 @@ struct ContentView: View {
     private func startCollectionCutExport(directory: URL,
         completion: @escaping BatchCaptionQueueRunCoordinator.Completion = { _ in }) -> Bool {
         guard let adapter = batchCaptionQueueAdapter else { return false }
+        let preparationSession = batchCaptionQueue.outputRun.preparationSession
         return collectionCutExport.start(queue: batchCaptionQueue, directory: directory,
-            prepare: { try await adapter.prepareCutExport(job: $0, item: $1) },
+            prepare: { try await adapter.prepareCutExport(job: $0, item: $1,
+                preparationSession: preparationSession) },
             protectEditor: { try await adapter.protectCurrentEditor() },
             canvas: model.videoCanvasDisplaySettings, completion: completion)
     }
@@ -1269,9 +1275,16 @@ struct ContentView: View {
         completion: @escaping BatchCaptionQueueRunCoordinator.Completion = { _ in }) -> Bool {
         guard let adapter = batchCaptionQueueAdapter else { return false }
         let subtitleOnly = collectionQueueOutput.pendingRequest?.kind != .burnedVideo
+        let preparationSession = batchCaptionQueue.outputRun.preparationSession
         return collectionQueueOutput.start(queue: batchCaptionQueue, directory: directory,
             prepare: { try await adapter.prepareCutExport(job: $0, item: $1,
-                prefersSubtitleSnapshot: subtitleOnly) },
+                prefersSubtitleSnapshot: subtitleOnly, preparationSession: preparationSession) },
+            prefetch: { job, item in
+                preparationSession?.prefetch(itemID: item.id) { [weak adapter, weak preparationSession] in
+                    guard let adapter, let preparationSession else { throw CancellationError() }
+                    try await adapter.prefetchCutExportSnapshot(job: job, item: item, session: preparationSession)
+                }
+            },
             protectEditor: { try await adapter.protectCurrentEditor() },
             style: model.subtitleStyleSettings,
             canvas: model.videoCanvasDisplaySettings, completion: completion)
@@ -1293,7 +1306,9 @@ struct ContentView: View {
         cancelNLEClipReorderModeIfNeeded()
         let settings = currentBatchCaptionQueueSettings()
         batchCaptionQueue.outputRun.requestStart(queue: batchCaptionQueue, retryFailed: retryFailed) { retry in
-            batchCaptionQueue.start(settings: settings, retryFailed: retry)
+            let run = batchCaptionQueue.outputRun
+            batchCaptionQueue.start(settings: run.captionChoice == .regenerate ? settings.enablingCaptionGeneration : settings,
+                retryFailed: retry, regenerationInputs: run.regenerationInputs)
         }
     }
 
@@ -1619,6 +1634,24 @@ struct ContentView: View {
         )
         #endif
         decoratedMainNavigationStack
+            .taptionPopupMenu(title: appUILocalization.text(BatchCaptionQueueStrings.captionChoiceTitle),
+                systemImage: "captions.bubble",
+                isPresented: Binding(get: { captionOutputChoice.isPresented }, set: { presented in
+                    if !presented {
+                        Task { @MainActor in
+                            if captionOutputChoice.isPresented { captionOutputChoice.cancel() }
+                        }
+                    }
+                }), identifier: "caption_output.choice", anchorsToSource: false) {
+                    SubtitleVideoCaptionChoiceMenu(isQueue: false, choose: captionOutputChoice.choose,
+                        cancel: captionOutputChoice.cancel)
+                        .environment(\.appUILocalization, appUILocalization)
+                        .environment(\.editorInterfaceSettings, model.editorInterfaceSettings)
+                }
+            .onChange(of: model.selectedVideoURL) { _, _ in captionOutputChoice.cancel() }
+            .onChange(of: model.loadedAISSProjectURL) { _, _ in captionOutputChoice.cancel() }
+            .onChange(of: model.isHomeScreen) { _, home in if home { captionOutputChoice.cancel() } }
+            .onDisappear { captionOutputChoice.cancel() }
             .onOpenURL { url in
                 guard SRTDocumentPreview.supports(url) else { return }
                 isHelpPresented = false
@@ -2922,16 +2955,35 @@ struct ContentView: View {
                 model.requestProjectSave()
             },
             onSaveAndExportSubtitleStyle: { destination, settings, saveFormat in
-                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
-                if destination != .webVTT {
-                    model.applyEditorInterfaceSettings(
-                        model.editorInterfaceSettings.updatingSubtitleSaveFormat(saveFormat)
-                    )
+                guard !batchCaptionQueue.isForegroundDocumentLocked, !captionOutputChoice.isActive,
+                      !model.isSubtitleVideoExportInProgress, !model.autoCaptionMenuRunState.isRunning,
+                      !backgroundBurnedExportCoordinator.isProjectLocked(model.backgroundBurnedExportProjectIdentifier) else { return }
+                let export = {
+                    if destination != .webVTT {
+                        model.applyEditorInterfaceSettings(
+                            model.editorInterfaceSettings.updatingSubtitleSaveFormat(saveFormat)
+                        )
+                    }
+                    model.requestSubtitleStyleFooterExport(destination: destination, styleSettings: settings)
                 }
-                model.requestSubtitleStyleFooterExport(
-                    destination: destination,
-                    styleSettings: settings
-                )
+                guard destination == .transparentMOV || destination == .videoWithSubtitles else { export(); return }
+                let project = model.loadedAISSProjectURL
+                let video = model.selectedVideoURL
+                let photo = model.selectedPhotoLibraryVideoIdentifier
+                captionOutputChoice.request(
+                    hasSubtitles: model.correctedSubtitlesForCurrentFPS().contains {
+                        !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    },
+                    isCurrent: {
+                        !model.isHomeScreen && model.loadedAISSProjectURL == project
+                            && model.selectedVideoURL == video && model.selectedPhotoLibraryVideoIdentifier == photo
+                            && !batchCaptionQueue.isForegroundDocumentLocked
+                    }, regenerate: {
+                        try await model.regenerateCaptionsForVideoOutput(
+                            translationRunner: { await subtitleTranslationCoordinator.run($0) },
+                            translationProgress: { subtitleTranslationCoordinator.presentation.overallProgress },
+                            translationCancellation: { subtitleTranslationCoordinator.cancel() })
+                    }, export: export, failure: { model.statusMessage = $0.localizedDescription })
             },
             onLoadSubtitleStyleUserSettings: {
                 guard !batchCaptionQueue.isForegroundDocumentLocked else { return model.subtitleStyleSettings }

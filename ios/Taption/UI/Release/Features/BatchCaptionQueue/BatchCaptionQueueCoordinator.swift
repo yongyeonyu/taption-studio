@@ -63,6 +63,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         let retryFailed: Bool
         let selectedItemIDs: Set<UUID>?
         let trace: ProjectOperationTrace?
+        var regenerationInputs: [BatchCaptionQueueSubtitleRegenerationInput] = []
     }
     private var pendingProjectFolderStart: PendingProjectFolderStart?
 
@@ -211,6 +212,17 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
     }
     var canStartOrResume: Bool { canStart || canResume }
     var canStartWithOutput: Bool { outputRun.canStart(queue: self) }
+    func jobForCaptionRegeneration() throws -> BatchCaptionQueueJob {
+        var snapshot = job
+        if snapshot.collectionFolder == nil {
+            var directory: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: subtitleProjectDirectoryURL.path, isDirectory: &directory),
+                  directory.boolValue else { throw BatchCaptionQueueError.stageFailed(BatchCaptionQueueStrings.projectFolderUnavailable) }
+            snapshot.collectionFolder = .init(url: subtitleProjectDirectoryURL.appendingPathComponent(
+                "TaptionCollection-" + job.id.uuidString, isDirectory: true))
+        }
+        return snapshot
+    }
     var canChooseCollectionFolder: Bool { job.collectionFolder == nil && (canEditQueue || canResume) }
     var canRetryFailed: Bool { failedCount > 0 && canEditQueue }
     var overallProgress: Double {
@@ -759,20 +771,24 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
     }
 
     func start(settings: BatchCaptionQueueSettings? = nil, retryFailed: Bool = false, selectedItemIDs: Set<UUID>? = nil,
-               creationTrace: ProjectOperationTrace? = nil) {
+               creationTrace: ProjectOperationTrace? = nil,
+               regenerationInputs: [BatchCaptionQueueSubtitleRegenerationInput] = []) {
         guard canBeginProcessing() else { return }
         guard task == nil, !isStopping, !isImporting, pendingDuplicateAddition == nil,
               pendingExtensionSelection == nil, pendingProjectFolderStart == nil, let runner else { return }
         guard hasItems else { message = BatchCaptionQueueStrings.noItems; return }
-        guard retryFailed ? job.failedCount > 0 : remainingCount > 0 else { return }
+        let admission: BatchCaptionQueueJob
+        do { admission = try job.regeneratingSubtitles(from: regenerationInputs) }
+        catch { message = error.localizedDescription; return }
+        guard retryFailed ? admission.failedCount > 0 : admission.remainingCount > 0 else { return }
         let previousSettings = job.settings
         let snapshot = settings ?? latestSettings?() ?? previousSettings
         guard let snapshot, snapshot.project.editorInterfaceSettings.autoCaptionEnabled else {
             message = BatchCaptionQueueStrings.requiresAutoCaption; return
         }
-        let selectedRunIDs = BatchCaptionQueueExecutionPolicy.selectedIDs(in: job,
+        let selectedRunIDs = BatchCaptionQueueExecutionPolicy.selectedIDs(in: admission,
             retryFailed: retryFailed, requested: selectedItemIDs)
-        let requestedItems = job.items.filter { selectedRunIDs.contains($0.id) }
+        let requestedItems = admission.items.filter { selectedRunIDs.contains($0.id) }
         guard !requestedItems.isEmpty else { return }
         let creationTrace = creationTrace ?? (job.collectionFolder == nil
             ? operationTrace("group_create", fields: ["source": .string("queue_start")]) : nil)
@@ -781,7 +797,8 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
             var isDirectory: ObjCBool = false
             if !FileManager.default.fileExists(atPath: subtitleProjectDirectoryURL.path, isDirectory: &isDirectory) {
                 pendingProjectFolderStart = PendingProjectFolderStart(jobID: job.id, dismissalID: panelDismissalID,
-                    settings: snapshot, retryFailed: retryFailed, selectedItemIDs: selectedItemIDs, trace: creationTrace)
+                    settings: snapshot, retryFailed: retryFailed, selectedItemIDs: selectedItemIDs, trace: creationTrace,
+                    regenerationInputs: regenerationInputs)
                 isProjectFolderCreationPresented = true
                 creationTrace?.log("project_folder_confirmation", "waiting")
                 return
@@ -827,6 +844,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
             managedCollectionFolder = folder
         }
         guard showPanel(trace: creationTrace) else { return }
+        job = admission
         if let managedCollectionFolder {
             // The queue's managed project directory is already the default SRT
             // destination. Keep an explicit Files collection choice when present.
@@ -1007,7 +1025,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         do {
             try FileManager.default.createDirectory(at: subtitleProjectDirectoryURL, withIntermediateDirectories: true)
             start(settings: pending.settings, retryFailed: pending.retryFailed, selectedItemIDs: pending.selectedItemIDs,
-                  creationTrace: pending.trace)
+                  creationTrace: pending.trace, regenerationInputs: pending.regenerationInputs)
         } catch {
             pending.trace?.log("create_project_folder", "failed", error: error)
             message = error.localizedDescription

@@ -434,6 +434,20 @@ actor BatchCaptionQueueStore {
         try BatchCaptionQueueProjectProofs.capture(at: url, fileManager: fileManager)
     }
 
+    func subtitleRegenerationInput(job: BatchCaptionQueueJob, item: BatchCaptionQueueItem) throws
+        -> BatchCaptionQueueSubtitleRegenerationInput {
+        let project = try editableProjectURL(job: job, item: item)
+        let proofs = try BatchCaptionQueueProjectProofs.capture(at: project, fileManager: fileManager)
+        // copyNativeProject atomically moves into a new directory; the input
+        // URL allocator already creates its parent for direct project writers.
+        let allocated = try reanalysisInputURL(job: job, item: item)
+        let input = allocated.deletingLastPathComponent().appendingPathComponent("snapshot/project.fcpxml")
+        try BatchCaptionCollectionStore.copyNativeProject(from: project,
+            to: input.deletingLastPathComponent(), proofs: proofs)
+        return .init(jobID: job.id, original: item, project: input,
+            proofs: try captureReanalysisProofs(at: input), collectionFolder: job.collectionFolder)
+    }
+
     func srtURL(jobID: UUID, itemID: UUID, revisionID: UUID? = nil) throws -> URL {
         try itemDirectory(jobID: jobID, itemID: itemID, revisionID: revisionID).appendingPathComponent("captions.srt")
     }

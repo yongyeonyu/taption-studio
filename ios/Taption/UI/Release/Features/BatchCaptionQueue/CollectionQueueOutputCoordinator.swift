@@ -83,6 +83,7 @@ final class CollectionQueueOutputCoordinator: ObservableObject {
     @discardableResult
     func start(queue: BatchCaptionQueueCoordinator, directory: URL?,
                prepare: @escaping @MainActor (BatchCaptionQueueJob, BatchCaptionQueueItem) async throws -> CollectionCutExportCoordinator.PreparedChild,
+               prefetch: @escaping @MainActor (BatchCaptionQueueJob, BatchCaptionQueueItem) -> Void = { _, _ in },
                protectEditor: @escaping @MainActor () async throws -> Void,
                style: SubtitleStyleSettings, canvas: VideoCanvasDisplaySettings,
                completion: @escaping BatchCaptionQueueRunCoordinator.Completion = { _ in }) -> Bool {
@@ -130,14 +131,13 @@ final class CollectionQueueOutputCoordinator: ObservableObject {
                 stage = "protect_editor"
                 self.publish(.protectEditor, filename: items[0].displayName, position: 0, total: items.count)
                 try await protectEditor()
-                var children: [CollectionCutExportCoordinator.PreparedChild] = []
-                for (index, item) in items.enumerated() {
+                @MainActor func prepareItem(_ item: BatchCaptionQueueItem, index: Int) async throws -> CollectionCutExportCoordinator.PreparedChild {
                     try Task.checkCancellation()
                     guard queue.job.id == job.id else { throw CancellationError() }
                     stage = "preparing"
                     preparingFilename = item.displayName
                     self.publish(.preparing, filename: item.displayName, position: index + 1, total: items.count,
-                        progress: 0.2 * Double(index) / Double(items.count))
+                        progress: request.scope == .individual ? Double(index) / Double(items.count) : 0.2 * Double(index) / Double(items.count))
                     queue.message = "\(index + 1)/\(items.count) · \(item.displayName)"
                     AutomationLogger.shared.log("caption_queue_output_item_preparation", fields: [
                         "operation_id": .string(operationID.uuidString), "item_id": .string(item.id.uuidString),
@@ -146,23 +146,44 @@ final class CollectionQueueOutputCoordinator: ObservableObject {
                     ])
                     let child = try await prepare(job, item)
                     accessed.append(contentsOf: child.accessURLs)
-                    children.append(child)
                     self.publish(.preparing, filename: item.displayName, position: index + 1, total: items.count,
-                        progress: 0.2 * Double(index + 1) / Double(items.count))
+                        progress: request.scope == .individual ? (Double(index) + 0.2) / Double(items.count) : 0.2 * Double(index + 1) / Double(items.count))
                     AutomationLogger.shared.log("caption_queue_output_item_preparation", fields: [
                         "operation_id": .string(operationID.uuidString), "item_id": .string(item.id.uuidString),
                         "filename": .string(item.displayName), "subtitle_count": .int(child.subtitles.count),
                         "status": .string("completed")
                     ])
+                    return child
                 }
-                preparingFilename = nil
-                let batches = request.scope == .individual ? children.map { [$0] } : [children]
-                for (index, batch) in batches.enumerated() {
+                let batchCount = request.scope == .individual ? items.count : 1
+                let individual = request.scope == .individual
+                let outputProgress: @Sendable (Int, Double) -> Double = { index, value in
+                    individual ? (Double(index) + 0.2 + 0.8 * value) / Double(batchCount) : 0.2 + 0.8 * value
+                }
+                var combinedChildren: [CollectionCutExportCoordinator.PreparedChild] = []
+                if !individual {
+                    for (index, item) in items.enumerated() {
+                        combinedChildren.append(try await prepareItem(item, index: index))
+                    }
+                }
+                for index in 0..<batchCount {
                     try Task.checkCancellation()
+                    let batch: [CollectionCutExportCoordinator.PreparedChild]
+                    if individual { batch = [try await prepareItem(items[index], index: index)] }
+                    else { batch = combinedChildren }
+                    defer {
+                        if individual {
+                            let urls = batch.flatMap(\.accessURLs)
+                            urls.forEach { $0.stopAccessingSecurityScopedResource() }
+                            accessed.removeLast(urls.count)
+                        }
+                    }
+                    preparingFilename = nil
                     stage = "planning"
                     let outputName = request.scope == .combined ? "TaptionCollection" : Self.stem(batch[0].name)
-                    self.publish(.planning, filename: outputName, position: index + 1, total: batches.count)
+                    self.publish(.planning, filename: outputName, position: index + 1, total: batchCount)
                     let plan = try Self.plan(for: batch)
+                    if individual, index + 1 < items.count { prefetch(job, items[index + 1]) }
                     let baseName = request.scope == .combined ? "TaptionCollection" : Self.stem(batch[0].name)
                     let sourceSize = batch[0].sourceSize
                     let renderSize = canvas.canvasSize(sourceSize: sourceSize)
@@ -170,13 +191,13 @@ final class CollectionQueueOutputCoordinator: ObservableObject {
                     AutomationLogger.shared.log("caption_queue_output_batch_started", fields: [
                         "operation_id": .string(operationID.uuidString), "filename": .string(baseName),
                         "kind": .string(String(describing: request.kind)), "current": .int(index + 1),
-                        "total": .int(batches.count), "subtitle_count": .int(plan.subtitles.count),
+                        "total": .int(batchCount), "subtitle_count": .int(plan.subtitles.count),
                         "duration_seconds": .double(CMTimeGetSeconds(plan.duration))
                     ])
                     let outputURL: URL
                     if let subtitleExtension = request.kind.subtitleExtension {
                         stage = "writing_subtitles"
-                        self.publish(.writingSubtitles, filename: baseName, position: index + 1, total: batches.count)
+                        self.publish(.writingSubtitles, filename: baseName, position: index + 1, total: batchCount)
                         let staging = try TaptionTemporaryWorkspace.makeScopedDirectory(
                             in: TaptionTemporaryWorkspace.exportDirectory(), prefix: "queue-srt")
                         outputURL = staging.appendingPathComponent("\(baseName).\(subtitleExtension)")
@@ -192,7 +213,7 @@ final class CollectionQueueOutputCoordinator: ObservableObject {
                     } else if request.kind == .subtitleVideo {
                         guard !plan.subtitles.isEmpty else {
                             skippedWithoutSubtitles = true
-                            self.progress = 0.2 + 0.8 * Double(index + 1) / Double(batches.count)
+                            self.progress = outputProgress(index, 1)
                             continue
                         }
                         stage = "rendering_subtitle_video"
@@ -214,8 +235,8 @@ final class CollectionQueueOutputCoordinator: ObservableObject {
                                     guard self.activeOperationID == operationID else { return }
                                     let current = self.activity
                                     self.publish(current?.stage ?? .encoding, filename: baseName,
-                                        position: index + 1, total: batches.count,
-                                        progress: 0.2 + 0.8 * (Double(index) + 0.9 * value) / Double(batches.count),
+                                        position: index + 1, total: batchCount,
+                                        progress: outputProgress(index, 0.9 * value),
                                         frames: Int(max(0, min(1, value)) * Double(current?.totalFrames ?? 0)),
                                         totalFrames: current?.totalFrames ?? 0)
                                 }
@@ -231,18 +252,18 @@ final class CollectionQueueOutputCoordinator: ObservableObject {
                                     case .cooling: stage = .cooling
                                     case .finalizing: stage = .finalizing
                                     }
-                                    self.publish(stage, filename: baseName, position: index + 1, total: batches.count,
+                                    self.publish(stage, filename: baseName, position: index + 1, total: batchCount,
                                         frames: activity.completedFrames, totalFrames: activity.totalFrames)
                                 }
                             }, forceActualRenderInTests: true)
                     } else {
                         stage = "composing_video"
-                        self.publish(.planning, filename: baseName, position: index + 1, total: batches.count)
+                        self.publish(.planning, filename: baseName, position: index + 1, total: batchCount)
                         let runtime = try await CollectionCutCompositionBuilder.build(
                             segments: plan.segments, renderSize: renderSize,
                             fps: batch[0].outputFPS, displayName: baseName)
                         stage = "rendering_burned_video"
-                        self.publish(.encoding, filename: baseName, position: index + 1, total: batches.count)
+                        self.publish(.encoding, filename: baseName, position: index + 1, total: batchCount)
                         AutomationLogger.shared.log("caption_queue_output_render_started", fields: [
                             "operation_id": .string(operationID.uuidString), "stage": .string(stage)
                         ])
@@ -257,8 +278,8 @@ final class CollectionQueueOutputCoordinator: ObservableObject {
                                         guard self.activeOperationID == operationID else { return }
                                         let current = self.activity
                                         self.publish(current?.stage ?? .encoding, filename: baseName,
-                                            position: index + 1, total: batches.count,
-                                            progress: 0.2 + 0.8 * (Double(index) + 0.9 * value) / Double(batches.count),
+                                            position: index + 1, total: batchCount,
+                                            progress: outputProgress(index, 0.9 * value),
                                             frames: Int(max(0, min(1, value)) * Double(current?.totalFrames ?? 0)),
                                             totalFrames: current?.totalFrames ?? 0)
                                     }
@@ -274,8 +295,8 @@ final class CollectionQueueOutputCoordinator: ObservableObject {
                                         guard self.activeOperationID == operationID else { return }
                                         let current = self.activity
                                         self.publish(current?.stage ?? .encoding, filename: baseName,
-                                            position: index + 1, total: batches.count,
-                                            progress: 0.2 + 0.8 * (Double(index) + 0.9 * value) / Double(batches.count),
+                                            position: index + 1, total: batchCount,
+                                            progress: outputProgress(index, 0.9 * value),
                                             frames: Int(max(0, min(1, value)) * Double(current?.totalFrames ?? 0)),
                                             totalFrames: current?.totalFrames ?? 0)
                                     }
@@ -285,15 +306,15 @@ final class CollectionQueueOutputCoordinator: ObservableObject {
                     defer { Self.removeOwnedStagingOutput(at: outputURL) }
                     try Task.checkCancellation()
                     stage = "verifying_output"
-                    self.publish(.verifying, filename: outputURL.lastPathComponent, position: index + 1, total: batches.count,
-                        progress: 0.2 + 0.8 * (Double(index) + 0.9) / Double(batches.count))
+                    self.publish(.verifying, filename: outputURL.lastPathComponent, position: index + 1, total: batchCount,
+                        progress: outputProgress(index, 0.9))
                     let proof = try await Self.cancellableProof {
                         try BatchCaptionQueueStore.proof(at: outputURL)
                     }
                     try Task.checkCancellation()
                     stage = "delivering"
-                    self.publish(.delivering, filename: outputURL.lastPathComponent, position: index + 1, total: batches.count,
-                        progress: 0.2 + 0.8 * (Double(index) + 0.95) / Double(batches.count))
+                    self.publish(.delivering, filename: outputURL.lastPathComponent, position: index + 1, total: batchCount,
+                        progress: outputProgress(index, 0.95))
                     switch request.destination {
                     case .files:
                         guard let directory else { throw BatchCaptionQueueError.invalidSnapshot }
@@ -311,12 +332,12 @@ final class CollectionQueueOutputCoordinator: ObservableObject {
                     AutomationLogger.shared.log("caption_queue_output_delivered", fields: [
                         "operation_id": .string(operationID.uuidString),
                         "filename": .string(outputURL.lastPathComponent),
-                        "current": .int(index + 1), "total": .int(batches.count)
+                        "current": .int(index + 1), "total": .int(batchCount)
                     ])
-                    self.progress = 0.2 + 0.8 * Double(index + 1) / Double(batches.count)
+                    self.progress = outputProgress(index, 1)
                 }
-                self.publish(.completed, filename: self.activity?.filename ?? "", position: batches.count,
-                    total: batches.count, progress: 1)
+                self.publish(.completed, filename: self.activity?.filename ?? "", position: batchCount,
+                    total: batchCount, progress: 1)
                 queue.message = skippedWithoutSubtitles
                     ? BatchCaptionQueueStrings.subtitleVideoSkippedNoSpeech
                     : BatchCaptionQueueStrings.completed
