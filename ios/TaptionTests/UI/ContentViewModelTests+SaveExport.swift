@@ -11,6 +11,68 @@ import Testing
 // the non-ad tests recovered from the removed monetization test file, adapted to
 // the direct-save flow.
 extension ContentViewModelTests {
+    @Test(.timeLimit(.minutes(1)))
+    func queueChildEditModeAutosavePublishesReceiptWithoutCancellingItself() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("queue-autosave-publication-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let collection = root.appendingPathComponent("collection", isDirectory: true)
+        let store = BatchCaptionQueueStore(rootURL: root.appendingPathComponent("queue"))
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false,
+            localProjectStore: LocalAISSProjectStore(projectDirectoryURL: root.appendingPathComponent("projects")),
+            automationLogger: { event, fields in recorder.append(event, fields: fields) })
+        model.selectedPhotoLibraryVideoIdentifier = "queue-autosave-fixture"
+        model.videoState = VideoPresentationState(
+            currentTime: 0, duration: 3, currentFrame: 0, totalFrames: 90,
+            fps: 30, resolution: CGSize(width: 1920, height: 1080), sourceName: "Queue Child.mov"
+        )
+        let subtitle = SubtitleSegment(index: 1, start: 0, end: 1.2, text: "Initial child")
+        model.subtitles = [subtitle]
+        let workingURL = root.appendingPathComponent("checkpoint/project.fcpxml")
+        #expect(await model.saveProjectAsFCPXML(to: workingURL, reason: "queue_fixture", silent: true))
+        var job = BatchCaptionQueueJob()
+        var item = BatchCaptionQueueItem(source: .photos("queue-autosave-fixture"), displayName: "Queue Child.mov")
+        item.phase = .completed
+        job.items = [item]
+        job.phase = .completed
+        job.collectionFolder = .init(url: collection)
+        try await store.save(job)
+        let queue = BatchCaptionQueueCoordinator(store: store, usesContinuationLease: false)
+        await queue.restoreIfNeeded()
+        let session = try BatchCaptionQueueEditorSession(job: job, item: item, workingURL: workingURL) { url in
+            #expect(!Task.isCancelled)
+            try await queue.didSaveUserEditedItem(item.id, jobID: job.id, analysisGeneration: 0, project: url)
+        }
+        model.batchCaptionQueueEditorSession = session
+
+        for generation in 1...2 {
+            model.setSubtitleEditingSessionActive(true)
+            model.updateSubtitleText(for: subtitle.id, to: "Edited child \(generation)")
+            model.setSubtitleEditingSessionActive(false)
+            let saveTask = try #require(model.subtitleAutosaveTask)
+            await saveTask.value
+            #expect(!saveTask.isCancelled)
+            #expect(!session.pendingPublication)
+            #expect(queue.job.items[0].hasUserEdits == true)
+            #expect(queue.job.items[0].editGeneration == generation)
+            #expect(try await store.restore()?.items[0].editGeneration == generation)
+            let document = try JSONDecoder().decode(BatchCaptionCollectionStore.Document.self,
+                from: Data(contentsOf: collection.appendingPathComponent("collection.json")))
+            #expect(document.queue.items[0].editGeneration == generation)
+            let receiptURL = session.individualURL.deletingLastPathComponent().appendingPathComponent("user-edit.json")
+            let receipt = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: receiptURL)) as? [String: Any])
+            let proof = try #require(receipt["projectProof"] as? [String: Any])
+            #expect(proof["sha256"] as? String == (try BatchCaptionQueueStore.proof(at: session.individualURL)).sha256)
+            let srtURL = TaptionFCPXMLProjectWriter.srtSidecarURL(for: session.individualURL)
+            #expect(try String(contentsOf: srtURL, encoding: .utf8).contains("Edited child \(generation)"))
+        }
+        let completions = recorder.events.filter { $0.0 == "subtitle_autosave_completed" }
+        #expect(completions.count == 2)
+        #expect(completions.allSatisfy { $0.1["saved"] == .bool(true) })
+        #expect(!model.hasUnsavedPersistenceMetadataChanges)
+    }
+
     @Test func explicitQueueSavePublishesIndividualAndCollectionEvenWhenSubtitleIsClean() async throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("queue-explicit-save-\(UUID().uuidString)", isDirectory: true)

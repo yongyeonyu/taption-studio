@@ -6,6 +6,89 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct BatchCaptionQueueProcessingTests {
+    @Test(.timeLimit(.minutes(2)))
+    func processingSecondNoAudioItemTracksPreviewForAutomaticSaveGuard() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("QueueNoAudioPreviewIdentity-\(UUID().uuidString)", isDirectory: true)
+        let projectDirectory = root.appendingPathComponent("projects", isDirectory: true)
+        try FileManager.default.createDirectory(at: projectDirectory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Reports/Fixtures/no_audio_fallback_8s.mp4")
+        #expect(FileManager.default.fileExists(atPath: fixture.path))
+        let firstURL = root.appendingPathComponent("01_no_audio.mp4")
+        let secondURL = root.appendingPathComponent("02_no_audio.mp4")
+        try FileManager.default.copyItem(at: fixture, to: firstURL)
+        try FileManager.default.copyItem(at: fixture, to: secondURL)
+
+        let editor = ContentViewModel(previewMode: false,
+            localProjectStore: LocalAISSProjectStore(projectDirectoryURL: projectDirectory))
+        defer { editor.exitEditorSession() }
+        var interfaceSettings = editor.editorInterfaceSettings
+        interfaceSettings.autoCaptionEnabled = true
+        interfaceSettings.waveformVADEnabled = true
+        interfaceSettings.clipAnalysisEnabled = false
+        interfaceSettings.speakerRecognitionEnabled = false
+        editor.editorInterfaceSettings = interfaceSettings.normalized
+        let settings = BatchCaptionQueueSettings(
+            project: editor.currentProjectUserSettingsAsset,
+            audioPipeline: AudioEnhancementPipelineSettings(),
+            applyAudioFilter: false,
+            translation: .initial
+        )
+
+        let store = BatchCaptionQueueStore(rootURL: root.appendingPathComponent("queue"))
+        var job = BatchCaptionQueueJob()
+        let firstItem = BatchCaptionQueueItem(source: .file(.init(url: firstURL)), displayName: firstURL.lastPathComponent)
+        let secondItem = BatchCaptionQueueItem(source: .file(.init(url: secondURL)), displayName: secondURL.lastPathComponent)
+        job.items = [firstItem, secondItem]
+        try await store.save(job)
+
+        let queue = BatchCaptionQueueCoordinator(store: store, usesContinuationLease: false,
+            subtitleProjectDirectoryURL: projectDirectory)
+        await queue.restoreIfNeeded()
+        queue.latestSettings = { settings }
+        let adapter = BatchCaptionQueueProcessingAdapter(model: editor, queue: queue,
+            translationRunner: { _ in .init(generationID: UUID(), sourceRevision: 0, tracks: [], failures: [:]) },
+            translationProgress: { nil }, translationCancellation: {}, selectTranslationModel: { _ in })
+        adapter.preview(firstItem, job: queue.job)
+        let openDeadline = ProcessInfo.processInfo.systemUptime + 30
+        while queue.isForegroundOpening && ProcessInfo.processInfo.systemUptime < openDeadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(!queue.isForegroundOpening)
+        #expect(editor.selectedVideoURL?.standardizedFileURL == firstURL.standardizedFileURL)
+
+        queue.runner = { runJob, item, checkpoint in
+            try await adapter.run(job: runJob, item: item, checkpoint: checkpoint)
+        }
+        queue.start(settings: settings)
+        let runDeadline = ProcessInfo.processInfo.systemUptime + 110
+        while (queue.isRunning || queue.isStopping)
+            && ProcessInfo.processInfo.systemUptime < runDeadline {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        #expect(!queue.isRunning && !queue.isStopping)
+        #expect(queue.job.items.count == 2)
+        #expect(queue.job.items.allSatisfy { $0.phase.isSuccessful })
+        #expect(editor.selectedVideoURL?.standardizedFileURL == secondURL.standardizedFileURL)
+        #expect(editor.loadedAISSProjectURL == nil)
+        #expect(editor.shouldSkipUneditedQueueProjectSave())
+
+        let automaticSaveURL = root.appendingPathComponent("should-not-be-created/project.fcpxml")
+        #expect(await editor.saveProjectAsFCPXML(to: automaticSaveURL, reason: "edit_mode_exit", silent: true))
+        #expect(!FileManager.default.fileExists(atPath: automaticSaveURL.path))
+
+        let original = SubtitleSegment(index: 1, start: 0.2, end: 1.2, text: "Queue preview")
+        editor.subtitles = [original]
+        editor.resetSubtitleSaveBaseline()
+        editor.updateSubtitleText(for: original.id, to: "User edit")
+        #expect(editor.hasUnsavedQueueIndividualContentChanges)
+        #expect(!editor.shouldSkipUneditedQueueProjectSave())
+    }
+
     @Test(.timeLimit(.minutes(1)))
     func readySourcePreviewPreservesSelectedAutoCaptionGatesBeforeQueueStart() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("QueuePreviewSettings-\(UUID().uuidString)")

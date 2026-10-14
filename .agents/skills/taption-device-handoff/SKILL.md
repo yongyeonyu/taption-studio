@@ -64,6 +64,28 @@ source. Those Git actions still require explicit owner authorization.
 - Representative media may be Git-ignored and must be provisioned explicitly
   before interaction testing.
 
+## Preserve physical-device data before provisioning
+
+- Inventory existing Documents, Preferences and Application Support before
+  writing fixtures. Back up every existing user-owned project, avatar source,
+  imported font, custom preset, learning record and queue/checkpoint that the
+  operation can affect; a project-only backup does not cover these other stores.
+- Record original relative paths, byte counts and SHA-256 hashes, and verify the
+  local backup before writing. Keep backups separate from disposable fixtures.
+  Exclude only positively identified regenerable caches or downloadable models.
+- Stage fixtures under a request-owned directory. For a file transfer, pass its
+  complete destination filename and verify that it is not an existing directory.
+  Never use a parent directory path as a file destination.
+- Never pass `--remove-existing-content true` to `devicectl device copy to` on
+  a user device. A narrow destination path is not a safe deletion boundary for
+  this option. Directory transfers must explicitly preserve existing contents;
+  prefer individually addressed files when modifying an existing directory.
+- Read back staged files and recheck the preserved user paths. If any original
+  path disappears or changes unexpectedly, stop provisioning, installs and
+  output work, preserve the incident evidence and restore verified backups.
+  Report incomplete recovery explicitly; do not continue distribution through
+  unresolved user-data loss.
+
 ## Test through Device Hub by default
 
 - Use Device Hub as the default interface for app UI and runtime testing on the

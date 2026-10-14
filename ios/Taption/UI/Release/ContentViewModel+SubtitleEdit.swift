@@ -634,7 +634,11 @@ extension ContentViewModel {
         refreshVideoCanvasDisplaySettingsUnsavedChanges(scheduleAutosave: false)
         refreshNLETimelineUnsavedChanges(scheduleAutosave: false)
         refreshProjectUserSettingsUnsavedChanges(scheduleAutosave: false)
-        scheduleAutosaveBackupIfNeeded()
+        // The running durable save still has to publish its group receipt.
+        // Rescheduling here would cancel that very task before its proof read.
+        if !instantAutosaveCoalescing.isInFlight {
+            scheduleAutosaveBackupIfNeeded()
+        }
     }
 
     var currentProjectUserSettingsAsset: TaptionProjectUserSettingsAsset {

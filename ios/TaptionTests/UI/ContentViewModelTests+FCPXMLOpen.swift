@@ -12,6 +12,54 @@ import Testing
 /// Dex-verified `FinalCutProjectImportAppModelTests`.
 @MainActor
 extension ContentViewModelTests {
+    @Test(arguments: [true, false])
+    func projectCompositionWaveformReloadRetainsSavedSpeechRanges(hasSavedRanges: Bool) async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ProjectVADReload-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let mediaURL = root.appendingPathComponent("Source.mov")
+        try await makeTinyNLEVideo(at: mediaURL, frameCount: 90)
+        let projectURL = root.appendingPathComponent("Saved.fcpxml")
+        let writer = ContentViewModel(previewMode: false)
+        writer.selectedVideoURL = mediaURL
+        writer.nleTimelinePrimaryFPS = 30
+        writer.nleTimelineClips = [
+            makeNLESaveClip(
+                id: "vad-source", order: 0, sourcePath: mediaURL.path,
+                startFrame: 0, endFrame: 90, sourceStartFrame: 0,
+                sourceEndFrame: 90, sourceMediaFrameCount: 90, fps: 30
+            )
+        ]
+        writer.videoState = VideoPresentationState(
+            currentTime: 0, duration: 3, currentFrame: 0, totalFrames: 90,
+            fps: 30, resolution: CGSize(width: 160, height: 90),
+            sourceName: mediaURL.lastPathComponent
+        )
+        let savedRanges = hasSavedRanges
+            ? [WaveformSpeechRange(start: 0.5, end: 1), WaveformSpeechRange(start: 1.5, end: 2.5)]
+            : []
+        writer.waveformSpeechRanges = savedRanges
+        #expect(await writer.saveProjectAsFCPXML(to: projectURL, reason: "saved_vad_reload"))
+        let recorder = AutomationEventRecorder()
+        let reader = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        // The previous document's ranges must not leak into an empty project.
+        reader.waveformSpeechRanges = [WaveformSpeechRange(start: 0, end: 0.25)]
+        #expect(reader.loadFCPXMLProject(from: projectURL))
+        #expect(await waitForAutomationEvent(recorder, named: "nle_multisource_player_ready"))
+        #expect(await waitForAutomationEvent(recorder, named: "nle_multisource_waveform_reload_requested"))
+        #expect(reader.waveformSpeechRanges == savedRanges)
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_multisource_waveform_reload_requested"
+                && fields["vad_reused"] == .bool(true)
+                && fields["speech_range_count"] == .int(savedRanges.count)
+        })
+        reader.tearDownPlaybackObservers()
+        reader.clearNLETimeline()
+    }
+
     @Test(arguments: [45, 90])
     func singleClipProjectOpenBuildsPlayerWhenCompositionRouteIsSelected(savedFrame: Int) async throws {
         let root = FileManager.default.temporaryDirectory

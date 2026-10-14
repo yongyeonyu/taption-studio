@@ -172,7 +172,8 @@ extension ContentViewModel {
             primaryFPS: fps,
             transitions: clipTransitions,
             transitionDetails: clipTransitionDetails,
-            fillerState: restoredFillerState
+            fillerState: restoredFillerState,
+            preservesExistingSpeechRanges: true
         ) else {
             return
         }
@@ -209,9 +210,12 @@ extension ContentViewModel {
             provenances: assetState?.speechAnalysisProvenances ?? []
         )
         applyDefaultProjectUserSettingsForProjectOpen()
+        // The asynchronous composition waveform reload must retain this
+        // project's saved VAD, including an empty result. A project without
+        // speech metadata must not inherit ranges from the previous document.
+        waveformSpeechRanges = assetState?.speechRanges ?? []
         var missingSpeakerAvatarPackCount = 0
         if let assetState {
-            waveformSpeechRanges = assetState.speechRanges
             if let projectUserSettings {
                 subtitleStyleSettings = projectUserSettings.subtitleStyle.normalized
                 videoCanvasDisplaySettings = projectUserSettings.videoCanvasDisplaySettings

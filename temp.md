@@ -7,6 +7,24 @@
 - 검증 기준: 항목별 수정/검증/대체/환경 부족을 실제 근거와 연결한다. 재현된 데이터 손상·저장/복구 실패·크래시는 배포 전 해결한다. 정확 selector 실행·원본 보존·Device Hub 동작·독립 출력 분석·같은 조건의 성능을 각각 판정한다. 외부 키보드·실제 SD·직접 청취/손가락/트랙패드는 미완료로 유지한다. 소스 동결 후 새 후보의 clean main/SHA·설치·푸시·archive/서명·업로드/처리·Internal 가시성·TestFlight 클라이언트 다운로드/실행을 따로 입증한다.
 - 시작 기준선: main `299ef1cf17d4966cfab110ea4f306915ca962a2a`, 00.03.26 (330), 작업트리/index clean, upstream/main보다 4개 커밋 앞섬. 기존 330 실기기/보존 근거는 `ios/Reports/DEV014R480/`. 이번 결과는 `ios/Reports/ALL015R481/`와 test.md에 기록한다.
 
+## PRJ015C490 · 그룹 자식 자동 저장의 자기 취소
+
+- 원인: 335 iPhone의 검증용 그룹 자식2에서 편집 모드 종료 자동 저장이2회 native파일 기록후 CancellationError로 실패했다. 저장 기준선 초기화가 실행 중인 subtitleAutosaveTask 자체를 취소해 뒤따르는 그룹 영수증 proof의 취소 검사에서 멈췄다. 수동 저장은 다른 task여서 성공했다.
+- 해결/허용 경로: ContentViewModel+SubtitleEdit.swift의 resetSubtitleSaveBaseline에서 instantAutosaveCoalescing.isInFlight 동안 scheduler 재호출만 생략. ContentViewModelTests+SaveExport.swift에 실제 편집모드 종료→native write→receipt→queue/collection 게시 두 번의 집중 회귀를 추가. 일반 취소·파일 해시·작업 직렬화는 유지한다.
+- 검증: 첫/두번째 자동저장 완료 saved=true, receipt proof와실제프로젝트일치, queue/collection 동일 editGeneration, pendingPublication=false, 실제 task 미취소. 새후보 실기기에서 동일편집과 cold reopen으로 확인. 근거 ios/Reports/ALL015R481/group335-physical/autosave-repeat-1/reproduction.md.
+
+## VAD015P489 · 프로젝트 열기 뒤 저장된 VAD 구간 소실
+
+- 원인: 334 iPad의 이번 i7 검증용 0092 revision에는 발화 구간24개와 완료 provenance가 저장됐지만, 프로젝트 열기 후 비동기 composition 파형 갱신이 복원된 구간을 비웠다. 기존 provenance로 재분석도 생략돼 표시를 켜도 밴드가 나타나지 않았다.
+- 해결/허용 경로: ContentViewModel+FCPXMLProjectApply.swift에서 프로젝트 VAD를 명시 복원/비우고, ContentViewModel+NLEMulticlip.swift의 프로젝트 열기 파형 재구성에 보존 의도를 전달한다. ContentViewModelTests+FCPXMLOpen.swift에서 비동기 완료와 무자료 후속 프로젝트를 검사한다.
+- 검증: 저장된 범위가 player/waveform 완료 후에도 일치하며 이전 프로젝트 범위가 넘어오지 않음. 새 후보 실기기에서 동일 프로젝트24구간과 표시 토글을 확인. 근거 ios/Reports/ALL015R481/ipad334-vad-checkpoint/ 및 ipad334-vad-display-audit.md.
+
+## PRJ015A488 · 대기열 완료 미리보기의 홈 종료 시 불필요한 개별 프로젝트 생성
+
+- 원인: 335 iPhone 독립 무오디오2개 큐의 두 번째 파일을 편집하지 않고 Home으로 나가도 개별 프로젝트가 생성됐다. livePreview는 현재 파일로 바뀌지만 adapter.previewSource는 최초파일에 남아 자동저장 제외 판정이 어긋났다. 같은 세션 exit_request_routed→exit_session→home_exit_project_auto_created 로그로 확인했다.
+- 해결/허용 경로: BatchCaptionQueueProcessingAdapter.swift의 현재 실행 미리보기 source 식별 동기화, BatchCaptionQueueProcessingTests.swift의 실제 연속파일/편집/취소 회귀 검사. 새 상태 소유자·저장 형식은 추가하지 않는다.
+- 검증: 두 파일 처리 후 편집하지 않은 preview의 자동 저장이 개별 파일/최근 항목을 만들지 않음. 실제 편집·명시 저장은 보존, 취소/교체된 미리보기는 식별 정보를 덮어쓰지 않음. 새 후보 실기기에서 동일경로 재검증. 근거 ios/Reports/ALL015R481/group335-physical/save-events.json.
+
 ## PRJ015G487 · 자동 생성 대기열 그룹의 같은 세션 목록 등록 누락
 
 - 원인: 334 iPhone에서 독립 무오디오2개 큐가0.98초에 완료되고 collection.json/2children/SRT가 저장됐지만 Home에 새그룹이 보이지 않았다. 자동 managed collection 생성 뒤 store.save 경로는 최근/프로젝트 catalog의 publishCollectionProjects callback을 호출하지 않는다. 명시 열기·복원 경로와 구분한다.
@@ -1066,3 +1084,10 @@
 - 해결/허용 경로: `ios/Packages/TaptionCoreEngine/Sources/TaptionCoreEngine/Presentation/BatchCaptionQueuePanelLayout.swift`에서 선택 영역 내부의 좌우 여백을 동일하게 확보하고 박스를 가운데 배치한다. 정확한 기하 검사는 `ios/TaptionTests/Core/BatchCaptionQueuePanelLayoutTests.swift`와 `ios/Packages/TaptionCoreEngine/Tests/TaptionCoreEngineTests/TaptionCoreEnginePublicAPIContractTests.swift`에 반영한다. 시뮬레이터의 무관한 시스템 번역 팝업이 화면 검증을 막아 `ios/TaptionUITests/BatchCaptionQueueUITests.swift`의 해당 화면 검사에서만 팝업을 닫는다. 다른 대기열 동작·진행 중 변경은 보존한다.
 - 검증 기준: 세로/가로·접힘/펼침·좌우 컨트롤 배치에서 박스 양옆 여백이 같고 최소 여백이 확보되며, 재생 위젯·컨트롤 열과 겹치지 않는다. 좁은 영역에서는 최소 터치 폭을 지키고 안전하게 축소한다. 집중 검사와 시뮬레이터 배치 확인 근거를 `test.md`와 `ios/Reports/QUE013P434/`에 남긴다.
 - 남은 gate: 사용자 iPad 정상 앱의 물리 화면·터치. 이번 수정은 설치·릴리스 버전·main 커밋/푸시 범위에 넣지 않았다.
+
+## RCV015D491 · iPhone 검증 파일 복사 중 앱 데이터 소실 복구
+
+- 원인/현상: 335 혼합 큐 검증 자료 복사에서 디렉터리 경로를 파일 대상으로 잘못 사용한 뒤 `devicectl copy to --remove-existing-content true`를 실행했다. 직후 같은 앱 컨테이너의 기존 Documents/project, Avatars, Library 지원 데이터와 설정이 없어졌음을 읽기 전용 재확인했다. 특정 옵션의 삭제 범위는 아직 재현하지 않았으며 사용자 기기에서 재현하지 않는다.
+- 해결/허용 경로: 새 설치·출력·기기 쓰기를 중단하고 `ios/Reports/ALL015R481/mixed335-output/`에 현상과 복구 기록을 보존한다. 검증 전 보관한 원본 프로젝트 13개/127개 파일 및 설정을 원래 경로에 비삭제 복사로 복원하고 모든 파일을 다시 읽어 SHA-256을 대조한다. 원래 아바타 및 지원 데이터는 별도 보관·동기화 자료와 소유자 코드를 확인하고 미복구 범위를 숨기지 않는다.
+- 검증 기준: 127개/792286바이트 원본의 경로·해시 완전 일치, 설정 readback, 앱에서 프로젝트 목록·열기, 영향을 받은 나머지 데이터의 복구 상태를 각각 판정한다. 해결 전 배포를 재개하지 않는다.
+- 현재: 원본127파일/설정 plist의 기기 readback 해시와 IMG_1348 실제 재열기 확인 완료. 아바타·지원 데이터의 내용/복구는 미확인이다. Mac 백업 접근은 macOS 거부로 사용자 권한 응답을 기다린다. 설치·배포 보류.

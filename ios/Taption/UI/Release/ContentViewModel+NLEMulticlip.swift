@@ -8,7 +8,8 @@ extension ContentViewModel {
         primaryFPS: Double? = nil,
         transitions: [NLEClipTransition] = [],
         transitionDetails: [NLEClipTransitionDetails] = [],
-        fillerState: TaptionTimelineFillerState = .empty
+        fillerState: TaptionTimelineFillerState = .empty,
+        preservesExistingSpeechRanges: Bool = false
     ) -> Bool {
         guard let transitionDetailsByPair = NLEClipTransitionDetailsResolver
             .validatedIndex(transitionDetails, matching: transitions) else {
@@ -81,6 +82,7 @@ extension ContentViewModel {
             )
             scheduleNLEMultisourcePlayerRebuild(
                 reason: "project_metadata",
+                preservesExistingSpeechRanges: preservesExistingSpeechRanges,
                 projectOpenTraceContext: currentProjectOpenTraceContext(),
                 // Direct preparation declined this timeline. A cold project
                 // still needs a player when its spine contains only one clip.

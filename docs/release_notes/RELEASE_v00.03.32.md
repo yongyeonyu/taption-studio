@@ -1,0 +1,35 @@
+# Taption 00.03.32 (336)
+
+- Release app version: `00.03.32`
+- Document version: `00.03.32-ios`
+- App build number: `336`
+- Request: `ALL015R481`. 기존 142개 미완료 조건의 실행, main 커밋·푸시, 실기기 검증과 TestFlight Internal 전달. 공개 심사 제출은 제외한다.
+- Candidate source: 버전 checkpoint를 포함하는 main 커밋. 전체 SHA와 clean 상태는 `ios/Reports/ALL015R481/candidate336-commit.json`에 기록한다.
+
+## Changes
+
+- `PRJ015A488`: 현재 처리 파일로 미리보기 식별 정보를 갱신해 두 번째 큐 파일을 편집 없이 Home으로 나갈 때 불필요한 개별 프로젝트가 생성되는 문제를 수정했다. 현재 job/item/execution과 편집기 소유권을 확인한다. 출력 경로와 이름 충돌 검사는 기존 editor 프로젝트 저장소를 함께 사용한다.
+- `VAD015P489`: 프로젝트의 비동기 composition 파형 갱신이 복원된 VAD 발화 구간을 지우지 않도록 보존 의도를 전달한다. 메타데이터가 없는 프로젝트는 이전 발화 구간을 비운다. 재분석·정밀도·프레임 의미를 바꾸지 않는다.
+- `PRJ015C490`: 자동 저장의 기준선 갱신이 실행 중인 자기 task를 취소하지 않게 해 그룹 자식의 편집 영수증/큐/컬렉션 게시까지 완료한다. 해시와 실제 취소 검사는 유지한다.
+- 335의 같은 세션 그룹 목록 등록과 편집기 팝업 반환 경계 수정 및 이전 후보의 수정은 유지한다. 전체 큐 파일별 출력, 영상3종 다중 선택, SRT 기본 저장과 프로젝트 형식은 유지한다.
+
+## Evidence status
+
+- 정적 버전 검사와 `TaptionTests/TaptionTests/versionMatchesCurrentReleaseCheckpoint()` 실제 1개 실행 PASS. `checkpoint336-tests.json`에 정확한 실행 노드를 보존했다.
+- R15 정확3selector/5case PASS: 연속 두 무오디오 파일의 미편집 자동 저장 제외/편집 예외, 저장 VAD 또는 빈 범위의 비동기 갱신 후 유지, 저장 프레임45/90 보존. `focused-r15-tests.json`, `focused-r15-source-freeze.json`.
+- R17 정확3selector/3case PASS: 실제 편집모드 종료의 그룹 영수증/큐/컬렉션 게시를 두 번 완료하고 task 미취소·pendingPublication 해제를 확인했다. 일반 편집 종료 자동 저장과 명시적 그룹 저장 회귀도 통과했다. R16 신규검사의 optional Bool assertion 컴파일 실패는 수정 후 재실행했으며 실행 통과로 세지 않는다. `focused-r17-tests.json`.
+- 335 실기기 그룹 자동 저장은 두 번 native파일만 기록하고 취소됐고, 수동 저장이 영수증 해시와 editGeneration을 복구했다. 이 근거는336 수정 전 재현이다. `group335-physical/autosave-repeat-1/`.
+- 334 iPad i7: 실제20파일을17완료/3발화없음으로 완주했다. 시작부터 외부SRT 마지막 전달까지68분1.859초. SRT20개/2,172cue의 순서와 문구 일치, 체크포인트 대비 최대1ms 차이와 최종LF 차이는 formatter 경로로 구분했다. 20분7초/22분19초 원본 포함, VAD ON/CUT OFF. 지속 RSS/열·영상출력·인식 품질의 통과를 뜻하지 않는다. `ipad334-i7-external-output/`.
+- 335 테스트 앱 NLE/컷 assertion 워크플로는 실패0으로 완료했다. 모델 호출이며 실제 제스처나 저장 FCPXML roundtrip은 아니다. `beta335-model-assertion-verdict.md`.
+- 334 TestFlight VALID/Internal 그룹·테스터 가시성과 iPhone 실제 다운로드/실행/full SHA 확인은 이전 후보 근거다. 336의 배포나 설치를 대신하지 않는다.
+- 333 동일0092 warm5 p50 20.011초/p95 21.936초/최대22.092초. 330 p50 21.472초 대비 관측값6.80% 감소이며 최초 STT2준비175.620초가 포함된197.776초 실행은 별도다. 품질/전체큐 개선율로 일반화하지 않는다.
+- 버전 validator/checkpoint, clean main/원격SHA,336 build/서명/install/fullSHA, 물리동작, archive/upload/processing/Internal와 양기기 TestFlight설치는 각각 새 근거로 판정한다.
+
+## Candidate-specific unproved gates
+
+- `RCV015D491`: iPhone 검증 자료 전송 중 앱 데이터가 사라져 배포를 보류한다. 원본 프로젝트 13개/127개 파일과 환경설정은 보관본으로 복원하고 기기 readback 해시 일치를 확인했다. 아바타와 앱 지원 데이터의 원래 내용·추가 복구는 미확인이다. 제품 코드의 삭제 결함으로 분류하지 않는다. `mixed335-output/recovery/original-restoration-verdict.json`과 `test.md`에 별도 기록했다.
+- 새 독립2파일 큐 완료→Home에서 미편집 개별카드 부재 및 같은세션 그룹등록. 실제 편집/명시 저장 예외와 원본 보존.
+- 그룹 자식 첫/두번째 자동저장 saved=true, receipt proof·queue/collection editGeneration 일치, cold reopen 편집 유지.
+- iPad i7 검증용0092 프로젝트 재열기 후 저장24VAD구간 유지, 표시OFF/ON/OFF, 후속 빈프로젝트에 이전 범위가 남지 않음.
+- 혼합큐의 재사용/새생성·복수영상·폴더/앨범 전달과 Help28 실제동작/언어/테마/접근성의 남은 기준은 temp.md에 유지한다.
+- 원래29:56·44:17/120,000프레임초과·별도21개/LRF 원본의 접근 부족, 실제SD·외부키보드·직접청취/손가락/트랙패드, 지속자원/Release성능의 미입증 기준을 수치나 시뮬레이터로 닫지 않는다. i7의20분초과원본과 해당 누락자료를 혼동하지 않는다.

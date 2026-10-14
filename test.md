@@ -438,3 +438,34 @@
 
 - PRJ015G487 R13: 정확 7개 selector가 모두 실행·통과했고 실패/스킵은 0개다. 초기 저장 뒤 자동 그룹 게시, 취소·저장 실패 시 미게시, 기존 설정·폴더·중지 회귀와 소스 해시 일치를 확인했다. 실기기 334에서 재시작 전 Home/프로젝트 목록 모두 부재, 재시작 후 동일 그룹 출현을 확인했다. 335에서 재시작 없이 등록되는지 별도 검증한다. `focused-r13-selector-verdict.json`, `group334-physical/queue-disposable-group-attempt.md`.
 - 소스 동결 후 후보 00.03.31 (335)의 네 버전 소유자와 활성 릴리스 노트를 갱신했다. 팝업 경계 및 그룹 등록 수정이 포함되며 새 빌드·실기기·배포 근거는 이전 334와 분리한다.
+
+## ALL015R481 / PRJ015A488 / VAD015P489 · R15 집중 검증
+
+- 기준: main ff027cad62b173041aa23948fa03c95d821b82dd/335 위 미커밋 소스. `focused-r15-source-freeze.json`의5소스·검사와temp 해시. 336 설치 근거가 아니다.
+- R14 신규2무오디오처리 검사는 adapter 기본 출력경로와 queue 주입경로 불일치로 실패했다(Cocoa260). 공유 Documents 폴더를 만들지 않고 두 helper에 기존 model.localProjectStore 경로를 전달해 격리 fixture와 실제 소유자를 일치시켰다. 다른4selector PASS는 재실행하지 않았다.
+- R15 정확3selector/5case PASS, 실패·스킵·누락0. `processingSecondNoAudioItemTracksPreviewForAutomaticSaveGuard()`, `projectCompositionWaveformReloadRetainsSavedSpeechRanges(hasSavedRanges:)`2case, `singleClipProjectOpenBuildsPlayerWhenCompositionRouteIsSelected(savedFrame:)`2case. xcresult 실제노드 확인.
+- 근거: `ios/Reports/ALL015R481/focused-r15-verdict.json`, `focused-r15-tests.json`, `focused-r15.log`. 편집 없는2번째큐 자동저장 제외, 사용자편집 예외, 비동기파형 갱신 후 저장VAD/빈범위 및45/90프레임 보존만 통과. 물리 VAD표시와 새큐Home 경로는 새후보에서 확인한다.
+- 별도335 실기기 그룹 자식 자동저장은2회 파일기록 후 CancellationError로실패했다. 수동저장복구는 최초자동저장 통과가아니다. 현재원인분리와수정진행중이며 배포게이트열림.
+
+## PRJ015C490 · R17 그룹 자식 자동 저장 회귀
+
+- 335 실기기2회 실패는 resetSubtitleSaveBaseline→scheduleAutosaveBackupIfNeeded→subtitleAutosaveTask.cancel→recordUserEdit proof취소 흐름과 일치한다. 기준선에서 in-flight autosave의 scheduler 호출만 막았다.
+- R16 신규검사 Bool? assertion의컴파일오류를 `== true`로수정했다. 실행검사0이며 제품 실패/통과로집계하지 않는다. R17 정확3selector/3case PASS·누락/실패/스킵0: `queueChildEditModeAutosavePublishesReceiptWithoutCancellingItself()`, `editModeDefersAutosaveAndSavesExactlyOnceWhenEditingEnds()`, `explicitQueueSavePublishesIndividualAndCollectionEvenWhenSubtitleIsClean()`. 새검사는 실제편집종료2회마다task미취소, receipt현재SHA, queue/collection세대1→2, pendingfalse를확인했다.
+- 근거 `ios/Reports/ALL015R481/focused-r17-tests.json`, `focused-r17.log`, `focused-r17-source-freeze.json`. 새336 실기기재검증은별도OPEN.
+
+## RCV015D491 · iPhone 검증 중 앱 데이터 소실 및 부분 복구 (2026-10-15)
+
+- 대상: iPhone 18 Pro Max `00008160-000E195A1140000A`, `com.taption.studio`, 설치 00.03.31 (335), main `ff027cad62b173041aa23948fa03c95d821b82dd`.
+- 2026-10-14 22:25:47Z 검증 파일을 디렉터리 경로에 파일로 복사했고, 22:26:09Z 해당 입력 폴더 복구용 `devicectl copy to --remove-existing-content true` 직후 Documents 및 Library의 기존 내용이 사라졌다. 같은 컨테이너 경로의 읽기 전용 목록/Library 스냅샷으로 확인했다. 제품 삭제 동작의 결함으로 분류하지 않으며, 사용자 기기에서 파괴적 재현을 하지 않는다.
+- 검증 작업을 중단하고 실행 중 앱을 종료했다. 기존 334 TestFlight 직후 보존본의 프로젝트 13개/127개 파일/792286바이트를 최초 매니페스트와 대조한 뒤, 삭제 옵션 없이 원래 `Documents/project`에 복구했다. 환경설정 19517바이트도 원래 경로에 복구했다. 두 자료를 다시 기기에서 읽어 모든 경로와 SHA-256이 일치함을 확인했다.
+- 근거: `ios/Reports/ALL015R481/mixed335-output/recovery/original-restoration-verdict.json`, `root-confirm-documents.json`, `root-confirm-container.json`, `incident-library-snapshot/`, 복사 명령 JSON/로그.
+- 미복구/미확인: 원래 `Documents/Avatars`, `Library/Application Support/SubtitleLearning`, `Taption`, `TaptionAvatarReferences`. 현재 보관본에는 해당 내용의 사본이 없고 초기 목록은 디렉터리 메타데이터뿐이다. Mac `MobileSync/Backup` 읽기는 macOS가 거부했고 사용자에게 권한을 요청했다. 모든 데이터 복구 완료나 앱 동작 통과를 주장하지 않는다. 설치·배포는 보류한다.
+
+## REL015C336 · 336 후보 버전 집중 검사
+
+- 00.03.32 (336) 정적 버전 검사 및 `TaptionTests/TaptionTests/versionMatchesCurrentReleaseCheckpoint()` 실제 1개 실행 PASS. 정확한 노드는 `ios/Reports/ALL015R481/checkpoint336-tests.json`, 원본은 `checkpoint336.xcresult`에 있다.
+- 소스는 아직 미커밋이며, 실기기 빌드·설치·배포 증거가 아니다. RCV015D491 복구 우선으로 다음 전달 단계는 보류한다.
+
+- RCV015D491 추가 복구 확인: Device Hub에서 복원된 원래 `IMG_1348`을 열어 실제 영상·파형·타임라인과 저장 프레임155/336 표시를 확인했다. 재열기가 파형 캐시 2파일만 재생성했으므로 앱 종료 후 해당 원본 캐시를 복구했다. 프로젝트/자막/설정 본문은 재열기 후에도 일치했다. 최종127파일 및 설정 plist 재검증은 `ios/Reports/ALL015R481/mixed335-output/recovery/final-original-restoration-verdict.json`에 있다.
+- RCV015D491 추가 범위 확인: 원본 프로젝트9개 설정은 기본 테마·기본 글꼴을 참조하며 사용자 아바타 에셋을 포함하지 않았다. 이 사실은 지원 디렉터리에 별도 사용자 자료가 없었다는 증거가 아니다. 원래 아바타/학습/지원 데이터의 유무·개수는 여전히 미확인이다.
+- 기기 검증 절차 보강: `.agents/skills/taption-device-handoff/SKILL.md`에 사용자 자료 전체 범위의 사전 보존, 파일의 전체 목적 경로 확인, `devicectl copy to --remove-existing-content true` 금지, 원본 이상 시 설치·배포 중단을 명시했다. 문서 validator PASS. iPad의 아바타/지원 자료25파일도 읽기 전용으로 추가 보존했으며 iPhone 데이터로 대신 덮어쓰지 않았다.

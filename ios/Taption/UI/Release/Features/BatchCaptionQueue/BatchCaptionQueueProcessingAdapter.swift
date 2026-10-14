@@ -588,6 +588,16 @@ final class BatchCaptionQueueProcessingAdapter {
             })
         queue?.followProcessingItem(item.id, jobID: job.id)
         livePreview?.begin()
+        if !Task.isCancelled,
+           queue?.job.id == followedJobID,
+           queue?.activeItemID == followedItemID,
+           queue?.executionID == executionID,
+           queue?.isPanelVisible == true,
+           livePreview?.ownsEditor == true {
+            // Keep the automatic-save guard tied to the item now presented by
+            // the worker, rather than the first raw item opened from Home.
+            previewSource = (followedJobID, item.source)
+        }
         if AutoCaptionPowerDeviceSnapshot.currentRoute() != .externalPower {
             queue?.message = BatchCaptionQueueStrings.batteryWarning
             model.logAutomation("caption_queue_power_warning", fields: [
@@ -730,10 +740,13 @@ final class BatchCaptionQueueProcessingAdapter {
         queue?.reportActivity(.writingSubtitles, context: activityContext)
         try await checkpoint(item)
 
-        let output = try BatchCaptionQueueOutputDestinations.directories(job: job, item: item)
+        let projectDirectory = editorModel.localProjectStore.projectDirectoryURL
+        let output = try BatchCaptionQueueOutputDestinations.directories(
+            job: job, item: item, projectDirectory: projectDirectory)
         if item.outputNames == nil {
             var unavailable = try await Task.detached(priority: .utility) {
-                try BatchCaptionQueueOutputDestinations.unavailableNames(job: job, item: item)
+                try BatchCaptionQueueOutputDestinations.unavailableNames(
+                    job: job, item: item, projectDirectory: projectDirectory)
             }.value
             item.outputNames = BatchCaptionQueueOutputNamePlanner.reserve(stem: item.stem, unavailable: unavailable)
             try await checkpoint(item)
