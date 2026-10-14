@@ -147,6 +147,21 @@ nonisolated struct WhisperRecognitionEmptyGapResult: Sendable {
     let candidateCount: Int
 }
 
+/// Request-local values only. A prepared scan never owns a model graph and
+/// cannot publish until the independent secondary pass has confirmed it.
+nonisolated struct WhisperRecognitionEmptyGapPreparation: Sendable {
+    struct Candidate: Sendable {
+        let window: WhisperRecognitionEmptyGapWindow
+        let rows: [WhisperRecognitionDraftRow]
+        let words: [SubtitleWordTiming]
+    }
+    let baseline: [WhisperRecognitionDraftRow]
+    let work: [Candidate]
+    let provenances: [SpeechAnalysisProvenance]
+    let primaryWindowCount: Int
+    let candidateCount: Int
+}
+
 /// Owns one finite recovery pass. Closures are the existing installed-model
 /// adapters; tests inject distinct primary/secondary outputs and cancellation.
 @MainActor
@@ -160,7 +175,26 @@ enum WhisperRecognitionEmptyGapRunner {
         secondary: (WhisperRecognitionSTT2RecheckRange) async throws -> WhisperRecognitionSTT2TranscriptionOutput,
         progress: (_ verifying: Bool, _ completed: Int, _ total: Int) -> Void
     ) async throws -> WhisperRecognitionEmptyGapResult {
-        var work: [(WhisperRecognitionEmptyGapWindow, [WhisperRecognitionDraftRow], [SubtitleWordTiming])] = []
+        let prepared = try await prepare(
+            windows: windows, baseline: baseline, checkpoint: checkpoint,
+            protectedRanges: protectedRanges, primary: primary,
+            releasePrimary: releasePrimary, progress: progress
+        )
+        return try await verify(prepared, checkpoint: checkpoint,
+                                protectedRanges: protectedRanges, secondary: secondary, progress: progress)
+    }
+
+    /// Called while the STT1 model is still resident. Releases it on success
+    /// and failure before any STT2 model is allowed to load.
+    static func prepare(
+        windows: [WhisperRecognitionEmptyGapWindow], baseline: [WhisperRecognitionDraftRow],
+        checkpoint: () throws -> Void,
+        protectedRanges: () -> [RecognitionTimeRange],
+        primary: (WhisperRecognitionSTT2RecheckRange) async throws -> WhisperRecognitionSTT2TranscriptionOutput,
+        releasePrimary: () async -> Void,
+        progress: (_ verifying: Bool, _ completed: Int, _ total: Int) -> Void
+    ) async throws -> WhisperRecognitionEmptyGapPreparation {
+        var work: [WhisperRecognitionEmptyGapPreparation.Candidate] = []
         var candidates: [WhisperRecognitionDraftRow] = []
         var provenances: [SpeechAnalysisProvenance] = []
         do {
@@ -174,7 +208,7 @@ enum WhisperRecognitionEmptyGapRunner {
                 )
                 if !rows.isEmpty {
                     candidates += rows
-                    work.append((window, rows, output.wordTimings))
+                    work.append(.init(window: window, rows: rows, words: output.wordTimings))
                     provenances += output.speechAnalysisProvenances
                 }
                 progress(false, index + 1, windows.count)
@@ -185,13 +219,29 @@ enum WhisperRecognitionEmptyGapRunner {
         }
         // The two Core ML model graphs must never overlap in memory.
         await releasePrimary()
+        return .init(baseline: baseline, work: work, provenances: provenances,
+                     primaryWindowCount: windows.count, candidateCount: candidates.count)
+    }
+
+    /// Full comparison may run between prepare and verify using the same STT2
+    /// model. Recheck live edits and cancellation after that suspension too.
+    static func verify(
+        _ prepared: WhisperRecognitionEmptyGapPreparation,
+        checkpoint: () throws -> Void,
+        protectedRanges: () -> [RecognitionTimeRange],
+        secondary: (WhisperRecognitionSTT2RecheckRange) async throws -> WhisperRecognitionSTT2TranscriptionOutput,
+        progress: (_ verifying: Bool, _ completed: Int, _ total: Int) -> Void
+    ) async throws -> WhisperRecognitionEmptyGapResult {
+        let baseline = prepared.baseline
+        let work = prepared.work
+        var provenances = prepared.provenances
         var recovered: [WhisperRecognitionDraftRow] = []
         var words: [SubtitleWordTiming] = []
         var rawSecondary: [WhisperRecognitionDraftRow] = []
         var verificationCount = 0
         for (index, item) in work.enumerated() {
             try checkpoint()
-            let (window, rows, rowWords) = item
+            let (window, rows, rowWords) = (item.window, item.rows, item.words)
             let eligible = WhisperRecognitionEmptyGapPolicy.candidates(
                 rows, in: window, occupied: baseline + recovered, protectedRanges: protectedRanges()
             )
@@ -229,7 +279,7 @@ enum WhisperRecognitionEmptyGapRunner {
         return .init(rows: recovered.sorted(by: WhisperRecognitionEmptyGapPolicy.rowOrder),
                      wordTimings: words, rawSecondaryRows: rawSecondary,
                      provenances: SpeechAnalysisProvenance.normalized(provenances),
-                     primaryWindowCount: windows.count, verificationWindowCount: verificationCount,
-                     candidateCount: candidates.count)
+                     primaryWindowCount: prepared.primaryWindowCount, verificationWindowCount: verificationCount,
+                     candidateCount: prepared.candidateCount)
     }
 }

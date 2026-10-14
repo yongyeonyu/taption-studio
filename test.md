@@ -1,5 +1,19 @@
 # 미완료 검증 근거
 
+## STT014R479 · STT2 전체 비교·빈 구간 모델 재준비 감소 (2026-10-14)
+
+- 전체 Whisper 비교만 STT1→빈 구간 후보 준비→모델 해제→STT2 전체 비교→후보 독립 확인 순서로 묶었다. 유한한 요청 값과 current request/모델/FPS/기준 자막/현재 gap 계획을 검사하며, 조건 변경 시 캐시 해제 후 기존 순서로 처리한다. 선택형/Apple 순서·VAD 무음 포함/1프레임 gap·원본 자막·raw snapshot·최종 게시를 유지한다.
+- 정확 selector 32/32 PASS, 실패/스킵/누락 0·zero-execution PASS. 모의 모델 준비 4→2회와 동시 모델 없음, cue/word 보존, 다른 텍스트 거부, 중간 취소/보호 편집/계획 무효화 검증. r1 소스 3,022개 불변. 이후 모델 준비/캐시 해제 계측을 포함한 r2 앱 빌드 PASS·소스 입력3,022개 불변. r1 통과 검사는 재사용했다.
+- 실제 Device Hub의 설치329/`2b9eaa4f441c7b7307ae387351f9e540970a5986`, 0092 독립 사본 42.926초·VAD ON·컷 OFF·Large STT1/Turbo STT2 전체 비교. 첫 실행 전체198.235초/STT2 179.298초/gap8.362초, 동일 빌드 반복22.610초/6.495초/6.007초. STT2 decoder 호출은4.528/4.325초(각5회). 이 차이는 새 코드 개선율이 아니다. 모델 준비 계측과 신규 후보 동일조건 비교가 필요하다.
+- STT2 진행 중100%표시를 상세 UI/완료 로그로 구분했다. 원래 큐20개JSON 해시 동일, 검증 뒤STT2 OFF설정 저장/원래 미리보기 복귀. 실기기 출력 품질·청취·peak/발열·새 후보 성능은 미검증이다. 기존 규칙/사용자 자료 보존, main HEAD87921d7·버전329 유지, 이번 커밋/푸시/설치/업로드 없음.
+- 근거: `ios/Reports/STT014R479/result.md`, `selector-proof-r1.json`, `source-contract-proof.json`, `baseline-summary.json`, `ipad-baseline-final.jsonl`, `queue-preservation.json`. 실기기/커밋 승인 및100%표시 후속 조건은 temp에 유지한다.
+
+## DOC014R478 · Device Hub 기본 테스트 규칙 (2026-10-14)
+
+- 대표님 요청에 따라 `AGENTS.md`에 앱 UI/동작 테스트는 Device Hub 연결 실기기가 기본임을 추가했다. `taption-device-handoff/SKILL.md`가 기기 확인·실제 조작/완료 관측·증거와 사용 불가 시 대체 검증 절차를 소유하고, `taption-validate-change/SKILL.md`는 해당 절차를 참조한다. 같은 기본 경로의 재승인을 요구하지 않는다.
+- 단위 검사/빌드와 문서 전용 검사 예외를 유지했다. Device Hub/기기 사용 불가 시 구체적 이유를 기록하고 가능한 보조 검사를 진행하되 실기기 조건은 미검증으로 유지한다. 녹화 미지원 시 화면 연속 상태/동일 세션 로그가 증명하는 범위만 판정한다.
+- `PYTHONDONTWRITEBYTECODE=1 python3 ios/Scripts/validate_documentation.py` PASS(문서 75개·로컬 링크 19개·스킬 9개·wrapper 3개), `git diff --check` PASS. 승인 문서 범위 외 변경 0, 앱 소스/버전 변화 0. 문서 전용 작업으로 Xcode/실기기 실행은 하지 않았으며 완료 항목만 temp에서 제거했다.
+
 ## DEV014R477 · main 후보 커밋·329 iPad 설치 및 실동작 검증 (2026-10-14)
 
 - 대표님의 명시적 main 커밋→설치·검증 승인 후 정확 49개 경로를 `2b9eaa4f441c7b7307ae387351f9e540970a5986`으로 커밋했다. clean main에서 canonical Xcode 27 device Debug 빌드·codesign PASS, Swift 5/Lifetimes/disable-sandbox/bare-slash-regex/index 비활성화 확인. 빌드 및 실기기 검증 전후 소스 입력 3,813개 불변. 푸시·archive·TestFlight 업로드 없음.

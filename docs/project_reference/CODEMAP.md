@@ -291,9 +291,11 @@ measurement contract. The app-wide publication order is defined in
   `ContentViewModel+WhisperMenuRecognition.swift`
 - STT2-enabled empty-gap recovery:
   `Whisper/WhisperRecognitionEmptyGapRecovery.swift` owns frame planning,
-  independent confirmation and the bounded sequential runner;
+  independent confirmation and the bounded prepare/verify runner;
   `ContentViewModel+WhisperEmptyGapRecovery.swift` owns the installed-model,
-  resource/request and final-packet bridge. Focused tests:
+  resource/request and final-packet bridge. Full Whisper comparison stages
+  primary candidates before the model handoff and retains STT2 through verification;
+  selective/Apple routes retain their existing order. Focused tests:
   `WhisperRecognitionEmptyGapRecoveryTests`,
   `WhisperRecognitionEmptyGapRecoveryRunnerTests`.
 - VAD/audio preprocessing:

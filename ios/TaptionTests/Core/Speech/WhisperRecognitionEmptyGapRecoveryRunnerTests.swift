@@ -135,4 +135,95 @@ struct WhisperRecognitionEmptyGapRecoveryRunnerTests {
             secondary: { _ in secondaryCalls += 1; return output([]) }, progress: { _, _, _ in })
         #expect(secondaryCalls == 0 && result.rows.isEmpty && result.verificationWindowCount == 0)
     }
+
+    @Test func fullComparisonHandoffUsesTwoModelLoadsWithIdenticalVerifiedCues() async throws {
+        let cue = row(1, 2, "Recovered")
+        let window = WhisperRecognitionEmptyGapWindow(startFrame: 0, endFrame: 90, fps: 30)
+        let words = [SubtitleWordTiming(text: "Recovered", start: 1, end: 2, probability: 0.95)]
+        var resident: String?
+        var loads: [String] = []
+        func load(_ model: String) {
+            #expect(resident == nil || resident == model, "Core ML graphs must never overlap")
+            if resident == nil { loads.append(model); resident = model }
+        }
+        func primary(_ range: WhisperRecognitionSTT2RecheckRange) -> WhisperRecognitionSTT2TranscriptionOutput {
+            load("STT1")
+            #expect(range.start == 0 && range.end == 3)
+            return .init(rows: [cue], wordTimings: words, elapsed: 0.01,
+                         preparedRangeCount: 1, speechAnalysisProvenances: [])
+        }
+        func secondary(_ range: WhisperRecognitionSTT2RecheckRange) -> WhisperRecognitionSTT2TranscriptionOutput {
+            load("STT2")
+            #expect(range.start == 1 && range.end == 2 && range.sourceRowIDs == [cue.id])
+            return output([row(1, 2, "Recovered")])
+        }
+        // Independent old schedule: full primary, full secondary, then recovery.
+        load("STT1"); resident = nil
+        load("STT2"); resident = nil
+        let old = try await WhisperRecognitionEmptyGapRunner.run(
+            windows: [window], baseline: [], checkpoint: {}, protectedRanges: { [] },
+            primary: primary, releasePrimary: { resident = nil }, secondary: secondary, progress: { _, _, _ in })
+        #expect(loads == ["STT1", "STT2", "STT1", "STT2"])
+        resident = nil
+        loads = []
+        load("STT1") // Existing full-primary model is resident.
+        let staged = try await WhisperRecognitionEmptyGapRunner.prepare(
+            windows: [window], baseline: [], checkpoint: {}, protectedRanges: { [] },
+            primary: primary, releasePrimary: { resident = nil }, progress: { _, _, _ in })
+        #expect(resident == nil)
+        load("STT2") // The full comparison runs before candidate verification.
+        let result = try await WhisperRecognitionEmptyGapRunner.verify(
+            staged, checkpoint: {}, protectedRanges: { [] }, secondary: secondary, progress: { _, _, _ in })
+        #expect(loads == ["STT1", "STT2"])
+        #expect(result.rows == old.rows && result.rows.map(\.id) == [cue.id])
+        #expect(result.rows.map(\.text) == ["Recovered"] && result.rows.map(\.start) == [1])
+        #expect(result.wordTimings == words && result.primaryWindowCount == 1 && result.verificationWindowCount == 1)
+        // Deliberately different independent evidence must reject the cue.
+        let disagreement = try await WhisperRecognitionEmptyGapRunner.verify(
+            staged, checkpoint: {}, protectedRanges: { [] }, secondary: { _ in output([row(1, 2, "Different")]) },
+            progress: { _, _, _ in })
+        #expect(disagreement.rows.isEmpty)
+    }
+
+    @Test func stagedScanRechecksCancellationAndEditsAfterFullComparison() async throws {
+        let staged = try await WhisperRecognitionEmptyGapRunner.prepare(
+            windows: [.init(startFrame: 0, endFrame: 90, fps: 30)], baseline: [],
+            checkpoint: {}, protectedRanges: { [] }, primary: { _ in output([row(1, 2)]) },
+            releasePrimary: {}, progress: { _, _, _ in })
+        var calls = 0
+        do {
+            _ = try await WhisperRecognitionEmptyGapRunner.verify(
+                staged, checkpoint: { throw CancellationError() }, protectedRanges: { [] },
+                secondary: { _ in calls += 1; return output([]) }, progress: { _, _, _ in })
+            Issue.record("Stale prepared candidates must not publish after cancellation")
+        } catch { #expect(error is CancellationError) }
+        let edited = try await WhisperRecognitionEmptyGapRunner.verify(
+            staged, checkpoint: {}, protectedRanges: { [.init(start: 1, end: 2)] },
+            secondary: { _ in calls += 1; return output([]) }, progress: { _, _, _ in })
+        #expect(calls == 0 && edited.rows.isEmpty && edited.verificationWindowCount == 0)
+    }
+
+    @Test func preparedScanRejectsChangedRequestModelFramesRowsAndSelectiveMode() {
+        let request = UUID()
+        let baseline = [row(5, 6)]
+        let context = WhisperPreparedEmptyGapRecovery(
+            requestID: request, secondaryModelID: .largeV3TurboSTT2, fps: 30, windows: [], baseline: baseline,
+            scan: nil, failureReason: "decode_failed", resourceBlocked: false, elapsed: 1
+        )
+        func matches(_ id: UUID? = nil, model: WhisperRecognitionModelID = .largeV3TurboSTT2,
+                     fps: Double = 30, rows: [WhisperRecognitionDraftRow]? = nil,
+                     windows: [WhisperRecognitionEmptyGapWindow] = [],
+                     mode: String = "full_comparison") -> Bool {
+            context.matches(requestID: id ?? request, secondaryModelID: model, fps: fps,
+                            baseline: rows ?? baseline, windows: windows, mode: mode)
+        }
+        #expect(matches() && !context.needsSecondaryModel)
+        #expect(!matches(UUID()))
+        #expect(!matches(model: .appleSpeechTranscriber))
+        #expect(!matches(fps: 29.97))
+        #expect(!matches(rows: [row(5, 6, "Edited")]))
+        #expect(!matches(mode: "selective"))
+        #expect(!matches(windows: [.init(startFrame: 0, endFrame: 30, fps: 30)]))
+    }
+
 }

@@ -88,6 +88,9 @@ linked documents, old logs or unrelated skills.
 
 ## Evidence and delivery
 
+- Default app UI and runtime testing to a connected physical device through
+  Device Hub. Follow `taption-device-handoff` for execution and unavailable-device
+  fallbacks; focused unit tests and builds remain separate proof surfaces.
 - Keep source/build, install/readback, named-test execution, physical observation
   and App Store state separate. No later gate follows merely from an earlier one.
 - Preserve exact Swift Testing selectors, including `()`. Confirm every requested

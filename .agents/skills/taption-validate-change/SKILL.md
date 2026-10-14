@@ -22,6 +22,10 @@ that can establish the changed owner's claim:
 7. archive, upload or App Store state.
 
 Report each surface separately. Never infer a later surface from an earlier one.
+For app UI and runtime testing, use the Device Hub default and fallback procedure
+in `taption-device-handoff`. The list above classifies evidence; it does not make
+simulator behavior the default before physical testing. Keep focused unit tests,
+build checks and the documentation-only exception appropriate to the change.
 
 ## Documentation-only changes
 
@@ -88,7 +92,9 @@ Report a suite that cannot be made to fail as no evidence, not as PASS.
 
 ## Validate on a connected device
 
-Run physical work only when requested or required by the acceptance criterion.
+When UI/runtime testing is in scope, the standing Device Hub default applies;
+do not require the user to request the same test route again. Keep device actions
+within the authorized task and use `taption-device-handoff` for the procedure.
 Use `ios/Scripts/list_test_devices.sh` and the canonical connected-device
 runner/install scripts instead of hard-coded device IDs.
 

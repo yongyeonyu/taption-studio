@@ -1,5 +1,20 @@
 # 남은 작업
 
+## DEV014R480 · main 커밋·330 iPad 설치 및 STT2 비교 검증
+
+- 요청/원인: 대표님이 STT014R479 최적화와 DOC014R478 규칙의 main 커밋, 00.03.26 (330) 설치와 동일 조건 비교를 승인하셨다. 기존 329 기준 실행만으로 신규 코드의 실기기 개선을 확정할 수 없다.
+- 해결/허용 경로: 승인된 기존 11개 경로, AppVersion.swift·소문자 pbxproj·버전 checkpoint·단일 활성 release note, temp/test, ios/Reports/DEV014R480 및 handoff의 해당 사이클. 정확 allowlist는 scope.json. 최적화 소스 freeze 3,022개가 직전 검증 해시와 일치한다. 푸시·TestFlight 업로드 제외.
+- 검증 기준: clean main 정확 후보 빌드/서명, iPad 설치·버전/전체 SHA readback, Device Hub의 동일 0092 사본/Large STT1·Turbo STT2 전체 비교/VAD ON·컷 OFF 실행. 모델 준비·전체·gap 시간을 분리하고 첫 실행/반복 조건, 결과·취소·자원 상태와 원래 큐/설정 보존을 기록한다. 검증한 범위만 완료 처리한다.
+
+## STT014R479 · STT2 전체 비교와 빈 구간 인식의 모델 재준비 감소
+
+- 요청/원인: STT2 전체 비교와 빈 구간 재인식 비용 최적화 승인. 현재 STT1→STT2 전체→빈 구간 STT1→후보 확인 STT2 순서가 모델 캐시를 두 번 더 해제·준비한다. 기존 iCloud 근거는 QUE014A475이며 실제 감소량은 별도 검증한다.
+- 해결/허용 경로: WhisperRecognitionEmptyGapRecovery.swift의 유한한 후보 준비/확인, ContentViewModel+WhisperEmptyGapRecovery.swift·+WhisperRecognitionExecution.swift의 전체 비교 순서/캐시 수명/계측, EmptyGapRecoveryRunnerTests, CODEMAP/FEATURE_BOUNDARIES·temp/test·ios/Reports/STT014R479/. 정확 allowlist와 기존 dirty 해시는 scope.json. 선택형 STT2·전체 비교 입력/설정·원본·프로젝트·기존 규칙 변경을 보존한다.
+- 검증 기준: 전체 비교에서 STT1 빈 구간 후보를 같은 모델 수명 안에서 준비하고 STT2 전체 비교 후 독립 확인한다. 두 모델 동시 상주 금지, 자막/word/provenance·한 번의 최종 게시·보호 편집·취소/실패·resource gate 유지. 집중 검사에서 순서/모델 준비 횟수와 결과 보존 및 부정 대조를 확인한다. 실제 iPad 동일 입력/설정 전후 시간·품질은 Device Hub와 세션 로그로 구분 검증한다.
+
+- 구현/집중 검사 완료: 전체 비교 모델 수명 재사용 및 단계별 계측. 정확32/32 PASS·누락/실패/스킵0. `ios/Reports/STT014R479/result.md`.
+- 남은 기준: 새330 clean 후보 main 커밋·설치는 승인됐으며 DEV014R480에서 진행한다. 남은 Device Hub 동일조건 전후 성능/품질·취소·메모리/발열. 설치329 기준 측정은 완료했으나 새 코드 개선율이 아니다. STT2 진행 중100%표시는 기준 실행에서 관측한 별도 후속 결함으로 미완료다.
+
 ## QUE014R476 · 영상 출력 전 기존 자막 사용·새 생성 선택
 
 - 요청/원인: 자막 영상·자막+컷 영상 출력에서 기존 자막이 자동 재사용돼 새 생성 여부를 고를 수 없다. 대기열과 기존 자막을 연 편집기의 해당 출력 전에 공통 확인창을 제공한다.

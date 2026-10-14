@@ -1082,6 +1082,15 @@ extension ContentViewModel {
             )
             let effectiveUsesLoRA = effectiveLearnedPolicy.effectiveLoRA
             let effectiveUsesDL = effectiveLearnedPolicy.effectiveDL
+            let preparedEmptyGaps = try await prepareWhisperEmptyGapsForFullComparison(
+                primaryPacket: lastPacket, primaryModelID: modelID, primaryModelURL: modelURL,
+                sourceAudioURL: sharedClipAudioCache.audioResult.audioURL, duration: duration,
+                scratchDirectory: scratchURL, performanceProfile: performanceProfile,
+                learnedPolicy: effectiveLearnedPolicy, requestID: requestID
+            )
+            let retainedSecondaryURL = preparedEmptyGaps.flatMap {
+                installedWhisperMenuModelURL(for: $0.secondaryModelID)
+            }
             let initialSTT2Postpass = try await performWhisperMenuSTT2Postpass(
                 primaryModelID: modelID,
                 primaryModelURL: modelURL,
@@ -1094,16 +1103,35 @@ extension ContentViewModel {
                 usesLoRA: effectiveUsesLoRA,
                 usesDL: effectiveUsesDL,
                 learnedPolicy: effectiveLearnedPolicy,
-                requestID: requestID
+                requestID: requestID,
+                retainSecondaryForEmptyGaps: preparedEmptyGaps?.needsSecondaryModel == true
+                    ? preparedEmptyGaps?.secondaryModelID : nil
             )
-            let stt2Postpass = try await recoverWhisperEmptySubtitleGaps(
-                after: initialSTT2Postpass, primaryPacket: lastPacket,
-                primaryModelID: modelID, primaryModelURL: modelURL,
-                sourceAudioURL: sharedClipAudioCache.audioResult.audioURL,
-                duration: duration, scratchDirectory: scratchURL,
-                performanceProfile: performanceProfile, learnedPolicy: effectiveLearnedPolicy,
-                requestID: requestID
-            )
+            let stt2Postpass: WhisperMenuSTT2PostpassResult
+            do {
+                stt2Postpass = try await recoverWhisperEmptySubtitleGaps(
+                    after: initialSTT2Postpass, prepared: preparedEmptyGaps, primaryPacket: lastPacket,
+                    primaryModelID: modelID, primaryModelURL: modelURL,
+                    sourceAudioURL: sharedClipAudioCache.audioResult.audioURL,
+                    duration: duration, scratchDirectory: scratchURL,
+                    performanceProfile: performanceProfile, learnedPolicy: effectiveLearnedPolicy,
+                    requestID: requestID
+                )
+            } catch {
+                if isCurrentWhisperRecognitionRequest(requestID), let retainedSecondaryURL {
+                    await whisperSTT2CandidatePrewarmRuntime.clearCachedModel(at: retainedSecondaryURL)
+                }
+                throw error
+            }
+            if isCurrentWhisperRecognitionRequest(requestID), let retainedSecondaryURL {
+                await whisperSTT2CandidatePrewarmRuntime.clearCachedModel(at: retainedSecondaryURL)
+                try checkWhisperRecognitionRequest(requestID)
+                logAutomation("whisper_empty_gap_secondary_cache_released", fields: [
+                    "request_id": .string(requestID.uuidString),
+                    "stt2_model_id": .string(preparedEmptyGaps?.secondaryModelID.rawValue ?? ""),
+                    "reason": .string("postprocessing_finished")
+                ])
+            }
             var rawSnapshotFields: [String: AutomationLogValue] = [
                 "stt_raw_snapshot_status": .string("not_saved")
             ]
@@ -1776,7 +1804,8 @@ extension ContentViewModel {
         usesLoRA: Bool,
         usesDL: Bool,
         learnedPolicy: LearnedSubtitlePolicyResolution,
-        requestID: UUID
+        requestID: UUID,
+        retainSecondaryForEmptyGaps: WhisperRecognitionModelID? = nil
     ) async throws -> WhisperMenuSTT2PostpassResult {
         try checkWhisperRecognitionRequest(requestID)
         let profile = DeviceResourceManager.currentProfile()
@@ -2028,6 +2057,23 @@ extension ContentViewModel {
                     totalAudioDuration: duration
                 )
                 let started = ProcessInfo.processInfo.systemUptime
+                // Keep model preparation inside total STT2 latency while making
+                // cold preparation distinguishable from actual decoder work.
+                logAutomation("whisper_menu_stt2_model_prepare_started", fields: [
+                    "request_id": .string(requestID.uuidString),
+                    "stt2_model_id": .string(stt2ModelID.rawValue)
+                ])
+                let preparation = try await whisperSTT2CandidatePrewarmRuntime.prepareSmallModel(from: stt2ModelURL)
+                try checkWhisperRecognitionRequest(requestID)
+                fields["stt2_model_prepare_elapsed_sec"] = .double(preparation.elapsed)
+                fields["stt2_model_prepare_cache_hit"] = .bool(preparation.cacheHit)
+                fields["stt2_model_prepare_joined_in_flight"] = .bool(preparation.joinedInFlight)
+                logAutomation("whisper_menu_stt2_model_prepare_completed", fields: [
+                    "request_id": .string(requestID.uuidString),
+                    "stt2_model_id": .string(stt2ModelID.rawValue),
+                    "elapsed_sec": .double(preparation.elapsed), "cache_hit": .bool(preparation.cacheHit),
+                    "joined_in_flight": .bool(preparation.joinedInFlight)
+                ])
                 let stream = await whisperSTT2CandidatePrewarmRuntime.transcribeSmallModelMediaProgressively(
                     mediaURL: sharedClipAudioCache.audioResult.audioURL,
                     modelFolder: stt2ModelURL,
@@ -2186,11 +2232,14 @@ extension ContentViewModel {
             fields["stt2_final_publish_count"] = .int(
                 assembly.replacedRowCount > 0 || assembly.insertedRowCount > 0 ? 1 : 0
             )
-            if let stt2ModelURL {
+            let retainForVerification = decision.mode == .fullComparison
+                && retainSecondaryForEmptyGaps == stt2ModelID && stt2ModelURL != nil
+            if let stt2ModelURL, !retainForVerification {
                 await whisperSTT2CandidatePrewarmRuntime.clearCachedModel(at: stt2ModelURL)
                 try checkWhisperRecognitionRequest(requestID)
             }
-            fields["stt2_runtime_cache_released"] = .bool(stt2ModelURL != nil)
+            fields["stt2_runtime_cache_released"] = .bool(stt2ModelURL != nil && !retainForVerification)
+            fields["stt2_runtime_cache_retained_for_empty_gaps"] = .bool(retainForVerification)
             logAutomation("whisper_menu_stt2_postpass_completed", fields: fields)
             return WhisperMenuSTT2PostpassResult(
                 laneStatus: .complete,

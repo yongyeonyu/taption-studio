@@ -64,6 +64,24 @@ source. Those Git actions still require explicit owner authorization.
 - Representative media may be Git-ignored and must be provisioned explicitly
   before interaction testing.
 
+## Test through Device Hub by default
+
+- Use Device Hub as the default interface for app UI and runtime testing on the
+  connected target iPad or iPhone, unless the user specifies another route.
+  Confirm the target device, open its live screen and exercise the requested
+  controls with representative media. Observe progress and the completed result.
+- Use the available computer-use tools to operate Device Hub. Canonical CLI
+  build/install, version/SHA readback, log collection and named automated tests
+  support this flow; they do not replace observing the live UI behavior.
+- If the device or Device Hub is unavailable, record the concrete blocker and
+  perform the useful simulator or automated checks available within scope.
+  Keep the physical gate unproved and report the fallback; do not silently count
+  it as a completed Device Hub test.
+- If screen recording is unsupported, retain a screenshot sequence and matching
+  session logs. Close only the behavior those observations actually demonstrate.
+  Distinguish Device Hub interactions from the owner's direct finger, trackpad
+  or listening observations.
+
 ## Execute only requested gates
 
 - Take device gates from the active release note, the current request and the

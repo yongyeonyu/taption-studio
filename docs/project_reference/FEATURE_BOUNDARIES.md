@@ -1631,11 +1631,20 @@ persistent setting, renderer, or speech engine is introduced.
 
 Auto Caption retains decoder words and VAD evidence through language packaging,
 then publishes timing exactly once through the frame-native final boundary
-owner. Its fixed order is `STT1 -> selective STT2 -> optional empty-gap recovery
-(STT1 candidates -> STT2 confirmation) -> language packaging once ->
+owner. The selective route is `STT1 -> selective STT2 -> optional empty-gap
+recovery (STT1 candidates -> STT2 confirmation) -> language packaging once ->
 word/speech-edge refinement -> learned readability timing -> short-gap boundary
 resolution -> exact-cut finalizer once -> publish`.
 
+- Full Whisper comparison preserves the STT1 baseline and may instead run
+  `STT1 -> empty-gap STT1 preparation -> release STT1 -> full STT2 comparison ->
+  empty-gap STT2 confirmation -> release STT2`, followed by the same final
+  packaging/publication sequence. The request-local `WhisperPreparedEmptyGapRecovery`
+  carries values only, never a graph or persistent state. Reuse requires the
+  same request, secondary model, source FPS, baseline rows and current empty
+  windows; changed edits/selection or a selective fallback discard the plan and
+  release the retained secondary graph before scanning again. The execution
+  adapter also releases the retained graph on early exits and cancellation.
 - `WhisperRecognitionEmptyGapRecovery.swift` owns the finite empty-gap pass:
   complement the completed cue coverage and protected edit ranges on the
   original frame grid, process at most 30 seconds per decoder input, release
