@@ -93,6 +93,34 @@ struct SpeechRuntimePreparedModelCacheTests {
         #expect(!replacement.cacheHit && replacement.resource == "fresh")
     }
 
+    @Test func cachedSecondaryCanBeReleasedWithoutCancellingPendingPrimary() async throws {
+        let cache = SpeechRuntimePreparedModelCache<String>()
+        _ = try await cache.acquire(key: "secondary") { "secondary" }
+
+        let primaryGate = Gate()
+        let primary = Task {
+            try await cache.acquire(key: "primary") { await primaryGate.load("primary") }
+        }
+        try await waitForWaiters(1, cache: cache, key: "primary")
+        for _ in 0..<500 {
+            if await primaryGate.loadCount == 1 { break }
+            try await Task.sleep(nanoseconds: 2_000_000)
+        }
+        #expect(await primaryGate.loadCount == 1)
+
+        #expect(await cache.invalidate(key: "secondary"))
+        #expect(await cache.pendingWaiterCount(for: "primary") == 1)
+        await primaryGate.open()
+
+        let preparedPrimary = try await primary.value
+        #expect(preparedPrimary.resource == "primary")
+        #expect(!preparedPrimary.cacheHit && !preparedPrimary.joinedInFlight)
+        #expect(await primaryGate.cancelledLoadCount == 0)
+        let warmPrimary = try await cache.acquire(key: "primary") { "unexpected reload" }
+        #expect(warmPrimary.cacheHit && warmPrimary.resource == "primary")
+        #expect(await primaryGate.loadCount == 1)
+    }
+
     @Test func failedPreparationCanBeRetried() async throws {
         let cache = SpeechRuntimePreparedModelCache<String>()
         await #expect(throws: Failure.self) {

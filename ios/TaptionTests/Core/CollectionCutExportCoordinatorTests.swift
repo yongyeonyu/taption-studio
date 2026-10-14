@@ -7,6 +7,21 @@ import Testing
 
 @MainActor
 struct CollectionCutExportCoordinatorTests {
+    @Test func continuedProgressIsMonotonicBelowCompletionAndPreservesFailure() {
+        var active = 0.0
+        active = CollectionCutExportCoordinator.monotonicActiveProgress(candidate: 0.25, previous: active)
+        active = CollectionCutExportCoordinator.monotonicActiveProgress(candidate: 0.1, previous: active)
+        #expect(active == 0.25)
+
+        // Recovered batches use the same aggregate fraction as rendered batches.
+        active = CollectionCutExportCoordinator.monotonicActiveProgress(candidate: 0.5, previous: active)
+        active = CollectionCutExportCoordinator.monotonicActiveProgress(candidate: 1, previous: active)
+        #expect(active == 0.99)
+        #expect(CollectionCutExportCoordinator.terminalProgress(after: active, succeeded: false) == 0.99)
+        #expect(CollectionCutExportCoordinator.terminalProgress(after: active, succeeded: true) == 1)
+        #expect(CollectionCutExportCoordinator.monotonicActiveProgress(candidate: .nan, previous: active) == active)
+    }
+
     @Test func iPadPresentationCarriesLiveProgressAndCancelAction() {
         var environment = EnvironmentValues()
         #expect(!environment.batchCaptionQueueCutExportPresentation.isRunning)
@@ -93,8 +108,9 @@ struct CollectionCutExportCoordinatorTests {
         try await store.save(job)
         let queue = BatchCaptionQueueCoordinator(store: store, usesContinuationLease: false)
         await queue.restoreIfNeeded()
-        let export = CollectionCutExportCoordinator(usesContinuationLease: false,
-            recoveryRootURL: directory.appendingPathComponent("receipts"))
+        let continuation = ContinuedAnalysisTaskCoordinator()
+        let export = CollectionCutExportCoordinator(recoveryRootURL: directory.appendingPathComponent("receipts"),
+            continuationCoordinator: continuation)
         export.pendingScope = .individual
         var preparing = false
         let destination = directory.appendingPathComponent("output")
@@ -102,11 +118,28 @@ struct CollectionCutExportCoordinatorTests {
             preparing = true
             while true { try await Task.sleep(nanoseconds: 10_000_000) }
         }, protectEditor: {}, canvas: .default)
+        defer { export.cancel() }
         for _ in 0..<200 where !preparing { try await Task.sleep(nanoseconds: 10_000_000) }
         #expect(preparing && export.isRunning && queue.isForegroundDocumentLocked)
+        #expect(continuation.isActive && export.activeContinuationLease != nil)
+        let operationID = try #require(export.activeOperationID)
+        func continuationProgress() throws -> Double {
+            let owners = try #require(Mirror(reflecting: continuation).children.first {
+                $0.label == "progressByOwnerByComponent"
+            }?.value as? [ContinuedAnalysisComponent: [UUID: Double]])
+            return try #require(owners[.captionQueue]?.values.first)
+        }
+        #expect(try continuationProgress() == 0)
+        export.publishActiveProgress(0.4, operationID: operationID)
+        #expect(export.progress == 0.4)
+        #expect(try continuationProgress() == 0.4)
         export.cancel()
+        export.publishActiveProgress(0.9, operationID: operationID)
+        #expect(export.progress == 0.4)
+        #expect(try continuationProgress() == 0.4)
         for _ in 0..<200 where export.isRunning { try await Task.sleep(nanoseconds: 10_000_000) }
         #expect(!export.isRunning && !queue.isForegroundDocumentLocked)
+        #expect(!continuation.isActive)
         #expect(queue.job.items == [item])
         let files = try FileManager.default.contentsOfDirectory(at: destination, includingPropertiesForKeys: nil)
         let journal = try #require(files.first { $0.pathExtension == "json" })

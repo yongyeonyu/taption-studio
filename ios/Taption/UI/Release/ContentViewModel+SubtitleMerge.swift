@@ -19,6 +19,42 @@ extension ContentViewModel {
             .joined(separator: "\n")
     }
 
+    private func mergedLineMetadata(
+        from segments: [SubtitleSegment],
+        mergeStyle: SubtitleMergeStyle,
+        primary: SubtitleSegment,
+        secondary: SubtitleSegment?
+    ) -> (speakerLineAssignments: [String?]?, speakerAvatarLinePerformances: [SpeakerAvatarCuePerformance?]?) {
+        guard mergeStyle == .multiLine else {
+            return (
+                primary.speakerLineAssignments ?? secondary?.speakerLineAssignments,
+                primary.speakerAvatarLinePerformances ?? secondary?.speakerAvatarLinePerformances
+            )
+        }
+
+        // Multi-line merge emits one normalized display line per non-empty
+        // source cue. Preserve each cue's line-zero metadata at the matching
+        // output line, including nil slots between populated entries.
+        let contributingSegments = segments.filter {
+            !normalizedMergeText([$0.text]).isEmpty
+        }
+        let hasLineAssignments = contributingSegments.contains {
+            $0.speakerLineAssignments?.contains(where: { $0 != nil }) == true
+        }
+        let assignments: [String?]? = hasLineAssignments
+            ? contributingSegments.map {
+                $0.speakerLineAssignments?.first ?? $0.speaker
+            }
+            : nil
+        let hasAvatarPerformances = contributingSegments.contains {
+            $0.speakerAvatarPerformance(at: 0) != nil
+        }
+        let performances: [SpeakerAvatarCuePerformance?]? = hasAvatarPerformances
+            ? contributingSegments.map { $0.speakerAvatarPerformance(at: 0) }
+            : nil
+        return (assignments, performances)
+    }
+
     private func mergedSubtitleFrameRange(
         for segments: [SubtitleSegment]
     ) -> SubtitleBoundaryFrameRange? {
@@ -110,6 +146,12 @@ extension ContentViewModel {
            let keepIndex = proposal.previewSubtitles.firstIndex(where: { $0.id == proposal.keepSegmentID && !$0.isGap }) {
             var previewRows = proposal.previewSubtitles
             let keep = previewRows[keepIndex]
+            let lineMetadata = mergedLineMetadata(
+                from: ordered,
+                mergeStyle: mergeStyle,
+                primary: keep,
+                secondary: secondary
+            )
             let mergedFrameRange = mergedSubtitleFrameRange(for: ordered)
             let originalStart = mergedFrameRange.map {
                 FrameClockSync.time(
@@ -130,9 +172,8 @@ extension ContentViewModel {
                 end: originalEnd,
                 text: mergedText.isEmpty ? keep.text : mergedText,
                 speaker: keep.speaker ?? secondary?.speaker,
-                speakerLineAssignments: keep.speakerLineAssignments ?? secondary?.speakerLineAssignments,
-                speakerAvatarLinePerformances: keep.speakerAvatarLinePerformances
-                    ?? secondary?.speakerAvatarLinePerformances,
+                speakerLineAssignments: lineMetadata.speakerLineAssignments,
+                speakerAvatarLinePerformances: lineMetadata.speakerAvatarLinePerformances,
                 isGap: false,
                 source: keep.source ?? secondary?.source
             ))
@@ -255,6 +296,12 @@ extension ContentViewModel {
             ?? left
         let secondary = ordered.first(where: { $0.id != primary.id }) ?? right
         let removedSegmentIDs = [left.id, right.id].filter { $0 != primary.id }
+        let lineMetadata = mergedLineMetadata(
+            from: ordered,
+            mergeStyle: mergeStyle,
+            primary: primary,
+            secondary: secondary
+        )
         let mergedFrameRange = mergedSubtitleFrameRange(for: ordered)
         let mergedStart = mergedFrameRange.map {
             FrameClockSync.time(
@@ -278,9 +325,8 @@ extension ContentViewModel {
             end: max(mergedStart, mergedEnd),
             text: mergedText.isEmpty ? primary.text : mergedText,
             speaker: primary.speaker ?? secondary.speaker,
-            speakerLineAssignments: primary.speakerLineAssignments ?? secondary.speakerLineAssignments,
-            speakerAvatarLinePerformances: primary.speakerAvatarLinePerformances
-                ?? secondary.speakerAvatarLinePerformances,
+            speakerLineAssignments: lineMetadata.speakerLineAssignments,
+            speakerAvatarLinePerformances: lineMetadata.speakerAvatarLinePerformances,
             isGap: false,
             source: primary.source ?? secondary.source
         ))
@@ -661,6 +707,12 @@ extension ContentViewModel {
         let removedSegmentIDs = ordered
             .map { $0.id }
             .filter { $0 != anchor.id }
+        let lineMetadata = mergedLineMetadata(
+            from: ordered,
+            mergeStyle: mergeStyle,
+            primary: anchor,
+            secondary: fallback
+        )
         let fps = videoState.normalizedFPS
         let selectionRange = SubtitleBoundaryFrameRange(
             startFrame: selection.startFrame,
@@ -679,9 +731,8 @@ extension ContentViewModel {
             end: FrameClockSync.time(for: mergedFrameRange.endFrame, fps: fps),
             text: mergedText.isEmpty ? anchor.text : mergedText,
             speaker: anchor.speaker ?? fallback?.speaker,
-            speakerLineAssignments: anchor.speakerLineAssignments ?? fallback?.speakerLineAssignments,
-            speakerAvatarLinePerformances: anchor.speakerAvatarLinePerformances
-                ?? fallback?.speakerAvatarLinePerformances,
+            speakerLineAssignments: lineMetadata.speakerLineAssignments,
+            speakerAvatarLinePerformances: lineMetadata.speakerAvatarLinePerformances,
             isGap: false,
             source: anchor.source ?? fallback?.source
         ))

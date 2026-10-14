@@ -476,6 +476,10 @@ struct ContentViewModelClearCacheTests {
 }
 
 private final class ProjectDeletionFailingFileManager: FileManager, @unchecked Sendable {
+    override func moveItem(at srcURL: URL, to dstURL: URL) throws {
+        throw CocoaError(.fileWriteNoPermission)
+    }
+
     override func removeItem(at URL: URL) throws {
         throw CocoaError(.fileWriteNoPermission)
     }

@@ -215,6 +215,10 @@ extension ContentViewModel {
     /// the field log explains the switch. Returns whether anything changed.
     @discardableResult
     func resolveWhisperRecognitionSelectionForInstalledModels(reason: String) -> Bool {
+        guard !whisperMenuSavedSelectionAwaitingModelRestore
+                || !whisperRecognitionMenuState.installedModelIDs.isEmpty else {
+            return false
+        }
         let previousOrder = whisperRecognitionMenuState.modelSelectionOrder
         let resolution = SpeechRecognitionInstalledModelResolution.resolving(
             order: previousOrder,
@@ -374,6 +378,8 @@ extension ContentViewModel {
                         "status": .string("storage_state_changed")
                     ]
                 )
+                self.whisperMenuSavedSelectionAwaitingModelRestore = false
+                self.adoptWhisperRecognitionLaunchDefaultForInstalledModels(reason: reason)
                 self.prewarmSelectedWhisperRecognitionModelForEditorReady(
                     environment: prewarmEnvironment
                 )
@@ -391,6 +397,7 @@ extension ContentViewModel {
         reason: String
     ) {
         guard !restored.installedModelIDs.isEmpty else {
+            whisperMenuSavedSelectionAwaitingModelRestore = false
             logAutomation(
                 "whisper_menu_model_cache_restore_skipped",
                 fields: [
@@ -409,6 +416,7 @@ extension ContentViewModel {
                     "status": .string("empty")
                 ]
             )
+            adoptWhisperRecognitionLaunchDefaultForInstalledModels(reason: reason)
             return
         }
 
@@ -447,6 +455,7 @@ extension ContentViewModel {
                 "status": .string("ok")
             ]
         )
+        whisperMenuSavedSelectionAwaitingModelRestore = false
         if didForceModelStorageFixture {
             // Launch hydration can finish after the UI-test fixture has pinned
             // Small. Keep that deterministic choice and never prewarm the fake

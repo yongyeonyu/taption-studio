@@ -48,14 +48,19 @@ final class CollectionCutExportCoordinator: ObservableObject {
     @Published private(set) var isRunning = false
     @Published private(set) var progress: Double = 0
     private var task: Task<Void, Never>?
+    private(set) var activeOperationID: UUID?
+    private(set) var activeContinuationLease: ContinuedAnalysisTaskLease?
     private var observers = Set<AnyCancellable>()
     private let usesContinuationLease: Bool
+    private let continuationCoordinator: ContinuedAnalysisTaskCoordinator
     private let recoveryRootURL: URL
     var pendingScope: Scope?
     var pendingPhotosDelivery = false
 
-    init(usesContinuationLease: Bool = true, recoveryRootURL: URL? = nil) {
+    init(usesContinuationLease: Bool = true, recoveryRootURL: URL? = nil,
+         continuationCoordinator: ContinuedAnalysisTaskCoordinator = .shared) {
         self.usesContinuationLease = usesContinuationLease
+        self.continuationCoordinator = continuationCoordinator
         self.recoveryRootURL = recoveryRootURL ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("CollectionCutExportReceipts", isDirectory: true)
         for name in [Notification.Name.taptionContinuedAnalysisExpired,
@@ -66,7 +71,8 @@ final class CollectionCutExportCoordinator: ObservableObject {
         }
         NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification).sink { [weak self] _ in
             Task { @MainActor in
-                if !ContinuedAnalysisTaskCoordinator.shared.allowsBackgroundGPU { self?.cancel() }
+                guard let self else { return }
+                if !self.continuationCoordinator.allowsBackgroundGPU { self.cancel() }
             }
         }.store(in: &observers)
         NotificationCenter.default.publisher(for: ProcessInfo.thermalStateDidChangeNotification).sink { [weak self] _ in
@@ -76,7 +82,38 @@ final class CollectionCutExportCoordinator: ObservableObject {
         }.store(in: &observers)
     }
 
-    func cancel() { task?.cancel() }
+    func cancel() {
+        activeOperationID = nil
+        task?.cancel()
+    }
+
+    nonisolated static func monotonicActiveProgress(candidate: Double, previous: Double) -> Double {
+        let boundedPrevious = previous.isFinite ? min(0.99, max(0, previous)) : 0
+        guard candidate.isFinite else { return boundedPrevious }
+        return max(boundedPrevious, min(0.99, max(0, candidate)))
+    }
+
+    nonisolated static func terminalProgress(after previous: Double, succeeded: Bool) -> Double {
+        succeeded ? 1 : (previous.isFinite ? min(0.99, max(0, previous)) : 0)
+    }
+
+    func publishActiveProgress(_ candidate: Double, operationID: UUID,
+                               lease: ContinuedAnalysisTaskLease? = nil) {
+        guard activeOperationID == operationID else { return }
+        progress = Self.monotonicActiveProgress(candidate: candidate, previous: progress)
+        if let lease = lease ?? activeContinuationLease {
+            continuationCoordinator.update(.captionQueue, progress: progress, lease: lease)
+        }
+    }
+
+    private func publishTerminalProgress(succeeded: Bool, operationID: UUID,
+                                         lease: ContinuedAnalysisTaskLease?) {
+        guard activeOperationID == operationID else { return }
+        progress = Self.terminalProgress(after: progress, succeeded: succeeded)
+        if let lease {
+            continuationCoordinator.update(.captionQueue, progress: progress, lease: lease)
+        }
+    }
 
     @discardableResult
     func start(queue: BatchCaptionQueueCoordinator, directory: URL,
@@ -96,8 +133,10 @@ final class CollectionCutExportCoordinator: ObservableObject {
         queue.beginForegroundOpen(id)
         isRunning = true
         progress = 0
+        activeOperationID = id
         let lease = usesContinuationLease
-            ? ContinuedAnalysisTaskCoordinator.shared.begin(components: [.captionQueue], requiresGPU: true) : nil
+            ? continuationCoordinator.begin(components: [.captionQueue], requiresGPU: true) : nil
+        activeContinuationLease = lease
         task = Task { @MainActor [weak self] in
             guard let self else { return }
             var outcome: Result<Void, Error> = .success(())
@@ -111,12 +150,21 @@ final class CollectionCutExportCoordinator: ObservableObject {
             defer {
                 accessed.forEach { $0.stopAccessingSecurityScopedResource() }
                 queue.finishForegroundOpen(id)
+                let succeeded: Bool
+                if case .success = outcome, journal.state == "completed" {
+                    succeeded = true
+                } else {
+                    succeeded = false
+                }
+                self.publishTerminalProgress(succeeded: succeeded, operationID: id, lease: lease)
+                if self.activeOperationID == id { self.activeOperationID = nil }
                 self.isRunning = false
                 self.task = nil
                 if let lease {
-                    ContinuedAnalysisTaskCoordinator.shared.finish(.captionQueue,
-                        success: journal.state == "completed", lease: lease)
+                    continuationCoordinator.finish(.captionQueue,
+                        success: succeeded, lease: lease)
                 }
+                self.activeContinuationLease = nil
                 completion(outcome)
             }
             do {
@@ -182,7 +230,8 @@ final class CollectionCutExportCoordinator: ObservableObject {
                                 journal: &journal, directory: directory, text: Self.srt(cues))
                             try await Self.persist(journal, external: journalURL, receipt: receiptURL)
                         }
-                        self.progress = Double(index + 1) / Double(batches.count)
+                        self.publishActiveProgress(Double(index + 1) / Double(batches.count),
+                            operationID: id, lease: lease)
                         continue
                     }
                     var strategy = CollectionCutVideoExporter.Strategy.smartCut
@@ -198,7 +247,8 @@ final class CollectionCutExportCoordinator: ObservableObject {
                         directory: directory, renderSize: canvas.canvasSize(sourceSize: first.sourceSize), fps: first.outputFPS,
                         reportProgress: { [weak self] value in
                             await MainActor.run {
-                                self?.progress = (Double(index) + value) / Double(batches.count)
+                                self?.publishActiveProgress((Double(index) + value) / Double(batches.count),
+                                    operationID: id, lease: lease)
                             }
                         })
                     let proof = try await Task.detached(priority: .utility) {
@@ -225,16 +275,27 @@ final class CollectionCutExportCoordinator: ObservableObject {
                 }
                 try Task.checkCancellation()
                 journal.state = "completed"
-                self.progress = 1
-                queue.message = BatchCaptionQueueStrings.completed
             } catch {
                 outcome = .failure(error)
                 journal.state = error is CancellationError ? "cancelled" : "failed"
                 journal.error = String(describing: error)
                 queue.message = error is CancellationError ? BatchCaptionQueueStrings.stopped : error.localizedDescription
             }
-            do { try await Self.persist(journal, external: journalURL, receipt: receiptURL) }
-            catch { outcome = .failure(error); queue.message = error.localizedDescription }
+            do {
+                try Task.checkCancellation()
+                try await Self.persist(journal, external: journalURL, receipt: receiptURL)
+                try Task.checkCancellation()
+                if case .success = outcome, journal.state == "completed" {
+                    queue.message = BatchCaptionQueueStrings.completed
+                }
+            } catch {
+                outcome = .failure(error)
+                let wasCancelled = Task.isCancelled || error is CancellationError
+                journal.state = wasCancelled ? "cancelled" : "failed"
+                journal.error = error.localizedDescription
+                queue.message = wasCancelled ? BatchCaptionQueueStrings.stopped : error.localizedDescription
+                if wasCancelled { try? await Self.persist(journal, external: journalURL, receipt: receiptURL) }
+            }
         }
         return true
     }

@@ -205,7 +205,7 @@ final class HelpScreenshotCaptureUITests: XCTestCase {
             "Recorder acknowledgement never arrived for \(imageName)"
         )
         let deadline = Date().addingTimeInterval(max(1.5, recordSeconds - 0.5))
-        driveTutorialInteraction(imageName: imageName, marker: marker, in: app, until: deadline)
+        try driveTutorialInteraction(imageName: imageName, marker: marker, in: app, until: deadline)
         let after = try validatedFullScreenPNG(named: "\(imageName)-clip-after")
         XCTAssertNotEqual(
             Insecure.MD5.hash(data: before),
@@ -229,8 +229,12 @@ final class HelpScreenshotCaptureUITests: XCTestCase {
         marker: XCUIElement,
         in app: XCUIApplication,
         until deadline: Date
-    ) {
-        if imageName == "help-tutorial-01-welcome" || imageName == "help-tutorial-02-open-media" {
+    ) throws {
+        if imageName == "help-tutorial-02-open-media" {
+            try completeHelpTutorialFilesImport(in: app)
+            return
+        }
+        if imageName == "help-tutorial-01-welcome" {
             let open = app.descendants(matching: .any)["button.openVideo"].firstMatch
             if open.waitForExistence(timeout: 2), open.isHittable {
                 open.tap()
@@ -256,6 +260,170 @@ final class HelpScreenshotCaptureUITests: XCTestCase {
             directionIsForward.toggle()
             RunLoop.current.run(until: min(deadline, Date().addingTimeInterval(0.2)))
         }
+    }
+
+    @MainActor
+    private func completeHelpTutorialFilesImport(in app: XCUIApplication) throws {
+        let openFiles = app.descendants(matching: .any)["button.openFiles"].firstMatch
+        guard openFiles.waitForExistence(timeout: 10), openFiles.isHittable else {
+            XCTFail("Step 2 Files action is unavailable; no Photos substitute is accepted")
+            throw NSError(domain: "HelpTutorialFilesImport", code: 0,
+                          userInfo: [NSLocalizedDescriptionKey: "Home Files action is missing"])
+        }
+        openFiles.tap()
+
+        let importFiles = app.descendants(matching: .any)[
+            "button.batch_caption_queue.import.open_files"
+        ].firstMatch
+        guard importFiles.waitForExistence(timeout: 10), importFiles.isHittable else {
+            XCTFail("Step 2 Files import row did not appear")
+            throw NSError(domain: "HelpTutorialFilesImport", code: 1,
+                          userInfo: [NSLocalizedDescriptionKey: "Files import row is missing"])
+        }
+        importFiles.tap()
+
+        let pickerApps = waitForHelpDocumentPicker(primary: app, timeout: 15)
+        guard !pickerApps.isEmpty else {
+            XCTFail("Step 2 system Files picker did not appear")
+            throw NSError(domain: "HelpTutorialFilesImport", code: 2,
+                          userInfo: [NSLocalizedDescriptionKey: "Files picker is missing"])
+        }
+
+        guard tapHelpFilesPickerItem(named: ["Browse", "둘러보기"], in: pickerApps, timeout: 10),
+              tapHelpFilesPickerItem(
+                named: ["On My iPad", "On My iPhone", "나의 iPad", "나의 iPhone"],
+                in: pickerApps,
+                timeout: 10
+              ),
+              tapHelpFilesPickerItem(named: ["Taption Tests"], in: pickerApps, timeout: 10),
+              tapHelpFilesPickerItem(named: ["Help28OpenMedia"], in: pickerApps, timeout: 10) else {
+            XCTFail("Step 2 could not navigate Files to the staged Taption Tests fixture folder")
+            throw NSError(domain: "HelpTutorialFilesImport", code: 3,
+                          userInfo: [NSLocalizedDescriptionKey: "Staged fixture folder is unavailable in Files"])
+        }
+
+        guard tapHelpFilesPickerItem(
+            named: ["no_audio_fallback_8s.mp4", "no_audio_fallback_8s"],
+            in: pickerApps,
+            timeout: 20
+        ) else {
+            XCTFail("Step 2 video was not selected from the Files picker")
+            throw NSError(domain: "HelpTutorialFilesImport", code: 4,
+                          userInfo: [NSLocalizedDescriptionKey: "Files video item is unavailable"])
+        }
+
+        let open = firstHelpPickerElement(
+            labels: ["Open", "열기"],
+            in: pickerApps,
+            matching: .button
+        )
+        guard let open, open.waitForExistence(timeout: 10), open.isEnabled, open.isHittable else {
+            XCTFail("Step 2 Files picker did not offer an enabled Open action")
+            throw NSError(domain: "HelpTutorialFilesImport", code: 5,
+                          userInfo: [NSLocalizedDescriptionKey: "Files Open action is unavailable"])
+        }
+        open.tap()
+
+        let expectedVideo = "no_audio_fallback_8s.mp4"
+        let filename = app.descendants(matching: .any)["label.video.filename"].firstMatch
+        guard filename.waitForExistence(timeout: 30) else {
+            XCTFail("Step 2 Files import did not load the selected video")
+            throw NSError(domain: "HelpTutorialFilesImport", code: 6,
+                          userInfo: [NSLocalizedDescriptionKey: "Imported video filename is missing"])
+        }
+        XCTAssertTrue(
+            filesPickerValue(filename.label, matches: expectedVideo),
+            "Step 2 Files source mismatch: expected=\(expectedVideo), actual=\(filename.label)"
+        )
+
+        for cue in ["Fallback subtitle", "Edit without waveform"] {
+            let cueText = app.descendants(matching: .any).matching(
+                NSPredicate(format: "label CONTAINS[c] %@", cue)
+            ).firstMatch
+            XCTAssertTrue(
+                cueText.waitForExistence(timeout: 20),
+                "Step 2 same-stem SRT sidecar cue was not imported: \(cue)"
+            )
+        }
+    }
+
+    private func waitForHelpDocumentPicker(
+        primary app: XCUIApplication,
+        timeout: TimeInterval
+    ) -> [XCUIApplication] {
+        let candidates = [
+            XCUIApplication(bundleIdentifier: "com.apple.DocumentManager.DockFolderViewService"),
+            XCUIApplication(bundleIdentifier: "com.apple.DocumentsApp"),
+            XCUIApplication(bundleIdentifier: "com.apple.DocumentManager"),
+            app
+        ]
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if candidates.contains(where: { helpDocumentPickerChromeExists(in: $0) }) {
+                return candidates
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+        return []
+    }
+
+    private func helpDocumentPickerChromeExists(in app: XCUIApplication) -> Bool {
+        if app.collectionViews["File View"].firstMatch.exists { return true }
+        let cancel = app.buttons.matching(
+            NSPredicate(format: "label IN %@", ["Cancel", "취소"])
+        ).firstMatch
+        let browse = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label IN %@", ["Browse", "Recents", "둘러보기", "최근 항목"])
+        ).firstMatch
+        return cancel.exists && (browse.exists || app.searchFields.firstMatch.exists)
+    }
+
+    private func tapHelpFilesPickerItem(
+        named labels: [String],
+        in apps: [XCUIApplication],
+        timeout: TimeInterval
+    ) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            for picker in apps where helpDocumentPickerChromeExists(in: picker) {
+                let item = firstHelpPickerElement(labels: labels, in: [picker], matching: .any)
+                if let item, item.exists, item.isEnabled, item.isHittable {
+                    item.tap()
+                    return true
+                }
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.15))
+        }
+        return false
+    }
+
+    private func firstHelpPickerElement(
+        labels: [String],
+        in apps: [XCUIApplication],
+        matching type: XCUIElement.ElementType
+    ) -> XCUIElement? {
+        for picker in apps {
+            let query = type == .any ? picker.descendants(matching: .any) : picker.descendants(matching: type)
+            let exact = query.matching(NSPredicate(format: "label IN %@", labels)).firstMatch
+            if exact.exists { return exact }
+            if let stem = labels.last, stem.contains("no_audio") {
+                let contains = picker.descendants(matching: .cell).matching(
+                    NSPredicate(format: "label CONTAINS[c] %@", stem)
+                ).firstMatch
+                if contains.exists { return contains }
+            }
+        }
+        return nil
+    }
+
+    private func filesPickerValue(_ actual: String, matches expected: String) -> Bool {
+        let normalized = actual
+            .replacingOccurrences(of: "\u{00A0}", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        let expected = expected.lowercased()
+        let stem = URL(fileURLWithPath: expected).deletingPathExtension().lastPathComponent
+        return normalized == expected || normalized == stem || normalized.hasSuffix("/" + expected)
     }
 
     private func waitForFile(_ url: URL, timeout: TimeInterval) -> Bool {

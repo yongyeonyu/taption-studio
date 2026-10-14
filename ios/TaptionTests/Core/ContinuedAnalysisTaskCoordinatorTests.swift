@@ -46,18 +46,36 @@ struct ContinuedAnalysisTaskCoordinatorTests {
         )
     }
 
+    @Test func lateTaskCompletionUsesKnownTerminalOutcome() {
+        let succeeded = ContinuedAnalysisTaskTerminalOutcome.resolve(knownSuccess: true)
+        #expect(succeeded == .succeeded)
+        #expect(succeeded.reportsSuccess)
+        #expect(succeeded.shouldPublishCompletedProgress)
+
+        let failed = ContinuedAnalysisTaskTerminalOutcome.resolve(knownSuccess: false)
+        #expect(failed == .failed)
+        #expect(!failed.reportsSuccess)
+        #expect(!failed.shouldPublishCompletedProgress)
+
+        let unknown = ContinuedAnalysisTaskTerminalOutcome.resolve(knownSuccess: nil)
+        #expect(unknown == .unknown)
+        #expect(unknown.reportsSuccess)
+        #expect(!unknown.shouldPublishCompletedProgress)
+    }
+
     @Test func foregroundAnalysisDoesNotQueueADetachedSystemTask() throws {
         let source = try coordinatorSource()
         let requestStart = try #require(
             source.range(of: "let request = BGContinuedProcessingTaskRequest(")?.lowerBound
         )
         let requestEnd = try #require(
-            source[requestStart...].range(of: "request.requiredResources = []")?.upperBound
+            source[requestStart...].range(of: "request.requiredResources = requestedGPU ? .gpu : []")?.upperBound
         )
         let requestConfiguration = source[requestStart..<requestEnd]
 
         #expect(requestConfiguration.contains("request.strategy = .fail"))
         #expect(!requestConfiguration.contains("request.strategy = .queue"))
+        #expect(requestConfiguration.contains("request.requiredResources = requestedGPU ? .gpu : []"))
     }
 
     @Test func staleSystemTaskCannotAttachToOrExpireAnotherAnalysisSession() throws {
@@ -72,13 +90,15 @@ struct ContinuedAnalysisTaskCoordinatorTests {
 
         #expect(attachSource.contains("guard sessionIdentifier == task.identifier, isActive else"))
         #expect(attachSource.contains("continued_analysis_stale_task_ignored"))
+        #expect(attachSource.contains("terminalRecordsByIdentifier[task.identifier]"))
+        #expect(attachSource.contains("task.setTaskCompleted(success: outcome.reportsSuccess)"))
         #expect(
             attachSource.contains(
                 "guard coordinator.sessionIdentifier == task.identifier,\n                      coordinator.continuedTask === task else"
             )
         )
         #expect(attachSource.contains("continued_analysis_stale_expiration_ignored"))
-        #expect(attachSource.contains("task.setTaskCompleted(success: true)"))
+        #expect(attachSource.contains("task.progress.completedUnitCount = task.progress.totalUnitCount"))
     }
 
     @Test func physicalVADProofPublishesStartedAfterSchedulingWithAnObservationWindow() throws {
@@ -117,12 +137,27 @@ struct ContinuedAnalysisTaskCoordinatorTests {
         )
         let finishSource = source[finishStart..<attachStart]
 
+        #expect(finishSource.contains("if pendingComponents.isEmpty {"))
+        #expect(finishSource.contains("displayTitle: terminalDisplayTitle"))
+        #expect(finishSource.contains("} else {\n            publishProgress()"))
+        #expect(!finishSource.contains("publishProgress()\n        guard pendingComponents.isEmpty"))
+
+        let completeStart = try #require(
+            source.range(of: "    private func completeSession(")?.lowerBound
+        )
+        let rememberStart = try #require(
+            source[completeStart...].range(of: "    private func rememberTerminalRecord(")?.lowerBound
+        )
+        let completionSource = source[completeStart..<rememberStart]
         #expect(
-            finishSource.contains(
-                "if pendingComponents.isEmpty {\n            completeSession(success: componentFailures.isEmpty)\n        } else {\n            publishProgress()"
+            completionSource.contains(
+                "let outcome = ContinuedAnalysisTaskTerminalOutcome.resolve(knownSuccess: success)"
             )
         )
-        #expect(!finishSource.contains("publishProgress()\n        guard pendingComponents.isEmpty"))
+        #expect(completionSource.contains("if outcome.shouldPublishCompletedProgress"))
+        #expect(completionSource.contains("continuedTask.updateTitle(terminalTitle, subtitle: \"100% complete\")"))
+        #expect(completionSource.contains("continuedTask.setTaskCompleted(success: outcome.reportsSuccess)"))
+        #expect(!completionSource.contains("continuedTask.progress.completedUnitCount = 1_000"))
     }
 
     @Test @MainActor func ownerLeasePreventsStaleOrCrossOperationCompletion() {

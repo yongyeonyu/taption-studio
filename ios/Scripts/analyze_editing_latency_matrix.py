@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate and summarize Taption's 35-case editing-latency device matrix."""
+"""Validate and summarize Taption's 39-case editing-latency device matrix."""
 
 from __future__ import annotations
 
@@ -17,7 +17,9 @@ CASE_IDS = (
     "D1", "D2", "D3", "D4",
     "E1", "E2", "E3", "E4", "E5", "E6", "E7", "E8", "E9",
     "F1", "F2", "F3", "F4", "F5",
-    "G1", "G2", "H1", "H2",
+    "G1", "G2",
+    "I1", "I2", "I3", "I4",
+    "H1", "H2",
 )
 
 TSV_FIELDS = (

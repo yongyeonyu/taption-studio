@@ -1953,6 +1953,7 @@ extension EditorCanvasView {
                     )
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(VideoSurfaceControlExclusion())
             }
             if let speakerSavePrompt = subtitleSpeakerSavePrompt {
                 ZStack {

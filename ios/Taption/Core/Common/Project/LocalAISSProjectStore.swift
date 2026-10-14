@@ -121,6 +121,34 @@ nonisolated enum TaptionProjectFolderTransferError: LocalizedError {
 }
 
 nonisolated struct LocalAISSProjectStore {
+    private struct ProjectDeletionJournal: Codable {
+        static let schemaVersion = 1
+        var schema = 1
+        let containerName: String
+        let projectFilename: String
+        let hasAssets: Bool
+    }
+
+    private static let deletionQuarantinePrefix = ".taption-project-delete-"
+    private static let deletionJournalFilename = "deletion.json"
+    private static let deletionCommitFilename = "committed.json"
+
+    private enum DeletionCommitState: Equatable {
+        case absent
+        case committed
+        case indeterminate
+    }
+
+    private struct ProjectDeletionRecoveryResult {
+        var blockedProjectPaths = Set<String>()
+        var hasUnattributedPendingDeletion = false
+
+        func preservesRecentEntry(at url: URL) -> Bool {
+            hasUnattributedPendingDeletion
+                || blockedProjectPaths.contains(LocalAISSProjectStore.canonicalPath(url))
+        }
+    }
+
     let projectDirectoryURL: URL
     private let fileManager: FileManager
 
@@ -156,6 +184,7 @@ nonisolated struct LocalAISSProjectStore {
     }
 
     func projectFiles() -> [LocalAISSProjectFile] {
+        let recovery = recoverPendingProjectDeletions()
         guard let urls = try? fileManager.contentsOfDirectory(
             at: projectDirectoryURL,
             includingPropertiesForKeys: [.contentModificationDateKey, .isDirectoryKey],
@@ -169,6 +198,7 @@ nonisolated struct LocalAISSProjectStore {
             let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .isDirectoryKey])
             if values?.isDirectory == true {
                 if let projectURL = managedProjectURL(in: url) {
+                    guard !recovery.blockedProjectPaths.contains(Self.canonicalPath(projectURL)) else { continue }
                     projectURLs.append(projectURL)
                 }
             }
@@ -708,12 +738,18 @@ nonisolated struct LocalAISSProjectStore {
             throw TaptionProjectFolderTransferError.missingAssets
         }
 
+        let oldStem = sourceProjectURL.deletingPathExtension().lastPathComponent
+        let newStem = uniqueProjectStem(preferred: safeFilenameStem(oldStem))
+        // Import collisions re-stem a native project. Preserve the validated
+        // frame snapshot before copying so a Photos-backed, caption-only FCPXML
+        // can still reopen from its sidecar after that identity change.
+        let frameSnapshot = oldStem == newStem
+            ? nil
+            : try? frameSnapshotForIdentityChange(projectURL: sourceProjectURL)
         try fileManager.createDirectory(
             at: projectDirectoryURL,
             withIntermediateDirectories: true
         )
-        let oldStem = sourceProjectURL.deletingPathExtension().lastPathComponent
-        let newStem = uniqueProjectStem(preferred: safeFilenameStem(oldStem))
         let destinationFolderURL = projectDirectoryURL
             .appendingPathComponent(newStem, isDirectory: true)
         let destinationProjectURL = destinationFolderURL
@@ -742,6 +778,7 @@ nonisolated struct LocalAISSProjectStore {
                     oldStem: oldStem,
                     newStem: newStem
                 )
+                try saveFrameSnapshot(frameSnapshot, to: destinationProjectURL)
                 rewriteManifestAfterStemChange(
                     projectURL: destinationProjectURL,
                     oldStem: oldStem,
@@ -765,6 +802,10 @@ nonisolated struct LocalAISSProjectStore {
               Self.canonicalPath(projectURL.deletingLastPathComponent().deletingLastPathComponent())
                 == Self.canonicalPath(projectDirectoryURL),
               Self.canonicalPath(projectURL).hasPrefix(Self.canonicalPath(projectDirectoryURL) + "/") else { return false }
+        let recovery = recoverPendingProjectDeletions()
+        guard !recovery.blockedProjectPaths.contains(Self.canonicalPath(projectURL)) else {
+            throw Self.projectDeletionFailure(code: 2)
+        }
         switch projectURL.pathExtension.lowercased() {
         case "fcpxml":
             return try deleteFCPXMLProject(at: projectURL)
@@ -776,6 +817,10 @@ nonisolated struct LocalAISSProjectStore {
     /// Inaccessible projects must remain available for a later deletion retry.
     /// fileExists returns false for both missing files and denied traversal.
     func isProjectMissing(at url: URL) throws -> Bool {
+        // A native file in an uncommitted quarantine is recoverable, even when
+        // this attempt cannot yet move it back. Do not let the home catalog
+        // purge the entry while rollback remains pending.
+        if recoverPendingProjectDeletions().preservesRecentEntry(at: url) { return false }
         do {
             _ = try fileManager.attributesOfItem(atPath: url.path)
             return false
@@ -810,12 +855,303 @@ nonisolated struct LocalAISSProjectStore {
         let containerURL = projectURL.deletingLastPathComponent().standardizedFileURL
         guard try !isProjectMissing(at: projectURL) else { return false }
         let assets = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: projectURL)
-        if fileManager.fileExists(atPath: assets.path) { try fileManager.removeItem(at: assets) }
-        try fileManager.removeItem(at: projectURL)
-        if try fileManager.contentsOfDirectory(atPath: containerURL.path).isEmpty {
-            try fileManager.removeItem(at: containerURL)
+        let hasAssets = fileManager.fileExists(atPath: assets.path)
+        try fileManager.createDirectory(at: projectDirectoryURL, withIntermediateDirectories: true)
+        let quarantine = projectDirectoryURL.appendingPathComponent(
+            Self.deletionQuarantinePrefix + UUID().uuidString, isDirectory: true)
+        try fileManager.createDirectory(at: quarantine, withIntermediateDirectories: false)
+        let journalURL = quarantine.appendingPathComponent(Self.deletionJournalFilename)
+        let commitURL = quarantine.appendingPathComponent(Self.deletionCommitFilename)
+        let journal = ProjectDeletionJournal(
+            containerName: containerURL.lastPathComponent,
+            projectFilename: projectURL.lastPathComponent,
+            hasAssets: hasAssets
+        )
+        do {
+            try Self.writeDeletionJournal(journal, to: journalURL)
+            // Stage the document first so an interruption never leaves a
+            // visible FCPXML whose required edit assets have already vanished.
+            try fileManager.moveItem(at: projectURL, to: quarantine.appendingPathComponent(projectURL.lastPathComponent))
+            if hasAssets {
+                try fileManager.moveItem(at: assets, to: quarantine.appendingPathComponent(assets.lastPathComponent))
+            }
+            do {
+                try Self.writeDeletionJournal(journal, to: commitURL)
+            } catch let commitWriteError {
+                switch readDeletionCommitState(at: commitURL, expected: journal, quarantine: quarantine) {
+                case .committed:
+                    cleanupCommittedDeletion(in: quarantine, journal: journal)
+                    removeEmptyProjectContainerIfPossible(containerURL)
+                    return true
+                case .absent:
+                    throw commitWriteError
+                case .indeterminate:
+                    throw Self.projectDeletionFailure(code: 3, primaryError: commitWriteError)
+                }
+            }
+        } catch let primaryError {
+            switch readDeletionCommitState(at: commitURL, expected: journal, quarantine: quarantine) {
+            case .committed:
+                cleanupCommittedDeletion(in: quarantine, journal: journal)
+                removeEmptyProjectContainerIfPossible(containerURL)
+                return true
+            case .indeterminate:
+                // The marker may have reached disk. Preserve the staged pair
+                // until recovery can establish whether deletion committed.
+                throw Self.projectDeletionFailure(code: 3, primaryError: primaryError)
+            case .absent:
+                break
+            }
+            do {
+                try restoreUncommittedDeletion(in: quarantine, journal: journal)
+            } catch let rollbackError {
+                throw Self.projectDeletionFailure(
+                    code: 1,
+                    underlyingError: rollbackError,
+                    primaryError: primaryError
+                )
+            }
+            try? fileManager.removeItem(at: quarantine)
+            throw primaryError
         }
+        // Once both native paths are staged and the durable commit marker is
+        // present, cleanup can retry later without making the project visible.
+        cleanupCommittedDeletion(in: quarantine, journal: journal)
+        removeEmptyProjectContainerIfPossible(containerURL)
         return true
+    }
+
+    private func recoverPendingProjectDeletions() -> ProjectDeletionRecoveryResult {
+        var result = ProjectDeletionRecoveryResult()
+        let entries: [URL]
+        do {
+            entries = try fileManager.contentsOfDirectory(
+                at: projectDirectoryURL, includingPropertiesForKeys: [.isDirectoryKey], options: [])
+        } catch {
+            let failure = error as NSError
+            if failure.domain == NSCocoaErrorDomain,
+               [NSFileReadNoSuchFileError, NSFileNoSuchFileError].contains(failure.code) {
+                return result
+            }
+            result.hasUnattributedPendingDeletion = true
+            return result
+        }
+        for quarantine in entries where quarantine.lastPathComponent.hasPrefix(Self.deletionQuarantinePrefix) {
+            let values = try? quarantine.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+            guard values?.isDirectory == true, values?.isSymbolicLink != true,
+                  Self.isDeletionQuarantineName(quarantine.lastPathComponent) else {
+                // An interrupted or foreign quarantine name cannot establish
+                // a deletion outcome. Preserve its data and affected recents;
+                // never follow a symbolic link to inspect unrelated contents.
+                if values?.isDirectory == true, values?.isSymbolicLink != true {
+                    result.hasUnattributedPendingDeletion = hasNonemptyOrUnreadableDeletionQuarantine(quarantine)
+                        || result.hasUnattributedPendingDeletion
+                } else {
+                    result.hasUnattributedPendingDeletion = true
+                }
+                continue
+            }
+            do {
+                let journalURL = quarantine.appendingPathComponent(Self.deletionJournalFilename)
+                guard fileManager.fileExists(atPath: journalURL.path) else {
+                    // Cleanup can remove the intent after the committed data
+                    // has already been deleted. The marker is a duplicate,
+                    // validated recovery source for that final cleanup step.
+                    let commitURL = quarantine.appendingPathComponent(Self.deletionCommitFilename)
+                    if fileManager.fileExists(atPath: commitURL.path) {
+                        let committedJournal = try JSONDecoder().decode(
+                            ProjectDeletionJournal.self,
+                            from: Data(contentsOf: commitURL)
+                        )
+                        try validateDeletionJournal(committedJournal, quarantine: quarantine)
+                        guard readDeletionCommitState(at: commitURL, expected: committedJournal, quarantine: quarantine) == .committed else {
+                            result.hasUnattributedPendingDeletion = hasNonemptyOrUnreadableDeletionQuarantine(quarantine)
+                                || result.hasUnattributedPendingDeletion
+                            continue
+                        }
+                        cleanupCommittedDeletion(in: quarantine, journal: committedJournal)
+                        continue
+                    }
+                    if (try? fileManager.contentsOfDirectory(atPath: quarantine.path).isEmpty) == true {
+                        try? fileManager.removeItem(at: quarantine)
+                    } else {
+                        result.hasUnattributedPendingDeletion = true
+                    }
+                    continue
+                }
+                let journal = try JSONDecoder().decode(ProjectDeletionJournal.self, from: Data(contentsOf: journalURL))
+                try validateDeletionJournal(journal, quarantine: quarantine)
+                let projectURL = projectDirectoryURL
+                    .appendingPathComponent(journal.containerName, isDirectory: true)
+                    .appendingPathComponent(journal.projectFilename)
+                switch readDeletionCommitState(
+                    at: quarantine.appendingPathComponent(Self.deletionCommitFilename),
+                    expected: journal,
+                    quarantine: quarantine
+                ) {
+                case .committed:
+                    cleanupCommittedDeletion(in: quarantine, journal: journal)
+                case .absent:
+                    do {
+                        try restoreUncommittedDeletion(in: quarantine, journal: journal)
+                        try? fileManager.removeItem(at: quarantine)
+                    } catch {
+                        result.blockedProjectPaths.insert(Self.canonicalPath(projectURL))
+                    }
+                case .indeterminate:
+                    result.blockedProjectPaths.insert(Self.canonicalPath(projectURL))
+                }
+            } catch {
+                // Corrupt or foreign quarantine state is retained untouched.
+                if hasNonemptyOrUnreadableDeletionQuarantine(quarantine) {
+                    result.hasUnattributedPendingDeletion = true
+                }
+            }
+        }
+        return result
+    }
+
+    private func hasNonemptyOrUnreadableDeletionQuarantine(_ quarantine: URL) -> Bool {
+        do {
+            return try !fileManager.contentsOfDirectory(atPath: quarantine.path).isEmpty
+        } catch {
+            return true
+        }
+    }
+
+    private func validateDeletionJournal(_ journal: ProjectDeletionJournal, quarantine: URL) throws {
+        let rootPath = Self.canonicalPath(projectDirectoryURL)
+        let containerURL = projectDirectoryURL.appendingPathComponent(journal.containerName, isDirectory: true)
+        let containerValues = try? fileManager.attributesOfItem(atPath: containerURL.path)
+        let containerIsSymlink = (containerValues?[.type] as? FileAttributeType) == .typeSymbolicLink
+        guard journal.schema == ProjectDeletionJournal.schemaVersion,
+              Self.isSinglePathComponent(journal.containerName),
+              Self.isSinglePathComponent(journal.projectFilename),
+              journal.projectFilename.lowercased().hasSuffix(".fcpxml"),
+              Self.canonicalPath(containerURL).hasPrefix(rootPath + "/"),
+              !containerIsSymlink,
+              Self.canonicalPath(quarantine.deletingLastPathComponent()) == Self.canonicalPath(projectDirectoryURL),
+              Self.canonicalPath(quarantine).hasPrefix(Self.canonicalPath(projectDirectoryURL) + "/"),
+              Self.isDeletionQuarantineName(quarantine.lastPathComponent) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+    }
+
+    private func restoreUncommittedDeletion(in quarantine: URL, journal: ProjectDeletionJournal) throws {
+        try validateDeletionJournal(journal, quarantine: quarantine)
+        let container = projectDirectoryURL.appendingPathComponent(journal.containerName, isDirectory: true)
+        let project = container.appendingPathComponent(journal.projectFilename)
+        let stagedProject = quarantine.appendingPathComponent(journal.projectFilename)
+        let assets = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: project)
+        try fileManager.createDirectory(at: container, withIntermediateDirectories: true)
+        if journal.hasAssets {
+            let stagedAssets = quarantine.appendingPathComponent(assets.lastPathComponent)
+            if fileManager.fileExists(atPath: stagedAssets.path) {
+                guard !fileManager.fileExists(atPath: assets.path) else { throw CocoaError(.fileWriteFileExists) }
+                try fileManager.moveItem(at: stagedAssets, to: assets)
+            } else if !fileManager.fileExists(atPath: assets.path) {
+                throw CocoaError(.fileReadNoSuchFile)
+            }
+        }
+        if fileManager.fileExists(atPath: stagedProject.path) {
+            guard !fileManager.fileExists(atPath: project.path) else { throw CocoaError(.fileWriteFileExists) }
+            try fileManager.moveItem(at: stagedProject, to: project)
+        } else if !fileManager.fileExists(atPath: project.path) {
+            throw CocoaError(.fileReadNoSuchFile)
+        }
+    }
+
+    private func cleanupCommittedDeletion(in quarantine: URL, journal: ProjectDeletionJournal) {
+        do {
+            try validateDeletionJournal(journal, quarantine: quarantine)
+            let commitURL = quarantine.appendingPathComponent(Self.deletionCommitFilename)
+            guard readDeletionCommitState(at: commitURL, expected: journal, quarantine: quarantine) == .committed else { return }
+            let stagedProject = quarantine.appendingPathComponent(journal.projectFilename)
+            if fileManager.fileExists(atPath: stagedProject.path) { try fileManager.removeItem(at: stagedProject) }
+            if journal.hasAssets {
+                let projectURL = projectDirectoryURL.appendingPathComponent(journal.containerName, isDirectory: true)
+                    .appendingPathComponent(journal.projectFilename)
+                let stagedAssets = quarantine.appendingPathComponent(
+                    TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: projectURL).lastPathComponent)
+                if fileManager.fileExists(atPath: stagedAssets.path) { try fileManager.removeItem(at: stagedAssets) }
+            }
+            let journalURL = quarantine.appendingPathComponent(Self.deletionJournalFilename)
+            if fileManager.fileExists(atPath: journalURL.path) {
+                try fileManager.removeItem(at: journalURL)
+            }
+            try fileManager.removeItem(at: commitURL)
+            try fileManager.removeItem(at: quarantine)
+        } catch {
+            // The committed marker remains with any undeleted data, so the next
+            // project listing or deletion retries cleanup without restoration.
+        }
+    }
+
+    private func readDeletionCommitState(
+        at url: URL,
+        expected journal: ProjectDeletionJournal,
+        quarantine: URL
+    ) -> DeletionCommitState {
+        do {
+            let data = try Data(contentsOf: url)
+            let marker = try JSONDecoder().decode(ProjectDeletionJournal.self, from: data)
+            try validateDeletionJournal(marker, quarantine: quarantine)
+            guard marker.containerName == journal.containerName,
+                  marker.projectFilename == journal.projectFilename,
+                  marker.hasAssets == journal.hasAssets,
+                  marker.schema == journal.schema else { return .indeterminate }
+            return .committed
+        } catch {
+            let failure = error as NSError
+            if failure.domain == NSCocoaErrorDomain,
+               [NSFileReadNoSuchFileError, NSFileNoSuchFileError].contains(failure.code) {
+                return .absent
+            }
+            return .indeterminate
+        }
+    }
+
+    private func removeEmptyProjectContainerIfPossible(_ containerURL: URL) {
+        do {
+            if try fileManager.contentsOfDirectory(atPath: containerURL.path).isEmpty {
+                try fileManager.removeItem(at: containerURL)
+            }
+        } catch {
+            // The native project is already logically deleted. Empty-container
+            // cleanup is opportunistic and must not turn success into failure.
+        }
+    }
+
+    private static func projectDeletionFailure(
+        code: Int,
+        underlyingError: Error? = nil,
+        primaryError: Error? = nil
+    ) -> CocoaError {
+        var diagnosticInfo: [String: Any] = [:]
+        if let underlyingError { diagnosticInfo[NSUnderlyingErrorKey] = underlyingError }
+        if let primaryError { diagnosticInfo["TaptionPrimaryDeletionError"] = primaryError }
+        let diagnostic = NSError(
+            domain: "Taption.LocalProjectDeletion",
+            code: code,
+            userInfo: diagnosticInfo
+        )
+        return CocoaError(.fileWriteNoPermission, userInfo: [NSUnderlyingErrorKey: diagnostic])
+    }
+
+    private static func writeDeletionJournal(_ journal: ProjectDeletionJournal, to url: URL) throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        try encoder.encode(journal).write(to: url, options: .atomic)
+    }
+
+    private static func isSinglePathComponent(_ value: String) -> Bool {
+        !value.isEmpty && value != "." && value != ".."
+            && !value.contains("/") && !value.contains("\\")
+    }
+
+    private static func isDeletionQuarantineName(_ value: String) -> Bool {
+        guard value.hasPrefix(deletionQuarantinePrefix) else { return false }
+        return UUID(uuidString: String(value.dropFirst(deletionQuarantinePrefix.count))) != nil
     }
 
     /// Owner V1: renames a managed project on disk. The result is always a

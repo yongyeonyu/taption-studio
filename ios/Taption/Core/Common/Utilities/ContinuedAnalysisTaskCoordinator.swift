@@ -75,6 +75,30 @@ nonisolated struct ContinuedAnalysisTaskLease: Hashable, Sendable {
     let components: Set<ContinuedAnalysisComponent>
 }
 
+nonisolated enum ContinuedAnalysisTaskTerminalOutcome: Equatable, Sendable {
+    case succeeded
+    case failed
+    case unknown
+
+    var reportsSuccess: Bool {
+        self != .failed
+    }
+
+    var shouldPublishCompletedProgress: Bool {
+        self == .succeeded
+    }
+
+    static func resolve(knownSuccess: Bool?) -> Self {
+        guard let knownSuccess else { return .unknown }
+        return knownSuccess ? .succeeded : .failed
+    }
+}
+
+private struct ContinuedAnalysisTaskTerminalRecord {
+    let outcome: ContinuedAnalysisTaskTerminalOutcome
+    let displayTitle: String
+}
+
 @MainActor
 final class ContinuedAnalysisTaskCoordinator {
     static let shared = ContinuedAnalysisTaskCoordinator()
@@ -86,6 +110,8 @@ final class ContinuedAnalysisTaskCoordinator {
     private var progressByOwnerByComponent:
         [ContinuedAnalysisComponent: [UUID: Double]] = [:]
     private var componentFailures: Set<ContinuedAnalysisComponent> = []
+    private var terminalRecordsByIdentifier: [String: ContinuedAnalysisTaskTerminalRecord] = [:]
+    private var terminalRecordOrder: [String] = []
     private var localization = AppUILocalization.english
     private(set) var hasExpiredBackgroundContinuation = false
     private var requestedGPU = false
@@ -274,6 +300,7 @@ final class ContinuedAnalysisTaskCoordinator {
               progressByOwnerByComponent[component]?[lease.ownerID] != nil else {
             return
         }
+        let terminalDisplayTitle = activeDisplayTitle
         progressByOwnerByComponent[component]?[lease.ownerID] = nil
         if !success {
             componentFailures.insert(component)
@@ -283,7 +310,10 @@ final class ContinuedAnalysisTaskCoordinator {
             pendingComponents.remove(component)
         }
         if pendingComponents.isEmpty {
-            completeSession(success: componentFailures.isEmpty)
+            completeSession(
+                success: componentFailures.isEmpty,
+                displayTitle: terminalDisplayTitle
+            )
         } else {
             publishProgress()
         }
@@ -297,15 +327,26 @@ final class ContinuedAnalysisTaskCoordinator {
             return
         }
         guard sessionIdentifier == task.identifier, isActive else {
+            let terminalRecord = terminalRecordsByIdentifier[task.identifier]
+            let outcome = terminalRecord?.outcome ?? .unknown
             AutomationLogger.shared.log(
                 "continued_analysis_stale_task_ignored",
                 fields: [
                     "identifier": .string(task.identifier),
                     "active_identifier": .string(sessionIdentifier ?? ""),
-                    "status": .string("completed_without_attachment")
+                    "status": .string("completed_without_attachment"),
+                    "terminal_outcome": .string(String(describing: outcome))
                 ]
             )
-            task.setTaskCompleted(success: true)
+            if outcome.shouldPublishCompletedProgress {
+                task.progress.totalUnitCount = 1_000
+                task.progress.completedUnitCount = task.progress.totalUnitCount
+                task.updateTitle(
+                    terminalRecord?.displayTitle ?? "Analysis",
+                    subtitle: "100% complete"
+                )
+            }
+            task.setTaskCompleted(success: outcome.reportsSuccess)
             return
         }
         continuedTask = task
@@ -450,14 +491,27 @@ final class ContinuedAnalysisTaskCoordinator {
         )
     }
 
-    private func completeSession(success: Bool) {
+    private func completeSession(success: Bool, displayTitle: String? = nil) {
         guard sessionIdentifier != nil else { return }
         let identifier = sessionIdentifier ?? ""
+        let terminalTitle = displayTitle ?? activeDisplayTitle
+        let outcome = ContinuedAnalysisTaskTerminalOutcome.resolve(knownSuccess: success)
+        rememberTerminalRecord(
+            identifier: identifier,
+            record: ContinuedAnalysisTaskTerminalRecord(
+                outcome: outcome,
+                displayTitle: terminalTitle
+            )
+        )
         #if os(iOS)
         if #available(iOS 26.0, *),
            let continuedTask = continuedTask as? BGContinuedProcessingTask {
-            continuedTask.progress.completedUnitCount = 1_000
-            continuedTask.setTaskCompleted(success: success)
+            if outcome.shouldPublishCompletedProgress {
+                continuedTask.progress.totalUnitCount = 1_000
+                continuedTask.progress.completedUnitCount = continuedTask.progress.totalUnitCount
+                continuedTask.updateTitle(terminalTitle, subtitle: "100% complete")
+            }
+            continuedTask.setTaskCompleted(success: outcome.reportsSuccess)
             self.continuedTask = nil
         }
         if fallbackTaskIdentifier != .invalid {
@@ -480,6 +534,18 @@ final class ContinuedAnalysisTaskCoordinator {
         componentFailures = []
         hasExpiredBackgroundContinuation = false
         AdaptiveResourceGovernor.shared.noteContinuedProcessingActive(false)
+    }
+
+    private func rememberTerminalRecord(
+        identifier: String,
+        record: ContinuedAnalysisTaskTerminalRecord
+    ) {
+        terminalRecordsByIdentifier[identifier] = record
+        terminalRecordOrder.removeAll { $0 == identifier }
+        terminalRecordOrder.append(identifier)
+        while terminalRecordOrder.count > 8 {
+            terminalRecordsByIdentifier[terminalRecordOrder.removeFirst()] = nil
+        }
     }
 
     private func logSubmission(

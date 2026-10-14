@@ -312,6 +312,10 @@ forbidden edges apply before implementation:
 - Auto Caption Save uses the existing user-settings file and preference stores.
   `AutoCaptionSettingsStore` also owns reusable translation choices, excluding
   generated tracks, inferred source-language data and active track identity.
+  Successful menu Save persists the global recognition model order and full
+  STT2-comparison choice; `ContentViewModel.init` hydrates and normalizes that
+  selection for the editor runtime. Queue workers skip this global hydration
+  and receive their frozen run settings from the queue owner.
   `WaveformVADRunPopupView` owns the transient menu-open/last-successful-save
   comparison; `AutoCaptionMenuSettingsSnapshot` builds named before/after changes.
   Failed saves retain that comparison baseline and never emit a success report.
@@ -330,7 +334,14 @@ forbidden edges apply before implementation:
   no new import state or project format is introduced. Legacy phone action
   identities remain stable while its redundant import row is hidden.
 - `LocalAISSProjectStore` owns title validation, managed-project rename,
-  bounded memo normalization, atomic metadata writes and rollback.
+  bounded memo normalization, atomic metadata writes and rollback. It also
+  resolves pending project-deletion intents; malformed or unattributed
+  nonempty quarantine state is retained and cannot prune the matching recent
+  entry until deletion is established. `LocalAISSProjectStoreTests` covers
+  corrupt-intent recovery and recent-entry preservation. Import name collisions
+  rebind a validated native frame snapshot through the same identity-change
+  transaction as rename/duplicate, preserving Photos-backed clip maps even when
+  the canonical FCPXML contains captions only.
 - Browser views own only the trailing swipe action and edit draft. The memo is
   presentation metadata stored inside the existing generated assets folder;
   it does not alter subtitle, timeline or source-media truth.
@@ -857,6 +868,17 @@ position is reconciliation, with its existing fallback used before native mount.
   content, continuous audio/priming, MP4/MOV/WebM reassembly and output
   delivery. Physical iPad/iPhone background and screen-lock behavior remains a
   separate gate; unsupported GPU/OS paths pause at a safe boundary.
+
+## Continued analysis task outcome boundary
+
+- `Core/Common/Utilities/ContinuedAnalysisTaskCoordinator.swift` owns
+  task-identifier-scoped terminal outcomes for late operating-system callbacks.
+  Known success publishes completed progress, known failure reports failure,
+  and unknown completion does not claim 100% progress. Stale callbacks cannot
+  attach to or expire another analysis session.
+- Focused proof: `ContinuedAnalysisTaskCoordinatorTests`, including
+  `lateTaskCompletionUsesKnownTerminalOutcome()` and
+  `staleSystemTaskCannotAttachToOrExpireAnotherAnalysisSession()`.
 
 ## Smart-cut (lossless) cut-video export boundary (`LLC929F253`)
 
@@ -1430,11 +1452,12 @@ or exposed, and no third-party model or substitute is implied by this boundary.
 
 ## Sealed Cut Analysis source-refactor boundary (`RF4L8P2K7M`)
 
-- The active `TaptionCutAnalysisRuntime` remains the immutable v1.3.3 binary.
-  Its review source, source-file membership, aggregate source hash, annotated
-  tag, controlled-4K accuracy evidence and cold-timing evidence are one sealed
-  provenance unit; moving declarations between files changes that identity even
-  when executable behavior is intended to remain equal.
+- The app routes through the verified sealed v1.3.4
+  `TaptionCutAnalysisRuntime` binary. The v1.3.3 review source, source-file
+  membership, aggregate source hash, annotated tag, controlled-4K accuracy
+  evidence and cold-timing evidence remain historical source provenance;
+  moving declarations between files changes that identity even when executable
+  behavior is intended to remain equal.
 - Large-file splitting in `TaptionCutAnalysisKit` therefore starts only as a
   separately versioned source candidate with a new annotated tag and the full
   accuracy, timing, API/ABI and binary-consumer seal. This refactor does not
@@ -1853,13 +1876,16 @@ requires the same owner. Each extraction remains its own reviewed change.
   terminal editing exit or change draft/keyboard retention ownership.
 
 - `BatchCaptionQueueLivePreview.swift` owns transient, read-only foreground
-  presentation of active worker media and generated captions. Item/run and
-  foreground-session identities reject stale publication. Caption updates use
-  the worker's synchronous post-cache callback; worker checkpoints retain
-  persistence ownership. Existing foreground edits are protected before
-  replacement. The observer owns no recognition task or saved document. Queue
-  workers treat unavailable external power as a localized warning and retain
-  thermal, memory, cancellation and expiration gates.
+  presentation of the current worker source, timeline and generated captions.
+  Item/run and foreground-session identities reject stale publication. It
+  synchronizes accepted source identity and waveform peaks/cache/load state;
+  caption updates use the worker's synchronous post-cache callback. Worker
+  checkpoints retain persistence ownership, and existing foreground edits are
+  protected before replacement. The observer owns no recognition task or saved
+  document. `BatchCaptionQueueLivePreviewTests` covers callback visibility,
+  next-item replacement, waveform/source hydration and late-result rejection.
+  Queue workers retain the existing external-power warning plus thermal,
+  memory, cancellation and expiration gates.
 - `BatchCaptionQueueFailureDetail.swift` owns optional per-item phase/stage,
   error domain/code/path and bounded underlying-cause diagnostics. Queue records
   remain schema-1 compatible. The coordinator captures failures before changing
@@ -1952,17 +1978,23 @@ requires the same owner. Each extraction remains its own reviewed change.
   silently discarded. These export boundaries do not own queue selection,
   native-child loading or security scopes.
   `CollectionCutExportCoordinator.swift` owns individual/combined/both selection,
-  one cut-export task, progress, cancellation and the destination's per-run
-  output journal with MOV/SRT byte proofs. It takes an immutable queue snapshot
-  of completed visible cards, protects current edits, loads children sequentially
-  through the processing adapter and holds source scopes through export.
+  one cut-export task, operation identity, monotonic active progress capped below
+  100%, cancellation invalidation and the destination's per-run output journal
+  with MOV/SRT byte proofs. Its injected `ContinuedAnalysisTaskCoordinator` lease
+  carries background progress; `ContentView` observes the same shared coordinator
+  for scene-phase handling. It takes an immutable queue snapshot of completed
+  visible cards, protects current edits, loads children sequentially through the
+  processing adapter and holds source scopes through export.
   Store-owned proof-checked cut-input copies isolate subsequent editor saves;
   child cues are clipped to each child's duration before combined offsets, and
   shared `SmartCutSubtitleTrack.normalizedCues` supplies both embedded text and
   SRT. Unknown additional LRF/LRV references fail rather than exporting proxies.
   Queue foreground-open admission locks editing/mutation for that run. Expiration,
   memory pressure, critical thermal state and unauthorized background GPU work
-  cancel safely; created results and journal records are retained.
+  invalidate the active operation and cancel safely; created results and journal
+  records are retained. The operation outcome determines terminal finish; only
+  successful journal persistence followed by a cancellation recheck publishes
+  100% progress and the completed message.
   The same coordinator owns private `CollectionCutExportReceipts/<jobID>` records.
   Only explicit Start with the same destination/scope may recover unfinished runs;
   external JSON alone is not an authority. Byte proofs, exact clip/caption times,

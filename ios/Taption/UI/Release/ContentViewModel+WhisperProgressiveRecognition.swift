@@ -317,6 +317,7 @@ extension ContentViewModel {
     nonisolated static let whisperMenuInitialDownloadProgress = 0.02
     nonisolated static let whisperMenuInitialRecognitionProgress = 0.12
     nonisolated static let whisperMenuPreparationProgressCeiling = 0.28
+    nonisolated static let whisperMenuRecognitionPendingPostpassProgressCeiling = 0.96
     nonisolated private static let whisperProgressivePlaybackCoalesceInterval: TimeInterval = 0.35
     nonisolated private static let whisperProgressiveInteractiveEditActiveWindow: TimeInterval = 1.5
     nonisolated static let whisperSharedClipAudioCacheTTL: TimeInterval = 30
@@ -405,11 +406,46 @@ extension ContentViewModel {
         return min(whisperMenuPreparationProgressCeiling, clampedCurrent + 0.06)
     }
 
+    /// Download progress belongs to the download phase. When that phase hands
+    /// off to recognition, begin the recognition scale at its normal starting
+    /// point; otherwise retain progress already published for this request.
+    nonisolated static func whisperMenuRecognitionProgressAfterModelPreparation(
+        previousPhase: WhisperRecognitionMenuPhase,
+        currentProgress: Double
+    ) -> Double {
+        guard previousPhase != .downloading else {
+            return whisperMenuInitialRecognitionProgress
+        }
+        let safeCurrent = currentProgress.isFinite ? min(1, max(0, currentProgress)) : 0
+        return max(whisperMenuInitialRecognitionProgress, safeCurrent)
+    }
+
+    /// Keep the published value monotonic within one recognition request.
+    /// The owner resets progress to the initial value before opening STT1 and
+    /// captures `stt2Pending` for that request, so the current value is below
+    /// the postpass ceiling whenever that ceiling applies.
     nonisolated static func whisperMenuRecognitionDisplayProgress(
         reported: Double,
-        current: Double
+        current: Double,
+        stt2Pending: Bool = false
     ) -> Double {
-        min(1, max(reported, current))
+        let ceiling = stt2Pending
+            ? whisperMenuRecognitionPendingPostpassProgressCeiling
+            : 1
+        let safeCurrent = current.isFinite ? min(1, max(0, current)) : 0
+        let safeReported = reported.isFinite ? min(1, max(0, reported)) : safeCurrent
+        return min(ceiling, max(safeReported, safeCurrent))
+    }
+
+    nonisolated static func whisperSTT2PreparationCacheClearTarget(
+        primaryModelURL: URL,
+        secondaryModelURL: URL?
+    ) -> URL? {
+        guard let secondaryModelURL else { return nil }
+        let primaryPath = primaryModelURL.standardizedFileURL.path
+        let secondaryURL = secondaryModelURL.standardizedFileURL
+        guard secondaryURL.path != primaryPath else { return nil }
+        return secondaryURL
     }
 
     nonisolated static func whisperMenuDownloadDisplayStage(_ progress: Double) -> String {
@@ -2154,9 +2190,12 @@ extension ContentViewModel {
 
     static func whisperProgressiveStatusMessage(
         progress: WhisperRecognitionProgressState,
-        subtitleCount: Int
+        subtitleCount: Int,
+        displayProgress: Double? = nil
     ) -> String {
-        let percent = Int((progress.fraction * 100).rounded())
+        let fraction = displayProgress.flatMap { $0.isFinite ? min(1, max(0, $0)) : nil }
+            ?? progress.fraction
+        let percent = Int((fraction * 100).rounded())
         return AppUIStrings.autoCaptionProgress(percent: percent, rowCount: subtitleCount)
     }
 }

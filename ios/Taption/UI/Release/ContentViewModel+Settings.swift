@@ -569,6 +569,13 @@ extension ContentViewModel {
                 )
                 return false
             }
+            if !isBatchCaptionQueueWorker {
+                AutoCaptionSettingsStore.saveRecognitionSelectionDefaults(
+                    modelSelectionOrder: whisperRecognitionMenuState.modelSelectionOrder,
+                    usesFullSTT2Comparison: whisperRecognitionMenuState.usesFullSTT2Comparison,
+                    defaults: autoCaptionPreferenceDefaults
+                )
+            }
             ClipAnalysisSettingsStore.savePrecisionStep(precisionStep)
             ClipAnalysisSettingsStore.saveSubtitleAutoSnapEnabled(subtitleAutoSnapEnabled)
             ClipAnalysisSettingsStore.saveAutoCutEnabled(autoCutBoundaryDuringVADEnabled)

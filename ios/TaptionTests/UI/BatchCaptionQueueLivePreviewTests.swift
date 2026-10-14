@@ -48,6 +48,44 @@ struct BatchCaptionQueueLivePreviewTests {
         #expect(editor.subtitles.map(\.text) == ["next"])
     }
 
+    @Test func loadAfterBeginPublishesCurrentSourceTitlesAndWaveformState() {
+        let editor = ContentViewModel(previewMode: false)
+        let worker = ContentViewModel(previewMode: false, batchCaptionQueueWorker: true)
+        let preview = BatchCaptionQueueLivePreview(worker: worker, editor: editor, isCurrent: { true })
+        preview.begin()
+        defer { preview.end() }
+
+        appendNLEMetadataClip(to: worker, sourceName: "01_dialogue.mp4", duration: 4,
+                              fps: 30, resolution: CGSize(width: 160, height: 90))
+        let sourceURL = URL(fileURLWithPath: "/tmp/01_dialogue.mp4")
+        worker.selectedVideoURL = sourceURL
+        worker.primaryMediaDisplayName = sourceURL.lastPathComponent
+
+        let peaks: [Float] = [0.2, 0.6, 0.4]
+        let cache = WaveformLowResolutionCache.build(
+            peaks: peaks,
+            duration: 4,
+            fps: 30,
+            sourceID: sourceURL.lastPathComponent
+        )
+        worker.waveformPresentationStore.replace(
+            peaks: peaks,
+            cache: cache,
+            loadState: .loaded(requestID: UUID(), peakCount: peaks.count, cacheLevelCount: cache.levels.count)
+        )
+
+        preview.publish()
+
+        #expect(editor.selectedVideoURL == sourceURL)
+        #expect(editor.videoState.sourceName == "01_dialogue.mp4")
+        #expect(editor.subtitleVideoExportSourceDisplayName == "01_dialogue.mp4")
+        #expect(editor.subtitleEditorFilename == "01_dialogue.srt")
+        #expect(editor.waveformPeaks == peaks)
+        #expect(editor.waveformCache == cache)
+        #expect(editor.waveformLoadState == worker.waveformLoadState)
+        #expect(editor.waveformLoadState.isResolvedForPresentation)
+    }
+
     @Test func cancelledPreviewAndIndependentEditorSessionRejectLateCaptions() {
         let worker = ContentViewModel(previewMode: false, batchCaptionQueueWorker: true)
         let editor = ContentViewModel(previewMode: false)

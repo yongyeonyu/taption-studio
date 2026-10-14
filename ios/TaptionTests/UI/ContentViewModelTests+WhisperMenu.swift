@@ -112,6 +112,49 @@ extension ContentViewModelTests {
             reported: 0.42,
             current: progress
         ) == 0.42)
+
+        var stt2PendingProgress = ContentViewModel.whisperMenuInitialRecognitionProgress
+        for reported in [0.42, 0.83, 1] {
+            let next = ContentViewModel.whisperMenuRecognitionDisplayProgress(
+                reported: reported,
+                current: stt2PendingProgress,
+                stt2Pending: true
+            )
+            #expect(next.isFinite)
+            #expect(next >= stt2PendingProgress)
+            #expect(next < 1)
+            stt2PendingProgress = next
+        }
+        #expect(ContentViewModel.whisperMenuRecognitionDisplayProgress(
+            reported: Double.nan,
+            current: stt2PendingProgress,
+            stt2Pending: true
+        ).isFinite)
+        #expect(ContentViewModel.whisperMenuRecognitionDisplayProgress(
+            reported: 1,
+            current: stt2PendingProgress
+        ) == 1)
+    }
+
+    @Test func whisperSTT2CacheClearTargetsOnlyDistinctInstalledArtifact() {
+        let primary = URL(fileURLWithPath: "/models/primary/../large")
+        let secondary = URL(fileURLWithPath: "/models/turbo")
+        let sameSecondary = URL(fileURLWithPath: "/models/large")
+
+        #expect(
+            ContentViewModel.whisperSTT2PreparationCacheClearTarget(
+                primaryModelURL: primary,
+                secondaryModelURL: secondary
+            )?.path == secondary.standardizedFileURL.path
+        )
+        #expect(ContentViewModel.whisperSTT2PreparationCacheClearTarget(
+            primaryModelURL: primary,
+            secondaryModelURL: sameSecondary
+        ) == nil)
+        #expect(ContentViewModel.whisperSTT2PreparationCacheClearTarget(
+            primaryModelURL: primary,
+            secondaryModelURL: nil
+        ) == nil)
     }
 
     /// Owner 2026-07-29: one unified model list; the tap order decides the lane.

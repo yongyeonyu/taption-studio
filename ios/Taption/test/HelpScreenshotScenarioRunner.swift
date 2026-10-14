@@ -101,6 +101,19 @@ extension ContentViewModel {
         environment: [String: String],
         publishesMarker: Bool
     ) {
+        if scenario.imageName == "help-tutorial-02-open-media",
+           let failure = stageHelpTutorialFilesFixture(environment: environment) {
+            logAutomation(
+                "help_screenshot_files_fixture_stage_failed",
+                fields: [
+                    "image_name": .string(scenario.imageName),
+                    "reason": .string(failure),
+                    "status": .string("failed")
+                ]
+            )
+            return
+        }
+
         let missingFlags = scenario.launchEnvironment
             .filter { environment[$0.key] != $0.value }
             .keys
@@ -127,6 +140,64 @@ extension ContentViewModel {
 
         guard publishesMarker else { return }
         publishMarkerWhenReady(for: scenario, attempt: 0)
+    }
+
+    /// Stages the explicitly supplied step-2 video/SRT sidecar pair into the
+    /// DEBUG test host's Files-visible Documents folder. The actual import is
+    /// still performed by the Files picker; these paths never enable preload.
+    private func stageHelpTutorialFilesFixture(environment: [String: String]) -> String? {
+        let expectedNames = ["no_audio_fallback_8s.mp4", "no_audio_fallback_8s.srt"]
+        let sourcePaths = [
+            environment["HELP_TUTORIAL_FILES_VIDEO_PATH"],
+            environment["HELP_TUTORIAL_FILES_SRT_PATH"]
+        ]
+        guard sourcePaths.allSatisfy({
+            guard let path = $0, !path.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                return false
+            }
+            return true
+        }) else {
+            return "both explicit Files fixture paths are required"
+        }
+
+        let sources = sourcePaths.compactMap { path in
+            path.map { URL(fileURLWithPath: $0, isDirectory: false) }
+        }
+        guard sources.count == expectedNames.count,
+              zip(sources, expectedNames).allSatisfy({ pair in
+                  pair.0.lastPathComponent == pair.1
+              }) else {
+            return "fixture basenames must be the approved video/SRT pair"
+        }
+
+        let fileManager = FileManager.default
+        for source in sources where !fileManager.fileExists(atPath: source.path) {
+            return "fixture source is missing: \(source.lastPathComponent)"
+        }
+        guard let documents = fileManager.urls(for: .documentDirectory, in: .userDomainMask).first else {
+            return "test host Documents directory is unavailable"
+        }
+        let fixtureDirectory = documents.appendingPathComponent("Help28OpenMedia", isDirectory: true)
+        do {
+            try fileManager.createDirectory(
+                at: fixtureDirectory,
+                withIntermediateDirectories: true
+            )
+            for (source, name) in zip(sources, expectedNames) {
+                let destination = fixtureDirectory.appendingPathComponent(name, isDirectory: false)
+                if fileManager.fileExists(atPath: destination.path) {
+                    try fileManager.removeItem(at: destination)
+                }
+                try fileManager.copyItem(at: source, to: destination)
+                let attributes = try fileManager.attributesOfItem(atPath: destination.path)
+                guard ((attributes[.size] as? NSNumber)?.intValue ?? 0) > 0 else {
+                    return "staged fixture is empty: \(name)"
+                }
+            }
+        } catch {
+            return "fixture staging failed: \(error.localizedDescription)"
+        }
+        return nil
     }
 
     /// Publish the marker only after the target screen has actually rendered.

@@ -9,7 +9,51 @@ import Foundation
 enum AutoCaptionSettingsStore {
     private static let cutGapAlignmentKey = "taption.autoCaption.alignCutsAndGapsOnStart"
     private static let translationDefaultsKey = "taption.autoCaption.translationDefaults"
+    private static let recognitionSelectionDefaultsKey = "taption.autoCaption.recognitionSelectionDefaults"
     static let translationProviderSelectionKey = "taption.autoCaption.translationProviderSelection"
+
+    struct RecognitionSelectionDefaults: Codable, Equatable, Sendable {
+        let modelSelectionOrder: [WhisperRecognitionModelID]
+        let usesFullSTT2Comparison: Bool
+
+        init(
+            modelSelectionOrder: [WhisperRecognitionModelID],
+            usesFullSTT2Comparison: Bool
+        ) {
+            self.modelSelectionOrder = SpeechRecognitionModelSlotOrderPolicy.normalized(
+                modelSelectionOrder
+            )
+            self.usesFullSTT2Comparison = usesFullSTT2Comparison
+                && self.modelSelectionOrder.count > 1
+        }
+    }
+
+    static func loadRecognitionSelectionDefaults(
+        defaults: UserDefaults = .standard
+    ) -> RecognitionSelectionDefaults? {
+        guard let data = defaults.data(forKey: recognitionSelectionDefaultsKey),
+              let saved = try? JSONDecoder().decode(RecognitionSelectionDefaults.self, from: data) else {
+            return nil
+        }
+        return RecognitionSelectionDefaults(
+            modelSelectionOrder: saved.modelSelectionOrder,
+            usesFullSTT2Comparison: saved.usesFullSTT2Comparison
+        )
+    }
+
+    static func saveRecognitionSelectionDefaults(
+        modelSelectionOrder: [WhisperRecognitionModelID],
+        usesFullSTT2Comparison: Bool,
+        defaults: UserDefaults = .standard
+    ) {
+        let value = RecognitionSelectionDefaults(
+            modelSelectionOrder: modelSelectionOrder,
+            usesFullSTT2Comparison: usesFullSTT2Comparison
+        )
+        if let data = try? JSONEncoder().encode(value) {
+            defaults.set(data, forKey: recognitionSelectionDefaultsKey)
+        }
+    }
 
     private struct TranslationDefaults: Codable {
         let isEnabled: Bool

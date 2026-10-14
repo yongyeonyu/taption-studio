@@ -2512,6 +2512,92 @@ extension ContentViewModelTests {
         #expect(model.subtitles[0].text == "Subtitle 1\nSubtitle 2\nSubtitle 3")
     }
 
+    @Test func mergeSubtitleProposalMultiLinePreservesLineMetadataForFirstAndLastKeeper() {
+        let firstPerformance = SpeakerAvatarCuePerformance(animationSeed: 101)
+        let lastPerformance = SpeakerAvatarCuePerformance(animationSeed: 303)
+
+        for keepLast in [false, true] {
+            let model = ContentViewModel(previewMode: false)
+            let first = SubtitleSegment(
+                index: 1,
+                start: 0,
+                end: 1,
+                text: "First",
+                speaker: "S1",
+                speakerLineAssignments: ["S1"],
+                speakerAvatarLinePerformances: [firstPerformance],
+                source: "first-source"
+            )
+            let middle = SubtitleSegment(
+                index: 2,
+                start: 1,
+                end: 2,
+                text: "Middle",
+                source: "middle-source"
+            )
+            let last = SubtitleSegment(
+                index: 3,
+                start: 2,
+                end: 3,
+                text: "Last",
+                speaker: "S3",
+                speakerLineAssignments: ["S3"],
+                speakerAvatarLinePerformances: [lastPerformance],
+                source: "last-source"
+            )
+            let keep = keepLast ? last : first
+            model.videoState = VideoPresentationState(
+                currentTime: 0,
+                duration: 4,
+                currentFrame: 0,
+                totalFrames: 120,
+                fps: 30,
+                resolution: .zero,
+                sourceName: "sample.mp4"
+            )
+            model.subtitles = [first, middle, last]
+            let before = model.subtitles
+            let proposal = SubtitleSegmentMergeProposal(
+                leftSegmentID: first.id,
+                rightSegmentID: last.id,
+                keepSegmentID: keep.id,
+                coveredSegmentIDs: [first, middle, last].map(\.id).filter { $0 != keep.id },
+                selectedSegmentIDs: [first.id, middle.id, last.id],
+                draggedSegmentID: keep.id,
+                target: keepLast ? .previous : .next,
+                proposedStartFrame: 0,
+                proposedEndFrame: 90,
+                previewSubtitles: [SubtitleSegment(
+                    id: keep.id,
+                    index: keep.index,
+                    start: 0,
+                    end: 3,
+                    text: keep.text,
+                    speaker: keep.speaker,
+                    source: keep.source
+                )]
+            )
+
+            model.mergeSubtitleSegments(proposal, mergeStyle: .multiLine)
+
+            let merged = model.subtitles[0]
+            #expect(model.subtitles.count == 1)
+            #expect(merged.id == keep.id)
+            #expect(merged.index == keep.index)
+            #expect(merged.source == keep.source)
+            #expect(merged.text == "First\nMiddle\nLast")
+            // The model derives scalar speaker from the first non-nil visible-line assignment.
+            #expect(merged.speaker == "S1")
+            #expect(merged.speakerLineAssignments == ["S1", nil, "S3"])
+            #expect(merged.speakerAvatarLinePerformances == [firstPerformance, nil, lastPerformance])
+            let after = model.subtitles
+            #expect(model.undoSubtitleEdit())
+            #expect(model.subtitles == before)
+            #expect(model.redoSubtitleEdit())
+            #expect(model.subtitles == after)
+        }
+    }
+
     @Test func mergeSubtitleProposalForBlankManualAddRowStillMergesButOverwriteDoesNothing() {
         let model = ContentViewModel(previewMode: false)
         let previous = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Previous")
@@ -2863,6 +2949,80 @@ extension ContentViewModelTests {
         #expect(model.subtitles.count == 1)
         #expect(model.subtitles[0].id == second.id)
         #expect(model.subtitles[0].text == "Subtitle 1\nSubtitle 2\nSubtitle 3")
+    }
+
+    @Test func mergeSubtitleSelectionMultiLinePreservesLineMetadataForFirstAndLastKeeper() {
+        let firstPerformance = SpeakerAvatarCuePerformance(animationSeed: 111)
+        let lastPerformance = SpeakerAvatarCuePerformance(animationSeed: 333)
+
+        for keepLast in [false, true] {
+            let model = ContentViewModel(previewMode: false)
+            let first = SubtitleSegment(
+                index: 1,
+                start: 0,
+                end: 1,
+                text: "First",
+                speaker: "S1",
+                speakerLineAssignments: ["S1"],
+                speakerAvatarLinePerformances: [firstPerformance],
+                source: "first-source"
+            )
+            let middle = SubtitleSegment(
+                index: 2,
+                start: 1,
+                end: 2,
+                text: "Middle",
+                source: "middle-source"
+            )
+            let last = SubtitleSegment(
+                index: 3,
+                start: 2,
+                end: 3,
+                text: "Last",
+                speaker: "S3",
+                speakerLineAssignments: ["S3"],
+                speakerAvatarLinePerformances: [lastPerformance],
+                source: "last-source"
+            )
+            let keep = keepLast ? last : first
+            model.videoState = VideoPresentationState(
+                currentTime: 0,
+                duration: 4,
+                currentFrame: 0,
+                totalFrames: 120,
+                fps: 30,
+                resolution: .zero,
+                sourceName: "sample.mp4"
+            )
+            model.subtitles = [first, middle, last]
+            let before = model.subtitles
+            let selection = SubtitleSegmentSelectionActionState(
+                anchorSegmentID: keep.id,
+                selectedSegmentIDs: [first.id, middle.id, last.id],
+                targetSegmentID: keep.id,
+                direction: keepLast ? .previous : .next,
+                startFrame: 0,
+                endFrame: 90
+            )
+
+            model.mergeSubtitleSelection(selection, mergeStyle: .multiLine)
+
+            let merged = model.subtitles[0]
+            #expect(model.subtitles.count == 1)
+            #expect(merged.id == keep.id)
+            #expect(merged.index == keep.index)
+            #expect(merged.source == keep.source)
+            #expect(merged.text == "First\nMiddle\nLast")
+            // The model derives scalar speaker from the first non-nil visible-line assignment.
+            #expect(merged.speaker == "S1")
+            #expect(merged.speakerLineAssignments == ["S1", nil, "S3"])
+            #expect(merged.speakerAvatarLinePerformances == [firstPerformance, nil, lastPerformance])
+            let after = model.subtitles
+            #expect(model.undoSubtitleEdit())
+            #expect(model.subtitles == before)
+            #expect(model.redoSubtitleEdit())
+            #expect(model.subtitles == after)
+        }
     }
 
     @Test func overwriteSubtitleSelectionKeepsAnchorTextAndDeletesTheRest() {

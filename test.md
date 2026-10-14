@@ -275,3 +275,88 @@
 - `IPD012R423`: i7의 STT2 ON MP4 20건 중 마지막 관측에서 남은 15건의 완료, 결과물 재열기·청취와 장시간 열·배터리를 확인해야 한다. 근거: `ios/Reports/IPD012R423/result.md`.
 - `QUE005B337` 및 기존 큐 요청: 짧은 SD 두 영상의 백그라운드 전체 완료는 0/2다. 실제 원본·권한·만료·GPU/lease 원인을 분리하고 큐 저장·재개·출력·보존을 확인해야 한다. 근거: `ios/Reports/QUE005B337/` 및 관련 큐 ID의 `ios/Reports/`.
 - `BGR920A001`·`AVS920D001`: 장시간 영상 출력과 120,000프레임 초과 원본은 `temp.md`의 미완료 기준대로 유지한다. 근거: 각 ID의 `ios/Reports/`.
+
+## ALL015R481 · 전체 미완료 실행 — 330 기준선과 재현 (진행 중)
+
+- 시작: main `299ef1cf17d4966cfab110ea4f306915ca962a2a`, 00.03.26 (330), clean / upstream보다 4커밋 앞섬. 기존 142섹션을 `ios/Reports/ALL015R481/coverage-inventory.json`의 15개 공통 검증군으로 대조했다. 147 ID 표기/146 고유 ID이며 범위를 신규 로드맵으로 넓히지 않는다.
+- Device Hub iPad 330에서 독립 `DEV014R477-0092` 프로젝트 사본으로 Large+Turbo STT2 전체 비교, VAD ON/CUT OFF 실행 5개 완료를 관측했다. 실제 인식 완료 로그 시간은 22.211/21.636/21.472/21.351/20.657초, type-7 선형 P50/P95/최대 21.472/22.096/22.211초. 첫 실행은 사전 예열, 이후 직접 모델 로드이며 오디오 캐시 hit/miss가 섞였다. `baseline330-five-runs.json/.md`의 설정·run ID·조건을 우선하며 이 수치를 전후 개선율이나 품질 통과로 쓰지 않는다.
+- POP014B469/POP014Z467: 330 실기기 SRT 팝업 하단 배치, 닫기/재열기, 시스템 폴더 선택기 진입·취소 후 기존20큐 복귀 관측. `ipad330-srt-popup.png`, `ipad330-srt-folder-picker.png`. 최종 후보 소스 동일성/결과 정리는 진행 중이다.
+- SET014A468 재현: STT2 OFF→Turbo와 교차검증 ON을 Save하면 변경 로그, 다시 Save하면 변경 없음 표시. 앱 재실행 후 두 값 OFF로 복귀. 저장 코드가 모델 순서·교차검증을 제외하는 원인을 확인했으며 전역 AutoCaptionSettingsStore에 보존하는 수정은 진행 중이다. 기존 UI 저장 검사 PASS가 이 누락을 포함하지 않았음을 정정한다. devicectl 재실행10004 이후 Device Hub 직접 실행은 정상이며, 해당명령실패만으로 앱크래시를 판정하지 않았다.
+- 보존: original20큐 `B3674678-831A-4084-B526-5D65F0A6FB2D/queue.json`은 위 실행·재실행·팝업 검증 전후 SHA256 `b0efecc8bcb46a2c09b272ed83b1be7c787b865a0c5ec98e1b0f81807a84c4a2` 동일. `original-queue-baseline-preservation.json`. 사용자 설정 JSON/plist 전후 사본도 보존했다.
+- 로그: 원래 latest.jsonl 무선 전송은 socket closed/7000 실패. 앱 문제 신고 업로드로 생성한 `TaptionLogs-20261015-005721.txt.gz`를 작은 압축 패키지 직접 복사 경로로 회수했다. iCloud 도착과 구분한다. 원본 로그·추출 events·복사 결과는 같은 Reports에 있다.
+- 새 수정: 삭제 중단 복구 저널, 다중행 병합 메타데이터, STT2 scoped cache invalidation/진행률 상한, FCK08 B-frame+offset reader 검사를 작성했다. 집중 빌드/검사 진행 중이며 아직 PASS로 판정하지 않는다. 커밋/푸시/331 설치/TestFlight는 아직 미실행이다.
+
+### ALL015R481 · 팝업 종료 및 첫 집중 검사/독립 큐 결과
+
+- POP014B469 완료: 설치된 330과 현재 팝업 소유자 SHA-256 일치(`focused-r1-selector-verdict.md`), Device Hub iPad에서 하단 메뉴바 위 카드·닫기/재열기·폴더 선택 취소 후 원래 20항목 큐 복귀 관측. `ipad330-srt-popup.png`·`ipad330-srt-folder-picker.png`. POP014Z467의 이전 출력 줄 기준 위치는 B469 최종 요구로 대체되어 같은 근거로 종료. 이 판정에 iPhone 배치나 파일 출력 정확도는 포함하지 않음. 두 항목을 temp.md에서 제거.
+- focused-r1: 요청 selector21개 누락0, 실제 case36개 중34PASS·2FAIL·skip0. parameter false/true를 각각 세면37회. 실패2개는 STT2 소스 검색 범위 오류와 B-frame fixture의 AVFoundation empty-edit 시간축 오해이며 보정 후 재검증 예정. `focused-r1-selector-verdict.json`·xcresult 보존.
+- 독립 큐 6F3E176A-7AB5-460F-B09B-35D23CACB998: 330 실기기에서 no_audio_track0.801초, vad_no_speech1.147초, 8.008초 대화 입력 자막 생성4.870초, 완료3/3. 영상 선택 전부OFF, 출력 폴더의 SRT3개 및 영상0개 readback. `controlled-queue330-summary.json`·`ipad330-controlled-complete.png`. 단일 표본이며 원본 품질/성능 비교로 확장하지 않음.
+- 이 큐에서 현재 미리보기/타임라인은01_dialogue인데 상단 영상/자막 파일명은02_no_audio에 남고 파형도 숨겨짐을 재현. live-preview owner의 identity 및 waveform load-state 미발행 확인, 같은 owner와 집중 테스트만 수정 예정.
+
+### ALL015R481 · 330 통제 큐 출력 독립 분석·진단 회수·FilmCraft 반복
+
+- 진단 패키지 `ios/Reports/ALL015R481/TaptionLogs-20261015-014112.txt.gz`를 앱 문제 신고 업로드로 대표님 기존 iCloud TaptionLogs에 저장 요청한 뒤 작은 패키지를 직접 회수했다. 메타데이터는 00.03.26 (330), SHA `1c69eac68e4dbc3251d0e805a7738fb58744c4b6`, iPadOS 27.0.1. 새 수정본의 실행 증거로 사용하지 않는다.
+- 독립 3항목 큐는 SRT 기본 저장 뒤 기존 자막 사용을 선택하고 영상 3종을 폴더로 출력했다. 18개 파일 중 MOV 7개는 정상이다. 대사 항목은 컷/투명 자막/번인 3개, 자막 없는 두 항목은 투명 자막을 건너뛰어 컷/일반 영상 2개씩이다. 모든 입력/출력 미디어 10개를 FFmpeg로 디코드했고 컷 결과 480/90/90프레임 해시는 입력과 일치했다. 시작 PTS=0, 오디오 지연=0, 무음 오디오는 144,000개의 0 샘플이다. AVFoundation으로 HEVC alpha 및 5개 자막 이벤트 시각을 확인했다. 대사 검증 입력 자체에 번인 자막이 있으므로 번인 결과의 이중 줄은 이 fixture의 한계이며 제품 중복 삽입 판정이 아니다. `output-validation.md`, `output-validation-*.json`, `output-validation-files.sha256`. 직접 청취·긴 원본·실기기 출력 재생은 별도 미완료다.
+- 처리 이벤트의 내부 구간은 무오디오 0.721초·무음 1.052초·대사 4.795초다. 앞서 큐 체크포인트의 전체 항목 경과 0.801/1.147/4.870초와 측정 시작/끝이 다르다. 각 완료에는 `video_output=awaiting_explicit_output`이 기록돼 자동 자막 생성과 명시적 영상 출력을 구분한다. SRT 출력 0.526초, 투명 자막 0.845초, 번인 19.991초. 자세한 이벤트와 제한은 `controlled-queue330-log-verdict.md/.json`; 컷 출력의 별도 세션은 추가 대조 중이다.
+- 완료 후 시스템 UI의 0% 체크 표시는 실제 관측했지만 초기 가설인 늦은 handler 연결로 확정하지 않는다. 새 로그의 완료 세션은 handler가 이미 연결돼 있었다. 소스 수정은 연결된 작업/늦은 작업에 같은 성공·실패 정책을 적용하며 성공 때만 진행률/기존 완료 문구를 함께 갱신한다. R2 집중 검사가 실행 중이고 새 후보 실기기 재검증은 남아 있다.
+- FilmCraft FCK05는 통제 영상 480프레임에서 신규 프로세스 5회, Taption 실제 raw 7단계 각각 최초 분석+웜 5회, FilmCraft 감도 0…100을 수행했다. Taption은 매번 정답 `[90,180,186,420]`, FilmCraft는 플래시 240프레임 오탐을 포함했다. Mac의 서로 다른 decoder/계측 범위이므로 보편적 개선율 또는 iPad 성능으로 계산하지 않는다. 기본 엔진은 유지한다. `filmcraft/FCK05-experiment.md`, `fck05-benchmark-results.json`. FCK06은 waveform 캐시 키/기존 재사용 경로의 정적 감사이며 실기기 hit rate·메모리·Undo 관측은 미완료다.
+- Device Hub 330에서 독립 01_dialogue 영상의 0…2.02초 무음 + 한 번으로 New subtitle 1개와 Undo 1개가 생성됐고 한 번 Undo로 원래 무음/자막 경계가 복원됐다. `ipad330-silence-add-one.png`, `ipad330-silence-add-undo.png`. 외부 키보드·한글 조합·1프레임/저장·재열기 조건까지 통과한 것으로 확대하지 않는다.
+
+- Device Hub의 한국어 화면 키보드 실제 키 입력으로 `한글`을 조합했고 목록/세그먼트/미리보기의 같은 텍스트와 커서를 확인했다. 세로 회전 후에도 유지됐고 가로 복귀·연필 종료가 동작했다. `ipad330-korean-keyboard-landscape.png`, `ipad330-korean-keyboard-portrait.png`. 두 번 Undo로 테스트 자막 생성/텍스트를 복원했다. 단, 330의 큐 실시간 미리보기는 이미 파일명이 이전 무오디오 항목인 상태였고 편집 종료 뒤 미리보기 검정 및 Undo 뒤 타이밍 수정 경고가 남았다. 새 후보의 원본 식별 동기화 수정 후 같은 절차를 반드시 재검증한다. 현재 증거로 전체 키보드/Undo 게이트를 닫지 않는다.
+
+### ALL015R481 · R2 집중 검사와 도움말 28개 화면 진입
+
+- `focused-r2.xcresult`의 12개 요청 selector/스위트를 모두 대조했다. 요약 65통과·2실패·0스킵이며 매개변수 실행은 별도로 `focused-r2-selector-verdict.json`에 기록했다. 저장 복구 10개, 자동자막 설정 34개, 큐 미리보기 4개와 B-frame selector가 통과했다. 두 실패는 foreground 작업의 조건부 GPU 자원 구문과 인식 준비의 `max(current, initial)` 단조 진행률을 이전 구문으로 찾던 소스 가드였다. 계약을 유지하여 검사 앵커를 수정했고 R3에서 두 실패와 신규 CUT 검사를 재실행한다.
+- 330 iPad Device Hub에서 도움말 28개를 선택하고 제목/시연 화면을 확인했다. 18단계 본문을 터치 드래그하여 설명·단축키 표·재생/일시정지·움직이는 슬라이더를 관찰했으며 19~28단계 및 17단계의 본문도 확인했다. 왼쪽 화면 자산 28개 부재와 2단계 녹화의 실제 Files 가져오기 동작 불일치는 남아 있다. 설명 미표시는 스크롤 전 화면만 본 것으로 정정하며 재생 정지 결함으로 단정하지 않는다. `help28-device330-navigation.md`, `help28-media-preflight.md`, `ipad330-help17-description.png`가 근거다. 모든 동작·언어·테마·접근성·직접 입력 검증을 통과한 것은 아니다.
+- CUT 시스템 작업은 시작 전에 이미 attach되어 있었지만 실제 출력 동안 진행률이 0이었다. `CollectionCutExportCoordinator`의 진행률을 기존 lease에 전달하고 취소 후 콜백을 거부하며 최종 journal 저장/취소 확인 이후에만 100%·완료를 발행하도록 수정했다. 소스·실기기 수정 검증은 R3/다음 후보에서 각각 판정한다.
+
+### ALL015R481 · R3/R4 및 1프레임 무음 저장·재열기
+
+- R3 정확3selectors(16+1+1) 18/18 PASS, 실행시23개 입력해시 불변. CUT actual lease progress·cancel/late callback 및 이전2개 guard 통과. `ios/Reports/ALL015R481/focused-r3-selector-verdict.md`. R4 신규 시간팝업 exclusion wiring·기존 visible/attached bounds2selectors 2/2 PASS; 실기기 적용은 새 후보에서 확인한다.
+- 설치330/SHA `1c69eac68e4dbc3251d0e805a7738fb58744c4b6` iPad Device Hub: 독립30fps/90frame영상에서 수동끝0.97초·다음자막1.00초로1frame무음 생성→Undo2행→Redo3행→Home자동저장→새 프로젝트 재열기3행 유지. 저장 frames JSON은 앞0–29/뒤30–90으로 gap정확1frame. `ios/Reports/ALL015R481/one-frame-device330-verdict.json`. 자동VAD·직접손가락/drag 전체판정으로 확장하지 않는다.
+- 330시간편집팝업의 프레임탭이 뒤영상 window tap에 가로채져 재생만 바뀜을 반복 재현. 하단토글/끝값/적용은 정상 반응. full modal exclusion 최소수정·R4통과,331실기기 재현검증 남음.
+- 성능분석기가 현재39case중I1–I4를 누락하여 정상기록을 거부함을 수정. Python2/2 PASS, unknown/duplicate/missing검증 유지. `ios/Reports/ALL015R481/performance331-procedure.md`. 실제 latency 성능통과 근거는 아니다.
+
+### ALL015R481 · 삭제 보관 이름 예외·다운로드 단계 진행률 및 331 후보 컷
+
+- R5 LocalAISSProjectStoreTests10/10 PASS. 손상 이름×intent유무4조합에서도 native자료·최근항목을 유지한다. 기존 staging실패2조합·복구·commit후정리 검증도 통과. `ios/Reports/ALL015R481/focused-r5-selector-verdict.json`.
+- R6 정확2selectors2/2 PASS: 다운로드 .985 진행률을 recognition 시작 .12로 분리하고 recognition 준비 .28은 유지하며, STT2 후처리 전100%가 나오지 않도록 한다. standalone다운로드 완료값은 유지. `ios/Reports/ALL015R481/focused-r6.xcresult`.
+- 모든 기능 작성자 동결 후 00.03.27(331) 후보 컷. 앱/프로젝트/4checkpoint문자열/활성릴리스노트를 함께 변경했다. 아직 새후보빌드·설치·배포완료가 아니다. 긴프로젝트독립사본40/40파일hash동일, `long-project-clone-integrity.json`; folder선택import의 invalidformat은 별도 전제확인중이다.
+
+- 후보 컷 정정: 커밋 전 긴 프로젝트 열기 실패를 발견해 잠금대기중이던 본 작업의 version checkpoint만 중단하고, 아직 커밋되지 않은331메타데이터를330정본으로 되돌렸다. 신규앱후보/설치/푸시는 발생하지 않았다. `release331-draft.md`는 Reports 초안으로 보존하며 저장·복구 원인 확인 후 후보를 확정한다. 다른 프로젝트 빌드 잠금/작업은 변경하지 않았다.
+
+### ALL015R481 · 330 긴 프로젝트 열기 실패 원인 확정
+
+- 독립사본40파일을 기기→Mac→기기→Mac으로 검증해40/40 SHA동일. 폴더 basename변경은 유효하며 자료복제 손상이 아니다. 330로그17:34:13.249Z는 가져온 `포르쉐바이브_취합_2.fcpxml`의 frame sidecar `project_identity_mismatch`, 이어 invalid_or_unsupported_structure로 실패한다. Photos-backed XML은 asset-clip없이 sidecar에 원본/클립정보를 보존하므로 canonical fallback으로도 복구되지 않는다. `popup-and-long-import330-events.json`, `long-project-import-preflight.md`. 변경전설치330에서 재현된 저장자료 재열기 실패로 후보커밋/배포를 보류하고 최소수정·검증중이다. 원본과사본은보존한다.
+- 같은 로그17:22:10.941Z `video_surface_tap_ownership/source=window_tap`은 시간팝업 프레임탭을 누른 때와 일치하여 뒤영상 제스처 가로채기 원인을 확인했다. R4 source/geometry PASS와 새후보물리 재검증은 분리한다.
+
+### ALL015R481 · 프로젝트 충돌 복구 R8 및 iPhone 사전 보존
+
+- `importTaptionProject`가 이름 충돌 때 검증된 프레임 snapshot을 기존 rename/duplicate 원자적 교체 경로로 재발행하도록 수정했다. Photos-backed caption-only FCPXML, 원본 XML/SRT/설정, 기존 폴더, 캐시, 600프레임/클립/자막 및 saveGeneration 보존을 검사한다. 정확 selector `TaptionTests/LocalAISSProjectStoreTests/importingPhotosProjectOnNameCollisionRebindsTimelineFrameIdentity()`를 포함한 저장소 suite 11/11 PASS, skip 0, 실행 소스 해시 불변. `ios/Reports/ALL015R481/focused-r8-selector-verdict.json`. 새 후보 실기기 재열기는 아직 미완료다.
+- 앞선 R7은 도움말 XCUITest의 줄바꿈 subscript 컴파일 오류로 실행되지 않았다. 해당 구문만 고친 R8이 통과했으며, R7을 제품 검사 실패나 통과로 계산하지 않는다. 중복 대기하던 본 작업의 Help 빌드만 중단했고 다른 작업 잠금은 보존했다.
+- iPhone 18 Pro Max의 현재 앱은 00.03.24 (328), iOS 27.2다. 기존 프로젝트 13폴더/127파일/792,286바이트와 설정 plist를 별도 회수하고 SHA-256을 기록했다. `iphone-original-projects-hashes.json`, `iphone-preferences-before.plist`. Library/Application Support 목록에 BatchCaptionQueue가 없음을 확인했으며 기존 큐 삭제로 해석하지 않는다. 독립 followup fixture만 Documents/ALL015R481-followup-inputs에 추가했다.
+
+### ALL015R481 · 330 실제 큐 실패 1회 재시도·다음 파일
+
+- iPad Device Hub에서 독립 큐 `823C3537-4419-43C0-8449-26B9A4A325C1`에 손상 MP4 사본과 정상 8.008초 대화 영상을 순서대로 추가했다. 로그상 동일 실패 항목 시작 2회, `caption_queue_item_retrying` attempt=1/limit=1, `caption_queue_item_failed` attempt=2 뒤 정상 항목 시작·완료를 확인했다. 큐 저장값 automaticRetryCount=1, 실패/완료 카드와 상세 사유 팝업도 관찰했다. `retry-device330-verdict.json`, `retry-events330.json`, `ipad330-retry-next-complete.png`, `ipad330-retry-failure-detail.png`.
+- 원인은 preparing 단계의 지원하지 않는 MP4 형식이며 Taption.BatchCaptionQueueError/code0이 보존됐다. 실제 Whisper 내부 오류·저장 실패 주입과는 구분한다. 전체 큐 5.498초, 정상 항목 처리 5.202초/자막2개. 영상3종 OFF, Documents/ALL015R481-retry에서 SRT1개·영상0개를 회수했다. 완료 이후 `caption_queue_output_completed`도 확인했다. 인식은 Large 단일 모델/VAD ON/CUT OFF라 0092의 두 모델 비교 성능과 섞지 않는다.
+- QRT013F452는 이 좁은 실제 재시도 경로를 입증했으며 중단/콜드 복원·인식/저장 실패 및 새 후보 미리보기 검증은 계속 남긴다. 330의 상단 이름/파형 불일치가 같은 경로에서 다시 보였으며 이미 구현한 live-preview 수정의 실기기 검증 대상으로 유지한다.
+
+### ALL015R481 · 64초 중지 관측의 판정 한계
+
+- 설치330의 별도 반복 대화64.064초1항목은 전체17.337초에 완료됐다. Device Hub에서45% 진행 화면을 보고 일시정지를 시도했지만 입력 도착 전에 완료되어 같은 위치의 시작 동작이 SRT 폴더 팝업을 열었다. 체크포인트가 `completed`이므로 **중지/취소 PASS로 세지 않는다**. 원본 장시간 성능 표본으로도 사용하지 않는다. `ios/Reports/ALL015R481/pause-attempt330-verdict.json`.
+- 뒤따르는 앱 재실행은 완료 큐 보존/복원 검사이며 진행 중 중단 복원과 구분한다. QRT013F452의 중지·콜드 복원 잔여 조건은 유지한다.
+
+- 완료 큐 콜드 재실행 관측: `0328F6C8-530B-4056-B9B3-886AED463320`의1항목·16개자막·완료상태가 유지되고 Device Hub 화면에서도1/1 완료·파형을 확인했다. 체크포인트 차이는 선택된 `collectionActiveItemID`의 추가뿐이며 항목 내용/결과는 동일했다. `ios/Reports/ALL015R481/cold-completed330-verdict.json`, `ipad330-cold-completed.png`. 이후 짧은 수동 재시도도 중지 입력 전 완료되어 중지 증거로 계산하지 않는다.
+
+### ALL015R481 · 331 소스 동결과 도움말 Files 제한
+
+- 앱·검사 소스를 동결하고00.03.27(331) 버전4소유자를 갱신했다. 버전 정적 검사·문서 검사·diff whitespace PASS. 아직 새 앱 빌드/설치/배포 완료를 뜻하지 않는다. `candidate331-source-freeze.json`에 해시를 기록했다.
+- 도움말 R3 build-for-testing PASS. Step02 still은1/1씩 통과했으나 Home 준비 화면만 증명한다. clip의 준비 신호는 정확한 경로에65초·81초 뒤 생겼고 driver의60초 대기가 먼저 끝나는 원인을 확인했다. 상한120초로 최소 수정 후 recorder acknowledgement까지 통과했다. 이후 두 실행은 시뮬레이터 Files 화면 blank spinner로 파일 선택 전에 실패했다. host 파일공유 설정/fixture 존재는 정상, 제품 import 결함은 미확정이며 step02 clip·14개 일괄 캡처·28개 실제 동작은 완료 처리하지 않는다. `ios/Reports/ALL015R481/help28-step02-runtime-diagnostic.md`.
+
+- 중지/콜드 복원 추가: 반복 대화512.512초 독립 큐 `EE13076E-5907-41FF-A329-41E271440A59`가17.162초에 실제 `paused`로 전환됐다. 앱 terminate-existing/launch 후 Device Hub에서도1항목 일시정지 유지, 전후 체크포인트 JSON 완전 동일·`resumeOnForeground=false`로 자동 시작되지 않았다. 이어하기 완주 및 OS 만료·실패 예산 보존은 별도이며 현재 관측은 설치330이다. `ios/Reports/ALL015R481/pause-long-cold330-verdict.json`.
+
+### ALL015R481 · 331 버전 실행 검사와 인식 중 일시정지 복원
+
+- 정확 selector `TaptionTests/TaptionTests/versionMatchesCurrentReleaseCheckpoint()`가331 소스로 실제 실행되어1/1 PASS·skip0이다. xcresult의 nodeIdentifier/결과를 직접 확인했다. `ios/Reports/ALL015R481/version-checkpoint331-verdict.json`. 최초 동일 결과 경로 충돌은 검사 실행 전 종료였으며 새 R2 경로에서 실행했다. 동결 후 앱·검사 입력 해시는 동일하고 변경은 증거 문서뿐이다.
+- 설치330의512.512초 독립 큐를 실제 음성 인식 도중 다시 중지했다. 취소 로그 뒤 약1분 동안 checkpoint가 완전히 동일했고 재실행 후 Device Hub에서도 일시정지1항목·자동 재개 없음으로 복원됐다. `pause-long-recognition-paused330.json`, `pause-long-recognition-settled330.json`, `pause-long-recognition-ui-cold330.json`, `pause-long-recognition-events330.json`. devicectl 재실행 한 번은 CoreDevice10004로 실패했지만 Device Hub 앱 아이콘 실행은 정상이다. 시스템 CrashLogs 최상위의 Taption 검색 결과만 비어 있으며 이를 모든 앱 크래시 없음으로 확대하지 않는다. 명시적 이어하기의 최종 SRT 출력은 실행 중이다.

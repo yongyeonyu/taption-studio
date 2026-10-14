@@ -2028,7 +2028,7 @@ extension ContentViewModel {
         switch state {
         case .loading, .loaded, .empty:
             return true
-        case .idle, .cancelled:
+        case .idle, .cancelled, .failed:
             return false
         }
     }

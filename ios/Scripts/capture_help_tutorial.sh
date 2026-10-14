@@ -242,11 +242,15 @@ capture_step() {
       test-without-building >"$OUTPUT_DIR/.clip-$step.log" 2>&1 &
   local xcode_pid=$!
 
+  # XCTest startup can take longer than the per-step marker timeout on a cold
+  # simulator. Prior Help28 step-02 runs wrote this exact ready path 65s and 81s
+  # after launch; allow 120s for the app-ready handshake while keeping a bound.
   local waits=0
+  local ready_wait_limit=600
   while [[ ! -f "$ready_signal" ]] && kill -0 "$xcode_pid" 2>/dev/null; do
     sleep 0.2
     waits=$((waits + 1))
-    (( waits < 300 )) || break
+    (( waits < ready_wait_limit )) || break
   done
   if [[ ! -f "$ready_signal" ]]; then
     wait "$xcode_pid"

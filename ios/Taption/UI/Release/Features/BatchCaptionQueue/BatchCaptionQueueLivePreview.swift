@@ -30,9 +30,6 @@ final class BatchCaptionQueueLivePreview: SubtitleTimelineCommittedPresentationC
         let sessionID = UUID()
         editor.metadataRequestID = sessionID
         editorSessionID = sessionID
-        editor.selectedVideoURL = worker.selectedVideoURL
-        editor.selectedPhotoLibraryVideoIdentifier = worker.selectedPhotoLibraryVideoIdentifier
-        editor.videoState = worker.videoState
         isActive = true
         worker.committedSubtitlePresentationCoordinator.register(self)
         publish()
@@ -45,6 +42,21 @@ final class BatchCaptionQueueLivePreview: SubtitleTimelineCommittedPresentationC
 
     func publish() {
         guard isActive, isCurrent(), ownsEditor, let worker, let editor else { return }
+        // Media preparation can finish after begin(), and queue items can be
+        // replaced while this observer remains active. Keep the foreground
+        // source titles tied to the worker's current item on every publication.
+        if editor.selectedVideoURL != worker.selectedVideoURL {
+            editor.selectedVideoURL = worker.selectedVideoURL
+        }
+        if editor.selectedPhotoLibraryVideoIdentifier != worker.selectedPhotoLibraryVideoIdentifier {
+            editor.selectedPhotoLibraryVideoIdentifier = worker.selectedPhotoLibraryVideoIdentifier
+        }
+        if editor.primaryMediaDisplayName != worker.primaryMediaDisplayName {
+            editor.primaryMediaDisplayName = worker.primaryMediaDisplayName
+        }
+        if editor.videoState != worker.videoState {
+            editor.videoState = worker.videoState
+        }
         let snapshot = worker.currentNLETimelineEditSnapshot()
         if editor.nleTimelineClips != snapshot.nleTimelineClips
             || editor.nleClipTransitions != snapshot.nleClipTransitions {
@@ -54,8 +66,11 @@ final class BatchCaptionQueueLivePreview: SubtitleTimelineCommittedPresentationC
         }
         editor.loadedMediaRuntimeOverrides = worker.loadedMediaRuntimeOverrides
         editor.timelineCutBoundaryCandidates = worker.timelineCutBoundaryCandidates
-        editor.waveformPeaks = worker.waveformPeaks
-        editor.waveformCache = worker.waveformCache
+        editor.waveformPresentationStore.replace(
+            peaks: worker.waveformPeaks,
+            cache: worker.waveformCache,
+            loadState: worker.waveformLoadState
+        )
         editor.waveformSpeechRanges = worker.waveformSpeechRanges
         editor.subtitleStyleSettings = worker.subtitleStyleSettings
         editor.videoCanvasDisplaySettings = worker.videoCanvasDisplaySettings

@@ -153,6 +153,25 @@ struct SubtitleRowTimeTagSpeakerPopupPolicyTests {
         #expect(!overlaySource.contains("trackpadFrame.midY"))
     }
 
+    @Test func subtitleTimePopupExcludesItsModalBoundsFromVideoTapOwnership() throws {
+        let popupsSource = try sourceFile("Taption/UI/Release/EditorCanvasView+Popups.swift")
+        let overlaySource = try sourceSlice(
+            popupsSource,
+            from: "if let draft = pendingSubtitleTimeEditDraft {",
+            to: "if let speakerSavePrompt = subtitleSpeakerSavePrompt {"
+        )
+
+        #expect(overlaySource.contains("SubtitleTimeEditPopupView("))
+        #expect(overlaySource.contains("onTapGesture(perform: cancelSubtitleTimeEditPopup)"))
+        let fullModalFrame = try #require(
+            overlaySource.range(of: ".frame(maxWidth: .infinity, maxHeight: .infinity)")
+        )
+        let exclusionRegistration = try #require(
+            overlaySource.range(of: ".background(VideoSurfaceControlExclusion())")
+        )
+        #expect(fullModalFrame.upperBound < exclusionRegistration.lowerBound)
+    }
+
     // MARK: - A: editing-gate regression (root cause of the dead popup)
 
     /// Root cause of the owner 538 report: project open seeds the triangle

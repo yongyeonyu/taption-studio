@@ -154,6 +154,84 @@ final class VideoCutBoundaryBackgroundDetectorTests: XCTestCase {
         XCTAssertEqual(samples.filter { (64...68).contains($0.frame) }.map(\.frame), [64, 65, 66, 67, 68])
     }
 
+    func testBFrameOffsetFixtureMapsPresentationFramesThroughTaptionReader() async throws {
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(
+            forResource: "fck08-bframes-offset", withExtension: "mov"
+        ))
+        let asset = AVURLAsset(url: url)
+        let tracks = try await asset.loadTracks(withMediaType: .video)
+        let track = try XCTUnwrap(tracks.first)
+        let origin = try VideoCutAnalysisWindowedRunner.firstPresentationTime(asset: asset, track: track)
+
+        // ffprobe sees the 30-frame media stream at PTS 2.0...4.9 s. Its MOV
+        // edit list adds a two-second empty timeline segment; AVFoundation
+        // exposes that as a 0.0 lead sample and normalizes asset time to 0...5.
+        XCTAssertEqual(CMTimeGetSeconds(origin), 0, accuracy: 0.001)
+
+        // Inspect compressed packets separately: this is where decode-order
+        // DTS and reordered B-frame PTS are represented by the MOV track.
+        let packetReader = try AVAssetReader(asset: asset)
+        let packetOutput = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
+        XCTAssertTrue(packetReader.canAdd(packetOutput))
+        packetReader.add(packetOutput)
+        XCTAssertTrue(packetReader.startReading())
+        var packetPresentationTimes: [Double] = []
+        var packetDecodeTimes: [Double] = []
+        while let sample = packetOutput.copyNextSampleBuffer() {
+            let pts = CMSampleBufferGetPresentationTimeStamp(sample)
+            let dts = CMSampleBufferGetDecodeTimeStamp(sample)
+            // Edit-list lead/trailer samples may have one or both timestamps
+            // invalid; gate only the 30 actual packets below.
+            packetPresentationTimes.append(CMTimeGetSeconds(pts))
+            packetDecodeTimes.append(CMTimeGetSeconds(dts))
+        }
+        XCTAssertEqual(packetReader.status, .completed)
+        let mediaPackets = zip(packetPresentationTimes, packetDecodeTimes).filter {
+            $0.0.isFinite && $0.1.isFinite
+        }
+        XCTAssertEqual(mediaPackets.count, 30)
+        XCTAssertEqual(mediaPackets.prefix(3).map { $0.0 }, [0.2, 0.5, 0.3])
+        XCTAssertEqual(mediaPackets.prefix(3).map { $0.1 }, [0.0, 0.1, 0.2])
+        XCTAssertTrue(zip(mediaPackets.map { $0.1 }, mediaPackets.dropFirst().map { $0.1 }).allSatisfy {
+            $0.0 < $0.1
+        })
+        XCTAssertTrue(zip(mediaPackets.map { $0.0 }, mediaPackets.dropFirst().map { $0.0 }).contains {
+            $0.0 > $0.1
+        }, "B-frame presentation timestamps must reorder relative to decode order")
+
+        // Decoded BGRA samples must be in monotonically increasing display
+        // order; compressed DTS values are not used as source frame truth.
+        let reader = try AVAssetReader(asset: asset)
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
+        ])
+        XCTAssertTrue(reader.canAdd(output))
+        reader.add(output)
+        XCTAssertTrue(reader.startReading())
+        var presentationTimes: [Double] = []
+        while let sample = output.copyNextSampleBuffer() {
+            let pts = CMSampleBufferGetPresentationTimeStamp(sample)
+            XCTAssertTrue(pts.isNumeric)
+            presentationTimes.append(CMTimeGetSeconds(pts))
+        }
+        XCTAssertEqual(reader.status, .completed)
+        XCTAssertEqual(presentationTimes.count, 31)
+        XCTAssertEqual(presentationTimes.first ?? .nan, 0, accuracy: 0.001)
+        XCTAssertEqual(presentationTimes.dropFirst().first ?? .nan, 2.0, accuracy: 0.001)
+        XCTAssertEqual(presentationTimes.last ?? .nan, 4.9, accuracy: 0.001)
+        XCTAssertTrue(zip(presentationTimes, presentationTimes.dropFirst()).allSatisfy {
+            $0.0 < $0.1
+        })
+
+        // Exercise Taption's source-origin + reader-timeRange + PTS-to-frame
+        // mapping in the asset timeline. Media frame 15 is at timeline frame
+        // 35 because the MOV's valid empty edit occupies timeline frames 0...19.
+        let captured = await VideoCutBoundaryBackgroundDetector.motionVerificationSamples(
+            in: asset, frame: 35, fps: 10, totalFrames: 50, duration: 5
+        )
+        XCTAssertEqual(try XCTUnwrap(captured).map(\.frame), [33, 34, 35, 36, 37])
+    }
+
     func testRecoveryRejectsSingleFrameLightingPulseBeforeHardCutFallback() {
         func shot(_ frame: Int, _ layout: [Double], _ bucket: Int) -> VideoCutBoundaryDetectionSample {
             var histogram = Array(repeating: 0.0, count: 8)

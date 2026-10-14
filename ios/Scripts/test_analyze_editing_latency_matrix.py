@@ -31,7 +31,7 @@ class AnalyzeEditingLatencyMatrixTests(unittest.TestCase):
             rows = list(ordered_rows(records))
 
             self.assertEqual([row["case_id"] for row in rows], list(CASE_IDS))
-            self.assertEqual(summary["recorded_case_count"], 35)
+            self.assertEqual(summary["recorded_case_count"], 39)
             self.assertEqual(summary["open_case_count"], 1)
             self.assertEqual(summary["felt_lag_signal_case_count"], 1)
             self.assertEqual(summary["d1_rebuild_case_ids"], ["E8"])

@@ -60,7 +60,7 @@ SCENARIOS: list[dict] = [
     {"step_id": "help-tutorial-01-welcome", "launch": {}, "crop_region": "homeMenu",
      "record_seconds": 5, "reachability": LAUNCH_REPRODUCIBLE},
     {"step_id": "help-tutorial-02-open-media", "launch": {}, "crop_region": "homeMenu",
-     "record_seconds": 6, "reachability": NEEDS},
+     "record_seconds": 30, "reachability": NEEDS},
     {"step_id": "help-tutorial-03-editor-tour", "launch": _editor(), "crop_region": "fullScreen",
      "record_seconds": 6, "reachability": LAUNCH_REPRODUCIBLE},
     {"step_id": "help-tutorial-04-playback",
@@ -186,6 +186,11 @@ def resolved_launch_env(step_id: str, video_path: str = "", srt_path: str = "") 
     }
     env.update(s["launch"])
     env["TAPTION_HELP_SHOT"] = step_id
+    if step_id == "help-tutorial-02-open-media":
+        if video_path:
+            env["HELP_TUTORIAL_FILES_VIDEO_PATH"] = video_path
+        if srt_path:
+            env["HELP_TUTORIAL_FILES_SRT_PATH"] = srt_path
     if FIXTURE_PRELOAD_FLAG in s["launch"]:
         if video_path:
             env["AISS_PRELOAD_VIDEO_PATH"] = video_path

@@ -1094,6 +1094,7 @@ final class ContentViewModel: ObservableObject {
     let nleSourceAccessStore: NLESourceAccessStore
     let editorInterfaceSettingsStore: EditorInterfaceSettingsStore
     let editorInterfaceUserSettingsStore: EditorInterfaceUserSettingsStore
+    let autoCaptionPreferenceDefaults: UserDefaults
     let subtitleStyleUserSettingsStore: SubtitleStyleUserSettingsStore
     let subtitleAutosaveBackupStore: SubtitleAutosaveBackupStore
     let subtitleAutosaveDebounceInterval: TimeInterval
@@ -1341,6 +1342,9 @@ final class ContentViewModel: ObservableObject {
     var whisperModelPrewarmModelID: WhisperRecognitionModelID?
     var whisperModelPrewarmModelPath: String?
     var whisperMenuLaunchHydrationTask: Task<Void, Never>?
+    /// A saved global selection cannot be checked against installed models
+    /// until the launch disk scan has returned, even when that scan is empty.
+    var whisperMenuSavedSelectionAwaitingModelRestore = false
     /// Set once the user picks a model row themselves. Launch hydration may
     /// complete the unresolved launch default with a model it finds on disk,
     /// but it must never overwrite a pick the user already made.
@@ -1387,6 +1391,7 @@ final class ContentViewModel: ObservableObject {
         nleSourceAccessStore: NLESourceAccessStore? = nil,
         editorInterfaceSettingsStore: EditorInterfaceSettingsStore? = nil,
         editorInterfaceUserSettingsStore: EditorInterfaceUserSettingsStore? = nil,
+        autoCaptionPreferenceDefaults: UserDefaults = .standard,
         subtitleStyleUserSettingsStore: SubtitleStyleUserSettingsStore? = nil,
         subtitleAutosaveBackupStore: SubtitleAutosaveBackupStore = SubtitleAutosaveBackupStore(),
         subtitleAutosaveDebounceInterval: TimeInterval = 0.5,
@@ -1398,6 +1403,19 @@ final class ContentViewModel: ObservableObject {
         subtitleEditHapticProvider: HapticFeedbackProviding? = nil
     ) {
         self.isBatchCaptionQueueWorker = batchCaptionQueueWorker
+        let savedRecognitionSelection = batchCaptionQueueWorker
+            ? nil
+            : AutoCaptionSettingsStore.loadRecognitionSelectionDefaults(
+                defaults: autoCaptionPreferenceDefaults
+            )
+        if let savedRecognitionSelection {
+            self.whisperRecognitionMenuState = WhisperRecognitionMenuState(
+                modelSelectionOrder: savedRecognitionSelection.modelSelectionOrder,
+                usesFullSTT2Comparison: savedRecognitionSelection.usesFullSTT2Comparison
+            )
+            self.whisperMenuUserChoseModelExplicitly = true
+            self.whisperMenuSavedSelectionAwaitingModelRestore = true
+        }
         let resolvedTranscriptStore = transcriptStore ?? TranscriptSnapshotStore()
         let resolvedRecentProjectStore = recentProjectStore ?? RecentProjectStore()
         let resolvedLocalProjectStore = localProjectStore ?? LocalAISSProjectStore()
@@ -1549,6 +1567,7 @@ final class ContentViewModel: ObservableObject {
         self.nleSourceAccessStore = resolvedNLESourceAccessStore
         self.editorInterfaceSettingsStore = resolvedEditorInterfaceSettingsStore
         self.editorInterfaceUserSettingsStore = resolvedEditorInterfaceUserSettingsStore
+        self.autoCaptionPreferenceDefaults = autoCaptionPreferenceDefaults
         self.subtitleStyleUserSettingsStore = resolvedSubtitleStyleUserSettingsStore
         self.subtitleAutosaveBackupStore = subtitleAutosaveBackupStore
         let subtitleAutosaveDebounceOverride = ProcessInfo.processInfo.environment["AISS_FORCE_SUBTITLE_AUTOSAVE_DEBOUNCE_INTERVAL"]

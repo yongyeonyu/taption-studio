@@ -800,10 +800,6 @@ extension ContentViewModel {
         let stt2CandidateEnabled = whisperRecognitionMenuState.usesSTT2Candidate
         let stt2Status: WhisperRecognitionEnsembleLaneStatus = stt2CandidateEnabled ? .queued : .off
         var recognitionModelURL: URL?
-        if stt2CandidateEnabled {
-            await whisperSTT2CandidatePrewarmRuntime.clearCachedModel(at: nil)
-            guard isCurrentWhisperRecognitionRequest(requestID) else { return }
-        }
         do {
             let record = try await ensureWhisperMenuModelDownloaded(
                 modelID,
@@ -815,15 +811,42 @@ extension ContentViewModel {
             }
             recognitionModelURL = modelURL
             whisperMenuModelURLsByID[modelID] = modelURL
+            if stt2CandidateEnabled {
+                let stt2ModelID = whisperRecognitionMenuState.stt2ModelID
+                    ?? WhisperRecognitionSTT2Candidate.fixed.runtimeModelID
+                let stt2ModelURL = installedWhisperMenuModelURL(for: stt2ModelID)
+                let cacheClearTarget = Self.whisperSTT2PreparationCacheClearTarget(
+                    primaryModelURL: modelURL,
+                    secondaryModelURL: stt2ModelURL
+                )
+                let cacheClearReason: String
+                if let cacheClearTarget {
+                    await whisperSTT2CandidatePrewarmRuntime.clearCachedModel(at: cacheClearTarget)
+                    cacheClearReason = "secondary_artifact_cleared"
+                } else if stt2ModelURL == nil {
+                    cacheClearReason = "secondary_artifact_unavailable"
+                } else {
+                    cacheClearReason = "same_artifact_as_primary"
+                }
+                logAutomation("whisper_menu_stt2_preparation_cache_scoped", fields: [
+                    "primary_model_id": .string(modelID.rawValue),
+                    "stt2_model_id": .string(stt2ModelID.rawValue),
+                    "stt2_cache_clear_reason": .string(cacheClearReason),
+                    "stt2_cache_clear_target": .string(cacheClearTarget?.lastPathComponent ?? ""),
+                    "status": .string("ok")
+                ])
+                guard isCurrentWhisperRecognitionRequest(requestID) else { return }
+            }
             var installed = whisperRecognitionMenuState.installedModelIDs
             installed.insert(modelID)
+            let recognitionStartProgress = Self.whisperMenuRecognitionProgressAfterModelPreparation(
+                previousPhase: whisperRecognitionMenuState.phase,
+                currentProgress: whisperRecognitionMenuState.progressFraction
+            )
             updateWhisperRecognitionMenuState(
                 installedModelIDs: installed,
                 phase: .recognizing,
-                progressFraction: max(
-                    whisperRecognitionMenuState.progressFraction,
-                    Self.whisperMenuInitialRecognitionProgress
-                ),
+                progressFraction: recognitionStartProgress,
                 detailText: "Auto Caption running",
                 ensembleIndicators: Self.whisperMenuEnsembleIndicators(stt1: .running, stt2: stt2Status, vad: .running)
             )
@@ -1057,6 +1080,7 @@ extension ContentViewModel {
                 usesLoRA: usesLoRA,
                 usesDL: usesDL,
                 learnedPolicy: learnedPolicy,
+                stt2Pending: stt2CandidateEnabled,
                 // Keep the final STT1 packet private until the detected speech
                 // language has resolved the Automatic learned-policy gates.
                 // Interim windows remain visible; the final packet is published
@@ -1610,6 +1634,7 @@ extension ContentViewModel {
         usesLoRA: Bool,
         usesDL: Bool,
         learnedPolicy: LearnedSubtitlePolicyResolution,
+        stt2Pending: Bool,
         defersFinalPublication: Bool,
         requestID: UUID
     ) async throws -> WhisperMenuSTT1ProgressiveResult {
@@ -1675,20 +1700,23 @@ extension ContentViewModel {
                 recognitionRequestID: requestID
             )
             try checkWhisperRecognitionRequest(requestID)
+            let displayProgress = Self.whisperMenuRecognitionDisplayProgress(
+                reported: packet.progress.fraction,
+                current: whisperRecognitionMenuState.progressFraction,
+                stt2Pending: stt2Pending
+            )
             updateWhisperRecognitionMenuState(
                 phase: .recognizing,
-                progressFraction: Self.whisperMenuRecognitionDisplayProgress(
-                    reported: packet.progress.fraction,
-                    current: whisperRecognitionMenuState.progressFraction
-                ),
+                progressFraction: displayProgress,
                 detailText: Self.whisperProgressiveStatusMessage(
                     progress: packet.progress,
-                    subtitleCount: subtitles.count
+                    subtitleCount: subtitles.count,
+                    displayProgress: displayProgress
                 )
             )
             updateAutoCaptionContinuedAnalysis(
                 .autoCaption,
-                progress: packet.progress.fraction
+                progress: displayProgress
             )
         }
         // R2 — silence-hallucination filter. Keep this as a diagnostic on the

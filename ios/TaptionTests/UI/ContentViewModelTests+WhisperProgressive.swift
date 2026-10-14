@@ -2364,6 +2364,103 @@ extension ContentViewModelTests {
         #expect(!stt2Postpass.contains("applyWhisperProgressiveSnapshotPreparingOffMain("))
     }
 
+    @Test func stt2CacheReleaseIsScopedAfterPrimaryModelResolution() throws {
+        let source = try sourceText(
+            "Taption/UI/Release/ContentViewModel+WhisperRecognitionExecution.swift"
+        )
+        let preparation = try sourceSlice(
+            in: source,
+            from: "let record = try await ensureWhisperMenuModelDownloaded(",
+            to: "let preparationProgressTask = Task"
+        )
+        let primaryResolution = try #require(preparation.range(of: "guard let modelURL ="))
+        let scopedTarget = try #require(
+            preparation.range(of: "Self.whisperSTT2PreparationCacheClearTarget(")
+        )
+        let scopedClear = try #require(
+            preparation.range(of: "clearCachedModel(at: cacheClearTarget)")
+        )
+
+        #expect(scopedTarget.lowerBound > primaryResolution.lowerBound)
+        #expect(scopedClear.lowerBound > scopedTarget.lowerBound)
+        #expect(!preparation.contains("clearCachedModel(at: nil)"))
+        #expect(preparation.contains("secondaryModelURL: stt2ModelURL"))
+        #expect(preparation.contains("stt2_cache_clear_reason"))
+    }
+
+    @Test func recognitionProgressResetsAfterModelDownloadAndRemainsMonotonic() {
+        let afterDownload = ContentViewModel.whisperMenuRecognitionProgressAfterModelPreparation(
+            previousPhase: .downloading,
+            currentProgress: 0.985
+        )
+        #expect(afterDownload == ContentViewModel.whisperMenuInitialRecognitionProgress)
+
+        let afterRecognitionPreparation = ContentViewModel.whisperMenuRecognitionProgressAfterModelPreparation(
+            previousPhase: .recognizing,
+            currentProgress: 0.28
+        )
+        #expect(afterRecognitionPreparation == 0.28)
+
+        let firstSTT1Packet = ContentViewModel.whisperMenuRecognitionDisplayProgress(
+            reported: 0.08,
+            current: afterDownload,
+            stt2Pending: true
+        )
+        #expect(firstSTT1Packet >= afterDownload)
+        #expect(firstSTT1Packet < 1)
+    }
+
+    @Test func stt2CandidateKeepsRecognitionProgressBelowCompletionUntilFinalPublication() throws {
+        let source = try sourceText(
+            "Taption/UI/Release/ContentViewModel+WhisperRecognitionExecution.swift"
+        )
+        let recognition = try sourceSlice(
+            in: source,
+            from: "private func performWhisperMenuRecognition(",
+            to: "private func consumeWhisperMenuSTT1ProgressiveStream("
+        )
+        let stt1Stream = try sourceSlice(
+            in: source,
+            from: "private func consumeWhisperMenuSTT1ProgressiveStream(",
+            to: "nonisolated static func whisperPacket("
+        )
+        let gapRecovery = try #require(recognition.range(of: "recoverWhisperEmptySubtitleGaps("))
+        let terminalProgress = try #require(recognition.range(of: "progressFraction: 1,"))
+        let streamStart = try #require(recognition.range(of: "consumeWhisperMenuSTT1ProgressiveStream("))
+        // Model preparation preserves already-published progress. A later
+        // fallback has its own reset and must not satisfy this assertion.
+        let beforeStream = recognition[..<streamStart.lowerBound]
+        let initialProgress = try #require(
+            beforeStream.range(of: "let recognitionStartProgress = Self.whisperMenuRecognitionProgressAfterModelPreparation(")
+        )
+        let initialProgressBody = try sourceSlice(
+            in: String(beforeStream[initialProgress.lowerBound...]),
+            from: "let recognitionStartProgress = Self.whisperMenuRecognitionProgressAfterModelPreparation(",
+            to: "updateWhisperRecognitionMenuState("
+        )
+        let sharedDisplayProgress = try #require(
+            stt1Stream.range(of: "let displayProgress = Self.whisperMenuRecognitionDisplayProgress(")
+        )
+        let continuedAnalysis = try #require(
+            stt1Stream.range(of: "updateAutoCaptionContinuedAnalysis(")
+        )
+
+        #expect(stt1Stream.contains(
+            "stt2Pending: stt2Pending"
+        ))
+        #expect(stt1Stream.contains("displayProgress: displayProgress"))
+        #expect(stt1Stream.contains("progress: displayProgress"))
+        #expect(!stt1Stream.contains("progress: packet.progress.fraction"))
+        #expect(continuedAnalysis.lowerBound > sharedDisplayProgress.lowerBound)
+        #expect(initialProgressBody.contains("previousPhase: whisperRecognitionMenuState.phase"))
+        #expect(initialProgressBody.contains("currentProgress: whisperRecognitionMenuState.progressFraction"))
+        #expect(initialProgress.lowerBound < streamStart.lowerBound)
+        #expect(terminalProgress.lowerBound > gapRecovery.lowerBound)
+        #expect(source.contains("Full STT2 comparison running"))
+        #expect(source.contains("Selected STT2 refinement running"))
+        #expect(recognition.contains("detailText: \"Auto Caption complete\""))
+    }
+
     @Test func autoCaptionPrepublishPackagingDoesNotConsumeTheFinalDLPayload() throws {
         let runtime = try sourceText(
             "Taption/Core/Release/Speech/Whisper/WhisperKitRecognitionRuntime.swift"

@@ -729,17 +729,31 @@ struct AutoCaptionMergedMenuTests {
     @Test func autoCaptionUserSettingsDoNotReportSuccessAfterPrimaryStoreFailure() throws {
         let blockedBaseURL = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString)
+        let suite = "SET014A468.failed-save.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
         try Data("not a directory".utf8).write(to: blockedBaseURL)
-        defer { try? FileManager.default.removeItem(at: blockedBaseURL) }
+        defer {
+            try? FileManager.default.removeItem(at: blockedBaseURL)
+            defaults.removePersistentDomain(forName: suite)
+        }
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(
             previewMode: false,
+            editorInterfaceSettingsStore: EditorInterfaceSettingsStore(defaults: defaults),
             editorInterfaceUserSettingsStore: EditorInterfaceUserSettingsStore(
                 baseDirectoryURL: blockedBaseURL
             ),
+            autoCaptionPreferenceDefaults: defaults,
             automationLogger: { event, fields in
                 recorder.append(event, fields: fields)
             }
+        )
+        model.updateWhisperRecognitionMenuState(
+            modelSelectionOrder: [.smallMultilingual, .largeV3TurboSTT2],
+            usesFullSTT2Comparison: true,
+            phase: .idle,
+            progressFraction: 0,
+            detailText: ""
         )
 
         let saved = model.saveAutoCaptionMenuUserSettings(
@@ -758,6 +772,9 @@ struct AutoCaptionMergedMenuTests {
             event == "auto_caption_menu_user_default_saved"
                 && fields["status"] == .string("ok")
         })
+        #expect(AutoCaptionSettingsStore.loadRecognitionSelectionDefaults(
+            defaults: defaults
+        ) == nil)
     }
 
     @Test func autoCaptionSaveRestoresDefaultsAndReportsChangedAndUnchangedSettings() async throws {
@@ -786,7 +803,14 @@ struct AutoCaptionMergedMenuTests {
         let settingsStore = EditorInterfaceSettingsStore(defaults: defaults)
         let model = ContentViewModel(previewMode: false, editorInterfaceSettingsStore: settingsStore,
             editorInterfaceUserSettingsStore: userStore,
+            autoCaptionPreferenceDefaults: defaults,
             automationLogger: { recorder.append($0, fields: $1) })
+        #expect(model.whisperRecognitionMenuState.modelSelectionOrder
+            == SpeechRecognitionInstalledModelResolution.launchDefaultOrder(
+                installedModelIDs: [],
+                appleSpeechEnabled: AppleSpeechTranscriberModelAvailability.isEnabledOnCurrentDevice
+            ))
+        #expect(!model.whisperRecognitionMenuState.usesFullSTT2Comparison)
         var selected = old
         selected.waveformVADEnabled = true
         selected.waveformVADPresetLevel = 6
@@ -799,6 +823,13 @@ struct AutoCaptionMergedMenuTests {
         model.subtitleTranslationState.isEnabled = true
         model.subtitleTranslationState.outputStyle = .translationAndOriginal
         model.subtitleTranslationState.targetLanguageTags = ["ja"]
+        model.updateWhisperRecognitionMenuState(
+            modelSelectionOrder: [.smallMultilingual, .largeV3TurboSTT2],
+            usesFullSTT2Comparison: true,
+            phase: .idle,
+            progressFraction: 0,
+            detailText: ""
+        )
         let before = AutoCaptionMenuSettingsSnapshot(entries: [
             .init("vad", AppUIStrings.vadSectionTitle, false),
             .init("preset", AppUIStrings.settingsWaveformVADPresetTitle, "3")
@@ -812,7 +843,11 @@ struct AutoCaptionMergedMenuTests {
         #expect(model.saveAutoCaptionMenuUserSettings(selected, precisionStep: 6,
             subtitleAutoSnapEnabled: false, report: report))
         let relaunched = ContentViewModel(previewMode: false, editorInterfaceSettingsStore: settingsStore,
-            editorInterfaceUserSettingsStore: userStore)
+            editorInterfaceUserSettingsStore: userStore,
+            autoCaptionPreferenceDefaults: defaults)
+        #expect(relaunched.whisperRecognitionMenuState.modelSelectionOrder
+            == [.smallMultilingual, .largeV3TurboSTT2])
+        #expect(relaunched.whisperRecognitionMenuState.usesFullSTT2Comparison)
         #expect(relaunched.editorInterfaceSettings.waveformVADEnabled)
         #expect(relaunched.editorInterfaceSettings.waveformVADPresetLevel == 6)
         #expect(relaunched.editorInterfaceSettings.clipAnalysisEnabled)
@@ -836,12 +871,35 @@ struct AutoCaptionMergedMenuTests {
             try await Task.sleep(for: .milliseconds(20))
         }
         #expect(relaunched.isVideoLoaded && relaunched.videoState.totalFrames > 0)
+        #expect(relaunched.whisperRecognitionMenuState.modelSelectionOrder
+            == [.smallMultilingual, .largeV3TurboSTT2])
+        #expect(relaunched.whisperRecognitionMenuState.usesFullSTT2Comparison)
         #expect(!relaunched.editorInterfaceSettings.autoCaptionEnabled)
         #expect(relaunched.editorInterfaceSettings.waveformVADEnabled)
         #expect(relaunched.editorInterfaceSettings.waveformVADPresetLevel == 6)
         #expect(relaunched.editorInterfaceSettings.clipAnalysisEnabled)
         #expect(relaunched.subtitleTranslationState.isEnabled)
         #expect(relaunched.subtitleTranslationState.targetLanguageTags == ["ja"])
+        let restoredModels: ContentViewModel.WhisperMenuRestoredModels = {
+            var models = ContentViewModel.WhisperMenuRestoredModels()
+            models.installedModelIDs = [.smallMultilingual, .largeV3TurboSTT2]
+            models.checksumVerifiedModelIDs = models.installedModelIDs
+            return models
+        }()
+        relaunched.hydrateWhisperMenuInstalledModelsFromDiskInBackground(
+            reason: "auto_caption_settings_restore_test",
+            thenPrewarmWith: [:]
+        ) {
+            restoredModels
+        }
+        for _ in 0..<100 {
+            if relaunched.whisperMenuLaunchHydrationTask == nil { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(relaunched.whisperMenuLaunchHydrationTask == nil)
+        #expect(relaunched.whisperRecognitionMenuState.modelSelectionOrder
+            == [.smallMultilingual, .largeV3TurboSTT2])
+        #expect(relaunched.whisperRecognitionMenuState.usesFullSTT2Comparison)
         #expect(recorder.events.contains { $0.0 == "auto_caption_menu_setting_changed"
             && $0.1["setting"] == .string("preset") && $0.1["before"] == .string("3")
             && $0.1["after"] == .string("6") })
@@ -852,6 +910,21 @@ struct AutoCaptionMergedMenuTests {
             subtitleAutoSnapEnabled: false, report: unchanged))
         #expect(model.statusMessage == "변경사항 없습니다")
         #expect(recorder.events.last?.1["changed_count"] == .int(0))
+        relaunched.selectWhisperRecognitionModel(.largeV3TurboSTT2)
+        #expect(relaunched.whisperRecognitionMenuState.stt2ModelID == nil)
+        #expect(!relaunched.whisperRecognitionMenuState.usesFullSTT2Comparison)
+        #expect(relaunched.saveAutoCaptionMenuUserSettings(selected, precisionStep: 6,
+            subtitleAutoSnapEnabled: false))
+        let singleModelRelaunch = ContentViewModel(
+            previewMode: false,
+            editorInterfaceSettingsStore: settingsStore,
+            editorInterfaceUserSettingsStore: userStore,
+            autoCaptionPreferenceDefaults: defaults
+        )
+        #expect(singleModelRelaunch.whisperRecognitionMenuState.modelSelectionOrder
+            == [.smallMultilingual])
+        #expect(!singleModelRelaunch.whisperRecognitionMenuState.usesFullSTT2Comparison)
+        defer { singleModelRelaunch.exitEditorSession() }
     }
 
     @Test func autoCaptionTranslationDefaultsExcludeProjectResultIdentityAndReset() throws {
