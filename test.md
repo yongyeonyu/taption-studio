@@ -390,3 +390,51 @@
 - POP015I484 완료: live player가 멈춘90프레임에서 더보기 저장은 메뉴 닫기/저장 안내로 끝나고 프레임이 유지됐다. 팝업을 닫은 뒤 같은 영상 좌표의 탭과30→40프레임 재생이 정상 동작했다. 위 동일 근거 및 `iphone333-prj015s485-pop015i484-verdict.md`.
 - PRJ015P486 재현: 저장90프레임이 apply_runtime_media_and_playhead에서는 복원됐지만 nle_multisource_player_ready 후0으로 덮였다. 비동기 composition 요청 전에 저장 playhead를 초기 presentation에 반영하도록 수정했다. R12 정확3selector/5case PASS·실패/스킵0, savedFrame45/90 및 missingSource false/true와resident waveform. `focused-r12-tests.json`, `focused-r12-selector-verdict.json`; 새334 실기기 위치 유지 검증은 아직 미완료다.
 - TST015B483: 332 테스트 앱은 자동계획뿐 아니라 host-only 환경에서 수동 Files 가져오기 후 editor 진입도 프로세스가 종료됐다. 일치하는332 IPS를 확보하지 못해 세부 crash 위치는 확정하지 않았다. `postinstall332/beta-nle/manual-files-import-20261014T1949Z/manual-editor-verdict.md`. 일반 shipping app의 같은90프레임 열기/재생과 구분한다.
+
+
+## ALL015R481 · 334 프로젝트 위치 복원 및 배포 산출물
+
+- 후보는00.03.30(334), main/원격 전체SHA `51222bbd56696ffba2a5aaa3b20ab47766f91002`이다. 버전 checkpoint 정확1selector/1case와 canonical Debug 빌드·서명, iPhone18ProMax 설치/시작/runtime SHA readback은 PASS다. `version-checkpoint334-verdict.json`, `iphone334-readback-proof.json`.
+- PRJ015P486 완료: iPhone Device Hub에서 독립90프레임 프로젝트를90과45에 각각 저장한 뒤 앱 종료/콜드 재열기를 했다. 두 세션 모두 sidecar와 FCPXML 복원, player-ready target90/45, 준비 후 HUD90/45가 일치했다.45에서 실제 재생을 눌러90 도달을 관찰했다. 해당 로그 범위는76까지만 담기므로 마지막 도달은 스크린샷/직접 관찰 근거로 구분한다. `iphone334-prj015p486-proof.json`/`.md`, `iphone334-f90-ready.png`, `iphone334-f45-ready.png`, `iphone334-f45-play-complete.png`. 모든 해당 수용 조건을 확인하여 temp에서 이 신규 항목만 제거한다.
+- clean 후보334 Release archive·codesign 검증과 App Store Connect IPA export PASS. archive/IPA 내 version334 및 전체 source SHA가 후보와 일치한다. `archive334-identity.json`, `release334/ipa-identity.json`, `archive334-wrapper.log`, `release334/export-wrapper.log`. 이는 업로드·처리·Internal 그룹·TestFlight 클라이언트 설치 증거가 아니며 그 단계는 별도 판정한다.
+- iPad333 첫0092 인식은197.776초, 이 중 STT2 cold runtime 준비175.620초다. persistent 모델 파일 복원/검증과 프로세스 내 runtime handle 준비를 구분한다. 초기화 내부의 Core ML 컴파일/파일 로드/기타 시간은 아직 계측되지 않아 원인으로 확정하지 않는다. `ipad333-0092-bench/first-run-stt2-load-diagnosis.md`. 이후 동일 세션의5회 완료는 별도 로그로 확보했으며 설정/단계별 비교 분석 후 수치를 판정한다.
+- Device Hub는 첫 실행 뒤 iPad 클릭/시스템 Home도 전달하지 않는 연결 상태가 발생했다. 화면 공유 재연결만으로 회복되지 않았고, Mac Device Hub를 기기/시뮬레이터 유지 종료 후 재실행하자 정상 입력/인식이 재개됐다. 실패 클릭은 새 analysis run을 만들지 않았으므로 반복 표본에 포함하지 않는다.
+
+### ALL015R481 · 333 동일 조건 0092 반복 5회 / 334 i7 전체 실행 시작 (2026-10-15)
+
+- iPad 333 `ac6e5f232b6c829e0348398170eeeb10285bdb25`, 세션 `4BA370B0-8593-495E-933F-D4F589631367`에서 동일 42.926초 0092 입력·모델·설정·Debug·외부 전원·thermal nominal인 성공 5회만 비교했다. 종합 22.092/21.313/19.612/20.011/19.584초, p50/p95/max 20.011/21.9362/22.092초다. 330 p50 21.472초 대비 6.80% 감소했으나 인식 품질 개선으로 해석하지 않는다. 매회 자막 15개, STT2 12행, 추가/대체 0개다.
+- 첫 실행 197.776초 중 STT2 준비 175.6202초는 위 5회에서 제외했다. 뒤 5회의 준비도 모두 decoder cache miss이며 1.965–2.425초였다. 설치 모델 파일 복원은 확인됐지만 모델 초기화 내부의 Core ML/토크나이저 원인은 이 로그만으로 확정하지 않는다. 최초 prewarm 4.611초 wall/4.502초 보고치, 자원 표본 33개는 별도이며 peak RSS/방전 실험이 아니다. 근거: `ios/Reports/ALL015R481/ipad333-0092-bench/20261015-054119-analysis-warm5.json`, `20261015-054119-warm5-verdict.md`, `argmax-currentTimings-diagnostic.md`.
+- iPad 334 `51222bbd56696ffba2a5aaa3b20ab47766f91002` 설치·실행·전체 SHA readback PASS (`ipad334-readback-proof.json`, 세션 `CDEF8FBA-493B-4C76-8B11-A3F0D1ACDC20`). Device Hub에서 Files I7 폴더의 20개를 검증용 큐 `EE13076E-5907-41FF-A329-41E271440A59`에 추가하고 기존 검증용 완료 1개만 보관 처리했다. 원본 큐 `B3674678-831A-4084-B526-5D65F0A6FB2D`를 실행/수정하지 않았다. SRT 전용 출력은 새 `Documents/ALL015R481-i7-output334`로 지정했고 영상 3종은 모두 OFF, 20:50:04.995 UTC부터 실행 중이다. 첫 파일명·영상·파형·하단 단계 전환을 실제 화면에서 관찰했다. 아직 완주 판정은 하지 않는다.
+- 현재 실행 1/20과 누적 요약 1/21 차이는 `archivedResultsStayInTotalsButNotRunnableCounts()`의 기존 계약이다. 완료 1개를 목록에서 숨겨도 누적 실적에 보존한다. 표시 오류로 추정했던 초기 관찰은 철회하며 원래 계약을 변경하지 않았다.
+
+- 334 진행 중 보존 readback PASS: 원래 B367 큐 165,064B/기준 SHA 일치, 0092 revision 39/39·1,318,264B, iPhone 원래 13프로젝트의 manifest127/127·792,286B 모두 동일. 대량 Documents 복사 대신 정확한 원본 경로만 읽었다. `original-preservation334-summary.json`과 per-file timing에 기기 읽기 I/O를 기록했다.
+- 334 최초 준비 내부 원인 계측 제한: Time Profiler가 이름/PID를 찾지 못해 trace 실행 자체가 성립하지 않았다(`ipad334-first-prepare-profile.log`, `ipad334-first-prepare-pid9023.log`). 실제 앱은 Device Hub에서 0077까지 진행 중으로 확인되어 profiler 실패를 앱 정지로 해석하지 않는다. 직접 unified-log 수집도 실행 권한에서 실패했다. 기존 앱의 전체 준비 로그만으로 Core ML 컴파일/토크나이저 시간을 확정하지 않는다.
+- 334 archive/IPA 동일 SHA 검증 후 업로드 SUCCESS, Delivery UUID `52cc797f-3244-484e-a3fe-c66e6e5e5603`, 전송139,883,796B·16.405초. `release334/upload.log`의 PROCESSING은 아직 VALID/Internal/설치 증거가 아니다.
+
+### ALL015R481 · 334 Internal 처리와 물리 인코딩 검증 진행
+
+- Archive·서명·IPA SHA 일치 후 App Store Connect 업로드 성공, build ID `52cc797f-3244-484e-a3fe-c66e6e5e5603`는 `VALID`/`IN_BETA_TESTING`이다. Internal 그룹에 buildAttached=true, testerCount=1을 확인하고 한국어/영어 테스트 안내를 저장 후 다시 읽어 일치 확인했다. `release334/upload.log`, `asc-build334.json`, `asc-group334.json`, `asc-localizations-readback.json`. 공개 심사 제출은 하지 않았다.
+- iPhone Device Hub의 TestFlight 클라이언트에서 Taption Studio 00.03.30(334), 설치 버튼, 한국어 Internal 검증 안내와 178.4MB 표시를 관찰했다. 이는 클라이언트 가시성 증거이며 다운로드·설치·실행은 후속으로 구분한다.
+- iPhone334의 독립 one-frame fixture에 UTF-8 BOM 유/무, UTF-16LE/BE BOM, CP949/EUC-KR SRT 6종을 가져와 active filename과 한글/ASCII 표시를 확인했다. SRT/WebVTT 파일 생성도 확인했으나 byte/cue readback은 진행 중이다. `encoding334-physical/encoding334-physical-verdict.json`.
+- iPad334 i7 실행은 21:10 UTC 관찰에서 8번째 파일 0081의 실제 영상·파형·자막과 하단 `8/20 · ...0081_D.MP4`, `자막 결과 정리 · 05:06–05:16`을 표시했다. 상단 system task68%, 큐 누적8/21·41%(기존 완료 보관1개 포함). 현재 작업 파일/구간의 실제 전환을 확인했고 전체 완료와 혼동하지 않는다.
+
+- iPhone TestFlight 클라이언트에서 실제 설치/교체 확인→다운로드 완료→열기→테스트 안내→Home 실행을 완료했다. 새 런타임 세션 `9C9D7731-83A7-43C1-BE03-CEC311D9E89C`의21:12:37.583 UTC app_launched는00.03.30(334), full SHA `51222bbd56696ffba2a5aaa3b20ab47766f91002`이다. `release334/iphone-testflight-client-verdict.json`, `iphone-testflight-installed-app.json`, `iphone-testflight-runtime.jsonl`. iPad 다운로드는 i7 실행 완료 후 진행한다.
+- SRT/VTT readback은 UTF-8·문구 일치,116B/125B이며 경계는1.000/1.500→1.233/1.233으로 관측됐다. 이것만으로 export 회귀를 확정하지 않는다. 기존 import 자동정렬의3초 이하 gap midpoint정책(frame30–45→37)에 정확히 일치하여 import 로그/편집snapshot과대조 중이다. `encoding334-physical/device-readback-verdict.json`.
+- TST015B483의 최신334 도움말 host도 Step01/03 각각2회, exact still selector 1실행0통과1실패로 editor popup reader에서 SIGSEGV였다. Clip검사0회/캡처자산0개. 기존 Files spinner 실패와별개이며 같은조건재실행은 중지했다. UUID일치한 바이너리에서 타입반환/stack경계를분석중이다. `help-independent334/validation.md`.
+
+- 인코딩 출력 경계 차이의 원인 확정: 같은 실기기세션의 `srt_load/automatic_import`가 changed_edge_count=2,closed_gap_count=1,cut_exact_gap_count=0,vad_gap_count=0,midpoint_gap_count=1을 남겼다. 30fps frame30–45의 기존 정수 midpoint37(1.233333초)이 출력 양쪽에 동일하게 직렬화됐다. raw fixture timestamp그대로 유지한 것은 아니지만 기존 import 자동정렬계약이며 export-only 회귀가 아니다. 원본byte보존·한글/ASCII·UTF8 SRT/VTT·정상화된경계 출력은확인, 다른VTT escaping/voice/overlap/Safari·SD제공자gate는남긴다. `encoding334-physical/timing-origin-runtime-events.json`, `device-readback-verdict.json`.
+
+- iPhone TestFlight업데이트후원본13프로젝트의manifest127경로만다시회수했다.127/127,792286바이트가모두기준SHA256과일치하며67.297초소요였다. `iphone334-testflight-original-preservation/summary.json`, `timing.json`.
+- iPhoneTestFlight334 도움말28단계순차진입,28→27뒤로,완료→Home복귀를실제관찰했다. 모든화면슬롯은「화면 캡처 준비 중」상태이며 데모1개재생/진행을28개독립데모로계산하지않는다. DeviceHub원격AX미제공으로접근성라벨미완료. `ios/Reports/help-physical334-iphone/physical-validation.md`.
+- TST015B483 후속구별실험R1: popupOverlays반환만AnyView(Group)로변경, 내부자식순서/상태/액션/reader관찰은유지했다. 수정전UUID일치dylib를보존후소스동결하여현재빌드중이다. 완성후같은실패selector로판정한다. `tst-popup-return-r1/source-freeze.json`.
+
+- TST015B483 R1: 빌드 PASS 후 Step03의 정확한 still/clip selector는 각각 1/1 PASS이며 xcresult 노드를 보존했다. 다만 최종 Step03 PNG는 Photos 권한 창에 가려져 있어 도움말 자산으로 인정하지 않는다. clip의 뒤쪽에는 권한 창이 없지만 해제 동작은 입증하지 못했다. Step23은 실제 Subtitle Style 팝업 렌더링과 정확한 still/clip 노드 PASS를 확인했다. Step16은 타임라인/도구 표시와 clip 노드 PASS이며, still은 로그상 PASS지만 xcresult가 보존되지 않아 직접 노드 판정은 미완료다. 분할/병합과 스타일 편집·저장·닫기 동작은 이 캡처로 증명하지 않는다. 실기기 Beta 검증은 별도 미완료다. `tst-popup-return-r1/visual-and-selector-review.md`, `capture03-selector-verdict.json`.
+
+
+### ALL015R481 · 334 무오디오 큐와 그룹 등록 후속
+
+- iPhone TestFlight 334에서 독립 무오디오 MP4 2개를 SRT 전용으로 실행했다. 전체 0.979527초, 항목별 0.524006/0.383370초, noSpeech 2개·실패 0개·자막 0개로 완료됐다. 각 SRT는 독립 readback에서 0바이트이며 영상 출력은 없었다. 두 원본은 각각 942,901바이트이고 기준 SHA-256과 일치했다. `group334-physical/readback-verdict.json` 및 Device Hub 관찰 기록. 이를 음성 트랙이 있는 무음·모델 최초 준비 성능으로 확대하지 않는다.
+- PRJ015G487: 자동 생성된 그룹 `5F8933D8-E7CD-4C2D-865D-BD184E18F516`의 collection.json과 두 자식은 존재하나 같은 세션의 Home 최근 목록에 보이지 않았다. 코드에서 자동 생성·저장 뒤 catalog 게시 호출 누락을 확인했다. 실제 프로젝트 목록/재시작 차이를 추가 확인하고 기존 publisher를 통한 최소 수정을 진행한다. 원본 13개는 삭제 대상이 아니다.
+
+- PRJ015G487 R13: 정확 7개 selector가 모두 실행·통과했고 실패/스킵은 0개다. 초기 저장 뒤 자동 그룹 게시, 취소·저장 실패 시 미게시, 기존 설정·폴더·중지 회귀와 소스 해시 일치를 확인했다. 실기기 334에서 재시작 전 Home/프로젝트 목록 모두 부재, 재시작 후 동일 그룹 출현을 확인했다. 335에서 재시작 없이 등록되는지 별도 검증한다. `focused-r13-selector-verdict.json`, `group334-physical/queue-disposable-group-attempt.md`.
+- 소스 동결 후 후보 00.03.31 (335)의 네 버전 소유자와 활성 릴리스 노트를 갱신했다. 팝업 경계 및 그룹 등록 수정이 포함되며 새 빌드·실기기·배포 근거는 이전 334와 분리한다.

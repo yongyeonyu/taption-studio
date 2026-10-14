@@ -909,6 +909,18 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
             do {
                 try await self.store.save(self.persistenceSnapshot(), trace: creationTrace)
                 creationTrace?.log("completed", "ok")
+                try self.requireOwnership(token)
+                guard self.taskExecutionID == token, self.job.id == admission.id else {
+                    throw CancellationError()
+                }
+                if managedCollectionFolder != nil {
+                    try await self.publishCollectionProjects(self.job, trace: creationTrace,
+                        executionToken: token)
+                    try self.requireOwnership(token)
+                    guard self.taskExecutionID == token, self.job.id == admission.id else {
+                        throw CancellationError()
+                    }
+                }
                 let itemIDs = self.job.items.filter { selectedRunIDs.contains($0.id) }.map(\.id)
                 for id in itemIDs {
                     try self.requireOwnership(token)
@@ -1311,13 +1323,22 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
             itemStartedAt: itemStartedAt, activeItemID: activeItemID, at: monotonicNow())
     }
 
-    private func publishCollectionProjects(_ snapshot: BatchCaptionQueueJob, trace: ProjectOperationTrace? = nil) async throws {
+    private func publishCollectionProjects(_ snapshot: BatchCaptionQueueJob, trace: ProjectOperationTrace? = nil,
+                                           executionToken: UUID? = nil) async throws {
         let dismissalID = panelDismissalID
         trace?.log("catalog_publish")
         let entries = try await store.collectionProjectEntries(for: snapshot)
         guard job.id == snapshot.id, panelDismissalID == dismissalID else {
             trace?.log("catalog_publish", "discarded", fields: ["reason": .string("request_superseded")])
+            if executionToken != nil { throw CancellationError() }
             return
+        }
+        if let executionToken {
+            guard generation == executionToken, taskExecutionID == executionToken,
+                  !Task.isCancelled else {
+                trace?.log("catalog_publish", "discarded", fields: ["reason": .string("run_superseded")])
+                throw CancellationError()
+            }
         }
         onCollectionProjectsChanged(entries)
         trace?.log("catalog_publish", "ok", fields: ["entry_count": .int(entries.count)])

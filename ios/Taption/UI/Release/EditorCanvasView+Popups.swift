@@ -1336,9 +1336,11 @@ extension EditorCanvasView {
         }
     }
 
-    @ViewBuilder
-    func popupOverlays() -> some View {
-        Group {
+    // Keep the aggregate popup value out of the interaction reader's generic
+    // return buffer. The Group retains the existing child order and identity;
+    // only the construction boundary is erased.
+    func popupOverlays() -> AnyView {
+        AnyView(Group {
             if let marker = pendingTimelineMarkerMemo {
                 TimelineMarkerMemoPopupView(
                     marker: marker,
@@ -2059,7 +2061,7 @@ extension EditorCanvasView {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-        }
+        })
     }
 }
 

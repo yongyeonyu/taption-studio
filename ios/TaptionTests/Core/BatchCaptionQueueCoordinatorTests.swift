@@ -328,6 +328,70 @@ struct BatchCaptionQueueCoordinatorTests {
         await fixture.cleanup()
     }
 
+    @Test func automaticCollectionPublishesGroupBeforeQueueRunnerStarts() async throws {
+        let fixture = try await Fixture.make(itemCount: 1)
+        let c = fixture.coordinator
+        var publishedEntries: [RecentProjectEntry] = []
+        c.onCollectionProjectsChanged = { publishedEntries.append(contentsOf: $0) }
+        c.runner = { _, item, _ in
+            #expect(publishedEntries.contains { $0.isGroupProject })
+            var complete = item
+            complete.phase = .completed
+            return complete
+        }
+
+        c.start()
+        try await Self.waitUntil { c.job.phase == .completed && !c.isStopping }
+
+        let groups = publishedEntries.filter(\.isGroupProject)
+        let manifest = try #require(c.job.collectionFolder).resolve()
+        #expect(groups.count == 1)
+        #expect(groups.first?.path == manifest.appendingPathComponent("collection.json").path)
+        await fixture.cleanup()
+    }
+
+    @Test func cancelledAutomaticCollectionStartDoesNotPublishCatalog() async throws {
+        let fixture = try await Fixture.make(itemCount: 1)
+        let c = fixture.coordinator
+        var publications = 0
+        c.onCollectionProjectsChanged = { _ in publications += 1 }
+        c.runner = { _, item, _ in
+            var complete = item
+            complete.phase = .completed
+            return complete
+        }
+
+        c.start()
+        c.stop()
+        try await Self.waitUntil { !c.isStopping }
+
+        #expect(publications == 0)
+        await fixture.cleanup()
+    }
+
+    @Test func failedAutomaticCollectionSaveDoesNotPublishCatalog() async throws {
+        let fixture = try await Fixture.make(itemCount: 1)
+        let c = fixture.coordinator
+        var publications = 0
+        var runnerCalls = 0
+        c.onCollectionProjectsChanged = { _ in publications += 1 }
+        c.runner = { _, item, _ in
+            runnerCalls += 1
+            return item
+        }
+
+        c.start()
+        let folder = try #require(c.job.collectionFolder).resolve()
+        try Data("invalid collection manifest".utf8)
+            .write(to: folder.appendingPathComponent("collection.json"))
+        try await Self.waitUntil { c.job.phase == .stopped && !c.isStopping }
+
+        #expect(publications == 0)
+        #expect(runnerCalls == 0)
+        #expect(c.message != nil)
+        await fixture.cleanup()
+    }
+
     @Test func missingProjectFolderRequiresConfirmationBeforeRunning() async throws {
         let fixture = try await Fixture.make(itemCount: 1)
         var saved = fixture.coordinator.job
