@@ -12,7 +12,8 @@ import Testing
 /// Dex-verified `FinalCutProjectImportAppModelTests`.
 @MainActor
 extension ContentViewModelTests {
-    @Test func singleClipProjectOpenBuildsPlayerWhenCompositionRouteIsSelected() async throws {
+    @Test(arguments: [45, 90])
+    func singleClipProjectOpenBuildsPlayerWhenCompositionRouteIsSelected(savedFrame: Int) async throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("SingleClipColdOpen-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -31,7 +32,7 @@ extension ContentViewModelTests {
             )
         ]
         writer.videoState = VideoPresentationState(
-            currentTime: 3, duration: 3, currentFrame: 90,
+            currentTime: Double(savedFrame) / 30, duration: 3, currentFrame: savedFrame,
             totalFrames: 90, fps: 30, resolution: CGSize(width: 160, height: 90),
             sourceName: mediaURL.lastPathComponent
         )
@@ -51,6 +52,7 @@ extension ContentViewModelTests {
         #expect(reader.player?.currentItem != nil)
         #expect(reader.nleTimelineClips.count == 1)
         #expect(reader.videoState.totalFrames == 90)
+        #expect(reader.videoState.currentFrame == savedFrame)
         #expect(reader.subtitles.map(\.text) == ["Before", "After"])
         #expect(abs(reader.subtitles[0].end - 29.0 / 30.0) < 0.0001)
         #expect(reader.subtitles[1].start == 1)

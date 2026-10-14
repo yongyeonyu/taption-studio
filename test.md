@@ -382,3 +382,11 @@
 - PRJ015S485 신규 재현: 332 iPhone에서90프레임 독립 프로젝트 콜드 재열기는 자막0–29/30–90과3행은 복원하지만 player가 만들어지지 않았다. 파일 존재·composition route 선택 뒤 단일클립 guard가 준비를 거부한 원인을 확인하고 해당 명시적 프로젝트 경로만 강제 준비하도록 수정했다. `iphone332-project-open-current-events.json`, `iphone332-project-reopen-black.png`. R11 exact3selector/4case PASS·skip0·누락0, `focused-r11-selector-verdict.json`. 새 후보 물리 재생/저장 재열기는 아직 미완료다.
 - POP015I484: 332 iPhone 더보기 저장은 팝업이 닫히고 저장 완료 안내가 나왔다. 위 player 미준비 조건이므로 뒤영상 재생 불변·닫은 뒤 정상 영상 탭 회복은 아직 미완료다.
 - TST015B483: Beta332 build/sign/install/readback은 PASS이나 nle_clip_editing_assertions는 요청/설정2행 후 signal11, 완료0·assertion0이다. 331 IPS는 editorCanvasView 경유 stack guard를 보여주며332 IPS는 확보되지 않아 동일 stack이라고 단정하지 않는다. test env 없는332 launch는 프로세스 생존; 실제 editor 수동 진입을 추가 구별 측정한다. `postinstall332/beta-nle/nle-20261014T194047Z/run-verdict.md`. 제품 검사를 통과한 근거로 사용하지 않는다.
+
+## ALL015R481 · 333 실기기 및 PRJ015P486 집중검사
+
+- 333 main/원격 SHA `ac6e5f232b6c829e0348398170eeeb10285bdb25`, 00.03.29 (333) canonical Debug 빌드/서명, iPad/iPhone 설치·시작·전체 runtime SHA readback PASS. TestFlight archive/upload은 실행하지 않았다.
+- PRJ015S485 완료: iPhone18ProMax에서 독립90프레임 프로젝트 콜드 재열기 후 player ready·색상 영상·Before/After 자막 재생, 저장 후 콜드 재열기와29/30프레임 경계를 확인했다. `ios/Reports/ALL015R481/iphone333-prj015s485-pop015i484-readback-proof.json`.
+- POP015I484 완료: live player가 멈춘90프레임에서 더보기 저장은 메뉴 닫기/저장 안내로 끝나고 프레임이 유지됐다. 팝업을 닫은 뒤 같은 영상 좌표의 탭과30→40프레임 재생이 정상 동작했다. 위 동일 근거 및 `iphone333-prj015s485-pop015i484-verdict.md`.
+- PRJ015P486 재현: 저장90프레임이 apply_runtime_media_and_playhead에서는 복원됐지만 nle_multisource_player_ready 후0으로 덮였다. 비동기 composition 요청 전에 저장 playhead를 초기 presentation에 반영하도록 수정했다. R12 정확3selector/5case PASS·실패/스킵0, savedFrame45/90 및 missingSource false/true와resident waveform. `focused-r12-tests.json`, `focused-r12-selector-verdict.json`; 새334 실기기 위치 유지 검증은 아직 미완료다.
+- TST015B483: 332 테스트 앱은 자동계획뿐 아니라 host-only 환경에서 수동 Files 가져오기 후 editor 진입도 프로세스가 종료됐다. 일치하는332 IPS를 확보하지 못해 세부 crash 위치는 확정하지 않았다. `postinstall332/beta-nle/manual-files-import-20261014T1949Z/manual-editor-verdict.md`. 일반 shipping app의 같은90프레임 열기/재생과 구분한다.

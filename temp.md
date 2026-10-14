@@ -7,17 +7,11 @@
 - 검증 기준: 항목별 수정/검증/대체/환경 부족을 실제 근거와 연결한다. 재현된 데이터 손상·저장/복구 실패·크래시는 배포 전 해결한다. 정확 selector 실행·원본 보존·Device Hub 동작·독립 출력 분석·같은 조건의 성능을 각각 판정한다. 외부 키보드·실제 SD·직접 청취/손가락/트랙패드는 미완료로 유지한다. 소스 동결 후 새 후보의 clean main/SHA·설치·푸시·archive/서명·업로드/처리·Internal 가시성·TestFlight 클라이언트 다운로드/실행을 따로 입증한다.
 - 시작 기준선: main `299ef1cf17d4966cfab110ea4f306915ca962a2a`, 00.03.26 (330), 작업트리/index clean, upstream/main보다 4개 커밋 앞섬. 기존 330 실기기/보존 근거는 `ios/Reports/DEV014R480/`. 이번 결과는 `ios/Reports/ALL015R481/`와 test.md에 기록한다.
 
-## PRJ015S485 · 단일 클립 프로젝트 콜드 재열기에서 영상 미연결
+## PRJ015P486 · 프로젝트 재열기 뒤 저장 재생 위치 초기화
 
-- 원인: 332 iPhone에서 독립03_one_frame_gap 프로젝트를 콜드 재열면 파일 존재·90프레임·자막은 복원되지만 player가 없다. 단일 클립은 direct-source 판정에서 제외되고 composition scheduler의 기존 다중클립 조건에서도 제외되어 준비가 실행되지 않는다.
-- 해결/허용 경로: `ios/Taption/UI/Release/ContentViewModel+NLEMulticlip.swift`, `ContentViewModel+NLECompositionRebuild.swift`와 `ios/TaptionTests/UI/ContentViewModelTests+FCPXMLOpen.swift`. 프로젝트가 명시적으로 선택한 composition 경로를 단일 클립에서도 실행한다. 출력 identity classifier는 유지한다.
-- 검증: R11 정확3selector/4case PASS. cold model/player nil에서 파일 존재1clip90frame 프로젝트 열기→실제 player ready·자막29/30프레임 보존을 확인했다. 남은 기준은 새 후보 iPhone에서 동일 저장 사본 열기·재생과 저장 재열기다. 근거: `ios/Reports/ALL015R481/focused-r11-selector-verdict.json`.
-
-## POP015I484 · iPhone 더보기 저장 입력이 영상 재생으로 전달됨
-
-- 원인: 331 실기기 Device Hub에서 더보기 저장을 두 번 누르면 메뉴가 유지되고 영상이 재생됐다. 같은 시각 `video_surface_tap_ownership/source=window_tap` 2건이 확인됐다. 전체 화면 팝업이 영상 입력 제외 영역을 등록하지 않았다.
-- 해결/허용 경로: `ios/Taption/UI/Release/EditorCanvasView+Popups.swift`의 PhoneMoreMenuPopupView에 기존 VideoSurfaceControlExclusion을 연결한다. 메뉴 내용·배치·저장 동작은 유지한다.
-- 검증: 332 iPhone에서 저장 행이 실제 저장 동작을 열고 뒤영상 재생을 바꾸지 않으며, 닫은 뒤 정상 영상 탭이 복원되어야 한다. 기존 visible/attached exclusion 기하 검사는 불변 소스로 재사용한다.
+- 원인: 333 iPhone에서 저장된90프레임을 동기 복원한 뒤 비동기 player 준비가0프레임으로 덮어썼다. FCPXML 적용이 videoState0에서 composition 요청을 먼저 만들고 saved seek를 뒤에 호출했다.
+- 해결/허용 경로: `ContentViewModel+FCPXMLProjectApply.swift`에서 유효한 저장 playhead를 재생기 준비 전에 초기 presentation에 반영한다. 기존 `ContentViewModelTests+FCPXMLOpen.swift`의 실제90프레임 영상 검사로 중간45·끝90프레임을 parameterize하고 비동기 player-ready 후에도 같은 위치인지 확인한다.
+- 검증: R12 정확3selector/5case PASS·실패/스킵0. 중간45·끝90 저장 위치/29–30경계/player, 기존 누락원본/파형을 확인했다. 남은 기준은334에서 동일 사본 저장→콜드 재열기→비동기 준비후 위치 유지와 재생이다. `ios/Reports/ALL015R481/focused-r12-selector-verdict.json`.
 
 ## TST015B483 · iPhone 테스트 앱 시작 중 타입 메타데이터 스택 초과
 

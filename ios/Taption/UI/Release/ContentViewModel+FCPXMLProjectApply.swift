@@ -66,6 +66,10 @@ extension ContentViewModel {
         )
         let editEnvironment = assetState?.editEnvironment
         let restoredWorkspace = editEnvironment?.editor?.workspace
+        let restoredPlayheadFrame: Int? = editEnvironment?.editor?.lastPlayheadFrame.flatMap { frame in
+            guard frame >= 0, frame <= totalFrames else { return nil }
+            return frame
+        }
         let canonicalSRTURL = TaptionFCPXMLProjectWriter.srtSidecarURL(for: url)
         // Restore the saved selected clip only when its id still exists in the
         // reconstructed spine; otherwise select the first clip.
@@ -143,10 +147,13 @@ extension ContentViewModel {
         // `replaceNLETimeline` reconciles per-clip runtime assets and rebuilds
         // the multisource player, but does not set `videoState` — set it first
         // (mirrors `applyProjectTimelineMetadata`).
+        // Player preparation captures the presentation position. Seed the saved
+        // frame before scheduling it so async readiness cannot restore frame 0
+        // over the synchronous workspace seek below.
         videoState = VideoPresentationState(
-            currentTime: 0,
+            currentTime: FrameClockSync.time(for: restoredPlayheadFrame ?? 0, fps: fps),
             duration: FrameClockSync.time(for: totalFrames, fps: fps),
-            currentFrame: 0,
+            currentFrame: restoredPlayheadFrame ?? 0,
             totalFrames: totalFrames,
             fps: fps,
             resolution: clips.first?.sourceSize ?? .zero,
@@ -294,10 +301,6 @@ extension ContentViewModel {
         // `subtitles.didSet` consumes this typed one-shot synchronously. Clear
         // it as a fail-safe if an observer/equality change ever skips didSet.
         pendingPreparedProjectOpenTimelinePresentation = nil
-        let restoredPlayheadFrame: Int? = editEnvironment?.editor?.lastPlayheadFrame.flatMap { frame in
-            guard frame >= 0, frame <= totalFrames else { return nil }
-            return frame
-        }
         selectedSubtitleID = TaptionProjectWorkspaceRestorePolicy.selectedSubtitleID(
             workspace: restoredWorkspace,
             subtitles: subtitles,
