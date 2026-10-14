@@ -1,5 +1,47 @@
 # 남은 작업
 
+
+## REL014C470 · 메인 통합 커밋·푸시 및 TestFlight 328
+
+- 요청/원인: 현재 승인된 변경을 보존하며 워크트리를 정리하고 main 커밋·푸시 후 새 TestFlight 후보로 배포한다.
+- 해결/허용 경로: 현재 미커밋 34개 경로와 버전 소유 3개 파일, 활성 릴리스 노트 교체, temp/test·`ios/Reports/REL014C470/`. 정확 목록·시작 해시는 `scope.json`에 둔다. 기능 변경은 PRJ014Y466·SET014A468·POP014B469의 검증 소스를 유지한다.
+- 검증 기준: 00.03.24 (328) 버전/체크포인트 일치, 정확 버전 검사 실행, clean main 후보 커밋/원격 일치, 동일 후보 archive/IPA의 버전·서명·SHA 일치, Apple 처리 VALID와 지정 Internal 그룹/테스터 가시성, 최종 Git clean. 실제 기기 설치/동작은 배포와 별도다.
+
+
+## POP014B469 · SRT 저장 팝업을 메인 메뉴바 바로 위로 배치
+
+- 요청/원인: 첨부 화면의 저장 팝업이 대기열 출력 버튼 줄 위에 떠 메인 메뉴바와 간격이 남는다.
+- 해결/허용 경로: `ios/Taption/UI/Release/Features/BatchCaptionQueue/BatchCaptionQueuePanelView.swift`의 출력 목적지 팝업만 공통 화면 하단 배치를 사용한다. `temp.md`·`test.md`·`ios/Reports/POP014B469/`에 근거를 남기고 기존 작업은 보존한다.
+- 검증 기준: 같은 iPad 크기의 시뮬레이터에서 팝업 하단이 메인 메뉴바 바로 위에 맞고 카드가 화면 안에 표시된다. 기존 출력 UI 검사로 선택·닫기/재열기·폴더 선택창 취소 동작을 확인한다. 실기기/배포 증거는 별도다.
+- 소스/시뮬레이터 완료: 카드가 기존보다 51pt 내려와 메인 메뉴바 위 공통 안전 여백 20pt만 남는다. 출력 UI 정확 1/1 PASS, 누락/스킵/실패 0. 닫기/재열기·폴더 취소와 큐 항목 3개 보존 확인. `test.md`·`ios/Reports/POP014B469/result.md`.
+- 남은 조건: 실제 iPad 설치 후 사용자 화면 관측. 버전 327 유지, 커밋·푸시·실기기 설치·TestFlight 업로드 없음.
+
+## SET014A468 · 음량 표준화 스타일·자동자막 저장/복원·변경 로그
+
+- 요청/원인: 시스템 음량 표준화 행만 기본 Toggle/Slider를 사용한다. 자동자막 저장 버튼은 실제 사용자 기본값 저장 콜백을 호출하지 않아 재실행 시 이전 저장 파일이 현재 값을 덮는다. 영상 열기 시에도 자동자막 기능 스위치 4개를 공장 기본값으로 덮는다. 저장 시 변경 항목/변경 없음 로그도 없다.
+- 해결/허용 경로: `SettingsRelease/EditorSettingsPopupView+VideoExportSettings.swift`, `WaveformVADRunPopupView.swift`, `EditorCanvasView.swift`·`+Popups.swift`, `ContentView.swift`, `ContentViewModel+Settings.swift`·`ContentViewModel.swift`·`+SubtitleTranslation.swift`·`+LoadedMediaSession.swift`, `Core/Release/Translation/AITranslationProviderCoordinator.swift`, `Core/Common/Utilities/AutoCaptionSettingsStore.swift`·`AutoCaptionMenuSettingsSnapshot.swift`·`AppUIStrings.swift`, `Language/screens/settings.json`·생성 지역화 리소스, `AutoCaptionMergedMenuTests.swift`·`AutoCaptionMenuOwnerBuild38Tests.swift`·`AutoCaptionSettingsUITests.swift`, CODEMAP/FEATURE_BOUNDARIES·temp/test·`ios/Reports/SET014A468/`. 정확 경로와 기존 변경 해시는 보고서 baseline.json에 둔다.
+- 수용 기준: 공통 설정 토글/값 컨트롤로 스타일 통일. 저장 후 메뉴 재열기/앱 재실행에서 선택 설정 복원, 반복 저장은 변경 없음, 변경 시 항목과 전후 값 표시/구조화 로그, 저장 실패는 성공으로 처리하지 않음. 프로젝트 고유 데이터/번역 결과/기존 변경 보존. 집중 검사 및 iPad 시뮬레이터 UI로 검증하고 실기기/배포는 구분한다.
+- 소스/시뮬레이터 완료: 스타일 통일, 사용자 기본값 저장 콜백 연결, 새 영상 열기의 공장값 덮어쓰기 수정, 저장 전후/변경 없음 로그 구현. 집중 정확 selector 9/9·UI 2/2 PASS, 누락/스킵 0. 저장 파일 readback 및 메뉴 재열기/앱 재실행·영상 로드 후 선택값 유지 확인. 근거: `test.md`·`ios/Reports/SET014A468/result.md`.
+- 남은 조건: 실제 iPad에서 새 후보 설치 후 기존 사용자 설정 저장·재실행/화면 확인. 버전 327 유지, 커밋·푸시·실기기 설치·TestFlight 업로드는 수행하지 않았다.
+
+## POP014Z467 · 대기열 저장 팝업을 하단 출력 버튼 위로 이동
+
+- 후속 위치: 최종 화면 하단 배치는 POP014B469가 대체하며 해당 근거를 우선한다.
+
+- 요청/원인: 첨부 화면의 SRT 저장 폴더 팝업이 상단 시작 버튼 줄에 연결되어 타임라인 쪽에 뜬다. 대기열 하단 출력 선택 영역을 기준으로 표시하도록 이동한다.
+- 해결/허용 경로: `ios/Taption/UI/Release/Features/BatchCaptionQueue/BatchCaptionQueuePanelView.swift`의 저장 팝업 부착 위치, temp/test와 `ios/Reports/POP014Z467/`만 수정한다. 기존 그룹 삭제·추적 로그 변경과 출력 선택/저장 동작을 보존한다.
+- 검증 기준: iPad 시뮬레이터에서 팝업이 하단 출력 버튼 바로 위에 보이고 화면을 벗어나지 않는다. 기존 출력 UI 검사로 다중 선택·SRT 전용·닫기/다시 열기·폴더 선택창 취소를 확인한다. 실기기 설치/관측과 배포는 별도 미확인으로 기록한다.
+- 소스/시뮬레이터 완료: 하단 출력 줄로 팝업 표시 기준을 이동했다. 기존 UI 정확 selector 1/1 PASS·실패/스킵/누락 0, zero-execution PASS. 같은 크기의 대기열에서 폴더 버튼이 182.5pt 아래로 이동했고 팝업 전체가 하단 출력 버튼 위에 보인다. 닫기/재열기·폴더 취소 후 draft/ready 3개를 보존했다. 근거: `ios/Reports/POP014Z467/result.md`·`popup-after.png`·`placement-proof.json`.
+- 남은 조건: 실제 iPad의 사용자 화면에서 위치·폴더 선택 관측. 버전 327을 유지했으며 실기기 설치·커밋/푸시·TestFlight 업로드는 수행하지 않았다.
+
+## PRJ014Y466 · 그룹 프로젝트 삭제 실패와 생성 과정 추적 로그
+
+- 요청/원인: 최신 iCloud 로그를 확인하고 그룹 프로젝트 삭제 실패를 수정하며 그룹 프로젝트·자막 대기열 생성 흐름을 추적 가능하게 한다. 2026-10-14 15:17:25 KST의 327/c65d661a7 로그에는 삭제 이벤트가 없고 popup_menu_anchor_unavailable 4건이 있다. 공통 메뉴가 닫힘 바인딩을 먼저 변경해 삭제 대상이 실행 전에 비워지는 코드 경로도 확인했으며 재현으로 원인을 구분한다.
+- 해결/허용 경로: `UI/Common/TaptionPopupMenu.swift`의 표시·선택 수명, `SharedEditorHomeViews.swift`의 삭제 확인/입력 기록, `UI/Release/ContentViewModel.swift`의 프로젝트 삭제 함수, `ios/Taption/ContentView.swift`의 삭제 콜백 ID 전달과 `ContentViewModelTests+Import.swift`의 해당 콜백 검사, `Features/BatchCaptionQueue/BatchCaptionQueueCoordinator.swift`의 가져오기·그룹 생성, `Core/Release/BatchCaptionQueue/BatchCaptionQueueStore.swift`와 `BatchCaptionCollectionStore.swift`의 생성·삭제 저장 경계, 필요 시 `Core/Common/Diagnostics/ProjectOperationTrace.swift`의 순수 로그 값, 해당 집중 Core/UI/UX 검사와 프로젝트 삭제 UI 검사, CODEMAP/FEATURE_BOUNDARIES·temp/test·`ios/Reports/PRJ014Y466/`만 범위로 둔다. 기존 원본·사용자 프로젝트·자막 시각·저장/삭제 보호 규칙은 유지한다.
+- 수용 기준: 최신 로그의 실제 앱/세션/입력 증거를 보존하고 삭제 확인이 대상을 잃지 않는 회귀 검사와 표시/취소·연속 메뉴 전환 검사를 통과한다. 생성/삭제는 요청·단계·성공·거부·취소·실패를 작업 ID와 그룹/큐 ID로 연결하며 실패 도메인/코드/하위 오류와 소요 시간을 남긴다. 원본·내보낸 파일 보호와 늦은 완료 거부를 검증하고, 신규 실기기 설치·동작·배포 증거는 별도로 유지한다.
+- 소스/시뮬레이터 완료: 그룹 확인창 전환 및 삭제 대상 보존을 수정했고 생성·삭제에 상관 ID/단계/오류 로그를 추가했다. 집중 23/23과 그룹 삭제/출력 폴더 UI 2/2 PASS, 해당 실패·스킵·누락 0. 실제 화면에서 닫기·취소·확정과 원본/SRT 파일 해시 보존을 확인했다. 근거: `test.md`·`ios/Reports/PRJ014Y466/result.md`.
+- 남은 조건: 새 후보의 실제 iPad/iCloud 폴더 생성·삭제·새 로그 업로드. 별도 기존 MNU 대기열 완료 항목 삭제 UI는 확인창 진입 전 FAIL 1개로 유지한다. 현재 버전 327/HEAD는 그대로이며 커밋·푸시·설치·업로드는 하지 않았다.
+
 통합 소스는 REL014X465에서 00.03.23 (327) TestFlight Internal로 전달했다. 아래 항목의 이전 미배포 기록은 각 작업 당시의 상태이며, 실제 기기 설치·동작과 남은 수용 기준은 계속 미완료다. 최신 배포 근거는 `test.md`의 REL014X465를 따른다.
 
 ## VAD014V463 · VAD 표시를 켜도 파형에 나타나지 않음

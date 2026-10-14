@@ -62,6 +62,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         let settings: BatchCaptionQueueSettings
         let retryFailed: Bool
         let selectedItemIDs: Set<UUID>?
+        let trace: ProjectOperationTrace?
     }
     private var pendingProjectFolderStart: PendingProjectFolderStart?
 
@@ -70,6 +71,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         let jobID: UUID
         let items: [BatchCaptionQueueItem]
         let conflicts: [BatchCaptionQueueSourceResolver.ExtensionConflict]
+        let trace: ProjectOperationTrace
     }
 
     struct DuplicateAddition: Identifiable {
@@ -77,6 +79,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         let jobID: UUID
         let items: [BatchCaptionQueueItem]
         let duplicateNames: [String]
+        let trace: ProjectOperationTrace
     }
 
     enum PickerPurpose: String, Identifiable {
@@ -106,6 +109,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
     private var itemAttemptID: UUID?
     private var runStartedAt: Double?
     private var itemStartedAt: Double?
+    private let operationLogger: AutomationLogger
     private let monotonicNow: () -> Double
     private var lastProgressPublication: Double = 0
     private var continuationLease: ContinuedAnalysisTaskLease?
@@ -122,8 +126,10 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
 
     init(store: BatchCaptionQueueStore = BatchCaptionQueueStore(), usesContinuationLease: Bool = true,
          subtitleProjectDirectoryURL: URL? = nil,
+         operationLogger: AutomationLogger = .shared,
          monotonicNow: @escaping () -> Double = { ProcessInfo.processInfo.systemUptime }) {
         self.store = store
+        self.operationLogger = operationLogger
         self.usesContinuationLease = usesContinuationLease
         self.monotonicNow = monotonicNow
         self.subtitleProjectDirectoryURL = subtitleProjectDirectoryURL ?? LocalAISSProjectStore.defaultProjectDirectoryURL()
@@ -263,16 +269,31 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         }
     }
 
-    func addFiles(_ urls: [URL], folderAccess: URL? = nil) async {
-        guard canEditQueue, pendingDuplicateAddition == nil else { return }
-        guard showPanel() else { return }
+    private func operationTrace(_ operation: String, fields: [String: AutomationLogValue] = [:]) -> ProjectOperationTrace {
+        ProjectOperationTrace(operation, fields: fields.merging([
+            "job_id": .string(job.id.uuidString)
+        ]) { _, value in value }, logger: operationLogger)
+    }
+
+    func addFiles(_ urls: [URL], folderAccess: URL? = nil, trace: ProjectOperationTrace? = nil) async {
+        let trace = trace ?? operationTrace("queue_import", fields: ["source": .string("files")])
+        trace.log("import_admission", fields: ["input_count": .int(urls.count)])
+        guard canEditQueue, pendingDuplicateAddition == nil else {
+            trace.log("import_admission", "rejected", fields: ["reason": .string("queue_not_editable")])
+            return
+        }
+        guard showPanel(trace: trace) else { return }
         let identity = job.id
         let dismissalID = panelDismissalID
         let newURLs = BatchCaptionQueueSourceResolver.uniqueVideoURLs(urls)
         if let folderAccess { grantFolder(folderAccess) }
         isImporting = true
         var items: [BatchCaptionQueueItem] = []
-        for url in newURLs {
+        trace.log("read_metadata", fields: ["video_count": .int(newURLs.count)])
+        for (index, url) in newURLs.enumerated() {
+            let itemFields: [String: AutomationLogValue] = ["filename": .string(url.lastPathComponent),
+                "position": .int(index + 1), "total": .int(newURLs.count)]
+            trace.log("read_item_metadata", fields: itemFields)
             let access = url.startAccessingSecurityScopedResource()
             let reference = BatchCaptionQueueAccessReference(url: url)
             var info = BatchCaptionQueueMediaInfo()
@@ -303,6 +324,10 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
                 if originalAccess { original.stopAccessingSecurityScopedResource() }
             }
             if access { url.stopAccessingSecurityScopedResource() }
+            trace.log("read_item_metadata", "ok", fields: itemFields.merging([
+                "metadata_available": .bool(info.duration > 0 || info.width > 0),
+                "cloud_only": .bool(values?.isUbiquitousItem == true && values?.ubiquitousItemDownloadingStatus != .current)
+            ]) { _, value in value })
             items.append(item)
         }
         // A verified proxy/original link is retained on the proxy, but does
@@ -310,13 +335,22 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         // Collection is complete before admission/persistence can suspend.
         // An old import must not clear a later import's lock on return.
         isImporting = false
-        guard panelDismissalID == dismissalID else { return }
-        await offerImportedItems(items, jobID: identity)
+        trace.log("read_metadata", "ok", fields: ["item_count": .int(items.count)])
+        guard panelDismissalID == dismissalID else {
+            trace.log("import_admission", "discarded", fields: ["reason": .string("panel_dismissed")])
+            return
+        }
+        await offerImportedItems(items, jobID: identity, trace: trace)
     }
 
     func addPhotos(_ identifiers: [String]) async {
-        guard canEditQueue, pendingDuplicateAddition == nil else { return }
-        guard showPanel() else { return }
+        let trace = operationTrace("queue_import", fields: ["source": .string("photos")])
+        trace.log("read_metadata", fields: ["input_count": .int(identifiers.count)])
+        guard canEditQueue, pendingDuplicateAddition == nil else {
+            trace.log("import_admission", "rejected", fields: ["reason": .string("queue_not_editable")])
+            return
+        }
+        guard showPanel(trace: trace) else { return }
         let identity = job.id
         var items: [BatchCaptionQueueItem] = []
         for identifier in identifiers {
@@ -327,12 +361,18 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
             items.append(.init(source: .photos(identifier), displayName: name,
                 media: .init(duration: asset.duration, width: asset.pixelWidth, height: asset.pixelHeight)))
         }
-        await offerImportedItems(items, jobID: identity)
+        trace.log("read_metadata", "ok", fields: ["item_count": .int(items.count)])
+        await offerImportedItems(items, jobID: identity, trace: trace)
     }
 
     func addFolder(_ url: URL) async {
-        guard canEditQueue, pendingDuplicateAddition == nil else { return }
-        guard showPanel() else { return }
+        let trace = operationTrace("queue_import", fields: ["source": .string("folder"), "folder_path": .string(url.path)])
+        trace.log("folder_scan")
+        guard canEditQueue, pendingDuplicateAddition == nil else {
+            trace.log("import_admission", "rejected", fields: ["reason": .string("queue_not_editable")])
+            return
+        }
+        guard showPanel(trace: trace) else { return }
         let identity = job.id
         let dismissalID = panelDismissalID
         isImporting = true
@@ -342,11 +382,16 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
             let urls = try await Task.detached(priority: .utility) {
                 try BatchCaptionQueueSourceResolver.videoURLs(in: url)
             }.value
+            trace.log("folder_scan", "ok", fields: ["video_count": .int(urls.count)])
             isImporting = false
             guard job.id == identity, canEditQueue, !isPanelDismissed,
-                  panelDismissalID == dismissalID else { return }
-            await addFiles(urls, folderAccess: url)
+                  panelDismissalID == dismissalID else {
+                trace.log("import_admission", "discarded", fields: ["reason": .string("request_superseded")])
+                return
+            }
+            await addFiles(urls, folderAccess: url, trace: trace)
         } catch {
+            trace.log("folder_scan", "failed", error: error)
             isImporting = false
             guard job.id == identity else { return }
             message = error.localizedDescription
@@ -373,7 +418,13 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
     }
 
     func setUnifiedFolder(_ url: URL) async {
-        guard canEditQueue else { return }
+        let trace = operationTrace("group_create", fields: ["folder_path": .string(url.path)])
+        trace.log("folder_admission")
+        guard canEditQueue else {
+            trace.log("folder_admission", "rejected", fields: ["reason": .string("queue_not_editable")])
+            return
+        }
+        var stage = "protect_editor"
         let previous = job
         let dismissalID = panelDismissalID
         let needsCollection = previous.collectionFolder == nil
@@ -383,7 +434,12 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         defer { if accessed { url.stopAccessingSecurityScopedResource() } }
         do {
             if needsCollection { try await prepareCollectionTransition() }
-            guard ownsFolderSelection(previous, dismissalID: dismissalID) else { return }
+            guard ownsFolderSelection(previous, dismissalID: dismissalID) else {
+                trace.log(stage, "discarded", fields: ["reason": .string("request_superseded")])
+                return
+            }
+            stage = "create_group_folder"
+            trace.log(stage)
             var updated = previous
             updated.folderAccesses.removeAll {
                 BatchCaptionQueueSourceResolver.sameFolder((try? $0.resolve()) ?? $0.url, url)
@@ -398,7 +454,8 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
             let previousRequestedFolderURL = requestedFolderURL
             job = updated
             requestedFolderURL = url
-            do { try await store.save(updated) }
+            stage = "save_group"
+            do { try await store.save(updated, trace: trace) }
             catch {
                 if job == updated && panelDismissalID == dismissalID {
                     job = previous
@@ -406,9 +463,17 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
                 }
                 throw error
             }
-            guard job == updated, panelDismissalID == dismissalID, !isPanelDismissed else { return }
-            if needsCollection { try await publishCollectionProjects(updated) }
-        } catch { message = error.localizedDescription }
+            guard job == updated, panelDismissalID == dismissalID, !isPanelDismissed else {
+                trace.log("catalog_publish", "discarded", fields: ["reason": .string("request_superseded")])
+                return
+            }
+            stage = "catalog_publish"
+            if needsCollection { try await publishCollectionProjects(updated, trace: trace) }
+            if job == updated, panelDismissalID == dismissalID, !isPanelDismissed { trace.log("completed", "ok") }
+        } catch {
+            trace.log(stage, "failed", error: error)
+            message = error.localizedDescription
+        }
     }
 
     func remove(_ id: UUID) {
@@ -506,7 +571,13 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
     }
 
     func setCollectionFolder(_ selectedFolder: URL) async {
-        guard canChooseCollectionFolder else { return }
+        let trace = operationTrace("group_create", fields: ["folder_path": .string(selectedFolder.path)])
+        trace.log("folder_admission")
+        guard canChooseCollectionFolder else {
+            trace.log("folder_admission", "rejected", fields: ["reason": .string("queue_not_editable")])
+            return
+        }
+        var stage = "protect_editor"
         let previous = job
         let dismissalID = panelDismissalID
         isImporting = true
@@ -515,21 +586,35 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         defer { if accessed { selectedFolder.stopAccessingSecurityScopedResource() } }
         do {
             try await prepareCollectionTransition()
-            guard ownsFolderSelection(previous, dismissalID: dismissalID) else { return }
+            guard ownsFolderSelection(previous, dismissalID: dismissalID) else {
+                trace.log(stage, "discarded", fields: ["reason": .string("request_superseded")])
+                return
+            }
+            stage = "create_group_folder"
+            trace.log(stage)
             var updated = previous
             let destination = selectedFolder.appendingPathComponent("TaptionCollection-" + previous.id.uuidString)
             // Capture the bookmark after the granted child directory exists.
             try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
             updated.collectionFolder = .init(url: destination)
             job = updated
-            do { try await store.save(updated) }
+            stage = "save_group"
+            do { try await store.save(updated, trace: trace) }
             catch {
                 if job == updated && panelDismissalID == dismissalID { job = previous }
                 throw error
             }
-            guard job == updated, panelDismissalID == dismissalID, !isPanelDismissed else { return }
-            try await publishCollectionProjects(updated)
-        } catch { message = error.localizedDescription }
+            guard job == updated, panelDismissalID == dismissalID, !isPanelDismissed else {
+                trace.log("catalog_publish", "discarded", fields: ["reason": .string("request_superseded")])
+                return
+            }
+            stage = "catalog_publish"
+            try await publishCollectionProjects(updated, trace: trace)
+            if job == updated, panelDismissalID == dismissalID, !isPanelDismissed { trace.log("completed", "ok") }
+        } catch {
+            trace.log(stage, "failed", error: error)
+            message = error.localizedDescription
+        }
     }
 
     private func ownsFolderSelection(_ previous: BatchCaptionQueueJob, dismissalID: UUID) -> Bool {
@@ -572,8 +657,14 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         } catch { message = error.localizedDescription }
     }
 
-    func deleteCollectionProject(at manifest: URL, expectedID: UUID, childID: UUID?) async throws -> Bool {
-        guard !isImporting else { throw BatchCaptionQueueError.stageFailed(BatchCaptionQueueStrings.unavailable) }
+    func deleteCollectionProject(at manifest: URL, expectedID: UUID, childID: UUID?,
+                                 trace: ProjectOperationTrace? = nil) async throws -> Bool {
+        let trace = trace ?? ProjectOperationTrace("project_delete", fields: ["job_id": .string(expectedID.uuidString)])
+        guard !isImporting else {
+            trace.log("delete_admission", "rejected", fields: ["reason": .string("import_in_progress")])
+            throw BatchCaptionQueueError.stageFailed(BatchCaptionQueueStrings.unavailable)
+        }
+        trace.log("drain_queue", fields: ["job_id": .string(expectedID.uuidString)])
         isImporting = true
         defer { isImporting = false }
         let ownsJob = job.id == expectedID
@@ -588,7 +679,8 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
                 try await store.save(job, publishingCollection: false)
             }
         }
-        let updated = try await store.deleteCollectionProject(at: manifest, expectedID: expectedID, childID: childID)
+        trace.log("delete_storage", fields: ["job_id": .string(expectedID.uuidString)])
+        let updated = try await store.deleteCollectionProject(at: manifest, expectedID: expectedID, childID: childID, trace: trace)
         if ownsJob, job.id == expectedID {
             foregroundItemID = nil
             if let updated {
@@ -603,6 +695,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
                 try await store.save(fresh)
             }
         }
+        trace.log("delete_storage", "ok", fields: ["job_id": .string(expectedID.uuidString)])
         return true
     }
 
@@ -665,7 +758,8 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         try await publishCollectionProjects(snapshot)
     }
 
-    func start(settings: BatchCaptionQueueSettings? = nil, retryFailed: Bool = false, selectedItemIDs: Set<UUID>? = nil) {
+    func start(settings: BatchCaptionQueueSettings? = nil, retryFailed: Bool = false, selectedItemIDs: Set<UUID>? = nil,
+               creationTrace: ProjectOperationTrace? = nil) {
         guard canBeginProcessing() else { return }
         guard task == nil, !isStopping, !isImporting, pendingDuplicateAddition == nil,
               pendingExtensionSelection == nil, pendingProjectFolderStart == nil, let runner else { return }
@@ -680,47 +774,59 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
             retryFailed: retryFailed, requested: selectedItemIDs)
         let requestedItems = job.items.filter { selectedRunIDs.contains($0.id) }
         guard !requestedItems.isEmpty else { return }
+        let creationTrace = creationTrace ?? (job.collectionFolder == nil
+            ? operationTrace("group_create", fields: ["source": .string("queue_start")]) : nil)
         if job.collectionFolder == nil
             || BatchCaptionQueueOutputDestinations.requiresProjectDirectory(items: requestedItems, job: job) {
             var isDirectory: ObjCBool = false
             if !FileManager.default.fileExists(atPath: subtitleProjectDirectoryURL.path, isDirectory: &isDirectory) {
                 pendingProjectFolderStart = PendingProjectFolderStart(jobID: job.id, dismissalID: panelDismissalID,
-                    settings: snapshot, retryFailed: retryFailed, selectedItemIDs: selectedItemIDs)
+                    settings: snapshot, retryFailed: retryFailed, selectedItemIDs: selectedItemIDs, trace: creationTrace)
                 isProjectFolderCreationPresented = true
+                creationTrace?.log("project_folder_confirmation", "waiting")
                 return
             }
             guard isDirectory.boolValue else {
+                creationTrace?.log("validate_project_folder", "rejected", fields: ["reason": .string("path_is_not_directory")])
                 message = BatchCaptionQueueStrings.projectFolderUnavailable
                 return
             }
         }
         if let folder = folderNeedingAccess {
+            creationTrace?.log("folder_access", "waiting", fields: ["folder_path": .string(folder.path)])
             requestedFolderURL = folder
             pickerPurpose = .grantFolder
             message = BatchCaptionQueueStrings.readOnlyMessage
             return
         }
         guard let fingerprint = try? snapshot.fingerprint() else {
+            creationTrace?.log("settings_fingerprint", "failed")
             message = BatchCaptionQueueStrings.unavailable
             return
         }
         var managedCollectionFolder: URL?
         if job.collectionFolder == nil {
+            creationTrace?.log("create_group_folder")
             let folder = subtitleProjectDirectoryURL.appendingPathComponent(
                 "TaptionCollection-" + job.id.uuidString, isDirectory: true)
             var isDirectory: ObjCBool = false
             if FileManager.default.fileExists(atPath: folder.path, isDirectory: &isDirectory) {
                 guard isDirectory.boolValue else {
+                    creationTrace?.log("create_group_folder", "rejected", fields: ["reason": .string("path_is_not_directory")])
                     message = BatchCaptionQueueStrings.projectFolderUnavailable
                     return
                 }
             } else {
                 do { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false) }
-                catch { message = error.localizedDescription; return }
+                catch {
+                    creationTrace?.log("create_group_folder", "failed", error: error)
+                    message = error.localizedDescription
+                    return
+                }
             }
             managedCollectionFolder = folder
         }
-        guard showPanel() else { return }
+        guard showPanel(trace: creationTrace) else { return }
         if let managedCollectionFolder {
             // The queue's managed project directory is already the default SRT
             // destination. Keep an explicit Files collection choice when present.
@@ -783,7 +889,8 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
             guard let self else { return }
             defer { self.finishExecution(token) }
             do {
-                try await self.store.save(self.persistenceSnapshot())
+                try await self.store.save(self.persistenceSnapshot(), trace: creationTrace)
+                creationTrace?.log("completed", "ok")
                 let itemIDs = self.job.items.filter { selectedRunIDs.contains($0.id) }.map(\.id)
                 for id in itemIDs {
                     try self.requireOwnership(token)
@@ -893,17 +1000,23 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         let pending = pendingProjectFolderStart
         cancelProjectFolderCreation(cancelOutput: false)
         guard let pending, job.id == pending.jobID, panelDismissalID == pending.dismissalID,
-              !isStopping, !isImporting, task == nil, canBeginProcessing() else { return }
+              !isStopping, !isImporting, task == nil, canBeginProcessing() else {
+            pending?.trace?.log("project_folder_confirmation", "discarded", fields: ["reason": .string("request_superseded")])
+            return
+        }
         do {
             try FileManager.default.createDirectory(at: subtitleProjectDirectoryURL, withIntermediateDirectories: true)
-            start(settings: pending.settings, retryFailed: pending.retryFailed, selectedItemIDs: pending.selectedItemIDs)
+            start(settings: pending.settings, retryFailed: pending.retryFailed, selectedItemIDs: pending.selectedItemIDs,
+                  creationTrace: pending.trace)
         } catch {
+            pending.trace?.log("create_project_folder", "failed", error: error)
             message = error.localizedDescription
             outputRun.cancel()
         }
     }
 
     func cancelProjectFolderCreation(cancelOutput: Bool = true) {
+        pendingProjectFolderStart?.trace?.log("project_folder_confirmation", cancelOutput ? "cancelled" : "confirmed")
         if cancelOutput { outputRun.cancel() }
         pendingProjectFolderStart = nil
         isProjectFolderCreationPresented = false
@@ -979,20 +1092,26 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
     /// Shared Files/Photos/folder import boundary. No partial batch is published
     /// until filename-extension choices and source-identity duplicates are
     /// resolved. Existing cards are never replaced by an extension choice.
-    func offerImportedItems(_ items: [BatchCaptionQueueItem], jobID: UUID) async {
-        guard job.id == jobID, canEditQueue, !isPanelDismissed, pendingDuplicateAddition == nil else { return }
+    func offerImportedItems(_ items: [BatchCaptionQueueItem], jobID: UUID, trace: ProjectOperationTrace? = nil) async {
+        let trace = trace ?? operationTrace("queue_import")
+        trace.log("import_admission", fields: ["input_count": .int(items.count), "job_id": .string(jobID.uuidString)])
+        guard job.id == jobID, canEditQueue, !isPanelDismissed, pendingDuplicateAddition == nil else {
+            trace.log("import_admission", "discarded", fields: ["reason": .string("request_superseded_or_queue_locked")])
+            return
+        }
         var seen = Set<String>()
         let uniqueItems = items.filter { seen.insert($0.source.identity).inserted }
         let conflicts = BatchCaptionQueueSourceResolver.extensionConflicts(
             in: uniqueItems.map(\.displayName), existingFilenames: job.items.map(\.displayName)
         )
         if !conflicts.isEmpty {
-            pendingExtensionSelection = ExtensionSelection(jobID: jobID, items: uniqueItems, conflicts: conflicts)
+            pendingExtensionSelection = ExtensionSelection(jobID: jobID, items: uniqueItems, conflicts: conflicts, trace: trace)
             selectedExtensionItems = nil
             isExtensionSelectionPresented = true
+            trace.log("extension_selection", "waiting", fields: ["conflict_count": .int(conflicts.count)])
             return
         }
-        await admitImportedItems(uniqueItems, jobID: jobID)
+        await admitImportedItems(uniqueItems, jobID: jobID, trace: trace)
     }
 
     func selectExtensions(_ requestID: UUID, choices: [String: String]) {
@@ -1015,26 +1134,35 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
     func finishExtensionSelection(_ requestID: UUID) async {
         guard let request = pendingExtensionSelection, request.id == requestID else { return }
         let selected = selectedExtensionItems
-        cancelExtensionSelection()
-        guard let selected, request.jobID == job.id, !isPanelDismissed, canEditQueue else { return }
-        await admitImportedItems(selected, jobID: request.jobID)
+        cancelExtensionSelection(outcome: selected == nil ? "cancelled" : "selected")
+        guard let selected else { return }
+        guard request.jobID == job.id, !isPanelDismissed, canEditQueue else {
+            request.trace.log("import_admission", "discarded", fields: ["reason": .string("request_superseded")])
+            return
+        }
+        await admitImportedItems(selected, jobID: request.jobID, trace: request.trace)
     }
 
-    func cancelExtensionSelection(_ requestID: UUID? = nil) {
+    func cancelExtensionSelection(_ requestID: UUID? = nil, outcome: String = "cancelled") {
         if let requestID, pendingExtensionSelection?.id != requestID { return }
+        pendingExtensionSelection?.trace.log("extension_selection", outcome)
         pendingExtensionSelection = nil
         selectedExtensionItems = nil
         isExtensionSelectionPresented = false
     }
 
-    private func admitImportedItems(_ uniqueItems: [BatchCaptionQueueItem], jobID: UUID) async {
-        guard job.id == jobID, canEditQueue, !isPanelDismissed else { return }
+    private func admitImportedItems(_ uniqueItems: [BatchCaptionQueueItem], jobID: UUID, trace: ProjectOperationTrace) async {
+        guard job.id == jobID, canEditQueue, !isPanelDismissed else {
+            trace.log("import_admission", "discarded", fields: ["reason": .string("request_superseded")])
+            return
+        }
         let existing = Set(job.items.map { $0.source.identity })
         let duplicates = uniqueItems.filter { existing.contains($0.source.identity) }
         if !duplicates.isEmpty {
             pendingDuplicateAddition = DuplicateAddition(jobID: jobID, items: uniqueItems,
-                duplicateNames: duplicates.map(\.displayName))
+                duplicateNames: duplicates.map(\.displayName), trace: trace)
             isDuplicateConfirmationPresented = true
+            trace.log("duplicate_selection", "waiting", fields: ["duplicate_count": .int(duplicates.count)])
             return
         }
         if !uniqueItems.isEmpty, job.items.isEmpty, job.phase == .completed,
@@ -1042,13 +1170,16 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
             // A completely cleared, finished batch is not a resume. Keep its
             // durable records before admitting a fresh batch/settings snapshot.
             let previous = job
-            do { try await store.save(previous) }
+            do { try await store.save(previous, trace: trace) }
             catch {
                 guard job == previous else { return }
                 message = error.localizedDescription
                 return
             }
-            guard job == previous, canEditQueue, !isPanelDismissed else { return }
+            guard job == previous, canEditQueue, !isPanelDismissed else {
+                trace.log("import_admission", "discarded", fields: ["reason": .string("request_superseded")])
+                return
+            }
             var fresh = BatchCaptionQueueJob()
             fresh.folderAccesses = previous.folderAccesses
             fresh.photosOutputFolder = previous.photosOutputFolder
@@ -1058,7 +1189,8 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
             message = nil
         }
         appendImportedItems(uniqueItems)
-        await persist()
+        trace.log("append_items", "ok", fields: ["added_count": .int(uniqueItems.count), "job_id": .string(job.id.uuidString)])
+        await persist(trace: trace.adding(["job_id": .string(job.id.uuidString)]))
     }
 
     func resolveDuplicateAddition(_ requestID: UUID, includeDuplicates: Bool) {
@@ -1066,12 +1198,14 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
               request.jobID == job.id, isIdleForQueueMutation else { return }
         let existing = Set(job.items.map { $0.source.identity })
         let items = request.items.filter { includeDuplicates || !existing.contains($0.source.identity) }
-        cancelDuplicateAddition()
+        cancelDuplicateAddition(outcome: "selected")
         appendImportedItems(items)
-        Task { await persist() }
+        request.trace.log("append_items", "ok", fields: ["added_count": .int(items.count), "include_duplicates": .bool(includeDuplicates)])
+        Task { await persist(trace: request.trace) }
     }
 
-    func cancelDuplicateAddition() {
+    func cancelDuplicateAddition(outcome: String = "cancelled") {
+        pendingDuplicateAddition?.trace.log("duplicate_selection", outcome)
         pendingDuplicateAddition = nil
         isDuplicateConfirmationPresented = false
     }
@@ -1129,19 +1263,27 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         }
     }
 
-    private func persist() async {
+    private func persist(trace: ProjectOperationTrace? = nil) async {
         let snapshot = persistenceSnapshot()
         let dismissalID = panelDismissalID
-        do { try await store.save(snapshot) }
-        catch {
+        do {
+            try await store.save(snapshot, trace: trace)
+            trace?.log("completed", job.id == snapshot.id && panelDismissalID == dismissalID ? "ok" : "superseded",
+                       fields: ["item_count": .int(snapshot.items.count)])
+        } catch {
+            trace?.log("persist_queue", "failed", error: error)
             guard job.id == snapshot.id, panelDismissalID == dismissalID else { return }
             message = error.localizedDescription
         }
     }
 
-    private func showPanel() -> Bool {
+    private func showPanel(trace: ProjectOperationTrace? = nil) -> Bool {
         do { try store.setPanelDismissed(false, for: job.id) }
-        catch { message = error.localizedDescription; return false }
+        catch {
+            trace?.log("show_queue", "failed", error: error)
+            message = error.localizedDescription
+            return false
+        }
         isPanelDismissed = false
         return true
     }
@@ -1151,10 +1293,15 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
             itemStartedAt: itemStartedAt, activeItemID: activeItemID, at: monotonicNow())
     }
 
-    private func publishCollectionProjects(_ snapshot: BatchCaptionQueueJob) async throws {
+    private func publishCollectionProjects(_ snapshot: BatchCaptionQueueJob, trace: ProjectOperationTrace? = nil) async throws {
         let dismissalID = panelDismissalID
+        trace?.log("catalog_publish")
         let entries = try await store.collectionProjectEntries(for: snapshot)
-        guard job.id == snapshot.id, panelDismissalID == dismissalID else { return }
+        guard job.id == snapshot.id, panelDismissalID == dismissalID else {
+            trace?.log("catalog_publish", "discarded", fields: ["reason": .string("request_superseded")])
+            return
+        }
         onCollectionProjectsChanged(entries)
+        trace?.log("catalog_publish", "ok", fields: ["entry_count": .int(entries.count)])
     }
 }

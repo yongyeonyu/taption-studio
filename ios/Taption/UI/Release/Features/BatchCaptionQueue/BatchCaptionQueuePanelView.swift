@@ -532,21 +532,6 @@ struct BatchCaptionQueuePanelView: View {
                 }
             }
         }
-        .taptionPopupMenu(
-            title: appUILocalization.text(coordinator.outputRun.destinationTitle),
-            systemImage: "square.and.arrow.down",
-            isPresented: Binding(get: { coordinator.isOutputMenuPresented }, set: { presented in
-                coordinator.isOutputMenuPresented = presented
-                if !presented {
-                    let previous = coordinator.outputRun.phase
-                    Task { @MainActor in
-                        // A row command may advance the preflight in this callback.
-                        if !coordinator.isOutputMenuPresented, coordinator.outputRun.phase == previous,
-                           coordinator.outputRun.isChoosingDestination { coordinator.outputRun.cancel() }
-                    }
-                }
-            }), identifier: "batch_caption_queue.output"
-        ) { outputDestinationMenu }
         .scrollIndicators(.hidden)
         .frame(height: TaptionButtonFamily.popupPrimary.metrics.minimumHitHeight)
 
@@ -587,6 +572,22 @@ struct BatchCaptionQueuePanelView: View {
         }
         .scrollIndicators(.hidden)
         .frame(height: TaptionButtonFamily.popupPrimary.metrics.minimumHitHeight)
+        .taptionPopupMenu(
+            title: appUILocalization.text(coordinator.outputRun.destinationTitle),
+            systemImage: "square.and.arrow.down",
+            isPresented: Binding(get: { coordinator.isOutputMenuPresented }, set: { presented in
+                coordinator.isOutputMenuPresented = presented
+                if !presented {
+                    let previous = coordinator.outputRun.phase
+                    Task { @MainActor in
+                        // A row command may advance the preflight in this callback.
+                        if !coordinator.isOutputMenuPresented, coordinator.outputRun.phase == previous,
+                           coordinator.outputRun.isChoosingDestination { coordinator.outputRun.cancel() }
+                    }
+                }
+            }), identifier: "batch_caption_queue.output",
+            anchorsToSource: false
+        ) { outputDestinationMenu }
     }
 
     private func outputButton(_ video: BatchCaptionQueueRunCoordinator.Video, symbol: String, id: String) -> some View {

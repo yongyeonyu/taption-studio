@@ -65,130 +65,162 @@ actor BatchCaptionQueueStore {
 
     /// Serialized with publication. Preflight preserves rejected deletions;
     /// durable pending intent blocks resurrection after a partial remove.
-    func deleteCollectionProject(at manifest: URL, expectedID: UUID, childID: UUID?) throws -> BatchCaptionQueueJob? {
-        let documents = fileManager.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        let knownDocuments = try appDocumentRoots()
-        func relocated(_ url: URL) -> URL {
-            BatchCaptionCollectionStore.currentAppDocumentsURL(for: url, documents: documents,
-                knownPreviousDocuments: knownDocuments)
-        }
-        let manifest = Self.collectionDeletionManifest(for: relocated(manifest), expectedID: expectedID,
-            rootURL: rootURL, fileManager: fileManager)
-        let folder = manifest.deletingLastPathComponent()
-        let accessed = folder.startAccessingSecurityScopedResource()
-        defer { if accessed { folder.stopAccessingSecurityScopedResource() } }
-        var ancestorScopes: [URL] = []
-        defer { for url in ancestorScopes { url.stopAccessingSecurityScopedResource() } }
-        // A recovered child URL may require its selected parent's grant even
-        // for the first manifest read, before the missing-document fallback.
-        if let data = try? Data(contentsOf: jobDirectory(expectedID).appendingPathComponent("queue.json")),
-           let saved = try? JSONDecoder().decode(BatchCaptionQueueJob.self, from: data),
-           saved.id == expectedID, saved.schema == BatchCaptionQueueJob.schemaVersion {
-            let manifestPath = BatchCaptionCollectionStore.canonicalFilePath(manifest)
-            for grant in saved.folderAccesses {
-                guard let root = try? grant.resolve(),
-                      manifestPath.hasPrefix(BatchCaptionCollectionStore.canonicalFilePath(root) + "/") else { continue }
-                if root.startAccessingSecurityScopedResource() { ancestorScopes.append(root) }
-            }
-        }
-        let queue: BatchCaptionQueueJob
-        let manifestWasMissing: Bool
+    func deleteCollectionProject(at manifest: URL, expectedID: UUID, childID: UUID?, trace: ProjectOperationTrace? = nil) throws -> BatchCaptionQueueJob? {
+        let trace = (trace ?? ProjectOperationTrace("project_delete")).adding([
+            "job_id": .string(expectedID.uuidString), "child_id": .string(childID?.uuidString ?? ""),
+            "manifest_path": .string(manifest.path)
+        ])
+        var stage = "resolve_delete_path"
+        trace.log(stage)
         do {
-            queue = try BatchCaptionCollectionStore.deletionDocument(at: manifest, expectedID: expectedID).queue
-            manifestWasMissing = false
-        } catch {
-            let failure = error as NSError
-            guard failure.domain == NSCocoaErrorDomain,
-                  [NSFileReadNoSuchFileError, NSFileNoSuchFileError].contains(failure.code),
-                  manifest.lastPathComponent == "collection.json" else { throw error }
-            let saved = try JSONDecoder().decode(BatchCaptionQueueJob.self,
-                from: Data(contentsOf: jobDirectory(expectedID).appendingPathComponent("queue.json")))
-            guard BatchCaptionQueueSnapshotPolicy.isValid(saved, expectedID: expectedID),
-                  let reference = saved.collectionFolder else {
-                throw BatchCaptionQueueError.invalidSnapshot
+            let documents = fileManager.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            let knownDocuments = try appDocumentRoots()
+            func relocated(_ url: URL) -> URL {
+                BatchCaptionCollectionStore.currentAppDocumentsURL(for: url, documents: documents,
+                    knownPreviousDocuments: knownDocuments)
             }
-            let resolvedFolder = (try? reference.resolve()).map(relocated)
-            let boundFolder = Self.collectionDeletionManifest(for: reference.url.appendingPathComponent("collection.json"),
-                expectedID: expectedID, rootURL: rootURL, fileManager: fileManager).deletingLastPathComponent()
-            let requestedPath = BatchCaptionCollectionStore.canonicalFilePath(folder)
-            guard requestedPath == BatchCaptionCollectionStore.canonicalFilePath(relocated(reference.url))
-                    || resolvedFolder.map(BatchCaptionCollectionStore.canonicalFilePath) == requestedPath
-                    || BatchCaptionCollectionStore.canonicalFilePath(boundFolder) == requestedPath else {
-                throw BatchCaptionQueueError.invalidSnapshot
-            }
-            var roots = [documents]
-            let manifestPath = BatchCaptionCollectionStore.canonicalFilePath(manifest)
-            for reference in saved.folderAccesses {
-                // The persisted URL can predate a folder/container move.
-                // Only the resolved grant bounds the missing-file proof.
-                guard let root = try? reference.resolve(),
-                      manifestPath.hasPrefix(BatchCaptionCollectionStore.canonicalFilePath(root) + "/") else { continue }
-                if root.startAccessingSecurityScopedResource() { ancestorScopes.append(root) }
-                roots.append(root)
-            }
-            var provedMissing = false
-            for root in roots where manifestPath.hasPrefix(BatchCaptionCollectionStore.canonicalFilePath(root) + "/") {
-                if try BatchCaptionCollectionStore.provesMissingDocument(at: manifest, within: root, fileManager: fileManager) {
-                    provedMissing = true
-                    break
+            let manifest = Self.collectionDeletionManifest(for: relocated(manifest), expectedID: expectedID,
+                rootURL: rootURL, fileManager: fileManager)
+            let folder = manifest.deletingLastPathComponent()
+            let accessed = folder.startAccessingSecurityScopedResource()
+            defer { if accessed { folder.stopAccessingSecurityScopedResource() } }
+            var ancestorScopes: [URL] = []
+            defer { for url in ancestorScopes { url.stopAccessingSecurityScopedResource() } }
+            // A recovered child URL may require its selected parent's grant even
+            // for the first manifest read, before the missing-document fallback.
+            if let data = try? Data(contentsOf: jobDirectory(expectedID).appendingPathComponent("queue.json")),
+               let saved = try? JSONDecoder().decode(BatchCaptionQueueJob.self, from: data),
+               saved.id == expectedID, saved.schema == BatchCaptionQueueJob.schemaVersion {
+                let manifestPath = BatchCaptionCollectionStore.canonicalFilePath(manifest)
+                for grant in saved.folderAccesses {
+                    guard let root = try? grant.resolve(),
+                          manifestPath.hasPrefix(BatchCaptionCollectionStore.canonicalFilePath(root) + "/") else { continue }
+                    if root.startAccessingSecurityScopedResource() { ancestorScopes.append(root) }
                 }
             }
-            guard provedMissing else { throw error }
-            queue = saved
-            manifestWasMissing = true
-        }
-        var sources = BatchCaptionCollectionStore.sourceURLs(in: queue, documents: documents,
-            knownPreviousDocuments: knownDocuments)
-        if let reference = queue.collectionFolder {
-            let recordedPath = BatchCaptionCollectionStore.canonicalFilePath(relocated(reference.url))
-            let folderPath = BatchCaptionCollectionStore.canonicalFilePath(folder)
-            if recordedPath != folderPath {
-                // Preserve originals stored inside a relocated project's assets
-                // even when their own old reference has no usable bookmark.
-                let relocatedSources = try sources.compactMap { source -> URL? in
-                    let path = BatchCaptionCollectionStore.canonicalFilePath(source)
-                    guard path.hasPrefix(recordedPath + "/") else { return nil }
-                    return try BatchCaptionCollectionStore.contained(String(path.dropFirst(recordedPath.count + 1)), in: folder)
+            stage = "read_delete_manifest"
+            trace.log(stage, fields: ["resolved_manifest_path": .string(manifest.path),
+                "security_scope_started": .bool(accessed), "ancestor_scope_count": .int(ancestorScopes.count)])
+            let queue: BatchCaptionQueueJob
+            let manifestWasMissing: Bool
+            do {
+                queue = try BatchCaptionCollectionStore.deletionDocument(at: manifest, expectedID: expectedID).queue
+                manifestWasMissing = false
+            } catch {
+                let failure = error as NSError
+                guard failure.domain == NSCocoaErrorDomain,
+                      [NSFileReadNoSuchFileError, NSFileNoSuchFileError].contains(failure.code),
+                      manifest.lastPathComponent == "collection.json" else { throw error }
+                stage = "recover_delete_checkpoint"
+                trace.log(stage)
+                let saved = try JSONDecoder().decode(BatchCaptionQueueJob.self,
+                    from: Data(contentsOf: jobDirectory(expectedID).appendingPathComponent("queue.json")))
+                guard BatchCaptionQueueSnapshotPolicy.isValid(saved, expectedID: expectedID),
+                      let reference = saved.collectionFolder else {
+                    throw BatchCaptionQueueError.invalidSnapshot
                 }
-                sources.append(contentsOf: relocatedSources)
+                let resolvedFolder = (try? reference.resolve()).map(relocated)
+                let boundFolder = Self.collectionDeletionManifest(for: reference.url.appendingPathComponent("collection.json"),
+                    expectedID: expectedID, rootURL: rootURL, fileManager: fileManager).deletingLastPathComponent()
+                let requestedPath = BatchCaptionCollectionStore.canonicalFilePath(folder)
+                guard requestedPath == BatchCaptionCollectionStore.canonicalFilePath(relocated(reference.url))
+                        || resolvedFolder.map(BatchCaptionCollectionStore.canonicalFilePath) == requestedPath
+                        || BatchCaptionCollectionStore.canonicalFilePath(boundFolder) == requestedPath else {
+                    throw BatchCaptionQueueError.invalidSnapshot
+                }
+                var roots = [documents]
+                let manifestPath = BatchCaptionCollectionStore.canonicalFilePath(manifest)
+                for reference in saved.folderAccesses {
+                    // The persisted URL can predate a folder/container move.
+                    // Only the resolved grant bounds the missing-file proof.
+                    guard let root = try? reference.resolve(),
+                          manifestPath.hasPrefix(BatchCaptionCollectionStore.canonicalFilePath(root) + "/") else { continue }
+                    if root.startAccessingSecurityScopedResource() { ancestorScopes.append(root) }
+                    roots.append(root)
+                }
+                var provedMissing = false
+                for root in roots where manifestPath.hasPrefix(BatchCaptionCollectionStore.canonicalFilePath(root) + "/") {
+                    if try BatchCaptionCollectionStore.provesMissingDocument(at: manifest, within: root, fileManager: fileManager) {
+                        provedMissing = true
+                        break
+                    }
+                }
+                guard provedMissing else { throw error }
+                queue = saved
+                manifestWasMissing = true
             }
-        }
-        var deletion = try projectDeletion(for: expectedID)
-        if let childID {
-            guard let item = queue.allItems.first(where: { $0.id == childID }) else {
-                throw BatchCaptionQueueError.invalidSnapshot
+            stage = "preflight_delete_paths"
+            trace.log(stage, fields: ["manifest_missing": .bool(manifestWasMissing), "item_count": .int(queue.allItems.count)])
+            var sources = BatchCaptionCollectionStore.sourceURLs(in: queue, documents: documents,
+                knownPreviousDocuments: knownDocuments)
+            if let reference = queue.collectionFolder {
+                let recordedPath = BatchCaptionCollectionStore.canonicalFilePath(relocated(reference.url))
+                let folderPath = BatchCaptionCollectionStore.canonicalFilePath(folder)
+                if recordedPath != folderPath {
+                    // Preserve originals stored inside a relocated project's assets
+                    // even when their own old reference has no usable bookmark.
+                    let relocatedSources = try sources.compactMap { source -> URL? in
+                        let path = BatchCaptionCollectionStore.canonicalFilePath(source)
+                        guard path.hasPrefix(recordedPath + "/") else { return nil }
+                        return try BatchCaptionCollectionStore.contained(String(path.dropFirst(recordedPath.count + 1)), in: folder)
+                    }
+                    sources.append(contentsOf: relocatedSources)
+                }
             }
-            let edits = try BatchCaptionCollectionStore.contained("children/\(childID.uuidString)/edits", in: folder)
-            let internalEdits = jobDirectory(expectedID).appendingPathComponent("editing").appendingPathComponent(childID.uuidString)
-            let paths = try deletionURLs(in: [edits, internalEdits], preserving: sources)
-            deletion.beginChild(childID, generation: item.editGeneration ?? 0)
+            var deletion = try projectDeletion(for: expectedID)
+            if let childID {
+                guard let item = queue.allItems.first(where: { $0.id == childID }) else {
+                    throw BatchCaptionQueueError.invalidSnapshot
+                }
+                let edits = try BatchCaptionCollectionStore.contained("children/\(childID.uuidString)/edits", in: folder)
+                let internalEdits = jobDirectory(expectedID).appendingPathComponent("editing").appendingPathComponent(childID.uuidString)
+                let paths = try deletionURLs(in: [edits, internalEdits], preserving: sources)
+                stage = "record_delete_intent"
+                trace.log(stage, fields: ["native_file_count": .int(paths.count)])
+                deletion.beginChild(childID, generation: item.editGeneration ?? 0)
+                try saveProjectDeletion(deletion, for: expectedID)
+                stage = "remove_native_projects"
+                trace.log(stage)
+                for url in paths { try fileManager.removeItem(at: url) }
+                stage = "complete_delete_intent"
+                deletion.completeChild(childID)
+                try saveProjectDeletion(deletion, for: expectedID)
+                var updated = try retainingUndeletedProjects(in: queue)
+                // Publish to the validated folder just operated on, not a stale
+                // bookmark or an original folder embedded in a copied manifest.
+                updated.collectionFolder = .init(url: folder)
+                try save(updated, publishingCollection: !manifestWasMissing, selectingAsCurrent: false, trace: trace)
+                trace.log("delete_storage", "ok")
+                return updated
+            }
+            // Validate each child root before any mutation; never delete the user's
+            // selected parent directory as a whole, which may contain source media.
+            let childRoots = try queue.allItems.map {
+                try BatchCaptionCollectionStore.contained("children/\($0.id.uuidString)", in: folder)
+            }
+            let internalRoots = ["items", "editing"].map { jobDirectory(expectedID).appendingPathComponent($0) }
+            let paths = try deletionURLs(in: childRoots + internalRoots, preserving: sources)
+            stage = "record_delete_intent"
+            trace.log(stage, fields: ["native_file_count": .int(paths.count), "preserved_source_count": .int(sources.count)])
+            deletion.beginGroup()
             try saveProjectDeletion(deletion, for: expectedID)
+            stage = "remove_native_projects"
+            trace.log(stage)
             for url in paths { try fileManager.removeItem(at: url) }
-            deletion.completeChild(childID)
+            stage = "remove_group_manifest"
+            trace.log(stage)
+            if !manifestWasMissing { try fileManager.removeItem(at: manifest) }
+            if fileManager.fileExists(atPath: folder.path),
+               try fileManager.contentsOfDirectory(atPath: folder.path).isEmpty { try fileManager.removeItem(at: folder) }
+            stage = "complete_delete_intent"
+            deletion.completeGroup()
             try saveProjectDeletion(deletion, for: expectedID)
-            var updated = try retainingUndeletedProjects(in: queue)
-            // Publish to the validated folder just operated on, not a stale
-            // bookmark or an original folder embedded in a copied manifest.
-            updated.collectionFolder = .init(url: folder)
-            try save(updated, publishingCollection: !manifestWasMissing, selectingAsCurrent: false)
-            return updated
+            trace.log("delete_storage", "ok")
+            return nil
+        } catch {
+            trace.log(stage, error is CancellationError ? "cancelled" : "failed", error: error)
+            throw error
         }
-        // Validate each child root before any mutation; never delete the user's
-        // selected parent directory as a whole, which may contain source media.
-        let childRoots = try queue.allItems.map {
-            try BatchCaptionCollectionStore.contained("children/\($0.id.uuidString)", in: folder)
-        }
-        let internalRoots = ["items", "editing"].map { jobDirectory(expectedID).appendingPathComponent($0) }
-        let paths = try deletionURLs(in: childRoots + internalRoots, preserving: sources)
-        deletion.beginGroup()
-        try saveProjectDeletion(deletion, for: expectedID)
-        for url in paths { try fileManager.removeItem(at: url) }
-        if !manifestWasMissing { try fileManager.removeItem(at: manifest) }
-        if fileManager.fileExists(atPath: folder.path),
-           try fileManager.contentsOfDirectory(atPath: folder.path).isEmpty { try fileManager.removeItem(at: folder) }
-        deletion.completeGroup()
-        try saveProjectDeletion(deletion, for: expectedID)
-        return nil
     }
 
     private func deletionURLs(in roots: [URL], preserving sources: [URL]) throws -> [URL] {
@@ -219,19 +251,40 @@ actor BatchCaptionQueueStore {
         return try JSONDecoder().decode(Bool.self, from: Data(contentsOf: url))
     }
 
-    func save(_ job: BatchCaptionQueueJob, publishingCollection: Bool = true, selectingAsCurrent: Bool = true) throws {
-        let job = try retainingUndeletedProjects(in: job)
-        if publishingCollection { try requirePublicationAllowed(for: job.id) }
-        try BatchCaptionQueueSnapshotPolicy.validate(job)
-        let directory = jobDirectory(job.id)
-        try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
-        try rememberAppDocuments()
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
-        if publishingCollection { try BatchCaptionCollectionStore.publish(job, queueRoot: rootURL) }
-        try encoder.encode(job).write(to: directory.appendingPathComponent("queue.json"), options: .atomic)
-        if selectingAsCurrent {
-            try Data(job.id.uuidString.utf8).write(to: rootURL.appendingPathComponent("current.txt"), options: .atomic)
+    func save(_ job: BatchCaptionQueueJob, publishingCollection: Bool = true,
+              selectingAsCurrent: Bool = true, trace: ProjectOperationTrace? = nil) throws {
+        let firstSave = !fileManager.fileExists(atPath: jobDirectory(job.id).appendingPathComponent("queue.json").path)
+        let verbose = trace != nil || firstSave
+        let trace = (trace ?? ProjectOperationTrace(firstSave ? "queue_create" : "queue_save")).adding([
+            "job_id": .string(job.id.uuidString), "item_count": .int(job.allItems.count)
+        ])
+        var stage = "validate_queue_snapshot"
+        if verbose { trace.log(stage) }
+        do {
+            let job = try retainingUndeletedProjects(in: job)
+            if publishingCollection { try requirePublicationAllowed(for: job.id) }
+            try BatchCaptionQueueSnapshotPolicy.validate(job)
+            let directory = jobDirectory(job.id)
+            stage = "prepare_queue_directory"
+            try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+            try rememberAppDocuments()
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys]
+            stage = "publish_group"
+            if publishingCollection {
+                try BatchCaptionCollectionStore.publish(job, queueRoot: rootURL, trace: trace, reportProgress: verbose)
+            }
+            stage = "write_queue_snapshot"
+            if verbose { trace.log(stage) }
+            try encoder.encode(job).write(to: directory.appendingPathComponent("queue.json"), options: .atomic)
+            stage = "select_current_queue"
+            if selectingAsCurrent {
+                try Data(job.id.uuidString.utf8).write(to: rootURL.appendingPathComponent("current.txt"), options: .atomic)
+            }
+            if verbose { trace.log("save_queue", "ok", fields: ["first_save": .bool(firstSave)]) }
+        } catch {
+            trace.log(stage, error is CancellationError ? "cancelled" : "failed", error: error)
+            throw error
         }
     }
 

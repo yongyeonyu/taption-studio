@@ -291,13 +291,13 @@ struct AutoCaptionMenuOwnerBuild38Tests {
         #expect(vadFooter.contains("button.waveform_vad_run.start"))
         #expect(!menu.contains("button.waveform_vad_run.apply"))
 
-        // Save commits the project settings only. It cannot reset clip state;
-        // fresh-timeline behavior belongs to Start.
+        // Save also persists defaults, while fresh-timeline behavior remains
+        // exclusive to Start.
         let popups = try sourceFile("Taption/UI/Release/EditorCanvasView+Popups.swift")
         let applyClosure = try sourceSlice(
             popups,
-            from: "// Save commits only this project's menu settings and keeps",
-            to: "onSaveUserDefault: { settings, precisionStep, subtitleAutoSnapEnabled in"
+            from: "// Save applies the project draft, persists user defaults,",
+            to: "onSaveUserDefault: { settings, precisionStep, subtitleAutoSnapEnabled, report in"
         )
         #expect(applyClosure.contains("onApplyEditorInterfaceSettings(settings)"))
         #expect(!applyClosure.contains("onResetNLETimelineForFreshVAD()"))

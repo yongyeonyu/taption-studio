@@ -999,7 +999,7 @@ extension ContentViewModelTests {
             localProjectStore: localProject.store, automationLogger: { event, fields in recorder.append(event, fields: fields) })
         model.loadedAISSProjectURL = native
         var handlerCalled = false
-        model.deleteGroupProjectHandler = { url, _, _ in
+        model.deleteGroupProjectHandler = { url, _, _, _ in
             #expect(BatchCaptionCollectionStore.canonicalFilePath(url)
                 == BatchCaptionCollectionStore.canonicalFilePath(collection.appendingPathComponent("collection.json")))
             handlerCalled = true
@@ -1061,7 +1061,7 @@ extension ContentViewModelTests {
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(previewMode: false, recentProjectStore: recentStore,
             localProjectStore: localProject.store, automationLogger: { event, fields in recorder.append(event, fields: fields) })
-        model.deleteGroupProjectHandler = { url, id, childID in
+        model.deleteGroupProjectHandler = { url, id, childID, _ in
             #expect(id == job.id && childID == nil)
             if failed { throw CocoaError(.fileReadNoSuchFile) }
             _ = try await queueStore.deleteCollectionProject(at: url, expectedID: id, childID: childID)

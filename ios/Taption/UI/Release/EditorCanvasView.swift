@@ -206,8 +206,8 @@ struct EditorCanvasView: View {
     var onApplyAutoCaptionMenuSettings: () -> Void = {}
     /// Saves the merged menu's project-owned and environment-owned controls as
     /// the defaults used by the next project.
-    var onSaveAutoCaptionMenuUserSettings: (EditorInterfaceSettings, Int, Bool) -> Void = {
-        _, _, _ in
+    var onSaveAutoCaptionMenuUserSettings: (EditorInterfaceSettings, Int, Bool, AutoCaptionMenuSaveReport) -> Bool = {
+        _, _, _, _ in false
     }
     let onStartWaveformVADDetection: () -> Void
     let onStartVideoClipAnalysis: () -> Void

@@ -10,11 +10,32 @@ final class AITranslationProviderCoordinator: ObservableObject {
     private var externalRequest: SubtitleTranslationRequest?
     private var externalRequestText: String?
     private var externalProposal: SubtitleTranslationProposal?
+    private let preferences: UserDefaults?
+    private static let selectionKey = AutoCaptionSettingsStore.translationProviderSelectionKey
+    private struct SavedSelection: Codable {
+        let provider: String
+        let modelID: String
+    }
 
-    init(selectedModelID: AIModelID = .recommended) {
-        self.selectedModelID = selectedModelID
-        presentation = .initial
+    init(selectedModelID: AIModelID = .recommended, preferences: UserDefaults? = nil) {
+        self.preferences = preferences
+        let saved = preferences?.data(forKey: Self.selectionKey).flatMap {
+            try? JSONDecoder().decode(SavedSelection.self, from: $0)
+        }
+        self.selectedModelID = saved.flatMap { AIModelID(rawValue: $0.modelID) } ?? selectedModelID
+        presentation = SubtitleTranslationProviderPresentation(selectedProvider:
+            saved.flatMap { SubtitleTranslationPresentationProvider(rawValue: $0.provider) } ?? .apple)
         refreshModelPresentation()
+    }
+
+    /// Save selection only after the owning menu's primary settings write
+    /// succeeds. External requests, responses and proposals stay transient.
+    func saveSelection() {
+        let selection = SavedSelection(provider: presentation.selectedProvider.rawValue,
+            modelID: selectedModelID.rawValue)
+        if let data = try? JSONEncoder().encode(selection) {
+            preferences?.set(data, forKey: Self.selectionKey)
+        }
     }
 
     func selectProvider(_ provider: SubtitleTranslationPresentationProvider) {

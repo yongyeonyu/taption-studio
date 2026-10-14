@@ -707,7 +707,7 @@ final class ContentViewModel: ObservableObject {
     @Published var autoCaptionMenuRunState: AutoCaptionMenuRunState = .idle
     /// Independent translated subtitle tracks. Canonical subtitle text remains
     /// in `subtitles`; selecting a track changes presentation/export only.
-    @Published var subtitleTranslationState = SubtitleTranslationProjectState.initial
+    @Published var subtitleTranslationState = AutoCaptionSettingsStore.loadTranslationDefaults()
     /// The cut-magnet value the currently running pass started with. Progressive
     /// finalization reads this stable value before its single publish pass;
     /// flipping the persisted switch mid-pass must not change the active run.
@@ -962,7 +962,7 @@ final class ContentViewModel: ObservableObject {
     var savedSubtitleBaseline: SubtitleSavedChangeBaseline
     var savedSubtitleStyleBaseline: SubtitleStyleSettings
     var hasUnsavedSubtitleStyleChanges = false
-    var savedSubtitleTranslationState = SubtitleTranslationProjectState.initial
+    var savedSubtitleTranslationState = AutoCaptionSettingsStore.loadTranslationDefaults()
     var hasUnsavedSubtitleTranslationChanges = false
     var savedNLETimelineClips: [AISSProjectMappedClip]
     var savedTimelineFillerState: TaptionTimelineFillerState
@@ -1141,7 +1141,7 @@ final class ContentViewModel: ObservableObject {
     var batchCaptionQueueOwnsDurability = false
     var batchCaptionQueueEditorSession: BatchCaptionQueueEditorSession?
     var openGroupProjectHandler: ((URL, UUID?) async -> Void)?
-    var deleteGroupProjectHandler: ((URL, UUID, UUID?) async throws -> Bool)?
+    var deleteGroupProjectHandler: ((URL, UUID, UUID?, ProjectOperationTrace) async throws -> Bool)?
     @Published private(set) var projectBrowserDeletionTask: Task<Void, Never>?
     var projectDeletionGeneration = UUID()
     var shouldSkipUneditedQueueProjectSave: () -> Bool = { false }
@@ -1459,6 +1459,19 @@ final class ContentViewModel: ObservableObject {
             shouldLoadFromStore: shouldLoadEditorInterfaceUserSettings
         )
         self.editorInterfaceSettings = initialEditorInterfaceSettings
+        if !batchCaptionQueueWorker {
+            automationLogger("editor_settings_startup_loaded", [
+                "xctest_configuration_present": .bool(
+                    ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil),
+                "user_defaults_enabled": .bool(shouldLoadEditorInterfaceUserSettings),
+                "saved_user_settings_present": .bool(resolvedEditorInterfaceUserSettingsStore.hasSavedSettings),
+                "forced_snapshot": .bool(Self.forcedEditorInterfaceSettingsFromEnvironment() != nil),
+                "auto_caption_enabled": .bool(initialEditorInterfaceSettings.autoCaptionEnabled),
+                "vad_enabled": .bool(initialEditorInterfaceSettings.waveformVADEnabled),
+                "vad_preset": .int(initialEditorInterfaceSettings.waveformVADPresetLevel),
+                "cut_analysis_enabled": .bool(initialEditorInterfaceSettings.clipAnalysisEnabled)
+            ])
+        }
         self.keyboardShortcutOverrides = shouldLoadEditorInterfaceUserSettings
             ? resolvedEditorInterfaceUserSettingsStore.loadKeyboardShortcutOverrides()
             : []
@@ -2716,16 +2729,31 @@ final class ContentViewModel: ObservableObject {
         deleteProjectBrowserEntries([entry])
     }
 
-    func deleteProjectBrowserEntries(_ entries: [RecentProjectEntry]) {
-        guard projectBrowserDeletionTask == nil else { return }
+    func deleteProjectBrowserEntry(_ entry: RecentProjectEntry, trace: ProjectOperationTrace) {
+        deleteProjectBrowserEntries([entry], trace: trace)
+    }
+
+    func deleteProjectBrowserEntries(_ entries: [RecentProjectEntry], trace: ProjectOperationTrace? = nil) {
+        let trace = trace ?? ProjectOperationTrace("project_delete")
+        guard projectBrowserDeletionTask == nil else {
+            trace.log("delete_admission", "rejected", fields: ["reason": .string("delete_in_progress")])
+            return
+        }
         let admitted = ProjectBrowserSelectionPolicy.deletionEntries(entries)
-        guard !admitted.isEmpty else { return }
+        guard !admitted.isEmpty else {
+            trace.log("delete_admission", "rejected", fields: ["reason": .string("empty_selection")])
+            return
+        }
+        trace.log("delete_admission", "accepted", fields: ["requested_count": .int(admitted.count)])
         projectBrowserDeletionTask = Task { @MainActor in
             defer { projectBrowserDeletionTask = nil }
             var deleted = 0
             for entry in admitted {
-                if await deleteProjectBrowserEntrySerially(entry) { deleted += 1 }
+                if await deleteProjectBrowserEntrySerially(entry, trace: trace) { deleted += 1 }
             }
+            trace.log("completed", deleted == admitted.count ? "ok" : "partial", fields: [
+                "deleted_count": .int(deleted), "failed_count": .int(admitted.count - deleted)
+            ])
             // Preserve individual-delete status wording and existing receipts.
             if admitted.count > 1 {
                 statusMessage = AppUIStrings.projectsDeletedMessage(
@@ -2741,7 +2769,12 @@ final class ContentViewModel: ObservableObject {
         }
     }
 
-    private func deleteProjectBrowserEntrySerially(_ entry: RecentProjectEntry) async -> Bool {
+    private func deleteProjectBrowserEntrySerially(_ entry: RecentProjectEntry, trace: ProjectOperationTrace) async -> Bool {
+        let identityFields: [String: AutomationLogValue] = [
+            "entry_id": .string(entry.id), "collection_identity": .string(entry.collectionIdentity ?? ""),
+            "child_id": .string(entry.collectionChildID?.uuidString ?? "")
+        ]
+        trace.log("resolve_project", fields: identityFields)
         let accessEntry = entry.isCollectionEntry && !entry.isGroupProject
             ? recentProjectStore.collectionProjects().first { $0.isGroupProject && $0.collectionIdentity == entry.collectionIdentity } ?? entry
             : entry
@@ -2759,7 +2792,11 @@ final class ContentViewModel: ObservableObject {
             projectURL = browserProjectURL
         }
         defer { access.stopAccessingIfNeeded() }
-        guard !rejectMutationOfLockedBackgroundExportProject(at: projectURL) else { return false }
+        guard !rejectMutationOfLockedBackgroundExportProject(at: projectURL) else {
+            trace.log("delete_admission", "rejected", fields: identityFields.merging(
+                ["reason": .string("background_export_locked")]) { _, value in value })
+            return false
+        }
         let deletionRoot: URL
         if entry.isGroupProject {
             deletionRoot = projectURL.deletingLastPathComponent()
@@ -2774,6 +2811,8 @@ final class ContentViewModel: ObservableObject {
             let path = URL(fileURLWithPath: String(active.dropFirst("project:".count))).resolvingSymlinksInPath().standardizedFileURL.path
             if path == canonicalRoot || (entry.isCollectionEntry && path.hasPrefix(canonicalRoot + "/")) {
                 statusMessage = AppUIStrings.backgroundBurnedExportProjectLockedMessage
+                trace.log("delete_admission", "rejected", fields: identityFields.merging(
+                    ["reason": .string("background_export_root_locked")]) { _, value in value })
                 return false
             }
         }
@@ -2803,6 +2842,7 @@ final class ContentViewModel: ObservableObject {
             "project_exists_before": .bool(FileManager.default.fileExists(atPath: projectURL.path)),
             "matching_recent_count_before": .int(matchingRecentEntries.count)
         ]
+        trace.log("resolve_project", "ok", fields: deletionFields)
         logAutomation("project_browser_project_delete_requested", fields: deletionFields)
         do {
             let loadedPath = loadedAISSProjectURL?.resolvingSymlinksInPath().standardizedFileURL.path
@@ -2826,7 +2866,7 @@ final class ContentViewModel: ObservableObject {
                       let jobID = UUID(uuidString: String(identity)), let deleteGroupProjectHandler else {
                     throw BatchCaptionQueueError.invalidSnapshot
                 }
-                removed = try await deleteGroupProjectHandler(projectURL, jobID, entry.collectionChildID)
+                removed = try await deleteGroupProjectHandler(projectURL, jobID, entry.collectionChildID, trace)
             } else {
                 removed = try localProjectStore.deleteProject(at: projectURL)
             }
@@ -2846,8 +2886,12 @@ final class ContentViewModel: ObservableObject {
                 "matching_browser_count_after": .int(projectBrowserEntries.filter { matchingRecentIDs.contains($0.id) }.count),
                 "status": .string(removed ? "ok" : projectIsMissing ? "missing" : "rejected")
             ], uniquingKeysWith: { _, new in new }))
+            trace.log("catalog_delete", removed || projectIsMissing ? "ok" : "rejected", fields: identityFields.merging([
+                "removed": .bool(removed), "recent_purged": .bool(removed || projectIsMissing)
+            ]) { _, value in value })
             return removed || projectIsMissing
         } catch {
+            trace.log("delete_project", "failed", fields: identityFields, error: error)
             // An unavailable external folder is not proof that its group
             // was deleted. Keep its catalog entry so deletion can be retried.
             let projectIsMissing = !entry.isCollectionEntry

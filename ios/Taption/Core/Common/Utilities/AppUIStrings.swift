@@ -1314,6 +1314,9 @@ enum AppUIStrings {
     static let settingsAppliedMessage = "Settings updated."
     static let settingsDefaultLoadedMessage = "Settings default loaded."
     static let settingsSavedMessage = "Settings saved."
+    static let autoCaptionSettingsSavedTemplate = "Auto Caption settings saved: {changes}"
+    static let autoCaptionSettingsNoChangesMessage = "No changes."
+    static let autoCaptionSettingsChangeTemplate = "{setting}: {before} → {after}"
     static let settingsSaveFailedTemplate = "Settings save failed: {reason}"
     static func settingsSaveFailed(_ reason: String) -> String {
         settingsSaveFailedTemplate.replacingOccurrences(of: "{reason}", with: reason)

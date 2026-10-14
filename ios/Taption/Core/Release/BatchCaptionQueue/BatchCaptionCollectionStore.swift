@@ -165,52 +165,71 @@ nonisolated enum BatchCaptionCollectionStore {
         return nil
     }
 
-    static func publish(_ job: BatchCaptionQueueJob, queueRoot: URL) throws {
+    static func publish(_ job: BatchCaptionQueueJob, queueRoot: URL, trace: ProjectOperationTrace? = nil, reportProgress: Bool = true) throws {
         guard let reference = job.collectionFolder else { return }
-        let folder = try reference.resolve()
-        let accessed = folder.startAccessingSecurityScopedResource()
-        defer { if accessed { folder.stopAccessingSecurityScopedResource() } }
-        let fm = FileManager.default
-        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
-        let manifestURL = folder.appendingPathComponent("collection.json")
-        if fm.fileExists(atPath: manifestURL.path) {
-            let existing = try JSONDecoder().decode(Document.self, from: Data(contentsOf: manifestURL))
-            guard existing.manifest.id == job.id else { throw BatchCaptionQueueError.outputCollision }
-        }
-        var children: [TaptionCollectionChild] = []
-        for item in job.allItems {
-            let relative = try publishedCheckpointDirectory(item, in: folder)
-            let source = internalDirectory(job: job, item: item, queueRoot: queueRoot)
-            let checkpoint = try contained(relative, in: folder)
-            if item.hasProjectSnapshot {
-                if !checkpointIsComplete(item, in: checkpoint) {
-                    guard BatchCaptionQueueProjectProofs.validates(item.projectProofs, in: source) else {
-                        throw BatchCaptionQueueError.invalidSnapshot
+        let trace = (trace ?? ProjectOperationTrace("group_create")).adding(["job_id": .string(job.id.uuidString)])
+        var stage = "resolve_group_folder"
+        var itemID: UUID?
+        do {
+            let folder = try reference.resolve()
+            let accessed = folder.startAccessingSecurityScopedResource()
+            defer { if accessed { folder.stopAccessingSecurityScopedResource() } }
+            let fm = FileManager.default
+            stage = "create_group_folder"
+            try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+            let manifestURL = folder.appendingPathComponent("collection.json")
+            let firstPublication = !fm.fileExists(atPath: manifestURL.path)
+            let verbose = reportProgress || firstPublication
+            if verbose { trace.log("publish_group", fields: ["manifest_path": .string(manifestURL.path),
+                "first_publication": .bool(firstPublication), "item_count": .int(job.allItems.count)]) }
+            stage = "validate_existing_group"
+            if !firstPublication {
+                let existing = try JSONDecoder().decode(Document.self, from: Data(contentsOf: manifestURL))
+                guard existing.manifest.id == job.id else { throw BatchCaptionQueueError.outputCollision }
+            }
+            var children: [TaptionCollectionChild] = []
+            stage = "publish_group_children"
+            for item in job.allItems {
+                itemID = item.id
+                let relative = try publishedCheckpointDirectory(item, in: folder)
+                let source = internalDirectory(job: job, item: item, queueRoot: queueRoot)
+                let checkpoint = try contained(relative, in: folder)
+                if item.hasProjectSnapshot {
+                    if !checkpointIsComplete(item, in: checkpoint) {
+                        guard BatchCaptionQueueProjectProofs.validates(item.projectProofs, in: source) else {
+                            throw BatchCaptionQueueError.invalidSnapshot
+                        }
+                        try copyCheckpoint(from: source, to: checkpoint, item: item)
                     }
-                    try copyCheckpoint(from: source, to: checkpoint, item: item)
                 }
+                let editingRelative = editingProjectPath(item)
+                let editing = try contained(editingRelative, in: folder)
+                let previousEditing = internalEditingDirectory(jobID: job.id, item: item, queueRoot: queueRoot)
+                    .appendingPathComponent("project.fcpxml")
+                if item.hasIndividualProject, !fm.fileExists(atPath: editing.path), fm.fileExists(atPath: previousEditing.path) {
+                    let editedProofs = try BatchCaptionQueueProjectProofs.capture(at: previousEditing, fileManager: fm)
+                    try copyNativeProject(from: previousEditing, to: editing.deletingLastPathComponent(), proofs: editedProofs)
+                }
+                let projectPath = item.hasIndividualProject && fm.fileExists(atPath: editing.path) ? editingRelative
+                    : (item.hasProjectSnapshot ? relative + "/project.fcpxml" : nil)
+                children.append(TaptionCollectionChild(id: item.id, title: item.displayName,
+                    projectRelativePath: projectPath, editGeneration: item.editGeneration ?? 0,
+                    analysisGeneration: item.analysisGeneration ?? 0, settingsFingerprint: item.settingsFingerprint))
             }
-            let editingRelative = editingProjectPath(item)
-            let editing = try contained(editingRelative, in: folder)
-            let previousEditing = internalEditingDirectory(jobID: job.id, item: item, queueRoot: queueRoot)
-                .appendingPathComponent("project.fcpxml")
-            if item.hasIndividualProject, !fm.fileExists(atPath: editing.path), fm.fileExists(atPath: previousEditing.path) {
-                let editedProofs = try BatchCaptionQueueProjectProofs.capture(at: previousEditing, fileManager: fm)
-                try copyNativeProject(from: previousEditing, to: editing.deletingLastPathComponent(), proofs: editedProofs)
-            }
-            let projectPath = item.hasIndividualProject && fm.fileExists(atPath: editing.path) ? editingRelative
-                : (item.hasProjectSnapshot ? relative + "/project.fcpxml" : nil)
-            children.append(TaptionCollectionChild(id: item.id, title: item.displayName,
-                projectRelativePath: projectPath, editGeneration: item.editGeneration ?? 0,
-                analysisGeneration: item.analysisGeneration ?? 0, settingsFingerprint: item.settingsFingerprint))
+            itemID = nil
+            stage = "write_group_manifest"
+            let manifest = TaptionCollectionManifest(id: job.id, title: folder.lastPathComponent,
+                activeChildID: job.collectionActiveItemID, children: children)
+            _ = try manifest.validated()
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys]
+            // Children are durable before the one parent publication point.
+            try encoder.encode(Document(manifest: manifest, queue: job)).write(to: manifestURL, options: .atomic)
+            if verbose { trace.log("publish_group", "ok", fields: ["child_count": .int(children.count)]) }
+        } catch {
+            trace.log(stage, "failed", fields: ["item_id": .string(itemID?.uuidString ?? "")], error: error)
+            throw error
         }
-        let manifest = TaptionCollectionManifest(id: job.id, title: folder.lastPathComponent,
-            activeChildID: job.collectionActiveItemID, children: children)
-        _ = try manifest.validated()
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
-        // Children are durable before the one parent publication point.
-        try encoder.encode(Document(manifest: manifest, queue: job)).write(to: manifestURL, options: .atomic)
     }
 
     static func restore(from manifestURL: URL, queueRoot: URL) throws -> BatchCaptionQueueJob {

@@ -145,9 +145,8 @@ struct WaveformVADRunPopupView: View {
     let audioEnhancementProgress: Double?
     /// Save project settings without starting, resetting clips or dismissing.
     let onApply: (EditorInterfaceSettings) -> Void
-    /// Legacy host callback retained for source compatibility. App-level user
-    /// defaults moved out of this project-settings footer.
-    let onSaveUserDefault: (EditorInterfaceSettings, Int, Bool) -> Void
+    /// Explicit Save persists the next launch's defaults and reports success.
+    let onSaveUserDefault: (EditorInterfaceSettings, Int, Bool, AutoCaptionMenuSaveReport) -> Bool
     /// Apply settings and start the VAD run.
     let onStart: (EditorInterfaceSettings) -> Void
     /// Apply the VAD tab's settings and start the COMBINED run across
@@ -203,6 +202,7 @@ struct WaveformVADRunPopupView: View {
     @Environment(\.batchCaptionQueueRunning) private var isBatchCaptionQueueRunning
     @State private var selectedTab: Tab
     @State private var draftPresetLevel: Int
+    @State private var savedMenuSettingsSnapshot: AutoCaptionMenuSettingsSnapshot?
     /// 화자 인식 engine picker. Device-global persisted preference, so it is
     /// read from and written to its own store rather than threaded through the
     /// document's settings pipeline.
@@ -249,7 +249,7 @@ struct WaveformVADRunPopupView: View {
         onCancelAudioEnhancement: @escaping () -> Void = {},
         audioEnhancementProgress: Double? = nil,
         onApply: @escaping (EditorInterfaceSettings) -> Void = { _ in },
-        onSaveUserDefault: @escaping (EditorInterfaceSettings, Int, Bool) -> Void = { _, _, _ in },
+        onSaveUserDefault: @escaping (EditorInterfaceSettings, Int, Bool, AutoCaptionMenuSaveReport) -> Bool = { _, _, _, _ in false },
         onStart: @escaping (EditorInterfaceSettings) -> Void,
         onStartCombinedRun: @escaping (
             EditorInterfaceSettings,
@@ -453,6 +453,57 @@ struct WaveformVADRunPopupView: View {
         return copy.normalized
     }
 
+    private var menuSettingsSnapshot: AutoCaptionMenuSettingsSnapshot {
+        let value = appliedSettings
+        let pipeline = audioEnhancementCoordinator.state.pipeline
+        let noiseTitle = uiText(key: "audioEnhancementNoiseReductionTitle", source: "Noise reduction")
+        let speechTitle = uiText(key: "audioEnhancementSpeechEnhancementTitle", source: "Speech enhancement")
+        let providerTitle: String
+        switch subtitleTranslationProviderPresentation.selectedProvider {
+        case .apple: providerTitle = AppUIStrings.autoTranslationAppleProviderTitle
+        case .downloadedLocalLLM: providerTitle = AppUIStrings.settingsAIProviderDownloadedLocalLLMModelSectionTitle
+        case .chatGPTManual: providerTitle = AppUIStrings.autoTranslationManualChatGPTTitle
+        }
+        return AutoCaptionMenuSettingsSnapshot(entries: [
+            .init("auto_caption", AppUIStrings.sttMenuTitle, value.autoCaptionEnabled),
+            .init("lora", AppUIStrings.sttUsesLoRATitle, value.autoCaptionUsesLoRA),
+            .init("dl", AppUIStrings.sttUsesDLTitle, value.autoCaptionUsesDL),
+            .init("stt1", "STT1", whisperRecognitionMenuState.stt1ModelID?.rawValue ?? "–"),
+            .init("stt2", "STT2", whisperRecognitionMenuState.stt2ModelID?.rawValue ?? "–"),
+            .init("stt2_comparison", AppUIStrings.sttSTT2CrossValidationTitle, whisperRecognitionMenuState.usesFullSTT2Comparison),
+            .init("align_cuts_gaps", AppUIStrings.sttAlignCutsAndGapsTitle, autoCaptionTab.alignsCutsAndGapsOnStart),
+            .init("vad", AppUIStrings.vadSectionTitle, value.waveformVADEnabled),
+            .init("vad_preset", AppUIStrings.settingsWaveformVADPresetTitle, String(value.waveformVADPresetLevel)),
+            .init("vad_noise", AppUIStrings.vadNoiseSuppressionTitle, value.waveformVADNoiseSuppressionEnabled),
+            .init("webrtc_enabled", "WebRTC APM", pipeline.webRTC.enabled),
+            .init("webrtc_noise", "WebRTC APM · \(noiseTitle)", String(AudioEnhancementEngineID.webRTCAudioProcessing.noiseReductionStep(for: pipeline.webRTC.noiseReductionLevel))),
+            .init("webrtc_speech", "WebRTC APM · \(speechTitle)", String(pipeline.webRTC.speechEnhancementLevel)),
+            .init("clear_voice_enabled", "Taption Clear Voice", pipeline.clearVoice.enabled),
+            .init("clear_voice_noise", "Taption Clear Voice · \(noiseTitle)", String(AudioEnhancementEngineID.taptionClearVoice.noiseReductionStep(for: pipeline.clearVoice.noiseReductionLevel))),
+            .init("clear_voice_speech", "Taption Clear Voice · \(speechTitle)", String(pipeline.clearVoice.speechEnhancementLevel)),
+            .init("cut_analysis", AppUIStrings.cutAnalysisSectionTitle, value.clipAnalysisEnabled),
+            .init("cut_precision", AppUIStrings.cutAnalysisPrecisionTitle, String(ClipAnalysisSettingsStore.displayStep(forRawPrecision: precisionStep))),
+            .init("subtitle_snap", AppUIStrings.cutAnalysisSubtitleAutoSnapTitle, subtitleAutoSnapEnabled),
+            .init("silence_split", AppUIStrings.silenceCutSplitTitle, silenceCutSplitEnabled),
+            .init("silence_delete", AppUIStrings.silenceCutAutoDeleteTitle, silenceCutAutoDeleteEnabled),
+            .init("silence_minimum", AppUIStrings.silenceCutMinimumTitle, String(format: "%.1f", silenceCutMinimumSeconds)),
+            .init("speech_margin", AppUIStrings.silenceCutSpeechMarginTitle, String(format: "%.1f", silenceCutSpeechGuardSeconds)),
+            .init("speaker", AppUIStrings.speakerRecognitionSectionTitle, isSpeakerRecognitionEnabled),
+            .init("speaker_count", AppUIStrings.speakerRecognitionLimitTitle, String(value.speakerRecognitionMaximumSpeakerCount)),
+            .init("speaker_learning", AppUIStrings.settingsSpeakerLearningTitle, isSpeakerLearningEnabled),
+            .init("speaker_engine", AppUIStrings.speakerEngineSectionTitle, selectedSpeakerEngine.rawValue),
+            .init("translation", AppUIStrings.autoTranslationTitle, subtitleTranslationState.isEnabled),
+            .init("translation_provider", AppUIStrings.settingsAIProvidersSectionTitle, providerTitle),
+            .init("translation_model", AppUIStrings.settingsAIProviderDownloadedLocalLLMModelSectionTitle,
+                subtitleTranslationProviderPresentation.localModel.selectedModelID ?? "–"),
+            .init("translation_style", AppUIStrings.autoTranslationOutputStyleTitle,
+                subtitleTranslationState.outputStyle == .translatedOnly
+                    ? AppUIStrings.autoTranslationTranslatedOnlyTitle : AppUIStrings.autoTranslationWithOriginalTitle),
+            .init("translation_targets", AppUIStrings.autoTranslationTargetLanguagesTitle,
+                subtitleTranslationState.targetLanguageTags.joined(separator: ", "))
+        ])
+    }
+
     var body: some View {
         ZStack {
             PrimaryEditorPopupScrim(
@@ -512,6 +563,7 @@ struct WaveformVADRunPopupView: View {
         .accessibilityValue(loadState.accessibilityValue)
         .onAppear {
             UIDevice.current.isBatteryMonitoringEnabled = true
+            if savedMenuSettingsSnapshot == nil { savedMenuSettingsSnapshot = menuSettingsSnapshot }
         }
         .onReceive(NotificationCenter.default.publisher(for: .betaDeviceTestVideoAnalysisTabRequested)) { notification in
             guard ProcessInfo.processInfo.environment["TAPTION_BETA_DEVICE_TEST_PLAN"] == "video_analysis",
@@ -674,7 +726,14 @@ struct WaveformVADRunPopupView: View {
                     isEnabled: !isAnyRunActive && !isDocumentEditingBlocked
                 ) {
                     guard !isAnyRunActive, !isDocumentEditingBlocked else { return }
+                    let snapshot = menuSettingsSnapshot
+                    let report = snapshot.report(
+                        since: savedMenuSettingsSnapshot ?? snapshot, localization: appUILocalization
+                    )
                     onApply(appliedSettings)
+                    if onSaveUserDefault(appliedSettings, precisionStep, subtitleAutoSnapEnabled, report) {
+                        savedMenuSettingsSnapshot = snapshot
+                    }
                 }
             }
         }
@@ -1065,6 +1124,7 @@ struct WaveformVADRunPopupView: View {
                 draftPresetLevel -= 1
             }
             Text("\(draftPresetLevel)")
+                .accessibilityIdentifier("value.waveform_vad_run.preset")
                 .font(.system(
                     size: TaptionTypographyMetrics.timecodeFontSize,
                     weight: .semibold,

@@ -466,6 +466,7 @@ extension ContentViewModel {
             )
             ClipAnalysisSettingsStore.saveSubtitleAutoSnapEnabled(defaults.subtitleAutoSnapToCutEnabled)
             AutoCaptionSettingsStore.saveCutGapAlignmentEnabled(defaults.autoCaptionAlignsCutsAndGapsOnStart)
+            AutoCaptionSettingsStore.resetTranslationDefaults()
             TrackpadPreciseScrubRatePolicy.setConfiguredRate(CGFloat(defaults.trackpadDetailSearchRate))
             SpeakerDiarizationEngineSelectionStore.saveSelectedEngine(
                 SpeakerDiarizationEngineID.normalized(defaults.speakerDiarizationEngineID)
@@ -551,7 +552,8 @@ extension ContentViewModel {
         func saveAutoCaptionMenuUserSettings(
             _ settings: EditorInterfaceSettings,
             precisionStep: Int,
-            subtitleAutoSnapEnabled: Bool
+            subtitleAutoSnapEnabled: Bool,
+            report: AutoCaptionMenuSaveReport? = nil
         ) -> Bool {
             guard saveEditorInterfaceUserSettings(settings) else {
                 logAutomation(
@@ -569,6 +571,23 @@ extension ContentViewModel {
             }
             ClipAnalysisSettingsStore.savePrecisionStep(precisionStep)
             ClipAnalysisSettingsStore.saveSubtitleAutoSnapEnabled(subtitleAutoSnapEnabled)
+            ClipAnalysisSettingsStore.saveAutoCutEnabled(autoCutBoundaryDuringVADEnabled)
+            ClipAnalysisSettingsStore.saveSilenceCutSplitEnabled(silenceCutSplitEnabled)
+            ClipAnalysisSettingsStore.saveSilenceCutAutoDeleteEnabled(silenceCutAutoDeleteEnabled)
+            ClipAnalysisSettingsStore.saveSilenceCutMinimumSeconds(silenceCutMinimumSeconds)
+            ClipAnalysisSettingsStore.saveSilenceCutSpeechGuardSeconds(silenceCutSpeechGuardSeconds)
+            AutoCaptionSettingsStore.saveCutGapAlignmentEnabled(autoCaptionAlignsCutsAndGapsOnStart)
+            AutoCaptionSettingsStore.saveTranslationDefaults(subtitleTranslationState)
+            for change in report?.changes ?? [] {
+                logAutomation("auto_caption_menu_setting_changed", fields: [
+                    "setting": .string(change.key), "title": .string(change.title),
+                    "before": .string(change.before), "after": .string(change.after)
+                ])
+            }
+            statusMessage = report?.message ?? AppUIStrings.autoCaptionSettingsNoChangesMessage
+            // A second unchanged Save still emits a visible log event even
+            // when the published status string is identical to the last one.
+            EditorStatusEventCenter.post(statusMessage)
             logAutomation(
                 "auto_caption_menu_user_default_saved",
                 fields: [
@@ -576,6 +595,9 @@ extension ContentViewModel {
                         ClipAnalysisSettingsStore.clampedPrecisionStep(precisionStep)
                     ),
                     "subtitle_auto_snap_enabled": .bool(subtitleAutoSnapEnabled),
+                    "changed_count": .int(report?.changes.count ?? 0),
+                    "changed_keys": .string(report?.changes.map(\.key).joined(separator: ",") ?? ""),
+                    "comparison_basis": .string("menu_open_or_last_successful_save"),
                     "status": .string("ok")
                 ]
             )

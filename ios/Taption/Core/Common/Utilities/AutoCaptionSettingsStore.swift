@@ -8,6 +8,42 @@ import Foundation
 /// It is a persisted switch now, and Auto Caption reads it when a run starts.
 enum AutoCaptionSettingsStore {
     private static let cutGapAlignmentKey = "taption.autoCaption.alignCutsAndGapsOnStart"
+    private static let translationDefaultsKey = "taption.autoCaption.translationDefaults"
+    static let translationProviderSelectionKey = "taption.autoCaption.translationProviderSelection"
+
+    private struct TranslationDefaults: Codable {
+        let isEnabled: Bool
+        let outputStyle: SubtitleTranslationOutputStyle
+        let providerID: SubtitleTranslationProviderID
+        let targetLanguageTags: [String]
+    }
+
+    /// Only reusable choices belong in defaults, never generated tracks,
+    /// source language inferred from media, or the active project/track ID.
+    static func saveTranslationDefaults(_ state: SubtitleTranslationProjectState,
+                                        defaults: UserDefaults = .standard) {
+        let value = TranslationDefaults(isEnabled: state.isEnabled, outputStyle: state.outputStyle,
+            providerID: state.providerID, targetLanguageTags: state.targetLanguageTags)
+        if let data = try? JSONEncoder().encode(value) {
+            defaults.set(data, forKey: translationDefaultsKey)
+        }
+    }
+
+    static func loadTranslationDefaults(defaults: UserDefaults = .standard) -> SubtitleTranslationProjectState {
+        var state = SubtitleTranslationProjectState.initial
+        guard let data = defaults.data(forKey: translationDefaultsKey),
+              let saved = try? JSONDecoder().decode(TranslationDefaults.self, from: data) else { return state }
+        state.isEnabled = saved.isEnabled
+        state.outputStyle = saved.outputStyle
+        state.providerID = saved.providerID
+        state.targetLanguageTags = Array(saved.targetLanguageTags.prefix(saved.outputStyle.maximumTargetCount))
+        return state
+    }
+
+    static func resetTranslationDefaults(defaults: UserDefaults = .standard) {
+        defaults.removeObject(forKey: translationDefaultsKey)
+        defaults.removeObject(forKey: translationProviderSelectionKey)
+    }
 
     static func loadCutGapAlignmentEnabled(
         defaults: UserDefaults = .standard

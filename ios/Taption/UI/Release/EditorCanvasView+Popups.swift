@@ -1691,19 +1691,20 @@ extension EditorCanvasView {
                     onSetAudioEnhancementApplyFilter: onSetAudioEnhancementApplyFilter,
                     onCancelAudioEnhancement: onCancelAudioEnhancement,
                     audioEnhancementProgress: audioEnhancementProgress,
-                    // Save commits only this project's menu settings and keeps
-                    // the popup open. A fresh-timeline reset belongs solely to
-                    // an explicit Start action.
+                    // Save applies the project draft, persists user defaults,
+                    // and keeps the popup open. Only Start resets the timeline.
                     onApply: { settings in
                         guard !isDocumentEditingBlocked else { return }
                         onApplyEditorInterfaceSettings(settings)
                         onApplyAutoCaptionMenuSettings()
                     },
-                    onSaveUserDefault: { settings, precisionStep, subtitleAutoSnapEnabled in
-                        onSaveAutoCaptionMenuUserSettings(
+                    onSaveUserDefault: { settings, precisionStep, subtitleAutoSnapEnabled, report in
+                        guard !isDocumentEditingBlocked else { return false }
+                        return onSaveAutoCaptionMenuUserSettings(
                             settings,
                             precisionStep,
-                            subtitleAutoSnapEnabled
+                            subtitleAutoSnapEnabled,
+                            report
                         )
                     },
                     onStart: { settings in

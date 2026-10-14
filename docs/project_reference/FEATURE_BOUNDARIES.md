@@ -309,6 +309,17 @@ forbidden edges apply before implementation:
 - `TaptionProjectUserSettingsAsset` owns project encoding and migration.
   `ContentViewModel` only captures or applies the immutable snapshot and marks
   it dirty for the existing save owner.
+- Auto Caption Save uses the existing user-settings file and preference stores.
+  `AutoCaptionSettingsStore` also owns reusable translation choices, excluding
+  generated tracks, inferred source-language data and active track identity.
+  `WaveformVADRunPopupView` owns the transient menu-open/last-successful-save
+  comparison; `AutoCaptionMenuSettingsSnapshot` builds named before/after changes.
+  Failed saves retain that comparison baseline and never emit a success report.
+  `ContentViewModel+LoadedMediaSession` restores saved Auto Caption gates when
+  opening new media; managed project snapshots and ready-queue previews keep
+  their own settings precedence.
+  `AITranslationProviderCoordinator` persists only the selected service/model
+  after successful menu Save; external request/response/proposal data stays transient.
 
 ## Project-browser edit boundary
 
@@ -332,10 +343,30 @@ forbidden edges apply before implementation:
 - Context-menu triggers own only the long-press/card presentation. Callers keep
   short-tap actions and the media-session, selection and text-editing gates.
 - Menu callers retain their existing selection, confirmation, export and
-  document callbacks. A command dismisses and executes once synchronously;
-  close/outside taps only update the caller's presentation binding.
+  document callbacks. A command executes once before clearing presentation data
+  in the same input callback; close/outside taps only update that binding.
+- A successor menu waits for the previous app-owned UIKit controller's dismissal
+  completion. Pending presentation is cancelled when its anchor is removed;
+  unrelated system controllers are never dismissed by this handoff.
 - System document/Photos pickers and permission alerts retain their native
   owners. No menu state, persistence or editing logic moves to ContentViewModel.
+
+## Project and queue trace boundary (`PRJ014Y466`)
+
+- `ProjectOperationTrace` is a transient Sendable log value carrying one operation
+  ID, monotonic elapsed time and contextual group/queue/child IDs. It uses the
+  existing `AutomationLogger` masking and asynchronous writer. It owns no task,
+  persistence, document mutation or user-visible status.
+- The project browser keeps the trace with its confirmation targets; the model,
+  queue coordinator and store forward it through admission, path resolution,
+  durable deletion intent, native-file removal and catalog update.
+- The queue coordinator keeps an import trace across extension/duplicate choices
+  and a creation trace across the managed-folder confirmation. Store publication
+  adds filesystem stages and bounded underlying errors, retaining the existing
+  source/output preservation, atomic publication and late-work rejection rules.
+- Ordinary successful progress saves stay quiet. Explicit creation/import actions,
+  first queue/group publication and failed writes emit records. No trace field is
+  added to portable projects or queue snapshots.
 
 ## ContentViewModel boundary
 

@@ -34,11 +34,12 @@ extension View {
         title: String,
         systemImage: String = "list.bullet",
         isEnabled: Bool = true,
+        identifier: String = "command_menu",
         @ViewBuilder content: @escaping () -> MenuContent
     ) -> some View {
         modifier(TaptionContextMenuPresenter(
             title: title, systemImage: systemImage,
-            isEnabled: isEnabled, menuContent: content
+            isEnabled: isEnabled, identifier: identifier, menuContent: content
         ))
     }
 
@@ -66,19 +67,21 @@ extension View {
         _ title: String,
         isPresented: Binding<Bool>,
         titleVisibility: Visibility = .visible,
+        identifier: String = "command_menu",
         @ViewBuilder actions: @escaping () -> Actions
     ) -> some View {
-        taptionPopupMenu(title: title, isPresented: isPresented, anchorsToSource: false, content: actions)
+        taptionPopupMenu(title: title, isPresented: isPresented, identifier: identifier, anchorsToSource: false, content: actions)
     }
 
     func taptionConfirmationMenu<Actions: View, Message: View>(
         _ title: String,
         isPresented: Binding<Bool>,
         titleVisibility: Visibility = .visible,
+        identifier: String = "command_menu",
         @ViewBuilder actions: @escaping () -> Actions,
         @ViewBuilder message: @escaping () -> Message
     ) -> some View {
-        taptionPopupMenu(title: title, isPresented: isPresented, anchorsToSource: false) {
+        taptionPopupMenu(title: title, isPresented: isPresented, identifier: identifier, anchorsToSource: false) {
             message().taptionPopupMenuMessageStyle()
             actions()
         }
@@ -88,11 +91,12 @@ extension View {
         _ title: String,
         isPresented: Binding<Bool>,
         titleVisibility: Visibility = .visible,
+        identifier: String = "command_menu",
         presenting data: Data?,
         @ViewBuilder actions: @escaping (Data) -> Actions,
         @ViewBuilder message: @escaping (Data) -> Message
     ) -> some View {
-        taptionPopupMenu(title: title, isPresented: isPresented, anchorsToSource: false) {
+        taptionPopupMenu(title: title, isPresented: isPresented, identifier: identifier, anchorsToSource: false) {
             if let data {
                 message(data).taptionPopupMenuMessageStyle()
                 actions(data)
@@ -109,6 +113,7 @@ private struct TaptionContextMenuPresenter<MenuContent: View>: ViewModifier {
     let title: String
     let systemImage: String
     let isEnabled: Bool
+    let identifier: String
     @ViewBuilder let menuContent: () -> MenuContent
     @State private var isPresented = false
 
@@ -119,7 +124,7 @@ private struct TaptionContextMenuPresenter<MenuContent: View>: ViewModifier {
                 .accessibilityAction(named: Text(title), present)
                 .taptionPopupMenu(
                     title: title, systemImage: systemImage,
-                    isPresented: $isPresented, content: menuContent
+                    isPresented: $isPresented, identifier: identifier, content: menuContent
                 )
         } else {
             content
@@ -171,6 +176,8 @@ private struct TaptionPopupMenuPresenter<MenuContent: View>: ViewModifier {
                             .environment(\.colorScheme, colorScheme)
                             .environment(\.taptionPopupMenuDismiss, dismiss)
                         ),
+                        identifier: identifier,
+                        isRequested: { isPresented },
                         onDismiss: dismiss
                     )
                     .frame(width: 1, height: 1)
@@ -186,67 +193,123 @@ private struct TaptionPopupMenuPresenter<MenuContent: View>: ViewModifier {
     }
 
     private func dismiss() {
-        nativePresentation.dismiss()
         var transaction = Transaction()
         transaction.disablesAnimations = true
         withTransaction(transaction) { isPresented = false }
+        nativePresentation.dismiss()
     }
 }
 
 /// Over-full-screen presentation retains the live editor hierarchy, its
 /// responders and playback surfaces. Only an open menu mounts an anchor view.
+private final class TaptionPopupMenuHostingController: UIHostingController<AnyView> {
+    var dismissalWaiters: [UUID: () -> Void] = [:]
+
+    func finishDismissal() {
+        let callbacks = Array(dismissalWaiters.values)
+        dismissalWaiters.removeAll()
+        callbacks.forEach { $0() }
+    }
+}
+
 private final class TaptionPopupMenuNativePresentation: NSObject, ObservableObject, UIAdaptivePresentationControllerDelegate {
     let objectWillChange = ObservableObjectPublisher()
-    private var hostingController: UIHostingController<AnyView>?
+    private let requestID = UUID()
+    private var hostingController: TaptionPopupMenuHostingController?
+    private weak var dismissingController: TaptionPopupMenuHostingController?
+    private weak var waitingFor: TaptionPopupMenuHostingController?
     private var onDismiss: (() -> Void)?
+    private var identifier = "command_menu"
 
-    func update(menu: AnyView, from anchor: UIView, onDismiss: @escaping () -> Void) {
+    func update(menu: AnyView, from anchor: UIView, identifier: String,
+                isRequested: @escaping () -> Bool, onDismiss: @escaping () -> Void) {
+        guard isRequested(), anchor.window != nil else { return }
+        self.identifier = identifier
         self.onDismiss = onDismiss
         if let hostingController {
             hostingController.rootView = menu
             return
         }
-        guard anchor.window != nil else { return }
         var responder: UIResponder? = anchor
         while let current = responder, !(current is UIViewController) {
             responder = current.next
         }
-        guard let presenter = responder as? UIViewController,
-              presenter.presentedViewController == nil else {
-            AutomationLogger.shared.log("popup_menu_anchor_unavailable", fields: [
-                "window": .bool(anchor.window != nil),
-                "responder": .string(responder.map { String(describing: type(of: $0)) } ?? "none")
-            ])
+        guard let presenter = responder as? UIViewController else { return }
+        if let previous = presenter.presentedViewController as? TaptionPopupMenuHostingController {
+            // A final layout of our closing anchor is not a new request.
+            guard previous !== dismissingController else { return }
+            // A command can request its confirmation before UIKit has finished
+            // dismissing this menu. Resume from that completion, never a timer.
+            if waitingFor !== previous {
+                cancelWaiting()
+                waitingFor = previous
+                log("waiting_for_menu_dismissal")
+            }
+            previous.dismissalWaiters[requestID] = { [weak self, weak anchor] in
+                guard let self, let anchor else { return }
+                self.waitingFor = nil
+                self.update(menu: menu, from: anchor, identifier: identifier,
+                            isRequested: isRequested, onDismiss: onDismiss)
+            }
             return
         }
-        let hostingController = UIHostingController(rootView: menu)
-        hostingController.modalPresentationStyle = .overFullScreen
-        hostingController.view.backgroundColor = .clear
-        hostingController.view.isOpaque = false
-        hostingController.view.accessibilityViewIsModal = true
-        self.hostingController = hostingController
-        presenter.present(hostingController, animated: false)
-        hostingController.presentationController?.delegate = self
+        guard presenter.presentedViewController == nil else {
+            log("blocked", fields: ["presented_controller": .string(
+                String(describing: type(of: presenter.presentedViewController!)))])
+            return
+        }
+        cancelWaiting()
+        let controller = TaptionPopupMenuHostingController(rootView: menu)
+        controller.modalPresentationStyle = .overFullScreen
+        controller.view.backgroundColor = .clear
+        controller.view.isOpaque = false
+        controller.view.accessibilityViewIsModal = true
+        hostingController = controller
+        presenter.present(controller, animated: false)
+        controller.presentationController?.delegate = self
+        log("presented")
     }
 
     func dismiss() {
-        let controller = hostingController
-        hostingController = nil
+        cancelWaiting()
         onDismiss = nil
-        controller?.dismiss(animated: false)
+        guard let controller = hostingController else { return }
+        hostingController = nil
+        dismissingController = controller
+        log("dismissed")
+        controller.dismiss(animated: false) { [weak self] in
+            self?.dismissingController = nil
+            controller.finishDismissal()
+        }
     }
 
     func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
         let callback = onDismiss
+        let controller = hostingController
         hostingController = nil
         onDismiss = nil
         callback?()
+        controller?.finishDismissal()
+    }
+
+    private func cancelWaiting() {
+        waitingFor?.dismissalWaiters.removeValue(forKey: requestID)
+        waitingFor = nil
+    }
+
+    private func log(_ stage: String, fields: [String: AutomationLogValue] = [:]) {
+        AutomationLogger.shared.log("popup_menu_presentation", fields: fields.merging([
+            "menu": .string(identifier), "stage": .string(stage),
+            "presentation_id": .string(requestID.uuidString)
+        ]) { _, value in value })
     }
 }
 
 private struct TaptionPopupMenuNativeAnchor: UIViewRepresentable {
     let presentation: TaptionPopupMenuNativePresentation
     let menu: AnyView
+    let identifier: String
+    let isRequested: () -> Bool
     let onDismiss: () -> Void
 
     func makeCoordinator() -> TaptionPopupMenuNativePresentation { presentation }
@@ -260,7 +323,8 @@ private struct TaptionPopupMenuNativeAnchor: UIViewRepresentable {
 
     func updateUIView(_ view: TaptionPopupMenuAnchorView, context: Context) {
         view.onAttach = { anchor in
-            presentation.update(menu: menu, from: anchor, onDismiss: onDismiss)
+            presentation.update(menu: menu, from: anchor, identifier: identifier,
+                                isRequested: isRequested, onDismiss: onDismiss)
         }
         view.onAttach?(view)
     }
@@ -434,8 +498,11 @@ private struct TaptionPopupMenuActionStyle: PrimitiveButtonStyle {
         let foreground = !isEnabled ? palette.mutedText
             : (destructive ? palette.destructiveAccent : palette.primaryText)
         Button {
-            dismissMenu()
+            // The action may read confirmation data owned by the presentation
+            // binding. Deliver it before dismissal clears that data or unmounts
+            // the primitive button's configuration.
             configuration.trigger()
+            dismissMenu()
         } label: {
             HStack(spacing: TaptionPopupMetrics.rowSpacing) {
                 Image(systemName: destructive ? "trash" : (configuration.role == .cancel ? "xmark" : "chevron.right"))

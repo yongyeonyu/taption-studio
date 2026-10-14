@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "86cd30066162faf06008cdb6",
+  "signature": "719464340834387b7a1c88c9",
   "languageFields": [
     "eng",
     "kor",
@@ -27081,6 +27081,48 @@
       "hin": "N/A",
       "zho": "N/A",
       "key": "settings.video_export_loudness.skipped",
+      "screen": "settings"
+    },
+    {
+      "variable": "autoCaptionSettingsSavedTemplate",
+      "source": "Auto Caption settings saved: {changes}",
+      "eng": "Auto Caption settings saved: {changes}",
+      "kor": "자동 자막 설정 저장: {changes}",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "screen": "settings"
+    },
+    {
+      "variable": "autoCaptionSettingsNoChangesMessage",
+      "source": "No changes.",
+      "eng": "No changes.",
+      "kor": "변경사항 없습니다",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "screen": "settings"
+    },
+    {
+      "variable": "autoCaptionSettingsChangeTemplate",
+      "source": "{setting}: {before} → {after}",
+      "eng": "{setting}: {before} → {after}",
+      "kor": "{setting}: {before} → {after}",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
       "screen": "settings"
     },
     {

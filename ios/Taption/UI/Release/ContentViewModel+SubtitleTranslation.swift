@@ -306,7 +306,7 @@ extension ContentViewModel {
     }
 
     func clearSubtitleTranslationTracks() {
-        installRestoredSubtitleTranslationState(.initial)
+        installRestoredSubtitleTranslationState(AutoCaptionSettingsStore.loadTranslationDefaults())
     }
 
     func publishSubtitleTranslationState(

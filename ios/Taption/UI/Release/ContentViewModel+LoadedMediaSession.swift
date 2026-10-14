@@ -73,11 +73,11 @@ extension ContentViewModel {
                 restoresProgressivePlayback: false
             )
             beginSpeechAnalysisProjectTransition(reason: "media_open")
-            // A direct media attach starts a new unsaved project. Its four
-            // merged Auto Caption gates therefore start from the owner-selected
-            // all-ON defaults instead of inheriting the previous project.
+            // A new media project uses the user's explicitly saved choices.
+            // Existing project snapshots are restored by the project-open owner.
+            let savedDefaults = editorInterfaceUserSettingsStore.load(defaultSettings: .factoryDefault)
             editorInterfaceSettings = editorInterfaceSettings
-                .resettingAutoCaptionFeatureGatesToDefaults()
+                .applyingAutoCaptionFeatureGates(from: savedDefaults)
             clearCombinedAutoCaptionMenuRunSummary(reason: "media_open")
             playbackController.clear()
             player = nil

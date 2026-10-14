@@ -139,7 +139,7 @@ struct AutoCaptionMergedMenuTests {
         #expect(runBar.contains("button.auto_caption_menu.start"))
         #expect(runBar.contains("button.auto_caption_menu.stop"))
         #expect(runBar.contains("button.auto_caption_menu.save"))
-        #expect(!runBar.contains("onSaveUserDefault("))
+        #expect(runBar.contains("if onSaveUserDefault("))
         #expect(runBar.contains("onStartCombinedRun("))
         #expect(runBar.contains("onApply("))
         #expect(runBar.contains("onStopRun()"))
@@ -472,7 +472,8 @@ struct AutoCaptionMergedMenuTests {
 
         #expect(projectApply.contains("projectUserSettings?.editorInterfaceSettings.normalized"))
         #expect(projectApply.contains("editorInterfaceSettings = resolvedEditorInterfaceSettings"))
-        #expect(mediaOpen.contains("resettingAutoCaptionFeatureGatesToDefaults()"))
+        #expect(mediaOpen.contains("editorInterfaceUserSettingsStore.load(defaultSettings: .factoryDefault)"))
+        #expect(mediaOpen.contains("applyingAutoCaptionFeatureGates(from: savedDefaults)"))
         let canvas = try sourceFile(Self.canvasPopupsPath)
         #expect(canvas.contains("editorInterfaceSettings.autoCaptionUsesLoRA"))
         #expect(canvas.contains("updatingAutoCaptionUsesLoRA(enabled)"))
@@ -757,6 +758,136 @@ struct AutoCaptionMergedMenuTests {
             event == "auto_caption_menu_user_default_saved"
                 && fields["status"] == .string("ok")
         })
+    }
+
+    @Test func autoCaptionSaveRestoresDefaultsAndReportsChangedAndUnchangedSettings() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let suite = "SET014A468.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        let keys = UserDefaults.standard.dictionaryRepresentation().filter {
+            $0.key.hasPrefix("taption.clipAnalysis.") || $0.key.hasPrefix("taption.autoCaption.")
+        }
+        defer {
+            try? FileManager.default.removeItem(at: directory)
+            defaults.removePersistentDomain(forName: suite)
+            for key in UserDefaults.standard.dictionaryRepresentation().keys
+            where key.hasPrefix("taption.clipAnalysis.") || key.hasPrefix("taption.autoCaption.") {
+                UserDefaults.standard.removeObject(forKey: key)
+            }
+            keys.forEach { UserDefaults.standard.set($0.value, forKey: $0.key) }
+        }
+        let userStore = EditorInterfaceUserSettingsStore(baseDirectoryURL: directory)
+        var old = EditorInterfaceSettings.factoryDefault
+        old.waveformVADEnabled = false
+        old.waveformVADPresetLevel = 3
+        old.clipAnalysisEnabled = false
+        try userStore.save(old)
+        let recorder = AutomationEventRecorder()
+        let settingsStore = EditorInterfaceSettingsStore(defaults: defaults)
+        let model = ContentViewModel(previewMode: false, editorInterfaceSettingsStore: settingsStore,
+            editorInterfaceUserSettingsStore: userStore,
+            automationLogger: { recorder.append($0, fields: $1) })
+        var selected = old
+        selected.waveformVADEnabled = true
+        selected.waveformVADPresetLevel = 6
+        selected.clipAnalysisEnabled = true
+        selected.autoCaptionEnabled = false
+        model.silenceCutSplitEnabled = true
+        model.silenceCutAutoDeleteEnabled = false
+        model.silenceCutMinimumSeconds = 0.4
+        model.silenceCutSpeechGuardSeconds = 0.2
+        model.subtitleTranslationState.isEnabled = true
+        model.subtitleTranslationState.outputStyle = .translationAndOriginal
+        model.subtitleTranslationState.targetLanguageTags = ["ja"]
+        let before = AutoCaptionMenuSettingsSnapshot(entries: [
+            .init("vad", AppUIStrings.vadSectionTitle, false),
+            .init("preset", AppUIStrings.settingsWaveformVADPresetTitle, "3")
+        ])
+        let after = AutoCaptionMenuSettingsSnapshot(entries: [
+            .init("vad", AppUIStrings.vadSectionTitle, true),
+            .init("preset", AppUIStrings.settingsWaveformVADPresetTitle, "6")
+        ])
+        let report = after.report(since: before, localization: .english)
+        #expect(report.changes.count == 2)
+        #expect(model.saveAutoCaptionMenuUserSettings(selected, precisionStep: 6,
+            subtitleAutoSnapEnabled: false, report: report))
+        let relaunched = ContentViewModel(previewMode: false, editorInterfaceSettingsStore: settingsStore,
+            editorInterfaceUserSettingsStore: userStore)
+        #expect(relaunched.editorInterfaceSettings.waveformVADEnabled)
+        #expect(relaunched.editorInterfaceSettings.waveformVADPresetLevel == 6)
+        #expect(relaunched.editorInterfaceSettings.clipAnalysisEnabled)
+        #expect(!relaunched.editorInterfaceSettings.autoCaptionEnabled)
+        #expect(relaunched.clipAnalysisPrecisionStep == 6)
+        #expect(!relaunched.subtitleAutoSnapToCutEnabled)
+        #expect(relaunched.silenceCutSplitEnabled)
+        #expect(relaunched.silenceCutMinimumSeconds == 0.4)
+        #expect(relaunched.silenceCutSpeechGuardSeconds == 0.2)
+        #expect(relaunched.subtitleTranslationState.isEnabled)
+        #expect(relaunched.subtitleTranslationState.targetLanguageTags == ["ja"])
+        #expect(relaunched.subtitleTranslationState.tracks.isEmpty)
+        defer { relaunched.exitEditorSession() }
+        let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Reports/Fixtures/no_audio_fallback_8s.mp4")
+        #expect(FileManager.default.fileExists(atPath: fixture.path))
+        relaunched.loadVideo(from: fixture)
+        for _ in 0..<300 {
+            if relaunched.isVideoLoaded && relaunched.videoState.totalFrames > 0 { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(relaunched.isVideoLoaded && relaunched.videoState.totalFrames > 0)
+        #expect(!relaunched.editorInterfaceSettings.autoCaptionEnabled)
+        #expect(relaunched.editorInterfaceSettings.waveformVADEnabled)
+        #expect(relaunched.editorInterfaceSettings.waveformVADPresetLevel == 6)
+        #expect(relaunched.editorInterfaceSettings.clipAnalysisEnabled)
+        #expect(relaunched.subtitleTranslationState.isEnabled)
+        #expect(relaunched.subtitleTranslationState.targetLanguageTags == ["ja"])
+        #expect(recorder.events.contains { $0.0 == "auto_caption_menu_setting_changed"
+            && $0.1["setting"] == .string("preset") && $0.1["before"] == .string("3")
+            && $0.1["after"] == .string("6") })
+        let unchanged = after.report(since: after, localization: AppUILocalization(language: .korean))
+        #expect(unchanged.changes.isEmpty)
+        #expect(unchanged.message == "변경사항 없습니다")
+        #expect(model.saveAutoCaptionMenuUserSettings(selected, precisionStep: 6,
+            subtitleAutoSnapEnabled: false, report: unchanged))
+        #expect(model.statusMessage == "변경사항 없습니다")
+        #expect(recorder.events.last?.1["changed_count"] == .int(0))
+    }
+
+    @Test func autoCaptionTranslationDefaultsExcludeProjectResultIdentityAndReset() throws {
+        let suite = "SET014A468.translation.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var state = SubtitleTranslationProjectState.initial
+        state.isEnabled = true
+        state.outputStyle = .translationAndOriginal
+        state.targetLanguageTags = ["ja", "en"]
+        state.activeTrackID = UUID()
+        AutoCaptionSettingsStore.saveTranslationDefaults(state, defaults: defaults)
+        let loaded = AutoCaptionSettingsStore.loadTranslationDefaults(defaults: defaults)
+        #expect(loaded.isEnabled)
+        #expect(loaded.targetLanguageTags == ["ja"])
+        #expect(loaded.activeTrackID == nil)
+        #expect(loaded.sourceLanguage == nil)
+        #expect(loaded.tracks.isEmpty)
+        AutoCaptionSettingsStore.resetTranslationDefaults(defaults: defaults)
+        #expect(AutoCaptionSettingsStore.loadTranslationDefaults(defaults: defaults) == .initial)
+    }
+
+    @Test func autoCaptionTranslationProviderRestoresOnlyAfterExplicitSave() throws {
+        let suite = "SET014A468.provider.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let provider = AITranslationProviderCoordinator(preferences: defaults)
+        provider.selectProvider(.chatGPTManual)
+        #expect(AITranslationProviderCoordinator(preferences: defaults).presentation.selectedProvider == .apple)
+        provider.saveSelection()
+        let restored = AITranslationProviderCoordinator(preferences: defaults)
+        #expect(restored.presentation.selectedProvider == .chatGPTManual)
+        #expect(restored.presentation.externalExchange.requestID == nil)
+        #expect(restored.presentation.externalExchange.phase == .idle)
+        AutoCaptionSettingsStore.resetTranslationDefaults(defaults: defaults)
+        #expect(AITranslationProviderCoordinator(preferences: defaults).presentation.selectedProvider == .apple)
     }
 
     @Test func modelDownloadCannotStartDuringAutomaticCacheReclaimLease() {

@@ -3189,6 +3189,12 @@
 "settingsVideoExportLoudnessSkippedMessage" = "Normalization was skipped because this export has no measurable audio.";
 "settings.video_export_loudness.skipped" = "Normalization was skipped because this export has no measurable audio.";
 "Normalization was skipped because this export has no measurable audio." = "Normalization was skipped because this export has no measurable audio.";
+"autoCaptionSettingsSavedTemplate" = "Auto Caption settings saved: {changes}";
+"Auto Caption settings saved: {changes}" = "Auto Caption settings saved: {changes}";
+"autoCaptionSettingsNoChangesMessage" = "No changes.";
+"No changes." = "No changes.";
+"autoCaptionSettingsChangeTemplate" = "{setting}: {before} → {after}";
+"{setting}: {before} → {after}" = "{setting}: {before} → {after}";
 
 /* Screen: subtitle_style */
 "derived_speakeravatarlibrary_231_eea53b2b" = "The selected file is not a supported image.";

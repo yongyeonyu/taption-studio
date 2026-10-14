@@ -336,8 +336,8 @@ struct ProjectBrowserView: View {
     let entries: [RecentProjectEntry]
     let onOpenProject: (RecentProjectEntry) -> Void
     let onOpenProjectFromFiles: () -> Void
-    let onDeleteProject: (RecentProjectEntry) -> Void
-    var onDeleteProjects: ([RecentProjectEntry]) -> Void = { _ in }
+    let onDeleteProject: (RecentProjectEntry, ProjectOperationTrace) -> Void
+    var onDeleteProjects: ([RecentProjectEntry], ProjectOperationTrace) -> Void = { _, _ in }
     var isDeletingProjects = false
     // Owner V1: card long-press context menu — rename / duplicate / delete.
     var onEditProject: (RecentProjectEntry, String, String) -> Void = { _, _, _ in }
@@ -359,9 +359,26 @@ struct ProjectBrowserView: View {
         }
         editEntry = nil
     }
+    @State private var pendingDeletionTrace: ProjectOperationTrace?
     @State private var pendingDeletionEntries: [RecentProjectEntry] = []
     @State private var isSelectingProjects = false
     @State private var selectedProjectIDs: Set<String> = []
+
+    private func beginDeletion(_ targets: [RecentProjectEntry], source: String) {
+        let trace = ProjectOperationTrace("project_delete", fields: [
+            "source": .string(source), "requested_count": .int(targets.count),
+            "group_count": .int(targets.filter(\.isGroupProject).count)
+        ])
+        trace.log("confirmation", "requested")
+        pendingDeletionTrace = trace
+        pendingDeletionEntries = targets
+    }
+
+    private func cancelDeletion() {
+        pendingDeletionTrace?.log("confirmation", "cancelled")
+        pendingDeletionTrace = nil
+        pendingDeletionEntries = []
+    }
 
     private var selectedEntries: [RecentProjectEntry] {
         ProjectBrowserSelectionPolicy.deletionEntries(entries.filter { selectedProjectIDs.contains($0.id) })
@@ -415,22 +432,29 @@ struct ProjectBrowserView: View {
                 : AppUIStrings.projectCardDeleteConfirmTitle),
             isPresented: Binding(
                 get: { !pendingDeletionEntries.isEmpty },
-                set: { if !$0 { pendingDeletionEntries = [] } }
+                set: { if !$0 { cancelDeletion() } }
             ),
-            titleVisibility: .visible
+            titleVisibility: .visible,
+            identifier: "project_delete_confirmation"
         ) {
             Button(uiText(AppUIStrings.projectBrowserDeleteTitle), role: .destructive) {
-                if isSelectingProjects {
-                    onDeleteProjects(pendingDeletionEntries)
-                } else if let entry = pendingDeletionEntries.first {
-                    onDeleteProject(entry)
-                }
+                guard let trace = pendingDeletionTrace else { return }
+                let targets = pendingDeletionEntries
+                trace.log("confirmation", "confirmed", fields: ["requested_count": .int(targets.count)])
+                // Consume before the presentation binding is cleared on close.
+                pendingDeletionTrace = nil
                 pendingDeletionEntries = []
+                if isSelectingProjects {
+                    onDeleteProjects(targets, trace)
+                } else if let entry = targets.first {
+                    onDeleteProject(entry, trace)
+                }
             }
             .accessibilityIdentifier("button.project.delete_confirm")
             Button(uiText(AppUIStrings.subtitleStyleCancelTitle), role: .cancel) {
-                pendingDeletionEntries = []
+                cancelDeletion()
             }
+            .accessibilityIdentifier("button.project.delete_cancel")
         } message: {
             Text(uiText(AppUIStrings.projectCardDeleteConfirmMessage))
         }
@@ -483,7 +507,7 @@ struct ProjectBrowserView: View {
             }
             .accessibilityIdentifier("button.project_browser.select_all")
             Spacer()
-            Button(role: .destructive) { pendingDeletionEntries = selectedEntries } label: {
+            Button(role: .destructive) { beginDeletion(selectedEntries, source: "selection") } label: {
                 Label(uiText(AppUIStrings.projectsDeleteSelectedTitle(count: selectedEntries.count)), systemImage: "trash")
                     .foregroundStyle(editorInterfaceSettings.palette.destructiveAccent)
                     .frame(minHeight: TaptionControlMetrics.minimumTouchTargetHeight)
@@ -615,7 +639,7 @@ struct ProjectBrowserView: View {
         .listRowSeparator(.hidden)
         .swipeActions(edge: .leading, allowsFullSwipe: false) {
             if !isSelectingProjects {
-            Button(role: .destructive) { pendingDeletionEntries = [entry] } label: {
+            Button(role: .destructive) { beginDeletion([entry], source: "swipe") } label: {
                 Label(uiText(AppUIStrings.projectBrowserDeleteTitle), systemImage: "trash.fill")
             }
             .tint(.red)
@@ -634,7 +658,8 @@ struct ProjectBrowserView: View {
         .taptionContextMenu(
             title: entry.displayName,
             systemImage: "folder",
-            isEnabled: !isSelectingProjects
+            isEnabled: !isSelectingProjects,
+            identifier: "project_actions"
         ) {
             if !isSelectingProjects {
             if !entry.isCollectionEntry {
@@ -648,7 +673,7 @@ struct ProjectBrowserView: View {
                 .accessibilityIdentifier("menu.project.duplicate")
                 Divider()
             }
-            Button(role: .destructive) { pendingDeletionEntries = [entry] } label: {
+            Button(role: .destructive) { beginDeletion([entry], source: "context_menu") } label: {
                 Label(uiText(AppUIStrings.projectBrowserDeleteTitle), systemImage: "trash")
             }
             .accessibilityIdentifier("menu.project.delete")

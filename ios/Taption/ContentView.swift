@@ -12,7 +12,7 @@ struct ContentView: View {
     @StateObject private var subtitleTranslationCoordinator: AutoCaptionTranslationCoordinator
     @StateObject private var aiTranslationProviderCoordinator: AITranslationProviderCoordinator
     @StateObject private var batchQueueTranslationCoordinator = AutoCaptionTranslationCoordinator()
-    @StateObject private var batchQueueAITranslationCoordinator = AITranslationProviderCoordinator()
+    @StateObject private var batchQueueAITranslationCoordinator = AITranslationProviderCoordinator(preferences: .standard)
     @StateObject private var batchCaptionQueue = BatchCaptionQueueCoordinator()
     @StateObject private var collectionCutExport = CollectionCutExportCoordinator()
     @StateObject private var collectionQueueOutput = CollectionQueueOutputCoordinator()
@@ -49,7 +49,7 @@ struct ContentView: View {
             wrappedValue: AutoCaptionTranslationCoordinator()
         )
         _aiTranslationProviderCoordinator = StateObject(
-            wrappedValue: AITranslationProviderCoordinator()
+            wrappedValue: AITranslationProviderCoordinator(preferences: .standard)
         )
         _clipReorderModeCoordinator = State(initialValue: ClipReorderModeCoordinator())
     }
@@ -389,11 +389,11 @@ struct ContentView: View {
                 guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.presentProjectFilePicker()
             },
-            onDeleteProject: { entry in
-                model.deleteProjectBrowserEntry(entry)
+            onDeleteProject: { entry, trace in
+                model.deleteProjectBrowserEntry(entry, trace: trace)
             },
-            onDeleteProjects: { entries in
-                model.deleteProjectBrowserEntries(entries)
+            onDeleteProjects: { entries, trace in
+                model.deleteProjectBrowserEntries(entries, trace: trace)
             },
             isDeletingProjects: model.projectBrowserDeletionTask != nil,
             onEditProject: { entry, newName, memo in
@@ -1154,11 +1154,12 @@ struct ContentView: View {
         batchCaptionQueue.latestSettings = { currentBatchCaptionQueueSettings() }
         batchCaptionQueue.prepareCollectionTransition = { try await adapter.protectCurrentEditor() }
         batchCaptionQueue.onCollectionProjectsChanged = { entries in model.registerCollectionProjects(entries) }
-        model.deleteGroupProjectHandler = { url, jobID, childID in
+        model.deleteGroupProjectHandler = { url, jobID, childID, trace in
             guard !collectionCutExport.isRunning, !collectionQueueOutput.isRunning else {
+                trace.log("delete_admission", "rejected", fields: ["reason": .string("output_running")])
                 throw BatchCaptionQueueError.stageFailed(BatchCaptionQueueStrings.unavailable)
             }
-            return try await batchCaptionQueue.deleteCollectionProject(at: url, expectedID: jobID, childID: childID)
+            return try await batchCaptionQueue.deleteCollectionProject(at: url, expectedID: jobID, childID: childID, trace: trace)
         }
         model.openGroupProjectHandler = { url, childID in
             guard !collectionCutExport.isRunning, !collectionQueueOutput.isRunning,
@@ -2293,12 +2294,15 @@ struct ContentView: View {
             onApplyAutoCaptionMenuSettings: {
                 model.applyAutoCaptionMenuSettings()
             },
-            onSaveAutoCaptionMenuUserSettings: { settings, precisionStep, subtitleAutoSnapEnabled in
-                model.saveAutoCaptionMenuUserSettings(
+            onSaveAutoCaptionMenuUserSettings: { settings, precisionStep, subtitleAutoSnapEnabled, report in
+                let saved = model.saveAutoCaptionMenuUserSettings(
                     settings,
                     precisionStep: precisionStep,
-                    subtitleAutoSnapEnabled: subtitleAutoSnapEnabled
+                    subtitleAutoSnapEnabled: subtitleAutoSnapEnabled,
+                    report: report
                 )
+                if saved { aiTranslationProviderCoordinator.saveSelection() }
+                return saved
             },
             onStartWaveformVADDetection: {
                 guard !batchCaptionQueue.isPanelVisible && !batchCaptionQueue.isForegroundDocumentLocked else { return }

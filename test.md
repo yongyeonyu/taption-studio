@@ -1,6 +1,51 @@
 # 미완료 검증 근거
 
+
+## REL014C470 · main 통합 및 TestFlight 328 (2026-10-14, 진행 중)
+
+- 시작 main/upstream `6ea9af38139f3e691bbae5994e4b1f56e57d8d19`. 현재 미커밋 34개 경로와 검증된 소스 3,009개 일치를 확인했다. PRJ014Y466·SET014A468·POP014B469의 통과 증거를 재사용하고 기존 미완료 검사는 유지한다.
+- 승인 범위에 버전 소유 3개와 활성 릴리스 노트 교체를 더해 00.03.24 (328) 후보를 준비했다. 정확 버전 검사, 후보 커밋·푸시, archive/서명/업로드/처리/Internal 가시성을 순서대로 별도 기록한다. 실기기 설치/동작은 포함하지 않는다.
+- GitHub main 조회 SHA 일치/보호 플래그 false, 상세 protection/rules API 403, 기존 HEAD check runs 0. 보호 규칙/CI 통과로 주장하지 않는다. ASC 인증·Internal 그룹과 최근 327 VALID를 확인했다.
+- 328 정적 버전/문서/지역화/diff PASS. 정확 버전 테스트 1/1 PASS, 실패/스킵/누락 0 및 zero-execution PASS. 검사 전후 3,906개 입력 동일, 앱 컴파일 Swift 5/호환 플래그/index 비활성화 확인. `checkpoint-selector-proof.json`, `checkpoint-source-integrity.json`, `checkpoint-compiler-flags.json`.
+- 근거: `ios/Reports/REL014C470/scope.json`, `reused-source-proof.json`, `github-preflight.json`, `asc-preflight.json`. 배포 완료 후 이 기록을 실제 결과로 갱신한다.
+
+
+## POP014B469 · SRT 저장 팝업 메인 메뉴바 바로 위 배치 (2026-10-14)
+
+- 출력 목적지 팝업만 `anchorsToSource: false`로 전환해 공통 화면 하단 배치를 사용한다. 이전 POP014Z467의 대기열 출력 줄 기준 위치를 대체한다. 앱 코드 추가 변경 1개.
+- iPad 시뮬레이터의 동일 화면에서 카드가 51pt 더 내려왔고 하단 메뉴바 위 공통 안전 여백 20pt를 유지한다. 화면 내 전체 표시·메뉴바 비가림을 캡처로 확인했다.
+- 기존 출력 UI 정확 selector `TaptionUITests/BatchCaptionQueueUITests/testQueueMultiSelectStartsWithSRTFolderAndCancelsBeforeProcessing()` 1/1 PASS, 실패/스킵/누락 0, zero-execution PASS. 다중 선택/해제·SRT만·닫기/재열기·폴더 선택 취소와 draft/ready 항목 3개 보존 확인. 입력 3,009개 고정/변화 0, 문서/diff PASS.
+- 실제 iPad 설치·화면 관측은 미검증. 327/HEAD 유지, 커밋·푸시·업로드 없음. 기존 작업 보존, 이 요청 전용 시뮬레이터만 정리했다.
+- 근거: `ios/Reports/POP014B469/result.md`, `popup-after.png`, `placement-proof.json`, `selector-proof.json`, `queue-proof.json`, `source-proof.json`, `scope-proof.json`, `cleanup.json`.
+
+
+## SET014A468 — 음량 표준화 통일·자동자막 저장 복원·변경 로그 (2026-10-14)
+
+- 공통 설정 카드/토글/슬라이더로 음량 표준화 UI를 통일했다. 자동자막 저장 버튼의 사용자 기본값 콜백 누락과 새 영상 열기에서 저장한 기능 스위치를 공장값으로 덮던 두 원인을 수정했다.
+- 저장은 메뉴 열기/마지막 성공 저장 기준의 항목별 전후 값과 변경 개수를 표시·기록하며 동일 저장은 `변경사항 없습니다`를 표시한다. 실패는 성공 기록/비교 기준 갱신을 하지 않는다. 번역 기본값은 언어·출력/서비스/모델만 저장하고 프로젝트 결과는 제외한다.
+- 정확 selector 집중 9/9·시뮬레이터 UI 2/2 PASS. 저장 실패/실제 파일 재로드·영상 열기/큐 미리보기/번역 기본값 분리, 메뉴 재열기/앱 재실행, 변경·변경 없음 표시, 음량 표준화 토글/목표 음량 화면을 확인했다. 최종 선택 증거의 실패·스킵·누락 0, 모든 재사용 실행의 zero-execution 확인.
+- UI 최종 로그: 자동자막 On→Off, VAD 13→14, 컷 분석 On→Off의 3개 변경 → 동일 저장 changed_count=0 → 재실행/영상 로드 후 Off/14/Off 유지. 저장 파일 readback 일치. 한국어 변경 없음 문구도 단위 검사 PASS.
+- r1/r4/r5 입력·요소 탐색 실패와 r2/r3 실제 영상 열기 초기화 버그 재현은 원본에 보존했다. 소스 3,009개 고정/변경 0, 지역화·문서·diff 검사 PASS. 기존 사용자 변경과 데이터 보존, 전용 시뮬레이터만 종료/삭제.
+- **남은 조건:** 실제 iPad에서 새 후보 설치 후 기존 설정으로 저장/재실행 및 화면 관측. 현재 00.03.23 (327)/HEAD 유지. 커밋·푸시·실기기 설치·TestFlight 업로드는 수행하지 않았다.
+- 근거: `ios/Reports/SET014A468/result.md`, `selector-proof.json`, `runtime-settings-proof.json`, `persistence-proof.json`, `final-source-proof.json`, `scope-proof.json`, `settings-*.png`, `system-loudness-common-controls.png`, `cleanup.json`.
+
 `temp.md`에 남은 요청별 수용 기준을 둔다. 이 파일은 아직 판정하지 못한 조건과 근거 위치만 기록한다. 완료된 구현·배포·검사 상세는 각 `ios/Reports/` 산출물과 Git 기록에 있다. 시뮬레이터 통과를 실기기 동작으로 간주하지 않는다.
+
+## POP014Z467 · 대기열 저장 팝업 하단 배치
+
+- `BatchCaptionQueuePanelView.swift`의 저장 팝업을 상단 시작 버튼 줄에서 하단 출력 선택 줄로 옮겼다. 공통 메뉴와 출력 선택·저장 로직은 변경하지 않았다. 기존 그룹 삭제·추적 로그 변경 13개 경로 해시가 일치한다.
+- 소스 빌드 및 iPad Pro 13-inch (M5) / iOS 27.0 시뮬레이터의 `TaptionUITests/BatchCaptionQueueUITests/testQueueMultiSelectStartsWithSRTFolderAndCancelsBeforeProcessing()` 정확 1/1 PASS, 실패·스킵·누락 0, zero-execution PASS. 3,007개 빌드 입력 해시 일치, Swift 5/Lifetimes 전체 플래그와 index 비활성화를 확인했다.
+- 동일한 큐/출력 버튼 좌표의 이전 캡처와 비교해 폴더 버튼 Y가 673.5→856.0pt로 182.5pt 내려왔다. 팝업 전체가 대기열 하단 출력 버튼 위에 표시되고 타임라인을 가리지 않는 화면을 확인했다. 3종 다중 선택/SRT 전용, 닫기/재열기, 시스템 폴더 취소 및 draft/ready 3개 유지도 통과했다.
+- 근거: `ios/Reports/POP014Z467/result.md`, `selector-proof.json`, `placement-proof.json`, `popup-after.png`, `queue-proof.json`, `source-proof.json`, `final-scope.json`. 문서/공백 검사 PASS. 실제 iPad 설치/위치/터치 및 배포는 미검증으로 temp에 유지한다. 버전 00.03.23 (327), HEAD `6ea9af38139f3e691bbae5994e4b1f56e57d8d19` 유지, 커밋·푸시·실기기 설치·업로드는 하지 않았다.
+
+## PRJ014Y466 · iCloud 로그·그룹 삭제·생성 추적
+
+- 최신 Studio iCloud 로그는 2026-10-14 15:17:25 KST의 00.03.23 (327), 소스 `c65d661a7b9f6d4fca7869566a320d5cf3037eb7`이다. 누적 삭제 이벤트 0과 현재 세션의 generic 메뉴 anchor 실패 4건만으로 파일 권한/삭제 시도 결과를 단정하지 않았다. 원본 gzip·해시·세션/행번호를 보존했다.
+- 시뮬레이터에서 그룹 삭제 입력 뒤 확인창 미표시를 재현했다. 명령을 실행하기 전에 확인 데이터를 비우던 순서와 UIKit 메뉴 닫힘→다음 확인창 인계를 수정했다. 요청/그룹·큐·파일 ID, 단계, 경과 시간, 성공·거부·대기·취소·실패 및 최대 4개 오류 계층을 기존 마스킹/비동기 로그에 연결했다. 정상 체크포인트의 반복 성공 로그와 프로젝트 저장 형식은 추가하지 않았다.
+- 집중 정확 selector 23/23 PASS 및 그룹 삭제 UI·현재 출력→native 폴더 선택 UI 각각 1/1 PASS다. 해당 실패/스킵/누락 0, zero-execution 확인. 그룹 UI는 닫기·취소 2건/확정·완료 1건과 원본 MP4/SRT 해시 보존을 확인했다. 출력 취소 후 draft·ready 3개가 남았다.
+- **미완료 유지:** 별도 대기열 ‘완료 항목 삭제’ UI 1개는 메뉴 진입 전에 FAIL이다. 기존 MNU014S460의 입력 실패/시스템 확인창 대조와 같은 단계이며 원인 미확인이다. 실제 iPad/iCloud 생성·삭제 및 새 로그 업로드도 새 후보 설치 후 확인해야 한다. 현재 실기기 로그와 이번 시뮬레이터 소스 검증을 구분한다.
+- 초기 컴파일 오류, 재설치된 시뮬레이터 경로/큐 fixture 전제 오류, 취소 버튼 자동화 ID 누락을 각각 수정하고 실패 근거를 남겼다. 고정 입력 3,007개, 최종 소스 변화/허용 범위 대조를 보존했다. 버전/커밋·푸시·기기 설치·TestFlight 배포는 수행하지 않았다.
+- 근거: `ios/Reports/PRJ014Y466/result.md`, `log-analysis.json`, `selector-proof.json`, `source-proof.json`, `ui-final-r2-trace-proof.json`, `ui-final-r2-file-proof.json`, `ui-output-r2-queue-proof.json`, `images-final/`. temp에는 실기기 조건이 남아 요청을 유지한다.
 
 ## REL014X465 · main 통합 커밋·TestFlight 327 배포
 
