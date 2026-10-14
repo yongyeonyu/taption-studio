@@ -78,18 +78,20 @@ final class CollectionCutExportCoordinator: ObservableObject {
 
     func cancel() { task?.cancel() }
 
+    @discardableResult
     func start(queue: BatchCaptionQueueCoordinator, directory: URL,
                prepare: @escaping @MainActor (BatchCaptionQueueJob, BatchCaptionQueueItem) async throws -> PreparedChild,
                protectEditor: @escaping @MainActor () async throws -> Void,
-               canvas: VideoCanvasDisplaySettings) {
+               canvas: VideoCanvasDisplaySettings,
+               completion: @escaping BatchCaptionQueueRunCoordinator.Completion = { _ in }) -> Bool {
         guard !isRunning, let scope = pendingScope, queue.canEditQueue,
-              queue.canBeginProcessing() else { return }
+              queue.canBeginProcessing() else { return false }
         pendingScope = nil
         let deliversToPhotos = pendingPhotosDelivery
         pendingPhotosDelivery = false
         let job = queue.job
         let items = job.items.filter(\.canOpen)
-        guard !items.isEmpty else { return }
+        guard !items.isEmpty else { return false }
         let id = UUID()
         queue.beginForegroundOpen(id)
         isRunning = true
@@ -98,6 +100,7 @@ final class CollectionCutExportCoordinator: ObservableObject {
             ? ContinuedAnalysisTaskCoordinator.shared.begin(components: [.captionQueue], requiresGPU: true) : nil
         task = Task { @MainActor [weak self] in
             guard let self else { return }
+            var outcome: Result<Void, Error> = .success(())
             var journal = Journal(id: id, jobID: job.id, scope: scope, state: "running")
             journal.destination = directory.resolvingSymlinksInPath().standardizedFileURL.path
             let journalURL = directory.appendingPathComponent("collection-cut-\(id.uuidString).json")
@@ -114,6 +117,7 @@ final class CollectionCutExportCoordinator: ObservableObject {
                     ContinuedAnalysisTaskCoordinator.shared.finish(.captionQueue,
                         success: journal.state == "completed", lease: lease)
                 }
+                completion(outcome)
             }
             do {
                 if deliversToPhotos { try await BatchCaptionQueuePhotosDelivery.ensureReadWriteAccess() }
@@ -224,13 +228,15 @@ final class CollectionCutExportCoordinator: ObservableObject {
                 self.progress = 1
                 queue.message = BatchCaptionQueueStrings.completed
             } catch {
+                outcome = .failure(error)
                 journal.state = error is CancellationError ? "cancelled" : "failed"
                 journal.error = String(describing: error)
                 queue.message = error is CancellationError ? BatchCaptionQueueStrings.stopped : error.localizedDescription
             }
             do { try await Self.persist(journal, external: journalURL, receipt: receiptURL) }
-            catch { queue.message = error.localizedDescription }
+            catch { outcome = .failure(error); queue.message = error.localizedDescription }
         }
+        return true
     }
 
     static func loadRecoverableRuns(at directory: URL, excluding id: UUID) async throws -> [Journal] {

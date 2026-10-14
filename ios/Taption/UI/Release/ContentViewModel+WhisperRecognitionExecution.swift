@@ -915,12 +915,15 @@ extension ContentViewModel {
                 "status": .string("dispatched")
             ]) { _, new in new }
             logAutomation("whisper_menu_recognition_media_input", fields: inputFields)
+            let reportRuntimeActivity = await whisperRecognitionRuntime.capturedActivityReporter()
+            try checkWhisperRecognitionRequest(requestID)
             let sharedClipAudioTask = Task.detached(priority: backgroundTaskPriority) {
                 try await Self.whisperSharedClipAudioCacheStore.acquire(
                     key: sharedClipAudioCacheKey,
                     validate: Self.whisperRecognitionSharedClipAudioCacheIsReusable
                 ) {
-                    try await Self.prepareWhisperRecognitionSharedClipAudioCache(
+                    reportRuntimeActivity?(.init(operation: .preparingAudio))
+                    return try await Self.prepareWhisperRecognitionSharedClipAudioCache(
                         mediaURL: mediaURL,
                         sourceAsset: recognitionSource.playerAsset,
                         duration: duration,

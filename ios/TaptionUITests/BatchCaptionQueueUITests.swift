@@ -5,104 +5,169 @@ import XCTest
 /// Downloads contents; no queue state or processing result is injected.
 final class BatchCaptionQueueUITests: XCTestCase {
     @MainActor
-    func testQueueOutputDestinationsOpenAboveButtonAndFolderPickerCancels() throws {
+    func testQueueMultiSelectStartsWithSRTFolderAndCancelsBeforeProcessing() throws {
         #if !targetEnvironment(simulator)
-        throw XCTSkip("Owned QEP013B448 simulator menu fixture only")
+        throw XCTSkip("Owned queue simulator fixture only")
         #else
         continueAfterFailure = false
-        if UIDevice.current.userInterfaceIdiom == .phone {
-            let files = XCUIApplication(bundleIdentifier: "com.apple.DocumentsApp")
-            files.launch()
-            XCTAssertTrue(files.wait(for: .runningForeground, timeout: 15))
-        }
         let app = try launchQueueScreenFixture()
         let close = app.buttons.matching(NSPredicate(format: "label IN %@", ["Close", "닫기"])).firstMatch
         if close.waitForExistence(timeout: 3), close.isHittable { close.tap() }
         let panel = app.descendants(matching: .any)["panel.batch_caption_queue"].firstMatch
-        XCTAssertFalse(app.buttons["button.batch_caption_queue.folder"].exists)
-        let scope = app.buttons["button.batch_caption_queue.output_scope"].firstMatch
-        XCTAssertTrue(scope.waitForExistence(timeout: 10))
-        bringQueueControlIntoView(scope, panel: panel, in: app)
-        let initial = scope.label
-        scope.tap()
-        XCTAssertNotEqual(scope.label, initial)
-        scope.tap()
-        XCTAssertEqual(scope.label, initial)
-        let selections: [(String, String?)] = [("output.subtitle_video", nil),
-            ("output.burned_video", nil), ("cut_export", nil),
-            ("output.srt", "srt"), ("output.srt", "vtt")]
-        for (id, format) in selections {
+        XCTAssertFalse(app.buttons["button.batch_caption_queue.output_scope"].exists)
+        XCTAssertFalse(app.buttons["button.batch_caption_queue.output.srt"].exists)
+        let ids = ["output.subtitle_video", "output.burned_video", "cut_export"]
+        for id in ids {
             let button = app.buttons["button.batch_caption_queue.\(id)"].firstMatch
-            bringQueueControlIntoView(button, panel: panel, in: app)
-            XCTAssertTrue(button.isEnabled && button.isHittable, "Output unavailable: \(id)")
-            let triggerFrame = button.frame
-            button.tap()
-            let photos = app.buttons["button.batch_caption_queue.output.photos"].firstMatch
-            let folder = app.buttons[format.map { "button.batch_caption_queue.output.format.\($0)" }
-                ?? "button.batch_caption_queue.output.folder"].firstMatch
-            XCTAssertTrue(folder.waitForExistence(timeout: 5))
-            if format != nil {
-                XCTAssertTrue(["Subtitle Output", "자막 출력"].contains(button.label))
-                XCTAssertFalse(photos.exists)
-                XCTAssertTrue(app.buttons["button.batch_caption_queue.output.format.srt"].exists)
-                XCTAssertTrue(app.buttons["button.batch_caption_queue.output.format.vtt"].exists)
-            } else {
-                XCTAssertTrue(photos.exists && photos.isEnabled)
-            }
-            if format != nil {
-                let srt = app.buttons["button.batch_caption_queue.output.format.srt"].firstMatch
-                let vtt = app.buttons["button.batch_caption_queue.output.format.vtt"].firstMatch
-                let selectable = XCTNSPredicateExpectation(
-                    predicate: NSPredicate(format: "enabled == true AND hittable == true"), object: folder
-                )
-                let selectableResult = XCTWaiter.wait(for: [selectable], timeout: 5)
-                if selectableResult != .completed {
-                    attachSample(app, name: "QCP013E451-unselectable-\(format ?? "")")
-                    let state = XCTAttachment(string:
-                        "srt enabled=\(srt.isEnabled) hittable=\(srt.isHittable) frame=\(srt.frame)\n"
-                        + "vtt enabled=\(vtt.isEnabled) hittable=\(vtt.isHittable) frame=\(vtt.frame)\n"
-                        + "keyboards=\(app.keyboards.count)")
-                    state.name = "QCP013E451-format-touch-state"
-                    state.lifetime = .keepAlways
-                    add(state)
-                }
-                XCTAssertEqual(selectableResult, .completed,
-                               "The selected subtitle format must accept a tap: \(format ?? "")")
-                XCTAssertLessThan(min(srt.frame.minY, vtt.frame.minY), triggerFrame.minY,
-                                  "Subtitle format menu should rise from the footer")
-                XCTAssertTrue(app.frame.contains(srt.frame) && app.frame.contains(vtt.frame))
-            } else {
-                XCTAssertLessThanOrEqual(folder.frame.maxY, triggerFrame.minY + 2,
-                                         "Destination popup should open above its output: \(id)")
-            }
-            attachSample(app, name: "QCP013E451-destination-\(id)-\(format ?? "video")")
-            if format != nil {
-                XCTAssertTrue(folder.isEnabled && folder.isHittable)
-                folder.tap()
-                let picker = app.descendants(matching: .any)["picker.batch_caption_queue.output_folder"].firstMatch
-                let didOpenPicker = picker.waitForExistence(timeout: 8)
-                attachSample(app, name: "QCP013E451-picker-attempt-\(format ?? "video")")
-                XCTAssertTrue(didOpenPicker)
-                attachSample(app, name: "QEP013B448-native-folder-picker")
-                let labels = ["Cancel", "취소", "Close", "닫기"]
-                let sidebar = app.navigationBars["DOCSidebarView"].firstMatch
-                let navigation = sidebar.exists ? sidebar
-                    : app.navigationBars["FullDocumentManagerViewControllerNavigationBar"].firstMatch
-                let cancel = navigation.descendants(matching: .any).matching(
-                    NSPredicate(format: "label IN %@ OR identifier IN %@", labels, labels)
-                ).firstMatch
-                XCTAssertTrue(cancel.waitForExistence(timeout: 8))
-                XCTAssertTrue(cancel.isHittable)
-                cancel.tap()
-                XCTAssertFalse(picker.waitForExistence(timeout: 2))
-                attachSample(app, name: "QCP013E451-after-picker-cancel-\(format ?? "")")
-            } else {
-                app.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.04)).tap()
-                XCTAssertFalse(folder.waitForExistence(timeout: 2))
-            }
+            XCTAssertTrue(button.waitForExistence(timeout: 10))
+            bringMenuControlIntoView(button, panel: panel, in: app)
+            XCTAssertFalse(button.isSelected)
+            tapMenuControl(button, in: app)
+            XCTAssertTrue(button.isSelected)
+            XCTAssertFalse(app.descendants(matching: .any)["popup.batch_caption_queue.output"].firstMatch.exists)
         }
+        XCTAssertTrue(ids.allSatisfy { app.buttons["button.batch_caption_queue.\($0)"].firstMatch.isSelected })
+        attachSample(app, name: "QFL014T461-three-selected")
+        for id in ids {
+            let button = app.buttons["button.batch_caption_queue.\(id)"].firstMatch
+            bringMenuControlIntoView(button, panel: panel, in: app)
+            tapMenuControl(button, in: app)
+            XCTAssertFalse(button.isSelected)
+        }
+        attachSample(app, name: "QFL014T461-srt-only")
+        let start = app.buttons["button.batch_caption_queue.start"].firstMatch
+        bringMenuControlIntoView(start, panel: panel, in: app)
+        XCTAssertTrue(start.isEnabled)
+        tapMenuControl(start, in: app)
+        let card = app.descendants(matching: .any)["popup.batch_caption_queue.output"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["button.batch_caption_queue.output.photos"].exists)
+        XCTAssertFalse(app.buttons["button.batch_caption_queue.output.format.srt"].exists)
+        XCTAssertFalse(app.buttons["button.batch_caption_queue.output.format.vtt"].exists)
+        attachSample(app, name: "QFL014T461-srt-preflight")
+        app.buttons["button.batch_caption_queue.output.close"].firstMatch.tap()
+        XCTAssertTrue(start.isEnabled)
+        tapMenuControl(start, in: app)
+        let folder = app.buttons["button.batch_caption_queue.output.folder"].firstMatch
+        XCTAssertTrue(folder.waitForExistence(timeout: 5))
+        folder.tap()
+        let picker = app.descendants(matching: .any)["picker.batch_caption_queue.output_folder"].firstMatch
+        XCTAssertTrue(picker.waitForExistence(timeout: 10))
+        let cancel = app.navigationBars.firstMatch.descendants(matching: .button)
+            .matching(NSPredicate(format: "label IN %@", ["Cancel", "취소"])).firstMatch
+        XCTAssertTrue(cancel.waitForExistence(timeout: 5))
+        XCTAssertTrue(cancel.isHittable)
+        cancel.tap()
+        let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: picker)
+        XCTAssertEqual(XCTWaiter.wait(for: [dismissed], timeout: 5), .completed)
+        XCTAssertTrue(start.isEnabled)
+        XCTAssertFalse(app.buttons["button.batch_caption_queue.pause"].exists)
+        XCTAssertTrue(ids.allSatisfy { app.buttons["button.batch_caption_queue.\($0)"].firstMatch.isEnabled })
         #endif
     }
+
+    @MainActor
+    func testQueueCardConfirmationCancelsAndRemovesOnlyCompletedFixtureItems() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("Owned MNU014S460 simulator menu fixture only")
+        #else
+        continueAfterFailure = false
+        let app = try launchQueueScreenFixture()
+        let panel = app.descendants(matching: .any)["panel.batch_caption_queue"].firstMatch
+        let filenames = app.staticTexts.matching(NSPredicate(
+            format: "identifier BEGINSWITH %@", "text.batch_caption_queue.filename."
+        ))
+        let originalNames = filenames.allElementsBoundByIndex.map(\.label).sorted()
+        let count = app.staticTexts["text.batch_caption_queue.count"].firstMatch
+        XCTAssertTrue(count.label.contains("3"), "The fixture has three items even when LazyVStack mounts fewer rows")
+        let clear = app.buttons["button.batch_caption_queue.clear"].firstMatch
+        bringMenuControlIntoView(clear, panel: panel, in: app)
+        XCTAssertTrue(clear.isEnabled)
+        tapMenuControl(clear, in: app)
+        let card = app.descendants(matching: .any)["popup.command_menu"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        let cancel = app.buttons["button.batch_caption_queue.removal.cancel"].firstMatch
+        XCTAssertTrue(cancel.exists && cancel.isHittable)
+        attachSample(app, name: "MNU014S460-confirmation-card")
+        cancel.tap()
+        let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: card)
+        XCTAssertEqual(XCTWaiter.wait(for: [dismissed], timeout: 5), .completed)
+        XCTAssertEqual(filenames.allElementsBoundByIndex.map(\.label).sorted(), originalNames)
+        bringMenuControlIntoView(clear, panel: panel, in: app)
+        tapMenuControl(clear, in: app)
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        let confirm = app.buttons["button.batch_caption_queue.removal.confirm"].firstMatch
+        XCTAssertTrue(confirm.isHittable)
+        confirm.tap()
+        let removed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", "2"), object: count)
+        XCTAssertEqual(XCTWaiter.wait(for: [removed], timeout: 5), .completed)
+        XCTAssertFalse(card.exists)
+        XCTAssertFalse(filenames.allElementsBoundByIndex.map(\.label).contains("QUE261-A.mp4"))
+        attachSample(app, name: "MNU014S460-confirmation-result")
+        #endif
+    }
+
+    @MainActor
+    func testHomeContextCardPreservesShortTapAndRemovesOnlyChosenFixtureEntry() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("Owned MNU014S460 simulator fixture only")
+        #else
+        continueAfterFailure = false
+        let app = try launchQueueScreenFixture()
+        let exit = app.descendants(matching: .any)["button.exit"].firstMatch
+        XCTAssertTrue(exit.waitForExistence(timeout: 10))
+        tapMenuControl(exit, in: app)
+        let recent = app.buttons["button.recent_project.0"].firstMatch
+        XCTAssertTrue(recent.waitForExistence(timeout: 10))
+        let originalLabel = recent.label
+        recent.tap()
+        let video = app.descendants(matching: .any)["label.video.filename"].firstMatch
+        XCTAssertTrue(video.waitForExistence(timeout: 15), "A short tap still opens the recent fixture")
+        XCTAssertTrue(exit.waitForExistence(timeout: 10))
+        tapMenuControl(exit, in: app)
+        XCTAssertTrue(recent.waitForExistence(timeout: 10))
+        XCTAssertEqual(recent.label, originalLabel)
+        recent.press(forDuration: 0.7)
+        let card = app.descendants(matching: .any)["popup.command_menu"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        let remove = app.buttons["menu.recent_project.remove"].firstMatch
+        XCTAssertTrue(remove.exists && remove.isHittable)
+        attachSample(app, name: "MNU014S460-home-context-card")
+        app.buttons["button.command_menu.close"].tap()
+        XCTAssertFalse(card.exists)
+        XCTAssertEqual(recent.label, originalLabel, "Closing the card must not remove or open the entry")
+        let entries = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "button.recent_project."))
+        let before = entries.count
+        recent.press(forDuration: 0.7)
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        remove.tap()
+        let removed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == %d", before - 1), object: entries)
+        XCTAssertEqual(XCTWaiter.wait(for: [removed], timeout: 5), .completed)
+        XCTAssertFalse(card.exists)
+        attachSample(app, name: "MNU014S460-home-context-result")
+        #endif
+    }
+
+    @MainActor
+    private func bringMenuControlIntoView(_ control: XCUIElement, panel: XCUIElement, in app: XCUIApplication) {
+        if control.exists, !control.frame.isEmpty, app.frame.contains(control.frame) { return }
+        bringQueueControlIntoView(control, panel: panel, in: app)
+    }
+
+    @MainActor
+    private func tapMenuControl(_ control: XCUIElement, in app: XCUIApplication) {
+        if control.isHittable {
+            control.tap()
+        } else {
+            let frame = control.frame
+            XCTAssertFalse(frame.isEmpty)
+            XCTAssertTrue(app.frame.contains(frame), "The menu control must be visibly inside the app")
+            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(
+                dx: frame.midX - app.frame.minX, dy: frame.midY - app.frame.minY
+            )).tap()
+        }
+    }
+
     @MainActor
     func testQueueLightThemeLargeTextAndLeftToolsOnSimulator() throws {
         try verifyQueueThemeControlsOnSimulator(
@@ -600,26 +665,19 @@ final class BatchCaptionQueueUITests: XCTestCase {
         XCTAssertGreaterThan(count.frame.midX, title.frame.midX)
         let list = queueList(app)
         XCTAssertTrue(list.exists)
-        let footer = app.buttons["button.batch_caption_queue.output_scope"].firstMatch
+        let footer = app.buttons["button.batch_caption_queue.output.subtitle_video"].firstMatch
         XCTAssertTrue(footer.exists)
+        XCTAssertFalse(app.buttons["button.batch_caption_queue.output_scope"].exists)
+        XCTAssertFalse(app.buttons["button.batch_caption_queue.output.srt"].exists)
         XCTAssertFalse(app.buttons["button.batch_caption_queue.folder"].exists)
         let footerY = footer.frame.midY
-        let scope = app.buttons["button.batch_caption_queue.output_scope"].firstMatch
-        XCTAssertTrue(scope.exists)
-        let initialScope = scope.label
         let translationClose = app.buttons.matching(NSPredicate(
             format: "label IN %@", ["Close", "닫기"]
         )).firstMatch
         if translationClose.waitForExistence(timeout: 3), translationClose.isHittable {
             translationClose.tap()
         }
-        bringQueueControlIntoView(scope, panel: panel, in: app)
-        XCTAssertTrue(scope.isHittable)
-        scope.tap()
-        XCTAssertNotEqual(scope.label, initialScope)
-        scope.tap()
-        XCTAssertEqual(scope.label, initialScope)
-        let outputIDs = ["output.subtitle_video", "output.burned_video", "cut_export", "output.srt"]
+        let outputIDs = ["output.subtitle_video", "output.burned_video", "cut_export"]
         let outputs = outputIDs.map { app.buttons["button.batch_caption_queue.\($0)"].firstMatch }
         for (id, button) in zip(outputIDs, outputs) {
             XCTAssertTrue(button.exists, "Missing footer output: \(id)")

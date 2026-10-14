@@ -54,7 +54,7 @@ nonisolated enum SubtitleEditorRowWarningPresentation {
 /// Owner-approved commercial-NLE UX candidate: segment context menu.
 /// Surfaces the per-subtitle actions in one place. Attached to the subtitle
 /// EDITOR list row (not the timeline block) — a non-gesture-contested
-/// surface where SwiftUI `.contextMenu` is safe, unlike the timeline where
+/// surface for the shared context card, unlike the timeline where
 /// long-press is already owned by merge-drag.
 enum SubtitleEditorRowContextAction: Equatable, Sendable {
     case splitAtPlayhead
@@ -447,7 +447,7 @@ struct SubtitleEditorRowView: View, Equatable {
                 isOverlapping: isTimingOverlapping
             )
         )
-        .confirmationDialog(
+        .taptionConfirmationMenu(
             appUILocalization.text(AppUIStrings.segmentContextMenuSplitTitle),
             isPresented: $isContextActionDialogPresented,
             titleVisibility: .hidden
@@ -474,7 +474,7 @@ struct SubtitleEditorRowView: View, Equatable {
             }
             Button(appUILocalization.text(AppUIStrings.markerMemoCancelTitle), role: .cancel) {}
         }
-        .confirmationDialog(
+        .taptionConfirmationMenu(
             appUILocalization.text(AppUIStrings.segmentContextMenuDeleteMarkerTitle),
             isPresented: $isMarkerDeleteDialogPresented,
             titleVisibility: .visible

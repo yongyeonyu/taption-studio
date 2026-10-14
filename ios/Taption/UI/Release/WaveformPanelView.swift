@@ -165,7 +165,8 @@ struct WaveformPanelView: View {
             timelineTotalFrames: timelineTotalFrames,
             timelineDuration: authoritativeWaveformDuration,
             paletteIdentity: editorInterfaceSettings.paletteIdentity,
-            usesWhiteMode: editorInterfaceSettings.whiteModeEnabled
+            usesWhiteMode: editorInterfaceSettings.whiteModeEnabled,
+            speechRanges: visibleSpeechRanges
         )
         let showsTimelineBlocks = SegmentTimelineLowZoomBlockVisibilityPolicy.showsBlocks(
             zoomPercent: zoomState.displayPercent
@@ -2712,6 +2713,11 @@ nonisolated struct WaveformPanelRenderIdentity: Hashable, Sendable {
     /// waveform through `TimelineWaveformGPUScenePlan.styleRevision`.
     let paletteIdentity: String
     let usesWhiteMode: Bool
+    /// The retained Canvas must refresh when visible VAD bands change, even
+    /// while a settings touch keeps the interaction gate active. Reuse the
+    /// overlay's complete boundary signature, without changing source peaks
+    /// or their revision. Hidden results have no effect on the painted page.
+    let speechOverlaySignature: WaveformSpeechOverlayMergeSignature
 
     init(
         cache: WaveformLowResolutionCache,
@@ -2719,10 +2725,15 @@ nonisolated struct WaveformPanelRenderIdentity: Hashable, Sendable {
         timelineTotalFrames: Int,
         timelineDuration: TimeInterval,
         paletteIdentity: String,
-        usesWhiteMode: Bool
+        usesWhiteMode: Bool,
+        speechRanges: [WaveformSpeechRange] = []
     ) {
         self.paletteIdentity = paletteIdentity
         self.usesWhiteMode = usesWhiteMode
+        speechOverlaySignature = WaveformSpeechOverlayMergeSignature(
+            speechRanges: speechRanges,
+            fps: cache.descriptor.fps
+        )
         sourceID = cache.descriptor.sourceID
         durationMicros = Int64((cache.descriptor.duration * 1_000_000).rounded())
         fpsMilliframe = Int64(
@@ -2751,6 +2762,8 @@ nonisolated struct WaveformPanelRenderIdentity: Hashable, Sendable {
             loadStateDescription = "empty"
         case .cancelled:
             loadStateDescription = "cancelled"
+        case .failed:
+            loadStateDescription = "failed"
         }
     }
 

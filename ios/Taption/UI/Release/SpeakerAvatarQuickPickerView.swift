@@ -15,7 +15,7 @@ struct SpeakerAvatarQuickPickerView: View {
     private var columns: [GridItem] {
         Array(
             repeating: GridItem(
-                expressionOnly ? .fixed(expressionTileSize) : .flexible(),
+                .flexible(minimum: 0, maximum: expressionOnly ? expressionTileSize : .infinity),
                 spacing: 6
             ),
             count: SpeakerAvatarPackManifest.gridDimension
@@ -41,11 +41,6 @@ struct SpeakerAvatarQuickPickerView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if !expressionOnly {
-                Text(appUILocalization.text(AppUIStrings.speakerAvatarPerformanceTitle))
-                    .font(.headline)
-            }
-
             if !expressionOnly {
                 Picker(
                     appUILocalization.text(AppUIStrings.speakerAvatarApplyScopeTitle),
@@ -92,7 +87,7 @@ struct SpeakerAvatarQuickPickerView: View {
                 LazyVGrid(columns: columns, spacing: 6) {
                     ForEach(capabilities.tiles(for: selectedPack), id: \.self) { tile in
                         tileButton(tile: tile)
-                            .frame(width: expressionTileSize, height: expressionTileSize)
+                            .aspectRatio(1, contentMode: .fit)
                     }
                 }
             } else {
@@ -108,17 +103,16 @@ struct SpeakerAvatarQuickPickerView: View {
         }
         .padding(expressionOnly ? 10 : 16)
         .frame(
-            minWidth: expressionOnly ? 448 : 320,
+            minWidth: 0,
             idealWidth: expressionOnly ? 456 : 360,
             maxWidth: expressionOnly ? 464 : 440
         )
         .frame(
-            minHeight: expressionOnly ? 424 : 360,
-            idealHeight: expressionOnly ? 424 : 440,
-            maxHeight: expressionOnly ? 424 : .infinity
+            minHeight: expressionOnly ? 0 : 360,
+            idealHeight: expressionOnly ? nil : 440,
+            maxHeight: expressionOnly ? nil : 440
         )
         .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-        .background(editorInterfaceSettings.palette.popupBackground)
     }
 
     private var speakerSlotIndex: Int? {

@@ -291,7 +291,10 @@ struct SubtitleTranslationTabView: View {
                         .font(.system(size: TaptionTypographyMetrics.metadataFontSize))
                         .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                 } else {
-                    Menu {
+                    TaptionPopupMenu(
+                        title: uiText(AppUIStrings.settingsAIProviderDownloadedLocalLLMModelChooseTitle),
+                        systemImage: "cpu"
+                    ) {
                         ForEach(providerPresentation.localModel.models) { model in
                             Button {
                                 onSelectLocalModel(model.id)

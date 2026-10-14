@@ -164,7 +164,7 @@ struct SubtitleLearningHostView: View {
         } message: {
             Text(appUILocalization.text(AppUIStrings.settingsSubtitleLearningAddLanguageDetail))
         }
-        .confirmationDialog(
+        .taptionConfirmationMenu(
             appUILocalization.text(AppUIStrings.settingsSubtitleLearningRemoveResetTitle),
             isPresented: $isResetLearningDataPresented,
             titleVisibility: .visible

@@ -241,7 +241,7 @@ struct TimelineMarkerMemoPopupView: View {
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
         }
-        .confirmationDialog(
+        .taptionConfirmationMenu(
             appUILocalization.text(AppUIStrings.segmentContextMenuDeleteMarkerTitle),
             isPresented: $isDeleteConfirmationPresented,
             titleVisibility: .visible

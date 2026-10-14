@@ -648,6 +648,7 @@ enum SubtitleVideoExportRenderer {
         subtitles: [SubtitleSegment],
         settings: SubtitleStyleSettings,
         reportProgress: @escaping @Sendable (Double) async -> Void = { _ in },
+        reportActivity: @escaping @Sendable (SubtitleVideoExportActivity) async -> Void = { _ in },
         forceActualRenderInTests: Bool = false
     ) async throws -> URL {
         try await renderWithDiagnostics(
@@ -655,6 +656,7 @@ enum SubtitleVideoExportRenderer {
             subtitles: subtitles,
             settings: settings,
             reportProgress: reportProgress,
+            reportActivity: reportActivity,
             forceActualRenderInTests: forceActualRenderInTests
         ).0
     }
@@ -664,6 +666,7 @@ enum SubtitleVideoExportRenderer {
         subtitles: [SubtitleSegment],
         settings: SubtitleStyleSettings,
         reportProgress: @escaping @Sendable (Double) async -> Void = { _ in },
+        reportActivity: @escaping @Sendable (SubtitleVideoExportActivity) async -> Void = { _ in },
         forceActualRenderInTests: Bool = false
     ) async throws -> (URL, SubtitleVideoExportDiagnostics) {
         logger.debug("renderSync entry")
@@ -689,6 +692,7 @@ enum SubtitleVideoExportRenderer {
             )
         }
 
+        await reportActivity(.init(stage: .preparingEncoder, totalFrames: plan.totalFrames))
         let encoder: HardwareVideoEncoder
         do {
             encoder = try makeHardwareAlphaEncoder(plan: plan)
@@ -739,7 +743,8 @@ enum SubtitleVideoExportRenderer {
                 outputURL: outputURL,
                 fileType: fileType(for: plan.outputFormat),
                 encoder: encoder,
-                reportProgress: reportProgress
+                reportProgress: reportProgress,
+                reportActivity: reportActivity
             )
         } catch is CancellationError {
             throw SubtitleVideoExportRenderError.cancelled
@@ -819,6 +824,9 @@ enum SubtitleVideoExportRenderer {
             "encoder_id=\(diagnostics.encoderID ?? "nil")"
         ].joined(separator: " ")
         logger.info("hardware_encoder_diagnostics \(message, privacy: .public)")
+        AutomationLogger.shared.log("subtitle_video_hardware_encoder", fields: [
+            "outcome": .string(outcome), "diagnostics": .string(message)
+        ])
     }
 
     private nonisolated static func logHardwareEncoderFailure(
@@ -952,7 +960,8 @@ enum SubtitleVideoExportRenderer {
         outputURL: URL,
         fileType: AVFileType,
         encoder: HardwareVideoEncoder,
-        reportProgress: @escaping @Sendable (Double) async -> Void
+        reportProgress: @escaping @Sendable (Double) async -> Void,
+        reportActivity: @escaping @Sendable (SubtitleVideoExportActivity) async -> Void
     ) async throws {
         logger.debug("render entry")
         try? FileManager.default.removeItem(at: outputURL)
@@ -1071,9 +1080,27 @@ enum SubtitleVideoExportRenderer {
         var pendingThermalDelay: TimeInterval = 0
         var nextThermalEvaluationAt = ProcessInfo.processInfo.systemUptime
 
+        let evaluationSchedule = SubtitleVideoExportEvaluationSchedule(
+            boundaries: cues.flatMap { [$0.startFrame, $0.endFrameExclusive] },
+            totalFrames: plan.totalFrames,
+            animates: settings.speakerAvatarProjectConfiguration.normalized.speakerBehaviors
+                .contains { $0.character != nil })
+        let renderStarted = ProcessInfo.processInfo.systemUptime
+        var evaluatedFrames = 0
+        var encodedFrames = 0
+        var rasterSeconds = 0.0
+        var encodeSeconds = 0.0
+        var lastActivityPercent = -1
         await reportProgress(0)
-
-        for frame in 0..<plan.totalFrames {
+        var frame = 0
+        while frame < plan.totalFrames {
+            evaluatedFrames += 1
+            let activityPercent = Int(Double(frame) / Double(max(1, plan.totalFrames)) * 100)
+            let reportsActivity = activityPercent != lastActivityPercent
+            if reportsActivity {
+                lastActivityPercent = activityPercent
+                await reportActivity(.init(stage: .rasterizing, completedFrames: frame, totalFrames: plan.totalFrames))
+            }
             if Task.isCancelled {
                 writerInput.markAsFinished()
                 writer.cancelWriting()
@@ -1095,6 +1122,7 @@ enum SubtitleVideoExportRenderer {
                     String(format: "%.4f", activeLayer.opacity)
                 ].joined(separator: "|")
                 if layerSignature != activeCueSignature {
+                    let rasterStarted = ProcessInfo.processInfo.systemUptime
                     activeCueImage = try autoreleasepool {
                         try makeFrameImage(
                             cue: renderedCue,
@@ -1104,6 +1132,7 @@ enum SubtitleVideoExportRenderer {
                             avatarCache: avatarImageCache
                         )
                     }
+                    rasterSeconds += ProcessInfo.processInfo.systemUptime - rasterStarted
                     activeCueSignature = layerSignature
                 }
             } else {
@@ -1112,6 +1141,9 @@ enum SubtitleVideoExportRenderer {
             }
 
             if !appendedAnyFrame || lastAppendedSignature != activeCueSignature {
+                if reportsActivity {
+                    await reportActivity(.init(stage: .encoding, completedFrames: frame, totalFrames: plan.totalFrames))
+                }
                 try await waitUntilReadyForMoreMediaData(writerInput, writer: writer)
 
                 if cachedBuffer == nil || cachedBufferSignature != activeCueSignature {
@@ -1146,6 +1178,7 @@ enum SubtitleVideoExportRenderer {
                     .shouldPropagate
                 )
                 let compressedSample: CMSampleBuffer
+                let encodeStarted = ProcessInfo.processInfo.systemUptime
                 do {
                     compressedSample = try encoder.encode(
                         pixelBuffer: pixelBuffer,
@@ -1174,6 +1207,8 @@ enum SubtitleVideoExportRenderer {
                     writer.cancelWriting()
                     throw SubtitleVideoExportRenderError.appendFailed()
                 }
+                encodeSeconds += ProcessInfo.processInfo.systemUptime - encodeStarted
+                encodedFrames += 1
                 lastAppendedSignature = activeCueSignature
                 appendedAnyFrame = true
                 lastAppendedFrame = frame
@@ -1220,6 +1255,7 @@ enum SubtitleVideoExportRenderer {
                             + SubtitleVideoExportRenderer.thermalReevaluationInterval(for: decision)
                     case .pause:
                         pendingThermalDelay = 0
+                        await reportActivity(.init(stage: .cooling, completedFrames: frame, totalFrames: plan.totalFrames))
                         while !ExportThermalThrottlePolicy.canResumeFromPause(
                             thermalState: AdaptiveResourceGovernor.shared.currentThermalState
                         ) {
@@ -1232,6 +1268,7 @@ enum SubtitleVideoExportRenderer {
                             // enough that a user cancel is honored promptly.
                             try await Task.sleep(nanoseconds: 200_000_000)
                         }
+                        await reportActivity(.init(stage: .encoding, completedFrames: frame, totalFrames: plan.totalFrames))
                         nextThermalEvaluationAt =
                             ProcessInfo.processInfo.systemUptime
                             + SubtitleVideoExportRenderer.thermalReevaluationInterval(for: decision)
@@ -1245,13 +1282,18 @@ enum SubtitleVideoExportRenderer {
                 }
             }
 
-            let progress = Double(frame + 1) / Double(max(plan.totalFrames, 1))
+            let nextFrame = evaluationSchedule.nextFrame(after: frame, hasVisibleCue: activeLayer != nil)
+            // Reserve 100% for successful writer finalization, including the final hold sample.
+            let progress = min(0.99, Double(nextFrame) / Double(max(plan.totalFrames, 1)))
             let percent = Int((progress * 100).rounded(.down))
             if percent != lastReportedPercent {
                 lastReportedPercent = percent
                 await reportProgress(progress)
             }
+            frame = nextFrame
         }
+
+        await reportActivity(.init(stage: .finalizing, completedFrames: plan.totalFrames, totalFrames: plan.totalFrames))
 
         // The last content run only contributed a sample at its first frame, so
         // re-append it at the final frame time to make the track span the full
@@ -1337,6 +1379,12 @@ enum SubtitleVideoExportRenderer {
             throw SubtitleVideoExportRenderError.finalizeFailed(reason)
         }
         writerCompleted = true
+        AutomationLogger.shared.log("subtitle_video_render_completed", fields: [
+            "filename": .string(outputURL.lastPathComponent), "total_frames": .int(plan.totalFrames),
+            "evaluated_frames": .int(evaluatedFrames), "encoded_content_frames": .int(encodedFrames),
+            "raster_ms": .double(rasterSeconds * 1_000), "encode_ms": .double(encodeSeconds * 1_000),
+            "elapsed_ms": .double((ProcessInfo.processInfo.systemUptime - renderStarted) * 1_000)
+        ])
         await reportProgress(1)
     }
 

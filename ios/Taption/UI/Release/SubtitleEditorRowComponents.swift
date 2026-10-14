@@ -1003,7 +1003,9 @@ extension SubtitleEditorRowView {
                 }
             }
         )
-        .popover(
+        .taptionPopupMenu(
+            title: appUILocalization.text(AppUIStrings.speakerMenuTitle),
+            systemImage: "person.crop.circle",
             isPresented: Binding(
                 get: { speakerPickerLineIndex == lineIndex },
                 set: { presented in
@@ -1014,8 +1016,7 @@ extension SubtitleEditorRowView {
                     }
                 }
             ),
-            attachmentAnchor: .rect(.bounds),
-            arrowEdge: .leading
+            identifier: "subtitle_row.speaker_menu"
         ) {
             SubtitleRowSpeakerPickerView(
                 currentSpeaker: speakerID,
@@ -1033,7 +1034,6 @@ extension SubtitleEditorRowView {
                     }
                 }
             )
-            .presentationCompactAdaptation(.popover)
         }
     }
 
@@ -1911,9 +1911,7 @@ struct SubtitleRowSpeakerPickerView: View {
             }
         }
         .padding(.vertical, SubtitleEditorSpeakerPickerHitTargetMetrics.cardVerticalPadding)
-        .frame(width: 210, alignment: .leading)
-        .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
-        .presentationBackground(Color.clear)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("popover.subtitle_row.speaker_picker")
     }
@@ -2013,7 +2011,10 @@ struct SubtitleEditorRowContextMenuModifier: ViewModifier {
         if segment.isGap || isEditingText || !isEnabled {
             content
         } else {
-            content.contextMenu {
+            content.taptionContextMenu(
+                title: appUILocalization.text(AppUIStrings.segmentContextMenuSplitTitle),
+                systemImage: "captions.bubble"
+            ) {
                 Button {
                     onContextAction(segment, .splitAtPlayhead)
                 } label: {

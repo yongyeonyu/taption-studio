@@ -261,7 +261,11 @@ private struct HomeRecentProjectRow: View {
             )
         )
         .accessibilityLabel(AppUIStrings.openRecentProjectAccessibility(entry.displayName))
-        .contextMenu {
+        .taptionContextMenu(
+            title: entry.displayName,
+            systemImage: "doc",
+            isEnabled: entry.sourceKind == .mediaSession
+        ) {
             if entry.sourceKind == .mediaSession {
                 Button(role: .destructive) { onRemoveMediaSession(entry) } label: {
                     Label(appUILocalization.text(AppUIStrings.recentProjectRemoveFromHistoryTitle), systemImage: "xmark.circle")
@@ -405,7 +409,7 @@ struct ProjectBrowserView: View {
             if ids.isEmpty { isSelectingProjects = false }
         }
         .overlay { projectEditorOverlay }
-        .confirmationDialog(
+        .taptionConfirmationMenu(
             uiText(pendingDeletionEntries.count > 1
                 ? AppUIStrings.projectsDeleteConfirmTitle(count: pendingDeletionEntries.count)
                 : AppUIStrings.projectCardDeleteConfirmTitle),
@@ -627,7 +631,11 @@ struct ProjectBrowserView: View {
                 .accessibilityIdentifier("button.project.edit")
             }
         }
-        .contextMenu {
+        .taptionContextMenu(
+            title: entry.displayName,
+            systemImage: "folder",
+            isEnabled: !isSelectingProjects
+        ) {
             if !isSelectingProjects {
             if !entry.isCollectionEntry {
                 Button { beginEditing(entry) } label: {

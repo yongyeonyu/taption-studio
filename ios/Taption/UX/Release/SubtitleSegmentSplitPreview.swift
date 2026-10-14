@@ -17,6 +17,9 @@ nonisolated struct SubtitleSegmentSplitPreview: Equatable, Sendable {
             return subtitles
         }
 
+        let leadingIsSilence = preview.leftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let trailingIsSilence = preview.rightText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        guard !leadingIsSilence || !trailingIsSilence else { return subtitles }
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
         let current = subtitles[index]
         let startFrame = FrameClockSync.frame(for: current.start, fps: normalizedFPS, mode: .floor)
@@ -28,7 +31,9 @@ nonisolated struct SubtitleSegmentSplitPreview: Equatable, Sendable {
                 endFrame: endFrame
             ),
             at: preview.splitFrame,
-            minimumSideFrames: minimumFrames
+            minimumSideFrames: minimumFrames,
+            leadingIsSilence: leadingIsSilence,
+            trailingIsSilence: trailingIsSilence
         ) else {
             return subtitles
         }
@@ -45,7 +50,7 @@ nonisolated struct SubtitleSegmentSplitPreview: Equatable, Sendable {
             speaker: current.speaker,
             speakerLineAssignments: current.speakerLineAssignments,
             speakerAvatarLinePerformances: current.speakerAvatarLinePerformances,
-            isGap: preview.leftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            isGap: leadingIsSilence,
             source: current.source
         )
         let right = SubtitleSegment(
@@ -60,7 +65,7 @@ nonisolated struct SubtitleSegmentSplitPreview: Equatable, Sendable {
             speaker: current.speaker,
             speakerLineAssignments: current.speakerLineAssignments,
             speakerAvatarLinePerformances: current.speakerAvatarLinePerformances,
-            isGap: preview.rightText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            isGap: trailingIsSilence,
             source: current.source
         )
 

@@ -1,4 +1,7 @@
 import AVFoundation
+import Combine
+import SwiftUI
+import UIKit
 import Foundation
 import Photos
 import Testing
@@ -6,6 +9,179 @@ import Testing
 
 @MainActor
 struct CollectionQueueOutputCoordinatorTests {
+    @Test func outputPreparationProgressAndCenteredLogStayLiveUntilDelivery() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("QueueProgress-\(UUID())")
+        let output = root.appendingPathComponent("output")
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = BatchCaptionQueueStore(rootURL: root.appendingPathComponent("queue"))
+        var job = BatchCaptionQueueJob()
+        job.items = (1...2).map { index in
+            var item = BatchCaptionQueueItem(source: .file(.init(url: root.appendingPathComponent("\(index).mov"))),
+                displayName: "\(index)-DJI_20260619150746_0075_D.MP4")
+            item.phase = .completed
+            item.hasProjectSnapshot = true
+            return item
+        }
+        job.phase = .completed
+        try await store.save(job)
+        let queue = BatchCaptionQueueCoordinator(store: store, usesContinuationLease: false)
+        await queue.restoreIfNeeded()
+        let exporter = CollectionQueueOutputCoordinator()
+        var progressValues = [Double]()
+        var stages = [CollectionQueueOutputActivity.Stage]()
+        let progressObserver = exporter.$progress.sink { progressValues.append($0) }
+        let activityObserver = exporter.$activity.sink { if let stage = $0?.stage { stages.append(stage) } }
+        defer { progressObserver.cancel(); activityObserver.cancel() }
+        exporter.pendingRequest = .init(scope: .combined, kind: .srt, destination: .files)
+        var prepared = 0
+        exporter.start(queue: queue, directory: output, prepare: { _, item in
+            prepared += 1
+            #expect(exporter.activity?.stage == .preparing)
+            #expect(exporter.activity?.filename == item.displayName)
+            #expect(exporter.activity?.position == prepared)
+            if prepared == 2 {
+                #expect(abs(exporter.progress - 0.1) < 0.00001)
+                for width in [320.0, 600.0] {
+                    let view = CollectionQueueOutputStatusView(output: exporter)
+                        .environment(\.appUILocalization, AppUILocalization(language: .korean))
+                        .frame(width: width, height: 340)
+                    let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+                    let previousKey = scene.windows.first(where: \.isKeyWindow)
+                    let window = UIWindow(windowScene: scene)
+                    let container = UIViewController()
+                    let host = UIHostingController(rootView: view)
+                    window.rootViewController = container
+                    window.makeKeyAndVisible()
+                    defer { window.isHidden = true; previousKey?.makeKey() }
+                    container.addChild(host)
+                    container.view.addSubview(host.view)
+                    host.didMove(toParent: container)
+                    host.view.frame = CGRect(x: 0, y: 0, width: width, height: 340)
+                    host.view.setNeedsLayout()
+                    host.view.layoutIfNeeded()
+                    try await Task.sleep(for: .milliseconds(100))
+                    let image = UIGraphicsImageRenderer(size: host.view.bounds.size).image { _ in
+                        host.view.drawHierarchy(in: host.view.bounds, afterScreenUpdates: true)
+                    }
+                    let directory = ProcessInfo.processInfo.environment["QEP014R459_SNAPSHOT_ROOT"]
+                        .map { URL(fileURLWithPath: $0) }
+                        ?? FileManager.default.temporaryDirectory.appendingPathComponent("QEP014R459")
+                    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                    try image.pngData()?.write(to: directory.appendingPathComponent("center-\(Int(width)).png"))
+                    #expect(abs(Double(image.size.width) - width) < 0.5)
+                }
+            }
+            return Self.identityFixture(childID: item.id, cueID: UUID())
+        }, protectEditor: {}, style: .init(), canvas: .default)
+        let deadline = Date().addingTimeInterval(10)
+        while exporter.isRunning, Date() < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(!exporter.isRunning && !queue.isForegroundDocumentLocked)
+        #expect(prepared == 2)
+        #expect(stages.contains(.preparing) && stages.contains(.verifying) && stages.contains(.delivering))
+        #expect(progressValues.contains(0.1) && progressValues.contains(0.2))
+        #expect(zip(progressValues, progressValues.dropFirst()).allSatisfy { $0 <= $1 })
+        #expect(exporter.progress == 1 && exporter.activity?.stage == .completed)
+        #expect(try String(contentsOf: output.appendingPathComponent("TaptionCollection.srt"), encoding: .utf8)
+            .components(separatedBy: "shared").count == 3)
+    }
+
+    @Test func combinedSubtitleVideoReachesEncoderAfterNoSpeechAndCaptionItems() async throws {
+        let source = try #require(Bundle.main.url(forResource: "taption_test_sample", withExtension: "mp4"))
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("QueueSubtitleVideo-\(UUID().uuidString)", isDirectory: true)
+        let output = root.appendingPathComponent("output", isDirectory: true)
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = BatchCaptionQueueStore(rootURL: root.appendingPathComponent("queue"))
+        func item(_ name: String, phase: BatchCaptionQueueItemPhase) -> BatchCaptionQueueItem {
+            var value = BatchCaptionQueueItem(source: .file(.init(url: source)), displayName: name)
+            value.hasProjectSnapshot = true
+            value.phase = phase
+            return value
+        }
+        var job = BatchCaptionQueueJob()
+        job.items = [item("2-caption.mp4", phase: .completed), item("1-silent.mp4", phase: .noSpeech)]
+        job.phase = .completed
+        try await store.save(job)
+        let queue = BatchCaptionQueueCoordinator(store: store, usesContinuationLease: false)
+        await queue.restoreIfNeeded()
+        let originalCards = queue.job.items
+        var prepared: [String] = []
+        let exporter = CollectionQueueOutputCoordinator()
+        exporter.pendingRequest = .init(scope: .combined, kind: .subtitleVideo, destination: .files)
+        exporter.start(queue: queue, directory: output, prepare: { _, item in
+            prepared.append(item.displayName)
+            let clip = makeNLESaveClip(id: item.displayName, order: 0, sourcePath: source.path,
+                startFrame: 0, endFrame: 1, sourceStartFrame: 0, sourceEndFrame: 1,
+                sourceMediaFrameCount: 236)
+            let subtitles: [SubtitleSegment] = item.phase == .noSpeech ? []
+                : [.init(index: 1, start: 0, end: 1.0 / 30, text: "통합 자막")]
+            return .init(id: item.id, name: item.displayName, clips: [clip], assets: [AVURLAsset(url: source)],
+                cues: SmartCutTimelineRequestBuilder.cues(subtitles: subtitles, fps: 30), subtitles: subtitles,
+                fps: 30, outputFPS: 30, sourceSize: CGSize(width: 320, height: 180), accessURLs: [])
+        }, protectEditor: {}, style: .init(), canvas: .default)
+        let deadline = Date().addingTimeInterval(30)
+        while exporter.isRunning, Date() < deadline { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(!exporter.isRunning && !queue.isForegroundDocumentLocked)
+        #expect(prepared == ["1-silent.mp4", "2-caption.mp4"])
+        #expect(queue.job.items == originalCards)
+        let movies = try FileManager.default.contentsOfDirectory(at: output, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == "mov" }
+        #if targetEnvironment(simulator)
+        // The simulator must reach the real encoder admission, whose hardware
+        // prerequisite is unavailable. This is not physical MOV output proof.
+        #expect(movies.isEmpty)
+        #expect(queue.message == AppUIStrings.videoHardwareEncoderUnavailableMessage)
+        #else
+        let movie = try #require(movies.first)
+        #expect(movies.count == 1)
+        let asset = AVURLAsset(url: movie)
+        let duration = CMTimeGetSeconds(try await asset.load(.duration))
+        #expect(abs(duration - 2.0 / 30) < 0.001)
+        #expect(queue.message == BatchCaptionQueueStrings.completed)
+        #endif
+    }
+
+    @Test func failedItemPreparationUnlocksOutputAndReportsTheFilename() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("QueueOutputFailure-\(UUID().uuidString)", isDirectory: true)
+        let output = root.appendingPathComponent("output", isDirectory: true)
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = BatchCaptionQueueStore(rootURL: root.appendingPathComponent("queue"))
+        var first = BatchCaptionQueueItem(source: .file(.init(url: root.appendingPathComponent("1.mov"))),
+            displayName: "1.mov")
+        first.phase = .completed
+        first.hasProjectSnapshot = true
+        var second = BatchCaptionQueueItem(source: .file(.init(url: root.appendingPathComponent("2.mov"))),
+            displayName: "2.mov")
+        second.phase = .completed
+        second.hasProjectSnapshot = true
+        var job = BatchCaptionQueueJob()
+        job.items = [second, first]
+        job.phase = .completed
+        try await store.save(job)
+        let queue = BatchCaptionQueueCoordinator(store: store, usesContinuationLease: false)
+        await queue.restoreIfNeeded()
+        let exporter = CollectionQueueOutputCoordinator()
+        exporter.pendingRequest = .init(scope: .combined, kind: .subtitleVideo, destination: .files)
+        var prepared: [UUID] = []
+        let failure = CocoaError(.fileReadNoSuchFile)
+        exporter.start(queue: queue, directory: output, prepare: { _, item in
+            prepared.append(item.id)
+            throw failure
+        }, protectEditor: {}, style: .init(), canvas: .default)
+        let deadline = Date().addingTimeInterval(3)
+        while exporter.isRunning, Date() < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(!exporter.isRunning && !queue.isForegroundDocumentLocked)
+        #expect(queue.canEditQueue)
+        #expect(prepared == [first.id])
+        #expect(queue.message == "1.mov\n\(failure.localizedDescription)")
+        #expect(try FileManager.default.contentsOfDirectory(atPath: output.path).isEmpty)
+        #expect(queue.job.items.map(\.phase) == [.completed, .completed])
+    }
+
     @Test func clonedCueIdentitiesAreStableAndIndependentInCombinedOutput() throws {
         let sharedID = UUID()
         let first = Self.identityFixture(childID: UUID(), cueID: sharedID)

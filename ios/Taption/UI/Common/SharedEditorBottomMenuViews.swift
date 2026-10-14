@@ -30,10 +30,18 @@ struct BottomMenuStatusLogView: View {
 
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.batchCaptionQueueCoordinator) private var queueCoordinator
     @State private var logState = BottomMenuStatusLogState()
     @State private var removalTasks: [UInt64: Task<Void, Never>] = [:]
 
     var body: some View {
+        if let queueCoordinator {
+            BatchCaptionQueueStatusLogView(queue: queueCoordinator, isPortraitMode: isPortraitMode,
+                layout: layout, fallback: { ordinaryLog })
+        } else { ordinaryLog }
+    }
+
+    private var ordinaryLog: some View {
         // Owner 668 screenshot fix: the whole visible group is
         // vertically centered between the boundary line above and the device
         // bottom line. Landscape keeps up to three single-line entries;

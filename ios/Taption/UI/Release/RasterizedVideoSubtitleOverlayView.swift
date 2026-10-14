@@ -399,9 +399,12 @@ struct RasterizedVideoSubtitleOverlayView: View {
                                 AppUIStrings.speakerAvatarEditAccessibilityLabel
                             )
                         )
-                        .popover(
+                        .taptionPopupMenu(
+                            title: appUILocalization.text(AppUIStrings.speakerAvatarPerformanceTitle),
+                            systemImage: "person.crop.circle",
                             isPresented: avatarPickerBinding(for: region.lineIndex),
-                            arrowEdge: .bottom
+                            identifier: "speaker_avatar.performance_menu",
+                            cardWidth: 472
                         ) {
                             SpeakerAvatarQuickPickerView(
                                 segment: segment,
@@ -416,8 +419,6 @@ struct RasterizedVideoSubtitleOverlayView: View {
                                 )
                                 avatarPickerLineIndex = nil
                             }
-                            .presentationCompactAdaptation(.sheet)
-                            .presentationDetents([.medium, .large])
                         }
                     }
                 }

@@ -2,6 +2,85 @@
 
 `temp.md`에 남은 요청별 수용 기준을 둔다. 이 파일은 아직 판정하지 못한 조건과 근거 위치만 기록한다. 완료된 구현·배포·검사 상세는 각 `ios/Reports/` 산출물과 Git 기록에 있다. 시뮬레이터 통과를 실기기 동작으로 간주하지 않는다.
 
+## REL014X465 · main 통합 커밋·TestFlight 327 배포
+
+- 대표님이 워크트리 클린·main 커밋/푸시 후 TestFlight 빌드업을 명시적으로 승인했다. INT014W464의 66개 입력과 현재 파일이 모두 일치하고, 새 버전 소유 파일·활성 릴리스 노트·배포 기록만 추가 변경한다.
+- 원격 fetch 후 main과 upstream/main은 `aaf1b063044b937d45dd85126696d91e4d741c9e`로 일치한다. ASC 최신 326 VALID와 지정 Internal 그룹을 확인해 00.03.23 (327)을 절단했다. GitHub 보호/rules API는 403이며 check runs/status contexts는 0이다. 보호/CI 통과를 주장하지 않는다.
+- 327 정적 버전·문서 검사 PASS 및 `TaptionTests/versionMatchesCurrentReleaseCheckpoint()` 정확 1/1 PASS·실패/스킵/누락 0·zero-execution PASS. 3,901개 입력은 실행 전후 일치하며 실제 Swift 5/전체 Xcode 27 호환 플래그/index 비활성화를 확인했다.
+- 기존 통합 UI 및 집중 검사 근거를 재사용하며 기존 MNU 검사 실패 1개와 실기기 미확인 조건은 유지한다. 새 후보 체크포인트, archive/IPA, 업로드와 Internal 배포 결과는 `ios/Reports/REL014X465/`에 개별 기록한다. 배포 결과 문서 커밋은 앱 소스 SHA와 구분한다.
+
+## INT014W464 · 팝업 인계·현재 main 통합 준비
+
+- 현재 main의 변경 66개 경로를 한 변경 세트로 대조했다. 수신 시 MNU 25개 파일 해시가 모두 맞으며 VAD 검증 이후 공유 소유자 등 7개 경로의 추가 차이를 검토했다. 앱 코드는 추가 수정하지 않고 현재 QFL 흐름을 보존했다.
+- 현재 정본 앱·검사 컴파일 및 최신 대기열 시작/저장 UI 정확 selector 1/1 PASS·실패/skip/누락 0, zero-execution gate PASS다. 3종 동시 선택·SRT 전용·시작 전 카드·native 폴더 진입/취소, 취소 후 draft/ready 3개를 확인했다. 최초 실패는 stopped fixture에서 Start를 찾은 검사 전제 오류였고 fixture만 수정해 통과했다.
+- 고정 3,449개 입력 해시, 실제 Swift 5/Lifetimes 전체 플래그와 고정 의존성이 일치한다. 지역화·문서·공백 검사 PASS. 완료한 통합 준비 항목은 temp.md에서 제거하되 MNU의 기존 검사 1 FAIL 및 삭제/홈/화자 메뉴·물리 검증 조건은 그대로 유지한다.
+- 근거: `ios/Reports/INT014W464/result.md`, `integration-scope.json`, `selector-proof.json`, `source-integrity.json`, `images-r2/`. 신규 파일을 포함한 검증 입력 66개 overlay를 보존하고 이번 전용 시뮬레이터만 제거했다. 원본/기존 변경·다른 시뮬레이터·기존 공용 빌드 캐시는 보존했다. 준비만 수행했으며 stage/commit/push·새 버전·설치/배포는 하지 않았다.
+
+## MNU014S460 · 기본 팝업 메뉴의 프로젝트 카드 스타일
+
+- 구현: 선택·확인·길게 누르기 메뉴 호출부 25곳을 공통 제목/닫기/아이콘·테두리 행/바깥 탭 카드로 전환했다. 기본 선택 메뉴 0곳, 선택 항목 없는 경고 설명 팝오버 1곳을 확인했다. 원본·프로젝트·FPS/자막 시간과 기존 작업·콜백을 보존했다.
+- 근거: 최종 앱/검사 컴파일과 지역화·문서·공백 검사 PASS. 집중 검사 정확 17개 실제 실행 중 16 PASS/1 FAIL, skip/누락 0이다. 실패는 HEAD와 일치하는 기존 소음 필터 화면/검사의 기대값 불일치다. iPad 출력 selector 1 PASS(동일 묶음의 삭제 확인 1 FAIL은 분리), iPhone 출력 selector 1/1 PASS. 네 출력 메뉴와 SRT/WebVTT·위쪽 배치·바깥 탭·폴더 진입/취소를 확인했다. `ios/Reports/MNU014S460/result.md`, `selector-proof.json`, `menu-inventory-final.json`, `images/`.
+- 미완료: 삭제 버튼 입력 뒤 메뉴가 열리지 않아 취소/완료 항목만 제거를 검증하지 못했다. 고정 사본의 기존 시스템 확인창 대조도 같은 진입 실패다. 길게 누르기 검사는 홈 입력이 editor에 남아 메뉴 단계 미실행이다. 이 원인과 개별 화자/아바타 메뉴 입력·실기기 설치/관측은 미완료로 temp.md에 남긴다. 실패 결과/계층/로그를 보존했으며 PASS로 바꾸지 않는다.
+- 무결성/범위: 허용 25개 경로와 보고서에만 이 실행의 변경을 기록했다. QFL의 정본 출력 흐름은 보존하며 이 실행의 이전 계약 출력 UI 검사를 QFL 전체 검증으로 사용하지 않는다. 이번 stage/commit/push·버전 상승·실기기 설치·업로드는 없다.
+- 메인 인계: 대표님의 직접 요청으로 `10/13 메인 개발` 채팅(`01a13353-a28f-7a62-987b-8da9534e90f0`)에 구현·25개 경로/해시·공유 파일 통합 기준·검증/미완료 조건을 전달했다. 같은 main 정본을 기준으로 승인된 전체 변경 세트를 통합·커밋하도록 준비할 수 있게 인계했으며 전송 도구 성공을 확인했다. 인계 직전 기록과 현재 25개 경로 해시는 일치했고, 이 인계 기록 외 추가 소스 변경은 없다.
+
+## VAD014V463 · VAD 표시와 기본 파형 갱신
+
+- 원인/수정: 기본 파형의 보존 화면 식별값에서 VAD 표시 구간이 빠져 있었다. 실제 표시 구간의 기존 병합 서명을 포함해 ON/OFF·늦은 결과·경계 변경이 재생/스크롤 없이 갱신되게 했다. 숨긴 결과·원본 파형 fingerprint·구간/스냅/자막·FPS는 보존한다.
+- 근거: 수정 전 화면 검사 1개 FAIL로 VAD 누락을 재현했다. 수정 후 고유 집중 selector 5개 최종 PASS(r1의 4개+화면 fixture 보정 후 r2의 1개), 실패/스킵/누락 0·zero-execution gate PASS. 실제 기본 파형 캡처에서 켜기/끄기·분석 결과 도착·동일 개수의 구간 이동을 확인했다. 초기 검사 초기화 순서 오류와 화면 밖 fixture 오류는 앱 실패와 구분했다. `ios/Reports/VAD014V463/result.md`, `selector-proof.json`, `images/`.
+- 무결성: 고정 입력 3,449개·현재 app/tests 2,562개 해시, 고정 의존성 및 실제 Swift 5/Lifetimes 전체 인자가 일치한다. 기존 더티 변경을 유지했다. 문서/공백 검사 PASS이며 앱·검사 빌드 및 마지막 xcodebuild exit 0이다.
+- 정리: 허용 경로 5개 외 변경·stage 0이며 이전 파형 dirty 변경도 SHA로 보존을 확인했다. 검증 소스 overlay/근거를 남기고 이번 비활성 사본/DerivedData 약 4.61GB만 제거했다. `final-scope-audit.json`·`cleanup.json`.
+- 남은 조건: 실제 iPad 설치/readback과 사용자 원본의 표시·저장/재열기·장시간 분석/취소/발열. 결정적 표시 fixture의 시뮬레이터 검사를 실제 인식 품질·물리 동작으로 간주하지 않는다. VAD013D433의 기존 조건도 유지한다. 버전 326 유지, commit/push·기기 설치·TestFlight 미실행이다.
+
+## SGF014U462 · 무음 세그먼트 최소 길이 1프레임
+
+- 현재 재현: HEAD `aaf1b063044b937d45dd85126696d91e4d741c9e`·00.03.22 (326)의 일반 타임라인 gap/무음 자체 분할은 1프레임을 지원한다. 알려진 짧은 영상의 인식/placeholder 길이는 최소 1초로 늘어났고, 자막의 빈 쪽 분할은 0.1초로 제한됐다. 관측 경로가 자동 생성/수동 편집 중 어디인지는 질문 대기다.
+- 수정 전 근거: 고정 소스에서 정확 selector 5개 실제 실행, 0 PASS/5 FAIL/skip 0·누락 0, zero-execution gate PASS. 1프레임 무음 분할과 1초 미만 인식/무음 길이 assertion으로 제한을 재현했다. 수정 전 입력 3,446개 해시가 일치했다. `ios/Reports/SGF014U462/red-selector-proof.json`, `red-r1-summary.json`, `source-integrity-r1.json`.
+- 구현/검증: 알려진 짧은 영상의 1초 하한을 없애고, 분할 어댑터·미리보기·확정에서 무음 1프레임과 실자막 0.1초를 구분했다. 패키지 API·기존 자동 간격 정렬·컷/무음 제거 설정은 보존한다. 수정 후 새 5개와 관련 회귀 11개 모두 PASS(실패·스킵·누락 0), zero-execution gate PASS, xcodebuild exit 0이다. 4가지 FPS의 1프레임 생성·미리보기/확정·sidecar JSON 왕복·Undo, 짧은 범위 거부와 일반 길이 초기화를 확인했다. 최종 고정 입력 3,446개·현재 관련 소스/검사 6개 해시, 고정 의존성 및 실제 Swift 5/Lifetimes 전체 플래그가 일치한다. 근거: `ios/Reports/SGF014U462/result.md`, `green-selector-proof.json`, `green-r2-summary.json`, `source-integrity-final.json`.
+- 남은 조건: 정확한 사용자 관측 경로, 실제 iPad/iPhone의 짧은 원본 생성/1프레임 분할·Undo·저장/재열기 관측. 기기 설치·커밋/푸시·버전 상승·업로드는 하지 않았다. 별도 QFL 출력 구조 질문을 이 수정으로 닫지 않는다.
+
+## QFL014T461 · 대기열 전체 출력 선택과 시작·저장 흐름 단순화
+
+- 구현: 3종 영상 다중 선택과 선택 배경, 전부 해제 시 SRT만, SRT 폴더 및 선택 영상별 폴더/앨범을 시작 전에 확인한다. 큐 전체의 성공 원본을 각각 저장하고 완료 자막은 재사용한다. 새 transient run owner가 잠금·취소·재개·보안 접근과 SRT 우선 직렬 출력을 소유하며 저장 스키마는 보존한다.
+- 최종 검증: 고유 집중 selector 10개 PASS·누락 0(r3의 영향 없는 3개와 r4의 7/7), iPad 시뮬레이터 UI 1/1 PASS. 최종 실패·스킵 0, 두 zero-execution gate PASS. 실제 개별 SRT 2개와 빈 무음 SRT, 출력 목적지/순서, 완료 재사용, 1회 재시도·다음 항목, 취소/늦은 권한/출력 실패, 일시 정지/재개를 검증했다. 3종 선택 배경·SRT 전용 상태·위쪽 팝업·시스템 폴더 취소를 확인했다. 지역화·문서·공백 검사 PASS.
+- 무결성/실패 기록: 고정 3,448개와 현재 app/tests 2,561개 입력, HEAD/정본/사본 Package.resolved가 일치한다. 실제 Swift 5/Lifetimes 전체 인자와 index 비활성화를 확인했다. r1/r2 컴파일 실패는 helper 복구/검사 actor 지정으로 수정했고, r3의 2개 fixture 실패는 체크포인트 검증값을 보완했다. UI r1의 배경 취소 오선택은 native navigation bar selector로 수정했다. 모두 근거를 보존했다.
+- 근거: `ios/Reports/QFL014T461/result.md`, `selector-proof.json`, `ui-selector-proof.json`, `source-integrity-final.json`, `images/`. 영상 순서의 모의 출력기 검사를 실제 MOV/Photos 완료로 간주하지 않는다. 실기기 설치·3종 영상 완주·앨범/외부 폴더 전달·싱크는 미검증으로 temp.md에 남긴다. main/upstream 로컬 HEAD는 `aaf1b063044b937d45dd85126696d91e4d741c9e`, 소스 00.03.22 (326)이며 이번 커밋·푸시·버전 상승·실기기 설치·업로드는 없다.
+- 정리: 고정 입력 archive 해시 검증 뒤 이 작업의 비활성 빌드/사본 약 4.60GB와 전용 시뮬레이터 fixture만 제거했다. source·기록·xcresult·기존 프로젝트·다른 세션은 보존했다. 허용 경로 18개, 예상 밖 변경 0, index 비어 있음. `cleanup.json`·`final-scope-audit.json`.
+
+## QEP014R459 · 자막 영상 출력 비용·진행률·가운데 로그
+
+- 실기기 근거: 2026-10-14 08:23 KST 무선 iPad 컨테이너 로그/설치 readback은 00.03.22 (326), SHA `8ba9ea974a98d8e53921c8f4007d0c0d7ff5b56f`다. 최신 세션 `2567EF91-5D0C-4921-83DF-B2F4964C112A`의 08:18:57~08:23:00에는 출력 전용 이벤트가 없어 새 하드웨어 대기 시간을 확정할 수 없다. 323 iCloud 로그는 제외했고 이전 07:48 구성 실패 근거는 QEX 기록과 구분했다. `ios/Reports/QEP014R459/device-diagnosis.json`.
+- 구현/소스 검증: 검증된 sidecar의 자막 출력 사본으로 재생/파형 준비를 생략하고, 정지 자막은 경계에서만 평가한다. 애니메이션 아바타·번역/불일치 fallback·FPS/타임스탬프/마지막 프레임/alpha 품질 계약은 유지했다. 준비 파일 수·렌더 완료량·검증/저장 단계로 진행률을 갱신하고 저장 완료 전 100%를 금지했다. 가운데 파일/순번·단계·시간·프레임·실패 사유와 JSONL 진단을 추가했다. 지역화 생성/문서/공백 검사 PASS, 새 persistence schema는 없다.
+- 실행 근거: r4 10개 실행·8 PASS/2 FAIL/skip 0 이후 빈 번역 sidecar guard와 화면 캡처 검사 원인을 수정해 해당 r5 2개만 PASS했다. 정확 selector 10개 최신 결과가 모두 PASS이며 누락 0, r5 zero-execution gate PASS다. 고정 입력 3,446개·현재 관련 소스 15개 해시 일치, 정본/사본/HEAD의 18개 의존성 동일, Swift 5/Lifetimes 전체 플래그와 index 비활성화를 확인했다. `selector-proof.json`, `focused-r4-summary.json`, `focused-r5-summary.json`, `zero-execution-r5.json`, `source-integrity-final.json`(해당 Reports 안).
+- 개선/표시 근거: 60초 정지 자막 fixture의 3,600프레임 서명이 동일하며 평가 횟수 3,600→60(98.33% 감소), 동일 입력 3회 CPU 계산 중앙값 299.612→2.563ms였다. 전체 영상 출력/하드웨어 시간·발열·메모리 개선율로 외삽하지 않는다. UIKit 호스팅 320/600pt 캡처에서 긴 DJI 파일명·준비 단계·10% 부분 막대·단계 시간·취소를 확인했다. `evaluation-benchmark.json`, `images-r5/center-320.png`·`center-600.png`.
+- 남은 gate: 수정 후보의 실제 iPad 설치 후 i7 통합 MOV 생성 완료, 같은 입력의 전체 시간/peak memory/발열, 자막·아바타·투명도·길이/싱크, 앨범/폴더 전달과 가운데 로그 관측이 남았다. 이번 소스는 설치/업로드되지 않았으며 Git commit/push·버전 상승도 하지 않았다. 초기 검증 실패/추가 진단 지연과 모든 최종 근거는 `ios/Reports/QEP014R459/result.md`에 보존했다.
+
+## QEX014P458 · iPad 통합 자막 영상 출력 준비 정지
+
+- 실기기 근거: 2026-10-14 동적 조회한 iPad Pro 12.9-inch 6th generation의 앱 readback은 00.03.22 (326)이다. 최신 세션 `286CAF53-7333-4FA0-B567-5D5906D943B2`의 app_launched SHA는 `8ba9ea974a98d8e53921c8f4007d0c0d7ff5b56f`다. 07:48:22 cut-input snapshot 생성으로 메뉴 요청의 준비 진입을 확인했다. 07:48:23 cached preview 1개를 사용한 구성 실패와 home cleanup 2파일·435,285바이트 삭제가 겹쳤다. 첫 항목은 DJI 0074·무음·47프레임/59.94 FPS이며 전체 20항목 중 무음 3개다. 최신 iCloud 자료는 323이라 제외하고 현재 app-container 로그를 수집했다.
+- 원인/수정: headless worker의 per-item exit가 공용 캐시 정리를 예약하는 경합을 기존 worker 역할 guard로 막았다. 구성 실패가 waveform placeholder를 loading에 두는 경로에는 현재 generation/request 소유권을 확인한 terminal failed/cancelled 게시를 추가했다. 준비 대기는 이를 실패/취소로 반환하며 출력 잠금을 풀고 실패 파일명을 표시한다. 출력 시작·항목 준비·배치·renderer·전달·종료/실패에 operation ID와 단계·NSError domain/code/하위 오류를 기록한다. 프레임/FPS/자막 시각·원본·프로젝트·인식/재시도 정책은 유지한다. 326의 하위 AVFoundation 오류 코드는 기존 로그에 없어 복원할 수 없다.
+- 검증: 소스 고정·owner-aware 빌드 잠금·Swift5/disable-sandbox/Lifetimes/bare-slash-regex 플래그의 iPad 시뮬레이터 빌드 및 r1 13/13·r2 2/2 PASS, 실패·스킵 0이다. 괄호를 포함한 모든 요청 selector를 xcresult와 맞췄고 누락 0, 고유 selector 14개다. 양쪽 zero-execution gate PASS, 소스 3,890개 해시 일치, 이전 dirty 소스 18개의 기존 내용을 보존했다. 일반 Home은 실제 캐시 파일을 지우고 worker는 같은 파일을 유지하는 부정 대조, 실제 detached 미디어 구성 실패·이미 대기 중인 준비의 종료·새 요청 보호·취소, 무음 첫 항목 뒤 통합 자막 영상의 실제 encoder admission, 통합 SRT/WebVTT 저장/원본 카드 보존을 확인했다.
+- 제한: 시뮬레이터는 hardware encoder unavailable을 정상 반환한 경로까지 증명하며 실제 MOV 생성 성공이 아니다. 수정 앱의 iPad 설치·통합 출력 완료·길이/청취/싱크·앨범/폴더 저장은 미실행이므로 temp.md에 남긴다. 이번 iPad 작업은 읽기뿐이며 신규 버전·커밋·푸시·설치·배포는 없다. 소스 HEAD는 `aaf1b063044b937d45dd85126696d91e4d741c9e`이고 326을 유지한다. 현재 로그·필요한 작은 프로젝트/설정 사본·xcresult·검증 영수증은 `ios/Reports/QEX014P458/`에 보존한다. 상세: `result.md`·`diagnosis.json`·`selector-proof-r1.json`·`selector-proof-r2.json`.
+
+## QLG014N457 · 대기열 하단 현재 작업 로그
+
+- 구현: 대기열 coordinator의 transient activity가 파일 순번/이름과 준비·VAD·인식·컷·화자·번역·체크포인트·자막 저장 상태를 소유한다. 기존 shared footer 환경의 coordinator를 관찰해 진행 중/일시 정지 상태의 현재 작업을 표시하며 일반 로그가 이를 밀어내지 않는다. 같은 semantic 값/5% bucket은 중복 게시하지 않는다. 파일 정보는 시도 시작 때 캐시하고 progress tick마다 전체 큐를 검색하지 않는다.
+- 실제 진입 근거: Whisper runtime의 모델 워밍·구간 오디오 준비·언어 판단·실제 decode range와 자막 결과 처리를 관측한다. 공유 전체 오디오 캐시 생성은 기존 ContentViewModel 실행의 composition 콜백만 연결한다. 준비용 display pulse로 인식 구간/퍼센트를 만들지 않는다. stream은 observer를 한 번 캡처하며 job/item/run/attempt 일치·토큰별 해제로 이전 재시도/다음 파일의 늦은 콜백을 거부한다. 설정·인식 옵션·본문·FPS/타이밍·저장/재시도 정책·원본은 유지한다.
+- 검사: `focused-r1.xcresult` 정확 10/10 PASS·fail/skip 0, 실제 모델 준비 진입/없는 모델의 예상 실패 검사는 `focused-r2.xcresult` 정확 1/1 PASS다. `selector-proof.json`에서 괄호를 포함한 서로 다른 11개 selector를 전부 맞췄고 누락/비통과 0, 양쪽 zero-execution gate PASS다. 지원 플래그 Swift5/disable-sandbox/Lifetimes/bare-slash-regex의 expanded compile command를 확인했고 동작 소스를 고정했다. 기존 retry/checkpoint/콜드 복원과 중단/취소를 포함한다.
+- 표시: 영어/한국어 실제 template 치환, 긴 `DJI_20260619150746_0075_D.MP4`와 `음성 인식 · 00:30–01:00`의 가로/세로 SwiftUI 렌더를 확인했다. `footer-landscape.png`·`footer-portrait.png`는 iPad 시뮬레이터 hosted unit test의 ImageRenderer 출력이며 실제 사용자 큐/기기 터치 관측이 아니다. 출처/전체 결과: `ios/Reports/QLG014N457/result.md`. 지역화 check·diff check PASS, 예상 범위 밖 변경 0.
+- 제한: 새 앱의 실제 iPad 처리·파일 전환·단계/구간 표시·지연/중단/재시도는 미관측이다. 실기기 설치/버전 readback·배포는 이번 범위에서 실행하지 않았다. 기존 temp/test 정리 기록과 원본/프로젝트를 보존했고 main HEAD `aaf1b0630`·버전 00.03.22 (326)을 유지한다. 소스는 미커밋이다. 검사 후 이번 실행의 전용 DerivedData 약 4.1GB만 정리하고 xcresult·로그·이미지·소스 근거는 유지한다.
+
+## CLN014M456 · 2026-10-14 소스 보존 및 산출물 정리
+
+- 시작/범위: `main`과 로컬 `upstream/main`은 `aaf1b063044b937d45dd85126696d91e4d741c9e`, 초기 dirty 0, 추가 워크트리 0, 버전 00.03.22 (326). 삭제 전 VCS·디렉터리 크기·열린 파일·프로세스·빌드 잠금·시뮬레이터 앱/데이터 컨테이너를 확인하고 실제 삭제 경로를 고정했다.
+- 삭제: `ios/Reports`·`handoff`의 미추적 빌드/아카이브/IPA/xcresult/로그·생성 출력과 세 패키지(CoreEngine, ThemeKit, FileSupportKit)의 `.build` 등 저장소 타겟 30,093개(디렉터리 포함), Xcode의 전용 `taption-*` DerivedData 61개·`/tmp/taption-qex013p429-derived`를 제거했다. 외부 임시 DerivedData의 WorkspacePath는 이 저장소로 확인했다. `/tmp/sg-dd/{Build,Logs,TestResults}` 3개는 다른 프로젝트의 owner-aware 잠금이 해제된 뒤 제 소유 잠금을 잡고 열린 파일이 없음을 다시 확인해 제거·잠금 반환했다. 외부 타겟은 합계 65개다. 공용 SourcePackages/SDK/Module/Compilation 캐시는 유지했다. 보관된 원시 로그/xcresult/아카이브가 삭제된 과거 보고서는 당시 기록이며 새 실행 증거가 아니다. 추적된 검증 소스·fixture/보존 기록, 보고서 텍스트·일부 간결한 판정/해시 영수증은 유지했다.
+- 시뮬레이터: `listapps`와 각 앱의 app/data 컨테이너를 읽어 전용 기기에는 다른 제3자 앱이 없음을 확인했다. `023E6D0E-B678-4239-8E6D-C79FF4BC1DEF`, `40489265-CA76-4F54-A051-A1F54F01741B`, `91500272-D261-40FD-B779-EE1835E670E3`, `9A9B8A89-20D0-4E44-BE25-525DEC18107B`의 Taption 이름 기기 4개를 shutdown/delete했다. 공유 기기 3개(DBF0A437, B533347D, 725880B6 접두사)에서는 `com.taption.studio`·`com.taption.studioUITests.xctrunner`만 uninstall하고 원래 부팅 상태를 복원했다. 전용 CutBench 앱도 기기 삭제에 포함됐다. 재조회에서 삭제 기기·대상 앱 번들 잔여 0, 보존 기기 누락 0을 확인했다. iPad 실기기는 이번 정리의 설치·삭제·실행 대상이 아니다.
+- 1차 보존/검증: 쓰기가 필요한 temp/test 두 기록을 제외한 보존 파일 58,082개 SHA256/심볼릭 링크 값이 최종 삭제 후 모두 일치했다(변경·누락 0). 앱/검사 소스·빌드 정의·필수 리소스·Git 이력·사용자 프로젝트/설정/자막 사본을 보존했다. 실제 삭제 타겟 30,158개 잔여 0, 패키지 `.build`·전용 Xcode DerivedData·시뮬레이터 대상 앱과 삭제 전 app/data 컨테이너 잔여 0, HEAD/버전 불변·`git diff --check` PASS다. 변경 경로는 temp/test 기록으로 제한하며, 커밋·푸시·배포·새 빌드는 수행하지 않았다. 이전 소스 검사·설치·실제 동작·App Store 판정을 합치거나 미완료 조건을 닫지 않는다.
+- 1차 크기 관측(GiB): 저장소 68.582→7.991, Reports 65.410→7.006, handoff 1.924→0.010, Xcode DerivedData 1.587→0.000(공용 작은 stub은 유지), 전용 QEX 임시 DerivedData 4.419→0, `/tmp/sg-dd` 7.012→1.819(공용 캐시만 유지), 전체 Simulator Devices 39.533→23.115. 고유 확인 범위 사용량 감소 합계는 약 88.207GiB다. 같은 시점 파일시스템 여유 공간은 46.226→132.118GiB(+85.892GiB)였으며, APFS 공유 블록·다른 동시 작업을 포함하는 전후 관측값이다.
+- 공용 경로/1차 근거: 다른 프로젝트의 owner-aware 잠금(PID 57474, ShotGuide 물리 benchmark)은 실제 해제까지 보존했으며 탈취·삭제하거나 다른 프로세스를 종료하지 않았다. `/tmp/sg-dd`의 공용 SourcePackages/SDK/Module/Compilation 캐시, 다른 시뮬레이터·공용 runtime, 다른 프로젝트·휴지통은 삭제하지 않았다. 1차 감사용 임시 폴더 약 34MiB도 제거하고, 당시 간결한 판정은 `ios/Reports/CLN014M456/verification.json`(2,977바이트)에 남겼다.
+- 추가 승인/완료: 2026-10-14 대표님이 “보존 사본도 삭제”를 선택해 `ios/Reports`의 과거 사용자 프로젝트·자막·설정 사본과 연결된 `.assets` 삭제를 승인했다. 미추적 사본 파일 33,353개(논리 크기 7,144,871,862바이트·6.654GiB)와 빈 디렉터리 9,997개를 제거했고 삭제 대상 잔여 0이다. 고정 allowlist와 열린 파일을 대조해 대상 open handle 0을 확인했다. 검증 소스·추적 fixture·간결한 결과 기록과 QLG014N457 근거는 제외했다.
+- 후속 보존/크기: temp/test를 제외한 기존 소스·필수 파일 3,890개와 보존 검증 파일 21,064개의 SHA256/링크 값 일치, 변경·누락 0이다. 최근 QLG014N457 근거 123개도 전부 보존했다. 저장소 사용량 8.003→1.274GiB, Reports 7.017→0.287GiB로 이번 고유 경로 감소는 6.730GiB다. 여유 공간 133.866→140.608GiB는 APFS·다른 작업을 포함한 전후 관측이다. HEAD/버전과 기존 미커밋 대기열 로그 소스는 불변이며 실기기·공용 캐시·다른 기기에 작업하지 않았다. 최종 Git 변경 경로는 정리 전과 같은 20개이고 공백 검사 PASS, 문서 검사 75 Markdown·19 링크·9 skill·3 wrapper PASS다. 새 빌드/설치/업로드/커밋/푸시 없이 CLN014M456을 temp.md에서 제거했고 대기열 실제 기기 검증 조건은 유지한다. 후속 감사용 임시 폴더도 제거했다. 근거: `ios/Reports/CLN014M456/copies-cleanup.json`·`documentation-check.log`.
+
 ## 화면·입력
 
 - `QEP013B448`: 6개 소스 구현과 대기열/메뉴/출력 집중 검사 132/132, 최종 전원 분류·미리보기·실패 기록 iPhone 8/8을 통과했다. iPad·iPhone 각각 하단·두 슬라이더 조작/재열기·출력 위 팝업/폴더 피커의 정확한 3개 selector별 PASS. 후속 `REL013C449`의 00.03.19 (323)은 버전 체크포인트 1/1, archive/IPA 버전·dirty 소스·서명 확인을 거쳐 TestFlight `VALID`·`IN_BETA_TESTING`, Internal 그룹 연결·테스터 1명 가시성을 확인했다. 동일 앱 소스를 후속 main 커밋 `9839486d1`로 정상 푸시하고 원격 SHA 일치·깨끗한 작업 트리를 확인했다. IPQ013H454의 324 물리 설치/readback·VAD/자막 20개 완료 후에도 실제 충전 미연결 VAD→STT→컷·영상/자막 화면 전환·실시간 표시·청취·싱크·앨범/폴더 출력은 남긴다. 게시/자원 로그를 motion·청취 관측으로 바꾸지 않는다. 근거: `ios/Reports/QEP013B448/result.md`, `ios/Reports/REL013C449/result.md`, `ios/Reports/GIT013D450/result.md`, `ios/Reports/IPQ013H454/result.md`.

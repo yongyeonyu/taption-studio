@@ -117,18 +117,34 @@ nonisolated enum SubtitleSegmentInteractionEngineAdapter {
     static func splitRange(
         _ range: SubtitleBoundaryFrameRange,
         at proposedFrame: Int,
-        minimumSideFrames: Int
+        minimumSideFrames: Int,
+        leadingIsSilence: Bool = false,
+        trailingIsSilence: Bool = false
     ) -> (
         leading: SubtitleBoundaryFrameRange,
         trailing: SubtitleBoundaryFrameRange
     )? {
+        // The app's reading-duration minimum applies to text, not silence.
+        // Admit each empty half at one frame before using the engine split.
+        var boundedFrame = proposedFrame
+        var engineMinimum = minimumSideFrames
+        if leadingIsSilence || trailingIsSilence {
+            let textMinimum = max(1, minimumSideFrames)
+            let leadingMinimum = leadingIsSilence ? 1 : textMinimum
+            let trailingMinimum = trailingIsSilence ? 1 : textMinimum
+            let (requiredFrames, overflowed) = leadingMinimum.addingReportingOverflow(trailingMinimum)
+            guard !overflowed, range.endFrame - range.startFrame >= requiredFrames else { return nil }
+            boundedFrame = min(max(range.startFrame + leadingMinimum, proposedFrame),
+                               range.endFrame - trailingMinimum)
+            engineMinimum = 1
+        }
         guard let result = PackagedSubtitleSegmentEditPolicy.split(
             range: PackagedSubtitleSegmentFrameRange(
                 startFrame: range.startFrame,
                 endFrame: range.endFrame
             ),
-            at: proposedFrame,
-            minimumSideFrames: minimumSideFrames
+            at: boundedFrame,
+            minimumSideFrames: engineMinimum
         ) else {
             return nil
         }

@@ -1,10 +1,98 @@
 import Foundation
+import SwiftUI
+import UIKit
 import Testing
 @testable import Taption
 
 @MainActor
 @Suite(.serialized)
 struct BatchCaptionQueueCoordinatorTests {
+    @Test func footerRendersCurrentFileRangeInPortraitAndLandscape() async throws {
+        let fixture = try await Fixture.make(itemCount: 1, firstItemName: "DJI_20260619150746_0075_D.MP4")
+        let c = fixture.coordinator
+        var rendered = 0
+        c.runner = { _, item, _ in
+            let context = try #require(c.activityContext)
+            c.reportActivity(.recognizing, context: context, range: .init(start: 30, end: 60))
+            for portrait in [false, true] {
+                let footer = BatchCaptionQueueStatusLogView(queue: c, isPortraitMode: portrait,
+                    layout: BottomMenuStatusPresentation.standardLayout, fallback: { Text("Unexpected fallback") })
+                    .environment(\.appUILocalization, AppUILocalization(language: .korean))
+                    .frame(width: portrait ? 320 : 420, height: 90)
+                let renderer = ImageRenderer(content: footer)
+                let image = try #require(renderer.uiImage)
+                #expect(image.size.width == (portrait ? 320 : 420))
+                #expect(image.size.height == 90)
+                if let png = image.pngData() {
+                    let directory = ProcessInfo.processInfo.environment["QLG014N457_SNAPSHOT_ROOT"]
+                        .map { URL(fileURLWithPath: $0, isDirectory: true) }
+                        ?? FileManager.default.temporaryDirectory.appendingPathComponent("QLG014N457", isDirectory: true)
+                    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                    try png.write(to: directory.appendingPathComponent(portrait ? "footer-portrait.png" : "footer-landscape.png"))
+                }
+                rendered += 1
+            }
+            var complete = item; complete.phase = .completed; return complete
+        }
+        c.start()
+        try await Self.waitUntil { c.job.phase == .completed && !c.isStopping }
+        #expect(rendered == 2)
+        await fixture.cleanup()
+    }
+
+    @Test func footerActivityRejectsPriorRetryAndPreviousFileContexts() async throws {
+        let fixture = try await Fixture.make(itemCount: 2)
+        let c = fixture.coordinator
+        var old: BatchCaptionQueueActivity.Context?
+        var attempts = 0
+        c.runner = { _, item, _ in
+            attempts += 1
+            let context = try #require(c.activityContext)
+            c.reportActivity(.recognizing, context: context, range: .init(start: 30, end: 60))
+            #expect(c.activity?.filename == item.displayName)
+            #expect(c.activity?.position == (item.id == c.job.items[0].id ? 1 : 2))
+            if let old {
+                let before = c.activity
+                c.reportActivity(.loadingModel, context: old)
+                #expect(c.activity == before)
+            } else { old = context }
+            if attempts == 1 { throw QueueRunnerError.expectedFailure }
+            var completed = item; completed.phase = .completed; return completed
+        }
+        c.start()
+        try await Self.waitUntil { c.job.phase == .completed && !c.isStopping }
+        #expect(attempts == 3)
+        #expect(c.activity?.filename == "Clip-1.mov")
+        #expect(c.activity?.operation == .completed)
+        let before = c.activity
+        c.reportActivity(.recognizing, context: try #require(old), range: .init(start: 400, end: 500))
+        #expect(c.activity == before)
+        await fixture.cleanup()
+    }
+
+    @Test func pausedOrDismissedQueueRejectsLateActivity() async throws {
+        let fixture = try await Fixture.make(itemCount: 1)
+        let c = fixture.coordinator
+        var context: BatchCaptionQueueActivity.Context?
+        c.runner = { _, item, _ in
+            context = c.activityContext
+            c.reportActivity(.vad, context: try #require(context), fraction: 0.25)
+            try await Task.sleep(nanoseconds: 5_000_000_000)
+            return item
+        }
+        c.start()
+        try await Self.waitUntil { context != nil }
+        c.pause()
+        #expect(c.activity?.operation == .paused)
+        c.reportActivity(.recognizing, context: try #require(context), range: .init(start: 1, end: 2))
+        #expect(c.activity?.operation == .paused)
+        try await Self.waitUntil { !c.isStopping }
+        c.stop()
+        c.reportActivity(.vad, context: try #require(context), fraction: 0.9)
+        #expect(c.activity == nil)
+        await fixture.cleanup()
+    }
+
     @Test func automaticRetryReusesCheckpointRejectsOldAttemptAndThenAdvances() async throws {
         let fixture = try await Fixture.make(itemCount: 2)
         let c = fixture.coordinator
@@ -1865,7 +1953,8 @@ struct BatchCaptionQueueCoordinatorTests {
         }
 
         static func make(itemCount: Int, includeSettings: Bool = true,
-                         firstItemCompleted: Bool = false, zeroDuration: Bool = false) async throws -> Fixture {
+                         firstItemCompleted: Bool = false, zeroDuration: Bool = false,
+                         firstItemName: String? = nil) async throws -> Fixture {
             let root = FileManager.default.temporaryDirectory
                 .appendingPathComponent("batch-caption-coordinator-\(UUID().uuidString)", isDirectory: true)
             let folder = root.appendingPathComponent("photos-output", isDirectory: true)
@@ -1875,7 +1964,7 @@ struct BatchCaptionQueueCoordinatorTests {
             if includeSettings { job.settings = BatchCaptionQueueCoordinatorTests.settings(autoCaptionEnabled: true) }
             job.photosOutputFolder = BatchCaptionQueueAccessReference(url: folder)
             job.items = (0..<itemCount).map { index in
-                BatchCaptionQueueItem(source: .photos("mock-photo-\(index)"), displayName: "Clip-\(index).mov",
+                BatchCaptionQueueItem(source: .photos("mock-photo-\(index)"), displayName: index == 0 ? firstItemName ?? "Clip-\(index).mov" : "Clip-\(index).mov",
                     media: BatchCaptionQueueMediaInfo(duration: index == 0 && firstItemCompleted ? 10 :
                         (zeroDuration ? 0 : 5), fps: 30, width: 1920, height: 1080))
             }

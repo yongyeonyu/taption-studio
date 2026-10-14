@@ -381,12 +381,12 @@ struct TrackpadSpecialTouchAreaView: View {
         .overlay {
             EmptyView()
         }
-        .popover(
+        .taptionPopupMenu(
+            title: appUILocalization.text(AppUIStrings.speakerAvatarSpecialExpressionButtonTitle),
+            systemImage: "face.smiling",
             isPresented: $isSpeakerAvatarExpressionPickerPresented,
-            // Keep the 5x5 picker inside the lower global-canvas work area.
-            // A bottom arrow placed the entire card above the control column,
-            // covering the video and subtitle editor.
-            arrowEdge: .trailing
+            identifier: "speaker_avatar.expression_menu",
+            cardWidth: 496
         ) {
             if let speakerAvatarTarget, speakerAvatarTarget.hasExpressions {
                 SpeakerAvatarQuickPickerView(
@@ -399,8 +399,6 @@ struct TrackpadSpecialTouchAreaView: View {
                     isSpeakerAvatarExpressionPickerPresented = false
                 }
                 .id(speakerAvatarTarget.presentationID)
-                .presentationCompactAdaptation(.sheet)
-                .presentationDetents([.medium, .large])
             }
         }
         .onChange(of: speakerAvatarTarget?.segment.id) { previousID, selectedID in

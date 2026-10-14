@@ -3065,7 +3065,10 @@ final class ContentViewModel: ObservableObject {
     }
 
     func scheduleAutomaticCacheCleanup(reason: String) {
-        guard automaticCacheCleanupTask == nil else { return }
+        // A headless queue worker shares the foreground editor's media cache.
+        // Its per-item teardown is not a Home transition and must not remove
+        // previews that an export or the foreground player is about to read.
+        guard !isBatchCaptionQueueWorker, automaticCacheCleanupTask == nil else { return }
         let preservedEncodedMediaURL = selectedVideoURL
         let preservedPreviewProxyURL = activePreviewProxyURL
         let downloadCacheCleanupAllowed = ContentViewModel.isModelDownloadCacheReclaimSafe(

@@ -771,7 +771,7 @@ struct ContentView: View {
 
     private var mainNavigationLumaPromptBase: some View {
         mainNavigationPresentationBase
-            .confirmationDialog(
+            .taptionConfirmationMenu(
                 lumaPromptTitle,
                 isPresented: lumaTrackPromptPresentedBinding,
                 titleVisibility: .visible,
@@ -954,6 +954,7 @@ struct ContentView: View {
                 Text(appUILocalization.text(BatchCaptionQueueStrings.createProjectFolderMessage))
             }
             .sheet(item: $batchCaptionQueue.pickerPurpose) { purpose in
+                let outputIntentID = batchCaptionQueue.outputRun.intentID
                 BatchCaptionQueuePickerView(
                     purpose: purpose,
                     initialDirectoryURL: batchCaptionQueue.requestedFolderURL,
@@ -964,23 +965,39 @@ struct ContentView: View {
                             case .files: await batchCaptionQueue.addFiles(urls)
                             case .folder: if let url = urls.first { await batchCaptionQueue.addFolder(url) }
                             case .photosOutput: if let url = urls.first { batchCaptionQueue.setPhotosOutputFolder(url) }
-                            case .grantFolder: if let url = urls.first { batchCaptionQueue.grantFolder(url) }
+                            case .grantFolder:
+                                if let url = urls.first {
+                                    batchCaptionQueue.grantFolder(url)
+                                    batchCaptionQueue.outputRun.continueProcessing()
+                                }
                             case .collectionFolder: if let url = urls.first { await batchCaptionQueue.setCollectionFolder(url) }
                             case .unifiedFolder: if let url = urls.first { await batchCaptionQueue.setUnifiedFolder(url) }
                             case .openCollection: if let url = urls.first { await batchCaptionQueue.openCollection(url) }
                             case .cutOutputFolder:
                                 if let url = urls.first { startCollectionCutExport(directory: url) }
                             case .queueOutputFolder:
-                                if let url = urls.first { startCollectionQueueOutput(directory: url) }
+                                if let url = urls.first {
+                                    if let outputIntentID {
+                                        if batchCaptionQueue.outputRun.intentID == outputIntentID {
+                                            batchCaptionQueue.outputRun.chooseFolder(url)
+                                        }
+                                    }
+                                    else { startCollectionQueueOutput(directory: url) }
+                                }
                             }
                             previewFirstQueueVideoIfNeeded()
                         }
                     }, onCancel: {
                         batchCaptionQueue.pickerPurpose = nil
+                        if purpose == .grantFolder { batchCaptionQueue.outputRun.cancel() }
                         if purpose == .cutOutputFolder { collectionCutExport.pendingScope = nil }
-                        if purpose == .queueOutputFolder { collectionQueueOutput.pendingRequest = nil }
+                        if purpose == .queueOutputFolder {
+                            collectionQueueOutput.pendingRequest = nil
+                            batchCaptionQueue.outputRun.cancel()
+                        }
                     }
                 )
+                .interactiveDismissDisabled(batchCaptionQueue.outputRun.isChoosingFolder)
             }
             .photosPicker(isPresented: $batchCaptionQueue.isPhotosPickerPresented,
                 selection: $selectedQueuePhotoItems, selectionBehavior: .ordered, matching: .videos)
@@ -1041,6 +1058,7 @@ struct ContentView: View {
                 if phoneQueueTransportFrames != frames { phoneQueueTransportFrames = frames }
             }
             .overlay { batchCaptionQueueImportMenu }
+            .overlay { CollectionQueueOutputStatusView(output: collectionQueueOutput) }
     }
 
     @ViewBuilder
@@ -1179,6 +1197,36 @@ struct ContentView: View {
                 startCollectionQueueOutput(directory: nil)
             }
         }
+        batchCaptionQueue.outputRun.cancelExport = {
+            collectionQueueOutput.cancel()
+            collectionCutExport.cancel()
+        }
+        batchCaptionQueue.outputRun.export = { delivery, completion in
+            switch delivery.output {
+            case .video(.cutVideo):
+                do {
+                    let directory = try delivery.directory ?? TaptionTemporaryWorkspace.makeScopedDirectory(
+                        in: TaptionTemporaryWorkspace.exportDirectory(), prefix: "queue-cut")
+                    collectionCutExport.pendingScope = .individual
+                    collectionCutExport.pendingPhotosDelivery = delivery.destination == .photos
+                    return startCollectionCutExport(directory: directory, completion: completion)
+                } catch {
+                    batchCaptionQueue.message = error.localizedDescription
+                    completion(.failure(error))
+                    return true
+                }
+            case .srt, .video:
+                let kind: CollectionQueueOutputCoordinator.Kind
+                switch delivery.output {
+                case .srt: kind = .srt
+                case .video(.subtitleVideo): kind = .subtitleVideo
+                default: kind = .burnedVideo
+                }
+                collectionQueueOutput.pendingRequest = .init(scope: .individual, kind: kind,
+                    destination: delivery.destination)
+                return startCollectionQueueOutput(directory: delivery.directory, completion: completion)
+            }
+        }
         batchCaptionQueue.onRestartItem = { item in
             Task { @MainActor in
                 do {
@@ -1205,21 +1253,27 @@ struct ContentView: View {
         }
     }
 
-    private func startCollectionCutExport(directory: URL) {
-        guard let adapter = batchCaptionQueueAdapter else { return }
-        collectionCutExport.start(queue: batchCaptionQueue, directory: directory,
+    @discardableResult
+    private func startCollectionCutExport(directory: URL,
+        completion: @escaping BatchCaptionQueueRunCoordinator.Completion = { _ in }) -> Bool {
+        guard let adapter = batchCaptionQueueAdapter else { return false }
+        return collectionCutExport.start(queue: batchCaptionQueue, directory: directory,
             prepare: { try await adapter.prepareCutExport(job: $0, item: $1) },
             protectEditor: { try await adapter.protectCurrentEditor() },
-            canvas: model.videoCanvasDisplaySettings)
+            canvas: model.videoCanvasDisplaySettings, completion: completion)
     }
 
-    private func startCollectionQueueOutput(directory: URL?) {
-        guard let adapter = batchCaptionQueueAdapter else { return }
-        collectionQueueOutput.start(queue: batchCaptionQueue, directory: directory,
-            prepare: { try await adapter.prepareCutExport(job: $0, item: $1) },
+    @discardableResult
+    private func startCollectionQueueOutput(directory: URL?,
+        completion: @escaping BatchCaptionQueueRunCoordinator.Completion = { _ in }) -> Bool {
+        guard let adapter = batchCaptionQueueAdapter else { return false }
+        let subtitleOnly = collectionQueueOutput.pendingRequest?.kind != .burnedVideo
+        return collectionQueueOutput.start(queue: batchCaptionQueue, directory: directory,
+            prepare: { try await adapter.prepareCutExport(job: $0, item: $1,
+                prefersSubtitleSnapshot: subtitleOnly) },
             protectEditor: { try await adapter.protectCurrentEditor() },
             style: model.subtitleStyleSettings,
-            canvas: model.videoCanvasDisplaySettings)
+            canvas: model.videoCanvasDisplaySettings, completion: completion)
     }
 
     private func previewFirstQueueVideoIfNeeded() {
@@ -1229,14 +1283,17 @@ struct ContentView: View {
     }
 
     private func startBatchCaptionQueue(retryFailed: Bool = false) {
-        guard retryFailed ? batchCaptionQueue.canRetryFailed : batchCaptionQueue.canStartOrResume,
+        guard batchCaptionQueue.outputRun.canStart(queue: batchCaptionQueue, retryFailed: retryFailed),
               !batchCaptionQueue.isRunning, !batchCaptionQueue.isStopping, !batchCaptionQueue.isForegroundOpening,
               !model.autoCaptionMenuRunState.isRunning,
               !model.isSubtitleVideoExportInProgress,
               !backgroundBurnedExportCoordinator.isProjectLocked(model.backgroundBurnedExportProjectIdentifier) else { return }
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         cancelNLEClipReorderModeIfNeeded()
-        batchCaptionQueue.start(settings: currentBatchCaptionQueueSettings(), retryFailed: retryFailed)
+        let settings = currentBatchCaptionQueueSettings()
+        batchCaptionQueue.outputRun.requestStart(queue: batchCaptionQueue, retryFailed: retryFailed) { retry in
+            batchCaptionQueue.start(settings: settings, retryFailed: retry)
+        }
     }
 
     private func currentBatchCaptionQueueSettings() -> BatchCaptionQueueSettings {
@@ -3024,7 +3081,7 @@ struct ContentView: View {
         .environment(\.batchCaptionQueueMode, batchCaptionQueue.isPanelVisible && UIDevice.current.userInterfaceIdiom != .phone)
         .environment(\.batchCaptionQueueDocumentLocked, batchCaptionQueue.isForegroundDocumentLocked)
         .environment(\.batchCaptionQueueRunning, batchCaptionQueue.isRunning)
-        .environment(\.batchCaptionQueueCanStart, batchCaptionQueue.canStartOrResume)
+        .environment(\.batchCaptionQueueCanStart, batchCaptionQueue.canStartWithOutput)
         .environment(\.clipEditPresentationCoordinator, model.committedSubtitlePresentationCoordinator)
         .disabled(
             backgroundBurnedExportCoordinator.isProjectLocked(

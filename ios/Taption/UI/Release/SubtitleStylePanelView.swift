@@ -481,7 +481,7 @@ struct SubtitleStylePopupView: View {
                 previewAnimationStartDate = Date()
             }
         }
-        .confirmationDialog(
+        .taptionConfirmationMenu(
             uiText(AppUIStrings.speakerAvatarImportSourceTitle),
             isPresented: $isAvatarImportSourceChooserPresented,
             titleVisibility: .visible
@@ -1102,7 +1102,7 @@ struct SubtitleStylePopupView: View {
             .taptionButtonFamilyHitTarget(.touchWidgetAction)
             .accessibilityIdentifier("button.subtitle_style.reset")
 
-            Menu {
+            TaptionPopupMenu(title: uiText(AppUIStrings.subtitleStyleMyDefaultsTitle), systemImage: "slider.horizontal.3") {
                 Button(uiText(
                     key: "subtitle_style.load_saved_default",
                     source: AppUIStrings.subtitleStyleLoadUserDefaultTitle

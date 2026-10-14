@@ -70,6 +70,7 @@ repository-root relative. Resolve bare filenames and wildcard families with
 | Packaged interaction/presentation policies | `Packages/TaptionCoreEngine/Interaction/` owns UI-free touch-widget behavior, timer-free gesture runtime state, circular-touch-footprint target arbitration and video-canvas snap; `/Frame/PackagedTimelineFrameXTransform.swift` owns the `PackagedTimelineFrameXTransform` frame↔content mapping; `/Presentation/` owns global-canvas and touch-widget/control-rail geometry and pure presentation state; `/Diagnostics/` and `/Speech/` own their matching policies. App compatibility wrappers are forwarding-only; app side-effect adapters own UIKit sampling/recognizers, target-frame registration, suppression clocks, runtime flags, timers/display links, AVPlayer/audio, drawing/caches, marker identity, SwiftUI publication, logging, persistence, document mutations and haptic emission | `TaptionCoreEngineTests`, circular-touch resolver performance tests, `SubtitleGlobalCanvasSnapshotTests`, `VideoCanvasCenterSnapPolicyTests`, `TimelineTrackpadSurfaceLayoutTests`, trackpad gesture tests and engine-boundary tests |
 | Editor theme and design-token library | `Packages/TaptionThemeKit/` owns the append-only 36-theme color schema/RGB data, complete custom-palette payload, validation/resolution/signature plus JSON-backed primitive -> semantic -> component typography, spacing, radius, elevation, opacity, size, responsive and shared-control tokens. `TaptionSettingsComponentTokens.swift` additionally packages the existing Settings text/button/slider/dropdown and primary-popup geometry contract without importing a UI framework; app adapters resolve its colors from the live theme palette. `EditorThemePaletteCatalog.swift` and `EditorChromePalette.swift` are rendering adapters; `EditorInterfaceUserThemeCatalog.swift` owns the bounded UUID/name/order collection, `EditorInterfaceUserSettingsStore.swift` owns atomic catalog persistence and legacy migration, `EditorInterfaceSettings.swift` carries the portable resolved snapshot plus optional ID, and `EditorThemePreviewScene.swift` owns only read-only draft presentation. Timeline/frame/gesture geometry remains with its interaction owner. Player side-rail volume and fullscreen controls resolve contrast from the upper-surface appearance, including inverse-polarity split themes | `TaptionThemeKitTests`, `TaptionDesignTokenCatalogTests`, `TaptionThemeKitBoundaryTests`, `MenuStyleConsistencyTests`, `PopupViewportPolicyTests`, `EditorInterfaceSettingsTests`, `EditorInterfaceUserSettingsStoreTests`, `EditorThemePaletteCatalogTests`, cache-identity tests, `SubtitleBoundaryHandleVisualPolicyTests`, `VideoPlayerPanelViewportPolicyTests`, engine-import boundary tests; pending gallery geometry, preview-reuse and active-delete replacement proof` |
 | Bottom menu library | `Packages/TaptionBottomMenuKit/` owns stable Home-through-Help identities, iPad/iPhone action order, selection priority, action-preparation, progress, status-message and phone-toast policies; `BottomMenuIconCatalog` owns the outline-only SF Symbol/template mapping while `SharedEditorBottomMenuViews.swift` applies the common thin symbol weight, common 0.9 glyph scale and the Auto Caption template's matching 1pt stroke. App adapters own localized copy, SwiftUI/theme rendering, selected tint/underline, popup state, diagnostics and feature execution | `TaptionBottomMenuKitTests`, `TaptionBottomMenuKitBoundaryTests`, `BottomMenuPresentationTests`, `PhoneTabBarCatalogTests`, chapter discoverability and menu-cleanup tests |
+| App popup menu cards (`MNU014S460`) | `UI/Common/TaptionPopupMenu.swift` owns shared title/close/scrim/command chrome, context-menu triggers and transient bounded placement; existing menu callers retain action and selection ownership, including the Luma prompt in `ContentView.swift` | `PopupMenuLayoutTests`, `MenuStyleConsistencyTests`, `SubtitleStyleFooterButtonContractTests`, `SubtitleEditorSurfaceTrailingLaneParityTests`; `BatchCaptionQueueUITests/testQueueMultiSelectStartsWithSRTFolderAndCancelsBeforeProcessing` covers current output preflight; `testHomeContextCardPreservesShortTapAndRemovesOnlyChosenFixtureEntry` covers context-menu input |
 | Frozen engine binary | `Scripts/build_taption_core_engine_xcframework.sh`, `Packages/TaptionCoreEngine/API_CONTRACT.md` | public package tests, `TaptionCoreEngineBinaryConsumer.swift` typecheck, `TaptionArchitectureBoundaryTests` |
 | Component dependency graph and Detailed Version catalog (`PL8R4M2Q7V`, `RF4L8P2K7M`) | `ios/Scripts/build_dependency_graph_report.py` owns read-only Xcode/SwiftPM/runtime reconciliation. `ios/Scripts/build_dependency_version_catalog.py` generates the immutable `Resources/DependencyVersions.json` consumed by Help; there is no runtime `TaptionDependencyCatalogKit` or duplicate registry API. Reports belong under `ios/Reports/` and neither script resolves packages, builds targets nor mutates runtime source | both script unit suites, deterministic inventory/catalog checks, cycle-free shipping/build-test graph and generated-resource readback |
 | Sealed waveform runtime | review sources `Packages/TaptionCoreEngine/Sources/TaptionCoreEngine/Waveform/WaveformRasterSafeWindowPolicy.swift` and `WaveformRetainedPagePlan.swift`; shipping binary and locks `Packages/TaptionCoreEngine/Binaries/TaptionWaveformRuntime*`; compatibility aliases `TaptionWaveformRuntimeCompatibility.swift`; builder `Scripts/build_taption_waveform_runtime_xcframework.sh` | `--verify-existing`, direct binary-consumer typecheck, public package tests, `TaptionWaveformRuntimeBoundaryTests`, waveform render-surface tests |
@@ -124,9 +125,22 @@ Queue empty-audio/VAD admission and checkpoint reuse are owned by
 `BatchCaptionQueueProcessingPolicyTests`, `BatchCaptionQueueProcessingTests`
 and combined-run tests. The processing adapter produces captions/projects;
 `CollectionQueueOutputCoordinator` owns explicit video and SRT/WebVTT output.
+Its transient `CollectionQueueOutputActivity` and observed
+`CollectionQueueOutputStatusView` own stage/file/frame progress in the center.
+`BatchCaptionQueueProcessingAdapter.subtitleExportSnapshot` reuses validated
+frame sidecars for subtitle-only preparation, with canonical fallback for
+translation/avatar restoration. `SubtitleVideoExportEvaluationSchedule` in
+`SubtitleVideoExportActivity.swift` skips unchanged static cue spans; configured
+avatars retain per-frame evaluation. Focused coverage includes
+`SubtitleVideoExportEvaluationScheduleTests` and queue preparation/output tests.
 `BatchCaptionQueueExecutionPolicy` owns selected-run admission, retry authority,
 checkpoint metadata merging and copied elapsed-time persistence; the coordinator
 keeps its revocable run and retained cleanup ownership separate.
+`BatchCaptionQueueRunCoordinator` owns the transient multi-selection, SRT-first
+destination preflight and serial per-original output chain (`QFL014T461`).
+Its focused suite is `BatchCaptionQueueRunCoordinatorTests`;
+`BatchCaptionQueueUITests/testQueueMultiSelectStartsWithSRTFolderAndCancelsBeforeProcessing`
+checks the three selected buttons, SRT-only state and cancelled preflight.
 `CollectionQueueOutputPlan` owns indexed child/clip projection and stable,
 namespaced export-only cue identities; source/project identities stay unchanged.
 Focused regression suites are `BatchCaptionQueueCoordinatorTests`,
@@ -138,6 +152,15 @@ configuration/evidence remains in `BatchCaptionQueueWorkerConfiguration`, with
 `BatchCaptionQueueProcessingTests` and `BatchCaptionQueueWorkerConfigurationTests`.
 The two physical i7 selectors in `BatchCaptionQueueUITests` use the actual folder
 picker, verify the selected gates and benchmark the real admitted queue.
+
+Queue footer activity (`QLG014N457`) is a transient `BatchCaptionQueueActivity`
+value owned by `BatchCaptionQueueCoordinator`; the processing adapter observes
+worker stages and measured progress. `WhisperRecognitionRuntimeActivity` and
+`WhisperKitRecognitionRuntime` publish actual entered preparation/decode ranges
+through attempt-scoped observers. `BatchCaptionQueueStatusLogView` presents the
+current file/stage in the shared footer. Focused owners are
+`BatchCaptionQueueActivityTests`, `BatchCaptionQueueCoordinatorTests` and
+`WhisperRecognitionRuntimeActivityTests`; physical recognition remains separate.
 
 Before implementing a new feature, register its exact UI state/coordinator,
 UI-free policy/runtime, persistence adapter and focused-test owners in the table

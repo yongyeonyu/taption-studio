@@ -324,6 +324,19 @@ forbidden edges apply before implementation:
   presentation metadata stored inside the existing generated assets folder;
   it does not alter subtitle, timeline or source-media truth.
 
+## Popup menu presentation boundary (`MNU014S460`)
+
+- `UI/Common/TaptionPopupMenu.swift` owns transient menu visibility, source
+  anchoring, bounded card placement, scrolling, dismissal and shared command
+  chrome. It consumes existing ThemeKit metrics and the live app palette.
+- Context-menu triggers own only the long-press/card presentation. Callers keep
+  short-tap actions and the media-session, selection and text-editing gates.
+- Menu callers retain their existing selection, confirmation, export and
+  document callbacks. A command dismisses and executes once synchronously;
+  close/outside taps only update the caller's presentation binding.
+- System document/Photos pickers and permission alerts retain their native
+  owners. No menu state, persistence or editing logic moves to ContentViewModel.
+
 ## ContentViewModel boundary
 
 `ContentViewModel` may:
@@ -1950,6 +1963,16 @@ requires the same owner. Each extraction remains its own reviewed change.
   values without concatenating or filtering item arrays. Unknown/nonfinite
   samples or pending durations cannot publish a nonfinite ETA. No frame timing,
   checkpoint schema or queue execution ownership moves into the library.
+  `BatchCaptionQueueActivity.swift` is transient footer presentation, owned by
+  this coordinator and fed by the processing adapter. Job/item/run/attempt IDs
+  reject delayed activity from a previous retry or source. Duplicate semantic
+  values and unchanged 5-percent buckets do not republish. The shared footer's
+  `BatchCaptionQueueStatusLogView` observes this current file/stage directly,
+  preventing routine editor messages from evicting an active queue status.
+  `WhisperRecognitionRuntimeActivity.swift` owns UI-free entered-operation/range
+  observations in the Whisper runtime. Streams capture a single subscription;
+  token-matched removal cannot clear another attempt. No recognition options,
+  timing, transcript, persistence or ContentViewModel feature state moves here.
   It also owns pending extension selection, duplicate-import confirmation and
   atomic batch admission. The source resolver compares canonical filename stems
   and case-insensitive extensions; a same-extension source remains independent.
@@ -2102,3 +2125,41 @@ requires the same owner. Each extraction remains its own reviewed change.
 - Source, documentation and automated evidence do not establish physical
   behavior. iPad/iPhone install, readback and runtime observation remain
   explicitly unverified until separately completed.
+
+### Queue output progress and subtitle-only preparation (`QEP014R459`)
+
+- `CollectionQueueOutputCoordinator` owns each output operation, monotonic work
+  progress, terminal error/cancellation and stale callback rejection.
+  `CollectionQueueOutputActivity` is transient presentation only; no queue or
+  project schema changes. `CollectionQueueOutputStatusView` observes that owner
+  and shows filename, stage, frame coverage and measured stage elapsed time.
+- `BatchCaptionQueueProcessingAdapter.subtitleExportSnapshot` admits only
+  validated frame sidecars without transitions/filler or translation/avatar
+  restoration. It reads edit data and source metadata without preparing an
+  editor player, seek preview or waveform; unsupported snapshots keep canonical
+  preparation. Original access, source fingerprint checks and immutable export
+  snapshots retain their existing owners.
+- `SubtitleVideoExportEvaluationSchedule` skips frame evaluation only across
+  static cue/gap intervals. The renderer preserves every configured avatar frame,
+  original alpha encoder settings, sample timestamps and explicit end time.
+  Typed renderer activity reports hardware preparation, raster, encode, thermal
+  wait and finalization; runtime timing remains distinct from a simulator CPU
+  evaluation benchmark.
+
+### Queue start and selected per-file outputs (`QFL014T461`)
+
+- `BatchCaptionQueueRunCoordinator`, retained by the queue coordinator, owns
+  transient video multi-selection, destination admission, security-scope lifetime
+  and the serial SRT / subtitle video / burned cut video / cut video chain.
+  There is no new queue or project persistence schema.
+- Every run includes SRT to a selected folder. Each selected video independently
+  selects Photos or a folder before recognition starts. All outputs use the
+  visible queue's successful original files separately; completed captions are
+  reused. Selection and card removal stay frozen for the active output intent.
+- `BatchCaptionQueueCoordinator` remains the sole recognition/retry/persistence
+  owner. It hands off only after terminal persistence and cleanup. Pause retains
+  destinations; cancellation, failed preflight or a stale run callback cannot
+  advance to another export. Destination scopes are released at termination.
+- Existing output coordinators own rendering, progress, file/Photos validation
+  and errors. Their completion callbacks run after releasing their queue locks;
+  any failed or cancelled output terminates the pending output chain.

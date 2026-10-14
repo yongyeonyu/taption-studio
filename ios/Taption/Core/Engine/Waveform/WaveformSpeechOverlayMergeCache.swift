@@ -1,11 +1,11 @@
 import Combine
 import Foundation
 
-nonisolated struct WaveformSpeechOverlayMergeSignature: Equatable, Sendable {
+nonisolated struct WaveformSpeechOverlayMergeSignature: Hashable, Sendable {
     let fpsMilliframe: Int64
     let ranges: [RangeSignature]
 
-    nonisolated struct RangeSignature: Equatable, Sendable {
+    nonisolated struct RangeSignature: Hashable, Sendable {
         let startMicros: Int64
         let endMicros: Int64
     }

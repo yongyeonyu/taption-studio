@@ -59,6 +59,41 @@ final class BatchCaptionQueueProcessingAdapter {
     private let translationCancellation: () -> Void
     private let selectTranslationModel: (String) -> Void
     private var progressSubscription: AnyCancellable?
+    private var activitySubscriptions: [AnyCancellable] = []
+    private var activityStage: AutoCaptionMenuRunStage?
+    private var recognitionActivity: WhisperRecognitionRuntimeActivity?
+    private var isCheckpointing = false
+
+    private func reportAnalysisActivity(context: BatchCaptionQueueActivity.Context) {
+        guard !isCheckpointing, let stage = activityStage else { return }
+        switch stage {
+        case .vad:
+            let fraction: Double?
+            if case .loading(_, let progress) = model.waveformSpeechRegionLoadState { fraction = progress }
+            else { fraction = nil }
+            queue?.reportActivity(.vad, context: context, fraction: fraction)
+        case .autoCaption:
+            let operation: BatchCaptionQueueActivity.Operation
+            switch recognitionActivity?.operation {
+            case .loadingModel: operation = .loadingModel
+            case .preparingAudio: operation = .preparingAudio
+            case .detectingLanguage: operation = .detectingLanguage
+            case .recognizing: operation = .recognizing
+            case .processingCaptions: operation = .processingCaptions
+            case nil:
+                operation = model.whisperRecognitionMenuState.phase == .downloading ? .downloadingModel : .preparingRecognition
+            }
+            let concurrentCut = model.combinedAutoCaptionConcurrentCutAnalysisRequestID.flatMap { id in
+                model.cutBoundaryDetectionLastTerminalRequestID == id ? nil : model.clipAnalysisProgress
+            }
+            queue?.reportActivity(operation, context: context, range: recognitionActivity?.range,
+                fraction: operation == .downloadingModel ? model.whisperRecognitionMenuState.progressFraction : nil,
+                concurrentCutFraction: concurrentCut)
+        case .cutAnalysis: queue?.reportActivity(.cutAnalysis, context: context, fraction: model.clipAnalysisProgress)
+        case .speakerRecognition: queue?.reportActivity(.speakerRecognition, context: context, fraction: model.speakerDiarizationProgress)
+        case .translation: queue?.reportActivity(.translation, context: context, fraction: translationProgress())
+        }
+    }
     private var livePreview: BatchCaptionQueueLivePreview?
     private var previewTask: Task<Void, Never>?
     private var previewOpenID: UUID?
@@ -113,7 +148,8 @@ final class BatchCaptionQueueProcessingAdapter {
         editorModel.shouldSkipUneditedQueueProjectSave = { [weak self] in self?.isUneditedSourcePreview == true }
     }
 
-    func prepareCutExport(job: BatchCaptionQueueJob, item: BatchCaptionQueueItem) async throws -> CollectionCutExportCoordinator.PreparedChild {
+    func prepareCutExport(job: BatchCaptionQueueJob, item: BatchCaptionQueueItem,
+                          prefersSubtitleSnapshot: Bool = false) async throws -> CollectionCutExportCoordinator.PreparedChild {
         var scoped = beginAccess(job: job, item: item)
         var handedOff = false
         defer {
@@ -126,22 +162,49 @@ final class BatchCaptionQueueProcessingAdapter {
         }
         let editingURL = try await store.editableProjectURL(job: job, item: item)
         let url = try await store.cutInputSnapshot(from: editingURL, jobID: job.id, itemID: item.id)
-        model.exitEditorSession()
-        guard model.loadFCPXMLProject(from: url) else { throw BatchCaptionQueueError.invalidSnapshot }
-        try await awaitProjectMedia(using: model)
+        let snapshot = prefersSubtitleSnapshot
+            ? await Task.detached(priority: .utility) { Self.subtitleExportSnapshot(at: url) }.value
+            : nil
         try Task.checkCancellation()
-        guard model.loadedAISSProjectURL?.standardizedFileURL == url.standardizedFileURL,
-              model.nleClipTransitions.isEmpty, model.timelineFillerState.isEmpty else {
-            throw BatchCaptionQueueError.invalidSnapshot
+        model.exitEditorSession()
+        let clips: [AISSProjectMappedClip]
+        let subtitles: [SubtitleSegment]
+        let timelineFPS: Double
+        if let snapshot {
+            // A subtitle-only render needs trusted edit data and source metadata,
+            // never an AVPlayer, seek preview, audio decode or waveform.
+            clips = model.healingStaleApplicationContainerDocumentsClips(snapshot.clips).sorted {
+                ($0.timelineStartFrame, $0.order) < ($1.timelineStartFrame, $1.order)
+            }
+            timelineFPS = snapshot.fps
+            subtitles = SubtitleTimelineRows.correctingQuantizationOverlaps(
+                for: snapshot.importedSubtitles, fps: timelineFPS)
+        } else {
+            guard model.loadFCPXMLProject(from: url) else { throw BatchCaptionQueueError.invalidSnapshot }
+            try await awaitProjectMedia(using: model)
+            try Task.checkCancellation()
+            guard model.loadedAISSProjectURL?.standardizedFileURL == url.standardizedFileURL,
+                  model.nleClipTransitions.isEmpty, model.timelineFillerState.isEmpty else {
+                throw BatchCaptionQueueError.invalidSnapshot
+            }
+            clips = model.nleTimelineClips.sorted {
+                ($0.timelineStartFrame, $0.order) < ($1.timelineStartFrame, $1.order)
+            }
+            timelineFPS = model.nleTimelinePrimaryFPS
+            subtitles = model.effectiveSubtitlePresentationSubtitles(
+                for: model.correctedSubtitlesForCurrentFPS())
         }
-        let clips = model.nleTimelineClips.sorted {
-            ($0.timelineStartFrame, $0.order) < ($1.timelineStartFrame, $1.order)
-        }
-        _ = try SmartCutTimelineRequestBuilder.clipRanges(clips: clips, timelineFPS: model.nleTimelinePrimaryFPS)
+        AutomationLogger.shared.log("caption_queue_output_preparation_route", fields: [
+            "filename": .string(item.displayName),
+            "route": .string(snapshot == nil ? "editor_media" : "validated_subtitle_snapshot")
+        ])
+        _ = try SmartCutTimelineRequestBuilder.clipRanges(clips: clips, timelineFPS: timelineFPS)
         var assets: [AVAsset?] = []
         for clip in clips {
             try Task.checkCancellation()
-            if let asset = model.nleRuntimeAssetByClipID[clip.id] ?? model.fileBackedRuntimeAsset(for: clip) {
+            if snapshot != nil, let source = clip.sourceURL, source.isFileURL {
+                assets.append(AVURLAsset(url: source))
+            } else if let asset = model.nleRuntimeAssetByClipID[clip.id] ?? model.fileBackedRuntimeAsset(for: clip) {
                 assets.append(asset)
             } else if let source = clip.sourceURL,
                       let identifier = PhotoLibraryVideoPlaybackPipeline.candidateLocalIdentifiers(from: source.absoluteString).first {
@@ -171,16 +234,34 @@ final class BatchCaptionQueueProcessingAdapter {
         }
         guard let first = resolved.first else { throw SmartCutVideoExportError.noSegments }
         let metadata = await VideoFileMetadata.loadCore(from: first).metadata
-        let subtitles = model.effectiveSubtitlePresentationSubtitles(
-            for: model.correctedSubtitlesForCurrentFPS())
-        let cues = SmartCutTimelineRequestBuilder.cues(subtitles: subtitles, fps: model.nleTimelinePrimaryFPS)
+        let cues = SmartCutTimelineRequestBuilder.cues(subtitles: subtitles, fps: timelineFPS)
         try Task.checkCancellation()
         let result = CollectionCutExportCoordinator.PreparedChild(id: item.id,
             name: item.displayName, clips: clips, assets: resolved, cues: cues, subtitles: subtitles,
-            fps: model.nleTimelinePrimaryFPS, outputFPS: metadata.fps,
+            fps: timelineFPS, outputFPS: metadata.fps,
             sourceSize: metadata.resolution, accessURLs: scoped)
         handedOff = true
         return result
+    }
+
+    /// Fail closed to canonical preparation when presentation requires project
+    /// translation/avatar restoration or when exact frame sidecars cannot be proven.
+    nonisolated static func subtitleExportSnapshot(at url: URL) -> ContentViewModel.FCPXMLProjectOpenPlan? {
+        // Native saves include an authenticated empty translation sidecar too.
+        // Its presence alone must not force audio/player preparation.
+        if FileManager.default.fileExists(atPath: SubtitleTranslationTrackStore.fileURL(for: url).path) {
+            guard let state = SubtitleTranslationTrackStore.restore(projectURL: url),
+                  state.tracks.isEmpty, state.activeTrackID == nil else { return nil }
+        }
+        guard case .opened(let plan, _) = ContentViewModel.resolveValidatedFrameSidecarOpenPlan(url: url),
+              plan.clipTransitions.isEmpty,
+              plan.assetState?.timelineFillerState.isEmpty == true,
+              !plan.clips.isEmpty,
+              plan.clips.allSatisfy({ $0.sourceURL?.isFileURL == true }) else { return nil }
+        let style = plan.projectUserSettings?.subtitleStyle ?? plan.assetState?.subtitleStyle
+        guard style?.speakerAvatarProjectConfiguration.normalized.speakerBehaviors
+            .contains(where: { $0.character != nil }) != true else { return nil }
+        return plan
     }
 
     func cancel() {
@@ -299,15 +380,34 @@ final class BatchCaptionQueueProcessingAdapter {
              checkpoint: @escaping BatchCaptionQueueCoordinator.Checkpoint) async throws -> BatchCaptionQueueItem {
         guard let settings = job.settings else { throw BatchCaptionQueueError.invalidSnapshot }
         let executionID = queue?.executionID
+        guard let activityContext = queue?.activityContext else { throw CancellationError() }
+        activityStage = nil
+        recognitionActivity = nil
+        isCheckpointing = false
+        let observationID = UUID()
         try Task.checkCancellation()
         let scoped = beginAccess(job: job, item: original)
         defer {
             endAccess(scoped)
             progressSubscription = nil
+            activitySubscriptions = []
+            activityStage = nil
+            recognitionActivity = nil
+            let runtime = model.whisperRecognitionRuntime
+            Task { await runtime.removeActivityObservation(id: observationID) }
             livePreview?.end()
             // Keep only the current worker media resident alongside the editor.
             model.exitEditorSession()
         }
+        await model.whisperRecognitionRuntime.observeActivity(.init(id: observationID, receive: { [weak self] activity in
+            Task { @MainActor in
+                guard let self, self.queue?.activityContext == activityContext,
+                      self.activityStage == .autoCaption, !self.isCheckpointing else { return }
+                self.recognitionActivity = activity
+                self.reportAnalysisActivity(context: activityContext)
+            }
+        }))
+        try Task.checkCancellation()
         var item = original
         item.error = nil
         item.failureDetail = nil
@@ -436,7 +536,21 @@ final class BatchCaptionQueueProcessingAdapter {
             let active: Double? = state.activeStage == .autoCaption
                 ? self.model.whisperRecognitionMenuState.progressFraction : nil
             self.livePreview?.publish()
+            if self.activityStage != state.activeStage { self.recognitionActivity = nil }
+            self.activityStage = state.activeStage
+            self.reportAnalysisActivity(context: activityContext)
             self.queue?.updateProgress(0.1 + 0.5 * state.overallProgress(activeStageProgress: active))
+        }
+        activitySubscriptions = [
+            model.$waveformSpeechRegionLoadState.map { _ in () }.eraseToAnyPublisher(),
+            model.$clipAnalysisProgress.map { _ in () }.eraseToAnyPublisher(),
+            model.$speakerDiarizationProgress.map { _ in () }.eraseToAnyPublisher(),
+            model.$whisperRecognitionMenuState.map { _ in () }.eraseToAnyPublisher()
+        ].map { publisher in
+            publisher.sink { [weak self] in
+                // @Published sends before assignment; read the committed value.
+                Task { @MainActor in self?.reportAnalysisActivity(context: activityContext) }
+            }
         }
         let projectURL = try await store.projectURL(jobID: job.id, itemID: item.id, revisionID: item.artifactRevisionID)
         guard let recognitionSource = model.currentWhisperMenuRecognitionSource() else {
@@ -462,6 +576,9 @@ final class BatchCaptionQueueProcessingAdapter {
                 if stage != .vad { try self.requireForegroundOrBackgroundGPU() }
             },
             onStageCompleted: { [self] stage in
+                isCheckpointing = true
+                defer { isCheckpointing = false }
+                queue?.reportActivity(.checkpoint, context: activityContext)
                 try Task.checkCancellation()
                 livePreview?.publish()
                 let checkpointStartedAt = ProcessInfo.processInfo.systemUptime
@@ -534,6 +651,7 @@ final class BatchCaptionQueueProcessingAdapter {
         item.subtitleCount = captionCount()
         }
         item.phase = .snapshotting
+        queue?.reportActivity(.writingSubtitles, context: activityContext)
         try await checkpoint(item)
 
         let output = try BatchCaptionQueueOutputDestinations.directories(job: job, item: item)
@@ -563,6 +681,7 @@ final class BatchCaptionQueueProcessingAdapter {
             item.srtDelivered = false
             try await checkpoint(item)
         }
+        queue?.reportActivity(.deliveringSubtitles, context: activityContext)
         try await store.deliverFile(from: srtURL, to: srtDestination, proof: srtProof,
             replacing: item.replaceableSRTProof)
         item.srtDelivered = true
@@ -684,6 +803,9 @@ final class BatchCaptionQueueProcessingAdapter {
         }
         try Task.checkCancellation()
         if case .cancelled = model.waveformLoadState { throw CancellationError() }
+        if case .failed(_, let message) = model.waveformLoadState {
+            throw BatchCaptionQueueError.stageFailed(message)
+        }
     }
 
     private func captionCount() -> Int {

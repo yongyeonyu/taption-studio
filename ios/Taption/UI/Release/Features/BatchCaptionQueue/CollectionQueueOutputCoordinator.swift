@@ -28,7 +28,31 @@ final class CollectionQueueOutputCoordinator: ObservableObject {
 
     @Published private(set) var isRunning = false
     @Published private(set) var progress = 0.0
+    @Published private(set) var activity: CollectionQueueOutputActivity?
     var pendingRequest: Request?
+    private var activeOperationID: UUID?
+    private var lastLoggedProgressBucket = -1
+
+    func dismissActivity() { if !isRunning { activity = nil } }
+
+    private func publish(_ stage: CollectionQueueOutputActivity.Stage, filename: String,
+                         position: Int, total: Int, progress value: Double? = nil,
+                         frames: Int = 0, totalFrames: Int = 0, detail: String? = nil) {
+        let changed = activity?.stage != stage || activity?.filename != filename
+        activity = .init(stage: stage, filename: filename, position: position, total: total,
+            stageStartedAt: changed ? Date() : activity?.stageStartedAt ?? Date(),
+            completedFrames: frames, totalFrames: totalFrames, detail: detail)
+        if let value, value.isFinite { progress = max(progress, min(1, max(0, value))) }
+        let bucket = Int(progress * 20)
+        if changed || bucket != lastLoggedProgressBucket {
+            lastLoggedProgressBucket = bucket
+            AutomationLogger.shared.log("caption_queue_output_activity", fields: [
+                "operation_id": .string(activeOperationID?.uuidString ?? ""), "stage": .string(stage.rawValue),
+                "filename": .string(filename), "current": .int(position), "total": .int(total),
+                "progress": .double(progress), "completed_frames": .int(frames), "total_frames": .int(totalFrames)
+            ])
+        }
+    }
 
     private var task: Task<Void, Never>?
     private var observers = Set<AnyCancellable>()
@@ -56,54 +80,103 @@ final class CollectionQueueOutputCoordinator: ObservableObject {
 
     func cancel() { task?.cancel() }
 
+    @discardableResult
     func start(queue: BatchCaptionQueueCoordinator, directory: URL?,
                prepare: @escaping @MainActor (BatchCaptionQueueJob, BatchCaptionQueueItem) async throws -> CollectionCutExportCoordinator.PreparedChild,
                protectEditor: @escaping @MainActor () async throws -> Void,
-               style: SubtitleStyleSettings, canvas: VideoCanvasDisplaySettings) {
+               style: SubtitleStyleSettings, canvas: VideoCanvasDisplaySettings,
+               completion: @escaping BatchCaptionQueueRunCoordinator.Completion = { _ in }) -> Bool {
         guard !isRunning, let request = pendingRequest, queue.canEditQueue,
               queue.canBeginProcessing(), request.destination == .photos || directory != nil,
-              request.kind.subtitleExtension == nil || request.destination == .files else { return }
+              request.kind.subtitleExtension == nil || request.destination == .files else { return false }
         pendingRequest = nil
         let job = queue.job
         let items = Self.orderedItems(job.items.filter(\.canOpen))
-        guard !items.isEmpty else { return }
+        guard !items.isEmpty else { return false }
         let operationID = UUID()
         queue.beginForegroundOpen(operationID)
         isRunning = true
         progress = 0
+        activeOperationID = operationID
+        lastLoggedProgressBucket = -1
+        publish(.authorization, filename: items[0].displayName, position: 0, total: items.count)
+        AutomationLogger.shared.log("caption_queue_output_started", fields: [
+            "operation_id": .string(operationID.uuidString), "job_id": .string(job.id.uuidString),
+            "scope": .string(String(describing: request.scope)),
+            "kind": .string(String(describing: request.kind)),
+            "destination": .string(String(describing: request.destination)),
+            "item_count": .int(items.count)
+        ])
         task = Task { @MainActor [weak self] in
             guard let self else { return }
+            var outcome: Result<Void, Error> = .success(())
             var accessed: [URL] = []
             var skippedWithoutSubtitles = false
+            var stage = "authorization"
+            var preparingFilename: String?
             if let directory, directory.startAccessingSecurityScopedResource() { accessed.append(directory) }
             defer {
                 accessed.forEach { $0.stopAccessingSecurityScopedResource() }
                 queue.finishForegroundOpen(operationID)
                 self.task = nil
                 self.isRunning = false
+                self.activeOperationID = nil
+                completion(outcome)
             }
             do {
                 if request.destination == .photos {
                     try await BatchCaptionQueuePhotosDelivery.ensureReadWriteAccess()
                 }
+                stage = "protect_editor"
+                self.publish(.protectEditor, filename: items[0].displayName, position: 0, total: items.count)
                 try await protectEditor()
                 var children: [CollectionCutExportCoordinator.PreparedChild] = []
-                for item in items {
+                for (index, item) in items.enumerated() {
                     try Task.checkCancellation()
                     guard queue.job.id == job.id else { throw CancellationError() }
+                    stage = "preparing"
+                    preparingFilename = item.displayName
+                    self.publish(.preparing, filename: item.displayName, position: index + 1, total: items.count,
+                        progress: 0.2 * Double(index) / Double(items.count))
+                    queue.message = "\(index + 1)/\(items.count) · \(item.displayName)"
+                    AutomationLogger.shared.log("caption_queue_output_item_preparation", fields: [
+                        "operation_id": .string(operationID.uuidString), "item_id": .string(item.id.uuidString),
+                        "filename": .string(item.displayName), "current": .int(index + 1),
+                        "total": .int(items.count), "status": .string("started")
+                    ])
                     let child = try await prepare(job, item)
                     accessed.append(contentsOf: child.accessURLs)
                     children.append(child)
+                    self.publish(.preparing, filename: item.displayName, position: index + 1, total: items.count,
+                        progress: 0.2 * Double(index + 1) / Double(items.count))
+                    AutomationLogger.shared.log("caption_queue_output_item_preparation", fields: [
+                        "operation_id": .string(operationID.uuidString), "item_id": .string(item.id.uuidString),
+                        "filename": .string(item.displayName), "subtitle_count": .int(child.subtitles.count),
+                        "status": .string("completed")
+                    ])
                 }
+                preparingFilename = nil
                 let batches = request.scope == .individual ? children.map { [$0] } : [children]
                 for (index, batch) in batches.enumerated() {
                     try Task.checkCancellation()
+                    stage = "planning"
+                    let outputName = request.scope == .combined ? "TaptionCollection" : Self.stem(batch[0].name)
+                    self.publish(.planning, filename: outputName, position: index + 1, total: batches.count)
                     let plan = try Self.plan(for: batch)
                     let baseName = request.scope == .combined ? "TaptionCollection" : Self.stem(batch[0].name)
                     let sourceSize = batch[0].sourceSize
                     let renderSize = canvas.canvasSize(sourceSize: sourceSize)
+                    queue.message = BatchCaptionQueueStrings.exporting
+                    AutomationLogger.shared.log("caption_queue_output_batch_started", fields: [
+                        "operation_id": .string(operationID.uuidString), "filename": .string(baseName),
+                        "kind": .string(String(describing: request.kind)), "current": .int(index + 1),
+                        "total": .int(batches.count), "subtitle_count": .int(plan.subtitles.count),
+                        "duration_seconds": .double(CMTimeGetSeconds(plan.duration))
+                    ])
                     let outputURL: URL
                     if let subtitleExtension = request.kind.subtitleExtension {
+                        stage = "writing_subtitles"
+                        self.publish(.writingSubtitles, filename: baseName, position: index + 1, total: batches.count)
                         let staging = try TaptionTemporaryWorkspace.makeScopedDirectory(
                             in: TaptionTemporaryWorkspace.exportDirectory(), prefix: "queue-srt")
                         outputURL = staging.appendingPathComponent("\(baseName).\(subtitleExtension)")
@@ -119,9 +192,13 @@ final class CollectionQueueOutputCoordinator: ObservableObject {
                     } else if request.kind == .subtitleVideo {
                         guard !plan.subtitles.isEmpty else {
                             skippedWithoutSubtitles = true
-                            self.progress = Double(index + 1) / Double(batches.count)
+                            self.progress = 0.2 + 0.8 * Double(index + 1) / Double(batches.count)
                             continue
                         }
+                        stage = "rendering_subtitle_video"
+                        AutomationLogger.shared.log("caption_queue_output_render_started", fields: [
+                            "operation_id": .string(operationID.uuidString), "stage": .string(stage)
+                        ])
                         let overlay = try SubtitleVideoExportRenderer.makePlan(
                             subtitles: plan.subtitles, settings: style, outputFormat: .mov,
                             widthMode: .matchLoadedVideo, customWidth: nil,
@@ -132,19 +209,59 @@ final class CollectionQueueOutputCoordinator: ObservableObject {
                         outputURL = try await SubtitleVideoExportRenderer.renderSync(
                             plan: overlay, subtitles: plan.subtitles, settings: style,
                             reportProgress: { [weak self] value in
-                                await MainActor.run { self?.progress = (Double(index) + value) / Double(batches.count) }
+                                guard let self else { return }
+                                await MainActor.run {
+                                    guard self.activeOperationID == operationID else { return }
+                                    let current = self.activity
+                                    self.publish(current?.stage ?? .encoding, filename: baseName,
+                                        position: index + 1, total: batches.count,
+                                        progress: 0.2 + 0.8 * (Double(index) + 0.9 * value) / Double(batches.count),
+                                        frames: Int(max(0, min(1, value)) * Double(current?.totalFrames ?? 0)),
+                                        totalFrames: current?.totalFrames ?? 0)
+                                }
+                            }, reportActivity: { [weak self] activity in
+                                guard let self else { return }
+                                await MainActor.run {
+                                    guard self.activeOperationID == operationID else { return }
+                                    let stage: CollectionQueueOutputActivity.Stage
+                                    switch activity.stage {
+                                    case .preparingEncoder: stage = .preparingEncoder
+                                    case .rasterizing: stage = .rasterizing
+                                    case .encoding: stage = .encoding
+                                    case .cooling: stage = .cooling
+                                    case .finalizing: stage = .finalizing
+                                    }
+                                    self.publish(stage, filename: baseName, position: index + 1, total: batches.count,
+                                        frames: activity.completedFrames, totalFrames: activity.totalFrames)
+                                }
                             }, forceActualRenderInTests: true)
                     } else {
+                        stage = "composing_video"
+                        self.publish(.planning, filename: baseName, position: index + 1, total: batches.count)
                         let runtime = try await CollectionCutCompositionBuilder.build(
                             segments: plan.segments, renderSize: renderSize,
                             fps: batch[0].outputFPS, displayName: baseName)
+                        stage = "rendering_burned_video"
+                        self.publish(.encoding, filename: baseName, position: index + 1, total: batches.count)
+                        AutomationLogger.shared.log("caption_queue_output_render_started", fields: [
+                            "operation_id": .string(operationID.uuidString), "stage": .string(stage)
+                        ])
                         if plan.subtitles.isEmpty {
                             outputURL = try await BurnedSubtitleVideoExportRenderer.prepareAndRenderFlattenedVideo(
                                 source: .runtimeAsset(runtime), outputFormat: .mov,
                                 fallbackBaseName: baseName, fps: batch[0].outputFPS,
                                 canvasSettings: Self.fixedCanvas(renderSize),
                                 reportProgress: { [weak self] value in
-                                    await MainActor.run { self?.progress = (Double(index) + value) / Double(batches.count) }
+                                    guard let self else { return }
+                                    await MainActor.run {
+                                        guard self.activeOperationID == operationID else { return }
+                                        let current = self.activity
+                                        self.publish(current?.stage ?? .encoding, filename: baseName,
+                                            position: index + 1, total: batches.count,
+                                            progress: 0.2 + 0.8 * (Double(index) + 0.9 * value) / Double(batches.count),
+                                            frames: Int(max(0, min(1, value)) * Double(current?.totalFrames ?? 0)),
+                                            totalFrames: current?.totalFrames ?? 0)
+                                    }
                                 }).0
                         } else {
                             outputURL = try await BurnedSubtitleVideoExportRenderer.prepareAndRender(
@@ -152,16 +269,31 @@ final class CollectionQueueOutputCoordinator: ObservableObject {
                                 settings: style, outputFormat: .mov, fallbackBaseName: baseName,
                                 fps: batch[0].outputFPS, canvasSettings: Self.fixedCanvas(renderSize),
                                 reportProgress: { [weak self] value in
-                                    await MainActor.run { self?.progress = (Double(index) + value) / Double(batches.count) }
+                                    guard let self else { return }
+                                    await MainActor.run {
+                                        guard self.activeOperationID == operationID else { return }
+                                        let current = self.activity
+                                        self.publish(current?.stage ?? .encoding, filename: baseName,
+                                            position: index + 1, total: batches.count,
+                                            progress: 0.2 + 0.8 * (Double(index) + 0.9 * value) / Double(batches.count),
+                                            frames: Int(max(0, min(1, value)) * Double(current?.totalFrames ?? 0)),
+                                            totalFrames: current?.totalFrames ?? 0)
+                                    }
                                 }).0
                         }
                     }
                     defer { Self.removeOwnedStagingOutput(at: outputURL) }
                     try Task.checkCancellation()
+                    stage = "verifying_output"
+                    self.publish(.verifying, filename: outputURL.lastPathComponent, position: index + 1, total: batches.count,
+                        progress: 0.2 + 0.8 * (Double(index) + 0.9) / Double(batches.count))
                     let proof = try await Self.cancellableProof {
                         try BatchCaptionQueueStore.proof(at: outputURL)
                     }
                     try Task.checkCancellation()
+                    stage = "delivering"
+                    self.publish(.delivering, filename: outputURL.lastPathComponent, position: index + 1, total: batches.count,
+                        progress: 0.2 + 0.8 * (Double(index) + 0.95) / Double(batches.count))
                     switch request.destination {
                     case .files:
                         guard let directory else { throw BatchCaptionQueueError.invalidSnapshot }
@@ -176,15 +308,45 @@ final class CollectionQueueOutputCoordinator: ObservableObject {
                         }
                     }
                     try Task.checkCancellation()
-                    self.progress = Double(index + 1) / Double(batches.count)
+                    AutomationLogger.shared.log("caption_queue_output_delivered", fields: [
+                        "operation_id": .string(operationID.uuidString),
+                        "filename": .string(outputURL.lastPathComponent),
+                        "current": .int(index + 1), "total": .int(batches.count)
+                    ])
+                    self.progress = 0.2 + 0.8 * Double(index + 1) / Double(batches.count)
                 }
+                self.publish(.completed, filename: self.activity?.filename ?? "", position: batches.count,
+                    total: batches.count, progress: 1)
                 queue.message = skippedWithoutSubtitles
                     ? BatchCaptionQueueStrings.subtitleVideoSkippedNoSpeech
                     : BatchCaptionQueueStrings.completed
+                AutomationLogger.shared.log("caption_queue_output_completed", fields: [
+                    "operation_id": .string(operationID.uuidString),
+                    "skipped_without_subtitles": .bool(skippedWithoutSubtitles)
+                ])
             } catch {
-                queue.message = error is CancellationError ? BatchCaptionQueueStrings.stopped : error.localizedDescription
+                outcome = .failure(error)
+                let previousActivity = self.activity
+                let wasCancelled = Task.isCancelled || error is CancellationError
+                self.publish(wasCancelled ? .cancelled : .failed,
+                    filename: preparingFilename ?? previousActivity?.filename ?? "",
+                    position: previousActivity?.position ?? 0, total: previousActivity?.total ?? items.count,
+                    detail: error.localizedDescription)
+                let failure = error as NSError
+                let underlying = failure.userInfo[NSUnderlyingErrorKey] as? NSError
+                AutomationLogger.shared.log("caption_queue_output_failed", fields: [
+                    "operation_id": .string(operationID.uuidString), "stage": .string(stage),
+                    "filename": .string(preparingFilename ?? previousActivity?.filename ?? ""), "error": .string(error.localizedDescription),
+                    "error_domain": .string(failure.domain), "error_code": .int(failure.code),
+                    "underlying_error_domain": .string(underlying?.domain ?? ""),
+                    "underlying_error_code": .int(underlying?.code ?? 0),
+                    "cancelled": .bool(wasCancelled)
+                ])
+                queue.message = wasCancelled ? BatchCaptionQueueStrings.stopped
+                    : preparingFilename.map { "\($0)\n\(error.localizedDescription)" } ?? error.localizedDescription
             }
         }
+        return true
     }
 
     static func orderedItems(_ items: [BatchCaptionQueueItem]) -> [BatchCaptionQueueItem] {

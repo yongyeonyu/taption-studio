@@ -424,7 +424,7 @@ struct EditorSettingsPopupView: View {
                 )
             )
         }
-        .confirmationDialog(
+        .taptionConfirmationMenu(
             uiText(AppUIStrings.settingsAccentThemeDeleteTitle),
             isPresented: Binding(
                 get: { pendingActiveDeleteUserThemeID != nil },
@@ -434,7 +434,7 @@ struct EditorSettingsPopupView: View {
                 userThemeCatalog.theme(id: id)
             }
         ) { theme in
-            Menu(uiText(AppUIStrings.settingsAccentThemeReplaceTitle)) {
+            TaptionPopupMenu(title: uiText(AppUIStrings.settingsAccentThemeReplaceTitle), systemImage: "paintpalette") {
                 Section(uiText(AppUIStrings.settingsAccentThemeDarkGroupTitle)) {
                     ForEach(EditorAccentTheme.darkThemes, id: \.self) { replacement in
                         Button(uiText(accentThemeDisplayName(replacement))) {
@@ -465,6 +465,10 @@ struct EditorSettingsPopupView: View {
                         }
                     }
                 }
+            } label: {
+                Text(uiText(AppUIStrings.settingsAccentThemeReplaceTitle))
+                    .taptionPopupTextStyle(.action, palette: editorInterfaceSettings.palette)
+                    .frame(maxWidth: .infinity, minHeight: TaptionPopupMetrics.rowHeight, alignment: .leading)
             }
             Button(uiText(AppUIStrings.commonCancelTitle), role: .cancel) {
                 pendingActiveDeleteUserThemeID = nil
@@ -488,7 +492,7 @@ struct EditorSettingsPopupView: View {
 
     var footer: some View {
         HStack(spacing: 8) {
-            Menu {
+            TaptionPopupMenu(title: uiText(AppUIStrings.settingsMyDefaultsTitle), systemImage: "slider.horizontal.3") {
                 Button(uiText(AppUIStrings.settingsSaveAsUserDefaultTitle)) {
                     saveDraftSettingsAsUserDefault()
                 }

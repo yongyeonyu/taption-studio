@@ -8,6 +8,75 @@ import Testing
 @testable import Taption
 
 extension ContentViewModelTests {
+    @Test func oneFrameSilenceSplitPreservesPreviewCommitAndUndo() throws {
+        for fps in [24.0, 30.0, 30_000.0 / 1001, 60_000.0 / 1001] {
+            for leadingSilence in [true, false] {
+                let startFrame = 100
+                let endFrame = 190
+                let requested = leadingSilence ? startFrame + 1 : endFrame - 1
+                let segment = SubtitleSegment(index: 7, start: Double(startFrame) / fps,
+                    end: Double(endFrame) / fps, text: "Original")
+                let model = ContentViewModel(previewMode: false)
+                model.videoState = VideoPresentationState(currentTime: 0, duration: 240 / fps,
+                    currentFrame: 0, totalFrames: 240, fps: fps, resolution: .zero, sourceName: "one-frame.mov")
+                model.subtitles = [segment]
+                let left = leadingSilence ? "" : segment.text
+                let right = leadingSilence ? segment.text : ""
+                let preview = SubtitleSegmentSplitPreview.rows(from: [segment], preview: .init(
+                    segmentID: segment.id, previewRightSegmentID: UUID(), splitFrame: requested,
+                    leftText: left, rightText: right), fps: fps)
+                model.splitSubtitleSegment(segmentID: segment.id, splitFrame: requested,
+                    leftText: left, rightText: right)
+                for rows in [preview, model.subtitles] {
+                    try #require(rows.count == 2)
+                    #expect(rows.map { Int(($0.start * fps).rounded()) } == [startFrame, requested])
+                    #expect(rows.map { Int(($0.end * fps).rounded()) } == [requested, endFrame])
+                    #expect(rows.map(\.isGap) == [leadingSilence, !leadingSilence])
+                    #expect(rows.filter { !$0.isGap }.map(\.text) == [segment.text])
+                }
+                let records = ContentViewModel.timelineSubtitleFrameRecords(from: model.subtitles, fps: fps)
+                let encoded = try JSONEncoder().encode(records)
+                let decoded = try JSONDecoder().decode(type(of: records), from: encoded)
+                #expect(TimelineFrameSidecarIndexBuilder.subtitleSegments(from: decoded, fps: fps) == model.subtitles)
+                #expect(model.subtitleUndoCount == 1)
+                #expect(model.undoSubtitleEdit())
+                #expect(model.subtitles == [segment])
+            }
+        }
+    }
+
+    @Test func oneFrameSilenceSplitKeepsRealCaptionMinimumAndRejectsZeroRoom() throws {
+        for leadingSilence in [true, false] {
+            for totalFrames in [4, 3, 1] {
+                let segment = SubtitleSegment(index: 1, start: 0,
+                    end: Double(totalFrames) / 30, text: "Text")
+                let model = ContentViewModel(previewMode: false)
+                model.videoState = VideoPresentationState(currentTime: 0, duration: 1,
+                    currentFrame: 0, totalFrames: 30, fps: 30, resolution: .zero, sourceName: "short.mov")
+                model.subtitles = [segment]
+                let requested = leadingSilence ? 1 : totalFrames - 1
+                let left = leadingSilence ? "" : segment.text
+                let right = leadingSilence ? segment.text : ""
+                let preview = SubtitleSegmentSplitPreview.rows(from: [segment], preview: .init(
+                    segmentID: segment.id, previewRightSegmentID: UUID(), splitFrame: requested,
+                    leftText: left, rightText: right), fps: 30)
+                model.splitSubtitleSegment(segmentID: segment.id, splitFrame: requested,
+                    leftText: left, rightText: right)
+                if totalFrames == 4 {
+                    for rows in [preview, model.subtitles] {
+                        try #require(rows.count == 2)
+                        #expect(rows.filter(\.isGap).map { Int((($0.end - $0.start) * 30).rounded()) } == [1])
+                        #expect(rows.filter { !$0.isGap }.map { Int((($0.end - $0.start) * 30).rounded()) } == [3])
+                    }
+                } else {
+                    #expect(preview == [segment])
+                    #expect(model.subtitles == [segment])
+                    #expect(model.subtitleUndoCount == 0)
+                }
+            }
+        }
+    }
+
     // MARK: - Edit Part 3 (originally lines 5326-5710)
     @Test func splitSubtitleSegmentCutsTimingAndTextAtFrame() {
         let model = ContentViewModel(previewMode: false)
@@ -228,11 +297,14 @@ extension ContentViewModelTests {
     }
 
     @Test func subtitleSplitTimingLimitsMatchPreviewForEveryTextPartition() throws {
-        // Independent expected frames include both minimum-span clamps and
-        // distinct interior requests; moving only text must never move time.
-        let requests = [(30, 33), (31, 33), (50, 50), (105, 105), (118, 117), (120, 117)]
-        for cursor in [0, 4, 9] {
-            for (requested, expected) in requests {
+        // Text keeps its three-frame minimum; only an empty half admits one
+        // frame. Interior requests preserve time for every text partition.
+        let requests = [30, 31, 50, 105, 118, 120]
+        let cases = [(0, [31, 31, 50, 105, 117, 117]),
+                     (4, [33, 33, 50, 105, 117, 117]),
+                     (9, [33, 33, 50, 105, 118, 119])]
+        for (cursor, expectedFrames) in cases {
+            for (requested, expected) in zip(requests, expectedFrames) {
                 let segment = SubtitleSegment(index: 1, start: 1, end: 4, text: "LeftRight")
                 let model = ContentViewModel(previewMode: false)
                 model.videoState = VideoPresentationState(
@@ -275,7 +347,7 @@ extension ContentViewModelTests {
 
     @Test func tooShortSubtitleSplitKeepsDocumentAndHistoryUnchanged() {
         let model = ContentViewModel(previewMode: false)
-        let segment = SubtitleSegment(index: 1, start: 0, end: 5.0 / 30, text: "Short")
+        let segment = SubtitleSegment(index: 1, start: 0, end: 3.0 / 30, text: "Short")
         model.videoState = VideoPresentationState(
             currentTime: 0, duration: 1, currentFrame: 0, totalFrames: 30,
             fps: 30, resolution: .zero, sourceName: "short.mp4"

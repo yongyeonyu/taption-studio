@@ -38,7 +38,7 @@ struct SubtitleStyleFooterButtonContractTests {
 
     @Test func styleSaveButtonSitsAfterTheSpacerOnTheTrailingEdge() throws {
         let footer = try footerSource()
-        let defaultsIndex = try #require(footer.range(of: "Menu {")?.lowerBound)
+        let defaultsIndex = try #require(footer.range(of: "TaptionPopupMenu(")?.lowerBound)
         let spacerIndex = try #require(footer.range(of: "Spacer()")?.lowerBound)
         let saveIndex = try #require(
             footer.range(of: "Button(uiText(AppUIStrings.subtitleStyleSaveTitle))")?.lowerBound

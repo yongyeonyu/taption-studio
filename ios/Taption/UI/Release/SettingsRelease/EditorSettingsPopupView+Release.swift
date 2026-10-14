@@ -479,7 +479,7 @@ extension EditorSettingsPopupView {
             .accessibilityAddTraits(isSelected ? [.isSelected] : [])
             .accessibilityIdentifier("button.settings.my_theme.\(theme.id.uuidString)")
 
-            Menu {
+            TaptionPopupMenu(title: theme.name, systemImage: "paintpalette") {
                 Button(uiText(AppUIStrings.settingsAccentThemeCustomEditTitle)) {
                     selectUserTheme(theme)
                     openCustomThemeEditor()
@@ -1775,7 +1775,7 @@ extension EditorSettingsPopupView {
             title: uiText(AppUIStrings.settingsVoiceInputLanguageTitle),
             detail: uiText(AppUIStrings.settingsVoiceInputLanguageDetail)
         ) {
-            Menu {
+            TaptionPopupMenu(title: uiText(AppUIStrings.settingsVoiceInputLanguageTitle), systemImage: "globe") {
                 ForEach(voiceInputLocaleOptions) { option in
                     Button(uiText(option.label)) {
                         onChange(settings.updatingVoiceInputLocaleIdentifier(option.id.isEmpty ? nil : option.id))

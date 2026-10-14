@@ -708,7 +708,7 @@ struct SubtitleEditorSurfaceTrailingLaneParityTests {
         let action = try sourceSlice(
             in: rowSource,
             from: "func speakerBadge(lineIndex: Int, speakerID: String?)",
-            to: ".popover("
+            to: ".taptionPopupMenu("
         )
 
         #expect(action.contains("transaction.disablesAnimations = true"))

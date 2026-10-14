@@ -9,6 +9,53 @@ import Testing
 
 @MainActor
 extension ContentViewModelTests {
+    @Test func whisperProgressiveSilenceUsesActualSubsecondFrameCount() throws {
+        for fps in [24.0, 30.0, 30_000.0 / 1001, 60_000.0 / 1001] {
+            for frames in [1, 2, Int(fps) - 1] {
+                let duration = Double(frames) / fps
+                let model = ContentViewModel(previewMode: false)
+                model.videoState = VideoPresentationState(currentTime: 0, duration: duration,
+                    currentFrame: 0, totalFrames: frames, fps: fps, resolution: .zero, sourceName: "short-silence.mov")
+                model.installWhisperProgressivePlaceholderTimeline(duration: duration,
+                    reason: "one-frame-test", startedUptime: nil)
+                try #require(model.subtitles.count == 1)
+                #expect(model.subtitles[0].isGap)
+                #expect(model.subtitles[0].start == 0)
+                #expect(Int((model.subtitles[0].end * fps).rounded()) == frames)
+                #expect(abs((model.whisperProgressiveRecognitionDuration ?? 0) - duration) < 0.0000001)
+            }
+        }
+    }
+
+    @Test func whisperProgressiveSnapshotKeepsOneFrameLeadingInteriorAndTrailingSilence() throws {
+        for fps in [30.0, 60_000.0 / 1001] {
+            let model = ContentViewModel(previewMode: false)
+            model.videoState = VideoPresentationState(currentTime: 0, duration: 10 / fps,
+                currentFrame: 0, totalFrames: 10, fps: fps, resolution: .zero, sourceName: "short-cues.mov")
+            model.installWhisperProgressivePlaceholderTimeline(duration: 10 / fps,
+                reason: "one-frame-test", startedUptime: nil)
+            model.applyWhisperProgressiveSnapshot(makeWhisperProgressiveSnapshotPacket(rows: [
+                WhisperRecognitionDraftRow(id: UUID(), start: 1 / fps, end: 4 / fps,
+                    text: "First", state: .stableDraft, sourceWindowID: UUID()),
+                WhisperRecognitionDraftRow(id: UUID(), start: 5 / fps, end: 9 / fps,
+                    text: "Second", state: .stableDraft, sourceWindowID: UUID())
+            ]))
+            let gaps = model.subtitles.filter(\.isGap)
+            #expect(gaps.map { Int(($0.start * fps).rounded()) } == [0, 4, 9])
+            #expect(gaps.map { Int(($0.end * fps).rounded()) } == [1, 5, 10])
+            #expect(model.subtitles.filter { !$0.isGap }.map(\.text) == ["First", "Second"])
+        }
+    }
+
+    @Test func whisperRecognitionDurationDoesNotPadKnownShortMediaToOneSecond() {
+        for fps in [24.0, 30.0, 30_000.0 / 1001, 60_000.0 / 1001] {
+            let duration = 1 / fps
+            #expect(ContentViewModel.whisperMenuRecognitionDuration(
+                videoDuration: duration, proofClipLimit: 60) == duration)
+        }
+        #expect(ContentViewModel.whisperMenuRecognitionDuration(videoDuration: 0, proofClipLimit: 60) == 60)
+    }
+
     @Test func finalAutoCaptionClosesCutSilenceBeyondInteractiveMagnet() throws {
         let model = ContentViewModel(previewMode: false)
         model.videoState = VideoPresentationState(

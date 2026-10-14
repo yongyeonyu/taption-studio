@@ -383,6 +383,7 @@ extension ContentViewModel {
             clipCount: clips.count,
             preservesExistingWaveform: shouldPreserveExistingWaveform
         )
+        let compositionWaveformRequestID = waveformRequestID
         logAutomation(
             "nle_multisource_composition_rebuild_started",
             fields: fieldsWithProjectOpenTrace([
@@ -804,6 +805,9 @@ extension ContentViewModel {
                           self.nleMultisourceCompositionGeneration == generation else {
                         return
                     }
+                    let failure = error as NSError
+                    let underlying = failure.userInfo[NSUnderlyingErrorKey] as? NSError
+                    let wasCancelled = Task.isCancelled || error is CancellationError
                     self.logAutomation(
                         "nle_multisource_composition_rebuild_failed",
                         fields: self.fieldsWithProjectOpenTrace([
@@ -813,7 +817,11 @@ extension ContentViewModel {
                             "operation_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: startedAt)),
                             "composition_rebuild_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: startedAt)),
                             "error": .string(error.localizedDescription),
-                            "status": .string("error")
+                            "error_domain": .string(failure.domain),
+                            "error_code": .int(failure.code),
+                            "underlying_error_domain": .string(underlying?.domain ?? ""),
+                            "underlying_error_code": .int(underlying?.code ?? 0),
+                            "status": .string(wasCancelled ? "cancelled" : "error")
                         ], context: projectOpenTraceContext)
                     )
                     self.clearPendingNLEMultisourcePlaybackRequest(generation: generation)
@@ -821,6 +829,15 @@ extension ContentViewModel {
                     self.nleMultisourceCompositionTask = nil
                     self.nleSeekOptimizedPreviewRuntimeState
                         .generationStatus = "rebuild_failed"
+                    // A failed composition never starts its waveform decoder.
+                    // Publish a terminal result for only the placeholder this
+                    // generation owns so queue preparation cannot wait forever.
+                    if self.waveformRequestID == compositionWaveformRequestID,
+                       self.waveformLoadState == .loading(requestID: compositionWaveformRequestID) {
+                        self.waveformLoadState = wasCancelled
+                            ? .cancelled(requestID: compositionWaveformRequestID)
+                            : .failed(requestID: compositionWaveformRequestID, message: error.localizedDescription)
+                    }
                     self.failNLEClipTrimLivePreviewIfNeeded(
                         compositionGeneration: generation
                     )

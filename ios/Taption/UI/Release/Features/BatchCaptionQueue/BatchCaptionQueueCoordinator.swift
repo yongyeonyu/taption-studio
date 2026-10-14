@@ -12,6 +12,31 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
     @Published private(set) var job = BatchCaptionQueueJob() { didSet { refreshSummary() } }
     @Published private(set) var activeItemID: UUID? { didSet { refreshSummary() } }
     @Published private(set) var progress: Double = 0
+    @Published private(set) var activity: BatchCaptionQueueActivity?
+
+    var activityContext: BatchCaptionQueueActivity.Context? {
+        guard let activeItemID, let generation, let itemAttemptID else { return nil }
+        return .init(jobID: job.id, itemID: activeItemID, executionID: generation, attemptID: itemAttemptID)
+    }
+
+    func reportActivity(_ operation: BatchCaptionQueueActivity.Operation,
+                        context: BatchCaptionQueueActivity.Context,
+                        range: RecognitionTimeRange? = nil, fraction: Double? = nil,
+                        concurrentCutFraction: Double? = nil) {
+        guard context == activityContext, isPanelVisible else { return }
+        var next: BatchCaptionQueueActivity
+        if let current = activity, current.context == context { next = current }
+        else {
+            guard let index = job.items.firstIndex(where: { $0.id == context.itemID }) else { return }
+            next = .init(context: context, filename: job.items[index].displayName,
+                position: index + 1, total: job.items.count, operation: operation)
+        }
+        next.operation = operation
+        next.range = BatchCaptionQueueActivity.validRange(range)
+        next.percent = BatchCaptionQueueActivity.progressPercent(fraction)
+        next.concurrentCutPercent = BatchCaptionQueueActivity.progressPercent(concurrentCutFraction)
+        if next != activity { activity = next }
+    }
     @Published private(set) var estimatedRemainingSeconds: Double?
     @Published private(set) var isStopping = false
     @Published private(set) var isPanelDismissed = false
@@ -60,6 +85,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
     }
 
     let store: BatchCaptionQueueStore
+    let outputRun = BatchCaptionQueueRunCoordinator()
     var runner: Runner?
     var cancelProcessing: () -> Void = {}
     var cancelForegroundPreview: () -> Void = {}
@@ -101,6 +127,8 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         self.usesContinuationLease = usesContinuationLease
         self.monotonicNow = monotonicNow
         self.subtitleProjectDirectoryURL = subtitleProjectDirectoryURL ?? LocalAISSProjectStore.defaultProjectDirectoryURL()
+        outputRun.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
+            .store(in: &subscriptions)
         NotificationCenter.default.publisher(for: .taptionContinuedAnalysisExpired)
             .sink { [weak self] _ in
                 Task { @MainActor in self?.pause(systemInitiated: true) }
@@ -160,7 +188,10 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         !isPanelDismissed && (hasItems || pendingExtensionSelection != nil)
     }
     var isRunning: Bool { task != nil && job.phase == .running }
-    var isDocumentLocked: Bool { isStopping || isForegroundOpening || job.phase == .running || job.phase == .paused }
+    var isDocumentLocked: Bool {
+        isStopping || isForegroundOpening || job.phase == .running || job.phase == .paused
+            || outputRun.phase == .processing
+    }
     private var isIdleForQueueMutation: Bool { !isDocumentLocked && task == nil && !isStopping && !isImporting }
     var canEditQueue: Bool {
         isIdleForQueueMutation && pendingDuplicateAddition == nil && pendingExtensionSelection == nil
@@ -173,6 +204,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
             && pendingExtensionSelection == nil
     }
     var canStartOrResume: Bool { canStart || canResume }
+    var canStartWithOutput: Bool { outputRun.canStart(queue: self) }
     var canChooseCollectionFolder: Bool { job.collectionFolder == nil && (canEditQueue || canResume) }
     var canRetryFailed: Bool { failedCount > 0 && canEditQueue }
     var overallProgress: Double {
@@ -180,7 +212,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
     }
 
     func canRemove(_ item: BatchCaptionQueueItem) -> Bool {
-        guard !isStopping, !isImporting, item.id != activeItemID else { return false }
+        guard !outputRun.isActive, !isStopping, !isImporting, item.id != activeItemID else { return false }
         // Completed removal only archives the card. Foreground opens and
         // duplicate admission still retain its ID, project and output proofs.
         if item.phase.isSuccessful { return true }
@@ -739,6 +771,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         let token = UUID()
         generation = token
         taskExecutionID = token
+        activity = nil
         job.phase = .running
         job.resumeOnForeground = false
         message = nil
@@ -762,6 +795,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
                         let item = self.job.items[index]
                         let attemptID = UUID()
                         self.itemAttemptID = attemptID
+                        if let context = self.activityContext { self.reportActivity(.preparing, context: context) }
                         self.progress = 0
                         self.itemStartedAt = self.monotonicNow()
                         do {
@@ -783,9 +817,11 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
                             completed.processingSeconds += BatchCaptionQueueExecutionPolicy.elapsed(since: self.itemStartedAt, at: self.monotonicNow())
                             completed = BatchCaptionQueueExecutionPolicy.merging(completed, with: self.job.items[current])
                             self.job.items[current] = completed
+                            if let context = self.activityContext {
+                                self.reportActivity(completed.isNoSpeech ? .noSpeech : .completed, context: context)
+                            }
                         } catch {
                             guard self.generation == token, !Task.isCancelled else { return }
-                            self.itemAttemptID = nil
                             if error is CancellationError || error as? BatchCaptionQueueError == .interrupted {
                                 self.pause(systemInitiated: true)
                                 return
@@ -823,6 +859,10 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
                                 "attempt": .int(retries + 1),
                                 "automatic_retry_limit": .int(BatchCaptionQueueExecutionPolicy.automaticRetryLimit),
                                 "status": .string(shouldRetry ? "retrying" : "failed")])
+                            if let context = self.activityContext {
+                                self.reportActivity(shouldRetry ? .retrying : .failed, context: context)
+                            }
+                            self.itemAttemptID = nil
                             if shouldRetry {
                                 // Persist the spent budget and partial checkpoint
                                 // before another runner can start on the same item.
@@ -851,7 +891,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
 
     func confirmProjectFolderCreation() {
         let pending = pendingProjectFolderStart
-        cancelProjectFolderCreation()
+        cancelProjectFolderCreation(cancelOutput: false)
         guard let pending, job.id == pending.jobID, panelDismissalID == pending.dismissalID,
               !isStopping, !isImporting, task == nil, canBeginProcessing() else { return }
         do {
@@ -859,16 +899,19 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
             start(settings: pending.settings, retryFailed: pending.retryFailed, selectedItemIDs: pending.selectedItemIDs)
         } catch {
             message = error.localizedDescription
+            outputRun.cancel()
         }
     }
 
-    func cancelProjectFolderCreation() {
+    func cancelProjectFolderCreation(cancelOutput: Bool = true) {
+        if cancelOutput { outputRun.cancel() }
         pendingProjectFolderStart = nil
         isProjectFolderCreationPresented = false
     }
 
     func pause(systemInitiated: Bool = false) {
         guard task != nil, !isStopping else { return }
+        if let context = activityContext { reportActivity(.paused, context: context) }
         isStopping = true
         job.phase = .paused
         job.resumeOnForeground = systemInitiated && UIApplication.shared.applicationState != .active
@@ -883,6 +926,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         // Publish dismissal before cancellation or asynchronous cleanup. Keep
         // durable queue results available for explicit group reopen/resume.
         isPanelDismissed = true
+        activity = nil
         panelDismissalID = UUID()
         do { try store.setPanelDismissed(true, for: job.id) }
         catch { message = error.localizedDescription }
@@ -1081,6 +1125,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
             if pendingClearJobID == job.id {
                 clear()
             } else if job.resumeOnForeground, UIApplication.shared.applicationState == .active { start() }
+            else { outputRun.processingSettled() }
         }
     }
 

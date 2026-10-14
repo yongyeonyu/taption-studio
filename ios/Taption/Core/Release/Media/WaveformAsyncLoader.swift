@@ -1484,6 +1484,7 @@ nonisolated enum WaveformLoadState: Equatable, Sendable {
     case loaded(requestID: UUID, peakCount: Int, cacheLevelCount: Int)
     case empty(requestID: UUID)
     case cancelled(requestID: UUID)
+    case failed(requestID: UUID, message: String)
 
     var isLoading: Bool {
         if case .loading = self {
@@ -1503,7 +1504,7 @@ nonisolated enum WaveformLoadState: Equatable, Sendable {
         switch self {
         case .loaded, .empty:
             return true
-        case .idle, .loading, .cancelled:
+        case .idle, .loading, .cancelled, .failed:
             return false
         }
     }
@@ -1520,6 +1521,8 @@ nonisolated enum WaveformLoadState: Equatable, Sendable {
             return "fallback no waveform"
         case .cancelled:
             return "cancelled"
+        case .failed(_, let message):
+            return message
         }
     }
 }

@@ -382,7 +382,7 @@ extension ContentViewModel {
         videoDuration: TimeInterval,
         proofClipLimit: TimeInterval
     ) -> TimeInterval {
-        max(1, videoDuration > 0 ? videoDuration : proofClipLimit)
+        videoDuration.isFinite && videoDuration > 0 ? videoDuration : max(1, proofClipLimit)
     }
 
     nonisolated static func nextWhisperMenuDownloadDisplayProgress(current: Double) -> Double {
@@ -1363,7 +1363,10 @@ extension ContentViewModel {
         startedUptime: TimeInterval?
     ) -> [String: AutomationLogValue] {
         let placeholderStarted = ProcessInfo.processInfo.systemUptime
-        whisperProgressiveRecognitionDuration = max(1, duration)
+        whisperProgressiveRecognitionDuration = max(
+            1 / videoState.normalizedFPS,
+            duration.isFinite ? duration : 0
+        )
         whisperProgressiveRecognitionStartUptime = startedUptime ?? placeholderStarted
         let placeholderSegments = Self.whisperProgressivePlaceholderSegments(
             around: [],
@@ -1757,7 +1760,10 @@ extension ContentViewModel {
         fps: Double
     ) -> [SubtitleSegment] {
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
-        let totalFrames = max(1, FrameClockSync.frameCount(duration: max(1, duration), fps: normalizedFPS))
+        let totalFrames = max(1, FrameClockSync.frameCount(
+            duration: duration.isFinite ? max(0, duration) : 0,
+            fps: normalizedFPS
+        ))
         let sortedRecognized = recognizedSegments
             .filter { !$0.isGap }
             .sorted { lhs, rhs in

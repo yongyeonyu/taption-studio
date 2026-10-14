@@ -125,7 +125,7 @@ struct ChapterNavigationListPanelView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             }
         }
-        .confirmationDialog(
+        .taptionConfirmationMenu(
             appUILocalization.text(AppUIStrings.segmentContextMenuDeleteMarkerTitle),
             isPresented: Binding(
                 get: { deleteConfirmationEntry != nil },

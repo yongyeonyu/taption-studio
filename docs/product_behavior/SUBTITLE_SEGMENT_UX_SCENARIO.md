@@ -85,8 +85,10 @@ fork or weaken any subtitle-segment behavior.
 
 The split popup owns an independent text cursor and timeline split frame.
 Moving the text cursor changes only the text partition. Confirmation creates
-exactly two contiguous ranges at the requested frame, clamped only to the
-existing 0.1-second minimum for each side. A blank text half remains silence;
+exactly two contiguous ranges at the requested frame. Each real-text half
+retains its 0.1-second minimum, while a blank silence half can be one project
+frame long. Both preview and confirmation clamp to these same per-side limits.
+A blank text half remains silence;
 it must not insert placeholder text, a third row or proportional time ranges.
 Preview and commit expose the same boundary and silence state. When the right
 half is silence, keep the remaining real subtitle selected. Confirmation is

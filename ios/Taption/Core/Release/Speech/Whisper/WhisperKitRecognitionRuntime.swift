@@ -81,6 +81,19 @@ actor WhisperKitRecognitionRuntime {
     private let store: WhisperRecognitionModelStore
     private let decoder: SpeechRuntimeDecoder
     private let modelLifecycle: SpeechRuntimeWhisperModelLifecycle
+    private var activityObservation: WhisperRecognitionRuntimeActivityObservation?
+
+    func observeActivity(_ observation: WhisperRecognitionRuntimeActivityObservation) {
+        activityObservation = observation
+    }
+
+    func removeActivityObservation(id: UUID) {
+        if activityObservation?.id == id { activityObservation = nil }
+    }
+
+    func capturedActivityReporter() -> (@Sendable (WhisperRecognitionRuntimeActivity) -> Void)? {
+        activityObservation?.receive
+    }
 
     nonisolated static let recognitionComputeMode =
         WhisperKitRecognitionComputeMode.continuedAnalysisSafe
@@ -313,6 +326,8 @@ actor WhisperKitRecognitionRuntime {
 
     func prepareSmallModel(from modelFolder: URL) async throws -> WhisperKitRecognitionPreparationResult {
         try await BackgroundAnalysisCheckpointPolicy.checkpoint()
+        let reportActivity = capturedActivityReporter()
+        reportActivity?(.init(operation: .loadingModel))
         let result = try await decoder.prepareModel(from: modelFolder)
         try await BackgroundAnalysisCheckpointPolicy.checkpoint()
         return WhisperKitRecognitionPreparationResult(
@@ -395,13 +410,15 @@ actor WhisperKitRecognitionRuntime {
         timelineFramesPerSecond: Double? = nil,
         resourceGovernorStateProvider: (@MainActor @Sendable () -> WhisperRecognitionResourceGovernorState)? = nil
     ) -> AsyncThrowingStream<WhisperRecognitionProgressiveSnapshotPacket, Error> {
-        AsyncThrowingStream { continuation in
+        let reportActivity = capturedActivityReporter()
+        return AsyncThrowingStream { continuation in
             let task = Task {
                 let jobID = UUID()
                 let costMeter = WhisperRecognitionCostMeter(jobID: jobID, sourceDuration: duration)
                 var terminalStatus = "failed"
                 defer { costMeter.finish(status: terminalStatus) }
                 do {
+                    reportActivity?(.init(operation: .loadingModel))
                     let vocabularyPromptTokens = try await self.decoder.promptTokens(
                         from: vocabularyPrompt,
                         modelFolder: modelFolder
@@ -440,6 +457,7 @@ actor WhisperKitRecognitionRuntime {
                         ownsClipAudioResult = false
                     } else {
                         let clipAudioCacheStartedAt = ProcessInfo.processInfo.systemUptime
+                        reportActivity?(.init(operation: .preparingAudio))
                         defer {
                             costMeter.record(.clipAudioPreparation,
                                 elapsed: ProcessInfo.processInfo.systemUptime - clipAudioCacheStartedAt)
@@ -482,6 +500,7 @@ actor WhisperKitRecognitionRuntime {
                                     sourceMediaURL: recognitionAudioURL, outputDirectory: scratchDirectory,
                                     maximumDuration: range.duration, startTime: range.start, preprocessingMode: .filterOff))
                             }
+                            reportActivity?(.init(operation: .detectingLanguage, range: range))
                             let detection = try await self.decoder.detectLanguage(
                                 audioURL: sample?.audioURL ?? recognitionAudioURL, modelFolder: modelFolder)
                             try Task.checkCancellation()
@@ -588,6 +607,7 @@ actor WhisperKitRecognitionRuntime {
                             vadElapsed: vadElapsed,
                             audioPreprocessingMetrics: recognitionAudioPreprocessingMetrics,
                             resourceGovernorStateProvider: resourceGovernorStateProvider,
+                            reportActivity: reportActivity,
                             costMeter: costMeter,
                             continuation: continuation
                         )
@@ -659,6 +679,10 @@ actor WhisperKitRecognitionRuntime {
                             )
                             let transcriptionStartedAt = ProcessInfo.processInfo.systemUptime
                             try await costMeter.checkpoint()
+                            if let first = batchAudio.first, let last = batchAudio.last {
+                                reportActivity?(.init(operation: .recognizing,
+                                    range: .init(start: first.window.timeRange.start, end: last.window.timeRange.end)))
+                            }
                             let results = try await self.transcribeMeasured(
                                 audioURLs: batchAudio.map { $0.audioResult.audioURL },
                                 modelFolder: modelFolder, options: options,
@@ -669,6 +693,7 @@ actor WhisperKitRecognitionRuntime {
                             try Task.checkCancellation()
 
                             for (batchIndex, item) in batchAudio.enumerated() {
+                                reportActivity?(.init(operation: .processingCaptions, range: item.window.timeRange))
                                 let transcriptionResult = try results[batchIndex].get()
                                 let decodedSegments = transcriptionResult.segments.map(Self.decodedSegment)
                                 let packagingStartedAt = ProcessInfo.processInfo.systemUptime
@@ -787,6 +812,7 @@ actor WhisperKitRecognitionRuntime {
                         let windowStartedAt = ProcessInfo.processInfo.systemUptime
                         _ = coordinator.startWindow(window, jobID: jobID)
                         let extractionStartedAt = ProcessInfo.processInfo.systemUptime
+                        reportActivity?(.init(operation: .preparingAudio, range: window.timeRange))
                         let audioResult = try await extractor.extractAudio(
                             request: WhisperRecognitionAudioExtractionRequest(
                                 sourceMediaURL: recognitionAudioURL,
@@ -819,12 +845,14 @@ actor WhisperKitRecognitionRuntime {
                         )
                         let transcriptionStartedAt = ProcessInfo.processInfo.systemUptime
                         try await costMeter.checkpoint()
+                        reportActivity?(.init(operation: .recognizing, range: window.timeRange))
                         let results = try await self.transcribeMeasured(
                             audioURLs: [audioResult.audioURL],
                             modelFolder: modelFolder, options: options,
                             costMeter: costMeter, inputAudioSeconds: window.timeRange.duration
                         )
                         let transcriptionElapsed = ProcessInfo.processInfo.systemUptime - transcriptionStartedAt
+                        reportActivity?(.init(operation: .processingCaptions, range: window.timeRange))
                         try Task.checkCancellation()
                         let transcriptionResults = try results.map { try $0.get() }
                         let decodedSegments = transcriptionResults.flatMap(\.segments).map(Self.decodedSegment)
@@ -996,6 +1024,7 @@ actor WhisperKitRecognitionRuntime {
         vadElapsed: TimeInterval,
         audioPreprocessingMetrics: WhisperRecognitionAudioProcessingMetrics?,
         resourceGovernorStateProvider: (@MainActor @Sendable () -> WhisperRecognitionResourceGovernorState)?,
+        reportActivity: (@Sendable (WhisperRecognitionRuntimeActivity) -> Void)?,
         costMeter: WhisperRecognitionCostMeter,
         continuation: AsyncThrowingStream<WhisperRecognitionProgressiveSnapshotPacket, Error>.Continuation
     ) async throws {
@@ -1037,6 +1066,7 @@ actor WhisperKitRecognitionRuntime {
 
             let windowStartedAt = ProcessInfo.processInfo.systemUptime
             let extractionStartedAt = ProcessInfo.processInfo.systemUptime
+            reportActivity?(.init(operation: .preparingAudio, range: decodeWindow.decodeRange))
             let audioResult = try await extractor.extractAudio(
                 request: WhisperRecognitionAudioExtractionRequest(
                     sourceMediaURL: recognitionAudioURL,
@@ -1078,6 +1108,7 @@ actor WhisperKitRecognitionRuntime {
             )
             let filterActive = timestampRulesSampleBegin != nil
             let transcriptionStartedAt = ProcessInfo.processInfo.systemUptime
+            reportActivity?(.init(operation: .recognizing, range: decodeWindow.decodeRange))
             var decoded = try await decodeOnce(
                 audioURL: audioResult.audioURL,
                 modelFolder: modelFolder,
@@ -1122,6 +1153,7 @@ actor WhisperKitRecognitionRuntime {
             }
 
             let transcriptionElapsed = ProcessInfo.processInfo.systemUptime - transcriptionStartedAt
+            reportActivity?(.init(operation: .processingCaptions, range: decodeWindow.decodeRange))
             let summary = publisher.finishDecodeWindow(
                 segments: decoded.segments,
                 timings: decoded.timings,

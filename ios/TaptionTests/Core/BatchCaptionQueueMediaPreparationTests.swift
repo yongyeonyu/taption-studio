@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import Testing
 @testable import Taption
@@ -5,6 +6,156 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct BatchCaptionQueueMediaPreparationTests {
+    @Test func subtitleSnapshotAvoidsPlaybackAndRejectsTamperedOrTranslatedProjects() async throws {
+        let source = try #require(Bundle.main.url(forResource: "taption_test_sample", withExtension: "mp4"))
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("SubtitleSnapshot-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = BatchCaptionQueueStore(rootURL: root)
+        var item = BatchCaptionQueueItem(source: .file(.init(url: source)), displayName: "fixture.mp4")
+        var job = BatchCaptionQueueJob()
+        let project = try await store.projectURL(jobID: job.id, itemID: item.id)
+        let writer = ContentViewModel(batchCaptionQueueWorker: true, subtitleStyleSettings: .init())
+        defer { writer.exitEditorSession() }
+        writer.selectedVideoURL = source
+        writer.nleTimelinePrimaryFPS = 30
+        writer.nleTimelineClips = [makeNLESaveClip(id: "fixture", order: 0, sourcePath: source.path,
+            startFrame: 0, endFrame: 60, sourceStartFrame: 0, sourceEndFrame: 60, sourceMediaFrameCount: 236)]
+        writer.videoState = .init(currentTime: 0, duration: 2, currentFrame: 0, totalFrames: 60,
+            fps: 30, resolution: CGSize(width: 320, height: 180), sourceName: "fixture.mp4")
+        writer.subtitles = [.init(index: 1, start: 0.2, end: 1.8, text: "Preserved caption")]
+        #expect(await writer.saveProjectAsFCPXML(to: project, reason: "subtitle_export_snapshot_test"))
+        let snapshot = try #require(BatchCaptionQueueProcessingAdapter.subtitleExportSnapshot(at: project))
+        #expect(snapshot.importedSubtitles == writer.correctedSubtitlesForCurrentFPS())
+        item.projectProofs = try await store.captureProjectProofs(jobID: job.id, itemID: item.id)
+        item.hasProjectSnapshot = true
+        item.phase = .completed
+        job.items = [item]
+        job.phase = .completed
+        try await store.save(job)
+        let queue = BatchCaptionQueueCoordinator(store: store, usesContinuationLease: false)
+        let adapter = BatchCaptionQueueProcessingAdapter(model: writer, queue: queue,
+            translationRunner: { _ in fatalError("No speech work in output") }, translationProgress: { nil },
+            translationCancellation: {}, selectTranslationModel: { _ in })
+        let start = ProcessInfo.processInfo.systemUptime
+        let prepared = try await adapter.prepareCutExport(job: job, item: item, prefersSubtitleSnapshot: true)
+        defer { prepared.accessURLs.forEach { $0.stopAccessingSecurityScopedResource() } }
+        #expect(prepared.subtitles == snapshot.importedSubtitles)
+        #expect(prepared.clips.map(\.timelineEndFrame) == [60])
+        #expect(prepared.fps == 30 && prepared.assets.count == 1)
+        print("QEP014R459_SNAPSHOT_PREPARATION_MS \((ProcessInfo.processInfo.systemUptime - start) * 1_000)")
+        // A presentation sidecar requires the existing canonical restoration path.
+        let translation = SubtitleTranslationTrackStore.fileURL(for: project)
+        try Data("unvalidated translation".utf8).write(to: translation)
+        #expect(BatchCaptionQueueProcessingAdapter.subtitleExportSnapshot(at: project) == nil)
+        try FileManager.default.removeItem(at: translation)
+        // Negative control: stale canonical bytes must never authorize the fast path.
+        try Data("tampered".utf8).write(to: project)
+        #expect(BatchCaptionQueueProcessingAdapter.subtitleExportSnapshot(at: project) == nil)
+        writer.exitEditorSession()
+    }
+
+    @Test func workerTeardownPreservesSharedPreviewCacheWhileHomeCleanupStillReclaimsIt() async throws {
+        let cache = TaptionManagedCacheWorkspace.previewProxyCacheDirectory()
+            .appendingPathComponent("QueueOutputCache-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
+        let preview = cache.appendingPathComponent("preview.mp4")
+        let contents = Data("active shared preview".utf8)
+        try contents.write(to: preview)
+        defer { try? FileManager.default.removeItem(at: cache) }
+
+        let worker = ContentViewModel(batchCaptionQueueWorker: true)
+        worker.exitEditorSession()
+        if let cleanup = worker.automaticCacheCleanupTask { await cleanup.value }
+        #expect(worker.automaticCacheCleanupTask == nil)
+        #expect(FileManager.default.fileExists(atPath: preview.path))
+        if FileManager.default.fileExists(atPath: preview.path) {
+            #expect(try Data(contentsOf: preview) == contents)
+        }
+
+        // Negative control: the same bytes remain an ordinary reclaimable
+        // cache on a real foreground Home transition.
+        let editor = ContentViewModel(previewMode: false)
+        editor.exitEditorSession()
+        let cleanup = try #require(editor.automaticCacheCleanupTask)
+        await cleanup.value
+        #expect(!FileManager.default.fileExists(atPath: preview.path))
+    }
+
+    @Test func compositionFailurePublishesTerminalWaveformAndRejectsQueuePreparation() async throws {
+        let model = try Self.invalidCompositionModel()
+        defer { model.exitEditorSession() }
+        let adapter = Self.adapter(model)
+        model.scheduleNLEMultisourcePlayerRebuild(reason: "queue_failure_regression",
+            forcesEditedQueueComposition: true)
+        let requestID = model.waveformRequestID
+        let composition = try #require(model.nleMultisourceCompositionTask)
+        await composition.value
+        guard case .failed(let failedID, let message) = model.waveformLoadState else {
+            Issue.record("A failed composition left queue media preparation without a terminal result.")
+            return
+        }
+        #expect(failedID == requestID && !message.isEmpty)
+        #expect(!model.waveformLoadState.isLoading)
+        #expect(!model.waveformLoadState.isResolvedForPresentation)
+        do {
+            try await adapter.awaitProjectMedia()
+            Issue.record("A failed media preparation authorized output.")
+        } catch let error as BatchCaptionQueueError {
+            #expect(error == .stageFailed(message))
+        }
+    }
+
+    @Test func lateCompositionFailureDoesNotReplaceANewerWaveformRequest() async throws {
+        let model = try Self.invalidCompositionModel()
+        defer { model.exitEditorSession() }
+        model.scheduleNLEMultisourcePlayerRebuild(reason: "queue_stale_failure_regression",
+            forcesEditedQueueComposition: true)
+        let composition = try #require(model.nleMultisourceCompositionTask)
+        let replacement = UUID()
+        model.waveformRequestID = replacement
+        model.waveformLoadState = .loading(requestID: replacement)
+        await composition.value
+        #expect(model.waveformLoadState == .loading(requestID: replacement))
+    }
+
+    @Test func cancelledCompositionPublishesCancellationInsteadOfAnExportFailure() async throws {
+        let model = try Self.invalidCompositionModel()
+        defer { model.exitEditorSession() }
+        let adapter = Self.adapter(model)
+        model.scheduleNLEMultisourcePlayerRebuild(reason: "queue_composition_cancellation",
+            forcesEditedQueueComposition: true)
+        let requestID = model.waveformRequestID
+        let composition = try #require(model.nleMultisourceCompositionTask)
+        composition.cancel()
+        await composition.value
+        #expect(model.waveformLoadState == .cancelled(requestID: requestID))
+        do {
+            try await adapter.awaitProjectMedia()
+            Issue.record("Cancelled composition authorized queue output.")
+        } catch is CancellationError { }
+    }
+
+    @Test func terminalFailureWakesAnAlreadyWaitingQueuePreparation() async throws {
+        let model = ContentViewModel(batchCaptionQueueWorker: true)
+        let adapter = Self.adapter(model)
+        let requestID = UUID()
+        model.waveformLoadState = .loading(requestID: requestID)
+        let entered = Gate()
+        let waiter = Task {
+            entered.open()
+            try await adapter.awaitProjectMedia()
+        }
+        await entered.wait()
+        model.waveformLoadState = .failed(requestID: requestID, message: "composition source unavailable")
+        defer { waiter.cancel() }
+        do {
+            try await waiter.value
+            Issue.record("A waiting queue advanced after a failed composition.")
+        } catch let error as BatchCaptionQueueError {
+            #expect(error == .stageFailed("composition source unavailable"))
+        }
+    }
+
     @Test func cancellingQueueDoesNotCancelForegroundMediaPreparationOrChangeEditorSettings() async throws {
         let model = ContentViewModel(previewMode: false)
         let original = model.editorInterfaceSettings
@@ -137,6 +288,21 @@ struct BatchCaptionQueueMediaPreparationTests {
         return BatchCaptionQueueProcessingAdapter(model: model, queue: queue,
             translationRunner: { _ in fatalError("Translation is outside media preparation.") },
             translationProgress: { nil }, translationCancellation: {}, selectTranslationModel: { _ in })
+    }
+
+    private static func invalidCompositionModel() throws -> ContentViewModel {
+        let model = ContentViewModel(batchCaptionQueueWorker: true)
+        let missing = FileManager.default.temporaryDirectory
+            .appendingPathComponent("missing-queue-source-\(UUID().uuidString).mov")
+        let clip = makeNLESaveClip(id: "failed-source", order: 0, sourcePath: missing.path,
+            startFrame: 0, endFrame: 30, sourceStartFrame: 0, sourceEndFrame: 30,
+            sourceMediaFrameCount: 30)
+        model.nleTimelinePrimaryFPS = 30
+        model.nleTimelineClips = [clip]
+        // A retained AVAsset can fail after admission (for example, if a shared
+        // preview was deleted), so exercise the actual detached build failure.
+        model.nleRuntimeAssetByClipID = [clip.id: AVURLAsset(url: missing)]
+        return model
     }
 
     private static func waitUntil(_ condition: @MainActor () -> Bool) async throws {

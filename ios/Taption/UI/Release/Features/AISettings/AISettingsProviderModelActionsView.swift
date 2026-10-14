@@ -38,7 +38,10 @@ struct AISettingsProviderModelActionsView: View {
     }
 
     private var modelPicker: some View {
-        Menu {
+        TaptionPopupMenu(
+            title: localization.text(AppUIStrings.settingsAIProviderDownloadedLocalLLMModelChooseTitle),
+            systemImage: "cpu"
+        ) {
             ForEach(presentation.models) { model in
                 Button {
                     onSelectModel(model.id)
