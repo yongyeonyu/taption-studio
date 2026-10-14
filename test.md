@@ -1,13 +1,17 @@
 # 미완료 검증 근거
 
 
-## REL014C470 · main 통합 및 TestFlight 328 (2026-10-14, 진행 중)
+## REL014C470 · main 통합 커밋·푸시 및 TestFlight 328 (2026-10-14)
 
-- 시작 main/upstream `6ea9af38139f3e691bbae5994e4b1f56e57d8d19`. 현재 미커밋 34개 경로와 검증된 소스 3,009개 일치를 확인했다. PRJ014Y466·SET014A468·POP014B469의 통과 증거를 재사용하고 기존 미완료 검사는 유지한다.
-- 승인 범위에 버전 소유 3개와 활성 릴리스 노트 교체를 더해 00.03.24 (328) 후보를 준비했다. 정확 버전 검사, 후보 커밋·푸시, archive/서명/업로드/처리/Internal 가시성을 순서대로 별도 기록한다. 실기기 설치/동작은 포함하지 않는다.
-- GitHub main 조회 SHA 일치/보호 플래그 false, 상세 protection/rules API 403, 기존 HEAD check runs 0. 보호 규칙/CI 통과로 주장하지 않는다. ASC 인증·Internal 그룹과 최근 327 VALID를 확인했다.
-- 328 정적 버전/문서/지역화/diff PASS. 정확 버전 테스트 1/1 PASS, 실패/스킵/누락 0 및 zero-execution PASS. 검사 전후 3,906개 입력 동일, 앱 컴파일 Swift 5/호환 플래그/index 비활성화 확인. `checkpoint-selector-proof.json`, `checkpoint-source-integrity.json`, `checkpoint-compiler-flags.json`.
-- 근거: `ios/Reports/REL014C470/scope.json`, `reused-source-proof.json`, `github-preflight.json`, `asc-preflight.json`. 배포 완료 후 이 기록을 실제 결과로 갱신한다.
+- 00.03.24 (328)을 TestFlight Internal로 전달했다. 앱 후보 소스 `2d0463365adaf6a0ebaaef8d03c47871a2f644e1`를 먼저 main 커밋·푸시하고 원격 일치/clean을 확인한 뒤 동일 SHA로 archive/IPA를 생성했다. 후속 배포 기록 문서 커밋과 앱 내장 SHA를 구분한다.
+- 기존 미커밋 34개 경로와 버전 소유/활성 노트 교체를 합한 승인 39개 경로를 함께 커밋했다. PRJ014Y466 집중 23개·그룹 삭제 UI, SET014A468 집중 9개·UI 2개, POP014B469 현재 출력 UI의 통과 증거를 재사용했다. 겹치는 실행을 전체 고유 통과 수로 합산하지 않았다. 기존 대기열 완료 삭제 입력 실패와 MNU 미완료 조건은 유지한다.
+- 328 버전/활성 노트/문서/지역화/diff PASS. 정확 `TaptionTests/TaptionTests/versionMatchesCurrentReleaseCheckpoint()` 1 실행·1 PASS, 실패/스킵/누락 0, zero-execution PASS. 검사 전후 입력 3,906개 동일. 실제 앱 컴파일 Swift 5/Xcode 27 호환 플래그/index 비활성화 확인.
+- Release archive exit 0 (553초), export exit 0. 버전·번들 ID·전체 소스 SHA·codesign 검증 PASS. IPA Apple Distribution 서명, debugging false/beta reports true, 139,567,668 bytes, SHA256 `516ff6e3a200187a2f4f48b4656a68dac5a167013a1b4aba5f3a368337ac8f68`. archive 전후 입력 3,906개 변화 0.
+- 중간 Xcode 종료 코드 0/추가 출력 없음 진단 2건과 경고 824줄을 원본에 남겼다. 최종 build/서명/Apple import 결과와 구분하며 소스·의존성을 바꾸거나 재빌드하지 않았다.
+- 업로드 UUID/ASC build ID `c37f77c2-ff57-4cc9-934c-ecdb107b27ef`, altool exit 0/오류 0, BUILD·IMPORT VALID, INTERNAL_ONLY. ASC VALID/IN_BETA_TESTING, Internal 자동 연결·테스터 1명 가시성 PASS.
+- GitHub 상세 protection/rules API는 403, 후보 SHA check runs/status contexts는 0이다. 보호/CI 통과를 주장하지 않는다. 전용 체크포인트 시뮬레이터와 비활성 전용 DerivedData/IPA 검증 복제본 3,790,897,152 bytes만 정리했다. 공유 캐시·원본 archive/IPA·사용자 자료 보존.
+- **별도 미확인:** 실제 iPad/iPhone 설치·version/SHA readback·TestFlight 클라이언트 다운로드·사용자 설정/그룹 삭제/출력 실제 동작. 완료된 REL 배포 요청만 temp에서 제거하고 기존 실기기/실패 조건은 남긴다.
+- 근거: `ios/Reports/REL014C470/result.md`, `candidate-source.json`, `checkpoint-selector-proof.json`, `checkpoint-source-integrity.json`, `archive-identity.json`, `ipa-identity.json`, `archive-diagnostics.json`, `distribution-verdict.json`, `asc-build328.json`, `asc-group328.json`, `final-source-integrity.json`, `final-git.json`, `cleanup.json`.
 
 
 ## POP014B469 · SRT 저장 팝업 메인 메뉴바 바로 위 배치 (2026-10-14)
