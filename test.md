@@ -458,14 +458,244 @@
 - 대상: iPhone 18 Pro Max `00008160-000E195A1140000A`, `com.taption.studio`, 설치 00.03.31 (335), main `ff027cad62b173041aa23948fa03c95d821b82dd`.
 - 2026-10-14 22:25:47Z 검증 파일을 디렉터리 경로에 파일로 복사했고, 22:26:09Z 해당 입력 폴더 복구용 `devicectl copy to --remove-existing-content true` 직후 Documents 및 Library의 기존 내용이 사라졌다. 같은 컨테이너 경로의 읽기 전용 목록/Library 스냅샷으로 확인했다. 제품 삭제 동작의 결함으로 분류하지 않으며, 사용자 기기에서 파괴적 재현을 하지 않는다.
 - 검증 작업을 중단하고 실행 중 앱을 종료했다. 기존 334 TestFlight 직후 보존본의 프로젝트 13개/127개 파일/792286바이트를 최초 매니페스트와 대조한 뒤, 삭제 옵션 없이 원래 `Documents/project`에 복구했다. 환경설정 19517바이트도 원래 경로에 복구했다. 두 자료를 다시 기기에서 읽어 모든 경로와 SHA-256이 일치함을 확인했다.
-- 근거: `ios/Reports/ALL015R481/mixed335-output/recovery/original-restoration-verdict.json`, `root-confirm-documents.json`, `root-confirm-container.json`, `incident-library-snapshot/`, 복사 명령 JSON/로그.
+- 근거: `ios/Reports/ALL015R481/mixed335-output/recovery/original-restoration-verdict.json`; 현상 목록·스냅샷은 상위 `ios/Reports/ALL015R481/mixed335-output/`의 `root-confirm-documents.json`, `root-confirm-container.json`, `incident-library-snapshot/`, 복사 명령 JSON/로그에 있다.
 - 미복구/미확인: 원래 `Documents/Avatars`, `Library/Application Support/SubtitleLearning`, `Taption`, `TaptionAvatarReferences`. 현재 보관본에는 해당 내용의 사본이 없고 초기 목록은 디렉터리 메타데이터뿐이다. Mac `MobileSync/Backup` 읽기는 macOS가 거부했고 사용자에게 권한을 요청했다. 모든 데이터 복구 완료나 앱 동작 통과를 주장하지 않는다. 설치·배포는 보류한다.
 
 ## REL015C336 · 336 후보 버전 집중 검사
 
 - 00.03.32 (336) 정적 버전 검사 및 `TaptionTests/TaptionTests/versionMatchesCurrentReleaseCheckpoint()` 실제 1개 실행 PASS. 정확한 노드는 `ios/Reports/ALL015R481/checkpoint336-tests.json`, 원본은 `checkpoint336.xcresult`에 있다.
-- 소스는 아직 미커밋이며, 실기기 빌드·설치·배포 증거가 아니다. RCV015D491 복구 우선으로 다음 전달 단계는 보류한다.
+- 336 소스는 main `f864924cc4e3614479ff02b611a0d97445f7fee5`에 커밋·푸시했고 원격 main의 전체 SHA 일치를 확인했다(`candidate336-commit.json`). 실기기 빌드·설치·배포 증거는 아니다. RCV015D491 복구 우선으로 다음 전달 단계는 보류한다. 이후 도움말 검증 경로 수정은 별도 작업 변경으로 구분한다.
 
 - RCV015D491 추가 복구 확인: Device Hub에서 복원된 원래 `IMG_1348`을 열어 실제 영상·파형·타임라인과 저장 프레임155/336 표시를 확인했다. 재열기가 파형 캐시 2파일만 재생성했으므로 앱 종료 후 해당 원본 캐시를 복구했다. 프로젝트/자막/설정 본문은 재열기 후에도 일치했다. 최종127파일 및 설정 plist 재검증은 `ios/Reports/ALL015R481/mixed335-output/recovery/final-original-restoration-verdict.json`에 있다.
 - RCV015D491 추가 범위 확인: 원본 프로젝트9개 설정은 기본 테마·기본 글꼴을 참조하며 사용자 아바타 에셋을 포함하지 않았다. 이 사실은 지원 디렉터리에 별도 사용자 자료가 없었다는 증거가 아니다. 원래 아바타/학습/지원 데이터의 유무·개수는 여전히 미확인이다.
 - 기기 검증 절차 보강: `.agents/skills/taption-device-handoff/SKILL.md`에 사용자 자료 전체 범위의 사전 보존, 파일의 전체 목적 경로 확인, `devicectl copy to --remove-existing-content true` 금지, 원본 이상 시 설치·배포 중단을 명시했다. 문서 validator PASS. iPad의 아바타/지원 자료25파일도 읽기 전용으로 추가 보존했으며 iPhone 데이터로 대신 덮어쓰지 않았다.
+- RCV015D491 iCloud 복구원 확인: Device Hub에서 iPhone 설정의 iCloud 백업은 OFF이며, 저장 공간 관리 → 백업 상세에는 `0개의 기기가 iCloud에 백업되었습니다`, `0B`로 표시됐다. 이 계정에서 현재 이용 가능한 iCloud 기기 백업을 찾지 못했다. 백업·동기화 설정을 변경하지 않았다. `mixed335-output/recovery/icloud-backup-empty.png`와 캡처 JSON. Mac 백업의 실제 접근 권한 적용은 아직 확인되지 않았다.
+- iPad 추가 보존: `Documents/project` 전체 9431파일/2088201004바이트를 읽기 전용으로 복사했고 기기 목록 대비 누락·추가·크기 불일치0이다. 로컬 사본 SHA-256을 `mixed335-output/recovery/ipad-complete-project-backup-manifest.json`에 기록했다. 이 근거는 경로·크기 대조와 보존본 해시이며 기기측 해시 API 대조로 표현하지 않는다. 대기열·출력 복구 자료는 별도로 보존 중이다.
+- 2026-10-15 사용자 추가 응답: 별도21개 모음과 AUDI_A6 원본/기준 SRT는 NAS에 있다. 연결된 `photo`, `action6`의 관련 영상 폴더로 탐색 범위를 좁혔으며 아직 특정 입력 확인/완주로 판정하지 않는다. 사용자는 Mac 백업 접근 권한 허용을 승인했으나 재확인도 `Operation not permitted`; 시스템 설정 조작은 `AXError.cannotComplete`로 실패해 직접 Codex 스위치 활성화를 요청했다. 보호 경로 우회는 하지 않았다.
+
+
+## VAD015S492 · 직접 원본 재열기 VAD 상태 회귀 (2026-10-15)
+
+- 336 main `f864924cc4e3614479ff02b611a0d97445f7fee5`의 기존 FCPXML apply에 신규 회귀만 추가한 R18에서 정확 `TaptionTests/ContentViewModelTests/projectDirectSourceReopenResetsVADLoadState(previousWasEmpty:savedResult:)` 6조합 모두 실패(8 issues)했다. 이전 loaded/empty가 남아 결과 없는 프로젝트의 분석을 막거나 저장 범위 상태와 불일치했다. 다른 assertion 실패는 없었다.
+- FCPXML apply에서 저장된 범위와 함께 새 load state를 복원했다. 빈 범위는 idle이며 저장된 빈 분석 결과의 provenance는 보존해 불필요한 재분석을 막는다. 범위가 있으면 새 request ID의 loaded로 게시한다. 저장 형식·원본·다른 owner는 변경하지 않았다.
+- R19 정확4selector/10case PASS·실패/누락/스킵0. direct-source6조합, composition 저장범위 유무2조합, Help registry2개다. xcresult의 실제 노드/인자 결과와 소스7파일 freeze 해시 변화0을 확인했다. 기존 fixture/player의 AVAudioSession 메인 스레드 경고는 별도로 남기며 이번 수정으로 해결됐다고 보지 않는다.
+- 근거 `ios/Reports/ALL015R481/focused-r18-verdict.json`, `focused-r19.xcresult`, `focused-r19-tests.json`, `focused-r19-source-freeze.json`, `focused-r19-verdict.json`. 소스는 미커밋이며 iOS Simulator 검사다. 실기기 표시 토글·프로젝트 전환·분석 실행은 RCV015D491 복구 후 별도 OPEN.
+
+## ALL015R481 · NAS 입력 식별 및 복구 권한 경로 정정 (2026-10-15)
+
+- 대표님이 지정한 `photo/22_유튜브영상_개인/[20260628] 아우디 a6`의 한글 SRT는 UTF-8/no BOM, 33,731바이트, 420개 cue이며 00:00:26.843부터 00:20:38.087까지다. 같은 폴더 `AUDI_A6.mov`는 9,070,208,181바이트, 3840×2160 HEVC, 60000/1001fps, 74,944프레임, 20:50.315이고 AAC 길이도 같다. 원본 후보 식별이며 정확 자막 정렬·앱 완주를 입증하지 않는다.
+- 폴더에는 영상2개/SRT2개뿐이다. 다른 MP4는 목록 크기만 보이고 OS open/ffprobe ENOENT로 읽지 못했다. 별도21개 모음·29:56 원본·120,000프레임 초과 조건으로 대체하지 않는다. 근거 `ios/Reports/ALL015R481/nas-audi-input-inventory.json` 및 `.md`. 원본은 변경하지 않았다.
+- Mac 권한 설정에서 Codex 항목이 없다는 사용자 응답 후 실제 실행 경로를 확인했다. 별도 `/Applications/Codex.app`은 없고 `/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex`에서 실행 중이다. 앞서 Codex.app을 추가하라는 안내를 정정하고 ChatGPT.app을 추가하도록 알렸다. 실제 전체 디스크 접근 허용·MobileSync 읽기는 아직 미확인이다. TCC 우회나 권한 DB 변경은 하지 않았다.
+
+
+## STT014R479 / RCV015D491 · 독립 진단 후속 (2026-10-15)
+
+- 초기 모델 준비: 333 최초 STT2 175.620초와 같은 세션 후속5회 1.965–2.425초는 모두 앱 prepared-cache miss다. 로컬 모델 복구/checksum 통과와 `download: false` 구성을 확인했으므로 이175초를 모델 다운로드나 앱 cache hit 차이로 설명하지 않는다. 최초 runtime 초기화의 일회성 비용과 맞지만 Core ML·모델/토크나이저 초기화·스케줄링 내부 원인은 미확정이다. 330 STT1 prewarm197.422초 후 취소와 별도 STT2 모델의175.348초를 하나의 인과로 묶지 않는다. 최소 후속은 cache acquire와 initializer 시간 구분 및 한 번의 제한된 correlated trace다. 기존 warm 검사 반복·품질/리소스/소스 변경은 없다. 근거 `ios/Reports/ALL015R481/initial-model-prepare-review.json` 및 `.md`.
+- 복구 참조 대조: 보존된 iPhone 설정·프로젝트의 식별자와 iPad 지원 자료25파일을 비교했지만 iPhone 사용자 아바타·사용자 테마·학습 기록의 정확 일치 ID는 찾지 못했다. 공통 기본 폰트 계열명은 개인 폰트 파일 복구 증거가 아니다. iPad 자료를 iPhone에 덮어쓰지 않았고 원래 iPhone 지원 저장소 내용은 여전히 미확인이다. 근거 `ios/Reports/ALL015R481/mixed335-output/recovery/reference-recovery-audit.json` 및 `.md`.
+- iPad 추가 설정 읽기는 앞선 대용량 대기열 복사 진행 중13분간 출력/목적 파일이 없어 해당 읽기 프로세스만 종료했다. 원본 쓰기·활성 대기열 복사 중단은 없다. 대용량 복사 종료 뒤 직렬로 재수집한다. 이 시도를 설정 보존 완료로 집계하지 않는다. 근거 `mixed335-output/recovery/ipad-current-preferences-wait.json`.
+
+
+## RCV015D491 · 권한 적용·사용자 추가 자료 확인 (2026-10-15)
+
+- 대표님이 ChatGPT.app의 전체 디스크 접근을 켠 뒤 `MobileSync/Backup` 목록 읽기에 성공했다. 경로는 symlink가 아니며 숨김 항목 포함 직접 항목0개다. 기존 Mac 기기 백업은 이 기본 위치에 없었다. 근거 `mixed335-output/recovery/mac-backup-inventory.json`.
+- 대표님은 iPhone에 직접 추가한 아바타·폰트·테마 또는 학습 자료가 없다고 답했다. 원본13프로젝트127파일·설정의 완전복원 근거와 이 사용자 확인을 구분해서 유지한다. 과거 지원폴더의 전체 바이트 복구는 증명되지 않았으며 기본자료 재생성/런타임을 확인 중이다.
+- iPad 대기열 8813파일/1128272674바이트 보존본은 원래 기기 목록과 경로·크기 모두 일치했다(누락/추가/크기불일치0). 턴 중단으로 복사 프로세스의 최종 종료 증거는 사라졌으므로, 별도의 파일 전수 대조와 로컬 SHA-256을 근거로 기록한다. `ipad-BatchCaptionQueue-backup-manifest.json`. 설정 읽기 시도는 JSON outcome cancelled지만535193바이트 유효 plist가 남았다. 이를 덮어쓰지 않았으며 성공한 전체 전송으로 집계하지 않는다.
+- 기존335 앱 CLI 실행 성공과 Device Hub 홈의 복원된 최근 항목을 관측했다. 이후 직접 기기 캡처에는 검증용3개 큐/출력이 나타나 Device Hub 관측/원격입력 지연 또는 사용자 동시 입력을 구분 중이다. 이 실행을 통제된 회귀/성능 PASS로 집계하지 않는다. 근거 `recovered-default-launch.json`, `recovered-live-check.png`, `recovered-live-runtime.jsonl`의 session `6D734405-8B00-4461-BE2C-16EFACB0A883`.
+
+- iPad 나머지 보존 완료: BackgroundBurnedExports 14파일/1807299417바이트, 경로·크기 전수 일치 및 전송 exit0. 앞선 대용량 전송 종료 뒤 설정을 별도 경로로 직렬 재수집해 exit0/유효 plist/535193바이트 및 앞선 보존본 SHA 일치를 확인했다. 선택된 프로젝트·큐·지원자료·영수증·설정 합계는 `mixed335-output/recovery/ipad-preservation-summary.json`에 있다. 전체 기기 백업으로 표현하지 않는다.
+- Device Hub 추가 원격 입력은 `frontmostApplicationChanged`로 실패했고 실행 채팅 목록 조회도 응답 없이 종료했다. 활성 Help agent는 simulator9432 build-for-testing만 수행했으며 실기기/Device Hub/CUA 조작이 없음을 확인했다. iPhone의 동시 사용자 입력 여부는 질문 응답 대기다. 원인 미확정 상태에서 추가 실기기 조작을 멈추고 독립 검증만 진행한다.
+
+
+## PRJ015R493 · 최근 항목 경로 재해석 진단 시작 (2026-10-15)
+
+- 복구 후335 session `6D734405-8B00-4461-BE2C-16EFACB0A883`의23:35:07Z 부근 최근 항목 실패는 이전 컨테이너5AF7/CEF77의 관리 프로젝트 URL을 참조한다. 현재08E2 컨테이너 원본127파일의 복원/readback 근거와 별도로, 최근 항목 경로 해석 소유자를 조사한다. 사용자 동시 입력 응답이 없어 이 실행의 조작은 통제하지 못했다. 단순 파일명 치환이나 원래 파일 소실로 결론내리지 않는다. 원본 `mixed335-output/recovery/recovered-live-runtime.jsonl`.
+- 기본 자산 재생성: iPhone Documents/Avatars의 템플릿3개와 TaptionAvatarReferences/BuiltIn8개, 총11파일18898910바이트를 읽어 보존된 iPad의 같은 기본 파일 SHA와 전부 일치함을 확인했다. 원래 iPhone 지원 폴더의 역사적 바이트 동일성 증거는 아니며 사용자 추가 자료 없음 확인과 구분한다. 근거 `mixed335-output/recovery/iphone-regenerated-defaults-verdict.json`.
+
+## ALL015R481 · NAS 원본 보존 및 패킷 검사 완료 (2026-10-15)
+
+- NAS `AUDI_A6.mov`와 기존 로컬 사본의 전체9,070,208,181바이트 SHA-256은 `931faf25d30a141eeaff452fd4d15b2f1e20cef1879f3eb6c7c08407a9d51e85`로 일치했다. 한글 SRT33,731바이트도 `5bf213561622e0c260413435c3eb609176f5e307503052ecd82df35abdea377b`로 일치했다. 원본 크기·수정 시각은 해시 전후 동일했다. 중단된 첫 복사 및 불완전 prefix hash는 근거에서 제외한다.
+- 독립 전체 패킷 스캔은 영상74,944개·키프레임2,499개·AAC58,611개이며 영상 PTS/DTS 역행0이다. 모든 영상 패킷의 PTS와 DTS가 같아 B-frame 재정렬 조건을 입증하지 않는다. 독립 디코드 프레임 수 검사는120초 제한으로 미완료다. 선언 프레임 수와 패킷 수의 일치만으로 디코드 완료라고 표현하지 않는다.
+- 정확 입력 식별·보존 증거이며 앱 완주·성능·자막 정렬·청취 결과는 아직 없다. 별도21개·29:56·120,000프레임 초과 입력을 대체하지 않는다. 근거 `ios/Reports/ALL015R481/nas-audi-source-validation.json` 및 `.md`.
+- iPad 선택 범위 보존 합계는18,288파일/5,061,669,224바이트다. 프로젝트·대기열·기본/지원 자료·출력 복구 자료·영수증·설정의 목록/크기와 로컬 보존본 해시를 기록했다. 기기 전체 백업이나 기기측 해시 대조로 확대하지 않는다. 근거 `mixed335-output/recovery/ipad-preservation-summary.json`.
+
+- PRJ015R493 소유자 감사: 관리 프로젝트의 컨테이너 변경을 해석하는 경로가 없고, 북마크 또는 저장된 절대경로의 파일 존재 여부만 확인한다. 기존 로그에는 실제 resolved URL/북마크 선택 분기가 없어 어느 분기를 거쳤는지는 미확정이다. 경로 기반 중복 제거도 함께 확인해 동일 관리 상대경로를 복구한 뒤 최근 항목이 중복되지 않도록 집중 회귀를 준비한다. `ios/Reports/ALL015R481/recent-relocated-path-audit.md`.
+
+## QUE001L262 · 현재334 i7 언어 출력 대조 (2026-10-15)
+
+- 기존 iPad334 전체20개 완료 결과의 외부 SRT를 읽어0085는113개 cue·라틴문자1850개·한글3개,0086은38개 cue·한글382개임을 확인했다. 문자 분포는 출력 언어의 기술 통계이며 인식 정확도나 원음과의 불일치 판정은 아니다.
+- 현재 보존된 시작/완료 꼬리 로그에0085/0086의 언어 감지 이벤트는 없다. 꼬리 로그의 ko2건은0092/0093이므로 대상 파일에 적용하지 않는다. 과거 en/confidence−0.164462/VAD8.3083초/119cue와 현재113cue를 분리한다.
+- 원음 청취·감지 구간/출력 대조는 OPEN. STT 재실행·기기 조작·언어 강제 변경 없이 기존 결과만 재사용했다. 근거 `ios/Reports/ALL015R481/i7-language-current-review.json` 및 `.md`.
+
+## VAD015S492 · 전환 중 이전 분석 결과의 반영 조건 리뷰
+
+- FCPXML apply가 새 상태 게시 전에 `beginSpeechAnalysisProjectTransition`으로 loader/session 요청 UUID를 무효화하며, 늦은 일반·결합 분석 완료는 현재 UUID 검사에서 차단된다. 검토한 경로에서 새 프로젝트 상태를 덮는 결함은 발견되지 않았다. 정적 리뷰 결과이며 진행 중 전환의 새 실기기 PASS로 확대하지 않는다. 기존 R19는 재실행하지 않았다. `ios/Reports/ALL015R481/vad-transition-review.md`.
+
+## RCV015D491 · 사용자 추가 자료 확인과 자동 기록의 범위
+
+- ‘직접 추가한 자료 없음’ 응답은 수동 추가 자료의 부재 확인이다. `WordCorrectionLearningCoordinator.commit`은 자막 수정 관측을 `CorrectionSuggestionPersistence.record/register`에 자동 저장하며, `ContentViewModel+WordCorrection.swift:71–74`의 저장소는 소실된 `Application Support/SubtitleLearning`이다. 따라서 응답만으로 과거 자동 교정 기록의 부재·복원까지 입증하지 않는다.
+- 실제 과거 파일 목록/본문이 없으므로 자동 기록이 있었는지와 손실 개수는 미확인이다. 원본13프로젝트127파일/설정 복원, 기본11자산 재생성, 사용자 수동 추가 없음 확인을 각각 유지한다. 추가로 확인된 복구원은 없으며 전체 역사적 지원 데이터 복원으로 표현하지 않는다.
+
+## DEV015F494 · 사용자 확인 및 사용 가능 기기 변경 (2026-10-15)
+
+- 대표님은 iPhone에서 직접 대기열·출력을 조작하지 않았다고 확인했다. 335 session6D734405의 기록에 없는 작업을 사용자 조작으로 분류하지 않는다. 기존 CLI launch JSON은 arguments[]/terminateExistingInstances=false를 보여주며, 원격 입력 지연·다른 자동화 등의 원인은 미확정이다. 해당 실행은 통제된 회귀/성능 근거에서 제외한다.
+- 대표님 출근 후에는 iPhone 11만 사용 가능하며 필요 시 시뮬레이터 검증을 승인했다. Device Hub에서 iPhone 11 Pro/iOS27.0.1을 선택하고 View Screen 연결을 시작했다. iPad/iPhone18 ProMax 추가 조작은 중단한다. 연결 시작을 앱 동작/설치 PASS로 집계하지 않는다.
+- 입력 위치 정정: 별도21개 모음은 iPad i7 폴더이고 긴 원본은 NAS 포르쉐바이브 폴더라고 확인했다. 대표님이 제시한 길이는29분59초다. 기존142 조건29:56과 동일 원본인지는 실측 파일 식별 후 판단한다. 이전334 i7 20개 완주를21개 전체로 확대하지 않는다. iPad가 다시 사용 가능해질 때 정확 폴더 목록을 대조한다.
+
+- DEV015F494 Device Hub의 iPhone11 화면 공유 결과는 `Screen Sharing Unavailable`: 카메라 또는 마이크 사용 중으로 차단됐다. 앱/카메라/마이크를 강제 종료하거나 개인정보 설정을 변경하지 않았다. 실제 화면 조작·앱 검증은 unmet precondition이며 승인된 시뮬레이터 대체 검사를 진행한다. 근거 `ios/Reports/ALL015R481/iphone11-screen-sharing-precondition.json` 및 이 세션의 Device Hub AX/스크린샷.
+
+## DEV015F494 · iPad 사용 가능 재확인 (2026-10-15)
+
+- 최신 사용자 지시로 iPad 우선 검증을 재개한다. Device Hub에서 iPad Pro 12.9 6세대/iPadOS 27.0.1을 선택해 Taption 실시간 화면, 배터리100%·충전 상태를 관측했다. 제어 센터가 화면 위에 열려 있다. 원본/설정 조작이나 신규 설치는 아직 하지 않았다.
+- 근거: `ios/Reports/ALL015R481/ipad-availability-restored.json`. 직전 iPad unavailable 기록은 이 새 지시로 대체하며 iPhone18 사용 불가와 iPhone11 카메라/마이크 화면 공유 제한은 별도로 유지한다.
+
+## ALL015R481 · 포르쉐바이브 NAS 원본 확보 (2026-10-15)
+
+- 지정 NAS의 `[20261003]포르쉐바이브/포르쉐바이브_취합.MP4`를 새 보존 폴더에 복사했다. 13,179,016,828B 전체 NAS 스트림 SHA-256과 독립 로컬 재독 SHA가 `f8bb1b4bf7fd245ec8ff0ae25a7dfe91a92af188ce495fb9244fd016919d668b`로 일치했고 원본 크기/mtime는 불변이다. 해당 폴더 바로 아래 SRT는 없다.
+- ffprobe 메타데이터는 1796.277817초(29:56.278), HEVC Main10 3840×2160 60000/1001fps, 컨테이너 선언107669프레임, AAC48kHz stereo다. 전체 디코드·앱 처리·출력·청취는 미실행이며 120000프레임 초과 입력이 아니다. 과거35,235,119,400B 작업용 앨범 복사본과 바이트 동일성을 입증하지 않았으므로 기존 성능 측정과 동일 입력이라고 단정하지 않는다.
+- 근거: `ios/Reports/ALL015R481/nas-porsche-source-validation.json`와 `.md`, 보존 사본 `nas-porsche-preservation/`. 복사 후 여유33,946,980,352B로25GiB 하한을 유지했다.
+
+## ALL015R481 / COL003F295 · iPad i7 실시간 목록 대조 (2026-10-15)
+
+- Device Hub의 파일 앱에서 `나의 iPad/LumaFusion/UserMedia/I7` 경로를 확인했다. 총40개 항목이며 종류별 목록·아이콘 보기에서 `DJI_…_0074_D`부터`0093_D`까지 영상20개와 SubRip 자막20개를 확인했다. 파일 내용/해시의 재독 검사가 아니라 현재 UI 목록 관측이다.
+- 별도21번째 영상은 이 폴더에서 확인되지 않았다. 기존334의20개 큐 완료 증거는 재사용하며 ‘정확21개 원본’ 조건을20개로 임의 완료하지 않는다. 현재 폴더의 읽기 전용 목록 대조만 수행했고 원본 가져오기/덮어쓰기/삭제는 하지 않았다. 목록·종류 오름차순 보기를 복원했다.
+- 근거: `ios/Reports/ALL015R481/ipad-i7-current-files-inventory-observation.json` 및 본 세션 Device Hub 화면 관측.
+
+### DEV015F494 · 재개 iPad 설치본 화면 판독
+
+- Device Hub로 Taption을 열고 도움말 상단에서 `v00.03.30 (334)`를 직접 확인했다(2026-10-15 09:29 KST). 현재 main336/진행 중 소스와 다른 설치본이며 이번 확인은 전체SHA 재독이나 새 후보 설치 증거가 아니다. 도움말을 닫아 편집 화면으로 복귀했다.
+- 재진입 시 완료 큐20영상과0074 원본 미리보기가 보였다. 화면 진행률은21/21로 표시됐으나 별도21개 영상의 증거로 사용하지 않는다. 이 세션은 생성/출력 시작을 누르지 않았다.
+
+### ALL015R481 · i7 진행률 분모와 포르쉐 패킷 감사
+
+- 보존한 `EE13076E-5907-41FF-A329-41E271440A59/queue.json`에는 현재 i7 항목20개와 보관된 검증 항목 `01_pause_long_probe.mp4` 1개가 있다. 진행률 어댑터는 `items`와 `archivedItems`를 함께 집계한다. 따라서 UI의21/21은 처리 이력 포함 수치이며 현재 i7 원본21개를 뜻하지 않는다. 파일 앱의20영상+20SRT 관측과 모순되지 않으며 별도21번째 원본 조건은 미완료다.
+- 포르쉐 보존본의 전체 패킷 검사33.46초에서 영상107669패킷·키프레임3839개, 영상 DTS 역행0, 패킷 순서 PTS 역행53370회, PTS/DTS 불일치80985개를 확인했다. 이는 B-frame 재정렬과 일치하는 패킷 순서이며 PTS 역행 수만으로 손상이라고 판정하지 않는다. AAC84203패킷의 PTS/DTS 역행은0이다. 선언프레임/패킷 수 일치와60000/1001fps를 확인했으며 전체 디코드·실제 앱 출력·청취 근거로 확대하지 않는다.
+- 근거: `ios/Reports/ALL015R481/nas-porsche-packet-audit.json` 및 `.md`, 기존 iPad 선택 범위 보존본. 과거 앨범35,235,119,400B와 현재 NAS13,179,016,828B의 바이트 차이는 유지한다.
+
+### HLP927R001 · iPad334 도움말 기록 화면 재생·세로 탐색
+
+- Device Hub에서1단계 녹화 프레임이 홈→편집기로 바뀌고, 일시정지 뒤 같은 프레임/슬라이더 위치가 유지되며, 다시 보기 뒤 앞 위치에서 진행하는 것을 관찰했다. 제품은 bundled recorded-frame demo 경로를 사용하므로 HLP005F323의 정규화 MP4 재생 통과로 대체하지 않는다.
+- 세로 회전 후 제목·단계 목록·설명·재생 제어·하단 다음 버튼이 보였고 다음을 눌러1/28→2/28과‘영상 열기’선택이 일치함을 확인했다. 아직‘화면 캡처 준비 중’placeholder가 있어 완성된28개 안내 자산으로 판정하지 않는다.
+- 프로젝트 가져오기/편집/출력/설정 저장은 하지 않았다. 근거 `ios/Reports/ALL015R481/ipad334-help-playback-portrait-observation.json`과 이 세션 Device Hub 연속 화면. 새 후보/전체SHA·전체28단계·접근성·다른 테마·직접 손가락 입력은 별도다.
+
+### DEV015F494 · iPad334 그룹 표시 및 테마 복원
+
+- Device Hub의 홈 최근 항목에서 그룹은 겹친 문서 아이콘·그룹 배지, 개별은 단일 문서 아이콘·개별 배지로 구분됐다. 밝은 ‘상아빛 나침반’ 테마에서도 표시를 확인한 뒤 원래 ‘황금 일식’을 다시 선택·저장하고 설정을 닫아 어두운 홈 복귀를 확인했다. 큐는 현재20영상/처리 이력21/21 완료 상태였다.
+- 홈 이동으로 미리보기는 영상 없음 상태다. 이번 테마 확인에서 프로젝트 열기/편집/삭제·큐 시작/출력은 수행하지 않았다. 전체 설정 바이트 불변·모든 테마·수치 대비율·대표님 직접 입력 판정은 주장하지 않는다. 근거 `ios/Reports/ALL015R481/ipad334-theme-group-observation.json` 및 Device Hub 연속 화면.
+
+### CLN015S495 · 비활성 산출물 정리 및 R20 전제 조건
+
+- 여유 공간 감소 시 R20은 잠금 획득 전 자체 대기 프로세스만 종료했다. `focused-r20.log`·source-freeze·xcresult가 없었으며 Xcode/테스트 미실행이다. 다른 세션의 살아 있는 ShotGuide 잠금/프로세스는 유지했다.
+- 이번335 Beta 빌드의 Build/ModuleCache/CompilationCache/SDKStatCaches, 이번334 archive의 Taption 중간 산출물, 이번335 Debug-iphoneos Taption.build 중간 산출물 총6개 정확 경로만 소유권·버전·활성 프로세스를 대조한 뒤 정리했다. 변경 소스 해시 동일, 대상 부재,334 archive/IPA·사용자/NAS 보존본·공유 SourcePackages·현재 시뮬레이터 빌드 존재를 확인했다. 최초 free22,413,078,528B → 추가 정리 후26,633,592,832B; 동시 다른 작업의 디스크 변화가 있어 순수 회수량으로 해석하지 않는다.
+- R20/R21 러너에 잠금 대기 전·획득 후 각각25GiB 사전 조건과 JSONL 기록을 추가했다. 미달은 exit75 전제 부족이며 검사 실패로 집계하지 않는다. 이후30.613GiB를 확인해 R20 대기를 재개했다. 추가로 조회한335 Taption.app은 삭제하지 않았다. 근거 `ios/Reports/ALL015R481/CLN015S495-cleanup-manifest.json`, `focused-r20-disk-preflight.jsonl`.
+
+### ALL015R481 · 포르쉐 전체 디코드 실행 가능성 표본
+
+- 기존 ffmpeg의 VideoToolbox 경로1000프레임 null sink 표본은12.683초/78.846fps였다. 단순 외삽 전체1365.6초는 추정일 뿐 실제 완주 시간이 아니다. 별도1프레임 videotoolbox_vld 검사는 하드웨어 표면 사용 성공만 증명한다.
+- 당시 다른 영상 작업과 메모리 부하가 있어 전체107669프레임 디코드는 실행하지 않았다. VM free pages73.5MiB는 전체 가용 메모리를 뜻하지 않으며 비정상 단위의 maxrss는 판정에서 제외했다. 숫자·표본을 앱 처리 성능/화질/청취 통과로 확대하지 않는다. 근거 `ios/Reports/ALL015R481/nas-porsche-decode-feasibility.json` 및 `.md`.
+
+### HLP927R001 · R3 실패 원인에 따른 다음 검사 준비
+
+- R3의25는 의도한 영상 출력5행 팝업이 보였다. 자식 AX/hittable assertion 실패를 잘못된 팝업 진입으로 분류하지 않는다.08의 프레임 label과24/25/26의 실제 버튼 label fallback을 좁게 추가했으며 실제 단계 전환/Save picker/출력 선택 assertion은 유지한다.
+-20은 여러 도움말 참조 동작을 입증하지 못해 PARTIAL로 복원했다.26 crop은 실제 전체 출력 메뉴를 담는 fullScreen으로 정정했다. 수정 후 소스 검사·새 UITest는 아직 미실행이며 기존 실패를 PASS로 바꾸지 않는다.
+
+### QUE003P300 / QUE003S301 / QUE001S263 · iPad334 세로 큐 실제 조작
+
+- Device Hub 세로 화면에서 헤더·버튼·카드가 한 줄로 표시되고 재생/특수 컨트롤과 겹치지 않았다. 목록 수직 드래그로0074/0075→0078/0079가 바뀌는 동안 홈 최근 목록과 영상 없음 미리보기는 유지됐다. 접기 후 하단 제목/영상20개/펼치기만 남고, 펼친 뒤 첫0074/0075행이 다시 보였다. 가로·펼침·황금 일식 상태로 복귀했다.
+- 전체 카드가2개만 보여3개 수용 조건은 미충족이다. 레이아웃 높이 예산을 진단 중이며 새 후보·큰 글꼴·배율·오류 카드·손가락 판정은 미완료다. 근거 `ios/Reports/ALL015R481/ipad334-queue-portrait-observation.json` 및 Device Hub 연속 화면. 읽기/스크롤/레이아웃 조작만 수행하고 생성/출력/삭제를 실행하지 않았다.
+
+### MNU014S460 · iPad334 홈 길게 누르기 입력의 실제 결과
+
+- 앞선 테마/회전 관측과 별도로,10:02:49KST 최근 그룹 카드에800ms 누르기를 시도했으나 팝업이 아닌 그룹 열기/0074 자식 미리보기로 이동했다. Device Hub가 의도한 장기 터치로 전달했는지는 입증되지 않아 앱의 길게 누르기 결함으로 확정하거나 메뉴 PASS로 기록하지 않는다.
+- 화면은0074·F0/47·큐21개로 바뀌었다. 로그에는 같은job EE13076E의 `caption_queue_foreground_opened`, `independent_edit_copy=true`, `queue_running=false`와 파일 open 성공이 있다. 앱이 읽기 중 수행한 빈 편집기 백업 및 파형 캐시 저장도 관찰됐다. 수동 편집/삭제/생성/출력을 수행하지 않았으나 전체 데이터 바이트 불변을 주장하지 않는다.21개 표시는 그룹 재열기 이후의 상태이며 i7의 새21번째 촬영 원본을 증명하지 않는다.
+- 근거 `ios/Reports/ALL015R481/ipad334-ui-1004-runtime.jsonl`, `ipad334-home-group-open-events.json` 및 Device Hub 전후 화면. 메뉴 확인은 새 후보의 통제된 사본에서 계속한다.
+
+### ALL015R481 · 포르쉐 보존 원본 전체 디코드 완료
+
+- 단순 표본 외삽과 별도로 direct VideoToolbox `videotoolbox_vld` 하드웨어 표면/decoder threads1/`fps_mode=passthrough`/null sink로 전체를 한 번 완주했다. FFmpeg exit0, 최종 `progress=end`,107669프레임·29:56.277817로 선언 프레임 수와 일치하며 error/invalid 로그0이다. 원본13,179,016,828B와mtime_ns1792023596185005548은 유지됐다. 출력 미디어 파일은 생성하지 않았다.
+- 실제 경과373.85초는 다른 Xcode/영상 작업과 동시 실행한 독립 디코드 검사다. 이전1000프레임 software-readable표본과 처리 경로가 달라 속도 개선 비교로 쓰지 않는다. 앱의 컷/STT/출력·색상/음질/청취·120000초과 프레임 통과도 아니다.
+- 메모리 pressure 여유는 시작41%/실행중 표본최소32%/종료31%, 디스크30.45→31.34GiB였다. 비정상 maxrss단위는 제외했다. 근거 `ios/Reports/ALL015R481/nas-porsche-full-decode.json` 및 `.md`.
+
+### ALL015R481 / PRJ015R493 — 최근 경로 수정 전 재현과 후속 범위 (2026-10-15)
+- `focused-r20.xcresult`에 요청한 16 selectors 전부 실제 실행: 9 PASS / 7 FAIL, 15 issues. `focused-r20-verdict.json`, frozen9소스 SHA 일치, expanded Swift5/Lifetimes 구성 확인. 기존 컨테이너 경로→현재 관리 프로젝트 연결과 최근 항목 메타데이터/삭제 alias가 재현됐습니다. 삭제된 외부 북마크 조건부 검사는 이번 환경에서 북마크 디코드 실패 fallback 분기가 실행되어 실패했으며, 누락 파일의 디코드 성공 분기는 증명하지 않습니다.
+- 적용: `PRJ015R493-phase-b-relocation-fix.patch`; 관리 디렉터리의 기존 파일·전체 상대 경로·서로 다른 컨테이너 UUID를 확인한 경우만 복구합니다. 외부 북마크와 symlink 경계 보호는 유지합니다. 수정 후 R21에서 Recent31 + Help2 + queue layout10 =43 selectors 예정; 아직 PASS 아님.
+- QUE003P300/QUE003S301: `queue-portrait-three-rows-fix.patch` 적용. 실제 세로 화면에서 2줄만 완전히 보인 원인은 320pt 높이가 헤더/작업/출력 메뉴/3줄에 필요한 370pt보다 작았기 때문입니다. 가능한 높이를370pt로 늘리고 짧은 영역은 실제 빈 공간에 제한합니다. 실제 3줄 containment UI 검사 추가; 변경 후 실행/실기기 관찰은 남음.
+
+### ALL015R481 — 아우디 보존 원본 전체 디코드 (2026-10-15)
+- `nas-audi-full-decode.json/.md`: VideoToolbox 하드웨어 디코드74944프레임, 컨테이너 선언과 일치, FFmpeg exit0·오류0·progress=end. 360.99초, 출력 시간20:50.315733. 기존 보존 SHA 일치와 실행 전후 크기/mtime 동일. null sink, 미디어 출력 없음.
+- 동시 실행 조건에서 memory pressure free 최저22%, 종료27%. 여유 디스크는 시작33251954688B→종료25588736000B;25GiB 빌드 전제 아래이므로 다음 Xcode 작업 전 가용량 재확인. 이 검사는 원본 디코드 무결성만 증명하며 앱 처리 성능·청취·120000프레임 초과 조건은 증명하지 않습니다.
+
+### ALL015R481 — 334 iPad 그룹 재열기 및 검증 자원 (2026-10-15)
+- 홈에서 저장 그룹을 연 뒤 큐가20→21로 표시된 현상을 현재 기기의 `current.txt`와 `queue.json` readback으로 확인했습니다. 기존20개I7+archived `01_pause_long_probe.mp4`의 동일21개ID가 모두 active로 복원됐으며 새 입력은 없습니다. 제품 계약 PRODUCT_DEFINITION의 저장 그룹 재열기 규칙과 일치합니다. `collection-open-archived-child-audit.md`, `ipad334-group-reopen-queue-membership-verdict.json`. I7 벤치마크 모수는20개 그대로 유지합니다.
+- R21 증분 검사에 쓰는 기존 Products/Intermediates/ModuleCache 합계5.333GiB를 측정했습니다. 전체 빌드/아카이브의25GiB 여유와 구분해 이번 증분 검사는16GiB 시작 전제 및 진행 중8GiB 중단 기준을 적용했습니다. 시작 전/잠금 후19.282GiB. `focused-r21-disk-budget.json`과 실행 중 원본기록에 근거를 남깁니다. 공유 여유가 줄면 본 검사 child process group만 중단하며 다른 작업은 건드리지 않습니다.
+- 최근 프로젝트의 유효 외부 북마크 URL 재기록에서 이력 메모/자동저장 metadata가 사라지는 추가 조건을 발견해32번째Recent 검사를 추가했습니다. R21은 기존수정 검증43개+해당조건 수정전 재현1개, 총44개 요청입니다. 정확실행/PASS 판정은 xcresult 완료 후 기록합니다.
+
+### PRJ015R493 / QUE003P300 / HLP927R001 — R21 정확 실행 (2026-10-15)
+- `focused-r21.xcresult`: 요청44selector 전부 실제 실행,42PASS/2FAIL/8issues,누락0·source13개 해시변화0. 큐 배치10개와Help registry2개는 전부PASS. 이 근거로 후속 R22에서 해당12개는 반복하지 않습니다.
+- 최근 경로32개 중30PASS. 추가한 외부 북마크 재기록 검사에서 metadata/이력7개assert가 실패했고, 기존 alias 삭제 검사에서 일반 북마크 alias를 너무 일찍 합친 회귀1개가 실패했습니다. 검사 기대값을 바꾸지 않고 appowner에서 북마크의 선택 URL을 정확히 매칭하고, 재기록한 FCPXML 행만 교체하며, 경로 복구를 위한 중복 처리 범위를 저장된 관리 프로젝트 경로로 제한했습니다. 수정후32개전체Recent 회귀 예정.
+- 빌드 디스크 guard는 중단되지 않았습니다. 자원 수치는 `focused-r21-disk-runtime.json`; UI 표시·실기기 성공을 이 단위PASS로 대신하지 않습니다.
+
+### PRJ015R493 — R22 수정 후 통과 (2026-10-15)
+- `focused-r22.xcresult` 및 `focused-r22-verdict.json`: RecentProjectStore32selector 전부 실제 실행32PASS/0FAIL/0skip,누락0,동결13개소스 hash변경0. R20의 관리 경로 복구 실패7개와 R21에서 발견한 외부 북마크 이력 손실·일반 alias 회귀를 같은 계약 아래 해결했습니다.
+- 저장된 관리 경로의 입증된 relocation에만 새 중복 identity를 적용합니다. 외부 북마크가 선택한 정확 URL로 재기록하는 경우 기존FCPXML 이력의 metadata/ID를 유지하고 그 행만 교체합니다. 다른 source kind 행은 교체 필터 대상에서 제외합니다.
+- 실기기 최근열기/프로젝트 삭제, 새 후보 설치·배포는 아직 별도 미완료입니다. UI 배치10/Helpregistry2는 소스가 변하지 않아 R21PASS 근거를 재사용합니다.
+
+### HLP927R001 / QUE003P300 — R4 빌드 및 독립 대기열 준비 (2026-10-15)
+- `help-build-r4.xcresult`의 Debug 내부 호스트 build-for-testing은 exit0/TEST BUILD SUCCEEDED이며 동결13개소스 해시가 유지됐습니다. 이것은 도움말 selector 실행 통과가 아닙니다. R4의08/24/25/26 실제 메뉴 동작 검사는 별도 실행합니다.
+- Device Hub의 전용 시뮬레이터에서 새 그룹 `ALL015R481-QueuePortrait`를 앱의 모음 열기로 불러온 뒤 Files picker로 검증용QUE261-A/B/C 세 영상을 추가했습니다. 직접queue.json 주입 없이 세distinct ID·ready상태·그룹queue의순서일치를 readback했습니다. 원래대기열은 이 시뮬레이터에 없었습니다. `queue-ui-r4/queue-readback.json`, `queue-before.json`, `collection-before.json`에 기록했습니다.
+- 공용 잠금은 다른 작업 종료 후 정상적으로 획득했습니다. 대표님 답변에 따라 다른 채팅 메시지를 보내거나 해당 작업을 중단하지 않았습니다.
+
+### QUE003P300 / QUE003S301 — 세로 3행 UI 회귀 통과 (2026-10-15)
+- `queue-ui-r4/rotation.xcresult`에 `TaptionUITests/BatchCaptionQueueUITests/testQueueLayoutSurvivesRotationAndRepeatedCollapseOnSimulator`가 정확히 1건 실행되어 PASS했습니다. 실패·skip 0건, 218.613초이며 동결한 소스 13개의 해시가 동일합니다. 세로 목록 viewport가 서로 다른 완전한 행 3개를 포함하는지 assert했습니다. 가로→세로→가로에서 각각 2회 접기·펼치기, 파일 팝업 취소, 위치 복귀와 작업 버튼 접근성을 검사했습니다.
+- `queue-ui-r4/attachments/18E4DAAC-5FC5-4D2D-9106-C709E93C01D2.png`를 직접 검토해 B/A/C 3행과 각 제어 및 하단 출력 3종이 잘림 없이 보임을 확인했습니다. 검사 후에도 동일한 3개 ID·순서와 ready 상태가 유지됐으며 생성·출력을 시작하지 않았습니다. 근거는 `rotation-verdict.json`입니다. 새 후보의 실기기, 큰 글꼴·OS Dynamic Type 및 직접 손가락 조건은 별도로 남깁니다.
+
+### HLP927R001 — R4 도움말 동작과 이미지 판정 (2026-10-15)
+- 08/24/25/26 모두 `HelpScreenshotCaptureUITests/testCaptureRequestedHelpScreenshot`가 실제 1건씩 실행됐습니다. 08은 30.466초 PASS이며 실제 다음 프레임 버튼을 눌러 정확히 +1인지 확인했습니다. 그러나 PNG에는 transport/trackpad만 담겨 타임라인과 프레임 표시가 잘렸으므로 이미지 의미 검수는 FAIL이며 배포 자산으로 채택하지 않았습니다. `remaining-captures-r4/attachments-08/308BA185-FF8E-441D-A974-0093197EA7FC.png`, `help-r4-crop-audit.md`.
+- 24/25/26은 각각 SRT 행, transparentMOV 행, 프로젝트 출력 행의 exists+hittable 검사에서 실패했습니다. 메뉴 호출 자체와 실제 버튼 접근성을 구분하여 진단 중이며 이 실패로 제품 출력 기능 자체가 실패했다고 단정하지 않습니다. 해당 `.still.xcresult`, `.still.tests.json`, `.still.log`를 보존했습니다. 같은 조건의 무작정 재시도는 하지 않습니다.
+- 내부 호스트의 UIRequiresFullScreen·WebVTT 타입 선언·메인 스레드 AVAudioSession 경고가 기록됐습니다. 경고만으로 사용자 동작 지연이나 배포 앱의 호환성 결함을 확정하지 않습니다. 전체 동결 소스 13개는 R4 실행 종료까지 동일했습니다.
+
+### HLP927R001 — R5 팝업 입력 분리 및 R6 검사 준비 (2026-10-15)
+- R5의24는 정확 selector1건이30.956초 FAIL했습니다.5초 대기 후에도 실제 SRT 행은 enabled=true·frame=(31.5,859.5,269,45)·화면 내부였으나 isHittable=false였습니다. 잘못된 행이나 화면 밖 위치로 해석하지 않습니다. 원본 AX·스크린샷을 `remaining-captures-r5/attachments-24/`에 보존했습니다.
+- Device Hub의 일반 시뮬레이터 앱에서 같은 보이는 SRT 행의 실제 좌표 입력으로 Files 저장 위치 화면과 QUE261-B 이름을 확인한 뒤 취소했습니다. 파일 저장·내부 호스트 접근성·실기기 통과를 뜻하지 않습니다. `help-r5-visible-popup-diagnosis.json`.
+- R6은 이미 사용 중인 큐 메뉴 검사와 같이 화면 안의 활성 행 좌표를 사용하되24는 실제 저장 위치,26은 실제 프로젝트 출력 팝업 도착을 계속 요구합니다.25는 메뉴3행 표시만 검사하며 출력 성공으로 집계하지 않습니다.08은 잘린 타임라인/프레임 표시를 포함하도록 fullScreen으로 수정했습니다. R6 build-for-testing exit0은 검사 실행과 별도입니다. 명시적8초 무음 영상+2개 자막 fixture를 선택해 이미지 내용도 확인하며 입력 SHA를 남겼습니다.
+
+### HLP927R001 — R6 동작·이미지 판정 및 프로젝트 출력 ID 결함 (2026-10-15)
+- `remaining-captures-r6/verdict.json`:08/24/25/26의 정확 selector1건씩 실행했습니다.08은18.896초 PASS,24는35.371초 PASS,25는22.881초 PASS,26은26.534초 FAIL입니다. R6의 동결13파일은 동일했습니다.
+- 이미지 직접 검수:08은 정상 방향에서 실제+1 프레임(F1/240)과 타임라인/제어가 함께 보이고,24는 실제 Files 저장 위치·Save·파일명이 보이며,25는 실제 영상 출력 메뉴3종이 잘림 없이 보입니다. 저장 실행·영상 파일 내용·실기기·전체28단계·클립 동작은 별도 미완료입니다. 자산으로 승격하지 않았습니다.
+-26은 실제 프로젝트 출력 팝업까지 도달한 뒤 `button.project_export.final_cut` 부재로 실패했습니다. AX 원본에는 모든 자식 ID가 부모 `popup.project_export`로 덮였고 Final Cut 행·Include Video·For iPad/MacBook 자체는 존재합니다. 소유자 `ProjectExportPopupView.swift`에 `accessibilityElement(children: .contain)` 경계만 추가하고 R7에서 원래의 정확 자식 ID 검사를 유지해 재검증합니다.
+
+### HLP927R001 / DEV015F494 — iPad334 프로젝트 출력 팝업 관측 (2026-10-15)
+- Device Hub 실기기에서 프로젝트→프로젝트 내보내기를 눌러 Taption/LumaFusion/Final Cut 세 행, 영상 포함 끔, iPad용 선택/MacBook용을 확인했습니다. 바깥 영역을 눌러 팝업을 닫고 기존0074·F0/47·큐21/21 화면 복귀를 확인했습니다. 출력 행/선택값은 누르지 않았고 저장·삭제·가져오기·대기열 시작도 하지 않았습니다.
+- `ipad334-project-export-popup-observation.json`. 설치본334의 화면 관측이며 새 수정본/자식 AX ID/파일 내용 검증이 아닙니다. 황금 일식 테마에서 비선택 MacBook용 글자가 어둡게 보인 가독성 우려는 현재 소스 화면과 별도 비교합니다.
+
+### HLP927R001 — R7 프로젝트 출력 접근성 경계 수정 후 (2026-10-15)
+- R7 build-for-testing exit0 뒤26의 정확 selector1건이33.648초 PASS했습니다. Final Cut 버튼·영상 포함 스위치·대상 선택의 기존 고유 ID가 AX에서 각각 복구된 것을 확인했습니다. 전체 팝업이 정상 방향으로 보이는 PNG도 검수했습니다. 근거 `remaining-captures-r7/step26-verdict.json` 및 `attachments-26/`.
+- 비선택 MacBook 대상 글자의 낮은 가독성은 iPad334 한국어와 R7 영어 화면 모두에서 관측됐습니다. 공통 테마 선택 컨트롤을 쓰는 최소 수정안을 검토하되 현재13개 still 검사 동안 소스를 동결합니다. 출력 실행·VoiceOver·새 후보 실기기 검증은 남습니다.
+
+### HLP927R001 · R7 추가 13단계 의미 검증 (2026-10-15)
+
+- 정확 `HelpScreenshotCaptureUITests/testCaptureRequestedHelpScreenshot()` 각 1개, 총 13개 실제 실행: 12 PASS / 1 FAIL(07은 06과 동일 PNG로 차단). 전체 드라이버 exit 0은 개별 통과 근거로 사용하지 않았다.
+- 실제 PNG: 01/03/23 표시 범위 PASS; 06/28 부분; 04/05/07/09/10/14/17/21 실패. 잘림, 지원하지 않는 실행 인자, 잘못된 자동 자막 진입 경로를 구분했다. 수정 후 영향 단계만 R8 재검증한다. 실제 STT·편집·물리 입력·28 전체 장면 증거와 배포용 도움말 교체는 완료하지 않았다.
+- 근거: `ios/Reports/ALL015R481/tst-popup-return-r1/remaining-captures-r7/affected-stills-verdict.json` 및 단계별 xcresult/PNG.
+
+### HLP927R001 · R8 화면/선택 동작 검증 (2026-10-15)
+
+- 시뮬레이터 build-for-testing PASS. 정확 `HelpScreenshotCaptureUITests/testCaptureRequestedHelpScreenshot()` 10개 각 1회 실제 실행, 10 PASS/0 FAIL. 의미 검증은 04/06/09/10/14/26 6개 PASS, 17/21 부분, 05/07 실패로 분리했다.
+- 26은 실제 iPad→MacBook→iPad 선택 trait 전환·복원까지 PASS(35.066초), 두 대상 글자 대비 개선을 PNG에서 확인했다. 10은 실제 Auto Caption 탭의 모델·Download·Start가 표시됐다(26.140초). 출력·다운로드·STT·설정 저장은 실행하지 않았다.
+- 05는 강제 겹침 경고가 개요 설명과 맞지 않았고, 07은 오디오 없는 입력에서 파형이 없어 정밀 플레이헤드 표시가 검증되지 않았다. 21은 두 번째 클립이 화면 밖이다. 해당 원인만 R9에서 보정한다. 17 전체 단축키와 실제 물리 키보드는 미완료로 유지한다.
+- 근거: `ios/Reports/ALL015R481/help-build-r8.xcresult`, `tst-popup-return-r1/remaining-captures-r8/verdict.json`, 각 단계 PNG/xcresult, 동결14경로 해시. 도움말 배포 자산은 교체하지 않았다.
+
+### HLP927R001 · R9 경쟁 원인 분리와 미완료 분류 (2026-10-15)
+
+- R9 build-for-testing PASS. 정확 Help screenshot selector 각 1회: 05/07 실행 PASS, 21/28 실행 FAIL. 05 PNG는 정상 자막/빈 구간이고 겹침 경고가 사라져 표시 의미 PASS.
+- R8의 07 입력 가설을 정정한다. 합성 440Hz 오디오를 추가하자 파형은 표시됐지만 정밀 탐색 상태는 구분되지 않았다. `PlayheadVisualColor.swift:4`가 상태를 무시하고 resting accent를 반환하므로 강제 moving 색상만으로 동작을 입증할 수 없다. 기존 제품 색상 정책은 변경하지 않았으며 실제 제스처를 남긴다. 17도 편집 키 탐색 표면과 전체 단축키를 구분한다. 두 단계는 즉시 캡처 가능 목록에서 제외하고 부분 상태로 명시한다.
+- 21/28의 F0→F0 실패는 1×1.5pt 진단 AX 요소를 `firstMatch`로 선택했기 때문이다. 실제 캔버스는 같은 ID의 1376×35pt 요소다. 테스트가 화면 크기의 실제 표면을 선택하도록 수정하고 R10 두 단계만 재실행한다. 제품 탐색 결함으로 판정하지 않는다.
+- 근거: `ios/Reports/ALL015R481/tst-popup-return-r1/remaining-captures-r9/verdict.json`, 단계별 xcresult, `attachments21/660E1C05-10F7-4564-B49C-BB0BC18DA216.txt`, 합성 입력 해시 manifest.
+
+### ALL015R481 · 검증 동결과 승인된 main 전달 범위 (2026-10-15)
+
+- R23 정확 Swift Testing selector 2개(`tutorialReachabilityStatusesAreStable()`, `reachableTutorialActionsUseProductUIPaths()`) 실제 실행 2 PASS/0 FAIL/0 missing. Swift/Python 28개 crop·진행 가능 분류 일치; 즉시 캡처 16개이며 07/17은 미완료로 남긴다.
+- R10 UI build-for-testing PASS. 정확 `HelpScreenshotCaptureUITests/testCaptureRequestedHelpScreenshot()` 21/28 각 1회, 총2 PASS/0 FAIL/0 missing. 21 실제 전체 캔버스 탐색 F0→120, 28 F120→121을 확인했다. PNG에서 클립 양쪽·경계·자막이 표시됐다(22.810초/25.198초). 컷 생성·저장·출력이나 실기기 동작 통과를 뜻하지 않는다.
+- 새 Xcode 실행 없이 재사용한 근거: R22 최근 프로젝트32/32, R19 VAD4selector/10case, R21 대기열 단위10개, R4 실제 세로/가로 회전·접기 UI1개. 해당 소유자/검사 소스 해시가 최종 소스와 같음을 확인했다. R8 출력 대상 iPad→MacBook→iPad 선택/복원과 대비, R9 정상 개요 표시도 재사용했다.
+- 승인된 변경은 소스/검사14경로 및 temp.md/test.md, 총16경로다. 원본142개 분류는 완료2·대체1·부분93·미증명21·환경25를 유지하며 새로 전체 수용 기준이 닫힌 항목은 없다. 나머지 조건을 삭제하지 않았다.
+- 현재 소스 버전00.03.32(336)를 유지한다. 새 실기기 후보337은 아직 만들지 않았고, 이번 소스를 물리 설치/실행하거나 TestFlight 업로드하지 않았다. iPad334 표시 관측과 새 소스 시뮬레이터 검증은 별도다. RCV015D491 과거 자동 학습 자료 복구 불명확성 때문에 프로비저닝·설치·출력·배포 보류를 유지한다.
+- 근거: `ios/Reports/ALL015R481/focused-r23-verdict.json`, `help-final-registry-mirror.json`, `help-build-r10-source-freeze.json`, `tst-popup-return-r1/remaining-captures-r10/verdict.json`. Git 전달 결과는 `main-source-push-r23.json`에서 별도 기록한다.

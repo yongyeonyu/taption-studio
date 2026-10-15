@@ -578,12 +578,13 @@ public enum HelpScreenshotScenarioRegistry {
             imageName: "help-tutorial-02-open-media",
             launchEnvironment: [:],
             targetScreen: .homeMenu,
-            cropRegion: .homeMenu,
+            cropRegion: .fullScreen,
             reachability: .needsFollowUpSeam(
-                note: "Opening media needs a picker/document-selection force "
-                    + "state; the Home screen alone does not show the open sheet."
+                note: "The import chooser is opened through the real Home File "
+                    + "action. The Files import clip still requires the explicit "
+                    + "video/SRT fixture pair and must verify the imported result."
             ),
-            mustShow: "The media open sheet / source picker."
+            mustShow: "The real Home import chooser; the clip then imports the staged Files fixture."
         ),
         HelpScreenshotScenario(
             imageName: "help-tutorial-03-editor-tour",
@@ -595,9 +596,9 @@ public enum HelpScreenshotScenarioRegistry {
         ),
         HelpScreenshotScenario(
             imageName: "help-tutorial-04-playback",
-            launchEnvironment: editor(["AISS_FORCE_VIDEO_PLAYBACK_TAP_OVERLAY": "1"]),
+            launchEnvironment: editor(["AISS_FORCE_VIDEO_PLAYBACK_TAP_OVERLAY": "play"]),
             targetScreen: .editor,
-            cropRegion: .videoPreview,
+            cropRegion: .fullScreen,
             reachability: .launchReproducible,
             mustShow: "The video preview and its tap-to-play/pause affordance."
         ),
@@ -605,17 +606,17 @@ public enum HelpScreenshotScenarioRegistry {
         // 2. Move around the timeline
         HelpScreenshotScenario(
             imageName: "help-tutorial-05-timeline-overview",
-            launchEnvironment: editor(["AISS_FORCE_GLOBAL_CANVAS_OVERLAP": "1"]),
+            launchEnvironment: editor(),
             targetScreen: .editor,
-            cropRegion: .topGlobalCanvas,
+            cropRegion: .fullScreen,
             reachability: .launchReproducible,
-            mustShow: "Purple (empty) vs blue (subtitle) regions across the clip."
+            mustShow: "Subtitle and empty regions across the clip, using the active theme colors."
         ),
         HelpScreenshotScenario(
             imageName: "help-tutorial-06-zoom",
             launchEnvironment: editor(),
             targetScreen: .editor,
-            cropRegion: .timelineStrip,
+            cropRegion: .fullScreen,
             reachability: .launchReproducible,
             mustShow: "The plus/minus waveform zoom buttons over the timeline."
         ),
@@ -623,26 +624,28 @@ public enum HelpScreenshotScenarioRegistry {
             imageName: "help-tutorial-07-scrub",
             launchEnvironment: editor(["AISS_FORCE_FINE_SCRUB_PLAYHEAD": "1"]),
             targetScreen: .editor,
-            cropRegion: .timelineStrip,
-            reachability: .launchReproducible,
+            cropRegion: .fullScreen,
+            reachability: .partialNeedsFollowUpSeam(
+                note: "The timeline and waveform can be shown, but the current "
+                    + "playhead palette does not distinguish the forced moving "
+                    + "state. A real frame-precise scrub interaction must be "
+                    + "recorded and verified before this step is complete."
+            ),
             mustShow: "The playhead in frame-precise scrub mode over the timeline."
         ),
         HelpScreenshotScenario(
             imageName: "help-tutorial-08-precise-scrub",
             launchEnvironment: editor(),
             targetScreen: .editor,
-            cropRegion: .timelineStrip,
-            reachability: .needsFollowUpSeam(
-                note: "Frame-stepping needs a mid-scrub force state; the static "
-                    + "editor shows the settled playhead, not a frame-step result."
-            ),
-            mustShow: "Single-frame stepping result on the timeline."
+            cropRegion: .fullScreen,
+            reachability: .launchReproducible,
+            mustShow: "The timeline after the real next-frame control advances exactly one frame."
         ),
         HelpScreenshotScenario(
             imageName: "help-tutorial-09-playback-nav",
             launchEnvironment: editor(),
             targetScreen: .editor,
-            cropRegion: .bottomEditMenu,
+            cropRegion: .fullScreen,
             reachability: .launchReproducible,
             mustShow: "Prev/next subtitle buttons and playback navigation controls."
         ),
@@ -650,9 +653,9 @@ public enum HelpScreenshotScenarioRegistry {
         // 3. Create subtitles
         HelpScreenshotScenario(
             imageName: "help-tutorial-10-auto-caption",
-            launchEnvironment: editor(["AISS_FORCE_VOICE_SPEECH_PANEL": "1"]),
+            launchEnvironment: editor(),
             targetScreen: .editorPopup,
-            cropRegion: .rightPanel,
+            cropRegion: .fullScreen,
             reachability: .launchReproducible,
             mustShow: "Model selection, download and the Start button."
         ),
@@ -697,7 +700,7 @@ public enum HelpScreenshotScenarioRegistry {
             imageName: "help-tutorial-14-select-and-edit",
             launchEnvironment: editor(["AISS_FORCE_SEGMENT_SELECTION_POPUP": "1"]),
             targetScreen: .editor,
-            cropRegion: .bottomEditMenu,
+            cropRegion: .fullScreen,
             reachability: .launchReproducible,
             mustShow: "A selected subtitle plus the edit entry points."
         ),
@@ -723,10 +726,14 @@ public enum HelpScreenshotScenarioRegistry {
         ),
         HelpScreenshotScenario(
             imageName: "help-tutorial-17-keyboard-shortcuts",
-            launchEnvironment: editor(["AISS_FORCE_KEYBOARD_NAVIGATION_OVERLAY_MODE": "shortcuts"]),
+            launchEnvironment: editor(["AISS_FORCE_KEYBOARD_NAVIGATION_OVERLAY_MODE": "subtitle_editor"]),
             targetScreen: .editor,
             cropRegion: .fullScreen,
-            reachability: .launchReproducible,
+            reachability: .partialNeedsFollowUpSeam(
+                note: "The supported force mode shows editor keyboard-navigation "
+                    + "controls, not the complete shortcut reference. Shortcut "
+                    + "presentation and actual keyboard input remain unverified."
+            ),
             mustShow: "The keyboard shortcut overlay."
         ),
         HelpScreenshotScenario(
@@ -762,18 +769,19 @@ public enum HelpScreenshotScenarioRegistry {
             imageName: "help-tutorial-20-special-buttons",
             launchEnvironment: editor(),
             targetScreen: .editor,
-            cropRegion: .bottomEditMenu,
+            cropRegion: .fullScreen,
             reachability: .partialNeedsFollowUpSeam(
-                note: "The bottom menu shows, but the Special Buttons 5x5 sheet "
-                    + "needs a DEBUG presentation seam."
+                note: "The current editor shows a narrower touch-control grid, but "
+                    + "the full Special Buttons reference described by Help and its "
+                    + "complete entry set remain unverified."
             ),
-            mustShow: "The Special Buttons sheet and its entries."
+            mustShow: "The complete Special Buttons reference and its entries."
         ),
         HelpScreenshotScenario(
             imageName: "help-tutorial-21-clips-and-cuts",
             launchEnvironment: multiclip(),
             targetScreen: .editor,
-            cropRegion: .timelineStrip,
+            cropRegion: .fullScreen,
             reachability: .launchReproducible,
             mustShow: "Multiple clips with their cut boundaries on the timeline."
         ),
@@ -805,37 +813,26 @@ public enum HelpScreenshotScenarioRegistry {
         HelpScreenshotScenario(
             imageName: "help-tutorial-24-save-subtitles",
             launchEnvironment: editor(),
-            targetScreen: .editor,
-            cropRegion: .bottomEditMenu,
-            reachability: .needsFollowUpSeam(
-                note: "The Save/SRT menu is user-invoked with no launch forcer. "
-                    + "Needs a DEBUG flag (e.g. AISS_FORCE_SAVE_MENU)."
-            ),
-            mustShow: "The SRT save/share entry point."
+            targetScreen: .editorPopup,
+            cropRegion: .fullScreen,
+            reachability: .launchReproducible,
+            mustShow: "The real SRT export destination UI opened from the subtitle export menu."
         ),
         HelpScreenshotScenario(
             imageName: "help-tutorial-25-export-video",
-            launchEnvironment: editor(["AISS_FORCE_SUBTITLE_STYLE_POPUP": "1"]),
+            launchEnvironment: editor(),
             targetScreen: .editorPopup,
-            cropRegion: .centerPopup,
-            reachability: .needsFollowUpSeam(
-                note: "Needs the style footer export surface; "
-                    + "AISS_FORCE_SUBTITLE_STYLE_FOOTER_EXPORT opens the paired "
-                    + "export options, not the progress result."
-            ),
-            mustShow: "The paired footer video export options."
+            cropRegion: .fullScreen,
+            reachability: .launchReproducible,
+            mustShow: "The real subtitle export menu with both paired video export options."
         ),
         HelpScreenshotScenario(
             imageName: "help-tutorial-26-final-cut-project",
-            launchEnvironment: editor(["AISS_FORCE_FCPXML_EXPORT": "menu"]),
+            launchEnvironment: editor(),
             targetScreen: .editorPopup,
-            cropRegion: .centerPopup,
-            reachability: .partialNeedsFollowUpSeam(
-                note: "AISS_FORCE_FCPXML_EXPORT drives the export flow. Verify the "
-                    + "`menu` mode surfaces For iPad / For Mac + exclude-video "
-                    + "rather than exporting immediately."
-            ),
-            mustShow: "The Final Cut export options."
+            cropRegion: .fullScreen,
+            reachability: .launchReproducible,
+            mustShow: "The real project-export popup with Final Cut destination and options."
         ),
         HelpScreenshotScenario(
             imageName: "help-tutorial-27-save-and-reopen",

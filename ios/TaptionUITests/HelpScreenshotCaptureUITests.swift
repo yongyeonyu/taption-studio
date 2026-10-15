@@ -86,9 +86,11 @@ final class HelpScreenshotCaptureUITests: XCTestCase {
             return
         }
 
+        try prepareTutorialStillState(imageName: imageName, in: app)
+
         // 3. Capture the full screen and crop to the region.
         let screenshot = XCUIScreen.main.screenshot()
-        guard let fullImage = screenshot.image.cgImage else {
+        guard let fullImage = uprightCGImage(from: screenshot.image) else {
             XCTFail("Screenshot produced no cgImage for \(imageName). Fail closed.")
             return
         }
@@ -234,6 +236,41 @@ final class HelpScreenshotCaptureUITests: XCTestCase {
             try completeHelpTutorialFilesImport(in: app)
             return
         }
+        switch imageName {
+        case "help-tutorial-08-precise-scrub":
+            try advanceExactlyOneFrame(in: app)
+            RunLoop.current.run(until: deadline)
+            return
+        case "help-tutorial-10-auto-caption":
+            try openAutoCaptionSettings(in: app)
+            RunLoop.current.run(until: deadline)
+            return
+        case "help-tutorial-20-special-buttons":
+            try presentSpecialButtons(in: app)
+            RunLoop.current.run(until: deadline)
+            return
+        case "help-tutorial-21-clips-and-cuts", "help-tutorial-28-finish":
+            try centerMultiClipTimeline(in: app)
+            if imageName == "help-tutorial-28-finish" {
+                try advanceExactlyOneFrame(in: app)
+            }
+            RunLoop.current.run(until: deadline)
+            return
+        case "help-tutorial-24-save-subtitles":
+            _ = try openSRTExportDestination(in: app)
+            RunLoop.current.run(until: deadline)
+            return
+        case "help-tutorial-25-export-video":
+            try openSubtitleVideoExportMenu(in: app)
+            RunLoop.current.run(until: deadline)
+            return
+        case "help-tutorial-26-final-cut-project":
+            try openFinalCutExportMenu(in: app)
+            RunLoop.current.run(until: deadline)
+            return
+        default:
+            break
+        }
         if imageName == "help-tutorial-01-welcome" {
             let open = app.descendants(matching: .any)["button.openVideo"].firstMatch
             if open.waitForExistence(timeout: 2), open.isHittable {
@@ -263,14 +300,290 @@ final class HelpScreenshotCaptureUITests: XCTestCase {
     }
 
     @MainActor
-    private func completeHelpTutorialFilesImport(in app: XCUIApplication) throws {
-        let openFiles = app.descendants(matching: .any)["button.openFiles"].firstMatch
-        guard openFiles.waitForExistence(timeout: 10), openFiles.isHittable else {
-            XCTFail("Step 2 Files action is unavailable; no Photos substitute is accepted")
-            throw NSError(domain: "HelpTutorialFilesImport", code: 0,
-                          userInfo: [NSLocalizedDescriptionKey: "Home Files action is missing"])
+    private func prepareTutorialStillState(imageName: String, in app: XCUIApplication) throws {
+        switch imageName {
+        case "help-tutorial-02-open-media":
+            try openHomeImportChooser(in: app)
+        case "help-tutorial-08-precise-scrub":
+            try advanceExactlyOneFrame(in: app)
+        case "help-tutorial-10-auto-caption":
+            try openAutoCaptionSettings(in: app)
+        case "help-tutorial-20-special-buttons":
+            try presentSpecialButtons(in: app)
+        case "help-tutorial-21-clips-and-cuts", "help-tutorial-28-finish":
+            try centerMultiClipTimeline(in: app)
+            if imageName == "help-tutorial-28-finish" {
+                try advanceExactlyOneFrame(in: app)
+            }
+        case "help-tutorial-24-save-subtitles":
+            _ = try openSRTExportDestination(in: app)
+        case "help-tutorial-25-export-video":
+            try openSubtitleVideoExportMenu(in: app)
+        case "help-tutorial-26-final-cut-project":
+            try openFinalCutExportMenu(in: app)
+        default:
+            break
         }
-        openFiles.tap()
+    }
+
+    @MainActor
+    private func openHomeImportChooser(in app: XCUIApplication) throws {
+        let fileButton = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label IN %@", ["File", "파일"])
+        ).firstMatch
+        guard fileButton.waitForExistence(timeout: 10), fileButton.isHittable else {
+            XCTFail("Step 2 Home File action is unavailable")
+            throw NSError(domain: "HelpTutorialFilesImport", code: 10, userInfo: nil)
+        }
+        fileButton.tap()
+        let chooser = app.descendants(matching: .any)["popup.batch_caption_queue.import"].firstMatch
+        XCTAssertTrue(chooser.waitForExistence(timeout: 10), "Step 2 import chooser did not appear")
+        XCTAssertTrue(
+            app.descendants(matching: .any)["button.batch_caption_queue.import.open_files"].firstMatch.exists,
+            "Step 2 chooser is missing its Open Files action"
+        )
+        XCTAssertTrue(
+            app.descendants(matching: .any)["button.batch_caption_queue.import.open_queue"].firstMatch.exists,
+            "Step 2 chooser is missing its queue action"
+        )
+    }
+
+    @MainActor
+    private func advanceExactlyOneFrame(in app: XCUIApplication) throws {
+        let frameLabel = app.descendants(matching: .any).matching(
+            NSPredicate(
+                format: "identifier == %@ OR label MATCHES %@",
+                "label.video.frame",
+                #"F\s*[0-9]+\s*/\s*[0-9]+"#
+            )
+        ).firstMatch
+        XCTAssertTrue(frameLabel.waitForExistence(timeout: 10), "Step 8 video frame label is missing")
+        let before = try XCTUnwrap(helpFrameNumber(frameLabel.label), "Step 8 frame label is unreadable")
+        let nextFrame = app.buttons["button.video.nextFrame"].firstMatch
+        XCTAssertTrue(nextFrame.waitForExistence(timeout: 10), "Step 8 next-frame control is missing")
+        XCTAssertTrue(nextFrame.isEnabled && nextFrame.isHittable, "Step 8 next-frame control is unavailable")
+        nextFrame.tap()
+
+        let deadline = Date().addingTimeInterval(3)
+        var after = helpFrameNumber(frameLabel.label)
+        while after == before, Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+            after = helpFrameNumber(frameLabel.label)
+        }
+        XCTAssertEqual(after, before + 1, "One next-frame action must advance exactly one frame")
+    }
+
+    private func helpFrameNumber(_ label: String) -> Int? {
+        guard let range = label.range(of: #"F\s*([0-9]+)"#, options: .regularExpression) else {
+            return nil
+        }
+        return Int(label[range].filter(\.isNumber))
+    }
+
+    @MainActor
+    private func centerMultiClipTimeline(in app: XCUIApplication) throws {
+        let overviewCandidates = app.descendants(matching: .any).matching(identifier: "panel.global_canvas")
+        XCTAssertTrue(overviewCandidates.firstMatch.waitForExistence(timeout: 5))
+        // This identity is also attached to 1-point diagnostic labels. Select
+        // the real overview surface, never the first matching diagnostic node.
+        let overview = try XCTUnwrap(overviewCandidates.allElementsBoundByIndex
+            .filter { $0.frame.width >= app.frame.width * 0.5 && $0.frame.height >= 20 }
+            .max { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height })
+        assertHelpControlIsVisible(overview, in: app, context: "Multi-clip overview")
+        let frameLabel = app.descendants(matching: .any).matching(
+            NSPredicate(
+                format: "identifier == %@ OR label MATCHES %@",
+                "label.video.frame",
+                #"F\s*[0-9]+\s*/\s*[0-9]+"#
+            )
+        ).firstMatch
+        XCTAssertTrue(frameLabel.waitForExistence(timeout: 5))
+        let before = try XCTUnwrap(helpFrameNumber(frameLabel.label))
+        // The editor centers frame zero by default, putting the second clip
+        // outside the viewport. Use the actual overview seek to show the join.
+        overview.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let deadline = Date().addingTimeInterval(3)
+        while helpFrameNumber(frameLabel.label) == before, Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+        let after = try XCTUnwrap(helpFrameNumber(frameLabel.label))
+        XCTAssertGreaterThan(after, before, "Overview seek must move the playhead toward the clip join")
+    }
+
+    @MainActor
+    private func presentSpecialButtons(in app: XCUIApplication) throws {
+        let editMode = app.descendants(matching: .any)["button.video.editSubtitle"].firstMatch
+        XCTAssertTrue(editMode.waitForExistence(timeout: 10), "Step 20 edit-mode action is missing")
+        XCTAssertTrue(editMode.isEnabled && editMode.isHittable, "Step 20 edit-mode action is unavailable")
+        editMode.tap()
+        let panel = app.descendants(matching: .any)["panel.trackpad.special.frame"].firstMatch
+        XCTAssertTrue(panel.waitForExistence(timeout: 10), "Step 20 Special Buttons panel did not appear")
+        XCTAssertTrue(panel.isHittable, "Step 20 Special Buttons panel is not visible")
+        let saveProject = app.descendants(matching: .any)["button.special.save_project"].firstMatch
+        XCTAssertTrue(saveProject.waitForExistence(timeout: 5), "Step 20 Special Buttons entries did not appear")
+        XCTAssertTrue(saveProject.isHittable, "Step 20 Special Buttons entry is not visible")
+    }
+
+    @MainActor
+    private func openSRTExportDestination(in app: XCUIApplication) throws -> [XCUIApplication] {
+        let export = app.descendants(matching: .any)["button.subtitleExport"].firstMatch
+        XCTAssertTrue(export.waitForExistence(timeout: 10), "Step 24 subtitle export action is missing")
+        XCTAssertTrue(export.isEnabled && export.isHittable, "Step 24 subtitle export action is unavailable")
+        export.tap()
+        let menu = app.descendants(matching: .any)["menu.subtitle_style.footer_export"].firstMatch
+        XCTAssertTrue(menu.waitForExistence(timeout: 10), "Step 24 subtitle export menu did not appear")
+        let srt = app.buttons.matching(
+            NSPredicate(
+                format: "identifier == %@ OR label CONTAINS[cd] %@",
+                "button.subtitle_style.footer_export.srt",
+                "Export SRT Subtitles"
+            )
+        ).firstMatch
+        tapVisibleHelpControl(srt, in: app, context: "Step 24 SRT action")
+
+        let pickerApps = waitForHelpDocumentPicker(primary: app, timeout: 15)
+        XCTAssertFalse(pickerApps.isEmpty, "Step 24 SRT export destination did not appear")
+        let save = firstHelpPickerElement(
+            labels: ["Save", "Export", "저장", "내보내기"],
+            in: pickerApps,
+            matching: .button
+        )
+        XCTAssertTrue(save?.waitForExistence(timeout: 5) == true, "Step 24 destination has no save action")
+        XCTAssertTrue(save?.isHittable == true, "Step 24 save action is unavailable")
+        return pickerApps
+    }
+
+    @MainActor
+    private func openSubtitleVideoExportMenu(in app: XCUIApplication) throws {
+        let export = app.descendants(matching: .any)["button.subtitleExport"].firstMatch
+        XCTAssertTrue(export.waitForExistence(timeout: 10), "Step 25 subtitle export action is missing")
+        export.tap()
+        let menu = app.descendants(matching: .any)["menu.subtitle_style.footer_export"].firstMatch
+        XCTAssertTrue(menu.waitForExistence(timeout: 10), "Step 25 subtitle export menu did not appear")
+        let options = [
+            ("button.subtitle_style.footer_export.transparentMOV", "Subtitle Video Export"),
+            ("button.subtitle_style.footer_export.videoWithSubtitles", "Full Video Export"),
+            ("button.subtitle_style.footer_export.smartCutVideo", "Speed Cut Export")
+        ]
+        for (identifier, visibleLabel) in options {
+            let option = app.buttons.matching(
+                NSPredicate(
+                    format: "identifier == %@ OR label CONTAINS[cd] %@",
+                    identifier,
+                    visibleLabel
+                )
+            ).firstMatch
+            assertHelpControlIsVisible(option, in: app, context: "Step 25 \(identifier)")
+        }
+    }
+
+    @MainActor
+    private func openAutoCaptionSettings(in app: XCUIApplication) throws {
+        let opener = app.buttons["button.stt_recognition"].firstMatch
+        tapVisibleHelpControl(opener, in: app, context: "Step 10 Auto Caption action")
+        let popup = app.descendants(matching: .any)["popup.waveform_vad_run"].firstMatch
+        XCTAssertTrue(popup.waitForExistence(timeout: 10), "Step 10 analysis popup did not appear")
+        let tab = app.buttons["button.video_analysis.tab.auto_caption"].firstMatch
+        tapVisibleHelpControl(tab, in: app, context: "Step 10 Auto Caption tab")
+        let toggle = app.buttons["toggle.auto_caption_menu.auto_caption"].firstMatch
+        assertHelpControlIsVisible(toggle, in: app, context: "Step 10 Auto Caption toggle")
+        let start = app.buttons["button.auto_caption_menu.start"].firstMatch
+        XCTAssertTrue(start.waitForExistence(timeout: 5), "Step 10 Start action is missing")
+        XCTAssertFalse(start.frame.isEmpty, "Step 10 Start action has no visible frame")
+        XCTAssertTrue(app.frame.contains(start.frame), "Step 10 Start action is outside the screen")
+        // Model readiness can disable Start. Capturing settings must not download
+        // a model, save preferences or start recognition.
+    }
+
+    @MainActor
+    private func openFinalCutExportMenu(in app: XCUIApplication) throws {
+        let projectMenu = app.descendants(matching: .any)["button.project_menu"].firstMatch
+        XCTAssertTrue(projectMenu.waitForExistence(timeout: 10), "Step 26 project menu action is missing")
+        projectMenu.tap()
+        let export = app.buttons.matching(
+            NSPredicate(
+                format: "identifier == %@ OR label CONTAINS[cd] %@",
+                "button.project_menu.export",
+                "Export Project"
+            )
+        ).firstMatch
+        tapVisibleHelpControl(export, in: app, context: "Step 26 project-export action")
+
+        let popup = app.descendants(matching: .any)["popup.project_export"].firstMatch
+        XCTAssertTrue(popup.waitForExistence(timeout: 10), "Step 26 project-export popup did not appear")
+        for identifier in [
+            "button.project_export.final_cut",
+            "toggle.project_export.include_video",
+            "picker.project_export.target"
+        ] {
+            let option = app.descendants(matching: .any)[identifier].firstMatch
+            assertHelpControlIsVisible(option, in: app, context: "Step 26 \(identifier)")
+        }
+        let iPad = app.buttons["button.project_export.target.ipad"].firstMatch
+        let macBook = app.buttons["button.project_export.target.macbook"].firstMatch
+        assertHelpControlIsVisible(iPad, in: app, context: "Step 26 iPad target")
+        assertHelpControlIsVisible(macBook, in: app, context: "Step 26 MacBook target")
+        XCTAssertTrue(iPad.isSelected, "Step 26 fixture should initially target iPad")
+        tapVisibleHelpControl(macBook, in: app, context: "Step 26 select MacBook")
+        XCTAssertTrue(macBook.isSelected, "Step 26 target binding did not select MacBook")
+        XCTAssertFalse(iPad.isSelected)
+        let selected = XCTAttachment(screenshot: app.screenshot())
+        selected.name = "help-project-export-macbook-selected"
+        selected.lifetime = .keepAlways
+        add(selected)
+        tapVisibleHelpControl(iPad, in: app, context: "Step 26 restore iPad")
+        XCTAssertTrue(iPad.isSelected, "Step 26 target binding did not restore iPad")
+        XCTAssertFalse(macBook.isSelected)
+    }
+
+    @MainActor
+    private func assertHelpControlIsVisible(
+        _ control: XCUIElement,
+        in app: XCUIApplication,
+        context: String,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        let exists = control.waitForExistence(timeout: 5)
+        let frame = exists ? control.frame : .zero
+        let visible = exists && control.isEnabled && !frame.isEmpty && app.frame.contains(frame)
+        let state = XCTAttachment(string: "\(context)\nExists: \(exists); frame: \(frame); visible and enabled: \(visible)\n\(app.debugDescription)")
+        state.name = "help-control-\(context)"
+        state.lifetime = .keepAlways
+        add(state)
+        XCTAssertTrue(visible, "\(context) is missing, disabled or outside the screen", file: file, line: line)
+    }
+
+    @MainActor
+    private func tapVisibleHelpControl(
+        _ control: XCUIElement,
+        in app: XCUIApplication,
+        context: String,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        assertHelpControlIsVisible(control, in: app, context: context, file: file, line: line)
+        if control.isHittable {
+            control.tap()
+        } else {
+            // This host can expose a visible, enabled popup row while XCTest
+            // reports no hit point. Tap its measured center, as queue menu
+            // tests do, and let the caller require the actual destination UI.
+            let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            screenshot.name = "help-control-coordinate-tap-\(context)"
+            screenshot.lifetime = .keepAlways
+            add(screenshot)
+            let frame = control.frame
+            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(
+                dx: frame.midX - app.frame.minX,
+                dy: frame.midY - app.frame.minY
+            )).tap()
+        }
+    }
+
+    @MainActor
+    private func completeHelpTutorialFilesImport(in app: XCUIApplication) throws {
+        try openHomeImportChooser(in: app)
 
         let importFiles = app.descendants(matching: .any)[
             "button.batch_caption_queue.import.open_files"
@@ -437,7 +750,10 @@ final class HelpScreenshotCaptureUITests: XCTestCase {
 
     private func validatedFullScreenPNG(named name: String) throws -> Data {
         let screenshot = XCUIScreen.main.screenshot()
-        let image = try XCTUnwrap(screenshot.image.cgImage, "Screenshot produced no cgImage for \(name)")
+        let image = try XCTUnwrap(
+            uprightCGImage(from: screenshot.image),
+            "Screenshot produced no orientation-normalized cgImage for \(name)"
+        )
         XCTAssertFalse(imageIsNearUniform(image), "Screenshot for \(name) is blank or near-uniform")
         return try XCTUnwrap(pngData(from: image), "PNG encoding failed for \(name)")
     }
@@ -535,6 +851,19 @@ final class HelpScreenshotCaptureUITests: XCTestCase {
     }
 
     // MARK: - Pixel helpers
+
+    /// XCUIScreen can expose a raw CGImage whose pixel axes are rotated while
+    /// UIImage carries the display orientation. Render through UIImage before
+    /// measuring, cropping, or encoding so the saved PNG uses displayed axes.
+    private func uprightCGImage(from image: UIImage) -> CGImage? {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = image.scale
+        let bounds = CGRect(origin: .zero, size: image.size)
+        let normalized = UIGraphicsImageRenderer(size: image.size, format: format).image { _ in
+            image.draw(in: bounds)
+        }
+        return normalized.cgImage
+    }
 
     private func pngData(from cgImage: CGImage) -> Data? {
         let uiImage = UIImage(cgImage: cgImage)

@@ -85,7 +85,7 @@ public struct PackagedBatchCaptionQueuePanelLayout: Equatable, Sendable {
                 && abs($0.minY - domain.minY) < 1
                 && abs($0.height - domain.height) < 1
         }
-        let expandedHeight: CGFloat = 320
+        let expandedHeight: CGFloat = 370
         // Keep three rows when enough vertical space exists. A wider but short
         // strip below the special column must not squeeze the expanded list.
         let fullHeightRegions = usable.filter { $0.height >= min(expandedHeight, domain.height) }

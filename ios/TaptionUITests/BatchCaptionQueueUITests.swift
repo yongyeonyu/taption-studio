@@ -328,6 +328,23 @@ final class BatchCaptionQueueUITests: XCTestCase {
             for cycle in 0..<2 {
                 let expanded = panel.frame
                 assertVisibleQueueFrame(expanded, in: app.frame, avoiding: transport.frame)
+                if name == "portrait", UIDevice.current.userInterfaceIdiom == .pad, cycle == 0 {
+                    let listFrame = queueList(app).frame
+                    let rowGroups = app.descendants(matching: .any).matching(NSPredicate(
+                        format: "identifier BEGINSWITH %@", "row.batch_caption_queue."
+                    )).allElementsBoundByIndex
+                    let visibleRowIDs = Set(rowGroups.compactMap { row -> String? in
+                        let frame = row.frame
+                        guard !frame.isEmpty, frame.height >= 43,
+                              listFrame.insetBy(dx: -0.5, dy: -0.5).contains(frame) else {
+                            return nil
+                        }
+                        return row.identifier
+                    })
+                    XCTAssertGreaterThanOrEqual(visibleRowIDs.count, 3,
+                        "Three complete queue row groups must fit inside the portrait list viewport")
+                    attachSample(app, name: "seq278-ipad-portrait-three-row-containment")
+                }
                 if file.exists {
                     if translationClose.exists, translationClose.isHittable {
                         translationClose.tap()

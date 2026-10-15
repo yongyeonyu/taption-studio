@@ -49,11 +49,19 @@ struct ProjectExportPopupView: View {
                     .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                     .accessibilityIdentifier("toggle.project_export.include_video")
 
-                Picker("", selection: $targetIsMacbook) {
-                    Text(text(AppUIStrings.projectExportTargetIPad)).tag(false)
-                    Text(text(AppUIStrings.projectExportTargetMacBook)).tag(true)
-                }
-                .pickerStyle(.segmented)
+                CompactPopupSegmentedControl(
+                    items: [false, true],
+                    selectedItem: targetIsMacbook,
+                    title: { isMacBook in
+                        text(isMacBook ? AppUIStrings.projectExportTargetMacBook : AppUIStrings.projectExportTargetIPad)
+                    },
+                    showsPremiumBadge: { _ in false },
+                    accessibilityIdentifier: { isMacBook in
+                        isMacBook ? "button.project_export.target.macbook" : "button.project_export.target.ipad"
+                    },
+                    onSelect: { targetIsMacbook = $0 }
+                )
+                .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("picker.project_export.target")
             }
             .padding(TaptionPopupMetrics.contentPadding)
@@ -62,6 +70,7 @@ struct ProjectExportPopupView: View {
         .padding(TaptionPopupMetrics.contentPadding)
         .frame(maxWidth: TaptionPopupMetrics.standardCardWidth)
         .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("popup.project_export")
     }
 

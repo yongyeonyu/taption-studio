@@ -166,15 +166,18 @@ struct RecentProjectStore {
     private let defaults: UserDefaults
     private let storageKey: String
     private let limit: Int
+    private let managedProjectDirectoryURL: URL?
 
     init(
         defaults: UserDefaults = .standard,
         storageKey: String = "easy_caption.recent_projects.v1",
-        limit: Int = 10
+        limit: Int = 10,
+        managedProjectDirectoryURL: URL? = nil
     ) {
         self.defaults = defaults
         self.storageKey = storageKey
         self.limit = max(1, limit)
+        self.managedProjectDirectoryURL = (managedProjectDirectoryURL ?? Self.defaultManagedProjectDirectoryURL())?.standardizedFileURL
     }
 
     func load() -> [RecentProjectEntry] {
@@ -209,16 +212,19 @@ struct RecentProjectStore {
     func mergeManagedProjects(_ projects: [LocalAISSProjectFile]) -> [RecentProjectEntry] {
         guard !projects.isEmpty else { return load() }
         let current = load()
-        let currentByPath = Dictionary(current.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
         let projectEntries = projects.compactMap { project -> RecentProjectEntry? in
             let path = normalizedPath(for: project.url)
             guard !path.isEmpty else { return nil }
-            let existing = currentByPath[path]
+            let existing = current.first { $0.path == path }
+                ?? current.first { matchesManagedProject($0, path: path, sourceKind: .fcpxmlProject) }
+            let wasRelocated = existing.map { $0.path != path } ?? false
             return RecentProjectEntry(
-                id: path,
+                id: existing?.id ?? path,
                 displayName: project.url.deletingPathExtension().lastPathComponent,
                 path: path,
-                bookmarkData: existing?.bookmarkData ?? makeBookmarkData(for: project.url),
+                bookmarkData: wasRelocated
+                    ? (makeBookmarkData(for: project.url) ?? existing?.bookmarkData)
+                    : (existing?.bookmarkData ?? makeBookmarkData(for: project.url)),
                 lastOpenedAt: existing?.lastOpenedAt ?? project.modifiedAt,
                 sourceKind: .fcpxmlProject,
                 autosaveContext: existing?.autosaveContext,
@@ -251,6 +257,14 @@ struct RecentProjectStore {
         let current = load()
         guard !path.isEmpty else { return current }
         let existing = (current + collectionProjects()).first { $0.path == path }
+            ?? current.first {
+                guard sourceKind == .fcpxmlProject, $0.sourceKind == .fcpxmlProject,
+                      let bookmarkedURL = resolveBookmark(for: $0)?.url else { return false }
+                return normalizedPath(for: bookmarkedURL) == path
+            }
+            ?? (current + collectionProjects()).first {
+                matchesManagedProject($0, path: path, sourceKind: sourceKind)
+            }
         let resolvedSourceKind = sourceKind == .fcpxmlProject && existing?.sourceKind == .collectionChildProject
             ? .collectionChildProject : sourceKind
         guard resolvedSourceKind == .collectionChildProject || !Self.isPrivateQueueProject(path: path) else {
@@ -276,7 +290,9 @@ struct RecentProjectStore {
             photoLibraryVideoIdentifier: existing?.photoLibraryVideoIdentifier,
             memo: existing?.memo
         )
-        let updated = normalized([entry] + current)
+        let replacedEntryID = sourceKind == .fcpxmlProject && existing?.sourceKind == .fcpxmlProject
+            ? existing?.id : nil
+        let updated = normalized([entry] + current.filter { $0.id != replacedEntryID })
         save(updated)
         return updated
     }
@@ -431,25 +447,35 @@ struct RecentProjectStore {
     }
 
     func resolvedURL(for entry: RecentProjectEntry) -> URL {
-        resolveBookmark(for: entry)?.url ?? storedURL(for: entry)
+        let bookmarkResolution = resolveBookmark(for: entry)
+        return selectedURL(for: entry, bookmarkResolution: bookmarkResolution).url
     }
 
     func resolvedAccess(for entry: RecentProjectEntry) -> ResolvedRecentProjectAccess {
         let bookmarkResolution = resolveBookmark(for: entry)
-        let url = bookmarkResolution?.url ?? storedURL(for: entry)
-        let didAccessSecurityScope = url.startAccessingSecurityScopedResource()
+        let selection = selectedURL(for: entry, bookmarkResolution: bookmarkResolution)
+        let didAccessSecurityScope = selection.url.startAccessingSecurityScopedResource()
         return ResolvedRecentProjectAccess(
-            url: url,
+            url: selection.url,
             didAccessSecurityScope: didAccessSecurityScope,
-            usedBookmark: bookmarkResolution != nil,
-            bookmarkWasStale: bookmarkResolution?.isStale ?? false
+            usedBookmark: !selection.wasRelocated && bookmarkResolution != nil,
+            bookmarkWasStale: !selection.wasRelocated && (bookmarkResolution?.isStale ?? false)
         )
     }
 
     func canonicalProjectIdentity(for entry: RecentProjectEntry) -> RecentProjectCanonicalIdentity {
+        let bookmarkResolution = resolveBookmark(for: entry)
         var urls = [storedURL(for: entry)]
-        if let bookmarkedURL = resolveBookmark(for: entry)?.url {
+        if let bookmarkedURL = bookmarkResolution?.url {
             urls.append(bookmarkedURL)
+            if entry.sourceKind == .fcpxmlProject,
+               case .some = Self.managedProjectLocation(for: entry.path),
+               Self.canonicalComparablePath(entry.path) != Self.canonicalComparablePath(bookmarkedURL.path) {
+                urls = [bookmarkedURL]
+            }
+        }
+        if let relocatedURL = relocatedManagedProjectURL(for: entry) {
+            urls.append(relocatedURL)
         }
 
         var projectPaths = Set<String>()
@@ -517,7 +543,7 @@ struct RecentProjectStore {
                 }
                 return lhs.lastOpenedAt > rhs.lastOpenedAt
             }
-            .filter { seenIdentities.insert(Self.entryIdentity(for: $0)).inserted }
+            .filter { seenIdentities.insert(entryIdentity(for: $0)).inserted }
             .prefix(limit)
             .map { $0 }
     }
@@ -566,6 +592,174 @@ struct RecentProjectStore {
                ["revisions", "edits", "inputs"].contains(parts[index + 2]) { return true }
         }
         return false
+    }
+
+    private static func defaultManagedProjectDirectoryURL() -> URL? {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("project", isDirectory: true)
+    }
+
+    private func selectedURL(
+        for entry: RecentProjectEntry,
+        bookmarkResolution: ResolvedBookmark?
+    ) -> (url: URL, wasRelocated: Bool) {
+        let selectedURL = bookmarkResolution?.url ?? storedURL(for: entry)
+        guard entry.sourceKind == .fcpxmlProject,
+              let relocatedURL = relocatedManagedProjectURL(
+                fromPath: bookmarkResolution?.url.path ?? entry.path
+              ) else {
+            return (selectedURL, false)
+        }
+        return (relocatedURL, true)
+    }
+
+    private func relocatedManagedProjectURL(for entry: RecentProjectEntry) -> URL? {
+        guard entry.sourceKind == .fcpxmlProject else { return nil }
+        let bookmarkResolution = resolveBookmark(for: entry)
+        return relocatedManagedProjectURL(fromPath: bookmarkResolution?.url.path ?? entry.path)
+    }
+
+    private func relocatedManagedProjectURL(fromPath sourcePath: String) -> URL? {
+        guard !FileManager.default.fileExists(atPath: sourcePath),
+              let currentRoot = managedProjectDirectoryURL,
+              let source = Self.managedProjectLocation(for: sourcePath),
+              let currentRootDescriptor = Self.managedProjectRoot(for: currentRoot.path),
+              source.applicationParent == currentRootDescriptor.applicationParent,
+              source.containerIdentifier != currentRootDescriptor.containerIdentifier,
+              !source.relativeComponents.isEmpty else {
+            return nil
+        }
+
+        var target = currentRoot
+        for component in source.relativeComponents {
+            target.appendPathComponent(component)
+        }
+        target = target.standardizedFileURL
+
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: target.path, isDirectory: &isDirectory),
+              !isDirectory.boolValue else {
+            return nil
+        }
+
+        let canonicalRoot = currentRoot.resolvingSymlinksInPath().standardizedFileURL
+        let canonicalTarget = target.resolvingSymlinksInPath().standardizedFileURL
+        guard Self.isDescendant(canonicalTarget, of: canonicalRoot) else { return nil }
+        return target
+    }
+
+    private func matchesManagedProject(
+        _ entry: RecentProjectEntry,
+        path: String,
+        sourceKind: RecentProjectSourceKind
+    ) -> Bool {
+        guard entry.sourceKind == .fcpxmlProject, sourceKind == .fcpxmlProject else { return false }
+        let normalizedPath = URL(fileURLWithPath: path).standardizedFileURL.path
+        if let relocatedPath = Self.canonicalComparablePath(relocatedManagedProjectURL(for: entry)?.path),
+           let candidatePath = Self.canonicalComparablePath(normalizedPath),
+           relocatedPath == candidatePath {
+            return true
+        }
+        // A successfully decoded bookmark is the selected location. Do not let a
+        // stored managed path create a relocation alias behind an external bookmark.
+        guard resolveBookmark(for: entry) == nil,
+              let relocatedPath = Self.canonicalComparablePath(relocatedManagedProjectURL(fromPath: path)?.path),
+              let entryPath = Self.canonicalComparablePath(entry.path) else {
+            return false
+        }
+        return relocatedPath == entryPath
+    }
+
+    private func entryIdentity(for entry: RecentProjectEntry) -> String {
+        guard entry.sourceKind == .fcpxmlProject,
+              Self.managedProjectLocation(for: entry.path) != nil else {
+            return Self.entryIdentity(for: entry)
+        }
+        let bookmarkResolution = resolveBookmark(for: entry)
+        let selectedPath = bookmarkResolution?.url.path ?? entry.path
+        let canonicalPath = relocatedManagedProjectURL(fromPath: selectedPath)?.path ?? selectedPath
+        guard let path = Self.canonicalComparablePath(canonicalPath) else {
+            return Self.entryIdentity(for: entry)
+        }
+        return "fcpxmlProject|\(path)"
+    }
+
+    private static func managedProjectLocation(
+        for path: String
+    ) -> (applicationParent: [String], containerIdentifier: UUID, relativeComponents: [String])? {
+        guard let components = canonicalPathComponents(for: path),
+              components.count > 7 else {
+            return nil
+        }
+        let rootCandidates = components.indices.dropFirst(1).filter { index in
+            index + 6 <= components.count
+                && components[index] == "Containers"
+                && components[index + 1] == "Data"
+                && components[index + 2] == "Application"
+                && UUID(uuidString: components[index + 3]) != nil
+                && components[index + 4] == "Documents"
+                && components[index + 5] == "project"
+        }
+        guard rootCandidates.count == 1, let projectIndex = rootCandidates.first,
+              let root = managedProjectRoot(from: components, endingAt: projectIndex + 6) else {
+            return nil
+        }
+        let relativeStart = projectIndex + 6
+        guard relativeStart < components.count else { return nil }
+        let relative = Array(components[relativeStart...])
+        guard !relative.isEmpty,
+              !relative.contains(where: { $0 == "." || $0 == ".." }) else {
+            return nil
+        }
+        return (root.applicationParent, root.containerIdentifier, relative)
+    }
+
+    private static func managedProjectRoot(
+        for path: String
+    ) -> (applicationParent: [String], containerIdentifier: UUID)? {
+        guard let components = canonicalPathComponents(for: path) else { return nil }
+        return managedProjectRoot(from: components, endingAt: components.count)
+    }
+
+    private static func managedProjectRoot(
+        from components: [String],
+        endingAt endIndex: Int
+    ) -> (applicationParent: [String], containerIdentifier: UUID)? {
+        guard endIndex >= 7 else { return nil }
+        let suffixStart = endIndex - 6
+        guard components[suffixStart] == "Containers",
+              components[suffixStart + 1] == "Data",
+              components[suffixStart + 2] == "Application",
+              let containerIdentifier = UUID(uuidString: components[suffixStart + 3]),
+              components[suffixStart + 4] == "Documents",
+              components[suffixStart + 5] == "project" else {
+            return nil
+        }
+        return (Array(components[..<suffixStart]), containerIdentifier)
+    }
+
+    private static func canonicalPathComponents(for path: String) -> [String]? {
+        guard path.hasPrefix("/") else { return nil }
+        var components = path.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
+        guard !components.contains(where: { $0 == "." || $0 == ".." }) else { return nil }
+        if components.count >= 2, components[0] == "private", components[1] == "var" {
+            components.removeFirst()
+        }
+        return ["/"] + components
+    }
+
+    private static func canonicalComparablePath(_ path: String?) -> String? {
+        guard let path, let components = canonicalPathComponents(for: path) else { return nil }
+        return "/" + components.dropFirst().joined(separator: "/")
+    }
+
+    private static func isDescendant(_ candidate: URL, of root: URL) -> Bool {
+        guard let candidateComponents = canonicalPathComponents(for: candidate.path),
+              let rootComponents = canonicalPathComponents(for: root.path),
+              candidateComponents.count > rootComponents.count else {
+            return false
+        }
+        return candidateComponents.starts(with: rootComponents)
     }
 
     private func makeBookmarkData(for url: URL) -> Data? {

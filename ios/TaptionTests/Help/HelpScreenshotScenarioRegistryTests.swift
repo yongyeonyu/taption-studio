@@ -159,10 +159,61 @@ struct HelpScreenshotScenarioRegistryTests {
             $0.reachability.automationStatus != "launch_reproducible"
         }
         #expect(launchReproducible.count + followUp.count == 28)
-        #expect(launchReproducible.count == 14)
+        #expect(launchReproducible.count == 16)
         for scenario in followUp {
             #expect(scenario.reachability.followUpNote?.isEmpty == false)
         }
+    }
+
+    @Test func reachableTutorialActionsUseProductUIPaths() {
+        let scenarios = Dictionary(
+            uniqueKeysWithValues: HelpScreenshotScenarioRegistry.tutorialScenarios.map {
+                ($0.imageName, $0)
+            }
+        )
+
+        #expect(scenarios["help-tutorial-02-open-media"]?.cropRegion == .fullScreen)
+        for imageName in ["help-tutorial-07-scrub", "help-tutorial-17-keyboard-shortcuts"] {
+            #expect(scenarios[imageName]?.reachability.automationStatus == "partial_needs_follow_up_seam")
+            #expect(scenarios[imageName]?.reachability.followUpNote?.isEmpty == false)
+        }
+        #expect(
+            scenarios["help-tutorial-02-open-media"]?.reachability.automationStatus
+                == "needs_follow_up_seam"
+        )
+        #expect(
+            scenarios["help-tutorial-08-precise-scrub"]?.reachability.automationStatus
+                == "launch_reproducible"
+        )
+        #expect(scenarios["help-tutorial-20-special-buttons"]?.cropRegion == .fullScreen)
+        #expect(
+            scenarios["help-tutorial-20-special-buttons"]?.reachability.automationStatus
+                == "partial_needs_follow_up_seam"
+        )
+        #expect(scenarios["help-tutorial-24-save-subtitles"]?.cropRegion == .fullScreen)
+        #expect(
+            scenarios["help-tutorial-24-save-subtitles"]?.reachability.automationStatus
+                == "launch_reproducible"
+        )
+        #expect(scenarios["help-tutorial-25-export-video"]?.cropRegion == .fullScreen)
+        #expect(
+            scenarios["help-tutorial-25-export-video"]?.reachability.automationStatus
+                == "launch_reproducible"
+        )
+        #expect(
+            scenarios["help-tutorial-26-final-cut-project"]?.reachability.automationStatus
+                == "launch_reproducible"
+        )
+        #expect(scenarios["help-tutorial-26-final-cut-project"]?.cropRegion == .fullScreen)
+        #expect(
+            scenarios["help-tutorial-26-final-cut-project"]?.launchEnvironment[
+                "AISS_FORCE_FCPXML_EXPORT"
+            ] == nil
+        )
+        #expect(
+            scenarios["help-tutorial-27-save-and-reopen"]?.reachability.automationStatus
+                != "launch_reproducible"
+        )
     }
 
     @Test func reachabilityStatusesAreStable() {

@@ -101,17 +101,26 @@ extension ContentViewModel {
         environment: [String: String],
         publishesMarker: Bool
     ) {
-        if scenario.imageName == "help-tutorial-02-open-media",
-           let failure = stageHelpTutorialFilesFixture(environment: environment) {
-            logAutomation(
-                "help_screenshot_files_fixture_stage_failed",
-                fields: [
-                    "image_name": .string(scenario.imageName),
-                    "reason": .string(failure),
-                    "status": .string("failed")
-                ]
-            )
-            return
+        if scenario.imageName == "help-tutorial-02-open-media" {
+            let videoPath = environment["HELP_TUTORIAL_FILES_VIDEO_PATH"] ?? ""
+            let srtPath = environment["HELP_TUTORIAL_FILES_SRT_PATH"] ?? ""
+            if videoPath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+               srtPath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                logAutomation(
+                    "help_screenshot_files_fixture_not_requested",
+                    fields: ["image_name": .string(scenario.imageName)]
+                )
+            } else if let failure = stageHelpTutorialFilesFixture(environment: environment) {
+                logAutomation(
+                    "help_screenshot_files_fixture_stage_failed",
+                    fields: [
+                        "image_name": .string(scenario.imageName),
+                        "reason": .string(failure),
+                        "status": .string("failed")
+                    ]
+                )
+                return
+            }
         }
 
         let missingFlags = scenario.launchEnvironment

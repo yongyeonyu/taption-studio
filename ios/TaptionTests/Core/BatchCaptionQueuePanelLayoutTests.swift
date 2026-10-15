@@ -106,9 +106,26 @@ struct BatchCaptionQueuePanelLayoutTests {
             controlColumnFrame: CGRect(x: 920, y: 700, width: 80, height: 200)
         )
         #expect(side.frame.width < wide.frame.width)
-        #expect(wide.frame == CGRect(x: 180, y: 972, width: 740, height: 320))
+        #expect(wide.frame == CGRect(x: 180, y: 922, width: 740, height: 370))
+        #expect(wide.frame.height >= BatchCaptionQueuePanelMetrics.minimumExpandedHeight)
         #expect(!wide.frame.intersects(bar.insetBy(dx: -8, dy: -8)))
         #expect(bounds.contains(wide.frame))
+    }
+
+    @Test func portraitShortRegionClampsToFreeAreaAndKeepsBottomAnchor() {
+        let bounds = CGRect(x: 100, y: 700, width: 900, height: 360)
+        let transport = CGRect(x: bounds.minX, y: bounds.minY, width: bounds.width, height: 58)
+        let layout = BatchCaptionQueuePanelLayout.resolve(
+            container: bounds, transportFrames: [transport], controlColumnWidth: 0,
+            prefersTrailing: false, isCollapsed: false, prefersWideRows: true,
+            gap: 8, minimumTouchHeight: 44
+        )
+
+        #expect(layout.frame == CGRect(x: 180, y: 766, width: 740, height: 286))
+        #expect(layout.frame.maxY == bounds.maxY - 8)
+        #expect(bounds.contains(layout.frame))
+        #expect(!layout.frame.intersects(transport.insetBy(dx: -8, dy: -8)))
+        #expect(layout.frame.height < BatchCaptionQueuePanelMetrics.minimumExpandedHeight)
     }
 
     @Test func portraitCollapsedKeepsMeasuredHeightAndReservedControlSide() {

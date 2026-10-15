@@ -214,6 +214,16 @@ extension ContentViewModel {
         // project's saved VAD, including an empty result. A project without
         // speech metadata must not inherit ranges from the previous document.
         waveformSpeechRanges = assetState?.speechRanges ?? []
+        // Direct-source playback reloads only peaks, so it cannot repair the
+        // previous project's completed VAD state later. Publish this project's
+        // state now; saved empty results remain authoritative via provenance.
+        waveformSpeechRegionLoadState = waveformSpeechRanges.isEmpty
+            ? .idle
+            : .loaded(
+                requestID: UUID(),
+                rangeCount: waveformSpeechRanges.count,
+                detectorLabel: "Reused VAD"
+            )
         var missingSpeakerAvatarPackCount = 0
         if let assetState {
             if let projectUserSettings {

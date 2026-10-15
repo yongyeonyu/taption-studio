@@ -809,8 +809,8 @@ enum BatchCaptionQueuePanelMetrics {
     static let minimumExpandedHeight = contentPadding * 2
         + max(TaptionControlMetrics.minimumTouchTargetHeight, TaptionButtonFamily.compactStep.metrics.minimumHitHeight)
         + TaptionDesignMetrics.microSpacing * 2
-        + TaptionButtonFamily.touchWidgetAction.metrics.minimumHitHeight
-        + sectionSpacing * 2 + minimumListHeight
+        + TaptionButtonFamily.popupPrimary.metrics.minimumHitHeight * 2
+        + sectionSpacing * 3 + minimumListHeight
 
     static func textFont(_ role: TaptionPopupTextRole) -> Font {
         switch role {

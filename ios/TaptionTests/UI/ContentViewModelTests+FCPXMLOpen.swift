@@ -12,6 +12,92 @@ import Testing
 /// Dex-verified `FinalCutProjectImportAppModelTests`.
 @MainActor
 extension ContentViewModelTests {
+    @Test(arguments: [false, true], ["missing", "empty", "ranges"])
+    func projectDirectSourceReopenResetsVADLoadState(
+        previousWasEmpty: Bool,
+        savedResult: String
+    ) async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("DirectProjectVAD-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let mediaURL = root.appendingPathComponent("Source.mov")
+        try await makeTinyNLEVideo(at: mediaURL, frameCount: 90)
+        let projectURL = root.appendingPathComponent("Saved.fcpxml")
+        let writer = ContentViewModel(previewMode: false)
+        writer.selectedVideoURL = mediaURL
+        writer.nleTimelinePrimaryFPS = 30
+        writer.nleTimelineClips = (0..<2).map { index in
+            makeNLESaveClip(
+                id: "direct-\(index)", order: index, sourcePath: mediaURL.path,
+                startFrame: index * 45, endFrame: (index + 1) * 45,
+                sourceStartFrame: index * 45, sourceEndFrame: (index + 1) * 45,
+                sourceMediaFrameCount: 90, sourceInstanceID: "direct-source"
+            )
+        }
+        writer.videoState = VideoPresentationState(
+            currentTime: 1.5, duration: 3, currentFrame: 45, totalFrames: 90,
+            fps: 30, resolution: CGSize(width: 160, height: 90),
+            sourceName: mediaURL.lastPathComponent
+        )
+        let savedRanges = savedResult == "ranges"
+            ? [WaveformSpeechRange(start: 0.5, end: 1.5)] : []
+        writer.waveformSpeechRanges = savedRanges
+        if savedResult != "missing" {
+            writer.transcriptStore.registerProvenances([
+                SpeechAnalysisProvenance(
+                    purpose: "vad_silence_boundaries", strategyID: "direct-project-test",
+                    strategyVersion: "1", generatedByCommitSHA: "test",
+                    components: [], parameters: []
+                )
+            ], clearingAnalysis: true)
+        }
+        #expect(await writer.saveProjectAsFCPXML(to: projectURL, reason: "direct_vad_restore"))
+        let recorder = AutomationEventRecorder()
+        let reader = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        defer {
+            reader.tearDownPlaybackObservers()
+            reader.clearNLETimeline()
+        }
+        let oldRequestID = UUID()
+        reader.waveformSpeechRanges = previousWasEmpty
+            ? [] : [WaveformSpeechRange(start: 0, end: 0.25)]
+        reader.waveformSpeechRegionLoadState = previousWasEmpty
+            ? .empty(requestID: oldRequestID, detectorLabel: "Previous project")
+            : .loaded(requestID: oldRequestID, rangeCount: 1, detectorLabel: "Previous project")
+
+        #expect(reader.loadFCPXMLProject(from: projectURL))
+        let preparation = try #require(reader.directProjectOpenPlayerPreparationTask)
+        await preparation.value
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_project_open_media_route"
+                && fields["route"] == .string("direct_source_identity")
+        })
+        #expect(reader.player?.currentItem != nil)
+        #expect(reader.videoState.currentFrame == 45)
+        #expect(reader.waveformSpeechRanges == savedRanges)
+        let hasSavedResult = reader.transcriptStore.snapshot.provenances.contains {
+            $0.purpose == "vad_silence_boundaries"
+        }
+        #expect(hasSavedResult == (savedResult != "missing"))
+        if savedRanges.isEmpty {
+            #expect(reader.waveformSpeechRegionLoadState == .idle)
+        } else if case let .loaded(requestID, rangeCount, _) = reader.waveformSpeechRegionLoadState {
+            #expect(requestID != oldRequestID)
+            #expect(rangeCount == savedRanges.count)
+        } else {
+            Issue.record("Saved speech ranges must publish a new project's loaded state")
+        }
+        #expect(VADDisplayAnalysisPolicy.shouldStart(
+            isVisible: true, hasRuntimeMedia: reader.player?.currentItem != nil,
+            speechRangeCount: reader.waveformSpeechRanges.count,
+            hasSavedResult: hasSavedResult,
+            loadState: reader.waveformSpeechRegionLoadState
+        ) == (savedResult == "missing"))
+    }
+
     @Test(arguments: [true, false])
     func projectCompositionWaveformReloadRetainsSavedSpeechRanges(hasSavedRanges: Bool) async throws {
         let root = FileManager.default.temporaryDirectory
