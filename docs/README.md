@@ -1,4 +1,4 @@
-# Taption development documents
+# FINALiER development documents
 
 `docs/` contains current product facts only. Start with the matching repository
 skill under [`.agents/skills/`](../.agents/skills/), then open the smallest

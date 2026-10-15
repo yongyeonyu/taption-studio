@@ -72,7 +72,7 @@ continuous face turn are not cut boundaries at any level.
 - A dissolve is detected as a transition range and resolves to its exact
   generated midpoint for clip splitting.
 - Source FPS and presentation timestamps remain authoritative. VFR input must
-  be normalized through existing Taption frame-time policy before a project
+  be normalized through existing FINALiER frame-time policy before a project
   mutation is applied.
 - Audio may be supporting evidence but cannot be required for visual cut
   detection and cannot move a visually resolved boundary.
@@ -123,14 +123,14 @@ the same fixture, executable and otherwise-idle host:
 
 Absolute iPad performance, peak memory and thermal behavior require a separate
 same-revision physical-device run after the correctness library is connected
-to Taption.
+to FINALiER.
 
 ## Library boundary
 
 `TaptionCutAnalysisKit` owns frame features, level profiles, candidate
 detection, verification, cancellation and resource policy. It returns an
-immutable analysis result and never mutates a Taption project, timeline, clip,
-undo stack or UI state. The native command-line lab and Taption app use the
+immutable analysis result and never mutates a FINALiER project, timeline, clip,
+undo stack or UI state. The native command-line lab and FINALiER app use the
 same library implementation.
 
 The public v1 API and this level meaning may be sealed as an XCFramework only

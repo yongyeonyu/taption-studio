@@ -30,18 +30,20 @@ item when its outcome is complete. Git retains completed history.
   distribution evidence must identify the same candidate revision. Apply the
   public-candidate gate in `docs/quality_validation/VALIDATION.md`.
 
-### RB-003 — Migrate native projects to an atomic Taption package
+### RB-003 — Replace native projects with an atomic `.finalier` package
 
 - Replace the `.fcpxml` plus sibling `.assets/` native-project truth with a
-  versioned `.taptionproj` package whose canonical document can regenerate SRT,
-  FCPXML and other exports. Define schema ownership and migration before
-  changing the writer.
+  versioned `.finalier` package whose canonical document can regenerate SRT,
+  FCPXML and other exports. Schema ownership and layout are defined in
+  `docs/project_reference/FEATURE_BOUNDARIES.md` (`PKG015F504`). Owner decision
+  2026-10-15: no backward compatibility, no migration, and the legacy
+  `.aissproj` open entry points are removed.
 - A save must write and validate one complete generation in a temporary or
   journaled location before atomically publishing it. Preserve the last valid
   generation across interruption, low storage, crash and iCloud conflict.
 - Support external and managed media, protected bookmarks, missing-media
-  relink, Consolidate Media and non-destructive import of existing Taption
-  projects. Never silently delete the old project during migration.
+  relink and Consolidate Media. Final Cut/LumaFusion files remain import sources
+  that create new projects.
 
 ### RB-004 — Complete reviewed Korean public localization
 
@@ -118,7 +120,7 @@ item when its outcome is complete. Git retains completed history.
 
 ### PV-003 — Export and professional-editor handoff
 
-- Reopen a Taption project and validate its current video, subtitle and FCPXML
+- Reopen a FINALiER project and validate its current video, subtitle and FCPXML
   outputs with first/middle/last editable caption text and timing, linked media,
   clip order and in/out ranges.
 - Keep native LumaFusion package compatibility unclaimed until a documented
@@ -363,7 +365,7 @@ unless the owner explicitly changes priority. Every new feature must first satis
 
 ### FEAT-011 — Add limited audio lanes and pluggable voice synthesis
 
-- Keep Taption bounded to Original Audio, Narration/Recorded Voice, AI Voice
+- Keep FINALiER bounded to Original Audio, Narration/Recorded Voice, AI Voice
   and Music/SFX lanes with owned mute/solo, gain, fades, normalization, limiter
   and music ducking semantics; do not expand into a general-purpose multitrack
   NLE.
@@ -428,7 +430,7 @@ unless the owner explicitly changes priority. Every new feature must first satis
 
 - Export a self-contained, privacy-preserving review artifact with proxy or
   owner-approved media, captions, timecoded findings and comments that can be
-  reviewed without a Taption cloud account.
+  reviewed without a FINALiER cloud account.
 - Reimport comments through stable project and segment identities, show
   conflicts instead of overwriting newer edits, and exclude source media or
   transcript content unless the owner explicitly selected it for the package.
@@ -496,7 +498,7 @@ unless the owner explicitly changes priority. Every new feature must first satis
 - Keep Avatar Generation separate from Avatar Processing and Pack Management.
   Add versioned reference sheets, style-specific provider-neutral prompts,
   copy/save guidance and disclosure without requiring one external provider or
-  uploading the original identity photo from Taption.
+  uploading the original identity photo from FINALiER.
 - Define the reusable `.taptionavatar` library contract for rename, duplicate,
   delete, import and export. Preserve immutable versions referenced by projects
   and add migration coverage before exposing cross-device pack sharing.
@@ -545,7 +547,7 @@ unless the owner explicitly changes priority. Every new feature must first satis
   sentence assets and recommendations. Particle systems, unrestricted 3D and
   scene-level documentary graphics remain separate resource-gated work under
   EXP-003. Named publishers are inspiration only; do not copy protected visual
-  identity or advertise a third party's style as a Taption preset.
+  identity or advertise a third party's style as a FINALiER preset.
 
 ### FEAT-024 — Add language-aware Subtitle Reflow
 
@@ -666,7 +668,7 @@ unless the owner explicitly changes priority. Every new feature must first satis
 - Evaluate Supertonic 3 only as an isolated preset-local candidate because its
   official repository announced archival and support termination. Evaluate
   Qwen3-TTS Base as the remote voice-clone priority and a pinned native port as
-  a high-end-iPad beta; evaluate Piper Plus only as a long-term Taption-owned
+  a high-end-iPad beta; evaluate Piper Plus only as a long-term FINALiER-owned
   Korean-model path and sherpa-onnx only as a replaceable ONNX runtime.
 - Keep `AVSpeechSynthesizer` as an unapproved preview/fallback candidate until
   output rights are confirmed. Keep the owner-excluded providers in
@@ -688,7 +690,7 @@ unless the owner explicitly changes priority. Every new feature must first satis
   protected visual identity or claim equivalent quality without measured proof.
 - Start only after the current release blockers and FEAT-018's project,
   Transcript, Review, Word Motion and Storyboard prerequisites are stable. Use
-  a separate worktree and Draft PR; this experiment must not redefine Taption
+  a separate worktree and Draft PR; this experiment must not redefine FINALiER
   Studio's shipping product or destabilize its subtitle editor.
 - Accept a user script first, then evaluate provenance-preserving article URL,
   PDF, video-link transcript and generated-summary import. Separate the source

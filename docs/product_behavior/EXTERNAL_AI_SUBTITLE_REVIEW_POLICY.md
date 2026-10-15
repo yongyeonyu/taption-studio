@@ -21,8 +21,8 @@ provider_credentials_in_release=false
 - External AI subtitle review is not a first-public-release feature.
 - The only acceptable first experiment is a beta-only manual SRT round trip:
   export subtitles, let the owner review/edit externally, then import the edited
-  SRT back into Taption.
-- Taption must not send source media to any external AI provider by default.
+  SRT back into FINALiER.
+- FINALiER must not send source media to any external AI provider by default.
 - Subtitle text may leave the device only after explicit user action and clear
   disclosure.
 - No provider key, proxy key, or provider SDK belongs in the release app until a
@@ -31,13 +31,13 @@ provider_credentials_in_release=false
 
 ## Allowed Beta-Only Round Trip
 
-1. User exports SRT from Taption.
-2. User manually chooses an external tool outside Taption.
-3. User imports the reviewed SRT back into Taption.
-4. Taption validates timing, overlap correction, speaker/color metadata policy,
+1. User exports SRT from FINALiER.
+2. User manually chooses an external tool outside FINALiER.
+3. User imports the reviewed SRT back into FINALiER.
+4. FINALiER validates timing, overlap correction, speaker/color metadata policy,
    and undo/history behavior exactly like a normal SRT import.
 
-This flow does not require Taption to own external provider credentials,
+This flow does not require FINALiER to own external provider credentials,
 networking, or source media transfer.
 
 ## Blocked Until Future Approval

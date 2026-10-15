@@ -3,7 +3,7 @@
 This policy applies only to imported desktop `.aissproj` sessions.
 `AISSProjectFinalTrackSaver.swift` is the implementation owner.
 
-Taption-native projects use `.fcpxml` plus the sibling `.assets/` tree and are
+FINALiER-native projects use `.fcpxml` plus the sibling `.assets/` tree and are
 outside this document. There is no native `.taptionproj` package contract.
 
 Project sharing currently uses one compressed `.taptionarchive` transport file.

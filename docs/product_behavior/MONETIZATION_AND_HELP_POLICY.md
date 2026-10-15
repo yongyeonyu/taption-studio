@@ -1,7 +1,7 @@
 # Monetization And Help Policy
 
 ## 목적
-- Taption은 paid upfront 유료 앱으로 출시한다. 광고 기반 무료 플랜은 존재하지 않으며,
+- FINALiER는 paid upfront 유료 앱으로 출시한다. 광고 기반 무료 플랜은 존재하지 않으며,
   광고 기능의 재도입·제안은 금지다(오너 확정). 수익화는 유료/프리미엄만 검토한다.
 - 릴리즈에서 광고, 광고 동의, ATT, `Remove Ads` IAP를 사용자에게 노출하지 않는다.
 - Help 메뉴는 대표님, 사용자, App Store 심사자가 모두 현재 기능을 이해할 수 있는 기준 문서 역할을 한다.
@@ -48,7 +48,7 @@
   `fallbackTopics`는 생성 리소스를 못 읽을 때만 쓰는 fail-safe다
   (따라서 현재 fallback 배열은 한국어·영어가 섞여 있다 — 다국어 원본은 `help.json`이 기준).
 - Help 첫 화면에는 현재 가능한 기능과 제한사항을 짧게 보여준다.
-- Help에는 Taption이 paid upfront/no-ad 앱이며 자동자막 / Auto Caption을 기본 포함한다는 점을 설명한다.
+- Help에는 FINALiER가 paid upfront/no-ad 앱이며 자동자막 / Auto Caption을 기본 포함한다는 점을 설명한다.
 - Export Help는 SRT, video, subtitle-overlay/burn-in export, cancel/retry 상태,
   실패·취소 파일 미노출 조건을 설명한다.
 - App Store 공개 설명은 현재 소스 copy와 현재 릴리즈 노트를 기준으로 한다.

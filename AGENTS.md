@@ -1,7 +1,11 @@
-# Taption Studio
+# FINALiER (internal codename: Taption)
 
 ## Product invariants
 
+- Public product name is FINALiER (exact casing). Internal identifiers keep the
+  Taption codename: bundle ID, iCloud container, module/type/target names, repo
+  paths and skill names. Change only user-visible copy; run
+  `python3 ios/Scripts/inventory_app_brand.py --check` to find legacy names.
 - Product contract: `docs/product_behavior/PRODUCT_DEFINITION.md`.
 - iPad and iPhone share lossless project data, edit meaning and export semantics.
   Preserve source FPS, frame boundaries, subtitle timing and original media.

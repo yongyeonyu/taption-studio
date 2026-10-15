@@ -1,5 +1,13 @@
 # 미완료 검증
 
+## CLN015S500 · 산출물 정리와 소스 보존
+
+- 범위: 대표님이 빌드 가능한 프로젝트 유지(소스·필수 설정·리소스·개발 문서 보존)를 선택했다. 시작 `main`은 clean, HEAD `fc9c04ab704284c7577b53b0ed74647822822498`, 앱 `00.03.35 (339)`다. 삭제 allowlist·실행 결과는 `ios/Reports/CLN015S500/stage1-plan.json`부터 `stage5-result.json`까지 남겼다.
+- 삭제: archive·IPA·xcresult 187개, 비활성 검증 미디어·승인된 보존 복사본·원시 실행 로그, Taption 전용 DerivedData 2곳, 검증용 Python 환경·미리보기 node_modules를 삭제했다. 시뮬레이터 앱을 제외한 파일 112,025개와 테스트 앱/데이터의 삭제 전 할당량 합계는 31,318,597,632바이트(29.17GiB)다. APFS 공유 블록과 다른 실행 중 작업이 있으므로 이 수치를 실제 여유 공간 증가량으로 해석하지 않는다.
+- 원본/소스: NAS 아우디 원본과 로컬 검증 사본 9,070,208,181바이트의 전체 SHA-256 `931faf25d30a141eeaff452fd4d15b2f1e20cef1879f3eb6c7c08407a9d51e85`가 일치함을 확인한 뒤 로컬 사본만 삭제했다. NAS·실기기 원본/프로젝트에는 쓰지 않았다. 추적 파일 3,930개의 삭제 전후 SHA-256이 모두 일치한 뒤 이 정리 기록만 temp.md/test.md/new_chat.md에 반영했다. 필수 XCFramework·앱 리소스·설정·Git 이력과 핵심 복구 기록을 보존했다. 의존성 복제본 54개도 수정 사항이 없는 것을 확인했다.
+- 시뮬레이터: `ALL015R481 focused tests` (`9432B13F-F695-4A85-871B-B5CDBA5A98D0`)의 `com.taption.studio`만 제거했다. 재조회에서 해당 Bundle ID 0개, 앱·데이터 컨테이너 삭제를 확인하고 기기를 Shutdown으로 돌렸다. 다른 앱·기기·공용 runtime은 유지했다. `simulator-cleanup-result.json`.
+- 근거 보존/제한: 판정·selector/해시 manifest·실행 요약·개발 문서는 유지했다. 아래 과거 기록의 xcresult·archive·IPA·원시 로그·이미지/영상은 이번 정리로 삭제됐을 수 있다. 해당 원본이 있어야 하는 추가 감사는 재생성이 필요하며, 남은 JSON 판정을 원본 artifact의 현재 존재 증거로 쓰지 않는다. 339의 TestFlight 서버 배포 기록은 유지하지만 실기기 설치/동작이 새로 입증된 것은 아니다. CoreDeviceService가 열고 있는 로그 25개는 미삭제로 temp.md에 남겼고, 기존 91개 미완료 제품 요청도 유지한다. 앱 코드 변경·새 빌드·커밋·푸시·재업로드는 하지 않았다.
+
 수용 조건과 실행 범위는 `temp.md`의 대표 ID가 소유합니다. 아래는 재검증 시 대조할 근거 위치입니다. 근거에 있는 통과 검사와 과거 실패를 구분하고, 남은 조건만 실행합니다. 완료 내역은 이 파일에 보관하지 않습니다.
 
 ## RFL015T499
@@ -418,3 +426,10 @@
 ## QUE013P434
 
 - 대조 근거: `ios/Reports/QUE013P434/result.md`, `ios/Reports/ALL015R481/ipad337-readback-proof.json`
+
+## BRD015N502 R1 이름 적용 증거(2026-10-15, 후보 컷 전, 커밋 전)
+
+- 범위: 사용자 노출 문구만 FINALiER로 변경(현지화 JSON·Swift 문구·Info.plist·실행 화면·App Store 문구·문서). 내부 식별자 변경 0건. 출현 분류: `ios/Scripts/inventory_app_brand.py`, 결과 `ios/Reports/BRD015N502/inventory.json`.
+- 소스/문서 증거: `build_localization.py check` OK, `validate_documentation.py` OK(77 파일).
+- 단위 테스트(시뮬레이터 iPad Pro 13-inch (M5), Xcode 27 호환 플래그, 공용 잠금): 9개 스위트 199개 중 196 통과·3 실패(`ios/Reports/BRD015N502/r1.xcresult`). 실패 3건 중 `AppUIStringsTests.videoInfoStringsStayEnglishAndActionable()`(기대 문구가 HEAD 소스에 없음)와 `HelpContentTests.helpVersionDetails…()`(WebMCodecs 기대 1.1.0 대 카탈로그 1.1.1)는 이름 적용과 무관한 기존 불일치로 미수정. `AutomationLoggerTests.interactionDiscardInvalidatesTheIdleDeadline()`은 정확한 셀렉터 재실행에서 1개 실행·통과(`r1b.xcresult`)로 타이밍 변동 확인.
+- 미증명: 실기기 표시 이름·파일 앱 폴더·권한 창·실행 화면 읽기, 시스템 언어별 표시, App Store Connect 변경, 상표/이름 사용 가능성. 지원 URL(`yongyeonyu.github.io/taption-support/`)·`TaptionLogs` 진단 폴더명·SKU·번들 ID는 의도적으로 미변경.

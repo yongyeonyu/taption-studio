@@ -1,13 +1,13 @@
-# Taption product definition
+# FINALiER product definition
 
 ## Product statement
 
-Taption is a local-first spoken-content editor and mobile subtitle production
+FINALiER is a local-first spoken-content editor and mobile subtitle production
 studio. It performs Auto Caption and speaker analysis on device, supports
 frame-exact editing through touch and trackpad input, and hands the result off
 as finished video, subtitle assets or a project for professional editing tools.
 
-Taption is not defined only as an iPad Auto Caption app. Auto Caption is one
+FINALiER is not defined only as an iPad Auto Caption app. Auto Caption is one
 stage of a complete production workflow:
 
 1. ingest and preserve one video's source timing;
@@ -76,11 +76,11 @@ matching feature is introduced, keep these meanings separate:
 
 ## Current product boundary
 
-Taption remains a single-video-track subtitle-focused NLE. A new network
+FINALiER remains a single-video-track subtitle-focused NLE. A new network
 service, generative feature, media track or compatibility format is a separate
 product scope and cannot silently alter subtitle, project or export truth.
 
-Taption does not compete as a full multicam, color-grading, transition-library
+FINALiER does not compete as a full multicam, color-grading, transition-library
 or cloud-publishing NLE. Its transition surface starts with a frame-exact
 dissolve; that single owned effect does not imply a general transition library.
 Its owned advantage is local Korean spoken-content analysis, precise review and

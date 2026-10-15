@@ -1,4 +1,4 @@
-# Taption version contract
+# FINALiER version contract
 
 Use `$taption-release-version` for the candidate-cut workflow. This document
 defines the facts that must agree and when a new label is justified.

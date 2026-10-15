@@ -2310,3 +2310,135 @@ requires the same owner. Each extraction remains its own reviewed change.
 - Existing output coordinators own rendering, progress, file/Photos validation
   and errors. Their completion callbacks run after releasing their queue locks;
   any failed or cancelled output terminates the pending output chain.
+
+## FINALiER project package (`PKG015F504`)
+
+- Decision (owner, 2026-10-15): the native project truth is one versioned
+  `.finalier` directory package. No `.fcpxml`/`.assets`/`.aissproj`/`.taptionarchive`
+  compatibility or migration exists; those files are never opened as projects.
+  This supersedes every "future `.taptionproj`" wording above and `RB-003`'s
+  migration clause. Bundle ID, iCloud container (`iCloud.com.taption.studio`) and
+  `Taption*` module/type names stay frozen. SRT, WebVTT and FCPXML are exports.
+- Owners. Pure schema (Foundation/CryptoKit only, no `FileManager`):
+  `TaptionProjectFormatKit` adds `TaptionFinalierPackageManifest`,
+  `...Generation`, `...Document`, `...MediaRecord`, `...BlobRef`,
+  `...PackageLayout` (names, relative-path safety, hashing). Package I/O:
+  a second target `TaptionFinalierPackageIO` in the same Swift package owns
+  staging, validation, publication, recovery and pruning behind an injectable
+  `FinalierPackageFileSystem` protocol (fault injection); it is app-model-free.
+  App seam: `Core/Common/Project/TaptionFinalierProjectStore.swift` maps
+  `TaptionFinalierSaveSnapshot` (immutable, captured on the main actor, the
+  successor of `TaptionFCPXMLProjectSaveSnapshot`) to DTOs, owns security scope,
+  `NSFileCoordinator` and iCloud download state, and publishes the result.
+  `LocalAISSProjectStore` keeps listing/rename/duplicate/delete/memo for packages;
+  `RecentProjectStore` keeps recents. `ContentViewModel` keeps only
+  `loadedAISSProjectURL` (now the package URL) and open/save bridges.
+- Runtime. One actor per project identity serializes publication; autosave and
+  explicit Save share it. Each publication is one immutable generation. Open
+  admits only the current `ProjectOpenLoadSession` result. State derived from a
+  generation (waveform, caches) is tagged with generation ID and discarded when
+  a newer head is published by another writer.
+- Layout (`<name>.finalier/`, `<name>` is display only; identity is `projectID`):
+  `package.json` (write-once: `format`, `formatVersion`, `minReaderVersion`,
+  `projectID`, `createdAt`); `Generations/<seq>-<uuid>/` (immutable);
+  `Blobs/sha256/<aa>/<hash>` (write-once content-addressed); `Media/<mediaID>/`
+  (managed originals); `Derived/` (regenerable, outside every hash);
+  `.staging/` (in-flight; never read as truth); `Quarantine/` (rejected generations).
+- A generation holds `generation.json` (`sequence`, `generationID`,
+  `parentGenerationID`, `savedAt`, `appBuild`, per-file role/size/SHA-256, blob
+  refs, root hash) plus `timeline.json` (rational FPS, `totalFrames`, clips with
+  `sourceInstanceID`, cuts, transitions, markers, filler state, integer frames
+  only), `subtitles.json` (stable IDs, frame ranges, text, speaker, per-cue
+  avatar performance, style), `settings.json` (project user settings, VAD
+  settings, edit environment, canvas, browser memo), `translations.json`,
+  `media.json`. Frame records are canonical; no float seconds, no FCPXML or SRT
+  parse on open (the former frame-sidecar fast path becomes the only path).
+- Analysis assets are blobs referenced from `generation.json`: speech timeline
+  analysis, recognition baseline, VAD (`waveform-vad.tpwvad`), speaker
+  recognition and `Speakers` voice profiles, source subtitles and structure
+  marker, audio-enhancement payloads and `AvatarCharacters` pack files. `Derived/`
+  holds waveform peaks, NLE clip-edit cache, home poster and cut-analysis cache;
+  each file keeps its own schema/hash/generation binding, is written with a
+  per-file atomic replace, may be deleted at any time and never blocks open.
+- Media records (`media.json`): `mediaID`, `kind` (`external`, `managed`,
+  `photoLibrary`), file name, byte size, duration frames, rational FPS,
+  dimensions, audio layout, content fingerprint (size plus head/tail SHA-256),
+  optional Photos local identifier, and `bookmark` (security-scoped bookmark
+  data; never a bare absolute path; the last path is a hint only). Bookmark data
+  is device/app-bound: another device that cannot resolve it uses relink.
+  Original media is never moved, rewritten or deleted by the package.
+- Generation protocol. (1) Capture the immutable snapshot, then preflight free
+  space (`volumeAvailableCapacityForImportantUsage` >= new bytes x 1.25 + 32 MB)
+  and fail with a typed error before any write. (2) Write missing blobs through
+  temp-plus-rename; idempotent. (3) Build the generation in
+  `.staging/<uuid>/`, `synchronize()` each file, write `generation.json` last.
+  (4) Re-read and validate every size/hash and the schema; cooperative
+  cancellation is honored only before step 5. (5) `rename` the staging directory
+  to `Generations/<seq>-<uuid>`; that single rename is the commit. (6) Prune:
+  keep the head, its two ancestors and any conflict heads; blobs and
+  `.staging` entries unreferenced and older than 24 h are removed last.
+- Recovery on open and before every save: choose the highest `sequence` whose
+  `generation.json` and files validate. A newer invalid or partial generation is
+  moved to `Quarantine/` (not deleted) and reported once; the previous valid
+  generation opens. Zero valid generations is the only unrecoverable state and
+  names the quarantine path. Process kill, ENOSPC, `EIO` and cancellation
+  therefore leave the previous complete generation readable; power-loss
+  durability is best effort, not claimed. A dataless iCloud item is requested
+  with `startDownloadingUbiquitousItem`; "not yet downloaded" is a retriable
+  `unavailable` state, never "corrupt".
+- iCloud conflicts: generation files are write-once, so file-level conflict
+  versions cannot arise. Two devices saving from one parent create sibling heads
+  (`parentGenerationID` equal, different `generationID`). The newer `savedAt`
+  becomes head, the sibling is retained as a conflict head, and the user is told
+  once with "Open Other Version as Copy", which materializes an independent
+  package (new `projectID`). No head is pruned or merged silently.
+- Relink: a replacement file is accepted only when duration frames and rational
+  FPS match the record (dimensions/audio layout/fingerprint mismatch warns); the
+  result is one new generation touching only `media.json`, never timeline
+  frames. Consolidate Media streams a cancellable, space-preflighted copy of each
+  `external`/`photoLibrary` source into `Media/<mediaID>/` (temp name, size+hash
+  verified), then one generation flips `kind` to
+  `managed` and keeps the old bookmark as `origin`. Originals are untouched.
+- Export derivatives. `SRTExport.contents`, `WebVTTFormatter.format` and
+  `FinalCutProjectExport.makeXML` read the in-memory/published document at the
+  chosen generation and write only to a user destination or `Derived/exports/`,
+  with a header naming `projectID` and `generationID`. Nothing reads a derivative
+  back as project truth. Native FCPXML open is removed; third-party Final Cut and
+  LumaFusion files remain import-to-new-project only (owner confirmation open).
+- Type plan. One owner `TaptionFinalierDocumentType` declares
+  `UTType(exportedAs: "com.taption.studio.finalier-project", conformingTo:
+  .package)`. `Info.plist` gains one `UTExportedTypeDeclarations` entry
+  (conforms to `com.apple.package`, `public.composite-content`; extension
+  `finalier`) and one `CFBundleDocumentTypes` entry (Editor, `LSHandlerRank`
+  Owner); `.fcpxml`/`.aissproj` have no plist declarations today and get none.
+  `openFileTypes`/`projectFileTypes` add the type and drop the `.taptionarchive`
+  and native `fcpxml` types; `.onOpenURL` gains a `.finalier` route to the same
+  guarded open. Identifier uniqueness, Files single-item display, AirDrop,
+  iCloud Drive upload and Open-In are physical-device gates.
+- Consumers. Queue checkpoints use `project.finalier`; `BatchCaptionQueueProjectProofs`
+  prove `generation.json` root hash plus package layout instead of
+  `project.fcpxml` and `project.assets/manifest.json`, and checkpoint copies are
+  single-generation snapshots written by the package I/O target, not directory
+  copies. `TaptionCollectionManifest` moves to schema 2 with `.finalier`
+  `projectRelativePath` values (schema 1 rejected). Avatar import stages pack
+  files as blobs and the same generation commit publishes them (the
+  `suspendAvatar`/journal dance disappears). Recents use one `finalierProject`
+  kind keyed by `projectID`; persisted `aissProject`/`fcpxmlProject` rows are
+  dropped without affecting valid rows.
+- Legacy open entry points removed (verified paths): `ContentViewModel+AISSProjectOpen.swift`
+  (`loadAISSProject`, `reportAISSProjectLoadFailure`); `AISSProjectReader`,
+  `AISSProjectEditableTrackLoader`, `AISSProjectFinalTrackSaver` and
+  `ContentViewModel.projectEditableTrackLoader`; `PairedFileResolver.isAISSProjectFile`,
+  `isFCPXMLFile` and `ImportedFileBatch.projectURLs/fcpxmlURLs`; the legacy branch
+  of `openRecentProject` and `prefetchProjectBrowserEntryForOpen`;
+  `RecentProjectSourceKind.aissProject/.fcpxmlProject`; native branches of
+  `ContentViewModel+FCPXMLProjectOpen.swift`, `openRecentFCPXMLProject`,
+  `ProjectFolderImportResolver.isNativeTaptionProject`; in `LocalAISSProjectStore`
+  `save`, `importTaptionProject`, `importTaptionProjectArchive`, `makeExportSnapshot`;
+  `TaptionFCPXMLProjectWriter`, `...SaveJournal` and `...AssetsReader`;
+  `saveCurrentLocalProjectSnapshot` and the `AISS_FORCE_RECENT_PROJECT_PATH`
+  fixtures. Proof is `b0-impact-map.md`; Info.plist needs no removal.
+- Proof gates: package tests with a fault-injecting file system (kill at every
+  step, ENOSPC, EIO, cancel, partial iCloud arrival, sibling heads, newer
+  schema), the app-level suites named in the impact map, and physical
+  Files/iCloud/external-media/UTType checks; none substitutes for another.

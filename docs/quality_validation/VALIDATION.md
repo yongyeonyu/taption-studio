@@ -1,4 +1,4 @@
-# Taption validation contract
+# FINALiER validation contract
 
 Use `$taption-validate-change` for proof selection and execution. This document
 defines what each proof surface means and the current product gates.
@@ -52,14 +52,15 @@ invalidates the old candidate for the next physical or distribution cycle.
 
 ## Commercial project-durability gate
 
-A native `.taptionproj` implementation is not public-release ready until
+A native `.finalier` implementation is not public-release ready until
 focused fault-injection and representative Files/iCloud/external-media tests
 prove:
 
 - one complete generation is published or the previous complete generation
   remains readable after cancellation, crash, low storage and write failure;
-- schema migration is versioned, repeatable, non-destructive and retains an
-  openable pre-migration copy until the new package validates;
+- the package schema is versioned, an unsupported or invalid newer generation is
+  quarantined without touching the last valid one, and there is no legacy
+  project migration (owner decision 2026-10-15);
 - external bookmarks, managed media, missing-media relink, duplicate/rename,
   Consolidate Media and iCloud conflict-copy behavior preserve project truth;
 - SRT and FCPXML are regenerated derivatives and cannot become newer competing
