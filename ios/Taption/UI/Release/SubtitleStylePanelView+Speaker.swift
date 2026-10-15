@@ -123,14 +123,12 @@ extension SubtitleStylePopupView {
                         onRequestPremiumFeature(.speakerSettings)
                     }) {
                         Text(uiText(AppUIStrings.premiumFeatureUnlockTitle))
-                            .font(.system(
-                                size: TaptionTypographyMetrics.buttonFontSize,
-                                weight: .semibold
-                            ))
                             .foregroundStyle(editorInterfaceSettings.palette.accentOnPrimary)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 38)
+                            .taptionButtonFamilyBox(.popupPrimary, expandsWidth: true)
                             .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
+                            .taptionSoftControlChrome(
+                                border: editorInterfaceSettings.palette.chromeOutline(0.16)
+                            )
                             .accessibilityIdentifier("button.speaker_custom.purchase")
                     }
                     .buttonStyle(.plain)
@@ -824,6 +822,7 @@ extension SubtitleStylePopupView {
             )
         }
         .buttonStyle(.plain)
+        .taptionButtonFamilyLayoutNeutralHitTarget(.compactStep, visibleHeight: 30)
     }
 
     func speakerAvatarCropModeButton(

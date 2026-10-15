@@ -459,7 +459,10 @@ struct TaptionStudioSoftVisualSystemTests {
         "Taption/UI/Release/SettingsRelease/EditorSettingsPopupComponents.swift",
         "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView+Common.swift",
         "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView+Release.swift",
-        "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView.swift"
+        "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView.swift",
+        // UIS015B F26: owners cleaned of unsupported literal sizes in UI-A.
+        "Taption/UI/Release/SpeakerAvatarQuickPickerView.swift",
+        "Taption/UI/Release/Features/ClipTransition/ClipTransitionEditor.swift"
     ]
 
     private static let iosRoot = URL(fileURLWithPath: #filePath)

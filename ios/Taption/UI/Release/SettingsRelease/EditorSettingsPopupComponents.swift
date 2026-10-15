@@ -203,8 +203,10 @@ struct SettingsPopupToggleControl: View {
 
     var body: some View {
         Button(action: action) {
+            // The shared switch already reads `\.isEnabled` (set by the
+            // `.disabled` below) and dims with the 0.40 disabled token, so a
+            // second opacity here would dim the control twice.
             TaptionStandardToggleSwitch(isOn: isOn)
-                .opacity(isEnabled ? 1 : 0.42)
         }
         .buttonStyle(.plain)
         .disabled(!isEnabled)

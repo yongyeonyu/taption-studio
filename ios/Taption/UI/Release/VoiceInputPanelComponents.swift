@@ -108,7 +108,10 @@ struct VoiceInputSpeechPanelView: View {
                     .overlay(alignment: .topTrailing) {
                         if let warningColor = recordingQualityWarningColor {
                             Image(systemName: "exclamationmark.triangle.fill")
-                                .font(.system(size: 10, weight: .bold))
+                                .font(.system(
+                                    size: TaptionTypographyMetrics.compactPreviewFontSize,
+                                    weight: .bold
+                                ))
                                 .foregroundStyle(warningColor)
                                 .accessibilityIdentifier("label.voice_input.recording_quality_warning")
                         }
@@ -116,10 +119,16 @@ struct VoiceInputSpeechPanelView: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(uiText(AppUIStrings.voiceInputSpeechPanelTitle))
-                        .font(.system(size: 16, weight: .bold))
+                        .font(.system(
+                            size: TaptionTypographyMetrics.screenTitleFontSize,
+                            weight: .bold
+                        ))
                         .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
                     Text(uiText(helperText))
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.system(
+                            size: TaptionTypographyMetrics.metadataFontSize,
+                            weight: .medium
+                        ))
                         .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.70))
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -138,12 +147,14 @@ struct VoiceInputSpeechPanelView: View {
                 )
             }
             .padding(12)
-            .background(editorInterfaceSettings.palette.chromeWash(0.045))
-            .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.12), lineWidth: 1))
+            .taptionMainScreenPopupSectionChrome(palette: editorInterfaceSettings.palette)
 
             VStack(alignment: .leading, spacing: 6) {
                 Text(uiText(AppUIStrings.voiceInputSpeechTranscriptTitle))
-                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                    .font(TaptionTypographyMetrics.timecodeFont(
+                        size: TaptionTypographyMetrics.compactPreviewFontSize,
+                        weight: .semibold
+                    ))
                     .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.78))
 
                 Text(transcriptText)
@@ -162,7 +173,10 @@ struct VoiceInputSpeechPanelView: View {
                     .padding(.vertical, 2)
 
                 Text(uiText(AppUIStrings.voiceInputSpeechCurrentSubtitleTitle))
-                    .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                    .font(TaptionTypographyMetrics.timecodeFont(
+                        size: TaptionTypographyMetrics.compactPreviewFontSize,
+                        weight: .semibold
+                    ))
                     .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.56))
 
                 Text(currentSubtitleText)
@@ -176,8 +190,7 @@ struct VoiceInputSpeechPanelView: View {
                     .accessibilityIdentifier("label.voice_input.current_subtitle")
             }
             .padding(12)
-            .background(editorInterfaceSettings.palette.chromeWash(0.045))
-            .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.12), lineWidth: 1))
+            .taptionMainScreenPopupSectionChrome(palette: editorInterfaceSettings.palette)
 
             if showsRecordingWaveform {
                 VoiceInputRecordingWaveformView(
@@ -191,24 +204,19 @@ struct VoiceInputSpeechPanelView: View {
             HStack(spacing: 10) {
                 Spacer(minLength: 0)
                 if shouldShowConfirmButton {
-                    Button(uiText(AppUIStrings.voiceInputSpeechOKTitle), action: onConfirm)
-                        .buttonStyle(.plain)
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(editorInterfaceSettings.palette.accentOnPrimary)
-                        .frame(height: 40)
-                        .padding(.horizontal, 20)
-                        .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
-                        .opacity(confirmEnabled ? 1 : 0.42)
-                        .disabled(!confirmEnabled)
-                        .accessibilityIdentifier("button.voice_input.confirm_speech")
+                    PrimaryEditorFooterActionButton(
+                        title: uiText(AppUIStrings.voiceInputSpeechOKTitle),
+                        isEnabled: confirmEnabled,
+                        action: onConfirm
+                    )
+                    .taptionDisabledAppearance(!confirmEnabled)
+                    .accessibilityIdentifier("button.voice_input.confirm_speech")
                 }
             }
         }
         .padding(16)
         .frame(maxWidth: .infinity)
-        .background(editorInterfaceSettings.palette.floatingPopupSurface)
-        .overlay(Rectangle().stroke(editorInterfaceSettings.palette.accentPrimaryBorder, lineWidth: 1))
-        .shadow(color: Color.black.opacity(0.52), radius: 24, x: 0, y: 14)
+        .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(uiText(AppUIStrings.voiceInputSpeechPanelTitle))
         .accessibilityValue(session.phase.rawValue)
@@ -302,8 +310,12 @@ struct VoiceInputSpeechPanelView: View {
                         .foregroundStyle(editorInterfaceSettings.palette.accentOnPrimary)
                         .frame(maxWidth: .infinity, minHeight: 28)
                         .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
-                        .opacity(confirmEnabled ? 1 : 0.42)
+                        .taptionDisabledAppearance(!confirmEnabled)
                         .disabled(!confirmEnabled)
+                        .taptionButtonFamilyLayoutNeutralHitTarget(
+                            .touchWidgetAction,
+                            visibleHeight: 28
+                        )
                         .accessibilityIdentifier("button.voice_input.confirm_speech")
                 }
             }
@@ -324,12 +336,18 @@ struct VoiceInputSpeechPanelView: View {
     private func voiceInfoRow(title: String, value: String, identifier: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(title)
-                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                .font(TaptionTypographyMetrics.timecodeFont(
+                    size: TaptionTypographyMetrics.compactPreviewFontSize,
+                    weight: .semibold
+                ))
                 .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.78))
                 .frame(width: 76, alignment: .leading)
 
             Text(value)
-                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                .font(TaptionTypographyMetrics.timecodeFont(
+                    size: TaptionTypographyMetrics.metadataFontSize,
+                    weight: .medium
+                ))
                 .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.72))
                 .lineLimit(2)
                 .minimumScaleFactor(0.72)

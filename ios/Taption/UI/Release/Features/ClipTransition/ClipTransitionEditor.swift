@@ -315,7 +315,10 @@ struct ClipTransitionEditorView: View {
             showsAdvanced = true
         } label: {
             Image(systemName: "slider.horizontal.3")
-                .font(.system(size: 17, weight: .semibold))
+                .font(.system(
+                    size: TaptionTypographyMetrics.screenTitleFontSize,
+                    weight: .semibold
+                ))
                 .frame(width: 44, height: 44)
         }
         .buttonStyle(.plain)
@@ -367,7 +370,11 @@ struct ClipTransitionEditorView: View {
                     .frame(height: 72)
                     .overlay(alignment: .topTrailing) {
                         Text(localized(AppUIStrings.clipTransitionABBadgeTitle))
-                            .font(.system(size: 10, weight: .bold, design: .rounded))
+                            .font(.system(
+                                size: TaptionTypographyMetrics.compactPreviewFontSize,
+                                weight: .bold,
+                                design: .rounded
+                            ))
                             .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                             .padding(.horizontal, 7)
                             .padding(.vertical, 3)
@@ -379,7 +386,11 @@ struct ClipTransitionEditorView: View {
                     }
                     HStack(alignment: .firstTextBaseline, spacing: 7) {
                         Text(String(format: "%02d", choice.number))
-                            .font(.system(size: 20, weight: .heavy, design: .rounded))
+                            .font(.system(
+                                size: TaptionTypographyMetrics.screenTitleFontSize,
+                                weight: .heavy,
+                                design: .rounded
+                            ))
                             .monospacedDigit()
                             .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
                         Text(effectTitle(choice.kind))
@@ -401,10 +412,10 @@ struct ClipTransitionEditorView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(
                     editorInterfaceSettings.palette.surfaceRecessed,
-                    in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    in: RoundedRectangle(cornerRadius: TaptionDesignMetrics.cardCornerRadius, style: .continuous)
                 )
                 .overlay {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    RoundedRectangle(cornerRadius: TaptionDesignMetrics.cardCornerRadius, style: .continuous)
                         .stroke(
                             selected
                                 ? editorInterfaceSettings.palette.accentPrimary
@@ -430,6 +441,11 @@ struct ClipTransitionEditorView: View {
                         .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.8))
                 }
                 .buttonStyle(.plain)
+                .taptionButtonFamilyLayoutNeutralHitTarget(
+                    .compactStep,
+                    visibleHeight: 34,
+                    horizontalInset: 5
+                )
                 .padding(.top, 83)
                 .padding(.trailing, 6)
                 .accessibilityLabel(localized(
@@ -530,20 +546,40 @@ struct ClipTransitionEditorView: View {
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                 .lineLimit(2)
-            Stepper(
-                value: Binding(
-                    get: { value },
-                    set: { onSetSideFrames(side, $0) }
-                ),
-                in: 0...max(0, presentation.maximumDurationFrames)
-            ) {
+            HStack(spacing: TaptionDesignMetrics.compactSpacing) {
+                frameStepButton(
+                    title: "\u{2212}",
+                    accessibilityLabel: localized(title) + ", "
+                        + localized(AppUIStrings.settingsSliderDecreaseAccessibilityTitle),
+                    accessibilityID: side == .beforeEditPoint
+                        ? "button.clip_transition.before.decrease"
+                        : "button.clip_transition.after.decrease",
+                    isEnabled: value > 0
+                ) {
+                    onSetSideFrames(side, max(0, value - 1))
+                }
                 Text(verbatim: "\(value) F")
-                    .font(.system(
-                        size: 14,
-                        weight: .bold,
-                        design: .monospaced
+                    .font(TaptionTypographyMetrics.timecodeFont(
+                        size: TaptionTypographyMetrics.buttonFontSize,
+                        weight: .bold
                     ))
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .frame(maxWidth: .infinity)
+                frameStepButton(
+                    title: "+",
+                    accessibilityLabel: localized(title) + ", "
+                        + localized(AppUIStrings.settingsSliderIncreaseAccessibilityTitle),
+                    accessibilityID: side == .beforeEditPoint
+                        ? "button.clip_transition.before.increase"
+                        : "button.clip_transition.after.increase",
+                    isEnabled: value < max(0, presentation.maximumDurationFrames)
+                ) {
+                    onSetSideFrames(side, value + 1)
+                }
             }
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier(
                 side == .beforeEditPoint
                     ? "stepper.clip_transition.before"
@@ -551,6 +587,43 @@ struct ClipTransitionEditorView: View {
             )
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// compactStep family: 36 pt visible box, 44 pt finger target.
+    private func frameStepButton(
+        title: String,
+        accessibilityLabel: String,
+        accessibilityID: String,
+        isEnabled: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(
+                    size: TaptionTypographyMetrics.buttonFontSize,
+                    weight: .semibold,
+                    design: .monospaced
+                ))
+                .foregroundStyle(
+                    isEnabled
+                        ? editorInterfaceSettings.palette.primaryText
+                        : editorInterfaceSettings.palette.mutedText
+                )
+                .frame(
+                    width: TaptionButtonFamily.compactStep.metrics.visibleHeight,
+                    height: TaptionButtonFamily.compactStep.metrics.visibleHeight
+                )
+                .background(editorInterfaceSettings.palette.subtleControlFill)
+                .taptionSoftControlChrome(
+                    border: editorInterfaceSettings.palette.chromeOutline(0.14)
+                )
+        }
+        .buttonStyle(.plain)
+        .taptionButtonFamilyHitTarget(.compactStep)
+        .disabled(!isEnabled)
+        .taptionDisabledAppearance(!isEnabled)
+        .accessibilityLabel(accessibilityLabel)
+        .accessibilityIdentifier(accessibilityID)
     }
 
     private var durationAndAudioControls: some View {
@@ -790,7 +863,10 @@ struct ClipTransitionEditorView: View {
             .onSubmit(commitAdvancedDuration)
             .disabled(presentation.maximumDurationSeconds <= 2)
             Text(localized(AppUIStrings.clipTransitionSecondsUnitTitle))
-                .font(.system(size: 13, weight: .medium))
+                .font(.system(
+                    size: TaptionTypographyMetrics.bodyFontSize,
+                    weight: .medium
+                ))
         }
         .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
     }
@@ -881,7 +957,10 @@ struct ClipTransitionEditorView: View {
             ),
             supportsOpacity: false
         )
-        .font(.system(size: 13, weight: .semibold))
+        .font(.system(
+            size: TaptionTypographyMetrics.bodyFontSize,
+            weight: .semibold
+        ))
         .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
         .accessibilityIdentifier("color_picker.clip_transition.\(key)")
     }
@@ -1089,7 +1168,7 @@ struct ClipTransitionEffectArtwork: View {
             let value = min(1, max(0, progress))
             effectFrames(progress: value, size: proxy.size)
                 .frame(width: proxy.size.width, height: proxy.size.height)
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: TaptionDesignMetrics.controlCornerRadius, style: .continuous))
         }
         .accessibilityHidden(true)
     }

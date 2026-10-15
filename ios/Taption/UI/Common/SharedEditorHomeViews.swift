@@ -642,7 +642,7 @@ struct ProjectBrowserView: View {
             Button(role: .destructive) { beginDeletion([entry], source: "swipe") } label: {
                 Label(uiText(AppUIStrings.projectBrowserDeleteTitle), systemImage: "trash.fill")
             }
-            .tint(.red)
+            .tint(editorInterfaceSettings.palette.destructiveAccent)
             .accessibilityIdentifier("button.project.delete")
             }
         }
@@ -795,15 +795,19 @@ struct ProjectBrowserView: View {
         editEntry = entry
     }
 
+    private var isEditTitleEmpty: Bool {
+        editTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     @ViewBuilder
     private var projectEditorOverlay: some View {
         if editEntry != nil {
             ZStack {
-                Color.black.opacity(0.48)
+                editorInterfaceSettings.palette.overlayScrim
                     .ignoresSafeArea()
                     .onTapGesture { editEntry = nil }
 
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: TaptionPopupMetrics.sectionSpacing) {
                     Text(uiText(AppUIStrings.projectCardEditTitle))
                         .font(.system(
                             size: TaptionTypographyMetrics.screenTitleFontSize,
@@ -814,34 +818,51 @@ struct ProjectBrowserView: View {
                         uiText(AppUIStrings.projectCardRenameAlertPlaceholder),
                         text: $editTitle
                     )
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.plain)
+                    .font(TaptionPopupTextRole.body.font)
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                    .taptionTextFieldChrome(palette: editorInterfaceSettings.palette)
                     .accessibilityIdentifier("field.project.title")
                     Text(uiText(AppUIStrings.projectCardMemoTitle))
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.system(
+                            size: TaptionTypographyMetrics.panelTitleFontSize,
+                            weight: .semibold
+                        ))
                         .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                     TextEditor(text: $editMemo)
                         .frame(height: 120)
                         .scrollContentBackground(.hidden)
                         .padding(8)
+                        .font(TaptionPopupTextRole.body.font)
+                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                         .background(editorInterfaceSettings.palette.controlIslandBackground)
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .taptionSoftControlChrome(
+                            border: editorInterfaceSettings.palette.chromeOutline(0.16)
+                        )
                         .onChange(of: editMemo) { _, value in
                             if value.count > 500 { editMemo = String(value.prefix(500)) }
                         }
                         .accessibilityIdentifier("field.project.memo")
-                    HStack {
+                    HStack(spacing: TaptionPopupMetrics.actionSpacing) {
                         Spacer()
-                        Button(uiText(AppUIStrings.subtitleStyleCancelTitle)) {
+                        SettingsPopupFooterActionButton(
+                            title: uiText(AppUIStrings.subtitleStyleCancelTitle),
+                            accessibilityID: "button.project.edit_cancel",
+                            isProminent: false
+                        ) {
                             editEntry = nil
                         }
-                        .buttonStyle(.bordered)
-                        Button(uiText(AppUIStrings.settingsSaveTitle), action: applyEdit)
-                            .buttonStyle(.borderedProminent)
-                            .disabled(editTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                            .accessibilityIdentifier("button.project.edit_save")
+                        SettingsPopupFooterActionButton(
+                            title: uiText(AppUIStrings.settingsSaveTitle),
+                            accessibilityID: "button.project.edit_save",
+                            isProminent: true,
+                            action: applyEdit
+                        )
+                        .disabled(isEditTitleEmpty)
+                        .taptionDisabledAppearance(isEditTitleEmpty)
                     }
                 }
-                .padding(22)
+                .padding(TaptionPopupMetrics.contentPadding)
                 .frame(maxWidth: 480)
                 .padding(.horizontal, 18)
                 .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
@@ -923,28 +944,28 @@ struct CompactPhoneHomeView: View {
                         compactHomeActionButton(
                             title: uiText(AppUIStrings.openFilesMenuTitle),
                             systemImage: "folder.fill",
-                            accent: Color(red: 0.06, green: 0.62, blue: 0.95),
+                            accent: editorInterfaceSettings.palette.infoAccentColor,
                             action: onOpenFiles
                         )
 
                         compactHomeActionButton(
                             title: uiText(AppUIStrings.openVideoMenuTitle),
                             systemImage: "photo.on.rectangle.angled",
-                            accent: Color(red: 0.08, green: 0.76, blue: 0.47),
+                            accent: editorInterfaceSettings.palette.accentSecondary,
                             action: onOpenVideo
                         )
 
                         compactHomeActionButton(
                             title: uiText(AppUIStrings.openProjectMenuTitle),
                             systemImage: "doc.text.fill",
-                            accent: Color(red: 0.72, green: 0.46, blue: 0.95),
+                            accent: editorInterfaceSettings.palette.accentPrimary,
                             action: onOpenProjectFile
                         )
 
                         compactHomeActionButton(
                             title: uiText(AppUIStrings.helpMenuTitle),
                             systemImage: "questionmark.circle.fill",
-                            accent: Color(red: 0.95, green: 0.58, blue: 0.18),
+                            accent: editorInterfaceSettings.palette.accentWarning,
                             action: onHelp
                         )
 

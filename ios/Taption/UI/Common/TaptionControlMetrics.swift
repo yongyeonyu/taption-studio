@@ -411,6 +411,33 @@ nonisolated enum TaptionDesignMetrics {
     static let markerPopupScrimOpacity = semantic.opacity.markerPopupScrim
 }
 
+extension TaptionDesignMetrics {
+    /// One disabled-control opacity (`taption-opacity-disabled`). Call sites
+    /// route through `taptionDisabledAppearance(_:)` instead of a literal.
+    static let disabledOpacity = TaptionDesignTokens.semantic.opacity.disabled
+}
+
+extension View {
+    /// C1: the shared dimming for a disabled control. It reads the semantic
+    /// disabled-opacity token so no call site invents its own 0.35-0.62 value.
+    func taptionDisabledAppearance(_ isDisabled: Bool) -> some View {
+        opacity(isDisabled ? TaptionDesignMetrics.disabledOpacity : 1)
+    }
+
+    /// C2: the shared single-line text-field chrome. The caller keeps its own
+    /// font, keyboard and accessibility identifier; this owns only the padding,
+    /// minimum height, soft fill and control-radius outline.
+    func taptionTextFieldChrome(
+        palette: EditorChromePalette,
+        minHeight: CGFloat = TaptionControlMetrics.minimumTouchTargetHeight
+    ) -> some View {
+        padding(.horizontal, TaptionDesignMetrics.standardSpacing)
+            .frame(minHeight: minHeight)
+            .background(palette.chromeWash(0.05))
+            .taptionSoftControlChrome(border: palette.chromeOutline(0.16))
+    }
+}
+
 extension View {
     func taptionSoftControlChrome(border: Color) -> some View {
         clipShape(

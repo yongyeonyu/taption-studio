@@ -876,6 +876,7 @@ private struct ClipReorderThumbnailImage: View {
     let isPriority: Bool
 
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @State private var image: UIImage?
     @State private var isVisible = false
 
@@ -906,10 +907,13 @@ private struct ClipReorderThumbnailImage: View {
                     .scaledToFit()
             } else {
                 ZStack {
-                    Color.black.opacity(0.34)
+                    editorInterfaceSettings.palette.surfaceRecessed
                     Image(systemName: "film")
-                        .font(.system(size: 22, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                        .font(.system(
+                            size: TaptionTypographyMetrics.screenTitleFontSize,
+                            weight: .semibold
+                        ))
+                        .foregroundStyle(editorInterfaceSettings.palette.mutedText)
                 }
             }
         }
@@ -1330,17 +1334,22 @@ struct ClipReorderTouchpadView: View {
         .foregroundStyle(editorInterfaceSettings.palette.controlIslandMutedText)
         .frame(width: compact ? 62 : 104, alignment: .leading)
 
-        Button {
+        SegmentTextToolButton(
+            title: appUILocalization.text(AppUIStrings.segmentSelectionActionMoveTitle),
+            accessibilityID: "button.trackpad.clip_edit.move_toggle",
+            accessibilityLabel: appUILocalization.text(AppUIStrings.segmentSelectionActionMoveTitle),
+            accentColor: isMoveEnabled
+                ? editorInterfaceSettings.palette.clipReorderSelectionAccent
+                : editorInterfaceSettings.palette.controlIslandMutedText,
+            borderColor: isMoveEnabled
+                ? editorInterfaceSettings.palette.clipReorderSelectionAccent
+                : editorInterfaceSettings.palette.controlIslandSubtleStroke,
+            size: TaptionControlMetrics.minimumTouchTargetHeight,
+            fontSize: TaptionTypographyMetrics.metadataFontSize
+        ) {
             isMoveEnabled.toggle()
-        } label: {
-            Text(appUILocalization.text(AppUIStrings.segmentSelectionActionMoveTitle))
         }
-        .buttonStyle(.bordered)
-        .tint(isMoveEnabled
-            ? editorInterfaceSettings.palette.clipReorderSelectionAccent
-            : editorInterfaceSettings.palette.controlIslandMutedText)
         .accessibilityAddTraits(isMoveEnabled ? .isSelected : [])
-        .accessibilityIdentifier("button.trackpad.clip_edit.move_toggle")
 
         moveButton(
             systemName: "arrow.left",
@@ -1734,10 +1743,10 @@ struct ClipReorderTouchpadView: View {
             )
             Text("\(index + 1)")
                 .font(.system(size: 11, weight: .bold, design: .rounded))
-                .foregroundStyle(Color.white)
+                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                 .padding(.horizontal, 6)
                 .padding(.vertical, 3)
-                .background(Color.black.opacity(0.72))
+                .background(editorInterfaceSettings.palette.badgeBackground)
                 .clipShape(Capsule())
                 .padding(5)
         }
@@ -1747,10 +1756,10 @@ struct ClipReorderTouchpadView: View {
                originalIndex != index {
                 Text("\(originalIndex + 1)")
                     .font(.system(size: 11, weight: .bold, design: .monospaced))
-                    .foregroundStyle(Color.white)
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 3)
-                    .background(Color.black.opacity(0.72))
+                    .background(editorInterfaceSettings.palette.badgeBackground)
                     .clipShape(Capsule())
                     .padding(5)
                     .opacity(0.5)
@@ -2310,19 +2319,17 @@ struct ClipReorderTouchpadView: View {
         let isVisible = presentation.canDeleteSelection && draggedClipID == nil
         return Button(action: onDelete) {
             Image(systemName: "trash")
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(editorInterfaceSettings.palette.destructiveAccent)
-                .frame(width: 44, height: 44)
-                .background(
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .fill(editorInterfaceSettings.palette.controlIslandBackground)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .stroke(editorInterfaceSettings.palette.controlIslandDivider, lineWidth: 1)
-                )
+                .font(.system(
+                    size: TaptionTypographyMetrics.standardIconSize,
+                    weight: .semibold
+                ))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SegmentToolButtonStyle(
+            editorInterfaceSettings: editorInterfaceSettings,
+            accentColor: editorInterfaceSettings.palette.destructiveAccent,
+            borderColor: editorInterfaceSettings.palette.destructiveAccent.opacity(0.55),
+            size: TaptionControlMetrics.minimumTouchTargetHeight
+        ))
         .opacity(isVisible ? 1 : 0)
         .allowsHitTesting(isVisible)
         .accessibilityHidden(!isVisible)
@@ -2338,24 +2345,21 @@ struct ClipReorderTouchpadView: View {
     ) -> some View {
         Button(action: action) {
             Image(systemName: systemName)
-                .font(.system(size: 17, weight: .bold))
-                .foregroundStyle(
-                    enabled
-                        ? editorInterfaceSettings.palette.primaryText
-                        : editorInterfaceSettings.palette.controlIslandMutedText.opacity(0.45)
-                )
-                .frame(width: 46, height: 38)
-                .background(
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .fill(editorInterfaceSettings.palette.controlIslandBackground)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .stroke(editorInterfaceSettings.palette.controlIslandDivider, lineWidth: 1)
-                )
+                .font(.system(
+                    size: TaptionTypographyMetrics.standardIconSize,
+                    weight: .bold
+                ))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SegmentToolButtonStyle(
+            editorInterfaceSettings: editorInterfaceSettings,
+            accentColor: enabled
+                ? editorInterfaceSettings.palette.primaryText
+                : editorInterfaceSettings.palette.mutedText,
+            borderColor: nil,
+            size: TaptionControlMetrics.minimumTouchTargetHeight
+        ))
         .disabled(!enabled)
+        .taptionDisabledAppearance(!enabled)
         .accessibilityLabel(appUILocalization.text(accessibilityLabel))
     }
 
@@ -2368,24 +2372,21 @@ struct ClipReorderTouchpadView: View {
     ) -> some View {
         Button(action: action) {
             Image(systemName: systemName)
-                .font(.system(size: 16, weight: .bold))
-                .foregroundStyle(
-                    enabled
-                        ? editorInterfaceSettings.palette.primaryText
-                        : editorInterfaceSettings.palette.controlIslandMutedText.opacity(0.45)
-                )
-                .frame(width: 44, height: 44)
-                .background(
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .fill(editorInterfaceSettings.palette.controlIslandBackground)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .stroke(editorInterfaceSettings.palette.controlIslandDivider, lineWidth: 1)
-                )
+                .font(.system(
+                    size: TaptionTypographyMetrics.standardIconSize,
+                    weight: .bold
+                ))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SegmentToolButtonStyle(
+            editorInterfaceSettings: editorInterfaceSettings,
+            accentColor: enabled
+                ? editorInterfaceSettings.palette.primaryText
+                : editorInterfaceSettings.palette.mutedText,
+            borderColor: nil,
+            size: TaptionControlMetrics.minimumTouchTargetHeight
+        ))
         .disabled(!enabled)
+        .taptionDisabledAppearance(!enabled)
         .accessibilityLabel(appUILocalization.text(accessibilityLabel))
         .accessibilityIdentifier(accessibilityID)
     }
@@ -2399,35 +2400,33 @@ struct ClipReorderTouchpadView: View {
     ) -> some View {
         Button(action: action) {
             Text(appUILocalization.text(title))
-                .font(.system(size: 14, weight: .bold))
+                .font(TaptionButtonFamily.listRowAction.metrics.font())
                 .foregroundStyle(
                     !enabled
-                        ? editorInterfaceSettings.palette.controlIslandMutedText.opacity(0.45)
+                        ? editorInterfaceSettings.palette.mutedText
                         : isPrimary
                         ? editorInterfaceSettings.palette.accentOnPrimary
                         : editorInterfaceSettings.palette.primaryText
                 )
                 .padding(.horizontal, compact ? 10 : 18)
-                .frame(minWidth: compact ? 60 : 76, minHeight: 38)
+                .frame(
+                    minWidth: compact ? 60 : 76,
+                    minHeight: TaptionButtonFamily.touchWidgetAction.metrics.visibleHeight
+                )
                 .background(
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .fill(
-                            isPrimary
-                                ? editorInterfaceSettings.palette.accentPrimaryStrongFill
-                                : editorInterfaceSettings.palette.controlIslandBackground
-                        )
+                    isPrimary
+                        ? editorInterfaceSettings.palette.accentPrimaryStrongFill
+                        : editorInterfaceSettings.palette.controlIslandBackground
                 )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .stroke(
-                            isPrimary
-                                ? editorInterfaceSettings.palette.accentPrimaryBorder
-                                : editorInterfaceSettings.palette.controlIslandDivider,
-                            lineWidth: 1
-                        )
+                .taptionSoftControlChrome(
+                    border: isPrimary
+                        ? editorInterfaceSettings.palette.accentPrimaryBorder
+                        : editorInterfaceSettings.palette.controlIslandDivider
                 )
+                .taptionButtonFamilyHitTarget(.touchWidgetAction)
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
+        .taptionDisabledAppearance(!enabled)
     }
 }

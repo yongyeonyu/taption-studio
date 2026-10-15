@@ -724,7 +724,7 @@ struct SubtitleStylePopupView: View {
                     }
                     .accessibilityIdentifier("button.subtitle_style.icon_alignment")
                     .disabled(!draft.isSpeakerEnabled)
-                    .opacity(draft.isSpeakerEnabled ? 1 : 0.4)
+                    .taptionDisabledAppearance(!draft.isSpeakerEnabled)
                     .frame(width: buttonWidth)
                 }
 
@@ -739,12 +739,12 @@ struct SubtitleStylePopupView: View {
                 }
                 .accessibilityIdentifier("button.subtitle_style.srt_color_tags")
                 .disabled(!draft.isSpeakerEnabled)
-                .opacity(draft.isSpeakerEnabled ? 1 : 0.4)
+                .taptionDisabledAppearance(!draft.isSpeakerEnabled)
                 .frame(width: buttonWidth)
 
                 backgroundPreviewFitOption
                     .disabled(!draft.isBackgroundEnabled)
-                    .opacity(draft.isBackgroundEnabled ? 1 : 0.4)
+                    .taptionDisabledAppearance(!draft.isBackgroundEnabled)
                     .frame(width: buttonWidth)
             }
             .frame(
@@ -964,6 +964,7 @@ struct SubtitleStylePopupView: View {
                 )
                 .labelsHidden()
                 .frame(width: 30, height: 30)
+                .taptionButtonFamilyLayoutNeutralHitTarget(.compactStep, visibleHeight: 30)
                 .accessibilityIdentifier("picker.subtitle_style.color.palette")
 
                 Text(selection.wrappedValue.uppercased())
@@ -982,7 +983,10 @@ struct SubtitleStylePopupView: View {
                         selection.wrappedValue = ""
                     } label: {
                         Image(systemName: "circle.slash")
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.system(
+                                size: TaptionTypographyMetrics.buttonFontSize,
+                                weight: .semibold
+                            ))
                             .foregroundStyle(
                                 selection.wrappedValue.isEmpty
                                     ? editorInterfaceSettings.palette.accentOnPrimary
@@ -1002,6 +1006,7 @@ struct SubtitleStylePopupView: View {
                             )
                     }
                     .buttonStyle(.plain)
+                    .taptionButtonFamilyLayoutNeutralHitTarget(.compactStep, visibleHeight: 28)
                     .accessibilityLabel(uiText(AppUIStrings.subtitleStyleSpeakerAvatarBackgroundTransparentTitle))
                     .accessibilityIdentifier("button.subtitle_style.avatar_background.transparent")
                 }
@@ -1038,6 +1043,8 @@ struct SubtitleStylePopupView: View {
                                     )
                             }
                             .buttonStyle(.plain)
+                            .frame(minHeight: TaptionControlMetrics.minimumTouchTargetHeight)
+                            .contentShape(Rectangle())
                             .accessibilityIdentifier("button.subtitle_style.color.\(hex.replacingOccurrences(of: "#", with: ""))")
                         }
                     }
@@ -1268,6 +1275,7 @@ struct SubtitleStylePopupView: View {
         onCancel()
     }
 
+    @ViewBuilder
     func sliderRow(
         _ title: String,
         value: Binding<Int>,
@@ -1280,71 +1288,36 @@ struct SubtitleStylePopupView: View {
         let increaseAccessibilityLabel = title + ", "
             + uiText(AppUIStrings.settingsSliderIncreaseAccessibilityTitle)
 
-        return controlRow(title: title) {
-            HStack(spacing: 8) {
-                Button {
-                    value.wrappedValue = max(
-                        range.lowerBound,
-                        value.wrappedValue - step
-                    )
-                } label: {
-                    Text("\(range.lowerBound)")
-                }
-                .buttonStyle(.plain)
-                    .accessibilityLabel(decreaseAccessibilityLabel)
+        let control = SettingsPopupSliderValueControl(
+            value: Binding<Double>(
+                get: { Double(value.wrappedValue) },
+                set: { value.wrappedValue = Int($0.rounded()) }
+            ),
+            range: Double(range.lowerBound)...Double(range.upperBound),
+            step: Double(step),
+            valueText: valueLabel?(value.wrappedValue) ?? "\(value.wrappedValue)",
+            minLabel: "\(range.lowerBound)",
+            maxLabel: "\(range.upperBound)",
+            decreaseAccessibilityLabel: decreaseAccessibilityLabel,
+            increaseAccessibilityLabel: increaseAccessibilityLabel,
+            accessibilityID: "slider.subtitle_style.\(title)"
+        )
+
+        // The shared slider control is 140 pt wide with 44 pt bound buttons, so
+        // the compact popup stacks the title above it instead of clipping it.
+        if horizontalSizeClass == .compact {
+            VStack(alignment: .leading, spacing: TaptionDesignMetrics.microSpacing) {
+                Text(title)
                     .font(.system(
                         size: TaptionTypographyMetrics.metadataFontSize,
                         weight: .regular
                     ))
-                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.5))
-                    .frame(minWidth: TaptionControlMetrics.minimumTouchTargetHeight)
-                    .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
-                    .contentShape(Rectangle())
-                    .disabled(value.wrappedValue <= range.lowerBound)
-
-                Slider(
-                    value: Binding<Double>(
-                        get: { Double(value.wrappedValue) },
-                        set: { value.wrappedValue = Int($0.rounded()) }
-                    ),
-                    in: Double(range.lowerBound)...Double(range.upperBound),
-                    step: Double(step)
-                )
-                .tint(editorInterfaceSettings.palette.accentPrimary)
-
-                Button {
-                    value.wrappedValue = min(
-                        range.upperBound,
-                        value.wrappedValue + step
-                    )
-                } label: {
-                    Text("\(range.upperBound)")
-                }
-                .buttonStyle(.plain)
-                    .accessibilityLabel(increaseAccessibilityLabel)
-                    .font(.system(
-                        size: TaptionTypographyMetrics.metadataFontSize,
-                        weight: .regular
-                    ))
-                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.5))
-                    .frame(minWidth: TaptionControlMetrics.minimumTouchTargetHeight)
-                    .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
-                    .contentShape(Rectangle())
-                    .disabled(value.wrappedValue >= range.upperBound)
-
-                Text(valueLabel?(value.wrappedValue) ?? "\(value.wrappedValue)")
-                    .font(.system(
-                        size: TaptionTypographyMetrics.timecodeFontSize,
-                        weight: .semibold,
-                        design: .monospaced
-                    ))
-                    .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.9))
-                    .frame(width: 52, height: TaptionControlMetrics.minimumTouchTargetHeight)
-                    .background(editorInterfaceSettings.palette.chromeWash(0.035))
-                    .taptionSoftControlChrome(
-                        border: editorInterfaceSettings.palette.accentPrimary.opacity(0.18)
-                    )
+                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.62))
+                control
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            controlRow(title: title) { control }
         }
     }
 

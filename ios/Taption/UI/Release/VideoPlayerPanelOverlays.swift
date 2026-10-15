@@ -898,28 +898,22 @@ struct VideoCanvasControlsMenuView: View {
                 applyAll()
             } label: {
                 Text(uiText(AppUIStrings.videoCanvasApplyAllTitle))
-                    .font(.system(size: compact ? 10 : 11, weight: .bold))
+                    .font(.system(size: canvasSmallFontSize, weight: .bold))
                     .lineLimit(1)
                     .minimumScaleFactor(0.78)
+                    .foregroundStyle(editorInterfaceSettings.palette.accentOnPrimary)
                     .padding(.horizontal, compact ? 7 : 9)
                     .frame(height: compact ? 26 : 28)
-                    .background(editorInterfaceSettings.palette.accentPrimaryStroke.opacity(0.18))
-                    .clipShape(
-                        RoundedRectangle(
-                            cornerRadius: TaptionDesignMetrics.controlCornerRadius,
-                            style: .continuous
-                        )
+                    .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
+                    .taptionSoftControlChrome(
+                        border: editorInterfaceSettings.palette.chromeOutline(0.16)
                     )
-                    .overlay(
-                        RoundedRectangle(
-                            cornerRadius: TaptionDesignMetrics.controlCornerRadius,
-                            style: .continuous
-                        )
-                            .stroke(editorInterfaceSettings.palette.accentPrimaryStroke.opacity(0.72), lineWidth: 1)
+                    .taptionButtonFamilyLayoutNeutralHitTarget(
+                        .touchWidgetAction,
+                        visibleHeight: compact ? 26 : 28
                     )
             }
             .buttonStyle(.plain)
-            .foregroundStyle(editorInterfaceSettings.palette.primaryText)
             .accessibilityIdentifier("button.video.canvas_apply_all")
         }
         .padding(.horizontal, compact ? 10 : 12)
@@ -938,7 +932,7 @@ struct VideoCanvasControlsMenuView: View {
                     let options = resolutionOptions
                     if !options.isEmpty {
                         Text(resolutionValueText(options: options))
-                            .font(.system(size: compact ? 10 : 11, weight: .semibold, design: .monospaced))
+                            .font(.system(size: canvasSmallFontSize, weight: .semibold, design: .monospaced))
                             .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         Slider(
@@ -954,7 +948,7 @@ struct VideoCanvasControlsMenuView: View {
                                 applyResolutionSlider(options: options, commit: true)
                             }
                         }
-                        .tint(editorInterfaceSettings.palette.accentPrimaryStroke)
+                        .tint(editorInterfaceSettings.palette.accentPrimary)
                         .accessibilityLabel(uiText(AppUIStrings.videoCanvasResolutionSectionTitle))
                         .accessibilityIdentifier("slider.video.canvas_resolution")
                         .onChange(of: resolutionSliderValue) { _, _ in
@@ -992,7 +986,7 @@ struct VideoCanvasControlsMenuView: View {
                     let ratios = standardAspectRatios
                     if !ratios.isEmpty {
                         Text(aspectValueText(ratios: ratios))
-                            .font(.system(size: compact ? 10 : 11, weight: .semibold, design: .monospaced))
+                            .font(.system(size: canvasSmallFontSize, weight: .semibold, design: .monospaced))
                             .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         Slider(
@@ -1008,7 +1002,7 @@ struct VideoCanvasControlsMenuView: View {
                                 applyAspectSlider(ratios: ratios, commit: true)
                             }
                         }
-                        .tint(editorInterfaceSettings.palette.accentPrimaryStroke)
+                        .tint(editorInterfaceSettings.palette.accentPrimary)
                         .accessibilityLabel(uiText(AppUIStrings.videoCanvasAspectSectionTitle))
                         .accessibilityIdentifier("slider.video.canvas_aspect")
                         .onChange(of: aspectSliderValue) { _, _ in
@@ -1037,7 +1031,7 @@ struct VideoCanvasControlsMenuView: View {
 
                     let fitMethods = standardFitMethods
                     Text(fitValueText(methods: fitMethods))
-                        .font(.system(size: compact ? 10 : 11, weight: .semibold))
+                        .font(.system(size: canvasSmallFontSize, weight: .semibold))
                         .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Slider(
@@ -1053,7 +1047,7 @@ struct VideoCanvasControlsMenuView: View {
                             applyFitSlider(methods: fitMethods, commit: true)
                         }
                     }
-                    .tint(editorInterfaceSettings.palette.accentPrimaryStroke)
+                    .tint(editorInterfaceSettings.palette.accentPrimary)
                     .accessibilityLabel(uiText(AppUIStrings.videoCanvasFitSectionTitle))
                     .accessibilityIdentifier("slider.video.canvas_fit_method")
                     .onChange(of: fitSliderValue) { _, _ in
@@ -1104,7 +1098,7 @@ struct VideoCanvasControlsMenuView: View {
     private var canvasSizeEditor: some View {
         VStack(alignment: .leading, spacing: compact ? 6 : 8) {
             Text(uiText(AppUIStrings.videoCanvasCanvasSizeTitle))
-                .font(.system(size: compact ? 10 : 11, weight: .bold))
+                .font(.system(size: canvasSmallFontSize, weight: .bold))
                 .foregroundStyle(editorInterfaceSettings.palette.primaryText.opacity(0.86))
 
             HStack(spacing: compact ? 6 : 8) {
@@ -1162,7 +1156,7 @@ struct VideoCanvasControlsMenuView: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: compact ? 4 : 5) {
             Text(title)
-                .font(.system(size: compact ? 10 : 11, weight: .bold))
+                .font(.system(size: canvasSmallFontSize, weight: .bold))
                 .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                 .frame(maxWidth: .infinity, alignment: .leading)
             content()
@@ -1178,7 +1172,7 @@ struct VideoCanvasControlsMenuView: View {
             action()
         } label: {
             Label(title, systemImage: systemImage)
-                .font(.system(size: compact ? 11 : 12, weight: .semibold))
+                .font(.system(size: compact ? TaptionTypographyMetrics.metadataFontSize : TaptionTypographyMetrics.timecodeFontSize, weight: .semibold))
                 .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
@@ -1190,57 +1184,48 @@ struct VideoCanvasControlsMenuView: View {
     private func editButton(action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(uiText(AppUIStrings.videoCanvasEditTitle))
-                .font(.system(size: compact ? 9 : 10, weight: .bold))
+                .font(.system(
+                    size: TaptionTypographyMetrics.compactPreviewFontSize,
+                    weight: .bold
+                ))
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
+                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                 .padding(.horizontal, compact ? 6 : 8)
                 .frame(height: compact ? 24 : 26)
-                .background(editorInterfaceSettings.palette.accentPrimaryStroke.opacity(0.16))
-                .clipShape(
-                    RoundedRectangle(
-                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
-                        style: .continuous
-                    )
+                .background(editorInterfaceSettings.palette.subtleControlFill)
+                .taptionSoftControlChrome(
+                    border: editorInterfaceSettings.palette.chromeOutline(0.14)
                 )
-                .overlay(
-                    RoundedRectangle(
-                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
-                        style: .continuous
-                    )
-                        .stroke(editorInterfaceSettings.palette.accentPrimaryStroke.opacity(0.66), lineWidth: 1)
+                .taptionButtonFamilyLayoutNeutralHitTarget(
+                    .touchWidgetAction,
+                    visibleHeight: compact ? 24 : 26
                 )
         }
         .buttonStyle(.plain)
-        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
         .accessibilityIdentifier("button.video.canvas_edit")
     }
 
     private func applyEditorButton(action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(uiText(AppUIStrings.videoCanvasApplyTitle))
-                .font(.system(size: compact ? 10 : 11, weight: .bold))
+                .font(.system(size: canvasSmallFontSize, weight: .bold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.78)
+                .foregroundStyle(editorInterfaceSettings.palette.accentOnPrimary)
                 .padding(.horizontal, compact ? 8 : 10)
                 .frame(height: compact ? 25 : 27)
                 .frame(maxWidth: .infinity)
-                .background(editorInterfaceSettings.palette.accentPrimaryStroke.opacity(0.18))
-                .clipShape(
-                    RoundedRectangle(
-                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
-                        style: .continuous
-                    )
+                .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
+                .taptionSoftControlChrome(
+                    border: editorInterfaceSettings.palette.chromeOutline(0.16)
                 )
-                .overlay(
-                    RoundedRectangle(
-                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
-                        style: .continuous
-                    )
-                        .stroke(editorInterfaceSettings.palette.accentPrimaryStroke.opacity(0.72), lineWidth: 1)
+                .taptionButtonFamilyLayoutNeutralHitTarget(
+                    .touchWidgetAction,
+                    visibleHeight: compact ? 25 : 27
                 )
         }
         .buttonStyle(.plain)
-        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
     }
 
     private func numericField(
@@ -1252,37 +1237,29 @@ struct VideoCanvasControlsMenuView: View {
         let _ = logKeyboardLifecycleFunction()
         return VStack(alignment: .leading, spacing: 2) {
             Text(title)
-                .font(.system(size: compact ? 8 : 9, weight: .semibold))
+                .font(.system(size: TaptionTypographyMetrics.compactPreviewFontSize, weight: .semibold))
                 .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                 .lineLimit(1)
                 .minimumScaleFactor(0.72)
             TextField(title, text: text)
-                .font(.system(size: compact ? 10 : 11, weight: .semibold, design: .monospaced))
+                .font(.system(size: canvasSmallFontSize, weight: .semibold, design: .monospaced))
                 .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                 .keyboardType(decimal ? .decimalPad : .numberPad)
                 .textFieldStyle(.plain)
-                .padding(.horizontal, 5)
-                .frame(height: compact ? 24 : 26)
-                .background(editorInterfaceSettings.palette.chromeChipSurface(darkBlackWash: 0.34))
-                .clipShape(
-                    RoundedRectangle(
-                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
-                        style: .continuous
-                    )
-                )
-                .overlay(
-                    RoundedRectangle(
-                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
-                        style: .continuous
-                    )
-                        .stroke(
-                            editorInterfaceSettings.palette.chromeControlBorder(darkBorderWash: 0.86),
-                            lineWidth: 1
-                        )
+                .taptionTextFieldChrome(
+                    palette: editorInterfaceSettings.palette,
+                    minHeight: compact ? 24 : 26
                 )
                 .accessibilityIdentifier("field.video.canvas_\(accessibilityID)")
         }
         .frame(maxWidth: .infinity)
+    }
+
+    /// Compact preview family on the compact popover, metadata size otherwise.
+    private var canvasSmallFontSize: CGFloat {
+        compact
+            ? TaptionTypographyMetrics.compactPreviewFontSize
+            : TaptionTypographyMetrics.metadataFontSize
     }
 
     private var resolutionOptions: [VideoCanvasResolutionOption] {

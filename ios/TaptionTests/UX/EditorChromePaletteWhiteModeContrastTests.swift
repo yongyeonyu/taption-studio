@@ -418,11 +418,11 @@ struct EditorChromePaletteWhiteModeContrastTests {
         let panel = try Self.sourceText("Taption/UI/Release/VideoPlayerPanelView.swift")
 
         #expect(overlays.contains("chromeChipSurface(darkBlackWash: 0.50)"))
-        #expect(overlays.contains("chromeChipSurface(darkBlackWash: 0.34)"))
+        // UIS015B F17: the Canvas numeric fields moved to the shared
+        // `taptionTextFieldChrome`, so their 0.34 chip / 0.86 border literals are gone.
         #expect(overlays.contains("chromeWellSurface(darkBlackWash: 0.26)"))
         #expect(overlays.contains("chromeControlBorder(darkBorderWash: 1)"))
         #expect(overlays.contains("chromeControlBorder(darkBorderWash: 0.9)"))
-        #expect(overlays.contains("chromeControlBorder(darkBorderWash: 0.86)"))
         #expect(panel.contains("chromeChipSurface(darkBlackWash: 0.50)"))
         #expect(panel.contains("chromeChipActiveSurface"))
         #expect(panel.contains("chromeControlBorder(darkBorderWash: 1)"))

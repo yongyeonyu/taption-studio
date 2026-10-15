@@ -109,6 +109,82 @@ extension View {
     }
 }
 
+extension View {
+    /// C3: one-line text prompt in the app popup menu. It replaces a system
+    /// alert with a `TextField` so the prompt takes the shared card, scrim,
+    /// type scale and command rows. The caller keeps the draft binding and
+    /// receives the committed text from `onConfirm`; Cancel and a scrim tap
+    /// leave the draft for the caller to reset.
+    func taptionTextPromptMenu(
+        _ title: String,
+        isPresented: Binding<Bool>,
+        text: Binding<String>,
+        placeholder: String,
+        confirmTitle: String,
+        cancelTitle: String,
+        isConfirmEnabled: Bool = true,
+        identifier: String = "text_prompt_menu",
+        onConfirm: @escaping (String) -> Void
+    ) -> some View {
+        taptionPopupMenu(
+            title: title,
+            isPresented: isPresented,
+            identifier: identifier,
+            anchorsToSource: false
+        ) {
+            TaptionTextPromptMenuContent(
+                text: text,
+                placeholder: placeholder,
+                confirmTitle: confirmTitle,
+                cancelTitle: cancelTitle,
+                isConfirmEnabled: isConfirmEnabled,
+                identifier: identifier,
+                onConfirm: onConfirm
+            )
+        }
+    }
+}
+
+private struct TaptionTextPromptMenuContent: View {
+    @Binding var text: String
+    let placeholder: String
+    let confirmTitle: String
+    let cancelTitle: String
+    let isConfirmEnabled: Bool
+    let identifier: String
+    let onConfirm: (String) -> Void
+
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.taptionPopupMenuDismiss) private var dismissMenu
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        TextField(placeholder, text: $text)
+            .textFieldStyle(.plain)
+            .font(TaptionPopupTextRole.body.font)
+            .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+            .taptionTextFieldChrome(palette: editorInterfaceSettings.palette)
+            .focused($isFocused)
+            .submitLabel(.done)
+            .onSubmit(confirm)
+            .onAppear { isFocused = true }
+            .accessibilityIdentifier("field.\(identifier)")
+
+        Button(confirmTitle, action: { onConfirm(text) })
+            .disabled(!isConfirmEnabled)
+            .accessibilityIdentifier("button.\(identifier).confirm")
+
+        Button(cancelTitle, role: .cancel) {}
+            .accessibilityIdentifier("button.\(identifier).cancel")
+    }
+
+    private func confirm() {
+        guard isConfirmEnabled else { return }
+        onConfirm(text)
+        dismissMenu()
+    }
+}
+
 private struct TaptionContextMenuPresenter<MenuContent: View>: ViewModifier {
     let title: String
     let systemImage: String

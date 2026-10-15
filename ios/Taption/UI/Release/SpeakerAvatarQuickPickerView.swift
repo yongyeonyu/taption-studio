@@ -42,16 +42,24 @@ struct SpeakerAvatarQuickPickerView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if !expressionOnly {
-                Picker(
-                    appUILocalization.text(AppUIStrings.speakerAvatarApplyScopeTitle),
-                    selection: $scope
-                ) {
-                    Text(appUILocalization.text(AppUIStrings.speakerAvatarThisCueTitle))
-                        .tag(SpeakerAvatarEditScope.cue)
-                    Text(appUILocalization.text(AppUIStrings.speakerAvatarSameSpeakerTitle))
-                        .tag(SpeakerAvatarEditScope.speaker)
-                }
-                .pickerStyle(.segmented)
+                CompactPopupSegmentedControl(
+                    items: [SpeakerAvatarEditScope.cue, .speaker],
+                    selectedItem: scope,
+                    title: { scope in
+                        appUILocalization.text(
+                            scope == .cue
+                                ? AppUIStrings.speakerAvatarThisCueTitle
+                                : AppUIStrings.speakerAvatarSameSpeakerTitle
+                        )
+                    },
+                    showsPremiumBadge: { _ in false },
+                    accessibilityIdentifier: { scope in
+                        scope == .cue
+                            ? "button.speaker_avatar.scope.cue"
+                            : "button.speaker_avatar.scope.speaker"
+                    },
+                    onSelect: { scope = $0 }
+                )
 
                 HStack(spacing: 8) {
                     modeButton(
@@ -70,17 +78,27 @@ struct SpeakerAvatarQuickPickerView: View {
                     )
                 }
 
-                Picker(
-                    appUILocalization.text(AppUIStrings.speakerAvatarPackTitle),
-                    selection: $selectedPack
-                ) {
-                    Text(appUILocalization.text(AppUIStrings.speakerAvatarTalkingPackTitle))
-                        .tag(SpeakerAvatarPackKind.talking)
-                    Text(appUILocalization.text(AppUIStrings.speakerAvatarExpressionPackTitle))
-                        .tag(SpeakerAvatarPackKind.expression)
-                        .disabled(!capabilities.hasExpressions)
-                }
-                .pickerStyle(.segmented)
+                CompactPopupSegmentedControl(
+                    items: [SpeakerAvatarPackKind.talking, .expression],
+                    selectedItem: selectedPack,
+                    title: { pack in
+                        appUILocalization.text(
+                            pack == .talking
+                                ? AppUIStrings.speakerAvatarTalkingPackTitle
+                                : AppUIStrings.speakerAvatarExpressionPackTitle
+                        )
+                    },
+                    showsPremiumBadge: { _ in false },
+                    accessibilityIdentifier: { pack in
+                        pack == .talking
+                            ? "button.speaker_avatar.pack.talking"
+                            : "button.speaker_avatar.pack.expression"
+                    },
+                    isEnabled: { pack in
+                        pack != .expression || capabilities.hasExpressions
+                    },
+                    onSelect: { selectedPack = $0 }
+                )
             }
 
             if expressionOnly {
@@ -165,12 +183,12 @@ struct SpeakerAvatarQuickPickerView: View {
             onChoose(choice, scope)
         } label: {
             Label(appUILocalization.text(title), systemImage: systemImage)
-                .font(.subheadline.weight(.semibold))
+                .font(TaptionButtonFamily.listRowAction.metrics.font())
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
                 .frame(minHeight: TaptionControlMetrics.minimumTouchTargetHeight)
                 .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    RoundedRectangle(cornerRadius: TaptionDesignMetrics.controlCornerRadius, style: .continuous)
                         .fill(
                             isSelected
                                 ? editorInterfaceSettings.palette.accentPrimary.opacity(0.24)
@@ -180,7 +198,7 @@ struct SpeakerAvatarQuickPickerView: View {
         }
         .buttonStyle(.plain)
         .disabled(!isEnabled)
-        .opacity(isEnabled ? 1 : 0.42)
+        .taptionDisabledAppearance(!isEnabled)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
@@ -193,7 +211,7 @@ struct SpeakerAvatarQuickPickerView: View {
         } label: {
             VStack(spacing: 3) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    RoundedRectangle(cornerRadius: TaptionDesignMetrics.controlCornerRadius, style: .continuous)
                         .fill(
                             isSelected
                                 ? editorInterfaceSettings.palette.accentPrimary.opacity(0.24)
@@ -220,17 +238,23 @@ struct SpeakerAvatarQuickPickerView: View {
                         )
                     }
                     Text(String(tile))
-                        .font(.caption2.monospacedDigit().weight(.bold))
+                        .font(TaptionTypographyMetrics.timecodeFont(
+                            size: TaptionTypographyMetrics.metadataFontSize,
+                            weight: .bold
+                        ))
                         .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                         .padding(3)
-                        .background(.thinMaterial, in: Capsule())
+                        .background(editorInterfaceSettings.palette.badgeBackground, in: Capsule())
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                 }
                 .aspectRatio(1, contentMode: .fit)
 
                 if selectedPack == .expression && !expressionOnly {
                     Text(expressionTitle(for: tile))
-                        .font(.system(size: 9, weight: .semibold))
+                        .font(.system(
+                            size: TaptionTypographyMetrics.compactPreviewFontSize,
+                            weight: .semibold
+                        ))
                         .lineLimit(2)
                         .minimumScaleFactor(0.65)
                         .multilineTextAlignment(.center)
