@@ -20,7 +20,7 @@
 
 ## Evidence status
 
-- 새337 후보의 버전 검사·checkpoint 실행·빌드·설치/full SHA·실기기 동작·TestFlight 전달은 아직 미완료다. 아래336 이하 근거와 소스 검사는 후보 실기기 검증을 대체하지 않는다.
+- 337 후보 e936b885f7eb0d79ad0217b9891de69c7662fc4c의 버전/checkpoint1개·device Debug·Release archive/서명·iPad 설치/실행 fullSHA 확인을 완료했다. TestFlight337은 VALID/READY_FOR_BETA_TESTING이며 Internal 그룹·테스터1명 가시성을 확인했다. 클라이언트 다운로드와 배포본 실행, 아래 명시된 실제 동작은 별도 미완료다. 근거 `ios/Reports/ALL015R481/release337/` 및 `test.md`.
 - 동결 소스009a007cc의 R22 최근 경로32개, R19 VAD4selector/10case, R21 대기열10개, R4 회전/접기 실제 UI1개 PASS를 해시 일치로 재사용한다. R8 출력 대상 iPad→MacBook→iPad 선택 및 대비, R23 registry2개, R10 도움말21/28 실제 탐색2개 PASS. 07/17 및28전체 동작은 미완료다.
 
 - 정적 버전 검사와 `TaptionTests/TaptionTests/versionMatchesCurrentReleaseCheckpoint()` 실제 1개 실행 PASS. `checkpoint336-tests.json`에 정확한 실행 노드를 보존했다.
@@ -31,7 +31,7 @@
 - 335 테스트 앱 NLE/컷 assertion 워크플로는 실패0으로 완료했다. 모델 호출이며 실제 제스처나 저장 FCPXML roundtrip은 아니다. `beta335-model-assertion-verdict.md`.
 - 334 TestFlight VALID/Internal 그룹·테스터 가시성과 iPhone 실제 다운로드/실행/full SHA 확인은 이전 후보 근거다. 336의 배포나 설치를 대신하지 않는다.
 - 333 동일0092 warm5 p50 20.011초/p95 21.936초/최대22.092초. 330 p50 21.472초 대비 관측값6.80% 감소이며 최초 STT2준비175.620초가 포함된197.776초 실행은 별도다. 품질/전체큐 개선율로 일반화하지 않는다.
-- 버전 validator/checkpoint, clean main/원격SHA,336 build/서명/install/fullSHA, 물리동작, archive/upload/processing/Internal와 양기기 TestFlight설치는 각각 새 근거로 판정한다.
+- 버전 validator/checkpoint, clean main/원격SHA,337 build/서명/install/fullSHA, 물리동작, archive/upload/processing/Internal와 양기기 TestFlight설치는 각각 새 근거로 판정한다.
 
 ## Candidate-specific unproved gates
 
@@ -43,3 +43,5 @@
 - NAS Audi20:50/Porsche29:56 원본의 해시와 전체 독립 decode는 확인했으나 앱 완주는 미완료다. 44:17/120,000프레임초과·별도21개/LRF 원본의 접근 부족, 실제SD·외부키보드·직접청취/손가락/트랙패드, 지속자원/Release성능의 미입증 기준을 수치나 시뮬레이터로 닫지 않는다. i7의20분초과원본과 해당 누락자료를 혼동하지 않는다.
 
 - 새 후보에서 최근 프로젝트 열기/삭제 보존, VAD 프로젝트 전환/표시, 세로 카드3개·회전/접기, 출력 대상 선택/가독성을 Device Hub로 확인한다. 기존 사용자 자료는 설치 전후 보존 대조한다.
+
+- `QUE015I495`: 원격 입력 검증 중0074가 보관 항목으로 이동해 큐20개로 표시됐다. 전체21개 자료는 유지됐고 정확 queue/collection 파일 복원·readback·재실행21/21을 확인했다. 보관 입력 원인은 미확정이며 독립 큐로 후속 검증한다. Device Hub 원격 클릭의 간헐적 `noWindowsAvailable`은 추가 UI 검증의 환경 제한으로 남긴다.

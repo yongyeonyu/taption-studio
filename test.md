@@ -704,3 +704,19 @@
 
 - 사용자가 현재 복구 상태를 수용하고 iPad 검증·다음 후보 배포를 계속하라는 질문에 “ㄱㄱ”로 승인했다. 기존 main 커밋·푸시와 TestFlight Internal 전달 범위의 실행을 재개한다. 역사적 자동 학습 자료의 복원 완료를 주장하지 않는다.
 - 소스 기준 009a007cc2654a0d18797783e768d882088ab282, clean main/upstream 일치. 기존 집중 검사 근거를 재사용하고 버전 00.03.33 (337)을 새 실기기 후보로 준비한다. 빌드·설치·동작·배포는 각 후속 결과로 판정한다.
+
+### ALL015R481 / DEV015F494 · 337 빌드·설치·Internal 전달 (2026-10-15)
+
+- 후보 소스 e936b885f7eb0d79ad0217b9891de69c7662fc4c, 00.03.33(337). clean main에서 버전/문서 검사 후 main 커밋·푸시 및 원격SHA 일치 확인. checkpoint 정확 `TaptionTests/TaptionTests/versionMatchesCurrentReleaseCheckpoint()` 실제1개 PASS. 이전 동결 소스 집중 검사 결과는 해시 일치로 재사용했다.
+- 소스/빌드: canonical 공용 잠금으로 device Debug 및 Release archive PASS, strict/deep 서명 검증 PASS. archive 947.931초, 디스크 guard 중단 없음. exported IPA 139,886,149B, SHA256 7214f72f7af83a1bdd618f47a12b65ee10cbc4fa5df23f71e851a626261b46e5; version/fullSHA 일치. 런타임 성능 수치가 아니다.
+- 보존/설치: 기존18,288개 보존 파일 해시 재검사 불일치0. 현재 변경730개/150,147,946B overlay 보관 후 iPad in-place 설치·실행 성공. app_launched 2026-10-15T03:15:53.131Z와 복원 후03:31:21.322Z에서337/fullSHA 일치. Device Hub 세로3행과0074 미리보기를 관측했으나 최근 열기·VAD토글·자동저장·회전/반복접기 전체를 통과 처리하지 않았다.
+- 배포: 업로드 exit0, delivery/buildID 1bffc866-2954-44a9-a207-f43bc3f2d6d4. App Store Connect processing VALID, 00.03.33, READY_FOR_BETA_TESTING. 기존 Internal 그룹에 자동 연결되고 테스터1명 확인(03:35:56Z). 공개 심사는 제출하지 않았다. TestFlight 클라이언트337 실제 다운로드/배포본 실행은 별도 미완료다.
+- 원격 입력: 사용자에게 창이 앞에 있다는 확인을 받고 재연결하자 Taption 아이콘 실행은 전달됐으나 다음 좌표 입력에서 Computer Use -10005 noWindowsAvailable 재발. AX/화면 조회와 실제 입력을 구분하고 추가 동작을 통과로 기록하지 않았다. TestFlight 업데이트/열기를 사용자에게 요청하고 실행 로그 검증을 남겼다.
+- 근거: ios/Reports/ALL015R481/{candidate337-commit.json,checkpoint337-verdict.json,device337-build-provenance.json,ipad337-readback-proof.json,pre337/preservation-verdict.md,release337/ipa-verdict.json,release337/asc-build337.json,release337/asc-group337.json,ipad337-ui-input-limitation.json}.
+
+### QUE015I495 · 337 큐 보관 전환과 정확 파일 복원 (2026-10-15)
+
+- Device Hub 검증 중0074가 items[0]에서 archivedItems[0]으로 이동한 것을 확인했다. 총21개 유지, target payload/북마크 동일, 다른20개 ID/순서 동일. collection21자식은 삭제되지 않았고 allItems=items+archivedItems 계약 때문에0074 순서가 마지막으로 이동했다. 입력 원인은 미확정이다.
+- 정상 종료→stopped readback/감사본 일치→queue 정확 파일 복원→byte readback→embedded queue와 child순서를 동기화한 collection 정확 파일 복원→byte readback→재실행으로 처리했다. 디렉터리 삭제 옵션은 사용하지 않았다. 원본 프로젝트/외부 영상 파일을 수정하지 않았다.
+- 복원 큐21 active/0 archived, collection21 children. 21 payload·북마크·child기록·projectRelativePath 보존, 설치 전 전체 JSON 의미 일치. queue SHA256 2b3303397d3f86d315060665269c84ca6679be5330685cdf89acab1bd3af7821, collection SHA256 1e9201ab411f077208029b70aa2bdcae1606f579979bb62c7d1c18af439fa4e9. Device Hub 재실행21/21·0074 실제 미리보기 F0/47 확인. 외부 LumaFusion 원본의 독립 전체 재읽기는 하지 않았다.
+- 근거: ios/Reports/ALL015R481/ipad337-queue-input-audit/{queue-input-audit.md,minimal-restore-diff.json,restore-verdict.json,restored-queue-readback.json,restored-collection-readback.json}. 원본142개 분류는 완료2·대체1·부분93·미증명21·환경25를 유지하며 미완료 항목을 제거하지 않았다.
