@@ -699,3 +699,8 @@
 - 승인된 변경은 소스/검사14경로 및 temp.md/test.md, 총16경로다. 원본142개 분류는 완료2·대체1·부분93·미증명21·환경25를 유지하며 새로 전체 수용 기준이 닫힌 항목은 없다. 나머지 조건을 삭제하지 않았다.
 - 현재 소스 버전00.03.32(336)를 유지한다. 새 실기기 후보337은 아직 만들지 않았고, 이번 소스를 물리 설치/실행하거나 TestFlight 업로드하지 않았다. iPad334 표시 관측과 새 소스 시뮬레이터 검증은 별도다. RCV015D491 과거 자동 학습 자료 복구 불명확성 때문에 프로비저닝·설치·출력·배포 보류를 유지한다.
 - 근거: `ios/Reports/ALL015R481/focused-r23-verdict.json`, `help-final-registry-mirror.json`, `help-build-r10-source-freeze.json`, `tst-popup-return-r1/remaining-captures-r10/verdict.json`. Git 전달 결과는 `main-source-push-r23.json`에서 별도 기록한다.
+
+### ALL015R481 / RCV015D491 · 후보 진행 승인 (2026-10-15)
+
+- 사용자가 현재 복구 상태를 수용하고 iPad 검증·다음 후보 배포를 계속하라는 질문에 “ㄱㄱ”로 승인했다. 기존 main 커밋·푸시와 TestFlight Internal 전달 범위의 실행을 재개한다. 역사적 자동 학습 자료의 복원 완료를 주장하지 않는다.
+- 소스 기준 009a007cc2654a0d18797783e768d882088ab282, clean main/upstream 일치. 기존 집중 검사 근거를 재사용하고 버전 00.03.33 (337)을 새 실기기 후보로 준비한다. 빌드·설치·동작·배포는 각 후속 결과로 판정한다.
