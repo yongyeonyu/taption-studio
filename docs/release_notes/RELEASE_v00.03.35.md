@@ -21,7 +21,8 @@
 - 기존 REM015N498의 파형 키 충돌 반례와 앞선 삭제/원본 보존 근거는 `test.md`에서 적용 범위를 구분한다. 이번 60개 검사는 변경된 owner 때문에 새로 실행한 근거다.
 - 앞선 빌드의 직접·간접 import 누락은 수정하고 실패 기록을 보존했다. 테스트 0개의 빌드 실패를 실행 PASS로 세지 않는다.
 - 후보 checkpoint 정확 1개 실행과 버전/48개 의존성 catalog 정합성 PASS. `ios/Reports/RFL015T499/checkpoint/focused-verdict.json`, `version-check.txt`.
-- clean main/원격 SHA, Release archive·서명·IPA 및 TestFlight 처리/Internal 가시성은 각 완료 시 별도로 기록한다.
+- clean main 후보 `d8a6bcfd2d9f2243b7e8d9a33b950be9a9a20d1f`의 정상 push/원격 SHA 일치, Release archive 610초·서명과 배포 IPA의 deep/strict 서명·배포 profile·버전/전체 SHA 일치를 확인했다. `ios/Reports/RFL015T499/archive-verdict.json`, `ipa-verdict.json`, `push-verdict.json`.
+- 업로드 후 Apple `VALID / IN_BETA_TESTING`, Internal 그룹 연결과 테스터 1명 가시성 PASS. `ios/Reports/RFL015T499/delivery-verdict.json`, `asc-group339.json`. 후속 문서 커밋은 앱 후보 SHA가 아니며 클라이언트 다운로드·설치·실제 동작은 아래 미입증 조건으로 유지한다.
 
 ## Candidate-specific unproved gates
 

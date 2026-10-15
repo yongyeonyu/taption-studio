@@ -13,7 +13,7 @@ Taption Studio 작업을 `/Users/u_mo_c/Documents/taption studio`에서 이어�
 프로젝트 저장 형식과 원본 FPS/자막/편집 의미는 유지합니다.
 
 최신 결과는 `test.md`의 `RFL015T499`,
-`ios/Reports/RFL015T499/result.md`와 배포 판정 파일을 대조하세요.
+`ios/Reports/RFL015T499/result.md`, `ios/Reports/RFL015T499/delivery-verdict.json`을 대조하세요.
 `AppVersion.swift`와 활성 릴리스 노트가 버전 정본입니다. 후보 소스 전체 SHA는
 `ios/Reports/RFL015T499/candidate-commit.json`을 읽고, 후속 문서 커밋 SHA를
 설치 앱의 SHA로 표시하지 마세요. 배포 기록이 없으면 완료로 추정하지 마세요.
