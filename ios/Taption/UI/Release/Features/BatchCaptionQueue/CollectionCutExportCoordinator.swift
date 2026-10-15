@@ -1,6 +1,7 @@
 import AVFoundation
 import Combine
-import CryptoKit
+import TaptionCoreEngine
+import TaptionFileSupportKit
 import Foundation
 import UIKit
 
@@ -88,13 +89,11 @@ final class CollectionCutExportCoordinator: ObservableObject {
     }
 
     nonisolated static func monotonicActiveProgress(candidate: Double, previous: Double) -> Double {
-        let boundedPrevious = previous.isFinite ? min(0.99, max(0, previous)) : 0
-        guard candidate.isFinite else { return boundedPrevious }
-        return max(boundedPrevious, min(0.99, max(0, candidate)))
+        TaptionOutputProgressPolicy.active(candidate: candidate, previous: previous)
     }
 
     nonisolated static func terminalProgress(after previous: Double, succeeded: Bool) -> Double {
-        succeeded ? 1 : (previous.isFinite ? min(0.99, max(0, previous)) : 0)
+        TaptionOutputProgressPolicy.terminal(previous: previous, succeeded: succeeded)
     }
 
     func publishActiveProgress(_ candidate: Double, operationID: UUID,
@@ -210,7 +209,7 @@ final class CollectionCutExportCoordinator: ObservableObject {
                     }
                     cues = SmartCutSubtitleTrack.normalizedCues(cues, duration: plan.duration)
                     // Recheck source bytes for each output group; cache only repeated clips inside this group.
-                    var mediaProofs: [String: BatchCaptionQueueFileProof] = [:]
+                    var mediaProofs = TaptionFileProofMemo()
                     let fingerprint = try await Self.inputFingerprint(children: batch,
                         renderSize: canvas.canvasSize(sourceSize: first.sourceSize), cues: cues, mediaProofs: &mediaProofs)
                     let recovered = try await Self.recover(priorRuns: priorRuns, jobID: job.id, scope: scope,
@@ -308,9 +307,7 @@ final class CollectionCutExportCoordinator: ObservableObject {
                 try Task.checkCancellation()
                 guard url.pathExtension == "json", UUID(uuidString: url.deletingPathExtension().lastPathComponent) != id,
                       !((try? url.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) ?? true),
-                      let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
-                      size <= 2_000_000, let data = try? Data(contentsOf: url),
-                      let run = try? JSONDecoder().decode(Journal.self, from: data),
+                      let run = try? TaptionJSONFileStore.read(Journal.self, from: url, maximumBytes: 2_000_000),
                       UUID(uuidString: url.deletingPathExtension().lastPathComponent) == run.id else { continue }
                 runs.append(run)
             }
@@ -397,19 +394,20 @@ final class CollectionCutExportCoordinator: ObservableObject {
         let captions: [FingerprintCue]
     }
     static func inputFingerprint(children: [PreparedChild], renderSize: CGSize, cues: [SmartCutSubtitleCue],
-                                 mediaProofs: inout [String: BatchCaptionQueueFileProof]) async throws -> String? {
+                                 mediaProofs: inout TaptionFileProofMemo) async throws -> String? {
         var inputs: [FingerprintChild] = []
         for child in children {
             var proofs: [BatchCaptionQueueFileProof] = []
             for asset in child.assets {
                 guard let asset = asset as? AVURLAsset, asset.url.isFileURL else { return nil }
-                let key = asset.url.resolvingSymlinksInPath().standardizedFileURL.path
-                let proof: BatchCaptionQueueFileProof
-                if let cached = mediaProofs[key] { proof = cached }
-                else {
-                    proof = try await utility { try cancellableProof(at: asset.url) }
-                    mediaProofs[key] = proof
+                let previousMemo = mediaProofs
+                let url = asset.url
+                let (proof, updatedMemo) = try await utility {
+                    var memo = previousMemo
+                    let proof = try memo.proof(at: url)
+                    return (proof, memo)
                 }
+                mediaProofs = updatedMemo
                 proofs.append(proof)
             }
             inputs.append(.init(id: child.id, name: child.name, clips: child.clips,
@@ -444,20 +442,10 @@ final class CollectionCutExportCoordinator: ObservableObject {
         return url
     }
     private nonisolated static func dataProof(_ data: Data) -> BatchCaptionQueueFileProof {
-        .init(byteCount: Int64(data.count), sha256: SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined())
+        TaptionFileIntegrity.proof(of: data)
     }
     private nonisolated static func cancellableProof(at url: URL) throws -> BatchCaptionQueueFileProof {
-        let file = try FileHandle(forReadingFrom: url)
-        defer { try? file.close() }
-        var hash = SHA256()
-        var bytes: Int64 = 0
-        while true {
-            try Task.checkCancellation()
-            guard let data = try file.read(upToCount: 65_536), !data.isEmpty else { break }
-            hash.update(data: data)
-            bytes += Int64(data.count)
-        }
-        return .init(byteCount: bytes, sha256: hash.finalize().map { String(format: "%02x", $0) }.joined())
+        try TaptionFileIntegrity.proof(at: url)
     }
     private nonisolated static func utility<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
         let task = Task.detached(priority: .utility, operation: work)

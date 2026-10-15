@@ -1,5 +1,5 @@
-import CryptoKit
 import Foundation
+import TaptionFileSupportKit
 import TaptionProjectFormatKit
 
 /// Files-owned collection publication. The queue actor serializes every caller.
@@ -346,20 +346,8 @@ nonisolated enum BatchCaptionCollectionStore {
     }
 
     static func contained(_ relative: String, in folder: URL) throws -> URL {
-        let root = folder.resolvingSymlinksInPath().standardizedFileURL
-        let components = relative.split(separator: "/", omittingEmptySubsequences: false)
-        guard !relative.isEmpty, !relative.contains("\\"), !relative.contains(":"), !relative.contains("%"),
-              components.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." }) else {
-            throw BatchCaptionQueueError.invalidSnapshot
-        }
-        // Resolving one nonexistent leaf does not reliably resolve its existing
-        // symlink ancestors. Resolve each prefix before appending the next part.
-        var result = root
-        for component in components {
-            result = result.appendingPathComponent(String(component)).resolvingSymlinksInPath().standardizedFileURL
-            guard result.path.hasPrefix(root.path + "/") else { throw BatchCaptionQueueError.invalidSnapshot }
-        }
-        return result
+        do { return try TaptionContainedPath.resolve(relative, in: folder) }
+        catch { throw BatchCaptionQueueError.invalidSnapshot }
     }
 
     private static func checkpointDirectory(_ item: BatchCaptionQueueItem) -> String {
@@ -367,20 +355,8 @@ nonisolated enum BatchCaptionCollectionStore {
         // sidecars advance. Every durable file participates in this immutable
         // checkpoint identity; otherwise the next stage collides with the old
         // copy and prevents publishing both the collection and queue state.
-        var digest = SHA256()
-        digest.update(data: Data("taption.collection.checkpoint.v2\0".utf8))
-        var hasProof = false
-        for path in (item.projectProofs ?? [:]).keys.sorted() {
-            guard let proof = item.projectProofs?[path] else { continue }
-            digest.update(data: Data("\(path)\0\(proof.byteCount)\0\(proof.sha256)\0".utf8))
-            hasProof = true
-        }
-        for (path, proof) in [("captions.srt", item.srtProof), ("captions.mov", item.movieProof)] {
-            guard let proof else { continue }
-            digest.update(data: Data("\(path)\0\(proof.byteCount)\0\(proof.sha256)\0".utf8))
-            hasProof = true
-        }
-        let identity = hasProof ? digest.finalize().map { String(format: "%02x", $0) }.joined() : "pending"
+        let identity = TaptionCheckpointDigest.collection(project: item.projectProofs ?? [:],
+            subtitle: item.srtProof, movie: item.movieProof)
         return "children/\(item.id.uuidString)/revisions/\(item.artifactRevisionID?.uuidString ?? "legacy")/\(identity)"
     }
 

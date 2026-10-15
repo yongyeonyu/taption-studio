@@ -140,6 +140,17 @@ drawable-presentation acknowledgement that depends on
 `MTLDrawable.addPresentedHandler`. A zero counter on a structurally unavailable
 simulator path is no evidence about the device path.
 
+### Shared file and queue policies
+
+Package checks must use public imports and prove persisted phase strings,
+proof keys and checkpoint digest compatibility. File integrity checks cover
+same-size rewrites with restored mtime, mutation during hashing, cancellation,
+legacy literal filenames, escaping symlink ancestors and actual read limits.
+App adapter tests separately prove that the store/coordinator uses those rules.
+Stamp-based memo reuse is a filesystem observation, not an external-provider
+content guarantee. A progress value below 100% is not a measured speedup;
+only successful delivery authorizes terminal completion.
+
 ### Console and runtime warnings
 
 App-container and exported iCloud JSONL logs do not contain SwiftUI runtime

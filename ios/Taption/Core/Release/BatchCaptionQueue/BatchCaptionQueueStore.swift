@@ -1,4 +1,5 @@
 import Foundation
+import TaptionFileSupportKit
 
 actor BatchCaptionQueueStore {
     let rootURL: URL

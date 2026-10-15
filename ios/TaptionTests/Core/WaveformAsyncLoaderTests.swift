@@ -1071,8 +1071,8 @@ final class WaveformAsyncLoaderTests: XCTestCase {
         )
     }
 
-    /// The waveform identity is the ORIGINAL media identity (file path + size +
-    /// mtime) — never a cut list. It is therefore invariant across a pure
+    /// The waveform identity is the ORIGINAL filesystem identity/change token,
+    /// never a cut list. It is therefore invariant across a pure
     /// split/reorder/trim of that one source ("split → same identity") and only
     /// changes when the underlying file bytes change.
     func testCanonicalMediaCacheKeyDependsOnlyOnFileIdentityNotEdits() throws {
@@ -1092,6 +1092,57 @@ final class WaveformAsyncLoaderTests: XCTestCase {
         try Data("original-media-bytes-plus-more".utf8).write(to: url)
         let afterMediaChange = try XCTUnwrap(WaveformAsyncLoader.canonicalMediaCacheKey(for: url))
         XCTAssertNotEqual(first, afterMediaChange)
+    }
+
+    func testSameSizeRewriteWithRestoredMtimeInvalidatesMemoryAndDiskPeaks() async throws {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("waveform-rewrite-\(UUID().uuidString).mov")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let fixedDate = Date(timeIntervalSince1970: 1_600_000_000.125)
+        try Data(repeating: 0x11, count: 4096).write(to: url)
+        try FileManager.default.setAttributes([.modificationDate: fixedDate], ofItemAtPath: url.path)
+        let originalKey = try XCTUnwrap(WaveformAsyncLoader.canonicalMediaCacheKey(for: url))
+        let request = WaveformAsyncLoadRequest(requestID: UUID(), url: url,
+            sourceID: url.lastPathComponent, durationHint: 4, fps: 30)
+        let first = await WaveformAsyncLoader.load(request: request) { _ in
+            WaveformPeakResult(waveform: [0.1, 0.9], duration: 4)
+        }.value
+        XCTAssertFalse(first.cacheHit)
+        XCTAssertTrue(first.cacheDiagnostics.diskResultStored)
+
+        for (index, dropMemory) in [false, true].enumerated() {
+            let bytes = Data(repeating: UInt8(0x22 + index), count: 4096)
+            let handle = try FileHandle(forWritingTo: url)
+            try handle.write(contentsOf: bytes)
+            try handle.close()
+            try FileManager.default.setAttributes([.modificationDate: fixedDate], ofItemAtPath: url.path)
+            XCTAssertEqual(try Data(contentsOf: url), bytes)
+            XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date,
+                           fixedDate)
+            if dropMemory { await WaveformAsyncLoader.resetWaveformPeakCachesForTesting(includeDisk: false) }
+            XCTAssertNotEqual(WaveformAsyncLoader.canonicalMediaCacheKey(for: url), originalKey)
+            let expected: [Float] = [Float(index + 2) / 10, 0.8]
+            let result = await WaveformAsyncLoader.load(request: request) { _ in
+                WaveformPeakResult(waveform: expected, duration: 4)
+            }.value
+            XCTAssertFalse(result.cacheHit)
+            XCTAssertEqual(result.waveform.waveform, expected)
+            XCTAssertTrue(result.cacheDiagnostics.diskCacheMiss)
+            let unchanged = await WaveformAsyncLoader.load(request: request) { _ in
+                WaveformPeakResult(waveform: [1, 1], duration: 4)
+            }.value
+            XCTAssertTrue(unchanged.cacheHit)
+            XCTAssertEqual(unchanged.waveform.waveform, expected)
+        }
+    }
+
+    func testCanonicalMediaCacheKeyRejectsMissingAndNonFileSources() throws {
+        XCTAssertNil(WaveformAsyncLoader.canonicalMediaCacheKey(for:
+            FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)))
+        XCTAssertNil(WaveformAsyncLoader.canonicalMediaCacheKey(for:
+            FileManager.default.temporaryDirectory))
+        XCTAssertNil(WaveformAsyncLoader.canonicalMediaCacheKey(for:
+            try XCTUnwrap(URL(string: "https://example.invalid/source.mov"))))
     }
 
     func testAssetLoadPostsThrottledProgressFractionNotifications() async throws {

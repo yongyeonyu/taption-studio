@@ -45,3 +45,12 @@ test owner, never under `docs/`.
 
 Before trusting a path, symbol, count or device fact, confirm it against current
 source or current-session evidence.
+
+## Shared package contracts
+
+Public package APIs remain beside their source. Queue execution/progress rules
+are owned by [TaptionCoreEngine](../ios/Packages/TaptionCoreEngine/API_CONTRACT.md);
+file identity, proofs, contained paths and bounded reads are owned by
+[TaptionFileSupportKit](../ios/Packages/TaptionFileSupportKit/API_CONTRACT.md).
+Use CODEMAP for their app adapters and focused tests. App release labels and
+independently versioned package contracts are separate.

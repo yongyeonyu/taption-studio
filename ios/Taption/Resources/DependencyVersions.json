@@ -148,7 +148,7 @@
     {
       "id": "taptioncoreengine",
       "name": "TaptionCoreEngine",
-      "version": "01.26.00",
+      "version": "01.27.00",
       "kind": "package",
       "sourceOwner": "ios/Packages/TaptionCoreEngine/Sources/TaptionCoreEngine/TaptionCoreEngineVersion.swift",
       "scope": "shipping"
@@ -172,7 +172,7 @@
     {
       "id": "taptionfilesupportkit",
       "name": "TaptionFileSupportKit",
-      "version": "01.01.00",
+      "version": "01.02.00",
       "kind": "package",
       "sourceOwner": "ios/Packages/TaptionFileSupportKit/Sources/TaptionFileSupportKit/TaptionFileSupportKitVersion.swift",
       "scope": "shipping"

@@ -1,5 +1,7 @@
 import Foundation
 import CryptoKit
+import TaptionCoreEngine
+import TaptionFileSupportKit
 
 nonisolated struct BatchCaptionQueueAccessReference: Codable, Equatable, Sendable {
     let url: URL
@@ -89,22 +91,11 @@ nonisolated struct BatchCaptionQueueSettings: Codable, Equatable, Sendable {
     }
 }
 
-nonisolated enum BatchCaptionQueuePhase: String, Codable, Sendable {
-    case draft, running, paused, stopped, completed
-}
+typealias BatchCaptionQueuePhase = TaptionCaptionQueuePhase
+typealias BatchCaptionQueueItemPhase = TaptionCaptionQueueItemPhase
 
-nonisolated enum BatchCaptionQueueItemPhase: String, Codable, Sendable {
-    case ready, preparing, analyzing, snapshotting, exporting, saving, completed, failed, paused, noSpeech
-
-    var isSuccessful: Bool { self == .completed || self == .noSpeech }
-    var isInFlight: Bool {
-        switch self {
-        case .preparing, .analyzing, .snapshotting, .exporting, .saving: return true
-        default: return false
-        }
-    }
-
-    var title: String {
+extension BatchCaptionQueueItemPhase {
+    nonisolated var title: String {
         switch self {
         case .ready: return BatchCaptionQueueStrings.ready
         case .preparing: return BatchCaptionQueueStrings.preparing
@@ -127,10 +118,7 @@ nonisolated struct BatchCaptionQueueMediaInfo: Codable, Equatable, Sendable {
     var height: Int = 0
 }
 
-nonisolated struct BatchCaptionQueueFileProof: Codable, Equatable, Sendable {
-    let byteCount: Int64
-    let sha256: String
-}
+typealias BatchCaptionQueueFileProof = TaptionFileProof
 
 nonisolated struct BatchCaptionQueueItem: Codable, Equatable, Identifiable, Sendable {
     let id: UUID

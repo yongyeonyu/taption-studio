@@ -1,4 +1,5 @@
 import Combine
+import TaptionCoreEngine
 import Foundation
 
 /// Transient start intent. Queue/project persistence and renderer ownership stay

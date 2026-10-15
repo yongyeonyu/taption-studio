@@ -1,20 +1,21 @@
 import Foundation
+import TaptionCoreEngine
 
 /// Queue-owned selection, retry authority and durable execution snapshots.
 /// Workers retain analysis results; they cannot reset retry or edit metadata.
 nonisolated enum BatchCaptionQueueExecutionPolicy {
-    static let automaticRetryLimit = 1
+    static let automaticRetryLimit = TaptionCaptionQueuePolicy.automaticRetryLimit
 
     static func selectedIDs(in job: BatchCaptionQueueJob, retryFailed: Bool,
                             requested: Set<UUID>?) -> Set<UUID> {
         Set(job.items.filter {
-            !$0.phase.isSuccessful && (retryFailed ? $0.phase == .failed : $0.phase != .failed)
-                && (requested?.contains($0.id) ?? true)
+            TaptionCaptionQueuePolicy.isSelected($0.phase, retryFailed: retryFailed,
+                                                requested: requested?.contains($0.id) ?? true)
         }.map(\.id))
     }
 
     static func permitsAutomaticRetry(for item: BatchCaptionQueueItem) -> Bool {
-        max(0, item.automaticRetryCount ?? 0) < automaticRetryLimit
+        TaptionCaptionQueuePolicy.permitsAutomaticRetry(spent: item.automaticRetryCount)
     }
 
     static func merging(_ checkpoint: BatchCaptionQueueItem,
@@ -32,8 +33,7 @@ nonisolated enum BatchCaptionQueueExecutionPolicy {
     }
 
     static func elapsed(since start: Double?, at uptime: Double) -> Double {
-        guard let start, start.isFinite, uptime.isFinite else { return 0 }
-        return max(0, uptime - start)
+        TaptionCaptionQueuePolicy.elapsed(since: start, at: uptime)
     }
 
     /// Copy elapsed time into persistence without rebasing the live clocks.

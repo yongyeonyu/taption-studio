@@ -1,4 +1,6 @@
 import Foundation
+import TaptionCoreEngine
+import TaptionFileSupportKit
 import Testing
 import TaptionProjectFormatKit
 @testable import Taption

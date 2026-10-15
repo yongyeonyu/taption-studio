@@ -1,4 +1,5 @@
 import Foundation
+import TaptionFileSupportKit
 
 /// Durable native-checkpoint policy shared by capture, recovery and editable copies.
 /// Presentation caches and owned atomic staging never become authorities.
@@ -67,8 +68,7 @@ nonisolated enum BatchCaptionQueueProjectProofs {
               proofs["project.assets/manifest.json"] != nil else { return false }
         let directory = directory.resolvingSymlinksInPath().standardizedFileURL
         for (relative, proof) in proofs {
-            let url = directory.appendingPathComponent(relative).resolvingSymlinksInPath().standardizedFileURL
-            guard url.path.hasPrefix(directory.path + "/") else { return false }
+            guard let url = try? TaptionContainedPath.resolve(relative, in: directory, syntax: .fileSystem) else { return false }
             // Older queue records may contain these transient writer files.
             // Keep required project/manifest and all durable asset checks.
             if relative == "project.assets/" + url.lastPathComponent,

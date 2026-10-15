@@ -1,6 +1,8 @@
 import AVFoundation
+import TaptionCoreEngine
 import CoreMedia
 import Foundation
+import TaptionFileSupportKit
 import SwiftUI
 import Testing
 @testable import Taption
@@ -238,6 +240,8 @@ struct CollectionCutExportCoordinatorTests {
         let f = try recoveryFixture()
         let source = f.directory.appendingPathComponent("source.mp4")
         try Data("source v1".utf8).write(to: source)
+        let modifiedAt = Date(timeIntervalSince1970: 1_600_000_000.125)
+        try FileManager.default.setAttributes([.modificationDate: modifiedAt], ofItemAtPath: source.path)
         let clip = makeNLESaveClip(id: "source", order: 0, sourcePath: source.path,
             startFrame: 0, endFrame: 30, sourceStartFrame: 0, sourceEndFrame: 30, sourceMediaFrameCount: 60)
         func child(clips: [AISSProjectMappedClip]) -> CollectionCutExportCoordinator.PreparedChild {
@@ -245,9 +249,9 @@ struct CollectionCutExportCoordinatorTests {
                 cues: [], subtitles: [], fps: 30, outputFPS: 30,
                 sourceSize: CGSize(width: 320, height: 180), accessURLs: [])
         }
+        var proofs = TaptionFileProofMemo()
         func fingerprint(_ clips: [AISSProjectMappedClip], size: CGSize = CGSize(width: 320, height: 180),
                          cues: [SmartCutSubtitleCue] = []) async throws -> String? {
-            var proofs: [String: BatchCaptionQueueFileProof] = [:]
             return try await CollectionCutExportCoordinator.inputFingerprint(children: [child(clips: clips)],
                 renderSize: size, cues: cues, mediaProofs: &proofs)
         }
@@ -264,6 +268,7 @@ struct CollectionCutExportCoordinatorTests {
         let secondCueFingerprint = try await fingerprint([clip], cues: cueB)
         #expect(firstCueFingerprint != secondCueFingerprint)
         try Data("source v2".utf8).write(to: source)
+        try FileManager.default.setAttributes([.modificationDate: modifiedAt], ofItemAtPath: source.path)
         #expect(try await fingerprint([clip]) != original)
     }
 

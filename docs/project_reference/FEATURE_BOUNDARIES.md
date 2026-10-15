@@ -127,6 +127,28 @@ set.
 - Formatter, model export and footer contract tests own direct proof. Safari
   subtitle-track playback is a separate simulator display gate.
 
+## Shared file and queue policy libraries
+
+- `TaptionFileSupportKit` owns filesystem change stamps, bounded streaming
+  SHA-256 proofs, proof memoization that checks fresh source identity, strict
+  contained relative paths (portable names or literal legacy asset names),
+  bounded metadata reads and deterministic checkpoint
+  digest values. File-change metadata is not a full content-equality proof.
+- The app owns security-scoped access, coordination, atomic publication,
+  deletion, queue/project settings and UI. File proofs keep their existing
+  `byteCount`/`sha256` persisted keys. Checkpoint digest ordering and domain
+  separators stay compatible with current collection revisions.
+- `TaptionCoreEngine` owns UI-free queue phase values, cold-recovery phase
+  mapping, retry-budget admission, elapsed-time arithmetic and monotonic active
+  output progress. App adapters own localized titles, current job identity,
+  checkpoint publication, cancellation, leases and terminal success admission.
+- Fresh stat tokens are shared by waveform and prepared-output reuse. Failed
+  identity lookup cannot admit prepared output or a memoized file proof.
+  Full streaming proofs reject source changes during their read.
+- Package tests prove policy and file contracts; the app's focused tests prove
+  adapter behavior. External providers, physical UI, real codecs, listening and
+  thermal behavior remain independent gates.
+
 ## Temporary/cache storage routing boundary
 
 - `Core/Common/Project/ProjectBrowserSelectionPolicy.swift` normalizes transient

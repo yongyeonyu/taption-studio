@@ -1,4 +1,5 @@
 import CryptoKit
+import TaptionFileSupportKit
 import Foundation
 import Photos
 

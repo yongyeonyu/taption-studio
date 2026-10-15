@@ -1,4 +1,5 @@
 import Foundation
+import TaptionCoreEngine
 
 /// Shared persistence invariants and cold-process recovery, without file I/O.
 nonisolated enum BatchCaptionQueueSnapshotPolicy {
@@ -17,15 +18,11 @@ nonisolated enum BatchCaptionQueueSnapshotPolicy {
 
     static func recovered(_ job: BatchCaptionQueueJob, panelDismissed: Bool = false) -> BatchCaptionQueueJob {
         var result = job
-        if panelDismissed {
-            result.phase = .stopped
-        } else if result.phase == .running {
-            result.phase = .paused
-        }
+        result.phase = TaptionCaptionQueuePolicy.recovered(result.phase, panelDismissed: panelDismissed)
         // Foreground auto-resume belongs only to the same live process.
         result.resumeOnForeground = false
         for index in result.items.indices where result.items[index].phase.isInFlight {
-            result.items[index].phase = .paused
+            result.items[index].phase = TaptionCaptionQueuePolicy.recovered(result.items[index].phase)
         }
         return result
     }

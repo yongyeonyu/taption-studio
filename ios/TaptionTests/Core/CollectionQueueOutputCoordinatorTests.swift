@@ -1,4 +1,6 @@
 import AVFoundation
+import TaptionCoreEngine
+import TaptionFileSupportKit
 import Combine
 import SwiftUI
 import UIKit

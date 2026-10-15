@@ -1,4 +1,6 @@
 import AVFoundation
+import TaptionCoreEngine
+import TaptionFileSupportKit
 import Foundation
 import Testing
 @testable import Taption
@@ -16,6 +18,8 @@ struct BatchCaptionQueueOutputPreparationSessionTests {
     @Test func preparedReuseRequiresMatchingProofRouteAndMedia() throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("prepared-\(UUID()).mov")
         try Data([1, 2, 3]).write(to: file)
+        let modifiedAt = Date(timeIntervalSince1970: 1_600_000_000.125)
+        try FileManager.default.setAttributes([.modificationDate: modifiedAt], ofItemAtPath: file.path)
         defer { try? FileManager.default.removeItem(at: file) }
         let session = BatchCaptionQueueOutputPreparationSession()
         defer { session.invalidate() }
@@ -29,7 +33,10 @@ struct BatchCaptionQueueOutputPreparationSessionTests {
         #expect(hit.subtitles.map(\.text) == ["kept"])
         #expect(try session.prepared(for: id, subtitleOnly: false) == nil)
         #expect(try session.snapshot(for: id) == file)
-        try Data([1, 2, 3, 4]).write(to: file)
+        let writer = try FileHandle(forWritingTo: file)
+        try writer.write(contentsOf: Data([4, 5, 6]))
+        try writer.close()
+        try FileManager.default.setAttributes([.modificationDate: modifiedAt], ofItemAtPath: file.path)
         #expect(try session.prepared(for: id, subtitleOnly: true) == nil)
         let edited = identity(file, item: id.item, proof: "edited")
         #expect(try session.snapshot(for: edited) == nil)

@@ -1,4 +1,6 @@
 import Foundation
+import TaptionCoreEngine
+import TaptionFileSupportKit
 
 nonisolated struct BatchCaptionQueueSubtitleRegenerationInput: Sendable {
     let jobID: UUID

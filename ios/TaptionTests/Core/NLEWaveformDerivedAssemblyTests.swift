@@ -933,6 +933,33 @@ struct NLEWaveformDerivedAssemblyTests {
 
     // MARK: - Model wiring
 
+    @Test func compositionKeyRejectsSameSizeRewriteButRestoresUnchangedTopology() throws {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("nle-waveform-identity-\(UUID().uuidString).mov")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let fixedDate = Date(timeIntervalSince1970: 1_600_000_000.125)
+        try Data(repeating: 0x11, count: 4096).write(to: url)
+        try FileManager.default.setAttributes([.modificationDate: fixedDate], ofItemAtPath: url.path)
+        let original = Self.makeClip(id: "clip_0", order: 0, timelineStartFrame: 0,
+            timelineEndFrame: 300, sourceStartFrame: 0, sourceEndFrame: 300, path: url.path)
+        let trimmed = Self.makeClip(id: "clip_0", order: 0, timelineStartFrame: 0,
+            timelineEndFrame: 210, sourceStartFrame: 0, sourceEndFrame: 210, path: url.path)
+        func key(_ clip: AISSProjectMappedClip) -> String {
+            ContentViewModel.nleMultisourceWaveformCacheKey(clips: [clip], timelineFPS: 30)
+        }
+        let originalKey = key(original)
+        #expect(key(trimmed) != originalKey)
+        #expect(key(original) == originalKey)
+        let handle = try FileHandle(forWritingTo: url)
+        try handle.write(contentsOf: Data(repeating: 0x22, count: 4096))
+        try handle.close()
+        try FileManager.default.setAttributes([.modificationDate: fixedDate], ofItemAtPath: url.path)
+        #expect(key(original) != originalKey)
+        let rewrittenKey = key(original)
+        #expect(key(trimmed) != rewrittenKey)
+        #expect(key(original) == rewrittenKey)
+    }
+
     /// End-to-end proof of the owner's reported fault: after a completed
     /// composition waveform, a trim must present a new waveform without any
     /// extraction — the path that measured 32.9 s / 33.1 s / 35.7 s on device.

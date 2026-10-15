@@ -1,4 +1,6 @@
 import AVFoundation
+import TaptionCoreEngine
+import TaptionFileSupportKit
 import CoreGraphics
 import Foundation
 import TaptionProjectFormatKit

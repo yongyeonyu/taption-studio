@@ -1,4 +1,5 @@
 import Foundation
+import TaptionCoreEngine
 
 nonisolated struct BatchCaptionQueueStageFailure: Error, LocalizedError {
     let stage: AutoCaptionMenuRunStage

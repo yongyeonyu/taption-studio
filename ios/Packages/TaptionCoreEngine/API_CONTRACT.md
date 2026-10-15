@@ -2,7 +2,7 @@
 
 `TaptionCoreEngine` is the UI-free Core Engine library for deterministic frame,
 interval, NLE, subtitle-editing, interaction-budget, cache-allocation, waveform,
-playback, input-routing, surface-placement, color and speech-gating policy
+playback, input-routing, surface-placement, color, speech-gating and caption-queue policy
 calculations. Taption integrates the library as a local Swift Package product.
 The library must not import UIKit, SwiftUI, AppKit, AVFoundation, CoreMedia, or
 the application target. `Foundation` and `CoreGraphics` are the only permitted
@@ -16,7 +16,7 @@ canonical Git tag is `engine-v<version>`, for example `engine-v01.00.00`.
 Create or move that tag only after the corresponding library API and focused
 tests have landed on the integration branch.
 
-The current source contract is `01.26.00`. Its tag and frozen XCFramework are
+The current source contract is `01.27.00`. Its tag and frozen XCFramework are
 published only by the separate engine release gate; until then, source-package
 consumers use the checked-out implementation and the previous frozen artifact
 remains `01.18.00`.
@@ -28,6 +28,15 @@ performance improvements do not require a version bump.
 ## Supported public surfaces
 
 - `TaptionCoreEngineVersion`: contract version and canonical tag name.
+- `TaptionCaptionQueuePhase`, `TaptionCaptionQueueItemPhase` and
+  `TaptionCaptionQueuePolicy`: persisted raw phase values, cold recovery,
+  selection, one-retry admission and finite elapsed-time arithmetic. App DTOs,
+  retry ledger persistence, foreground-resume authority and execution stay in
+  app adapters. Existing raw strings remain unchanged.
+- `TaptionOutputProgressPolicy`: finite, monotonic active progress capped at
+  `0.99`; terminal success alone returns `1`. File delivery and cancellation
+  remain coordinator-owned, and the policy never infers completion from a
+  progress callback.
 - `WaveformPeakResult`: immutable, `Equatable`, `Sendable` waveform result.
 - `WaveformPeaks`: peak reduction, normalization and display downsampling.
 - `WaveformPeakPersistenceCapPolicy`: persisted-peak byte and cap policy.

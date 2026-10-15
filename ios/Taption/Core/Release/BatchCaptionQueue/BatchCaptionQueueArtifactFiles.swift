@@ -1,5 +1,5 @@
-import CryptoKit
 import Foundation
+import TaptionFileSupportKit
 
 /// Verified artifact bytes. Mutations remain serialized by the queue actor.
 nonisolated enum BatchCaptionQueueArtifactFiles {
@@ -32,18 +32,7 @@ nonisolated enum BatchCaptionQueueArtifactFiles {
     }
 
     static func proof(at url: URL) throws -> BatchCaptionQueueFileProof {
-        let handle = try FileHandle(forReadingFrom: url)
-        defer { try? handle.close() }
-        var hasher = SHA256()
-        var byteCount: Int64 = 0
-        while true {
-            try Task.checkCancellation()
-            guard let bytes = try handle.read(upToCount: 65_536), !bytes.isEmpty else { break }
-            hasher.update(data: bytes)
-            byteCount += Int64(bytes.count)
-        }
-        return BatchCaptionQueueFileProof(byteCount: byteCount,
-            sha256: hasher.finalize().map { String(format: "%02x", $0) }.joined())
+        try TaptionFileIntegrity.proof(at: url)
     }
 
     static func replaceOwnedFile(from source: URL, at destination: URL, fileManager: FileManager,

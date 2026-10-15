@@ -1,6 +1,8 @@
 import AVFoundation
+import TaptionFileSupportKit
 import Combine
 import Foundation
+import TaptionCoreEngine
 import UIKit
 
 /// Explicit exports from completed queue cards. The queue's automatic delivery
@@ -42,7 +44,11 @@ final class CollectionQueueOutputCoordinator: ObservableObject {
         activity = .init(stage: stage, filename: filename, position: position, total: total,
             stageStartedAt: changed ? Date() : activity?.stageStartedAt ?? Date(),
             completedFrames: frames, totalFrames: totalFrames, detail: detail)
-        if let value, value.isFinite { progress = max(progress, min(1, max(0, value))) }
+        if stage == .completed {
+            progress = TaptionOutputProgressPolicy.terminal(previous: progress, succeeded: true)
+        } else if let value {
+            progress = TaptionOutputProgressPolicy.active(candidate: value, previous: progress)
+        }
         let bucket = Int(progress * 20)
         if changed || bucket != lastLoggedProgressBucket {
             lastLoggedProgressBucket = bucket
@@ -213,7 +219,8 @@ final class CollectionQueueOutputCoordinator: ObservableObject {
                     } else if request.kind == .subtitleVideo {
                         guard !plan.subtitles.isEmpty else {
                             skippedWithoutSubtitles = true
-                            self.progress = outputProgress(index, 1)
+                            self.progress = TaptionOutputProgressPolicy.active(
+                                candidate: outputProgress(index, 1), previous: self.progress)
                             continue
                         }
                         stage = "rendering_subtitle_video"
@@ -334,7 +341,8 @@ final class CollectionQueueOutputCoordinator: ObservableObject {
                         "filename": .string(outputURL.lastPathComponent),
                         "current": .int(index + 1), "total": .int(batchCount)
                     ])
-                    self.progress = outputProgress(index, 1)
+                    self.progress = TaptionOutputProgressPolicy.active(
+                        candidate: outputProgress(index, 1), previous: self.progress)
                 }
                 self.publish(.completed, filename: self.activity?.filename ?? "", position: batchCount,
                     total: batchCount, progress: 1)

@@ -1,4 +1,5 @@
 import SwiftUI
+import TaptionCoreEngine
 
 /// Observes only queue presentation. Ordinary editor events cannot displace
 /// the current file/range while this queue owns an active or paused execution.

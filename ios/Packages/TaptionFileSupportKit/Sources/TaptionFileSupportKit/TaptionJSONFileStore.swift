@@ -71,4 +71,9 @@ public enum TaptionJSONFileStore: Sendable {
         let data = try Data(contentsOf: url)
         return try makeDecoder().decode(type, from: data)
     }
+
+    public static func read<T: Decodable>(_ type: T.Type, from url: URL, maximumBytes: Int) throws -> T {
+        let data = try TaptionBoundedFileReader.read(at: url, maximumBytes: maximumBytes)
+        return try makeDecoder().decode(type, from: data)
+    }
 }

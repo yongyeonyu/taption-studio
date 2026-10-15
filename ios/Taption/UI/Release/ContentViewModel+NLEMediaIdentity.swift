@@ -153,6 +153,9 @@ extension ContentViewModel {
             ].joined(separator: ":")
         }
         let fileURL = sourceURL.standardizedFileURL
+        if let identity = WaveformAsyncLoader.canonicalMediaCacheKey(for: fileURL) {
+            return Self.cacheEscaped(identity)
+        }
         let resourceValues = try? fileURL.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
         let fileSize = resourceValues?.fileSize ?? 0
         let modifiedAt = Int((resourceValues?.contentModificationDate?.timeIntervalSince1970 ?? 0).rounded())

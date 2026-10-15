@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import TaptionFileSupportKit
 
 nonisolated enum WaveformMemoryCacheSheddingPolicy {
     static func removalCount(
@@ -2367,14 +2368,14 @@ enum WaveformAsyncLoader {
         guard fileURL.isFileURL else {
             return nil
         }
-        let resourceValues = try? fileURL.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
-        let fileSize = resourceValues?.fileSize ?? 0
-        let modifiedAt = Int((resourceValues?.contentModificationDate?.timeIntervalSince1970 ?? 0).rounded())
+        // URL resource values can retain old metadata. A fresh stat also keeps
+        // subsecond changes and detects an in-place rewrite whose mtime was
+        // restored, without reading a multi-gigabyte source on the edit path.
+        guard let stamp = try? TaptionFileChangeStamp.read(at: fileURL) else { return nil }
         return memoizedCacheKey(base: [
-            "file",
+            "file_stat_v1",
             fileURL.path,
-            String(fileSize),
-            String(modifiedAt)
+            stamp.token
         ].joined(separator: "|"))
     }
 
@@ -2385,11 +2386,13 @@ enum WaveformAsyncLoader {
     }
 
     /// The canonical original-media identity key the disk/memory caches use for a
-    /// plain file source — file identity only (standardized path + byte size +
-    /// mtime), never a cut list or NLE composition. Exposed so the project-bundled
+    /// plain file source — fresh filesystem identity and change metadata,
+    /// never a cut list or NLE composition. Exposed so the project-bundled
     /// waveform asset can fingerprint by original media identity: a pure
     /// split/reorder/trim of that one source keeps the same key, while a genuine
-    /// media change (different bytes / mtime) yields a new key that fails closed.
+    /// media rewrite/replacement rekeys even when size and mtime are retained.
+    /// This is a filesystem change token, not a proof of full content equality;
+    /// external providers that do not maintain change metadata need separate proof.
     nonisolated static func canonicalMediaCacheKey(for url: URL) -> String? {
         cacheKey(for: url)
     }

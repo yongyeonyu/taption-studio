@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import TaptionFileSupportKit
 
 /// Transient, revocable cache for one Start intent. Native project proofs remain
 /// authoritative; immutable cut-input copies and metadata are only derivatives.
@@ -131,15 +132,11 @@ final class BatchCaptionQueueOutputPreparationSession {
     private static func mediaIdentity(_ child: Child) -> [String: String]? {
         var result: [String: String] = [:]
         for asset in child.assets {
-            guard let url = (asset as? AVURLAsset)?.url, url.isFileURL,
-                  let values = try? FileManager.default.attributesOfItem(atPath: url.resolvingSymlinksInPath().path),
-                  values[.type] as? FileAttributeType == .typeRegular,
-                  let size = values[.size] as? NSNumber,
-                  let date = values[.modificationDate] as? Date,
-                  let inode = values[.systemFileNumber] as? NSNumber else { return nil }
+            guard let url = (asset as? AVURLAsset)?.url,
+                  let stamp = try? TaptionFileChangeStamp.read(at: url) else { return nil }
             // URL resourceValues may retain a prior stat across an in-place edit.
             // A fresh filesystem lookup must see the source change immediately.
-            result[url.resolvingSymlinksInPath().path] = "\(inode)|\(size)|\(date.timeIntervalSince1970)"
+            result[url.resolvingSymlinksInPath().path] = stamp.token
         }
         return result
     }

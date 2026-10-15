@@ -1,4 +1,5 @@
 import AVFoundation
+import TaptionCoreEngine
 import Foundation
 import Testing
 @testable import Taption
