@@ -720,3 +720,9 @@
 - 정상 종료→stopped readback/감사본 일치→queue 정확 파일 복원→byte readback→embedded queue와 child순서를 동기화한 collection 정확 파일 복원→byte readback→재실행으로 처리했다. 디렉터리 삭제 옵션은 사용하지 않았다. 원본 프로젝트/외부 영상 파일을 수정하지 않았다.
 - 복원 큐21 active/0 archived, collection21 children. 21 payload·북마크·child기록·projectRelativePath 보존, 설치 전 전체 JSON 의미 일치. queue SHA256 2b3303397d3f86d315060665269c84ca6679be5330685cdf89acab1bd3af7821, collection SHA256 1e9201ab411f077208029b70aa2bdcae1606f579979bb62c7d1c18af439fa4e9. Device Hub 재실행21/21·0074 실제 미리보기 F0/47 확인. 외부 LumaFusion 원본의 독립 전체 재읽기는 하지 않았다.
 - 근거: ios/Reports/ALL015R481/ipad337-queue-input-audit/{queue-input-audit.md,minimal-restore-diff.json,restore-verdict.json,restored-queue-readback.json,restored-collection-readback.json}. 원본142개 분류는 완료2·대체1·부분93·미증명21·환경25를 유지하며 미완료 항목을 제거하지 않았다.
+
+### DEV015F494 · iPad TestFlight337 사용자 설치·실행 확인 (2026-10-15)
+
+- 대표님이 TestFlight 설치를 직접 수행하고 설치 완료를 알렸다. Device Hub에서 다운로드 진행 화면의00.03.33(337), 설치 후 Taption 도움말의 세부 버전 화면과 TestFlight 복귀 표시를 관측했다. 설치 수행자를 에이전트로 기록하지 않는다.
+- 설치 후 수집한 `app_launched` timestamp2026-10-15T04:09:04.792Z, sessionEEFA8CAA-39C8-4C59-BDCA-92CF7D091557: version00.03.33/build337/fullSHA e936b885f7eb0d79ad0217b9891de69c7662fc4c 일치 PASS. 이전 개발 설치 로그와 구분했다.
+- iPad TestFlight 다운로드·설치·실행·버전/SHA 게이트만 완료했다. VAD/최근 프로젝트/자동저장/전체 큐 출력/청취 등 나머지 기준은 유지한다. iPhone337 검증도 미완료다. 근거 `ios/Reports/ALL015R481/ipad337-testflight/readback-verdict.json` 및 같은 폴더의 raw log.

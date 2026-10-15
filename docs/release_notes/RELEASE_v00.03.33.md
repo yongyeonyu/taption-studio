@@ -20,7 +20,7 @@
 
 ## Evidence status
 
-- 337 후보 e936b885f7eb0d79ad0217b9891de69c7662fc4c의 버전/checkpoint1개·device Debug·Release archive/서명·iPad 설치/실행 fullSHA 확인을 완료했다. TestFlight337은 VALID/READY_FOR_BETA_TESTING이며 Internal 그룹·테스터1명 가시성을 확인했다. 클라이언트 다운로드와 배포본 실행, 아래 명시된 실제 동작은 별도 미완료다. 근거 `ios/Reports/ALL015R481/release337/` 및 `test.md`.
+- 337 후보 e936b885f7eb0d79ad0217b9891de69c7662fc4c의 버전/checkpoint1개·device Debug·Release archive/서명·iPad 설치/실행 fullSHA 확인을 완료했다. TestFlight337은 VALID/READY_FOR_BETA_TESTING이며 Internal 그룹·테스터1명 가시성을 확인했다. iPad TestFlight337은 사용자가 직접 설치·열기 후 Device Hub 버전 화면과04:09:04Z 실행 로그 fullSHA 일치로 확인했다. 아래 명시된 추가 실제 동작과 iPhone337은 별도 미완료다. 근거 `ios/Reports/ALL015R481/release337/` 및 `test.md`.
 - 동결 소스009a007cc의 R22 최근 경로32개, R19 VAD4selector/10case, R21 대기열10개, R4 회전/접기 실제 UI1개 PASS를 해시 일치로 재사용한다. R8 출력 대상 iPad→MacBook→iPad 선택 및 대비, R23 registry2개, R10 도움말21/28 실제 탐색2개 PASS. 07/17 및28전체 동작은 미완료다.
 
 - 정적 버전 검사와 `TaptionTests/TaptionTests/versionMatchesCurrentReleaseCheckpoint()` 실제 1개 실행 PASS. `checkpoint336-tests.json`에 정확한 실행 노드를 보존했다.
