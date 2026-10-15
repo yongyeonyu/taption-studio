@@ -422,6 +422,8 @@ extension ContentViewModel {
         }
         let projectUserSettings = try? TaptionFCPXMLProjectAssetsReader
             .validatedProjectUserSettings(for: url)
+        let recognitionBaseline = try? TaptionFCPXMLProjectAssetsReader
+            .validatedRecognitionBaseline(for: url)
 
         let srtURL = TaptionFCPXMLProjectWriter.srtSidecarURL(for: url)
         let srtData = (try? Data(contentsOf: srtURL)) ?? Data()
@@ -496,6 +498,7 @@ extension ContentViewModel {
                 projectAssetStateWasReset: false,
                 persistsSourceProject: true,
                 isFastPath: true,
+                recognitionBaseline: recognitionBaseline,
                 preparedTimelinePresentation: preparedPresentation
             ),
             diagnostics: ValidatedFrameSidecarOpenDiagnostics(

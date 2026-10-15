@@ -4,13 +4,27 @@
 
 ## ALL015R481
 
+- 이번 후보 대조: `ios/Reports/ALL015R481/remote337-r1/runtime-verdict.md` (337, 설치 소스 SHA `e936b885f7eb0d79ad0217b9891de69c7662fc4c`, iPad Pro 12.9 6세대). 부분 통과 범위와 남은 조건을 분리한다.
+
 - 대조 근거: `ios/Reports/ALL015R481/scope.json`, `ios/Reports/DEV014R480/`, `ios/Reports/ALL015R481/`, `ios/Reports/IPD012R423/`, `ios/Reports/IPD012R423/result.md`, `ios/Reports/RUN012T409/result.md`, `ios/Reports/IPD002V284/physical-target-proof.json`, `ios/Reports/ALL015R481/ipad337-testflight/readback-verdict.json`, `ios/Reports/ALL015R481/mixed335-output/recovery/final-original-restoration-verdict.json`, `ios/Reports/ALL015R481/mixed335-output/recovery/icloud-backup-empty.png`
 
 ## QUE015I495
 
+- 이번 후보 대조: `ios/Reports/ALL015R481/remote337-r1/runtime-verdict.md` (337, 설치 소스 SHA `e936b885f7eb0d79ad0217b9891de69c7662fc4c`, iPad Pro 12.9 6세대). 부분 통과 범위와 남은 조건을 분리한다.
+
 - 대조 근거: `ios/Reports/ALL015R481/ipad337-queue-input-audit/`
 
+## PRJ015B496
+
+- 대조 근거: `ios/Reports/ALL015R481/remote337-r1/baseline-audit.md`, `ios/Reports/ALL015R481/remote337-r1/baseline-recovery/verdict.json`, `ios/Reports/ALL015R481/remote337-r1/baseline-repro-saved/`, `ios/Reports/ALL015R481/remote337-r1/project1-save-events.json`, `ios/Reports/ALL015R481/remote337-r1/baseline-swift-parse.log`. 최근 열기 누락은 소스로 확정했고 사용자 원본 복구 readback은 통과했다. R24는 재빌드 중 가용 공간이 8GiB 아래로 내려가 안전 중단(exit 75)됐으며 테스트는 실행되지 않았다. 컴파일 결함 판정이 아니다. 추가 정리 후 20.05GiB에서 R25를 재개해 정확 3개 selector/3개 실행 PASS를 확인했다. `ios/Reports/ALL015R481/focused-r25-verdict.json`에 실제 실행 노드와 소스 해시를 남겼다. 338 버전 validator/checkpoint 정확 1개 실행 PASS(`ios/Reports/ALL015R481/checkpoint338-verdict.json`). 수정 후보 실기기 동작은 별도 미완료다. 근거 `ios/Reports/ALL015R481/focused-r24-disk-runtime.json`, `ios/Reports/ALL015R481/focused-r25-disk-preflight.jsonl`.
+
+## CLN015D497
+
+- 대조 근거: `ios/Reports/CLN015D497/cleanup.json`, `ios/Reports/CLN015D497/module-cleanup.json`. Taption 소유의 비활성 Build 및 모듈 캐시를 삭제했다. 종료된 검증용 시뮬레이터 3개의 앱/공유/설정/Media 자료 1,139개 파일(174,012,045 bytes)을 SHA 검증해 보존한 뒤 환경을 재생성했다. 물리 기기·NAS 원본·프로젝트 복구 사본은 유지했다. 소스 변경 파일 해시가 일치하고 R25 시작 여유 공간은 20.05GiB였다. 추가 근거 `ios/Reports/CLN015D497/simulator-preservation/verdict.json`, `ios/Reports/CLN015D497/simulator-erase-results.json`, `ios/Reports/CLN015D497/post-cleanup.json`. APFS와 스왑 변동이 있어 폴더 논리 크기를 실제 회수 공간으로 합산하지 않는다. NAS Porsche 원본과 로컬 사본의 전체 SHA-256을 재검증하고 열린 파일이 없는 로컬 중복 영상 13,179,016,828 bytes를 삭제했다. 원본은 그대로 유지되며 삭제 직후 여유는 30.11GiB다. `ios/Reports/CLN015D497/porsche-cache-cleanup.json`, `result.md`. R25 소스 빌드 및 정확 3개 검사 PASS로 정리·검사 재개 항목을 완료 처리했다. 후속 후보 배포는 별도 판정한다.
+
 ## PRJ015R493
+
+- 이번 후보 대조: `ios/Reports/ALL015R481/remote337-r1/runtime-verdict.md` (337, 설치 소스 SHA `e936b885f7eb0d79ad0217b9891de69c7662fc4c`, iPad Pro 12.9 6세대). 부분 통과 범위와 남은 조건을 분리한다.
 
 - 대조 근거: `ios/Reports/ALL015R481/focused-r22-verdict.json`
 
@@ -18,19 +32,15 @@
 
 - 대조 근거: `ios/Reports/ALL015R481/focused-r19-verdict.json`
 
-## PRJ015C490
-
-- 대조 근거: `ios/Reports/ALL015R481/group335-physical/autosave-repeat-1/reproduction.md`, `ios/Reports/ALL015R481/focused-r17-verdict.json`
-
-## VAD015P489
-
-- 대조 근거: `ios/Reports/ALL015R481/ipad334-vad-checkpoint/`, `ios/Reports/ALL015R481/focused-r15-verdict.json`
-
 ## PRJ015A488
+
+- 이번 후보 대조: `ios/Reports/ALL015R481/remote337-r1/runtime-verdict.md` (337, 설치 소스 SHA `e936b885f7eb0d79ad0217b9891de69c7662fc4c`, iPad Pro 12.9 6세대). 부분 통과 범위와 남은 조건을 분리한다.
 
 - 대조 근거: `ios/Reports/ALL015R481/group335-physical/save-events.json`, `ios/Reports/ALL015R481/focused-r15-verdict.json`
 
 ## PRJ015G487
+
+- 이번 후보 대조: `ios/Reports/ALL015R481/remote337-r1/runtime-verdict.md` (337, 설치 소스 SHA `e936b885f7eb0d79ad0217b9891de69c7662fc4c`, iPad Pro 12.9 6세대). 부분 통과 범위와 남은 조건을 분리한다.
 
 - 대조 근거: `ios/Reports/ALL015R481/group334-physical/`, `ios/Reports/ALL015R481/focused-r13-selector-verdict.json`
 
@@ -44,9 +54,13 @@
 
 ## QUE014R476
 
+- 이번 후보 대조: `ios/Reports/ALL015R481/remote337-r1/runtime-verdict.md` (337, 설치 소스 SHA `e936b885f7eb0d79ad0217b9891de69c7662fc4c`, iPad Pro 12.9 6세대). 부분 통과 범위와 남은 조건을 분리한다.
+
 - 대조 근거: `ios/Reports/QUE014R476/`, `ios/Reports/QUE014R476/result.md`, `ios/Reports/DEV014R477/device-verdict.json`
 
 ## QEP014R459
+
+- 이번 후보 대조: `ios/Reports/ALL015R481/remote337-r1/runtime-verdict.md` (337, 설치 소스 SHA `e936b885f7eb0d79ad0217b9891de69c7662fc4c`, iPad Pro 12.9 6세대). 부분 통과 범위와 남은 조건을 분리한다.
 
 - 대조 근거: `ios/Reports/QEP014A474/`, `ios/Reports/QEP014A474/result.md`, `ios/Reports/QEP014R459/`, `ios/Reports/QEP014R459/result.md`
 
@@ -56,6 +70,8 @@
 
 ## VAD014V463
 
+- 이번 후보 대조: `ios/Reports/ALL015R481/remote337-r1/runtime-verdict.md` (337, 설치 소스 SHA `e936b885f7eb0d79ad0217b9891de69c7662fc4c`, iPad Pro 12.9 6세대). 부분 통과 범위와 남은 조건을 분리한다.
+
 - 대조 근거: `ios/Reports/VAD014V463/`, `ios/Reports/VAD014V463/result.md`
 
 ## SGF014U462
@@ -64,9 +80,13 @@
 
 ## QFL014T461
 
+- 이번 후보 대조: `ios/Reports/ALL015R481/remote337-r1/runtime-verdict.md` (337, 설치 소스 SHA `e936b885f7eb0d79ad0217b9891de69c7662fc4c`, iPad Pro 12.9 6세대). 부분 통과 범위와 남은 조건을 분리한다.
+
 - 대조 근거: `ios/Reports/QFL014T461/result.md`, `ios/Reports/QEX014P458/`, `ios/Reports/QEX014P458/result.md`, `ios/Reports/QUE013U441/result.md`, `ios/Reports/QEX013P429/`, `ios/Reports/QEX013P429/result.md`
 
 ## MNU014S460
+
+- 이번 후보 대조: `ios/Reports/ALL015R481/remote337-r1/runtime-verdict.md` (337, 설치 소스 SHA `e936b885f7eb0d79ad0217b9891de69c7662fc4c`, iPad Pro 12.9 6세대). 부분 통과 범위와 남은 조건을 분리한다.
 
 - 대조 근거: `ios/Reports/MNU014S460/`, `ios/Reports/MNU014S460/result.md`, `ios/Reports/REV003R302/`, `ios/Reports/ALL015R481/ipad337-readback-proof.json`
 
@@ -87,6 +107,8 @@
 - 대조 근거: `ios/Reports/QRT013F452/result.md`, `ios/Reports/ALL015R481/retry-device330-verdict.json`
 
 ## QCP013E451
+
+- 이번 후보 대조: `ios/Reports/ALL015R481/remote337-r1/runtime-verdict.md` (337, 설치 소스 SHA `e936b885f7eb0d79ad0217b9891de69c7662fc4c`, iPad Pro 12.9 6세대). 부분 통과 범위와 남은 조건을 분리한다.
 
 - 대조 근거: 기존 현재 조건은 `temp.md`에 있으며, 해당 실기기 실행 근거를 새로 확보해야 합니다.
 
@@ -115,6 +137,8 @@
 - 대조 근거: `ios/Reports/SIL013C430/result.md`
 
 ## QSV013M428
+
+- 이번 후보 대조: `ios/Reports/ALL015R481/remote337-r1/runtime-verdict.md` (337, 설치 소스 SHA `e936b885f7eb0d79ad0217b9891de69c7662fc4c`, iPad Pro 12.9 6세대). 부분 통과 범위와 남은 조건을 분리한다.
 
 - 대조 근거: `ios/Reports/QSV013M428/`, `ios/Reports/QSV013M428/result.md`
 

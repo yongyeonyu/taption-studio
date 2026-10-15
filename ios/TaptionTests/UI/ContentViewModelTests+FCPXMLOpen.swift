@@ -1591,6 +1591,7 @@ extension ContentViewModelTests {
         selectedClipIndex: Int,
         playheadFrame: Int,
         markers: [TaptionProjectMarkerRecord] = [],
+        wordCorrectionRecognitionBaseline: WordCorrectionRecognitionBaseline? = nil,
         persistedSidecarSubtitles: [SubtitleSegment]? = nil
     ) throws -> (url: URL, expected: FrameSidecarOpenExpectation) {
         func atFrame(_ frame: Int) -> TimeInterval { (Double(frame) + 0.5) / 30.0 }
@@ -1626,7 +1627,8 @@ extension ContentViewModelTests {
         let projectURL = dir.appendingPathComponent("FrameSidecar.fcpxml")
         _ = try TaptionFCPXMLProjectWriter().write(
             to: projectURL, video: video, subtitles: subtitles, clips: clips,
-            environment: env, styleSettings: SubtitleStyleSettings(), markers: markers
+            environment: env, styleSettings: SubtitleStyleSettings(), markers: markers,
+            wordCorrectionRecognitionBaseline: wordCorrectionRecognitionBaseline
         )
 
         // Ground truth via the canonical slow path (no frame sidecar exists yet).
@@ -1668,6 +1670,67 @@ extension ContentViewModelTests {
         )
         #expect(saved)
         return (projectURL, expected)
+    }
+
+    /// Recent-project opening applies the shared validated-frame plan directly,
+    /// so the plan must carry optional app assets such as the recognition baseline.
+    @Test func recentFCPXMLSidecarOpenRetainsRecognitionBaselineThroughSaveAndReopen() async throws {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory
+            .appendingPathComponent("FCPXMLFastPathBaseline-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: dir) }
+        let videoURL = dir.appendingPathComponent("baseline_source.mov")
+        try await makeTinyNLEVideo(at: videoURL, frameCount: 60)
+        func atFrame(_ frame: Int) -> TimeInterval { (Double(frame) + 0.5) / 30.0 }
+        let subtitles = [
+            SubtitleSegment(index: 1, start: atFrame(2), end: atFrame(18), text: "First line"),
+            SubtitleSegment(index: 2, start: atFrame(20), end: atFrame(40), text: "Second line")
+        ]
+        let baseline = WordCorrectionRecognitionBaseline.capture(
+            subtitles,
+            mediaIdentity: videoURL.standardizedFileURL.absoluteString,
+            generationID: UUID(),
+            language: "en",
+            fps: 30
+        )
+        let (url, _) = try stageValidatedFrameSidecarProject(
+            dir: dir,
+            videoURL: videoURL,
+            clipCount: 2,
+            framesPerClip: 30,
+            subtitles: subtitles,
+            selectedClipIndex: 1,
+            playheadFrame: 33,
+            wordCorrectionRecognitionBaseline: baseline
+        )
+
+        let resolution = await Task.detached(priority: .userInitiated) {
+            ContentViewModel.resolveValidatedFrameSidecarOpenPlan(url: url)
+        }.value
+        guard case .opened(let plan, _) = resolution else {
+            Issue.record("validated recent-project plan must resolve")
+            return
+        }
+        #expect(plan.isFastPath)
+        #expect(plan.recognitionBaseline == baseline)
+
+        let model = ContentViewModel(previewMode: false)
+        defer {
+            model.tearDownPlaybackObservers()
+            model.clearNLETimeline()
+        }
+        model.applyOpenedFCPXMLProject(plan)
+        #expect(model.wordCorrectionLearning.baseline == baseline)
+        #expect(await model.saveProjectAsFCPXML(to: url, reason: "recent_baseline_roundtrip", silent: true))
+        #expect(try TaptionFCPXMLProjectAssetsReader.validatedRecognitionBaseline(for: url) == baseline)
+
+        let reopenedResolution = ContentViewModel.resolveValidatedFrameSidecarOpenPlan(url: url)
+        guard case .opened(let reopenedPlan, _) = reopenedResolution else {
+            Issue.record("saved project must reopen through the validated sidecar plan")
+            return
+        }
+        #expect(reopenedPlan.recognitionBaseline == baseline)
     }
 
     /// The valid fast path opens the project with ZERO FCPXML parse/reconstruct and

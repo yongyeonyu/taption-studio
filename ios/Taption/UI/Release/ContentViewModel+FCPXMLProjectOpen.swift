@@ -98,9 +98,7 @@ extension ContentViewModel {
         // parse/reconstruct and ZERO `SRTParser` parsing. Any missing / stale /
         // corrupt / cross-generation / foreign / hash-mismatched bundle returns nil
         // and falls through to the canonical parse slow path below (fail-closed).
-        if var fastPlan = makeValidatedFrameSidecarOpenPlan(url: url) {
-            fastPlan.recognitionBaseline = try? TaptionFCPXMLProjectAssetsReader
-                .validatedRecognitionBaseline(for: url)
+        if let fastPlan = makeValidatedFrameSidecarOpenPlan(url: url) {
             phaseStartedUptime = logProjectOpenMainActorPhase(
                 "validated_frame_sidecar_plan",
                 source: "fcpxml_project_open",
