@@ -19,7 +19,9 @@
 - 337 iPad 실측의 그룹 자식 자동 저장 두 번·cold reopen, VAD24 구간 보존·표시·프로젝트 전환, 독립 큐 no-audio 조기 종료·파일별 3종 출력은 기존 근거를 재사용한다. `ios/Reports/ALL015R481/remote337-r1/runtime-verdict.md`, `output-verdict.md`, `autosave-verdict.md` 및 `test.md`.
 - 설치 전 변경 자료 206개 파일 해시와 독립 프로젝트 manifest 7개 항목이 일치한다. `ios/Reports/ALL015R481/pre338/current-backup-verdict.json`, `baseline-fixture-before-verdict.json`.
 - 338 버전 validator와 정확 checkpoint 1개 실행 PASS. `ios/Reports/ALL015R481/checkpoint338-verdict.json`.
-- 338 clean main/원격 SHA, Release archive·서명, iPad 설치·실행·full SHA, 최근 열기 저장 동작, TestFlight 업로드·처리·Internal 가시성·클라이언트 설치는 각각 새 근거로 판정한다. 후보 생성 시점에는 미완료다.
+- 338 후보 `02d97219f010e0ae95deb9c45fbd78f28c9c4671`의 clean main/원격 SHA, Release archive·서명(554초), iPad 설치·실행·full SHA와 배포 IPA provenance를 확인했다. `ios/Reports/ALL015R481/release338/archive-verdict.json`, `ipa-verdict.json`, `ipad338-readback-proof.json`. 이후 문서 커밋은 설치 앱의 소스 SHA로 표시하지 않는다.
+- 설치 후 19,749개 파일 경로 누락 없음, 원본/독립 프로젝트 81개 SHA 동일, 큐·컬렉션 JSON과 일반 설정 보존을 확인했다. 최근 경로/북마크의 앱 컨테이너 갱신과 생성 파형 캐시 차이는 별도 기록했다. `ios/Reports/ALL015R481/post338-preservation/verdict.json`.
+- Device Hub는 주 창의 noWindowsAvailable, 별도 창/화면 공유 재연결 후 입력 미전달과 대표님 직접 클릭 무반응으로 최근 열기 저장 검증과 TestFlight 클라이언트 설치가 미입증이다. `ios/Reports/ALL015R481/release338/ui-limitation.json`. 338 TestFlight 업로드·처리 VALID/IN_BETA_TESTING, Internal 그룹 연결·테스터 1명 가시성을 확인했다. `ios/Reports/ALL015R481/delivery338-verdict.json`, `release338/asc-group338.json`. 클라이언트 다운로드·실행은 별도 미입증이다.
 
 ## Candidate-specific unproved gates
 
