@@ -73,6 +73,14 @@ Cross-dissolves remain an interval decision: distributed edge-trajectory loss
 and replacement across multiple frames resolves to one midpoint instead of a
 series of hard boundaries.
 
+Known limitation (CUT015E): the gradual-transition detector is enabled only at
+engine `+10`, which the product ladder does not expose, so the app does not
+detect cross-dissolves. At `+10`, neither v1.3.4 nor v1.4.0 detected any
+constructed dissolve (0 of 12, 8 to 40 frames at 59.94 fps, at any frame
+inside the transition) or the two synthetic-ladder dissolves. The `+10`
+dissolve meaning in this contract is therefore an unmet target, not a verified
+capability.
+
 ## Level ladder
 
 | Level | Minimum newly accepted edit |

@@ -2509,8 +2509,11 @@ final class DenseEdgeFlowAnalyzer {
         return upper
     }
 
-    /// Hoare-style quickselect. On return `values[rank]` is the rank-th
-    /// smallest element and every element before it is less than or equal.
+    /// Quickselect. On return `values[rank]` is the rank-th smallest element
+    /// and every element before it is less than or equal. The three-way
+    /// partition keeps runs of equal values linear: a two-way partition was
+    /// quadratic when most samples were equal (identical or static frames
+    /// produce all-zero flow), which made a static pair cost seconds.
     static func selectOrderStatistic(_ values: inout [Float], rank: Int) -> Float {
         var low = 0
         var high = values.count - 1
@@ -2522,14 +2525,31 @@ final class DenseEdgeFlowAnalyzer {
                 if buffer[high] < buffer[low] { buffer.swapAt(high, low) }
                 if buffer[middle] < buffer[high] { buffer.swapAt(middle, high) }
                 let pivot = buffer[high]
-                var store = low
-                for index in low ..< high where buffer[index] < pivot {
-                    buffer.swapAt(index, store)
-                    store += 1
+                // [low, lessEnd) < pivot, [lessEnd, greaterStart) == pivot,
+                // [greaterStart, high] > pivot.
+                var lessEnd = low
+                var index = low
+                var greaterStart = high + 1
+                while index < greaterStart {
+                    let value = buffer[index]
+                    if value < pivot {
+                        buffer.swapAt(index, lessEnd)
+                        lessEnd += 1
+                        index += 1
+                    } else if value > pivot {
+                        greaterStart -= 1
+                        buffer.swapAt(index, greaterStart)
+                    } else {
+                        index += 1
+                    }
                 }
-                buffer.swapAt(store, high)
-                if store == rank { return }
-                if store < rank { low = store + 1 } else { high = store - 1 }
+                if rank < lessEnd {
+                    high = lessEnd - 1
+                } else if rank >= greaterStart {
+                    low = greaterStart
+                } else {
+                    return
+                }
             }
         }
         return values[rank]

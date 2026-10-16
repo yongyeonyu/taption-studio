@@ -1,6 +1,6 @@
 import CoreVideo
 import XCTest
-@testable import TaptionCutAnalysisKit
+@_spi(Tuning) @testable import TaptionCutAnalysisKit
 
 final class DenseEdgeFlowAnalyzerTests: XCTestCase {
     func testBackgroundSafePreferenceConfiguresVisionForCPUExecution() throws {
@@ -525,8 +525,10 @@ final class DenseEdgeFlowAnalyzerTests: XCTestCase {
 
     func testProductionSparseNominationBuildsHiddenPriorAndForcesOnePostPair() throws {
         let analyzer = try DenseEdgeFlowAnalyzer()
+        // Positional cadence nominations are sealed v1.3.4 behaviour.
         let nominator = CutFlowCandidateNominator(
-            level: try XCTUnwrap(CutAnalysisLevel(rawValue: -10))
+            level: try XCTUnwrap(CutAnalysisLevel(rawValue: -10)),
+            options: .legacyV134
         )
         XCTAssertNil(
             try analyzer.append(
@@ -594,8 +596,10 @@ final class DenseEdgeFlowAnalyzerTests: XCTestCase {
 
     func testLocalizedNonprovisionalNominationForcesOnlyOnePostPair() throws {
         let analyzer = try DenseEdgeFlowAnalyzer()
+        // Positional cadence nominations are sealed v1.3.4 behaviour.
         let nominator = CutFlowCandidateNominator(
-            level: try XCTUnwrap(CutAnalysisLevel(rawValue: -10))
+            level: try XCTUnwrap(CutAnalysisLevel(rawValue: -10)),
+            options: .legacyV134
         )
         let localized = LocalPatch(
             seed: 109,
@@ -963,6 +967,29 @@ final class DenseEdgeFlowAnalyzerTests: XCTestCase {
         }
     }
 
+    func testOrderStatisticSelectionMatchesSortWithDuplicateHeavySamples() {
+        let count = DenseEdgeFlowAnalyzer.analysisWidth * DenseEdgeFlowAnalyzer.analysisHeight
+        var generator = SystemRandomNumberGenerator()
+        let inputs: [[Float]] = [
+            Array(repeating: 0, count: count),
+            (0 ..< count).map { $0.isMultiple(of: 10) ? Float($0 % 97) * 0.01 : 0 },
+            (0 ..< count).map { Float($0 % 4) },
+            (0 ..< 4_096).map { _ in Float.random(in: -3 ... 3, using: &generator) },
+            [2, 1],
+            [5],
+        ]
+        for input in inputs {
+            let sorted = input.sorted()
+            for rank in Set([0, input.count / 2, input.count - 1]) {
+                var buffer = input
+                let selected = DenseEdgeFlowAnalyzer.selectOrderStatistic(&buffer, rank: rank)
+                XCTAssertEqual(selected, sorted[rank])
+                XCTAssertTrue(buffer[..<rank].allSatisfy { $0 <= selected })
+                XCTAssertEqual(buffer.sorted(), sorted)
+            }
+        }
+    }
+
     func testPlusTenNominatorRunsVisionForEveryAdjacentPair() throws {
         let analyzer = try DenseEdgeFlowAnalyzer()
         let nominator = CutFlowCandidateNominator(
@@ -981,9 +1008,21 @@ final class DenseEdgeFlowAnalyzerTests: XCTestCase {
     func testStableSceneVisionWorkIncreasesStrictlyAcrossAllTwentyOneLevels() throws {
         let stableFrame = try frame(seed: 69, analysisShiftX: 0)
         var requestCounts: [Int] = []
+        var shippingRequestCounts: [Int] = []
         for level in CutAnalysisLevel.allCases {
+            // Strictly increasing stable-scene work came from v1.3.4 cadence
+            // nominations; v1.4.0 shares cost between equal-evidence levels.
             let analyzer = try DenseEdgeFlowAnalyzer()
-            let nominator = CutFlowCandidateNominator(level: level)
+            let nominator = CutFlowCandidateNominator(level: level, options: .legacyV134)
+            let shippingAnalyzer = try DenseEdgeFlowAnalyzer()
+            let shippingNominator = CutFlowCandidateNominator(level: level)
+            for _ in 0 ... 64 {
+                _ = try shippingAnalyzer.append(
+                    pixelBuffer: stableFrame,
+                    nominator: shippingNominator
+                )
+            }
+            shippingRequestCounts.append(shippingAnalyzer.opticalFlowRequestCountForTesting)
             for _ in 0 ... 64 {
                 _ = try analyzer.append(
                     pixelBuffer: stableFrame,
@@ -1005,6 +1044,15 @@ final class DenseEdgeFlowAnalyzerTests: XCTestCase {
         let plusFourIndex = 14
         for index in (plusFourIndex + 1) ..< requestCounts.count {
             XCTAssertGreaterThan(requestCounts[index], requestCounts[index - 1])
+        }
+        XCTAssertEqual(shippingRequestCounts.first, 0)
+        XCTAssertEqual(shippingRequestCounts.last, 64)
+        for index in 1 ..< shippingRequestCounts.count {
+            XCTAssertGreaterThanOrEqual(
+                shippingRequestCounts[index],
+                shippingRequestCounts[index - 1],
+                "levels \(index - 11) -> \(index - 10): \(shippingRequestCounts)"
+            )
         }
     }
 
