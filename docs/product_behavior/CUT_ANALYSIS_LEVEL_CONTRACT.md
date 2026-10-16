@@ -151,10 +151,30 @@ deterministic level-ladder generator is detected at 30 of 63 boundaries at
 - every level is exact and reports zero additional boundaries;
 - every boundary the frozen v1.3.4 engine matched at a level is still matched
   at that level (no lost or moved reference boundary);
-- the ladder stays cumulative and cold timing never gets faster by more than
-  the jitter band from one level to the next;
+- the ladder stays cumulative;
+- cold timing follows gate v2 (`work_monotonic_all_levels_wall_time_product_pairs_v2`):
+  every adjacent engine level is work-monotonic on the counters the lab
+  records (Vision request count and decoded frames), and the top level does
+  strictly more work than the bottom level; a pair with identical counters is
+  recorded as `equal_work` and its wall time is not compared. Median cold wall
+  time may not drop by more than the jitter band between consecutive product
+  ladder levels (`-8`, `-3`, `+5`, `+6`, `+8`, `+9`), again except for a pair
+  recorded as `equal_work`. Missing or repetition-inconsistent counters fail
+  the gate;
 - a negative control, the same fixture analysed with a deliberately corrupted
   profile, must fail the same gate; otherwise the gate fails.
+
+Why v2 replaced the all-adjacent wall-time rule: on this fixture levels
+`-10...-2` perform identical measured work (68 Vision requests over the same
+2,880 decoded frames), so levels that do identical work are not
+distinguishable by wall time and their order on a shared host is noise. Every
+cold run under the v1 rule failed a different adjacent pair by a few percent
+while the work counters rose or stayed equal. The v1 adjacent steps and the
+`-10`/`+10` endpoint checks are still reported as diagnostics only. The
+evaluator's unit tests include negative controls proving that decreasing work,
+a product-pair drop beyond the band, a flat work ladder and missing counters
+each fail, and that an equal-work pair is reported as `equal_work`, not as a
+passed wall-time comparison.
 
 Precision, recall and F1 are reported per level and as macro averages over the
 21 levels. They are derived from the same matched, missed and extra counts that
@@ -190,6 +210,10 @@ same fixture, executable and otherwise-idle host:
 - shared-cache tuning and cold end-to-end results are never averaged together;
 - product-ladder timing claims come from the physical iPad run of the same
   revision; Mac timing on a shared host is ranking evidence only.
+
+For a v1.4 candidate the reference gate v2 above replaces the first two
+bullets: work never decreases between adjacent levels, and wall time is
+compared only between product ladder levels that do different work.
 
 Absolute iPad performance, peak memory and thermal behavior require a separate
 same-revision physical-device run after the correctness library is connected

@@ -39,7 +39,9 @@ TIMING_VIDEO_SHA256="$ACCURACY_VIDEO_SHA256"
 EVIDENCE_PROFILE_SHA256="f4df344a06f0c76c0f9601957290656f56325bddc67b7958d30bac4fa6a37d8c"
 # v1.4 (CUT015E): the controlled v3 4K source is unavailable, so 1.4 candidates
 # are gated on the reproducible synthetic level ladder against the frozen
-# v1.3.4 reference engine, with a corrupted-detector negative control.
+# v1.3.4 reference engine, with a corrupted-detector negative control. Gate v2
+# times only work that differs: levels with identical measured work are not
+# distinguishable by wall time (see evaluate_cut_analysis_level_ladder.py).
 LADDER_V14_VIDEO_SHA256="216af7dcf159b7018bb6a79dabc3cdf519fb0e6bc1328483e13483a71d047b44"
 REFERENCE_V134_PACKAGE_SHA256="9bc77133ed7d0b30eb550967f2ec91c6e653a550f143216f2209d88e5fcc15c3"
 OUTPUT_DIRECTORY="$IOS_ROOT/Packages/TaptionCutAnalysisRuntime"
@@ -81,7 +83,11 @@ interface, typechecks a public consumer against every slice and runs a macOS
 v1.2-linked client with the replacement v1.3 binary.
 Candidate versions must be newer 1.3 patch releases or 1.4 releases. 1.4
 evidence is the reference gate JSON from evaluate_cut_analysis_level_ladder.py
---reference-results (tune or cold accuracy run; cold timing run). Their annotated source
+--reference-results (tune or cold accuracy run; cold timing run). The v2 gate
+requires work-monotonic counters (Vision requests, decoded frames) across
+every adjacent level and median wall time within the jitter band across the
+product ladder (-8,-3,+5,+6,+8,+9); equal-work pairs are recorded and their
+wall time is not compared. Their annotated source
 tag and all existing evidence gates remain mandatory. Candidate output is
 fixed under TaptionCutAnalysisRuntime/Candidates/VERSION and cannot overwrite
 the shipping runtime; --output cannot be combined with --candidate-version.
@@ -274,7 +280,11 @@ def require(condition: bool, message: str) -> None:
 
 def validate(label: str, path: str, timing: bool) -> str:
     gate = json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
-    require(gate.get("schema") == "taption_cut_analysis_reference_gate_v1", f"{label} gate schema mismatch")
+    require(gate.get("schema") == "taption_cut_analysis_reference_gate_v2", f"{label} gate schema mismatch")
+    require(
+        gate.get("timing_rule") == "work_monotonic_all_levels_wall_time_product_pairs_v2",
+        f"{label} gate timing rule mismatch",
+    )
     require(gate.get("status") == "passed", f"{label} gate did not pass")
     require(gate.get("negative_control_rejected") is True, f"{label} negative control was not rejected")
     inputs = gate.get("inputs", {})
@@ -302,6 +312,14 @@ def validate(label: str, path: str, timing: bool) -> str:
     if timing:
         require(gate.get("candidate_timing_basis") == "total_seconds", "timing evidence is not a cold run")
         require(candidate.get("timing_pass") is True, "timing evidence failed")
+        require(candidate.get("work_monotonic_pass") is True, "timing evidence work is not monotonic")
+        require(candidate.get("product_wall_time_pass") is True, "timing evidence product ladder wall time failed")
+        timing_detail = candidate.get("timing") or {}
+        require(timing_detail.get("work_range_pass") is True, "timing evidence work ladder is flat")
+        require(
+            timing_detail.get("product_ladder_engine_levels") == [-8, -3, 5, 6, 8, 9],
+            "timing evidence product ladder mismatch",
+        )
     return provenance.get("executable_sha256", "")
 
 accuracy_executable = validate("accuracy", accuracy_path, False)

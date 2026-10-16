@@ -120,6 +120,8 @@ class HarnessInputs:
                         "physical_footprint_start_bytes": 20 * 1024 * 1024,
                         "physical_footprint_end_bytes": 21 * 1024 * 1024,
                         "physical_footprint_peak_bytes": 24 * 1024 * 1024,
+                        "decoded_frame_count": 2880,
+                        "tuning_telemetry": {"vision_request_count": 10 * (level + 11)},
                     }
                 )
         return {
@@ -341,17 +343,159 @@ class CutAnalysisLevelLadderEvaluationTests(unittest.TestCase):
         self.assertEqual(gate["status"], "failed")
         slower_low = self.inputs.results(repetitions=1)
         for run in slower_low["runs"]:
-            if run["level"] == 0:
-                for field, share in (
-                    ("decode_seconds", 0.4), ("feature_extraction_seconds", 0.3),
-                    ("candidate_seconds", 0.2), ("refinement_seconds", 0.1),
-                    ("verification_seconds", 0.05), ("analysis_seconds", 0.6),
-                ):
-                    run[field] = 100.0 * share
-                run["total_seconds"] = 100.0
+            if run["level"] == 5:
+                self._set_total(run, 100.0)
         gate = MODULE.evaluate_reference_gate(self.inputs.ground_truth(), slower_low, reference, corrupted)
         self.assertFalse(gate["candidate"]["timing_pass"])
+        self.assertFalse(gate["candidate"]["product_wall_time_pass"])
         self.assertEqual(gate["status"], "failed")
+
+    @staticmethod
+    def _set_total(run: dict, total: float) -> None:
+        for field, share in (
+            ("decode_seconds", 0.4), ("feature_extraction_seconds", 0.3),
+            ("candidate_seconds", 0.2), ("refinement_seconds", 0.1),
+            ("verification_seconds", 0.05),
+        ):
+            run[field] = total * share
+        run["analysis_seconds"] = total * 0.6
+        run["total_seconds"] = run["decode_seconds"] + run["analysis_seconds"]
+
+    def _gate(self, candidate: dict) -> dict:
+        reference = self.inputs.results(repetitions=1)
+        corrupted = self.inputs.results(repetitions=1, offset_frames=1)
+        return MODULE.evaluate_reference_gate(
+            self.inputs.ground_truth(), candidate, reference, corrupted,
+            set(MODULE.PRODUCT_LADDER_ENGINE_LEVELS),
+        )
+
+    def test_reference_gate_v2_records_rule_counters_and_product_steps(self) -> None:
+        gate = self._gate(self.inputs.results(repetitions=3))
+        self.assertEqual(gate["schema"], "taption_cut_analysis_reference_gate_v2")
+        self.assertEqual(gate["status"], "passed")
+        candidate = gate["candidate"]
+        self.assertEqual(candidate["timing_rule"], MODULE.REFERENCE_GATE_TIMING_RULE)
+        self.assertEqual(gate["timing_rule"], MODULE.REFERENCE_GATE_TIMING_RULE)
+        self.assertTrue(candidate["work_monotonic_pass"])
+        self.assertTrue(candidate["product_wall_time_pass"])
+        self.assertEqual(candidate["timing"]["equal_work_pairs"], [])
+        steps = candidate["timing"]["product_wall_time_steps"]
+        self.assertEqual(
+            [(step["from_level"], step["to_level"]) for step in steps],
+            [(-8, -3), (-3, 5), (5, 6), (6, 8), (8, 9)],
+        )
+        self.assertTrue(all(step["wall_time_compared"] and step["verdict"] == "pass" for step in steps))
+        self.assertEqual(len(candidate["timing"]["work_steps"]), 20)
+
+    def test_reference_gate_fails_when_work_counters_decrease(self) -> None:
+        candidate = self.inputs.results(repetitions=1)
+        for run in candidate["runs"]:
+            if run["level"] == 0:
+                run["tuning_telemetry"]["vision_request_count"] = 5
+        gate = self._gate(candidate)
+        self.assertEqual(gate["status"], "failed")
+        self.assertFalse(gate["candidate"]["work_monotonic_pass"])
+        self.assertFalse(gate["candidate"]["timing_pass"])
+        step = next(
+            step for step in gate["candidate"]["timing"]["work_steps"]
+            if (step["from_level"], step["to_level"]) == (-1, 0)
+        )
+        self.assertEqual(step["classification"], "decreasing_work")
+        self.assertFalse(step["pass"])
+
+    def test_reference_gate_fails_when_decoded_frames_decrease(self) -> None:
+        candidate = self.inputs.results(repetitions=1)
+        for run in candidate["runs"]:
+            if run["level"] == 7:
+                run["decoded_frame_count"] = 1440
+        gate = self._gate(candidate)
+        self.assertEqual(gate["status"], "failed")
+        self.assertFalse(gate["candidate"]["work_monotonic_pass"])
+
+    def test_product_pair_drop_beyond_jitter_band_fails_and_within_band_passes(self) -> None:
+        for drop, expected in ((0.06, "fail"), (0.04, "pass")):
+            with self.subTest(drop=drop):
+                candidate = self.inputs.results(repetitions=3)
+                fives = {run["repetition"]: run["total_seconds"] for run in candidate["runs"] if run["level"] == 5}
+                for run in candidate["runs"]:
+                    if run["level"] == 6:
+                        self._set_total(run, fives[run["repetition"]] * (1 - drop))
+                gate = self._gate(candidate)
+                step = next(
+                    step for step in gate["candidate"]["timing"]["product_wall_time_steps"]
+                    if (step["from_level"], step["to_level"]) == (5, 6)
+                )
+                self.assertEqual(step["work_classification"], "increasing_work")
+                self.assertTrue(step["wall_time_compared"])
+                self.assertEqual(step["verdict"], expected)
+                self.assertEqual(gate["status"], "passed" if expected == "pass" else "failed")
+
+    def test_equal_work_pairs_are_reported_and_not_wall_time_compared(self) -> None:
+        candidate = self.inputs.results(repetitions=1)
+        for run in candidate["runs"]:
+            if run["level"] <= -2:
+                run["tuning_telemetry"]["vision_request_count"] = 68
+            # Noise inside the equal-work region: -7 is 20% slower than -6
+            # and -8 is 20% slower than -3 (a product pair).
+            if run["level"] in (-8, -7):
+                self._set_total(run, 3.0)
+            if run["level"] in (-6, -3):
+                self._set_total(run, 2.4)
+        gate = self._gate(candidate)
+        timing = gate["candidate"]["timing"]
+        self.assertEqual(gate["status"], "passed")
+        self.assertEqual(
+            timing["equal_work_pairs"],
+            [[level, level + 1] for level in range(-10, -2)],
+        )
+        product = timing["product_wall_time_steps"][0]
+        self.assertEqual((product["from_level"], product["to_level"]), (-8, -3))
+        self.assertEqual(product["work_classification"], "equal_work")
+        self.assertFalse(product["wall_time_compared"])
+        self.assertEqual(product["verdict"], "equal_work_not_compared")
+        self.assertNotEqual(product["verdict"], "pass")
+        diagnostic = gate["candidate"]["v1_adjacent_wall_time_diagnostic"]
+        self.assertIn([-7, -6], diagnostic["failed_adjacent_steps"])
+
+    def test_completely_flat_work_ladder_fails(self) -> None:
+        candidate = self.inputs.results(repetitions=1)
+        for run in candidate["runs"]:
+            run["tuning_telemetry"]["vision_request_count"] = 68
+        gate = self._gate(candidate)
+        self.assertTrue(gate["candidate"]["work_monotonic_pass"])
+        self.assertFalse(gate["candidate"]["timing"]["work_range_pass"])
+        self.assertEqual(gate["status"], "failed")
+
+    def test_missing_or_inconsistent_work_counters_fail_closed(self) -> None:
+        missing = self.inputs.results(repetitions=1)
+        for run in missing["runs"]:
+            if run["level"] == 2:
+                del run["tuning_telemetry"]
+        gate = self._gate(missing)
+        self.assertEqual(gate["status"], "failed")
+        self.assertEqual(
+            gate["candidate"]["timing"]["level_work_counters"][12]["problem"],
+            "missing_work_counters",
+        )
+        inconsistent = self.inputs.results(repetitions=2)
+        for run in inconsistent["runs"]:
+            if run["level"] == 4 and run["repetition"] == 2:
+                run["tuning_telemetry"]["vision_request_count"] += 1
+        gate = self._gate(inconsistent)
+        self.assertEqual(gate["status"], "failed")
+        self.assertEqual(
+            gate["candidate"]["timing"]["level_work_counters"][14]["problem"],
+            "work_counters_differ_across_repetitions",
+        )
+
+    def test_tune_accuracy_evidence_has_no_timing_verdict(self) -> None:
+        candidate = self.inputs.results(repetitions=1, mode="tune")
+        for run in candidate["runs"]:
+            del run["tuning_telemetry"]
+        gate = self._gate(candidate)
+        self.assertEqual(gate["status"], "passed")
+        self.assertIsNone(gate["candidate"]["timing_pass"])
+        self.assertIsNone(gate["candidate"]["timing"])
 
     def test_perfect_ladder_reports_unit_scores(self) -> None:
         evaluation = MODULE.evaluate(self.inputs.ground_truth(), self.inputs.results())

@@ -841,22 +841,180 @@ def evaluate(
     }
 
 
-REFERENCE_GATE_SCHEMA = "taption_cut_analysis_reference_gate_v1"
+REFERENCE_GATE_SCHEMA = "taption_cut_analysis_reference_gate_v2"
+# v2 timing rule (CUT015E). The v1 rule compared median wall time across every
+# adjacent engine level. On the synthetic ladder, levels -10...-2 perform
+# identical measured work (the same Vision request count and the same decoded
+# frames), so their wall-time order is pure host noise: on a shared Mac every
+# cold run failed one such pair by a few percent. Levels that do identical work
+# are not distinguishable by wall time, so v2 splits the rule:
+#   1. every adjacent engine level must be WORK-monotonic on the deterministic
+#      counters the lab records; a pair with identical counters is classed
+#      "equal_work" and its wall time is not compared;
+#   2. median wall time must not drop by more than the jitter band between
+#      consecutive PRODUCT ladder levels (the app's six steps), whose work
+#      differences are far outside host noise; a product pair with identical
+#      work is also "equal_work" and not compared.
+# Accuracy, the cumulative-boundary ladder and the negative control are
+# unchanged. The v1 all-adjacent wall-time steps and endpoint checks are still
+# reported, as diagnostics only.
+REFERENCE_GATE_TIMING_RULE = "work_monotonic_all_levels_wall_time_product_pairs_v2"
+PRODUCT_LADDER_ENGINE_LEVELS = (-8, -3, 5, 6, 8, 9)
+WORK_COUNTER_FIELDS = ("vision_request_count", "decoded_frame_count")
+
+
+def run_work_counters(run: dict[str, Any]) -> tuple[int, int] | None:
+    """Deterministic work counters of one lab run, or None when absent."""
+    telemetry = run.get("tuning_telemetry")
+    vision = telemetry.get("vision_request_count") if isinstance(telemetry, dict) else None
+    decoded = run.get("decoded_frame_count")
+    counters = (vision, decoded)
+    if not all(
+        isinstance(value, int) and not isinstance(value, bool) and value >= 0
+        for value in counters
+    ):
+        return None
+    return counters  # type: ignore[return-value]
+
+
+def level_work_counters(results: dict[str, Any]) -> dict[int, dict[str, Any]]:
+    """Per level: the shared work counters, or the reason they are unusable.
+
+    Counters must be present on every run and identical across repetitions;
+    anything else fails closed rather than guessing a level's work."""
+    grouped: dict[int, list[tuple[int, int] | None]] = defaultdict(list)
+    for run in results["runs"]:
+        grouped[run["level"]].append(run_work_counters(run))
+    levels: dict[int, dict[str, Any]] = {}
+    for level in LEVELS:
+        samples = grouped.get(level, [])
+        if not samples or any(sample is None for sample in samples):
+            levels[level] = {"counters": None, "problem": "missing_work_counters"}
+        elif len(set(samples)) != 1:
+            levels[level] = {"counters": None, "problem": "work_counters_differ_across_repetitions"}
+        else:
+            levels[level] = {"counters": samples[0], "problem": None}
+    return levels
+
+
+def compare_work(lower: tuple[int, int] | None, upper: tuple[int, int] | None) -> str:
+    if lower is None or upper is None:
+        return "unknown"
+    if lower == upper:
+        return "equal_work"
+    if all(high >= low for low, high in zip(lower, upper)):
+        return "increasing_work"
+    return "decreasing_work"
+
+
+def work_and_wall_time_conditions(
+    evaluation: dict[str, Any],
+    results: dict[str, Any],
+) -> dict[str, Any] | None:
+    """The v2 timing rule; None when the run is not cold timing evidence."""
+    if evaluation["settings"]["timing_basis"] != "total_seconds":
+        return None
+    work = level_work_counters(results)
+
+    def counters_record(level: int) -> dict[str, Any]:
+        counters = work[level]["counters"]
+        return {
+            "level": level,
+            **(
+                dict(zip(WORK_COUNTER_FIELDS, counters))
+                if counters is not None
+                else {field: None for field in WORK_COUNTER_FIELDS}
+            ),
+            "problem": work[level]["problem"],
+        }
+
+    work_steps = []
+    for lower, upper in zip(LEVELS, LEVELS[1:]):
+        classification = compare_work(work[lower]["counters"], work[upper]["counters"])
+        work_steps.append(
+            {
+                "from_level": lower,
+                "to_level": upper,
+                "classification": classification,
+                "pass": classification in ("equal_work", "increasing_work"),
+            }
+        )
+    medians = {row["level"]: float(row["p50_total_seconds"]) for row in evaluation["levels"]}
+    relative = float(evaluation["settings"]["timing_relative_tolerance"])
+    absolute = float(evaluation["settings"]["timing_absolute_tolerance_seconds"])
+    product_steps = []
+    for lower, upper in zip(PRODUCT_LADDER_ENGINE_LEVELS, PRODUCT_LADDER_ENGINE_LEVELS[1:]):
+        classification = compare_work(work[lower]["counters"], work[upper]["counters"])
+        previous = medians[lower]
+        current = medians[upper]
+        allowed_drop = max(absolute, previous * relative)
+        compared = classification == "increasing_work"
+        if classification == "equal_work":
+            verdict = "equal_work_not_compared"
+        elif compared:
+            verdict = "pass" if current >= previous - allowed_drop else "fail"
+        else:
+            verdict = "fail"
+        product_steps.append(
+            {
+                "from_level": lower,
+                "to_level": upper,
+                "work_classification": classification,
+                "wall_time_compared": compared,
+                "previous_p50_seconds": previous,
+                "current_p50_seconds": current,
+                "delta_seconds": current - previous,
+                "allowed_drop_seconds": allowed_drop,
+                "verdict": verdict,
+                "pass": verdict != "fail",
+            }
+        )
+    first = work[LEVELS[0]]["counters"]
+    last = work[LEVELS[-1]]["counters"]
+    work_monotonic_pass = all(step["pass"] for step in work_steps)
+    # A completely flat ladder would make every pair equal_work and compare no
+    # wall time at all; the top level must do strictly more work than the
+    # bottom level.
+    work_range_pass = (
+        first is not None and last is not None
+        and compare_work(first, last) == "increasing_work"
+    )
+    product_wall_time_pass = all(step["pass"] for step in product_steps)
+    return {
+        "timing_rule": REFERENCE_GATE_TIMING_RULE,
+        "product_ladder_engine_levels": list(PRODUCT_LADDER_ENGINE_LEVELS),
+        "work_counter_fields": list(WORK_COUNTER_FIELDS),
+        "level_work_counters": [counters_record(level) for level in LEVELS],
+        "work_steps": work_steps,
+        "equal_work_pairs": [
+            [step["from_level"], step["to_level"]]
+            for step in work_steps
+            if step["classification"] == "equal_work"
+        ],
+        "work_monotonic_pass": work_monotonic_pass,
+        "work_range_pass": work_range_pass,
+        "product_wall_time_steps": product_steps,
+        "product_wall_time_pass": product_wall_time_pass,
+        "timing_pass": work_monotonic_pass and work_range_pass and product_wall_time_pass,
+    }
 
 
 def reference_gate_conditions(
     evaluation: dict[str, Any],
     reference: dict[str, Any],
     enforced_levels: set[int] | None = None,
+    results: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """CUT015E gate for a fixture whose canonical 63/63 encode is unavailable.
 
     Every level must be exact (tolerance 0), report zero additional
     boundaries, be consistent across runs, keep the cumulative ladder, and
     retain every boundary the frozen reference engine matched at that level.
-    Cold timing must not get faster by more than the jitter band from one level
-    to the next. No linear-fit or endpoint-ratio requirement: those rewarded
-    artificial work.
+    Cold timing follows the v2 rule above (``work_and_wall_time_conditions``):
+    work-monotonic across every adjacent level, wall-time-monotonic within the
+    jitter band across the product ladder, with equal-work pairs recorded and
+    not wall-time compared. No linear-fit or endpoint-ratio requirement: those
+    rewarded artificial work.
     """
     reference_by_level = {row["level"]: row for row in reference["levels"]}
     enforced = set(LEVELS) if enforced_levels is None else set(enforced_levels)
@@ -884,11 +1042,10 @@ def reference_gate_conditions(
         )
     summary = evaluation["summary"]
     cold = evaluation["settings"]["timing_basis"] == "total_seconds"
-    timing_pass = (
-        all(step["pass"] for step in evaluation["timing_steps"])
-        and summary["minus_ten_fastest_with_tolerance"]
-        and summary["plus_ten_slowest_with_tolerance"]
-    ) if cold else None
+    if cold and results is None:
+        raise EvaluationError("the v2 timing rule needs the run payload for its work counters")
+    timing = work_and_wall_time_conditions(evaluation, results) if cold else None
+    timing_pass = timing["timing_pass"] if timing is not None else None
     accuracy_pass = all(row["pass"] for row in level_rows)
     monotonic_pass = summary["detection_monotonic_pass"]
     return {
@@ -900,7 +1057,22 @@ def reference_gate_conditions(
         },
         "accuracy_pass": accuracy_pass,
         "detection_monotonic_pass": monotonic_pass,
+        "timing_rule": REFERENCE_GATE_TIMING_RULE if cold else None,
+        "timing": timing,
+        "work_monotonic_pass": timing["work_monotonic_pass"] if timing is not None else None,
+        "product_wall_time_pass": timing["product_wall_time_pass"] if timing is not None else None,
         "timing_pass": timing_pass,
+        # v1 rule, kept for transparency only; it does not decide the gate.
+        "v1_adjacent_wall_time_diagnostic": {
+            "all_adjacent_steps_pass": all(step["pass"] for step in evaluation["timing_steps"]),
+            "failed_adjacent_steps": [
+                [step["from_level"], step["to_level"]]
+                for step in evaluation["timing_steps"]
+                if not step["pass"]
+            ],
+            "minus_ten_fastest_with_tolerance": summary["minus_ten_fastest_with_tolerance"],
+            "plus_ten_slowest_with_tolerance": summary["plus_ten_slowest_with_tolerance"],
+        } if cold else None,
         "gate_pass": accuracy_pass and monotonic_pass and timing_pass is not False,
     }
 
@@ -928,9 +1100,14 @@ def evaluate_reference_gate(
 
     reference = evaluated(reference_results)
     candidate_evaluation = evaluated(results)
-    candidate = reference_gate_conditions(candidate_evaluation, reference, enforced_levels)
+    candidate = reference_gate_conditions(
+        candidate_evaluation, reference, enforced_levels, results
+    )
     control = reference_gate_conditions(
-        evaluated(negative_control_results), reference, enforced_levels
+        evaluated(negative_control_results),
+        reference,
+        enforced_levels,
+        negative_control_results,
     )
     negative_control_rejected = not control["gate_pass"]
     return {
@@ -939,6 +1116,7 @@ def evaluate_reference_gate(
         "inputs": candidate_evaluation["inputs"],
         "reference_provenance": reference["inputs"]["provenance"],
         "candidate_timing_basis": candidate_evaluation["settings"]["timing_basis"],
+        "timing_rule": REFERENCE_GATE_TIMING_RULE,
         "reference_enforced_levels": sorted(set(LEVELS) if enforced_levels is None else enforced_levels),
         "candidate": candidate,
         "negative_control": control,
