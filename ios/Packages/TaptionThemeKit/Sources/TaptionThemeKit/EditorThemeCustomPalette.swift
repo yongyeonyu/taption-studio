@@ -299,6 +299,10 @@ public enum EditorThemeCustomPaletteError: Error, Equatable, Sendable {
     case baseThemeNotFound(String)
     case baseThemeMissingLeafIDs(theme: String, missing: [String])
     case invalidResolvedThemeID(String)
+    /// UXD015H-A: a user-chosen leaf renders below its WCAG bar. Raised only by
+    /// `validateContrast(in:)`; decoding and `validate(in:)` never reject a
+    /// saved palette for contrast, and rendering clamps a copy instead.
+    case contrastBelowMinimum(requirement: String, colorID: String, ratio: Double, minimum: Double)
 }
 
 private enum EditorThemePaletteDefinitionBuilder {

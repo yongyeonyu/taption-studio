@@ -156,18 +156,18 @@ struct EditorThemePaletteCatalogTests {
             "pastel-mono-light": ["#414141", "#5A5A5A", "#414141", "#5A5A5A"],
             "hanji-warm-light": ["#7D5629", "#5D6B45", "#C59A62", "#A7BC82"],
             "forest-canopy-light": ["#2C6E49", "#7A5F17", "#68BA7F", "#D8B853"],
-            "moonlit-sea-split": ["#1F6F8B", "#5A4A8C", "#7DD3FC", "#C4B5FD"],
+            "moonlit-sea-split": ["#1D6D89", "#5A4A8C", "#7DD3FC", "#C4B5FD"],
             "pastel-sky-split": ["#A8412C", "#3E677A", "#FFC5AB", "#C2EAF4"],
             "desert-sun-split": ["#8A3E18", "#4F652A", "#F08A4B", "#B6D46A"],
-            "velvet-signal-dark": ["#B64F2F", "#227A6D", "#D86F45", "#78C9B9"],
+            "velvet-signal-dark": ["#B64F2F", "#227A6D", "#DC7349", "#78C9B9"],
             "copper-nocturne-dark": ["#2D6C88", "#557C2B", "#6CA6C1", "#A8C77B"],
-            "evergreen-cinema-dark": ["#B63757", "#376F8B", "#D95B7A", "#7AAFC7"],
-            "porcelain-arcade-light": ["#2F7F78", "#925E14", "#6CC8BE", "#F0C86D"],
-            "mint-ledger-light": ["#B95339", "#51733E", "#F09577", "#A7D08F"],
-            "apricot-gallery-light": ["#B5553A", "#8C4F7D", "#ED9B7E", "#C28BB7"],
-            "midnight-mosaic-split": ["#A44B2D", "#76549B", "#E47B54", "#B59AD9"],
-            "eclipse-garden-split": ["#49528C", "#963E59", "#6F79B8", "#C4677F"],
-            "graphite-lagoon-split": ["#A64F27", "#5B3D72", "#D97745", "#8F73A8"]
+            "evergreen-cinema-dark": ["#B63757", "#376F8B", "#ED6D8B", "#7AAFC7"],
+            "porcelain-arcade-light": ["#297A73", "#925E14", "#6CC8BE", "#F0C86D"],
+            "mint-ledger-light": ["#B65036", "#51733E", "#F09577", "#A7D08F"],
+            "apricot-gallery-light": ["#B05035", "#8C4F7D", "#ED9B7E", "#C28BB7"],
+            "midnight-mosaic-split": ["#A44B2D", "#76549B", "#EB815A", "#B59AD9"],
+            "eclipse-garden-split": ["#49528C", "#963E59", "#8D98D9", "#DE7F96"],
+            "graphite-lagoon-split": ["#A64F27", "#5B3D72", "#ED8957", "#B598CF"]
         ]
 
         for theme in Self.catalog.themes {

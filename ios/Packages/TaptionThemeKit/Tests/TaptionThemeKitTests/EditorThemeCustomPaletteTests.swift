@@ -14,7 +14,7 @@ struct EditorThemeCustomPaletteTests {
         #expect(seed.splitArrangement == nil)
         #expect(seed.colors[EditorThemeColorID.surfaceApp] == "#0E1118")
         #expect(seed.colors[EditorThemeColorID.accentSignature + ".onDark"] == "#2656FF")
-        #expect(seed.colors[EditorThemeColorID.accentA + ".onDark"] == "#7B3DFF")
+        #expect(seed.colors[EditorThemeColorID.accentA + ".onDark"] == "#9479FF")
         #expect(seed.colors[EditorThemeColorID.accentB + ".onDark"] == "#00D4FF")
         #expect(seed.colors[EditorThemeColorID.stateDestructive + ".onDark"] == "#FF4D9E")
         #expect(seed.colors.count == 116)

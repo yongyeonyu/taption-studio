@@ -28,6 +28,17 @@ this is a governance and ownership model, not a government-site visual skin.
   `PackagedSubtitleBoundaryHandleEmphasis`.
 - `EditorThemePaletteCatalog.subtitleBoundaryHandleColors` for resolving every
   handle state from authored theme roles.
+- `EditorThemeContrastPolicy` (UXD015H-A) holds the WCAG 2.2 leaf table.
+  Text roles use their token size and weight; every current role is normal
+  text at 4.5:1, and non-text graphics are 3:1. The policy also exposes
+  `violations(in:)`, `correcting(_:)` (the smallest OKLCH lightness move that
+  keeps hue, applied to foreground leaves only) and `minimumOpacity(...)`
+  for adapter washes. Custom palettes keep the persisted payload unchanged.
+  `contrastViolations(in:)` and `validateContrast(in:)` flag failures, and
+  `contrastSafeResolvedDefinition(in:id:)` clamps the copy that is rendered.
+  Bundled themes are corrected in place in the JSON behind their stable leaf
+  IDs. Only the ordered theme-ID list is append-only.
+  `ios/Scripts/audit_theme_contrast.py` exports the full rendered matrix.
 
 The app adapter owns `Color`/`UIColor` conversion, persisted theme selection and
 surface routing.

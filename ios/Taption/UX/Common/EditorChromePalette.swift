@@ -548,8 +548,10 @@ nonisolated enum EditorAccentThemeRuntime {
             theme: EditorAccentTheme,
             customPalette: EditorThemeCustomPalette?
         ) {
+            // UXD015H-A: render the contrast-clamped copy; the persisted
+            // payload (and the settings draft's warning) keep the raw colors.
             let resolvedDefinition = theme == .custom
-                ? customPalette.flatMap { try? $0.resolvedDefinition() }
+                ? customPalette.flatMap { try? $0.contrastSafeResolvedDefinition() }
                 : nil
             lock.lock()
             self.theme = theme
@@ -603,7 +605,7 @@ nonisolated final class EditorCustomThemeDefinitionCache: @unchecked Sendable {
         guard let baseDefinition = catalog.themes.first(where: {
             $0.id == palette.baseThemeID
         }) else {
-            return try catalog.resolvedPaletteDefinition(for: palette)
+            return try catalog.contrastSafeResolvedPaletteDefinition(for: palette)
         }
         lock.lock()
         defer { lock.unlock() }
@@ -612,7 +614,7 @@ nonisolated final class EditorCustomThemeDefinitionCache: @unchecked Sendable {
            let cachedDefinition {
             return cachedDefinition
         }
-        let definition = try catalog.resolvedPaletteDefinition(for: palette)
+        let definition = try catalog.contrastSafeResolvedPaletteDefinition(for: palette)
         cachedPalette = palette
         cachedBaseDefinition = baseDefinition
         cachedDefinition = definition
@@ -1359,11 +1361,29 @@ struct EditorChromePalette {
         )
     }
 
+    /// UXD015H-A: the split washes below keep their authored opacity as a
+    /// floor and rise only as far as the lower surface needs to clear the
+    /// WCAG bar (4.5:1 caption text, 3:1 control outline). Measured before:
+    /// muted 2.54-4.18:1 and outline 1.51-1.78:1 on all twelve split themes.
     var controlIslandMutedText: Color {
         guard hasSplitControlAppearance else { return mutedText }
-        return usesDarkControlAppearance
-            ? Color.white.opacity(0.42)
-            : Color.black.opacity(0.52)
+        return splitControlWash(authoredOpacity: usesDarkControlAppearance ? 0.42 : 0.52, minimumRatio: EditorThemeContrastPolicy.textMinimum)
+    }
+
+    /// White on a dark lower surface, black on a light one, at the smallest
+    /// opacity (never below the authored one) that clears `minimumRatio`.
+    private func splitControlWash(authoredOpacity: Double, minimumRatio: Double) -> Color {
+        let ink: EditorThemeColorMath.QuantizedColor = usesDarkControlAppearance
+            ? .init(red: 255, green: 255, blue: 255, alpha: 1_000)
+            : .init(red: 0, green: 0, blue: 0, alpha: 1_000)
+        let surface = themeDefinition.rgb(EditorThemeColorID.surfaceTouchWidget)
+        let opacity = EditorThemeContrastPolicy.minimumOpacity(
+            of: ink,
+            over: .init(red: Int(surface.red), green: Int(surface.green), blue: Int(surface.blue), alpha: 1_000),
+            minimumRatio: minimumRatio,
+            authoredOpacity: authoredOpacity
+        )
+        return (usesDarkControlAppearance ? Color.white : Color.black).opacity(opacity)
     }
 
     var controlIslandDivider: Color {
@@ -1382,9 +1402,7 @@ struct EditorChromePalette {
 
     var controlIslandSubtleStroke: Color {
         guard hasSplitControlAppearance else { return subtleControlStroke }
-        return usesDarkControlAppearance
-            ? Color.white.opacity(0.18)
-            : Color.black.opacity(0.18)
+        return splitControlWash(authoredOpacity: 0.18, minimumRatio: EditorThemeContrastPolicy.nonTextMinimum)
     }
 
     var controlIslandSelectedFill: Color {
@@ -1421,9 +1439,7 @@ struct EditorChromePalette {
 
     var touchWidgetBorder: Color {
         if accentTheme.appearanceFamily == .split {
-            return accentTheme.usesDarkTouchWidgetAppearance
-                ? Color.white.opacity(0.48)
-                : Color.black.opacity(0.48)
+            return splitControlWash(authoredOpacity: 0.48, minimumRatio: EditorThemeContrastPolicy.nonTextMinimum)
         }
         return isWhiteModeEnabled
             ? border
