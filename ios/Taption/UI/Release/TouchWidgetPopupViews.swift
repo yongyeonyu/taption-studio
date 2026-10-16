@@ -429,7 +429,7 @@ struct SubtitleSplitPopupView: View {
                 )
                 .padding(.vertical, (TaptionControlMetrics.minimumTouchTargetHeight - TaptionControlMetrics.textButtonVisibleHeight) / 2)
                 .disabled(currentParts.left.isEmpty && currentParts.right.isEmpty)
-                .opacity((currentParts.left.isEmpty && currentParts.right.isEmpty) ? 0.55 : 1)
+                .taptionDisabledAppearance(currentParts.left.isEmpty && currentParts.right.isEmpty)
                 .accessibilityIdentifier("button.subtitle_split.confirm")
             }
         }
@@ -609,8 +609,8 @@ private struct SubtitleActionGridButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         let active = configuration.isPressed || isProcessing
         configuration.label
-            .foregroundStyle(palette.accentOnPrimary.opacity(enabled ? 1 : 0.5))
-            .background(background.opacity(enabled ? (active ? 0.78 : 1) : 0.48))
+            .foregroundStyle(palette.accentOnPrimary)
+            .background(background.opacity(active ? 0.78 : 1))
             .clipShape(
                 RoundedRectangle(
                     cornerRadius: TaptionDesignMetrics.controlCornerRadius,
@@ -629,7 +629,7 @@ private struct SubtitleActionGridButtonStyle: ButtonStyle {
             )
             .scaleEffect(active ? 0.96 : 1)
             .brightness(active ? -0.06 : 0)
-            .opacity(enabled ? 1 : 0.62)
+            .taptionDisabledAppearance(!enabled)
             .animation(.easeOut(duration: 0.08), value: active)
     }
 }

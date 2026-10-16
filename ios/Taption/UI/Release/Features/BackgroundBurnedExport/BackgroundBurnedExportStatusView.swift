@@ -63,24 +63,24 @@ struct BackgroundBurnedExportStatusView: View {
                                 ? AppUIStrings.backgroundBurnedExportStoppingMessage
                                 : AppUIStrings.backgroundBurnedExportStatePreparing))
                                 .foregroundStyle(palette.primaryText)
-                                .font(.headline)
+                                .font(Self.titleFont)
                             Text(coordinator.preparingProjectDisplayName ?? "")
                                 .foregroundStyle(palette.mutedText)
-                                .font(.subheadline)
+                                .font(Self.bodyFont)
                         }
                     }
-                    Button(
-                        text(AppUIStrings.backgroundBurnedExportCancelTitle),
-                        role: .destructive
+                    SettingsPopupFooterActionButton(
+                        title: text(AppUIStrings.backgroundBurnedExportCancelTitle),
+                        accessibilityID: "button.background_export.cancel_preparing",
+                        isProminent: false
                     ) {
                         coordinator.cancelSnapshotPreparation()
                     }
-                    .buttonStyle(.bordered)
                 }
 
                 if let job = coordinator.job {
                     Text(job.snapshot.projectDisplayName)
-                        .font(.headline)
+                        .font(Self.titleFont)
                         .foregroundStyle(palette.primaryText)
 
                     HStack {
@@ -91,7 +91,7 @@ struct BackgroundBurnedExportStatusView: View {
                         Text("\(Int((job.progress * 100).rounded()))%")
                             .monospacedDigit()
                     }
-                    .font(.subheadline)
+                    .font(Self.bodyFont)
                     .foregroundStyle(palette.secondaryText)
 
                     ProgressView(value: job.progress, total: 1)
@@ -99,33 +99,50 @@ struct BackgroundBurnedExportStatusView: View {
 
                     if let lastError = job.lastError, !lastError.isEmpty {
                         Text(lastError)
-                            .font(.footnote)
+                            .font(Self.metadataFont)
                             .foregroundStyle(palette.secondaryText)
                     }
 
                     if let loudnessOutcome = loudnessOutcomeMessage(for: job) {
                         Text(text(loudnessOutcome))
-                            .font(.footnote)
+                            .font(Self.metadataFont)
                             .foregroundStyle(palette.secondaryText)
                     }
 
                     if isCurrentProjectLocked {
                         Text(text(AppUIStrings.backgroundBurnedExportProjectLockedMessage))
-                            .font(.footnote)
+                            .font(Self.metadataFont)
                             .foregroundStyle(palette.mutedText)
-                        Button(text(AppUIStrings.backgroundBurnedExportHomeTitle), action: onSwitchProjects)
-                            .buttonStyle(.bordered)
+                        SettingsPopupFooterActionButton(
+                            title: text(AppUIStrings.backgroundBurnedExportHomeTitle),
+                            accessibilityID: "button.background_export.home",
+                            isProminent: false,
+                            action: onSwitchProjects
+                        )
                     }
 
                     controls(for: job)
                     if let resultURL = coordinator.resultURL {
+                        // The system share control stays; only its label wears the
+                        // shared footer button family.
                         ShareLink(item: resultURL) {
                             Label(
                                 text(AppUIStrings.backgroundBurnedExportShareResultTitle),
                                 systemImage: "square.and.arrow.up"
                             )
+                            .font(TaptionButtonFamily.listRowAction.metrics.font())
+                            .foregroundStyle(palette.chromeInk(0.8))
+                            .frame(height: TaptionButtonFamily.touchWidgetAction.metrics.visibleHeight)
+                            .padding(
+                                .horizontal,
+                                TaptionButtonFamily.listRowAction.metrics.horizontalPadding
+                            )
+                            .background(palette.subtleControlFill)
+                            .taptionSoftControlChrome(border: palette.chromeOutline(0.14))
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.plain)
+                        .taptionButtonFamilyHitTarget(.touchWidgetAction)
+                        .accessibilityIdentifier("button.background_export.share")
                     }
                 }
                 Spacer(minLength: 0)
@@ -138,6 +155,7 @@ struct BackgroundBurnedExportStatusView: View {
                     Button(text(AppUIStrings.chapterExportCloseTitle)) {
                         coordinator.isDetailPresented = false
                     }
+                    .font(Self.buttonFont)
                     .foregroundStyle(palette.primaryText)
                 }
             }
@@ -148,48 +166,91 @@ struct BackgroundBurnedExportStatusView: View {
     private func controls(for job: BackgroundBurnedExportJob) -> some View {
         switch job.phase {
         case .paused, .recoveryRequired, .failed:
-            Button(text(AppUIStrings.backgroundBurnedExportResumeTitle)) {
-                Task { await coordinator.resume(jobID: job.snapshot.jobID) }
+            actionRow {
+                footerButton(
+                    AppUIStrings.backgroundBurnedExportResumeTitle,
+                    id: "resume", isProminent: true
+                ) { Task { await coordinator.resume(jobID: job.snapshot.jobID) } }
+                footerButton(
+                    AppUIStrings.backgroundBurnedExportCancelTitle,
+                    id: "cancel", isProminent: false
+                ) { Task { await coordinator.cancel(jobID: job.snapshot.jobID) } }
             }
-            .buttonStyle(.borderedProminent)
-            Button(text(AppUIStrings.backgroundBurnedExportCancelTitle), role: .destructive) {
-                Task { await coordinator.cancel(jobID: job.snapshot.jobID) }
-            }
-            .buttonStyle(.bordered)
         case .needsUserAction:
-            if job.snapshot.outputFormat == .mp4 || job.snapshot.outputFormat == .mov {
-                Button(text(AppUIStrings.backgroundBurnedExportSaveToPhotosTitle)) {
+            actionRow {
+                if job.snapshot.outputFormat == .mp4 || job.snapshot.outputFormat == .mov {
+                    footerButton(
+                        AppUIStrings.backgroundBurnedExportSaveToPhotosTitle,
+                        id: "save_to_photos", isProminent: true
+                    ) {
+                        Task {
+                            await coordinator.confirmDelivery(
+                                jobID: job.snapshot.jobID,
+                                saveToPhotos: true
+                            )
+                        }
+                    }
+                }
+                footerButton(
+                    AppUIStrings.backgroundBurnedExportKeepInAppTitle,
+                    id: "keep_in_app", isProminent: false
+                ) {
                     Task {
                         await coordinator.confirmDelivery(
                             jobID: job.snapshot.jobID,
-                            saveToPhotos: true
+                            saveToPhotos: false
                         )
                     }
                 }
-                .buttonStyle(.borderedProminent)
             }
-            Button(text(AppUIStrings.backgroundBurnedExportKeepInAppTitle)) {
-                Task {
-                    await coordinator.confirmDelivery(
-                        jobID: job.snapshot.jobID,
-                        saveToPhotos: false
-                    )
-                }
-            }
-            .buttonStyle(.bordered)
         case .preparing, .renderingVideo, .processingAudio, .assembling:
-            Button(text(AppUIStrings.backgroundBurnedExportPauseTitle)) {
-                Task { await coordinator.pause(jobID: job.snapshot.jobID) }
+            actionRow {
+                footerButton(
+                    AppUIStrings.backgroundBurnedExportPauseTitle,
+                    id: "pause", isProminent: false
+                ) { Task { await coordinator.pause(jobID: job.snapshot.jobID) } }
+                footerButton(
+                    AppUIStrings.backgroundBurnedExportCancelTitle,
+                    id: "cancel", isProminent: false
+                ) { Task { await coordinator.cancel(jobID: job.snapshot.jobID) } }
             }
-            .buttonStyle(.bordered)
-            Button(text(AppUIStrings.backgroundBurnedExportCancelTitle), role: .destructive) {
-                Task { await coordinator.cancel(jobID: job.snapshot.jobID) }
-            }
-            .buttonStyle(.bordered)
         case .delivering, .cancelled, .completed:
             EmptyView()
         }
     }
+
+    /// Footer buttons sit side by side when they fit and stack otherwise, so a
+    /// long localized title never clips the sheet.
+    private func actionRow<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        let buttons = content()
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: TaptionDesignMetrics.compactSpacing) { buttons }
+            VStack(alignment: .leading, spacing: TaptionDesignMetrics.compactSpacing) { buttons }
+        }
+    }
+
+    private func footerButton(
+        _ source: String,
+        id: String,
+        isProminent: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        SettingsPopupFooterActionButton(
+            title: text(source),
+            accessibilityID: "button.background_export.\(id)",
+            isProminent: isProminent,
+            action: action
+        )
+    }
+
+    private static let titleFont = Font.system(
+        size: TaptionTypographyMetrics.panelTitleFontSize, weight: .semibold
+    )
+    private static let bodyFont = Font.system(size: TaptionTypographyMetrics.bodyFontSize)
+    private static let metadataFont = Font.system(size: TaptionTypographyMetrics.metadataFontSize)
+    private static let buttonFont = Font.system(
+        size: TaptionTypographyMetrics.buttonFontSize, weight: .semibold
+    )
 
     private func statusChip(title: String, progress: Double?) -> some View {
         let palette = editorInterfaceSettings.palette

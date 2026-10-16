@@ -247,7 +247,10 @@ struct TaptionButtonFamilyMetricsTests {
                 "TaptionButtonFamily.touchWidgetAction.metrics.visibleHeight"
             )
         )
-        #expect(settings.contains(".frame(maxHeight: resolvedTabContentHeight"))
+        // The scroll body no longer carries a computed viewport height: the
+        // bounded panel and the pinned footer own the height budget, so the body
+        // takes the remaining space and the footer keeps its own inset.
+        #expect(settings.contains(".frame(maxHeight: .infinity, alignment: .top)"))
         #expect(settings.contains("popupLayout.footerSupplementalInset"))
         #expect(settings.contains(".padding(.bottom, popupLayout.footerSupplementalInset)"))
         #expect(settings.contains(".layoutPriority(1)"))

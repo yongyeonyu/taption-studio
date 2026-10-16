@@ -45,12 +45,15 @@ struct CollectionQueueOutputStatusView: View {
                 if let detail = activity.detail {
                     Text(detail).foregroundStyle(settings.palette.accentWarning).lineLimit(4)
                 }
-                Button(localization.text(output.isRunning ? AppUIStrings.commonCancelTitle : BatchCaptionQueueStrings.back)) {
+                SettingsPopupFooterActionButton(
+                    title: localization.text(
+                        output.isRunning ? AppUIStrings.commonCancelTitle : BatchCaptionQueueStrings.back
+                    ),
+                    accessibilityID: "button.queue_output.cancel_or_close",
+                    isProminent: false
+                ) {
                     if output.isRunning { output.cancel() } else { output.dismissActivity() }
                 }
-                .buttonStyle(.bordered)
-                .tint(settings.palette.controlAccentA)
-                .accessibilityIdentifier("button.queue_output.cancel_or_close")
             }
             .font(.system(size: TaptionTypographyMetrics.bodyFontSize))
             .foregroundStyle(settings.palette.primaryText)

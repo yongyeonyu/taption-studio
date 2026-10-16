@@ -9,12 +9,17 @@ struct SRTDocumentPreviewView: View {
         VStack(spacing: 0) {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(localization.text(AppUIStrings.srtDocumentPreviewTitle)).font(.headline)
-                    Text(coordinator.session?.filename ?? "").font(.subheadline).lineLimit(2)
+                    Text(localization.text(AppUIStrings.srtDocumentPreviewTitle))
+                        .font(.system(size: TaptionTypographyMetrics.panelTitleFontSize, weight: .semibold))
+                    Text(coordinator.session?.filename ?? "")
+                        .font(.system(size: TaptionTypographyMetrics.bodyFontSize))
+                        .lineLimit(2)
                 }
                 Spacer()
                 Button { coordinator.close() } label: {
-                    Text(localization.text(AppUIStrings.srtDocumentPreviewClose)).frame(minWidth: 44, minHeight: 44)
+                    Text(localization.text(AppUIStrings.srtDocumentPreviewClose))
+                        .font(.system(size: TaptionTypographyMetrics.buttonFontSize, weight: .semibold))
+                        .frame(minWidth: 44, minHeight: 44)
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(palette.accentPrimary)
@@ -33,14 +38,18 @@ struct SRTDocumentPreviewView: View {
                         .accessibilityIdentifier("label.srt_preview.error")
                 case let .loaded(document):
                     Text(localization.text(AppUIStrings.srtDocumentPreviewReadOnly))
-                        .font(.caption).foregroundStyle(palette.secondaryText).padding(12)
+                        .font(.system(size: TaptionTypographyMetrics.metadataFontSize))
+                        .foregroundStyle(palette.secondaryText).padding(12)
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 16) {
                             ForEach(document.cues) { cue in
                                 VStack(alignment: .leading, spacing: 6) {
                                     Text(verbatim: "\(cue.number) · \(timestamp(cue.start)) → \(timestamp(cue.end))")
-                                        .font(.caption.monospacedDigit()).foregroundStyle(palette.secondaryText)
-                                    Text(cue.text).textSelection(.enabled)
+                                        .font(.system(size: TaptionTypographyMetrics.metadataFontSize).monospacedDigit())
+                                        .foregroundStyle(palette.secondaryText)
+                                    Text(cue.text)
+                                        .font(.system(size: TaptionTypographyMetrics.bodyFontSize))
+                                        .textSelection(.enabled)
                                         .accessibilityIdentifier("label.srt_preview.cue.\(cue.id)")
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)

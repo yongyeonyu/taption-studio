@@ -52,7 +52,7 @@ struct AudioEnhancementView: View {
                 .foregroundStyle(editorInterfaceSettings.palette.primaryText)
             Text(uiText(
                 key: "audioEnhancementSectionDetail",
-                source: "WebRTC has 5 noise reduction steps (0 is off); Clear Voice has 4. Speech enhancement stays at 1 to 10. When both engines are on, WebRTC APM runs before Taption Clear Voice. Apply voice filter runs only when Start VAD or Start All begins and keeps the original."
+                source: "WebRTC has 5 noise reduction steps (0 is off); Clear Voice has 4. Speech enhancement stays at 1 to 10. When both engines are on, WebRTC APM runs before FINALiER Clear Voice. Apply voice filter runs only when Start VAD or Start All begins and keeps the original."
             ))
             .font(.system(
                 size: TaptionTypographyMetrics.metadataFontSize,
@@ -187,7 +187,7 @@ struct AudioEnhancementView: View {
         case .webRTCAudioProcessing:
             return uiText(key: "audioEnhancementWebRTCLabel", source: "WebRTC APM")
         case .taptionClearVoice:
-            return uiText(key: "audioEnhancementClearVoiceLabel", source: "Taption Clear Voice")
+            return uiText(key: "audioEnhancementClearVoiceLabel", source: "FINALiER Clear Voice")
         }
     }
 
@@ -230,7 +230,7 @@ struct AudioEnhancementView: View {
             Slider(value: value, in: range, step: 1)
                 .tint(editorInterfaceSettings.palette.accentPrimary)
                 .disabled(isRunning || !isEnabled)
-                .opacity(!isRunning && isEnabled ? 1 : 0.42)
+                .taptionDisabledAppearance(!(!isRunning && isEnabled))
                 .accessibilityLabel(title)
                 .accessibilityValue("\(Int(value.wrappedValue.rounded()))")
                 .accessibilityIdentifier("slider.audio_enhancement.\(identifier)")
@@ -301,7 +301,7 @@ struct AudioEnhancementView: View {
                 .accessibilityIdentifier("toggle.audio_enhancement.apply_filter")
             }
             .disabled(!hasLoadedMedia || !hasEnabledEngine || isRunning)
-            .opacity(hasLoadedMedia && hasEnabledEngine && !isRunning ? 1 : 0.42)
+            .taptionDisabledAppearance(!(hasLoadedMedia && hasEnabledEngine && !isRunning))
             if isRunning {
                 SettingsPopupFooterActionButton(
                     title: uiText(key: "audioEnhancementCancelTitle", source: "Cancel"),

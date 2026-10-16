@@ -1650,7 +1650,7 @@ private struct SubtitleEditorCircularDeleteButton: View {
                 height: SubtitleEditorDeleteControlVisualContract.hitTargetSize
             )
             .contentShape(Circle())
-            .opacity(isEnabled ? 1 : 0.42)
+            .taptionDisabledAppearance(!isEnabled)
         }
         .buttonStyle(.plain)
         .disabled(!isEnabled)

@@ -304,9 +304,12 @@ struct TrackpadSpecialTouchAreaViewTests {
             encoding: .utf8
         )
 
-        #expect(source.contains("arrowEdge: .trailing"))
+        // The popover arrow edge and the 448 minimum width were replaced when the
+        // picker moved into the app popup menu: the card width (496) and the
+        // picker's own ideal width (456) now own the wide five-by-five layout.
+        #expect(source.contains("cardWidth: 496"))
         #expect(pickerSource.contains("private var expressionTileSize: CGFloat { 76 }"))
-        #expect(pickerSource.contains("minWidth: expressionOnly ? 448"))
+        #expect(pickerSource.contains("idealWidth: expressionOnly ? 456 : 360"))
         #expect(pickerSource.contains("selectedPack == .expression && !expressionOnly"))
     }
 

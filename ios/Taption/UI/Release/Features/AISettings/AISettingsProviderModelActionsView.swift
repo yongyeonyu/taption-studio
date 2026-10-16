@@ -175,6 +175,6 @@ struct AISettingsProviderModelActionsView: View {
             action: action
         )
         .disabled(!isEnabled)
-        .opacity(isEnabled ? 1 : 0.42)
+        .taptionDisabledAppearance(!isEnabled)
     }
 }

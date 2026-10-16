@@ -53,6 +53,10 @@ private struct SilenceCutTimingControl: View {
                     .font(.system(size: TaptionTypographyMetrics.timecodeFontSize,
                                   weight: .semibold, design: .monospaced))
                     .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                    // UIS015B F18: the readout wears the shared slider value
+                    // badge. The slider itself stays here because it commits
+                    // once on release and the shared control has no such hook.
+                    .settingsPopupValueChrome()
             }
             Slider(value: $draftValue, in: range, step: 0.1) { editing in
                 isDragging = editing
@@ -478,9 +482,9 @@ struct WaveformVADRunPopupView: View {
             .init("webrtc_enabled", "WebRTC APM", pipeline.webRTC.enabled),
             .init("webrtc_noise", "WebRTC APM · \(noiseTitle)", String(AudioEnhancementEngineID.webRTCAudioProcessing.noiseReductionStep(for: pipeline.webRTC.noiseReductionLevel))),
             .init("webrtc_speech", "WebRTC APM · \(speechTitle)", String(pipeline.webRTC.speechEnhancementLevel)),
-            .init("clear_voice_enabled", "Taption Clear Voice", pipeline.clearVoice.enabled),
-            .init("clear_voice_noise", "Taption Clear Voice · \(noiseTitle)", String(AudioEnhancementEngineID.taptionClearVoice.noiseReductionStep(for: pipeline.clearVoice.noiseReductionLevel))),
-            .init("clear_voice_speech", "Taption Clear Voice · \(speechTitle)", String(pipeline.clearVoice.speechEnhancementLevel)),
+            .init("clear_voice_enabled", "FINALiER Clear Voice", pipeline.clearVoice.enabled),
+            .init("clear_voice_noise", "FINALiER Clear Voice · \(noiseTitle)", String(AudioEnhancementEngineID.taptionClearVoice.noiseReductionStep(for: pipeline.clearVoice.noiseReductionLevel))),
+            .init("clear_voice_speech", "FINALiER Clear Voice · \(speechTitle)", String(pipeline.clearVoice.speechEnhancementLevel)),
             .init("cut_analysis", AppUIStrings.cutAnalysisSectionTitle, value.clipAnalysisEnabled),
             .init("cut_precision", AppUIStrings.cutAnalysisPrecisionTitle, String(ClipAnalysisSettingsStore.displayStep(forRawPrecision: precisionStep))),
             .init("subtitle_snap", AppUIStrings.cutAnalysisSubtitleAutoSnapTitle, subtitleAutoSnapEnabled),
@@ -1082,7 +1086,7 @@ struct WaveformVADRunPopupView: View {
                 vadFooter
             }
             .disabled(!settings.waveformVADEnabled)
-            .opacity(settings.waveformVADEnabled ? 1 : 0.4)
+            .taptionDisabledAppearance(!settings.waveformVADEnabled)
             audioEnhancementTab
         }
     }
@@ -1194,7 +1198,7 @@ struct WaveformVADRunPopupView: View {
                 cutFooter
             }
             .disabled(!settings.clipAnalysisEnabled)
-            .opacity(settings.clipAnalysisEnabled ? 1 : 0.4)
+            .taptionDisabledAppearance(!settings.clipAnalysisEnabled)
             }
             .padding(TaptionPopupMetrics.actionSpacing)
             .background(editorInterfaceSettings.palette.panelBackgroundAlt)
@@ -1485,7 +1489,7 @@ struct WaveformVADRunPopupView: View {
                 }
             }
             .disabled(!isSpeakerRecognitionEnabled)
-            .opacity(isSpeakerRecognitionEnabled ? 1 : 0.4)
+            .taptionDisabledAppearance(!isSpeakerRecognitionEnabled)
 
         }
     }

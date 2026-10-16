@@ -260,50 +260,6 @@ struct EditorSettingsPopupView: View {
             if let activeInfoPopup {
                 infoPopupOverlay(activeInfoPopup)
             }
-            if isSaveConfirmationPresented {
-                ZStack {
-                    chromeStyle.overlayScrim
-                        .ignoresSafeArea()
-                        .onTapGesture {
-                            cancelAndDismiss()
-                        }
-
-                    VStack(spacing: 20) {
-                        Text(uiText("Save changes?"))
-                            .font(.system(
-                                size: TaptionTypographyMetrics.screenTitleFontSize,
-                                weight: .semibold
-                            ))
-                            .foregroundStyle(chromeStyle.primaryText)
-
-                        Button(action: {
-                            applyDraftSettingsAndDismiss()
-                            isSaveConfirmationPresented = false
-                        }) {
-                            Text(uiText("Save"))
-                                .font(.system(
-                                    size: TaptionTypographyMetrics.buttonFontSize,
-                                    weight: .semibold
-                                ))
-                                .foregroundStyle(chromeStyle.accentOnPrimary)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 38)
-                                .background(chromeStyle.accentPrimaryStrongFill)
-                                .clipShape(
-                                    RoundedRectangle(
-                                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
-                                        style: .continuous
-                                    )
-                                )
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    .padding(20)
-                    .frame(width: 240)
-                    .taptionMainScreenPopupChrome(palette: chromeStyle)
-                }
-                .zIndex(100)
-            }
             if bugReportConsentSession.isPresented {
                 bugReportConsentOverlay
                     .zIndex(110)
@@ -339,36 +295,60 @@ struct EditorSettingsPopupView: View {
             guard !newValue else { return }
             normalizeSelectedCategory()
         }
-        .alert(
-            uiText(AppUIStrings.settingsAccentThemeNamePromptTitle),
-            isPresented: $isUserThemeNamePromptPresented
+        .taptionConfirmationMenu(
+            uiText("Save changes?"),
+            isPresented: Binding(
+                get: { isSaveConfirmationPresented },
+                set: { presented in
+                    // Save clears the flag itself before it commits, so only a
+                    // dismissal without Save (scrim or close) reaches here
+                    // while the flag is still set: it keeps the former
+                    // scrim-tap meaning and leaves without saving.
+                    guard !presented, isSaveConfirmationPresented else { return }
+                    isSaveConfirmationPresented = false
+                    cancelAndDismiss()
+                }
+            ),
+            identifier: "menu.settings.save_changes"
         ) {
-            TextField(
-                uiText(AppUIStrings.settingsAccentThemeNamePlaceholder),
-                text: $userThemeNameDraft
-            )
-            Button(uiText(AppUIStrings.commonCancelTitle), role: .cancel) {
-                userThemeNameDraft = ""
-                pendingRenameUserThemeID = nil
+            Button(uiText("Save")) {
+                isSaveConfirmationPresented = false
+                applyDraftSettingsAndDismiss()
             }
-            Button(uiText(
+            .accessibilityIdentifier("button.settings.save_changes.confirm")
+        }
+        .taptionTextPromptMenu(
+            uiText(AppUIStrings.settingsAccentThemeNamePromptTitle),
+            isPresented: Binding(
+                get: { isUserThemeNamePromptPresented },
+                set: { presented in
+                    isUserThemeNamePromptPresented = presented
+                    if !presented {
+                        userThemeNameDraft = ""
+                        pendingRenameUserThemeID = nil
+                    }
+                }
+            ),
+            text: $userThemeNameDraft,
+            placeholder: uiText(AppUIStrings.settingsAccentThemeNamePlaceholder),
+            confirmTitle: uiText(
                 pendingRenameUserThemeID == nil
                     ? AppUIStrings.settingsAccentThemeSaveAsThemeTitle
                     : AppUIStrings.settingsAccentThemeRenameTitle
-            )) {
-                if let renameID = pendingRenameUserThemeID {
-                    renameUserTheme(id: renameID, name: userThemeNameDraft)
-                } else {
-                    pendingNewUserThemeName = userThemeNameDraft
-                    userThemeNameDraft = ""
-                    openCustomThemeEditor()
-                }
+            ),
+            cancelTitle: uiText(AppUIStrings.commonCancelTitle),
+            isConfirmEnabled: !userThemeNameDraft
+                .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            identifier: "menu.settings.theme_name"
+        ) { name in
+            if let renameID = pendingRenameUserThemeID {
+                renameUserTheme(id: renameID, name: name)
+            } else {
+                pendingNewUserThemeName = name
+                openCustomThemeEditor()
             }
-            .disabled(userThemeNameDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        } message: {
-            Text(uiText(AppUIStrings.settingsAccentThemeNamePlaceholder))
         }
-        .alert(
+        .taptionConfirmationMenu(
             uiText(AppUIStrings.settingsAccentThemeMyThemesTitle),
             isPresented: Binding(
                 get: { userThemeOperationError != nil },
@@ -381,7 +361,7 @@ struct EditorSettingsPopupView: View {
         } message: {
             Text(userThemeOperationError ?? "")
         }
-        .alert(
+        .taptionConfirmationMenu(
             uiText(AppUIStrings.settingsAccentThemeDuplicateNameTitle),
             isPresented: Binding(
                 get: { userThemeConflictName != nil },
@@ -400,7 +380,7 @@ struct EditorSettingsPopupView: View {
         } message: {
             Text(uiText(AppUIStrings.settingsAccentThemeDuplicateNameMessage))
         }
-        .alert(
+        .taptionConfirmationMenu(
             uiText(AppUIStrings.settingsAccentThemeDeleteTitle),
             isPresented: Binding(
                 get: { pendingDeleteUserThemeID != nil },

@@ -16,10 +16,14 @@ struct MenuStyleConsistencyTests {
         #expect(source.contains("engineCard(.webRTCAudioProcessing"))
         #expect(source.contains("engineCard(.taptionClearVoice"))
         #expect(source.contains("SettingsPopupFooterActionButton("))
-        // Levels are shared sliders (1...10, default 5) now; the only segmented
-        // control left is the Original/Filtered comparison picker.
-        #expect(source.components(separatedBy: "SettingsPopupSegmentedControl(").count - 1 == 1)
-        #expect(source.contains("Slider(value: value, in: 1...10, step: 1)"))
+        // Levels are shared sliders (1...10, default 5). The Original/Filtered
+        // preview picker was replaced by the Apply voice filter toggle
+        // (e3f43931a), so no segmented control remains in this tab.
+        #expect(source.components(separatedBy: "SettingsPopupSegmentedControl(").count - 1 == 0)
+        // `levelSlider` takes the 1...10 range from its callers; the system
+        // Slider itself (class-3 exception, structure unchanged) is pinned here.
+        #expect(source.contains("Slider(value: value, in: range, step: 1)"))
+        #expect(source.contains("range: 1...10"))
         #expect(source.components(separatedBy: ".accessibilityElement(children: .contain)").count - 1 >= 2)
         #expect(source.contains(#"slider.audio_enhancement.\(identifier)"#))
         // No manual Run affordance: VAD starts the enabled pipeline, so while

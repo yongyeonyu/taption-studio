@@ -320,9 +320,9 @@ extension EditorSettingsPopupView {
                 }
                 .frame(maxWidth: .infinity)
                 .frame(height: 27)
-                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: TaptionDesignMetrics.microCornerRadius, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    RoundedRectangle(cornerRadius: TaptionDesignMetrics.microCornerRadius, style: .continuous)
                         .stroke(palette.border, lineWidth: 1)
                 )
                 .overlay(alignment: .bottomTrailing) {
@@ -356,9 +356,9 @@ extension EditorSettingsPopupView {
                 minHeight: TaptionControlMetrics.minimumTouchTargetHeight
             )
             .background(palette.subtleControlFill)
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: TaptionDesignMetrics.controlCornerRadius, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                RoundedRectangle(cornerRadius: TaptionDesignMetrics.controlCornerRadius, style: .continuous)
                     .stroke(
                         isSelected ? palette.primaryText : palette.border,
                         lineWidth: isSelected ? 2 : 1
@@ -440,9 +440,9 @@ extension EditorSettingsPopupView {
                     }
                     .frame(maxWidth: .infinity)
                     .frame(height: 27)
-                    .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: TaptionDesignMetrics.microCornerRadius, style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        RoundedRectangle(cornerRadius: TaptionDesignMetrics.microCornerRadius, style: .continuous)
                             .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
                     )
                     Text(theme.name)
@@ -462,9 +462,9 @@ extension EditorSettingsPopupView {
                     minHeight: TaptionControlMetrics.minimumTouchTargetHeight
                 )
                 .background(editorInterfaceSettings.palette.subtleControlFill)
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: TaptionDesignMetrics.controlCornerRadius, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    RoundedRectangle(cornerRadius: TaptionDesignMetrics.controlCornerRadius, style: .continuous)
                         .stroke(
                             isSelected
                                 ? editorInterfaceSettings.palette.primaryText
@@ -495,7 +495,7 @@ extension EditorSettingsPopupView {
                 }
             } label: {
                 Image(systemName: "ellipsis.circle.fill")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: TaptionTypographyMetrics.buttonFontSize, weight: .semibold))
                     .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                     .padding(4)
                     .background(editorInterfaceSettings.palette.subtleControlFill)
@@ -512,7 +512,7 @@ extension EditorSettingsPopupView {
         Button(action: beginNewUserTheme) {
             VStack(spacing: 4) {
                 Image(systemName: "plus")
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(.system(size: TaptionTypographyMetrics.screenTitleFontSize, weight: .semibold))
                     .foregroundStyle(editorInterfaceSettings.palette.accentPrimaryStroke)
                     .frame(maxWidth: .infinity)
                     .frame(height: 27)
@@ -531,9 +531,9 @@ extension EditorSettingsPopupView {
                 minHeight: TaptionControlMetrics.minimumTouchTargetHeight
             )
             .background(editorInterfaceSettings.palette.subtleControlFill)
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: TaptionDesignMetrics.controlCornerRadius, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                RoundedRectangle(cornerRadius: TaptionDesignMetrics.controlCornerRadius, style: .continuous)
                     .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
             )
         }
@@ -626,9 +626,9 @@ extension EditorSettingsPopupView {
                 .overlay(Circle().stroke(Color.white.opacity(0.78), lineWidth: 1))
         }
         .frame(width: 36, height: 24)
-        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: TaptionDesignMetrics.microCornerRadius, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
+            RoundedRectangle(cornerRadius: TaptionDesignMetrics.microCornerRadius, style: .continuous)
                 .stroke(
                     editorInterfaceSettings.palette.primaryText,
                     lineWidth: settings.accentTheme == .custom ? 2 : 0
@@ -636,7 +636,7 @@ extension EditorSettingsPopupView {
                 .padding(-3)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
+            RoundedRectangle(cornerRadius: TaptionDesignMetrics.microCornerRadius, style: .continuous)
                 .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
         )
         .frame(width: 44, height: 36)

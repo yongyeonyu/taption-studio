@@ -151,7 +151,7 @@ struct SubtitleTranslationTabView: View {
                 actionRow
             }
             .disabled(!state.isEnabled)
-            .opacity(state.isEnabled ? 1 : 0.42)
+            .taptionDisabledAppearance(!state.isEnabled)
         }
         .onAppear(perform: onRefreshLanguages)
         .accessibilityElement(children: .contain)
@@ -275,7 +275,7 @@ struct SubtitleTranslationTabView: View {
         }
         .buttonStyle(.plain)
         .disabled(!isEnabled)
-        .opacity(isEnabled ? 1 : 0.5)
+        .taptionDisabledAppearance(!isEnabled)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier(identifier)
@@ -358,7 +358,7 @@ struct SubtitleTranslationTabView: View {
                     action: onInstallLocalModel
                 )
                 .disabled(!model.canInstall)
-                .opacity(model.canInstall ? 1 : 0.42)
+                .taptionDisabledAppearance(!model.canInstall)
             }
         case .downloading(let progress):
             HStack(spacing: 8) {
@@ -436,7 +436,7 @@ struct SubtitleTranslationTabView: View {
                         action: onPrepareExternalAIRequest
                     )
                     .disabled(!exchange.canPrepareRequest)
-                    .opacity(exchange.canPrepareRequest ? 1 : 0.42)
+                    .taptionDisabledAppearance(!exchange.canPrepareRequest)
                     SettingsPopupFooterActionButton(
                         title: uiText(AppUIStrings.autoTranslationManualCopyTitle),
                         accessibilityID: "button.auto_caption_menu.translation.chatgpt.copy",
@@ -444,7 +444,7 @@ struct SubtitleTranslationTabView: View {
                         action: onCopyExternalAIRequest
                     )
                     .disabled(!exchange.canCopyRequest)
-                    .opacity(exchange.canCopyRequest ? 1 : 0.42)
+                    .taptionDisabledAppearance(!exchange.canCopyRequest)
                 }
 
                 HStack(spacing: 8) {
@@ -455,7 +455,7 @@ struct SubtitleTranslationTabView: View {
                         action: onImportExternalAIResult
                     )
                     .disabled(!exchange.canImportResult)
-                    .opacity(exchange.canImportResult ? 1 : 0.42)
+                    .taptionDisabledAppearance(!exchange.canImportResult)
                     SettingsPopupFooterActionButton(
                         title: uiText(AppUIStrings.autoTranslationManualApplyTitle),
                         accessibilityID: "button.auto_caption_menu.translation.chatgpt.apply",
@@ -463,7 +463,7 @@ struct SubtitleTranslationTabView: View {
                         action: onApplyExternalAIProposal
                     )
                     .disabled(!exchange.canApplyProposal)
-                    .opacity(exchange.canApplyProposal ? 1 : 0.42)
+                    .taptionDisabledAppearance(!exchange.canApplyProposal)
                     SettingsPopupFooterActionButton(
                         title: uiText(AppUIStrings.autoTranslationManualClearTitle),
                         accessibilityID: "button.auto_caption_menu.translation.chatgpt.clear",
@@ -653,7 +653,7 @@ struct SubtitleTranslationTabView: View {
         }
         .buttonStyle(.plain)
         .disabled(!isSupported || !canAdd)
-        .opacity(isSupported && canAdd ? 1 : 0.45)
+        .taptionDisabledAppearance(!(isSupported && canAdd))
         .accessibilityIdentifier(
             "button.auto_caption_menu.translation.language.\(candidate.languageTag)"
         )
@@ -860,7 +860,7 @@ struct SubtitleTranslationTabView: View {
                     action: { if canStart { onStart() } }
                 )
                 .disabled(!canStart)
-                .opacity(canStart ? 1 : 0.42)
+                .taptionDisabledAppearance(!canStart)
             }
             Spacer(minLength: 0)
             SettingsPopupFooterActionButton(
@@ -870,7 +870,7 @@ struct SubtitleTranslationTabView: View {
                 action: onExport
             )
             .disabled(completedCurrentTracks.isEmpty || presentation.isRunning)
-            .opacity(completedCurrentTracks.isEmpty || presentation.isRunning ? 0.42 : 1)
+            .taptionDisabledAppearance(completedCurrentTracks.isEmpty || presentation.isRunning)
         }
     }
 

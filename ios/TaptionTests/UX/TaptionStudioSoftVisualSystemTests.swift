@@ -412,8 +412,9 @@ struct TaptionStudioSoftVisualSystemTests {
         "Taption/UI/Release/VideoPlayerPanelOverlays.swift",
         "Taption/UI/Release/VideoTimelinePopupViews.swift",
         "Taption/UI/Release/WaveformVADRunPopupView.swift",
-        "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView+Release.swift",
-        "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView+SpeakerSettings.swift"
+        // EditorSettingsPopupView+SpeakerSettings.swift was removed from the
+        // target (history: 66b9eec61); a missing path makes this guard throw.
+        "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView+Release.swift"
     ]
 
     private static let popupPanelOwnerPaths = [
@@ -462,7 +463,14 @@ struct TaptionStudioSoftVisualSystemTests {
         "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView.swift",
         // UIS015B F26: owners cleaned of unsupported literal sizes in UI-A.
         "Taption/UI/Release/SpeakerAvatarQuickPickerView.swift",
-        "Taption/UI/Release/Features/ClipTransition/ClipTransitionEditor.swift"
+        "Taption/UI/Release/Features/ClipTransition/ClipTransitionEditor.swift",
+        // UIS015B F26 (UI-B): owners cleaned of unsupported literal sizes.
+        "Taption/UI/Release/Features/BackgroundBurnedExport/BackgroundBurnedExportStatusView.swift",
+        "Taption/UI/Release/Features/BatchCaptionQueue/CollectionQueueOutputStatusView.swift",
+        "Taption/UI/Release/Features/SRTDocumentPreview/SRTDocumentPreviewView.swift",
+        "Taption/UI/Release/Features/SubtitleTranslation/SubtitleTranslationTabView.swift",
+        "Taption/UI/Release/Features/AISettings/AISettingsProviderModelActionsView.swift",
+        "Taption/UI/Release/Features/AudioEnhancement/AudioEnhancementView.swift"
     ]
 
     private static let iosRoot = URL(fileURLWithPath: #filePath)
