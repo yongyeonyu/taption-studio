@@ -171,6 +171,20 @@ class CutAnalysisV13XCFrameworkSealScriptTests(unittest.TestCase):
                 )
                 self.assertEqual(result.returncode, 2, result.stderr)
 
+    def test_v14_candidate_requires_reference_gate_with_negative_control(self) -> None:
+        for arguments in [["--candidate-version", "1.5.0"], ["--candidate-version", "1.4.01"]]:
+            with self.subTest(arguments=arguments):
+                result = subprocess.run(
+                    ["bash", str(SCRIPT), *arguments],
+                    capture_output=True, text=True, timeout=10,
+                )
+                self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn('if [[ "$CONTRACT_VERSION" == 1.4.* ]]; then', self.source)
+        self.assertIn("taption_cut_analysis_reference_gate_v1", self.source)
+        self.assertIn('gate.get("negative_control_rejected") is True', self.source)
+        self.assertIn("LADDER_V14_VIDEO_SHA256=", self.source)
+        self.assertIn("REFERENCE_V134_PACKAGE_SHA256=", self.source)
+
     def test_candidate_keeps_source_tag_and_seal_gates(self) -> None:
         self.assertIn('CONTRACT_TAG="cut-analysis-v$CONTRACT_VERSION"', self.source)
         self.assertIn('Candidates/$CONTRACT_VERSION', self.source)

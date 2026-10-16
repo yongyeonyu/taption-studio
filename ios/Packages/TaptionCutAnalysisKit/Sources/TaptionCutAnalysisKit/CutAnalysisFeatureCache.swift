@@ -167,9 +167,43 @@ enum CutDecodedFrameExtent {
 struct CutFlowCandidateNominator {
     private static let cadenceSlotCount = 64
     private let rank: Int
+    private let cadenceAudit: Bool
+    private let plusTenEveryPair: Bool
+    private let fastTierEdgeThreshold: Float?
+    /// Ranks 0...8 are levels -10...-2.
+    static let fastTierMaximumRank = 8
 
-    init(level: CutAnalysisLevel?) {
+    init(
+        level: CutAnalysisLevel?,
+        options: CutAnalysisEngineOptions = .shipping
+    ) {
         rank = (level?.rawValue ?? 10) + 10
+        cadenceAudit = options.cadenceAudit
+        plusTenEveryPair = options.plusTenEveryPair
+        fastTierEdgeThreshold = options.fastTierEdgeThreshold
+    }
+
+    private init(
+        rank: Int,
+        cadenceAudit: Bool,
+        plusTenEveryPair: Bool,
+        fastTierEdgeThreshold: Float?
+    ) {
+        self.rank = rank
+        self.cadenceAudit = cadenceAudit
+        self.plusTenEveryPair = plusTenEveryPair
+        self.fastTierEdgeThreshold = fastTierEdgeThreshold
+    }
+
+    /// The same policy evaluated at another level, used to find the minimum
+    /// level that would have nominated a pair.
+    func atLevel(_ level: CutAnalysisLevel) -> Self {
+        Self(
+            rank: level.rawValue + 10,
+            cadenceAudit: cadenceAudit,
+            plusTenEveryPair: plusTenEveryPair,
+            fastTierEdgeThreshold: fastTierEdgeThreshold
+        )
     }
 
     func requiresOpticalFlow(
@@ -178,11 +212,15 @@ struct CutFlowCandidateNominator {
     ) -> Bool {
         // +10 owns micro-jumps and gradual transitions. It deliberately has no
         // candidate shortcut: every adjacent pair reaches Vision.
-        if rank == 20 { return true }
+        if rank == 20, plusTenEveryPair { return true }
 
         let sensitivity = Float(rank) / 20
-        let edgeThreshold = 0.42 - sensitivity * 0.38
+        var edgeThreshold = 0.42 - sensitivity * 0.38
+        if let fastTierEdgeThreshold, rank <= Self.fastTierMaximumRank {
+            edgeThreshold = max(edgeThreshold, fastTierEdgeThreshold)
+        }
         let nominatedByEdge = edgeEvidence.nominationScore >= edgeThreshold
+        guard cadenceAudit else { return nominatedByEdge }
 
         // A small deterministic audit sample makes cold work increase with
         // sensitivity even through edge-stable footage. `rank` is the nested
@@ -207,6 +245,7 @@ enum CutAnalysisFeatureDecoder {
         source: CutAnalysisAssetSource,
         resourcePolicy: CutAnalysisResourcePolicy,
         preparedLevel: CutAnalysisLevel?,
+        engineOptions: CutAnalysisEngineOptions = .shipping,
         progress: CutAnalysisProgressHandler?,
         cancellationToken: CutAnalysisCancellationToken,
         tuningTelemetry: CutAnalysisTuningTelemetryCollector? = nil
@@ -250,7 +289,8 @@ enum CutAnalysisFeatureDecoder {
 
         let preferredTransform = try await track.load(.preferredTransform)
         let orientation = CutFrameOrientation(preferredTransform: preferredTransform)
-        let featurePlan = CutFeaturePlan(level: preparedLevel)
+        let featurePlan = CutFeaturePlan(level: preparedLevel, options: engineOptions)
+        let naturalSize = try await track.load(.naturalSize)
 
         let started = ContinuousClock.now
         let reader: AVAssetReader
@@ -259,12 +299,20 @@ enum CutAnalysisFeatureDecoder {
         } catch {
             throw CutAnalysisError.cannotCreateReader(error.localizedDescription)
         }
+        var outputSettings: [String: Any] = [
+            kCVPixelBufferPixelFormatTypeKey as String:
+                kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+        ]
+        if let decodedSize = Self.decodedSize(
+            naturalSize: naturalSize,
+            maximumLongSide: engineOptions.decodeMaximumLongSide
+        ) {
+            outputSettings[kCVPixelBufferWidthKey as String] = decodedSize.width
+            outputSettings[kCVPixelBufferHeightKey as String] = decodedSize.height
+        }
         let output = AVAssetReaderTrackOutput(
             track: track,
-            outputSettings: [
-                kCVPixelBufferPixelFormatTypeKey as String:
-                    kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
-            ]
+            outputSettings: outputSettings
         )
         output.alwaysCopiesSampleData = false
         guard reader.canAdd(output) else {
@@ -294,7 +342,10 @@ enum CutAnalysisFeatureDecoder {
         var featureExtractionSeconds: TimeInterval = 0
         var pendingFrames = CutDecodedFramePending<CutPendingDecodedSample>()
         var lastCommittedPixelBuffer: CVPixelBuffer?
-        let flowNominator = CutFlowCandidateNominator(level: preparedLevel)
+        let flowNominator = CutFlowCandidateNominator(
+            level: preparedLevel,
+            options: engineOptions
+        )
         var samplingLayout: CutFrameSamplingLayout?
 
         func applyFlowPatches(
@@ -511,6 +562,27 @@ enum CutAnalysisFeatureDecoder {
         )
     }
 
+    /// Reader-side scaling keeps the full-resolution frame inside the decoder
+    /// when the source exceeds the requested long side. Dimensions stay even
+    /// for 4:2:0 and preserve the encoded aspect ratio.
+    static func decodedSize(
+        naturalSize: CGSize,
+        maximumLongSide: Int?
+    ) -> (width: Int, height: Int)? {
+        guard let maximumLongSide, maximumLongSide > 0 else { return nil }
+        let width = abs(naturalSize.width)
+        let height = abs(naturalSize.height)
+        let longSide = max(width, height)
+        guard width > 0, height > 0, longSide > CGFloat(maximumLongSide) else {
+            return nil
+        }
+        let scale = CGFloat(maximumLongSide) / longSide
+        func even(_ value: CGFloat) -> Int {
+            max(2, Int((value / 2).rounded()) * 2)
+        }
+        return (even(width * scale), even(height * scale))
+    }
+
     static func estimatedFrameCount(
         durationSeconds: Double,
         sourceFPS: Double
@@ -558,9 +630,12 @@ struct CutFeaturePlan {
     let includesMotionTracking: Bool
     let includesSkinCandidate: Bool
 
-    init(level: CutAnalysisLevel?) {
+    init(
+        level: CutAnalysisLevel?,
+        options: CutAnalysisEngineOptions = .shipping
+    ) {
         let effectiveLevel = level?.rawValue ?? 10
-        let costUnits = effectiveLevel + 11
+        let costUnits = options.verificationLattice ? effectiveLevel + 11 : 0
         // The target sample count grows linearly at every level. Dimensions keep
         // the 16:9 source aspect, so cold runtime reflects useful feature work
         // instead of an artificial delay or a quadratic pixel budget.
@@ -569,8 +644,13 @@ struct CutFeaturePlan {
             maximumVerificationSamples,
             1_024 + (costUnits - 1) * 1_792
         )
-        verificationHeight = max(15, Int(sqrt(Double(targetSamples) * 9 / 16).rounded()))
-        verificationWidth = max(26, Int((Double(verificationHeight) * 16 / 9).rounded()))
+        if options.verificationLattice {
+            verificationHeight = max(15, Int(sqrt(Double(targetSamples) * 9 / 16).rounded()))
+            verificationWidth = max(26, Int((Double(verificationHeight) * 16 / 9).rounded()))
+        } else {
+            verificationHeight = 0
+            verificationWidth = 0
+        }
         // Detector scores must not drift when a higher level asks for more
         // work. All cumulative families therefore share one canonical sample
         // lattice; the level-specific lattice is reserved for independent

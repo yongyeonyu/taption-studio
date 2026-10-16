@@ -37,6 +37,11 @@ CONTRACT_TAG="cut-analysis-v$CONTRACT_VERSION"
 ACCURACY_VIDEO_SHA256="9c50e983c36a0d43f22e422966a167abdcf1b3b8ff2e9f015922b7553dbc164b"
 TIMING_VIDEO_SHA256="$ACCURACY_VIDEO_SHA256"
 EVIDENCE_PROFILE_SHA256="f4df344a06f0c76c0f9601957290656f56325bddc67b7958d30bac4fa6a37d8c"
+# v1.4 (CUT015E): the controlled v3 4K source is unavailable, so 1.4 candidates
+# are gated on the reproducible synthetic level ladder against the frozen
+# v1.3.4 reference engine, with a corrupted-detector negative control.
+LADDER_V14_VIDEO_SHA256="216af7dcf159b7018bb6a79dabc3cdf519fb0e6bc1328483e13483a71d047b44"
+REFERENCE_V134_PACKAGE_SHA256="9bc77133ed7d0b30eb550967f2ec91c6e653a550f143216f2209d88e5fcc15c3"
 OUTPUT_DIRECTORY="$IOS_ROOT/Packages/TaptionCutAnalysisRuntime"
 VERIFY_EXISTING=0
 ACCURACY_EVIDENCE=""
@@ -68,12 +73,15 @@ usage() {
 Usage: build_taption_cut_analysis_runtime_xcframework.sh --accuracy-evidence JSON --timing-evidence JSON [--output DIRECTORY]
        build_taption_cut_analysis_runtime_xcframework.sh [--output DIRECTORY] --verify-existing
        build_taption_cut_analysis_runtime_xcframework.sh --candidate-version 1.3.4 --accuracy-evidence JSON --timing-evidence JSON
+       build_taption_cut_analysis_runtime_xcframework.sh --candidate-version 1.4.0 --accuracy-evidence GATE_JSON --timing-evidence GATE_JSON
 
 Builds the annotated cut-analysis-v1.3.3 source as an arm64 iOS device,
 arm64 iOS simulator and arm64 macOS XCFramework. It verifies the v1.2 public
 interface, typechecks a public consumer against every slice and runs a macOS
 v1.2-linked client with the replacement v1.3 binary.
-Candidate versions must be newer 1.3 patch releases. Their annotated source
+Candidate versions must be newer 1.3 patch releases or 1.4 releases. 1.4
+evidence is the reference gate JSON from evaluate_cut_analysis_level_ladder.py
+--reference-results (tune or cold accuracy run; cold timing run). Their annotated source
 tag and all existing evidence gates remain mandatory. Candidate output is
 fixed under TaptionCutAnalysisRuntime/Candidates/VERSION and cannot overwrite
 the shipping runtime; --output cannot be combined with --candidate-version.
@@ -119,8 +127,8 @@ while (( $# > 0 )); do
 done
 
 if [[ -n "$CANDIDATE_VERSION" ]]; then
-  [[ "$CANDIDATE_VERSION" =~ ^1\.3\.([4-9]|[1-9][0-9]+)$ ]] || {
-    echo "Candidate version must be a 1.3 patch release newer than 1.3.3." >&2
+  [[ "$CANDIDATE_VERSION" =~ ^1\.(3\.([4-9]|[1-9][0-9]+)|4\.(0|[1-9][0-9]*))$ ]] || {
+    echo "Candidate version must be a 1.3 patch release newer than 1.3.3 or a 1.4 release." >&2
     exit 2
   }
   (( OUTPUT_EXPLICIT == 0 )) || {
@@ -246,9 +254,71 @@ PY
 )"
 }
 
+validate_v14_gate_evidence() {
+  python3 - \
+    "$ACCURACY_EVIDENCE" \
+    "$TIMING_EVIDENCE" \
+    "$PACKAGE_PROVENANCE_SHA256" \
+    "$EVIDENCE_PROFILE_SHA256" \
+    "$LADDER_V14_VIDEO_SHA256" \
+    "$REFERENCE_V134_PACKAGE_SHA256" <<'PY'
+import json
+import pathlib
+import sys
+
+accuracy_path, timing_path, expected_source, expected_profile, expected_video, reference_source = sys.argv[1:]
+
+def require(condition: bool, message: str) -> None:
+    if not condition:
+        raise SystemExit(message)
+
+def validate(label: str, path: str, timing: bool) -> str:
+    gate = json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
+    require(gate.get("schema") == "taption_cut_analysis_reference_gate_v1", f"{label} gate schema mismatch")
+    require(gate.get("status") == "passed", f"{label} gate did not pass")
+    require(gate.get("negative_control_rejected") is True, f"{label} negative control was not rejected")
+    inputs = gate.get("inputs", {})
+    require(inputs.get("ground_truth_schema") == "taption_cut_analysis_level_ladder_v1", f"{label} fixture schema mismatch")
+    require(inputs.get("video", {}).get("sha256") == expected_video, f"{label} fixture hash mismatch")
+    provenance = inputs.get("provenance", {})
+    require(provenance.get("package_source_sha256") == expected_source, f"{label} source hash mismatch")
+    require(provenance.get("profile_origin") == "bundled", f"{label} profile origin mismatch")
+    require(provenance.get("profile_sha256") == expected_profile, f"{label} profile hash mismatch")
+    require(provenance.get("build_configuration") == "release", f"{label} build is not release")
+    require(
+        gate.get("reference_provenance", {}).get("package_source_sha256") == reference_source,
+        f"{label} reference is not the sealed v1.3.4 source",
+    )
+    require(
+        {-8, -3, 5, 6, 8, 9}.issubset(set(gate.get("reference_enforced_levels", []))),
+        f"{label} gate does not enforce the product ladder levels",
+    )
+    candidate = gate.get("candidate", {})
+    require(candidate.get("accuracy_pass") is True, f"{label} accuracy failed")
+    require(candidate.get("detection_monotonic_pass") is True, f"{label} cumulative ladder failed")
+    levels = candidate.get("levels", [])
+    require([row.get("level") for row in levels] == list(range(-10, 11)), f"{label} level set mismatch")
+    require(all(row.get("pass") is True and row.get("extra") == 0 for row in levels), f"{label} level failed")
+    if timing:
+        require(gate.get("candidate_timing_basis") == "total_seconds", "timing evidence is not a cold run")
+        require(candidate.get("timing_pass") is True, "timing evidence failed")
+    return provenance.get("executable_sha256", "")
+
+accuracy_executable = validate("accuracy", accuracy_path, False)
+timing_executable = validate("timing", timing_path, True)
+require(accuracy_executable == timing_executable, "Evidence executable hashes differ")
+PY
+  ACCURACY_EVIDENCE_SHA256="$(shasum -a 256 "$ACCURACY_EVIDENCE" | awk '{print $1}')"
+  TIMING_EVIDENCE_SHA256="$(shasum -a 256 "$TIMING_EVIDENCE" | awk '{print $1}')"
+}
+
 validate_evidence() {
   [[ -f "$ACCURACY_EVIDENCE" ]] || { echo "Missing canonical accuracy evidence." >&2; exit 1; }
   [[ -f "$TIMING_EVIDENCE" ]] || { echo "Missing canonical timing evidence." >&2; exit 1; }
+  if [[ "$CONTRACT_VERSION" == 1.4.* ]]; then
+    validate_v14_gate_evidence
+    return 0
+  fi
   python3 - \
     "$ACCURACY_EVIDENCE" \
     "$TIMING_EVIDENCE" \

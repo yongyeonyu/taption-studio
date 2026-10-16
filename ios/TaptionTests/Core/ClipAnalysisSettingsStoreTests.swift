@@ -3,30 +3,37 @@ import XCTest
 @testable import Taption
 
 @MainActor final class ClipAnalysisSettingsStoreTests: XCTestCase {
-    func testSevenDisplayStepsVisitSpeedBalanceAndDetailInBothDirections() {
-        let steps = [-3, -2, -1, 0, 1, 2, 3]
+    func testSixProductStepsVisitFastToSensitiveInBothDirections() {
+        let steps = [-1, 0, 1, 2, 3, 4]
         XCTAssertEqual(ClipAnalysisSettingsStore.selectablePrecisionSteps, steps)
         for (previous, next) in zip(steps, steps.dropFirst()) {
             XCTAssertEqual(ClipAnalysisSettingsStore.nextPrecisionStep(from: previous, increasing: true), next)
             XCTAssertEqual(ClipAnalysisSettingsStore.nextPrecisionStep(from: next, increasing: false), previous)
         }
-        XCTAssertNil(ClipAnalysisSettingsStore.nextPrecisionStep(from: -3, increasing: false))
-        XCTAssertNil(ClipAnalysisSettingsStore.nextPrecisionStep(from: 3, increasing: true))
+        XCTAssertNil(ClipAnalysisSettingsStore.nextPrecisionStep(from: -1, increasing: false))
+        XCTAssertNil(ClipAnalysisSettingsStore.nextPrecisionStep(from: 4, increasing: true))
     }
 
-    func testDisplayStepsMapToSealedLevelsWithoutRewritingLegacyRawValues() {
-        let raw = [-10, -5, -1, 0, 5, 6, 10]
-        for (display, level) in zip(-3...3, raw) {
+    /// CUT015E Pareto ladder: display -1...+4 run engine -8, -3, +5, +6, +8, +9.
+    func testDisplayStepsMapToParetoEngineLevelsAndLegacyValuesSnapToTheirStep() {
+        let raw = [-8, -3, 5, 6, 8, 9]
+        for (display, level) in zip(-1...4, raw) {
             XCTAssertEqual(ClipAnalysisSettingsStore.rawPrecision(forDisplayStep: display), level)
             XCTAssertEqual(ClipAnalysisSettingsStore.displayStep(forRawPrecision: level), display)
+            XCTAssertEqual(ClipAnalysisSettingsStore.productPrecisionStep(forRawPrecision: level), level)
         }
         for value in -10...10 {
             XCTAssertEqual(ClipAnalysisSettingsStore.clampedPrecisionStep(value), value)
+            XCTAssertTrue(raw.contains(ClipAnalysisSettingsStore.productPrecisionStep(forRawPrecision: value)))
         }
-        XCTAssertEqual(ClipAnalysisSettingsStore.displayStep(forRawPrecision: -8), -3)
-        XCTAssertEqual(ClipAnalysisSettingsStore.displayStep(forRawPrecision: -3), -2)
-        XCTAssertEqual(ClipAnalysisSettingsStore.displayStep(forRawPrecision: 3), 1)
-        XCTAssertEqual(ClipAnalysisSettingsStore.displayStep(forRawPrecision: 9), 3)
+        // The former default raw 0 runs -3, which matched every boundary
+        // raw 0 found; +10 folds into the most sensitive retained step.
+        XCTAssertEqual(ClipAnalysisSettingsStore.productPrecisionStep(forRawPrecision: 0), -3)
+        XCTAssertEqual(ClipAnalysisSettingsStore.displayStep(forRawPrecision: 0), 0)
+        XCTAssertEqual(ClipAnalysisSettingsStore.productPrecisionStep(forRawPrecision: -10), -8)
+        XCTAssertEqual(ClipAnalysisSettingsStore.productPrecisionStep(forRawPrecision: 10), 9)
+        XCTAssertEqual(ClipAnalysisSettingsStore.productPrecisionStep(forRawPrecision: 4), 5)
+        XCTAssertEqual(ClipAnalysisSettingsStore.productPrecisionStep(forRawPrecision: 7), 6)
     }
 
     func testLegacyPreferenceReadDoesNotQuantizeOrRewriteSavedValue() {
@@ -47,10 +54,10 @@ import XCTest
     func testOutOfRangeInputsClampWithoutWrappingOrAddingSteps() {
         XCTAssertEqual(ClipAnalysisSettingsStore.clampedPrecisionStep(Int.min), -10)
         XCTAssertEqual(ClipAnalysisSettingsStore.clampedPrecisionStep(Int.max), 10)
-        XCTAssertEqual(ClipAnalysisSettingsStore.nextPrecisionStep(from: Int.min, increasing: true), -2)
-        XCTAssertEqual(ClipAnalysisSettingsStore.nextPrecisionStep(from: Int.max, increasing: false), 2)
-        XCTAssertEqual(ClipAnalysisSettingsStore.rawPrecision(forDisplayStep: Int.min), -10)
-        XCTAssertEqual(ClipAnalysisSettingsStore.rawPrecision(forDisplayStep: Int.max), 10)
+        XCTAssertEqual(ClipAnalysisSettingsStore.nextPrecisionStep(from: Int.min, increasing: true), 0)
+        XCTAssertEqual(ClipAnalysisSettingsStore.nextPrecisionStep(from: Int.max, increasing: false), 3)
+        XCTAssertEqual(ClipAnalysisSettingsStore.rawPrecision(forDisplayStep: Int.min), -8)
+        XCTAssertEqual(ClipAnalysisSettingsStore.rawPrecision(forDisplayStep: Int.max), 9)
     }
 
     func testSilenceAutoDeleteRequiresSplitAndTurningSplitOffClearsDelete() {

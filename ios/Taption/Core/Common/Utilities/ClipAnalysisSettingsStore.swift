@@ -6,10 +6,12 @@ import Foundation
 enum ClipAnalysisSettingsStore {
     static let minimumPrecisionStep = -10
     static let maximumPrecisionStep = 10
-    /// Public seven-step ladder. Persisted values remain the sealed engine's
-    /// -10...10 levels so existing projects/preferences retain their meaning.
-    static let selectablePrecisionSteps = [-3, -2, -1, 0, 1, 2, 3]
-    private static let rawLevels = [-10, -5, -1, 0, 5, 6, 10]
+    /// CUT015E six-step product ladder: the Pareto-selected engine levels
+    /// (docs/product_behavior/CUT_ANALYSIS_LEVEL_CONTRACT.md). Lower steps run
+    /// faster; each higher step adds exact-frame boundaries at a cost that is
+    /// never lower. Persisted values remain engine levels (-10...10).
+    static let selectablePrecisionSteps = [-1, 0, 1, 2, 3, 4]
+    private static let rawLevels = [-8, -3, 5, 6, 8, 9]
     static var defaultPrecisionStep: Int {
         TaptionFactoryDefaults.current.clipAnalysisPrecisionStep
     }
@@ -72,26 +74,33 @@ enum ClipAnalysisSettingsStore {
     }
 
     static func nextPrecisionStep(from displayStep: Int, increasing: Bool) -> Int? {
-        let current = min(3, max(-3, displayStep))
+        let current = min(4, max(-1, displayStep))
         return increasing
             ? selectablePrecisionSteps.first { $0 > current }
             : selectablePrecisionSteps.last { $0 < current }
     }
 
     static func rawPrecision(forDisplayStep step: Int) -> Int {
-        rawLevels[min(3, max(-3, step)) + 3]
+        rawLevels[min(4, max(-1, step)) + 1]
     }
 
+    /// Maps any engine level to the product step with the same measured
+    /// exact-frame recall: legacy -5...+3 found the same boundaries as -3,
+    /// and +10 is folded into the most sensitive retained step.
     static func displayStep(forRawPrecision raw: Int) -> Int {
         switch clampedPrecisionStep(raw) {
-        case ..<(-5): return -3
-        case -5..<(-1): return -2
-        case -1: return -1
-        case 0: return 0
-        case 1...5: return 1
-        case 6: return 2
-        default: return 3
+        case ..<(-5): return -1
+        case -5...3: return 0
+        case 4...5: return 1
+        case 6...7: return 2
+        case 8: return 3
+        default: return 4
         }
+    }
+
+    /// The engine level actually analysed for a stored or requested value.
+    static func productPrecisionStep(forRawPrecision raw: Int) -> Int {
+        rawPrecision(forDisplayStep: displayStep(forRawPrecision: raw))
     }
 
     static func loadPrecisionStep() -> Int {

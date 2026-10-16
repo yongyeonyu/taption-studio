@@ -705,8 +705,10 @@ struct VideoCutAnalysisWindowedRunnerTests {
             sourceFPS: fps, totalFrames: 2048, durationSeconds: 2048 / fps
         )
         let speech = [WaveformSpeechRange(start: 10, end: 57)]
+        // Display step -1 (engine -8) inspects VAD edge bands only; the
+        // default step also inspects each speech midpoint (frame 1024 here).
         let selected = VideoCutAnalysisInspectionPolicy.plan(
-            totalFrames: 2048, fps: fps, precisionStep: -1,
+            totalFrames: 2048, fps: fps, precisionStep: -8,
             speechRanges: speech, hasCompletedVAD: true
         )
         var runs: [[String: Any]] = []
@@ -754,7 +756,7 @@ struct VideoCutAnalysisWindowedRunnerTests {
     }
 
     @Test(.timeLimit(.minutes(30)))
-    func sevenStepLadderMeasuresFirstCutTotalCostAndAuthoredRecall() async throws {
+    func productLadderMeasuresFirstCutTotalCostAndAuthoredRecall() async throws {
         let fps = 30.0
         let authored = [120, 330, 1024, 1680, 1920]
         let frameCount = 2048
@@ -769,7 +771,8 @@ struct VideoCutAnalysisWindowedRunnerTests {
         )
         let speech = [WaveformSpeechRange(start: 10, end: 57)]
         var rows: [[String: Any]] = []
-        for (pass, displaySteps) in [Array(-3...3), Array((-3...3).reversed())].enumerated() {
+        let steps = ClipAnalysisSettingsStore.selectablePrecisionSteps
+        for (pass, displaySteps) in [steps, Array(steps.reversed())].enumerated() {
             for displayStep in displaySteps {
                 let rawLevel = ClipAnalysisSettingsStore.rawPrecision(
                     forDisplayStep: displayStep
@@ -819,7 +822,7 @@ struct VideoCutAnalysisWindowedRunnerTests {
     }
 
     @Test(.timeLimit(.minutes(15)))
-    func levelQualifiedPreparationCandidateMeasuresSevenStepParityAndCost() async throws {
+    func levelQualifiedPreparationCandidateMeasuresProductLadderParityAndCost() async throws {
         let fps = 30.0
         let authored = [120, 330, 1024, 1680, 1920]
         let frameCount = 2048
@@ -834,7 +837,7 @@ struct VideoCutAnalysisWindowedRunnerTests {
         )
         let speech = [WaveformSpeechRange(start: 10, end: 57)]
         var rows: [[String: Any]] = []
-        for displayStep in -3...3 {
+        for displayStep in ClipAnalysisSettingsStore.selectablePrecisionSteps {
             let rawLevel = ClipAnalysisSettingsStore.rawPrecision(
                 forDisplayStep: displayStep
             )
@@ -898,7 +901,7 @@ struct VideoCutAnalysisWindowedRunnerTests {
         let analyzer = try TaptionCutAnalyzer()
         let allLevelCache = try await analyzer.prepare(source: source)
         var rows: [[String: Any]] = []
-        for displayStep in -3...3 {
+        for displayStep in ClipAnalysisSettingsStore.selectablePrecisionSteps {
             let raw = ClipAnalysisSettingsStore.rawPrecision(forDisplayStep: displayStep)
             let level = try CutAnalysisLevel(validating: raw)
             let reference = try await analyzer.analyze(prepared: allLevelCache, level: level)
@@ -907,7 +910,11 @@ struct VideoCutAnalysisWindowedRunnerTests {
             let preparedSeconds = ProcessInfo.processInfo.systemUptime - started
             let candidate = try await analyzer.analyze(prepared: qualifiedCache, level: level)
             let parity = candidate.detectedFrames == reference.detectedFrames
-            if displayStep <= -2 { #expect(parity) }
+            // CUT015E: steps routed to the level-qualified plan must match
+            // the all-level primary result frame for frame.
+            if VideoClipAnalysisFeaturePlanPolicy.usesLevelQualifiedCache(
+                intent: .standaloneManual, rawPrecisionStep: raw
+            ) { #expect(parity) }
             rows.append([
                 "display_step": displayStep,
                 "sealed_raw_level": raw,
@@ -937,7 +944,7 @@ struct VideoCutAnalysisWindowedRunnerTests {
         )
         defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
         let inspection = VideoCutAnalysisInspectionPolicy.plan(
-            totalFrames: 2048, fps: fps, precisionStep: -1,
+            totalFrames: 2048, fps: fps, precisionStep: -8,
             speechRanges: [.init(start: 10, end: 57)], hasCompletedVAD: true
         )
         #expect(VideoCutAnalysisWindow.contextFrames(for: inspection) == 64)

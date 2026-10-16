@@ -841,6 +841,114 @@ def evaluate(
     }
 
 
+REFERENCE_GATE_SCHEMA = "taption_cut_analysis_reference_gate_v1"
+
+
+def reference_gate_conditions(
+    evaluation: dict[str, Any],
+    reference: dict[str, Any],
+    enforced_levels: set[int] | None = None,
+) -> dict[str, Any]:
+    """CUT015E gate for a fixture whose canonical 63/63 encode is unavailable.
+
+    Every level must be exact (tolerance 0), report zero additional
+    boundaries, be consistent across runs, keep the cumulative ladder, and
+    retain every boundary the frozen reference engine matched at that level.
+    Cold timing must not get faster by more than the jitter band from one level
+    to the next. No linear-fit or endpoint-ratio requirement: those rewarded
+    artificial work.
+    """
+    reference_by_level = {row["level"]: row for row in reference["levels"]}
+    enforced = set(LEVELS) if enforced_levels is None else set(enforced_levels)
+    level_rows = []
+    for row in evaluation["levels"]:
+        kept = set(row["matched_expected_frames"])
+        required = set(reference_by_level[row["level"]]["matched_expected_frames"])
+        lost = sorted(required - kept)
+        exact = row["max_abs_error_frames"] in (None, 0)
+        reference_enforced = row["level"] in enforced
+        level_rows.append(
+            {
+                "level": row["level"],
+                "matched": row["matched"],
+                "reference_matched": len(required),
+                "extra": row["extra"],
+                "exact": exact,
+                "consistent": row["detection_consistent_across_runs"],
+                "lost_reference_frames": lost,
+                "reference_enforced": reference_enforced,
+                "pass": exact and row["extra"] == 0
+                and not (lost and reference_enforced)
+                and row["detection_consistent_across_runs"],
+            }
+        )
+    summary = evaluation["summary"]
+    cold = evaluation["settings"]["timing_basis"] == "total_seconds"
+    timing_pass = (
+        all(step["pass"] for step in evaluation["timing_steps"])
+        and summary["minus_ten_fastest_with_tolerance"]
+        and summary["plus_ten_slowest_with_tolerance"]
+    ) if cold else None
+    accuracy_pass = all(row["pass"] for row in level_rows)
+    monotonic_pass = summary["detection_monotonic_pass"]
+    return {
+        "levels": level_rows,
+        "unenforced_reference_losses": {
+            str(row["level"]): row["lost_reference_frames"]
+            for row in level_rows
+            if row["lost_reference_frames"] and not row["reference_enforced"]
+        },
+        "accuracy_pass": accuracy_pass,
+        "detection_monotonic_pass": monotonic_pass,
+        "timing_pass": timing_pass,
+        "gate_pass": accuracy_pass and monotonic_pass and timing_pass is not False,
+    }
+
+
+def evaluate_reference_gate(
+    ground_truth: dict[str, Any],
+    results: dict[str, Any],
+    reference_results: dict[str, Any],
+    negative_control_results: dict[str, Any],
+    enforced_levels: set[int] | None = None,
+) -> dict[str, Any]:
+    """The gate passes only when the candidate passes and the negative control
+    (a deliberately corrupted detector run on the same fixture) fails.
+
+    ``enforced_levels`` limits the no-lost-reference-boundary condition (for
+    example to the product ladder); losses elsewhere are reported, never
+    hidden. Exactness, zero extras and the cumulative ladder apply to all."""
+    def evaluated(payload: dict[str, Any]) -> dict[str, Any]:
+        return evaluate(
+            ground_truth,
+            payload,
+            exploratory=True,
+            minimum_timing_repetitions=1,
+        )
+
+    reference = evaluated(reference_results)
+    candidate_evaluation = evaluated(results)
+    candidate = reference_gate_conditions(candidate_evaluation, reference, enforced_levels)
+    control = reference_gate_conditions(
+        evaluated(negative_control_results), reference, enforced_levels
+    )
+    negative_control_rejected = not control["gate_pass"]
+    return {
+        "schema": REFERENCE_GATE_SCHEMA,
+        "status": "passed" if candidate["gate_pass"] and negative_control_rejected else "failed",
+        "inputs": candidate_evaluation["inputs"],
+        "reference_provenance": reference["inputs"]["provenance"],
+        "candidate_timing_basis": candidate_evaluation["settings"]["timing_basis"],
+        "reference_enforced_levels": sorted(set(LEVELS) if enforced_levels is None else enforced_levels),
+        "candidate": candidate,
+        "negative_control": control,
+        "negative_control_rejected": negative_control_rejected,
+        "reference_matched_per_level": {
+            str(row["level"]): row["matched"] for row in reference["levels"]
+        },
+    }
+
+
 def markdown_report(evaluation: dict[str, Any]) -> str:
     summary = evaluation["summary"]
     provenance = evaluation["inputs"]["provenance"]
@@ -991,6 +1099,20 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--minimum-timing-repetitions", type=int)
     parser.add_argument("--minimum-timing-r-squared", type=float)
     parser.add_argument("--minimum-endpoint-runtime-ratio", type=float)
+    parser.add_argument(
+        "--reference-results",
+        type=Path,
+        help="frozen reference-engine results; enables the CUT015E reference gate",
+    )
+    parser.add_argument(
+        "--reference-levels",
+        help="comma-separated levels where reference non-regression is enforced (default: all)",
+    )
+    parser.add_argument(
+        "--negative-control-results",
+        type=Path,
+        help="corrupted-detector results that the reference gate must reject",
+    )
     return parser.parse_args(argv)
 
 
@@ -1019,6 +1141,31 @@ def resolved_cli_settings(args: argparse.Namespace) -> dict[str, float | int]:
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     output_dir = args.output_dir or args.results.parent / "level-ladder-evaluation"
+    if args.reference_results is not None:
+        if args.negative_control_results is None:
+            print("error: the reference gate requires --negative-control-results", file=sys.stderr)
+            return 2
+        try:
+            gate = evaluate_reference_gate(
+                load_json(args.ground_truth),
+                load_json(args.results),
+                load_json(args.reference_results),
+                load_json(args.negative_control_results),
+                None if not args.reference_levels
+                else {int(value) for value in args.reference_levels.split(",")},
+            )
+            output_dir.mkdir(parents=True, exist_ok=True)
+            target = output_dir / "cut-analysis-reference-gate.json"
+            if target.exists():
+                raise EvaluationError(f"output already exists: {target}")
+            target.write_text(json.dumps(gate, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        except (EvaluationError, OSError) as error:
+            print(f"error: {error}", file=sys.stderr)
+            return 2
+        print(json.dumps({"status": gate["status"],
+                          "negative_control_rejected": gate["negative_control_rejected"],
+                          "report": str(target)}, indent=2))
+        return 0 if gate["status"] == "passed" else 1
     try:
         settings = resolved_cli_settings(args)
         ground_truth = load_json(args.ground_truth)

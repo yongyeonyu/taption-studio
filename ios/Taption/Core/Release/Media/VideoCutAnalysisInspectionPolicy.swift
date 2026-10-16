@@ -23,9 +23,10 @@ nonisolated struct VideoCutAnalysisInspectionPlan: Equatable, Sendable {
 nonisolated enum VideoCutAnalysisInspectionPolicy {
     static func edgeMarginSeconds(forRawPrecision precisionStep: Int) -> Double? {
         switch ClipAnalysisSettingsStore.displayStep(forRawPrecision: precisionStep) {
-        case -3: return 0.5
-        case -2: return 0.75
-        case -1, 0: return 1.0
+        // CUT015E product ladder: the two fastest steps inspect one-second
+        // VAD edge bands (step 0 also each speech midpoint); sensitive steps
+        // inspect every frame.
+        case ...0: return 1.0
         default: return nil
         }
     }
@@ -52,7 +53,7 @@ nonisolated enum VideoCutAnalysisInspectionPolicy {
                 && $0.end > $0.start && $0.end <= duration + 1 / fps
         }) else { return full }
 
-        // Each faster tier inspects a narrower VAD edge band. At balance (0),
+        // The fastest step inspects only VAD edge bands. At the default (0),
         // the original speech interval is bisected and the midpoint gains its
         // own one-second edge band. Other speech interiors remain uninspected.
         // Preserve every supplied edge even when VAD ranges overlap; merging

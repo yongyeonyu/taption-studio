@@ -111,16 +111,22 @@ final class FeatureCacheFrameTruthTests: XCTestCase {
     }
 
     func testColdFeaturePlanCostGrowsAndSharedTuneMatchesPlusTen() throws {
-        let plans = CutAnalysisLevel.allCases.map(CutFeaturePlan.init(level:))
-        let sampleCounts = plans.map { $0.verificationWidth * $0.verificationHeight }
+        // The sealed v1.3.4 plan grew an unread verification lattice with the
+        // level; v1.4.0 removes it at every level (CUT015E).
+        let legacyPlans = CutAnalysisLevel.allCases.map {
+            CutFeaturePlan(level: $0, options: .legacyV134)
+        }
+        let sampleCounts = legacyPlans.map { $0.verificationWidth * $0.verificationHeight }
         for pair in zip(sampleCounts, sampleCounts.dropFirst()) {
             XCTAssertLessThan(pair.0, pair.1)
         }
-        XCTAssertEqual(plans.last?.verificationWidth, 256)
-        XCTAssertEqual(plans.last?.verificationHeight, 144)
+        XCTAssertEqual(legacyPlans.last?.verificationWidth, 256)
+        XCTAssertEqual(legacyPlans.last?.verificationHeight, 144)
+        let plans = CutAnalysisLevel.allCases.map { CutFeaturePlan(level: $0) }
+        XCTAssertTrue(plans.allSatisfy { $0.verificationWidth == 0 && $0.verificationHeight == 0 })
 
         let minusTen = try XCTUnwrap(
-            CutAnalysisLevel(rawValue: -10).map(CutFeaturePlan.init(level:))
+            CutAnalysisLevel(rawValue: -10).map { CutFeaturePlan(level: $0) }
         )
         XCTAssertTrue(minusTen.includesChroma)
         XCTAssertFalse(minusTen.includesDetail)
@@ -128,21 +134,21 @@ final class FeatureCacheFrameTruthTests: XCTestCase {
         XCTAssertFalse(minusTen.includesSkinCandidate)
 
         let minusThree = try XCTUnwrap(
-            CutAnalysisLevel(rawValue: -3).map(CutFeaturePlan.init(level:))
+            CutAnalysisLevel(rawValue: -3).map { CutFeaturePlan(level: $0) }
         )
         XCTAssertFalse(minusThree.includesDetail)
         XCTAssertFalse(minusThree.includesMotionTracking)
         XCTAssertFalse(minusThree.includesSkinCandidate)
 
         let minusTwo = try XCTUnwrap(
-            CutAnalysisLevel(rawValue: -2).map(CutFeaturePlan.init(level:))
+            CutAnalysisLevel(rawValue: -2).map { CutFeaturePlan(level: $0) }
         )
         XCTAssertFalse(minusTwo.includesDetail)
         XCTAssertTrue(minusTwo.includesMotionTracking)
         XCTAssertTrue(minusTwo.includesSkinCandidate)
 
         let minusOne = try XCTUnwrap(
-            CutAnalysisLevel(rawValue: -1).map(CutFeaturePlan.init(level:))
+            CutAnalysisLevel(rawValue: -1).map { CutFeaturePlan(level: $0) }
         )
         XCTAssertTrue(minusOne.includesDetail)
         XCTAssertTrue(minusOne.includesMotionTracking)
@@ -276,9 +282,14 @@ final class FeatureCacheFrameTruthTests: XCTestCase {
                 CVPixelBufferGetBytesPerRowOfPlane(previousBuffer, 1),
                 CVPixelBufferGetWidthOfPlane(previousBuffer, 1) * 2
             )
-            for rawLevel in [-10, -1, 10] {
+            for (rawLevel, options) in [
+                (-10, CutAnalysisEngineOptions.shipping),
+                (-1, .shipping),
+                (10, .shipping),
+                (10, .legacyV134),
+            ] {
                 let level = try XCTUnwrap(CutAnalysisLevel(rawValue: rawLevel))
-                let plan = CutFeaturePlan(level: level)
+                let plan = CutFeaturePlan(level: level, options: options)
                 var layout: CutFrameSamplingLayout?
                 let optimizedPrevious = try CutFrameFeatureExtractor.extract(
                     pixelBuffer: previousBuffer,

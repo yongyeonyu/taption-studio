@@ -17,6 +17,43 @@ move or remove a boundary accepted at a lower level. Higher sensitivity must
 not be implemented by lowering one global threshold until ordinary motion is
 promoted to a cut.
 
+The `-10...+10` scale is the engine's semantic taxonomy. The app exposes only
+the product ladder below, a Pareto-selected subset of engine levels.
+
+## Product ladder (v1.4.0, CUT015E)
+
+Accuracy means the exact boundary frame (tolerance 0): the first source frame
+after a hard or jump edit, or the generated midpoint of a dissolve. Lower steps
+are faster; higher steps find more true boundaries and also report more
+candidates on distractors such as camera shake, exposure flashes and burned-in
+caption changes.
+
+| Display step | Engine level | Role |
+|---:|---:|---|
+| -1 | -8 | Fastest; highest precision |
+| 0 | -3 | Default; every boundary the former default (raw `0`) found |
+| +1 | +5 | Adds visible jump cuts |
+| +2 | +6 | Adds shorter jump cuts |
+| +3 | +8 | Adds subtle subject/face jumps |
+| +4 | +9 | Most sensitive retained step |
+
+Selection rules, applied to the CUT015E benchmark (constructed exact-truth
+media plus labelled real footage):
+
+- a step is retained only when it adds exact-frame true boundaries over every
+  cheaper or equal-cost step; equal-recall levels keep only the cheapest, most
+  precise one;
+- a level whose extra time buys no measurable accuracy is discarded, which
+  removes `+10` from the product (one extra true boundary and two extra false
+  ones in 99 for 10-22% more physical-iPad time than `+9`);
+- adjacent steps are cumulative: a higher step keeps every boundary of a lower
+  step at the same frame, and its measured time is never lower;
+- evidence and the discarded levels with their accuracy and time deltas are in
+  `ios/Reports/CUT015E/` and the CUT015E report.
+
+Engine levels stay valid API inputs. A stored legacy raw level is mapped to the
+nearest product step by sensitivity before analysis.
+
 ## Primary boundary evidence
 
 The primary hard/jump-cut signal is a temporal discontinuity in dense optical
@@ -96,6 +133,21 @@ additional boundary and contain the complete result of every lower level.
 The fixture is synthetic correctness evidence, not representative physical
 device or long-video performance evidence.
 
+v1.4 gate (CUT015E). The encoded controlled 4K fixture behind the v1.3 seal and
+its source frame are no longer available, and a fresh encode of the
+deterministic level-ladder generator is detected at 30 of 63 boundaries at
+`+10` by the sealed v1.3.4 engine. Until a reproducible fixture restores the
+63/63 condition, a v1.4 candidate is gated on that fresh encode by
+`evaluate_cut_analysis_level_ladder.py --reference-results`:
+
+- every level is exact and reports zero additional boundaries;
+- every boundary the frozen v1.3.4 engine matched at a level is still matched
+  at that level (no lost or moved reference boundary);
+- the ladder stays cumulative and cold timing never gets faster by more than
+  the jitter band from one level to the next;
+- a negative control, the same fixture analysed with a deliberately corrupted
+  profile, must fail the same gate; otherwise the gate fails.
+
 Precision, recall and F1 are reported per level and as macro averages over the
 21 levels. They are derived from the same matched, missed and extra counts that
 already drive this gate, so a level satisfies those three conditions exactly
@@ -106,20 +158,30 @@ across repetitions still fails even though its scores read `1.0000`.
 
 ## Speed contract
 
-The configured work and measured median runtime increase from `-10` toward
-`+10`. The implementation must not insert sleeps, busy work or other artificial
-delay to shape the curve. The canonical seal measurement uses exactly seven
-cold repetitions per level, one unrecorded warm-up, a balanced level order and
-the same fixture, executable and otherwise-idle host:
+Work and measured runtime never decrease from `-10` toward `+10`; levels that
+share the same evidence may share the same cost. The implementation must not
+insert sleeps, busy work or other artificial delay to shape the curve. v1.4.0
+therefore removes two v1.3 cost sources that did not change any decision: the
+level-scaled verification lattice that no detector read, and positional
+cadence nominations that sent a level-proportional share of edge-stable pairs
+to dense flow. Levels `-10...-2` share one edge-only prefilter (nomination score
+at least `0.60`), because every boundary the benchmark accepted at those levels
+had a score of at least `0.73`; `-1` and above keep the linear schedule, so
+nominations stay nested.
 
-- `-10` is the fastest measured level and `+10` is the slowest;
+The v1.3 linear-fit (`R² >= 0.90`) and endpoint-ratio conditions rewarded
+artificial work and no longer apply. A seal measurement uses cold runs of the
+same fixture, executable and otherwise-idle host:
+
+- `-10` is not slower than any level and `+10` is not faster than any level,
+  each within the jitter band;
 - an adjacent level may not improve median elapsed time by more than five
   percent, which is the allowed measurement-jitter band;
-- the median runtime fit across all 21 levels must have `R² >= 0.90` and the
-  `+10 / -10` endpoint ratio must be at least `1.20`;
 - decode, feature extraction, candidate analysis, verification and total time
   are reported separately;
-- shared-cache tuning and cold end-to-end results are never averaged together.
+- shared-cache tuning and cold end-to-end results are never averaged together;
+- product-ladder timing claims come from the physical iPad run of the same
+  revision; Mac timing on a shared host is ranking evidence only.
 
 Absolute iPad performance, peak memory and thermal behavior require a separate
 same-revision physical-device run after the correctness library is connected

@@ -23,6 +23,22 @@ public final class CutAnalysisAssetSource: @unchecked Sendable {
 public struct TaptionCutAnalyzer: Sendable {
     public let profile: CutAnalysisProfile
     public let resourcePolicy: CutAnalysisResourcePolicy
+    let engineOptions: CutAnalysisEngineOptions
+
+    @_spi(Tuning)
+    public init(
+        profileURL: URL?,
+        resourcePolicy: CutAnalysisResourcePolicy = .mobileDefault,
+        engineOptions: CutAnalysisEngineOptions
+    ) throws {
+        profile = if let profileURL {
+            try CutAnalysisProfile.load(from: profileURL)
+        } else {
+            try CutAnalysisProfile.bundled()
+        }
+        self.resourcePolicy = resourcePolicy
+        self.engineOptions = engineOptions
+    }
 
     @_spi(Tuning)
     public init(
@@ -32,6 +48,7 @@ public struct TaptionCutAnalyzer: Sendable {
         try profile.validate()
         self.profile = profile
         self.resourcePolicy = resourcePolicy
+        engineOptions = .shipping
     }
 
     public init(
@@ -39,6 +56,7 @@ public struct TaptionCutAnalyzer: Sendable {
     ) throws {
         profile = try CutAnalysisProfile.bundled()
         self.resourcePolicy = resourcePolicy
+        engineOptions = .shipping
     }
 
     @_spi(Tuning)
@@ -52,6 +70,7 @@ public struct TaptionCutAnalyzer: Sendable {
             try CutAnalysisProfile.bundled()
         }
         self.resourcePolicy = resourcePolicy
+        engineOptions = .shipping
     }
 
     public func prepare(
@@ -91,6 +110,7 @@ public struct TaptionCutAnalyzer: Sendable {
             source: source,
             resourcePolicy: resourcePolicy,
             preparedLevel: nil,
+            engineOptions: engineOptions,
             progress: progress,
             cancellationToken: cancellationToken
         )
@@ -345,6 +365,7 @@ public struct TaptionCutAnalyzer: Sendable {
             source: source,
             resourcePolicy: resourcePolicy,
             preparedLevel: preparedLevel,
+            engineOptions: engineOptions,
             progress: progress,
             cancellationToken: cancellationToken,
             tuningTelemetry: tuningTelemetry

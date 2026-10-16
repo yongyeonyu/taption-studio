@@ -38,8 +38,13 @@ nonisolated enum VideoClipAnalysisFeaturePlanPolicy {
         intent: VideoClipAnalysisRunIntent,
         rawPrecisionStep: Int
     ) -> Bool {
+        // CUT015E: every product step except the most sensitive one prepares
+        // only its own engine level (cold level-qualified results matched the
+        // all-level cache frame for frame). The top step keeps the all-level
+        // cache because its recovery diagnostics need it.
         intent.usesLevelQualifiedSealedRuntime
-            || ClipAnalysisSettingsStore.displayStep(forRawPrecision: rawPrecisionStep) <= -2
+            || ClipAnalysisSettingsStore.displayStep(forRawPrecision: rawPrecisionStep)
+                < (ClipAnalysisSettingsStore.selectablePrecisionSteps.last ?? 0)
     }
 }
 
@@ -654,8 +659,9 @@ extension ContentViewModel {
             let sourceRevision = metadataRequestID.uuidString
             let requestedRoute = intent.rawValue
             let requestedPrecisionStep = clipAnalysisPrecisionStep
-            let precisionStep = ClipAnalysisSettingsStore.clampedPrecisionStep(
-                precisionStepOverride ?? requestedPrecisionStep
+            // Any stored or requested engine level runs as its product step.
+            let precisionStep = ClipAnalysisSettingsStore.productPrecisionStep(
+                forRawPrecision: precisionStepOverride ?? requestedPrecisionStep
             )
             let displayPrecisionStep = ClipAnalysisSettingsStore.displayStep(
                 forRawPrecision: precisionStep

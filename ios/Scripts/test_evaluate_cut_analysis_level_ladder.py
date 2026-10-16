@@ -268,6 +268,91 @@ class CutAnalysisLevelLadderEvaluationTests(unittest.TestCase):
         self.assertEqual(zero["extra"], 1)
         self.assertFalse(evaluation["summary"]["detection_monotonic_pass"])
 
+    def _partial(self, payload: dict, keep_level_offset: int) -> dict:
+        """Keep only boundaries whose minimum level is at least
+        `keep_level_offset` below each run's level (a weaker detector)."""
+        truth = {row["frame"]: row["minimum_level"] for row in self.inputs.ground_truth()["boundaries"]}
+        for run in payload["runs"]:
+            run["detected_frames"] = [
+                frame for frame in run["detected_frames"]
+                if truth.get(frame, -99) <= run["level"] - keep_level_offset
+            ]
+        return payload
+
+    def test_reference_gate_accepts_superset_of_reference_and_rejects_negative_control(self) -> None:
+        reference = self._partial(self.inputs.results(repetitions=1), 2)
+        candidate = self.inputs.results(repetitions=1)
+        corrupted = self.inputs.results(repetitions=1, offset_frames=1)
+        gate = MODULE.evaluate_reference_gate(
+            self.inputs.ground_truth(), candidate, reference, corrupted
+        )
+        self.assertEqual(gate["status"], "passed")
+        self.assertTrue(gate["negative_control_rejected"])
+        self.assertTrue(gate["candidate"]["timing_pass"])
+
+    def test_reference_gate_fails_when_a_reference_boundary_is_lost(self) -> None:
+        reference = self.inputs.results(repetitions=1)
+        candidate = self._partial(self.inputs.results(repetitions=1), 1)
+        corrupted = self.inputs.results(repetitions=1, offset_frames=1)
+        gate = MODULE.evaluate_reference_gate(
+            self.inputs.ground_truth(), candidate, reference, corrupted
+        )
+        self.assertEqual(gate["status"], "failed")
+        lost = [row for row in gate["candidate"]["levels"] if row["lost_reference_frames"]]
+        self.assertTrue(lost)
+
+    def test_reference_gate_reports_but_does_not_enforce_losses_outside_selected_levels(self) -> None:
+        reference = self.inputs.results(repetitions=1)
+        candidate = self.inputs.results(repetitions=1)
+        truth = {row["frame"]: row["minimum_level"] for row in self.inputs.ground_truth()["boundaries"]}
+        lost_frame = next(frame for frame, level in truth.items() if level == 0)
+        for run in candidate["runs"]:
+            if run["level"] in (0, 1):
+                run["detected_frames"] = [f for f in run["detected_frames"] if f != lost_frame]
+        corrupted = self.inputs.results(repetitions=1, offset_frames=1)
+        everywhere = MODULE.evaluate_reference_gate(
+            self.inputs.ground_truth(), candidate, reference, corrupted
+        )
+        self.assertEqual(everywhere["status"], "failed")
+        product = MODULE.evaluate_reference_gate(
+            self.inputs.ground_truth(), candidate, reference, corrupted, {-8, -3, 5, 6, 8, 9}
+        )
+        self.assertEqual(product["status"], "passed")
+        self.assertEqual(product["candidate"]["unenforced_reference_losses"], {"0": [lost_frame], "1": [lost_frame]})
+
+    def test_reference_gate_fails_when_negative_control_is_not_rejected(self) -> None:
+        reference = self.inputs.results(repetitions=1)
+        candidate = self.inputs.results(repetitions=1)
+        not_corrupted = self.inputs.results(repetitions=1)
+        gate = MODULE.evaluate_reference_gate(
+            self.inputs.ground_truth(), candidate, reference, not_corrupted
+        )
+        self.assertFalse(gate["negative_control_rejected"])
+        self.assertEqual(gate["status"], "failed")
+
+    def test_reference_gate_rejects_extra_boundary_and_faster_higher_level(self) -> None:
+        reference = self.inputs.results(repetitions=1)
+        corrupted = self.inputs.results(repetitions=1, offset_frames=1)
+        extra = self.inputs.results(repetitions=1)
+        for run in extra["runs"]:
+            if run["level"] == 3:
+                run["detected_frames"] = run["detected_frames"] + [2000]
+        gate = MODULE.evaluate_reference_gate(self.inputs.ground_truth(), extra, reference, corrupted)
+        self.assertEqual(gate["status"], "failed")
+        slower_low = self.inputs.results(repetitions=1)
+        for run in slower_low["runs"]:
+            if run["level"] == 0:
+                for field, share in (
+                    ("decode_seconds", 0.4), ("feature_extraction_seconds", 0.3),
+                    ("candidate_seconds", 0.2), ("refinement_seconds", 0.1),
+                    ("verification_seconds", 0.05), ("analysis_seconds", 0.6),
+                ):
+                    run[field] = 100.0 * share
+                run["total_seconds"] = 100.0
+        gate = MODULE.evaluate_reference_gate(self.inputs.ground_truth(), slower_low, reference, corrupted)
+        self.assertFalse(gate["candidate"]["timing_pass"])
+        self.assertEqual(gate["status"], "failed")
+
     def test_perfect_ladder_reports_unit_scores(self) -> None:
         evaluation = MODULE.evaluate(self.inputs.ground_truth(), self.inputs.results())
         for row in evaluation["levels"]:

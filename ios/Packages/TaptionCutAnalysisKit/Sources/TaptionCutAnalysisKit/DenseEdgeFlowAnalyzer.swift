@@ -609,7 +609,7 @@ final class DenseEdgeFlowAnalyzer {
             evidence,
             transitionOrdinal in
             let minimumLevel = CutAnalysisLevel.allCases.first { level in
-                CutFlowCandidateNominator(level: level).requiresOpticalFlow(
+                nominator.atLevel(level).requiresOpticalFlow(
                     edgeEvidence: evidence,
                     transitionOrdinal: transitionOrdinal
                 )
@@ -1178,7 +1178,7 @@ final class DenseEdgeFlowAnalyzer {
         nominator: CutFlowCandidateNominator
     ) -> FlowNominationDecision {
         let minimumLevel = CutAnalysisLevel.allCases.first { level in
-            CutFlowCandidateNominator(level: level).requiresOpticalFlow(
+            nominator.atLevel(level).requiresOpticalFlow(
                 edgeEvidence: edgeEvidence,
                 transitionOrdinal: transitionOrdinal
             )
@@ -2036,27 +2036,26 @@ final class DenseEdgeFlowAnalyzer {
         var supportedPixels = 0
         var edgeBirth: Float = 0
         var edgeDeath: Float = 0
-        let currentEdgeGain = edgeGainNormalization(
-            previousEdges: previousEdges,
+        // One warped bilinear sample per pixel feeds both the gain fit and the
+        // failure accumulation. Both passes keep their original pixel order,
+        // so every floating-point sum is unchanged.
+        let warpedEdges = warpedEdgeSamples(
             currentEdges: currentEdges,
             flow: flow,
             activeRect: activeRect,
             direction: direction
         )
+        let currentEdgeGain = edgeGainNormalization(
+            previousEdges: previousEdges,
+            warpedEdges: warpedEdges,
+            activeRect: activeRect
+        )
 
         for y in activeRect.minimumY ..< activeRect.maximumY {
             for x in activeRect.minimumX ..< activeRect.maximumX {
                 let index = y * Self.analysisWidth + x
-                guard flow.valid[index] else { continue }
-                let vector = flow.vectors[index]
-                let warpedX = Float(x) + vector.x * direction
-                let warpedY = Float(y) + vector.y * direction
-                guard activeRect.contains(x: warpedX, y: warpedY),
-                      let currentEdge = bilinearSample(
-                    currentEdges,
-                    x: warpedX,
-                    y: warpedY
-                ) else { continue }
+                let currentEdge = warpedEdges[index]
+                guard !currentEdge.isNaN else { continue }
 
                 let previousEdge = previousEdges[index]
                 let normalizedCurrentEdge = min(1, currentEdge / currentEdgeGain)
@@ -2115,15 +2114,18 @@ final class DenseEdgeFlowAnalyzer {
     /// Sobel magnitudes scale with a global exposure gain. A flow-warped least-
     /// squares scale keeps a gain-only pulse from masquerading as edge birth or
     /// death; the clamp retains materially different edge distributions.
-    private func edgeGainNormalization(
-        previousEdges: [Float],
+    /// Warped current-edge samples on the previous-frame lattice; NaN marks a
+    /// pixel without a valid in-rectangle sample (edge maps are finite).
+    private func warpedEdgeSamples(
         currentEdges: [Float],
         flow: FlowField,
         activeRect: ActiveRect,
         direction: Float
-    ) -> Float {
-        var crossEnergy: Float = 0
-        var previousEnergy: Float = 0
+    ) -> [Float] {
+        var samples = Array(
+            repeating: Float.nan,
+            count: Self.analysisWidth * Self.analysisHeight
+        )
         for y in activeRect.minimumY ..< activeRect.maximumY {
             for x in activeRect.minimumX ..< activeRect.maximumX {
                 let index = y * Self.analysisWidth + x
@@ -2137,6 +2139,24 @@ final class DenseEdgeFlowAnalyzer {
                     x: warpedX,
                     y: warpedY
                 ) else { continue }
+                samples[index] = currentEdge
+            }
+        }
+        return samples
+    }
+
+    private func edgeGainNormalization(
+        previousEdges: [Float],
+        warpedEdges: [Float],
+        activeRect: ActiveRect
+    ) -> Float {
+        var crossEnergy: Float = 0
+        var previousEnergy: Float = 0
+        for y in activeRect.minimumY ..< activeRect.maximumY {
+            for x in activeRect.minimumX ..< activeRect.maximumX {
+                let index = y * Self.analysisWidth + x
+                let currentEdge = warpedEdges[index]
+                guard !currentEdge.isNaN else { continue }
                 let previousEdge = previousEdges[index]
                 guard max(previousEdge, currentEdge) >= Self.edgeThreshold else { continue }
                 crossEnergy += previousEdge * currentEdge
@@ -2203,18 +2223,7 @@ final class DenseEdgeFlowAnalyzer {
                 magnitudeMAD: 0
             )
         }
-        horizontal.sort()
-        vertical.sort()
-        let middle = horizontal.count / 2
-        let vector: SIMD2<Float>
-        if horizontal.count.isMultiple(of: 2) {
-            vector = SIMD2(
-                (horizontal[middle - 1] + horizontal[middle]) * 0.5,
-                (vertical[middle - 1] + vertical[middle]) * 0.5
-            )
-        } else {
-            vector = SIMD2(horizontal[middle], vertical[middle])
-        }
+        let vector = SIMD2(median(horizontal), median(vertical))
         let medianMagnitude = median(magnitudes)
         let supportedTiles = activeTiles.filter { tileSupport[$0] >= 3 }.count
         let tileVectors: [SIMD2<Float>?] = tileSupport.indices.map { index in
@@ -2462,19 +2471,20 @@ final class DenseEdgeFlowAnalyzer {
         let y0 = Int(y)
         let x1 = x0 + 1
         let y1 = y0 + 1
-        let indices = [
-            y0 * Self.analysisWidth + x0,
-            y0 * Self.analysisWidth + x1,
-            y1 * Self.analysisWidth + x0,
-            y1 * Self.analysisWidth + x1,
-        ]
-        guard indices.allSatisfy({ flow.valid[$0] }) else { return nil }
+        // Four scalar indices: the former per-sample index array allocated on
+        // every call. The arithmetic and its order are unchanged.
+        let topLeft = y0 * Self.analysisWidth + x0
+        let topRight = y0 * Self.analysisWidth + x1
+        let bottomLeft = y1 * Self.analysisWidth + x0
+        let bottomRight = y1 * Self.analysisWidth + x1
+        guard flow.valid[topLeft], flow.valid[topRight],
+              flow.valid[bottomLeft], flow.valid[bottomRight] else { return nil }
         let fractionX = x - Float(x0)
         let fractionY = y - Float(y0)
-        let top = flow.vectors[indices[0]] * (1 - fractionX)
-            + flow.vectors[indices[1]] * fractionX
-        let bottom = flow.vectors[indices[2]] * (1 - fractionX)
-            + flow.vectors[indices[3]] * fractionX
+        let top = flow.vectors[topLeft] * (1 - fractionX)
+            + flow.vectors[topRight] * fractionX
+        let bottom = flow.vectors[bottomLeft] * (1 - fractionX)
+            + flow.vectors[bottomRight] * fractionX
         return top * (1 - fractionY) + bottom * fractionY
     }
 
@@ -2482,13 +2492,46 @@ final class DenseEdgeFlowAnalyzer {
         hypotf(vector.x, vector.y)
     }
 
+    /// Exact median. Selection returns the same order statistics a full sort
+    /// would, so the value is bit-identical while avoiding an O(n log n) sort.
     private func median(_ values: [Float]) -> Float {
         guard !values.isEmpty else { return 0 }
-        let sorted = values.sorted()
-        let middle = sorted.count / 2
-        if sorted.count.isMultiple(of: 2) {
-            return (sorted[middle - 1] + sorted[middle]) * 0.5
+        var buffer = values
+        let middle = buffer.count / 2
+        let upper = Self.selectOrderStatistic(&buffer, rank: middle)
+        if buffer.count.isMultiple(of: 2) {
+            var lower = buffer[0]
+            for index in 1 ..< middle where buffer[index] > lower {
+                lower = buffer[index]
+            }
+            return (lower + upper) * 0.5
         }
-        return sorted[middle]
+        return upper
+    }
+
+    /// Hoare-style quickselect. On return `values[rank]` is the rank-th
+    /// smallest element and every element before it is less than or equal.
+    static func selectOrderStatistic(_ values: inout [Float], rank: Int) -> Float {
+        var low = 0
+        var high = values.count - 1
+        values.withUnsafeMutableBufferPointer { buffer in
+            while low < high {
+                let middle = low + (high - low) / 2
+                // Median-of-three pivot, moved to `high`.
+                if buffer[middle] < buffer[low] { buffer.swapAt(middle, low) }
+                if buffer[high] < buffer[low] { buffer.swapAt(high, low) }
+                if buffer[middle] < buffer[high] { buffer.swapAt(middle, high) }
+                let pivot = buffer[high]
+                var store = low
+                for index in low ..< high where buffer[index] < pivot {
+                    buffer.swapAt(index, store)
+                    store += 1
+                }
+                buffer.swapAt(store, high)
+                if store == rank { return }
+                if store < rank { low = store + 1 } else { high = store - 1 }
+            }
+        }
+        return values[rank]
     }
 }

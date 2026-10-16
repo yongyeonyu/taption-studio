@@ -138,6 +138,10 @@ public struct CutAnalysisTransitionDiagnostic: Codable, Equatable, Sendable {
     public let edgeFlowBirth: Double
     public let edgeFlowDeath: Double
     public let edgeFlowTurnoverCoverage: Double
+    /// Edge-only nomination inputs (before Vision); diagnostics only.
+    public let cheapEdgeWarpFailure: Double
+    public let cheapChangedTileFraction: Double
+    public let cheapEdgeSupport: Double
 
     public init(
         frame: Int,
@@ -205,7 +209,10 @@ public struct CutAnalysisTransitionDiagnostic: Codable, Equatable, Sendable {
         edgeFlowImpulseScore: Double,
         edgeFlowBirth: Double,
         edgeFlowDeath: Double,
-        edgeFlowTurnoverCoverage: Double
+        edgeFlowTurnoverCoverage: Double,
+        cheapEdgeWarpFailure: Double = 0,
+        cheapChangedTileFraction: Double = 0,
+        cheapEdgeSupport: Double = 0
     ) {
         self.frame = frame
         self.hard = hard
@@ -275,6 +282,9 @@ public struct CutAnalysisTransitionDiagnostic: Codable, Equatable, Sendable {
         self.edgeFlowBirth = edgeFlowBirth
         self.edgeFlowDeath = edgeFlowDeath
         self.edgeFlowTurnoverCoverage = edgeFlowTurnoverCoverage
+        self.cheapEdgeWarpFailure = cheapEdgeWarpFailure
+        self.cheapChangedTileFraction = cheapChangedTileFraction
+        self.cheapEdgeSupport = cheapEdgeSupport
     }
 }
 
@@ -567,6 +577,61 @@ public struct CutAnalysisSourceMetadata: Codable, Equatable, Sendable {
         self.totalFrames = totalFrames
         self.durationSeconds = durationSeconds
     }
+}
+
+/// Benchmark-only engine knobs. Each flag isolates one cost source so a
+/// Pareto benchmark can measure its time and its exact-frame accuracy effect
+/// independently. `shipping` is the behaviour of this source version.
+@_spi(Tuning)
+public struct CutAnalysisEngineOptions: Codable, Equatable, Sendable {
+    /// Level-scaled verification lattice that no detector reads.
+    public var verificationLattice: Bool
+    /// Positional cadence nominations added on top of edge nominations.
+    public var cadenceAudit: Bool
+    /// Level +10 sends every adjacent pair to Vision.
+    public var plusTenEveryPair: Bool
+    /// Longest decoded side requested from the reader; nil keeps the source size.
+    public var decodeMaximumLongSide: Int?
+    /// Minimum edge-nomination score for levels -10...-2; nil keeps the
+    /// linear schedule. Higher levels always keep the linear schedule, so
+    /// nominations stay nested.
+    public var fastTierEdgeThreshold: Float?
+
+    public init(
+        verificationLattice: Bool,
+        cadenceAudit: Bool,
+        plusTenEveryPair: Bool,
+        decodeMaximumLongSide: Int?,
+        fastTierEdgeThreshold: Float? = nil
+    ) {
+        self.verificationLattice = verificationLattice
+        self.cadenceAudit = cadenceAudit
+        self.plusTenEveryPair = plusTenEveryPair
+        self.decodeMaximumLongSide = decodeMaximumLongSide
+        self.fastTierEdgeThreshold = fastTierEdgeThreshold
+    }
+
+    /// Sealed v1.3.4 behaviour, kept so benchmarks can reproduce it exactly.
+    public static let legacyV134 = Self(
+        verificationLattice: true,
+        cadenceAudit: true,
+        plusTenEveryPair: true,
+        decodeMaximumLongSide: nil
+    )
+
+    /// v1.4.0 (CUT015E): no unread verification lattice, no positional
+    /// cadence nominations, and an edge-only prefilter of 0.60 for the fast
+    /// tier (-10...-2). Every accepted boundary of the benchmark had an edge
+    /// score of at least 0.73 at those levels.
+    public static let v140 = Self(
+        verificationLattice: false,
+        cadenceAudit: false,
+        plusTenEveryPair: true,
+        decodeMaximumLongSide: nil,
+        fastTierEdgeThreshold: 0.60
+    )
+
+    public static let shipping = v140
 }
 
 public struct CutAnalysisResourcePolicy: Codable, Equatable, Sendable {

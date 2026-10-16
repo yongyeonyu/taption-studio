@@ -75,6 +75,7 @@ private struct LabReport: Encodable {
     let profileManifest: String
     let profileSHA256: String
     let buildConfiguration: String
+    let engineOptions: CutAnalysisEngineOptions
     let runs: [LabRun]
 }
 
@@ -193,12 +194,15 @@ private struct LabArguments {
     let mode: LabMode
     let videoURL: URL
     let level: CutAnalysisLevel?
+    let levels: [CutAnalysisLevel]?
+    let warmupRuns: Int
     let profileURL: URL?
     let outputURL: URL?
     let packageRootURL: URL?
     let repetitions: Int
     let fixtureIdentity: String
     let includesGradualTransitions: Bool
+    let engineOptions: CutAnalysisEngineOptions
 
     static func parse(_ arguments: [String]) throws -> Self {
         guard let modeText = arguments.first,
@@ -207,12 +211,15 @@ private struct LabArguments {
         }
         var videoURL: URL?
         var level: CutAnalysisLevel?
+        var levels: [CutAnalysisLevel]?
+        var warmupRuns = 1
         var profileURL: URL?
         var outputURL: URL?
         var packageRootURL: URL?
         var repetitions = canonicalRepetitions
         var fixtureIdentity: String?
         var includesGradualTransitions = true
+        var engineOptions = CutAnalysisEngineOptions.shipping
         var index = 1
         while index < arguments.count {
             let option = arguments[index]
@@ -224,6 +231,17 @@ private struct LabArguments {
             case "--level":
                 guard let rawLevel = Int(value) else { throw LabError.usage }
                 level = try CutAnalysisLevel(validating: rawLevel)
+            case "--levels":
+                // Benchmark subset, for example "-10,-5,0,10"; cold mode only.
+                levels = try value.split(separator: ",").map { text in
+                    guard let rawLevel = Int(text) else { throw LabError.usage }
+                    return try CutAnalysisLevel(validating: rawLevel)
+                }
+            case "--warmup-runs":
+                guard let parsed = Int(value), (0 ... 1).contains(parsed) else {
+                    throw LabError.usage
+                }
+                warmupRuns = parsed
             case "--profile":
                 profileURL = fileURL(value)
             case "--output":
@@ -235,6 +253,17 @@ private struct LabArguments {
                     throw LabError.invalidRepetitions
                 }
                 repetitions = parsed
+            case "--engine-options":
+                // JSON object, for example
+                // {"verification_lattice":false,"cadence_audit":false,
+                //  "plus_ten_every_pair":true,"decode_maximum_long_side":960}
+                let decoder = JSONDecoder()
+                decoder.keyDecodingStrategy = .convertFromSnakeCase
+                guard let parsed = try? decoder.decode(
+                    CutAnalysisEngineOptions.self,
+                    from: Data(value.utf8)
+                ) else { throw LabError.usage }
+                engineOptions = parsed
             case "--fixture-identity":
                 fixtureIdentity = value
             case "--includes-gradual-transitions":
@@ -257,12 +286,15 @@ private struct LabArguments {
             mode: mode,
             videoURL: videoURL,
             level: level,
+            levels: levels,
+            warmupRuns: warmupRuns,
             profileURL: profileURL,
             outputURL: outputURL,
             packageRootURL: packageRootURL,
             repetitions: repetitions,
             fixtureIdentity: fixtureIdentity ?? inferredIdentity,
-            includesGradualTransitions: includesGradualTransitions
+            includesGradualTransitions: includesGradualTransitions,
+            engineOptions: engineOptions
         )
     }
 
@@ -322,7 +354,10 @@ private enum TaptionCutLabMain {
                FileManager.default.fileExists(atPath: outputURL.path) {
                 throw LabError.outputAlreadyExists(outputURL.path)
             }
-            let analyzer = try TaptionCutAnalyzer(profileURL: arguments.profileURL)
+            let analyzer = try TaptionCutAnalyzer(
+                profileURL: arguments.profileURL,
+                engineOptions: arguments.engineOptions
+            )
             let packageRoot = try resolvedPackageRoot(arguments.packageRootURL)
             let executableURL = try resolvedExecutableURL()
             let profileManifest = try encodedProfileManifest(analyzer.profile)
@@ -386,14 +421,18 @@ private enum TaptionCutLabMain {
 
             let levels = arguments.mode == .tune
                 ? CutAnalysisLevel.allCases
-                : arguments.level.map { [$0] } ?? CutAnalysisLevel.allCases
+                : arguments.level.map { [$0] }
+                    ?? arguments.levels
+                    ?? CutAnalysisLevel.allCases
             var runs: [LabRun] = []
             runs.reserveCapacity(levels.count * arguments.repetitions)
             var sourceFPS = 0.0
             var totalFrames = 0
             var unrecordedWarmupRuns = 0
 
-            if arguments.mode == .cold, let warmupLevel = levels.first {
+            if arguments.mode == .cold,
+               arguments.warmupRuns > 0,
+               let warmupLevel = levels.first {
                 let warmup = try await analyzer.analyze(
                     videoURL: arguments.videoURL,
                     level: warmupLevel
@@ -489,6 +528,7 @@ private enum TaptionCutLabMain {
                 profileManifest: profileManifest,
                 profileSHA256: sha256(Data(profileManifest.utf8)),
                 buildConfiguration: buildConfiguration,
+                engineOptions: arguments.engineOptions,
                 runs: runs
             )
             try write(report, to: arguments.outputURL)

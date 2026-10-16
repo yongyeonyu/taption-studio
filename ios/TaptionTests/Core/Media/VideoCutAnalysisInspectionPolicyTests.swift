@@ -4,7 +4,7 @@ import Testing
 struct VideoCutAnalysisInspectionPolicyTests {
     private func plan(
         _ ranges: [WaveformSpeechRange] = [.init(start: 10, end: 50)],
-        precision: Int = -1, ready: Bool = true, fps: Double = 30, frames: Int = 1800
+        precision: Int = -8, ready: Bool = true, fps: Double = 30, frames: Int = 1800
     ) -> VideoCutAnalysisInspectionPlan {
         VideoCutAnalysisInspectionPolicy.plan(
             totalFrames: frames, fps: fps, precisionStep: precision,
@@ -12,17 +12,17 @@ struct VideoCutAnalysisInspectionPolicyTests {
         )
     }
 
-    @Test func sevenTiersIncreaseInspectedCoverageWithoutMovingSourceFrames() {
-        let rawLevels = [-10, -5, -1, 0, 5, 6, 10]
+    @Test func sixProductStepsIncreaseInspectedCoverageWithoutMovingSourceFrames() {
+        let rawLevels = [-8, -3, 5, 6, 8, 9]
         let results = rawLevels.map { plan(precision: $0) }
-        #expect(results.map(\.inspectedFrameCount) == [631, 645, 661, 722, 1800, 1800, 1800])
+        #expect(results.map(\.inspectedFrameCount) == [661, 722, 1800, 1800, 1800, 1800])
         for (narrow, wide) in zip(results, results.dropFirst()) {
             for frame in 0..<1800 where narrow.contains(frame) {
                 #expect(wide.contains(frame))
             }
         }
-        #expect(results[2].ranges == [0..<331, 1470..<1800])
-        #expect(results[3].ranges == [0..<331, 870..<931, 1470..<1800])
+        #expect(results[0].ranges == [0..<331, 1470..<1800])
+        #expect(results[1].ranges == [0..<331, 870..<931, 1470..<1800])
     }
 
     @Test func balancedTierInspectsTheMiddleOfSixSecondSpeechAndSkipsOtherInterior() {
@@ -33,7 +33,7 @@ struct VideoCutAnalysisInspectionPolicyTests {
         for frame in [Int(11.5 * 30), Int(14.5 * 30)] {
             #expect(!result.contains(frame))
         }
-        #expect(plan([.init(start: 10, end: 16)], precision: -1).contains(13 * 30) == false)
+        #expect(plan([.init(start: 10, end: 16)], precision: -8).contains(13 * 30) == false)
         #expect(plan([.init(start: 10, end: 16)], precision: 5).contains(13 * 30))
     }
 

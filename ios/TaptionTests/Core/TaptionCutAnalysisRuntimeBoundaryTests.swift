@@ -86,12 +86,15 @@ struct TaptionCutAnalysisRuntimeBoundaryTests {
         #expect(!VideoClipAnalysisRunIntent.standaloneManual.usesLevelQualifiedSealedRuntime)
         #expect(!VideoClipAnalysisRunIntent.combinedExplicitStage.usesLevelQualifiedSealedRuntime)
         #expect(!VideoClipAnalysisRunIntent.deviceValidation.usesLevelQualifiedSealedRuntime)
-        for raw in [-10, -5] {
+        // CUT015E: every product step below the most sensitive one prepares
+        // only its own engine level; the top step keeps the all-level cache
+        // for recovery diagnostics.
+        for raw in [-10, -8, -3, 0, 5, 6, 8] {
             #expect(VideoClipAnalysisFeaturePlanPolicy.usesLevelQualifiedCache(
                 intent: .standaloneManual, rawPrecisionStep: raw
             ))
         }
-        for raw in [-1, 0, 5, 6, 10] {
+        for raw in [9, 10] {
             #expect(!VideoClipAnalysisFeaturePlanPolicy.usesLevelQualifiedCache(
                 intent: .standaloneManual, rawPrecisionStep: raw
             ))

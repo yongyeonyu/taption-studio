@@ -253,7 +253,10 @@ enum CutBoundaryDetector {
                 edgeFlowImpulseScore: metric.edgeFlowImpulseScore,
                 edgeFlowBirth: metric.edgeFlowBirth,
                 edgeFlowDeath: metric.edgeFlowDeath,
-                edgeFlowTurnoverCoverage: metric.edgeFlowTurnoverCoverage
+                edgeFlowTurnoverCoverage: metric.edgeFlowTurnoverCoverage,
+                cheapEdgeWarpFailure: metric.cheapEdgeWarpFailure,
+                cheapChangedTileFraction: metric.cheapChangedTileFraction,
+                cheapEdgeSupport: metric.cheapEdgeSupport
             )
         }
     }
@@ -2811,11 +2814,42 @@ enum CutBoundaryDetector {
         guard let first = range.first else { return [] }
         let count = frames[first].spatialLuma.count
         guard count > 0 else { return [] }
-        return (0 ..< count).map { featureIndex in
-            var values = range.map { frames[$0].spatialLuma[featureIndex] }
-            values.sort()
-            return values[values.count / 2]
+        return columnMedians(range: range, featureCount: count) { frames[$0].spatialLuma }
+    }
+
+    /// Per-feature upper median over a frame window. Values are gathered into
+    /// one reusable column-major buffer and each column is sorted in place, so
+    /// the selected element is exactly the one the former per-feature
+    /// allocate-and-sort produced.
+    private static func columnMedians<Value: Comparable>(
+        range: Range<Int>,
+        featureCount: Int,
+        row: (Int) -> [Value]
+    ) -> [Value] {
+        let window = range.count
+        guard window > 0, featureCount > 0, let first = range.first else { return [] }
+        let seed = row(first)[0]
+        var columns = Array(repeating: seed, count: featureCount * window)
+        columns.withUnsafeMutableBufferPointer { buffer in
+            for (offset, frameIndex) in range.enumerated() {
+                row(frameIndex).withUnsafeBufferPointer { values in
+                    for feature in 0 ..< featureCount {
+                        buffer[feature * window + offset] = values[feature]
+                    }
+                }
+            }
         }
+        var medians: [Value] = []
+        medians.reserveCapacity(featureCount)
+        columns.withUnsafeMutableBufferPointer { buffer in
+            for feature in 0 ..< featureCount {
+                let start = feature * window
+                var column = buffer[start ..< start + window]
+                column.sort()
+                medians.append(column[start + window / 2])
+            }
+        }
+        return medians
     }
 
     private struct DetailDifferenceEvidence {
@@ -2950,11 +2984,7 @@ enum CutBoundaryDetector {
         guard let first = range.first else { return [] }
         let count = frames[first].faceLuma.count
         guard count > 0, range.allSatisfy({ frames[$0].faceLuma.count == count }) else { return [] }
-        return (0 ..< count).map { featureIndex in
-            var values = range.map { frames[$0].faceLuma[featureIndex] }
-            values.sort()
-            return values[values.count / 2]
-        }
+        return columnMedians(range: range, featureCount: count) { frames[$0].faceLuma }
     }
 
     private static func medianDetail(
@@ -2964,11 +2994,7 @@ enum CutBoundaryDetector {
         guard let first = range.first else { return [] }
         let count = frames[first].detailLuma.count
         guard count > 0 else { return [] }
-        return (0 ..< count).map { featureIndex in
-            var values = range.map { frames[$0].detailLuma[featureIndex] }
-            values.sort()
-            return values[values.count / 2]
-        }
+        return columnMedians(range: range, featureCount: count) { frames[$0].detailLuma }
     }
 
     private static func averageDetailMotion(
