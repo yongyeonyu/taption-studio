@@ -1,7 +1,7 @@
 // swift-interface-format-version: 1.0
-// swift-compiler-version: Apple Swift version 6.3.3 (swiftlang-6.3.3.1.3 clang-2100.1.1.101)
-// swift-module-flags: -target arm64-apple-ios18.0 -enable-objc-interop -enable-library-evolution -swift-version 6 -O -module-name TaptionCutAnalysisKit
-// swift-module-flags-ignorable:  -formal-cxx-interoperability-mode=off -interface-compiler-version 6.3.3
+// swift-compiler-version: Apple Swift version 6.4 (swiftlang-6.4.0.34.1 clang-2100.3.34.1)
+// swift-module-flags: -target arm64-apple-ios18.0 -enable-objc-interop -enable-library-evolution -language-mode 6 -O -module-name TaptionCutAnalysisKit
+// swift-module-flags-ignorable:  -formal-cxx-interoperability-mode=off -interface-compiler-version 6.4
 @preconcurrency import AVFoundation
 import Accelerate
 import CoreGraphics
@@ -13,187 +13,190 @@ import Swift
 import _Concurrency
 import _StringProcessing
 import _SwiftConcurrencyShims
-public struct CutAnalysisFeatureCache : Swift.Sendable {
-  public let sourceFPS: Swift.Double
-  public let totalFrames: Swift.Int
-  public let durationSeconds: Swift.Double
-  public let decodeSeconds: Foundation.TimeInterval
-  public let featureExtractionSeconds: Foundation.TimeInterval
-  public let decodedFrameCount: Swift.Int
-  public let preparedLevel: TaptionCutAnalysisKit.CutAnalysisLevel?
+public struct CutAnalysisFeatureCache : Swift::Sendable {
+  public let sourceFPS: Swift::Double
+  public let totalFrames: Swift::Int
+  public let durationSeconds: Swift::Double
+  public let decodeSeconds: Foundation::TimeInterval
+  public let featureExtractionSeconds: Foundation::TimeInterval
+  public let decodedFrameCount: Swift::Int
+  public let preparedLevel: TaptionCutAnalysisKit::CutAnalysisLevel?
 }
-public struct CutAnalysisLevel : Swift.RawRepresentable, Swift.Codable, Swift.Hashable, Swift.Comparable, Swift.Sendable {
-  public static let allowedRange: Swift.ClosedRange<Swift.Int>
-  public static let allCases: [TaptionCutAnalysisKit.CutAnalysisLevel]
-  public let rawValue: Swift.Int
-  public init?(rawValue: Swift.Int)
-  public init(validating rawValue: Swift.Int) throws
-  public static func < (lhs: TaptionCutAnalysisKit.CutAnalysisLevel, rhs: TaptionCutAnalysisKit.CutAnalysisLevel) -> Swift.Bool
-  public init(from decoder: any Swift.Decoder) throws
-  public func encode(to encoder: any Swift.Encoder) throws
-  public typealias RawValue = Swift.Int
+public struct CutAnalysisLevel : Swift::RawRepresentable, Swift::Codable, Swift::Hashable, Swift::Comparable, Swift::Sendable {
+  public static let allowedRange: Swift::ClosedRange<Swift::Int>
+  public static let allCases: [TaptionCutAnalysisKit::CutAnalysisLevel]
+  public let rawValue: Swift::Int
+  public init?(rawValue: Swift::Int)
+  public init(validating rawValue: Swift::Int) throws
+  public static func < (lhs: TaptionCutAnalysisKit::CutAnalysisLevel, rhs: TaptionCutAnalysisKit::CutAnalysisLevel) -> Swift::Bool
+  public init(from decoder: any Swift::Decoder) throws
+  public func encode(to encoder: any Swift::Encoder) throws
+  public typealias RawValue = Swift::Int
 }
-public enum CutBoundaryKind : Swift.String, Swift.Codable, Swift.CaseIterable, Swift.Sendable {
+public enum CutBoundaryKind : Swift::String, Swift::Codable, Swift::CaseIterable, Swift::Sendable {
   case hard
   case structural
   case localChange
   case motionJump
   case faceCandidate
   case gradualTransition
-  public init?(rawValue: Swift.String)
-  public typealias AllCases = [TaptionCutAnalysisKit.CutBoundaryKind]
-  public typealias RawValue = Swift.String
-  nonisolated public static var allCases: [TaptionCutAnalysisKit.CutBoundaryKind] {
+  public init?(rawValue: Swift::String)
+  public typealias AllCases = [TaptionCutAnalysisKit::CutBoundaryKind]
+  public typealias RawValue = Swift::String
+  nonisolated public static var allCases: [TaptionCutAnalysisKit::CutBoundaryKind] {
     get
   }
-  public var rawValue: Swift.String {
+  public var rawValue: Swift::String {
     get
   }
 }
-public struct CutBoundary : Swift.Codable, Swift.Equatable, Swift.Sendable {
-  public let frame: Swift.Int
-  public let timeSeconds: Swift.Double
-  public let kind: TaptionCutAnalysisKit.CutBoundaryKind
-  public let score: Swift.Double
-  public let minimumLevel: TaptionCutAnalysisKit.CutAnalysisLevel
-  public init(frame: Swift.Int, timeSeconds: Swift.Double, kind: TaptionCutAnalysisKit.CutBoundaryKind, score: Swift.Double, minimumLevel: TaptionCutAnalysisKit.CutAnalysisLevel)
-  public static func == (a: TaptionCutAnalysisKit.CutBoundary, b: TaptionCutAnalysisKit.CutBoundary) -> Swift.Bool
-  public func encode(to encoder: any Swift.Encoder) throws
-  public init(from decoder: any Swift.Decoder) throws
+public struct CutBoundary : Swift::Codable, Swift::Equatable, Swift::Sendable {
+  public let frame: Swift::Int
+  public let timeSeconds: Swift::Double
+  public let kind: TaptionCutAnalysisKit::CutBoundaryKind
+  public let score: Swift::Double
+  public let minimumLevel: TaptionCutAnalysisKit::CutAnalysisLevel
+  public init(frame: Swift::Int, timeSeconds: Swift::Double, kind: TaptionCutAnalysisKit::CutBoundaryKind, score: Swift::Double, minimumLevel: TaptionCutAnalysisKit::CutAnalysisLevel)
+  public static func == (a: TaptionCutAnalysisKit::CutBoundary, b: TaptionCutAnalysisKit::CutBoundary) -> Swift::Bool
+  public func encode(to encoder: any Swift::Encoder) throws
+  public init(from decoder: any Swift::Decoder) throws
 }
-@_spi(Tuning) public struct CutAnalysisTransitionDiagnostic : Swift.Codable, Swift.Equatable, Swift.Sendable {
-  @_spi(Tuning) public let frame: Swift.Int
-  @_spi(Tuning) public let hard: Swift.Double
-  @_spi(Tuning) public let structural: Swift.Double
-  @_spi(Tuning) public let structuralChangedArea: Swift.Double
-  @_spi(Tuning) public let structuralPersistence: Swift.Double
-  @_spi(Tuning) public let structuralPersistentArea: Swift.Double
-  @_spi(Tuning) public let lowTexturePersistentAppearance: Swift.Double
-  @_spi(Tuning) public let lowTexturePersistentArea: Swift.Double
-  @_spi(Tuning) public let localChange: Swift.Double
-  @_spi(Tuning) public let motionJump: Swift.Double
-  @_spi(Tuning) public let faceCandidate: Swift.Double
-  @_spi(Tuning) public let gradualTransition: Swift.Double
-  @_spi(Tuning) public let detailPair: Swift.Double
-  @_spi(Tuning) public let detailInnovation: Swift.Double
-  @_spi(Tuning) public let detailBoundaryAgreement: Swift.Double
-  @_spi(Tuning) public let persistentChange: Swift.Double
-  @_spi(Tuning) public let detailChangedArea: Swift.Double
-  @_spi(Tuning) public let detailStateMean: Swift.Double
-  @_spi(Tuning) public let subjectGeometry: Swift.Double
-  @_spi(Tuning) public let facePair: Swift.Double
-  @_spi(Tuning) public let facePairInnovation: Swift.Double
-  @_spi(Tuning) public let faceStateChange: Swift.Double
-  @_spi(Tuning) public let faceChangedArea: Swift.Double
-  @_spi(Tuning) public let faceStateMean: Swift.Double
-  @_spi(Tuning) public let faceAlignmentShift: Swift.Double
-  @_spi(Tuning) public let edgeFlowDiscontinuity: Swift.Double
-  @_spi(Tuning) public let edgeFlowWarpFailure: Swift.Double
-  @_spi(Tuning) public let edgeFlowBadTileFraction: Swift.Double
-  @_spi(Tuning) public let edgeFlowTemporalInnovationSupport: Swift.Double
-  @_spi(Tuning) public let edgeFlowTemporalInnovationTileCoverage: Swift.Double
-  @_spi(Tuning) public let edgeFlowGlobalVectorDelta: Swift.Double
-  @_spi(Tuning) public let edgeFlowGlobalVectorX: Swift.Double
-  @_spi(Tuning) public let edgeFlowGlobalVectorY: Swift.Double
-  @_spi(Tuning) public let edgeFlowSpatialTileCoverage: Swift.Double
-  @_spi(Tuning) public let edgeFlowPriorContextGlobalVectorX: Swift.Double
-  @_spi(Tuning) public let edgeFlowPriorContextGlobalVectorY: Swift.Double
-  @_spi(Tuning) public let edgeFlowPriorContextSpatialTileCoverage: Swift.Double
-  @_spi(Tuning) public let edgeFlowTrajectoryImpulseScore: Swift.Double
-  @_spi(Tuning) public let edgeFlowTrajectoryPeriodicMotionFit: Swift.Double
-  @_spi(Tuning) public let edgeFlowEffectiveTrajectoryImpulseScore: Swift.Double
-  @_spi(Tuning) public let edgeFlowTrajectoryConsensusScore: Swift.Double
-  @_spi(Tuning) public let edgeFlowTrajectoryConsensusCoverage: Swift.Double
-  @_spi(Tuning) public let edgeFlowAffineImpulseScore: Swift.Double
-  @_spi(Tuning) public let edgeFlowSupport: Swift.Double
-  @_spi(Tuning) public let edgeFlowRegionalDiscontinuity: Swift.Double
-  @_spi(Tuning) public let edgeFlowRegionalWarpFailure: Swift.Double
-  @_spi(Tuning) public let edgeFlowRegionalTemporalInnovationSupport: Swift.Double
-  @_spi(Tuning) public let edgeFlowRegionalSupport: Swift.Double
-  @_spi(Tuning) public let edgeFlowRegionalCoverage: Swift.Double
-  @_spi(Tuning) public let edgeFlowRegionalTopologySupport: Swift.Double
-  @_spi(Tuning) public let edgeFlowRegionalTopologyCoverage: Swift.Double
-  @_spi(Tuning) public let edgeFlowRegionalTopologyTurnover: Swift.Double
-  @_spi(Tuning) public let edgeFlowRegionalTrajectorySupport: Swift.Double
-  @_spi(Tuning) public let edgeFlowRegionalTrajectoryCoverage: Swift.Double
-  @_spi(Tuning) public let edgeFlowRegionalTrajectoryTurnover: Swift.Double
-  @_spi(Tuning) public let edgeFlowRegionalImpulseScore: Swift.Double
-  @_spi(Tuning) public let edgeFlowTrajectoryStrideMedian: Swift.Double
-  @_spi(Tuning) public let edgeFlowTrajectoryStrideMAD: Swift.Double
-  @_spi(Tuning) public let edgeFlowTrajectoryStrideCoverage: Swift.Double
-  @_spi(Tuning) public let edgeFlowMedianMagnitude: Swift.Double
-  @_spi(Tuning) public let edgeFlowMagnitudeMAD: Swift.Double
-  @_spi(Tuning) public let edgeFlowMagnitudeStrideRatio: Swift.Double
-  @_spi(Tuning) public let edgeFlowImpulseScore: Swift.Double
-  @_spi(Tuning) public let edgeFlowBirth: Swift.Double
-  @_spi(Tuning) public let edgeFlowDeath: Swift.Double
-  @_spi(Tuning) public let edgeFlowTurnoverCoverage: Swift.Double
-  @_spi(Tuning) public init(frame: Swift.Int, hard: Swift.Double, structural: Swift.Double, structuralChangedArea: Swift.Double, structuralPersistence: Swift.Double, structuralPersistentArea: Swift.Double, lowTexturePersistentAppearance: Swift.Double, lowTexturePersistentArea: Swift.Double, localChange: Swift.Double, motionJump: Swift.Double, faceCandidate: Swift.Double, gradualTransition: Swift.Double, detailPair: Swift.Double, detailInnovation: Swift.Double, detailBoundaryAgreement: Swift.Double, persistentChange: Swift.Double, detailChangedArea: Swift.Double, detailStateMean: Swift.Double, subjectGeometry: Swift.Double, facePair: Swift.Double, facePairInnovation: Swift.Double, faceStateChange: Swift.Double, faceChangedArea: Swift.Double, faceStateMean: Swift.Double, faceAlignmentShift: Swift.Double, edgeFlowDiscontinuity: Swift.Double, edgeFlowWarpFailure: Swift.Double, edgeFlowBadTileFraction: Swift.Double, edgeFlowTemporalInnovationSupport: Swift.Double, edgeFlowTemporalInnovationTileCoverage: Swift.Double, edgeFlowGlobalVectorDelta: Swift.Double, edgeFlowGlobalVectorX: Swift.Double, edgeFlowGlobalVectorY: Swift.Double, edgeFlowSpatialTileCoverage: Swift.Double, edgeFlowPriorContextGlobalVectorX: Swift.Double, edgeFlowPriorContextGlobalVectorY: Swift.Double, edgeFlowPriorContextSpatialTileCoverage: Swift.Double, edgeFlowTrajectoryImpulseScore: Swift.Double, edgeFlowTrajectoryPeriodicMotionFit: Swift.Double, edgeFlowEffectiveTrajectoryImpulseScore: Swift.Double, edgeFlowTrajectoryConsensusScore: Swift.Double, edgeFlowTrajectoryConsensusCoverage: Swift.Double, edgeFlowAffineImpulseScore: Swift.Double, edgeFlowSupport: Swift.Double, edgeFlowRegionalDiscontinuity: Swift.Double, edgeFlowRegionalWarpFailure: Swift.Double, edgeFlowRegionalTemporalInnovationSupport: Swift.Double, edgeFlowRegionalSupport: Swift.Double, edgeFlowRegionalCoverage: Swift.Double, edgeFlowRegionalTopologySupport: Swift.Double, edgeFlowRegionalTopologyCoverage: Swift.Double, edgeFlowRegionalTopologyTurnover: Swift.Double, edgeFlowRegionalTrajectorySupport: Swift.Double, edgeFlowRegionalTrajectoryCoverage: Swift.Double, edgeFlowRegionalTrajectoryTurnover: Swift.Double, edgeFlowRegionalImpulseScore: Swift.Double, edgeFlowTrajectoryStrideMedian: Swift.Double, edgeFlowTrajectoryStrideMAD: Swift.Double, edgeFlowTrajectoryStrideCoverage: Swift.Double, edgeFlowMedianMagnitude: Swift.Double, edgeFlowMagnitudeMAD: Swift.Double, edgeFlowMagnitudeStrideRatio: Swift.Double, edgeFlowImpulseScore: Swift.Double, edgeFlowBirth: Swift.Double, edgeFlowDeath: Swift.Double, edgeFlowTurnoverCoverage: Swift.Double)
-  @_spi(Tuning) public static func == (a: TaptionCutAnalysisKit.CutAnalysisTransitionDiagnostic, b: TaptionCutAnalysisKit.CutAnalysisTransitionDiagnostic) -> Swift.Bool
-  @_spi(Tuning) public func encode(to encoder: any Swift.Encoder) throws
-  @_spi(Tuning) public init(from decoder: any Swift.Decoder) throws
+@_spi(Tuning) public struct CutAnalysisTransitionDiagnostic : Swift::Codable, Swift::Equatable, Swift::Sendable {
+  @_spi(Tuning) public let frame: Swift::Int
+  @_spi(Tuning) public let hard: Swift::Double
+  @_spi(Tuning) public let structural: Swift::Double
+  @_spi(Tuning) public let structuralChangedArea: Swift::Double
+  @_spi(Tuning) public let structuralPersistence: Swift::Double
+  @_spi(Tuning) public let structuralPersistentArea: Swift::Double
+  @_spi(Tuning) public let lowTexturePersistentAppearance: Swift::Double
+  @_spi(Tuning) public let lowTexturePersistentArea: Swift::Double
+  @_spi(Tuning) public let localChange: Swift::Double
+  @_spi(Tuning) public let motionJump: Swift::Double
+  @_spi(Tuning) public let faceCandidate: Swift::Double
+  @_spi(Tuning) public let gradualTransition: Swift::Double
+  @_spi(Tuning) public let detailPair: Swift::Double
+  @_spi(Tuning) public let detailInnovation: Swift::Double
+  @_spi(Tuning) public let detailBoundaryAgreement: Swift::Double
+  @_spi(Tuning) public let persistentChange: Swift::Double
+  @_spi(Tuning) public let detailChangedArea: Swift::Double
+  @_spi(Tuning) public let detailStateMean: Swift::Double
+  @_spi(Tuning) public let subjectGeometry: Swift::Double
+  @_spi(Tuning) public let facePair: Swift::Double
+  @_spi(Tuning) public let facePairInnovation: Swift::Double
+  @_spi(Tuning) public let faceStateChange: Swift::Double
+  @_spi(Tuning) public let faceChangedArea: Swift::Double
+  @_spi(Tuning) public let faceStateMean: Swift::Double
+  @_spi(Tuning) public let faceAlignmentShift: Swift::Double
+  @_spi(Tuning) public let edgeFlowDiscontinuity: Swift::Double
+  @_spi(Tuning) public let edgeFlowWarpFailure: Swift::Double
+  @_spi(Tuning) public let edgeFlowBadTileFraction: Swift::Double
+  @_spi(Tuning) public let edgeFlowTemporalInnovationSupport: Swift::Double
+  @_spi(Tuning) public let edgeFlowTemporalInnovationTileCoverage: Swift::Double
+  @_spi(Tuning) public let edgeFlowGlobalVectorDelta: Swift::Double
+  @_spi(Tuning) public let edgeFlowGlobalVectorX: Swift::Double
+  @_spi(Tuning) public let edgeFlowGlobalVectorY: Swift::Double
+  @_spi(Tuning) public let edgeFlowSpatialTileCoverage: Swift::Double
+  @_spi(Tuning) public let edgeFlowPriorContextGlobalVectorX: Swift::Double
+  @_spi(Tuning) public let edgeFlowPriorContextGlobalVectorY: Swift::Double
+  @_spi(Tuning) public let edgeFlowPriorContextSpatialTileCoverage: Swift::Double
+  @_spi(Tuning) public let edgeFlowTrajectoryImpulseScore: Swift::Double
+  @_spi(Tuning) public let edgeFlowTrajectoryPeriodicMotionFit: Swift::Double
+  @_spi(Tuning) public let edgeFlowEffectiveTrajectoryImpulseScore: Swift::Double
+  @_spi(Tuning) public let edgeFlowTrajectoryConsensusScore: Swift::Double
+  @_spi(Tuning) public let edgeFlowTrajectoryConsensusCoverage: Swift::Double
+  @_spi(Tuning) public let edgeFlowAffineImpulseScore: Swift::Double
+  @_spi(Tuning) public let edgeFlowSupport: Swift::Double
+  @_spi(Tuning) public let edgeFlowRegionalDiscontinuity: Swift::Double
+  @_spi(Tuning) public let edgeFlowRegionalWarpFailure: Swift::Double
+  @_spi(Tuning) public let edgeFlowRegionalTemporalInnovationSupport: Swift::Double
+  @_spi(Tuning) public let edgeFlowRegionalSupport: Swift::Double
+  @_spi(Tuning) public let edgeFlowRegionalCoverage: Swift::Double
+  @_spi(Tuning) public let edgeFlowRegionalTopologySupport: Swift::Double
+  @_spi(Tuning) public let edgeFlowRegionalTopologyCoverage: Swift::Double
+  @_spi(Tuning) public let edgeFlowRegionalTopologyTurnover: Swift::Double
+  @_spi(Tuning) public let edgeFlowRegionalTrajectorySupport: Swift::Double
+  @_spi(Tuning) public let edgeFlowRegionalTrajectoryCoverage: Swift::Double
+  @_spi(Tuning) public let edgeFlowRegionalTrajectoryTurnover: Swift::Double
+  @_spi(Tuning) public let edgeFlowRegionalImpulseScore: Swift::Double
+  @_spi(Tuning) public let edgeFlowTrajectoryStrideMedian: Swift::Double
+  @_spi(Tuning) public let edgeFlowTrajectoryStrideMAD: Swift::Double
+  @_spi(Tuning) public let edgeFlowTrajectoryStrideCoverage: Swift::Double
+  @_spi(Tuning) public let edgeFlowMedianMagnitude: Swift::Double
+  @_spi(Tuning) public let edgeFlowMagnitudeMAD: Swift::Double
+  @_spi(Tuning) public let edgeFlowMagnitudeStrideRatio: Swift::Double
+  @_spi(Tuning) public let edgeFlowImpulseScore: Swift::Double
+  @_spi(Tuning) public let edgeFlowBirth: Swift::Double
+  @_spi(Tuning) public let edgeFlowDeath: Swift::Double
+  @_spi(Tuning) public let edgeFlowTurnoverCoverage: Swift::Double
+  @_spi(Tuning) public let cheapEdgeWarpFailure: Swift::Double
+  @_spi(Tuning) public let cheapChangedTileFraction: Swift::Double
+  @_spi(Tuning) public let cheapEdgeSupport: Swift::Double
+  @_spi(Tuning) public init(frame: Swift::Int, hard: Swift::Double, structural: Swift::Double, structuralChangedArea: Swift::Double, structuralPersistence: Swift::Double, structuralPersistentArea: Swift::Double, lowTexturePersistentAppearance: Swift::Double, lowTexturePersistentArea: Swift::Double, localChange: Swift::Double, motionJump: Swift::Double, faceCandidate: Swift::Double, gradualTransition: Swift::Double, detailPair: Swift::Double, detailInnovation: Swift::Double, detailBoundaryAgreement: Swift::Double, persistentChange: Swift::Double, detailChangedArea: Swift::Double, detailStateMean: Swift::Double, subjectGeometry: Swift::Double, facePair: Swift::Double, facePairInnovation: Swift::Double, faceStateChange: Swift::Double, faceChangedArea: Swift::Double, faceStateMean: Swift::Double, faceAlignmentShift: Swift::Double, edgeFlowDiscontinuity: Swift::Double, edgeFlowWarpFailure: Swift::Double, edgeFlowBadTileFraction: Swift::Double, edgeFlowTemporalInnovationSupport: Swift::Double, edgeFlowTemporalInnovationTileCoverage: Swift::Double, edgeFlowGlobalVectorDelta: Swift::Double, edgeFlowGlobalVectorX: Swift::Double, edgeFlowGlobalVectorY: Swift::Double, edgeFlowSpatialTileCoverage: Swift::Double, edgeFlowPriorContextGlobalVectorX: Swift::Double, edgeFlowPriorContextGlobalVectorY: Swift::Double, edgeFlowPriorContextSpatialTileCoverage: Swift::Double, edgeFlowTrajectoryImpulseScore: Swift::Double, edgeFlowTrajectoryPeriodicMotionFit: Swift::Double, edgeFlowEffectiveTrajectoryImpulseScore: Swift::Double, edgeFlowTrajectoryConsensusScore: Swift::Double, edgeFlowTrajectoryConsensusCoverage: Swift::Double, edgeFlowAffineImpulseScore: Swift::Double, edgeFlowSupport: Swift::Double, edgeFlowRegionalDiscontinuity: Swift::Double, edgeFlowRegionalWarpFailure: Swift::Double, edgeFlowRegionalTemporalInnovationSupport: Swift::Double, edgeFlowRegionalSupport: Swift::Double, edgeFlowRegionalCoverage: Swift::Double, edgeFlowRegionalTopologySupport: Swift::Double, edgeFlowRegionalTopologyCoverage: Swift::Double, edgeFlowRegionalTopologyTurnover: Swift::Double, edgeFlowRegionalTrajectorySupport: Swift::Double, edgeFlowRegionalTrajectoryCoverage: Swift::Double, edgeFlowRegionalTrajectoryTurnover: Swift::Double, edgeFlowRegionalImpulseScore: Swift::Double, edgeFlowTrajectoryStrideMedian: Swift::Double, edgeFlowTrajectoryStrideMAD: Swift::Double, edgeFlowTrajectoryStrideCoverage: Swift::Double, edgeFlowMedianMagnitude: Swift::Double, edgeFlowMagnitudeMAD: Swift::Double, edgeFlowMagnitudeStrideRatio: Swift::Double, edgeFlowImpulseScore: Swift::Double, edgeFlowBirth: Swift::Double, edgeFlowDeath: Swift::Double, edgeFlowTurnoverCoverage: Swift::Double, cheapEdgeWarpFailure: Swift::Double = 0, cheapChangedTileFraction: Swift::Double = 0, cheapEdgeSupport: Swift::Double = 0)
+  @_spi(Tuning) public static func == (a: TaptionCutAnalysisKit::CutAnalysisTransitionDiagnostic, b: TaptionCutAnalysisKit::CutAnalysisTransitionDiagnostic) -> Swift::Bool
+  @_spi(Tuning) public func encode(to encoder: any Swift::Encoder) throws
+  @_spi(Tuning) public init(from decoder: any Swift::Decoder) throws
 }
-public struct CutAnalysisResult : Swift.Codable, Swift.Equatable, Swift.Sendable {
-  public let level: TaptionCutAnalysisKit.CutAnalysisLevel
-  public let sourceFPS: Swift.Double
-  public let totalFrames: Swift.Int
-  public let decodedFrameCount: Swift.Int
-  public let candidateCount: Swift.Int
-  public let verifiedCount: Swift.Int
-  public let rejectedCount: Swift.Int
-  public let boundaries: [TaptionCutAnalysisKit.CutBoundary]
-  public let decodeSeconds: Foundation.TimeInterval
-  public let featureExtractionSeconds: Foundation.TimeInterval
-  public let candidateSeconds: Foundation.TimeInterval
-  public let refinementSeconds: Foundation.TimeInterval
-  public let verificationSeconds: Foundation.TimeInterval
-  public let analysisSeconds: Foundation.TimeInterval
-  public var detectedFrames: [Swift.Int] {
+public struct CutAnalysisResult : Swift::Codable, Swift::Equatable, Swift::Sendable {
+  public let level: TaptionCutAnalysisKit::CutAnalysisLevel
+  public let sourceFPS: Swift::Double
+  public let totalFrames: Swift::Int
+  public let decodedFrameCount: Swift::Int
+  public let candidateCount: Swift::Int
+  public let verifiedCount: Swift::Int
+  public let rejectedCount: Swift::Int
+  public let boundaries: [TaptionCutAnalysisKit::CutBoundary]
+  public let decodeSeconds: Foundation::TimeInterval
+  public let featureExtractionSeconds: Foundation::TimeInterval
+  public let candidateSeconds: Foundation::TimeInterval
+  public let refinementSeconds: Foundation::TimeInterval
+  public let verificationSeconds: Foundation::TimeInterval
+  public let analysisSeconds: Foundation::TimeInterval
+  public var detectedFrames: [Swift::Int] {
     get
   }
-  public var totalSeconds: Foundation.TimeInterval {
+  public var totalSeconds: Foundation::TimeInterval {
     get
   }
-  public init(level: TaptionCutAnalysisKit.CutAnalysisLevel, sourceFPS: Swift.Double, totalFrames: Swift.Int, decodedFrameCount: Swift.Int, candidateCount: Swift.Int, verifiedCount: Swift.Int, rejectedCount: Swift.Int, boundaries: [TaptionCutAnalysisKit.CutBoundary], decodeSeconds: Foundation.TimeInterval, featureExtractionSeconds: Foundation.TimeInterval, candidateSeconds: Foundation.TimeInterval, refinementSeconds: Foundation.TimeInterval, verificationSeconds: Foundation.TimeInterval, analysisSeconds: Foundation.TimeInterval)
-  public static func == (a: TaptionCutAnalysisKit.CutAnalysisResult, b: TaptionCutAnalysisKit.CutAnalysisResult) -> Swift.Bool
-  public func encode(to encoder: any Swift.Encoder) throws
-  public init(from decoder: any Swift.Decoder) throws
+  public init(level: TaptionCutAnalysisKit::CutAnalysisLevel, sourceFPS: Swift::Double, totalFrames: Swift::Int, decodedFrameCount: Swift::Int, candidateCount: Swift::Int, verifiedCount: Swift::Int, rejectedCount: Swift::Int, boundaries: [TaptionCutAnalysisKit::CutBoundary], decodeSeconds: Foundation::TimeInterval, featureExtractionSeconds: Foundation::TimeInterval, candidateSeconds: Foundation::TimeInterval, refinementSeconds: Foundation::TimeInterval, verificationSeconds: Foundation::TimeInterval, analysisSeconds: Foundation::TimeInterval)
+  public static func == (a: TaptionCutAnalysisKit::CutAnalysisResult, b: TaptionCutAnalysisKit::CutAnalysisResult) -> Swift::Bool
+  public func encode(to encoder: any Swift::Encoder) throws
+  public init(from decoder: any Swift::Decoder) throws
 }
-@_spi(Tuning) public struct CutAnalysisTuningTelemetry : Swift.Codable, Swift.Equatable, Swift.Sendable {
-  @_spi(Tuning) public let readerSetupSeconds: Foundation.TimeInterval
-  @_spi(Tuning) public let readerWaitSeconds: Foundation.TimeInterval
-  @_spi(Tuning) public let canonicalExtractionSeconds: Foundation.TimeInterval
-  @_spi(Tuning) public let verificationDetailSeconds: Foundation.TimeInterval
-  @_spi(Tuning) public let orientationScaleSeconds: Foundation.TimeInterval
-  @_spi(Tuning) public let sobelSeconds: Foundation.TimeInterval
-  @_spi(Tuning) public let cheapEdgeSeconds: Foundation.TimeInterval
-  @_spi(Tuning) public let visionRequestCount: Swift.Int
-  @_spi(Tuning) public let independentVisionRequestCount: Swift.Int
-  @_spi(Tuning) public let forcedContextVisionRequestCount: Swift.Int
-  @_spi(Tuning) public let visionSeconds: Foundation.TimeInterval
-  @_spi(Tuning) public let metricConstructionSeconds: Foundation.TimeInterval
-  @_spi(Tuning) public let gradualSeedCount: Swift.Int
-  @_spi(Tuning) public let gradualFullWindowCount: Swift.Int
-  @_spi(Tuning) public let gradualEvaluatedWindowCount: Swift.Int
-  @_spi(Tuning) public let gradualAcceptedIntervalCount: Swift.Int
-  @_spi(Tuning) public let callbackCount: Swift.Int
-  @_spi(Tuning) public let callbackSeconds: Foundation.TimeInterval
-  @_spi(Tuning) public let scratchPeakBytes: Swift.UInt64
-  @_spi(Tuning) public let cacheBytes: Swift.UInt64
-  @_spi(Tuning) public let timeToFirstBoundarySeconds: Foundation.TimeInterval?
-  @_spi(Tuning) public let totalWallSeconds: Foundation.TimeInterval
-  @_spi(Tuning) public static func == (a: TaptionCutAnalysisKit.CutAnalysisTuningTelemetry, b: TaptionCutAnalysisKit.CutAnalysisTuningTelemetry) -> Swift.Bool
-  @_spi(Tuning) public func encode(to encoder: any Swift.Encoder) throws
-  @_spi(Tuning) public init(from decoder: any Swift.Decoder) throws
+@_spi(Tuning) public struct CutAnalysisTuningTelemetry : Swift::Codable, Swift::Equatable, Swift::Sendable {
+  @_spi(Tuning) public let readerSetupSeconds: Foundation::TimeInterval
+  @_spi(Tuning) public let readerWaitSeconds: Foundation::TimeInterval
+  @_spi(Tuning) public let canonicalExtractionSeconds: Foundation::TimeInterval
+  @_spi(Tuning) public let verificationDetailSeconds: Foundation::TimeInterval
+  @_spi(Tuning) public let orientationScaleSeconds: Foundation::TimeInterval
+  @_spi(Tuning) public let sobelSeconds: Foundation::TimeInterval
+  @_spi(Tuning) public let cheapEdgeSeconds: Foundation::TimeInterval
+  @_spi(Tuning) public let visionRequestCount: Swift::Int
+  @_spi(Tuning) public let independentVisionRequestCount: Swift::Int
+  @_spi(Tuning) public let forcedContextVisionRequestCount: Swift::Int
+  @_spi(Tuning) public let visionSeconds: Foundation::TimeInterval
+  @_spi(Tuning) public let metricConstructionSeconds: Foundation::TimeInterval
+  @_spi(Tuning) public let gradualSeedCount: Swift::Int
+  @_spi(Tuning) public let gradualFullWindowCount: Swift::Int
+  @_spi(Tuning) public let gradualEvaluatedWindowCount: Swift::Int
+  @_spi(Tuning) public let gradualAcceptedIntervalCount: Swift::Int
+  @_spi(Tuning) public let callbackCount: Swift::Int
+  @_spi(Tuning) public let callbackSeconds: Foundation::TimeInterval
+  @_spi(Tuning) public let scratchPeakBytes: Swift::UInt64
+  @_spi(Tuning) public let cacheBytes: Swift::UInt64
+  @_spi(Tuning) public let timeToFirstBoundarySeconds: Foundation::TimeInterval?
+  @_spi(Tuning) public let totalWallSeconds: Foundation::TimeInterval
+  @_spi(Tuning) public static func == (a: TaptionCutAnalysisKit::CutAnalysisTuningTelemetry, b: TaptionCutAnalysisKit::CutAnalysisTuningTelemetry) -> Swift::Bool
+  @_spi(Tuning) public func encode(to encoder: any Swift::Encoder) throws
+  @_spi(Tuning) public init(from decoder: any Swift::Decoder) throws
 }
-@_spi(Tuning) public struct CutAnalysisTuningRun : Swift.Codable, Swift.Equatable, Swift.Sendable {
-  @_spi(Tuning) public let result: TaptionCutAnalysisKit.CutAnalysisResult
-  @_spi(Tuning) public let telemetry: TaptionCutAnalysisKit.CutAnalysisTuningTelemetry
-  @_spi(Tuning) public static func == (a: TaptionCutAnalysisKit.CutAnalysisTuningRun, b: TaptionCutAnalysisKit.CutAnalysisTuningRun) -> Swift.Bool
-  @_spi(Tuning) public func encode(to encoder: any Swift.Encoder) throws
-  @_spi(Tuning) public init(from decoder: any Swift.Decoder) throws
+@_spi(Tuning) public struct CutAnalysisTuningRun : Swift::Codable, Swift::Equatable, Swift::Sendable {
+  @_spi(Tuning) public let result: TaptionCutAnalysisKit::CutAnalysisResult
+  @_spi(Tuning) public let telemetry: TaptionCutAnalysisKit::CutAnalysisTuningTelemetry
+  @_spi(Tuning) public static func == (a: TaptionCutAnalysisKit::CutAnalysisTuningRun, b: TaptionCutAnalysisKit::CutAnalysisTuningRun) -> Swift::Bool
+  @_spi(Tuning) public func encode(to encoder: any Swift::Encoder) throws
+  @_spi(Tuning) public init(from decoder: any Swift::Decoder) throws
 }
-public enum CutAnalysisProgressStage : Swift.String, Swift.Codable, Swift.Sendable {
+public enum CutAnalysisProgressStage : Swift::String, Swift::Codable, Swift::Sendable {
   case preparing
   case decoding
   case hardCuts
@@ -204,152 +207,167 @@ public enum CutAnalysisProgressStage : Swift.String, Swift.Codable, Swift.Sendab
   case gradualTransitions
   case refining
   case complete
-  public init?(rawValue: Swift.String)
-  public typealias RawValue = Swift.String
-  public var rawValue: Swift.String {
+  public init?(rawValue: Swift::String)
+  public typealias RawValue = Swift::String
+  public var rawValue: Swift::String {
     get
   }
 }
-public struct CutAnalysisProgress : Swift.Codable, Swift.Equatable, Swift.Sendable {
-  public let stage: TaptionCutAnalysisKit.CutAnalysisProgressStage
-  public let completedUnits: Swift.Int
-  public let totalUnits: Swift.Int
-  public var fractionCompleted: Swift.Double {
+public struct CutAnalysisProgress : Swift::Codable, Swift::Equatable, Swift::Sendable {
+  public let stage: TaptionCutAnalysisKit::CutAnalysisProgressStage
+  public let completedUnits: Swift::Int
+  public let totalUnits: Swift::Int
+  public var fractionCompleted: Swift::Double {
     get
   }
-  public init(stage: TaptionCutAnalysisKit.CutAnalysisProgressStage, completedUnits: Swift.Int, totalUnits: Swift.Int)
-  public static func == (a: TaptionCutAnalysisKit.CutAnalysisProgress, b: TaptionCutAnalysisKit.CutAnalysisProgress) -> Swift.Bool
-  public func encode(to encoder: any Swift.Encoder) throws
-  public init(from decoder: any Swift.Decoder) throws
+  public init(stage: TaptionCutAnalysisKit::CutAnalysisProgressStage, completedUnits: Swift::Int, totalUnits: Swift::Int)
+  public static func == (a: TaptionCutAnalysisKit::CutAnalysisProgress, b: TaptionCutAnalysisKit::CutAnalysisProgress) -> Swift::Bool
+  public func encode(to encoder: any Swift::Encoder) throws
+  public init(from decoder: any Swift::Decoder) throws
 }
-public typealias CutAnalysisProgressHandler = @Sendable (TaptionCutAnalysisKit.CutAnalysisProgress) -> Swift.Void
-public typealias CutBoundaryResolvedHandler = @Sendable (_ boundary: TaptionCutAnalysisKit.CutBoundary, _ index: Swift.Int) async -> Swift.Void
-public struct CutAnalysisSourceMetadata : Swift.Codable, Swift.Equatable, Swift.Sendable {
-  public let sourceFPS: Swift.Double
-  public let totalFrames: Swift.Int
-  public let durationSeconds: Swift.Double
-  public init(sourceFPS: Swift.Double, totalFrames: Swift.Int, durationSeconds: Swift.Double)
-  public static func == (a: TaptionCutAnalysisKit.CutAnalysisSourceMetadata, b: TaptionCutAnalysisKit.CutAnalysisSourceMetadata) -> Swift.Bool
-  public func encode(to encoder: any Swift.Encoder) throws
-  public init(from decoder: any Swift.Decoder) throws
+public typealias CutAnalysisProgressHandler = @Sendable (TaptionCutAnalysisKit::CutAnalysisProgress) -> Swift::Void
+public typealias CutBoundaryResolvedHandler = @Sendable (_ boundary: TaptionCutAnalysisKit::CutBoundary, _ index: Swift::Int) async -> Swift::Void
+public struct CutAnalysisSourceMetadata : Swift::Codable, Swift::Equatable, Swift::Sendable {
+  public let sourceFPS: Swift::Double
+  public let totalFrames: Swift::Int
+  public let durationSeconds: Swift::Double
+  public init(sourceFPS: Swift::Double, totalFrames: Swift::Int, durationSeconds: Swift::Double)
+  public static func == (a: TaptionCutAnalysisKit::CutAnalysisSourceMetadata, b: TaptionCutAnalysisKit::CutAnalysisSourceMetadata) -> Swift::Bool
+  public func encode(to encoder: any Swift::Encoder) throws
+  public init(from decoder: any Swift::Decoder) throws
 }
-public struct CutAnalysisResourcePolicy : Swift.Codable, Swift.Equatable, Swift.Sendable {
-  public let maximumCachedFrames: Swift.Int
-  public static let mobileDefault: TaptionCutAnalysisKit.CutAnalysisResourcePolicy
-  public init(maximumCachedFrames: Swift.Int)
-  public static func == (a: TaptionCutAnalysisKit.CutAnalysisResourcePolicy, b: TaptionCutAnalysisKit.CutAnalysisResourcePolicy) -> Swift.Bool
-  public func encode(to encoder: any Swift.Encoder) throws
-  public init(from decoder: any Swift.Decoder) throws
+@_spi(Tuning) public struct CutAnalysisEngineOptions : Swift::Codable, Swift::Equatable, Swift::Sendable {
+  @_spi(Tuning) public var verificationLattice: Swift::Bool
+  @_spi(Tuning) public var cadenceAudit: Swift::Bool
+  @_spi(Tuning) public var plusTenEveryPair: Swift::Bool
+  @_spi(Tuning) public var decodeMaximumLongSide: Swift::Int?
+  @_spi(Tuning) public var fastTierEdgeThreshold: Swift::Float?
+  @_spi(Tuning) public init(verificationLattice: Swift::Bool, cadenceAudit: Swift::Bool, plusTenEveryPair: Swift::Bool, decodeMaximumLongSide: Swift::Int?, fastTierEdgeThreshold: Swift::Float? = nil)
+  @_spi(Tuning) public static let legacyV134: TaptionCutAnalysisKit::CutAnalysisEngineOptions
+  @_spi(Tuning) public static let v140: TaptionCutAnalysisKit::CutAnalysisEngineOptions
+  @_spi(Tuning) public static let shipping: TaptionCutAnalysisKit::CutAnalysisEngineOptions
+  @_spi(Tuning) public static func == (a: TaptionCutAnalysisKit::CutAnalysisEngineOptions, b: TaptionCutAnalysisKit::CutAnalysisEngineOptions) -> Swift::Bool
+  @_spi(Tuning) public func encode(to encoder: any Swift::Encoder) throws
+  @_spi(Tuning) public init(from decoder: any Swift::Decoder) throws
 }
-final public class CutAnalysisCancellationToken : @unchecked Swift.Sendable {
+public struct CutAnalysisResourcePolicy : Swift::Codable, Swift::Equatable, Swift::Sendable {
+  public let maximumCachedFrames: Swift::Int
+  public static let mobileDefault: TaptionCutAnalysisKit::CutAnalysisResourcePolicy
+  public init(maximumCachedFrames: Swift::Int)
+  public static func == (a: TaptionCutAnalysisKit::CutAnalysisResourcePolicy, b: TaptionCutAnalysisKit::CutAnalysisResourcePolicy) -> Swift::Bool
+  public func encode(to encoder: any Swift::Encoder) throws
+  public init(from decoder: any Swift::Decoder) throws
+}
+final public class CutAnalysisCancellationToken : @unchecked Swift::Sendable {
   public init()
-  final public var isCancelled: Swift.Bool {
+  final public var isCancelled: Swift::Bool {
     get
   }
-  final public var prefersBackgroundSafeCompute: Swift.Bool {
+  final public var prefersBackgroundSafeCompute: Swift::Bool {
     get
   }
-  final public func setPrefersBackgroundSafeCompute(_ preferred: Swift.Bool)
+  final public func setPrefersBackgroundSafeCompute(_ preferred: Swift::Bool)
   final public func cancel()
   @objc deinit
 }
-public enum CutAnalysisError : Swift.Error, Swift.Equatable, Swift.Sendable {
-  case invalidLevel(Swift.Int)
-  case invalidProfile(Swift.String)
+public enum CutAnalysisError : Swift::Error, Swift::Equatable, Swift::Sendable {
+  case invalidLevel(Swift::Int)
+  case invalidProfile(Swift::String)
   case missingVideoTrack
-  case cannotCreateReader(Swift.String)
+  case cannotCreateReader(Swift::String)
   case cannotStartReader
   case unsupportedPixelBuffer
-  case decodeFailed(Swift.String)
-  case resourceLimitExceeded(requiredFrames: Swift.Int, maximumFrames: Swift.Int)
-  case insufficientFeatureCache(preparedLevel: Swift.Int, requestedLevel: Swift.Int)
+  case decodeFailed(Swift::String)
+  case resourceLimitExceeded(requiredFrames: Swift::Int, maximumFrames: Swift::Int)
+  case insufficientFeatureCache(preparedLevel: Swift::Int, requestedLevel: Swift::Int)
   case backgroundCPUOvercommitted
   case cancelled
-  public static func == (a: TaptionCutAnalysisKit.CutAnalysisError, b: TaptionCutAnalysisKit.CutAnalysisError) -> Swift.Bool
+  public static func == (a: TaptionCutAnalysisKit::CutAnalysisError, b: TaptionCutAnalysisKit::CutAnalysisError) -> Swift::Bool
 }
-extension TaptionCutAnalysisKit.CutAnalysisError : Foundation.LocalizedError {
-  public var errorDescription: Swift.String? {
+extension TaptionCutAnalysisKit::CutAnalysisError : Foundation::LocalizedError {
+  public var errorDescription: Swift::String? {
     get
   }
 }
-public enum CutDetectorKind : Swift.String, Swift.Codable, Swift.CaseIterable, Swift.Hashable, Swift.Sendable {
+public enum CutDetectorKind : Swift::String, Swift::Codable, Swift::CaseIterable, Swift::Hashable, Swift::Sendable {
   case hard
   case structural
   case localChange
   case motionJump
   case faceCandidate
   case gradualTransition
-  public init?(rawValue: Swift.String)
-  public typealias AllCases = [TaptionCutAnalysisKit.CutDetectorKind]
-  public typealias RawValue = Swift.String
-  nonisolated public static var allCases: [TaptionCutAnalysisKit.CutDetectorKind] {
+  public init?(rawValue: Swift::String)
+  public typealias AllCases = [TaptionCutAnalysisKit::CutDetectorKind]
+  public typealias RawValue = Swift::String
+  nonisolated public static var allCases: [TaptionCutAnalysisKit::CutDetectorKind] {
     get
   }
-  public var rawValue: Swift.String {
+  public var rawValue: Swift::String {
     get
   }
 }
-public struct CutAnalysisLevelProfile : Swift.Codable, Swift.Equatable, Swift.Sendable {
-  public let level: TaptionCutAnalysisKit.CutAnalysisLevel
-  public let costUnits: Swift.Int
-  public let enabledDetectors: [TaptionCutAnalysisKit.CutDetectorKind]
-  public let hardThreshold: Swift.Double
-  public let structuralThreshold: Swift.Double
-  public let localChangeThreshold: Swift.Double
-  public let motionJumpThreshold: Swift.Double
-  public let faceCandidateThreshold: Swift.Double
-  public let gradualTransitionThreshold: Swift.Double
-  public let minimumDistanceFrames: Swift.Int
-  public let refinementRadiusFrames: Swift.Int
-  public init(level: TaptionCutAnalysisKit.CutAnalysisLevel, costUnits: Swift.Int, enabledDetectors: [TaptionCutAnalysisKit.CutDetectorKind], hardThreshold: Swift.Double, structuralThreshold: Swift.Double, localChangeThreshold: Swift.Double, motionJumpThreshold: Swift.Double, faceCandidateThreshold: Swift.Double, gradualTransitionThreshold: Swift.Double, minimumDistanceFrames: Swift.Int, refinementRadiusFrames: Swift.Int)
-  public static func == (a: TaptionCutAnalysisKit.CutAnalysisLevelProfile, b: TaptionCutAnalysisKit.CutAnalysisLevelProfile) -> Swift.Bool
-  public func encode(to encoder: any Swift.Encoder) throws
-  public init(from decoder: any Swift.Decoder) throws
+public struct CutAnalysisLevelProfile : Swift::Codable, Swift::Equatable, Swift::Sendable {
+  public let level: TaptionCutAnalysisKit::CutAnalysisLevel
+  public let costUnits: Swift::Int
+  public let enabledDetectors: [TaptionCutAnalysisKit::CutDetectorKind]
+  public let hardThreshold: Swift::Double
+  public let structuralThreshold: Swift::Double
+  public let localChangeThreshold: Swift::Double
+  public let motionJumpThreshold: Swift::Double
+  public let faceCandidateThreshold: Swift::Double
+  public let gradualTransitionThreshold: Swift::Double
+  public let minimumDistanceFrames: Swift::Int
+  public let refinementRadiusFrames: Swift::Int
+  public init(level: TaptionCutAnalysisKit::CutAnalysisLevel, costUnits: Swift::Int, enabledDetectors: [TaptionCutAnalysisKit::CutDetectorKind], hardThreshold: Swift::Double, structuralThreshold: Swift::Double, localChangeThreshold: Swift::Double, motionJumpThreshold: Swift::Double, faceCandidateThreshold: Swift::Double, gradualTransitionThreshold: Swift::Double, minimumDistanceFrames: Swift::Int, refinementRadiusFrames: Swift::Int)
+  public static func == (a: TaptionCutAnalysisKit::CutAnalysisLevelProfile, b: TaptionCutAnalysisKit::CutAnalysisLevelProfile) -> Swift::Bool
+  public func encode(to encoder: any Swift::Encoder) throws
+  public init(from decoder: any Swift::Decoder) throws
 }
-public struct CutAnalysisProfile : Swift.Codable, Swift.Equatable, Swift.Sendable {
-  public static let schema: Swift.String
-  public let schema: Swift.String
-  public let levels: [TaptionCutAnalysisKit.CutAnalysisLevelProfile]
-  public init(schema: Swift.String = Self.schema, levels: [TaptionCutAnalysisKit.CutAnalysisLevelProfile]) throws
-  public static func bundled() throws -> TaptionCutAnalysisKit.CutAnalysisProfile
-  public static func load(from url: Foundation.URL) throws -> TaptionCutAnalysisKit.CutAnalysisProfile
-  public func profile(for level: TaptionCutAnalysisKit.CutAnalysisLevel) -> TaptionCutAnalysisKit.CutAnalysisLevelProfile
+public struct CutAnalysisProfile : Swift::Codable, Swift::Equatable, Swift::Sendable {
+  public static let schema: Swift::String
+  public let schema: Swift::String
+  public let levels: [TaptionCutAnalysisKit::CutAnalysisLevelProfile]
+  public init(schema: Swift::String = Self.schema, levels: [TaptionCutAnalysisKit::CutAnalysisLevelProfile]) throws
+  public static func bundled() throws -> TaptionCutAnalysisKit::CutAnalysisProfile
+  public static func load(from url: Foundation::URL) throws -> TaptionCutAnalysisKit::CutAnalysisProfile
+  public func profile(for level: TaptionCutAnalysisKit::CutAnalysisLevel) -> TaptionCutAnalysisKit::CutAnalysisLevelProfile
   public func validate() throws
-  public static func == (a: TaptionCutAnalysisKit.CutAnalysisProfile, b: TaptionCutAnalysisKit.CutAnalysisProfile) -> Swift.Bool
-  public func encode(to encoder: any Swift.Encoder) throws
-  public init(from decoder: any Swift.Decoder) throws
+  public static func == (a: TaptionCutAnalysisKit::CutAnalysisProfile, b: TaptionCutAnalysisKit::CutAnalysisProfile) -> Swift::Bool
+  public func encode(to encoder: any Swift::Encoder) throws
+  public init(from decoder: any Swift::Decoder) throws
 }
 public enum TaptionCutAnalysisKitVersion {
-  public static let current: Swift.String
+  public static let current: Swift::String
 }
-@_hasMissingDesignatedInitializers final public class CutAnalysisAssetSource : @unchecked Swift.Sendable {
-  final public let metadata: TaptionCutAnalysisKit.CutAnalysisSourceMetadata?
-  public init(asset: AVFoundation.AVAsset, metadata: TaptionCutAnalysisKit.CutAnalysisSourceMetadata)
+@_hasMissingDesignatedInitializers final public class CutAnalysisAssetSource : @unchecked Swift::Sendable {
+  final public let metadata: TaptionCutAnalysisKit::CutAnalysisSourceMetadata?
+  public init(asset: AVFoundation::AVAsset, metadata: TaptionCutAnalysisKit::CutAnalysisSourceMetadata)
   @objc deinit
 }
-public struct TaptionCutAnalyzer : Swift.Sendable {
-  public let profile: TaptionCutAnalysisKit.CutAnalysisProfile
-  public let resourcePolicy: TaptionCutAnalysisKit.CutAnalysisResourcePolicy
-  @_spi(Tuning) public init(profile: TaptionCutAnalysisKit.CutAnalysisProfile, resourcePolicy: TaptionCutAnalysisKit.CutAnalysisResourcePolicy = .mobileDefault) throws
-  public init(resourcePolicy: TaptionCutAnalysisKit.CutAnalysisResourcePolicy = .mobileDefault) throws
-  @_spi(Tuning) public init(profileURL: Foundation.URL? = nil, resourcePolicy: TaptionCutAnalysisKit.CutAnalysisResourcePolicy = .mobileDefault) throws
-  public func prepare(videoURL: Foundation.URL, progress: TaptionCutAnalysisKit.CutAnalysisProgressHandler? = nil, cancellationToken: TaptionCutAnalysisKit.CutAnalysisCancellationToken = CutAnalysisCancellationToken()) async throws -> TaptionCutAnalysisKit.CutAnalysisFeatureCache
-  @_spi(Tuning) public func prepare(videoURL: Foundation.URL, level: TaptionCutAnalysisKit.CutAnalysisLevel, progress: TaptionCutAnalysisKit.CutAnalysisProgressHandler? = nil, cancellationToken: TaptionCutAnalysisKit.CutAnalysisCancellationToken = CutAnalysisCancellationToken()) async throws -> TaptionCutAnalysisKit.CutAnalysisFeatureCache
-  public func prepare(source: TaptionCutAnalysisKit.CutAnalysisAssetSource, progress: TaptionCutAnalysisKit.CutAnalysisProgressHandler? = nil, cancellationToken: TaptionCutAnalysisKit.CutAnalysisCancellationToken = CutAnalysisCancellationToken()) async throws -> TaptionCutAnalysisKit.CutAnalysisFeatureCache
-  @_spi(Tuning) public func prepare(source: TaptionCutAnalysisKit.CutAnalysisAssetSource, level: TaptionCutAnalysisKit.CutAnalysisLevel, progress: TaptionCutAnalysisKit.CutAnalysisProgressHandler? = nil, cancellationToken: TaptionCutAnalysisKit.CutAnalysisCancellationToken = CutAnalysisCancellationToken()) async throws -> TaptionCutAnalysisKit.CutAnalysisFeatureCache
-  public func analyze(prepared cache: TaptionCutAnalysisKit.CutAnalysisFeatureCache, level: TaptionCutAnalysisKit.CutAnalysisLevel, progress: TaptionCutAnalysisKit.CutAnalysisProgressHandler? = nil, boundaryResolved: TaptionCutAnalysisKit.CutBoundaryResolvedHandler? = nil, cancellationToken: TaptionCutAnalysisKit.CutAnalysisCancellationToken = CutAnalysisCancellationToken()) async throws -> TaptionCutAnalysisKit.CutAnalysisResult
-  @_spi(Tuning) public func analyzeWithTuningTelemetry(videoURL: Foundation.URL, level: TaptionCutAnalysisKit.CutAnalysisLevel, progress: TaptionCutAnalysisKit.CutAnalysisProgressHandler? = nil, boundaryResolved: TaptionCutAnalysisKit.CutBoundaryResolvedHandler? = nil, cancellationToken: TaptionCutAnalysisKit.CutAnalysisCancellationToken = CutAnalysisCancellationToken()) async throws -> TaptionCutAnalysisKit.CutAnalysisTuningRun
-  @_spi(Tuning) public func analyzeWithTuningTelemetry(prepared cache: TaptionCutAnalysisKit.CutAnalysisFeatureCache, level: TaptionCutAnalysisKit.CutAnalysisLevel, progress: TaptionCutAnalysisKit.CutAnalysisProgressHandler? = nil, boundaryResolved: TaptionCutAnalysisKit.CutBoundaryResolvedHandler? = nil, cancellationToken: TaptionCutAnalysisKit.CutAnalysisCancellationToken = CutAnalysisCancellationToken()) async throws -> TaptionCutAnalysisKit.CutAnalysisTuningRun
-  public func analyze(videoURL: Foundation.URL, level: TaptionCutAnalysisKit.CutAnalysisLevel, progress: TaptionCutAnalysisKit.CutAnalysisProgressHandler? = nil, boundaryResolved: TaptionCutAnalysisKit.CutBoundaryResolvedHandler? = nil, cancellationToken: TaptionCutAnalysisKit.CutAnalysisCancellationToken = CutAnalysisCancellationToken()) async throws -> TaptionCutAnalysisKit.CutAnalysisResult
-  public func analyze(source: TaptionCutAnalysisKit.CutAnalysisAssetSource, level: TaptionCutAnalysisKit.CutAnalysisLevel, progress: TaptionCutAnalysisKit.CutAnalysisProgressHandler? = nil, boundaryResolved: TaptionCutAnalysisKit.CutBoundaryResolvedHandler? = nil, cancellationToken: TaptionCutAnalysisKit.CutAnalysisCancellationToken = CutAnalysisCancellationToken()) async throws -> TaptionCutAnalysisKit.CutAnalysisResult
-  @_spi(Tuning) public func transitionDiagnostics(prepared cache: TaptionCutAnalysisKit.CutAnalysisFeatureCache, cancellationToken: TaptionCutAnalysisKit.CutAnalysisCancellationToken = CutAnalysisCancellationToken()) throws -> [TaptionCutAnalysisKit.CutAnalysisTransitionDiagnostic]
-  @_spi(Tuning) public func transitionDiagnostics(prepared cache: TaptionCutAnalysisKit.CutAnalysisFeatureCache, includesGradualTransitions: Swift.Bool, cancellationToken: TaptionCutAnalysisKit.CutAnalysisCancellationToken = CutAnalysisCancellationToken()) throws -> [TaptionCutAnalysisKit.CutAnalysisTransitionDiagnostic]
-  @_spi(Tuning) public func incompleteTransitionDiagnosticsForEvaluation(prepared cache: TaptionCutAnalysisKit.CutAnalysisFeatureCache, includesGradualTransitions: Swift.Bool, cancellationToken: TaptionCutAnalysisKit.CutAnalysisCancellationToken = CutAnalysisCancellationToken()) throws -> [TaptionCutAnalysisKit.CutAnalysisTransitionDiagnostic]
+public struct TaptionCutAnalyzer : Swift::Sendable {
+  public let profile: TaptionCutAnalysisKit::CutAnalysisProfile
+  public let resourcePolicy: TaptionCutAnalysisKit::CutAnalysisResourcePolicy
+  @_spi(Tuning) public init(profileURL: Foundation::URL?, resourcePolicy: TaptionCutAnalysisKit::CutAnalysisResourcePolicy = .mobileDefault, engineOptions: TaptionCutAnalysisKit::CutAnalysisEngineOptions) throws
+  @_spi(Tuning) public init(profile: TaptionCutAnalysisKit::CutAnalysisProfile, resourcePolicy: TaptionCutAnalysisKit::CutAnalysisResourcePolicy = .mobileDefault) throws
+  public init(resourcePolicy: TaptionCutAnalysisKit::CutAnalysisResourcePolicy = .mobileDefault) throws
+  @_spi(Tuning) public init(profileURL: Foundation::URL? = nil, resourcePolicy: TaptionCutAnalysisKit::CutAnalysisResourcePolicy = .mobileDefault) throws
+  public func prepare(videoURL: Foundation::URL, progress: TaptionCutAnalysisKit::CutAnalysisProgressHandler? = nil, cancellationToken: TaptionCutAnalysisKit::CutAnalysisCancellationToken = CutAnalysisCancellationToken()) async throws -> TaptionCutAnalysisKit::CutAnalysisFeatureCache
+  @_spi(Tuning) public func prepare(videoURL: Foundation::URL, level: TaptionCutAnalysisKit::CutAnalysisLevel, progress: TaptionCutAnalysisKit::CutAnalysisProgressHandler? = nil, cancellationToken: TaptionCutAnalysisKit::CutAnalysisCancellationToken = CutAnalysisCancellationToken()) async throws -> TaptionCutAnalysisKit::CutAnalysisFeatureCache
+  public func prepare(source: TaptionCutAnalysisKit::CutAnalysisAssetSource, progress: TaptionCutAnalysisKit::CutAnalysisProgressHandler? = nil, cancellationToken: TaptionCutAnalysisKit::CutAnalysisCancellationToken = CutAnalysisCancellationToken()) async throws -> TaptionCutAnalysisKit::CutAnalysisFeatureCache
+  @_spi(Tuning) public func prepare(source: TaptionCutAnalysisKit::CutAnalysisAssetSource, level: TaptionCutAnalysisKit::CutAnalysisLevel, progress: TaptionCutAnalysisKit::CutAnalysisProgressHandler? = nil, cancellationToken: TaptionCutAnalysisKit::CutAnalysisCancellationToken = CutAnalysisCancellationToken()) async throws -> TaptionCutAnalysisKit::CutAnalysisFeatureCache
+  public func analyze(prepared cache: TaptionCutAnalysisKit::CutAnalysisFeatureCache, level: TaptionCutAnalysisKit::CutAnalysisLevel, progress: TaptionCutAnalysisKit::CutAnalysisProgressHandler? = nil, boundaryResolved: TaptionCutAnalysisKit::CutBoundaryResolvedHandler? = nil, cancellationToken: TaptionCutAnalysisKit::CutAnalysisCancellationToken = CutAnalysisCancellationToken()) async throws -> TaptionCutAnalysisKit::CutAnalysisResult
+  @_spi(Tuning) public func analyzeWithTuningTelemetry(videoURL: Foundation::URL, level: TaptionCutAnalysisKit::CutAnalysisLevel, progress: TaptionCutAnalysisKit::CutAnalysisProgressHandler? = nil, boundaryResolved: TaptionCutAnalysisKit::CutBoundaryResolvedHandler? = nil, cancellationToken: TaptionCutAnalysisKit::CutAnalysisCancellationToken = CutAnalysisCancellationToken()) async throws -> TaptionCutAnalysisKit::CutAnalysisTuningRun
+  @_spi(Tuning) public func analyzeWithTuningTelemetry(prepared cache: TaptionCutAnalysisKit::CutAnalysisFeatureCache, level: TaptionCutAnalysisKit::CutAnalysisLevel, progress: TaptionCutAnalysisKit::CutAnalysisProgressHandler? = nil, boundaryResolved: TaptionCutAnalysisKit::CutBoundaryResolvedHandler? = nil, cancellationToken: TaptionCutAnalysisKit::CutAnalysisCancellationToken = CutAnalysisCancellationToken()) async throws -> TaptionCutAnalysisKit::CutAnalysisTuningRun
+  public func analyze(videoURL: Foundation::URL, level: TaptionCutAnalysisKit::CutAnalysisLevel, progress: TaptionCutAnalysisKit::CutAnalysisProgressHandler? = nil, boundaryResolved: TaptionCutAnalysisKit::CutBoundaryResolvedHandler? = nil, cancellationToken: TaptionCutAnalysisKit::CutAnalysisCancellationToken = CutAnalysisCancellationToken()) async throws -> TaptionCutAnalysisKit::CutAnalysisResult
+  public func analyze(source: TaptionCutAnalysisKit::CutAnalysisAssetSource, level: TaptionCutAnalysisKit::CutAnalysisLevel, progress: TaptionCutAnalysisKit::CutAnalysisProgressHandler? = nil, boundaryResolved: TaptionCutAnalysisKit::CutBoundaryResolvedHandler? = nil, cancellationToken: TaptionCutAnalysisKit::CutAnalysisCancellationToken = CutAnalysisCancellationToken()) async throws -> TaptionCutAnalysisKit::CutAnalysisResult
+  @_spi(Tuning) public func transitionDiagnostics(prepared cache: TaptionCutAnalysisKit::CutAnalysisFeatureCache, cancellationToken: TaptionCutAnalysisKit::CutAnalysisCancellationToken = CutAnalysisCancellationToken()) throws -> [TaptionCutAnalysisKit::CutAnalysisTransitionDiagnostic]
+  @_spi(Tuning) public func transitionDiagnostics(prepared cache: TaptionCutAnalysisKit::CutAnalysisFeatureCache, includesGradualTransitions: Swift::Bool, cancellationToken: TaptionCutAnalysisKit::CutAnalysisCancellationToken = CutAnalysisCancellationToken()) throws -> [TaptionCutAnalysisKit::CutAnalysisTransitionDiagnostic]
+  @_spi(Tuning) public func incompleteTransitionDiagnosticsForEvaluation(prepared cache: TaptionCutAnalysisKit::CutAnalysisFeatureCache, includesGradualTransitions: Swift::Bool, cancellationToken: TaptionCutAnalysisKit::CutAnalysisCancellationToken = CutAnalysisCancellationToken()) throws -> [TaptionCutAnalysisKit::CutAnalysisTransitionDiagnostic]
 }
-extension TaptionCutAnalysisKit.CutBoundaryKind : Swift.Equatable {}
-extension TaptionCutAnalysisKit.CutBoundaryKind : Swift.Hashable {}
-extension TaptionCutAnalysisKit.CutBoundaryKind : Swift.RawRepresentable {}
-extension TaptionCutAnalysisKit.CutAnalysisProgressStage : Swift.Equatable {}
-extension TaptionCutAnalysisKit.CutAnalysisProgressStage : Swift.Hashable {}
-extension TaptionCutAnalysisKit.CutAnalysisProgressStage : Swift.RawRepresentable {}
-extension TaptionCutAnalysisKit.CutDetectorKind : Swift.RawRepresentable {}
+extension TaptionCutAnalysisKit::CutBoundaryKind : Swift::Equatable {}
+extension TaptionCutAnalysisKit::CutBoundaryKind : Swift::Hashable {}
+extension TaptionCutAnalysisKit::CutBoundaryKind : Swift::RawRepresentable {}
+extension TaptionCutAnalysisKit::CutAnalysisProgressStage : Swift::Equatable {}
+extension TaptionCutAnalysisKit::CutAnalysisProgressStage : Swift::Hashable {}
+extension TaptionCutAnalysisKit::CutAnalysisProgressStage : Swift::RawRepresentable {}
+extension TaptionCutAnalysisKit::CutDetectorKind : Swift::RawRepresentable {}
