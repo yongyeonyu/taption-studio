@@ -413,7 +413,7 @@ final class ContinuedAnalysisTaskCoordinator {
     private func beginFallbackBackgroundTask(identifier: String) {
         guard fallbackTaskIdentifier == .invalid else { return }
         fallbackTaskIdentifier = UIApplication.shared.beginBackgroundTask(
-            withName: "Taption \(activeDisplayTitle)"
+            withName: "FINALiER \(activeDisplayTitle)"
         ) { [weak self] in
             Task { @MainActor in
                 guard let self else { return }

@@ -162,7 +162,7 @@ struct VoiceInputMenuStateTests {
         #expect(state.routes.first(where: { $0.kind == .voiceSegment })?.detail == AppUIStrings.voiceSegmentOverlapDetail)
     }
 
-    @Test func contextResolverPrefersSelectedThenActiveThenFirstNonGapForDirectTarget() {
+    @Test func contextResolverPrefersSelectedThenActiveAndNeverFallsBackToTheFirstSubtitle() {
         let selectedID = UUID()
         let activeID = UUID()
         let fallbackID = UUID()
@@ -183,15 +183,67 @@ struct VoiceInputMenuStateTests {
             activeSubtitleID: activeID,
             subtitles: subtitles
         )
-        let fallbackTarget = VoiceInputMenuContextResolver.directTargetSegmentID(
+        let noPickTarget = VoiceInputMenuContextResolver.directTargetSegmentID(
             selectedSubtitleID: nil,
+            activeSubtitleID: nil,
+            subtitles: subtitles
+        )
+        let staleSelectionTarget = VoiceInputMenuContextResolver.directTargetSegmentID(
+            selectedSubtitleID: UUID(),
             activeSubtitleID: nil,
             subtitles: subtitles
         )
 
         #expect(selectedTarget == selectedID)
         #expect(activeTarget == activeID)
-        #expect(fallbackTarget == fallbackID)
+        // QA-006: with no selected/active subtitle, Voice must not overwrite
+        // the first subtitle (`fallbackID`) the user never picked.
+        #expect(noPickTarget == nil)
+        #expect(staleSelectionTarget == nil)
+        #expect(noPickTarget != fallbackID)
+    }
+
+    @Test func noTargetStatusNamesTheMissingSubtitleStep() {
+        let withSubtitle = [
+            SubtitleSegment(id: UUID(), index: 1, start: 0, end: 1, text: "One")
+        ]
+        let gapsOnly = [
+            SubtitleSegment(id: UUID(), index: 1, start: 0, end: 1, text: "", isGap: true)
+        ]
+
+        #expect(
+            VoiceInputMenuContextResolver.noTargetStatusMessage(subtitles: withSubtitle)
+                == AppUIStrings.voiceInputSelectSubtitleFirstMessage
+        )
+        #expect(
+            VoiceInputMenuContextResolver.noTargetStatusMessage(subtitles: gapsOnly)
+                == AppUIStrings.voiceInputNoSubtitlesMessage
+        )
+        #expect(
+            VoiceInputMenuContextResolver.noTargetStatusMessage(subtitles: [])
+                == AppUIStrings.voiceInputNoSubtitlesMessage
+        )
+        #expect(AppUIStrings.voiceInputSelectSubtitleFirstMessage == "Select a subtitle first.")
+        #expect(
+            AppLanguageCatalog.authoredText(
+                variable: "voiceInputSelectSubtitleFirstMessage",
+                language: .korean
+            ) == "먼저 자막을 선택하세요."
+        )
+        #expect(
+            VoiceInputMenuContextResolver.primaryToolbarButtonAction(
+                isPremiumActive: true,
+                isVoiceScriptModeActive: false,
+                hasActiveSpeechSession: false,
+                hasActiveLiveVADSession: false,
+                isVoiceInputPanelPresented: false,
+                directTargetSegmentID: VoiceInputMenuContextResolver.directTargetSegmentID(
+                    selectedSubtitleID: nil,
+                    activeSubtitleID: nil,
+                    subtitles: withSubtitle
+                )
+            ) == .noTarget
+        )
     }
 
     @Test func contextResolverBoundaryButtonActionExitsBeforePremiumThenStartsDirectInput() {

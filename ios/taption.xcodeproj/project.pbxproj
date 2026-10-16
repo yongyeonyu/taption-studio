@@ -19,6 +19,9 @@
 		F3A55A010000000000000003 /* TaptionProjectFormatKit in Frameworks */ = {isa = PBXBuildFile; productRef = F3A55A010000000000000002 /* TaptionProjectFormatKit */; };
 		F3A55A010000000000000004 /* TaptionProjectFormatKit in Frameworks */ = {isa = PBXBuildFile; productRef = F3A55A010000000000000002 /* TaptionProjectFormatKit */; };
 		F3A55A010000000000000005 /* TaptionProjectFormatKit in Frameworks */ = {isa = PBXBuildFile; productRef = F3A55A010000000000000002 /* TaptionProjectFormatKit */; };
+		F3A55A010000000000000007 /* TaptionFinalierPackageIO in Frameworks */ = {isa = PBXBuildFile; productRef = F3A55A010000000000000006 /* TaptionFinalierPackageIO */; };
+		F3A55A010000000000000008 /* TaptionFinalierPackageIO in Frameworks */ = {isa = PBXBuildFile; productRef = F3A55A010000000000000006 /* TaptionFinalierPackageIO */; };
+		F3A55A010000000000000009 /* TaptionFinalierPackageIO in Frameworks */ = {isa = PBXBuildFile; productRef = F3A55A010000000000000006 /* TaptionFinalierPackageIO */; };
 		F4A55A010000000000000003 /* TaptionVADRuntime in Frameworks */ = {isa = PBXBuildFile; productRef = F4A55A010000000000000002 /* TaptionVADRuntime */; };
 		F4A55A010000000000000004 /* TaptionVADRuntime in Frameworks */ = {isa = PBXBuildFile; productRef = F4A55A010000000000000002 /* TaptionVADRuntime */; };
 		F4A55A010000000000000005 /* TaptionVADRuntime in Frameworks */ = {isa = PBXBuildFile; productRef = F4A55A010000000000000002 /* TaptionVADRuntime */; };
@@ -185,6 +188,7 @@
 				C7A55A010000000000000004 /* TaptionCutAnalysisKit in Frameworks */,
 				E7A55A010000000000000004 /* TaptionThemeKit in Frameworks */,
 				F3A55A010000000000000004 /* TaptionProjectFormatKit in Frameworks */,
+				F3A55A010000000000000007 /* TaptionFinalierPackageIO in Frameworks */,
 				F4A55A010000000000000004 /* TaptionVADRuntime in Frameworks */,
 				B8A55B010000000000000004 /* TaptionBottomMenuKit in Frameworks */,
 				CE0100000000000000000004 /* TaptionCoreEngine in Frameworks */,
@@ -211,6 +215,7 @@
 				C7A55A010000000000000003 /* TaptionCutAnalysisKit in Frameworks */,
 				E7A55A010000000000000003 /* TaptionThemeKit in Frameworks */,
 				F3A55A010000000000000003 /* TaptionProjectFormatKit in Frameworks */,
+				F3A55A010000000000000008 /* TaptionFinalierPackageIO in Frameworks */,
 				F4A55A010000000000000003 /* TaptionVADRuntime in Frameworks */,
 				B8A55B010000000000000003 /* TaptionBottomMenuKit in Frameworks */,
 				CE0100000000000000000003 /* TaptionCoreEngine in Frameworks */,
@@ -236,6 +241,7 @@
 				C7A55A010000000000000005 /* TaptionCutAnalysisKit in Frameworks */,
 				E7A55A010000000000000005 /* TaptionThemeKit in Frameworks */,
 				F3A55A010000000000000005 /* TaptionProjectFormatKit in Frameworks */,
+				F3A55A010000000000000009 /* TaptionFinalierPackageIO in Frameworks */,
 				F4A55A010000000000000005 /* TaptionVADRuntime in Frameworks */,
 				B8A55B010000000000000005 /* TaptionBottomMenuKit in Frameworks */,
 				CE0100000000000000000005 /* TaptionCoreEngine in Frameworks */,
@@ -327,6 +333,7 @@
 				C7A55A010000000000000002 /* TaptionCutAnalysisKit */,
 				E7A55A010000000000000002 /* TaptionThemeKit */,
 				F3A55A010000000000000002 /* TaptionProjectFormatKit */,
+				F3A55A010000000000000006 /* TaptionFinalierPackageIO */,
 				F4A55A010000000000000002 /* TaptionVADRuntime */,
 				B8A55B010000000000000002 /* TaptionBottomMenuKit */,
 				CE0100000000000000000002 /* TaptionCoreEngine */,
@@ -367,6 +374,7 @@
 				C7A55A010000000000000002 /* TaptionCutAnalysisKit */,
 				E7A55A010000000000000002 /* TaptionThemeKit */,
 				F3A55A010000000000000002 /* TaptionProjectFormatKit */,
+				F3A55A010000000000000006 /* TaptionFinalierPackageIO */,
 				F4A55A010000000000000002 /* TaptionVADRuntime */,
 				B8A55B010000000000000002 /* TaptionBottomMenuKit */,
 				CE0100000000000000000002 /* TaptionCoreEngine */,
@@ -430,6 +438,7 @@
 				C7A55A010000000000000002 /* TaptionCutAnalysisKit */,
 				E7A55A010000000000000002 /* TaptionThemeKit */,
 				F3A55A010000000000000002 /* TaptionProjectFormatKit */,
+				F3A55A010000000000000006 /* TaptionFinalierPackageIO */,
 				F4A55A010000000000000002 /* TaptionVADRuntime */,
 				B8A55B010000000000000002 /* TaptionBottomMenuKit */,
 				CE0100000000000000000002 /* TaptionCoreEngine */,
@@ -784,7 +793,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = Taption/Taption.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 339;
+				CURRENT_PROJECT_VERSION = 340;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
@@ -794,7 +803,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 00.03.35;
+				MARKETING_VERSION = 00.03.36;
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.studio;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -816,7 +825,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = Taption/Taption.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 339;
+				CURRENT_PROJECT_VERSION = 340;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
@@ -826,7 +835,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 00.03.35;
+				MARKETING_VERSION = 00.03.36;
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.studio;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -845,11 +854,11 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 339;
+				CURRENT_PROJECT_VERSION = 340;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				MARKETING_VERSION = 00.03.35;
+				MARKETING_VERSION = 00.03.36;
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.studioTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
@@ -867,11 +876,11 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 339;
+				CURRENT_PROJECT_VERSION = 340;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				MARKETING_VERSION = 00.03.35;
+				MARKETING_VERSION = 00.03.36;
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.studioTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
@@ -888,10 +897,10 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 339;
+				CURRENT_PROJECT_VERSION = 340;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 00.03.35;
+				MARKETING_VERSION = 00.03.36;
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.studioUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
@@ -908,10 +917,10 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 339;
+				CURRENT_PROJECT_VERSION = 340;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 00.03.35;
+				MARKETING_VERSION = 00.03.36;
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.studioUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
@@ -933,7 +942,7 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_ENTITLEMENTS = TaptionTestsApp/TaptionTests.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 339;
+				CURRENT_PROJECT_VERSION = 340;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -943,7 +952,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 00.03.35;
+				MARKETING_VERSION = 00.03.36;
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.studio.tests;
 				PRODUCT_NAME = "Taption Tests";
 				SDKROOT = iphoneos;
@@ -968,7 +977,7 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_ENTITLEMENTS = TaptionTestsApp/TaptionTests.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 339;
+				CURRENT_PROJECT_VERSION = 340;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -978,7 +987,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 00.03.35;
+				MARKETING_VERSION = 00.03.36;
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.studio.tests;
 				PRODUCT_NAME = "Taption Tests";
 				SDKROOT = iphoneos;
@@ -1150,6 +1159,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = F3A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionProjectFormatKit" */;
 			productName = TaptionProjectFormatKit;
+		};
+		F3A55A010000000000000006 /* TaptionFinalierPackageIO */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F3A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionProjectFormatKit" */;
+			productName = TaptionFinalierPackageIO;
 		};
 		F4A55A010000000000000002 /* TaptionVADRuntime */ = {
 			isa = XCSwiftPackageProductDependency;

@@ -348,7 +348,7 @@ struct AutomationLoggerTests {
         #expect(packageData[packageData.startIndex + 1] == 0x8b)
         let inflated = try #require(TaptionGzip.decompressed(packageData))
         let contents = try #require(String(data: inflated, encoding: .utf8))
-        #expect(contents.contains("# Taption Diagnostics Log Package"))
+        #expect(contents.contains("# FINALiER Diagnostics Log Package"))
         #expect(contents.contains("## automation_latest_jsonl"))
         #expect(contents.contains(#""event":"sample_automation""#))
         #expect(contents.contains("## interaction_input_jsonl"))

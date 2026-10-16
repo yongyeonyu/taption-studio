@@ -105,7 +105,7 @@ struct TaptionLaunchSplashView: View {
                     // afterwards (step 3) at 0.8 × 0.8 of the logo height.
                     // Weight/design chosen to sit beside the capsule logo
                     // without the toy-like feel of the rounded design.
-                    Text(appUILocalization.text("Taption Studio"))
+                    Text(appUILocalization.text("FINALiER"))
                         // Avenir Next: iOS-bundled (no licensing/bundling needed),
                         // geometric humanist sans that sits well beside the
                         // capsule logo. Falls back to SF if ever unavailable.
@@ -125,7 +125,7 @@ struct TaptionLaunchSplashView: View {
         .opacity(isFadingOut ? 0 : 1)
         .ignoresSafeArea()
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(appUILocalization.text("Taption Studio"))
+        .accessibilityLabel(appUILocalization.text("FINALiER"))
         .accessibilityIdentifier("overlay.launch_splash")
         .onAppear(perform: runSequence)
     }

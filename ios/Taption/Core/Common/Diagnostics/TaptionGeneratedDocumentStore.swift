@@ -1,3 +1,4 @@
+import TaptionProjectFormatKit
 import Foundation
 import Photos
 
@@ -205,6 +206,9 @@ nonisolated struct TaptionGeneratedDocumentStore {
         }
         var references = Set(urls.filter(\.isFileURL).map(canonical))
         var documentsToRead = Set(projectURLs.filter { $0.pathExtension.lowercased() == "fcpxml" })
+        var packagesToRead = Set(projectURLs.filter {
+            $0.pathExtension.lowercased() == FinalierProjectPaths.packageExtension
+        })
         var collectionsToRead = Set(projectURLs.filter { $0.lastPathComponent == "collection.json" })
         for root in [documents, queueRoot] {
             do { _ = try fileManager.attributesOfItem(atPath: root.path) }
@@ -217,6 +221,13 @@ nonisolated struct TaptionGeneratedDocumentStore {
                 let values = try url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
                 if values.isSymbolicLink == true { enumerator.skipDescendants(); continue }
                 if values.isDirectory == true {
+                    // A `.finalier` package owns its media references through
+                    // `media.json`; its internals are never walked as documents.
+                    if url.pathExtension.lowercased() == FinalierProjectPaths.packageExtension {
+                        packagesToRead.insert(url)
+                        enumerator.skipDescendants()
+                        continue
+                    }
                     if ["WhisperModels", "SpeakerDiarizationModels", "Avatars", ".Trash"].contains(url.lastPathComponent) {
                         enumerator.skipDescendants()
                     }
@@ -256,31 +267,23 @@ nonisolated struct TaptionGeneratedDocumentStore {
                 guard let url = URL(string: source, relativeTo: document.deletingLastPathComponent()), url.isFileURL else { continue }
                 references.insert(canonical(url.absoluteURL))
             }
-            // Fast native reopen also restores source bindings from frame and
-            // asset sidecars. An empty FCPXML resource table is not proof that
-            // a registered copy is unreferenced by that native project.
-            let assets = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: document)
-            do { _ = try fileManager.attributesOfItem(atPath: assets.path) }
-            catch { if isMissing(error) { continue }; throw error }
-            var metadataError: Error?
-            guard let metadata = fileManager.enumerator(at: assets,
-                includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey], options: [],
-                errorHandler: { _, error in metadataError = error; return false }) else { throw invalidOwnership() }
-            for case let url as URL in metadata {
-                let values = try url.resourceValues(forKeys: [.isSymbolicLinkKey, .isDirectoryKey])
-                // A symlinked asset tree has unknown reference ownership.
-                guard values.isSymbolicLink != true else { throw invalidOwnership() }
-                guard values.isDirectory != true, url.pathExtension.lowercased() == "json" else { continue }
-                // Speech units/decision traces can be tens of MB. Primary
-                // source bindings live in taption-project and clip sidecars;
-                // this result-only trace is not an input-media authority.
-                if url.lastPathComponent == "speech-timeline-analysis.json" { continue }
-                let data = try Data(contentsOf: url, options: .mappedIfSafe)
-                guard data.count <= 16 * 1_024 * 1_024 else { throw invalidOwnership() }
-                let object = try JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
-                references.formUnion(try metadataReferences(object, relativeTo: url.deletingLastPathComponent()).map(canonical))
+        }
+        for package in packagesToRead {
+            // Read-only head metadata; an unreadable package is unknown ownership.
+            guard let head = FinalierProjectStore.lightHead(of: package), let catalog = head.catalog else {
+                if fileManager.fileExists(atPath: package.appendingPathComponent(
+                    TaptionFinalierPackageLayout.manifestFileName).path) {
+                    throw invalidOwnership()
+                }
+                continue
             }
-            if let metadataError { throw metadataError }
+            for record in catalog.records {
+                let resolution = FinalierMediaBookmarks.resolve(record: record, packageURL: package)
+                if let url = resolution.url, url.isFileURL { references.insert(canonical(url)) }
+                if let path = record.lastKnownPath, !path.isEmpty {
+                    references.insert(canonical(URL(fileURLWithPath: path)))
+                }
+            }
         }
         return references
     }

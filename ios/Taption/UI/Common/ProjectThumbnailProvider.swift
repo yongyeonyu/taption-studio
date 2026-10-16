@@ -1,3 +1,4 @@
+import TaptionProjectFormatKit
 import AVFoundation
 import SwiftUI
 import UIKit
@@ -511,34 +512,6 @@ nonisolated enum ProjectBrowserVideoPathResolver {
         }
     }
 
-    private struct SidecarClipsProbe: Decodable {
-        struct Clip: Decodable {
-            let sourceURL: String?
-        }
-        struct EditEnvironment: Decodable {
-            struct Editor: Decodable {
-                let lastPlayheadFrame: Int?
-                enum CodingKeys: String, CodingKey {
-                    case lastPlayheadFrame = "last_playhead_frame"
-                }
-            }
-            struct Media: Decodable {
-                let photoLibraryIdentifier: String?
-                enum CodingKeys: String, CodingKey {
-                    case photoLibraryIdentifier = "photo_library_identifier"
-                }
-            }
-            let editor: Editor?
-            let media: Media?
-        }
-        let clips: [Clip]
-        let editEnvironment: EditEnvironment?
-        enum CodingKeys: String, CodingKey {
-            case clips = "project_graph_clips"
-            case editEnvironment = "edit_environment"
-        }
-    }
-
     static func resolveMediaDescriptor(
         forProjectAt projectPath: String,
         modifiedAt: Date
@@ -571,66 +544,40 @@ nonisolated enum ProjectBrowserVideoPathResolver {
             + (descriptor.photoLibraryIdentifier?.utf8.count ?? 0)
     }
 
+    /// Reads the browser descriptor from the head generation (`media.json` and
+    /// the edit environment in `settings.json`) without any recovery side effect.
     private static func readMediaDescriptor(
         forProjectAt projectPath: String
     ) -> ProjectBrowserMediaDescriptor {
         let projectURL = URL(fileURLWithPath: projectPath)
-        let sidecarURL = TaptionFCPXMLProjectWriter.sidecarURL(
-            for: projectURL
-        )
-        var posterFrame: Int?
-        var persistedPhotoIdentifier: String?
-        if let data = try? Data(contentsOf: sidecarURL),
-           let probe = try? JSONDecoder().decode(SidecarClipsProbe.self, from: data) {
-            posterFrame = probe.editEnvironment?.editor?.lastPlayheadFrame
-            persistedPhotoIdentifier = probe.editEnvironment?.media?.photoLibraryIdentifier
-            for clip in probe.clips {
-                guard let raw = clip.sourceURL else {
-                    continue
-                }
-                if let descriptor = descriptor(
-                    sourceReference: raw,
-                    persistedPhotoIdentifier: persistedPhotoIdentifier,
-                    posterFrame: posterFrame,
-                    projectURL: projectURL
-                ) {
-                    return descriptor
-                }
-            }
-            if let persistedPhotoIdentifier = persistedPhotoIdentifier?.trimmingCharacters(
-                in: .whitespacesAndNewlines
-            ), !persistedPhotoIdentifier.isEmpty {
-                return ProjectBrowserMediaDescriptor(
-                    videoPath: nil,
-                    photoLibraryIdentifier: persistedPhotoIdentifier,
-                    posterFrame: posterFrame
-                )
-            }
+        guard let head = FinalierProjectStore.lightHead(of: projectURL) else {
+            return ProjectBrowserMediaDescriptor(
+                videoPath: nil,
+                photoLibraryIdentifier: nil,
+                posterFrame: nil
+            )
         }
-
-        // Older/recovered recent projects may have no Taption sidecar even
-        // though the FCPXML spine still owns a valid <asset uid>. Recover that
-        // canonical source before showing a document placeholder. With no
-        // sidecar edit position, posterFrame remains nil and the provider above
-        // requests the exact first frame.
-        if projectURL.pathExtension.lowercased() == "fcpxml",
-           let xml = try? String(contentsOf: projectURL, encoding: .utf8) {
-            for raw in FinalCutProjectImport.parse(xml).assetSources.values {
-                if let descriptor = descriptor(
-                    sourceReference: raw,
-                    persistedPhotoIdentifier: nil,
-                    posterFrame: posterFrame,
-                    projectURL: projectURL
-                ) {
-                    return descriptor
-                }
-            }
+        for record in head.catalog?.records ?? [] {
+            guard let resolved = FinalierMediaBookmarks.resolve(
+                record: record,
+                packageURL: projectURL
+            ).url,
+            let descriptor = descriptor(
+                sourceReference: resolved.absoluteString,
+                persistedPhotoIdentifier: head.photoLibraryIdentifier,
+                posterFrame: head.posterFrame,
+                projectURL: projectURL
+            ) else { continue }
+            return descriptor
         }
-
         return ProjectBrowserMediaDescriptor(
             videoPath: nil,
-            photoLibraryIdentifier: persistedPhotoIdentifier,
-            posterFrame: posterFrame
+            photoLibraryIdentifier: {
+                let trimmed = head.photoLibraryIdentifier?
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                return trimmed?.isEmpty == false ? trimmed : nil
+            }(),
+            posterFrame: head.posterFrame
         )
     }
 

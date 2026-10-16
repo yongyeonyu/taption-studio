@@ -1352,17 +1352,21 @@ extension ContentViewModel {
         let startedUptime = ProcessInfo.processInfo.systemUptime
         let projectURL = configuration.mediaURL
         let assetState: TaptionFCPXMLProjectAssetState?
+        let expectedPackageClipCount: Int
         let assetValidationError: String?
         do {
-            assetState = try TaptionFCPXMLProjectAssetsReader.validatedState(for: projectURL)
+            let opened = try FinalierProjectStore.open(url: projectURL)
+            assetState = FinalierDocumentMapper.assetState(from: opened.decoded)
+            expectedPackageClipCount = opened.decoded.timeline.clips.count
             assetValidationError = nil
         } catch {
             assetState = nil
+            expectedPackageClipCount = 0
             assetValidationError = error.localizedDescription
         }
 
         let expectedSubtitleCount = assetState?.editEnvironment.editor?.subtitleSegmentCount ?? 0
-        let expectedClipCount = assetState?.clips.count ?? 0
+        let expectedClipCount = expectedPackageClipCount
         let expectedMediaTotalFrames = assetState?.cutEvidenceTotalFrames ?? 0
         let expectedPhotoIdentifier = assetState?.editEnvironment.media?.photoLibraryIdentifier ?? ""
         let expectedPrefix = configuration.requiredMediaFilenamePrefix?
@@ -1372,7 +1376,7 @@ extension ContentViewModel {
         } ?? true
         let projectOpened = assetState != nil
             && projectFilenameMatched
-            && loadFCPXMLProject(from: projectURL)
+            && loadFinalierProject(from: projectURL)
 
         let runtimeDeadline = ProcessInfo.processInfo.systemUptime + 90
         while projectOpened,

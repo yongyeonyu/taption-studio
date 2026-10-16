@@ -3,9 +3,9 @@ import Testing
 @testable import Taption
 
 struct AISSProjectVADAssetStoreTests {
-    @Test func assetURLsLiveInsideTheProjectAssetsDirectory() {
-        let projectURL = URL(fileURLWithPath: "/tmp/Sample.fcpxml")
-        let assetsDir = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: projectURL)
+    @Test func assetURLsLiveInsideTheProjectWorkingSet() {
+        let projectURL = URL(fileURLWithPath: "/tmp/Sample.finalier")
+        let assetsDir = FinalierProjectPaths.workingDirectory(for: projectURL)
         #expect(AISSProjectVADAssetStore.assetURL(projectURL: projectURL)
             == assetsDir.appendingPathComponent("waveform-vad.tpwvad"))
         #expect(AISSProjectVADAssetStore.keySidecarURL(projectURL: projectURL)
@@ -17,7 +17,7 @@ struct AISSProjectVADAssetStoreTests {
             .appendingPathComponent("vad-asset-test-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
-        let projectURL = dir.appendingPathComponent("Empty.fcpxml")
+        let projectURL = dir.appendingPathComponent("Empty.finalier")
 
         let saved = AISSProjectVADAssetStore.saveAsset(
             resolvedCacheKey: "no-such-cache-entry-\(UUID().uuidString)",
@@ -37,14 +37,14 @@ struct AISSProjectVADAssetStoreTests {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("vad-asset-test-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }
-        let projectURL = dir.appendingPathComponent("Corrupt.fcpxml")
+        let projectURL = dir.appendingPathComponent("Corrupt.finalier")
 
         // No sidecar at all -> false.
         #expect(AISSProjectVADAssetStore.restoreAsset(projectURL: projectURL) == false)
 
         // Sidecar + corrupt payload -> import must validate (magic/schema/key)
         // and reject, leaving no cache entry behind.
-        let assetsDir = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: projectURL)
+        let assetsDir = FinalierProjectPaths.workingDirectory(for: projectURL)
         try FileManager.default.createDirectory(at: assetsDir, withIntermediateDirectories: true)
         let key = "corrupt-key-\(UUID().uuidString)"
         try Data(key.utf8).write(to: AISSProjectVADAssetStore.keySidecarURL(projectURL: projectURL))
@@ -59,7 +59,7 @@ struct AISSProjectVADAssetStoreTests {
     @Test func validCacheEntryRoundTripsThroughProjectAssets() throws {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("vad-asset-test-\(UUID().uuidString)")
-        let projectURL = dir.appendingPathComponent("RoundTrip.fcpxml")
+        let projectURL = dir.appendingPathComponent("RoundTrip.finalier")
         let key = "valid-key-\(UUID().uuidString)"
         let expected = AudioWaveformSpeechExtractionResult(
             waveform: WaveformPeakResult(
@@ -112,7 +112,7 @@ struct AISSProjectVADAssetStoreTests {
     @Test func restoreAcceptsLegacyUncompressedVADProjectAsset() throws {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("vad-asset-test-\(UUID().uuidString)")
-        let projectURL = dir.appendingPathComponent("Legacy.fcpxml")
+        let projectURL = dir.appendingPathComponent("Legacy.finalier")
         let key = "legacy-key-\(UUID().uuidString)"
         let expected = AudioWaveformSpeechExtractionResult(
             waveform: WaveformPeakResult(waveform: [0.2, 0.7], duration: 2),
@@ -157,7 +157,7 @@ struct AISSProjectVADAssetStoreTests {
     @Test func concurrentSavesPublishOneCompleteVADKeyPayloadPair() async throws {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("vad-asset-test-\(UUID().uuidString)")
-        let projectURL = dir.appendingPathComponent("Concurrent.fcpxml")
+        let projectURL = dir.appendingPathComponent("Concurrent.finalier")
         let keys = (0..<6).map { "concurrent-vad-\($0)-\(UUID().uuidString)" }
         func result(_ ordinal: Int) -> AudioWaveformSpeechExtractionResult {
             AudioWaveformSpeechExtractionResult(

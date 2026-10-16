@@ -952,7 +952,7 @@ final class BatchCaptionQueueUITests: XCTestCase {
         if !tapLabel(["queue-fixtures"], in: apps, timeout: 3) {
             _ = tapLabel(["Browse", "둘러보기"], in: apps, timeout: 3)
             XCTAssertTrue(tapLabel(["On My iPad", "나의 iPad", "On My iPhone", "나의 iPhone"], in: apps, timeout: 10))
-            XCTAssertTrue(tapLabel(["Taption", "Taption Studio"], in: apps, timeout: 10))
+            XCTAssertTrue(tapLabel(["FINALiER"], in: apps, timeout: 10))
             XCTAssertTrue(tapLabel(["queue-fixtures"], in: apps, timeout: 10))
         }
         XCTAssertTrue(tapLabel(["Open", "열기"], in: apps, timeout: 10))

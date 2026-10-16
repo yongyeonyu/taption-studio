@@ -316,7 +316,7 @@ struct EditorThemePreviewScene: View {
             onTogglePlayback: {},
             onSeekZero: {},
             onRequestFrameJump: {},
-            projectDisplayName: "Taption",
+            projectDisplayName: "FINALiER",
             onUpdateVideoCanvasDisplaySettings: { _ in },
             onApplyVideoCanvasDisplaySettingsToAllClips: { _ in },
             onPrepareNonTextPopupPresentation: { _ in },

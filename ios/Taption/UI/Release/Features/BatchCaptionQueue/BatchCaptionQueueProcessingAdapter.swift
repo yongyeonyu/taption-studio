@@ -1,3 +1,4 @@
+import TaptionProjectFormatKit
 import AVFoundation
 import TaptionCoreEngine
 import TaptionFileSupportKit
@@ -36,8 +37,10 @@ final class BatchCaptionQueueEditorSession {
     }
 
     func owns(_ url: URL?) -> Bool {
-        guard let url = url?.standardizedFileURL else { return false }
-        return url == workingURL || url == individualURL
+        guard let url else { return false }
+        let path = FinalierProjectPaths.canonicalPackageURL(url).path
+        return path == FinalierProjectPaths.canonicalPackageURL(workingURL).path
+            || path == FinalierProjectPaths.canonicalPackageURL(individualURL).path
     }
 
     func finishPublication(at url: URL) async throws {
@@ -210,7 +213,7 @@ final class BatchCaptionQueueProcessingAdapter {
             subtitles = SubtitleTimelineRows.correctingQuantizationOverlaps(
                 for: snapshot.importedSubtitles, fps: timelineFPS)
         } else {
-            guard model.loadFCPXMLProject(from: url) else { throw BatchCaptionQueueError.invalidSnapshot }
+            guard model.loadFinalierProject(from: url) else { throw BatchCaptionQueueError.invalidSnapshot }
             try await awaitProjectMedia(using: model)
             try Task.checkCancellation()
             guard model.loadedAISSProjectURL?.standardizedFileURL == url.standardizedFileURL,
@@ -311,17 +314,18 @@ final class BatchCaptionQueueProcessingAdapter {
     /// Fail closed to canonical preparation when presentation requires project
     /// translation/avatar restoration or when exact frame sidecars cannot be proven.
     nonisolated static func subtitleExportSnapshot(at url: URL) -> ContentViewModel.FCPXMLProjectOpenPlan? {
-        // Native saves include an authenticated empty translation sidecar too.
-        // Its presence alone must not force audio/player preparation.
-        if FileManager.default.fileExists(atPath: SubtitleTranslationTrackStore.fileURL(for: url).path) {
-            guard let state = SubtitleTranslationTrackStore.restore(projectURL: url),
-                  state.tracks.isEmpty, state.activeTrackID == nil else { return nil }
-        }
-        guard case .opened(let plan, _) = ContentViewModel.resolveValidatedFrameSidecarOpenPlan(url: url),
+        guard case .opened(let plan, _) = ContentViewModel.resolveFinalierOpenPlan(url: url),
               plan.clipTransitions.isEmpty,
               plan.assetState?.timelineFillerState.isEmpty == true,
               !plan.clips.isEmpty,
               plan.clips.allSatisfy({ $0.sourceURL?.isFileURL == true }) else { return nil }
+        // Native saves include an authenticated empty translation envelope too
+        // (materialized by the open above). Its presence alone must not force
+        // audio/player preparation.
+        if FileManager.default.fileExists(atPath: SubtitleTranslationTrackStore.fileURL(for: url).path) {
+            guard let state = SubtitleTranslationTrackStore.restore(projectURL: url),
+                  state.tracks.isEmpty, state.activeTrackID == nil else { return nil }
+        }
         let style = plan.projectUserSettings?.subtitleStyle ?? plan.assetState?.subtitleStyle
         guard style?.speakerAvatarProjectConfiguration.normalized.speakerBehaviors
             .contains(where: { $0.character != nil }) != true else { return nil }
@@ -391,7 +395,7 @@ final class BatchCaptionQueueProcessingAdapter {
                                     analysisGeneration: item.analysisGeneration ?? 0, project: project)
                             })
                     }
-                    guard self.editorModel.loadFCPXMLProject(from: url) else { throw BatchCaptionQueueError.invalidSnapshot }
+                    guard self.editorModel.loadFinalierProject(from: url) else { throw BatchCaptionQueueError.invalidSnapshot }
                     try await self.awaitProjectMedia(using: self.editorModel)
                     guard self.editorModel.loadedAISSProjectURL?.resolvingSymlinksInPath().standardizedFileURL
                             == url.resolvingSymlinksInPath().standardizedFileURL,
@@ -530,7 +534,7 @@ final class BatchCaptionQueueProcessingAdapter {
         if canRestore {
             let url = try await store.projectURL(jobID: job.id, itemID: item.id, revisionID: item.artifactRevisionID)
             model.exitEditorSession()
-            guard model.loadFCPXMLProject(from: url) else { throw BatchCaptionQueueError.invalidSnapshot }
+            guard model.loadFinalierProject(from: url) else { throw BatchCaptionQueueError.invalidSnapshot }
             // The project sidecar restores these ranges synchronously. Media
             // reattachment clears its visible waveform/VAD state while loading,
             // so retain only a verified completed VAD checkpoint across it.
@@ -548,7 +552,7 @@ final class BatchCaptionQueueProcessingAdapter {
             let accessed = url.startAccessingSecurityScopedResource()
             defer { if accessed { url.stopAccessingSecurityScopedResource() } }
             model.exitEditorSession()
-            guard model.loadFCPXMLProject(from: url) else { throw BatchCaptionQueueError.invalidSnapshot }
+            guard model.loadFinalierProject(from: url) else { throw BatchCaptionQueueError.invalidSnapshot }
             try await awaitProjectMedia(using: model)
         } else {
             BatchCaptionQueueProjectProofs.invalidateStageResults(in: &item)
@@ -810,7 +814,7 @@ final class BatchCaptionQueueProcessingAdapter {
         let editable = try await store.editableProjectURL(job: job, item: item)
         guard queue?.ownsForegroundOpen(item.id) == true else { throw CancellationError() }
         model.exitEditorSession()
-        guard model.loadFCPXMLProject(from: editable) else { throw BatchCaptionQueueError.invalidSnapshot }
+        guard model.loadFinalierProject(from: editable) else { throw BatchCaptionQueueError.invalidSnapshot }
         try await awaitProjectMedia(using: model)
         guard queue?.job.id == job.id,
               queue?.ownsForegroundOpen(item.id) == true,

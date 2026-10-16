@@ -1,6 +1,6 @@
 import Foundation
 
-struct NLESourceAccessEntry: Identifiable, Codable, Equatable, Sendable {
+nonisolated struct NLESourceAccessEntry: Identifiable, Codable, Equatable, Sendable {
     let id: String
     let path: String
     let bookmarkData: Data?
@@ -28,7 +28,7 @@ struct ResolvedNLESourceAccess {
     }
 }
 
-struct NLESourceAccessStore {
+nonisolated struct NLESourceAccessStore {
     static let defaultStorageKey = "taption.nle_source_access.v1"
     static let defaultLimit = 200
 

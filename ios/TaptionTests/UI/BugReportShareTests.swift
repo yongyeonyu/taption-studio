@@ -121,10 +121,10 @@ struct BugReportShareTests {
         )
         let text = BugReportHeaderBuilder.headerText(
             environment,
-            subject: "Taption problem report",
+            subject: "FINALiER problem report",
             guidance: "Send a screen recording."
         )
-        #expect(text.hasPrefix("Taption problem report\n"))
+        #expect(text.hasPrefix("FINALiER problem report\n"))
         #expect(text.contains("app_version=00.00.33 (34)"))
         #expect(text.contains("system=iPadOS 18.5"))
         #expect(text.contains("device_model=iPad"))

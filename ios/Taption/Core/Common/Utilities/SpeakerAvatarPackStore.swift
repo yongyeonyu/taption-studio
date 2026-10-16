@@ -791,7 +791,7 @@ struct SpeakerAvatarPackStore: Sendable {
             in: .userDomainMask
         ).first ?? fileManager.temporaryDirectory
         return applicationSupportDirectory
-            .appendingPathComponent("Taption", isDirectory: true)
+            .appendingPathComponent("FINALiER", isDirectory: true)
             .appendingPathComponent("AvatarPacks", isDirectory: true)
     }
 }

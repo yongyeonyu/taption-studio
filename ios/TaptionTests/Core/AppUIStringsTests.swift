@@ -359,7 +359,7 @@ struct AppUIStringsTests {
         #expect(AppUIStrings.videoCanvasApplyAllTitle == "Apply All")
         #expect(AppUIStrings.videoCanvasUpdatedMessage == "Video canvas updated.")
         #expect(AppUIStrings.videoCanvasAppliedAllMessage == "Video canvas applied to all clips.")
-        #expect(AppUIStrings.settingsTemporaryStorageDetail.contains("Clear preserves projects"))
+        #expect(AppUIStrings.settingsTemporaryStorageDetail.contains("Projects, original videos, exports, downloaded models and files still in use are preserved"))
         #expect(AppUIStrings.temporaryStorageClearedMessage(bytes: "128 MB", fileCount: 12) == "Temporary files cleared: 128 MB across 12 files. Projects, downloaded models, and active files were preserved.")
         #expect(
             AppUIStrings.temporaryStoragePartiallyClearedMessage(
@@ -430,7 +430,7 @@ struct AppUIStringsTests {
     }
 
     @Test func projectMenuKeepsOwnerRequestedOrder() {
-        #expect(AppUIStrings.projectExportTaptionTitle == "Export Taption Project")
+        #expect(AppUIStrings.projectExportTaptionTitle == "Export FINALiER Project")
         #expect(AppUIStrings.projectExportIncludeVideo == "Include Video")
         #expect(
             AppUIStrings.projectImportAmbiguousMessage
@@ -486,7 +486,7 @@ struct AppUIStringsTests {
         )
         #expect(
             AppUIStrings.speakerAvatarReferenceTemplateFilename
-                == "Taption Avatar 5x5 Reference Template"
+                == "FINALiER Avatar 5x5 Reference Template"
         )
         #expect(AppUIStrings.subtitleStyleSpeakerAvatarOriginalTitle == "Square")
         #expect(AppUIStrings.speakerAvatarRepresentativeTitle == "Fixed")
@@ -519,6 +519,47 @@ struct AppUIStringsTests {
         #expect(AppUIStrings.subtitleStyleSavedMessage == "Subtitle style saved.")
         #expect(AppUIStrings.subtitleStyleSaveFailed("disk full").contains("disk full"))
         #expect(AppUIStrings.subtitleStyleFontImportFailed("invalid").contains("invalid"))
+    }
+
+    @Test func settingsCopyStatesTheRealDefaultsAndExportBehavior() {
+        let defaults = EditorInterfaceSettings()
+
+        // QA-007: the recording-format copy names the real default format.
+        let defaultFormat = defaults.recordingFormat.rawValue.uppercased()
+        #expect(defaultFormat == "WAV")
+        #expect(AppUIStrings.settingsRecordingFormatDetail.contains("\(defaultFormat) (uncompressed) by default"))
+        #expect(!AppUIStrings.settingsRecordingFormatDetail.contains("M4A by default"))
+
+        // QA-008: the text-size note names the displayed default step.
+        #expect(defaults.displayedTextSizeStep == -2)
+        #expect(
+            AppUIStrings.settingsFooterNote.contains("starts at \(defaults.displayedTextSizeStep) ")
+        )
+        #expect(
+            AppUIStrings.settingsFooterNote.contains(
+                "from \(EditorInterfaceSettings.minimumDisplayedTextSizeStep) to +\(EditorInterfaceSettings.maximumDisplayedTextSizeStep)"
+            )
+        )
+
+        // QA-009: Subtitle Video export always writes a transparent MOV, so the
+        // format picker copy must not claim it controls that export.
+        for requested in EditorInterfaceSettings.VideoExportFormat.allCases {
+            #expect(SubtitleVideoExportRenderer.alphaCapableOverlayFormat(for: requested) == .mov)
+        }
+        #expect(AppUIStrings.settingsVideoExportFormatDetail.contains("transparent MOV"))
+        #expect(!AppUIStrings.settingsVideoExportFormatDetail.contains("Subtitle Video export and"))
+    }
+
+    @Test func localLLMTranslationProviderCopyIsDeviceNeutral() {
+        // QA-016: the provider row is shown on iPhone and iPad alike.
+        #expect(!AppUIStrings.autoTranslationLocalLLMProviderDetail.contains("iPad"))
+        #expect(!AppUIStrings.autoTranslationLocalLLMProviderDetail.contains("iPhone"))
+        #expect(
+            AppLanguageCatalog.authoredText(
+                variable: "autoTranslationLocalLLMProviderDetail",
+                language: .english
+            ) == AppUIStrings.autoTranslationLocalLLMProviderDetail
+        )
     }
 
     private func isAscii(_ value: String) -> Bool {

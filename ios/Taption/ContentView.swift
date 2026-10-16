@@ -285,7 +285,6 @@ struct ContentView: View {
     private var helpScreenCover: some View {
         HelpScreenView(
             language: currentAppLanguage,
-            isBetaMode: model.surfaceMode == .beta,
             automaticTranslations: appUILocalization.automaticTranslations,
             keyboardShortcutOverrides: model.keyboardShortcutOverrides,
             keyboardShortcutProjectChords: model.editorInterfaceSettings.specialButtonKeyBindings.map(\.chord),
@@ -607,6 +606,15 @@ struct ContentView: View {
         )
     }
 
+    private var finalierConflictPresentedBinding: Binding<Bool> {
+        Binding(
+            get: { model.finalierConflictPrompt != nil },
+            set: { presented in
+                if !presented { model.finalierConflictPrompt = nil }
+            }
+        )
+    }
+
     private var projectImportErrorPresentedBinding: Binding<Bool> {
         Binding(
             get: { model.projectImportErrorMessage != nil },
@@ -865,6 +873,19 @@ struct ContentView: View {
                             ]
                         )
                     )
+                }
+                .alert(
+                    appUILocalization.text(AppUIStrings.finalierConflictTitle),
+                    isPresented: finalierConflictPresentedBinding
+                ) {
+                    Button(appUILocalization.text(AppUIStrings.finalierConflictOpenCopyButton)) {
+                        model.openFinalierConflictVersionAsCopy()
+                    }
+                    Button(appUILocalization.text(AppUIStrings.finalierConflictKeepButton), role: .cancel) {
+                        model.finalierConflictPrompt = nil
+                    }
+                } message: {
+                    Text(appUILocalization.text(AppUIStrings.finalierConflictMessage))
                 }
                 .alert(
                     appUILocalization.text(AppUIStrings.projectImportEmptyTitle),
@@ -1657,6 +1678,14 @@ struct ContentView: View {
             .onChange(of: model.isHomeScreen) { _, home in if home { captionOutputChoice.cancel() } }
             .onDisappear { captionOutputChoice.cancel() }
             .onOpenURL { url in
+                // Open In / Files: a `.finalier` package opens through the same
+                // guarded path as the project browser.
+                if TaptionFinalierDocumentType.isProjectPackage(url) {
+                    guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
+                    isHelpPresented = false
+                    model.openFinalierProjectFromExternalURL(url)
+                    return
+                }
                 guard SRTDocumentPreview.supports(url) else { return }
                 isHelpPresented = false
                 // The external document owns presentation. Cancel automatic

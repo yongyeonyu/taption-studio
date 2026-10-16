@@ -355,14 +355,14 @@ struct PairedFileResolverTests {
 
     @Test func projectFileIsNotTreatedAsVideoCompanion() throws {
         let directory = try temporaryDirectory()
-        let projectURL = directory.appending(path: "sample.aissproj")
+        let projectURL = directory.appending(path: "sample.finalier")
         let srtURL = directory.appending(path: "sample.srt")
         FileManager.default.createFile(atPath: projectURL.path, contents: Data())
         FileManager.default.createFile(atPath: srtURL.path, contents: Data())
 
         let resolved = PairedFileResolver.expandedImportURLs(for: [projectURL])
 
-        #expect(PairedFileResolver.isAISSProjectFile(projectURL))
+        #expect(PairedFileResolver.isFinalierPackageFile(projectURL))
         #expect(!PairedFileResolver.isVideoFile(projectURL))
         #expect(resolved == [projectURL])
     }
@@ -376,7 +376,7 @@ struct PairedFileResolverTests {
         // misrouted as a video companion or (since fcpxml conforms to XML→text)
         // as a plain-text document.
         #expect(PairedFileResolver.isFCPXMLFile(fcpxmlURL))
-        #expect(!PairedFileResolver.isAISSProjectFile(fcpxmlURL))
+        #expect(!PairedFileResolver.isFinalierPackageFile(fcpxmlURL))
         #expect(!PairedFileResolver.isVideoFile(fcpxmlURL))
         #expect(!PairedFileResolver.isPlainTextFile(fcpxmlURL))
         #expect(!PairedFileResolver.isSRTFile(fcpxmlURL))

@@ -541,7 +541,7 @@ nonisolated struct WhisperRecognitionModelManifest: Equatable, Codable, Sendable
 
     var isTaptionControlled: Bool {
         schemaVersion >= 1
-            && issuer == "Taption"
+            && issuer == "FINALiER"
             && !manifestID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 

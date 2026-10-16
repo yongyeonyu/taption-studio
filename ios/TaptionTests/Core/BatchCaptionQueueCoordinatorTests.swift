@@ -267,7 +267,7 @@ struct BatchCaptionQueueCoordinatorTests {
         c.requestStart()
         c.requestStart()
         #expect(c.pickerPurpose == nil && !c.isSourceMenuPresented)
-        let expectedFolder = fixture.root.appendingPathComponent("project/TaptionCollection-" + c.job.id.uuidString,
+        let expectedFolder = fixture.root.appendingPathComponent("project/FINALiERCollection-" + c.job.id.uuidString,
             isDirectory: true)
         #expect(try c.job.collectionFolder?.resolve() == expectedFolder)
         try await Self.waitUntil { c.job.phase == .completed && !c.isStopping }
@@ -305,7 +305,7 @@ struct BatchCaptionQueueCoordinatorTests {
         let c = fixture.coordinator
         let originalJob = c.job
         let collection = fixture.root.appendingPathComponent(
-            "project/TaptionCollection-" + c.job.id.uuidString, isDirectory: true)
+            "project/FINALiERCollection-" + c.job.id.uuidString, isDirectory: true)
         try Data([0]).write(to: collection)
         var calls = 0
         c.runner = { _, item, _ in
@@ -461,7 +461,7 @@ struct BatchCaptionQueueCoordinatorTests {
 
         await c.setUnifiedFolder(first)
         let collection = try #require(c.job.collectionFolder).resolve()
-        #expect(collection == first.appendingPathComponent("TaptionCollection-" + c.job.id.uuidString))
+        #expect(collection == first.appendingPathComponent("FINALiERCollection-" + c.job.id.uuidString))
         #expect(try c.job.photosOutputFolder?.resolve() == first)
         #expect(c.job.folderAccesses.contains { (try? $0.resolve()) == first })
         let saved = try #require(try await fixture.store.restore())
@@ -502,7 +502,7 @@ struct BatchCaptionQueueCoordinatorTests {
         #expect(c.job.photosOutputFolder == before.photosOutputFolder)
         #expect(c.job.folderAccesses == before.folderAccesses)
         #expect(!FileManager.default.fileExists(atPath: selected.appendingPathComponent(
-            "TaptionCollection-" + before.id.uuidString
+            "FINALiERCollection-" + before.id.uuidString
         ).path))
         await fixture.cleanup()
     }
@@ -514,7 +514,7 @@ struct BatchCaptionQueueCoordinatorTests {
         let before = c.job
         let requestedBefore = c.requestedFolderURL
         let selected = fixture.root.appendingPathComponent("invalid-collection", isDirectory: true)
-        let collection = selected.appendingPathComponent("TaptionCollection-" + before.id.uuidString,
+        let collection = selected.appendingPathComponent("FINALiERCollection-" + before.id.uuidString,
             isDirectory: true)
         try FileManager.default.createDirectory(at: collection, withIntermediateDirectories: true)
         try Data("invalid manifest".utf8).write(to: collection.appendingPathComponent("collection.json"))
@@ -1469,10 +1469,10 @@ struct BatchCaptionQueueCoordinatorTests {
             // The queue now publishes a native project into its managed collection
             // before resuming. A reusable checkpoint needs its actual proof files.
             let project = try await fixture.store.projectURL(jobID: job.id, itemID: job.items[0].id)
-            let assets = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: project)
-            try FileManager.default.createDirectory(at: assets, withIntermediateDirectories: true)
-            try Data("<fcpxml/>".utf8).write(to: project)
-            try Data("{}".utf8).write(to: TaptionFCPXMLProjectWriter.manifestURL(for: project))
+            try FileManager.default.createDirectory(
+                at: project.deletingLastPathComponent(), withIntermediateDirectories: true
+            )
+            try FinalierTestSupport.publishProject(at: project)
             job.items[0].projectProofs = try BatchCaptionQueueProjectProofs.capture(
                 at: project, fileManager: .default
             )

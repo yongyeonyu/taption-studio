@@ -327,7 +327,7 @@ struct SpeakerAvatarLibraryStore: Sendable {
             ?? fileManager.urls(for: .cachesDirectory, in: .userDomainMask).first
             ?? fileManager.temporaryDirectory
         return applicationSupportDirectory
-            .appendingPathComponent("Taption", isDirectory: true)
+            .appendingPathComponent("FINALiER", isDirectory: true)
             .appendingPathComponent("Avatars", isDirectory: true)
     }
 }

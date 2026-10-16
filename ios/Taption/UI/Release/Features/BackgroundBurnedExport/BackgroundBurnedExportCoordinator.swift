@@ -766,7 +766,7 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
     private func beginFiniteBackgroundTask(jobID: UUID) {
         guard finiteBackgroundTask == .invalid else { return }
         finiteBackgroundTask = UIApplication.shared.beginBackgroundTask(
-            withName: "Taption subtitle export"
+            withName: "FINALiER subtitle export"
         ) { [weak self] in
             Task { @MainActor in
                 await self?.handleAmbiguousSystemExpiration(jobID: jobID)

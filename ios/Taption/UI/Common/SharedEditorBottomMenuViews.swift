@@ -2040,7 +2040,15 @@ struct FooterVideoTransportControlsView: View {
     @ObservedObject private var repositionController = EditorWidgetRepositionController.shared
     @ObservedObject private var knobModeStore = TimelinePlayheadKnobModeStore.shared
     @State private var repositionTranslation: CGFloat = 0
-    @State private var eraseTarget: TimelineSliceEditTarget = .clip
+    /// The eraser target is persisted in `EditorInterfaceSettings`; the local
+    /// override only bridges the frame between a long-press toggle and the
+    /// settings round trip.
+    @State private var eraseTargetOverride: TimelineSliceEditTarget?
+
+    private var eraseTarget: TimelineSliceEditTarget {
+        get { eraseTargetOverride ?? editorInterfaceSettings.playheadEraserTarget }
+        nonmutating set { eraseTargetOverride = newValue }
+    }
 
     private var isRepositionActive: Bool {
         repositionPlan != nil && repositionController.isActive(.playbackWidget)
@@ -2301,6 +2309,9 @@ struct FooterVideoTransportControlsView: View {
             .vertical,
             WidgetRepositionGesturePolicy.transportInnerVerticalPadding
         )
+        .onChange(of: editorInterfaceSettings.playheadEraserTarget) { _, _ in
+            eraseTargetOverride = nil
+        }
         // Owner batch 2026-08-04 #9d: one floating transport pill — the shared
         // card corner radius and a neutral hairline replace the resting accent
         // outline, so the theme accent stays reserved for the play control

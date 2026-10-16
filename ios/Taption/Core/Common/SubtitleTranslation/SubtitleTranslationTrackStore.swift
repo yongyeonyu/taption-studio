@@ -20,7 +20,7 @@ nonisolated enum SubtitleTranslationTrackStore {
     }
 
     static func fileURL(for projectURL: URL) -> URL {
-        TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: projectURL)
+        FinalierProjectPaths.workingDirectory(for: projectURL)
             .appendingPathComponent(filename, isDirectory: false)
     }
 

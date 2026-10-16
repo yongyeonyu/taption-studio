@@ -135,6 +135,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         case enableMagnetSnapping
         case magnetSnappingStrengthStep
         case playheadSliceAction
+        case playheadEraserTarget
         case showsSubtitleStartTime
         case showsSubtitleEndTime
         case subtitleTimeDisplayFormat
@@ -259,6 +260,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     var enableMagnetSnapping = true
     var magnetSnappingStrengthStep = defaultMagnetSnappingStrengthStep
     var playheadSliceAction: TimelineSliceEditTarget = .clip
+    /// Which delete the transport eraser button performs (clip by default).
+    var playheadEraserTarget: TimelineSliceEditTarget = .clip
     var showsSubtitleStartTime = true
     var showsSubtitleEndTime = true
     var subtitleTimeDisplayFormat: SubtitleTimeDisplayFormat = .clock
@@ -311,6 +314,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         rawEnableMagnetSnapping: Bool,
         rawMagnetSnappingStrengthStep: Int,
         rawPlayheadSliceAction: TimelineSliceEditTarget,
+        rawPlayheadEraserTarget: TimelineSliceEditTarget,
         rawShowsSubtitleStartTime: Bool,
         rawShowsSubtitleEndTime: Bool,
         rawSubtitleTimeDisplayFormat: SubtitleTimeDisplayFormat,
@@ -350,6 +354,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         enableMagnetSnapping = rawEnableMagnetSnapping
         magnetSnappingStrengthStep = Self.clampedMagnetSnappingStrengthStep(rawMagnetSnappingStrengthStep)
         playheadSliceAction = rawPlayheadSliceAction
+        playheadEraserTarget = rawPlayheadEraserTarget
         showsSubtitleStartTime = rawShowsSubtitleStartTime
         showsSubtitleEndTime = rawShowsSubtitleEndTime
         subtitleTimeDisplayFormat = rawSubtitleTimeDisplayFormat
@@ -390,6 +395,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         enableMagnetSnapping: Bool = true,
         magnetSnappingStrengthStep: Int = defaultMagnetSnappingStrengthStep,
         playheadSliceAction: TimelineSliceEditTarget = .clip,
+        playheadEraserTarget: TimelineSliceEditTarget = .clip,
         showsSubtitleStartTime: Bool = true,
         showsSubtitleEndTime: Bool = true,
         subtitleTimeDisplayFormat: SubtitleTimeDisplayFormat = .clock,
@@ -428,6 +434,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawEnableMagnetSnapping: enableMagnetSnapping,
             rawMagnetSnappingStrengthStep: magnetSnappingStrengthStep,
             rawPlayheadSliceAction: playheadSliceAction,
+            rawPlayheadEraserTarget: playheadEraserTarget,
             rawShowsSubtitleStartTime: showsSubtitleStartTime,
             rawShowsSubtitleEndTime: showsSubtitleEndTime,
             rawSubtitleTimeDisplayFormat: subtitleTimeDisplayFormat,
@@ -480,6 +487,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawEnableMagnetSnapping: enableMagnetSnapping,
             rawMagnetSnappingStrengthStep: magnetSnappingStrengthStep,
             rawPlayheadSliceAction: playheadSliceAction,
+            rawPlayheadEraserTarget: playheadEraserTarget,
             rawShowsSubtitleStartTime: showsSubtitleStartTime,
             rawShowsSubtitleEndTime: showsSubtitleEndTime,
             rawSubtitleTimeDisplayFormat: subtitleTimeDisplayFormat,
@@ -702,6 +710,12 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     func updatingSelectedUserThemeID(_ id: UUID?) -> EditorInterfaceSettings {
         var copy = self
         copy.selectedUserThemeID = id
+        return copy.normalized
+    }
+
+    func updatingPlayheadEraserTarget(_ target: TimelineSliceEditTarget) -> EditorInterfaceSettings {
+        var copy = self
+        copy.playheadEraserTarget = target
         return copy.normalized
     }
 
@@ -1030,6 +1044,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         let enableMagnetSnapping = try container.decodeIfPresent(Bool.self, forKey: .enableMagnetSnapping) ?? true
         let magnetSnappingStrengthStep = try container.decodeIfPresent(Int.self, forKey: .magnetSnappingStrengthStep) ?? Self.defaultMagnetSnappingStrengthStep
         let playheadSliceAction = try container.decodeIfPresent(TimelineSliceEditTarget.self, forKey: .playheadSliceAction) ?? .clip
+        let playheadEraserTarget = try container.decodeIfPresent(TimelineSliceEditTarget.self, forKey: .playheadEraserTarget) ?? .clip
         let showsSubtitleStartTime = try container.decodeIfPresent(Bool.self, forKey: .showsSubtitleStartTime) ?? true
         let showsSubtitleEndTime = try container.decodeIfPresent(Bool.self, forKey: .showsSubtitleEndTime) ?? true
         let subtitleTimeDisplayFormat = try container.decodeIfPresent(SubtitleTimeDisplayFormat.self, forKey: .subtitleTimeDisplayFormat) ?? .clock
@@ -1099,6 +1114,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawEnableMagnetSnapping: enableMagnetSnapping,
             rawMagnetSnappingStrengthStep: magnetSnappingStrengthStep,
             rawPlayheadSliceAction: playheadSliceAction,
+            rawPlayheadEraserTarget: playheadEraserTarget,
             rawShowsSubtitleStartTime: showsSubtitleStartTime,
             rawShowsSubtitleEndTime: showsSubtitleEndTime,
             rawSubtitleTimeDisplayFormat: subtitleTimeDisplayFormat,
@@ -1153,6 +1169,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         try container.encode(normalized.trackpadToolColumnSide, forKey: .trackpadToolColumnSide)
         try container.encode(normalized.playbackWidgetPosition, forKey: .playbackWidgetPosition)
         try container.encode(normalized.playheadSliceAction, forKey: .playheadSliceAction)
+        try container.encode(normalized.playheadEraserTarget, forKey: .playheadEraserTarget)
         try container.encode(normalized.portraitKeyboardPosition, forKey: .portraitKeyboardPosition)
         try container.encode(normalized.zoomWindowDurationSeconds, forKey: .zoomWindowDurationSeconds)
         try container.encode(normalized.subtitleSaveFormat, forKey: .subtitleSaveFormat)

@@ -298,7 +298,16 @@ struct VoiceInputMenuContextResolver {
            subtitles.contains(where: { $0.id == activeSubtitleID && !$0.isGap }) {
             return activeSubtitleID
         }
-        return subtitles.first(where: { !$0.isGap })?.id
+        // No fallback to the first subtitle: Voice would overwrite a subtitle
+        // the user never picked. The caller shows `noTargetStatusMessage`.
+        return nil
+    }
+
+    /// Status shown when the Voice button has no subtitle to write into.
+    static func noTargetStatusMessage(subtitles: [SubtitleSegment]) -> String {
+        subtitles.contains(where: { !$0.isGap })
+            ? AppUIStrings.voiceInputSelectSubtitleFirstMessage
+            : AppUIStrings.voiceInputNoSubtitlesMessage
     }
 
     static func boundaryButtonAction(

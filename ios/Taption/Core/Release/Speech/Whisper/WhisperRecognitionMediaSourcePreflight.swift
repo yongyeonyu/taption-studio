@@ -14,7 +14,7 @@ import UniformTypeIdentifiers
 /// then died". The media resolution itself is NOT broken: with the media
 /// present, the same project opens and recognizes normally.
 ///
-/// A Taption project (`.fcpxml`, `.taptionproj`, `.aissproj`) is a document that
+/// A Taption project (`.finalier`, plus the removed legacy `.fcpxml`, `.taptionproj`, `.aissproj`) is a document that
 /// *references* media; the recognition target for such a project is already
 /// defined by `applyOpenedFCPXMLProject` (the primary clip source, or the
 /// multiclip / Photos player asset). This policy invents no resolution — it only
@@ -118,6 +118,7 @@ nonisolated enum WhisperRecognitionMediaSourcePreflight {
     /// iOS declares no system type for them, so the type database below cannot
     /// classify them.
     static let projectDocumentExtensions: Set<String> = [
+        "finalier",
         "fcpxml",
         "fcpxmld",
         "taptionproj",

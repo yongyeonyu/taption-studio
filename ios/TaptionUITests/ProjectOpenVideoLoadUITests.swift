@@ -1947,7 +1947,7 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
     ) -> Bool {
         _ = tapNSF922PickerLabel(["Browse", "둘러보기"], in: apps)
         _ = tapNSF922PickerLabel(["On My iPad", "나의 iPad"], in: apps)
-        _ = tapNSF922PickerLabel(["Taption", "Taption Studio"], in: apps)
+        _ = tapNSF922PickerLabel(["FINALiER"], in: apps)
         _ = tapNSF922PickerLabel(["NSF922V001"], in: apps)
 
         // Files may hide a known extension. The post-import event still must

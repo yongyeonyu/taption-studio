@@ -4,7 +4,7 @@ import Testing
 @MainActor
 struct AppStoreProductPageCopyTests {
     @Test func submissionMetadataMatchesCurrentReleaseDecisions() async throws {
-        #expect(AppStoreSubmissionMetadata.displayName == "taption editor")
+        #expect(AppStoreSubmissionMetadata.displayName == "FINALiER")
         #expect(AppStoreSubmissionMetadata.displayName == AppStoreProductPageCopy.appName)
         #expect(AppStoreSubmissionMetadata.bundleIdentifier == "com.taption.studio")
         #expect(AppStoreSubmissionMetadata.sku == "taption-ios-001")

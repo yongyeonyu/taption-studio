@@ -2,6 +2,7 @@ import Foundation
 import TaptionCoreEngine
 import TaptionFileSupportKit
 import CryptoKit
+import TaptionProjectFormatKit
 import Testing
 @testable import Taption
 
@@ -241,7 +242,7 @@ struct BatchCaptionQueueStoreTests {
         let job = UUID(), item = UUID()
         let project = try await store.projectURL(jobID: job, itemID: item)
         _ = try fixture.writeNativeProject(at: project)
-        let manifest = TaptionFCPXMLProjectWriter.manifestURL(for: project)
+        let manifest = try fixture.ledgerURL(of: project)
         try FileManager.default.removeItem(at: manifest)
         do {
             _ = try await store.captureProjectProofs(jobID: job, itemID: item)
@@ -260,7 +261,7 @@ struct BatchCaptionQueueStoreTests {
         let job = UUID(), item = UUID()
         let project = try await store.projectURL(jobID: job, itemID: item)
         _ = try fixture.writeNativeProject(at: project)
-        let manifest = TaptionFCPXMLProjectWriter.manifestURL(for: project)
+        let manifest = try fixture.ledgerURL(of: project)
         let outside = fixture.root.appendingPathComponent("outside.json")
         try Data("external manifest".utf8).write(to: outside)
         try FileManager.default.removeItem(at: manifest)
@@ -280,7 +281,7 @@ struct BatchCaptionQueueStoreTests {
         _ = try fixture.writeNativeProject(at: project)
         let proofs = try await store.captureProjectProofs(jobID: job, itemID: item)
         #expect(try await store.validatesProject(proofs, jobID: job, itemID: item))
-        try Data("mutated".utf8).write(to: TaptionFCPXMLProjectWriter.manifestURL(for: project))
+        try Data("mutated".utf8).write(to: fixture.ledgerURL(of: project))
         #expect(try await store.validatesProject(proofs, jobID: job, itemID: item) == false)
     }
 
@@ -301,15 +302,16 @@ struct BatchCaptionQueueStoreTests {
         for (relative, bytes) in originalFiles {
             #expect(try Data(contentsOf: editable.deletingLastPathComponent().appendingPathComponent(relative)) == bytes)
         }
-        let edited = Data("edited foreground project".utf8)
-        try edited.write(to: editable, options: .atomic)
+        // Edits to the copy never reach the checkpoint (below, after publication).
+        try FinalierTestSupport.publishProject(at: editable, text: "edited foreground project")
         job.archivedItems = [item]
         try await store.save(job)
         let restored = try #require(try await store.restore())
         let archived = try #require(restored.archivedItems?.first)
         let reopened = try await store.editableProjectURL(jobID: job.id, item: archived)
-        #expect(reopened == editable)
-        #expect(try Data(contentsOf: reopened) == edited)
+        #expect(reopened.standardizedFileURL.path == editable.standardizedFileURL.path)
+        #expect(try FinalierProjectStore.open(url: reopened).decoded.subtitles.records.map(\.text)
+            == ["edited foreground project"])
         #expect(try await store.validatesProject(item.projectProofs, jobID: job.id, itemID: item.id))
         #expect(try BatchCaptionQueueStore.proof(at: await store.srtURL(jobID: job.id, itemID: item.id)) == item.srtProof)
     }
@@ -661,7 +663,7 @@ struct BatchCaptionQueueStoreTests {
         let projectURL = try await store.projectURL(jobID: jobID, itemID: itemID)
         _ = try fixture.writeNativeProject(at: projectURL)
         let complete = try await store.captureProjectProofs(jobID: jobID, itemID: itemID)
-        for required in ["project.fcpxml", "project.assets/manifest.json"] {
+        for required in complete.keys.filter({ $0.hasSuffix("/generation.json") }) {
             var incomplete = complete
             incomplete.removeValue(forKey: required)
             let valid = try await store.validatesProject(incomplete, jobID: jobID, itemID: itemID)
@@ -677,13 +679,17 @@ struct BatchCaptionQueueStoreTests {
         let itemID = UUID()
         let projectURL = try await store.projectURL(jobID: jobID, itemID: itemID)
         _ = try fixture.writeNativeProject(at: projectURL)
-        let assets = projectURL.deletingLastPathComponent().appendingPathComponent("project.assets")
-        let posterURL = assets.appendingPathComponent("home-poster.jpg")
+        // Derived caches (posters, peaks) live in Caches and the working set lives
+        // in Application Support: neither is part of a checkpoint proof.
+        let derived = FinalierProjectPaths.derivedDirectory(for: projectURL)
+        try FileManager.default.createDirectory(at: derived, withIntermediateDirectories: true)
+        defer { FinalierProjectPaths.removeState(for: projectURL) }
+        let posterURL = derived.appendingPathComponent("home-poster.jpg")
         try Data("first poster".utf8).write(to: posterURL)
         let proofs = try await store.captureProjectProofs(jobID: jobID, itemID: itemID)
 
         try Data("replacement poster".utf8).write(to: posterURL, options: .atomic)
-        try Data("new poster cache".utf8).write(to: assets.appendingPathComponent("home-poster-dark.jpg"))
+        try Data("new poster cache".utf8).write(to: derived.appendingPathComponent("home-poster-dark.jpg"))
         let recaptured = try await store.captureProjectProofs(jobID: jobID, itemID: itemID)
         let isValid = try await store.validatesProject(proofs, jobID: jobID, itemID: itemID)
         #expect(!proofs.keys.contains { URL(fileURLWithPath: $0).lastPathComponent.hasPrefix("home-poster") })
@@ -812,147 +818,6 @@ struct BatchCaptionQueueStoreTests {
         #expect(try await store.validatesProject(proofs, jobID: jobID, itemID: itemID))
     }
 
-    @Test func nativeProjectProofsExcludeOnlyOwnedAtomicWaveformStagingFiles() async throws {
-        let fixture = try Fixture()
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
-        let store = BatchCaptionQueueStore(rootURL: fixture.root)
-        let jobID = UUID(), itemID = UUID()
-        let project = try await store.projectURL(jobID: jobID, itemID: itemID)
-        let files = try fixture.writeNativeProject(at: project)
-        let assets = project.deletingLastPathComponent().appendingPathComponent("project.assets")
-        let names = ["waveform-peaks.tpwpeak", "waveform-peaks.manifest.json",
-                     "waveform-source-peaks-fixture.tpwpeak", "waveform-source-peaks-fixture.manifest.json"]
-        var transient = [URL]()
-        for name in names {
-            try Data("durable waveform".utf8).write(to: assets.appendingPathComponent(name))
-            for marker in [".tmp-", ".backup-"] {
-                let url = assets.appendingPathComponent(name + marker + UUID().uuidString)
-                try Data("transient waveform writer data".utf8).write(to: url)
-                transient.append(url)
-            }
-        }
-        let ordinary = "analysis.tmp-" + UUID().uuidString
-        try Data("durable unrelated file".utf8).write(to: assets.appendingPathComponent(ordinary))
-        let invalidSuffix = "waveform-peaks.tpwpeak.tmp-not-a-uuid"
-        try Data("durable non-staging file".utf8).write(to: assets.appendingPathComponent(invalidSuffix))
-        let proofs = try await store.captureProjectProofs(jobID: jobID, itemID: itemID)
-        let expected = Set(files.keys).union((names + [ordinary, invalidSuffix]).map { "project.assets/" + $0 })
-        #expect(Set(proofs.keys) == expected)
-        for url in transient { try FileManager.default.removeItem(at: url) }
-        #expect(try await store.validatesProject(proofs, jobID: jobID, itemID: itemID))
-        try Data("changed durable waveform".utf8).write(to: assets.appendingPathComponent(names[0]))
-        #expect(!(try await store.validatesProject(proofs, jobID: jobID, itemID: itemID)))
-    }
-
-    @Test func legacyTransientProofsDoNotInvalidateAnIntactNativeCheckpoint() async throws {
-        let fixture = try Fixture()
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
-        let store = BatchCaptionQueueStore(rootURL: fixture.root)
-        let jobID = UUID(), itemID = UUID()
-        let project = try await store.projectURL(jobID: jobID, itemID: itemID)
-        _ = try fixture.writeNativeProject(at: project)
-        var proofs = try await store.captureProjectProofs(jobID: jobID, itemID: itemID)
-        let transient = "project.assets/waveform-source-peaks-fixture.tpwpeak.tmp-" + UUID().uuidString
-        let url = project.deletingLastPathComponent().appendingPathComponent(transient)
-        try Data("old staging bytes".utf8).write(to: url)
-        proofs[transient] = try BatchCaptionQueueStore.proof(at: url)
-        try FileManager.default.removeItem(at: url)
-        #expect(try await store.validatesProject(proofs, jobID: jobID, itemID: itemID))
-        try FileManager.default.removeItem(at: project.deletingLastPathComponent()
-            .appendingPathComponent("project.assets/analysis/vad.json"))
-        #expect(!(try await store.validatesProject(proofs, jobID: jobID, itemID: itemID)))
-    }
-
-    @Test func nativeStagingFilterIgnoresDirectoryURLHintsAndKeepsNestedAssets() throws {
-        let fixture = try Fixture()
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
-        let project = fixture.root.appendingPathComponent("project.fcpxml")
-        let assets = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: project)
-        try FileManager.default.createDirectory(at: assets, withIntermediateDirectories: true)
-        let name = "waveform-source-peaks-fixture.tpwpeak.tmp-" + UUID().uuidString
-        let stage = assets.appendingPathComponent(name)
-        #expect(stage.deletingLastPathComponent().standardizedFileURL.path == assets.standardizedFileURL.path)
-        #expect(BatchCaptionQueueProjectProofs.isOwnedAtomicProjectStagingFile(stage, assets: assets))
-        let directoryHint = URL(fileURLWithPath: assets.path, isDirectory: true)
-        #expect(BatchCaptionQueueProjectProofs.isOwnedAtomicProjectStagingFile(stage, assets: directoryHint))
-        #expect(!BatchCaptionQueueProjectProofs.isOwnedAtomicProjectStagingFile(
-            assets.appendingPathComponent("nested/" + name), assets: assets))
-        #expect(!BatchCaptionQueueProjectProofs.isOwnedAtomicProjectStagingFile(
-            fixture.root.appendingPathComponent(name), assets: assets))
-    }
-
-    @Test func nativeProjectProofsExcludeOnlyOwnedSubtitleStructureStaging() async throws {
-        let fixture = try Fixture()
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
-        let store = BatchCaptionQueueStore(rootURL: fixture.root)
-        let jobID = UUID(), itemID = UUID()
-        let project = try await store.projectURL(jobID: jobID, itemID: itemID)
-        let files = try fixture.writeNativeProject(at: project)
-        let assets = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: project)
-        let name = AISSProjectSourceSubtitleStructureMarker.filename
-        let transientName = name + ".tmp-" + UUID().uuidString
-        let stage = assets.appendingPathComponent(transientName)
-        let durableNames = [name, name + ".tmp-invalid", name + ".backup-" + UUID().uuidString]
-        for filename in durableNames + [transientName] {
-            try Data("owned test bytes".utf8).write(to: assets.appendingPathComponent(filename))
-        }
-        let proofs = try await store.captureProjectProofs(jobID: jobID, itemID: itemID)
-        #expect(Set(proofs.keys) == Set(files.keys).union(durableNames.map { "project.assets/" + $0 }))
-        var legacy = proofs
-        legacy["project.assets/" + transientName] = try BatchCaptionQueueStore.proof(at: stage)
-        try FileManager.default.removeItem(at: stage)
-        #expect(try await store.validatesProject(legacy, jobID: jobID, itemID: itemID))
-        try Data("changed durable marker".utf8).write(to: assets.appendingPathComponent(name))
-        #expect(!(try await store.validatesProject(proofs, jobID: jobID, itemID: itemID)))
-    }
-
-    @Test func nativeProjectProofsIgnoreOwnedSourceSubtitleStagingAcrossCaptureAndEditableCopy() async throws {
-        let fixture = try Fixture()
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
-        let store = BatchCaptionQueueStore(rootURL: fixture.root)
-        let jobID = UUID(), itemID = UUID()
-        let project = try await store.projectURL(jobID: jobID, itemID: itemID)
-        let files = try fixture.writeNativeProject(at: project)
-        let assets = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: project)
-        let digest = "98b53e9a60c0a2e9"
-        let durable = "source-subtitle-overlay-\(digest).json"
-        let names = [
-            "source-subtitles-\(digest).json.tmp-\(UUID().uuidString)",
-            "source-subtitles-\(digest).manifest.json.tmp-\(UUID().uuidString)",
-            "source-subtitle-overlay-\(digest).json.tmp-\(UUID().uuidString)",
-            "source-subtitle-overlay-\(digest).manifest.json.tmp-\(UUID().uuidString)",
-        ]
-        let invalid = "source-subtitle-overlay-not-a-digest.json.tmp-\(UUID().uuidString)"
-        for name in names + [invalid, durable] {
-            try Data(name.utf8).write(to: assets.appendingPathComponent(name))
-        }
-        for name in names {
-            #expect(BatchCaptionQueueProjectProofs.isOwnedAtomicProjectStagingFile(
-                assets.appendingPathComponent(name), assets: assets))
-        }
-        #expect(!BatchCaptionQueueProjectProofs.isOwnedAtomicProjectStagingFile(
-            assets.appendingPathComponent(invalid), assets: assets))
-        let proofs = try await store.captureProjectProofs(jobID: jobID, itemID: itemID)
-        #expect(Set(proofs.keys) == Set(files.keys).union([
-            "project.assets/" + invalid, "project.assets/" + durable
-        ]))
-        var legacy = proofs
-        let transient = assets.appendingPathComponent(names[2])
-        legacy["project.assets/" + names[2]] = try BatchCaptionQueueStore.proof(at: transient)
-        for name in names { try FileManager.default.removeItem(at: assets.appendingPathComponent(name)) }
-        #expect(try await store.validatesProject(legacy, jobID: jobID, itemID: itemID))
-        var item = BatchCaptionQueueItem(id: itemID, source: .photos("owned"), displayName: "Interview.mov")
-        item.projectProofs = legacy
-        item.hasProjectSnapshot = true
-        item.phase = .completed
-        item.srtProof = try await store.writeSRT("original subtitle", jobID: jobID, itemID: itemID)
-        let editable = try await store.editableProjectURL(jobID: jobID, item: item)
-        #expect(try Data(contentsOf: editable.deletingLastPathComponent()
-            .appendingPathComponent("project.assets/" + durable)) == Data(durable.utf8))
-        #expect(!FileManager.default.fileExists(atPath: editable.deletingLastPathComponent()
-            .appendingPathComponent("project.assets/" + names[2]).path))
-    }
-
     private struct Fixture {
         let root: URL
 
@@ -962,20 +827,33 @@ struct BatchCaptionQueueStoreTests {
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         }
 
+        /// Publishes a real `.finalier` checkpoint at `projectURL` and returns the
+        /// bytes of the head generation's files keyed like the queue proofs.
+        @discardableResult
         func writeNativeProject(at projectURL: URL) throws -> [String: Data] {
-            let files = [
-                "project.fcpxml": Data("<fcpxml version=\"1.10\"><resources/></fcpxml>".utf8),
-                "project.assets/manifest.json": Data("{\"schema\":1,\"assets\":[\"tracks/captions.srt\",\"analysis/vad.json\"]}".utf8),
-                "project.assets/tracks/captions.srt": Data("1\n00:00:00,000 --> 00:00:01,000\nOwned caption\n".utf8),
-                "project.assets/analysis/vad.json": Data("{\"speechFrames\":[12,27]}".utf8),
-            ]
+            try FileManager.default.createDirectory(
+                at: projectURL.deletingLastPathComponent(), withIntermediateDirectories: true
+            )
+            let outcome = try FinalierTestSupport.publishProject(at: projectURL, text: "Owned caption")
             let directory = projectURL.deletingLastPathComponent()
-            for (relative, bytes) in files {
-                let url = directory.appendingPathComponent(relative)
-                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try bytes.write(to: url, options: .atomic)
+            let head = projectURL
+                .appendingPathComponent("Generations")
+                .appendingPathComponent(outcome.generation.directoryName)
+            var files: [String: Data] = [:]
+            for name in [TaptionFinalierPackageLayout.generationFileName]
+                + TaptionFinalierCanonicalFile.allCases.map(\.fileName) {
+                let url = head.appendingPathComponent(name)
+                let relative = String(url.standardizedFileURL.path
+                    .dropFirst(directory.standardizedFileURL.path.count + 1))
+                files[relative] = try Data(contentsOf: url)
             }
             return files
+        }
+
+        func ledgerURL(of projectURL: URL) throws -> URL {
+            let generations = projectURL.appendingPathComponent("Generations")
+            let name = try #require(try FileManager.default.contentsOfDirectory(atPath: generations.path).first)
+            return generations.appendingPathComponent(name).appendingPathComponent("generation.json")
         }
     }
 }

@@ -1279,7 +1279,8 @@ private nonisolated enum NLETransitionAVFoundationMaterializer {
                         rightTrackID: videoTracks[right.lane].trackID,
                         rightTransform: right.transform,
                         effect: effectByPair[overlap.transition.pair],
-                        editPointFrame: overlap.editPointFrame,
+                        framesBeforeEditPoint: overlap.editPointFrame
+                            - overlap.timelineStartFrame,
                         durationFrames: overlap.durationFrames,
                         timelineFPS: timelineFPS
                     ),

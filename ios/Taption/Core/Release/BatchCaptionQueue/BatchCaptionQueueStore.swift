@@ -315,7 +315,7 @@ actor BatchCaptionQueueStore {
     }
 
     func projectURL(jobID: UUID, itemID: UUID, revisionID: UUID? = nil) throws -> URL {
-        try itemDirectory(jobID: jobID, itemID: itemID, revisionID: revisionID).appendingPathComponent("project.fcpxml")
+        try itemDirectory(jobID: jobID, itemID: itemID, revisionID: revisionID).appendingPathComponent("project.finalier")
     }
 
     /// A completed item's checkpoint is immutable to the foreground editor.
@@ -326,18 +326,14 @@ actor BatchCaptionQueueStore {
               try validatesProject(item.projectProofs, jobID: jobID, itemID: item.id, revisionID: item.artifactRevisionID),
               let proofs = item.projectProofs else { throw BatchCaptionQueueError.invalidSnapshot }
         let destination = BatchCaptionCollectionStore.internalEditingDirectory(jobID: jobID, item: item, queueRoot: rootURL)
-        let result = destination.appendingPathComponent("project.fcpxml")
+        let result = destination.appendingPathComponent("project.finalier")
         if fileManager.fileExists(atPath: result.path) { return result }
         try fileManager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
         let staging = destination.deletingLastPathComponent().appendingPathComponent(".staging-" + UUID().uuidString, isDirectory: true)
         try fileManager.createDirectory(at: staging, withIntermediateDirectories: true)
         let original = try projectURL(jobID: jobID, itemID: item.id, revisionID: item.artifactRevisionID)
-        try fileManager.copyItem(at: original, to: staging.appendingPathComponent("project.fcpxml"))
-        try fileManager.copyItem(at: TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: original),
-            to: staging.appendingPathComponent("project.assets", isDirectory: true))
+        try fileManager.copyItem(at: original, to: staging.appendingPathComponent("project.finalier"))
         for (relative, proof) in proofs {
-            if relative == "project.assets/" + URL(fileURLWithPath: relative).lastPathComponent,
-               BatchCaptionQueueProjectProofs.isAtomicProjectStagingAsset(URL(fileURLWithPath: relative).lastPathComponent) { continue }
             guard validates(proof, at: staging.appendingPathComponent(relative)) else {
                 throw BatchCaptionQueueError.invalidSnapshot
             }
@@ -414,7 +410,7 @@ actor BatchCaptionQueueStore {
         let proofs = try BatchCaptionQueueProjectProofs.capture(at: project, fileManager: fileManager)
         let target = jobDirectory(jobID).appendingPathComponent("cut-inputs/\(UUID().uuidString)/\(itemID.uuidString)")
         try BatchCaptionCollectionStore.copyNativeProject(from: project, to: target, proofs: proofs)
-        return target.appendingPathComponent("project.fcpxml")
+        return target.appendingPathComponent("project.finalier")
     }
 
     func reanalysisInputURL(job: BatchCaptionQueueJob, item: BatchCaptionQueueItem) throws -> URL {
@@ -424,7 +420,7 @@ actor BatchCaptionQueueStore {
             let accessed = directory.startAccessingSecurityScopedResource()
             defer { if accessed { directory.stopAccessingSecurityScopedResource() } }
             let target = try BatchCaptionCollectionStore.contained(
-                "children/\(item.id.uuidString)/inputs/\(UUID().uuidString)/project.fcpxml", in: directory)
+                "children/\(item.id.uuidString)/inputs/\(UUID().uuidString)/project.finalier", in: directory)
             try fileManager.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
             return target
         }
@@ -442,7 +438,7 @@ actor BatchCaptionQueueStore {
         // copyNativeProject atomically moves into a new directory; the input
         // URL allocator already creates its parent for direct project writers.
         let allocated = try reanalysisInputURL(job: job, item: item)
-        let input = allocated.deletingLastPathComponent().appendingPathComponent("snapshot/project.fcpxml")
+        let input = allocated.deletingLastPathComponent().appendingPathComponent("snapshot/project.finalier")
         try BatchCaptionCollectionStore.copyNativeProject(from: project,
             to: input.deletingLastPathComponent(), proofs: proofs)
         return .init(jobID: job.id, original: item, project: input,

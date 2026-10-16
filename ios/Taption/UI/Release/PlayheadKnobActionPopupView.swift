@@ -2,8 +2,8 @@ import SwiftUI
 
 /// Owner P5': the action popup opened by a long-press on the timeline playhead
 /// knob ("초록콩"). Marker creation and memo editing are one action at the
-/// captured playhead frame; the "re-recognize from here" items share the phase-8 R6 partial
-/// re-recognition engine, which does not exist yet, so they render disabled.
+/// captured playhead frame. No "re-recognize from here" rows are shown until
+/// that engine exists.
 struct PlayheadKnobActionPopupView: View {
     let frame: Int
     let fps: Double
@@ -123,15 +123,6 @@ struct PlayheadKnobActionPopupView: View {
                         .accessibilityIdentifier("list.playhead_knob.move_marker")
                     }
                 }
-
-                Rectangle()
-                    .fill(editorInterfaceSettings.palette.chromeInk(0.14))
-                    .frame(height: 1)
-                    .padding(.vertical, TaptionDesignMetrics.microSpacing)
-
-                disabledActionRow(appUILocalization.text(AppUIStrings.playheadKnobReRecognizeSubtitlesTitle))
-                disabledActionRow(appUILocalization.text(AppUIStrings.playheadKnobReRecognizeClipBoundariesTitle))
-                disabledActionRow(appUILocalization.text(AppUIStrings.playheadKnobReRecognizeVADTitle))
             }
             .padding(16)
             .frame(maxWidth: showsMoveMarkerList ? 490 : 340)
@@ -264,34 +255,5 @@ struct PlayheadKnobActionPopupView: View {
             .replacingOccurrences(of: "\n", with: " ")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         return memo.isEmpty ? "—" : memo
-    }
-
-    private func disabledActionRow(_ title: String) -> some View {
-        HStack(alignment: .center, spacing: TaptionPopupMetrics.rowSpacing) {
-            Image(systemName: "waveform.badge.magnifyingglass")
-                .font(.system(size: TaptionPopupMetrics.iconSlotWidth, weight: .semibold))
-                .frame(width: TaptionPopupMetrics.iconSlotWidth)
-            Text(title)
-                .taptionPopupTextStyle(.disabled, palette: editorInterfaceSettings.palette)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Text(appUILocalization.text(AppUIStrings.playheadKnobReRecognizeUnavailableHint))
-                .taptionPopupTextStyle(.metadata, palette: editorInterfaceSettings.palette)
-                .foregroundStyle(
-                    TaptionPopupTextRole.disabled.color(
-                        palette: editorInterfaceSettings.palette
-                    )
-                )
-        }
-        .padding(.horizontal, TaptionPopupMetrics.rowSpacing)
-        .frame(
-            maxWidth: .infinity,
-            minHeight: TaptionPopupMetrics.rowHeight,
-            alignment: .leading
-        )
-        .background(editorInterfaceSettings.palette.chromeWash(0.025))
-        .taptionSoftControlChrome(
-            border: editorInterfaceSettings.palette.popupBorder.opacity(0.28)
-        )
-        .accessibilityHidden(true)
     }
 }

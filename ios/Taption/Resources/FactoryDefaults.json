@@ -104,6 +104,7 @@
     "enableMagnetSnapping": true,
     "magnetSnappingStrengthStep": 0,
     "playheadSliceAction": "clip",
+    "playheadEraserTarget": "clip",
     "showsSubtitleStartTime": true,
     "showsSubtitleEndTime": true,
     "subtitleTimeDisplayFormat": "clock",

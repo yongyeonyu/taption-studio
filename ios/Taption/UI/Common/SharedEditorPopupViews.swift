@@ -534,7 +534,7 @@ struct AV1TranscodingPromptPopupView: View {
                             weight: .semibold
                         ))
                         .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
-                    Text(appUILocalization.text("This video is encoded in \(codecName). To open it in Taption, it will be transcoded to H.265 (HEVC) while preserving its resolution, duration, and audio."))
+                    Text(appUILocalization.text("This video is encoded in \(codecName). To open it in FINALiER, it will be transcoded to H.265 (HEVC) while preserving its resolution, duration, and audio."))
                         .font(.system(
                             size: TaptionTypographyMetrics.metadataFontSize,
                             weight: .regular

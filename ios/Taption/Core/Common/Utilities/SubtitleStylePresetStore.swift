@@ -49,7 +49,7 @@ struct SubtitleStylePresetStore: Sendable {
             in: .userDomainMask
         ).first ?? FileManager.default.temporaryDirectory
         return applicationSupport
-            .appendingPathComponent("Taption", isDirectory: true)
+            .appendingPathComponent("FINALiER", isDirectory: true)
             .appendingPathComponent("SubtitleStyle", isDirectory: true)
     }
 }

@@ -38,7 +38,7 @@ extension BatchCaptionQueueJob {
                 let path = try BatchCaptionQueueStore.relativeProjectPath(file: input.project,
                     directory: collectionFolder.resolve())
                 guard path.hasPrefix("children/\(input.original.id.uuidString)/inputs/"),
-                      path.hasSuffix("/project.fcpxml") else { throw BatchCaptionQueueError.invalidSnapshot }
+                      path.hasSuffix("/project.finalier") else { throw BatchCaptionQueueError.invalidSnapshot }
                 relative = path
             } else { relative = nil }
             var item = input.original

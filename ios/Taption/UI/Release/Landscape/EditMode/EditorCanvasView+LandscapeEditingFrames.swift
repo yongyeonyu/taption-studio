@@ -701,6 +701,9 @@ extension EditorCanvasView {
                 onEraseClipSegment: performPlayheadEraseClip,
                 onEraseSubtitleSegment: performPlayheadEraseSubtitle,
                 onEraserTargetChanged: { target in
+                    onApplyEditorInterfaceSettings(
+                        editorInterfaceSettings.updatingPlayheadEraserTarget(target)
+                    )
                     let message = target == .clip
                         ? AppUIStrings.eraserDeleteClipSegmentTitle
                         : AppUIStrings.eraserDeleteSubtitleSegmentTitle

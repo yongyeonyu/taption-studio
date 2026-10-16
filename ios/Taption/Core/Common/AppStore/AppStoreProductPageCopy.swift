@@ -1,7 +1,7 @@
 import Foundation
 
 enum AppStoreSubmissionMetadata {
-    static let displayName = "taption editor"
+    static let displayName = "FINALiER"
     static let bundleIdentifier = "com.taption.studio"
     static let sku = "taption-ios-001"
     static let publicReleaseDeviceFamily = "iPad and iPhone"
@@ -32,11 +32,11 @@ enum AppStoreProductPageCopy {
     static let keywords = "subtitles,srt,caption,video editor,subtitle editor,timeline,waveform,iPad,iPhone"
 
     static let description = """
-taption is a touch-first subtitle editor for creators who need to repair SRT timing quickly on iPad and iPhone.
+FINALiER is a touch-first subtitle editor for creators who need to repair SRT timing quickly on iPad and iPhone.
 
 The public release supports iPad and iPhone. It uses a shared editor contract with layouts tuned for each device, including an integrated edit mode that keeps the software keyboard, touchpad, player, waveform, and segment timeline in one editing surface.
 
-Open a subtitle file, a video file, or a matching SRT and video pair. taption keeps the subtitle editor, video preview, waveform, ruler, playhead, and segment timeline synced by frame so timing edits feel like a lightweight video editing tool.
+Open a subtitle file, a video file, or a matching SRT and video pair. FINALiER keeps the subtitle editor, video preview, waveform, ruler, playhead, and segment timeline synced by frame so timing edits feel like a lightweight video editing tool.
 
 Create automatic subtitle drafts with on-device Auto Caption. Media stays on the device, model resources are static app-container files, and model files can be removed from the Auto Caption menu when storage needs to be reclaimed.
 
@@ -51,14 +51,14 @@ Built for touch and Apple Pencil:
 
 The black neon interface is designed for long editing sessions, fast scanning, and precise frame-based corrections. Style controls let you preview subtitle text, border, shadow, and background settings before export.
 
-taption's first public release is a paid upfront app with no ads and no in-app purchases. It contains no advertising and no ad tracking.
+FINALiER's first public release is a paid upfront app with no ads and no in-app purchases. It contains no advertising and no ad tracking.
 
-taption keeps user-selected subtitle and video files on device unless the user shares or saves output through iOS.
+FINALiER keeps user-selected subtitle and video files on device unless the user shares or saves output through iOS.
 """
 
     static let reviewNotes = [
         "The current build is an on-device SRT subtitle editor for iPad and iPhone with shared editing behavior and device-tuned layouts.",
-        "Open File accepts SRT, supported video files, matching same-basename SRT/video pairs, and staged desktop .aissproj editable final.srt tracks.",
+        "Open File accepts SRT, supported video files, matching same-basename SRT/video pairs, and .finalier project packages saved by FINALiER.",
         "Current user-visible export saves edited SRT through the iOS document exporter.",
         "First public release is a paid upfront app with no in-app purchases.",
         "On-device Auto Caption is included in the paid app; model resources are static, checksum-oriented local ML resource files, not executable code, and are removable from the Auto Caption menu.",

@@ -115,7 +115,7 @@ extension ContentViewModel {
             failures: &failures
         )
 
-        if configuration.mediaURL.pathExtension.lowercased() == "fcpxml" {
+        if configuration.mediaURL.pathExtension.lowercased() == "finalier" {
             await verifySavedFCPXMLCutAndTrimRoundTrip(
                 configuration: configuration,
                 proofLogger: proofLogger,
@@ -179,7 +179,7 @@ extension ContentViewModel {
         failures: inout [String]
     ) async {
         let projectURL = configuration.mediaURL
-        let reopenedForDelete = loadFCPXMLProject(from: projectURL)
+        let reopenedForDelete = loadFinalierProject(from: projectURL)
         try? await Task.sleep(nanoseconds: 200_000_000)
 
         let reopenedClipCount = nleTimelineClips.count
@@ -229,7 +229,7 @@ extension ContentViewModel {
         )
 
         await waitForNLECompositionWorkToSettle(timeoutSeconds: 5)
-        let reopenedForTrim = loadFCPXMLProject(from: projectURL)
+        let reopenedForTrim = loadFinalierProject(from: projectURL)
         try? await Task.sleep(nanoseconds: 200_000_000)
         let trimRuntimeReady = await waitForSavedProjectRuntime(
             timeoutSeconds: 5

@@ -1,9 +1,10 @@
 import Foundation
 
 enum PrivacyPermissionCopy {
-    nonisolated static let speechRecognitionUsageDescription = "taption uses Apple Speech to turn selected audio into editable subtitle text."
-    nonisolated static let microphoneUsageDescription = "taption uses the microphone only when you choose voice input or live dictation for a subtitle segment."
-    nonisolated static let photoLibraryUsageDescription = "taption lets you choose and play a video from Photos for subtitle editing."
+    nonisolated static let speechRecognitionUsageDescription = "FINALiER uses Apple Speech to turn selected audio into editable subtitle text."
+    nonisolated static let microphoneUsageDescription = "FINALiER uses the microphone only when you choose voice input, live dictation, or script recording."
+    nonisolated static let photoLibraryUsageDescription = "FINALiER lets you choose and play videos from your Photos library for subtitle editing, and save exported videos back to it."
+    nonisolated static let photoLibraryAddUsageDescription = "FINALiER saves exported videos and subtitle files to your Photos library when you choose Save to Photos."
 
     nonisolated static let speechReviewNote = "Apple Speech auto-caption requests Speech Recognition permission only when the user starts an auto-caption or speech-to-text flow."
     nonisolated static let microphoneReviewNote = "Microphone permission is requested only for user-initiated voice input or live dictation, not for opening existing video files."

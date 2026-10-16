@@ -149,7 +149,7 @@ nonisolated enum SpeakerDiarizationProjectAssetStore {
     // MARK: - URLs
 
     static func assetsDirectoryURL(projectURL: URL) -> URL {
-        TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: projectURL)
+        FinalierProjectPaths.workingDirectory(for: projectURL)
     }
 
     static func sidecarURL(projectURL: URL) -> URL {

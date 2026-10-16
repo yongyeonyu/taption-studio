@@ -105,15 +105,14 @@ nonisolated enum BatchCaptionCollectionStore {
             let values = try url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
             // Never follow an external link, even if a child was moved manually.
             if values.isSymbolicLink == true { enumerator.skipDescendants(); continue }
-            if url.lastPathComponent == "project.assets", values.isDirectory == true {
+            if url.lastPathComponent == "project.finalier", values.isDirectory == true {
+                // A package is one owned unit; never walked as separate files.
                 enumerator.skipDescendants()
-                let assetPath = canonicalFilePath(url)
-                guard !protectedPaths.contains(where: { $0 == assetPath || $0.hasPrefix(assetPath + "/") }) else {
+                let packagePath = canonicalFilePath(url)
+                guard !protectedPaths.contains(where: { $0 == packagePath || $0.hasPrefix(packagePath + "/") }) else {
                     throw BatchCaptionQueueError.invalidSnapshot
                 }
                 assets.append(url)
-            } else if url.lastPathComponent == "project.fcpxml", values.isDirectory != true {
-                documents.append(url)
             } else if url.lastPathComponent == "user-edit.json", values.isDirectory != true {
                 receipts.append(url)
             }
@@ -150,7 +149,7 @@ nonisolated enum BatchCaptionCollectionStore {
                 guard document.queue.id == document.manifest.id else { throw BatchCaptionQueueError.invalidSnapshot }
                 let relative = try BatchCaptionQueueStore.relativeProjectPath(file: project, directory: folder)
                 guard let item = document.queue.allItems.first(where: {
-                    relative.hasPrefix("children/\($0.id.uuidString)/") && relative.hasSuffix("/project.fcpxml")
+                    relative.hasPrefix("children/\($0.id.uuidString)/") && relative.hasSuffix("/project.finalier")
                 }), case .file(let proxy) = item.source,
                       ["lrf", "lrv"].contains(proxy.url.pathExtension.lowercased()) else { return nil }
                 guard let original = item.originalSource else {
@@ -205,13 +204,13 @@ nonisolated enum BatchCaptionCollectionStore {
                 let editingRelative = editingProjectPath(item)
                 let editing = try contained(editingRelative, in: folder)
                 let previousEditing = internalEditingDirectory(jobID: job.id, item: item, queueRoot: queueRoot)
-                    .appendingPathComponent("project.fcpxml")
+                    .appendingPathComponent("project.finalier")
                 if item.hasIndividualProject, !fm.fileExists(atPath: editing.path), fm.fileExists(atPath: previousEditing.path) {
                     let editedProofs = try BatchCaptionQueueProjectProofs.capture(at: previousEditing, fileManager: fm)
                     try copyNativeProject(from: previousEditing, to: editing.deletingLastPathComponent(), proofs: editedProofs)
                 }
                 let projectPath = item.hasIndividualProject && fm.fileExists(atPath: editing.path) ? editingRelative
-                    : (item.hasProjectSnapshot ? relative + "/project.fcpxml" : nil)
+                    : (item.hasProjectSnapshot ? relative + "/project.finalier" : nil)
                 children.append(TaptionCollectionChild(id: item.id, title: item.displayName,
                     projectRelativePath: projectPath, editGeneration: item.editGeneration ?? 0,
                     analysisGeneration: item.analysisGeneration ?? 0, settingsFingerprint: item.settingsFingerprint))
@@ -318,20 +317,21 @@ nonisolated enum BatchCaptionCollectionStore {
         let accessed = folder.startAccessingSecurityScopedResource()
         defer { if accessed { folder.stopAccessingSecurityScopedResource() } }
         let target = try contained(editingProjectPath(item), in: folder)
-        guard target.standardizedFileURL == project.resolvingSymlinksInPath().standardizedFileURL else {
+        guard FinalierProjectPaths.canonicalPackageURL(target).path
+                == FinalierProjectPaths.canonicalPackageURL(project.resolvingSymlinksInPath()).path else {
             throw BatchCaptionQueueError.invalidSnapshot
         }
         let receipt = UserEditReceipt(jobID: job.id, itemID: item.id,
             analysisGeneration: item.analysisGeneration ?? 0, savedAt: Date(),
-            projectProof: try BatchCaptionQueueStore.proof(at: target))
-        let marker = try contained(editingProjectPath(item).replacingOccurrences(of: "/project.fcpxml", with: "/user-edit.json"), in: folder)
+            projectProof: try BatchCaptionQueueProjectProofs.packageProof(at: target))
+        let marker = try contained(editingProjectPath(item).replacingOccurrences(of: "/project.finalier", with: "/user-edit.json"), in: folder)
         try JSONEncoder().encode(receipt).write(to: marker, options: .atomic)
         return receipt.savedAt
     }
 
     private static func recoverUserEdit(in item: inout BatchCaptionQueueItem, job: BatchCaptionQueueJob, folder: URL) throws {
         let project = try contained(editingProjectPath(item), in: folder)
-        let marker = try contained(editingProjectPath(item).replacingOccurrences(of: "/project.fcpxml", with: "/user-edit.json"), in: folder)
+        let marker = try contained(editingProjectPath(item).replacingOccurrences(of: "/project.finalier", with: "/user-edit.json"), in: folder)
         guard FileManager.default.fileExists(atPath: marker.path) else { return }
         guard let size = try marker.resourceValues(forKeys: [.fileSizeKey]).fileSize, size < 16_384 else { return }
         let data = try Data(contentsOf: marker)
@@ -339,15 +339,19 @@ nonisolated enum BatchCaptionCollectionStore {
               let receipt = try? JSONDecoder().decode(UserEditReceipt.self, from: data),
               receipt.jobID == job.id, receipt.itemID == item.id,
               receipt.analysisGeneration == (item.analysisGeneration ?? 0),
-              (try? BatchCaptionQueueStore.proof(at: project)) == receipt.projectProof else { return }
+              (try? BatchCaptionQueueProjectProofs.packageProof(at: project)) == receipt.projectProof else { return }
         item.hasUserEdits = true
         item.lastUserEditAt = receipt.savedAt
         item.editGeneration = max(1, item.editGeneration ?? 0)
     }
 
     static func contained(_ relative: String, in folder: URL) throws -> URL {
-        do { return try TaptionContainedPath.resolve(relative, in: folder) }
-        catch { throw BatchCaptionQueueError.invalidSnapshot }
+        do {
+            let url = try TaptionContainedPath.resolve(relative, in: folder)
+            // One spelling for a package URL (no trailing slash) so `URL ==`
+            // agrees across every owner.
+            return FinalierProjectPaths.isPackageURL(url) ? FinalierProjectPaths.canonicalPackageURL(url) : url
+        } catch { throw BatchCaptionQueueError.invalidSnapshot }
     }
 
     private static func checkpointDirectory(_ item: BatchCaptionQueueItem) -> String {
@@ -361,7 +365,11 @@ nonisolated enum BatchCaptionCollectionStore {
     }
 
     private static func legacyCheckpointDirectory(_ item: BatchCaptionQueueItem) -> String {
-        let identity = [item.projectProofs?["project.fcpxml"]?.sha256,
+        let ledgerProof = item.projectProofs?.keys
+            .filter { $0.hasSuffix("/generation.json") }
+            .sorted().last
+            .flatMap { item.projectProofs?[$0] }
+        let identity = [ledgerProof?.sha256,
                         item.srtProof?.sha256, item.movieProof?.sha256].compactMap { $0 }.joined(separator: "-")
         return "children/\(item.id.uuidString)/revisions/\(item.artifactRevisionID?.uuidString ?? "legacy")/\(identity.isEmpty ? "pending" : identity)"
     }
@@ -389,7 +397,7 @@ nonisolated enum BatchCaptionCollectionStore {
     }
 
     private static func editingProjectPath(_ item: BatchCaptionQueueItem) -> String {
-        "children/\(item.id.uuidString)/edits/\(item.analysisGeneration ?? 0)/project.fcpxml"
+        "children/\(item.id.uuidString)/edits/\(item.analysisGeneration ?? 0)/project.finalier"
     }
 
     static func internalEditingDirectory(jobID: UUID, item: BatchCaptionQueueItem, queueRoot: URL) -> URL {
@@ -405,7 +413,7 @@ nonisolated enum BatchCaptionCollectionStore {
         guard item.reanalysisProject != nil || item.reanalysisInputRelativePath != nil else { return }
         guard let relative = item.reanalysisInputRelativePath,
               relative.hasPrefix("children/\(item.id.uuidString)/inputs/"),
-              relative.hasSuffix("/project.fcpxml") else { throw BatchCaptionQueueError.invalidSnapshot }
+              relative.hasSuffix("/project.finalier") else { throw BatchCaptionQueueError.invalidSnapshot }
         let project = try contained(relative, in: folder)
         guard BatchCaptionQueueProjectProofs.validates(item.reanalysisInputProofs, in: project.deletingLastPathComponent()) else {
             throw BatchCaptionQueueError.invalidSnapshot
@@ -423,7 +431,7 @@ nonisolated enum BatchCaptionCollectionStore {
     }
 
     private static func copyCheckpoint(from source: URL, to target: URL, item: BatchCaptionQueueItem) throws {
-        try copyNativeProject(from: source.appendingPathComponent("project.fcpxml"), to: target, proofs: item.projectProofs)
+        try copyNativeProject(from: source.appendingPathComponent("project.finalier"), to: target, proofs: item.projectProofs)
         for (name, proof) in [("captions.srt", item.srtProof), ("captions.mov", item.movieProof)] {
             guard let proof else { continue }
             let original = source.appendingPathComponent(name), destination = target.appendingPathComponent(name)
@@ -445,7 +453,7 @@ nonisolated enum BatchCaptionCollectionStore {
     static func copyNativeProject(from project: URL, to target: URL,
                                           proofs: [String: BatchCaptionQueueFileProof]?) throws {
         let fm = FileManager.default
-        if fm.fileExists(atPath: target.appendingPathComponent("project.fcpxml").path) {
+        if fm.fileExists(atPath: target.appendingPathComponent("project.finalier").path) {
             guard BatchCaptionQueueProjectProofs.validates(proofs, in: target) else { throw BatchCaptionQueueError.outputCollision }
             return
         }
@@ -453,9 +461,7 @@ nonisolated enum BatchCaptionCollectionStore {
         try fm.createDirectory(at: parent, withIntermediateDirectories: true)
         let staging = parent.appendingPathComponent(".collection-" + UUID().uuidString)
         try fm.createDirectory(at: staging, withIntermediateDirectories: true)
-        try fm.copyItem(at: project, to: staging.appendingPathComponent("project.fcpxml"))
-        try fm.copyItem(at: TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: project),
-            to: staging.appendingPathComponent("project.assets"))
+        try fm.copyItem(at: project, to: staging.appendingPathComponent("project.finalier"))
         guard BatchCaptionQueueProjectProofs.validates(proofs, in: staging) else { throw BatchCaptionQueueError.invalidSnapshot }
         try fm.moveItem(at: staging, to: target)
     }

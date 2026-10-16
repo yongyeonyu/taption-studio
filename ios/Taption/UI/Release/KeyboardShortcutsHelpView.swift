@@ -47,7 +47,9 @@ struct KeyboardShortcutsHelpView: View {
                                 sectionView(section)
                             }
                             remappableShortcutSection
-                            customShortcutSection
+                            if Self.showsCustomShortcutSection(for: editorInterfaceSettings) {
+                                customShortcutSection
+                            }
                         }
                         .padding(16)
                     }
@@ -200,6 +202,12 @@ struct KeyboardShortcutsHelpView: View {
         }
     }
 
+    /// The "assigned shortcuts" section has no editing UI of its own, so it is
+    /// shown only when the project actually holds assigned special-button keys.
+    static func showsCustomShortcutSection(for settings: EditorInterfaceSettings) -> Bool {
+        !settings.specialButtonKeyBindings.isEmpty
+    }
+
     private var customShortcutSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(loc("shortcuts.section.custom", "Custom shortcuts").uppercased())
@@ -215,13 +223,6 @@ struct KeyboardShortcutsHelpView: View {
                 .font(.system(size: TaptionTypographyMetrics.bodyFontSize))
                 .foregroundStyle(palette.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
-
-            if editorInterfaceSettings.specialButtonKeyBindings.isEmpty {
-                Text(loc("shortcuts.guide.custom.empty", ""))
-                    .font(.system(size: TaptionTypographyMetrics.bodyFontSize))
-                    .foregroundStyle(palette.secondaryText)
-                    .accessibilityIdentifier("label.keyboard_shortcuts.custom.empty")
-            }
 
             ForEach(editorInterfaceSettings.specialButtonKeyBindings) { binding in
                 VStack(alignment: .leading, spacing: 8) {

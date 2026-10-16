@@ -198,7 +198,7 @@ nonisolated struct SpeakerVoiceProfileStore: Sendable {
             ?? fileManager.urls(for: .cachesDirectory, in: .userDomainMask).first
             ?? fileManager.temporaryDirectory
         return applicationSupportDirectory
-            .appendingPathComponent("Taption", isDirectory: true)
+            .appendingPathComponent("FINALiER", isDirectory: true)
             .appendingPathComponent("Speakers", isDirectory: true)
     }
 

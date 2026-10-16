@@ -1,97 +1,17 @@
 import Foundation
+import TaptionFinalierPackageIO
 import TaptionProjectFormatKit
 import Testing
 @testable import Taption
 
-/// Owner V1: on-disk rename / duplicate of a managed `.fcpxml` project.
-///
-/// The fixture mirrors the REAL disk shape `TaptionFCPXMLProjectWriter`
-/// produces: the project file is FCPXML (XML, not JSON), and the assets
-/// directory carries `manifest.json` (schema `taption.fcpxml_project_assets.v1`),
-/// the stem-derived canonical `<stem>.srt`, `taption-project.json`, and
-/// per-track files under `subtitles/`. The previous fixture wrote JSON into
-/// the `.fcpxml`, which let a JSON-parse of the XML project file pass in
-/// tests while throwing on every real project — hiding the owner-reported
-/// "rename does nothing" defect. Runs device-free in a temp directory.
+/// Rename / duplicate / memo of managed `.finalier` packages. Identity is the
+/// package's `projectID`, so rename is one directory rename and duplicate mints
+/// a new identity with the head generation only.
 struct LocalAISSProjectStoreRenameDuplicateTests {
-    private typealias FrameStore = AISSProjectTimelineFrameSidecarStore
-
-    private func restoreFrames(_ projectURL: URL) throws -> FrameStore.Hydrated {
-        let outcome = FrameStore.restore(projectURL: projectURL,
-            expectedProjectIdentity: projectURL.lastPathComponent,
-            canonicalFCPXMLData: try Data(contentsOf: projectURL),
-            canonicalSRTData: try Data(contentsOf: TaptionFCPXMLProjectWriter.srtSidecarURL(for: projectURL)))
-        guard case .restored(let hydrated) = outcome else {
-            Issue.record("Frame sidecar restore failed: \(outcome)")
-            throw CocoaError(.fileReadCorruptFile)
-        }
-        return hydrated
-    }
-
-    private func addFrameSnapshot(to projectURL: URL) throws -> FrameStore.Hydrated {
-        let fps = FrameStore.RationalRate(numerator: 60_000, denominator: 1_001)
-        let filler = TaptionTimelineFillerState(clips: [.init(edge: .trailing,
-            startFrame: 600, endFrame: 660, fps: fps.framesPerSecond, canvasWidth: 1920, canvasHeight: 1080)])
-        #expect(FrameStore.save(
-            subtitleRecords: [.init(id: UUID().uuidString, index: 1, startFrame: 10, endFrame: 60,
-                text: "Reviewed speech", speaker: "Narrator", isGap: false, source: "importedFile")],
-            clipRecords: [.init(id: "photo-clip", trackID: "video", trackType: "video", trackOrder: 0,
-                order: 0, kind: "video", sourceInstanceID: "photo-instance", sourceRef: "ph:///fixture/L0/001",
-                displayName: "Original", timelineStartFrame: 0, timelineEndFrame: 600,
-                sourceStartFrame: 120, sourceEndFrame: 720, sourceMediaFrameCount: 1200,
-                sourceFPS: fps, sourceWidth: 1920, sourceHeight: 1080)],
-            timelineFillerState: filler, fps: fps, totalFrames: 660,
-            canonicalFCPXMLData: try Data(contentsOf: projectURL),
-            canonicalSRTData: try Data(contentsOf: TaptionFCPXMLProjectWriter.srtSidecarURL(for: projectURL)),
-            saveGeneration: 7, projectIdentity: projectURL.lastPathComponent, projectURL: projectURL))
-        return try restoreFrames(projectURL)
-    }
-
-    @Test func renameAndDuplicatePreserveVerifiedNativeFrameSnapshot() throws {
-        for duplicate in [false, true] {
-            let directory = makeTempProjectDirectory()
-            defer { try? FileManager.default.removeItem(at: directory.deletingLastPathComponent()) }
-            let store = LocalAISSProjectStore(projectDirectoryURL: directory)
-            let original = try writeProject(stem: "Original", in: directory)
-            let before = try addFrameSnapshot(to: original)
-            let changed = try #require(try duplicate ? store.duplicateProject(at: original)
-                : store.renameProject(at: original, to: "Reviewed final"))
-            let after = try restoreFrames(changed)
-            #expect(after.subtitles == before.subtitles)
-            #expect(after.clips == before.clips)
-            #expect(after.manifest.projectIdentity == changed.lastPathComponent)
-            #expect(after.manifest.saveGeneration == before.manifest.saveGeneration)
-            #expect(after.manifest.fps == before.manifest.fps)
-            #expect(after.manifest.totalFrames == before.manifest.totalFrames)
-            #expect(after.manifest.timelineFillerState == before.manifest.timelineFillerState)
-            #expect(after.manifest.canonicalFCPXMLSHA256 == before.manifest.canonicalFCPXMLSHA256)
-            #expect(after.manifest.canonicalSRTSHA256 == before.manifest.canonicalSRTSHA256)
-            if duplicate { #expect(try restoreFrames(original) == before) }
-            else { #expect(!FileManager.default.fileExists(atPath: original.path)) }
-        }
-    }
-
-    @Test func corruptFrameSnapshotCannotBeReboundByRenameOrDuplicate() throws {
-        let directory = makeTempProjectDirectory()
-        defer { try? FileManager.default.removeItem(at: directory.deletingLastPathComponent()) }
-        let store = LocalAISSProjectStore(projectDirectoryURL: directory)
-        let original = try writeProject(stem: "Original", in: directory)
-        _ = try addFrameSnapshot(to: original)
-        let payload = FrameStore.clipSidecarURL(projectURL: original)
-        try Data("corrupted".utf8).write(to: payload)
-        #expect(throws: (any Error).self) { try store.renameProject(at: original, to: "Renamed") }
-        #expect(throws: (any Error).self) { try store.duplicateProject(at: original) }
-        #expect(try Data(contentsOf: payload) == Data("corrupted".utf8))
-        #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path) == ["Original"])
-        #expect(try String(contentsOf: original, encoding: .utf8) == Self.fixtureXML)
-    }
-
-    private final class FailingFrameMoveManager: FileManager, @unchecked Sendable {
+    private final class FailingMoveManager: FileManager, @unchecked Sendable {
         var hasFailed = false
         override func moveItem(at source: URL, to destination: URL) throws {
-            if !hasFailed, source.path.contains(".frame-identity-"),
-               source.deletingLastPathComponent().pathExtension == "assets",
-               source.lastPathComponent == FrameStore.clipSidecarFilename {
+            if !hasFailed {
                 hasFailed = true
                 throw CocoaError(.fileWriteNoPermission)
             }
@@ -99,181 +19,58 @@ struct LocalAISSProjectStoreRenameDuplicateTests {
         }
     }
 
-    @Test func failedFrameIdentityCommitRestoresOriginalProjectAndNames() throws {
-        let directory = makeTempProjectDirectory()
-        defer { try? FileManager.default.removeItem(at: directory.deletingLastPathComponent()) }
-        let fileManager = FailingFrameMoveManager()
-        let store = LocalAISSProjectStore(projectDirectoryURL: directory, fileManager: fileManager)
-        let original = try writeProject(stem: "Original", in: directory)
-        let before = try addFrameSnapshot(to: original)
-        #expect(throws: (any Error).self) { try store.renameProject(at: original, to: "Renamed") }
-        #expect(fileManager.hasFailed)
-        #expect(try restoreFrames(original) == before)
-        #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path) == ["Original"])
-        let assets = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: original)
-        #expect(FileManager.default.fileExists(atPath: assets.appendingPathComponent("Original.srt").path))
-        #expect(!FileManager.default.fileExists(atPath: assets.appendingPathComponent("Renamed.srt").path))
+    private func projectID(_ url: URL) throws -> UUID {
+        try FinalierPackage(url: url).readManifest().projectID
     }
 
-    @Test func failedStemRenameRestoresFilesAlreadyMoved() throws {
-        let directory = makeTempProjectDirectory()
-        defer { try? FileManager.default.removeItem(at: directory.deletingLastPathComponent()) }
+    @Test func renameKeepsIdentityGenerationsAndWorkingSet() throws {
+        let directory = try FinalierTestSupport.makeProjectDirectory()
+        defer { FinalierTestSupport.removeProjectDirectory(directory) }
         let store = LocalAISSProjectStore(projectDirectoryURL: directory)
-        let original = try writeProject(stem: "Original", in: directory)
-        let before = try addFrameSnapshot(to: original)
-        let assets = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: original)
-        try Data("old backup".utf8).write(to: assets.appendingPathComponent("Original.backup.srt"))
-        try Data("existing asset".utf8).write(to: assets.appendingPathComponent("Renamed.backup.srt"))
-        #expect(throws: (any Error).self) { try store.renameProject(at: original, to: "Renamed") }
-        #expect(try restoreFrames(original) == before)
-        #expect(try Data(contentsOf: assets.appendingPathComponent("Original.backup.srt")) == Data("old backup".utf8))
-        #expect(try Data(contentsOf: assets.appendingPathComponent("Renamed.backup.srt")) == Data("existing asset".utf8))
-    }
+        let original = directory.appendingPathComponent("My Project.finalier", isDirectory: true)
+        try FinalierTestSupport.publishProject(at: original, text: "Keep me")
+        let identity = try projectID(original)
+        let workingBefore = FinalierProjectPaths.workingDirectory(for: original)
+        try Data("vad".utf8).write(to: workingBefore.appendingPathComponent("waveform-vad.tpwvad"))
 
-    private static let fixtureXML = """
-    <?xml version="1.0" encoding="UTF-8"?>
-    <!DOCTYPE fcpxml>
-    <fcpxml version="1.10">
-      <resources>
-        <asset id="r2" name="video">
-          <media-rep kind="original-media" src="video.mov"/>
-        </asset>
-      </resources>
-    </fcpxml>
-    """
+        let newURL = try #require(try store.renameProject(at: original, to: "Renamed Project"))
 
-    private func makeTempProjectDirectory() -> URL {
-        FileManager.default.temporaryDirectory
-            .appendingPathComponent("local-project-rename-\(UUID().uuidString)", isDirectory: true)
-            .appendingPathComponent("project", isDirectory: true)
-    }
-
-    @discardableResult
-    private func writeProject(stem: String, in directory: URL) throws -> URL {
-        let fileManager = FileManager.default
-        try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
-        let projectFolder = directory.appendingPathComponent(stem, isDirectory: true)
-        try fileManager.createDirectory(at: projectFolder, withIntermediateDirectories: false)
-        let projectURL = projectFolder.appendingPathComponent("\(stem).fcpxml")
-        try Self.fixtureXML.write(to: projectURL, atomically: true, encoding: .utf8)
-
-        let assets = projectFolder.appendingPathComponent("\(stem).assets", isDirectory: true)
-        let subtitles = assets.appendingPathComponent("subtitles", isDirectory: true)
-        try fileManager.createDirectory(at: subtitles, withIntermediateDirectories: true)
-        let canonicalSRT = assets.appendingPathComponent("\(stem).srt")
-        try "1\n00:00:00,000 --> 00:00:01,000\nHello\n".write(
-            to: canonicalSRT,
-            atomically: true,
-            encoding: .utf8
-        )
-        try #"{"schema":"fixture-sidecar"}"#.write(
-            to: SubtitleMetadataSidecar.sidecarURL(forSRTURL: canonicalSRT),
-            atomically: true,
-            encoding: .utf8
-        )
-        try "1\n00:00:00,000 --> 00:00:01,000\nTrack\n".write(
-            to: subtitles.appendingPathComponent("final.srt"),
-            atomically: true,
-            encoding: .utf8
-        )
-        try #"{"schema":"fixture"}"#.write(
-            to: assets.appendingPathComponent("taption-project.json"),
-            atomically: true,
-            encoding: .utf8
-        )
-
-        let manifest = TaptionProjectAssetManifest(
-            projectFilename: "\(stem).fcpxml",
-            policyVersion: "fixture-policy",
-            policySHA256: "fixture-sha",
-            entries: [
-                TaptionProjectAssetManifest.Entry(
-                    relativePath: "../\(stem).fcpxml",
-                    role: "canonical_fcpxml",
-                    sha256: "aa",
-                    byteSize: 1
-                ),
-                TaptionProjectAssetManifest.Entry(
-                    relativePath: "\(stem).srt",
-                    role: "canonical_srt",
-                    sha256: "bb",
-                    byteSize: 2
-                ),
-                TaptionProjectAssetManifest.Entry(
-                    relativePath: "taption-project.json",
-                    role: "taption_project_state",
-                    sha256: "cc",
-                    byteSize: 3
-                )
-            ]
-        )
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try encoder.encode(manifest).write(
-            to: assets.appendingPathComponent("manifest.json"),
-            options: .atomic
-        )
-        return projectURL
-    }
-
-    private func manifest(forProjectAt projectURL: URL) throws -> TaptionProjectAssetManifest {
-        let manifestURL = TaptionFCPXMLProjectWriter.manifestURL(for: projectURL)
-        let data = try Data(contentsOf: manifestURL)
-        return try JSONDecoder().decode(TaptionProjectAssetManifest.self, from: data)
-    }
-
-    @Test func renameMovesFileAssetsAndStemSidecarsAndRewritesManifest() throws {
-        let directory = makeTempProjectDirectory()
-        defer { try? FileManager.default.removeItem(at: directory.deletingLastPathComponent()) }
-        let store = LocalAISSProjectStore(projectDirectoryURL: directory)
-        let original = try writeProject(stem: "My Project", in: directory)
-
-        let renamed = try store.renameProject(at: original, to: "Renamed Project")
-
-        let newURL = try #require(renamed)
-        #expect(newURL.lastPathComponent == "Renamed Project.fcpxml")
-        #expect(newURL.deletingLastPathComponent().lastPathComponent == "Renamed Project")
+        #expect(newURL.lastPathComponent == "Renamed Project.finalier")
         #expect(!FileManager.default.fileExists(atPath: original.path))
-        #expect(!FileManager.default.fileExists(
-            atPath: directory.appendingPathComponent("My Project").path
-        ))
-        #expect(FileManager.default.fileExists(atPath: newURL.path))
+        #expect(try projectID(newURL) == identity)
+        // The app-private working set followed the rename (checked before any
+        // open, because open rebuilds the working set from the generation).
+        let workingAfter = FinalierProjectPaths.workingDirectory(for: newURL)
+        #expect(workingAfter != workingBefore)
+        #expect(try Data(contentsOf: workingAfter.appendingPathComponent("waveform-vad.tpwvad"))
+            == Data("vad".utf8))
+        let reopened = try FinalierProjectStore.open(url: newURL)
+        #expect(reopened.generation.sequence == 1)
+        #expect(reopened.decoded.subtitles.records.map(\.text) == ["Keep me"])
+        FinalierProjectPaths.removeState(for: newURL)
+    }
 
-        // The FCPXML content moved byte-for-byte — no parsing, no rewrite.
-        #expect(try String(contentsOf: newURL, encoding: .utf8) == Self.fixtureXML)
+    @Test func aFailedRenameLeavesTheOriginalPackageUntouched() throws {
+        let directory = try FinalierTestSupport.makeProjectDirectory()
+        defer { FinalierTestSupport.removeProjectDirectory(directory) }
+        let manager = FailingMoveManager()
+        let store = LocalAISSProjectStore(projectDirectoryURL: directory, fileManager: manager)
+        let original = directory.appendingPathComponent("Original.finalier", isDirectory: true)
+        try FinalierTestSupport.publishProject(at: original)
 
-        // Stem-derived canonical SRT was renamed with the project; fixed-name
-        // and per-track files stayed put.
-        let newAssets = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: newURL)
-        let renamedSRT = newAssets.appendingPathComponent("Renamed Project.srt")
-        let oldSRT = newAssets.appendingPathComponent("My Project.srt")
-        #expect(FileManager.default.fileExists(atPath: renamedSRT.path))
-        #expect(!FileManager.default.fileExists(atPath: oldSRT.path))
-        #expect(FileManager.default.fileExists(
-            atPath: SubtitleMetadataSidecar.sidecarURL(forSRTURL: renamedSRT).path
-        ))
-        #expect(!FileManager.default.fileExists(
-            atPath: SubtitleMetadataSidecar.sidecarURL(forSRTURL: oldSRT).path
-        ))
-        #expect(FileManager.default.fileExists(atPath: newAssets.appendingPathComponent("subtitles/final.srt").path))
-        #expect(FileManager.default.fileExists(atPath: newAssets.appendingPathComponent("taption-project.json").path))
+        #expect(throws: (any Error).self) { try store.renameProject(at: original, to: "Renamed") }
 
-        // Manifest name fields follow the new stem; roles and hashes survive.
-        let rewritten = try manifest(forProjectAt: newURL)
-        #expect(rewritten.projectFilename == "Renamed Project.fcpxml")
-        #expect(rewritten.entries.map(\.relativePath) == [
-            "../Renamed Project.fcpxml",
-            "Renamed Project.srt",
-            "taption-project.json"
-        ])
-        #expect(rewritten.entries.map(\.sha256) == ["aa", "bb", "cc"])
+        #expect(manager.hasFailed)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path) == ["Original.finalier"])
+        #expect(try FinalierProjectStore.open(url: original).generation.sequence == 1)
     }
 
     @Test func renameToSameNameIsANoOp() throws {
-        let directory = makeTempProjectDirectory()
-        defer { try? FileManager.default.removeItem(at: directory.deletingLastPathComponent()) }
+        let directory = try FinalierTestSupport.makeProjectDirectory()
+        defer { FinalierTestSupport.removeProjectDirectory(directory) }
         let store = LocalAISSProjectStore(projectDirectoryURL: directory)
-        let original = try writeProject(stem: "Stable", in: directory)
+        let original = directory.appendingPathComponent("Stable.finalier", isDirectory: true)
+        try FinalierTestSupport.publishProject(at: original)
 
         let result = try store.renameProject(at: original, to: "Stable")
 
@@ -282,92 +79,100 @@ struct LocalAISSProjectStoreRenameDuplicateTests {
     }
 
     @Test func renameAvoidsCollidingWithAnExistingProject() throws {
-        let directory = makeTempProjectDirectory()
-        defer { try? FileManager.default.removeItem(at: directory.deletingLastPathComponent()) }
+        let directory = try FinalierTestSupport.makeProjectDirectory()
+        defer { FinalierTestSupport.removeProjectDirectory(directory) }
         let store = LocalAISSProjectStore(projectDirectoryURL: directory)
-        try writeProject(stem: "Taken", in: directory)
-        let original = try writeProject(stem: "Source", in: directory)
+        let taken = directory.appendingPathComponent("Taken.finalier", isDirectory: true)
+        try FinalierTestSupport.publishProject(at: taken, text: "taken")
+        let original = directory.appendingPathComponent("Source.finalier", isDirectory: true)
+        try FinalierTestSupport.publishProject(at: original, text: "source")
 
-        let renamed = try store.renameProject(at: original, to: "Taken")
+        let newURL = try #require(try store.renameProject(at: original, to: "Taken"))
 
-        let newURL = try #require(renamed)
-        // The existing "Taken" project is untouched; the rename lands on a
-        // suffixed stem instead of clobbering it.
-        #expect(newURL.lastPathComponent != "Taken.fcpxml")
-        #expect(FileManager.default.fileExists(
-            atPath: directory.appendingPathComponent("Taken/Taken.fcpxml").path
-        ))
-        #expect(FileManager.default.fileExists(atPath: newURL.path))
-        #expect(newURL.deletingLastPathComponent().deletingLastPathComponent() == directory)
+        #expect(newURL.lastPathComponent != "Taken.finalier")
+        #expect(try FinalierProjectStore.open(url: taken).decoded.subtitles.records.map(\.text) == ["taken"])
+        #expect(try FinalierProjectStore.open(url: newURL).decoded.subtitles.records.map(\.text) == ["source"])
+        #expect(newURL.deletingLastPathComponent() == directory)
     }
 
-    @Test func duplicateCopiesFileAndAssetsUnderNewNameAndKeepsOriginal() throws {
-        let directory = makeTempProjectDirectory()
-        defer { try? FileManager.default.removeItem(at: directory.deletingLastPathComponent()) }
+    @Test func duplicateMintsAnIndependentIdentityWithTheHeadGenerationOnly() throws {
+        let directory = try FinalierTestSupport.makeProjectDirectory()
+        defer { FinalierTestSupport.removeProjectDirectory(directory) }
         let store = LocalAISSProjectStore(projectDirectoryURL: directory)
-        let original = try writeProject(stem: "Original", in: directory)
+        let original = directory.appendingPathComponent("Original.finalier", isDirectory: true)
+        try FinalierTestSupport.publishProject(at: original, text: "v1")
+        try FinalierTestSupport.publishProject(at: original, text: "v2")
 
-        let duplicated = try store.duplicateProject(at: original)
+        let copyURL = try #require(try store.duplicateProject(at: original))
 
-        let copyURL = try #require(duplicated)
-        // Original is fully preserved, canonical SRT included.
-        #expect(FileManager.default.fileExists(atPath: original.path))
-        let originalAssets = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: original)
-        #expect(FileManager.default.fileExists(atPath: originalAssets.appendingPathComponent("Original.srt").path))
-        #expect(FileManager.default.fileExists(atPath: originalAssets.appendingPathComponent("subtitles/final.srt").path))
-
-        // Copy exists with its own assets tree, re-stemmed SRT and manifest.
-        #expect(copyURL.lastPathComponent == "Original copy.fcpxml")
-        #expect(copyURL.deletingLastPathComponent().lastPathComponent == "Original copy")
-        let copyAssets = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: copyURL)
-        #expect(FileManager.default.fileExists(atPath: copyAssets.appendingPathComponent("Original copy.srt").path))
-        #expect(FileManager.default.fileExists(atPath: copyAssets.appendingPathComponent("subtitles/final.srt").path))
-        let copyManifest = try manifest(forProjectAt: copyURL)
-        #expect(copyManifest.projectFilename == "Original copy.fcpxml")
-        #expect(copyManifest.entries.map(\.relativePath).contains("Original copy.srt"))
+        #expect(copyURL.lastPathComponent == "Original copy.finalier")
+        #expect(try projectID(copyURL) != projectID(original))
+        let copy = try FinalierProjectStore.open(url: copyURL)
+        #expect(copy.generation.sequence == 1)
+        #expect(copy.decoded.subtitles.records.map(\.text) == ["v2"])
+        let source = try FinalierProjectStore.open(url: original)
+        #expect(source.generation.sequence == 2)
+        #expect(source.decoded.subtitles.records.map(\.text) == ["v2"])
+        FinalierProjectPaths.removeState(for: copyURL)
     }
 
     @Test func duplicatingTwiceProducesDistinctSuffixedCopies() throws {
-        let directory = makeTempProjectDirectory()
-        defer { try? FileManager.default.removeItem(at: directory.deletingLastPathComponent()) }
+        let directory = try FinalierTestSupport.makeProjectDirectory()
+        defer { FinalierTestSupport.removeProjectDirectory(directory) }
         let store = LocalAISSProjectStore(projectDirectoryURL: directory)
-        let original = try writeProject(stem: "Clip", in: directory)
+        let original = directory.appendingPathComponent("Clip.finalier", isDirectory: true)
+        try FinalierTestSupport.publishProject(at: original)
 
         let first = try #require(try store.duplicateProject(at: original))
         let second = try #require(try store.duplicateProject(at: original))
 
-        #expect(first.lastPathComponent == "Clip copy.fcpxml")
+        #expect(first.lastPathComponent == "Clip copy.finalier")
         #expect(second.lastPathComponent != first.lastPathComponent)
-        #expect(FileManager.default.fileExists(atPath: first.path))
-        #expect(FileManager.default.fileExists(atPath: second.path))
+        #expect(try Set([projectID(original), projectID(first), projectID(second)]).count == 3)
+        FinalierProjectPaths.removeState(for: first)
+        FinalierProjectPaths.removeState(for: second)
     }
 
-    @Test func editRenamesProjectAndPersistsNormalizedMemo() throws {
-        let directory = makeTempProjectDirectory()
-        defer { try? FileManager.default.removeItem(at: directory.deletingLastPathComponent()) }
+    @Test func editRenamesProjectAndPersistsNormalizedMemoAsOneGeneration() throws {
+        let directory = try FinalierTestSupport.makeProjectDirectory()
+        defer { FinalierTestSupport.removeProjectDirectory(directory) }
         let store = LocalAISSProjectStore(projectDirectoryURL: directory)
-        let original = try writeProject(stem: "Original", in: directory)
+        let original = directory.appendingPathComponent("Original.finalier", isDirectory: true)
+        try FinalierTestSupport.publishProject(at: original)
 
         let edited = try #require(try store.editProject(
-            at: original,
-            title: "Edited",
-            memo: "  First line\r\nSecond line  "
+            at: original, title: "Edited", memo: "  First line\r\nSecond line  "
         ))
 
-        #expect(edited.lastPathComponent == "Edited.fcpxml")
+        #expect(edited.lastPathComponent == "Edited.finalier")
         #expect(store.projectBrowserMemo(for: edited) == "First line\nSecond line")
         #expect(store.projectBrowserMemo(for: original) == nil)
+        #expect(try FinalierProjectStore.open(url: edited).generation.sequence == 2)
     }
 
     @Test func duplicateCarriesProjectBrowserMemo() throws {
-        let directory = makeTempProjectDirectory()
-        defer { try? FileManager.default.removeItem(at: directory.deletingLastPathComponent()) }
+        let directory = try FinalierTestSupport.makeProjectDirectory()
+        defer { FinalierTestSupport.removeProjectDirectory(directory) }
         let store = LocalAISSProjectStore(projectDirectoryURL: directory)
-        let original = try writeProject(stem: "Original", in: directory)
+        let original = directory.appendingPathComponent("Original.finalier", isDirectory: true)
+        try FinalierTestSupport.publishProject(at: original)
         _ = try store.editProject(at: original, title: "Original", memo: "Keep this memo")
 
         let duplicate = try #require(try store.duplicateProject(at: original))
 
         #expect(store.projectBrowserMemo(for: duplicate) == "Keep this memo")
+        FinalierProjectPaths.removeState(for: duplicate)
+    }
+
+    @Test func legacyDocumentsAreNeverRenamedOrDuplicated() throws {
+        let directory = try FinalierTestSupport.makeProjectDirectory()
+        defer { FinalierTestSupport.removeProjectDirectory(directory) }
+        let store = LocalAISSProjectStore(projectDirectoryURL: directory)
+        let legacy = directory.appendingPathComponent("Old.fcpxml")
+        try Data("<fcpxml/>".utf8).write(to: legacy)
+
+        #expect(try store.renameProject(at: legacy, to: "New") == nil)
+        #expect(try store.duplicateProject(at: legacy) == nil)
+        #expect(try String(contentsOf: legacy, encoding: .utf8) == "<fcpxml/>")
     }
 }

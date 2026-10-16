@@ -281,6 +281,11 @@ nonisolated enum HomeRecentProjectMetadataResolver {
         fileManager: FileManager
     ) -> Date? {
         guard !path.isEmpty else { return nil }
+        // A package's durable "saved at" is its head generation's save time.
+        if FinalierProjectPaths.isPackageURL(URL(fileURLWithPath: path)),
+           let head = FinalierProjectStore.lightHead(of: URL(fileURLWithPath: path)) {
+            return head.modifiedAt
+        }
         guard let attributes = try? fileManager.attributesOfItem(atPath: path) else { return nil }
         return attributes[.modificationDate] as? Date
     }

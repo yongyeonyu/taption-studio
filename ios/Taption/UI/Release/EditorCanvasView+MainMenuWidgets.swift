@@ -212,6 +212,9 @@ extension EditorCanvasView {
             onEraseClipSegment: performPlayheadEraseClip,
             onEraseSubtitleSegment: performPlayheadEraseSubtitle,
             onEraserTargetChanged: { target in
+                onApplyEditorInterfaceSettings(
+                    editorInterfaceSettings.updatingPlayheadEraserTarget(target)
+                )
                 let message = target == .clip
                     ? AppUIStrings.eraserDeleteClipSegmentTitle
                     : AppUIStrings.eraserDeleteSubtitleSegmentTitle
@@ -315,7 +318,11 @@ extension EditorCanvasView {
         case .startDirectInput(let targetSegmentID):
             beginDirectVoiceInputMode(targetSegmentID: targetSegmentID)
         case .noTarget:
-            break
+            let message = VoiceInputMenuContextResolver.noTargetStatusMessage(
+                subtitles: timelineSubtitles
+            )
+            EditorStatusEventCenter.post(message)
+            presentCenterToast(message)
         }
     }
 

@@ -118,7 +118,7 @@ enum TaptionDiagnosticsLogPackageBuilder {
         fileManager: FileManager
     ) -> String {
         var lines: [String] = [
-            "# Taption Diagnostics Log Package",
+            "# FINALiER Diagnostics Log Package",
             "generated_at=\(AutomationLogger.timestampString(from: now))",
             "commit_sha=\(BuildInfo.commitSHA)",
             "build_tag=\(BuildInfo.buildTag)",
@@ -533,7 +533,7 @@ enum TaptionExternalBugReportPackageBuilder {
             directoryByteSize(at: $0.deletingLastPathComponent(), fileManager: fileManager)
         }
         var lines = [
-            "# Taption External Support Report",
+            "# FINALiER External Support Report",
             "schema=taption.external-support.v1",
             "generated_at=\(AutomationLogger.timestampString(from: now))",
             "covered_seconds=\(Int(TaptionExternalBugReportPolicy.coveredTime))",
@@ -643,7 +643,7 @@ nonisolated enum TaptionDiagnosticsLogICloudExporter {
         var errorDescription: String? {
             switch self {
             case .iCloudUnavailable:
-                return "iCloud Drive is unavailable. Check iCloud Drive is enabled for Taption on this iPad."
+                return "iCloud Drive is unavailable. Check iCloud Drive is enabled for FINALiER on this iPad."
             }
         }
     }

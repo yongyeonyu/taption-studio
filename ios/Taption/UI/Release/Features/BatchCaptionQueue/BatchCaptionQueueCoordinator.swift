@@ -221,7 +221,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
             guard FileManager.default.fileExists(atPath: subtitleProjectDirectoryURL.path, isDirectory: &directory),
                   directory.boolValue else { throw BatchCaptionQueueError.stageFailed(BatchCaptionQueueStrings.projectFolderUnavailable) }
             snapshot.collectionFolder = .init(url: subtitleProjectDirectoryURL.appendingPathComponent(
-                "TaptionCollection-" + job.id.uuidString, isDirectory: true))
+                "FINALiERCollection-" + job.id.uuidString, isDirectory: true))
         }
         return snapshot
     }
@@ -461,7 +461,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
             updated.folderAccesses.append(.init(url: url))
             updated.photosOutputFolder = .init(url: url)
             if needsCollection {
-                let destination = url.appendingPathComponent("TaptionCollection-" + previous.id.uuidString)
+                let destination = url.appendingPathComponent("FINALiERCollection-" + previous.id.uuidString)
                 try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
                 updated.collectionFolder = .init(url: destination)
             }
@@ -607,7 +607,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
             stage = "create_group_folder"
             trace.log(stage)
             var updated = previous
-            let destination = selectedFolder.appendingPathComponent("TaptionCollection-" + previous.id.uuidString)
+            let destination = selectedFolder.appendingPathComponent("FINALiERCollection-" + previous.id.uuidString)
             // Capture the bookmark after the granted child directory exists.
             try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
             updated.collectionFolder = .init(url: destination)
@@ -723,7 +723,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         if let collection = job.collectionFolder {
             guard let folder = try? collection.resolve(),
                   let path = try? BatchCaptionQueueStore.relativeProjectPath(file: editedProject, directory: folder),
-                  path.hasPrefix("children/\(id.uuidString)/inputs/"), path.hasSuffix("/project.fcpxml"),
+                  path.hasPrefix("children/\(id.uuidString)/inputs/"), path.hasSuffix("/project.finalier"),
                   inputProofs != nil else { message = BatchCaptionQueueStrings.unavailable; return }
             relative = path
         } else { relative = nil }
@@ -827,7 +827,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         if job.collectionFolder == nil {
             creationTrace?.log("create_group_folder")
             let folder = subtitleProjectDirectoryURL.appendingPathComponent(
-                "TaptionCollection-" + job.id.uuidString, isDirectory: true)
+                "FINALiERCollection-" + job.id.uuidString, isDirectory: true)
             var isDirectory: ObjCBool = false
             if FileManager.default.fileExists(atPath: folder.path, isDirectory: &isDirectory) {
                 guard isDirectory.boolValue else {
