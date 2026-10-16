@@ -182,7 +182,14 @@ struct NLEClipTransitionTests {
             .crossZoom,
             .blurDissolve,
             .lumaFade,
-            .circleIris
+            .circleIris,
+            .reveal,
+            .splitWipe,
+            .boxIris,
+            .diagonalWipe
+        ])
+        #expect(NLEClipTransition.Kind.allCases.map(\.rawValue).suffix(4) == [
+            "reveal", "splitWipe", "boxIris", "diagonalWipe"
         ])
         #expect(NLEClipTransition.AudioMode.allCases == [.none, .equalPower])
 

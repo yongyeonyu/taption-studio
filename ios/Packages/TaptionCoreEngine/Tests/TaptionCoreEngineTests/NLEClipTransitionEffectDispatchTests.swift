@@ -3,12 +3,12 @@ import Testing
 
 @Suite("NLE transition effect dispatch")
 struct NLEClipTransitionEffectDispatchTests {
-    @Test func completeBrowserRegistryHasNineDistinctExecutableDefinitions() {
+    @Test func completeBrowserRegistryHasThirteenDistinctExecutableDefinitions() {
         let descriptors = NLETransitionEffectDispatch.allEffectDescriptors
 
-        #expect(descriptors.count == 9)
-        #expect(Set(descriptors.map(\.kind)).count == 9)
-        #expect(Set(descriptors.map(\.videoStrategy)).count == 9)
+        #expect(descriptors.count == 13)
+        #expect(Set(descriptors.map(\.kind)).count == 13)
+        #expect(Set(descriptors.map(\.videoStrategy)).count == 13)
         #expect(descriptors.allSatisfy { $0.supportsEqualPowerAudio })
     }
 

@@ -212,7 +212,8 @@ public enum NLETransitionEffectDispatch {
         case .dissolve:
             return .dissolve
         case .dipToColor, .linearWipe, .push, .slide, .crossZoom,
-             .blurDissolve, .lumaFade, .circleIris:
+             .blurDissolve, .lumaFade, .circleIris, .reveal, .splitWipe,
+             .boxIris, .diagonalWipe:
             // Legacy consumers understand only opacity-based dissolve. Keep
             // every newer known effect fail-closed until they consume the
             // descriptor API below.
@@ -306,6 +307,10 @@ public struct NLETransitionVideoStrategy: RawRepresentable, Codable,
     public static let blurDissolve = Self(uncheckedRawValue: "blurDissolve")
     public static let lumaFade = Self(uncheckedRawValue: "lumaFade")
     public static let circleIris = Self(uncheckedRawValue: "circleIris")
+    public static let reveal = Self(uncheckedRawValue: "reveal")
+    public static let splitWipe = Self(uncheckedRawValue: "splitWipe")
+    public static let boxIris = Self(uncheckedRawValue: "boxIris")
+    public static let diagonalWipe = Self(uncheckedRawValue: "diagonalWipe")
 
     public init?(rawValue: String) {
         guard !rawValue.isEmpty else { return nil }
@@ -399,6 +404,28 @@ public extension NLETransitionEffectDispatch {
                 parameter("reverse", "false"),
                 parameter("softness", "0.02")
             ])
+        case .reveal:
+            return descriptor(kind, .reveal, [
+                parameter("direction", "left"),
+                parameter("easing", "smooth")
+            ])
+        case .splitWipe:
+            return descriptor(kind, .splitWipe, [
+                parameter("orientation", "vertical"),
+                parameter("reverse", "false"),
+                parameter("softness", "0")
+            ])
+        case .boxIris:
+            return descriptor(kind, .boxIris, [
+                parameter("centerX", "0.5"),
+                parameter("centerY", "0.5"),
+                parameter("reverse", "false")
+            ])
+        case .diagonalWipe:
+            return descriptor(kind, .diagonalWipe, [
+                parameter("direction", "topLeftToBottomRight"),
+                parameter("softness", "0")
+            ])
         default:
             return nil
         }
@@ -462,7 +489,7 @@ public extension NLETransitionEffectDispatch {
         NLETransitionEffectParameter(key: key, value: value)!
     }
 
-    private static func parametersAreValid(
+    static func parametersAreValid(
         _ parameters: [NLETransitionEffectParameter],
         for kind: NLEClipTransition.Kind
     ) -> Bool {
@@ -488,7 +515,7 @@ public extension NLETransitionEffectDispatch {
             )
                 && value(values, "reverse", isOneOf: ["false", "true"])
                 && number(values["softness"], in: 0...0.5)
-        case .push, .slide:
+        case .push, .slide, .reveal:
             return value(
                 values,
                 "direction",
@@ -516,6 +543,30 @@ public extension NLETransitionEffectDispatch {
             return number(values["centerX"], in: 0...1)
                 && number(values["centerY"], in: 0...1)
                 && value(values, "reverse", isOneOf: ["false", "true"])
+                && number(values["softness"], in: 0...0.5)
+        case .splitWipe:
+            return value(
+                values,
+                "orientation",
+                isOneOf: ["vertical", "horizontal"]
+            )
+                && value(values, "reverse", isOneOf: ["false", "true"])
+                && number(values["softness"], in: 0...0.5)
+        case .boxIris:
+            return number(values["centerX"], in: 0...1)
+                && number(values["centerY"], in: 0...1)
+                && value(values, "reverse", isOneOf: ["false", "true"])
+        case .diagonalWipe:
+            return value(
+                values,
+                "direction",
+                isOneOf: [
+                    "topLeftToBottomRight",
+                    "topRightToBottomLeft",
+                    "bottomLeftToTopRight",
+                    "bottomRightToTopLeft"
+                ]
+            )
                 && number(values["softness"], in: 0...0.5)
         default:
             return false

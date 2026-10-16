@@ -80,9 +80,21 @@ FINALiER remains a single-video-track subtitle-focused NLE. A new network
 service, generative feature, media track or compatibility format is a separate
 product scope and cannot silently alter subtitle, project or export truth.
 
-FINALiER does not compete as a full multicam, color-grading, transition-library
-or cloud-publishing NLE. Its transition surface starts with a frame-exact
-dissolve; that single owned effect does not imply a general transition library.
+FINALiER does not compete as a full multicam, color-grading, plug-in transition
+or cloud-publishing NLE. Its clip-transition catalog is owned and frame-exact
+(owner decision 2026-10-16: offer as many well-defined effects as the existing
+two-lane render path supports). Cross Dissolve, Dip to Color, Linear Wipe,
+Diagonal Wipe, Split, Push, Slide, Reveal, Cross Zoom, Blur Dissolve, Luma
+Fade, Circle Iris and Box Iris each have one mathematical definition in
+`TaptionCoreEngine`; preview, playback, burned export and external flattening
+render that one frame plan, with A exact on the first overlap frame and B exact
+on the last. Audio uses the optional equal-power crossfade on the same frame
+clock. Unknown effect identities from newer builds are retained and play as
+hard cuts. Editable FCPXML writes an effect as its Final Cut Pro transition
+only when that resource was observed in Final Cut Pro exports; any other effect
+is written as Cross Dissolve and the export result states how many were
+substituted. Final Cut Pro rendering of those transitions is not claimed
+without receiving-tool evidence.
 Its owned advantage is local Korean spoken-content analysis, precise review and
 correction, text-driven non-destructive cleanup, word-level caption presentation
 and professional-editor handoff.

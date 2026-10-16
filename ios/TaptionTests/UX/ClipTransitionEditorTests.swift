@@ -460,7 +460,7 @@ struct ClipTransitionEditorTests {
         )
         let browser = source[browserStart.lowerBound..<advancedStart.lowerBound]
 
-        #expect(NLEClipTransitionEffectCatalog.allDefinitions.count == 9)
+        #expect(NLEClipTransitionEffectCatalog.allDefinitions.count == 13)
         #expect(source.contains("LazyVGrid("))
         #expect(source.contains("TimelineView(.animation("))
         #expect(source.contains("effectTile(choice, progress: progress)"))

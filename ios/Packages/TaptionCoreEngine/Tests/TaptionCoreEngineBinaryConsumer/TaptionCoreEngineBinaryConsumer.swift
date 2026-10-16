@@ -444,6 +444,33 @@ func verifyTaptionCoreEngineBinaryConsumer() {
     let transitionDescriptor: NLETransitionEffectDescriptor =
         NLETransitionEffectDispatch.effectDescriptor(for: transition.kind)!
     _ = NLETransitionEffectDispatch.allEffectDescriptors
+    let transitionVideoFrame: NLETransitionVideoFramePlan? =
+        NLETransitionEffectDispatch.videoFrame(
+            kind: transition.kind,
+            parameters: [],
+            frameOffset: 1,
+            durationFrames: 3
+        )
+    _ = transitionVideoFrame?.composite
+    _ = NLETransitionEffectDispatch.hardCutFrame(
+        frameOffset: 1,
+        durationFrames: 3,
+        framesBeforeEditPoint: 1
+    ).composite
+    _ = NLETransitionEffectDispatch.discreteProgress(
+        frameOffset: 1,
+        durationFrames: 3
+    )
+    _ = NLETransitionMaskPlan(
+        field: .radial(centerX: 0.5, centerY: 0.5),
+        edge: 0.5,
+        feather: 0,
+        invertsField: false
+    ).rightWeight(x: 1, y: 1, width: 4, height: 4)
+    _ = NLETransitionLumaKeyPlan(threshold: 0.5, slope: 2)
+        .rightWeight(red: 1, green: 1, blue: 1)
+    _ = NLETransitionRGBColor(wireValue: "0,0,0,1")
+    _ = NLETransitionLayerPlacement.identity
     _ = NLETransitionEffectDispatch.resolvedParameters(
         for: transition,
         details: transitionDetails

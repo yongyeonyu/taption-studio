@@ -10,6 +10,8 @@ import TaptionCoreEngine
 nonisolated struct NLEClipTransitionEffectDefinition: Equatable, Sendable {
     enum VideoBlend: Equatable, Sendable {
         case linearCrossFade
+        /// Rendered by `NLETransitionVideoCompositor` from the package frame plan.
+        case compositedEffect
         case hardCut
     }
 
@@ -18,10 +20,23 @@ nonisolated struct NLEClipTransitionEffectDefinition: Equatable, Sendable {
         case none
     }
 
+    /// How strongly a Final Cut Pro mapping is supported. Every level is
+    /// based on effect resources observed in FCPXML written by Final Cut Pro;
+    /// none is a claim that Final Cut Pro renders the same pixels.
+    enum FCPXMLMappingEvidence: String, Equatable, Sendable {
+        /// Same name and uid in several independent Final Cut Pro exports.
+        case observedInMultipleExports
+        /// Same name and uid in one Final Cut Pro export.
+        case observedInOneExport
+        /// Observed built-in effect whose look is close but not identical.
+        case observedApproximateLook
+    }
+
     struct FCPXMLVideoEffect: Equatable, Sendable {
         let name: String
         let uid: String
         let importAliases: [String]
+        let evidence: FCPXMLMappingEvidence
     }
 
     let kind: NLEClipTransition.Kind
@@ -47,13 +62,10 @@ nonisolated enum NLEClipTransitionEffectCatalog {
         guard let descriptor = NLETransitionEffectDispatch.effectDescriptor(
             for: kind
         ) else { return nil }
-        let videoBlend: NLEClipTransitionEffectDefinition.VideoBlend
-        switch descriptor.videoStrategy {
-        case .linearCrossDissolve:
-            videoBlend = .linearCrossFade
-        default:
-            videoBlend = .hardCut
-        }
+        let videoBlend: NLEClipTransitionEffectDefinition.VideoBlend =
+            descriptor.videoStrategy == .linearCrossDissolve
+                ? .linearCrossFade
+                : .compositedEffect
         let timelineMask: NLEClipTransitionEffectDefinition.TimelineMask
         switch descriptor.timelineMask.style {
         case .bowtie:
@@ -66,18 +78,57 @@ nonisolated enum NLEClipTransitionEffectCatalog {
             videoBlend: videoBlend,
             timelineMask: timelineMask,
             supportsEqualPowerAudio: descriptor.supportsEqualPowerAudio,
-            fcpxmlVideoEffect: kind == .dissolve
-                ? .init(
-                    name: "Cross Dissolve",
-                    uid: ".../Transitions.localized/Dissolves.localized/Cross Dissolve.localized/Cross Dissolve.motr",
-                    importAliases: [
-                        "Dissolve",
-                        "Cross Fade",
-                        "Standard Cross Fade"
-                    ]
-                )
-                : nil
+            fcpxmlVideoEffect: fcpxmlVideoEffect(for: kind)
         )
+    }
+
+    /// Final Cut Pro built-in transition used when an effect has no justified
+    /// mapping. Sources: ios/Reports/TRN015D/report.md.
+    static let fcpxmlCrossDissolve = NLEClipTransitionEffectDefinition
+        .FCPXMLVideoEffect(
+            name: "Cross Dissolve",
+            uid: "FxPlug:4731E73A-8DAC-4113-9A30-AE85B1761265",
+            importAliases: [
+                "Dissolve",
+                "Cross Fade",
+                "Standard Cross Fade"
+            ],
+            evidence: .observedInMultipleExports
+        )
+
+    /// Only mappings whose resource name and uid were observed in FCPXML
+    /// written by Final Cut Pro are listed. Every other known effect exports
+    /// as the Cross Dissolve substitute and is reported to the user.
+    private static func fcpxmlVideoEffect(
+        for kind: NLEClipTransition.Kind
+    ) -> NLEClipTransitionEffectDefinition.FCPXMLVideoEffect? {
+        switch kind {
+        case .dissolve:
+            return fcpxmlCrossDissolve
+        case .push:
+            return .init(
+                name: "Push",
+                uid: ".../Transitions.localized/Movements.localized/Push.localized/Push.motr",
+                importAliases: [],
+                evidence: .observedInOneExport
+            )
+        case .slide:
+            return .init(
+                name: "Slide",
+                uid: "FxPlug:6AAB0D54-FCD8-4EBD-A62D-D352A5ED1648",
+                importAliases: [],
+                evidence: .observedInOneExport
+            )
+        case .blurDissolve:
+            return .init(
+                name: "Gaussian",
+                uid: ".../Transitions.localized/Blurs.localized/Gaussian.localized/Gaussian.motr",
+                importAliases: [],
+                evidence: .observedApproximateLook
+            )
+        default:
+            return nil
+        }
     }
 
     /// Unknown future identities remain persisted but use a deterministic

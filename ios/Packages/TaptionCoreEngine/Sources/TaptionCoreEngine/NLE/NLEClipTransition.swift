@@ -33,6 +33,10 @@ public struct NLEClipTransition: Codable, Equatable, Hashable, Sendable {
         public static let blurDissolve = Self(uncheckedRawValue: "blurDissolve")
         public static let lumaFade = Self(uncheckedRawValue: "lumaFade")
         public static let circleIris = Self(uncheckedRawValue: "circleIris")
+        public static let reveal = Self(uncheckedRawValue: "reveal")
+        public static let splitWipe = Self(uncheckedRawValue: "splitWipe")
+        public static let boxIris = Self(uncheckedRawValue: "boxIris")
+        public static let diagonalWipe = Self(uncheckedRawValue: "diagonalWipe")
         public static let allCases: [Self] = [
             .dissolve,
             .dipToColor,
@@ -42,7 +46,11 @@ public struct NLEClipTransition: Codable, Equatable, Hashable, Sendable {
             .crossZoom,
             .blurDissolve,
             .lumaFade,
-            .circleIris
+            .circleIris,
+            .reveal,
+            .splitWipe,
+            .boxIris,
+            .diagonalWipe
         ]
 
         public init?(rawValue: String) {

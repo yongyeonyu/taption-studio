@@ -16,7 +16,7 @@ canonical Git tag is `engine-v<version>`, for example `engine-v01.00.00`.
 Create or move that tag only after the corresponding library API and focused
 tests have landed on the integration branch.
 
-The current source contract is `01.27.00`. Its tag and frozen XCFramework are
+The current source contract is `01.28.00`. Its tag and frozen XCFramework are
 published only by the separate engine release gate; until then, source-package
 consumers use the checked-out implementation and the previous frozen artifact
 remains `01.18.00`.
@@ -76,7 +76,13 @@ performance improvements do not require a version bump.
   `NLEProjectedTimelineClip`,
   `NLEClipTransitionOverlap`,
   `NLEClipTransitionProjection`, `NLEClipTransitionMutation`,
-  `NLETransitionSubtitleSplit` and `NLEClipTransitionPlanner`: stable ordered
+  `NLETransitionSubtitleSplit`, `NLEClipTransitionPlanner` and the frame-plan
+  values `NLETransitionVideoFramePlan`, `NLETransitionFrameComposite`,
+  `NLETransitionMaskPlan`, `NLETransitionMaskField`,
+  `NLETransitionLumaKeyPlan`, `NLETransitionLayerPlacement` and
+  `NLETransitionRGBColor` (01.28.00: 13 known effects, one per-frame video
+  definition with exact A on the first and exact B on the last overlap frame,
+  shared by preview, playback and export renderers): stable ordered
   clip-pair transition records, versioned asymmetric placement and open
   effect-parameter records, exact frame-domain overlap projection,
   remaining head/tail budget enforcement, reorder invalidation and

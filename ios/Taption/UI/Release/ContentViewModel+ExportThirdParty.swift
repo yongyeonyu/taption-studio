@@ -870,7 +870,17 @@ extension ContentViewModel {
             let primaryURL = urls.first { $0.pathExtension.lowercased() == FinalCutProjectExport.fileExtension }
                 ?? urls.first
                 ?? preparedURL
-            statusMessage = AppUIStrings.fcpxmlExportCompletedMessage(primaryURL?.lastPathComponent ?? "FCPXML")
+            let substitutedTransitionCount = preparedURL.map {
+                FinalCutProjectExport.transitionSubstitutionCount(
+                    preparedFCPXMLAt: $0
+                )
+            } ?? 0
+            statusMessage = substitutedTransitionCount > 0
+                ? AppUIStrings.fcpxmlExportCompletedWithTransitionSubstitutesMessage(
+                    primaryURL?.lastPathComponent ?? "FCPXML",
+                    substitutedTransitionCount
+                )
+                : AppUIStrings.fcpxmlExportCompletedMessage(primaryURL?.lastPathComponent ?? "FCPXML")
             logAutomation(
                 "fcpxml_export_completed",
                 fields: [
@@ -1623,11 +1633,21 @@ extension ContentViewModel {
             packagedVideoURL
         ].compactMap { $0 }
         isFCPXMLExportPickerPresented = true
-        statusMessage = AppUIStrings.fcpxmlExportReadyMessage(outputURL.lastPathComponent)
+        // TRN015D: an effect without a Final Cut Pro mapping is exported as
+        // Cross Dissolve; the prepared file records how many, never silently.
+        let substitutedTransitionCount = FinalCutProjectExport
+            .transitionSubstitutionCount(preparedFCPXMLAt: outputURL)
+        statusMessage = substitutedTransitionCount > 0
+            ? AppUIStrings.fcpxmlExportReadyWithTransitionSubstitutesMessage(
+                outputURL.lastPathComponent,
+                substitutedTransitionCount
+            )
+            : AppUIStrings.fcpxmlExportReadyMessage(outputURL.lastPathComponent)
         logAutomation(
             "fcpxml_export_prepared",
             fields: [
                 "status": .string("ok"),
+                "transition_substituted_count": .int(substitutedTransitionCount),
                 "video_mode": .string(videoMode.rawValue),
                 "includes_video_reference": .bool(videoMode.includesVideoReference),
                 "export_file_count": .int(fcpxmlExportPreparedExportURLs.count),

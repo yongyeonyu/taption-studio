@@ -732,7 +732,7 @@ struct ClipTransitionEditorView: View {
                 range: 0...0.5,
                 step: 0.01
             )
-        case .push, .slide:
+        case .push, .slide, .reveal:
             parameterPicker(
                 "direction",
                 title: AppUIStrings.clipTransitionDirectionTitle,
@@ -795,6 +795,51 @@ struct ClipTransitionEditorView: View {
             parameterToggle(
                 "reverse",
                 title: AppUIStrings.clipTransitionReverseTitle
+            )
+            parameterSlider(
+                "softness",
+                title: AppUIStrings.clipTransitionSoftnessTitle,
+                range: 0...0.5,
+                step: 0.01
+            )
+        case .splitWipe:
+            parameterPicker(
+                "orientation",
+                title: AppUIStrings.clipTransitionOrientationTitle,
+                options: splitOrientationOptions
+            )
+            parameterToggle(
+                "reverse",
+                title: AppUIStrings.clipTransitionReverseTitle
+            )
+            parameterSlider(
+                "softness",
+                title: AppUIStrings.clipTransitionSoftnessTitle,
+                range: 0...0.5,
+                step: 0.01
+            )
+        case .boxIris:
+            parameterSlider(
+                "centerX",
+                title: AppUIStrings.clipTransitionCenterXTitle,
+                range: 0...1,
+                step: 0.01
+            )
+            parameterSlider(
+                "centerY",
+                title: AppUIStrings.clipTransitionCenterYTitle,
+                range: 0...1,
+                step: 0.01
+            )
+            parameterToggle(
+                "reverse",
+                title: AppUIStrings.clipTransitionReverseTitle
+            )
+        case .diagonalWipe:
+            parameterPicker(
+                "direction",
+                title: AppUIStrings.clipTransitionDirectionTitle,
+                options: diagonalDirectionOptions
             )
             parameterSlider(
                 "softness",
@@ -1017,6 +1062,22 @@ struct ClipTransitionEditorView: View {
         ]
     }
 
+    private var splitOrientationOptions: [ParameterOption] {
+        [
+            ("vertical", AppUIStrings.clipTransitionVerticalSeamTitle),
+            ("horizontal", AppUIStrings.clipTransitionHorizontalSeamTitle)
+        ]
+    }
+
+    private var diagonalDirectionOptions: [ParameterOption] {
+        [
+            ("topLeftToBottomRight", AppUIStrings.clipTransitionTopLeftToBottomRightTitle),
+            ("topRightToBottomLeft", AppUIStrings.clipTransitionTopRightToBottomLeftTitle),
+            ("bottomLeftToTopRight", AppUIStrings.clipTransitionBottomLeftToTopRightTitle),
+            ("bottomRightToTopLeft", AppUIStrings.clipTransitionBottomRightToTopLeftTitle)
+        ]
+    }
+
     private var lumaOrderOptions: [ParameterOption] {
         [
             ("lightToDark", AppUIStrings.clipTransitionLightToDarkTitle),
@@ -1048,6 +1109,14 @@ struct ClipTransitionEditorView: View {
             source = AppUIStrings.clipTransitionLumaFadeTitle
         case .circleIris:
             source = AppUIStrings.clipTransitionCircleIrisTitle
+        case .reveal:
+            source = AppUIStrings.clipTransitionRevealTitle
+        case .splitWipe:
+            source = AppUIStrings.clipTransitionSplitWipeTitle
+        case .boxIris:
+            source = AppUIStrings.clipTransitionBoxIrisTitle
+        case .diagonalWipe:
+            source = AppUIStrings.clipTransitionDiagonalWipeTitle
         default:
             source = AppUIStrings.clipTransitionNoneTitle
         }
@@ -1069,6 +1138,10 @@ struct ClipTransitionEditorView: View {
         case .blurDissolve: source = AppUIStrings.clipTransitionBlurDissolveSummary
         case .lumaFade: source = AppUIStrings.clipTransitionLumaFadeSummary
         case .circleIris: source = AppUIStrings.clipTransitionCircleIrisSummary
+        case .reveal: source = AppUIStrings.clipTransitionRevealSummary
+        case .splitWipe: source = AppUIStrings.clipTransitionSplitWipeSummary
+        case .boxIris: source = AppUIStrings.clipTransitionBoxIrisSummary
+        case .diagonalWipe: source = AppUIStrings.clipTransitionDiagonalWipeSummary
         default: source = AppUIStrings.clipTransitionNoneSummary
         }
         return localized(source)
@@ -1173,15 +1246,13 @@ struct ClipTransitionEffectArtwork: View {
         .accessibilityHidden(true)
     }
 
+    /// Draws the package frame plan for this progress, so the artwork shows
+    /// the same geometry as playback and export rather than its own curve.
     @ViewBuilder
     private func effectFrames(progress rawProgress: Double, size: CGSize) -> some View {
-        let progress = easedProgress(rawProgress)
-        // The reference cards keep one large letter centered on a simple,
-        // high-contrast A/B frame. Reusing the same pair makes each motion
-        // directly comparable rather than disguising it with different art.
         let from = sampleFrame(
             "A",
-            color: Color(red: 0.08, green: 0.10, blue: 0.14),
+            color: Self.fromColor,
             ink: .white,
             size: size
         )
@@ -1191,91 +1262,152 @@ struct ClipTransitionEffectArtwork: View {
             ink: .black,
             size: size
         )
-        if let kind {
-            switch kind {
-            case .dissolve:
-                ZStack {
-                    from
-                    to.opacity(progress)
-                }
-            case .dipToColor:
-                let midpoint = min(0.99, max(0.01, Double(parameter("midpoint")) ?? 0.5))
-                let dipColor = parsedDipColor()
-                ZStack {
-                    dipColor
-                    from.opacity(max(0, 1 - progress / midpoint))
-                    to.opacity(max(0, (progress - midpoint) / (1 - midpoint)))
-                }
-            case .linearWipe:
-                ZStack {
-                    from
-                    to.mask(wipeMask(progress: progress, size: size))
-                }
-            case .push:
-                let motion = motionVector(size: size)
-                ZStack {
-                    from.offset(
-                        x: motion.width * progress,
-                        y: motion.height * progress
-                    )
-                    to.offset(
-                        x: motion.width * (progress - 1),
-                        y: motion.height * (progress - 1)
-                    )
-                }
-            case .slide:
-                let motion = motionVector(size: size)
-                ZStack {
-                    from
-                    to.offset(
-                        x: motion.width * (progress - 1),
-                        y: motion.height * (progress - 1)
-                    )
-                }
-            case .crossZoom:
-                let amount = min(1, max(0, Double(parameter("zoomAmount")) ?? 0.2))
-                let emphasis = parameter("emphasis")
-                ZStack {
-                    from
-                        .scaleEffect(emphasis == "in" ? 1 : 1 + amount * progress)
-                        .opacity(1 - progress)
-                    to
-                        .scaleEffect(emphasis == "out" ? 1 : 1 + amount * (1 - progress))
-                        .opacity(progress)
-                }
-            case .blurDissolve:
-                let strength = min(40, max(0, Double(parameter("blurStrength")) ?? 20))
-                let radius = sin(.pi * progress) * strength * 0.45
-                ZStack {
-                    from
-                        .blur(radius: radius)
-                        .opacity(1 - progress)
-                    to
-                        .blur(radius: radius)
-                        .opacity(progress)
-                }
-            case .lumaFade:
-                ZStack {
-                    from
-                    to.mask(lumaMask(progress: progress, size: size))
-                }
-            case .circleIris:
-                if progress <= 0 {
-                    from
-                } else if progress >= 1 {
-                    to
-                } else {
-                    ZStack {
-                        from
-                        to.mask(irisMask(progress: progress, size: size))
-                    }
-                }
-            default:
-                progress < 0.5 ? from : to
+        let composite = kind.flatMap {
+            NLETransitionEffectDispatch.videoFrame(
+                kind: $0,
+                parameters: parameters,
+                progress: rawProgress
+            )?.composite
+        } ?? .source(showsRight: rawProgress >= 0.5)
+        switch composite {
+        case .source(let showsRight):
+            if showsRight { to } else { from }
+        case .crossBlend(let weight):
+            ZStack {
+                from
+                to.opacity(weight)
             }
-        } else {
-            progress < 0.5 ? from : to
+        case .dip(let color, let leftWeight, _, let rightWeight):
+            ZStack {
+                Color(.sRGB, red: color.red, green: color.green, blue: color.blue)
+                from.opacity(leftWeight)
+                to.opacity(rightWeight)
+            }
+        case .mask(let plan):
+            ZStack {
+                from
+                to.mask(maskShape(plan, size: size))
+            }
+        case .lumaKey(let plan):
+            ZStack {
+                from
+                to.mask(lumaMask(plan, size: size))
+            }
+        case .layers(let left, let right, let rightOnTop, let opacity):
+            ZStack {
+                Color.black
+                if rightOnTop {
+                    placed(from, left, size: size)
+                    placed(to, right, size: size).opacity(opacity)
+                } else {
+                    placed(to, right, size: size)
+                    placed(from, left, size: size).opacity(opacity)
+                }
+            }
+        case .blurredCrossBlend(let weight, let fraction):
+            let radius = fraction * min(size.width, size.height)
+            ZStack {
+                from.blur(radius: radius)
+                to.blur(radius: radius).opacity(weight)
+            }
         }
+    }
+
+    private static let fromColor = Color(red: 0.08, green: 0.10, blue: 0.14)
+
+    private func placed(
+        _ view: some View,
+        _ placement: NLETransitionLayerPlacement,
+        size: CGSize
+    ) -> some View {
+        view
+            .scaleEffect(placement.scale)
+            .offset(
+                x: placement.offsetX * size.width,
+                y: placement.offsetY * size.height
+            )
+    }
+
+    @ViewBuilder
+    private func maskShape(_ plan: NLETransitionMaskPlan, size: CGSize) -> some View {
+        let width = max(1, Double(size.width))
+        let height = max(1, Double(size.height))
+        let threshold = plan.invertsField ? 1 - plan.edge : plan.edge
+        let inside: Color = plan.invertsField ? .clear : .white
+        let outside: Color = plan.invertsField ? .white : .clear
+        switch plan.field {
+        case .directional(let ux, let uy):
+            let span = width * abs(ux) + height * abs(uy)
+            let feather = max(plan.feather, 0.5 / max(1, span))
+            let originX = ux >= 0 ? 0 : width
+            let originY = uy >= 0 ? 0 : height
+            let point = { (s: Double) -> UnitPoint in
+                UnitPoint(
+                    x: (originX + ux * s * span) / width,
+                    y: (originY + uy * s * span) / height
+                )
+            }
+            LinearGradient(
+                colors: [inside, outside],
+                startPoint: point(threshold - feather),
+                endPoint: point(threshold + feather)
+            )
+        case .centerSplit(let verticalSeam):
+            let band = max(0, min(1, threshold))
+            ZStack {
+                outside
+                inside.frame(
+                    width: verticalSeam ? size.width * band : size.width,
+                    height: verticalSeam ? size.height : size.height * band
+                )
+            }
+        case .radial(let centerX, let centerY):
+            let cx = width * centerX
+            let cy = height * (1 - centerY)
+            let farthest = max(1, [
+                hypot(cx, cy),
+                hypot(width - cx, cy),
+                hypot(cx, height - cy),
+                hypot(width - cx, height - cy)
+            ].max() ?? 1)
+            let feather = max(plan.feather, 0.5 / farthest)
+            RadialGradient(
+                stops: [
+                    .init(color: inside, location: max(0, threshold - feather)),
+                    .init(color: outside, location: min(1, max(0, threshold + feather)))
+                ],
+                center: UnitPoint(x: centerX, y: 1 - centerY),
+                startRadius: 0,
+                endRadius: farthest
+            )
+        case .rectangular(let centerX, let centerY):
+            let cx = width * centerX
+            let cy = height * (1 - centerY)
+            let extentX = max(0, threshold) * max(cx, width - cx)
+            let extentY = max(0, threshold) * max(cy, height - cy)
+            ZStack(alignment: .topLeading) {
+                outside
+                inside
+                    .frame(width: 2 * extentX, height: 2 * extentY)
+                    .offset(x: cx - extentX, y: cy - extentY)
+            }
+            .frame(width: size.width, height: size.height, alignment: .topLeading)
+        }
+    }
+
+    /// The sample A frame is a dark field (`fromColor`) with a white letter.
+    private func lumaMask(_ plan: NLETransitionLumaKeyPlan, size: CGSize) -> some View {
+        ZStack {
+            Color.white.opacity(plan.rightWeight(red: 0.08, green: 0.10, blue: 0.14))
+            Text("A")
+                .font(.system(
+                    size: min(42, max(24, size.height * 0.58)),
+                    weight: .heavy,
+                    design: .rounded
+                ))
+                .foregroundStyle(Color.white.opacity(plan.rightWeight(red: 1, green: 1, blue: 1)))
+        }
+        .frame(width: size.width, height: size.height)
     }
 
     private func sampleFrame(
@@ -1297,105 +1429,4 @@ struct ClipTransitionEffectArtwork: View {
         .frame(width: size.width, height: size.height)
     }
 
-    private func parameter(_ key: String) -> String {
-        parameters.first(where: { $0.key == key })?.value ?? ""
-    }
-
-    private func parsedDipColor() -> Color {
-        let components = parameter("color").split(separator: ",").compactMap {
-            Double($0.trimmingCharacters(in: .whitespaces))
-        }
-        guard components.count == 4 else { return .black }
-        return Color(
-            .sRGB,
-            red: min(1, max(0, components[0])),
-            green: min(1, max(0, components[1])),
-            blue: min(1, max(0, components[2])),
-            opacity: min(1, max(0, components[3]))
-        )
-    }
-
-    private func easedProgress(_ progress: Double) -> Double {
-        parameter("easing") == "smooth"
-            ? progress * progress * (3 - 2 * progress)
-            : progress
-    }
-
-    private func motionVector(size: CGSize) -> CGSize {
-        switch parameter("direction") {
-        case "right": CGSize(width: size.width, height: 0)
-        case "up": CGSize(width: 0, height: -size.height)
-        case "down": CGSize(width: 0, height: size.height)
-        default: CGSize(width: -size.width, height: 0)
-        }
-    }
-
-    @ViewBuilder
-    private func wipeMask(progress: Double, size: CGSize) -> some View {
-        let fraction = parameter("reverse") == "true" ? 1 - progress : progress
-        switch parameter("direction") {
-        case "rightToLeft":
-            Rectangle()
-                .frame(width: size.width * fraction)
-                .frame(width: size.width, height: size.height, alignment: .trailing)
-        case "topToBottom":
-            Rectangle()
-                .frame(height: size.height * fraction)
-                .frame(width: size.width, height: size.height, alignment: .top)
-        case "bottomToTop":
-            Rectangle()
-                .frame(height: size.height * fraction)
-                .frame(width: size.width, height: size.height, alignment: .bottom)
-        default:
-            Rectangle()
-                .frame(width: size.width * fraction)
-                .frame(width: size.width, height: size.height, alignment: .leading)
-        }
-    }
-
-    private func lumaMask(progress: Double, size: CGSize) -> some View {
-        let softness = min(1, max(0.001, Double(parameter("softness")) ?? 0.1))
-        let darkFirst = parameter("order") == "darkToLight"
-        let scale = (darkFirst ? -1.0 : 1.0) / softness
-        let threshold = darkFirst ? progress : 1 - progress
-        let opacity = { (luma: Double) -> Double in
-            if progress <= 0 { return 0 }
-            if progress >= 1 { return 1 }
-            return min(1, max(0, 0.5 + (luma - threshold) * scale))
-        }
-        return ZStack {
-            Color.white.opacity(opacity(0.10))
-            Text("A")
-                .font(.system(
-                    size: min(42, max(24, size.height * 0.58)),
-                    weight: .heavy,
-                    design: .rounded
-                ))
-                .foregroundStyle(Color.white.opacity(opacity(1)))
-        }
-        .frame(width: size.width, height: size.height)
-    }
-
-    private func irisMask(progress: Double, size: CGSize) -> some View {
-        let maximumRadius = max(1, hypot(size.width, size.height))
-        let reverse = parameter("reverse") == "true"
-        let radius = maximumRadius * CGFloat(reverse ? 1 - progress : progress)
-        let softness = CGFloat(min(1, max(0, Double(parameter("softness")) ?? 0.02)))
-        let feather = max(0.5, maximumRadius * softness)
-        let inner = max(0, (radius - feather) / maximumRadius)
-        let outer = min(1, (radius + feather) / maximumRadius)
-        let centerX = min(1, max(0, Double(parameter("centerX")) ?? 0.5))
-        // The video compositor uses a bottom-left CI coordinate origin.
-        let centerY = 1 - min(1, max(0, Double(parameter("centerY")) ?? 0.5))
-        return RadialGradient(
-            stops: [
-                .init(color: reverse ? .clear : .white, location: inner),
-                .init(color: reverse ? .white : .clear, location: outer)
-            ],
-            center: UnitPoint(x: centerX, y: centerY),
-            startRadius: 0,
-            endRadius: maximumRadius
-        )
-        .frame(width: size.width, height: size.height)
-    }
 }

@@ -105,7 +105,7 @@ struct TaptionCoreEnginePublicAPIContractTests {
                 details: details
             ) == nil
         )
-        #expect(NLETransitionEffectDispatch.allEffectDescriptors.count == 9)
+        #expect(NLETransitionEffectDispatch.allEffectDescriptors.count == 13)
     }
 
     @Test func frameExactNLELibraryIsAvailableToClients() {

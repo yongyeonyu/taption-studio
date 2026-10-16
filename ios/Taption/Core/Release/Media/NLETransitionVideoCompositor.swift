@@ -18,7 +18,7 @@ nonisolated final class NLETransitionVideoCompositionInstruction: NSObject,
             rightTrackID: CMPersistentTrackID,
             rightTransform: CGAffineTransform,
             effect: NLEMultisourceTransitionRenderPlan.EffectPlan?,
-            editPointFrame: Int,
+            framesBeforeEditPoint: Int,
             durationFrames: Int,
             timelineFPS: Double
         )
@@ -165,7 +165,7 @@ nonisolated final class NLETransitionVideoCompositor: NSObject,
             let rightTrackID,
             let rightTransform,
             let effect,
-            let editPointFrame,
+            let framesBeforeEditPoint,
             let durationFrames,
             let timelineFPS
         ):
@@ -190,27 +190,19 @@ nonisolated final class NLETransitionVideoCompositor: NSObject,
             let elapsed = CMTimeGetSeconds(
                 CMTimeSubtract(request.compositionTime, instruction.timeRange.start)
             )
-            let frameOffset = max(
-                0,
-                min(
-                    max(0, durationFrames - 1),
-                    Int((elapsed * FrameClockSync.normalizeFPS(timelineFPS)).rounded())
-                )
+            let frameOffset = Int(
+                (elapsed * FrameClockSync.normalizeFPS(timelineFPS)).rounded()
             )
-            let progress = durationFrames <= 1
-                ? 0.5
-                : Double(frameOffset) / Double(durationFrames - 1)
-            return transitionImage(
+            let plan = Self.framePlan(
+                effect: effect,
+                frameOffset: frameOffset,
+                durationFrames: durationFrames,
+                framesBeforeEditPoint: framesBeforeEditPoint
+            )
+            return Self.composedTransitionImage(
                 left: left,
                 right: right,
-                black: black,
-                effect: effect,
-                progress: progress,
-                selectsRightForHardCut:
-                    request.compositionTime >= FrameClockSync.cmTime(
-                        for: editPointFrame,
-                        fps: timelineFPS
-                    ),
+                composite: plan.composite,
                 bounds: bounds
             )
         }
@@ -272,152 +264,134 @@ nonisolated final class NLETransitionVideoCompositor: NSObject,
         )
     }
 
-    private func transitionImage(
+    /// Resolves the package-owned frame plan for one overlap frame. An
+    /// effect that cannot execute keeps the semantic edit point as a hard cut.
+    nonisolated static func framePlan(
+        effect: NLEMultisourceTransitionRenderPlan.EffectPlan?,
+        frameOffset: Int,
+        durationFrames: Int,
+        framesBeforeEditPoint: Int
+    ) -> NLETransitionVideoFramePlan {
+        if let effect,
+           let plan = NLETransitionEffectDispatch.videoFrame(
+               kind: effect.descriptor.kind,
+               parameters: effect.parameters,
+               frameOffset: frameOffset,
+               durationFrames: durationFrames
+           ) {
+            return plan
+        }
+        return NLETransitionEffectDispatch.hardCutFrame(
+            frameOffset: frameOffset,
+            durationFrames: durationFrames,
+            framesBeforeEditPoint: framesBeforeEditPoint
+        )
+    }
+
+    /// Materializes one package composite. `left` and `right` must already be
+    /// oriented, opaque and cropped to `bounds`. All geometry is derived from
+    /// the plan; this renderer adds no effect curve of its own.
+    nonisolated static func composedTransitionImage(
         left: CIImage,
         right: CIImage,
-        black: CIImage,
-        effect: NLEMultisourceTransitionRenderPlan.EffectPlan?,
-        progress rawProgress: Double,
-        selectsRightForHardCut: Bool,
+        composite: NLETransitionFrameComposite,
         bounds: CGRect
     ) -> CIImage {
-        guard let effect else {
-            return selectsRightForHardCut ? right : left
-        }
-        let values = Dictionary(
-            effect.parameters.map { ($0.key, $0.value) },
-            uniquingKeysWith: { first, _ in first }
-        )
-        let progress = easedProgress(
-            rawProgress,
-            easing: values["easing"]
-        )
-        switch effect.descriptor.videoStrategy {
-        case .linearCrossDissolve:
-            return blend(left: left, right: right, progress: progress, bounds: bounds)
-        case .dipToColor:
-            let color = parsedColor(values["color"]) ?? .black
-            let dip = solidColor(color, bounds: bounds)
-            let midpoint = clampedDouble(values["midpoint"], fallback: 0.5)
-            if progress <= midpoint {
-                let local = midpoint > 0 ? progress / midpoint : 1
-                return blend(left: left, right: dip, progress: local, bounds: bounds)
+        let black = solidImage(red: 0, green: 0, blue: 0, bounds: bounds)
+        switch composite {
+        case .source(let showsRight):
+            return showsRight ? right : left
+        case .crossBlend(let weight):
+            return blend(left: left, right: right, weight: weight, bounds: bounds)
+        case .dip(let color, let leftWeight, let colorWeight, let rightWeight):
+            let dip = solidImage(
+                red: color.red,
+                green: color.green,
+                blue: color.blue,
+                bounds: bounds
+            )
+            if leftWeight > 0 || rightWeight <= 0 {
+                return blend(left: left, right: dip, weight: colorWeight, bounds: bounds)
             }
-            let local = midpoint < 1
-                ? (progress - midpoint) / (1 - midpoint)
-                : 1
-            return blend(left: dip, right: right, progress: local, bounds: bounds)
-        case .linearWipe:
-            let mask = linearWipeMask(
-                progress: values["reverse"] == "true" ? 1 - progress : progress,
-                direction: values["direction"] ?? "leftToRight",
-                softness: clampedDouble(values["softness"], fallback: 0),
-                bounds: bounds
-            )
-            return blend(left: left, right: right, mask: mask)
-        case .push:
-            let offsets = directionalOffsets(
-                values["direction"] ?? "left",
-                progress: progress,
-                bounds: bounds
-            )
-            return right.transformed(
-                by: CGAffineTransform(
-                    translationX: offsets.incoming.dx,
-                    y: offsets.incoming.dy
-                )
-            ).composited(over: left.transformed(
-                by: CGAffineTransform(
-                    translationX: offsets.outgoing.dx,
-                    y: offsets.outgoing.dy
-                )
-            ).composited(over: black)).cropped(to: bounds)
-        case .slide:
-            let offsets = directionalOffsets(
-                values["direction"] ?? "left",
-                progress: progress,
-                bounds: bounds
-            )
-            return right.transformed(
-                by: CGAffineTransform(
-                    translationX: offsets.incoming.dx,
-                    y: offsets.incoming.dy
-                )
-            ).composited(over: left).cropped(to: bounds)
-        case .crossZoom:
-            let amount = max(
-                0,
-                clampedDouble(values["zoomAmount"], fallback: 0.2)
-            )
-            let emphasis = values["emphasis"] ?? "both"
-            let leftScale = emphasis == "in" ? 1 : 1 + amount * progress
-            let rightScale = emphasis == "out"
-                ? 1
-                : 1 + amount * (1 - progress)
+            return blend(left: dip, right: right, weight: rightWeight, bounds: bounds)
+        case .mask(let plan):
             return blend(
-                left: scaled(left, scale: leftScale, bounds: bounds),
-                right: scaled(right, scale: rightScale, bounds: bounds),
-                progress: progress,
-                bounds: bounds
+                left: left,
+                right: right,
+                mask: maskImage(plan, bounds: bounds)
             )
-        case .blurDissolve:
-            let strength = max(
-                0,
-                boundedDouble(
-                    values["blurStrength"],
-                    fallback: 20,
-                    range: 0...40
-                )
+        case .lumaKey(let plan):
+            return blend(
+                left: left,
+                right: right,
+                mask: lumaMask(from: left, plan: plan, bounds: bounds)
             )
-            let radius = sin(.pi * progress) * strength
+        case .layers(let leftPlacement, let rightPlacement, let rightOnTop, let opacity):
+            let placedLeft = placed(left, leftPlacement, bounds: bounds)
+            let placedRight = placed(right, rightPlacement, bounds: bounds)
+            let bottom = (rightOnTop ? placedLeft : placedRight)
+                .composited(over: black)
+                .cropped(to: bounds)
+            let top = rightOnTop ? placedRight : placedLeft
+            let value = min(1, max(0, opacity))
+            // CIColorMatrix works on unpremultiplied color, so scaling alpha
+            // alone yields `top * value + bottom * (1 - value)`.
+            let fadedTop = value >= 1 ? top : top.applyingFilter(
+                "CIColorMatrix",
+                parameters: [
+                    "inputAVector": CIVector(x: 0, y: 0, z: 0, w: value)
+                ]
+            )
+            return fadedTop.composited(over: bottom).cropped(to: bounds)
+        case .blurredCrossBlend(let weight, let fraction):
+            let radius = max(0, fraction) * min(bounds.width, bounds.height)
             return blend(
                 left: blurred(left, radius: radius, bounds: bounds),
                 right: blurred(right, radius: radius, bounds: bounds),
-                progress: progress,
+                weight: weight,
                 bounds: bounds
             )
-        case .lumaFade:
-            let mask = lumaMask(
-                from: left,
-                progress: progress,
-                order: values["order"] ?? "lightToDark",
-                softness: clampedDouble(values["softness"], fallback: 0.1),
-                bounds: bounds
-            )
-            return blend(left: left, right: right, mask: mask)
-        case .circleIris:
-            let mask = irisMask(
-                progress: progress,
-                centerX: clampedDouble(values["centerX"], fallback: 0.5),
-                centerY: clampedDouble(values["centerY"], fallback: 0.5),
-                reverse: values["reverse"] == "true",
-                softness: clampedDouble(values["softness"], fallback: 0.02),
-                bounds: bounds
-            )
-            return blend(left: left, right: right, mask: mask)
-        default:
-            return selectsRightForHardCut ? right : left
         }
     }
 
-    private func blend(
+    private nonisolated static func blend(
         left: CIImage,
         right: CIImage,
-        progress: Double,
+        weight: Double,
         bounds: CGRect
     ) -> CIImage {
-        let value = min(1, max(0, progress))
         return blend(
             left: left,
             right: right,
-            mask: solidColor(
-                CIColor(red: value, green: value, blue: value),
-                bounds: bounds
-            )
+            mask: linearMaskValue(weight, bounds: bounds)
         )
     }
 
-    private func blend(
+    private nonisolated static let linearWorkingColorSpace =
+        CGColorSpace(name: CGColorSpace.extendedLinearSRGB)
+
+    /// A constant mask whose value reaches the blend unchanged. A plain
+    /// `CIColor(red:green:blue:)` is sRGB-encoded and would be linearized by
+    /// color management, turning a 50% weight into about 21%.
+    private nonisolated static func linearMaskValue(
+        _ weight: Double,
+        bounds: CGRect
+    ) -> CIImage {
+        let value = min(1, max(0, weight))
+        guard let space = linearWorkingColorSpace,
+              let color = CIColor(
+                  red: value,
+                  green: value,
+                  blue: value,
+                  alpha: 1,
+                  colorSpace: space
+              ) else {
+            return solidImage(red: value, green: value, blue: value, bounds: bounds)
+        }
+        return CIImage(color: color).cropped(to: bounds)
+    }
+
+    private nonisolated static func blend(
         left: CIImage,
         right: CIImage,
         mask: CIImage
@@ -431,82 +405,152 @@ nonisolated final class NLETransitionVideoCompositor: NSObject,
         )
     }
 
-    private func linearWipeMask(
-        progress: Double,
-        direction: String,
-        softness: Double,
+    /// Top-left normalized point to Core Image space.
+    private nonisolated static func ciPoint(
+        x: Double,
+        y: Double,
+        bounds: CGRect
+    ) -> CGPoint {
+        CGPoint(x: bounds.minX + x, y: bounds.maxY - y)
+    }
+
+    private nonisolated static func maskImage(
+        _ plan: NLETransitionMaskPlan,
         bounds: CGRect
     ) -> CIImage {
-        let progress = min(1, max(0, progress))
-        if progress <= 0 {
-            return solidColor(.black, bounds: bounds)
+        let width = Double(bounds.width)
+        let height = Double(bounds.height)
+        // B is shown where the field value is below the edge. An inverted field
+        // shows B where the raw value is above `1 - edge`.
+        let threshold = plan.invertsField ? 1 - plan.edge : plan.edge
+        let lowColor = plan.invertsField ? CIColor.black : CIColor.white
+        let highColor = plan.invertsField ? CIColor.white : CIColor.black
+        switch plan.field {
+        case .directional(let ux, let uy):
+            let span = width * abs(ux) + height * abs(uy)
+            guard span > 0 else { return solidImage(red: 0, green: 0, blue: 0, bounds: bounds) }
+            let feather = max(plan.feather, 0.5 / span)
+            let originX = ux >= 0 ? 0 : width
+            let originY = uy >= 0 ? 0 : height
+            func point(_ s: Double) -> CGPoint {
+                ciPoint(
+                    x: originX + ux * s * span,
+                    y: originY + uy * s * span,
+                    bounds: bounds
+                )
+            }
+            return linearGradient(
+                from: point(threshold - feather),
+                lowColor,
+                to: point(threshold + feather),
+                highColor,
+                bounds: bounds
+            )
+        case .centerSplit(let verticalSeam):
+            let half = verticalSeam ? width / 2 : height / 2
+            let feather = max(plan.feather, 0.5 / max(1, half))
+            let center = ciPoint(x: width / 2, y: height / 2, bounds: bounds)
+            func gradient(sign: Double) -> CIImage {
+                func point(_ s: Double) -> CGPoint {
+                    verticalSeam
+                        ? CGPoint(x: center.x + sign * s * half, y: center.y)
+                        : CGPoint(x: center.x, y: center.y + sign * s * half)
+                }
+                return linearGradient(
+                    from: point(threshold - feather),
+                    lowColor,
+                    to: point(threshold + feather),
+                    highColor,
+                    bounds: bounds
+                )
+            }
+            // The slice is the left (or bottom, in Core Image space) half.
+            let halves = verticalSeam
+                ? bounds.divided(atDistance: bounds.width / 2, from: .minXEdge)
+                : bounds.divided(atDistance: bounds.height / 2, from: .minYEdge)
+            return gradient(sign: 1).cropped(to: halves.remainder)
+                .composited(over: gradient(sign: -1).cropped(to: halves.slice))
+                .cropped(to: bounds)
+        case .radial(let centerX, let centerY):
+            let cx = width * centerX
+            let cy = height * (1 - centerY)
+            let farthest = [
+                hypot(cx, cy),
+                hypot(width - cx, cy),
+                hypot(cx, height - cy),
+                hypot(width - cx, height - cy)
+            ].max() ?? 1
+            let feather = max(plan.feather, 0.5 / max(1, farthest))
+            return CIFilter(
+                name: "CIRadialGradient",
+                parameters: [
+                    "inputCenter": CIVector(cgPoint: ciPoint(x: cx, y: cy, bounds: bounds)),
+                    "inputRadius0": max(0, (threshold - feather) * farthest),
+                    "inputRadius1": max(0, (threshold + feather) * farthest),
+                    "inputColor0": lowColor,
+                    "inputColor1": highColor
+                ]
+            )?.outputImage?.cropped(to: bounds)
+                ?? solidImage(red: 0, green: 0, blue: 0, bounds: bounds)
+        case .rectangular(let centerX, let centerY):
+            let cx = width * centerX
+            let cy = height * (1 - centerY)
+            let extentX = max(0, threshold) * max(cx, width - cx)
+            let extentY = max(0, threshold) * max(cy, height - cy)
+            let origin = ciPoint(x: cx - extentX, y: cy + extentY, bounds: bounds)
+            let rect = CGRect(
+                x: origin.x,
+                y: origin.y,
+                width: 2 * extentX,
+                height: 2 * extentY
+            )
+            let inside = CIImage(color: lowColor).cropped(to: rect)
+            return inside
+                .composited(over: CIImage(color: highColor))
+                .cropped(to: bounds)
         }
-        if progress >= 1 {
-            return solidColor(.white, bounds: bounds)
-        }
-        let feather = max(0.5, max(bounds.width, bounds.height) * min(1, max(0, softness)))
-        let point0: CGPoint
-        let point1: CGPoint
-        switch direction {
-        case "rightToLeft":
-            let x = bounds.maxX - bounds.width * progress
-            point0 = CGPoint(x: x + feather, y: bounds.midY)
-            point1 = CGPoint(x: x - feather, y: bounds.midY)
-        case "topToBottom":
-            let y = bounds.maxY - bounds.height * progress
-            point0 = CGPoint(x: bounds.midX, y: y + feather)
-            point1 = CGPoint(x: bounds.midX, y: y - feather)
-        case "bottomToTop":
-            let y = bounds.minY + bounds.height * progress
-            point0 = CGPoint(x: bounds.midX, y: y - feather)
-            point1 = CGPoint(x: bounds.midX, y: y + feather)
-        default:
-            let x = bounds.minX + bounds.width * progress
-            point0 = CGPoint(x: x - feather, y: bounds.midY)
-            point1 = CGPoint(x: x + feather, y: bounds.midY)
-        }
-        return CIFilter(
+    }
+
+    private nonisolated static func linearGradient(
+        from point0: CGPoint,
+        _ color0: CIColor,
+        to point1: CGPoint,
+        _ color1: CIColor,
+        bounds: CGRect
+    ) -> CIImage {
+        CIFilter(
             name: "CILinearGradient",
             parameters: [
                 "inputPoint0": CIVector(cgPoint: point0),
                 "inputPoint1": CIVector(cgPoint: point1),
-                "inputColor0": CIColor.white,
-                "inputColor1": CIColor.black
+                "inputColor0": color0,
+                "inputColor1": color1
             ]
         )?.outputImage?.cropped(to: bounds)
-            ?? solidColor(.black, bounds: bounds)
+            ?? solidImage(red: 0, green: 0, blue: 0, bounds: bounds)
     }
 
-    private func lumaMask(
+    private nonisolated static func lumaMask(
         from image: CIImage,
-        progress: Double,
-        order: String,
-        softness: Double,
+        plan: NLETransitionLumaKeyPlan,
         bounds: CGRect
     ) -> CIImage {
-        if progress <= 0 { return solidColor(.black, bounds: bounds) }
-        if progress >= 1 { return solidColor(.white, bounds: bounds) }
-        let width = max(0.001, min(1, softness))
-        let threshold: Double
-        let scale: Double
-        if order == "darkToLight" {
-            threshold = progress
-            scale = -1 / width
-        } else {
-            threshold = 1 - progress
-            scale = 1 / width
-        }
-        let bias = 0.5 - threshold * scale
-        let gray = image.applyingFilter(
-            "CIColorControls",
-            parameters: [kCIInputSaturationKey: 0]
+        let weights = NLETransitionLumaKeyPlan.lumaWeights
+        let slope = plan.slope
+        let row = CIVector(
+            x: weights.red * slope,
+            y: weights.green * slope,
+            z: weights.blue * slope,
+            w: 0
         )
-        return gray.applyingFilter(
+        let bias = 0.5 - plan.threshold * slope
+        return image.applyingFilter(
             "CIColorMatrix",
             parameters: [
-                "inputRVector": CIVector(x: scale, y: 0, z: 0, w: 0),
-                "inputGVector": CIVector(x: 0, y: scale, z: 0, w: 0),
-                "inputBVector": CIVector(x: 0, y: 0, z: scale, w: 0),
+                "inputRVector": row,
+                "inputGVector": row,
+                "inputBVector": row,
+                "inputAVector": CIVector(x: 0, y: 0, z: 0, w: 1),
                 "inputBiasVector": CIVector(x: bias, y: bias, z: bias, w: 0)
             ]
         ).applyingFilter(
@@ -518,83 +562,23 @@ nonisolated final class NLETransitionVideoCompositor: NSObject,
         ).cropped(to: bounds)
     }
 
-    private func irisMask(
-        progress: Double,
-        centerX: Double,
-        centerY: Double,
-        reverse: Bool,
-        softness: Double,
-        bounds: CGRect
-    ) -> CIImage {
-        if progress <= 0 { return solidColor(.black, bounds: bounds) }
-        if progress >= 1 { return solidColor(.white, bounds: bounds) }
-        let center = CGPoint(
-            x: bounds.minX + bounds.width * min(1, max(0, centerX)),
-            y: bounds.minY + bounds.height * min(1, max(0, centerY))
-        )
-        let maximumRadius = hypot(bounds.width, bounds.height)
-        let feather = max(0.5, maximumRadius * min(1, max(0, softness)))
-        let radius = reverse
-            ? maximumRadius * (1 - progress)
-            : maximumRadius * progress
-        return CIFilter(
-            name: "CIRadialGradient",
-            parameters: [
-                "inputCenter": CIVector(cgPoint: center),
-                "inputRadius0": max(0, radius - feather),
-                "inputRadius1": radius + feather,
-                "inputColor0": reverse ? CIColor.black : CIColor.white,
-                "inputColor1": reverse ? CIColor.white : CIColor.black
-            ]
-        )?.outputImage?.cropped(to: bounds)
-            ?? solidColor(.black, bounds: bounds)
-    }
-
-    private func directionalOffsets(
-        _ direction: String,
-        progress: Double,
-        bounds: CGRect
-    ) -> (outgoing: CGVector, incoming: CGVector) {
-        let remaining = 1 - progress
-        switch direction {
-        case "right":
-            return (
-                CGVector(dx: bounds.width * progress, dy: 0),
-                CGVector(dx: -bounds.width * remaining, dy: 0)
-            )
-        case "up":
-            return (
-                CGVector(dx: 0, dy: bounds.height * progress),
-                CGVector(dx: 0, dy: -bounds.height * remaining)
-            )
-        case "down":
-            return (
-                CGVector(dx: 0, dy: -bounds.height * progress),
-                CGVector(dx: 0, dy: bounds.height * remaining)
-            )
-        default:
-            return (
-                CGVector(dx: -bounds.width * progress, dy: 0),
-                CGVector(dx: bounds.width * remaining, dy: 0)
-            )
-        }
-    }
-
-    private func scaled(
+    /// Uniform scale about the frame center, then a fractional offset in
+    /// top-left space (`+y` down).
+    private nonisolated static func placed(
         _ image: CIImage,
-        scale: Double,
+        _ placement: NLETransitionLayerPlacement,
         bounds: CGRect
     ) -> CIImage {
-        let scale = max(0.01, scale)
+        let scale = max(0.01, placement.scale)
         let transform = CGAffineTransform(
-            translationX: bounds.midX,
-            y: bounds.midY
+            translationX: bounds.midX + placement.offsetX * bounds.width,
+            y: bounds.midY - placement.offsetY * bounds.height
         ).scaledBy(x: scale, y: scale)
             .translatedBy(x: -bounds.midX, y: -bounds.midY)
-        return image.transformed(by: transform).cropped(to: bounds)
+        return image.transformed(by: transform)
     }
 
-    private func blurred(
+    private nonisolated static func blurred(
         _ image: CIImage,
         radius: Double,
         bounds: CGRect
@@ -606,52 +590,14 @@ nonisolated final class NLETransitionVideoCompositor: NSObject,
         ).cropped(to: bounds)
     }
 
-    private func easedProgress(
-        _ progress: Double,
-        easing: String?
-    ) -> Double {
-        let value = min(1, max(0, progress))
-        guard easing == "smooth" else { return value }
-        return value * value * (3 - 2 * value)
-    }
-
-    private func clampedDouble(
-        _ value: String?,
-        fallback: Double
-    ) -> Double {
-        guard let value,
-              let parsed = Double(value),
-              parsed.isFinite else {
-            return min(1, max(0, fallback))
-        }
-        return min(1, max(0, parsed))
-    }
-
-    private func boundedDouble(
-        _ value: String?,
-        fallback: Double,
-        range: ClosedRange<Double>
-    ) -> Double {
-        guard let value,
-              let parsed = Double(value),
-              parsed.isFinite else {
-            return min(range.upperBound, max(range.lowerBound, fallback))
-        }
-        return min(range.upperBound, max(range.lowerBound, parsed))
-    }
-
-    private func parsedColor(_ value: String?) -> CIColor? {
-        guard let components = value?.split(separator: ",").compactMap({
-            Double($0.trimmingCharacters(in: .whitespaces))
-        }), components.count == 4 else {
-            return nil
-        }
-        return CIColor(
-            red: min(1, max(0, components[0])),
-            green: min(1, max(0, components[1])),
-            blue: min(1, max(0, components[2])),
-            alpha: min(1, max(0, components[3]))
-        )
+    private nonisolated static func solidImage(
+        red: Double,
+        green: Double,
+        blue: Double,
+        bounds: CGRect
+    ) -> CIImage {
+        CIImage(color: CIColor(red: red, green: green, blue: blue))
+            .cropped(to: bounds)
     }
 
     private func solidColor(_ color: CIColor, bounds: CGRect) -> CIImage {

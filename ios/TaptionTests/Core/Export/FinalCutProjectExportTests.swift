@@ -271,7 +271,7 @@ struct FinalCutProjectExportTests {
         #expect(!xml.contains("<asset id=\"r2\""))
         #expect(!xml.contains("<media-rep "))
         #expect(!xml.contains("<asset-clip "))
-        #expect(xml.contains(#"<gap name="taption Captions" offset="0s" start="0s""#))
+        #expect(xml.contains(#"<gap name="FINALiER Captions" offset="0s" start="0s""#))
         #expect(xml.contains("Subtitle only"))
 
         let gapOpen = try #require(xml.range(of: "<gap "))
@@ -608,7 +608,7 @@ struct FinalCutProjectExportTests {
 
         #expect(xml.contains(#"<asset-clip ref="a1" offset="0s" name="A" start="0s" duration="5s">"#))
         // Hole from 5s to 10s becomes a gap on the spine.
-        #expect(xml.contains(#"<gap name="taption Timeline" offset="5s" start="0s" duration="5s">"#))
+        #expect(xml.contains(#"<gap name="FINALiER Timeline" offset="5s" start="0s" duration="5s">"#))
         // Second clip keeps its source in-point (2s) and timeline position (10s).
         #expect(xml.contains(#"<asset-clip ref="a2" offset="10s" name="B" start="2s" duration="5s">"#))
     }
@@ -679,7 +679,7 @@ struct FinalCutProjectExportTests {
         #expect(xml.contains(#"<asset-clip ref="a2" offset="19/2s" name="B""#))
         #expect(xml.contains(#"<transition name="Cross Dissolve" offset="19/2s" duration="1/2s">"#))
         #expect(xml.contains(#"<filter-video ref="r4" name="Cross Dissolve"/>"#))
-        #expect(xml.contains(#"<filter-audio ref="r5" name="Crossfade"/>"#))
+        #expect(xml.contains(#"<filter-audio ref="r5" name="Audio Crossfade"/>"#))
         #expect(xml.components(separatedBy: #"name="Span""#).count - 1 == 2)
     }
 }

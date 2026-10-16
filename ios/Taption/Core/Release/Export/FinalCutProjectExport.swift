@@ -39,7 +39,7 @@ nonisolated struct FinalCutProjectExportVideo: Equatable, Sendable {
     ) {
         let trimmedName = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
         self.fileURL = nil
-        self.displayName = trimmedName.isEmpty ? "taption Video" : trimmedName
+        self.displayName = trimmedName.isEmpty ? "FINALiER Video" : trimmedName
         self.duration = max(0, duration.isFinite ? duration : 0)
         self.fps = FrameClockSync.normalizeFPS(fps)
         self.width = max(2, width)
@@ -83,7 +83,7 @@ nonisolated struct FinalCutProjectExportClip: Equatable, Sendable {
         self.fileURL = fileURL?.standardizedFileURL
         let trimmedName = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
         self.displayName = trimmedName.isEmpty
-            ? (fileURL?.lastPathComponent ?? "taption Clip")
+            ? (fileURL?.lastPathComponent ?? "FINALiER Clip")
             : trimmedName
         self.timelineStart = max(0, timelineStart.isFinite ? timelineStart : 0)
         self.sourceStart = max(0, sourceStart.isFinite ? sourceStart : 0)
@@ -252,6 +252,8 @@ nonisolated enum FinalCutProjectExport {
         let transitionVideoResourceIDByKind =
             transitionResourcePlan.videoResourceIDByKind
         let transitionAudioResourceID = transitionResourcePlan.audioResourceID
+        let transitionSubstitution = NLEClipTransitionFCPXMLCodec
+            .substitutionSummary(overlaps: resolvedTimeline.overlaps)
 
         if videoMode.includesVideoReference, video.fileURL == nil, !isMulticlip {
             throw FinalCutProjectExportError.missingFilesVideoReference
@@ -318,14 +320,19 @@ nonisolated enum FinalCutProjectExport {
         var lines: [String] = [
             #"<?xml version="1.0" encoding="UTF-8"?>"#,
             #"<!DOCTYPE fcpxml>"#,
-            #"<fcpxml version="1.10">"#,
+            #"<fcpxml version="1.10">"#
+        ]
+        if transitionSubstitution.substitutedTransitionCount > 0 {
+            lines.append(transitionSubstitutionComment(transitionSubstitution))
+        }
+        lines.append(contentsOf: [
             #"  <resources>"#,
             #"    <format id="r1" name="\#(fcpxmlFormatName(for: video))" frameDuration="\#(frameDuration)" width="\#(video.width)" height="\#(video.height)"/>"#,
             #"    <effect id="r3" name="Basic Title" uid=".../Titles.localized/Bumper:Opener.localized/Basic Title.localized/Basic Title.moti"/>"#,
             #"    <text-style-def id="ts1">"#,
             #"      <text-style font="\#(fontName)" fontSize="\#(fontSize)" fontColor="\#(fontColor)"\#(strokeAttributes) alignment="\#(alignment)" bold="\#(boldVal)"/>"#,
             #"    </text-style-def>"#
-        ]
+        ])
 
         if isMulticlip {
             lines.append(contentsOf: multiclipAssetResourceLines(clips: resolvedClips, timebase: timebase))
@@ -336,7 +343,7 @@ nonisolated enum FinalCutProjectExport {
             }
             if let transitionAudioResourceID {
                 lines.append(
-                    #"    <effect id="\#(transitionAudioResourceID)" name="Crossfade" uid="FFAudioTransition"/>"#
+                    #"    <effect id="\#(transitionAudioResourceID)" name="\#(NLEClipTransitionFCPXMLCodec.audioCrossfadeName)" uid="FFAudioTransition"/>"#
                 )
             }
         } else if let fileURL = video.fileURL, videoMode.includesVideoReference {
@@ -395,7 +402,7 @@ nonisolated enum FinalCutProjectExport {
                 )
             } else {
                 lines.append(
-                    #"            <gap name="taption Captions" offset="0s" start="0s" duration="\#(sequenceDuration)">"#
+                    #"            <gap name="FINALiER Captions" offset="0s" start="0s" duration="\#(sequenceDuration)">"#
                 )
             }
 
@@ -423,6 +430,68 @@ nonisolated enum FinalCutProjectExport {
             #"</fcpxml>"#
         ])
         return lines.joined(separator: "\n") + "\n"
+    }
+
+    /// Machine-readable marker written directly after `<fcpxml>` when any
+    /// transition was exported as the Cross Dissolve substitute.
+    nonisolated static let transitionSubstitutionMarker =
+        "FINALiER transitions exported as Cross Dissolve:"
+
+    /// Transitions that `makeXML` would export as the Cross Dissolve
+    /// substitute for the same inputs.
+    nonisolated static func transitionSubstitutionSummary(
+        clips: [FinalCutProjectExportClip],
+        clipTransitions: [NLEClipTransition],
+        clipTransitionDetails: [NLEClipTransitionDetails] = [],
+        fps: Double,
+        mediaReferenceMode: FinalCutProjectExportMediaReferenceMode = .absolute
+    ) -> NLEClipTransitionFCPXMLSubstitutionSummary {
+        let resolvedClips = resolvedMulticlipClips(
+            clips: clips,
+            fps: fps,
+            mediaReferenceMode: mediaReferenceMode
+        )
+        guard !resolvedClips.isEmpty else { return .none }
+        let timeline = resolvedMulticlipTimeline(
+            clips: resolvedClips,
+            transitions: clipTransitions,
+            transitionDetails: clipTransitionDetails,
+            fps: fps
+        )
+        return NLEClipTransitionFCPXMLCodec.substitutionSummary(
+            overlaps: timeline.overlaps
+        )
+    }
+
+    /// Reads the substitution count from the head of a prepared FCPXML file.
+    /// Returns 0 when the marker is absent or the file cannot be read.
+    nonisolated static func transitionSubstitutionCount(
+        preparedFCPXMLAt url: URL
+    ) -> Int {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return 0 }
+        defer { try? handle.close() }
+        guard let data = try? handle.read(upToCount: 1_024),
+              let head = String(data: data, encoding: .utf8) else { return 0 }
+        return transitionSubstitutionCount(inFCPXMLHead: head)
+    }
+
+    nonisolated static func transitionSubstitutionCount(
+        inFCPXMLHead head: String
+    ) -> Int {
+        guard let markerRange = head.range(of: transitionSubstitutionMarker) else {
+            return 0
+        }
+        let digits = head[markerRange.upperBound...]
+            .drop { $0 == " " }
+            .prefix { $0.isNumber }
+        return Int(digits) ?? 0
+    }
+
+    private nonisolated static func transitionSubstitutionComment(
+        _ summary: NLEClipTransitionFCPXMLSubstitutionSummary
+    ) -> String {
+        let kinds = summary.substitutedKinds.map(\.rawValue).joined(separator: ", ")
+        return #"  <!-- \#(transitionSubstitutionMarker) \#(summary.substitutedTransitionCount) (\#(xmlCommentSafe(kinds))) -->"#
     }
 
     nonisolated static func writeTemporaryXML(
@@ -948,7 +1017,7 @@ nonisolated enum FinalCutProjectExport {
                 openTag = #"            <asset-clip ref="\#(element.assetID)" offset="\#(offsetString)" name="\#(xmlAttribute(element.displayName))" start="\#(startString)" duration="\#(durationString)">"#
                 closeTag = #"            </asset-clip>"#
             case .gap:
-                openTag = #"            <gap name="taption Timeline" offset="\#(offsetString)" start="0s" duration="\#(durationString)">"#
+                openTag = #"            <gap name="FINALiER Timeline" offset="\#(offsetString)" start="0s" duration="\#(durationString)">"#
                 closeTag = #"            </gap>"#
             }
             lines.append(openTag)
@@ -1026,9 +1095,11 @@ nonisolated enum FinalCutProjectExport {
             if let overlap = outgoingByClipID[clip.stableClipID] {
                 let transitionOffset = timebase.timeString(frame: overlap.timelineStartFrame)
                 let transitionDuration = timebase.timeString(frame: overlap.durationFrames)
-                guard let effect = NLEClipTransitionFCPXMLCodec.videoEffect(
-                    for: overlap.transition.kind
-                ),
+                // Every projected overlap is written. An effect without a
+                // justified Final Cut Pro mapping uses the Cross Dissolve
+                // substitute, which the export result reports to the user.
+                guard let effect = NLEClipTransitionFCPXMLCodec
+                    .exportedVideoEffect(for: overlap.transition.kind)?.effect,
                 let videoEffectResourceID =
                     videoEffectResourceIDByKind[overlap.transition.kind] else {
                     continue
@@ -1044,7 +1115,7 @@ nonisolated enum FinalCutProjectExport {
                 ),
                    let audioEffectResourceID {
                     lines.append(
-                        #"              <filter-audio ref="\#(audioEffectResourceID)" name="Crossfade"/>"#
+                        #"              <filter-audio ref="\#(audioEffectResourceID)" name="\#(NLEClipTransitionFCPXMLCodec.audioCrossfadeName)"/>"#
                     )
                 }
                 lines.append(#"            </transition>"#)
