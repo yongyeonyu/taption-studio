@@ -664,7 +664,15 @@ struct ContentView: View {
         presentForcedHelpIfNeeded()
     }
 
+    // Debug (-Onone) builds keep every nested modifier temporary alive, so this
+    // chain plus `editorCanvasView` exceeded the 1 MB main-thread stack on device
+    // (launch crash, build 340/341). Erasing the type per layer in Debug keeps
+    // peak usage near 0.6 MB; Release keeps the concrete type.
     private var mainNavigationPresentationBase: some View {
+        mainNavigationPresentationBaseUnerased.debugStackErased()
+    }
+
+    private var mainNavigationPresentationBaseUnerased: some View {
         mainViewContent
                 // `fullScreenCover` blocks normal SwiftUI controls, but this
                 // editor also owns window-level UIKit recognizers. Disable the
@@ -779,6 +787,10 @@ struct ContentView: View {
     }
 
     private var mainNavigationLumaPromptBase: some View {
+        mainNavigationLumaPromptBaseUnerased.debugStackErased()
+    }
+
+    private var mainNavigationLumaPromptBaseUnerased: some View {
         mainNavigationPresentationBase
             .taptionConfirmationMenu(
                 lumaPromptTitle,
@@ -805,6 +817,10 @@ struct ContentView: View {
     }
 
     private var mainNavigationAlertBase: some View {
+        mainNavigationAlertBaseUnerased.debugStackErased()
+    }
+
+    private var mainNavigationAlertBaseUnerased: some View {
         mainNavigationLumaPromptBase
                 .alert(
                     appUILocalization.text(AppUIStrings.lumaExportConfirmTitle),
@@ -959,6 +975,10 @@ struct ContentView: View {
     }
 
     private var batchCaptionQueueImportBase: some View {
+        batchCaptionQueueImportBaseUnerased.debugStackErased()
+    }
+
+    private var batchCaptionQueueImportBaseUnerased: some View {
         mainNavigationAlertBase
             .alert(
                 appUILocalization.text(BatchCaptionQueueStrings.createProjectFolderTitle),
@@ -1365,6 +1385,10 @@ struct ContentView: View {
     }
 
     private var mainNavigationInteractionBase: some View {
+        mainNavigationInteractionBaseUnerased.debugStackErased()
+    }
+
+    private var mainNavigationInteractionBaseUnerased: some View {
         batchCaptionQueueImportBase
                 .overlay {
                     if let presentation = model.nleClipTransitionEditPresentation {
@@ -1464,6 +1488,10 @@ struct ContentView: View {
     }
 
     private var mainNavigationNotificationBase: some View {
+        mainNavigationNotificationBaseUnerased.debugStackErased()
+    }
+
+    private var mainNavigationNotificationBaseUnerased: some View {
         mainNavigationInteractionBase
                 #if TAPTION_TESTS_APP
                 .onReceive(
@@ -3433,6 +3461,17 @@ private struct LumaProjectExportPickerView: UIViewControllerRepresentable {
     }
 }
 
+
+private extension View {
+    @ViewBuilder
+    func debugStackErased() -> some View {
+        #if DEBUG
+        AnyView(self)
+        #else
+        self
+        #endif
+    }
+}
 
 #Preview {
     ContentView(previewMode: true)
