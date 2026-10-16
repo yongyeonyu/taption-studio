@@ -133,7 +133,7 @@ nonisolated enum AudioEnhancementAssetStore {
     }
 
     static func rootDirectoryURL(projectURL: URL) -> URL {
-        TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: projectURL)
+        FinalierProjectPaths.workingDirectory(for: projectURL)
             .appendingPathComponent(directoryName, isDirectory: true)
     }
 
@@ -955,7 +955,7 @@ nonisolated enum AudioEnhancementAssetStore {
         projectURL: URL,
         fileManager: FileManager
     ) throws {
-        let assets = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: projectURL)
+        let assets = FinalierProjectPaths.workingDirectory(for: projectURL)
             .standardizedFileURL
         let root = rootDirectoryURL(projectURL: projectURL).standardizedFileURL
         let candidate = candidate.standardizedFileURL

@@ -2,12 +2,12 @@ import Foundation
 import TaptionProjectFormatKit
 
 extension ContentViewModel {
-    /// Saves the current project as a native FCPXML — the `.fcpxml` spine
-    /// (clips/cuts/titles) plus a paired `.taption.json` edit-environment sidecar
-    /// (app-only edit status) and a `.srt`. This is the SAVE half of
-    /// `native-project-format-migrate-to-fcpxml`, added as a coexistence path: it
-    /// does not touch the `.aissproj` store, so the existing save format keeps
-    /// working until this path is promoted to the default after device proof.
+    /// Saves the current project as ONE complete `.finalier` generation. The
+    /// immutable snapshot is captured on the main actor, the sidecar stores are
+    /// brought up to date in the project's working set first, and the package
+    /// then publishes everything with a single atomic commit; a failure leaves
+    /// the previous generation readable. SRT/WebVTT/FCPXML are never written
+    /// here (export derivatives only).
     @discardableResult
     func saveProjectAsFCPXML(to requestedURL: URL, reason: String, silent: Bool = false) async -> Bool {
         let deletionGeneration = projectDeletionGeneration
@@ -31,7 +31,7 @@ extension ContentViewModel {
                 return false
             }
         }
-        let fcpxmlURL = groupSession?.individualURL ?? requestedURL
+        let projectURL = FinalierProjectPaths.canonicalPackageURL(groupSession?.individualURL ?? requestedURL)
         var groupAccess: URL?
         if let groupSession {
             do {
@@ -62,32 +62,42 @@ extension ContentViewModel {
         }
         guard deletionGeneration == projectDeletionGeneration else { return false }
         if let groupSession, !groupSession.owns(loadedAISSProjectURL) { return false }
+
+        // A save that mints a package at a NEW location is a newly created
+        // project: it adopts the previous working set and opts the source
+        // subtitle structure in. An in-place resave keeps what it has.
+        let createsNewProjectBundle =
+            loadedAISSProjectURL.map(FinalierProjectPaths.canonicalPackageURL) != projectURL
+        let previousProjectURL = loadedAISSProjectURL
+        if createsNewProjectBundle {
+            if let previousProjectURL, FinalierProjectPaths.isPackageURL(previousProjectURL) {
+                FinalierProjectStore.adoptWorkingSet(from: previousProjectURL, to: projectURL)
+            }
+            markSourceSubtitleStructureForNewProjectSession(
+                reason: "new_project_bundle_saved"
+            )
+        }
+        // Bring every blob-class sidecar up to date inside the working set BEFORE
+        // the snapshot is captured. Nothing suspends between the capture below
+        // and the baseline reset after publication, so edits made during these
+        // awaits are part of the snapshot and edits after it stay dirty.
+        saveWaveformVADProjectAssetIfPossible(projectURL: projectURL)
+        await persistSourceSubtitleStructureAssetsAndWait(projectURL: projectURL)
+        guard !blocksPersistenceForNLEClipReorder(silent: silent) else {
+            return false
+        }
+        guard deletionGeneration == projectDeletionGeneration else { return false }
+        if let groupSession, !groupSession.owns(loadedAISSProjectURL) { return false }
+
         let correctedSubtitles = correctedSubtitlesForCurrentFPS()
         let createdVideoOnlyBlankSubtitle = correctedSubtitles.isEmpty
         let subtitles = Self.projectSubtitlesForFCPXMLSave(
             correctedSubtitles,
             videoDuration: video.duration
         )
-        let clips = FinalCutProjectExport.exportClips(
-            from: nleTimelineClips,
-            video: video,
-            confirmedCutFrames: timelineCutBoundaryCandidates.candidates.map(\.frame)
-        )
-        let nleCacheClips = nleTimelineClips
+        let clips = nleTimelineClips
         let nleCacheTransitions = nleClipTransitions
         let nleCacheTransitionDetails = nleClipTransitionDetails
-
-        // Include the media reference (so our own reopen restores the video) when
-        // either the resolved fallback or an exported NLE clip has a file URL.
-        // Photo-library clips have no durable filesystem URL, so their FCPXML
-        // omits the media reference and the sidecar's Photos ID + clip map owns
-        // reopen.
-        let videoMode: FinalCutProjectExportVideoMode =
-            video.fileURL?.isFileURL == true || clips.contains(where: { $0.fileURL?.isFileURL == true })
-                ? .ipad
-                : .excludeVideo
-
-        let srtName = TaptionFCPXMLProjectWriter.srtSidecarURL(for: fcpxmlURL).lastPathComponent
         let selectedSubtitle = selectedSubtitleID.flatMap { selectedID in
             subtitles.first { !$0.isGap && $0.id == selectedID }
         }
@@ -98,8 +108,7 @@ extension ContentViewModel {
             editor: TaptionEditEnvironment.EditorState(
                 lastPlayheadFrame: videoState.currentFrame,
                 selectedNLEClipID: selectedNLEClipID,
-                subtitleStorage: "external_srt",
-                subtitleSRTPath: srtName,
+                subtitleStorage: "finalier_generation",
                 subtitleSegmentCount: subtitles.count,
                 canvasDisplay: TaptionEditEnvironment.CanvasDisplay(
                     resolutionPreset: videoCanvasDisplaySettings.resolutionPreset.rawValue,
@@ -142,26 +151,27 @@ extension ContentViewModel {
             )
         )
 
-        // Source-subtitle structure: captured BEFORE `loadedAISSProjectURL` is
-        // repointed below. A save that mints a bundle at a NEW location is a
-        // newly created project, which is exactly the population the owner's
-        // structure gate admits; an in-place resave keeps whatever structure
-        // the bundle already has (legacy bundles stay legacy forever).
-        let createsNewProjectBundle =
-            loadedAISSProjectURL?.standardizedFileURL != fcpxmlURL.standardizedFileURL
-        let previousAudioEnhancementProjectURL = loadedAISSProjectURL
+        let normalizedFPS = videoState.normalizedFPS
+        let nleCacheTotalFrames = max(
+            nleTimelineClips.map(\.timelineEndFrame).max() ?? 0,
+            FrameClockSync.maxUpperFrame(for: subtitles, fps: normalizedFPS)
+        )
         let transcriptSnapshot = transcriptStore.snapshot
         do {
             let stagedSpeakerAvatarAssets = try SpeakerAvatarProjectAssetStore.stage(
                 configuration: subtitleStyleSettings
                     .speakerAvatarProjectConfiguration,
-                projectURL: fcpxmlURL
+                projectURL: projectURL
             )
-            let saveSnapshot = TaptionFCPXMLProjectSaveSnapshot(
-                destinationURL: fcpxmlURL,
-                video: video,
+            let saveSnapshot = TaptionFinalierSaveSnapshot(
+                destinationURL: projectURL,
                 subtitles: subtitles,
                 clips: clips,
+                fps: normalizedFPS,
+                totalFrames: max(
+                    max(videoState.totalFrames, nleTimelineTotalFrames),
+                    nleCacheTotalFrames
+                ),
                 clipTransitions: nleClipTransitions,
                 clipTransitionDetails: nleClipTransitionDetails,
                 environment: environment,
@@ -190,134 +200,79 @@ extension ContentViewModel {
                     )
                 },
                 subtitleTranslationState: subtitleTranslationState,
-                videoMode: videoMode,
-                createsSubtitleBackup: !silent,
                 stagedSpeakerAvatarAssets: stagedSpeakerAvatarAssets
             )
-            let result = try TaptionFCPXMLProjectWriter().write(snapshot: saveSnapshot)
-            replaceSelectedSrtURL(with: result.srtSidecarURL)
-            loadedAISSProjectURL = result.projectURL
-            reapAudioEnhancementPartials(projectURL: result.projectURL)
-            if createsNewProjectBundle,
-               let previousProjectURL = previousAudioEnhancementProjectURL,
-               let source = audioEnhancementSessionOwner.sourceIdentity,
-               let mediaURL = audioEnhancementSessionOwner.sourceMediaURL ?? selectedVideoURL {
-                let copied = AudioEnhancementAssetStore.copyToProject(
-                    from: previousProjectURL,
-                    to: result.projectURL,
-                    source: source,
-                    sourceMediaURL: mediaURL
-                )
-                if !copied, audioEnhancementSessionOwner.featureCoordinator.state.isEnabled {
-                    audioEnhancementSessionOwner.featureCoordinator.clearPlaybackSelection()
-                }
+            let outcome = try FinalierProjectStore.publish(snapshot: saveSnapshot)
+            loadedAISSProjectURL = outcome.projectURL
+            // The package has no SRT sidecar to point the SRT session at.
+            selectedSrtURL = nil
+            projectEditableFinalTrackURL = nil
+            reapAudioEnhancementPartials(projectURL: outcome.projectURL)
+            if createsNewProjectBundle {
                 logAutomation(
                     "audio_enhancement_project_save_copy",
                     fields: [
-                        "source_project": .string(AutomationLogger.pathTail(previousProjectURL)),
-                        "destination_project": .string(AutomationLogger.pathTail(result.projectURL)),
-                        "status": .string(copied ? "ok" : "unavailable")
+                        "source_project": .string(
+                            previousProjectURL.map(AutomationLogger.pathTail) ?? ""
+                        ),
+                        "destination_project": .string(AutomationLogger.pathTail(outcome.projectURL)),
+                        "status": .string("working_set_adopted")
                     ]
                 )
             }
-            // The Release app saves FCPXML, not the legacy DEBUG `.aissproj`
-            // snapshot. Export the current combined waveform/VAD cache here so
-            // explicit Save and the single edit-mode Exit save both persist it.
-            saveWaveformVADProjectAssetIfPossible(projectURL: result.projectURL)
-            // rev430 atomic D: also bundle the canonical source waveform peaks so
-            // a reopen restores the timeline waveform without re-decoding (long
-            // media exceeds the global display cache cap and is never persisted
-            // there). Independent of VAD, keyed by original media identity.
-            saveProjectBundledWaveformPeaksIfPossible(projectURL: result.projectURL)
-            // rev430 atomic E: bundle the timeline subtitle + clip FRAME sidecars
-            // (sorted half-open ranges keyed by stable id) at the next monotonic
-            // generation, bound to the exact canonical FCPXML + SRT just written,
-            // so a valid reopen hydrates the frame arrays and prewarms the
-            // subtitle/clip indexes instead of re-projecting every segment/clip.
-            saveProjectTimelineFrameSidecarsIfPossible(
-                result: result,
-                savedSubtitles: subtitles,
-                fps: videoState.normalizedFPS
-            )
-            let nleCacheTotalFrames = max(
-                nleCacheClips.map(\.timelineEndFrame).max() ?? 0,
-                FrameClockSync.maxUpperFrame(
-                    for: subtitles,
-                    fps: videoState.normalizedFPS
-                )
-            )
-            let nleCacheFPS = videoState.normalizedFPS
-            // Source-subtitle structure: a newly minted bundle opts in; the
-            // marker plus every resident raw-caption domain and revision
-            // overlay are persisted beside the other sidecar assets (each
-            // asset commits payload first, manifest last). Gated no-op for
-            // legacy in-place resaves.
-            if createsNewProjectBundle {
-                markSourceSubtitleStructureForNewProjectSession(
-                    reason: "new_project_bundle_saved"
-                )
-            }
-            persistSourceSubtitleStructureAssetsIfEnabled(projectURL: result.projectURL)
-            projectEditableFinalTrackURL = result.srtSidecarURL
             if createdVideoOnlyBlankSubtitle, let blankSubtitle = subtitles.first {
                 self.subtitles = subtitles
                 selectedSubtitleID = blankSubtitle.id
             }
-            // fcpxml-recent-routing: tag the recent entry as an FCPXML project so
-            // reopening from Recent routes to loadFCPXMLProject instead of the
-            // `.aissproj` reader (which failed with AISSProjectReaderError).
-            // Owner B3 (07-18): the recent card shows the PROJECT FILE display name
+            // Owner B3 (07-18): the recent card shows the PROJECT display name
             // (basename, extension stripped), NOT the linked video filename, so it
-            // matches the Projects browser identity (which also strips the
-            // extension of the project URL).
+            // matches the Projects browser identity.
             recentProjects = recentProjectStore.recordProject(
-                url: result.projectURL,
-                autosaveContext: SubtitleAutosaveBackupStore.projectContext(for: result.projectURL),
-                sourceKind: groupSession == nil ? .fcpxmlProject : .collectionChildProject,
-                displayName: groupSession?.displayName ?? result.projectURL.deletingPathExtension().lastPathComponent,
+                url: outcome.projectURL,
+                autosaveContext: SubtitleAutosaveBackupStore.projectContext(for: outcome.projectURL),
+                sourceKind: groupSession == nil ? .finalierProject : .collectionChildProject,
+                displayName: groupSession?.displayName
+                    ?? outcome.projectURL.deletingPathExtension().lastPathComponent,
                 projectIdentity: groupSession?.projectIdentity
             )
-            // Owner (build 670): commit the edit-point poster JPEG beside the
-            // sidecar so the Home thumbnail shows this exact frame even on a
-            // cold start with the media not yet restored (Photos-backed
-            // projects). Fire-and-forget; never delays the save path.
+            // Owner (build 670): commit the edit-point poster JPEG so the Home
+            // thumbnail shows this exact frame even on a cold start with the media
+            // not yet restored (Photos-backed projects). Fire-and-forget; the
+            // poster is a derived cache and never delays the save path.
             scheduleHomePosterCapture(reason: "project_saved:\(reason)")
             // Owner B3: instant autosave is invisible; only explicit saves post
             // the "saved" confirmation.
             if !silent {
-                statusMessage = AppUIStrings.localProjectSavedMessage(result.projectURL.lastPathComponent)
+                statusMessage = AppUIStrings.localProjectSavedMessage(outcome.projectURL.lastPathComponent)
             }
+            // Publish the saved snapshot and its baseline before any further
+            // suspension. Edits made while the optional cache writes run remain dirty.
             resetSubtitleSaveBaseline()
             logAutomation(
                 "fcpxml_project_saved",
                 fields: [
                     "reason": .string(reason),
-                    "project_filename": .string(AutomationLogger.pathTail(result.projectURL)),
-                    "sidecar": .string(AutomationLogger.pathTail(result.sidecarURL)),
-                    "srt": .string(AutomationLogger.pathTail(result.srtSidecarURL)),
-                    "project_user_settings": .string(
-                        AutomationLogger.pathTail(result.projectUserSettingsURL)
-                    ),
-                    "assets": .string(AutomationLogger.pathTail(result.assetsDirectoryURL)),
-                    "manifest": .string(AutomationLogger.pathTail(result.manifestURL)),
-                    "clip_count": .int(result.clipCount),
-                    "subtitle_count": .int(result.subtitleCount),
+                    "project_filename": .string(AutomationLogger.pathTail(outcome.projectURL)),
+                    "generation_sequence": .int(outcome.generation.sequence),
+                    "generation_id": .string(outcome.generation.generationID.uuidString),
+                    "clip_count": .int(outcome.clipCount),
+                    "subtitle_count": .int(outcome.subtitleCount),
+                    "conflict_head_count": .int(outcome.conflictHeadCount),
                     "created_video_only_blank_subtitle": .bool(createdVideoOnlyBlankSubtitle),
-                    "video_mode": .string(videoMode.rawValue),
                     "status": .string("ok")
                 ]
             )
-            // Publish the saved snapshot and its baseline before suspending.
-            // Edits made while the optional cache writes must remain dirty.
-            if let groupSession { try await groupSession.finishPublication(at: result.projectURL) }
+            // Derived caches live in Caches and never block or invalidate the save.
+            saveProjectBundledWaveformPeaksIfPossible(projectURL: outcome.projectURL)
+            if let groupSession { try await groupSession.finishPublication(at: outcome.projectURL) }
             await persistProjectNLEClipEditCache(
-                projectURL: result.projectURL,
-                canonicalSRTURL: result.srtSidecarURL,
-                savedClips: nleCacheClips,
+                projectURL: outcome.projectURL,
+                generationID: outcome.generation.generationID,
+                savedClips: clips,
                 savedSubtitles: subtitles,
                 savedTransitions: nleCacheTransitions,
                 savedTransitionDetails: nleCacheTransitionDetails,
-                fps: nleCacheFPS,
+                fps: normalizedFPS,
                 totalFrames: nleCacheTotalFrames
             )
             return true
@@ -369,22 +324,20 @@ extension ContentViewModel {
         return videoState.sourceName
     }
 
-    /// The managed `.fcpxml` destination for a Save action. Re-saves in place when
-    /// the loaded project is already a managed `.fcpxml`; otherwise mints a new
-    /// managed `<name>/<name>.fcpxml` lightweight folder in the app's project
-    /// directory. Generated assets stay inside that folder while source media
-    /// remains externally referenced.
+    /// The managed `.finalier` destination for a Save action. Re-saves in place
+    /// when the loaded project is already a managed package; otherwise mints a
+    /// new `<name>.finalier` package in the app's project directory. Source media
+    /// stays an external, bookmarked reference.
     func fcpxmlProjectSaveURL() -> URL {
         if let groupSession = batchCaptionQueueEditorSession, groupSession.owns(loadedAISSProjectURL) {
             return groupSession.individualURL
         }
         if localProjectStore.isManagedProjectURL(loadedAISSProjectURL),
-           let existing = loadedAISSProjectURL,
-           existing.pathExtension.lowercased() == "fcpxml" {
+           let existing = loadedAISSProjectURL {
             return existing.standardizedFileURL
         }
         let stem = exactLoadedMediaStem ?? localProjectNameCandidate
-        return localProjectStore.newFCPXMLProjectURL(projectName: stem)
+        return localProjectStore.newFinalierProjectURL(projectName: stem)
     }
 
     /// Save-action entry that saves the current video/NLE project as the native

@@ -1,3 +1,5 @@
+import TaptionFinalierPackageIO
+import TaptionProjectFormatKit
 import CoreGraphics
 import Foundation
 
@@ -108,360 +110,55 @@ extension ContentViewModel {
     typealias TimelineFrameSidecarStore = AISSProjectTimelineFrameSidecarStore
 
     /// Maps the saved subtitles to sorted half-open frame records. The frame
-    /// projection reuses `FrameClockSync.segmentFrameRange` so the persisted ranges
+    /// projection reuses `SubtitleTimeEditing.signedFrame` so the persisted ranges
     /// are identical to the ones the timeline cache derives.
     nonisolated static func timelineSubtitleFrameRecords(
         from subtitles: [SubtitleSegment],
         fps: Double
     ) -> [TimelineFrameSidecarStore.SubtitleFrameRecord] {
-        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
-        return subtitles.map { segment in
-            let startFrame = SubtitleTimeEditing.signedFrame(
-                for: segment.start,
-                fps: normalizedFPS
-            )
-            let endFrame = max(
-                startFrame + 1,
-                SubtitleTimeEditing.signedFrame(
-                    for: segment.end,
-                    fps: normalizedFPS
-                )
-            )
-            return TimelineFrameSidecarStore.SubtitleFrameRecord(
-                id: segment.id.uuidString,
-                index: segment.index,
-                startFrame: startFrame,
-                endFrame: endFrame,
-                text: segment.text,
-                speaker: segment.speaker,
-                isGap: segment.isGap,
-                source: segment.source,
-                speakerLineAssignments: segment.speakerLineAssignments,
-                speakerAvatarLinePerformances: segment.speakerAvatarLinePerformances
-            )
-        }
+        FinalierTimelineRecordBuilder.subtitleRecords(from: subtitles, fps: fps)
     }
 
     /// Maps the timeline clips (already frame-native) to clip frame records,
-    /// preserving the per-instance lineage and real source-media length.
+    /// preserving the per-instance lineage and real source-media length. The
+    /// source reference is the absolute URL string; a package stores a
+    /// `media.json` id there instead (`FinalierDocumentMapper`).
     nonisolated static func timelineClipFrameRecords(
         from clips: [AISSProjectMappedClip]
     ) -> [TimelineFrameSidecarStore.ClipFrameRecord] {
-        clips.map { clip in
-            let rate = FrameTimeQuantizer.rate(for: clip.fps)
-            return TimelineFrameSidecarStore.ClipFrameRecord(
-                id: clip.id,
-                trackID: clip.timelineTrackID,
-                trackType: clip.timelineTrackType,
-                trackOrder: clip.timelineTrackOrder,
-                order: clip.order,
-                kind: clip.kind.rawValue,
-                sourceInstanceID: clip.sourceInstanceID,
-                sourceRef: clip.sourceURL?.absoluteString,
-                displayName: clip.displayName,
-                timelineStartFrame: clip.timelineStartFrame,
-                timelineEndFrame: clip.timelineEndFrame,
-                sourceStartFrame: clip.sourceStartFrame,
-                sourceEndFrame: clip.sourceEndFrame,
-                sourceMediaFrameCount: clip.sourceMediaFrameCount,
-                sourceFPS: TimelineFrameSidecarStore.RationalRate(
-                    numerator: Int(rate.numerator),
-                    denominator: Int(rate.denominator)
-                ),
-                sourceWidth: Int((clip.sourceSize?.width ?? 0).rounded()),
-                sourceHeight: Int((clip.sourceSize?.height ?? 0).rounded())
-            )
-        }
+        FinalierTimelineRecordBuilder.clipRecords(from: clips) { $0.sourceURL?.absoluteString }
     }
 
-    /// Exports the timeline subtitle + clip frame sidecars into the project assets
-    /// at the next monotonic generation, bound to the exact canonical FCPXML + SRT
-    /// bytes just written. No-op when there is nothing durable to persist or the
-    /// canonical documents are unreadable.
-    func saveProjectTimelineFrameSidecarsIfPossible(
-        result: TaptionFCPXMLProjectSaveResult,
-        savedSubtitles: [SubtitleSegment],
-        fps: Double
-    ) {
-        let clips = nleTimelineClips
-        guard !savedSubtitles.isEmpty || !clips.isEmpty else {
-            logAutomation(
-                "project_timeline_frame_sidecar_save_skipped",
-                fields: [
-                    "project": .string(result.projectURL.lastPathComponent),
-                    "status": .string("empty_timeline")
-                ]
-            )
-            return
-        }
-        guard let fcpxmlData = try? Data(contentsOf: result.projectURL),
-              let srtData = try? Data(contentsOf: result.srtSidecarURL) else {
-            logAutomation(
-                "project_timeline_frame_sidecar_save_skipped",
-                fields: [
-                    "project": .string(result.projectURL.lastPathComponent),
-                    "status": .string("canonical_unreadable")
-                ]
-            )
-            return
-        }
-
-        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
-        let rate = FrameTimeQuantizer.rate(for: normalizedFPS)
-        let subtitleRecords = Self.timelineSubtitleFrameRecords(from: savedSubtitles, fps: normalizedFPS)
-        let clipRecords = Self.timelineClipFrameRecords(from: clips)
-        let totalFrames = max(
-            max(videoState.totalFrames, nleTimelineTotalFrames),
-            FrameClockSync.maxUpperFrame(for: savedSubtitles, fps: normalizedFPS)
-        )
-        let generation = TimelineFrameSidecarStore.nextSaveGeneration(projectURL: result.projectURL)
-        let saved = TimelineFrameSidecarStore.save(
-            subtitleRecords: subtitleRecords,
-            clipRecords: clipRecords,
-            timelineFillerState: timelineFillerState,
-            fps: TimelineFrameSidecarStore.RationalRate(
-                numerator: Int(rate.numerator),
-                denominator: Int(rate.denominator)
-            ),
-            totalFrames: totalFrames,
-            canonicalFCPXMLData: fcpxmlData,
-            canonicalSRTData: srtData,
-            saveGeneration: generation,
-            projectIdentity: result.projectURL.lastPathComponent,
-            projectURL: result.projectURL
-        )
-        logAutomation(
-            "project_timeline_frame_sidecar_saved",
-            fields: [
-                "saved": .bool(saved),
-                "project": .string(result.projectURL.lastPathComponent),
-                "save_generation": .int(generation),
-                "subtitle_record_count": .int(subtitleRecords.count),
-                "clip_record_count": .int(clipRecords.count),
-                "total_frames": .int(totalFrames),
-                "fps_num": .int(Int(rate.numerator)),
-                "fps_den": .int(Int(rate.denominator)),
-                "status": .string(saved ? "ok" : "invalid_or_write_failed")
-            ]
-        )
-    }
-
-    /// Restores the frame sidecars (if valid) and prewarms the existing indexes.
-    /// Returns `false` — leaving the normal recompute prewarm to run — when no
-    /// project bundle exists, the canonical documents are unreadable, or the
-    /// bundle is missing / stale / corrupt / cross-generation (fail-closed), or
-    /// does not line up with the freshly parsed canonical arrays (no partial
-    /// trust). The canonical FCPXML/SRT stay the authority for the arrays; the
-    /// sidecar only accelerates and validates the frame geometry.
-    @discardableResult
-    func hydrateProjectTimelineFrameSidecarsIfPossible(
-        url: URL,
-        canonicalSubtitles: [SubtitleSegment],
-        canonicalClips: [AISSProjectMappedClip],
-        expectedFillerState: TaptionTimelineFillerState = .empty,
-        fps: Double
-    ) -> Bool {
-        guard let fcpxmlData = try? Data(contentsOf: url) else { return false }
-        let srtURL = TaptionFCPXMLProjectWriter.srtSidecarURL(for: url)
-        let srtData = (try? Data(contentsOf: srtURL)) ?? Data()
-
-        let outcome = TimelineFrameSidecarStore.restore(
-            projectURL: url,
-            expectedProjectIdentity: url.lastPathComponent,
-            canonicalFCPXMLData: fcpxmlData,
-            canonicalSRTData: srtData
-        )
-        switch outcome {
-        case .miss(let reason):
-            // A project saved before atomic E has no manifest — the common case,
-            // not a fault. Only an actual mismatch/corruption is logged.
-            if reason != "manifest_missing" {
-                logAutomation(
-                    "project_timeline_frame_sidecar_fallback",
-                    fields: [
-                        "project": .string(url.lastPathComponent),
-                        "reason": .string(reason),
-                        "status": .string("recompute_fallback")
-                    ]
-                )
-            }
-            return false
-        case .restored(let hydrated):
-            let normalizedFPS = FrameClockSync.normalizeFPS(fps)
-            guard Self.timelineFrameSidecarLinesUpWithCanonical(
-                hydrated: hydrated,
-                canonicalSubtitles: canonicalSubtitles,
-                canonicalClips: canonicalClips,
-                expectedFillerState: expectedFillerState,
-                fps: normalizedFPS
-            ) else {
-                logAutomation(
-                    "project_timeline_frame_sidecar_fallback",
-                    fields: [
-                        "project": .string(url.lastPathComponent),
-                        "reason": .string("canonical_pairing_mismatch"),
-                        "subtitle_record_count": .int(hydrated.subtitles.count),
-                        "canonical_subtitle_count": .int(canonicalSubtitles.count),
-                        "clip_record_count": .int(hydrated.clips.count),
-                        "canonical_clip_count": .int(canonicalClips.count),
-                        "status": .string("recompute_fallback")
-                    ]
-                )
-                return false
-            }
-            // Eagerly install the existing synced-clip index from the validated
-            // frames (matching the >1 guard used by the lazy build path), so the
-            // first playhead sync does not rebuild it.
-            if canonicalClips.count > 1 {
-                nleSyncedClipIndex = NLEMulticlipTimelinePlanner.SyncedClipIndex(clips: canonicalClips)
-            }
-            let hydratedSubtitles = TimelineFrameSidecarIndexBuilder.subtitleSegments(
-                from: hydrated.subtitles,
-                fps: normalizedFPS
-            )
-            if hydratedSubtitles.contains(where: \.isGap),
-               subtitles != hydratedSubtitles {
-                subtitles = hydratedSubtitles
-                // The sidecar is the just-opened project's saved native state,
-                // not a user edit. Include its persisted silence rows in the
-                // save baseline so a slow-path reopen cannot start dirty.
-                resetSubtitleSaveBaseline()
-            }
-            logAutomation(
-                "project_timeline_frame_sidecar_hydrated",
-                fields: [
-                    "project": .string(url.lastPathComponent),
-                    "save_generation": .int(hydrated.manifest.saveGeneration),
-                    "subtitle_record_count": .int(hydrated.subtitles.count),
-                    "clip_record_count": .int(hydrated.clips.count),
-                    "clip_index_prewarmed": .bool(canonicalClips.count > 1),
-                    "total_frames": .int(hydrated.manifest.totalFrames),
-                    "status": .string("ok")
-                ]
-            )
-            return true
-        }
-    }
-
-    /// Defensive "no partial trust" cross-check: the freshly parsed canonical
-    /// arrays must match the persisted frame geometry in count and (positionally,
-    /// after sorting) frame ranges. The canonical hash match already guarantees
-    /// identical documents; this guards against parser nondeterminism or an
-    /// on-open overlap repair shifting the frames.
-    nonisolated static func timelineFrameSidecarLinesUpWithCanonical(
-        hydrated: AISSProjectTimelineFrameSidecarStore.Hydrated,
-        canonicalSubtitles: [SubtitleSegment],
-        canonicalClips: [AISSProjectMappedClip],
-        expectedFillerState: TaptionTimelineFillerState = .empty,
-        fps: Double
-    ) -> Bool {
-        let hydratedRealSubtitles = hydrated.subtitles.filter { !$0.isGap }
-        let canonicalRealSubtitles = canonicalSubtitles.filter { !$0.isGap }
-        guard hydratedRealSubtitles.count == canonicalRealSubtitles.count,
-              (hydrated.manifest.timelineFillerState ?? .empty) == expectedFillerState,
-              hydrated.clips.count == canonicalClips.count else {
-            return false
-        }
-        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
-        let canonicalSubtitleRanges = canonicalRealSubtitles
-            .map { FrameClockSync.segmentFrameRange(for: $0, fps: normalizedFPS) }
-            .sorted { lhs, rhs in
-                lhs.lowerBound != rhs.lowerBound
-                    ? lhs.lowerBound < rhs.lowerBound
-                    : lhs.upperBound < rhs.upperBound
-            }
-        let hydratedRealRecords = hydratedRealSubtitles.sorted { lhs, rhs in
-            lhs.startFrame != rhs.startFrame
-                ? lhs.startFrame < rhs.startFrame
-                : lhs.endFrame < rhs.endFrame
-        }
-        for (record, range) in zip(hydratedRealRecords, canonicalSubtitleRanges)
-        where record.startFrame != range.lowerBound || record.endFrame != range.upperBound {
-            return false
-        }
-
-        let canonicalClipWindows = canonicalClips
-            .map { ($0.timelineStartFrame, $0.timelineEndFrame) }
-            .sorted { lhs, rhs in lhs.0 != rhs.0 ? lhs.0 < rhs.0 : lhs.1 < rhs.1 }
-        let recordClipWindows = hydrated.clips
-            .map { ($0.timelineStartFrame, $0.timelineEndFrame) }
-            .sorted { lhs, rhs in lhs.0 != rhs.0 ? lhs.0 < rhs.0 : lhs.1 < rhs.1 }
-        for (window, canonical) in zip(recordClipWindows, canonicalClipWindows)
-        where window.0 != canonical.0 || window.1 != canonical.1 {
-            return false
-        }
-        return true
-    }
-
-    /// rev430 atomic E2: builds the FCPXML open plan from the validated frame
-    /// sidecars with ZERO FCPXML/SRT semantic parsing — only the raw canonical
-    /// bytes' size + SHA-256 authenticate the bundle. Hydrates the subtitle/clip
-    /// arrays (with their stable UUIDs and per-clip lineage) directly from the
-    /// persisted frame records, so the caller can install identical user-visible
-    /// state without `FinalCutProjectImport.parse`/`reconstruct` or `SRTParser`.
-    ///
-    /// Fails closed (returns nil → canonical parse slow path) for every case the
-    /// fast path cannot trust: unreadable canonical FCPXML, no validated Taption
-    /// asset bundle (a foreign/legacy/third-party FCPXML or a stale/hash-broken
-    /// `.assets` tree), or a missing / corrupt / cross-generation / hash-mismatched
-    /// frame sidecar. The canonical FCPXML + SRT stay the sole hash authority: any
-    /// external edit to either document invalidates the bundle and re-parses.
-    nonisolated static func resolveValidatedFrameSidecarOpenPlan(
+    /// Opens a `.finalier` package off the main actor and builds the exact open
+    /// plan: the head generation's frame records hydrate subtitles, clips, stable
+    /// ids and per-clip lineage with ZERO FCPXML/SRT parsing (those formats are
+    /// export derivatives only). Every failure is classified, never swallowed.
+    nonisolated static func resolveFinalierOpenPlan(
         url: URL
     ) -> ValidatedFrameSidecarOpenResolution {
-        // Raw canonical bytes only — never a semantic parse on this path.
-        guard let fcpxmlData = try? Data(contentsOf: url) else {
-            return .declined(loggableReason: nil)
+        let opened: FinalierOpenedProject
+        do {
+            opened = try FinalierProjectStore.open(url: url)
+        } catch {
+            return .failed(FinalierOpenFailure(error))
         }
-        // Require the validated Taption asset bundle: it carries the trusted edit
-        // environment / markers / styles / speech ranges the fast path installs.
-        // A foreign FCPXML (no manifest → nil) or a stale/hash-broken tree (throws)
-        // is not trusted, so the fast path declines and the slow path degrades it.
-        guard let assetState = try? TaptionFCPXMLProjectAssetsReader.validatedState(for: url) else {
-            return .declined(loggableReason: nil)
+        let decoded = opened.decoded
+        let fps = FrameClockSync.normalizeFPS(decoded.timeline.fps.framesPerSecond)
+        let clipRecords = decoded.timeline.clips.map { record in
+            record.replacingSourceRef(
+                record.sourceRef.map { opened.mediaURLByID[$0.lowercased()]?.absoluteString ?? $0 }
+            )
         }
-        let projectUserSettings = try? TaptionFCPXMLProjectAssetsReader
-            .validatedProjectUserSettings(for: url)
-        let recognitionBaseline = try? TaptionFCPXMLProjectAssetsReader
-            .validatedRecognitionBaseline(for: url)
-
-        let srtURL = TaptionFCPXMLProjectWriter.srtSidecarURL(for: url)
-        let srtData = (try? Data(contentsOf: srtURL)) ?? Data()
-
-        let outcome = TimelineFrameSidecarStore.restore(
-            projectURL: url,
-            expectedProjectIdentity: url.lastPathComponent,
-            canonicalFCPXMLData: fcpxmlData,
-            canonicalSRTData: srtData
-        )
-        guard case .restored(let hydrated) = outcome else {
-            let reason: String? = if case .miss(let reason) = outcome,
-                                     reason != "manifest_missing" {
-                reason
-            } else {
-                nil
-            }
-            return .declined(loggableReason: reason)
-        }
-
-        // Hydrate the frame-native arrays directly. `normalizeFPS` maps the stored
-        // rational fps back to the same canonical rate the parse path would derive,
-        // so every frame→seconds projection below matches the slow path exactly.
-        let fps = FrameClockSync.normalizeFPS(hydrated.manifest.fps.framesPerSecond)
-        guard (hydrated.manifest.timelineFillerState ?? .empty)
-            == assetState.timelineFillerState else {
-            return .declined(loggableReason: "timeline_filler_state_mismatch")
-        }
-        let clips = TimelineFrameSidecarIndexBuilder.clips(from: hydrated.clips)
+        let assetState = FinalierDocumentMapper.assetState(from: decoded)
+        let clips = TimelineFrameSidecarIndexBuilder.clips(from: clipRecords)
         let subtitles = TimelineFrameSidecarIndexBuilder.subtitleSegments(
-            from: hydrated.subtitles,
+            from: decoded.subtitles.records,
             fps: fps
         )
         let totalFrames = max(
             0,
             assetState.timelineFillerState.totalFrames,
-            clips.map(\.timelineEndFrame).max()
-                ?? hydrated.manifest.totalFrames
+            clips.map(\.timelineEndFrame).max() ?? decoded.timeline.totalFrames
         )
         let preparedCache = ContentViewModel.buildTimelineCache(
             sourceSubtitles: subtitles,
@@ -492,61 +189,121 @@ extension ContentViewModel {
                 importedSubtitles: subtitles,
                 clipTransitions: assetState.clipTransitions,
                 unsupportedTransitionLocations: [],
-                subtitleSource: "canonical_frame_sidecar",
+                subtitleSource: "finalier_generation",
                 assetState: assetState,
-                projectUserSettings: projectUserSettings,
+                projectUserSettings: decoded.settings.userSettings,
                 projectAssetStateWasReset: false,
                 persistsSourceProject: true,
                 isFastPath: true,
-                recognitionBaseline: recognitionBaseline,
-                preparedTimelinePresentation: preparedPresentation
+                recognitionBaseline: opened.recognitionBaseline,
+                preparedTimelinePresentation: preparedPresentation,
+                speechTimelineAnalysis: opened.speechTimelineAnalysis,
+                generationID: opened.generation.generationID
             ),
             diagnostics: ValidatedFrameSidecarOpenDiagnostics(
-                saveGeneration: hydrated.manifest.saveGeneration,
-                subtitleRecordCount: hydrated.subtitles.count,
-                clipRecordCount: hydrated.clips.count,
-                totalFrames: hydrated.manifest.totalFrames
+                generationSequence: opened.generation.sequence,
+                generationID: opened.generation.generationID,
+                subtitleRecordCount: decoded.subtitles.records.count,
+                clipRecordCount: decoded.timeline.clips.count,
+                totalFrames: decoded.timeline.totalFrames,
+                conflictHeads: opened.conflictHeads,
+                quarantinedCount: opened.quarantined.count,
+                unresolvedMediaCount: opened.unresolvedMediaIDs.count
             )
         )
     }
 
-    func recordValidatedFrameSidecarOpenResolution(
+    /// Logs the resolution and returns the plan, or reports a classified failure.
+    func recordFinalierOpenResolution(
         _ resolution: ValidatedFrameSidecarOpenResolution,
         url: URL
-    ) -> FCPXMLProjectOpenPlan? {
+    ) -> (plan: FCPXMLProjectOpenPlan, diagnostics: ValidatedFrameSidecarOpenDiagnostics)? {
         switch resolution {
         case .opened(let plan, let diagnostics):
             logAutomation(
-                "project_timeline_frame_sidecar_fast_path",
+                "finalier_project_open_resolved",
                 fields: [
                     "project": .string(url.lastPathComponent),
-                    "save_generation": .int(diagnostics.saveGeneration),
+                    "generation_sequence": .int(diagnostics.generationSequence),
                     "subtitle_record_count": .int(diagnostics.subtitleRecordCount),
                     "clip_record_count": .int(diagnostics.clipRecordCount),
                     "total_frames": .int(diagnostics.totalFrames),
+                    "conflict_head_count": .int(diagnostics.conflictHeads.count),
+                    "quarantined_count": .int(diagnostics.quarantinedCount),
+                    "unresolved_media_count": .int(diagnostics.unresolvedMediaCount),
                     "status": .string("hydrated")
                 ]
             )
-            return plan
-        case .declined(let loggableReason):
-            if let loggableReason {
-                logAutomation(
-                    "project_timeline_frame_sidecar_fast_path_fallback",
-                    fields: [
-                        "project": .string(url.lastPathComponent),
-                        "reason": .string(loggableReason),
-                        "status": .string("canonical_parse_fallback")
-                    ]
-                )
-            }
+            return (plan, diagnostics)
+        case .failed(let failure):
+            statusMessage = AppUIStrings.finalierOpenFailureMessage(failure)
+            logAutomation(
+                "finalier_project_open_failed",
+                fields: [
+                    "project": .string(url.lastPathComponent),
+                    "failure": .string(String(describing: failure)),
+                    "status": .string("error")
+                ]
+            )
             return nil
         }
     }
 
-    func makeValidatedFrameSidecarOpenPlan(url: URL) -> FCPXMLProjectOpenPlan? {
-        recordValidatedFrameSidecarOpenResolution(
-            Self.resolveValidatedFrameSidecarOpenPlan(url: url),
-            url: url
-        )
+    /// Surfaces what the open found beside the project itself: a sibling head
+    /// (two devices saved from one parent) is offered once as "open as copy",
+    /// quarantined generations are reported once.
+    func presentFinalierOpenNotices(
+        _ diagnostics: ValidatedFrameSidecarOpenDiagnostics,
+        url: URL
+    ) {
+        if let other = diagnostics.conflictHeads.first {
+            finalierConflictPrompt = FinalierConflictPrompt(
+                packageURL: url,
+                conflictGeneration: other,
+                conflictCount: diagnostics.conflictHeads.count
+            )
+        }
+        if diagnostics.quarantinedCount > 0 {
+            statusMessage = AppUIStrings.finalierQuarantinedMessage
+        } else if diagnostics.unresolvedMediaCount > 0 {
+            statusMessage = AppUIStrings.finalierMediaNeedsRelinkMessage
+        }
+    }
+}
+
+extension ContentViewModel {
+    /// Open In / Files entry for a `.finalier` package: same load path as the
+    /// project browser, with the selected item's security scope held for the
+    /// duration of the open.
+    func openFinalierProjectFromExternalURL(_ url: URL) {
+        requestCancelWhisperMenuModelPrewarm(reason: "project_open")
+        let didAccess = url.startAccessingSecurityScopedResource()
+        defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
+        isProjectBrowserPresented = false
+        guard loadFinalierProject(from: url) else {
+            projectImportErrorMessage = statusMessage
+            return
+        }
+    }
+
+    /// Materializes the sibling head named by the conflict prompt as an
+    /// independent managed package (new `projectID`) and opens it. The current
+    /// project stays untouched on disk.
+    func openFinalierConflictVersionAsCopy() {
+        guard let prompt = finalierConflictPrompt else { return }
+        finalierConflictPrompt = nil
+        let stem = prompt.packageURL.deletingPathExtension().lastPathComponent
+        let destination = localProjectStore.newFinalierProjectURL(projectName: "\(stem) copy")
+        do {
+            let copied = try FinalierProjectStore.copyPackage(
+                from: prompt.packageURL,
+                generation: prompt.conflictGeneration,
+                to: destination
+            )
+            loadFinalierProject(from: copied)
+        } catch {
+            statusMessage = AppUIStrings.finalierConflictCopyFailed(error.localizedDescription)
+            projectImportErrorMessage = statusMessage
+        }
     }
 }

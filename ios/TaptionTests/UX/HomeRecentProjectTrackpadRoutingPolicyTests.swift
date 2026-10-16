@@ -364,7 +364,7 @@ struct HomeRecentProjectTrackpadRoutingPolicyTests {
                 path: "/p/Project \(index).fcpxml",
                 bookmarkData: nil,
                 lastOpenedAt: Date(timeIntervalSince1970: TimeInterval(100 - index)),
-                sourceKind: .fcpxmlProject
+                sourceKind: .finalierProject
             )
         }
         // The card renders `entries.prefix(5)` and indexes rows from 0.

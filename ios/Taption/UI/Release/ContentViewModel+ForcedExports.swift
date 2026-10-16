@@ -122,7 +122,7 @@ extension ContentViewModel {
         )
     }
 
-    /// Seeds a genuine managed `.aissproj`, then presents the production
+    /// Seeds a genuine managed `.finalier` package, then presents the production
     /// project browser so XCUITest can press its real row. This closes the gap
     /// between launch fixtures and `projectBrowserSheet`: save, listing,
     /// row-touch feedback, project reader, media attach and timing trace all
@@ -241,41 +241,47 @@ extension ContentViewModel {
         let isPhotosFixture = ProcessInfo.processInfo.environment[
             ProjectBrowserAutomationFixture.photosFixtureEnvironmentKey
         ] == "1"
-        guard let result = saveCurrentLocalProjectSnapshot(
-            reason: "project_browser_xcui_fixture",
-            updatesStatus: false,
-            projectNameOverride: isPhotosFixture
-                ? ProjectBrowserAutomationFixture.photosProjectName
-                : ProjectBrowserAutomationFixture.projectName
-        ) else {
-            logAutomation(
+        let fixtureName = isPhotosFixture
+            ? ProjectBrowserAutomationFixture.photosProjectName
+            : ProjectBrowserAutomationFixture.projectName
+        let fixtureURL = localProjectStore.newFinalierProjectURL(projectName: fixtureName)
+        didForceProjectBrowserFixture = true
+        let subtitleCount = denseSubtitles.count
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            guard await self.saveProjectAsFCPXML(
+                to: fixtureURL,
+                reason: "project_browser_xcui_fixture",
+                silent: true
+            ) else {
+                self.didForceProjectBrowserFixture = false
+                self.logAutomation(
+                    "project_browser_fixture_seeded",
+                    fields: [
+                        "attempt": .int(attempt),
+                        "subtitle_count": .int(subtitleCount),
+                        "status": .string("save_failed")
+                    ]
+                )
+                return
+            }
+            self.logAutomation(
                 "project_browser_fixture_seeded",
                 fields: [
-                    "attempt": .int(attempt),
-                    "subtitle_count": .int(denseSubtitles.count),
-                    "status": .string("save_failed")
+                    "project_filename": .string(AutomationLogger.pathTail(fixtureURL)),
+                    "subtitle_count": .int(subtitleCount),
+                    "project_open_scenario": .string(
+                        isPhotosFixture ? "photos_backed_current_identifier" : "large_subtitle_reference"
+                    ),
+                    "media_source": .string(isPhotosFixture ? "photo_library" : "file"),
+                    "has_photo_identifier": .bool(
+                        isPhotosFixture && self.selectedPhotoLibraryVideoIdentifier?.isEmpty == false
+                    ),
+                    "status": .string("ok")
                 ]
             )
-            return
+            self.presentProjectBrowser()
         }
-
-        didForceProjectBrowserFixture = true
-        logAutomation(
-            "project_browser_fixture_seeded",
-            fields: [
-                "project_filename": .string(AutomationLogger.pathTail(result.projectURL)),
-                "subtitle_count": .int(result.subtitleCount),
-                "project_open_scenario": .string(
-                    isPhotosFixture ? "photos_backed_current_identifier" : "large_subtitle_reference"
-                ),
-                "media_source": .string(isPhotosFixture ? "photo_library" : "file"),
-                "has_photo_identifier": .bool(
-                    isPhotosFixture && selectedPhotoLibraryVideoIdentifier?.isEmpty == false
-                ),
-                "status": .string("ok")
-            ]
-        )
-        presentProjectBrowser()
     }
     #endif
 
@@ -526,8 +532,8 @@ extension ContentViewModel {
 }
 
 nonisolated enum ProjectBrowserAutomationFixture {
-    static let projectName = "Taption Project Browser Timing Fixture"
-    static let photosProjectName = "Taption Photos Project Browser Fixture"
+    static let projectName = "FINALiER Project Browser Timing Fixture"
+    static let photosProjectName = "FINALiER Photos Project Browser Fixture"
     static let photosFixtureEnvironmentKey = "AISS_FORCE_PROJECT_BROWSER_PHOTOS_FIXTURE"
     static let subtitleCount = 320
     static let minimumSubtitleTimelineDuration: TimeInterval = 180

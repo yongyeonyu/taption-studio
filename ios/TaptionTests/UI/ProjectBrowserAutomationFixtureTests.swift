@@ -36,7 +36,7 @@ import Testing
 
     @Test func denseFixtureUsesStableProjectOpenProvenance() {
         let subtitles = ProjectBrowserAutomationFixture.makeDenseSubtitles(duration: 10)
-        #expect(ProjectBrowserAutomationFixture.projectName == "Taption Project Browser Timing Fixture")
+        #expect(ProjectBrowserAutomationFixture.projectName == "FINALiER Project Browser Timing Fixture")
         #expect(subtitles.allSatisfy { $0.source == "Project Browser Automation Fixture" })
         #expect(subtitles.first?.text == "Project browser timing subtitle 1")
         #expect(subtitles.last?.text == "Project browser timing subtitle 320")
@@ -95,34 +95,21 @@ import Testing
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
 
-        let projectURL = root.appendingPathComponent("Poster Project.fcpxml")
+        let projectURL = root.appendingPathComponent("Poster Project.finalier", isDirectory: true)
         let videoURL = root.appendingPathComponent("linked-video.mp4")
-        try Data().write(to: projectURL)
-        try Data().write(to: videoURL)
-
-        let sidecarURL = TaptionFCPXMLProjectWriter.sidecarURL(for: projectURL)
-        try FileManager.default.createDirectory(
-            at: sidecarURL.deletingLastPathComponent(),
-            withIntermediateDirectories: true
+        try Data("video".utf8).write(to: videoURL)
+        defer { FinalierProjectPaths.removeState(for: projectURL) }
+        try FinalierTestSupport.publishProject(
+            at: projectURL, mediaURL: videoURL, playheadFrame: 12_345
         )
-        let sidecar: [String: Any] = [
-            "project_graph_clips": [
-                ["sourceURL": videoURL.absoluteString]
-            ],
-            "edit_environment": [
-                "editor": [
-                    "last_playhead_frame": 12_345
-                ]
-            ]
-        ]
-        try JSONSerialization.data(withJSONObject: sidecar).write(to: sidecarURL)
 
         let descriptor = ProjectBrowserVideoPathResolver.resolveMediaDescriptor(
             forProjectAt: projectURL.path,
             modifiedAt: Date(timeIntervalSince1970: 1)
         )
 
-        #expect(descriptor.videoPath == videoURL.standardizedFileURL.path)
+        #expect(descriptor.videoPath.map { URL(fileURLWithPath: $0).resolvingSymlinksInPath().path }
+            == videoURL.resolvingSymlinksInPath().path)
         #expect(descriptor.photoLibraryIdentifier == nil)
         #expect(descriptor.posterFrame == 12_345)
     }
@@ -133,29 +120,15 @@ import Testing
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
 
-        let projectURL = root.appendingPathComponent("Photos Poster Project.fcpxml")
-        try Data().write(to: projectURL)
-
-        let sidecarURL = TaptionFCPXMLProjectWriter.sidecarURL(for: projectURL)
-        try FileManager.default.createDirectory(
-            at: sidecarURL.deletingLastPathComponent(),
-            withIntermediateDirectories: true
-        )
+        let projectURL = root.appendingPathComponent("Photos Poster Project.finalier", isDirectory: true)
+        defer { FinalierProjectPaths.removeState(for: projectURL) }
         let identifier = "916B9458-0381-445F-8F8B-F0AF7D33DA80/L0/001"
-        let sidecar: [String: Any] = [
-            "project_graph_clips": [
-                ["sourceURL": "ph:///916B9458%2D0381%2D445F%2D8F8B%2DF0AF7D33DA80%2FL0%2F001"]
-            ],
-            "edit_environment": [
-                "editor": [
-                    "last_playhead_frame": 13_312
-                ],
-                "media": [
-                    "photo_library_identifier": identifier
-                ]
-            ]
-        ]
-        try JSONSerialization.data(withJSONObject: sidecar).write(to: sidecarURL)
+        try FinalierTestSupport.publishProject(
+            at: projectURL,
+            playheadFrame: 13_312,
+            photoLibraryIdentifier: identifier,
+            sourceURL: URL(string: "ph:///916B9458%2D0381%2D445F%2D8F8B%2DF0AF7D33DA80%2FL0%2F001")
+        )
 
         let descriptor = ProjectBrowserVideoPathResolver.resolveMediaDescriptor(
             forProjectAt: projectURL.path,
@@ -184,7 +157,7 @@ import Testing
         let stalePath = "/var/mobile/Containers/Data/Application/OLD/Documents/test/linked-video.mp4"
         let resolved = ProjectBrowserVideoPathResolver.accessibleVideoPath(
             sourceReference: URL(fileURLWithPath: stalePath).absoluteString,
-            projectURL: documentsURL.appendingPathComponent("project/Project.fcpxml"),
+            projectURL: documentsURL.appendingPathComponent("project/Project.finalier"),
             documentsURL: documentsURL,
             bundleURL: root,
             fileManager: .default

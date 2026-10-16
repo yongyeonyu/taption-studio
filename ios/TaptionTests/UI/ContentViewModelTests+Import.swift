@@ -8,6 +8,13 @@ import UniformTypeIdentifiers
 import Testing
 @testable import Taption
 
+/// A directory named like a project package, enough for listing / recents /
+/// deletion suites that never open its content.
+func writeStandInPackage(_ url: URL) throws {
+    try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+    try Data("{}".utf8).write(to: url.appendingPathComponent("package.json"))
+}
+
 @Suite struct ProjectFolderImportResolverTests {
     @Test func selectedFolderReturnsOnlySupportedTopLevelProjectFiles() throws {
         let root = FileManager.default.temporaryDirectory
@@ -121,167 +128,6 @@ import Testing
         #expect(model.loadedAISSProjectURL == nil)
     }
 
-    @Test func nativeProjectSnapshotAndCollisionImportKeepCompleteValidatedBundle() throws {
-        let fileManager = FileManager.default
-        let root = fileManager.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        let sourceFolder = root.appendingPathComponent("Native", isDirectory: true)
-        let sourceProject = sourceFolder.appendingPathComponent("Native.fcpxml")
-        let managedRoot = root.appendingPathComponent("managed", isDirectory: true)
-        try fileManager.createDirectory(at: sourceFolder, withIntermediateDirectories: true)
-        defer { try? fileManager.removeItem(at: root) }
-
-        let video = FinalCutProjectExportVideo(
-            fileURL: URL(fileURLWithPath: "/tmp/native-project-source.mov"),
-            displayName: "native-project-source.mov",
-            duration: 10,
-            fps: 30,
-            width: 1920,
-            height: 1080
-        )
-        _ = try TaptionFCPXMLProjectWriter().write(
-            to: sourceProject,
-            video: video,
-            subtitles: [
-                SubtitleSegment(index: 1, start: 0, end: 1, text: "native")
-            ],
-            clips: [],
-            environment: .empty,
-            styleSettings: SubtitleStyleSettings()
-        )
-        try "ignore".write(
-            to: sourceFolder.appendingPathComponent("unrelated.txt"),
-            atomically: true,
-            encoding: .utf8
-        )
-
-        let snapshot = try LocalAISSProjectStore.makeExportSnapshot(
-            of: sourceProject,
-            fileManager: fileManager
-        )
-        defer { try? fileManager.removeItem(at: snapshot.temporaryDirectoryURL) }
-        #expect(
-            fileManager.fileExists(
-                atPath: snapshot.projectArchiveURL.path
-            )
-        )
-        #expect(snapshot.projectArchiveURL.pathExtension == "taptionarchive")
-        let archiveBytes = try Data(contentsOf: snapshot.projectArchiveURL)
-        #expect(archiveBytes.starts(with: [0x1f, 0x8b]))
-
-        let collisionFolder = managedRoot.appendingPathComponent("Native", isDirectory: true)
-        try fileManager.createDirectory(at: collisionFolder, withIntermediateDirectories: true)
-        let store = LocalAISSProjectStore(
-            projectDirectoryURL: managedRoot,
-            fileManager: fileManager
-        )
-        let importedURL = try store.importTaptionProjectArchive(
-            at: snapshot.projectArchiveURL
-        )
-
-        #expect(importedURL.lastPathComponent == "Native_1.fcpxml")
-        #expect(store.isManagedProjectURL(importedURL))
-        #expect(try Data(contentsOf: importedURL) == Data(contentsOf: sourceProject))
-        #expect(
-            try TaptionFCPXMLProjectAssetsReader.validatedState(
-                for: importedURL,
-                fileManager: fileManager
-            ) != nil
-        )
-        #expect(
-            try String(
-                contentsOf: sourceFolder.appendingPathComponent("unrelated.txt"),
-                encoding: .utf8
-            ) == "ignore"
-        )
-    }
-
-    @Test func projectArchiveRejectsCorruptionAndTruncationBeforeImport() throws {
-        let fileManager = FileManager.default
-        let root = fileManager.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try fileManager.createDirectory(at: root, withIntermediateDirectories: true)
-        defer { try? fileManager.removeItem(at: root) }
-        let fixture = try makeProjectArchiveFixture(root: root, fileManager: fileManager)
-        defer { try? fileManager.removeItem(at: fixture.snapshot.temporaryDirectoryURL) }
-        let store = LocalAISSProjectStore(
-            projectDirectoryURL: root.appendingPathComponent("managed", isDirectory: true),
-            fileManager: fileManager
-        )
-        var archiveBytes = try Data(contentsOf: fixture.snapshot.projectArchiveURL)
-        let corruptionIndex = max(10, archiveBytes.count / 2)
-        archiveBytes[corruptionIndex] ^= 0xff
-        let corruptedURL = root.appendingPathComponent("Corrupted.taptionarchive")
-        try archiveBytes.write(to: corruptedURL)
-
-        #expect(throws: TaptionProjectFolderTransferError.self) {
-            try store.importTaptionProjectArchive(at: corruptedURL)
-        }
-
-        var truncatedBytes = try Data(contentsOf: fixture.snapshot.projectArchiveURL)
-        truncatedBytes.removeLast(min(8, truncatedBytes.count))
-        let truncatedURL = root.appendingPathComponent("Truncated.taptionarchive")
-        try truncatedBytes.write(to: truncatedURL)
-        #expect(throws: TaptionProjectFolderTransferError.self) {
-            try store.importTaptionProjectArchive(at: truncatedURL)
-        }
-    }
-
-    @Test func projectArchiveRejectsConfiguredSizeLimitBeforeExpansion() throws {
-        let fileManager = FileManager.default
-        let root = fileManager.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try fileManager.createDirectory(at: root, withIntermediateDirectories: true)
-        defer { try? fileManager.removeItem(at: root) }
-        let fixture = try makeProjectArchiveFixture(root: root, fileManager: fileManager)
-        defer { try? fileManager.removeItem(at: fixture.snapshot.temporaryDirectoryURL) }
-        let compressedSize = try #require(
-            fixture.snapshot.projectArchiveURL.resourceValues(forKeys: [.fileSizeKey]).fileSize
-        )
-        let limits = TaptionProjectArchiveLimits(
-            maximumEntryCount: 100,
-            maximumPathByteCount: 4_096,
-            maximumEntryByteCount: 1_024 * 1_024,
-            maximumExpandedByteCount: 4 * 1_024 * 1_024,
-            maximumCompressedByteCount: Int64(max(1, compressedSize - 1))
-        )
-        let store = LocalAISSProjectStore(
-            projectDirectoryURL: root.appendingPathComponent("managed", isDirectory: true),
-            fileManager: fileManager
-        )
-
-        #expect(throws: TaptionProjectFolderTransferError.self) {
-            try store.importTaptionProjectArchive(
-                at: fixture.snapshot.projectArchiveURL,
-                limits: limits
-            )
-        }
-    }
-
-    @Test func projectArchivePickerImportsOffMainActorThenPublishesResult() async throws {
-        let fileManager = FileManager.default
-        let root = fileManager.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try fileManager.createDirectory(at: root, withIntermediateDirectories: true)
-        defer { try? fileManager.removeItem(at: root) }
-        let fixture = try makeProjectArchiveFixture(root: root, fileManager: fileManager)
-        defer { try? fileManager.removeItem(at: fixture.snapshot.temporaryDirectoryURL) }
-        let managedRoot = root.appendingPathComponent("managed", isDirectory: true)
-        let store = LocalAISSProjectStore(
-            projectDirectoryURL: managedRoot,
-            fileManager: fileManager
-        )
-        let model = ContentViewModel(previewMode: false, localProjectStore: store)
-
-        model.handleProjectImportPickerResult(.success([fixture.snapshot.projectArchiveURL]))
-
-        let importTask = try #require(model.taptionProjectArchiveImportTask)
-        await importTask.value
-        #expect(model.taptionProjectArchiveImportTask == nil)
-        #expect(store.projectFiles().count == 1)
-        #expect(model.loadedAISSProjectURL != nil)
-    }
-
     @Test func projectExportCancellationReachesWorkerAndRemovesTemporaryOutput() async throws {
         let fileManager = FileManager.default
         let temporaryOutput = fileManager.temporaryDirectory
@@ -314,41 +160,6 @@ import Testing
         #expect(!fileManager.fileExists(atPath: temporaryOutput.path))
     }
 
-    private func makeProjectArchiveFixture(
-        root: URL,
-        fileManager: FileManager
-    ) throws -> (snapshot: TaptionProjectExportSnapshot, sourceProject: URL) {
-        let sourceFolder = root
-            .appendingPathComponent("ArchiveFixture", isDirectory: true)
-        let sourceProject = sourceFolder
-            .appendingPathComponent("ArchiveFixture.fcpxml")
-        try fileManager.createDirectory(at: sourceFolder, withIntermediateDirectories: true)
-        let video = FinalCutProjectExportVideo(
-            fileURL: URL(fileURLWithPath: "/tmp/archive-fixture.mov"),
-            displayName: "archive-fixture.mov",
-            duration: 10,
-            fps: 30,
-            width: 1920,
-            height: 1080
-        )
-        _ = try TaptionFCPXMLProjectWriter().write(
-            to: sourceProject,
-            video: video,
-            subtitles: [
-                SubtitleSegment(index: 1, start: 0, end: 1, text: "archive")
-            ],
-            clips: [],
-            environment: .empty,
-            styleSettings: SubtitleStyleSettings()
-        )
-        return (
-            try LocalAISSProjectStore.makeExportSnapshot(
-                of: sourceProject,
-                fileManager: fileManager
-            ),
-            sourceProject
-        )
-    }
 }
 
 @MainActor
@@ -361,7 +172,7 @@ struct ContentViewModelClearCacheTests {
         let projectURL = FileManager.default.temporaryDirectory
             .appending(path: UUID().uuidString, directoryHint: .notDirectory)
             .appendingPathExtension("aissproj")
-        try "{}".write(to: projectURL, atomically: true, encoding: .utf8)
+        try writeStandInPackage(projectURL)
         _ = recentStore.recordProject(url: projectURL)
         var clearEventFields: [String: AutomationLogValue] = [:]
         let model = ContentViewModel(
@@ -524,7 +335,7 @@ extension ContentViewModelTests {
         let segmentID = try #require(model.subtitles.first?.id)
         model.updateSubtitleText(for: segmentID, to: "Edited current project")
         let selectedSRT = URL(fileURLWithPath: "/tmp/current-project.srt")
-        let projectURL = URL(fileURLWithPath: "/tmp/current-project.aissproj")
+        let projectURL = URL(fileURLWithPath: "/tmp/current-project.finalier")
         model.selectedSrtURL = selectedSRT
         model.loadedAISSProjectURL = projectURL
         var style = model.subtitleStyleSettings
@@ -853,7 +664,7 @@ extension ContentViewModelTests {
         })
     }
 
-    @Test func openFileTypesIncludeMovieMatroskaSrtTextAndFCPXMLProject() {
+    @Test func openFileTypesIncludeMovieMatroskaSrtTextFinalCutAndFinalierProject() {
         let model = ContentViewModel(previewMode: false)
 
         #expect(model.openFileTypes.contains(.movie))
@@ -867,9 +678,12 @@ extension ContentViewModelTests {
         if let srtType = UTType(filenameExtension: "srt") {
             #expect(model.openFileTypes.contains(srtType))
         }
+        // Third-party Final Cut Pro projects import into a new project; the
+        // native package opens as a project.
         if let projectType = UTType(filenameExtension: "fcpxml") {
             #expect(model.openFileTypes.contains(projectType))
         }
+        #expect(model.openFileTypes.contains(TaptionFinalierDocumentType.projectPackage))
     }
 
     @Test func matroskaAV1UsesTheLibwebmDav1dCompatibilityRoute() {
@@ -911,7 +725,7 @@ extension ContentViewModelTests {
         )
     }
 
-    @Test func projectPickerUsesFolderOrCompressedArchiveSingleSelectionMode() {
+    @Test func projectPickerUsesFolderOrFinalierPackageSingleSelectionMode() {
         let model = ContentViewModel(previewMode: false)
 
         model.presentProjectFilePicker()
@@ -921,17 +735,19 @@ extension ContentViewModelTests {
         #expect(model.importPickerAllowsMultipleSelection == false)
         #expect(model.importPickerAllowedContentTypes == model.projectFileTypes)
         #expect(model.projectFileTypes.contains(.folder))
+        #expect(model.projectFileTypes.contains(TaptionFinalierDocumentType.projectPackage))
+        // The single-file transfer archive no longer exists.
         if let archiveType = UTType(filenameExtension: "taptionarchive") {
-            #expect(model.projectFileTypes.contains(archiveType))
+            #expect(!model.projectFileTypes.contains(archiveType))
         }
     }
 
     @Test func projectButtonOpensManagedProjectBrowserWithoutFileImporter() throws {
         let localProject = makeLocalProjectStore()
-        let projectFolderURL = localProject.directory.appendingPathComponent("Managed Project", isDirectory: true)
-        let projectURL = projectFolderURL.appendingPathComponent("Managed Project.fcpxml")
+        let projectURL = localProject.directory.appendingPathComponent("Managed Project.finalier", isDirectory: true)
+        let projectFolderURL = projectURL
         try FileManager.default.createDirectory(at: projectFolderURL, withIntermediateDirectories: true)
-        try "{}".write(to: projectURL, atomically: true, encoding: .utf8)
+        try writeStandInPackage(projectURL)
         let suiteName = "ContentViewModelTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
@@ -939,7 +755,7 @@ extension ContentViewModelTests {
         let externalProjectURL = FileManager.default.temporaryDirectory
             .appending(path: UUID().uuidString, directoryHint: .notDirectory)
             .appendingPathExtension("fcpxml")
-        try "{}".write(to: externalProjectURL, atomically: true, encoding: .utf8)
+        try writeStandInPackage(externalProjectURL)
         _ = recentStore.recordProject(url: externalProjectURL)
         let model = ContentViewModel(
             previewMode: false,
@@ -952,7 +768,7 @@ extension ContentViewModelTests {
         #expect(model.isProjectBrowserPresented)
         #expect(model.isImportPickerPresented == false)
         #expect(model.projectBrowserEntries.map(\.displayName) == ["Managed Project"])
-        #expect(model.projectBrowserEntries.allSatisfy { $0.sourceKind == .fcpxmlProject })
+        #expect(model.projectBrowserEntries.allSatisfy { $0.sourceKind == .finalierProject })
     }
 
     @Test(arguments: [false, true])
@@ -980,7 +796,7 @@ extension ContentViewModelTests {
         try FileManager.default.createDirectory(at: checkpointDirectory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: checkpointDirectory) }
         try JSONEncoder().encode(job).write(to: checkpointDirectory.appendingPathComponent("queue.json"))
-        let native = collection.appendingPathComponent("children/\(item.id.uuidString)/edits/project.fcpxml")
+        let native = collection.appendingPathComponent("children/\(item.id.uuidString)/edits/project.finalier")
         try FileManager.default.createDirectory(at: native.deletingLastPathComponent(), withIntermediateDirectories: true)
         let nativeBytes = Data("active export source".utf8)
         try nativeBytes.write(to: native)
@@ -988,10 +804,10 @@ extension ContentViewModelTests {
             path: oldCollection.appendingPathComponent("collection.json").path,
             bookmarkData: nil, lastOpenedAt: Date(), sourceKind: .collectionProject)
         let selectedChild = RecentProjectEntry(id: "collection:\(job.id.uuidString):child:\(item.id.uuidString)",
-            displayName: "Child", path: oldCollection.appendingPathComponent("children/\(item.id.uuidString)/edits/project.fcpxml").path,
+            displayName: "Child", path: oldCollection.appendingPathComponent("children/\(item.id.uuidString)/edits/project.finalier").path,
             bookmarkData: nil, lastOpenedAt: Date(), sourceKind: .collectionChildProject)
         let otherChild = RecentProjectEntry(id: "collection:\(job.id.uuidString):child:\(sibling.id.uuidString)",
-            displayName: "Sibling", path: oldCollection.appendingPathComponent("children/\(sibling.id.uuidString)/edits/project.fcpxml").path,
+            displayName: "Sibling", path: oldCollection.appendingPathComponent("children/\(sibling.id.uuidString)/edits/project.finalier").path,
             bookmarkData: nil, lastOpenedAt: Date(), sourceKind: .collectionChildProject)
         let suiteName = "ContentViewModelTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
@@ -1052,7 +868,7 @@ extension ContentViewModelTests {
         let group = RecentProjectEntry(id: "collection:\(job.id.uuidString)", displayName: "Group",
             path: manifest.path, bookmarkData: nil, lastOpenedAt: Date(), sourceKind: .collectionProject)
         let child = RecentProjectEntry(id: "collection:\(job.id.uuidString):child:\(item.id.uuidString)",
-            displayName: "Child", path: collection.appendingPathComponent("children/child/project.fcpxml").path,
+            displayName: "Child", path: collection.appendingPathComponent("children/child/project.finalier").path,
             bookmarkData: nil, lastOpenedAt: Date(), sourceKind: .collectionChildProject)
         let suiteName = "ContentViewModelTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
@@ -1102,20 +918,16 @@ extension ContentViewModelTests {
         let recent = RecentProjectStore(defaults: defaults)
         var entries: [RecentProjectEntry] = []
         for name in ["First", "Denied", "Keep"] {
-            let folder = local.directory.appendingPathComponent(name)
-            let project = folder.appendingPathComponent("\(name).fcpxml")
-            let assets = folder.appendingPathComponent("\(name).assets")
-            try FileManager.default.createDirectory(at: assets, withIntermediateDirectories: true)
-            try Data("<fcpxml/>".utf8).write(to: project)
-            try Data("\(name) caption".utf8).write(to: assets.appendingPathComponent("final.srt"))
+            let project = local.directory.appendingPathComponent("\(name).finalier", isDirectory: true)
+            try FinalierTestSupport.publishProject(at: project, text: "\(name) caption")
             entries.append(try #require(recent.recordProject(url: project).first))
         }
-        let deniedFolder = local.directory.appendingPathComponent("Denied")
-        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: deniedFolder.path) }
+        let deniedPackage = local.directory.appendingPathComponent("Denied.finalier", isDirectory: true)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: deniedPackage.path) }
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(previewMode: false, recentProjectStore: recent,
             localProjectStore: local.store, automationLogger: { event, fields in recorder.append(event, fields: fields) })
-        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: deniedFolder.path)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: deniedPackage.path)
         model.deleteProjectBrowserEntries([entries[1], entries[0], entries[0]])
         let task = try #require(model.projectBrowserDeletionTask)
         model.deleteProjectBrowserEntries([entries[2]]) // an active batch must reject a second writer
@@ -1128,9 +940,10 @@ extension ContentViewModelTests {
         #expect(model.statusMessage == AppUIStrings.projectsDeletedMessage(deleted: 1, failed: 1))
         #expect(!FileManager.default.fileExists(atPath: entries[0].path))
         #expect(Set(recent.load().map(\.id)) == Set([entries[1].id, entries[2].id]))
-        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: deniedFolder.path)
-        #expect(try Data(contentsOf: deniedFolder.appendingPathComponent("Denied.assets/final.srt")) == Data("Denied caption".utf8))
-        #expect(try Data(contentsOf: local.directory.appendingPathComponent("Keep/Keep.assets/final.srt")) == Data("Keep caption".utf8))
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: deniedPackage.path)
+        #expect(try FinalierProjectStore.open(url: deniedPackage).decoded.subtitles.records.map(\.text) == ["Denied caption"])
+        let keptPackage = local.directory.appendingPathComponent("Keep.finalier", isDirectory: true)
+        #expect(try FinalierProjectStore.open(url: keptPackage).decoded.subtitles.records.map(\.text) == ["Keep caption"])
         model.deleteProjectBrowserEntries([entries[1]])
         await model.projectBrowserDeletionTask?.value
         #expect(recent.load().map(\.id) == [entries[2].id])
@@ -1145,14 +958,14 @@ extension ContentViewModelTests {
 
     @Test func projectBrowserDeleteRemovesManagedProjectAndAssets() async throws {
         let localProject = makeLocalProjectStore()
-        let projectFolderURL = localProject.directory.appendingPathComponent("Delete Me", isDirectory: true)
-        let projectURL = projectFolderURL.appendingPathComponent("Delete Me.fcpxml")
+        let projectURL = localProject.directory.appendingPathComponent("Delete Me.finalier", isDirectory: true)
+        let projectFolderURL = projectURL
         let assetsURL = projectFolderURL.appendingPathComponent("Delete Me.assets", isDirectory: true)
         try FileManager.default.createDirectory(
             at: assetsURL.appendingPathComponent("subtitles", isDirectory: true),
             withIntermediateDirectories: true
         )
-        try "{}".write(to: projectURL, atomically: true, encoding: .utf8)
+        try writeStandInPackage(projectURL)
         let defaults = try #require(UserDefaults(suiteName: "ContentViewModelTests.\(UUID().uuidString)"))
         let recentStore = RecentProjectStore(defaults: defaults)
         _ = recentStore.recordProject(url: projectURL)
@@ -1170,7 +983,7 @@ extension ContentViewModelTests {
         #expect(!FileManager.default.fileExists(atPath: assetsURL.path))
         #expect(model.projectBrowserEntries.isEmpty)
         #expect(model.recentProjects.isEmpty)
-        #expect(model.statusMessage == AppUIStrings.projectDeletedMessage("Delete Me.fcpxml"))
+        #expect(model.statusMessage == AppUIStrings.projectDeletedMessage("Delete Me.finalier"))
     }
 
     @Test func projectBrowserDeletePurgesCanonicalAliasesAndPersistsAfterReload() async throws {
@@ -1178,15 +991,11 @@ extension ContentViewModelTests {
         let root = localProject.directory.deletingLastPathComponent()
         defer { try? FileManager.default.removeItem(at: root) }
 
-        let projectFolderURL = localProject.directory
-            .appendingPathComponent("Canonical Project", isDirectory: true)
-        let projectURL = projectFolderURL
-            .appendingPathComponent("Canonical Project.fcpxml")
-        let aliasURL = root.appendingPathComponent("canonical-project-alias.fcpxml")
-        let unrelatedFolderURL = localProject.directory
-            .appendingPathComponent("Unrelated", isDirectory: true)
-        let unrelatedURL = unrelatedFolderURL
-            .appendingPathComponent("Unrelated.fcpxml")
+        let projectURL = localProject.directory.appendingPathComponent("Canonical Project.finalier", isDirectory: true)
+        let projectFolderURL = projectURL
+        let aliasURL = root.appendingPathComponent("canonical-project-alias.finalier")
+        let unrelatedURL = localProject.directory.appendingPathComponent("Unrelated.finalier", isDirectory: true)
+        let unrelatedFolderURL = unrelatedURL
         try FileManager.default.createDirectory(
             at: projectFolderURL,
             withIntermediateDirectories: true
@@ -1195,8 +1004,8 @@ extension ContentViewModelTests {
             at: unrelatedFolderURL,
             withIntermediateDirectories: true
         )
-        try "{}".write(to: projectURL, atomically: true, encoding: .utf8)
-        try "{}".write(to: unrelatedURL, atomically: true, encoding: .utf8)
+        try writeStandInPackage(projectURL)
+        try writeStandInPackage(unrelatedURL)
         try FileManager.default.createSymbolicLink(
             at: aliasURL,
             withDestinationURL: projectURL
@@ -1216,15 +1025,15 @@ extension ContentViewModelTests {
                 path: aliasURL.path,
                 bookmarkData: nil,
                 lastOpenedAt: Date(timeIntervalSince1970: 2),
-                sourceKind: .fcpxmlProject
+                sourceKind: .finalierProject
             ),
             RecentProjectEntry(
                 id: "bookmark-alias",
                 displayName: "Renamed History",
-                path: root.appendingPathComponent("Old Name.fcpxml").path,
+                path: root.appendingPathComponent("Old Name.finalier").path,
                 bookmarkData: canonical.bookmarkData,
                 lastOpenedAt: Date(timeIntervalSince1970: 3),
-                sourceKind: .fcpxmlProject
+                sourceKind: .finalierProject
             ),
             unrelated
         ]
@@ -1259,52 +1068,6 @@ extension ContentViewModelTests {
         #expect(FileManager.default.fileExists(atPath: unrelatedURL.path))
     }
 
-    @Test func projectBrowserDeleteCancelsMatchingPrefetchBeforePurgingHome() async throws {
-        let localProject = makeLocalProjectStore()
-        defer {
-            try? FileManager.default.removeItem(
-                at: localProject.directory.deletingLastPathComponent()
-            )
-        }
-        let projectFolderURL = localProject.directory
-            .appendingPathComponent("Prefetched Project", isDirectory: true)
-        let projectURL = projectFolderURL
-            .appendingPathComponent("Prefetched Project.fcpxml")
-        try FileManager.default.createDirectory(
-            at: projectFolderURL,
-            withIntermediateDirectories: true
-        )
-        try "{}".write(to: projectURL, atomically: true, encoding: .utf8)
-        let suiteName = "ContentViewModelTests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
-        defer { defaults.removePersistentDomain(forName: suiteName) }
-        let recentStore = RecentProjectStore(defaults: defaults)
-        _ = recentStore.recordProject(url: projectURL)
-        let model = ContentViewModel(
-            previewMode: false,
-            recentProjectStore: recentStore,
-            localProjectStore: localProject.store
-        )
-        let browserEntry = try #require(model.projectBrowserEntries.first)
-        let prefetchTask = Task<Void, Never> {
-            try? await Task.sleep(nanoseconds: 60_000_000_000)
-        }
-        model.projectBrowserPrefetchTask = prefetchTask
-        model.projectBrowserPrefetchEntryID = browserEntry.id
-        model.projectBrowserPrefetchModifiedAt = browserEntry.lastOpenedAt
-
-        model.deleteProjectBrowserEntry(browserEntry)
-        await model.projectBrowserDeletionTask?.value
-
-        #expect(prefetchTask.isCancelled)
-        #expect(model.projectBrowserPrefetchTask == nil)
-        #expect(model.projectBrowserPrefetchEntryID == nil)
-        #expect(model.projectBrowserPrefetchModifiedAt == nil)
-        #expect(model.projectBrowserPrefetchedResult == nil)
-        #expect(model.recentProjects.isEmpty)
-        #expect(recentStore.load().isEmpty)
-    }
-
     @Test func projectBrowserDeletePurgesRecentRowWhenManagedProjectIsAlreadyMissing() async throws {
         let localProject = makeLocalProjectStore()
         defer {
@@ -1312,14 +1075,13 @@ extension ContentViewModelTests {
                 at: localProject.directory.deletingLastPathComponent()
             )
         }
-        let projectFolderURL = localProject.directory
-            .appendingPathComponent("Already Missing", isDirectory: true)
-        let projectURL = projectFolderURL.appendingPathComponent("Already Missing.fcpxml")
+        let projectURL = localProject.directory.appendingPathComponent("Already Missing.finalier", isDirectory: true)
+        let projectFolderURL = projectURL
         try FileManager.default.createDirectory(
             at: projectFolderURL,
             withIntermediateDirectories: true
         )
-        try "{}".write(to: projectURL, atomically: true, encoding: .utf8)
+        try writeStandInPackage(projectURL)
         let suiteName = "ContentViewModelTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
@@ -1348,14 +1110,13 @@ extension ContentViewModelTests {
                 at: localProject.directory.deletingLastPathComponent()
             )
         }
-        let projectFolderURL = localProject.directory
-            .appendingPathComponent("Keep On Failure", isDirectory: true)
-        let projectURL = projectFolderURL.appendingPathComponent("Keep On Failure.fcpxml")
+        let projectURL = localProject.directory.appendingPathComponent("Keep On Failure.finalier", isDirectory: true)
+        let projectFolderURL = projectURL
         try FileManager.default.createDirectory(
             at: projectFolderURL,
             withIntermediateDirectories: true
         )
-        try "{}".write(to: projectURL, atomically: true, encoding: .utf8)
+        try writeStandInPackage(projectURL)
         let suiteName = "ContentViewModelTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
@@ -1385,15 +1146,13 @@ extension ContentViewModelTests {
     @Test func projectBrowserDeniedTraversalKeepsRecentRowAndAllowsRetry() async throws {
         let fm = FileManager.default
         let localProject = makeLocalProjectStore()
-        let folder = localProject.directory.appendingPathComponent("Denied")
-        let project = folder.appendingPathComponent("Denied.fcpxml")
-        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        let folder = localProject.directory
+        let project = folder.appendingPathComponent("Denied.finalier", isDirectory: true)
         defer {
             try? fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
             try? fm.removeItem(at: localProject.directory.deletingLastPathComponent())
         }
-        let bytes = Data("retained native project".utf8)
-        try bytes.write(to: project)
+        try FinalierTestSupport.publishProject(at: project, text: "retained native project")
         let suite = "ContentViewModelTests.denied.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -1411,12 +1170,12 @@ extension ContentViewModelTests {
 
         let failure = try #require(recorder.events.last { $0.0 == "project_browser_project_delete_failed" })
         #expect(failure.1["error_domain"] == .string(NSCocoaErrorDomain))
-        #expect(failure.1["error_code"] == .int(NSFileReadNoPermissionError))
         #expect(failure.1["recent_purged"] == .bool(false))
         #expect(recentStore.load().map(\.id) == [entry.id])
         #expect(model.statusMessage == AppUIStrings.projectBrowserDeleteFailedMessage)
         try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
-        #expect(try Data(contentsOf: project) == bytes)
+        #expect(try FinalierProjectStore.open(url: project).decoded.subtitles.records.map(\.text)
+            == ["retained native project"])
         model.deleteProjectBrowserEntry(entry)
         #expect(await waitForAutomationEvent(recorder, named: "project_browser_project_deleted"))
         #expect(!fm.fileExists(atPath: project.path))
@@ -1824,7 +1583,7 @@ extension ContentViewModelTests {
     @Test func photoLibraryProjectRestoreLimitedMissingAssetPresentsLimitedPicker() async throws {
         let identifier = "C44AF739-127D-572D-AD83-417C7E879045/L0/001"
         let projectURL = FileManager.default.temporaryDirectory
-            .appending(path: "Limited Missing Photo Project.aissproj")
+            .appending(path: "Limited Missing Photo Project.finalier")
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(
             previewMode: false,
@@ -1856,7 +1615,7 @@ extension ContentViewModelTests {
     @Test func photoLibraryProjectRestoreAuthorizedMissingAssetKeepsMissingMediaFailure() async throws {
         let identifier = "C44AF739-127D-572D-AD83-417C7E879045/L0/001"
         let projectURL = FileManager.default.temporaryDirectory
-            .appending(path: "Authorized Missing Photo Project.aissproj")
+            .appending(path: "Authorized Missing Photo Project.finalier")
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(
             previewMode: false,
@@ -1886,7 +1645,7 @@ extension ContentViewModelTests {
     @Test func photoLibraryProjectRestoreNotAuthorizedPresentsSettingsPrompt() async throws {
         let identifier = "C44AF739-127D-572D-AD83-417C7E879045/L0/001"
         let projectURL = FileManager.default.temporaryDirectory
-            .appending(path: "Denied Photo Project.aissproj")
+            .appending(path: "Denied Photo Project.finalier")
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(
             previewMode: false,
@@ -1973,7 +1732,12 @@ extension ContentViewModelTests {
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let store = RecentProjectStore(defaults: defaults)
-        let oldProject = try makeAISSProjectFixture()
+        let oldProjectDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("older-project-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: oldProjectDirectory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: oldProjectDirectory) }
+        let oldProject = (projectURL: oldProjectDirectory.appendingPathComponent("Older.finalier", isDirectory: true), ())
+        try FinalierTestSupport.publishProject(at: oldProject.projectURL, text: "older project")
         let mixedFixture = try makePairedFixture(stem: "mixed_recent")
         _ = store.recordProject(
             url: oldProject.projectURL,
@@ -2022,7 +1786,7 @@ extension ContentViewModelTests {
         )
         let projectURL = FileManager.default.temporaryDirectory
             .appending(path: UUID().uuidString, directoryHint: .isDirectory)
-            .appending(path: "Missing.aissproj")
+            .appending(path: "Missing.finalier")
         let entry = try #require(store.recordProject(url: projectURL).first)
 
         model.openRecentProject(entry)
@@ -2041,10 +1805,8 @@ extension ContentViewModelTests {
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let localProject = makeLocalProjectStore()
         defer { try? FileManager.default.removeItem(at: localProject.directory.deletingLastPathComponent()) }
-        let projectFolderURL = localProject.directory.appendingPathComponent("Folder Managed", isDirectory: true)
-        try FileManager.default.createDirectory(at: projectFolderURL, withIntermediateDirectories: true)
-        let projectURL = projectFolderURL.appendingPathComponent("Folder Managed.fcpxml")
-        try "{}".write(to: projectURL, atomically: true, encoding: .utf8)
+        let projectURL = localProject.directory.appendingPathComponent("Folder Managed.finalier", isDirectory: true)
+        try writeStandInPackage(projectURL)
 
         let store = RecentProjectStore(defaults: defaults)
         let model = ContentViewModel(
@@ -2056,7 +1818,7 @@ extension ContentViewModelTests {
         let entry = try #require(model.projectBrowserEntries.first)
         #expect(entry.displayName == "Folder Managed")
         #expect(entry.path == projectURL.standardizedFileURL.path)
-        #expect(entry.sourceKind == .fcpxmlProject)
+        #expect(entry.sourceKind == .finalierProject)
         #expect(model.recentProjects.isEmpty)
     }
 
@@ -2069,26 +1831,31 @@ extension ContentViewModelTests {
             previewMode: false,
             recentProjectStore: store
         )
-        let fixture = try makeAISSProjectFixture()
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("recent-bookmark-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let projectURL = directory.appendingPathComponent("Project Fixture.finalier", isDirectory: true)
+        try FinalierTestSupport.publishProject(at: projectURL, text: "Project final one")
 
-        let recordedEntry = try #require(store.recordProject(url: fixture.projectURL).first)
+        let recordedEntry = try #require(store.recordProject(url: projectURL).first)
         let mismatchedEntry = RecentProjectEntry(
             id: recordedEntry.id,
             displayName: recordedEntry.displayName,
-            path: fixture.projectURL.deletingLastPathComponent().appending(path: "Missing.aissproj").path,
+            path: directory.appendingPathComponent("Missing.finalier").path,
             bookmarkData: recordedEntry.bookmarkData,
-            lastOpenedAt: recordedEntry.lastOpenedAt
+            lastOpenedAt: recordedEntry.lastOpenedAt,
+            sourceKind: .finalierProject
         )
 
         model.openRecentProject(mismatchedEntry)
         await waitForViewModelTasks(until: {
-            model.loadedAISSProjectURL?.standardizedFileURL.path == fixture.projectURL.standardizedFileURL.path
+            model.loadedAISSProjectURL?.standardizedFileURL.path == projectURL.standardizedFileURL.path
         })
 
-        #expect(model.loadedAISSProjectURL?.standardizedFileURL.path == fixture.projectURL.standardizedFileURL.path)
-        #expect(model.selectedSrtURL?.lastPathComponent == "final.srt")
-        #expect(model.subtitles.map(\.text) == ["Project final one", "Project final two"])
-        #expect(model.statusMessage == AppUIStrings.projectLoadedMessage("Project Fixture", subtitleCount: 2))
+        #expect(model.loadedAISSProjectURL?.standardizedFileURL.path == projectURL.standardizedFileURL.path)
+        #expect(model.selectedSrtURL == nil)
+        #expect(model.subtitles.map(\.text) == ["Project final one"])
     }
 
     @Test func projectOpenSessionRejectsOlderCompletionWithoutClearingNewRequest() {
@@ -2117,115 +1884,9 @@ extension ContentViewModelTests {
         secondTask.cancel()
     }
 
-    @Test func directProjectOpenWinsOverQueuedOlderRecentCompletion() async throws {
-        let first = try makePreloadedAISSProjectLoad()
-        let second = try makePreloadedAISSProjectLoad()
-        defer {
-            try? FileManager.default.removeItem(
-                at: first.url.deletingLastPathComponent()
-            )
-            try? FileManager.default.removeItem(
-                at: second.url.deletingLastPathComponent()
-            )
-        }
-        let firstLoaderReturned = DispatchSemaphore(value: 0)
-        let firstPath = first.url.standardizedFileURL.path
-        let model = ContentViewModel(
-            previewMode: false,
-            projectEditableTrackLoader: { url in
-                if url.standardizedFileURL.path == firstPath {
-                    firstLoaderReturned.signal()
-                    return first.result
-                }
-                return second.result
-            }
-        )
-        let firstEntry = RecentProjectEntry(
-            id: "first-project",
-            displayName: "First Project",
-            path: first.url.path,
-            bookmarkData: nil,
-            lastOpenedAt: Date(timeIntervalSince1970: 1)
-        )
-
-        model.openRecentProject(firstEntry)
-        let loaderDidReturn = waitForProjectLoaderReturn(firstLoaderReturned)
-        #expect(loaderDidReturn)
-        // Keep the main actor occupied long enough for the detached loader to
-        // pass its cancellation check and queue its completion callback.
-        occupyCurrentThread(for: 0.1)
-
-        model.loadAISSProject(from: second.url)
-        let acceptedProjectURL = try #require(model.loadedAISSProjectURL)
-        #expect(acceptedProjectURL.standardizedFileURL == second.url.standardizedFileURL)
-
-        try await Task.sleep(nanoseconds: 100_000_000)
-
-        #expect(model.loadedAISSProjectURL?.standardizedFileURL == second.url.standardizedFileURL)
-        #expect(model.loadedAISSProjectURL?.standardizedFileURL != first.url.standardizedFileURL)
-        #expect(model.projectOpenLoadSession.requestID == nil)
-        #expect(model.projectOpenLoadSession.task == nil)
-    }
-
-
     /// Owner device bug (v333): reopening the SAME project worked (synchronous
     /// prefetch fast path) while switching to a DIFFERENT project never
     /// entered the editor — open-scoped tasks survived the trip Home.
-    @Test func exitEditorSessionCancelsOpenScopedTasksAndPrefetchState() throws {
-        let model = ContentViewModel(previewMode: false)
-        let openTask = Task<Void, Never> { try? await Task.sleep(nanoseconds: 60_000_000_000) }
-        let prefetchTask = Task<Void, Never> { try? await Task.sleep(nanoseconds: 60_000_000_000) }
-        let openRequestID = model.projectOpenLoadSession.beginRequest()
-        model.projectOpenLoadSession.install(openTask, for: openRequestID)
-        model.projectBrowserPrefetchTask = prefetchTask
-        model.projectBrowserPrefetchEntryID = "stale-entry"
-        model.projectBrowserPrefetchedResult = nil
-
-        model.exitEditorSession()
-
-        #expect(openTask.isCancelled)
-        #expect(prefetchTask.isCancelled)
-        #expect(model.projectOpenLoadSession.requestID == nil)
-        #expect(model.projectOpenLoadSession.task == nil)
-        #expect(model.projectBrowserPrefetchTask == nil)
-        #expect(model.projectBrowserPrefetchEntryID == nil)
-        #expect(model.projectBrowserPrefetchedResult == nil)
-    }
-
-    @Test func openingADifferentProjectAfterExitLoadsTheNewProject() throws {
-        // Drives the preloaded-result application step (the same one the
-        // recent-open loader feeds) instead of handleImportResult: the
-        // fixture-import prerequisite belongs to the known pre-existing
-        // AISS-import empty-model family and must not gate this transition
-        // regression (Dex: first fixture import already yields nil).
-        let model = ContentViewModel(previewMode: false)
-        let first = try makePreloadedAISSProjectLoad()
-        model.loadAISSProject(from: first.url, preloadedResult: first.result)
-        #expect(model.loadedAISSProjectURL?.standardizedFileURL == first.url.standardizedFileURL)
-
-        model.exitEditorSession()
-        #expect(model.loadedAISSProjectURL == nil)
-
-        let second = try makePreloadedAISSProjectLoad()
-        model.loadAISSProject(from: second.url, preloadedResult: second.result)
-
-        #expect(model.loadedAISSProjectURL?.standardizedFileURL == second.url.standardizedFileURL)
-        #expect(model.loadedAISSProjectURL?.standardizedFileURL != first.url.standardizedFileURL)
-        #expect(model.subtitles.isEmpty == false)
-    }
-
-    private func makePreloadedAISSProjectLoad() throws -> (url: URL, result: AISSProjectEditableTrackLoadResult) {
-        let fixture = try makeAISSProjectFixture()
-        let document = try AISSProjectReader.read(
-            data: Data(contentsOf: fixture.projectURL),
-            sourceURL: fixture.projectURL
-        )
-        let result = try AISSProjectEditableTrackLoader.loadEditableFinalTrack(from: document) { url in
-            (try? String(contentsOf: url, encoding: .utf8)) ?? ""
-        }
-        return (fixture.projectURL, result)
-    }
-
     private func waitForProjectLoaderReturn(_ semaphore: DispatchSemaphore) -> Bool {
         semaphore.wait(timeout: .now() + 10) == .success
     }

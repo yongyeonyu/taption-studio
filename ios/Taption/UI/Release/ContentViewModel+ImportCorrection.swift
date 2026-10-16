@@ -3,7 +3,7 @@ import Foundation
 // MARK: - Subtitle Import Correction & Repair Extension
 extension ContentViewModel {
     func makeManualAIReviewBundle(
-        sourceRuntime: String = "Taption Auto Caption"
+        sourceRuntime: String = "FINALiER Auto Caption"
     ) throws -> AIReviewBundle {
         try AIReviewBundleBuilder.build(
             segments: subtitles,

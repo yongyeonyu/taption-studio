@@ -1,9 +1,10 @@
+import TaptionProjectFormatKit
 import Foundation
 
 // MARK: - "프로젝트" menu → 프로젝트 내보내기 popup (owner 2026-07-21)
 //
 // One popup exposes the native project and both third-party exports:
-//   • Taption project archive            [Export]
+//   • FINALiER project (`.finalier` package)  [Export]
 //   • 루마퓨전 프로젝트로 내보내기  [출력]
 //   • 파이널컷 프로젝트로 내보내기  [출력]  + 영상 제외(기본 ON) + 맥북/아이패드(기본 아이패드)
 //
@@ -27,10 +28,10 @@ extension ContentViewModel {
         isProjectExportPopupPresented = false
     }
 
-    /// Saves the latest editor state, snapshots the complete native project
-    /// transfer archive (`.taptionarchive`, containing `.fcpxml` + generated
-    /// assets), then lets Files copy that one compressed file. Export never
-    /// exposes or moves the live managed folder.
+    /// Saves the latest editor state, snapshots the project package itself (one
+    /// generation, independent identity), then lets Files copy that package.
+    /// There is no separate transfer format. Export never exposes or moves the
+    /// live managed package.
     func exportCurrentTaptionProject() {
         isProjectExportPopupPresented = false
         guard taptionProjectExportTask == nil else { return }
@@ -62,7 +63,7 @@ extension ContentViewModel {
 
             do {
                 let prepared = try await Self.runCancelableTaptionProjectExportWorker {
-                    try LocalAISSProjectStore.makeExportSnapshot(of: projectURL)
+                    try FinalierProjectStore.makeShareSnapshot(of: projectURL)
                 }
                 guard !Task.isCancelled else {
                     try? FileManager.default.removeItem(at: prepared.temporaryDirectoryURL)
@@ -70,17 +71,17 @@ extension ContentViewModel {
                     return
                 }
                 self.taptionProjectExportPreparedDirectoryURL = prepared.temporaryDirectoryURL
-                self.taptionProjectExportPreparedURL = prepared.projectArchiveURL
+                self.taptionProjectExportPreparedURL = prepared.packageURL
                 self.isTaptionProjectExportPickerPresented = true
                 self.statusMessage = AppUIStrings.taptionProjectExportReadyMessage(
-                    prepared.projectArchiveURL.lastPathComponent
+                    prepared.packageURL.lastPathComponent
                 )
                 self.logAutomation(
                     "taption_project_export_prepared",
                     fields: [
                         "status": .string("ok"),
                         "file": .string(
-                            AutomationLogger.pathTail(prepared.projectArchiveURL)
+                            AutomationLogger.pathTail(prepared.packageURL)
                         )
                     ]
                 )

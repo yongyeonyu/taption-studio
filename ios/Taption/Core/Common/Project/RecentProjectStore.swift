@@ -1,10 +1,9 @@
 import Foundation
 
 nonisolated enum RecentProjectSourceKind: String, Codable, Equatable, Sendable {
-    case aissProject
     case mediaSession
-    /// A Taption-authored `.fcpxml` project (native FCPXML default-save format).
-    case fcpxmlProject
+    /// A `.finalier` project package: the only native project format.
+    case finalierProject
     case collectionProject
     case collectionChildProject
 }
@@ -25,7 +24,7 @@ nonisolated struct RecentProjectEntry: Identifiable, Codable, Equatable, Sendabl
     let memo: String?
 
     var isGroupProject: Bool { sourceKind == .collectionProject }
-    var isFCPXMLProject: Bool { sourceKind == .fcpxmlProject || sourceKind == .collectionChildProject }
+    var isFinalierProject: Bool { sourceKind == .finalierProject || sourceKind == .collectionChildProject }
     var isCollectionEntry: Bool { isGroupProject || sourceKind == .collectionChildProject }
     var collectionIdentity: String? {
         let parts = id.components(separatedBy: "|opened:")[0].split(separator: ":")
@@ -60,7 +59,7 @@ nonisolated struct RecentProjectEntry: Identifiable, Codable, Equatable, Sendabl
         path: String,
         bookmarkData: Data?,
         lastOpenedAt: Date,
-        sourceKind: RecentProjectSourceKind = .aissProject,
+        sourceKind: RecentProjectSourceKind = .finalierProject,
         autosaveContext: SubtitleAutosaveBackupContext? = nil,
         lastTemporarySaveAt: Date? = nil,
         subtitlePath: String? = nil,
@@ -91,7 +90,9 @@ nonisolated struct RecentProjectEntry: Identifiable, Codable, Equatable, Sendabl
         path = try container.decode(String.self, forKey: .path)
         bookmarkData = try container.decodeIfPresent(Data.self, forKey: .bookmarkData)
         lastOpenedAt = try container.decode(Date.self, forKey: .lastOpenedAt)
-        sourceKind = try container.decodeIfPresent(RecentProjectSourceKind.self, forKey: .sourceKind) ?? .aissProject
+        // A row without a readable kind (rows persisted by removed project formats)
+        // fails here and is dropped by `lossyEntries`, never failing its siblings.
+        sourceKind = try container.decode(RecentProjectSourceKind.self, forKey: .sourceKind)
         autosaveContext = try container.decodeIfPresent(SubtitleAutosaveBackupContext.self, forKey: .autosaveContext)
         lastTemporarySaveAt = try container.decodeIfPresent(Date.self, forKey: .lastTemporarySaveAt)
         subtitlePath = try container.decodeIfPresent(String.self, forKey: .subtitlePath)
@@ -181,18 +182,29 @@ struct RecentProjectStore {
     }
 
     func load() -> [RecentProjectEntry] {
-        guard let data = defaults.data(forKey: storageKey),
-              let entries = try? JSONDecoder().decode([RecentProjectEntry].self, from: data) else {
-            return []
+        guard let data = defaults.data(forKey: storageKey) else { return [] }
+        return normalized(Self.lossyEntries(from: data))
+    }
+
+    /// Decodes each persisted row independently: a row written by a removed
+    /// project format (or otherwise unreadable) is dropped without discarding
+    /// any valid row.
+    static func lossyEntries(from data: Data) -> [RecentProjectEntry] {
+        struct Row: Decodable {
+            let entry: RecentProjectEntry?
+            init(from decoder: Decoder) throws {
+                entry = try? RecentProjectEntry(from: decoder)
+            }
         }
-        return normalized(entries.filter { $0.sourceKind != .aissProject })
+        guard let rows = try? JSONDecoder().decode([Row].self, from: data) else { return [] }
+        return rows.compactMap(\.entry)
     }
 
     /// The project browser retains registered groups/edited children even when
     /// they age out of the bounded recent-history window.
     func collectionProjects() -> [RecentProjectEntry] {
-        guard let data = defaults.data(forKey: storageKey + ".collections"),
-              let entries = try? JSONDecoder().decode([RecentProjectEntry].self, from: data) else { return [] }
+        guard let data = defaults.data(forKey: storageKey + ".collections") else { return [] }
+        let entries = Self.lossyEntries(from: data)
         var seen = Set<String>()
         return entries.filter(\.isCollectionEntry)
             .sorted { $0.lastOpenedAt > $1.lastOpenedAt }
@@ -216,7 +228,7 @@ struct RecentProjectStore {
             let path = normalizedPath(for: project.url)
             guard !path.isEmpty else { return nil }
             let existing = current.first { $0.path == path }
-                ?? current.first { matchesManagedProject($0, path: path, sourceKind: .fcpxmlProject) }
+                ?? current.first { matchesManagedProject($0, path: path, sourceKind: .finalierProject) }
             let wasRelocated = existing.map { $0.path != path } ?? false
             return RecentProjectEntry(
                 id: existing?.id ?? path,
@@ -226,7 +238,7 @@ struct RecentProjectStore {
                     ? (makeBookmarkData(for: project.url) ?? existing?.bookmarkData)
                     : (existing?.bookmarkData ?? makeBookmarkData(for: project.url)),
                 lastOpenedAt: existing?.lastOpenedAt ?? project.modifiedAt,
-                sourceKind: .fcpxmlProject,
+                sourceKind: .finalierProject,
                 autosaveContext: existing?.autosaveContext,
                 lastTemporarySaveAt: existing?.lastTemporarySaveAt,
                 subtitlePath: existing?.subtitlePath,
@@ -248,7 +260,7 @@ struct RecentProjectStore {
         now: Date = Date(),
         autosaveContext: SubtitleAutosaveBackupContext? = nil,
         lastTemporarySaveAt: Date? = nil,
-        sourceKind: RecentProjectSourceKind = .fcpxmlProject,
+        sourceKind: RecentProjectSourceKind = .finalierProject,
         displayName: String? = nil,
         projectIdentity: String? = nil,
         bookmarkData: Data? = nil
@@ -258,14 +270,14 @@ struct RecentProjectStore {
         guard !path.isEmpty else { return current }
         let existing = (current + collectionProjects()).first { $0.path == path }
             ?? current.first {
-                guard sourceKind == .fcpxmlProject, $0.sourceKind == .fcpxmlProject,
+                guard sourceKind == .finalierProject, $0.sourceKind == .finalierProject,
                       let bookmarkedURL = resolveBookmark(for: $0)?.url else { return false }
                 return normalizedPath(for: bookmarkedURL) == path
             }
             ?? (current + collectionProjects()).first {
                 matchesManagedProject($0, path: path, sourceKind: sourceKind)
             }
-        let resolvedSourceKind = sourceKind == .fcpxmlProject && existing?.sourceKind == .collectionChildProject
+        let resolvedSourceKind = sourceKind == .finalierProject && existing?.sourceKind == .collectionChildProject
             ? .collectionChildProject : sourceKind
         guard resolvedSourceKind == .collectionChildProject || !Self.isPrivateQueueProject(path: path) else {
             return current
@@ -290,7 +302,7 @@ struct RecentProjectStore {
             photoLibraryVideoIdentifier: existing?.photoLibraryVideoIdentifier,
             memo: existing?.memo
         )
-        let replacedEntryID = sourceKind == .fcpxmlProject && existing?.sourceKind == .fcpxmlProject
+        let replacedEntryID = sourceKind == .finalierProject && existing?.sourceKind == .finalierProject
             ? existing?.id : nil
         let updated = normalized([entry] + current.filter { $0.id != replacedEntryID })
         save(updated)
@@ -468,7 +480,7 @@ struct RecentProjectStore {
         var urls = [storedURL(for: entry)]
         if let bookmarkedURL = bookmarkResolution?.url {
             urls.append(bookmarkedURL)
-            if entry.sourceKind == .fcpxmlProject,
+            if entry.sourceKind == .finalierProject,
                case .some = Self.managedProjectLocation(for: entry.path),
                Self.canonicalComparablePath(entry.path) != Self.canonicalComparablePath(bookmarkedURL.path) {
                 urls = [bookmarkedURL]
@@ -566,10 +578,10 @@ struct RecentProjectStore {
         switch entry.sourceKind {
         case .mediaSession:
             return "\(entry.sourceKind.rawValue)|\(mediaSessionIdentity(for: entry))"
-        case .aissProject, .collectionProject:
+        case .collectionProject:
             return "\(entry.sourceKind.rawValue)|\(entry.path)"
-        case .fcpxmlProject:
-            return "fcpxmlProject|\(entry.path)"
+        case .finalierProject:
+            return "finalierProject|\(entry.path)"
         case .collectionChildProject:
             // One individual row per group child, including new analysis generations.
             let parts = URL(fileURLWithPath: entry.path).pathComponents
@@ -577,7 +589,7 @@ struct RecentProjectStore {
                UUID(uuidString: parts[child + 1]) != nil {
                 return "collectionChildProject|\(NSString.path(withComponents: Array(parts.prefix(child + 2))))"
             }
-            return "fcpxmlProject|\(entry.path)"
+            return "finalierProject|\(entry.path)"
         }
     }
 
@@ -604,7 +616,7 @@ struct RecentProjectStore {
         bookmarkResolution: ResolvedBookmark?
     ) -> (url: URL, wasRelocated: Bool) {
         let selectedURL = bookmarkResolution?.url ?? storedURL(for: entry)
-        guard entry.sourceKind == .fcpxmlProject,
+        guard entry.sourceKind == .finalierProject,
               let relocatedURL = relocatedManagedProjectURL(
                 fromPath: bookmarkResolution?.url.path ?? entry.path
               ) else {
@@ -614,7 +626,7 @@ struct RecentProjectStore {
     }
 
     private func relocatedManagedProjectURL(for entry: RecentProjectEntry) -> URL? {
-        guard entry.sourceKind == .fcpxmlProject else { return nil }
+        guard entry.sourceKind == .finalierProject else { return nil }
         let bookmarkResolution = resolveBookmark(for: entry)
         return relocatedManagedProjectURL(fromPath: bookmarkResolution?.url.path ?? entry.path)
     }
@@ -636,9 +648,8 @@ struct RecentProjectStore {
         }
         target = target.standardizedFileURL
 
-        var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: target.path, isDirectory: &isDirectory),
-              !isDirectory.boolValue else {
+        // A `.finalier` package is a directory; any existing item is the project.
+        guard FileManager.default.fileExists(atPath: target.path) else {
             return nil
         }
 
@@ -653,7 +664,7 @@ struct RecentProjectStore {
         path: String,
         sourceKind: RecentProjectSourceKind
     ) -> Bool {
-        guard entry.sourceKind == .fcpxmlProject, sourceKind == .fcpxmlProject else { return false }
+        guard entry.sourceKind == .finalierProject, sourceKind == .finalierProject else { return false }
         let normalizedPath = URL(fileURLWithPath: path).standardizedFileURL.path
         if let relocatedPath = Self.canonicalComparablePath(relocatedManagedProjectURL(for: entry)?.path),
            let candidatePath = Self.canonicalComparablePath(normalizedPath),
@@ -671,7 +682,7 @@ struct RecentProjectStore {
     }
 
     private func entryIdentity(for entry: RecentProjectEntry) -> String {
-        guard entry.sourceKind == .fcpxmlProject,
+        guard entry.sourceKind == .finalierProject,
               Self.managedProjectLocation(for: entry.path) != nil else {
             return Self.entryIdentity(for: entry)
         }
@@ -681,7 +692,7 @@ struct RecentProjectStore {
         guard let path = Self.canonicalComparablePath(canonicalPath) else {
             return Self.entryIdentity(for: entry)
         }
-        return "fcpxmlProject|\(path)"
+        return "finalierProject|\(path)"
     }
 
     private static func managedProjectLocation(

@@ -14,24 +14,45 @@ private final class HomePosterFixtureBundleToken {}
 ///    `last_playhead_frame` and the thumbnail kept the old frame.
 ///
 /// Both close through `HomeProjectPosterStore`: a poster JPEG + frame record
-/// committed into `<name>.assets/` at save / editor exit / app background,
-/// read by the Home row without touching the media.
+/// committed into the project's Derived cache directory (`Caches`, never inside
+/// the `.finalier` package) at save / editor exit / app background, read by the
+/// Home row without touching the media.
 @Suite struct HomeProjectPosterStoreTests {
 
-    private func makeProjectFixture() throws -> (root: URL, projectURL: URL) {
+    private func makeProjectFixture(
+        mediaURL: URL? = nil,
+        playheadFrame: Int? = nil
+    ) throws -> (root: URL, projectURL: URL) {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        let projectURL = root.appendingPathComponent("Poster Project.fcpxml")
-        try Data("fcpxml-spine".utf8).write(to: projectURL)
+        let projectURL = root.appendingPathComponent("Poster Project.finalier", isDirectory: true)
+        try FinalierTestSupport.publishProject(
+            at: projectURL, mediaURL: mediaURL, playheadFrame: playheadFrame
+        )
         return (root, projectURL)
+    }
+
+    private func packageBytes(_ package: URL) throws -> [String: Data] {
+        var result: [String: Data] = [:]
+        let enumerator = try #require(FileManager.default.enumerator(
+            at: package, includingPropertiesForKeys: [.isRegularFileKey]
+        ))
+        for case let url as URL in enumerator
+        where (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true {
+            result[url.path] = try Data(contentsOf: url)
+        }
+        return result
     }
 
     // MARK: - Store round trip / fail-closed
 
     @Test func writeThenReadRoundTripPreservesEditPointFrame() throws {
         let (root, projectURL) = try makeProjectFixture()
-        defer { try? FileManager.default.removeItem(at: root) }
+        defer {
+            FinalierProjectPaths.removeState(for: projectURL)
+            try? FileManager.default.removeItem(at: root)
+        }
 
         let record = try HomeProjectPosterStore.writePoster(
             jpegData: Data([0xFF, 0xD8, 0xFF, 0xE0, 0x01]),
@@ -48,7 +69,10 @@ private final class HomePosterFixtureBundleToken {}
 
     @Test func readFailsClosedWhenMetadataMissingCorruptOrImageAbsent() throws {
         let (root, projectURL) = try makeProjectFixture()
-        defer { try? FileManager.default.removeItem(at: root) }
+        defer {
+            FinalierProjectPaths.removeState(for: projectURL)
+            try? FileManager.default.removeItem(at: root)
+        }
 
         // No poster at all.
         #expect(
@@ -81,27 +105,16 @@ private final class HomePosterFixtureBundleToken {}
         #expect(missingImage.record == nil)
     }
 
-    /// Exiting the editor without saving must not persist project content.
-    /// The poster commit may add/replace ONLY the poster pair inside
-    /// `<name>.assets/` — the sidecar, the `.fcpxml` spine and every other
-    /// asset must be byte-identical afterwards.
-    @Test func writePosterTouchesOnlyThePosterPair() throws {
+    /// Exiting the editor without saving must not persist project content: the
+    /// poster commit adds only the poster pair, in the Derived directory, and not
+    /// one byte inside the package changes.
+    @Test func writePosterTouchesOnlyThePosterPairOutsideThePackage() throws {
         let (root, projectURL) = try makeProjectFixture()
-        defer { try? FileManager.default.removeItem(at: root) }
-
-        let assetsDirectory = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: projectURL)
-        try FileManager.default.createDirectory(
-            at: assetsDirectory,
-            withIntermediateDirectories: true
-        )
-        let sidecarURL = TaptionFCPXMLProjectWriter.sidecarURL(for: projectURL)
-        let sidecarBytes = Data(
-            "{\"edit_environment\":{\"editor\":{\"last_playhead_frame\":11}}}".utf8
-        )
-        try sidecarBytes.write(to: sidecarURL)
-        let otherAssetURL = assetsDirectory.appendingPathComponent("manifest.json")
-        try Data("{\"kind\":\"manifest\"}".utf8).write(to: otherAssetURL)
-        let spineBytes = try Data(contentsOf: projectURL)
+        defer {
+            FinalierProjectPaths.removeState(for: projectURL)
+            try? FileManager.default.removeItem(at: root)
+        }
+        let before = try packageBytes(projectURL)
 
         try HomeProjectPosterStore.writePoster(
             jpegData: Data([0x02, 0x03]),
@@ -109,22 +122,21 @@ private final class HomePosterFixtureBundleToken {}
             forProjectAt: projectURL.path
         )
 
-        #expect(try Data(contentsOf: sidecarURL) == sidecarBytes)
-        #expect(try Data(contentsOf: projectURL) == spineBytes)
-        #expect(try Data(contentsOf: otherAssetURL) == Data("{\"kind\":\"manifest\"}".utf8))
-        let names = try FileManager.default
-            .contentsOfDirectory(atPath: assetsDirectory.path).sorted()
+        #expect(try packageBytes(projectURL) == before)
+        let derived = FinalierProjectPaths.derivedDirectory(for: projectURL)
+        let names = try FileManager.default.contentsOfDirectory(atPath: derived.path).sorted()
         #expect(names == [
             HomeProjectPosterStore.metadataFilename,
-            HomeProjectPosterStore.posterImageFilename(frame: 99),
-            "manifest.json",
-            "taption-project.json"
+            HomeProjectPosterStore.posterImageFilename(frame: 99)
         ].sorted())
     }
 
     @Test func recommitAtNewFrameSweepsTheStalePosterImage() throws {
         let (root, projectURL) = try makeProjectFixture()
-        defer { try? FileManager.default.removeItem(at: root) }
+        defer {
+            FinalierProjectPaths.removeState(for: projectURL)
+            try? FileManager.default.removeItem(at: root)
+        }
 
         try HomeProjectPosterStore.writePoster(
             jpegData: Data([0x0A]),
@@ -137,7 +149,7 @@ private final class HomePosterFixtureBundleToken {}
             forProjectAt: projectURL.path
         )
 
-        let assetsDirectory = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: projectURL)
+        let assetsDirectory = FinalierProjectPaths.derivedDirectory(for: projectURL)
         let posterImages = try FileManager.default
             .contentsOfDirectory(atPath: assetsDirectory.path)
             .filter { $0.hasPrefix("home-poster-f") }
@@ -149,23 +161,16 @@ private final class HomePosterFixtureBundleToken {}
 
     // MARK: - Home row resolution
 
-    /// The committed poster is fresher than the sidecar (it is also written on
+    /// The committed poster is fresher than the saved generation (it is also written on
     /// a save-less editor exit), so the row's edit point must come from it —
     /// this is the regression gate for "그냥 나오면 안바뀜".
-    @Test func homeRowMetadataPrefersCommittedPosterOverSidecarFrame() throws {
-        let (root, projectURL) = try makeProjectFixture()
-        defer { try? FileManager.default.removeItem(at: root) }
+    @Test func homeRowMetadataPrefersCommittedPosterOverSavedPlayheadFrame() throws {
+        let (root, projectURL) = try makeProjectFixture(playheadFrame: 100)
+        defer {
+            FinalierProjectPaths.removeState(for: projectURL)
+            try? FileManager.default.removeItem(at: root)
+        }
 
-        let sidecarURL = TaptionFCPXMLProjectWriter.sidecarURL(for: projectURL)
-        try FileManager.default.createDirectory(
-            at: sidecarURL.deletingLastPathComponent(),
-            withIntermediateDirectories: true
-        )
-        let sidecar: [String: Any] = [
-            "project_graph_clips": [[String: Any]](),
-            "edit_environment": ["editor": ["last_playhead_frame": 100]]
-        ]
-        try JSONSerialization.data(withJSONObject: sidecar).write(to: sidecarURL)
         let record = try HomeProjectPosterStore.writePoster(
             jpegData: Data([0x05]),
             frame: 250,
@@ -178,7 +183,7 @@ private final class HomePosterFixtureBundleToken {}
             path: projectURL.path,
             bookmarkData: nil,
             lastOpenedAt: Date(timeIntervalSince1970: 1),
-            sourceKind: .fcpxmlProject
+            sourceKind: .finalierProject
         )
         let resolved = HomeRecentProjectMetadataResolver.readMetadataWithPosterResolution(
             for: entry,
@@ -194,20 +199,13 @@ private final class HomePosterFixtureBundleToken {}
     /// projects only restore it while open). The row must still resolve the
     /// committed poster image — media presence and permissions are irrelevant.
     @Test func homeRowMetadataResolvesCommittedPosterWithMediaFileAbsent() throws {
-        let (root, projectURL) = try makeProjectFixture()
-        defer { try? FileManager.default.removeItem(at: root) }
-
-        let sidecarURL = TaptionFCPXMLProjectWriter.sidecarURL(for: projectURL)
-        try FileManager.default.createDirectory(
-            at: sidecarURL.deletingLastPathComponent(),
-            withIntermediateDirectories: true
-        )
-        let missingVideoURL = root.appendingPathComponent("not-restored-yet.mp4")
-        let sidecar: [String: Any] = [
-            "project_graph_clips": [["sourceURL": missingVideoURL.absoluteString]],
-            "edit_environment": ["editor": ["last_playhead_frame": 42]]
-        ]
-        try JSONSerialization.data(withJSONObject: sidecar).write(to: sidecarURL)
+        let missingVideoURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("not-restored-yet-\(UUID().uuidString).mp4")
+        let (root, projectURL) = try makeProjectFixture(mediaURL: missingVideoURL, playheadFrame: 42)
+        defer {
+            FinalierProjectPaths.removeState(for: projectURL)
+            try? FileManager.default.removeItem(at: root)
+        }
         let record = try HomeProjectPosterStore.writePoster(
             jpegData: Data([0x06]),
             frame: 42,
@@ -220,7 +218,7 @@ private final class HomePosterFixtureBundleToken {}
             path: projectURL.path,
             bookmarkData: nil,
             lastOpenedAt: Date(timeIntervalSince1970: 1),
-            sourceKind: .fcpxmlProject
+            sourceKind: .finalierProject
         )
         let resolved = HomeRecentProjectMetadataResolver.readMetadataWithPosterResolution(
             for: entry,
@@ -232,22 +230,16 @@ private final class HomePosterFixtureBundleToken {}
         #expect(resolved.metadata.videoPath == nil)
     }
 
-    @Test func homeRowMetadataWithoutPosterKeepsTheLegacyChainAndNilImagePath() throws {
-        let (root, projectURL) = try makeProjectFixture()
-        defer { try? FileManager.default.removeItem(at: root) }
-
-        let sidecarURL = TaptionFCPXMLProjectWriter.sidecarURL(for: projectURL)
-        try FileManager.default.createDirectory(
-            at: sidecarURL.deletingLastPathComponent(),
-            withIntermediateDirectories: true
-        )
-        let videoURL = root.appendingPathComponent("linked.mp4")
+    @Test func homeRowMetadataWithoutPosterKeepsTheSavedChainAndNilImagePath() throws {
+        let videoURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("linked-\(UUID().uuidString).mp4")
         try Data([0x00]).write(to: videoURL)
-        let sidecar: [String: Any] = [
-            "project_graph_clips": [["sourceURL": videoURL.absoluteString]],
-            "edit_environment": ["editor": ["last_playhead_frame": 77]]
-        ]
-        try JSONSerialization.data(withJSONObject: sidecar).write(to: sidecarURL)
+        defer { try? FileManager.default.removeItem(at: videoURL) }
+        let (root, projectURL) = try makeProjectFixture(mediaURL: videoURL, playheadFrame: 77)
+        defer {
+            FinalierProjectPaths.removeState(for: projectURL)
+            try? FileManager.default.removeItem(at: root)
+        }
 
         let entry = RecentProjectEntry(
             id: "\(projectURL.path)|opened:3",
@@ -255,7 +247,7 @@ private final class HomePosterFixtureBundleToken {}
             path: projectURL.path,
             bookmarkData: nil,
             lastOpenedAt: Date(timeIntervalSince1970: 1),
-            sourceKind: .fcpxmlProject
+            sourceKind: .finalierProject
         )
         let resolved = HomeRecentProjectMetadataResolver.readMetadataWithPosterResolution(
             for: entry,
@@ -265,27 +257,16 @@ private final class HomePosterFixtureBundleToken {}
         #expect(resolved.posterResolution == .metadataMissing)
         #expect(resolved.metadata.posterImagePath == nil)
         #expect(resolved.metadata.posterFrame == 77)
-        #expect(resolved.metadata.videoPath == videoURL.standardizedFileURL.path)
+        #expect(resolved.metadata.videoPath.map { URL(fileURLWithPath: $0).resolvingSymlinksInPath().path }
+            == videoURL.resolvingSymlinksInPath().path)
     }
 
-    @Test func homeRowWithoutSidecarRecoversFCPXMLMediaAndUsesFirstFrame() throws {
+    @Test func homeRowWithoutAnEditPointUsesTheFirstFrame() throws {
         let (root, projectURL) = try makeProjectFixture()
-        defer { try? FileManager.default.removeItem(at: root) }
-        let videoURL = root.appendingPathComponent("opening-frame.mp4")
-        try Data([0x00]).write(to: videoURL)
-        let xml = """
-        <?xml version="1.0" encoding="UTF-8"?>
-        <fcpxml version="1.11">
-          <resources>
-            <format id="r1" frameDuration="1/30s" width="1920" height="1080"/>
-            <asset id="r2" name="opening-frame" uid="\(videoURL.absoluteString)"/>
-          </resources>
-          <library><event><project><sequence format="r1"><spine>
-            <asset-clip ref="r2" offset="0s" start="0s" duration="1s"/>
-          </spine></sequence></project></event></library>
-        </fcpxml>
-        """
-        try Data(xml.utf8).write(to: projectURL)
+        defer {
+            FinalierProjectPaths.removeState(for: projectURL)
+            try? FileManager.default.removeItem(at: root)
+        }
 
         let entry = RecentProjectEntry(
             id: "\(projectURL.path)|opened:4",
@@ -293,7 +274,7 @@ private final class HomePosterFixtureBundleToken {}
             path: projectURL.path,
             bookmarkData: nil,
             lastOpenedAt: Date(timeIntervalSince1970: 1),
-            sourceKind: .fcpxmlProject
+            sourceKind: .finalierProject
         )
         let resolved = HomeRecentProjectMetadataResolver.readMetadataWithPosterResolution(
             for: entry,
@@ -301,7 +282,7 @@ private final class HomePosterFixtureBundleToken {}
         )
 
         #expect(resolved.posterResolution == .metadataMissing)
-        #expect(resolved.metadata.videoPath == videoURL.standardizedFileURL.path)
+        #expect(resolved.metadata.videoPath == nil)
         #expect(resolved.metadata.posterFrame == nil)
         #expect(
             ProjectThumbnailPosterFramePolicy.requestedSeconds(
@@ -329,7 +310,10 @@ private final class HomePosterFixtureBundleToken {}
             )
         )
         let (root, projectURL) = try makeProjectFixture()
-        defer { try? FileManager.default.removeItem(at: root) }
+        defer {
+            FinalierProjectPaths.removeState(for: projectURL)
+            try? FileManager.default.removeItem(at: root)
+        }
 
         let asset = AVURLAsset(url: fixtureURL)
         await ContentViewModel.captureAndCommitHomePoster(

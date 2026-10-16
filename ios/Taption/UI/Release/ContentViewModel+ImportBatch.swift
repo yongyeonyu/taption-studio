@@ -1,7 +1,9 @@
 import Foundation
 
 nonisolated enum ProjectFolderImportResolver {
-    static let supportedExtensions = Set(["fcpxml", "lfarchive", "lfpackage"])
+    /// `.finalier` packages open as projects; `fcpxml`/Luma files are third-party
+    /// imports into a new project.
+    static let supportedExtensions = Set(["finalier", "fcpxml", "lfarchive", "lfpackage"])
 
     static func projectURLs(
         in selectedFolderURL: URL,
@@ -33,16 +35,6 @@ nonisolated enum ProjectFolderImportResolver {
             }
     }
 
-    static func isNativeTaptionProject(
-        _ url: URL,
-        fileManager: FileManager = .default
-    ) -> Bool {
-        guard url.pathExtension.lowercased() == "fcpxml" else { return false }
-        return fileManager.fileExists(
-            atPath: TaptionFCPXMLProjectWriter.manifestURL(for: url).path
-        )
-    }
-
     private static func isDirectory(
         _ url: URL,
         fileManager: FileManager
@@ -56,7 +48,7 @@ nonisolated enum ProjectFolderImportResolver {
 extension ContentViewModel {
     func handleImportedFiles(_ urls: [URL]) {
         let importBatch = importedFileBatch(from: urls)
-        applyImportedProjects(importBatch.projectURLs)
+        applyImportedFinalierProjects(importBatch.finalierURLs)
         applyImportedFCPXMLProjects(importBatch.fcpxmlURLs)
         applyImportedLumaFusionProjects(importBatch.lumaProjectURLs)
 
@@ -68,12 +60,18 @@ extension ContentViewModel {
         reportImportedFileBatchResult(batchSummary)
     }
 
-    func applyImportedProjects(_ projectURLs: [URL]) {
-        guard !projectURLs.isEmpty else { return }
-        statusMessage = AppUIStrings.unsupportedFilesMessage
+    /// Opens a selected `.finalier` package. Only one project can be open, so a
+    /// multi-selection opens the first package and reports the rest as ignored.
+    func applyImportedFinalierProjects(_ projectURLs: [URL]) {
+        guard let first = projectURLs.first else { return }
+        let didAccess = first.startAccessingSecurityScopedResource()
+        defer { if didAccess { first.stopAccessingSecurityScopedResource() } }
+        if !loadFinalierProject(from: first) {
+            projectImportErrorMessage = statusMessage
+        }
     }
 
-    /// Opens Taption-authored `.fcpxml` files as projects (native FCPXML open).
+    /// Imports third-party Final Cut Pro `.fcpxml` files as a NEW project.
     func applyImportedFCPXMLProjects(_ fcpxmlURLs: [URL]) {
         guard !fcpxmlURLs.isEmpty else { return }
         fcpxmlURLs.forEach { loadFCPXMLProject(from: $0) }
@@ -114,7 +112,7 @@ extension ContentViewModel {
     }
 
     struct ImportedFileBatch {
-        let projectURLs: [URL]
+        let finalierURLs: [URL]
         let fcpxmlURLs: [URL]
         let lumaProjectURLs: [URL]
         let videos: [URL]
@@ -126,8 +124,7 @@ extension ContentViewModel {
 
         var videoCount: Int { videos.count }
         var textCount: Int { textDocuments.count }
-        // FCPXML projects count as project opens (same as `.aissproj`).
-        var projectCount: Int { projectURLs.count + fcpxmlURLs.count + lumaProjectURLs.count }
+        var projectCount: Int { finalierURLs.count + fcpxmlURLs.count + lumaProjectURLs.count }
         var hasMediaOrTextImports: Bool {
             !videos.isEmpty || !srts.isEmpty || !textDocuments.isEmpty
         }
@@ -140,13 +137,14 @@ extension ContentViewModel {
     }
 
     func importedFileBatch(from urls: [URL]) -> ImportedFileBatch {
-        let projectURLs: [URL] = []
+        let finalierURLs = urls.filter(PairedFileResolver.isFinalierPackageFile)
         let fcpxmlURLs = urls.filter(PairedFileResolver.isFCPXMLFile)
         let lumaProjectURLs = urls.filter {
             ["lfarchive", "lfpackage"].contains($0.pathExtension.lowercased())
         }
         let remainingURLs = urls.filter {
             !PairedFileResolver.isFCPXMLFile($0)
+                && !PairedFileResolver.isFinalierPackageFile($0)
                 && !lumaProjectURLs.contains($0)
         }
         let videos = remainingURLs.filter(PairedFileResolver.isVideoFile)
@@ -165,7 +163,7 @@ extension ContentViewModel {
         }
 
         return ImportedFileBatch(
-            projectURLs: projectURLs,
+            finalierURLs: finalierURLs,
             fcpxmlURLs: fcpxmlURLs,
             lumaProjectURLs: lumaProjectURLs,
             videos: videos,

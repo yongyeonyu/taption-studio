@@ -36,7 +36,7 @@ nonisolated enum AISSProjectSourceSubtitleStructureMarker {
     }
 
     static func url(projectURL: URL) -> URL {
-        TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: projectURL)
+        FinalierProjectPaths.workingDirectory(for: projectURL)
             .appendingPathComponent(filename)
     }
 

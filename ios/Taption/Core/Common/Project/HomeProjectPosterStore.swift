@@ -66,7 +66,7 @@ nonisolated enum HomeProjectPosterStore {
     }
 
     static func metadataURL(forProjectAt projectURL: URL) -> URL {
-        TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: projectURL)
+        FinalierProjectPaths.derivedDirectory(for: projectURL)
             .appendingPathComponent(metadataFilename)
     }
 
@@ -123,7 +123,7 @@ nonisolated enum HomeProjectPosterStore {
         fileManager: FileManager = .default
     ) throws -> PosterRecord {
         let projectURL = URL(fileURLWithPath: projectPath)
-        let assetsDirectory = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: projectURL)
+        let assetsDirectory = FinalierProjectPaths.derivedDirectory(for: projectURL)
         try fileManager.createDirectory(at: assetsDirectory, withIntermediateDirectories: true)
 
         let imageFilename = posterImageFilename(frame: frame)

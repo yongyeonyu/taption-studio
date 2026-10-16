@@ -281,7 +281,7 @@ forbidden edges apply before implementation:
   second project model or change `.fcpxml`, `.assets` or future `.taptionproj`
   authority.
 - Focused proof is `TaptionProjectFormatKitTests` plus the existing
-  `TaptionFCPXMLProjectWriterTests` and `LocalAISSProjectStoreRenameDuplicateTests`.
+  `FinalierProjectStoreTests` and `LocalAISSProjectStoreRenameDuplicateTests`.
   Xcode linkage, dependency-catalog reconciliation and an app compile prove the
   adapter boundary separately from package round-trip behavior.
 
@@ -539,8 +539,8 @@ media transfer remain prohibited.
   and one Undo; taking that snapshot never commits the note draft.
 - `WordCorrectionAppleReviewRuntime` owns bounded local Foundation Models review
   without external transport. Recognition/export/interaction take priority.
-- `TaptionFCPXMLProjectWriter` journals and authenticates the optional original
-  recognition asset. Missing/invalid originals disable document learning. Group
+- `FinalierProjectStore` publishes the optional original recognition asset as a
+  blob of the same generation. Missing/invalid originals disable document learning. Group
   checkpoints copy the same asset. Queue settings freeze the correction note and
   automatic-application preference; new rules do not change an in-flight batch.
 - The narrow document bridge installs a newly approved rule with one text Undo.
@@ -779,7 +779,7 @@ position is reconciliation, with its existing fallback used before native mount.
   thumbnails retarget, so pointer movement never creates a blank dragged item.
 - Canonical clip order, source ranges, source identity, subtitle projection and
   save/reopen continue through the existing NLE engine, subtitle projection and
-  `TaptionFCPXMLProjectWriter`. `NLEClipEditProjectionCache` is the UI-free,
+  `FinalierProjectStore`. `NLEClipEditProjectionCache` is the UI-free,
   frame-only immutable runtime value: it validates one canonical clip/subtitle
   topology and precomputes stable clip slots plus source-local subtitle pieces
   for linear reorder materialization. `AISSProjectNLEClipEditCacheStore` owns its
@@ -1039,8 +1039,8 @@ position is reconciliation, with its existing fallback used before native mount.
   `BurnedSubtitleVideoExportRenderer.prepareAndRenderFlattenedVideo`. The video
   is flattened at the current canvas/export settings while subtitles remain a
   separate editable track in the external package.
-- `TaptionFCPXMLProjectWriter.swift` owns the optional managed-project sidecar
-  records. `Core/Release/Export/NLEClipTransitionFCPXMLCodec.swift` owns stable
+- `FinalierProjectDocuments.swift` and `FinalierProjectStore.swift` own the
+  managed-project package records. `Core/Release/Export/NLEClipTransitionFCPXMLCodec.swift` owns stable
   transition resource allocation, exact known-effect import matching, export
   emission and unsupported fallback. `FinalCutProjectExport` and
   `FinalCutProjectImport` consume the codec rather than hard-coding dissolve

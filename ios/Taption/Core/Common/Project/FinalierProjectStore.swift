@@ -1,0 +1,728 @@
+import Foundation
+import TaptionFileSupportKit
+import TaptionFinalierPackageIO
+import TaptionProjectFormatKit
+
+// MARK: - Registry
+
+/// Per-project-identity serialization and the few facts a session needs between
+/// operations (last media catalog, browser memo). One lock per `projectID`
+/// serializes open materialization and publication, so autosave and explicit
+/// Save never interleave.
+nonisolated final class FinalierProjectRegistry: @unchecked Sendable {
+    static let shared = FinalierProjectRegistry()
+
+    struct State: Sendable {
+        var catalog: TaptionFinalierMediaCatalog?
+        var memo: String??
+        var headGenerationID: UUID?
+    }
+
+    private let lock = NSLock()
+    private var locks: [UUID: NSRecursiveLock] = [:]
+    private var states: [UUID: State] = [:]
+
+    func serialize<T>(_ projectID: UUID, _ body: () throws -> T) rethrows -> T {
+        lock.lock()
+        let projectLock: NSRecursiveLock
+        if let existing = locks[projectID] {
+            projectLock = existing
+        } else {
+            projectLock = NSRecursiveLock()
+            locks[projectID] = projectLock
+        }
+        lock.unlock()
+        projectLock.lock()
+        defer { projectLock.unlock() }
+        return try body()
+    }
+
+    func state(for projectID: UUID) -> State {
+        lock.lock()
+        defer { lock.unlock() }
+        return states[projectID] ?? State()
+    }
+
+    func update(_ projectID: UUID, _ mutate: (inout State) -> Void) {
+        lock.lock()
+        defer { lock.unlock() }
+        var state = states[projectID] ?? State()
+        mutate(&state)
+        states[projectID] = state
+    }
+
+    func forget(_ projectID: UUID) {
+        lock.lock()
+        defer { lock.unlock() }
+        states[projectID] = nil
+    }
+}
+
+// MARK: - Results
+
+nonisolated struct FinalierSaveOutcome: Sendable {
+    let projectURL: URL
+    let projectID: UUID
+    let generation: TaptionFinalierGeneration
+    let subtitleCount: Int
+    let clipCount: Int
+    let conflictHeadCount: Int
+    let quarantined: [FinalierQuarantineRecord]
+}
+
+nonisolated struct FinalierOpenedProject: Sendable {
+    let packageURL: URL
+    let projectID: UUID
+    let generation: TaptionFinalierGeneration
+    let conflictHeads: [TaptionFinalierGeneration]
+    let quarantined: [FinalierQuarantineRecord]
+    let decoded: FinalierDecodedDocument
+    let speechTimelineAnalysis: SpeechTimelineAnalysis?
+    let recognitionBaseline: WordCorrectionRecognitionBaseline?
+    /// Lowercase media id -> resolved file URL (possibly missing on disk).
+    let mediaURLByID: [String: URL]
+    /// Media ids whose bookmark/path no longer resolves to a file.
+    let unresolvedMediaIDs: Set<String>
+}
+
+/// User-facing classification of a failed open.
+nonisolated enum FinalierOpenFailure: Error, Equatable, Sendable {
+    case notAPackage
+    case newerFormat(found: Int, supported: Int)
+    case unavailable
+    case noValidGeneration(quarantinePath: String?)
+    case invalid(String)
+    case cancelled
+
+    init(_ error: Error) {
+        if let failure = error as? FinalierOpenFailure {
+            self = failure
+        } else if let package = error as? FinalierPackageError {
+            switch package {
+            case .notAPackage: self = .notAPackage
+            case .newerFormat(let found, let supported): self = .newerFormat(found: found, supported: supported)
+            case .unavailable: self = .unavailable
+            case .noValidGeneration(let url): self = .noValidGeneration(quarantinePath: url?.path)
+            case .cancelled: self = .cancelled
+            default: self = .invalid(String(describing: package))
+            }
+        } else if error is CancellationError {
+            self = .cancelled
+        } else {
+            self = .invalid(error.localizedDescription)
+        }
+    }
+}
+
+// MARK: - Store
+
+/// The only app-side owner of `.finalier` persistence: maps the immutable save
+/// snapshot to one generation, opens the highest valid generation, and keeps
+/// copy/duplicate/memo operations on the package. Package I/O itself
+/// (staging, validation, atomic commit, recovery, pruning) is
+/// `TaptionFinalierPackageIO`.
+nonisolated enum FinalierProjectStore {
+    static var appBuild: String {
+        (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String) ?? "0"
+    }
+
+    // MARK: Coordination
+
+    private static func coordinated<T>(
+        reading url: URL,
+        _ body: () throws -> T
+    ) throws -> T {
+        var coordinationError: NSError?
+        var outcome: Result<T, Error>?
+        NSFileCoordinator(filePresenter: nil).coordinate(
+            readingItemAt: url, options: [], error: &coordinationError
+        ) { _ in
+            outcome = Result { try body() }
+        }
+        if let coordinationError { throw coordinationError }
+        guard let outcome else { throw CocoaError(.fileReadUnknown) }
+        return try outcome.get()
+    }
+
+    private static func coordinated<T>(
+        writing url: URL,
+        _ body: () throws -> T
+    ) throws -> T {
+        var coordinationError: NSError?
+        var outcome: Result<T, Error>?
+        NSFileCoordinator(filePresenter: nil).coordinate(
+            writingItemAt: url, options: .forMerging, error: &coordinationError
+        ) { _ in
+            outcome = Result { try body() }
+        }
+        if let coordinationError { throw coordinationError }
+        guard let outcome else { throw CocoaError(.fileWriteUnknown) }
+        return try outcome.get()
+    }
+
+    // MARK: Publish
+
+    /// Publishes ONE complete generation for the snapshot. The previous head
+    /// stays readable until the single directory-rename commit inside the
+    /// package; any failure before it leaves the previous generation untouched.
+    @discardableResult
+    static func publish(
+        snapshot: TaptionFinalierSaveSnapshot,
+        environment suppliedEnvironment: FinalierPackageEnvironment? = nil,
+        isCancelled: @escaping FinalierCancellationCheck = { false }
+    ) throws -> FinalierSaveOutcome {
+        // The generation's `savedAt` is the snapshot's capture time.
+        let snapshotTime = snapshot.now
+        let environment = suppliedEnvironment ?? FinalierPackageEnvironment(now: { snapshotTime })
+        let packageURL = FinalierProjectPaths.canonicalPackageURL(snapshot.destinationURL)
+        guard FinalierProjectPaths.isPackageURL(packageURL) else {
+            throw FinalierProjectStoreError.unsupportedProjectLocation(packageURL.path)
+        }
+        let didAccess = packageURL.startAccessingSecurityScopedResource()
+        defer { if didAccess { packageURL.stopAccessingSecurityScopedResource() } }
+        let projectID = FinalierProjectPaths.projectID(for: packageURL)
+        return try FinalierProjectRegistry.shared.serialize(projectID) {
+            try coordinated(writing: packageURL) {
+                try publishLocked(
+                    snapshot: snapshot,
+                    packageURL: packageURL,
+                    projectID: projectID,
+                    environment: environment,
+                    isCancelled: isCancelled
+                )
+            }
+        }
+    }
+
+    private static func publishLocked(
+        snapshot: TaptionFinalierSaveSnapshot,
+        packageURL: URL,
+        projectID: UUID,
+        environment: FinalierPackageEnvironment,
+        isCancelled: @escaping FinalierCancellationCheck
+    ) throws -> FinalierSaveOutcome {
+        let fileManager = FileManager.default
+        let package = FinalierPackage(url: packageURL, environment: environment)
+        let packageExists = environment.fileSystem.itemExists(
+            at: packageURL.appendingPathComponent(TaptionFinalierPackageLayout.manifestFileName)
+        )
+        var avatarHandled = false
+        defer {
+            if !avatarHandled, let staged = snapshot.stagedSpeakerAvatarAssets {
+                SpeakerAvatarProjectAssetStore.discard(staged, fileManager: fileManager)
+            }
+        }
+
+        // Previous media catalog and memo, so media ids and the memo survive saves.
+        var registryState = FinalierProjectRegistry.shared.state(for: projectID)
+        if packageExists, registryState.catalog == nil || registryState.memo == nil,
+           let head = lightHead(of: packageURL) {
+            if registryState.catalog == nil { registryState.catalog = head.catalog }
+            if registryState.memo == nil { registryState.memo = .some(head.memo) }
+        }
+        let mediaResult = FinalierMediaCatalogBuilder.build(
+            clips: snapshot.clips,
+            packageURL: packageURL,
+            previous: registryState.catalog
+        )
+
+        let workingDirectory = try FinalierProjectPaths.ensureWorkingDirectory(for: packageURL)
+
+        // Translations: the track store writes its envelope into the working
+        // directory (and verifies the round trip); the same bytes become the
+        // `translations.json` slot.
+        guard SubtitleTranslationTrackStore.save(
+            snapshot.subtitleTranslationState,
+            projectURL: packageURL,
+            fileManager: fileManager
+        ), let translationsData = try? Data(
+            contentsOf: workingDirectory.appendingPathComponent(
+                FinalierProjectPaths.translationFilename
+            )
+        ) else {
+            throw FinalierProjectStoreError.invalidSubtitleTranslationState
+        }
+
+        let memo: String?
+        if let requested = snapshot.browserMemo {
+            memo = requested.isEmpty ? nil : requested
+        } else if let known = registryState.memo {
+            memo = known
+        } else {
+            memo = nil
+        }
+
+        let document = try FinalierDocumentMapper.makeDocument(
+            snapshot: snapshot,
+            mediaCatalog: mediaResult.catalog,
+            mediaIDByPath: mediaResult.mediaIDByPath,
+            translationsData: translationsData,
+            browserMemo: memo
+        )
+
+        var blobs: [FinalierBlobInput] = []
+        if let analysis = snapshot.speechTimelineAnalysis {
+            guard analysis.schema == SpeechTimelineAnalysis.currentSchema else {
+                throw FinalierProjectStoreError.invalidSpeechTimelineAnalysis
+            }
+            blobs.append(
+                FinalierBlobInput(
+                    role: FinalierProjectPaths.speechTimelineAnalysisRole,
+                    source: .data(try TaptionJSONFileStore.makeEncoder(.compactSorted).encode(analysis))
+                )
+            )
+        }
+        if let baseline = snapshot.wordCorrectionRecognitionBaseline {
+            guard baseline.isValid else { throw FinalierProjectStoreError.invalidRecognitionBaseline }
+            blobs.append(
+                FinalierBlobInput(
+                    role: FinalierProjectPaths.recognitionBaselineRole,
+                    source: .data(try TaptionJSONFileStore.makeEncoder(.compactSorted).encode(baseline))
+                )
+            )
+        }
+        let stagedAvatar = snapshot.stagedSpeakerAvatarAssets
+        let workingFiles = FinalierProjectPaths.blobWorkingFiles(
+            in: workingDirectory,
+            excludingTopLevelDirectory: stagedAvatar == nil ? nil : SpeakerAvatarProjectAssetStore.directoryName,
+            fileManager: fileManager
+        )
+        for file in workingFiles {
+            blobs.append(try blobInput(relativePath: file.relativePath, url: file.url))
+        }
+        for staged in stagedAvatar?.files ?? [] {
+            blobs.append(try blobInput(relativePath: staged.relativePath, url: staged.sourceURL))
+        }
+
+        let input = FinalierGenerationInput(document: document, blobs: blobs, appBuild: appBuild)
+        let result: FinalierPublishResult
+        if packageExists {
+            result = try package.publish(input, isCancelled: isCancelled)
+        } else {
+            result = try FinalierPackage.create(
+                at: packageURL,
+                projectID: projectID,
+                input: input,
+                environment: environment,
+                isCancelled: isCancelled
+            ).result
+        }
+        FinalierProjectPaths.discardPendingProjectID(for: packageURL)
+        FinalierProjectRegistry.shared.update(projectID) {
+            $0.catalog = mediaResult.catalog
+            $0.memo = .some(memo)
+            $0.headGenerationID = result.generation.generationID
+        }
+
+        // The generation is committed: bring the working copy of the avatar
+        // packs in line with what was published.
+        if let stagedAvatar {
+            avatarHandled = true
+            do {
+                try SpeakerAvatarProjectAssetStore.commit(stagedAvatar, fileManager: fileManager)
+            } catch {
+                AutomationLogger.shared.log(
+                    "finalier_avatar_working_set_refresh_failed",
+                    fields: ["reason": .string(error.localizedDescription)]
+                )
+            }
+        }
+        return FinalierSaveOutcome(
+            projectURL: packageURL,
+            projectID: projectID,
+            generation: result.generation,
+            subtitleCount: snapshot.subtitles.count,
+            clipCount: snapshot.clips.count,
+            conflictHeadCount: result.conflictHeads.count,
+            quarantined: result.quarantined
+        )
+    }
+
+    private static func blobInput(relativePath: String, url: URL) throws -> FinalierBlobInput {
+        let role = FinalierProjectPaths.blobRole(forWorkingRelativePath: relativePath)
+        guard role.utf8.count <= 240 else {
+            throw FinalierProjectStoreError.blobRoleTooLong(relativePath)
+        }
+        return FinalierBlobInput(role: role, source: .file(url))
+    }
+
+    // MARK: Open
+
+    /// Opens the highest valid generation, rebuilds the working set from its
+    /// blobs and decodes the canonical documents. A newer invalid generation is
+    /// quarantined by the package; sibling heads and quarantine records are
+    /// returned for the caller to surface once.
+    static func open(
+        url: URL,
+        environment: FinalierPackageEnvironment = FinalierPackageEnvironment()
+    ) throws -> FinalierOpenedProject {
+        let packageURL = FinalierProjectPaths.canonicalPackageURL(url)
+        let didAccess = packageURL.startAccessingSecurityScopedResource()
+        defer { if didAccess { packageURL.stopAccessingSecurityScopedResource() } }
+        requestDownloadIfNeeded(packageURL)
+        let package = FinalierPackage(url: packageURL, environment: environment)
+        let manifest = try package.readManifest()
+        let projectID = manifest.projectID
+        return try FinalierProjectRegistry.shared.serialize(projectID) {
+            try coordinated(reading: packageURL) {
+                let opened = try package.open()
+                let decoded = try FinalierDocumentMapper.decode(opened.head.document)
+                try materializeWorkingSet(
+                    package: package,
+                    projectID: projectID,
+                    generation: opened.head.generation,
+                    translationsData: decoded.translationsData
+                )
+                let analysis = try? readBlob(
+                    FinalierProjectPaths.speechTimelineAnalysisRole,
+                    SpeechTimelineAnalysis.self,
+                    package: package,
+                    generation: opened.head.generation
+                )
+                let baseline = try? readBlob(
+                    FinalierProjectPaths.recognitionBaselineRole,
+                    WordCorrectionRecognitionBaseline.self,
+                    package: package,
+                    generation: opened.head.generation
+                )
+                var urls: [String: URL] = [:]
+                var unresolved = Set<String>()
+                for record in decoded.mediaCatalog.records {
+                    let id = record.mediaID.uuidString.lowercased()
+                    let resolution = FinalierMediaBookmarks.resolve(record: record, packageURL: packageURL)
+                    if let resolvedURL = resolution.url { urls[id] = resolvedURL }
+                    if resolution.needsRelink { unresolved.insert(id) }
+                }
+                FinalierProjectRegistry.shared.update(projectID) {
+                    $0.catalog = decoded.mediaCatalog
+                    $0.memo = .some(decoded.settings.browserMemo)
+                    $0.headGenerationID = opened.head.generation.generationID
+                }
+                return FinalierOpenedProject(
+                    packageURL: packageURL,
+                    projectID: projectID,
+                    generation: opened.head.generation,
+                    conflictHeads: opened.conflictHeads,
+                    quarantined: opened.quarantined,
+                    decoded: decoded,
+                    speechTimelineAnalysis: analysis.flatMap {
+                        $0.schema == SpeechTimelineAnalysis.currentSchema
+                            && $0.totalCanonicalFrames > 0
+                            && $0.canonicalFrameRate.numerator > 0
+                            && $0.canonicalFrameRate.denominator > 0 ? $0 : nil
+                    },
+                    recognitionBaseline: baseline.flatMap { $0.isValid ? $0 : nil },
+                    mediaURLByID: urls,
+                    unresolvedMediaIDs: unresolved
+                )
+            }
+        }
+    }
+
+    private static func requestDownloadIfNeeded(_ packageURL: URL) {
+        let fileManager = FileManager.default
+        if fileManager.fileExists(atPath: packageURL.path) {
+            if let values = try? packageURL.resourceValues(forKeys: [
+                .isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey
+            ]), values.isUbiquitousItem == true,
+               let status = values.ubiquitousItemDownloadingStatus,
+               status != .current, status != .downloaded {
+                try? fileManager.startDownloadingUbiquitousItem(at: packageURL)
+            }
+            return
+        }
+        let placeholder = packageURL.deletingLastPathComponent()
+            .appendingPathComponent(".\(packageURL.lastPathComponent).icloud")
+        if fileManager.fileExists(atPath: placeholder.path) {
+            try? fileManager.startDownloadingUbiquitousItem(at: packageURL)
+        }
+    }
+
+    private static func readBlob<T: Decodable>(
+        _ role: String,
+        _ type: T.Type,
+        package: FinalierPackage,
+        generation: TaptionFinalierGeneration
+    ) throws -> T? {
+        guard let ref = generation.blobs.first(where: { $0.role == role }) else { return nil }
+        return try JSONDecoder().decode(type, from: package.readBlob(ref))
+    }
+
+    /// Rebuilds the app-private working set from the generation's blobs. The new
+    /// set is built beside the old one and swapped in, so a failure keeps the
+    /// previous working set.
+    private static func materializeWorkingSet(
+        package: FinalierPackage,
+        projectID: UUID,
+        generation: TaptionFinalierGeneration,
+        translationsData: Data
+    ) throws {
+        let fileManager = FileManager.default
+        let target = FinalierProjectPaths.workingDirectory(forProjectID: projectID, packageURL: package.url)
+        let staging = target.deletingLastPathComponent()
+            .appendingPathComponent(".\(target.lastPathComponent).new-\(UUID().uuidString)", isDirectory: true)
+        try fileManager.createDirectory(at: staging, withIntermediateDirectories: true)
+        do {
+            let reserved: Set<String> = [
+                FinalierProjectPaths.speechTimelineAnalysisRole,
+                FinalierProjectPaths.recognitionBaselineRole
+            ]
+            for blob in generation.blobs where !reserved.contains(blob.role) {
+                guard let relative = FinalierProjectPaths.workingRelativePath(forBlobRole: blob.role) else {
+                    continue
+                }
+                let destination = staging.appendingPathComponent(relative)
+                try fileManager.createDirectory(
+                    at: destination.deletingLastPathComponent(),
+                    withIntermediateDirectories: true
+                )
+                try fileManager.copyItem(at: package.blobURL(sha256: blob.sha256), to: destination)
+            }
+            try translationsData.write(
+                to: staging.appendingPathComponent(FinalierProjectPaths.translationFilename)
+            )
+            var excluded = URLResourceValues()
+            excluded.isExcludedFromBackup = true
+            var stagingURL = staging
+            try? stagingURL.setResourceValues(excluded)
+            try? fileManager.removeItem(at: target)
+            try fileManager.moveItem(at: staging, to: target)
+        } catch {
+            try? fileManager.removeItem(at: staging)
+            throw error
+        }
+    }
+
+    /// Seeds the working set of a project saved under a new location from the
+    /// project it was edited as (Save As / first managed save of an imported
+    /// session). No-op when the source has no working set.
+    static func adoptWorkingSet(from sourceURL: URL, to destinationURL: URL) {
+        let fileManager = FileManager.default
+        let source = FinalierProjectPaths.workingDirectory(for: sourceURL)
+        let destination = FinalierProjectPaths.workingDirectory(for: destinationURL)
+        guard source != destination, fileManager.fileExists(atPath: source.path) else { return }
+        try? fileManager.createDirectory(
+            at: destination.deletingLastPathComponent(), withIntermediateDirectories: true
+        )
+        try? fileManager.removeItem(at: destination)
+        try? fileManager.copyItem(at: source, to: destination)
+    }
+
+    // MARK: Light, read-only metadata
+
+    struct LightHead: Sendable {
+        let generation: TaptionFinalierGeneration
+        let memo: String?
+        let catalog: TaptionFinalierMediaCatalog?
+        let modifiedAt: Date
+        let posterFrame: Int?
+        let photoLibraryIdentifier: String?
+    }
+
+    /// Highest decodable generation's memo/catalog/date without recovery side
+    /// effects (never quarantines, never writes). Nil when unreadable.
+    static func lightHead(of packageURL: URL) -> LightHead? {
+        let fileManager = FileManager.default
+        let generationsURL = packageURL.appendingPathComponent(
+            TaptionFinalierPackageLayout.generationsDirectoryName, isDirectory: true
+        )
+        guard let names = try? fileManager.contentsOfDirectory(atPath: generationsURL.path) else {
+            return nil
+        }
+        let candidates = names.compactMap { name -> (Int, String)? in
+            TaptionFinalierPackageLayout.parseGenerationDirectoryName(name).map { ($0.sequence, name) }
+        }.sorted { $0.0 > $1.0 }
+        for (_, name) in candidates {
+            let directory = generationsURL.appendingPathComponent(name, isDirectory: true)
+            guard let ledger = try? Data(contentsOf: directory.appendingPathComponent(
+                    TaptionFinalierPackageLayout.generationFileName)),
+                  let generation = try? TaptionFinalierGeneration.decode(ledger),
+                  let settingsData = try? Data(contentsOf: directory.appendingPathComponent(
+                    TaptionFinalierCanonicalFile.settings.fileName)),
+                  (try? generation.verify(.settings, data: settingsData)) != nil,
+                  let settingsValue = try? FinalierJSON.value(from: settingsData),
+                  let settings = try? FinalierJSON.decode(FinalierSettingsDocument.self, from: settingsValue)
+            else { continue }
+            let catalog = (try? Data(contentsOf: directory.appendingPathComponent(
+                TaptionFinalierCanonicalFile.media.fileName)))
+                .flatMap { try? JSONDecoder().decode(TaptionFinalierMediaCatalog.self, from: $0) }
+            return LightHead(
+                generation: generation,
+                memo: settings.browserMemo,
+                catalog: catalog,
+                modifiedAt: generation.savedAt,
+                posterFrame: settings.editEnvironment.editor?.lastPlayheadFrame,
+                photoLibraryIdentifier: settings.editEnvironment.media?.photoLibraryIdentifier
+            )
+        }
+        return nil
+    }
+
+    // MARK: Copy / duplicate / conflict copy
+
+    /// Materializes one generation of `source` (the head when `generation` is nil)
+    /// as an independent package with a NEW `projectID`, one generation, and
+    /// copies of its managed media. Used by duplicate, "open other version as
+    /// copy", share snapshots and queue checkpoints.
+    @discardableResult
+    static func copyPackage(
+        from source: URL,
+        generation requested: TaptionFinalierGeneration? = nil,
+        to destination: URL,
+        environment: FinalierPackageEnvironment = FinalierPackageEnvironment(),
+        isCancelled: @escaping FinalierCancellationCheck = { false }
+    ) throws -> URL {
+        let sourceURL = source.standardizedFileURL
+        let destinationURL = FinalierProjectPaths.canonicalPackageURL(destination)
+        let didAccess = sourceURL.startAccessingSecurityScopedResource()
+        defer { if didAccess { sourceURL.stopAccessingSecurityScopedResource() } }
+        let package = FinalierPackage(url: sourceURL, environment: environment)
+        let projectID = try package.readManifest().projectID
+        return try FinalierProjectRegistry.shared.serialize(projectID) {
+            try coordinated(reading: sourceURL) {
+                let generation: TaptionFinalierGeneration
+                let document: TaptionFinalierDocument
+                if let requested {
+                    generation = requested
+                    document = try loadDocument(of: requested, in: package)
+                } else {
+                    let opened = try package.open()
+                    generation = opened.head.generation
+                    document = opened.head.document
+                }
+                let blobs = generation.blobs.map {
+                    FinalierBlobInput(role: $0.role, source: .file(package.blobURL(sha256: $0.sha256)))
+                }
+                _ = try FinalierPackage.create(
+                    at: destinationURL,
+                    input: FinalierGenerationInput(document: document, blobs: blobs, appBuild: appBuild),
+                    environment: environment,
+                    isCancelled: isCancelled
+                )
+                let managed = document.media.records.filter { $0.mode == .managed }
+                if !managed.isEmpty {
+                    do {
+                        let fileManager = FileManager.default
+                        let mediaSource = sourceURL.appendingPathComponent(
+                            TaptionFinalierPackageLayout.mediaDirectoryName, isDirectory: true
+                        )
+                        let mediaDestination = destinationURL.appendingPathComponent(
+                            TaptionFinalierPackageLayout.mediaDirectoryName, isDirectory: true
+                        )
+                        try fileManager.createDirectory(at: mediaDestination, withIntermediateDirectories: true)
+                        for record in managed {
+                            let directory = record.mediaID.uuidString.lowercased()
+                            try fileManager.copyItem(
+                                at: mediaSource.appendingPathComponent(directory, isDirectory: true),
+                                to: mediaDestination.appendingPathComponent(directory, isDirectory: true)
+                            )
+                        }
+                        let local = FinalierLocalFileSystem()
+                        try? local.markExcludedFromSync(at: mediaDestination)
+                    } catch {
+                        try? FileManager.default.removeItem(at: destinationURL)
+                        throw error
+                    }
+                }
+                return destinationURL
+            }
+        }
+    }
+
+    /// Loads the document of a specific (conflict) generation directly; mirrors
+    /// the package's own hash checks.
+    static func loadDocument(
+        of generation: TaptionFinalierGeneration,
+        in package: FinalierPackage
+    ) throws -> TaptionFinalierDocument {
+        let directory = package.url
+            .appendingPathComponent(TaptionFinalierPackageLayout.generationsDirectoryName, isDirectory: true)
+            .appendingPathComponent(generation.directoryName, isDirectory: true)
+        var files: [TaptionFinalierCanonicalFile: Data] = [:]
+        for canonical in TaptionFinalierCanonicalFile.allCases {
+            let data = try Data(contentsOf: directory.appendingPathComponent(canonical.fileName))
+            try generation.verify(canonical, data: data)
+            files[canonical] = data
+        }
+        return try TaptionFinalierDocument.decode(files: files)
+    }
+
+    // MARK: Share snapshot
+
+    struct ShareSnapshot: Equatable, Sendable {
+        let temporaryDirectoryURL: URL
+        let packageURL: URL
+    }
+
+    /// Copies the head generation into a temporary package for Files/Share. The
+    /// copy is independent (new `projectID`), so opening it on a device that
+    /// also holds the original can never be mistaken for the same project.
+    static func makeShareSnapshot(
+        of url: URL,
+        fileManager: FileManager = .default
+    ) throws -> ShareSnapshot {
+        let source = url.standardizedFileURL
+        let temporary = fileManager.temporaryDirectory.appendingPathComponent(
+            "FinalierShare-\(UUID().uuidString)", isDirectory: true
+        )
+        try fileManager.createDirectory(at: temporary, withIntermediateDirectories: true)
+        do {
+            let destination = temporary.appendingPathComponent(
+                source.lastPathComponent, isDirectory: true
+            )
+            try copyPackage(
+                from: source,
+                to: destination,
+                isCancelled: { Task.isCancelled }
+            )
+            return ShareSnapshot(temporaryDirectoryURL: temporary, packageURL: destination)
+        } catch {
+            try? fileManager.removeItem(at: temporary)
+            throw error
+        }
+    }
+
+    // MARK: Browser memo
+
+    /// Publishes a new generation that changes only the browser memo.
+    static func updateBrowserMemo(
+        of url: URL,
+        to memo: String,
+        environment: FinalierPackageEnvironment = FinalierPackageEnvironment()
+    ) throws {
+        let packageURL = url.standardizedFileURL
+        let package = FinalierPackage(url: packageURL, environment: environment)
+        let projectID = try package.readManifest().projectID
+        try FinalierProjectRegistry.shared.serialize(projectID) {
+            try coordinated(writing: packageURL) {
+                let opened = try package.open()
+                let value = opened.head.document.settings
+                guard case .object(var object) = value else {
+                    throw FinalierProjectStoreError.invalidDocument("settings")
+                }
+                let current: String?
+                if case .string(let text)? = object["browser_memo"] { current = text } else { current = nil }
+                let normalized: String? = memo.isEmpty ? nil : memo
+                guard current != normalized else { return }
+                object["browser_memo"] = normalized.map { .string($0) }
+                let document = TaptionFinalierDocument(
+                    timeline: opened.head.document.timeline,
+                    subtitles: opened.head.document.subtitles,
+                    settings: .object(object),
+                    translations: opened.head.document.translations,
+                    media: opened.head.document.media
+                )
+                let blobs = opened.head.generation.blobs.map {
+                    FinalierBlobInput(role: $0.role, source: .file(package.blobURL(sha256: $0.sha256)))
+                }
+                let result = try package.publish(
+                    FinalierGenerationInput(document: document, blobs: blobs, appBuild: appBuild)
+                )
+                FinalierProjectRegistry.shared.update(projectID) {
+                    $0.memo = .some(normalized)
+                    $0.headGenerationID = result.generation.generationID
+                }
+            }
+        }
+    }
+}

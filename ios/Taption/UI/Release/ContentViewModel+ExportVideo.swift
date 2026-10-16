@@ -602,7 +602,7 @@ extension ContentViewModel {
         let sourceName = subtitleVideoExportSourceDisplayName
             ?? loadedAISSProjectURL?.deletingPathExtension().lastPathComponent
             ?? nleTimelineClips.first?.displayName
-            ?? "Taption"
+            ?? "FINALiER"
         logAutomation(
             "video_with_subtitles_export_requested",
             fields: [
@@ -684,7 +684,7 @@ extension ContentViewModel {
         let baseName = subtitleVideoExportSourceDisplayName
             ?? loadedAISSProjectURL?.deletingPathExtension().lastPathComponent
             ?? clips.first?.displayName
-            ?? "Taption"
+            ?? "FINALiER"
         // The export-name owner reserves the ordinal before writing, including
         // across app restarts. Delivery retains the user-facing filename.
         let outputDirectory = FileManager.default.temporaryDirectory

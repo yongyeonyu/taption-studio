@@ -2,8 +2,10 @@ import CryptoKit
 import Foundation
 import TaptionFileSupportKit
 
-/// Persists the rebuildable frame-only Clip Edit projection inside the managed
-/// project asset tree. Canonical FCPXML/SRT remain authoritative.
+/// Persists the rebuildable frame-only Clip Edit projection in the project's
+/// Derived cache directory (`Caches/Finalier/<projectID>`, never inside the
+/// package). The cache is bound to the `.finalier` generation it was derived
+/// from; the generation documents remain authoritative.
 nonisolated enum AISSProjectNLEClipEditCacheStore {
     static let schema = "taption.project.nle_clip_edit_cache.v1"
     static let role = "nle_clip_edit_cache"
@@ -36,10 +38,8 @@ nonisolated enum AISSProjectNLEClipEditCacheStore {
         let totalFrames: Int
         let sourceMediaFingerprint: String
         let analysisIdentity: AnalysisIdentity
-        let canonicalFCPXMLSHA256: String
-        let canonicalFCPXMLByteSize: Int
-        let canonicalSRTSHA256: String
-        let canonicalSRTByteSize: Int
+        let generationBindingSHA256: String
+        let generationBindingByteSize: Int
         let payloadFilename: String
         let payloadSHA256: String
         let payloadByteSize: Int
@@ -60,10 +60,8 @@ nonisolated enum AISSProjectNLEClipEditCacheStore {
             case totalFrames = "total_frames"
             case sourceMediaFingerprint = "source_media_fingerprint"
             case analysisIdentity = "analysis_identity"
-            case canonicalFCPXMLSHA256 = "canonical_fcpxml_sha256"
-            case canonicalFCPXMLByteSize = "canonical_fcpxml_byte_size"
-            case canonicalSRTSHA256 = "canonical_srt_sha256"
-            case canonicalSRTByteSize = "canonical_srt_byte_size"
+            case generationBindingSHA256 = "generation_binding_sha256"
+            case generationBindingByteSize = "generation_binding_byte_size"
             case payloadFilename = "payload_filename"
             case payloadSHA256 = "payload_sha256"
             case payloadByteSize = "payload_byte_size"
@@ -112,7 +110,7 @@ nonisolated enum AISSProjectNLEClipEditCacheStore {
     }
 
     static func assetsDirectoryURL(projectURL: URL) -> URL {
-        TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: projectURL)
+        FinalierProjectPaths.derivedDirectory(for: projectURL)
     }
 
     static func manifestURL(projectURL: URL) -> URL {
@@ -132,8 +130,7 @@ nonisolated enum AISSProjectNLEClipEditCacheStore {
         totalFrames: Int,
         sourceMediaFingerprint: String,
         analysisIdentity: AnalysisIdentity,
-        canonicalFCPXMLData: Data,
-        canonicalSRTData: Data,
+        generationBinding: Data,
         projectIdentity: String,
         projectURL: URL,
         fileManager: FileManager = .default
@@ -183,10 +180,8 @@ nonisolated enum AISSProjectNLEClipEditCacheStore {
             totalFrames: totalFrames,
             sourceMediaFingerprint: sourceMediaFingerprint,
             analysisIdentity: analysisIdentity,
-            canonicalFCPXMLSHA256: hexDigest(canonicalFCPXMLData),
-            canonicalFCPXMLByteSize: canonicalFCPXMLData.count,
-            canonicalSRTSHA256: hexDigest(canonicalSRTData),
-            canonicalSRTByteSize: canonicalSRTData.count,
+            generationBindingSHA256: hexDigest(generationBinding),
+            generationBindingByteSize: generationBinding.count,
             payloadFilename: payloadFilename,
             payloadSHA256: hexDigest(storedPayload),
             payloadByteSize: storedPayload.count,
@@ -286,8 +281,7 @@ nonisolated enum AISSProjectNLEClipEditCacheStore {
         expectedTotalFrames: Int,
         expectedSourceMediaFingerprint: String,
         expectedAnalysisIdentity: AnalysisIdentity,
-        canonicalFCPXMLData: Data,
-        canonicalSRTData: Data
+        generationBinding: Data
     ) -> RestoreOutcome {
         accessLock.lock()
         defer { accessLock.unlock() }
@@ -314,13 +308,9 @@ nonisolated enum AISSProjectNLEClipEditCacheStore {
         guard manifest.analysisIdentity == expectedAnalysisIdentity else {
             return .miss(reason: "analysis_identity_mismatch")
         }
-        guard manifest.canonicalFCPXMLByteSize == canonicalFCPXMLData.count,
-              manifest.canonicalFCPXMLSHA256 == hexDigest(canonicalFCPXMLData) else {
-            return .miss(reason: "canonical_fcpxml_mismatch")
-        }
-        guard manifest.canonicalSRTByteSize == canonicalSRTData.count,
-              manifest.canonicalSRTSHA256 == hexDigest(canonicalSRTData) else {
-            return .miss(reason: "canonical_srt_mismatch")
+        guard manifest.generationBindingByteSize == generationBinding.count,
+              manifest.generationBindingSHA256 == hexDigest(generationBinding) else {
+            return .miss(reason: "generation_mismatch")
         }
         guard isManagedPayloadFilename(manifest.payloadFilename),
               let storedPayload = try? Data(

@@ -545,7 +545,8 @@ struct AutoCaptionCombinedQueuePipelineTests {
         let jobID = UUID()
         let itemID = UUID()
         let projectURL = try await store.projectURL(jobID: jobID, itemID: itemID)
-        try Data("<fcpxml version=\"1.10\"><resources/></fcpxml>".utf8).write(to: projectURL)
+        // A directory that is not a package: the checkpoint cannot be proven.
+        try FileManager.default.createDirectory(at: projectURL, withIntermediateDirectories: true)
         // The native checkpoint deliberately lacks its required asset manifest.
         let recorder = AutomationEventRecorder()
         let probe = WaveformSpeechRegionLoadInvocationProbe()
@@ -588,7 +589,7 @@ struct AutoCaptionCombinedQueuePipelineTests {
         #expect(checkpointSawTerminal)
         #expect(checkpointFailure?.domain == "Taption.BatchCaptionQueueCheckpoint")
         #expect(checkpointFailure?.userInfo[NSFilePathErrorKey] as? String
-            == TaptionFCPXMLProjectWriter.manifestURL(for: projectURL).path)
+            == projectURL.path)
         #expect(checkpointFailure?.userInfo[NSUnderlyingErrorKey] != nil)
         #expect(model.combinedAutoCaptionMenuRunTask == nil)
         #expect(requestedStages == [.vad])

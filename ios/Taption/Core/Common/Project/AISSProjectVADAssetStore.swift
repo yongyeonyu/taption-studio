@@ -20,12 +20,12 @@ nonisolated enum AISSProjectVADAssetStore {
     static let maximumCompressedPayloadByteCount: Int64 = 96 * 1024 * 1024
 
     static func assetURL(projectURL: URL) -> URL {
-        TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: projectURL)
+        FinalierProjectPaths.workingDirectory(for: projectURL)
             .appendingPathComponent(assetFilename)
     }
 
     static func keySidecarURL(projectURL: URL) -> URL {
-        TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: projectURL)
+        FinalierProjectPaths.workingDirectory(for: projectURL)
             .appendingPathComponent(keySidecarFilename)
     }
 

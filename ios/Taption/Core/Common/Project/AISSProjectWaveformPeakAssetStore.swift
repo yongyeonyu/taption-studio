@@ -130,12 +130,12 @@ nonisolated enum AISSProjectWaveformPeakAssetStore {
     }
 
     static func assetURL(projectURL: URL) -> URL {
-        TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: projectURL)
+        FinalierProjectPaths.derivedDirectory(for: projectURL)
             .appendingPathComponent(assetFilename)
     }
 
     static func manifestURL(projectURL: URL) -> URL {
-        TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: projectURL)
+        FinalierProjectPaths.derivedDirectory(for: projectURL)
             .appendingPathComponent(manifestFilename)
     }
 

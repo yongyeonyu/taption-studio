@@ -303,6 +303,9 @@ final class ContentViewModel: ObservableObject {
     @Published var isProjectBrowserPresented = false
     @Published var isCompanionAccessPickerPresented = false
     @Published var projectImportErrorMessage: String?
+    /// Sibling head found by the last `.finalier` open; drives the one-time
+    /// "Open Other Version as Copy" prompt.
+    @Published var finalierConflictPrompt: FinalierConflictPrompt?
     /// Set when the ingest probe refuses a source no decoder on this device can
     /// present (WebM/Matroska, or a track AVFoundation cannot open). Without it
     /// the refusal is invisible: the phone Home screen has no status footer, so
@@ -984,7 +987,6 @@ final class ContentViewModel: ObservableObject {
     var explicitProjectSaveTask: Task<Void, Never>?
     var subtitleStyleFooterExportWaitTask: Task<Void, Never>?
     var taptionProjectExportTask: Task<Void, Never>?
-    var taptionProjectArchiveImportTask: Task<Void, Never>?
     var taptionProjectExportPreparedDirectoryURL: URL?
     var scriptEditableSegmentsCache: ScriptEditableSegmentsCache?
     var subtitleIndexByIDCache: SubtitleIndexByIDCache?
@@ -1083,7 +1085,6 @@ final class ContentViewModel: ObservableObject {
     let waveformSpeechRegionCombinedAssetLoader: @MainActor @Sendable (WaveformSpeechRegionCombinedAssetLoadRequest) -> Task<WaveformSpeechRegionCombinedLoadResult, Never>
     let photoLibraryVideoProjectLoader: @MainActor @Sendable (String) async throws -> PhotoLibraryVideoPlaybackAsset
     let photoLibraryAccessOutcomeProvider: @MainActor @Sendable () -> PhotoLibraryAccessOutcome
-    let projectEditableTrackLoader: @Sendable (URL) throws -> AISSProjectEditableTrackLoadResult
     let validatedFrameSidecarOpenResolver:
         @Sendable (URL) -> ValidatedFrameSidecarOpenResolution
     let playbackResourceSampler: @MainActor @Sendable () -> PlaybackResourceSample
@@ -1161,10 +1162,6 @@ final class ContentViewModel: ObservableObject {
         continuation: CheckedContinuation<Void, Never>
     )?
     var projectOpenLoadSession = ProjectOpenLoadSession()
-    var projectBrowserPrefetchTask: Task<Void, Never>?
-    var projectBrowserPrefetchEntryID: String?
-    var projectBrowserPrefetchModifiedAt: Date?
-    var projectBrowserPrefetchedResult: AISSProjectEditableTrackLoadResult?
     var projectOpenTimingTrace: ProjectOpenTimingTrace?
     var cutBoundaryDetectionLastStatus = "idle"
     var cutBoundaryDetectionLastSampleCount = 0
@@ -1377,9 +1374,8 @@ final class ContentViewModel: ObservableObject {
             try await PhotoLibraryVideoPlaybackPipeline.load(localIdentifier: identifier)
         },
         photoLibraryAccessOutcomeProvider: @escaping @MainActor @Sendable () -> PhotoLibraryAccessOutcome = ContentViewModel.currentPhotoLibraryAccessOutcome,
-        projectEditableTrackLoader: @escaping @Sendable (URL) throws -> AISSProjectEditableTrackLoadResult = AISSProjectEditableTrackLoader.loadEditableFinalTrack,
         validatedFrameSidecarOpenResolver: @escaping @Sendable (URL) -> ValidatedFrameSidecarOpenResolution = {
-            ContentViewModel.resolveValidatedFrameSidecarOpenPlan(url: $0)
+            ContentViewModel.resolveFinalierOpenPlan(url: $0)
         },
         playbackResourceSampler: @escaping @MainActor @Sendable () -> PlaybackResourceSample = PlaybackResourceSampler.sample,
         appEnvironment: AppEnvironment = .current,
@@ -1557,7 +1553,6 @@ final class ContentViewModel: ObservableObject {
         self.waveformSpeechRegionCombinedAssetLoader = waveformSpeechRegionCombinedAssetLoader
         self.photoLibraryVideoProjectLoader = photoLibraryVideoProjectLoader
         self.photoLibraryAccessOutcomeProvider = photoLibraryAccessOutcomeProvider
-        self.projectEditableTrackLoader = projectEditableTrackLoader
         self.validatedFrameSidecarOpenResolver = validatedFrameSidecarOpenResolver
         self.playbackResourceSampler = playbackResourceSampler
         self.transcriptStore = resolvedTranscriptStore
@@ -1671,7 +1666,6 @@ final class ContentViewModel: ObservableObject {
         subtitleAutosaveTask?.cancel()
         editorSessionExitSaveTask?.cancel()
         subtitleVideoExportTask?.cancel()
-        taptionProjectArchiveImportTask?.cancel()
         automaticCacheCleanupTask?.cancel()
         whisperUserRecognitionTask?.cancel()
         whisperModelDownloadTask?.cancel()
@@ -2485,20 +2479,16 @@ final class ContentViewModel: ObservableObject {
         if let srtType = UTType(filenameExtension: "srt") {
             result.append(srtType)
         }
+        // Third-party Final Cut Pro FCPXML is imported into a NEW project.
         if let fcpxmlType = UTType(filenameExtension: "fcpxml") {
             result.append(fcpxmlType)
         }
+        result.append(TaptionFinalierDocumentType.projectPackage)
         return Array(Set(result)).sorted { $0.identifier < $1.identifier }
     }
 
     var projectFileTypes: [UTType] {
-        var result: [UTType] = [.folder]
-        if let archiveType = UTType(
-            filenameExtension: LocalAISSProjectStore.projectTransferArchiveExtension
-        ) {
-            result.append(archiveType)
-        }
-        return result
+        [.folder, TaptionFinalierDocumentType.projectPackage]
     }
 
     var companionAccessFileTypes: [UTType] {
@@ -2655,7 +2645,7 @@ final class ContentViewModel: ObservableObject {
         }
 
         return FinalCutProjectExportVideo(
-            displayName: subtitleVideoExportSourceDisplayName ?? "taption Video",
+            displayName: subtitleVideoExportSourceDisplayName ?? "FINALiER Video",
             duration: duration,
             fps: fps,
             width: resolvedWidth,
@@ -2672,9 +2662,7 @@ final class ContentViewModel: ObservableObject {
             guard seenNames.insert(filenameKey).inserted else { return nil }
             let autosaveContext = SubtitleAutosaveBackupStore.projectContext(for: standardizedURL)
             let temporarySaveAt = (try? subtitleAutosaveBackupStore.backupMetadata(for: autosaveContext))?.savedAt
-            let sourceKind: RecentProjectSourceKind = standardizedURL.pathExtension.lowercased() == "fcpxml"
-                ? .fcpxmlProject
-                : .aissProject
+            let sourceKind: RecentProjectSourceKind = .finalierProject
             // Best-effort linked-video path for the browser card thumbnail.
             // Cached by project path + mtime so this stays off disk on repeat
             // body evaluations; nil (missing/Photos-backed media) falls back to
@@ -2712,9 +2700,6 @@ final class ContentViewModel: ObservableObject {
         clearCompanionFolderImportState()
         isImportPickerPresented = false
         isProjectBrowserPresented = true
-        if let entry = projectBrowserEntries.first(where: { $0.sourceKind == .aissProject }) {
-            prefetchProjectBrowserEntryForOpen(entry)
-        }
     }
 
     func dismissProjectBrowser() {
@@ -2835,13 +2820,6 @@ final class ContentViewModel: ObservableObject {
                 return false
             }
         }
-        if projectBrowserPrefetchEntryID == entry.id {
-            projectBrowserPrefetchTask?.cancel()
-            projectBrowserPrefetchTask = nil
-            projectBrowserPrefetchEntryID = nil
-            projectBrowserPrefetchModifiedAt = nil
-            projectBrowserPrefetchedResult = nil
-        }
         let matchingRecentIDs = recentProjectStore.matchingManagedProjectEntryIDs(for: entry)
         let matchingRecentEntries = (recentProjectStore.load() + recentProjectStore.collectionProjects()).filter {
             matchingRecentIDs.contains($0.id)
@@ -2961,13 +2939,6 @@ final class ContentViewModel: ObservableObject {
         guard !rejectMutationOfLockedBackgroundExportProject(at: projectURL) else { return }
         let trimmedName = newName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedName.isEmpty else { return }
-        if projectBrowserPrefetchEntryID == entry.id {
-            projectBrowserPrefetchTask?.cancel()
-            projectBrowserPrefetchTask = nil
-            projectBrowserPrefetchEntryID = nil
-            projectBrowserPrefetchModifiedAt = nil
-            projectBrowserPrefetchedResult = nil
-        }
         do {
             guard let newURL = try localProjectStore.renameProject(at: projectURL, to: trimmedName) else {
                 statusMessage = AppUIStrings.projectBrowserRenameFailedMessage
@@ -3001,13 +2972,6 @@ final class ContentViewModel: ObservableObject {
         guard !rejectMutationOfLockedBackgroundExportProject(at: projectURL) else { return }
         let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedTitle.isEmpty else { return }
-        if projectBrowserPrefetchEntryID == entry.id {
-            projectBrowserPrefetchTask?.cancel()
-            projectBrowserPrefetchTask = nil
-            projectBrowserPrefetchEntryID = nil
-            projectBrowserPrefetchModifiedAt = nil
-            projectBrowserPrefetchedResult = nil
-        }
         do {
             guard let newURL = try localProjectStore.editProject(
                 at: projectURL,
@@ -3425,7 +3389,7 @@ final class ContentViewModel: ObservableObject {
             || audioEnhancementSessionOwner.task != nil || activeAV1TranscodeTask != nil
             || explicitProjectSaveTask != nil || editorSessionExitSaveTask != nil
             || taptionProjectExportTask != nil || mediaOpenPreparationTask != nil
-            || taptionProjectArchiveImportTask != nil || subtitleAutosaveBackupWriteTask != nil
+            || subtitleAutosaveBackupWriteTask != nil
             || whisperDeviceProofTask != nil || whisperProgressiveProofTask != nil
             || BackgroundBurnedExportCoordinator.shared.activeProjectIdentifier != nil
             || BackgroundBurnedExportCoordinator.shared.isPreparingSnapshot
@@ -3439,7 +3403,7 @@ final class ContentViewModel: ObservableObject {
         // A media-session SRT is not a collection manifest. Only native/group
         // entries belong in the project read set; media URLs still pin files.
         let nativeProjects = zip(entries, accesses).compactMap { entry, access -> URL? in
-            guard entry.sourceKind == .aissProject || entry.sourceKind == .fcpxmlProject || entry.isCollectionEntry else { return nil }
+            guard entry.sourceKind == .finalierProject || entry.isCollectionEntry else { return nil }
             return entry.isCollectionEntry && access.url.lastPathComponent != "collection.json"
                 ? access.url.appendingPathComponent("collection.json") : access.url
         }

@@ -33,25 +33,42 @@ struct TaptionProjectFormatKitBoundaryTests {
         #expect(violations.isEmpty, "Project-format boundary violations: \(violations)")
     }
 
-    @Test func appCompatibilitySeamUsesPackageDTOs() throws {
-        let writer = try Self.appSource(
-            "Core/Common/Project/TaptionFCPXMLProjectWriter.swift"
+    /// The package I/O target is app-model-free: file access is allowed there (it
+    /// is the one place that owns it) but no UI, media, Photos or app types.
+    @Test func packageIOTargetStaysAppAndUIIndependent() throws {
+        let files = try Self.swiftFiles(
+            under: Self.packageRootURL.appendingPathComponent("Sources/TaptionFinalierPackageIO")
         )
-        let store = try Self.appSource(
-            "Core/Common/Project/LocalAISSProjectStore.swift"
-        )
-
-        #expect(writer.contains("import TaptionProjectFormatKit"))
-        #expect(store.contains("import TaptionProjectFormatKit"))
-        #expect(writer.contains("TaptionProjectAssetManifest"))
-        #expect(store.contains("TaptionProjectBrowserMetadataRecord"))
-        #expect(!writer.contains("struct TaptionProjectAssetManifest"))
-        #expect(!store.contains("struct TaptionProjectBrowserMetadataRecord"))
-        #expect(writer.contains("manifest.matches(projectFilename:"))
-        #expect(store.contains("manifest.renamingProject("))
+        #expect(!files.isEmpty)
+        let forbidden = [
+            "import SwiftUI", "import UIKit", "import AppKit", "import AVFoundation",
+            "import Photos", "import Taption\n", "ContentViewModel", "UndoManager",
+        ]
+        var violations: [String] = []
+        for file in files {
+            let source = try String(contentsOf: file, encoding: .utf8)
+            for token in forbidden where source.contains(token) {
+                violations.append("\(file.lastPathComponent): \(token)")
+            }
+        }
+        #expect(violations.isEmpty, "Package I/O boundary violations: \(violations)")
     }
 
-    @Test func xcodeAndDependencyCatalogExposeOneShippingProduct() throws {
+    @Test func appCompatibilitySeamUsesPackageDTOs() throws {
+        let documents = try Self.appSource("Core/Common/Project/FinalierProjectDocuments.swift")
+        let store = try Self.appSource("Core/Common/Project/FinalierProjectStore.swift")
+        let local = try Self.appSource("Core/Common/Project/LocalAISSProjectStore.swift")
+
+        #expect(documents.contains("import TaptionProjectFormatKit"))
+        #expect(documents.contains("TaptionFinalierDocument("))
+        #expect(!documents.contains("struct TaptionFinalierDocument"))
+        #expect(store.contains("import TaptionFinalierPackageIO"))
+        #expect(!store.contains("struct FinalierGenerationInput"))
+        #expect(local.contains("FinalierProjectStore."))
+        #expect(!local.contains("TaptionProjectAssetManifest"))
+    }
+
+    @Test func xcodeAndDependencyCatalogExposeTheShippingProducts() throws {
         let manifest = try String(
             contentsOf: Self.packageRootURL.appendingPathComponent("Package.swift"),
             encoding: .utf8
@@ -78,6 +95,8 @@ struct TaptionProjectFormatKitBoundaryTests {
         #expect(!manifest.contains(".package("))
         #expect(project.contains("relativePath = Packages/TaptionProjectFormatKit;"))
         #expect(project.contains("productName = TaptionProjectFormatKit;"))
+        #expect(manifest.contains(".library(name: \"TaptionFinalierPackageIO\""))
+        #expect(project.contains("productName = TaptionFinalierPackageIO;"))
         #expect(rows.count == 1)
         #expect(
             rows.first?["version"] as? String

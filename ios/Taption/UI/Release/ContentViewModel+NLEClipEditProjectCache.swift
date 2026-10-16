@@ -58,6 +58,7 @@ extension ContentViewModel {
 
     func scheduleProjectNLEClipEditCacheHydration(
         projectURL: URL,
+        generationID: UUID?,
         canonicalSubtitles: [SubtitleSegment],
         canonicalClips: [AISSProjectMappedClip],
         transitions: [NLEClipTransitionEngineAdapter.Transition],
@@ -88,25 +89,22 @@ extension ContentViewModel {
                     transitionDetails: transitionDetails,
                     timelineFPS: fps
                 )
-                guard let fcpxmlData = try? Data(contentsOf: projectURL) else {
+                guard let generationID else {
                     return (
                         expectedProjection,
                         AISSProjectNLEClipEditCacheStore.RestoreOutcome.miss(
-                            reason: "canonical_fcpxml_unreadable"
+                            reason: "generation_unknown"
                         )
                     )
                 }
-                let srtURL = TaptionFCPXMLProjectWriter.srtSidecarURL(for: projectURL)
-                let srtData = (try? Data(contentsOf: srtURL)) ?? Data()
                 let outcome = AISSProjectNLEClipEditCacheStore.restore(
                     projectURL: projectURL,
-                    expectedProjectIdentity: projectURL.lastPathComponent,
+                    expectedProjectIdentity: FinalierProjectPaths.projectID(for: projectURL).uuidString,
                     expectedFPS: rationalRate,
                     expectedTotalFrames: totalFrames,
                     expectedSourceMediaFingerprint: sourceFingerprint,
                     expectedAnalysisIdentity: analysisIdentity,
-                    canonicalFCPXMLData: fcpxmlData,
-                    canonicalSRTData: srtData
+                    generationBinding: Data(generationID.uuidString.utf8)
                 )
                 return (expectedProjection, outcome)
             }.value
@@ -154,7 +152,7 @@ extension ContentViewModel {
 
     func persistProjectNLEClipEditCache(
         projectURL: URL,
-        canonicalSRTURL: URL,
+        generationID: UUID,
         savedClips: [AISSProjectMappedClip],
         savedSubtitles: [SubtitleSegment],
         savedTransitions: [NLEClipTransitionEngineAdapter.Transition],
@@ -179,8 +177,7 @@ extension ContentViewModel {
                 transitions: savedTransitions,
                 transitionDetails: savedTransitionDetails,
                 timelineFPS: normalizedFPS
-            ), let fcpxmlData = try? Data(contentsOf: projectURL),
-               let srtData = try? Data(contentsOf: canonicalSRTURL) else {
+            ) else {
                 return (
                     false,
                     Optional<NLEClipEditSessionEngineAdapter.ProjectionCache>.none
@@ -192,9 +189,8 @@ extension ContentViewModel {
                 totalFrames: totalFrames,
                 sourceMediaFingerprint: sourceFingerprint,
                 analysisIdentity: analysisIdentity,
-                canonicalFCPXMLData: fcpxmlData,
-                canonicalSRTData: srtData,
-                projectIdentity: projectURL.lastPathComponent,
+                generationBinding: Data(generationID.uuidString.utf8),
+                projectIdentity: FinalierProjectPaths.projectID(for: projectURL).uuidString,
                 projectURL: projectURL
             )
             return (saved, Optional(projection))

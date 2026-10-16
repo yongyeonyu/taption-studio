@@ -31,7 +31,7 @@ extension ContentViewModelTests {
         )
         let subtitle = SubtitleSegment(index: 1, start: 0, end: 1.2, text: "Initial child")
         model.subtitles = [subtitle]
-        let workingURL = root.appendingPathComponent("checkpoint/project.fcpxml")
+        let workingURL = root.appendingPathComponent("checkpoint/project.finalier")
         #expect(await model.saveProjectAsFCPXML(to: workingURL, reason: "queue_fixture", silent: true))
         var job = BatchCaptionQueueJob()
         var item = BatchCaptionQueueItem(source: .photos("queue-autosave-fixture"), displayName: "Queue Child.mov")
@@ -65,9 +65,9 @@ extension ContentViewModelTests {
             let receiptURL = session.individualURL.deletingLastPathComponent().appendingPathComponent("user-edit.json")
             let receipt = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: receiptURL)) as? [String: Any])
             let proof = try #require(receipt["projectProof"] as? [String: Any])
-            #expect(proof["sha256"] as? String == (try BatchCaptionQueueStore.proof(at: session.individualURL)).sha256)
-            let srtURL = TaptionFCPXMLProjectWriter.srtSidecarURL(for: session.individualURL)
-            #expect(try String(contentsOf: srtURL, encoding: .utf8).contains("Edited child \(generation)"))
+            #expect(proof["sha256"] as? String == (try BatchCaptionQueueProjectProofs.packageProof(at: session.individualURL)).sha256)
+            #expect(try FinalierProjectStore.open(url: session.individualURL)
+                .decoded.subtitles.records.map(\.text).contains("Edited child \(generation)"))
         }
         let completions = recorder.events.filter { $0.0 == "subtitle_autosave_completed" }
         #expect(completions.count == 2)
@@ -96,7 +96,7 @@ extension ContentViewModelTests {
         model.subtitles = [SubtitleSegment(index: 1, start: 0, end: 1.2, text: "Queue subtitle")]
 
         // A completed queue card opens its checkpoint, not an individual edit.
-        let workingURL = root.appendingPathComponent("checkpoint/project.fcpxml")
+        let workingURL = root.appendingPathComponent("checkpoint/project.finalier")
         #expect(await model.saveProjectAsFCPXML(to: workingURL, reason: "queue_fixture", silent: true))
         model.resetSubtitleSaveBaseline()
         var job = BatchCaptionQueueJob()
@@ -126,16 +126,16 @@ extension ContentViewModelTests {
         model.requestProjectSave()
         await waitForViewModelTasks(until: { model.explicitProjectSaveTask == nil })
         #expect(model.statusMessage.hasPrefix("Project saved:"))
-        #expect(model.loadedAISSProjectURL?.standardizedFileURL == individualURL.standardizedFileURL)
+        #expect(model.loadedAISSProjectURL?.standardizedFileURL.path == individualURL.standardizedFileURL.path)
         #expect(FileManager.default.fileExists(atPath: individualURL.path))
-        let srtURL = TaptionFCPXMLProjectWriter.srtSidecarURL(for: individualURL)
-        #expect(try String(contentsOf: srtURL, encoding: .utf8).contains("Queue subtitle"))
+        #expect(try FinalierProjectStore.open(url: individualURL)
+            .decoded.subtitles.records.map(\.text).contains("Queue subtitle"))
         let manifestURL = collection.appendingPathComponent("collection.json")
         let document = try JSONDecoder().decode(BatchCaptionCollectionStore.Document.self,
             from: Data(contentsOf: manifestURL))
         let child = try #require(document.manifest.children.first)
         #expect(child.id == item.id)
-        #expect(child.projectRelativePath == "children/\(item.id.uuidString)/edits/0/project.fcpxml")
+        #expect(child.projectRelativePath == "children/\(item.id.uuidString)/edits/0/project.finalier")
         #expect(document.queue.items[0].hasUserEdits == true)
         #expect(try await queueStore.restore()?.items[0].hasUserEdits == true)
         #expect(recentStore.load().first?.sourceKind == .collectionChildProject)
@@ -148,7 +148,8 @@ extension ContentViewModelTests {
         await waitForViewModelTasks(until: {
             model.explicitProjectSaveTask == nil && !model.hasUnsavedPersistenceMetadataChanges
         })
-        #expect(try String(contentsOf: srtURL, encoding: .utf8).contains("Edited queue subtitle"))
+        #expect(try FinalierProjectStore.open(url: individualURL)
+            .decoded.subtitles.records.map(\.text).contains("Edited queue subtitle"))
         let updatedDocument = try JSONDecoder().decode(BatchCaptionCollectionStore.Document.self,
             from: Data(contentsOf: manifestURL))
         #expect(updatedDocument.manifest.children.first?.projectRelativePath == child.projectRelativePath)
@@ -161,7 +162,7 @@ extension ContentViewModelTests {
             BatchCaptionQueueError.accessExpired.localizedDescription
         ))
         let reopened = ContentViewModel(previewMode: false, localProjectStore: localProject)
-        #expect(reopened.loadFCPXMLProject(from: individualURL))
+        #expect(reopened.loadFinalierProject(from: individualURL))
         #expect(reopened.subtitles.map(\.text) == ["Edited queue subtitle"])
     }
 
@@ -222,15 +223,12 @@ extension ContentViewModelTests {
         model.subtitles = initiallyEmpty ? [] : [
             SubtitleSegment(index: 1, start: 0, end: 1, text: "Saved snapshot")
         ]
-        let projectURL = localProject.directory.appendingPathComponent("Interleaving.fcpxml")
+        let projectURL = localProject.directory.appendingPathComponent("Interleaving.finalier", isDirectory: true)
         #expect(await model.saveProjectAsFCPXML(to: projectURL, reason: "save_interleaving_test", silent: true))
         #expect(model.subtitles.first?.text == editedText)
         #expect(model.hasAutosaveEligibleEditChanges)
-        let savedSRT = try String(
-            contentsOf: TaptionFCPXMLProjectWriter.srtSidecarURL(for: projectURL),
-            encoding: .utf8
-        )
-        #expect(!savedSRT.contains(editedText))
+        let savedTexts = try FinalierProjectStore.open(url: projectURL).decoded.subtitles.records.map(\.text)
+        #expect(!savedTexts.contains(editedText))
     }
 
     @Test func subtitleStyleSRTExportStaysSubtitleOnlyWithVideoLoaded() {
@@ -344,111 +342,6 @@ extension ContentViewModelTests {
         model.requestSubtitleSRTExport()
         #expect(model.srtExportFilename == "Family  Trip.srt")
         #expect(model.srtExportFilename != "Family  Trip_00.srt")
-    }
-
-    @Test func importedAISSProjectSaveBacksUpOnlyFinalTrackEvenWithVideoLoaded() throws {
-        let recorder = AutomationEventRecorder()
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("aiss-save-backup-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let projectURL = directory.appendingPathComponent("Desktop Sample.aissproj")
-        let finalURL = directory.appendingPathComponent("final.srt")
-        let videoURL = directory.appendingPathComponent("clip.mov")
-        try Data("{}".utf8).write(to: projectURL)
-        try "Original final".write(to: finalURL, atomically: true, encoding: .utf8)
-        try Data([0x00, 0x01]).write(to: videoURL)
-
-        let model = ContentViewModel(
-            previewMode: false,
-            automationLogger: { event, fields in
-                recorder.append(event, fields: fields)
-            }
-        )
-        model.loadedAISSProjectURL = projectURL
-        model.projectEditableFinalTrackURL = finalURL
-        model.selectedSrtURL = finalURL
-        model.selectedVideoURL = videoURL
-        model.videoState = VideoPresentationState(
-            currentTime: 0,
-            duration: 3,
-            currentFrame: 0,
-            totalFrames: 90,
-            fps: 30,
-            resolution: CGSize(width: 1920, height: 1080),
-            sourceName: videoURL.lastPathComponent
-        )
-        model.subtitles = [
-            SubtitleSegment(index: 1, start: 0, end: 1, text: "Updated mobile final")
-        ]
-
-        model.requestProjectSave()
-
-        let savedFinal = try String(contentsOf: finalURL, encoding: .utf8)
-        let backupDirectory = directory.appendingPathComponent("자막백업", isDirectory: true)
-        let backups = try FileManager.default.contentsOfDirectory(
-            at: backupDirectory,
-            includingPropertiesForKeys: nil
-        )
-        #expect(savedFinal.contains("Updated mobile final"))
-        #expect(backups.count == 1)
-        #expect(try String(contentsOf: backups[0], encoding: .utf8) == "Original final")
-        #expect(recorder.events.allSatisfy { $0.0 != "fcpxml_project_saved" })
-        let saveEvent = try #require(
-            recorder.events.first { $0.0 == "aiss_project_final_srt_saved" }
-        )
-        let backupValue = try #require(saveEvent.1["backup_filename"])
-        guard case .string(let backupFilename) = backupValue else {
-            Issue.record("Expected backup filename string")
-            return
-        }
-        #expect(!backupFilename.contains("/"))
-        #expect(backupFilename.hasPrefix("final_"))
-    }
-
-    @Test func importedAISSProjectBackupFailureFallsBackWithoutOverwritingFinal() throws {
-        let recorder = AutomationEventRecorder()
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("aiss-save-backup-failure-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let projectURL = directory.appendingPathComponent("Desktop Sample.aissproj")
-        let finalURL = directory.appendingPathComponent("final.srt")
-        let blockedBackupDirectory = directory.appendingPathComponent("자막백업")
-        try Data("{}".utf8).write(to: projectURL)
-        try "Original final".write(to: finalURL, atomically: true, encoding: .utf8)
-        try Data("not a directory".utf8).write(to: blockedBackupDirectory)
-
-        let model = ContentViewModel(
-            previewMode: false,
-            automationLogger: { event, fields in
-                recorder.append(event, fields: fields)
-            }
-        )
-        model.loadedAISSProjectURL = projectURL
-        model.projectEditableFinalTrackURL = finalURL
-        model.selectedSrtURL = finalURL
-        model.subtitles = [
-            SubtitleSegment(index: 1, start: 0, end: 1, text: "Unsaved mobile edit")
-        ]
-
-        model.requestProjectSave()
-
-        #expect(try String(contentsOf: finalURL, encoding: .utf8) == "Original final")
-        #expect(model.isSRTExportPresented)
-        // Exact compare, not a prefix: the templated message wraps a {reason},
-        // and feeding it the error's own full sentence printed the whole
-        // message twice with a doubled period. The reason must name the track
-        // that failed.
-        #expect(
-            model.statusMessage == AppUIStrings.projectSubtitleBackupFailed("final.srt"),
-            "backup-failure fallback must surface the templated backup message, got \(model.statusMessage)"
-        )
-        let failureEvent = try #require(
-            recorder.events.first { $0.0 == "aiss_project_final_srt_save_failed" }
-        )
-        #expect(failureEvent.1["recovery_action"] == .string("fallback_to_srt_export"))
-        #expect(failureEvent.1["backup_filename"] == .string(""))
     }
 
     @Test func existingEditorSettingOwnsSpeakerColorTagSaveCompatibility() async {
@@ -760,17 +653,11 @@ extension ContentViewModelTests {
         })
 
         let projectURL = try #require(model.loadedAISSProjectURL)
-        #expect(projectURL.pathExtension == "fcpxml")
+        #expect(projectURL.pathExtension == "finalier")
         #expect(FileManager.default.fileExists(atPath: projectURL.path))
-        let savedProjectState = try #require(
-            try TaptionFCPXMLProjectAssetsReader.validatedState(for: projectURL)
-        )
-        #expect(savedProjectState.speechAnalysisProvenances == [transcriptProvenance])
-        #expect(
-            try TaptionFCPXMLProjectAssetsReader.validatedSpeechTimelineAnalysis(
-                for: projectURL
-            ) == transcriptAnalysis
-        )
+        let savedProject = try FinalierProjectStore.open(url: projectURL)
+        #expect(savedProject.decoded.settings.speechAnalysisProvenances == [transcriptProvenance])
+        #expect(savedProject.speechTimelineAnalysis == transcriptAnalysis)
         #expect(model.transcriptStore.snapshot.generation == transcriptGenerationBeforeSave)
         #expect(recorder.events.filter { $0.0 == "srt_export_requested" }.count == 1)
         #expect(recorder.events.filter { $0.0 == "fcpxml_project_saved" }.count == 1)
@@ -841,25 +728,19 @@ extension ContentViewModelTests {
                 && model.explicitProjectSaveTask == nil
         })
 
-        let assetsURL = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: projectURL)
-        let srtURL = TaptionFCPXMLProjectWriter.srtSidecarURL(for: projectURL)
-        let stateURL = TaptionFCPXMLProjectWriter.sidecarURL(for: projectURL)
-        let manifestURL = TaptionFCPXMLProjectWriter.manifestURL(for: projectURL)
         #expect(FileManager.default.fileExists(atPath: projectURL.path))
-        #expect(FileManager.default.fileExists(atPath: assetsURL.path))
-        #expect(FileManager.default.fileExists(atPath: srtURL.path))
-        #expect(FileManager.default.fileExists(atPath: stateURL.path))
-        #expect(FileManager.default.fileExists(atPath: manifestURL.path))
+        let savedProject = try FinalierProjectStore.open(url: projectURL)
+        #expect(savedProject.generation.sequence >= 2)
         #expect(FileManager.default.fileExists(
             atPath: AISSProjectVADAssetStore.assetURL(projectURL: projectURL).path
         ))
         #expect(FileManager.default.fileExists(
             atPath: AISSProjectVADAssetStore.keySidecarURL(projectURL: projectURL).path
         ))
-        let savedSRT = try String(contentsOf: srtURL, encoding: .utf8)
-        #expect(savedSRT.contains("Updated project subtitle"))
-        #expect(savedSRT.contains("Speaker-tagged second line"))
-        #expect(try TaptionFCPXMLProjectAssetsReader.validatedState(for: projectURL) != nil)
+        let savedText = try #require(savedProject.decoded.subtitles.records.first?.text)
+        #expect(savedText.contains("Updated project subtitle"))
+        #expect(savedText.contains("Speaker-tagged second line"))
+        #expect(savedProject.decoded.subtitles.records.first?.speakerLineAssignments?.isEmpty == false)
         #expect(!model.hasUnsavedPersistenceMetadataChanges)
         #expect(model.subtitleSpeakerSavePrompt == nil)
         #expect(recorder.events.filter { $0.0 == "fcpxml_project_saved" }.count == 2)
@@ -1201,8 +1082,7 @@ extension ContentViewModelTests {
             SubtitleSegment(index: 1, start: 0, end: 1, text: "Saved")
         ]
         let projectURL = directory
-            .appendingPathComponent("Analyzed", isDirectory: true)
-            .appendingPathComponent("Analyzed.fcpxml")
+            .appendingPathComponent("Analyzed.finalier", isDirectory: true)
 
         #expect(model.selectedVideoURL == nil)
         #expect(model.isVideoLoaded)
@@ -1211,10 +1091,11 @@ extension ContentViewModelTests {
             reason: "single_nle_regression"
         ))
 
-        let xml = try String(contentsOf: projectURL, encoding: .utf8)
-        #expect(xml.components(separatedBy: "<asset-clip ").count - 1 == 1)
-        #expect(xml.contains(sourceURL.standardizedFileURL.absoluteString))
-        #expect(!xml.contains("<gap "))
+        let opened = try FinalierProjectStore.open(url: projectURL)
+        #expect(opened.decoded.timeline.clips.count == 1)
+        #expect(opened.decoded.mediaCatalog.records.map(\.lastKnownPath)
+            == [sourceURL.standardizedFileURL.path])
+        #expect(opened.decoded.timeline.fillerState == nil)
     }
 
     @Test func photoLibraryClipProjectSavesWithoutFCPXMLMediaReference() async throws {
@@ -1252,23 +1133,19 @@ extension ContentViewModelTests {
             SubtitleSegment(index: 1, start: 0, end: 1, text: "Saved")
         ]
         let projectURL = directory
-            .appendingPathComponent("Photos", isDirectory: true)
-            .appendingPathComponent("Photos.fcpxml")
+            .appendingPathComponent("Photos.finalier", isDirectory: true)
 
         #expect(await model.saveProjectAsFCPXML(
             to: projectURL,
             reason: "photos_media_reference_regression"
         ))
 
-        let xml = try String(contentsOf: projectURL, encoding: .utf8)
-        #expect(!xml.contains("ph://"))
-        #expect(!xml.contains("<asset-clip "))
-        let state = try #require(
-            try TaptionFCPXMLProjectAssetsReader.validatedState(for: projectURL)
-        )
-        #expect(state.editEnvironment.media?.photoLibraryIdentifier == identifier)
-        #expect(state.clips.map(\.clipID) == ["clip_0_photos"])
-        #expect(state.clips.first?.sourceURL?.hasPrefix("ph://") == true)
+        let opened = try FinalierProjectStore.open(url: projectURL)
+        // A Photos clip has no file media record; its identity is the identifier.
+        #expect(opened.decoded.mediaCatalog.records.isEmpty)
+        #expect(opened.decoded.settings.editEnvironment.media?.photoLibraryIdentifier == identifier)
+        #expect(opened.decoded.timeline.clips.map(\.id) == ["clip_0_photos"])
+        #expect(opened.decoded.timeline.clips.first?.sourceRef?.hasPrefix("ph://") == true)
     }
 
     @Test func subtitleStyleFooterExportStartsOnlyAfterProjectSaveCompletes() async throws {
@@ -1520,7 +1397,7 @@ extension ContentViewModelTests {
         // Exit #2 of the same session: re-save in place, no second bundle.
         let secondSaved = await model.saveCurrentProjectAsFCPXMLForSaveAction(reason: "exit_session")
         #expect(secondSaved)
-        #expect(model.loadedAISSProjectURL?.standardizedFileURL == adopted.standardizedFileURL)
+        #expect(model.loadedAISSProjectURL?.standardizedFileURL.path == adopted.standardizedFileURL.path)
         #expect(localProject.store.projectFiles().count == 1)
         #expect(
             localProject.store.projectFiles().first?.url.standardizedFileURL
@@ -1642,7 +1519,7 @@ extension ContentViewModelTests {
         defer { try? FileManager.default.removeItem(at: dir) }
         let videoURL = dir.appendingPathComponent("source.mov")
         try Data("bundled-waveform-source".utf8).write(to: videoURL)
-        let projectURL = dir.appendingPathComponent("Bundled.fcpxml")
+        let projectURL = dir.appendingPathComponent("Bundled.finalier")
 
         let model = ContentViewModel(previewMode: false, automationLogger: { _, _ in })
         model.replaceSelectedVideoURL(with: videoURL)
@@ -1668,7 +1545,7 @@ extension ContentViewModelTests {
     }
 
     /// The bundled peak asset and the combined waveform/VAD asset must coexist in
-    /// the same `<project>.assets/` directory without either clobbering the other.
+    /// the same project (working set and Derived cache) without either clobbering the other.
     @Test func projectBundledWaveformPeakAndVADAssetsCoexist() throws {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("wf-peak-vad-\(UUID().uuidString)", isDirectory: true)
@@ -1680,7 +1557,7 @@ extension ContentViewModelTests {
         }
         let videoURL = dir.appendingPathComponent("source.mov")
         try Data("coexist-waveform-source".utf8).write(to: videoURL)
-        let projectURL = dir.appendingPathComponent("Coexist.fcpxml")
+        let projectURL = dir.appendingPathComponent("Coexist.finalier")
 
         WaveformSpeechRegionCombinedDiskCache.store(
             AudioWaveformSpeechExtractionResult(

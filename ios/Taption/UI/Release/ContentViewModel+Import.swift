@@ -3,12 +3,6 @@ import Combine
 import AVFoundation
 import Photos
 
-private nonisolated enum TaptionProjectArchiveImportOutcome: Sendable {
-    case success(URL)
-    case failure(String)
-    case cancelled
-}
-
 // MARK: - Extension
 extension ContentViewModel {
         func handleImportPickerResult(_ result: Result<[URL], Error>) {
@@ -36,11 +30,6 @@ extension ContentViewModel {
                     return
                 }
                 replaceActiveImportSecurityScopes(with: [selectedURL])
-                if selectedURL.pathExtension.lowercased()
-                    == LocalAISSProjectStore.projectTransferArchiveExtension {
-                    importTaptionProjectArchive(selectedURL)
-                    return
-                }
                 let selectedFolderURL = selectedURL
                 persistGrantedCompanionFolders(for: [selectedFolderURL])
                 let projectURLs = ProjectFolderImportResolver.projectURLs(
@@ -88,69 +77,6 @@ extension ContentViewModel {
             }
         }
 
-        private func importTaptionProjectArchive(_ archiveURL: URL) {
-            guard taptionProjectArchiveImportTask == nil else { return }
-            let projectDirectoryURL = localProjectStore.projectDirectoryURL
-            let worker = Task.detached(priority: .userInitiated) {
-                () -> TaptionProjectArchiveImportOutcome in
-                do {
-                    let store = LocalAISSProjectStore(
-                        projectDirectoryURL: projectDirectoryURL
-                    )
-                    return .success(try store.importTaptionProjectArchive(at: archiveURL))
-                } catch is CancellationError {
-                    return .cancelled
-                } catch {
-                    return .failure(error.localizedDescription)
-                }
-            }
-            taptionProjectArchiveImportTask = Task { [weak self] in
-                let outcome = await withTaskCancellationHandler {
-                    await worker.value
-                } onCancel: {
-                    worker.cancel()
-                }
-                guard let self else { return }
-                self.taptionProjectArchiveImportTask = nil
-                switch outcome {
-                case .success(let importedURL):
-                    guard !Task.isCancelled else { return }
-                    guard self.loadFCPXMLProject(from: importedURL) else {
-                        self.projectImportErrorMessage = self.statusMessage
-                        return
-                    }
-                    self.logAutomation(
-                        "project_archive_import_route",
-                        fields: [
-                            "status": .string("ok"),
-                            "route": .string("taption_archive"),
-                            "filename": .string(AutomationLogger.pathTail(importedURL))
-                        ]
-                    )
-                case .failure(let reason):
-                    let message = AppUIStrings.projectLoadFailed(reason)
-                    self.projectImportErrorMessage = message
-                    self.statusMessage = message
-                    self.logAutomation(
-                        "project_archive_import_route",
-                        fields: [
-                            "status": .string("error"),
-                            "route": .string("taption_archive"),
-                            "reason": .string(reason)
-                        ]
-                    )
-                case .cancelled:
-                    self.logAutomation(
-                        "project_archive_import_route",
-                        fields: [
-                            "status": .string("cancelled"),
-                            "route": .string("taption_archive")
-                        ]
-                    )
-                }
-            }
-        }
-
         private func reportEmptyProjectFolderImport(folderURL: URL?) {
             projectImportErrorMessage = AppUIStrings.projectImportEmptyMessage
             statusMessage = AppUIStrings.projectImportEmptyMessage
@@ -182,42 +108,22 @@ extension ContentViewModel {
         private func importProjectFromSelectedFolder(_ projectURL: URL) {
             let pathExtension = projectURL.pathExtension.lowercased()
             switch pathExtension {
+            case TaptionFinalierDocumentType.filenameExtension:
+                if !loadFinalierProject(from: projectURL) {
+                    projectImportErrorMessage = statusMessage
+                } else {
+                    logAutomation(
+                        "project_folder_import_route",
+                        fields: [
+                            "status": .string("ok"),
+                            "route": .string("finalier"),
+                            "filename": .string(AutomationLogger.pathTail(projectURL))
+                        ]
+                    )
+                }
             case "fcpxml":
-                if ProjectFolderImportResolver.isNativeTaptionProject(projectURL) {
-                    do {
-                        let importedURL = try localProjectStore.importTaptionProject(
-                            at: projectURL
-                        )
-                        guard loadFCPXMLProject(from: importedURL) else {
-                            projectImportErrorMessage = statusMessage
-                            return
-                        }
-                        logAutomation(
-                            "project_folder_import_route",
-                            fields: [
-                                "status": .string("ok"),
-                                "route": .string("taption"),
-                                "filename": .string(
-                                    AutomationLogger.pathTail(importedURL)
-                                )
-                            ]
-                        )
-                    } catch {
-                        let message = AppUIStrings.projectLoadFailed(
-                            error.localizedDescription
-                        )
-                        projectImportErrorMessage = message
-                        statusMessage = message
-                        logAutomation(
-                            "project_folder_import_route",
-                            fields: [
-                                "status": .string("error"),
-                                "route": .string("taption"),
-                                "reason": .string(error.localizedDescription)
-                            ]
-                        )
-                    }
-                } else if !loadFCPXMLProject(from: projectURL) {
+                // Third-party Final Cut Pro project: imported into a NEW project.
+                if !loadFCPXMLProject(from: projectURL) {
                     projectImportErrorMessage = statusMessage
                 } else {
                     logAutomation(
@@ -1239,22 +1145,24 @@ extension ContentViewModel {
         static func forcedRecentProjectsFromEnvironment() -> [RecentProjectEntry] {
             let env = ProcessInfo.processInfo.environment
             guard env["AISS_FORCE_RECENT_PROJECTS"] == "1" else { return [] }
-            let primaryPath = env["AISS_FORCE_RECENT_PROJECT_PATH"] ?? "/Documents/Desktop Sample.aissproj"
-            let secondaryPath = "/Documents/Tutorial Edit.aissproj"
+            let primaryPath = env["AISS_FORCE_RECENT_PROJECT_PATH"] ?? "/Documents/Desktop Sample.finalier"
+            let secondaryPath = "/Documents/Tutorial Edit.finalier"
             return [
                 RecentProjectEntry(
                     id: primaryPath,
                     displayName: URL(fileURLWithPath: primaryPath).deletingPathExtension().lastPathComponent,
                     path: primaryPath,
                     bookmarkData: nil,
-                    lastOpenedAt: Date(timeIntervalSince1970: 2)
+                    lastOpenedAt: Date(timeIntervalSince1970: 2),
+                    sourceKind: .finalierProject
                 ),
                 RecentProjectEntry(
                     id: secondaryPath,
                     displayName: "Tutorial Edit",
                     path: secondaryPath,
                     bookmarkData: nil,
-                    lastOpenedAt: Date(timeIntervalSince1970: 1)
+                    lastOpenedAt: Date(timeIntervalSince1970: 1),
+                    sourceKind: .finalierProject
                 )
             ]
         }

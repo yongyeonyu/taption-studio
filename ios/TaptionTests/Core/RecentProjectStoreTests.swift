@@ -105,7 +105,7 @@ struct RecentProjectStoreTests {
                 path: path,
                 bookmarkData: nil,
                 lastOpenedAt: Date(timeIntervalSince1970: TimeInterval(index)),
-                sourceKind: .fcpxmlProject
+                sourceKind: .finalierProject
             )
         }
         defaults.set(
@@ -153,7 +153,7 @@ struct RecentProjectStoreTests {
             path: path,
             bookmarkData: nil,
             lastOpenedAt: Date(timeIntervalSince1970: 3),
-            sourceKind: .fcpxmlProject
+            sourceKind: .finalierProject
         )
 
         #expect(
@@ -203,7 +203,7 @@ struct RecentProjectStoreTests {
         ])
 
         #expect(entries.map(\.displayName) == ["Existing", "Folder Managed"])
-        #expect(entries.map(\.sourceKind) == [.fcpxmlProject, .fcpxmlProject])
+        #expect(entries.map(\.sourceKind) == [.finalierProject, .finalierProject])
         #expect(entries.map(\.path) == [
             existingURL.standardizedFileURL.path,
             folderURL.standardizedFileURL.path
@@ -211,7 +211,7 @@ struct RecentProjectStoreTests {
         #expect(store.load() == entries)
     }
 
-    @Test func mergeManagedProjectsDropsDuplicateLegacyHistoryAndUsesFCPXMLFileDate() throws {
+    @Test func mergeManagedProjectsCollapsesDuplicateHistoryAndUsesPackageDateForNewPackages() throws {
         let suiteName = "RecentProjectStoreTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
@@ -221,8 +221,10 @@ struct RecentProjectStoreTests {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
 
-        let projectURL = directory.appending(path: "Duplicate Safe.aissproj")
-        try "{}".write(to: projectURL, atomically: true, encoding: .utf8)
+        let projectURL = directory.appending(path: "Duplicate Safe.finalier", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: projectURL, withIntermediateDirectories: true)
+        let freshURL = directory.appending(path: "Fresh.finalier", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: freshURL, withIntermediateDirectories: true)
         let path = projectURL.standardizedFileURL.path
         let duplicateEntries = [
             RecentProjectEntry(
@@ -230,26 +232,30 @@ struct RecentProjectStoreTests {
                 displayName: "Duplicate Safe",
                 path: path,
                 bookmarkData: nil,
-                lastOpenedAt: Date(timeIntervalSince1970: 2)
+                lastOpenedAt: Date(timeIntervalSince1970: 2),
+                sourceKind: .finalierProject
             ),
             RecentProjectEntry(
                 id: path,
                 displayName: "Duplicate Safe",
                 path: path,
                 bookmarkData: nil,
-                lastOpenedAt: Date(timeIntervalSince1970: 1)
+                lastOpenedAt: Date(timeIntervalSince1970: 1),
+                sourceKind: .finalierProject
             )
         ]
         let data = try JSONEncoder().encode(duplicateEntries)
         defaults.set(data, forKey: RecentProjectStore.defaultStorageKey)
 
         let entries = store.mergeManagedProjects([
-            LocalAISSProjectFile(url: projectURL, modifiedAt: Date(timeIntervalSince1970: 3))
+            LocalAISSProjectFile(url: projectURL, modifiedAt: Date(timeIntervalSince1970: 3)),
+            LocalAISSProjectFile(url: freshURL, modifiedAt: Date(timeIntervalSince1970: 3))
         ])
 
-        #expect(entries.count == 1)
-        #expect(entries.first?.path == path)
-        #expect(entries.first?.lastOpenedAt == Date(timeIntervalSince1970: 3))
+        #expect(entries.count == 2)
+        #expect(entries.filter { $0.path == path }.count == 1)
+        #expect(entries.first { $0.path == freshURL.standardizedFileURL.path }?.lastOpenedAt
+            == Date(timeIntervalSince1970: 3))
     }
 
     @Test func recordMediaSessionUsesSubtitleAndPhotoIdentifierIdentity() throws {
@@ -332,7 +338,7 @@ struct RecentProjectStoreTests {
             path: projectURL.standardizedFileURL.path,
             bookmarkData: nil,
             lastOpenedAt: Date(timeIntervalSince1970: 1),
-            sourceKind: .fcpxmlProject,
+            sourceKind: .finalierProject,
             autosaveContext: context,
             lastTemporarySaveAt: Date(timeIntervalSince1970: 2),
             subtitlePath: "/metadata/subtitles.srt",
@@ -350,7 +356,7 @@ struct RecentProjectStoreTests {
             store.recordProject(
                 url: projectURL,
                 now: Date(timeIntervalSince1970: 3),
-                sourceKind: .fcpxmlProject
+                sourceKind: .finalierProject
             ).first
         )
         assertMetadataIsPreserved(refreshed)
@@ -635,7 +641,7 @@ struct RecentProjectStoreTests {
         let original = RecentProjectEntry(
             id: originalID, displayName: "IMG_1348", path: fixture.oldURL.path,
             bookmarkData: nil, lastOpenedAt: Date(timeIntervalSince1970: 1),
-            sourceKind: .fcpxmlProject, subtitlePath: "/metadata/captions.srt",
+            sourceKind: .finalierProject, subtitlePath: "/metadata/captions.srt",
             videoPath: "/metadata/source.mov", thumbnailFrame: 12, memo: "retain me"
         )
         defaults.set(try JSONEncoder().encode([original]), forKey: RecentProjectStore.defaultStorageKey)
@@ -664,7 +670,7 @@ struct RecentProjectStoreTests {
         let original = RecentProjectEntry(
             id: "\(fixture.oldURL.path)|opened:1000000", displayName: "IMG_1348",
             path: fixture.oldURL.path, bookmarkData: nil,
-            lastOpenedAt: Date(timeIntervalSince1970: 1), sourceKind: .fcpxmlProject,
+            lastOpenedAt: Date(timeIntervalSince1970: 1), sourceKind: .finalierProject,
             subtitlePath: "/metadata/captions.srt", memo: "retain me"
         )
         defaults.set(try JSONEncoder().encode([original]), forKey: suiteName)
@@ -739,7 +745,7 @@ struct RecentProjectStoreTests {
         let externalEntry = RecentProjectEntry(
             id: "external-managed-old", displayName: "External selected",
             path: fixture.oldURL.path, bookmarkData: externalBookmark,
-            lastOpenedAt: Date(timeIntervalSince1970: 1), sourceKind: .fcpxmlProject,
+            lastOpenedAt: Date(timeIntervalSince1970: 1), sourceKind: .finalierProject,
             memo: "keep external metadata"
         )
         defaults.set(try JSONEncoder().encode([externalEntry]), forKey: RecentProjectStore.defaultStorageKey)
@@ -776,7 +782,7 @@ struct RecentProjectStoreTests {
         let externalEntry = RecentProjectEntry(
             id: "external-current", displayName: "External selected",
             path: fixture.currentURL.path, bookmarkData: externalBookmark,
-            lastOpenedAt: Date(timeIntervalSince1970: 1), sourceKind: .fcpxmlProject,
+            lastOpenedAt: Date(timeIntervalSince1970: 1), sourceKind: .finalierProject,
             memo: "keep external metadata"
         )
         defaults.set(try JSONEncoder().encode([externalEntry]), forKey: RecentProjectStore.defaultStorageKey)
@@ -827,7 +833,7 @@ struct RecentProjectStoreTests {
             path: fixture.oldURL.path,
             bookmarkData: externalBookmark,
             lastOpenedAt: openedAt,
-            sourceKind: .fcpxmlProject,
+            sourceKind: .finalierProject,
             autosaveContext: autosaveContext,
             lastTemporarySaveAt: temporarySaveAt,
             subtitlePath: "/metadata/captions.srt",
@@ -842,7 +848,7 @@ struct RecentProjectStoreTests {
         let entries = store.recordProject(
             url: decodedExternalURL,
             now: Date(timeIntervalSince1970: 2),
-            sourceKind: .fcpxmlProject
+            sourceKind: .finalierProject
         )
 
         #expect(entries.count == 1)
@@ -919,7 +925,7 @@ struct RecentProjectStoreTests {
         RecentProjectEntry(
             id: "\(path)|opened:\(Int64(openedAt * 1_000_000))",
             displayName: "IMG_1348", path: path, bookmarkData: bookmarkData,
-            lastOpenedAt: Date(timeIntervalSince1970: openedAt), sourceKind: .fcpxmlProject
+            lastOpenedAt: Date(timeIntervalSince1970: openedAt), sourceKind: .finalierProject
         )
     }
 
@@ -951,7 +957,7 @@ struct RecentProjectStoreTests {
                 path: aliasURL.path,
                 bookmarkData: nil,
                 lastOpenedAt: Date(timeIntervalSince1970: 2),
-                sourceKind: .fcpxmlProject
+                sourceKind: .finalierProject
             ),
             RecentProjectEntry(
                 id: "bookmark",
@@ -959,7 +965,7 @@ struct RecentProjectStoreTests {
                 path: root.appending(path: "Old Name.fcpxml").path,
                 bookmarkData: recorded.bookmarkData,
                 lastOpenedAt: Date(timeIntervalSince1970: 3),
-                sourceKind: .fcpxmlProject
+                sourceKind: .finalierProject
             ),
             RecentProjectEntry(
                 id: "unrelated",
@@ -967,7 +973,7 @@ struct RecentProjectStoreTests {
                 path: unrelatedURL.path,
                 bookmarkData: nil,
                 lastOpenedAt: Date(timeIntervalSince1970: 4),
-                sourceKind: .fcpxmlProject
+                sourceKind: .finalierProject
             ),
             RecentProjectEntry(
                 id: "media-session",
@@ -990,7 +996,7 @@ struct RecentProjectStoreTests {
             path: projectURL.path,
             bookmarkData: nil,
             lastOpenedAt: Date(),
-            sourceKind: .fcpxmlProject
+            sourceKind: .finalierProject
         )
 
         let matchingIDs = store.matchingManagedProjectEntryIDs(for: browserEntry)
@@ -1011,7 +1017,7 @@ struct RecentProjectStoreTests {
             path: folderURL.path,
             bookmarkData: nil,
             lastOpenedAt: Date(),
-            sourceKind: .fcpxmlProject
+            sourceKind: .finalierProject
         )
         let fileEntry = RecentProjectEntry(
             id: "file",
@@ -1019,7 +1025,7 @@ struct RecentProjectStoreTests {
             path: fileURL.path,
             bookmarkData: nil,
             lastOpenedAt: Date(),
-            sourceKind: .fcpxmlProject
+            sourceKind: .finalierProject
         )
 
         #expect(
@@ -1054,5 +1060,39 @@ struct RecentProjectStoreTests {
             storedSubtitlePath: old.appendingPathComponent("keyboard.srt").path,
             resolvedSubtitleURL: root.appendingPathComponent("unrelated/keyboard.srt")
         ) == nil)
+    }
+
+    @Test func rowsOfRemovedProjectFormatsAreDroppedWithoutLosingValidRows() throws {
+        let suiteName = "RecentProjectStoreTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let key = "recents.lossy"
+        let store = RecentProjectStore(defaults: defaults, storageKey: key)
+        let projectURL = FileManager.default.temporaryDirectory
+            .appending(path: "Valid \(UUID().uuidString).finalier", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: projectURL, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: projectURL) }
+        let valid = try #require(store.recordProject(url: projectURL, now: Date(timeIntervalSince1970: 50)).first)
+
+        // Persisted rows written by the removed `.aissproj` / FCPXML formats.
+        var rows = try #require(
+            JSONSerialization.jsonObject(with: JSONEncoder().encode([valid])) as? [[String: Any]]
+        )
+        for (index, kind) in ["aissProject", "fcpxmlProject"].enumerated() {
+            rows.append([
+                "id": "legacy-\(index)",
+                "displayName": "Legacy \(index)",
+                "path": "/tmp/legacy-\(index)",
+                "lastOpenedAt": 100.0 + Double(index),
+                "sourceKind": kind
+            ])
+        }
+        defaults.set(try JSONSerialization.data(withJSONObject: rows), forKey: key)
+        defaults.set(try JSONSerialization.data(withJSONObject: rows), forKey: key + ".collections")
+
+        let reloaded = RecentProjectStore(defaults: defaults, storageKey: key)
+        #expect(reloaded.load().map(\.id) == [valid.id])
+        #expect(reloaded.load().first?.sourceKind == .finalierProject)
+        #expect(reloaded.collectionProjects().isEmpty)
     }
 }

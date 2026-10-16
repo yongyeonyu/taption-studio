@@ -332,39 +332,53 @@ extension ContentViewModel {
 
     /// Save-path persistence for the structure. Writes the marker (idempotent,
     /// atomic) and every resident domain/overlay not yet persisted at its
-    /// current content. Each asset commit inside the store is temp-staged with
-    /// readback and lands payload FIRST, manifest LAST, so a reader validating
-    /// manifest → payload can never observe a manifest that outruns its bytes.
-    /// Persisted-pair marks are set only AFTER a successful save, so a failed
-    /// write is simply retried by the next save.
-    func persistSourceSubtitleStructureAssetsIfEnabled(projectURL: URL) {
+    /// current content into the project working set, and WAITS for the writes:
+    /// the package publishes the working set as blobs of the very generation
+    /// this save creates, so a background write that lands later would belong to
+    /// the next generation. Each asset commit inside the store is temp-staged
+    /// with readback and lands payload FIRST, manifest LAST. Persisted-pair marks
+    /// are set only AFTER a successful save, so a failed write is simply retried
+    /// by the next save.
+    func persistSourceSubtitleStructureAssetsAndWait(projectURL: URL) async {
         guard projectSourceSubtitleStructureEnabled else { return }
         let projectPath = projectURL.path
         let projectName = projectURL.lastPathComponent
-        Task.detached(priority: .utility) { [weak self] in
-            let markerSaved = AISSProjectSourceSubtitleStructureMarker.writeEnabled(
-                projectURL: projectURL
-            )
-            await MainActor.run { [weak self] in
-                self?.logAutomation(
-                    "project_source_subtitle_structure_marker_saved",
-                    fields: [
-                        "saved": .bool(markerSaved),
-                        "project": .string(projectName),
-                        "status": .string(markerSaved ? "ok" : "write_failed")
-                    ]
-                )
-            }
-        }
+        let markerSaved = await Task.detached(priority: .utility) {
+            AISSProjectSourceSubtitleStructureMarker.writeEnabled(projectURL: projectURL)
+        }.value
+        logAutomation(
+            "project_source_subtitle_structure_marker_saved",
+            fields: [
+                "saved": .bool(markerSaved),
+                "project": .string(projectName),
+                "status": .string(markerSaved ? "ok" : "write_failed")
+            ]
+        )
         for (key, domain) in nleSourceSubtitleStore.domains
         where !nleSourceSubtitleStore.isDomainPersisted(
             projectPath: projectPath,
             sourceKey: key
         ) {
-            persistSourceSubtitleDomainAsset(
-                domain: domain,
-                sourceKey: key,
-                projectURL: projectURL
+            let saved = await Task.detached(priority: .utility) {
+                AISSProjectSourceSubtitleAssetStore.save(
+                    domain: domain,
+                    sourceKey: key,
+                    projectURL: projectURL
+                )
+            }.value
+            if saved, nleSourceSubtitleStore.domain(for: key) == domain {
+                nleSourceSubtitleStore.markDomainPersisted(projectPath: projectPath, sourceKey: key)
+            }
+            logAutomation(
+                "project_source_subtitle_asset_saved",
+                fields: [
+                    "saved": .bool(saved),
+                    "project": .string(projectName),
+                    "role": .string("domain"),
+                    "source_digest": .string(AISSProjectSourceSubtitleAssetStore.digest(key)),
+                    "entry_count": .int(domain.entries.count),
+                    "status": .string(saved ? "ok" : "encode_or_write_failed")
+                ]
             )
         }
         for (key, overlay) in nleSourceSubtitleStore.overlays
@@ -372,12 +386,12 @@ extension ContentViewModel {
             projectPath: projectPath,
             sourceKey: key
         ) {
-            nleSourceSubtitleStore.persistOverlay(
+            let task = nleSourceSubtitleStore.persistOverlay(
                 overlay,
                 projectPath: projectPath,
                 sourceKey: key
-            ) { [weak self] in
-                await Task.detached(priority: .utility) { [weak self] in
+            ) {
+                await Task.detached(priority: .utility) {
                     // An overlay the user emptied (every revision reverted) must
                     // OVERWRITE its previously persisted asset — skipping it would
                     // resurrect the cleared edits on reopen. An overlay that is
@@ -392,31 +406,14 @@ extension ContentViewModel {
                        ) {
                         return true
                     }
-                    let saved = AISSProjectSourceSubtitleAssetStore.save(
+                    return AISSProjectSourceSubtitleAssetStore.save(
                         overlay: overlay,
                         sourceKey: key,
                         projectURL: projectURL
                     )
-                    await MainActor.run { [weak self] in
-                        guard let self else { return }
-                        self.logAutomation(
-                            "project_source_subtitle_asset_saved",
-                            fields: [
-                                "saved": .bool(saved),
-                                "project": .string(projectName),
-                                "role": .string("overlay"),
-                                "source_digest": .string(
-                                    AISSProjectSourceSubtitleAssetStore.digest(key)
-                                ),
-                                "revision_count": .int(overlay.revisions.count),
-                                "insertion_count": .int(overlay.insertions.count),
-                                "status": .string(saved ? "ok" : "encode_or_write_failed")
-                            ]
-                        )
-                    }
-                    return saved
                 }.value
             }
+            await task.value
         }
     }
 

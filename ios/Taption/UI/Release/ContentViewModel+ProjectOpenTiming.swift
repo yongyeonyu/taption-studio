@@ -24,7 +24,7 @@ extension ContentViewModel {
     }
 
     private func shouldInstrumentProjectOpenTiming(for entry: RecentProjectEntry) -> Bool {
-        entry.sourceKind == .aissProject || entry.sourceKind == .fcpxmlProject
+        entry.sourceKind == .finalierProject
     }
 
     @discardableResult

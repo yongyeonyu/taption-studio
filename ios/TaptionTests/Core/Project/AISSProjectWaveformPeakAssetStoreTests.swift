@@ -11,12 +11,12 @@ struct AISSProjectWaveformPeakAssetStoreTests {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("wf-peak-asset-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir.appendingPathComponent("Sample.fcpxml")
+        return dir.appendingPathComponent("Sample.finalier")
     }
 
-    @Test func assetURLsLiveInsideTheProjectAssetsDirectory() {
-        let projectURL = URL(fileURLWithPath: "/tmp/Sample.fcpxml")
-        let assetsDir = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: projectURL)
+    @Test func assetURLsLiveInsideTheDerivedCacheDirectory() {
+        let projectURL = URL(fileURLWithPath: "/tmp/Sample.finalier")
+        let assetsDir = FinalierProjectPaths.derivedDirectory(for: projectURL)
         #expect(AISSProjectWaveformPeakAssetStore.assetURL(projectURL: projectURL)
             == assetsDir.appendingPathComponent("waveform-peaks.tpwpeak"))
         #expect(AISSProjectWaveformPeakAssetStore.manifestURL(projectURL: projectURL)
@@ -214,7 +214,7 @@ struct AISSProjectWaveformPeakAssetStoreTests {
         #expect(AISSProjectWaveformPeakAssetStore.save(
             peaks: [0.4, 0.5, 0.6], duration: 3, canonicalMediaFingerprint: "id", projectURL: projectURL
         ))
-        let assetsDir = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: projectURL)
+        let assetsDir = FinalierProjectPaths.derivedDirectory(for: projectURL)
         let entries = try FileManager.default.contentsOfDirectory(atPath: assetsDir.path)
         #expect(!entries.contains { $0.contains(".tmp-") })
         #expect(!entries.contains { $0.contains(".backup-") })

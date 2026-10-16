@@ -49,7 +49,7 @@ struct AISSProjectNLEClipEditCacheStoreTests {
         )
         #expect(
             payloadURL.deletingLastPathComponent().standardizedFileURL.path
-                == TaptionFCPXMLProjectWriter.assetsDirectoryURL(
+                == FinalierProjectPaths.derivedDirectory(
                     for: fixture.projectURL
                 ).standardizedFileURL.path
         )
@@ -68,10 +68,9 @@ struct AISSProjectNLEClipEditCacheStoreTests {
             expectedTotalFrames: fixture.totalFrames,
             expectedSourceMediaFingerprint: fixture.sourceFingerprint,
             expectedAnalysisIdentity: fixture.analysisIdentity,
-            canonicalFCPXMLData: Data("changed".utf8),
-            canonicalSRTData: fixture.srt
+            generationBinding: Data("changed".utf8)
         )
-        #expect(canonicalMismatch == .miss(reason: "canonical_fcpxml_mismatch"))
+        #expect(canonicalMismatch == .miss(reason: "generation_mismatch"))
 
         let runtimeMismatch = Store.restore(
             projectURL: fixture.projectURL,
@@ -85,8 +84,7 @@ struct AISSProjectNLEClipEditCacheStoreTests {
                 runtimeSourceRevision: fixture.analysisIdentity.runtimeSourceRevision,
                 analysisSchema: fixture.analysisIdentity.analysisSchema
             ),
-            canonicalFCPXMLData: fixture.fcpxml,
-            canonicalSRTData: fixture.srt
+            generationBinding: fixture.fcpxml
         )
         #expect(runtimeMismatch == .miss(reason: "analysis_identity_mismatch"))
     }
@@ -122,8 +120,7 @@ struct AISSProjectNLEClipEditCacheStoreTests {
             totalFrames: fixture.totalFrames,
             sourceMediaFingerprint: fixture.sourceFingerprint,
             analysisIdentity: fixture.analysisIdentity,
-            canonicalFCPXMLData: fixture.fcpxml,
-            canonicalSRTData: fixture.srt,
+            generationBinding: fixture.fcpxml,
             projectIdentity: "",
             projectURL: fixture.projectURL
         ))
@@ -194,15 +191,10 @@ struct AISSProjectNLEClipEditCacheStoreTests {
         let rootURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("nle-clip-cache-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: rootURL, withIntermediateDirectories: true)
-        let projectURL = rootURL.appendingPathComponent("Sample.fcpxml")
+        let projectURL = rootURL.appendingPathComponent("Sample.finalier")
         let fcpxml = Data("<fcpxml version=\"1.11\"/>".utf8)
         let srt = Data("1\n00:00:00,000 --> 00:00:00,500\nHello\n".utf8)
         try fcpxml.write(to: projectURL)
-        try FileManager.default.createDirectory(
-            at: TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: projectURL),
-            withIntermediateDirectories: true
-        )
-        try srt.write(to: TaptionFCPXMLProjectWriter.srtSidecarURL(for: projectURL))
         let clips = [clip("a", 0), clip("b", 10)]
         let projection = try #require(NLEClipEditProjectionCache(
             clips: clips,
@@ -246,8 +238,7 @@ struct AISSProjectNLEClipEditCacheStoreTests {
             totalFrames: fixture.totalFrames,
             sourceMediaFingerprint: fixture.sourceFingerprint,
             analysisIdentity: fixture.analysisIdentity,
-            canonicalFCPXMLData: fixture.fcpxml,
-            canonicalSRTData: fixture.srt,
+            generationBinding: fixture.fcpxml,
             projectIdentity: fixture.projectURL.lastPathComponent,
             projectURL: fixture.projectURL,
             fileManager: fileManager
@@ -262,8 +253,7 @@ struct AISSProjectNLEClipEditCacheStoreTests {
             expectedTotalFrames: fixture.totalFrames,
             expectedSourceMediaFingerprint: fixture.sourceFingerprint,
             expectedAnalysisIdentity: fixture.analysisIdentity,
-            canonicalFCPXMLData: fixture.fcpxml,
-            canonicalSRTData: fixture.srt
+            generationBinding: fixture.fcpxml
         )
     }
 

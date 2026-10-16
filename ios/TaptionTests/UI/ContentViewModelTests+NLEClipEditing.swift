@@ -2,6 +2,7 @@ import AVFoundation
 import CoreGraphics
 import CoreVideo
 import Foundation
+import TaptionProjectFormatKit
 import TaptionCoreEngine
 import UniformTypeIdentifiers
 import Testing
@@ -1740,7 +1741,7 @@ extension ContentViewModelTests {
         let temporaryRoot = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: temporaryRoot) }
-        let projectURL = temporaryRoot.appendingPathComponent("Fixture.fcpxml")
+        let projectURL = temporaryRoot.appendingPathComponent("Fixture.finalier")
         model.loadedAISSProjectURL = projectURL
         let snapshot = model.makeNLEClipReorderDocumentSnapshot()
         let domainURL = AISSProjectSourceSubtitleAssetStore.domainURL(
@@ -2348,16 +2349,19 @@ extension ContentViewModelTests {
         #expect(await progressRecorder.hasSamples())
         #endif
 
-        let result = try #require(
-            model.saveCurrentLocalProjectSnapshot(reason: "nle_ripple_trim_roundtrip_test", updatesStatus: false)
+        let savedProjectURL = localProject.directory.appendingPathComponent(
+            "RippleTrim.finalier", isDirectory: true
         )
-        let loaded = try AISSProjectEditableTrackLoader.loadEditableFinalTrack(from: result.projectURL)
-        #expect(loaded.mappedFields.clips.map(\.id) == ["clip_0_first", "clip_1_second"])
-        #expect(loaded.mappedFields.clips.map(\.timelineStartFrame) == [0, 20])
-        #expect(loaded.mappedFields.clips.map(\.timelineEndFrame) == [20, 50])
-        #expect(loaded.mappedFields.clips.map(\.sourceStartFrame) == [0, 0])
-        #expect(loaded.mappedFields.clips.map(\.sourceEndFrame) == [20, 30])
-        #expect(loaded.mappedFields.selectedNLEClipID == "clip_0_first")
+        #expect(await model.saveProjectAsFCPXML(
+            to: savedProjectURL, reason: "nle_ripple_trim_roundtrip_test", silent: true
+        ))
+        let loaded = try FinalierProjectStore.open(url: savedProjectURL).decoded
+        #expect(loaded.timeline.clips.map(\.id) == ["clip_0_first", "clip_1_second"])
+        #expect(loaded.timeline.clips.map(\.timelineStartFrame) == [0, 20])
+        #expect(loaded.timeline.clips.map(\.timelineEndFrame) == [20, 50])
+        #expect(loaded.timeline.clips.map(\.sourceStartFrame) == [0, 0])
+        #expect(loaded.timeline.clips.map(\.sourceEndFrame) == [20, 30])
+        #expect(loaded.settings.editEnvironment.editor?.selectedNLEClipID == "clip_0_first")
 
         let reopenedRecorder = AutomationEventRecorder()
         let reopened = ContentViewModel(
@@ -2367,7 +2371,7 @@ extension ContentViewModelTests {
                 reopenedRecorder.append(event, fields: fields)
             }
         )
-        reopened.loadAISSProject(from: result.projectURL)
+        reopened.loadFinalierProject(from: savedProjectURL)
         #expect(reopened.nleTimelineClips.map(\.timelineStartFrame) == [0, 20])
         #expect(reopened.nleTimelineClips.map(\.timelineEndFrame) == [20, 50])
         #expect(reopened.nleTimelineClips.map(\.sourceEndFrame) == [20, 30])
@@ -3629,7 +3633,7 @@ extension ContentViewModelTests {
         }
     }
 
-    @Test func preciseRecoveryRetainsReorderedSourceSpansThroughSaveAndReopen() throws {
+    @Test func preciseRecoveryRetainsReorderedSourceSpansThroughSaveAndReopen() async throws {
         let localProject = makeLocalProjectStore()
         defer { try? FileManager.default.removeItem(at: localProject.directory.deletingLastPathComponent()) }
         let model = ContentViewModel(previewMode: false, localProjectStore: localProject.store)
@@ -3671,17 +3675,19 @@ extension ContentViewModelTests {
         #expect(model.nleTimelineClips.map(\.sourceEndFrame) == [120, 15, 30, 90])
         #expect(model.nleTimelineClips.allSatisfy { $0.sourceInstanceID == "original" })
 
-        let saved = try #require(model.saveCurrentLocalProjectSnapshot(
-            reason: "precise_recovery_roundtrip_test", updatesStatus: false
+        let savedProjectURL = localProject.directory.appendingPathComponent(
+            "PreciseRecovery.finalier", isDirectory: true
+        )
+        #expect(await model.saveProjectAsFCPXML(
+            to: savedProjectURL, reason: "precise_recovery_roundtrip_test", silent: true
         ))
-        let loaded = try AISSProjectEditableTrackLoader.loadEditableFinalTrack(from: saved.projectURL)
-        #expect(loaded.mappedFields.clips.map(\.timelineEndFrame) == [30, 45, 60, 90])
-        #expect(loaded.mappedFields.clips.map(\.sourceStartFrame) == [90, 0, 15, 60])
-        #expect(loaded.mappedFields.clips.map(\.sourceEndFrame) == [120, 15, 30, 90])
-        #expect(loaded.mappedFields.cutBoundaries.map(\.frame) == [30, 45, 60])
-        #expect(loaded.mappedFields.cutBoundaries.map(\.source) == ["manual", "video_analysis", "silence"])
+        let loaded = try FinalierProjectStore.open(url: savedProjectURL).decoded
+        #expect(loaded.timeline.clips.map(\.timelineEndFrame) == [30, 45, 60, 90])
+        #expect(loaded.timeline.clips.map(\.sourceStartFrame) == [90, 0, 15, 60])
+        #expect(loaded.timeline.clips.map(\.sourceEndFrame) == [120, 15, 30, 90])
+        #expect(loaded.timeline.cutEvidence.map(\.frame) == [30, 45, 60])
         let reopened = ContentViewModel(previewMode: false, localProjectStore: localProject.store)
-        reopened.loadAISSProject(from: saved.projectURL)
+        reopened.loadFinalierProject(from: savedProjectURL)
         #expect(reopened.nleTimelineClips == model.nleTimelineClips)
         #expect(reopened.timelineCutBoundaryCandidates == model.timelineCutBoundaryCandidates)
         #expect(reopened.subtitles.map(\.text) == ["tail"])

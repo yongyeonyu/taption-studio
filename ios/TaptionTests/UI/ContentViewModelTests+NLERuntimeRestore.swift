@@ -2,6 +2,7 @@ import AVFoundation
 import CoreGraphics
 import CoreVideo
 import Foundation
+import TaptionProjectFormatKit
 import UniformTypeIdentifiers
 import Testing
 @testable import Taption
@@ -453,7 +454,7 @@ extension ContentViewModelTests {
         let sourceURL = rootURL.appendingPathComponent("source.mov")
         let previewURL = rootURL.appendingPathComponent("preview.mp4")
         let derivativeURL = rootURL.appendingPathComponent("derived-audio.m4a")
-        let projectURL = rootURL.appendingPathComponent("Project.fcpxml")
+        let projectURL = rootURL.appendingPathComponent("Project.finalier")
         try FileManager.default.createDirectory(
             at: rootURL,
             withIntermediateDirectories: true
@@ -2097,7 +2098,7 @@ extension ContentViewModelTests {
         #expect(model.selectedNLEClipID == "clip_1_second")
     }
 
-    @Test func localProjectSavePersistsCurrentNLETimelineManifest() throws {
+    @Test func localProjectSavePersistsCurrentNLETimelineManifest() async throws {
         let localProject = makeLocalProjectStore()
         defer { try? FileManager.default.removeItem(at: localProject.directory.deletingLastPathComponent()) }
         let model = ContentViewModel(
@@ -2154,37 +2155,40 @@ extension ContentViewModelTests {
             )
         )
 
-        let result = try #require(
-            model.saveCurrentLocalProjectSnapshot(reason: "nle_multiclip_test", updatesStatus: false)
+        let savedProjectURL = localProject.directory.appendingPathComponent(
+            "MultiClip.finalier", isDirectory: true
         )
-        let loaded = try AISSProjectEditableTrackLoader.loadEditableFinalTrack(from: result.projectURL)
+        #expect(await model.saveProjectAsFCPXML(
+            to: savedProjectURL, reason: "nle_multiclip_test", silent: true
+        ))
+        let loaded = try FinalierProjectStore.open(url: savedProjectURL).decoded
 
-        #expect(loaded.mappedFields.mode == "multiclip")
-        #expect(loaded.mappedFields.clips.map(\.id) == ["clip_0_first", "clip_1_second_cut_120"])
-        #expect(loaded.mappedFields.clips.map(\.timelineStartFrame) == [0, 90])
-        #expect(loaded.mappedFields.clips.map(\.timelineEndFrame) == [90, 120])
-        #expect(loaded.mappedFields.clips.map(\.sourceStartFrame) == [0, 24])
-        #expect(loaded.mappedFields.clips.map(\.sourceEndFrame) == [90, 54])
-        #expect(loaded.mappedFields.selectedNLEClipID == "clip_1_second_cut_120")
-        #expect(loaded.mappedFields.videoCanvasDisplaySettings.resolutionPreset == .socialVertical1080x1920)
-        #expect(loaded.mappedFields.videoCanvasDisplaySettings.aspectRatioPreset == .ratio9x16)
-        #expect(loaded.mappedFields.videoCanvasDisplaySettings.fitMethod == .custom)
-        #expect(loaded.mappedFields.videoCanvasDisplaySettings.linkedScale == 1.1)
-        #expect(loaded.mappedFields.videoCanvasDisplaySettings.positionX == 18)
-        #expect(loaded.mappedFields.videoCanvasDisplaySettings.positionY == -6)
+        #expect(loaded.timeline.clips.count == 2)
+        #expect(loaded.timeline.clips.map(\.id) == ["clip_0_first", "clip_1_second_cut_120"])
+        #expect(loaded.timeline.clips.map(\.timelineStartFrame) == [0, 90])
+        #expect(loaded.timeline.clips.map(\.timelineEndFrame) == [90, 120])
+        #expect(loaded.timeline.clips.map(\.sourceStartFrame) == [0, 24])
+        #expect(loaded.timeline.clips.map(\.sourceEndFrame) == [90, 54])
+        #expect(loaded.settings.editEnvironment.editor?.selectedNLEClipID == "clip_1_second_cut_120")
+        #expect(loaded.settings.videoCanvasDisplaySettings.resolutionPreset == .socialVertical1080x1920)
+        #expect(loaded.settings.videoCanvasDisplaySettings.aspectRatioPreset == .ratio9x16)
+        #expect(loaded.settings.videoCanvasDisplaySettings.fitMethod == .custom)
+        #expect(loaded.settings.videoCanvasDisplaySettings.linkedScale == 1.1)
+        #expect(loaded.settings.videoCanvasDisplaySettings.positionX == 18)
+        #expect(loaded.settings.videoCanvasDisplaySettings.positionY == -6)
 
         let reopened = ContentViewModel(
             previewMode: false,
             localProjectStore: localProject.store
         )
-        reopened.loadAISSProject(from: result.projectURL)
+        reopened.loadFinalierProject(from: savedProjectURL)
         #expect(reopened.nleTimelineClips.map(\.id) == ["clip_0_first", "clip_1_second_cut_120"])
         #expect(reopened.nleTimelineClips.map(\.timelineStartFrame) == [0, 90])
         #expect(reopened.nleTimelineClips.map(\.timelineEndFrame) == [90, 120])
         #expect(reopened.nleTimelineClips.map(\.sourceStartFrame) == [0, 24])
         #expect(reopened.nleTimelineClips.map(\.sourceEndFrame) == [90, 54])
         #expect(reopened.selectedNLEClipID == "clip_1_second_cut_120")
-        #expect(reopened.videoCanvasDisplaySettings == loaded.mappedFields.videoCanvasDisplaySettings)
+        #expect(reopened.videoCanvasDisplaySettings == loaded.settings.videoCanvasDisplaySettings)
     }
 
     @Test func localProjectSaveReopenRestoresEditedNLETimelineAndRebuildsComposition() async throws {
@@ -2239,14 +2243,17 @@ extension ContentViewModelTests {
         #expect(model.nleTimelineClips.map(\.sourceStartFrame) == [0, 30, 0])
         #expect(model.nleTimelineClips.map(\.sourceEndFrame) == [30, 55, 60])
 
-        let result = try #require(
-            model.saveCurrentLocalProjectSnapshot(reason: "nle_roundtrip_test", updatesStatus: false)
+        let savedProjectURL = localProject.directory.appendingPathComponent(
+            "RoundTrip.finalier", isDirectory: true
         )
-        let loaded = try AISSProjectEditableTrackLoader.loadEditableFinalTrack(from: result.projectURL)
-        #expect(loaded.mappedFields.clips.map(\.id) == expectedIDs)
-        #expect(loaded.mappedFields.clips.map(\.timelineStartFrame) == [0, 30, 55])
-        #expect(loaded.mappedFields.clips.map(\.timelineEndFrame) == [30, 55, 115])
-        #expect(loaded.mappedFields.selectedNLEClipID == "clip_0_first_cut_30")
+        #expect(await model.saveProjectAsFCPXML(
+            to: savedProjectURL, reason: "nle_roundtrip_test", silent: true
+        ))
+        let loaded = try FinalierProjectStore.open(url: savedProjectURL).decoded
+        #expect(loaded.timeline.clips.map(\.id) == expectedIDs)
+        #expect(loaded.timeline.clips.map(\.timelineStartFrame) == [0, 30, 55])
+        #expect(loaded.timeline.clips.map(\.timelineEndFrame) == [30, 55, 115])
+        #expect(loaded.settings.editEnvironment.editor?.selectedNLEClipID == "clip_0_first_cut_30")
 
         let reopenedRecorder = AutomationEventRecorder()
         let reopened = ContentViewModel(
@@ -2256,7 +2263,7 @@ extension ContentViewModelTests {
                 reopenedRecorder.append(event, fields: fields)
             }
         )
-        reopened.loadAISSProject(from: result.projectURL)
+        reopened.loadFinalierProject(from: savedProjectURL)
 
         #expect(reopened.nleTimelineClips.map(\.id) == expectedIDs)
         #expect(reopened.nleTimelineClips.map(\.timelineStartFrame) == [0, 30, 55])

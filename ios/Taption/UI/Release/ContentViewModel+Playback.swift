@@ -68,7 +68,7 @@ extension ContentViewModel {
         subtitleAutosaveTask = Task { [weak self] in
             guard let self else { return }
             var assertionID = UIApplication.shared.beginBackgroundTask(
-                withName: "Taption Project Autosave"
+                withName: "FINALiER Project Autosave"
             )
             defer {
                 if assertionID != .invalid {
@@ -380,11 +380,6 @@ extension ContentViewModel {
         // synchronous prefetch fast path, which is why only switching to a
         // DIFFERENT project failed to enter the editor (owner, device v333).
         projectOpenLoadSession.cancel()
-        projectBrowserPrefetchTask?.cancel()
-        projectBrowserPrefetchTask = nil
-        projectBrowserPrefetchEntryID = nil
-        projectBrowserPrefetchModifiedAt = nil
-        projectBrowserPrefetchedResult = nil
         projectOpenTimingTrace = nil
         clearCombinedAutoCaptionMenuRunSummary(reason: "exit_editor_session")
         if whisperUserRecognitionTask != nil {

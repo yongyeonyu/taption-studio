@@ -29,7 +29,7 @@ extension ContentViewModel {
     func scheduleHomePosterCapture(reason: String) {
         guard !previewMode, !isBatchCaptionQueueWorker else { return }
         guard let projectURL = loadedAISSProjectURL,
-              projectURL.pathExtension.lowercased() == "fcpxml" else {
+              FinalierProjectPaths.isPackageURL(projectURL) else {
             logAutomation(
                 "home_poster_capture_skipped",
                 fields: [

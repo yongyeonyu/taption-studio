@@ -70,7 +70,6 @@ extension ContentViewModel {
             guard frame >= 0, frame <= totalFrames else { return nil }
             return frame
         }
-        let canonicalSRTURL = TaptionFCPXMLProjectWriter.srtSidecarURL(for: url)
         // Restore the saved selected clip only when its id still exists in the
         // reconstructed spine; otherwise select the first clip.
         let restoredSelectedClipID = editEnvironment?.editor?.selectedNLEClipID
@@ -202,11 +201,8 @@ extension ContentViewModel {
         // Marker state belongs to the opened project. A standalone FCPXML has
         // no Taption sidecar and must clear markers from the previous project.
         applyLoadedProjectMarkers(assetState?.markers ?? [])
-        let loadedTranscriptAnalysis = plan.persistsSourceProject && !plan.projectAssetStateWasReset
-            ? try? TaptionFCPXMLProjectAssetsReader.validatedSpeechTimelineAnalysis(for: url)
-            : nil
         transcriptStore.replace(
-            analysis: loadedTranscriptAnalysis,
+            analysis: plan.persistsSourceProject ? plan.speechTimelineAnalysis : nil,
             provenances: assetState?.speechAnalysisProvenances ?? []
         )
         applyDefaultProjectUserSettingsForProjectOpen()
@@ -433,10 +429,10 @@ extension ContentViewModel {
             AISSProjectVADAssetStore.restoreAsset(projectURL: url)
             restoreProjectSpeakerRecognitionIfAvailable(projectURL: url)
             restoreSubtitleTranslationTracksIfAvailable(projectURL: url)
-            if FileManager.default.fileExists(atPath: canonicalSRTURL.path) {
-                replaceSelectedSrtURL(with: canonicalSRTURL)
-                projectEditableFinalTrackURL = canonicalSRTURL
-            }
+            // A package has no SRT sidecar: SRT/WebVTT/FCPXML are regenerated
+            // export derivatives, never project state.
+            selectedSrtURL = nil
+            projectEditableFinalTrackURL = nil
         } else {
             clearSubtitleTranslationTracks()
             // Non-persisting open (imported foreign content): no bundle, no
@@ -458,7 +454,7 @@ extension ContentViewModel {
             recentProjects = recentProjectStore.recordProject(
                 url: url,
                 autosaveContext: SubtitleAutosaveBackupStore.projectContext(for: url),
-                sourceKind: .fcpxmlProject,
+                sourceKind: .finalierProject,
                 displayName: recentDisplayName
             )
             logAutomation(
@@ -498,14 +494,6 @@ extension ContentViewModel {
                 nleSyncedClipIndex = NLEMulticlipTimelinePlanner.SyncedClipIndex(clips: nleTimelineClips)
             }
             frameSidecarHydrated = true
-        } else if plan.persistsSourceProject {
-            frameSidecarHydrated = hydrateProjectTimelineFrameSidecarsIfPossible(
-                url: url,
-                canonicalSubtitles: subtitles,
-                canonicalClips: nleTimelineClips,
-                expectedFillerState: restoredFillerState,
-                fps: fps
-            )
         } else {
             frameSidecarHydrated = false
         }
@@ -517,6 +505,7 @@ extension ContentViewModel {
             )
             scheduleProjectNLEClipEditCacheHydration(
                 projectURL: url,
+                generationID: plan.generationID,
                 canonicalSubtitles: subtitles,
                 canonicalClips: nleTimelineClips,
                 transitions: nleClipTransitions,

@@ -23,7 +23,7 @@ extension ContentViewModelTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let mediaURL = root.appendingPathComponent("Source.mov")
         try await makeTinyNLEVideo(at: mediaURL, frameCount: 90)
-        let projectURL = root.appendingPathComponent("Saved.fcpxml")
+        let projectURL = root.appendingPathComponent("Saved.finalier")
         let writer = ContentViewModel(previewMode: false)
         writer.selectedVideoURL = mediaURL
         writer.nleTimelinePrimaryFPS = 30
@@ -68,7 +68,7 @@ extension ContentViewModelTests {
             ? .empty(requestID: oldRequestID, detectorLabel: "Previous project")
             : .loaded(requestID: oldRequestID, rangeCount: 1, detectorLabel: "Previous project")
 
-        #expect(reader.loadFCPXMLProject(from: projectURL))
+        #expect(reader.loadFinalierProject(from: projectURL))
         let preparation = try #require(reader.directProjectOpenPlayerPreparationTask)
         await preparation.value
         #expect(recorder.events.contains { event, fields in
@@ -106,7 +106,7 @@ extension ContentViewModelTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let mediaURL = root.appendingPathComponent("Source.mov")
         try await makeTinyNLEVideo(at: mediaURL, frameCount: 90)
-        let projectURL = root.appendingPathComponent("Saved.fcpxml")
+        let projectURL = root.appendingPathComponent("Saved.finalier")
         let writer = ContentViewModel(previewMode: false)
         writer.selectedVideoURL = mediaURL
         writer.nleTimelinePrimaryFPS = 30
@@ -133,7 +133,7 @@ extension ContentViewModelTests {
         })
         // The previous document's ranges must not leak into an empty project.
         reader.waveformSpeechRanges = [WaveformSpeechRange(start: 0, end: 0.25)]
-        #expect(reader.loadFCPXMLProject(from: projectURL))
+        #expect(reader.loadFinalierProject(from: projectURL))
         #expect(await waitForAutomationEvent(recorder, named: "nle_multisource_player_ready"))
         #expect(await waitForAutomationEvent(recorder, named: "nle_multisource_waveform_reload_requested"))
         #expect(reader.waveformSpeechRanges == savedRanges)
@@ -154,7 +154,7 @@ extension ContentViewModelTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let mediaURL = root.appendingPathComponent("Source.mov")
         try await makeTinyNLEVideo(at: mediaURL, frameCount: 90)
-        let projectURL = root.appendingPathComponent("Saved.fcpxml")
+        let projectURL = root.appendingPathComponent("Saved.finalier")
         let writer = ContentViewModel(previewMode: false)
         writer.selectedVideoURL = mediaURL
         writer.nleTimelinePrimaryFPS = 30
@@ -181,7 +181,7 @@ extension ContentViewModelTests {
         })
         #expect(reader.player == nil)
         #expect(reader.nleMultisourceCompositionGeneration == 0)
-        #expect(reader.loadFCPXMLProject(from: projectURL))
+        #expect(reader.loadFinalierProject(from: projectURL))
         #expect(await waitForAutomationEvent(recorder, named: "nle_multisource_player_ready"))
         #expect(reader.player?.currentItem != nil)
         #expect(reader.nleTimelineClips.count == 1)
@@ -202,7 +202,7 @@ extension ContentViewModelTests {
             .appendingPathComponent("SilenceCutReopen-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        let projectURL = root.appendingPathComponent("Silence.fcpxml")
+        let projectURL = root.appendingPathComponent("Silence.finalier")
 
         let writer = ContentViewModel(previewMode: false)
         writer.selectedVideoURL = mediaURL
@@ -236,7 +236,7 @@ extension ContentViewModelTests {
         ))
 
         let reader = ContentViewModel(previewMode: false)
-        #expect(reader.loadFCPXMLProject(from: projectURL))
+        #expect(reader.loadFinalierProject(from: projectURL))
         #expect(reader.nleTimelineClips.map(\.timelineStartFrame) == [0, 30])
         #expect(reader.timelineCutBoundaryCandidates.candidates.first {
             $0.frame == 30
@@ -262,7 +262,7 @@ extension ContentViewModelTests {
         let identifier = "C44AF739-127D-572D-AD83-417C7E879045/L0/001"
         let projectURL = root
             .appendingPathComponent("Photos", isDirectory: true)
-            .appendingPathComponent("Photos.fcpxml")
+            .appendingPathComponent("Photos.finalier")
         let writer = ContentViewModel(previewMode: false)
         writer.selectedPhotoLibraryVideoIdentifier = identifier
         writer.nleTimelineClips = [
@@ -308,7 +308,7 @@ extension ContentViewModelTests {
             }
         )
 
-        #expect(reader.loadFCPXMLProject(from: projectURL))
+        #expect(reader.loadFinalierProject(from: projectURL))
         #expect(reader.selectedPhotoLibraryVideoIdentifier == identifier)
         #expect(reader.nleTimelineClips.map(\.id) == ["clip_0_photos_reopen"])
         #expect(
@@ -334,7 +334,7 @@ extension ContentViewModelTests {
         let missingURL = root.appendingPathComponent("Missing.mov")
         try await makeTinyNLEVideo(at: priorURL, frameCount: 60)
         try await makeTinyNLEVideo(at: missingURL, frameCount: 90)
-        let projectURL = root.appendingPathComponent("Saved.fcpxml")
+        let projectURL = root.appendingPathComponent("Saved.finalier")
         let identifier = "C44AF739-127D-572D-AD83-417C7E879045/L0/001"
         let clip = usesPhotos
             ? makeNLEPhotoClip(
@@ -407,7 +407,7 @@ extension ContentViewModelTests {
         let priorMetadataRequestID = reader.metadataRequestID
         let priorWaveformRequestID = reader.waveformRequestID
 
-        #expect(reader.loadFCPXMLProject(from: projectURL))
+        #expect(reader.loadFinalierProject(from: projectURL))
         #expect(reader.player == nil)
         #expect(reader.selectedVideoURL == nil)
         #expect(reader.waveformPeaks.isEmpty)
@@ -534,29 +534,8 @@ extension ContentViewModelTests {
         try await makeTinyNLEVideo(at: videoURL, frameCount: 60)
 
         func makeProject(filename: String, subtitleText: String) throws -> URL {
-            let video = FinalCutProjectExportVideo(
-                fileURL: videoURL,
-                displayName: videoURL.lastPathComponent,
-                duration: 2,
-                fps: 30,
-                width: 160,
-                height: 90
-            )
-            let xml = try FinalCutProjectExport.makeXML(
-                video: video,
-                subtitles: [
-                    SubtitleSegment(
-                        index: 1,
-                        start: 0.1,
-                        end: 0.9,
-                        text: subtitleText
-                    )
-                ],
-                srtSidecarURL: root.appendingPathComponent("\(filename).srt"),
-                clips: []
-            )
-            let url = root.appendingPathComponent("\(filename).fcpxml")
-            try xml.write(to: url, atomically: true, encoding: .utf8)
+            let url = root.appendingPathComponent("\(filename).finalier", isDirectory: true)
+            try FinalierTestSupport.publishProject(at: url, text: subtitleText, mediaURL: videoURL)
             return url
         }
 
@@ -576,7 +555,7 @@ extension ContentViewModelTests {
                 if url.standardizedFileURL.path == olderPath {
                     olderResolverReturned.signal()
                 }
-                return .declined(loggableReason: nil)
+                return .failed(.unavailable)
             },
             automationLogger: { _, _ in }
         )
@@ -586,7 +565,7 @@ extension ContentViewModelTests {
             path: olderURL.path,
             bookmarkData: nil,
             lastOpenedAt: Date(timeIntervalSince1970: 1),
-            sourceKind: .fcpxmlProject
+            sourceKind: .finalierProject
         )
 
         model.openRecentProject(olderEntry)
@@ -596,7 +575,7 @@ extension ContentViewModelTests {
         #expect(resolverDidReturn)
         occupyFCPXMLTestThread(for: 0.1)
 
-        #expect(model.loadFCPXMLProject(from: currentURL))
+        #expect(model.loadFinalierProject(from: currentURL))
         #expect(model.subtitles.map(\.text) == ["current direct project"])
 
         try await Task.sleep(nanoseconds: 100_000_000)
@@ -728,9 +707,9 @@ extension ContentViewModelTests {
             speakerDiarizationEngineID: SpeakerDiarizationEngineID.acousticWindowClusterV2.rawValue
         )
         let projectURL = directory.appendingPathComponent(
-            "HomeSettings.fcpxml"
+            "HomeSettings.finalier"
         )
-        _ = try TaptionFCPXMLProjectWriter().write(
+        _ = try FinalierTestSupport.write(
             to: projectURL,
             video: video,
             subtitles: subtitles,
@@ -750,7 +729,7 @@ extension ContentViewModelTests {
         #expect(model.isHomeScreen)
         model.applyEditorInterfaceSettings(activeHomeSettings)
 
-        #expect(model.loadFCPXMLProject(from: projectURL))
+        #expect(model.loadFinalierProject(from: projectURL))
 
         #expect(model.editorInterfaceSettings == persistedProjectSettings.normalized)
         #expect(model.editorInterfaceSettings.waveformVADEnabled)
@@ -855,7 +834,7 @@ extension ContentViewModelTests {
             vad: nil
         )
 
-        let fcpxmlURL = dir.appendingPathComponent("EnvProject.fcpxml")
+        let fcpxmlURL = dir.appendingPathComponent("EnvProject.finalier")
         let markers = [
             TaptionProjectMarkerRecord(
                 id: "marker-review",
@@ -866,7 +845,7 @@ extension ContentViewModelTests {
                 color: TimelineMarker.defaultColorHex
             )
         ]
-        _ = try TaptionFCPXMLProjectWriter().write(
+        _ = try FinalierTestSupport.write(
             to: fcpxmlURL, video: video, subtitles: subtitles, clips: clips,
             environment: env,
             styleSettings: SubtitleStyleSettings(),
@@ -876,7 +855,7 @@ extension ContentViewModelTests {
         )
 
         let model = ContentViewModel(previewMode: false, automationLogger: { _, _ in })
-        model.loadFCPXMLProject(from: fcpxmlURL)
+        model.loadFinalierProject(from: fcpxmlURL)
 
         #expect(model.nleTimelineClips.count == 2)
         // Selected clip + playhead restored from the sidecar.
@@ -895,7 +874,7 @@ extension ContentViewModelTests {
         ])
     }
 
-    @Test func loadTaptionFCPXMLUsesCanonicalAssetsSRTAcrossClipBoundaries() async throws {
+    @Test func finalierOpenKeepsASubtitleCrossingAClipBoundaryAsOneRow() async throws {
         let fm = FileManager.default
         let dir = fm.temporaryDirectory
             .appendingPathComponent("FCPXMLCanonicalSRT-\(UUID().uuidString)", isDirectory: true)
@@ -938,8 +917,8 @@ extension ContentViewModelTests {
             end: atFrame(40),
             text: "Saved text crossing the clip boundary"
         )
-        let projectURL = dir.appendingPathComponent("Canonical.fcpxml")
-        _ = try TaptionFCPXMLProjectWriter().write(
+        let projectURL = dir.appendingPathComponent("Canonical.finalier")
+        _ = try FinalierTestSupport.write(
             to: projectURL,
             video: video,
             subtitles: [savedSubtitle],
@@ -947,10 +926,6 @@ extension ContentViewModelTests {
             environment: .empty,
             styleSettings: SubtitleStyleSettings()
         )
-
-        let xml = try String(contentsOf: projectURL, encoding: .utf8)
-        let reconstructed = FinalCutProjectImport.reconstruct(FinalCutProjectImport.parse(xml))
-        #expect(reconstructed.subtitles.count == 2)
 
         var loadedEvents: [[String: AutomationLogValue]] = []
         let model = ContentViewModel(
@@ -961,14 +936,14 @@ extension ContentViewModelTests {
                 }
             }
         )
-        model.loadFCPXMLProject(from: projectURL)
+        model.loadFinalierProject(from: projectURL)
 
         #expect(model.subtitles.count == 1)
         #expect(model.subtitles.first?.text == savedSubtitle.text)
         let halfFrameTolerance = (0.5 / 30.0) + 0.001
         #expect(abs((model.subtitles.first?.start ?? 0) - savedSubtitle.start) <= halfFrameTolerance)
         #expect(abs((model.subtitles.first?.end ?? 0) - savedSubtitle.end) <= halfFrameTolerance)
-        #expect(loadedEvents.last?["subtitle_source"] == .string("canonical_assets_srt"))
+        #expect(loadedEvents.last?["subtitle_source"] == .string("finalier_generation"))
     }
 
     @Test func loadFCPXMLProjectWithoutSidecarSelectsFirstClip() async throws {
@@ -1014,19 +989,16 @@ extension ContentViewModelTests {
         #expect(model.timelineMarkers.isEmpty)
     }
 
-    @Test func fcpxmlProjectSaveURLIsManagedFcpxml() async throws {
+    @Test func fcpxmlProjectSaveURLIsManagedFinalierPackage() async throws {
         let model = ContentViewModel(previewMode: false, automationLogger: { _, _ in })
         let url = model.fcpxmlProjectSaveURL()
-        // Default project format is FCPXML in the managed project directory.
-        #expect(url.pathExtension == "fcpxml")
+        // The default project format is a flat `.finalier` package in the managed directory.
+        #expect(url.pathExtension == "finalier")
         #expect(url.deletingPathExtension().lastPathComponent.isEmpty == false)
-        #expect(
-            url.deletingLastPathComponent().lastPathComponent
-                == url.deletingPathExtension().lastPathComponent
-        )
+        #expect(model.localProjectStore.isManagedProjectURL(url))
     }
 
-    @Test func newFCPXMLProjectAndCanonicalSRTUseExactMediaStem() async throws {
+    @Test func newFinalierProjectUsesTheExactMediaStem() async throws {
         let localProject = makeLocalProjectStore()
         defer {
             try? FileManager.default.removeItem(
@@ -1042,9 +1014,9 @@ extension ContentViewModelTests {
 
         let url = model.fcpxmlProjectSaveURL()
 
-        #expect(url.lastPathComponent == "Summer Trip 01.fcpxml")
-        #expect(url.deletingLastPathComponent().lastPathComponent == "Summer Trip 01")
-        #expect(TaptionFCPXMLProjectWriter.srtSidecarURL(for: url).lastPathComponent == "Summer Trip 01.srt")
+        #expect(url.lastPathComponent == "Summer Trip 01.finalier")
+        #expect(url.deletingLastPathComponent().standardizedFileURL
+            == localProject.directory.standardizedFileURL)
     }
 
     @Test func dirtyFCPXMLProjectExitSavesBeforeClearingEditorSession() async throws {
@@ -1054,9 +1026,7 @@ extension ContentViewModelTests {
 
         let videoURL = localProject.directory.appendingPathComponent("exit-save.mov")
         try await makeTinyNLEVideo(at: videoURL, frameCount: 30)
-        let projectFolderURL = localProject.directory.appendingPathComponent("Exit Save", isDirectory: true)
-        try FileManager.default.createDirectory(at: projectFolderURL, withIntermediateDirectories: true)
-        let projectURL = projectFolderURL.appendingPathComponent("Exit Save.fcpxml")
+        let projectURL = localProject.directory.appendingPathComponent("Exit Save.finalier", isDirectory: true)
         let video = FinalCutProjectExportVideo(
             fileURL: videoURL,
             displayName: videoURL.lastPathComponent,
@@ -1065,7 +1035,7 @@ extension ContentViewModelTests {
             width: 160,
             height: 90
         )
-        _ = try TaptionFCPXMLProjectWriter().write(
+        _ = try FinalierTestSupport.write(
             to: projectURL,
             video: video,
             subtitles: [SubtitleSegment(index: 1, start: 0, end: 0.8, text: "Before exit")],
@@ -1088,20 +1058,17 @@ extension ContentViewModelTests {
             localProjectStore: localProject.store,
             automationLogger: { event, _ in eventNames.append(event) }
         )
-        model.loadFCPXMLProject(from: projectURL)
+        model.loadFinalierProject(from: projectURL)
         let subtitleID = try #require(model.subtitles.first?.id)
         model.updateSubtitleText(for: subtitleID, to: "Saved by Exit")
 
         model.handleExitRequest(source: "editor_bottom_menu_exit")
         await waitForViewModelTasks(until: { model.isHomeScreen })
 
-        let savedSRT = try String(
-            contentsOf: TaptionFCPXMLProjectWriter.srtSidecarURL(for: projectURL),
-            encoding: .utf8
-        )
+        let reopened = try FinalierProjectStore.open(url: projectURL)
         let saveIndex = try #require(eventNames.firstIndex(of: "fcpxml_project_saved"))
         let exitIndex = try #require(eventNames.firstIndex(of: "editor_session_exited"))
-        #expect(savedSRT.contains("Saved by Exit"))
+        #expect(reopened.decoded.subtitles.records.map(\.text) == ["Saved by Exit"])
         #expect(saveIndex < exitIndex)
         #expect(model.isHomeScreen)
     }
@@ -1113,7 +1080,7 @@ extension ContentViewModelTests {
 
         let videoURL = localProject.directory.appendingPathComponent("exit-save-source.mov")
         try await makeTinyNLEVideo(at: videoURL, frameCount: 30)
-        let projectURL = localProject.directory.appendingPathComponent("Exit Save Source.fcpxml")
+        let projectURL = localProject.directory.appendingPathComponent("Exit Save Source.finalier")
         let video = FinalCutProjectExportVideo(
             fileURL: videoURL,
             displayName: videoURL.lastPathComponent,
@@ -1122,7 +1089,7 @@ extension ContentViewModelTests {
             width: 160,
             height: 90
         )
-        _ = try TaptionFCPXMLProjectWriter().write(
+        _ = try FinalierTestSupport.write(
             to: projectURL,
             video: video,
             subtitles: [SubtitleSegment(index: 1, start: 0, end: 0.8, text: "Before exit")],
@@ -1149,7 +1116,7 @@ extension ContentViewModelTests {
                 if event == "editor_session_exited" { exitedEvents.append(fields) }
             }
         )
-        model.loadFCPXMLProject(from: projectURL)
+        model.loadFinalierProject(from: projectURL)
         let subtitleID = try #require(model.subtitles.first?.id)
         model.updateSubtitleText(for: subtitleID, to: "Saved by first Exit")
 
@@ -1171,7 +1138,7 @@ extension ContentViewModelTests {
             withIntermediateDirectories: true
         )
         defer { try? FileManager.default.removeItem(at: preservationDirectory) }
-        let existingProjectURL = preservationDirectory.appendingPathComponent("Existing.fcpxml")
+        let existingProjectURL = preservationDirectory.appendingPathComponent("Existing.finalier")
         let recoveryURL = preservationDirectory.appendingPathComponent("Existing.recovery.srt")
         let existingProjectData = Data("existing-project".utf8)
         let recoveryData = Data("recovery-copy".utf8)
@@ -1246,7 +1213,7 @@ extension ContentViewModelTests {
         defer { try? FileManager.default.removeItem(at: dir) }
         let videoURL = dir.appendingPathComponent("source.mov")
         try Data("open-restore-source".utf8).write(to: videoURL)
-        let projectURL = dir.appendingPathComponent("ZeroExtract.fcpxml")
+        let projectURL = dir.appendingPathComponent("ZeroExtract.finalier")
 
         let fingerprint = try #require(WaveformAsyncLoader.canonicalMediaCacheKey(for: videoURL))
         let bundledPeaks: [Float] = [0.2, 0.7, 0.5, 0.9]
@@ -1282,7 +1249,7 @@ extension ContentViewModelTests {
             .appendingPathComponent("wf-nle-open-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
-        let projectURL = dir.appendingPathComponent("ExactNLE.fcpxml")
+        let projectURL = dir.appendingPathComponent("ExactNLE.finalier")
         let compositionKey = "nle|v2|timeline_fps=60000|exact-owner-project-signature"
         let peaks: [Float] = [0.1, 0.6, 0.9, 0.25]
 
@@ -1343,7 +1310,7 @@ extension ContentViewModelTests {
             .appendingPathComponent("wf-first-input-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
-        let projectURL = dir.appendingPathComponent("How-to-Filter.fcpxml")
+        let projectURL = dir.appendingPathComponent("How-to-Filter.finalier")
         let fingerprint = "nle|v2|how-to-filter-first-input-regression"
         let peakCount = 162_488
         let peaks = (0..<peakCount).map { index in
@@ -1438,7 +1405,7 @@ extension ContentViewModelTests {
         defer { try? FileManager.default.removeItem(at: dir) }
         let videoURL = dir.appendingPathComponent("source.mov")
         try Data("open-corrupt-source".utf8).write(to: videoURL)
-        let projectURL = dir.appendingPathComponent("Corrupt.fcpxml")
+        let projectURL = dir.appendingPathComponent("Corrupt.finalier")
 
         let fingerprint = try #require(WaveformAsyncLoader.canonicalMediaCacheKey(for: videoURL))
         #expect(AISSProjectWaveformPeakAssetStore.save(
@@ -1477,7 +1444,7 @@ extension ContentViewModelTests {
         defer { try? FileManager.default.removeItem(at: dir) }
         let videoURL = dir.appendingPathComponent("source.mov")
         try Data("identity-source".utf8).write(to: videoURL)
-        let projectURL = dir.appendingPathComponent("Identity.fcpxml")
+        let projectURL = dir.appendingPathComponent("Identity.finalier")
 
         let fingerprint = try #require(WaveformAsyncLoader.canonicalMediaCacheKey(for: videoURL))
         #expect(AISSProjectWaveformPeakAssetStore.save(
@@ -1504,66 +1471,6 @@ extension ContentViewModelTests {
         #expect(!model.restoreProjectBundledWaveformPeaksIfPossible(url: videoURL, requestID: model.waveformRequestID))
     }
 
-    @Test func fcpxmlSlowPathReappliesRequiredCueAvatarMetadata() throws {
-        let fm = FileManager.default
-        let dir = fm.temporaryDirectory
-            .appendingPathComponent("FCPXMLSlowMetadata-\(UUID().uuidString)", isDirectory: true)
-        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
-        defer { try? fm.removeItem(at: dir) }
-
-        let videoURL = dir.appendingPathComponent("slow_metadata.mov")
-        let video = FinalCutProjectExportVideo(
-            fileURL: videoURL,
-            displayName: videoURL.lastPathComponent,
-            duration: 2,
-            fps: 30,
-            width: 160,
-            height: 90
-        )
-        let clips = [
-            FinalCutProjectExportClip(
-                fileURL: videoURL,
-                displayName: videoURL.lastPathComponent,
-                timelineStart: 0,
-                sourceStart: 0,
-                duration: 2
-            )
-        ]
-        let performance = SpeakerAvatarCuePerformance(
-            modeOverride: .manual,
-            manualSelection: SpeakerAvatarTileSelection(pack: .expression, tile: 8),
-            animationSeed: 991
-        )
-        let subtitles = [
-            SubtitleSegment(
-                index: 1,
-                start: 0,
-                end: 1,
-                text: "Hello\nWorld",
-                speaker: "00",
-                speakerLineAssignments: ["00", "01"],
-                speakerAvatarLinePerformances: [nil, performance]
-            )
-        ]
-        let projectURL = dir.appendingPathComponent("SlowMetadata.fcpxml")
-        _ = try TaptionFCPXMLProjectWriter().write(
-            to: projectURL,
-            video: video,
-            subtitles: subtitles,
-            clips: clips,
-            environment: .empty,
-            styleSettings: .desktopDefault
-        )
-
-        let model = ContentViewModel(previewMode: false, automationLogger: { _, _ in })
-        #expect(model.loadFCPXMLProject(from: projectURL))
-
-        #expect(model.fcpxmlOpenParseInvocations == 1)
-        #expect(model.fcpxmlOpenSRTParseInvocations == 1)
-        #expect(model.subtitles.first?.speakerLineAssignments == ["00", "01"])
-        #expect(model.subtitles.first?.speakerAvatarLinePerformances == [nil, performance])
-    }
-
     // MARK: - rev430 atomic E2: pre-parse validated-frame-sidecar fast path
 
     private struct FrameSidecarOpenExpectation {
@@ -1576,12 +1483,11 @@ extension ContentViewModelTests {
         let markers: [TimelineMarker]
     }
 
-    /// Writes a Taption FCPXML project, opens it ONCE through the canonical
-    /// parse/reconstruct slow path to capture the ground-truth arrays, then
-    /// persists the timeline frame sidecars bound to the exact canonical FCPXML +
-    /// SRT bytes — so a *second* open of the same URL takes the pre-parse fast
-    /// path. Returns the project URL and the slow-path expectation to compare
-    /// against. `videoURL` need not exist on disk (a metadata-only open).
+    /// Publishes a `.finalier` project whose clips are a contiguous same-source
+    /// split and returns the ground truth the open must reproduce exactly. The
+    /// expectation comes from the INPUTS (not from a first open), so a reopen
+    /// that drifts by one frame, id or lineage token cannot pass.
+    /// `videoURL` need not exist on disk (a metadata-only open).
     private func stageValidatedFrameSidecarProject(
         dir: URL,
         videoURL: URL,
@@ -1594,81 +1500,59 @@ extension ContentViewModelTests {
         wordCorrectionRecognitionBaseline: WordCorrectionRecognitionBaseline? = nil,
         persistedSidecarSubtitles: [SubtitleSegment]? = nil
     ) throws -> (url: URL, expected: FrameSidecarOpenExpectation) {
-        func atFrame(_ frame: Int) -> TimeInterval { (Double(frame) + 0.5) / 30.0 }
-        func lengthFrames(_ frames: Int) -> TimeInterval { (Double(frames) - 0.5) / 30.0 }
+        let fps = 30.0
         let totalFrameCount = clipCount * framesPerClip
-        let video = FinalCutProjectExportVideo(
-            fileURL: videoURL, displayName: videoURL.lastPathComponent,
-            duration: atFrame(totalFrameCount), fps: 30, width: 160, height: 90
-        )
-        // Contiguous same-source split (a pure cut list).
         let clips = (0..<clipCount).map { i in
-            FinalCutProjectExportClip(
-                fileURL: videoURL, displayName: "clip_\(i)",
-                timelineStart: i == 0 ? 0 : atFrame(i * framesPerClip),
-                sourceStart: i == 0 ? 0 : atFrame(i * framesPerClip),
-                duration: lengthFrames(framesPerClip)
+            AISSProjectMappedClip(
+                id: "fcpxml_clip_\(i)", order: i, kind: .video, sourceURL: videoURL,
+                displayName: "clip_\(i)",
+                timelineStartFrame: i * framesPerClip, timelineEndFrame: (i + 1) * framesPerClip,
+                timelineStart: FrameClockSync.time(for: i * framesPerClip, fps: fps),
+                timelineEnd: FrameClockSync.time(for: (i + 1) * framesPerClip, fps: fps),
+                sourceFrameCount: framesPerClip,
+                sourceDuration: FrameClockSync.time(for: framesPerClip, fps: fps),
+                sourceStartFrame: i * framesPerClip, sourceEndFrame: (i + 1) * framesPerClip,
+                sourceMediaFrameCount: totalFrameCount, fps: fps,
+                sourceSize: CGSize(width: 160, height: 90), sourceInstanceID: "split-source"
             )
         }
         let env = TaptionEditEnvironment(
             editor: TaptionEditEnvironment.EditorState(
                 lastPlayheadFrame: playheadFrame,
                 selectedNLEClipID: "fcpxml_clip_\(selectedClipIndex)",
-                subtitleStorage: "external_srt",
-                subtitleSRTPath: "FrameSidecar.srt",
-                subtitleSegmentCount: subtitles.count,
-                canvasDisplay: nil
+                subtitleStorage: "finalier_generation",
+                subtitleSegmentCount: subtitles.count
             ),
             media: TaptionEditEnvironment.MediaIdentity(
                 mediaSource: "file", photoLibraryIdentifier: nil, securityScopedBookmarkBase64: nil
-            ),
-            sttTracks: nil, vad: nil
+            )
         )
-        let projectURL = dir.appendingPathComponent("FrameSidecar.fcpxml")
-        _ = try TaptionFCPXMLProjectWriter().write(
-            to: projectURL, video: video, subtitles: subtitles, clips: clips,
-            environment: env, styleSettings: SubtitleStyleSettings(), markers: markers,
-            wordCorrectionRecognitionBaseline: wordCorrectionRecognitionBaseline
+        let projectURL = dir.appendingPathComponent("FrameSidecar.finalier", isDirectory: true)
+        let persisted = persistedSidecarSubtitles ?? subtitles
+        _ = try FinalierProjectStore.publish(snapshot: TaptionFinalierSaveSnapshot(
+            destinationURL: projectURL, subtitles: persisted, clips: clips, fps: fps,
+            totalFrames: totalFrameCount, environment: env, styleSettings: SubtitleStyleSettings(),
+            markers: markers, wordCorrectionRecognitionBaseline: wordCorrectionRecognitionBaseline
+        ))
+        // The frame truth: seconds are derived back from the persisted frames.
+        let expectedSubtitles = TimelineFrameSidecarIndexBuilder.subtitleSegments(
+            from: ContentViewModel.timelineSubtitleFrameRecords(from: persisted, fps: fps),
+            fps: fps
         )
-
-        // Ground truth via the canonical slow path (no frame sidecar exists yet).
-        let expectedModel = ContentViewModel(previewMode: false, automationLogger: { _, _ in })
-        expectedModel.loadFCPXMLProject(from: projectURL)
-        let frameSidecarSubtitles = persistedSidecarSubtitles
-            ?? expectedModel.subtitles
+        let expectedClips = TimelineFrameSidecarIndexBuilder.clips(
+            from: ContentViewModel.timelineClipFrameRecords(from: clips)
+        )
         let expected = FrameSidecarOpenExpectation(
-            subtitles: frameSidecarSubtitles,
-            clips: expectedModel.nleTimelineClips,
-            totalFrames: expectedModel.videoState.totalFrames,
-            fps: expectedModel.videoState.fps,
-            selectedClipID: expectedModel.selectedNLEClipID,
-            currentFrame: expectedModel.videoState.currentFrame,
-            markers: expectedModel.timelineMarkers.markers
+            subtitles: expectedSubtitles,
+            clips: expectedClips,
+            totalFrames: totalFrameCount,
+            fps: fps,
+            selectedClipID: "fcpxml_clip_\(selectedClipIndex)",
+            currentFrame: playheadFrame,
+            markers: markers.map {
+                TimelineMarker(id: $0.id, frame: $0.frame, label: $0.label, colorHex: $0.color)
+            }
         )
-
-        // Persist the frame sidecars bound to the exact canonical bytes so the next
-        // open authenticates and hydrates from them (mirrors the app save flow).
-        let fcpxmlData = try Data(contentsOf: projectURL)
-        let srtData = try Data(
-            contentsOf: TaptionFCPXMLProjectWriter.srtSidecarURL(for: projectURL)
-        )
-        let rate = FrameTimeQuantizer.rate(for: expected.fps)
-        let saved = AISSProjectTimelineFrameSidecarStore.save(
-            subtitleRecords: ContentViewModel.timelineSubtitleFrameRecords(
-                from: frameSidecarSubtitles, fps: expected.fps
-            ),
-            clipRecords: ContentViewModel.timelineClipFrameRecords(from: expected.clips),
-            fps: AISSProjectTimelineFrameSidecarStore.RationalRate(
-                numerator: Int(rate.numerator), denominator: Int(rate.denominator)
-            ),
-            totalFrames: expected.totalFrames,
-            canonicalFCPXMLData: fcpxmlData,
-            canonicalSRTData: srtData,
-            saveGeneration: 1,
-            projectIdentity: projectURL.lastPathComponent,
-            projectURL: projectURL
-        )
-        #expect(saved)
         return (projectURL, expected)
     }
 
@@ -1706,7 +1590,7 @@ extension ContentViewModelTests {
         )
 
         let resolution = await Task.detached(priority: .userInitiated) {
-            ContentViewModel.resolveValidatedFrameSidecarOpenPlan(url: url)
+            ContentViewModel.resolveFinalierOpenPlan(url: url)
         }.value
         guard case .opened(let plan, _) = resolution else {
             Issue.record("validated recent-project plan must resolve")
@@ -1723,9 +1607,9 @@ extension ContentViewModelTests {
         model.applyOpenedFCPXMLProject(plan)
         #expect(model.wordCorrectionLearning.baseline == baseline)
         #expect(await model.saveProjectAsFCPXML(to: url, reason: "recent_baseline_roundtrip", silent: true))
-        #expect(try TaptionFCPXMLProjectAssetsReader.validatedRecognitionBaseline(for: url) == baseline)
+        #expect(try FinalierProjectStore.open(url: url).recognitionBaseline == baseline)
 
-        let reopenedResolution = ContentViewModel.resolveValidatedFrameSidecarOpenPlan(url: url)
+        let reopenedResolution = ContentViewModel.resolveFinalierOpenPlan(url: url)
         guard case .opened(let reopenedPlan, _) = reopenedResolution else {
             Issue.record("saved project must reopen through the validated sidecar plan")
             return
@@ -1765,17 +1649,17 @@ extension ContentViewModelTests {
             if event == "project_open_main_actor_phase" { phaseEvents.append(fields) }
         })
         model.primaryMediaDisplayName = "previous_fast_path_project.mov"
-        model.loadFCPXMLProject(from: url)
+        model.loadFinalierProject(from: url)
 
         // Zero canonical parsing on the fast path.
         #expect(model.fcpxmlOpenParseInvocations == 0)
         #expect(model.fcpxmlOpenReconstructInvocations == 0)
         #expect(model.fcpxmlOpenSRTParseInvocations == 0)
         #expect(loadedEvents.last?["fast_path"] == .bool(true))
-        #expect(loadedEvents.last?["subtitle_source"] == .string("canonical_frame_sidecar"))
+        #expect(loadedEvents.last?["subtitle_source"] == .string("finalier_generation"))
         #expect(
             phaseEvents.contains {
-                $0["phase"] == .string("validated_frame_sidecar_plan")
+                $0["phase"] == .string("finalier_generation_plan")
                     && $0["fast_path"] == .bool(true)
             }
         )
@@ -1832,13 +1716,13 @@ extension ContentViewModelTests {
         )
 
         let first = ContentViewModel(previewMode: false, automationLogger: { _, _ in })
-        first.loadFCPXMLProject(from: url)
+        first.loadFinalierProject(from: url)
         #expect(first.fcpxmlOpenParseInvocations == 0)
         #expect(first.subtitles.map(\.id) == expected.subtitles.map(\.id))
 
         // Stable across a second reopen (no fresh-UUID churn).
         let second = ContentViewModel(previewMode: false, automationLogger: { _, _ in })
-        second.loadFCPXMLProject(from: url)
+        second.loadFinalierProject(from: url)
         #expect(second.subtitles.map(\.id) == first.subtitles.map(\.id))
     }
 
@@ -1893,37 +1777,8 @@ extension ContentViewModelTests {
             persistedSidecarSubtitles: persistedRows
         )
 
-        let canonicalSRT = try String(
-            contentsOf: TaptionFCPXMLProjectWriter.srtSidecarURL(for: url),
-            encoding: .utf8
-        )
-        let canonicalCues = SRTParser.parse(canonicalSRT)
-        #expect(canonicalCues.map(\.text) == ["First", "Second"])
-        #expect(abs(canonicalCues[0].start - first.start) < 0.001)
-        #expect(abs(canonicalCues[0].end - first.end) < 0.001)
-        #expect(abs(canonicalCues[1].start - second.start) < 0.001)
-        #expect(abs(canonicalCues[1].end - second.end) < 0.001)
-
-        let slowHydrationModel = ContentViewModel(
-            previewMode: false,
-            automationLogger: { _, _ in }
-        )
-        slowHydrationModel.subtitles = [first, second]
-        slowHydrationModel.resetSubtitleSaveBaseline()
-        #expect(slowHydrationModel.hydrateProjectTimelineFrameSidecarsIfPossible(
-            url: url,
-            canonicalSubtitles: [first, second],
-            canonicalClips: expected.clips,
-            fps: expected.fps
-        ))
-        #expect(slowHydrationModel.subtitles.filter(\.isGap).map(\.id) == [
-            firstGap.id,
-            secondGap.id,
-        ])
-        #expect(slowHydrationModel.unsavedSubtitleChanges == .empty)
-
         let model = ContentViewModel(previewMode: false, automationLogger: { _, _ in })
-        model.loadFCPXMLProject(from: url)
+        model.loadFinalierProject(from: url)
 
         #expect(model.fcpxmlOpenParseInvocations == 0)
         #expect(model.subtitles.map(\.id) == expected.subtitles.map(\.id))
@@ -1958,7 +1813,7 @@ extension ContentViewModelTests {
         )
 
         let model = ContentViewModel(previewMode: false, automationLogger: { _, _ in })
-        model.loadFCPXMLProject(from: url)
+        model.loadFinalierProject(from: url)
         #expect(model.fcpxmlOpenParseInvocations == 0)
         #expect(model.betaDeviceTimelineFullRebuildCount == 0)
 
@@ -2017,7 +1872,7 @@ extension ContentViewModelTests {
         )
 
         let resolution = await Task.detached(priority: .userInitiated) {
-            ContentViewModel.resolveValidatedFrameSidecarOpenPlan(url: url)
+            ContentViewModel.resolveFinalierOpenPlan(url: url)
         }.value
         guard case .opened(let plan, _) = resolution else {
             Issue.record("validated sidecar must resolve off-main")
@@ -2055,13 +1910,16 @@ extension ContentViewModelTests {
         }
         let (url, expected) = try stageValidatedFrameSidecarProject(
             dir: dir, videoURL: videoURL, clipCount: clipCount, framesPerClip: framesPerClip,
-            subtitles: subtitles, selectedClipIndex: 200, playheadFrame: 12_345
+            // Frame 12_345 lies in clip 71 (172 frames per clip); the clip chrome follows
+            // an explicit stopped-position seek, so the saved selection is the clip
+            // under the saved playhead.
+            subtitles: subtitles, selectedClipIndex: 71, playheadFrame: 12_345
         )
         #expect(expected.subtitles.count == 1000)
         #expect(expected.clips.count == 314)
 
         let model = ContentViewModel(previewMode: false, automationLogger: { _, _ in })
-        model.loadFCPXMLProject(from: url)
+        model.loadFinalierProject(from: url)
 
         #expect(model.fcpxmlOpenParseInvocations == 0)
         #expect(model.fcpxmlOpenReconstructInvocations == 0)
@@ -2078,74 +1936,6 @@ extension ContentViewModelTests {
         _ = model.displayedSubtitles
         #expect(model.betaDeviceTimelineFullRebuildCount == 0)
         #expect(model.selectedNLEClipID == expected.selectedClipID)
-    }
-
-    /// A corrupt frame manifest fails closed: the open re-parses the canonical
-    /// FCPXML/SRT (parse/reconstruct invoked) and still restores the project.
-    @Test func fcpxmlCorruptFrameSidecarFallsBackToCanonicalParse() async throws {
-        let fm = FileManager.default
-        let dir = fm.temporaryDirectory
-            .appendingPathComponent("FCPXMLFastPathCorrupt-\(UUID().uuidString)", isDirectory: true)
-        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
-        defer { try? fm.removeItem(at: dir) }
-        let videoURL = dir.appendingPathComponent("corrupt_source.mov")
-
-        func atFrame(_ frame: Int) -> TimeInterval { (Double(frame) + 0.5) / 30.0 }
-        let subtitles = [SubtitleSegment(index: 1, start: atFrame(2), end: atFrame(18), text: "hi")]
-        let (url, expected) = try stageValidatedFrameSidecarProject(
-            dir: dir, videoURL: videoURL, clipCount: 2, framesPerClip: 30,
-            subtitles: subtitles, selectedClipIndex: 0, playheadFrame: 0
-        )
-        // Corrupt the frame manifest so restore fails closed.
-        try Data("{ not valid json".utf8).write(
-            to: AISSProjectTimelineFrameSidecarStore.manifestURL(projectURL: url)
-        )
-
-        var loadedEvents: [[String: AutomationLogValue]] = []
-        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
-            if event == "fcpxml_project_loaded" { loadedEvents.append(fields) }
-        })
-        model.loadFCPXMLProject(from: url)
-
-        #expect(model.fcpxmlOpenParseInvocations >= 1)
-        #expect(model.fcpxmlOpenReconstructInvocations >= 1)
-        #expect(loadedEvents.last?["fast_path"] == .bool(false))
-        #expect(model.nleTimelineClips.count == expected.clips.count)
-        #expect(model.subtitles.count == expected.subtitles.count)
-    }
-
-    /// An external edit to the canonical FCPXML bytes (SHA mismatch) fails closed:
-    /// the sidecar is not trusted and the open re-parses the canonical documents.
-    @Test func fcpxmlEditedCanonicalBytesFallBackToCanonicalParse() async throws {
-        let fm = FileManager.default
-        let dir = fm.temporaryDirectory
-            .appendingPathComponent("FCPXMLFastPathEdit-\(UUID().uuidString)", isDirectory: true)
-        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
-        defer { try? fm.removeItem(at: dir) }
-        let videoURL = dir.appendingPathComponent("edit_source.mov")
-
-        func atFrame(_ frame: Int) -> TimeInterval { (Double(frame) + 0.5) / 30.0 }
-        let subtitles = [SubtitleSegment(index: 1, start: atFrame(2), end: atFrame(18), text: "hi")]
-        let (url, expected) = try stageValidatedFrameSidecarProject(
-            dir: dir, videoURL: videoURL, clipCount: 1, framesPerClip: 60,
-            subtitles: subtitles, selectedClipIndex: 0, playheadFrame: 0
-        )
-        // Append a trailing comment: harmless to the line-based parser, but the raw
-        // bytes' SHA no longer matches the manifest, so the fast path must decline.
-        var xml = try String(contentsOf: url, encoding: .utf8)
-        xml += "\n<!-- external tool touched this -->\n"
-        try xml.write(to: url, atomically: true, encoding: .utf8)
-
-        var loadedEvents: [[String: AutomationLogValue]] = []
-        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
-            if event == "fcpxml_project_loaded" { loadedEvents.append(fields) }
-        })
-        model.loadFCPXMLProject(from: url)
-
-        #expect(model.fcpxmlOpenParseInvocations >= 1)
-        #expect(loadedEvents.last?["fast_path"] == .bool(false))
-        #expect(model.subtitles.count == expected.subtitles.count)
-        #expect(model.nleTimelineClips.count == expected.clips.count)
     }
 
     private func makeModel(countingWith box: WaveformLoaderInvocationBox) -> ContentViewModel {

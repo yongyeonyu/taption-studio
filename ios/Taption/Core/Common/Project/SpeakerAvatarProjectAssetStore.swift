@@ -15,7 +15,7 @@ nonisolated enum SpeakerAvatarProjectAssetStore {
     }
 
     static func directoryURL(projectURL: URL) -> URL {
-        TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: projectURL)
+        FinalierProjectPaths.workingDirectory(for: projectURL)
             .appendingPathComponent(directoryName, isDirectory: true)
     }
 

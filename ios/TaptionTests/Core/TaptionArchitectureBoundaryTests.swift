@@ -77,7 +77,8 @@ struct TaptionArchitectureBoundaryTests {
     /// approved boundary or allowing any new path to appear unnoticed.
     private static let legacyDirectEngineConsumers = Set([
         "Core/Common/Project/SubtitleAutosaveBackupStore.swift",
-        "Core/Common/Project/TaptionFCPXMLProjectWriter.swift",
+        "Core/Common/Project/FinalierProjectDocuments.swift",
+        "Core/Common/Project/TaptionFinalierProjectState.swift",
         "Core/Release/Export/FinalCutProjectExport.swift",
         "Core/Release/Export/FinalCutProjectImport+AppModel.swift",
         "Core/Release/Export/FinalCutProjectImport.swift",

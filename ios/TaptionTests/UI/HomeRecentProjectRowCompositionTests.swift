@@ -16,29 +16,17 @@ import Testing
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
 
-        let projectURL = root.appendingPathComponent("Edit Point Project.fcpxml")
+        let projectURL = root.appendingPathComponent("Edit Point Project.finalier", isDirectory: true)
         let videoURL = root.appendingPathComponent("linked-video.mp4")
-        try Data().write(to: projectURL)
-        try Data().write(to: videoURL)
+        try Data("video".utf8).write(to: videoURL)
+        defer { FinalierProjectPaths.removeState(for: projectURL) }
 
-        let sidecarURL = TaptionFCPXMLProjectWriter.sidecarURL(for: projectURL)
-        try FileManager.default.createDirectory(
-            at: sidecarURL.deletingLastPathComponent(),
-            withIntermediateDirectories: true
-        )
-        let sidecar: [String: Any] = [
-            "project_graph_clips": [["sourceURL": videoURL.absoluteString]],
-            "edit_environment": ["editor": ["last_playhead_frame": 5_150]]
-        ]
-        try JSONSerialization.data(withJSONObject: sidecar).write(to: sidecarURL)
-
-        // The project file's own modification date is the durable "saved at";
-        // the recent entry's `lastOpenedAt` is only a fallback and is
-        // deliberately set far away so a regression to it is visible.
+        // The head generation's save time is the durable "saved at"; the recent
+        // entry's `lastOpenedAt` is only a fallback and is deliberately set far
+        // away so a regression to it is visible.
         let savedAt = Date(timeIntervalSince1970: 1_700_000_000)
-        try FileManager.default.setAttributes(
-            [.modificationDate: savedAt],
-            ofItemAtPath: projectURL.path
+        try FinalierTestSupport.publishProject(
+            at: projectURL, mediaURL: videoURL, playheadFrame: 5_150, now: savedAt
         )
 
         let entry = RecentProjectEntry(
@@ -47,7 +35,7 @@ import Testing
             path: projectURL.path,
             bookmarkData: nil,
             lastOpenedAt: Date(timeIntervalSince1970: 1),
-            sourceKind: .fcpxmlProject
+            sourceKind: .finalierProject
         )
 
         let metadata = HomeRecentProjectMetadataResolver.readMetadata(
@@ -56,7 +44,8 @@ import Testing
         )
 
         #expect(metadata.posterFrame == 5_150)
-        #expect(metadata.videoPath == videoURL.standardizedFileURL.path)
+        #expect(metadata.videoPath.map { URL(fileURLWithPath: $0).resolvingSymlinksInPath().path }
+            == videoURL.resolvingSymlinksInPath().path)
         #expect(metadata.photoLibraryIdentifier == nil)
         #expect(Int(metadata.savedAt.timeIntervalSince1970) == 1_700_000_000)
         #expect(metadata.savedAtDisplayText != RecentProjectEntry.lastEditedTimestamp(entry.lastOpenedAt))
@@ -64,7 +53,7 @@ import Testing
 
     @Test func homeRowMetadataFallsBackToEntryTimestampWhenProjectFileMissing() {
         let missingPath = FileManager.default.temporaryDirectory
-            .appendingPathComponent("\(UUID().uuidString)/Absent.fcpxml")
+            .appendingPathComponent("\(UUID().uuidString)/Absent.finalier")
             .path
         let openedAt = Date(timeIntervalSince1970: 1_600_000_000)
         let entry = RecentProjectEntry(
@@ -73,7 +62,7 @@ import Testing
             path: missingPath,
             bookmarkData: nil,
             lastOpenedAt: openedAt,
-            sourceKind: .fcpxmlProject
+            sourceKind: .finalierProject
         )
 
         let metadata = HomeRecentProjectMetadataResolver.readMetadata(for: entry)
@@ -112,13 +101,13 @@ import Testing
 
         #expect(
             HomeRecentProjectMetadataResolver.locationDisplayText(
-                forPath: documentsURL.appendingPathComponent("project/My Video/My Video.fcpxml").path,
+                forPath: documentsURL.appendingPathComponent("project/My Video/My Video.finalier").path,
                 documentsURL: documentsURL
             ) == "project/My Video"
         )
         #expect(
             HomeRecentProjectMetadataResolver.locationDisplayText(
-                forPath: documentsURL.appendingPathComponent("Loose.fcpxml").path,
+                forPath: documentsURL.appendingPathComponent("Loose.finalier").path,
                 documentsURL: documentsURL
             ) == "Documents"
         )
@@ -126,7 +115,7 @@ import Testing
         // absolute folder path is the only honest answer.
         #expect(
             HomeRecentProjectMetadataResolver.locationDisplayText(
-                forPath: "/taption-test-root/Elsewhere/Shared/Outside.fcpxml",
+                forPath: "/taption-test-root/Elsewhere/Shared/Outside.finalier",
                 documentsURL: documentsURL
             ) == "/taption-test-root/Elsewhere/Shared"
         )
@@ -134,20 +123,20 @@ import Testing
 
     @Test func homeRowMetadataCacheKeyChangesWhenEntryIsRecordedAgain() {
         let first = RecentProjectEntry(
-            id: "/p/A.fcpxml|opened:1000",
+            id: "/p/A.finalier|opened:1000",
             displayName: "A",
-            path: "/p/A.fcpxml",
+            path: "/p/A.finalier",
             bookmarkData: nil,
             lastOpenedAt: Date(timeIntervalSince1970: 1),
-            sourceKind: .fcpxmlProject
+            sourceKind: .finalierProject
         )
         let resaved = RecentProjectEntry(
-            id: "/p/A.fcpxml|opened:2000",
+            id: "/p/A.finalier|opened:2000",
             displayName: "A",
-            path: "/p/A.fcpxml",
+            path: "/p/A.finalier",
             bookmarkData: nil,
             lastOpenedAt: Date(timeIntervalSince1970: 2),
-            sourceKind: .fcpxmlProject
+            sourceKind: .finalierProject
         )
         #expect(
             HomeRecentProjectMetadataResolver.cacheKey(for: first)
@@ -159,10 +148,10 @@ import Testing
         let entry = RecentProjectEntry(
             id: "late-metadata",
             displayName: "Deleted",
-            path: "/taption-test-root/project/Deleted/Deleted.fcpxml",
+            path: "/taption-test-root/project/Deleted/Deleted.finalier",
             bookmarkData: nil,
             lastOpenedAt: Date(timeIntervalSince1970: 5),
-            sourceKind: .fcpxmlProject
+            sourceKind: .finalierProject
         )
         HomeRecentProjectMetadataResolver.invalidateCachedMetadata(for: entry)
         let admittedGeneration = HomeRecentProjectMetadataResolver.cacheGeneration(for: entry)
