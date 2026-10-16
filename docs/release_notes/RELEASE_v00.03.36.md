@@ -1,8 +1,8 @@
-# Taption 00.03.36 (340)
+# Taption 00.03.36 (341)
 
 - Release app version: `00.03.36`
 - Document version: `00.03.36-ios`
-- App build number: `340`
+- App build number: `341`
 - Request: `BRD015N502`, `QUA015A`, `UIS015B`, `HLP015G503`, `PKG015F504`, `TRN015D`, `CUT015E`. 대표님 요청(2026-10-16)에 따른 iPad 중간 설치용 개발 빌드이며 TestFlight 업로드와 공개 후보가 아니다.
 - Candidate source: 이 빌드는 커밋된 `main`(커밋 직전 HEAD는 설치 기록의 `git rev-parse` 값) 위에 진행 중인 작업 트리 변경을 포함한다. 안정 후보가 아니며 이후 소스 변경은 다음 컷에서만 새 라벨을 얻는다.
 
