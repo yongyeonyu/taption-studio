@@ -223,7 +223,7 @@ struct SmartCutVideoExporterTests {
         #expect(Set(reserved.map(\.lastPathComponent)) == ["AUDI_A6_cut_05.mov", "AUDI_A6_cut_06.mov"])
         #expect(try Data(contentsOf: sentinelURL) == sentinel)
         #expect(SmartCutTimelineRequestBuilder.outputFilename(baseName: "a/b\\c\n.mov") == "a_b_c__cut_01.mov")
-        #expect(SmartCutTimelineRequestBuilder.outputFilename(baseName: "   ") == "Taption_cut_01.mov")
+        #expect(SmartCutTimelineRequestBuilder.outputFilename(baseName: "   ") == "FINALiER_cut_01.mov")
         #expect(SmartCutTimelineRequestBuilder.outputFilename(baseName: String(repeating: "한", count: 200)+".mov").utf8.count <= 240)
 
         let sourceURL = directory.appendingPathComponent("source.mov")

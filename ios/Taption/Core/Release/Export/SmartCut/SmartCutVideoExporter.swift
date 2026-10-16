@@ -37,6 +37,12 @@ nonisolated struct SmartCutVideoExportDiagnostics: Sendable, Equatable {
     var fallbackReasons: [String] = []
     var subtitleSampleCount = 0
     var hasAudio = false
+    /// Source QuickTime capture metadata written into the output (SMC015F).
+    var carriedMetadataIdentifiers: [String] = []
+    /// Source tracks the cut does not carry, as `mediaType/codec` (extra or
+    /// spatial `apac` audio, `mebx` timed metadata, timecode...). Only the
+    /// first audio track is decoded to PCM; the caller can disclose these.
+    var omittedSourceTracks: [String] = []
 }
 
 nonisolated enum SmartCutVideoExportError: Error, Equatable {
@@ -122,6 +128,24 @@ nonisolated enum SmartCutVideoExporter {
         }
 
         let reference = sources.reference
+        let outputDuration = request.segments.map(\.outputEnd).max() ?? .zero
+        // SMC015F: the writer rounds every timestamp to the input's media
+        // timescale and every edit to the movie timescale. A 600-tick source
+        // (QuickTime/iPhone) cut on a 29.97/59.94 timeline, or mixed source
+        // timescales, need a common exact timescale or each frame after a
+        // cut drifts against the sample-exact PCM by up to half a tick.
+        let timeScales = SmartCutTimeScale.exact(
+            plan: plan,
+            sources: sources,
+            segments: request.segments,
+            audioSampleRate: sources.audioFormat.map { Int64($0.sampleRate.rounded()) }
+        )
+        diagnostics.fallbackReasons.append(contentsOf: timeScales.roundingReasons)
+        writer.movieTimeScale = timeScales.movie
+        let carried = try await SmartCutSourceMetadata.carried(sources: sources)
+        writer.metadata = carried
+        diagnostics.carriedMetadataIdentifiers = carried.compactMap { $0.identifier?.rawValue }
+        diagnostics.omittedSourceTracks = try await SmartCutSourceMetadata.omittedTracks(sources: sources)
         let videoInput = AVAssetWriterInput(
             mediaType: .video,
             outputSettings: nil,
@@ -129,13 +153,15 @@ nonisolated enum SmartCutVideoExporter {
         )
         videoInput.expectsMediaDataInRealTime = false
         videoInput.transform = reference.preferredTransform
-        videoInput.mediaTimeScale = reference.naturalTimeScale
+        // Video input only: assigning mediaTimeScale to an audio input raises
+        // NSInvalidArgumentException; PCM audio already uses its sample rate.
+        videoInput.mediaTimeScale = timeScales.video
         guard writer.canAdd(videoInput) else {
             throw SmartCutVideoExportError.writerFailed("video input rejected")
         }
         writer.add(videoInput)
 
-        let videoFeed = try SmartCutVideoFeed(plan: plan, sources: sources)
+        let videoFeed = try SmartCutVideoFeed(plan: plan, sources: sources, outputEnd: outputDuration)
         var feeds: [SmartCutTrackFeed] = [SmartCutTrackFeed(input: videoInput, producer: videoFeed)]
 
         if let audioFormat = sources.audioFormat {
@@ -163,7 +189,6 @@ nonisolated enum SmartCutVideoExporter {
             diagnostics.hasAudio = true
         }
 
-        let outputDuration = request.segments.map(\.outputEnd).max() ?? .zero
         let subtitleSamples = try SmartCutSubtitleTrack.sampleBuffers(
             cues: request.cues,
             duration: outputDuration
@@ -175,6 +200,14 @@ nonisolated enum SmartCutVideoExporter {
                 sourceFormatHint: subtitleSamples.formatDescription
             )
             subtitleInput.expectsMediaDataInRealTime = false
+            // The default text timescale (600) moves 29.97/59.94 cue edges.
+            if let scale = SmartCutTimeScale.exact(
+                request.cues.flatMap { [$0.start, $0.end] } + [outputDuration, CMTime(value: 1, timescale: 600)]
+            ) {
+                subtitleInput.mediaTimeScale = scale
+            } else {
+                diagnostics.fallbackReasons.append("subtitle_timescale_rounded")
+            }
             subtitleInput.languageCode = request.subtitleLanguageCode
             subtitleInput.marksOutputTrackAsEnabled = true
             if writer.canAdd(subtitleInput) {
@@ -212,6 +245,10 @@ nonisolated enum SmartCutVideoExporter {
             throw error
         }
 
+        // Present exactly the requested timeline. Without this the edit ends
+        // at the last copied frame's own source duration, which a 600-tick
+        // source quantizes differently from the 29.97/59.94 timeline end.
+        writer.endSession(atSourceTime: outputDuration)
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             writer.finishWriting { continuation.resume() }
         }
@@ -696,6 +733,135 @@ nonisolated enum SmartCutPlanner {
     }
 }
 
+// MARK: - Source metadata
+
+/// SMC015F container metadata policy. The output is always MOV, so QuickTime
+/// `mdta` capture items survive. They are carried only when every segment
+/// comes from one source (one unambiguous capture) and only for capture
+/// provenance; identifiers that pair or flag the original (Live Photo content
+/// identifier, cinematic/spatial flags) would misdescribe a cut and are not
+/// copied. Finder dates are not copied: the cut is a new derivative.
+nonisolated enum SmartCutSourceMetadata {
+    static let carriedIdentifiers: Set<AVMetadataIdentifier> = [
+        .quickTimeMetadataCreationDate,
+        .quickTimeMetadataLocationISO6709,
+        .quickTimeMetadataMake,
+        .quickTimeMetadataModel,
+        .quickTimeMetadataSoftware
+    ]
+
+    static func carried(sources: SmartCutSourceCatalog) async throws -> [AVMetadataItem] {
+        guard sources.sources.count == 1 else { return [] }
+        return try await sources.reference.asset.load(.metadata).filter {
+            $0.keySpace == .quickTimeMetadata && $0.identifier.map(carriedIdentifiers.contains) == true
+        }
+    }
+
+    static func omittedTracks(sources: SmartCutSourceCatalog) async throws -> [String] {
+        var omitted: [String] = []
+        for source in sources.sources {
+            for track in try await source.asset.load(.tracks) {
+                if track.trackID == source.track.trackID || track.trackID == source.audioTrack?.trackID {
+                    continue
+                }
+                let codec = try await track.load(.formatDescriptions).first
+                    .map { fourCharacterCode(CMFormatDescriptionGetMediaSubType($0)) } ?? "?"
+                omitted.append(track.mediaType.rawValue + "/" + codec)
+            }
+        }
+        return omitted
+    }
+
+    private static func fourCharacterCode(_ value: FourCharCode) -> String {
+        let bytes = [24, 16, 8, 0].map { UInt8((value >> UInt32($0)) & 0xff) }
+        return String(bytes: bytes, encoding: .ascii)?.trimmingCharacters(in: .whitespaces) ?? "?"
+    }
+}
+
+// MARK: - Exact timescales
+
+/// Chooses writer timescales that represent every emitted time exactly
+/// (SMC015F). Each copied or re-encoded sample time is a source table time
+/// (source media timescale + container edit offset) plus its unit shift; the
+/// boundary encoder adds the decode delay and source frame durations.
+nonisolated enum SmartCutTimeScale {
+    struct Choice: Equatable {
+        let video: CMTimeScale
+        let movie: CMTimeScale
+        /// Empty when both timescales are exact.
+        let roundingReasons: [String]
+    }
+
+    static func exact(
+        plan: SmartCutPlan,
+        sources: SmartCutSourceCatalog,
+        segments: [SmartCutVideoSegment],
+        audioSampleRate: Int64?
+    ) -> Choice {
+        var times: [CMTime] = [plan.decodeDelay]
+        for source in sources.sources {
+            times.append(CMTime(value: 1, timescale: source.naturalTimeScale))
+            times.append(source.compressedTimeOffset)
+            times.append(source.frameDuration)
+        }
+        times.append(contentsOf: plan.units.map(\.shift))
+        times.append(contentsOf: segments.flatMap { [$0.outputStart, $0.outputEnd] })
+        var reasons: [String] = []
+        let video: CMTimeScale
+        if let exactVideo = exact(times) {
+            video = exactVideo
+        } else {
+            video = sources.reference.naturalTimeScale
+            reasons.append("media_timescale_rounded")
+        }
+        var movie = video
+        if let audioSampleRate {
+            if let combined = leastCommonMultiple([Int64(video), audioSampleRate]) {
+                movie = CMTimeScale(combined)
+            } else {
+                reasons.append("movie_timescale_rounded")
+            }
+        }
+        return Choice(video: video, movie: movie, roundingReasons: reasons)
+    }
+
+    /// Smallest timescale representing every time exactly; nil on overflow.
+    static func exact(_ times: [CMTime]) -> CMTimeScale? {
+        var denominators: [Int64] = []
+        for time in times {
+            guard let denominator = exactDenominator(time) else { return nil }
+            denominators.append(denominator)
+        }
+        return leastCommonMultiple(denominators).map { CMTimeScale($0) }
+    }
+
+    /// Smallest timescale that represents `time` exactly; nil when not numeric.
+    static func exactDenominator(_ time: CMTime) -> Int64? {
+        guard time.isNumeric, time.timescale > 0 else { return nil }
+        let scale = Int64(time.timescale)
+        return scale / greatestCommonDivisor(time.value.magnitude, UInt64(scale))
+    }
+
+    /// Nil when the result does not fit a positive `CMTimeScale`.
+    static func leastCommonMultiple(_ values: [Int64]) -> Int64? {
+        var result: Int64 = 1
+        for value in values {
+            guard value > 0 else { return nil }
+            let divisor = Int64(greatestCommonDivisor(UInt64(result), UInt64(value)))
+            let (product, overflow) = (result / divisor).multipliedReportingOverflow(by: value)
+            guard !overflow, product <= Int64(CMTimeScale.max) else { return nil }
+            result = product
+        }
+        return result
+    }
+
+    private static func greatestCommonDivisor(_ a: UInt64, _ b: UInt64) -> Int64 {
+        var (x, y) = (a, b)
+        while y != 0 { (x, y) = (y, x % y) }
+        return Int64(x)
+    }
+}
+
 // MARK: - Feeds
 
 nonisolated protocol SmartCutSampleProducer: AnyObject {
@@ -755,10 +921,44 @@ nonisolated final class SmartCutVideoFeed: SmartCutSampleProducer {
     private var copyFirstDTS = CMTime.invalid
     private var copyLastDTS = CMTime.invalid
     private(set) var emittedFrameCount = 0
+    /// The requested timeline end and the last presented output frame. The
+    /// writer ends the video edit at that frame's time plus its decode
+    /// duration, which only the final decoded sample takes from its buffer.
+    /// When that final sample is also the last presented frame, hold it to
+    /// the timeline end: a source on a coarser grid (600-tick 29.97/59.94)
+    /// otherwise stops up to a tick before the audio. Copied B-frame tails
+    /// keep their source DTS; `endSession` clips any overhang.
+    private let outputEnd: CMTime
+    private let finalOutputPTS: CMTime?
 
-    init(plan: SmartCutPlan, sources: SmartCutSourceCatalog) throws {
+    init(plan: SmartCutPlan, sources: SmartCutSourceCatalog, outputEnd: CMTime) throws {
         self.plan = plan
         self.sources = sources
+        self.outputEnd = outputEnd
+        finalOutputPTS = plan.units.compactMap { unit -> CMTime? in
+            switch unit.kind {
+            case .copy(let range):
+                let table = sources.sources[unit.sourceIndex].table
+                return range.map { table.presentationTimes[$0] }.max().map { $0 + unit.shift }
+            case .encode(let times):
+                return times.last.map { $0 + unit.shift }
+            }
+        }.max()
+    }
+
+    private func holdingFinalFrame(_ sample: CMSampleBuffer) throws -> CMSampleBuffer {
+        let pts = CMSampleBufferGetPresentationTimeStamp(sample)
+        guard emittedFrameCount == plan.totalFrameCount, let finalOutputPTS,
+              CMTimeCompare(pts, finalOutputPTS) == 0, outputEnd > pts,
+              CMTimeCompare(outputEnd - pts, CMSampleBufferGetDuration(sample)) != 0 else {
+            return sample
+        }
+        return try SmartCutSampleRetiming.copy(
+            sample,
+            presentationTime: pts,
+            decodeTime: CMSampleBufferGetDecodeTimeStamp(sample),
+            duration: outputEnd - pts
+        )
     }
 
     deinit {
@@ -772,12 +972,12 @@ nonisolated final class SmartCutVideoFeed: SmartCutSampleProducer {
             if queueIndex < queue.count {
                 defer { queueIndex += 1 }
                 emittedFrameCount += 1
-                return queue[queueIndex]
+                return try holdingFinalFrame(queue[queueIndex])
             }
             if let output = copyOutput {
                 if let sample = try nextCopiedSample(from: output) {
                     emittedFrameCount += 1
-                    return sample
+                    return try holdingFinalFrame(sample)
                 }
                 continue
             }

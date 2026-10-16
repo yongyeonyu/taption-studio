@@ -156,7 +156,7 @@ nonisolated enum SmartCutTimelineRequestBuilder {
         }
         var name = scalars.joined().precomposedStringWithCanonicalMapping
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        if name.isEmpty || name == "." || name == ".." { name = "Taption" }
+        if name.isEmpty || name == "." || name == ".." { name = "FINALiER" }
         let suffix = String(format: "_cut_%02lld.mov", Int64(max(1, sequence)))
         while name.utf8.count + suffix.utf8.count > 240 { name.removeLast() }
         return name + suffix
