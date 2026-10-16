@@ -176,7 +176,7 @@ struct HelpScreenViewTests {
     }
 
     @Test func missingHelpMetadataStillHasGuideItemsFromBundledStrings() {
-        let expectedCounts = [12, 14, 21, 8]
+        let expectedCounts = [12, 14, 20, 8]
         for (section, count) in zip(HelpGuideSection.allCases, expectedCounts) {
             let fallback = section.topics(from: [], language: .korean)
             #expect(fallback.count == count)

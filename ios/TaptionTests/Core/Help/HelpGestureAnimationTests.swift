@@ -21,7 +21,7 @@ struct HelpGestureAnimationTests {
     @Test func touchWidgetSlidesHaveUniqueDeterministicAnimationSpecs() {
         let specs = HelpGestureAnimationPolicy.specs
 
-        #expect(specs.count == 34)
+        #expect(specs.count == 33)
         #expect(Set(specs.map(\.slideID)).count == specs.count)
         #expect(Set(specs.map(\.action)).count == specs.count)
 

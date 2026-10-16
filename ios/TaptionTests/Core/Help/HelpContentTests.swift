@@ -217,7 +217,7 @@ struct HelpContentTests {
             HelpContent.topics.first(where: { $0.id == "help-touch-widget" })
         )
         let englishText = english.slides.map(\.description).joined(separator: " ").lowercased()
-        #expect(english.slides.count == 34)
+        #expect(english.slides.count == 33)
         #expect(english.slides.allSatisfy { $0.description.contains(" — ") })
         #expect(englishText.contains("touch and hold for about 0.2 seconds"))
         #expect(englishText.contains("double tap and hold"))
@@ -231,7 +231,7 @@ struct HelpContentTests {
                 .first(where: { $0.id == "help-touch-widget" })
         )
         let koreanText = korean.slides.map(\.description).joined(separator: " ")
-        #expect(korean.slides.count == 34)
+        #expect(korean.slides.count == 33)
         #expect(korean.slides.allSatisfy { $0.description.contains(" — ") })
         #expect(koreanText.contains("약 0.2초 길게 누른 뒤"))
         #expect(koreanText.contains("더블 탭 후 길게 누른 채"))
@@ -364,7 +364,7 @@ struct HelpContentTests {
             "dependency-taptionbottommenukit": "01.01.00",
             "dependency-taptioncoreengine": TaptionCoreEngineVersion.current,
             "dependency-taptioncutanalysisruntime": "1.3.4",
-            "dependency-taptioncutanalysiskit": "1.3.3",
+            "dependency-taptioncutanalysiskit": "1.4.0",
             "dependency-taptiondav1d": "1.0.0",
             "dependency-taptionprojectformatkit": "01.01.00",
             "dependency-taptionspeechservercore": "01.00.00",
@@ -373,7 +373,7 @@ struct HelpContentTests {
             "dependency-taptionthemekit": "01.00.00",
             "dependency-taptionvideooutputkit": "01.00.00",
             "dependency-taptionvadruntime": "01.00.00",
-            "dependency-taptionwebmcodecs": "1.1.0",
+            "dependency-taptionwebmcodecs": "1.1.1",
             "dependency-taption-waveform-runtime": "01.09.00",
             "dependency-swift-package-argmax-oss-swift": "1.0.0",
             "dependency-swift-package-fluidaudio": "0.15.5",
@@ -390,7 +390,7 @@ struct HelpContentTests {
             "dependency-library-libfvad": "v1.0-14-g532ab66",
             "dependency-library-taptioncutanalysiskit": "1.3.4",
             "dependency-library-taptiondav1d": "1.0.0",
-            "dependency-library-taptionwebmcodecs": "1.1.0"
+            "dependency-library-taptionwebmcodecs": "1.1.1"
         ]
 
         #expect(groups.map(\.kind) == [.appInformation, .packages, .libraries, .buildTest])

@@ -127,8 +127,6 @@ struct HelpTouchWidgetGestureIllustration: View {
                     drawSpecialAction(in: &context, size: size, slideID: slideID, progress: animationFrame.progress, hold: true)
                 case "help-touch-widget-slide-18":
                     drawSpecialAction(in: &context, size: size, slideID: slideID, progress: animationFrame.progress, hold: true)
-                case "help-touch-widget-slide-19":
-                    drawPlaybackMenuGuides(in: &context, size: size, progress: animationFrame.progress)
                 case "help-touch-widget-slide-20":
                     drawDirectionalSpecialAction(in: &context, size: size, progress: animationFrame.progress)
                 case "help-touch-widget-slide-21",

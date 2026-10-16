@@ -33,6 +33,9 @@ struct HelpScreenView: View {
     let language: HelpLanguage
     let showsGuideTabs: Bool
     private let showsVoiceMenu: Bool
+    /// The new linear Help guide. `nil` (manifest missing or invalid) keeps the
+    /// legacy tutorial / reference layout.
+    private let guideManifest: HelpGuideManifest?
     /// Opens the generated tutorial sample in the editor. `nil` hides the entry.
     private let onOpenTutorialSample: ((URL) -> Void)?
     let onClose: () -> Void
@@ -44,6 +47,7 @@ struct HelpScreenView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var selectedTopicID: String
     @State private var selectedStepID: String
+    @State private var selectedGuideStepID: String
     @State private var selectedLegalTopicID: String?
     @State private var selectedSection: HelpGuideSection = .mainMenu
     @State private var selectedLanguage: HelpLanguage = .english
@@ -64,30 +68,25 @@ struct HelpScreenView: View {
         topics: [HelpTopic] = HelpContent.topics,
         versionLabel: String = HelpContent.versionLabel,
         language: HelpLanguage = .resolved(forVoiceInputLocaleIdentifier: nil),
-        isBetaMode: Bool = true,
+        showsVoiceMenu: Bool = true,
         showsGuideTabs: Bool = false,
         automaticTranslations: [String: String] = [:],
         keyboardShortcutOverrides: [KeyboardShortcutCatalog.Override] = [],
         keyboardShortcutProjectChords: [SpecialButtonKeyChord] = [],
         onSetKeyboardShortcutOverride: @escaping (String, SpecialButtonKeyChord?) -> Bool = { _, _ in false },
         onResetKeyboardShortcutOverrides: @escaping () -> Bool = { false },
+        guideManifest: HelpGuideManifest? = HelpGuideManifestLoader.bundled,
         onOpenTutorialSample: ((URL) -> Void)? = nil,
         onClose: @escaping () -> Void
     ) {
-        let filteredTopics = topics.filter { topic in
-                if topic.id == "help-voice" {
-                    return isBetaMode
-                }
-                return true
-            }.map { topic in
-                guard !isBetaMode, topic.id == "help-main-menu" else { return topic }
-                return HelpTopic(id: topic.id, title: topic.title, summary: topic.summary,
-                    slides: topic.slides.filter { $0.id != "help-main-menu-voice" })
-            }
+        // Voice tools are enabled for every build (ProductManager.voiceTools),
+        // so Help no longer hides the Voice topic behind the beta surface.
+        let filteredTopics = topics
         self.versionLabel = versionLabel
         self.language = language
         self.showsGuideTabs = showsGuideTabs
-        self.showsVoiceMenu = isBetaMode
+        self.showsVoiceMenu = showsVoiceMenu
+        self.guideManifest = guideManifest
         self.onOpenTutorialSample = onOpenTutorialSample
         self.onClose = onClose
         self.keyboardShortcutOverrides = keyboardShortcutOverrides
@@ -99,10 +98,18 @@ struct HelpScreenView: View {
                 from: filteredTopics,
                 language: language,
                 automaticTranslations: automaticTranslations,
-                showsVoiceMenu: isBetaMode).first?.id ?? ""
+                showsVoiceMenu: showsVoiceMenu).first?.id ?? ""
             : filteredTopics.first?.id ?? "")
         _selectedStepID = State(
             initialValue: HelpTutorialCatalog.steps(from: filteredTopics).first?.id ?? ""
+        )
+        // Internal-channel seam: lets the screenshot/capture automation open the
+        // guide on an exact step (`AISS_HELP_GUIDE_STEP=<step id>`); inert in App Store builds.
+        let forcedGuideStepID = HelpScreenshotForceState.value("AISS_HELP_GUIDE_STEP")
+            .flatMap { id in guideManifest?.steps.contains(where: { $0.id == id }) == true ? id : nil }
+        _selectedGuideStepID = State(
+            initialValue: forcedGuideStepID ?? guideManifest
+                .flatMap { HelpGuideNavigation(manifest: $0).firstStepID } ?? ""
         )
         _selectedLanguage = State(initialValue: language)
         _sourceTopics = State(initialValue: filteredTopics)
@@ -119,6 +126,7 @@ struct HelpScreenView: View {
             VStack(spacing: 0) {
                 HelpHeaderView(
                     versionLabel: versionLabel,
+                    usesGuideSubtitle: guideManifest != nil,
                     onShowVersions: {
                         isKeyboardShortcutsPresented = false
                         isVersionDetailsPresented = true
@@ -126,9 +134,15 @@ struct HelpScreenView: View {
                     onClose: onClose
                 )
 
-                keyboardShortcutsMenu
+                // With the guide on a compact layout the Shortcuts button shares
+                // the Chapters row (inside the guide) to leave room for the page.
+                if guideManifest == nil || !compact {
+                    keyboardShortcutsMenu
+                }
 
-                if tutorialSteps.isEmpty {
+                if let guideManifest {
+                    guideBody(guideManifest, compact: compact)
+                } else if tutorialSteps.isEmpty {
                     if showsGuideTabs { sectionTabs }
                     if compact {
                         compactBody
@@ -229,6 +243,52 @@ struct HelpScreenView: View {
     private var selectedLegalTopic: HelpTopic? {
         guard let selectedLegalTopicID else { return nil }
         return legalTopics.first(where: { $0.id == selectedLegalTopicID })
+    }
+
+    // MARK: Guide
+
+    /// The linear guide replaces the tutorial body. Legal documents stay one tap
+    /// away exactly as before: their buttons sit under the contents (iPad) or
+    /// at the end of the chapter sheet (iPhone) and open in the page area.
+    private func guideBody(_ manifest: HelpGuideManifest, compact: Bool) -> some View {
+        HelpGuideView(
+            manifest: manifest,
+            selectedStepID: $selectedGuideStepID,
+            isCompact: compact,
+            localization: AppUILocalization(
+                language: selectedLanguage,
+                automaticTranslations: guideAutomaticTranslations(for: selectedLanguage)
+            ),
+            shortcutOverrides: keyboardShortcutOverrides,
+            hasDetailOverride: selectedLegalTopic != nil,
+            onNavigate: { selectedLegalTopicID = nil },
+            topBarLeading: { keyboardShortcutsButton },
+            footer: { guideLegalFooter },
+            detailOverride: {
+                if let topic = selectedLegalTopic {
+                    VStack(spacing: 0) {
+                        legalBackBar
+                        detailView(for: topic)
+                    }
+                }
+            }
+        )
+    }
+
+    @ViewBuilder
+    private var guideLegalFooter: some View {
+        if !legalTopics.isEmpty {
+            VStack(alignment: .leading, spacing: 5) {
+                DividerLine()
+                    .frame(height: 1)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
+                ForEach(legalTopics) { topic in
+                    legalButton(topic)
+                }
+            }
+            .padding(.bottom, 18)
+        }
     }
 
     private var regularTutorialBody: some View {
@@ -403,34 +463,38 @@ struct HelpScreenView: View {
     }
 
     private var keyboardShortcutsMenu: some View {
-        let metrics = TaptionButtonFamily.listRowAction.metrics
-        let palette = editorInterfaceSettings.palette
-        return HStack {
-            Button {
-                isVersionDetailsPresented = false
-                isKeyboardShortcutsPresented = true
-            } label: {
-                Label(
-                    appUILocalization.text(key: "shortcuts.help.menu", source: ""),
-                    systemImage: "keyboard"
-                )
-                .font(.system(size: metrics.fontSize, weight: metrics.fontWeight))
-                .foregroundStyle(palette.accentPrimary)
-                .padding(.horizontal, metrics.horizontalPadding)
-                .frame(minHeight: metrics.minimumHitHeight)
-                .background(palette.subtleControlFill)
-                .taptionSoftControlChrome(border: palette.border)
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint(appUILocalization.text(
-                key: AppUIStrings.shortcutsHelpRowActionKey,
-                source: AppUIStrings.shortcutsHelpRowAction
-            ))
-            .accessibilityIdentifier("button.help.keyboard_shortcuts")
+        HStack {
+            keyboardShortcutsButton
             Spacer(minLength: 0)
         }
         .padding(.horizontal, TaptionPopupMetrics.contentPadding)
         .padding(.vertical, TaptionPopupMetrics.rowSpacing)
+    }
+
+    private var keyboardShortcutsButton: some View {
+        let metrics = TaptionButtonFamily.listRowAction.metrics
+        let palette = editorInterfaceSettings.palette
+        return Button {
+            isVersionDetailsPresented = false
+            isKeyboardShortcutsPresented = true
+        } label: {
+            Label(
+                appUILocalization.text(key: "shortcuts.help.menu", source: ""),
+                systemImage: "keyboard"
+            )
+            .font(.system(size: metrics.fontSize, weight: metrics.fontWeight))
+            .foregroundStyle(palette.accentPrimary)
+            .padding(.horizontal, metrics.horizontalPadding)
+            .frame(minHeight: metrics.minimumHitHeight)
+            .background(palette.subtleControlFill)
+            .taptionSoftControlChrome(border: palette.border)
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(appUILocalization.text(
+            key: AppUIStrings.shortcutsHelpRowActionKey,
+            source: AppUIStrings.shortcutsHelpRowAction
+        ))
+        .accessibilityIdentifier("button.help.keyboard_shortcuts")
     }
 
     private var regularBody: some View {
@@ -716,9 +780,22 @@ struct HelpScreenView: View {
 private struct HelpHeaderView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     let versionLabel: String
+    /// The linear guide is shown, so the subtitle describes it.
+    var usesGuideSubtitle: Bool = false
     let onShowVersions: () -> Void
     let onClose: () -> Void
+
+    private var subtitle: String {
+        guard usesGuideSubtitle else {
+            return appUILocalization.text(AppUIStrings.helpScreenSubtitle)
+        }
+        let copy = appUILocalization.text(key: "help.guidebook.header.subtitle", source: "")
+        return copy.isEmpty
+            ? appUILocalization.text(AppUIStrings.helpScreenSubtitle)
+            : HelpGuideTokenResolver.resolve(copy)
+    }
 
     var body: some View {
         HStack(alignment: .center, spacing: 14) {
@@ -728,10 +805,13 @@ private struct HelpHeaderView: View {
                     .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                     .lineLimit(1)
 
-                Text(appUILocalization.text(AppUIStrings.helpScreenSubtitle))
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.62))
-                    .lineLimit(2)
+                // Hidden in compact height (iPhone landscape) to leave room for the page.
+                if verticalSizeClass != .compact {
+                    Text(subtitle)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.62))
+                        .lineLimit(2)
+                }
             }
 
             Spacer(minLength: 12)

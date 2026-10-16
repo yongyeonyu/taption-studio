@@ -1,0 +1,2524 @@
+{
+  "schemaVersion": 1,
+  "chapters": [
+    {
+      "id": "ch01-start",
+      "titleKey": "help.guidebook.chapter.ch01-start.title"
+    },
+    {
+      "id": "ch02-timeline",
+      "titleKey": "help.guidebook.chapter.ch02-timeline.title"
+    },
+    {
+      "id": "ch03-captions",
+      "titleKey": "help.guidebook.chapter.ch03-captions.title"
+    },
+    {
+      "id": "ch04-edit",
+      "titleKey": "help.guidebook.chapter.ch04-edit.title"
+    },
+    {
+      "id": "ch05-widget",
+      "titleKey": "help.guidebook.chapter.ch05-widget.title"
+    },
+    {
+      "id": "ch06-keyboard",
+      "titleKey": "help.guidebook.chapter.ch06-keyboard.title"
+    },
+    {
+      "id": "ch07-clips",
+      "titleKey": "help.guidebook.chapter.ch07-clips.title"
+    },
+    {
+      "id": "ch08-markers",
+      "titleKey": "help.guidebook.chapter.ch08-markers.title"
+    },
+    {
+      "id": "ch09-style",
+      "titleKey": "help.guidebook.chapter.ch09-style.title"
+    },
+    {
+      "id": "ch10-export",
+      "titleKey": "help.guidebook.chapter.ch10-export.title"
+    },
+    {
+      "id": "ch11-advanced",
+      "titleKey": "help.guidebook.chapter.ch11-advanced.title"
+    },
+    {
+      "id": "ch12-support",
+      "titleKey": "help.guidebook.chapter.ch12-support.title"
+    }
+  ],
+  "steps": [
+    {
+      "id": "guide-01-01-sample",
+      "chapterID": "ch01-start",
+      "availability": "public",
+      "actionKind": "tap",
+      "shortcutIDs": [],
+      "gestureSpecID": null,
+      "startStateID": "start-ch1",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "clipCount",
+        "subtitleCount",
+        "playheadFrame",
+        "popupOpen"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-01-02-open-own",
+      "chapterID": "ch01-start",
+      "availability": "public",
+      "actionKind": "menu",
+      "shortcutIDs": [],
+      "gestureSpecID": null,
+      "startStateID": "start-ch1",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "clipCount",
+        "popupOpen",
+        "subtitleCount"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-01-03-editor-tour",
+      "chapterID": "ch01-start",
+      "availability": "public",
+      "actionKind": "none",
+      "shortcutIDs": [],
+      "gestureSpecID": null,
+      "startStateID": "start-ch1",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "clipCount",
+        "subtitleCount",
+        "playheadFrame"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-01-04-play-pause",
+      "chapterID": "ch01-start",
+      "availability": "public",
+      "actionKind": "tap",
+      "shortcutIDs": [
+        "play_pause",
+        "stop_playback"
+      ],
+      "gestureSpecID": null,
+      "startStateID": "start-ch1",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "isPlaying",
+        "playheadFrame"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-01-05-preview-size-info",
+      "chapterID": "ch01-start",
+      "availability": "public",
+      "actionKind": "gesture",
+      "shortcutIDs": [],
+      "gestureSpecID": null,
+      "startStateID": "start-ch1",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "previewHeight",
+        "popupOpen"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-02-01-zoom-buttons",
+      "chapterID": "ch02-timeline",
+      "availability": "public",
+      "actionKind": "tap",
+      "shortcutIDs": [],
+      "gestureSpecID": "help-touch-widget-slide-10",
+      "startStateID": "start-ch2",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "zoomPercent",
+        "playheadFrame"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-02-02-pinch-zoom",
+      "chapterID": "ch02-timeline",
+      "availability": "public",
+      "actionKind": "gesture",
+      "shortcutIDs": [],
+      "gestureSpecID": "help-touch-widget-slide-4",
+      "startStateID": "start-ch2",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "zoomPercent",
+        "playheadFrame"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-02-03-one-finger-scrub",
+      "chapterID": "ch02-timeline",
+      "availability": "public",
+      "actionKind": "gesture",
+      "shortcutIDs": [],
+      "gestureSpecID": "help-touch-widget-slide-1",
+      "startStateID": "start-ch2",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "playheadFrame",
+        "isPlaying"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-02-04-precise-scrub",
+      "chapterID": "ch02-timeline",
+      "availability": "public",
+      "actionKind": "gesture",
+      "shortcutIDs": [
+        "step_frame"
+      ],
+      "gestureSpecID": "help-touch-widget-slide-2",
+      "startStateID": "start-ch2",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "playheadFrame"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-02-05-fast-scrub",
+      "chapterID": "ch02-timeline",
+      "availability": "public",
+      "actionKind": "gesture",
+      "shortcutIDs": [],
+      "gestureSpecID": "help-touch-widget-slide-3",
+      "startStateID": "start-ch2",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "playheadFrame"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-02-06-jump-subtitles",
+      "chapterID": "ch02-timeline",
+      "availability": "public",
+      "actionKind": "tap",
+      "shortcutIDs": [
+        "move_subtitle",
+        "jump_playback_boundary"
+      ],
+      "gestureSpecID": "help-touch-widget-slide-9",
+      "startStateID": "start-ch2",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "playheadFrame",
+        "selectedSubtitleIndex"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-02-07-global-canvas",
+      "chapterID": "ch02-timeline",
+      "availability": "public",
+      "actionKind": "tap",
+      "shortcutIDs": [],
+      "gestureSpecID": null,
+      "startStateID": "start-ch2",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "playheadFrame"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-03-01-open-menu",
+      "chapterID": "ch03-captions",
+      "availability": "public",
+      "actionKind": "menu",
+      "shortcutIDs": [],
+      "gestureSpecID": null,
+      "startStateID": "start-ch3",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "popupOpen",
+        "modelInstalled",
+        "subtitleCount"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-03-02-run-progress",
+      "chapterID": "ch03-captions",
+      "availability": "public",
+      "actionKind": "tap",
+      "shortcutIDs": [],
+      "gestureSpecID": null,
+      "startStateID": "start-ch3",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "subtitleCount",
+        "popupOpen",
+        "analysisProgress"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-03-03-edit-while-running",
+      "chapterID": "ch03-captions",
+      "availability": "public",
+      "actionKind": "tap",
+      "shortcutIDs": [],
+      "gestureSpecID": null,
+      "startStateID": "start-ch3",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "subtitleCount",
+        "selectedSubtitleIndex",
+        "undoDepth"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-03-04-vad",
+      "chapterID": "ch03-captions",
+      "availability": "public",
+      "actionKind": "tap",
+      "shortcutIDs": [],
+      "gestureSpecID": null,
+      "startStateID": "start-ch3",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "speechRegionCount",
+        "popupOpen"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-03-05-cut-analysis",
+      "chapterID": "ch03-captions",
+      "availability": "public",
+      "actionKind": "tap",
+      "shortcutIDs": [],
+      "gestureSpecID": null,
+      "startStateID": "start-ch3",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "cutCount",
+        "popupOpen"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-03-06-speaker-recognition",
+      "chapterID": "ch03-captions",
+      "availability": "public",
+      "actionKind": "tap",
+      "shortcutIDs": [],
+      "gestureSpecID": null,
+      "startStateID": "start-ch3",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "speakerCount",
+        "popupOpen"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-04-01-select",
+      "chapterID": "ch04-edit",
+      "availability": "public",
+      "actionKind": "tap",
+      "shortcutIDs": [],
+      "gestureSpecID": null,
+      "startStateID": "start-ch4",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "selectedSubtitleIndex",
+        "subtitleCount"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-04-02-edit-text",
+      "chapterID": "ch04-edit",
+      "availability": "public",
+      "actionKind": "tap",
+      "shortcutIDs": [
+        "edit_text",
+        "confirm_cancel"
+      ],
+      "gestureSpecID": "help-touch-widget-slide-7",
+      "startStateID": "start-ch4",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "subtitleText",
+        "keyboardVisible",
+        "undoDepth",
+        "editMode"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-04-03-edit-time",
+      "chapterID": "ch04-edit",
+      "availability": "public",
+      "actionKind": "tap",
+      "shortcutIDs": [],
+      "gestureSpecID": null,
+      "startStateID": "start-ch4",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "subtitleStartFrame",
+        "subtitleEndFrame",
+        "undoDepth",
+        "popupOpen"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-04-04-resize",
+      "chapterID": "ch04-edit",
+      "availability": "public",
+      "actionKind": "gesture",
+      "shortcutIDs": [
+        "adjust_start",
+        "adjust_end"
+      ],
+      "gestureSpecID": null,
+      "startStateID": "start-ch4",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "subtitleStartFrame",
+        "subtitleEndFrame",
+        "undoDepth"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-04-05-move-reorder",
+      "chapterID": "ch04-edit",
+      "availability": "public",
+      "actionKind": "gesture",
+      "shortcutIDs": [],
+      "gestureSpecID": null,
+      "startStateID": "start-ch4",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "subtitleStartFrame",
+        "selectedSubtitleIndex",
+        "undoDepth"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-04-06-split",
+      "chapterID": "ch04-edit",
+      "availability": "public",
+      "actionKind": "gesture",
+      "shortcutIDs": [
+        "slice",
+        "confirm_cancel"
+      ],
+      "gestureSpecID": "help-touch-widget-slide-11",
+      "startStateID": "start-ch4",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "subtitleCount",
+        "selectedSubtitleIndex",
+        "undoDepth",
+        "popupOpen"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-04-07-delete",
+      "chapterID": "ch04-edit",
+      "availability": "public",
+      "actionKind": "tap",
+      "shortcutIDs": [
+        "delete_subtitle"
+      ],
+      "gestureSpecID": "help-touch-widget-slide-26",
+      "startStateID": "start-ch4",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "subtitleCount",
+        "selectedSubtitleIndex",
+        "undoDepth"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-04-08-silence-row",
+      "chapterID": "ch04-edit",
+      "availability": "public",
+      "actionKind": "tap",
+      "shortcutIDs": [],
+      "gestureSpecID": null,
+      "startStateID": "start-ch4",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "subtitleCount",
+        "silenceRowCount",
+        "undoDepth"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-04-09-merge-overwrite",
+      "chapterID": "ch04-edit",
+      "availability": "public",
+      "actionKind": "gesture",
+      "shortcutIDs": [
+        "merge_neighbor",
+        "overwrite_neighbor",
+        "overwrite_neighbor_chord",
+        "popup_navigation"
+      ],
+      "gestureSpecID": null,
+      "startStateID": "start-ch4",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "subtitleCount",
+        "selectedSubtitleIndex",
+        "popupOpen",
+        "undoDepth"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-04-10-align-boundary",
+      "chapterID": "ch04-edit",
+      "availability": "public",
+      "actionKind": "tap",
+      "shortcutIDs": [
+        "snap_boundary"
+      ],
+      "gestureSpecID": "help-touch-widget-slide-5",
+      "startStateID": "start-ch4",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "subtitleStartFrame",
+        "subtitleEndFrame",
+        "playheadFrame",
+        "undoDepth"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-05-01-playback-menu",
+      "chapterID": "ch05-widget",
+      "availability": "public",
+      "actionKind": "tap",
+      "shortcutIDs": [],
+      "gestureSpecID": "help-touch-widget-slide-8",
+      "startStateID": "start-ch5",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "isPlaying",
+        "playheadFrame"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-05-02-search-mode",
+      "chapterID": "ch05-widget",
+      "availability": "public",
+      "actionKind": "gesture",
+      "shortcutIDs": [],
+      "gestureSpecID": "help-touch-widget-slide-17",
+      "startStateID": "start-ch5",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "searchMode",
+        "playheadFrame"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-05-03-scissors-eraser-target",
+      "chapterID": "ch05-widget",
+      "availability": "public",
+      "actionKind": "gesture",
+      "shortcutIDs": [],
+      "gestureSpecID": "help-touch-widget-slide-18",
+      "startStateID": "start-ch5",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "toolTarget",
+        "clipCount",
+        "subtitleCount"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-05-05-undo",
+      "chapterID": "ch05-widget",
+      "availability": "public",
+      "actionKind": "gesture",
+      "shortcutIDs": [],
+      "gestureSpecID": "help-touch-widget-slide-13",
+      "startStateID": "start-ch5",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "undoDepth",
+        "redoDepth",
+        "subtitleCount"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-05-06-redo",
+      "chapterID": "ch05-widget",
+      "availability": "public",
+      "actionKind": "gesture",
+      "shortcutIDs": [],
+      "gestureSpecID": "help-touch-widget-slide-14",
+      "startStateID": "start-ch5",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "undoDepth",
+        "redoDepth",
+        "subtitleCount"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-05-07-skip-step",
+      "chapterID": "ch05-widget",
+      "availability": "public",
+      "actionKind": "tap",
+      "shortcutIDs": [
+        "step_frame",
+        "jump_playback_boundary"
+      ],
+      "gestureSpecID": "help-touch-widget-slide-20",
+      "startStateID": "start-ch5",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "playheadFrame",
+        "isPlaying"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-05-08-play-loop",
+      "chapterID": "ch05-widget",
+      "availability": "public",
+      "actionKind": "tap",
+      "shortcutIDs": [],
+      "gestureSpecID": "help-touch-widget-slide-22",
+      "startStateID": "start-ch5",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "isPlaying",
+        "loopActive",
+        "selectedSubtitleIndex"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-05-09-align-cut",
+      "chapterID": "ch05-widget",
+      "availability": "public",
+      "actionKind": "tap",
+      "shortcutIDs": [],
+      "gestureSpecID": "help-touch-widget-slide-24",
+      "startStateID": "start-ch5",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "subtitleCount",
+        "clipCount",
+        "subtitleStartFrame",
+        "undoDepth"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-05-10-erase-lasso",
+      "chapterID": "ch05-widget",
+      "availability": "public",
+      "actionKind": "tap",
+      "shortcutIDs": [],
+      "gestureSpecID": "help-touch-widget-slide-27",
+      "startStateID": "start-ch5",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "subtitleCount",
+        "selectedSubtitleCount",
+        "popupOpen"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-05-11-spell-translate",
+      "chapterID": "ch05-widget",
+      "availability": "public",
+      "actionKind": "tap",
+      "shortcutIDs": [],
+      "gestureSpecID": "help-touch-widget-slide-28",
+      "startStateID": "start-ch5",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "subtitleText",
+        "translationTrackCount",
+        "undoDepth"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-05-12-edit-save-mic",
+      "chapterID": "ch05-widget",
+      "availability": "public",
+      "actionKind": "tap",
+      "shortcutIDs": [],
+      "gestureSpecID": "help-touch-widget-slide-30",
+      "startStateID": "start-ch5",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "editMode",
+        "keyboardVisible",
+        "popupOpen",
+        "subtitleText"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-06-01-keyboard-sheet",
+      "chapterID": "ch06-keyboard",
+      "availability": "public",
+      "actionKind": "menu",
+      "shortcutIDs": [],
+      "gestureSpecID": null,
+      "startStateID": "start-ch6",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [
+        {
+          "number": 1,
+          "x": 0.16,
+          "y": 0.13,
+          "labelKey": "help.guidebook.callout.guide-06-01-keyboard-sheet.1"
+        },
+        {
+          "number": 2,
+          "x": 0.5,
+          "y": 0.5,
+          "labelKey": "help.guidebook.callout.guide-06-01-keyboard-sheet.2"
+        }
+      ],
+      "metrics": {
+        "before": {
+          "popupOpen": 0
+        },
+        "after": {
+          "popupOpen": 1
+        }
+      },
+      "metricsToCapture": [
+        "popupOpen"
+      ],
+      "changeChipSpecs": [
+        {
+          "metric": "popupOpen",
+          "format": "flag"
+        }
+      ],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-06-02-play-stop",
+      "chapterID": "ch06-keyboard",
+      "availability": "public",
+      "actionKind": "shortcut",
+      "shortcutIDs": [
+        "play_pause",
+        "stop_playback"
+      ],
+      "gestureSpecID": null,
+      "startStateID": "start-ch6",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [
+        {
+          "number": 1,
+          "x": 0.5,
+          "y": 0.56,
+          "labelKey": "help.guidebook.callout.guide-06-02-play-stop.1"
+        },
+        {
+          "number": 2,
+          "x": 0.46,
+          "y": 0.94,
+          "labelKey": "help.guidebook.callout.guide-06-02-play-stop.2"
+        }
+      ],
+      "metrics": {
+        "before": {
+          "isPlaying": 0,
+          "playheadFrame": 150
+        },
+        "after": {
+          "isPlaying": 1,
+          "playheadFrame": 156
+        }
+      },
+      "metricsToCapture": [
+        "isPlaying",
+        "playheadFrame"
+      ],
+      "changeChipSpecs": [
+        {
+          "metric": "isPlaying",
+          "format": "flag"
+        },
+        {
+          "metric": "playheadFrame"
+        }
+      ],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-06-03-step-frame",
+      "chapterID": "ch06-keyboard",
+      "availability": "public",
+      "actionKind": "shortcut",
+      "shortcutIDs": [
+        "step_frame"
+      ],
+      "gestureSpecID": null,
+      "startStateID": "start-ch6",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [
+        {
+          "number": 1,
+          "x": 0.52,
+          "y": 0.56,
+          "labelKey": "help.guidebook.callout.guide-06-03-step-frame.1"
+        },
+        {
+          "number": 2,
+          "x": 0.5,
+          "y": 0.47,
+          "labelKey": "help.guidebook.callout.guide-06-03-step-frame.2"
+        }
+      ],
+      "metrics": {
+        "before": {
+          "playheadFrame": 150
+        },
+        "after": {
+          "playheadFrame": 151
+        }
+      },
+      "metricsToCapture": [
+        "playheadFrame"
+      ],
+      "changeChipSpecs": [
+        {
+          "metric": "playheadFrame"
+        }
+      ],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-06-04-jump-boundary",
+      "chapterID": "ch06-keyboard",
+      "availability": "public",
+      "actionKind": "shortcut",
+      "shortcutIDs": [
+        "jump_playback_boundary"
+      ],
+      "gestureSpecID": null,
+      "startStateID": "start-ch6",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [
+        {
+          "number": 1,
+          "x": 0.4,
+          "y": 0.56,
+          "labelKey": "help.guidebook.callout.guide-06-04-jump-boundary.1"
+        },
+        {
+          "number": 2,
+          "x": 0.64,
+          "y": 0.64,
+          "labelKey": "help.guidebook.callout.guide-06-04-jump-boundary.2"
+        }
+      ],
+      "metrics": {
+        "before": {
+          "playheadFrame": 150
+        },
+        "after": {
+          "playheadFrame": 214
+        }
+      },
+      "metricsToCapture": [
+        "playheadFrame"
+      ],
+      "changeChipSpecs": [
+        {
+          "metric": "playheadFrame"
+        }
+      ],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-06-05-subtitle-start-end",
+      "chapterID": "ch06-keyboard",
+      "availability": "public",
+      "actionKind": "shortcut",
+      "shortcutIDs": [
+        "move_subtitle"
+      ],
+      "gestureSpecID": null,
+      "startStateID": "start-ch6",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [
+        {
+          "number": 1,
+          "x": 0.45,
+          "y": 0.66,
+          "labelKey": "help.guidebook.callout.guide-06-05-subtitle-start-end.1"
+        },
+        {
+          "number": 2,
+          "x": 0.45,
+          "y": 0.56,
+          "labelKey": "help.guidebook.callout.guide-06-05-subtitle-start-end.2"
+        }
+      ],
+      "metrics": {
+        "before": {
+          "playheadFrame": 150,
+          "selectedSubtitleIndex": 2
+        },
+        "after": {
+          "playheadFrame": 118,
+          "selectedSubtitleIndex": 2
+        }
+      },
+      "metricsToCapture": [
+        "playheadFrame",
+        "selectedSubtitleIndex"
+      ],
+      "changeChipSpecs": [
+        {
+          "metric": "playheadFrame"
+        },
+        {
+          "metric": "selectedSubtitleIndex",
+          "showsWhenUnchanged": true
+        }
+      ],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-06-06-tab-snap",
+      "chapterID": "ch06-keyboard",
+      "availability": "public",
+      "actionKind": "shortcut",
+      "shortcutIDs": [
+        "snap_boundary"
+      ],
+      "gestureSpecID": null,
+      "startStateID": "start-ch6",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [
+        {
+          "number": 1,
+          "x": 0.55,
+          "y": 0.66,
+          "labelKey": "help.guidebook.callout.guide-06-06-tab-snap.1"
+        },
+        {
+          "number": 2,
+          "x": 0.52,
+          "y": 0.56,
+          "labelKey": "help.guidebook.callout.guide-06-06-tab-snap.2"
+        }
+      ],
+      "metrics": {
+        "before": {
+          "subtitleStartFrame": 118,
+          "subtitleEndFrame": 180,
+          "undoDepth": 0
+        },
+        "after": {
+          "subtitleStartFrame": 120,
+          "subtitleEndFrame": 180,
+          "undoDepth": 1
+        }
+      },
+      "metricsToCapture": [
+        "subtitleStartFrame",
+        "subtitleEndFrame",
+        "undoDepth"
+      ],
+      "changeChipSpecs": [
+        {
+          "metric": "subtitleStartFrame"
+        },
+        {
+          "metric": "subtitleEndFrame"
+        },
+        {
+          "metric": "undoDepth"
+        }
+      ],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-06-07-f2-edit",
+      "chapterID": "ch06-keyboard",
+      "availability": "public",
+      "actionKind": "shortcut",
+      "shortcutIDs": [
+        "edit_text",
+        "confirm_cancel"
+      ],
+      "gestureSpecID": null,
+      "startStateID": "start-ch6",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [
+        {
+          "number": 1,
+          "x": 0.45,
+          "y": 0.66,
+          "labelKey": "help.guidebook.callout.guide-06-07-f2-edit.1"
+        },
+        {
+          "number": 2,
+          "x": 0.55,
+          "y": 0.82,
+          "labelKey": "help.guidebook.callout.guide-06-07-f2-edit.2"
+        }
+      ],
+      "metrics": {
+        "before": {
+          "editMode": "none",
+          "keyboardVisible": 0
+        },
+        "after": {
+          "editMode": "text",
+          "keyboardVisible": 0
+        }
+      },
+      "metricsToCapture": [
+        "editMode",
+        "keyboardVisible",
+        "subtitleText"
+      ],
+      "changeChipSpecs": [
+        {
+          "metric": "editMode",
+          "format": "text"
+        },
+        {
+          "metric": "keyboardVisible",
+          "format": "flag"
+        }
+      ],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-06-08-line-break-select",
+      "chapterID": "ch06-keyboard",
+      "availability": "public",
+      "actionKind": "shortcut",
+      "shortcutIDs": [
+        "soft_break",
+        "select_text"
+      ],
+      "gestureSpecID": null,
+      "startStateID": "start-ch6",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [
+        {
+          "number": 1,
+          "x": 0.5,
+          "y": 0.8,
+          "labelKey": "help.guidebook.callout.guide-06-08-line-break-select.1"
+        },
+        {
+          "number": 2,
+          "x": 0.6,
+          "y": 0.8,
+          "labelKey": "help.guidebook.callout.guide-06-08-line-break-select.2"
+        }
+      ],
+      "metrics": {
+        "before": {
+          "subtitleText": "Good morning everyone",
+          "editMode": "text"
+        },
+        "after": {
+          "subtitleText": "Good morning\neveryone",
+          "editMode": "text"
+        }
+      },
+      "metricsToCapture": [
+        "subtitleText",
+        "editMode"
+      ],
+      "changeChipSpecs": [
+        {
+          "metric": "subtitleText",
+          "format": "text"
+        }
+      ],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-06-09-delete",
+      "chapterID": "ch06-keyboard",
+      "availability": "public",
+      "actionKind": "shortcut",
+      "shortcutIDs": [
+        "delete_subtitle"
+      ],
+      "gestureSpecID": null,
+      "startStateID": "start-ch6",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [
+        {
+          "number": 1,
+          "x": 0.45,
+          "y": 0.66,
+          "labelKey": "help.guidebook.callout.guide-06-09-delete.1"
+        }
+      ],
+      "metrics": {
+        "before": {
+          "subtitleCount": 6,
+          "undoDepth": 0
+        },
+        "after": {
+          "subtitleCount": 5,
+          "undoDepth": 1
+        }
+      },
+      "metricsToCapture": [
+        "subtitleCount",
+        "undoDepth",
+        "subtitleText"
+      ],
+      "changeChipSpecs": [
+        {
+          "metric": "subtitleCount"
+        },
+        {
+          "metric": "undoDepth"
+        }
+      ],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-06-10-shift-split",
+      "chapterID": "ch06-keyboard",
+      "availability": "public",
+      "actionKind": "shortcut",
+      "shortcutIDs": [
+        "slice",
+        "confirm_cancel"
+      ],
+      "gestureSpecID": null,
+      "startStateID": "start-ch6",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [
+        {
+          "number": 1,
+          "x": 0.5,
+          "y": 0.4,
+          "labelKey": "help.guidebook.callout.guide-06-10-shift-split.1"
+        },
+        {
+          "number": 2,
+          "x": 0.5,
+          "y": 0.47,
+          "labelKey": "help.guidebook.callout.guide-06-10-shift-split.2"
+        }
+      ],
+      "metrics": {
+        "before": {
+          "subtitleCount": 6,
+          "popupOpen": 0,
+          "undoDepth": 0
+        },
+        "after": {
+          "subtitleCount": 6,
+          "popupOpen": 1,
+          "undoDepth": 0
+        }
+      },
+      "metricsToCapture": [
+        "subtitleCount",
+        "popupOpen",
+        "undoDepth"
+      ],
+      "changeChipSpecs": [
+        {
+          "metric": "popupOpen",
+          "format": "flag"
+        }
+      ],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-06-11-merge-overwrite-keys",
+      "chapterID": "ch06-keyboard",
+      "availability": "public",
+      "actionKind": "shortcut",
+      "shortcutIDs": [
+        "merge_neighbor",
+        "overwrite_neighbor",
+        "overwrite_neighbor_chord",
+        "popup_navigation"
+      ],
+      "gestureSpecID": null,
+      "startStateID": "start-ch6",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [
+        {
+          "number": 1,
+          "x": 0.5,
+          "y": 0.4,
+          "labelKey": "help.guidebook.callout.guide-06-11-merge-overwrite-keys.1"
+        },
+        {
+          "number": 2,
+          "x": 0.5,
+          "y": 0.52,
+          "labelKey": "help.guidebook.callout.guide-06-11-merge-overwrite-keys.2"
+        }
+      ],
+      "metrics": {
+        "before": {
+          "subtitleCount": 6,
+          "popupOpen": 0,
+          "undoDepth": 0
+        },
+        "after": {
+          "subtitleCount": 6,
+          "popupOpen": 1,
+          "undoDepth": 0
+        }
+      },
+      "metricsToCapture": [
+        "subtitleCount",
+        "popupOpen",
+        "undoDepth"
+      ],
+      "changeChipSpecs": [
+        {
+          "metric": "popupOpen",
+          "format": "flag"
+        }
+      ],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-06-12-adjust-boundaries",
+      "chapterID": "ch06-keyboard",
+      "availability": "public",
+      "actionKind": "shortcut",
+      "shortcutIDs": [
+        "adjust_start",
+        "adjust_end"
+      ],
+      "gestureSpecID": null,
+      "startStateID": "start-ch6",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [
+        {
+          "number": 1,
+          "x": 0.4,
+          "y": 0.66,
+          "labelKey": "help.guidebook.callout.guide-06-12-adjust-boundaries.1"
+        },
+        {
+          "number": 2,
+          "x": 0.6,
+          "y": 0.66,
+          "labelKey": "help.guidebook.callout.guide-06-12-adjust-boundaries.2"
+        }
+      ],
+      "metrics": {
+        "before": {
+          "subtitleStartFrame": 120,
+          "subtitleEndFrame": 180,
+          "undoDepth": 0
+        },
+        "after": {
+          "subtitleStartFrame": 121,
+          "subtitleEndFrame": 179,
+          "undoDepth": 2
+        }
+      },
+      "metricsToCapture": [
+        "subtitleStartFrame",
+        "subtitleEndFrame",
+        "undoDepth"
+      ],
+      "changeChipSpecs": [
+        {
+          "metric": "subtitleStartFrame"
+        },
+        {
+          "metric": "subtitleEndFrame"
+        },
+        {
+          "metric": "undoDepth"
+        }
+      ],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-06-13-undo-redo",
+      "chapterID": "ch06-keyboard",
+      "availability": "public",
+      "actionKind": "shortcut",
+      "shortcutIDs": [
+        "undo_redo"
+      ],
+      "gestureSpecID": null,
+      "startStateID": "start-ch6",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [
+        {
+          "number": 1,
+          "x": 0.45,
+          "y": 0.66,
+          "labelKey": "help.guidebook.callout.guide-06-13-undo-redo.1"
+        }
+      ],
+      "metrics": {
+        "before": {
+          "undoDepth": 1,
+          "redoDepth": 0,
+          "subtitleCount": 5
+        },
+        "after": {
+          "undoDepth": 0,
+          "redoDepth": 1,
+          "subtitleCount": 6
+        }
+      },
+      "metricsToCapture": [
+        "undoDepth",
+        "redoDepth",
+        "subtitleCount"
+      ],
+      "changeChipSpecs": [
+        {
+          "metric": "undoDepth"
+        },
+        {
+          "metric": "redoDepth"
+        },
+        {
+          "metric": "subtitleCount"
+        }
+      ],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-06-14-remap",
+      "chapterID": "ch06-keyboard",
+      "availability": "public",
+      "actionKind": "menu",
+      "shortcutIDs": [],
+      "gestureSpecID": null,
+      "startStateID": "start-ch6",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [
+        {
+          "number": 1,
+          "x": 0.82,
+          "y": 0.14,
+          "labelKey": "help.guidebook.callout.guide-06-14-remap.1"
+        },
+        {
+          "number": 2,
+          "x": 0.5,
+          "y": 0.4,
+          "labelKey": "help.guidebook.callout.guide-06-14-remap.2"
+        }
+      ],
+      "metrics": {
+        "before": {
+          "popupOpen": 0,
+          "overrideCount": 0
+        },
+        "after": {
+          "popupOpen": 1,
+          "overrideCount": 1
+        }
+      },
+      "metricsToCapture": [
+        "popupOpen",
+        "overrideCount"
+      ],
+      "changeChipSpecs": [
+        {
+          "metric": "popupOpen",
+          "format": "flag"
+        },
+        {
+          "metric": "overrideCount"
+        }
+      ],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-07-01-select-clip",
+      "chapterID": "ch07-clips",
+      "availability": "public",
+      "actionKind": "tap",
+      "shortcutIDs": [],
+      "gestureSpecID": null,
+      "startStateID": "start-ch7",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "clipCount",
+        "selectedClipIndex",
+        "playheadFrame"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-07-02-split-clip",
+      "chapterID": "ch07-clips",
+      "availability": "public",
+      "actionKind": "gesture",
+      "shortcutIDs": [
+        "split_clip"
+      ],
+      "gestureSpecID": "help-touch-widget-slide-12",
+      "startStateID": "start-ch7",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "clipCount",
+        "cutCount",
+        "undoDepth"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-07-03-merge-clips",
+      "chapterID": "ch07-clips",
+      "availability": "public",
+      "actionKind": "gesture",
+      "shortcutIDs": [],
+      "gestureSpecID": "help-touch-widget-slide-12",
+      "startStateID": "start-ch7",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "clipCount",
+        "cutCount",
+        "undoDepth"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-07-04-trim-clip",
+      "chapterID": "ch07-clips",
+      "availability": "public",
+      "actionKind": "gesture",
+      "shortcutIDs": [
+        "trim_clip_to_playhead"
+      ],
+      "gestureSpecID": null,
+      "startStateID": "start-ch7",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "clipCount",
+        "clipDurationFrames",
+        "undoDepth"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-07-05-reorder",
+      "chapterID": "ch07-clips",
+      "availability": "public",
+      "actionKind": "tap",
+      "shortcutIDs": [
+        "move_clip"
+      ],
+      "gestureSpecID": null,
+      "startStateID": "start-ch7",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "clipCount",
+        "clipOrder",
+        "undoDepth"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-07-06-dissolve",
+      "chapterID": "ch07-clips",
+      "availability": "public",
+      "actionKind": "tap",
+      "shortcutIDs": [],
+      "gestureSpecID": null,
+      "startStateID": "start-ch7",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "transitionCount",
+        "clipCount",
+        "popupOpen"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-07-07-align-cuts",
+      "chapterID": "ch07-clips",
+      "availability": "public",
+      "actionKind": "tap",
+      "shortcutIDs": [],
+      "gestureSpecID": null,
+      "startStateID": "start-ch7",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "subtitleStartFrame",
+        "subtitleEndFrame",
+        "cutCount",
+        "undoDepth"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-07-08-silence-cuts",
+      "chapterID": "ch07-clips",
+      "availability": "public",
+      "actionKind": "tap",
+      "shortcutIDs": [],
+      "gestureSpecID": null,
+      "startStateID": "start-ch7",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "clipCount",
+        "cutCount",
+        "silenceRowCount",
+        "undoDepth"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-08-01-add-marker",
+      "chapterID": "ch08-markers",
+      "availability": "public",
+      "actionKind": "tap",
+      "shortcutIDs": [
+        "toggle_marker"
+      ],
+      "gestureSpecID": null,
+      "startStateID": "start-ch8",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "markerCount",
+        "popupOpen"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-08-02-jump-markers",
+      "chapterID": "ch08-markers",
+      "availability": "public",
+      "actionKind": "shortcut",
+      "shortcutIDs": [
+        "jump_marker"
+      ],
+      "gestureSpecID": null,
+      "startStateID": "start-ch8",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "markerCount",
+        "playheadFrame"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-08-03-chapters",
+      "chapterID": "ch08-markers",
+      "availability": "public",
+      "actionKind": "menu",
+      "shortcutIDs": [],
+      "gestureSpecID": null,
+      "startStateID": "start-ch8",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "markerCount",
+        "chapterCount",
+        "popupOpen"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-09-01-text-style",
+      "chapterID": "ch09-style",
+      "availability": "public",
+      "actionKind": "menu",
+      "shortcutIDs": [],
+      "gestureSpecID": null,
+      "startStateID": "start-ch9",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "popupOpen",
+        "styleFontName",
+        "styleFontSize"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-09-02-border-shadow",
+      "chapterID": "ch09-style",
+      "availability": "public",
+      "actionKind": "tap",
+      "shortcutIDs": [],
+      "gestureSpecID": null,
+      "startStateID": "start-ch9",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "styleBorderOn",
+        "styleShadowOn"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-09-03-background",
+      "chapterID": "ch09-style",
+      "availability": "public",
+      "actionKind": "tap",
+      "shortcutIDs": [],
+      "gestureSpecID": null,
+      "startStateID": "start-ch9",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "styleBackgroundOn",
+        "styleBackgroundOpacity"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-09-04-speaker-style",
+      "chapterID": "ch09-style",
+      "availability": "public",
+      "actionKind": "tap",
+      "shortcutIDs": [],
+      "gestureSpecID": null,
+      "startStateID": "start-ch9",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "speakerCount",
+        "speakerStyleCount"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-09-05-avatars",
+      "chapterID": "ch09-style",
+      "availability": "public",
+      "actionKind": "tap",
+      "shortcutIDs": [],
+      "gestureSpecID": null,
+      "startStateID": "start-ch9",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "avatarCount",
+        "speakerCount",
+        "popupOpen"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-10-01-save-srt",
+      "chapterID": "ch10-export",
+      "availability": "public",
+      "actionKind": "menu",
+      "shortcutIDs": [],
+      "gestureSpecID": null,
+      "startStateID": "start-ch10",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "exportedFileKind",
+        "exportedFileCount",
+        "popupOpen"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-10-02-webvtt",
+      "chapterID": "ch10-export",
+      "availability": "public",
+      "actionKind": "menu",
+      "shortcutIDs": [],
+      "gestureSpecID": null,
+      "startStateID": "start-ch10",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "exportedFileKind",
+        "exportedFileCount"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-10-03-transparent-mov",
+      "chapterID": "ch10-export",
+      "availability": "public",
+      "actionKind": "menu",
+      "shortcutIDs": [],
+      "gestureSpecID": null,
+      "startStateID": "start-ch10",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "exportedFileKind",
+        "exportedFileCount",
+        "popupOpen"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-10-04-full-video",
+      "chapterID": "ch10-export",
+      "availability": "public",
+      "actionKind": "menu",
+      "shortcutIDs": [],
+      "gestureSpecID": null,
+      "startStateID": "start-ch10",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "exportedFileKind",
+        "exportedFileCount",
+        "popupOpen"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-10-05-speed-cut",
+      "chapterID": "ch10-export",
+      "availability": "public",
+      "actionKind": "menu",
+      "shortcutIDs": [],
+      "gestureSpecID": null,
+      "startStateID": "start-ch10",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "exportedFileKind",
+        "exportedFileCount",
+        "cutCount"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-10-06-fcpxml",
+      "chapterID": "ch10-export",
+      "availability": "public",
+      "actionKind": "menu",
+      "shortcutIDs": [],
+      "gestureSpecID": null,
+      "startStateID": "start-ch10",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "exportedFileKind",
+        "exportedFileCount",
+        "popupOpen"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-10-07-luma",
+      "chapterID": "ch10-export",
+      "availability": "public",
+      "actionKind": "menu",
+      "shortcutIDs": [],
+      "gestureSpecID": null,
+      "startStateID": "start-ch10",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "exportedFileKind",
+        "exportedFileCount",
+        "popupOpen"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-10-08-save-reopen",
+      "chapterID": "ch10-export",
+      "availability": "public",
+      "actionKind": "menu",
+      "shortcutIDs": [],
+      "gestureSpecID": null,
+      "startStateID": "start-ch10",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "projectSaved",
+        "recentProjectCount",
+        "subtitleCount",
+        "clipCount"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-10-09-project-transfer",
+      "chapterID": "ch10-export",
+      "availability": "public",
+      "actionKind": "menu",
+      "shortcutIDs": [],
+      "gestureSpecID": null,
+      "startStateID": "start-ch10",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "exportedFileKind",
+        "exportedFileCount",
+        "recentProjectCount"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-11-01-queue-add",
+      "chapterID": "ch11-advanced",
+      "availability": "public",
+      "actionKind": "menu",
+      "shortcutIDs": [],
+      "gestureSpecID": null,
+      "startStateID": "start-ch11",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "queueItemCount",
+        "popupOpen"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-11-02-queue-run",
+      "chapterID": "ch11-advanced",
+      "availability": "public",
+      "actionKind": "tap",
+      "shortcutIDs": [],
+      "gestureSpecID": null,
+      "startStateID": "start-ch11",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "queueItemCount",
+        "queueCompletedCount",
+        "exportedFileCount"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-11-03-translation",
+      "chapterID": "ch11-advanced",
+      "availability": "public",
+      "actionKind": "menu",
+      "shortcutIDs": [],
+      "gestureSpecID": null,
+      "startStateID": "start-ch11",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "translationTrackCount",
+        "popupOpen",
+        "subtitleCount"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-11-04-correction-notes",
+      "chapterID": "ch11-advanced",
+      "availability": "public",
+      "actionKind": "menu",
+      "shortcutIDs": [],
+      "gestureSpecID": null,
+      "startStateID": "start-ch11",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "correctionRuleCount",
+        "subtitleText",
+        "undoDepth",
+        "popupOpen"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-11-05-proofreading",
+      "chapterID": "ch11-advanced",
+      "availability": "public",
+      "actionKind": "tap",
+      "shortcutIDs": [],
+      "gestureSpecID": null,
+      "startStateID": "start-ch11",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "subtitleText",
+        "popupOpen",
+        "undoDepth"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-11-06-voice-input",
+      "chapterID": "ch11-advanced",
+      "availability": "public",
+      "actionKind": "menu",
+      "shortcutIDs": [],
+      "gestureSpecID": null,
+      "startStateID": "start-ch11",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "popupOpen",
+        "subtitleCount",
+        "selectedSubtitleIndex"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-11-08-script-record",
+      "chapterID": "ch11-advanced",
+      "availability": "public",
+      "actionKind": "menu",
+      "shortcutIDs": [],
+      "gestureSpecID": null,
+      "startStateID": "start-ch11",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "subtitleCount",
+        "voiceRecordingCount",
+        "voiceRecordingState"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-11-09-voice-script-nav",
+      "chapterID": "ch11-advanced",
+      "availability": "beta",
+      "actionKind": "tap",
+      "shortcutIDs": [],
+      "gestureSpecID": null,
+      "startStateID": "start-ch11",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "selectedSubtitleIndex",
+        "voiceRecordingState"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-11-10-noise-filter",
+      "chapterID": "ch11-advanced",
+      "availability": "public",
+      "actionKind": "tap",
+      "shortcutIDs": [],
+      "gestureSpecID": null,
+      "startStateID": "start-ch11",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "noiseFilterOn",
+        "popupOpen",
+        "analysisProgress"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-12-01-settings",
+      "chapterID": "ch12-support",
+      "availability": "public",
+      "actionKind": "menu",
+      "shortcutIDs": [],
+      "gestureSpecID": null,
+      "startStateID": "start-ch12",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "popupOpen",
+        "themeId",
+        "settingsCategory"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-12-02-troubleshoot",
+      "chapterID": "ch12-support",
+      "availability": "public",
+      "actionKind": "menu",
+      "shortcutIDs": [],
+      "gestureSpecID": null,
+      "startStateID": "start-ch12",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "popupOpen",
+        "cacheBytes"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    },
+    {
+      "id": "guide-12-03-legal",
+      "chapterID": "ch12-support",
+      "availability": "public",
+      "actionKind": "menu",
+      "shortcutIDs": [],
+      "gestureSpecID": null,
+      "startStateID": "start-ch12",
+      "beforeImage": null,
+      "afterImage": null,
+      "callouts": [],
+      "metrics": {
+        "before": {},
+        "after": {}
+      },
+      "metricsToCapture": [
+        "popupOpen"
+      ],
+      "changeChipSpecs": [],
+      "captureStatus": "placeholder"
+    }
+  ]
+}

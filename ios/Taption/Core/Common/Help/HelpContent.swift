@@ -49,8 +49,10 @@ enum HelpGuideSection: String, CaseIterable {
         }
     }
 
+    /// Slide 19 (move the playback menu) was removed with the playback-widget
+    /// move gesture, so its number stays unused.
     private static let specialSlideIDs: Set<String> = Set(
-        ([8, 9] + Array(17...34)).map { "help-touch-widget-slide-\($0)" }
+        ([8, 9] + Array(17...34).filter { $0 != 19 }).map { "help-touch-widget-slide-\($0)" }
     )
 
     // Localizable.strings is generated independently of the Help metadata.
@@ -64,7 +66,8 @@ enum HelpGuideSection: String, CaseIterable {
                 ("help-main-menu-\($0.rawValue)", "help-main-menu.\($0.rawValue)")
             }
         case "help-touch-widget":
-            keys = (1...34).map { ("help-touch-widget-slide-\($0)", "helpTouchWidgetSlide\($0)") }
+            keys = (1...34).filter { $0 != 19 }
+                .map { ("help-touch-widget-slide-\($0)", "helpTouchWidgetSlide\($0)") }
         case "help-timeline-segments":
             keys = (1...8).map { ("help-timeline-segments-slide-\($0)", "helpTimelineSegmentsSlide\($0)") }
         case "help-clip-cut-editing":
@@ -357,11 +360,6 @@ enum HelpGestureAnimationPolicy {
             slideID: "help-touch-widget-slide-18",
             action: .playbackTargetMode,
             durationSeconds: 1.5
-        ),
-        HelpGestureAnimationSpec(
-            slideID: "help-touch-widget-slide-19",
-            action: .playbackMenuMove,
-            durationSeconds: 2
         ),
         HelpGestureAnimationSpec(
             slideID: "help-touch-widget-slide-20",
@@ -947,14 +945,14 @@ enum HelpContent {
                 ),
                 (
                     imageName: "help_speech_vad_options",
-                    description: "VAD의 노이즈 필터에서 WebRTC APM 노이즈 감소를 0으로 설정하면 꺼지고 1~10이면 켜집니다. Taption Clear Voice는 자체 스위치와 레벨을 유지하며, 둘 다 켜면 WebRTC APM 다음에 적용됩니다. 음성 필터 적용은 선택만 저장하고 실제 처리는 VAD 시작 또는 모두 시작을 누를 때 시작됩니다. 필터 오디오는 인식과 내보내기에 사용할 파생본으로 따로 저장되며 원본은 그대로 유지됩니다."
+                    description: "VAD의 노이즈 필터에서 WebRTC APM 노이즈 감소를 0으로 설정하면 꺼지고 1~10이면 켜집니다. FINALiER Clear Voice는 자체 스위치와 레벨을 유지하며, 둘 다 켜면 WebRTC APM 다음에 적용됩니다. 음성 필터 적용은 선택만 저장하고 실제 처리는 VAD 시작 또는 모두 시작을 누를 때 시작됩니다. 필터 오디오는 인식과 내보내기에 사용할 파생본으로 따로 저장되며 원본은 그대로 유지됩니다."
                 )
             ]
         ),
         topic(
             id: "help-style-export",
             title: "6. 스타일과 내보내기",
-            summary: "자막과 화자 아바타를 꾸민 뒤 결과물을 내보냅니다. 파일 앱의 Taption Studio › Avatars에서 Templates·BuiltIn 시트를 확인하고, Talking과 Expression에 같은 파일명의 1800 × 1800 PNG를 넣어 아바타를 자동 등록할 수 있습니다.",
+            summary: "자막과 화자 아바타를 꾸민 뒤 결과물을 내보냅니다. 파일 앱의 FINALiER › Avatars에서 Templates·BuiltIn 시트를 확인하고, Talking과 Expression에 같은 파일명의 1800 × 1800 PNG를 넣어 아바타를 자동 등록할 수 있습니다.",
             slides: [
                 (
                     imageName: "help_style_text_tab",
@@ -981,15 +979,15 @@ enum HelpContent {
         topic(
             id: "help-privacy-policy",
             title: "Privacy Policy",
-            summary: "How Taption Studio handles local project data, Apple services, optional model downloads, diagnostics, and support.",
+            summary: "How FINALiER handles local project data, Apple services, optional model downloads, diagnostics, and support.",
             slides: [
                 (
                     imageName: nil,
-                    description: "Effective date and controller\nEffective date: the date this version is first released publicly on the App Store. Controller / seller: Yongyeon Yu. Privacy contact: builday365@gmail.com. Taption Studio is offered worldwide through the App Store. No separate public-facing business address is provided; privacy and rights requests are accepted by email. This policy covers Taption Studio only."
+                    description: "Effective date and controller\nEffective date: the date this version is first released publicly on the App Store. Controller / seller: Yongyeon Yu. Privacy contact: builday365@gmail.com. FINALiER is offered worldwide through the App Store. No separate public-facing business address is provided; privacy and rights requests are accepted by email. This policy covers FINALiER only."
                 ),
                 (
                     imageName: nil,
-                    description: "Scope and local-first summary\nTaption Studio is a local-first subtitle editor for iPad and iPhone. This policy applies only to the Studio product and app. The app can open media and subtitle files, edit them, and save project data locally. The current app does not create a Taption account or sign-in profile."
+                    description: "Scope and local-first summary\nFINALiER is a local-first subtitle editor for iPad and iPhone. This policy applies only to the Studio product and app. The app can open media and subtitle files, edit them, and save project data locally. The current app does not create a FINALiER account or sign-in profile."
                 ),
                 (
                     imageName: nil,
@@ -1001,7 +999,7 @@ enum HelpContent {
                 ),
                 (
                     imageName: nil,
-                    description: "Apple services and network recipients\nPhotos or Files actions may retrieve an item from an Apple-managed location, including an iCloud-hosted asset, when you select it. Explicit exports or shares send the selected file or package to the app or recipient you choose. Taption does not control copies retained by Apple or that recipient."
+                    description: "Apple services and network recipients\nPhotos or Files actions may retrieve an item from an Apple-managed location, including an iCloud-hosted asset, when you select it. Explicit exports or shares send the selected file or package to the app or recipient you choose. FINALiER does not control copies retained by Apple or that recipient."
                 ),
                 (
                     imageName: nil,
@@ -1009,11 +1007,11 @@ enum HelpContent {
                 ),
                 (
                     imageName: nil,
-                    description: "Purchases, advertising and analytics\nTaption Studio is sold as a paid app. This release has no in-app purchase, subscription, advertising, ad SDK, or ATT/ad-consent flow. The App Store product, entitlement state, and any future premium behavior must match this statement before release."
+                    description: "Purchases, advertising and analytics\nFINALiER is sold as a paid app. This release has no in-app purchase, subscription, advertising, ad SDK, or ATT/ad-consent flow. The App Store product, entitlement state, and any future premium behavior must match this statement before release."
                 ),
                 (
                     imageName: nil,
-                    description: "Diagnostics and support\nDiagnostics remain on the device by default. If you consent to email a problem report, the app creates a sanitized gzip attachment containing up to 1 MB before compression from the previous 24 hours and addresses it to Taption Support through Apple Mail. The app deletes its temporary attachment after the Mail composer closes and removes abandoned app-owned copies after 24 hours. After sending, the mail provider and recipient may retain copies under their policies. Privacy contact and deletion requests: builday365@gmail.com."
+                    description: "Diagnostics and support\nDiagnostics remain on the device by default. If you consent to email a problem report, the app creates a sanitized gzip attachment containing up to 1 MB before compression from the previous 24 hours and addresses it to FINALiER Support through Apple Mail. The app deletes its temporary attachment after the Mail composer closes and removes abandoned app-owned copies after 24 hours. After sending, the mail provider and recipient may retain copies under their policies. Privacy contact and deletion requests: builday365@gmail.com."
                 ),
                 (
                     imageName: nil,
@@ -1028,11 +1026,11 @@ enum HelpContent {
         topic(
             id: "help-open-source-licenses",
             title: "Open Source Notices",
-            summary: "Read the complete third-party license, attribution, patent, and model notices bundled with Taption.",
+            summary: "Read the complete third-party license, attribution, patent, and model notices bundled with FINALiER.",
             slides: [
                 (
                     imageName: nil,
-                    description: "Original notice browser\nChoose a bundled component to read every notice file included for that component. Only release-reviewed, commercially compatible components with all required files are shown. Release components: dav1d 1.5.2; libwebm 1.0.0.32; libvpx 1.15.2; Opus 1.5.2; Argmax OSS 1.0.0; FluidAudio 0.15.5. Apple frameworks, Taption code, test-only dependencies, and separate external encoder EH9K4M2Q7V are not listed here."
+                    description: "Original notice browser\nChoose a bundled component to read every notice file included for that component. Only release-reviewed, commercially compatible components with all required files are shown. Release components: dav1d 1.5.2; libwebm 1.0.0.32; libvpx 1.15.2; Opus 1.5.2; Argmax OSS 1.0.0; FluidAudio 0.15.5. Apple frameworks, FINALiER code, test-only dependencies, and separate external encoder EH9K4M2Q7V are not listed here."
                 )
             ]
         )

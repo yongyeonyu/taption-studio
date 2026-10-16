@@ -122,8 +122,7 @@ enum HelpTutorialCatalog {
         ], shortcutIDs: ["step_frame", "jump_playback_boundary"]),
         descriptor("help-tutorial-09-playback-nav", .navigate, [
             "help-touch-widget-slide-17",
-            "help-touch-widget-slide-18",
-            "help-touch-widget-slide-19"
+            "help-touch-widget-slide-18"
         ], shortcutIDs: ["move_subtitle"]),
 
         // 3. Create subtitles.
