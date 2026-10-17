@@ -102,6 +102,18 @@ struct SubtitleEditorMarkerPreviewPopupView: View {
             measuredContentHeight = nextHeight
         }
         .accessibilityElement(children: .combine)
+        // CMP015C-D A11Y-16: the preview opens the marker memo on tap, so it
+        // is announced and activated as a button.
+        .accessibilityAddTraits(marker != nil ? .isButton : [])
+        .accessibilityHint(
+            marker != nil
+                ? appUILocalization.subtitleEditorA11yText(.markerHint)
+                : ""
+        )
+        .accessibilityAction {
+            guard marker != nil else { return }
+            onTap()
+        }
         .accessibilityIdentifier("popup.subtitle_editor_marker_preview")
     }
 

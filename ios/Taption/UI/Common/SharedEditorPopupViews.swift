@@ -15,6 +15,7 @@ struct CompactPopupSegmentedControl<Item: Hashable>: View {
     let onSelect: (Item) -> Void
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.appUILocalization) private var appUILocalization
 
     var body: some View {
         HStack(spacing: TaptionDesignMetrics.microSpacing) {
@@ -88,6 +89,15 @@ struct CompactPopupSegmentedControl<Item: Hashable>: View {
                         )
                     }
                 }
+                // CMP015C-D A11Y-24: the crown overlay carries no text for assistive
+                // technology, so a locked tab says "Premium" as its value.
+                .accessibilityValue(
+                    showsPremiumBadge(item)
+                        ? appUILocalization.text(
+                            AppUIStrings.settingsSubtitleSaveFormatPremiumLockedTitle
+                        )
+                        : ""
+                )
                 .accessibilityAddTraits(isSelected ? [.isSelected] : [])
                 .accessibilityIdentifier(accessibilityIdentifier(item))
             }

@@ -150,6 +150,11 @@ struct SubtitleProofreadingPopupView: View {
         )
         .shadow(color: .black.opacity(0.22), radius: 12, y: 4)
         .accessibilityElement(children: .contain)
+        // CMP015C-D A11Y-13: a modal card that the escape gesture dismisses.
+        .accessibilityAddTraits(.isModal)
+        .accessibilityAction(.escape) {
+            onDismiss()
+        }
         .accessibilityIdentifier("popup.subtitle_proofreading")
     }
 

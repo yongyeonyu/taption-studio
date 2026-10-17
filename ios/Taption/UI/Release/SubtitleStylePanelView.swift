@@ -399,6 +399,9 @@ struct SubtitleStylePopupView: View {
                         .onTapGesture {
                             cancelAndDismiss()
                         }
+                        // CMP015C-D A11Y-18: the scrim tap that discards is
+                        // for touch only; the card exposes it as a named action.
+                        .accessibilityHidden(true)
 
                     VStack(spacing: 20) {
                         Text(uiText("Save changes?"))
@@ -407,6 +410,7 @@ struct SubtitleStylePopupView: View {
                                 weight: .semibold
                             ))
                             .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
+                            .accessibilityAddTraits(.isHeader)
 
                         Button(action: {
                             onSetSubtitleSaveFormat(draftSubtitleSaveFormat)
@@ -434,6 +438,29 @@ struct SubtitleStylePopupView: View {
                     .padding(20)
                     .frame(width: 240)
                     .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
+                    // Discard (what the scrim does) and keep editing have no
+                    // visible button, so assistive technology gets them as
+                    // actions instead. Escape keeps the edits: it never
+                    // discards.
+                    .accessibilityElement(children: .contain)
+                    .accessibilityAddTraits(.isModal)
+                    .accessibilityAction(
+                        named: Text(
+                            appUILocalization.subtitleEditorA11yText(.saveConfirmDiscard)
+                        )
+                    ) {
+                        cancelAndDismiss()
+                    }
+                    .accessibilityAction(
+                        named: Text(
+                            appUILocalization.subtitleEditorA11yText(.saveConfirmKeepEditing)
+                        )
+                    ) {
+                        isSaveConfirmationPresented = false
+                    }
+                    .accessibilityAction(.escape) {
+                        isSaveConfirmationPresented = false
+                    }
                 }
                 .zIndex(100)
                 .offset(y: -placement.sanitizedKeyboardHeight / 2)
@@ -990,6 +1017,10 @@ struct SubtitleStylePopupView: View {
                 .labelsHidden()
                 .frame(width: 30, height: 30)
                 .taptionButtonFamilyLayoutNeutralHitTarget(.compactStep, visibleHeight: 30)
+                // CMP015C-D A11Y-17: the hidden picker label is the row title,
+                // and the current color is its value.
+                .accessibilityLabel(title)
+                .accessibilityValue(selection.wrappedValue.uppercased())
                 .accessibilityIdentifier("picker.subtitle_style.color.palette")
 
                 Text(selection.wrappedValue.uppercased())
@@ -1070,6 +1101,19 @@ struct SubtitleStylePopupView: View {
                             .buttonStyle(.plain)
                             .frame(minHeight: TaptionControlMetrics.minimumTouchTargetHeight)
                             .contentShape(Rectangle())
+                            // The ring that marks the current swatch is a stroke
+                            // change only; the trait carries it for everyone else.
+                            .accessibilityLabel(
+                                appUILocalization.subtitleEditorA11yText(
+                                    .swatchLabel,
+                                    ["hex": hex.replacingOccurrences(of: "#", with: "").uppercased()]
+                                )
+                            )
+                            .accessibilityAddTraits(
+                                selection.wrappedValue.uppercased() == hex.uppercased()
+                                    ? .isSelected
+                                    : []
+                            )
                             .accessibilityIdentifier("button.subtitle_style.color.\(hex.replacingOccurrences(of: "#", with: ""))")
                         }
                     }

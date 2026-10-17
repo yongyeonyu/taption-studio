@@ -441,12 +441,12 @@ struct SubtitleEditorRowView: View, Equatable {
             .presentationCompactAdaptation(.popover)
         }
         .accessibilityIdentifier("row.subtitle_segment.\(displayIndex)")
-        .accessibilityValue(
-            SubtitleListAutoHighlight.rowAccessibilityValue(
-                isActive: isActive,
-                isOverlapping: isTimingOverlapping
-            )
-        )
+        // CMP015C-D A11Y-01: the raw English "ok / active / overlap" value is
+        // gone. The state is spoken in the UI language, and the row's own text
+        // element (`subtitleRowAccessibilityElement`) carries the same value. It
+        // still starts with the English word "active" for the playhead row so
+        // the device UI lane that identifies that row keeps working.
+        .accessibilityValue(accessibilityRowValue)
         .taptionConfirmationMenu(
             appUILocalization.text(AppUIStrings.segmentContextMenuSplitTitle),
             isPresented: $isContextActionDialogPresented,

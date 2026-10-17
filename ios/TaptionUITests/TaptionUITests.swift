@@ -2235,7 +2235,11 @@ final class TaptionUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["label.video.filename"].waitForExistence(timeout: 15), "Missing video filename")
         XCTAssertTrue(app.descendants(matching: .any)["button.trackpad.zoom_in"].waitForExistence(timeout: 5), "Missing trackpad zoom-in button")
         XCTAssertTrue(app.descendants(matching: .any)["button.trackpad.special.playback"].waitForExistence(timeout: 5), "Missing trackpad special play/pause button")
-        XCTAssertTrue(app.buttons["Del"].waitForExistence(timeout: 5), "Missing silence-row delete button")
+        XCTAssertTrue(
+            app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "button.silence_segment_delete.")).firstMatch
+                .waitForExistence(timeout: 5),
+            "Missing silence-row delete button"
+        )
         XCTAssertFalse(
             app.descendants(matching: .any)
                 .matching(NSPredicate(format: "identifier BEGINSWITH %@", "button.silence_segment_add."))
@@ -2278,7 +2282,11 @@ final class TaptionUITests: XCTestCase {
         )
 
         XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing screen.editor")
-        XCTAssertTrue(app.buttons["Del"].waitForExistence(timeout: 5), "Missing silence-row Del button")
+        XCTAssertTrue(
+            app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "button.silence_segment_delete.")).firstMatch
+                .waitForExistence(timeout: 5),
+            "Missing silence-row Del button"
+        )
         let circularAddButton = app.buttons["Add subtitle"].firstMatch
         XCTAssertTrue(
             circularAddButton.waitForExistence(timeout: 5),

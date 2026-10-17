@@ -697,6 +697,7 @@ struct SubtitleEditorScrollbarView: UIViewRepresentable {
     let onScrollRequest: (CGFloat) -> Void
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.appUILocalization) private var appUILocalization
 
     func makeUIView(context: Context) -> ScrollbarTouchView {
         let view = ScrollbarTouchView()
@@ -711,6 +712,9 @@ struct SubtitleEditorScrollbarView: UIViewRepresentable {
         uiView.contentOffsetY = contentOffsetY
         uiView.onScrollRequest = onScrollRequest
         uiView.scrollDriver = scrollDriver
+        // CMP015C-D A11Y-05: label and value speak the UI language.
+        uiView.accessibilityLocalization = appUILocalization
+        uiView.accessibilityLabel = appUILocalization.subtitleEditorA11yText(.scrollbarLabel)
         // The thumb is UIKit, so the theme has to be pushed in on every update
         // or it would keep whatever hue it was born with across theme switches.
         uiView.thumbColor = UIColor(editorInterfaceSettings.palette.infoAccentColor)
@@ -760,6 +764,9 @@ struct SubtitleEditorScrollbarView: UIViewRepresentable {
             }
         }
         var onScrollRequest: ((CGFloat) -> Void)?
+        /// Pushed from the SwiftUI environment by `updateUIView`; init runs
+        /// without one, so it starts at the English source.
+        var accessibilityLocalization: AppUILocalization = .english
         var scrollDriver: SubtitleEditorScrollDriver? {
             didSet {
                 scrollDriver?.onScrollOffsetChangedForScrollbar = { [weak self] offsetY in
@@ -778,7 +785,7 @@ struct SubtitleEditorScrollbarView: UIViewRepresentable {
             super.init(frame: frame)
             isAccessibilityElement = true
             accessibilityIdentifier = "scrollbar.subtitle_editor"
-            accessibilityLabel = "Subtitle editor scrollbar"
+            accessibilityLabel = AppUILocalization.english.subtitleEditorA11yText(.scrollbarLabel)
             accessibilityTraits = .adjustable
             backgroundColor = .clear
             clipsToBounds = false
@@ -884,7 +891,10 @@ struct SubtitleEditorScrollbarView: UIViewRepresentable {
             let progress = effectiveMaximumContentOffset > 0
                 ? min(max(0, contentOffsetY / effectiveMaximumContentOffset), 1)
                 : 0
-            accessibilityValue = "\(Int(progress * 100)) percent"
+            accessibilityValue = SubtitleEditorRowAccessibility.scrollbarValue(
+                accessibilityLocalization,
+                progress: Double(progress)
+            )
         }
 
         private var effectiveViewportHeight: CGFloat {

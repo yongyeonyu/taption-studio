@@ -711,7 +711,14 @@ struct SubtitleEditorPanelView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("panel.subtitle_editor")
-        .accessibilityValue(allowsEditing ? "Editing enabled" : "Read only. Zoom to the triangle scale to edit")
+        // CMP015C-D A11Y-06: localized. The English text is unchanged because
+        // the UI lanes read this value as their editing gate.
+        .accessibilityValue(
+            SubtitleEditorRowAccessibility.panelStatus(
+                appUILocalization,
+                allowsEditing: allowsEditing
+            )
+        )
         // `usesEditModeRowPresentation` flips exactly at the normal↔editing
         // boundary, so it is this list's own mode-transition edge.
         .uiSurfaceVisibilityCheck(
@@ -1504,14 +1511,39 @@ struct SubtitleEditorPanelView: View {
                     .onTapGesture {
                         onSelectSubtitle(segment.id)
                     }
+                    // CMP015C-D A11Y-03: the read-only overview keeps one
+                    // readable, selectable element per row (number, time,
+                    // text, state) instead of an anonymous "Select subtitle
+                    // row" rectangle.
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(AppUIStrings.selectSubtitleRowTitle)
-                    .accessibilityValue(
-                        SubtitleListAutoHighlight.rowAccessibilityValue(
-                            isActive: isActive,
-                            isOverlapping: isOverlapping
+                    .accessibilityLabel(
+                        readOnlyRowAccessibilityLabel(
+                            for: segment,
+                            displayIndex: displayIndex
                         )
                     )
+                    .accessibilityValue(
+                        SubtitleEditorRowAccessibility.rowValue(
+                            appUILocalization,
+                            state: SubtitleEditorRowAccessibility.RowState(
+                                isActive: isActive,
+                                isOverlapping: isOverlapping,
+                                isLowConfidence: lowConfidenceSubtitleIDs.contains(segment.id),
+                                hasUnsavedChange:
+                                    unsavedSubtitleChanges.hasTimingHighlight(for: segment.id)
+                                    || unsavedSubtitleChanges.hasTextChange(for: segment.id)
+                            )
+                        ) ?? ""
+                    )
+                    .accessibilityHint(
+                        appUILocalization.subtitleEditorA11yText(.rowHint)
+                    )
+                    .accessibilityAddTraits(
+                        isSelected ? [.isButton, .isSelected] : [.isButton]
+                    )
+                    .accessibilityAction {
+                        onSelectSubtitle(segment.id)
+                    }
                     .accessibilityIdentifier("row.subtitle_segment.\(displayIndex)")
             }
         }
@@ -1520,6 +1552,29 @@ struct SubtitleEditorPanelView: View {
         // that currently owns the overlay.
         .zIndex(segment.id == highlightFullTextOverlaySubtitleID ? 1 : 0)
         .id(segment.id)
+    }
+
+    private func readOnlyRowAccessibilityLabel(
+        for segment: SubtitleSegment,
+        displayIndex: Int
+    ) -> String {
+        let format = editorInterfaceSettings.subtitleTimeDisplayFormat
+        return SubtitleEditorRowAccessibility.rowLabel(
+            appUILocalization,
+            displayIndex: displayIndex,
+            startText: SubtitleEditorRowAccessibility.timeText(
+                seconds: segment.start,
+                fps: timelineMarkersFPS,
+                format: format
+            ),
+            endText: SubtitleEditorRowAccessibility.timeText(
+                seconds: segment.end,
+                fps: timelineMarkersFPS,
+                format: format
+            ),
+            text: segment.text,
+            isGap: segment.isGap
+        )
     }
 
     /// Owner (07-29) 1-E: the highlighted subtitle's markers, capped by
@@ -1653,6 +1708,9 @@ struct SubtitleEditorPanelView: View {
                 Color.clear
                     .contentShape(Rectangle())
                     .onTapGesture { proofreadingCoordinator.dismiss() }
+                    // CMP015C-D A11Y-13: a decorative scrim, not a control.
+                    // The popup's own close button and escape action dismiss.
+                    .accessibilityHidden(true)
 
                 RoundedRectangle(
                     cornerRadius: TaptionDesignMetrics.microCornerRadius,
@@ -1997,6 +2055,7 @@ struct SubtitleEditorPanelView: View {
         .animation(.easeOut(duration: 0.12), value: isSpeakerFilterMenuPresented)
         .accessibilityLabel(appUILocalization.text(AppUIStrings.subtitleSpeakerFilterTitle))
         .accessibilityValue(speakerFilterMenuLabelText)
+        .accessibilityHint(appUILocalization.subtitleEditorA11yText(.filterHint))
         .accessibilityIdentifier("menu.subtitle_editor.speaker_filter")
     }
 
@@ -2042,6 +2101,13 @@ struct SubtitleEditorPanelView: View {
         }
         .frame(width: 156)
         .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
+        // CMP015C-D A11Y-11: the open filter is a modal group that the
+        // VoiceOver escape gesture (and a Switch Control dismiss) can close.
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isModal)
+        .accessibilityAction(.escape) {
+            isSpeakerFilterMenuPresented = false
+        }
         .background {
             speakerFilterPopoverFrameReporter
         }
@@ -2085,7 +2151,18 @@ struct SubtitleEditorPanelView: View {
             .padding(.vertical, 8)
         }
         .buttonStyle(.plain)
-        .accessibilityValue(count.formatted())
+        // The visible row holds the title and the count as two texts, so the
+        // default label spoke the count and the value repeated it. Name the
+        // option once, give the count as the value, and mark the current one
+        // by trait instead of by the checkmark glyph alone.
+        .accessibilityLabel(title)
+        .accessibilityValue(
+            appUILocalization.subtitleEditorA11yText(
+                .filterOptionValue,
+                ["count": count.formatted()]
+            )
+        )
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier(
             isSelected
                 ? "button.subtitle_editor.speaker_filter.current"
@@ -2206,6 +2283,7 @@ struct SubtitleEditorPanelView: View {
             .buttonStyle(.plain)
             .contentShape(Circle())
             .accessibilityLabel(appUILocalization.text(AppUIStrings.closeSubtitlesButtonTitle))
+            .accessibilityHint(appUILocalization.subtitleEditorA11yText(.closeHint))
             .accessibilityIdentifier("button.subtitle_editor.close_subtitles")
         }
     }
@@ -2309,6 +2387,7 @@ struct SubtitleEditorPanelView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(appUILocalization.text(AppUIStrings.subtitleSearchTitle))
+        .accessibilityHint(appUILocalization.subtitleEditorA11yText(.searchHint))
         .accessibilityIdentifier("button.subtitle_editor.search")
     }
 
@@ -2414,11 +2493,30 @@ struct SubtitleEditorPanelView: View {
         }
         .onChange(of: searchQuery) { _, _ in bulkEditStatusMessage = nil }
         .onChange(of: searchToolsMode) { _, _ in bulkEditStatusMessage = nil }
+        // CMP015C-D A11Y-12: say how many subtitles match once typing pauses,
+        // so a screen-reader user hears the result without reading the list.
+        .task(id: searchQuery) {
+            guard hasQuery, activeToolsMode != .cleanup else { return }
+            try? await Task.sleep(nanoseconds: 700_000_000)
+            guard !Task.isCancelled else { return }
+            AccessibilityNotification.Announcement(
+                matches.isEmpty
+                    ? appUILocalization.text(AppUIStrings.subtitleSearchNoResults)
+                    : appUILocalization.bulkEditCopy(
+                        .searchFoundSummary,
+                        ["count": "\(matches.count)"]
+                    )
+            ).post()
+        }
         .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
         .padding(.horizontal, 6)
         .padding(.top, 6)
         .zIndex(70)
         .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isModal)
+        .accessibilityAction(.escape) {
+            dismissSearch()
+        }
         .accessibilityIdentifier("overlay.subtitle_editor.search")
     }
 
@@ -2494,6 +2592,19 @@ struct SubtitleEditorPanelView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(
+            appUILocalization.subtitleEditorA11yText(
+                .searchResultLabel,
+                [
+                    "number": "\(match.displayNumber)",
+                    "time": match.timeLabel,
+                    "snippet": match.snippet
+                ]
+            )
+        )
+        .accessibilityHint(
+            appUILocalization.subtitleEditorA11yText(.searchResultHint)
+        )
         .accessibilityIdentifier("button.subtitle_editor.search.result")
     }
 

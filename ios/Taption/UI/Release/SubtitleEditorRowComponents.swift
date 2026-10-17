@@ -449,10 +449,25 @@ extension SubtitleEditorRowView {
                                     isEditing: isEditingText
                                 )
                             )
+                            // CMP015C-D A11Y-14: the text view names its subtitle.
+                            // Proofreading suggestions stay the UIKit custom
+                            // actions set by `SubtitleMultilineTextInputView`.
+                            .accessibilityLabel(
+                                appUILocalization.subtitleEditorA11yText(
+                                    .textFieldLabel,
+                                    ["number": "\(displayIndex)"]
+                                )
+                            )
+                            .accessibilityHint(
+                                appUILocalization.subtitleEditorA11yText(.textFieldHint)
+                            )
                             .accessibilityIdentifier("field.subtitle_segment_text.\(displayIndex)")
                     } else {
                         ZStack(alignment: .leading) {
-                            subtitleEditorDisplayText
+                            // CMP015C-D A11Y-01/02: the lines are one element that
+                            // names the whole row, carries the selected state and
+                            // offers the double-tap menu's commands as actions.
+                            subtitleRowAccessibilityElement(subtitleEditorDisplayText)
                             .accessibilityIdentifier("label.subtitle_segment_text.\(displayIndex)")
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .contentShape(Rectangle())
@@ -556,6 +571,11 @@ extension SubtitleEditorRowView {
                     isEnabled: allowsContentEditing
                         && (selectionChromeRole == .selected || selectionChromeRole == .overlapSelected),
                     accessibilityID: "button.subtitle_segment_delete.\(displayIndex)",
+                    accessibilityLabelText: SubtitleEditorRowAccessibility.deleteLabel(
+                        appUILocalization,
+                        displayIndex: displayIndex,
+                        isSilence: false
+                    ),
                     action: {
                         onDeleteRow(segment.id)
                     }
@@ -625,23 +645,33 @@ extension SubtitleEditorRowView {
                         case .first:
                             isMarkerDeleteDialogPresented = true
                         case .second:
-                            guard let frame = SubtitleRowMarkerPresentationPolicy.primaryMarkerFrame(
-                                forMarkerFrames: markerFramesInSegment
-                            ) else { return }
-                            AutomationLogger.shared.log(
-                                "timeline_marker_flag_tapped",
-                                fields: [
-                                    "frame": .int(frame),
-                                    "marker_count_in_segment": .int(markerFramesInSegment.count),
-                                    "subtitle_index": .int(displayIndex)
-                                ]
-                            )
-                            onMarkerFlagTap(frame)
+                            activateMarkerFlag()
                         }
                     }
             )
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(appUILocalization.text(AppUIStrings.subtitleRowMarkerFlagTitle))
+            // CMP015C-D A11Y-09: the flag is a button for assistive technology
+            // too. Activation opens the memo (the tap); the long press that
+            // opens the delete confirmation is the named action.
+            .accessibilityValue(
+                SubtitleEditorRowAccessibility.markerValue(
+                    appUILocalization,
+                    count: markerFramesInSegment.count
+                )
+            )
+            .accessibilityHint(
+                appUILocalization.subtitleEditorA11yText(.markerHint)
+            )
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction {
+                activateMarkerFlag()
+            }
+            .accessibilityAction(
+                named: Text(appUILocalization.text(AppUIStrings.segmentContextMenuDeleteMarkerTitle))
+            ) {
+                isMarkerDeleteDialogPresented = true
+            }
             .accessibilityIdentifier("button.subtitle_segment_marker_flag.\(displayIndex)")
         }
     }
@@ -678,6 +708,9 @@ extension SubtitleEditorRowView {
             // caption instead of beside a 14pt triangle.
             .accessibilityLabel(
                 appUILocalization.text(AppUIStrings.showSubtitleWarningsAccessibilityTitle)
+            )
+            .accessibilityHint(
+                appUILocalization.subtitleEditorA11yText(.warningHint)
             )
             .accessibilityValue(
                 warningDetails
@@ -853,7 +886,10 @@ extension SubtitleEditorRowView {
                             timeTagTextCell(startText)
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel(AppUIStrings.selectSubtitleRowTitle)
+                        .accessibilityLabel(
+                            appUILocalization.subtitleEditorA11yText(.silenceStartLabel)
+                        )
+                        .accessibilityValue(startText)
                         .accessibilityIdentifier("button.subtitle_gap_start_select.\(displayIndex)")
                     }
 
@@ -870,7 +906,10 @@ extension SubtitleEditorRowView {
                             }
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel(AppUIStrings.selectSubtitleRowTitle)
+                        .accessibilityLabel(
+                            appUILocalization.subtitleEditorA11yText(.silenceEndLabel)
+                        )
+                        .accessibilityValue(endText)
                         .accessibilityIdentifier("button.subtitle_gap_end_select.\(displayIndex)")
                     }
                 }
@@ -931,6 +970,11 @@ extension SubtitleEditorRowView {
                 SubtitleEditorCircularDeleteButton(
                     isEnabled: selectionChromeRole == .selected || selectionChromeRole == .overlapSelected,
                     accessibilityID: "button.silence_segment_delete.\(displayIndex)",
+                    accessibilityLabelText: SubtitleEditorRowAccessibility.deleteLabel(
+                        appUILocalization,
+                        displayIndex: displayIndex,
+                        isSilence: true
+                    ),
                     action: { onDeleteSilenceSegment(segment) }
                 )
             }
@@ -952,7 +996,22 @@ extension SubtitleEditorRowView {
         // second term the tap fell through to the row background, which
         // selects the row and explains the owner's nine dead taps exactly.
         .allowsHitTesting(allowsContentEditing || allowsTimeTagInteraction)
-        .accessibilityLabel(AppUIStrings.selectSubtitleRowTitle)
+        // CMP015C-D A11Y-04: the button edits the timing; it never merely
+        // "selects the row". The value carries both times even when the tag
+        // shows only the start.
+        .accessibilityLabel(
+            appUILocalization.subtitleEditorA11yText(.timeEditLabel)
+        )
+        .accessibilityValue(
+            SubtitleEditorRowAccessibility.timeRangeValue(
+                appUILocalization,
+                startText: accessibilityStartText,
+                endText: accessibilityEndText
+            )
+        )
+        .accessibilityHint(
+            appUILocalization.subtitleEditorA11yText(.timeEditHint)
+        )
         .accessibilityIdentifier("button.subtitle_segment_select.\(displayIndex)")
     }
 
@@ -1441,12 +1500,10 @@ struct SubtitleEditorRowWarningPopover: View {
         )
         .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
         .presentationBackground(Color.clear)
+        // CMP015C-D A11Y-10: `.combine` already reads every title and detail;
+        // a second `accessibilityValue` with the same text made VoiceOver say
+        // each reason twice.
         .accessibilityElement(children: .combine)
-        .accessibilityValue(
-            localizedDiagnostics
-                .map { "\($0.title). \($0.detail)" }
-                .joined(separator: "\n")
-        )
         .accessibilityIdentifier("popover.subtitle_warning")
     }
 
@@ -1599,7 +1656,15 @@ private struct SubtitleEditorCircularAddButton: View {
         // The state is exposed rather than hidden behind `.disabled`: a refused
         // tap has to be able to reach `performAction` so it can be logged with
         // its reason instead of silently doing nothing.
-        .accessibilityValue(state.rawValue)
+        .accessibilityValue(
+            SubtitleEditorRowAccessibility.addButtonValue(
+                appUILocalization,
+                state: state
+            ) ?? ""
+        )
+        .accessibilityHint(
+            appUILocalization.subtitleEditorA11yText(.addHint)
+        )
         .accessibilityIdentifier(accessibilityID)
     }
 
@@ -1618,6 +1683,7 @@ private struct SubtitleEditorCircularAddButton: View {
 private struct SubtitleEditorCircularDeleteButton: View {
     let isEnabled: Bool
     let accessibilityID: String
+    let accessibilityLabelText: String
     let action: () -> Void
 
     @Environment(\.appUILocalization) private var appUILocalization
@@ -1654,8 +1720,13 @@ private struct SubtitleEditorCircularDeleteButton: View {
         }
         .buttonStyle(.plain)
         .disabled(!isEnabled)
-        .accessibilityLabel(
-            appUILocalization.text(AppUIStrings.silenceSegmentDeleteTitle)
+        // CMP015C-D A11Y-07: "Del" named neither the row nor the thing it
+        // deletes. A dimmed button now says why it is dimmed.
+        .accessibilityLabel(accessibilityLabelText)
+        .accessibilityHint(
+            isEnabled
+                ? ""
+                : appUILocalization.subtitleEditorA11yText(.deleteSelectFirstHint)
         )
         .accessibilityIdentifier(accessibilityID)
     }
@@ -1779,6 +1850,9 @@ struct SubtitleRowSpeakerBadgeButton: View {
             displayName
                 ?? slot.map { appUILocalization.text($0.name) }
                 ?? appUILocalization.text(SpeakerPresentation.noneLabel)
+        )
+        .accessibilityHint(
+            appUILocalization.subtitleEditorA11yText(.speakerHint)
         )
         .accessibilityIdentifier("button.subtitle_row.speaker_badge.\(displayIndex).\(lineIndex)")
     }

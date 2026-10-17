@@ -43,12 +43,15 @@ struct SubtitleStyleFooterExportPopupView: View {
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
+    @Environment(\.accessibilityReduceMotion) private var accessibilityReduceMotion
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
             editorInterfaceSettings.palette.overlayScrim
                 .ignoresSafeArea()
                 .onTapGesture(perform: onDismiss)
+                // CMP015C-D A11Y-20: decorative; the close button dismisses.
+                .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: TaptionPopupMetrics.sectionSpacing) {
                 HStack(spacing: TaptionPopupMetrics.sectionSpacing) {
@@ -67,6 +70,7 @@ struct SubtitleStyleFooterExportPopupView: View {
                             weight: .semibold
                         ))
                         .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                        .accessibilityAddTraits(.isHeader)
 
                     Spacer(minLength: 4)
 
@@ -84,7 +88,7 @@ struct SubtitleStyleFooterExportPopupView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(appUILocalization.text(
-                        AppUIStrings.subtitleStyleCancelTitle
+                        AppUIStrings.chapterExportCloseTitle
                     ))
                 }
 
@@ -105,8 +109,14 @@ struct SubtitleStyleFooterExportPopupView: View {
             .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
             .padding(.leading, ProjectMenuPopupPlacement.leadingInset)
             .padding(.bottom, ProjectMenuPopupPlacement.bottomInset)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
+            .transition(
+                accessibilityReduceMotion
+                    ? .opacity
+                    : .move(edge: .bottom).combined(with: .opacity)
+            )
             .accessibilityElement(children: .contain)
+            .accessibilityAddTraits(.isModal)
+            .accessibilityAction(.escape, onDismiss)
             .accessibilityIdentifier("menu.subtitle_style.footer_export")
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

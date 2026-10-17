@@ -14,6 +14,8 @@ extension SubtitleStylePopupView {
                 .onTapGesture {
                     isPresetOverlayPresented = false
                 }
+                // CMP015C-D A11Y-19: decorative; the Done button closes.
+                .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
@@ -23,6 +25,7 @@ extension SubtitleStylePopupView {
                             weight: .semibold
                         ))
                         .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
+                        .accessibilityAddTraits(.isHeader)
                     Spacer()
                     Button(uiText("Done")) {
                         isPresetOverlayPresented = false
@@ -90,6 +93,10 @@ extension SubtitleStylePopupView {
             .padding(.horizontal, 16)
         }
         .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isModal)
+        .accessibilityAction(.escape) {
+            isPresetOverlayPresented = false
+        }
         .accessibilityIdentifier("overlay.subtitle_style.presets")
     }
 
@@ -163,6 +170,12 @@ extension SubtitleStylePopupView {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(
+                appUILocalization.subtitleEditorA11yText(
+                    .presetApplyLabel,
+                    ["name": preset.name]
+                )
+            )
             .accessibilityIdentifier("button.subtitle_style.presets.apply")
 
             Button {
@@ -184,7 +197,12 @@ extension SubtitleStylePopupView {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(uiText("Delete preset"))
+            .accessibilityLabel(
+                appUILocalization.subtitleEditorA11yText(
+                    .presetDeleteLabel,
+                    ["name": preset.name]
+                )
+            )
             .accessibilityIdentifier("button.subtitle_style.presets.delete")
         }
     }
@@ -228,6 +246,10 @@ extension SubtitleStylePopupView {
         } catch {
             presetErrorMessage =
                 AppUIStrings.subtitleStylePresetSaveFailedMessage
+            // CMP015C-D A11Y-19: the red line appears without focus moving.
+            AccessibilityNotification.Announcement(
+                uiText(AppUIStrings.subtitleStylePresetSaveFailedMessage)
+            ).post()
         }
     }
 }
