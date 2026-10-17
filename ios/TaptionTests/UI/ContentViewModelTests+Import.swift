@@ -386,6 +386,157 @@ extension ContentViewModelTests {
         #expect(model.subtitles.first?.text != "Edited current project")
     }
 
+    private func writeTemporaryWebVTT(_ text: String, name: String = "import") throws -> URL {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("\(name)-\(UUID().uuidString).vtt")
+        try Data(text.utf8).write(to: url)
+        return url
+    }
+
+    @Test func webVTTImportLoadsCuesAndSpeakersClearsSRTTargetAndKeepsUndoOneStep() throws {
+        let url = try writeTemporaryWebVTT("""
+        WEBVTT
+
+        1
+        00:00:00.500 --> 00:00:01.500
+        <v Speaker 2>안녕하세요</v>
+
+        2
+        00:00:02.000 --> 00:00:03.000
+        Second cue
+        """)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let model = ContentViewModel(previewMode: false)
+        model.selectedSrtURL = URL(fileURLWithPath: "/tmp/prior-document.srt")
+
+        #expect(model.loadWebVTT(from: url))
+
+        #expect(model.subtitles.map(\.text) == ["안녕하세요", "Second cue"])
+        #expect(model.subtitles.map(\.start) == [0.5, 2.0])
+        #expect(model.subtitles.first?.speakerLineAssignments == [SpeakerPresentation.slots[1].id])
+        #expect(model.selectedSrtURL == nil)
+        #expect(model.statusMessage == WebVTTImportMessages.loaded(url.lastPathComponent, subtitleCount: 2))
+        // Import resets history; the first edit afterwards is exactly one Undo step.
+        #expect(model.subtitleEditHistory.undoCount == 0)
+        let segmentID = try #require(model.subtitles.last?.id)
+        model.updateSubtitleText(for: segmentID, to: "Edited")
+        #expect(model.subtitleEditHistory.undoCount == 1)
+        #expect(model.undoSubtitleEdit())
+        #expect(model.subtitles.map(\.text) == ["안녕하세요", "Second cue"])
+    }
+
+    @Test func webVTTImportFlushesAutosaveOfThePriorDocumentBeforeReplacingIt() async throws {
+        let recorder = AutomationEventRecorder()
+        let localProject = makeLocalProjectStore()
+        defer {
+            try? FileManager.default.removeItem(at: localProject.directory.deletingLastPathComponent())
+        }
+        let url = try writeTemporaryWebVTT("WEBVTT\n\n00:00.000 --> 00:01.000\nImported")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let backupDirectory = makeAutosaveDirectory()
+        defer { try? FileManager.default.removeItem(at: backupDirectory) }
+        let model = ContentViewModel(
+            previewMode: false,
+            localProjectStore: localProject.store,
+            subtitleAutosaveBackupStore: SubtitleAutosaveBackupStore(baseDirectoryURL: backupDirectory),
+            subtitleAutosaveDebounceInterval: 0,
+            automationLogger: { event, fields in recorder.append(event, fields: fields) }
+        )
+        model.selectedPhotoLibraryVideoIdentifier = "webvtt-autosave-fixture"
+        model.videoState = VideoPresentationState(
+            currentTime: 0, duration: 3, currentFrame: 0, totalFrames: 90,
+            fps: 30, resolution: CGSize(width: 1920, height: 1080), sourceName: "WebVTT Autosave.mov"
+        )
+        let subtitle = SubtitleSegment(index: 1, start: 0, end: 1.2, text: "Before edit")
+        model.subtitles = [subtitle]
+        model.resetSubtitleSaveBaseline()
+        model.updateSubtitleText(for: subtitle.id, to: "Edited before import")
+
+        #expect(model.loadWebVTT(from: url))
+        await waitForViewModelTasks(until: {
+            recorder.events.contains { $0.0 == "subtitle_autosave_backup_saved" }
+        })
+
+        #expect(model.subtitles.map(\.text) == ["Imported"])
+        #expect(recorder.events.contains { event, fields in
+            event == "subtitle_autosave_backup_saved"
+                && fields["reason"] == .string(ContentViewModel.SubtitleAutosaveTrigger.importReplace.rawValue)
+                && fields["status"] == .string("ok")
+        })
+        // The flush captured the prior document (one edited cue), not the import.
+        let saved = try #require(recorder.events.first { $0.0 == "subtitle_autosave_backup_saved" })
+        #expect(saved.1["changed_segment_count"] == .int(1))
+    }
+
+    @Test func invalidWebVTTKeepsCurrentProjectSelectionStyleAndUndo() throws {
+        let model = ContentViewModel(previewMode: true)
+        let segmentID = try #require(model.subtitles.first?.id)
+        model.updateSubtitleText(for: segmentID, to: "Edited current project")
+        let selectedSRT = URL(fileURLWithPath: "/tmp/current-project.srt")
+        let projectURL = URL(fileURLWithPath: "/tmp/current-project.finalier")
+        model.selectedSrtURL = selectedSRT
+        model.loadedAISSProjectURL = projectURL
+        let beforeSubtitles = model.subtitles
+        let beforeStyle = model.subtitleStyleSettings
+        let beforeUndoCount = model.subtitleEditHistory.undoCount
+
+        let malformedDocuments = [
+            "00:00.000 --> 00:01.000\nNo signature",
+            "WEBVTT\n\n00:00.000 --> 00:01.000\nValid first\n\n00:02.000 --> 00:xx.000\nBroken second",
+            "WEBVTT\n\n00:02.000 --> 00:01.000\nBackwards",
+            "WEBVTT\n\nNOTE nothing else\n"
+        ]
+        for document in malformedDocuments {
+            let url = try writeTemporaryWebVTT(document, name: "invalid")
+            defer { try? FileManager.default.removeItem(at: url) }
+
+            #expect(!model.loadWebVTT(from: url))
+            #expect(model.selectedSrtURL == selectedSRT)
+            #expect(model.loadedAISSProjectURL == projectURL)
+            #expect(model.subtitles == beforeSubtitles)
+            #expect(model.subtitleStyleSettings == beforeStyle)
+            #expect(model.subtitleEditHistory.undoCount == beforeUndoCount)
+            #expect(model.statusMessage == WebVTTImportMessages.failure(for: SRTDocumentPreview.LoadError.invalidSubtitles))
+        }
+        #expect(model.undoSubtitleEdit())
+    }
+
+    @Test func oversizedWebVTTFailsWithTheSRTLimitBeforeReplacingTheDocument() throws {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("oversized-\(UUID().uuidString).vtt")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try Data(repeating: 0x41, count: SRTDocumentPreview.maximumByteCount + 1).write(to: url)
+        let model = ContentViewModel(previewMode: true)
+        let priorSRT = URL(fileURLWithPath: "/tmp/prior-document.srt")
+        model.selectedSrtURL = priorSRT
+        let priorSubtitles = model.subtitles
+
+        #expect(!model.loadWebVTT(from: url))
+        #expect(model.selectedSrtURL == priorSRT)
+        #expect(model.subtitles == priorSubtitles)
+        #expect(model.statusMessage == WebVTTImportMessages.failure(for: SRTDocumentPreview.LoadError.tooLarge))
+    }
+
+    @Test func webVTTExportedByTheAppReimportsThroughTheFilePickerRoute() throws {
+        let source = ContentViewModel(previewMode: false)
+        source.subtitles = [
+            SubtitleSegment(index: 1, start: 0.25, end: 1.5, text: "One\nTwo", speakerLineAssignments: ["00", "01"]),
+            SubtitleSegment(index: 2, start: 2, end: 3, text: "Three & <four>")
+        ]
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("roundtrip-\(UUID().uuidString).vtt")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try Data(source.webVTTExportDocument.content.utf8).write(to: url)
+        let model = ContentViewModel(previewMode: false)
+
+        model.handleImportResult(.success([url]))
+
+        #expect(model.subtitles.map(\.text) == ["One\nTwo", "Three & <four>"])
+        #expect(model.subtitles.map(\.speakerLineAssignments) == source.subtitles.map(\.speakerLineAssignments))
+        #expect(model.subtitles.map(\.start) == [0.25, 2])
+        #expect(model.statusMessage == WebVTTImportMessages.loaded(url.lastPathComponent, subtitleCount: 2))
+    }
+
     @Test func loadingSRTInvalidatesPriorRecognitionGeneration() async throws {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("recognition-transition-\(UUID().uuidString).srt")
@@ -677,6 +828,10 @@ extension ContentViewModelTests {
         }
         if let srtType = UTType(filenameExtension: "srt") {
             #expect(model.openFileTypes.contains(srtType))
+        }
+        #expect(model.openFileTypes.contains(WebVTTExportDocument.contentType))
+        if let webVTTType = UTType(filenameExtension: "vtt") {
+            #expect(model.openFileTypes.contains(webVTTType))
         }
         // Third-party Final Cut Pro projects import into a new project; the
         // native package opens as a project.

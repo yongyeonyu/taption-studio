@@ -189,7 +189,7 @@ extension ContentViewModel {
                         "security_scope_files": .string(Self.fileListDescription(activeImportSecurityScopedURLs))
                     ]
                 )
-                handleImportedFiles(expandedURLs)
+                handleImportedFilesRoutingWebVTT(expandedURLs)
             case .failure(let error):
                 clearCompanionFolderImportState()
                 statusMessage = AppUIStrings.fileOpenFailed(error.localizedDescription)

@@ -61,13 +61,13 @@ enum SRTFormatter {
         TaptionSRTTimestampCodec.format(time)
     }
 
-    private nonisolated static func normalizedEndTime(_ end: TimeInterval, start: TimeInterval) -> TimeInterval {
+    nonisolated static func normalizedEndTime(_ end: TimeInterval, start: TimeInterval) -> TimeInterval {
         let clampedStart = max(0, start.isFinite ? start : 0)
         let clampedEnd = max(0, end.isFinite ? end : 0)
         return max(clampedEnd, clampedStart + 0.1)
     }
 
-    private nonisolated static func shouldFormat(_ segment: SubtitleSegment) -> Bool {
+    nonisolated static func shouldFormat(_ segment: SubtitleSegment) -> Bool {
         guard !segment.isGap,
               segment.end.isFinite,
               segment.end >= 0 else {

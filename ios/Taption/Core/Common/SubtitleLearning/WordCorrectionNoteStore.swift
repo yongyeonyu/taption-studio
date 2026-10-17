@@ -65,6 +65,10 @@ public nonisolated struct WordCorrectionNoteStore: Sendable {
         for rule in draft.rules {
             guard old[rule.contentKey] != rule else { continue }
             if let index = latest.rules.firstIndex(where: { $0.contentKey == rule.contentKey }) {
+                // A rule that is new in the draft (manual add, accepted suggestion or
+                // glossary import) never overwrites one that appeared concurrently;
+                // only edits of rules the draft started from replace the stored rule.
+                guard old[rule.contentKey] != nil else { continue }
                 latest.rules[index] = rule
             } else if WordCorrectionLearningPolicy.canAdd(rule, to: latest) {
                 latest.rules.append(rule)

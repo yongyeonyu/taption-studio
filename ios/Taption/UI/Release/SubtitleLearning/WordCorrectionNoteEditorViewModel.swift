@@ -10,6 +10,18 @@ final class WordCorrectionNoteEditorViewModel: ObservableObject {
     @Published var autoApplyAfterRecognition: Bool
     @Published var lastMessage: String?
     @Published private(set) var hasUnsavedChanges = false
+    /// Glossary file waiting for the user's Add/Cancel decision (`CMP-008`).
+    @Published private(set) var glossaryPreview: WordCorrectionGlossary.Preview?
+    @Published private(set) var glossaryStatus: GlossaryStatus?
+
+    /// Outcome of the last glossary action, rendered by the view.
+    enum GlossaryStatus: Equatable {
+        case added(count: Int, savedImmediately: Bool)
+        case importFailed(WordCorrectionGlossary.ImportError)
+        case exported(count: Int, skipped: Int)
+        case nothingToExport(skipped: Int)
+        case exportFailed
+    }
 
     private let store: WordCorrectionNoteStore
     private let directory: URL
@@ -19,6 +31,7 @@ final class WordCorrectionNoteEditorViewModel: ObservableObject {
     private var baselineNote: WordCorrectionNote
     private var baselineAutoApplyAfterRecognition: Bool
     private var acceptedDraftSuggestions: [WordCorrectionRule] = []
+    private var pendingGlossaryData: Data?
     private var suggestionRefreshTask: Task<Void, Never>?
     private var noteObserver: AnyCancellable?
 
@@ -117,6 +130,7 @@ final class WordCorrectionNoteEditorViewModel: ObservableObject {
             baselineNote = note
             baselineAutoApplyAfterRecognition = autoApplyAfterRecognition
             hasUnsavedChanges = false
+            clearGlossaryDraftState()
             if !savedAcceptances.isEmpty { dismissCurrent(savedAcceptances) }
             return true
         } catch {
@@ -133,6 +147,7 @@ final class WordCorrectionNoteEditorViewModel: ObservableObject {
         autoApplyAfterRecognition = baselineAutoApplyAfterRecognition
         hasUnsavedChanges = false
         lastMessage = nil
+        clearGlossaryDraftState()
         refreshSuggestions()
     }
 
@@ -161,6 +176,98 @@ final class WordCorrectionNoteEditorViewModel: ObservableObject {
 
     func dismissAllSuggestions() {
         dismissCurrent(suggestions)
+    }
+
+    // MARK: - Glossary import / export (CMP-008)
+
+    /// Reads a user-picked CSV/TXT file and shows a preview. Nothing is added yet.
+    func beginGlossaryImport(from url: URL) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        do {
+            let handle = try FileHandle(forReadingFrom: url)
+            defer { try? handle.close() }
+            let data = try handle.read(upToCount: WordCorrectionGlossary.maximumFileBytes + 1) ?? Data()
+            beginGlossaryImport(data: data)
+        } catch {
+            failGlossaryImport(.unreadable)
+        }
+    }
+
+    func beginGlossaryImport(data: Data) {
+        do {
+            let preview = try WordCorrectionGlossary.preview(data: data, against: note, defaultScope: language)
+            pendingGlossaryData = data
+            glossaryPreview = preview
+            glossaryStatus = nil
+        } catch let error as WordCorrectionGlossary.ImportError {
+            failGlossaryImport(error)
+        } catch {
+            failGlossaryImport(.unreadable)
+        }
+    }
+
+    func failGlossaryImport(_ error: WordCorrectionGlossary.ImportError) {
+        pendingGlossaryData = nil
+        glossaryPreview = nil
+        glossaryStatus = .importFailed(error)
+    }
+
+    func cancelGlossaryImport() {
+        pendingGlossaryData = nil
+        glossaryPreview = nil
+    }
+
+    /// Adds the previewed rules through the same path as a manual add: the draft
+    /// when the parent owns Save/Cancel, otherwise `WordCorrectionNoteStore.saveChanges`
+    /// (which re-admits each rule against the latest stored note). The file is
+    /// planned again against the current note first, so rules that became
+    /// duplicates or conflicts since the preview are not added.
+    func confirmGlossaryImport() {
+        guard let data = pendingGlossaryData else { return }
+        pendingGlossaryData = nil
+        glossaryPreview = nil
+        guard let fresh = try? WordCorrectionGlossary.preview(data: data, against: note, defaultScope: language),
+              !fresh.accepted.isEmpty else {
+            glossaryStatus = .added(count: 0, savedImmediately: !defersPersistence)
+            return
+        }
+        let previousNote = note
+        note.rules.append(contentsOf: fresh.accepted)
+        guard persist() else {
+            note = previousNote
+            return
+        }
+        let keys = Set(note.rules.map(\.contentKey))
+        let added = fresh.accepted.filter { keys.contains($0.contentKey) }.count
+        glossaryStatus = .added(count: added, savedImmediately: !defersPersistence)
+    }
+
+    /// The visible note (draft included) as a CSV glossary. The view presents the
+    /// file exporter and reports the outcome through `finishGlossaryExport`.
+    func makeGlossaryExport() -> WordCorrectionGlossary.Export? {
+        let export = WordCorrectionGlossary.export(note)
+        guard export.exportedCount > 0 else {
+            glossaryStatus = .nothingToExport(skipped: export.skippedCount)
+            return nil
+        }
+        return export
+    }
+
+    func finishGlossaryExport(_ export: WordCorrectionGlossary.Export, succeeded: Bool) {
+        glossaryStatus = succeeded
+            ? .exported(count: export.exportedCount, skipped: export.skippedCount)
+            : .exportFailed
+    }
+
+    func dismissGlossaryStatus() {
+        glossaryStatus = nil
+    }
+
+    private func clearGlossaryDraftState() {
+        pendingGlossaryData = nil
+        glossaryPreview = nil
+        glossaryStatus = nil
     }
 
     @discardableResult

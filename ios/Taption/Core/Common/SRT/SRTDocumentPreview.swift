@@ -82,13 +82,19 @@ nonisolated struct SRTDocumentPreview: Sendable {
         url.isFileURL && url.pathExtension.caseInsensitiveCompare("srt") == .orderedSame
     }
 
+    /// `.vtt` files share this bounded, coordinated reader (same byte limit and
+    /// decoder) but never the SRT preview route.
+    static func isWebVTT(_ url: URL) -> Bool {
+        url.isFileURL && url.pathExtension.caseInsensitiveCompare("vtt") == .orderedSame
+    }
+
     static func load(from url: URL) throws -> Self {
         guard supports(url) else { throw LoadError.unavailable }
         return try decode(readData(from: url), filename: url.lastPathComponent)
     }
 
     static func readData(from url: URL) throws -> Data {
-        guard supports(url) else { throw LoadError.unavailable }
+        guard supports(url) || isWebVTT(url) else { throw LoadError.unavailable }
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
         var result: Result<Data, Error>?

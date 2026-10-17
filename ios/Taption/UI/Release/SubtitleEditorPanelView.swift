@@ -168,6 +168,13 @@ struct SubtitleEditorPanelView: View {
     /// computed only while the overlay is open (see `searchOverlay`).
     @State private var searchQuery = ""
     @State private var isSearchPresented = false
+    /// CMP-001/CMP-002: search options, replacement text, the active tool row
+    /// and the last bulk-edit status line. Presentation state only; the
+    /// document is changed solely through `subtitleBulkTextEdit`.
+    @State private var searchOptions = SubtitleEditorSearchOptions.standard
+    @State private var replacementText = ""
+    @State private var searchToolsMode = SubtitleEditorSearchToolsMode.find
+    @State private var bulkEditStatusMessage: String?
     /// Local presentation only.  The source subtitle array is intentionally
     /// never filtered or re-indexed, which keeps edit/selection/playhead truth
     /// stable when a row is temporarily hidden and restored.
@@ -182,6 +189,7 @@ struct SubtitleEditorPanelView: View {
     @StateObject private var proofreadingScanCoordinator =
         SubtitleProofreadingScanCoordinator.shared
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.subtitleBulkTextEdit) private var subtitleBulkTextEdit
     @Environment(\.displayScale) private var displayScale
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
@@ -2306,7 +2314,11 @@ struct SubtitleEditorPanelView: View {
 
     private var searchOverlay: some View {
         let _ = logKeyboardLifecycleFunction()
-        let matches = SubtitleEditorSearchPolicy.matches(query: searchQuery, in: subtitles)
+        let matches = SubtitleEditorSearchPolicy.matches(
+            query: searchQuery,
+            options: searchOptions,
+            in: subtitles
+        )
             .filter { match in
                 guard let segment = subtitles.first(where: { $0.id == match.id }) else {
                     return false
@@ -2317,6 +2329,8 @@ struct SubtitleEditorPanelView: View {
                 )
             }
         let hasQuery = !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let offersBulkEditing = allowsEditing && subtitleBulkTextEdit.isAvailable
+        let activeToolsMode: SubtitleEditorSearchToolsMode = offersBulkEditing ? searchToolsMode : .find
         return VStack(spacing: 0) {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
@@ -2361,13 +2375,45 @@ struct SubtitleEditorPanelView: View {
             .padding(.horizontal, 12)
             .frame(height: 40)
 
-            if hasQuery {
+            SubtitleEditorSearchToolsBar(
+                options: $searchOptions,
+                mode: $searchToolsMode,
+                offersEditing: offersBulkEditing
+            )
+
+            if activeToolsMode == .replace {
+                SubtitleEditorReplaceBar(
+                    replacement: $replacementText,
+                    matchedCueCount: matches.count,
+                    onReplaceAll: { replaceInSearchResults(onlyCueIDs: Set(matches.map(\.id))) }
+                )
+            }
+
+            if let bulkEditStatusMessage {
+                SubtitleEditorBulkEditStatusLine(message: bulkEditStatusMessage)
+            }
+
+            if activeToolsMode == .cleanup {
                 Rectangle()
                     .fill(editorInterfaceSettings.palette.border)
                     .frame(height: 1)
-                searchResultsList(matches: matches)
+                SubtitleEditorCleanupPanel(
+                    subtitles: subtitles,
+                    subtitlesRevision: subtitlesRevision,
+                    onApply: applyTextCleanup
+                )
+            } else if hasQuery {
+                Rectangle()
+                    .fill(editorInterfaceSettings.palette.border)
+                    .frame(height: 1)
+                searchResultsList(
+                    matches: matches,
+                    offersReplace: activeToolsMode == .replace
+                )
             }
         }
+        .onChange(of: searchQuery) { _, _ in bulkEditStatusMessage = nil }
+        .onChange(of: searchToolsMode) { _, _ in bulkEditStatusMessage = nil }
         .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
         .padding(.horizontal, 6)
         .padding(.top, 6)
@@ -2377,7 +2423,10 @@ struct SubtitleEditorPanelView: View {
     }
 
     @ViewBuilder
-    private func searchResultsList(matches: [SubtitleEditorSearchMatch]) -> some View {
+    private func searchResultsList(
+        matches: [SubtitleEditorSearchMatch],
+        offersReplace: Bool
+    ) -> some View {
         if matches.isEmpty {
             Text(appUILocalization.text(AppUIStrings.subtitleSearchNoResults))
                 .font(.system(size: TaptionTypographyMetrics.metadataFontSize, weight: .regular))
@@ -2389,7 +2438,7 @@ struct SubtitleEditorPanelView: View {
             ScrollView(.vertical, showsIndicators: true) {
                 LazyVStack(spacing: 0) {
                     ForEach(matches) { match in
-                        searchResultRow(match)
+                        searchResultRow(match, offersReplace: offersReplace)
                         Rectangle()
                             .fill(editorInterfaceSettings.palette.border.opacity(0.5))
                             .frame(height: 1)
@@ -2403,7 +2452,24 @@ struct SubtitleEditorPanelView: View {
         }
     }
 
-    private func searchResultRow(_ match: SubtitleEditorSearchMatch) -> some View {
+    @ViewBuilder
+    private func searchResultRow(
+        _ match: SubtitleEditorSearchMatch,
+        offersReplace: Bool
+    ) -> some View {
+        if offersReplace {
+            HStack(spacing: 0) {
+                searchResultSelectionRow(match)
+                SubtitleEditorReplaceRowButton(displayNumber: match.displayNumber) {
+                    replaceInSearchResults(onlyCueIDs: [match.id])
+                }
+            }
+        } else {
+            searchResultSelectionRow(match)
+        }
+    }
+
+    private func searchResultSelectionRow(_ match: SubtitleEditorSearchMatch) -> some View {
         Button {
             onSelectSubtitle(match.id)
             dismissSearch()
@@ -2436,6 +2502,59 @@ struct SubtitleEditorPanelView: View {
         isSearchFieldFocused = false
         isSearchPresented = false
         searchQuery = ""
+        replacementText = ""
+        searchToolsMode = .find
+        bulkEditStatusMessage = nil
+    }
+
+    /// CMP-001: plans from the result rows on screen (`onlyCueIDs`, so a hidden
+    /// speaker-filtered row is never rewritten), then applies the immutable plan
+    /// as one text transaction. A cue edited after the plan is skipped.
+    private func replaceInSearchResults(onlyCueIDs: Set<UUID>?) {
+        let result = SubtitleEditorSearchPolicy.replacementPlan(
+            query: searchQuery,
+            replacement: replacementText,
+            options: searchOptions,
+            in: subtitles,
+            onlyCueIDs: onlyCueIDs
+        )
+        switch result {
+        case .failure(let rejection):
+            if rejection == .noChange {
+                publishBulkEditStatus(appUILocalization.bulkEditCopy(.replaceNoChange))
+            }
+        case .success(let plan):
+            publishBulkEditOutcome(subtitleBulkTextEdit.apply(plan.edits, kind: .findReplace))
+        }
+    }
+
+    /// CMP-002: applies only the rows the user left checked.
+    private func applyTextCleanup(_ edits: [SubtitleBulkTextEdit]) {
+        guard !edits.isEmpty else { return }
+        publishBulkEditOutcome(subtitleBulkTextEdit.apply(edits, kind: .textCleanup))
+    }
+
+    private func publishBulkEditOutcome(_ outcome: SubtitleBulkTextEditOutcome) {
+        let message: String
+        if outcome.appliedCount == 0 {
+            message = appUILocalization.bulkEditCopy(.bulkResultNone)
+        } else if outcome.skippedCount > 0 {
+            message = appUILocalization.bulkEditCopy(
+                .bulkResultSkipped,
+                ["count": "\(outcome.appliedCount)", "skipped": "\(outcome.skippedCount)"]
+            )
+        } else {
+            message = appUILocalization.bulkEditCopy(
+                .bulkResultDone,
+                ["count": "\(outcome.appliedCount)"]
+            )
+        }
+        publishBulkEditStatus(message)
+    }
+
+    private func publishBulkEditStatus(_ message: String) {
+        bulkEditStatusMessage = message
+        UIAccessibility.post(notification: .announcement, argument: message)
     }
 
     private func scrollToVisibleTarget(

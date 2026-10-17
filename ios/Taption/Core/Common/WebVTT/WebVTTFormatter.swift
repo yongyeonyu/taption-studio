@@ -36,7 +36,7 @@ enum WebVTTFormatter {
         return "\(index)\n\(start) --> \(end)\n\(payload.joined(separator: "\n"))"
     }
 
-    private nonisolated static func shouldFormat(_ segment: SubtitleSegment) -> Bool {
+    nonisolated static func shouldFormat(_ segment: SubtitleSegment) -> Bool {
         guard !segment.isGap, segment.end.isFinite, segment.end >= 0 else { return false }
         let text = normalizedLines(segment.text).joined(separator: "\n")
         return !text.isEmpty && text != "\u{200B}"
@@ -53,7 +53,7 @@ enum WebVTTFormatter {
         return max(clampedEnd, clampedStart + minimum)
     }
 
-    private nonisolated static func normalizedLines(_ value: String) -> [String] {
+    nonisolated static func normalizedLines(_ value: String) -> [String] {
         value
             .replacingOccurrences(of: "\r\n", with: "\n")
             .replacingOccurrences(of: "\r", with: "\n")

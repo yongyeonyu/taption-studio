@@ -521,6 +521,9 @@ final class ContentViewModel: ObservableObject {
     var statusLogProgressRequestIDByOperation: [String: UUID] = [:]
     @Published var isSRTExportPresented = false
     @Published var isWebVTTExportPresented = false
+    /// Transcript / QC report delivery (see `ContentViewModel+TextReportExport`).
+    @Published var isTextReportExportPresented = false
+    var textReportExportPayload: TextReportExportPayload?
     @Published var isSubtitleVideoExportPickerPresented = false
     @Published var isFCPXMLExportPickerPresented = false
     @Published var isLumaExportPickerPresented = false
@@ -2478,6 +2481,11 @@ final class ContentViewModel: ObservableObject {
         }
         if let srtType = UTType(filenameExtension: "srt") {
             result.append(srtType)
+        }
+        // WebVTT subtitles (import-only here; the same format is exported).
+        result.append(WebVTTExportDocument.contentType)
+        if let webVTTType = UTType(filenameExtension: "vtt") {
+            result.append(webVTTType)
         }
         // Third-party Final Cut Pro FCPXML is imported into a NEW project.
         if let fcpxmlType = UTType(filenameExtension: "fcpxml") {

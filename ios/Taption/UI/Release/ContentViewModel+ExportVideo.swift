@@ -463,7 +463,7 @@ extension ContentViewModel {
     ) {
         guard !blocksPersistenceForNLEClipReorder(silent: false) else { return }
         let normalizedSettings = styleSettings.normalized
-        if destination == .srt || destination == .webVTT {
+        if destination.isDirectSubtitleFileExport {
             if destination == .srt {
                 applySubtitleStyleSettings(normalizedSettings)
             }
@@ -474,10 +474,21 @@ extension ContentViewModel {
                     "status": .string("direct_subtitle_export")
                 ]
             )
-            if destination == .srt {
+            switch destination {
+            case .srt:
                 requestSubtitleSRTExport(requestSource: "main_footer_export_menu")
-            } else {
+            case .webVTT:
                 requestWebVTTExport()
+            case .transcriptText:
+                requestTranscriptExport(style: .plainText)
+            case .transcriptMarkdown:
+                requestTranscriptExport(style: .markdown)
+            case .qcReportCSV:
+                requestQCReportExport(format: .csv)
+            case .qcReportText:
+                requestQCReportExport(format: .plainText)
+            case .transparentMOV, .videoWithSubtitles, .smartCutVideo:
+                break
             }
             return
         }
@@ -553,9 +564,7 @@ extension ContentViewModel {
                 self.requestVideoWithSubtitlesExport(styleSettings: normalizedSettings)
             case .smartCutVideo:
                 self.requestSmartCutVideoExport()
-            case .srt:
-                return
-            case .webVTT:
+            case .srt, .webVTT, .transcriptText, .transcriptMarkdown, .qcReportCSV, .qcReportText:
                 return
             }
         }

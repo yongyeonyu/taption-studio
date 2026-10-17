@@ -127,6 +127,34 @@ set.
 - Formatter, model export and footer contract tests own direct proof. Safari
   subtitle-track playback is a separate simulator display gate.
 
+## Transcript, QC report and WebVTT import
+
+- `Core/Common/Transcript/TranscriptFormatter.swift` owns display-only TXT /
+  Markdown transcript text (gap and blank cues skipped, per-line speaker runs,
+  optional timecodes, same-speaker merging). `QCReportFormatter.swift` owns the
+  read-only QC CSV / text rows built from the existing per-cue lint findings
+  with the SRT export's cue numbers, end normalisation and timestamp codec.
+  Both consume the FPS-corrected snapshot and never write project state.
+- `UI/Release/TextReportExportDocument.swift` owns UTF-8 delivery and the
+  pending payload type; `ContentViewModel+TextReportExport.swift` owns the
+  request/completion state (`isTextReportExportPresented`,
+  `textReportExportPayload`, one `fileExporter` in `ContentView`). The payload
+  is formatted once per request and cleared on completion. The footer export
+  menu only routes four destinations to it; SRT/WebVTT/video routes and the SRT
+  save format are untouched.
+- `Core/Common/WebVTT/WebVTTParser.swift` owns bounded WebVTT reading: header,
+  cue ids and settings ignored, `NOTE`/`STYLE`/`REGION` ignored, `<v Name>`
+  mapped to speaker slots, entity decoding, optional hours. A malformed cue
+  rejects the whole file. `ContentViewModel+WebVTTImport.swift` validates the
+  parse first, then installs it through `replaceImportedSubtitles` like an SRT
+  (same 16 MB limit and decoder, frame quantisation, Undo reset, autosave
+  flush) and clears the SRT save target so a `.vtt` is never rewritten as SRT.
+  `SRTDocumentPreview.isWebVTT` only widens the shared bounded reader; the SRT
+  preview route stays SRT-only.
+- Proof: `WebVTTParserTests`, `TranscriptFormatterTests`,
+  `QCReportFormatterTests`, the import/save-export model tests and the footer
+  contract test. Files-provider and physical share-sheet proof are separate gates.
+
 ## Shared file and queue policy libraries
 
 - `TaptionFileSupportKit` owns filesystem change stamps, bounded streaming
@@ -531,6 +559,17 @@ media transfer remain prohibited.
 - `WordCorrectionNoteStore` serializes mutations and merges settings draft deltas
   with concurrent registrations. Conflicts and replacement chains are not admitted
   automatically. Legacy rules remain stored; automatic application uses word rules.
+- `WordCorrectionGlossary` (`CMP-008`) owns pure CSV/TXT `wrong,preferred[,language]`
+  parsing, the import preview (new, duplicate, rejected lines; phrase, substring,
+  deletion and conflict lines are reported, never applied) and the export of
+  lossless whole-word rules. It holds no state and never touches the store. The
+  editor view model keeps the pending file and merges previewed rules through
+  its existing draft: Settings Save/Cancel (`defersPersistence`) or
+  `WordCorrectionNoteStore.saveChanges`, which re-admits each rule against the
+  latest stored note and never overwrites a concurrently registered rule. Import
+  adds manual whole-word rules without learning evidence; queue runs keep their
+  frozen note. File pickers live in `WordCorrectionNoteEditorView`;
+  `WordCorrectionGlossaryDocument` is the export document only.
 - `WordCorrectionNoteEditorViewModel` owns accepted-rule drafts. Acceptance hides
   the suggestion only in the draft until parent commit succeeds; cancel, failed
   save and removal before commit preserve its durable observation evidence.
@@ -640,6 +679,41 @@ claim is admitted by this boundary alone.
   `updateSubtitleText` bridge, which remains the sole visible document,
   Undo and save owner. Timing, speaker/avatar metadata and every other row are
   unchanged.
+
+## Find and Replace and previewed text clean-up boundary (`CMP015C` B)
+
+- `Core/Engine/Policy/SubtitleEditorSearchPolicy.swift` owns search options
+  (case-sensitive, whole-word), the match rule, the immutable replacement plan
+  (`SubtitleTextReplacementPlan`, one `SubtitleBulkTextEdit` per changed cue) and
+  the shared `SubtitleBulkTextEdit` value. Whole word means no Unicode letter or
+  digit on either side, the same rule as Correction Notes word rules, so a
+  Hangul stem followed directly by a particle is not a whole-word hit. Matching
+  is canonical-equivalence aware (composed and decomposed Hangul match each
+  other, a query never matches half of a composed character). It is pure,
+  `nonisolated`, text-only and imports no UI framework.
+- `Core/Common/SubtitleLearning/SubtitleLintEngine+TextHygiene.swift` owns the
+  text-hygiene rule set (`SubtitleTextHygieneRule`) and proposals
+  (`SubtitleTextHygienePolicy`). Rules never change timing, ids, speakers or the
+  number of lines, skip gap rows, and are idempotent by construction. Whitespace
+  rules ship ON; the two punctuation rules (ellipsis form, line-end period/comma)
+  ship OFF until the owner reviews the style copy. No model, no network, and it
+  never runs on its own: only the clean-up panel invokes it.
+- `UI/Release/ContentViewModel+SubtitleBulkTextEdit.swift` owns the single
+  mutation seam `applySubtitleBulkTextEdits(_:kind:)` and the
+  `SubtitleBulkTextEditBridge` environment value. One call is one text
+  transaction and exactly one Undo step; a cue is rewritten only while its text
+  still equals the edit's `beforeText` (gap, composing, unknown, repeated and
+  stale cues are skipped, never overwritten); nothing is published or
+  registered when nothing applies. It never stages correction-note evidence and
+  logs counts only. `ContentViewModel` composes the seam but owns no search,
+  replacement or clean-up state.
+- `UI/Release/SubtitleEditorSearchReplaceControls.swift` and
+  `SubtitleBulkEditCopy.swift` own the overlay controls (option chips, replacement
+  field, per-row Replace, Replace All, the clean-up preview with per-row
+  checkboxes) and their `Language/screens/cmp_b.json` copy. Their state is
+  presentation-local to the search overlay and discarded when it closes.
+  Replace and Clean Up appear only when the document host injects the bridge and
+  editing is allowed; search options work without it.
 
 ## Target app composition
 

@@ -298,6 +298,106 @@ extension ContentViewModelTests {
         #expect(model.explicitProjectSaveTask == nil)
     }
 
+    @Test func footerTranscriptTextExportUsesVideoStemAndLeavesTheProjectAlone() {
+        let model = ContentViewModel(previewMode: false)
+        model.selectedVideoURL = URL(fileURLWithPath: "/tmp/Summer Trip 01.mp4")
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 0, end: 1, text: "Hello", speaker: "00"),
+            SubtitleSegment(index: 2, start: 1, end: 2, text: "Again", speaker: "00")
+        ]
+        let subtitlesBefore = model.subtitles
+        let undoBefore = model.subtitleEditHistory.undoCount
+        let saveFormatBefore = model.editorInterfaceSettings.subtitleSaveFormat
+
+        model.requestSubtitleStyleFooterExport(destination: .transcriptText, styleSettings: .desktopDefault)
+
+        #expect(model.isTextReportExportPresented)
+        #expect(!model.isSRTExportPresented)
+        #expect(!model.isWebVTTExportPresented)
+        #expect(model.textReportExportFilename == "Summer Trip 01.txt")
+        #expect(model.textReportExportDocument.preferredFilename == "Summer Trip 01.txt")
+        #expect(model.textReportExportDocument.content == "Speaker 1: Hello Again\n")
+        #expect(model.textReportExportContentType == .plainText)
+        #expect(model.subtitles == subtitlesBefore)
+        #expect(model.subtitleEditHistory.undoCount == undoBefore)
+        #expect(model.editorInterfaceSettings.subtitleSaveFormat == saveFormatBefore)
+        #expect(model.explicitProjectSaveTask == nil)
+
+        model.handleTextReportExportCompletion(.success(URL(fileURLWithPath: "/tmp/Summer Trip 01.txt")))
+        #expect(!model.isTextReportExportPresented)
+        #expect(model.textReportExportPayload == nil)
+    }
+
+    @Test func footerTranscriptMarkdownExportUsesVideoStemTitleAndTimecodes() {
+        let model = ContentViewModel(previewMode: false)
+        model.selectedVideoURL = URL(fileURLWithPath: "/tmp/Summer Trip 01.mp4")
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 1.5, end: 2, text: "Hello", speaker: "01")
+        ]
+
+        model.requestSubtitleStyleFooterExport(destination: .transcriptMarkdown, styleSettings: .desktopDefault)
+
+        #expect(model.isTextReportExportPresented)
+        #expect(model.textReportExportFilename == "Summer Trip 01.md")
+        #expect(model.textReportExportDocument.content
+            == "# Summer Trip 01\n\n`00:00:01,500` **Speaker 2:** Hello\n")
+        #expect(model.textReportExportContentType.conforms(to: .plainText))
+    }
+
+    @Test func footerTranscriptExportWithoutSubtitlesShowsAClearMessageAndNoExporter() {
+        let model = ContentViewModel(previewMode: false)
+        model.subtitles = [SubtitleSegment(index: 1, start: 0, end: 1, text: "Silence", isGap: true)]
+
+        model.requestSubtitleStyleFooterExport(destination: .transcriptText, styleSettings: .desktopDefault)
+
+        #expect(!model.isTextReportExportPresented)
+        #expect(model.textReportExportPayload == nil)
+        #expect(model.statusMessage == TextReportExportMessages.noTranscript)
+
+        model.requestSubtitleStyleFooterExport(destination: .qcReportCSV, styleSettings: .desktopDefault)
+        #expect(!model.isTextReportExportPresented)
+        #expect(model.statusMessage == TextReportExportMessages.noQCReport)
+    }
+
+    @Test func footerQCReportExportUsesVideoStemExistingFindingsAndDoesNotMutate() {
+        let model = ContentViewModel(previewMode: false)
+        model.selectedVideoURL = URL(fileURLWithPath: "/tmp/Summer Trip 01.mp4")
+        let flagged = SubtitleSegment(index: 1, start: 0, end: 1, text: "너무, \"빠른\" 자막", speaker: "00")
+        model.subtitles = [flagged, SubtitleSegment(index: 2, start: 1, end: 2, text: "Fine")]
+        model.subtitleLintFindings = [flagged.id: [SubtitleLintFinding(kind: .tooFast, observed: 31, limit: 20)]]
+        let subtitlesBefore = model.subtitles
+        let findingsBefore = model.subtitleLintFindings
+        let undoBefore = model.subtitleEditHistory.undoCount
+
+        model.requestSubtitleStyleFooterExport(destination: .qcReportCSV, styleSettings: .desktopDefault)
+
+        #expect(model.isTextReportExportPresented)
+        #expect(model.textReportExportFilename == "Summer Trip 01_qc.csv")
+        #expect(model.textReportExportContentType.conforms(to: .commaSeparatedText))
+        let csv = model.textReportExportDocument.content
+        #expect(csv.hasPrefix(QCReportFormatter.utf8ByteOrderMark + "cue,start_frame,"))
+        #expect(csv.contains("1,,,\"00:00:00,000\""))
+        #expect(csv.contains(",tooFast,31,20,Speaker 1,\"너무, \"\"빠른\"\" 자막\","))
+        #expect(model.subtitles == subtitlesBefore)
+        #expect(model.subtitleLintFindings == findingsBefore)
+        #expect(model.subtitleEditHistory.undoCount == undoBefore)
+
+        model.requestSubtitleStyleFooterExport(destination: .qcReportText, styleSettings: .desktopDefault)
+        #expect(model.textReportExportFilename == "Summer Trip 01_qc.txt")
+        #expect(model.textReportExportDocument.content.hasPrefix("findings: 1\ncues_with_findings: 1\n\ncue: 1\n"))
+        #expect(model.textReportExportContentType == .plainText)
+    }
+
+    @Test func footerReportExportsFallBackToTheSharedUntitledStem() {
+        let model = ContentViewModel(previewMode: false)
+        model.subtitles = [SubtitleSegment(index: 1, start: 0, end: 1, text: "Hello")]
+
+        model.requestSubtitleStyleFooterExport(destination: .transcriptText, styleSettings: .desktopDefault)
+        #expect(model.textReportExportFilename == "edited_subtitles.txt")
+        model.requestSubtitleStyleFooterExport(destination: .qcReportCSV, styleSettings: .desktopDefault)
+        #expect(model.textReportExportFilename == "edited_subtitles_qc.csv")
+    }
+
     @Test func footerSRTExportKeepsExactFilenameThroughSpeakerPrompt() {
         let model = ContentViewModel(previewMode: false)
         model.selectedVideoURL = URL(fileURLWithPath: "/tmp/Summer Trip 01.mp4")

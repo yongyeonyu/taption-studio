@@ -729,6 +729,16 @@ struct ContentView: View {
                 ) { result in
                     model.handleWebVTTExportCompletion(result)
                 }
+                .fileExporter(
+                    isPresented: $model.isTextReportExportPresented,
+                    document: model.isTextReportExportPresented
+                        ? model.textReportExportDocument
+                        : TextReportExportDocument(content: ""),
+                    contentType: model.textReportExportContentType,
+                    defaultFilename: model.textReportExportFilename
+                ) { result in
+                    model.handleTextReportExportCompletion(result)
+                }
                 .fileImporter(
                     isPresented: model.previewMode ? .constant(false) : $model.isImportPickerPresented,
                     allowedContentTypes: model.importPickerAllowedContentTypes,
@@ -1615,6 +1625,10 @@ struct ContentView: View {
             // (including the chapter list overlay) must receive the same
             // selected interface language as the editor itself.
             .environment(\.appUILocalization, appUILocalization)
+            .environment(\.subtitleBulkTextEdit, SubtitleBulkTextEditBridge(
+                model: model,
+                isLocked: { batchCaptionQueue.isForegroundDocumentLocked }
+            ))
             .environment(\.locale, Locale(identifier: currentAppLanguage.id))
             .onChange(of: currentNLEClipReorderDocumentIdentity) { _, currentIdentity in
                 guard let snapshot = clipReorderModeCoordinator.documentSnapshot,
@@ -3020,7 +3034,7 @@ struct ContentView: View {
                       !model.isSubtitleVideoExportInProgress, !model.autoCaptionMenuRunState.isRunning,
                       !backgroundBurnedExportCoordinator.isProjectLocked(model.backgroundBurnedExportProjectIdentifier) else { return }
                 let export = {
-                    if destination != .webVTT {
+                    if destination != .webVTT, !destination.isTextReportExport {
                         model.applyEditorInterfaceSettings(
                             model.editorInterfaceSettings.updatingSubtitleSaveFormat(saveFormat)
                         )

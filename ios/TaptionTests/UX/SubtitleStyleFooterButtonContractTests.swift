@@ -78,7 +78,11 @@ struct SubtitleStyleFooterButtonContractTests {
             .videoWithSubtitles,
             .smartCutVideo,
             .srt,
-            .webVTT
+            .webVTT,
+            .transcriptText,
+            .transcriptMarkdown,
+            .qcReportCSV,
+            .qcReportText
         ])
         #expect(source.contains("struct SubtitleStyleFooterExportPopupView: View"))
         #expect(source.contains("AppUIStrings.subtitleStyleExportTransparentMOVTitle"))
@@ -96,6 +100,12 @@ struct SubtitleStyleFooterButtonContractTests {
         let smartCutIndex = try #require(source.range(of: "onExport(.smartCutVideo)")?.lowerBound)
         let srtIndex = try #require(source.range(of: "onExport(.srt)")?.lowerBound)
         let webVTTIndex = try #require(source.range(of: "onExport(.webVTT)")?.lowerBound)
+        let transcriptIndex = try #require(source.range(of: "onExport(.transcriptText)")?.lowerBound)
+        let qcIndex = try #require(source.range(of: "onExport(.qcReportCSV)")?.lowerBound)
+        #expect(webVTTIndex < transcriptIndex)
+        #expect(transcriptIndex < qcIndex)
+        #expect(source.contains("button.subtitle_style.footer_export.transcriptMarkdown"))
+        #expect(source.contains("button.subtitle_style.footer_export.qcReportText"))
         #expect(source.contains("AppUIStrings.subtitleStyleExportSmartCutTitle"))
         #expect(transparentIndex < videoIndex)
         #expect(videoIndex < smartCutIndex)

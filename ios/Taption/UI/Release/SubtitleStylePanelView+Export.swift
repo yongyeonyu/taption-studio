@@ -8,6 +8,33 @@ nonisolated enum SubtitleStyleFooterExportDestination: String, CaseIterable, Sen
     case smartCutVideo
     case srt
     case webVTT
+    /// CMP-003: display-only transcript text built from the current subtitles.
+    case transcriptText
+    case transcriptMarkdown
+    /// CMP-007: read-only QC report from the editor's existing lint findings.
+    case qcReportCSV
+    case qcReportText
+
+    /// Transcript and QC report destinations never touch SRT/style settings.
+    var isTextReportExport: Bool {
+        switch self {
+        case .transcriptText, .transcriptMarkdown, .qcReportCSV, .qcReportText:
+            true
+        case .transparentMOV, .videoWithSubtitles, .smartCutVideo, .srt, .webVTT:
+            false
+        }
+    }
+
+    /// Destinations that write a file from the subtitle snapshot without a
+    /// video render or project save.
+    var isDirectSubtitleFileExport: Bool {
+        switch self {
+        case .srt, .webVTT, .transcriptText, .transcriptMarkdown, .qcReportCSV, .qcReportText:
+            true
+        case .transparentMOV, .videoWithSubtitles, .smartCutVideo:
+            false
+        }
+    }
 }
 
 struct SubtitleStyleFooterExportPopupView: View {
@@ -64,61 +91,13 @@ struct SubtitleStyleFooterExportPopupView: View {
                 Divider()
                     .overlay(editorInterfaceSettings.palette.decorativeDivider)
 
-                VStack(alignment: .leading, spacing: TaptionPopupMetrics.rowSpacing) {
-                    sectionTitle(videoSectionTitle)
-
-                    STTPopupCommandButton(
-                        title: AppUIStrings.subtitleStyleExportTransparentMOVTitle,
-                        systemImage: "captions.bubble"
-                    ) {
-                        onExport(.transparentMOV)
+                // The list grows with the transcript/report rows; scroll only
+                // when a short phone window cannot show every row.
+                ViewThatFits(in: .vertical) {
+                    exportRows
+                    ScrollView(.vertical, showsIndicators: false) {
+                        exportRows
                     }
-                    .accessibilityIdentifier(
-                        "button.subtitle_style.footer_export.transparentMOV"
-                    )
-
-                    STTPopupCommandButton(
-                        title: AppUIStrings.subtitleStyleExportVideoTitle,
-                        systemImage: "film"
-                    ) {
-                        onExport(.videoWithSubtitles)
-                    }
-                    .accessibilityIdentifier(
-                        "button.subtitle_style.footer_export.videoWithSubtitles"
-                    )
-
-                    STTPopupCommandButton(
-                        title: AppUIStrings.subtitleStyleExportSmartCutTitle,
-                        systemImage: "scissors"
-                    ) {
-                        onExport(.smartCutVideo)
-                    }
-                    .accessibilityIdentifier(
-                        "button.subtitle_style.footer_export.smartCutVideo"
-                    )
-
-                    sectionTitle(captionFilesSectionTitle)
-                        .padding(.top, TaptionPopupMetrics.rowSpacing)
-
-                    STTPopupCommandButton(
-                        title: AppUIStrings.subtitleStyleExportSRTTitle,
-                        systemImage: "doc.text"
-                    ) {
-                        onExport(.srt)
-                    }
-                    .accessibilityIdentifier(
-                        "button.subtitle_style.footer_export.srt"
-                    )
-
-                    STTPopupCommandButton(
-                        title: AppUIStrings.subtitleStyleExportWebVTTTitle,
-                        systemImage: "doc.plaintext"
-                    ) {
-                        onExport(.webVTT)
-                    }
-                    .accessibilityIdentifier(
-                        "button.subtitle_style.footer_export.webvtt"
-                    )
                 }
             }
             .padding(TaptionPopupMetrics.contentPadding)
@@ -133,8 +112,117 @@ struct SubtitleStyleFooterExportPopupView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
+    private var exportRows: some View {
+        VStack(alignment: .leading, spacing: TaptionPopupMetrics.rowSpacing) {
+            sectionTitle(videoSectionTitle)
+
+            STTPopupCommandButton(
+                title: AppUIStrings.subtitleStyleExportTransparentMOVTitle,
+                systemImage: "captions.bubble"
+            ) {
+                onExport(.transparentMOV)
+            }
+            .accessibilityIdentifier(
+                "button.subtitle_style.footer_export.transparentMOV"
+            )
+
+            STTPopupCommandButton(
+                title: AppUIStrings.subtitleStyleExportVideoTitle,
+                systemImage: "film"
+            ) {
+                onExport(.videoWithSubtitles)
+            }
+            .accessibilityIdentifier(
+                "button.subtitle_style.footer_export.videoWithSubtitles"
+            )
+
+            STTPopupCommandButton(
+                title: AppUIStrings.subtitleStyleExportSmartCutTitle,
+                systemImage: "scissors"
+            ) {
+                onExport(.smartCutVideo)
+            }
+            .accessibilityIdentifier(
+                "button.subtitle_style.footer_export.smartCutVideo"
+            )
+
+            sectionTitle(captionFilesSectionTitle)
+                .padding(.top, TaptionPopupMetrics.rowSpacing)
+
+            STTPopupCommandButton(
+                title: AppUIStrings.subtitleStyleExportSRTTitle,
+                systemImage: "doc.text"
+            ) {
+                onExport(.srt)
+            }
+            .accessibilityIdentifier(
+                "button.subtitle_style.footer_export.srt"
+            )
+
+            STTPopupCommandButton(
+                title: AppUIStrings.subtitleStyleExportWebVTTTitle,
+                systemImage: "doc.plaintext"
+            ) {
+                onExport(.webVTT)
+            }
+            .accessibilityIdentifier(
+                "button.subtitle_style.footer_export.webvtt"
+            )
+
+            sectionTitle(transcriptSectionTitle)
+                .padding(.top, TaptionPopupMetrics.rowSpacing)
+
+            STTPopupCommandButton(
+                title: "Export Transcript (Text)",
+                systemImage: "text.alignleft"
+            ) {
+                onExport(.transcriptText)
+            }
+            .accessibilityIdentifier(
+                "button.subtitle_style.footer_export.transcriptText"
+            )
+
+            STTPopupCommandButton(
+                title: "Export Transcript (Markdown)",
+                systemImage: "text.badge.checkmark"
+            ) {
+                onExport(.transcriptMarkdown)
+            }
+            .accessibilityIdentifier(
+                "button.subtitle_style.footer_export.transcriptMarkdown"
+            )
+
+            STTPopupCommandButton(
+                title: "Export QC Report (CSV)",
+                systemImage: "checklist"
+            ) {
+                onExport(.qcReportCSV)
+            }
+            .accessibilityIdentifier(
+                "button.subtitle_style.footer_export.qcReportCSV"
+            )
+
+            STTPopupCommandButton(
+                title: "Export QC Report (Text)",
+                systemImage: "list.bullet.rectangle"
+            ) {
+                onExport(.qcReportText)
+            }
+            .accessibilityIdentifier(
+                "button.subtitle_style.footer_export.qcReportText"
+            )
+        }
+    }
+
     private var videoSectionTitle: String {
         appUILocalization.text(key: "uxd.c3.export.section.video", source: "Video")
+    }
+
+    private var transcriptSectionTitle: String {
+        appUILocalization.text(
+            key: "cmp.a.export.section.transcript_reports",
+            source: "Transcript and reports"
+        )
     }
 
     private var captionFilesSectionTitle: String {
