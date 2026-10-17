@@ -2289,7 +2289,9 @@ struct FooterVideoTransportControlsView: View {
             )
             VideoTransportButton(
                 title: "✎",
-                symbolName: "pencil",
+                // WCAG 1.4.1: the mode is not colour-only; edit mode swaps the
+                // glyph to the filled circle variant.
+                symbolName: isEditModeActive ? "pencil.circle.fill" : "pencil",
                 accessibilityID: "button.video.editSubtitle",
                 isEnabled: isEditActionEnabled,
                 // Normal and edit mode use the theme's authored contrasting
@@ -2322,6 +2324,7 @@ struct FooterVideoTransportControlsView: View {
                     )
                 }
             )
+            .accessibilityAddTraits(isEditModeActive ? .isSelected : [])
             VideoTransportButton(
                 title: ">",
                 symbolName: "chevron.right",
