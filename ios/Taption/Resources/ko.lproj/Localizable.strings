@@ -2016,6 +2016,11 @@
 "help.guidebook.practice.result.no.threeFinger.moved" = "세 손가락 누르기가 아닙니다. 손가락이 {points}pt 움직였습니다. 누르기는 {max}pt까지만 허용됩니다.";
 "help.guidebook.practice.result.no.tooMany" = "터치 위젯은 손가락 한 개, 두 개, 세 개를 사용합니다. 손가락 {count}개는 사용하지 않습니다.";
 
+/* Screen: help_hlpc */
+"help.hlpc.sample.button" = "예제 영상 열기";
+"help.hlpc.sample.note" = "앱에 들어 있는 예제 영상을 편집기에서 엽니다. 이후 단계도 같은 영상을 사용하므로 모든 단계를 같은 화면으로 따라 할 수 있습니다.";
+"help.hlpc.sample.failed" = "예제 영상을 찾을 수 없습니다. 대신 가지고 있는 영상을 열어 주세요.";
+
 /* Screen: home */
 "editorHomeMenuTitle" = "홈";
 "Home" = "홈";
@@ -3092,6 +3097,12 @@
 "FINALiER project asset path is too long: {value1}" = "FINALiER 프로젝트 에셋 경로가 너무 깁니다: {value1}";
 "derived_finalierprojectdocuments_303_703b805f" = "FINALiER 프로젝트 패키지가 아닙니다: {value1}";
 "Not a FINALiER project package: {value1}" = "FINALiER 프로젝트 패키지가 아닙니다: {value1}";
+
+/* Screen: qa_fix */
+"smartCutExportNoVideoMessage" = "스마트 컷 영상을 출력하려면 먼저 영상을 불러오세요.";
+"Load a video before exporting a Smart Cut video." = "스마트 컷 영상을 출력하려면 먼저 영상을 불러오세요.";
+"transparentSubtitleExportNoVideoMessage" = "투명 자막 영상을 출력하려면 먼저 영상을 불러오세요.";
+"Load a video before exporting the transparent subtitle video." = "투명 자막 영상을 출력하려면 먼저 영상을 불러오세요.";
 
 /* Screen: settings */
 "temporaryStorageActiveWorkMessage" = "캐시를 비우기 전에 분석이나 내보내기를 중지하세요.";

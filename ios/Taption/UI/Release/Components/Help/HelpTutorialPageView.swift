@@ -27,7 +27,6 @@ struct HelpTutorialPageView: View {
 
     private enum SamplePreparation: Equatable {
         case idle
-        case preparing
         case failed
     }
 
@@ -65,16 +64,8 @@ struct HelpTutorialPageView: View {
                 prepareSample()
             } label: {
                 HStack(spacing: 8) {
-                    if samplePreparation == .preparing {
-                        ProgressView()
-                    } else {
-                        Image(systemName: "play.rectangle")
-                    }
-                    Text(localized(
-                        samplePreparation == .preparing
-                            ? "help.tutorial.sample.preparing" : "help.tutorial.sample.button",
-                        ""
-                    ))
+                    Image(systemName: "play.rectangle")
+                    Text(localized("help.hlpc.sample.button", ""))
                 }
                 .font(.system(size: metrics.fontSize, weight: metrics.fontWeight))
                 .padding(.horizontal, metrics.horizontalPadding)
@@ -84,12 +75,11 @@ struct HelpTutorialPageView: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(palette.accentPrimary)
-            .disabled(samplePreparation == .preparing)
             .accessibilityIdentifier("button.help.tutorial_sample")
 
             Text(localized(
                 samplePreparation == .failed
-                    ? "help.tutorial.sample.failed" : "help.tutorial.sample.note",
+                    ? "help.hlpc.sample.failed" : "help.hlpc.sample.note",
                 ""
             ))
             .font(.system(size: TaptionTypographyMetrics.metadataFontSize, weight: .regular))
@@ -100,17 +90,13 @@ struct HelpTutorialPageView: View {
     }
 
     private func prepareSample() {
-        guard samplePreparation != .preparing, let onOpenTutorialSample else { return }
-        samplePreparation = .preparing
-        Task {
-            do {
-                let url = try await HelpTutorialSampleMedia.prepare(for: language)
-                samplePreparation = .idle
-                onOpenTutorialSample(url)
-            } catch {
-                samplePreparation = .failed
-            }
+        guard let onOpenTutorialSample else { return }
+        guard let url = HelpTutorialSampleMedia.bundledVideoURL() else {
+            samplePreparation = .failed
+            return
         }
+        samplePreparation = .idle
+        onOpenTutorialSample(url)
     }
 
     // MARK: Header

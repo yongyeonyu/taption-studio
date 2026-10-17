@@ -24,6 +24,7 @@ extension ContentViewModel {
         let env = ProcessInfo.processInfo.environment
         #if DEBUG
         requestForcedProjectBrowserPresentationIfNeeded(environment: env)
+        runHelpStartStateIfRequested(environment: env)
         #endif
         guard env["AISS_PRELOAD_LOCAL_FIXTURE"] == "1" else { return }
 

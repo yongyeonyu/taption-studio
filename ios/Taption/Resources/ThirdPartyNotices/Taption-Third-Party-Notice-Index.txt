@@ -32,3 +32,9 @@ Speaker diarization
   CC BY 4.0:
   FluidInference-Speaker-Diarization-CC-BY-4.0.txt
 - Those weights are downloaded only after the user chooses this engine.
+
+Bundled help example media
+- The Help example video (finalier_sample_intro.mp4) uses first-party motion
+  graphics and narration synthesized with ElevenLabs premade voices under a paid
+  plan that permits commercial use. It contains no third-party footage and no
+  music. Provenance: finalier_sample_intro.provenance.json.

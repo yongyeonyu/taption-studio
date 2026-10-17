@@ -27,11 +27,30 @@ set.
 - `UI/Release/Components/Help/HelpGestureOverlayView.swift` owns the drawn
   trackpad-gesture overlay on recorded tutorial clips (step → gesture mapping,
   touch-widget region, reduce-motion resting pose). It is presentation only.
-- `Core/Common/Help/HelpTutorialSampleMedia.swift` owns the on-device
-  follow-along sample (system speech narration over solid shots, English or
-  Korean) cached under `Caches/HelpTutorialSample/`. Opening it goes through
-  the existing file-import path (`ContentViewModel.handleImportedFiles`); Help
-  itself never mutates the project.
+- `Core/Common/Help/HelpTutorialSampleMedia.swift` only locates the bundled
+  Help example (`Resources/HelpSample/`: `finalier_sample_intro.mp4`, 960x540,
+  30 fps, 1692 frames, narrated by two provider library voices;
+  `finalier_sample_intro_reference.srt`, ten canonical cues;
+  `finalier_sample_intro.provenance.json`). Opening the video goes through the
+  existing file-import path (`ContentViewModel.handleImportedFiles`); Help
+  itself never mutates the project. The reference subtitles are deliberately
+  not a companion name, so the video opens without subtitles.
+- Help guide chapter start states (`HLP015G503`): `Core/Common/Help/HelpStartStateCatalog.swift`
+  owns the twelve recipes (data only). DEBUG-only `UX/Release/HelpStartStateBuilder.swift`
+  writes them as `.finalier` packages through `FinalierProjectStore.publish`
+  (the example video is staged beside the packages; ids and save time are fixed).
+  `UX/Release/HelpStartStateSeam.swift` (DEBUG, internal channel through
+  `HelpScreenshotForceState`) opens a start state from `AISS_HELP_START_STATE`,
+  `AISS_HELP_START_STATE_DIR`, `AISS_HELP_START_STATE_BUILD` and reports the
+  app's own state (`status.beta_device_test` accessibility value prefixed
+  `help_capture_state:`, optional file `AISS_HELP_CAPTURE_STATE_PATH`). Start-state
+  analysis is the render pipeline's ground truth, not analyzer output.
+- Ship gate: `Core/Common/Help/HelpGuideShipGate.swift` (pure rules) and
+  `Components/Help/HelpGuideShipGateLive.swift` (asset catalog, shortcut and gesture
+  catalogs, localization). The public channel (`AppChannel.release`) presents the
+  guide only when no step violates a rule; internal builds keep placeholders for
+  review. `ios/Scripts/check_help_guide_ship_gate.py` applies the same rules to the
+  repository for release closeout.
 
 ## Software keyboard subtitle toolbar
 

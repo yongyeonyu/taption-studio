@@ -76,7 +76,7 @@ struct HelpScreenView: View {
         keyboardShortcutProjectChords: [SpecialButtonKeyChord] = [],
         onSetKeyboardShortcutOverride: @escaping (String, SpecialButtonKeyChord?) -> Bool = { _, _ in false },
         onResetKeyboardShortcutOverrides: @escaping () -> Bool = { false },
-        guideManifest: HelpGuideManifest? = HelpGuideManifestLoader.bundled,
+        guideManifest: HelpGuideManifest? = HelpGuideShipGate.shippableBundledManifest(),
         onOpenTutorialSample: ((URL) -> Void)? = nil,
         onClose: @escaping () -> Void
     ) {
@@ -261,6 +261,9 @@ struct HelpScreenView: View {
                 automaticTranslations: guideAutomaticTranslations(for: selectedLanguage)
             ),
             shortcutOverrides: keyboardShortcutOverrides,
+            onOpenSample: onOpenTutorialSample.flatMap { open in
+                HelpTutorialSampleMedia.bundledVideoURL().map { url in { open(url) } }
+            },
             hasDetailOverride: selectedLegalTopic != nil,
             onNavigate: { selectedLegalTopicID = nil },
             topBarLeading: { keyboardShortcutsButton },

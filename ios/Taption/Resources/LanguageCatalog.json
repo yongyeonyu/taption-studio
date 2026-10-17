@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "09200713e0a2381c4131002a",
+  "signature": "6fb61076189900d3d3371d34",
   "languageFields": [
     "eng",
     "kor",
@@ -20660,6 +20660,54 @@
       "screen": "help_guide"
     },
     {
+      "variable": "help.hlpc.sample.button",
+      "source": "help.hlpc.sample.button",
+      "eng": "Open the example video",
+      "kor": "예제 영상 열기",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "emitSource": false,
+      "key": "help.hlpc.sample.button",
+      "screen": "help_hlpc"
+    },
+    {
+      "variable": "help.hlpc.sample.note",
+      "source": "help.hlpc.sample.note",
+      "eng": "Opens the example video that comes with the app in the editor. The guide uses the same video from here on, so every step can be followed with the same footage.",
+      "kor": "앱에 들어 있는 예제 영상을 편집기에서 엽니다. 이후 단계도 같은 영상을 사용하므로 모든 단계를 같은 화면으로 따라 할 수 있습니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "emitSource": false,
+      "key": "help.hlpc.sample.note",
+      "screen": "help_hlpc"
+    },
+    {
+      "variable": "help.hlpc.sample.failed",
+      "source": "help.hlpc.sample.failed",
+      "eng": "The example video could not be found. Open one of your own videos instead.",
+      "kor": "예제 영상을 찾을 수 없습니다. 대신 가지고 있는 영상을 열어 주세요.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "emitSource": false,
+      "key": "help.hlpc.sample.failed",
+      "screen": "help_hlpc"
+    },
+    {
       "variable": "help-tutorial-01-welcome.title",
       "source": "Start here",
       "eng": "Start here",
@@ -31998,6 +32046,34 @@
       "sourceFile": "ios/Taption/Core/Common/Project/FinalierProjectDocuments.swift",
       "sourceLine": 303,
       "screen": "projects"
+    },
+    {
+      "variable": "smartCutExportNoVideoMessage",
+      "source": "Load a video before exporting a Smart Cut video.",
+      "eng": "Load a video before exporting a Smart Cut video.",
+      "kor": "스마트 컷 영상을 출력하려면 먼저 영상을 불러오세요.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "screen": "qa_fix"
+    },
+    {
+      "variable": "transparentSubtitleExportNoVideoMessage",
+      "source": "Load a video before exporting the transparent subtitle video.",
+      "eng": "Load a video before exporting the transparent subtitle video.",
+      "kor": "투명 자막 영상을 출력하려면 먼저 영상을 불러오세요.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "screen": "qa_fix"
     },
     {
       "variable": "temporaryStorageActiveWorkMessage",

@@ -48,37 +48,49 @@ struct HelpGestureOverlayPolicyTests {
 }
 
 struct HelpTutorialSampleMediaTests {
-    @Test func narrationIsKoreanOnlyForKorean() {
-        #expect(HelpTutorialSampleMedia.narrationLanguage(for: .korean) == .korean)
-        #expect(HelpTutorialSampleMedia.narrationLanguage(for: .english) == .english)
-        for language in HelpLanguage.allCases where language != .korean {
-            #expect(HelpTutorialSampleMedia.narrationLanguage(for: language) == .english)
-        }
-    }
-
-    @Test func everyNarrationLineIsAuthored() {
-        for language in [HelpLanguage.english, .korean] {
-            let localization = AppUILocalization(language: language)
-            for key in HelpTutorialSampleMedia.lineKeys {
-                let text = localization.text(key: key, source: "")
-                #expect(!text.isEmpty && text != key, "\(key) \(language)")
-            }
-        }
-    }
-
-    @Test(.enabled(if: AVSpeechSynthesisVoice(language: "en-US") != nil))
-    func buildsAPlayableSpokenSample() async throws {
-        let output = try HelpTutorialSampleMedia.outputURL(for: .english)
-        try? FileManager.default.removeItem(at: output)
-        let url = try await HelpTutorialSampleMedia.prepare(for: .english)
-        defer { try? FileManager.default.removeItem(at: url) }
+    @Test func bundledVideoMatchesTheDocumentedFacts() async throws {
+        let url = try #require(HelpTutorialSampleMedia.bundledVideoURL())
         let asset = AVURLAsset(url: url)
-        let duration = try await asset.load(.duration).seconds
-        #expect(duration > 10 && duration < 60)
-        #expect(try await asset.loadTracks(withMediaType: .video).count == 1)
+        let video = try #require(try await asset.loadTracks(withMediaType: .video).first)
         #expect(try await asset.loadTracks(withMediaType: .audio).count == 1)
-        // A second request reuses the cached file.
-        let again = try await HelpTutorialSampleMedia.prepare(for: .english)
-        #expect(again == url)
+        let rate = try await video.load(.nominalFrameRate)
+        #expect(Int(rate.rounded()) == HelpTutorialSampleMedia.framesPerSecond)
+        let size = try await video.load(.naturalSize)
+        #expect(size == CGSize(width: 960, height: 540))
+        let seconds = try await asset.load(.duration).seconds
+        let frames = Int((seconds * Double(HelpTutorialSampleMedia.framesPerSecond)).rounded())
+        #expect(frames == HelpTutorialSampleMedia.totalFrames)
+    }
+
+    @Test func referenceSubtitlesAreTheTenNarratedLinesInsideTheVideo() throws {
+        let url = try #require(HelpTutorialSampleMedia.bundledReferenceSubtitleURL())
+        let segments = SRTParser.parse(try String(contentsOf: url, encoding: .utf8))
+        #expect(segments.count == 10)
+        let limit = Double(HelpTutorialSampleMedia.totalFrames) / Double(HelpTutorialSampleMedia.framesPerSecond)
+        var previousEnd = 0.0
+        for segment in segments {
+            #expect(!segment.text.isEmpty)
+            #expect(segment.start >= previousEnd)
+            #expect(segment.end > segment.start && segment.end <= limit)
+            previousEnd = segment.end
+        }
+        #expect(segments.first?.text.contains("FINALiER") == true)
+    }
+
+    @Test func openingTheVideoDoesNotPullTheReferenceSubtitlesAlong() throws {
+        let video = try #require(HelpTutorialSampleMedia.bundledVideoURL())
+        let expanded = PairedFileResolver.expandedImportURLs(
+            for: [video], startsSecurityScopedAccess: false, allowsFileCoordination: false
+        )
+        #expect(expanded.map(\.lastPathComponent) == [video.lastPathComponent])
+    }
+
+    @Test func provenanceDocumentNamesTheShippedFiles() throws {
+        let video = try #require(HelpTutorialSampleMedia.bundledVideoURL())
+        let provenance = video.deletingLastPathComponent()
+            .appendingPathComponent("finalier_sample_intro.provenance.json")
+        let object = try JSONSerialization.jsonObject(with: Data(contentsOf: provenance)) as? [String: Any]
+        #expect(object?["asset"] as? String == video.lastPathComponent)
+        #expect(object?["personalData"] as? String == "none")
     }
 }

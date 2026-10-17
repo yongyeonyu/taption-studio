@@ -17,6 +17,8 @@ struct HelpGuideView<TopBarLeading: View, Footer: View, DetailOverride: View>: V
     let isCompact: Bool
     let localization: AppUILocalization
     let shortcutOverrides: [KeyboardShortcutCatalog.Override]
+    /// Opens the bundled example video; `nil` hides the entry.
+    let onOpenSample: (() -> Void)?
     /// When true the page area shows `detailOverride` (legal documents) instead
     /// of the current step.
     let hasDetailOverride: Bool
@@ -36,6 +38,7 @@ struct HelpGuideView<TopBarLeading: View, Footer: View, DetailOverride: View>: V
         isCompact: Bool,
         localization: AppUILocalization,
         shortcutOverrides: [KeyboardShortcutCatalog.Override] = [],
+        onOpenSample: (() -> Void)? = nil,
         hasDetailOverride: Bool = false,
         onNavigate: @escaping () -> Void = {},
         @ViewBuilder topBarLeading: () -> TopBarLeading,
@@ -48,6 +51,7 @@ struct HelpGuideView<TopBarLeading: View, Footer: View, DetailOverride: View>: V
         self.isCompact = isCompact
         self.localization = localization
         self.shortcutOverrides = shortcutOverrides
+        self.onOpenSample = onOpenSample
         self.hasDetailOverride = hasDetailOverride
         self.onNavigate = onNavigate
         self.topBarLeading = topBarLeading()
@@ -190,7 +194,8 @@ struct HelpGuideView<TopBarLeading: View, Footer: View, DetailOverride: View>: V
                         .flatMap { copy.text($0.chapter.titleKey) },
                     chapterProgress: navigation.chapterProgress(of: step.id),
                     copy: copy,
-                    shortcutEntries: shortcutEntries(for: step)
+                    shortcutEntries: shortcutEntries(for: step),
+                    onOpenSample: onOpenSample
                 )
                 .id(step.id)
                 .frame(maxHeight: .infinity)

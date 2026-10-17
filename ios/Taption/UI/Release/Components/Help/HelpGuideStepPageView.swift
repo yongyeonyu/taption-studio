@@ -17,6 +17,11 @@ struct HelpGuideStepPageView: View {
     let chapterProgress: HelpGuideProgress?
     let copy: HelpGuideCopy
     let shortcutEntries: [KeyboardShortcutReference.Entry]
+    /// Opens the bundled example video in the editor. `nil` hides the button.
+    var onOpenSample: (() -> Void)? = nil
+
+    /// The step that offers the example video.
+    static let sampleStepID = "guide-01-01-sample"
 
     @State private var showsAfter = false
     @State private var autoFlips = false
@@ -118,11 +123,40 @@ struct HelpGuideStepPageView: View {
 
     private var textColumn: some View {
         VStack(alignment: .leading, spacing: TaptionDesignMetrics.standardSpacing) {
+            if step.id == Self.sampleStepID, let onOpenSample {
+                sampleButton(onOpenSample)
+            }
             HelpGuideActionRowView(step: step, copy: copy, shortcutEntries: shortcutEntries)
             HelpGuideChipRowView(chips: chips, copy: copy)
             goalBlock
             bodyBlock
         }
+    }
+
+    private func sampleButton(_ open: @escaping () -> Void) -> some View {
+        let metrics = TaptionButtonFamily.listRowAction.metrics
+        return VStack(alignment: .leading, spacing: TaptionDesignMetrics.compactSpacing) {
+            Button(action: open) {
+                HStack(spacing: 8) {
+                    Image(systemName: "play.rectangle")
+                    Text(copy.text("help.hlpc.sample.button") ?? "")
+                }
+                .font(.system(size: metrics.fontSize, weight: metrics.fontWeight))
+                .padding(.horizontal, metrics.horizontalPadding)
+                .frame(minHeight: metrics.minimumHitHeight)
+                .background(palette.subtleControlFill)
+                .taptionSoftControlChrome(border: palette.border)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(palette.accentPrimary)
+            .accessibilityIdentifier("button.help.guide.open_sample")
+
+            Text(copy.text("help.hlpc.sample.note") ?? "")
+                .font(.system(size: metaSize, weight: .regular))
+                .foregroundStyle(palette.chromeInk(0.72))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var calloutLegend: some View {

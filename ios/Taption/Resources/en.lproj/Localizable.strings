@@ -2016,6 +2016,11 @@
 "help.guidebook.practice.result.no.threeFinger.moved" = "Not a three-finger tap: your fingers moved {points} pt. A tap allows {max} pt.";
 "help.guidebook.practice.result.no.tooMany" = "The touch widget uses one, two or three fingers. {count} fingers are not used.";
 
+/* Screen: help_hlpc */
+"help.hlpc.sample.button" = "Open the example video";
+"help.hlpc.sample.note" = "Opens the example video that comes with the app in the editor. The guide uses the same video from here on, so every step can be followed with the same footage.";
+"help.hlpc.sample.failed" = "The example video could not be found. Open one of your own videos instead.";
+
 /* Screen: home */
 "editorHomeMenuTitle" = "Home";
 "Home" = "Home";
@@ -3092,6 +3097,12 @@
 "FINALiER project asset path is too long: {value1}" = "FINALiER project asset path is too long: {value1}";
 "derived_finalierprojectdocuments_303_703b805f" = "Not a FINALiER project package: {value1}";
 "Not a FINALiER project package: {value1}" = "Not a FINALiER project package: {value1}";
+
+/* Screen: qa_fix */
+"smartCutExportNoVideoMessage" = "Load a video before exporting a Smart Cut video.";
+"Load a video before exporting a Smart Cut video." = "Load a video before exporting a Smart Cut video.";
+"transparentSubtitleExportNoVideoMessage" = "Load a video before exporting the transparent subtitle video.";
+"Load a video before exporting the transparent subtitle video." = "Load a video before exporting the transparent subtitle video.";
 
 /* Screen: settings */
 "temporaryStorageActiveWorkMessage" = "Stop analysis or export before clearing cache.";
