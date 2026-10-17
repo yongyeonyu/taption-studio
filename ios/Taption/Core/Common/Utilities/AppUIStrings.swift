@@ -1231,6 +1231,8 @@ enum AppUIStrings {
     static let subtitleVideoExportNoSubtitleMessage = "Add at least one subtitle before exporting subtitle video."
     static let videoWithSubtitlesExportUnavailableMessage = "Video with subtitles export unavailable."
     static let videoWithSubtitlesExportNoVideoMessage = "Load a video before exporting video with subtitles."
+    static let smartCutExportNoVideoMessage = "Load a video before exporting a Smart Cut video."
+    static let transparentSubtitleExportNoVideoMessage = "Load a video before exporting the transparent subtitle video."
     static let backgroundBurnedExportAlreadyRunningMessage = "A subtitle video export is already active."
     static let backgroundBurnedExportInvalidSnapshotMessage = "The export settings could not be saved for recovery."
     static let backgroundBurnedExportMissingMediaMessage = "A source video is unavailable. Reopen the project media and try again."

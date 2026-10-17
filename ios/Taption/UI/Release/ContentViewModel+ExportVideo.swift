@@ -493,9 +493,14 @@ extension ContentViewModel {
             return
         }
         guard isVideoLoaded else {
-            statusMessage = destination == .videoWithSubtitles || destination == .smartCutVideo
-                ? AppUIStrings.videoWithSubtitlesExportNoVideoMessage
-                : AppUIStrings.subtitleVideoExportUnavailableMessage
+            switch destination {
+            case .videoWithSubtitles:
+                statusMessage = AppUIStrings.videoWithSubtitlesExportNoVideoMessage
+            case .smartCutVideo:
+                statusMessage = AppUIStrings.smartCutExportNoVideoMessage
+            default:
+                statusMessage = AppUIStrings.transparentSubtitleExportNoVideoMessage
+            }
             return
         }
         applySubtitleStyleSettings(normalizedSettings)

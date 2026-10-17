@@ -275,6 +275,27 @@ extension ContentViewModelTests {
         })
     }
 
+    /// QA-013: each video destination names itself when no video is loaded.
+    @Test func footerVideoExportsExplainTheMissingVideoPerDestination() {
+        let model = ContentViewModel(previewMode: false)
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 0, end: 1, text: "Hello")
+        ]
+        let expectations: [(SubtitleStyleFooterExportDestination, String)] = [
+            (.videoWithSubtitles, AppUIStrings.videoWithSubtitlesExportNoVideoMessage),
+            (.smartCutVideo, AppUIStrings.smartCutExportNoVideoMessage),
+            (.transparentMOV, AppUIStrings.transparentSubtitleExportNoVideoMessage)
+        ]
+        for (destination, message) in expectations {
+            model.statusMessage = ""
+            model.requestSubtitleStyleFooterExport(
+                destination: destination,
+                styleSettings: .desktopDefault
+            )
+            #expect(model.statusMessage == message)
+        }
+    }
+
     @Test func footerWebVTTExportUsesVideoStemAndLeavesSRTSaveFormatAlone() {
         let model = ContentViewModel(previewMode: false)
         model.selectedVideoURL = URL(fileURLWithPath: "/tmp/Summer Trip 01.mp4")
