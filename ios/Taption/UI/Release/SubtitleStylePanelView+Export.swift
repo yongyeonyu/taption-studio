@@ -65,6 +65,8 @@ struct SubtitleStyleFooterExportPopupView: View {
                     .overlay(editorInterfaceSettings.palette.decorativeDivider)
 
                 VStack(alignment: .leading, spacing: TaptionPopupMetrics.rowSpacing) {
+                    sectionTitle(videoSectionTitle)
+
                     STTPopupCommandButton(
                         title: AppUIStrings.subtitleStyleExportTransparentMOVTitle,
                         systemImage: "captions.bubble"
@@ -95,6 +97,9 @@ struct SubtitleStyleFooterExportPopupView: View {
                         "button.subtitle_style.footer_export.smartCutVideo"
                     )
 
+                    sectionTitle(captionFilesSectionTitle)
+                        .padding(.top, TaptionPopupMetrics.rowSpacing)
+
                     STTPopupCommandButton(
                         title: AppUIStrings.subtitleStyleExportSRTTitle,
                         systemImage: "doc.text"
@@ -107,7 +112,7 @@ struct SubtitleStyleFooterExportPopupView: View {
 
                     STTPopupCommandButton(
                         title: AppUIStrings.subtitleStyleExportWebVTTTitle,
-                        systemImage: "captions.bubble"
+                        systemImage: "doc.plaintext"
                     ) {
                         onExport(.webVTT)
                     }
@@ -126,6 +131,30 @@ struct SubtitleStyleFooterExportPopupView: View {
             .accessibilityIdentifier("menu.subtitle_style.footer_export")
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var videoSectionTitle: String {
+        appUILocalization.text(key: "uxd.c3.export.section.video", source: "Video")
+    }
+
+    private var captionFilesSectionTitle: String {
+        appUILocalization.text(
+            key: "uxd.c3.export.section.caption_files",
+            source: "Caption files"
+        )
+    }
+
+    /// UXD015H C12: the menu mixes rendered videos and plain caption files, so
+    /// two captioned groups say which is which.
+    private func sectionTitle(_ title: String) -> some View {
+        Text(title)
+            .font(.system(
+                size: TaptionTypographyMetrics.metadataFontSize,
+                weight: .semibold
+            ))
+            .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityAddTraits(.isHeader)
     }
 
     #if DEBUG

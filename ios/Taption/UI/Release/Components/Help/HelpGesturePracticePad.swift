@@ -136,7 +136,7 @@ struct HelpGesturePracticePad: View {
                         .foregroundStyle(palette.primaryText)
                     Spacer(minLength: 0)
                     Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                        .font(.system(size: metaSize, weight: .bold))
+                        .font(.system(size: metaSize, weight: .semibold))
                         .foregroundStyle(palette.secondaryText)
                         .accessibilityHidden(true)
                 }
@@ -200,7 +200,7 @@ struct HelpGesturePracticePad: View {
                 if liveSession == nil, finalResult == nil,
                    let idle = copy.text("help.guidebook.practice.idle") {
                     Text(idle)
-                        .font(.system(size: bodySize, weight: .medium))
+                        .font(.system(size: bodySize, weight: .regular))
                         .foregroundStyle(palette.secondaryText)
                         .multilineTextAlignment(.center)
                         .padding(16)
@@ -308,11 +308,11 @@ struct HelpGesturePracticePad: View {
             let result = currentResult()
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: symbol(for: result))
-                    .font(.system(size: 22, weight: .semibold))
+                    .font(.system(size: TaptionTypographyMetrics.screenTitleFontSize, weight: .semibold))
                     .foregroundStyle(color(for: result))
                     .accessibilityHidden(true)
                 Text(message(for: result))
-                    .font(.system(size: bodySize, weight: .medium))
+                    .font(.system(size: bodySize, weight: .regular))
                     .foregroundStyle(palette.primaryText)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)

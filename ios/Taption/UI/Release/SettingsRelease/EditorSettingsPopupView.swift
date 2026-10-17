@@ -15,12 +15,15 @@ struct EditorSettingsPopupView: View {
         static let rowSpacing: CGFloat = TaptionDesignMetrics.compactSpacing
         static let titleFontSize: CGFloat = TaptionTypographyMetrics.panelTitleFontSize
         static let detailButtonSize: CGFloat = 16
+        /// UXD015H C17: the 16 pt info glyph keeps its look; its finger target is 44 pt.
+        static let detailButtonHitSize: CGFloat = TaptionControlMetrics.minimumTouchTargetHeight
+        static var detailButtonHitInset: CGFloat { (detailButtonHitSize - detailButtonSize) / 2 }
         static let stepButtonWidth = CGFloat(tokens.slider.stepButtonWidth)
         static let stepButtonHeight = CGFloat(tokens.slider.stepButtonHeight)
         static let valueBadgeHeight = CGFloat(tokens.slider.valueBadgeHeight)
         static let sliderControlWidth = CGFloat(tokens.slider.controlWidth)
         static let sliderValueBadgeWidth = CGFloat(tokens.slider.valueBadgeWidth)
-        static let footerButtonHeight: CGFloat = 29
+        static let footerButtonHeight: CGFloat = 36
         static let compactTabContentHeight: CGFloat = 366
         static let regularTabContentHeight: CGFloat = 420
         // Unified, generous category tab sizing: every tab shares one roomy
@@ -113,6 +116,7 @@ struct EditorSettingsPopupView: View {
     @State var activeInfoPopup: SettingsInfoPopupContent?
     @State var originalSettingsSnapshot: EditorInterfaceSettings?
     @State var isSaveConfirmationPresented = false
+    @State var isFactoryResetConfirmationPresented = false
     // The persisted owner remains `TrackpadPreciseScrubRatePolicy`; this is
     // only the slider's immediate SwiftUI presentation value.
     @State var detailSearchRate = TrackpadPreciseScrubRatePolicy.factoryDefaultRate
@@ -181,15 +185,7 @@ struct EditorSettingsPopupView: View {
             ZStack {
             PrimaryEditorPopupScrim(
                 color: chromeStyle.overlayScrim,
-                onDismiss: {
-                    let changed = effectiveSettingsForSave.normalized != originalSettingsSnapshot?.normalized
-                        || hasSubtitleLearningDraftChanges
-                    if changed {
-                        isSaveConfirmationPresented = true
-                    } else {
-                        onDismiss()
-                    }
-                }
+                onDismiss: requestDismiss
             )
 
             ZStack(alignment: .topLeading) {
@@ -248,6 +244,13 @@ struct EditorSettingsPopupView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .layoutPriority(1)
                 }
+                // UXD015H: header, tabs and footer must keep the panel width even
+                // when a row inside the scroll body is wider than a phone
+                // (otherwise the close button and Save slide out of the panel).
+                .frame(
+                    width: popupLayout.panelSize.width - popupLayout.panelInset * 2,
+                    alignment: .topLeading
+                )
                 .padding(popupLayout.panelInset)
             }
             .frame(
@@ -316,6 +319,23 @@ struct EditorSettingsPopupView: View {
                 applyDraftSettingsAndDismiss()
             }
             .accessibilityIdentifier("button.settings.save_changes.confirm")
+        }
+        .taptionConfirmationMenu(
+            uiText(AppUIStrings.settingsFactoryResetTitle),
+            isPresented: $isFactoryResetConfirmationPresented,
+            identifier: "menu.settings.factory_reset"
+        ) {
+            Button(uiText(AppUIStrings.settingsFactoryResetTitle), role: .destructive) {
+                performFactoryReset()
+            }
+            .accessibilityIdentifier("button.settings.factory_reset.confirm")
+            Button(uiText(AppUIStrings.commonCancelTitle), role: .cancel) {}
+                .accessibilityIdentifier("button.settings.factory_reset.cancel")
+        } message: {
+            Text(appUILocalization.text(
+                key: "uxd.c1.settings.factory_reset_message",
+                source: "All settings return to their factory defaults. Your projects and media are not changed."
+            ))
         }
         .taptionTextPromptMenu(
             uiText(AppUIStrings.settingsAccentThemeNamePromptTitle),
@@ -467,11 +487,27 @@ struct EditorSettingsPopupView: View {
                 ))
                 .foregroundStyle(editorInterfaceSettings.palette.primaryText)
             Spacer()
+            // UXD015H C14: the same close control the menu popups carry. It uses
+            // the scrim's dismiss path, so unsaved changes still ask first.
+            Button(action: requestDismiss) {
+                Image(systemName: "xmark")
+                    .font(.system(size: TaptionTypographyMetrics.screenTitleFontSize, weight: .semibold))
+                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                    .frame(
+                        width: TaptionControlMetrics.minimumTouchTargetHeight,
+                        height: TaptionControlMetrics.minimumTouchTargetHeight
+                    )
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.vertical, -(TaptionControlMetrics.minimumTouchTargetHeight - TaptionTypographyMetrics.screenTitleFontSize * 1.3) / 2)
+            .accessibilityLabel(uiText("Close"))
+            .accessibilityIdentifier("button.settings.close")
         }
     }
 
     var footer: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: TaptionPopupMetrics.actionSpacing) {
             TaptionPopupMenu(title: uiText(AppUIStrings.settingsMyDefaultsTitle), systemImage: "slider.horizontal.3") {
                 Button(uiText(AppUIStrings.settingsSaveAsUserDefaultTitle)) {
                     saveDraftSettingsAsUserDefault()
@@ -480,7 +516,7 @@ struct EditorSettingsPopupView: View {
                     onLoadUserDefault()
                 }
             } label: {
-                HStack(spacing: 5) {
+                HStack(spacing: TaptionDesignMetrics.microSpacing) {
                     Text(uiText(AppUIStrings.settingsMyDefaultsTitle))
                     Image(systemName: "chevron.down")
                         .font(.system(
@@ -504,6 +540,24 @@ struct EditorSettingsPopupView: View {
 
             Spacer(minLength: 0)
 
+            // UXD015H C15: Save in Settings applies and stays open (Caption Style
+            // saves and closes), so the footer says which state the draft is in.
+            Text(appUILocalization.text(
+                key: hasUnsavedSettingsChanges
+                    ? "uxd.c1.settings.status_unsaved"
+                    : "uxd.c1.settings.status_saved",
+                source: hasUnsavedSettingsChanges ? "Unsaved changes" : "Saved"
+            ))
+            .font(.system(
+                size: TaptionTypographyMetrics.metadataFontSize,
+                weight: .regular
+            ))
+            .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .layoutPriority(-1)
+            .accessibilityIdentifier("label.settings.save_state")
+
             settingsFooterButton(
                 title: uiText(AppUIStrings.settingsSaveTitle),
                 accessibilityID: "button.settings.save",
@@ -511,9 +565,35 @@ struct EditorSettingsPopupView: View {
             ) {
                 applyDraftSettingsKeepingPopupOpen()
             }
+            .accessibilityHint(appUILocalization.text(
+                key: "uxd.c1.settings.save_hint",
+                source: "Applies your changes and keeps Settings open."
+            ))
 
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+
+    /// Unsaved draft: live settings differ from the snapshot taken on open, or the
+    /// subtitle-learning draft has edits. One truth for the scrim, the close
+    /// button and the footer state label.
+    var hasUnsavedSettingsChanges: Bool {
+        effectiveSettingsForSave.normalized != originalSettingsSnapshot?.normalized
+            || hasSubtitleLearningDraftChanges
+    }
+
+    /// Scrim tap and close button: ask before leaving with unsaved changes.
+    func requestDismiss() {
+        if hasUnsavedSettingsChanges {
+            isSaveConfirmationPresented = true
+        } else {
+            onDismiss()
+        }
+    }
+
+    func performFactoryReset() {
+        onFactoryReset()
+        detailSearchRate = TrackpadPreciseScrubRatePolicy.factoryDefaultRate
     }
 
     func cancelAndDismiss() {

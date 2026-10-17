@@ -17,14 +17,10 @@ nonisolated enum VideoInfoDetailPopupLayoutPolicy {
     static let regularMaximumScrollHeight: CGFloat = 280
     static let compactMaximumScrollHeight: CGFloat = 560
     static let compactAvailableHeightFraction: CGFloat = 0.62
-    static let innerMetadataFontSize = max(
-        8,
-        TaptionTypographyMetrics.metadataFontSize - 2
-    )
-    static let innerValueFontSize = max(
-        8,
-        TaptionTypographyMetrics.bodyFontSize - 2
-    )
+    /// UXD015H T14: 10 pt floor (the shared compact/micro step) for labels and
+    /// the 11 pt caption step for values; nothing in the card is below 10 pt.
+    static let innerMetadataFontSize = TaptionTypographyMetrics.compactPreviewFontSize
+    static let innerValueFontSize = TaptionTypographyMetrics.metadataFontSize
 
     static func scrollMaximumHeight(
         availableHeight: CGFloat,
@@ -298,7 +294,7 @@ struct VideoFrameJumpPopupView: View {
                     )
 
                 Text(AppUIStrings.frameJumpRangeTitle(draft.frameRangeText))
-                    .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                    .font(TaptionTypographyMetrics.timecodeFont(size: TaptionTypographyMetrics.timecodeFontSize, weight: .semibold))
                     .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.62))
 
                 HStack(spacing: TaptionPopupMetrics.actionSpacing) {

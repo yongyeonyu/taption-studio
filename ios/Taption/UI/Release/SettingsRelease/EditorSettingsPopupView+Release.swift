@@ -155,7 +155,7 @@ extension EditorSettingsPopupView {
         AnyView(
             settingCard {
                 VStack(alignment: .leading, spacing: 8) {
-                    HStack(alignment: .center, spacing: 10) {
+                    HStack(alignment: .center, spacing: TaptionDesignMetrics.compactSpacing) {
                         settingHeader(
                             title: uiText(AppUIStrings.settingsAccentThemeTitle),
                             detail: uiText(AppUIStrings.settingsAccentThemeDetail)
@@ -263,7 +263,7 @@ extension EditorSettingsPopupView {
         title: String,
         themes: [EditorAccentTheme]
     ) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: TaptionDesignMetrics.microSpacing) {
             Text(uiText(title))
                 .font(.system(
                     size: TaptionTypographyMetrics.metadataFontSize,
@@ -374,7 +374,7 @@ extension EditorSettingsPopupView {
     }
 
     private var userThemeGallerySection: some View {
-        VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: TaptionDesignMetrics.microSpacing) {
             Text(uiText(AppUIStrings.settingsAccentThemeMyThemesTitle))
                 .font(.system(
                     size: TaptionTypographyMetrics.metadataFontSize,
@@ -650,7 +650,7 @@ extension EditorSettingsPopupView {
                 onDismiss: cancelCustomThemeEditor
             )
 
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: TaptionDesignMetrics.standardSpacing) {
                 Text(uiText(AppUIStrings.settingsAccentThemeCustomEditorTitle))
                     .font(.system(
                         size: TaptionTypographyMetrics.panelTitleFontSize,
@@ -723,7 +723,7 @@ extension EditorSettingsPopupView {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
                 ForEach(EditorThemeColorGroupID.ordered, id: \.self) { group in
-                    VStack(alignment: .leading, spacing: 7) {
+                    VStack(alignment: .leading, spacing: TaptionDesignMetrics.compactSpacing) {
                         Text(uiText(customThemeGroupTitle(group)))
                             .font(.system(
                                 size: TaptionTypographyMetrics.bodyFontSize,
@@ -1417,83 +1417,99 @@ extension EditorSettingsPopupView {
     }
 
 
+    /// UXD015H P11/P12: the storage rows stack their actions on a trailing line
+    /// of their own, so a long Korean label wraps instead of truncating to
+    /// "새로…" / "캐시…" and the metadata lines stay trailing-aligned.
+    private func storageActionButton(
+        title: String,
+        isMuted: Bool = false,
+        accessibilityID: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(
+                    size: TaptionTypographyMetrics.buttonFontSize,
+                    weight: .semibold
+                ))
+                .foregroundStyle(
+                    isMuted
+                        ? editorInterfaceSettings.palette.mutedText
+                        : editorInterfaceSettings.palette.primaryText
+                )
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, TaptionDesignMetrics.compactSpacing)
+                .frame(minHeight: Metrics.footerButtonHeight)
+                .background(editorInterfaceSettings.palette.subtleControlFill)
+                .taptionSoftControlChrome(
+                    border: editorInterfaceSettings.palette.border
+                )
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(accessibilityID)
+    }
+
     var temporaryStorageRow: some View {
         settingCard {
-            HStack(alignment: .center, spacing: 10) {
-                settingLabelCell(
-                    title: uiText(AppUIStrings.settingsTemporaryStorageTitle),
-                    detail: uiText(AppUIStrings.settingsTemporaryStorageDetail)
-                )
+            VStack(alignment: .leading, spacing: TaptionDesignMetrics.compactSpacing) {
+                HStack(alignment: .top, spacing: TaptionDesignMetrics.compactSpacing) {
+                    settingLabelCell(
+                        title: uiText(AppUIStrings.settingsTemporaryStorageTitle),
+                        detail: uiText(AppUIStrings.settingsTemporaryStorageDetail)
+                    )
 
-                Spacer(minLength: 8)
+                    Spacer(minLength: TaptionDesignMetrics.compactSpacing)
 
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text(temporaryStorageUsageDisplayText)
-                        .font(.system(
-                            size: TaptionTypographyMetrics.timecodeFontSize,
-                            weight: .semibold,
-                            design: .monospaced
-                        ))
-                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                        .accessibilityIdentifier("label.settings.temporary_storage.usage")
-                    Text(temporaryStorageFileCountText)
-                        .font(.system(
-                            size: TaptionTypographyMetrics.metadataFontSize,
-                            weight: .regular
-                        ))
-                        .foregroundStyle(editorInterfaceSettings.palette.mutedText)
-                        .accessibilityIdentifier("label.settings.temporary_storage.file_count")
-                    Text(temporaryStorageLogicalAllocatedText)
-                        .font(.system(
-                            size: TaptionTypographyMetrics.metadataFontSize,
-                            weight: .regular
-                        ))
-                        .foregroundStyle(editorInterfaceSettings.palette.mutedText)
-                        .accessibilityIdentifier("label.settings.temporary_storage.logical_allocated")
-                    if temporaryWorkspaceUsage.e5rtPurgeDeferred {
-                        Text(uiText(AppUIStrings.settingsTemporaryStorageDeferredE5RTTitle))
+                    VStack(alignment: .trailing, spacing: TaptionDesignMetrics.microSpacing) {
+                        Text(temporaryStorageUsageDisplayText)
+                            .font(.system(
+                                size: TaptionTypographyMetrics.timecodeFontSize,
+                                weight: .semibold,
+                                design: .monospaced
+                            ))
+                            .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                            .accessibilityIdentifier("label.settings.temporary_storage.usage")
+                        Text(temporaryStorageFileCountText)
                             .font(.system(
                                 size: TaptionTypographyMetrics.metadataFontSize,
                                 weight: .regular
                             ))
-                            .foregroundStyle(editorInterfaceSettings.palette.destructiveAccent)
-                            .accessibilityIdentifier("label.settings.temporary_storage.e5rt_deferred")
+                            .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                            .accessibilityIdentifier("label.settings.temporary_storage.file_count")
+                        Text(temporaryStorageLogicalAllocatedText)
+                            .font(.system(
+                                size: TaptionTypographyMetrics.metadataFontSize,
+                                weight: .regular
+                            ))
+                            .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                            .accessibilityIdentifier("label.settings.temporary_storage.logical_allocated")
+                        if temporaryWorkspaceUsage.e5rtPurgeDeferred {
+                            Text(uiText(AppUIStrings.settingsTemporaryStorageDeferredE5RTTitle))
+                                .font(.system(
+                                    size: TaptionTypographyMetrics.metadataFontSize,
+                                    weight: .regular
+                                ))
+                                .foregroundStyle(editorInterfaceSettings.palette.destructiveAccent)
+                                .accessibilityIdentifier("label.settings.temporary_storage.e5rt_deferred")
+                        }
                     }
+                    .multilineTextAlignment(.trailing)
                 }
 
-                Button(action: onRefreshTemporaryWorkspaceUsage) {
-                    Text(uiText(AppUIStrings.settingsTemporaryStorageRefreshTitle))
-                        .font(.system(
-                            size: TaptionTypographyMetrics.buttonFontSize,
-                            weight: .semibold
-                        ))
-                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                        .padding(.horizontal, TaptionDesignMetrics.compactSpacing)
-                        .frame(height: Metrics.footerButtonHeight)
-                        .background(editorInterfaceSettings.palette.subtleControlFill)
-                        .taptionSoftControlChrome(
-                            border: editorInterfaceSettings.palette.border
-                        )
+                HStack(spacing: TaptionDesignMetrics.compactSpacing) {
+                    Spacer(minLength: 0)
+                    storageActionButton(
+                        title: uiText(AppUIStrings.settingsTemporaryStorageRefreshTitle),
+                        accessibilityID: "button.settings.temporary_storage.refresh",
+                        action: onRefreshTemporaryWorkspaceUsage
+                    )
+                    storageActionButton(
+                        title: uiText(AppUIStrings.clearCacheMenuTitle),
+                        accessibilityID: "button.settings.temporary_storage.clear",
+                        action: onClearTemporaryWorkspace
+                    )
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("button.settings.temporary_storage.refresh")
-
-                Button(action: onClearTemporaryWorkspace) {
-                    Text(uiText(AppUIStrings.clearCacheMenuTitle))
-                        .font(.system(
-                            size: TaptionTypographyMetrics.buttonFontSize,
-                            weight: .semibold
-                        ))
-                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                        .padding(.horizontal, TaptionDesignMetrics.compactSpacing)
-                        .frame(height: Metrics.footerButtonHeight)
-                        .background(editorInterfaceSettings.palette.subtleControlFill)
-                        .taptionSoftControlChrome(
-                            border: editorInterfaceSettings.palette.border
-                        )
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("button.settings.temporary_storage.clear")
             }
         }
     }
@@ -1504,53 +1520,45 @@ extension EditorSettingsPopupView {
     /// the deletion path also removes HuggingFace download staging.
     var modelStorageRow: some View {
         settingCard {
-            HStack(alignment: .center, spacing: 10) {
-                settingLabelCell(
-                    title: uiText(AppUIStrings.settingsModelStorageTitle),
-                    detail: uiText(AppUIStrings.settingsModelStorageDetail)
-                )
+            VStack(alignment: .leading, spacing: TaptionDesignMetrics.compactSpacing) {
+                HStack(alignment: .top, spacing: TaptionDesignMetrics.compactSpacing) {
+                    settingLabelCell(
+                        title: uiText(AppUIStrings.settingsModelStorageTitle),
+                        detail: uiText(AppUIStrings.settingsModelStorageDetail)
+                    )
 
-                Spacer(minLength: 8)
+                    Spacer(minLength: TaptionDesignMetrics.compactSpacing)
 
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text(modelStorageUsageDisplayText)
-                        .font(.system(
-                            size: TaptionTypographyMetrics.timecodeFontSize,
-                            weight: .semibold,
-                            design: .monospaced
-                        ))
-                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                        .accessibilityIdentifier("label.settings.model_storage.usage")
-                    Text(appUILocalization.text(AppUIStrings.settingsModelStorageInstalledTemplate, replacements: ["{count}": "\(whisperModelStorageSummary.installedModelCount)"]))
-                        .font(.system(
-                            size: TaptionTypographyMetrics.metadataFontSize,
-                            weight: .regular
-                        ))
-                        .foregroundStyle(editorInterfaceSettings.palette.mutedText)
-                        .accessibilityIdentifier("label.settings.model_storage.installed_count")
+                    VStack(alignment: .trailing, spacing: TaptionDesignMetrics.microSpacing) {
+                        Text(modelStorageUsageDisplayText)
+                            .font(.system(
+                                size: TaptionTypographyMetrics.timecodeFontSize,
+                                weight: .semibold,
+                                design: .monospaced
+                            ))
+                            .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                            .accessibilityIdentifier("label.settings.model_storage.usage")
+                        Text(appUILocalization.text(AppUIStrings.settingsModelStorageInstalledTemplate, replacements: ["{count}": "\(whisperModelStorageSummary.installedModelCount)"]))
+                            .font(.system(
+                                size: TaptionTypographyMetrics.metadataFontSize,
+                                weight: .regular
+                            ))
+                            .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                            .accessibilityIdentifier("label.settings.model_storage.installed_count")
+                    }
+                    .multilineTextAlignment(.trailing)
                 }
 
-                Button(action: onDeleteUnusedWhisperModels) {
-                    Text(uiText(AppUIStrings.settingsModelStorageDeleteUnusedTitle))
-                        .font(.system(
-                            size: TaptionTypographyMetrics.buttonFontSize,
-                            weight: .semibold
-                        ))
-                        .foregroundStyle(
-                            whisperModelStorageSummary.unusedModelIDs.isEmpty
-                                ? editorInterfaceSettings.palette.mutedText
-                                : editorInterfaceSettings.palette.primaryText
-                        )
-                        .padding(.horizontal, TaptionDesignMetrics.compactSpacing)
-                        .frame(height: Metrics.footerButtonHeight)
-                        .background(editorInterfaceSettings.palette.subtleControlFill)
-                        .taptionSoftControlChrome(
-                            border: editorInterfaceSettings.palette.border
-                        )
+                HStack(spacing: TaptionDesignMetrics.compactSpacing) {
+                    Spacer(minLength: 0)
+                    storageActionButton(
+                        title: uiText(AppUIStrings.settingsModelStorageDeleteUnusedTitle),
+                        isMuted: whisperModelStorageSummary.unusedModelIDs.isEmpty,
+                        accessibilityID: "button.settings.model_storage.delete_unused",
+                        action: onDeleteUnusedWhisperModels
+                    )
+                    .disabled(whisperModelStorageSummary.unusedModelIDs.isEmpty)
                 }
-                .buttonStyle(.plain)
-                .disabled(whisperModelStorageSummary.unusedModelIDs.isEmpty)
-                .accessibilityIdentifier("button.settings.model_storage.delete_unused")
             }
         }
     }
@@ -1655,7 +1663,7 @@ extension EditorSettingsPopupView {
                     session.toggleAgreement()
                     bugReportConsentSession = session
                 } label: {
-                    HStack(alignment: .top, spacing: 10) {
+                    HStack(alignment: .top, spacing: TaptionDesignMetrics.compactSpacing) {
                         Image(systemName: bugReportConsentSession.isGranted ? "checkmark.square.fill" : "square")
                             .font(.system(size: TaptionTypographyMetrics.standardIconSize, weight: .semibold))
                             .foregroundStyle(
@@ -1940,8 +1948,9 @@ extension EditorSettingsPopupView {
             bugReportRow
             videoExportSettingsSection
             Button {
-                onFactoryReset()
-                detailSearchRate = TrackpadPreciseScrubRatePolicy.factoryDefaultRate
+                // UXD015H C16: ask first; the confirmation menu is presented by
+                // the Settings view itself (performFactoryReset runs on confirm).
+                isFactoryResetConfirmationPresented = true
             } label: {
                 Text(uiText(AppUIStrings.settingsFactoryResetTitle))
                     .font(.system(

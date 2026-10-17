@@ -375,6 +375,7 @@ struct PhoneBottomMenuBarView: View {
             compactMenuFontSize: tabFontSize,
             minHeight: TaptionControlMetrics.minimumTouchTargetHeight,
             diagnosticSurface: "phone_bottom_menu",
+            titlePlacement: .belowIcon,
             action: action
         )
         .frame(maxWidth: .infinity)
@@ -393,7 +394,8 @@ struct PhoneBottomMenuBarView: View {
                 fontSize: tabFontSize,
                 iconSize: 23,
                 minWidth: 44,
-                minHeight: TaptionControlMetrics.minimumTouchTargetHeight
+                minHeight: TaptionControlMetrics.minimumTouchTargetHeight,
+                titlePlacement: .belowIcon
             )
             .foregroundStyle(
                 moreOverrideColor
@@ -417,6 +419,13 @@ struct PhoneBottomMenuBarView: View {
         .accessibilityLabel(uiText(AppUIStrings.moreMenuTitle, key: TabTranslationKey.more))
         .accessibilityIdentifier(PhoneTabBarCatalog.moreButtonAccessibilityID)
         .accessibilityValue(isMoreSelected ? "selected" : "normal")
+        .help(uiText(AppUIStrings.moreMenuTitle, key: TabTranslationKey.more))
+        .accessibilityHint(
+            BottomMenuNavigationHint.text(
+                title: uiText(AppUIStrings.moreMenuTitle, key: TabTranslationKey.more),
+                localization: appUILocalization
+            )
+        )
     }
 
     private var isMoreSelected: Bool {

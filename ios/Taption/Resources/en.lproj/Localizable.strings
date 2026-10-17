@@ -5040,6 +5040,43 @@
 "waveformFallbackMessage" = "No audio waveform. Edit with ruler and subtitle segments.";
 "No audio waveform. Edit with ruler and subtitle segments." = "No audio waveform. Edit with ruler and subtitle segments.";
 
+/* Screen: uxd_c1 */
+"uxd.c1.menu.opens_hint" = "Opens {name}";
+"uxd.c1.autocaption.section_title" = "On-Device Speech Recognition";
+"uxd.c1.stt.slot_helper" = "The first model you pick becomes STT1, the second becomes STT2.";
+"uxd.c1.settings.factory_reset_message" = "All settings return to their factory defaults. Your projects and media are not changed.";
+"uxd.c1.settings.status_unsaved" = "Unsaved changes";
+"uxd.c1.settings.status_saved" = "Saved";
+"uxd.c1.settings.save_hint" = "Applies your changes and keeps Settings open.";
+"uxd.c1.stt.row_hint" = "Tap to assign this model to STT1 or STT2. Tap again to release it.";
+
+/* Screen: uxd_c2 */
+"uxd.c2.home.title" = "FINALiER";
+"uxd.c2.home.subtitle" = "Open a video or a project to start captioning.";
+"uxd.c2.project.open_recent.label" = "Open recent project: {name}";
+"uxd.c2.project.open.label" = "Open project: {name}";
+"uxd.c2.project.select.label" = "Select project: {name}";
+"uxd.c2.project.open.hint" = "Opens this project in the editor.";
+"uxd.c2.project.group.hint" = "Opens the group queue with all of its projects.";
+"uxd.c2.project.select.hint" = "Toggles whether this project is selected.";
+"uxd.c2.project.group.helper" = "Opens the group queue";
+"uxd.c2.queue.open.hint" = "Opens this video in the editor.";
+"uxd.c2.queue.state.collapsed" = "Collapsed";
+"uxd.c2.queue.state.expanded" = "Expanded";
+"uxd.c2.queue.expand.hint" = "Expands the queue.";
+"uxd.c2.queue.collapse.hint" = "Collapses the queue.";
+"uxd.c2.help.version.hint" = "Shows what changed in each version.";
+
+/* Screen: uxd_c3 */
+"uxd.c3.style.save_and_close" = "Save & Close";
+"uxd.c3.style.prefix_customized" = "Customized";
+"uxd.c3.export.section.video" = "Video";
+"uxd.c3.export.section.caption_files" = "Caption files";
+"uxd.c3.autocaption.tab.voice_segments" = "Voice segments";
+"uxd.c3.chapter.row_hint" = "Moves the playhead to this chapter";
+"uxd.c3.home.empty.title" = "No project open yet";
+"uxd.c3.home.empty.detail" = "Open a video from your files to start captioning.";
+
 /* Screen: video */
 "closeVideoButtonTitle" = "Close Video";
 "Close Video" = "Close Video";

@@ -599,7 +599,7 @@ extension SubtitleEditorRowView {
                     .foregroundStyle(markerFlagColor)
                 if let badgeCount {
                     Text("\(badgeCount)")
-                        .font(.system(size: 10, weight: .semibold, design: .rounded))
+                        .font(.system(size: TaptionTypographyMetrics.compactPreviewFontSize, weight: .semibold, design: .rounded))
                         .monospacedDigit()
                         .foregroundStyle(Color.white)
                         .padding(.horizontal, 4)
@@ -747,10 +747,10 @@ extension SubtitleEditorRowView {
     var subtitleSourceLabelView: some View {
         VStack(alignment: .trailing, spacing: 1) {
             Text(subtitleSourceLabelText.map { appUILocalization.text($0) } ?? "")
-                .font(.system(size: 11, weight: .regular, design: .default))
+                .font(.system(size: TaptionTypographyMetrics.metadataFontSize, weight: .regular))
             if let subtitleSourceContextText {
                 Text(subtitleSourceContextText)
-                    .font(.system(size: 9, weight: .medium, design: .monospaced))
+                    .font(TaptionTypographyMetrics.timecodeFont(size: TaptionTypographyMetrics.compactPreviewFontSize, weight: .semibold))
             }
         }
             .foregroundStyle(subtitleSourceLabelColor)
@@ -1948,7 +1948,7 @@ struct SubtitleRowSpeakerPickerView: View {
                     .frame(width: 26, height: 20)
                 } else {
                     Text(shortLabel)
-                        .font(.system(size: 10, weight: .black, design: .monospaced))
+                        .font(TaptionTypographyMetrics.timecodeFont(size: TaptionTypographyMetrics.compactPreviewFontSize, weight: .semibold))
                         .foregroundStyle(accentColor)
                         .frame(width: 26, height: 20)
                         .overlay {
@@ -1958,7 +1958,9 @@ struct SubtitleRowSpeakerPickerView: View {
                 }
 
                 Text(label)
-                    .font(.system(size: 13, weight: isCurrent ? .bold : .regular))
+                    // UXD015H T15: selection is shown by the row fill and the
+                    // checkmark, never by a weight change that reflows the text.
+                    .font(.system(size: TaptionTypographyMetrics.bodyFontSize, weight: .regular))
                     .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                     .lineLimit(1)
 
@@ -1966,7 +1968,7 @@ struct SubtitleRowSpeakerPickerView: View {
 
                 if isCurrent {
                     Image(systemName: "checkmark")
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.system(size: TaptionTypographyMetrics.metadataFontSize, weight: .semibold))
                         .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
                 }
             }
@@ -1984,10 +1986,16 @@ struct SubtitleRowSpeakerPickerView: View {
                 SubtitleEditorSpeakerPickerHitTargetMetrics.optionRowVerticalPadding
             )
             .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                isCurrent
+                    ? editorInterfaceSettings.palette.accentPrimary.opacity(0.16)
+                    : Color.clear
+            )
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
+        .accessibilityAddTraits(isCurrent ? .isSelected : [])
         .accessibilityIdentifier("button.subtitle_row.speaker_option.\(accessibilitySuffix)")
     }
 }

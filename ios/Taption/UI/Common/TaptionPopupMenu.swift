@@ -573,6 +573,10 @@ private struct TaptionPopupMenuActionStyle: PrimitiveButtonStyle {
         let destructive = configuration.role == .destructive
         let foreground = !isEnabled ? palette.mutedText
             : (destructive ? palette.destructiveAccent : palette.primaryText)
+        // UXD015H C19: only the destructive and cancel roles draw a role glyph.
+        // An immediate action keeps its OWN icon (when its label has one); the
+        // former leading chevron looked like navigation.
+        let roleSymbol: String? = destructive ? "trash" : (configuration.role == .cancel ? "xmark" : nil)
         Button {
             // The action may read confirmation data owned by the presentation
             // binding. Deliver it before dismissal clears that data or unmounts
@@ -581,17 +585,19 @@ private struct TaptionPopupMenuActionStyle: PrimitiveButtonStyle {
             dismissMenu()
         } label: {
             HStack(spacing: TaptionPopupMetrics.rowSpacing) {
-                Image(systemName: destructive ? "trash" : (configuration.role == .cancel ? "xmark" : "chevron.right"))
-                    .font(.system(size: TaptionPopupMetrics.iconSlotWidth, weight: .semibold))
-                    .frame(width: TaptionPopupMetrics.iconSlotWidth)
-                    .accessibilityHidden(true)
+                if let roleSymbol {
+                    Image(systemName: roleSymbol)
+                        .font(.system(size: TaptionPopupMetrics.iconSlotWidth, weight: .semibold))
+                        .frame(width: TaptionPopupMetrics.iconSlotWidth)
+                        .accessibilityHidden(true)
+                }
                 configuration.label
-                    .labelStyle(.titleOnly)
+                    .labelStyle(TaptionPopupMenuActionLabelStyle(showsOwnIcon: roleSymbol == nil))
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .font(TaptionPopupTextRole.action.font)
             .foregroundStyle(foreground)
-            .padding(.horizontal, TaptionPopupMetrics.rowSpacing)
+            .padding(.horizontal, TaptionButtonFamily.listRowAction.metrics.horizontalPadding)
             .frame(maxWidth: .infinity, minHeight: TaptionPopupMetrics.rowHeight, alignment: .leading)
             .background(palette.chromeWash(isEnabled ? 0.06 : 0.025))
             .taptionSoftControlChrome(border: destructive
@@ -599,6 +605,25 @@ private struct TaptionPopupMenuActionStyle: PrimitiveButtonStyle {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// A `Label` action shows its own icon in the shared icon slot; a title-only
+/// action (plain `Text`) is unaffected. Role glyph rows hide the label icon so
+/// destructive/cancel rows never show two glyphs.
+private struct TaptionPopupMenuActionLabelStyle: LabelStyle {
+    let showsOwnIcon: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: TaptionPopupMetrics.rowSpacing) {
+            if showsOwnIcon {
+                configuration.icon
+                    .font(.system(size: TaptionPopupMetrics.iconSlotWidth, weight: .semibold))
+                    .frame(width: TaptionPopupMetrics.iconSlotWidth)
+                    .accessibilityHidden(true)
+            }
+            configuration.title
+        }
     }
 }
 

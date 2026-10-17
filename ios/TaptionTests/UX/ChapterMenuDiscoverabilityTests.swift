@@ -164,7 +164,7 @@ struct ChapterMenuDiscoverabilityTests {
         let panel = try sourceText("Taption/UI/Release/ChapterNavigationListPanelView.swift")
         let footer = try sourceSlice(
             in: panel,
-            from: "HStack(spacing: 10) {",
+            from: "HStack(spacing: 8) {", // UXD015H P26: footer gap 10 -> 8 (grid)
             to: "private func chapterFooterButton("
         )
         #expect(footer.contains("isEnabled: !entries.isEmpty"))
@@ -191,7 +191,7 @@ struct ChapterMenuDiscoverabilityTests {
         )
         let footer = try sourceSlice(
             in: panel,
-            from: "HStack(spacing: 10) {",
+            from: "HStack(spacing: 8) {", // UXD015H P26: footer gap 10 -> 8 (grid)
             to: "private func chapterFooterButton("
         )
 
@@ -210,7 +210,7 @@ struct ChapterMenuDiscoverabilityTests {
         let panel = try sourceText("Taption/UI/Release/ChapterNavigationListPanelView.swift")
         let footer = try sourceSlice(
             in: panel,
-            from: "HStack(spacing: 10) {",
+            from: "HStack(spacing: 8) {", // UXD015H P26: footer gap 10 -> 8 (grid)
             to: "private func chapterFooterButton("
         )
 

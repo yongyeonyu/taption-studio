@@ -92,7 +92,7 @@ struct ChapterNavigationListPanelView: View {
                     .accessibilityIdentifier("list.chapters")
                 }
 
-                HStack(spacing: 10) {
+                HStack(spacing: 8) {
                     chapterFooterButton(
                         title: appUILocalization.text(AppUIStrings.chapterListAddAtPlayheadTitle),
                         accessibilityID: "button.chapters.add_at_playhead",
@@ -152,6 +152,13 @@ struct ChapterNavigationListPanelView: View {
         .accessibilityIdentifier("panel.chapters")
     }
 
+    private var chapterRowHint: String {
+        appUILocalization.text(
+            key: "uxd.c3.chapter.row_hint",
+            source: "Moves the playhead to this chapter"
+        )
+    }
+
     private func chapterFooterButton(
         title: String,
         accessibilityID: String,
@@ -200,7 +207,7 @@ struct ChapterNavigationListPanelView: View {
             Button {
                 onSelect(entry)
             } label: {
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(entry.timestamp)
                         .font(.system(
                             size: TaptionTypographyMetrics.timecodeFontSize,
@@ -222,7 +229,7 @@ struct ChapterNavigationListPanelView: View {
                     // memo (see `ChapterNavigationList.memoLine`), and `""`
                     // when there is nothing to add. An empty memo builds no
                     // view at all, so a memo-less row keeps its exact height.
-                    VStack(alignment: .leading, spacing: 3) {
+                    VStack(alignment: .leading, spacing: 4) {
                         Text(entry.title)
                             .font(.system(
                                 size: TaptionTypographyMetrics.bodyFontSize,
@@ -260,14 +267,17 @@ struct ChapterNavigationListPanelView: View {
                     : "\(entry.timestamp) \(entry.title), \(entry.memo)"
             )
             .accessibilityAddTraits(isCurrent ? [.isButton, .isSelected] : [.isButton])
+            .accessibilityHint(chapterRowHint)
+            .help(chapterRowHint)
 
             HStack(spacing: 4) {
                 Button(appUILocalization.text(AppUIStrings.videoCanvasEditTitle)) {
                     onEditChapter(entry)
                 }
                 .buttonStyle(.plain)
-                .font(.system(size: TaptionTypographyMetrics.metadataFontSize, weight: .semibold))
+                .font(TaptionButtonFamily.listRowAction.metrics.font())
                 .foregroundStyle(editorInterfaceSettings.palette.clipEmphasisAccent)
+                .padding(.horizontal, 8)
                 .frame(minWidth: 44, minHeight: TaptionControlMetrics.minimumTouchTargetHeight)
                 .taptionSoftControlChrome(
                     border: editorInterfaceSettings.palette.clipEmphasisAccent.opacity(0.55)
@@ -278,17 +288,18 @@ struct ChapterNavigationListPanelView: View {
                     deleteConfirmationEntry = entry
                 }
                 .buttonStyle(.plain)
-                .font(.system(size: TaptionTypographyMetrics.metadataFontSize, weight: .semibold))
+                .font(TaptionButtonFamily.listRowAction.metrics.font())
                 .foregroundStyle(editorInterfaceSettings.palette.destructiveAccent)
-                .frame(minWidth: 50, minHeight: TaptionControlMetrics.minimumTouchTargetHeight)
+                .padding(.horizontal, 8)
+                .frame(minWidth: 44, minHeight: TaptionControlMetrics.minimumTouchTargetHeight)
                 .taptionSoftControlChrome(
                     border: editorInterfaceSettings.palette.destructiveAccent.opacity(0.55)
                 )
                 .accessibilityIdentifier("button.chapter.delete.\(entry.index)")
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 9)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             isCurrent

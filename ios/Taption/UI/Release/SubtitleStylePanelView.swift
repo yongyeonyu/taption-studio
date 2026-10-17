@@ -300,19 +300,7 @@ struct SubtitleStylePopupView: View {
             ZStack {
             PrimaryEditorPopupScrim(
                 color: editorInterfaceSettings.palette.overlayScrim,
-                onDismiss: {
-                    let changed = Self.hasPendingChanges(
-                        settings: settings,
-                        draft: draft,
-                        subtitleSaveFormat: subtitleSaveFormat,
-                        draftSubtitleSaveFormat: draftSubtitleSaveFormat
-                    )
-                    if changed {
-                        isSaveConfirmationPresented = true
-                    } else {
-                        onCancel()
-                    }
-                }
+                onDismiss: requestDismiss
             )
 
             VStack(
@@ -550,6 +538,22 @@ struct SubtitleStylePopupView: View {
         .accessibilityIdentifier("popup.subtitle_style")
     }
 
+    /// Scrim tap and the header close button share one path: an unchanged
+    /// draft closes immediately, a changed one asks "Save changes?" first.
+    private func requestDismiss() {
+        let changed = Self.hasPendingChanges(
+            settings: settings,
+            draft: draft,
+            subtitleSaveFormat: subtitleSaveFormat,
+            draftSubtitleSaveFormat: draftSubtitleSaveFormat
+        )
+        if changed {
+            isSaveConfirmationPresented = true
+        } else {
+            onCancel()
+        }
+    }
+
     private var header: some View {
         HStack {
             Text(uiText(AppUIStrings.subtitleStyleTitle))
@@ -559,7 +563,28 @@ struct SubtitleStylePopupView: View {
                 ))
                 .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
             Spacer()
+            // UXD015H C14: the 44-pt close control the project/export popups
+            // already have. The row keeps its budgeted 22-pt height; the
+            // button's hit area overflows into the panel inset.
+            Button(action: requestDismiss) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                    .frame(
+                        width: TaptionControlMetrics.minimumTouchTargetHeight,
+                        height: TaptionControlMetrics.minimumTouchTargetHeight
+                    )
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .frame(
+                width: TaptionControlMetrics.minimumTouchTargetHeight,
+                height: Self.headerRowHeight
+            )
+            .accessibilityLabel(uiText(AppUIStrings.chapterExportCloseTitle))
+            .accessibilityIdentifier("button.subtitle_style.close")
         }
+        .frame(height: Self.headerRowHeight)
     }
 
     private var styleTabs: some View {
@@ -705,11 +730,11 @@ struct SubtitleStylePopupView: View {
             let buttonCount = showsIconAlignmentButton ? 3 : 2
             let buttonWidth = max(
                 0,
-                (geometry.size.width - CGFloat(buttonCount - 1) * 6)
+                (geometry.size.width - CGFloat(buttonCount - 1) * TaptionDesignMetrics.compactSpacing)
                     / CGFloat(buttonCount)
             )
 
-            HStack(alignment: .top, spacing: 6) {
+            HStack(alignment: .top, spacing: TaptionDesignMetrics.compactSpacing) {
                 if showsIconAlignmentButton {
                     previewOptionButton(
                         title: uiText(AppUIStrings.subtitleStyleIconAlignmentTitle),
@@ -956,7 +981,7 @@ struct SubtitleStylePopupView: View {
         includeTransparent: Bool = false
     ) -> some View {
         return controlRow(title: title) {
-            HStack(spacing: 7) {
+            HStack(spacing: TaptionDesignMetrics.compactSpacing) {
                 ColorPicker(
                     "",
                     selection: colorPickerBinding(selection),
@@ -1012,7 +1037,7 @@ struct SubtitleStylePopupView: View {
                 }
 
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 7) {
+                    HStack(spacing: TaptionDesignMetrics.compactSpacing) {
                         ForEach(recommendations, id: \.self) { hex in
                             Button {
                                 selection.wrappedValue = hex
@@ -1066,17 +1091,26 @@ struct SubtitleStylePopupView: View {
         )
     }
 
+    /// UXD015H T7: one control-label style (14 pt semibold, the Settings
+    /// popup's label role) instead of an 11 pt muted regular caption.
+    func controlLabel(_ title: String) -> some View {
+        Text(title)
+            .font(.system(
+                size: TaptionTypographyMetrics.panelTitleFontSize,
+                weight: .semibold
+            ))
+            .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.86))
+            .lineLimit(2)
+            .minimumScaleFactor(0.85)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
     func controlRow<Content: View>(
         title: String,
         @ViewBuilder content: () -> Content
     ) -> some View {
         HStack(spacing: 12) {
-            Text(title)
-                .font(.system(
-                    size: TaptionTypographyMetrics.metadataFontSize,
-                    weight: .regular
-                ))
-                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.62))
+            controlLabel(title)
                 .frame(width: horizontalSizeClass == .compact ? 112 : 170, alignment: .leading)
             content()
             Spacer(minLength: 0)
@@ -1087,7 +1121,7 @@ struct SubtitleStylePopupView: View {
     /// Load only replace the draft; Save as My Default only writes the app
     /// default; the trailing Save applies the project and closes the popup.
     var footer: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: TaptionDesignMetrics.compactSpacing) {
             Button(uiText(
                 key: "subtitle_style.load_defaults",
                 source: AppUIStrings.subtitleStyleResetTitle
@@ -1126,7 +1160,7 @@ struct SubtitleStylePopupView: View {
                     ))
                 }
             } label: {
-                HStack(spacing: 5) {
+                HStack(spacing: TaptionDesignMetrics.microSpacing) {
                     Text(uiText(AppUIStrings.subtitleStyleMyDefaultsTitle))
                     Image(systemName: "chevron.down")
                         .font(.system(
@@ -1150,7 +1184,12 @@ struct SubtitleStylePopupView: View {
 
             Spacer()
 
-            Button(uiText(AppUIStrings.subtitleStyleSaveTitle)) {
+            // UXD015H C15: this Save applies the draft and closes the popup,
+            // unlike Settings/Auto Caption Save, so the label says so.
+            Button(uiText(
+                key: "uxd.c3.style.save_and_close",
+                source: "Save & Close"
+            )) {
                 onSetSubtitleSaveFormat(draftSubtitleSaveFormat)
                 onApply(draft.normalized)
             }
@@ -1307,12 +1346,7 @@ struct SubtitleStylePopupView: View {
         // the compact popup stacks the title above it instead of clipping it.
         if horizontalSizeClass == .compact {
             VStack(alignment: .leading, spacing: TaptionDesignMetrics.microSpacing) {
-                Text(title)
-                    .font(.system(
-                        size: TaptionTypographyMetrics.metadataFontSize,
-                        weight: .regular
-                    ))
-                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.62))
+                controlLabel(title)
                 control
             }
             .frame(maxWidth: .infinity, alignment: .leading)

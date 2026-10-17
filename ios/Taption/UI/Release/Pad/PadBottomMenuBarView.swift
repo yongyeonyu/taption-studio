@@ -603,7 +603,8 @@ struct PadBottomMenuBarView: View {
                 horizontalHitInset: PadBottomMenuOpticalSpacing.metrics(
                     for: .youTubeChapters
                 ).horizontalHitInset,
-                showsPremiumBadge: false
+                showsPremiumBadge: false,
+                titlePlacement: .belowIconKeepingLayout
             )
                 .foregroundStyle(
                     BottomMenuItemPresentation.foregroundColor(
@@ -619,6 +620,11 @@ struct PadBottomMenuBarView: View {
         }
         .accessibilityLabel(uiText(AppUIStrings.youTubeChaptersMenuTitle))
         .accessibilityIdentifier("button.youtube_chapters")
+        .bottomMenuItemAffordance(
+            itemID: .youTubeChapters,
+            title: uiText(AppUIStrings.youTubeChaptersMenuTitle),
+            localization: appUILocalization
+        )
     }
 
     private var projectMenu: some View {
@@ -643,7 +649,8 @@ struct PadBottomMenuBarView: View {
                 horizontalHitInset: PadBottomMenuOpticalSpacing.metrics(
                     for: .openProject
                 ).horizontalHitInset,
-                showsPremiumBadge: false
+                showsPremiumBadge: false,
+                titlePlacement: .belowIconKeepingLayout
             )
                 .foregroundStyle(
                     BottomMenuItemPresentation.foregroundColor(
@@ -660,6 +667,11 @@ struct PadBottomMenuBarView: View {
         .buttonStyle(.plain)
         .accessibilityLabel(uiText(AppUIStrings.projectMenuTitle))
         .accessibilityIdentifier("button.project_menu")
+        .bottomMenuItemAffordance(
+            itemID: .openProject,
+            title: uiText(AppUIStrings.projectMenuTitle),
+            localization: appUILocalization
+        )
     }
 
     /// Labels and concrete closures stay app-owned; the package owns which
@@ -734,6 +746,7 @@ struct PadBottomMenuBarView: View {
                 isClipAnalysisRunning: isClipAnalysisRunStageActive
                     || isVideoAnalysisRunning,
                 clipAnalysisProgress: clipAnalysisProgress,
+                titlePlacement: .belowIconKeepingLayout,
                 onPresentMenu: onSTTRecognitionMenu
             )
         case .settings:
@@ -805,6 +818,7 @@ struct PadBottomMenuBarView: View {
             progressAccessibilityID: progressAccessibilityID,
             progressTint: progressTint,
             diagnosticSurface: "pad_bottom_menu",
+            titlePlacement: .belowIconKeepingLayout,
             action: action
         )
     }

@@ -1,4 +1,56 @@
 import SwiftUI
+import TaptionThemeKit
+
+/// UXD015H-C2 copy. Keys are authored (English + Korean) in
+/// `Language/screens/uxd_c2.json`; `english` is only the lookup fallback and
+/// matches the authored `eng` text exactly.
+private struct HomeCardCopy {
+    let key: String
+    let english: String
+
+    static let compactHomeTitle = HomeCardCopy(key: "uxd.c2.home.title", english: "FINALiER")
+    static let compactHomeSubtitle = HomeCardCopy(
+        key: "uxd.c2.home.subtitle",
+        english: "Open a video or a project to start captioning."
+    )
+    static let openRecentProjectLabel = HomeCardCopy(
+        key: "uxd.c2.project.open_recent.label", english: "Open recent project: {name}"
+    )
+    static let openProjectLabel = HomeCardCopy(
+        key: "uxd.c2.project.open.label", english: "Open project: {name}"
+    )
+    static let selectProjectLabel = HomeCardCopy(
+        key: "uxd.c2.project.select.label", english: "Select project: {name}"
+    )
+    static let openProjectHint = HomeCardCopy(
+        key: "uxd.c2.project.open.hint", english: "Opens this project in the editor."
+    )
+    static let openGroupHint = HomeCardCopy(
+        key: "uxd.c2.project.group.hint",
+        english: "Opens the group queue with all of its projects."
+    )
+    static let selectProjectHint = HomeCardCopy(
+        key: "uxd.c2.project.select.hint", english: "Toggles whether this project is selected."
+    )
+    static let groupHelperLine = HomeCardCopy(
+        key: "uxd.c2.project.group.helper", english: "Opens the group queue"
+    )
+}
+
+private extension AppUILocalization {
+    func copy(_ copy: HomeCardCopy, name: String? = nil) -> String {
+        let value = text(key: copy.key, source: copy.english)
+        guard let name else { return value }
+        return value.replacingOccurrences(of: "{name}", with: name)
+    }
+}
+
+/// S2 section-title size. The 16 pt section token is added by batch B0; until
+/// then the existing 16 pt menu-bar token is the closest match, so B0 only has
+/// to replace this one alias.
+private enum HomeSectionTitleTypography {
+    static let size = CGFloat(TaptionDesignTokens.semantic.typography.menuBarFontSize)
+}
 
 private struct ProjectKindBadge: View {
     let isGroup: Bool
@@ -13,7 +65,7 @@ private struct ProjectKindBadge: View {
     var body: some View {
         Label(localization.text(isGroup ? AppUIStrings.groupProjectTypeTitle : AppUIStrings.individualProjectTypeTitle),
               systemImage: isGroup ? "rectangle.stack" : "doc")
-            .font(.system(size: TaptionTypographyMetrics.metadataFontSize, weight: .medium))
+            .font(.system(size: TaptionTypographyMetrics.metadataFontSize, weight: .semibold))
             .foregroundStyle(resolvedAccent)
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
@@ -44,9 +96,9 @@ extension EnvironmentValues {
 /// middle-truncation continues to handle names that are still too long.
 nonisolated enum ProjectBrowserCardMetrics {
     static let rowOuterHorizontalMargin: CGFloat = TaptionDesignMetrics.compactSpacing
-    static let rowVerticalMargin: CGFloat = 5
-    static let cardHorizontalPadding: CGFloat = TaptionDesignMetrics.cardCornerRadius
-    static let cardVerticalPadding: CGFloat = 12
+    static let rowVerticalMargin: CGFloat = TaptionDesignMetrics.microSpacing
+    static let cardHorizontalPadding: CGFloat = TaptionDesignMetrics.standardSpacing
+    static let cardVerticalPadding: CGFloat = TaptionDesignMetrics.standardSpacing
 }
 
 /// Owner (2026-08-05, 최근 프로젝트 카드 너비 확대): the Home recents card was
@@ -96,7 +148,7 @@ struct HomeRecentProjectsView: View {
         VStack(alignment: .leading, spacing: TaptionDesignMetrics.compactSpacing) {
             Text(appUILocalization.text(AppUIStrings.recentProjectsTitle))
                 .font(.system(
-                    size: TaptionTypographyMetrics.panelTitleFontSize,
+                    size: HomeSectionTitleTypography.size,
                     weight: .semibold
                 ))
                 .foregroundStyle(editorInterfaceSettings.palette.primaryText)
@@ -196,7 +248,7 @@ private struct HomeRecentProjectRow: View {
                     borderColor: palette.border
                 )
 
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: TaptionDesignMetrics.microSpacing) {
                     HStack(spacing: TaptionDesignMetrics.compactSpacing) {
                         Text(entry.displayName)
                             .font(.system(size: TaptionTypographyMetrics.panelTitleFontSize, weight: .semibold))
@@ -212,13 +264,27 @@ private struct HomeRecentProjectRow: View {
                         value: resolved.savedAtDisplayText
                     )
 
-                    metadataLine(
-                        title: AppUIStrings.projectBrowserProjectLocationTitle,
-                        value: resolved.locationText
-                    )
+                    if entry.isCollectionEntry {
+                        // The fixed 62 pt row has room for the name and two
+                        // lines; a group opens its queue, not an editor, so the
+                        // second line says that instead of the package path.
+                        Text(appUILocalization.copy(.groupHelperLine))
+                            .font(.system(
+                                size: TaptionTypographyMetrics.metadataFontSize,
+                                weight: .semibold
+                            ))
+                            .foregroundStyle(palette.recentProjectGroupIcon)
+                            .lineLimit(1)
+                            .accessibilityIdentifier("text.recent_project.group_helper")
+                    } else {
+                        metadataLine(
+                            title: AppUIStrings.projectBrowserProjectLocationTitle,
+                            value: resolved.locationText
+                        )
+                    }
                 }
 
-                Spacer(minLength: 6)
+                Spacer(minLength: TaptionDesignMetrics.compactSpacing)
             }
             .padding(.horizontal, TaptionDesignMetrics.standardSpacing)
             .frame(height: HomeRecentProjectRowMetrics.height)
@@ -260,7 +326,8 @@ private struct HomeRecentProjectRow: View {
                 }
             )
         )
-        .accessibilityLabel(AppUIStrings.openRecentProjectAccessibility(entry.displayName))
+        .accessibilityLabel(appUILocalization.copy(.openRecentProjectLabel, name: entry.displayName))
+        .accessibilityHint(appUILocalization.copy(entry.isCollectionEntry ? .openGroupHint : .openProjectHint))
         .taptionContextMenu(
             title: entry.displayName,
             systemImage: "doc",
@@ -386,7 +453,7 @@ struct ProjectBrowserView: View {
 
     var body: some View {
         let _ = logKeyboardLifecycleFunction()
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: TaptionPopupMetrics.sectionSpacing) {
             header
 
             if isSelectingProjects { selectionCommands }
@@ -461,7 +528,7 @@ struct ProjectBrowserView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .center, spacing: 12) {
+        HStack(alignment: .center, spacing: TaptionDesignMetrics.standardSpacing) {
             Image(systemName: "folder.fill")
                 .font(.system(
                     size: TaptionTypographyMetrics.standardIconSize,
@@ -478,7 +545,7 @@ struct ProjectBrowserView: View {
                 .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                 .lineLimit(1)
 
-            Spacer(minLength: 8)
+            Spacer(minLength: TaptionDesignMetrics.compactSpacing)
 
             if !entries.isEmpty {
                 Button {
@@ -527,23 +594,14 @@ struct ProjectBrowserView: View {
                     size: TaptionTypographyMetrics.standardIconSize,
                     weight: .semibold
                 ))
-                .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
+                .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                 .frame(
                     width: TaptionControlMetrics.minimumTouchTargetHeight,
                     height: TaptionControlMetrics.minimumTouchTargetHeight
                 )
-                .background(
-                    editorInterfaceSettings.palette.accentPrimary.opacity(0.10)
-                )
-                .clipShape(
-                    RoundedRectangle(
-                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
-                        style: .continuous
-                    )
-                )
                 .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: TaptionDesignMetrics.microSpacing) {
                 Text(uiText(AppUIStrings.projectBrowserEmptyTitle))
                     .font(.system(
                         size: TaptionTypographyMetrics.panelTitleFontSize,
@@ -561,15 +619,11 @@ struct ProjectBrowserView: View {
 
             Spacer(minLength: 0)
         }
-        .padding(TaptionDesignMetrics.standardPadding)
+        // UXD015H P6: the empty state sits in the sheet's own content column.
+        // The former 16 pt card inset plus tinted tile pushed it ~24 pt right of
+        // the title and made the icon read as a button.
+        .padding(.vertical, TaptionDesignMetrics.standardSpacing)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(editorInterfaceSettings.palette.cardBackground.opacity(0.74))
-        .clipShape(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
-                style: .continuous
-            )
-        )
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("panel.project_browser.empty_state")
     }
@@ -585,7 +639,7 @@ struct ProjectBrowserView: View {
                         }
                     } header: {
                         Text(uiText(isGroup ? AppUIStrings.groupProjectsTitle : AppUIStrings.individualProjectsTitle))
-                            .font(.system(size: TaptionTypographyMetrics.panelTitleFontSize, weight: .semibold))
+                            .font(.system(size: HomeSectionTitleTypography.size, weight: .semibold))
                             .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                             .textCase(nil)
                     }
@@ -625,8 +679,12 @@ struct ProjectBrowserView: View {
             }
         ))
         .accessibilityLabel(isSelectingProjects
-            ? uiText(AppUIStrings.selectManagedProjectAccessibility(entry.displayName))
-            : AppUIStrings.openManagedProjectAccessibility(entry.displayName))
+            ? appUILocalization.copy(.selectProjectLabel, name: entry.displayName)
+            : appUILocalization.copy(.openProjectLabel, name: entry.displayName))
+        .accessibilityHint(appUILocalization.copy(
+            isSelectingProjects ? .selectProjectHint
+                : (entry.isCollectionEntry ? .openGroupHint : .openProjectHint)
+        ))
         .accessibilityAddTraits(selectedProjectIDs.contains(entry.id) ? .isSelected : [])
         .accessibilityIdentifier("button.project_browser.\(index)")
         .listRowBackground(Color.clear)
@@ -637,22 +695,24 @@ struct ProjectBrowserView: View {
             trailing: ProjectBrowserCardMetrics.rowOuterHorizontalMargin
         ))
         .listRowSeparator(.hidden)
+        // UXD015H C5: the destructive action sits on the trailing edge (the
+        // platform convention); the non-destructive edit is on the leading edge.
         .swipeActions(edge: .leading, allowsFullSwipe: false) {
-            if !isSelectingProjects {
-            Button(role: .destructive) { beginDeletion([entry], source: "swipe") } label: {
-                Label(uiText(AppUIStrings.projectBrowserDeleteTitle), systemImage: "trash.fill")
-            }
-            .tint(editorInterfaceSettings.palette.destructiveAccent)
-            .accessibilityIdentifier("button.project.delete")
-            }
-        }
-        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             if !isSelectingProjects && !entry.isCollectionEntry {
                 Button { beginEditing(entry) } label: {
                     Label(uiText(AppUIStrings.projectCardEditTitle), systemImage: "pencil")
                 }
                 .tint(editorInterfaceSettings.palette.accentPrimary)
                 .accessibilityIdentifier("button.project.edit")
+            }
+        }
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            if !isSelectingProjects {
+                Button(role: .destructive) { beginDeletion([entry], source: "swipe") } label: {
+                    Label(uiText(AppUIStrings.projectBrowserDeleteTitle), systemImage: "trash.fill")
+                }
+                .tint(editorInterfaceSettings.palette.destructiveAccent)
+                .accessibilityIdentifier("button.project.delete")
             }
         }
         .taptionContextMenu(
@@ -682,7 +742,7 @@ struct ProjectBrowserView: View {
     }
 
     private func entryRowLabel(_ entry: RecentProjectEntry) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: TaptionDesignMetrics.compactSpacing) {
             ProjectCardThumbnailStripView(
                 videoPath: entry.videoPath,
                 photoLibraryIdentifier: entry.photoLibraryVideoIdentifier,
@@ -697,6 +757,17 @@ struct ProjectBrowserView: View {
                     .truncationMode(.middle)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 ProjectKindBadge(isGroup: entry.isGroupProject)
+            }
+
+            if entry.isCollectionEntry {
+                Text(appUILocalization.copy(.groupHelperLine))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.metadataFontSize,
+                        weight: .semibold
+                    ))
+                    .foregroundStyle(editorInterfaceSettings.palette.recentProjectGroupIcon)
+                    .lineLimit(1)
+                    .accessibilityIdentifier("text.project_browser.group_helper")
             }
 
             metadataLine(
@@ -716,7 +787,7 @@ struct ProjectBrowserView: View {
                 Text(memo)
                     .font(.system(
                         size: TaptionTypographyMetrics.metadataFontSize,
-                        weight: .medium
+                        weight: .semibold
                     ))
                     .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -729,7 +800,7 @@ struct ProjectBrowserView: View {
                 Text(AppUIStrings.recentProjectTemporarySaveDetail(temporarySaveText))
                     .font(.system(
                         size: TaptionTypographyMetrics.metadataFontSize,
-                        weight: .medium
+                        weight: .semibold
                     ))
                     .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
                     .lineLimit(1)
@@ -811,7 +882,7 @@ struct ProjectBrowserView: View {
                     Text(uiText(AppUIStrings.projectCardEditTitle))
                         .font(.system(
                             size: TaptionTypographyMetrics.screenTitleFontSize,
-                            weight: .bold
+                            weight: .semibold
                         ))
                         .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                     TextField(
@@ -832,7 +903,7 @@ struct ProjectBrowserView: View {
                     TextEditor(text: $editMemo)
                         .frame(height: 120)
                         .scrollContentBackground(.hidden)
-                        .padding(8)
+                        .padding(TaptionDesignMetrics.compactSpacing)
                         .font(TaptionPopupTextRole.body.font)
                         .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                         .background(editorInterfaceSettings.palette.controlIslandBackground)
@@ -863,8 +934,8 @@ struct ProjectBrowserView: View {
                     }
                 }
                 .padding(TaptionPopupMetrics.contentPadding)
-                .frame(maxWidth: 480)
-                .padding(.horizontal, 18)
+                .frame(maxWidth: TaptionPopupMetrics.standardCardWidth)
+                .padding(.horizontal, TaptionPopupMetrics.contentPadding)
                 .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
                 .onTapGesture {}
             }
@@ -923,15 +994,15 @@ struct CompactPhoneHomeView: View {
 
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: TaptionDesignMetrics.standardPadding) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(AppUIStrings.editorTitle)
+                    VStack(alignment: .leading, spacing: TaptionDesignMetrics.compactSpacing) {
+                        Text(appUILocalization.copy(.compactHomeTitle))
                             .font(.system(
                                 size: TaptionTypographyMetrics.screenTitleFontSize,
                                 weight: .semibold
                             ))
                             .foregroundStyle(editorInterfaceSettings.palette.primaryText)
 
-                        Text(uiText(AppUIStrings.helpScreenSubtitle))
+                        Text(appUILocalization.copy(.compactHomeSubtitle))
                             .font(.system(
                                 size: TaptionTypographyMetrics.bodyFontSize,
                                 weight: .regular
@@ -973,6 +1044,7 @@ struct CompactPhoneHomeView: View {
                             title: uiText(AppUIStrings.exitMenuTitle),
                             systemImage: "xmark.circle.fill",
                             accent: editorInterfaceSettings.palette.secondaryText,
+                            showsDisclosure: false,
                             action: onExit
                         )
                     }
@@ -985,7 +1057,7 @@ struct CompactPhoneHomeView: View {
                         )
                     }
                 }
-                .padding(.horizontal, 18)
+                .padding(.horizontal, TaptionDesignMetrics.standardPadding)
                 .padding(.vertical, 24)
             }
         }
@@ -997,17 +1069,18 @@ struct CompactPhoneHomeView: View {
         systemImage: String,
         accent: Color,
         background: Color? = nil,
+        showsDisclosure: Bool = true,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            HStack(spacing: TaptionDesignMetrics.cardCornerRadius) {
+            HStack(spacing: TaptionDesignMetrics.standardSpacing) {
                 Image(systemName: systemImage)
                     .font(.system(
                         size: TaptionTypographyMetrics.standardIconSize,
                         weight: .medium
                     ))
                     .foregroundStyle(accent)
-                    .frame(width: 30, height: 30)
+                    .frame(width: 32, height: 32)
 
                 Text(title)
                     .font(.system(
@@ -1016,14 +1089,19 @@ struct CompactPhoneHomeView: View {
                     ))
                     .foregroundStyle(editorInterfaceSettings.palette.primaryText)
 
-                Spacer(minLength: 10)
+                Spacer(minLength: TaptionDesignMetrics.compactSpacing)
 
-                Image(systemName: "chevron.right")
-                    .font(.system(
-                        size: TaptionTypographyMetrics.standardIconSize,
-                        weight: .semibold
-                    ))
-                    .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                // Navigation rows end in a chevron; an immediate action (Exit)
+                // does not, so the two never look alike.
+                if showsDisclosure {
+                    Image(systemName: "chevron.right")
+                        .font(.system(
+                            size: TaptionTypographyMetrics.standardIconSize,
+                            weight: .semibold
+                        ))
+                        .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                        .accessibilityHidden(true)
+                }
             }
             .padding(.horizontal, TaptionDesignMetrics.standardPadding)
             .frame(height: 60)

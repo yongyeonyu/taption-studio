@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct HelpOpenSourceNoticesView: View {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     let topic: HelpTopic
@@ -29,12 +30,12 @@ struct HelpOpenSourceNoticesView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(topic.summary)
-                .font(.system(size: 15, weight: .medium))
+                .font(.system(size: TaptionTypographyMetrics.bodyFontSize, weight: .regular))
                 .foregroundStyle(palette.chromeInk(0.72))
-                .lineSpacing(4)
-                .padding(.horizontal, 24)
-                .padding(.top, 14)
-                .padding(.bottom, 8)
+                .lineSpacing(HelpLayoutMetrics.bodyLineSpacing)
+                .padding(.horizontal, HelpLayoutMetrics.horizontalMargin(horizontalSizeClass))
+                .padding(.top, TaptionDesignMetrics.standardPadding)
+                .padding(.bottom, TaptionDesignMetrics.compactSpacing)
 
             if catalog.isComplete, let selectedComponent {
                 noticeTabs
@@ -55,24 +56,24 @@ struct HelpOpenSourceNoticesView: View {
 
     private var noticeTabs: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+            HStack(spacing: TaptionDesignMetrics.compactSpacing) {
                 ForEach(catalog.components) { component in
                     let isSelected = component.id == selectedComponentID
                     Button {
                         selectedComponentID = component.id
                     } label: {
                         Text(component.displayName)
-                            .font(.system(size: 12, weight: isSelected ? .bold : .semibold))
+                            .font(.system(size: TaptionTypographyMetrics.panelTitleFontSize, weight: .semibold))
                             .foregroundStyle(
                                 isSelected
                                     ? palette.accentPrimary
                                     : palette.chromeInk(0.76)
                             )
                             .lineLimit(1)
-                            .padding(.horizontal, 10)
-                            .frame(minHeight: 34)
+                            .padding(.horizontal, TaptionDesignMetrics.standardSpacing)
+                            .frame(minHeight: TaptionButtonFamily.listRowAction.metrics.minimumHitHeight)
                             .background(
-                                Rectangle()
+                                RoundedRectangle(cornerRadius: TaptionDesignMetrics.controlCornerRadius, style: .continuous)
                                     .fill(
                                         isSelected
                                             ? palette.accentPrimary.opacity(0.12)
@@ -80,7 +81,7 @@ struct HelpOpenSourceNoticesView: View {
                                     )
                             )
                             .overlay(
-                                Rectangle()
+                                RoundedRectangle(cornerRadius: TaptionDesignMetrics.controlCornerRadius, style: .continuous)
                                     .stroke(
                                         isSelected
                                             ? palette.accentPrimary.opacity(0.78)
@@ -95,7 +96,8 @@ struct HelpOpenSourceNoticesView: View {
                     .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
             }
-            .padding(.vertical, 8)
+            .padding(.horizontal, HelpLayoutMetrics.horizontalMargin(horizontalSizeClass))
+            .padding(.vertical, TaptionDesignMetrics.compactSpacing)
         }
         .accessibilityIdentifier("tabs.help.open_source")
     }
@@ -103,12 +105,15 @@ struct HelpOpenSourceNoticesView: View {
     private func noticeDocument(_ component: HelpNoticeComponent) -> some View {
         ScrollView {
             Text(noticeText(component))
-                .font(.system(size: 12, weight: .regular, design: .monospaced))
+                .font(TaptionTypographyMetrics.timecodeFont(
+                    size: TaptionTypographyMetrics.timecodeFontSize,
+                    weight: .regular
+                ))
                 .foregroundStyle(palette.chromeInk(0.92))
                 .lineSpacing(2)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(14)
+                .padding(TaptionDesignMetrics.standardSpacing)
                 .background(
                     RoundedRectangle(cornerRadius: 8)
                         .fill(palette.chromeWash(0.025))
@@ -118,8 +123,8 @@ struct HelpOpenSourceNoticesView: View {
                         .stroke(palette.chromeInk(0.10), lineWidth: 1)
                 )
                 .accessibilityIdentifier("text.help.notice.\(component.id)")
-            .padding(.horizontal, 24)
-            .padding(.vertical, 14)
+            .padding(.horizontal, HelpLayoutMetrics.horizontalMargin(horizontalSizeClass))
+            .padding(.vertical, TaptionDesignMetrics.standardPadding)
         }
         .accessibilityIdentifier("document.help.notice.\(component.id)")
     }
@@ -146,24 +151,27 @@ struct HelpOpenSourceNoticesView: View {
 
     private var unavailableNotice: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: TaptionDesignMetrics.standardSpacing) {
                 if let instruction = topic.slides.first?.description {
                     Text(instruction)
-                        .font(.system(size: 14, weight: .medium))
+                        .font(.system(size: TaptionTypographyMetrics.bodyFontSize, weight: .regular))
                         .foregroundStyle(palette.chromeInk(0.90))
-                        .lineSpacing(5)
+                        .lineSpacing(HelpLayoutMetrics.bodyLineSpacing)
                         .textSelection(.enabled)
                 }
 
                 if !catalog.missingFiles.isEmpty {
                     Text(catalog.missingFiles.joined(separator: "\n"))
-                        .font(.system(size: 12, weight: .regular, design: .monospaced))
+                        .font(TaptionTypographyMetrics.timecodeFont(
+                            size: TaptionTypographyMetrics.timecodeFontSize,
+                            weight: .regular
+                        ))
                         .foregroundStyle(palette.secondaryText)
                         .lineSpacing(2)
                         .textSelection(.enabled)
                 }
             }
-            .padding(24)
+            .padding(HelpLayoutMetrics.horizontalMargin(horizontalSizeClass))
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityIdentifier("document.help.notice.unavailable")
@@ -171,6 +179,7 @@ struct HelpOpenSourceNoticesView: View {
 }
 
 struct HelpPrivacyPolicyView: View {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     let topic: HelpTopic
@@ -182,12 +191,12 @@ struct HelpPrivacyPolicyView: View {
     var body: some View {
         ScrollView {
             Text(policyText)
-                .font(.system(size: 14, weight: .medium))
+                .font(.system(size: TaptionTypographyMetrics.bodyFontSize, weight: .regular))
                 .foregroundStyle(palette.chromeInk(0.92))
-                .lineSpacing(5)
+                .lineSpacing(HelpLayoutMetrics.bodyLineSpacing)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(16)
+                .padding(TaptionDesignMetrics.standardPadding)
                 .background(
                     RoundedRectangle(cornerRadius: 8)
                         .fill(palette.accentPrimary.opacity(0.07))
@@ -196,7 +205,7 @@ struct HelpPrivacyPolicyView: View {
                     RoundedRectangle(cornerRadius: 8)
                         .stroke(palette.chromeInk(0.08), lineWidth: 1)
                 )
-                .padding(24)
+                .padding(HelpLayoutMetrics.horizontalMargin(horizontalSizeClass))
                 .accessibilityIdentifier("text.help.privacy_policy")
         }
         .background(palette.scrollSurface(replacingDark: palette.appBackground))

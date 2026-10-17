@@ -1252,6 +1252,26 @@ struct EditorCanvasView: View {
                     )
                 }
             }
+            // UXD015H C9: first launch on iPad/regular width has no recents, so
+            // Home showed nothing to tap. The card reuses the bottom menu's
+            // own Open Files action (iPhone Home has its own cards).
+            .overlay(alignment: .topLeading) {
+                if isHomeScreen && recentProjects.isEmpty && baseLayoutMode != .phonePortrait {
+                    homeEmptyOpenFilesCard
+                        .padding(
+                            .top,
+                            topReservedHeight
+                                + EditorTopChromePresentation.topMenuBarHeight
+                        )
+                        .padding(.leading, HomeRecentProjectsCardMetrics.leadingInset)
+                        .frame(
+                            maxWidth: HomeRecentProjectsCardMetrics.width(
+                                forContainerWidth: proxy.size.width
+                            ),
+                            alignment: .leading
+                        )
+                }
+            }
             .overlay {
                 // Popup availability reads zoom state (e.g. fit-to-view
                 // guards), so popups sit inside the interaction fence too.
@@ -1403,15 +1423,15 @@ struct EditorCanvasView: View {
             // log's warning ink and templates localize with replacements.
             if let message = centerToastMessage {
                 Text(appUILocalization.text(message, replacements: centerToastReplacements))
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.system(size: TaptionTypographyMetrics.panelTitleFontSize, weight: .semibold))
                     .foregroundStyle(
                         BottomMenuStatusPresentation.severity(for: message) == .failure
                             ? editorInterfaceSettings.palette.accentWarning
                             : editorInterfaceSettings.palette.primaryText
                     )
                     .multilineTextAlignment(.center)
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 10)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
                     .frame(maxWidth: 420)
                     .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
                     .transition(.opacity)
@@ -2212,5 +2232,59 @@ private struct BetaDeviceTestProbeView: View {
         guard handledRequestID != requestID else { return }
         handledRequestID = requestID
         onRequest(requestID)
+    }
+}
+
+
+extension EditorCanvasView {
+    /// Empty-Home call to action (UXD015H C9): says what to do and offers the
+    /// same Open Files action the bottom menu's File item performs.
+    var homeEmptyOpenFilesCard: some View {
+        VStack(alignment: .leading, spacing: TaptionDesignMetrics.compactSpacing) {
+            Text(appUILocalization.text(
+                key: "uxd.c3.home.empty.title",
+                source: "No project open yet"
+            ))
+                .font(.system(
+                    size: TaptionTypographyMetrics.panelTitleFontSize,
+                    weight: .semibold
+                ))
+                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+            Text(appUILocalization.text(
+                key: "uxd.c3.home.empty.detail",
+                source: "Open a video from your files to start captioning."
+            ))
+                .font(.system(
+                    size: TaptionTypographyMetrics.metadataFontSize,
+                    weight: .regular
+                ))
+                .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+            Button(appUILocalization.text("Open Files")) {
+                // Home has no popup or selection to clean up first, so the
+                // bottom menu's preparation step is a no-op here.
+                onOpenFiles()
+            }
+            .buttonStyle(.plain)
+            .taptionPopupTextStyle(
+                .primaryAction,
+                palette: editorInterfaceSettings.palette
+            )
+            .taptionButtonFamilyBox(.popupPrimary)
+            .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
+            .clipShape(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                    style: .continuous
+                )
+            )
+            .taptionButtonFamilyHitTarget(.popupPrimary)
+            .accessibilityIdentifier("button.home.empty.open_files")
+        }
+        .padding(TaptionPopupMetrics.contentPadding)
+        .frame(maxWidth: TaptionPopupMetrics.standardCardWidth, alignment: .leading)
+        .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("card.home.empty")
     }
 }

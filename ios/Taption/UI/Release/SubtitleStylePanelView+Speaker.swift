@@ -1,4 +1,5 @@
 import SwiftUI
+import TaptionThemeKit
 import PhotosUI
 
 enum SpeakerAvatarBorderStylePopupLayout {
@@ -91,7 +92,7 @@ enum SpeakerAvatarImageSheetIssueText {
 extension SubtitleStylePopupView {
     var speakerControls: some View {
         let _ = logKeyboardLifecycleFunction()
-        return VStack(alignment: .leading, spacing: 14) {
+        return VStack(alignment: .leading, spacing: 12) {
             if !isPremiumActive {
                 VStack(spacing: 12) {
                     HStack(spacing: 8) {
@@ -116,7 +117,7 @@ extension SubtitleStylePopupView {
                         ))
                         .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.7))
                         .multilineTextAlignment(.center)
-                        .padding(.horizontal, 10)
+                        .padding(.horizontal, 12)
                         .fixedSize(horizontal: false, vertical: true)
 
                     Button(action: {
@@ -132,9 +133,9 @@ extension SubtitleStylePopupView {
                             .accessibilityIdentifier("button.speaker_custom.purchase")
                     }
                     .buttonStyle(.plain)
-                    .padding(.top, 6)
+                    .padding(.top, 8)
                 }
-                .padding(14)
+                .padding(12)
                 .background(editorInterfaceSettings.palette.chromeWash(0.03))
                 .clipShape(
                     RoundedRectangle(
@@ -169,7 +170,7 @@ extension SubtitleStylePopupView {
     }
 
     private var speakerLearningManagement: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             Text(uiText(AppUIStrings.subtitleStyleSpeakerLearningTitle))
                 .font(.system(
                     size: TaptionTypographyMetrics.panelTitleFontSize,
@@ -197,7 +198,7 @@ extension SubtitleStylePopupView {
                     ))
                     .foregroundStyle(editorInterfaceSettings.palette.destructiveAccent)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 10)
+                    .padding(.horizontal, 12)
                     .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
             }
             .buttonStyle(.plain)
@@ -217,7 +218,7 @@ extension SubtitleStylePopupView {
             )
             .accessibilityIdentifier("button.subtitle_style.speaker_learning.forget")
         }
-        .padding(10)
+        .padding(12)
         .background(editorInterfaceSettings.palette.chromeWash(0.015))
         .taptionSoftCardChrome(
             border: editorInterfaceSettings.palette.chromeOutline(0.06)
@@ -243,14 +244,17 @@ extension SubtitleStylePopupView {
     /// `SpeakerSlotFourParityTests.speakerStyleMenuEnumeratesSlotsInsteadOfALiteralCount`
     /// pins this exact enumeration shape.
     var speakerSlotSelector: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 8) {
             ForEach(Array(SpeakerPresentation.slots.enumerated()), id: \.offset) { index, slot in
                 let isSelected = selectedSpeakerIndex == index
                 let slotColor = SpeakerPalette.color(hex: draft.speakerColorHex(for: index))
+                // Slot id plus the typed or default speaker name (data, not copy).
+                let slotAccessibilityName = ["S\(index + 1)", displaySpeakerName(for: index, slot: slot)]
+                    .joined(separator: ", ")
                 Button {
                     selectedSpeakerIndex = index
                 } label: {
-                    HStack(spacing: 5) {
+                    HStack(spacing: 4) {
                         Circle()
                             .fill(slotColor)
                             .frame(width: 8, height: 8)
@@ -291,6 +295,8 @@ extension SubtitleStylePopupView {
                 }
                 .buttonStyle(.plain)
                 .disabled(!draft.isSpeakerEnabled)
+                .accessibilityLabel(slotAccessibilityName)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
                 .accessibilityIdentifier("button.subtitle_style.speaker_slot.\(slot.id)")
             }
         }
@@ -312,7 +318,7 @@ extension SubtitleStylePopupView {
                 AnyView(speakerSlotAppearanceSection(for: index, slot: slot))
                 AnyView(speakerSlotImportStatus)
             }
-            .padding(10)
+            .padding(12)
             .background(editorInterfaceSettings.palette.chromeWash(0.015))
             .taptionSoftCardChrome(
                 border: editorInterfaceSettings.palette.chromeOutline(0.06)
@@ -329,7 +335,7 @@ extension SubtitleStylePopupView {
                 .frame(width: 8, height: 8)
             Text(slotName)
                 .font(.system(
-                    size: TaptionTypographyMetrics.panelTitleFontSize,
+                    size: Self.sectionTitleFontSize,
                     weight: .semibold
                 ))
                 .foregroundStyle(color)
@@ -361,11 +367,15 @@ extension SubtitleStylePopupView {
                     weight: .regular
                 ))
                 .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
-                .padding(.horizontal, 10)
+                .padding(.horizontal, 12)
                 .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
                 .background(editorInterfaceSettings.palette.chromeWash(0.045))
                 .taptionSoftControlChrome(
                     border: editorInterfaceSettings.palette.chromeOutline(0.14)
+                )
+                .accessibilityLabel(
+                    uiText(AppUIStrings.subtitleStyleSpeakerPrefixTitle)
+                        + ", S\(index + 1)"
                 )
                 .accessibilityIdentifier("field.subtitle_style.speaker.prefix.\(slot.id)")
 
@@ -384,7 +394,7 @@ extension SubtitleStylePopupView {
                 speakerRowLabel(uiText(AppUIStrings.subtitleStyleSpeakerAvatarTitle))
 
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
+                    HStack(spacing: 8) {
                         speakerAvatarMainPickerButton(
                             token: nil,
                             speakerIndex: index
@@ -410,7 +420,7 @@ extension SubtitleStylePopupView {
                 ))
                 .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
                 .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
-                .padding(.horizontal, 10)
+                .padding(.horizontal, 8)
                 .background(editorInterfaceSettings.palette.chromeWash(0.045))
                 .taptionSoftControlChrome(
                     border: editorInterfaceSettings.palette.chromeOutline(0.14)
@@ -450,7 +460,7 @@ extension SubtitleStylePopupView {
                 uiText(AppUIStrings.subtitleStyleSpeakerAppearanceSectionTitle)
             )
 
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 8) {
                 speakerRowLabel(
                     uiText(AppUIStrings.subtitleStyleSpeakerAvatarCropTitle)
                 )
@@ -501,7 +511,7 @@ extension SubtitleStylePopupView {
         return Button {
             activePrefixStyleSpeakerIndex = index
         } label: {
-            HStack(spacing: 5) {
+            HStack(spacing: 4) {
                 Image(systemName: "textformat")
                     .font(.system(
                         size: TaptionTypographyMetrics.standardIconSize,
@@ -519,7 +529,7 @@ extension SubtitleStylePopupView {
                     : editorInterfaceSettings.palette.chromeInk(0.9)
             )
             .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 8)
             .background(
                 isCustomized
                     ? editorInterfaceSettings.palette.accentPrimaryStrongFill
@@ -530,11 +540,21 @@ extension SubtitleStylePopupView {
             )
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(
+            uiText(AppUIStrings.subtitleStyleSpeakerPrefixStyleButtonTitle)
+                + ", " + uiText(AppUIStrings.subtitleStyleSpeakerPrefixTitle)
+                + ", S\(index + 1)"
+        )
+        .accessibilityValue(
+            isCustomized
+                ? uiText(key: "uxd.c3.style.prefix_customized", source: "Customized")
+                : ""
+        )
         .accessibilityIdentifier("button.subtitle_style.speaker.prefix_style.\(slot.id)")
     }
 
     func speakerAvatarCropRow(for index: Int) -> some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 8) {
             speakerAvatarCropModeButton(
                 title: uiText(
                     AppUIStrings.subtitleStyleSpeakerAvatarBorderShapeNoneTitle
@@ -560,7 +580,7 @@ extension SubtitleStylePopupView {
         return Button {
             activeAvatarBorderStyleSpeakerIndex = index
         } label: {
-            HStack(spacing: 6) {
+            HStack(spacing: 8) {
                 Circle()
                     .fill(
                         SpeakerPalette.color(
@@ -585,7 +605,7 @@ extension SubtitleStylePopupView {
             ))
             .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.86))
             .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 8)
             .background(editorInterfaceSettings.palette.chromeWash(0.045))
             .taptionSoftControlChrome(
                 border: editorInterfaceSettings.palette.chromeOutline(0.14)
@@ -595,13 +615,20 @@ extension SubtitleStylePopupView {
         .accessibilityIdentifier("button.subtitle_style.avatar_border_style")
     }
 
+    /// UXD015H S2 "section" step. The dedicated 16 pt section token is owned by
+    /// batch B0; until it lands the existing 16 pt menu-bar token is the closest
+    /// match, so section titles sit above the 14 pt control labels.
+    static var sectionTitleFontSize: CGFloat {
+        CGFloat(TaptionDesignTokens.semantic.typography.menuBarFontSize)
+    }
+
     func speakerSettingsSectionTitle(_ title: String) -> some View {
         Text(title)
             .font(.system(
-                size: TaptionTypographyMetrics.metadataFontSize,
+                size: Self.sectionTitleFontSize,
                 weight: .semibold
             ))
-            .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.78))
+            .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.86))
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, 4)
     }
@@ -609,10 +636,10 @@ extension SubtitleStylePopupView {
     func speakerRowLabel(_ title: String) -> some View {
         Text(title)
             .font(.system(
-                size: TaptionTypographyMetrics.metadataFontSize,
-                weight: .regular
+                size: TaptionTypographyMetrics.panelTitleFontSize,
+                weight: .semibold
             ))
-            .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.62))
+            .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.86))
             .fixedSize(horizontal: true, vertical: false)
     }
 
@@ -625,7 +652,7 @@ extension SubtitleStylePopupView {
     /// still cannot carry both, so say so instead of losing a speaker quietly on
     /// reopen.
     var speakerColorMappingNote: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             Text(uiText(AppUIStrings.subtitleStyleSpeakerColorMappingDetail))
                 .font(.system(
                     size: TaptionTypographyMetrics.metadataFontSize,
@@ -714,7 +741,7 @@ extension SubtitleStylePopupView {
                 : editorInterfaceSettings.palette.chromeInk(0.78)
         )
         .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 8)
         .background(
             isSelected
                 ? editorInterfaceSettings.palette.accentPrimaryStrongFill
@@ -725,6 +752,7 @@ extension SubtitleStylePopupView {
         )
         .disabled(!isEnabled)
         .opacity(isEnabled ? 1 : 0.42)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     func speakerColorBinding(for index: Int) -> Binding<String> {
@@ -823,6 +851,11 @@ extension SubtitleStylePopupView {
         }
         .buttonStyle(.plain)
         .taptionButtonFamilyLayoutNeutralHitTarget(.compactStep, visibleHeight: 30)
+        .accessibilityLabel(
+            token.flatMap { $0.isEmpty ? nil : avatarLabel(for: $0) }
+                ?? uiText(AppUIStrings.subtitleStyleSpeakerAvatarNoneTitle)
+        )
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     func speakerAvatarCropModeButton(
@@ -884,7 +917,7 @@ extension SubtitleStylePopupView {
                         activeAvatarBorderStyleSpeakerIndex = nil
                     }
 
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 12) {
                     Text(
                         uiText(
                             AppUIStrings
@@ -900,7 +933,7 @@ extension SubtitleStylePopupView {
                         )
 
                     ScrollView(.vertical) {
-                        VStack(alignment: .leading, spacing: 14) {
+                        VStack(alignment: .leading, spacing: 12) {
                             Text(
                                 uiText(
                                     AppUIStrings
@@ -1116,7 +1149,7 @@ extension SubtitleStylePopupView {
                     maxWidth: .infinity,
                     minHeight: TaptionControlMetrics.minimumTouchTargetHeight
                 )
-                .padding(.horizontal, 6)
+                .padding(.horizontal, 8)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1236,7 +1269,7 @@ extension SubtitleStylePopupView {
                 .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.64))
 
             ScrollView(.vertical, showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 12) {
                     if !maleTokens.isEmpty {
                         avatarLibrarySection(
                             title: uiText(AppUIStrings.subtitleStyleSpeakerAvatarMenTitle),
@@ -1282,7 +1315,7 @@ extension SubtitleStylePopupView {
                                 ))
                                 .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.52))
                         } else {
-                            LazyVGrid(columns: avatarLibraryColumns, alignment: .leading, spacing: 10) {
+                            LazyVGrid(columns: avatarLibraryColumns, alignment: .leading, spacing: 8) {
                                 ForEach(importedAvatarPackManifests, id: \.character.storageToken) { manifest in
                                     avatarLibraryTile(
                                         token: SpeakerAvatarFrameToken.make(
@@ -1361,7 +1394,7 @@ extension SubtitleStylePopupView {
             }
             .background(editorInterfaceSettings.palette.scrollSurface(replacingDark: Color.clear))
 
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 Button(uiText(AppUIStrings.subtitleStyleSpeakerAvatarNoneTitle)) {
                     setSpeakerImage(for: speakerIndex, to: "")
                     activeAvatarLibrarySpeakerIndex = nil
@@ -1402,7 +1435,7 @@ extension SubtitleStylePopupView {
         .padding(16)
         .frame(width: horizontalSizeClass == .compact ? 360 : 520, height: horizontalSizeClass == .compact ? 430 : 470, alignment: .topLeading)
         .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
-        .padding(.horizontal, 18)
+        .padding(.horizontal, 16)
     }
 
     func builtInSpeakerAvatarTokens(
@@ -1431,7 +1464,7 @@ extension SubtitleStylePopupView {
                 ))
                 .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.86))
 
-            LazyVGrid(columns: avatarLibraryColumns, alignment: .leading, spacing: 10) {
+            LazyVGrid(columns: avatarLibraryColumns, alignment: .leading, spacing: 8) {
                 ForEach(tokens, id: \.self) { token in
                     avatarLibraryTile(
                         token: token,
@@ -1455,7 +1488,7 @@ extension SubtitleStylePopupView {
                 setSpeakerImage(for: speakerIndex, to: token)
                 activeAvatarLibrarySpeakerIndex = nil
             } label: {
-                VStack(spacing: 6) {
+                VStack(spacing: 8) {
                     SpeakerAvatarBadgeView(
                         token: token,
                         accentColor: isSelected ? editorInterfaceSettings.palette.accentOnPrimary : accentColor,
@@ -1477,7 +1510,7 @@ extension SubtitleStylePopupView {
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity)
                 }
-                .padding(.horizontal, 6)
+                .padding(.horizontal, 8)
                 .padding(.vertical, 8)
                 .frame(maxWidth: .infinity, minHeight: 86)
                 .background(isSelected ? editorInterfaceSettings.palette.accentPrimaryStrongFill : editorInterfaceSettings.palette.chromeWash(0.04))
@@ -1488,13 +1521,14 @@ extension SubtitleStylePopupView {
                 )
             }
             .buttonStyle(.plain)
-
+            .accessibilityLabel(label)
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
         }
     }
 
     var avatarLibraryColumns: [GridItem] {
         let count = horizontalSizeClass == .compact ? 4 : 5
-        return Array(repeating: GridItem(.flexible(minimum: 0, maximum: .infinity), spacing: 10), count: count)
+        return Array(repeating: GridItem(.flexible(minimum: 0, maximum: .infinity), spacing: 8), count: count)
     }
 
     func avatarLabel(for token: String) -> String {

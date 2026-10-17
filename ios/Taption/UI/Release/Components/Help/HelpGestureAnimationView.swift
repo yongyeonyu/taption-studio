@@ -191,7 +191,7 @@ struct HelpGestureAnimationView: View {
                 togglePlayback()
             } label: {
                 Image(systemName: clock.isPlaying ? "pause.fill" : "play.fill")
-                    .font(.system(size: 16, weight: .bold))
+                    .font(.system(size: HelpLayoutMetrics.sectionTitleFontSize, weight: .semibold))
                     .foregroundStyle(palette.accentOnPrimary)
                     .frame(width: controlSide, height: controlSide)
                     .background(Circle().fill(palette.accentPrimary))
@@ -204,7 +204,7 @@ struct HelpGestureAnimationView: View {
                 toggleSpeed()
             } label: {
                 Text(verbatim: "0.5x")
-                    .font(.system(size: metaSize, weight: .bold, design: .monospaced))
+                    .font(TaptionTypographyMetrics.timecodeFont(size: metaSize, weight: .semibold))
                     .foregroundStyle(clock.isHalfSpeed ? palette.accentOnPrimary : palette.primaryText)
                     .frame(minWidth: controlSide, minHeight: controlSide)
                     .background(
@@ -275,7 +275,7 @@ struct HelpGestureAnimationView: View {
                         .frame(width: width, height: 22)
                         .overlay(
                             Text(verbatim: String(index + 1))
-                                .font(.system(size: 11, weight: .bold, design: .rounded))
+                                .font(.system(size: TaptionTypographyMetrics.compactPreviewFontSize, weight: .semibold))
                                 .foregroundStyle(index == active ? palette.accentOnPrimary : palette.chromeInk(0.75))
                                 .opacity(width > 16 ? 1 : 0)
                         )

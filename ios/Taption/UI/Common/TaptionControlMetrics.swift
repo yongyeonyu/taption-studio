@@ -133,6 +133,10 @@ struct TaptionPopupCommandRow: View {
     var showsDisabledAppearance = false
     var isDestructive = false
     var iconTint: Color?
+    /// UXD015H C10/C11: a row that opens another screen or popup carries the
+    /// trailing navigation chevron and an "Opens ..." hint; an immediate action
+    /// keeps only its own icon.
+    var opensDestinationHint: String?
     let action: () -> Void
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -144,6 +148,7 @@ struct TaptionPopupCommandRow: View {
         showsDisabledAppearance: Bool = false,
         isDestructive: Bool = false,
         iconTint: Color? = nil,
+        opensDestinationHint: String? = nil,
         action: @escaping () -> Void
     ) {
         self.title = title
@@ -152,6 +157,7 @@ struct TaptionPopupCommandRow: View {
         self.showsDisabledAppearance = showsDisabledAppearance
         self.isDestructive = isDestructive
         self.iconTint = iconTint
+        self.opensDestinationHint = opensDestinationHint
         self.action = action
     }
 
@@ -173,11 +179,21 @@ struct TaptionPopupCommandRow: View {
                     .minimumScaleFactor(0.82)
                     .frame(maxWidth: .infinity, alignment: .leading)
 
-                Spacer(minLength: 0)
+                if opensDestinationHint != nil {
+                    Image(systemName: "chevron.right")
+                        .font(.system(
+                            size: TaptionTypographyMetrics.metadataFontSize,
+                            weight: .semibold
+                        ))
+                        .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                        .accessibilityHidden(true)
+                } else {
+                    Spacer(minLength: 0)
+                }
             }
             .font(TaptionPopupTextRole.action.font)
             .foregroundStyle(foregroundColor)
-            .padding(.horizontal, TaptionPopupMetrics.rowSpacing)
+            .padding(.horizontal, TaptionButtonFamily.listRowAction.metrics.horizontalPadding)
             .frame(
                 maxWidth: .infinity,
                 minHeight: TaptionPopupMetrics.rowHeight,
@@ -193,6 +209,7 @@ struct TaptionPopupCommandRow: View {
         .buttonStyle(.plain)
         .disabled(!isEnabled)
         .accessibilityLabel(title)
+        .accessibilityHint(opensDestinationHint ?? "")
     }
 
     private var foregroundColor: Color {

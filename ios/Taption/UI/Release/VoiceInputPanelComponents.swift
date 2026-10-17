@@ -236,12 +236,12 @@ struct VoiceInputSpeechPanelView: View {
 
                 VStack(alignment: .leading, spacing: 1) {
                     Text(uiText(AppUIStrings.voiceInputSpeechPanelTitle))
-                        .font(.system(size: 12, weight: .bold))
+                        .font(.system(size: TaptionTypographyMetrics.metadataFontSize, weight: .semibold))
                         .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
                         .lineLimit(1)
 
                     Text(uiText(helperText))
-                        .font(.system(size: 9, weight: .medium))
+                        .font(.system(size: TaptionTypographyMetrics.compactPreviewFontSize, weight: .regular))
                         .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.72))
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
@@ -261,11 +261,14 @@ struct VoiceInputSpeechPanelView: View {
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(uiText(AppUIStrings.voiceInputSpeechTranscriptTitle))
-                    .font(.system(size: 8, weight: .semibold, design: .monospaced))
+                    .font(TaptionTypographyMetrics.timecodeFont(size: TaptionTypographyMetrics.compactPreviewFontSize, weight: .semibold))
                     .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.78))
                 Text(transcriptText)
                     .font(.system(
-                        size: EditorTextScaleMetrics.voiceInputCompactTranscriptFontSize(for: editorInterfaceSettings),
+                        size: max(
+                            TaptionTypographyMetrics.compactPreviewFontSize,
+                            EditorTextScaleMetrics.voiceInputCompactTranscriptFontSize(for: editorInterfaceSettings)
+                        ),
                         weight: .medium
                     ))
                     .foregroundStyle(transcriptForegroundColor)
@@ -275,13 +278,16 @@ struct VoiceInputSpeechPanelView: View {
                     .accessibilityIdentifier("label.voice_input.transcript")
 
                 Text(uiText(AppUIStrings.voiceInputSpeechCurrentSubtitleTitle))
-                    .font(.system(size: 7, weight: .semibold, design: .monospaced))
+                    .font(TaptionTypographyMetrics.timecodeFont(size: TaptionTypographyMetrics.compactPreviewFontSize, weight: .semibold))
                     .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.54))
                     .lineLimit(1)
 
                 Text(currentSubtitleText)
                     .font(.system(
-                        size: max(9, EditorTextScaleMetrics.voiceInputCompactTranscriptFontSize(for: editorInterfaceSettings) - 1),
+                        size: max(
+                            TaptionTypographyMetrics.compactPreviewFontSize,
+                            EditorTextScaleMetrics.voiceInputCompactTranscriptFontSize(for: editorInterfaceSettings) - 1
+                        ),
                         weight: .medium
                     ))
                     .foregroundStyle(editorInterfaceSettings.palette.primaryText.opacity(0.82))
@@ -306,7 +312,7 @@ struct VoiceInputSpeechPanelView: View {
                 HStack(spacing: 6) {
                     Button(uiText(AppUIStrings.voiceInputSpeechOKTitle), action: onConfirm)
                         .buttonStyle(.plain)
-                        .font(.system(size: 12, weight: .bold))
+                        .font(.system(size: TaptionTypographyMetrics.metadataFontSize, weight: .semibold))
                         .foregroundStyle(editorInterfaceSettings.palette.accentOnPrimary)
                         .frame(maxWidth: .infinity, minHeight: 28)
                         .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
@@ -359,11 +365,11 @@ struct VoiceInputSpeechPanelView: View {
     private func compactVoiceInfoPill(title: String, value: String) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(title)
-                .font(.system(size: 7, weight: .semibold, design: .monospaced))
+                .font(TaptionTypographyMetrics.timecodeFont(size: TaptionTypographyMetrics.compactPreviewFontSize, weight: .semibold))
                 .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.74))
                 .lineLimit(1)
             Text(value)
-                .font(.system(size: 8, weight: .medium, design: .monospaced))
+                .font(TaptionTypographyMetrics.timecodeFont(size: TaptionTypographyMetrics.compactPreviewFontSize, weight: .semibold))
                 .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.78))
                 .lineLimit(1)
                 .minimumScaleFactor(0.72)
@@ -423,7 +429,12 @@ private struct VoiceInputRecordingWaveformView: View {
                         startedUptime: recordingStartedUptime,
                         currentUptime: ProcessInfo.processInfo.systemUptime
                     ))
-                    .font(.system(size: compact ? 9 : 11, weight: .bold, design: .monospaced))
+                    .font(TaptionTypographyMetrics.timecodeFont(
+                        size: compact
+                            ? TaptionTypographyMetrics.compactPreviewFontSize
+                            : TaptionTypographyMetrics.timecodeFontSize,
+                        weight: .semibold
+                    ))
                     .foregroundStyle(editorInterfaceSettings.palette.accentAlert)
                     .padding(.leading, compact ? 4 : 6)
                     .padding(.top, compact ? 2 : 4)

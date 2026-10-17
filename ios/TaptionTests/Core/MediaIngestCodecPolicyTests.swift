@@ -439,14 +439,20 @@ struct MediaIngestCodecPolicyTests {
         #expect(phone <= VideoInfoDetailPopupLayoutPolicy.compactMaximumScrollHeight)
     }
 
-    @Test func videoInfoDetailContentIsTwoPointsSmallerThanTheSharedTokens() {
+    /// UXD015H T14: this used to pin "two points below the shared tokens"
+    /// (9 pt labels). The card now sits on the 10 pt floor and the 11 pt
+    /// caption step; nothing in it may be smaller than the floor.
+    @Test func videoInfoDetailContentKeepsTheTenPointFloor() {
         #expect(
             VideoInfoDetailPopupLayoutPolicy.innerMetadataFontSize
-                == TaptionTypographyMetrics.metadataFontSize - 2
+                == TaptionTypographyMetrics.compactPreviewFontSize
         )
         #expect(
             VideoInfoDetailPopupLayoutPolicy.innerValueFontSize
-                == TaptionTypographyMetrics.bodyFontSize - 2
+                == TaptionTypographyMetrics.metadataFontSize
+        )
+        #expect(
+            VideoInfoDetailPopupLayoutPolicy.innerMetadataFontSize >= 10
         )
     }
 

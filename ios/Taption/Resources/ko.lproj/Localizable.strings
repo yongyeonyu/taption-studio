@@ -5040,6 +5040,43 @@
 "waveformFallbackMessage" = "오디오 파형이 없습니다. 눈금자와 자막 세그먼트로 편집하세요.";
 "No audio waveform. Edit with ruler and subtitle segments." = "오디오 파형이 없습니다. 눈금자와 자막 세그먼트로 편집하세요.";
 
+/* Screen: uxd_c1 */
+"uxd.c1.menu.opens_hint" = "{name} 열기";
+"uxd.c1.autocaption.section_title" = "기기 내 음성 인식";
+"uxd.c1.stt.slot_helper" = "처음 고른 모델은 STT1, 두 번째로 고른 모델은 STT2로 지정됩니다.";
+"uxd.c1.settings.factory_reset_message" = "모든 설정이 공장 기본값으로 돌아갑니다. 프로젝트와 미디어는 바뀌지 않습니다.";
+"uxd.c1.settings.status_unsaved" = "저장하지 않은 변경 사항";
+"uxd.c1.settings.status_saved" = "저장됨";
+"uxd.c1.settings.save_hint" = "변경 내용을 적용하고 설정 창은 열어 둡니다.";
+"uxd.c1.stt.row_hint" = "탭하면 이 모델이 STT1 또는 STT2로 지정됩니다. 다시 탭하면 해제됩니다.";
+
+/* Screen: uxd_c2 */
+"uxd.c2.home.title" = "FINALiER";
+"uxd.c2.home.subtitle" = "영상이나 프로젝트를 열어 자막 작업을 시작하세요.";
+"uxd.c2.project.open_recent.label" = "최근 프로젝트 열기: {name}";
+"uxd.c2.project.open.label" = "프로젝트 열기: {name}";
+"uxd.c2.project.select.label" = "프로젝트 선택: {name}";
+"uxd.c2.project.open.hint" = "이 프로젝트를 편집기에서 엽니다.";
+"uxd.c2.project.group.hint" = "그룹의 모든 프로젝트가 있는 대기열을 엽니다.";
+"uxd.c2.project.select.hint" = "이 프로젝트의 선택 여부를 바꿉니다.";
+"uxd.c2.project.group.helper" = "그룹 대기열로 열림";
+"uxd.c2.queue.open.hint" = "이 영상을 편집기에서 엽니다.";
+"uxd.c2.queue.state.collapsed" = "접힘";
+"uxd.c2.queue.state.expanded" = "펼쳐짐";
+"uxd.c2.queue.expand.hint" = "대기열을 펼칩니다.";
+"uxd.c2.queue.collapse.hint" = "대기열을 접습니다.";
+"uxd.c2.help.version.hint" = "버전별 변경 내용을 보여 줍니다.";
+
+/* Screen: uxd_c3 */
+"uxd.c3.style.save_and_close" = "저장 후 닫기";
+"uxd.c3.style.prefix_customized" = "사용자 지정";
+"uxd.c3.export.section.video" = "영상";
+"uxd.c3.export.section.caption_files" = "자막 파일";
+"uxd.c3.autocaption.tab.voice_segments" = "음성 구간";
+"uxd.c3.chapter.row_hint" = "플레이헤드를 이 챕터 위치로 옮깁니다";
+"uxd.c3.home.empty.title" = "아직 열린 프로젝트가 없습니다";
+"uxd.c3.home.empty.detail" = "파일에서 영상을 열어 자막 작업을 시작하세요.";
+
 /* Screen: video */
 "closeVideoButtonTitle" = "영상 닫기";
 "Close Video" = "영상 닫기";

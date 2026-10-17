@@ -11,6 +11,7 @@ import UIKit
 // still ends up with a finished export.
 
 struct HelpTutorialPageView: View {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
     let step: HelpTutorialStep
@@ -45,8 +46,8 @@ struct HelpTutorialPageView: View {
                     detailsSection
                 }
             }
-            .padding(.horizontal, 24)
-            .padding(.top, 16)
+            .padding(.horizontal, HelpLayoutMetrics.horizontalMargin(horizontalSizeClass))
+            .padding(.top, TaptionDesignMetrics.standardPadding)
             .padding(.bottom, 28)
         }
         .background(palette.scrollSurface(replacingDark: palette.appBackground))
@@ -91,7 +92,7 @@ struct HelpTutorialPageView: View {
                     ? "help.tutorial.sample.failed" : "help.tutorial.sample.note",
                 ""
             ))
-            .font(.system(size: 12))
+            .font(.system(size: TaptionTypographyMetrics.metadataFontSize, weight: .regular))
             .foregroundStyle(palette.chromeInk(0.72))
             .fixedSize(horizontal: false, vertical: true)
         }
@@ -118,22 +119,22 @@ struct HelpTutorialPageView: View {
         VStack(alignment: .leading, spacing: 4) {
             // A numeric readout, not translatable copy: `verbatim` keeps it out
             // of the localization scanner.
-            HStack(spacing: 5) {
+            HStack(spacing: TaptionDesignMetrics.microSpacing) {
                 Text(localized("help.tutorial.step", "Step"))
                 Text(verbatim: "\(step.index) / \(stepCount)")
             }
-            .font(.system(size: 11, weight: .bold, design: .monospaced))
+            .font(.system(size: TaptionTypographyMetrics.metadataFontSize, weight: .semibold))
                 .foregroundStyle(palette.accentPrimary.opacity(0.85))
                 .accessibilityIdentifier("label.help.tutorial_step_position")
 
             Text(step.title)
-                .font(.system(size: TaptionTypographyMetrics.screenTitleFontSize, weight: .bold))
+                .font(.system(size: TaptionTypographyMetrics.screenTitleFontSize, weight: .semibold))
                 .foregroundStyle(palette.primaryText)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("label.help.tutorial_step_title")
 
             Text(step.phase.localizedTitle(using: appUILocalization))
-                .font(.system(size: 12, weight: .semibold))
+                .font(.system(size: TaptionTypographyMetrics.metadataFontSize, weight: .semibold))
                 .foregroundStyle(palette.chromeInk(0.55))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -181,7 +182,7 @@ struct HelpTutorialPageView: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: TaptionDesignMetrics.compactSpacing) {
             Text(title)
-                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                .font(.system(size: TaptionTypographyMetrics.metadataFontSize, weight: .semibold))
                 .foregroundStyle(palette.chromeInk(0.5))
 
             content()
@@ -243,11 +244,11 @@ struct HelpTutorialPageView: View {
     }
 
     private func emptyMediaBox(text: String, systemImage: String) -> some View {
-        VStack(spacing: 8) {
+        VStack(spacing: TaptionDesignMetrics.compactSpacing) {
             Image(systemName: systemImage)
-                .font(.system(size: 20, weight: .medium))
+                .font(.system(size: TaptionTypographyMetrics.screenTitleFontSize, weight: .semibold))
             Text(text)
-                .font(.system(size: 11, weight: .medium))
+                .font(.system(size: TaptionTypographyMetrics.metadataFontSize, weight: .regular))
                 .multilineTextAlignment(.center)
         }
         .foregroundStyle(palette.chromeInk(0.35))
@@ -261,14 +262,14 @@ struct HelpTutorialPageView: View {
     private var copySection: some View {
         VStack(alignment: .leading, spacing: TaptionDesignMetrics.compactSpacing) {
             if !step.goal.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: TaptionDesignMetrics.microSpacing) {
                     Text(localized("help.tutorial.goal", "Goal"))
-                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .font(.system(size: TaptionTypographyMetrics.metadataFontSize, weight: .semibold))
                         .foregroundStyle(palette.accentPrimary.opacity(0.8))
                     Text(step.goal)
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.system(size: TaptionTypographyMetrics.panelTitleFontSize, weight: .semibold))
                         .foregroundStyle(palette.primaryText)
-                        .lineSpacing(4)
+                        .lineSpacing(HelpLayoutMetrics.bodyLineSpacing)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -286,9 +287,9 @@ struct HelpTutorialPageView: View {
             ForEach(Array(step.bullets.enumerated()), id: \.element.id) { index, bullet in
                 HStack(alignment: .top, spacing: 12) {
                     Text("\(index + 1)")
-                        .font(.system(size: 12, weight: .bold, design: .monospaced))
+                        .font(TaptionTypographyMetrics.timecodeFont(size: TaptionTypographyMetrics.timecodeFontSize, weight: .semibold))
                         .foregroundStyle(palette.accentPrimary.opacity(0.9))
-                        .frame(width: 22, height: 22)
+                        .frame(width: 24, height: 24)
                         .background(Circle().fill(palette.accentPrimary.opacity(0.10)))
                         .overlay(
                             Circle()
@@ -298,9 +299,9 @@ struct HelpTutorialPageView: View {
                         .accessibilityHidden(true)
 
                     Text(bullet.description)
-                        .font(.system(size: 14, weight: .regular))
+                        .font(.system(size: TaptionTypographyMetrics.bodyFontSize, weight: .regular))
                         .foregroundStyle(palette.chromeInk(0.92))
-                        .lineSpacing(5)
+                        .lineSpacing(HelpLayoutMetrics.bodyLineSpacing)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .accessibilityElement(children: .combine)
@@ -330,14 +331,14 @@ struct HelpTutorialPageView: View {
     private var detailsSection: some View {
         VStack(alignment: .leading, spacing: TaptionDesignMetrics.standardSpacing) {
             Text(localized("help.tutorial.details", "Details"))
-                .font(.system(size: 12, weight: .bold))
+                .font(.system(size: TaptionTypographyMetrics.metadataFontSize, weight: .semibold))
                 .foregroundStyle(palette.primaryText)
 
             let gestures = resolvedGestures
             if !gestures.isEmpty {
                 VStack(alignment: .leading, spacing: TaptionDesignMetrics.compactSpacing) {
                     Text(localized("help.tutorial.gestures", "Trackpad & touch gestures"))
-                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        .font(.system(size: TaptionTypographyMetrics.metadataFontSize, weight: .semibold))
                         .foregroundStyle(palette.chromeInk(0.5))
 
                     ForEach(gestures) { slide in
@@ -345,9 +346,9 @@ struct HelpTutorialPageView: View {
                             HelpTouchWidgetGestureIllustration(slideID: slide.id)
                                 .frame(width: 132)
                             Text(slide.description)
-                                .font(.system(size: 13, weight: .regular))
+                                .font(.system(size: TaptionTypographyMetrics.bodyFontSize, weight: .regular))
                                 .foregroundStyle(palette.chromeInk(0.88))
-                                .lineSpacing(4)
+                                .lineSpacing(HelpLayoutMetrics.bodyLineSpacing)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         .accessibilityElement(children: .combine)
@@ -360,17 +361,17 @@ struct HelpTutorialPageView: View {
             if !shortcuts.isEmpty {
                 VStack(alignment: .leading, spacing: TaptionDesignMetrics.compactSpacing) {
                     Text(localized("help.tutorial.shortcuts", "Keyboard shortcuts"))
-                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        .font(.system(size: TaptionTypographyMetrics.metadataFontSize, weight: .semibold))
                         .foregroundStyle(palette.chromeInk(0.5))
 
                     ForEach(shortcuts) { shortcut in
-                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        HStack(alignment: .firstTextBaseline, spacing: TaptionDesignMetrics.standardSpacing) {
                             Text(shortcut.keys.joined(separator: " · "))
-                                .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                                .font(TaptionTypographyMetrics.timecodeFont(size: TaptionTypographyMetrics.timecodeFontSize, weight: .semibold))
                                 .foregroundStyle(palette.accentPrimary)
                                 .frame(minWidth: 110, alignment: .leading)
                             Text(shortcutTitle(shortcut))
-                                .font(.system(size: 13, weight: .regular))
+                                .font(.system(size: TaptionTypographyMetrics.bodyFontSize, weight: .regular))
                                 .foregroundStyle(palette.chromeInk(0.88))
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
@@ -424,15 +425,15 @@ struct HelpTutorialStepListView: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: TaptionDesignMetrics.standardSpacing) {
                     ForEach(HelpTutorialCatalog.phases(from: steps)) { phase in
                         let phaseSteps = steps.filter { $0.phase == phase }
-                        VStack(alignment: .leading, spacing: 4) {
+                        VStack(alignment: .leading, spacing: TaptionDesignMetrics.microSpacing) {
                             Text(phase.localizedTitle(using: appUILocalization))
-                                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                .font(.system(size: TaptionTypographyMetrics.metadataFontSize, weight: .semibold))
                                 .foregroundStyle(palette.chromeInk(0.48))
-                                .padding(.horizontal, 12)
-                                .padding(.top, 10)
+                                .padding(.horizontal, TaptionDesignMetrics.standardSpacing)
+                                .padding(.top, TaptionDesignMetrics.standardSpacing)
 
                             ForEach(phaseSteps) { step in
                                 stepButton(step)
@@ -457,9 +458,9 @@ struct HelpTutorialStepListView: View {
         return Button {
             selectedStepID = step.id
         } label: {
-            HStack(alignment: .top, spacing: 9) {
+            HStack(alignment: .top, spacing: TaptionDesignMetrics.compactSpacing) {
                 Text("\(step.index)")
-                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .font(TaptionTypographyMetrics.timecodeFont(size: TaptionTypographyMetrics.timecodeFontSize, weight: .semibold))
                     .foregroundStyle(selected ? palette.accentPrimary : palette.chromeInk(0.5))
                     .frame(width: 20, height: 20)
                     .background(
@@ -470,7 +471,7 @@ struct HelpTutorialStepListView: View {
                     .accessibilityHidden(true)
 
                 Text(step.title)
-                    .font(.system(size: metrics.fontSize, weight: selected ? .bold : .semibold))
+                    .font(.system(size: metrics.fontSize, weight: .semibold))
                     .foregroundStyle(selected ? palette.accentPrimary : palette.chromeInk(0.76))
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -533,7 +534,7 @@ private struct HelpTutorialClipView: View {
                         source: "Looped screen recording."
                     )
                 )
-                .font(.system(size: 10, weight: .medium))
+                .font(.system(size: TaptionTypographyMetrics.metadataFontSize, weight: .regular))
                 .foregroundStyle(palette.chromeInk(0.55))
                 .lineLimit(2)
 

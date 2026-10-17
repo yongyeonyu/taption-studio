@@ -15,7 +15,8 @@ struct SubtitleStyleFooterButtonContractTests {
         #expect(footer.contains("AppUIStrings.subtitleStyleSaveAsUserDefaultTitle"))
         #expect(footer.contains("onSaveUserDefault(Self.userDefaultSettings("))
         #expect(footer.contains("draft: draft, subtitleSaveFormat: draftSubtitleSaveFormat"))
-        #expect(footer.contains("AppUIStrings.subtitleStyleSaveTitle"))
+        // UXD015H C15: the applying-and-closing Save says so ("Save & Close").
+        #expect(footer.contains("uxd.c3.style.save_and_close"))
         #expect(footer.contains("onApply(draft.normalized)"))
         #expect(!footer.contains("square.and.arrow.up"))
         #expect(!footer.contains("isFooterExportMenuPresented"))
@@ -41,7 +42,7 @@ struct SubtitleStyleFooterButtonContractTests {
         let defaultsIndex = try #require(footer.range(of: "TaptionPopupMenu(")?.lowerBound)
         let spacerIndex = try #require(footer.range(of: "Spacer()")?.lowerBound)
         let saveIndex = try #require(
-            footer.range(of: "Button(uiText(AppUIStrings.subtitleStyleSaveTitle))")?.lowerBound
+            footer.range(of: "key: \"uxd.c3.style.save_and_close\"")?.lowerBound
         )
         #expect(defaultsIndex < spacerIndex)
         #expect(spacerIndex < saveIndex)

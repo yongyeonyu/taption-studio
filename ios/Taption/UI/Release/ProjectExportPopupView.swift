@@ -102,6 +102,7 @@ struct ProjectExportPopupView: View {
                     )
                 )
                 .taptionButtonFamilyHitTarget(.popupPrimary)
+                .accessibilityLabel(text(title))
                 .accessibilityIdentifier(accessibilityIdentifier)
         }
         .padding(TaptionPopupMetrics.contentPadding)

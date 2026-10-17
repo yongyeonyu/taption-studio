@@ -1,5 +1,6 @@
 import OSLog
 import SwiftUI
+import TaptionThemeKit
 import Translation
 import UIKit
 
@@ -397,8 +398,8 @@ struct HelpScreenView: View {
 
             Spacer()
         }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 8)
+        .padding(.horizontal, HelpLayoutMetrics.horizontalMargin(horizontalSizeClass))
+        .padding(.vertical, TaptionDesignMetrics.compactSpacing)
     }
 
     private func legalButton(_ topic: HelpTopic) -> some View {
@@ -408,11 +409,14 @@ struct HelpScreenView: View {
             selectedLegalTopicID = topic.id
         } label: {
             Text(topic.title)
-                .font(.system(size: metrics.fontSize, weight: selected ? .bold : .semibold))
+                .font(.system(size: metrics.fontSize, weight: .semibold))
                 .foregroundStyle(selected
                     ? editorInterfaceSettings.palette.accentPrimary
                     : editorInterfaceSettings.palette.chromeInk(0.76))
                 .fixedSize(horizontal: false, vertical: true)
+                // UXD015H P21: the label sits inside the row's own border; the
+                // 10 pt outer padding alone put the text against the stroke.
+                .padding(.horizontal, TaptionDesignMetrics.standardSpacing)
                 .frame(maxWidth: .infinity, minHeight: metrics.minimumHitHeight, alignment: .leading)
                 .background(
                     RoundedRectangle(cornerRadius: metrics.cornerRadius)
@@ -428,7 +432,7 @@ struct HelpScreenView: View {
                 )
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, 10)
+        .padding(.horizontal, HelpLayoutMetrics.horizontalMargin(horizontalSizeClass))
         .accessibilityIdentifier("button.help.legal.\(topic.id)")
     }
 
@@ -441,23 +445,26 @@ struct HelpScreenView: View {
                     Button {
                         selectedSection = section
                     } label: {
+                        // UXD015H C28: the selected tab is a filled chip (accent
+                        // fill + on-accent ink), not only a 12% tint.
                         Text(AppUILocalization(language: selectedLanguage)
                             .text(key: section.titleKey, source: ""))
                             .font(.system(size: metrics.fontSize, weight: metrics.fontWeight))
                             .padding(.horizontal, metrics.horizontalPadding)
                             .frame(minHeight: metrics.minimumHitHeight)
-                            .foregroundStyle(palette.accentPrimary)
+                            .foregroundStyle(selectedSection == section
+                                ? palette.accentOnPrimary : palette.accentPrimary)
                             .background(selectedSection == section
-                                ? palette.accentPrimary.opacity(0.12) : palette.subtleControlFill)
+                                ? palette.accentPrimaryStrongFill : palette.subtleControlFill)
                             .taptionSoftControlChrome(border: selectedSection == section
-                                ? palette.accentPrimary : palette.border)
+                                ? palette.accentPrimaryStrongFill : palette.border)
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(selectedSection == section ? .isSelected : [])
                     .accessibilityIdentifier("button.help.section.\(section.rawValue)")
                 }
             }
-            .padding(.horizontal, TaptionPopupMetrics.contentPadding)
+            .padding(.horizontal, HelpLayoutMetrics.horizontalMargin(horizontalSizeClass))
             .padding(.vertical, TaptionPopupMetrics.rowSpacing)
         }
     }
@@ -467,7 +474,7 @@ struct HelpScreenView: View {
             keyboardShortcutsButton
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, TaptionPopupMetrics.contentPadding)
+        .padding(.horizontal, HelpLayoutMetrics.horizontalMargin(horizontalSizeClass))
         .padding(.vertical, TaptionPopupMetrics.rowSpacing)
     }
 
@@ -777,10 +784,29 @@ struct HelpScreenView: View {
     }
 }
 
+/// UXD015H B5: one reading-column margin and the Help type steps, so the header,
+/// tabs, topic detail, legal rows and tutorial bar share a single left edge.
+enum HelpLayoutMetrics {
+    /// Reading column 24 on regular width, page margin 16 on compact width.
+    static func horizontalMargin(_ sizeClass: UserInterfaceSizeClass?) -> CGFloat {
+        sizeClass == .compact ? TaptionDesignMetrics.standardPadding : 24
+    }
+
+    /// S2 section-title size. The 16 pt section token is added by batch B0;
+    /// until then the existing 16 pt menu-bar token is the closest match.
+    static var sectionTitleFontSize: CGFloat {
+        CGFloat(TaptionDesignTokens.semantic.typography.menuBarFontSize)
+    }
+
+    /// S4 body: 14 regular with 4 pt line spacing.
+    static let bodyLineSpacing: CGFloat = 4
+}
+
 private struct HelpHeaderView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     let versionLabel: String
     /// The linear guide is shown, so the subtitle describes it.
     var usesGuideSubtitle: Bool = false
@@ -798,49 +824,70 @@ private struct HelpHeaderView: View {
     }
 
     var body: some View {
-        HStack(alignment: .center, spacing: 14) {
-            VStack(alignment: .leading, spacing: 4) {
+        HStack(alignment: .center, spacing: TaptionDesignMetrics.standardSpacing) {
+            VStack(alignment: .leading, spacing: TaptionDesignMetrics.microSpacing) {
                 Text(appUILocalization.text(AppUIStrings.helpScreenTitle))
-                    .font(.system(size: 22, weight: .bold))
+                    .font(.system(size: TaptionTypographyMetrics.screenTitleFontSize, weight: .semibold))
                     .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                     .lineLimit(1)
 
                 // Hidden in compact height (iPhone landscape) to leave room for the page.
                 if verticalSizeClass != .compact {
                     Text(subtitle)
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.system(size: TaptionTypographyMetrics.metadataFontSize, weight: .regular))
                         .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.62))
                         .lineLimit(2)
                 }
             }
 
-            Spacer(minLength: 12)
+            Spacer(minLength: TaptionDesignMetrics.standardSpacing)
 
+            // UXD015H C30: the version label opens the version details, so it
+            // carries an info glyph and a hint instead of looking like static text.
             Button(action: onShowVersions) {
-                Text("\(appUILocalization.text(AppUIStrings.helpVersionTitle)) \(versionLabel)")
-                    .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.82))
-                    .padding(.horizontal, 10)
-                    .frame(height: 30)
-                    .background(editorInterfaceSettings.palette.accentPrimary.opacity(0.08))
-                    .overlay(Rectangle().stroke(editorInterfaceSettings.palette.accentPrimary.opacity(0.35), lineWidth: 1))
+                HStack(spacing: TaptionDesignMetrics.microSpacing) {
+                    Image(systemName: "info.circle")
+                        .accessibilityHidden(true)
+                    Text("\(appUILocalization.text(AppUIStrings.helpVersionTitle)) \(versionLabel)")
+                }
+                .font(TaptionTypographyMetrics.timecodeFont(
+                    size: TaptionTypographyMetrics.timecodeFontSize,
+                    weight: .semibold
+                ))
+                .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.82))
+                .padding(.horizontal, TaptionDesignMetrics.compactSpacing)
+                .frame(height: 32)
+                .background(editorInterfaceSettings.palette.accentPrimary.opacity(0.08))
+                .taptionSoftControlChrome(
+                    border: editorInterfaceSettings.palette.accentPrimary.opacity(0.35)
+                )
             }
             .buttonStyle(.plain)
+            .accessibilityHint(appUILocalization.text(
+                key: "uxd.c2.help.version.hint",
+                source: "Shows what changed in each version."
+            ))
             // Keep the stable identifier used by the device Help smoke test.
             .accessibilityIdentifier("label.help.version")
 
-            Button(appUILocalization.text(AppUIStrings.helpCloseTitle), action: onClose)
-                .buttonStyle(.plain)
-                .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                .padding(.horizontal, 14)
-                .frame(height: 34)
-                .background(editorInterfaceSettings.palette.chromeWash(0.05))
-                .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeInk(0.22), lineWidth: 1))
-                .accessibilityIdentifier("button.help.close")
+            // UXD015H C34: same soft chrome and button-family font as the other
+            // popup footers instead of a square, bold one-off.
+            Button(action: onClose) {
+                Text(appUILocalization.text(AppUIStrings.helpCloseTitle))
+                    .font(TaptionButtonFamily.listRowAction.metrics.font())
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                    .padding(.horizontal, TaptionButtonFamily.listRowAction.metrics.horizontalPadding)
+                    .frame(height: TaptionButtonFamily.touchWidgetAction.metrics.visibleHeight)
+                    .background(editorInterfaceSettings.palette.subtleControlFill)
+                    .taptionSoftControlChrome(
+                        border: editorInterfaceSettings.palette.chromeOutline(0.14)
+                    )
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("button.help.close")
         }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 14)
+        .padding(.horizontal, HelpLayoutMetrics.horizontalMargin(horizontalSizeClass))
+        .padding(.vertical, TaptionDesignMetrics.standardSpacing)
         .background(editorInterfaceSettings.palette.appBackground)
         .overlay(alignment: .bottom) {
             DividerLine()
@@ -883,7 +930,7 @@ private struct HelpVersionDetailsView: View {
                         ForEach(groups) { group in
                             VStack(alignment: .leading, spacing: 0) {
                                 Text(groupTitle(group.kind))
-                                    .font(.system(size: TaptionTypographyMetrics.bodyFontSize, weight: .bold))
+                                    .font(.system(size: TaptionTypographyMetrics.panelTitleFontSize, weight: .semibold))
                                     .foregroundStyle(palette.primaryText)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .padding(.horizontal, TaptionDesignMetrics.standardPadding)
@@ -994,7 +1041,7 @@ private struct HelpVersionDetailsView: View {
 
     private func versionTitle(_ title: String) -> some View {
         Text(title)
-            .font(.system(size: TaptionTypographyMetrics.bodyFontSize, weight: .medium))
+            .font(.system(size: TaptionTypographyMetrics.bodyFontSize, weight: .regular))
             .foregroundStyle(palette.primaryText)
     }
 
@@ -1023,30 +1070,30 @@ private struct HelpTopicListView: View {
         Group {
             if isCompact {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
+                    HStack(spacing: TaptionDesignMetrics.compactSpacing) {
                         ForEach(topics) { topic in
                             topicButton(topic)
                         }
                     }
-                    .padding(.horizontal, 12)
+                    .padding(.horizontal, TaptionDesignMetrics.standardSpacing)
                     .padding(.vertical, TaptionPopupMetrics.rowSpacing)
                 }
             } else {
                 VStack(alignment: .leading, spacing: 0) {
                     // Upper section: Scrollable regular help topics
                     ScrollView {
-                        VStack(alignment: .leading, spacing: 5) {
+                        VStack(alignment: .leading, spacing: TaptionDesignMetrics.microSpacing) {
                             Text(appUILocalization.text(AppUIStrings.helpTopicsTitle))
-                                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                .font(.system(size: TaptionTypographyMetrics.metadataFontSize, weight: .semibold))
                                 .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.48))
-                                .padding(.horizontal, 12)
-                                .padding(.top, 12)
+                                .padding(.horizontal, TaptionDesignMetrics.standardSpacing)
+                                .padding(.top, TaptionDesignMetrics.standardSpacing)
 
                             ForEach(topics.filter { !isLegalTopic($0) }) { topic in
                                 topicButton(topic)
                             }
                         }
-                        .padding(.bottom, 14)
+                        .padding(.bottom, TaptionDesignMetrics.standardPadding)
                     }
 
                     Spacer()
@@ -1054,15 +1101,15 @@ private struct HelpTopicListView: View {
                     // Lower section: Sticky bottom for legal documents
                     DividerLine()
                         .frame(height: 1)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 8)
+                        .padding(.horizontal, TaptionDesignMetrics.standardSpacing)
+                        .padding(.vertical, TaptionDesignMetrics.compactSpacing)
 
-                    VStack(alignment: .leading, spacing: 5) {
+                    VStack(alignment: .leading, spacing: TaptionDesignMetrics.microSpacing) {
                         ForEach(topics.filter { isLegalTopic($0) }) { topic in
                             topicButton(topic)
                         }
                     }
-                    .padding(.bottom, 18)
+                    .padding(.bottom, TaptionDesignMetrics.standardPadding)
                 }
             }
         }
@@ -1091,7 +1138,7 @@ private struct HelpTopicListView: View {
             }
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, isCompact ? 0 : 10)
+        .padding(.horizontal, isCompact ? 0 : TaptionDesignMetrics.standardSpacing)
         .accessibilityIdentifier("button.help.topic.\(topic.id)")
     }
 
@@ -1115,7 +1162,7 @@ private struct HelpTopicListView: View {
 
     private func topicTitle(_ topic: HelpTopic, selected: Bool, size: CGFloat) -> some View {
         Text(topic.title)
-            .font(.system(size: size, weight: selected ? .bold : .semibold))
+            .font(.system(size: size, weight: .semibold))
             .foregroundStyle(selected ? editorInterfaceSettings.palette.accentPrimary : editorInterfaceSettings.palette.chromeInk(0.76))
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -1392,6 +1439,7 @@ struct HelpRecordedEditorReplayView: View {
 }
 
 struct HelpTopicDetailView: View {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
     let topic: HelpTopic
@@ -1417,13 +1465,12 @@ struct HelpTopicDetailView: View {
     /// the on-device translations for non-Korean languages.
     private func groupHeader(for groupKey: String) -> some View {
         Text(appUILocalization.text(key: "help.group.\(groupKey)", source: groupKey))
-            .font(.system(size: 13, weight: .bold))
-            .tracking(0.3)
-            .textCase(.uppercase)
+            .font(.system(size: HelpLayoutMetrics.sectionTitleFontSize, weight: .semibold))
             .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 24)
-            .padding(.bottom, 2)
+            .padding(.horizontal, HelpLayoutMetrics.horizontalMargin(horizontalSizeClass))
+            .padding(.bottom, TaptionDesignMetrics.microSpacing)
+            .accessibilityAddTraits(.isHeader)
     }
 
     /// Resolves the captured-frame bundle for a slide when a real UI clip exists
@@ -1461,18 +1508,18 @@ struct HelpTopicDetailView: View {
 
     private var localSlidesView: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 14) {
+            LazyVStack(alignment: .leading, spacing: TaptionDesignMetrics.standardPadding) {
                 // Topic Summary Section
                 if !topic.summary.isEmpty {
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: TaptionDesignMetrics.compactSpacing) {
                     Text(topic.summary)
-                        .font(.system(size: 15, weight: .medium))
+                        .font(.system(size: TaptionTypographyMetrics.bodyFontSize, weight: .regular))
                         .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.72))
-                        .lineSpacing(4)
+                        .lineSpacing(HelpLayoutMetrics.bodyLineSpacing)
                 }
-                .padding(.horizontal, 24)
-                .padding(.top, 14)
-                .padding(.bottom, 6)
+                .padding(.horizontal, HelpLayoutMetrics.horizontalMargin(horizontalSizeClass))
+                .padding(.top, TaptionDesignMetrics.standardPadding)
+                .padding(.bottom, TaptionDesignMetrics.compactSpacing)
                 }
 
                 // Slide cards — numbered sub-points that keep each consolidated
@@ -1496,9 +1543,12 @@ struct HelpTopicDetailView: View {
 
                     HStack(alignment: .top, spacing: 12) {
                         Text("\(index + 1)")
-                            .font(.system(size: 12, weight: .bold, design: .monospaced))
+                            .font(TaptionTypographyMetrics.timecodeFont(
+                                size: TaptionTypographyMetrics.timecodeFontSize,
+                                weight: .semibold
+                            ))
                             .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.9))
-                            .frame(width: 22, height: 22)
+                            .frame(width: 24, height: 24)
                             .background(Circle().fill(editorInterfaceSettings.palette.accentPrimary.opacity(0.10)))
                             .overlay(Circle().stroke(editorInterfaceSettings.palette.accentPrimary.opacity(0.35), lineWidth: 1))
                             .padding(.top, 2)
@@ -1513,7 +1563,7 @@ struct HelpTopicDetailView: View {
                             // keep today's layout exactly.
                             if !slideTitle(for: slide).isEmpty {
                                 Text(slideTitle(for: slide))
-                                    .font(.system(size: 15, weight: .semibold))
+                                    .font(.system(size: TaptionTypographyMetrics.panelTitleFontSize, weight: .semibold))
                                     .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.95))
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .padding(.bottom, 6)
@@ -1528,12 +1578,12 @@ struct HelpTopicDetailView: View {
                                 HelpFeatureAnimationView(slideID: slide.id)
 
                                 Text(slide.description)
-                                    .font(.system(size: 14, weight: .medium))
+                                    .font(.system(size: TaptionTypographyMetrics.bodyFontSize, weight: .regular))
                                     .foregroundStyle(
                                         editorInterfaceSettings.palette
                                             .chromeInk(0.92)
                                     )
-                                    .lineSpacing(5)
+                                    .lineSpacing(HelpLayoutMetrics.bodyLineSpacing)
                                     .frame(
                                         maxWidth: .infinity,
                                         alignment: .leading
@@ -1552,12 +1602,12 @@ struct HelpTopicDetailView: View {
                                     .padding(.bottom, TaptionPopupMetrics.rowSpacing)
 
                                 Text(slide.description)
-                                    .font(.system(size: 14, weight: .medium))
+                                    .font(.system(size: TaptionTypographyMetrics.bodyFontSize, weight: .regular))
                                     .foregroundStyle(
                                         editorInterfaceSettings.palette
                                             .chromeInk(0.92)
                                     )
-                                    .lineSpacing(5)
+                                    .lineSpacing(HelpLayoutMetrics.bodyLineSpacing)
                                     .frame(
                                         maxWidth: .infinity,
                                         alignment: .leading
@@ -1569,12 +1619,12 @@ struct HelpTopicDetailView: View {
                                     .padding(.bottom, 12)
 
                                 Text(slide.description)
-                                    .font(.system(size: 14, weight: .medium))
+                                    .font(.system(size: TaptionTypographyMetrics.bodyFontSize, weight: .regular))
                                     .foregroundStyle(
                                         editorInterfaceSettings.palette
                                             .chromeInk(0.92)
                                     )
-                                    .lineSpacing(5)
+                                    .lineSpacing(HelpLayoutMetrics.bodyLineSpacing)
                                     .frame(
                                         maxWidth: .infinity,
                                         alignment: .leading
@@ -1595,9 +1645,9 @@ struct HelpTopicDetailView: View {
                                     .padding(.bottom, 14)
 
                                 Text(slide.description)
-                                    .font(.system(size: 14, weight: .regular))
+                                    .font(.system(size: TaptionTypographyMetrics.bodyFontSize, weight: .regular))
                                     .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.9))
-                                    .lineSpacing(5)
+                                    .lineSpacing(HelpLayoutMetrics.bodyLineSpacing)
                                     .padding(.horizontal, 4)
                                     // The image already announces the slide text
                                     // via its accessibilityLabel; hide the caption
@@ -1607,9 +1657,9 @@ struct HelpTopicDetailView: View {
                                 // Text-Only Gradient Card Layout (e.g. Shortcuts, Privacy, License)
                                 VStack(alignment: .leading, spacing: 10) {
                                     Text(slide.description)
-                                        .font(.system(size: 14, weight: .medium))
+                                        .font(.system(size: TaptionTypographyMetrics.bodyFontSize, weight: .regular))
                                         .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.92))
-                                        .lineSpacing(5)
+                                        .lineSpacing(HelpLayoutMetrics.bodyLineSpacing)
                                 }
                                 .padding(.all, 14)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -1633,7 +1683,7 @@ struct HelpTopicDetailView: View {
                             }
                         }
                     }
-                    .padding(.horizontal, 24)
+                    .padding(.horizontal, HelpLayoutMetrics.horizontalMargin(horizontalSizeClass))
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("help.slide.\(slide.id)")
                 }
@@ -1653,6 +1703,7 @@ struct HelpTopicDetailView: View {
 /// tutorial is a sequence, so unlike the topic list these buttons always mean
 /// "the step before" and "the step after".
 struct HelpTutorialNavigationView: View {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     let steps: [HelpTutorialStep]
     @Binding var selectedStepID: String
@@ -1679,7 +1730,10 @@ struct HelpTutorialNavigationView: View {
             if let currentIndex {
                 // A numeric readout, not translatable copy.
                 Text(verbatim: "\(currentIndex + 1) / \(steps.count)")
-                    .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                    .font(TaptionTypographyMetrics.timecodeFont(
+                        size: TaptionTypographyMetrics.timecodeFontSize,
+                        weight: .semibold
+                    ))
                     .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.6))
                     .accessibilityIdentifier("label.help.tutorial_progress")
             }
@@ -1696,8 +1750,8 @@ struct HelpTutorialNavigationView: View {
                 }
             }
         }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 8)
+        .padding(.horizontal, HelpLayoutMetrics.horizontalMargin(horizontalSizeClass))
+        .padding(.vertical, TaptionDesignMetrics.compactSpacing)
         .background(editorInterfaceSettings.palette.appBackground)
         .overlay(alignment: .top) {
             DividerLine()
@@ -1740,6 +1794,7 @@ struct HelpTutorialNavigationView: View {
 }
 
 private struct HelpTopicNavigationControlView: View {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     let topics: [HelpTopic]
     @Binding var selectedTopicID: String
@@ -1799,8 +1854,8 @@ private struct HelpTopicNavigationControlView: View {
             .disabled(currentIndex == (topics.count - 1))
             .accessibilityIdentifier("button.help.navigate.next")
         }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 8)
+        .padding(.horizontal, HelpLayoutMetrics.horizontalMargin(horizontalSizeClass))
+        .padding(.vertical, TaptionDesignMetrics.compactSpacing)
         .background(editorInterfaceSettings.palette.appBackground)
         .overlay(alignment: .top) {
             DividerLine()

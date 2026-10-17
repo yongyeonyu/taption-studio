@@ -99,7 +99,7 @@ struct HelpFeatureAnimationView: View {
                 HStack(spacing: 6) {
                     phaseChip(title: text("help.animation.before", "Before"), emphasis: .before)
                     Image(systemName: "arrow.right")
-                        .font(.system(size: 9, weight: .bold))
+                        .font(.system(size: TaptionTypographyMetrics.compactPreviewFontSize, weight: .semibold))
                         .foregroundStyle(editorInterfaceSettings.palette.mutedText)
                     phaseChip(title: text("help.animation.after", "After"), emphasis: .after)
                 }
@@ -179,7 +179,7 @@ struct HelpFeatureAnimationView: View {
     private func phaseChip(title: String, emphasis: Emphasis) -> some View {
         let filled = emphasis == .after ? style.warning : editorInterfaceSettings.palette.mutedText
         return Text(title)
-            .font(.system(size: 10, weight: .bold))
+            .font(.system(size: TaptionTypographyMetrics.compactPreviewFontSize, weight: .semibold))
             .foregroundStyle(filled)
             .padding(.horizontal, 7)
             .padding(.vertical, 3)

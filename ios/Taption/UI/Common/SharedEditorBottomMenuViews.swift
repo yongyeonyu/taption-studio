@@ -440,6 +440,10 @@ struct ProjectMenuPopupView: View {
                     TaptionPopupCommandRow(
                         title: appUILocalization.text(AppUIStrings.projectMenuExport),
                         systemImage: "square.and.arrow.up",
+                        opensDestinationHint: BottomMenuNavigationHint.text(
+                            title: appUILocalization.text(AppUIStrings.projectMenuExport),
+                            localization: appUILocalization
+                        ),
                         action: onPresentProjectExport
                     )
                     .accessibilityIdentifier("button.project_menu.export")
@@ -609,6 +613,7 @@ struct PhoneMoreMenuPopupView: View {
         case .subtitleExport:
             commandRow(
                 actionID,
+                opensDestination: true,
                 title: AppUIStrings.subtitleStyleFooterExportAccessibilityTitle,
                 systemImage: "square.and.arrow.up",
                 action: onSubtitleStyleExport
@@ -623,6 +628,7 @@ struct PhoneMoreMenuPopupView: View {
         case .projectExport:
             commandRow(
                 actionID,
+                opensDestination: true,
                 title: AppUIStrings.projectMenuExport,
                 systemImage: "square.and.arrow.up",
                 action: onPresentProjectExport
@@ -681,6 +687,7 @@ struct PhoneMoreMenuPopupView: View {
         case .exit:
             commandRow(
                 actionID,
+                opensDestination: true,
                 title: AppUIStrings.editorHomeMenuTitle,
                 systemImage: "house",
                 action: onExit
@@ -688,6 +695,7 @@ struct PhoneMoreMenuPopupView: View {
         case .settings:
             commandRow(
                 actionID,
+                opensDestination: true,
                 title: AppUIStrings.settingsMenuTitle,
                 systemImage: "gearshape",
                 action: onSettings
@@ -695,6 +703,7 @@ struct PhoneMoreMenuPopupView: View {
         case .help:
             commandRow(
                 actionID,
+                opensDestination: true,
                 title: AppUIStrings.helpMenuTitle,
                 systemImage: "questionmark.circle",
                 action: onHelp
@@ -708,13 +717,21 @@ struct PhoneMoreMenuPopupView: View {
 
     private func commandRow(
         _ actionID: PhoneTabBarActionID,
+        opensDestination: Bool = false,
         title: String,
         systemImage: String,
         action: @escaping () -> Void
     ) -> some View {
-        TaptionPopupCommandRow(
-            title: appUILocalization.text(title),
+        let localizedTitle = appUILocalization.text(title)
+        return TaptionPopupCommandRow(
+            title: localizedTitle,
             systemImage: systemImage,
+            opensDestinationHint: opensDestination
+                ? BottomMenuNavigationHint.text(
+                    title: localizedTitle,
+                    localization: appUILocalization
+                )
+                : nil,
             action: action
         )
         .accessibilityIdentifier(PhoneTabBarCatalog.accessibilityID(for: actionID))
@@ -742,6 +759,7 @@ struct STTRecognitionMenuButton: View {
     /// analysis too, so this entry shows it exactly the way the retired
     /// 영상 분석 button did when recognition itself is not the active lane.
     var clipAnalysisProgress: Double? = nil
+    var titlePlacement: BottomMenuTitlePlacement = .hidden
     let onPresentMenu: () -> Void
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -793,7 +811,8 @@ struct STTRecognitionMenuButton: View {
                 progressTint: progressTint,
                 reservesProgressSlot: showsInlineProgress,
                 showsActivityDot: isRecognizing && !showsInlineProgress,
-                activityDotColor: editorInterfaceSettings.palette.bottomMenuIconProgress
+                activityDotColor: editorInterfaceSettings.palette.bottomMenuIconProgress,
+                titlePlacement: titlePlacement
             )
         }
         .buttonStyle(
@@ -818,6 +837,11 @@ struct STTRecognitionMenuButton: View {
         .accessibilityLabel(sttMenuTitle)
         .accessibilityValue(accessibilityValue)
         .accessibilityIdentifier("button.stt_recognition")
+        .bottomMenuItemAffordance(
+            itemID: .stt,
+            title: sttMenuTitle,
+            localization: appUILocalization
+        )
     }
 
     private var sttMenuTitle: String {
@@ -960,7 +984,13 @@ struct STTRecognitionPopupView: View {
     /// border — so every tab of the merged menu introduces itself the same way.
     private var header: some View {
         HStack(alignment: .top, spacing: 12) {
-            Text(appUILocalization.text(key: "menu.stt", source: AppUIStrings.sttMenuTitle))
+            // UXD015H T8: the popup header and the first tab already say
+            // "자동 자막"; this row names the function the switch controls,
+            // like its sibling tabs do.
+            Text(appUILocalization.text(
+                key: "uxd.c1.autocaption.section_title",
+                source: "On-Device Speech Recognition"
+            ))
                 .font(.system(
                     size: TaptionTypographyMetrics.panelTitleFontSize,
                     weight: .semibold
@@ -984,6 +1014,19 @@ struct STTRecognitionPopupView: View {
 
     private var modelRows: some View {
         VStack(spacing: 6) {
+            // UXD015H C21: rows assign STT1/STT2 by tap order; say so once.
+            Text(appUILocalization.text(
+                key: "uxd.c1.stt.slot_helper",
+                source: "The first model you pick becomes STT1, the second becomes STT2."
+            ))
+                .font(.system(
+                    size: TaptionTypographyMetrics.metadataFontSize,
+                    weight: .regular
+                ))
+                .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("text.stt_popup.slot_helper")
             ForEach(WhisperRecognitionModelCatalog.unifiedDescriptors, id: \.id) { descriptor in
                 let isModelReady = WhisperRecognitionMenuPresentation.isModelReady(
                     descriptor.id,
@@ -1541,27 +1584,40 @@ struct STTManagedModelRow: View {
             .layoutPriority(1)
             .disabled(!isSelectionEnabled || (isBusy && !isDownloading))
             .accessibilityValue(slotBadge ?? "unassigned")
+            .accessibilityHint(appUILocalization.text(
+                key: "uxd.c1.stt.row_hint",
+                source: "Tap to assign this model to STT1 or STT2. Tap again to release it."
+            ))
             .accessibilityIdentifier(accessibilityID ?? "row.stt_model")
 
-            rowAction(
-                title: hasUpdate ? "Update" : "Download",
-                systemImage: hasUpdate ? "arrow.triangle.2.circlepath" : "arrow.down.circle",
-                enabled: canDownload && !isBusy && (!isInstalled || hasUpdate),
-                action: hasUpdate ? onUpdate : onDownload
-            )
-            rowAction(
-                title: "Cancel",
-                systemImage: "xmark.circle",
-                enabled: isDownloading,
-                action: onCancel
-            )
-            rowAction(
-                title: "Delete",
-                systemImage: "trash",
-                enabled: canDelete && isInstalled && !isBusy,
-                destructive: true,
-                action: onDelete
-            )
+            // UXD015H C22: only the actions that apply to this model's state
+            // are drawn (Download/Update when it can be fetched, Cancel while it
+            // downloads, Delete once it is installed).
+            if canDownload && !isDownloading && (!isInstalled || hasUpdate) {
+                rowAction(
+                    title: appUILocalization.text(hasUpdate ? "Update" : "Download"),
+                    systemImage: hasUpdate ? "arrow.triangle.2.circlepath" : "arrow.down.circle",
+                    enabled: canDownload && !isBusy && (!isInstalled || hasUpdate),
+                    action: hasUpdate ? onUpdate : onDownload
+                )
+            }
+            if isDownloading {
+                rowAction(
+                    title: appUILocalization.text("Cancel"),
+                    systemImage: "xmark.circle",
+                    enabled: isDownloading,
+                    action: onCancel
+                )
+            }
+            if canDelete && isInstalled {
+                rowAction(
+                    title: appUILocalization.text("Delete"),
+                    systemImage: "trash",
+                    enabled: canDelete && isInstalled && !isBusy,
+                    destructive: true,
+                    action: onDelete
+                )
+            }
         }
         .padding(.horizontal, 9)
         .frame(minHeight: 54)
@@ -3380,22 +3436,69 @@ struct BottomMenuTextLabel: View {
     var reservesProgressSlot = false
     var showsActivityDot = false
     var activityDotColor: Color = EditorAccentThemeRuntime.currentTheme.darkAccent
+    /// UXD015H B1: the title is shown with the icon unless a call site opts out.
+    var titlePlacement: BottomMenuTitlePlacement = .hidden
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
+    private func iconTitleText(size: CGFloat) -> some View {
+        Text(title)
+            .font(.system(size: size, weight: .regular))
+            .lineLimit(1)
+            .minimumScaleFactor(BottomMenuItemPresentation.titleMinimumScaleFactor)
+    }
+
+    /// `includesTitle` is false for the progress-fill copy: the fill tints the
+    /// icon only, so a caption wider than the icon never gets half-filled.
     @ViewBuilder
-    private var visibleContent: some View {
+    private func iconContent(includesTitle: Bool) -> some View {
         if let iconDescriptor {
-            BottomMenuIconGlyph(
-                descriptor: iconDescriptor,
-                size: iconSize
-            )
+            switch titlePlacement {
+            case .hidden:
+                BottomMenuIconGlyph(
+                    descriptor: iconDescriptor,
+                    size: iconSize
+                )
+            case .belowIcon:
+                VStack(spacing: BottomMenuItemPresentation.belowIconTitleSpacing) {
+                    // Fixed square so captions share one baseline whatever the
+                    // symbol's own aspect (flag/person are taller than doc).
+                    BottomMenuIconGlyph(
+                        descriptor: iconDescriptor,
+                        size: min(iconSize, BottomMenuItemPresentation.belowIconGlyphSize)
+                    )
+                    .frame(
+                        width: BottomMenuItemPresentation.belowIconGlyphSize,
+                        height: BottomMenuItemPresentation.belowIconGlyphSize
+                    )
+                    iconTitleText(size: BottomMenuItemPresentation.belowIconTitleFontSize)
+                        .opacity(includesTitle ? 1 : 0)
+                }
+                .offset(y: -BottomMenuItemPresentation.belowIconLift)
+            case .belowIconKeepingLayout:
+                BottomMenuIconGlyph(
+                    descriptor: iconDescriptor,
+                    size: iconSize
+                )
+                .offset(y: -BottomMenuItemPresentation.padTitleIconLift)
+                .overlay {
+                    if includesTitle {
+                        iconTitleText(size: BottomMenuItemPresentation.padTitleFontSize)
+                            .frame(width: BottomMenuItemPresentation.padTitleMaxWidth)
+                            .offset(y: BottomMenuItemPresentation.padTitleCenterOffsetY)
+                    }
+                }
+            }
         } else {
             Text(title)
                 .font(.system(size: fontSize, weight: .semibold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.78)
         }
+    }
+
+    private var visibleContent: some View {
+        iconContent(includesTitle: true)
     }
 
     var body: some View {
@@ -3409,7 +3512,7 @@ struct BottomMenuTextLabel: View {
             .overlay(alignment: .leading) {
                 if let progressFraction {
                     GeometryReader { proxy in
-                        visibleContent
+                        iconContent(includesTitle: false)
                             .foregroundStyle(
                                 progressTint
                                     ?? editorInterfaceSettings.palette.bottomMenuIconProgress
@@ -3477,7 +3580,10 @@ struct BottomMenuTextButton: View {
     var progressAccessibilityID: String? = nil
     var progressTint: Color? = nil
     var diagnosticSurface: String = "bottom_menu"
+    var titlePlacement: BottomMenuTitlePlacement = .hidden
     let action: () -> Void
+
+    @Environment(\.appUILocalization) private var appUILocalization
 
     private var isSelected: Bool {
         isEnabled && selectedMenuID == itemID
@@ -3506,7 +3612,8 @@ struct BottomMenuTextButton: View {
                 showsPremiumBadge: showsPremiumBadge,
                 progressFraction: progressFraction,
                 progressAccessibilityID: progressAccessibilityID,
-                progressTint: progressTint
+                progressTint: progressTint,
+                titlePlacement: titlePlacement
             )
             .background {
                 if let backgroundColor {
@@ -3540,6 +3647,32 @@ struct BottomMenuTextButton: View {
         .accessibilityLabel(title)
         .accessibilityIdentifier(accessibilityID)
         .accessibilityValue(isSelected ? "selected" : "normal")
+        .bottomMenuItemAffordance(
+            itemID: itemID,
+            title: title,
+            localization: appUILocalization
+        )
+    }
+}
+
+extension View {
+    /// UXD015H B1: pointer tooltip (the title) plus the shared "Opens {name}"
+    /// accessibility hint for items that open a popup, list or screen.
+    @ViewBuilder
+    func bottomMenuItemAffordance(
+        itemID: BottomMenuItemID,
+        title: String,
+        localization: AppUILocalization
+    ) -> some View {
+        if BottomMenuNavigationHint.opensDestination(itemID) {
+            self
+                .help(title)
+                .accessibilityHint(
+                    BottomMenuNavigationHint.text(title: title, localization: localization)
+                )
+        } else {
+            self.help(title)
+        }
     }
 }
 

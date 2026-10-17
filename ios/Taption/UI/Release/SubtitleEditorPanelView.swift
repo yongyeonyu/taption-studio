@@ -273,7 +273,7 @@ struct SubtitleEditorPanelView: View {
                 Group {
                     if displayedSubtitles.isEmpty {
                         Text(appUILocalization.text(AppUIStrings.emptySubtitlesMessage))
-                            .font(.system(size: 18, weight: .medium))
+                            .font(.system(size: TaptionTypographyMetrics.panelTitleFontSize, weight: .semibold))
                             .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else {
@@ -1944,7 +1944,7 @@ struct SubtitleEditorPanelView: View {
         }) {
             HStack(spacing: 2) {
                 Text(speakerFilterMenuLabelText)
-                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                    .font(.system(size: TaptionTypographyMetrics.metadataFontSize, weight: .semibold))
                 Image(systemName: "chevron.down")
                     .font(.system(size: 8, weight: .bold))
             }
@@ -2053,7 +2053,7 @@ struct SubtitleEditorPanelView: View {
                 Group {
                     if isSelected {
                         Image(systemName: "checkmark")
-                            .font(.system(size: 11, weight: .bold))
+                            .font(.system(size: TaptionTypographyMetrics.metadataFontSize, weight: .semibold))
                             .foregroundStyle(.yellow)
                     } else {
                         Color.clear
@@ -2061,13 +2061,13 @@ struct SubtitleEditorPanelView: View {
                 }
                 .frame(width: 12)
                 Text(title)
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.system(size: TaptionTypographyMetrics.metadataFontSize, weight: .semibold))
                     .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .minimumScaleFactor(0.85)
                     .lineLimit(1)
                 Text(count.formatted())
-                    .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                    .font(TaptionTypographyMetrics.timecodeFont(size: TaptionTypographyMetrics.timecodeFontSize, weight: .semibold))
                     .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                     .lineLimit(1)
             }
@@ -2328,7 +2328,7 @@ struct SubtitleEditorPanelView: View {
                     text: $searchQuery
                 )
                 .textFieldStyle(.plain)
-                .font(.system(size: 14, weight: .medium))
+                .font(.system(size: TaptionTypographyMetrics.bodyFontSize, weight: .regular))
                 .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                 .focused($isSearchFieldFocused)
                 .submitLabel(.search)
@@ -2354,7 +2354,7 @@ struct SubtitleEditorPanelView: View {
                     dismissSearch()
                 }
                 .buttonStyle(.plain)
-                .font(.system(size: 13, weight: .bold))
+                .font(TaptionButtonFamily.listRowAction.metrics.font())
                 .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
                 .accessibilityIdentifier("button.subtitle_editor.search.done")
             }
@@ -2380,7 +2380,7 @@ struct SubtitleEditorPanelView: View {
     private func searchResultsList(matches: [SubtitleEditorSearchMatch]) -> some View {
         if matches.isEmpty {
             Text(appUILocalization.text(AppUIStrings.subtitleSearchNoResults))
-                .font(.system(size: 12, weight: .medium))
+                .font(.system(size: TaptionTypographyMetrics.metadataFontSize, weight: .regular))
                 .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 12)
@@ -2410,16 +2410,16 @@ struct SubtitleEditorPanelView: View {
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text("\(match.displayNumber)")
-                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .font(TaptionTypographyMetrics.timecodeFont(size: TaptionTypographyMetrics.timecodeFontSize, weight: .semibold))
                     .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                     .frame(minWidth: 26, alignment: .trailing)
                 Text(match.snippet)
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.system(size: TaptionTypographyMetrics.bodyFontSize, weight: .regular))
                     .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                     .lineLimit(2)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Text(match.timeLabel)
-                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .font(TaptionTypographyMetrics.timecodeFont(size: TaptionTypographyMetrics.timecodeFontSize, weight: .semibold))
                     .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
             }
             .padding(.horizontal, 12)

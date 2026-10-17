@@ -30,7 +30,10 @@ extension EditorSettingsPopupView {
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(editorInterfaceSettings.palette.infoAccentColor)
                     .frame(width: Metrics.detailButtonSize, height: Metrics.detailButtonSize)
+                    // UXD015H C17: 44 pt finger target, layout unchanged.
+                    .padding(Metrics.detailButtonHitInset)
                     .contentShape(Rectangle())
+                    .padding(-Metrics.detailButtonHitInset)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(

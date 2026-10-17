@@ -86,7 +86,7 @@ struct HelpGuideImageAreaView: View {
                         .foregroundStyle(palette.chromeInk(0.8))
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .toggleStyle(.switch)
+                .toggleStyle(.taptionStandard)
                 .tint(palette.accentPrimary)
                 .fixedSize(horizontal: true, vertical: false)
                 .accessibilityIdentifier("toggle.help.guide.autoflip")

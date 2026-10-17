@@ -60,8 +60,12 @@ struct AutoCaptionPanelUnifiedModelListSourceTests {
         #expect(!body.contains("\"Full STT2 Comparison\""))
         #expect(body.contains("toggle.stt_popup.full_stt2_comparison"))
 
-        // The panel still names itself once, in its header.
-        #expect(body.contains("Text(appUILocalization.text(key: \"menu.stt\""))
+        // The panel names its function once, in its header. UXD015H T8: the popup
+        // header and the first tab already read "자동 자막", so this row carries
+        // the function name (uxd.c1.autocaption.section_title) instead of repeating
+        // the menu title (the old pin required the repeated menu.stt Text).
+        #expect(body.contains("key: \"uxd.c1.autocaption.section_title\""))
+        #expect(!body.contains("Text(appUILocalization.text(key: \"menu.stt\""))
     }
 
     /// The removed key stays in the shared catalog: other screens may use it,

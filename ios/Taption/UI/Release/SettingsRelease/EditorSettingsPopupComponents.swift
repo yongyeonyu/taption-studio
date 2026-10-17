@@ -5,9 +5,12 @@ struct SettingsPopupSectionLabel: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
+        // UXD015H T5: a section label sits one step above the 14 pt row titles
+        // it heads. Closest existing 16 pt semibold token until B0's dedicated
+        // section-title token lands.
         Text(title)
             .font(.system(
-                size: EditorSettingsPopupView.Metrics.titleFontSize,
+                size: TaptionButtonFamily.menuBarItem.metrics.fontSize,
                 weight: .semibold
             ))
             .foregroundStyle(editorInterfaceSettings.palette.primaryText)
@@ -235,7 +238,7 @@ struct SettingsPopupCard<Content: View>: View {
     var body: some View {
         content
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(TaptionPopupMetrics.rowSpacing)
+            .padding(TaptionDesignMetrics.standardSpacing)
             .background(editorInterfaceSettings.palette.chromeWash(0.035))
             .clipShape(
                 RoundedRectangle(
@@ -410,7 +413,7 @@ extension EditorSettingsPopupView {
             .padding(TaptionDesignMetrics.standardPadding)
             .frame(maxWidth: min(horizontalSizeClass == .compact ? 320 : 420, 420), alignment: .leading)
             .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
-            .padding(.horizontal, 28)
+            .padding(.horizontal, TaptionPopupMetrics.contentPadding)
         }
         .zIndex(10)
         .accessibilityIdentifier("popup.settings.info")

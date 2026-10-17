@@ -87,7 +87,7 @@ extension SubtitleStylePopupView {
                 alignment: .topLeading
             )
             .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
-            .padding(.horizontal, 18)
+            .padding(.horizontal, 16)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("overlay.subtitle_style.presets")
@@ -103,7 +103,7 @@ extension SubtitleStylePopupView {
                     weight: .regular
                 ))
                 .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
-                .padding(.horizontal, 10)
+                .padding(.horizontal, 12)
                 .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
                 .background(editorInterfaceSettings.palette.chromeWash(0.05))
                 .taptionSoftControlChrome(
@@ -123,7 +123,7 @@ extension SubtitleStylePopupView {
             ))
             .foregroundStyle(editorInterfaceSettings.palette.accentOnPrimary)
             .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 16)
             .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
             .taptionSoftControlChrome(
                 border: editorInterfaceSettings.palette.accentPrimary.opacity(0.32)

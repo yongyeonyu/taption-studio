@@ -4,12 +4,13 @@ import SwiftUI
 /// surface, "what changed" chips and the copy. Every block is optional so a step
 /// whose copy or capture is still missing renders what exists, never an empty frame.
 struct HelpGuideStepPageView: View {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @ScaledMetric(relativeTo: .title) private var titleSize = TaptionTypographyMetrics.screenTitleFontSize
-    @ScaledMetric(relativeTo: .body) private var bodySize = TaptionTypographyMetrics.bodyFontSize + 1
+    @ScaledMetric(relativeTo: .body) private var bodySize = TaptionTypographyMetrics.bodyFontSize
     @ScaledMetric(relativeTo: .body) private var metaSize = TaptionTypographyMetrics.metadataFontSize
     @ScaledMetric(relativeTo: .body) private var bottomInset: CGFloat = 72
-    @ScaledMetric(relativeTo: .body) private var goalSize = TaptionTypographyMetrics.bodyFontSize + 2
+    @ScaledMetric(relativeTo: .body) private var goalSize = HelpLayoutMetrics.sectionTitleFontSize
 
     let step: HelpGuideStep
     let chapterTitle: String?
@@ -54,8 +55,8 @@ struct HelpGuideStepPageView: View {
                     }
                 }
             }
-            .padding(.horizontal, 24)
-            .padding(.top, 16)
+            .padding(.horizontal, HelpLayoutMetrics.horizontalMargin(horizontalSizeClass))
+            .padding(.top, TaptionDesignMetrics.standardPadding)
             .padding(.bottom, bottomInset)
         }
         .background(palette.scrollSurface(replacingDark: palette.appBackground))
@@ -65,8 +66,8 @@ struct HelpGuideStepPageView: View {
     // MARK: Header
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: TaptionDesignMetrics.microSpacing) {
+            HStack(spacing: TaptionDesignMetrics.compactSpacing) {
                 if let chapterTitle {
                     Text(chapterTitle)
                         .font(.system(size: metaSize, weight: .semibold))
@@ -75,21 +76,21 @@ struct HelpGuideStepPageView: View {
                 }
                 if let chapterProgress {
                     Text(verbatim: "\(chapterProgress.position) / \(chapterProgress.total)")
-                        .font(.system(size: metaSize, weight: .bold, design: .monospaced))
+                        .font(TaptionTypographyMetrics.timecodeFont(size: metaSize, weight: .semibold))
                         .foregroundStyle(palette.accentPrimary.opacity(0.85))
                 }
                 if step.availability == .beta, let beta = copy.text("help.guidebook.beta") {
                     Text(beta)
-                        .font(.system(size: metaSize, weight: .bold))
+                        .font(.system(size: metaSize, weight: .semibold))
                         .foregroundStyle(palette.accentPrimary)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 2)
+                        .padding(.horizontal, TaptionDesignMetrics.compactSpacing)
+                        .padding(.vertical, TaptionDesignMetrics.microSpacing)
                         .overlay(Capsule().stroke(palette.accentPrimary.opacity(0.6), lineWidth: 1))
                         .accessibilityIdentifier("badge.help.guide.beta")
                 }
             }
             Text(title)
-                .font(.system(size: titleSize, weight: .bold))
+                .font(.system(size: titleSize, weight: .semibold))
                 .foregroundStyle(palette.primaryText)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
@@ -125,13 +126,13 @@ struct HelpGuideStepPageView: View {
     }
 
     private var calloutLegend: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: TaptionDesignMetrics.compactSpacing) {
             ForEach(step.callouts, id: \.number) { callout in
                 let label = copy.text(callout.labelKey) ?? ""
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                HStack(alignment: .firstTextBaseline, spacing: TaptionDesignMetrics.standardSpacing) {
                     HelpGuideCalloutBadge(number: callout.number)
                     Text(label)
-                        .font(.system(size: bodySize, weight: .medium))
+                        .font(.system(size: bodySize, weight: .regular))
                         .foregroundStyle(palette.chromeInk(0.9))
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -151,14 +152,14 @@ struct HelpGuideStepPageView: View {
     @ViewBuilder
     private var goalBlock: some View {
         if let goal = copy.text(step.goalKey) {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: TaptionDesignMetrics.microSpacing) {
                 Text(copy.text("help.guidebook.goal") ?? "")
-                    .font(.system(size: metaSize, weight: .bold))
+                    .font(.system(size: metaSize, weight: .semibold))
                     .foregroundStyle(palette.accentPrimary.opacity(0.85))
                 Text(goal)
                     .font(.system(size: goalSize, weight: .semibold))
                     .foregroundStyle(palette.primaryText)
-                    .lineSpacing(4)
+                    .lineSpacing(HelpLayoutMetrics.bodyLineSpacing)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -174,12 +175,12 @@ struct HelpGuideStepPageView: View {
     private var bodyBlock: some View {
         let paragraphs = copy.paragraphs(step.bodyKey)
         if !paragraphs.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: TaptionDesignMetrics.standardSpacing) {
                 ForEach(Array(paragraphs.enumerated()), id: \.offset) { _, paragraph in
                     Text(paragraph)
-                        .font(.system(size: bodySize))
+                        .font(.system(size: bodySize, weight: .regular))
                         .foregroundStyle(palette.chromeInk(0.92))
-                        .lineSpacing(5)
+                        .lineSpacing(HelpLayoutMetrics.bodyLineSpacing)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }

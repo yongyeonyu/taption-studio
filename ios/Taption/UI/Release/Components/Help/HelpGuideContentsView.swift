@@ -6,6 +6,7 @@ struct HelpGuideContentsView<Footer: View>: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @ScaledMetric(relativeTo: .body) private var bodySize = TaptionTypographyMetrics.bodyFontSize
     @ScaledMetric(relativeTo: .body) private var metaSize = TaptionTypographyMetrics.metadataFontSize
+    @ScaledMetric(relativeTo: .body) private var numericSize = TaptionTypographyMetrics.timecodeFontSize
     @ScaledMetric(relativeTo: .body) private var minimumHit: CGFloat = 44
 
     let navigation: HelpGuideNavigation
@@ -27,10 +28,10 @@ struct HelpGuideContentsView<Footer: View>: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 4) {
                     Text(copy.text("help.guidebook.contents") ?? "")
-                        .font(.system(size: metaSize, weight: .bold))
+                        .font(.system(size: metaSize, weight: .semibold))
                         .foregroundStyle(palette.chromeInk(0.6))
-                        .padding(.horizontal, 12)
-                        .padding(.top, 10)
+                        .padding(.horizontal, TaptionDesignMetrics.standardSpacing)
+                        .padding(.top, TaptionDesignMetrics.standardSpacing)
                         .accessibilityAddTraits(.isHeader)
 
                     ForEach(navigation.sections) { section in
@@ -43,7 +44,7 @@ struct HelpGuideContentsView<Footer: View>: View {
                     }
                     footer
                 }
-                .padding(.bottom, 12)
+                .padding(.bottom, TaptionDesignMetrics.standardSpacing)
             }
             .onAppear {
                 if let currentChapterID { expandedChapterIDs.insert(currentChapterID) }
@@ -72,20 +73,20 @@ struct HelpGuideContentsView<Footer: View>: View {
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: expanded ? "chevron.down" : "chevron.forward")
-                    .font(.system(size: metaSize, weight: .bold))
-                    .frame(width: 14)
+                    .font(.system(size: metaSize, weight: .semibold))
+                    .frame(width: 16)
                     .accessibilityHidden(true)
                 Text(copy.text(section.chapter.titleKey) ?? section.chapter.id)
-                    .font(.system(size: bodySize, weight: .bold))
+                    .font(.system(size: bodySize, weight: .semibold))
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 4)
+                Spacer(minLength: TaptionDesignMetrics.microSpacing)
                 Text(verbatim: "\(section.steps.count)")
-                    .font(.system(size: metaSize, weight: .semibold, design: .monospaced))
+                    .font(TaptionTypographyMetrics.timecodeFont(size: numericSize, weight: .semibold))
                     .foregroundStyle(palette.chromeInk(0.5))
             }
             .foregroundStyle(isCurrent ? palette.accentPrimary : palette.primaryText)
-            .padding(.horizontal, 12)
+            .padding(.horizontal, TaptionDesignMetrics.standardSpacing)
             .frame(maxWidth: .infinity, minHeight: minimumHit, alignment: .leading)
             .contentShape(Rectangle())
         }
@@ -103,19 +104,21 @@ struct HelpGuideContentsView<Footer: View>: View {
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(verbatim: "\(position)")
-                    .font(.system(size: metaSize, weight: .semibold, design: .monospaced))
+                    .font(TaptionTypographyMetrics.timecodeFont(size: numericSize, weight: .semibold))
                     .foregroundStyle(selected ? palette.accentPrimary : palette.chromeInk(0.5))
-                    .frame(minWidth: 26, alignment: .trailing)
+                    .frame(minWidth: 24, alignment: .trailing)
                 Text(copy.text(step.titleKey) ?? step.id)
-                    .font(.system(size: bodySize, weight: selected ? .bold : .regular))
+                    // Selection is colour + fill (+ the selected trait); a weight
+                    // change would reflow the row text (UXD015H T15).
+                    .font(.system(size: bodySize, weight: .regular))
                     .foregroundStyle(selected ? palette.accentPrimary : palette.chromeInk(0.85))
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
-            .padding(.leading, 26)
-            .padding(.trailing, 12)
-            .padding(.vertical, 6)
+            .padding(.leading, 24)
+            .padding(.trailing, TaptionDesignMetrics.standardSpacing)
+            .padding(.vertical, TaptionDesignMetrics.microSpacing)
             .frame(maxWidth: .infinity, minHeight: minimumHit, alignment: .leading)
             .background(selected ? palette.accentPrimary.opacity(0.12) : Color.clear)
             .contentShape(Rectangle())
@@ -129,6 +132,7 @@ struct HelpGuideContentsView<Footer: View>: View {
 
 /// Previous / progress / next. One order for every layout.
 struct HelpGuideNavigationBarView: View {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @ScaledMetric(relativeTo: .body) private var fontSize = TaptionTypographyMetrics.buttonFontSize
     @ScaledMetric(relativeTo: .body) private var minimumHit: CGFloat = 44
@@ -168,8 +172,8 @@ struct HelpGuideNavigationBarView: View {
                 }
             }
         }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 8)
+        .padding(.horizontal, HelpLayoutMetrics.horizontalMargin(horizontalSizeClass))
+        .padding(.vertical, TaptionDesignMetrics.compactSpacing)
         .background(palette.appBackground)
         .overlay(alignment: .top) { DividerLine() }
     }
@@ -213,7 +217,7 @@ struct HelpGuideNavigationBarView: View {
     ) -> some View {
         let metrics = TaptionButtonFamily.listRowAction.metrics
         return Button(action: action) {
-            HStack(spacing: 6) {
+            HStack(spacing: TaptionDesignMetrics.microSpacing) {
                 if symbolLeading { Image(systemName: symbol).accessibilityHidden(true) }
                 Text(title)
                 if !symbolLeading { Image(systemName: symbol).accessibilityHidden(true) }

@@ -579,6 +579,16 @@ struct WaveformVADRunPopupView: View {
         }
     }
 
+    /// UXD015H C20: the short tab/stage label for the speech-region (VAD)
+    /// analysis, localized instead of the hard-coded "VAD".
+    private var voiceSegmentsTitle: String {
+        uiText(key: "uxd.c3.autocaption.tab.voice_segments", source: "Voice segments")
+    }
+
+    /// One-line height of the 18 pt title; the close button's 44 pt hit area
+    /// overflows into the panel inset instead of growing the row.
+    private static let headerRowHeight: CGFloat = 22
+
     private var header: some View {
         HStack {
             Text(uiText(key: "menu.stt", source: AppUIStrings.sttMenuTitle))
@@ -588,7 +598,27 @@ struct WaveformVADRunPopupView: View {
                 ))
                 .foregroundStyle(editorInterfaceSettings.palette.primaryText)
             Spacer()
+            // UXD015H C14: the same 44-pt close control the project menu has,
+            // routed through the scrim's own dismiss path.
+            Button(action: onDismiss) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                    .frame(
+                        width: TaptionControlMetrics.minimumTouchTargetHeight,
+                        height: TaptionControlMetrics.minimumTouchTargetHeight
+                    )
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .frame(
+                width: TaptionControlMetrics.minimumTouchTargetHeight,
+                height: Self.headerRowHeight
+            )
+            .accessibilityLabel(uiText(AppUIStrings.chapterExportCloseTitle))
+            .accessibilityIdentifier("button.auto_caption_menu.close")
         }
+        .frame(height: Self.headerRowHeight)
     }
 
     private var tabBar: some View {
@@ -599,7 +629,7 @@ struct WaveformVADRunPopupView: View {
             switch tab {
                 case .autoCaption:
                     return uiText(key: "menu.stt", source: AppUIStrings.sttMenuTitle)
-                case .vad: return "VAD"
+                case .vad: return voiceSegmentsTitle
                 case .cut: return uiText(AppUIStrings.videoAnalysisCutTabTitle)
                 case .speaker: return uiText(AppUIStrings.videoAnalysisSpeakerTabTitle)
                 case .translation: return uiText(AppUIStrings.autoTranslationTitle)
@@ -1006,7 +1036,7 @@ struct WaveformVADRunPopupView: View {
     private func stageTitle(_ stage: AutoCaptionMenuRunStage) -> String {
         switch stage {
         case .vad:
-            return "VAD"
+            return voiceSegmentsTitle
         case .autoCaption:
             return uiText(key: "menu.stt", source: AppUIStrings.sttMenuTitle)
         case .cutAnalysis:

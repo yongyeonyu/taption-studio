@@ -60,9 +60,9 @@ struct HelpGuideActionRowView: View {
                 .font(.system(size: symbolSize, weight: .semibold))
                 .foregroundStyle(palette.accentPrimary)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: TaptionDesignMetrics.microSpacing) {
                 Text(copy.text("help.guidebook.action.header") ?? "")
-                    .font(.system(size: metaSize, weight: .bold))
+                    .font(.system(size: metaSize, weight: .semibold))
                     .foregroundStyle(palette.chromeInk(0.6))
                 if let kind = copy.text("help.guidebook.action.\(step.actionKind.rawValue)") {
                     Text(kind)
@@ -104,7 +104,7 @@ struct HelpGuideActionRowView: View {
 
     private func shortcutRow(_ entry: KeyboardShortcutReference.Entry) -> some View {
         let title = copy.text(entry.localizationKey) ?? entry.fallbackLabel
-        return VStack(alignment: .leading, spacing: 6) {
+        return VStack(alignment: .leading, spacing: TaptionDesignMetrics.compactSpacing) {
             HelpGuideKeyCapRowView(keys: entry.keys)
             Text(title)
                 .font(.system(size: bodySize, weight: .semibold))
@@ -121,7 +121,7 @@ struct HelpGuideActionRowView: View {
 /// "What changed" chips generated from captured metrics.
 struct HelpGuideChipRowView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
-    @ScaledMetric(relativeTo: .body) private var fontSize = TaptionTypographyMetrics.metadataFontSize + 1
+    @ScaledMetric(relativeTo: .body) private var fontSize = TaptionTypographyMetrics.metadataFontSize
     @ScaledMetric(relativeTo: .body) private var metaSize = TaptionTypographyMetrics.metadataFontSize
 
     let chips: [HelpGuideChangeChip]
@@ -131,9 +131,9 @@ struct HelpGuideChipRowView: View {
 
     var body: some View {
         if !chips.isEmpty {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: TaptionDesignMetrics.compactSpacing) {
                 Text(copy.text("help.guidebook.changed.header") ?? "")
-                    .font(.system(size: metaSize, weight: .bold))
+                    .font(.system(size: metaSize, weight: .semibold))
                     .foregroundStyle(palette.chromeInk(0.6))
                     .accessibilityAddTraits(.isHeader)
                 HelpGuideFlowLayout(spacing: 8, lineSpacing: 8) {
@@ -148,20 +148,21 @@ struct HelpGuideChipRowView: View {
     }
 
     private func chipView(_ chip: HelpGuideChangeChip) -> some View {
-        HStack(spacing: 5) {
+        // UXD015H C31: a result badge, not a control. Neutral wash, no accent
+        // pill outline, so it does not read as a tappable chip.
+        HStack(spacing: TaptionDesignMetrics.microSpacing) {
             Image(systemName: symbol(for: chip.direction))
-                .font(.system(size: fontSize, weight: .bold))
+                .font(.system(size: fontSize, weight: .semibold))
                 .accessibilityHidden(true)
             Text(chip.text(localize: copy.localize))
                 .font(.system(size: fontSize, weight: .semibold))
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .foregroundStyle(palette.accentPrimary)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(palette.accentPrimary.opacity(0.10))
-        .clipShape(Capsule())
-        .overlay(Capsule().stroke(palette.accentPrimary.opacity(0.35), lineWidth: 1))
+        .foregroundStyle(palette.chromeInk(0.8))
+        .padding(.horizontal, TaptionDesignMetrics.compactSpacing)
+        .padding(.vertical, TaptionDesignMetrics.microSpacing)
+        .background(palette.chromeWash(0.06))
+        .clipShape(RoundedRectangle(cornerRadius: TaptionDesignMetrics.microCornerRadius, style: .continuous))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(chip.accessibilityText(localize: copy.localize)))
         .accessibilityIdentifier("chip.help.guide.\(chip.metric)")

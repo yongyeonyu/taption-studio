@@ -562,9 +562,11 @@ struct SubtitleStylePopupViewTests {
 
         #expect(source.contains("private var speakerPreviewOutputOptions: some View"))
         #expect(source.contains("GeometryReader { geometry in"))
-        #expect(source.contains("HStack(alignment: .top, spacing: 6)"))
+        // UXD015H P13: the gap moved from the off-grid 6 to the 8-pt compact
+        // spacing token; the stack and the width arithmetic must keep sharing it.
+        #expect(source.contains("HStack(alignment: .top, spacing: TaptionDesignMetrics.compactSpacing)"))
         #expect(source.contains("let buttonCount = showsIconAlignmentButton ? 3 : 2"))
-        #expect(source.contains("CGFloat(buttonCount - 1) * 6"))
+        #expect(source.contains("CGFloat(buttonCount - 1) * TaptionDesignMetrics.compactSpacing"))
         #expect(source.components(separatedBy: ".frame(width: buttonWidth)").count == 4)
         #expect(source.contains("alignment: .topLeading"))
         #expect(source.contains(".environment(\\.layoutDirection, .leftToRight)"))
