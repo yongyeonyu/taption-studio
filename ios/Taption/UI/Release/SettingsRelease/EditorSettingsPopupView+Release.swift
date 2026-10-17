@@ -169,50 +169,7 @@ extension EditorSettingsPopupView {
                             .foregroundStyle(editorInterfaceSettings.palette.mutedText)
                     }
 
-                    HStack(spacing: 8) {
-                        customThemePreviewSwatch
-                        Text(uiText(AppUIStrings.settingsAccentThemeCustomTitle))
-                            .font(.system(
-                                size: TaptionTypographyMetrics.bodyFontSize,
-                                weight: settings.accentTheme == .custom ? .semibold : .medium
-                            ))
-                            .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                        Spacer(minLength: 8)
-                        if settings.customTheme != nil {
-                            Button {
-                                onChange(effectiveSettingsForSave.updatingAccentTheme(.custom))
-                            } label: {
-                                Text(uiText(AppUIStrings.settingsAccentThemeCustomSelectTitle))
-                                    .font(.system(
-                                        size: TaptionTypographyMetrics.buttonFontSize,
-                                        weight: .semibold
-                                    ))
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityIdentifier("button.settings.accent_theme.custom.select")
-                        }
-                        Button(action: beginNewUserTheme) {
-                            Text(uiText(AppUIStrings.settingsAccentThemeSaveAsThemeTitle))
-                                .font(.system(
-                                    size: TaptionTypographyMetrics.buttonFontSize,
-                                    weight: .semibold
-                                ))
-                                .foregroundStyle(editorInterfaceSettings.palette.accentPrimaryStroke)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("button.settings.accent_theme.save_as_theme")
-                        Button(action: openCustomThemeEditor) {
-                            Text(uiText(AppUIStrings.settingsAccentThemeCustomEditTitle))
-                                .font(.system(
-                                    size: TaptionTypographyMetrics.buttonFontSize,
-                                    weight: .semibold
-                                ))
-                                .foregroundStyle(editorInterfaceSettings.palette.accentPrimaryStroke)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("button.settings.accent_theme.custom.edit")
-                    }
-                    .frame(minHeight: TaptionControlMetrics.minimumTouchTargetHeight)
+                    customThemeActionRow
 
                     Rectangle()
                         .fill(editorInterfaceSettings.palette.divider)
@@ -237,6 +194,87 @@ extension EditorSettingsPopupView {
                 }
             }
         )
+    }
+
+    /// UXD015C4: swatch, name and up to three text actions. The actions cannot
+    /// compress, so beside the name they needed more than a phone card is wide
+    /// and widened the whole Display scroll body. Compact width gives the
+    /// actions a trailing line of their own; regular width keeps one row.
+    private var customThemeActionRow: some View {
+        let nameLabel = HStack(spacing: 8) {
+            customThemePreviewSwatch
+            Text(uiText(AppUIStrings.settingsAccentThemeCustomTitle))
+                .font(.system(
+                    size: TaptionTypographyMetrics.bodyFontSize,
+                    weight: settings.accentTheme == .custom ? .semibold : .medium
+                ))
+                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+        }
+        let actions = HStack(spacing: TaptionPopupMetrics.actionSpacing) {
+            if settings.customTheme != nil {
+                customThemeTextAction(
+                    title: AppUIStrings.settingsAccentThemeCustomSelectTitle,
+                    isAccent: false,
+                    accessibilityID: "button.settings.accent_theme.custom.select"
+                ) {
+                    onChange(effectiveSettingsForSave.updatingAccentTheme(.custom))
+                }
+            }
+            customThemeTextAction(
+                title: AppUIStrings.settingsAccentThemeSaveAsThemeTitle,
+                isAccent: true,
+                accessibilityID: "button.settings.accent_theme.save_as_theme",
+                action: beginNewUserTheme
+            )
+            customThemeTextAction(
+                title: AppUIStrings.settingsAccentThemeCustomEditTitle,
+                isAccent: true,
+                accessibilityID: "button.settings.accent_theme.custom.edit",
+                action: openCustomThemeEditor
+            )
+        }
+        return Group {
+            if horizontalSizeClass == .compact {
+                VStack(alignment: .leading, spacing: 0) {
+                    nameLabel
+                        .frame(minHeight: TaptionControlMetrics.minimumTouchTargetHeight)
+                    actions
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                }
+            } else {
+                HStack(spacing: 8) {
+                    nameLabel
+                    Spacer(minLength: 8)
+                    actions
+                }
+                .frame(minHeight: TaptionControlMetrics.minimumTouchTargetHeight)
+            }
+        }
+    }
+
+    private func customThemeTextAction(
+        title: String,
+        isAccent: Bool,
+        accessibilityID: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Text(uiText(title))
+                .font(.system(
+                    size: TaptionTypographyMetrics.buttonFontSize,
+                    weight: .semibold
+                ))
+                .foregroundStyle(
+                    isAccent
+                        ? editorInterfaceSettings.palette.accentPrimaryStroke
+                        : editorInterfaceSettings.palette.primaryText
+                )
+                .lineLimit(1)
+                .frame(minHeight: TaptionControlMetrics.minimumTouchTargetHeight)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(accessibilityID)
     }
 
     private var themeGalleryColumnCount: Int {

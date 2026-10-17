@@ -264,9 +264,11 @@ struct UXDC1AffordanceTests {
     @Test func settingsHierarchyAndSpacingFollowTheTypeScaleAndFourPointGrid() throws {
         let components = try Self.sourceText("Taption/UI/Release/SettingsRelease/EditorSettingsPopupComponents.swift")
         let label = try Self.sourceSlice(in: components, from: "struct SettingsPopupSectionLabel: View {", to: "private struct SettingsPopupValueChrome")
-        #expect(label.contains("TaptionButtonFamily.menuBarItem.metrics.fontSize"))
+        // UXD015H B0 replaced the borrowed 16 pt menu-bar size with the dedicated
+        // section-title token (same 16 pt, one step above the 14 pt row titles).
+        #expect(label.contains("TaptionTypographyMetrics.sectionTitleFontSize"))
         #expect(!label.contains("titleFontSize"))
-        #expect(TaptionButtonFamily.menuBarItem.metrics.fontSize > EditorSettingsPopupView.Metrics.titleFontSize)
+        #expect(TaptionTypographyMetrics.sectionTitleFontSize > EditorSettingsPopupView.Metrics.titleFontSize)
         #expect(components.contains(".padding(TaptionDesignMetrics.standardSpacing)"))
         #expect(components.contains(".padding(.horizontal, TaptionPopupMetrics.contentPadding)"))
         #expect(!components.contains(".padding(.horizontal, 28)"))

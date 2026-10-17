@@ -154,24 +154,39 @@ extension EditorSettingsPopupView {
         let increaseAccessibilityLabel = title + ", "
             + appUILocalization.text(AppUIStrings.settingsSliderIncreaseAccessibilityTitle)
 
+        let control = SettingsPopupSliderValueControl(
+            value: value,
+            range: range,
+            step: step,
+            valueText: valueText,
+            minLabel: minLabel,
+            maxLabel: maxLabel,
+            decreaseAccessibilityLabel: decreaseAccessibilityLabel,
+            increaseAccessibilityLabel: increaseAccessibilityLabel,
+            accessibilityID: accessibilityID,
+            valueWidth: valueWidth
+        )
+
         return settingCard {
-            HStack(alignment: .center, spacing: TaptionPopupMetrics.rowSpacing) {
-                settingLabelCell(title: title, detail: detail)
+            // UXD015C4: the slider group is 314 pt wide (44 + 140 + 44 buttons,
+            // 58 badge, three gaps), so beside the 118 pt label cell the row
+            // needs ~440 pt and widened the whole scroll body past a phone.
+            // Compact width puts the label on its own line and the group on a
+            // trailing line of its own; regular width keeps the one-line row.
+            if horizontalSizeClass == .compact {
+                VStack(alignment: .leading, spacing: TaptionDesignMetrics.microSpacing) {
+                    settingLabelCell(title: title, detail: detail)
+                    control
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                }
+            } else {
+                HStack(alignment: .center, spacing: TaptionPopupMetrics.rowSpacing) {
+                    settingLabelCell(title: title, detail: detail)
 
-                Spacer(minLength: TaptionPopupMetrics.rowSpacing)
+                    Spacer(minLength: TaptionPopupMetrics.rowSpacing)
 
-                SettingsPopupSliderValueControl(
-                    value: value,
-                    range: range,
-                    step: step,
-                    valueText: valueText,
-                    minLabel: minLabel,
-                    maxLabel: maxLabel,
-                    decreaseAccessibilityLabel: decreaseAccessibilityLabel,
-                    increaseAccessibilityLabel: increaseAccessibilityLabel,
-                    accessibilityID: accessibilityID,
-                    valueWidth: valueWidth
-                )
+                    control
+                }
             }
         }
     }
