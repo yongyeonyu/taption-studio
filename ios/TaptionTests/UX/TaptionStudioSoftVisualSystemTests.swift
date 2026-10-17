@@ -10,6 +10,8 @@ struct TaptionStudioSoftVisualSystemTests {
         #expect(TaptionTypographyMetrics.screenTitleFontSize == 18)
         #expect(TaptionTypographyMetrics.panelTitleFontSize == 14)
         #expect(TaptionTypographyMetrics.bodyFontSize == 14)
+        #expect(TaptionTypographyMetrics.bodyLineSpacing == 4)
+        #expect(TaptionTypographyMetrics.sectionTitleFontSize == 16)
         #expect(TaptionTypographyMetrics.buttonFontSize == 14)
         #expect(TaptionTypographyMetrics.metadataFontSize == 11)
         #expect(TaptionTypographyMetrics.timecodeFontSize == 12)
@@ -307,6 +309,22 @@ struct TaptionStudioSoftVisualSystemTests {
         }
     }
 
+    /// UXD015H B9: a size derived by subtracting from a named size can land
+    /// below the 11 pt content floor without any literal the test above sees.
+    @Test func chromeDoesNotDeriveFontSizesBelowTheContentFloor() throws {
+        let derived = try NSRegularExpression(
+            pattern: #"(size|fontSize):\s*[A-Za-z.]*(FontSize|Size)[A-Za-z.]*\s*-\s*[0-9]"#
+        )
+        for path in Self.typographyPaths {
+            let fileSource = try source(path)
+            let range = NSRange(fileSource.startIndex..., in: fileSource)
+            #expect(
+                derived.firstMatch(in: fileSource, range: range) == nil,
+                "Derived font size below a named step in \(path)"
+            )
+        }
+    }
+
     @Test func modalScrimsUseTheSemanticTwentySixPercentToken() throws {
         let paletteSource = try source(
             "Taption/UX/Common/EditorChromePalette.swift"
@@ -470,7 +488,32 @@ struct TaptionStudioSoftVisualSystemTests {
         "Taption/UI/Release/Features/SRTDocumentPreview/SRTDocumentPreviewView.swift",
         "Taption/UI/Release/Features/SubtitleTranslation/SubtitleTranslationTabView.swift",
         "Taption/UI/Release/Features/AISettings/AISettingsProviderModelActionsView.swift",
-        "Taption/UI/Release/Features/AudioEnhancement/AudioEnhancementView.swift"
+        "Taption/UI/Release/Features/AudioEnhancement/AudioEnhancementView.swift",
+        // UXD015H B9: lanes B1-B8 cleaned these owners of unsupported literal sizes.
+        "Taption/UI/Release/Components/Help/HelpFeatureAnimationPolicy.swift",
+        "Taption/UI/Release/Components/Help/HelpFeatureAnimationView.swift",
+        "Taption/UI/Release/Components/Help/HelpFeatureSceneDrawing.swift",
+        "Taption/UI/Release/Components/Help/HelpGestureAnimationView.swift",
+        "Taption/UI/Release/Components/Help/HelpGestureOverlayView.swift",
+        "Taption/UI/Release/Components/Help/HelpGesturePracticePad.swift",
+        "Taption/UI/Release/Components/Help/HelpGestureReferenceSection.swift",
+        "Taption/UI/Release/Components/Help/HelpGuideActionRowView.swift",
+        "Taption/UI/Release/Components/Help/HelpGuideContentsView.swift",
+        "Taption/UI/Release/Components/Help/HelpGuideCopy.swift",
+        "Taption/UI/Release/Components/Help/HelpGuideImageAreaView.swift",
+        "Taption/UI/Release/Components/Help/HelpGuideStepPageView.swift",
+        "Taption/UI/Release/Components/Help/HelpGuideSupportViews.swift",
+        "Taption/UI/Release/Components/Help/HelpGuideView.swift",
+        "Taption/UI/Release/Components/Help/HelpKeyboardVisualView.swift",
+        "Taption/UI/Release/Components/Help/HelpLegalDocumentViews.swift",
+        "Taption/UI/Release/Components/Help/HelpScreenView.swift",
+        "Taption/UI/Release/Components/Help/HelpTouchWidgetGestureIllustration.swift",
+        "Taption/UI/Release/Components/Help/HelpTutorialPageView.swift",
+        "Taption/UI/Release/Features/BatchCaptionQueue/BatchCaptionQueuePanelView.swift",
+        "Taption/UI/Release/VoiceInputPanelComponents.swift",
+        "Taption/UI/Release/EditorCanvasView.swift",
+        "Taption/UI/Release/Pad/PadBottomMenuBarView.swift",
+        "Taption/UI/Release/Phone/PhoneBottomMenuBarView.swift"
     ]
 
     private static let iosRoot = URL(fileURLWithPath: #filePath)

@@ -792,14 +792,13 @@ enum HelpLayoutMetrics {
         sizeClass == .compact ? TaptionDesignMetrics.standardPadding : 24
     }
 
-    /// S2 section-title size. The 16 pt section token is added by batch B0;
-    /// until then the existing 16 pt menu-bar token is the closest match.
+    /// S2 section-title size (shared section token).
     static var sectionTitleFontSize: CGFloat {
-        CGFloat(TaptionDesignTokens.semantic.typography.menuBarFontSize)
+        TaptionTypographyMetrics.sectionTitleFontSize
     }
 
-    /// S4 body: 14 regular with 4 pt line spacing.
-    static let bodyLineSpacing: CGFloat = 4
+    /// S4 body: 14 regular with the shared body line spacing.
+    static let bodyLineSpacing: CGFloat = TaptionTypographyMetrics.bodyLineSpacing
 }
 
 private struct HelpHeaderView: View {

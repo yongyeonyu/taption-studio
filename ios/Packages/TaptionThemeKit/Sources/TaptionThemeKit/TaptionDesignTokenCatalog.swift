@@ -24,6 +24,8 @@ public struct TaptionTypographyDesignTokens: Equatable, Sendable {
     public let screenTitleFontSize: Double
     public let panelTitleFontSize: Double
     public let bodyFontSize: Double
+    public let bodyLineSpacing: Double
+    public let sectionTitleFontSize: Double
     public let buttonFontSize: Double
     public let metadataFontSize: Double
     public let timecodeFontSize: Double
@@ -231,6 +233,8 @@ public struct TaptionDesignTokenCatalog: Sendable {
                 screenTitleFontSize: semanticNumber(Semantic.typographyScreenTitle),
                 panelTitleFontSize: semanticNumber(Semantic.typographyPanelTitle),
                 bodyFontSize: semanticNumber(Semantic.typographyBody),
+                bodyLineSpacing: semanticNumber(Semantic.typographyBodyLineSpacing),
+                sectionTitleFontSize: semanticNumber(Semantic.typographySectionTitle),
                 buttonFontSize: semanticNumber(Semantic.typographyButton),
                 metadataFontSize: semanticNumber(Semantic.typographyMetadata),
                 timecodeFontSize: semanticNumber(Semantic.typographyTimecode),
@@ -481,6 +485,8 @@ private extension TaptionDesignTokenCatalog {
         static let typographyScreenTitle = "taption-typography-screen-title-font-size"
         static let typographyPanelTitle = "taption-typography-panel-title-font-size"
         static let typographyBody = "taption-typography-body-font-size"
+        static let typographyBodyLineSpacing = "taption-typography-body-line-spacing"
+        static let typographySectionTitle = "taption-typography-section-title-font-size"
         static let typographyButton = "taption-typography-button-font-size"
         static let typographyMetadata = "taption-typography-metadata-font-size"
         static let typographyTimecode = "taption-typography-timecode-font-size"
@@ -526,6 +532,7 @@ private extension TaptionDesignTokenCatalog {
             typographyScreenTitle, typographyPanelTitle, typographyBody,
             typographyButton, typographyMetadata, typographyTimecode,
             typographyCompactPreview, typographyMenuBar,
+            typographyBodyLineSpacing, typographySectionTitle,
             spacingMicro, spacingCompact, spacingStandard, spacingContentPadding,
             spacingActionSecondaryHorizontal, spacingActionPrimaryHorizontal,
             radiusMicro, radiusControl, radiusCard, radiusSheet,

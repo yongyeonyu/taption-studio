@@ -165,7 +165,7 @@ extension EditorAccentTheme {
     ) -> SubtitleBoundaryHandleColorPalette {
         if self == .custom,
            let customPalette,
-           let definition = try? customPalette.resolvedDefinition() {
+           let definition = try? customPalette.contrastSafeResolvedDefinition() {
             let onLightSurface: Bool
             switch customPalette.splitArrangement {
             case SplitArrangement.lightUpperDarkLower.rawValue:

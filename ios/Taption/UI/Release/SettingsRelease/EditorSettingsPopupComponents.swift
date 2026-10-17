@@ -6,11 +6,10 @@ struct SettingsPopupSectionLabel: View {
 
     var body: some View {
         // UXD015H T5: a section label sits one step above the 14 pt row titles
-        // it heads. Closest existing 16 pt semibold token until B0's dedicated
-        // section-title token lands.
+        // it heads.
         Text(title)
             .font(.system(
-                size: TaptionButtonFamily.menuBarItem.metrics.fontSize,
+                size: TaptionTypographyMetrics.sectionTitleFontSize,
                 weight: .semibold
             ))
             .foregroundStyle(editorInterfaceSettings.palette.primaryText)

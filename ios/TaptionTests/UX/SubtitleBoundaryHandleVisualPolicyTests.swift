@@ -45,8 +45,12 @@ struct SubtitleBoundaryHandleVisualPolicyTests {
             colors: customColors
         )
 
+        // UXD015H: custom palettes resolve through the contrast-safe definition, so a
+        // user colour that fails against its surface is corrected like the rest of
+        // the chrome instead of being drawn raw.
         let resolved = EditorAccentTheme.custom.boundaryHandleColors(customPalette: custom)
-        let expected = Self.handle(try EditorThemeRGB(hex: "#123456"))
+        let safe = try custom.contrastSafeResolvedDefinition()
+        let expected = Self.handle(safe.rgb(Self.key(EditorThemeColorID.boundaryArrowSelected, onLight: false)))
 
         #expect(resolved.arrowSelected == expected)
         #expect(

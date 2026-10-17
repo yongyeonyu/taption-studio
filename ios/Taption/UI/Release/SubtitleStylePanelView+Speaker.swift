@@ -615,11 +615,9 @@ extension SubtitleStylePopupView {
         .accessibilityIdentifier("button.subtitle_style.avatar_border_style")
     }
 
-    /// UXD015H S2 "section" step. The dedicated 16 pt section token is owned by
-    /// batch B0; until it lands the existing 16 pt menu-bar token is the closest
-    /// match, so section titles sit above the 14 pt control labels.
+    /// UXD015H S2 "section" step: section titles sit above the 14 pt control labels.
     static var sectionTitleFontSize: CGFloat {
-        CGFloat(TaptionDesignTokens.semantic.typography.menuBarFontSize)
+        TaptionTypographyMetrics.sectionTitleFontSize
     }
 
     func speakerSettingsSectionTitle(_ title: String) -> some View {

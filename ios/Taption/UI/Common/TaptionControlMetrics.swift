@@ -376,6 +376,10 @@ nonisolated enum TaptionTypographyMetrics {
     static let screenTitleFontSize = CGFloat(tokens.screenTitleFontSize)
     static let panelTitleFontSize = CGFloat(tokens.panelTitleFontSize)
     static let bodyFontSize = CGFloat(tokens.bodyFontSize)
+    /// UXD015H S4 body line spacing; reading surfaces share one value.
+    static let bodyLineSpacing = CGFloat(tokens.bodyLineSpacing)
+    /// UXD015H S2 section step: 16 pt semibold, one step above 14 pt labels.
+    static let sectionTitleFontSize = CGFloat(tokens.sectionTitleFontSize)
     static let buttonFontSize = CGFloat(tokens.buttonFontSize)
     static let metadataFontSize = CGFloat(tokens.metadataFontSize)
     static let timecodeFontSize = CGFloat(tokens.timecodeFontSize)

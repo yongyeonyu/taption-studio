@@ -45,11 +45,9 @@ private extension AppUILocalization {
     }
 }
 
-/// S2 section-title size. The 16 pt section token is added by batch B0; until
-/// then the existing 16 pt menu-bar token is the closest match, so B0 only has
-/// to replace this one alias.
+/// S2 section-title size (shared section token).
 private enum HomeSectionTitleTypography {
-    static let size = CGFloat(TaptionDesignTokens.semantic.typography.menuBarFontSize)
+    static let size = TaptionTypographyMetrics.sectionTitleFontSize
 }
 
 private struct ProjectKindBadge: View {

@@ -42,6 +42,8 @@ struct TaptionDesignTokenCatalogTests {
         #expect(tokens.typography.screenTitleFontSize == 18)
         #expect(tokens.typography.panelTitleFontSize == 14)
         #expect(tokens.typography.bodyFontSize == 14)
+        #expect(tokens.typography.bodyLineSpacing == 4)
+        #expect(tokens.typography.sectionTitleFontSize == 16)
         #expect(tokens.typography.buttonFontSize == 14)
         #expect(tokens.typography.metadataFontSize == 11)
         #expect(tokens.typography.timecodeFontSize == 12)
