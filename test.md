@@ -433,3 +433,7 @@
 - 소스/문서 증거: `build_localization.py check` OK, `validate_documentation.py` OK(77 파일).
 - 단위 테스트(시뮬레이터 iPad Pro 13-inch (M5), Xcode 27 호환 플래그, 공용 잠금): 9개 스위트 199개 중 196 통과·3 실패(`ios/Reports/BRD015N502/r1.xcresult`). 실패 3건 중 `AppUIStringsTests.videoInfoStringsStayEnglishAndActionable()`(기대 문구가 HEAD 소스에 없음)와 `HelpContentTests.helpVersionDetails…()`(WebMCodecs 기대 1.1.0 대 카탈로그 1.1.1)는 이름 적용과 무관한 기존 불일치로 미수정. `AutomationLoggerTests.interactionDiscardInvalidatesTheIdleDeadline()`은 정확한 셀렉터 재실행에서 1개 실행·통과(`r1b.xcresult`)로 타이밍 변동 확인.
 - 미증명: 실기기 표시 이름·파일 앱 폴더·권한 창·실행 화면 읽기, 시스템 언어별 표시, App Store Connect 변경, 상표/이름 사용 가능성. 지원 URL(`yongyeonyu.github.io/taption-support/`)·`TaptionLogs` 진단 폴더명·SKU·번들 ID는 의도적으로 미변경.
+
+## CRH016L341 실기기 실행 증거(2026-10-17)
+- 원인 측정: iPad Pro 12.9 M2(00008112-000964980E45401E) 크래시 로그 `ios/Reports/CRASH016/crashlogs/*.ips`(스택 가드 위반), 스택 프로브 4회(body→mainViewContent 약 500KB, editorCanvasView 약 393KB).
+- 수정 확인: HEAD 6749a78bb + 프로브 빌드를 `devicectl`로 설치·실행, 20초 이상 프로세스 생존, 새 크래시 로그 없음, 스택 피크 약 602KB/1008KB. 빌드·설치·실행은 서로 다른 증거면이며 화면 조작·Release 구성은 미증명.
