@@ -541,7 +541,9 @@ nonisolated struct WhisperRecognitionModelManifest: Equatable, Codable, Sendable
 
     var isTaptionControlled: Bool {
         schemaVersion >= 1
-            && issuer == "FINALiER"
+            // Wire identifier of the manifest issuer; it stays the Taption codename
+            // (the public product name is user-visible copy only).
+            && issuer == "Taption"
             && !manifestID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 

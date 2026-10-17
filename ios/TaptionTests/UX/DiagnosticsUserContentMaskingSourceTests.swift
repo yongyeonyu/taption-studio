@@ -25,8 +25,15 @@ struct DiagnosticsUserContentMaskingSourceTests {
         "Taption/UI/Release/ContentViewModel+WhisperDeviceProof.swift": [
             "\"media_path\": .string(DiagnosticsUserContentMask.path(mediaURL))"
         ],
-        "Taption/UI/Release/ContentViewModel+AISSProjectOpen.swift": [
-            "\"title\": .string(DiagnosticsUserContentMask.displayName(mapped.title))"
+        // `.finalier` open replaced the deleted legacy open owner. Its events carry
+        // the project name only under policy-masked keys (`project`,
+        // `display_name`; see policyCoversEveryKnownUserContentFieldKey) and
+        // never a title field.
+        "Taption/UI/Release/ContentViewModel+TimelineFrameSidecars.swift": [
+            "\"project\": .string(url.lastPathComponent)"
+        ],
+        "Taption/UI/Release/ContentViewModel+FCPXMLProjectApply.swift": [
+            "\"display_name\": .string(recentDisplayName)"
         ],
         "Taption/UI/Release/ContentViewModel+ExportThirdParty.swift": [
             "DiagnosticsUserContentMask.displayName(inspectedProject.summary.projectTitle)"
@@ -54,8 +61,14 @@ struct DiagnosticsUserContentMaskingSourceTests {
         "Taption/UI/Release/ContentViewModel+WhisperDeviceProof.swift": [
             "\"media_path\": .string(mediaURL.path)"
         ],
-        "Taption/UI/Release/ContentViewModel+AISSProjectOpen.swift": [
-            "\"title\": .string(mapped.title)"
+        "Taption/UI/Release/ContentViewModel+TimelineFrameSidecars.swift": [
+            "\"title\": .string("
+        ],
+        "Taption/UI/Release/ContentViewModel+FCPXMLProjectApply.swift": [
+            "\"title\": .string("
+        ],
+        "Taption/UI/Release/ContentViewModel+FCPXMLProjectOpen.swift": [
+            "\"title\": .string("
         ],
         "Taption/UI/Release/ContentViewModel+ExportThirdParty.swift": [
             "\"project_title\": .string(inspectedProject.summary.projectTitle)"
@@ -74,7 +87,7 @@ struct DiagnosticsUserContentMaskingSourceTests {
                 observed += 1
             }
         }
-        #expect(observed == 10)
+        #expect(observed == 11)
     }
 
     @Test func auditedEmissionSitesNeverRegainRawUserContent() throws {

@@ -101,7 +101,7 @@ struct ContentViewModelSourceSubtitleStructureTests {
                 .init(startFrame: 300, endFrame: 330, text: "Old edit", origin: .userInserted))
             model.nleSourceSubtitleStore.promote(oldDomain, for: key)
             model.nleSourceSubtitleStore.setOverlay(overlay, for: key)
-            let originalURL = root.appendingPathComponent("original-\(clipCount)/original.fcpxml")
+            let originalURL = root.appendingPathComponent("original-\(clipCount).finalier")
             model.loadedAISSProjectURL = originalURL
             #expect(AISSProjectSourceSubtitleAssetStore.save(domain: oldDomain, sourceKey: key, projectURL: originalURL))
             #expect(AISSProjectSourceSubtitleAssetStore.save(overlay: overlay, sourceKey: key, projectURL: originalURL))
@@ -118,7 +118,7 @@ struct ContentViewModelSourceSubtitleStructureTests {
             #expect(model.nleSourceSubtitleStore.overlays.isEmpty)
             #expect(!model.nleSourceSubtitleStore.domains.values.flatMap(\.entries).contains { $0.text == "Old recognition" })
 
-            let importedURL = root.appendingPathComponent("reviewed-\(clipCount)/reviewed-\(clipCount).fcpxml")
+            let importedURL = root.appendingPathComponent("reviewed-\(clipCount).finalier")
             #expect(await model.saveProjectAsFCPXML(to: importedURL, reason: "reviewed_import_roundtrip"))
             let store = LocalAISSProjectStore(projectDirectoryURL: root)
             let renamedURL = try #require(try store.renameProject(at: importedURL, to: "Reviewed final \(clipCount)"))
@@ -126,7 +126,7 @@ struct ContentViewModelSourceSubtitleStructureTests {
             let reopened = ContentViewModel(previewMode: false,
                 photoLibraryVideoProjectLoader: { _ in throw PhotoLibraryVideoPlaybackPipelineError.assetNotFound },
                 photoLibraryAccessOutcomeProvider: { .granted })
-            #expect(reopened.loadFCPXMLProject(from: savedURL))
+            #expect(reopened.loadFinalierProject(from: savedURL))
             reopened.projectSourceSubtitleStructureEnabled = true
             await reopened.restoreProjectBundledSourceSubtitlesIfAvailable(projectURL: savedURL)
             #expect(reopened.subtitles.filter { !$0.isGap }.map(\.text) == reviewed.map(\.text))

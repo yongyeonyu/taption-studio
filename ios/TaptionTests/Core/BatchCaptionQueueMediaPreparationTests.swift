@@ -44,13 +44,39 @@ struct BatchCaptionQueueMediaPreparationTests {
         #expect(prepared.clips.map(\.timelineEndFrame) == [60])
         #expect(prepared.fps == 30 && prepared.assets.count == 1)
         print("QEP014R459_SNAPSHOT_PREPARATION_MS \((ProcessInfo.processInfo.systemUptime - start) * 1_000)")
-        // A presentation sidecar requires the existing canonical restoration path.
-        let translation = SubtitleTranslationTrackStore.fileURL(for: project)
-        try Data("unvalidated translation".utf8).write(to: translation)
-        #expect(BatchCaptionQueueProcessingAdapter.subtitleExportSnapshot(at: project) == nil)
-        try FileManager.default.removeItem(at: translation)
-        // Negative control: stale canonical bytes must never authorize the fast path.
-        try Data("tampered".utf8).write(to: project)
+        // A presentation track in the head generation requires the existing
+        // canonical restoration path; the same media without a track admits the
+        // fast path (control).
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let language = SubtitleSourceLanguageProvenance(languageTag: "en", origin: .recognitionMetadata)
+        let track = SubtitleTranslationTrack(
+            sourceRevision: 1, sourceLanguage: language, targetLanguageTag: "ko",
+            providerID: .localLLM, outputStyle: .translatedOnly,
+            cues: [SubtitleTranslationCue(
+                sourceSegment: .init(index: 1, start: 0.2, end: 1.8, text: "Preserved caption"),
+                translatedText: "보존된 자막", requestSucceeded: true, failureDetail: nil
+            )]
+        )
+        var translated = SubtitleTranslationProjectState.initial
+        translated.isEnabled = true
+        translated.sourceLanguage = language
+        translated.targetLanguageTags = ["ko"]
+        translated.tracks = [track]
+        translated.activeTrackID = track.id
+        let plainURL = root.appendingPathComponent("plain.finalier")
+        let translatedURL = root.appendingPathComponent("translated.finalier")
+        try FinalierTestSupport.publishProject(at: plainURL, text: "Preserved caption", mediaURL: source)
+        try FinalierTestSupport.publishProject(
+            at: translatedURL, text: "Preserved caption", mediaURL: source, subtitleTranslationState: translated
+        )
+        #expect(BatchCaptionQueueProcessingAdapter.subtitleExportSnapshot(at: plainURL) != nil)
+        #expect(BatchCaptionQueueProcessingAdapter.subtitleExportSnapshot(at: translatedURL) == nil)
+        // Negative control: stale canonical bytes must never authorize the fast
+        // path. The package has a single generation, so no earlier valid head
+        // can be recovered in its place.
+        let generations = project.appendingPathComponent("Generations")
+        let head = try #require(try FileManager.default.contentsOfDirectory(atPath: generations.path).sorted().last)
+        try Data("tampered".utf8).write(to: generations.appendingPathComponent(head).appendingPathComponent("subtitles.json"))
         #expect(BatchCaptionQueueProcessingAdapter.subtitleExportSnapshot(at: project) == nil)
         writer.exitEditorSession()
     }

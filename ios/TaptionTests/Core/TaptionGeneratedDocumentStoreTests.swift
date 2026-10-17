@@ -32,6 +32,13 @@ struct TaptionGeneratedDocumentStoreTests {
             let escaped = source.absoluteString.replacingOccurrences(of: "&", with: "&amp;")
             return try file(relative, text: "<fcpxml version=\"1.11\"><resources><asset id=\"r1\"><media-rep src=\"\(escaped)\"/></asset></resources></fcpxml>")
         }
+        /// A real `.finalier` package whose `media.json` references `source`.
+        func package(_ relative: String, source: URL) throws -> URL {
+            let url = store.documents.appendingPathComponent(relative)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try FinalierTestSupport.publishProject(at: url, mediaURL: source)
+            return url
+        }
         func clear(preserving: [URL] = [], projects: [URL] = [], active: Bool = false) throws -> TaptionGeneratedDocumentStore.CleanupResult {
             try store.clear(preserving: preserving, projectURLs: projects, workActive: active)
         }
@@ -61,8 +68,8 @@ struct TaptionGeneratedDocumentStoreTests {
         let f = try Fixture(); defer { f.remove() }
         let copy = try f.file("Analysis/shared.mp4")
         try f.store.register(copy, kind: .analysisInputCopy, originalSourceURL: f.original)
-        let a = try f.project("project/A/A.fcpxml", source: copy)
-        let b = try f.project("project/B/B.fcpxml", source: copy)
+        let a = try f.package("project/A.finalier", source: copy)
+        let b = try f.package("project/B.finalier", source: copy)
         let store = LocalAISSProjectStore(projectDirectoryURL: f.store.documents.appendingPathComponent("project"))
         #expect(try f.clear().removed == .empty)
         #expect(try store.deleteProject(at: a))
@@ -97,12 +104,11 @@ struct TaptionGeneratedDocumentStoreTests {
         let f = try Fixture(); defer { f.remove() }
         let copy = try f.file("Analysis/clip.mp4")
         try f.store.register(copy, kind: .analysisInputCopy, originalSourceURL: f.original)
-        _ = try f.file("project/Keep/Keep.fcpxml", text: "<fcpxml><resources/></fcpxml>")
-        let sidecar = try f.file("project/Keep/Keep.assets/timeline-frames.json", text:
-            "{\"clips\":[{\"sourceURL\":\"\(copy.absoluteString)\"}]}")
+        // The package's media.json pins the source; no FCPXML or sidecar exists.
+        let package = try f.package("project/Keep.finalier", source: copy)
         #expect(try f.clear().removed == .empty)
         #expect(try Data(contentsOf: copy) == Data("working-copy".utf8))
-        try FileManager.default.removeItem(at: sidecar)
+        try FileManager.default.removeItem(at: package)
         #expect(try f.clear().removed.fileCount == 1)
     }
 

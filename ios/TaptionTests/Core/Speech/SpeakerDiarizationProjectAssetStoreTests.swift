@@ -221,7 +221,10 @@ struct SpeakerDiarizationProjectAssetStoreTests {
         model.loadedAISSProjectURL = projectURL
         let projectStore = model.resolvedSpeakerVoiceProfileStore(globalStore: globalStore)
         #expect(projectStore.fileURL != globalStore.fileURL)
-        #expect(projectStore.fileURL.path.contains(".assets/Speakers"))
+        // Project-scoped voices live in the project's working set (rebuilt from
+        // and published into the `.finalier` generation), never beside the package.
+        #expect(projectStore.fileURL.path.contains("/Finalier/Working/"))
+        #expect(projectStore.fileURL.path.hasSuffix("/Speakers/voice-profiles.json"))
         #expect(projectStore.loadLibrary().profile(for: "00")?.centroid == [0.5, -0.25])
 
         // Learning updates land in the project, and the project copy wins even

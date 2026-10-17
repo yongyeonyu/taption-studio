@@ -12,6 +12,14 @@ final class BatchCaptionQueueOutputPreparationSession {
         let item: BatchCaptionQueueItem
         let projectURL: URL
         let proofs: [String: BatchCaptionQueueFileProof]
+
+        /// A `.finalier` package URL gains a trailing slash once the directory
+        /// exists (`appendingPathComponent` stats it), so the same package has two
+        /// URL spellings. Identity is the path, never the spelling.
+        static func == (lhs: Identity, rhs: Identity) -> Bool {
+            lhs.jobID == rhs.jobID && lhs.item == rhs.item && lhs.proofs == rhs.proofs
+                && lhs.projectURL.standardizedFileURL.path == rhs.projectURL.standardizedFileURL.path
+        }
     }
     private struct Entry {
         let identity: Identity

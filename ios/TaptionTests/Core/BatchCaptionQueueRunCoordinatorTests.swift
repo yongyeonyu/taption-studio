@@ -214,7 +214,8 @@ struct BatchCaptionQueueRunCoordinatorTests {
         let q = f.queue, run = q.outputRun
         let old = q.job.items[0]
         let oldURL = try await q.store.projectURL(jobID: q.job.id, itemID: old.id, revisionID: old.artifactRevisionID)
-        let oldBytes = try Data(contentsOf: oldURL)
+        // A `.finalier` checkpoint is a package: its head ledger binds every file.
+        let oldProof = try BatchCaptionQueueProjectProofs.packageProof(at: oldURL)
         var calls: [UUID] = [], outputs: [BatchCaptionQueueRunCoordinator.Output] = []
         var capturedInput: URL?
         q.runner = { job, item, _ in
@@ -223,7 +224,7 @@ struct BatchCaptionQueueRunCoordinatorTests {
                 let input = try #require(item.reanalysisProject?.url)
                 capturedInput = input
                 #expect(input != oldURL && item.artifactRevisionID != old.artifactRevisionID)
-                #expect(try Data(contentsOf: input) == oldBytes)
+                #expect(try BatchCaptionQueueProjectProofs.packageProof(at: input) == oldProof)
                 #expect(item.completedStages.isEmpty)
             }
             return try await f.completed(item, job: job)
@@ -243,7 +244,7 @@ struct BatchCaptionQueueRunCoordinatorTests {
         try await Self.wait { !run.isActive }
         #expect(calls == [old.id, q.job.items[1].id])
         #expect(outputs == [.srt, .video(.subtitleVideo), .video(.burnedVideo)])
-        #expect(try Data(contentsOf: oldURL) == oldBytes)
+        #expect(try BatchCaptionQueueProjectProofs.packageProof(at: oldURL) == oldProof)
         #expect(capturedInput != nil && run.regenerationInputs.isEmpty)
     }
 
@@ -323,10 +324,10 @@ struct BatchCaptionQueueRunCoordinatorTests {
         private static func checkpoint(_ item: BatchCaptionQueueItem, jobID: UUID,
                                        store: BatchCaptionQueueStore) async throws -> BatchCaptionQueueItem {
             let project = try await store.projectURL(jobID: jobID, itemID: item.id, revisionID: item.artifactRevisionID)
-            let assets = project.deletingLastPathComponent().appendingPathComponent("project.assets")
-            try FileManager.default.createDirectory(at: assets, withIntermediateDirectories: true)
-            try Data("<fcpxml/>".utf8).write(to: project)
-            try Data("{}".utf8).write(to: assets.appendingPathComponent("manifest.json"))
+            try FileManager.default.createDirectory(
+                at: project.deletingLastPathComponent(), withIntermediateDirectories: true
+            )
+            try FinalierTestSupport.publishProject(at: project, text: "caption")
             var result = item
             result.phase = .completed
             result.hasProjectSnapshot = true

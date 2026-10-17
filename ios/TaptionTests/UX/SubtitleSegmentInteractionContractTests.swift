@@ -565,7 +565,13 @@ struct SubtitleSegmentInteractionContractTests {
                     separatedBy: "let c114InteractiveBlockLayouts"
                 ).first
         )
-        #expect(partition.contains("allowsSubtitleSegmentMovement ? visibleBlockLayouts : []"))
+        // Below the editing zoom only whole-subtitle movement keeps a hit target;
+        // a document locked by the queue additionally hit-tests blocks so a tap
+        // can still scrub (introduced with the queue document lock).
+        let flatPartition = partition.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        #expect(flatPartition.contains(
+            "(allowsSubtitleSegmentMovement || (isDocumentEditingBlocked && showsTimelineSegmentBlocks)) ? visibleBlockLayouts : []"
+        ))
 
         let overlay = try #require(
             source.components(separatedBy: "if usesC137TrackHitTestOverlay {")
@@ -581,7 +587,7 @@ struct SubtitleSegmentInteractionContractTests {
             overlay.components(separatedBy: "onLongPressBegan:").last?
                 .components(separatedBy: "onLongPressCancelled:").first
         )
-        #expect(singleTap.contains("guard allowsTimelineEditing else"))
+        #expect(singleTap.contains("guard allowsTimelineEditing || isDocumentEditingBlocked else"))
         #expect(longPress.contains("guard allowsSubtitleSegmentMovement"))
         #expect(!longPress.contains("guard allowsTimelineEditing"))
         #expect(!longPress.contains("!hit.layout.block.segment.isGap"))

@@ -119,19 +119,24 @@ nonisolated struct TaptionProjectUserSettingsAsset: Codable, Equatable, Sendable
                 Bool.self,
                 forKey: .subtitleAutoSnapToCutEnabled
             ),
-            silenceCutSplitEnabled: try container.decode(Bool.self, forKey: .silenceCutSplitEnabled),
-            silenceCutAutoDeleteEnabled: try container.decode(
+            // Optional silence-cut keys decode to their documented defaults when
+            // absent; a present key with a wrong type is still rejected.
+            silenceCutSplitEnabled: try container.decodeIfPresent(
+                Bool.self,
+                forKey: .silenceCutSplitEnabled
+            ) ?? false,
+            silenceCutAutoDeleteEnabled: try container.decodeIfPresent(
                 Bool.self,
                 forKey: .silenceCutAutoDeleteEnabled
-            ),
-            silenceCutMinimumSeconds: try container.decode(
+            ) ?? false,
+            silenceCutMinimumSeconds: try container.decodeIfPresent(
                 Double.self,
                 forKey: .silenceCutMinimumSeconds
-            ),
-            silenceCutSpeechGuardSeconds: try container.decode(
+            ) ?? SilenceCutFramePolicy.defaultMinimumSilenceSeconds,
+            silenceCutSpeechGuardSeconds: try container.decodeIfPresent(
                 Double.self,
                 forKey: .silenceCutSpeechGuardSeconds
-            ),
+            ) ?? SilenceCutFramePolicy.defaultSpeechGuardSeconds,
             autoCaptionAlignsCutsAndGapsOnStart: try container.decode(
                 Bool.self,
                 forKey: .autoCaptionAlignsCutsAndGapsOnStart

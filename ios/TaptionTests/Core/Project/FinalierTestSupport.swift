@@ -19,6 +19,7 @@ enum FinalierTestSupport {
         playheadFrame: Int? = nil,
         photoLibraryIdentifier: String? = nil,
         sourceURL: URL? = nil,
+        subtitleTranslationState: SubtitleTranslationProjectState = .initial,
         now: Date = Date()
     ) throws -> FinalierSaveOutcome {
         var clips: [AISSProjectMappedClip] = []
@@ -58,6 +59,7 @@ enum FinalierTestSupport {
                 )
             ),
             styleSettings: .desktopDefault,
+            subtitleTranslationState: subtitleTranslationState,
             browserMemo: memo,
             now: now
         )
