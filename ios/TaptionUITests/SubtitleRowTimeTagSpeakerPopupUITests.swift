@@ -85,6 +85,7 @@ final class SubtitleRowTimeTagSpeakerPopupUITests: XCTestCase {
         app.launchArguments.append(contentsOf: ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"])
         diagnosticsStartDate = Date().addingTimeInterval(-0.25)
         app.launch()
+        app.collapseRestoredCaptionQueueIfExpanded()
         return app
     }
 

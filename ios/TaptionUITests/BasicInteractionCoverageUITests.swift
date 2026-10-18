@@ -139,6 +139,7 @@ final class BasicInteractionCoverageUITests: XCTestCase {
         }
         installSystemDialogAllowMonitor()
         app.launch()
+        app.collapseRestoredCaptionQueueIfExpanded()
         return app
     }
 

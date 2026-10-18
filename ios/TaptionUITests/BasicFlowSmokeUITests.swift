@@ -51,6 +51,7 @@ final class BasicFlowSmokeUITests: XCTestCase {
         }
         installSystemDialogAllowMonitor()
         app.launch()
+        app.collapseRestoredCaptionQueueIfExpanded()
         return app
     }
 
