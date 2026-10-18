@@ -15,7 +15,7 @@ description: Resume unfinished Taption work from repository truth, live trackers
    local edits or documentation work.
 3. Treat every dirty file as active user work. Do not discard, rewrite, stage or
    clean it unless the current request requires that exact file.
-4. If root `temp.md` exists, read it as the current pending queue or an
+4. If `docs/ACTION_ITEMS.md` or a request's `ios/Reports/<ID>/result.md` exists, read it as the current pending queue or an
    owner-requested new-chat continuation prompt. Treat it as routing context;
    confirm every version, build, delivery and device claim from live state.
    Keep unproved items separate from durable `ACTION_ITEMS.md` outcomes and
@@ -32,7 +32,7 @@ description: Resume unfinished Taption work from repository truth, live trackers
    live version.
 
 For a named request, search its ID/headings and read its sections rather than
-dumping all of `test.md`, `handoff.md` or old logs. Read the whole queue only
+dumping all reports, `handoff.md` or old logs. Read the whole queue only
 when the user requests all remaining work. Reuse current-session evidence;
 reopen a source only after a change or when an unresolved question requires it.
 
@@ -60,7 +60,7 @@ State, in one short update:
 
 - branch and dirty scope;
 - live version/build;
-- selected `temp.md` item and any durable `ACTION_ITEMS.md` dependency;
+- selected request report and any durable `ACTION_ITEMS.md` dependency;
 - newest evidence path;
 - next distinguishing check.
 

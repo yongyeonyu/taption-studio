@@ -18,8 +18,8 @@
 
 ## Evidence status
 
-- 소스/단위: 전체 회귀 r3(`ios/Reports/UXD015H/full/r3.xcresult`) 결과를 `test.md`에 기록. 기준선 실패·부하 플레이크는 별도 표기.
-- 빌드·아카이브·업로드·설치·readback은 `test.md` 후보 절에 각각 별개 사실로 기록한다.
+- 소스/단위: 전체 회귀 r3(`ios/Reports/UXD015H/full/r3.xcresult`) 결과: 8642 중 8592 통과·13 실패·37 건너뜀. 실패 13건은 기준선 큐 테스트 6·부하 플레이크 6·기준선 1로 신규 제품 실패 없음.
+- 빌드·아카이브·업로드·설치·readback은 `ios/Reports/REL018/result.md`에 각각 별개 사실로 기록한다.
 
 ## Candidate-specific unproved gates
 

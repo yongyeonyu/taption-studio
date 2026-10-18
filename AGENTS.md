@@ -28,9 +28,10 @@
 
 - Follow the user's current global working principles. Address 대표님 in polite
   Korean; report results, evidence and remaining limits concisely.
-- Queue new requests in `temp.md` with a ten-character ID, cause, solution and
-  acceptance criteria. An explicit 실행/수정/재구성/ㄱㄱ/전체 진행 instruction
-  authorizes its scope; do not wait for a second magic phrase or approval.
+- Track each request by a ten-character ID in its `ios/Reports/<ID>/result.md`
+  (cause, solution, acceptance criteria, evidence). There is no root queue file.
+  An explicit 실행/수정/재구성/ㄱㄱ/전체 진행 instruction authorizes its scope;
+  do not wait for a second magic phrase or approval.
 - Start with `git status --short --branch`. Use the closest owner and focused
   tests in `docs/project_reference/CODEMAP.md`; read only the relevant section.
 - Current files and current-session evidence outrank memory and dated handoffs.
@@ -110,9 +111,9 @@ linked documents, old logs or unrelated skills.
 - Upload requires explicit authorization. TestFlight delivery includes processing,
   the designated Internal group's build/tester visibility, and separate device
   install/launch/behavior evidence. Archive approval alone does not authorize upload.
-- Remove only proven-complete entries from `temp.md`; keep remaining gates and
-  evidence links in `test.md`. Do not close physical/listening gates with simulator
-  or numeric evidence. Do not create per-chat handoff files.
+- Keep remaining gates and evidence links in the request's `ios/Reports/<ID>/`
+  report and the active release note. Do not close physical/listening gates with
+  simulator or numeric evidence. Do not create per-chat handoff files.
 - `docs/` holds current contracts, durable unfinished `ACTION_ITEMS.md` and one
   active release note. Procedures/references belong in the relevant skill;
   generated fixtures, logs and previews belong in `ios/Reports/` or active `handoff/`.

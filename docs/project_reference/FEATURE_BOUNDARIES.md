@@ -783,7 +783,7 @@ A net-new feature is not ready to merge until:
 ## Clip Edit touch-widget mode boundary
 
 The approved synchronization revision (`SYN907K001`, `CLP907K005`) is tracked
-in `temp.md` until implemented. Its target replaces the display-tick/lift-only
+in `docs/ACTION_ITEMS.md` until implemented. Its target replaces the display-tick/lift-only
 split below: the existing coordinator accepts an input source and exact project
 frame, and publishes one revision to all mounted editor surfaces before the
 input returns. Stable clip IDs and source-owned subtitle words/VAD remain the
@@ -804,7 +804,7 @@ host in `DetailedWaveformView.swift`, mounted above the ordinary GPU/Canvas
 waveform band by `TimelineViewportCanvas.swift`, owns transient pixels. It does
 not write project data or decode media. Session-entry preparation, cache
 provenance, production publication and the confirm/cache-ready handoff must be
-completed before activation; their pending scope is owned by `temp.md`.
+completed before activation; their pending scope is owned by `docs/ACTION_ITEMS.md`.
 
 `TimelineClipSurfaceHostView.swift` consumes the same transient frame map for
 retained clip geometry, titles and arrows. It retains the entry frame domain
