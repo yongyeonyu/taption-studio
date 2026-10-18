@@ -597,6 +597,11 @@ extension ContentViewModel {
             // A second unchanged Save still emits a visible log event even
             // when the published status string is identical to the last one.
             EditorStatusEventCenter.post(statusMessage)
+            // QSET019: synchronous delivery lets a visible caption queue adopt
+            // these settings as its snapshot before this Save returns.
+            if !isBatchCaptionQueueWorker {
+                NotificationCenter.default.post(name: .taptionAutoCaptionMenuSettingsSaved, object: self)
+            }
             logAutomation(
                 "auto_caption_menu_user_default_saved",
                 fields: [
@@ -714,4 +719,10 @@ extension ContentViewModel {
         }
     
 
+}
+
+extension Notification.Name {
+    /// Posted synchronously on the main actor by the editor model after a
+    /// successful Auto Caption menu Save; `object` is that model (QSET019).
+    static let taptionAutoCaptionMenuSettingsSaved = Notification.Name("TaptionAutoCaptionMenuSettingsSaved")
 }

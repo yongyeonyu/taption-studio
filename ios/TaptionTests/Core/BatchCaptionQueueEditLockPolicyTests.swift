@@ -5,7 +5,8 @@ import Testing
 
 /// QUE018 owner rule: a completely generated item is 100% editable while the
 /// queue runs; the item being generated and the worker's live preview are
-/// completely locked; a not-yet-started item is editable only with a project.
+/// completely locked. QSET019 (2026-10-19): a not-yet-started, paused or failed
+/// card is editable too, so its menus stay enabled.
 struct BatchCaptionQueueEditLockPolicyTests {
     private static func item(_ phase: BatchCaptionQueueItemPhase, snapshot: Bool = false,
                              edited: Bool = false) -> BatchCaptionQueueItem {
@@ -31,19 +32,19 @@ struct BatchCaptionQueueEditLockPolicyTests {
         }
     }
 
-    @Test func notStartedItemsNeedAValidProject() {
-        #expect(!BatchCaptionQueueEditLockPolicy.isEditable(Self.item(.ready), isActiveItem: false))
-        #expect(BatchCaptionQueueEditLockPolicy.isEditable(Self.item(.ready, snapshot: true), isActiveItem: false))
-        #expect(BatchCaptionQueueEditLockPolicy.isEditable(Self.item(.ready, edited: true), isActiveItem: false))
-        #expect(!BatchCaptionQueueEditLockPolicy.isEditable(Self.item(.paused), isActiveItem: false))
-        #expect(BatchCaptionQueueEditLockPolicy.isEditable(Self.item(.paused, snapshot: true), isActiveItem: false))
-        #expect(!BatchCaptionQueueEditLockPolicy.isEditable(Self.item(.failed), isActiveItem: false))
-        #expect(BatchCaptionQueueEditLockPolicy.isEditable(Self.item(.failed, snapshot: true), isActiveItem: false))
+    @Test func notStartedItemsAreEditableWithOrWithoutAProject() {
+        for phase in [BatchCaptionQueueItemPhase.ready, .paused, .failed] {
+            #expect(BatchCaptionQueueEditLockPolicy.isEditable(Self.item(phase), isActiveItem: false))
+            #expect(!BatchCaptionQueueEditLockPolicy.isEditable(Self.item(phase), isActiveItem: true),
+                    "The worker's active card is being generated before its phase advances")
+            #expect(BatchCaptionQueueEditLockPolicy.isEditable(Self.item(phase, snapshot: true), isActiveItem: false))
+            #expect(BatchCaptionQueueEditLockPolicy.isEditable(Self.item(phase, edited: true), isActiveItem: false))
+        }
     }
 
-    @Test func staleInFlightPhaseOnAnInactiveItemFollowsItsProject() {
+    @Test func staleInFlightPhaseOnAnInactiveItemIsEditable() {
         // A cold-recovered or superseded in-flight phase is not "being generated".
-        #expect(!BatchCaptionQueueEditLockPolicy.isEditable(Self.item(.analyzing), isActiveItem: false))
+        #expect(BatchCaptionQueueEditLockPolicy.isEditable(Self.item(.analyzing), isActiveItem: false))
         #expect(BatchCaptionQueueEditLockPolicy.isEditable(Self.item(.analyzing, snapshot: true), isActiveItem: false))
     }
 
@@ -64,7 +65,7 @@ struct BatchCaptionQueueEditLockPolicyTests {
         #expect(locked(.processingPreview(active.id)))
         #expect(!locked(.item(completed.id)))
         #expect(locked(.item(active.id)))
-        #expect(locked(.item(ready.id)))
+        #expect(!locked(.item(ready.id)), "QSET019: an opened ready card keeps its menus enabled")
         #expect(!locked(.item(UUID())), "An orphaned document is not the queue's to lock")
         #expect(locked(.none, opening: true))
         #expect(locked(.item(completed.id), opening: true))

@@ -1355,6 +1355,9 @@ struct ContentView: View {
     }
 
     private func previewFirstQueueVideoIfNeeded() {
+        // UITSEAM019: a UI test's staged/preloaded fixture must win over the
+        // restored queue's first job; inert without the test-only seam.
+        guard !ContentViewModel.shouldSkipQueuePreviewForUITests() else { return }
         guard batchCaptionQueue.isPanelVisible, model.isHomeScreen, batchCaptionQueue.canEditQueue,
               let item = batchCaptionQueue.job.items.first else { return }
         batchCaptionQueueAdapter?.preview(item, job: batchCaptionQueue.job)

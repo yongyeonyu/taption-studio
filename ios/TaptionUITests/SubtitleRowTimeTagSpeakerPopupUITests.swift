@@ -83,6 +83,7 @@ final class SubtitleRowTimeTagSpeakerPopupUITests: XCTestCase {
             .appendingPathComponent("latest.jsonl", isDirectory: false)
             .path
         app.launchArguments.append(contentsOf: ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"])
+        app.suppressRestoredCaptionQueuePreviewForUITests()
         diagnosticsStartDate = Date().addingTimeInterval(-0.25)
         app.launch()
         app.collapseRestoredCaptionQueueIfExpanded()

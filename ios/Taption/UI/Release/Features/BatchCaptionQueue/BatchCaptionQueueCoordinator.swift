@@ -884,6 +884,59 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         start(settings: settings, selectedItemIDs: [id])
     }
 
+    /// Stage results produced under another settings fingerprint are stale for
+    /// an unfinished item; its next attempt must run with `fingerprint`.
+    private static func rebaseUnfinishedItem(_ item: inout BatchCaptionQueueItem, to fingerprint: String) {
+        if item.settingsFingerprint != fingerprint {
+            if item.srtDelivered { item.replaceableSRTProof = item.srtProof }
+            if item.movieDelivered { item.replaceableMovieProof = item.movieProof }
+            BatchCaptionQueueProjectProofs.invalidateStageResults(in: &item)
+            item.automaticRetryCount = nil
+            item.automaticRetryFailure = nil
+            item.artifactRevisionID = UUID()
+            item.photosAssetIdentifier = nil
+            item.photosDeliveryAttempted = false
+        }
+        item.settingsFingerprint = fingerprint
+    }
+
+    /// QSET019: a successful Auto Caption menu Save while this queue owns the
+    /// editor makes those settings the queue's single settings snapshot.
+    /// Published synchronously on the main actor before the Save returns:
+    /// every unfinished card (ready, paused, failed, and the cards a running
+    /// worker has not reached) reads the new snapshot for its next attempt.
+    /// Completed and archived cards keep their results and provenance; a later
+    /// reanalysis captures the current settings again. The item a running
+    /// worker is generating keeps the snapshot it started with.
+    @discardableResult
+    func adoptMenuSettings(_ settings: BatchCaptionQueueSettings) -> Bool {
+        guard !isPanelDismissed, hasItems, !isStopping, !isImporting,
+              let fingerprint = try? settings.fingerprint() else { return false }
+        let previousFingerprint = try? job.settings?.fingerprint()
+        let generatingID = task != nil ? activeItemID : nil
+        var updated = job
+        updated.settings = settings
+        var rebased = 0
+        for index in updated.items.indices where !updated.items[index].phase.isSuccessful
+            && updated.items[index].id != generatingID {
+            if updated.items[index].settingsFingerprint == nil {
+                updated.items[index].settingsFingerprint = previousFingerprint ?? "unproven"
+            }
+            if updated.items[index].settingsFingerprint != fingerprint { rebased += 1 }
+            Self.rebaseUnfinishedItem(&updated.items[index], to: fingerprint)
+        }
+        job = updated
+        AutomationLogger.shared.log("caption_queue_settings_adopted", fields: [
+            "job_id": .string(job.id.uuidString),
+            "settings_fingerprint": .string(fingerprint),
+            "changed": .bool(previousFingerprint != fingerprint),
+            "rebased_item_count": .int(rebased),
+            "queue_running": .bool(isRunning),
+            "status": .string("ok")])
+        Task { await persist() }
+        return true
+    }
+
     func didSaveUserEditedItem(_ id: UUID, jobID: UUID, analysisGeneration: Int, project: URL) async throws {
         guard job.id == jobID,
               let current = job.allItems.first(where: { $0.id == id }),
@@ -1002,21 +1055,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
             let selected = retryFailed ? retriedIDs.contains(job.items[index].id)
                 : job.items[index].phase != .failed && (selectedItemIDs?.contains(job.items[index].id) ?? true)
             guard selected else { continue }
-            if job.items[index].settingsFingerprint != fingerprint {
-                if job.items[index].srtDelivered {
-                    job.items[index].replaceableSRTProof = job.items[index].srtProof
-                }
-                if job.items[index].movieDelivered {
-                    job.items[index].replaceableMovieProof = job.items[index].movieProof
-                }
-                BatchCaptionQueueProjectProofs.invalidateStageResults(in: &job.items[index])
-                job.items[index].automaticRetryCount = nil
-                job.items[index].automaticRetryFailure = nil
-                job.items[index].artifactRevisionID = UUID()
-                job.items[index].photosAssetIdentifier = nil
-                job.items[index].photosDeliveryAttempted = false
-            }
-            job.items[index].settingsFingerprint = fingerprint
+            Self.rebaseUnfinishedItem(&job.items[index], to: fingerprint)
         }
         job.settings = snapshot
         if retryFailed {

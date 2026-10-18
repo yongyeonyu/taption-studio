@@ -49,6 +49,7 @@ final class BasicFlowSmokeUITests: XCTestCase {
         for (key, value) in extraEnvironment {
             app.launchEnvironment[key] = value
         }
+        app.suppressRestoredCaptionQueuePreviewForUITests()
         installSystemDialogAllowMonitor()
         app.launch()
         app.collapseRestoredCaptionQueueIfExpanded()

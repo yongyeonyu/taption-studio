@@ -152,7 +152,7 @@ actor BatchCaptionQueueStore {
             }
             stage = "preflight_delete_paths"
             trace.log(stage, fields: ["manifest_missing": .bool(manifestWasMissing), "item_count": .int(queue.allItems.count)])
-            var sources = BatchCaptionCollectionStore.sourceURLs(in: queue, documents: documents,
+            var sources = try BatchCaptionCollectionStore.cancellableSourceURLs(in: queue, documents: documents,
                 knownPreviousDocuments: knownDocuments)
             if let reference = queue.collectionFolder {
                 let recordedPath = BatchCaptionCollectionStore.canonicalFilePath(relocated(reference.url))
@@ -226,8 +226,10 @@ actor BatchCaptionQueueStore {
 
     private func deletionURLs(in roots: [URL], preserving sources: [URL]) throws -> [URL] {
         var seen = Set<String>()
+        let protectedPaths = BatchCaptionCollectionStore.protectedSourcePaths(sources)
         return try roots.flatMap {
-            try BatchCaptionCollectionStore.nativeProjectDeletionURLs(in: $0, preserving: sources, fileManager: fileManager)
+            try BatchCaptionCollectionStore.nativeProjectDeletionURLs(in: $0, protectedPaths: protectedPaths,
+                fileManager: fileManager)
         }.filter { seen.insert(BatchCaptionCollectionStore.canonicalFilePath($0)).inserted }
     }
 

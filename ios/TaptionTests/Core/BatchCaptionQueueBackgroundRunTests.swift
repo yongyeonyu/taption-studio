@@ -147,12 +147,13 @@ struct BatchCaptionQueueBackgroundRunTests {
         #expect(c.foregroundPresentation == .item(completed.id))
         #expect(!c.isForegroundDocumentLocked)
 
-        // Opening the item being generated locks completely; a raw ready card too.
+        // Opening the item being generated locks completely; a raw ready card
+        // stays editable (QSET019) so its menus remain enabled.
         c.didOpenForegroundItem(pending, jobID: c.job.id)
         #expect(c.isForegroundDocumentLocked)
         var ready = BatchCaptionQueueItem(source: .photos("ready"), displayName: "Ready.mov")
         ready.phase = .ready
-        #expect(!BatchCaptionQueueEditLockPolicy.isEditable(ready, isActiveItem: false))
+        #expect(BatchCaptionQueueEditLockPolicy.isEditable(ready, isActiveItem: false))
 
         // The adapter's resolver outranks stale stored state.
         c.foregroundPresentationResolver = { _ in .none }

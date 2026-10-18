@@ -69,6 +69,7 @@ final class BatchCaptionQueueProcessingAdapter {
     private var recognitionActivity: WhisperRecognitionRuntimeActivity?
     private var activityDeliverySequence: UInt64 = 0
     private var isCheckpointing = false
+    private var menuSettingsSavedSubscription: AnyCancellable?
 
     private func reportAnalysisActivity(context: BatchCaptionQueueActivity.Context) {
         guard !isCheckpointing, let stage = activityStage else { return }
@@ -193,6 +194,19 @@ final class BatchCaptionQueueProcessingAdapter {
         queue.foregroundPresentationResolver = { [weak self] stored in
             self?.resolveForegroundPresentation(stored) ?? stored
         }
+        // Delivered synchronously by the main-actor Save (no scheduler hop).
+        menuSettingsSavedSubscription = NotificationCenter.default
+            .publisher(for: .taptionAutoCaptionMenuSettingsSaved, object: model)
+            .sink { [weak queue] _ in
+                MainActor.assumeIsolated { Self.adoptSavedMenuSettings(into: queue) }
+            }
+    }
+
+    /// QSET019: the editor's saved Auto Caption menu settings become the
+    /// visible queue's settings snapshot in the same main-actor turn.
+    static func adoptSavedMenuSettings(into queue: BatchCaptionQueueCoordinator?) {
+        guard let queue, queue.isPanelVisible, let settings = queue.latestSettings?() else { return }
+        queue.adoptMenuSettings(settings)
     }
 
     func prepareCutExport(job: BatchCaptionQueueJob, item: BatchCaptionQueueItem,

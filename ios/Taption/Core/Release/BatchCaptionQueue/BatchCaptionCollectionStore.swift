@@ -80,6 +80,20 @@ nonisolated enum BatchCaptionCollectionStore {
     static func nativeProjectDeletionURLs(
         in directory: URL, preserving sources: [URL], fileManager fm: FileManager = .default
     ) throws -> [URL] {
+        try nativeProjectDeletionURLs(in: directory, protectedPaths: protectedSourcePaths(sources), fileManager: fm)
+    }
+
+    /// Canonicalizing a source walks every path component on disk. A group
+    /// preflight scans many roots against the same sources, so it computes the
+    /// protected set once; duplicates do not change the containment checks.
+    static func protectedSourcePaths(_ sources: [URL]) -> [String] {
+        var seen = Set<String>()
+        return sources.map(canonicalFilePath).filter { seen.insert($0).inserted }
+    }
+
+    static func nativeProjectDeletionURLs(
+        in directory: URL, protectedPaths: [String], fileManager fm: FileManager = .default
+    ) throws -> [URL] {
         // fileExists also returns false when a parent denies traversal. Only
         // an explicit missing-file error permits an empty deletion plan.
         do {
@@ -91,7 +105,6 @@ nonisolated enum BatchCaptionCollectionStore {
             return []
         }
         let root = directory.resolvingSymlinksInPath().standardizedFileURL
-        let protectedPaths = sources.map(canonicalFilePath)
         var enumerationError: Error?
         guard let enumerator = fm.enumerator(at: root,
             includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey], options: [],
@@ -122,21 +135,143 @@ nonisolated enum BatchCaptionCollectionStore {
         return documents + assets + receipts
     }
 
+    /// Every recorded and resolved source location, in item order. A device
+    /// bookmark resolution is a ~30 ms security-scope round trip, so each
+    /// distinct reference resolves once and the distinct set resolves on
+    /// `sourceResolutionWidth` concurrent lanes; the returned list (order,
+    /// duplicates, fallbacks) is the same as resolving every item in turn.
+    /// `resolve` is a test seam.
     static func sourceURLs(
         in job: BatchCaptionQueueJob,
         documents: URL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0],
-        knownPreviousDocuments: [URL] = []
+        knownPreviousDocuments: [URL] = [],
+        resolve: @escaping @Sendable (BatchCaptionQueueAccessReference) throws -> URL = { try $0.resolve() }
     ) -> [URL] {
-        job.allItems.flatMap { item -> [URL] in
+        let references = sourceReferences(in: job)
+        let resolved = resolveDistinct(references, resolve: resolve, isCancelled: { false }) ?? [:]
+        return expand(references, resolved: resolved, documents: documents,
+            knownPreviousDocuments: knownPreviousDocuments)
+    }
+
+    /// The deletion preflight variant: identical list, but a cancelled task
+    /// stops every lane before its next resolution and throws instead of
+    /// returning a partially resolved (under-protected) list.
+    static func cancellableSourceURLs(
+        in job: BatchCaptionQueueJob,
+        documents: URL,
+        knownPreviousDocuments: [URL] = [],
+        resolve: @escaping @Sendable (BatchCaptionQueueAccessReference) throws -> URL = { try $0.resolve() }
+    ) throws -> [URL] {
+        try Task.checkCancellation()
+        let references = sourceReferences(in: job)
+        // Only Task-equivalent API is used off-thread, and only while this
+        // call blocks inside the closure, so the handle never outlives it.
+        let resolved = withUnsafeCurrentTask { task -> [SourceReferenceKey: URL]? in
+            let handle = CurrentTaskHandle(task: task)
+            return resolveDistinct(references, resolve: resolve, isCancelled: { handle.isCancelled })
+        }
+        guard let resolved else { throw CancellationError() }
+        try Task.checkCancellation()
+        return expand(references, resolved: resolved, documents: documents,
+            knownPreviousDocuments: knownPreviousDocuments)
+    }
+
+    /// Lanes bound concurrent security-scope requests; each lane resolves its
+    /// share in turn, so the preflight waits at most ceil(distinct / width)
+    /// sequential resolutions.
+    static let sourceResolutionWidth = 8
+
+    /// Stride assignment: index `i` runs on lane `i % width`.
+    static func sourceResolutionLanes(count: Int, width: Int = sourceResolutionWidth) -> [[Int]] {
+        guard count > 0 else { return [] }
+        let laneCount = min(max(width, 1), count)
+        return (0..<laneCount).map { lane in Array(stride(from: lane, to: count, by: laneCount)) }
+    }
+
+    private static func sourceReferences(in job: BatchCaptionQueueJob) -> [BatchCaptionQueueAccessReference] {
+        job.allItems.flatMap { item -> [BatchCaptionQueueAccessReference] in
             var references: [BatchCaptionQueueAccessReference] = []
             if case .file(let reference) = item.source { references.append(reference) }
             if let original = item.originalSource { references.append(original) }
-            return references.flatMap { reference in
-                [reference.url, (try? reference.resolve()) ?? reference.url]
-                    .flatMap { [$0, currentAppDocumentsURL(for: $0, documents: documents,
-                        knownPreviousDocuments: knownPreviousDocuments)] }
+            return references
+        }
+    }
+
+    private static func expand(
+        _ references: [BatchCaptionQueueAccessReference], resolved: [SourceReferenceKey: URL],
+        documents: URL, knownPreviousDocuments: [URL]
+    ) -> [URL] {
+        references.flatMap { reference in
+            [reference.url, resolved[SourceReferenceKey(reference)] ?? reference.url]
+                .flatMap { [$0, currentAppDocumentsURL(for: $0, documents: documents,
+                    knownPreviousDocuments: knownPreviousDocuments)] }
+        }
+    }
+
+    private struct SourceReferenceKey: Hashable {
+        let url: URL
+        let bookmark: Data?
+
+        init(_ reference: BatchCaptionQueueAccessReference) {
+            url = reference.url
+            bookmark = reference.bookmark
+        }
+    }
+
+    /// A failed or stale resolution keeps the recorded URL, exactly as the
+    /// per-item `(try? resolve) ?? url` fallback did. Returns nil when
+    /// cancelled, never a partial map.
+    private static func resolveDistinct(
+        _ references: [BatchCaptionQueueAccessReference],
+        resolve: @escaping @Sendable (BatchCaptionQueueAccessReference) throws -> URL,
+        isCancelled: @escaping @Sendable () -> Bool
+    ) -> [SourceReferenceKey: URL]? {
+        var seen = Set<SourceReferenceKey>()
+        let distinct = references.filter { seen.insert(SourceReferenceKey($0)).inserted }
+        let lanes = sourceResolutionLanes(count: distinct.count)
+        let state = ResolutionState(count: distinct.count)
+        let runLane: @Sendable (Int) -> Void = { lane in
+            for index in lanes[lane] {
+                if isCancelled() { state.cancel(); return }
+                let reference = distinct[index]
+                state.store((try? resolve(reference)) ?? reference.url, at: index)
             }
         }
+        if lanes.count == 1 {
+            runLane(0)
+        } else {
+            DispatchQueue.concurrentPerform(iterations: lanes.count, execute: runLane)
+        }
+        guard !isCancelled(), let results = state.completed() else { return nil }
+        var resolved: [SourceReferenceKey: URL] = [:]
+        for (index, reference) in distinct.enumerated() { resolved[SourceReferenceKey(reference)] = results[index] }
+        return resolved
+    }
+
+    private final class ResolutionState: @unchecked Sendable {
+        private let lock = NSLock()
+        private var results: [URL?]
+        private var cancelled = false
+
+        init(count: Int) { results = Array(repeating: nil, count: count) }
+
+        func store(_ url: URL, at index: Int) { lock.lock(); results[index] = url; lock.unlock() }
+        func cancel() { lock.lock(); cancelled = true; lock.unlock() }
+
+        /// Nil unless every distinct reference finished without cancellation.
+        func completed() -> [URL]? {
+            lock.lock(); defer { lock.unlock() }
+            guard !cancelled else { return nil }
+            let finished = results.compactMap { $0 }
+            return finished.count == results.count ? finished : nil
+        }
+    }
+
+    /// `isCancelled` is Task-equivalent API, safe from another thread while
+    /// the owning `withUnsafeCurrentTask` closure is still blocked.
+    private struct CurrentTaskHandle: @unchecked Sendable {
+        let task: UnsafeCurrentTask?
+        var isCancelled: Bool { task?.isCancelled ?? false }
     }
 
     static func originalBinding(for project: URL) throws -> OriginalBinding? {

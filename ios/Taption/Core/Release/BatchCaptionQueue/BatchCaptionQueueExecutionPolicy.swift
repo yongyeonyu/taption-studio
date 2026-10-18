@@ -61,15 +61,18 @@ nonisolated enum BatchCaptionQueueForegroundPresentation: Equatable, Sendable {
     case processingPreview(UUID)
 }
 
-/// One owner for the editor lock decision (QUE018). A completely generated
-/// item is fully editable while the queue runs; the item being generated and
-/// the worker's live preview are completely locked; a not-yet-started item is
-/// editable only with a valid native project.
+/// One owner for the editor lock decision (QUE018, QSET019). A completely
+/// generated item is fully editable while the queue runs; the item being
+/// generated (the worker's active card) and the worker's live preview are
+/// completely locked. Any other ready,
+/// paused or failed card is editable too (QSET019 owner rule 2026-10-19): its
+/// Auto Caption/VAD/cut/speaker/translation menus must stay usable so their
+/// saved settings can become the queue's settings.
 nonisolated enum BatchCaptionQueueEditLockPolicy {
     static func isEditable(_ item: BatchCaptionQueueItem, isActiveItem: Bool) -> Bool {
-        if isActiveItem && item.phase.isInFlight { return false }
-        if item.phase.isSuccessful { return true }
-        return item.hasProjectSnapshot || item.hasIndividualProject
+        // `activeItemID` exists only while a worker runs that card, so an
+        // active card is being generated even before its phase advances.
+        item.phase.isSuccessful || !isActiveItem
     }
 
     /// `isOutputProcessing` keeps the existing explicit-output contract: while a

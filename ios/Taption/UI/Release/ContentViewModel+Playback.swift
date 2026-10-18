@@ -110,6 +110,31 @@ extension ContentViewModel {
                env["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] != nil
     }
 
+    /// UITSEAM019: launch-environment key a UI test sets so the restored Caption
+    /// Queue does not preview its first job into the empty editor at launch
+    /// (DEVUI017 d6: the owner's queue preview replaced the staged fixture).
+    static let uiTestSkipQueuePreviewEnvironmentKey = "TAPTION_UI_TEST_SKIP_QUEUE_PREVIEW"
+
+    /// Test-only seam: true only when `TAPTION_UI_TEST_SKIP_QUEUE_PREVIEW=1` is
+    /// accompanied by an XCTest configuration or one of the existing fixture
+    /// flags (`AISS_PRELOAD_LOCAL_FIXTURE`, `TAPTION_XCUI_STAGED_FIXTURE`, the
+    /// beta-device-test request) in a Debug build. The flag alone, a Release
+    /// build, or a normal launch never changes queue behavior.
+    nonisolated static func shouldSkipQueuePreviewForUITests(
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        buildConfiguration: AppBuildConfiguration = .current
+    ) -> Bool {
+        guard buildConfiguration == .debug,
+              environment[uiTestSkipQueuePreviewEnvironmentKey] == "1" else { return false }
+        return environment["XCTestConfigurationFilePath"] != nil
+            || environment["AISS_PRELOAD_LOCAL_FIXTURE"] == "1"
+            || environment["TAPTION_XCUI_STAGED_FIXTURE"] == "1"
+            // The beta-device-test runner is compiled only into the Taption Tests
+            // app, so its request keys are matched here directly.
+            || ["TAPTION_BETA_DEVICE_TEST", "TAPTION_DEVICE_TEST", "TAPTION_NLE_PLAYBACK_DEVICE_PROOF"]
+                .contains { environment[$0] == "1" }
+    }
+
     static func shouldBypassAV1Prompt(environment: [String: String] = ProcessInfo.processInfo.environment) -> Bool {
         environment["XCTestConfigurationFilePath"] != nil ||
         environment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] != nil ||
