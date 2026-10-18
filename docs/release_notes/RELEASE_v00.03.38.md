@@ -1,9 +1,9 @@
-# Taption 00.03.37 (342)
+# Taption 00.03.38 (343)
 
-- Release app version: `00.03.37`
-- Document version: `00.03.37-ios`
-- App build number: `342`
-- Request: 대표님 지시(2026-10-18) "워크트리 클린 → 메인 커밋 푸시 → TestFlight 빌드 업 → iPad 다운로드". 공개 이름 FINALiER의 첫 TestFlight 후보.
+- Release app version: `00.03.38`
+- Document version: `00.03.38-ios`
+- App build number: `343`
+- Request: 대표님 지시(2026-10-18); 342 업로드 직후 SUB018(큐 자막 영상 글자 크기 1/2.8) 수정이 확인되어 343으로 재컷한 공개 후보. 342는 TestFlight에 올라갔으나 이 결함을 포함한다. "워크트리 클린 → 메인 커밋 푸시 → TestFlight 빌드 업 → iPad 다운로드". 공개 이름 FINALiER의 첫 TestFlight 후보.
 - Candidate source: 커밋된 `main` HEAD(버전 컷 커밋). 이후 소스 변경은 다음 컷에서만 새 라벨을 얻는다.
 
 ## Changes
@@ -14,12 +14,13 @@
 - 발열 사다리: 경고 단계 전속력, `.critical`에서만 성능 저하, 멈춤은 최후 수단(THM018).
 - 찾기/바꾸기·텍스트 정리·대본/QC 내보내기·WebVTT 가져오기·용어집(CMP015C), 전환 효과 13종(TRN015D), 컷 검출 6단계(CUT015E), 한국어 OS 맞춤법 사전.
 - 도움말 90단계 가이드는 출시 게이트로 공개 빌드에서 숨김(26/90 캡처, HLP015G503 후속).
+- 큐 자막 영상 출력이 프로젝트 저장 스타일과 편집기 기준폭을 사용해 편집기 출력과 같은 글자 크기(SUB018).
 - Debug 실기기 실행 크래시(메인 스택 1MB) 수정(CRH016L341).
 
 ## Evidence status
 
 - 소스/단위: 전체 회귀 r3(`ios/Reports/UXD015H/full/r3.xcresult`) 결과: 8642 중 8592 통과·13 실패·37 건너뜀. 실패 13건은 기준선 큐 테스트 6·부하 플레이크 6·기준선 1로 신규 제품 실패 없음.
-- 빌드·아카이브·업로드·설치·readback은 `ios/Reports/REL018/result.md`에 각각 별개 사실로 기록한다.
+- 빌드·아카이브·업로드·설치·readback은 `ios/Reports/REL018/result.md`(342)와 `ios/Reports/REL018/result-343.md`에 각각 별개 사실로 기록한다.
 
 ## Candidate-specific unproved gates
 
