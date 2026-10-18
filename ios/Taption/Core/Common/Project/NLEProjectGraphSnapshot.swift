@@ -44,33 +44,7 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
         )
     }
 
-    nonisolated static func make(from loadResult: AISSProjectEditableTrackLoadResult) -> NLEProjectGraphSnapshot {
-        make(from: loadResult, speechArtifacts: [])
-    }
-
     nonisolated static func make(
-        from loadResult: AISSProjectEditableTrackLoadResult,
-        speechArtifacts: [SpeechArtifactRange]
-    ) -> NLEProjectGraphSnapshot {
-        let referenceOverrides = Dictionary(
-            uniqueKeysWithValues: loadResult.referenceTracks.map {
-                ($0.track.key, $0.preservedSegmentCount)
-            }
-        )
-        var captionSegmentsByTrackKey = [loadResult.track.key: loadResult.subtitles]
-        for referenceTrack in loadResult.referenceTracks {
-            captionSegmentsByTrackKey[referenceTrack.track.key] = referenceTrack.subtitles
-        }
-        return make(
-            from: loadResult.mappedFields,
-            editableSegmentCountOverride: loadResult.subtitles.count,
-            referenceSegmentCountOverrides: referenceOverrides,
-            captionSegmentsByTrackKey: captionSegmentsByTrackKey,
-            speechArtifacts: speechArtifacts
-        )
-    }
-
-    private nonisolated static func make(
         from mappedFields: AISSProjectMappedFields,
         editableSegmentCountOverride: Int?,
         referenceSegmentCountOverrides: [String: Int],

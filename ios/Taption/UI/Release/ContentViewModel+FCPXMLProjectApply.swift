@@ -367,12 +367,12 @@ extension ContentViewModel {
         // reopened as "No video loaded" (and subtitles then rendered without an
         // fps/duration anchor). The sidecar records the true media identity — when
         // the raw file path did not resolve, restore the Photos-library source so
-        // reopening reconnects the video exactly like the `.aissproj` path does.
+        // reopening reconnects the video exactly like the native package open does.
         let projectPhotoLibraryIdentifier =
             editEnvironment?.media?.photoLibraryIdentifier?.nilIfEmpty
         if !mediaExists,
            let photoIdentifier = projectPhotoLibraryIdentifier {
-            // Select the identifier first (as the `.aissproj` path does) so the
+            // Select the identifier first (as the native package open does) so the
             // async restore's identity guard matches and the video actually attaches.
             replaceSelectedPhotoLibraryVideo(with: photoIdentifier)
             restorePhotoLibraryVideoForProjectLoad(
@@ -384,7 +384,7 @@ extension ContentViewModel {
 
         // fcpxml-reopen-subtitle-overlap: FCPXML round-trips subtitle times through
         // rational frame values, which can reintroduce 1-frame overlaps that render
-        // every affected row red ("자막 전부 오류"). The `.aissproj` path already runs
+        // every affected row red ("자막 전부 오류"). The native package open already runs
         // the overlap auto-repair on load (`project_load`); FCPXML did not, so the
         // overlaps only cleared once the video attached (`video_metadata` context).
         // Run the same repair here so reopening a saved FCPXML project shows clean
@@ -442,9 +442,7 @@ extension ContentViewModel {
             selectedSrtURL = nil
             projectEditableFinalTrackURL = nil
         }
-        // fcpxml-recent-routing: record the opened FCPXML in Recent tagged as an
-        // FCPXML project (so a later Recent tap routes to loadFCPXMLProject, not the
-        // `.aissproj` reader) with the video title rather than the `.fcpxml` filename.
+        // Recent display name: the video title rather than the project file name.
         let recentDisplayName: String = {
             let primary = primaryMediaDisplayName.trimmingCharacters(in: .whitespacesAndNewlines)
             if !primary.isEmpty { return primary }

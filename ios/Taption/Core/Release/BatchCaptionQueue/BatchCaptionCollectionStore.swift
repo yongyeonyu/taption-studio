@@ -461,8 +461,13 @@ nonisolated enum BatchCaptionCollectionStore {
         try fm.createDirectory(at: parent, withIntermediateDirectories: true)
         let staging = parent.appendingPathComponent(".collection-" + UUID().uuidString)
         try fm.createDirectory(at: staging, withIntermediateDirectories: true)
-        try fm.copyItem(at: project, to: staging.appendingPathComponent("project.finalier"))
-        guard BatchCaptionQueueProjectProofs.validates(proofs, in: staging) else { throw BatchCaptionQueueError.invalidSnapshot }
+        // One generation (the proven one), its blobs and managed media; never a
+        // directory copy of the whole source package.
+        try BatchCaptionQueueProjectProofs.writeSnapshot(of: project, to: staging, proofs: proofs)
+        guard BatchCaptionQueueProjectProofs.validates(proofs, in: staging) else {
+            try? fm.removeItem(at: staging)
+            throw BatchCaptionQueueError.invalidSnapshot
+        }
         try fm.moveItem(at: staging, to: target)
     }
 }

@@ -103,7 +103,7 @@ nonisolated enum WebVTTParser {
         } else if block.count > 1, block[1].text.contains("-->") {
             timingOffset = 1
         } else {
-            return nil
+            throw ParseError.malformedCue(line: first.number)
         }
         let timing = block[timingOffset]
         guard let range = timingRange(from: timing.text), range.1 > range.0 else {

@@ -617,6 +617,15 @@ extension SubtitleEditorRowView {
                 Image(systemName: TimelineMarker.iconSystemName)
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(markerFlagColor)
+                    // WCAG 1.4.1 (UXD015H cue 5): kind badge, same policy as
+                    // the timeline markers; an overlay, so layout is unchanged.
+                    .overlay(alignment: .bottomTrailing) {
+                        TimelineMarkerKindCueBadge(
+                            kind: markerForSegment?.contentKind ?? .unannotated,
+                            color: markerFlagColor
+                        )
+                        .offset(x: 3, y: 2)
+                    }
                 if let badgeCount {
                     Text("\(badgeCount)")
                         .font(.system(size: TaptionTypographyMetrics.compactPreviewFontSize, weight: .semibold, design: .rounded))

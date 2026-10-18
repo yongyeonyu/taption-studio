@@ -415,6 +415,21 @@ struct ContentView: View {
     }
 
     @ViewBuilder
+    private var finalierMediaRelinkOverlay: some View {
+        if !model.previewMode, model.finalierMediaRelinkRequest != nil {
+            ZStack {
+                Color.black.opacity(TaptionDesignMetrics.modalScrimOpacity)
+                    .ignoresSafeArea()
+                    .accessibilityHidden(true)
+                FinalierMediaRelinkView(model: model)
+                    .environment(\.editorInterfaceSettings, model.editorInterfaceSettings)
+                    .environment(\.appUILocalization, appUILocalization)
+            }
+            .debugStackErased()
+        }
+    }
+
+    @ViewBuilder
     private var projectExportPopupOverlay: some View {
         if !model.previewMode, model.isProjectExportPopupPresented {
             ZStack {
@@ -1664,6 +1679,7 @@ struct ContentView: View {
         localizedMainNavigationStack
             .overlay { projectBrowserOverlay }
             .overlay { projectExportPopupOverlay }
+            .overlay { finalierMediaRelinkOverlay }
             .overlay { chapterMarkerMemoPopupOverlay }
             .overlay { subtitleDamageRepairPopupOverlay }
             // `TGL8S4M2Q7`: every shipping SwiftUI Toggle inherits the same

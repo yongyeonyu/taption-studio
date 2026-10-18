@@ -11,6 +11,8 @@ struct TimelineClipSurfaceMidlineMarker: Equatable {
     let id: String
     let frame: Int
     let color: UIColor
+    /// Drives the non-colour kind cue (`TimelineMarkerKindCuePolicy`).
+    var contentKind: TimelineMarkerContentKind = .unannotated
 
     static func == (
         lhs: TimelineClipSurfaceMidlineMarker,
@@ -19,6 +21,7 @@ struct TimelineClipSurfaceMidlineMarker: Equatable {
         lhs.id == rhs.id
             && lhs.frame == rhs.frame
             && lhs.color.isEqual(rhs.color)
+            && lhs.contentKind == rhs.contentKind
     }
 }
 
@@ -142,7 +145,9 @@ final class TimelineClipSurfaceHostUIView: UIView,
         let rootLayer = CALayer()
         private let poleLayer = CAShapeLayer()
         private let pennantLayer = CAShapeLayer()
+        private let memoDotLayer = CAShapeLayer()
         private var markerID = ""
+        private var contentKind: TimelineMarkerContentKind = .unannotated
         private var configurationGeneration = -1
         var visibilityGeneration = -1
 
@@ -155,7 +160,7 @@ final class TimelineClipSurfaceHostUIView: UIView,
             // the marker stable behind-clip ordering even as nodes are pooled.
             parentLayer.insertSublayer(rootLayer, at: 0)
 
-            for layer in [poleLayer, pennantLayer] {
+            for layer in [poleLayer, pennantLayer, memoDotLayer] {
                 layer.anchorPoint = .zero
                 layer.actions = Self.disabledActions
                 layer.setAffineTransform(.identity)
@@ -187,6 +192,21 @@ final class TimelineClipSurfaceHostUIView: UIView,
 
         var isBehindClipChromeForTesting: Bool {
             rootLayer.superlayer?.sublayers?.first === rootLayer
+        }
+
+        var kindCueForTesting: (
+            kind: TimelineMarkerContentKind,
+            pennantPath: CGPath?,
+            showsMemoDot: Bool,
+            rootBounds: CGRect
+        )? {
+            guard !rootLayer.isHidden else { return nil }
+            return (
+                kind: contentKind,
+                pennantPath: pennantLayer.path,
+                showsMemoDot: !memoDotLayer.isHidden && memoDotLayer.path != nil,
+                rootBounds: rootLayer.bounds
+            )
         }
         #endif
 
@@ -227,17 +247,36 @@ final class TimelineClipSurfaceHostUIView: UIView,
             poleLayer.lineWidth = physicalLineWidth
             poleLayer.contentsScale = scale
 
-            let pennantPath = CGMutablePath()
-            pennantPath.move(to: CGPoint(x: 4, y: 2))
-            pennantPath.addLine(to: CGPoint(x: 12, y: 5.5))
-            pennantPath.addLine(to: CGPoint(x: 4, y: 9))
-            pennantPath.closeSubpath()
-            pennantLayer.path = pennantPath
+            // WCAG 1.4.1 (UXD015H cue 5): the pennant shape and memo dot carry
+            // the marker kind without colour, inside the unchanged 14x16 box.
+            contentKind = marker.contentKind
+            let pennantRect = CGRect(x: 4, y: 2, width: 8, height: 7)
+            pennantLayer.path = TimelineMarkerKindCuePolicy.pennantPath(
+                for: marker.contentKind,
+                in: pennantRect
+            )
             pennantLayer.fillColor = marker.color.withAlphaComponent(0.9).cgColor
             pennantLayer.strokeColor = UIColor.black
                 .withAlphaComponent(0.45).cgColor
             pennantLayer.lineWidth = physicalLineWidth
             pennantLayer.contentsScale = scale
+
+            if let dotRect = TimelineMarkerKindCuePolicy.memoDotRect(
+                for: marker.contentKind,
+                belowPennant: pennantRect,
+                diameter: 3
+            ) {
+                memoDotLayer.path = CGPath(ellipseIn: dotRect, transform: nil)
+                memoDotLayer.fillColor = marker.color.withAlphaComponent(0.9).cgColor
+                memoDotLayer.strokeColor = UIColor.black
+                    .withAlphaComponent(0.45).cgColor
+                memoDotLayer.lineWidth = physicalLineWidth
+                memoDotLayer.contentsScale = scale
+                memoDotLayer.isHidden = false
+            } else {
+                memoDotLayer.path = nil
+                memoDotLayer.isHidden = true
+            }
         }
 
         func hide() {
@@ -897,6 +936,15 @@ final class TimelineClipSurfaceHostUIView: UIView,
 
     func midlineMarkerBottomAnchorForTesting(id: String) -> CGPoint? {
         markerNodesByID[id]?.bottomAnchorForTesting
+    }
+
+    func midlineMarkerKindCueForTesting(id: String) -> (
+        kind: TimelineMarkerContentKind,
+        pennantPath: CGPath?,
+        showsMemoDot: Bool,
+        rootBounds: CGRect
+    )? {
+        markerNodesByID[id]?.kindCueForTesting
     }
 
     var midlineMarkersDrawBehindClipChromeForTesting: Bool {

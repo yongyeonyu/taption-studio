@@ -1709,6 +1709,14 @@ struct ContentViewModelSourceSubtitleStructureTests {
         model.sourceSubtitleKeyByClipIDOverride = Dictionary(
             uniqueKeysWithValues: splitClips.map { ($0.id, Self.sourceKey) }
         )
+        // Production publishes the detector's exact analysis candidate before
+        // applying the boundary (ContentViewModel+ManualMediaAnalysis). Since
+        // 3740f20fc only provenance-carrying candidates are auto-snap cuts, so
+        // a bare clip edge is not enough.
+        model.timelineCutBoundaryCandidates = model.timelineCutBoundaryCandidates.merging(
+            [TimelineCutBoundaryCandidate(frame: 60, kind: .exact, origin: .analysis)],
+            totalFrames: 120
+        )
 
         let progressive = model.applyProgressiveClipAnalysisBoundary(60)
         #expect(progressive.reconciledExistingClipBoundary)
@@ -1729,6 +1737,17 @@ struct ContentViewModelSourceSubtitleStructureTests {
         #expect(model.redoSubtitleEdit())
         #expect(model.nleTimelineClips == splitClips)
         #expect(model.subtitles.map(Self.frameRange) == [0..<60, 60..<120])
+    }
+
+    /// Project open derives exact cut candidates from the clip edges
+    /// (`TimelineCutBoundaryCandidateStore.projectMetadata`); auto-snap reads
+    /// those candidates, not the raw clip array.
+    private static func seedOpenedProjectCutCandidates(on model: ContentViewModel) {
+        model.timelineCutBoundaryCandidates = TimelineCutBoundaryCandidateStore.projectMetadata(
+            clips: model.nleTimelineClips,
+            cutBoundaries: [],
+            totalFrames: model.nleTimelineClips.map(\.timelineEndFrame).max() ?? 0
+        )
     }
 
     private static func setAutoSnap(_ enabled: Bool, on model: ContentViewModel) {
@@ -1752,6 +1771,7 @@ struct ContentViewModelSourceSubtitleStructureTests {
             Self.clip(id: "clip_b", order: 1, timeline: 60..<120, source: 60..<120)
         ]
         let model = try Self.makeModel(clips: clips, entries: entries)
+        Self.seedOpenedProjectCutCandidates(on: model)
         model.subtitleAutoSnapToCutEnabled = false
         let before = model.subtitles
         let probe = CanonicalTransactionProbe(model: model)
@@ -1767,6 +1787,7 @@ struct ContentViewModelSourceSubtitleStructureTests {
         let encoded = try JSONEncoder().encode(model.normalizedSourceSubtitleOverlays)
         let restored = try JSONDecoder().decode([String: NLESourceSubtitleOverlay].self, from: encoded)
         let reopened = try Self.makeModel(clips: clips, entries: entries)
+        Self.seedOpenedProjectCutCandidates(on: reopened)
         for (key, overlay) in restored { reopened.nleSourceSubtitleStore.setOverlay(overlay, for: key) }
         #expect(reopened.reprojectSourceSubtitles(reason: "test_reopen"))
         #expect(reopened.subtitles.map(Self.frameRange) == [0..<60, 60..<120])
@@ -1794,6 +1815,7 @@ struct ContentViewModelSourceSubtitleStructureTests {
             Self.clip(timeline: 0..<300, source: 0..<300),
             Self.clip(id: "clip_b", order: 1, timeline: 300..<500, source: 300..<500)
         ], entries: entries)
+        Self.seedOpenedProjectCutCandidates(on: model)
         model.subtitleAutoSnapToCutEnabled = false
         Self.setAutoSnap(true, on: model)
         #expect(model.subtitles.map(Self.frameRange) == [5..<28, 32..<90, 200..<300, 300..<450])

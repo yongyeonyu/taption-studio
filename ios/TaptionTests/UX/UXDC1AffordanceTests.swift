@@ -7,90 +7,6 @@ import UIKit
 /// UXD015H lane C1 (bottom-menu labels, popup command rows, Settings safety).
 /// New behavior contracts only; the older owner pins stay in their own files.
 struct UXDC1AffordanceTests {
-    // MARK: - B1 bottom-menu labels
-
-    @Test func iPadTitleSitsUnderTheLiftedIconInsideTheFortyFourPointBand() {
-        let band: CGFloat = 44
-        let center = band / 2
-        let iconTop = center - BottomMenuItemPresentation.padTitleIconLift - 22.5 / 2
-        let titleBottom = center
-            + BottomMenuItemPresentation.padTitleCenterOffsetY
-            + BottomMenuItemPresentation.padTitleFontSize / 2
-        let underlineTop = band - 5 - BottomMenuItemPresentation.activeUnderlineThickness
-        #expect(iconTop >= 0)
-        #expect(titleBottom <= underlineTop + 0.5)
-        #expect(BottomMenuItemPresentation.padTitleFontSize
-            == TaptionTypographyMetrics.compactPreviewFontSize)
-    }
-
-    @Test func phoneTabStackFitsTheFortyFourPointBandAboveTheHomeIndicatorZone() {
-        let content = BottomMenuItemPresentation.belowIconGlyphSize
-            + BottomMenuItemPresentation.belowIconTitleSpacing
-            + BottomMenuItemPresentation.belowIconTitleFontSize * 1.2
-        // 44 pt hit frame is centred on the old icon; lifted content must leave the
-        // bottom ~10 pt (home-indicator zone) clear and stay inside the frame top.
-        let top = (44 - content) / 2 - BottomMenuItemPresentation.belowIconLift
-        let bottom = top + content
-        #expect(top >= -4)
-        #expect(bottom <= 44 - 10 + 4)
-        #expect(BottomMenuItemPresentation.belowIconTitleFontSize
-            == TaptionTypographyMetrics.metadataFontSize)
-    }
-
-    @Test func iPadTitleCaptionsDoNotCollideWithTheirMeasuredNeighbours() {
-        let titles: [BottomMenuItemID: String] = [
-            .exit: AppUIStrings.editorHomeMenuTitle,
-            .openFiles: AppUIStrings.openFilesMenuTitle,
-            .openVideo: AppUIStrings.openVideoMenuTitle,
-            .openProject: AppUIStrings.projectMenuTitle,
-            .save: AppUIStrings.saveMenuTitle,
-            .subtitleExport: AppUIStrings.subtitleStyleFooterExportAccessibilityTitle,
-            .voice: AppUIStrings.voiceMenuTitle,
-            .youTubeChapters: AppUIStrings.youTubeChaptersMenuTitle,
-            .style: AppUIStrings.styleMenuTitle,
-            .stt: AppUIStrings.sttMenuTitle,
-            .settings: AppUIStrings.settingsMenuTitle,
-            .help: AppUIStrings.helpMenuTitle
-        ]
-        let font = UIFont.systemFont(ofSize: BottomMenuItemPresentation.padTitleFontSize)
-        let groups = [
-            PadBottomMenuCatalog.leftItemIDs,
-            PadBottomMenuCatalog.visibleRightItemIDs(showsVoiceMenu: true)
-        ]
-        let gap = PadBottomMenuOpticalSpacing.resolvedVisibleGap(groups: groups)
-        for language in [AppUILocalization.english, AppUILocalization(language: .korean)] {
-            func shown(_ id: BottomMenuItemID) -> CGFloat {
-                let text = language.text(titles[id] ?? "")
-                let natural = (text as NSString).size(withAttributes: [.font: font]).width
-                // The caption shrinks (down to the scale floor) before it truncates,
-                // so its shown width never exceeds the frame.
-                return min(natural, BottomMenuItemPresentation.padTitleMaxWidth)
-            }
-            for ids in groups {
-                for index in ids.indices.dropFirst() {
-                    let previous = ids[index - 1]
-                    let current = ids[index]
-                    let pitch = (PadBottomMenuOpticalSpacing.metrics(for: previous).layoutWidth
-                        + PadBottomMenuOpticalSpacing.metrics(for: current).layoutWidth) / 2
-                        + PadBottomMenuOpticalSpacing.spacerWidth(
-                            from: previous, to: current, visibleGap: gap
-                        )
-                    #expect(
-                        shown(previous) / 2 + shown(current) / 2 <= pitch,
-                        "\(previous.rawValue)->\(current.rawValue) \(shown(previous)) \(shown(current)) pitch \(pitch)"
-                    )
-                }
-            }
-        }
-        // The longest English titles are not forced below the 0.8 scale floor.
-        let long = UIFont.systemFont(ofSize: BottomMenuItemPresentation.padTitleFontSize)
-        for source in [AppUIStrings.subtitleStyleFooterExportAccessibilityTitle, AppUIStrings.sttMenuTitle] {
-            let natural = (source as NSString).size(withAttributes: [.font: long]).width
-            #expect(natural * BottomMenuItemPresentation.titleMinimumScaleFactor
-                <= BottomMenuItemPresentation.padTitleMaxWidth, "\(source)")
-        }
-    }
-
     @Test func bottomMenuNavigationHintCoversOpeningItemsButNotImmediateSave() {
         #expect(!BottomMenuNavigationHint.opensDestination(.save))
         for itemID in PadBottomMenuCatalog.visibleItemIDs(showsVoiceMenu: true)
@@ -103,27 +19,6 @@ struct UXDC1AffordanceTests {
                 localization: AppUILocalization.english
             ) == "Opens Project"
         )
-    }
-
-    @Test func iPadAndPhoneBarsShowTitlesAndAttachTooltipPlusHint() throws {
-        let pad = try Self.sourceText("Taption/UI/Release/Pad/PadBottomMenuBarView.swift")
-        let phone = try Self.sourceText("Taption/UI/Release/Phone/PhoneBottomMenuBarView.swift")
-        let shared = try Self.sourceText("Taption/UI/Common/SharedEditorBottomMenuViews.swift")
-
-        #expect(pad.contains("titlePlacement: .belowIconKeepingLayout,\n            action: action"))
-        #expect(pad.contains("button.youtube_chapters"))
-        #expect(pad.contains("itemID: .openProject,\n            title: uiText(AppUIStrings.projectMenuTitle)"))
-        #expect(phone.contains("titlePlacement: .belowIcon,\n            action: action"))
-        #expect(phone.contains("BottomMenuNavigationHint.text("))
-        #expect(shared.contains("height: BottomMenuItemPresentation.belowIconGlyphSize"))
-        // The size is passed into the Text itself: an outer .font() would lose to
-        // the Text's own font.
-        #expect(shared.contains("iconTitleText(size: BottomMenuItemPresentation.padTitleFontSize)"))
-        #expect(shared.contains("iconTitleText(size: BottomMenuItemPresentation.belowIconTitleFontSize)"))
-        #expect(shared.contains(".help(title)"))
-        #expect(shared.contains(".accessibilityHint("))
-        // The optical icon spacing still comes from the icon alone.
-        #expect(pad.contains("PadBottomMenuOpticalSpacing.spacerWidth"))
     }
 
     @Test func modelRowShowsLocalizedActionsOnlyWhenTheyApply() throws {

@@ -282,8 +282,9 @@ struct SegmentTimelineBlockView: View, Equatable {
                                     Text("+")
                                         .font(
                                             .system(
-                                                size: 28,
-                                                weight: .light
+                                                size: TimelineSilenceAddGlyphCuePolicy.glyphPointSize,
+                                                weight: TimelineSilenceAddGlyphCuePolicy
+                                                    .weight(isActive: isActive).fontWeight
                                             )
                                         )
                                         .foregroundStyle(
@@ -309,8 +310,9 @@ struct SegmentTimelineBlockView: View, Equatable {
                                         Text("+")
                                             .font(
                                                 .system(
-                                                    size: 28,
-                                                    weight: .light
+                                                    size: TimelineSilenceAddGlyphCuePolicy.glyphPointSize,
+                                                    weight: TimelineSilenceAddGlyphCuePolicy
+                                                        .weight(isActive: isActive).fontWeight
                                                 )
                                             )
                                             .foregroundStyle(

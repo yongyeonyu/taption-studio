@@ -85,6 +85,9 @@ public struct FinalierOpenResult: Sendable, Equatable {
     public var quarantined: [FinalierQuarantineRecord]
     /// Invalid generations older than the head; left untouched, removed by `maintain()`.
     public var ignoredInvalidOlder: [String]
+    /// Newer invalid generations whose move to `Quarantine/` failed (read-only
+    /// location); still in `Generations/`, never read as truth, retried next open.
+    public var quarantineFailed: [String] = []
 }
 
 public struct FinalierMaintenanceReport: Sendable, Equatable {

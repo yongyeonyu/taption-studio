@@ -361,6 +361,82 @@ private func damage(_ kind: Damage, generation: TaptionFinalierGeneration, in pa
     #expect(try FinalierPackage(url: arrived).open().head.generation.sequence == 1)
 }
 
+// RV-A A1: a dataless iCloud item is listed only as `.<name>.icloud`. It is
+// "not yet downloaded" (retriable), never "missing" (corrupt), so the head is
+// neither skipped nor moved to Quarantine.
+@Test func icloudPlaceholderFilesAreNotDownloadedAndNeverQuarantined() throws {
+    let scratch = try Scratch(); defer { scratch.cleanup() }
+    let (package, first) = try FinalierPackage.create(
+        at: scratch.url("Demo.finalier"), input: makeInput("one", blobs: [dataBlob("vad", "shared")])
+    )
+    let second = try package.publish(makeInput("two", blobs: [dataBlob("vad", "shared"), dataBlob("only-two", "two")]))
+    let directory = package.url.appendingPathComponent("Generations/\(second.generation.directoryName)")
+    let ledger = directory.appendingPathComponent("generation.json")
+    let placeholder = directory.appendingPathComponent(".generation.json.icloud")
+    try FileManager.default.moveItem(at: ledger, to: placeholder)
+    let before = try snapshot(package.url)
+
+    #expect(FinalierLocalFileSystem().availability(at: ledger) == .notDownloaded)
+    do {
+        _ = try package.open()
+        Issue.record("must be unavailable, not quarantined")
+    } catch FinalierPackageError.unavailable(let names) {
+        #expect(names == [second.generation.directoryName])
+    }
+    #expect(entries(package.url.appendingPathComponent("Quarantine")).isEmpty)
+    #expect(throws: FinalierPackageError.self) { try package.publish(makeInput("three")) }
+    #expect(try snapshot(package.url) == before)
+
+    // A placeholder blob of the head behaves the same way.
+    try FileManager.default.moveItem(at: placeholder, to: ledger)
+    let blob = try #require(second.generation.blobs.first { $0.role == "only-two" })
+    let blobURL = package.blobURL(sha256: blob.sha256)
+    let blobPlaceholder = blobURL.deletingLastPathComponent().appendingPathComponent(".\(blob.sha256).icloud")
+    try FileManager.default.moveItem(at: blobURL, to: blobPlaceholder)
+    #expect(throws: FinalierPackageError.unavailable([second.generation.directoryName])) { try package.open() }
+    #expect(entries(package.url.appendingPathComponent("Quarantine")).isEmpty)
+    try FileManager.default.moveItem(at: blobPlaceholder, to: blobURL)
+    #expect(try package.open().head.generation == second.generation)
+
+    // Every generation still arriving is `unavailable`, never `noValidGeneration`.
+    let firstLedger = package.url.appendingPathComponent("Generations/\(first.generation.directoryName)/generation.json")
+    try FileManager.default.moveItem(at: firstLedger, to: firstLedger.deletingLastPathComponent().appendingPathComponent(".generation.json.icloud"))
+    try FileManager.default.moveItem(at: ledger, to: placeholder)
+    #expect(throws: FinalierPackageError.unavailable([second.generation.directoryName, first.generation.directoryName])) {
+        try package.open()
+    }
+    #expect(try generationNames(package) == [first.generation.directoryName, second.generation.directoryName].sorted())
+
+    // Negative control: a ledger that is really gone (no placeholder) is invalid.
+    try FileManager.default.removeItem(at: placeholder)
+    try FileManager.default.moveItem(at: firstLedger.deletingLastPathComponent().appendingPathComponent(".generation.json.icloud"), to: firstLedger)
+    let opened = try package.open()
+    #expect(opened.head.generation == first.generation)
+    #expect(opened.quarantined.map(\.directoryName) == [second.generation.directoryName])
+}
+
+// RV-A A6: when the newer corrupt generation cannot be moved (read-only
+// location), the previous valid generation still opens and the failure is
+// reported instead of failing the open.
+@Test func aFailedQuarantineMoveStillOpensThePreviousValidGeneration() throws {
+    let scratch = try Scratch(); defer { scratch.cleanup() }
+    let (package, first) = try FinalierPackage.create(at: scratch.url("Demo.finalier"), input: makeInput("one"))
+    let second = try package.publish(makeInput("two"))
+    try damage(.flipByte, generation: second.generation, in: package)
+    let fs = FaultFileSystem(plan: .fail(op: .moveItem, occurrence: 1, errno: .EROFS))
+    let readOnly = FinalierPackage(url: package.url, environment: makeEnvironment(fs))
+    let opened = try readOnly.open()
+    #expect(opened.head.generation == first.generation)
+    #expect(opened.head.document == makeDocument("one"))
+    #expect(opened.quarantined.isEmpty)
+    #expect(opened.quarantineFailed == [second.generation.directoryName])
+    #expect(fs.occurrences(.moveItem) == 1)
+    #expect(try generationNames(package) == [first.generation.directoryName, second.generation.directoryName].sorted())
+    #expect(entries(package.url.appendingPathComponent("Quarantine")).isEmpty)
+    // A writable open afterwards quarantines it as usual.
+    #expect(try package.open().quarantined.map(\.directoryName) == [second.generation.directoryName])
+}
+
 // MARK: - Sibling heads
 
 private func mergeGeneration(_ generation: TaptionFinalierGeneration, from source: FinalierPackage, into destination: FinalierPackage) throws {

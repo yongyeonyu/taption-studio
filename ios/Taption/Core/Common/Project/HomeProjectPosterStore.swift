@@ -8,7 +8,7 @@ import TaptionFileSupportKit
 /// is deliberately not an edit, so no durable project save runs on exit).
 ///
 /// This store persists a tiny pre-rendered poster JPEG plus a metadata record
-/// in the project's `<name>.assets/` directory. The Home screen reads only
+/// in the project's derived cache directory (`FinalierProjectPaths.derivedDirectory`). The Home screen reads only
 /// these two files, so the edit-point thumbnail survives media absence,
 /// missing Photos permission and cold starts, and can be refreshed on editor
 /// exit without saving any project content.

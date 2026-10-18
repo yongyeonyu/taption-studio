@@ -152,7 +152,7 @@ struct HelpGuideImageAreaView: View {
 
     private var calloutLayer: some View {
         GeometryReader { proxy in
-            ForEach(step.callouts, id: \.number) { callout in
+            ForEach(step.callouts.filter { $0.isShown(afterAction: showsAfter) }, id: \.number) { callout in
                 HelpGuideCalloutBadge(number: callout.number)
                     .position(
                         x: min(max(proxy.size.width * callout.x, 14), max(proxy.size.width - 14, 14)),

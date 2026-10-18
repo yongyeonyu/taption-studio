@@ -759,7 +759,6 @@ struct STTRecognitionMenuButton: View {
     /// analysis too, so this entry shows it exactly the way the retired
     /// 영상 분석 button did when recognition itself is not the active lane.
     var clipAnalysisProgress: Double? = nil
-    var titlePlacement: BottomMenuTitlePlacement = .hidden
     let onPresentMenu: () -> Void
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -811,8 +810,7 @@ struct STTRecognitionMenuButton: View {
                 progressTint: progressTint,
                 reservesProgressSlot: showsInlineProgress,
                 showsActivityDot: isRecognizing && !showsInlineProgress,
-                activityDotColor: editorInterfaceSettings.palette.bottomMenuIconProgress,
-                titlePlacement: titlePlacement
+                activityDotColor: editorInterfaceSettings.palette.bottomMenuIconProgress
             )
         }
         .buttonStyle(
@@ -3439,59 +3437,16 @@ struct BottomMenuTextLabel: View {
     var reservesProgressSlot = false
     var showsActivityDot = false
     var activityDotColor: Color = EditorAccentThemeRuntime.currentTheme.darkAccent
-    /// UXD015H B1: the title is shown with the icon unless a call site opts out.
-    var titlePlacement: BottomMenuTitlePlacement = .hidden
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
-    private func iconTitleText(size: CGFloat) -> some View {
-        Text(title)
-            .font(.system(size: size, weight: .regular))
-            .lineLimit(1)
-            .minimumScaleFactor(BottomMenuItemPresentation.titleMinimumScaleFactor)
-    }
-
-    /// `includesTitle` is false for the progress-fill copy: the fill tints the
-    /// icon only, so a caption wider than the icon never gets half-filled.
     @ViewBuilder
     private func iconContent(includesTitle: Bool) -> some View {
         if let iconDescriptor {
-            switch titlePlacement {
-            case .hidden:
-                BottomMenuIconGlyph(
-                    descriptor: iconDescriptor,
-                    size: iconSize
-                )
-            case .belowIcon:
-                VStack(spacing: BottomMenuItemPresentation.belowIconTitleSpacing) {
-                    // Fixed square so captions share one baseline whatever the
-                    // symbol's own aspect (flag/person are taller than doc).
-                    BottomMenuIconGlyph(
-                        descriptor: iconDescriptor,
-                        size: min(iconSize, BottomMenuItemPresentation.belowIconGlyphSize)
-                    )
-                    .frame(
-                        width: BottomMenuItemPresentation.belowIconGlyphSize,
-                        height: BottomMenuItemPresentation.belowIconGlyphSize
-                    )
-                    iconTitleText(size: BottomMenuItemPresentation.belowIconTitleFontSize)
-                        .opacity(includesTitle ? 1 : 0)
-                }
-                .offset(y: -BottomMenuItemPresentation.belowIconLift)
-            case .belowIconKeepingLayout:
-                BottomMenuIconGlyph(
-                    descriptor: iconDescriptor,
-                    size: iconSize
-                )
-                .offset(y: -BottomMenuItemPresentation.padTitleIconLift)
-                .overlay {
-                    if includesTitle {
-                        iconTitleText(size: BottomMenuItemPresentation.padTitleFontSize)
-                            .frame(width: BottomMenuItemPresentation.padTitleMaxWidth)
-                            .offset(y: BottomMenuItemPresentation.padTitleCenterOffsetY)
-                    }
-                }
-            }
+            BottomMenuIconGlyph(
+                descriptor: iconDescriptor,
+                size: iconSize
+            )
         } else {
             Text(title)
                 .font(.system(size: fontSize, weight: .semibold))
@@ -3583,7 +3538,6 @@ struct BottomMenuTextButton: View {
     var progressAccessibilityID: String? = nil
     var progressTint: Color? = nil
     var diagnosticSurface: String = "bottom_menu"
-    var titlePlacement: BottomMenuTitlePlacement = .hidden
     let action: () -> Void
 
     @Environment(\.appUILocalization) private var appUILocalization
@@ -3615,8 +3569,7 @@ struct BottomMenuTextButton: View {
                 showsPremiumBadge: showsPremiumBadge,
                 progressFraction: progressFraction,
                 progressAccessibilityID: progressAccessibilityID,
-                progressTint: progressTint,
-                titlePlacement: titlePlacement
+                progressTint: progressTint
             )
             .background {
                 if let backgroundColor {
@@ -3659,8 +3612,7 @@ struct BottomMenuTextButton: View {
 }
 
 extension View {
-    /// UXD015H B1: pointer tooltip (the title) plus the shared "Opens {name}"
-    /// accessibility hint for items that open a popup, list or screen.
+    /// Screen-reader hint for items that open a popup, list or screen.
     @ViewBuilder
     func bottomMenuItemAffordance(
         itemID: BottomMenuItemID,
@@ -3668,13 +3620,11 @@ extension View {
         localization: AppUILocalization
     ) -> some View {
         if BottomMenuNavigationHint.opensDestination(itemID) {
-            self
-                .help(title)
-                .accessibilityHint(
-                    BottomMenuNavigationHint.text(title: title, localization: localization)
-                )
+            self.accessibilityHint(
+                BottomMenuNavigationHint.text(title: title, localization: localization)
+            )
         } else {
-            self.help(title)
+            self
         }
     }
 }

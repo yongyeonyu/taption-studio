@@ -116,6 +116,11 @@ struct KeyboardLifecycleFunctionDiagnosticsSourceTests {
         let allowedOwners: Set<String> = [
             "Taption/UI/Release/GlobalKeyboardShortcutView.swift",
             "Taption/UI/Release/KeyboardRetentionResponderView.swift",
+            // FCK012B414 (1abef49cd) shortcut capture: the Help sheet's private
+            // capture responder takes first responder only while recording a
+            // chord. CODEMAP "App-wide keyboard remapping" and FEATURE_BOUNDARIES
+            // name `KeyboardShortcutsHelpView.swift` as the capture/reset owner.
+            "Taption/UI/Release/KeyboardShortcutsHelpView.swift",
             "Taption/UI/Release/SubtitleMultilineTextInputView.swift",
             "Taption/UI/Release/SubtitleMultilineUITextView.swift",
             "Taption/UX/Release/EditorTextInputNavigationController.swift"

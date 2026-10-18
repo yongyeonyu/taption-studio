@@ -304,6 +304,14 @@ struct TimelineMarkerMemoPopupView: View {
                 editorInterfaceSettings.palette.markerFlagAccent(for: marker.contentKind)
             )
             .frame(width: 30, height: 30)
+            // WCAG 1.4.1 (UXD015H cue 5): the same kind badge as the timeline.
+            .overlay(alignment: .bottomTrailing) {
+                TimelineMarkerKindCueBadge(
+                    kind: marker.contentKind,
+                    color: editorInterfaceSettings.palette.markerFlagAccent(for: marker.contentKind),
+                    size: 6
+                )
+            }
     }
 
     private var markerProjectTimecode: String {

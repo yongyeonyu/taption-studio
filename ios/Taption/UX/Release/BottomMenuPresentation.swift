@@ -108,16 +108,6 @@ nonisolated final class BottomMenuStatusStripPlacementDiagnostics: @unchecked Se
     }
 }
 
-/// Where a bottom-menu item shows its title when it also shows an icon.
-enum BottomMenuTitlePlacement: Equatable {
-    /// Icon only (the title remains the accessibility label).
-    case hidden
-    /// Phone tab bar: icon with the title stacked under it.
-    case belowIcon
-    /// iPad bar: title overlays under the icon without changing layout size.
-    case belowIconKeepingLayout
-}
-
 /// UXD015H B1: one localized template tells a screen-reader or pointer user
 /// that a bottom-menu item opens something. Immediate actions get no hint.
 enum BottomMenuNavigationHint {
@@ -153,27 +143,6 @@ enum BottomMenuItemPresentation {
     static let activeUnderlineHorizontalInset: CGFloat = 6
     static let loweredTextOffsetRatio: CGFloat = 0
     static let mainMenuVerticalCenterRatio: CGFloat = 0.5
-    /// UXD015H B1: the bottom-menu title is no longer dropped when an icon is
-    /// shown. The iPad bar keeps its measured icon-ink geometry, so its caption
-    /// is a layout-neutral overlay (width, spacing and hit targets still come
-    /// from the icon alone) and the icon lifts by `padTitleIconLift` inside the
-    /// 44 pt band to make room.
-    static let titleMinimumScaleFactor: CGFloat = 0.8
-    /// Phone tab bar: the visible band is 44 pt and its bottom 10 pt share the
-    /// home-indicator zone, so the stacked icon + caption is compact (20 pt icon,
-    /// 11 pt S6 caption) and lifts 7.5 pt
-    /// inside the 44 pt hit frame; the frame itself does not move.
-    static let belowIconTitleSpacing: CGFloat = 1
-    static let belowIconGlyphSize: CGFloat = 20
-    static let belowIconTitleFontSize: CGFloat = TaptionTypographyMetrics.metadataFontSize
-    static let belowIconLift: CGFloat = 7.5
-    /// iPad captions use the compact 10 pt token (S7) and a 54 pt frame so the two
-    /// longest English titles ("Video Export", "Auto Caption") fit unabridged;
-    /// neighbour clearance is measured by `UXDC1AffordanceTests`.
-    static let padTitleFontSize: CGFloat = TaptionTypographyMetrics.compactPreviewFontSize
-    static let padTitleMaxWidth: CGFloat = 54
-    static let padTitleIconLift: CGFloat = 7.5
-    static let padTitleCenterOffsetY: CGFloat = 9
     static let exitChromePolicy = "textOnly"
     static let exitButtonRole: ButtonRole? = nil
 

@@ -115,6 +115,43 @@ nonisolated enum BatchCaptionQueueProjectProofs {
         ])
     }
 
+    /// The generation a proof set names (its `generation.json` key). A checkpoint
+    /// copy snapshots exactly this generation, never whatever head the source has
+    /// moved to since the proofs were captured.
+    nonisolated static func provenGenerationID(_ proofs: [String: BatchCaptionQueueFileProof]?) -> UUID? {
+        let suffix = "/" + TaptionFinalierPackageLayout.generationFileName
+        let prefix = "project.finalier/" + TaptionFinalierPackageLayout.generationsDirectoryName + "/"
+        for key in proofs?.keys ?? [:].keys where key.hasPrefix(prefix) && key.hasSuffix(suffix) {
+            let name = String(key.dropFirst(prefix.count).dropLast(suffix.count))
+            if let parsed = TaptionFinalierPackageLayout.parseGenerationDirectoryName(name) {
+                return parsed.generationID
+            }
+        }
+        return nil
+    }
+
+    /// Writes a one-generation snapshot of `project` as `<target>/project.finalier`.
+    /// `target` must not exist; the package I/O target builds the snapshot beside
+    /// it and renames once. Only the generation `proofs` name (or the head) and
+    /// its blobs/managed media are copied, so a snapshot never carries other
+    /// generations, quarantine or staging of the source.
+    nonisolated static func writeSnapshot(
+        of project: URL, to target: URL, proofs: [String: BatchCaptionQueueFileProof]?
+    ) throws {
+        let source = FinalierProjectPaths.canonicalPackageURL(project)
+        let didAccess = source.startAccessingSecurityScopedResource()
+        defer { if didAccess { source.stopAccessingSecurityScopedResource() } }
+        do {
+            _ = try FinalierPackage(url: source).writeGenerationSnapshot(
+                to: target.appendingPathComponent("project.finalier", isDirectory: true),
+                generationID: provenGenerationID(proofs),
+                isCancelled: { false }
+            )
+        } catch FinalierPackageError.conflictHeadNotFound(_) {
+            throw BatchCaptionQueueError.invalidSnapshot
+        }
+    }
+
     nonisolated static func relativeProjectPath(file: URL, directory: URL) throws -> String {
         let root = directory.resolvingSymlinksInPath().standardizedFileURL.path
         let path = file.resolvingSymlinksInPath().standardizedFileURL.path

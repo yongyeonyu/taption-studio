@@ -1,5 +1,4 @@
 import Foundation
-import TaptionCoreEngine
 
 nonisolated struct ProgressiveClipAnalysisBoundaryApplicationResult: Equatable, Sendable {
     let boundaryFrame: Int
@@ -194,7 +193,7 @@ extension ContentViewModel {
             // its clips. This keeps deleted/reordered source spans, clip identities,
             // transitions and manual/silence boundary provenance intact. Keep the
             // batch snapshot alive so completion/cancellation still owns one edit.
-            guard NLEClipTransitionDetailsResolver.validatedIndex(
+            guard NLEClipTransitionEngineAdapter.validatedDetailsIndex(
                 baseline.nleClipTransitionDetails,
                 matching: baseline.nleClipTransitions
             ) != nil else { return false }

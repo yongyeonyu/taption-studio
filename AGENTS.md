@@ -11,6 +11,9 @@
   Preserve source FPS, frame boundaries, subtitle timing and original media.
 - Shipping copy uses the localization catalog with English as its source.
   Korean public releases require authored Korean copy. Use normal Korean spacing.
+- Icon controls stay icon-only: no visible captions, tooltips or helper lines
+  that explain what a button does (bottom menu, tab bar, toolbars). Meaning goes
+  in the accessibility label/hint and in Help, never in on-screen chrome.
 - App UI uses `TaptionThemeKit` semantic/component tokens through app adapters.
   Exact frame/gesture geometry does not belong in the visual token catalog.
 - Publish visible post-cache state before the owning main-actor callback returns.
@@ -45,7 +48,7 @@
 - Keep an approved change set together. Use a PR only when requested or when
   its branch workflow is authorized; do not force an unapproved branch to proceed.
 - Parallelize only independent work with disjoint ownership. Use Luna, never SOL
-  or fast mode. Keep timeline core under one writer. Pass bounded files/goals/
+  or fast mode; Fable 5.1 (`claude-fable-5-1`) is also allowed for agents. Keep timeline core under one writer. Pass bounded files/goals/
   constraints instead of the entire conversation; do not create coordination timers.
 - Freeze participating writers before building. A failed build is retried only
   after its specific cause or prerequisite changes; preserve other sessions' locks.

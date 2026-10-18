@@ -50,7 +50,7 @@ nonisolated enum SilenceCutEditPlanner {
                 }) else { throw SilenceCutEditPlannerError.invalidBoundary }
                 continue
             }
-            guard case let .success(.cutAdded(result)) = NLESingleVideoTrackEngine.apply(
+            guard case let .success(.cutAdded(result)) = NLESingleVideoTrackEngineAdapter.applyPackaged(
                 .addCut(clipID: containing.id, timelineFrame: frame, minimumSideFrames: 1),
                 to: clips,
                 timelineFPS: fps
@@ -82,7 +82,7 @@ nonisolated enum SilenceCutEditPlanner {
         }
         for target in targets {
             try Task.checkCancellation()
-            guard case let .success(.deleted(result)) = NLESingleVideoTrackEngine.apply(
+            guard case let .success(.deleted(result)) = NLESingleVideoTrackEngineAdapter.applyPackaged(
                 .delete(clipID: target.id), to: clips, timelineFPS: fps
             ) else {
                 throw SilenceCutEditPlannerError.invalidDeletion

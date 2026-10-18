@@ -74,10 +74,12 @@ struct PlaybackRefreshClockTests {
 
     @Test func observerIntervalCapsToSourceCadenceWhenSourceFPSIsKnown() {
         // A 29.97 fps source caps the bookkeeping observer at 30 Hz even on a
-        // 120 Hz display, so the interval is 1/60 rather than the display cadence.
+        // 120 Hz display (`observerFPS` pins 30 below), so the interval is 1/30
+        // rather than the display cadence.
         let interval = PlaybackRefreshClock.observerInterval(forSourceFPS: 29.97, displayFPS: 120)
 
-        #expect(abs(interval.seconds - (1.0 / 60.0)) < 0.000001)
+        #expect(abs(interval.seconds - (1.0 / 30.0)) < 0.000001)
+        #expect(abs(interval.seconds - (1.0 / 120.0)) > 0.001)
     }
 
     @Test func observerFPSCapsToSourceCadenceWhenSourceFPSIsKnown() {

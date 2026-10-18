@@ -123,8 +123,9 @@ struct HelpGuideManifestTests {
         for step in pilot {
             #expect(!step.callouts.isEmpty, "\(step.id) has callouts")
             #expect(!step.changeChipSpecs.isEmpty, "\(step.id) has chip specs")
-            #expect(step.beforeImage == nil && step.afterImage == nil)
-            #expect(step.captureStatus == .placeholder)
+            // Captured steps carry both pictures; the rest still carry none.
+            let hasImages = step.beforeImage != nil && step.afterImage != nil
+            #expect(hasImages == (step.captureStatus == .captured), "\(step.id) images follow its status")
             #expect(!HelpGuideChangeChipBuilder.chips(for: step).isEmpty, "\(step.id) yields chips")
         }
     }

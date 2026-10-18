@@ -128,6 +128,7 @@ struct WebVTTParserTests {
             == .malformedCue(line: 6))
         #expect(parse("WEBVTT\n\n00:02.000 --> 00:01.000\nBackwards") == .malformedCue(line: 3))
         #expect(parse("WEBVTT\n\n00:01.000 --> 00:01.000\nZero length") == .malformedCue(line: 3))
+        #expect(parse("WEBVTT\n\n00:00:01.000 -> 00:00:02.000\nTypo arrow") == .malformedCue(line: 3))
         #expect(parse("WEBVTT\n\nNOTE only a note\n") == .noCues)
         #expect(parse("WEBVTT\n\n00:00.000 --> 00:01.000\n<c></c>\n") == .noCues)
     }

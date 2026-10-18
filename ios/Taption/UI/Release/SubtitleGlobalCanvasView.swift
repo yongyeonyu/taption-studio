@@ -539,14 +539,30 @@ struct SubtitleGlobalCanvasView: View, Equatable {
                 height: max(1, bandRect.height - 2)
             )
             context.fill(Path(pole), with: .color(color))
-            // Flag pennant at the top, pointing right.
-            var flag = Path()
+            // Flag pennant at the top, pointing right. WCAG 1.4.1 (UXD015H
+            // cue 5): its shape and a memo dot carry the kind without colour,
+            // from the same policy as the retained clip-lane marker.
             let topY = bandRect.minY + 1.5
-            flag.move(to: CGPoint(x: x + poleWidth / 2, y: topY))
-            flag.addLine(to: CGPoint(x: x + poleWidth / 2 + flagWidth, y: topY + flagHeight / 2))
-            flag.addLine(to: CGPoint(x: x + poleWidth / 2, y: topY + flagHeight))
-            flag.closeSubpath()
-            context.fill(flag, with: .color(color))
+            let pennantRect = CGRect(
+                x: x + poleWidth / 2,
+                y: topY,
+                width: flagWidth,
+                height: flagHeight
+            )
+            context.fill(
+                Path(TimelineMarkerKindCuePolicy.pennantPath(
+                    for: marker.contentKind,
+                    in: pennantRect
+                )),
+                with: .color(color)
+            )
+            if let dotRect = TimelineMarkerKindCuePolicy.memoDotRect(
+                for: marker.contentKind,
+                belowPennant: pennantRect,
+                diameter: max(2, min(4, flagHeight * 0.6))
+            ), dotRect.maxY <= bandRect.maxY {
+                context.fill(Path(ellipseIn: dotRect), with: .color(color))
+            }
         }
     }
 

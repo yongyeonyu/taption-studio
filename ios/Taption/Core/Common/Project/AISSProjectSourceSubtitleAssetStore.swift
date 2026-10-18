@@ -23,7 +23,8 @@ import TaptionFileSupportKit
 /// incremental and expensive, so throwing away a half-finished pass on quit
 /// would make the background fill restart from zero on every reopen.
 ///
-/// Layout inside `<project>.assets/` (digest = `fingerprintDigest(sourceKey)`):
+/// Layout inside the app-private working set (`FinalierProjectPaths.workingDirectory`,
+/// published as blobs of the next `.finalier` generation; digest = `fingerprintDigest(sourceKey)`):
 /// - `source-subtitles-<digest>.json` + `.manifest.json`
 /// - `source-subtitle-overlay-<digest>.json` + `.manifest.json`
 ///

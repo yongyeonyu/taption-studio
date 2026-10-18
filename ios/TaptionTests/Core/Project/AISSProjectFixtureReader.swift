@@ -1,5 +1,10 @@
+// Test-only fixture reader for the legacy desktop `.aissproj` JSON. Production
+// FINALiER never opens this format (PKG015F504); the graph-snapshot and field
+// mapping suites keep their JSON fixtures by mapping them through this reader
+// into `AISSProjectMappedFields`.
 import Foundation
 import TaptionProjectFormatKit
+@testable import Taption
 
 nonisolated enum AISSProjectReaderError: Error, Equatable {
     case invalidJSON
@@ -120,21 +125,6 @@ nonisolated struct AISSProjectClip: Equatable, Sendable {
     /// doc with no `source_instance_id` key decodes to `nil`, letting the field
     /// mapper apply the deterministic same-file-collapse fallback.
     let sourceInstanceID: String?
-}
-
-nonisolated enum AISSProjectCutBoundaryKind: String, Codable, Equatable, Sendable {
-    case exact = "cut_exact"
-    case detected = "cut_detected"
-}
-
-nonisolated struct AISSProjectCutBoundary: Codable, Equatable, Sendable {
-    let frame: Int
-    let time: TimeInterval
-    let fps: Double
-    let kind: AISSProjectCutBoundaryKind
-    let source: String
-    let detector: String
-    let status: String
 }
 
 nonisolated struct AISSProjectSubtitles: Equatable, Sendable {
@@ -672,6 +662,435 @@ private extension String {
     /// reads as "no stored lineage", so the field mapper applies the legacy
     /// deterministic fallback rather than treating "" as a real token.
     nonisolated var nilIfEmptyInstanceID: String? {
+        isEmpty ? nil : self
+    }
+}
+
+// MARK: - Field mapper (fixture -> AISSProjectMappedFields)
+
+extension AISSProjectDocument {
+    nonisolated func mappedFields() -> AISSProjectMappedFields {
+        AISSProjectFieldMapper.map(self)
+    }
+}
+
+private nonisolated enum AISSProjectFieldMapper {
+    static func map(_ document: AISSProjectDocument) -> AISSProjectMappedFields {
+        let fps = primaryFPS(in: document)
+        let rawDuration = firstPositive(
+            document.timeline.totalDuration,
+            document.timeline.clips.map(\.timelineEnd).max() ?? 0,
+            document.video.duration
+        )
+        let totalFrames = firstPositiveInt(
+            document.timeline.totalFrames,
+            document.video.totalFrames,
+            document.timeline.clips.map(\.timelineEndFrame).max() ?? 0,
+            frame(for: rawDuration, fps: fps)
+        )
+        let totalDuration = rawDuration > 0 ? rawDuration : time(for: totalFrames, fps: fps)
+        let mappedClips = document.timeline.clips.enumerated().map { offset, clip in
+            mappedClip(clip, orderFallback: offset, document: document, projectFPS: fps)
+        }
+        let photoLibraryVideoIdentifier = photoLibraryIdentifier(for: document)
+        let primaryMediaURL = resolvedPrimaryMediaURL(
+            for: document,
+            photoLibraryVideoIdentifier: photoLibraryVideoIdentifier
+        )
+        let mediaAsset = mediaAsset(for: document, primaryMediaURL: primaryMediaURL)
+        let playheadFrame = clamped(
+            frame(for: document.editorState.lastPlayhead ?? 0, fps: fps),
+            lower: 0,
+            upper: max(0, totalFrames)
+        )
+
+        return AISSProjectMappedFields(
+            sourceURL: document.sourceURL,
+            title: title(for: document),
+            storageSchema: document.storageSchema,
+            mode: document.mode,
+            primaryFPS: fps,
+            frameDuration: FrameTimeQuantizer.frameDurationSeconds(fps: fps),
+            totalFrames: totalFrames,
+            totalDuration: totalDuration,
+            mediaAsset: mediaAsset,
+            photoLibraryVideoIdentifier: photoLibraryVideoIdentifier,
+            clips: mappedClips,
+            selectedNLEClipID: selectedNLEClipID(in: document, mappedClips: mappedClips),
+            videoCanvasDisplaySettings: document.editorState.videoCanvasDisplaySettings,
+            cutBoundaries: sortedCutBoundaries(document.cutBoundaries + document.provisionalCutBoundaries),
+            markers: document.markers.sorted { $0.frame < $1.frame },
+            timelineState: TimelineState(
+                playheadTime: time(for: playheadFrame, fps: fps),
+                visibleStartTime: 0,
+                visibleDuration: totalDuration,
+                zoomScale: 1,
+                selectedSegmentIDs: []
+            ),
+            subtitleStorage: subtitleStorage(for: document),
+            subtitleSRTPath: subtitleSRTPath(for: document),
+            subtitleSegmentCount: subtitleSegmentCount(for: document),
+            assetBaseURL: document.assetStorage.flatMap { resolvedURL(for: $0.baseDir, document: document) },
+            editableFinalTrack: editableFinalTrack(for: document),
+            referenceTextTracks: referenceTextTracks(for: document),
+            editorMediaURLs: document.editorState.mediaFiles.compactMap { resolvedURL(for: $0, document: document) },
+            lastPlayheadFrame: playheadFrame
+        )
+    }
+
+    private static func mappedClip(
+        _ clip: AISSProjectClip,
+        orderFallback: Int,
+        document: AISSProjectDocument,
+        projectFPS: Double
+    ) -> AISSProjectMappedClip {
+        let fps = normalizedFPS(clip.fps, fallback: projectFPS)
+        let startFrame = clip.timelineStartFrame >= 0
+            ? clip.timelineStartFrame
+            : frame(for: clip.timelineStart, fps: projectFPS)
+        let derivedEndFrame = frame(for: clip.timelineEnd, fps: projectFPS)
+        let rawEndFrame = clip.timelineEndFrame > startFrame ? clip.timelineEndFrame : derivedEndFrame
+        let endFrame = max(startFrame + 1, rawEndFrame)
+        let sourceStartFrame = clip.sourceStartFrame >= 0
+            ? clip.sourceStartFrame
+            : max(0, frame(for: clip.sourceStart, fps: fps))
+        let frameCountFromExplicitRange = clip.sourceEndFrame > sourceStartFrame
+            ? clip.sourceEndFrame - sourceStartFrame
+            : 0
+        let sourceFrameCount = clip.sourceFrameCount > 0
+            ? clip.sourceFrameCount
+            : max(frameCountFromExplicitRange, max(0, frame(for: clip.sourceDuration, fps: fps)))
+        let sourceDuration = clip.sourceDuration > 0
+            ? clip.sourceDuration
+            : time(for: sourceFrameCount, fps: fps)
+        let sourceEndFrame = clip.sourceEndFrame > sourceStartFrame
+            ? clip.sourceEndFrame
+            : sourceStartFrame + sourceFrameCount
+        let sourceStart = clip.sourceStart > 0
+            ? clip.sourceStart
+            : time(for: sourceStartFrame, fps: fps)
+        let sourceEnd = clip.sourceEnd > sourceStart
+            ? clip.sourceEnd
+            : sourceStart + sourceDuration
+        let sourceMediaFrameCount = clip.sourceMediaFrameCount > 0
+            ? clip.sourceMediaFrameCount
+            : max(sourceEndFrame, sourceFrameCount)
+        let sourceMediaDuration = clip.sourceMediaDuration > 0
+            ? clip.sourceMediaDuration
+            : max(sourceEnd, time(for: sourceMediaFrameCount, fps: fps))
+        let url = resolvedURL(for: clip.sourcePath, document: document)
+
+        return AISSProjectMappedClip(
+            id: clip.id.isEmpty ? "clip_\(orderFallback + 1)" : clip.id,
+            timelineTrackID: clip.timelineTrackID.isEmpty ? "video_track_0" : clip.timelineTrackID,
+            timelineTrackType: clip.timelineTrackType.isEmpty ? "video" : clip.timelineTrackType,
+            timelineTrackOrder: clip.timelineTrackOrder,
+            order: clip.order > 0 ? clip.order : orderFallback,
+            kind: mediaKind(from: clip.type),
+            sourceURL: url,
+            displayName: displayName(for: url, fallbackPath: clip.sourcePath),
+            timelineStartFrame: startFrame,
+            timelineEndFrame: endFrame,
+            timelineStart: time(for: startFrame, fps: projectFPS),
+            timelineEnd: time(for: endFrame, fps: projectFPS),
+            sourceFrameCount: sourceFrameCount,
+            sourceDuration: sourceDuration,
+            sourceStartFrame: sourceStartFrame,
+            sourceEndFrame: sourceEndFrame,
+            sourceStart: sourceStart,
+            sourceEnd: sourceEnd,
+            sourceMediaFrameCount: sourceMediaFrameCount,
+            sourceMediaDuration: sourceMediaDuration,
+            fps: fps,
+            sourceSize: sourceSize(width: clip.width, height: clip.height),
+            sourceInstanceID: clip.sourceInstanceID
+        )
+    }
+
+    private static func sortedCutBoundaries(_ boundaries: [AISSProjectCutBoundary]) -> [AISSProjectCutBoundary] {
+        guard boundaries.count > 1 else { return boundaries }
+        return boundaries.sorted { lhs, rhs in
+            if lhs.frame == rhs.frame {
+                return lhs.kind == .exact && rhs.kind != .exact
+            }
+            return lhs.frame < rhs.frame
+        }
+    }
+
+    private static func selectedNLEClipID(
+        in document: AISSProjectDocument,
+        mappedClips: [AISSProjectMappedClip]
+    ) -> String? {
+        guard let selectedID = document.editorState.selectedNLEClipID,
+              mappedClips.contains(where: { $0.id == selectedID }) else {
+            return nil
+        }
+        return selectedID
+    }
+
+    private static func editableFinalTrack(for document: AISSProjectDocument) -> AISSProjectResolvedTextTrack? {
+        document.editableFinalTrack.map {
+            resolvedTextTrack(key: $0.key, track: $0, role: .editable, document: document)
+        }
+    }
+
+    private static func referenceTextTracks(for document: AISSProjectDocument) -> [AISSProjectResolvedTextTrack] {
+        let editablePath = document.editableFinalTrack?.path.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let candidates = Array(document.subtitles.externalTracks) + Array(document.editorState.sttExternalTracks)
+        var seen: Set<String> = []
+        var tracks: [AISSProjectResolvedTextTrack] = []
+
+        for (key, track) in candidates.sorted(by: compareTextTracks) {
+            guard !isEditableFinalTrack(key: key, track: track, editablePath: editablePath) else { continue }
+            let identity = textTrackIdentity(key: key, track: track)
+            guard !seen.contains(identity) else { continue }
+            seen.insert(identity)
+            tracks.append(resolvedTextTrack(key: key, track: track, role: .reference, document: document))
+        }
+        return tracks
+    }
+
+    private static func resolvedTextTrack(
+        key: String,
+        track: AISSProjectTextTrack,
+        role: AISSProjectTextTrackRole,
+        document: AISSProjectDocument
+    ) -> AISSProjectResolvedTextTrack {
+        AISSProjectResolvedTextTrack(
+            key: track.key.isEmpty ? key : track.key,
+            source: track.source.isEmpty ? key : track.source,
+            role: role,
+            path: track.path,
+            url: resolvedURL(for: track.path, document: document),
+            format: track.format.isEmpty ? "srt" : track.format,
+            segmentCount: track.segmentCount,
+            signature: track.signature
+        )
+    }
+
+    private static func mediaAsset(
+        for document: AISSProjectDocument,
+        primaryMediaURL: URL?
+    ) -> MediaAsset? {
+        guard let url = primaryMediaURL else { return nil }
+        return MediaAsset(
+            kind: mediaKind(from: document.video.mediaKind),
+            url: url,
+            displayName: displayName(
+                for: url,
+                fallbackPath: document.video.displayName.nilIfEmpty ?? document.video.primaryPath
+            ),
+            duration: document.video.duration > 0 ? document.video.duration : nil,
+            sourceSize: sourceSize(width: document.video.width, height: document.video.height)
+        )
+    }
+
+    private static func resolvedPrimaryMediaURL(
+        for document: AISSProjectDocument,
+        photoLibraryVideoIdentifier: String?
+    ) -> URL? {
+        if let photoLibraryVideoIdentifier,
+           let url = photoLibraryURL(for: photoLibraryVideoIdentifier) {
+            return url
+        }
+        if let url = resolvedURL(for: document.video.primaryPath, document: document) {
+            return url
+        }
+        if let firstPath = document.timeline.clips.first?.sourcePath {
+            return resolvedURL(for: firstPath, document: document)
+        }
+        return document.editorState.mediaFiles.compactMap { resolvedURL(for: $0, document: document) }.first
+    }
+
+    private static func photoLibraryIdentifier(for document: AISSProjectDocument) -> String? {
+        let explicitSource = document.video.mediaSource
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        let explicitID = document.video.photoLibraryIdentifier
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .nilIfEmpty
+        if explicitSource == "photo_library", let explicitID {
+            return explicitID
+        }
+        if let explicitID {
+            return explicitID
+        }
+        if let url = resolvedURL(for: document.video.primaryPath, document: document),
+           url.scheme?.lowercased() == "ph" {
+            return photoLibraryIdentifier(from: url)
+        }
+        return nil
+    }
+
+    private static func photoLibraryURL(for identifier: String) -> URL? {
+        // DEX-184: encode the identifier into the URL *path* (`ph:///…`, empty
+        // authority) so iOS host case-folding cannot corrupt the case-sensitive
+        // uppercase UUID; `.alphanumerics` keeps the whole id as one path token.
+        let encoded = identifier.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? identifier
+        return URL(string: "ph:///\(encoded)")
+    }
+
+    private static func photoLibraryIdentifier(from url: URL) -> String? {
+        guard url.scheme?.lowercased() == "ph" else { return nil }
+        let prefix = "ph://"
+        var raw = url.absoluteString.hasPrefix(prefix)
+            ? String(url.absoluteString.dropFirst(prefix.count))
+            : "\(url.host ?? "")\(url.path)"
+        if raw.hasPrefix("/") { raw.removeFirst() }   // ph:/// path separator, not part of the id
+        let decoded = raw.removingPercentEncoding ?? raw
+        return decoded.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
+    }
+
+    private static func resolvedURL(for path: String, document: AISSProjectDocument) -> URL? {
+        document.resolvedURL(for: path.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    private static func title(for document: AISSProjectDocument) -> String {
+        if !document.projectName.isEmpty {
+            return document.projectName
+        }
+        return document.sourceURL?.deletingPathExtension().lastPathComponent ?? ""
+    }
+
+    private static func subtitleStorage(for document: AISSProjectDocument) -> String {
+        if !document.subtitles.storage.isEmpty {
+            return document.subtitles.storage
+        }
+        return document.editorState.subtitleStorage
+    }
+
+    private static func subtitleSRTPath(for document: AISSProjectDocument) -> String {
+        if !document.subtitles.srtPath.isEmpty {
+            return document.subtitles.srtPath
+        }
+        return document.editorState.subtitleSRTPath
+    }
+
+    private static func subtitleSegmentCount(for document: AISSProjectDocument) -> Int {
+        if document.subtitles.segmentCount > 0 {
+            return document.subtitles.segmentCount
+        }
+        return document.editorState.subtitleSegmentCount
+    }
+
+    private static func primaryFPS(in document: AISSProjectDocument) -> Double {
+        if let clipFPS = document.timeline.clips.map(\.fps).first(where: { $0 > 0 }) {
+            return normalizedFPS(clipFPS)
+        }
+        if document.timeline.primaryFPS > 0 {
+            return normalizedFPS(document.timeline.primaryFPS)
+        }
+        if document.video.primaryFPS > 0 {
+            return normalizedFPS(document.video.primaryFPS)
+        }
+        if let assetFPS = document.assetStorage?.primaryFPS, assetFPS > 0 {
+            return normalizedFPS(assetFPS)
+        }
+        return 30
+    }
+
+    private static func mediaKind(from raw: String) -> MediaAssetKind {
+        switch raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "video", "movie":
+            return .video
+        case "audio", "m4a", "wav", "mp3":
+            return .audio
+        case "subtitle", "srt":
+            return .subtitle
+        default:
+            return .unknown
+        }
+    }
+
+    private static func sourceSize(width: Int, height: Int) -> CGSize? {
+        guard width > 0, height > 0 else { return nil }
+        return CGSize(width: width, height: height)
+    }
+
+    private static func displayName(for url: URL?, fallbackPath: String) -> String {
+        let fallbackName = URL(fileURLWithPath: fallbackPath).lastPathComponent
+        if url?.scheme?.lowercased() == "ph", !fallbackName.isEmpty {
+            return fallbackName
+        }
+        if let url, !url.lastPathComponent.isEmpty {
+            return url.lastPathComponent
+        }
+        return fallbackName
+    }
+
+    private static func isEditableFinalTrack(
+        key: String,
+        track: AISSProjectTextTrack,
+        editablePath: String?
+    ) -> Bool {
+        let loweredKey = key.lowercased()
+        let loweredTrackKey = track.key.lowercased()
+        let loweredSource = track.source.lowercased()
+        let loweredPath = track.path.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return loweredKey == "final"
+            || loweredTrackKey == "final"
+            || loweredSource == "final"
+            || (!loweredPath.isEmpty && loweredPath == editablePath)
+    }
+
+    private nonisolated static func compareTextTracks(
+        _ lhs: (key: String, value: AISSProjectTextTrack),
+        _ rhs: (key: String, value: AISSProjectTextTrack)
+    ) -> Bool {
+        let leftRank = textTrackRank(key: lhs.key, track: lhs.value)
+        let rightRank = textTrackRank(key: rhs.key, track: rhs.value)
+        if leftRank != rightRank {
+            return leftRank < rightRank
+        }
+        return lhs.key.localizedStandardCompare(rhs.key) == .orderedAscending
+    }
+
+    private nonisolated static func textTrackRank(key: String, track: AISSProjectTextTrack) -> Int {
+        let source = (track.source.isEmpty ? key : track.source).uppercased()
+        if source.contains("STT1") { return 10 }
+        if source.contains("STT2") { return 20 }
+        if source.contains("FINAL") { return 0 }
+        return 100
+    }
+
+    private static func textTrackIdentity(key: String, track: AISSProjectTextTrack) -> String {
+        let path = track.path.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if !path.isEmpty {
+            return "path:\(path)"
+        }
+        let source = track.source.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return "source:\(source.isEmpty ? key.lowercased() : source)"
+    }
+
+    private static func firstPositive(_ values: TimeInterval...) -> TimeInterval {
+        values.first(where: { $0 > 0 }) ?? 0
+    }
+
+    private static func firstPositiveInt(_ values: Int...) -> Int {
+        values.first(where: { $0 > 0 }) ?? 0
+    }
+
+    private static func frame(for time: TimeInterval, fps: Double) -> Int {
+        guard time.isFinite, time > 0 else { return 0 }
+        return FrameTimeQuantizer.frame(for: time, fps: fps, mode: .nearest)
+    }
+
+    private static func time(for frame: Int, fps: Double) -> TimeInterval {
+        guard frame > 0 else { return 0 }
+        return FrameTimeQuantizer.time(for: frame, fps: fps)
+    }
+
+    private static func normalizedFPS(_ fps: Double, fallback: Double = 30) -> Double {
+        FrameTimeQuantizer.normalizeFPS(fps > 0 ? fps : fallback)
+    }
+
+    private static func clamped(_ value: Int, lower: Int, upper: Int) -> Int {
+        min(max(value, lower), upper)
+    }
+}
+
+private extension String {
+    nonisolated var nilIfEmpty: String? {
         isEmpty ? nil : self
     }
 }

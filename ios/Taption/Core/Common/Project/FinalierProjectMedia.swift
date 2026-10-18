@@ -141,6 +141,16 @@ nonisolated enum FinalierMediaCatalogBuilder {
             let attributes = try? fileManager.attributesOfItem(atPath: path)
             let size: Int64? = (attributes?[.size] as? NSNumber)?.int64Value
             let existing = previousByPath[path]
+            if let existing, existing.mode == .managed,
+               let managedURL = FinalierProjectPaths.managedMediaURL(packageURL: packageURL, record: existing),
+               fileManager.fileExists(atPath: managedURL.path) {
+                // Consolidated, but the editor still references the original
+                // path (it reopens after the media generation). Keep the
+                // managed record; never re-mint it as external.
+                records.append(withClipMetadata(existing, clip: clip))
+                ids[path] = existing.mediaID
+                continue
+            }
             if let existing, existing.mode == .external,
                size == nil || size == existing.byteSize {
                 // Unchanged (or temporarily unreadable): keep the record and its
@@ -217,7 +227,7 @@ nonisolated enum FinalierMediaCatalogBuilder {
         )
     }
 
-    private static func fingerprint(at url: URL, size: Int64) -> TaptionFinalierMediaFingerprint? {
+    static func fingerprint(at url: URL, size: Int64) -> TaptionFinalierMediaFingerprint? {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? handle.close() }
         let sample = TaptionFinalierMediaFingerprint.sampleLength

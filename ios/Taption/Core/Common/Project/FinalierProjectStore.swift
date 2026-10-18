@@ -8,7 +8,9 @@ import TaptionProjectFormatKit
 /// Per-project-identity serialization and the few facts a session needs between
 /// operations (last media catalog, browser memo). One lock per `projectID`
 /// serializes open materialization and publication, so autosave and explicit
-/// Save never interleave.
+/// Save never interleave. Session facts are keyed by identity AND package
+/// location: a checkpoint/Files copy shares the `projectID` but must never
+/// feed its (older) catalog or memo into the original's next save.
 nonisolated final class FinalierProjectRegistry: @unchecked Sendable {
     static let shared = FinalierProjectRegistry()
 
@@ -18,9 +20,19 @@ nonisolated final class FinalierProjectRegistry: @unchecked Sendable {
         var headGenerationID: UUID?
     }
 
+    struct Key: Hashable, Sendable {
+        let projectID: UUID
+        let location: String
+
+        init(projectID: UUID, packageURL: URL) {
+            self.projectID = projectID
+            self.location = FinalierProjectPaths.locationKey(packageURL)
+        }
+    }
+
     private let lock = NSLock()
     private var locks: [UUID: NSRecursiveLock] = [:]
-    private var states: [UUID: State] = [:]
+    private var states: [Key: State] = [:]
 
     func serialize<T>(_ projectID: UUID, _ body: () throws -> T) rethrows -> T {
         lock.lock()
@@ -37,24 +49,27 @@ nonisolated final class FinalierProjectRegistry: @unchecked Sendable {
         return try body()
     }
 
-    func state(for projectID: UUID) -> State {
+    func state(for key: Key) -> State {
         lock.lock()
         defer { lock.unlock() }
-        return states[projectID] ?? State()
+        return states[key] ?? State()
     }
 
-    func update(_ projectID: UUID, _ mutate: (inout State) -> Void) {
+    func update(_ key: Key, _ mutate: (inout State) -> Void) {
         lock.lock()
         defer { lock.unlock() }
-        var state = states[projectID] ?? State()
+        var state = states[key] ?? State()
         mutate(&state)
-        states[projectID] = state
+        states[key] = state
     }
 
+    /// Drops every location's state for the identity (project deleted).
     func forget(_ projectID: UUID) {
         lock.lock()
         defer { lock.unlock() }
-        states[projectID] = nil
+        for key in states.keys where key.projectID == projectID {
+            states[key] = nil
+        }
     }
 }
 
@@ -126,6 +141,12 @@ nonisolated enum FinalierProjectStore {
         (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String) ?? "0"
     }
 
+#if DEBUG
+    /// Test seam: observes the thread `publish` runs on (the editor must keep
+    /// blob hashing and fsync off the main actor).
+    nonisolated(unsafe) static var publishThreadObserver: (@Sendable (_ isMainThread: Bool) -> Void)?
+#endif
+
     // MARK: Coordination
 
     private static func coordinated<T>(
@@ -181,6 +202,9 @@ nonisolated enum FinalierProjectStore {
         let didAccess = packageURL.startAccessingSecurityScopedResource()
         defer { if didAccess { packageURL.stopAccessingSecurityScopedResource() } }
         let projectID = FinalierProjectPaths.projectID(for: packageURL)
+#if DEBUG
+        publishThreadObserver?(Thread.isMainThread)
+#endif
         return try FinalierProjectRegistry.shared.serialize(projectID) {
             try coordinated(writing: packageURL) {
                 try publishLocked(
@@ -214,7 +238,8 @@ nonisolated enum FinalierProjectStore {
         }
 
         // Previous media catalog and memo, so media ids and the memo survive saves.
-        var registryState = FinalierProjectRegistry.shared.state(for: projectID)
+        let registryKey = FinalierProjectRegistry.Key(projectID: projectID, packageURL: packageURL)
+        var registryState = FinalierProjectRegistry.shared.state(for: registryKey)
         if packageExists, registryState.catalog == nil || registryState.memo == nil,
            let head = lightHead(of: packageURL) {
             if registryState.catalog == nil { registryState.catalog = head.catalog }
@@ -308,7 +333,7 @@ nonisolated enum FinalierProjectStore {
             ).result
         }
         FinalierProjectPaths.discardPendingProjectID(for: packageURL)
-        FinalierProjectRegistry.shared.update(projectID) {
+        FinalierProjectRegistry.shared.update(registryKey) {
             $0.catalog = mediaResult.catalog
             $0.memo = .some(memo)
             $0.headGenerationID = result.generation.generationID
@@ -354,7 +379,8 @@ nonisolated enum FinalierProjectStore {
     /// returned for the caller to surface once.
     static func open(
         url: URL,
-        environment: FinalierPackageEnvironment = FinalierPackageEnvironment()
+        environment: FinalierPackageEnvironment = FinalierPackageEnvironment(),
+        fileManager: FileManager = .default
     ) throws -> FinalierOpenedProject {
         let packageURL = FinalierProjectPaths.canonicalPackageURL(url)
         let didAccess = packageURL.startAccessingSecurityScopedResource()
@@ -371,7 +397,8 @@ nonisolated enum FinalierProjectStore {
                     package: package,
                     projectID: projectID,
                     generation: opened.head.generation,
-                    translationsData: decoded.translationsData
+                    translationsData: decoded.translationsData,
+                    fileManager: fileManager
                 )
                 let analysis = try? readBlob(
                     FinalierProjectPaths.speechTimelineAnalysisRole,
@@ -393,7 +420,9 @@ nonisolated enum FinalierProjectStore {
                     if let resolvedURL = resolution.url { urls[id] = resolvedURL }
                     if resolution.needsRelink { unresolved.insert(id) }
                 }
-                FinalierProjectRegistry.shared.update(projectID) {
+                FinalierProjectRegistry.shared.update(
+                    FinalierProjectRegistry.Key(projectID: projectID, packageURL: packageURL)
+                ) {
                     $0.catalog = decoded.mediaCatalog
                     $0.memo = .some(decoded.settings.browserMemo)
                     $0.headGenerationID = opened.head.generation.generationID
@@ -455,9 +484,9 @@ nonisolated enum FinalierProjectStore {
         package: FinalierPackage,
         projectID: UUID,
         generation: TaptionFinalierGeneration,
-        translationsData: Data
+        translationsData: Data,
+        fileManager: FileManager
     ) throws {
-        let fileManager = FileManager.default
         let target = FinalierProjectPaths.workingDirectory(forProjectID: projectID, packageURL: package.url)
         let staging = target.deletingLastPathComponent()
             .appendingPathComponent(".\(target.lastPathComponent).new-\(UUID().uuidString)", isDirectory: true)
@@ -485,8 +514,19 @@ nonisolated enum FinalierProjectStore {
             excluded.isExcludedFromBackup = true
             var stagingURL = staging
             try? stagingURL.setResourceValues(excluded)
-            try? fileManager.removeItem(at: target)
-            try fileManager.moveItem(at: staging, to: target)
+            // Swap: the old set is parked beside the new one and removed only
+            // after the new one is in place, so a failed move keeps it.
+            let previous = target.deletingLastPathComponent()
+                .appendingPathComponent(".\(target.lastPathComponent).old-\(UUID().uuidString)", isDirectory: true)
+            let hadPrevious = fileManager.fileExists(atPath: target.path)
+            if hadPrevious { try fileManager.moveItem(at: target, to: previous) }
+            do {
+                try fileManager.moveItem(at: staging, to: target)
+            } catch {
+                if hadPrevious { try? fileManager.moveItem(at: previous, to: target) }
+                throw error
+            }
+            if hadPrevious { try? fileManager.removeItem(at: previous) }
         } catch {
             try? fileManager.removeItem(at: staging)
             throw error
@@ -718,7 +758,9 @@ nonisolated enum FinalierProjectStore {
                 let result = try package.publish(
                     FinalierGenerationInput(document: document, blobs: blobs, appBuild: appBuild)
                 )
-                FinalierProjectRegistry.shared.update(projectID) {
+                FinalierProjectRegistry.shared.update(
+                    FinalierProjectRegistry.Key(projectID: projectID, packageURL: packageURL)
+                ) {
                     $0.memo = .some(normalized)
                     $0.headGenerationID = result.generation.generationID
                 }

@@ -117,6 +117,15 @@ nonisolated enum NLEClipTransitionProjectionSnapshotResolver {
 nonisolated enum NLEClipTransitionEngineAdapter {
     typealias Transition = NLEClipTransition
 
+    /// Adapter seam for app callers outside `Core/Engine` that only need the
+    /// package's canonical pair-index validation.
+    nonisolated static func validatedDetailsIndex(
+        _ details: [NLEClipTransitionDetails],
+        matching transitions: [NLEClipTransition]
+    ) -> [NLEClipTransitionPair: NLEClipTransitionDetails]? {
+        NLEClipTransitionDetailsResolver.validatedIndex(details, matching: transitions)
+    }
+
     nonisolated static func projection(
         clips: [AISSProjectMappedClip],
         transitions: [NLEClipTransition]

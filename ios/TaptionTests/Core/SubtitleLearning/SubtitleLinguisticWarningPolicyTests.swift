@@ -1,6 +1,7 @@
 import Foundation
 import TaptionSubtitleLearningKit
 import Testing
+import UIKit
 @testable import Taption
 
 /// Owner (build 38): 끝말 잘림/어색, 맞춤법 틀림, 단어 이상 in the subtitle row
@@ -202,6 +203,55 @@ struct SubtitleLinguisticWarningPolicyTests {
         )
     }
 
+    // MARK: - Korean dictionary gate (pure, OS-independent)
+
+    @Test func hangulDictionarySuspectSurvivesOnlyAsAWholeSyllableWord() {
+        let text = "학꾜 갔슴니다 ㅋㅋ 가"
+        #expect(
+            Policy.dictionarySpellingSuspects(["학꾜", "갔슴니다", "ㅋㅋ", "가"], in: text)
+                == ["학꾜", "갔슴니다"]
+        )
+    }
+
+    @Test func hangulDictionarySuspectEndingInAParticleIsNotAVerdict() {
+        // Rule 4: an unknown stem plus a valid particle is an inflected form.
+        let text = "학꾜에서 학꾜를 학꾜 왔어요"
+        #expect(Policy.dictionarySpellingSuspects(["학꾜에서", "학꾜를"], in: text).isEmpty)
+        #expect(Policy.dictionarySpellingSuspects(["학꾜"], in: text) == ["학꾜"])
+        // A word that *is* a particle never counts as a misspelling either.
+        #expect(Policy.dictionarySpellingSuspects(["에서"], in: "에서 왔어요").isEmpty)
+    }
+
+    @Test func hangulDictionarySuspectMustBeAWholeEojeol() {
+        // Rule 3: a checker range covering only part of an 어절 is ignored.
+        #expect(Policy.dictionarySpellingSuspects(["갔슴"], in: "갔슴니다").isEmpty)
+        #expect(Policy.dictionarySpellingSuspects(["갔슴니다"], in: "갔슴니다.") == ["갔슴니다"])
+    }
+
+    @Test func hangulDictionarySuspectDoesNotDuplicateAConfusable() {
+        // Rule 5: `.koreanConfusable` already reports this on the same row.
+        #expect(Policy.dictionarySpellingSuspects(["됬어요"], in: "됬어요").isEmpty)
+    }
+
+    @Test func hangulDictionarySuspectRespectsTheSyllableWindowAndScript() {
+        let long = String(repeating: "가", count: 8)
+        let text = "\(long) 가나다라마바사 학꾜1 학꾜abc"
+        #expect(Policy.dictionarySpellingSuspects([long, "학꾜1", "학꾜abc"], in: text).isEmpty)
+        #expect(Policy.dictionarySpellingSuspects(["가나다라마바사"], in: text) == ["가나다라마바사"])
+    }
+
+    @Test func hangulDictionarySuspectIsComposedBeforeGating() {
+        // Conjoining jamo (NFD) in the checker's word and in the caption both
+        // collapse to the same precomposed syllables.
+        let decomposed = "학꾜".decomposedStringWithCanonicalMapping
+        // `String ==` is canonically equivalent, so prove the fixture is NFD by
+        // scalar count (2 syllables -> 5 conjoining jamo).
+        #expect(decomposed.unicodeScalars.count == 5)
+        #expect(Policy.dictionarySpellingSuspects([decomposed], in: decomposed).first?.unicodeScalars.count == 2)
+        #expect(Policy.dictionarySpellingSuspects([decomposed], in: decomposed) == ["학꾜"])
+        #expect(Policy.dictionarySpellingSuspects([decomposed], in: "학꾜") == ["학꾜"])
+    }
+
     // MARK: - Rule isolation
 
     @Test func eachRuleOnlyProducesItsOwnFamily() {
@@ -325,20 +375,68 @@ struct SubtitleLinguisticWarningPolicyTests {
 
     // MARK: - Capability and cost
 
-    /// Honest capability record, not an aspiration: iOS ships no Korean,
-    /// Japanese or Chinese `UITextChecker` dictionary, so the dictionary half of
-    /// 맞춤법 covers English and the other shipped languages only, and Korean
-    /// orthography is served by the deterministic rule set instead.
-    @Test func koreanHasNoOnDeviceSpellCheckDictionary() async {
-        let english = await SpellCheckStage.hasDictionary(for: "eng")
+    /// Capability is read from the OS, never pinned: Korean is absent from
+    /// `UITextChecker.availableLanguages` up to iOS 26 and present from iOS 27.
+    /// Both branches are legitimate on a simulator, so every assertion below
+    /// is conditioned on the runtime answer rather than on an OS version.
+    @Test func koreanDictionaryAvailabilityFollowsTheOS() async {
         let korean = await SpellCheckStage.hasDictionary(for: "kor")
-        let koreanSuspects = await SpellCheckStage.suspectedWords(
-            in: "됬어요 학꾜에 갔슴니다",
-            language: "kor"
-        )
-        #expect(english)
-        #expect(korean == false)
-        #expect(koreanSuspects.isEmpty)
+        let description = await SpellCheckStage.availabilityDescription(for: "kor")
+        let listed = await MainActor.run {
+            UITextChecker.availableLanguages.contains { language in
+                language.replacingOccurrences(of: "_", with: "-")
+                    .split(separator: "-", maxSplits: 1).first.map(String.init)?
+                    .caseInsensitiveCompare("ko") == .orderedSame
+            }
+        }
+        #expect(korean == listed)
+        #expect(description.hasPrefix("available:") == listed)
+    }
+
+    /// Unavailable dictionary: no spell warnings and no crash; the rule set is
+    /// the whole 맞춤법 coverage. Available dictionary: a misspelled Hangul
+    /// fixture is flagged exactly when the dictionary says so, and the policy
+    /// gate never adds a word the dictionary did not flag.
+    @Test func koreanDictionaryIsUsedExactlyWhenTheOSHasOne() async {
+        let text = "학꾜에 갔슴니다"
+        let korean = await SpellCheckStage.hasDictionary(for: "kor")
+        let raw = await SpellCheckStage.suspectedWords(in: text, language: "kor")
+        let batch = await SpellCheckStage.suspectedWords(inBatch: [text, "오늘 회의는 오후 세 시에 시작합니다."], language: "kor")
+        let suspects = Policy.dictionarySpellingSuspects(raw, in: text)
+        guard korean else {
+            #expect(raw.isEmpty)
+            #expect(batch == [[], []])
+            #expect(suspects.isEmpty)
+            return
+        }
+        #expect(batch.count == 2)
+        #expect(Set(suspects).isSubset(of: Set(raw.map { $0.precomposedStringWithCanonicalMapping })))
+        // `학꾜에` ends in a particle, so the gate drops it whatever the
+        // dictionary said; `갔슴니다` is the discriminating fixture.
+        #expect(!suspects.contains("학꾜에"))
+        #expect(suspects.contains("갔슴니다") == raw.contains("갔슴니다"))
+    }
+
+    /// Precision guard with the real dictionary: ordinary correct Korean must
+    /// not acquire a `.dictionary` warning once Korean becomes available.
+    @Test func koreanDictionaryStaysQuietOnCorrectCaptions() async {
+        guard await SpellCheckStage.hasDictionary(for: "kor") else { return }
+        let texts = [
+            "오늘 회의는 오후 세 시에 시작합니다.",
+            "그 사람의 이야기를 들었어요",
+            "자막 편집기는 경고 삼각형을 표시합니다",
+            "제가 할게요",
+            "며칠 걸릴까요",
+            "오랜만에 만났어요",
+            "깨끗이 정리했습니다",
+            "설거지를 끝냈습니다"
+        ]
+        let scanned = await SpellCheckStage.suspectedWords(inBatch: texts, language: "kor")
+        #expect(scanned.count == texts.count)
+        for (offset, words) in scanned.enumerated() {
+            let suspects = Policy.dictionarySpellingSuspects(words, in: texts[offset])
+            #expect(suspects.isEmpty, "false positive on \"\(texts[offset])\": raw \(words) -> \(suspects)")
+        }
     }
 
     @Test func englishDictionaryScanStillFindsOrdinaryMisspellings() async {

@@ -91,7 +91,10 @@ final class AudioEnhancementMediaEvidenceTests: XCTestCase {
         executionTimeAllowance = 3_600
         let root = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("NSF922V001/fixtures", isDirectory: true)
-        let data = try Data(contentsOf: root.appendingPathComponent("manifest.json"))
+        let manifestURL = root.appendingPathComponent("manifest.json")
+        try XCTSkipUnless(FileManager.default.fileExists(atPath: manifestURL.path),
+                          "Provision NSF922V001/fixtures first")
+        let data = try Data(contentsOf: manifestURL)
         let manifest = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
         let fixtures = try XCTUnwrap(manifest["fixtures"] as? [[String: Any]])
         let webRTC = AudioEnhancementEngineID.webRTCAudioProcessing.noiseReductionSteps.map(\.representative)

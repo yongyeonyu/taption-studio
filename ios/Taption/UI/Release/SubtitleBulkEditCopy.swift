@@ -151,8 +151,6 @@ nonisolated struct SubtitleBulkEditCopy {
 
 extension AppUILocalization {
     func bulkEditCopy(_ copy: SubtitleBulkEditCopy, _ replacements: [String: String] = [:]) -> String {
-        replacements.reduce(text(key: copy.key, source: copy.english)) { partial, entry in
-            partial.replacingOccurrences(of: "{\(entry.key)}", with: entry.value)
-        }
+        AppUILocalization.fill(text(key: copy.key, source: copy.english), replacements)
     }
 }

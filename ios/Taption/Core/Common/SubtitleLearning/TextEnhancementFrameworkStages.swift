@@ -123,8 +123,9 @@ public nonisolated struct SpellCheckStage: TextEnhancementStage {
         }
     }
 
-    /// True when the OS actually ships a spell-check dictionary for `language`.
-    /// Korean, Japanese and Chinese do not have one on iOS.
+    /// True when the OS actually ships a spell-check dictionary for `language`,
+    /// read from `UITextChecker.availableLanguages` on the current OS (Korean is
+    /// absent up to iOS 26 and present from iOS 27; never hard-coded here).
     public static func hasDictionary(for language: String?) async -> Bool {
         await MainActor.run { checkerLanguage(for: language) != nil }
     }

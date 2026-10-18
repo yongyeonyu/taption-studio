@@ -165,11 +165,45 @@ struct HelpGuideShipGateTests {
         #expect((presentable == nil) == !violations.isEmpty)
         #expect(HelpGuideShipGate.presentableManifest(manifest, channel: .internalBuild, context: live) == manifest)
         // A step marked captured must already pass every rule: a half-done
-        // capture can never be committed as "captured".
+        // capture can never be committed as "captured". Copy is read from the
+        // Language sources (not the generated tables) so this holds before and
+        // after `build_localization.py write`.
         let captured = Set(manifest.steps.filter { $0.captureStatus == .captured }.map(\.id))
-        for violation in violations where captured.contains(violation.stepID) {
+        let sourceCopy = try Self.languageSourceCopy()
+        let sourceContext = HelpGuideShipGateContext(
+            imageExists: live.imageExists,
+            knownShortcutIDs: live.knownShortcutIDs,
+            gestureSpecExists: live.gestureSpecExists,
+            copy: { language, key in
+                sourceCopy[key].flatMap { language == .korean ? $0.korean : $0.english }
+            }
+        )
+        let capturedViolations = HelpGuideShipGate.violations(in: manifest, context: sourceContext)
+        for violation in capturedViolations where captured.contains(violation.stepID) {
             Issue.record("captured step \(violation.stepID) breaks \(violation.rule): \(violation.detail)")
         }
+    }
+
+    private struct SourceEntry { let english: String; let korean: String }
+
+    /// key -> English/Korean text over every `Language/screens/*.json`.
+    private static func languageSourceCopy() throws -> [String: SourceEntry] {
+        let directory = repositoryRoot.deletingLastPathComponent().appendingPathComponent("Language/screens")
+        var copy: [String: SourceEntry] = [:]
+        for file in try FileManager.default.contentsOfDirectory(atPath: directory.path)
+        where file.hasSuffix(".json") {
+            let data = try Data(contentsOf: directory.appendingPathComponent(file))
+            guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let entries = object["entries"] as? [[String: Any]] else { continue }
+            for entry in entries {
+                guard let key = (entry["key"] ?? entry["variable"]) as? String else { continue }
+                copy[key] = SourceEntry(
+                    english: entry["eng"] as? String ?? "",
+                    korean: entry["kor"] as? String ?? ""
+                )
+            }
+        }
+        return copy
     }
 
     @Test func everyStepNamesAStartStateThatExistsForItsChapter() throws {

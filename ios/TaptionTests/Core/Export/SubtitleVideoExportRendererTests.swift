@@ -880,7 +880,11 @@ struct SubtitleVideoExportRendererTests {
         #expect(source.contains("alpha_mode_status="))
         #expect(source.contains("hardware_readback="))
         #expect(source.contains("encoder_id_readback="))
-        #expect(source.contains("let diagnostics = logHardwareEncoderFailure(encoderError, encoder: encoder)"))
+        // 2b9eaa4f4 (build 329) folded the three encoder-creation sites into
+        // `makeHardwareAlphaEncoder`; the creation failure now logs the
+        // encoder's own diagnostics with outcome "failed" before rethrowing.
+        #expect(source.contains("let diagnostics = encoderError.diagnostics"))
+        #expect(source.contains("outcome: \"failed\""))
         #expect(source.contains("attachingHardwareEncoderDiagnostics"))
     }
 
@@ -1020,20 +1024,26 @@ struct SubtitleVideoExportRendererTests {
         #expect(source.contains("var writerCompleted = false"))
         #expect(source.contains("if !writerCompleted, writer.status == .writing"))
         #expect(source.contains("writerCompleted = true"))
+        // 2b9eaa4f4 (build 329): one encoder-creation site plus the render
+        // call site map cancellation to `.cancelled` (2 catches) and encoder
+        // failures to `.hardwareEncoderUnavailable` (3 throws). The writer
+        // back-pressure loop that logged `writerError` moved into
+        // `VideoOutputSamplePipeline.waitForCapacity()` (TaptionVideoOutputKit);
+        // the renderer must not interpolate a raw writer NSError itself.
         #expect(
             source.components(
                 separatedBy: "catch HardwareVideoEncoderError.cancelled"
-            ).count - 1 == 4
+            ).count - 1 == 2
         )
-        #expect(source.contains("logHardwareEncoderFailure(encoderError, encoder: encoder)"))
+        #expect(source.contains("diagnostics: logHardwareEncoderFailure(error, encoder: encoder)"))
         #expect(
             source.components(
                 separatedBy: "throw SubtitleVideoExportRenderError.hardwareEncoderUnavailable("
-            ).count - 1 == 5
+            ).count - 1 == 3
         )
         #expect(!source.contains("writerError, privacy: .public"))
-        #expect(source.contains("writerError?.domain ?? \"none\", privacy: .public"))
-        #expect(source.contains("writerError?.code ?? 0"))
+        #expect(!source.contains("writerError"))
+        #expect(source.contains("try await pipeline.waitForCapacity()"))
     }
 
     @Test func subtitleAlphaAndFlattenedOutputKeepSeparateCodecContracts() throws {

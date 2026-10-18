@@ -146,10 +146,8 @@ struct BatchCaptionQueueProcessingTests {
         item.subtitleCount = 1
         item.outputNames = BatchCaptionQueueOutputNamePlanner.reserve(stem: "Cached", unavailable: [])
         let project = try await store.projectURL(jobID: job.id, itemID: item.id)
-        let assets = project.deletingLastPathComponent().appendingPathComponent("project.assets")
-        try FileManager.default.createDirectory(at: assets, withIntermediateDirectories: true)
-        try Data("<fcpxml version=\"1.11\"><resources/></fcpxml>".utf8).write(to: project)
-        try Data("{}".utf8).write(to: assets.appendingPathComponent("manifest.json"))
+        try FinalierTestSupport.publishProject(at: project, text: "Cached caption")
+        defer { FinalierProjectPaths.removeState(for: project) }
         item.projectProofs = try await store.captureProjectProofs(jobID: job.id, itemID: item.id)
         item.hasProjectSnapshot = true
         let expected = "1\n00:00:00,000 --> 00:00:01,000\nCached caption\n"

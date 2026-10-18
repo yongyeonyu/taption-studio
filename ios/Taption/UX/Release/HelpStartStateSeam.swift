@@ -36,6 +36,8 @@ extension ContentViewModel {
         let statePath = HelpScreenshotForceState.value(
             HelpStartStateCatalog.captureStatePathKey, environment: environment
         )
+        // Earlier launches must not leave recents (with their file paths) on screen.
+        recentProjects = recentProjectStore.clear()
         let reporter = HelpCaptureStateReporter.shared
         reporter.start(model: self, startStateID: stateID, filePath: statePath)
 
@@ -93,7 +95,7 @@ extension ContentViewModel {
     /// Waits for the opened project, applies what a package cannot store (the
     /// selected subtitle) and tells the driver the state is ready.
     private func finishHelpStartState(_ recipe: HelpStartStateRecipe) async {
-        let deadline = Date().addingTimeInterval(45)
+        let deadline = Date().addingTimeInterval(90)
         while Date() < deadline {
             let loaded = player != nil && videoState.totalFrames > 0 && loadedAISSProjectURL != nil
             let hasSubtitles = !recipe.hasSubtitles || subtitles.contains { !$0.isGap && !$0.isBlankSubtitle }
@@ -196,7 +198,12 @@ extension ContentViewModel {
         "selectedSubtitleIndex", "subtitleText", "subtitleStartFrame", "subtitleEndFrame",
         "undoDepth", "redoDepth", "cutCount", "speechRegionCount", "speakerCount",
         "markerCount", "transitionCount", "selectedClipIndex", "clipDurationFrames",
-        "clipOrder", "loopActive", "analysisProgress", "recentProjectCount"
+        "clipOrder", "loopActive", "analysisProgress", "recentProjectCount", "modelInstalled",
+        "toolTarget", "searchMode", "selectedSubtitleCount", "translationTrackCount", "overrideCount",
+        "chapterCount", "styleFontName", "styleFontSize", "styleBorderOn", "styleShadowOn",
+        "styleBackgroundOn", "styleBackgroundOpacity", "speakerStyleCount", "avatarCount",
+        "exportedFileKind", "exportedFileCount", "projectSaved", "correctionRuleCount",
+        "voiceRecordingCount", "voiceRecordingState", "noiseFilterOn", "themeId"
     ]
 
     func helpCaptureMetrics() -> [String: HelpGuideMetricValue] {
@@ -205,7 +212,7 @@ extension ContentViewModel {
         var metrics: [String: HelpGuideMetricValue] = [
             "clipCount": .int(nleTimelineClips.count),
             "subtitleCount": .int(rows.count),
-            "silenceRowCount": .int(subtitles.filter(\.isGap).count),
+            "silenceRowCount": .int(displayedSubtitles.filter(\.isGap).count),
             "playheadFrame": .int(videoState.currentFrame),
             "isPlaying": .int(isPlaying ? 1 : 0),
             "undoDepth": .int(subtitleUndoCount),
@@ -218,6 +225,7 @@ extension ContentViewModel {
             "loopActive": .int(isSelectedSubtitleLoopPlaybackActive ? 1 : 0),
             "analysisProgress": .int(Int(((clipAnalysisProgress ?? 0) * 100).rounded())),
             "recentProjectCount": .int(recentProjects.count),
+            "modelInstalled": .int(whisperRecognitionMenuState.installedModelIDs.isEmpty ? 0 : 1),
             "clipOrder": .string(nleTimelineClips.map(\.id).joined(separator: ","))
         ]
         if let selectedID = selectedSubtitleID,
@@ -232,6 +240,38 @@ extension ContentViewModel {
             metrics["selectedSubtitleIndex"] = .int(0)
             metrics["subtitleText"] = .string("")
         }
+        metrics["toolTarget"] = .string(persistedTimelineSliceEditTarget.rawValue)
+        metrics["searchMode"] = .string(TimelinePlayheadKnobModeStore.shared.playbackSearchMode.rawValue)
+        metrics["selectedSubtitleCount"] = .int(selectedSubtitleID == nil ? 0 : 1)
+        metrics["translationTrackCount"] = .int(subtitleTranslationState.tracks.count)
+        metrics["overrideCount"] = .int(keyboardShortcutOverrides.count)
+        metrics["chapterCount"] = .int(timelineMarkers.markers.filter { !$0.chapterTitle.isEmpty }.count)
+        let style = subtitleStyleSettings
+        metrics["styleFontName"] = .string(style.fontFamily)
+        metrics["styleFontSize"] = .int(style.fontSize)
+        metrics["styleBorderOn"] = .int(style.borderWidth > 0 ? 1 : 0)
+        metrics["styleShadowOn"] = .int(style.isShadowEnabled ? 1 : 0)
+        metrics["styleBackgroundOn"] = .int(style.isBackgroundEnabled ? 1 : 0)
+        metrics["styleBackgroundOpacity"] = .int(style.backgroundOpacityPercent)
+        let prefixes = [style.speakerS1Prefix, style.speakerS2Prefix, style.speakerS3Prefix, style.speakerS4Prefix]
+        metrics["speakerStyleCount"] = .int(style.isSpeakerEnabled ? prefixes.filter { !$0.isEmpty }.count : 0)
+        let images = [style.speakerS1Image, style.speakerS2Image, style.speakerS3Image, style.speakerS4Image]
+        metrics["avatarCount"] = .int(images.filter { !$0.isEmpty }.count)
+        let (exportKind, exportCount) = helpCaptureExportState()
+        metrics["exportedFileKind"] = .string(exportKind)
+        metrics["exportedFileCount"] = .int(exportCount)
+        let saved = loadedAISSProjectURL != nil && unsavedSubtitleChanges.isEmpty
+            && !hasUnsavedSubtitleStyleChanges && !hasUnsavedNLETimelineChanges
+            && !hasUnsavedCutBoundaryChanges && !hasUnsavedMarkerChanges
+        metrics["projectSaved"] = .int(saved ? 1 : 0)
+        metrics["correctionRuleCount"] = .int(wordCorrectionNoteStore.load().rules.count)
+        metrics["voiceRecordingCount"] = .int(voiceScriptState.recordedSegmentIDs.count)
+        metrics["voiceRecordingState"] = .string(
+            voiceScriptState.recordingSegmentID != nil ? "recording"
+                : (voiceInputSpeechSessionState != nil || voiceScriptState.isActive) ? "listening" : "idle"
+        )
+        metrics["noiseFilterOn"] = .int(waveformVADWebRTCNoiseSuppressionEnabled ? 1 : 0)
+        metrics["themeId"] = .string(editorInterfaceSettings.accentTheme.rawValue)
         if let clipID = selectedNLEClipID,
            let offset = nleTimelineClips.firstIndex(where: { $0.id == clipID }) {
             metrics["selectedClipIndex"] = .int(offset + 1)
@@ -241,6 +281,26 @@ extension ContentViewModel {
             metrics["selectedClipIndex"] = .int(0)
         }
         return metrics
+    }
+
+    /// Which export the app is presenting or has prepared, and how many prepared
+    /// files exist on disk. Exports finish in the system Files picker, so this is
+    /// the last app-side state before the hand-off.
+    private func helpCaptureExportState() -> (String, Int) {
+        let exists = { (url: URL?) -> Bool in url.map { FileManager.default.fileExists(atPath: $0.path) } ?? false }
+        var kind = ""
+        var count = 0
+        if isSRTExportPresented { kind = "srt" }
+        if isWebVTTExportPresented { kind = "vtt" }
+        if isSubtitleVideoExportPickerPresented || isSubtitleVideoExportInProgress { kind = "mov" }
+        if exists(subtitleVideoExportPreparedURL) { kind = "mov"; count += 1 }
+        if isFCPXMLExportPickerPresented || !fcpxmlExportPreparedExportURLs.isEmpty { kind = "fcpxml" }
+        count += fcpxmlExportPreparedExportURLs.filter(exists).count
+        if isLumaExportPickerPresented || !lumaPreparedExportURLs.isEmpty { kind = "luma" }
+        count += lumaPreparedExportURLs.filter(exists).count
+        if isTaptionProjectExportPickerPresented || exists(taptionProjectExportPreparedURL) { kind = "finalier" }
+        if exists(taptionProjectExportPreparedURL) { count += 1 }
+        return (kind, count)
     }
 }
 #endif

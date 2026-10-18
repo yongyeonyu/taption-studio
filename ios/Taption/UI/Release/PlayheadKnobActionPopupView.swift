@@ -200,6 +200,15 @@ struct PlayheadKnobActionPopupView: View {
                         editorInterfaceSettings.palette.markerFlagAccent(for: marker.contentKind)
                     )
                     .frame(width: 12)
+                    // WCAG 1.4.1 (UXD015H cue 5): the same kind badge as the timeline.
+                    .overlay(alignment: .bottomTrailing) {
+                        TimelineMarkerKindCueBadge(
+                            kind: marker.contentKind,
+                            color: editorInterfaceSettings.palette.markerFlagAccent(for: marker.contentKind),
+                            size: 4
+                        )
+                        .offset(x: 3, y: 2)
+                    }
                 VStack(alignment: .leading, spacing: 1) {
                     Text(projectTimecode(frame: marker.frame))
                         .font(TaptionTypographyMetrics.timecodeFont(

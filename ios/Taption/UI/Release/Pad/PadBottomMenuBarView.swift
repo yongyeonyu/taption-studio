@@ -603,8 +603,7 @@ struct PadBottomMenuBarView: View {
                 horizontalHitInset: PadBottomMenuOpticalSpacing.metrics(
                     for: .youTubeChapters
                 ).horizontalHitInset,
-                showsPremiumBadge: false,
-                titlePlacement: .belowIconKeepingLayout
+                showsPremiumBadge: false
             )
                 .foregroundStyle(
                     BottomMenuItemPresentation.foregroundColor(
@@ -649,8 +648,7 @@ struct PadBottomMenuBarView: View {
                 horizontalHitInset: PadBottomMenuOpticalSpacing.metrics(
                     for: .openProject
                 ).horizontalHitInset,
-                showsPremiumBadge: false,
-                titlePlacement: .belowIconKeepingLayout
+                showsPremiumBadge: false
             )
                 .foregroundStyle(
                     BottomMenuItemPresentation.foregroundColor(
@@ -746,7 +744,6 @@ struct PadBottomMenuBarView: View {
                 isClipAnalysisRunning: isClipAnalysisRunStageActive
                     || isVideoAnalysisRunning,
                 clipAnalysisProgress: clipAnalysisProgress,
-                titlePlacement: .belowIconKeepingLayout,
                 onPresentMenu: onSTTRecognitionMenu
             )
         case .settings:
@@ -818,7 +815,6 @@ struct PadBottomMenuBarView: View {
             progressAccessibilityID: progressAccessibilityID,
             progressTint: progressTint,
             diagnosticSurface: "pad_bottom_menu",
-            titlePlacement: .belowIconKeepingLayout,
             action: action
         )
     }

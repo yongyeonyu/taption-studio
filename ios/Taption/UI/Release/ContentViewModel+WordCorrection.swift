@@ -376,12 +376,15 @@ extension ContentViewModel {
     /// caption; those low-confidence rows are skipped here precisely so a row
     /// can never show two spelling reasons at once.
     ///
-    /// Capability limit, verified rather than assumed: `UITextChecker` ships no
-    /// Korean, Japanese or Chinese dictionary on iOS, so for those languages
-    /// this pass produces nothing and the deterministic
-    /// `SubtitleLinguisticWarningPolicy` orthography rules are the only 맞춤법
-    /// coverage. See
-    /// `ios/Reports/20260804-owner-batch/subtitle-warning-linguistic-capability-probe.txt`.
+    /// Capability is read at runtime, never assumed: `SpellCheckStage` resolves
+    /// the caption language against `UITextChecker.availableLanguages`. Up to
+    /// iOS 26 that list had no Korean, Japanese or Chinese entry (probe:
+    /// `ios/Reports/20260804-owner-batch/subtitle-warning-linguistic-capability-probe.txt`);
+    /// iOS 27 lists Korean. Where the OS has no dictionary this pass produces
+    /// nothing and the deterministic `SubtitleLinguisticWarningPolicy`
+    /// orthography rules are the only 맞춤법 coverage; where it does, Hangul
+    /// words still pass the policy's conservative
+    /// `koreanDictionarySuspect` gate before they become a finding.
     private static func appendDictionarySpellingFindings(
         to findings: inout [UUID: [SubtitleLintFinding]],
         segments: [SubtitleSegment],

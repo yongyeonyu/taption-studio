@@ -7,6 +7,17 @@ import TaptionCoreEngine
 /// size and media kind remain owned by the app and are reattached after a
 /// successful immutable edit.
 nonisolated enum NLESingleVideoTrackEngineAdapter {
+    /// Package-typed seam for Core/Engine planners that already hold
+    /// `NLETimelineClip` values (for example `SilenceCutEditPlanner`), so every
+    /// packaged single-track edit still enters through this one adapter.
+    nonisolated static func applyPackaged(
+        _ command: NLESingleVideoTrackCommand,
+        to clips: [NLETimelineClip],
+        timelineFPS: Double
+    ) -> Result<NLESingleVideoTrackOutcome, NLESingleVideoTrackFailure> {
+        NLESingleVideoTrackEngine.apply(command, to: clips, timelineFPS: timelineFPS)
+    }
+
     nonisolated static func apply(
         _ command: NLESingleVideoTrackEditor.Command,
         to clips: [AISSProjectMappedClip],

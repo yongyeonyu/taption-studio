@@ -278,7 +278,8 @@ struct WaveformPanelView: View {
                                             .markerFlagAccent(
                                                 for: marker.contentKind
                                             )
-                                    ).resolvedColor(with: traits)
+                                    ).resolvedColor(with: traits),
+                                    contentKind: marker.contentKind
                                 )
                             }
                         )

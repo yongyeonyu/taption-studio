@@ -306,6 +306,9 @@ final class ContentViewModel: ObservableObject {
     /// Sibling head found by the last `.finalier` open; drives the one-time
     /// "Open Other Version as Copy" prompt.
     @Published var finalierConflictPrompt: FinalierConflictPrompt?
+    /// Media records the last `.finalier` open could not resolve; drives the
+    /// Relink / Consolidate Media sheet (`ContentViewModel+FinalierMediaRelink`).
+    @Published var finalierMediaRelinkRequest: FinalierMediaRelinkRequest?
     /// Set when the ingest probe refuses a source no decoder on this device can
     /// present (WebM/Matroska, or a track AVFoundation cannot open). Without it
     /// the refusal is invisible: the phone Home screen has no status footer, so
@@ -2952,6 +2955,7 @@ final class ContentViewModel: ObservableObject {
                 statusMessage = AppUIStrings.projectBrowserRenameFailedMessage
                 return
             }
+            followRenamedLoadedProject(from: projectURL, to: newURL)
             recentProjects = recentProjectStore.removeProjects(path: entry.path)
             let resolvedName = newURL.deletingPathExtension().lastPathComponent
             statusMessage = AppUIStrings.projectRenamedMessage(resolvedName)
@@ -2989,6 +2993,7 @@ final class ContentViewModel: ObservableObject {
                 statusMessage = AppUIStrings.projectBrowserRenameFailedMessage
                 return
             }
+            followRenamedLoadedProject(from: projectURL, to: newURL)
             recentProjects = recentProjectStore.removeProjects(path: entry.path)
             statusMessage = AppUIStrings.projectRenamedMessage(
                 newURL.deletingPathExtension().lastPathComponent
@@ -3004,6 +3009,17 @@ final class ContentViewModel: ObservableObject {
                 ]
             )
         }
+    }
+
+    /// Identity is `projectID`, so renaming the OPEN project must move the
+    /// loaded package URL with it; otherwise the next autosave would mint a
+    /// second package (new identity) under the old name.
+    private func followRenamedLoadedProject(from oldURL: URL, to newURL: URL) {
+        guard let loaded = loadedAISSProjectURL,
+              FinalierProjectPaths.canonicalPackageURL(loaded) == FinalierProjectPaths.canonicalPackageURL(oldURL),
+              FinalierProjectPaths.canonicalPackageURL(newURL) != FinalierProjectPaths.canonicalPackageURL(oldURL)
+        else { return }
+        loadedAISSProjectURL = FinalierProjectPaths.canonicalPackageURL(newURL)
     }
 
     /// Owner V1: duplicates a managed project (bundle + assets) under a new

@@ -1971,6 +1971,11 @@ extension ContentViewModelTests {
         )
         model.selectedVideoURL = URL(fileURLWithPath: "/tmp/sample.mp4")
         model.statusMessage = "Existing status"
+        // `ContentViewModel.init` emits the "editor_settings_startup_loaded"
+        // diagnostic (build 328); the pin is that present+cancel of a VAD-ready
+        // panel adds no event of its own.
+        let startupEvents = recorder.events.map(\.0)
+        #expect(startupEvents == ["editor_settings_startup_loaded"])
 
         model.presentVoiceInputLiveVADSession()
         model.cancelVoiceInputLiveVADSession()
@@ -1978,7 +1983,7 @@ extension ContentViewModelTests {
         #expect(capturer.cancelCallCount == 1)
         #expect(model.voiceInputLiveVADSessionState == nil)
         #expect(model.statusMessage == "Existing status")
-        #expect(recorder.events.isEmpty)
+        #expect(recorder.events.map(\.0) == startupEvents)
     }
 
     @Test func cancelLiveVoiceVADListeningSessionClearsStateAndLogsCancellation() {

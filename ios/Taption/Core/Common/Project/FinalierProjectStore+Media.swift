@@ -1,0 +1,263 @@
+import Foundation
+import TaptionFinalierPackageIO
+import TaptionProjectFormatKit
+
+/// What a replacement file looks like to the probe (AVFoundation on the app side,
+/// a fixed value in tests). Frames and rational FPS decide acceptance; the rest
+/// only warns.
+nonisolated struct FinalierMediaProbe: Equatable, Sendable {
+    var durationFrames: Int?
+    var fpsNumerator: Int?
+    var fpsDenominator: Int?
+    var width: Int?
+    var height: Int?
+}
+
+nonisolated enum FinalierMediaRelinkError: Error, Equatable, Sendable {
+    case recordNotFound(UUID)
+    case fileMissing(String)
+    case durationMismatch(expectedFrames: Int, foundFrames: Int?)
+    case frameRateMismatch(expected: String, found: String?)
+    case nothingToConsolidate
+}
+
+nonisolated enum FinalierMediaRelinkWarning: Equatable, Sendable {
+    case dimensionsDiffer
+    case contentDiffers
+}
+
+nonisolated struct FinalierMediaRelinkOutcome: Sendable {
+    let outcome: FinalierSaveOutcome
+    let warnings: [FinalierMediaRelinkWarning]
+}
+
+/// One media record the last open could not resolve to a file; the relink UI
+/// shows these and asks for a replacement per record.
+nonisolated struct FinalierUnresolvedMedia: Equatable, Sendable, Identifiable {
+    let mediaID: UUID
+    let fileName: String
+    let lastKnownPath: String?
+    let durationFrames: Int?
+    let fpsNumerator: Int?
+    let fpsDenominator: Int?
+
+    var id: UUID { mediaID }
+
+    init(record: TaptionFinalierMediaRecord) {
+        mediaID = record.mediaID
+        fileName = record.fileName
+        lastKnownPath = record.lastKnownPath
+        durationFrames = record.durationFrames
+        fpsNumerator = record.fpsNumerator
+        fpsDenominator = record.fpsDenominator
+    }
+}
+
+/// Relink and Consolidate Media. Both publish ONE new generation whose only
+/// changed canonical file is `media.json`; timeline frames, subtitles, settings,
+/// translations and every blob are carried over byte for byte from the head.
+/// Originals are never moved, rewritten or deleted.
+extension FinalierProjectStore {
+    /// Accepts `replacement` for `mediaID` only when its duration frames and
+    /// rational FPS equal the record's (when the record knows them). Dimension and
+    /// fingerprint differences are returned as warnings. The record keeps its
+    /// `mediaID`, so clips keep resolving through the same `sourceRef`.
+    static func relinkMedia(
+        packageURL url: URL,
+        mediaID: UUID,
+        to replacement: URL,
+        probe: FinalierMediaProbe?,
+        environment: FinalierPackageEnvironment = FinalierPackageEnvironment()
+    ) throws -> FinalierMediaRelinkOutcome {
+        let replacementURL = replacement.standardizedFileURL
+        let fileManager = FileManager.default
+        guard fileManager.fileExists(atPath: replacementURL.path) else {
+            throw FinalierMediaRelinkError.fileMissing(replacementURL.lastPathComponent)
+        }
+        let attributes = try fileManager.attributesOfItem(atPath: replacementURL.path)
+        let size = (attributes[.size] as? NSNumber)?.int64Value ?? 0
+        var warnings: [FinalierMediaRelinkWarning] = []
+        let outcome = try publishCatalogChange(packageURL: url, environment: environment) { catalog, _ in
+            guard let index = catalog.records.firstIndex(where: { $0.mediaID == mediaID }) else {
+                throw FinalierMediaRelinkError.recordNotFound(mediaID)
+            }
+            let record = catalog.records[index]
+            try validateReplacement(record: record, probe: probe)
+            let fingerprint = FinalierMediaCatalogBuilder.fingerprint(at: replacementURL, size: size)
+                ?? TaptionFinalierMediaFingerprint(byteSize: size, head: Data(), tail: Data())
+            if let probe, let width = probe.width, let height = probe.height,
+               let recordWidth = record.width, let recordHeight = record.height,
+               recordWidth > 0, recordHeight > 0, (width, height) != (recordWidth, recordHeight) {
+                warnings.append(.dimensionsDiffer)
+            }
+            if record.fingerprint.byteSize > 0, record.fingerprint != fingerprint {
+                warnings.append(.contentDiffers)
+            }
+            let fileName = replacementURL.lastPathComponent
+            guard TaptionFinalierPackageLayout.isSafeFileName(fileName) else {
+                throw TaptionFinalierFormatError.unsafePath(fileName)
+            }
+            catalog.records[index] = TaptionFinalierMediaRecord(
+                mediaID: record.mediaID,
+                mode: .external,
+                fileName: fileName,
+                byteSize: size,
+                bookmark: FinalierMediaBookmarks.makeBookmark(for: replacementURL)
+                    ?? FinalierMediaBookmarks.pathHint(for: replacementURL),
+                originBookmark: record.originBookmark,
+                lastKnownPath: replacementURL.path,
+                relativePath: nil,
+                fingerprint: fingerprint,
+                durationFrames: probe?.durationFrames ?? record.durationFrames,
+                fpsNumerator: probe?.fpsNumerator ?? record.fpsNumerator,
+                fpsDenominator: probe?.fpsDenominator ?? record.fpsDenominator,
+                width: probe?.width ?? record.width,
+                height: probe?.height ?? record.height
+            )
+        }
+        return FinalierMediaRelinkOutcome(outcome: outcome, warnings: warnings)
+    }
+
+    static func validateReplacement(record: TaptionFinalierMediaRecord, probe: FinalierMediaProbe?) throws {
+        guard let probe else { return }
+        if let expected = record.durationFrames, expected > 0 {
+            guard probe.durationFrames == expected else {
+                throw FinalierMediaRelinkError.durationMismatch(
+                    expectedFrames: expected, foundFrames: probe.durationFrames
+                )
+            }
+        }
+        if let numerator = record.fpsNumerator, let denominator = record.fpsDenominator {
+            let expected = "\(numerator)/\(denominator)"
+            guard let foundNumerator = probe.fpsNumerator, let foundDenominator = probe.fpsDenominator,
+                  foundNumerator * denominator == numerator * foundDenominator
+            else {
+                let found = probe.fpsNumerator.flatMap { n in probe.fpsDenominator.map { "\(n)/\($0)" } }
+                throw FinalierMediaRelinkError.frameRateMismatch(expected: expected, found: found)
+            }
+        }
+    }
+
+    /// Copies every resolvable `external` original into `Media/<mediaID>/`
+    /// (streamed, space-preflighted, size+hash verified by the package I/O) and
+    /// then publishes one generation flipping those records to `managed`, keeping
+    /// the previous bookmark as `origin`. A failure before publication removes
+    /// only the copies made by this call; records and originals are unchanged.
+    static func consolidateMedia(
+        packageURL url: URL,
+        environment: FinalierPackageEnvironment = FinalierPackageEnvironment(),
+        isCancelled: @escaping FinalierCancellationCheck = { Task.isCancelled },
+        progress: @escaping @Sendable (_ completed: Int, _ total: Int) -> Void = { _, _ in }
+    ) throws -> FinalierSaveOutcome {
+        let fileManager = FileManager.default
+        return try publishCatalogChange(packageURL: url, environment: environment, isCancelled: isCancelled) { catalog, package in
+            let packageURL = package.url
+            var sources: [(index: Int, url: URL, size: Int64)] = []
+            for (index, record) in catalog.records.enumerated() where record.mode == .external {
+                let resolution = FinalierMediaBookmarks.resolve(record: record, packageURL: packageURL)
+                guard let source = resolution.url, !resolution.needsRelink,
+                      let attributes = try? fileManager.attributesOfItem(atPath: source.path)
+                else { continue }
+                sources.append((index, source, (attributes[.size] as? NSNumber)?.int64Value ?? 0))
+            }
+            guard !sources.isEmpty else { throw FinalierMediaRelinkError.nothingToConsolidate }
+            let total = sources.reduce(Int64(0)) { $0 + $1.size }
+            let required = Int64((Double(total) * environment.storageFactor).rounded(.up))
+                + environment.storageMarginBytes
+            if let available = environment.fileSystem.availableCapacity(at: packageURL), available < required {
+                throw FinalierPackageError.insufficientStorage(requiredBytes: required, availableBytes: available)
+            }
+            var created: [URL] = []
+            do {
+                for (position, source) in sources.enumerated() {
+                    guard !isCancelled() else { throw FinalierPackageError.cancelled }
+                    let record = catalog.records[source.index]
+                    let didAccess = source.url.startAccessingSecurityScopedResource()
+                    defer { if didAccess { source.url.stopAccessingSecurityScopedResource() } }
+                    let managed = try package.addManagedMedia(
+                        FinalierManagedMediaRequest(
+                            sourceURL: source.url,
+                            mediaID: record.mediaID,
+                            fileName: record.fileName,
+                            originBookmark: record.bookmark,
+                            lastKnownPath: record.lastKnownPath ?? source.url.path,
+                            durationFrames: record.durationFrames,
+                            fpsNumerator: record.fpsNumerator,
+                            fpsDenominator: record.fpsDenominator,
+                            width: record.width,
+                            height: record.height
+                        ),
+                        isCancelled: isCancelled
+                    )
+                    created.append(try package.managedMediaURL(for: managed).deletingLastPathComponent())
+                    catalog.records[source.index] = managed
+                    progress(position + 1, sources.count)
+                }
+            } catch {
+                for directory in created { try? fileManager.removeItem(at: directory) }
+                throw error
+            }
+        }
+    }
+
+    /// Publishes the head document again with a transformed `media.json`. Every
+    /// other canonical slot and every blob is reused from the head generation.
+    private static func publishCatalogChange(
+        packageURL url: URL,
+        environment: FinalierPackageEnvironment,
+        isCancelled: @escaping FinalierCancellationCheck = { false },
+        _ mutate: (inout TaptionFinalierMediaCatalog, FinalierPackage) throws -> Void
+    ) throws -> FinalierSaveOutcome {
+        let packageURL = FinalierProjectPaths.canonicalPackageURL(url)
+        let didAccess = packageURL.startAccessingSecurityScopedResource()
+        defer { if didAccess { packageURL.stopAccessingSecurityScopedResource() } }
+        let package = FinalierPackage(url: packageURL, environment: environment)
+        let projectID = try package.readManifest().projectID
+        return try FinalierProjectRegistry.shared.serialize(projectID) {
+            try coordinatedWriting(packageURL) {
+                let opened = try package.open()
+                var document = opened.head.document
+                var catalog = document.media
+                try mutate(&catalog, package)
+                try catalog.validate()
+                document.media = catalog
+                let blobs = opened.head.generation.blobs.map {
+                    FinalierBlobInput(role: $0.role, source: .file(package.blobURL(sha256: $0.sha256)))
+                }
+                let result = try package.publish(
+                    FinalierGenerationInput(document: document, blobs: blobs, appBuild: appBuild),
+                    isCancelled: isCancelled
+                )
+                FinalierProjectRegistry.shared.update(
+                    FinalierProjectRegistry.Key(projectID: projectID, packageURL: packageURL)
+                ) {
+                    $0.catalog = catalog
+                    $0.headGenerationID = result.generation.generationID
+                }
+                let decoded = try? FinalierDocumentMapper.decode(document)
+                return FinalierSaveOutcome(
+                    projectURL: packageURL,
+                    projectID: projectID,
+                    generation: result.generation,
+                    subtitleCount: decoded?.subtitles.records.count ?? 0,
+                    clipCount: decoded?.timeline.clips.count ?? 0,
+                    conflictHeadCount: result.conflictHeads.count,
+                    quarantined: result.quarantined
+                )
+            }
+        }
+    }
+
+    private static func coordinatedWriting<T>(_ url: URL, _ body: () throws -> T) throws -> T {
+        var coordinationError: NSError?
+        var outcome: Result<T, Error>?
+        NSFileCoordinator(filePresenter: nil).coordinate(
+            writingItemAt: url, options: .forMerging, error: &coordinationError
+        ) { _ in
+            outcome = Result { try body() }
+        }
+        if let coordinationError { throw coordinationError }
+        guard let outcome else { throw CocoaError(.fileWriteUnknown) }
+        return try outcome.get()
+    }
+}

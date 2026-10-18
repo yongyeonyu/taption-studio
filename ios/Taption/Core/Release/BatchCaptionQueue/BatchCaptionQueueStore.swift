@@ -332,7 +332,7 @@ actor BatchCaptionQueueStore {
         let staging = destination.deletingLastPathComponent().appendingPathComponent(".staging-" + UUID().uuidString, isDirectory: true)
         try fileManager.createDirectory(at: staging, withIntermediateDirectories: true)
         let original = try projectURL(jobID: jobID, itemID: item.id, revisionID: item.artifactRevisionID)
-        try fileManager.copyItem(at: original, to: staging.appendingPathComponent("project.finalier"))
+        try BatchCaptionQueueProjectProofs.writeSnapshot(of: original, to: staging, proofs: proofs)
         for (relative, proof) in proofs {
             guard validates(proof, at: staging.appendingPathComponent(relative)) else {
                 throw BatchCaptionQueueError.invalidSnapshot

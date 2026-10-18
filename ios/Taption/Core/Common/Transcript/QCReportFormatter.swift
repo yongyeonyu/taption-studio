@@ -104,7 +104,7 @@ nonisolated enum QCReportFormatter {
                 row.kind,
                 row.observed,
                 row.limit,
-                row.speaker,
+                neutralizingFormula(row.speaker),
                 neutralizingFormula(row.text),
                 neutralizingFormula(row.detail)
             ]

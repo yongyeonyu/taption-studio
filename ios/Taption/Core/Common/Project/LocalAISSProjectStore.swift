@@ -463,6 +463,7 @@ nonisolated struct LocalAISSProjectStore {
     func editProject(at url: URL, title: String, memo: String) throws -> URL? {
         let projectURL = url.standardizedFileURL
         guard isManagedProjectURL(projectURL) else { return nil }
+        let editedProjectID = (try? FinalierPackage(url: projectURL).readManifest())?.projectID
         guard let editedURL = try renameProject(at: projectURL, to: title) else { return nil }
         do {
             try FinalierProjectStore.updateBrowserMemo(
@@ -470,7 +471,15 @@ nonisolated struct LocalAISSProjectStore {
                 to: normalizedProjectMemo(memo)
             )
         } catch {
-            if editedURL != projectURL { try? fileManager.moveItem(at: editedURL, to: projectURL) }
+            if editedURL != projectURL {
+                try? fileManager.moveItem(at: editedURL, to: projectURL)
+                // The working set followed the rename; bring it back as well.
+                if let editedProjectID {
+                    FinalierProjectPaths.relocateWorkingSet(
+                        projectID: editedProjectID, from: editedURL, to: projectURL
+                    )
+                }
+            }
             throw error
         }
         return editedURL

@@ -1,11 +1,15 @@
+// Test-only final/reference track loader over the legacy fixture reader.
+// Production FINALiER has no editable final.srt track (PKG015F504).
 import Foundation
+@testable import Taption
 
-enum AISSProjectEditableTrackLoadError: Error, Equatable, LocalizedError {
+
+enum AISSProjectEditableTrackLoadError: Error, Equatable {
     case missingEditableFinalTrack
     case unresolvedEditableFinalTrack(String)
     case finalTrackReadFailed(String)
 
-    var errorDescription: String? {
+    var description: String {
         switch self {
         case .missingEditableFinalTrack:
             return "Project does not include an editable final.srt track."
@@ -24,26 +28,6 @@ nonisolated struct AISSProjectEditableTrackLoadResult: Equatable, Sendable {
     let trackURL: URL
     let subtitles: [SubtitleSegment]
     let referenceTracks: [AISSProjectReferenceTrackSnapshot]
-}
-
-nonisolated struct AISSProjectReferenceTrackSnapshot: Equatable, Sendable {
-    let track: AISSProjectResolvedTextTrack
-    let trackURL: URL?
-    let rawContent: String?
-    let subtitles: [SubtitleSegment]
-    let readFailureDescription: String?
-
-    nonisolated var source: String {
-        track.source
-    }
-
-    nonisolated var isReadable: Bool {
-        rawContent != nil
-    }
-
-    nonisolated var preservedSegmentCount: Int {
-        rawContent == nil ? track.segmentCount : subtitles.count
-    }
 }
 
 nonisolated enum AISSProjectEditableTrackLoader {
@@ -115,5 +99,33 @@ nonisolated enum AISSProjectEditableTrackLoader {
                 readFailureDescription: "Reference track could not be read: \(trackURL.lastPathComponent)"
             )
         }
+    }
+}
+
+extension NLEProjectGraphSnapshot {
+    static func make(from loadResult: AISSProjectEditableTrackLoadResult) -> NLEProjectGraphSnapshot {
+        make(from: loadResult, speechArtifacts: [])
+    }
+
+    static func make(
+        from loadResult: AISSProjectEditableTrackLoadResult,
+        speechArtifacts: [SpeechArtifactRange]
+    ) -> NLEProjectGraphSnapshot {
+        let referenceOverrides = Dictionary(
+            uniqueKeysWithValues: loadResult.referenceTracks.map {
+                ($0.track.key, $0.preservedSegmentCount)
+            }
+        )
+        var captionSegmentsByTrackKey = [loadResult.track.key: loadResult.subtitles]
+        for referenceTrack in loadResult.referenceTracks {
+            captionSegmentsByTrackKey[referenceTrack.track.key] = referenceTrack.subtitles
+        }
+        return make(
+            from: loadResult.mappedFields,
+            editableSegmentCountOverride: loadResult.subtitles.count,
+            referenceSegmentCountOverrides: referenceOverrides,
+            captionSegmentsByTrackKey: captionSegmentsByTrackKey,
+            speechArtifacts: speechArtifacts
+        )
     }
 }

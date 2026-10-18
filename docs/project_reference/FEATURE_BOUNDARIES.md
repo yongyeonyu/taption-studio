@@ -2531,6 +2531,28 @@ requires the same owner. Each extraction remains its own reviewed change.
   `TaptionFCPXMLProjectWriter`, `...SaveJournal` and `...AssetsReader`;
   `saveCurrentLocalProjectSnapshot` and the `AISS_FORCE_RECENT_PROJECT_PATH`
   fixtures. Proof is `b0-impact-map.md`; Info.plist needs no removal.
+- B2c (2026-10-17). Queue/collection checkpoint copies are written by
+  `FinalierPackage.writeGenerationSnapshot(to:generationID:)`
+  (`TaptionFinalierPackageIO/FinalierPackage+Snapshot.swift`): `package.json`
+  with the same `projectID`, exactly the generation the proofs name (or the head),
+  its files byte for byte, only its blobs and managed media; never other
+  generations, `Quarantine/` or `.staging/`. `BatchCaptionQueueProjectProofs
+  .writeSnapshot/provenGenerationID` is the only app caller
+  (`BatchCaptionCollectionStore.copyNativeProject`, `BatchCaptionQueueStore
+  .editableProjectURL`). Relink / Consolidate Media: `Core/Common/Project/
+  FinalierProjectStore+Media.swift` owns acceptance (`FinalierMediaProbe`
+  frames + rational FPS; dimensions/fingerprint only warn), the one-generation
+  `media.json`-only publish and the managed copy with `origin` bookmark;
+  `ContentViewModel+FinalierMediaRelink.swift` owns the published
+  `finalierMediaRelinkRequest` (set on the main actor inside
+  `presentFinalierOpenNotices` before the open returns) and the AVFoundation
+  probe; `UI/Release/Features/FinalierMedia/FinalierMediaRelinkView.swift` renders
+  it (mount point in `ContentView.swift` is pending; copy in
+  `Language/screens/pkg_b.json`). After a relink/consolidate the loaded project is
+  reopened from the new generation. Legacy `AISSProjectReader`/`...EditableTrackLoader`
+  now live only as test fixtures (`TaptionTests/Core/Project/AISSProjectFixture*.swift`);
+  `AISSProjectFinalTrackSaver` is deleted; `AISSProjectCutBoundary(Kind)` and
+  `AISSProjectReferenceTrackSnapshot` stay in `AISSProjectFieldMapping.swift`.
 - Proof gates: package tests with a fault-injecting file system (kill at every
   step, ENOSPC, EIO, cancel, partial iCloud arrival, sibling heads, newer
   schema), the app-level suites named in the impact map, and physical

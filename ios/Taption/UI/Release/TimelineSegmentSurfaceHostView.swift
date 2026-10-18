@@ -689,9 +689,9 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             let contentsScale: CGFloat
             let alignment: CATextLayerAlignmentMode
 
-            func replacingForegroundColor(_ color: CGColor) -> Self {
+            func replacingForegroundColor(_ color: CGColor, font: UIFont? = nil) -> Self {
                 Self(
-                    font: font,
+                    font: font ?? self.font,
                     fontSize: fontSize,
                     foregroundColor: color,
                     contentsScale: contentsScale,
@@ -1106,6 +1106,12 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             rootLayer.backgroundColor
         }
 
+        /// The font and frames the line-zero glyph (the gap "+") is drawn with.
+        var lineTextFontForTesting: (font: UIFont, rootFrame: CGRect, textFrame: CGRect)? {
+            guard !rootLayer.isHidden, let font = lineTextStyle?.font else { return nil }
+            return (font: font, rootFrame: rootLayer.frame, textFrame: textLayer.frame)
+        }
+
         var bodyTextOpacityForTesting: (
             bodyFill: CGFloat,
             bodyOutline: Float,
@@ -1456,7 +1462,12 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             lineTextStyle = LineTextStyle(
                 font: UIFont.systemFont(
                     ofSize: config.fontSize,
-                    weight: segment.isGap ? .light : .medium
+                    // Settled gaps start inactive; `applyHighlight` swaps the
+                    // shared non-colour weight cue with the active colour.
+                    weight: segment.isGap
+                        ? TimelineSilenceAddGlyphCuePolicy
+                            .weight(isActive: false).uiFontWeight
+                        : .medium
                 ),
                 fontSize: segment.isGap
                     ? max(config.fontSize, 28)
@@ -2363,12 +2374,19 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 lineLayer(at: index).opacity = clampedBodyContentOpacity
             }
             if isGap, let lineTextStyle {
+                // WCAG 1.4.1: the active "+" also changes weight, from the
+                // same policy the SwiftUI tile reads (UXD015H cue 3).
                 self.lineTextStyle = lineTextStyle.replacingForegroundColor(
                     liveMoveStyle
                         ? config.subtitleMoveTextColor.cgColor
                         : highlighted
                         ? config.gapTextColor.cgColor
-                        : config.gapInactiveTextColor.cgColor
+                        : config.gapInactiveTextColor.cgColor,
+                    font: UIFont.systemFont(
+                        ofSize: config.fontSize,
+                        weight: TimelineSilenceAddGlyphCuePolicy
+                            .weight(isActive: highlighted).uiFontWeight
+                    )
                 )
             }
             let arrowFillColor = highlighted
@@ -3013,6 +3031,12 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
 
     func isHighlightedForTesting(segmentID: UUID) -> Bool {
         nodesBySegmentID[segmentID]?.isHighlightedForTesting == true
+    }
+
+    func lineTextFontForTesting(
+        segmentID: UUID
+    ) -> (font: UIFont, rootFrame: CGRect, textFrame: CGRect)? {
+        nodesBySegmentID[segmentID]?.lineTextFontForTesting
     }
 
     func bodyOutlineStyleForTesting(

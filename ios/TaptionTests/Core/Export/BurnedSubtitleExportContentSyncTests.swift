@@ -352,7 +352,10 @@ final class BurnedSubtitleExportContentSyncTests: XCTestCase {
     func testContentDetectorRejectsMalformedFiles() async throws {
         let root = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("AVS920D001")
-        let manifest = try JSONDecoder().decode(Manifest.self, from: Data(contentsOf: root.appendingPathComponent("short/manifest.json")))
+        let manifestURL = root.appendingPathComponent("short/manifest.json")
+        try XCTSkipUnless(FileManager.default.fileExists(atPath: manifestURL.path),
+                          "Stage AVS920D001/short and negative-controls fixtures in Documents first")
+        let manifest = try JSONDecoder().decode(Manifest.self, from: Data(contentsOf: manifestURL))
         let ranges = [0..<manifest.delete[0], manifest.delete[1]..<manifest.source_frames]
         try await assertContent(AVURLAsset(url: root.appendingPathComponent("short/reference.mov")), manifest: manifest, ranges: ranges, numerator: 60000, denominator: 1001)
         for name in ["audio-delay-2frames", "video-60fps-speed-error", "deletion-boundary-plus-1frame"] {

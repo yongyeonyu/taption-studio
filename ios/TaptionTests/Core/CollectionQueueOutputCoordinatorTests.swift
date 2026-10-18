@@ -354,7 +354,9 @@ struct CollectionQueueOutputCoordinatorTests {
         #expect(try Data(contentsOf: old) == Data("old".utf8))
     }
 
-    @Test(arguments: [CollectionQueueOutputCoordinator.Kind.srt, .webVTT])
+    // The staging-directory assertion reads the process-wide export workspace,
+    // so the two argument cases must not run concurrently with each other.
+    @Test(.serialized, arguments: [CollectionQueueOutputCoordinator.Kind.srt, .webVTT])
     func combinedSRTFilesExportUsesNameOrderAndLeavesQueueCardsUntouched(_ kind: CollectionQueueOutputCoordinator.Kind) async throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("QueueSRTDelivery-\(UUID().uuidString)", isDirectory: true)

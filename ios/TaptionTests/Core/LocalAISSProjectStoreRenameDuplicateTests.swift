@@ -150,6 +150,34 @@ struct LocalAISSProjectStoreRenameDuplicateTests {
         #expect(try FinalierProjectStore.open(url: edited).generation.sequence == 2)
     }
 
+    /// RV-A A8: when the memo publish fails after the rename, the package AND
+    /// its working set roll back to the original location.
+    @Test func aFailedMemoUpdateRollsBackTheWorkingSetWithThePackage() throws {
+        let directory = try FinalierTestSupport.makeProjectDirectory()
+        defer { FinalierTestSupport.removeProjectDirectory(directory) }
+        let store = LocalAISSProjectStore(projectDirectoryURL: directory)
+        let original = directory.appendingPathComponent("Original.finalier", isDirectory: true)
+        try FinalierTestSupport.publishProject(at: original)
+        let working = FinalierProjectPaths.workingDirectory(for: original)
+        try Data("vad".utf8).write(to: working.appendingPathComponent("waveform-vad.tpwvad"))
+        // A read-only `.staging/` makes the memo generation fail after the rename.
+        let staging = original.appendingPathComponent(".staging", isDirectory: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: staging.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: staging.path) }
+
+        #expect(throws: (any Error).self) {
+            try store.editProject(at: original, title: "Renamed", memo: "memo")
+        }
+        #expect(FileManager.default.fileExists(atPath: original.path))
+        #expect(!FileManager.default.fileExists(atPath: directory.appendingPathComponent("Renamed.finalier").path))
+        #expect(try Data(contentsOf: working.appendingPathComponent("waveform-vad.tpwvad")) == Data("vad".utf8))
+        let renamedWorking = FinalierProjectPaths.workingDirectory(
+            forProjectID: try projectID(original),
+            packageURL: directory.appendingPathComponent("Renamed.finalier", isDirectory: true)
+        )
+        #expect(!FileManager.default.fileExists(atPath: renamedWorking.path))
+    }
+
     @Test func duplicateCarriesProjectBrowserMemo() throws {
         let directory = try FinalierTestSupport.makeProjectDirectory()
         defer { FinalierTestSupport.removeProjectDirectory(directory) }

@@ -49,6 +49,8 @@ extension ContentViewModel {
         let conflictHeads: [TaptionFinalierGeneration]
         let quarantinedCount: Int
         let unresolvedMediaCount: Int
+        /// The unresolved records themselves, for the Relink sheet.
+        var unresolvedMedia: [FinalierUnresolvedMedia] = []
     }
 
     nonisolated enum ValidatedFrameSidecarOpenResolution: Sendable {

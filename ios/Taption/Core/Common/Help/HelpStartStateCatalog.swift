@@ -93,10 +93,9 @@ nonisolated enum HelpStartStateCatalog {
     static let all: [HelpStartStateRecipe] = [
         recipe(1, "ch01-start", "Home screen, no project, Help closed.",
                opensProject: false, subtitles: false, analysis: false),
-        recipe(2, "ch02-timeline", "Example video opened; no subtitles; playhead at frame 0.",
-               subtitles: false, analysis: false),
-        recipe(3, "ch03-captions", "Example video opened; no subtitles and no analysis.",
-               subtitles: false, analysis: false),
+        recipe(2, "ch02-timeline", "Example video with the reference subtitles, speech ranges and cuts; playhead at frame 0."),
+        recipe(3, "ch03-captions", "Example video with the reference subtitles but no speech ranges and no cuts; no model.",
+               analysis: false),
         recipe(4, "ch04-edit", "Reference subtitles with speech ranges and cut boundaries."),
         recipe(5, "ch05-widget", "Chapter 4 state with the third subtitle selected and the playhead inside it.",
                playhead: 400, selected: 3),

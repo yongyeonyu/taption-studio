@@ -18,7 +18,7 @@ import XCTest
 //   HELP_CAPTURE_STEPS        comma list of step ids, or `chapter:N`, or `all`
 //   HELP_CAPTURE_PROBE_STATE  probe mode: start-state id to dump
 //   HELP_CAPTURE_PROBE_TAPS   probe mode: comma list of identifiers to tap, in order
-final class HelpGuideCaptureUITests: XCTestCase {
+class HelpGuideCaptureUITests: XCTestCase {
     static let statePrefix = "help_capture_state:"
 
     override func setUpWithError() throws {
@@ -39,9 +39,16 @@ final class HelpGuideCaptureUITests: XCTestCase {
 
     @MainActor
     func testProbeStartState() throws {
-        guard let state = Self.environment["HELP_CAPTURE_PROBE_STATE"], !state.isEmpty else {
+        guard let states = Self.environment["HELP_CAPTURE_PROBE_STATE"], !states.isEmpty else {
             throw XCTSkip("HELP_CAPTURE_PROBE_STATE not set")
         }
+        for state in states.split(separator: ",").map(String.init) {
+            try probe(state: state)
+        }
+    }
+
+    @MainActor
+    private func probe(state: String) throws {
         let out = Self.outputDirectory.appendingPathComponent("probe-\(state)", isDirectory: true)
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         let app = HelpCaptureSession.launch(startState: state)
@@ -49,6 +56,10 @@ final class HelpGuideCaptureUITests: XCTestCase {
         XCTAssertTrue(session.waitReady(timeout: 90), "start state \(state) never became ready")
         try session.dump(to: out.appendingPathComponent("00-ready.txt"))
         try session.save(session.screenshotPNG(), to: out.appendingPathComponent("00-ready.png"))
+        try? JSONSerialization.data(
+            withJSONObject: ["metrics": session.snapshot().metrics, "editor": session.snapshot().editor],
+            options: [.prettyPrinted, .sortedKeys]
+        ).write(to: out.appendingPathComponent("00-metrics.json"))
         let taps = (Self.environment["HELP_CAPTURE_PROBE_TAPS"] ?? "")
             .split(separator: ",").map(String.init).filter { !$0.isEmpty }
         for (offset, identifier) in taps.enumerated() {
@@ -65,6 +76,187 @@ final class HelpGuideCaptureUITests: XCTestCase {
             try session.dump(to: out.appendingPathComponent("\(label)-\(identifier).txt"))
             try session.save(session.screenshotPNG(), to: out.appendingPathComponent("\(label)-\(identifier).png"))
         }
+        app.terminate()
+    }
+}
+
+extension HelpGuideCaptureUITests {
+    /// Captures one step when it is part of `HELP_CAPTURE_STEPS`; skips otherwise.
+    /// The generated per-step test methods (`HelpGuideStepCaptureUITests`) call this,
+    /// so a crash or failure in one step never stops the others.
+    @MainActor
+    func captureStep(_ id: String) throws {
+        guard let request = Self.environment["HELP_CAPTURE_STEPS"], !request.isEmpty else {
+            throw XCTSkip("HELP_CAPTURE_STEPS not set")
+        }
+        guard HelpCaptureScripts.resolve(request).contains(id) else {
+            throw XCTSkip("\(id) not requested")
+        }
+        guard let script = HelpCaptureScripts.all[id] else {
+            try HelpCaptureRecorder.writeUnscripted(stepID: id)
+            return
+        }
+        run(script, isFirst: Self.environment["HELP_CAPTURE_DIAG"] == "1")
+    }
+
+    @MainActor
+    private func run(_ script: HelpCaptureScript, isFirst: Bool) {
+        let out = Self.outputDirectory.appendingPathComponent(script.id, isDirectory: true)
+        try? FileManager.default.removeItem(at: out)
+        try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        var record = HelpCaptureRecord(stepID: script.id, startState: script.startState)
+        // Written first: if the app or the query layer dies mid-step, the folder
+        // still says so instead of looking untouched.
+        record.status = "interrupted"
+        record.reason = "the app or the UI-test connection ended before the step finished"
+        record.write(to: out)
+        if let reason = script.needsDevice {
+            record.status = "needs-device"
+            record.reason = reason
+            record.write(to: out)
+            return
+        }
+        var launched: HelpCaptureSession?
+        var attempts: [String] = []
+        for attempt in 1...3 {
+            if attempt > 1 { RunLoop.current.run(until: Date().addingTimeInterval(4)) }
+            let app = HelpCaptureSession.launch(startState: script.startState)
+            let candidate = HelpCaptureSession(app: app, test: self)
+            if candidate.waitReady(timeout: 75) { launched = candidate; break }
+            let state = candidate.snapshot()
+            attempts.append("attempt \(attempt): ready=\(state.ready) error='\(state.error)' metrics=\(state.metrics.count)")
+            try? candidate.save(candidate.screenshotPNG(), to: out.appendingPathComponent("notready-\(attempt).png"))
+            try? candidate.dump(to: out.appendingPathComponent("notready-\(attempt).txt"))
+            app.terminate()
+        }
+        guard let session = launched else {
+            record.status = "blocked"
+            record.reason = "start state \(script.startState) never became ready"
+            record.log = attempts
+            record.write(to: out)
+            return
+        }
+        let app = session.app
+        defer { app.terminate() }
+        session.outDirectory = out
+        do {
+            script.setup(session)
+            session.settle()
+            if let reason = session.failure {
+                record.status = "blocked"
+                record.reason = "setup failed: \(reason)"
+                record.log = session.log
+                try? session.save(session.screenshotPNG(), to: out.appendingPathComponent("failure.png"))
+                record.write(to: out)
+                return
+            }
+            record.window = session.windowSize
+            record.cropTop = HelpCaptureSession.cropTop
+            if isFirst { session.saveDiagnosticScreens(to: out) }
+
+            record.before = session.fullMetrics()
+            let beforeTargets = script.callouts.map { session.resolve($0) }
+            try session.save(session.screenshotPNG(), to: out.appendingPathComponent("before.png"))
+            try? session.dump(to: out.appendingPathComponent("before.txt"))
+
+            let ok = script.action(session)
+            session.settle(seconds: script.settleSeconds)
+            record.log = session.log
+            if !ok {
+                record.status = "blocked"
+                record.reason = session.failure ?? "action did not complete"
+                try? session.save(session.screenshotPNG(), to: out.appendingPathComponent("failure.png"))
+                try? session.dump(to: out.appendingPathComponent("failure.txt"))
+                record.after = session.fullMetrics()
+                record.write(to: out)
+                return
+            }
+            record.after = session.fullMetrics()
+            if !script.expectChange.isEmpty {
+                let changed = script.expectChange.contains { name in
+                    "\(record.before[name] ?? "nil")" != "\(record.after[name] ?? "nil")"
+                }
+                if !changed {
+                    record.status = "blocked"
+                    record.reason = "action had no observable effect on \(script.expectChange)"
+                    try? session.save(session.screenshotPNG(), to: out.appendingPathComponent("failure.png"))
+                    try? session.dump(to: out.appendingPathComponent("failure.txt"))
+                    record.write(to: out)
+                    return
+                }
+            }
+            // A callout missing before the action is looked up after it.
+            let afterTargets = script.callouts.map { session.resolve($0) }
+            record.callouts = zip(beforeTargets, afterTargets).enumerated().compactMap { offset, pair in
+                guard pair.0 != nil || pair.1 != nil else { return nil }
+                return HelpCaptureRecord.Callout(
+                    number: offset + 1, before: pair.0, after: pair.1, source: script.callouts[offset].description
+                )
+            }
+            if record.callouts.count != script.callouts.count {
+                record.warnings.append("callout target not found: \(script.callouts.count - record.callouts.count)")
+            }
+            try session.save(session.screenshotPNG(), to: out.appendingPathComponent("after.png"))
+            try? session.dump(to: out.appendingPathComponent("after.txt"))
+            record.status = "captured"
+            record.reason = ""
+        } catch {
+            record.status = "blocked"
+            record.reason = "driver error: \(error)"
+        }
+        record.write(to: out)
+    }
+}
+
+struct HelpCaptureRecord {
+    struct Callout { let number: Int; let before: CGRect?; let after: CGRect?; let source: String }
+    let stepID: String
+    let startState: String
+    var status = "pending"
+    var reason = ""
+    var window = CGSize.zero
+    var cropTop: CGFloat = 0
+    var before: [String: Any] = [:]
+    var after: [String: Any] = [:]
+    var callouts: [Callout] = []
+    var warnings: [String] = []
+    var log: [String] = []
+
+    init(stepID: String, startState: String) {
+        self.stepID = stepID
+        self.startState = startState
+    }
+
+    func write(to directory: URL) {
+        let object: [String: Any] = [
+            "stepID": stepID, "startState": startState, "status": status, "reason": reason,
+            "window": ["width": window.width, "height": window.height],
+            "cropTop": cropTop,
+            "before": before, "after": after,
+            "callouts": callouts.map { callout -> [String: Any] in
+                func box(_ rect: CGRect?) -> Any {
+                    guard let rect else { return NSNull() }
+                    return ["x": rect.minX, "y": rect.minY, "w": rect.width, "h": rect.height]
+                }
+                return ["number": callout.number, "source": callout.source,
+                        "before": box(callout.before), "after": box(callout.after)]
+            },
+            "warnings": warnings, "log": log
+        ]
+        if let data = try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys]) {
+            try? data.write(to: directory.appendingPathComponent("capture.json"), options: .atomic)
+        }
+    }
+}
+
+enum HelpCaptureRecorder {
+    static func writeUnscripted(stepID: String) throws {
+        let out = HelpGuideCaptureUITests.outputDirectory.appendingPathComponent(stepID, isDirectory: true)
+        try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        var record = HelpCaptureRecord(stepID: stepID, startState: "")
+        record.status = "unscripted"
+        record.reason = "no capture script yet"
+        record.write(to: out)
     }
 }
 
@@ -81,6 +273,11 @@ struct HelpCaptureMetricsSnapshot {
 final class HelpCaptureSession {
     let app: XCUIApplication
     unowned let test: XCTestCase
+    /// Status-bar strip above the app content (points); cropped from every image.
+    static let cropTop: CGFloat = 32
+    var log: [String] = []
+    var failure: String?
+    var outDirectory: URL?
 
     init(app: XCUIApplication, test: XCTestCase) {
         self.app = app
@@ -100,7 +297,9 @@ final class HelpCaptureSession {
         // Skips the launch splash so the first frame is the real screen.
         app.launchEnvironment["TAPTION_HELP_SHOT"] = "guide-capture"
         app.launchEnvironment["AISS_HELP_START_STATE"] = startState
-        app.launchEnvironment["AISS_HELP_START_STATE_BUILD"] = "1"
+        // Packages are built once per directory and reused; rebuilding on every
+        // launch pushed the slow simulator past the app's ready deadline.
+        app.launchEnvironment["AISS_HELP_START_STATE_BUILD"] = env["HELP_CAPTURE_REBUILD"] == "1" ? "1" : "0"
         if let directory = env["HELP_CAPTURE_START_DIR"], !directory.isEmpty {
             app.launchEnvironment["AISS_HELP_START_STATE_DIR"] = directory
         }
@@ -138,7 +337,7 @@ final class HelpCaptureSession {
         }
         let editor = element("screen.editor")
         if editor.exists, let value = editor.value as? String {
-            for part in value.components(separatedBy: ",") {
+            for part in value.components(separatedBy: "|") {
                 let pieces = part.trimmingCharacters(in: .whitespaces).split(separator: " ")
                 if pieces.count == 2, let number = Int(pieces[1]) {
                     result.editor[String(pieces[0])] = number
@@ -151,8 +350,9 @@ final class HelpCaptureSession {
     func waitReady(timeout: TimeInterval) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
+            dismissSystemAlerts()
             let current = snapshot()
-            if current.ready { settle(); return true }
+            if current.ready { dismissSystemAlerts(); settle(); return true }
             if !current.error.isEmpty { return false }
             RunLoop.current.run(until: Date().addingTimeInterval(0.4))
         }
@@ -173,7 +373,26 @@ final class HelpCaptureSession {
 
     // MARK: Output
 
-    func screenshotPNG() -> Data { app.screenshot().pngRepresentation }
+    /// Upright landscape PNG of the whole screen. The simulator framebuffer is
+    /// portrait with the landscape UI rotated inside it, so the pixels are
+    /// turned by the device orientation; the result matches the window frame
+    /// (points x scale) that callout coordinates use.
+    func screenshotPNG() -> Data {
+        dismissSystemAlerts()
+        let shot = XCUIScreen.main.screenshot()
+        guard let cg = shot.image.cgImage else { return shot.pngRepresentation }
+        let landscapeWindow = windowSize.width > windowSize.height
+        var orientation: UIImage.Orientation = .up
+        if landscapeWindow && cg.height > cg.width {
+            orientation = XCUIDevice.shared.orientation == .landscapeRight ? .right : .left
+        }
+        let oriented = UIImage(cgImage: cg, scale: 1, orientation: orientation)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let renderer = UIGraphicsImageRenderer(size: oriented.size, format: format)
+        return renderer.pngData { _ in oriented.draw(at: .zero) }
+    }
 
     func save(_ data: Data, to url: URL) throws {
         try FileManager.default.createDirectory(

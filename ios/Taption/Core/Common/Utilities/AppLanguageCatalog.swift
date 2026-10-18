@@ -144,6 +144,13 @@ enum AppLanguageCatalog {
             )
         }
 
+        // An empty source is never a template instance. Placeholder-only
+        // templates such as "{stage}{range}{progress}" compile to
+        // `^(.*?)(.*?)(.*?)$`, which matches "" and would resolve a key-only
+        // lookup for an unkeyed entry to an empty string instead of letting the
+        // caller fall back to the bundle strings.
+        guard !source.isEmpty else { return nil }
+
         for matcher in storage.templateEntries {
             guard let replacements = templateReplacements(
                 matcher,

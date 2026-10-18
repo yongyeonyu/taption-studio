@@ -23,7 +23,8 @@ import TaptionFileSupportKit
 /// generation, byte size, SHA-256, source fingerprint, codec key and grid
 /// consistency must all match or the caller keeps the extraction path.
 ///
-/// Layout inside `<project>.assets/` (digest = `fingerprintDigest(sourceKey)`):
+/// Layout inside the project's derived cache directory (`FinalierProjectPaths.derivedDirectory`,
+/// regenerable, outside the package; digest = `fingerprintDigest(sourceKey)`):
 /// - `waveform-source-peaks-<digest>.tpwpeak` — `TPWFPEAK2` codec payload whose
 ///   header key is the full source identity, so the payload self-validates
 ///   independent of the manifest.

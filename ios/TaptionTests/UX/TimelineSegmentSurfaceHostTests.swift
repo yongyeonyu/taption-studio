@@ -319,6 +319,126 @@ struct TimelineSegmentSurfaceHostTests {
         #expect(idleArrows.end == UIColor.lightGray.cgColor)
     }
 
+    private static func fontWeight(_ font: UIFont) -> UIFont.Weight {
+        let traits = font.fontDescriptor.object(forKey: .traits) as? [UIFontDescriptor.TraitKey: Any]
+        let raw = traits?[.weight] as? CGFloat ?? 0
+        return UIFont.Weight(rawValue: raw)
+    }
+
+    /// UXD015H cue 3 (WCAG 1.4.1): the retained gap "+" changes weight with
+    /// the active state, from the same policy the SwiftUI tile reads, and the
+    /// node and glyph frames do not move.
+    @Test func gapPlusActiveStateChangesWeightFromSharedPolicyWithoutGeometryChange() throws {
+        let gapID = UUID()
+        let subtitleID = UUID()
+        let snapshot = TimelineSnapshot(
+            documentVersion: 1,
+            totalFrames: 1_000,
+            fps: 30,
+            segments: [
+                .init(id: gapID, startFrame: 0, endFrame: 100, isGap: true, text: ""),
+                .init(id: subtitleID, startFrame: 100, endFrame: 300, isGap: false, text: "Subtitle")
+            ],
+            clips: []
+        )
+        let frameInput = TimelineFrameInput(
+            playheadTime: 30,
+            playheadFrame: 900,
+            contentOffsetX: 0,
+            contentWidth: 1_000,
+            viewportWidth: 1_000,
+            isPlaying: false
+        )
+        let host = TimelineSegmentSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 1_000, height: 80)
+        )
+
+        host.configure(config(subtitleFill: .systemBlue, selectedSegmentID: gapID))
+        host.applyFrame(snapshot: snapshot, frameInput: frameInput)
+        let active = try #require(host.lineTextFontForTesting(segmentID: gapID))
+
+        host.configure(config(subtitleFill: .systemBlue, selectedSegmentID: subtitleID))
+        host.applyFrame(snapshot: snapshot, frameInput: frameInput)
+        let inactive = try #require(host.lineTextFontForTesting(segmentID: gapID))
+
+        let activeWeight = TimelineSilenceAddGlyphCuePolicy.weight(isActive: true)
+        let inactiveWeight = TimelineSilenceAddGlyphCuePolicy.weight(isActive: false)
+        #expect(activeWeight == .bold)
+        #expect(inactiveWeight == .light)
+        let activeRaw = Self.fontWeight(active.font).rawValue
+        let inactiveRaw = Self.fontWeight(inactive.font).rawValue
+        #expect(abs(activeRaw - activeWeight.uiFontWeight.rawValue) < 0.01)
+        #expect(abs(inactiveRaw - inactiveWeight.uiFontWeight.rawValue) < 0.01)
+        // Discriminating case: the two states must not draw the same weight.
+        #expect(abs(activeRaw - inactiveRaw) > 0.3)
+        #expect(active.font.pointSize == inactive.font.pointSize)
+        #expect(active.rootFrame == inactive.rootFrame)
+        #expect(active.textFrame == inactive.textFrame)
+    }
+
+    /// UXD015H cue 5 (WCAG 1.4.1): each marker kind draws a distinct pennant
+    /// and memo dot from `TimelineMarkerKindCuePolicy` inside the unchanged
+    /// 14x16 retained marker box.
+    @Test func clipMidlineMarkerKindsDrawSharedPolicyShapesInsideUnchangedBox() throws {
+        let kinds = TimelineMarkerContentKind.allCases
+        let markers = kinds.enumerated().map { index, kind in
+            TimelineClipSurfaceMidlineMarker(
+                id: "marker-\(kind.rawValue)",
+                frame: 100 + index * 60,
+                color: .systemRed,
+                contentKind: kind
+            )
+        }
+        let host = TimelineClipSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 400, height: 100)
+        )
+        host.configure(clipConfig(midlineMarkers: markers))
+        host.applyFrame(snapshot: clipSnapshot, frameInput: pausedFrameInput)
+
+        var pennantBoxes: [TimelineMarkerContentKind: CGRect] = [:]
+        for marker in markers {
+            let cue = try #require(host.midlineMarkerKindCueForTesting(id: marker.id))
+            let policy = TimelineMarkerKindCuePolicy.cue(for: marker.contentKind)
+            let expectedPath = TimelineMarkerKindCuePolicy.pennantPath(
+                for: marker.contentKind,
+                in: CGRect(x: 4, y: 2, width: 8, height: 7)
+            )
+            #expect(cue.kind == marker.contentKind)
+            #expect(cue.pennantPath == expectedPath)
+            #expect(cue.showsMemoDot == policy.showsMemoDot)
+            #expect(cue.rootBounds.size == CGSize(width: 14, height: 16))
+            pennantBoxes[marker.contentKind] = cue.pennantPath?.boundingBoxOfPath
+        }
+        // Discriminating case: every kind differs by shape or dot.
+        let distinct = Set(kinds.map { kind -> String in
+            let cue = TimelineMarkerKindCuePolicy.cue(for: kind)
+            return "\(cue.pennant)-\(cue.showsChapterSquare)-\(cue.showsMemoDot)"
+        })
+        #expect(distinct.count == kinds.count)
+        let triangle = TimelineMarkerKindCuePolicy.pennantPath(
+            for: .unannotated, in: CGRect(x: 4, y: 2, width: 8, height: 7)
+        )
+        let banner = TimelineMarkerKindCuePolicy.pennantPath(
+            for: .chapter, in: CGRect(x: 4, y: 2, width: 8, height: 7)
+        )
+        #expect(triangle != banner)
+        #expect(!triangle.contains(CGPoint(x: 11.5, y: 2.5)))
+        #expect(banner.contains(CGPoint(x: 11.5, y: 2.5)))
+        // The memo dot stays inside the marker box.
+        let dot = try #require(TimelineMarkerKindCuePolicy.memoDotRect(
+            for: .memo,
+            belowPennant: CGRect(x: 4, y: 2, width: 8, height: 7),
+            diameter: 3
+        ))
+        #expect(CGRect(x: 0, y: 0, width: 14, height: 16).contains(dot))
+        #expect(TimelineMarkerKindCuePolicy.memoDotRect(
+            for: .chapter,
+            belowPennant: CGRect(x: 4, y: 2, width: 8, height: 7),
+            diameter: 3
+        ) == nil)
+        #expect(pennantBoxes.count == kinds.count)
+    }
+
     @Test func playheadContainedGapUsesSubtitleHighlightOutline() throws {
         let gapID = UUID()
         let snapshot = TimelineSnapshot(

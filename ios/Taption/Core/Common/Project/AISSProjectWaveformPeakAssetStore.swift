@@ -69,7 +69,8 @@ nonisolated enum AISSProjectCacheCompression {
 /// never includes the NLE cut list or a clip signature, so a pure split / reorder
 /// / trim of a single source keeps the same identity and is not rekeyed.
 ///
-/// Layout inside `<project>.assets/`:
+/// Layout inside the project's derived cache directory (`FinalierProjectPaths.derivedDirectory`,
+/// regenerable, outside the package):
 /// - `waveform-peaks.tpwpeak` — the codec-encoded peaks. The header key is the
 ///   canonical media fingerprint, so the payload self-validates against the media
 ///   identity independent of the manifest.

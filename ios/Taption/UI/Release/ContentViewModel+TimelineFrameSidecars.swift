@@ -208,7 +208,10 @@ extension ContentViewModel {
                 totalFrames: decoded.timeline.totalFrames,
                 conflictHeads: opened.conflictHeads,
                 quarantinedCount: opened.quarantined.count,
-                unresolvedMediaCount: opened.unresolvedMediaIDs.count
+                unresolvedMediaCount: opened.unresolvedMediaIDs.count,
+                unresolvedMedia: decoded.mediaCatalog.records
+                    .filter { opened.unresolvedMediaIDs.contains($0.mediaID.uuidString.lowercased()) }
+                    .map(FinalierUnresolvedMedia.init(record:))
             )
         )
     }
@@ -268,6 +271,8 @@ extension ContentViewModel {
         } else if diagnostics.unresolvedMediaCount > 0 {
             statusMessage = AppUIStrings.finalierMediaNeedsRelinkMessage
         }
+        // Relink state is published here, before the open callback returns.
+        presentFinalierMediaRelink(diagnostics.unresolvedMedia, packageURL: url)
     }
 }
 

@@ -1,4 +1,5 @@
 import Foundation
+import TaptionCoreEngine
 import TaptionProjectFormatKit
 
 extension ContentViewModel {
@@ -202,7 +203,18 @@ extension ContentViewModel {
                 subtitleTranslationState: subtitleTranslationState,
                 stagedSpeakerAvatarAssets: stagedSpeakerAvatarAssets
             )
-            let outcome = try FinalierProjectStore.publish(snapshot: saveSnapshot)
+            // The snapshot is immutable, so blob hashing, copies and fsync run
+            // off the main actor. The baseline is captured HERE (the state the
+            // snapshot holds); edits made while publishing stay dirty.
+            var baseline = captureSaveBaseline()
+            let outcome = try await Task.detached(priority: .userInitiated) {
+                try FinalierProjectStore.publish(snapshot: saveSnapshot)
+            }.value
+            // The generation is durable either way; only this session's state
+            // is left alone when the project was deleted or swapped meanwhile.
+            guard deletionGeneration == projectDeletionGeneration else { return false }
+            guard loadedAISSProjectURL == previousProjectURL else { return true }
+            if let groupSession, !groupSession.owns(loadedAISSProjectURL) { return true }
             loadedAISSProjectURL = outcome.projectURL
             // The package has no SRT sidecar to point the SRT session at.
             selectedSrtURL = nil
@@ -220,9 +232,12 @@ extension ContentViewModel {
                     ]
                 )
             }
-            if createdVideoOnlyBlankSubtitle, let blankSubtitle = subtitles.first {
+            if createdVideoOnlyBlankSubtitle, self.subtitles.isEmpty, let blankSubtitle = subtitles.first {
                 self.subtitles = subtitles
                 selectedSubtitleID = blankSubtitle.id
+                // The placeholder IS the saved subtitle state.
+                baseline.subtitles = self.subtitles
+                baseline.subtitleBaseline = SubtitleSavedChangeBaseline(timelineSubtitles)
             }
             // Owner B3 (07-18): the recent card shows the PROJECT display name
             // (basename, extension stripped), NOT the linked video filename, so it
@@ -247,7 +262,7 @@ extension ContentViewModel {
             }
             // Publish the saved snapshot and its baseline before any further
             // suspension. Edits made while the optional cache writes run remain dirty.
-            resetSubtitleSaveBaseline()
+            resetSubtitleSaveBaseline(to: baseline)
             logAutomation(
                 "fcpxml_project_saved",
                 fields: [
@@ -288,6 +303,81 @@ extension ContentViewModel {
             )
             return false
         }
+    }
+
+    /// The editor state a save snapshot was captured from. Restoring the
+    /// baseline from it (not from the live state) keeps edits made while the
+    /// publish ran off the main actor dirty.
+    struct SaveBaselineCapture {
+        var subtitles: [SubtitleSegment]
+        var subtitleBaseline: SubtitleSavedChangeBaseline
+        let styleBaseline: SubtitleStyleSettings
+        let translationState: SubtitleTranslationProjectState
+        let clips: [AISSProjectMappedClip]
+        let fillerState: TaptionTimelineFillerState
+        let transitions: [NLEClipTransition]
+        let transitionDetails: [NLEClipTransitionDetails]
+        let selectedNLEClipID: String?
+        let primaryFPS: Double
+        let cutBoundaries: [AISSProjectCutBoundary]
+        let markers: [TaptionProjectMarkerRecord]
+        let canvas: VideoCanvasDisplaySettings
+        let userSettings: TaptionProjectUserSettingsAsset
+    }
+
+    func captureSaveBaseline() -> SaveBaselineCapture {
+        SaveBaselineCapture(
+            subtitles: subtitles,
+            subtitleBaseline: SubtitleSavedChangeBaseline(timelineSubtitles),
+            styleBaseline: subtitleStyleSettings.normalized,
+            translationState: subtitleTranslationState,
+            clips: nleTimelineClips,
+            fillerState: timelineFillerState,
+            transitions: nleClipTransitions,
+            transitionDetails: nleClipTransitionDetails,
+            selectedNLEClipID: selectedNLEClipID,
+            primaryFPS: FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS),
+            cutBoundaries: currentProjectCutBoundariesForPersistence(),
+            markers: currentProjectMarkersForPersistence(),
+            canvas: videoCanvasDisplaySettings,
+            userSettings: currentProjectUserSettingsAsset
+        )
+    }
+
+    /// `resetSubtitleSaveBaseline()` against a captured state: the saved
+    /// baseline is what was published; dirtiness is recomputed from the live
+    /// state only where it differs from the capture.
+    func resetSubtitleSaveBaseline(to capture: SaveBaselineCapture) {
+        savedSubtitleBaseline = capture.subtitleBaseline
+        savedSubtitleStyleBaseline = capture.styleBaseline
+        savedSubtitleTranslationState = capture.translationState
+        savedNLETimelineClips = capture.clips
+        savedTimelineFillerState = capture.fillerState
+        savedNLEClipTransitions = capture.transitions
+        savedNLEClipTransitionDetails = capture.transitionDetails
+        savedSelectedNLEClipID = capture.selectedNLEClipID
+        savedNLETimelinePrimaryFPS = capture.primaryFPS
+        savedCutBoundaries = capture.cutBoundaries
+        savedMarkers = capture.markers
+        savedVideoCanvasDisplaySettings = capture.canvas
+        savedProjectUserSettings = capture.userSettings
+        if subtitles == capture.subtitles,
+           subtitleStyleSettings.normalized == capture.styleBaseline,
+           subtitleTranslationState == capture.translationState {
+            // Unchanged since capture: no full-document rescan is needed.
+            unsavedSubtitleChanges = .empty
+            hasUnsavedSubtitleStyleChanges = false
+            hasUnsavedSubtitleTranslationChanges = false
+        } else {
+            unsavedSubtitleChanges = savedSubtitleBaseline.changes(in: subtitles)
+            hasUnsavedSubtitleStyleChanges = subtitleStyleSettings.normalized != savedSubtitleStyleBaseline
+            hasUnsavedSubtitleTranslationChanges = subtitleTranslationState != savedSubtitleTranslationState
+        }
+        refreshCutBoundaryUnsavedChanges(scheduleAutosave: false)
+        refreshMarkerUnsavedChanges(scheduleAutosave: false)
+        refreshVideoCanvasDisplaySettingsUnsavedChanges(scheduleAutosave: false)
+        refreshNLETimelineUnsavedChanges(scheduleAutosave: false)
+        refreshProjectUserSettingsUnsavedChanges(scheduleAutosave: false)
     }
 
     nonisolated static func projectSubtitlesForFCPXMLSave(

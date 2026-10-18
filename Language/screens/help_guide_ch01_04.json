@@ -20,8 +20,8 @@
     {
       "variable": "help.guidebook.step.guide-01-01-sample.body",
       "source": "In Help, tap Follow along with a sample video.\nA short practice video with a spoken voice is made on this device and opens in the editor with no subtitles yet.",
-      "eng": "In Help, tap Follow along with a sample video.\nA short practice video with a spoken voice is made on this device and opens in the editor with no subtitles yet.",
-      "kor": "도움말에서 ‘예제 영상으로 따라 하기’를 누릅니다.\n이 기기에서 음성이 들어간 짧은 연습 영상이 만들어져 편집 화면에서 열리며, 아직 자막은 없습니다.",
+      "eng": "In Help, tap Open the example video.\nThe example video that comes with {appName} opens in the editor with no subtitles yet. Every chapter of this guide uses the same video.",
+      "kor": "도움말에서 예제 영상 열기를 누릅니다.\n{appName}에 들어 있는 예제 영상이 아직 자막이 없는 상태로 편집기에서 열립니다. 이 안내서의 모든 장이 같은 영상을 사용합니다.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

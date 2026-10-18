@@ -226,8 +226,11 @@ struct TaptionEngineImportBoundaryTests {
         var packagedIndexCallers: [String] = []
         for file in appSources {
             let source = try String(contentsOf: file, encoding: .utf8)
-            let relativePath = file.path.replacingOccurrences(
-                of: Self.iosRootURL.appendingPathComponent("Taption").path + "/",
+            // Resolve both sides: a checkout under /tmp enumerates as
+            // /private/tmp, which left a "/private" prefix on every path.
+            let relativePath = file.resolvingSymlinksInPath().path.replacingOccurrences(
+                of: Self.iosRootURL.appendingPathComponent("Taption")
+                    .resolvingSymlinksInPath().path + "/",
                 with: ""
             )
             if source.contains("NLESingleVideoTrackEngine.apply") {

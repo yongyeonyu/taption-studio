@@ -23,15 +23,22 @@ public struct FinalierLocalFileSystem: FinalierPackageFileSystem {
 
     public func availability(at url: URL) -> FinalierFileAvailability {
         guard itemExists(at: url) else {
-            // A dataless iCloud placeholder is listed but may not "exist" as content.
-            return FinalierFileAvailability.missing
+            // A dataless iCloud item is listed only as `.<name>.icloud`; its
+            // content is "not yet downloaded" (retriable), never "missing".
+            let placeholder = url.deletingLastPathComponent()
+                .appendingPathComponent(".\(url.lastPathComponent).icloud")
+            guard itemExists(at: placeholder) else { return .missing }
+            try? FileManager.default.startDownloadingUbiquitousItem(at: url)
+            return .notDownloaded
         }
         let keys: Set<URLResourceKey> = [.isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey]
         guard let values = try? url.resourceValues(forKeys: keys),
               values.isUbiquitousItem == true,
               let status = values.ubiquitousItemDownloadingStatus
         else { return .available }
-        return status == .current || status == .downloaded ? .available : .notDownloaded
+        if status == .current || status == .downloaded { return .available }
+        try? FileManager.default.startDownloadingUbiquitousItem(at: url)
+        return .notDownloaded
     }
 
     public func availableCapacity(at url: URL) -> Int64? {

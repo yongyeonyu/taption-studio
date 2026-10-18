@@ -86,8 +86,11 @@ public nonisolated enum SubtitleLinguisticWarningPolicy {
     /// `nextText` is the following non-gap caption; truncation is a property of
     /// a *pair* of rows, and the finding is reported on the row that ends badly.
     /// Dictionary spelling is not here — it needs `UITextChecker`, which is
-    /// UIKit; the app adapter supplies its raw word list to
-    /// `dictionarySpellingSuspects(_:in:)` for filtering.
+    /// UIKit; the app adapter asks `UITextChecker.availableLanguages` at runtime
+    /// (never a hard-coded language list) and supplies the raw misspelled-word
+    /// list to `dictionarySpellingSuspects(_:in:)` for filtering. When the OS
+    /// has no dictionary for the caption language the adapter produces nothing
+    /// and the rules below are the whole 맞춤법 coverage.
     public static func findings(
         text: String,
         nextText: String?,
@@ -348,12 +351,16 @@ public nonisolated enum SubtitleLinguisticWarningPolicy {
 
     /// Korean orthography errors that are wrong in every context.
     ///
-    /// This is not a spell checker and does not pretend to be one: iOS ships no
-    /// Korean dictionary for `UITextChecker` (probe: `has ko: false`, and
-    /// `학꾜`/`갔슴니다`/`됬어요` all return no misspelling), so the honest
-    /// alternative to nothing is a closed list of forms that standard Korean
-    /// never allows. Anything contested (`바램`, `구지`, `금새`, `찌게`) is left
-    /// out on purpose.
+    /// This is not a spell checker and does not pretend to be one: it is a
+    /// closed list of forms that standard Korean never allows, and it runs on
+    /// every OS. Up to iOS 26 `UITextChecker` shipped no Korean dictionary
+    /// (probe: `has ko: false`, `학꾜`/`갔슴니다`/`됬어요` all returned no
+    /// misspelling), so this list was the only Korean 맞춤법 coverage. iOS 27
+    /// lists Korean in `UITextChecker.availableLanguages`; where that is true at
+    /// runtime the dictionary half (`dictionarySpellingSuspects`) adds its own
+    /// `.dictionary` findings, and a word already caught here is excluded there
+    /// so a row never carries the same error under two reasons. Anything
+    /// contested (`바램`, `구지`, `금새`, `찌게`) is left out on purpose.
     static let koreanConfusables: [(wrong: String, right: String)] = [
         ("됬", "됐"),
         ("되요", "돼요"),
@@ -396,16 +403,43 @@ public nonisolated enum SubtitleLinguisticWarningPolicy {
     ///
     /// The checker flags every proper noun, acronym and product name, and the
     /// warning triangle is only useful if it stays quiet on correct captions.
-    /// A capitalized word survives only where it opens a sentence, because
+    /// A capitalized Latin word survives only where it opens a sentence, because
     /// there its capital carries no proper-noun information.
+    ///
+    /// Hangul words (iOS 27 Korean dictionary) pass a separate, stricter gate,
+    /// `koreanDictionarySuspect(_:in:)`, because Korean has no capitalization to
+    /// separate names from errors and because an 어절 the dictionary does not
+    /// know is usually a valid stem + particle, not a misspelling. Any other
+    /// script is dropped: this policy only admits words whose gate has been
+    /// truth-tabled.
     public static func dictionarySpellingSuspects(
         _ words: [String],
         in text: String
     ) -> [String] {
         var results: [String] = []
         var seen: Set<String> = []
+        // Tokenized lazily: only a Hangul candidate needs the whole-어절 check.
+        var textTokens: Set<String>?
         for word in words {
             let trimmed = word.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { continue }
+            if trimmed.unicodeScalars.contains(where: { letterScript($0) == .hangul }) {
+                let composed = trimmed.unicodeScalars.contains(where: isConjoiningJamoScalar)
+                    ? trimmed.precomposedStringWithCanonicalMapping
+                    : trimmed
+                if textTokens == nil {
+                    let normalized = text.unicodeScalars.contains(where: isConjoiningJamoScalar)
+                        ? text.precomposedStringWithCanonicalMapping
+                        : text
+                    textTokens = Set(tokens(in: normalized))
+                }
+                guard koreanDictionarySuspect(composed, tokens: textTokens ?? []),
+                      seen.insert(composed).inserted else {
+                    continue
+                }
+                results.append(composed)
+                continue
+            }
             guard trimmed.count >= 4,
                   !trimmed.contains(where: { $0.isNumber }),
                   trimmed.contains(where: { $0.isLetter }),
@@ -425,6 +459,43 @@ public nonisolated enum SubtitleLinguisticWarningPolicy {
             results.append(trimmed)
         }
         return results
+    }
+
+    /// Syllable-count window for a Hangul dictionary suspect. One syllable is
+    /// too ambiguous to name as an error; eight or more is a compound, a name
+    /// run or a transcription artifact, which the dictionary cannot judge.
+    static let koreanDictionarySuspectSyllableRange: ClosedRange<Int> = 2...7
+
+    /// The exact gate a Hangul word flagged by the OS dictionary must pass.
+    /// Every clause is deterministic and bounded; none consults the checker
+    /// again. The word is kept only when all of the following hold:
+    ///
+    /// 1. after canonical composition every character is a precomposed Hangul
+    ///    syllable (U+AC00–U+D7A3) — a stray jamo, digit, Latin letter or symbol
+    ///    belongs to `anomalousWord`, not to spelling;
+    /// 2. the syllable count is within `koreanDictionarySuspectSyllableRange`;
+    /// 3. the word is a whole 어절 of the caption (`tokens(in:)`), so a checker
+    ///    range that covers only part of an 어절 is ignored;
+    /// 4. the word neither is nor ends in a `boundKoreanParticles` entry — a
+    ///    stem the dictionary does not know plus a valid particle is an inflected
+    ///    form, not a spelling verdict, so `학꾜에서` is left to the
+    ///    dictionary-free rules while `학꾜` alone stays flagged, and a bare
+    ///    particle is `truncatedEnding` territory;
+    /// 5. the word contains none of the `koreanConfusables` wrong forms, which
+    ///    `.koreanConfusable` already reports on the same row.
+    static func koreanDictionarySuspect(_ word: String, tokens: Set<String>) -> Bool {
+        guard koreanDictionarySuspectSyllableRange.contains(word.count),
+              word.allSatisfy(isHangulSyllable),
+              tokens.contains(word) else {
+            return false
+        }
+        if boundKoreanParticles.contains(where: { word.hasSuffix($0) }) {
+            return false
+        }
+        if koreanConfusables.contains(where: { word.contains($0.wrong) }) {
+            return false
+        }
+        return true
     }
 
     private static func isSentenceInitial(_ word: String, in text: String) -> Bool {

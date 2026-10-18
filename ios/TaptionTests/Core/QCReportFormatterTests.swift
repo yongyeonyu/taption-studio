@@ -83,6 +83,18 @@ struct QCReportFormatterTests {
         #expect(QCReportFormatter.utf8ByteOrderMark == "\u{FEFF}")
     }
 
+    @Test func csvNeutralizesFormulaMarkersInTheSpeakerColumn() {
+        let row = QCReportFormatter.Row(
+            cue: 1, startFrame: nil, endFrame: nil,
+            startTimecode: "00:00:01,000", endTimecode: "00:00:02,000",
+            kind: "tooLong", observed: "2", limit: "1",
+            speaker: "=HYPERLINK(\"x\")", text: "hi", detail: ""
+        )
+        let csv = QCReportFormatter.csv([row])
+        #expect(!csv.contains(",=HYPERLINK"))
+        #expect(!csv.contains(",\"=HYPERLINK"))
+    }
+
     @Test func longSnippetsAreTruncatedAndTextReportListsEveryField() {
         let long = String(repeating: "가", count: 120)
         let segment = cue(0, 2, long, speaker: "01")

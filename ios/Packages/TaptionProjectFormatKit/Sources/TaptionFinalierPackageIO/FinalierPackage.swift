@@ -94,7 +94,8 @@ public struct FinalierPackage: Sendable {
             head: recovered.head,
             conflictHeads: recovered.conflictHeads.map(\.generation),
             quarantined: recovered.quarantined,
-            ignoredInvalidOlder: recovered.ignoredInvalidOlder
+            ignoredInvalidOlder: recovered.ignoredInvalidOlder,
+            quarantineFailed: recovered.quarantineFailed
         )
     }
 
@@ -176,6 +177,7 @@ public struct FinalierPackage: Sendable {
         var conflictHeads: [FinalierLoadedGeneration]
         var quarantined: [FinalierQuarantineRecord]
         var ignoredInvalidOlder: [String]
+        var quarantineFailed: [String] = []
     }
 
     enum CandidateState {
@@ -321,9 +323,17 @@ public struct FinalierPackage: Sendable {
         }
         var quarantined: [FinalierQuarantineRecord] = []
         var ignored: [String] = []
+        var quarantineFailed: [String] = []
         for candidate in invalid {
             if candidate.sequence >= head.generation.sequence {
-                quarantined.append(try quarantine(candidate))
+                // A read-only location (external package) cannot move the
+                // rejected directory; the valid head still opens and the
+                // directory stays unread until a writable open retries.
+                do {
+                    quarantined.append(try quarantine(candidate))
+                } catch {
+                    quarantineFailed.append(candidate.directoryName)
+                }
             } else {
                 ignored.append(candidate.directoryName)
             }
@@ -331,7 +341,8 @@ public struct FinalierPackage: Sendable {
         return Recovered(
             manifest: manifest, valid: valid, head: head,
             conflictHeads: Array(leaves.dropFirst()),
-            quarantined: quarantined, ignoredInvalidOlder: ignored
+            quarantined: quarantined, ignoredInvalidOlder: ignored,
+            quarantineFailed: quarantineFailed
         )
     }
 

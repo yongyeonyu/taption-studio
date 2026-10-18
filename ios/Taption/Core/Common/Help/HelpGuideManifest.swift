@@ -81,6 +81,31 @@ nonisolated struct HelpGuideCallout: Codable, Equatable, Hashable, Sendable {
     let x: Double
     let y: Double
     let labelKey: String
+    /// The image the target is visible in. `nil` means both (the control is on
+    /// screen before and after the action); a popup that only exists afterwards
+    /// is `.after`, so its marker is never drawn over a screen without it.
+    let side: HelpGuideCalloutSide?
+
+    init(number: Int, x: Double, y: Double, labelKey: String, side: HelpGuideCalloutSide? = nil) {
+        self.number = number
+        self.x = x
+        self.y = y
+        self.labelKey = labelKey
+        self.side = side
+    }
+
+    func isShown(afterAction: Bool) -> Bool {
+        switch side {
+        case nil: return true
+        case .before?: return !afterAction
+        case .after?: return afterAction
+        }
+    }
+}
+
+nonisolated enum HelpGuideCalloutSide: String, Codable, Equatable, Hashable, Sendable {
+    case before
+    case after
 }
 
 nonisolated struct HelpGuideStepMetrics: Codable, Equatable, Sendable {

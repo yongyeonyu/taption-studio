@@ -191,9 +191,13 @@ struct CustomFontLibraryStoreTests {
     }
 
     @Test func storeImportsRegistersAndReloadsOTFFace() throws {
+        // The fallback must be an OTF the iOS runtime does not ship itself:
+        // the simulator registers its own `LastResort.otf` (different bytes
+        // from the host file), so importing the host copy is a PostScript-name
+        // duplicate that the store correctly refuses (CTFontManager 305).
         let sourceURL = try fontFixtureURL(
             environmentKey: "TAPTION_TEST_CUSTOM_FONT_OTF",
-            fallbackPath: "/System/Library/Fonts/LastResort.otf"
+            fallbackPath: "/System/Library/Fonts/Supplemental/NotoSansCanadianAboriginal-Regular.otf"
         )
         let directoryURL = FileManager.default.temporaryDirectory
             .appendingPathComponent(

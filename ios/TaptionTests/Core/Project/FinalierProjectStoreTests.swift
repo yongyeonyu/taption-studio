@@ -596,6 +596,99 @@ struct FinalierProjectStoreTests {
         #expect(afterMemo.decoded.subtitles.records.first?.text == "edited")
     }
 
+    // MARK: RV-A review fixes
+
+    /// A2: consolidate flips the record to managed while the editor still
+    /// references the original path until it reopens. An autosave in between
+    /// must keep the managed record, not re-mint an external one.
+    @Test func anAutosaveAfterConsolidateKeepsTheManagedRecord() throws {
+        let fixture = try makeFixture()
+        defer { fixture.cleanup() }
+        let clips = [clip("clip-a", order: 0, start: 0, end: 100, source: fixture.sourceURL, instance: "instance-A")]
+        _ = try FinalierProjectStore.publish(snapshot: snapshot(fixture, clips: clips))
+        let consolidated = try FinalierProjectStore.consolidateMedia(packageURL: fixture.packageURL, isCancelled: { false })
+        let managed = try #require(FinalierProjectStore.lightHead(of: fixture.packageURL)?.catalog?.records.first)
+        #expect(managed.mode == .managed)
+
+        let saved = try FinalierProjectStore.publish(
+            snapshot: snapshot(fixture, subtitles: subtitles(text: "edited"), clips: clips)
+        )
+        #expect(saved.generation.sequence == consolidated.generation.sequence + 1)
+        let reopened = try FinalierProjectStore.open(url: fixture.packageURL)
+        #expect(reopened.decoded.mediaCatalog.records.count == 1)
+        let record = try #require(reopened.decoded.mediaCatalog.records.first)
+        #expect(record.mediaID == managed.mediaID)
+        #expect(record.mode == .managed)
+        #expect(record.relativePath == managed.relativePath)
+        #expect(reopened.decoded.timeline.clips.first?.sourceRef?.lowercased()
+            == managed.mediaID.uuidString.lowercased())
+        let managedURL = try #require(reopened.mediaURLByID[managed.mediaID.uuidString.lowercased()])
+        #expect(managedURL.path.hasPrefix(fixture.packageURL.standardizedFileURL.path))
+        #expect(reopened.unresolvedMediaIDs.isEmpty)
+    }
+
+    /// A3: a checkpoint copy shares the `projectID`; opening it must not feed
+    /// its (older) memo/catalog into the original's next save.
+    @Test func aCheckpointCopyWithTheSameProjectIDDoesNotShareRegistryState() throws {
+        let fixture = try makeFixture()
+        defer { fixture.cleanup() }
+        let first = try FinalierProjectStore.publish(snapshot: snapshot(fixture))
+        try FinalierProjectStore.updateBrowserMemo(of: fixture.packageURL, to: "alpha")
+        let copyURL = fixture.root.appendingPathComponent("checkpoint/project.finalier", isDirectory: true)
+        defer { FinalierProjectPaths.removeState(for: copyURL) }
+        _ = try FinalierPackage(url: fixture.packageURL).writeGenerationSnapshot(
+            to: copyURL, generationID: first.generation.generationID, isCancelled: { false }
+        )
+        let copy = try FinalierProjectStore.open(url: copyURL)
+        #expect(copy.projectID == first.projectID)
+        #expect(copy.decoded.settings.browserMemo == nil)
+
+        _ = try FinalierProjectStore.publish(snapshot: snapshot(fixture, subtitles: subtitles(text: "again")))
+        #expect(try FinalierProjectStore.open(url: fixture.packageURL).decoded.settings.browserMemo == "alpha")
+        // The copy keeps its own state too.
+        #expect(try FinalierProjectStore.open(url: copyURL).decoded.settings.browserMemo == nil)
+    }
+
+    private final class FailingSwapFileManager: FileManager, @unchecked Sendable {
+        let failingDestination: String
+        init(failingDestination: URL) {
+            self.failingDestination = failingDestination.standardizedFileURL.path
+            super.init()
+        }
+        /// Fails only the swap-in of the freshly built set; parking/restoring
+        /// the previous set keeps working, as a real EIO on one rename would.
+        override func moveItem(at source: URL, to destination: URL) throws {
+            if destination.standardizedFileURL.path == failingDestination,
+               source.lastPathComponent.contains(".new-") {
+                throw POSIXError(.EIO)
+            }
+            try super.moveItem(at: source, to: destination)
+        }
+    }
+
+    /// A7: a failed working-set swap keeps the previous working set in place.
+    @Test func aFailedWorkingSetSwapKeepsThePreviousWorkingSet() throws {
+        let fixture = try makeFixture()
+        defer { fixture.cleanup() }
+        _ = try FinalierProjectStore.publish(snapshot: snapshot(fixture))
+        _ = try FinalierProjectStore.open(url: fixture.packageURL)
+        let working = FinalierProjectPaths.workingDirectory(for: fixture.packageURL)
+        let marker = working.appendingPathComponent("unpublished-marker.bin")
+        try Data("keep".utf8).write(to: marker)
+
+        let manager = FailingSwapFileManager(failingDestination: working)
+        #expect(throws: (any Error).self) {
+            try FinalierProjectStore.open(url: fixture.packageURL, fileManager: manager)
+        }
+        #expect(try Data(contentsOf: marker) == Data("keep".utf8))
+        let siblings = try FileManager.default.contentsOfDirectory(atPath: working.deletingLastPathComponent().path)
+            .filter { $0.hasPrefix(".\(working.lastPathComponent)") }
+        #expect(siblings.isEmpty)
+        // Control: a normal open rebuilds the set and drops the marker.
+        _ = try FinalierProjectStore.open(url: fixture.packageURL)
+        #expect(!FileManager.default.fileExists(atPath: marker.path))
+    }
+
     // MARK: Helpers
 
     private func makeTranslationState(for subtitles: [SubtitleSegment]) throws -> SubtitleTranslationProjectState {

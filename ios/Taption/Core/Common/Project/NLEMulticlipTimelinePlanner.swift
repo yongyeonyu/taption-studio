@@ -1347,6 +1347,15 @@ nonisolated enum NLEMulticlipTimelinePlanner {
             sourceDuration: resolvedSourceDuration,
             sourceStartFrame: resolvedSourceStartFrame,
             sourceEndFrame: resolvedSourceEndFrame,
+            // Same frame-exact source end as `NLESingleVideoTrackEngineAdapter`
+            // (d8453c9b4): the media end keeps the raw media duration, every
+            // other end is its own frame time rather than start + duration.
+            sourceEnd: resolvedSourceEndFrame == clip.sourceMediaFrameCount
+                ? clip.sourceMediaDuration
+                : FrameClockSync.time(
+                    for: resolvedSourceEndFrame,
+                    fps: FrameClockSync.normalizeFPS(clip.fps)
+                ),
             sourceMediaFrameCount: clip.sourceMediaFrameCount,
             sourceMediaDuration: clip.sourceMediaDuration,
             fps: clip.fps,

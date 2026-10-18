@@ -8,8 +8,8 @@ import TaptionFileSupportKit
 /// created on it. A legacy project bundle simply has no marker file, every
 /// reader here fails closed to `false`, and the legacy subtitle pipeline runs
 /// without a single changed line. The marker is written into the project's
-/// `.assets` bundle by the first save of a newly created project and never
-/// retrofitted onto an existing bundle.
+/// working set (and so into the next `.finalier` generation) by the first save
+/// of a newly created project and never retrofitted onto an existing project.
 ///
 /// The marker deliberately lives beside the other sidecar assets rather than
 /// inside `TaptionProjectUserSettingsAsset`: user settings are rewritten on

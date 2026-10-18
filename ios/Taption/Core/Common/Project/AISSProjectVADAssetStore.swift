@@ -3,7 +3,8 @@ import Foundation
 /// Persists the combined waveform+VAD analysis (`TPWVAD01` binary) as a project
 /// asset so reopening the project skips the full VAD re-analysis.
 ///
-/// Layout inside `<project>.assets/`:
+/// Layout inside the app-private working set (`FinalierProjectPaths.workingDirectory`,
+/// published as blobs of the next `.finalier` generation):
 /// - `waveform-vad.tpwvad` — gzip-compressed exported disk-cache entry. After
 ///   expansion the payload remains self-validating (magic + schema + embedded
 ///   key); restore also accepts the legacy uncompressed payload.

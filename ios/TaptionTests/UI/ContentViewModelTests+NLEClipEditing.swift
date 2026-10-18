@@ -3334,7 +3334,9 @@ extension ContentViewModelTests {
         // Both subtitle edges are six frames from the existing cut. A cut owns
         // the shared seam rather than the nearer of its two captions, so the
         // preceding end and the following start are both pulled onto the cut.
-        #expect(ranges == [0...60, 60...120])
+        // The project end is not a cut (3740f20fc: cuts are interior
+        // provenance candidates), so the last caption keeps its 3.5 s end.
+        #expect(ranges == [0...60, 60...105])
         #expect(model.subtitles.map(\.text) == ["Left", "Right"])
     }
 
@@ -3362,7 +3364,9 @@ extension ContentViewModelTests {
         let ranges = model.subtitles.map {
             FrameClockSync.segmentFrameRange(for: $0, fps: 30)
         }
-        #expect(ranges == [0...39, 39...120])
+        // The VAD edge closes the seam; the project end is not a cut, so the
+        // last caption keeps its authored 3.0 s end.
+        #expect(ranges == [0...39, 39...90])
         #expect(model.statusMessage.contains("closed 1 short gaps"))
 
         #expect(!model.alignCurrentSubtitlesToCutsAndGaps())
@@ -3396,7 +3400,9 @@ extension ContentViewModelTests {
         let ranges = model.subtitles.map {
             FrameClockSync.segmentFrameRange(for: $0, fps: 30)
         }
-        #expect(ranges == [0...45, 45...120])
+        // Both seams close at the exact cut; the project end is not a cut, so
+        // the last caption keeps its authored 3.0 s end.
+        #expect(ranges == [0...45, 45...90])
         #expect(!model.alignCurrentSubtitlesToCutsAndGaps())
         #expect(model.undoSubtitleEdit())
         #expect(model.subtitles == before)

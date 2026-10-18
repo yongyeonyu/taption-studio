@@ -231,6 +231,127 @@ extension ContentViewModelTests {
         #expect(!savedTexts.contains(editedText))
     }
 
+    // MARK: RV-A review fixes (A4, A5)
+
+    private func makeRenameFixtureModel(
+        store: LocalAISSProjectStore, loaded: URL, text: String
+    ) -> ContentViewModel {
+        let model = ContentViewModel(previewMode: false, localProjectStore: store)
+        model.loadedAISSProjectURL = loaded
+        model.selectedPhotoLibraryVideoIdentifier = "photos-rename-fixture"
+        model.videoState = VideoPresentationState(
+            currentTime: 0, duration: 3, currentFrame: 0, totalFrames: 90,
+            fps: 30, resolution: CGSize(width: 1920, height: 1080), sourceName: "Save.mov"
+        )
+        model.subtitles = [SubtitleSegment(index: 1, start: 0, end: 1, text: text)]
+        return model
+    }
+
+    /// A4: renaming the OPEN project in the browser moves the loaded identity
+    /// with it, so the next autosave publishes into the renamed package (same
+    /// `projectID`, next sequence) instead of minting a second package.
+    @Test func renamingTheOpenProjectKeepsTheNextSaveInTheRenamedPackage() async throws {
+        let directory = try FinalierTestSupport.makeProjectDirectory()
+        defer { FinalierTestSupport.removeProjectDirectory(directory) }
+        let store = LocalAISSProjectStore(projectDirectoryURL: directory)
+        let original = directory.appendingPathComponent("Original.finalier", isDirectory: true)
+        let first = try FinalierTestSupport.publishProject(at: original, photoLibraryIdentifier: "photos-rename-fixture")
+        let model = makeRenameFixtureModel(store: store, loaded: original, text: "Renamed save")
+        let entry = RecentProjectEntry(
+            id: "finalier:\(original.path)", displayName: "Original", path: original.path,
+            bookmarkData: nil, lastOpenedAt: Date()
+        )
+
+        model.renameProjectBrowserEntry(entry, to: "Renamed")
+
+        let renamed = directory.appendingPathComponent("Renamed.finalier", isDirectory: true)
+        #expect(FileManager.default.fileExists(atPath: renamed.path))
+        #expect(model.loadedAISSProjectURL.map(FinalierProjectPaths.canonicalPackageURL)
+            == FinalierProjectPaths.canonicalPackageURL(renamed))
+        #expect(model.fcpxmlProjectSaveURL().standardizedFileURL.path == renamed.standardizedFileURL.path)
+        #expect(await model.saveProjectAsFCPXML(to: model.fcpxmlProjectSaveURL(), reason: "autosave_after_rename", silent: true))
+        #expect(!FileManager.default.fileExists(atPath: original.path))
+        #expect(store.projectFiles().map(\.url.lastPathComponent) == ["Renamed.finalier"])
+        let reopened = try FinalierProjectStore.open(url: renamed)
+        #expect(reopened.projectID == first.projectID)
+        #expect(reopened.generation.sequence == 2)
+        #expect(reopened.decoded.subtitles.records.map(\.text) == ["Renamed save"])
+    }
+
+    /// A4 (edit sheet): title + memo edit of the open project moves the loaded identity too.
+    @Test func editingTheOpenProjectTitleKeepsTheLoadedIdentity() async throws {
+        let directory = try FinalierTestSupport.makeProjectDirectory()
+        defer { FinalierTestSupport.removeProjectDirectory(directory) }
+        let store = LocalAISSProjectStore(projectDirectoryURL: directory)
+        let original = directory.appendingPathComponent("Original.finalier", isDirectory: true)
+        let first = try FinalierTestSupport.publishProject(at: original, photoLibraryIdentifier: "photos-rename-fixture")
+        let model = makeRenameFixtureModel(store: store, loaded: original, text: "Edited save")
+        let entry = RecentProjectEntry(
+            id: "finalier:\(original.path)", displayName: "Original", path: original.path,
+            bookmarkData: nil, lastOpenedAt: Date()
+        )
+
+        model.editProjectBrowserEntry(entry, title: "Edited", memo: "memo")
+
+        let edited = directory.appendingPathComponent("Edited.finalier", isDirectory: true)
+        #expect(model.loadedAISSProjectURL.map(FinalierProjectPaths.canonicalPackageURL)
+            == FinalierProjectPaths.canonicalPackageURL(edited))
+        #expect(await model.saveProjectAsFCPXML(to: model.fcpxmlProjectSaveURL(), reason: "autosave_after_edit", silent: true))
+        #expect(store.projectFiles().map(\.url.lastPathComponent) == ["Edited.finalier"])
+        let reopened = try FinalierProjectStore.open(url: edited)
+        #expect(reopened.projectID == first.projectID)
+        #expect(reopened.generation.sequence == 3)
+        #expect(reopened.decoded.settings.browserMemo == "memo")
+        #expect(reopened.decoded.subtitles.records.map(\.text) == ["Edited save"])
+    }
+
+    private final class PublishThreadLog: @unchecked Sendable {
+        private let lock = NSLock()
+        private var values: [Bool] = []
+        func record(_ isMain: Bool) { lock.lock(); values.append(isMain); lock.unlock() }
+        var isMainThreadLog: [Bool] { lock.lock(); defer { lock.unlock() }; return values }
+    }
+
+    /// A5: the generation publish (blob hashing, fsync) runs off the main actor,
+    /// yet the saved identity and baseline are published before the save
+    /// returns, and an edit made WHILE publishing stays unsaved (dirty).
+    @Test func publishRunsOffTheMainActorAndEditsDuringItStayUnsaved() async throws {
+        let localProject = makeLocalProjectStore()
+        defer { try? FileManager.default.removeItem(at: localProject.directory.deletingLastPathComponent()) }
+        let model = ContentViewModel(previewMode: false, localProjectStore: localProject.store)
+        model.selectedPhotoLibraryVideoIdentifier = "photos-off-main-fixture"
+        model.videoState = VideoPresentationState(
+            currentTime: 0, duration: 3, currentFrame: 0, totalFrames: 90,
+            fps: 30, resolution: CGSize(width: 1920, height: 1080), sourceName: "Save.mov"
+        )
+        model.subtitles = [SubtitleSegment(index: 1, start: 0, end: 1, text: "Saved snapshot")]
+        let subtitleID = try #require(model.subtitles.first?.id)
+        let editedText = "Edited while publishing"
+        let log = PublishThreadLog()
+        FinalierProjectStore.publishThreadObserver = { isMainThread in
+            log.record(isMainThread)
+            // Apply an edit on the main actor while the publish is in flight.
+            let applied = DispatchSemaphore(value: 0)
+            Task { @MainActor in
+                model.updateSubtitleText(for: subtitleID, to: editedText)
+                applied.signal()
+            }
+            _ = applied.wait(timeout: .now() + 5)
+        }
+        defer { FinalierProjectStore.publishThreadObserver = nil }
+        let projectURL = localProject.directory.appendingPathComponent("OffMain.finalier", isDirectory: true)
+
+        #expect(await model.saveProjectAsFCPXML(to: projectURL, reason: "off_main_publish_test", silent: true))
+
+        #expect(log.isMainThreadLog == [false])
+        #expect(model.loadedAISSProjectURL.map(FinalierProjectPaths.canonicalPackageURL)
+            == FinalierProjectPaths.canonicalPackageURL(projectURL))
+        #expect(model.subtitles.first?.text == editedText)
+        #expect(model.hasAutosaveEligibleEditChanges)
+        let savedTexts = try FinalierProjectStore.open(url: projectURL).decoded.subtitles.records.map(\.text)
+        #expect(savedTexts == ["Saved snapshot"])
+    }
+
     @Test func subtitleStyleSRTExportStaysSubtitleOnlyWithVideoLoaded() {
         let model = ContentViewModel(previewMode: false)
         model.selectedVideoURL = URL(fileURLWithPath: "/tmp/subtitle-style-video.mov")
