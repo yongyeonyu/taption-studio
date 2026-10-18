@@ -176,6 +176,40 @@ nonisolated enum SubtitleEditorSpeakerPickerHitTargetMetrics {
     static let cardVerticalPadding: CGFloat = 8
 }
 
+/// A11YT019: layout-neutral finger expansion for the 14–28pt subtitle-editor
+/// controls. The region comes from `SubtitleEditorTouchTargetPolicy`, which
+/// already keeps neighbours from overlapping; this modifier only materialises
+/// it as a transparent, hit-testable overlay. An overlay takes no layout, so
+/// the drawn chrome, every `.frame` and the lane spacing stay byte-identical,
+/// and the overlay belongs to the control it decorates (a `Button` label or a
+/// gestured view), so the row's own tap / double-tap gestures keep priority
+/// everywhere outside the expanded rectangle.
+struct SubtitleEditorExpandedHitTargetModifier: ViewModifier {
+    let region: SubtitleEditorTouchTargetPolicy.HitRegion
+
+    func body(content: Content) -> some View {
+        content.overlay {
+            if !region.isEmpty {
+                Color.clear
+                    .frame(
+                        width: region.size.width > 0 ? region.size.width : nil,
+                        height: region.size.height > 0 ? region.size.height : nil
+                    )
+                    .contentShape(Rectangle())
+                    .offset(x: region.centerOffset.width, y: region.centerOffset.height)
+            }
+        }
+    }
+}
+
+extension View {
+    func subtitleEditorExpandedHitTarget(
+        _ region: SubtitleEditorTouchTargetPolicy.HitRegion
+    ) -> some View {
+        modifier(SubtitleEditorExpandedHitTargetModifier(region: region))
+    }
+}
+
 struct SubtitleEditorTextTapRecognizerOverlay: UIViewRepresentable {
     var onSingleTap: () -> Void
     var onDoubleTap: (CGPoint, UIView) -> Void
@@ -570,6 +604,7 @@ extension SubtitleEditorRowView {
                     // so it must also look disabled (RVD928V250 #9).
                     isEnabled: allowsContentEditing
                         && (selectionChromeRole == .selected || selectionChromeRole == .overlapSelected),
+                    hitRegion: trailingClusterHitRegions[.deleteControl] ?? .unexpanded,
                     accessibilityID: "button.subtitle_segment_delete.\(displayIndex)",
                     accessibilityLabelText: SubtitleEditorRowAccessibility.deleteLabel(
                         appUILocalization,
@@ -642,6 +677,11 @@ extension SubtitleEditorRowView {
             .frame(width: SubtitleEditorRowWarningPresentation.reservedWidth)
             .frame(minHeight: 30)
             .contentShape(Rectangle())
+            // A11YT019: finger region grows without moving the 14pt column;
+            // the policy stops it at the midpoint to the warning triangle.
+            .subtitleEditorExpandedHitTarget(
+                trailingClusterHitRegions[.markerFlag] ?? .unexpanded
+            )
             // The row background also owns a selection tap. Give the marker
             // flag an exclusive high-priority gesture so a flag on a second
             // row opens its memo directly instead of being consumed as another
@@ -691,6 +731,19 @@ extension SubtitleEditorRowView {
         )
     }
 
+    /// A11YT019: one policy call per row decides how far each trailing control
+    /// may grow its finger region. Vertical growth is bounded by this row's
+    /// own height so a row never claims a point inside its neighbour row.
+    var trailingClusterHitRegions:
+        [SubtitleEditorTouchTargetPolicy.TrailingControl: SubtitleEditorTouchTargetPolicy.HitRegion] {
+        SubtitleEditorTouchTargetPolicy.trailingClusterHitRegions(
+            rowHeight: rowHeight,
+            hasMarker: !markerFramesInSegment.isEmpty,
+            hasWarning: !segment.isGap && !warningDetails.isEmpty,
+            isSilence: showsIdleSilenceRow
+        )
+    }
+
     /// Owner (07-29) 1-C: the warning triangle now sits directly ahead of the
     /// source label instead of between the marker flag and Del. Its slot stays
     /// reserved even when the row has no warning so the label column cannot
@@ -709,6 +762,11 @@ extension SubtitleEditorRowView {
                 }
             } label: {
                 subtitleWarningTriangleIcon
+                    // A11YT019: the 14pt triangle keeps its column; only the
+                    // finger region grows, bounded by its cluster neighbours.
+                    .subtitleEditorExpandedHitTarget(
+                        trailingClusterHitRegions[.warningIcon] ?? .unexpanded
+                    )
             }
             .buttonStyle(.plain)
             // Owner (07-29) 2: the popup itself is no longer attached here.
@@ -972,12 +1030,14 @@ extension SubtitleEditorRowView {
                     isVisuallyActive:
                         selectionChromeRole == .selected
                         || selectionChromeRole == .overlapSelected,
+                    hitRegion: trailingClusterHitRegions[.silenceAdd] ?? .unexpanded,
                     accessibilityID: "button.silence_segment_add_row.\(displayIndex)",
                     action: { onAddSubtitleFromSilenceSegment(segment) }
                 )
 
                 SubtitleEditorCircularDeleteButton(
                     isEnabled: selectionChromeRole == .selected || selectionChromeRole == .overlapSelected,
+                    hitRegion: trailingClusterHitRegions[.deleteControl] ?? .unexpanded,
                     accessibilityID: "button.silence_segment_delete.\(displayIndex)",
                     accessibilityLabelText: SubtitleEditorRowAccessibility.deleteLabel(
                         appUILocalization,
@@ -1600,6 +1660,9 @@ struct SubtitleEditorRowWarningPopover: View {
 private struct SubtitleEditorCircularAddButton: View {
     let state: SubtitleEditorSilenceAddState
     let isVisuallyActive: Bool
+    /// A11YT019 finger region from `SubtitleEditorTouchTargetPolicy`; the
+    /// 28pt layout square and the 14pt column are unchanged.
+    var hitRegion: SubtitleEditorTouchTargetPolicy.HitRegion = .unexpanded
     let accessibilityID: String
     let action: () -> Void
 
@@ -1649,6 +1712,7 @@ private struct SubtitleEditorCircularAddButton: View {
                 height: SubtitleEditorSilenceAddControlSlot.hitTargetSize
             )
             .contentShape(Rectangle())
+            .subtitleEditorExpandedHitTarget(hitRegion)
             .opacity(
                 SubtitleEditorSilenceAddIconStyle.visualOpacity(
                     presentation: presentation
@@ -1691,6 +1755,9 @@ private struct SubtitleEditorCircularAddButton: View {
 
 private struct SubtitleEditorCircularDeleteButton: View {
     let isEnabled: Bool
+    /// A11YT019 finger region from `SubtitleEditorTouchTargetPolicy`; the
+    /// established 28pt square stays the layout and visual contract.
+    var hitRegion: SubtitleEditorTouchTargetPolicy.HitRegion = .unexpanded
     let accessibilityID: String
     let accessibilityLabelText: String
     let action: () -> Void
@@ -1725,6 +1792,7 @@ private struct SubtitleEditorCircularDeleteButton: View {
                 height: SubtitleEditorDeleteControlVisualContract.hitTargetSize
             )
             .contentShape(Circle())
+            .subtitleEditorExpandedHitTarget(hitRegion)
             .taptionDisabledAppearance(!isEnabled)
         }
         .buttonStyle(.plain)

@@ -1996,6 +1996,14 @@ struct SubtitleEditorPanelView: View {
         ).count
     }
 
+    /// A11YT019: finger regions of the three rail controls, computed once per
+    /// body from the shared rail metrics so the two round controls and the
+    /// pill never claim the same point.
+    private var railHitRegions:
+        [SubtitleEditorTouchTargetPolicy.RailControl: SubtitleEditorTouchTargetPolicy.HitRegion] {
+        SubtitleEditorTouchTargetPolicy.railHitRegions()
+    }
+
     private var speakerFilterMenuInteractionFrame: CGRect? {
         guard let buttonFrame = speakerFilterButtonFrame else { return nil }
         guard let popoverFrame = speakerFilterPopoverFrame else {
@@ -2022,6 +2030,9 @@ struct SubtitleEditorPanelView: View {
             )
             .fixedSize(horizontal: true, vertical: false)
             .contentShape(Rectangle())
+            // A11YT019: the 22pt pill keeps its chrome; the finger region
+            // grows vertically to the rail band only (never into the list).
+            .subtitleEditorExpandedHitTarget(railHitRegions[.speakerFilter] ?? .unexpanded)
             .background(
                 editorInterfaceSettings.palette.chromeChipSurface(darkBlackWash: 0.50),
                 in: RoundedRectangle(
@@ -2279,9 +2290,14 @@ struct SubtitleEditorPanelView: View {
                     palette: editorInterfaceSettings.palette,
                     colorRole: .subtitleEditor
                 )
+                // A11YT019: 28pt layout and 22pt circle unchanged; the finger
+                // region stops at the midpoint to the search button. The
+                // circular shape moved from the Button onto its label so it no
+                // longer clips the expanded overlay to the 28pt circle.
+                .contentShape(Circle())
+                .subtitleEditorExpandedHitTarget(railHitRegions[.close] ?? .unexpanded)
             }
             .buttonStyle(.plain)
-            .contentShape(Circle())
             .accessibilityLabel(appUILocalization.text(AppUIStrings.closeSubtitlesButtonTitle))
             .accessibilityHint(appUILocalization.subtitleEditorA11yText(.closeHint))
             .accessibilityIdentifier("button.subtitle_editor.close_subtitles")
@@ -2384,6 +2400,9 @@ struct SubtitleEditorPanelView: View {
                     height: EditorCloseIndicatorVisualContract.hitTargetSize
                 )
                 .contentShape(Circle())
+                // A11YT019: finger region bounded by the filter pill and the
+                // close button; layout square unchanged.
+                .subtitleEditorExpandedHitTarget(railHitRegions[.search] ?? .unexpanded)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(appUILocalization.text(AppUIStrings.subtitleSearchTitle))
@@ -2437,6 +2456,12 @@ struct SubtitleEditorPanelView: View {
                             .font(.system(size: 14))
                             .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                             .contentShape(Circle())
+                            // A11YT019: the 14pt glyph keeps its place; the
+                            // finger region takes half of each 8pt gap and the
+                            // full 40pt row height.
+                            .subtitleEditorExpandedHitTarget(
+                                SubtitleEditorTouchTargetPolicy.searchClearHitRegion()
+                            )
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(appUILocalization.text(AppUIStrings.subtitleSearchClearTitle))
