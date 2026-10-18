@@ -62,7 +62,10 @@ struct BatchCaptionQueueRunCoordinatorTests {
         run.choose(.files); run.chooseFolder(f.output)
         #expect(run.phase == .destination(.video(.subtitleVideo)))
         run.choose(.photos)
-        run.choose(.files); run.chooseFolder(f.output)
+        // The second Files output reuses the folder chosen for the first: no second picker.
+        q.pickerPurpose = nil
+        run.choose(.files)
+        #expect(q.pickerPurpose == nil)
         #expect(run.phase == .destination(.video(.cutVideo)) && deliveries.isEmpty)
         run.choose(.photos)
         try await Self.wait { deliveries.count == 1 }
@@ -109,7 +112,7 @@ struct BatchCaptionQueueRunCoordinatorTests {
         var cancelled = 0
         run.cancelExport = { cancelled += 1 }
         run.export = { _, completion in completions.append(completion); return true }
-        func start() { run.requestStart(queue: q) { _ in }; run.chooseCaptions(.reuse); run.choose(.files); run.chooseFolder(f.output); run.choose(.files); run.chooseFolder(f.output) }
+        func start() { run.requestStart(queue: q) { _ in }; run.chooseCaptions(.reuse); run.choose(.files); run.chooseFolder(f.output); run.choose(.files) }
         start()
         try await Self.wait { completions.count == 1 }
         q.message = "fixture failure"
@@ -201,7 +204,7 @@ struct BatchCaptionQueueRunCoordinatorTests {
         run.chooseCaptions(.regenerate)
         #expect(q.job == original && calls.isEmpty && outputs.isEmpty && q.canEditQueue)
         start(); run.chooseCaptions(.reuse)
-        for _ in 0..<3 { run.choose(.files); run.chooseFolder(f.output) }
+        run.choose(.files); run.chooseFolder(f.output); for _ in 1..<3 { run.choose(.files) }
         try await Self.wait { !run.isActive }
         #expect(calls == [original.items[1].id])
         #expect(q.job.items[0] == original.items[0])
@@ -240,7 +243,7 @@ struct BatchCaptionQueueRunCoordinatorTests {
         }
         run.chooseCaptions(.regenerate)
         #expect(q.job.items[0] == old && calls.isEmpty)
-        for _ in 0..<3 { run.choose(.files); run.chooseFolder(f.output) }
+        run.choose(.files); run.chooseFolder(f.output); for _ in 1..<3 { run.choose(.files) }
         try await Self.wait { !run.isActive }
         #expect(calls == [old.id, q.job.items[1].id])
         #expect(outputs == [.srt, .video(.subtitleVideo), .video(.burnedVideo)])
@@ -260,7 +263,7 @@ struct BatchCaptionQueueRunCoordinatorTests {
         var blocked: CheckedContinuation<Void, Never>?
         run.protectEditorBeforeRegeneration = { await withCheckedContinuation { blocked = $0 } }
         start()
-        for _ in 0..<2 { run.choose(.files); run.chooseFolder(f.output) }
+        run.choose(.files); run.chooseFolder(f.output); run.choose(.files)
         try await Self.wait { blocked != nil }
         run.cancel(); blocked?.resume()
         await Task.yield()

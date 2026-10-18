@@ -117,6 +117,12 @@ final class BatchCaptionQueueRunCoordinator: ObservableObject {
         guard output != .srt || destination == .files else { return }
         queue.isOutputMenuPresented = false
         if destination == .files {
+            // One folder per run: later outputs reuse the first chosen Files folder.
+            if let folder = deliveries.first(where: { $0.destination == .files })?.directory {
+                deliveries.append(.init(output: output, destination: .files, directory: folder))
+                presentNextDestination()
+                return
+            }
             phase = .folder(output)
             queue.pickerPurpose = .queueOutputFolder
         } else {
