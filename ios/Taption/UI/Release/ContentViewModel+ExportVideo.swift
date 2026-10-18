@@ -21,6 +21,10 @@ actor SubtitleVideoExportProgressRelay {
     }
 }
 
+/// Last window bounds `ContentViewModel.subtitleExportActiveWindowBounds()`
+/// resolved in this process; reused while no scene exposes a window.
+@MainActor private var lastKnownSubtitleExportWindowBounds: CGRect?
+
 // MARK: - Export Video Extension
 extension ContentViewModel {
     var subtitleExportPresentationReferenceWidth: CGFloat? {
@@ -44,17 +48,46 @@ extension ContentViewModel {
     /// whose aspect-fit video width is the authored 100% of every subtitle
     /// style. SUB018: shared with the caption-queue video output so a queue
     /// render and an editor export of the same project size glyphs identically.
+    ///
+    /// SUB018 follow-up: a queue run keeps rendering after the user leaves the
+    /// app (Files, another app), when no scene is `foregroundActive` any more.
+    /// Falling back to the canonical 3840 px reference there silently shrank
+    /// every later glyph to ~1/2.8, so inactive/background scenes and the last
+    /// bounds this process resolved are accepted before giving up.
     static func subtitleExportActiveWindowBounds() -> CGRect? {
-        let activeScene = UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .first { $0.activationState == .foregroundActive }
-        guard let window = activeScene?.windows.first(where: \.isKeyWindow)
-                ?? activeScene?.windows.first,
-              window.bounds.width > 0,
-              window.bounds.height > 0 else {
-            return nil
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        func bounds(of scene: UIWindowScene) -> CGRect? {
+            guard let window = scene.windows.first(where: \.isKeyWindow) ?? scene.windows.first else {
+                return nil
+            }
+            return window.bounds
         }
-        return window.bounds
+        let resolved = subtitleExportWindowBounds(
+            activeSceneBounds: scenes.first { $0.activationState == .foregroundActive }.flatMap(bounds),
+            otherSceneBounds: scenes.filter { $0.activationState != .foregroundActive }.compactMap(bounds),
+            lastKnown: lastKnownSubtitleExportWindowBounds
+        )
+        if let resolved { lastKnownSubtitleExportWindowBounds = resolved }
+        return resolved
+    }
+
+    /// Pure resolution order for `subtitleExportActiveWindowBounds()`: the
+    /// foreground-active scene, then any other connected scene with a window,
+    /// then the last bounds this process resolved. Zero-sized candidates are
+    /// skipped so a collapsing window never becomes the authored 100%.
+    nonisolated static func subtitleExportWindowBounds(
+        activeSceneBounds: CGRect?,
+        otherSceneBounds: [CGRect],
+        lastKnown: CGRect?
+    ) -> CGRect? {
+        func usable(_ rect: CGRect?) -> CGRect? {
+            guard let rect, rect.width.isFinite, rect.height.isFinite,
+                  rect.width > 0, rect.height > 0 else { return nil }
+            return rect
+        }
+        if let active = usable(activeSceneBounds) { return active }
+        if let other = otherSceneBounds.lazy.compactMap({ usable($0) }).first { return other }
+        return usable(lastKnown)
     }
 
     /// Width of the canvas aspect-fitted into `containerBounds`; `nil` when it

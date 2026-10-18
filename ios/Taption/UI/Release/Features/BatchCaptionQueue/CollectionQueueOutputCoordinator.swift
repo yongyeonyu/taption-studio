@@ -118,6 +118,9 @@ final class CollectionQueueOutputCoordinator: ObservableObject {
             "destination": .string(String(describing: request.destination)),
             "item_count": .int(items.count)
         ])
+        // SUB018: resolve the authored 100% width now, while the scene that owns
+        // the output button is still foreground-active (see `exportSizing`).
+        let operationContainerBounds = ContentViewModel.subtitleExportActiveWindowBounds()
         task = Task { @MainActor [weak self] in
             guard let self else { return }
             var outcome: Result<Void, Error> = .success(())
@@ -195,8 +198,14 @@ final class CollectionQueueOutputCoordinator: ObservableObject {
                     let plan = try Self.plan(for: batch)
                     if individual, index + 1 < items.count { prefetch(job, items[index + 1]) }
                     let baseName = request.scope == .combined ? "TaptionCollection" : Self.stem(batch[0].name)
+                    // The window bounds captured when the user pressed the output
+                    // button stay the authored 100% for every item of this run;
+                    // leaving the app mid-run must not shrink later glyphs.
+                    let liveBounds = operationContainerBounds == nil
+                        ? ContentViewModel.subtitleExportActiveWindowBounds() : nil
+                    let containerBounds = operationContainerBounds ?? liveBounds
                     let sizing = Self.exportSizing(for: batch, fallbackStyle: style, fallbackCanvas: canvas,
-                        containerBounds: ContentViewModel.subtitleExportActiveWindowBounds())
+                        containerBounds: containerBounds)
                     let renderSize = sizing.renderSize
                     let renderStyle = sizing.style
                     AutomationLogger.shared.log("caption_queue_output_sizing", fields: [
@@ -206,7 +215,11 @@ final class CollectionQueueOutputCoordinator: ObservableObject {
                         "font_size": .int(renderStyle.fontSize),
                         "render_width": .int(Int(renderSize.width)), "render_height": .int(Int(renderSize.height)),
                         "presentation_reference_width": .double(Double(sizing.presentationReferenceWidth
-                            ?? SubtitleOverlayPresentationMetrics.referenceVideoWidth))
+                            ?? SubtitleOverlayPresentationMetrics.referenceVideoWidth)),
+                        "reference_source": .string(sizing.presentationReferenceWidth == nil
+                            ? "canonical_3840" : (operationContainerBounds != nil ? "window_at_run_start" : "window_live")),
+                        "container_width": .double(Double(containerBounds?.width ?? 0)),
+                        "container_height": .double(Double(containerBounds?.height ?? 0))
                     ])
                     queue.message = BatchCaptionQueueStrings.exporting
                     AutomationLogger.shared.log("caption_queue_output_batch_started", fields: [
@@ -339,11 +352,16 @@ final class CollectionQueueOutputCoordinator: ObservableObject {
                     stage = "delivering"
                     self.publish(.delivering, filename: outputURL.lastPathComponent, position: index + 1, total: batchCount,
                         progress: outputProgress(index, 0.95))
+                    // `availableURL` suffixes `_2`, `_3`… when an older output with
+                    // the same name is already in the folder; log the final name so
+                    // a stale file next to the new one is visible in the evidence.
+                    var deliveredFilename = outputURL.lastPathComponent
                     switch request.destination {
                     case .files:
                         guard let directory else { throw BatchCaptionQueueError.invalidSnapshot }
                         let destination = Self.availableURL(for: outputURL.lastPathComponent, in: directory)
                         try await queue.store.deliverFile(from: outputURL, to: destination, proof: proof)
+                        deliveredFilename = destination.lastPathComponent
                     case .photos:
                         let identifier = try await PhotoLibraryVideoSavePipeline.saveVideo(
                             at: outputURL, originalFilename: outputURL.lastPathComponent)
@@ -356,6 +374,7 @@ final class CollectionQueueOutputCoordinator: ObservableObject {
                     AutomationLogger.shared.log("caption_queue_output_delivered", fields: [
                         "operation_id": .string(operationID.uuidString),
                         "filename": .string(outputURL.lastPathComponent),
+                        "delivered_filename": .string(deliveredFilename),
                         "current": .int(index + 1), "total": .int(batchCount)
                     ])
                     self.progress = TaptionOutputProgressPolicy.active(
