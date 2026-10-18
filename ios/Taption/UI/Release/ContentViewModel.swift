@@ -1547,8 +1547,9 @@ final class ContentViewModel: ObservableObject {
         self.subtitleSpeakerSavePrompt = nil
         self.temporaryWorkspaceUsage = .empty
         let forcedRecentProjects = Self.forcedRecentProjectsFromEnvironment()
+        // Launch shows Home at once: only rows that open now are published.
         self.recentProjects = forcedRecentProjects.isEmpty
-            ? resolvedRecentProjectStore.load()
+            ? resolvedRecentProjectStore.pruneUnavailableEntries().kept
             : forcedRecentProjects
         self.collectionProjectBrowserEntries = resolvedRecentProjectStore.collectionProjects()
         self.waveformLoader = waveformLoader
@@ -2732,7 +2733,7 @@ final class ContentViewModel: ObservableObject {
     }
 
     func refreshManagedProjectEntries() {
-        recentProjects = recentProjectStore.load()
+        pruneUnavailableRecentProjects(reason: "project_browser_presented")
         collectionProjectBrowserEntries = recentProjectStore.collectionProjects()
     }
 

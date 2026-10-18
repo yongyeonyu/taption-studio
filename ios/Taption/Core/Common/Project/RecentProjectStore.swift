@@ -150,6 +150,40 @@ nonisolated struct ResolvedRecentProjectAccess: Sendable {
     }
 }
 
+/// Whether a recent row can be opened right now through the same resolution
+/// the open path uses (`resolvedAccess(for:)`), so Home and the project browser
+/// never show a row that tapping would only remove.
+nonisolated enum RecentProjectAvailability: Equatable, Sendable {
+    case available
+    case unavailable(RecentProjectUnavailableReason)
+
+    var isAvailable: Bool { self == .available }
+}
+
+nonisolated enum RecentProjectUnavailableReason: String, Equatable, Sendable {
+    /// The subtitle file of a media session is gone from its stored and
+    /// bookmarked locations.
+    case subtitleMissing
+    /// The subtitle file still exists but inside a `.Trash` directory: the
+    /// user discarded it, so the session is not offered again.
+    case subtitleTrashed
+    /// The `.finalier` package directory is gone from every known location.
+    case packageMissing
+    /// The group's `collection.json` is gone or the group is not registered.
+    case collectionManifestMissing
+}
+
+nonisolated struct RecentProjectAvailabilityPrune: Equatable, Sendable {
+    let kept: [RecentProjectEntry]
+    let removed: [(entry: RecentProjectEntry, reason: RecentProjectUnavailableReason)]
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.kept == rhs.kept
+            && lhs.removed.map(\.entry) == rhs.removed.map(\.entry)
+            && lhs.removed.map(\.reason) == rhs.removed.map(\.reason)
+    }
+}
+
 nonisolated struct RecentProjectCanonicalIdentity: Equatable, Sendable {
     let projectPaths: Set<String>
     let containerPaths: Set<String>
@@ -473,6 +507,86 @@ struct RecentProjectStore {
             usedBookmark: !selection.wasRelocated && bookmarkResolution != nil,
             bookmarkWasStale: !selection.wasRelocated && (bookmarkResolution?.isStale ?? false)
         )
+    }
+
+    /// Owner (2026-10-19, iPad): Home listed three 최근 프로젝트 rows while the
+    /// project browser had nothing to open. All three were media sessions whose
+    /// SRT had been trashed or whose `Documents/UserMedia` folder no longer
+    /// existed; rows were only validated when tapped. This mirrors the open
+    /// path exactly: the same `resolvedAccess` (bookmark, relocation, security
+    /// scope started while checking) and the same existence test, plus the
+    /// `.Trash` rule for subtitles. A missing companion video or Photos asset
+    /// does not make a session unavailable: the open path degrades to the
+    /// subtitle alone and this must not drop a row that still opens.
+    func availability(
+        of entry: RecentProjectEntry,
+        fileManager: FileManager = .default,
+        registeredCollections: [RecentProjectEntry]? = nil
+    ) -> RecentProjectAvailability {
+        if entry.isCollectionEntry {
+            let catalog = registeredCollections ?? collectionProjects()
+            let group: RecentProjectEntry? = entry.isGroupProject
+                ? entry
+                : catalog.first { $0.isGroupProject && $0.collectionIdentity == entry.collectionIdentity }
+            guard let group else { return .unavailable(.collectionManifestMissing) }
+            let access = resolvedAccess(for: group)
+            defer { access.stopAccessingIfNeeded() }
+            let manifest = access.url.lastPathComponent == "collection.json"
+                ? access.url : access.url.appendingPathComponent("collection.json")
+            return fileManager.fileExists(atPath: manifest.path)
+                ? .available : .unavailable(.collectionManifestMissing)
+        }
+        let access = resolvedAccess(for: entry)
+        defer { access.stopAccessingIfNeeded() }
+        switch entry.sourceKind {
+        case .mediaSession:
+            guard fileManager.fileExists(atPath: access.url.path) else {
+                return .unavailable(.subtitleMissing)
+            }
+            return Self.isInsideTrash(access.url) ? .unavailable(.subtitleTrashed) : .available
+        case .finalierProject, .collectionChildProject:
+            return fileManager.fileExists(atPath: access.url.path)
+                ? .available : .unavailable(.packageMissing)
+        case .collectionProject:
+            return .unavailable(.collectionManifestMissing)
+        }
+    }
+
+    /// Pure split of `entries` into openable rows and dropped rows. Touches no
+    /// user file and writes nothing.
+    func availabilityPrune(
+        _ entries: [RecentProjectEntry],
+        fileManager: FileManager = .default
+    ) -> RecentProjectAvailabilityPrune {
+        let catalog = collectionProjects()
+        var kept: [RecentProjectEntry] = []
+        var removed: [(entry: RecentProjectEntry, reason: RecentProjectUnavailableReason)] = []
+        for entry in entries {
+            switch availability(of: entry, fileManager: fileManager, registeredCollections: catalog) {
+            case .available:
+                kept.append(entry)
+            case .unavailable(let reason):
+                removed.append((entry, reason))
+            }
+        }
+        return RecentProjectAvailabilityPrune(kept: kept, removed: removed)
+    }
+
+    /// Loads, drops every row that is not openable now and persists the result
+    /// when anything changed. Only list rows are removed: the registered group
+    /// catalog and every file on disk stay untouched. Idempotent.
+    @discardableResult
+    func pruneUnavailableEntries(fileManager: FileManager = .default) -> RecentProjectAvailabilityPrune {
+        let prune = availabilityPrune(load(), fileManager: fileManager)
+        guard !prune.removed.isEmpty else { return prune }
+        if let data = try? JSONEncoder().encode(normalized(prune.kept)) {
+            defaults.set(data, forKey: storageKey)
+        }
+        return prune
+    }
+
+    static func isInsideTrash(_ url: URL) -> Bool {
+        url.standardizedFileURL.pathComponents.contains(".Trash")
     }
 
     func canonicalProjectIdentity(for entry: RecentProjectEntry) -> RecentProjectCanonicalIdentity {

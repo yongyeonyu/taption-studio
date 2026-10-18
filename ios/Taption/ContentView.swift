@@ -1469,6 +1469,7 @@ struct ContentView: View {
                                 .applicationDidEnterBackground()
                         }
                     } else if nextPhase == .active {
+                        model.pruneUnavailableRecentProjects(reason: "scene_active")
                         batchCaptionQueue.applicationWillEnterForeground()
                         Task {
                             await backgroundBurnedExportCoordinator

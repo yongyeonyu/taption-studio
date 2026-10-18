@@ -24,6 +24,29 @@ nonisolated enum RecentMediaSessionVideoRecovery {
 }
 
 extension ContentViewModel {
+    /// Drops recent rows that cannot be opened now (see
+    /// `RecentProjectStore.availability(of:)`) and publishes the list before
+    /// returning. Called when Home/the project browser is about to show the
+    /// list; the per-tap removal in the open path stays as the last guard.
+    @discardableResult
+    func pruneUnavailableRecentProjects(reason: String) -> [RecentProjectEntry] {
+        let prune = recentProjectStore.pruneUnavailableEntries()
+        recentProjects = prune.kept
+        if !prune.removed.isEmpty {
+            logAutomation(
+                "recent_projects_unavailable_pruned",
+                fields: [
+                    "reason": .string(reason),
+                    "removed_count": .int(prune.removed.count),
+                    "removed_reasons": .string(prune.removed.map(\.reason.rawValue).joined(separator: ",")),
+                    "recent_count": .int(prune.kept.count),
+                    "status": .string("ok")
+                ]
+            )
+        }
+        return prune.kept
+    }
+
     func removeRecentMediaSessionFromHistory(_ entry: RecentProjectEntry) {
         guard entry.sourceKind == .mediaSession else { return }
         recentProjects = recentProjectStore.removeProject(id: entry.id)
