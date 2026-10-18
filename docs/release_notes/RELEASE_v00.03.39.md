@@ -1,9 +1,9 @@
-# Taption 00.03.38 (343)
+# Taption 00.03.39 (344)
 
-- Release app version: `00.03.38`
-- Document version: `00.03.38-ios`
-- App build number: `343`
-- Request: 대표님 지시(2026-10-18); 342 업로드 직후 SUB018(큐 자막 영상 글자 크기 1/2.8) 수정이 확인되어 343으로 재컷한 공개 후보. 342는 TestFlight에 올라갔으나 이 결함을 포함한다. "워크트리 클린 → 메인 커밋 푸시 → TestFlight 빌드 업 → iPad 다운로드". 공개 이름 FINALiER의 첫 TestFlight 후보.
+- Release app version: `00.03.39`
+- Document version: `00.03.39-ios`
+- App build number: `344`
+- Request: 대표님 지시(2026-10-18); 342 업로드 직후 SUB018(큐 자막 영상 글자 크기 1/2.8) 수정이 확인되어 343으로 재컷해 업로드했으나 343 아카이브가 자동 패키지 재해석으로 `Package.resolved` 핀과 다른 의존성(swift-collections 1.6.0→1.7.3, swift-asn1, swift-huggingface, swift-jinja)으로 빌드되어 provenance가 `-dirty`로 기록됨. 핀 고정(`-onlyUsePackageVersionsFromResolvedFile`)으로 344를 다시 컷한다. 342(큐 자막 크기 결함)·343(의존성 핀 불일치)은 테스트 대상에서 제외한다. "워크트리 클린 → 메인 커밋 푸시 → TestFlight 빌드 업 → iPad 다운로드". 공개 이름 FINALiER의 첫 TestFlight 후보.
 - Candidate source: 커밋된 `main` HEAD(버전 컷 커밋). 이후 소스 변경은 다음 컷에서만 새 라벨을 얻는다.
 
 ## Changes
@@ -20,7 +20,7 @@
 ## Evidence status
 
 - 소스/단위: 전체 회귀 r3(`ios/Reports/UXD015H/full/r3.xcresult`) 결과: 8642 중 8592 통과·13 실패·37 건너뜀. 실패 13건은 기준선 큐 테스트 6·부하 플레이크 6·기준선 1로 신규 제품 실패 없음.
-- 빌드·아카이브·업로드·설치·readback은 `ios/Reports/REL018/result.md`(342)와 `ios/Reports/REL018/result-343.md`에 각각 별개 사실로 기록한다.
+- 빌드·아카이브·업로드·설치·readback은 `ios/Reports/REL018/result.md`(342)와 `ios/Reports/REL018/result.md`의 343/344 절에 각각 별개 사실로 기록한다.
 
 ## Candidate-specific unproved gates
 
