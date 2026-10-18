@@ -100,6 +100,9 @@ struct EditorAccessibilityIdentifierSeamSourceTests {
         #expect(coverage.contains(#"static let defaultStagedSubtitleFilename = "finalier_sample_intro.srt""#))
         #expect(coverage.contains(#""finalier_sample_intro": "56.4""#))
         #expect(!coverage.contains(#"defaultValue: "taption-heydealer-first180s"#))
+        // d6: a wrong medium (queue preview) must fail the staged gate fast.
+        #expect(coverage.contains("private func assertStagedMediaIsLoaded(_ app: XCUIApplication)"))
+        #expect(coverage.contains("assertStagedMediaIsLoaded(app)"))
 
         // The declared duration must agree with the bundled sample's provenance
         // (independent source: the committed JSON, not the harness).

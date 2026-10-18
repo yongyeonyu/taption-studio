@@ -140,7 +140,33 @@ final class BasicInteractionCoverageUITests: XCTestCase {
         installSystemDialogAllowMonitor()
         app.launch()
         app.collapseRestoredCaptionQueueIfExpanded()
+        if usesPhysicalDeviceStagedFixture {
+            expectedStagedMediaFilename = app.launchEnvironment["TAPTION_XCUI_STAGED_MEDIA_FILENAME"]
+        }
         return app
+    }
+
+    /// DEVUI017 d6: on the iPad the editor can come up with a DIFFERENT medium
+    /// than the staged fixture (the restored Caption Queue previews its first
+    /// job into the editor: `previewFirstQueueVideoIfNeeded`, device log
+    /// `finalier_project_open_resolved project.finalier total_frames=47`,
+    /// `label.video.filename = DJI_20260619142135_0074_D.MP4`). Every later
+    /// gate then fails only after many 60 s idle waits. Fail here, naming the
+    /// medium actually loaded, so a wrong fixture costs seconds, not minutes.
+    private var expectedStagedMediaFilename: String?
+
+    private func assertStagedMediaIsLoaded(_ app: XCUIApplication) {
+        guard let expected = expectedStagedMediaFilename else { return }
+        let filenameLabel = app.descendants(matching: .any)["label.video.filename"].firstMatch
+        let outcome = waitForHarnessCondition(timeout: 15) {
+            filenameLabel.exists && filenameLabel.label == expected
+        }
+        XCTAssertTrue(
+            outcome.satisfied,
+            "Harness precondition unmet — staged fixture not loaded: expected label.video.filename == "
+                + "\(expected), got \(filenameLabel.exists ? filenameLabel.label : "<no video filename label>") "
+                + "(stage Documents/test/\(expected) and keep the Caption Queue from previewing another video)"
+        )
     }
 
     private func stagedEnvironmentValue(_ key: String, defaultValue: String) -> String {
@@ -216,6 +242,7 @@ final class BasicInteractionCoverageUITests: XCTestCase {
             trackpad.waitForExistence(timeout: 15),
             "Harness precondition unmet — trackpad.timeline missing after editor became ready"
         )
+        assertStagedMediaIsLoaded(app)
     }
 
     // MARK: - Seam accessors
