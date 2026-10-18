@@ -818,10 +818,11 @@ nonisolated enum SpeakerAvatarImageSheetStoreError: Error, Equatable, Sendable {
     case failedToCreateGuide
 }
 
-/// Files-visible source of truth for user-authored avatar packs. `Talking`
-/// owns registration; a same-named `Expression` PNG is optional. Built-in
-/// references and migration state are private, and every provided PNG uses the same
-/// validation pipeline as the in-app importer.
+/// Source of truth for user-authored avatar packs, kept in private Application
+/// Support (not visible in Files). `Talking` owns registration; a same-named
+/// `Expression` PNG is optional. Built-in references and migration state are
+/// private, and every provided PNG uses the same validation pipeline as the
+/// in-app importer.
 nonisolated final class SpeakerAvatarImageSheetStore: @unchecked Sendable {
     static let shared = SpeakerAvatarImageSheetStore()
 
@@ -1263,13 +1264,11 @@ nonisolated final class SpeakerAvatarImageSheetStore: @unchecked Sendable {
         return safe.isEmpty ? "Imported Avatar" : String(safe.prefix(80))
     }
 
-    private static func defaultRootDirectoryURL() -> URL {
-        let fileManager = FileManager.default
-        let documents = fileManager.urls(
-            for: .documentDirectory,
-            in: .userDomainMask
-        ).first ?? fileManager.temporaryDirectory
-        return documents.resolvingSymlinksInPath().appendingPathComponent(directoryName, isDirectory: true)
+    /// Owner request 2026-10-19: the sheet root is app-internal data outside
+    /// Files. `TaptionFileStorageLayout` owns the location and moves an existing
+    /// Documents root here at launch; this store never reads the old Documents root.
+    static func defaultRootDirectoryURL() -> URL {
+        TaptionFileStorageLayout.avatarsRootURL()
     }
 
     private static func defaultLegacyRootDirectoryURL() -> URL {

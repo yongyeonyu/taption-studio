@@ -157,7 +157,7 @@ nonisolated struct TaptionGeneratedDocumentStore {
 
     private func ownedURL(_ relative: String) throws -> URL {
         let parts = relative.split(separator: "/", omittingEmptySubsequences: false)
-        let reserved = ["project", "WhisperModels", "SpeakerDiarizationModels", "Avatars", ".Trash"]
+        let reserved = ["project", "WhisperModels", "SpeakerDiarizationModels", "Avatars", "huggingface", ".Trash"]
         guard parts.count > 1, !parts.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." }),
               !reserved.contains(String(parts[0])), !relative.contains("\\"),
               ["mp4", "mov", "m4a", "caf", "wav", "json", "tpwpeak"].contains(
@@ -228,7 +228,7 @@ nonisolated struct TaptionGeneratedDocumentStore {
                         enumerator.skipDescendants()
                         continue
                     }
-                    if ["WhisperModels", "SpeakerDiarizationModels", "Avatars", ".Trash"].contains(url.lastPathComponent) {
+                    if ["WhisperModels", "SpeakerDiarizationModels", "Avatars", "huggingface", ".Trash"].contains(url.lastPathComponent) {
                         enumerator.skipDescendants()
                     }
                     if url.pathExtension.lowercased() == "taptionproj" { throw invalidOwnership() }

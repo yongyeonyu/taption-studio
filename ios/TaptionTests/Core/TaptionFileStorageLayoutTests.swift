@@ -35,7 +35,7 @@ struct TaptionFileStorageLayoutTests {
         defer { try? fm.removeItem(at: fm.root) }
         _ = try fm.write("Documents/WhisperModels/Menu/model.bin", "whisper-original")
         _ = try fm.write("Documents/SpeakerDiarizationModels/model.bin", "speaker-original")
-        let preserved = try ["Documents/project/film.srt", "Documents/Avatars/Talking/user.png",
+        let preserved = try ["Documents/project/film.srt", "Documents/Export/final.mp4",
             "Documents/recovery.fcpxml", "Support/BatchCaptionQueue/job.json"].map { try fm.write($0, $0) }
         #expect(try TaptionFileStorageLayout.prepare(fileManager: fm) == 2)
         #expect(try Data(contentsOf: fm.root.appendingPathComponent("Support/WhisperModels/Menu/model.bin")) == Data("whisper-original".utf8))
@@ -120,6 +120,92 @@ struct TaptionFileStorageLayoutTests {
         let enumerator = try #require(fm.enumerator(at: archive, includingPropertiesForKeys: nil))
         let config = try #require(enumerator.compactMap { $0 as? URL }.first { $0.lastPathComponent == "config.json" })
         #expect(try Data(contentsOf: config) == Data("partial-current".utf8))
+    }
+
+    // HIDE019 (owner 2026-10-19): `Avatars` and `huggingface` are app-internal and
+    // must leave Files. Bytes move; nothing is copied or discarded.
+    @Test func avatarsAndHuggingFaceLeaveDocumentsByteIdenticallyAndOnlyOnce() throws {
+        let fm = FilesLayoutTestManager()
+        defer { try? fm.removeItem(at: fm.root) }
+        let entries = ["Documents/Avatars/Talking/User.png", "Documents/Avatars/Expression/User.png",
+            "Documents/Avatars/Templates/Talking-Template.png", "Documents/Avatars/.image-sheet-migration-v1-complete",
+            "Documents/huggingface/models/openai/whisper-small/tokenizer.json",
+            "Documents/huggingface/models/openai/whisper-small/config.json"]
+        for entry in entries { _ = try fm.write(entry, "bytes:" + entry) }
+        let userDocument = try fm.write("Documents/project/film.srt", "user")
+        #expect(try TaptionFileStorageLayout.prepare(fileManager: fm) == 2)
+        for entry in entries {
+            let moved = fm.root.appendingPathComponent(entry.replacingOccurrences(of: "Documents/", with: "Support/"))
+            #expect(try Data(contentsOf: moved) == Data(("bytes:" + entry).utf8), "\(entry)")
+        }
+        let documents = fm.root.appendingPathComponent("Documents")
+        let listed = Set(try fm.contentsOfDirectory(atPath: documents.path))
+        #expect(!listed.contains("Avatars"))
+        #expect(!listed.contains("huggingface"))
+        #expect(try Data(contentsOf: userDocument) == Data("user".utf8))
+        #expect(TaptionFileStorageLayout.avatarsRootURL(fileManager: fm) == fm.root.appendingPathComponent("Support/Avatars", isDirectory: true))
+        #expect(TaptionFileStorageLayout.huggingFaceRootURL(fileManager: fm) == fm.root.appendingPathComponent("Support/huggingface", isDirectory: true))
+        let hub = try TaptionFileStorageLayout.huggingFaceRootURL(fileManager: fm).resourceValues(forKeys: [.isExcludedFromBackupKey])
+        #expect(hub.isExcludedFromBackup == true)
+        // Avatar sheets are user-authored content and stay in backup.
+        let avatars = try TaptionFileStorageLayout.avatarsRootURL(fileManager: fm).resourceValues(forKeys: [.isExcludedFromBackupKey])
+        #expect(avatars.isExcludedFromBackup != true)
+        #expect(try TaptionFileStorageLayout.prepare(fileManager: fm) == 0)
+    }
+
+    @Test func avatarsAndHuggingFaceCollisionsKeepBothVersionsPrivately() throws {
+        let fm = FilesLayoutTestManager()
+        defer { try? fm.removeItem(at: fm.root) }
+        _ = try fm.write("Documents/Avatars/Talking/User.png", "older-sheet")
+        _ = try fm.write("Documents/Avatars/Talking/Other.png", "other-sheet")
+        let activeSheet = try fm.write("Support/Avatars/Talking/User.png", "active-sheet")
+        _ = try fm.write("Documents/huggingface/models/openai/whisper-small/tokenizer.json", "older-tokenizer")
+        let activeTokenizer = try fm.write("Support/huggingface/models/openai/whisper-small/tokenizer.json", "active-tokenizer")
+        _ = try TaptionFileStorageLayout.prepare(fileManager: fm)
+        #expect(try Data(contentsOf: activeSheet) == Data("active-sheet".utf8))
+        #expect(try Data(contentsOf: activeSheet.deletingLastPathComponent().appendingPathComponent("Other.png")) == Data("other-sheet".utf8))
+        #expect(try Data(contentsOf: activeTokenizer) == Data("active-tokenizer".utf8))
+        func archived(_ root: String, _ name: String) throws -> [URL] {
+            let enumerator = try #require(fm.enumerator(at: fm.root.appendingPathComponent(root), includingPropertiesForKeys: nil))
+            return enumerator.compactMap { $0 as? URL }.filter { $0.lastPathComponent == name }
+        }
+        let sheets = try archived("Support/TaptionAvatarReferences/Legacy/Conflicts", "User.png")
+        #expect(sheets.count == 1)
+        #expect(try Data(contentsOf: #require(sheets.first)) == Data("older-sheet".utf8))
+        let tokenizers = try archived("Support/huggingface/.legacy-conflicts", "tokenizer.json")
+        #expect(tokenizers.count == 1)
+        #expect(try Data(contentsOf: #require(tokenizers.first)) == Data("older-tokenizer".utf8))
+        #expect(!fm.fileExists(atPath: fm.root.appendingPathComponent("Documents/Avatars").path))
+        #expect(!fm.fileExists(atPath: fm.root.appendingPathComponent("Documents/huggingface").path))
+        #expect(try TaptionFileStorageLayout.prepare(fileManager: fm) == 0)
+    }
+
+    @Test func failedPrivateDirectoryMovePreservesSourceAndRetries() throws {
+        let fm = FilesLayoutTestManager()
+        defer { try? fm.removeItem(at: fm.root) }
+        let sheet = try fm.write("Documents/Avatars/Talking/User.png", "keep-sheet")
+        let tokenizer = try fm.write("Documents/huggingface/models/openai/whisper-small/tokenizer.json", "keep-tokenizer")
+        fm.deniedMove = fm.root.appendingPathComponent("Documents/huggingface").path
+        #expect(throws: (any Error).self) { try TaptionFileStorageLayout.prepare(fileManager: fm) }
+        #expect(try Data(contentsOf: tokenizer) == Data("keep-tokenizer".utf8))
+        #expect(try Data(contentsOf: fm.root.appendingPathComponent("Support/Avatars/Talking/User.png")) == Data("keep-sheet".utf8))
+        #expect(!fm.fileExists(atPath: sheet.path))
+        fm.deniedMove = nil
+        #expect(try TaptionFileStorageLayout.prepare(fileManager: fm) == 1)
+        #expect(try Data(contentsOf: fm.root.appendingPathComponent("Support/huggingface/models/openai/whisper-small/tokenizer.json")) == Data("keep-tokenizer".utf8))
+        #expect(!fm.fileExists(atPath: fm.root.appendingPathComponent("Documents/huggingface").path))
+    }
+
+    @Test func privateRootSymlinksCannotRelocateForeignFiles() throws {
+        let fm = FilesLayoutTestManager()
+        defer { try? fm.removeItem(at: fm.root) }
+        let foreign = try fm.write("Foreign/User.png", "foreign-original")
+        try fm.createDirectory(at: fm.root.appendingPathComponent("Documents"), withIntermediateDirectories: true)
+        let source = fm.root.appendingPathComponent("Documents/Avatars")
+        try fm.createSymbolicLink(at: source, withDestinationURL: foreign.deletingLastPathComponent())
+        #expect(throws: (any Error).self) { try TaptionFileStorageLayout.prepare(fileManager: fm) }
+        #expect(try Data(contentsOf: foreign) == Data("foreign-original".utf8))
+        #expect(!fm.fileExists(atPath: fm.root.appendingPathComponent("Support/Avatars").path))
     }
 
     @Test func sourceAndDestinationSymlinksCannotRelocateForeignFiles() throws {

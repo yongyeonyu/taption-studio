@@ -77,14 +77,29 @@ set.
   Same-volume moves retain bytes; conflicts are archived without replacement,
   failures leave unmoved input for retry. Unknown user documents and recovery
   projects outside `project` are not classified by their names or relocated.
-- `SpeakerAvatarImageSheetStore` exposes only user-authored Talking/Expression
-  sheets and Templates under Documents/Avatars. Bundled references, previous
-  BuiltIn copies and the migration receipt reside in private Application Support.
+- The same owner moves `Documents/Avatars` to `Application Support/Avatars` and
+  `Documents/huggingface` to `Application Support/huggingface` (owner request
+  2026-10-19: app-internal data is not a user document). It alone may name the
+  old Documents locations; `avatarsRootURL`/`huggingFaceRootURL` are the only
+  path sources. Avatar collisions archive under
+  `TaptionAvatarReferences/Legacy/Conflicts`, Hub collisions under
+  `huggingface/.legacy-conflicts`. The Hub cache is excluded from backup; avatar
+  sheets are user-authored and stay in backup.
+- `SpeakerAvatarImageSheetStore` keeps user-authored Talking/Expression sheets and
+  Templates under private `Application Support/Avatars` (not visible in Files);
+  the in-app importer is the user route. Bundled references, previous BuiltIn
+  copies and the migration receipt reside in private Application Support.
   Imported-pack/project identities and their existing private pack store remain
   unchanged. Deleting the user workspace cannot delete bundled avatars.
 - Whisper menu and recognition lifecycle adapters, and the diarization model
   installer share private model roots. Existing model validation and deletion
   owners retain their responsibilities; Documents is a legacy read/migration path.
+  `SpeechRuntimeDecoder` always hands WhisperKit the private Hub tokenizer folder
+  (`Application Support/huggingface`); WhisperKit's own `Documents/huggingface`
+  default is never reached. `TaptionGeneratedDocumentStore` reserves `Avatars`
+  and `huggingface` names so cleanup never classifies a pending-migration root.
+  Focused proof: `TaptionFileStorageLayoutTests`,
+  `TaptionPrivateStorageSourceContractTests`.
 - `Core/Common/SRT/SRTDocumentPreview.swift` owns a bounded, coordinated, scoped
   read-only SRT snapshot. `UI/Release/Features/SRTDocumentPreview/` owns loading,
   cancellation, stale-completion rejection and themed presentation. ContentView

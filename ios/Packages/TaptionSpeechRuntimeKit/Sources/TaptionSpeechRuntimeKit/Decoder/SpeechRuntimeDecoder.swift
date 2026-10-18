@@ -181,8 +181,21 @@ public actor SpeechRuntimeDecoder {
         let kit: WhisperKit
     }
     private let preparedModels = SpeechRuntimePreparedModelCache<PreparedModel>()
+    private let tokenizerFolder: URL
 
-    public init() {}
+    /// Hub download base for WhisperKit tokenizer snapshots. WhisperKit falls back
+    /// to a `huggingface` folder inside Documents when no folder is given, exposing model
+    /// cache in Files; the app keeps it in private Application Support instead.
+    public static func defaultTokenizerFolderURL(fileManager: FileManager = .default) -> URL {
+        let root = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? fileManager.urls(for: .cachesDirectory, in: .userDomainMask).first
+            ?? fileManager.temporaryDirectory
+        return root.resolvingSymlinksInPath().appendingPathComponent("huggingface", isDirectory: true)
+    }
+
+    public init(tokenizerFolder: URL? = nil) {
+        self.tokenizerFolder = tokenizerFolder ?? Self.defaultTokenizerFolderURL()
+    }
 
     public static func downloadModel(
         variant: String,
@@ -317,9 +330,12 @@ public actor SpeechRuntimeDecoder {
         kit: WhisperKit, cacheHit: Bool, joinedInFlight: Bool
     ) {
         let path = modelFolder.standardizedFileURL.path
+        let tokenizerFolder = self.tokenizerFolder
         let result = try await preparedModels.acquire(key: path) {
+            Self.prepareTokenizerFolder(tokenizerFolder)
             let config = WhisperKitConfig(
                 modelFolder: modelFolder.path,
+                tokenizerFolder: tokenizerFolder,
                 computeOptions: Self.computePolicy.modelComputeOptions,
                 verbose: false,
                 logLevel: .error,
@@ -331,6 +347,15 @@ public actor SpeechRuntimeDecoder {
             return PreparedModel(kit: try await WhisperKit(config))
         }
         return (result.resource.kit, result.cacheHit, result.joinedInFlight)
+    }
+
+    /// Rebuildable Hub cache: exists before WhisperKit writes and never backs up.
+    private static func prepareTokenizerFolder(_ folder: URL) {
+        var folder = folder
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? folder.setResourceValues(values)
     }
 
     private func installTimestampRulesFilter(

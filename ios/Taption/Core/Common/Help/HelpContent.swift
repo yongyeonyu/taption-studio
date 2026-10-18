@@ -952,7 +952,7 @@ enum HelpContent {
         topic(
             id: "help-style-export",
             title: "6. 스타일과 내보내기",
-            summary: "자막과 화자 아바타를 꾸민 뒤 결과물을 내보냅니다. 파일 앱의 FINALiER › Avatars에서 Templates·BuiltIn 시트를 확인하고, Talking과 Expression에 같은 파일명의 1800 × 1800 PNG를 넣어 아바타를 자동 등록할 수 있습니다.",
+            summary: "자막과 화자 아바타를 꾸민 뒤 결과물을 내보냅니다. 아바타 시트는 앱 안에서 가져오고 관리합니다.",
             slides: [
                 (
                     imageName: "help_style_text_tab",

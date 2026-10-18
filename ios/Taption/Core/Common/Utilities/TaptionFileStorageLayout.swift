@@ -5,13 +5,39 @@ import Foundation
 nonisolated enum TaptionFileStorageLayout {
     private static let migrationLock = NSLock()
 
+    /// User-authored avatar sheets (`Talking`/`Expression`/`Templates`). App-internal
+    /// data, so it lives outside Files; it stays in backup because users author it.
+    static let avatarsDirectoryName = "Avatars"
+    /// Hugging Face Hub download base (WhisperKit tokenizer snapshots). Rebuildable
+    /// model cache: excluded from backup. The name is fixed by the Hub client layout.
+    static let huggingFaceDirectoryName = "huggingface"
+    private static let privateDirectoryNames = [avatarsDirectoryName, huggingFaceDirectoryName]
+
+    static func applicationSupportRootURL(fileManager: FileManager = .default) -> URL {
+        fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].resolvingSymlinksInPath()
+    }
+
+    /// Owner of the avatar sheet root for every path composer; nothing else may
+    /// derive it from Documents.
+    static func avatarsRootURL(fileManager: FileManager = .default) -> URL {
+        applicationSupportRootURL(fileManager: fileManager)
+            .appendingPathComponent(avatarsDirectoryName, isDirectory: true)
+    }
+
+    /// Owner of the Hub download base; `SpeechRuntimeDecoder` resolves the same
+    /// location for WhisperKit so moved tokenizer snapshots stay valid offline.
+    static func huggingFaceRootURL(fileManager: FileManager = .default) -> URL {
+        applicationSupportRootURL(fileManager: fileManager)
+            .appendingPathComponent(huggingFaceDirectoryName, isDirectory: true)
+    }
+
     static func prepare(fileManager: FileManager = .default) throws -> Int {
         migrationLock.lock()
         defer { migrationLock.unlock() }
         let documents = fileManager.urls(for: .documentDirectory, in: .userDomainMask)[0].resolvingSymlinksInPath()
-        let support = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].resolvingSymlinksInPath()
+        let support = applicationSupportRootURL(fileManager: fileManager)
         for root in [documents, support] {
-            for name in ["WhisperModels", "SpeakerDiarizationModels"] {
+            for name in ["WhisperModels", "SpeakerDiarizationModels"] + privateDirectoryNames {
                 let url = root.appendingPathComponent(name)
                 if (try? fileManager.destinationOfSymbolicLink(atPath: url.path)) != nil {
                     throw CocoaError(.fileReadNoPermission)
@@ -48,6 +74,32 @@ nonisolated enum TaptionFileStorageLayout {
                 values.isExcludedFromBackup = true
                 try modelRoot.setResourceValues(values)
             }
+        }
+        moved += try movePrivateDirectoriesOutOfDocuments(documents: documents, support: support, fileManager: fileManager)
+        return moved
+    }
+
+    /// Owner request 2026-10-19: `Avatars` and `huggingface` are app-internal
+    /// data and must not appear in Files. Avatar collisions are archived beside
+    /// the image-sheet store's private legacy archive; Hub collisions stay under
+    /// the Hub root. Only the Hub cache is excluded from backup.
+    private static func movePrivateDirectoriesOutOfDocuments(documents: URL, support: URL, fileManager: FileManager) throws -> Int {
+        var moved = 0
+        let avatarArchive = support.appendingPathComponent("TaptionAvatarReferences/Legacy/Conflicts")
+        moved += try movePreservingExistingItem(
+            from: documents.appendingPathComponent(avatarsDirectoryName),
+            to: support.appendingPathComponent(avatarsDirectoryName),
+            archiveRoot: avatarArchive, fileManager: fileManager)
+        let hubRoot = support.appendingPathComponent(huggingFaceDirectoryName)
+        moved += try movePreservingExistingItem(
+            from: documents.appendingPathComponent(huggingFaceDirectoryName),
+            to: hubRoot,
+            archiveRoot: hubRoot.appendingPathComponent(".legacy-conflicts"), fileManager: fileManager)
+        var hubRootResource = hubRoot
+        if fileManager.fileExists(atPath: hubRootResource.path) {
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try hubRootResource.setResourceValues(values)
         }
         return moved
     }

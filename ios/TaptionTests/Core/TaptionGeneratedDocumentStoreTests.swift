@@ -266,7 +266,7 @@ struct TaptionGeneratedDocumentStoreTests {
 
     @Test func reservedRootsAndUserExportsCannotBeRegistered() throws {
         let f = try Fixture(); defer { f.remove() }
-        for path in ["project/A/A.mp4", "WhisperModels/model.mp4", "Avatars/avatar.json", "User/final.srt", "User/user.fcpxml"] {
+        for path in ["project/A/A.mp4", "WhisperModels/model.mp4", "Avatars/avatar.json", "huggingface/tokenizer.json", "User/final.srt", "User/user.fcpxml"] {
             let file = try f.file(path)
             #expect(throws: NSError.self) { try f.store.register(file, kind: .analysisDerivative) }
             #expect(try Data(contentsOf: file) == Data("working-copy".utf8))
