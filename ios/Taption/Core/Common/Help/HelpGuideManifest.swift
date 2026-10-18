@@ -179,6 +179,11 @@ nonisolated enum HelpGuideCaptureStatus: String, Codable, Equatable, Sendable {
     case placeholder
     /// Screenshots and metrics were captured from the real app.
     case captured
+    /// The step cannot be driven in the simulator (hardware keyboard, microphone,
+    /// system pickers, hardware decoder). It passes the ship gate only once real
+    /// device before/after screenshots, callouts and metrics are supplied; every
+    /// other rule stays enforced, so a `deviceOnly` step without them still fails.
+    case deviceOnly
 }
 
 nonisolated struct HelpGuideChapter: Codable, Equatable, Identifiable, Sendable {

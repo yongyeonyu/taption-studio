@@ -255,3 +255,36 @@ private extension HelpGuideStep {
         )
     }
 }
+
+struct HelpGuideDeviceOnlyGateTests {
+    private func step(status: HelpGuideCaptureStatus, images: Bool) -> HelpGuideStep {
+        HelpGuideStep(
+            id: "guide-99-01-device", chapterID: "ch99", startStateID: "start-ch2",
+            beforeImage: images ? "img-before" : nil, afterImage: images ? "img-after" : nil,
+            callouts: [HelpGuideCallout(number: 1, x: 0.5, y: 0.5, labelKey: "k")],
+            captureStatus: status
+        )
+    }
+
+    private var context: HelpGuideShipGateContext {
+        HelpGuideShipGateContext(
+            imageExists: { _ in true }, knownShortcutIDs: [], gestureSpecExists: { _ in true },
+            copy: { _, key in "text-\(key)" }
+        )
+    }
+
+    @Test func deviceOnlyWithoutScreenshotsStillFails() {
+        let rules = HelpGuideShipGate.violations(in: step(status: .deviceOnly, images: false), context: context).map(\.rule)
+        #expect(rules.contains(.missingBeforeImage) && rules.contains(.missingAfterImage))
+        #expect(!rules.contains(.placeholderStatus))
+    }
+
+    @Test func deviceOnlyWithScreenshotsPasses() {
+        #expect(HelpGuideShipGate.violations(in: step(status: .deviceOnly, images: true), context: context).isEmpty)
+    }
+
+    @Test func placeholderStillFailsEvenWithImages() {
+        let rules = HelpGuideShipGate.violations(in: step(status: .placeholder, images: true), context: context).map(\.rule)
+        #expect(rules == [.placeholderStatus])
+    }
+}

@@ -75,7 +75,7 @@ nonisolated enum HelpGuideShipGate {
             found.append(HelpGuideShipViolation(stepID: step.id, rule: rule, detail: detail))
         }
 
-        if step.captureStatus != .captured { add(.placeholderStatus) }
+        if step.captureStatus == .placeholder { add(.placeholderStatus) }
         if step.startStateID?.isEmpty ?? true { add(.missingStartState) }
 
         for (name, image, rule) in [

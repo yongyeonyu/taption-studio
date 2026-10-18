@@ -6,7 +6,8 @@ the ``HelpGuide`` image sets in ``Assets.xcassets`` and the localization sources
 ``Language/screens``. It applies the same rules as ``HelpGuideShipGate.swift`` (the
 in-app gate for the public channel):
 
-* ``captureStatus`` is ``captured`` (never ``placeholder``);
+* ``captureStatus`` is ``captured`` or ``deviceOnly`` (never ``placeholder``); ``deviceOnly``
+  steps still need every rule below, i.e. real device screenshots, callouts and metrics;
 * a before and an after image that exist as image sets with a real file;
 * at least one callout, each label authored in Korean and English;
 * every ``metricsToCapture`` entry recorded in both ``before`` and ``after``;
@@ -98,7 +99,7 @@ def violations(
         def add(rule: str, detail: str = "") -> None:
             found.append((sid, rule, detail))
 
-        if step.get("captureStatus") != "captured":
+        if step.get("captureStatus") not in ("captured", "deviceOnly"):
             add("placeholderStatus", str(step.get("captureStatus")))
         start = step.get("startStateID")
         if not start or start not in start_states:
