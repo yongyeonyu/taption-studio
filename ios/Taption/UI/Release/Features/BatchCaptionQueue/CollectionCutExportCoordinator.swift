@@ -19,6 +19,12 @@ final class CollectionCutExportCoordinator: ObservableObject {
         let outputFPS: Double
         let sourceSize: CGSize
         let accessURLs: [URL]
+        /// SUB018: the project's own saved subtitle style and canvas (project
+        /// user settings, then the legacy asset state). `nil` only when the
+        /// snapshot carries neither; the output coordinator then falls back to
+        /// the same defaults the editor would open the project with.
+        var subtitleStyle: SubtitleStyleSettings? = nil
+        var videoCanvas: VideoCanvasDisplaySettings? = nil
     }
     nonisolated struct Output: Codable, Sendable {
         let childIDs: [UUID]

@@ -153,6 +153,7 @@ final class BatchCaptionQueueOutputPreparationSession {
 extension CollectionCutExportCoordinator.PreparedChild {
     func withAccessURLs(_ urls: [URL]) -> Self {
         .init(id: id, name: name, clips: clips, assets: assets, cues: cues, subtitles: subtitles,
-            fps: fps, outputFPS: outputFPS, sourceSize: sourceSize, accessURLs: urls)
+            fps: fps, outputFPS: outputFPS, sourceSize: sourceSize, accessURLs: urls,
+            subtitleStyle: subtitleStyle, videoCanvas: videoCanvas)
     }
 }

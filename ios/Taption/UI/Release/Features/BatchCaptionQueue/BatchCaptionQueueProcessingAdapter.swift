@@ -240,6 +240,10 @@ final class BatchCaptionQueueProcessingAdapter {
         let clips: [AISSProjectMappedClip]
         let subtitles: [SubtitleSegment]
         let timelineFPS: Double
+        // SUB018: the burned/subtitle-video output must size glyphs from the
+        // project's own saved style and canvas, exactly like the editor export.
+        let projectStyle: SubtitleStyleSettings?
+        let projectCanvas: VideoCanvasDisplaySettings?
         if let snapshot {
             // A subtitle-only render needs trusted edit data and source metadata,
             // never an AVPlayer, seek preview, audio decode or waveform.
@@ -249,6 +253,10 @@ final class BatchCaptionQueueProcessingAdapter {
             timelineFPS = snapshot.fps
             subtitles = SubtitleTimelineRows.correctingQuantizationOverlaps(
                 for: snapshot.importedSubtitles, fps: timelineFPS)
+            projectStyle = (snapshot.projectUserSettings?.subtitleStyle
+                ?? snapshot.assetState?.subtitleStyle)?.normalized
+            projectCanvas = snapshot.projectUserSettings?.videoCanvasDisplaySettings
+                ?? snapshot.assetState?.videoCanvasDisplaySettings
         } else {
             guard model.loadFinalierProject(from: url) else { throw BatchCaptionQueueError.invalidSnapshot }
             try await awaitProjectMedia(using: model)
@@ -263,6 +271,9 @@ final class BatchCaptionQueueProcessingAdapter {
             timelineFPS = model.nleTimelinePrimaryFPS
             subtitles = model.effectiveSubtitlePresentationSubtitles(
                 for: model.correctedSubtitlesForCurrentFPS())
+            // The headless worker applied the project's saved settings on open.
+            projectStyle = model.subtitleStyleSettings.normalized
+            projectCanvas = model.videoCanvasDisplaySettings
         }
         AutomationLogger.shared.log("caption_queue_output_preparation_route", fields: [
             "filename": .string(item.displayName),
@@ -309,7 +320,8 @@ final class BatchCaptionQueueProcessingAdapter {
         let result = CollectionCutExportCoordinator.PreparedChild(id: item.id,
             name: item.displayName, clips: clips, assets: resolved, cues: cues, subtitles: subtitles,
             fps: timelineFPS, outputFPS: metadata.fps,
-            sourceSize: metadata.resolution, accessURLs: scoped)
+            sourceSize: metadata.resolution, accessURLs: scoped,
+            subtitleStyle: projectStyle, videoCanvas: projectCanvas)
         if let preparationSession, let identity {
             let current = try await Task.detached(priority: .utility) {
                 try BatchCaptionQueueProjectProofs.capture(at: editingURL, fileManager: .default)

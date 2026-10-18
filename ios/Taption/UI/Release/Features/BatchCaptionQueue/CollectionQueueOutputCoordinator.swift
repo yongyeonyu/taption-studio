@@ -195,8 +195,19 @@ final class CollectionQueueOutputCoordinator: ObservableObject {
                     let plan = try Self.plan(for: batch)
                     if individual, index + 1 < items.count { prefetch(job, items[index + 1]) }
                     let baseName = request.scope == .combined ? "TaptionCollection" : Self.stem(batch[0].name)
-                    let sourceSize = batch[0].sourceSize
-                    let renderSize = canvas.canvasSize(sourceSize: sourceSize)
+                    let sizing = Self.exportSizing(for: batch, fallbackStyle: style, fallbackCanvas: canvas,
+                        containerBounds: ContentViewModel.subtitleExportActiveWindowBounds())
+                    let renderSize = sizing.renderSize
+                    let renderStyle = sizing.style
+                    AutomationLogger.shared.log("caption_queue_output_sizing", fields: [
+                        "operation_id": .string(operationID.uuidString), "filename": .string(baseName),
+                        "style_source": .string(sizing.usesProjectStyle ? "project" : "editor_fallback"),
+                        "canvas_source": .string(sizing.usesProjectCanvas ? "project" : "editor_fallback"),
+                        "font_size": .int(renderStyle.fontSize),
+                        "render_width": .int(Int(renderSize.width)), "render_height": .int(Int(renderSize.height)),
+                        "presentation_reference_width": .double(Double(sizing.presentationReferenceWidth
+                            ?? SubtitleOverlayPresentationMetrics.referenceVideoWidth))
+                    ])
                     queue.message = BatchCaptionQueueStrings.exporting
                     AutomationLogger.shared.log("caption_queue_output_batch_started", fields: [
                         "operation_id": .string(operationID.uuidString), "filename": .string(baseName),
@@ -232,14 +243,15 @@ final class CollectionQueueOutputCoordinator: ObservableObject {
                             "operation_id": .string(operationID.uuidString), "stage": .string(stage)
                         ])
                         let overlay = try SubtitleVideoExportRenderer.makePlan(
-                            subtitles: plan.subtitles, settings: style, outputFormat: .mov,
+                            subtitles: plan.subtitles, settings: renderStyle, outputFormat: .mov,
                             widthMode: .matchLoadedVideo, customWidth: nil,
                             loadedVideoWidth: Int(renderSize.width), loadedVideoHeight: Int(renderSize.height),
                             loadedVideoDuration: CMTimeGetSeconds(plan.duration),
                             canvasSettings: Self.fixedCanvas(renderSize),
+                            presentationReferenceWidth: sizing.presentationReferenceWidth,
                             sourceDisplayName: baseName, fallbackBaseName: baseName, fps: batch[0].outputFPS)
                         outputURL = try await SubtitleVideoExportRenderer.renderSync(
-                            plan: overlay, subtitles: plan.subtitles, settings: style,
+                            plan: overlay, subtitles: plan.subtitles, settings: renderStyle,
                             reportProgress: { [weak self] value in
                                 guard let self else { return }
                                 await MainActor.run {
@@ -298,8 +310,9 @@ final class CollectionQueueOutputCoordinator: ObservableObject {
                         } else {
                             outputURL = try await BurnedSubtitleVideoExportRenderer.prepareAndRender(
                                 source: .runtimeAsset(runtime), subtitles: plan.subtitles,
-                                settings: style, outputFormat: .mov, fallbackBaseName: baseName,
+                                settings: renderStyle, outputFormat: .mov, fallbackBaseName: baseName,
                                 fps: batch[0].outputFPS, canvasSettings: Self.fixedCanvas(renderSize),
+                                presentationReferenceWidth: sizing.presentationReferenceWidth,
                                 reportProgress: { [weak self] value in
                                     guard let self else { return }
                                     await MainActor.run {
@@ -408,6 +421,39 @@ final class CollectionQueueOutputCoordinator: ObservableObject {
 
     static func plan(for batch: [CollectionCutExportCoordinator.PreparedChild]) throws -> PlannedBatch {
         try CollectionQueueOutputPlan.make(for: batch)
+    }
+
+    /// SUB018: every input that sets burned glyph size for one output batch.
+    /// The project's saved style/canvas win; the editor's live values are only
+    /// the fallback for a snapshot without saved settings. The presentation
+    /// reference is the same fullscreen aspect-fit width the editor export
+    /// uses, so the queue no longer renders against the 3840 px canonical
+    /// reference while the editor renders against the device window.
+    struct ExportSizing: Equatable {
+        let style: SubtitleStyleSettings
+        let canvas: VideoCanvasDisplaySettings
+        let renderSize: CGSize
+        let presentationReferenceWidth: CGFloat?
+        let usesProjectStyle: Bool
+        let usesProjectCanvas: Bool
+    }
+
+    nonisolated static func exportSizing(for batch: [CollectionCutExportCoordinator.PreparedChild],
+                                         fallbackStyle: SubtitleStyleSettings,
+                                         fallbackCanvas: VideoCanvasDisplaySettings,
+                                         containerBounds: CGRect?) -> ExportSizing {
+        let first = batch.first
+        let style = (first?.subtitleStyle ?? fallbackStyle).normalized
+        let canvas = first?.videoCanvas ?? fallbackCanvas
+        let sourceSize = first?.sourceSize ?? CGSize(width: 1920, height: 1080)
+        let renderSize = canvas.canvasSize(sourceSize: sourceSize)
+        let reference = containerBounds.flatMap {
+            ContentViewModel.subtitleExportPresentationReferenceWidth(
+                sourceSize: sourceSize, canvasSettings: canvas, containerBounds: $0)
+        }
+        return ExportSizing(style: style, canvas: canvas, renderSize: renderSize,
+            presentationReferenceWidth: reference,
+            usesProjectStyle: first?.subtitleStyle != nil, usesProjectCanvas: first?.videoCanvas != nil)
     }
 
     private static func fixedCanvas(_ size: CGSize) -> VideoCanvasDisplaySettings {

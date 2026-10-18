@@ -24,6 +24,27 @@ actor SubtitleVideoExportProgressRelay {
 // MARK: - Export Video Extension
 extension ContentViewModel {
     var subtitleExportPresentationReferenceWidth: CGFloat? {
+        guard let bounds = Self.subtitleExportActiveWindowBounds() else { return nil }
+        let fallbackSize = CGSize(
+            width: max(subtitleVideoExportLoadedVideoWidth ?? 0, 1),
+            height: max(subtitleVideoExportLoadedVideoHeight ?? 0, 1)
+        )
+        let sourceSize = videoState.resolution.width > 0
+                && videoState.resolution.height > 0
+            ? videoState.resolution
+            : fallbackSize
+        return Self.subtitleExportPresentationReferenceWidth(
+            sourceSize: sourceSize,
+            canvasSettings: videoCanvasDisplaySettings,
+            containerBounds: bounds
+        )
+    }
+
+    /// Bounds of the foreground scene's key window: the fullscreen container
+    /// whose aspect-fit video width is the authored 100% of every subtitle
+    /// style. SUB018: shared with the caption-queue video output so a queue
+    /// render and an editor export of the same project size glyphs identically.
+    static func subtitleExportActiveWindowBounds() -> CGRect? {
         let activeScene = UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }
             .first { $0.activationState == .foregroundActive }
@@ -33,18 +54,21 @@ extension ContentViewModel {
               window.bounds.height > 0 else {
             return nil
         }
-        let fallbackSize = CGSize(
-            width: max(subtitleVideoExportLoadedVideoWidth ?? 0, 1),
-            height: max(subtitleVideoExportLoadedVideoHeight ?? 0, 1)
-        )
-        let sourceSize = videoState.resolution.width > 0
-                && videoState.resolution.height > 0
-            ? videoState.resolution
-            : fallbackSize
+        return window.bounds
+    }
+
+    /// Width of the canvas aspect-fitted into `containerBounds`; `nil` when it
+    /// cannot be resolved so callers keep the canonical reference instead.
+    nonisolated static func subtitleExportPresentationReferenceWidth(
+        sourceSize: CGSize,
+        canvasSettings: VideoCanvasDisplaySettings,
+        containerBounds: CGRect
+    ) -> CGFloat? {
+        guard containerBounds.width > 0, containerBounds.height > 0 else { return nil }
         let videoRect = VideoCanvasDisplayLayout.guideRect(
             sourceSize: sourceSize,
-            containerRect: window.bounds,
-            settings: videoCanvasDisplaySettings
+            containerRect: containerBounds,
+            settings: canvasSettings
         )
         return videoRect.width.isFinite && videoRect.width > 0
             ? videoRect.width
