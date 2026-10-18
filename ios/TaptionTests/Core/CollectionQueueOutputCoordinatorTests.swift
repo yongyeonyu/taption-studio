@@ -406,10 +406,18 @@ struct CollectionQueueOutputCoordinatorTests {
         #expect(!exporter.isRunning)
         #expect(queue.job.items == originalCards)
         #expect(!queue.isForegroundDocumentLocked)
-        // A fresh container has no Exports/ root until the first export creates it.
+        // A fresh container has no Exports/ root until the first export creates
+        // it, and sibling tests in this suite stage their own `queue-srt-*`
+        // directories concurrently. Only this export's staging may not leak:
+        // the product removes its directory right after delivery.
         let stagingAfter = (try? FileManager.default.contentsOfDirectory(at: stagingRoot,
             includingPropertiesForKeys: nil))?.filter { $0.lastPathComponent.hasPrefix("queue-srt-") } ?? []
-        #expect(Set(stagingAfter) == Set(stagingBefore))
+        let leaked = stagingAfter.filter { directory in
+            !stagingBefore.contains(directory) && ((try? FileManager.default.contentsOfDirectory(
+                at: directory, includingPropertiesForKeys: nil)) ?? [])
+                .contains { $0.lastPathComponent == "TaptionCollection.\(kind.subtitleExtension ?? "")" }
+        }
+        #expect(leaked.isEmpty, "staging left behind: \(leaked)")
         let files = try FileManager.default.contentsOfDirectory(at: output, includingPropertiesForKeys: nil)
             .filter { $0.pathExtension == kind.subtitleExtension }
         #expect(files.count == 1)

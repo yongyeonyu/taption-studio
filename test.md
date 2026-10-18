@@ -437,3 +437,9 @@
 ## CRH016L341 실기기 실행 증거(2026-10-17)
 - 원인 측정: iPad Pro 12.9 M2(00008112-000964980E45401E) 크래시 로그 `ios/Reports/CRASH016/crashlogs/*.ips`(스택 가드 위반), 스택 프로브 4회(body→mainViewContent 약 500KB, editorCanvasView 약 393KB).
 - 수정 확인: HEAD 6749a78bb + 프로브 빌드를 `devicectl`로 설치·실행, 20초 이상 프로세스 생존, 새 크래시 로그 없음, 스택 피크 약 602KB/1008KB. 빌드·설치·실행은 서로 다른 증거면이며 화면 조작·Release 구성은 미증명.
+
+## 00.03.37 (342) 후보 증거(2026-10-18, 진행 중)
+- 소스: 리뷰 수정 커밋 f28f6ea9d → 97e6cf7c2(QUE/THM/FIX-B/DEVUI). 전체 회귀 r2(f28f6ea9d): 8608 중 8547 통과·24 실패(신규 17 → FIX-B 16 해소). r3(97e6cf7c2): 실행 중, 결과는 아래에 추가.
+- 레인 증거: FIX-A `ios/Reports/REVIEW018/fix-a/app-r2.xcresult` 202/202, 패키지 51/51 · FIX-B `fix-b/r4.xcresult` 376/368 · QUE `ios/Reports/QUE018/que4.xcresult` 32/31 · THM `ios/Reports/THM018/thm1.xcresult` 149/149 · DEVUI `ios/Reports/DEVUI017/triage/pins.xcresult` 6/6 · KOS `ios/Reports/UXD015H/kos/` 1차 39/37(수정 후 재실행은 r3에 포함).
+- 실기기: 중간 빌드(341, f28f6ea9d 이전 스냅샷) 설치·실행 생존 확인. XCUITest d2 15/15 실패 → 제품 회귀 없음(접근성 트리 복원), 하네스·픽스처 원인, 샘플 제공 완료, 재실행 미완.
+- 남은 게이트: 아카이브·업로드·TestFlight 처리·iPad 설치 readback(각각 별개 사실로 추가), 발열/메모리/VoiceOver/키보드/Pencil/iCloud 실기기.

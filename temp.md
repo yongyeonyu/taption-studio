@@ -519,3 +519,33 @@
 - 원인: 실기기(iPad Pro, iOS 27)에서 Debug(-Onone) 빌드 340/341이 실행 직후 SIGSEGV(스택 가드)로 종료됐다. 측정(`ios/Reports/CRASH016/`, 스택 프로브): `ContentView.body`→`mainViewContent`에 약 500KB, `editorCanvasView` 진입에 약 393KB가 쓰여 메인 스택 1008KB를 14KB 넘었다. 시뮬레이터는 메인 스택 8MB라 재현되지 않는다. 백트레이스의 `@Published` 키패스는 마지막 한 방일 뿐이다.
 - 해결: Debug에서만 `mainNavigation*Base` getter 6개를 `AnyView`로 타입 소거한다(`ContentView.swift`, 커밋 3edec4490). Release는 구체 타입을 유지한다. `-Wl,-stack_size`는 디버그 dylib 링크가 실패해 쓸 수 없다.
 - 수용 조건: 실기기 Debug 실행이 크래시 없이 유지되고 스택 피크가 한도의 70% 이하. 증거: 프로브 빌드 피크 약 602KB(60%), 20초 이상 생존, 새 크래시 로그 없음. 남은 위험: `editorCanvasView` 단독 약 530KB(`EditorCanvasView(...)` 340개 인자·클로저). 미증명: Release 구성 측정, 홈·편집 화면 조작, 최종 후보 빌드 재설치.
+
+## QUE018 · 자막 작업 대기열: 백그라운드 안정 실행·편집 잠금 정책·모음 열기 제거
+
+- 원인(대표님 2026-10-18): 큐 실행 중 다른 영상을 열자 즉시 실패(iPad 로그: 메모리 경고를 사용자 일시정지와 동일 처리, 자동 재개 없음). 완료 항목 편집 시 실행 취소가 비활성(워커의 다음 항목 시작 시 편집기를 가로채며 문서 잠금). 접힌 헤더에 진행률 없음. "모음 열기"는 프로젝트 열기와 중복.
+- 해결: `BatchCaptionQueueSystemPausePolicy`(메모리/발열=시스템 일시정지, 압력 해소 시 자동 재개 3회/8 s), `BatchCaptionQueueEditLockPolicy`(완료=전부 편집, 생성 중=전부 잠금, 미시작=프로젝트 있을 때만), 접힌 헤더 진행률, 모음 열기 메뉴·피커·문구 제거(프로젝트 브라우저 그룹 열기는 유지).
+- 수용 조건: 정책 단위 테스트(단계별), 재현 테스트(메모리 경고→일시정지→자동 재개). 증거 `ios/Reports/QUE018/`(que2 144/139, que4 32/31). 미증명: 실기기 메모리 경고 자동 재개, 두 손가락 탭 실행 취소, 접힌 헤더 표시. 결정: 명시적 출력 실행 중 편집기 잠금은 기존 계약 유지.
+
+## THM018 · 발열 사다리: 경고 단계 전속력, `.critical`에서만 성능 저하
+
+- 원인(대표님 2026-10-18): "발열 경고 이후 정말 위험한 수준이 되면 그때 성능을 떨어뜨려." 기존 코드는 `.fair`/`.serious`에서 이미 워커 축소·듀티사이클·체크포인트 지연을 넣어 속도를 떨어뜨렸다.
+- 해결: `ThermalWorkloadPolicy` 단일 정책. nominal/fair/serious=전속력(알림만), critical=성능 저하 후 계속, 연속 critical 90 s→일시정지(자동 재개), 일시정지 불가 작업 300 s→안전 취소. 큐 워커·Whisper·컷 분석·번인 내보내기·모음 컷 내보내기·에디터 표시 품질이 모두 이 정책을 읽는다. 메모리 압력·저전력·배터리·만료 게이트는 불변.
+- 수용 조건: 상태×워크로드 정책 테스트, 소스 계약 테스트(모든 발열 소비자가 정책 경유). 증거 `ios/Reports/THM018/thm1.xcresult` 149/149. 미증명: 실기기 `.serious`/`.critical` 실제 진입 거동.
+
+## REVIEW018 · 변경분 코드 리뷰와 결함 수정(읽기 전용 리뷰 3 + 수정 2)
+
+- 원인: 대표님 요청(2026-10-18) "버그가 있는지 꼼꼼히 검토". 세션 변경 335파일.
+- 해결: RV-A/B/C 리뷰(`ios/Reports/REVIEW018/rv-*.md`). FIX-A: 패키지 S1/S2 8건(iCloud 플레이스홀더 격리 방지, consolidate/rename/checkpoint 식별자, publish 메인 액터 이탈, 작업 세트 안전 교체·롤백) 재현 테스트 선작성 후 수정(앱 202/202, 패키지 51/51). FIX-B: r2 신규 실패 17건 중 16 해소, 테스트 격리 근본 수정(임시 작업공간·UserDefaults 주입, 로거 unlink 복구). RV-C: WebVTT 부분 임포트 거부, QC CSV 화자 열 수식 중화, 일괄 편집 문구 단일 치환.
+- 수용 조건: 전체 회귀 r3에서 기준선 외 신규 실패 0. 미증명: `idleMainActorReportsNoStall()` 격리 실행, 실기기 iCloud 플레이스홀더.
+
+## DEVUI017 · iPad 실기기 XCUITest 스모크
+
+- 원인: 대표님 요청(2026-10-18) "아이패드에 xcuitest로 실기기 테스트". d2 실행 15/15 실패.
+- 해결: 접근성 트리 복원으로 제품 회귀 없음 확인. 하네스 수정(전송 버튼 식별자 조회, Settings 식별자, 기본 픽스처를 번들 샘플 `finalier_sample_intro.mp4/.srt`로), 식별자 핀 테스트 6/6. iPad `Documents/test/`에 샘플 제공 완료.
+- 수용 조건: 큐 패널 접힌 상태에서 `TaptionPhysicalUITests` 재실행 통과. 미증명: UITest 파일 2개 컴파일(다음 실기기 런이 첫 컴파일), 실기기 스모크 재실행.
+
+## 상태 메모(2026-10-18)
+
+- 완료 커밋: BRD015N502(이름), UXD015H(B0–B9, UXC1–4), CMP015C(자동 실행 6건+접근성 감사·수정), PKG015F504(B2a–B2c+REVIEW018 A1–A8), TRN015D, CUT015E, QUA015A/UIS015B 수정, CRH016L341, QUE018, THM018. 실기기·VoiceOver·발열 게이트는 각 항목의 미증명으로 유지.
+- HLP015G503: 1단계 완료, 캡처 26/90, 게이트로 공개 빌드 숨김. 재개 명령은 `ios/Reports/HLP015G503/result.md`.
+- 보류: 패키지 이름에서 Taption 접두사 제거와 추가 패키지화(대표님: TestFlight 이후), FCPXML 전환 클립 배치, 삭제 preflight 북마크 검사 최적화(20자식 약 0.7 s), 구형 `.aissproj` 정리 스캔 차단 완화.
