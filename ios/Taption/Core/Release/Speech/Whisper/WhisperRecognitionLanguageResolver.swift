@@ -37,6 +37,33 @@ nonisolated enum WhisperRecognitionLanguageResolver {
         return RecognitionTimeRange(start: start, end: min(duration, start + 30))
     }
 
+    /// Whisper's single-sample detection is not reliable enough to override the
+    /// device language when the speech mixes languages (Korean narration with
+    /// English product names is detected as English). Pinning the wrong code
+    /// makes the decoder translate every window into it. Keep the detected
+    /// language only when it is the hint, is near-certain, or the hint language
+    /// is not a plausible alternative; otherwise pin the device language.
+    static let confidentDetectionProbability = 0.95
+    static let plausibleHintProbability = 0.03
+
+    static func pinnableDetectedLanguage(
+        detectedCode: String,
+        probabilities: [String: Float],
+        hintLocaleIdentifier: String
+    ) -> String {
+        guard let hintCode = hintLocaleIdentifier.split(separator: "-").first
+            .map({ String($0).lowercased() }),
+              normalizedRepresentative(for: hintCode) != nil,
+              hintCode != detectedCode.lowercased() else { return detectedCode }
+        func probability(_ code: String) -> Double {
+            guard let raw = probabilities[code] else { return 0 }
+            let value = Double(raw)
+            return value <= 0 ? exp(value) : value
+        }
+        if probability(detectedCode) >= confidentDetectionProbability { return detectedCode }
+        return probability(hintCode) >= plausibleHintProbability ? hintCode : detectedCode
+    }
+
     private static let majorLanguageRepresentatives = [
         "ko": "ko-KR",
         "en": "en-US",

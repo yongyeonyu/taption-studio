@@ -505,9 +505,13 @@ actor WhisperKitRecognitionRuntime {
                             let detection = try await self.decoder.detectLanguage(
                                 audioURL: sample?.audioURL ?? recognitionAudioURL, modelFolder: modelFolder)
                             try Task.checkCancellation()
-                            detectedLanguageCode = detection.languageCode
+                            let pinnedLanguage = WhisperRecognitionLanguageResolver.pinnableDetectedLanguage(
+                                detectedCode: detection.languageCode, probabilities: detection.probabilities,
+                                hintLocaleIdentifier: localeIdentifier)
+                            detectedLanguageCode = pinnedLanguage
                             AutomationLogger.shared.log("whisper_automatic_language_detected", fields: [
                                 "job_id": .string(jobID.uuidString), "language": .string(detection.languageCode),
+                                "pinned_language": .string(pinnedLanguage),
                                 "confidence": .double(Double(detection.probabilities[detection.languageCode] ?? 0)),
                                 "sample_start": .double(range.start),
                                 "selection": .string("vad_speech"),
