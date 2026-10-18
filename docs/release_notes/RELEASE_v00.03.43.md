@@ -1,9 +1,9 @@
-# Taption 00.03.42 (347)
+# Taption 00.03.43 (348)
 
-- Release app version: `00.03.42`
-- Document version: `00.03.42-ios`
-- App build number: `347`
-- Request: 대표님 지시(2026-10-19) "다 진행". 346 위에 최근 기록 정리(REC019: 열 수 없는 최근 행 제거)와 Avatars·huggingface 폴더를 Files에서 숨김(HIDE019: Application Support로 이동 마이그레이션)을 더한 TestFlight 후보. 342–346은 테스트 대상에서 제외하고 347을 쓴다.
+- Release app version: `00.03.43`
+- Document version: `00.03.43-ios`
+- App build number: `348`
+- Request: 대표님 지시(2026-10-19) "워크트리 클린 및 메인 커밋 푸쉬 후 테스트 플라이트 빌드업". 347 위에 자동 언어 감지 보정(LANG019), 대기열 메뉴 활성화·설정 공유(QSET019), 삭제 선검사 속도(DEL019), 자막 편집기 터치 영역 확대(A11YT019)를 더한 TestFlight 후보. 342–347은 테스트 대상에서 제외하고 348을 쓴다.
 - Candidate source: 커밋된 `main` HEAD(버전 컷 커밋). 이후 소스 변경은 다음 컷에서만 새 라벨을 얻는다.
 
 ## Changes
@@ -20,9 +20,13 @@
 - `Avatars`·`huggingface` 폴더가 Files 앱에서 사라지고 앱 전용 영역으로 이동(이동만, 충돌은 비공개 보관, 실패 시 재시도).
 - Debug 실기기 실행 크래시(메인 스택 1MB) 수정(CRH016L341).
 
+- 자동 언어 감지가 불확실하면(95% 미만) 기기 언어를 유지: 한국어 설명에 영어 제품명이 섞인 영상이 영어로 고정돼 번역처럼 영어 자막이 나오던 문제 수정(LANG019).
+- 대기열 항목을 편집기로 열어도 자동 자막·VAD·컷 분석·화자 인식·자동 번역 메뉴가 켜지고, 저장한 설정이 대기열 전체에 적용(QSET019).
+- 자막 편집기 작은 컨트롤 10곳의 손가락 영역 확대, 시각 크기 불변(A11YT019).
+
 ## Evidence status
 
-- 소스/단위: 전체 회귀 r3(`ios/Reports/UXD015H/full/r3.xcresult`) 결과: 8642 중 8592 통과·13 실패·37 건너뜀. 실패 13건은 기준선 큐 테스트 6·부하 플레이크 6·기준선 1로 신규 제품 실패 없음.
+- 소스/단위: 집중 테스트 107/107 통과(`ios/Reports/LANG019/all.xcresult`, 11개 스위트 실행 확인), A11YT 집중 222/222. 전체 회귀는 이 후보에서 재실행하지 않았고 마지막 r3은 신규 제품 실패 없음.
 - 빌드·아카이브·업로드·설치·readback은 `ios/Reports/REL018/result.md`(342)와 `ios/Reports/REL018/result.md`의 347 절에 각각 별개 사실로 기록한다.
 
 ## Candidate-specific unproved gates
