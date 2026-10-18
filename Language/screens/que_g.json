@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 2,
+  "screen": "que_g",
+  "entries": [
+    {
+      "variable": "batchCaptionQueueSystemPauseMemory",
+      "source": "Paused to free memory. The queue resumes automatically.",
+      "eng": "Paused to free memory. The queue resumes automatically.",
+      "kor": "메모리 확보를 위해 잠시 멈췄습니다. 대기열은 자동으로 다시 시작됩니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "batchCaptionQueueSystemPauseThermal",
+      "source": "Paused to cool down. The queue resumes automatically.",
+      "eng": "Paused to cool down. The queue resumes automatically.",
+      "kor": "기기 온도를 낮추기 위해 잠시 멈췄습니다. 대기열은 자동으로 다시 시작됩니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    }
+  ]
+}

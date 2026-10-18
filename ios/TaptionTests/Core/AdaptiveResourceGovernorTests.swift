@@ -88,7 +88,14 @@ struct AdaptiveResourceGovernorTests {
         )
 
         #expect(baseline.effectiveTier == .high)
-        #expect(fair.effectiveTier == .medium)
+        // THM018 ladder: heat below `.critical` leaves presentation alone.
+        #expect(fair.effectiveTier == .high)
+        #expect(AdaptiveResourceBudgetPolicy.editorPresentationQuality(
+            for: signals(tier: .high, thermal: .serious)
+        ).effectiveTier == .high)
+        #expect(AdaptiveResourceBudgetPolicy.editorPresentationQuality(
+            for: signals(tier: .high, thermal: .critical)
+        ).effectiveTier == .low)
         #expect(lowPower.effectiveTier == .low)
         #expect(warning.effectiveTier == .low)
         #expect(critical.effectiveTier == .low)
@@ -122,16 +129,21 @@ struct AdaptiveResourceGovernorTests {
         #expect(budget.analysisTaskPriority == .utility)
     }
 
-    @Test func seriousThermalCollapsesToSingleBackgroundWorker() {
-        let budget = AdaptiveResourceBudgetPolicy.budget(for: signals(cores: 8, thermal: .serious))
+    @Test func criticalThermalCollapsesToSingleBackgroundWorker() {
+        let budget = AdaptiveResourceBudgetPolicy.budget(for: signals(cores: 8, thermal: .critical))
         #expect(budget.analysisWorkerCount == 1)
         #expect(budget.analysisTaskPriority == .background)
     }
 
-    @Test func fairThermalHalvesBurstWidth() {
-        let budget = AdaptiveResourceBudgetPolicy.budget(for: signals(cores: 8, thermal: .fair))
-        #expect(budget.analysisWorkerCount == 3)
-        #expect(budget.analysisTaskPriority == .utility)
+    @Test func fairAndSeriousThermalKeepTheFullBurstWidth() {
+        // THM018 (owner rule 2026-10-18): a thermal warning does not slow work.
+        let cool = AdaptiveResourceBudgetPolicy.budget(for: signals(cores: 8))
+        for thermal in [ProcessInfo.ThermalState.fair, .serious] {
+            let budget = AdaptiveResourceBudgetPolicy.budget(for: signals(cores: 8, thermal: thermal))
+            #expect(budget.analysisWorkerCount == cool.analysisWorkerCount)
+            #expect(budget.analysisWorkerCount == 6)
+            #expect(budget.analysisTaskPriority == .utility)
+        }
     }
 
     @Test func lowPowerModeCollapsesToSingleBackgroundWorker() {
@@ -278,7 +290,9 @@ struct AdaptiveResourceGovernorTests {
             )
         )
         #expect(critical.effectiveTier == .low)
-        #expect(warning.effectiveTier == .medium)
+        // THM018: a retained warning is a cooled-down `.fair`, which no longer
+        // lowers presentation; only the retained critical rung does.
+        #expect(warning.effectiveTier == .high)
         #expect(recovered.effectiveTier == .high)
     }
 
@@ -330,7 +344,8 @@ struct AdaptiveResourceGovernorTests {
         )
         let budget = AdaptiveResourceBudgetPolicy.budget(for: effective)
 
-        #expect(effective.thermalState == .serious)
+        // A retained critical constraint keeps the degraded rung (`.critical`).
+        #expect(effective.thermalState == .critical)
         #expect(effective.memoryPressureStage == "normal")
         #expect(budget.analysisWorkerCount == 1)
         #expect(budget.cacheBudgetBytes == 250_000)
@@ -487,7 +502,7 @@ struct AdaptiveResourceGovernorTests {
         )
     }
 
-    @Test func thermalCheckpointPacingOnlySlowsSeriousAndCriticalAnalysis() {
+    @Test func thermalCheckpointPacingOnlySlowsCriticalAnalysis() {
         let nominal = BackgroundAnalysisCheckpointPolicy.thermalDelayNanoseconds(
             for: .nominal
         )
@@ -503,8 +518,9 @@ struct AdaptiveResourceGovernorTests {
 
         #expect(nominal == 0)
         #expect(fair == 0)
-        #expect(serious > BackgroundAnalysisCheckpointPolicy.pollNanoseconds)
-        #expect(critical > serious)
+        #expect(serious == 0)
+        #expect(critical > BackgroundAnalysisCheckpointPolicy.pollNanoseconds)
+        #expect(critical == ThermalWorkloadPolicy.criticalCheckpointDelayNanoseconds)
     }
 
     @Test func thermalCheckpointPacingFollowsRetainedRecoverySeverity() {
@@ -518,11 +534,11 @@ struct AdaptiveResourceGovernorTests {
             appliedLevel: .warning
         )
 
-        #expect(retainedCritical.thermalState == .serious)
+        #expect(retainedCritical.thermalState == .critical)
         #expect(
             BackgroundAnalysisCheckpointPolicy.thermalDelayNanoseconds(
                 for: retainedCritical.thermalState
-            ) == BackgroundAnalysisCheckpointPolicy.seriousThermalDelayNanoseconds
+            ) == BackgroundAnalysisCheckpointPolicy.criticalThermalDelayNanoseconds
         )
         #expect(retainedWarning.thermalState == .fair)
         #expect(
@@ -589,7 +605,7 @@ struct AdaptiveResourceGovernorTests {
         let governor = AdaptiveResourceGovernor(
             environment: [
                 "AISS_FORCE_RESOURCE_STAGE": "normal",
-                "AISS_FORCE_RESOURCE_THERMAL": "serious"
+                "AISS_FORCE_RESOURCE_THERMAL": "critical"
             ]
         )
         #expect(governor.currentBudget.analysisWorkerCount == 1)
@@ -1040,7 +1056,7 @@ struct AdaptiveResourceGovernorTests {
 
     @Test func stressedNonRealtimeExportUsesBackgroundPriority() {
         let budget = AdaptiveResourceBudgetPolicy.budget(
-            for: signals(cores: 8, thermal: .serious)
+            for: signals(cores: 8, thermal: .critical)
         )
         let plan = BackgroundMediaExecutionPolicy.plan(
             for: .burnedSubtitleExport,

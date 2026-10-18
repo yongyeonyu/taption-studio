@@ -38,7 +38,7 @@ struct VideoCutAnalysisExecutionPolicyTests {
     }
 
     @Test func thermalRecoveryChangesNewWorkerPriorityWithoutBypassingHysteresis() {
-        let hot = signals(thermal: .serious)
+        let hot = signals(thermal: .critical)
         let cool = signals()
         let retainedHotBudget = AdaptiveResourceBudgetPolicy.budget(for: hot)
         #expect(VideoCutAnalysisExecutionPolicy.priority(
@@ -53,18 +53,23 @@ struct VideoCutAnalysisExecutionPolicyTests {
     }
 
     @Test func recoveredJobKeepsThermalMemoryPowerAndInteractionLimits() {
-        for sample in [signals(thermal: .serious), signals(thermal: .critical),
+        for sample in [signals(thermal: .critical),
                        signals(memory: "critical"), signals(lowPower: true),
                        signals(active: false)] {
             #expect(VideoCutAnalysisExecutionPolicy.priority(
                 budget: AdaptiveResourceBudgetPolicy.budget(for: sample), signals: sample
             ) == .background)
         }
-        for sample in [signals(thermal: .fair), signals(memory: "warning"),
-                       signals(interacting: true)] {
+        for sample in [signals(memory: "warning"), signals(interacting: true)] {
             #expect(VideoCutAnalysisExecutionPolicy.priority(
                 budget: AdaptiveResourceBudgetPolicy.budget(for: sample), signals: sample
             ) == .utility)
+        }
+        // THM018 ladder: `.fair` and `.serious` keep the user-initiated lane.
+        for sample in [signals(thermal: .fair), signals(thermal: .serious)] {
+            #expect(VideoCutAnalysisExecutionPolicy.priority(
+                budget: AdaptiveResourceBudgetPolicy.budget(for: sample), signals: sample
+            ) == .userInitiated)
         }
         let continued = signals(active: false, continued: true)
         #expect(VideoCutAnalysisExecutionPolicy.priority(
@@ -75,7 +80,7 @@ struct VideoCutAnalysisExecutionPolicyTests {
     @Test func newerRestrictionWinsOverAnOlderUnrestrictedBudget() {
         let budget = AdaptiveResourceBudgetPolicy.budget(for: signals())
         #expect(VideoCutAnalysisExecutionPolicy.priority(
-            budget: budget, signals: signals(thermal: .serious)
+            budget: budget, signals: signals(thermal: .critical)
         ) == .background)
         #expect(VideoCutAnalysisExecutionPolicy.priority(
             budget: budget, signals: signals(memory: "critical")

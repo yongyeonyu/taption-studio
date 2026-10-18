@@ -110,7 +110,7 @@ extension WhisperRecognitionSkeletonTests {
                 processorCount: 10,
                 activeProcessorCount: 8,
                 lowPowerModeEnabled: false,
-                thermalState: .serious
+                thermalState: .critical
             ),
             device: WhisperStubDevice(idiom: .pad, systemVersion: "18.0")
         )

@@ -253,28 +253,38 @@ public nonisolated enum ExportThermalThrottleDecision: Equatable, Sendable {
 }
 
 public nonisolated enum ExportThermalThrottlePolicy {
+    /// Heat ladder for the export render loops (THM018). `.nominal`, `.fair`
+    /// and `.serious` proceed at full speed; `.critical` paces the loop on its
+    /// existing 50% duty cycle; a `.critical` stretch that outlasts
+    /// `pauseAfterCriticalSeconds` pauses the loop (the last resort). Low Power
+    /// Mode keeps its own small delay independent of heat. The app's
+    /// `ThermalWorkloadPolicy` pins these constants to the same ladder.
     public nonisolated struct Tuning: Sendable {
-        public var seriousDelaySec: Double = 0.05
+        public var criticalDelaySec: Double = 0.05
         public var lowPowerDelaySec: Double = 0.02
+        public var pauseAfterCriticalSeconds: Double = 90
         public init() {}
     }
 
     public static func decision(
         thermalState: ProcessInfo.ThermalState,
         lowPowerModeEnabled: Bool,
+        criticalElapsedSeconds: Double = 0,
         tuning: Tuning = Tuning()
     ) -> ExportThermalThrottleDecision {
         switch thermalState {
         case .critical:
-            return .pause
-        case .serious:
-            return .slow(interFrameDelaySec: sanitized(tuning.seriousDelaySec, fallback: 0.05))
-        case .fair, .nominal:
+            if criticalElapsedSeconds.isFinite,
+               criticalElapsedSeconds >= sanitized(tuning.pauseAfterCriticalSeconds, fallback: 90) {
+                return .pause
+            }
+            return .slow(interFrameDelaySec: sanitized(tuning.criticalDelaySec, fallback: 0.05))
+        case .serious, .fair, .nominal:
             return lowPowerModeEnabled
                 ? .slow(interFrameDelaySec: sanitized(tuning.lowPowerDelaySec, fallback: 0.02))
                 : .proceed
         @unknown default:
-            return .slow(interFrameDelaySec: sanitized(tuning.seriousDelaySec, fallback: 0.05))
+            return .slow(interFrameDelaySec: sanitized(tuning.criticalDelaySec, fallback: 0.05))
         }
     }
 

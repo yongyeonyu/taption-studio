@@ -2103,6 +2103,9 @@ enum BurnedSubtitleVideoExportRenderer {
         // evaluation window*, not a per-frame penalty: see the block below.
         var pendingThermalDelay: TimeInterval = 0
         var nextThermalEvaluationAt = ProcessInfo.processInfo.systemUptime
+        // THM018: when the device entered `.critical`; the policy pauses only
+        // after the degraded loop has stayed critical for its escalation window.
+        var thermalCriticalSince: TimeInterval?
         do {
             // Feed audio on its own writer-ready queue. The writer still bounds
             // both inputs, while audio copy/encoding can now overlap the serial
@@ -2280,9 +2283,16 @@ enum BurnedSubtitleVideoExportRenderer {
                         timingTrace.beginOperation("thermal_wait", frame: processedVideoFrames)
                         let thermalStartedAt = ProcessInfo.processInfo.systemUptime
                         if thermalStartedAt >= nextThermalEvaluationAt {
+                            let thermalState = AdaptiveResourceGovernor.shared.currentThermalState
+                            if ThermalWorkloadPolicy.isDegraded(thermalState) {
+                                if thermalCriticalSince == nil { thermalCriticalSince = thermalStartedAt }
+                            } else {
+                                thermalCriticalSince = nil
+                            }
                             let decision = ExportThermalThrottlePolicy.decision(
-                                thermalState: AdaptiveResourceGovernor.shared.currentThermalState,
-                                lowPowerModeEnabled: ProcessInfo.processInfo.isLowPowerModeEnabled
+                                thermalState: thermalState,
+                                lowPowerModeEnabled: ProcessInfo.processInfo.isLowPowerModeEnabled,
+                                criticalElapsedSeconds: thermalCriticalSince.map { thermalStartedAt - $0 } ?? 0
                             )
                             switch decision {
                             case .proceed:
@@ -2307,6 +2317,7 @@ enum BurnedSubtitleVideoExportRenderer {
                                     if Task.isCancelled { try cancelAndThrowCancelled() }
                                     try await Task.sleep(nanoseconds: 200_000_000)
                                 }
+                                thermalCriticalSince = nil
                                 nextThermalEvaluationAt =
                                     ProcessInfo.processInfo.systemUptime
                                     + SubtitleVideoExportRenderer.thermalReevaluationInterval(

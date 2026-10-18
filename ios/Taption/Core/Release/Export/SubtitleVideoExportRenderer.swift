@@ -1088,6 +1088,9 @@ enum SubtitleVideoExportRenderer {
         // evaluation window*, not a per-event penalty: see the block below.
         var pendingThermalDelay: TimeInterval = 0
         var nextThermalEvaluationAt = ProcessInfo.processInfo.systemUptime
+        // THM018: when the device entered `.critical`; the policy pauses only
+        // after the degraded loop has stayed critical for its escalation window.
+        var thermalCriticalSince: TimeInterval?
 
         let evaluationSchedule = SubtitleVideoExportEvaluationSchedule(
             boundaries: cues.flatMap { [$0.startFrame, $0.endFrameExclusive] },
@@ -1219,9 +1222,16 @@ enum SubtitleVideoExportRenderer {
                 // demonstrably does not cool the device.
                 let thermalStartedAt = ProcessInfo.processInfo.systemUptime
                 if thermalStartedAt >= nextThermalEvaluationAt {
+                    let thermalState = AdaptiveResourceGovernor.shared.currentThermalState
+                    if ThermalWorkloadPolicy.isDegraded(thermalState) {
+                        if thermalCriticalSince == nil { thermalCriticalSince = thermalStartedAt }
+                    } else {
+                        thermalCriticalSince = nil
+                    }
                     let decision = ExportThermalThrottlePolicy.decision(
-                        thermalState: AdaptiveResourceGovernor.shared.currentThermalState,
-                        lowPowerModeEnabled: ProcessInfo.processInfo.isLowPowerModeEnabled
+                        thermalState: thermalState,
+                        lowPowerModeEnabled: ProcessInfo.processInfo.isLowPowerModeEnabled,
+                        criticalElapsedSeconds: thermalCriticalSince.map { thermalStartedAt - $0 } ?? 0
                     )
                     switch decision {
                     case .proceed:
@@ -1250,6 +1260,7 @@ enum SubtitleVideoExportRenderer {
                             try await Task.sleep(nanoseconds: 200_000_000)
                         }
                         await reportActivity(.init(stage: .encoding, completedFrames: frame, totalFrames: plan.totalFrames))
+                        thermalCriticalSince = nil
                         nextThermalEvaluationAt =
                             ProcessInfo.processInfo.systemUptime
                             + SubtitleVideoExportRenderer.thermalReevaluationInterval(for: decision)

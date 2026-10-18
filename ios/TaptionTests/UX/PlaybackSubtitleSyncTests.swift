@@ -7,6 +7,10 @@ struct PlaybackSubtitleSyncTests {
     @MainActor
     @Test func playbackBoundaryUsesEffectiveTranslationPresentation() throws {
         let model = ContentViewModel(previewMode: false)
+        // AutoCaptionMergedMenuTests saves translation defaults (targets ["ja"])
+        // to UserDefaults.standard while it runs; `translationAndOriginal`
+        // admits one target, so a model born in that window rejects "en".
+        model.subtitleTranslationState = .initial
         let source = SubtitleSegment(
             index: 1,
             start: 0,
@@ -63,6 +67,10 @@ struct PlaybackSubtitleSyncTests {
     @MainActor
     @Test func scrubTransactionKeepsCanonicalIdentityAndUsesTranslatedText() throws {
         let model = ContentViewModel(previewMode: false)
+        // AutoCaptionMergedMenuTests saves translation defaults (targets ["ja"])
+        // to UserDefaults.standard while it runs; `translationAndOriginal`
+        // admits one target, so a model born in that window rejects "en".
+        model.subtitleTranslationState = .initial
         let source = SubtitleSegment(
             index: 1,
             start: 0,

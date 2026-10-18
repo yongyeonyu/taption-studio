@@ -62,6 +62,9 @@ final class CollectionQueueOutputCoordinator: ObservableObject {
 
     private var task: Task<Void, Never>?
     private var observers = Set<AnyCancellable>()
+    /// THM018: the child export loops pace themselves at `.critical`; this
+    /// run is abandoned only after a sustained critical stretch.
+    let thermalEscalation = ThermalCancelEscalation()
 
     init() {
         for name in [Notification.Name.taptionContinuedAnalysisExpired,
@@ -73,9 +76,10 @@ final class CollectionQueueOutputCoordinator: ObservableObject {
         NotificationCenter.default.publisher(for: ProcessInfo.thermalStateDidChangeNotification)
             .sink { [weak self] _ in
                 Task { @MainActor in
-                    if AdaptiveResourceGovernor.shared.currentThermalState == .critical { self?.cancel() }
+                    self?.thermalEscalation.handle(AdaptiveResourceGovernor.shared.currentThermalState)
                 }
             }.store(in: &observers)
+        thermalEscalation.onCancel = { [weak self] in self?.cancel() }
         NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)
             .sink { [weak self] _ in
                 Task { @MainActor in

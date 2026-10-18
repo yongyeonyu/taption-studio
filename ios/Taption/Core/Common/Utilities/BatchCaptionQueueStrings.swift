@@ -50,7 +50,6 @@ nonisolated enum BatchCaptionQueueStrings {
     nonisolated static let batteryWarning = "The queue will continue on battery. Connect to power for long videos."
     nonisolated static let failureDetailTemplate = "Stage: {stage}\n{message}\nReason: {reason}\nError: {domain} ({code})\nPath: {path}\nUnderlying errors:\n{underlying}"
     nonisolated static let collectionFolder = "Collection Folder"
-    nonisolated static let openCollection = "Open Collection"
     nonisolated static let restartSelected = "Restart Selected Video"
     nonisolated static let cutExport = "Speed Cut Export"
     nonisolated static let cutExportNotice = "Completed videos only. Captions are saved as SRT; mixed formats are reencoded."
@@ -136,4 +135,6 @@ nonisolated enum BatchCaptionQueueStrings {
     nonisolated static let infoTemplate = "{width} × {height} · {fps} fps"
     nonisolated static let collapsedTitleTemplate = "{count} videos"
     nonisolated static let noSpeechMessage = "No speech was detected. An empty SRT file was saved."
+    nonisolated static let systemPauseMemory = "Paused to free memory. The queue resumes automatically."
+    nonisolated static let systemPauseThermal = "Paused to cool down. The queue resumes automatically."
 }

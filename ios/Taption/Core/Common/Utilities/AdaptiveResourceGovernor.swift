@@ -202,23 +202,19 @@ nonisolated enum BackgroundAnalysisCheckpointPolicy {
     /// Fits inside the 4.167 ms synchronous-work budget while avoiding a spin.
     static let pollNanoseconds: UInt64 = 4_000_000
     static let pollSeconds: TimeInterval = 0.004
-    /// Thermal pacing applies only to non-real-time checkpointed work. The
-    /// effective signal is used below so the governor's existing ten-second
-    /// recovery hysteresis also governs the return to full analysis speed.
-    static let seriousThermalDelayNanoseconds: UInt64 = 100_000_000
-    static let criticalThermalDelayNanoseconds: UInt64 = 250_000_000
+    /// Poll interval for callers that wait for a gate (prewarm) to reopen.
+    static let gateRetryNanoseconds: UInt64 = 100_000_000
+    /// Thermal pacing applies only to non-real-time checkpointed work and only
+    /// on the `ThermalWorkloadPolicy` degraded rung (`.critical`). The effective
+    /// signal is used below so the governor's ten-second recovery hysteresis
+    /// also governs the return to full analysis speed after a critical episode.
+    static let criticalThermalDelayNanoseconds: UInt64 =
+        ThermalWorkloadPolicy.criticalCheckpointDelayNanoseconds
 
     static func thermalDelayNanoseconds(
         for thermalState: ProcessInfo.ThermalState
     ) -> UInt64 {
-        switch thermalState {
-        case .serious:
-            return seriousThermalDelayNanoseconds
-        case .critical:
-            return criticalThermalDelayNanoseconds
-        default:
-            return 0
-        }
+        ThermalWorkloadPolicy.checkpointDelayNanoseconds(for: thermalState)
     }
 
     static func checkpoint(
@@ -305,18 +301,17 @@ nonisolated enum AdaptiveResourceBudgetPolicy {
         let burstWidth = max(2, signals.activeProcessorCount - 2)
         var workers = burstWidth
         var priority: TaskPriority = .utility
+        // Heat follows the THM018 ladder: `.fair` and `.serious` leave the
+        // burst untouched; only `.critical` collapses it.
         let isStressed = (!signals.isAppActive && !signals.isContinuedProcessingActive)
             || signals.lowPowerModeEnabled
-            || signals.thermalState == .serious
-            || signals.thermalState == .critical
+            || ThermalWorkloadPolicy.degradation(for: .queueWorker, thermalState: signals.thermalState)
+                .collapsesToSingleBackgroundWorker
             || stage == "critical"
         if isStressed {
             workers = 1
             priority = .background
         } else {
-            if signals.thermalState == .fair {
-                workers = max(1, burstWidth / 2)
-            }
             if stage == "warning" {
                 workers = min(workers, max(1, burstWidth / 2))
             }
@@ -361,12 +356,13 @@ nonisolated enum AdaptiveResourceBudgetPolicy {
     ) -> AdaptiveEditorPresentationQuality {
         let stage = normalizedMemoryStage(signals.memoryPressureStage)
         var tier = signals.performanceTier
+        // Heat lowers presentation only on the degraded rung (`.critical`).
         if signals.lowPowerModeEnabled
-            || signals.thermalState == .serious
-            || signals.thermalState == .critical
+            || ThermalWorkloadPolicy.degradation(for: .editorPresentation, thermalState: signals.thermalState)
+                .lowersPerformanceTier
             || stage == "critical" {
             tier = .low
-        } else if signals.thermalState == .fair || stage == "warning" {
+        } else if stage == "warning" {
             tier = downgradedTier(tier)
         }
 
@@ -491,13 +487,16 @@ nonisolated enum AdaptiveResourceRecoveryPolicy {
         let memoryStage = AdaptiveResourceBudgetPolicy.normalizedMemoryStage(
             signals.memoryPressureStage
         )
+        // Heat ladder: `.critical` is the only thermal stress level that the
+        // recovery hysteresis retains as a constraint; `.serious` is recorded
+        // as a warning so a cooling device still steps down one level at a
+        // time, and `.fair` is nominal.
         if signals.lowPowerModeEnabled
-            || signals.thermalState == .serious
-            || signals.thermalState == .critical
+            || ThermalWorkloadPolicy.isDegraded(signals.thermalState)
             || memoryStage == "critical" {
             return .critical
         }
-        if signals.thermalState == .fair || memoryStage == "warning" {
+        if ThermalWorkloadPolicy.showsNotice(signals.thermalState) || memoryStage == "warning" {
             return .warning
         }
         return .nominal
@@ -567,8 +566,12 @@ nonisolated enum AdaptiveResourceRecoveryPolicy {
         var effective = signals
         switch appliedLevel {
         case .critical:
+            // A retained critical constraint must keep the degraded rung, so
+            // it is expressed as `.critical` (the only thermal state the
+            // THM018 ladder degrades for) until the sustained-nominal window
+            // steps it down.
             if sampledLevel(for: signals) != .critical {
-                effective.thermalState = .serious
+                effective.thermalState = .critical
             }
         case .warning:
             if sampledLevel(for: signals) == .nominal {

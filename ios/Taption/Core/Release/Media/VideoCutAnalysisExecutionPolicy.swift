@@ -4,6 +4,8 @@ import TaptionCutAnalysisKit
 
 /// A cut request can outlive the thermal state in which it started. Resolve
 /// each bounded unit from the effective (including recovery hysteresis) budget.
+/// Heat follows the THM018 ladder in `ThermalWorkloadPolicy`: `.fair` and
+/// `.serious` keep the user-initiated lane; only `.critical` drops to background.
 nonisolated enum VideoCutAnalysisExecutionPolicy {
     // A cooled device can otherwise remain inside one background 4,096-frame
     // prepare for minutes. Keep pressured units smaller so the next worker
@@ -19,16 +21,16 @@ nonisolated enum VideoCutAnalysisExecutionPolicy {
     ) -> TaskPriority {
         if budget.analysisTaskPriority == .background
             || signals.lowPowerModeEnabled
-            || signals.thermalState == .serious
-            || signals.thermalState == .critical
+            || ThermalWorkloadPolicy.degradation(for: .cutAnalysis, thermalState: signals.thermalState)
+                .collapsesToSingleBackgroundWorker
             || signals.memoryPressureStage == "critical"
             || (!signals.isAppActive && !signals.isContinuedProcessingActive) {
             return .background
         }
         // A user-started analysis may use the foreground lane only while the
-        // governor leaves headroom. Fair heat, memory warnings and gestures
-        // retain its normal non-real-time priority.
-        if signals.thermalState == .nominal,
+        // governor leaves headroom. Memory warnings and gestures retain its
+        // normal non-real-time priority; heat below `.critical` does not.
+        if ThermalWorkloadPolicy.admitsNewOptionalWork(signals.thermalState),
            signals.memoryPressureStage == "normal",
            !signals.isInteractionCritical,
            budget.analysisWorkerCount > 1 {

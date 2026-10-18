@@ -343,14 +343,14 @@ extension ContentViewModel {
             let normalized = min(10, max(-10, step))
             guard clipAnalysisPrecisionStep != normalized else { return }
             clipAnalysisPrecisionStep = normalized
-            ClipAnalysisSettingsStore.savePrecisionStep(normalized)
+            ClipAnalysisSettingsStore.savePrecisionStep(normalized, defaults: autoCaptionPreferenceDefaults)
             refreshProjectUserSettingsUnsavedChanges()
         }
 
         func updateAutoCutBoundaryDuringVADEnabled(_ enabled: Bool) {
             guard autoCutBoundaryDuringVADEnabled != enabled else { return }
             autoCutBoundaryDuringVADEnabled = enabled
-            ClipAnalysisSettingsStore.saveAutoCutEnabled(enabled)
+            ClipAnalysisSettingsStore.saveAutoCutEnabled(enabled, defaults: autoCaptionPreferenceDefaults)
             refreshProjectUserSettingsUnsavedChanges()
         }
 
@@ -360,7 +360,7 @@ extension ContentViewModel {
             }
             silenceCutSplitEnabled = enabled
             if !enabled { silenceCutAutoDeleteEnabled = false }
-            ClipAnalysisSettingsStore.saveSilenceCutSplitEnabled(enabled)
+            ClipAnalysisSettingsStore.saveSilenceCutSplitEnabled(enabled, defaults: autoCaptionPreferenceDefaults)
             refreshProjectUserSettingsUnsavedChanges()
             logAutomation("silence_cut_settings_changed", fields: [
                 "split_enabled": .bool(silenceCutSplitEnabled),
@@ -372,7 +372,7 @@ extension ContentViewModel {
             guard silenceCutAutoDeleteEnabled != enabled else { return }
             silenceCutAutoDeleteEnabled = enabled
             if enabled { silenceCutSplitEnabled = true }
-            ClipAnalysisSettingsStore.saveSilenceCutAutoDeleteEnabled(enabled)
+            ClipAnalysisSettingsStore.saveSilenceCutAutoDeleteEnabled(enabled, defaults: autoCaptionPreferenceDefaults)
             refreshProjectUserSettingsUnsavedChanges()
             logAutomation("silence_cut_settings_changed", fields: [
                 "split_enabled": .bool(silenceCutSplitEnabled),
@@ -384,7 +384,7 @@ extension ContentViewModel {
             let normalized = SilenceCutFramePolicy.normalizedMinimumSilenceSeconds(seconds)
             guard silenceCutMinimumSeconds != normalized else { return }
             silenceCutMinimumSeconds = normalized
-            ClipAnalysisSettingsStore.saveSilenceCutMinimumSeconds(normalized)
+            ClipAnalysisSettingsStore.saveSilenceCutMinimumSeconds(normalized, defaults: autoCaptionPreferenceDefaults)
             refreshProjectUserSettingsUnsavedChanges()
             logAutomation("silence_cut_settings_changed", fields: [
                 "minimum_silence_seconds": .double(normalized)
@@ -395,7 +395,7 @@ extension ContentViewModel {
             let normalized = SilenceCutFramePolicy.normalizedSpeechGuardSeconds(seconds)
             guard silenceCutSpeechGuardSeconds != normalized else { return }
             silenceCutSpeechGuardSeconds = normalized
-            ClipAnalysisSettingsStore.saveSilenceCutSpeechGuardSeconds(normalized)
+            ClipAnalysisSettingsStore.saveSilenceCutSpeechGuardSeconds(normalized, defaults: autoCaptionPreferenceDefaults)
             refreshProjectUserSettingsUnsavedChanges()
             logAutomation("silence_cut_settings_changed", fields: [
                 "speech_guard_seconds": .double(normalized)
@@ -408,7 +408,7 @@ extension ContentViewModel {
         func updateAutoCaptionAlignsCutsAndGapsOnStart(_ enabled: Bool) {
             guard autoCaptionAlignsCutsAndGapsOnStart != enabled else { return }
             autoCaptionAlignsCutsAndGapsOnStart = enabled
-            AutoCaptionSettingsStore.saveCutGapAlignmentEnabled(enabled)
+            AutoCaptionSettingsStore.saveCutGapAlignmentEnabled(enabled, defaults: autoCaptionPreferenceDefaults)
             logAutomation(
                 "auto_caption_cut_gap_alignment_switch_changed",
                 fields: [
@@ -422,7 +422,7 @@ extension ContentViewModel {
         func updateSubtitleAutoSnapToCutEnabled(_ enabled: Bool) {
             guard subtitleAutoSnapToCutEnabled != enabled else { return }
             subtitleAutoSnapToCutEnabled = enabled
-            ClipAnalysisSettingsStore.saveSubtitleAutoSnapEnabled(enabled)
+            ClipAnalysisSettingsStore.saveSubtitleAutoSnapEnabled(enabled, defaults: autoCaptionPreferenceDefaults)
             refreshProjectUserSettingsUnsavedChanges()
             logAutomation("subtitle_auto_snap_switch_changed", fields: [
                 "enabled": .bool(enabled),
@@ -440,14 +440,14 @@ extension ContentViewModel {
             // The newest saved values seed a new project. Opening an existing
             // project replaces them with that project's complete snapshot.
             videoCanvasDisplaySettings = TaptionFactoryDefaults.current.videoCanvasDisplay
-            clipAnalysisPrecisionStep = ClipAnalysisSettingsStore.loadPrecisionStep()
-            autoCutBoundaryDuringVADEnabled = ClipAnalysisSettingsStore.loadAutoCutEnabled()
-            silenceCutSplitEnabled = ClipAnalysisSettingsStore.loadSilenceCutSplitEnabled()
-            silenceCutAutoDeleteEnabled = ClipAnalysisSettingsStore.loadSilenceCutAutoDeleteEnabled()
-            silenceCutMinimumSeconds = ClipAnalysisSettingsStore.loadSilenceCutMinimumSeconds()
-            silenceCutSpeechGuardSeconds = ClipAnalysisSettingsStore.loadSilenceCutSpeechGuardSeconds()
+            clipAnalysisPrecisionStep = ClipAnalysisSettingsStore.loadPrecisionStep(defaults: autoCaptionPreferenceDefaults)
+            autoCutBoundaryDuringVADEnabled = ClipAnalysisSettingsStore.loadAutoCutEnabled(defaults: autoCaptionPreferenceDefaults)
+            silenceCutSplitEnabled = ClipAnalysisSettingsStore.loadSilenceCutSplitEnabled(defaults: autoCaptionPreferenceDefaults)
+            silenceCutAutoDeleteEnabled = ClipAnalysisSettingsStore.loadSilenceCutAutoDeleteEnabled(defaults: autoCaptionPreferenceDefaults)
+            silenceCutMinimumSeconds = ClipAnalysisSettingsStore.loadSilenceCutMinimumSeconds(defaults: autoCaptionPreferenceDefaults)
+            silenceCutSpeechGuardSeconds = ClipAnalysisSettingsStore.loadSilenceCutSpeechGuardSeconds(defaults: autoCaptionPreferenceDefaults)
             subtitleAutoSnapToCutEnabled =
-                ClipAnalysisSettingsStore.loadSubtitleAutoSnapEnabled()
+                ClipAnalysisSettingsStore.loadSubtitleAutoSnapEnabled(defaults: autoCaptionPreferenceDefaults)
         }
 
         func resetAllSettingsToFactoryDefaults() {
@@ -455,18 +455,20 @@ extension ContentViewModel {
             try? editorInterfaceUserSettingsStore.removeSavedSettings()
             try? subtitleStyleUserSettingsStore.resetToFactory()
             editorInterfaceSettingsStore.save(defaults.editorInterface)
-            ClipAnalysisSettingsStore.savePrecisionStep(defaults.clipAnalysisPrecisionStep)
-            ClipAnalysisSettingsStore.saveAutoCutEnabled(defaults.autoCutBoundaryDuringVADEnabled)
-            ClipAnalysisSettingsStore.saveSilenceCutSplitEnabled(false)
+            ClipAnalysisSettingsStore.savePrecisionStep(defaults.clipAnalysisPrecisionStep, defaults: autoCaptionPreferenceDefaults)
+            ClipAnalysisSettingsStore.saveAutoCutEnabled(defaults.autoCutBoundaryDuringVADEnabled, defaults: autoCaptionPreferenceDefaults)
+            ClipAnalysisSettingsStore.saveSilenceCutSplitEnabled(false, defaults: autoCaptionPreferenceDefaults)
             ClipAnalysisSettingsStore.saveSilenceCutMinimumSeconds(
-                SilenceCutFramePolicy.defaultMinimumSilenceSeconds
+                SilenceCutFramePolicy.defaultMinimumSilenceSeconds,
+                defaults: autoCaptionPreferenceDefaults
             )
             ClipAnalysisSettingsStore.saveSilenceCutSpeechGuardSeconds(
-                SilenceCutFramePolicy.defaultSpeechGuardSeconds
+                SilenceCutFramePolicy.defaultSpeechGuardSeconds,
+                defaults: autoCaptionPreferenceDefaults
             )
-            ClipAnalysisSettingsStore.saveSubtitleAutoSnapEnabled(defaults.subtitleAutoSnapToCutEnabled)
-            AutoCaptionSettingsStore.saveCutGapAlignmentEnabled(defaults.autoCaptionAlignsCutsAndGapsOnStart)
-            AutoCaptionSettingsStore.resetTranslationDefaults()
+            ClipAnalysisSettingsStore.saveSubtitleAutoSnapEnabled(defaults.subtitleAutoSnapToCutEnabled, defaults: autoCaptionPreferenceDefaults)
+            AutoCaptionSettingsStore.saveCutGapAlignmentEnabled(defaults.autoCaptionAlignsCutsAndGapsOnStart, defaults: autoCaptionPreferenceDefaults)
+            AutoCaptionSettingsStore.resetTranslationDefaults(defaults: autoCaptionPreferenceDefaults)
             TrackpadPreciseScrubRatePolicy.setConfiguredRate(CGFloat(defaults.trackpadDetailSearchRate))
             SpeakerDiarizationEngineSelectionStore.saveSelectedEngine(
                 SpeakerDiarizationEngineID.normalized(defaults.speakerDiarizationEngineID)
@@ -576,15 +578,15 @@ extension ContentViewModel {
                     defaults: autoCaptionPreferenceDefaults
                 )
             }
-            ClipAnalysisSettingsStore.savePrecisionStep(precisionStep)
-            ClipAnalysisSettingsStore.saveSubtitleAutoSnapEnabled(subtitleAutoSnapEnabled)
-            ClipAnalysisSettingsStore.saveAutoCutEnabled(autoCutBoundaryDuringVADEnabled)
-            ClipAnalysisSettingsStore.saveSilenceCutSplitEnabled(silenceCutSplitEnabled)
-            ClipAnalysisSettingsStore.saveSilenceCutAutoDeleteEnabled(silenceCutAutoDeleteEnabled)
-            ClipAnalysisSettingsStore.saveSilenceCutMinimumSeconds(silenceCutMinimumSeconds)
-            ClipAnalysisSettingsStore.saveSilenceCutSpeechGuardSeconds(silenceCutSpeechGuardSeconds)
-            AutoCaptionSettingsStore.saveCutGapAlignmentEnabled(autoCaptionAlignsCutsAndGapsOnStart)
-            AutoCaptionSettingsStore.saveTranslationDefaults(subtitleTranslationState)
+            ClipAnalysisSettingsStore.savePrecisionStep(precisionStep, defaults: autoCaptionPreferenceDefaults)
+            ClipAnalysisSettingsStore.saveSubtitleAutoSnapEnabled(subtitleAutoSnapEnabled, defaults: autoCaptionPreferenceDefaults)
+            ClipAnalysisSettingsStore.saveAutoCutEnabled(autoCutBoundaryDuringVADEnabled, defaults: autoCaptionPreferenceDefaults)
+            ClipAnalysisSettingsStore.saveSilenceCutSplitEnabled(silenceCutSplitEnabled, defaults: autoCaptionPreferenceDefaults)
+            ClipAnalysisSettingsStore.saveSilenceCutAutoDeleteEnabled(silenceCutAutoDeleteEnabled, defaults: autoCaptionPreferenceDefaults)
+            ClipAnalysisSettingsStore.saveSilenceCutMinimumSeconds(silenceCutMinimumSeconds, defaults: autoCaptionPreferenceDefaults)
+            ClipAnalysisSettingsStore.saveSilenceCutSpeechGuardSeconds(silenceCutSpeechGuardSeconds, defaults: autoCaptionPreferenceDefaults)
+            AutoCaptionSettingsStore.saveCutGapAlignmentEnabled(autoCaptionAlignsCutsAndGapsOnStart, defaults: autoCaptionPreferenceDefaults)
+            AutoCaptionSettingsStore.saveTranslationDefaults(subtitleTranslationState, defaults: autoCaptionPreferenceDefaults)
             for change in report?.changes ?? [] {
                 logAutomation("auto_caption_menu_setting_changed", fields: [
                     "setting": .string(change.key), "title": .string(change.title),

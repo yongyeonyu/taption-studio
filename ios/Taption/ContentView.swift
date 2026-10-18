@@ -1039,7 +1039,6 @@ struct ContentView: View {
                                 }
                             case .collectionFolder: if let url = urls.first { await batchCaptionQueue.setCollectionFolder(url) }
                             case .unifiedFolder: if let url = urls.first { await batchCaptionQueue.setUnifiedFolder(url) }
-                            case .openCollection: if let url = urls.first { await batchCaptionQueue.openCollection(url) }
                             case .cutOutputFolder:
                                 if let url = urls.first { startCollectionCutExport(directory: url) }
                             case .queueOutputFolder:
@@ -1158,7 +1157,6 @@ struct ContentView: View {
                             }
                         case .files: batchCaptionQueue.pickerPurpose = .files
                         case .folder: batchCaptionQueue.pickerPurpose = .folder
-                        case .collection: batchCaptionQueue.pickerPurpose = .openCollection
                         }
                     },
                     onChooseQueue: {

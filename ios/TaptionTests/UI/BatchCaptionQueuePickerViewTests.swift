@@ -64,7 +64,6 @@ struct BatchCaptionQueuePickerViewTests {
             (.photosOutput, "photos_output_folder"),
             (.collectionFolder, "collection_folder"),
             (.unifiedFolder, "unified_folder"),
-            (.openCollection, "open_collection"),
             (.cutOutputFolder, "cut_output_folder"),
             (.queueOutputFolder, "output_folder")
         ] {

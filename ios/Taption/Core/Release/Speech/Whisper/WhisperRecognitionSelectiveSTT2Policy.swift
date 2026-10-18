@@ -68,7 +68,8 @@ nonisolated enum WhisperRecognitionSTT2ExecutionPolicy {
         guard !profile.lowPowerModeEnabled else {
             return .init(mode: .off, reason: "low_power_mode")
         }
-        guard profile.thermalState != .serious, profile.thermalState != .critical else {
+        // Heat: the THM018 ladder refuses the second model only at `.critical`.
+        guard ThermalWorkloadPolicy.admitsNewOptionalWork(profile.thermalState) else {
             return .init(mode: .off, reason: "thermal_gate")
         }
         let normalizedMemoryPressure = memoryPressureStage
@@ -92,9 +93,6 @@ nonisolated enum WhisperRecognitionSTT2ExecutionPolicy {
         }
         guard profile.physicalMemoryBytes >= minimumPhysicalMemoryBytes else {
             return .init(mode: .off, reason: "ipad_memory_gate")
-        }
-        guard profile.thermalState == .nominal else {
-            return .init(mode: .off, reason: "ipad_nominal_thermal_gate")
         }
         return .init(
             mode: fullComparisonRequested ? .fullComparison : .selective,

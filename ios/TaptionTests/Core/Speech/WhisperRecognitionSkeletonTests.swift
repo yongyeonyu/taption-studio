@@ -1718,7 +1718,7 @@ struct WhisperRecognitionSkeletonTests {
             modelID: .mediumMultilingual,
             playbackActive: false,
             editActive: false,
-            thermalState: .fair,
+            thermalState: .critical,
             prefersMaximumPerformance: true
         )
         let lowPowerMaximum = WhisperRecognitionResourceGovernor.governedProfile(

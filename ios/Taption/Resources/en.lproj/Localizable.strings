@@ -455,8 +455,8 @@
 "STT2 cross-validation is unavailable on iPhone. Selective STT2 remains available." = "STT2 cross-validation is unavailable on iPhone. Selective STT2 remains available.";
 "sttSTT2CrossValidationPowerReason" = "Connect the iPad to power before enabling STT2 cross-validation.";
 "Connect the iPad to power before enabling STT2 cross-validation." = "Connect the iPad to power before enabling STT2 cross-validation.";
-"sttSTT2CrossValidationThermalReason" = "Wait until the iPad thermal state returns to nominal.";
-"Wait until the iPad thermal state returns to nominal." = "Wait until the iPad thermal state returns to nominal.";
+"sttSTT2CrossValidationThermalReason" = "Wait until the iPad cools down from its critical thermal state.";
+"Wait until the iPad cools down from its critical thermal state." = "Wait until the iPad cools down from its critical thermal state.";
 "sttSTT2CrossValidationTitle" = "STT2 Cross-Validation";
 "STT2 Cross-Validation" = "STT2 Cross-Validation";
 "sttSTT2CrossValidationUnavailableTitle" = "STT2 Cross-Validation Unavailable";
@@ -2338,8 +2338,6 @@
 "The project folder cannot be used. Check folder access and available storage." = "The project folder cannot be used. Check folder access and available storage.";
 "collectionFolder" = "Collection Folder";
 "Collection Folder" = "Collection Folder";
-"openCollection" = "Open Collection";
-"Open Collection" = "Open Collection";
 "restartSelected" = "Restart Selected Video";
 "Restart Selected Video" = "Restart Selected Video";
 "batchCaptionQueueCutExport" = "Speed Cut Export";
@@ -3274,6 +3272,12 @@
 "Load a video before exporting a Smart Cut video." = "Load a video before exporting a Smart Cut video.";
 "transparentSubtitleExportNoVideoMessage" = "Load a video before exporting the transparent subtitle video.";
 "Load a video before exporting the transparent subtitle video." = "Load a video before exporting the transparent subtitle video.";
+
+/* Screen: que_g */
+"batchCaptionQueueSystemPauseMemory" = "Paused to free memory. The queue resumes automatically.";
+"Paused to free memory. The queue resumes automatically." = "Paused to free memory. The queue resumes automatically.";
+"batchCaptionQueueSystemPauseThermal" = "Paused to cool down. The queue resumes automatically.";
+"Paused to cool down. The queue resumes automatically." = "Paused to cool down. The queue resumes automatically.";
 
 /* Screen: settings */
 "temporaryStorageActiveWorkMessage" = "Stop analysis or export before clearing cache.";

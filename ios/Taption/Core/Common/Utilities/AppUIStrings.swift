@@ -634,7 +634,7 @@ enum AppUIStrings {
     static let sttSTT2CrossValidationLowPowerReason =
         "Turn off Low Power Mode before enabling STT2 cross-validation."
     static let sttSTT2CrossValidationThermalReason =
-        "Wait until the iPad thermal state returns to nominal."
+        "Wait until the iPad cools down from its critical thermal state."
     static let sttSTT2CrossValidationPowerReason =
         "Connect the iPad to power before enabling STT2 cross-validation."
     static let subtitleCutsAndGapsUnavailableMessage = "Load a video and subtitles first."
@@ -1220,8 +1220,8 @@ enum AppUIStrings {
     static let subtitleVideoExportProgressFormatTitle = "Format"
     static let subtitleVideoExportProgressCancelTitle = "Cancel"
     // Shown while the export loop is pacing itself down for heat (thermal state
-    // `.serious` or worse). Without it the bar simply stops moving and reads as
-    // a hang even though frames are still being produced.
+    // `.critical`, the THM018 degraded rung). Without it the bar simply stops
+    // moving and reads as a hang even though frames are still being produced.
     static let subtitleVideoExportThermalSlowdownMessage =
         "The device is warm, so rendering slows down for a while. It keeps running."
     static let subtitleVideoExportInProgressMessage = "Subtitle video export already in progress."

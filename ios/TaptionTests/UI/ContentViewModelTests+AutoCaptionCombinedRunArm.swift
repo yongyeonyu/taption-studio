@@ -76,6 +76,10 @@ struct AutoCaptionCombinedRunLifecycleTests {
 
     @Test func missingQueueMediaOnBatteryIsNotReportedAsExternalPowerFailure() async {
         let worker = ContentViewModel(previewMode: false, batchCaptionQueueWorker: true)
+        // AutoCaptionMergedMenuTests persists silenceCutSplitEnabled=true to
+        // UserDefaults.standard while it runs; a model created in that window
+        // would plan silence cuts and stop after VAD. Pin the precondition.
+        worker.silenceCutSplitEnabled = false
         worker.startCombinedAutoCaptionMenuRun(powerAuthorization: AutoCaptionPowerRunPolicy.authorization(
             route: .battery, requestedCutPrecisionStep: 0))
         await waitForViewModelTasks(until: { worker.combinedAutoCaptionMenuRunTask == nil })
@@ -164,6 +168,10 @@ struct AutoCaptionCombinedRunLifecycleTests {
         })
         model.editorInterfaceSettings = model.editorInterfaceSettings
             .updatingSpeakerRecognitionEnabled(true)
+        // AutoCaptionMergedMenuTests persists silenceCutSplitEnabled=true to
+        // UserDefaults.standard while it runs; a model created in that window
+        // would plan silence cuts and stop after VAD. Pin the precondition.
+        model.silenceCutSplitEnabled = false
 
         model.startCombinedAutoCaptionMenuRun(
             powerAuthorization: AutoCaptionPowerRunPolicy.authorization(
@@ -425,6 +433,10 @@ struct AutoCaptionCombinedQueuePipelineTests {
             model.stopCombinedAutoCaptionMenuRun(reason: "unit_test_cleanup")
             model.cancelWaveformLoad(resetState: true)
         }
+        // AutoCaptionMergedMenuTests persists silenceCutSplitEnabled=true to
+        // UserDefaults.standard while it runs; a model created in that window
+        // would plan silence cuts and stop after VAD. Pin the precondition.
+        model.silenceCutSplitEnabled = false
 
         model.startCombinedAutoCaptionMenuRun(stopsAfterFailure: true)
         await waitForViewModelTasks(until: { model.combinedAutoCaptionMenuRunTask == nil })

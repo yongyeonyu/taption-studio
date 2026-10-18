@@ -19,15 +19,26 @@ import TaptionVideoOutputKit
     }
 
     @Test func noticeTracksExactlyTheStatesWhereThePolicySlowsTheLoop() {
-        #expect(SubtitleVideoExportThermalNotice.isPacedForHeat(.serious))
+        // THM018 ladder: only the degraded rung (`.critical`) paces the export.
+        #expect(!SubtitleVideoExportThermalNotice.isPacedForHeat(.serious))
         #expect(SubtitleVideoExportThermalNotice.isPacedForHeat(.critical))
         #expect(!SubtitleVideoExportThermalNotice.isPacedForHeat(.nominal))
         #expect(!SubtitleVideoExportThermalNotice.isPacedForHeat(.fair))
+        for state in [ProcessInfo.ThermalState.nominal, .fair, .serious, .critical] {
+            #expect(SubtitleVideoExportThermalNotice.isPacedForHeat(state)
+                == ThermalWorkloadPolicy.isDegraded(state))
+        }
     }
 
     @Test func noticeNeedsBothAThrottledOperationAndAThrottlingState() {
         #expect(
             SubtitleVideoExportThermalNotice.shouldShow(
+                operation: .videoWithSubtitles,
+                thermalState: .critical
+            )
+        )
+        #expect(
+            !SubtitleVideoExportThermalNotice.shouldShow(
                 operation: .videoWithSubtitles,
                 thermalState: .serious
             )

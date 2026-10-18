@@ -1193,7 +1193,7 @@ struct STTRecognitionPopupView: View {
         if profile.lowPowerModeEnabled {
             return AppUIStrings.sttSTT2CrossValidationLowPowerReason
         }
-        if profile.thermalState != .nominal {
+        if !ThermalWorkloadPolicy.admitsNewOptionalWork(profile.thermalState) {
             return AppUIStrings.sttSTT2CrossValidationThermalReason
         }
         return nil

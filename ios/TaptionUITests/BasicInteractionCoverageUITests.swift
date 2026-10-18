@@ -80,13 +80,21 @@ final class BasicInteractionCoverageUITests: XCTestCase {
         app.launchEnvironment["AISS_FORCE_LAUNCH_AD_MODE"] = "0"
         app.launchEnvironment["AISS_PRODUCT_SURFACE"] = "beta"
         if usesPhysicalDeviceStagedFixture {
+            // DEVUI017: the HeyDealer first-180s clip no longer exists on the
+            // host, so the default staged fixture is the repo-owned Help sample
+            // (`Taption/Resources/HelpSample/finalier_sample_intro.mp4`, 56.4 s,
+            // 30 fps CFR, 1692 frames) with its 10-cue reference SRT copied
+            // next to it as `finalier_sample_intro.srt`. Every frame gate in
+            // this suite (forward headroom 300, backward headroom > 300 after a
+            // 50 % seek = frame 846) holds for 1692 frames. Override per run
+            // with TEST_RUNNER_TAPTION_XCUI_STAGED_MEDIA_FILENAME / _SUBTITLE_FILENAME.
             let mediaFilename = stagedEnvironmentValue(
                 "TAPTION_XCUI_STAGED_MEDIA_FILENAME",
-                defaultValue: "taption-heydealer-first180s.mp4"
+                defaultValue: Self.defaultStagedMediaFilename
             )
             let subtitleFilename = stagedEnvironmentValue(
                 "TAPTION_XCUI_STAGED_SUBTITLE_FILENAME",
-                defaultValue: "taption-heydealer-first180s.srt"
+                defaultValue: Self.defaultStagedSubtitleFilename
             )
             app.launchEnvironment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] = "0"
             app.launchEnvironment["TAPTION_XCUI_STAGED_FIXTURE"] = "1"
@@ -143,15 +151,40 @@ final class BasicInteractionCoverageUITests: XCTestCase {
         return defaultValue
     }
 
+    /// DEVUI017: a transport control is one `VideoTransportButton`, which the
+    /// physical-iPad accessibility tree publishes as an `Other` wrapper that
+    /// carries the identifier, with an inner `Button` whose identifier only
+    /// survives for plain-glyph labels. Controls with a composite icon label
+    /// (scissors mode icon, eraser mode icon, tab-timing icon) therefore never
+    /// match `app.buttons[identifier]` on device (d2 hierarchy dump:
+    /// `Other identifier: 'button.video.slice'` > `Button` without identifier).
+    /// Query by identifier across every element type, like the sibling suites.
+    private func transportControl(_ app: XCUIApplication, _ identifier: String) -> XCUIElement {
+        app.descendants(matching: .any)[identifier].firstMatch
+    }
+
     /// Single source of truth mirrored from the staged trackpad lane: derive
     /// the declared duration from the staged media filename so media,
     /// subtitles and timeline agree.
+    static let defaultStagedMediaFilename = "finalier_sample_intro.mp4"
+    static let defaultStagedSubtitleFilename = "finalier_sample_intro.srt"
+    /// Declared durations for staged fixtures whose filename carries no
+    /// `firstNNNs` marker. Source of the Help sample value:
+    /// `Taption/Resources/HelpSample/finalier_sample_intro.provenance.json`.
+    static let knownStagedFixtureDurationSeconds: [String: String] = [
+        "finalier_sample_intro": "56.4"
+    ]
+
     private func stagedFixtureDurationSeconds(mediaFilename: String) -> String {
         if let explicit = ProcessInfo.processInfo
             .environment["TAPTION_XCUI_STAGED_DURATION_SECONDS"]?
             .trimmingCharacters(in: .whitespacesAndNewlines),
            !explicit.isEmpty {
             return explicit
+        }
+        let stem = (mediaFilename as NSString).deletingPathExtension
+        if let known = Self.knownStagedFixtureDurationSeconds[stem] {
+            return known
         }
         if let match = mediaFilename.range(
             of: #"first([0-9]+)s"#,
@@ -464,7 +497,7 @@ final class BasicInteractionCoverageUITests: XCTestCase {
         if let frame = currentPlayheadFrame(app), frame < 30 {
             seekGlobalCanvas(app, toNormalizedX: 0.35)
         }
-        let slice = app.buttons["button.video.slice"].firstMatch
+        let slice = transportControl(app, "button.video.slice")
         XCTAssertTrue(
             slice.waitForExistence(timeout: 8),
             "Harness precondition unmet — missing scissors transport control"
@@ -693,7 +726,7 @@ final class BasicInteractionCoverageUITests: XCTestCase {
         zoomToTriangleScale(app)
 
         // --- Split ---
-        let slice = app.buttons["button.video.slice"].firstMatch
+        let slice = transportControl(app, "button.video.slice")
         XCTAssertTrue(
             slice.waitForExistence(timeout: 8),
             "Harness precondition unmet — missing scissors transport control"
@@ -1292,15 +1325,15 @@ final class BasicInteractionCoverageUITests: XCTestCase {
             "button.video.tabTiming", "button.video.nextFrame", "button.video.nextCut"
         ] {
             XCTAssertTrue(
-                app.buttons[identifier].firstMatch.waitForExistence(timeout: 8),
+                transportControl(app, identifier).waitForExistence(timeout: 8),
                 "Transport rail is missing \(identifier)"
             )
         }
 
         // --- 되감기/빨리감기: exact single-frame stepping ---
         seekGlobalCanvas(app, toNormalizedX: 0.4)
-        let nextFrame = app.buttons["button.video.nextFrame"].firstMatch
-        let prevFrame = app.buttons["button.video.prevFrame"].firstMatch
+        let nextFrame = transportControl(app, "button.video.nextFrame")
+        let prevFrame = transportControl(app, "button.video.prevFrame")
         guard let stepBase = currentPlayheadFrame(app) else {
             XCTFail("Harness precondition unmet — unreadable frame before frame stepping")
             return
@@ -1332,8 +1365,8 @@ final class BasicInteractionCoverageUITests: XCTestCase {
         assertLaneSyncCheckpoint(app, step: "rail-clip-cut")
 
         // --- 이전컷/다음컷: jump across the just-created cut ---
-        let prevCut = app.buttons["button.video.prevCut"].firstMatch
-        let nextCut = app.buttons["button.video.nextCut"].firstMatch
+        let prevCut = transportControl(app, "button.video.prevCut")
+        let nextCut = transportControl(app, "button.video.nextCut")
         let jumpBracket = TaptionLaneSyncBracket(step: "rail-cut-jumps", startFrame: cutFrame)
         prevCut.tap()
         let jumpedBack = waitForHarnessCondition(timeout: 4) {
@@ -1361,7 +1394,7 @@ final class BasicInteractionCoverageUITests: XCTestCase {
 
         // --- 재생·정지: time label advances, second tap stops it ---
         ensureForwardHeadroom(app)
-        let playPause = app.buttons["button.video.playPause"].firstMatch
+        let playPause = transportControl(app, "button.video.playPause")
         let positionLabel = waitForPlayheadTimeLabel(app, timeout: 20, step: "rail-play-pause")
         let playBracket = TaptionLaneSyncBracket(
             step: "rail-play-pause",
@@ -1405,7 +1438,7 @@ final class BasicInteractionCoverageUITests: XCTestCase {
             endXBefore.isFinite || startXBefore.isFinite,
             "Harness precondition unmet — no boundary handle visible before the I (align) tap"
         )
-        let tabTiming = app.buttons["button.video.tabTiming"].firstMatch
+        let tabTiming = transportControl(app, "button.video.tabTiming")
         let alignBracket = TaptionLaneSyncBracket(
             step: "rail-align-timing",
             startFrame: currentPlayheadFrame(app)
@@ -1439,7 +1472,7 @@ final class BasicInteractionCoverageUITests: XCTestCase {
 
         // --- 다이아몬드추가: scissors subtitle target opens the split popup
         //     (adding a diamond boundary); cancel keeps the fixture intact ---
-        let slice = app.buttons["button.video.slice"].firstMatch
+        let slice = transportControl(app, "button.video.slice")
         let splitPopup = app.descendants(matching: .any)["popup.subtitle_split"].firstMatch
         _ = waitForHarnessCondition(timeout: 4) { slice.isEnabled }
         slice.press(forDuration: 0.8) // toggle from the clip target used above
@@ -1485,11 +1518,11 @@ final class BasicInteractionCoverageUITests: XCTestCase {
         assertLaneSyncCheckpoint(app, step: "rail-red-marker")
 
         // --- Eraser menu (rail completeness): opens and dismisses, no delete ---
-        let erase = app.buttons["button.video.erase"].firstMatch
+        let erase = transportControl(app, "button.video.erase")
         erase.tap()
         let eraseMenuLive = waitForHarnessCondition(timeout: 4) {
-            app.buttons["button.video.erase.clip"].exists
-                || app.buttons["button.video.erase.subtitle"].exists
+            transportControl(app, "button.video.erase.clip").exists
+                || transportControl(app, "button.video.erase.subtitle").exists
         }
         XCTAssertTrue(
             eraseMenuLive.satisfied,
@@ -1498,7 +1531,7 @@ final class BasicInteractionCoverageUITests: XCTestCase {
         // Dismiss without deleting.
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
         _ = waitForHarnessCondition(timeout: 3) {
-            !app.buttons["button.video.erase.clip"].exists
+            !transportControl(app, "button.video.erase.clip").exists
         }
         assertLaneSyncCheckpoint(app, step: "rail-erase-menu")
 
@@ -1735,7 +1768,7 @@ final class BasicInteractionCoverageUITests: XCTestCase {
         waitForEditorReady(app)
         movePlayheadAndSelectSecondRow(app)
         zoomToTriangleScale(app)
-        let nextFrame = app.buttons["button.video.nextFrame"].firstMatch
+        let nextFrame = transportControl(app, "button.video.nextFrame")
         for _ in 0..<4 { nextFrame.tap() }
         RunLoop.current.run(until: Date().addingTimeInterval(0.3))
 

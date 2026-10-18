@@ -81,7 +81,7 @@ struct WhisperRecognitionSelectiveSTT2PolicyTests {
         #expect(internalDecision.reason == "iphone_full_comparison_disabled_selective_only")
     }
 
-    @Test func fullComparisonIgnoresPerformanceTierButRequiresNominalThermalState() {
+    @Test func fullComparisonIgnoresPerformanceTierAndRefusesOnlyCriticalHeat() {
         let eligible = profile(idiom: .pad, memory: 12_000_000_000, thermal: .nominal)
         let mediumTier = profile(
             idiom: .pad,
@@ -95,7 +95,8 @@ struct WhisperRecognitionSelectiveSTT2PolicyTests {
             thermal: .nominal,
             activeProcessorCount: 3
         )
-        let warm = profile(idiom: .pad, memory: 12_000_000_000, thermal: .fair)
+        let warm = profile(idiom: .pad, memory: 12_000_000_000, thermal: .serious)
+        let hot = profile(idiom: .pad, memory: 12_000_000_000, thermal: .critical)
 
         let allowed = WhisperRecognitionSTT2ExecutionPolicy.decision(
             stt2Enabled: true,
@@ -127,9 +128,16 @@ struct WhisperRecognitionSelectiveSTT2PolicyTests {
         )
         let thermal = WhisperRecognitionSTT2ExecutionPolicy.decision(
             stt2Enabled: true,
-            fullComparisonRequested: false,
+            fullComparisonRequested: true,
             internalBuild: true,
             profile: warm,
+            memoryPressureStage: "normal"
+        )
+        let critical = WhisperRecognitionSTT2ExecutionPolicy.decision(
+            stt2Enabled: true,
+            fullComparisonRequested: true,
+            internalBuild: true,
+            profile: hot,
             memoryPressureStage: "normal"
         )
 
@@ -141,7 +149,12 @@ struct WhisperRecognitionSelectiveSTT2PolicyTests {
         #expect(lowTier.performanceTier == .low)
         #expect(allowedOnLowTier.mode == .fullComparison)
         #expect(allowedOnLowTier.reason == "eligible_ipad_full_comparison")
-        #expect(thermal.reason == "ipad_nominal_thermal_gate")
+        // THM018 ladder: `.serious` still admits the second model; only
+        // `.critical` refuses it.
+        #expect(thermal.mode == .fullComparison)
+        #expect(thermal.reason == "eligible_ipad_full_comparison")
+        #expect(critical.mode == .off)
+        #expect(critical.reason == "thermal_gate")
     }
 
     @Test func selectivePlannerPortsDesktopThresholdPaddingAndBudgetShape() {

@@ -86,7 +86,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
     }
 
     enum PickerPurpose: String, Identifiable {
-        case files, folder, photosOutput, grantFolder, collectionFolder, unifiedFolder, openCollection, cutOutputFolder, queueOutputFolder
+        case files, folder, photosOutput, grantFolder, collectionFolder, unifiedFolder, cutOutputFolder, queueOutputFolder
         var id: String { rawValue }
     }
 
@@ -140,20 +140,147 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
             .store(in: &subscriptions)
         NotificationCenter.default.publisher(for: .taptionContinuedAnalysisExpired)
             .sink { [weak self] _ in
-                Task { @MainActor in self?.pause(systemInitiated: true) }
+                Task { @MainActor in self?.pause(systemInitiated: true, reason: .backgroundContinuationExpired) }
             }.store(in: &subscriptions)
         NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)
-            .sink { [weak self] _ in Task { @MainActor in self?.pause() } }
+            .sink { [weak self] _ in Task { @MainActor in self?.handleMemoryWarning() } }
             .store(in: &subscriptions)
         NotificationCenter.default.publisher(for: ProcessInfo.thermalStateDidChangeNotification)
             .sink { [weak self] _ in
                 Task { @MainActor in
-                    if AdaptiveResourceGovernor.shared.currentThermalState == .critical { self?.pause() }
+                    self?.handleThermalStateChange(AdaptiveResourceGovernor.shared.currentThermalState)
                 }
             }.store(in: &subscriptions)
+        NotificationCenter.default.publisher(for: .taptionAdaptiveCacheBudgetDidChange)
+            .sink { [weak self] _ in Task { @MainActor in self?.attemptSystemResume() } }
+            .store(in: &subscriptions)
     }
 
-    @Published private(set) var foregroundItemID: UUID?
+    // MARK: System pause / automatic resume (QUE018)
+
+    /// Owner's iPad log (2026-10-18 04:39:16): a UIKit memory warning while
+    /// the editor played another video paused the running queue permanently.
+    /// A system pause now records its reason and resumes once pressure clears.
+    @Published private(set) var systemPauseReason: BatchCaptionQueueSystemPauseReason?
+    private(set) var systemResumeAttempts = 0
+    private var systemResumeChecks = 0
+    private var systemPausedAt: Double?
+    private var systemResumeTask: Task<Void, Never>?
+    var systemResumeCooldownSeconds: Double = BatchCaptionQueueSystemPausePolicy.resumeCooldownSeconds
+    var systemResumeConditions: @MainActor () -> BatchCaptionQueueSystemPausePolicy.Conditions = {
+        let governor = AdaptiveResourceGovernor.shared
+        return .init(cacheSheddingLevel: governor.currentBudget.cacheSheddingLevel.rawValue,
+                     memoryPressureStage: AdaptiveResourceBudgetPolicy.normalizedMemoryStage(
+                        governor.currentEffectiveSignals.memoryPressureStage),
+                     thermalStateRawValue: governor.currentThermalState.rawValue,
+                     isBackgrounded: UIApplication.shared.applicationState == .background)
+    }
+
+    func handleMemoryWarning() {
+        pause(systemInitiated: true, reason: .memoryPressure)
+    }
+
+    // MARK: Heat (THM018)
+
+    /// `.critical` does not pause the queue by itself: the governor budget and
+    /// analysis checkpoints already degrade the worker. The queue pauses only
+    /// when the device has stayed critical for the policy's escalation window,
+    /// and resumes through the existing system-resume path once it cools.
+    var thermalPauseEscalationSeconds: TimeInterval = ThermalWorkloadPolicy.criticalPauseEscalationSeconds
+    private var thermalEscalationTask: Task<Void, Never>?
+    private(set) var thermalCriticalSince: Double?
+
+    func handleThermalStateChange(_ thermalState: ProcessInfo.ThermalState) {
+        guard ThermalWorkloadPolicy.isDegraded(thermalState) else {
+            thermalEscalationTask?.cancel()
+            thermalEscalationTask = nil
+            thermalCriticalSince = nil
+            attemptSystemResume()
+            return
+        }
+        guard thermalCriticalSince == nil else { return }
+        thermalCriticalSince = monotonicNow()
+        AutomationLogger.shared.log("caption_queue_thermal_degraded", fields: [
+            "job_id": .string(job.id.uuidString),
+            "pause_after_sec": .double(thermalPauseEscalationSeconds)])
+        let delay = thermalPauseEscalationSeconds
+        thermalEscalationTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(max(0, delay) * 1_000_000_000))
+            guard !Task.isCancelled, let self else { return }
+            self.escalateThermalPauseIfStillCritical(AdaptiveResourceGovernor.shared.currentThermalState)
+        }
+    }
+
+    /// Separated so tests can drive the escalation without waiting.
+    func escalateThermalPauseIfStillCritical(_ thermalState: ProcessInfo.ThermalState) {
+        thermalEscalationTask = nil
+        guard let since = thermalCriticalSince else { return }
+        guard ThermalWorkloadPolicy.isDegraded(thermalState),
+              monotonicNow() - since >= thermalPauseEscalationSeconds else { return }
+        pause(systemInitiated: true, reason: .thermalCritical)
+    }
+
+    private func clearSystemPause(resetAttempts: Bool) {
+        systemResumeTask?.cancel()
+        systemResumeTask = nil
+        systemPauseReason = nil
+        systemPausedAt = nil
+        systemResumeChecks = 0
+        if resetAttempts { systemResumeAttempts = 0 }
+    }
+
+    private func scheduleSystemResumeCheck() {
+        guard systemPauseReason != nil, systemResumeTask == nil,
+              systemResumeChecks < BatchCaptionQueueSystemPausePolicy.resumeCheckLimit else { return }
+        systemResumeChecks += 1
+        let delay = max(0, systemResumeCooldownSeconds)
+        systemResumeTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            guard let self, !Task.isCancelled else { return }
+            self.systemResumeTask = nil
+            self.attemptSystemResume()
+        }
+    }
+
+    func attemptSystemResume() {
+        guard let reason = systemPauseReason else { return }
+        guard task == nil, !isStopping, !isImporting, job.phase == .paused, remainingCount > 0 else {
+            scheduleSystemResumeCheck()
+            return
+        }
+        guard BatchCaptionQueueSystemPausePolicy.permitsAutomaticResume(reason, attempts: systemResumeAttempts) else {
+            clearSystemPause(resetAttempts: false)
+            return
+        }
+        if let pausedAt = systemPausedAt,
+           monotonicNow() - pausedAt < systemResumeCooldownSeconds {
+            scheduleSystemResumeCheck()
+            return
+        }
+        guard BatchCaptionQueueSystemPausePolicy.canResume(reason, conditions: systemResumeConditions()) else {
+            scheduleSystemResumeCheck()
+            return
+        }
+        systemResumeAttempts += 1
+        AutomationLogger.shared.log("caption_queue_system_resume", fields: [
+            "job_id": .string(job.id.uuidString), "reason": .string(reason.rawValue),
+            "attempt": .int(systemResumeAttempts), "status": .string("resuming")])
+        clearSystemPause(resetAttempts: false)
+        message = nil
+        start()
+    }
+
+    @Published private(set) var foregroundPresentation: BatchCaptionQueueForegroundPresentation = .none
+    /// The processing adapter refines the stored presentation with editor truth
+    /// (worker live preview, unrelated document, home screen).
+    var foregroundPresentationResolver: (@MainActor (BatchCaptionQueueForegroundPresentation) -> BatchCaptionQueueForegroundPresentation)?
+    var resolvedForegroundPresentation: BatchCaptionQueueForegroundPresentation {
+        foregroundPresentationResolver?(foregroundPresentation) ?? foregroundPresentation
+    }
+    var foregroundItemID: UUID? {
+        if case .item(let id) = foregroundPresentation { return id }
+        return nil
+    }
     @Published private(set) var isForegroundOpening = false
     private var foregroundOpenGeneration: UUID?
     private var panelDismissalID = UUID()
@@ -174,22 +301,33 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         foregroundOpenGeneration == generation && !isPanelDismissed
     }
 
-    // Queue mutation stays locked; a separately opened completed project is editable.
+    // Queue mutation stays locked (`isDocumentLocked`); the editor lock follows
+    // `BatchCaptionQueueEditLockPolicy` for the presented item only.
     var isForegroundDocumentLocked: Bool {
-        !isPanelDismissed && (isForegroundOpening || (isDocumentLocked && foregroundItemID == nil))
+        BatchCaptionQueueEditLockPolicy.isLocked(presentation: resolvedForegroundPresentation,
+            items: job.allItems, activeItemID: activeItemID,
+            isPanelDismissed: isPanelDismissed, isForegroundOpening: isForegroundOpening,
+            isOutputProcessing: outputRun.phase == .processing)
     }
 
     func didOpenForegroundItem(_ item: BatchCaptionQueueItem, jobID: UUID) {
         guard job.id == jobID, !isPanelDismissed,
               job.allItems.contains(where: { $0.id == item.id }) else { return }
-        foregroundItemID = item.canOpen ? item.id : nil
+        foregroundPresentation = .item(item.id)
         job.collectionActiveItemID = item.id
         Task { await persist() }
     }
 
-    func followProcessingItem(_ id: UUID, jobID: UUID) {
+    /// `presentsInEditor` is false when the worker runs behind a user-opened
+    /// document; that document keeps its own presentation and editability.
+    func followProcessingItem(_ id: UUID, jobID: UUID, presentsInEditor: Bool = true) {
         guard job.id == jobID, activeItemID == id, !isPanelDismissed else { return }
-        foregroundItemID = nil
+        if presentsInEditor { foregroundPresentation = .processingPreview(id) }
+        else if case .processingPreview = foregroundPresentation { foregroundPresentation = .none }
+    }
+
+    func didLeaveForegroundItem() {
+        foregroundPresentation = .none
     }
 
     var hasItems: Bool { !job.items.isEmpty }
@@ -540,7 +678,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         let empty = fresh
         job = empty
         pendingClearJobID = nil
-        foregroundItemID = nil
+        foregroundPresentation = .none
         progress = 0
         estimatedRemainingSeconds = nil
         message = nil
@@ -661,7 +799,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
             try store.setPanelDismissed(false, for: restored.id)
             job = restored
             isPanelDismissed = false
-            foregroundItemID = nil
+            foregroundPresentation = .none
             try await publishCollectionProjects(restored)
             guard panelDismissalID == dismissalID, !isPanelDismissed,
                   job.id == restored.id else { return }
@@ -696,7 +834,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         trace.log("delete_storage", fields: ["job_id": .string(expectedID.uuidString)])
         let updated = try await store.deleteCollectionProject(at: manifest, expectedID: expectedID, childID: childID, trace: trace)
         if ownsJob, job.id == expectedID {
-            foregroundItemID = nil
+            foregroundPresentation = .none
             if let updated {
                 job = updated
             } else {
@@ -894,6 +1032,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
             }
         }
         guard job.remainingCount > 0 else { return }
+        if systemPauseReason != nil { clearSystemPause(resetAttempts: false) }
         let token = UUID()
         generation = token
         taskExecutionID = token
@@ -962,7 +1101,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
                         } catch {
                             guard self.generation == token, !Task.isCancelled else { return }
                             if error is CancellationError || error as? BatchCaptionQueueError == .interrupted {
-                                self.pause(systemInitiated: true)
+                                self.pause(systemInitiated: true, reason: self.systemPauseReason)
                                 return
                             }
                             guard let current = self.job.items.firstIndex(where: { $0.id == id }) else { return }
@@ -1018,6 +1157,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
                 }
                 try self.requireOwnership(token)
                 self.job.phase = self.job.remainingCount > 0 ? .stopped : .completed
+                self.systemResumeAttempts = 0
                 self.estimatedRemainingSeconds = 0
                 self.message = self.job.failedCount > 0 ? BatchCaptionQueueStrings.finishedWithFailures : nil
             } catch {
@@ -1054,9 +1194,27 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         isProjectFolderCreationPresented = false
     }
 
-    func pause(systemInitiated: Bool = false) {
+    func pause(systemInitiated: Bool = false, reason: BatchCaptionQueueSystemPauseReason? = nil) {
         guard task != nil, !isStopping else { return }
         if let context = activityContext { reportActivity(.paused, context: context) }
+        if systemInitiated, let reason {
+            if systemPauseReason == nil {
+                systemPauseReason = reason
+                systemPausedAt = monotonicNow()
+                systemResumeChecks = 0
+            }
+            if BatchCaptionQueueSystemPausePolicy.permitsAutomaticResume(reason, attempts: systemResumeAttempts) {
+                message = reason == .thermalCritical
+                    ? BatchCaptionQueueStrings.systemPauseThermal : BatchCaptionQueueStrings.systemPauseMemory
+            }
+            AutomationLogger.shared.log("caption_queue_system_pause", fields: [
+                "job_id": .string(job.id.uuidString), "reason": .string(reason.rawValue),
+                "resume_attempts": .int(systemResumeAttempts),
+                "automatic_resume": .bool(BatchCaptionQueueSystemPausePolicy.permitsAutomaticResume(reason, attempts: systemResumeAttempts)),
+                "status": .string("paused")])
+        } else if !systemInitiated {
+            clearSystemPause(resetAttempts: true)
+        }
         isStopping = true
         job.phase = .paused
         job.resumeOnForeground = systemInitiated && UIApplication.shared.applicationState != .active
@@ -1085,6 +1243,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         cancelExtensionSelection()
         cancelForegroundPreview()
         pause()
+        clearSystemPause(resetAttempts: true)
         guard isStopping || job.phase == .paused || remainingCount > 0 else { return }
         guard job.phase != .stopped || job.resumeOnForeground else { return }
         job.phase = .stopped
@@ -1102,7 +1261,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
                 "queue_stage_can_continue": .bool(canContinue)
             ]
         )
-        if !canContinue { pause(systemInitiated: true) }
+        if !canContinue { pause(systemInitiated: true, reason: .backgroundWithoutGPU) }
     }
 
     func applicationWillEnterForeground() {
@@ -1291,7 +1450,10 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
             if pendingClearJobID == job.id {
                 clear()
             } else if job.resumeOnForeground, UIApplication.shared.applicationState == .active { start() }
-            else { outputRun.processingSettled() }
+            else {
+                outputRun.processingSettled()
+                if systemPauseReason != nil { attemptSystemResume() }
+            }
         }
     }
 

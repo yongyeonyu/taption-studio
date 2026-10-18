@@ -1460,6 +1460,43 @@ or exposed, and no third-party model or substitute is implied by this boundary.
   Physical quality, background/low-space handling and Korean/English device
   resource proof remain separate gates; UI exposure alone proves neither.
 
+## Thermal workload ladder (`THM018`)
+
+- `Core/Common/Utilities/ThermalWorkloadPolicy.swift` is the single owner of
+  how heat changes work. Owner rule (2026-10-18): a thermal warning never slows
+  work; only the truly dangerous level lowers performance, and the work keeps
+  running. The ladder is `.nominal`/`.fair` = full speed, `.serious` = full
+  speed plus an optional notice, `.critical` = degraded but running. Pausing is
+  the last resort after `criticalPauseEscalationSeconds` (90 s) of continuous
+  `.critical`; owners that cannot pause cancel safely after
+  `criticalCancelEscalationSeconds` (300 s). Paused work resumes as soon as the
+  device leaves `.critical`. Memory pressure, Low Power Mode, battery and
+  background-expiration gates are unchanged and stay with their owners.
+- Degradation knobs per workload at `.critical`: queue worker, Whisper
+  recognition and cut analysis collapse the governor burst to one background
+  worker, insert the 250 ms analysis checkpoint delay and refuse new optional
+  work (STT2, ensemble, passive prewarm, local-LLM load, maximum-performance
+  lane); the subtitle/burned export loops spend a 50 ms inter-frame delay on
+  their existing 50% duty cycle; editor presentation and the transient device
+  tier drop one step. The collection cut export has no inner pacing knob and
+  relies on the cancel escalation alone.
+- Consumers read the ladder instead of comparing against `.serious` or
+  `.nominal`: `AdaptiveResourceBudgetPolicy`, `AdaptiveResourceRecoveryPolicy`
+  (a retained critical constraint is expressed as `.critical` so hysteresis
+  keeps the degraded rung), `BackgroundAnalysisCheckpointPolicy`,
+  `DeviceResourceManager`, `VideoCutAnalysisExecutionPolicy`,
+  `BurnedSubtitleVideoDeviceProfile`, `WhisperRecognitionEnsemblePlanner`,
+  `WhisperRecognitionSTT2ExecutionPolicy`, the passive prewarm gate, the
+  manual-analysis maximum-performance gate, `SubtitleVideoExportThermalNotice`
+  (shown only while the export is actually paced), the two export render
+  loops, `BatchCaptionQueueCoordinator` (pause after sustained critical) and
+  the two collection output coordinators (`ThermalCancelEscalation`). The
+  package policies `ExportThermalThrottlePolicy` and
+  `SpeechRuntimeResourceGovernor`/`LocalLLMRuntime` cannot import the app and
+  implement the same critical-only rule; `ThermalWorkloadPolicyTests` pins the
+  parity, every state per workload, the escalation windows and a source
+  contract that no app file keeps a private warning-level heat rule.
+
 ## Shared speech runtime package boundary (`RF4L8P2K7M`)
 
 - `Packages/TaptionSpeechRuntimeKit/` owns the single WhisperKit/Core ML
@@ -1493,7 +1530,8 @@ or exposed, and no third-party model or substitute is implied by this boundary.
   manifest/hash verified and stored by an injected container URL.
   Cancellation, background expiration, memory pressure and thermal changes
   fail or throttle explicitly without rewriting source FPS, word timing,
-  subtitle text or project truth.
+  subtitle text or project truth; heat throttles only at `.critical`
+  (`THM018` ladder).
 - `Packages/TaptionSpeechServerCore/` is not yet a runtime consumer and cannot
   claim Studio decoder parity. A future headless connection must depend on this
   package and use the same request/result and provenance contracts rather than
@@ -1617,8 +1655,9 @@ or exposed, and no third-party model or substitute is implied by this boundary.
 - `VideoCutAnalysisExecutionPolicy.swift` owns live cut-worker priority and
   cancellation delivery. Each window resolves the governor's effective budget
   after its interaction/thermal checkpoint. Recovery hysteresis, memory, power
-  and activity restrictions remain authoritative. An idle nominal user request
-  uses user-initiated priority; restriction or recovery changes the next unit.
+  and activity restrictions remain authoritative. An idle user request below
+  `.critical` heat uses user-initiated priority (`THM018` ladder); restriction
+  or recovery changes the next unit.
   The old coordinator cannot donate its captured priority to these workers.
   Window cost events record requested and actual priority. Workers remain
   sequential, and cancellation joins the active worker before returning.
@@ -1999,8 +2038,10 @@ requires the same owner. Each extraction remains its own reviewed change.
   protected before replacement. The observer owns no recognition task or saved
   document. `BatchCaptionQueueLivePreviewTests` covers callback visibility,
   next-item replacement, waveform/source hydration and late-result rejection.
-  Queue workers retain the existing external-power warning plus thermal,
-  memory, cancellation and expiration gates.
+  Queue workers retain the existing external-power warning plus memory,
+  cancellation and expiration gates; heat follows the `THM018` ladder
+  (degrade at `.critical`, system pause only after sustained critical, automatic
+  resume below `.critical`).
 - `BatchCaptionQueueFailureDetail.swift` owns optional per-item phase/stage,
   error domain/code/path and bounded underlying-cause diagnostics. Queue records
   remain schema-1 compatible. The coordinator captures failures before changing
@@ -2105,9 +2146,9 @@ requires the same owner. Each extraction remains its own reviewed change.
   shared `SmartCutSubtitleTrack.normalizedCues` supplies both embedded text and
   SRT. Unknown additional LRF/LRV references fail rather than exporting proxies.
   Queue foreground-open admission locks editing/mutation for that run. Expiration,
-  memory pressure, critical thermal state and unauthorized background GPU work
-  invalidate the active operation and cancel safely; created results and journal
-  records are retained. The operation outcome determines terminal finish; only
+  memory pressure, sustained critical thermal state (`THM018` cancel
+  escalation) and unauthorized background GPU work invalidate the active
+  operation and cancel safely; created results and journal records are retained. The operation outcome determines terminal finish; only
   successful journal persistence followed by a cancellation recheck publishes
   100% progress and the completed message.
   The same coordinator owns private `CollectionCutExportReceipts/<jobID>` records.
@@ -2348,8 +2389,8 @@ requires the same owner. Each extraction remains its own reviewed change.
   never target the immutable queue checkpoint or its delivered SRT/MOV. Queue
   processing publishes the current worker into a transient foreground preview
   after protecting user edits. The existing
-  continued-analysis lease, GPU eligibility, expiration and thermal pause
-  policy still govern execution when the app leaves the foreground.
+  continued-analysis lease, GPU eligibility, expiration and `THM018` thermal
+  ladder still govern execution when the app leaves the foreground.
 - Folder imports recursively include videos. Processing stores numbered,
   collision-safe SRT captions in the managed project folder or an explicit
   subtitle-folder override. Videos are encoded/delivered only from explicit

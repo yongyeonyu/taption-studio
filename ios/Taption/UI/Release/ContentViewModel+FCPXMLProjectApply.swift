@@ -238,7 +238,8 @@ extension ContentViewModel {
                     projectUserSettings.autoCaptionAlignsCutsAndGapsOnStart
                 if !isBatchCaptionQueueWorker {
                     AutoCaptionSettingsStore.saveCutGapAlignmentEnabled(
-                        projectUserSettings.autoCaptionAlignsCutsAndGapsOnStart
+                        projectUserSettings.autoCaptionAlignsCutsAndGapsOnStart,
+                        defaults: autoCaptionPreferenceDefaults
                     )
                     TrackpadPreciseScrubRatePolicy.setConfiguredRate(
                         CGFloat(projectUserSettings.trackpadDetailSearchRate)

@@ -262,7 +262,8 @@ public actor LocalLLMRuntime {
 
     private func enforceResourcePolicy(for descriptor: AIModelDescriptor) throws {
         let thermalState = ProcessInfo.processInfo.thermalState
-        guard thermalState != .serious, thermalState != .critical else {
+        // THM018 heat ladder: a new local-LLM load is refused only at `.critical`.
+        guard thermalState != .critical else {
             throw RuntimeError.unsupportedThermalState
         }
 

@@ -4,14 +4,32 @@ import Testing
 @testable import Taption
 
 struct ExportThermalThrottlePolicyTests {
-    @Test func nominalProceedsAndCriticalPauses() {
-        #expect(ExportThermalThrottlePolicy.decision(thermalState: .nominal, lowPowerModeEnabled: false) == .proceed)
-        #expect(ExportThermalThrottlePolicy.decision(thermalState: .critical, lowPowerModeEnabled: false) == .pause)
+    @Test func nominalFairAndSeriousProceedAtFullSpeed() {
+        // THM018 (owner rule 2026-10-18): a warning does not slow the export.
+        for state in [ProcessInfo.ThermalState.nominal, .fair, .serious] {
+            #expect(ExportThermalThrottlePolicy.decision(thermalState: state, lowPowerModeEnabled: false) == .proceed)
+        }
     }
 
-    @Test func seriousPacesTheLoop() {
-        let decision = ExportThermalThrottlePolicy.decision(thermalState: .serious, lowPowerModeEnabled: false)
+    @Test func criticalPacesTheLoopAndKeepsRunning() {
+        let decision = ExportThermalThrottlePolicy.decision(thermalState: .critical, lowPowerModeEnabled: false)
         #expect(decision == .slow(interFrameDelaySec: 0.05))
+        #expect(ExportThermalThrottlePolicy.decision(
+            thermalState: .critical, lowPowerModeEnabled: false, criticalElapsedSeconds: 89.9
+        ) == .slow(interFrameDelaySec: 0.05))
+    }
+
+    @Test func sustainedCriticalPausesAsTheLastResort() {
+        #expect(ExportThermalThrottlePolicy.decision(
+            thermalState: .critical, lowPowerModeEnabled: false, criticalElapsedSeconds: 90
+        ) == .pause)
+        // Time spent critical never pauses a loop that has since cooled.
+        #expect(ExportThermalThrottlePolicy.decision(
+            thermalState: .serious, lowPowerModeEnabled: false, criticalElapsedSeconds: 600
+        ) == .proceed)
+        #expect(ExportThermalThrottlePolicy.decision(
+            thermalState: .critical, lowPowerModeEnabled: false, criticalElapsedSeconds: .infinity
+        ) == .slow(interFrameDelaySec: 0.05))
     }
 
     @Test func lowPowerPacesEvenWhenCool() {
@@ -26,26 +44,45 @@ struct ExportThermalThrottlePolicyTests {
     }
 
     @Test func criticalWinsOverLowPower() {
-        #expect(ExportThermalThrottlePolicy.decision(thermalState: .critical, lowPowerModeEnabled: true) == .pause)
+        #expect(ExportThermalThrottlePolicy.decision(thermalState: .critical, lowPowerModeEnabled: true)
+            == .slow(interFrameDelaySec: 0.05))
+        #expect(ExportThermalThrottlePolicy.decision(
+            thermalState: .critical, lowPowerModeEnabled: true, criticalElapsedSeconds: 90
+        ) == .pause)
     }
 
     @Test func tuningOverridesDelays() {
         var tuning = ExportThermalThrottlePolicy.Tuning()
-        tuning.seriousDelaySec = 0.2
+        tuning.criticalDelaySec = 0.2
+        tuning.pauseAfterCriticalSeconds = 5
         #expect(
-            ExportThermalThrottlePolicy.decision(thermalState: .serious, lowPowerModeEnabled: false, tuning: tuning)
+            ExportThermalThrottlePolicy.decision(thermalState: .critical, lowPowerModeEnabled: false, tuning: tuning)
                 == .slow(interFrameDelaySec: 0.2)
+        )
+        #expect(
+            ExportThermalThrottlePolicy.decision(
+                thermalState: .critical, lowPowerModeEnabled: false, criticalElapsedSeconds: 5, tuning: tuning
+            ) == .pause
         )
     }
 
     @Test func invalidTuningFallsBackToSafePositiveDelays() {
         var tuning = ExportThermalThrottlePolicy.Tuning()
-        tuning.seriousDelaySec = -.infinity
+        tuning.criticalDelaySec = -.infinity
         tuning.lowPowerDelaySec = .nan
+        tuning.pauseAfterCriticalSeconds = -1
         #expect(
             ExportThermalThrottlePolicy.decision(
-                thermalState: .serious,
+                thermalState: .critical,
                 lowPowerModeEnabled: false,
+                tuning: tuning
+            ) == .slow(interFrameDelaySec: 0.05)
+        )
+        #expect(
+            ExportThermalThrottlePolicy.decision(
+                thermalState: .critical,
+                lowPowerModeEnabled: false,
+                criticalElapsedSeconds: 89,
                 tuning: tuning
             ) == .slow(interFrameDelaySec: 0.05)
         )

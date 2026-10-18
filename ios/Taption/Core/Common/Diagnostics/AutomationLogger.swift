@@ -292,7 +292,15 @@ nonisolated final class AutomationLogger: @unchecked Sendable {
 
     private func fileHandleForAppendingLocked() throws -> FileHandle {
         if let fileHandle {
-            return fileHandle
+            if FileManager.default.fileExists(atPath: outputURL.path) {
+                return fileHandle
+            }
+            // The log was unlinked underneath us (temporary-workspace clear from
+            // another owner). Appending would write into the dead inode, so
+            // drop the handle and recreate the file below.
+            try? fileHandle.close()
+            self.fileHandle = nil
+            directoryPrepared = false
         }
 
         if !FileManager.default.fileExists(atPath: outputURL.path) {

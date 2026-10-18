@@ -680,9 +680,10 @@ extension ContentViewModel {
             let resetsExistingSplits = intent.resetsExistingSplits
             let thermalState = ProcessInfo.processInfo.thermalState
             let memoryStage = PlaybackResourceSampler.memoryOnlySample().pressureStage
+            // Heat follows the THM018 ladder: only `.critical` withholds the
+            // maximum-performance lane.
             let allowsMaximumPerformance = prefersMaximumPerformance
-                && thermalState != .serious
-                && thermalState != .critical
+                && ThermalWorkloadPolicy.admitsNewOptionalWork(thermalState)
                 && memoryStage.lowercased() != "critical"
             let hadActiveScan = cutBoundaryDetectionTask != nil
                 && cutBoundaryDetectionLastStatus == "clip_analysis_started"

@@ -104,7 +104,9 @@ public enum SpeechRuntimeResourceGovernor {
         state: SpeechRuntimeResourceState
     ) -> SpeechRuntimeResourceDecision {
         let interactive = state.editActive || state.interactionActive || state.playbackActive
-        let thermal = state.thermalState != .nominal
+        // THM018 heat ladder: only `.critical` throttles recognition; `.fair`
+        // and `.serious` keep the full profile.
+        let thermal = state.thermalState == .critical
         let lowPower = state.lowPowerModeEnabled
         let memory = state.memoryPressureStage != .normal
         let shouldThrottle = interactive || thermal || lowPower || memory

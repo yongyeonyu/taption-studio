@@ -954,7 +954,7 @@ extension ContentViewModel {
                         thermalState: signals.thermalState
                     ) { break }
                     try await Task.sleep(
-                        nanoseconds: BackgroundAnalysisCheckpointPolicy.seriousThermalDelayNanoseconds
+                        nanoseconds: BackgroundAnalysisCheckpointPolicy.gateRetryNanoseconds
                     )
                 }
                 try Task.checkCancellation()
@@ -1040,8 +1040,9 @@ extension ContentViewModel {
         editActive: Bool = false,
         thermalState: ProcessInfo.ThermalState = .nominal
     ) -> Bool {
+        // Heat: the THM018 ladder admits optional work below `.critical`.
         !isPhone && !isInteractionCritical && !editActive
-            && thermalState != .serious && thermalState != .critical
+            && ThermalWorkloadPolicy.admitsNewOptionalWork(thermalState)
     }
 
     @discardableResult

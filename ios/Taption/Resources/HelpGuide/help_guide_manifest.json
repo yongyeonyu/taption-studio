@@ -1760,7 +1760,20 @@
       "startStateID": "start-ch6",
       "beforeImage": null,
       "afterImage": null,
-      "callouts": [],
+      "callouts": [
+        {
+          "number": 1,
+          "x": 0.45,
+          "y": 0.66,
+          "labelKey": "help.guidebook.callout.guide-06-05-subtitle-start-end.1"
+        },
+        {
+          "number": 2,
+          "x": 0.45,
+          "y": 0.56,
+          "labelKey": "help.guidebook.callout.guide-06-05-subtitle-start-end.2"
+        }
+      ],
       "metrics": {
         "before": {
           "playheadFrame": 100,

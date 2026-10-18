@@ -786,19 +786,6 @@
       "zho": "N/A"
     },
     {
-      "variable": "openCollection",
-      "source": "Open Collection",
-      "eng": "Open Collection",
-      "kor": "모음 열기",
-      "jpn": "N/A",
-      "spa": "N/A",
-      "fra": "N/A",
-      "deu": "N/A",
-      "por": "N/A",
-      "hin": "N/A",
-      "zho": "N/A"
-    },
-    {
       "variable": "restartSelected",
       "source": "Restart Selected Video",
       "eng": "Restart Selected Video",

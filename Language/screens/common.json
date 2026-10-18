@@ -2142,9 +2142,9 @@
     },
     {
       "variable": "sttSTT2CrossValidationThermalReason",
-      "source": "Wait until the iPad thermal state returns to nominal.",
-      "eng": "Wait until the iPad thermal state returns to nominal.",
-      "kor": "iPad 발열 상태가 정상으로 돌아온 뒤에 실행하세요.",
+      "source": "Wait until the iPad cools down from its critical thermal state.",
+      "eng": "Wait until the iPad cools down from its critical thermal state.",
+      "kor": "iPad 발열이 위험 단계에서 내려온 뒤에 실행하세요.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

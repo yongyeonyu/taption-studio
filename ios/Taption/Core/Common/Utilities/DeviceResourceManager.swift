@@ -161,7 +161,10 @@ enum DeviceResourceManager {
         lowPowerModeEnabled: Bool,
         thermalState: ProcessInfo.ThermalState
     ) -> DevicePerformanceTier {
-        if lowPowerModeEnabled || thermalState == .serious || thermalState == .critical {
+        // Heat lowers the transient tier only on the THM018 degraded rung.
+        if lowPowerModeEnabled
+            || ThermalWorkloadPolicy.degradation(for: .editorPresentation, thermalState: thermalState)
+                .lowersPerformanceTier {
             switch hardwareTier {
             case .high:
                 return .medium

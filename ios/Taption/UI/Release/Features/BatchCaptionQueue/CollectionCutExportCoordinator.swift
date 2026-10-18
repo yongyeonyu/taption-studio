@@ -52,6 +52,10 @@ final class CollectionCutExportCoordinator: ObservableObject {
     private(set) var activeOperationID: UUID?
     private(set) var activeContinuationLease: ContinuedAnalysisTaskLease?
     private var observers = Set<AnyCancellable>()
+    /// THM018: `.critical` keeps the cut export running (no inner pacing knob
+    /// exists for passthrough cuts); a sustained critical stretch cancels it
+    /// safely, retaining created results and journal records.
+    let thermalEscalation = ThermalCancelEscalation()
     private let usesContinuationLease: Bool
     private let continuationCoordinator: ContinuedAnalysisTaskCoordinator
     private let recoveryRootURL: URL
@@ -78,9 +82,10 @@ final class CollectionCutExportCoordinator: ObservableObject {
         }.store(in: &observers)
         NotificationCenter.default.publisher(for: ProcessInfo.thermalStateDidChangeNotification).sink { [weak self] _ in
             Task { @MainActor in
-                if AdaptiveResourceGovernor.shared.currentThermalState == .critical { self?.cancel() }
+                self?.thermalEscalation.handle(AdaptiveResourceGovernor.shared.currentThermalState)
             }
         }.store(in: &observers)
+        thermalEscalation.onCancel = { [weak self] in self?.cancel() }
     }
 
     func cancel() {

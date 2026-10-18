@@ -37,7 +37,10 @@ struct SpeechRuntimeResourceGovernorTests {
 
     @Test("Thermal, low-power and memory states fail closed")
     func constrainedStates() {
-        #expect(decision(thermalState: .serious).policyID == "thermal_throttle")
+        #expect(decision(thermalState: .critical).policyID == "thermal_throttle")
+        // THM018 ladder: `.fair` and `.serious` keep the full profile.
+        #expect(decision(thermalState: .fair).policyID == "standard")
+        #expect(decision(thermalState: .serious).policyID == "standard")
         #expect(decision(lowPowerModeEnabled: true).policyID == "low_power_throttle")
         #expect(decision(memoryPressureStage: .warning).policyID == "memory_pressure_throttle")
     }

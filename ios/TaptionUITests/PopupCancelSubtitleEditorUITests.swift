@@ -184,7 +184,10 @@ final class PopupCancelSubtitleEditorUITests: XCTestCase {
         let startedBefore = automationEventCount("subtitle_editor_viewport_index_background_started")
         let firstRowBefore = firstMaterializedRow(in: app).identifier
 
-        let settingsButton = app.buttons["Settings"].firstMatch
+        // DEVUI017: the bottom-menu item is icon-only (no caption text), so the
+        // inner SwiftUI Button no longer derives the "Settings" label; the
+        // label and identifier live on the `button.settings` element.
+        let settingsButton = app.descendants(matching: .any)["button.settings"].firstMatch
         XCTAssertTrue(settingsButton.waitForExistence(timeout: 8), "Missing Settings button")
         settingsButton.tap()
         let settingsPanel = app.descendants(matching: .any)["panel.settings"].firstMatch
@@ -251,7 +254,10 @@ final class PopupCancelSubtitleEditorUITests: XCTestCase {
         let startedBefore = automationEventCount("subtitle_editor_viewport_index_background_started")
         let firstRowBefore = firstMaterializedRow(in: app).identifier
 
-        let settingsButton = app.buttons["Settings"].firstMatch
+        // DEVUI017: the bottom-menu item is icon-only (no caption text), so the
+        // inner SwiftUI Button no longer derives the "Settings" label; the
+        // label and identifier live on the `button.settings` element.
+        let settingsButton = app.descendants(matching: .any)["button.settings"].firstMatch
         XCTAssertTrue(settingsButton.waitForExistence(timeout: 8), "Missing Settings button")
         settingsButton.tap()
         let settingsPanel = app.descendants(matching: .any)["panel.settings"].firstMatch

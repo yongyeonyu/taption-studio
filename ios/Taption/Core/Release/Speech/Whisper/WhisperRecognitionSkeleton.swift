@@ -232,7 +232,7 @@ nonisolated struct WhisperRecognitionEnsemblePlanner {
         if profile.lowPowerModeEnabled {
             return blocked(reason: "low_power_mode", vadEnabled: vadEnabled, hasSTT2: secondaryModelID != nil)
         }
-        if profile.thermalState == .serious || profile.thermalState == .critical {
+        if !ThermalWorkloadPolicy.admitsNewOptionalWork(profile.thermalState) {
             return blocked(reason: "thermal_state_\(profile.thermalState.rawValue)", vadEnabled: vadEnabled, hasSTT2: secondaryModelID != nil)
         }
         if let batteryLevel, batteryLevel <= 0.30 {

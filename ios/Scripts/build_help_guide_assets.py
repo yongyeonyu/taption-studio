@@ -133,12 +133,16 @@ def apply_step(step: dict, capture: dict, *, built_images: bool) -> tuple[bool, 
     callouts = normalized_callouts(capture)
     missing = [m for m in needed if m not in before or m not in after]
     step["metrics"] = {"before": before, "after": after}
-    step["callouts"] = [
-        {"number": i + 1, "x": c["x"], "y": c["y"],
-         "labelKey": f"help.guidebook.callout.{step['id']}.{i + 1}",
-         **({"side": c["side"]} if c["side"] else {})}
-        for i, c in enumerate(callouts)
-    ]
+    # A capture with no visible callout target is not accepted below; keep the
+    # authored placeholder callouts instead of wiping them (guide-06-05 lost
+    # its two callouts this way while staying "placeholder").
+    if callouts:
+        step["callouts"] = [
+            {"number": i + 1, "x": c["x"], "y": c["y"],
+             "labelKey": f"help.guidebook.callout.{step['id']}.{i + 1}",
+             **({"side": c["side"]} if c["side"] else {})}
+            for i, c in enumerate(callouts)
+        ]
     if not step.get("changeChipSpecs") or step.get("_generatedChips"):
         specs = []
         for name in needed:

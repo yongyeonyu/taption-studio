@@ -36,8 +36,10 @@ import XCTest
         XCTAssertEqual(ClipAnalysisSettingsStore.productPrecisionStep(forRawPrecision: 7), 6)
     }
 
-    func testLegacyPreferenceReadDoesNotQuantizeOrRewriteSavedValue() {
-        let defaults = UserDefaults.standard
+    func testLegacyPreferenceReadDoesNotQuantizeOrRewriteSavedValue() throws {
+        let suiteName = "ClipAnalysisSettingsStoreTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
         let key = "taption.clipAnalysis.precisionStep"
         let original = defaults.object(forKey: key)
         defer {
@@ -46,7 +48,7 @@ import XCTest
         }
         for value in [-9, -8, -4, 2, 3, 4, 7, 8, 9] {
             defaults.set(value, forKey: key)
-            XCTAssertEqual(ClipAnalysisSettingsStore.loadPrecisionStep(), value)
+            XCTAssertEqual(ClipAnalysisSettingsStore.loadPrecisionStep(defaults: defaults), value)
             XCTAssertEqual(defaults.integer(forKey: key), value)
         }
     }
@@ -60,8 +62,10 @@ import XCTest
         XCTAssertEqual(ClipAnalysisSettingsStore.rawPrecision(forDisplayStep: Int.max), 9)
     }
 
-    func testSilenceAutoDeleteRequiresSplitAndTurningSplitOffClearsDelete() {
-        let defaults = UserDefaults.standard
+    func testSilenceAutoDeleteRequiresSplitAndTurningSplitOffClearsDelete() throws {
+        let suiteName = "ClipAnalysisSettingsStoreTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
         let splitKey = "taption.clipAnalysis.silenceCutSplit"
         let deleteKey = "taption.clipAnalysis.silenceCutAutoDelete"
         let oldSplit = defaults.object(forKey: splitKey)
@@ -73,17 +77,19 @@ import XCTest
             else { defaults.removeObject(forKey: deleteKey) }
         }
 
-        ClipAnalysisSettingsStore.saveSilenceCutSplitEnabled(false)
-        XCTAssertFalse(ClipAnalysisSettingsStore.loadSilenceCutSplitEnabled())
-        ClipAnalysisSettingsStore.saveSilenceCutAutoDeleteEnabled(true)
-        XCTAssertTrue(ClipAnalysisSettingsStore.loadSilenceCutSplitEnabled())
-        XCTAssertTrue(ClipAnalysisSettingsStore.loadSilenceCutAutoDeleteEnabled())
-        ClipAnalysisSettingsStore.saveSilenceCutSplitEnabled(false)
-        XCTAssertFalse(ClipAnalysisSettingsStore.loadSilenceCutAutoDeleteEnabled())
+        ClipAnalysisSettingsStore.saveSilenceCutSplitEnabled(false, defaults: defaults)
+        XCTAssertFalse(ClipAnalysisSettingsStore.loadSilenceCutSplitEnabled(defaults: defaults))
+        ClipAnalysisSettingsStore.saveSilenceCutAutoDeleteEnabled(true, defaults: defaults)
+        XCTAssertTrue(ClipAnalysisSettingsStore.loadSilenceCutSplitEnabled(defaults: defaults))
+        XCTAssertTrue(ClipAnalysisSettingsStore.loadSilenceCutAutoDeleteEnabled(defaults: defaults))
+        ClipAnalysisSettingsStore.saveSilenceCutSplitEnabled(false, defaults: defaults)
+        XCTAssertFalse(ClipAnalysisSettingsStore.loadSilenceCutAutoDeleteEnabled(defaults: defaults))
     }
 
-    func testSilenceTimingDefaultsAndSavedValuesStayWithinSliderSteps() {
-        let defaults = UserDefaults.standard
+    func testSilenceTimingDefaultsAndSavedValuesStayWithinSliderSteps() throws {
+        let suiteName = "ClipAnalysisSettingsStoreTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
         let minimumKey = "taption.clipAnalysis.silenceCutMinimumSeconds"
         let marginKey = "taption.clipAnalysis.silenceCutSpeechGuardSeconds"
         let previousMinimum = defaults.object(forKey: minimumKey)
@@ -96,12 +102,12 @@ import XCTest
         }
         defaults.removeObject(forKey: minimumKey)
         defaults.removeObject(forKey: marginKey)
-        XCTAssertEqual(ClipAnalysisSettingsStore.loadSilenceCutMinimumSeconds(), 0.5)
-        XCTAssertEqual(ClipAnalysisSettingsStore.loadSilenceCutSpeechGuardSeconds(), 0.2)
-        ClipAnalysisSettingsStore.saveSilenceCutMinimumSeconds(2.84)
-        ClipAnalysisSettingsStore.saveSilenceCutSpeechGuardSeconds(1.2)
-        XCTAssertEqual(ClipAnalysisSettingsStore.loadSilenceCutMinimumSeconds(), 2.8)
-        XCTAssertEqual(ClipAnalysisSettingsStore.loadSilenceCutSpeechGuardSeconds(), 1.0)
+        XCTAssertEqual(ClipAnalysisSettingsStore.loadSilenceCutMinimumSeconds(defaults: defaults), 0.5)
+        XCTAssertEqual(ClipAnalysisSettingsStore.loadSilenceCutSpeechGuardSeconds(defaults: defaults), 0.2)
+        ClipAnalysisSettingsStore.saveSilenceCutMinimumSeconds(2.84, defaults: defaults)
+        ClipAnalysisSettingsStore.saveSilenceCutSpeechGuardSeconds(1.2, defaults: defaults)
+        XCTAssertEqual(ClipAnalysisSettingsStore.loadSilenceCutMinimumSeconds(defaults: defaults), 2.8)
+        XCTAssertEqual(ClipAnalysisSettingsStore.loadSilenceCutSpeechGuardSeconds(defaults: defaults), 1.0)
     }
 
     func testProjectSettingsKeepSilenceDependencyAndDecodeOlderDocuments() throws {

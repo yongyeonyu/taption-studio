@@ -2887,6 +2887,12 @@ struct NLEClipStripTimelineLayoutTests {
 
     @Test func markerFlagTapOutranksRowSelectionAndRemountsEachMarkerPopup() throws {
         let rowSource = try sourceText("Taption/UI/Release/SubtitleEditorRowComponents.swift")
+        // 1f97d54eb (A11Y): the tap body is `activateMarkerFlag()`, shared with
+        // the VoiceOver custom action, so the log event lives in the
+        // accessibility owner while the gesture stays on the row.
+        let rowAccessibilitySource = try sourceText(
+            "Taption/UI/Release/SubtitleEditorRowAccessibility.swift"
+        )
         let widgetSource = try sourceText(
             "Taption/UI/Release/EditorCanvasView+PrimaryPanelWidgets.swift"
         )
@@ -2895,7 +2901,9 @@ struct NLEClipStripTimelineLayoutTests {
         let knobPopupSource = try sourceText("Taption/UI/Release/PlayheadKnobActionPopupView.swift")
 
         #expect(rowSource.contains(".highPriorityGesture("))
-        #expect(rowSource.contains("\"timeline_marker_flag_tapped\""))
+        #expect(rowSource.contains("activateMarkerFlag()"))
+        #expect(rowAccessibilitySource.contains("func activateMarkerFlag()"))
+        #expect(rowAccessibilitySource.contains("\"timeline_marker_flag_tapped\""))
         #expect(widgetSource.contains("\"timeline_marker_memo_popup_requested\""))
         #expect(popupSource.contains(".id(marker.id)"))
         #expect(popupSource.contains("\"timeline_marker_memo_popup_presented\""))

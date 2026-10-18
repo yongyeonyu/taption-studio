@@ -12,11 +12,19 @@ struct BurnedSubtitleVideoDeviceProfile: Equatable, Sendable {
     let lowPowerModeEnabled: Bool
     let thermalStateRawValue: Int
 
+    /// THM018 heat ladder: a device at `.critical` encodes on the safe tier;
+    /// `.fair` and `.serious` keep the hardware tier.
+    nonisolated var isThermallyDegraded: Bool {
+        ThermalWorkloadPolicy.isDegraded(
+            ProcessInfo.ThermalState(rawValue: thermalStateRawValue) ?? .critical
+        )
+    }
+
     nonisolated var tierLabel: String {
-        if processorCount >= 8, physicalMemoryBytes >= 6_000_000_000, !lowPowerModeEnabled, thermalStateRawValue < 2 {
+        if processorCount >= 8, physicalMemoryBytes >= 6_000_000_000, !lowPowerModeEnabled, !isThermallyDegraded {
             return "high"
         }
-        if processorCount >= 6, physicalMemoryBytes >= 4_000_000_000, thermalStateRawValue < 3 {
+        if processorCount >= 6, physicalMemoryBytes >= 4_000_000_000, !isThermallyDegraded {
             return "balanced"
         }
         return "safe"

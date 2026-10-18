@@ -1933,9 +1933,10 @@ extension ContentViewModelTests {
             #expect(!ContentViewModel.whisperMenuPassivePrewarmIsEnabled(
                 isPhone: false, editActive: true, thermalState: thermal
             ))
+            // THM018 ladder: only `.critical` holds the prewarm back.
             #expect(ContentViewModel.whisperMenuPassivePrewarmIsEnabled(
                 isPhone: false, isInteractionCritical: false, thermalState: thermal
-            ) == (thermal == .nominal || thermal == .fair))
+            ) == (thermal != .critical))
         }
     }
 

@@ -20,18 +20,12 @@ nonisolated enum SubtitleVideoExportThermalNotice {
         }
     }
 
-    /// `.serious` is where the policy starts inserting its duty-cycle sleep and
-    /// `.critical` is where it pauses the export outright, so this is exactly the
-    /// window in which the export is deliberately slower.
+    /// The THM018 ladder paces the export only on its degraded rung
+    /// (`.critical`), where the loop spends its duty-cycle sleep and, as a
+    /// last resort, pauses. Below that the export runs at full speed, so the
+    /// popup must stay quiet or it would claim a slowdown that is not happening.
     static func isPacedForHeat(_ thermalState: ProcessInfo.ThermalState) -> Bool {
-        switch thermalState {
-        case .serious, .critical:
-            return true
-        case .nominal, .fair:
-            return false
-        @unknown default:
-            return false
-        }
+        ThermalWorkloadPolicy.isDegraded(thermalState)
     }
 
     static func shouldShow(

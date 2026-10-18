@@ -1582,6 +1582,12 @@ final class ContentViewModel: ObservableObject {
         self.automationLogger = automationLogger
         self.appEnvironment = appEnvironment
         self.productManager = resolvedProductManager
+        if autoCaptionPreferenceDefaults !== UserDefaults.standard {
+            // The stored-property initialisers above read `.standard`; a model
+            // built on an isolated suite must see only that suite, so nothing a
+            // concurrent test writes to `.standard` can leak into this run.
+            reloadAutoCaptionPreferences(from: autoCaptionPreferenceDefaults)
+        }
 
         self.progressObserver = NotificationCenter.default.addObserver(
             forName: Notification.Name("WaveformSpeechRegionLoadProgress"),
@@ -3510,13 +3516,37 @@ final class ContentViewModel: ObservableObject {
         )
     }
 
-    func clearTemporaryWorkspace(additionalWorkActive: @MainActor () -> Bool = { false }) async {
+    /// Re-reads the Auto Caption menu preferences from `defaults`. Called once
+    /// from `init` when an isolated `UserDefaults` suite was injected.
+    private func reloadAutoCaptionPreferences(from defaults: UserDefaults) {
+        clipAnalysisPrecisionStep = ClipAnalysisSettingsStore.loadPrecisionStep(defaults: defaults)
+        autoCutBoundaryDuringVADEnabled = ClipAnalysisSettingsStore.loadAutoCutEnabled(defaults: defaults)
+        silenceCutSplitEnabled = ClipAnalysisSettingsStore.loadSilenceCutSplitEnabled(defaults: defaults)
+        silenceCutAutoDeleteEnabled = ClipAnalysisSettingsStore.loadSilenceCutAutoDeleteEnabled(defaults: defaults)
+        silenceCutMinimumSeconds = ClipAnalysisSettingsStore.loadSilenceCutMinimumSeconds(defaults: defaults)
+        silenceCutSpeechGuardSeconds = ClipAnalysisSettingsStore.loadSilenceCutSpeechGuardSeconds(defaults: defaults)
+        subtitleAutoSnapToCutEnabled = ClipAnalysisSettingsStore.loadSubtitleAutoSnapEnabled(defaults: defaults)
+        autoCaptionAlignsCutsAndGapsOnStart = AutoCaptionSettingsStore.loadCutGapAlignmentEnabled(defaults: defaults)
+        subtitleTranslationState = AutoCaptionSettingsStore.loadTranslationDefaults(defaults: defaults)
+        savedSubtitleTranslationState = subtitleTranslationState
+    }
+
+    /// `temporaryWorkspaceBaseDirectoryURL` scopes the temporary-workspace clear
+    /// (and its usage readback) to a private root; tests pass a per-test
+    /// directory so the shared workspace, its automation log and queue export
+    /// staging stay untouched. Production passes nil (the real workspace).
+    func clearTemporaryWorkspace(
+        additionalWorkActive: @MainActor () -> Bool = { false },
+        temporaryWorkspaceBaseDirectoryURL: URL? = nil
+    ) async {
         guard !additionalWorkActive(), !generatedDocumentWorkActive, projectBrowserDeletionTask == nil else {
             statusMessage = AppUIStrings.temporaryStorageActiveWorkMessage
             return
         }
-        AutomationLogger.shared.resetSilently()
-        InteractionDiagnosticsLogger.shared.discardBufferedRecords()
+        if temporaryWorkspaceBaseDirectoryURL == nil {
+            AutomationLogger.shared.resetSilently()
+            InteractionDiagnosticsLogger.shared.discardBufferedRecords()
+        }
         previewProxyGenerationTask?.cancel()
         previewProxyGenerationTask = nil
         nleSeekOptimizedPreviewGenerationTask?.cancel()
@@ -3541,7 +3571,9 @@ final class ContentViewModel: ObservableObject {
         var clearErrorCount = generatedDocumentCleanup.failedFileCount
         let removedUsage: TaptionTemporaryWorkspaceUsage
         do {
-            removedUsage = try TaptionTemporaryWorkspace.clear()
+            removedUsage = try TaptionTemporaryWorkspace.clear(
+                baseDirectoryURL: temporaryWorkspaceBaseDirectoryURL
+            )
         } catch {
             clearErrorCount += 1
             removedUsage = .empty
@@ -3595,7 +3627,9 @@ final class ContentViewModel: ObservableObject {
         }
         let documentContext = generatedDocumentContext()
         defer { documentContext.accesses.forEach { $0.stopAccessingIfNeeded() } }
-        temporaryWorkspaceUsage = TaptionTemporaryWorkspace.usage()
+        temporaryWorkspaceUsage = TaptionTemporaryWorkspace.usage(
+            baseDirectoryURL: temporaryWorkspaceBaseDirectoryURL
+        )
             .adding(TaptionManagedCacheWorkspace.usage(
                 includesE5RTInReclaimableByteCount: e5rtReclaimSafe,
                 includesModelDownloadStagingInReclaimableByteCount:

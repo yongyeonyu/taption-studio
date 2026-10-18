@@ -198,6 +198,35 @@ struct BatchCaptionQueuePanelView: View {
         }
     }
 
+    /// The hidden panel keeps the same overall progress the expanded header
+    /// shows while work is running or system-paused (QUE018).
+    var showsCollapsedProgress: Bool {
+        coordinator.totalCount > 0
+            && (coordinator.isRunning || coordinator.isStopping || coordinator.job.phase == .paused)
+    }
+
+    @ViewBuilder
+    private var collapsedProgress: some View {
+        if showsCollapsedProgress {
+            Text(overallProgressText)
+                .batchCaptionQueueTextStyle(.metadata, palette: palette)
+                .lineLimit(1)
+                .accessibilityIdentifier("text.batch_caption_queue.overall_progress.collapsed")
+            ProgressView(value: coordinator.overallProgress)
+                .tint(palette.controlAccentA)
+                .frame(minWidth: 48, idealWidth: 120, maxWidth: 160)
+                .frame(height: TaptionDesignMetrics.microSpacing)
+                .accessibilityIdentifier("progress.batch_caption_queue.overall.collapsed")
+        }
+    }
+
+    private var overallProgressText: String {
+        appUILocalization.text(BatchCaptionQueueStrings.overallProgressTemplate,
+            replacements: ["{completed}": String(coordinator.successfulCount + coordinator.failedCount),
+                "{total}": String(coordinator.totalCount),
+                "{percent}": String(Int((coordinator.overallProgress * 100).rounded()))])
+    }
+
     @ViewBuilder
     private var collapsedHeader: some View {
         if isPortraitMode {
@@ -207,6 +236,7 @@ struct BatchCaptionQueuePanelView: View {
                     .foregroundStyle(palette.controlIslandPrimaryText)
                     .lineLimit(1)
                 Spacer(minLength: 0)
+                collapsedProgress
                 Text(queueCountText)
                     .batchCaptionQueueTextStyle(.metadata, palette: palette)
                     .lineLimit(1)
@@ -226,6 +256,7 @@ struct BatchCaptionQueuePanelView: View {
                         .accessibilityIdentifier("text.batch_caption_queue.count")
                 }
                 Spacer(minLength: 0)
+                collapsedProgress
                 collapseButton
             }
         }

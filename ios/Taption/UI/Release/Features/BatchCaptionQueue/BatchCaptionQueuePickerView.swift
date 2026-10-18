@@ -22,8 +22,6 @@ struct BatchCaptionQueuePickerView: UIViewControllerRepresentable {
                 forOpeningContentTypes: [.movie, UTType(importedAs: "com.taption.camera-proxy-video", conformingTo: .movie)],
                 asCopy: false
             )
-        case .openCollection:
-            picker = UIDocumentPickerViewController(forOpeningContentTypes: [.json], asCopy: false)
         case .folder, .photosOutput, .grantFolder, .collectionFolder, .unifiedFolder, .cutOutputFolder, .queueOutputFolder:
             picker = UIDocumentPickerViewController(
                 forOpeningContentTypes: [.folder],
@@ -63,7 +61,6 @@ struct BatchCaptionQueuePickerView: UIViewControllerRepresentable {
         case .grantFolder: return "picker.batch_caption_queue.grant_folder"
         case .collectionFolder: return "picker.batch_caption_queue.collection_folder"
         case .unifiedFolder: return "picker.batch_caption_queue.unified_folder"
-        case .openCollection: return "picker.batch_caption_queue.open_collection"
         case .cutOutputFolder: return "picker.batch_caption_queue.cut_output_folder"
         case .queueOutputFolder: return "picker.batch_caption_queue.output_folder"
         }

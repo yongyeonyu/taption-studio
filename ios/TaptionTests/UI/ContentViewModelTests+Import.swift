@@ -187,7 +187,9 @@ struct ContentViewModelClearCacheTests {
 
         #expect(model.recentProjects.isEmpty == false)
 
-        await model.clearTemporaryWorkspace()
+        let workspaceBase = try makeIsolatedClearCacheWorkspaceBase()
+        defer { try? FileManager.default.removeItem(at: workspaceBase) }
+        await model.clearTemporaryWorkspace(temporaryWorkspaceBaseDirectoryURL: workspaceBase)
 
         #expect(model.recentProjects.count == 1)
         #expect(recentStore.load().count == 1)
@@ -220,7 +222,9 @@ struct ContentViewModelClearCacheTests {
             return nil
         }
 
-        await model.clearTemporaryWorkspace()
+        let workspaceBase = try makeIsolatedClearCacheWorkspaceBase()
+        defer { try? FileManager.default.removeItem(at: workspaceBase) }
+        await model.clearTemporaryWorkspace(temporaryWorkspaceBaseDirectoryURL: workspaceBase)
 
         #expect(model.whisperModelPrewarmTask == nil)
         #expect(model.whisperModelPrewarmModelID == nil)
@@ -248,10 +252,17 @@ struct ContentViewModelClearCacheTests {
         }
         model.whisperDeviceProofTask = proofTask
 
-        await model.clearTemporaryWorkspace()
+        let workspaceBase = try makeIsolatedClearCacheWorkspaceBase()
+        defer { try? FileManager.default.removeItem(at: workspaceBase) }
+        await model.clearTemporaryWorkspace(temporaryWorkspaceBaseDirectoryURL: workspaceBase)
 
+        // bbac6b207 (00.03.12 / 316): a device proof is generated-document work
+        // (`generatedDocumentWorkActive`), so the clear is deferred as a whole
+        // instead of running with E5RT excluded; no `temporary_workspace_cleared`
+        // event is emitted while the proof owns a model.
         #expect(model.whisperDeviceProofTask != nil)
-        #expect(clearEventFields["e5rt_cache_reclaim_safe"] == .bool(false))
+        #expect(clearEventFields.isEmpty)
+        #expect(model.statusMessage == AppUIStrings.temporaryStorageActiveWorkMessage)
         proofTask.cancel()
         await proofTask.value
         model.whisperDeviceProofTask = nil
@@ -276,7 +287,9 @@ struct ContentViewModelClearCacheTests {
         }
         model.whisperMenuLaunchHydrationTask = hydrationTask
 
-        await model.clearTemporaryWorkspace()
+        let workspaceBase = try makeIsolatedClearCacheWorkspaceBase()
+        defer { try? FileManager.default.removeItem(at: workspaceBase) }
+        await model.clearTemporaryWorkspace(temporaryWorkspaceBaseDirectoryURL: workspaceBase)
 
         #expect(model.whisperMenuLaunchHydrationTask != nil)
         #expect(clearEventFields["e5rt_cache_reclaim_safe"] == .bool(false))
@@ -1105,9 +1118,14 @@ extension ContentViewModelTests {
         #expect(!FileManager.default.fileExists(atPath: entries[1].path))
     }
 
-    @Test func cacheClearDefersWhileAdditionalWorkerIsActive() async {
+    @Test func cacheClearDefersWhileAdditionalWorkerIsActive() async throws {
         let model = ContentViewModel(previewMode: true)
-        await model.clearTemporaryWorkspace(additionalWorkActive: { true })
+        let workspaceBase = try makeIsolatedClearCacheWorkspaceBase()
+        defer { try? FileManager.default.removeItem(at: workspaceBase) }
+        await model.clearTemporaryWorkspace(
+            additionalWorkActive: { true },
+            temporaryWorkspaceBaseDirectoryURL: workspaceBase
+        )
         #expect(model.statusMessage == AppUIStrings.temporaryStorageActiveWorkMessage)
     }
 
@@ -2049,4 +2067,14 @@ extension ContentViewModelTests {
     private func occupyCurrentThread(for interval: TimeInterval) {
         Thread.sleep(forTimeInterval: interval)
     }
+}
+
+/// A private temporary-workspace root per test: clearing it must never unlink
+/// the shared `TaptionTemporaryWorkspace` (automation log, queue export
+/// staging) that other suites use while the full run is in flight.
+fileprivate func makeIsolatedClearCacheWorkspaceBase() throws -> URL {
+    let base = FileManager.default.temporaryDirectory
+        .appendingPathComponent("ClearCacheTests-\(UUID().uuidString)", isDirectory: true)
+    try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+    return base
 }

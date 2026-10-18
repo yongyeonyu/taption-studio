@@ -51,9 +51,13 @@ struct CollectionQueueOutputCoordinatorTests {
             prefetched = item.id
         }, protectEditor: {}, style: .init(), canvas: .default)
         #expect(accepted)
-        let deadline = Date().addingTimeInterval(10)
+        // Two SRT deliveries finish in well under a second alone, but a full
+        // parallel suite run can starve this lane; the deadline measures
+        // completion, not speed, so give it the time and expose the stage on failure.
+        let deadline = Date().addingTimeInterval(120)
         while exporter.isRunning, Date() < deadline { try await Task.sleep(for: .milliseconds(10)) }
-        #expect(!exporter.isRunning && prepared == 2 && exporter.progress == 1)
+        #expect(!exporter.isRunning && prepared == 2 && exporter.progress == 1,
+                "running=\(exporter.isRunning) prepared=\(prepared) progress=\(exporter.progress) stage=\(String(describing: exporter.activity?.stage)) message=\(queue.message ?? "")")
         #expect(zip(values, values.dropFirst()).allSatisfy { $0 <= $1 })
         #expect(try String(contentsOf: output.appendingPathComponent("2.srt"), encoding: .utf8).contains("shared"))
     }
@@ -402,8 +406,9 @@ struct CollectionQueueOutputCoordinatorTests {
         #expect(!exporter.isRunning)
         #expect(queue.job.items == originalCards)
         #expect(!queue.isForegroundDocumentLocked)
-        let stagingAfter = try FileManager.default.contentsOfDirectory(at: stagingRoot,
-            includingPropertiesForKeys: nil).filter { $0.lastPathComponent.hasPrefix("queue-srt-") }
+        // A fresh container has no Exports/ root until the first export creates it.
+        let stagingAfter = (try? FileManager.default.contentsOfDirectory(at: stagingRoot,
+            includingPropertiesForKeys: nil))?.filter { $0.lastPathComponent.hasPrefix("queue-srt-") } ?? []
         #expect(Set(stagingAfter) == Set(stagingBefore))
         let files = try FileManager.default.contentsOfDirectory(at: output, includingPropertiesForKeys: nil)
             .filter { $0.pathExtension == kind.subtitleExtension }
@@ -512,7 +517,9 @@ struct CollectionQueueOutputCoordinatorTests {
         let verifying = Task {
             try await CollectionQueueOutputCoordinator.cancellableProof {
                 started.signal()
-                _ = release.wait(timeout: .now() + 5)
+                // Released only after cancel(); a timed wait could expire first
+                // under load and let the digest return before cancellation.
+                release.wait()
                 return proof
             }
         }

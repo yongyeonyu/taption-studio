@@ -86,6 +86,9 @@ struct TaptionArchitectureBoundaryTests {
         "Core/Release/BatchCaptionQueue/BatchCaptionQueueSubtitleRegeneration.swift",
         "Core/Release/Export/BackgroundBurnedExportJobStore.swift",
         "UI/Release/ContentViewModel+BackgroundBurnedExport.swift",
+        // PKG015F504 B2a: the .finalier save path encodes NLEClipID /
+        // NLEClipReorder / NLETimelineUnsavedChanges package values directly.
+        "UI/Release/ContentViewModel+FCPXMLSave.swift",
         "UI/Release/ContentViewModel+FinalierMediaRelink.swift",
         "UI/Release/Features/BackgroundBurnedExport/BackgroundBurnedExportRuntime.swift",
         "UI/Release/Features/BatchCaptionQueue/BatchCaptionQueueCoordinator.swift",

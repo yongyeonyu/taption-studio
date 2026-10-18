@@ -108,6 +108,40 @@ final class BatchCaptionQueueProcessingAdapter {
     private var previewTask: Task<Void, Never>?
     private var previewOpenID: UUID?
     private var previewSource: (jobID: UUID, source: BatchCaptionQueueSource)?
+    /// The queue card the editor last opened on the user's behalf (QUE018).
+    private(set) var foregroundOpened: (jobID: UUID, itemID: UUID, projectURL: URL?)?
+    private(set) var presentedProcessingItemID: UUID?
+
+    /// Editor truth refines the coordinator's stored presentation: the worker's
+    /// live preview locks; a user-opened completed card stays editable; the
+    /// home screen or an unrelated document is never locked by the queue.
+    func resolveForegroundPresentation(_ stored: BatchCaptionQueueForegroundPresentation)
+        -> BatchCaptionQueueForegroundPresentation {
+        if livePreview?.ownsEditor == true, let id = presentedProcessingItemID,
+           queue?.activeItemID == id { return .processingPreview(id) }
+        if editorModel.isHomeScreen { return .none }
+        switch stored {
+        case .none: return .none
+        case .processingPreview: return .none
+        case .item(let id):
+            guard let opened = foregroundOpened, opened.itemID == id, queue?.job.id == opened.jobID else { return stored }
+            if let session = editorModel.batchCaptionQueueEditorSession,
+               session.owns(editorModel.loadedAISSProjectURL) { return .item(id) }
+            if let project = opened.projectURL {
+                guard let loaded = editorModel.loadedAISSProjectURL else { return .none }
+                return FinalierProjectPaths.canonicalPackageURL(loaded).path
+                    == FinalierProjectPaths.canonicalPackageURL(project).path ? .item(id) : .none
+            }
+            guard editorModel.loadedAISSProjectURL == nil, let previewSource,
+                  previewSource.jobID == opened.jobID else { return .none }
+            switch previewSource.source {
+            case .file(let file):
+                return editorModel.selectedVideoURL?.standardizedFileURL == file.url.standardizedFileURL ? .item(id) : .none
+            case .photos(let identifier):
+                return editorModel.selectedPhotoLibraryVideoIdentifier == identifier ? .item(id) : .none
+            }
+        }
+    }
 
     private var isUneditedSourcePreview: Bool {
         guard let previewSource, queue?.job.id == previewSource.jobID,
@@ -156,6 +190,9 @@ final class BatchCaptionQueueProcessingAdapter {
         self.translationCancellation = translationCancellation
         self.selectTranslationModel = selectTranslationModel
         editorModel.shouldSkipUneditedQueueProjectSave = { [weak self] in self?.isUneditedSourcePreview == true }
+        queue.foregroundPresentationResolver = { [weak self] stored in
+            self?.resolveForegroundPresentation(stored) ?? stored
+        }
     }
 
     func prepareCutExport(job: BatchCaptionQueueJob, item: BatchCaptionQueueItem,
@@ -377,9 +414,11 @@ final class BatchCaptionQueueProcessingAdapter {
                 }
                 let scoped = self.beginAccess(job: job, item: item)
                 defer { self.endAccess(scoped) }
+                var openedProjectURL: URL?
                 if item.canOpen {
                     // Editing a completed item may never mutate retry checkpoints.
                     let url = try await self.store.editableProjectURL(job: job, item: item)
+                    openedProjectURL = url
                     try Task.checkCancellation()
                     guard self.queue?.job.id == job.id, self.queue?.ownsForegroundOpen(openID) == true else {
                         throw CancellationError()
@@ -431,6 +470,7 @@ final class BatchCaptionQueueProcessingAdapter {
                 // hydration must not be mistaken for a user document edit.
                 self.editorModel.resetSubtitleSaveBaseline()
                 self.previewSource = (job.id, item.source)
+                self.foregroundOpened = (job.id, item.id, openedProjectURL)
                 self.queue?.didOpenForegroundItem(item, jobID: job.id)
                 self.editorModel.logAutomation("caption_queue_foreground_opened", fields: [
                     "job_id": .string(job.id.uuidString), "item_id": .string(item.id.uuidString),
@@ -584,16 +624,30 @@ final class BatchCaptionQueueProcessingAdapter {
             selectTranslationModel: selectTranslationModel)
         try await protectCurrentEditor()
         try Task.checkCancellation()
+        // The live preview may take over only an editor nobody is editing: the
+        // home screen, the previous item's preview or an unedited raw source
+        // preview. A user-opened document (completed card or any other project)
+        // stays in front and keeps its own editability (QUE018).
+        let previousPreviewOwnedEditor = livePreview?.ownsEditor == true
         livePreview?.end()
+        let canPresentInEditor = editorModel.isHomeScreen || previousPreviewOwnedEditor || isUneditedSourcePreview
         let followedItemID = item.id
         let followedJobID = job.id
-        livePreview = BatchCaptionQueueLivePreview(worker: model, editor: editorModel,
-            isCurrent: { [weak queue] in
-                queue?.job.id == followedJobID && queue?.activeItemID == followedItemID
-                    && queue?.executionID == executionID && queue?.isPanelVisible == true
-            })
-        queue?.followProcessingItem(item.id, jobID: job.id)
-        livePreview?.begin()
+        if canPresentInEditor {
+            livePreview = BatchCaptionQueueLivePreview(worker: model, editor: editorModel,
+                isCurrent: { [weak queue] in
+                    queue?.job.id == followedJobID && queue?.activeItemID == followedItemID
+                        && queue?.executionID == executionID && queue?.isPanelVisible == true
+                })
+            livePreview?.begin()
+        } else {
+            livePreview = nil
+            model.logAutomation("caption_queue_live_preview_deferred", fields: [
+                "job_id": .string(job.id.uuidString), "item_id": .string(item.id.uuidString),
+                "reason": .string("editor_presents_user_document"), "status": .string("worker_runs_behind_editor")])
+        }
+        presentedProcessingItemID = item.id
+        queue?.followProcessingItem(item.id, jobID: job.id, presentsInEditor: livePreview?.ownsEditor == true)
         if !Task.isCancelled,
            queue?.job.id == followedJobID,
            queue?.activeItemID == followedItemID,
@@ -915,7 +969,7 @@ final class BatchCaptionQueueProcessingAdapter {
                 "analysis_stage": .string(String(describing: model.autoCaptionMenuRunState.activeStage))
             ]
         )
-        queue?.pause(systemInitiated: true)
+        queue?.pause(systemInitiated: true, reason: .stageBlocked)
         throw CancellationError()
     }
 

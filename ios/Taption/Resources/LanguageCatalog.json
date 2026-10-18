@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "e044e81e2682ca88fda531c1",
+  "signature": "9d949255609b4921e1154e57",
   "languageFields": [
     "eng",
     "kor",
@@ -4296,9 +4296,9 @@
     },
     {
       "variable": "sttSTT2CrossValidationThermalReason",
-      "source": "Wait until the iPad thermal state returns to nominal.",
-      "eng": "Wait until the iPad thermal state returns to nominal.",
-      "kor": "iPad 발열 상태가 정상으로 돌아온 뒤에 실행하세요.",
+      "source": "Wait until the iPad cools down from its critical thermal state.",
+      "eng": "Wait until the iPad cools down from its critical thermal state.",
+      "kor": "iPad 발열이 위험 단계에서 내려온 뒤에 실행하세요.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",
@@ -27991,20 +27991,6 @@
       "screen": "import_export"
     },
     {
-      "variable": "openCollection",
-      "source": "Open Collection",
-      "eng": "Open Collection",
-      "kor": "모음 열기",
-      "jpn": "N/A",
-      "spa": "N/A",
-      "fra": "N/A",
-      "deu": "N/A",
-      "por": "N/A",
-      "hin": "N/A",
-      "zho": "N/A",
-      "screen": "import_export"
-    },
-    {
       "variable": "restartSelected",
       "source": "Restart Selected Video",
       "eng": "Restart Selected Video",
@@ -34412,6 +34398,34 @@
       "hin": "N/A",
       "zho": "N/A",
       "screen": "qa_fix"
+    },
+    {
+      "variable": "batchCaptionQueueSystemPauseMemory",
+      "source": "Paused to free memory. The queue resumes automatically.",
+      "eng": "Paused to free memory. The queue resumes automatically.",
+      "kor": "메모리 확보를 위해 잠시 멈췄습니다. 대기열은 자동으로 다시 시작됩니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "screen": "que_g"
+    },
+    {
+      "variable": "batchCaptionQueueSystemPauseThermal",
+      "source": "Paused to cool down. The queue resumes automatically.",
+      "eng": "Paused to cool down. The queue resumes automatically.",
+      "kor": "기기 온도를 낮추기 위해 잠시 멈췄습니다. 대기열은 자동으로 다시 시작됩니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "screen": "que_g"
     },
     {
       "variable": "temporaryStorageActiveWorkMessage",
