@@ -19,12 +19,16 @@ DEFAULT_SWIFT_FLAGS='$(inherited) -Xfrontend -disable-sandbox -Xfrontend -enable
 SWIFT_FLAGS="${TAPTION_ARCHIVE_SWIFT_FLAGS-$DEFAULT_SWIFT_FLAGS}"
 SWIFT_LANGUAGE_VERSION="${TAPTION_ARCHIVE_SWIFT_VERSION:-5}"
 
+# A candidate must link exactly the versions pinned in Package.resolved. A failed
+# or partial resolution otherwise rewrites the pins (build 343) and the in-app
+# DependencyVersions.json no longer describes the binary.
 COMMAND=(xcodebuild
   -project "$ROOT_DIR/taption.xcodeproj" \
   -scheme Taption \
   -configuration Release \
   -destination "generic/platform=iOS" \
   -archivePath "$ARCHIVE_PATH" \
+  -onlyUsePackageVersionsFromResolvedFile \
   -skipPackagePluginValidation \
   -skipMacroValidation \
   SWIFT_VERSION="$SWIFT_LANGUAGE_VERSION" \
@@ -41,5 +45,12 @@ fi
 COMMAND+=(archive)
 
 run_xcodebuild_quiet "$LOG_PATH" "${COMMAND[@]:1}"
+
+REPO_ROOT="$(git -C "$ROOT_DIR" rev-parse --show-toplevel)"
+if [[ -n "$(git -C "$REPO_ROOT" status --porcelain --untracked-files=no)" ]]; then
+  echo "Archive rejected: tracked files changed during the archive (dependency pins or sources)." >&2
+  git -C "$REPO_ROOT" status --porcelain --untracked-files=no >&2
+  exit 1
+fi
 
 echo "Archive saved: $ARCHIVE_PATH"
