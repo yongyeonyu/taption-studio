@@ -134,6 +134,17 @@ An exact selector includes its parentheses. A missing-parentheses selector can
 exit successfully with zero tests. Prove total, passed, failed and skipped from
 the same xcresult. Zero executed tests are neither PASS nor product FAIL.
 
+A full `TaptionTests` run executes XCTest and Swift Testing in one host. Report
+them separately: parallel Swift Testing starves main-actor and wall-clock tests
+that pass with `-parallel-testing-enabled NO`, so a parallel-only failure is a
+scheduling finding until the serial lane also fails. The unit-test host clears
+its previous runs' `tmp` leftovers at launch
+(`TaptionTemporaryWorkspace.clearUnitTestHostTemporaryLeftovers`); a host whose
+`tmp` holds thousands of folders otherwise exhausts file descriptors (EMFILE)
+and fails unrelated file tests. Take the regression baseline from
+`ios/Reports/PKG015F504/b2b/baseline-preexisting-failures.txt` for the same
+revision.
+
 ### Simulator
 
 The simulator cannot prove physical touch, HEVC/device codec behavior or

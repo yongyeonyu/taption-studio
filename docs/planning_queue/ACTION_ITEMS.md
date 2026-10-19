@@ -165,6 +165,14 @@ item when its outcome is complete. Git retains completed history.
   rejection. A shared extraction must persist its result once per extraction.
 - Retain the current-session device log and motion recording. Installation and
   version/SHA readback alone do not close this physical behavior gate.
+- Candidate 349 also changed three waveform/track behaviors that only simulator
+  compilation and existing suites have seen. Observe each on the installed
+  build: a nil Metal drawable replays the latest presentation once per
+  generation (a paused waveform converges without a new input); a resident
+  buffer result dropped because the adaptive byte limit moved is prepared again
+  at the current limit (speech overlay appears after a memory-pressure change);
+  and backgrounding during a boundary drag or selection move cancels the preview
+  and leaves the next sweep selectable.
 
 ### PV-007 — Physically validate Clip Reorder scrolling and delayed lift
 
@@ -250,11 +258,58 @@ item when its outcome is complete. Git retains completed history.
 - Close this item only when the physical pair has matching geometry and chrome
   without clipped content or a regular-size fallback on compact width.
 
+### BUG-005 — Stabilize the parallel Swift Testing lane and refresh the regression baseline
+
+- A full parallel `TaptionTests` run (8,053 Swift Testing tests) still fails on
+  tests that pass in the serial lane (`-parallel-testing-enabled NO`):
+  `focusRetryClaimsFirstResponderAfterDelayedWindowAttachment`,
+  `focusRetrySuppressesStaleQueuedRefocusAfterExplicitKeyboardHide`,
+  `idleMainActorReportsNoStall`, `outputPreparationProgressAndCenteredLogStayLiveUntilDelivery`,
+  `timeoutCancelsPendingMetadataRead`,
+  `twentyDistinctThirtyMillisecondResolvesWaitAtMostCeilNOverWidthInTurn`,
+  `thirtyMinuteThousandSubtitleReorderKeepsEveryCueWithItsClip`, plus the
+  already-baselined queue tests. They wait on the main actor or wall-clock
+  budgets and starve under parallel load. `fullSourceExtractionFillsProducerOnceAndPersistsBundleAsset`
+  (`.notAssembled`) fails intermittently on its own.
+- Close when each is either made independent of scheduling (injected clock or
+  isolated actor) or moved to a documented serial lane, and a same-revision full
+  parallel run reports zero failures outside an updated
+  `ios/Reports/PKG015F504/b2b/baseline-preexisting-failures.txt`. XCTest already
+  runs 665 tests with zero failures; do not weaken assertions to pass.
+
+### BUG-006 — Measure suspected launch and lifecycle costs before changing them
+
+- Review found, but did not measure, these: `TaptionApp.init` runs the file-layout
+  migration, font catalog reload and E5RT purge synchronously before the first
+  frame; `ContentViewModel.deinit` never cancels several long tasks and
+  `ContentViewModel+AutoCaptionMenuRun.swift` holds `self` strongly across a run
+  (batch worker models); 22 `@Published betaDeviceTest*` probes sit unguarded
+  in the shipping model; the playback refresh in `TimelineViewportCanvas` writes
+  `localPlayheadFrame` from an unordered `DispatchQueue.main.async` (at most one
+  frame stale; a naive guard risks the earlier frozen-initial-window bug).
+- Measure launch time to first frame on a large store, a leaked batch worker
+  model, and `objectWillChange` churn from the probes. Change only what a
+  measurement shows; keep each as its own reviewable change.
+
 ## Performance
 
-No implementation-only performance outcome remains open. Physical performance
-gates belong under Physical verification; the current retained-page and
-waveform-cache gate is `PV-006`.
+Physical performance gates belong under Physical verification; the current
+retained-page and waveform-cache gate is `PV-006`. Open build-cost outcomes
+(none changes shipped behavior; each needs a Release archive plus the dependency
+graph report and `Scripts/validate_version.sh` before it lands):
+
+### PERF-001 — Trim build and test link surface
+
+- `TaptionTests` re-links all 18 package products although it runs inside
+  `Taption.app`; trim the products the tests do not import, and prove no
+  "implemented in both" warnings and the same executed-test counts.
+- The single `#huggingFaceTokenizerLoader()` call in `LocalLLMRuntime.swift`
+  pulls the swift-syntax macro plugin into app and archive builds. Replace it
+  with a hand-written loader only if the LocalLLM runtime tests and a Release
+  archive match the macro's tokenizer behavior.
+- `Packages/TaptionCutAnalysisRuntime/Candidates/1.3.4` holds about 4.4 MB of
+  tracked blobs beside the live xcframework; remove it from HEAD only after the
+  xcframework build script test and the CODEMAP note agree.
 
 ## Feature
 
