@@ -345,9 +345,17 @@ struct SubtitleStylePopupView: View {
             .frame(width: panelSize.width, height: panelSize.height, alignment: .topLeading)
             .overlay(alignment: .bottom) {
                 if isViewportConstrained {
-                    footer
-                        .padding(.horizontal, 8)
-                        .padding(.bottom, 8)
+                    // IPHN019A1: the overlaid footer sits on an opaque band
+                    // with a top hairline, so scrolled rows never show
+                    // through or collide with its buttons.
+                    VStack(spacing: 0) {
+                        Divider()
+                            .overlay(editorInterfaceSettings.palette.decorativeDivider)
+                        footer
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 8)
+                    }
+                    .background(editorInterfaceSettings.palette.cardBackground)
                 }
             }
             .background {

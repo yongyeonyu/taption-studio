@@ -174,6 +174,8 @@ struct HelpGuideView<TopBarLeading: View, Footer: View, DetailOverride: View>: V
         }
         .background(palette.appBackground)
         .presentationDetents([.medium, .large])
+        // IPHN019A1: the same visible grabber as the editor's phone sheets.
+        .presentationDragIndicator(.visible)
     }
 
     // MARK: Page + navigation

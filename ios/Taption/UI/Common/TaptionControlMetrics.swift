@@ -137,6 +137,10 @@ struct TaptionPopupCommandRow: View {
     /// trailing navigation chevron and an "Opens ..." hint; an immediate action
     /// keeps only its own icon.
     var opensDestinationHint: String?
+    /// A row inside a phone sheet list drops its own wash and border; the
+    /// sheet separates groups instead (IPHN019A1). Every other caller keeps
+    /// the bordered command row.
+    var showsRowChrome = true
     let action: () -> Void
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -149,6 +153,7 @@ struct TaptionPopupCommandRow: View {
         isDestructive: Bool = false,
         iconTint: Color? = nil,
         opensDestinationHint: String? = nil,
+        showsRowChrome: Bool = true,
         action: @escaping () -> Void
     ) {
         self.title = title
@@ -158,6 +163,7 @@ struct TaptionPopupCommandRow: View {
         self.isDestructive = isDestructive
         self.iconTint = iconTint
         self.opensDestinationHint = opensDestinationHint
+        self.showsRowChrome = showsRowChrome
         self.action = action
     }
 
@@ -199,12 +205,12 @@ struct TaptionPopupCommandRow: View {
                 minHeight: TaptionPopupMetrics.rowHeight,
                 alignment: .leading
             )
-            .background(
-                editorInterfaceSettings.palette.chromeWash(
-                    isEnabled ? 0.06 : 0.025
-                )
-            )
-            .taptionSoftControlChrome(border: borderColor)
+            .modifier(TaptionPopupCommandRowChrome(
+                isVisible: showsRowChrome,
+                wash: editorInterfaceSettings.palette.chromeWash(isEnabled ? 0.06 : 0.025),
+                border: borderColor
+            ))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(!isEnabled)
@@ -234,6 +240,22 @@ struct TaptionPopupCommandRow: View {
         return isDestructive
             ? editorInterfaceSettings.palette.destructiveAccent.opacity(0.55)
             : editorInterfaceSettings.palette.popupBorder.opacity(0.65)
+    }
+}
+
+private struct TaptionPopupCommandRowChrome: ViewModifier {
+    let isVisible: Bool
+    let wash: Color
+    let border: Color
+
+    func body(content: Content) -> some View {
+        if isVisible {
+            content
+                .background(wash)
+                .taptionSoftControlChrome(border: border)
+        } else {
+            content
+        }
     }
 }
 

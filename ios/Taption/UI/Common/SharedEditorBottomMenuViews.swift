@@ -523,55 +523,40 @@ struct PhoneMoreMenuPopupView: View {
     @Environment(\.appUILocalization) private var appUILocalization
 
     var body: some View {
-        // Same anchored-near-its-button placement as ProjectMenuPopupView: the
-        // card rises from the bottom bar that opened it.
-        ZStack(alignment: .bottom) {
-            editorInterfaceSettings.palette.overlayScrim
-                .ignoresSafeArea()
-                .onTapGesture(perform: onDismiss)
-
-            GeometryReader { proxy in
-                VStack(alignment: .leading, spacing: TaptionPopupMetrics.sectionSpacing) {
-                    header
-
-                    Divider()
-                        .overlay(editorInterfaceSettings.palette.decorativeDivider)
-
-                    ScrollView(.vertical, showsIndicators: true) {
-                        VStack(alignment: .leading, spacing: TaptionPopupMetrics.rowSpacing) {
-                            ForEach(
-                                PhoneTabBarCatalog.moreMenuActionIDs.filter { $0 != .projectImport },
-                                id: \.rawValue
-                            ) { actionID in
-                                row(for: actionID)
-                            }
-                        }
+        // IPHN019A1: a full-width sheet from the bottom edge instead of a
+        // floating card; groups are separated by hairlines, not row borders.
+        TaptionPhoneSheet(
+            accessibilityID: "popup.phone_more_menu",
+            onDismiss: onDismiss
+        ) {
+            header
+        } content: {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(
+                    PhoneTabBarCatalog.moreMenuActionIDs.filter { $0 != .projectImport },
+                    id: \.rawValue
+                ) { actionID in
+                    if startsGroup(actionID) {
+                        Divider()
+                            .overlay(editorInterfaceSettings.palette.decorativeDivider)
+                            .padding(.vertical, TaptionPopupMetrics.rowSpacing)
                     }
+                    row(for: actionID)
                 }
-                .padding(TaptionPopupMetrics.contentPadding)
-                .frame(width: TaptionPopupMetrics.menuWidth, alignment: .topLeading)
-                .frame(
-                    maxHeight: max(
-                        TaptionControlMetrics.minimumTouchTargetHeight * 3,
-                        proxy.size.height
-                            - TaptionControlMetrics.minimumTouchTargetHeight
-                            - TaptionPopupMetrics.contentPadding * 2
-                    )
-                )
-                .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
-                .frame(
-                    maxWidth: .infinity,
-                    maxHeight: .infinity,
-                    alignment: .bottom
-                )
-                .padding(.bottom, TaptionControlMetrics.minimumTouchTargetHeight
-                    + TaptionPopupMetrics.contentPadding)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("popup.phone_more_menu")
+    }
+
+    /// Save/output, project, FCPXML/Luma and app actions read as four groups;
+    /// the order stays `PhoneTabBarCatalog.moreMenuActionIDs`. A hidden
+    /// FCPXML section hands its divider to Luma so no two lines stack.
+    private func startsGroup(_ actionID: PhoneTabBarActionID) -> Bool {
+        switch actionID {
+        case .projectExport, .exit: return true
+        case .fcpxmlIPad: return showsFCPXMLMenu
+        case .luma: return !showsFCPXMLMenu && showsLumaMenu
+        default: return false
+        }
     }
 
     private var header: some View {
@@ -742,6 +727,7 @@ struct PhoneMoreMenuPopupView: View {
                     localization: appUILocalization
                 )
                 : nil,
+            showsRowChrome: false,
             action: action
         )
         .accessibilityIdentifier(PhoneTabBarCatalog.accessibilityID(for: actionID))

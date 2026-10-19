@@ -826,73 +826,134 @@ private struct HelpHeaderView: View {
     }
 
     var body: some View {
-        HStack(alignment: .center, spacing: TaptionDesignMetrics.standardSpacing) {
-            VStack(alignment: .leading, spacing: TaptionDesignMetrics.microSpacing) {
-                Text(appUILocalization.text(AppUIStrings.helpScreenTitle))
-                    .font(.system(size: TaptionTypographyMetrics.screenTitleFontSize, weight: .semibold))
-                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                    .lineLimit(1)
-
-                // Hidden in compact height (iPhone landscape) to leave room for the page.
-                if verticalSizeClass != .compact {
-                    Text(subtitle)
-                        .font(.system(size: TaptionTypographyMetrics.metadataFontSize, weight: .regular))
-                        .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.62))
-                        .lineLimit(2)
-                }
+        Group {
+            if horizontalSizeClass == .compact {
+                compactBody
+            } else {
+                regularBody
             }
-
-            Spacer(minLength: TaptionDesignMetrics.standardSpacing)
-
-            // UXD015H C30: the version label opens the version details, so it
-            // carries an info glyph and a hint instead of looking like static text.
-            Button(action: onShowVersions) {
-                HStack(spacing: TaptionDesignMetrics.microSpacing) {
-                    Image(systemName: "info.circle")
-                        .accessibilityHidden(true)
-                    Text("\(appUILocalization.text(AppUIStrings.helpVersionTitle)) \(versionLabel)")
-                }
-                .font(TaptionTypographyMetrics.timecodeFont(
-                    size: TaptionTypographyMetrics.timecodeFontSize,
-                    weight: .semibold
-                ))
-                .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.82))
-                .padding(.horizontal, TaptionDesignMetrics.compactSpacing)
-                .frame(height: 32)
-                .background(editorInterfaceSettings.palette.accentPrimary.opacity(0.08))
-                .taptionSoftControlChrome(
-                    border: editorInterfaceSettings.palette.accentPrimary.opacity(0.35)
-                )
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint(appUILocalization.text(
-                key: "uxd.c2.help.version.hint",
-                source: "Shows what changed in each version."
-            ))
-            // Keep the stable identifier used by the device Help smoke test.
-            .accessibilityIdentifier("label.help.version")
-
-            // UXD015H C34: same soft chrome and button-family font as the other
-            // popup footers instead of a square, bold one-off.
-            Button(action: onClose) {
-                Text(appUILocalization.text(AppUIStrings.helpCloseTitle))
-                    .font(TaptionButtonFamily.listRowAction.metrics.font())
-                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                    .padding(.horizontal, TaptionButtonFamily.listRowAction.metrics.horizontalPadding)
-                    .frame(height: TaptionButtonFamily.touchWidgetAction.metrics.visibleHeight)
-                    .background(editorInterfaceSettings.palette.subtleControlFill)
-                    .taptionSoftControlChrome(
-                        border: editorInterfaceSettings.palette.chromeOutline(0.14)
-                    )
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("button.help.close")
         }
         .padding(.horizontal, HelpLayoutMetrics.horizontalMargin(horizontalSizeClass))
         .padding(.vertical, TaptionDesignMetrics.standardSpacing)
         .background(editorInterfaceSettings.palette.appBackground)
         .overlay(alignment: .bottom) {
             DividerLine()
+        }
+    }
+
+    private var titleText: some View {
+        Text(appUILocalization.text(AppUIStrings.helpScreenTitle))
+            .font(.system(size: TaptionTypographyMetrics.screenTitleFontSize, weight: .semibold))
+            .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+            .lineLimit(1)
+    }
+
+    private var subtitleText: some View {
+        Text(subtitle)
+            .font(.system(size: TaptionTypographyMetrics.metadataFontSize, weight: .regular))
+            .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.62))
+            .lineLimit(2)
+    }
+
+    private var regularBody: some View {
+        HStack(alignment: .center, spacing: TaptionDesignMetrics.standardSpacing) {
+            VStack(alignment: .leading, spacing: TaptionDesignMetrics.microSpacing) {
+                titleText
+                // Hidden in compact height (iPhone landscape) to leave room for the page.
+                if verticalSizeClass != .compact {
+                    subtitleText
+                }
+            }
+
+            Spacer(minLength: TaptionDesignMetrics.standardSpacing)
+
+            versionButton(isCompact: false)
+            closeButton
+        }
+    }
+
+    /// IPHN019A1: on iPhone portrait the title shares its row only with the
+    /// close button; the subtitle and the full version label get their own
+    /// lines instead of truncating beside them.
+    private var compactBody: some View {
+        VStack(alignment: .leading, spacing: TaptionDesignMetrics.microSpacing) {
+            HStack(alignment: .center, spacing: TaptionDesignMetrics.standardSpacing) {
+                titleText
+                Spacer(minLength: TaptionDesignMetrics.standardSpacing)
+                closeButton
+            }
+            if verticalSizeClass != .compact {
+                subtitleText
+            }
+            versionButton(isCompact: true)
+        }
+    }
+
+    // UXD015H C30: the version label opens the version details, so it
+    // carries an info glyph and a hint instead of looking like static text.
+    private func versionButton(isCompact: Bool) -> some View {
+        Button(action: onShowVersions) {
+            HStack(spacing: TaptionDesignMetrics.microSpacing) {
+                Image(systemName: "info.circle")
+                    .accessibilityHidden(true)
+                Text("\(appUILocalization.text(AppUIStrings.helpVersionTitle)) \(versionLabel)")
+                    .lineLimit(isCompact ? 2 : 1)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: isCompact)
+            }
+            .font(TaptionTypographyMetrics.timecodeFont(
+                size: TaptionTypographyMetrics.timecodeFontSize,
+                weight: .semibold
+            ))
+            .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.82))
+            .padding(.horizontal, isCompact ? 0 : TaptionDesignMetrics.compactSpacing)
+            .frame(minHeight: isCompact ? TaptionControlMetrics.minimumTouchTargetHeight : 32)
+            .background(isCompact ? Color.clear : editorInterfaceSettings.palette.accentPrimary.opacity(0.08))
+            .modifier(HelpVersionChrome(
+                isVisible: !isCompact,
+                border: editorInterfaceSettings.palette.accentPrimary.opacity(0.35)
+            ))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(appUILocalization.text(
+            key: "uxd.c2.help.version.hint",
+            source: "Shows what changed in each version."
+        ))
+        // Keep the stable identifier used by the device Help smoke test.
+        .accessibilityIdentifier("label.help.version")
+    }
+
+    // UXD015H C34: same soft chrome and button-family font as the other
+    // popup footers instead of a square, bold one-off.
+    private var closeButton: some View {
+        Button(action: onClose) {
+            Text(appUILocalization.text(AppUIStrings.helpCloseTitle))
+                .font(TaptionButtonFamily.listRowAction.metrics.font())
+                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                .padding(.horizontal, TaptionButtonFamily.listRowAction.metrics.horizontalPadding)
+                .frame(height: TaptionButtonFamily.touchWidgetAction.metrics.visibleHeight)
+                .background(editorInterfaceSettings.palette.subtleControlFill)
+                .taptionSoftControlChrome(
+                    border: editorInterfaceSettings.palette.chromeOutline(0.14)
+                )
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("button.help.close")
+    }
+}
+
+/// The boxed version badge belongs to the regular header; the compact header
+/// shows the same button as a plain line.
+private struct HelpVersionChrome: ViewModifier {
+    let isVisible: Bool
+    let border: Color
+
+    func body(content: Content) -> some View {
+        if isVisible {
+            content.taptionSoftControlChrome(border: border)
+        } else {
+            content
         }
     }
 }

@@ -550,6 +550,11 @@ struct WaveformVADRunPopupView: View {
                         .disabled(isDocumentEditingBlocked)
                     }
                     .frame(maxHeight: .infinity, alignment: .top)
+                    // IPHN019A1: a hairline marks where the scrolling tab ends
+                    // and the pinned run bar begins, so a half-scrolled row no
+                    // longer reads as sitting under the run summary.
+                    Divider()
+                        .overlay(editorInterfaceSettings.palette.decorativeDivider)
                     runControlBar
                 }
                 .padding(layout.panelInset)

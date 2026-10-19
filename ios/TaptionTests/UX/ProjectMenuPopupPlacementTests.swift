@@ -44,7 +44,8 @@ struct ProjectMenuPopupPlacementTests {
             slice(of: "PhoneMoreMenuPopupView", in: source),
             "PhoneMoreMenuPopupView moved — this negative pin is now blind."
         )
-        #expect(popup.contains("ZStack(alignment: .bottom) {"))
+        // IPHN019A1: the phone More menu is a bottom-edge sheet.
+        #expect(popup.contains("TaptionPhoneSheet("))
         #expect(!popup.contains("ProjectMenuPopupPlacement"))
     }
 

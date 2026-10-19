@@ -9,6 +9,8 @@ import UIKit
 struct HelpGuideImageAreaView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @State private var showsZoom = false
     @ScaledMetric(relativeTo: .body) private var labelSize = TaptionTypographyMetrics.buttonFontSize
     @ScaledMetric(relativeTo: .body) private var minimumHit: CGFloat = 44
 
@@ -141,6 +143,23 @@ struct HelpGuideImageAreaView: View {
         .accessibilityLabel(Text(imageAccessibilityLabel))
         .accessibilityAddTraits(.isImage)
         .accessibilityIdentifier(showsAfter ? "image.help.guide.after" : "image.help.guide.before")
+        .modifier(HelpGuideZoomEntry(
+            isEnabled: horizontalSizeClass == .compact && image != nil,
+            glyphColor: palette.primaryText,
+            glyphBackground: palette.cardBackground.opacity(0.82),
+            onOpen: { showsZoom = true }
+        ))
+        .fullScreenCover(isPresented: $showsZoom) {
+            if let image {
+                HelpGuideImageZoomView(
+                    image: image,
+                    callouts: step.callouts.filter { $0.isShown(afterAction: showsAfter) },
+                    accessibilityLabel: imageAccessibilityLabel,
+                    closeLabel: copy.text("help.guidebook.close") ?? "",
+                    onClose: { showsZoom = false }
+                )
+            }
+        }
     }
 
     private var imageAccessibilityLabel: String {
@@ -208,5 +227,137 @@ struct HelpGuideImageAreaView: View {
             .padding(.top, 40)
             .padding(8)
         }
+    }
+}
+
+/// IPHN019A1: on iPhone an iPad-width capture shrinks to a few points per
+/// control, so a tap opens it full screen. The entry is a top-corner glyph
+/// only (callouts sit on the editor below the status row);
+/// its meaning lives in the accessibility action, not in on-screen text.
+private struct HelpGuideZoomEntry: ViewModifier {
+    let isEnabled: Bool
+    let glyphColor: Color
+    let glyphBackground: Color
+    let onOpen: () -> Void
+
+    func body(content: Content) -> some View {
+        if isEnabled {
+            content
+                .overlay(alignment: .topTrailing) {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                        .font(.system(size: TaptionTypographyMetrics.metadataFontSize, weight: .semibold))
+                        .foregroundStyle(glyphColor)
+                        .frame(width: 28, height: 28)
+                        .background(glyphBackground, in: Circle())
+                        .padding(6)
+                        .accessibilityHidden(true)
+                }
+                .contentShape(Rectangle())
+                .onTapGesture(perform: onOpen)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction(.default) { onOpen() }
+        } else {
+            content
+        }
+    }
+}
+
+/// Full-screen view of one Help capture with its callouts. Pinch zooms up to
+/// 4x, drag pans while zoomed and a double tap toggles 1x/2.5x.
+struct HelpGuideImageZoomView: View {
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    let image: UIImage
+    let callouts: [HelpGuideCallout]
+    let accessibilityLabel: String
+    let closeLabel: String
+    let onClose: () -> Void
+
+    @State private var scale: CGFloat = 1
+    @State private var settledScale: CGFloat = 1
+    @State private var offset: CGSize = .zero
+    @State private var settledOffset: CGSize = .zero
+
+    static let maximumScale: CGFloat = 4
+
+    var body: some View {
+        let palette = editorInterfaceSettings.palette
+        ZStack(alignment: .topTrailing) {
+            palette.appBackground.ignoresSafeArea()
+
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFit()
+                .overlay {
+                    GeometryReader { proxy in
+                        ForEach(callouts, id: \.number) { callout in
+                            HelpGuideCalloutBadge(number: callout.number)
+                                .position(
+                                    x: min(max(proxy.size.width * callout.x, 14), max(proxy.size.width - 14, 14)),
+                                    y: min(max(proxy.size.height * callout.y, 14), max(proxy.size.height - 14, 14))
+                                )
+                        }
+                    }
+                }
+                .scaleEffect(scale)
+                .offset(offset)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .gesture(magnify.simultaneously(with: pan))
+                .onTapGesture(count: 2) {
+                    withAnimation(.easeOut(duration: 0.2)) {
+                        let next: CGFloat = scale > 1.01 ? 1 : 2.5
+                        scale = next
+                        settledScale = next
+                        if next == 1 { offset = .zero; settledOffset = .zero }
+                    }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(accessibilityLabel))
+                .accessibilityAddTraits(.isImage)
+                .accessibilityIdentifier("image.help.guide.zoom")
+
+            Button(action: onClose) {
+                Image(systemName: "xmark")
+                    .font(.system(size: TaptionTypographyMetrics.buttonFontSize, weight: .bold))
+                    .foregroundStyle(palette.primaryText)
+                    .frame(
+                        width: TaptionControlMetrics.minimumTouchTargetHeight,
+                        height: TaptionControlMetrics.minimumTouchTargetHeight
+                    )
+                    .background(palette.cardBackground.opacity(0.9), in: Circle())
+            }
+            .buttonStyle(.plain)
+            .padding(TaptionPopupMetrics.contentPadding)
+            .accessibilityLabel(closeLabel)
+            .accessibilityIdentifier("button.help.guide.zoom_close")
+        }
+    }
+
+    private var magnify: some Gesture {
+        MagnifyGesture()
+            .onChanged { value in
+                scale = min(Self.maximumScale, max(1, settledScale * value.magnification))
+            }
+            .onEnded { _ in
+                settledScale = scale
+                if scale <= 1.01 {
+                    withAnimation(.easeOut(duration: 0.2)) {
+                        offset = .zero
+                        settledOffset = .zero
+                    }
+                }
+            }
+    }
+
+    private var pan: some Gesture {
+        DragGesture()
+            .onChanged { value in
+                guard scale > 1.01 else { return }
+                offset = CGSize(
+                    width: settledOffset.width + value.translation.width,
+                    height: settledOffset.height + value.translation.height
+                )
+            }
+            .onEnded { _ in settledOffset = offset }
     }
 }
