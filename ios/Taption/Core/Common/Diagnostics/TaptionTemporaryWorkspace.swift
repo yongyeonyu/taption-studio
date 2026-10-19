@@ -1757,12 +1757,17 @@ enum TaptionManagedCacheWorkspace {
                   values.isSymbolicLink != true else {
                 return false
             }
-            return isStaleDeveloperCoverageProfileDirectory(
-                entry,
-                fileManager: fileManager,
-                now: now,
-                maxAge: maxAge
-            )
+            // Each check opens a directory enumerator; drain it per entry so a
+            // temp root holding thousands of UUID folders never keeps one
+            // directory descriptor per folder open until the caller's pool ends.
+            return autoreleasepool {
+                isStaleDeveloperCoverageProfileDirectory(
+                    entry,
+                    fileManager: fileManager,
+                    now: now,
+                    maxAge: maxAge
+                )
+            }
         }
     }
 
@@ -2248,41 +2253,11 @@ enum TaptionManagedCacheWorkspace {
         fileManager: FileManager,
         includesHiddenFiles: Bool = false
     ) -> TaptionTemporaryWorkspaceUsage {
-        guard fileManager.fileExists(atPath: directory.path) else { return .empty }
-        let enumerator = fileManager.enumerator(
-            at: directory,
-            includingPropertiesForKeys: [
-                .isRegularFileKey,
-                .fileSizeKey,
-                .totalFileAllocatedSizeKey
-            ],
-            options: includesHiddenFiles ? [] : [.skipsHiddenFiles]
-        )
-        var bytes: Int64 = 0
-        var allocatedBytes: Int64 = 0
-        var reclaimableBytes: Int64 = 0
-        var files = 0
-        while let url = enumerator?.nextObject() as? URL {
-            guard let values = try? url.resourceValues(forKeys: [
-                .isRegularFileKey,
-                .fileSizeKey,
-                .totalFileAllocatedSizeKey
-            ]),
-                  values.isRegularFile == true else { continue }
-            files += 1
-            let logical = Int64(values.fileSize ?? 0)
-            let allocated = Int64(values.totalFileAllocatedSize ?? values.fileSize ?? 0)
-            bytes += logical
-            allocatedBytes += allocated
-            if !TaptionManagedCacheTransactionCoordinator.isActiveStorage(url) {
-                reclaimableBytes += allocated
-            }
-        }
-        return TaptionTemporaryWorkspaceUsage(
-            byteCount: bytes,
-            fileCount: files,
-            allocatedByteCount: allocatedBytes,
-            reclaimableByteCount: reclaimableBytes
+        TaptionDirectoryUsageScanner.usage(
+            of: directory,
+            fileManager: fileManager,
+            includesHiddenFiles: includesHiddenFiles,
+            isReclaimable: { !TaptionManagedCacheTransactionCoordinator.isActiveStorage($0) }
         )
     }
 }
@@ -2600,6 +2575,20 @@ enum TaptionTemporaryWorkspace {
         _ directory: URL,
         fileManager: FileManager
     ) -> TaptionTemporaryWorkspaceUsage {
+        TaptionDirectoryUsageScanner.usage(of: directory, fileManager: fileManager)
+    }
+}
+
+/// The one directory walk behind both workspace usage reports. The managed
+/// cache excludes storage a live transaction still owns from the reclaimable
+/// total; the temporary workspace has no such registry, so everything counts.
+nonisolated enum TaptionDirectoryUsageScanner {
+    static func usage(
+        of directory: URL,
+        fileManager: FileManager,
+        includesHiddenFiles: Bool = false,
+        isReclaimable: (URL) -> Bool = { _ in true }
+    ) -> TaptionTemporaryWorkspaceUsage {
         guard fileManager.fileExists(atPath: directory.path) else { return .empty }
         let enumerator = fileManager.enumerator(
             at: directory,
@@ -2608,10 +2597,11 @@ enum TaptionTemporaryWorkspace {
                 .fileSizeKey,
                 .totalFileAllocatedSizeKey
             ],
-            options: [.skipsHiddenFiles]
+            options: includesHiddenFiles ? [] : [.skipsHiddenFiles]
         )
         var bytes: Int64 = 0
         var allocatedBytes: Int64 = 0
+        var reclaimableBytes: Int64 = 0
         var files = 0
         while let url = enumerator?.nextObject() as? URL {
             guard let values = try? url.resourceValues(forKeys: [
@@ -2619,18 +2609,21 @@ enum TaptionTemporaryWorkspace {
                 .fileSizeKey,
                 .totalFileAllocatedSizeKey
             ]),
-                  values.isRegularFile == true else {
-                continue
-            }
+                  values.isRegularFile == true else { continue }
             files += 1
-            bytes += Int64(values.fileSize ?? 0)
-            allocatedBytes += Int64(values.totalFileAllocatedSize ?? values.fileSize ?? 0)
+            let logical = Int64(values.fileSize ?? 0)
+            let allocated = Int64(values.totalFileAllocatedSize ?? values.fileSize ?? 0)
+            bytes += logical
+            allocatedBytes += allocated
+            if isReclaimable(url) {
+                reclaimableBytes += allocated
+            }
         }
         return TaptionTemporaryWorkspaceUsage(
             byteCount: bytes,
             fileCount: files,
             allocatedByteCount: allocatedBytes,
-            reclaimableByteCount: allocatedBytes
+            reclaimableByteCount: reclaimableBytes
         )
     }
 }

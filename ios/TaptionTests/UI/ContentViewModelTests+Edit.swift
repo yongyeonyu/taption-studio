@@ -3443,9 +3443,9 @@ extension ContentViewModelTests {
             model.recordPlaybackFrameIntervalSample(now: Double(tick) / 60)
         }
 
-        #expect(model.playbackFrameIntervalSamplesMS.count == 240)
-        #expect(model.playbackFrameIntervalSampleWriteIndex == 60)
-        #expect(model.playbackFrameIntervalSamplesMS.allSatisfy { $0 >= 0 && $0.isFinite })
+        #expect(model.playbackSyncDiagnostics.frameIntervalSamplesMS.count == 240)
+        #expect(model.playbackSyncDiagnostics.frameIntervalSampleWriteIndex == 60)
+        #expect(model.playbackSyncDiagnostics.frameIntervalSamplesMS.allSatisfy { $0 >= 0 && $0.isFinite })
     }
 
     @Test func playbackTickCoalescesDuplicateLivePositionFramePublisher() {

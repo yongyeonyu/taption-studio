@@ -563,8 +563,8 @@ enum SubtitleVideoExportRenderer {
             )
             let canvasSize = canvasSettings.canvasSize(sourceSize: sourceSize)
             layoutPlan = SubtitleOverlayLayoutPlan.fullCanvas(
-                renderWidth: even(Int(canvasSize.width.rounded())),
-                renderHeight: even(Int(canvasSize.height.rounded()))
+                renderWidth: SubtitleExportFileNaming.even(Int(canvasSize.width.rounded())),
+                renderHeight: SubtitleExportFileNaming.even(Int(canvasSize.height.rounded()))
             )
         } else {
             layoutPlan = SubtitleOverlayLayoutPlan.make(
@@ -591,7 +591,7 @@ enum SubtitleVideoExportRenderer {
             duration = max(subtitleExtent + 0.5, 0.5)
         }
         let totalFrames = max(1, FrameClockSync.frame(for: duration, fps: normalizedFPS, mode: .ceil))
-        let baseName = sanitizedStem(
+        let baseName = SubtitleExportFileNaming.sanitizedStem(
             sourceDisplayName.map {
                 URL(fileURLWithPath: $0).deletingPathExtension().lastPathComponent
             } ?? fallbackBaseName
@@ -741,7 +741,7 @@ enum SubtitleVideoExportRenderer {
                 cues: cues,
                 settings: settings.normalized,
                 outputURL: outputURL,
-                fileType: fileType(for: plan.outputFormat),
+                fileType: SubtitleExportFileNaming.fileType(for: plan.outputFormat),
                 encoder: encoder,
                 reportProgress: reportProgress,
                 reportActivity: reportActivity
@@ -949,7 +949,7 @@ enum SubtitleVideoExportRenderer {
             guard let loadedVideoWidth, loadedVideoWidth > 0 else {
                 throw SubtitleVideoExportValidationError.missingLoadedVideoWidth
             }
-            let rawWidth = even(clampedWidth(loadedVideoWidth))
+            let rawWidth = SubtitleExportFileNaming.even(clampedWidth(loadedVideoWidth))
             if !isPremiumActive && rawWidth > 1920 {
                 return 1920
             }
@@ -958,7 +958,7 @@ enum SubtitleVideoExportRenderer {
             guard let customWidth, customWidth >= 320 else {
                 throw SubtitleVideoExportValidationError.invalidCustomWidth
             }
-            return even(clampedWidth(customWidth))
+            return SubtitleExportFileNaming.even(clampedWidth(customWidth))
         }
     }
 
@@ -1086,11 +1086,7 @@ enum SubtitleVideoExportRenderer {
 
         // Thermal throttle state. The policy delay is a *sleep budget per
         // evaluation window*, not a per-event penalty: see the block below.
-        var pendingThermalDelay: TimeInterval = 0
-        var nextThermalEvaluationAt = ProcessInfo.processInfo.systemUptime
-        // THM018: when the device entered `.critical`; the policy pauses only
-        // after the degraded loop has stayed critical for its escalation window.
-        var thermalCriticalSince: TimeInterval?
+        var thermalPacer = ExportThermalPacer()
 
         let evaluationSchedule = SubtitleVideoExportEvaluationSchedule(
             boundaries: cues.flatMap { [$0.startFrame, $0.endFrameExclusive] },
@@ -1221,56 +1217,32 @@ enum SubtitleVideoExportRenderer {
                 // the first sample to the last, so the fixed per-event delay
                 // demonstrably does not cool the device.
                 let thermalStartedAt = ProcessInfo.processInfo.systemUptime
-                if thermalStartedAt >= nextThermalEvaluationAt {
-                    let thermalState = AdaptiveResourceGovernor.shared.currentThermalState
-                    if ThermalWorkloadPolicy.isDegraded(thermalState) {
-                        if thermalCriticalSince == nil { thermalCriticalSince = thermalStartedAt }
-                    } else {
-                        thermalCriticalSince = nil
-                    }
-                    let decision = ExportThermalThrottlePolicy.decision(
-                        thermalState: thermalState,
-                        lowPowerModeEnabled: ProcessInfo.processInfo.isLowPowerModeEnabled,
-                        criticalElapsedSeconds: thermalCriticalSince.map { thermalStartedAt - $0 } ?? 0
-                    )
-                    switch decision {
-                    case .proceed:
-                        pendingThermalDelay = 0
-                        nextThermalEvaluationAt =
-                            thermalStartedAt
-                            + SubtitleVideoExportRenderer.thermalReevaluationInterval(for: decision)
-                    case .slow(let interFrameDelaySec):
-                        pendingThermalDelay = interFrameDelaySec
-                        nextThermalEvaluationAt =
-                            thermalStartedAt
-                            + SubtitleVideoExportRenderer.thermalReevaluationInterval(for: decision)
-                    case .pause:
-                        pendingThermalDelay = 0
-                        await reportActivity(.init(stage: .cooling, completedFrames: frame, totalFrames: plan.totalFrames))
-                        while !ExportThermalThrottlePolicy.canResumeFromPause(
-                            thermalState: AdaptiveResourceGovernor.shared.currentThermalState
-                        ) {
-                            if Task.isCancelled {
-                                writerInput.markAsFinished()
-                                writer.cancelWriting()
-                                throw SubtitleVideoExportRenderError.cancelled
-                            }
-                            // 200ms cool-down poll — long enough to shed heat, short
-                            // enough that a user cancel is honored promptly.
-                            try await Task.sleep(nanoseconds: 200_000_000)
+                if let decision = thermalPacer.evaluateIfDue(at: thermalStartedAt),
+                   case .pause = decision {
+                    await reportActivity(.init(stage: .cooling, completedFrames: frame, totalFrames: plan.totalFrames))
+                    while !ExportThermalThrottlePolicy.canResumeFromPause(
+                        thermalState: AdaptiveResourceGovernor.shared.currentThermalState
+                    ) {
+                        if Task.isCancelled {
+                            writerInput.markAsFinished()
+                            writer.cancelWriting()
+                            throw SubtitleVideoExportRenderError.cancelled
                         }
-                        await reportActivity(.init(stage: .encoding, completedFrames: frame, totalFrames: plan.totalFrames))
-                        thermalCriticalSince = nil
-                        nextThermalEvaluationAt =
-                            ProcessInfo.processInfo.systemUptime
-                            + SubtitleVideoExportRenderer.thermalReevaluationInterval(for: decision)
+                        // 200ms cool-down poll — long enough to shed heat, short
+                        // enough that a user cancel is honored promptly.
+                        try await Task.sleep(nanoseconds: 200_000_000)
                     }
-                }
-                if pendingThermalDelay > 0 {
-                    try await Task.sleep(
-                        nanoseconds: UInt64(pendingThermalDelay * 1_000_000_000)
+                    await reportActivity(.init(stage: .encoding, completedFrames: frame, totalFrames: plan.totalFrames))
+                    thermalPacer.resumedFromPause(
+                        at: ProcessInfo.processInfo.systemUptime,
+                        after: decision
                     )
-                    pendingThermalDelay = 0
+                }
+                let thermalDelay = thermalPacer.takePendingDelay()
+                if thermalDelay > 0 {
+                    try await Task.sleep(
+                        nanoseconds: UInt64(thermalDelay * 1_000_000_000)
+                    )
                 }
             }
 
@@ -3009,35 +2981,7 @@ enum SubtitleVideoExportRenderer {
         return CGColor(red: red, green: green, blue: blue, alpha: alpha)
     }
 
-    private nonisolated static func fileType(
-        for format: EditorInterfaceSettings.VideoExportFormat
-    ) -> AVFileType {
-        switch format {
-        case .mp4:
-            return .mp4
-        case .mov:
-            return .mov
-        case .webmAV1:
-            // AV1 WebM is handled by AV1WebMExportCoordinator before this
-            // VideoToolbox writer path. Keep this fallback exhaustive.
-            return .mov
-        }
-    }
-
     private nonisolated static func clampedWidth(_ width: Int) -> Int {
         min(max(width, 320), 7680)
-    }
-
-    private nonisolated static func even(_ value: Int) -> Int {
-        value.isMultiple(of: 2) ? value : value + 1
-    }
-
-    private nonisolated static func sanitizedStem(_ raw: String) -> String {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return "subtitle_video" }
-        let invalidCharacters = CharacterSet(charactersIn: "\\/:*?\"<>|")
-        let parts = trimmed.components(separatedBy: invalidCharacters)
-        let joined = parts.joined(separator: "_")
-        return joined.isEmpty ? "subtitle_video" : joined
     }
 }

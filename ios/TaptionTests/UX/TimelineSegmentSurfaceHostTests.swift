@@ -5264,12 +5264,17 @@ struct TimelineSegmentSurfaceHostTests {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .deletingLastPathComponent()
-        let hostSource = try String(
-            contentsOf: iosRoot.appendingPathComponent(
-                "Taption/UI/Release/TimelineSegmentSurfaceHostView.swift"
-            ),
-            encoding: .utf8
-        )
+        // The host surface and its retained segment node share one visual
+        // contract, so both files are held to it.
+        let hostSource = try [
+            "Taption/UI/Release/TimelineSegmentSurfaceHostView.swift",
+            "Taption/UI/Release/TimelineSegmentSurfaceHostUIView+SegmentNode.swift"
+        ].map {
+            try String(
+                contentsOf: iosRoot.appendingPathComponent($0),
+                encoding: .utf8
+            )
+        }.joined(separator: "\n")
         let requiredNames = [
             "SubtitleSegmentVisualContract.sourceGhostOpacity",
             "SubtitleSegmentVisualContract.sourceGhostStrokeOpacity",

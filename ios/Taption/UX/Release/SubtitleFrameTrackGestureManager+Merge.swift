@@ -314,6 +314,15 @@ extension SubtitleFrameTrackGestureManager {
     }
 
     func cancelSegmentMoveForSystemInterruption() {
+        // An interruption can swallow the gesture's end callback, so any
+        // other live drag preview is cancelled with the move. Idle sessions
+        // are left alone: their cancel callbacks are not no-ops.
+        if activeBoundaryDragKey != nil || activeBoundaryDragFrame != nil {
+            cancelBoundaryDrag()
+        }
+        if activeSelectionMoveDragKey != nil {
+            cancelSelectionMove()
+        }
         if subtitleMoveModeSegmentID != nil {
             cancelSubtitleMoveMode()
             return

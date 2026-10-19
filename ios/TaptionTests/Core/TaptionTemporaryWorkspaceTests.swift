@@ -34,6 +34,87 @@ private final class E5RTMarkerRemovalFailingFileManager: FileManager {
 }
 
 struct TaptionTemporaryWorkspaceTests {
+    @Test func directoryUsageScannerSeparatesHiddenFilesAndReclaimableBytes() throws {
+        let fileManager = FileManager.default
+        let root = fileManager.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? fileManager.removeItem(at: root) }
+        let nested = root.appendingPathComponent("nested", isDirectory: true)
+        try fileManager.createDirectory(at: nested, withIntermediateDirectories: true)
+        let visible = root.appendingPathComponent("visible.bin")
+        let pinned = nested.appendingPathComponent("pinned.bin")
+        try Data(repeating: 1, count: 1_000).write(to: visible)
+        try Data(repeating: 2, count: 2_000).write(to: pinned)
+        try Data(repeating: 3, count: 500).write(to: root.appendingPathComponent(".hidden.bin"))
+
+        let all = TaptionDirectoryUsageScanner.usage(of: root, fileManager: fileManager)
+        #expect(all.fileCount == 2)
+        #expect(all.byteCount == 3_000)
+        #expect(all.reclaimableByteCount == all.allocatedByteCount)
+
+        let withHidden = TaptionDirectoryUsageScanner.usage(
+            of: root,
+            fileManager: fileManager,
+            includesHiddenFiles: true
+        )
+        #expect(withHidden.fileCount == 3)
+        #expect(withHidden.byteCount == 3_500)
+
+        let unpinned = TaptionDirectoryUsageScanner.usage(
+            of: root,
+            fileManager: fileManager,
+            isReclaimable: { $0.lastPathComponent != "pinned.bin" }
+        )
+        #expect(unpinned.fileCount == 2)
+        #expect(unpinned.byteCount == 3_000)
+        #expect(unpinned.reclaimableByteCount < unpinned.allocatedByteCount)
+
+        #expect(TaptionDirectoryUsageScanner.usage(
+            of: root.appendingPathComponent("missing"),
+            fileManager: fileManager
+        ) == .empty)
+    }
+
+    /// The eligibility walk ends early on the first non-profile file, which
+    /// leaves that folder's directory enumerator unfinished. Without a pool
+    /// per folder, a temp root holding thousands of UUID folders kept one
+    /// directory descriptor per folder open until the caller's pool drained
+    /// and exhausted the host (EMFILE). The scan must release each as it goes.
+    @Test func staleCoverageScanDoesNotHoldADescriptorPerFolder() throws {
+        let fileManager = FileManager.default
+        let root = fileManager.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? fileManager.removeItem(at: root) }
+        let folderCount = 800
+        for _ in 0..<folderCount {
+            let folder = root.appendingPathComponent(UUID().uuidString, isDirectory: true)
+            try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
+            // A non-profile file ends the eligibility walk early, leaving the
+            // directory enumerator unfinished: the path that must not pile up.
+            try Data("profile".utf8).write(to: folder.appendingPathComponent("a-run.profraw"))
+            try Data("other".utf8).write(to: folder.appendingPathComponent("b-other.txt"))
+            try Data("other".utf8).write(to: folder.appendingPathComponent("c-other.txt"))
+        }
+        func openDescriptorCount() -> Int {
+            (try? fileManager.contentsOfDirectory(atPath: "/dev/fd").count) ?? 0
+        }
+
+        var stale: [URL] = []
+        var growth = 0
+        autoreleasepool {
+            let before = openDescriptorCount()
+            stale = TaptionManagedCacheWorkspace.staleDeveloperCoverageProfileDirectories(
+                temporaryDirectoryURL: root,
+                now: Date().addingTimeInterval(7 * 24 * 60 * 60),
+                maxAge: 1
+            )
+            growth = openDescriptorCount() - before
+        }
+
+        #expect(stale.isEmpty)
+        #expect(growth < 200, "open descriptors grew by \(growth)")
+    }
+
     @Test func unitTestHostLeftoversClearOnlyOldEntriesAndKeepTheRunnerConfiguration() throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)

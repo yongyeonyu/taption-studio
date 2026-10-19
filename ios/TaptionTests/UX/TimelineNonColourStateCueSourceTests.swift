@@ -14,6 +14,7 @@ struct TimelineNonColourStateCueSourceTests {
     @Test func silencePlusRenderersReadTheSharedWeightPolicy() throws {
         let swiftUI = try Self.source("SegmentTimelineBlockView.swift")
         let retained = try Self.source("TimelineSegmentSurfaceHostView.swift")
+            + Self.source("TimelineSegmentSurfaceHostUIView+SegmentNode.swift")
         #expect(swiftUI.components(separatedBy: "TimelineSilenceAddGlyphCuePolicy").count - 1 >= 4)
         #expect(!swiftUI.contains("size: 28,"))
         #expect(retained.contains(".weight(isActive: highlighted).uiFontWeight"))

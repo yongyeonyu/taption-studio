@@ -48,6 +48,8 @@ struct TaptionArchitectureBoundaryTests {
         "UI/Release/TimelineRetainedContentHost.swift",
         "UI/Release/TimelineRetainedLaneFrameSyncLedger.swift",
         "UI/Release/TimelineSegmentSurfaceHostView.swift",
+        "UI/Release/TimelineSegmentSurfaceHostUIView+SegmentNode.swift",
+        "UI/Release/TimelineSegmentSurfaceHostUIView+DensityStripNode.swift",
         "UI/Release/TimelineWaveformGPUScene.swift",
         "UI/Release/TrackpadSpecialTouchAreaView.swift",
         "UI/Release/TrackpadShuttleController.swift",

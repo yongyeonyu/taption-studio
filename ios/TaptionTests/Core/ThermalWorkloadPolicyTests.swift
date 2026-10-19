@@ -230,6 +230,7 @@ struct ThermalWorkloadPolicyTests {
             "Taption/Core/Common/Utilities/DeviceResourceManager.swift",
             "Taption/Core/Release/Media/VideoCutAnalysisExecutionPolicy.swift",
             "Taption/Core/Release/Export/BurnedSubtitleVideoEncodingPolicy.swift",
+            "Taption/Core/Release/Export/ExportThermalPacer.swift",
             "Taption/Core/Release/Export/BurnedSubtitleVideoExportRenderer.swift",
             "Taption/Core/Release/Export/SubtitleVideoExportRenderer.swift",
             "Taption/Core/Release/Speech/Whisper/WhisperRecognitionSkeleton.swift",
@@ -242,10 +243,17 @@ struct ThermalWorkloadPolicyTests {
             "Taption/UI/Release/Features/BatchCaptionQueue/CollectionQueueOutputCoordinator.swift",
             "Taption/UI/Release/Features/BatchCaptionQueue/CollectionCutExportCoordinator.swift"
         ]
+        // Both export render loops pace through the shared ExportThermalPacer,
+        // which itself reads the ladder.
+        let pacerRouted: Set<String> = [
+            "Taption/Core/Release/Export/BurnedSubtitleVideoExportRenderer.swift",
+            "Taption/Core/Release/Export/SubtitleVideoExportRenderer.swift"
+        ]
         for path in consumers {
             let source = try Self.sourceText(path)
             let routes = source.contains("ThermalWorkloadPolicy.")
                 || source.contains("thermalEscalation.handle(")
+                || (pacerRouted.contains(path) && source.contains("ExportThermalPacer"))
             #expect(routes, "\(path) does not read ThermalWorkloadPolicy")
             for forbidden in ["== .serious", "!= .serious", "thermalState != .nominal", "thermalState == .nominal",
                               "currentThermalState == .critical", "thermalStateRawValue < 2"] {

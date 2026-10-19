@@ -1644,7 +1644,7 @@ enum BurnedSubtitleVideoExportRenderer {
         )
         let durationValue = (try? await asset.load(.duration)) ?? .zero
         let duration = FrameTimeQuantizer.seconds(from: validDuration(durationValue))
-        let baseName = sanitizedStem(
+        let baseName = SubtitleExportFileNaming.sanitizedStem(
             URL(fileURLWithPath: sourceDisplayName).deletingPathExtension().lastPathComponent.isEmpty
                 ? fallbackBaseName
                 : URL(fileURLWithPath: sourceDisplayName).deletingPathExtension().lastPathComponent
@@ -1652,8 +1652,8 @@ enum BurnedSubtitleVideoExportRenderer {
         let outputQuality = BurnedSubtitleVideoEncodingPolicy.outputQuality(
             sourceProfiles: sourceProfiles,
             outputFormat: outputFormat,
-            renderWidth: even(Int(renderSize.width.rounded())),
-            renderHeight: even(Int(renderSize.height.rounded())),
+            renderWidth: SubtitleExportFileNaming.even(Int(renderSize.width.rounded())),
+            renderHeight: SubtitleExportFileNaming.even(Int(renderSize.height.rounded())),
             fps: normalizedFPS,
             outputCodecOverride: outputCodecOverride
         )
@@ -1664,15 +1664,15 @@ enum BurnedSubtitleVideoExportRenderer {
             sourceProfile: sourceProfile,
             deviceProfile: deviceProfile,
             outputFormat: outputFormat,
-            renderWidth: even(Int(renderSize.width.rounded())),
-            renderHeight: even(Int(renderSize.height.rounded())),
+            renderWidth: SubtitleExportFileNaming.even(Int(renderSize.width.rounded())),
+            renderHeight: SubtitleExportFileNaming.even(Int(renderSize.height.rounded())),
             requireHEVCOutput: outputQuality.codec == .hevc
         )
 
         return BurnedSubtitleVideoExportPlan(
             outputFormat: outputFormat,
-            renderWidth: even(Int(renderSize.width.rounded())),
-            renderHeight: even(Int(renderSize.height.rounded())),
+            renderWidth: SubtitleExportFileNaming.even(Int(renderSize.width.rounded())),
+            renderHeight: SubtitleExportFileNaming.even(Int(renderSize.height.rounded())),
             canvasSettings: canvasSettings,
             presentationReferenceWidth: presentationReferenceWidth,
             fps: normalizedFPS,
@@ -1854,11 +1854,20 @@ enum BurnedSubtitleVideoExportRenderer {
             throw BurnedSubtitleVideoExportRenderError.hardwareEncoderUnavailable(reason)
         }
 
-        let outputFileType = fileType(for: plan.outputFormat)
+        let outputFileType = SubtitleExportFileNaming.fileType(for: plan.outputFormat)
         let tempDirectoryURL = try TaptionTemporaryWorkspace.makeScopedDirectory(
             in: TaptionTemporaryWorkspace.exportDirectory(),
             prefix: "burned-subtitle-video-writer-export"
         )
+        // The caller owns the folder only once a render succeeds; a failed or
+        // cancelled export must not strand its partial output until the next
+        // launch sweep.
+        var keepsScopedOutput = false
+        defer {
+            if !keepsScopedOutput {
+                try? FileManager.default.removeItem(at: tempDirectoryURL)
+            }
+        }
         let outputURL = tempDirectoryURL.appendingPathComponent(plan.outputFilename)
         try? FileManager.default.removeItem(at: outputURL)
 
@@ -2101,11 +2110,7 @@ enum BurnedSubtitleVideoExportRenderer {
         var progressMilestones = BurnedSubtitleVideoExportProgressMilestones()
         // Thermal throttle state. The policy delay is a *sleep budget per
         // evaluation window*, not a per-frame penalty: see the block below.
-        var pendingThermalDelay: TimeInterval = 0
-        var nextThermalEvaluationAt = ProcessInfo.processInfo.systemUptime
-        // THM018: when the device entered `.critical`; the policy pauses only
-        // after the degraded loop has stayed critical for its escalation window.
-        var thermalCriticalSince: TimeInterval?
+        var thermalPacer = ExportThermalPacer()
         do {
             // Feed audio on its own writer-ready queue. The writer still bounds
             // both inputs, while audio copy/encoding can now overlap the serial
@@ -2282,54 +2287,24 @@ enum BurnedSubtitleVideoExportRenderer {
                         // into 15 fps of progress.
                         timingTrace.beginOperation("thermal_wait", frame: processedVideoFrames)
                         let thermalStartedAt = ProcessInfo.processInfo.systemUptime
-                        if thermalStartedAt >= nextThermalEvaluationAt {
-                            let thermalState = AdaptiveResourceGovernor.shared.currentThermalState
-                            if ThermalWorkloadPolicy.isDegraded(thermalState) {
-                                if thermalCriticalSince == nil { thermalCriticalSince = thermalStartedAt }
-                            } else {
-                                thermalCriticalSince = nil
+                        if let decision = thermalPacer.evaluateIfDue(at: thermalStartedAt),
+                           case .pause = decision {
+                            while !ExportThermalThrottlePolicy.canResumeFromPause(
+                                thermalState: AdaptiveResourceGovernor.shared.currentThermalState
+                            ) {
+                                if Task.isCancelled { try cancelAndThrowCancelled() }
+                                try await Task.sleep(nanoseconds: 200_000_000)
                             }
-                            let decision = ExportThermalThrottlePolicy.decision(
-                                thermalState: thermalState,
-                                lowPowerModeEnabled: ProcessInfo.processInfo.isLowPowerModeEnabled,
-                                criticalElapsedSeconds: thermalCriticalSince.map { thermalStartedAt - $0 } ?? 0
+                            thermalPacer.resumedFromPause(
+                                at: ProcessInfo.processInfo.systemUptime,
+                                after: decision
                             )
-                            switch decision {
-                            case .proceed:
-                                pendingThermalDelay = 0
-                                nextThermalEvaluationAt =
-                                    thermalStartedAt
-                                    + SubtitleVideoExportRenderer.thermalReevaluationInterval(
-                                        for: decision
-                                    )
-                            case .slow(let interFrameDelaySec):
-                                pendingThermalDelay = interFrameDelaySec
-                                nextThermalEvaluationAt =
-                                    thermalStartedAt
-                                    + SubtitleVideoExportRenderer.thermalReevaluationInterval(
-                                        for: decision
-                                    )
-                            case .pause:
-                                pendingThermalDelay = 0
-                                while !ExportThermalThrottlePolicy.canResumeFromPause(
-                                    thermalState: AdaptiveResourceGovernor.shared.currentThermalState
-                                ) {
-                                    if Task.isCancelled { try cancelAndThrowCancelled() }
-                                    try await Task.sleep(nanoseconds: 200_000_000)
-                                }
-                                thermalCriticalSince = nil
-                                nextThermalEvaluationAt =
-                                    ProcessInfo.processInfo.systemUptime
-                                    + SubtitleVideoExportRenderer.thermalReevaluationInterval(
-                                        for: decision
-                                    )
-                            }
                         }
-                        if pendingThermalDelay > 0 {
+                        let thermalDelay = thermalPacer.takePendingDelay()
+                        if thermalDelay > 0 {
                             try await Task.sleep(
-                                nanoseconds: UInt64(pendingThermalDelay * 1_000_000_000)
+                                nanoseconds: UInt64(thermalDelay * 1_000_000_000)
                             )
-                            pendingThermalDelay = 0
                         }
                         stageAccumulator.add("thermal_throttle", startedAt: thermalStartedAt)
 
@@ -2503,6 +2478,7 @@ enum BurnedSubtitleVideoExportRenderer {
         stageTimings["first_encoded_sample", default: -1] += 0
         let pts = ptsRecorder.snapshot()
         let contentEnds = ptsRecorder.contentEnds()
+        keepsScopedOutput = true
         return (
             outputURL,
             BurnedSubtitleVideoExportDiagnostics(
@@ -2726,6 +2702,12 @@ enum BurnedSubtitleVideoExportRenderer {
             in: TaptionTemporaryWorkspace.exportDirectory(),
             prefix: "av1-webm-export"
         )
+        var keepsScopedOutput = false
+        defer {
+            if !keepsScopedOutput {
+                try? FileManager.default.removeItem(at: outputDirectory)
+            }
+        }
         let outputURL = outputDirectory.appendingPathComponent(plan.outputFilename)
         let request = AV1WebMExportRequest(
             outputURL: outputURL,
@@ -2756,6 +2738,7 @@ enum BurnedSubtitleVideoExportRenderer {
                 audioPackets: opusPackets
             )
             await reportProgress(1)
+            keepsScopedOutput = true
             return (result.outputURL, plan, result)
         } catch {
             reader.cancelReading()
@@ -3208,7 +3191,7 @@ enum BurnedSubtitleVideoExportRenderer {
             withIntermediateDirectories: true
         )
         try? FileManager.default.removeItem(at: outputURL)
-        let writer = try AVAssetWriter(outputURL: outputURL, fileType: fileType(for: outputFormat))
+        let writer = try AVAssetWriter(outputURL: outputURL, fileType: SubtitleExportFileNaming.fileType(for: outputFormat))
         let videoInput = AVAssetWriterInput(
             mediaType: .video,
             outputSettings: nil,
@@ -4362,33 +4345,5 @@ enum BurnedSubtitleVideoExportRenderer {
             return FrameTimeQuantizer.cmTime(seconds: 1, preferredTimescale: 600)
         }
         return duration
-    }
-
-    private nonisolated static func fileType(
-        for format: EditorInterfaceSettings.VideoExportFormat
-    ) -> AVFileType {
-        switch format {
-        case .mp4:
-            return .mp4
-        case .mov:
-            return .mov
-        case .webmAV1:
-            // AV1 WebM bypasses AVAssetWriter in prepareAndRenderAV1. Keep
-            // this legacy writer fallback exhaustive and opaque.
-            return .mov
-        }
-    }
-
-    private nonisolated static func even(_ value: Int) -> Int {
-        value.isMultiple(of: 2) ? value : value + 1
-    }
-
-    private nonisolated static func sanitizedStem(_ raw: String) -> String {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return "subtitle_video" }
-        let invalidCharacters = CharacterSet(charactersIn: "\\/:*?\"<>|")
-        let parts = trimmed.components(separatedBy: invalidCharacters)
-        let joined = parts.joined(separator: "_")
-        return joined.isEmpty ? "subtitle_video" : joined
     }
 }

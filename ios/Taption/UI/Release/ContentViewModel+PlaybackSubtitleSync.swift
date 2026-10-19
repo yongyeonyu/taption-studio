@@ -73,15 +73,15 @@ extension ContentViewModel {
                 )
             )
             if presentationSource == .playback {
-                playbackVisualActiveSubtitlePublishCount += 1
-                playbackVisualActiveSubtitleRootPublishSuppressedCount += 1
-                playbackVisualActiveSubtitleBusPublishCount += 1
+                playbackSyncDiagnostics.visualActiveSubtitlePublishCount += 1
+                playbackSyncDiagnostics.visualActiveSubtitleRootPublishSuppressedCount += 1
+                playbackSyncDiagnostics.visualActiveSubtitleBusPublishCount += 1
             }
             return true
         }
         guard playbackVisualActiveSubtitleID != nextID else { return false }
         playbackVisualActiveSubtitleID = nextID
-        playbackVisualActiveSubtitlePublishCount += 1
+        playbackSyncDiagnostics.visualActiveSubtitlePublishCount += 1
         return true
     }
 
@@ -172,7 +172,7 @@ extension ContentViewModel {
            projection.contains(frame: currentFrame),
            playbackSelectionSyncReferenceID == projection.id,
            lastPlaybackActiveSubtitleID == projection.id {
-            playbackActiveSubtitleProjectionReuseCount += 1
+            playbackSyncDiagnostics.activeSubtitleProjectionReuseCount += 1
             playbackLastSyncWasBoundaryTransaction = false
             return false
         }
@@ -267,7 +267,7 @@ extension ContentViewModel {
         }
         if isBoundaryTransaction {
             playbackBoundaryTransactionIndex += 1
-            playbackActiveSubtitleBoundaryCrossingCount += 1
+            playbackSyncDiagnostics.activeSubtitleBoundaryCrossingCount += 1
             // A-2 contract 3: this is the one playing tick where the boundary
             // transaction publishes selection/highlight/text work into the same
             // run-loop pass the retained lanes tick in. Arm the ±2-tick lane
@@ -287,9 +287,9 @@ extension ContentViewModel {
             )
         }
         if localizesBoundaryVisualTransaction {
-            playbackLocalizedBoundaryVisualTransactionCount += 1
-            playbackLocalizedBoundarySegmentCountMax = max(
-                playbackLocalizedBoundarySegmentCountMax,
+            playbackSyncDiagnostics.localizedBoundaryVisualTransactionCount += 1
+            playbackSyncDiagnostics.localizedBoundarySegmentCountMax = max(
+                playbackSyncDiagnostics.localizedBoundarySegmentCountMax,
                 localizedBoundarySegmentCount
             )
         }
@@ -307,16 +307,16 @@ extension ContentViewModel {
             previous: previousProjection,
             next: projection
         )
-        playbackActiveSubtitleSyncDiagnosticTotalCount += 1
-        let syncDiagnosticOrdinal = playbackActiveSubtitleSyncDiagnosticTotalCount
+        playbackSyncDiagnostics.activeSubtitleSyncDiagnosticTotalCount += 1
+        let syncDiagnosticOrdinal = playbackSyncDiagnostics.activeSubtitleSyncDiagnosticTotalCount
         let shouldLogActiveSubtitleSyncDiagnostic = shouldLogPlaybackActiveSubtitleSyncDiagnostic(
             ordinal: syncDiagnosticOrdinal,
             isBoundaryTransaction: isBoundaryTransaction
         )
         if shouldLogActiveSubtitleSyncDiagnostic {
-            playbackActiveSubtitleSyncDiagnosticFullPayloadCount += 1
+            playbackSyncDiagnostics.activeSubtitleSyncDiagnosticFullPayloadCount += 1
         } else {
-            playbackActiveSubtitleSyncDiagnosticCompactPayloadCount += 1
+            playbackSyncDiagnostics.activeSubtitleSyncDiagnosticCompactPayloadCount += 1
         }
         logPlaybackActiveSubtitleSyncDiagnostic(
             currentFrame: currentFrame,
@@ -365,8 +365,8 @@ extension ContentViewModel {
             && pendingPlaybackSelectionOverride == nil
             && !boundarySnapshot.isEmpty
         let projection: FrameClockSegmentProjection?
-        playbackBoundarySnapshotBoundaryCount = max(
-            playbackBoundarySnapshotBoundaryCount,
+        playbackSyncDiagnostics.boundarySnapshotBoundaryCount = max(
+            playbackSyncDiagnostics.boundarySnapshotBoundaryCount,
             boundarySnapshot.boundaryCount
         )
         if shouldUseBoundarySnapshot {
@@ -374,19 +374,19 @@ extension ContentViewModel {
                 in: boundarySnapshot,
                 currentFrame: currentFrame
             )
-            playbackBoundarySnapshotHitCount += 1
+            playbackSyncDiagnostics.boundarySnapshotHitCount += 1
         } else {
             projection = PlaybackSubtitleSync.activeSubtitleProjection(
                 in: fallbackIndex,
                 currentFrame: currentFrame
             )
             if isPlaying {
-                playbackBoundarySnapshotMissCount += 1
+                playbackSyncDiagnostics.boundarySnapshotMissCount += 1
             }
         }
         let lookupElapsedMS = max(0, (CACurrentMediaTime() - lookupStart) * 1_000)
-        playbackBoundarySnapshotLookupMSMax = max(
-            playbackBoundarySnapshotLookupMSMax,
+        playbackSyncDiagnostics.boundarySnapshotLookupMSMax = max(
+            playbackSyncDiagnostics.boundarySnapshotLookupMSMax,
             lookupElapsedMS
         )
         return (projection, lookupElapsedMS)
@@ -701,7 +701,7 @@ extension ContentViewModel {
             return "deferred_playback"
         }
         pendingPlaybackSelectionSyncID = selectionID
-        playbackDeferredSelectedSubtitleChangeCount += 1
+        playbackSyncDiagnostics.deferredSelectedSubtitleChangeCount += 1
         return "deferred_playback"
     }
 
@@ -738,7 +738,7 @@ extension ContentViewModel {
             }
             selectedSubtitleID = selectionID
             pendingPlaybackSelectionSyncID = nil
-            playbackSelectedSubtitlePublishCount += 1
+            playbackSyncDiagnostics.selectedSubtitlePublishCount += 1
             return "immediate"
         }
         return deferPlaybackSelectionSyncIfNeeded(selectionID)
@@ -755,13 +755,13 @@ extension ContentViewModel {
     private func deferEditingSessionPlaybackSelectionSync(_ selectionID: UUID?) -> String {
         if selectedSubtitleID != nil {
             selectedSubtitleID = nil
-            playbackSelectedSubtitlePublishCount += 1
+            playbackSyncDiagnostics.selectedSubtitlePublishCount += 1
         }
         // Assigned after the release: the `selectedSubtitleID` didSet clears
         // the pending ID when the selection changes.
         if pendingPlaybackSelectionSyncID != selectionID {
             pendingPlaybackSelectionSyncID = selectionID
-            playbackDeferredSelectedSubtitleChangeCount += 1
+            playbackSyncDiagnostics.deferredSelectedSubtitleChangeCount += 1
         }
         return "deferred_edit_follow"
     }
@@ -771,7 +771,7 @@ extension ContentViewModel {
         pendingPlaybackSelectionSyncID = nil
         if selectedSubtitleID != target {
             selectedSubtitleID = target
-            playbackSelectedSubtitlePublishCount += 1
+            playbackSyncDiagnostics.selectedSubtitlePublishCount += 1
         }
     }
 
@@ -788,7 +788,7 @@ extension ContentViewModel {
         pendingPlaybackSelectionSyncID = nil
         if selectedSubtitleID != selectionID {
             selectedSubtitleID = selectionID
-            playbackSelectedSubtitlePublishCount += 1
+            playbackSyncDiagnostics.selectedSubtitlePublishCount += 1
         }
         logAutomation(
             "playback_deferred_selected_subtitle_sync_flushed",

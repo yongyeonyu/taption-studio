@@ -929,7 +929,7 @@ extension ContentViewModel {
         pendingPlaybackSelectionSyncID = nil
         guard selectedSubtitleID != selectionID else { return }
         selectedSubtitleID = selectionID
-        playbackSelectedSubtitlePublishCount += 1
+        playbackSyncDiagnostics.selectedSubtitlePublishCount += 1
     }
 
     func syncPlaybackState(currentTime: TimeInterval) {
@@ -1098,11 +1098,11 @@ extension ContentViewModel {
         localizesBoundaryVisualTransaction: Bool
     ) {
         if localizesBoundaryVisualTransaction {
-            playbackBoundaryVideoStatePublishElidedCount += 1
+            playbackSyncDiagnostics.boundaryVideoStatePublishElidedCount += 1
             return
         }
         if activeSubtitleChanged && isBoundaryTransaction {
-            playbackBoundaryVideoStatePublishCount += 1
+            playbackSyncDiagnostics.boundaryVideoStatePublishCount += 1
         }
         publishPlaybackVideoState(state, activeSubtitleChanged: activeSubtitleChanged)
     }
@@ -1125,45 +1125,45 @@ extension ContentViewModel {
     ) {
         let frame = max(0, state.currentFrame)
         guard lastPlaybackPositionPublishFrame != frame else {
-            playbackPositionPublishSkipCount += 1
+            playbackSyncDiagnostics.positionPublishSkipCount += 1
             playbackLastSyncWasBoundaryTransaction = false
             return
         }
         let isBoundaryTransaction = playbackLastSyncWasBoundaryTransaction
         if isBoundaryTransaction {
-            playbackBoundaryPositionPublishAttemptCount += 1
+            playbackSyncDiagnostics.boundaryPositionPublishAttemptCount += 1
         }
         if shouldSuppressBoundaryPlaybackPositionPublish(
             activeSubtitleChanged: activeSubtitleChanged,
             isBoundaryTransaction: isBoundaryTransaction
         ) {
-            playbackPositionPublishCoalescedCount += 1
-            playbackBoundaryPositionPublishCoalescedCount += 1
-            playbackBoundaryPositionPublishSuppressedCount += 1
+            playbackSyncDiagnostics.positionPublishCoalescedCount += 1
+            playbackSyncDiagnostics.boundaryPositionPublishCoalescedCount += 1
+            playbackSyncDiagnostics.boundaryPositionPublishSuppressedCount += 1
             if state.currentTime.isFinite {
                 lastPlaybackBoundaryPositionSuppressionTime = state.currentTime
             }
         } else if shouldCoalescePlaybackPositionPublish(
             state
         ) {
-            playbackPositionPublishCoalescedCount += 1
+            playbackSyncDiagnostics.positionPublishCoalescedCount += 1
             if isBoundaryTransaction {
-                playbackBoundaryPositionPublishCoalescedCount += 1
-                playbackBoundaryPositionPublishSuppressedCount += 1
+                playbackSyncDiagnostics.boundaryPositionPublishCoalescedCount += 1
+                playbackSyncDiagnostics.boundaryPositionPublishSuppressedCount += 1
                 if state.currentTime.isFinite {
                     lastPlaybackBoundaryPositionSuppressionTime = state.currentTime
                 }
             }
         } else if shouldSuppressPlaybackPositionPublishAfterBoundary(state) {
-            playbackPositionPublishCoalescedCount += 1
-            playbackBoundaryPositionPublishSuppressedCount += 1
-            playbackBoundaryPositionPublishWindowHitCount += 1
+            playbackSyncDiagnostics.positionPublishCoalescedCount += 1
+            playbackSyncDiagnostics.boundaryPositionPublishSuppressedCount += 1
+            playbackSyncDiagnostics.boundaryPositionPublishWindowHitCount += 1
         } else {
             lastPlaybackPositionPublishFrame = frame
             lastPlaybackPositionPublishTime = state.currentTime
-            playbackPositionPublishCount += 1
+            playbackSyncDiagnostics.positionPublishCount += 1
             if isBoundaryTransaction {
-                playbackBoundaryPositionPublishSentCount += 1
+                playbackSyncDiagnostics.boundaryPositionPublishSentCount += 1
             }
         }
         playbackLastSyncWasBoundaryTransaction = false

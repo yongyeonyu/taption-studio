@@ -1016,37 +1016,16 @@ final class ContentViewModel: ObservableObject {
     var boundaryDragAdjustmentSummary: SubtitleBoundaryDragAdjustmentSummary?
     var lastPlaybackActiveSubtitleID: UUID?
     var lastPlaybackActiveSubtitleProjection: FrameClockSegmentProjection?
-    var playbackActiveSubtitleProjectionReuseCount = 0
-    var playbackActiveSubtitleSyncDiagnosticTotalCount = 0
-    var playbackActiveSubtitleSyncDiagnosticFullPayloadCount = 0
-    var playbackActiveSubtitleSyncDiagnosticCompactPayloadCount = 0
-    var playbackActiveSubtitleBoundaryCrossingCount = 0
-    var playbackBoundarySnapshotHitCount = 0
-    var playbackBoundarySnapshotMissCount = 0
-    var playbackBoundarySnapshotBoundaryCount = 0
-    var playbackBoundarySnapshotLookupMSMax = 0.0
-    var playbackDeferredTimelineCacheInvalidationCount = 0
+    /// Plain diagnostic counters and samples for playback sync, kept out of the
+    /// model's published surface. Behavior-bearing playback state stays above.
+    var playbackSyncDiagnostics = PlaybackSyncDiagnostics()
     var playbackHasDeferredTimelineCacheInvalidation = false
-    var playbackDeferredPlayheadSnapCandidateRefreshCount = 0
     var playbackHasDeferredPlayheadSnapCandidateRefresh = false
     var lastPlaybackPositionPublishFrame: Int?
     var lastLivePlaybackPositionPublishFrame: Int?
     var lastPlaybackPositionPublishTime: TimeInterval?
     var postSTTPlaybackPublishThrottleUntilUptime: TimeInterval?
     var postSTTPlaybackTimeUpdateDeferredUntilUptime: TimeInterval?
-    var playbackFrameIntervalSamplesMS: [Double] = []
-    var playbackFrameIntervalSampleWriteIndex = 0
-    var playbackLastFrameIntervalSampleUptime: TimeInterval?
-    var latestPlaybackDroppedVideoFrames = 0
-    var hasLatestPlaybackDroppedVideoFrames = false
-    var playbackPositionPublishCount = 0
-    var playbackPositionPublishSkipCount = 0
-    var playbackPositionPublishCoalescedCount = 0
-    var playbackBoundaryPositionPublishCoalescedCount = 0
-    var playbackBoundaryPositionPublishAttemptCount = 0
-    var playbackBoundaryPositionPublishSuppressedCount = 0
-    var playbackBoundaryPositionPublishWindowHitCount = 0
-    var playbackBoundaryPositionPublishSentCount = 0
     var lastPlaybackBoundaryPositionSuppressionTime: TimeInterval?
     var lastExplicitSeekUptime: TimeInterval?
     var lastExplicitSeekFrame: Int?
@@ -1057,17 +1036,7 @@ final class ContentViewModel: ObservableObject {
     var pendingExitRequestSource: String?
     var editorSessionExitSaveTask: Task<Void, Never>?
     var playbackLastSyncWasBoundaryTransaction = false
-    var playbackVisualActiveSubtitlePublishCount = 0
-    var playbackLocalizedBoundaryVisualTransactionCount = 0
-    var playbackVisualActiveSubtitleRootPublishCount = 0
-    var playbackVisualActiveSubtitleRootPublishSuppressedCount = 0
-    var playbackVisualActiveSubtitleBusPublishCount = 0
-    var playbackBoundaryVideoStatePublishCount = 0
-    var playbackBoundaryVideoStatePublishElidedCount = 0
-    var playbackLocalizedBoundarySegmentCountMax = 0
     var pendingPlaybackSelectionSyncID: UUID?
-    var playbackDeferredSelectedSubtitleChangeCount = 0
-    var playbackSelectedSubtitlePublishCount = 0
     var playbackBoundaryTransactionIndex = 0
     #if DEBUG
     var playbackDebugAVOnlyCPUProbeTickCount = 0
@@ -1733,7 +1702,7 @@ final class ContentViewModel: ObservableObject {
         if defersPlaybackSnapshotDuringActivePlayback,
            shouldDeferPlaybackTimelineCacheInvalidation {
             playbackHasDeferredTimelineCacheInvalidation = true
-            playbackDeferredTimelineCacheInvalidationCount += 1
+            playbackSyncDiagnostics.deferredTimelineCacheInvalidationCount += 1
             return
         }
         noteTimelineCacheRebuildReason(reason)
@@ -1791,7 +1760,7 @@ final class ContentViewModel: ObservableObject {
         playbackTimelineCacheSnapshot = nil
         lastPlaybackActiveSubtitleProjection = nil
         pendingPlaybackSelectionSyncID = nil
-        playbackActiveSubtitleProjectionReuseCount = 0
+        playbackSyncDiagnostics.activeSubtitleProjectionReuseCount = 0
         resetPlaybackActiveSubtitleSyncDiagnostics()
         resetPlaybackBoundarySnapshotDiagnostics()
         resetPlaybackVisualActiveSubtitleState()
@@ -1811,7 +1780,7 @@ final class ContentViewModel: ObservableObject {
             fields: [
                 "reason": .string(reason),
                 "current_frame": .int(silentVideoState.currentFrame),
-                "c129_deferred_cache_rebuild_count": .int(max(0, playbackDeferredTimelineCacheInvalidationCount)),
+                "c129_deferred_cache_rebuild_count": .int(max(0, playbackSyncDiagnostics.deferredTimelineCacheInvalidationCount)),
                 "status": .string("ok")
             ]
         )
@@ -1831,7 +1800,7 @@ final class ContentViewModel: ObservableObject {
         if defersDuringActivePlayback,
            shouldDeferPlayheadSnapCandidateRefresh {
             playbackHasDeferredPlayheadSnapCandidateRefresh = true
-            playbackDeferredPlayheadSnapCandidateRefreshCount += 1
+            playbackSyncDiagnostics.deferredPlayheadSnapCandidateRefreshCount += 1
             return
         }
         playheadSnapCandidateCache = nil
@@ -1849,7 +1818,7 @@ final class ContentViewModel: ObservableObject {
                 "reason": .string(reason),
                 "current_frame": .int(silentVideoState.currentFrame),
                 "c129_playback_snap_candidate_refresh_deferred_count": .int(
-                    max(0, playbackDeferredPlayheadSnapCandidateRefreshCount)
+                    max(0, playbackSyncDiagnostics.deferredPlayheadSnapCandidateRefreshCount)
                 ),
                 "status": .string("ok")
             ]
@@ -1858,9 +1827,9 @@ final class ContentViewModel: ObservableObject {
     }
 
     func resetPlaybackDeferralDiagnostics() {
-        playbackDeferredTimelineCacheInvalidationCount = 0
+        playbackSyncDiagnostics.deferredTimelineCacheInvalidationCount = 0
         playbackHasDeferredTimelineCacheInvalidation = false
-        playbackDeferredPlayheadSnapCandidateRefreshCount = 0
+        playbackSyncDiagnostics.deferredPlayheadSnapCandidateRefreshCount = 0
         playbackHasDeferredPlayheadSnapCandidateRefresh = false
     }
 

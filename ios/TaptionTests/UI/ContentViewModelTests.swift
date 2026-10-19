@@ -208,7 +208,7 @@ struct ContentViewModelTests {
         withExtendedLifetime(cancellable) {
             #expect(model.silentVideoState.currentTime == 2)
             #expect(model.videoState.currentFrame == 0)
-            #expect(model.playbackPositionPublishCount == 1)
+            #expect(model.playbackSyncDiagnostics.positionPublishCount == 1)
             #expect(publishedPositions.last?.currentFrame == 60)
         }
     }
@@ -235,8 +235,8 @@ struct ContentViewModelTests {
         model.syncPlaybackState(currentTime: 2.0 / 30.0)
 
         withExtendedLifetime(cancellable) {
-            #expect(model.playbackPositionPublishCount == 1)
-            #expect(model.playbackPositionPublishCoalescedCount == 1)
+            #expect(model.playbackSyncDiagnostics.positionPublishCount == 1)
+            #expect(model.playbackSyncDiagnostics.positionPublishCoalescedCount == 1)
             #expect(publishedPositions.map(\.currentFrame) == [1, 2])
         }
     }

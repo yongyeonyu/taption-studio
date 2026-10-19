@@ -309,7 +309,7 @@ extension ContentViewModelTests {
         #expect(budgetEvents.last?["c107b_deferred_selected_subtitle_change_count"] == .int(1))
         #expect(budgetEvents.last?["c107b_selected_subtitle_publish_count"] == .int(0))
         #expect(budgetEvents.last?["c107b_has_pending_deferred_selected_subtitle"] == .bool(true))
-        #expect(model.playbackActiveSubtitleProjectionReuseCount == 0)
+        #expect(model.playbackSyncDiagnostics.activeSubtitleProjectionReuseCount == 0)
     }
 
     @Test func playbackTimelineSnapshotReusesDuringPlaybackAndInvalidatesOnMutation() {
@@ -386,9 +386,9 @@ extension ContentViewModelTests {
                 == initialSnapshot
         )
         #expect(model.playbackHasDeferredTimelineCacheInvalidation == true)
-        #expect(model.playbackDeferredTimelineCacheInvalidationCount == 1)
+        #expect(model.playbackSyncDiagnostics.deferredTimelineCacheInvalidationCount == 1)
         #expect(model.playbackHasDeferredPlayheadSnapCandidateRefresh == true)
-        #expect(model.playbackDeferredPlayheadSnapCandidateRefreshCount == 1)
+        #expect(model.playbackSyncDiagnostics.deferredPlayheadSnapCandidateRefreshCount == 1)
         #expect(model.playheadSnapCandidateCache != nil)
 
         model.scrubTimelineNavigation(toFrame: 35, finished: false)
@@ -463,7 +463,7 @@ extension ContentViewModelTests {
         #expect(model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 75) == true)
         #expect(model.selectedSubtitleID == second.id)
         #expect(model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 76) == false)
-        #expect(model.playbackActiveSubtitleProjectionReuseCount == 0)
+        #expect(model.playbackSyncDiagnostics.activeSubtitleProjectionReuseCount == 0)
     }
 
     @Test func playbackBoundarySyncLogsC108TransactionContext() {
@@ -737,7 +737,7 @@ extension ContentViewModelTests {
             #expect(model.selectedSubtitleID == nil)
             #expect(model.pendingPlaybackSelectionSyncID == second.id)
             #expect(publishedPositions.last?.currentFrame == 75)
-            #expect(model.playbackPositionPublishCount == 1)
+            #expect(model.playbackSyncDiagnostics.positionPublishCount == 1)
         }
     }
 
@@ -803,7 +803,7 @@ extension ContentViewModelTests {
         #expect(model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 15) == true)
         model.beginSubtitleBoundaryDrag(segmentID: first.id, edge: .end, behavior: .singleEdge)
         #expect(model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 16) == false)
-        #expect(model.playbackActiveSubtitleProjectionReuseCount == 0)
+        #expect(model.playbackSyncDiagnostics.activeSubtitleProjectionReuseCount == 0)
     }
 
     @Test func timelineNavigationSelectionRefreshesLoopRangeForSameFocusedSubtitle() {
@@ -1515,9 +1515,9 @@ extension ContentViewModelTests {
         // the first tick; everything after it must reuse that snapshot.
         _ = model.playbackTimelineStateForActiveSubtitleSync()
         model.betaDeviceTimelineFullRebuildCount = 0
-        model.playbackBoundarySnapshotHitCount = 0
-        model.playbackBoundarySnapshotMissCount = 0
-        model.playbackBoundarySnapshotLookupMSMax = 0
+        model.playbackSyncDiagnostics.boundarySnapshotHitCount = 0
+        model.playbackSyncDiagnostics.boundarySnapshotMissCount = 0
+        model.playbackSyncDiagnostics.boundarySnapshotLookupMSMax = 0
 
         var tickCount = 0
         for frame in stride(from: 0, to: totalFrames, by: 11) {
@@ -1528,12 +1528,12 @@ extension ContentViewModelTests {
         #expect(tickCount > 1_000)
         #expect(model.betaDeviceTimelineFullRebuildCount == 0)
         #expect(model.playbackTimelineCacheSnapshot != nil)
-        #expect(model.playbackBoundarySnapshotMissCount == 0)
-        #expect(model.playbackBoundarySnapshotHitCount > 0)
+        #expect(model.playbackSyncDiagnostics.boundarySnapshotMissCount == 0)
+        #expect(model.playbackSyncDiagnostics.boundarySnapshotHitCount > 0)
         // Per-tick active-row resolution is a binary search over the boundary
         // snapshot: microseconds on 760 rows. The ceiling is deliberately
         // generous so it fails only on a return to an O(n) scan.
-        #expect(model.playbackBoundarySnapshotLookupMSMax < 5.0)
+        #expect(model.playbackSyncDiagnostics.boundarySnapshotLookupMSMax < 5.0)
 
         // Mutation guard: the rebuild counter above is only meaningful because
         // a genuinely invalidated snapshot still costs one full rebuild.

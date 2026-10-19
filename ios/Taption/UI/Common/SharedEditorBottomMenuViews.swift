@@ -32,7 +32,8 @@ struct BottomMenuStatusLogView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.batchCaptionQueueCoordinator) private var queueCoordinator
     @State private var logState = BottomMenuStatusLogState()
-    @State private var removalTasks: [UInt64: Task<Void, Never>] = [:]
+    @State private var removalTasks: [UInt64: (generation: UInt64, task: Task<Void, Never>)] = [:]
+    @State private var removalGeneration: UInt64 = 0
 
     var body: some View {
         if let queueCoordinator {
@@ -163,18 +164,27 @@ struct BottomMenuStatusLogView: View {
         // up sleepers that outlive the view. Also means a coalesced progress
         // update (same id) restarts
         // its own timer instead of expiring on the first update's schedule.
-        removalTasks[entryID]?.cancel()
+        removalTasks[entryID]?.task.cancel()
         let dwell = BottomMenuStatusPresentation.visibleDuration(
             for: BottomMenuStatusPresentation.severity(for: message)
         )
-        removalTasks[entryID] = Task { @MainActor in
-            defer { removalTasks[entryID] = nil }
+        removalGeneration &+= 1
+        let generation = removalGeneration
+        let removal = Task { @MainActor in
+            // A cancelled predecessor unwinds after its replacement is already
+            // stored under the same id; it must only clear its own entry.
+            defer {
+                if removalTasks[entryID]?.generation == generation {
+                    removalTasks[entryID] = nil
+                }
+            }
             try? await Task.sleep(for: .seconds(dwell))
             guard !Task.isCancelled else { return }
             withAnimation(.easeOut(duration: 0.20)) {
                 logState.remove(id: entryID)
             }
         }
+        removalTasks[entryID] = (generation, removal)
     }
 }
 

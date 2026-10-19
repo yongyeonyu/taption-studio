@@ -2964,6 +2964,7 @@ final class TimelineWaveformGPUSceneUIView: UIView,
     private lazy var drawableAcquirer =
         TimelineWaveformGPUSceneDrawableAcquirer(layer: metalLayer)
     private var isDrawableAcquisitionPending = false
+    private var lastUnavailableDrawableRetryGeneration: UInt64?
     private let bufferQueue = DispatchQueue(
         label: "com.taption.timeline-waveform-gpu-buffer",
         qos: .userInitiated
@@ -3475,10 +3476,22 @@ final class TimelineWaveformGPUSceneUIView: UIView,
             DispatchQueue.main.async { [weak self] in
                 guard let self,
                       self.pendingBufferGeneration == generation,
-                      self.configuration?.waveformRevision == revision,
-                      AdaptiveCacheByteAllocationPolicy.currentByteLimit(
-                        for: .metalWaveform
-                      ) == byteLimit else {
+                      self.configuration?.waveformRevision == revision else {
+                    return
+                }
+                let currentByteLimit = AdaptiveCacheByteAllocationPolicy
+                    .currentByteLimit(for: .metalWaveform)
+                guard currentByteLimit == byteLimit else {
+                    // The adaptive budget moved while these buffers were being
+                    // prepared. Dropping them silently would leave the surface
+                    // unprepared until some unrelated `configure`, so prepare
+                    // again at the limit that is current now.
+                    if let configuration = self.configuration {
+                        self.prepareResidentBuffers(
+                            configuration,
+                            byteLimit: currentByteLimit
+                        )
+                    }
                     return
                 }
                 self.residentLevels = residentLevels
@@ -3975,6 +3988,21 @@ final class TimelineWaveformGPUSceneUIView: UIView,
                 )
                 guard result.drawable != nil else {
                     self.telemetry.recordExit(.drawableUnavailable)
+                    // The pending acquisition promised a replay, and a nil
+                    // result would otherwise deliver none: a paused waveform
+                    // keeps its stale packet until the next input. Retry once
+                    // per presentation generation so a persistently empty
+                    // pool cannot spin.
+                    if let latest = self.latestPresentationForDrawableAcquisition(),
+                       self.lastUnavailableDrawableRetryGeneration
+                        != latest.packet.generation {
+                        self.lastUnavailableDrawableRetryGeneration =
+                            latest.packet.generation
+                        self.render(
+                            scene: latest.scene,
+                            packet: latest.packet
+                        )
+                    }
                     return
                 }
                 guard let latestPresentation = self

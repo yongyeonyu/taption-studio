@@ -3321,6 +3321,9 @@ struct SubtitleFrameTrackView: View, Equatable {
                 )
             ) { _ in
                 gestureManager.cancelSegmentMoveForSystemInterruption()
+                // The interrupted sweep never reports its end, which would
+                // otherwise leave the next sweep blocked.
+                isSweepGestureAllowed = true
             }
             .simultaneousGesture(segmentSweepSelectionGesture)
             .simultaneousGesture(cancelSegmentSelectionGesture)

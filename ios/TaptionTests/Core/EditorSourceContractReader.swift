@@ -16,6 +16,8 @@ nonisolated enum EditorSourceContractReader {
         "Taption/UI/Release/TimelineRetainedLaneResidencyProbe.swift",
         "Taption/UI/Release/TimelineClipSurfaceHostView.swift",
         "Taption/UI/Release/TimelineSegmentSurfaceHostView.swift",
+        "Taption/UI/Release/TimelineSegmentSurfaceHostUIView+SegmentNode.swift",
+        "Taption/UI/Release/TimelineSegmentSurfaceHostUIView+DensityStripNode.swift",
         "Taption/UI/Release/TimelineTrackHostAccessibility.swift",
         "Taption/UI/Release/TimelineTrackHostDisplayProjection.swift",
         "Taption/UI/Release/TimelineTrackHostInputRouting.swift",
