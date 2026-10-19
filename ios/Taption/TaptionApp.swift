@@ -16,6 +16,9 @@ struct TaptionApp: App {
     @UIApplicationDelegateAdaptor(TaptionAppDelegate.self) private var appDelegate
 
     init() {
+        // Unit-test host only: earlier runs' temporary folders are never read
+        // again and would eventually exhaust the host's file descriptors.
+        TaptionTemporaryWorkspace.clearUnitTestHostTemporaryLeftovers()
         #if os(iOS)
         if #available(iOS 26.0, *) {
             BackgroundBurnedExportCoordinator.shared.registerBackgroundTaskAtLaunch()

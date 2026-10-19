@@ -43,7 +43,7 @@ final class AV1WebMExportCoordinatorTests: XCTestCase {
 
     func testEncoderPacketsMuxAndIndependentReadback() async throws {
         let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("av1-webm-coordinator-(UUID().uuidString)")
+            .appendingPathComponent("av1-webm-coordinator-\(UUID().uuidString)")
         try FileManager.default.createDirectory(
             at: directory,
             withIntermediateDirectories: true

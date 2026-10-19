@@ -34,6 +34,50 @@ private final class E5RTMarkerRemovalFailingFileManager: FileManager {
 }
 
 struct TaptionTemporaryWorkspaceTests {
+    @Test func unitTestHostLeftoversClearOnlyOldEntriesAndKeepTheRunnerConfiguration() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let fileManager = FileManager.default
+        try fileManager.createDirectory(at: root, withIntermediateDirectories: true)
+        let now = Date()
+        let old = now.addingTimeInterval(-3_600)
+        func make(_ name: String, modified: Date) throws -> URL {
+            let url = root.appendingPathComponent(name, isDirectory: true)
+            try fileManager.createDirectory(
+                at: url.appendingPathComponent("inner", isDirectory: true),
+                withIntermediateDirectories: true
+            )
+            try fileManager.setAttributes([.modificationDate: modified], ofItemAtPath: url.path)
+            return url
+        }
+        let staleFolder = try make("BottomMenuSnapshotTests", modified: old)
+        let staleUUID = try make(UUID().uuidString, modified: old)
+        let freshFolder = try make("fresh-run-artifact", modified: now)
+        let configuration = root.appendingPathComponent("run.xctestconfiguration")
+        try Data("config".utf8).write(to: configuration)
+        try fileManager.setAttributes([.modificationDate: old], ofItemAtPath: configuration.path)
+
+        let notATestHost = TaptionTemporaryWorkspace.clearUnitTestHostTemporaryLeftovers(
+            environment: [:],
+            temporaryDirectoryURL: root,
+            now: now
+        )
+        #expect(notATestHost == 0)
+        #expect(fileManager.fileExists(atPath: staleFolder.path))
+
+        let removed = TaptionTemporaryWorkspace.clearUnitTestHostTemporaryLeftovers(
+            environment: ["XCTestConfigurationFilePath": configuration.path],
+            temporaryDirectoryURL: root,
+            now: now
+        )
+        #expect(removed == 2)
+        #expect(!fileManager.fileExists(atPath: staleFolder.path))
+        #expect(!fileManager.fileExists(atPath: staleUUID.path))
+        #expect(fileManager.fileExists(atPath: freshFolder.path))
+        #expect(fileManager.fileExists(atPath: configuration.path))
+    }
+
     @Test func activeStorageRegistryTreatsSymbolicAliasesAsOnePath() throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)

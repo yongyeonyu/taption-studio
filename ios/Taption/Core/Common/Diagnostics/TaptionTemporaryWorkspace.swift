@@ -2548,6 +2548,54 @@ enum TaptionTemporaryWorkspace {
         return removed
     }
 
+    /// A unit-test host writes straight into its temporary directory, and an
+    /// interrupted run never removes its folders. Nothing from an earlier run is
+    /// read again, yet every leftover folder stays in the container; once a few
+    /// thousand pile up, directory scans hold enough descriptors to exhaust the
+    /// host (EMFILE) and unrelated tests fail to open their files. The test host
+    /// calls this before its first test starts, so every entry present belongs
+    /// to an earlier run. It never runs outside a unit-test host.
+    @discardableResult
+    nonisolated static func clearUnitTestHostTemporaryLeftovers(
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        fileManager: FileManager = .default,
+        temporaryDirectoryURL: URL? = nil,
+        now: Date = Date(),
+        minimumAge: TimeInterval = 120
+    ) -> Int {
+        guard let configurationPath = environment["XCTestConfigurationFilePath"] else {
+            return 0
+        }
+        let root = temporaryDirectoryURL ?? fileManager.temporaryDirectory
+        let configurationEntry = URL(fileURLWithPath: configurationPath)
+            .standardizedFileURL.pathComponents
+        guard let entries = try? fileManager.contentsOfDirectory(
+            at: root,
+            includingPropertiesForKeys: [.contentModificationDateKey],
+            options: []
+        ) else {
+            return 0
+        }
+        var removedCount = 0
+        for entry in entries {
+            // The runner's own configuration lives here and a fresh run's
+            // injected files are younger than any leftover.
+            let entryComponents = entry.standardizedFileURL.pathComponents
+            if entry.pathExtension == "xctestconfiguration"
+                || configurationEntry.starts(with: entryComponents) {
+                continue
+            }
+            let modified = (try? entry.resourceValues(
+                forKeys: [.contentModificationDateKey]
+            ))?.contentModificationDate ?? .distantPast
+            guard now.timeIntervalSince(modified) >= minimumAge else { continue }
+            if (try? fileManager.removeItem(at: entry)) != nil {
+                removedCount += 1
+            }
+        }
+        return removedCount
+    }
+
     private nonisolated static func directoryUsage(
         _ directory: URL,
         fileManager: FileManager
