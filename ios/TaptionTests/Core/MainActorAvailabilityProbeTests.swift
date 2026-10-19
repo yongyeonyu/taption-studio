@@ -97,7 +97,7 @@ struct MainActorAvailabilityProbeTests {
     }
 
     @MainActor
-    @Test func idleMainActorReportsNoStall() async {
+    @Test(.tags(.timingSensitive)) func idleMainActorReportsNoStall() async {
         let probe = MainActorAvailabilityProbe()
         probe.arm(intervalMilliseconds: 10)
         try? await Task.sleep(nanoseconds: 200_000_000)

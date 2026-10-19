@@ -241,7 +241,7 @@ struct AutomationLoggerTests {
         #expect(Set(rows.compactMap { $0["index"] as? Int }) == Set(0..<64))
     }
 
-    @Test func interactionDiscardInvalidatesTheIdleDeadline() async throws {
+    @Test(.tags(.timingSensitive)) func interactionDiscardInvalidatesTheIdleDeadline() async throws {
         let url = temporaryLogURL(filename: "discard-idle.jsonl")
         let logger = InteractionDiagnosticsLogger(outputURL: url, flushInterval: 0.02)
         logger.log("discarded_edit")

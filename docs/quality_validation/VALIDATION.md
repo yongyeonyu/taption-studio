@@ -137,7 +137,11 @@ the same xcresult. Zero executed tests are neither PASS nor product FAIL.
 A full `TaptionTests` run executes XCTest and Swift Testing in one host. Report
 them separately: parallel Swift Testing starves main-actor and wall-clock tests
 that pass with `-parallel-testing-enabled NO`, so a parallel-only failure is a
-scheduling finding until the serial lane also fails. The unit-test host clears
+scheduling finding until the serial lane also fails. Thirteen such tests carry
+`.tags(.timingSensitive)` (`ios/TaptionTests/TimingSensitiveTag.swift`);
+xcodebuild cannot filter by tag, so run them as an exact-selector
+`-only-testing` list with `-parallel-testing-enabled NO`
+(`ios/Scripts/run_timing_sensitive_tests.sh`) beside the full run. The unit-test host clears
 its previous runs' `tmp` leftovers at launch
 (`TaptionTemporaryWorkspace.clearUnitTestHostTemporaryLeftovers`); a host whose
 `tmp` holds thousands of folders otherwise exhausts file descriptors (EMFILE)

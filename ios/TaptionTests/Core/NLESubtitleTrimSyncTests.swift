@@ -690,7 +690,7 @@ struct NLESubtitleTrimSyncTests {
         #expect(result.allSatisfy { $0.start < t(60) })
     }
 
-    @Test func thirtyMinuteThousandSubtitleReorderKeepsEveryCueWithItsClip() {
+    @Test(.tags(.timingSensitive)) func thirtyMinuteThousandSubtitleReorderKeepsEveryCueWithItsClip() {
         let clipFrames = 180
         let clipCount = 300
         let mediaFrames = clipFrames * clipCount

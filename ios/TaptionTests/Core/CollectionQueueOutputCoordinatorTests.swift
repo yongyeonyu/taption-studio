@@ -11,7 +11,7 @@ import Testing
 
 @MainActor
 struct CollectionQueueOutputCoordinatorTests {
-    @Test func individualOutputDeliversFirstFileBeforePreparingSecond() async throws {
+    @Test(.tags(.timingSensitive)) func individualOutputDeliversFirstFileBeforePreparingSecond() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("QueueStreaming-\(UUID())")
         let output = root.appendingPathComponent("output")
         try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
@@ -62,7 +62,7 @@ struct CollectionQueueOutputCoordinatorTests {
         #expect(try String(contentsOf: output.appendingPathComponent("2.srt"), encoding: .utf8).contains("shared"))
     }
 
-    @Test func outputPreparationProgressAndCenteredLogStayLiveUntilDelivery() async throws {
+    @Test(.tags(.timingSensitive)) func outputPreparationProgressAndCenteredLogStayLiveUntilDelivery() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("QueueProgress-\(UUID())")
         let output = root.appendingPathComponent("output")
         try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
@@ -427,7 +427,7 @@ struct CollectionQueueOutputCoordinatorTests {
         #expect(text == (kind == .srt ? srt : "WEBVTT\n\n" + srt.replacingOccurrences(of: ",", with: ".")))
     }
 
-    @Test(arguments: [CollectionQueueOutputCoordinator.Kind.srt, .webVTT])
+    @Test(.tags(.timingSensitive), arguments: [CollectionQueueOutputCoordinator.Kind.srt, .webVTT])
     func individualSRTFilesExportIncludesEmptyNoSpeechResult(_ kind: CollectionQueueOutputCoordinator.Kind) async throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("QueueIndividualSRT-\(UUID().uuidString)", isDirectory: true)

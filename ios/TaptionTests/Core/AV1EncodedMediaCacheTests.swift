@@ -254,7 +254,7 @@ struct AV1EncodedMediaCacheTests {
         #expect(stagingEntries(caches: caches).isEmpty)
     }
 
-    @Test func cancelledStoreDoesNotPublishAfterStagingCopy() async throws {
+    @Test(.tags(.timingSensitive)) func cancelledStoreDoesNotPublishAfterStagingCopy() async throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }

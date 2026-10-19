@@ -125,7 +125,7 @@ struct WaveformExtractionMainActorOffloadTests {
     /// answerable. `unavailableThresholdMS` (33 ms) is the same "visible hitch"
     /// boundary the device row uses.
     @MainActor
-    @Test func mainActorStaysAvailableWhileWaveformExtractionRuns() async throws {
+    @Test(.tags(.timingSensitive)) func mainActorStaysAvailableWhileWaveformExtractionRuns() async throws {
         let fixture = try await loadFixture()
         let probe = MainActorAvailabilityProbe()
         probe.arm(intervalMilliseconds: 10)

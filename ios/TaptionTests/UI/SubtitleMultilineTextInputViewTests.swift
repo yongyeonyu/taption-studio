@@ -1452,7 +1452,7 @@ struct SubtitleMultilineTextInputViewTests {
     }
 
     @MainActor
-    @Test func focusRetryClaimsFirstResponderAfterDelayedWindowAttachment() async {
+    @Test(.tags(.timingSensitive)) func focusRetryClaimsFirstResponderAfterDelayedWindowAttachment() async {
         var textValue = "hello"
         let bindingText = Binding<String>(
             get: { textValue },
@@ -1494,7 +1494,7 @@ struct SubtitleMultilineTextInputViewTests {
     }
 
     @MainActor
-    @Test func focusRetrySuppressesStaleQueuedRefocusAfterExplicitKeyboardHide() async {
+    @Test(.tags(.timingSensitive)) func focusRetrySuppressesStaleQueuedRefocusAfterExplicitKeyboardHide() async {
         var textValue = "hello"
         let bindingText = Binding<String>(
             get: { textValue },

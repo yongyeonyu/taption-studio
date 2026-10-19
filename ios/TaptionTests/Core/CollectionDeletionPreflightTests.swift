@@ -186,7 +186,7 @@ struct CollectionDeletionPreflightTests {
         #expect(Set(denied) == Set(fixture.references.map(\.url)))
     }
 
-    @Test func twentyDistinctThirtyMillisecondResolvesWaitAtMostCeilNOverWidthInTurn() throws {
+    @Test(.tags(.timingSensitive)) func twentyDistinctThirtyMillisecondResolvesWaitAtMostCeilNOverWidthInTurn() throws {
         // 20 children, clip sources only: N = 20 distinct references.
         let fixture = try makeFixture(children: 20, originals: false)
         defer { try? FileManager.default.removeItem(at: fixture.root) }

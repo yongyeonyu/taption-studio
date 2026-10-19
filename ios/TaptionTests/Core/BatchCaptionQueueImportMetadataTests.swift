@@ -20,7 +20,7 @@ struct BatchCaptionQueueImportMetadataTests {
         #expect(result == nil)
     }
 
-    @Test func timeoutCancelsPendingMetadataRead() async {
+    @Test(.tags(.timingSensitive)) func timeoutCancelsPendingMetadataRead() async {
         let probe = Probe()
         let started = ContinuousClock.now
         let result = await BatchCaptionQueueImportMetadata.load(from: Self.asset,

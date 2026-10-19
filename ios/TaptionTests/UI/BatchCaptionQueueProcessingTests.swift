@@ -154,8 +154,15 @@ struct BatchCaptionQueueProcessingTests {
         item.srtProof = try await store.writeSRT(expected, jobID: job.id, itemID: item.id)
         job.items = [item]
         try await store.save(job)
-        let queue = BatchCaptionQueueCoordinator(store: store, usesContinuationLease: false)
+        // Without an existing project folder `start` waits for the folder
+        // confirmation instead of running the item.
+        let projectDirectory = root.appendingPathComponent("projects", isDirectory: true)
+        try FileManager.default.createDirectory(at: projectDirectory, withIntermediateDirectories: true)
+        let queue = BatchCaptionQueueCoordinator(store: store, usesContinuationLease: false,
+            subtitleProjectDirectoryURL: projectDirectory)
         await queue.restoreIfNeeded()
+        let settings = try #require(job.settings)
+        queue.latestSettings = { settings }
         let adapter = BatchCaptionQueueProcessingAdapter(model: editor, queue: queue,
             translationRunner: { _ in
                 Issue.record("Cached captions must not rerun translation")
@@ -163,8 +170,24 @@ struct BatchCaptionQueueProcessingTests {
             },
             translationProgress: { nil }, translationCancellation: {}, selectTranslationModel: { _ in })
         var checkpoints: [BatchCaptionQueueItem] = []
+        // The adapter only runs an item the queue itself has activated: its
+        // activity context (active item, execution and attempt ids) is created
+        // by the queue, so drive the run through `start` like production does.
+        queue.runner = { runJob, runItem, checkpoint in
+            try await adapter.run(job: runJob, item: runItem) { updated in
+                checkpoints.append(updated)
+                try await checkpoint(updated)
+            }
+        }
         let started = ProcessInfo.processInfo.systemUptime
-        let result = try await adapter.run(job: job, item: item) { checkpoints.append($0) }
+        queue.start(settings: settings)
+        let runDeadline = started + 60
+        while (queue.isRunning || queue.isStopping)
+            && ProcessInfo.processInfo.systemUptime < runDeadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(!queue.isRunning && !queue.isStopping)
+        let result = try #require(queue.job.items.first { $0.id == item.id })
         #expect(result.phase == .completed && result.srtDelivered)
         #expect(result.movieProof == nil && !result.movieDelivered && !result.photosDeliveryAttempted)
         #expect(!checkpoints.contains { $0.phase == .analyzing || $0.phase == .exporting })

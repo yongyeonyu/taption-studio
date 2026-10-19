@@ -7,7 +7,7 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct BatchCaptionQueueRunCoordinatorTests {
-    @Test func allOffSavesSeparateSRTFilesIncludingSilenceWithoutRecognition() async throws {
+    @Test(.tags(.timingSensitive)) func allOffSavesSeparateSRTFilesIncludingSilenceWithoutRecognition() async throws {
         let f = try await Fixture.make(phases: [.completed, .completed])
         defer { f.remove() }
         let q = f.queue, run = q.outputRun

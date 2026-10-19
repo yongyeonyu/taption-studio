@@ -271,6 +271,15 @@ item when its outcome is complete. Git retains completed history.
   already-baselined queue tests. They wait on the main actor or wall-clock
   budgets and starve under parallel load. `fullSourceExtractionFillsProducerOnceAndPersistsBundleAsset`
   (`.notAssembled`) fails intermittently on its own.
+- Done: 13 timing-sensitive tests carry `.tags(.timingSensitive)` and run in the
+  serial lane (`ios/Scripts/run_timing_sensitive_tests.sh`): 12/13 pass serially.
+  A parallel `TaptionTests` run that skips them passed: 8,040 Swift Testing
+  tests, 0 failures; XCTest 665, 0 failures (`ios/Reports/BUG005/full2.log`).
+  Left: `thirtyMinuteThousandSubtitleReorderKeepsEveryCueWithItsClip` misses its
+  4.167 ms p95 budget under machine load (4.24 ms at load 26, passed once idle);
+  re-measure on a quiet Mac, then decide whether the budget is a product
+  requirement. `fullSourceExtractionFillsProducerOnceAndPersistsBundleAsset` is
+  not a scheduling failure and stays open.
 - Close when each is either made independent of scheduling (injected clock or
   isolated actor) or moved to a documented serial lane, and a same-revision full
   parallel run reports zero failures outside an updated
