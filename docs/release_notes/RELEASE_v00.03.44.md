@@ -1,12 +1,18 @@
-# Taption 00.03.43 (348)
+# Taption 00.03.44 (349)
 
-- Release app version: `00.03.43`
-- Document version: `00.03.43-ios`
-- App build number: `348`
-- Request: 대표님 지시(2026-10-19) "워크트리 클린 및 메인 커밋 푸쉬 후 테스트 플라이트 빌드업". 347 위에 자동 언어 감지 보정(LANG019), 대기열 메뉴 활성화·설정 공유(QSET019), 삭제 선검사 속도(DEL019), 자막 편집기 터치 영역 확대(A11YT019)를 더한 TestFlight 후보. 342–347은 테스트 대상에서 제외하고 348을 쓴다.
+- Release app version: `00.03.44`
+- Document version: `00.03.44-ios`
+- App build number: `349`
+- Request: 대표님 지시(2026-10-19) "워크트리 클린. 메인 커밋 푸쉬 후 테스트플라이트 빌드업". 348 위에 리뷰 수정과 리팩토링 묶음(RFCTR019A1, 커밋 `62b6ad9ec`)과 단위 테스트 호스트 임시 폴더 정리(TMPFD019R9, 커밋 `1a7e73a9d`)를 더한 TestFlight 후보. 348은 이미 업로드됐으므로 349를 쓴다.
 - Candidate source: 커밋된 `main` HEAD(버전 컷 커밋). 이후 소스 변경은 다음 컷에서만 새 라벨을 얻는다.
 
 ## Changes
+
+- 348 대비(앱 동작 영향 가능): 파형 Metal drawable이 nil이면 프레젠테이션 세대당 한 번 재그리기, 준비 중 적응형 예산이 바뀌어 결과가 폐기되면 새 한도로 재준비, 앱 비활성 시 경계 드래그·선택 이동도(활성일 때만) 취소하고 스윕 허용 플래그 복구, burned 익스포트 실패·취소 시 임시 출력 폴더 삭제(실패한 익스포트의 `timing.json`도 함께 삭제), 하단 메뉴 상태 타이머가 교체된 타이머 핸들을 지우던 문제 수정.
+- 348 대비(동작 보존 리팩토링): 두 익스포트 렌더러의 열 제어 상태 기계를 `ExportThermalPacer`로, 파일명·짝수 크기 헬퍼를 `SubtitleExportFileNaming`으로 통합, 타임라인 `SegmentNode`·`DensityStripNode`를 별도 파일로 분리, 재생 진단 카운터를 `PlaybackSyncDiagnostics`로 이동, 중복 `directoryUsage`를 하나의 스캐너로 통합.
+- 348 대비(테스트 호스트 전용): 임시 폴더 UUID 스캔의 디렉터리 fd 누적 수정, 단위 테스트 호스트 시작 시 이전 실행의 `tmp` 잔여물 정리(앱 사용자·실기기에서는 동작하지 않음).
+
+### 348까지의 변경(유지)
 
 - 공개 이름 FINALiER, 아이콘 전용 하단 메뉴(설명 캡션·툴팁 제거), 글꼴 위계·간격·WCAG 대비 통일(UXD015H), 접근성 라벨·동작(CMP-023).
 - `.finalier` 원자 프로젝트 패키지 단일 정본(PKG015F504): iCloud 미다운로드 보호, 세대 스냅샷, 재연결/통합, 이름 변경 식별자 유지(REVIEW018 A1–A8).
@@ -26,8 +32,9 @@
 
 ## Evidence status
 
-- 소스/단위: 집중 테스트 107/107 통과(`ios/Reports/LANG019/all.xcresult`, 11개 스위트 실행 확인), A11YT 집중 222/222. 전체 회귀는 이 후보에서 재실행하지 않았고 마지막 r3은 신규 제품 실패 없음.
-- 빌드·아카이브·업로드·설치·readback은 `ios/Reports/REL018/result.md`(342)와 `ios/Reports/REL018/result.md`의 347 절에 각각 별개 사실로 기록한다.
+- 소스/단위(시뮬레이터 FINALiER iPad Pro 13): 전체 회귀 r11(`ios/Reports/UXD015H/full/r11.log`) XCTest 665개 실행 실패 0건, EMFILE 0건. Swift Testing 8053개 중 11개 실패: 3개는 기준선(`baseline-preexisting-failures.txt`), 7개는 r9/r10에도 나온 병렬 타이밍 테스트(직렬 r8에서는 통과), 1개(`fullSourceExtractionFillsProducerOnceAndPersistsBundleAsset`)는 변경 이전 r4에서도 실패. 추가·수정한 테스트는 모두 통과.
+- 파형 재시도·재준비·드래그 취소는 컴파일과 기존 스위트로만 확인했고 실기기에서 관찰하지 않았다.
+- 빌드·아카이브·업로드·설치·readback은 `ios/Reports/REL018/result.md`의 349 절에 각각 별개 사실로 기록한다.
 
 ## Candidate-specific unproved gates
 
