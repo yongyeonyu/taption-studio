@@ -1128,6 +1128,11 @@ struct SubtitleStylePopupView: View {
                     .padding(.horizontal, 2)
                     .padding(.vertical, 1)
                 }
+                // IPHN019A1: the swatch strip scrolls inside whatever width is
+                // left. Its ideal width (every swatch) used to widen the whole
+                // style column on iPhone, clipping the bold toggle and the
+                // shadow tab at the panel's right edge.
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
             }
         }
     }

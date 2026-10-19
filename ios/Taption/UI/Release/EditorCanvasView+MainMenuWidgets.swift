@@ -69,7 +69,10 @@ extension EditorCanvasView {
                     from: renderedSpecs,
                     topReservedHeight: topReservedHeight
                 ),
-                bottomMenuFrame: bottomMenuCanvasFrame
+                bottomMenuFrame: bottomMenuCanvasFrame,
+                buttonCount: PhoneTransportCompactActions.buttonCount(
+                    isExpanded: phoneToolsStore.isExpanded
+                )
             )
         }()
 
@@ -269,6 +272,7 @@ extension EditorCanvasView {
                 )
                 isPhoneMoreMenuPopupPresented = true
             },
+            onPhoneUndo: { _ = onUndoSubtitleEdit() },
             isPremiumActive: isPremiumActive,
             transportLiftAdjustment: playbackTransportLiftAdjustment,
             prospectiveTopTransportLiftAdjustment: prospectiveTopPlaybackTransportLiftAdjustment,

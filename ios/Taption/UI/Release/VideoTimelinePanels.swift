@@ -155,9 +155,13 @@ struct SubtitleSegmentsPanelView: View {
     @Environment(\.batchCaptionQueueCutExportPresentation) private var cutExportPresentation
     @Environment(\.batchCaptionQueueMode) private var isBatchCaptionQueueMode
     @Environment(\.playbackTransportFrames) private var playbackTransportFrames
+    @Environment(\.appUILocalization) private var appUILocalization
     /// Owner 07-29 control column reposition (zoom toolbar + special buttons).
     @ObservedObject private var repositionController = EditorWidgetRepositionController.shared
     @StateObject private var subtitleMoveModeCoordinator = SubtitleMoveModeCoordinator()
+    /// IPHN019A1 stage 2: the phone portrait key column folds away with the
+    /// collapsed editing tools and returns when they are expanded.
+    @ObservedObject private var phoneToolsStore = PhoneEditorToolsExpansionStore.shared
 
     private var isControlColumnRepositionActive: Bool {
         repositionController.isActive(.controlColumn)
@@ -267,6 +271,10 @@ struct SubtitleSegmentsPanelView: View {
                     && isPlaybackWidgetAtTop
                     && !putsTouchWidgetAboveTimeline
                     && !usesPhonePortraitRestructure
+                let foldsPhoneControlColumn = usesPhonePortraitRestructure
+                    && !phoneToolsStore.isExpanded
+                    && !context.isTimelineTextEditingOrPreservingKeyboard
+                    && !context.voiceScriptState.isActive
                 let usesLandscapeEditingControlColumn = !context.clipReorderModePresentation.isActive
                     && context.showsEmbeddedTouchControls
                     && VideoTimelineModePresentationPolicy.usesLandscapeEditingControlColumn(
@@ -333,6 +341,7 @@ struct SubtitleSegmentsPanelView: View {
                                 totalWidth: timelineContentWidth,
                                 showsControlColumn: !usesLandscapeEditingControlColumn
                                     && !context.clipReorderModePresentation.isActive
+                                    && !foldsPhoneControlColumn
                             )
                             // Portrait integrated edit mode lets the special
                             // control column extend downward over the timeline
@@ -368,7 +377,8 @@ struct SubtitleSegmentsPanelView: View {
                                 ),
                                 totalWidth: timelineContentWidth,
                                 showsControlColumn: !usesLandscapeEditingControlColumn
-                                    && !context.clipReorderModePresentation.isActive,
+                                    && !context.clipReorderModePresentation.isActive
+                                    && !foldsPhoneControlColumn,
                                 showsZoomToolbar: !showsPhoneZoomStrip
                             )
                         }
@@ -606,6 +616,35 @@ struct SubtitleSegmentsPanelView: View {
         viewportWidth: CGFloat,
         laneHeight: CGFloat
     ) -> some View {
+        ZStack(alignment: .trailing) {
+            phoneZoomIsland(viewportWidth: viewportWidth)
+                .frame(maxWidth: .infinity, alignment: .center)
+            // IPHN019A1 stage 2: the editing-tools toggle sits at the trailing
+            // end of the zoom lane, which stays visible in both states, so the
+            // transport pill keeps six buttons collapsed and its original nine
+            // on one row expanded.
+            SegmentToolButton(
+                systemName: phoneToolsStore.isExpanded ? "chevron.down.circle" : "ellipsis.circle",
+                accessibilityID: "button.video.phoneTools",
+                accessibilityLabel: appUILocalization.text(
+                    phoneToolsStore.isExpanded
+                        ? "Show fewer editing controls"
+                        : "Show all editing controls"
+                ),
+                size: PhoneTimelineZoomStripPresentation.controlHitTarget
+            ) {
+                withAnimation(.easeOut(duration: 0.18)) {
+                    phoneToolsStore.toggle()
+                }
+            }
+            .padding(.trailing, TaptionDesignMetrics.compactSpacing)
+        }
+        .frame(height: laneHeight)
+        // Same popup gating as the control column's zoom row.
+        .allowsHitTesting(!isTouchWidgetPopupPresented)
+    }
+
+    private func phoneZoomIsland(viewportWidth: CGFloat) -> some View {
         segmentToolButtons(
             viewportWidth: viewportWidth,
             buttonSize: PhoneTimelineZoomStripPresentation.controlHitTarget,
@@ -627,10 +666,6 @@ struct SubtitleSegmentsPanelView: View {
                         .stroke(editorInterfaceSettings.palette.cardBorder, lineWidth: 1)
                 )
         )
-        .frame(maxWidth: .infinity, alignment: .center)
-        .frame(height: laneHeight)
-        // Same popup gating as the control column's zoom row.
-        .allowsHitTesting(!isTouchWidgetPopupPresented)
     }
 
     private func updateZoom(

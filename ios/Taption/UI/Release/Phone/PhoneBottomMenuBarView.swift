@@ -28,6 +28,10 @@ struct PhoneBottomMenuBarView: View {
     let onStyle: () -> Void
     let onSTTRecognitionMenu: () -> Void
     var onMoreMenu: () -> Void = {}
+    /// IPHN019A1 stage 2: the collapsed iPhone pill's undo, the same action
+    /// as the trackpad key column's undo.
+    var onUndo: (() -> Void)? = nil
+    @ObservedObject private var phoneToolsStore = PhoneEditorToolsExpansionStore.shared
     var isVideoAnalysisRunning = false
     let isVoiceEnabled: Bool
     let showsVoiceMenu: Bool
@@ -101,7 +105,12 @@ struct PhoneBottomMenuBarView: View {
     var body: some View {
         GeometryReader { proxy in
             let compact = proxy.size.width < 520
-            let compactGeometry = PhoneTransportPillPlacement.compactGeometry(containerWidth: proxy.size.width)
+            let compactGeometry = PhoneTransportPillPlacement.compactGeometry(
+                containerWidth: proxy.size.width,
+                buttonCount: PhoneTransportCompactActions.buttonCount(
+                    isExpanded: phoneToolsStore.isExpanded
+                )
+            )
             let outerHorizontalInset: CGFloat = compact
                 ? compactGeometry.barInset : 28
             let tabRowHorizontalInset: CGFloat = compact ? 12 : 16
@@ -247,7 +256,9 @@ struct PhoneBottomMenuBarView: View {
                         onEraseSubtitleSegment: onEraseSubtitleSegment,
                         onEraserTargetChanged: onEraserTargetChanged,
                         shuttleGuidePlacement: usesTopPlaybackLane ? .below : .above,
-                        repositionPlan: repositionPlan
+                        repositionPlan: repositionPlan,
+                        phoneCompactActions: compact,
+                        onUndo: onUndo
                     )
                     // Floating content must not enlarge the bottom-menu lane.
                     .frame(width: transportReservedWidth, height: 0, alignment: .bottom)

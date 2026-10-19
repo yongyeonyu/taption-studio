@@ -569,6 +569,9 @@ struct EditorCanvasView: View {
     @State var isSubtitleStyleExportPopupPresented = false
     /// Phone Phase 1 (batch 2026-08-04 #10): 더보기 popup for the tab bar.
     @State var isPhoneMoreMenuPopupPresented = false
+    /// IPHN019A1 stage 2: the iPhone pill height (and so its lift) follows the
+    /// collapsed/expanded tools state.
+    @ObservedObject var phoneToolsStore = PhoneEditorToolsExpansionStore.shared
     /// The merged 자동 자막 menu (Auto Caption + VAD + 컷 분석 + 화자 인식).
     @State var isWhisperRecognitionPopupPresented = false
     /// Tab the merged menu opens on. The bottom-menu entry opens Auto Caption;

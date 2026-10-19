@@ -1,0 +1,17 @@
+import Combine
+import Foundation
+
+/// iPhone portrait (IPHN019A1 stage 2): whether the editor shows its full
+/// transport and the trackpad key column, or only the compact pill. One
+/// shared value so the pill and the key column always agree. It starts
+/// collapsed on every launch; nothing is persisted.
+@MainActor
+final class PhoneEditorToolsExpansionStore: ObservableObject {
+    static let shared = PhoneEditorToolsExpansionStore()
+
+    @Published var isExpanded = false
+
+    func toggle() {
+        isExpanded.toggle()
+    }
+}

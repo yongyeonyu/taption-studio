@@ -72,27 +72,32 @@ nonisolated enum PhoneTransportPillPlacement {
         let buttonSpacing: CGFloat
         let innerPadding: CGFloat
         let outerPadding: CGFloat
+        var buttonCount: Int = PlaybackShuttleGuideLayoutPolicy.transportButtonCount
 
         var intrinsicWidth: CGFloat {
-            CGFloat(PlaybackShuttleGuideLayoutPolicy.transportButtonCount) * compactTransportButtonSize
-                + CGFloat(PlaybackShuttleGuideLayoutPolicy.transportButtonCount - 1) * buttonSpacing
+            CGFloat(buttonCount) * compactTransportButtonSize
+                + CGFloat(max(0, buttonCount - 1)) * buttonSpacing
                 + (innerPadding + outerPadding) * 2
         }
     }
 
-    static func compactGeometry(containerWidth: CGFloat) -> CompactGeometry {
+    static func compactGeometry(
+        containerWidth: CGFloat,
+        buttonCount: Int = PlaybackShuttleGuideLayoutPolicy.transportButtonCount
+    ) -> CompactGeometry {
         let full = CompactGeometry(barInset: compactBarHorizontalInset,
                                    buttonSpacing: compactTransportButtonSpacing,
                                    innerPadding: PlaybackShuttleGuideLayoutPolicy.transportHorizontalPadding,
-                                   outerPadding: transportChromeOuterPadding)
+                                   outerPadding: transportChromeOuterPadding,
+                                   buttonCount: buttonCount)
         guard full.intrinsicWidth + full.barInset * 2 > containerWidth else { return full }
         let rowWidth = max(0, containerWidth - 8)
-        let buttonsWidth = CGFloat(PlaybackShuttleGuideLayoutPolicy.transportButtonCount)
-            * compactTransportButtonSize
+        let buttonsWidth = CGFloat(buttonCount) * compactTransportButtonSize
         return CompactGeometry(barInset: 4,
                                buttonSpacing: min(compactTransportButtonSpacing,
-                                                  max(0, (rowWidth - buttonsWidth) / 8)),
-                               innerPadding: 0, outerPadding: 0)
+                                                  max(0, (rowWidth - buttonsWidth) / CGFloat(max(1, buttonCount - 1)))),
+                               innerPadding: 0, outerPadding: 0,
+                               buttonCount: buttonCount)
     }
     /// `PhoneBottomMenuBarView` insets its content by this from the bar's
     /// bottom edge before any lift applies (compact and expanded share it).
@@ -117,14 +122,15 @@ nonisolated enum PhoneTransportPillPlacement {
     /// the legacy lane placement.
     static func compactPillFrame(
         waveformFrame: CGRect?,
-        bottomMenuFrame: CGRect?
+        bottomMenuFrame: CGRect?,
+        buttonCount: Int = PlaybackShuttleGuideLayoutPolicy.transportButtonCount
     ) -> CGRect? {
         guard let waveformFrame, bottomMenuFrame != nil else { return nil }
-        let geometry = compactGeometry(containerWidth: waveformFrame.width)
+        let geometry = compactGeometry(containerWidth: waveformFrame.width, buttonCount: buttonCount)
         let width = min(geometry.intrinsicWidth - geometry.outerPadding * 2,
                         max(0, waveformFrame.width - (geometry.barInset + geometry.outerPadding) * 2))
         let buttons = PhoneTransportButtonFlowLayoutPolicy.arrange(
-            buttonCount: PlaybackShuttleGuideLayoutPolicy.transportButtonCount,
+            buttonCount: buttonCount,
             buttonSize: CGSize(width: compactTransportButtonSize, height: compactTransportButtonSize),
             spacing: geometry.buttonSpacing,
             availableWidth: width - geometry.innerPadding * 2
@@ -146,16 +152,33 @@ nonisolated enum PhoneTransportPillPlacement {
     /// lane path.
     static func transportLift(
         waveformFrame: CGRect?,
-        bottomMenuFrame: CGRect?
+        bottomMenuFrame: CGRect?,
+        buttonCount: Int = PlaybackShuttleGuideLayoutPolicy.transportButtonCount
     ) -> CGFloat? {
         guard let pillFrame = compactPillFrame(
             waveformFrame: waveformFrame,
-            bottomMenuFrame: bottomMenuFrame
+            bottomMenuFrame: bottomMenuFrame,
+            buttonCount: buttonCount
         ), let bottomMenuFrame else { return nil }
         let restingVisiblePillBottomY = bottomMenuFrame.maxY
             - barBottomContentInset
             - transportChromeOuterPadding
         return max(0, restingVisiblePillBottomY - pillFrame.maxY)
+    }
+}
+
+/// IPHN019A1 stage 2: on iPhone portrait the transport pill starts collapsed
+/// to previous frame, split, play, pencil, next frame and undo, plus the
+/// toggle that expands it back to all nine transport buttons (and shows the
+/// trackpad key column again). Every action stays reachable when expanded.
+nonisolated enum PhoneTransportCompactActions {
+    static let collapsedButtonCount = 6
+    static var expandedButtonCount: Int {
+        PlaybackShuttleGuideLayoutPolicy.transportButtonCount
+    }
+
+    static func buttonCount(isExpanded: Bool) -> Int {
+        isExpanded ? expandedButtonCount : collapsedButtonCount
     }
 }
 

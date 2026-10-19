@@ -272,6 +272,8 @@
 "Microphone" = "Microphone";
 "derived_specialbuttoncatalog_210_39fc7212" = "Undo";
 "Undo" = "Undo";
+"Show all editing controls" = "Show all editing controls";
+"Show fewer editing controls" = "Show fewer editing controls";
 "derived_specialbuttoncatalog_212_471b94d4" = "Redo";
 "Redo" = "Redo";
 "undo_available_count_accessibility_value" = "Undo available: {count}";

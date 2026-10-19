@@ -249,6 +249,8 @@ struct BottomMenuBarView: View {
     /// Phone Phase 1 (batch 2026-08-04 #10): opens the 더보기 popup that
     /// absorbed the retired video-overlay hamburger. Unused on iPad.
     var onPhoneMoreMenu: () -> Void = {}
+    /// IPHN019A1 stage 2: undo for the collapsed iPhone transport pill.
+    var onPhoneUndo: (() -> Void)? = nil
     let isPremiumActive: Bool
     let transportLiftAdjustment: CGFloat
     /// Owner 07-29 reposition guide: the lift the TOP lane would use regardless
@@ -337,6 +339,7 @@ struct BottomMenuBarView: View {
                     onStyle: onStyle,
                     onSTTRecognitionMenu: onSTTRecognitionMenu,
                     onMoreMenu: onPhoneMoreMenu,
+                    onUndo: onPhoneUndo,
                     isVideoAnalysisRunning: isVideoAnalysisRunning,
                     isVoiceEnabled: isVoiceEnabled,
                     showsVoiceMenu: showsVoiceMenu,
@@ -2084,6 +2087,13 @@ struct FooterVideoTransportControlsView: View {
     /// instance — the landscape edit-mode transport passes nothing, so edit mode
     /// keeps its keyboard-edge placement untouched.
     var repositionPlan: WidgetRepositionDragPlan? = nil
+    /// IPHN019A1 stage 2: the iPhone portrait pill. Collapsed it keeps
+    /// previous frame, split, play, pencil, next frame and undo plus the
+    /// expand toggle; expanded it shows every transport button again. iPad
+    /// and landscape callers leave this off and see the full transport.
+    var phoneCompactActions = false
+    var onUndo: (() -> Void)? = nil
+    @ObservedObject private var phoneToolsStore = PhoneEditorToolsExpansionStore.shared
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.displayScale) private var displayScale
@@ -2098,6 +2108,10 @@ struct FooterVideoTransportControlsView: View {
     private var eraseTarget: TimelineSliceEditTarget {
         get { eraseTargetOverride ?? editorInterfaceSettings.playheadEraserTarget }
         nonmutating set { eraseTargetOverride = newValue }
+    }
+
+    private var showsFullTransport: Bool {
+        !phoneCompactActions || phoneToolsStore.isExpanded
     }
 
     private var isRepositionActive: Bool {
@@ -2173,18 +2187,20 @@ struct FooterVideoTransportControlsView: View {
 
     var body: some View {
         buttonLayout {
-            VideoTransportButton(
-                title: "<<",
-                symbolName: "backward.fill",
-                accessibilityID: "button.video.prevCut",
-                isEnabled: isVideoLoaded,
-                accentColor: editorInterfaceSettings.palette.playbackJumpInk,
-                showsAccent: true,
-                size: resolvedButtonSize,
-                iconFontSize: iconFontSize,
-                iconScale: 0.62,
-                action: onJumpBackward
-            )
+            if showsFullTransport {
+                VideoTransportButton(
+                    title: "<<",
+                    symbolName: "backward.fill",
+                    accessibilityID: "button.video.prevCut",
+                    isEnabled: isVideoLoaded,
+                    accentColor: editorInterfaceSettings.palette.playbackJumpInk,
+                    showsAccent: true,
+                    size: resolvedButtonSize,
+                    iconFontSize: iconFontSize,
+                    iconScale: 0.62,
+                    action: onJumpBackward
+                )
+            }
             VideoTransportButton(
                 title: "<",
                 symbolName: "chevron.left",
@@ -2219,32 +2235,34 @@ struct FooterVideoTransportControlsView: View {
                 longPressToggle: onToggleSliceTarget,
                 action: onSlice
             )
-            VideoTransportButton(
-                title: appUILocalization.text(AppUIStrings.videoTransportEraserMenuTitle),
-                symbolName: nil,
-                accessibilityID: "button.video.erase",
-                isEnabled: eraseTarget == .clip
-                    ? isEraseClipActionEnabled
-                    : isEraseSubtitleActionEnabled,
-                showsAccent: true,
-                eraserTarget: eraseTarget,
-                size: resolvedButtonSize,
-                iconFontSize: iconFontSize,
-                iconScale: 0.64,
-                longPressToggle: {
-                    let nextTarget = eraseTarget.toggled
-                    eraseTarget = nextTarget
-                    onEraserTargetChanged?(nextTarget)
-                },
-                action: {
-                    switch eraseTarget {
-                    case .clip:
-                        onEraseClipSegment?()
-                    case .subtitle:
-                        onEraseSubtitleSegment?()
+            if showsFullTransport {
+                VideoTransportButton(
+                    title: appUILocalization.text(AppUIStrings.videoTransportEraserMenuTitle),
+                    symbolName: nil,
+                    accessibilityID: "button.video.erase",
+                    isEnabled: eraseTarget == .clip
+                        ? isEraseClipActionEnabled
+                        : isEraseSubtitleActionEnabled,
+                    showsAccent: true,
+                    eraserTarget: eraseTarget,
+                    size: resolvedButtonSize,
+                    iconFontSize: iconFontSize,
+                    iconScale: 0.64,
+                    longPressToggle: {
+                        let nextTarget = eraseTarget.toggled
+                        eraseTarget = nextTarget
+                        onEraserTargetChanged?(nextTarget)
+                    },
+                    action: {
+                        switch eraseTarget {
+                        case .clip:
+                            onEraseClipSegment?()
+                        case .subtitle:
+                            onEraseSubtitleSegment?()
+                        }
                     }
-                }
-            )
+                )
+            }
             VideoTransportButton(
                 title: isPlaying ? "||" : "▶",
                 symbolName: isPlaying ? "pause.fill" : "play.fill",
@@ -2267,20 +2285,22 @@ struct FooterVideoTransportControlsView: View {
                 longPressToggle: knobModeStore.cyclePlaybackSearchMode,
                 action: onTogglePlayback
             )
-            VideoTransportButton(
-                title: "I",
-                symbolName: nil,
-                accessibilityID: "button.video.tabTiming",
-                isEnabled: isVideoLoaded,
-                firesActionOnTouchDown: true,
-                showsTabTimingIcon: true,
-                showsAccent: false,
-                inactiveIconColor: editorInterfaceSettings.palette.playbackAlignHereInk,
-                size: resolvedButtonSize,
-                iconFontSize: iconFontSize,
-                iconScale: 0.72,
-                action: onTabTiming
-            )
+            if showsFullTransport {
+                VideoTransportButton(
+                    title: "I",
+                    symbolName: nil,
+                    accessibilityID: "button.video.tabTiming",
+                    isEnabled: isVideoLoaded,
+                    firesActionOnTouchDown: true,
+                    showsTabTimingIcon: true,
+                    showsAccent: false,
+                    inactiveIconColor: editorInterfaceSettings.palette.playbackAlignHereInk,
+                    size: resolvedButtonSize,
+                    iconFontSize: iconFontSize,
+                    iconScale: 0.72,
+                    action: onTabTiming
+                )
+            }
             VideoTransportButton(
                 title: "✎",
                 // WCAG 1.4.1: the mode is not colour-only; edit mode swaps the
@@ -2332,18 +2352,34 @@ struct FooterVideoTransportControlsView: View {
                 longPressAction: onStepForwardFrame,
                 action: onStepForwardFrame
             )
-            VideoTransportButton(
-                title: ">>",
-                symbolName: "forward.fill",
-                accessibilityID: "button.video.nextCut",
-                isEnabled: isVideoLoaded,
-                accentColor: editorInterfaceSettings.palette.playbackJumpInk,
-                showsAccent: true,
-                size: resolvedButtonSize,
-                iconFontSize: iconFontSize,
-                iconScale: 0.62,
-                action: onJumpForward
-            )
+            if showsFullTransport {
+                VideoTransportButton(
+                    title: ">>",
+                    symbolName: "forward.fill",
+                    accessibilityID: "button.video.nextCut",
+                    isEnabled: isVideoLoaded,
+                    accentColor: editorInterfaceSettings.palette.playbackJumpInk,
+                    showsAccent: true,
+                    size: resolvedButtonSize,
+                    iconFontSize: iconFontSize,
+                    iconScale: 0.62,
+                    action: onJumpForward
+                )
+            }
+            if phoneCompactActions, !phoneToolsStore.isExpanded, let onUndo {
+                VideoTransportButton(
+                    title: appUILocalization.text("Undo"),
+                    symbolName: "arrow.uturn.backward",
+                    accessibilityID: "button.video.undo",
+                    isEnabled: isVideoLoaded,
+                    inactiveIconColor: editorInterfaceSettings.palette.playbackStepInk,
+                    size: resolvedButtonSize,
+                    iconFontSize: iconFontSize,
+                    iconScale: 0.62,
+                    action: onUndo
+                )
+                .accessibilityLabel(appUILocalization.text("Undo"))
+            }
         }
         .gesture(
             VideoTransportTouchLifecycleGesture { phase, _, _ in
