@@ -35,11 +35,11 @@
 - 소스/단위(시뮬레이터 FINALiER iPad Pro 13): 전체 회귀 r11(`ios/Reports/UXD015H/full/r11.log`) XCTest 665개 실행 실패 0건, EMFILE 0건. Swift Testing 8053개 중 11개 실패: 3개는 기준선(`baseline-preexisting-failures.txt`), 7개는 r9/r10에도 나온 병렬 타이밍 테스트(직렬 r8에서는 통과), 1개(`fullSourceExtractionFillsProducerOnceAndPersistsBundleAsset`)는 변경 이전 r4에서도 실패. 추가·수정한 테스트는 모두 통과.
 - 파형 재시도·재준비·드래그 취소는 컴파일과 기존 스위트로만 확인했고 실기기에서 관찰하지 않았다.
 - 빌드·아카이브·업로드·설치·readback은 `ios/Reports/REL018/result.md`의 349 절에 각각 별개 사실로 기록한다.
+- 실기기(iPad Pro 12.9 6세대, iPadOS 27.0.1, 2026-10-19): 349 개발용 내보내기 설치·실행 성공, 설치 목록 `FINALiER 00.03.44 (349)`, IPA 출처 a275cc589(-dirty 없음). 앱 컨테이너 목록에서 Documents에는 `project`와 숨김 휴지통만 있고 Avatars·huggingface는 Application Support에만 있음(데이터 이동 확인). Device Hub 조작으로 대기열 항목을 편집기로 연 뒤 자동 자막 메뉴의 다섯 탭과 "모두 시작"이 활성임을 확인(QSET019). 증거: `handoff/00.03.44-349-20261019T1133Z/`.
 
 ## Candidate-specific unproved gates
 
-- 실기기 데이터 이동(Avatars/huggingface)은 시뮬레이터 단위 테스트만 통과했고 실제 iPad 데이터 이동은 설치 후 확인 필요.
-
+- 349 실기기 관찰: 자동 언어 감지를 349로 새로 분석한 한국어+영어 용어 영상에서 확인(기존 항목은 349 설치 전 생성), 자막 편집기 터치 영역, 파형 drawable 재시도·예산 변경 재준비, 경계 드래그 중 앱 전환 시 미리보기 취소.
 - 실기기: 발열 `.critical` 거동, 메모리 경고 자동 재개, VoiceOver·Switch Control, 하드웨어 키보드·Pencil, iCloud 플레이스홀더 동작, XCUITest 스모크(하네스 수정 후 재실행 필요).
 - 구형 `.aissproj`/네이티브 FCPXML 프로젝트는 열리지 않는다(구형 호환 없음, 대표님 결정). 기존 구형 그룹 프로젝트는 대표님이 iPad에서 삭제함.
 - 도움말 가이드 캡처 64단계 미완(공개 빌드 숨김).
