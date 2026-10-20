@@ -103,6 +103,14 @@ source. Those Git actions still require explicit owner authorization.
   session logs. Close only the behavior those observations actually demonstrate.
   Distinguish Device Hub interactions from the owner's direct finger, trackpad
   or listening observations.
+- Physical devices are shared with other sessions: read `/tmp/device-queue.md`
+  and add your own line before use, install over the existing app only, and close
+  the line afterwards. Never stop, reboot or delete apps on a device another
+  session is using.
+- Device Hub clicks can stop reaching the app without any error. After every
+  step confirm the effect with a `devicectl device capture screenshot` of the
+  device, not the mirror; when two attempts change nothing, stop, record the
+  input blocker and leave the touch gate unproved.
 
 ## Execute only requested gates
 

@@ -304,7 +304,7 @@ item when its outcome is complete. Git retains completed history.
   `explicitProjectSaveTask`, `taptionProjectExportTask`) may be left running on
   purpose so a save finishes. Prove a leak with a deallocation test per task
   before cancelling any.
-- Fixed for the batch worker (2026-10-20, uncommitted): a released
+- Fixed for the batch worker (2026-10-20, commit `5de6939e7`): a released
   `ContentViewModel` outlived its combined auto-caption run because the run task's
   `guard let self` retains it and `deinit` never runs. `BatchCaptionQueueProcessingAdapter`
   now stops the worker run in its own `deinit`.
@@ -369,10 +369,21 @@ unless the owner explicitly changes priority. Every new feature must first satis
 
 ### FEAT-002 — iPhone portrait editing restructure
 
-- After the stable candidate, evaluate the approved compact layout: direct
-  timeline scrub/pinch, consolidated transport/tool pill, subtitle-list bottom
-  sheet, compact tab bar, inline zoom controls and video-corner volume. Keep
-  every existing feature reachable and keep iPad behavior unchanged.
+- Landed in source (IPHN019A1, commits `e953c237f`, `11db542be`, `72c19b96e`,
+  `0e1a8118d`; iPad and landscape unchanged): phone bottom sheets, collapsible
+  six/nine-button transport pill with the key column always visible, pill
+  anchored above the touch widget, three guaranteed subtitle rows plus a
+  preview-height handle (one row per step), centered preview that runs through
+  the status-bar strip with the top rail floating over it, smaller time tags,
+  save/export/undo/redo tab icons raised above the home-indicator gestures,
+  compact zoom strip in the touch-widget corner, splash logo at wordmark height.
+- Still open: physical iPhone proof of all of it (the iPhone 11 Pro has the
+  `0e1a8118d` development build but touch input did not reach the app; the
+  stage 4 screens were only observed in the iPhone 17 simulator), VoiceOver and
+  touch-target review, other iPhone sizes, keyboard-editing layout with the
+  handle and extended editor, landscape, the subtitle list as a three-detent
+  sheet, direct timeline pinch, and the Help guide captions/diagrams that
+  describe the old key column and transport row.
 - Define a reviewed iPad/iPhone role matrix before hiding or simplifying any
   advanced surface. Project data, edit meaning and reopen/export results remain
   identical; changing the current shared-public-behavior contract requires

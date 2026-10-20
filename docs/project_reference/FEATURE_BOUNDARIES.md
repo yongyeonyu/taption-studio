@@ -2613,3 +2613,22 @@ requires the same owner. Each extraction remains its own reviewed change.
   step, ENOSPC, EIO, cancel, partial iCloud arrival, sibling heads, newer
   schema), the app-level suites named in the impact map, and physical
   Files/iCloud/external-media/UTType checks; none substitutes for another.
+
+## iPhone portrait editor state boundary (`IPHN019A1`)
+
+- Two session-only states exist and nothing else is new:
+  `UX/Release/PhoneEditorToolsExpansionStore.swift` (collapsed/expanded transport
+  pill; the key column no longer depends on it) and
+  `UX/Release/PhoneSubtitleRowsStore.swift` (extra subtitle rows, 0...6, set by
+  the preview-height handle). Neither is persisted, neither is read by an iPad
+  or landscape layout, and neither belongs in `ContentViewModel`.
+- Geometry is pure and testable: the frame math lives in
+  `EditorWidgetLayoutBuilder.makePhonePortraitLayout(for:extraSubtitleRows:topBleed:)`
+  and `PhoneTransportPillPlacement`; views only read measured frames. The
+  preview takes exactly the status-bar bleed so every widget below keeps its
+  screen position, and the pill is anchored from the measured touch-widget
+  height plus the bar top and the window's home-indicator inset.
+- Document data, edit meaning, undo and save semantics are untouched; the new
+  tab icons call the existing save, export, undo and redo actions.
+- Proof: the layout and pill suites in CODEMAP, then physical iPhone
+  observation (not yet done for stage 4).
