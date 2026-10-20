@@ -453,6 +453,10 @@ struct PlayheadUnifiedOverlayView: View {
     let rulerHeight: CGFloat
     let isPlaying: Bool
     let placementDiagnostics: PlayheadPlacementTransactionDiagnostics
+    /// Top-aligns both readouts on the lane top (iPhone portrait) instead of
+    /// centering them on the ruler, which pushed half of the taller badge up
+    /// into the transport pill.
+    var hangsBelowLaneTop = false
     let onTapTimeFrame: (() -> Void)?
 
     @State private var measuredTimeWidth: CGFloat = PlayheadUnifiedOverlayPlacementPolicy.fallbackTimeWidgetMeasuredWidth
@@ -486,7 +490,7 @@ struct PlayheadUnifiedOverlayView: View {
                             }
                         }
                         .frame(minWidth: placement.timeWidth, alignment: .leading)
-                        .frame(height: rulerHeight, alignment: .center)
+                        .frame(height: rulerHeight, alignment: hangsBelowLaneTop ? .top : .center)
                         .offset(x: placement.timeX)
                     }
 
@@ -497,11 +501,12 @@ struct PlayheadUnifiedOverlayView: View {
                             }
                         }
                         .frame(minWidth: placement.subtitleWidth, alignment: .leading)
-                        .frame(minHeight: rulerHeight, alignment: .center)
+                        .frame(minHeight: rulerHeight, alignment: hangsBelowLaneTop ? .top : .center)
                         .offset(x: placement.subtitleX)
                     }
                 }
                 .frame(minHeight: rulerHeight)
+                .offset(y: hangsBelowLaneTop ? laneHangOffset : 0)
                 .onAppear {
                     recordTimeFrameWidgetPlacementDiagnosticIfNeeded(
                         placement: placement,
@@ -518,6 +523,13 @@ struct PlayheadUnifiedOverlayView: View {
                 }
             }
         }
+    }
+
+    /// The ruler's upper band above the second marks stays empty; the phone
+    /// transport pill ends there, so the readouts start just below it.
+    private var laneHangOffset: CGFloat {
+        rulerHeight * TimelineWaveformPlayheadMetrics.rulerSecondMarkTopY
+            / TimelineWaveformPlayheadMetrics.rulerHeight + 2
     }
 
     private func recordTimeFrameWidgetPlacementDiagnosticIfNeeded(

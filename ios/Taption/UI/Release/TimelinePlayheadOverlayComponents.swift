@@ -414,6 +414,10 @@ struct TimelinePlayheadOverlayView: View {
     /// and subtitle-preview widgets are suppressed so they cannot cover it
     /// (this overlay always draws above the widget host).
     var hidesPlayheadWidgets = false
+    /// IPHN019A1 stage 3: on the iPhone portrait layout the transport pill
+    /// sits directly above the waveform lane, so the time/frame badge and the
+    /// subtitle bubble hang down from the lane top instead of straddling it.
+    var hangsWidgetsBelowLaneTop = false
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @State private var livePlaybackPosition: (currentTime: TimeInterval, currentFrame: Int)?
@@ -530,6 +534,7 @@ struct TimelinePlayheadOverlayView: View {
                             ),
                             isPlaying: isPlaying,
                             placementDiagnostics: placementDiagnostics,
+                            hangsBelowLaneTop: hangsWidgetsBelowLaneTop,
                             onTapTimeFrame: onRequestFrameJump
                         )
                         .offset(x: 0, y: waveformWidgetFrame.minY)
@@ -932,6 +937,7 @@ private struct TimelinePlayheadLocalizedUnifiedOverlayView: View {
     let rulerHeight: CGFloat
     let isPlaying: Bool
     let placementDiagnostics: PlayheadPlacementTransactionDiagnostics
+    let hangsBelowLaneTop: Bool
     let onTapTimeFrame: (() -> Void)?
 
     @State private var localizedActiveSubtitleText: String?
@@ -948,6 +954,7 @@ private struct TimelinePlayheadLocalizedUnifiedOverlayView: View {
             rulerHeight: rulerHeight,
             isPlaying: isPlaying,
             placementDiagnostics: placementDiagnostics,
+            hangsBelowLaneTop: hangsBelowLaneTop,
             onTapTimeFrame: onTapTimeFrame
         )
         .onReceive(PlaybackActiveSubtitleVisualTransactionBus.publisher) { transaction in

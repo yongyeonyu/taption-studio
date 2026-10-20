@@ -1193,7 +1193,12 @@ struct EditorCanvasView: View {
                             waveformWidgetFrame: waveformWidgetFrame,
                             subtitleSegmentsWidgetFrame: subtitleSegmentsWidgetFrame,
                             bottomMenuWidgetFrame: bottomMenuWidgetFrame,
-                            containerHeight: proxy.size.height
+                            containerHeight: proxy.size.height,
+                            anchorsPhoneTransportPill: !clipReorderModePresentation.isActive
+                                && PhoneTransportPillPlacement.isActive(
+                                    isPhoneIdiom: UIDevice.current.userInterfaceIdiom == .phone,
+                                    editorUIMode: editorUIMode
+                                )
                         )
                     }
                 }

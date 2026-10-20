@@ -6,7 +6,8 @@ extension EditorCanvasView {
         waveformWidgetFrame: CGRect?,
         subtitleSegmentsWidgetFrame: CGRect?,
         bottomMenuWidgetFrame: CGRect?,
-        containerHeight: CGFloat
+        containerHeight: CGFloat,
+        anchorsPhoneTransportPill: Bool = false
     ) -> some View {
         ZStack(alignment: .topLeading) {
             if let waveformWidgetFrame,
@@ -115,7 +116,8 @@ extension EditorCanvasView {
                     onRequestFrameJump: requestVideoFrameJump,
                     onPlayheadKnobLongPress: presentPlayheadKnobActionPopup,
                     waveformVerticalScale: waveformOverlayVerticalScale,
-                    hidesPlayheadWidgets: isVideoCanvasSettingsPopoverPresented
+                    hidesPlayheadWidgets: isVideoCanvasSettingsPopoverPresented,
+                    hangsWidgetsBelowLaneTop: anchorsPhoneTransportPill
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .zIndex(80)
