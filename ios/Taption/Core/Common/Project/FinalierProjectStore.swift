@@ -536,16 +536,48 @@ nonisolated enum FinalierProjectStore {
     /// Seeds the working set of a project saved under a new location from the
     /// project it was edited as (Save As / first managed save of an imported
     /// session). No-op when the source has no working set.
-    static func adoptWorkingSet(from sourceURL: URL, to destinationURL: URL) {
+    /// Returns false when seeding failed; the destination's existing working set
+    /// is then left exactly as it was (copy is staged beside it, then swapped).
+    @discardableResult
+    static func adoptWorkingSet(from sourceURL: URL, to destinationURL: URL) -> Bool {
         let fileManager = FileManager.default
         let source = FinalierProjectPaths.workingDirectory(for: sourceURL)
         let destination = FinalierProjectPaths.workingDirectory(for: destinationURL)
-        guard source != destination, fileManager.fileExists(atPath: source.path) else { return }
-        try? fileManager.createDirectory(
-            at: destination.deletingLastPathComponent(), withIntermediateDirectories: true
+        guard source != destination, fileManager.fileExists(atPath: source.path) else { return true }
+        return replaceDirectory(at: destination, withCopyOf: source, fileManager: fileManager)
+    }
+
+    /// Copies `source` beside `destination`, then swaps; on any failure the
+    /// existing destination is left exactly as it was.
+    static func replaceDirectory(
+        at destination: URL,
+        withCopyOf source: URL,
+        fileManager: FileManager
+    ) -> Bool {
+        let parent = destination.deletingLastPathComponent()
+        let staging = parent.appendingPathComponent(
+            ".\(destination.lastPathComponent).adopt-\(UUID().uuidString)", isDirectory: true
         )
-        try? fileManager.removeItem(at: destination)
-        try? fileManager.copyItem(at: source, to: destination)
+        do {
+            try fileManager.createDirectory(at: parent, withIntermediateDirectories: true)
+            try fileManager.copyItem(at: source, to: staging)
+            let previous = parent.appendingPathComponent(
+                ".\(destination.lastPathComponent).old-\(UUID().uuidString)", isDirectory: true
+            )
+            let hadPrevious = fileManager.fileExists(atPath: destination.path)
+            if hadPrevious { try fileManager.moveItem(at: destination, to: previous) }
+            do {
+                try fileManager.moveItem(at: staging, to: destination)
+            } catch {
+                if hadPrevious { try? fileManager.moveItem(at: previous, to: destination) }
+                throw error
+            }
+            if hadPrevious { try? fileManager.removeItem(at: previous) }
+            return true
+        } catch {
+            try? fileManager.removeItem(at: staging)
+            return false
+        }
     }
 
     // MARK: Light, read-only metadata

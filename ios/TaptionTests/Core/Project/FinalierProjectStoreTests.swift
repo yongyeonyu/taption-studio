@@ -712,3 +712,47 @@ struct FinalierProjectStoreTests {
         return state
     }
 }
+
+/// RVW020M1: Save As seeding must never destroy the destination's working set
+/// when the copy fails.
+private final class CopyFailingFileManager: FileManager, @unchecked Sendable {
+    override func copyItem(at srcURL: URL, to dstURL: URL) throws {
+        throw CocoaError(.fileWriteOutOfSpace)
+    }
+}
+
+struct FinalierWorkingSetAdoptionTests {
+    private func makeDirectory(_ name: String, file: String) throws -> URL {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("adopt-\(UUID().uuidString)", isDirectory: true)
+        let dir = root.appendingPathComponent(name, isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try Data(file.utf8).write(to: dir.appendingPathComponent("marker.txt"))
+        return dir
+    }
+
+    @Test func replaceDirectorySwapsInTheCopyAndLeavesNoStaging() throws {
+        let source = try makeDirectory("source", file: "new")
+        let destination = try makeDirectory("destination", file: "old")
+        defer { try? FileManager.default.removeItem(at: destination.deletingLastPathComponent()) }
+        defer { try? FileManager.default.removeItem(at: source.deletingLastPathComponent()) }
+        #expect(FinalierProjectStore.replaceDirectory(at: destination, withCopyOf: source, fileManager: .default))
+        let text = try String(contentsOf: destination.appendingPathComponent("marker.txt"), encoding: .utf8)
+        #expect(text == "new")
+        let siblings = try FileManager.default.contentsOfDirectory(atPath: destination.deletingLastPathComponent().path)
+        #expect(siblings == ["destination"])
+    }
+
+    @Test func failedCopyKeepsTheExistingDestination() throws {
+        let source = try makeDirectory("source", file: "new")
+        let destination = try makeDirectory("destination", file: "old")
+        defer { try? FileManager.default.removeItem(at: destination.deletingLastPathComponent()) }
+        defer { try? FileManager.default.removeItem(at: source.deletingLastPathComponent()) }
+        let ok = FinalierProjectStore.replaceDirectory(
+            at: destination, withCopyOf: source, fileManager: CopyFailingFileManager()
+        )
+        #expect(!ok)
+        let text = try String(contentsOf: destination.appendingPathComponent("marker.txt"), encoding: .utf8)
+        #expect(text == "old")
+    }
+}
