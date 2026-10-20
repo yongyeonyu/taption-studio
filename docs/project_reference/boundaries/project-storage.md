@@ -1,0 +1,383 @@
+# Project, storage and file boundaries
+
+FINALiER package, project settings, Files-visible storage, temp/cache routing, queue traces and problem reports. Part of the [feature ownership contract](../FEATURE_BOUNDARIES.md);
+sections are moved verbatim from that file.
+
+## Files-visible storage and external SRT preview
+
+- `Core/Common/Utilities/TaptionFileStorageLayout.swift` owns launch-time migration
+  of the known model roots from public Documents to private Application Support.
+  Same-volume moves retain bytes; conflicts are archived without replacement,
+  failures leave unmoved input for retry. Unknown user documents and recovery
+  projects outside `project` are not classified by their names or relocated.
+- The same owner moves `Documents/Avatars` to `Application Support/Avatars` and
+  `Documents/huggingface` to `Application Support/huggingface` (owner request
+  2026-10-19: app-internal data is not a user document). It alone may name the
+  old Documents locations; `avatarsRootURL`/`huggingFaceRootURL` are the only
+  path sources. Avatar collisions archive under
+  `TaptionAvatarReferences/Legacy/Conflicts`, Hub collisions under
+  `huggingface/.legacy-conflicts`. The Hub cache is excluded from backup; avatar
+  sheets are user-authored and stay in backup.
+- `SpeakerAvatarImageSheetStore` keeps user-authored Talking/Expression sheets and
+  Templates under private `Application Support/Avatars` (not visible in Files);
+  the in-app importer is the user route. Bundled references, previous BuiltIn
+  copies and the migration receipt reside in private Application Support.
+  Imported-pack/project identities and their existing private pack store remain
+  unchanged. Deleting the user workspace cannot delete bundled avatars.
+- Whisper menu and recognition lifecycle adapters, and the diarization model
+  installer share private model roots. Existing model validation and deletion
+  owners retain their responsibilities; Documents is a legacy read/migration path.
+  `SpeechRuntimeDecoder` always hands WhisperKit the private Hub tokenizer folder
+  (`Application Support/huggingface`); WhisperKit's own `Documents/huggingface`
+  default is never reached. `TaptionGeneratedDocumentStore` reserves `Avatars`
+  and `huggingface` names so cleanup never classifies a pending-migration root.
+  Focused proof: `TaptionFileStorageLayoutTests`,
+  `TaptionPrivateStorageSourceContractTests`.
+- `Core/Common/SRT/SRTDocumentPreview.swift` owns a bounded, coordinated, scoped
+  read-only SRT snapshot. `UI/Release/Features/SRTDocumentPreview/` owns loading,
+  cancellation, stale-completion rejection and themed presentation. ContentView
+  only routes external file URLs and blocks editor input while the preview is
+  presented. External preview clears a pending UI-copy translation prompt; its
+  presence prevents a new automatic prompt from covering the document. Preview
+  never invokes editor import, undo or save.
+- The SRT-only decoder in `SRTDocumentPreview.swift` owns BOM/UTF-8 and strict
+  CP949/EUC-KR/Windows-1252 selection for both preview and import. The import
+  bridge validates the complete cue and sidecar snapshot before changing the
+  selected file, project subtitles, style, autosave or Undo state. General text
+  import keeps its existing decoding route.
+- Info.plist imports the existing SubRip interchange type and registers Taption
+  as a Viewer with Default handler rank. iPadOS chooses the active handler; an
+  app cannot overwrite another app's or the user's association preference.
+- Storage migration and SRT tests prove bytes/encoding/input limits; Files and
+  real external-provider association are separate physical behavior gates.
+
+## Transcript, QC report and WebVTT import
+
+- `Core/Common/Transcript/TranscriptFormatter.swift` owns display-only TXT /
+  Markdown transcript text (gap and blank cues skipped, per-line speaker runs,
+  optional timecodes, same-speaker merging). `QCReportFormatter.swift` owns the
+  read-only QC CSV / text rows built from the existing per-cue lint findings
+  with the SRT export's cue numbers, end normalisation and timestamp codec.
+  Both consume the FPS-corrected snapshot and never write project state.
+- `UI/Release/TextReportExportDocument.swift` owns UTF-8 delivery and the
+  pending payload type; `ContentViewModel+TextReportExport.swift` owns the
+  request/completion state (`isTextReportExportPresented`,
+  `textReportExportPayload`, one `fileExporter` in `ContentView`). The payload
+  is formatted once per request and cleared on completion. The footer export
+  menu only routes four destinations to it; SRT/WebVTT/video routes and the SRT
+  save format are untouched.
+- `Core/Common/WebVTT/WebVTTParser.swift` owns bounded WebVTT reading: header,
+  cue ids and settings ignored, `NOTE`/`STYLE`/`REGION` ignored, `<v Name>`
+  mapped to speaker slots, entity decoding, optional hours. A malformed cue
+  rejects the whole file. `ContentViewModel+WebVTTImport.swift` validates the
+  parse first, then installs it through `replaceImportedSubtitles` like an SRT
+  (same 16 MB limit and decoder, frame quantisation, Undo reset, autosave
+  flush) and clears the SRT save target so a `.vtt` is never rewritten as SRT.
+  `SRTDocumentPreview.isWebVTT` only widens the shared bounded reader; the SRT
+  preview route stays SRT-only.
+- Proof: `WebVTTParserTests`, `TranscriptFormatterTests`,
+  `QCReportFormatterTests`, the import/save-export model tests and the footer
+  contract test. Files-provider and physical share-sheet proof are separate gates.
+
+## Shared file and queue policy libraries
+
+- `TaptionFileSupportKit` owns filesystem change stamps, bounded streaming
+  SHA-256 proofs, proof memoization that checks fresh source identity, strict
+  contained relative paths (portable names or literal legacy asset names),
+  bounded metadata reads and deterministic checkpoint
+  digest values. File-change metadata is not a full content-equality proof.
+- The app owns security-scoped access, coordination, atomic publication,
+  deletion, queue/project settings and UI. File proofs keep their existing
+  `byteCount`/`sha256` persisted keys. Checkpoint digest ordering and domain
+  separators stay compatible with current collection revisions.
+- `TaptionCoreEngine` owns UI-free queue phase values, cold-recovery phase
+  mapping, retry-budget admission, elapsed-time arithmetic and monotonic active
+  output progress. App adapters own localized titles, current job identity,
+  checkpoint publication, cancellation, leases and terminal success admission.
+- Fresh stat tokens are shared by waveform and prepared-output reuse. Failed
+  identity lookup cannot admit prepared output or a memoized file proof.
+  Full streaming proofs reject source changes during their read.
+- Package tests prove policy and file contracts; the app's focused tests prove
+  adapter behavior. External providers, physical UI, real codecs, listening and
+  thermal behavior remain independent gates.
+
+## Temporary/cache storage routing boundary
+
+- `Core/Common/Project/ProjectBrowserSelectionPolicy.swift` normalizes transient
+  browser selection; `SharedEditorHomeViews.swift` owns the selection UI. The
+  existing deletion bridge serializes native/group owners, preserves failed
+  entries, and purges only successfully deleted catalog entries.
+- `Core/Common/Diagnostics/TaptionGeneratedDocumentStore.swift` owns explicit
+  receipts for disposable analysis copies/derivatives under Documents. It
+  excludes native documents, exports, models and queue truth; identity,
+  symlink containment and retained project/queue/current-media references gate
+  unlink. Unknown ownership or unreadable references defer reclamation. The
+  settings bridge admits cleanup only while analysis/save/export is idle.
+  Focused tests: `ProjectBrowserSelectionPolicyTests`,
+  `TaptionGeneratedDocumentStoreTests`, and the project-browser import tests.
+
+- State and policy live in `Core/Common/Diagnostics/TaptionTemporaryWorkspace.swift`:
+  owner/path inventory reports logical and allocated bytes, active files are
+  excluded, legacy roots are reset once per schema generation, and the shared
+  quiescent aggregate target is 2 GiB. The idle/background entry point refuses
+  main-actor or active-work calls.
+- `TaptionManagedCacheTransactionCoordinator` is the coordinator for active
+  staging and generation publication. It owns no project or export state.
+- `Core/Common/Diagnostics/TaptionGzip.swift` owns bounded streaming,
+  cancellation, CRC/ISIZE verification and atomic gzip publication. Native
+  MP4/MOV/model containers and existing `.gz` logs are classified as already
+  compressed and are not nested.
+- `SubtitleAutosaveBackupStore.swift` owns compressed recovery generations and
+  publishes a complete pointer only after all three payloads verify. It does
+  not read pre-generation legacy files; the reset lane may discard those files
+  and recovery is recreated on the next autosave.
+- `WaveformDiskCacheStorage.swift`, `AV1EncodedMediaCache.swift`,
+  `VideoPreviewProxyCache.swift` and `NLESeekOptimizedPreview.swift` own their
+  cache payloads and LRU metadata while routing aggregate eviction and active
+  generation safety through the shared coordinator. CoreML/E5RT and native
+  Whisper/model caches remain native-owned and rebuildable.
+- Canonical `.taptionproj` packages, source media and user exports are outside
+  every reset/eviction root. Focused proof starts with storage-scope,
+  generation-race, gzip integrity/cancellation/concurrency, inventory and
+  aggregate-LRU tests, followed by existing owner cache/autosave suites.
+
+## Project format package boundary (`PL8R4M2Q7V`, Phase 3.1)
+
+- `ios/Packages/TaptionProjectFormatKit/` owns only Foundation/CryptoKit-based persisted
+  project/interchange DTOs, stable coding keys, schema identity and deterministic
+  validation. It owns the FCPXML-assets manifest, project-browser metadata,
+  marker and edit-environment sidecars, their deterministic migrations,
+  FCPXML/SRT time codecs, shared chapter text formatting and byte/hash integrity
+  without changing persisted coding keys.
+- The canonical writer, reader and managed-project store consume package DTOs
+  directly. App adapters remain only when they convert app models or add frame
+  semantics; file coordination, path containment, atomic publication, rollback
+  and security-scoped access remain app-owned.
+- Chapter marker filtering, frame conversion and the export's first-chapter
+  zero origin remain app-owned; export and navigation use the package text codec.
+- The package must not import SwiftUI, UIKit, AppKit or AVFoundation. CryptoKit
+  is admitted only for deterministic project-asset SHA-256 validation. It owns no
+  app models, project stores or security-scoped URL owners. It does not create a
+  second project model or change `.fcpxml`, `.assets` or future `.taptionproj`
+  authority.
+- Focused proof is `TaptionProjectFormatKitTests` plus the existing
+  `FinalierProjectStoreTests` and `LocalAISSProjectStoreRenameDuplicateTests`.
+  Xcode linkage, dependency-catalog reconciliation and an app compile prove the
+  adapter boundary separately from package round-trip behavior.
+
+## Factory and project-settings boundary
+
+- `Resources/FactoryDefaults.json` is the single immutable factory-value
+  source. Its decoder fails closed when the bundled contract is absent or
+  malformed; Swift fallback literals must not duplicate the shipping values.
+- Existing preference stores own the most-recent and explicit My Defaults
+  layers. A saved value wins over the factory contract, and opening a managed
+  project publishes that project's complete versioned settings snapshot.
+- `TaptionProjectUserSettingsAsset` owns project encoding and migration.
+  `ContentViewModel` only captures or applies the immutable snapshot and marks
+  it dirty for the existing save owner.
+- Auto Caption Save uses the existing user-settings file and preference stores.
+  `AutoCaptionSettingsStore` also owns reusable translation choices, excluding
+  generated tracks, inferred source-language data and active track identity.
+  Successful menu Save persists the global recognition model order and full
+  STT2-comparison choice; `ContentViewModel.init` hydrates and normalizes that
+  selection for the editor runtime. Queue workers skip this global hydration
+  and receive their frozen run settings from the queue owner.
+  `WaveformVADRunPopupView` owns the transient menu-open/last-successful-save
+  comparison; `AutoCaptionMenuSettingsSnapshot` builds named before/after changes.
+  Failed saves retain that comparison baseline and never emit a success report.
+  `ContentViewModel+LoadedMediaSession` restores saved Auto Caption gates when
+  opening new media; managed project snapshots and ready-queue previews keep
+  their own settings precedence.
+  `AITranslationProviderCoordinator` persists only the selected service/model
+  after successful menu Save; external request/response/proposal data stays transient.
+
+## Project and queue trace boundary (`PRJ014Y466`)
+
+- `ProjectOperationTrace` is a transient Sendable log value carrying one operation
+  ID, monotonic elapsed time and contextual group/queue/child IDs. It uses the
+  existing `AutomationLogger` masking and asynchronous writer. It owns no task,
+  persistence, document mutation or user-visible status.
+- The project browser keeps the trace with its confirmation targets; the model,
+  queue coordinator and store forward it through admission, path resolution,
+  durable deletion intent, native-file removal and catalog update.
+- The queue coordinator keeps an import trace across extension/duplicate choices
+  and a creation trace across the managed-folder confirmation. Store publication
+  adds filesystem stages and bounded underlying errors, retaining the existing
+  source/output preservation, atomic publication and late-work rejection rules.
+- Ordinary successful progress saves stay quiet. Explicit creation/import actions,
+  first queue/group publication and failed writes emit records. No trace field is
+  added to portable projects or queue snapshots.
+
+## Consent-gated external problem-report boundary
+
+- `TaptionExternalBugReportPackageBuilder` owns the bounded recent-window,
+  all-channel redaction, gzip verification and temporary attachment lifecycle.
+  It reads existing diagnostics but never weakens or rewrites internal device
+  evidence logs, and fails closed on malformed or unsupported records.
+- `EditorSettingsPopupView` owns only ephemeral unchecked consent state. Opening
+  or cancelling the popup creates no package, consent is never persisted, and
+  the Mail action cannot run until the checkbox is selected.
+- `BugReportMailPresenter` owns `MFMailComposeViewController` presentation,
+  Bcc addressing, attachment MIME/readback, result classification and cleanup.
+  Apple Mail owns sender-account selection and the final Send/Cancel action;
+  Taption does not claim delivery and cannot force an iCloud sender.
+- The root `ContentView`/`EditorCanvasView` callbacks only request a freshly
+  sanitized package after consent. Focused proof starts with external-package
+  redaction/window/size tests and consent, Mail-unavailable, Bcc, MIME and
+  cleanup presentation tests, followed by separate physical iPhone/iPad Mail
+  composer evidence.
+
+## FINALiER project package (`PKG015F504`)
+
+- Decision (owner, 2026-10-15): the native project truth is one versioned
+  `.finalier` directory package. No `.fcpxml`/`.assets`/`.aissproj`/`.taptionarchive`
+  compatibility or migration exists; those files are never opened as projects.
+  This supersedes every "future `.taptionproj`" wording above and `RB-003`'s
+  migration clause. Bundle ID, iCloud container (`iCloud.com.taption.studio`) and
+  `Taption*` module/type names stay frozen. SRT, WebVTT and FCPXML are exports.
+- Owners. Pure schema (Foundation/CryptoKit only, no `FileManager`):
+  `TaptionProjectFormatKit` adds `TaptionFinalierPackageManifest`,
+  `...Generation`, `...Document`, `...MediaRecord`, `...BlobRef`,
+  `...PackageLayout` (names, relative-path safety, hashing). Package I/O:
+  a second target `TaptionFinalierPackageIO` in the same Swift package owns
+  staging, validation, publication, recovery and pruning behind an injectable
+  `FinalierPackageFileSystem` protocol (fault injection); it is app-model-free.
+  App seam: `Core/Common/Project/TaptionFinalierProjectStore.swift` maps
+  `TaptionFinalierSaveSnapshot` (immutable, captured on the main actor, the
+  successor of `TaptionFCPXMLProjectSaveSnapshot`) to DTOs, owns security scope,
+  `NSFileCoordinator` and iCloud download state, and publishes the result.
+  `LocalAISSProjectStore` keeps listing/rename/duplicate/delete/memo for packages;
+  `RecentProjectStore` keeps recents. `ContentViewModel` keeps only
+  `loadedAISSProjectURL` (now the package URL) and open/save bridges.
+- Runtime. One actor per project identity serializes publication; autosave and
+  explicit Save share it. Each publication is one immutable generation. Open
+  admits only the current `ProjectOpenLoadSession` result. State derived from a
+  generation (waveform, caches) is tagged with generation ID and discarded when
+  a newer head is published by another writer.
+- Layout (`<name>.finalier/`, `<name>` is display only; identity is `projectID`):
+  `package.json` (write-once: `format`, `formatVersion`, `minReaderVersion`,
+  `projectID`, `createdAt`); `Generations/<seq>-<uuid>/` (immutable);
+  `Blobs/sha256/<aa>/<hash>` (write-once content-addressed); `Media/<mediaID>/`
+  (managed originals); `Derived/` (regenerable, outside every hash);
+  `.staging/` (in-flight; never read as truth); `Quarantine/` (rejected generations).
+- A generation holds `generation.json` (`sequence`, `generationID`,
+  `parentGenerationID`, `savedAt`, `appBuild`, per-file role/size/SHA-256, blob
+  refs, root hash) plus `timeline.json` (rational FPS, `totalFrames`, clips with
+  `sourceInstanceID`, cuts, transitions, markers, filler state, integer frames
+  only), `subtitles.json` (stable IDs, frame ranges, text, speaker, per-cue
+  avatar performance, style), `settings.json` (project user settings, VAD
+  settings, edit environment, canvas, browser memo), `translations.json`,
+  `media.json`. Frame records are canonical; no float seconds, no FCPXML or SRT
+  parse on open (the former frame-sidecar fast path becomes the only path).
+- Analysis assets are blobs referenced from `generation.json`: speech timeline
+  analysis, recognition baseline, VAD (`waveform-vad.tpwvad`), speaker
+  recognition and `Speakers` voice profiles, source subtitles and structure
+  marker, audio-enhancement payloads and `AvatarCharacters` pack files. `Derived/`
+  holds waveform peaks, NLE clip-edit cache, home poster and cut-analysis cache;
+  each file keeps its own schema/hash/generation binding, is written with a
+  per-file atomic replace, may be deleted at any time and never blocks open.
+- Media records (`media.json`): `mediaID`, `kind` (`external`, `managed`,
+  `photoLibrary`), file name, byte size, duration frames, rational FPS,
+  dimensions, audio layout, content fingerprint (size plus head/tail SHA-256),
+  optional Photos local identifier, and `bookmark` (security-scoped bookmark
+  data; never a bare absolute path; the last path is a hint only). Bookmark data
+  is device/app-bound: another device that cannot resolve it uses relink.
+  Original media is never moved, rewritten or deleted by the package.
+- Generation protocol. (1) Capture the immutable snapshot, then preflight free
+  space (`volumeAvailableCapacityForImportantUsage` >= new bytes x 1.25 + 32 MB)
+  and fail with a typed error before any write. (2) Write missing blobs through
+  temp-plus-rename; idempotent. (3) Build the generation in
+  `.staging/<uuid>/`, `synchronize()` each file, write `generation.json` last.
+  (4) Re-read and validate every size/hash and the schema; cooperative
+  cancellation is honored only before step 5. (5) `rename` the staging directory
+  to `Generations/<seq>-<uuid>`; that single rename is the commit. (6) Prune:
+  keep the head, its two ancestors and any conflict heads; blobs and
+  `.staging` entries unreferenced and older than 24 h are removed last.
+- Recovery on open and before every save: choose the highest `sequence` whose
+  `generation.json` and files validate. A newer invalid or partial generation is
+  moved to `Quarantine/` (not deleted) and reported once; the previous valid
+  generation opens. Zero valid generations is the only unrecoverable state and
+  names the quarantine path. Process kill, ENOSPC, `EIO` and cancellation
+  therefore leave the previous complete generation readable; power-loss
+  durability is best effort, not claimed. A dataless iCloud item is requested
+  with `startDownloadingUbiquitousItem`; "not yet downloaded" is a retriable
+  `unavailable` state, never "corrupt".
+- iCloud conflicts: generation files are write-once, so file-level conflict
+  versions cannot arise. Two devices saving from one parent create sibling heads
+  (`parentGenerationID` equal, different `generationID`). The newer `savedAt`
+  becomes head, the sibling is retained as a conflict head, and the user is told
+  once with "Open Other Version as Copy", which materializes an independent
+  package (new `projectID`). No head is pruned or merged silently.
+- Relink: a replacement file is accepted only when duration frames and rational
+  FPS match the record (dimensions/audio layout/fingerprint mismatch warns); the
+  result is one new generation touching only `media.json`, never timeline
+  frames. Consolidate Media streams a cancellable, space-preflighted copy of each
+  `external`/`photoLibrary` source into `Media/<mediaID>/` (temp name, size+hash
+  verified), then one generation flips `kind` to
+  `managed` and keeps the old bookmark as `origin`. Originals are untouched.
+- Export derivatives. `SRTExport.contents`, `WebVTTFormatter.format` and
+  `FinalCutProjectExport.makeXML` read the in-memory/published document at the
+  chosen generation and write only to a user destination or `Derived/exports/`,
+  with a header naming `projectID` and `generationID`. Nothing reads a derivative
+  back as project truth. Native FCPXML open is removed; third-party Final Cut and
+  LumaFusion files remain import-to-new-project only (owner confirmation open).
+- Type plan. One owner `TaptionFinalierDocumentType` declares
+  `UTType(exportedAs: "com.taption.studio.finalier-project", conformingTo:
+  .package)`. `Info.plist` gains one `UTExportedTypeDeclarations` entry
+  (conforms to `com.apple.package`, `public.composite-content`; extension
+  `finalier`) and one `CFBundleDocumentTypes` entry (Editor, `LSHandlerRank`
+  Owner); `.fcpxml`/`.aissproj` have no plist declarations today and get none.
+  `openFileTypes`/`projectFileTypes` add the type and drop the `.taptionarchive`
+  and native `fcpxml` types; `.onOpenURL` gains a `.finalier` route to the same
+  guarded open. Identifier uniqueness, Files single-item display, AirDrop,
+  iCloud Drive upload and Open-In are physical-device gates.
+- Consumers. Queue checkpoints use `project.finalier`; `BatchCaptionQueueProjectProofs`
+  prove `generation.json` root hash plus package layout instead of
+  `project.fcpxml` and `project.assets/manifest.json`, and checkpoint copies are
+  single-generation snapshots written by the package I/O target, not directory
+  copies. `TaptionCollectionManifest` moves to schema 2 with `.finalier`
+  `projectRelativePath` values (schema 1 rejected). Avatar import stages pack
+  files as blobs and the same generation commit publishes them (the
+  `suspendAvatar`/journal dance disappears). Recents use one `finalierProject`
+  kind keyed by `projectID`; persisted `aissProject`/`fcpxmlProject` rows are
+  dropped without affecting valid rows.
+- Legacy open entry points removed (verified paths): `ContentViewModel+AISSProjectOpen.swift`
+  (`loadAISSProject`, `reportAISSProjectLoadFailure`); `AISSProjectReader`,
+  `AISSProjectEditableTrackLoader`, `AISSProjectFinalTrackSaver` and
+  `ContentViewModel.projectEditableTrackLoader`; `PairedFileResolver.isAISSProjectFile`,
+  `isFCPXMLFile` and `ImportedFileBatch.projectURLs/fcpxmlURLs`; the legacy branch
+  of `openRecentProject` and `prefetchProjectBrowserEntryForOpen`;
+  `RecentProjectSourceKind.aissProject/.fcpxmlProject`; native branches of
+  `ContentViewModel+FCPXMLProjectOpen.swift`, `openRecentFCPXMLProject`,
+  `ProjectFolderImportResolver.isNativeTaptionProject`; in `LocalAISSProjectStore`
+  `save`, `importTaptionProject`, `importTaptionProjectArchive`, `makeExportSnapshot`;
+  `TaptionFCPXMLProjectWriter`, `...SaveJournal` and `...AssetsReader`;
+  `saveCurrentLocalProjectSnapshot` and the `AISS_FORCE_RECENT_PROJECT_PATH`
+  fixtures. Proof is `b0-impact-map.md`; Info.plist needs no removal.
+- B2c (2026-10-17). Queue/collection checkpoint copies are written by
+  `FinalierPackage.writeGenerationSnapshot(to:generationID:)`
+  (`TaptionFinalierPackageIO/FinalierPackage+Snapshot.swift`): `package.json`
+  with the same `projectID`, exactly the generation the proofs name (or the head),
+  its files byte for byte, only its blobs and managed media; never other
+  generations, `Quarantine/` or `.staging/`. `BatchCaptionQueueProjectProofs
+  .writeSnapshot/provenGenerationID` is the only app caller
+  (`BatchCaptionCollectionStore.copyNativeProject`, `BatchCaptionQueueStore
+  .editableProjectURL`). Relink / Consolidate Media: `Core/Common/Project/
+  FinalierProjectStore+Media.swift` owns acceptance (`FinalierMediaProbe`
+  frames + rational FPS; dimensions/fingerprint only warn), the one-generation
+  `media.json`-only publish and the managed copy with `origin` bookmark;
+  `ContentViewModel+FinalierMediaRelink.swift` owns the published
+  `finalierMediaRelinkRequest` (set on the main actor inside
+  `presentFinalierOpenNotices` before the open returns) and the AVFoundation
+  probe; `UI/Release/Features/FinalierMedia/FinalierMediaRelinkView.swift` renders
+  it (mount point in `ContentView.swift` is pending; copy in
+  `Language/screens/pkg_b.json`). After a relink/consolidate the loaded project is
+  reopened from the new generation. Legacy `AISSProjectReader`/`...EditableTrackLoader`
+  now live only as test fixtures (`TaptionTests/Core/Project/AISSProjectFixture*.swift`);
+  `AISSProjectFinalTrackSaver` is deleted; `AISSProjectCutBoundary(Kind)` and
+  `AISSProjectReferenceTrackSnapshot` stay in `AISSProjectFieldMapping.swift`.
+- Proof gates: package tests with a fault-injecting file system (kill at every
+  step, ENOSPC, EIO, cancel, partial iCloud arrival, sibling heads, newer
+  schema), the app-level suites named in the impact map, and physical
+  Files/iCloud/external-media/UTType checks; none substitutes for another.

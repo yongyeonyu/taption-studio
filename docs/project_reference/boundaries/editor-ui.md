@@ -1,0 +1,274 @@
+# Editor UI boundaries
+
+Help, keyboard, project browser, popups, proofreading, find/replace, theme and the iPhone portrait state. Part of the [feature ownership contract](../FEATURE_BOUNDARIES.md);
+sections are moved verbatim from that file.
+
+## Help guide navigation
+
+- `Core/Common/Help/HelpContent.swift` owns stable four-section and per-slide
+  navigation identities. Labels and descriptions come from `Language/screens/help.json`.
+- `UI/Release/Components/Help/HelpScreenView.swift` owns section/item selection
+  and renders one selected guide slide. Existing legal and reference topics
+  remain accessible; guide selection does not mutate editor or project state.
+- Existing Help translation/cache owners retain language persistence. Recorded
+  UI media must match the selected action, language and theme; navigation alone
+  is not proof of recorded or physical action playback.
+- Focused navigation/copy proof belongs to `HelpScreenViewTests.swift`.
+- Missing Help metadata falls back to independently generated localized
+  strings under the same stable slide IDs, without a second authored copy.
+- `HelpContent.swift` also owns recorded-example frame selection (12 fps,
+  forward/reverse and direct-input hold). `HelpScreenView.swift` owns the
+  selected example's cancellable image loading and playback lifecycle, with
+  no player, project or persistence mutation. Local `Resources/Help*.bundle`
+  assets retain capture provenance; only matching action/language/theme
+  variants are selected. Missing variants retain the existing illustration.
+- `UI/Release/Components/Help/HelpGestureOverlayView.swift` owns the drawn
+  trackpad-gesture overlay on recorded tutorial clips (step → gesture mapping,
+  touch-widget region, reduce-motion resting pose). It is presentation only.
+- `Core/Common/Help/HelpTutorialSampleMedia.swift` only locates the bundled
+  Help example (`Resources/HelpSample/`: `finalier_sample_intro.mp4`, 960x540,
+  30 fps, 1692 frames, narrated by two provider library voices;
+  `finalier_sample_intro_reference.srt`, ten canonical cues;
+  `finalier_sample_intro.provenance.json`). Opening the video goes through the
+  existing file-import path (`ContentViewModel.handleImportedFiles`); Help
+  itself never mutates the project. The reference subtitles are deliberately
+  not a companion name, so the video opens without subtitles.
+- Help guide chapter start states (`HLP015G503`): `Core/Common/Help/HelpStartStateCatalog.swift`
+  owns the twelve recipes (data only). DEBUG-only `UX/Release/HelpStartStateBuilder.swift`
+  writes them as `.finalier` packages through `FinalierProjectStore.publish`
+  (the example video is staged beside the packages; ids and save time are fixed).
+  `UX/Release/HelpStartStateSeam.swift` (DEBUG, internal channel through
+  `HelpScreenshotForceState`) opens a start state from `AISS_HELP_START_STATE`,
+  `AISS_HELP_START_STATE_DIR`, `AISS_HELP_START_STATE_BUILD` and reports the
+  app's own state (`status.beta_device_test` accessibility value prefixed
+  `help_capture_state:`, optional file `AISS_HELP_CAPTURE_STATE_PATH`). Start-state
+  analysis is the render pipeline's ground truth, not analyzer output.
+- Ship gate: `Core/Common/Help/HelpGuideShipGate.swift` (pure rules) and
+  `Components/Help/HelpGuideShipGateLive.swift` (asset catalog, shortcut and gesture
+  catalogs, localization). The public channel (`AppChannel.release`) presents the
+  guide only when no step violates a rule; internal builds keep placeholders for
+  review. `ios/Scripts/check_help_guide_ship_gate.py` applies the same rules to the
+  repository for release closeout.
+
+## Software keyboard subtitle toolbar
+
+- `UI/Release/EditorCanvasView+SoftwareKeyboardToolbar.swift` owns the five
+  keyboard editing controls, their visibility and placement above the actual
+  playback transport frame. On a portrait phone it uses the preview's interior
+  so the subtitle editor and preview controls remain accessible. It adds no
+  document or persisted state.
+- `EditorTextInputNavigationController` routes a tap only to the currently
+  focused subtitle ID. `SubtitleMultilineUITextView` retains native deletion,
+  space insertion, composed-character cursor movement and bounded soft breaks.
+  The existing keyboard-preserving button owns touch/focus retention.
+- `VideoPlayerPanelView.swift` owns the weak, view-lifetime control exclusion
+  registry. The toolbar opts out of the window-level video pan/tap owner only
+  within its live bounds; no persisted interaction region is introduced.
+- `SubtitleSoftwareKeyboardToolbarTests.swift` covers visibility, geometry,
+  action order, localization and focused text mutations. Simulator touch proof
+  separately checks keyboard retention and absence of subtitle splitting.
+
+## App-wide external keyboard remapping
+
+- `UX/Release/KeyboardShortcutCatalog.swift` owns stable action IDs, default
+  chords, conflict validation and the effective Help/HUD route projection.
+  `Core/Common/Utilities/EditorInterfaceUserSettingsStore.swift` owns the
+  versioned app-wide `keyboard_shortcuts.json` overrides. Project-specific
+  special-button bindings remain in the existing project settings.
+- The global and subtitle-text responders dispatch effective commands to the
+  existing editor actions. `KeyboardShortcutsHelpView.swift` owns capture and
+  reset controls; `ContentViewModel` publishes a settings mirror for view
+  composition and does not persist shortcuts into a project file. Fixed text,
+  Undo/Redo and iPadOS keys remain outside the override catalog.
+- Catalog, persistence and responder tests cover simulator behavior. Actual
+  external keyboard/IME and focus capture remain a physical-device gate.
+
+## Project-browser edit boundary
+
+- `SharedEditorBottomMenuViews` presents one Open Project entry. Its browser
+  shows saved group/individual projects and a localized Open File or Folder
+  command for Taption, Final Cut FCPXML and LumaFusion. `ContentView` forwards
+  that command to the existing guarded project-folder/transfer-file picker;
+  no new import state or project format is introduced. Legacy phone action
+  identities remain stable while its redundant import row is hidden.
+- `LocalAISSProjectStore` owns title validation, managed-project rename,
+  bounded memo normalization, atomic metadata writes and rollback. It also
+  resolves pending project-deletion intents; malformed or unattributed
+  nonempty quarantine state is retained and cannot prune the matching recent
+  entry until deletion is established. `LocalAISSProjectStoreTests` covers
+  corrupt-intent recovery and recent-entry preservation. Import name collisions
+  rebind a validated native frame snapshot through the same identity-change
+  transaction as rename/duplicate, preserving Photos-backed clip maps even when
+  the canonical FCPXML contains captions only.
+- Browser views own only the trailing swipe action and edit draft. The memo is
+  presentation metadata stored inside the existing generated assets folder;
+  it does not alter subtitle, timeline or source-media truth.
+
+## Popup menu presentation boundary (`MNU014S460`)
+
+- `UI/Common/TaptionPopupMenu.swift` owns transient menu visibility, source
+  anchoring, bounded card placement, scrolling, dismissal and shared command
+  chrome. It consumes existing ThemeKit metrics and the live app palette.
+- Context-menu triggers own only the long-press/card presentation. Callers keep
+  short-tap actions and the media-session, selection and text-editing gates.
+- Menu callers retain their existing selection, confirmation, export and
+  document callbacks. A command executes once before clearing presentation data
+  in the same input callback; close/outside taps only update that binding.
+- A successor menu waits for the previous app-owned UIKit controller's dismissal
+  completion. Pending presentation is cancelled when its anchor is removed;
+  unrelated system controllers are never dismissed by this handoff.
+- System document/Photos pickers and permission alerts retain their native
+  owners. No menu state, persistence or editing logic moves to ContentViewModel.
+
+## Subtitle proofreading boundary
+
+- `Core/Engine/Policy/SubtitleProofreadingPolicy.swift` owns Unicode-safe word
+  range validation and replacement. It never estimates a character from row
+  width, mutates subtitle timing or imports UI frameworks.
+- `Core/Release/Speech/SubtitleProofreadingRuntime.swift` owns immediate local
+  word candidates and the optional on-device Foundation Models sentence
+  request. Unsupported or unavailable Apple Intelligence is an explicit
+  presentation state; there is no network fallback and subtitle text is never
+  logged.
+- `UI/Release/Features/SubtitleProofreading/SubtitleProofreadingScanCoordinator.swift`
+  owns the bounded post-generation scan job, immutable final-cue snapshot,
+  generation cancellation and revision-keyed transient finding cache. The Auto
+  Caption final-publication owner may submit finalized non-gap cue IDs and text,
+  but `ContentViewModel` never owns the scan task, provider session or findings.
+  A progressive packet, newer generation, source/project replacement, text
+  edit, cancellation or memory pressure invalidates stale work with zero
+  document mutation.
+- Automatic scan findings come only from deterministic rules and
+  `UITextChecker`, which can return exact UTF-16 word ranges and actionable
+  replacements without sending data off device. The existing capability-gated
+  Apple Foundation Models request remains an on-demand sentence provider after
+  a marked word is opened. A separately selectable local-LLM provider must be
+  injected through this owner and fails closed unless `AI8R4M2Q7V` has admitted
+  its exact runtime, weights, quantization, license, checksum, storage/deletion,
+  memory, thermal and cancellation contract; no second model copy or network
+  fallback is allowed.
+- `UI/Release/Features/SubtitleProofreading/SubtitleProofreadingCoordinator.swift`
+  owns exactly one transient session: segment ID, source revision/text, UTF-16
+  range, glyph anchor, language, candidates, request generation and task
+  cancellation. Row/source changes discard stale results and nothing is
+  persisted.
+- The subtitle editor draws theme-resolved destructive-red waves only under
+  validated finding ranges in the normal row and active UIKit editor. A marked
+  glyph single tap opens the existing coordinator with the finding candidates;
+  unmarked single tap, unmarked double tap, row/chrome actions, whitespace,
+  punctuation and gap behavior remain unchanged. These waves are derived editor
+  chrome and never enter player, Clip Edit, project data or export snapshots.
+- Accepting a candidate routes one complete replacement through the existing
+  `updateSubtitleText` bridge, which remains the sole visible document,
+  Undo and save owner. Timing, speaker/avatar metadata and every other row are
+  unchanged.
+
+## Find and Replace and previewed text clean-up boundary (`CMP015C` B)
+
+- `Core/Engine/Policy/SubtitleEditorSearchPolicy.swift` owns search options
+  (case-sensitive, whole-word), the match rule, the immutable replacement plan
+  (`SubtitleTextReplacementPlan`, one `SubtitleBulkTextEdit` per changed cue) and
+  the shared `SubtitleBulkTextEdit` value. Whole word means no Unicode letter or
+  digit on either side, the same rule as Correction Notes word rules, so a
+  Hangul stem followed directly by a particle is not a whole-word hit. Matching
+  is canonical-equivalence aware (composed and decomposed Hangul match each
+  other, a query never matches half of a composed character). It is pure,
+  `nonisolated`, text-only and imports no UI framework.
+- `Core/Common/SubtitleLearning/SubtitleLintEngine+TextHygiene.swift` owns the
+  text-hygiene rule set (`SubtitleTextHygieneRule`) and proposals
+  (`SubtitleTextHygienePolicy`). Rules never change timing, ids, speakers or the
+  number of lines, skip gap rows, and are idempotent by construction. Whitespace
+  rules ship ON; the two punctuation rules (ellipsis form, line-end period/comma)
+  ship OFF until the owner reviews the style copy. No model, no network, and it
+  never runs on its own: only the clean-up panel invokes it.
+- `UI/Release/ContentViewModel+SubtitleBulkTextEdit.swift` owns the single
+  mutation seam `applySubtitleBulkTextEdits(_:kind:)` and the
+  `SubtitleBulkTextEditBridge` environment value. One call is one text
+  transaction and exactly one Undo step; a cue is rewritten only while its text
+  still equals the edit's `beforeText` (gap, composing, unknown, repeated and
+  stale cues are skipped, never overwritten); nothing is published or
+  registered when nothing applies. It never stages correction-note evidence and
+  logs counts only. `ContentViewModel` composes the seam but owns no search,
+  replacement or clean-up state.
+- `UI/Release/SubtitleEditorSearchReplaceControls.swift` and
+  `SubtitleBulkEditCopy.swift` own the overlay controls (option chips, replacement
+  field, per-row Replace, Replace All, the clean-up preview with per-row
+  checkboxes) and their `Language/screens/cmp_b.json` copy. Their state is
+  presentation-local to the search overlay and discarded when it closes.
+  Replace and Clean Up appear only when the document host injects the bridge and
+  editing is allowed; search options work without it.
+
+## Editor theme boundary
+
+- `TaptionThemeKit` owns the theme catalog, persisted RGB values, low-blue
+  contract and numeric color math, including quantization, hue, chroma,
+  luminance, compositing and contrast decisions.
+- `TaptionThemeKit/TaptionDesignTokenCatalog.swift` and the bundled
+  `taption-design-tokens.json` also own the non-color design system as three
+  strict levels: private primitive values, typed semantic roles and concrete
+  button/toggle/popup component tokens. Semantic tokens may reference only
+  primitives; component tokens may reference only semantics.
+- `TaptionThemeKit/TaptionSettingsComponentTokens.swift` packages the existing
+  Settings slider, dropdown and primary-popup geometry without importing an
+  Apple UI framework. App-side Settings components combine that geometry with
+  typography/button tokens and colors from the active palette; feature views
+  may keep only content-specific widths and interaction geometry.
+- App adapters convert package RGB values into SwiftUI `Color` values and map
+  semantic/component roles to screens. `TaptionControlMetrics.swift` and
+  `TaptionButtonFamilyMetrics.swift` are compatibility bridges for existing
+  call sites, not second numeric owners. New or modified shared UI consumes
+  semantic or component tokens and never primitive values or repeated literals.
+- The existing settings owner persists the selected built-in theme identifier
+  and, only for the custom choice, one complete validated palette payload. The
+  package remains UI-free and owns schema validation, resolution and palette
+  identity; the settings popup owns an in-memory draft and commits once on
+  Apply. Cancel never persists preview state, and Factory Reset removes the
+  custom payload before restoring Obsidian Gold.
+- Compact and regular responsive tokens may adapt non-editor layout gaps and
+  card padding. Exact timeline, subtitle-frame, video-canvas and gesture hit
+  geometry remains with its existing feature owner and cannot be changed by a
+  visual-token update.
+- The 36-entry built-in catalog remains append-only: `TaptionThemeKit` owns
+  stable raw IDs, family/polarity metadata, complete role tables and palette
+  signatures, while `EditorThemePaletteCatalog.swift` only adapts those
+  definitions for app rendering. `EditorInterfaceUserThemeCatalog.swift`
+  owns the bounded personal collection's UUID, normalized name, palette,
+  timestamps, deterministic order, duplicate-name policy and validation.
+- `EditorInterfaceUserSettingsStore.swift` owns the atomic personal-catalog
+  file and one-time migration from the legacy single `custom_theme.json`.
+  `EditorInterfaceSettings` embeds the complete resolved custom palette for
+  portability and may carry the optional personal-theme UUID; a missing or
+  corrupt personal entry must not erase that embedded snapshot or unrelated
+  settings. Names never participate in palette/render-cache identity.
+- `EditorSettingsPopupView+Release.swift` owns gallery selection, the draft
+  custom-palette session, named-theme prompts and the explicit active-theme
+  delete/replacement decision. Apply publishes one settings change only after
+  catalog readback; Cancel restores the entry snapshot and never persists a
+  preview draft. The personal collection is always rendered after bundled
+  families and its final cell is the new-theme action.
+- `EditorThemePreviewScene.swift` is a read-only preview environment. Draft
+  colors may update its visible palette synchronously, but preview state must
+  not reach global settings, the project, Undo or persistence. The scene's
+  component/token reuse and bounded zoom/pan are presentation contracts; it
+  must not become a second color or geometry system. Project-level resolved
+  palette embedding remains with `TaptionProjectUserSettingsAsset` only after
+  that owner receives an explicit portability allowlist.
+
+## iPhone portrait editor state boundary (`IPHN019A1`)
+
+- Two session-only states exist and nothing else is new:
+  `UX/Release/PhoneEditorToolsExpansionStore.swift` (collapsed/expanded transport
+  pill; the key column no longer depends on it) and
+  `UX/Release/PhoneSubtitleRowsStore.swift` (extra subtitle rows, 0...6, set by
+  the preview-height handle). Neither is persisted, neither is read by an iPad
+  or landscape layout, and neither belongs in `ContentViewModel`.
+- Geometry is pure and testable: the frame math lives in
+  `EditorWidgetLayoutBuilder.makePhonePortraitLayout(for:extraSubtitleRows:topBleed:)`
+  and `PhoneTransportPillPlacement`; views only read measured frames. The
+  preview takes exactly the status-bar bleed so every widget below keeps its
+  screen position, and the pill is anchored from the measured touch-widget
+  height plus the bar top and the window's home-indicator inset.
+- Document data, edit meaning, undo and save semantics are untouched; the new
+  tab icons call the existing save, export, undo and redo actions.
+- Proof: the layout and pill suites in CODEMAP, then physical iPhone
+  observation (not yet done for stage 4).

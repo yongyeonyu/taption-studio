@@ -1,0 +1,282 @@
+# Export and video-output boundaries
+
+Loudness, WebVTT, AV1, subtitle rendering/overlay, burned and smart-cut export. Part of the [feature ownership contract](../FEATURE_BOUNDARIES.md);
+sections are moved verbatim from that file.
+
+## Burned-video loudness normalization
+
+- `Core/Release/Export/StreamingLoudnessNormalizer.swift` owns streaming
+  integrated loudness, true-peak measurement and uniform PCM gain. The
+  burned-video renderer measures the final edited audio, applies gain to the
+  continuous export audio and reads the encoded result back. WebM Opus has a
+  format-specific decoded readback in `AV1WebMExportCoordinator.swift`.
+- `BackgroundBurnedExportJobStore.swift` owns the opt-in settings, input
+  identity, measurement and single correction attempt in the durable job.
+  The runtime orchestrates measurement, render, readback and fail-closed peak
+  validation. `ContentViewModel+BackgroundBurnedExport.swift` only snapshots
+  the app setting; Smart Cut's source-copy path is outside this feature.
+- Streaming analyzer, job-store and settings tests own focused proof. A
+  hardware export and listening/thermal check remain separate physical gates.
+
+## WebVTT subtitle export
+
+- `Core/Common/WebVTT/WebVTTFormatter.swift` owns the WebVTT header, cue
+  timestamps, text escaping and per-line voice annotations. It consumes the
+  existing FPS-corrected subtitle snapshot and preserves cue order, overlap
+  and silent-gap filtering without changing the SRT serializer.
+- `UI/Release/WebVTTExportDocument.swift` owns UTF-8 file delivery;
+  `ContentViewModel+Export.swift` and the footer route only connect the
+  existing subtitle snapshot to that document. Exporting VTT does not modify
+  SRT style defaults or the native project schema.
+- Formatter, model export and footer contract tests own direct proof. Safari
+  subtitle-track playback is a separate simulator display gate.
+
+## AV1 workflow boundary (`AV1R4M2Q7V`)
+
+- `Core/Codecs/MediaIngestCodecPolicy.swift` owns content-derived import
+  admission. `Core/Codecs/MediaCodecAV1OutputPolicy.swift` owns output preset,
+  profile, rate-control and backend selection. Both are UI-free and fail closed;
+  neither may create files, choose a silent HEVC substitute or claim a backend
+  from a codec constant alone.
+- Existing `Core/Release/Media/AV1*.swift` services own bounded compatibility
+  derivatives. `AV1EncodedMediaCache.swift` owns exact source/policy identity,
+  atomic publication and reuse. The original media remains canonical and is
+  never replaced by a derivative.
+- `Packages/TaptionDav1d/` owns the pinned permissive AV1 decoder.
+  `Packages/TaptionWebMCodecs/` remains the only Matroska/WebM parser and owns a
+  future narrow AV1/Opus packet and mux seam. Any libaom encoder must live in a
+  separately pinned package after code, model-free artifact, patent, notice and
+  reproducibility admission; it may not turn into a generic codec framework.
+- Future `UI/Release/Features/AV1Workflow/` state/coordinator owns one immutable
+  request, progress, cancellation, typed failure and explicit alternative
+  approval. `ContentViewModel+AV1Transcoding.swift` may bridge that owner to the
+  current project and export snapshot, but may not own packet queues, encoder
+  sessions, cache lifecycle or project persistence.
+- WebM with AV1 video and Opus audio is the first AV1 output container. AV1
+  output is opaque. Alpha remains an explicit HEVC-with-alpha route. Hardware
+  AV1 is selected only after public session/profile probing and a short
+  readback; otherwise only an admitted libaom backend may run. Unsupported
+  profile, missing muxer, cancellation or failed readback publishes no partial
+  output and may only offer, never auto-select, an HEVC alternative.
+- Focused proof starts with `MediaIngestCodecPolicyTests`,
+  `MediaCodecAV1OutputPolicyTests`, independent encoded-container readback,
+  permissive dependency/private-symbol audits, cache/cancellation tests and
+  physical frame, PTS, color, audio, memory and thermal evidence.
+
+## Editing package extraction boundary
+
+- `Packages/TaptionCoreEngine/SubtitleEditing/` owns the immutable UI-free
+  subtitle interaction session, presentation delta, overwrite resolution,
+  shared-seam decision and commit plan. Inputs and outputs are frame-native and
+  `Sendable`; app subtitle models and native pointer coordinates do not cross
+  this boundary.
+- `PackagedSubtitleEditModeDecisionPolicy` owns only pencil/F2 edit-entry
+  decisions and declares playback, zoom, recenter and commit intent. Keyboard
+  prewarming, responder acquisition, Pencil touch filtering, SwiftUI mounting,
+  diagnostics, document mutation, Undo and autosave remain in the app.
+- The app engine adapter converts package DTOs once. It may forward a package
+  result but must not retain a second executable copy of the state transition
+  or overwrite policy.
+- Focused proof starts with package session/controller and edit-entry tests,
+  then app conversion, stale-revision, input-scene and callback-publication
+  tests.
+
+## Subtitle video-output package boundary
+
+- `Packages/TaptionSubtitlePolicy/` owns the sole immutable render/canvas plan
+  for style preview, player, fullscreen, transparent subtitle video and burned
+  video. App and output adapters may rasterize the plan but may not calculate
+  independent font size, placement, background, avatar or safety margins.
+- Source package `Packages/TaptionVideoOutputKit/` owns app-independent DTOs,
+  ordered half-open overlay layers, frame append/buffer bounds, source-fidelity
+  encoding decisions, thermal scheduling and the required-hardware
+  AVFoundation/Core Image/Metal/VideoToolbox runtime. It depends on
+  `TaptionSubtitlePolicy` and never imports the app, SwiftUI, app settings,
+  project stores or localized copy.
+- App export bridges own menus, security-scoped URLs, project snapshot
+  conversion, progress/status publication, Photos/share delivery and cleanup.
+  Unsupported output fails before a destination file is created; no software
+  encoder or export-session fallback is permitted.
+- `VideoOutputSamplePipeline` owns bounded immutable in-flight pixels, ordered
+  encoder callback consumption, writer backpressure and final drain. Transparent
+  output uses at most three frames and a 64 MiB input-pixel budget (one-frame
+  floor for larger canvases); encoder-internal allocations remain separate.
+  The app renderer shares canonical drawing with still/burned overlays and
+  draws transparent output directly into BGRA storage without an intermediate
+  CGImage. Source FPS, sparse timestamps, alpha and explicit track end remain
+  unchanged; completion is published only after mux and writer finalization.
+- Focused proof starts with SubtitlePolicy geometry parity, then package
+  overlay/append/encoding/thermal/hardware tests, public consumer and import
+  boundaries, app export adapters, serialized generic build and separate
+  physical H.264/HEVC/alpha parity.
+
+## Background burned-video export boundary (`BGR920A001`)
+
+- `Core/Release/Export/BackgroundBurnedExportJobStore.swift` owns only the
+  versioned Codable job snapshot, durable state, immutable input references,
+  atomic chunk publication and recovery validation. Job payloads are app
+  support data, excluded from cache eviction and backed up only according to
+  the export-workspace policy; it does not modify project schema.
+- `UI/Release/Features/BackgroundBurnedExport/BackgroundBurnedExportCoordinator.swift`
+  owns one app-wide output job, run-generation admission, target-project lock,
+  pause/resume/cancel ordering, app-relaunch recovery and the separate OS
+  continued-processing/GPU capability adapter. It does not share analysis job
+  state or move rendering policy into `ContentViewModel`.
+- `ContentViewModel+BackgroundBurnedExport.swift` captures the export request
+  once and bridges the coordinator to the existing project/media APIs. Runtime
+  AVFoundation objects are never persisted: source media, clip/frame mapping,
+  transitions, audio mapping, captions, style, canvas and reference width must
+  be frozen into a reopenable local snapshot before the job becomes resumable.
+- `BurnedSubtitleVideoExportRenderer.swift` owns frame-range rendering and
+  continuous timeline audio; `AV1WebMExportCoordinator.swift` owns WebM packet
+  assembly. Video chunks publish atomically only after encoder/writer close,
+  frame-range/count and format validation. AAC/Opus remain one continuous
+  stream; incomplete audio or assembly restarts only that stage.
+- App-root presentation owns the persistent small progress indicator and
+  detail controls. Localization and semantic theme tokens remain the UI
+  owners. Photos/file delivery retains the completed output until the result
+  state is durable.
+- Focused proof covers job-store crash points, single-job/project-lock state,
+  stale run-generation callbacks, user/system pause precedence, chunk boundary
+  content, continuous audio/priming, MP4/MOV/WebM reassembly and output
+  delivery. Physical iPad/iPhone background and screen-lock behavior remains a
+  separate gate; unsupported GPU/OS paths pause at a safe boundary.
+
+## Smart-cut (lossless) cut-video export boundary (`LLC929F253`)
+
+- `Core/Release/Export/SmartCut/SmartCutVideoExporter.swift` owns the
+  AVFoundation/VideoToolbox engine: source sample table, whole-GOP copy plan,
+  container media-to-presentation PTS/DTS mapping, cut-GOP re-encode with
+  keyframe decoder preroll, ready-track interleaving, sample-exact Float32 PCM
+  audio and the soft `tx3g` subtitle track. Decoder preroll is trimmed before
+  writing; reader failures never become silent successful exports. A delayed
+  audio track's intentional silence is emitted in bounded chunks. Original
+  sample rate/channel count are retained; mixed audio formats and non-linear
+  compressed edit mappings are rejected. It holds no app or project state.
+- `Core/Release/Export/SmartCut/SmartCutTimelineRequestBuilder.swift` owns the
+  timeline contract: main-track video clips back to back from frame 0 with no
+  gaps or overlaps, frame-exact source/output times, and cue extraction.
+  Output boundaries use the explicit project timeline FPS; source boundaries
+  use each source FPS. Exact rational duration equality rejects implicit
+  retiming, invalid rates and overflow before an export can start.
+  Transitions and filler are rejected by the caller before export.
+- `Core/Release/Export/SmartCut/SmartCutExportNameStore.swift` owns persisted,
+  actor-serialized `<source>_cut_01.mov` ordinal reservations. Reservations
+  survive cancellation and restart; existing staging names are skipped and
+  the engine refuses to overwrite an existing file. Filename sanitation and
+  the bounded Unicode stem remain in the request builder. External Files
+  delivery still uses the existing user-mediated destination flow.
+- `ContentViewModel+ExportVideo.swift` only resolves runtime assets and reuses
+  the shared export session, progress popup and Photos/file delivery; it adds
+  no stored state. GPL LosslessCut/FFmpeg code is not used, only the technique.
+- Lossless means bit-exact copied video GOPs and no additional lossy audio
+  encode. Re-encoded video at arbitrary frame cuts is not bit-exact source
+  video; do not describe every smart-cut output as fully lossless.
+- Focused proof: generated H.264/HEVC B-frame frame-ID/PCM/packet-hash oracle,
+  30-minute minute cuts, reordered/deleted clips, filename reservations,
+  subtitle track and builder mapping tests (`LLC003S297`). Physical playback in
+  Photos/QuickTime/Final Cut and device timing remain separate gates.
+
+## Unified subtitle rendering boundary
+
+- `Packages/TaptionSubtitlePolicy/Sources/TaptionSubtitlePolicy/SubtitleRendering.swift`
+  owns one immutable authored-style input
+  and one immutable layout/raster plan. The plan resolves the canonical
+  3840px-wide 4K/16:9 reference canvas, rounded horizontal-width scale,
+  line/background/speaker geometry and glyph/effect safety insets. It has no
+  SwiftUI, CoreText, AVFoundation, project or device dependency.
+- Style preview, editor player, fullscreen, subtitle-only video and burned
+  video must all request this same plan. The preview treats its visible frame
+  width as 100%; every other surface supplies its actual visible or output
+  width and aspect crop. No consumer may independently scale fonts, padding,
+  corner radii, outline, shadow, spacing or speaker/avatar geometry.
+- App adapters may resolve platform fonts and colors, draw the returned plan,
+  cache rasters and composite media. Raster allocation must include the
+  package-provided ascender, descender, outline, shadow and antialias safety
+  margins before any final canvas crop. Speaker/avatar data remains optional
+  input and is included only by the consumer that requests it.
+- Authored style and existing project persistence remain unchanged. Focused
+  proof compares normalized geometry and pixel bounds across preview, normal
+  player, fullscreen, subtitle-only and burned output for every supported
+  aspect ratio, including top-edge ascenders and maximum outline/shadow.
+
+## Subtitle overlay presentation boundary
+
+- `SubtitleStyleSettings` owns the persisted authored background width and
+  height. The optional height decodes as `0` for legacy projects and remains
+  independent from background margin; `SubtitleStylePopupView` owns the draft
+  controls and commits both values through the existing style transaction.
+- `SubtitleOverlayPresentationMetrics.swift` owns the canonical horizontal
+  width projection. The style preview treats the configured video width as
+  100% of its preview frame, while the editor player uses the visible video
+  width and fullscreen uses the fullscreen video width. Text, background,
+  outline, shadow, spacing and avatar metrics use that same rounded scale;
+  placement and clipping continue to share the source/project canvas plan.
+- `StyledSubtitleTextView.swift` and `SubtitleVideoExportRenderer.swift`
+  consume the projected background width and height so preview, player,
+  fullscreen and burned output preserve the same authored appearance.
+
+## Ordered export-overlay and hardware-encoding boundary
+
+- `Core/Release/Export/ExportOverlayComposition.swift` owns one immutable
+  canvas plus ordered timed layers. Every layer carries stable identity, a
+  half-open frame range, canvas geometry, opacity and z-order. The initial
+  subtitle adapter declares text, background and avatar components; adding a
+  sticker, free-text or video adapter may add layer payloads but must not
+  replace the composition coordinator or alter canonical subtitle timing.
+- Subtitle-only export starts with a transparent canvas at the selected project
+  resolution and aspect ratio. Burned export starts with the transformed video
+  frame at that same canvas. Both consume the same subtitle raster geometry and
+  ordered-layer plan, so alpha output, preview, fullscreen and burned placement
+  cannot derive separate coordinates.
+- `BurnedSubtitleVideoEncodingPolicy.swift` scans every contributing source and
+  derives one effective codec/profile/bit-depth/color/rate-control request from
+  the highest-fidelity evidence. The selected canvas and frame-exact project FPS
+  remain authoritative; missing source evidence cannot promote SDR to HDR,
+  eight-bit to ten-bit or a low-resolution source to higher source quality.
+- The final encoder is a required-hardware VideoToolbox session. The exact
+  codec, profile, color and alpha configuration is prepared and its effective
+  hardware flag and encoder identifier are read before an output file is
+  created. An unsupported configuration is a localized blocking result; there
+  is no software-capable encoder, AVAssetWriter codec fallback or
+  AVAssetExportSession fallback.
+- `TaptionEncoderHardwarePipelinePolicy` and
+  `BurnedSubtitleVideoDirectEncoder` own the bounded asynchronous compression
+  handoff shared by burned and transparent-alpha output. Its scheduling values
+  are adopted from the owner's first-party Taption Encoder repository at the
+  recorded revision in the encoding-optimization audit. Studio continues to
+  own quality selection, layer composition, HDR/color/alpha, audio, thermal
+  response and positive hardware confirmation; no Taption Encoder UI, ads,
+  software codec or third-party binary enters this boundary.
+- Burned and flattened final H.264/HEVC output use one immutable internal
+  `fast_hardware` performance mode. The direct encoder must have Apple's
+  speed-priority property accepted before any output workspace is created;
+  failure remains a blocking hardware-unavailable result. The mode does not
+  change the selected canvas, project FPS, source-derived codec/profile/bit
+  depth/bitrate/color or audio path, and it has no project persistence or UI
+  state. Transparent HEVC-alpha subtitle output remains on the existing
+  quality-preserving mode.
+- Focused proof starts with overlay ordering/activation and canvas tests,
+  adaptive mixed-source policy tests, required-hardware failure tests and
+  subtitle preview/export parity, followed by physical H.264, HEVC and
+  HEVC-with-alpha output evidence.
+
+## Captions used for video output
+
+`BatchCaptionQueueRunCoordinator` owns one transient existing/new-caption choice
+for a Start intent when subtitle or burned video is selected and the queue has
+completed captions. SRT-only and cut-only runs keep their existing route. Reuse
+does not reset completed items; missing captions follow normal processing. New
+generation protects the current editor, asks the queue store for proof-checked
+immutable edited inputs, and admits new revisions only after destination and
+authorization preflight. `BatchCaptionQueueSubtitleRegeneration` preserves old
+revision artifacts and validates the original item against the current queue.
+The new revision is processed once before the selected outputs run serially.
+
+`SubtitleVideoCaptionChoiceCoordinator` owns the standalone editor's pending
+choice/task. `ContentView` supplies document identity and existing export actions;
+`ContentViewModel+ExportCaptionRegeneration` awaits the existing canonical run
+and rejects failed, cancelled or superseded recognition before export. Regeneration
+enables captioning for this invocation and retains edited cuts. Both flows use
+`SubtitleVideoCaptionChoiceMenu` and the shared popup card. No new project schema,
+persistent setting, renderer, or speech engine is introduced.

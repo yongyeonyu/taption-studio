@@ -654,7 +654,7 @@ extension ContentViewModelTests {
         #expect(installInfo.installedByteCount == expectedByteCount)
         // `whisperMenuModelDirectoryURL` is the private Application Support
         // root; Documents is only the legacy read/migration path
-        // (docs/project_reference/FEATURE_BOUNDARIES.md, "Files-visible storage").
+        // (docs/project_reference/boundaries/project-storage.md, "Files-visible storage").
         #expect(installInfo.localPathCategory == WhisperRecognitionModelLocalPathCategory.applicationSupportWhisperMenu)
         #expect(recorder.events.contains { event, fields in
             event == "whisper_menu_model_download_skipped_local_cache"

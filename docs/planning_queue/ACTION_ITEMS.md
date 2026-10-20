@@ -35,7 +35,7 @@ item when its outcome is complete. Git retains completed history.
 - Replace the `.fcpxml` plus sibling `.assets/` native-project truth with a
   versioned `.finalier` package whose canonical document can regenerate SRT,
   FCPXML and other exports. Schema ownership and layout are defined in
-  `docs/project_reference/FEATURE_BOUNDARIES.md` (`PKG015F504`). Owner decision
+  `docs/project_reference/boundaries/project-storage.md` (`PKG015F504`). Owner decision
   2026-10-15: no backward compatibility, no migration, and the legacy
   `.aissproj` open entry points are removed.
 - A save must write and validate one complete generation in a temporary or
@@ -260,72 +260,39 @@ item when its outcome is complete. Git retains completed history.
 
 ### BUG-005 — Stabilize the parallel Swift Testing lane and refresh the regression baseline
 
-- A full parallel `TaptionTests` run (8,053 Swift Testing tests) still fails on
-  tests that pass in the serial lane (`-parallel-testing-enabled NO`):
-  `focusRetryClaimsFirstResponderAfterDelayedWindowAttachment`,
-  `focusRetrySuppressesStaleQueuedRefocusAfterExplicitKeyboardHide`,
-  `idleMainActorReportsNoStall`, `outputPreparationProgressAndCenteredLogStayLiveUntilDelivery`,
-  `timeoutCancelsPendingMetadataRead`,
-  `twentyDistinctThirtyMillisecondResolvesWaitAtMostCeilNOverWidthInTurn`,
-  `thirtyMinuteThousandSubtitleReorderKeepsEveryCueWithItsClip`, plus the
-  already-baselined queue tests. They wait on the main actor or wall-clock
-  budgets and starve under parallel load. `fullSourceExtractionFillsProducerOnceAndPersistsBundleAsset`
-  (`.notAssembled`) fails intermittently on its own.
-- Done: 13 timing-sensitive tests carry `.tags(.timingSensitive)` and run in the
-  serial lane (`ios/Scripts/run_timing_sensitive_tests.sh`): 12/13 pass serially.
-  A parallel `TaptionTests` run that skips them passed: 8,040 Swift Testing
-  tests, 0 failures; XCTest 665, 0 failures (`ios/Reports/BUG005/full2.log`).
-  Left: `thirtyMinuteThousandSubtitleReorderKeepsEveryCueWithItsClip` misses its
-  4.167 ms p95 budget under machine load (4.24 ms at load 26, passed once idle);
-  re-measure on a quiet Mac, then decide whether the budget is a product
-  requirement. `fullSourceExtractionFillsProducerOnceAndPersistsBundleAsset` is
-  not a scheduling failure and stays open.
-- Close when each is either made independent of scheduling (injected clock or
-  isolated actor) or moved to a documented serial lane, and a same-revision full
-  parallel run reports zero failures outside an updated
-  `ios/Reports/PKG015F504/b2b/baseline-preexisting-failures.txt`. XCTest already
-  runs 665 tests with zero failures; do not weaken assertions to pass.
+- Thirteen timing-sensitive tests carry `.tags(.timingSensitive)` and run in the
+  serial lane (`ios/Scripts/run_timing_sensitive_tests.sh`); a parallel
+  `TaptionTests` run that skips them reported zero failures (evidence
+  `ios/Reports/BUG005/full2.log`).
+- Open: `thirtyMinuteThousandSubtitleReorderKeepsEveryCueWithItsClip` misses its
+  4.167 ms p95 budget under machine load (passed once idle). Re-measure on a
+  quiet Mac, then decide whether the budget is a product requirement.
+  `fullSourceExtractionFillsProducerOnceAndPersistsBundleAsset` (`.notAssembled`)
+  is not a scheduling failure and stays open.
+- Close when every timing test is either independent of scheduling (injected
+  clock or isolated actor) or in the documented serial lane, and a
+  same-revision full parallel run reports zero failures outside an updated
+  `ios/Reports/PKG015F504/b2b/baseline-preexisting-failures.txt`. Do not weaken
+  assertions to pass.
 
 ### BUG-006 — Measure suspected launch and lifecycle costs before changing them
 
-- Review found, but did not measure, these: `TaptionApp.init` runs the file-layout
-  migration, font catalog reload and E5RT purge synchronously before the first
-  frame; `ContentViewModel.deinit` never cancels several long tasks and
-  `ContentViewModel+AutoCaptionMenuRun.swift` holds `self` strongly across a run
-  (batch worker models); 22 `@Published betaDeviceTest*` probes sit unguarded
-  in the shipping model; the playback refresh in `TimelineViewportCanvas` writes
-  `localPlayheadFrame` from an unordered `DispatchQueue.main.async` (at most one
-  frame stale; a naive guard risks the earlier frozen-initial-window bug).
-- Static inventory (2026-10-20, not a measurement): 19 `Task` properties in the
-  `ContentViewModel` files are not named in `deinit`, among them
-  `combinedAutoCaptionMenuRunTask`, `combinedAutoCaptionConcurrentCutAnalysisTask`,
-  `sourceSubtitleRecognitionTask`, `subtitleLintRefreshTask`,
-  `playbackVisualActivationTask`. Save/export tasks (`projectSaveTask`,
-  `explicitProjectSaveTask`, `taptionProjectExportTask`) may be left running on
-  purpose so a save finishes. Prove a leak with a deallocation test per task
-  before cancelling any.
-- Fixed for the batch worker (2026-10-20, commit `5de6939e7`): a released
-  `ContentViewModel` outlived its combined auto-caption run because the run task's
-  `guard let self` retains it and `deinit` never runs. `BatchCaptionQueueProcessingAdapter`
-  now stops the worker run in its own `deinit`.
-  `BatchCaptionQueueAdapterReleaseTests` fails without that line and passes with it;
-  `ContentViewModelReleasedModelRunTests` keeps the direct-model case as a
-  `withKnownIssue` (the editor model's own run still retains it until the run ends).
-  Serial simulator run of the five related suites: 26 tests passed, 1 known issue
-  (`ios/Reports/BUG006/reg1.log`). Editor model: `ContentView` owns it as a
-  `@StateObject`, so it is released only when its scene is discarded; a run in
-  flight then finishes before the model is freed. That is bounded work, so it is
-  left as the documented known issue; revisit only if multi-window scene teardown
-  during a run shows up in a measurement. Static classification of the other task
-  properties (2026-10-20): 14 capture `[weak self]` (timing, recognition, lint,
-  playback activation, hydration, autosave backup, footer wait, usage refresh) or
-  resolve it only for work that should finish (project save/export, Luma
-  preparation); `sourceSubtitleRecognitionTask` runs a scheduler that does not
-  hold the model; `projectBrowserDeletionTask` captures `self` but must complete
-  its deletions. None of them shows the run-task shape (a long `guard let self`
-  body), so no deallocation test is warranted without a new measurement.
+- Unmeasured suspicions: `TaptionApp.init` runs the file-layout migration, font
+  catalog reload and E5RT purge synchronously before the first frame;
+  `ContentViewModel.deinit` does not name 19 `Task` properties (save/export
+  tasks may be left running on purpose; the others were classified as weak or
+  must-finish, so no deallocation test is warranted without a measurement);
+  22 `@Published betaDeviceTest*` probes sit unguarded in the shipping model;
+  the playback refresh in `TimelineViewportCanvas` writes `localPlayheadFrame`
+  from an unordered `DispatchQueue.main.async` (at most one frame stale; a naive
+  guard risks the earlier frozen-initial-window bug).
+- Known and accepted: the editor `ContentViewModel` is owned by `ContentView`
+  as a `@StateObject`, so a run in flight finishes before the model is freed;
+  `ContentViewModelReleasedModelRunTests` keeps that case as a `withKnownIssue`.
+  Revisit only if multi-window scene teardown during a run shows up in a
+  measurement.
 - Measure launch time to first frame on a large store, a leaked batch worker
-  model, and `objectWillChange` churn from the probes. Change only what a
+  model and `objectWillChange` churn from the probes. Change only what a
   measurement shows; keep each as its own reviewable change.
 
 ## Performance
@@ -340,11 +307,11 @@ graph report and `Scripts/validate_version.sh` before it lands):
 - `TaptionTests` re-links all 18 package products although it runs inside
   `Taption.app`; trim the products the tests do not import, and prove no
   "implemented in both" warnings and the same executed-test counts.
-- Link survey (2026-10-20, read-only): `TaptionTests` links 19 package products
-  and no test file imports `TaptionAvatarPolicy` or `TaptionAOMCodecs`; the other
-  17 are imported. Those two are the only trim candidates, so the saving is small.
-  Prove removal with a test build free of "implemented in both" warnings and the
-  same executed-test counts before changing the project file.
+- The only trim candidates are `TaptionAvatarPolicy` and `TaptionAOMCodecs`
+  (no test file imports them; the other 17 of 19 linked products are imported),
+  so the saving is small. Prove removal with a test build free of "implemented
+  in both" warnings and the same executed-test counts before changing the
+  project file.
 - The single `#huggingFaceTokenizerLoader()` call in `LocalLLMRuntime.swift`
   pulls the swift-syntax macro plugin into app and archive builds. Replace it
   with a hand-written loader only if the LocalLLM runtime tests and a Release

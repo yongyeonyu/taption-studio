@@ -59,6 +59,10 @@ Repository skills live at `.agents/skills/<skill-name>/SKILL.md`. Add matching
 - Put task-specific policy matrices and legal/research provenance under the
   selected skill's `references/` directory.
 - Keep `CODEMAP.md` as a routing map, not an implementation narrative.
+- `FEATURE_BOUNDARIES.md` holds the shared ownership rules and the index;
+  feature sections live by area under `docs/project_reference/boundaries/`.
+  Add a new feature section to the matching area file and keep the index row
+  accurate.
 - Keep `ACTION_ITEMS.md` as named unfinished outcomes, not a repeated product
   contract or device-operation manual.
 
