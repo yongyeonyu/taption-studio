@@ -1,7 +1,6 @@
 # Export and video-output boundaries
 
-Loudness, WebVTT, AV1, subtitle rendering/overlay, burned and smart-cut export. Part of the [feature ownership contract](../FEATURE_BOUNDARIES.md);
-sections are moved verbatim from that file.
+Loudness, WebVTT, AV1, subtitle rendering/overlay, burned and smart-cut export. Part of the [feature ownership contract](../FEATURE_BOUNDARIES.md).
 
 ## Burned-video loudness normalization
 
@@ -43,14 +42,15 @@ sections are moved verbatim from that file.
   atomic publication and reuse. The original media remains canonical and is
   never replaced by a derivative.
 - `Packages/TaptionDav1d/` owns the pinned permissive AV1 decoder.
-  `Packages/TaptionWebMCodecs/` remains the only Matroska/WebM parser and owns a
-  future narrow AV1/Opus packet and mux seam. Any libaom encoder must live in a
-  separately pinned package after code, model-free artifact, patent, notice and
-  reproducibility admission; it may not turn into a generic codec framework.
-- Future `UI/Release/Features/AV1Workflow/` state/coordinator owns one immutable
-  request, progress, cancellation, typed failure and explicit alternative
-  approval. `ContentViewModel+AV1Transcoding.swift` may bridge that owner to the
-  current project and export snapshot, but may not own packet queues, encoder
+  `Packages/TaptionWebMCodecs/` is the only Matroska/WebM parser and owns the
+  narrow AV1/Opus packet and mux seam consumed by
+  `Core/Release/Media/AV1WebMExportCoordinator.swift`. No libaom encoder is
+  admitted; one may enter only as a separately pinned package after code,
+  model-free artifact, patent, notice and reproducibility admission, and may
+  not turn into a generic codec framework.
+- `UI/Release/ContentViewModel+AV1Transcoding.swift` bridges the AV1 detection
+  and transcoding prompt (`Core/Release/Media/AV1HEVCTranscodingService.swift`)
+  to the current project and export snapshot; it owns no packet queues, encoder
   sessions, cache lifecycle or project persistence.
 - WebM with AV1 video and Opus audio is the first AV1 output container. AV1
   output is opaque. Alpha remains an explicit HEVC-with-alpha route. Hardware
@@ -93,10 +93,16 @@ sections are moved verbatim from that file.
   AVFoundation/Core Image/Metal/VideoToolbox runtime. It depends on
   `TaptionSubtitlePolicy` and never imports the app, SwiftUI, app settings,
   project stores or localized copy.
-- App export bridges own menus, security-scoped URLs, project snapshot
-  conversion, progress/status publication, Photos/share delivery and cleanup.
-  Unsupported output fails before a destination file is created; no software
-  encoder or export-session fallback is permitted.
+- App export bridges (`ContentViewModel+Export*.swift` and narrow adapters)
+  own menus, security-scoped URLs, project snapshot conversion, progress/status
+  publication, Photos/share delivery and cleanup. Unsupported H.264, HEVC or
+  HEVC-with-alpha output fails before a destination file is created; no
+  software encoder or export-session fallback is permitted.
+- `Core/Release/Export/ExportThermalPacer.swift` owns the duty-cycle thermal
+  window state both render loops pace through; each loop keeps its own pause
+  wait, cancellation teardown and activity reporting.
+  `Core/Release/Export/SubtitleExportFileNaming.swift` owns the shared file
+  type, even render size and sanitized output stem.
 - `VideoOutputSamplePipeline` owns bounded immutable in-flight pixels, ordered
   encoder callback consumption, writer backpressure and final drain. Transparent
   output uses at most three frames and a 64 MiB input-pixel budget (one-frame

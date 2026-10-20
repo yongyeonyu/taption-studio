@@ -15,12 +15,13 @@ description: Resume unfinished Taption work from repository truth, live trackers
    local edits or documentation work.
 3. Treat every dirty file as active user work. Do not discard, rewrite, stage or
    clean it unless the current request requires that exact file.
-4. If `docs/ACTION_ITEMS.md` or a request's `ios/Reports/<ID>/result.md` exists, read it as the current pending queue or an
-   owner-requested new-chat continuation prompt. Treat it as routing context;
-   confirm every version, build, delivery and device claim from live state.
-   Keep unproved items separate from durable `ACTION_ITEMS.md` outcomes and
-   remove an item only after its requested proof passes. If the file is absent,
-   do not recreate it unless the current request adds a queued item.
+4. If a request's `ios/Reports/<ID>/result.md` exists, read it as the current
+   pending queue or an owner-requested new-chat continuation prompt. Treat it
+   as routing context; confirm every version, build, delivery and device claim
+   from live state. Keep unproved items separate from durable
+   `docs/planning_queue/ACTION_ITEMS.md` outcomes and remove an item only after
+   its requested proof passes. If the report is absent, do not recreate it
+   unless the current request adds a queued item.
 5. Treat the current request and current-session evidence as immediate shift
    work and version-label risk; do not require or create a separate handoff
    directive file.
@@ -32,7 +33,7 @@ description: Resume unfinished Taption work from repository truth, live trackers
    live version.
 
 For a named request, search its ID/headings and read its sections rather than
-dumping all reports, `handoff.md` or old logs. Read the whole queue only
+dumping all reports or old logs. Read the whole queue only
 when the user requests all remaining work. Reuse current-session evidence;
 reopen a source only after a change or when an unresolved question requires it.
 

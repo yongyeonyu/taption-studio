@@ -1,9 +1,8 @@
 # Editor and timeline boundaries
 
-Clip edit, touch widget, transitions, undo/redo, signed time editing and silence segments. Part of the [feature ownership contract](../FEATURE_BOUNDARIES.md);
-sections are moved verbatim from that file.
+Clip edit, touch widget, transitions, undo/redo, signed time editing and silence segments. Part of the [feature ownership contract](../FEATURE_BOUNDARIES.md).
 
-## Clean-room edit command boundary (`PIRE827B02`, P0–P4)
+## Clean-room edit command boundary (`PIRE827B02`)
 
 - `Packages/TaptionCoreEngine/EditingCommands/TaptionEditingCommandPlanner.swift`
   owns a UI-free, independently authored adapter over the existing
@@ -36,7 +35,7 @@ sections are moved verbatim from that file.
 ## Clip Edit touch-widget mode boundary
 
 The approved synchronization revision (`SYN907K001`, `CLP907K005`) is tracked
-in `docs/ACTION_ITEMS.md` until implemented. Its target replaces the display-tick/lift-only
+in `docs/planning_queue/ACTION_ITEMS.md` until implemented. Its target replaces the display-tick/lift-only
 split below: the existing coordinator accepts an input source and exact project
 frame, and publishes one revision to all mounted editor surfaces before the
 input returns. Stable clip IDs and source-owned subtitle words/VAD remain the
@@ -57,7 +56,7 @@ host in `DetailedWaveformView.swift`, mounted above the ordinary GPU/Canvas
 waveform band by `TimelineViewportCanvas.swift`, owns transient pixels. It does
 not write project data or decode media. Session-entry preparation, cache
 provenance, production publication and the confirm/cache-ready handoff must be
-completed before activation; their pending scope is owned by `docs/ACTION_ITEMS.md`.
+completed before activation; their pending scope is owned by `docs/planning_queue/ACTION_ITEMS.md`.
 
 `TimelineClipSurfaceHostView.swift` consumes the same transient frame map for
 retained clip geometry, titles and arrows. It retains the entry frame domain
@@ -87,7 +86,10 @@ position is reconciliation, with its existing fallback used before native mount.
   decodes media or mutates a project.
 - `Core/Engine/NLE/NLEClipReorderModeEngineAdapter.swift` is the app-facing
   conversion seam. It forwards packaged snapshots and revision-checked moves
-  without duplicating permutation policy.
+  without duplicating permutation policy. `ClipReorderModeCoordinator.swift`
+  publishes the package snapshot and observes exact model navigation without
+  seeking back. `Core/Common/Project/NLESubtitleTrimSync.swift` owns
+  source-word/VAD split reconciliation at the app seam.
 - `ContentViewModel+NLEClipReorderMode.swift` converts a confirmed session diff
   into the existing single-video-track NLE result. The ordinary immediate clip
   deletion route is unchanged. Each accepted selection, drop or staged delete publishes
@@ -129,9 +131,10 @@ position is reconciliation, with its existing fallback used before native mount.
   frame-only immutable runtime value: it validates one canonical clip/subtitle
   topology and precomputes stable clip slots plus source-local subtitle pieces
   for linear reorder materialization. `AISSProjectNLEClipEditCacheStore` owns its
-  rebuildable project asset under `<project>.assets/`, including schema,
-  canonical FCPXML/SRT binding, rational FPS, source/runtime identity, bounded
-  decode, SHA-256 readback and payload-first/manifest-last atomic publication.
+  rebuildable asset in the project's derived cache directory
+  (`Caches/Finalier/<projectID>`, never inside the package), including schema,
+  the `.finalier` generation binding, rational FPS, source/runtime identity,
+  bounded decode, SHA-256 readback and payload-first/manifest-last atomic publication.
   Missing, stale, corrupt or interrupted assets are cache misses; canonical
   project open remains authoritative and the last valid project generation is
   never deleted. `ContentViewModel+NLEProgressiveClipAnalysis.swift` prepares
@@ -165,9 +168,13 @@ position is reconciliation, with its existing fallback used before native mount.
   lifecycle and accelerated directional preview schedule. It owns no project
   data or document mutation.
 - `UX/Release/SubtitleFrameTrackGestureManager+Move.swift` remains the live
-  frame/reorder owner. The app bridge supplies the immutable subtitle and
-  playhead snapshot for each callback; the existing release path applies one
-  document, Undo and save transaction.
+  frame/reorder owner: current-playhead real-subtitle targeting, terminal-slot
+  activation at the first/last cue midpoint, the existing `.segmentReorder`
+  live frame preview and one-release commit. The app bridge supplies the
+  immutable subtitle and playhead snapshot for each callback; the existing
+  release path applies one document, Undo and save transaction, and
+  `TimelineInteractionCallbacks.onCommitSubtitleMoveToFrame` owns the exact
+  final navigation to the canonical moved-subtitle start.
 - `TrackpadSpecialTouchAreaView.swift`, `VideoTimelinePanels.swift` and
   `TimelineLandscapeEditingFrameControls.swift` own special-area presentation
   and route normal single-button actions versus consumed chord presses. Text
@@ -195,12 +202,19 @@ position is reconciliation, with its existing fallback used before native mount.
   executable effect. The package validates that the two side lengths sum to
   the transition duration before any app consumer may use the record.
 - `TaptionCoreEngine/NLE/` owns the UI-free effect definition for every public
-  transition kind: stable identity, video blend strategy, timeline mask and
-  standard interchange identity. App adapters convert those immutable values
-  into AVFoundation, SwiftUI and FCPXML operations without maintaining a
-  second effect switch. Adding a future public kind is incomplete until the
-  package registry, editor label, renderer materializer, interchange mapping
-  and focused tests all compile and pass.
+  transition kind (13 known effects): stable identity, video blend strategy,
+  timeline mask, effect descriptors/parameter validation, A/B render-strategy
+  requests and standard interchange identity.
+  `TaptionCoreEngine/NLE/NLETransitionVideoFramePlan.swift` owns the single
+  per-frame video definition (discrete progress, easing, mask fields, luma
+  key, layer placement, blur radius relative to the short side) consumed by
+  every renderer and the picker artwork.
+  `Core/Engine/NLE/NLEClipTransitionEffectCatalog.swift` owns the
+  evidence-graded Final Cut Pro mapping table. App adapters convert those
+  immutable values into AVFoundation, SwiftUI and FCPXML operations without
+  maintaining a second effect switch. Adding a public kind is incomplete until
+  the package registry, editor label, renderer materializer, interchange
+  mapping and focused tests all compile and pass.
 - `UI/Release/Features/ClipTransition/NLEClipTransitionCoordinator.swift` owns
   transition revision, projection snapshot, subtitle-adjustment state and every
   draft/session/preview/resize lifetime. `ClipTransitionEditor.swift` owns the
@@ -211,7 +225,10 @@ position is reconciliation, with its existing fallback used before native mount.
   availability may publish only while both the session ID and topology revision
   still match.
 - `EditorCanvasView.swift` owns mutually exclusive clip/transition selection.
-  `NLEClipStripView.swift` and `WaveformPanelView.swift` project an accepted
+  `NLEClipStripView.swift`, `WaveformPanelView.swift` and
+  `SubtitleFrameTrackView.swift` own the hard-cut add handle, the full
+  clip-height 50% effect mask, the centered property-only transition handle
+  and clearance from adjacent clip-trim arrows; they project an accepted
   overlap as a dimmed independent dissolve segment whose upper and lower lanes
   share one normalized green bowtie mask and center glyph. It exposes no direct
   duration handles or resize gesture. A hard-cut handle selects the boundary
@@ -266,7 +283,9 @@ position is reconciliation, with its existing fallback used before native mount.
   emission and unsupported fallback. `FinalCutProjectExport` and
   `FinalCutProjectImport` consume the codec rather than hard-coding dissolve
   names. Missing transition data decodes as an empty list. Unsupported imported
-  effects remain hard cuts and are reported at the presentation boundary.
+  effects remain hard cuts and are reported at the presentation boundary; the
+  codec counts Cross Dissolve substitutes on export and
+  `ContentViewModel+ExportThirdParty.swift` reports that count.
 - `ContentViewModel+NLEClipTransition.swift` composes feature-owned snapshots,
   routes paused rebuilds and applies one explicit result transaction. It does
   not own transition math, draft state, render planning, codec registration or
@@ -284,6 +303,16 @@ position is reconciliation, with its existing fallback used before native mount.
 
 ## Circular editor touch arbitration boundary
 
+- `TaptionCoreEngine/Interaction/` owns UI-free touch-widget behavior,
+  timer-free gesture runtime state and video-canvas snap;
+  `TaptionCoreEngine/Frame/PackagedTimelineFrameXTransform.swift` owns the
+  frame-to-content X mapping; `TaptionCoreEngine/Presentation/` owns
+  global-canvas and touch-widget/control-rail geometry and pure presentation
+  state. App compatibility wrappers are forwarding-only; app side-effect
+  adapters own UIKit sampling/recognizers, target-frame registration,
+  suppression clocks, runtime flags, timers/display links, AVPlayer/audio,
+  drawing/caches, marker identity, SwiftUI publication, logging, persistence,
+  document mutations and haptic emission.
 - `TaptionCoreEngine/Interaction/CircularTouchTargetResolver.swift` owns the
   UI-free decision for one circular touch footprint against registered stable
   target rectangles. It selects exactly one enabled target by greatest

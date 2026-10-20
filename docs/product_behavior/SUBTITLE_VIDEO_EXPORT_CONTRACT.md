@@ -1,17 +1,25 @@
 # Subtitle video export contract
 
-This document contains only the shipping product contract.
+This document is the shipping product contract for subtitle video export.
 
 ## User surface
 
-- The Style panel exposes subtitle-overlay and subtitle-burned video export.
-- `SubtitleVideoExportProgressPopupView` presents progress and cancellation.
+- The subtitle style footer (`EditorCanvasView.onSaveAndExportSubtitleStyle`,
+  destination `SubtitleStyleFooterExportDestination`) and the bottom menu's
+  subtitle export action open the same export popup
+  (`EditorCanvasView.isSubtitleStyleExportPopupPresented`).
+- `SubtitleVideoExportProgressPopupView`, presented from
+  `EditorCanvasView+Popups.swift`, shows progress and cancellation.
 - `ContentViewModel+ExportVideo.swift` owns request, save and user-facing result
-  state.
+  state. `ContentViewModel+BackgroundBurnedExport.swift` owns the background
+  burned-subtitle export session and the project lock that rejects mutation of
+  a project while its background export runs.
 - User-visible strings and accessibility labels are owned by the matching
   `Language/screens/*.json` files.
-- SRT save remains available and follows the monetization contract in
-  `MONETIZATION_AND_HELP_POLICY.md`.
+- SRT save remains available from the same bottom menu.
+- `MONETIZATION_AND_HELP_POLICY.md` is the sole monetization source. SRT,
+  video, overlay and burned-subtitle export add no ad, consent, purchase or
+  subscription surface.
 
 ## Product behavior
 
@@ -22,8 +30,7 @@ This document contains only the shipping product contract.
 - The export uses the current `SubtitleStyleSettings`, including text wrapping,
   font, border, shadow, background, position and alignment.
 - Gap rows and empty frames never invent subtitle text.
-- Source orientation, dimensions, duration, FPS and audio are preserved unless
-  a future explicit output profile says otherwise.
+- Source orientation, dimensions, duration, FPS and audio are preserved.
 - Subtitle lookup, progress and render timing remain frame based. Conversion to
   seconds occurs only at AVFoundation boundaries.
 - Export never mutates subtitle timing, text, selection, project history or the
@@ -31,8 +38,8 @@ This document contains only the shipping product contract.
 
 ## Burn-in pipeline
 
-The shipping burn-in route uses `AVAssetReader` and `AVAssetWriter` with
-per-frame subtitle compositing.
+The burn-in route uses `AVAssetReader` and `AVAssetWriter` with per-frame
+subtitle compositing.
 
 - Video and audio writer inputs advance through one bounded interleaved loop.
   Never drain the entire video track before servicing audio.
@@ -75,12 +82,6 @@ per-frame subtitle compositing.
 - Logs may include output mode, frame counts, codec summary, duration and
   failure category.
 - Logs never contain subtitle text, media contents or full user file paths.
-
-## Monetization
-
-`MONETIZATION_AND_HELP_POLICY.md` is the sole monetization source. SRT, video,
-overlay and burned-subtitle export add no ad, consent, purchase or subscription
-surface.
 
 ## Validation
 

@@ -19,23 +19,24 @@ stage of a complete production workflow:
 ## Word-only correction notes
 
 - The first automatic-recognition text is retained as optional project context.
-  Human text commits suggest one-word replacements; cuts, structural edits,
-  translation, Undo/Redo and automatic replacements are not learning evidence.
+  Only human text commits suggest one-word replacements; cuts, structural
+  edits, translation, Undo/Redo and automatic replacements are not learning
+  evidence.
 - A repeated correction needs three distinct source cues and Apple on-device
-  error-correction approval before automatic registration. Unsupported or disabled
-  model availability or uncertain meaning leaves manual suggestions available.
-- Newly registered rules apply to current captions with one text Undo. Rules
-  match whole words and do not change frame timing. Legacy rules are preserved;
-  phrase/substring/deletion rules are excluded from automatic application.
-- Dismiss All closes the current suggestions, retaining observation history.
-  A later human edit can suggest the pair again. Settings drafts preserve rules
+  error-correction approval before automatic registration. When the model is
+  unavailable or the meaning is uncertain, manual suggestions remain available.
+- Rules match whole words and never change frame timing. A newly registered
+  rule applies to current captions with one text Undo. Legacy
+  phrase/substring/deletion rules are preserved but never applied automatically.
+- Dismiss All closes the current suggestions and keeps observation history, so
+  a later human edit can suggest the pair again. Settings drafts preserve rules
   registered while the settings window was open.
-- AI Services and Subtitle Learning retain their implementations but are disabled;
-  Correction Notes is the active entry. Queue runs freeze correction settings
-  together with the main Auto Caption configuration.
-- Explicit Re-apply Corrections uses the rule draft visible at the time of the
-  action, without saving that draft. Parent Save/Cancel still owns note persistence;
-  the resulting caption change can be reverted with one text Undo.
+- Correction Notes is the active entry; AI Services and Subtitle Learning are
+  disabled. Queue runs freeze correction settings together with the Auto
+  Caption configuration.
+- Re-apply Corrections uses the rule draft visible at the time of the action
+  without saving it; parent Save/Cancel owns note persistence, and the caption
+  change reverts with one text Undo.
 
 ## Product principles
 
@@ -81,9 +82,9 @@ service, generative feature, media track or compatibility format is a separate
 product scope and cannot silently alter subtitle, project or export truth.
 
 FINALiER does not compete as a full multicam, color-grading, plug-in transition
-or cloud-publishing NLE. Its clip-transition catalog is owned and frame-exact
-(owner decision 2026-10-16: offer as many well-defined effects as the existing
-two-lane render path supports). Cross Dissolve, Dip to Color, Linear Wipe,
+or cloud-publishing NLE. Its clip-transition catalog is owned and frame-exact:
+it offers every well-defined effect the two-lane render path supports, and no
+effect the path cannot render exactly. Cross Dissolve, Dip to Color, Linear Wipe,
 Diagonal Wipe, Split, Push, Slide, Reveal, Cross Zoom, Blur Dissolve, Luma
 Fade, Circle Iris and Box Iris each have one mathematical definition in
 `TaptionCoreEngine`; preview, playback, burned export and external flattening
@@ -101,55 +102,52 @@ and professional-editor handoff.
 
 ## Batch Caption Queue (`QUE930F258`)
 
-The queue applies one frozen set of Auto Caption settings to a sequential list
-of videos. Folder sources include nested folders.
-Before a run or after completion/stop, users can add, reorder and remove queue
-cards. Running and paused jobs lock pending-card edits, but allow completed
-cards to be removed after their runner has returned. Removing completed cards
-preserves checkpoints, editable projects, delivered outputs, name reservations
-and aggregate progress; it does not cancel the active item.
-Cancel is always available. It stops active or queued caption work while
-retaining pending items and completed results for a later resume; repeated
-cancel is harmless. The floating panel dismisses in the cancel callback;
-retained queue data no longer owns the main Auto Caption menu until an explicit
-import, group reopen or admitted queue execution shows the panel again.
-Completed cards can also be removed during a foreground
-open or duplicate confirmation. Import/publication and runner teardown retain
-their short mutation locks, and the current runner item cannot be removed.
-Records from a
-fully cleared finished batch remain stored; adding new videos
-starts a fresh queue and captures the current settings at its next start.
-Completed items can be opened and edited while remaining queue items continue processing
-in an independent worker. Opens use a separate editable native-project copy;
-editor saves preserve the queue checkpoints and already delivered outputs.
-Saved collections are group projects. Recent Projects shows one row per group
-and identifies group versus individual entries; the project browser separates
-the two kinds. Merely opening, playing or seeking a group video, or changing
-recognition preferences, does not create an individual project. Internal
-analysis checkpoints remain available for group recovery. User changes to
-subtitles, cuts, style, markers or canvas publish an individual native project
-and update its group. Opening that registered individual reattaches the group
-and selects the video so later edits remain part of the group. A saved group
-reopens all its cards, including previously hidden completed cards. Existing
-projects and original media are retained.
-The worker does not switch the foreground editor between inputs. App background
-execution follows the continued-analysis resource/expiration policy and may
-pause safely; this is not an unlimited background-execution guarantee. If an imported batch
-contains a source already in the queue, ask whether to exclude duplicates,
-add duplicates or cancel the whole batch before publishing any imported cards.
-Approved duplicates get independent item IDs, checkpoints and output names;
-existing completed outputs remain intact. Each item is processed from
-an immutable native FCPXML project snapshot and may advance only after the
-current item returns an actual terminal result. Transparent MOV files default
-to the original Files folder under its retained access, or the Photos library
-for Photos sources. SRT files default to the app's managed `Documents/project`
-directory. A missing project directory requires confirmation before creation
-or execution. A user-selected Photos SRT folder remains an explicit override.
-One shared ordinal reserves names against both output destinations; an SRT
-delivery receipt identifies its actual destination for interrupted/retried work.
-A no-speech result is successful
-and writes an empty SRT. Persisted queue state, a single-runner lock and
-validated output proofs support pause, resume and recovery without replacing
-confirmed outputs. If Photos delivery status is ambiguous, users must check
-the existing library asset before retrying. Physical iPad/iPhone behavior is
-not yet verified and remains a separate product evidence gate.
+Owners and runtime are in `docs/project_reference/boundaries/batch-queue.md`.
+
+- The queue applies one frozen set of Auto Caption settings to a sequential
+  list of videos. Folder sources include nested folders. Each item is processed
+  from an immutable native project snapshot and advances only after the
+  current item returns an actual terminal result. The worker never switches
+  the foreground editor between inputs.
+- Before a run or after completion/stop, users add, reorder and remove cards.
+  Running and paused jobs lock pending-card edits but allow completed cards to
+  be removed once their runner has returned; removing a completed card keeps
+  its checkpoints, editable project, delivered outputs, name reservations and
+  aggregate progress, and never cancels the active item. Records of a fully
+  cleared finished batch remain stored; adding new videos starts a fresh queue
+  that captures the current settings at its next start.
+- Cancel is always available and repeatable. It stops active or queued caption
+  work while retaining pending items and completed results for a later resume.
+  After cancel, retained queue data no longer owns the main Auto Caption menu
+  until an explicit import, group reopen or admitted queue execution shows the
+  panel again.
+- If an imported batch contains a source already in the queue, the user
+  chooses to exclude duplicates, add duplicates or cancel the whole batch
+  before any imported card is published. Approved duplicates get independent
+  item IDs, checkpoints and output names; existing completed outputs remain
+  intact.
+- Completed items open and edit while remaining items continue in an
+  independent worker. An open uses a separate editable native-project copy;
+  editor saves preserve the queue checkpoints and already delivered outputs.
+- Saved collections are group projects. Recent Projects shows one row per
+  group and identifies group versus individual entries; the project browser
+  separates the two kinds. Opening, playing or seeking a group video, or
+  changing recognition preferences, does not create an individual project.
+  User changes to subtitles, cuts, style, markers or canvas publish an
+  individual native project and update its group; opening that registered
+  individual reattaches the group and selects the video. A saved group reopens
+  all its cards, including previously hidden completed cards. Existing
+  projects and original media are retained.
+- Transparent MOV files default to the original Files folder under its
+  retained access, or the Photos library for Photos sources. SRT files default
+  to the app's managed `Documents/project` directory; a user-selected Photos
+  SRT folder is an explicit override. A missing project directory requires
+  confirmation before creation or execution. One shared ordinal reserves
+  names against both output destinations. A no-speech result is successful and
+  writes an empty SRT.
+- Pause, resume and recovery never replace confirmed outputs. If Photos
+  delivery status is ambiguous, the user checks the existing library asset
+  before retrying. App background execution follows the continued-analysis
+  resource/expiration policy and may pause safely; it is not an unlimited
+  background-execution guarantee.
+- Physical iPad/iPhone behavior is a separate product evidence gate.

@@ -1,7 +1,6 @@
 # Editor UI boundaries
 
-Help, keyboard, project browser, popups, proofreading, find/replace, theme and the iPhone portrait state. Part of the [feature ownership contract](../FEATURE_BOUNDARIES.md);
-sections are moved verbatim from that file.
+Help, keyboard, project browser, popups, proofreading, find/replace, theme and the iPhone portrait state. Part of the [feature ownership contract](../FEATURE_BOUNDARIES.md).
 
 ## Help guide navigation
 
@@ -152,8 +151,12 @@ sections are moved verbatim from that file.
   range, glyph anchor, language, candidates, request generation and task
   cancellation. Row/source changes discard stale results and nothing is
   persisted.
-- The subtitle editor draws theme-resolved destructive-red waves only under
-  validated finding ranges in the normal row and active UIKit editor. A marked
+- `SubtitleProofreadingPopupView.swift`, `SubtitleEditorRowComponents.swift`,
+  `SubtitleMultilineTextInputView.swift` and `SubtitleEditorPanelView.swift`
+  own exact glyph anchoring, the protected complete-text rectangle,
+  non-overlapping opaque themed popup placement and marked-word single-tap
+  routing. The subtitle editor draws theme-resolved destructive-red waves only
+  under validated finding ranges in the normal row and active UIKit editor. A marked
   glyph single tap opens the existing coordinator with the finding candidates;
   unmarked single tap, unmarked double tap, row/chrome actions, whitespace,
   punctuation and gap behavior remain unchanged. These waves are derived editor
@@ -246,6 +249,12 @@ sections are moved verbatim from that file.
   catalog readback; Cancel restores the entry snapshot and never persists a
   preview draft. The personal collection is always rendered after bundled
   families and its final cell is the new-theme action.
+- `TaptionThemeKit/EditorThemeContrastPolicy.swift` owns the WCAG 2.2 leaf
+  table (token-sized text 4.5:1, graphics 3:1), hue-preserving OKLCH correction
+  and the custom-palette flag/clamp path; player side-rail volume and
+  fullscreen controls resolve contrast from the upper-surface appearance,
+  including inverse-polarity split themes. `ios/Scripts/audit_theme_contrast.py`
+  exports the rendered-role matrix to `ios/Reports/UXD015H/contrast/`.
 - `EditorThemePreviewScene.swift` is a read-only preview environment. Draft
   colors may update its visible palette synchronously, but preview state must
   not reach global settings, the project, Undo or persistence. The scene's
@@ -258,17 +267,30 @@ sections are moved verbatim from that file.
 
 - Two session-only states exist and nothing else is new:
   `UX/Release/PhoneEditorToolsExpansionStore.swift` (collapsed/expanded transport
-  pill; the key column no longer depends on it) and
+  pill; the key column does not depend on it) and
   `UX/Release/PhoneSubtitleRowsStore.swift` (extra subtitle rows, 0...6, set by
   the preview-height handle). Neither is persisted, neither is read by an iPad
   or landscape layout, and neither belongs in `ContentViewModel`.
 - Geometry is pure and testable: the frame math lives in
   `EditorWidgetLayoutBuilder.makePhonePortraitLayout(for:extraSubtitleRows:topBleed:)`
-  and `PhoneTransportPillPlacement`; views only read measured frames. The
+  (`UX/Common/Orientation/Portrait/EditorWidgetLayout+PadPortrait.swift`:
+  preview height, guaranteed three subtitle rows, `extraSubtitleRows`,
+  status-bar bleed) and `UX/Release/PhonePortraitTimelinePresentation.swift`
+  (`PhoneTransportPillPlacement`, `PhoneTransportCompactActions`,
+  home-indicator inset, compact zoom strip sizes); views only read measured
+  frames. `UI/Release/Phone/PhoneBottomMenuBarView.swift` and
+  `UI/Common/SharedEditorBottomMenuViews.swift` render the tab row, quick icons
+  and pill; `UI/Release/EditorCanvasView+Widgets.swift` owns the preview-height
+  handle and `EditorCanvasView+MainMenuWidgets.swift` the pill lift;
+  `UI/Release/VideoTimelinePanels.swift` owns the touch-widget corner zoom
+  strip and narrowed special column; `UI/Common/TaptionPhoneSheet.swift` is the
+  shared phone bottom sheet and `UI/Common/TaptionLaunchSplashView.swift` the
+  splash. The
   preview takes exactly the status-bar bleed so every widget below keeps its
   screen position, and the pill is anchored from the measured touch-widget
   height plus the bar top and the window's home-indicator inset.
 - Document data, edit meaning, undo and save semantics are untouched; the new
   tab icons call the existing save, export, undo and redo actions.
-- Proof: the layout and pill suites in CODEMAP, then physical iPhone
-  observation (not yet done for stage 4).
+- Proof: `EditorWidgetLayoutTests`, `PhoneTransportPillLayoutTests` and the
+  bottom-menu/panel layout suites, then physical iPhone observation, which is
+  a separate gate.

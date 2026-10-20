@@ -45,17 +45,16 @@
   (`ios/Taption/UI/Release/Components/Help/HelpScreenView.swift`).
 - Help 본문 copy의 원본은 `Language/screens/help.json`이고, `ios/Scripts/build_localization.py`
   파이프라인으로 앱 번들 리소스가 된다. `ios/Taption/Core/Common/Help/HelpContent.swift`의
-  `fallbackTopics`는 생성 리소스를 못 읽을 때만 쓰는 fail-safe다
-  (따라서 현재 fallback 배열은 한국어·영어가 섞여 있다 — 다국어 원본은 `help.json`이 기준).
+  `fallbackTopics`는 생성 리소스를 못 읽을 때만 쓰는 fail-safe이며 copy의 원본이 아니다.
 - Help 첫 화면에는 현재 가능한 기능과 제한사항을 짧게 보여준다.
 - Help에는 FINALiER가 paid upfront/no-ad 앱이며 자동자막 / Auto Caption을 기본 포함한다는 점을 설명한다.
 - Export Help는 SRT, video, subtitle-overlay/burn-in export, cancel/retry 상태,
   실패·취소 파일 미노출 조건을 설명한다.
 - App Store 공개 설명은 현재 소스 copy와 현재 릴리즈 노트를 기준으로 한다.
 - Help 기본 콘텐츠는 데스크탑 Help처럼 주제별 요약, 사용 방법, 예시, 참고사항으로 나누어 관리한다.
-- `ios/Scripts/sync_notion_help.py`는 `HelpContent.swift`를 직접 쓰는 구 파이프라인이다.
-  현재 정본인 `Language/screens/help.json`을 지원하도록 고치기 전에는 실행하지 않는다.
-  Notion은 참고/초안 소스일 수 있지만 앱 copy의 정본은 아니다.
+- `ios/Scripts/sync_notion_help.py`는 Notion과 `HelpContent.swift` 사이의 개발자 초안
+  도구이며 `help.json`을 쓰지 않으므로 앱 copy 파이프라인의 입력이 아니다. 앱 Help copy
+  변경에는 실행하지 않는다. Notion은 참고/초안 소스일 수 있지만 앱 copy의 정본이 아니다.
 - Xcode Cloud와 배포 빌드는 Notion, 네트워크 또는 외부 secret으로 Help를
   가져오지 않는다. `ci_pre_xcodebuild.sh`는 커밋된 language catalog와 생성
   리소스 및 현재 문서의 정합성만 읽기 전용으로 검사해야 한다.

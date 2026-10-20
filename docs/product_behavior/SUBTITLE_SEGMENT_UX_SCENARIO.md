@@ -73,7 +73,7 @@ During a gesture:
 The immediate visible state includes the complete subtitle block: fill and
 border, subtitle text, arrows, attached diamonds and guide lines, snap/merge
 styling, and every segment whose frame range changes. These surfaces use the
-retained live-delta path and share the `4.167 ms` 240-Hz input budget in
+retained live-delta path and share the input callback budget owned by
 `EDITOR_INPUT_CALLBACK_VISIBILITY.md`. A full document/static-surface rebuild
 per sample is forbidden.
 
@@ -357,7 +357,7 @@ Prove on the current representative project that:
   scrolling immediately;
 - reorder cancellation restores the complete canonical order in the same
   callback, and release exposes the committed order before returning while the
-  retained live path stays within the `4.167 ms` budget;
+  retained live path stays within the input callback budget;
 - cancelling any boundary overwrite proposal restores every source frame,
   highlight, ghost and guide in the same callback;
 - block text remains present and correctly wrapped at every zoom;
@@ -370,8 +370,8 @@ Prove on the current representative project that:
 
 For 240-Hz interaction proof, collect at least 240 samples per operation on the
 representative 1,288-subtitle project. Input callback through retained text,
-arrow, diamond and dashed-guide application must have `max <= 4.167 ms` with
-zero overruns, zero per-sample full/static-surface rebuilds and zero whole-
+arrow, diamond and dashed-guide application must stay within the input
+callback budget with zero overruns, zero per-sample full/static-surface rebuilds and zero whole-
 document snapshot materializations. Finger-up must present the terminal result
 before the callback returns, with exactly one canonical revision, undo entry
 and save request for an actual mutation. The physical 120-Hz presentation gate

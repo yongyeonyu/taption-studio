@@ -10,13 +10,9 @@
     "maintenance_ko": "Swift 카탈로그가 선언의 정본이다. 바인딩 변경 시 카탈로그·responder·제품 계약을 수정/검증한 다음 이 JSON을 함께 갱신한다. JSON에는 현재 선언과 raw 입력 경로 설명을 보존한다. 앱 전체 재지정은 app_wide_overrides와 keyboard_shortcuts.json으로 별도 관리하며 기존 프로젝트 바인딩을 대체하지 않는다."
   },
   "source_snapshot": {
-    "revision": "0d0572a5de335c36c6d474aa3842afc624c205a7",
-    "catalog_sha256": "95b3254a7eadbd4b9e01852ff9676a1beb33c842e004f87733eb8a80eae0089a",
-    "app_version": "00.03.11",
-    "build": 315,
-    "catalog_shortcuts": 24,
-    "ui_key_command_bindings": 37,
-    "working_tree": true
+    "source": "ios/Taption/UX/Release/KeyboardShortcutCatalog.swift",
+    "parity_test": "KeyboardShortcutCatalogTests.appOverrideActionsStayInParityWithTheProductBehaviorJSON",
+    "note_ko": "버전·빌드·리비전은 기록하지 않는다. 카탈로그와의 정합은 위 테스트가 app_wide_overrides에 대해 검증한다."
   },
   "notation": {
     "⌘": "Command",

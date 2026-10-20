@@ -361,7 +361,7 @@ OWNER_RULES = [
             "docs/project_reference/COMPATIBLE_DEVICES.md",
             "docs/product_behavior/EXTERNAL_AI_SUBTITLE_REVIEW_POLICY.md",
             "docs/product_behavior/MONETIZATION_AND_HELP_POLICY.md",
-            "docs/product_behavior/MOV_SUBTITLE_BURN_IN_EXPORT_DESIGN.md",
+            "docs/product_behavior/SUBTITLE_VIDEO_EXPORT_CONTRACT.md",
         ),
         plans=("device_regression",),
         notes=("User-facing copy changes need a visual/open-surface proof.",),

@@ -1,7 +1,6 @@
 # Project, storage and file boundaries
 
-FINALiER package, project settings, Files-visible storage, temp/cache routing, queue traces and problem reports. Part of the [feature ownership contract](../FEATURE_BOUNDARIES.md);
-sections are moved verbatim from that file.
+FINALiER package, project settings, Files-visible storage, temp/cache routing, queue traces and problem reports. Part of the [feature ownership contract](../FEATURE_BOUNDARIES.md).
 
 ## Files-visible storage and external SRT preview
 
@@ -136,12 +135,12 @@ sections are moved verbatim from that file.
   cache payloads and LRU metadata while routing aggregate eviction and active
   generation safety through the shared coordinator. CoreML/E5RT and native
   Whisper/model caches remain native-owned and rebuildable.
-- Canonical `.taptionproj` packages, source media and user exports are outside
+- Canonical `.finalier` packages, source media and user exports are outside
   every reset/eviction root. Focused proof starts with storage-scope,
   generation-race, gzip integrity/cancellation/concurrency, inventory and
   aggregate-LRU tests, followed by existing owner cache/autosave suites.
 
-## Project format package boundary (`PL8R4M2Q7V`, Phase 3.1)
+## Project format package boundary (`PL8R4M2Q7V`)
 
 - `ios/Packages/TaptionProjectFormatKit/` owns only Foundation/CryptoKit-based persisted
   project/interchange DTOs, stable coding keys, schema identity and deterministic
@@ -158,8 +157,7 @@ sections are moved verbatim from that file.
 - The package must not import SwiftUI, UIKit, AppKit or AVFoundation. CryptoKit
   is admitted only for deterministic project-asset SHA-256 validation. It owns no
   app models, project stores or security-scoped URL owners. It does not create a
-  second project model or change `.fcpxml`, `.assets` or future `.taptionproj`
-  authority.
+  second project model or change `.finalier` package authority.
 - Focused proof is `TaptionProjectFormatKitTests` plus the existing
   `FinalierProjectStoreTests` and `LocalAISSProjectStoreRenameDuplicateTests`.
   Xcode linkage, dependency-catalog reconciliation and an app compile prove the
@@ -230,12 +228,11 @@ sections are moved verbatim from that file.
 
 ## FINALiER project package (`PKG015F504`)
 
-- Decision (owner, 2026-10-15): the native project truth is one versioned
-  `.finalier` directory package. No `.fcpxml`/`.assets`/`.aissproj`/`.taptionarchive`
-  compatibility or migration exists; those files are never opened as projects.
-  This supersedes every "future `.taptionproj`" wording above and `RB-003`'s
-  migration clause. Bundle ID, iCloud container (`iCloud.com.taption.studio`) and
-  `Taption*` module/type names stay frozen. SRT, WebVTT and FCPXML are exports.
+- The native project truth is one versioned `.finalier` directory package. No
+  `.fcpxml`/`.assets`/`.aissproj`/`.taptionarchive` compatibility or migration
+  exists; those files are never opened as projects. Bundle ID, iCloud container
+  (`iCloud.com.taption.studio`) and `Taption*` module/type names stay frozen.
+  SRT, WebVTT and FCPXML are exports.
 - Owners. Pure schema (Foundation/CryptoKit only, no `FileManager`):
   `TaptionProjectFormatKit` adds `TaptionFinalierPackageManifest`,
   `...Generation`, `...Document`, `...MediaRecord`, `...BlobRef`,
@@ -249,7 +246,15 @@ sections are moved verbatim from that file.
   `NSFileCoordinator` and iCloud download state, and publishes the result.
   `LocalAISSProjectStore` keeps listing/rename/duplicate/delete/memo for packages;
   `RecentProjectStore` keeps recents. `ContentViewModel` keeps only
-  `loadedAISSProjectURL` (now the package URL) and open/save bridges.
+  `loadedAISSProjectURL` (the package URL) and open/save bridges.
+  `Core/Common/Project/FinalierProjectPaths.swift` is the only project-path
+  deriver (package URL to app-private working set and Caches derived
+  directory); `FinalierProjectDocuments.swift` maps app DTOs onto package
+  slots; `FinalierProjectMedia.swift` owns the media catalog and
+  security-scoped bookmarks. `ContentViewModel+FCPXMLSave.swift` captures the
+  immutable `TaptionFinalierSaveSnapshot`; `ContentViewModel+FCPXMLProjectOpen.swift`,
+  `+TimelineFrameSidecars.swift` and `+RecentProjectOpen.swift` are the open
+  bridges.
 - Runtime. One actor per project identity serializes publication; autosave and
   explicit Save share it. Each publication is one immutable generation. Open
   admits only the current `ProjectOpenLoadSession` result. State derived from a
@@ -309,13 +314,21 @@ sections are moved verbatim from that file.
   becomes head, the sibling is retained as a conflict head, and the user is told
   once with "Open Other Version as Copy", which materializes an independent
   package (new `projectID`). No head is pruned or merged silently.
-- Relink: a replacement file is accepted only when duration frames and rational
-  FPS match the record (dimensions/audio layout/fingerprint mismatch warns); the
-  result is one new generation touching only `media.json`, never timeline
-  frames. Consolidate Media streams a cancellable, space-preflighted copy of each
+- Relink: `Core/Common/Project/FinalierProjectStore+Media.swift` owns
+  acceptance (`FinalierMediaProbe` duration frames and rational FPS must match
+  the record; dimensions/audio layout/fingerprint mismatch only warns) and the
+  one-generation `media.json`-only publish; timeline frames never change.
+  Consolidate Media streams a cancellable, space-preflighted copy of each
   `external`/`photoLibrary` source into `Media/<mediaID>/` (temp name, size+hash
-  verified), then one generation flips `kind` to
-  `managed` and keeps the old bookmark as `origin`. Originals are untouched.
+  verified), then one generation flips `kind` to `managed` and keeps the old
+  bookmark as `origin`. Originals are untouched.
+  `UI/Release/ContentViewModel+FinalierMediaRelink.swift` owns the published
+  `finalierMediaRelinkRequest` (set on the main actor inside
+  `presentFinalierOpenNotices` before the open returns) and the AVFoundation
+  probe; `UI/Release/Features/FinalierMedia/FinalierMediaRelinkView.swift`
+  renders it from `ContentView.swift` (copy in `Language/screens/pkg_b.json`).
+  After a relink or consolidate the loaded project is reopened from the new
+  generation.
 - Export derivatives. `SRTExport.contents`, `WebVTTFormatter.format` and
   `FinalCutProjectExport.makeXML` read the in-memory/published document at the
   chosen generation and write only to a user destination or `Derived/exports/`,
@@ -333,37 +346,24 @@ sections are moved verbatim from that file.
   guarded open. Identifier uniqueness, Files single-item display, AirDrop,
   iCloud Drive upload and Open-In are physical-device gates.
 - Consumers. Queue checkpoints use `project.finalier`; `BatchCaptionQueueProjectProofs`
-  prove `generation.json` root hash plus package layout instead of
-  `project.fcpxml` and `project.assets/manifest.json`, and checkpoint copies are
-  single-generation snapshots written by the package I/O target, not directory
-  copies. `TaptionCollectionManifest` moves to schema 2 with `.finalier`
-  `projectRelativePath` values (schema 1 rejected). Avatar import stages pack
-  files as blobs and the same generation commit publishes them (the
-  `suspendAvatar`/journal dance disappears). Recents use one `finalierProject`
-  kind keyed by `projectID`; persisted `aissProject`/`fcpxmlProject` rows are
-  dropped without affecting valid rows.
-- B2c (2026-10-17). Queue/collection checkpoint copies are written by
+  proves the `generation.json` root hash plus package layout. Checkpoint copies
+  are single-generation snapshots written by
   `FinalierPackage.writeGenerationSnapshot(to:generationID:)`
-  (`TaptionFinalierPackageIO/FinalierPackage+Snapshot.swift`): `package.json`
-  with the same `projectID`, exactly the generation the proofs name (or the head),
-  its files byte for byte, only its blobs and managed media; never other
-  generations, `Quarantine/` or `.staging/`. `BatchCaptionQueueProjectProofs
-  .writeSnapshot/provenGenerationID` is the only app caller
-  (`BatchCaptionCollectionStore.copyNativeProject`, `BatchCaptionQueueStore
-  .editableProjectURL`). Relink / Consolidate Media: `Core/Common/Project/
-  FinalierProjectStore+Media.swift` owns acceptance (`FinalierMediaProbe`
-  frames + rational FPS; dimensions/fingerprint only warn), the one-generation
-  `media.json`-only publish and the managed copy with `origin` bookmark;
-  `ContentViewModel+FinalierMediaRelink.swift` owns the published
-  `finalierMediaRelinkRequest` (set on the main actor inside
-  `presentFinalierOpenNotices` before the open returns) and the AVFoundation
-  probe; `UI/Release/Features/FinalierMedia/FinalierMediaRelinkView.swift` renders
-  it (mount point in `ContentView.swift` is pending; copy in
-  `Language/screens/pkg_b.json`). After a relink/consolidate the loaded project is
-  reopened from the new generation. Legacy `AISSProjectReader`/`...EditableTrackLoader`
-  now live only as test fixtures (`TaptionTests/Core/Project/AISSProjectFixture*.swift`);
-  `AISSProjectFinalTrackSaver` is deleted; `AISSProjectCutBoundary(Kind)` and
-  `AISSProjectReferenceTrackSnapshot` stay in `AISSProjectFieldMapping.swift`.
+  (`TaptionFinalierPackageIO/FinalierPackage+Snapshot.swift`), never directory
+  copies: `package.json` with the same `projectID`, exactly the generation the
+  proofs name (or the head), its files byte for byte, only its blobs and managed
+  media; never other generations, `Quarantine/` or `.staging/`.
+  `BatchCaptionQueueProjectProofs.writeSnapshot/provenGenerationID` is the only
+  app caller (`BatchCaptionCollectionStore.copyNativeProject`,
+  `BatchCaptionQueueStore.editableProjectURL`). `TaptionCollectionManifest`
+  child `projectRelativePath` values name `.finalier` packages. Avatar import
+  stages pack files as blobs and the same generation commit publishes them.
+  Recents use one `finalierProject` kind keyed by `projectID`.
+- Legacy readers exist only as test fixtures
+  (`TaptionTests/Core/Project/AISSProjectFixture*.swift`); there is no
+  app-side legacy project reader or saver. `AISSProjectCutBoundary(Kind)` and
+  `AISSProjectReferenceTrackSnapshot` remain in
+  `Core/Common/Project/AISSProjectFieldMapping.swift`.
 - Proof gates: package tests with a fault-injecting file system (kill at every
   step, ENOSPC, EIO, cancel, partial iCloud arrival, sibling heads, newer
   schema), the app-level suites named in the impact map, and physical

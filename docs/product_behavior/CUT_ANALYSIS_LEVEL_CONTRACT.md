@@ -20,7 +20,7 @@ promoted to a cut.
 The `-10...+10` scale is the engine's semantic taxonomy. The app exposes only
 the product ladder below, a Pareto-selected subset of engine levels.
 
-## Product ladder (v1.4.0, CUT015E)
+## Product ladder
 
 Accuracy means the exact boundary frame (tolerance 0): the first source frame
 after a hard or jump edit, or the generated midpoint of a dissolve. Lower steps
@@ -37,19 +37,18 @@ caption changes.
 | +3 | +8 | Adds subtle subject/face jumps |
 | +4 | +9 | Most sensitive retained step |
 
-Selection rules, applied to the CUT015E benchmark (constructed exact-truth
-media plus labelled real footage):
+Selection rules for the ladder, applied to the cut-analysis benchmark
+(constructed exact-truth media plus labelled real footage):
 
 - a step is retained only when it adds exact-frame true boundaries over every
   cheaper or equal-cost step; equal-recall levels keep only the cheapest, most
   precise one;
-- a level whose extra time buys no measurable accuracy is discarded, which
-  removes `+10` from the product (one extra true boundary and two extra false
-  ones in 99 for 10-22% more physical-iPad time than `+9`);
+- a level whose extra time buys no measurable accuracy is not exposed; `+10`
+  is not a product step;
 - adjacent steps are cumulative: a higher step keeps every boundary of a lower
-  step at the same frame, and its measured time is never lower;
-- evidence and the discarded levels with their accuracy and time deltas are in
-  `ios/Reports/CUT015E/` and the CUT015E report.
+  step at the same frame, and its measured time is never lower.
+
+The ladder is `ClipAnalysisSettingsStore.rawLevels`.
 
 Engine levels stay valid API inputs. A stored legacy raw level is mapped to the
 nearest product step by sensitivity before analysis.
@@ -73,13 +72,8 @@ Cross-dissolves remain an interval decision: distributed edge-trajectory loss
 and replacement across multiple frames resolves to one midpoint instead of a
 series of hard boundaries.
 
-Known limitation (CUT015E): the gradual-transition detector is enabled only at
-engine `+10`, which the product ladder does not expose, so the app does not
-detect cross-dissolves. At `+10`, neither v1.3.4 nor v1.4.0 detected any
-constructed dissolve (0 of 12, 8 to 40 frames at 59.94 fps, at any frame
-inside the transition) or the two synthetic-ladder dissolves. The `+10`
-dissolve meaning in this contract is therefore an unmet target, not a verified
-capability.
+The gradual-transition detector is enabled only at engine `+10`, which the
+product ladder does not expose, so the app does not detect cross-dissolves.
 
 ## Level ladder
 
@@ -141,18 +135,15 @@ additional boundary and contain the complete result of every lower level.
 The fixture is synthetic correctness evidence, not representative physical
 device or long-video performance evidence.
 
-v1.4 gate (CUT015E). The encoded controlled 4K fixture behind the v1.3 seal and
-its source frame are no longer available, and a fresh encode of the
-deterministic level-ladder generator is detected at 30 of 63 boundaries at
-`+10` by the sealed v1.3.4 engine. Until a reproducible fixture restores the
-63/63 condition, a v1.4 candidate is gated on that fresh encode by
-`evaluate_cut_analysis_level_ladder.py --reference-results`:
+Reference gate. A candidate engine is gated on a fresh encode of the
+deterministic level-ladder generator by
+`ios/Scripts/evaluate_cut_analysis_level_ladder.py --reference-results`:
 
 - every level is exact and reports zero additional boundaries;
-- every boundary the frozen v1.3.4 engine matched at a level is still matched
-  at that level (no lost or moved reference boundary);
+- every boundary the reference results matched at a level is still matched at
+  that level (no lost or moved reference boundary);
 - the ladder stays cumulative;
-- cold timing follows gate v2 (`work_monotonic_all_levels_wall_time_product_pairs_v2`):
+- cold timing follows `work_monotonic_all_levels_wall_time_product_pairs_v2`:
   every adjacent engine level is work-monotonic on the counters the lab
   records (Vision request count and decoded frames), and the top level does
   strictly more work than the bottom level; a pair with identical counters is
@@ -164,17 +155,9 @@ deterministic level-ladder generator is detected at 30 of 63 boundaries at
 - a negative control, the same fixture analysed with a deliberately corrupted
   profile, must fail the same gate; otherwise the gate fails.
 
-Why v2 replaced the all-adjacent wall-time rule: on this fixture levels
-`-10...-2` perform identical measured work (68 Vision requests over the same
-2,880 decoded frames), so levels that do identical work are not
-distinguishable by wall time and their order on a shared host is noise. Every
-cold run under the v1 rule failed a different adjacent pair by a few percent
-while the work counters rose or stayed equal. The v1 adjacent steps and the
-`-10`/`+10` endpoint checks are still reported as diagnostics only. The
-evaluator's unit tests include negative controls proving that decreasing work,
-a product-pair drop beyond the band, a flat work ladder and missing counters
-each fail, and that an equal-work pair is reported as `equal_work`, not as a
-passed wall-time comparison.
+Levels that do identical work are not distinguishable by wall time, so wall
+time is compared only between product ladder levels that do different work.
+Adjacent-level and `-10`/`+10` endpoint wall-time checks are diagnostics only.
 
 Precision, recall and F1 are reported per level and as macro averages over the
 21 levels. They are derived from the same matched, missed and extra counts that
@@ -188,36 +171,25 @@ across repetitions still fails even though its scores read `1.0000`.
 
 Work and measured runtime never decrease from `-10` toward `+10`; levels that
 share the same evidence may share the same cost. The implementation must not
-insert sleeps, busy work or other artificial delay to shape the curve. v1.4.0
-therefore removes two v1.3 cost sources that did not change any decision: the
-level-scaled verification lattice that no detector read, and positional
-cadence nominations that sent a level-proportional share of edge-stable pairs
-to dense flow. Levels `-10...-2` share one edge-only prefilter (nomination score
-at least `0.60`), because every boundary the benchmark accepted at those levels
-had a score of at least `0.73`; `-1` and above keep the linear schedule, so
-nominations stay nested.
+insert sleeps, busy work or other artificial delay to shape the curve, and
+no cost source may exist that changes no decision. Levels `-10...-2` share one
+edge-only prefilter (nomination score at least `0.60`); `-1` and above keep
+the linear schedule, so nominations stay nested.
 
-The v1.3 linear-fit (`R² >= 0.90`) and endpoint-ratio conditions rewarded
-artificial work and no longer apply. A seal measurement uses cold runs of the
-same fixture, executable and otherwise-idle host:
+A seal measurement uses cold runs of the same fixture, executable and
+otherwise-idle host:
 
-- `-10` is not slower than any level and `+10` is not faster than any level,
-  each within the jitter band;
-- an adjacent level may not improve median elapsed time by more than five
-  percent, which is the allowed measurement-jitter band;
+- work never decreases between adjacent levels, and wall time is compared only
+  between product ladder levels that do different work (the reference gate
+  above); five percent is the allowed measurement-jitter band;
 - decode, feature extraction, candidate analysis, verification and total time
   are reported separately;
 - shared-cache tuning and cold end-to-end results are never averaged together;
 - product-ladder timing claims come from the physical iPad run of the same
   revision; Mac timing on a shared host is ranking evidence only.
 
-For a v1.4 candidate the reference gate v2 above replaces the first two
-bullets: work never decreases between adjacent levels, and wall time is
-compared only between product ladder levels that do different work.
-
 Absolute iPad performance, peak memory and thermal behavior require a separate
-same-revision physical-device run after the correctness library is connected
-to FINALiER.
+same-revision physical-device run.
 
 ## Library boundary
 
@@ -227,7 +199,7 @@ immutable analysis result and never mutates a FINALiER project, timeline, clip,
 undo stack or UI state. The native command-line lab and FINALiER app use the
 same library implementation.
 
-The public v1 API and this level meaning may be sealed as an XCFramework only
+The public API and this level meaning may be sealed as an XCFramework only
 after the 63-boundary gate, focused package tests and public binary-consumer
 check pass. Internal algorithms may improve without changing these observable
 semantics.

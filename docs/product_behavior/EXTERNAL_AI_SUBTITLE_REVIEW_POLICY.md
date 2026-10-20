@@ -9,8 +9,8 @@ provider_credentials_in_release=false
 
 ## Purpose
 
-- Keep the first public release local-first and predictable while leaving a
-  narrow future path for AI-assisted subtitle review.
+- Keep the shipping app local-first and predictable while leaving a narrow
+  path for AI-assisted subtitle review.
 - Prevent source media upload, provider SDK drift, hidden API-key surfaces, and
   unclear privacy behavior from entering the app before explicit product and App
   Review approval.
@@ -18,16 +18,17 @@ provider_credentials_in_release=false
 
 ## Current Decision
 
-- External AI subtitle review is not a first-public-release feature.
+- External AI subtitle review is not a shipping feature. This policy stands
+  until an explicit product and App Review approval replaces it.
 - The only acceptable first experiment is a beta-only manual SRT round trip:
   export subtitles, let the owner review/edit externally, then import the edited
   SRT back into FINALiER.
 - FINALiER must not send source media to any external AI provider by default.
 - Subtitle text may leave the device only after explicit user action and clear
   disclosure.
-- No provider key, proxy key, or provider SDK belongs in the release app until a
-  future implementation batch covers privacy, cost, rollback, UI, and App Store
-  review notes.
+- No provider key, proxy key, or provider SDK belongs in the release app. An
+  implementation batch that adds one must cover privacy, cost, rollback, UI,
+  and App Store review notes in the same batch.
 
 ## Allowed Beta-Only Round Trip
 
@@ -40,7 +41,7 @@ provider_credentials_in_release=false
 This flow does not require FINALiER to own external provider credentials,
 networking, or source media transfer.
 
-## Blocked Until Future Approval
+## Blocked Without Approval
 
 - Sending video, audio, waveform, frame thumbnails, project files, or source
   media URLs to an external AI service.
@@ -52,10 +53,10 @@ networking, or source media transfer.
 - Logging raw subtitle text from provider review. Use hashes/counts/status fields
   for diagnostics unless an explicit debug-only owner proof says otherwise.
 
-## Future Provider Mode Requirements
+## Provider Mode Requirements
 
 - Explicit user opt-in before subtitle text leaves the device.
-- Clear disclosure that only subtitle text is sent, unless a future owner-approved
+- Clear disclosure that only subtitle text is sent, unless an owner-approved
   mode says otherwise.
 - Source media must not leave device in the default mode.
 - Provider credentials must be user-owned or server-owned by an explicitly

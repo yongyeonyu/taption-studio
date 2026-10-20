@@ -9,12 +9,10 @@ item when its outcome is complete. Git retains completed history.
 
 ### RB-001 — Close timeline and waveform synchronization
 
-- The source implementation and focused simulator proof are complete and
-  integrated into `main`. Do not recreate or re-merge that implementation as
-  unfinished work.
-- Complete the remaining installed-candidate proof in `PV-006` that waveform,
-  ruler, playhead, clips and subtitle segments consume one frame-to-X
-  presentation packet during direct-touch and trackpad movement.
+- Source and focused simulator proof are in `main`; only the installed-candidate
+  proof in `PV-006` is open: waveform, ruler, playhead, clips and subtitle
+  segments consume one frame-to-X presentation packet during direct-touch and
+  trackpad movement.
 - Closure requires zero relative presentation drift, no disappearing/fading or
   resolution substitution, focused source/test proof and representative
   physical motion evidence from the installed merged candidate. Installation
@@ -30,51 +28,42 @@ item when its outcome is complete. Git retains completed history.
   distribution evidence must identify the same candidate revision. Apply the
   public-candidate gate in `docs/quality_validation/VALIDATION.md`.
 
-### RB-003 — Replace native projects with an atomic `.finalier` package
+### RB-003 — Prove `.finalier` package durability under faults
 
-- Replace the `.fcpxml` plus sibling `.assets/` native-project truth with a
-  versioned `.finalier` package whose canonical document can regenerate SRT,
-  FCPXML and other exports. Schema ownership and layout are defined in
-  `docs/project_reference/boundaries/project-storage.md` (`PKG015F504`). Owner decision
-  2026-10-15: no backward compatibility, no migration, and the legacy
-  `.aissproj` open entry points are removed.
-- A save must write and validate one complete generation in a temporary or
-  journaled location before atomically publishing it. Preserve the last valid
-  generation across interruption, low storage, crash and iCloud conflict.
-- Support external and managed media, protected bookmarks, missing-media
-  relink and Consolidate Media. Final Cut/LumaFusion files remain import sources
-  that create new projects.
+- The versioned `.finalier` package, generation save, media relink and
+  Consolidate Media are shipped (`FinalierProjectStore`, schema in
+  `docs/project_reference/boundaries/project-storage.md`); no legacy
+  `.aissproj` compatibility exists by owner decision.
+- Remaining: prove on a physical device that the last valid generation survives
+  interruption, low storage, a crash during publish and an iCloud conflict, and
+  that a protected external bookmark relinks after the source volume returns.
+  Record the evidence in `ios/Reports/PKG015F504/`.
 
-### RB-004 — Complete reviewed Korean public localization
+### RB-004 — Sign off reviewed Korean public localization
 
-- Replace every Korean `N/A` on shipping UI, Help, recovery/error, model
-  lifecycle, privacy/consent and accessibility surfaces with authored and
-  reviewed Korean copy. English remains the stable source language.
-- Runtime Apple translation may assist non-shipping language previews but is
-  not Korean public-release truth. The localization report must show zero
-  missing authored English and Korean shipping entries before release closeout.
+- `build_localization.py report` shows every Korean shipping entry authored
+  (0 N/A). Remaining: one owner review pass of the authored Korean on shipping
+  UI, Help, recovery/error, model lifecycle, privacy/consent and accessibility
+  surfaces, then closeout with a same-candidate zero-missing report. English
+  remains the source language; runtime Apple translation is not Korean truth.
 
 ## Osmo collection workflow
 
 ### COL003F295 — Persist and edit a 21-video collection
 
-- Save a parent collection manifest and one native child project per video.
-  Reopening the parent restores queue order, active child, captions, cuts, VAD,
-  speaker/translation settings and each child's saved edit state.
-- Save the active child before switching cards. Restart selected children with
-  existing cuts preserved and recognize only surviving media using the current
-  main Auto Caption snapshot. Preserve other children and completed outputs.
-- Link each LRF proxy to its original camera MP4 and verify duration, FPS and
-  frame correspondence. Support individual or combined cut outputs using the
-  existing collision-safe naming rule; prioritize A/V sync, quality, then speed.
-- Support the final-video return from LumaFusion/Final Cut and define/test the
-  actual project-exchange formats independently. Do not infer full project
-  compatibility from selecting a file.
-- Define collection persistence/runtime owners and bounded adapters before
-  implementation. Reuse current child projects and preserve original media.
-- The owner identified My iPad/Downloads as the input location. Actual inventory
-  and pairing of 21 original MP4s and corresponding LRFs remain unverified.
-  Existing 20-proxy evidence cannot close this acceptance gate.
+- Shipped: the collection manifest and child-project store
+  (`TaptionCollectionManifest`, `BatchCaptionCollectionStore`), proxy-to-original
+  linking (`CameraProxyVideoAsset`, `BatchCaptionQueueOriginalMediaResolver`,
+  `SmartCutOriginalSourceAdapter`), active-child save on card switch and
+  restart with surviving media. Owners are in
+  `docs/project_reference/boundaries/batch-queue.md`.
+- Remaining: verify duration, FPS and frame correspondence between each LRF
+  proxy and its original MP4 before a combined cut output; support the
+  final-video return from LumaFusion/Final Cut and test the actual exchange
+  formats independently (selecting a file does not prove project compatibility).
+- Acceptance: inventory and pair the owner's 21 original MP4s and LRFs from My
+  iPad/Downloads on the device; the existing 20-proxy evidence does not close
+  this gate.
 
 ## Physical verification
 
@@ -176,18 +165,10 @@ item when its outcome is complete. Git retains completed history.
 
 ### PV-007 — Physically validate Clip Reorder scrolling and delayed lift
 
-- Source implementation is complete: the thumbnail strip, upper empty region
-  and lower seek bar share one bounded filmstrip position; a clip lifts only
-  after a fixed 0.5-second press; changed thumbnails show their original
-  one-based position; and Reset restores the entry order without leaving or
-  committing the session. Thumbnail work is visible-first, concurrency-bounded
-  and decoded to stable actual-render-size buckets; every clip keeps its first
-  subtitle column; touch-down selection no longer recenters or owns the
-  following horizontal swipe; and an actively lifted clip uses the semantic red
-  movement border. Clip Reorder hides the main playback widget for the full mode
-  lifetime without changing the stored Top/Bottom setting; normal Bottom
-  playback remains inside the touchpad with its mirrored 10pt margin, and the
-  filmstrip top aligns to the special-buttons start line.
+- The source contract (shared filmstrip position, 0.5-second lift, original
+  position badges, Reset without commit, hidden playback widget during the
+  mode, filmstrip top on the special-buttons line) is shipped under
+  `UI/Release/Features/ClipReorderMode/`; only the physical gate is open.
 - On the same installed iPad and iPhone candidate, validate slow and fast
   horizontal swipes beginning on selected and unselected thumbnails, subtitle
   columns and the upper region; stationary selection; the exact lift threshold
@@ -304,14 +285,11 @@ graph report and `Scripts/validate_version.sh` before it lands):
 
 ### PERF-001 — Trim build and test link surface
 
-- `TaptionTests` re-links all 18 package products although it runs inside
-  `Taption.app`; trim the products the tests do not import, and prove no
-  "implemented in both" warnings and the same executed-test counts.
-- The only trim candidates are `TaptionAvatarPolicy` and `TaptionAOMCodecs`
-  (no test file imports them; the other 17 of 19 linked products are imported),
-  so the saving is small. Prove removal with a test build free of "implemented
-  in both" warnings and the same executed-test counts before changing the
-  project file.
+- `TaptionTests` re-links every package product although it runs inside
+  `Taption.app`; the only products no test file imports are
+  `TaptionAvatarPolicy` and `TaptionAOMCodecs`, so the saving is small. Prove
+  removal with a test build free of "implemented in both" warnings and the same
+  executed-test counts before changing the project file.
 - The single `#huggingFaceTokenizerLoader()` call in `LocalLLMRuntime.swift`
   pulls the swift-syntax macro plugin into app and archive builds. Replace it
   with a hand-written loader only if the LocalLLM runtime tests and a Release
@@ -336,30 +314,25 @@ unless the owner explicitly changes priority. Every new feature must first satis
 
 ### FEAT-002 — iPhone portrait editing restructure
 
-- Landed in source (IPHN019A1, commits `e953c237f`, `11db542be`, `72c19b96e`,
-  `0e1a8118d`; iPad and landscape unchanged): phone bottom sheets, collapsible
-  six/nine-button transport pill with the key column always visible, pill
-  anchored above the touch widget, three guaranteed subtitle rows plus a
-  preview-height handle (one row per step), centered preview that runs through
-  the status-bar strip with the top rail floating over it, smaller time tags,
-  save/export/undo/redo tab icons raised above the home-indicator gestures,
-  compact zoom strip in the touch-widget corner, splash logo at wordmark height.
-- Also landed: review fixes `4d22d9733` (keyboard-edit top safe area, landscape
-  overlay gate, handle clamp/hit area/cancel reset), zoom strip 22 pt
-  (`b86f8dec5`), pill buttons 36 pt above the touch-widget line (`317a4c12f`).
-  Owner decisions recorded: keep the sub-44 pt touch targets (zoom/toggle 22,
-  quick icons 28 wide); the Release env probes and the pacer reset stay.
-- Next session, in order: (1) cut candidate 350 (release note must list stages
-  1-4, the review fixes and the Save As / force-unwrap fixes), install on the
+- The portrait layout is in source (`IPHN019A1`; iPad and landscape unchanged):
+  bottom sheets, collapsible six/nine-button transport pill (36 pt, key column
+  always visible, above the touch-widget line), three guaranteed subtitle rows
+  with a one-row-per-step preview-height handle, centered preview through the
+  status-bar strip with a floating top rail, compact time tags, raised tab
+  icons, 22 pt zoom strip, wordmark-height splash logo. Owner decisions: keep
+  the sub-44 pt touch targets (zoom/toggle 22, quick icons 28 wide); the
+  Release env probes and the pacer reset stay. No physical device has seen it.
+- Next, in order: (1) cut candidate 350 (release note lists the portrait
+  stages, review fixes and the Save As / force-unwrap fixes), install on the
   iPhone 11 Pro through the device queue and observe by touch: collapsed and
   expanded pill, handle, top rail over the preview, quick icons, keyboard
   editing, landscape; (2) accessibility hints and a current-rows value for the
-  quick icons and the handle (new authored Korean copy); (3) refresh the
-  BUG-005 baseline from a full run on the iPad Pro 13 simulator at the repo
-  path (the 2026-10-21 run from an iPhone simulator/`/private/tmp` clone is
-  triaged in `ios/Reports/PKG015F504/b2b/result.md`, not usable as a baseline);
-  (4) subtitle list as a three-detent sheet, direct timeline pinch, other
-  iPhone sizes, VoiceOver; Help guide captures and captions are `FEAT-002H`.
+  quick icons and the handle (authored Korean copy); (3) refresh the BUG-005
+  baseline from a full run on the iPad Pro 13 simulator at the repo path (the
+  iPhone-simulator run from a `/private/tmp` clone is triaged in
+  `ios/Reports/PKG015F504/b2b/result.md` and is not a baseline); (4) subtitle
+  list as a three-detent sheet, direct timeline pinch, other iPhone sizes,
+  VoiceOver. Help guide captures are `FEAT-002H`.
 - Define a reviewed iPad/iPhone role matrix before hiding or simplifying any
   advanced surface. Project data, edit meaning and reopen/export results remain
   identical; changing the current shared-public-behavior contract requires
@@ -367,8 +340,7 @@ unless the owner explicitly changes priority. Every new feature must first satis
 
 ### FEAT-002H — Help guide captures for the iPhone layout (`HLP015G503`)
 
-- State (2026-10-21): the 90-step guide is hidden in public builds until the
-  ship gate passes; `check_help_guide_ship_gate.py --summary` reports 26/90
+- The 90-step guide is hidden in public builds until the ship gate passes; `check_help_guide_ship_gate.py --summary` reports 26/90
   ship-ready. iPad English captures: 51 captured, 25 blocked, 12 need a
   device, 2 interrupted; Korean: 47 of those 51. iPhone captures were run
   with the iPad scripts and mostly blocked. Evidence and the blocked-step
@@ -835,6 +807,28 @@ unless the owner explicitly changes priority. Every new feature must first satis
   manual correction time, factual error rate, asset-license completeness,
   render determinism, peak memory, thermal cost and export success. The AI may
   generate an initial project, but the user remains the final editorial owner.
+
+### EXP-004 — Evaluate a provider-neutral Voice Transformation feature
+
+- Working name `Voice Transformation` / `음성 변환`: transform an existing
+  managed Voice Clip into a new alternative Voice Clip (whole clip or selected
+  speakers) without changing source media, subtitle text/timing, speaker IDs
+  or `SpeakerVoiceProfile` (a recognition centroid, never a cloning model).
+- Patterns to implement independently in Swift: immutable conversion request
+  snapshot (source, model, engine, parameters, speakers; changed inputs fail
+  closed), model/source hashing and provenance manifest, synchronized A/B
+  preview, deterministic long-audio chunking, atomic artifact publication after
+  full decode/duration/sample/hash validation, durable cancel/retry with no
+  partial final artifact, one document mutation and undo record only on
+  explicit install.
+- Output must keep the input's exact frame duration and canonical sample count;
+  all inference is local unless a separately approved remote provider is
+  chosen. A fake engine proves the lifecycle before any real engine is admitted.
+- The reference analysis (VoxWeave, AGPL-3.0; RVC MIT at the pinned revision)
+  approves no runtime, model, weight or dependency: no AGPL/GPL source, Python
+  runtime, PyTorch pickle or GPL FFmpeg enters FINALiER. Each candidate engine
+  needs its own license, output-rights, security, App Store and physical-device
+  performance proof. Start only after the Release blockers close.
 
 ## Documentation drift
 

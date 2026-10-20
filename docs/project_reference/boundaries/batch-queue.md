@@ -1,7 +1,6 @@
 # Batch Caption Queue boundary
 
-`QUE930F258` queue ownership. Part of the [feature ownership contract](../FEATURE_BOUNDARIES.md);
-sections are moved verbatim from that file.
+`QUE930F258` queue ownership. Part of the [feature ownership contract](../FEATURE_BOUNDARIES.md).
 
 ## Batch Caption Queue boundary (`QUE930F258`)
 
@@ -237,7 +236,7 @@ sections are moved verbatim from that file.
   queue items and delegates durable dismissal to the store. Cancel publishes
   dismissal, records it and revokes execution before returning; cleanup may
   finish asynchronously. iPad/iPhone panel adapters use
-  `isPanelVisible`, and a dismissed queue no longer owns the Auto Caption menu.
+  `isPanelVisible`, and a dismissed queue does not own the Auto Caption menu.
   Explicit import, successful group reopen or admitted execution redisplays it.
   Pending and completed project/output data survive dismissal.
   A hidden queue releases the foreground editor/menu lock immediately while

@@ -14,9 +14,23 @@ owner document needed for the task.
 | [`project_reference/FEATURE_BOUNDARIES.md`](project_reference/FEATURE_BOUNDARIES.md) | Feature-ownership rules and the index of [`boundaries/`](project_reference/boundaries/) (per-area feature state and composition ownership) |
 | [`project_reference/VERSIONING.md`](project_reference/VERSIONING.md) | Version/build agreement |
 | [`quality_validation/VALIDATION.md`](quality_validation/VALIDATION.md) | Meaning and limits of proof surfaces |
-| [`product_behavior/PRODUCT_DEFINITION.md`](product_behavior/PRODUCT_DEFINITION.md) | Product scope and principles |
-| [`product_behavior/`](product_behavior/) | Current shipping behavior contracts |
 | [`release_notes/`](release_notes/) | The one note matching `AppVersion.current` |
+
+## Product behavior contracts
+
+[`product_behavior/`](product_behavior/) holds current shipping behavior only:
+
+| Path | Sole purpose |
+|---|---|
+| [`PRODUCT_DEFINITION.md`](product_behavior/PRODUCT_DEFINITION.md) | Product scope, principles and non-goals |
+| [`SUBTITLE_SEGMENT_UX_SCENARIO.md`](product_behavior/SUBTITLE_SEGMENT_UX_SCENARIO.md) | Subtitle-segment selection, edit-mode and timeline interaction contract |
+| [`KEYBOARD_INPUT_SCENES.md`](product_behavior/KEYBOARD_INPUT_SCENES.md) | Keyboard/text-edit entry and exit scenes |
+| [`EXTERNAL_KEYBOARD_SHORTCUTS.json`](product_behavior/EXTERNAL_KEYBOARD_SHORTCUTS.json) | Reference list of external-keyboard keys per mode (does not bind keys) |
+| [`EDITOR_INPUT_CALLBACK_VISIBILITY.md`](product_behavior/EDITOR_INPUT_CALLBACK_VISIBILITY.md) | Publication order and budget before an input callback returns |
+| [`CUT_ANALYSIS_LEVEL_CONTRACT.md`](product_behavior/CUT_ANALYSIS_LEVEL_CONTRACT.md) | Meaning of the cumulative Cut Analysis level |
+| [`SUBTITLE_VIDEO_EXPORT_CONTRACT.md`](product_behavior/SUBTITLE_VIDEO_EXPORT_CONTRACT.md) | Subtitle video export user surface and output semantics |
+| [`EXTERNAL_AI_SUBTITLE_REVIEW_POLICY.md`](product_behavior/EXTERNAL_AI_SUBTITLE_REVIEW_POLICY.md) | What may leave the device for external AI subtitle review |
+| [`MONETIZATION_AND_HELP_POLICY.md`](product_behavior/MONETIZATION_AND_HELP_POLICY.md) | Paid-upfront policy and the Help copy source rule |
 
 Repository procedures, research gates and legal reference material live in the
 matching skill:

@@ -1,9 +1,8 @@
 # Speech, analysis and Auto Caption boundaries
 
-VAD, STT, learning, translation tracks, audio enhancement, cut analysis, shared speech runtimes and Auto Caption ownership. Part of the [feature ownership contract](../FEATURE_BOUNDARIES.md);
-sections are moved verbatim from that file.
+VAD, STT, learning, translation tracks, audio enhancement, cut analysis, shared speech runtimes and Auto Caption ownership. Part of the [feature ownership contract](../FEATURE_BOUNDARIES.md).
 
-## Standalone VAD runtime boundary (`PL8R4M2Q7V`, Phase 4)
+## Standalone VAD runtime boundary (`PL8R4M2Q7V`)
 
 - `ios/Packages/TaptionVADRuntime/` owns the pinned libfvad C payload, its
   source/license provenance, the narrow C bridge and a Swift detector facade
@@ -244,7 +243,7 @@ claim is admitted by this boundary alone.
   and log requested/effective precision plus the actual power route. This gate
   does not clamp the stored preference or mutate existing canonical boundaries.
 
-## Audio enhancement boundary (`NF8R4M2Q7V`, `NR8R4M2Q7V`, `DFNOUT0903`, P2 project-store foundation)
+## Audio enhancement boundary (`NF8R4M2Q7V`, `NR8R4M2Q7V`, `DFNOUT0903`, `VAD908D001`)
 
 The Noise Filter/Clear Voice slice owns a separate project audio derivative;
 it never rewrites or deletes the original media audio. Original/filtered selection
@@ -262,7 +261,10 @@ or exposed, and no third-party model or substitute is implied by this boundary.
   the admitted interleaved sample count and frame duration, reports input/output
   metrics and declared algorithmic delay, and does not own project audio
   selection or reopen.
-- `AudioEnhancementALACDerivativeStore.swift` owns original-file checksum
+- `AudioEnhancementPCMFile.swift` and `AudioEnhancementALACDerivativeStore.swift`
+  keep decode, processing and validated ALAC publication disk-backed with
+  bounded buffers, full settings/source provenance, cancellation and progress.
+  `AudioEnhancementALACDerivativeStore.swift` owns original-file checksum
   verification, temporary lossless ALAC `.m4a` encoding, exact sample/format
   readback and generation-checked atomic publication. Its metadata records the
   media/track/revision identity, exact settings, channel layout, algorithmic
@@ -287,16 +289,25 @@ or exposed, and no third-party model or substitute is implied by this boundary.
   fails closed without migration.
 - `UI/Release/Features/AudioEnhancement/` owns independent engine draft controls,
   persisted preferences and presentation state. Both switches default Off;
-  noise reduction and speech enhancement each range 1...10, default 5.
+  the stored raw noise-reduction and speech-enhancement levels each range
+  1...10, default 5, and existing raw settings are unchanged on read/reopen.
+  The controls present WebRTC noise reduction as five measured strength steps
+  plus `0` for off and Clear Voice as four steps with its own switch;
+  `AudioEnhancementEngineID.noiseReductionSteps` maps a step to its
+  representative raw level.
   `WaveformVADRunPopupView.swift` hosts them inside VAD; the existing VAD-only
   analysis compatibility toggle remains separate. When both engines are On,
   WebRTC APM precedes Taption Clear Voice on the same PCM source; disabled
   stages are skipped. The runtime preserves legacy single-engine settings and
   records the complete ordered settings in one final ALAC derivative.
   `ContentViewModel+AudioEnhancement.swift` is a composition bridge to player,
-  waveform, VAD, Auto Caption, speaker and export owners; it is not the filter
-  state machine, job, cache or persistence owner.
-- The existing `WebRTCAPMNoiseSuppressor.swift` remains both the admitted P1
+  waveform, VAD, Auto Caption, speaker and export owners; it extracts Photos
+  audio without changing the original and preserves valid original-selected
+  derivatives across bypass/reopen. It is not the filter state machine, job,
+  cache or persistence owner. `ContentViewModel+AutoCaptionMenuRun.swift` and
+  standalone VAD start processing only after Start All or Start VAD and await
+  the matching filtered audio before analysis.
+- The existing `WebRTCAPMNoiseSuppressor.swift` remains both the admitted
   engine adapter and the existing VAD-analysis compatibility adapter. New
   dependencies, model weights, notices and visible strings require their own
   license/artifact/localization review before integration. Taption Clear Voice
@@ -348,14 +359,14 @@ or exposed, and no third-party model or substitute is implied by this boundary.
   fail or throttle explicitly without rewriting source FPS, word timing,
   subtitle text or project truth; heat throttles only at `.critical`
   (`THM018` ladder).
-- `Packages/TaptionSpeechServerCore/` is not yet a runtime consumer and cannot
-  claim Studio decoder parity. A future headless connection must depend on this
-  package and use the same request/result and provenance contracts rather than
-  copy or simplify the decoder.
-- Extraction proceeds by moving one authoritative owner at a time and retaining
-  only temporary source-compatible app aliases or value adapters. A phase is
-  complete only when the old competing implementation is absent, focused
-  package/app tests pass and the serialized app build succeeds.
+- `Packages/TaptionSpeechServerCore/` is not a runtime consumer of this package
+  and cannot claim Studio decoder parity. Any headless connection depends on
+  this package and uses the same request/result and provenance contracts
+  rather than copying or simplifying the decoder.
+- Moving an owner into the package means moving one authoritative owner at a
+  time and retaining only temporary source-compatible app aliases or value
+  adapters; the old competing implementation must be absent, focused
+  package/app tests must pass and the serialized app build must succeed.
 
 ## Headless Studio speech runtime boundary (`STU31RTM08`)
 
@@ -363,11 +374,17 @@ or exposed, and no third-party model or substitute is implied by this boundary.
   provenance, canonical integer-frame cue conversion, cancellation and the
   ordered `VAD -> Whisper -> packaging/refinement` route. It must not own a
   second decoder, timing policy, model catalog or media renderer.
-- A future concrete adapter must compose `TaptionSpeechRuntimeKit` with the
-  host media adapter and shared subtitle refinement policy. Until that dependency
-  and a real fixture are present, `TaptionSpeechServerCore` remains a contract
+- The concrete adapter composes `TaptionSpeechRuntimeKit` with the host media
+  adapter and the shared subtitle refinement policy, extracted from the
+  existing Studio owners `Core/Release/Media/AudioSpeechRegionExtractor.swift`,
+  `Core/Release/Speech/Whisper/WhisperKitRecognitionRuntime.swift`,
+  `Core/Release/Speech/Whisper/WhisperRecognitionSkeleton.swift` and
+  `Core/Release/Speech/SubtitleTimingRefinementPipeline.swift`. Without that
+  dependency and a real fixture, `TaptionSpeechServerCore` is a contract
   package only and a copied or simplified server implementation cannot claim
-  Studio parity.
+  Studio parity. `ContentViewModel+*Recognition.swift` remains the iOS
+  composition bridge and is not imported by the package. WhisperKit, VAD,
+  packaging, refinement, model and provenance versions are one shared route.
 - The macOS host owns process lifecycle, validated media/model paths, bounded
   progress transport and artifact publication. It does not mutate subtitle
   text/timing/style or silently select a different model. The iOS app remains
@@ -416,21 +433,30 @@ or exposed, and no third-party model or substitute is implied by this boundary.
   own it without a reverse dependency. AVAsset/AVPlayer, Photos, security-scoped
   URLs, project stores, caches, render sessions and UI remain excluded.
 - Until that threshold is met, each media owner keeps its current behavior and
-  exact frame/time semantics. A future extraction requires consumer evidence,
+  exact frame/time semantics. Extraction requires consumer evidence,
   dependency-graph reconciliation and parity tests before source moves.
 
-## Sealed Cut Analysis source-refactor boundary (`RF4L8P2K7M`)
+## Sealed Cut Analysis runtime boundary (`RF4L8P2K7M`, `CUT015E`)
 
-- The app routes through the verified sealed v1.3.4
-  `TaptionCutAnalysisRuntime` binary. The v1.3.3 review source, source-file
-  membership, aggregate source hash, annotated tag, controlled-4K accuracy
-  evidence and cold-timing evidence remain historical source provenance;
-  moving declarations between files changes that identity even when executable
-  behavior is intended to remain equal.
-- Large-file splitting in `TaptionCutAnalysisKit` therefore starts only as a
-  separately versioned source candidate with a new annotated tag and the full
-  accuracy, timing, API/ABI and binary-consumer seal. This refactor does not
-  rewrite, retag or rebuild v1.3.3 and does not change the app runtime route.
+- `ios/Packages/TaptionCutAnalysisKit/` owns the review source, level
+  profiles, detector, native CLI and public API; its source declares v1.4.0
+  (`TaptionCutAnalysisKitVersion.current`): no unread verification lattice, no
+  positional cadence nominations, a 0.60 edge prefilter for `-10...-2` and
+  bit-identical flow post-processing optimizations.
+  `CutAnalysisEngineOptions.legacyV134` reproduces v1.3.4 for benchmarks.
+- `ios/Packages/TaptionCutAnalysisRuntime/` routes the app through the sealed
+  v1.4.0 binary (tag `cut-analysis-v1.4.0`, sealed by
+  `ios/Scripts/build_taption_cut_analysis_runtime_xcframework.sh
+  --candidate-version 1.4.0`; `Candidates/<version>` keeps each provenance
+  copy). Source-file membership, aggregate source hash and annotated tag are
+  the sealed identity; moving declarations between files changes that identity
+  even when executable behavior is intended to remain equal, so a source
+  refactor ships only as a separately versioned candidate with a new tag and
+  the full accuracy, timing, API/ABI and binary-consumer seal.
+- `ios/Scripts/evaluate_cut_analysis_level_ladder.py --reference-results` owns
+  the level-ladder gate (work-monotonic counters across every level, median
+  wall time across the product steps, equal-work pairs not timed) with its
+  negative control; fixture/scoring scripts own evidence generation.
 - The app-side timeline, subtitle and view-model files may be split by owner
   without changing source FPS, frame truth, render order or public behavior;
   focused tests and a serialized app build are required after every split.
@@ -463,13 +489,18 @@ or exposed, and no third-party model or substitute is implied by this boundary.
   The source's first presentation timestamp anchors the window clock, and
   half-frame end clipping excludes the next range's sample on coarse-timescale
   NTSC media. The window plan is a lazy collection, independent of source length.
-- `ContentViewModel+ManualMediaAnalysis.swift` owns current-request publication,
-  progress and the existing progressive analysis Undo/cancel/save transaction.
-  The immutable v1.3.4 runtime remains unchanged.
+- `ContentViewModel+ManualMediaAnalysis.swift` owns app composition,
+  current-request publication, the level-qualified plan per step, short-source
+  runtime routing and progress; `ContentViewModel+NLEProgressiveClipAnalysis.swift`
+  owns the one analysis Undo/cancel transaction and preserves foreground
+  subtitle edits by suppressing stale auto-snap/rollback; bounded media-open
+  prescan remains in `ContentViewModel+MediaCutBoundaryPrescan.swift`. The
+  sealed runtime itself remains unchanged.
   Window results retain original-frame recovery seeds; large feature/diagnostic
   arrays are released before the next window, while accepted cut output remains.
-- `VideoCutAnalysisExecutionPolicy.swift` owns live cut-worker priority and
-  cancellation delivery. Each window resolves the governor's effective budget
+- `VideoCutAnalysisExecutionPolicy.swift` owns live cut-worker priority,
+  cancellation delivery and the 2,048-frame pressured-unit bound with
+  unchanged governor hysteresis. Each window resolves the governor's effective budget
   after its interaction/thermal checkpoint. Recovery hysteresis, memory, power
   and activity restrictions remain authoritative. An idle user request below
   `.critical` heat uses user-initiated priority (`THM018` ladder); restriction
@@ -479,9 +510,9 @@ or exposed, and no third-party model or substitute is implied by this boundary.
   sequential, and cancellation joins the active worker before returning.
   This changes scheduling, not the sealed detector, frame clock or persistence.
 - `VideoCutAnalysisInspectionPolicy.swift` owns request-local VAD coverage.
-  Display tiers -3/-2/-1 inspect completed VAD edges with 0.5/0.75/1-second
-  margins, and tier 0 also inspects a one-second band around each speech
-  midpoint. Positive tiers, absent/incomplete or invalid VAD retain full
+  Display steps `-1` and `0` inspect completed VAD edges with a one-second
+  margin, and step `0` also inspects a one-second band around each speech
+  midpoint. Positive steps, absent/incomplete or invalid VAD retain full
   coverage. Every supplied edge is preserved even for overlapping ranges.
   The current media's completed waveform VAD is captured by the manual-analysis
   bridge before any worker starts; no VAD model or new persisted preference is
@@ -507,19 +538,19 @@ or exposed, and no third-party model or substitute is implied by this boundary.
   transaction after current media/VAD revision checks.
   Cut-candidate origin persists as analysis, manual, silence or backward-compatible
   legacy; subtitle auto-snap excludes silence origin.
-- `ClipAnalysisSettingsStore` owns the seven display tiers (`CUT013P432`):
-  -3...+3. An explicit selection maps to sealed engine levels -10, -5, -1,
-  0, +5, +6, +10. Existing raw -10...+10 project/preferences remain stored
-  unchanged; the UI maps them to the nearest displayed tier. Factory default is
-  raw/display 0. This changes selection and inspection coverage, not sealed
-  profiles or the project storage schema.
-- `VideoClipAnalysisFeaturePlanPolicy` selects the sealed runtime's level-only
-  feature cache for manual/explicit display tiers -3 and -2 as well as the
-  existing concurrent Auto Caption route. The -1 tier remains on the all-level
-  cache: a 63-cut control video lost an authored frame at 1260 with the
-  level-only cache. Balance and positive tiers retain all-level diagnostics and
-  conditional recovery. Source FPS, decoded-window ownership and sealed
-  detector code remain unchanged.
+- `ClipAnalysisSettingsStore` owns the six-step product ladder
+  (`selectablePrecisionSteps` `-1...+4`, mapped to sealed engine levels
+  `-8, -3, +5, +6, +8, +9`). Existing raw `-10...+10` project/preference
+  values remain stored unchanged; `displayStep(forRawPrecision:)` maps them to
+  the product step with the same measured recall and
+  `productPrecisionStep(forRawPrecision:)` is the level actually analysed.
+  Factory default is display 0. This changes selection and inspection
+  coverage, not sealed profiles or the project storage schema.
+- `VideoClipAnalysisFeaturePlanPolicy` selects the sealed runtime's
+  level-qualified feature cache for every product step except the most
+  sensitive one, and for the concurrent Auto Caption route; the top step keeps
+  the all-level cache because its recovery diagnostics need it. Source FPS,
+  decoded-window ownership and sealed detector code remain unchanged.
 - `VideoCutBoundaryVerificationPolicy.nearbySamples` owns the indexed lookup
   of an inclusive verification window in presentation-ordered samples. It
   preserves sparse/duplicate frame entries and verification values while

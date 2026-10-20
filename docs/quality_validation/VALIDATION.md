@@ -43,9 +43,9 @@ invalidates the old candidate for the next physical or distribution cycle.
 
 - Xcode Cloud and release build hooks must not fetch copy or model inputs,
   require a content-service secret, or mutate tracked source and resources.
-- Help and app copy come only from committed `Language/screens/*.json` plus
-  committed generated resources. The pre-build hook runs read-only localization
-  and documentation checks and fails if the tracked worktree changes.
+- Help and app copy source: `docs/product_behavior/MONETIZATION_AND_HELP_POLICY.md`
+  "Help 정책". The pre-build hook runs read-only localization and
+  documentation checks and fails if the tracked worktree changes.
 - A build reports the exact Git SHA, version/build and dependency/model
   provenance. The same frozen inputs must be sufficient to reproduce the same
   app content without Notion or another mutable external source.
@@ -60,7 +60,7 @@ prove:
   remains readable after cancellation, crash, low storage and write failure;
 - the package schema is versioned, an unsupported or invalid newer generation is
   quarantined without touching the last valid one, and there is no legacy
-  project migration (owner decision 2026-10-15);
+  project migration (owner decision);
 - external bookmarks, managed media, missing-media relink, duplicate/rename,
   Consolidate Media and iCloud conflict-copy behavior preserve project truth;
 - SRT and FCPXML are regenerated derivatives and cannot become newer competing
@@ -114,15 +114,9 @@ timeouts and display-link stalls separately.
 
 ## Input callback visibility gate
 
-For every user-visible mutation, the post-callback assertion must pass without
-pumping the run loop: logical target, transient visible state and post-cache
-publication are current before the owning main-actor callback returns. A
-terminal gesture sample is published synchronously, while document, undo and
-save state commit once on release.
-
-Timers, tasks, dispatch hops and display links may perform only follow-up work
-after that publication. Responder acquisition may wait for a newly mounted
-view, but its logical editing target and caret intent may not. Use
+The required publication order and budget are defined in
+`docs/product_behavior/EDITOR_INPUT_CALLBACK_VISIBILITY.md`. The gate: the
+post-callback assertion passes without pumping the run loop. Use
 `EditorInputCallbackVisibilityContractTests` as the broad source guard and the
 nearest owner test for behavior. Physical motion remains a separate gate.
 
@@ -137,17 +131,10 @@ the same xcresult. Zero executed tests are neither PASS nor product FAIL.
 A full `TaptionTests` run executes XCTest and Swift Testing in one host. Report
 them separately: parallel Swift Testing starves main-actor and wall-clock tests
 that pass with `-parallel-testing-enabled NO`, so a parallel-only failure is a
-scheduling finding until the serial lane also fails. Thirteen such tests carry
-`.tags(.timingSensitive)` (`ios/TaptionTests/TimingSensitiveTag.swift`);
-xcodebuild cannot filter by tag, so run them as an exact-selector
-`-only-testing` list with `-parallel-testing-enabled NO`
-(`ios/Scripts/run_timing_sensitive_tests.sh`) beside the full run. The unit-test host clears
-its previous runs' `tmp` leftovers at launch
-(`TaptionTemporaryWorkspace.clearUnitTestHostTemporaryLeftovers`); a host whose
-`tmp` holds thousands of folders otherwise exhausts file descriptors (EMFILE)
-and fails unrelated file tests. Take the regression baseline from
-`ios/Reports/PKG015F504/b2b/baseline-preexisting-failures.txt` for the same
-revision.
+scheduling finding until the serial lane also fails. Tests tagged
+`.timingSensitive` (`ios/TaptionTests/TimingSensitiveTag.swift`) are proved in
+that serial lane (`ios/Scripts/run_timing_sensitive_tests.sh`) beside the full
+run. A regression verdict compares with a same-revision baseline only.
 
 ### Simulator
 

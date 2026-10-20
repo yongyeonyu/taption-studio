@@ -7,8 +7,8 @@
   `Taption Tests` configurations (6 literals of 10 build configurations); the
   `Taption` app and `TaptionUITests` targets inherit the project value.
 - Public device families: iPad and iPhone. `TARGETED_DEVICE_FAMILY = "1,2"` on
-  the `Taption`, `TaptionTests` and `TaptionUITests` configurations; the legacy
-  `Taption Tests` target is iPad-only (`= 2`).
+  every configuration in `ios/Taption.xcodeproj/project.pbxproj` (8 literals),
+  including the legacy `Taption Tests` target.
 - Algorithms, project format, editing semantics, analysis and export behavior
   are shared. Only layout and resource tuning may differ.
 
