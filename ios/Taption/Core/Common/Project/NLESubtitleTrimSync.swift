@@ -287,7 +287,11 @@ nonisolated enum NLESubtitleTrimSync {
         vadSpeechRanges: [WaveformSpeechRange],
         fps: Double
     ) -> [String]? {
-        guard wordTimings.count >= pieceIndices.count,
+        guard let firstPiece = pieceIndices.first,
+              let lastPiece = pieceIndices.last,
+              frameRanges.indices.contains(firstPiece),
+              frameRanges.indices.contains(lastPiece),
+              wordTimings.count >= pieceIndices.count,
               wordTimings.allSatisfy({ timing in
                   timing.start.isFinite
                       && timing.end.isFinite
@@ -302,8 +306,8 @@ nonisolated enum NLESubtitleTrimSync {
             if $0.start != $1.start { return $0.start < $1.start }
             return $0.end < $1.end
         }
-        let subtitleStartFrame = frameRanges[pieceIndices.first!].lowerBound
-        let subtitleEndFrame = frameRanges[pieceIndices.last!].upperBound
+        let subtitleStartFrame = frameRanges[firstPiece].lowerBound
+        let subtitleEndFrame = frameRanges[lastPiece].upperBound
         let wordFrames = words.map { timing in
             (
                 start: FrameClockSync.frame(for: timing.start, fps: fps, mode: .nearest),

@@ -705,7 +705,11 @@ nonisolated enum SmartCutPlanner {
                 table.decodeTimes[range.upperBound - 1] + unit.shift
             )
         case .encode(let times):
-            return (times.first! + unit.shift - delay, times.last! + unit.shift - delay)
+            // An encode unit always carries its frame times; an empty list would be
+            // a malformed plan, so it degrades to zero bounds instead of trapping.
+            let first = times.first ?? .zero
+            let last = times.last ?? first
+            return (first + unit.shift - delay, last + unit.shift - delay)
         }
     }
 
