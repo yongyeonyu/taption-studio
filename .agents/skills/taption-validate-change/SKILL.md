@@ -132,6 +132,13 @@ app version/build and session time.
 - `AISS_*` A/B flag: record requested and app-reported effective values; fail
   the lane on mismatch.
 
+## Share simulators carefully
+
+Do not run unit tests on a simulator that the Help capture UI tests are using:
+the host app is killed by memory pressure (signal kill, load 100+). Use a
+separate simulator or wait for the capture run to end, and keep taking the
+build lock for every Xcode build or test.
+
 ## Report
 
 Lead with the verdict and list only the evidence that supports it. Include
