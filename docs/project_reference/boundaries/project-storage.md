@@ -356,7 +356,8 @@ FINALiER package, project settings, Files-visible storage, temp/cache routing, q
   `BatchCaptionQueueProjectProofs.writeSnapshot/provenGenerationID` is the only
   app caller (`BatchCaptionCollectionStore.copyNativeProject`,
   `BatchCaptionQueueStore.editableProjectURL`). `TaptionCollectionManifest`
-  child `projectRelativePath` values name `.finalier` packages. Avatar import
+  (`schemaVersion = 1`; any other `schema` value is rejected on decode) stores
+  child `projectRelativePath` values that name `.finalier` packages. Avatar import
   stages pack files as blobs and the same generation commit publishes them.
   Recents use one `finalierProject` kind keyed by `projectID`.
 - Legacy readers exist only as test fixtures

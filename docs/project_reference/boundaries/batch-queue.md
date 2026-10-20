@@ -375,7 +375,13 @@
   cancels the editor's shared hydration task. `BatchCaptionQueueProcessingAdapter`
   calls this configuration owner after media preparation and before analysis. Frozen queue model
   selections and active recognition tasks remain independent; the worker does
-  not require an editor appearance to know the installed models.
+  not require an editor appearance to know the installed models. The adapter
+  preserves the ready-source preview gates through
+  `EditorInterfaceSettings.applyingAutoCaptionFeatureGates`; the two physical
+  i7 selectors in `BatchCaptionQueueUITests` use the actual folder picker,
+  verify the selected gates and benchmark the real admitted queue, and
+  `testQueueMultiSelectStartsWithSRTFolderAndCancelsBeforeProcessing` checks
+  the three selected buttons, SRT-only state and cancelled preflight.
   A ready-source queue preview captures the foreground Auto Caption gates
   before media attachment and restores only those gates through the existing
   interface merge policy before releasing foreground-open ownership. Saved

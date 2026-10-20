@@ -418,8 +418,12 @@ position is reconciliation, with its existing fallback used before native mount.
   `SubtitleFrameTrackGestureManager` used by the timeline lane and Special
   transport controls. A body hold pins the moving subtitle midpoint to the
   playhead; a Special `<<` or `>>` hold asks that same manager for one canonical
-  neighbor move every `0.5 s`. `VideoTransportButton` owns only press/repeat and
-  cancellation lifecycle. The manager publishes each preview immediately and
+  neighbor move every `0.5 s`. `VideoTransportButton` owns only press/repeat
+  (`repeatTask`, cancelled on release, playback change and interruption), the
+  `0.5 s` scissors mode-toggle hold (`0.32 s` for other long presses) and the
+  `1 s` widget-reposition hold (`WidgetRepositionHoldModifier` through
+  `repositionLongPressAction`, attached only to `<<`/`>>`; its release never
+  toggles playback). The manager publishes each preview immediately and
   routes one existing subtitle-move commit on release; no transport-hold state
   is persisted independently.
 - `AISSProjectTimelineFrameSidecarStore` owns native-project persistence of

@@ -4,22 +4,6 @@ Use this file only to find the nearest source owner and focused tests. Product
 behavior belongs in `docs/product_behavior/`; procedures belong in repository
 skills. Confirm every path or symbol with `rg` before editing.
 
-## Word correction notes (`COR004F310`)
-
-`Core/Common/SubtitleLearning/WordCorrectionLearningPolicy.swift` owns strict
-word admission/alignment and original recognition identities.
-`UI/Release/SubtitleLearning/WordCorrectionLearningCoordinator.swift` owns edit
-drafts/review, `CorrectionSuggestionPersistence` owns evidence, and
-`WordCorrectionNoteStore` owns concurrent note mutations. Native original assets
-belong to `FinalierProjectStore`; queue settings freeze note/preference.
-`WordCorrectionNoteEditorViewModel.applicationNote` captures the visible draft
-for explicit re-apply, passed through the Settings/Canvas callbacks to the
-existing revision-gated applier without saving the note.
-Focused suites: `WordCorrectionLearningPolicyTests`,
-`WordCorrectionLearningCoordinatorTests`, `WordCorrectionAppleReviewRuntimeTests`,
-`WordCorrectionRecognitionBaselinePersistenceTests`,
-`BatchCaptionQueueWorkerConfigurationTests` and `AISettingsContractTests`.
-
 ## Entry points
 
 - App: `ios/Taption/TaptionApp.swift`
@@ -46,6 +30,7 @@ repository-root relative. Resolve bare filenames and wildcard families with
 |---|---|---|
 | Shared file integrity and queue policies (`RFL015T499`) | `TaptionFileSupportKit` owns fresh file-change stamps, stable streaming proofs, stamp-validated proof memoization, contained paths, bounded reads and deterministic checkpoint digests. App queue stores keep authorization/publication. `TaptionCoreEngine` owns portable queue phases, recovery/retry/elapsed and export progress policies; app adapters retain settings, localized labels and async lifecycle | package file-policy/queue-policy tests; waveform cache, output preparation, collection export, queue store/coordinator tests |
 | User-visible copy | `Language/screens/*.json`, `build_localization.py`, `AppUILocalization.swift` | localization check, `AppUIStringsTests` |
+| Word-only correction notes (`COR004F310`) | `Core/Common/SubtitleLearning/WordCorrectionLearningPolicy.swift`, `UI/Release/SubtitleLearning/WordCorrectionLearningCoordinator.swift`, `CorrectionSuggestionPersistence`, `WordCorrectionNoteStore`, `WordCorrectionNoteEditorViewModel`; behavior: [`boundaries/speech-analysis.md`](boundaries/speech-analysis.md) “Word-only correction learning boundary” | `WordCorrectionLearningPolicyTests`, `WordCorrectionLearningCoordinatorTests`, `WordCorrectionAppleReviewRuntimeTests`, `WordCorrectionRecognitionBaselinePersistenceTests`, `BatchCaptionQueueWorkerConfigurationTests`, `AISettingsContractTests` |
 | Collection cut output selection/runtime | `CollectionCutExportCoordinator.swift`, `BatchCaptionQueueProcessingAdapter.prepareCutExport`, `BatchCaptionQueueEnvironment.swift`; behavior: [`boundaries/batch-queue.md`](boundaries/batch-queue.md) “Batch Caption Queue boundary” (collection cut export) | `CollectionCutExportCoordinatorTests`, `BatchCaptionCollectionStoreTests/cutInputSnapshotIsIndependentOfLaterEditorSave()`, `SmartCutVideoExporterTests`; actual 21-source output and physical UI gates remain separate |
 | Saved video collection and selected reanalysis (`COL003I303`) | `TaptionProjectFormatKit/TaptionCollectionManifest.swift` owns portable values; `BatchCaptionCollectionStore.swift` owns external parent/child publication, relative paths and recovery; queue coordinator/store/processing adapter own selection, immutable edited input and execution; `BatchCaptionQueueOriginalMediaResolver.swift` and `SmartCutOriginalSourceAdapter.swift` own validated original substitution | package `collectionManifest` tests, `BatchCaptionCollectionStoreTests`, `BatchCaptionQueueCoordinatorTests`, `BatchCaptionQueueOriginalMediaResolverTests`, `ContentViewModelTests/editedQueueSingleTrimUsesCompositionRecognitionSource()`; actual 21-source and combined-output proof remain separate |
 | Batch Caption Queue (`QUE930F258`) | `Core/Release/BatchCaptionQueue/`, `UI/Release/Features/BatchCaptionQueue/`, `Core/Engine/Policy/BatchCaptionQueueProgressEngineAdapter.swift`, `Packages/TaptionCoreEngine/.../Presentation/BatchCaptionQueuePanelLayout.swift`, `UI/Common/TaptionSpecialControlChrome.swift`; behavior: [`boundaries/batch-queue.md`](boundaries/batch-queue.md) | `BatchCaptionQueue*Tests` (coordinator, store, generation snapshot, source resolver, output name planner, worker configuration, panel layout, media formatting), package `BatchCaptionQueueProgressSummaryTests`, `TaptionPairedOutputNamePlannerTests`, `AutoCaptionCombinedQueuePipelineTests`, `CameraProxyVideoAssetTests`; `BatchCaptionQueueUITests` uses the actual iPad Downloads folder or its preserved draft; complete processing/output and iPhone behavior need separate proof |
@@ -120,68 +105,6 @@ Resolve wildcard families with `rg --files` before choosing a file. Do not add
 line numbers or per-build behavior summaries here.
 
 ## Net-new feature registration
-
-Queue live-preview publication and stale-session rejection are owned by
-`UI/Release/Features/BatchCaptionQueue/BatchCaptionQueueLivePreview.swift`,
-with focused `BatchCaptionQueueLivePreviewTests`. Structured queue failure
-records are owned by `Core/Release/BatchCaptionQueue/BatchCaptionQueueFailureDetail.swift`,
-with `BatchCaptionQueueFailureDetailTests` and queue persistence/coordinator tests.
-Queue empty-audio/VAD admission and checkpoint reuse are owned by
-`Core/Release/BatchCaptionQueue/BatchCaptionQueueProcessingPolicy.swift` with
-`BatchCaptionQueueProcessingPolicyTests`, `BatchCaptionQueueProcessingTests`
-and combined-run tests. The processing adapter produces captions/projects;
-`CollectionQueueOutputCoordinator` owns explicit video and SRT/WebVTT output.
-Its transient `CollectionQueueOutputActivity` and observed
-`CollectionQueueOutputStatusView` own stage/file/frame progress in the center.
-`BatchCaptionQueueProcessingAdapter.subtitleExportSnapshot` reuses validated
-frame sidecars for subtitle-only preparation, with canonical fallback for
-translation/avatar restoration. `SubtitleVideoExportEvaluationSchedule` in
-`SubtitleVideoExportActivity.swift` skips unchanged static cue spans; configured
-avatars retain per-frame evaluation. Focused coverage includes
-`SubtitleVideoExportEvaluationScheduleTests` and queue preparation/output tests.
-`BatchCaptionQueueExecutionPolicy` owns selected-run admission, retry authority,
-checkpoint metadata merging and copied elapsed-time persistence; the coordinator
-keeps its revocable run and retained cleanup ownership separate.
-`BatchCaptionQueueRunCoordinator` owns the transient multi-selection, SRT-first
-destination preflight and serial per-original output chain (`QFL014T461`).
-Its focused suite is `BatchCaptionQueueRunCoordinatorTests`;
-the same run owns the existing/new caption choice before destination preflight.
-`BatchCaptionQueueSubtitleRegeneration` validates immutable inputs and stages a
-new recognition revision only at run admission. `SubtitleVideoCaptionChoiceCoordinator`
-owns the editor intent; `ContentViewModel+ExportCaptionRegeneration` awaits the
-canonical recognition run. Both use `SubtitleVideoCaptionChoiceMenu`.
-Focused proof includes `BatchCaptionQueueSubtitleRegenerationTests`,
-`SubtitleVideoCaptionChoiceCoordinatorTests` and the queue caption-choice UI selector.
-`BatchCaptionQueueOutputPreparationSession` owns revocable, proof-keyed input
-copies and bounded metadata reuse for that run. `CollectionQueueOutputCoordinator`
-prepares individual outputs on demand. Their focused proof is
-`BatchCaptionQueueOutputPreparationSessionTests` and `CollectionQueueOutputCoordinatorTests`.
-`TaptionVideoOutputKit.VideoOutputSamplePipeline` overlaps bounded immutable
-frames with encoding and mux; `SubtitleVideoExportRenderer` draws directly into
-BGRA buffers. Focused proof is `VideoOutputSamplePipelineTests` and
-`SubtitleVideoExportPipelineTests` (pixel parity, order, cancellation and cost).
-`BatchCaptionQueueUITests/testQueueMultiSelectStartsWithSRTFolderAndCancelsBeforeProcessing`
-checks the three selected buttons, SRT-only state and cancelled preflight.
-`CollectionQueueOutputPlan` owns indexed child/clip projection and stable,
-namespaced export-only cue identities; source/project identities stay unchanged.
-Focused regression suites are `BatchCaptionQueueCoordinatorTests`,
-`CollectionQueueOutputCoordinatorTests`, `BatchCaptionQueueFailureDetailTests`
-and `WebVTTFormatterTests`.
-Ready-source preview gate preservation is owned by `BatchCaptionQueueProcessingAdapter`
-through `EditorInterfaceSettings.applyingAutoCaptionFeatureGates`; frozen worker
-configuration/evidence remains in `BatchCaptionQueueWorkerConfiguration`, with
-`BatchCaptionQueueProcessingTests` and `BatchCaptionQueueWorkerConfigurationTests`.
-The two physical i7 selectors in `BatchCaptionQueueUITests` use the actual folder
-picker, verify the selected gates and benchmark the real admitted queue.
-
-Queue footer activity (`QLG014N457`) is a transient `BatchCaptionQueueActivity`
-value owned by `BatchCaptionQueueCoordinator`; the processing adapter observes
-worker stages and measured progress. `WhisperRecognitionRuntimeActivity` and
-`WhisperKitRecognitionRuntime` publish actual entered preparation/decode ranges
-through attempt-scoped observers. `BatchCaptionQueueStatusLogView` presents the
-current file/stage in the shared footer. Focused owners are
-`BatchCaptionQueueActivityTests`, `BatchCaptionQueueCoordinatorTests` and
-`WhisperRecognitionRuntimeActivityTests`; physical recognition remains separate.
 
 Before implementing a new feature, register its exact UI state/coordinator,
 UI-free policy/runtime, persistence adapter and focused-test owners in the table
