@@ -87,7 +87,7 @@ struct PhoneBottomMenuBarView: View {
     private let compactTransportButtonSize: CGFloat =
         PhoneTransportPillPlacement.compactTransportButtonSize
     private let expandedTransportButtonSize: CGFloat = 62 * 0.7
-    private let compactTransportIconSize: CGFloat = 42 * 0.7
+    private let compactTransportIconSize: CGFloat = 42 * 0.62
     private let expandedTransportIconSize: CGFloat = 44 * 0.7
     private let compactBarVerticalPadding: CGFloat = 2
     private let compactBarBottomPadding: CGFloat =

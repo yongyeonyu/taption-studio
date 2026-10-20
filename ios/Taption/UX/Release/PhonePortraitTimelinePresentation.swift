@@ -57,7 +57,7 @@ nonisolated enum PhoneTransportPillPlacement {
     /// lane (the topmost timeline lane).
     static let gapAboveTimeline: CGFloat = 6
     /// Gap between the pill's bottom edge and the top of the touch widget.
-    static let gapAboveTrackpad: CGFloat = 2
+    static let gapAboveTrackpad: CGFloat = 6
     /// Top safe-area inset of the key window (status bar / Dynamic Island), 0
     /// when no window is attached (tests).
     @MainActor
@@ -83,7 +83,7 @@ nonisolated enum PhoneTransportPillPlacement {
     static let transportChromeVerticalPadding: CGFloat = 5
     /// Compact (phone-width) transport button size — one source of truth
     /// shared with `PhoneBottomMenuBarView`.
-    static let compactTransportButtonSize: CGFloat = 58 * 0.7
+    static let compactTransportButtonSize: CGFloat = 58 * 0.62
     /// Compact transport button spacing shared with `PhoneBottomMenuBarView`.
     static let compactTransportButtonSpacing: CGFloat = 5 * 0.7
     static let compactBarHorizontalInset: CGFloat = 14

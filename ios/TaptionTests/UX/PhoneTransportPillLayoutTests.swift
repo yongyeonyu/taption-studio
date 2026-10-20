@@ -13,16 +13,17 @@ import Testing
 struct PhoneTransportPillLayoutTests {
     @Test func commonPhoneWidthsKeepNineUnchangedButtonsOnOneRow() throws {
         for width: CGFloat in [375, 390, 393, 430, 480] {
+            let size = PhoneTransportPillPlacement.compactTransportButtonSize
             let geometry = PhoneTransportPillPlacement.compactGeometry(containerWidth: width)
             let buttons = PhoneTransportButtonFlowLayoutPolicy.arrange(
                 buttonCount: 9,
-                buttonSize: CGSize(width: 40.6, height: 40.6),
+                buttonSize: CGSize(width: size, height: size),
                 spacing: geometry.buttonSpacing,
                 availableWidth: min(geometry.intrinsicWidth, width - geometry.barInset * 2)
                     - (geometry.innerPadding + geometry.outerPadding) * 2
             )
             #expect(buttons.frames.count == 9)
-            #expect(buttons.frames.allSatisfy { $0.minY == 0 && $0.width == 40.6 })
+            #expect(buttons.frames.allSatisfy { $0.minY == 0 && $0.width == size })
             #expect(buttons.size.width + (geometry.innerPadding + geometry.outerPadding
                 + geometry.barInset) * 2 <= width + 0.001)
         }
@@ -157,7 +158,7 @@ struct PhoneTransportPillLayoutTests {
     @Test func pillChromeConstantsMatchTheTransportChrome() {
         // 9 transport buttons at the compact phone size inside the batch-9
         // pill chrome (5pt internal vertical padding + 5pt outer padding).
-        #expect(PhoneTransportPillPlacement.compactTransportButtonSize == 58 * 0.7)
+        #expect(PhoneTransportPillPlacement.compactTransportButtonSize == 58 * 0.62)
         #expect(PhoneTransportPillPlacement.compactTransportButtonSpacing == 5 * 0.7)
         #expect(
             PhoneTransportPillPlacement.compactVisiblePillHeight
