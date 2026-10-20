@@ -344,13 +344,23 @@ unless the owner explicitly changes priority. Every new feature must first satis
   the status-bar strip with the top rail floating over it, smaller time tags,
   save/export/undo/redo tab icons raised above the home-indicator gestures,
   compact zoom strip in the touch-widget corner, splash logo at wordmark height.
-- Still open: physical iPhone proof of all of it (the iPhone 11 Pro has the
-  `0e1a8118d` development build but touch input did not reach the app; the
-  stage 4 screens were only observed in the iPhone 17 simulator), VoiceOver and
-  touch-target review, other iPhone sizes, keyboard-editing layout with the
-  handle and extended editor, landscape, the subtitle list as a three-detent
-  sheet, direct timeline pinch, and the Help guide captions/diagrams that
-  describe the old key column and transport row.
+- Also landed: review fixes `4d22d9733` (keyboard-edit top safe area, landscape
+  overlay gate, handle clamp/hit area/cancel reset), zoom strip 22 pt
+  (`b86f8dec5`), pill buttons 36 pt above the touch-widget line (`317a4c12f`).
+  Owner decisions recorded: keep the sub-44 pt touch targets (zoom/toggle 22,
+  quick icons 28 wide); the Release env probes and the pacer reset stay.
+- Next session, in order: (1) cut candidate 350 (release note must list stages
+  1-4, the review fixes and the Save As / force-unwrap fixes), install on the
+  iPhone 11 Pro through the device queue and observe by touch: collapsed and
+  expanded pill, handle, top rail over the preview, quick icons, keyboard
+  editing, landscape; (2) accessibility hints and a current-rows value for the
+  quick icons and the handle (new authored Korean copy); (3) refresh the
+  BUG-005 baseline from a full run on the iPad Pro 13 simulator at the repo
+  path (the 2026-10-21 run from an iPhone simulator/`/private/tmp` clone is
+  triaged in `ios/Reports/PKG015F504/b2b/result.md`, not usable as a baseline);
+  (4) subtitle list as a three-detent sheet, direct timeline pinch, other
+  iPhone sizes, VoiceOver, and the Help guide captions/diagrams that still
+  describe the old key column and transport row (Help session).
 - Define a reviewed iPad/iPhone role matrix before hiding or simplifying any
   advanced surface. Project data, edit meaning and reopen/export results remain
   identical; changing the current shared-public-behavior contract requires
