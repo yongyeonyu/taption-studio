@@ -312,7 +312,11 @@ item when its outcome is complete. Git retains completed history.
   `ContentViewModelReleasedModelRunTests` keeps the direct-model case as a
   `withKnownIssue` (the editor model's own run still retains it until the run ends).
   Serial simulator run of the five related suites: 26 tests passed, 1 known issue
-  (`ios/Reports/BUG006/reg1.log`). Static classification of the other task
+  (`ios/Reports/BUG006/reg1.log`). Editor model: `ContentView` owns it as a
+  `@StateObject`, so it is released only when its scene is discarded; a run in
+  flight then finishes before the model is freed. That is bounded work, so it is
+  left as the documented known issue; revisit only if multi-window scene teardown
+  during a run shows up in a measurement. Static classification of the other task
   properties (2026-10-20): 14 capture `[weak self]` (timing, recognition, lint,
   playback activation, hydration, autosave backup, footer wait, usage refresh) or
   resolve it only for work that should finish (project save/export, Luma
