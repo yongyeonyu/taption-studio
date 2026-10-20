@@ -225,7 +225,7 @@ nonisolated enum PhoneTimelineZoomStripPresentation {
     /// Stage 4: the zoom controls moved into a bottom corner of the touch
     /// widget (the side opposite the special column, which stays visible) at a
     /// much smaller size (owner request). The tools toggle shares it.
-    static let compactControlSize: CGFloat = 30
+    static let compactControlSize: CGFloat = 22
     static let compactControlFontSize: CGFloat = 11
     /// The strip must not consume the touch widget below this remainder;
     /// when it would, the zoom controls stay in the control column instead.
