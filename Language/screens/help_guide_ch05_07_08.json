@@ -49,9 +49,9 @@
     },
     {
       "variable": "help.guidebook.step.guide-05-02-search-mode.body",
-      "source": "Touch and hold the play button for 0.5 seconds. Each hold cycles the search mode from normal to fast to precise and back to normal, and the play icon and the playhead handle change shape to show the mode.\nIn fast mode a one-finger sideways drag on the touch widget searches quickly; in precise mode the same drag moves frame by frame.",
-      "eng": "Touch and hold the play button for 0.5 seconds. Each hold cycles the search mode from normal to fast to precise and back to normal, and the play icon and the playhead handle change shape to show the mode.\nIn fast mode a one-finger sideways drag on the touch widget searches quickly; in precise mode the same drag moves frame by frame.",
-      "kor": "재생 버튼을 0.5초 동안 길게 누릅니다. 길게 누를 때마다 탐색 방식이 일반, 빠른 탐색, 정밀 탐색, 다시 일반 순서로 바뀌고, 재생 아이콘과 플레이헤드 손잡이의 모양이 방식에 맞게 달라집니다.\n빠른 탐색에서는 터치 위젯을 한 손가락으로 가로로 드래그하면 빠르게 이동하고, 정밀 탐색에서는 같은 드래그로 한 프레임씩 이동합니다.",
+      "source": "Touch and hold the touch widget with one finger. Each hold cycles the search mode from normal to fast to precise and back to normal, and the play icon and the playhead handle change shape to show the mode.\nIn fast mode a one-finger sideways drag on the touch widget searches quickly; in precise mode the same drag moves frame by frame.",
+      "eng": "Touch and hold the touch widget with one finger. Each hold cycles the search mode from normal to fast to precise and back to normal, and the play icon and the playhead handle change shape to show the mode.\nIn fast mode a one-finger sideways drag on the touch widget searches quickly; in precise mode the same drag moves frame by frame.",
+      "kor": "터치 위젯을 한 손가락으로 길게 누릅니다. 길게 누를 때마다 탐색 방식이 일반, 빠른 탐색, 정밀 탐색, 다시 일반 순서로 바뀌고, 재생 아이콘과 플레이헤드 손잡이의 모양이 방식에 맞게 달라집니다.\n빠른 탐색에서는 터치 위젯을 한 손가락으로 가로로 드래그하면 빠르게 이동하고, 정밀 탐색에서는 같은 드래그로 한 프레임씩 이동합니다.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",
