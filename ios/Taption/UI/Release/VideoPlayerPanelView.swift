@@ -1493,7 +1493,7 @@ struct VideoPlayerPanelView: View {
                     compact: compact,
                     topMenuRailLift: topMenuRailLift,
                     hidesTopMenu: hidesTopMenu,
-                    overlaysTopMenu: isPhone && compact,
+                    overlaysTopMenu: isPhone && compact && phoneTopBleed > 0,
                     sourceSize: videoState.resolution,
                     horizontalAlignment: videoHorizontalAlignment
                 )

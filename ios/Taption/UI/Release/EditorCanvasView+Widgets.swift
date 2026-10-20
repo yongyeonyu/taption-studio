@@ -12,7 +12,10 @@ extension EditorCanvasView {
     ) -> some View {
         ZStack(alignment: .topLeading) {
             if anchorsPhoneTransportPill, let boundaryY = phonePreviewHandleBoundaryY {
-                phonePreviewHeightHandle(boundaryY: boundaryY)
+                phonePreviewHeightHandle(
+                    boundaryY: boundaryY,
+                    maximumRows: phoneHandleMaximumRows(for: CGSize(width: 1, height: containerHeight))
+                )
                     .zIndex(85)
             }
 
@@ -392,36 +395,71 @@ private extension EditorPadLandscapeLayout {
 extension EditorCanvasView {
     /// IPHN019A1 stage 4: grabber on the preview's bottom edge. Dragging it up
     /// hands the preview's height to the subtitle editor one row at a time.
-    func phonePreviewHeightHandle(boundaryY: CGFloat) -> some View {
-        let palette = editorInterfaceSettings.palette
-        let rowHeight = SubtitleEditorPanelLayoutMetrics.singleLineRowHeight
-        return Capsule()
-            .fill(palette.mutedText.opacity(0.55))
+    func phonePreviewHeightHandle(boundaryY: CGFloat, maximumRows: Int) -> some View {
+        PhonePreviewHeightHandleView(
+            store: phoneSubtitleRowsStore,
+            boundaryY: boundaryY,
+            maximumRows: maximumRows,
+            rowHeight: phoneSubtitleRowHeight,
+            label: appUILocalization.text("Adjust preview height")
+        )
+    }
+}
+
+/// Own view so its gesture state never touches `EditorCanvasView`'s already
+/// very large body (type-checker budget) and resets itself on cancelled drags.
+struct PhonePreviewHeightHandleView: View {
+    @ObservedObject var store: PhoneSubtitleRowsStore
+    let boundaryY: CGFloat
+    let maximumRows: Int
+    let rowHeight: CGFloat
+    let label: String
+
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @State private var dragStartRows: Int?
+    @GestureState private var isDragging = false
+
+    var body: some View {
+        let hit = PhoneSubtitleRowsHandle.hitHeight
+        Capsule()
+            .fill(editorInterfaceSettings.palette.mutedText.opacity(0.55))
             .frame(width: 40, height: 5)
-            .frame(maxWidth: .infinity)
-            .frame(height: PhoneSubtitleRowsHandle.hitHeight)
+            .frame(width: PhoneSubtitleRowsHandle.hitWidth, height: hit)
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 2, coordinateSpace: .global)
+                    .updating($isDragging) { _, state, _ in state = true }
                     .onChanged { value in
-                        let start = phoneRowsDragStart ?? phoneSubtitleRowsStore.extraRows
-                        phoneRowsDragStart = start
-                        phoneSubtitleRowsStore.setExtraRows(
-                            PhoneSubtitleRowsHandle.extraRows(
-                                start: start,
-                                verticalTranslation: value.translation.height,
-                                rowHeight: rowHeight
+                        let start = dragStartRows ?? store.extraRows
+                        dragStartRows = start
+                        store.setExtraRows(
+                            min(
+                                maximumRows,
+                                PhoneSubtitleRowsHandle.extraRows(
+                                    start: start,
+                                    verticalTranslation: value.translation.height,
+                                    rowHeight: rowHeight
+                                )
                             )
                         )
                     }
-                    .onEnded { _ in phoneRowsDragStart = nil }
+                    .onEnded { _ in dragStartRows = nil }
             )
-            .offset(y: boundaryY - PhoneSubtitleRowsHandle.hitHeight / 2)
-            .accessibilityLabel(appUILocalization.text("Adjust preview height"))
+            // A cancelled drag (call, Control Center, rotation) skips `onEnded`
+            // but still resets the gesture state, which clears the base here.
+            .onChange(of: isDragging) { _, dragging in
+                if !dragging { dragStartRows = nil }
+            }
+            // Straddles the preview's bottom edge (the preview's own drag
+            // recognizer owns touches above it). Only 120 pt wide and centered,
+            // so the editor rail's filename and trailing controls stay clear.
+            .frame(maxWidth: .infinity)
+            .offset(y: boundaryY - hit / 2)
+            .accessibilityLabel(label)
             .accessibilityIdentifier("handle.phone.previewHeight")
             .accessibilityAdjustableAction { direction in
-                let current = phoneSubtitleRowsStore.extraRows
-                phoneSubtitleRowsStore.setExtraRows(direction == .increment ? current + 1 : current - 1)
+                let current = store.extraRows
+                store.setExtraRows(min(maximumRows, direction == .increment ? current + 1 : current - 1))
             }
     }
 }

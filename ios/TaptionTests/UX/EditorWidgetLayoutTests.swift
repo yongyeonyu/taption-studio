@@ -211,6 +211,38 @@ struct EditorWidgetLayoutTests {
         #expect(negative == base)
     }
 
+    /// Review RVW020M1: the clamp respects the status-bar bleed and the scaled
+    /// row height, and the handle and layout agree on the same maximum.
+    @Test func phonePortraitAffordableRowsAccountForBleedAndRowHeight() {
+        let size = CGSize(width: 393, height: 852)
+        let plain = EditorWidgetLayoutBuilder.phoneAffordableExtraRows(for: size)
+        let bleed = EditorWidgetLayoutBuilder.phoneAffordableExtraRows(for: size, topBleed: 59)
+        #expect(bleed <= plain)
+        let tall = EditorWidgetLayoutBuilder.phoneAffordableExtraRows(for: size, rowHeight: 64)
+        #expect(tall < plain)
+        for rows in [0, 3, 99] {
+            let layout = EditorWidgetLayoutBuilder.makePhonePortraitLayout(
+                for: size, extraSubtitleRows: rows, topBleed: 59
+            )
+            #expect(layout.videoHeight - 59 >= EditorWidgetLayoutBuilder.phoneMinimumVideoHeight)
+        }
+        let small = EditorWidgetLayoutBuilder.phoneAffordableExtraRows(
+            for: CGSize(width: 375, height: 667), topBleed: 20
+        )
+        let layout = EditorWidgetLayoutBuilder.makePhonePortraitLayout(
+            for: CGSize(width: 375, height: 667), extraSubtitleRows: 6, topBleed: 20
+        )
+        let base = EditorWidgetLayoutBuilder.makePhonePortraitLayout(
+            for: CGSize(width: 375, height: 667), topBleed: 20
+        )
+        #expect(layout.subtitleEditorHeight - base.subtitleEditorHeight
+            == CGFloat(small) * SubtitleEditorPanelLayoutMetrics.singleLineRowHeight)
+    }
+
+    @Test func phonePreviewHandleHitAreaMeetsTheMinimumTouchTarget() {
+        #expect(PhoneSubtitleRowsHandle.hitHeight >= TaptionControlMetrics.minimumTouchTargetHeight)
+    }
+
     @Test func phoneSubtitleRowsHandleStepsOneRowPerRowHeight() {
         let row = SubtitleEditorPanelLayoutMetrics.singleLineRowHeight
         #expect(PhoneSubtitleRowsHandle.extraRows(start: 0, verticalTranslation: -row, rowHeight: row) == 1)

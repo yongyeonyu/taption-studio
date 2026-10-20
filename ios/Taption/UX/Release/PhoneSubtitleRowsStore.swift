@@ -19,7 +19,9 @@ final class PhoneSubtitleRowsStore: ObservableObject {
 
 nonisolated enum PhoneSubtitleRowsHandle {
     /// Height of the touch area around the handle.
-    static let hitHeight: CGFloat = 28
+    /// 44 pt minimum touch target (TaptionControlMetrics), over the preview.
+    static let hitHeight: CGFloat = 44
+    static let hitWidth: CGFloat = 120
 
     /// One row per `rowHeight` of drag; dragging up grows the editor.
     static func extraRows(start: Int, verticalTranslation: CGFloat, rowHeight: CGFloat) -> Int {

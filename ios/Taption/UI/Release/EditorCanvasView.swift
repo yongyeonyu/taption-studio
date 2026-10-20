@@ -578,14 +578,56 @@ struct EditorCanvasView: View {
     /// iPhone portrait lets the preview run up through the status bar /
     /// Dynamic Island strip (owner 2026-10-20).
     var phoneBleedsTopSafeArea: Bool {
-        UIDevice.current.userInterfaceIdiom == .phone && phoneVerticalSizeClass == .regular
+        // Keyboard editing uses its own layout (`.keyboardFocused`) that has no
+        // bleed, so the top safe area must stay respected there.
+        UIDevice.current.userInterfaceIdiom == .phone
+            && phoneVerticalSizeClass == .regular
+            && currentKeyboardFocusContext == .none
+    }
+
+    /// One rendered subtitle row (scales with the editor text size, unlike the
+    /// static metric), so handle steps and layout rows stay one row each.
+    var phoneSubtitleRowHeight: CGFloat {
+        EditorTextScaleMetrics.editorSingleLineRowHeight(for: effectiveEditorInterfaceSettings)
+    }
+
+    var phoneIgnoredSafeAreaEdges: Edge.Set {
+        let bleeds: Bool = phoneBleedsTopSafeArea
+        let edges: Edge.Set = bleeds ? [.bottom, .top] : [.bottom]
+        return edges
+    }
+
+    /// Widget frames for the current mode. Kept out of the geometry closure so
+    /// the (very large) body stays within the type-checker budget.
+    func layoutWidgetSpecs(
+        size: CGSize,
+        keyboardFocus: EditorKeyboardFocusContext,
+        topReservedHeight: CGFloat,
+        sourceAspectRatio: CGFloat?
+    ) -> [EditorWidgetSpec] {
+        EditorWidgetLayoutBuilder.specs(
+            for: size,
+            keyboardFocus: keyboardFocus,
+            topReservedHeight: topReservedHeight,
+            layoutPreference: effectiveEditorLayoutPreference,
+            sourceAspectRatio: sourceAspectRatio,
+            phoneExtraSubtitleRows: phoneSubtitleRowsStore.extraRows,
+            phoneTopBleed: phoneTopBleed,
+            phoneRowHeight: phoneSubtitleRowHeight
+        )
+    }
+
+    func phoneHandleMaximumRows(for size: CGSize) -> Int {
+        EditorWidgetLayoutBuilder.phoneAffordableExtraRows(
+            for: size,
+            topBleed: phoneTopBleed,
+            rowHeight: phoneSubtitleRowHeight
+        )
     }
 
     var phoneTopBleed: CGFloat {
         phoneBleedsTopSafeArea ? PhoneTransportPillPlacement.statusBarInset : 0
     }
-    /// Rows at the start of a preview-handle drag (nil when idle).
-    @State var phoneRowsDragStart: Int?
     /// The merged 자동 자막 menu (Auto Caption + VAD + 컷 분석 + 화자 인식).
     @State var isWhisperRecognitionPopupPresented = false
     /// Tab the merged menu opens on. The bottom-menu entry opens Auto Caption;
@@ -983,14 +1025,11 @@ struct EditorCanvasView: View {
                 topReservedHeight: topReservedHeight
             )
             let videoSourceAspectRatio = loadedVideoSourceAspectRatio
-            let specs = EditorWidgetLayoutBuilder.specs(
-                for: proxy.size,
+            let specs = layoutWidgetSpecs(
+                size: proxy.size,
                 keyboardFocus: layoutKeyboardFocus,
                 topReservedHeight: topReservedHeight,
-                layoutPreference: effectiveEditorLayoutPreference,
-                sourceAspectRatio: videoSourceAspectRatio,
-                phoneExtraSubtitleRows: phoneSubtitleRowsStore.extraRows,
-                phoneTopBleed: phoneTopBleed
+                sourceAspectRatio: videoSourceAspectRatio
             )
             let widgetSpecs = keyboardLiftedWidgetSpecs(
                 from: specs,
@@ -1498,7 +1537,7 @@ struct EditorCanvasView: View {
             \.locksSoftwareKeyboardForPersistentEditing,
             keepsKeyboardLockedDuringTextEditing
         )
-        .ignoresSafeArea(.container, edges: phoneBleedsTopSafeArea ? [.bottom, .top] : .bottom)
+        .ignoresSafeArea(.container, edges: phoneIgnoredSafeAreaEdges)
         .modifier(
             SubtitleEditorKeyboardOverlayModifier(
                 ignoresKeyboard: ignoresKeyboard

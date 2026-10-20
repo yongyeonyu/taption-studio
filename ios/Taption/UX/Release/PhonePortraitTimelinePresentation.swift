@@ -63,7 +63,7 @@ nonisolated enum PhoneTransportPillPlacement {
     @MainActor
     static var statusBarInset: CGFloat {
         UIApplication.shared.connectedScenes
-            .compactMap { ($0 as? UIWindowScene)?.keyWindow }
+            .compactMap { ($0 as? UIWindowScene)?.windows.first }
             .first?.safeAreaInsets.top ?? 0
     }
 
@@ -72,7 +72,7 @@ nonisolated enum PhoneTransportPillPlacement {
     @MainActor
     static var homeIndicatorInset: CGFloat {
         UIApplication.shared.connectedScenes
-            .compactMap { ($0 as? UIWindowScene)?.keyWindow }
+            .compactMap { ($0 as? UIWindowScene)?.windows.first }
             .first?.safeAreaInsets.bottom ?? 0
     }
     /// `FooterVideoTransportControlsView` pads its pill chrome by 5pt on every
