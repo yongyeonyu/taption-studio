@@ -312,7 +312,14 @@ item when its outcome is complete. Git retains completed history.
   `ContentViewModelReleasedModelRunTests` keeps the direct-model case as a
   `withKnownIssue` (the editor model's own run still retains it until the run ends).
   Serial simulator run of the five related suites: 26 tests passed, 1 known issue
-  (`ios/Reports/BUG006/reg1.log`). The other 18 task properties are still unproven.
+  (`ios/Reports/BUG006/reg1.log`). Static classification of the other task
+  properties (2026-10-20): 14 capture `[weak self]` (timing, recognition, lint,
+  playback activation, hydration, autosave backup, footer wait, usage refresh) or
+  resolve it only for work that should finish (project save/export, Luma
+  preparation); `sourceSubtitleRecognitionTask` runs a scheduler that does not
+  hold the model; `projectBrowserDeletionTask` captures `self` but must complete
+  its deletions. None of them shows the run-task shape (a long `guard let self`
+  body), so no deallocation test is warranted without a new measurement.
 - Measure launch time to first frame on a large store, a leaked batch worker
   model, and `objectWillChange` churn from the probes. Change only what a
   measurement shows; keep each as its own reviewable change.
