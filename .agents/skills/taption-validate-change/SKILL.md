@@ -123,10 +123,10 @@ app version/build and session time.
 
 ## Classify evidence
 
-- Product failure: quote the exact observed failure.
-- Harness or unmet precondition: name the failed prerequisite and keep host and
-  device state separate.
-- Regression: compare only with a same-revision baseline.
+- Verdict categories (product failure, harness/precondition, regression, build,
+  install, readback, physical behavior) follow `docs/quality_validation/VALIDATION.md`
+  "Verdict discipline"; keep host and device state separate when naming a
+  failed prerequisite.
 - Runtime warning: require the exact console/os_log capture; app JSONL alone
   cannot prove absence.
 - `AISS_*` A/B flag: record requested and app-reported effective values; fail

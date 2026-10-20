@@ -243,7 +243,7 @@ sections are moved verbatim from that file.
   a second target `TaptionFinalierPackageIO` in the same Swift package owns
   staging, validation, publication, recovery and pruning behind an injectable
   `FinalierPackageFileSystem` protocol (fault injection); it is app-model-free.
-  App seam: `Core/Common/Project/TaptionFinalierProjectStore.swift` maps
+  App seam: `Core/Common/Project/FinalierProjectStore.swift` maps
   `TaptionFinalierSaveSnapshot` (immutable, captured on the main actor, the
   successor of `TaptionFCPXMLProjectSaveSnapshot`) to DTOs, owns security scope,
   `NSFileCoordinator` and iCloud download state, and publishes the result.
@@ -342,19 +342,6 @@ sections are moved verbatim from that file.
   `suspendAvatar`/journal dance disappears). Recents use one `finalierProject`
   kind keyed by `projectID`; persisted `aissProject`/`fcpxmlProject` rows are
   dropped without affecting valid rows.
-- Legacy open entry points removed (verified paths): `ContentViewModel+AISSProjectOpen.swift`
-  (`loadAISSProject`, `reportAISSProjectLoadFailure`); `AISSProjectReader`,
-  `AISSProjectEditableTrackLoader`, `AISSProjectFinalTrackSaver` and
-  `ContentViewModel.projectEditableTrackLoader`; `PairedFileResolver.isAISSProjectFile`,
-  `isFCPXMLFile` and `ImportedFileBatch.projectURLs/fcpxmlURLs`; the legacy branch
-  of `openRecentProject` and `prefetchProjectBrowserEntryForOpen`;
-  `RecentProjectSourceKind.aissProject/.fcpxmlProject`; native branches of
-  `ContentViewModel+FCPXMLProjectOpen.swift`, `openRecentFCPXMLProject`,
-  `ProjectFolderImportResolver.isNativeTaptionProject`; in `LocalAISSProjectStore`
-  `save`, `importTaptionProject`, `importTaptionProjectArchive`, `makeExportSnapshot`;
-  `TaptionFCPXMLProjectWriter`, `...SaveJournal` and `...AssetsReader`;
-  `saveCurrentLocalProjectSnapshot` and the `AISS_FORCE_RECENT_PROJECT_PATH`
-  fixtures. Proof is `b0-impact-map.md`; Info.plist needs no removal.
 - B2c (2026-10-17). Queue/collection checkpoint copies are written by
   `FinalierPackage.writeGenerationSnapshot(to:generationID:)`
   (`TaptionFinalierPackageIO/FinalierPackage+Snapshot.swift`): `package.json`

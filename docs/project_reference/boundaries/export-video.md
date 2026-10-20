@@ -240,8 +240,8 @@ sections are moved verbatim from that file.
   created. An unsupported configuration is a localized blocking result; there
   is no software-capable encoder, AVAssetWriter codec fallback or
   AVAssetExportSession fallback.
-- `TaptionEncoderHardwarePipelinePolicy` and
-  `BurnedSubtitleVideoDirectEncoder` own the bounded asynchronous compression
+- `TaptionEncoderHardwarePipelinePolicy` (alias of `HardwareVideoPipelinePolicy`
+  in `BurnedSubtitleVideoExportRenderer.swift`) and the renderer own the bounded asynchronous compression
   handoff shared by burned and transparent-alpha output. Its scheduling values
   are adopted from the owner's first-party Taption Encoder repository at the
   recorded revision in the encoding-optimization audit. Studio continues to
