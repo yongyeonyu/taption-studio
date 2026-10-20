@@ -336,6 +336,11 @@ graph report and `Scripts/validate_version.sh` before it lands):
 - `TaptionTests` re-links all 18 package products although it runs inside
   `Taption.app`; trim the products the tests do not import, and prove no
   "implemented in both" warnings and the same executed-test counts.
+- Link survey (2026-10-20, read-only): `TaptionTests` links 19 package products
+  and no test file imports `TaptionAvatarPolicy` or `TaptionAOMCodecs`; the other
+  17 are imported. Those two are the only trim candidates, so the saving is small.
+  Prove removal with a test build free of "implemented in both" warnings and the
+  same executed-test counts before changing the project file.
 - The single `#huggingFaceTokenizerLoader()` call in `LocalLLMRuntime.swift`
   pulls the swift-syntax macro plugin into app and archive builds. Replace it
   with a hand-written loader only if the LocalLLM runtime tests and a Release
