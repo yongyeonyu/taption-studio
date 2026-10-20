@@ -572,6 +572,20 @@ struct EditorCanvasView: View {
     /// IPHN019A1 stage 2: the iPhone pill height (and so its lift) follows the
     /// collapsed/expanded tools state.
     @ObservedObject var phoneToolsStore = PhoneEditorToolsExpansionStore.shared
+    @ObservedObject var phoneSubtitleRowsStore = PhoneSubtitleRowsStore.shared
+    @Environment(\.verticalSizeClass) private var phoneVerticalSizeClass
+
+    /// iPhone portrait lets the preview run up through the status bar /
+    /// Dynamic Island strip (owner 2026-10-20).
+    var phoneBleedsTopSafeArea: Bool {
+        UIDevice.current.userInterfaceIdiom == .phone && phoneVerticalSizeClass == .regular
+    }
+
+    var phoneTopBleed: CGFloat {
+        phoneBleedsTopSafeArea ? PhoneTransportPillPlacement.statusBarInset : 0
+    }
+    /// Rows at the start of a preview-handle drag (nil when idle).
+    @State var phoneRowsDragStart: Int?
     /// The merged 자동 자막 menu (Auto Caption + VAD + 컷 분석 + 화자 인식).
     @State var isWhisperRecognitionPopupPresented = false
     /// Tab the merged menu opens on. The bottom-menu entry opens Auto Caption;
@@ -974,7 +988,9 @@ struct EditorCanvasView: View {
                 keyboardFocus: layoutKeyboardFocus,
                 topReservedHeight: topReservedHeight,
                 layoutPreference: effectiveEditorLayoutPreference,
-                sourceAspectRatio: videoSourceAspectRatio
+                sourceAspectRatio: videoSourceAspectRatio,
+                phoneExtraSubtitleRows: phoneSubtitleRowsStore.extraRows,
+                phoneTopBleed: phoneTopBleed
             )
             let widgetSpecs = keyboardLiftedWidgetSpecs(
                 from: specs,
@@ -1194,6 +1210,11 @@ struct EditorCanvasView: View {
                             subtitleSegmentsWidgetFrame: subtitleSegmentsWidgetFrame,
                             bottomMenuWidgetFrame: bottomMenuWidgetFrame,
                             containerHeight: proxy.size.height,
+                            phonePreviewHandleBoundaryY: widgetFrame(
+                                for: .videoPlayer,
+                                from: widgetSpecs,
+                                topReservedHeight: topReservedHeight
+                            )?.maxY,
                             anchorsPhoneTransportPill: !clipReorderModePresentation.isActive
                                 && PhoneTransportPillPlacement.isActive(
                                     isPhoneIdiom: UIDevice.current.userInterfaceIdiom == .phone,
@@ -1477,7 +1498,7 @@ struct EditorCanvasView: View {
             \.locksSoftwareKeyboardForPersistentEditing,
             keepsKeyboardLockedDuringTextEditing
         )
-        .ignoresSafeArea(.container, edges: .bottom)
+        .ignoresSafeArea(.container, edges: phoneBleedsTopSafeArea ? [.bottom, .top] : .bottom)
         .modifier(
             SubtitleEditorKeyboardOverlayModifier(
                 ignoresKeyboard: ignoresKeyboard

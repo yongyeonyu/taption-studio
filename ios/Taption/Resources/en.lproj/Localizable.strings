@@ -272,8 +272,6 @@
 "Microphone" = "Microphone";
 "derived_specialbuttoncatalog_210_39fc7212" = "Undo";
 "Undo" = "Undo";
-"Show all editing controls" = "Show all editing controls";
-"Show fewer editing controls" = "Show fewer editing controls";
 "derived_specialbuttoncatalog_212_471b94d4" = "Redo";
 "Redo" = "Redo";
 "undo_available_count_accessibility_value" = "Undo available: {count}";
@@ -1781,7 +1779,7 @@
 "help.guidebook.step.guide-05-01-playback-menu.goal" = "Start and pause playback from the playback widget.";
 "help.guidebook.step.guide-05-01-playback-menu.body" = "Tap the play button in the playback widget to start playback from the playhead; the button changes to pause. Tap it again to pause on the current frame.\nFrom left to right the widget holds <<, <, scissors, eraser, play, I, pencil, > and >>; the <<, <, play, I, > and >> buttons stay disabled until a video is loaded.";
 "help.guidebook.step.guide-05-02-search-mode.goal" = "Switch the touch widget between normal, fast and precise search.";
-"help.guidebook.step.guide-05-02-search-mode.body" = "Touch and hold the play button for 0.5 seconds. Each hold cycles the search mode from normal to fast to precise and back to normal, and the play icon and the playhead handle change shape to show the mode.\nIn fast mode a one-finger sideways drag on the touch widget searches quickly; in precise mode the same drag moves frame by frame.";
+"help.guidebook.step.guide-05-02-search-mode.body" = "Touch and hold the touch widget with one finger. Each hold cycles the search mode from normal to fast to precise and back to normal, and the play icon and the playhead handle change shape to show the mode.\nIn fast mode a one-finger sideways drag on the touch widget searches quickly; in precise mode the same drag moves frame by frame.";
 "help.guidebook.step.guide-05-03-scissors-eraser-target.goal" = "Choose whether the scissors and the eraser act on subtitles or clips.";
 "help.guidebook.step.guide-05-03-scissors-eraser-target.body" = "Touch and hold the scissors for 0.5 seconds to switch between subtitle scissors (blue) and clip scissors (yellow). A message confirms the new target, and lifting your finger does not cut.\nTouch and hold the eraser for 0.5 seconds the same way to switch it between subtitle and clip; the eraser keeps its own target, separate from the scissors.";
 "help.guidebook.step.guide-05-05-undo.goal" = "Take back the last edit with a two-finger tap.";
@@ -5332,6 +5330,12 @@
 "Merge clips at playhead" = "Merge clips at playhead";
 "waveformFallbackMessage" = "No audio waveform. Edit with ruler and subtitle segments.";
 "No audio waveform. Edit with ruler and subtitle segments." = "No audio waveform. Edit with ruler and subtitle segments.";
+"phoneShowAllEditingControls" = "Show all editing controls";
+"Show all editing controls" = "Show all editing controls";
+"phoneShowFewerEditingControls" = "Show fewer editing controls";
+"Show fewer editing controls" = "Show fewer editing controls";
+"phoneAdjustPreviewHeight" = "Adjust preview height";
+"Adjust preview height" = "Adjust preview height";
 
 /* Screen: uxd_c1 */
 "uxd.c1.menu.opens_hint" = "Opens {name}";

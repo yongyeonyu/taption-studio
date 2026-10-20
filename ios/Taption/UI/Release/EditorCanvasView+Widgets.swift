@@ -7,9 +7,15 @@ extension EditorCanvasView {
         subtitleSegmentsWidgetFrame: CGRect?,
         bottomMenuWidgetFrame: CGRect?,
         containerHeight: CGFloat,
+        phonePreviewHandleBoundaryY: CGFloat? = nil,
         anchorsPhoneTransportPill: Bool = false
     ) -> some View {
         ZStack(alignment: .topLeading) {
+            if anchorsPhoneTransportPill, let boundaryY = phonePreviewHandleBoundaryY {
+                phonePreviewHeightHandle(boundaryY: boundaryY)
+                    .zIndex(85)
+            }
+
             if let waveformWidgetFrame,
                let subtitleSegmentsWidgetFrame,
                let playheadBridge = timelinePlayheadBridge(
@@ -380,5 +386,42 @@ private extension EditorPadLandscapeLayout {
             minTopHeight: minTopHeight,
             maxTopHeight: maxTopHeight
         )
+    }
+}
+
+extension EditorCanvasView {
+    /// IPHN019A1 stage 4: grabber on the preview's bottom edge. Dragging it up
+    /// hands the preview's height to the subtitle editor one row at a time.
+    func phonePreviewHeightHandle(boundaryY: CGFloat) -> some View {
+        let palette = editorInterfaceSettings.palette
+        let rowHeight = SubtitleEditorPanelLayoutMetrics.singleLineRowHeight
+        return Capsule()
+            .fill(palette.mutedText.opacity(0.55))
+            .frame(width: 40, height: 5)
+            .frame(maxWidth: .infinity)
+            .frame(height: PhoneSubtitleRowsHandle.hitHeight)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 2, coordinateSpace: .global)
+                    .onChanged { value in
+                        let start = phoneRowsDragStart ?? phoneSubtitleRowsStore.extraRows
+                        phoneRowsDragStart = start
+                        phoneSubtitleRowsStore.setExtraRows(
+                            PhoneSubtitleRowsHandle.extraRows(
+                                start: start,
+                                verticalTranslation: value.translation.height,
+                                rowHeight: rowHeight
+                            )
+                        )
+                    }
+                    .onEnded { _ in phoneRowsDragStart = nil }
+            )
+            .offset(y: boundaryY - PhoneSubtitleRowsHandle.hitHeight / 2)
+            .accessibilityLabel(appUILocalization.text("Adjust preview height"))
+            .accessibilityIdentifier("handle.phone.previewHeight")
+            .accessibilityAdjustableAction { direction in
+                let current = phoneSubtitleRowsStore.extraRows
+                phoneSubtitleRowsStore.setExtraRows(direction == .increment ? current + 1 : current - 1)
+            }
     }
 }

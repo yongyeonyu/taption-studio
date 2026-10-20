@@ -290,7 +290,10 @@ extension EditorCanvasView {
             topMenuRailLift: topReservedHeight,
             canvasControlsAvailableHeight: canvasControlsAvailableHeight,
             hidesTopMenu: hidesSoftwareKeyboardEditingChrome,
+            phoneTopBleed: phoneTopBleed,
+            // IPHN019A1 stage 4: iPhone always centers the preview.
             videoHorizontalAlignment: editorUIMode == .landscapeEditing
+                || UIDevice.current.userInterfaceIdiom == .phone
                 ? .center
                 : .leading
         )

@@ -649,7 +649,7 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
             labels[0],
             color: presentation.timeTextColor,
             font: .monospacedSystemFont(
-                ofSize: max(8, presentation.fontSize - 2),
+                ofSize: Self.timeTagGlyphSize(presentation.fontSize),
                 weight: .semibold
             ),
             in: CGRect(
@@ -683,7 +683,7 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
             labels[1],
             color: presentation.timeTextColor,
             font: .monospacedSystemFont(
-                ofSize: max(8, presentation.fontSize - 2),
+                ofSize: Self.timeTagGlyphSize(presentation.fontSize),
                 weight: .semibold
             ),
             in: CGRect(
@@ -693,6 +693,15 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
                 height: pairFrame.height
             )
         )
+    }
+
+    /// iPhone time tags are drawn smaller (IPHN019A1 stage 4); the column
+    /// width uses the same scaled font so glyphs and column agree.
+    private static func timeTagGlyphSize(_ fontSize: CGFloat) -> CGFloat {
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            return max(8, SubtitleEditorPanelLayoutMetrics.timeTagFontSize(fontSize, isPhone: true) - 1)
+        }
+        return max(8, fontSize - 2)
     }
 
     private func drawSpeakerBadges(

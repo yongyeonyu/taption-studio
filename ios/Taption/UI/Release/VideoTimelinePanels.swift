@@ -271,10 +271,6 @@ struct SubtitleSegmentsPanelView: View {
                     && isPlaybackWidgetAtTop
                     && !putsTouchWidgetAboveTimeline
                     && !usesPhonePortraitRestructure
-                let foldsPhoneControlColumn = usesPhonePortraitRestructure
-                    && !phoneToolsStore.isExpanded
-                    && !context.isTimelineTextEditingOrPreservingKeyboard
-                    && !context.voiceScriptState.isActive
                 let usesLandscapeEditingControlColumn = !context.clipReorderModePresentation.isActive
                     && context.showsEmbeddedTouchControls
                     && VideoTimelineModePresentationPolicy.usesLandscapeEditingControlColumn(
@@ -341,7 +337,6 @@ struct SubtitleSegmentsPanelView: View {
                                 totalWidth: timelineContentWidth,
                                 showsControlColumn: !usesLandscapeEditingControlColumn
                                     && !context.clipReorderModePresentation.isActive
-                                    && !foldsPhoneControlColumn
                             )
                             // Portrait integrated edit mode lets the special
                             // control column extend downward over the timeline
@@ -377,9 +372,9 @@ struct SubtitleSegmentsPanelView: View {
                                 ),
                                 totalWidth: timelineContentWidth,
                                 showsControlColumn: !usesLandscapeEditingControlColumn
-                                    && !context.clipReorderModePresentation.isActive
-                                    && !foldsPhoneControlColumn,
-                                showsZoomToolbar: !showsPhoneZoomStrip
+                                    && !context.clipReorderModePresentation.isActive,
+                                showsZoomToolbar: !showsPhoneZoomStrip,
+                                showsPhoneCompactZoom: showsPhoneZoomStrip
                             )
                         }
                     }
@@ -616,13 +611,26 @@ struct SubtitleSegmentsPanelView: View {
         viewportWidth: CGFloat,
         laneHeight: CGFloat
     ) -> some View {
-        ZStack(alignment: .trailing) {
-            phoneZoomIsland(viewportWidth: viewportWidth)
-                .frame(maxWidth: .infinity, alignment: .center)
-            // IPHN019A1 stage 2: the editing-tools toggle sits at the trailing
-            // end of the zoom lane, which stays visible in both states, so the
-            // transport pill keeps six buttons collapsed and its original nine
-            // on one row expanded.
+        // IPHN019A1 stage 4: the lane above the touch widget is reserved for
+        // the floating transport pill (anchored by EditorCanvasView from the
+        // measured touch-widget frame). Zoom and the tools toggle live in the
+        // touch widget's bottom-right corner (`phoneCompactZoomOverlay`).
+        Color.clear
+            .frame(height: laneHeight)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
+    /// Compact zoom + tools toggle for the iPhone portrait touch widget.
+    /// Same actions and accessibility ids as the former zoom strip; smaller
+    /// boxes by owner request (stage 4), sitting under the key column.
+    private func phoneCompactZoomOverlay(viewportWidth: CGFloat) -> some View {
+        HStack(spacing: TimelineTrackpadSurfaceLayout.toolButtonSpacing) {
+            segmentToolButtons(
+                viewportWidth: viewportWidth,
+                buttonSize: PhoneTimelineZoomStripPresentation.compactControlSize,
+                textFontSize: PhoneTimelineZoomStripPresentation.compactControlFontSize
+            )
             SegmentToolButton(
                 systemName: phoneToolsStore.isExpanded ? "chevron.down.circle" : "ellipsis.circle",
                 accessibilityID: "button.video.phoneTools",
@@ -631,27 +639,14 @@ struct SubtitleSegmentsPanelView: View {
                         ? "Show fewer editing controls"
                         : "Show all editing controls"
                 ),
-                size: PhoneTimelineZoomStripPresentation.controlHitTarget
+                size: PhoneTimelineZoomStripPresentation.compactControlSize
             ) {
                 withAnimation(.easeOut(duration: 0.18)) {
                     phoneToolsStore.toggle()
                 }
             }
-            .padding(.trailing, TaptionDesignMetrics.compactSpacing)
         }
-        .frame(height: laneHeight)
-        // Same popup gating as the control column's zoom row.
-        .allowsHitTesting(!isTouchWidgetPopupPresented)
-    }
-
-    private func phoneZoomIsland(viewportWidth: CGFloat) -> some View {
-        segmentToolButtons(
-            viewportWidth: viewportWidth,
-            buttonSize: PhoneTimelineZoomStripPresentation.controlHitTarget,
-            textFontSize: PhoneTimelineZoomStripPresentation.controlFontSize
-        )
-        .padding(.horizontal, TaptionDesignMetrics.compactSpacing)
-        .padding(.vertical, PhoneTimelineZoomStripPresentation.verticalPadding)
+        .padding(TaptionDesignMetrics.compactSpacing / 2)
         .background(
             RoundedRectangle(
                 cornerRadius: TaptionDesignMetrics.controlCornerRadius,
@@ -666,6 +661,9 @@ struct SubtitleSegmentsPanelView: View {
                         .stroke(editorInterfaceSettings.palette.cardBorder, lineWidth: 1)
                 )
         )
+        .padding(.horizontal, TimelineTrackpadSurfaceLayout.controlColumnTrailingInset)
+        .padding(.bottom, TimelineTrackpadSurfaceLayout.controlColumnTopInset)
+        .allowsHitTesting(!isTouchWidgetPopupPresented)
     }
 
     private func updateZoom(
@@ -695,9 +693,13 @@ struct SubtitleSegmentsPanelView: View {
         trackpadHeight: CGFloat,
         totalWidth: CGFloat,
         showsControlColumn: Bool = true,
-        showsZoomToolbar: Bool = true
+        showsZoomToolbar: Bool = true,
+        showsPhoneCompactZoom: Bool = false
     ) -> some View {
         let routesSpecialNavigationToTextEditing = shouldRouteSpecialPreviousNextToTextEditing
+        // IPHN019A1 stage 4: the special buttons stay on screen but 20% narrower
+        // on iPhone (owner: "스페셜 버튼 좀 줄여 가로 폭을").
+        let phoneSpecialWidthScale: CGFloat = UIDevice.current.userInterfaceIdiom == .phone ? 0.8 : 1
         let specialColumnHeight = min(
             trackpadHeight,
             TimelineTrackpadSurfaceLayout.compactControlColumnHeight
@@ -923,7 +925,7 @@ struct SubtitleSegmentsPanelView: View {
                     }
                 )
             }
-            .frame(width: specialColumnLayout.specialAreaFrame.width, height: specialAreaHeight)
+            .frame(width: specialColumnLayout.specialAreaFrame.width * phoneSpecialWidthScale, height: specialAreaHeight)
 
         let trackpadControlColumn = VStack(alignment: .trailing, spacing: TimelineTrackpadSurfaceLayout.controlColumnSpacing) {
             // Phase 2: while the phone inline zoom strip is active it owns the
@@ -939,7 +941,7 @@ struct SubtitleSegmentsPanelView: View {
         // Owner: the zoom/special column keeps a right margin equal to its
         // top inset instead of hugging the screen edge.
         .padding(.trailing, TimelineTrackpadSurfaceLayout.controlColumnTrailingInset)
-        .frame(width: specialColumnLayout.controlColumnFrame.width, height: specialColumnHeight, alignment: .top)
+        .frame(width: specialColumnLayout.controlColumnFrame.width * phoneSpecialWidthScale, height: specialColumnHeight, alignment: .top)
         // Owner 07-29: the activated border wraps the WHOLE column — zoom widget
         // included ("줌위젯까지 하이라이트"), which is already one
         // `controlColumnFrame` with the special buttons.
@@ -975,6 +977,15 @@ struct SubtitleSegmentsPanelView: View {
                     .frame(
                         maxWidth: .infinity,
                         alignment: showsControlColumnOnLeft ? .topLeading : .topTrailing
+                    )
+            }
+
+            if showsPhoneCompactZoom {
+                phoneCompactZoomOverlay(viewportWidth: totalWidth)
+                    .frame(
+                        maxWidth: .infinity,
+                        maxHeight: .infinity,
+                        alignment: showsControlColumnOnLeft ? .bottomTrailing : .bottomLeading
                     )
             }
 

@@ -16,6 +16,17 @@ private enum EditorMainMenuPopup: Equatable {
 }
 
 extension EditorCanvasView {
+    /// Top of the touch widget in canvas coordinates, from the measured widget
+    /// height and the bottom bar's top edge (the widget ends where the bar
+    /// begins). Height-only, so it needs no global-to-canvas conversion. nil
+    /// until the panel has reported its frame. The phone transport pill rides
+    /// the lane directly above it.
+    func phoneTouchWidgetTopInCanvas(bottomMenuFrame: CGRect?) -> CGFloat? {
+        guard let frame = touchWidgetTrackpadInteractionFrame, frame.height > 1,
+              let bottomMenuFrame else { return nil }
+        return bottomMenuFrame.minY - frame.height
+    }
+
     func bottomMenuWidgetView(
         editorUIMode: EditorUIMode?,
         renderedSpecs: [EditorWidgetSpec],
@@ -72,8 +83,16 @@ extension EditorCanvasView {
                 bottomMenuFrame: bottomMenuCanvasFrame,
                 buttonCount: PhoneTransportCompactActions.buttonCount(
                     isExpanded: phoneToolsStore.isExpanded
-                )
-            )
+                ),
+                trackpadTopY: phoneTouchWidgetTopInCanvas(bottomMenuFrame: bottomMenuCanvasFrame)
+            ).map { lift in
+                // The bar's content rests above the home-indicator inset, which
+                // the frame-based lift does not include; without it the pill
+                // landed one inset too low and covered the lane/list.
+                phoneTouchWidgetTopInCanvas(bottomMenuFrame: bottomMenuCanvasFrame) == nil
+                    ? lift
+                    : lift + PhoneTransportPillPlacement.homeIndicatorInset
+            }
         }()
 
         return BottomMenuBarView(
@@ -273,6 +292,7 @@ extension EditorCanvasView {
                 isPhoneMoreMenuPopupPresented = true
             },
             onPhoneUndo: { _ = onUndoSubtitleEdit() },
+            onPhoneRedo: { _ = onRedoSubtitleEdit() },
             isPremiumActive: isPremiumActive,
             transportLiftAdjustment: playbackTransportLiftAdjustment,
             prospectiveTopTransportLiftAdjustment: prospectiveTopPlaybackTransportLiftAdjustment,

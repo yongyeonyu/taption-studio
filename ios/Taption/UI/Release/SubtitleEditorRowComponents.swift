@@ -1402,7 +1402,12 @@ extension SubtitleEditorRowView {
             // ("타임태그까지 볼드"); every other case keeps semibold.
             // Owner batch 2026-08-04 #9c: the mono face routes through the
             // shared timecode metric instead of a per-view design literal.
-            .font(TaptionTypographyMetrics.timecodeFont(size: timeTagFontSize - 2, weight: timeTagFontWeight))
+            .font(TaptionTypographyMetrics.timecodeFont(
+                size: UIDevice.current.userInterfaceIdiom == .phone
+                    ? SubtitleEditorPanelLayoutMetrics.timeTagFontSize(timeTagFontSize, isPhone: true) - 1
+                    : timeTagFontSize - 2,
+                weight: timeTagFontWeight
+            ))
             .monospacedDigit()
             .foregroundStyle(timeTagColor)
             .frame(width: timeTagCellWidth, alignment: .center)
@@ -1451,7 +1456,8 @@ extension SubtitleEditorRowView {
         SubtitleEditorPanelLayoutMetrics.renderedTimeTagColumnWidth(
             fontSize: timeTagFontSize,
             hidesCentiseconds: shouldHideTimeTagCentiseconds,
-            visibleCellCount: visibleTimeTagCellCount
+            visibleCellCount: visibleTimeTagCellCount,
+            isPhone: UIDevice.current.userInterfaceIdiom == .phone
         )
     }
 

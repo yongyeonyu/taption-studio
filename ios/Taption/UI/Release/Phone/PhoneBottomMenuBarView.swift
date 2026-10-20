@@ -31,6 +31,11 @@ struct PhoneBottomMenuBarView: View {
     /// IPHN019A1 stage 2: the collapsed iPhone pill's undo, the same action
     /// as the trackpad key column's undo.
     var onUndo: (() -> Void)? = nil
+    /// IPHN019A1 stage 4: quick icons next to 더보기 (owner: 저장/내보내기,
+    /// 실행 취소/다시 실행). Same actions as the More menu / key column.
+    var onSave: (() -> Void)? = nil
+    var onExport: (() -> Void)? = nil
+    var onRedo: (() -> Void)? = nil
     @ObservedObject private var phoneToolsStore = PhoneEditorToolsExpansionStore.shared
     var isVideoAnalysisRunning = false
     let isVoiceEnabled: Bool
@@ -89,6 +94,9 @@ struct PhoneBottomMenuBarView: View {
         PhoneTransportPillPlacement.barBottomContentInset
     private let expandedBarBottomPadding: CGFloat =
         PhoneTransportPillPlacement.barBottomContentInset
+    /// Raised 10 pt so the tab row clears the home-indicator gesture strip
+    /// (owner: the bottom row collided with the iPhone's bottom-bar gestures).
+    private static let tabRowRaise: CGFloat = 10
     private let compactMenuBottomPadding: CGFloat = 4 + 12
     private let expandedMenuBottomPadding: CGFloat = 4 + 12
     private let expandedBarVerticalPadding: CGFloat = 2
@@ -113,10 +121,11 @@ struct PhoneBottomMenuBarView: View {
             )
             let outerHorizontalInset: CGFloat = compact
                 ? compactGeometry.barInset : 28
-            let tabRowHorizontalInset: CGFloat = compact ? 12 : 16
+            let tabRowHorizontalInset: CGFloat = compact ? (quickIcons.isEmpty ? 12 : 0) : 16
             let tabItemWidth = PhoneTabBarLayoutPolicy.itemWidth(
                 containerWidth: proxy.size.width,
-                horizontalInset: outerHorizontalInset + tabRowHorizontalInset,
+                horizontalInset: outerHorizontalInset + tabRowHorizontalInset
+                    + quickIconsReservedWidth / 2,
                 itemCount: visibleTabActionIDs.count + 1
             )
             let transportReservedWidth: CGFloat = compact
@@ -224,6 +233,9 @@ struct PhoneBottomMenuBarView: View {
                     .padding(.top, 2)
                     .padding(.bottom, menuBottomPadding)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    // The bar frame is only 42 pt, so the raise is a visual
+                    // offset (hit regions move with it) rather than padding.
+                    .offset(y: compact ? -Self.tabRowRaise : 0)
 
                 if isMainPlaybackWidgetVisible {
                     FooterVideoTransportControlsView(
@@ -307,8 +319,48 @@ struct PhoneBottomMenuBarView: View {
                 phoneTabItem(actionID)
                     .frame(width: itemWidth)
             }
+            quickIconButtons
             moreTabButton
                 .frame(width: itemWidth)
+        }
+    }
+
+    private static let quickIconWidth: CGFloat = 28
+
+    private var quickIcons: [(symbol: String, label: String, id: String, action: () -> Void)] {
+        var icons: [(String, String, String, () -> Void)] = []
+        if let onSave { icons.append(("square.and.arrow.down", appUILocalization.text("Save"), "button.phone.tab.save", onSave)) }
+        if let onExport { icons.append(("square.and.arrow.up", appUILocalization.text("Export"), "button.phone.tab.export", onExport)) }
+        if let onUndo { icons.append(("arrow.uturn.backward", appUILocalization.text("Undo"), "button.phone.tab.undo", onUndo)) }
+        if let onRedo { icons.append(("arrow.uturn.forward", appUILocalization.text("Redo"), "button.phone.tab.redo", onRedo)) }
+        return icons.map { (symbol: $0.0, label: $0.1, id: $0.2, action: $0.3) }
+    }
+
+    private var quickIconsReservedWidth: CGFloat {
+        CGFloat(quickIcons.count) * Self.quickIconWidth
+    }
+
+    /// Icon-only buttons (no visible captions); meaning lives in the label.
+    private var quickIconButtons: some View {
+        ForEach(quickIcons, id: \.id) { icon in
+            Button(action: icon.action) {
+                Image(systemName: icon.symbol)
+                    .font(.system(size: TaptionTypographyMetrics.buttonFontSize, weight: .regular))
+                    .foregroundStyle(
+                        BottomMenuItemPresentation.foregroundColor(
+                            isSelected: false,
+                            whiteModeEnabled: editorInterfaceSettings.palette.usesLightControlAppearance
+                        ).opacity(BottomMenuItemPresentation.foregroundOpacity(isEnabled: true))
+                    )
+                    .frame(
+                        width: Self.quickIconWidth,
+                        height: TaptionControlMetrics.minimumTouchTargetHeight
+                    )
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(icon.label)
+            .accessibilityIdentifier(icon.id)
         }
     }
 

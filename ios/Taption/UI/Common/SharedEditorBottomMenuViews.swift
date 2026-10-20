@@ -251,6 +251,9 @@ struct BottomMenuBarView: View {
     var onPhoneMoreMenu: () -> Void = {}
     /// IPHN019A1 stage 2: undo for the collapsed iPhone transport pill.
     var onPhoneUndo: (() -> Void)? = nil
+    /// IPHN019A1 stage 4: quick icons on the phone tab bar.
+    var onPhoneRedo: (() -> Void)? = nil
+    var onPhoneExport: (() -> Void)? = nil
     let isPremiumActive: Bool
     let transportLiftAdjustment: CGFloat
     /// Owner 07-29 reposition guide: the lift the TOP lane would use regardless
@@ -340,6 +343,9 @@ struct BottomMenuBarView: View {
                     onSTTRecognitionMenu: onSTTRecognitionMenu,
                     onMoreMenu: onPhoneMoreMenu,
                     onUndo: onPhoneUndo,
+                    onSave: onSaveSRT,
+                    onExport: onPhoneExport ?? onSubtitleStyleExport,
+                    onRedo: onPhoneRedo,
                     isVideoAnalysisRunning: isVideoAnalysisRunning,
                     isVoiceEnabled: isVoiceEnabled,
                     showsVoiceMenu: showsVoiceMenu,

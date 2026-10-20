@@ -98,6 +98,7 @@ nonisolated enum VideoPlayerPanelViewportPolicy {
         compact: Bool,
         topMenuRailLift: CGFloat,
         hidesTopMenu: Bool = false,
+        overlaysTopMenu: Bool = false,
         sourceSize: CGSize? = nil,
         horizontalAlignment: VideoPlayerPanelHorizontalAlignment = .leading
     ) -> CGRect {
@@ -111,7 +112,7 @@ nonisolated enum VideoPlayerPanelViewportPolicy {
         // additional proportional inset produced a visible empty strip between
         // the Canvas button and the video.
         let inlineMenuBottomY = compact ? compactMenuRailControlHeight : menuRailControlHeight
-        let baselineY = hidesTopMenu
+        let baselineY = (hidesTopMenu || overlaysTopMenu)
             ? 0
             : min(
                 max(0, inlineMenuBottomY - max(0, topMenuRailLift)),
@@ -1422,6 +1423,9 @@ struct VideoPlayerPanelView: View {
     /// clipped landscape-editing video frame needs.
     var canvasControlsAvailableHeight: CGFloat = 0
     var hidesTopMenu = false
+    /// IPHN019A1 stage 4: height of the status-bar strip the preview now covers
+    /// on iPhone portrait; the rail items sit below it, over the video.
+    var phoneTopBleed: CGFloat = 0
     var videoHorizontalAlignment: VideoPlayerPanelHorizontalAlignment = .leading
     @State private var transientCenterOverlaySymbolName: String?
     @State private var transientCenterOverlayVisible = false
@@ -1489,6 +1493,7 @@ struct VideoPlayerPanelView: View {
                     compact: compact,
                     topMenuRailLift: topMenuRailLift,
                     hidesTopMenu: hidesTopMenu,
+                    overlaysTopMenu: isPhone && compact,
                     sourceSize: videoState.resolution,
                     horizontalAlignment: videoHorizontalAlignment
                 )
@@ -1968,6 +1973,7 @@ struct VideoPlayerPanelView: View {
                                 controlCenterInset: sideWidgetControlCenterInset
                             )
                         )
+                        .padding(.top, phoneTopBleed)
                         .offset(
                             y: EditorTopChromePresentation.menuRailVerticalOffset(
                                 topReservedHeight: topMenuRailLift
@@ -2033,6 +2039,7 @@ struct VideoPlayerPanelView: View {
                             .leading,
                             EditorTopChromePresentation.topRailVisibleGap
                         )
+                        .padding(.top, phoneTopBleed)
                         .offset(
                             y: EditorTopChromePresentation.menuRailVerticalOffset(
                                 topReservedHeight: topMenuRailLift
@@ -2620,6 +2627,7 @@ struct VideoPlayerPanelView: View {
         compact: Bool,
         topMenuRailLift: CGFloat,
         hidesTopMenu: Bool,
+        overlaysTopMenu: Bool = false,
         sourceSize: CGSize,
         horizontalAlignment: VideoPlayerPanelHorizontalAlignment
     ) -> CGRect {
@@ -2628,6 +2636,7 @@ struct VideoPlayerPanelView: View {
             compact: compact,
             topMenuRailLift: topMenuRailLift,
             hidesTopMenu: hidesTopMenu,
+            overlaysTopMenu: overlaysTopMenu,
             sourceSize: sourceSize,
             horizontalAlignment: horizontalAlignment
         )

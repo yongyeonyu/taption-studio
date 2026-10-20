@@ -1087,7 +1087,10 @@ struct SubtitleEditorPanelView: View {
                 .tightenedTimeTagColumnWidth(
                     baseWidth: SubtitleEditorSpeakerLaneLayout
                         .timeTagColumnWidth(
-                            fontSize: fontSize,
+                            fontSize: SubtitleEditorPanelLayoutMetrics.timeTagFontSize(
+                                fontSize,
+                                isPhone: UIDevice.current.userInterfaceIdiom == .phone
+                            ),
                             hidesCentiseconds: hidesCentiseconds,
                             visibleCellCount: visibleTimeCellCount
                         ),
@@ -2844,7 +2847,8 @@ struct SubtitleEditorPanelView: View {
                 usesEditModeRowPresentation: usesEditModeRowPresentation,
                 settingsShowsStart: editorInterfaceSettings.showsSubtitleStartTime,
                 settingsShowsEnd: editorInterfaceSettings.showsSubtitleEndTime
-            )
+            ),
+            isPhone: UIDevice.current.userInterfaceIdiom == .phone
         )
     }
 

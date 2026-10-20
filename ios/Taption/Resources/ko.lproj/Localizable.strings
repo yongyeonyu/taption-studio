@@ -272,8 +272,6 @@
 "Microphone" = "마이크";
 "derived_specialbuttoncatalog_210_39fc7212" = "실행 취소";
 "Undo" = "실행 취소";
-"Show all editing controls" = "모든 편집 도구 보기";
-"Show fewer editing controls" = "편집 도구 접기";
 "derived_specialbuttoncatalog_212_471b94d4" = "다시 실행";
 "Redo" = "다시 실행";
 "undo_available_count_accessibility_value" = "실행 취소 가능: {count}개";
@@ -1781,7 +1779,7 @@
 "help.guidebook.step.guide-05-01-playback-menu.goal" = "플레이백 위젯에서 재생을 시작하고 일시정지합니다.";
 "help.guidebook.step.guide-05-01-playback-menu.body" = "플레이백 위젯의 재생 버튼을 누르면 플레이헤드 위치부터 재생이 시작되고 버튼이 일시정지 모양으로 바뀝니다. 다시 누르면 현재 프레임에서 일시정지합니다.\n위젯에는 왼쪽부터 <<, <, 가위, 지우개, 재생, I, 연필, >, >> 버튼이 있으며, <<, <, 재생, I, >, >> 버튼은 영상을 불러오기 전에는 비활성화됩니다.";
 "help.guidebook.step.guide-05-02-search-mode.goal" = "터치 위젯의 탐색 방식을 일반, 빠른 탐색, 정밀 탐색으로 바꿉니다.";
-"help.guidebook.step.guide-05-02-search-mode.body" = "재생 버튼을 0.5초 동안 길게 누릅니다. 길게 누를 때마다 탐색 방식이 일반, 빠른 탐색, 정밀 탐색, 다시 일반 순서로 바뀌고, 재생 아이콘과 플레이헤드 손잡이의 모양이 방식에 맞게 달라집니다.\n빠른 탐색에서는 터치 위젯을 한 손가락으로 가로로 드래그하면 빠르게 이동하고, 정밀 탐색에서는 같은 드래그로 한 프레임씩 이동합니다.";
+"help.guidebook.step.guide-05-02-search-mode.body" = "터치 위젯을 한 손가락으로 길게 누릅니다. 길게 누를 때마다 탐색 방식이 일반, 빠른 탐색, 정밀 탐색, 다시 일반 순서로 바뀌고, 재생 아이콘과 플레이헤드 손잡이의 모양이 방식에 맞게 달라집니다.\n빠른 탐색에서는 터치 위젯을 한 손가락으로 가로로 드래그하면 빠르게 이동하고, 정밀 탐색에서는 같은 드래그로 한 프레임씩 이동합니다.";
 "help.guidebook.step.guide-05-03-scissors-eraser-target.goal" = "가위와 지우개가 자막과 클립 중 무엇에 작용할지 고릅니다.";
 "help.guidebook.step.guide-05-03-scissors-eraser-target.body" = "가위를 0.5초 동안 길게 누르면 자막 가위(파란색)와 클립 가위(노란색)가 번갈아 바뀝니다. 메시지로 바뀐 대상을 알려 주며, 손가락을 떼어도 자르지 않습니다.\n지우개도 같은 방법으로 0.5초 동안 길게 누르면 자막과 클립이 번갈아 바뀌며, 지우개의 대상은 가위와 따로 유지됩니다.";
 "help.guidebook.step.guide-05-05-undo.goal" = "두 손가락 탭으로 마지막 편집을 되돌립니다.";
@@ -5332,6 +5330,12 @@
 "Merge clips at playhead" = "플레이헤드에서 클립 합치기";
 "waveformFallbackMessage" = "오디오 파형이 없습니다. 눈금자와 자막 세그먼트로 편집하세요.";
 "No audio waveform. Edit with ruler and subtitle segments." = "오디오 파형이 없습니다. 눈금자와 자막 세그먼트로 편집하세요.";
+"phoneShowAllEditingControls" = "모든 편집 도구 보기";
+"Show all editing controls" = "모든 편집 도구 보기";
+"phoneShowFewerEditingControls" = "편집 도구 접기";
+"Show fewer editing controls" = "편집 도구 접기";
+"phoneAdjustPreviewHeight" = "미리보기 높이 조절";
+"Adjust preview height" = "미리보기 높이 조절";
 
 /* Screen: uxd_c1 */
 "uxd.c1.menu.opens_hint" = "{name} 열기";

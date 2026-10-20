@@ -405,15 +405,26 @@ enum SubtitleEditorPanelLayoutMetrics {
     /// and the text-wrap budget must read this one function, otherwise the wrap
     /// width and the lane that draws the wrapped line drift apart again and the
     /// captions tail-truncate to "…".
+    /// IPHN019A1 stage 4: the iPhone time tags render smaller and the column
+    /// narrows with them (owner: "타임태그 텍스트 크기 줄이고 가로폭 줄여").
+    /// Applied to the font that feeds BOTH the glyphs and the column width, so
+    /// the row and the text-wrap budget keep agreeing. iPad is unchanged.
+    static let phoneTimeTagFontScale: CGFloat = 0.8
+
+    static func timeTagFontSize(_ baseFontSize: CGFloat, isPhone: Bool) -> CGFloat {
+        isPhone ? baseFontSize * phoneTimeTagFontScale : baseFontSize
+    }
+
     static func renderedTimeTagColumnWidth(
         fontSize: CGFloat,
         hidesCentiseconds: Bool,
-        visibleCellCount: Int
+        visibleCellCount: Int,
+        isPhone: Bool = false
     ) -> CGFloat {
         guard visibleCellCount > 0 else { return 0 }
         return tightenedTimeTagColumnWidth(
             baseWidth: SubtitleEditorSpeakerLaneLayout.timeTagColumnWidth(
-                fontSize: fontSize,
+                fontSize: timeTagFontSize(fontSize, isPhone: isPhone),
                 hidesCentiseconds: hidesCentiseconds,
                 visibleCellCount: visibleCellCount
             ),

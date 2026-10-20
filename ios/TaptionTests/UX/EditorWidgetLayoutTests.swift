@@ -194,6 +194,66 @@ struct EditorWidgetLayoutTests {
         )
     }
 
+    /// IPHN019A1 stage 4: the preview handle trades preview height for whole
+    /// subtitle rows and never leaves less than the minimum preview.
+    @Test func phonePortraitExtraSubtitleRowsTradePreviewHeightOneRowAtATime() throws {
+        let size = CGSize(width: 393, height: 852)
+        let rowHeight = SubtitleEditorPanelLayoutMetrics.singleLineRowHeight
+        let base = EditorWidgetLayoutBuilder.makePhonePortraitLayout(for: size)
+        let one = EditorWidgetLayoutBuilder.makePhonePortraitLayout(for: size, extraSubtitleRows: 1)
+        #expect(one.subtitleEditorHeight == base.subtitleEditorHeight + rowHeight)
+        #expect(one.videoHeight == base.videoHeight - rowHeight)
+        #expect(one.waveformHeight == base.waveformHeight)
+        let greedy = EditorWidgetLayoutBuilder.makePhonePortraitLayout(for: size, extraSubtitleRows: 99)
+        #expect(greedy.videoHeight >= EditorWidgetLayoutBuilder.phoneMinimumVideoHeight)
+        #expect((greedy.subtitleEditorHeight - base.subtitleEditorHeight).truncatingRemainder(dividingBy: rowHeight) == 0)
+        let negative = EditorWidgetLayoutBuilder.makePhonePortraitLayout(for: size, extraSubtitleRows: -3)
+        #expect(negative == base)
+    }
+
+    @Test func phoneSubtitleRowsHandleStepsOneRowPerRowHeight() {
+        let row = SubtitleEditorPanelLayoutMetrics.singleLineRowHeight
+        #expect(PhoneSubtitleRowsHandle.extraRows(start: 0, verticalTranslation: -row, rowHeight: row) == 1)
+        #expect(PhoneSubtitleRowsHandle.extraRows(start: 2, verticalTranslation: row, rowHeight: row) == 1)
+        #expect(PhoneSubtitleRowsHandle.extraRows(start: 0, verticalTranslation: -row * 0.4, rowHeight: row) == 0)
+    }
+
+    @MainActor
+    @Test func phoneSubtitleRowsStoreClampsToItsRange() {
+        let store = PhoneSubtitleRowsStore()
+        store.setExtraRows(-4)
+        #expect(store.extraRows == 0)
+        store.setExtraRows(99)
+        #expect(store.extraRows == PhoneSubtitleRowsStore.maximumExtraRows)
+    }
+
+    @Test func phoneTimeTagsRenderSmallerAndNarrowerThanPad() {
+        let base: CGFloat = 16
+        #expect(SubtitleEditorPanelLayoutMetrics.timeTagFontSize(base, isPhone: false) == base)
+        #expect(SubtitleEditorPanelLayoutMetrics.timeTagFontSize(base, isPhone: true) < base)
+        let pad = SubtitleEditorPanelLayoutMetrics.renderedTimeTagColumnWidth(
+            fontSize: base, hidesCentiseconds: false, visibleCellCount: 2, isPhone: false
+        )
+        let phone = SubtitleEditorPanelLayoutMetrics.renderedTimeTagColumnWidth(
+            fontSize: base, hidesCentiseconds: false, visibleCellCount: 2, isPhone: true
+        )
+        #expect(phone < pad)
+    }
+
+    @Test func phonePillAnchorsToTheTouchWidgetLaneWhenMeasured() throws {
+        let waveform = CGRect(x: 0, y: 400, width: 393, height: 90)
+        let bar = CGRect(x: 0, y: 810, width: 393, height: 42)
+        let legacy = try #require(PhoneTransportPillPlacement.compactPillFrame(
+            waveformFrame: waveform, bottomMenuFrame: bar
+        ))
+        let lane = try #require(PhoneTransportPillPlacement.compactPillFrame(
+            waveformFrame: waveform, bottomMenuFrame: bar, trackpadTopY: 640
+        ))
+        #expect(lane.maxY == 640 - PhoneTransportPillPlacement.gapAboveTrackpad)
+        #expect(legacy.maxY == waveform.minY - PhoneTransportPillPlacement.gapAboveTimeline)
+        #expect(lane.height == legacy.height)
+    }
+
     @Test func phonePortraitLayoutExposesSharedFrameContract() throws {
         let size = CGSize(width: 393, height: 852)
         let layout = try #require(EditorWidgetLayoutBuilder.phonePortraitLayout(for: size))
@@ -207,14 +267,17 @@ struct EditorWidgetLayoutTests {
         #expect(videoFrame.width == size.width)
         #expect(layout.editorY == layout.videoHeight)
         #expect(layout.editorHeight == layout.subtitleEditorHeight)
+        // IPHN019A1 stage 4: the panel's top rail sits inside the editor
+        // height, on top of the three guaranteed subtitle rows.
         #expect(
             layout.editorHeight
-                == SubtitleEditorPanelLayoutMetrics.singleLineRowHeight
+                == EditorTopChromePresentation.topMenuBarHeight
+                    + SubtitleEditorPanelLayoutMetrics.singleLineRowHeight
                     * CGFloat(EditorWidgetLayoutBuilder.phoneVisibleSubtitleRowCount)
         )
         #expect(subtitleEditorFrame.minY == videoFrame.maxY)
         #expect(subtitleEditorFrame.height == layout.editorHeight)
-        #expect(layout.waveformHeight == min(max(72, size.height * 0.12), 120))
+        #expect(layout.waveformHeight == min(max(64, size.height * 0.105), 104))
         #expect(layout.waveformY == layout.editorY + layout.editorHeight)
         #expect(waveformFrame.minY == subtitleEditorFrame.maxY)
         #expect(layout.segmentsY == layout.waveformY + layout.waveformHeight + EditorWaveformLayoutMetrics.subtitleSegmentsTopSpacing)

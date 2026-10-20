@@ -80,17 +80,35 @@ extension HelpCaptureSession {
             .filter { $0.width > 0 && $0.height > 0 }
     }
 
+    /// Scripts name controls by their English accessibility label. In a Korean
+    /// capture run (`HELP_CAPTURE_LANGUAGE=ko`) the same control carries the
+    /// Korean template from `ko.lproj`, so the few labels the scripts rely on are
+    /// mapped here instead of duplicating every script.
+    func localizedCaptureLabel(_ english: String) -> String {
+        guard ProcessInfo.processInfo.environment["HELP_CAPTURE_LANGUAGE"] == "ko" else { return english }
+        if english == "Open as Queue" { return "대기열로 열기" }
+        if let number = Self.number(in: english, prefix: "Subtitle ", suffix: ",") { return "자막 \(number)번," }
+        if let number = Self.number(in: english, prefix: "Delete subtitle ", suffix: "") { return "자막 \(number)번 삭제" }
+        return english
+    }
+
+    private static func number(in text: String, prefix: String, suffix: String) -> String? {
+        guard text.hasPrefix(prefix), text.hasSuffix(suffix) else { return nil }
+        let middle = text.dropFirst(prefix.count).dropLast(suffix.count)
+        return !middle.isEmpty && middle.allSatisfy(\.isNumber) ? String(middle) : nil
+    }
+
     func resolve(_ target: HelpCaptureTarget) -> CGRect? {
         switch target {
         case .id(let id):
             return frames(id).max { $0.width * $0.height < $1.width * $1.height }
         case .idLabel(let id, let label):
             return app.descendants(matching: .any)
-                .matching(NSPredicate(format: "identifier == %@ AND label == %@", id, label))
+                .matching(NSPredicate(format: "identifier == %@ AND label == %@", id, localizedCaptureLabel(label)))
                 .allElementsBoundByIndex.map(\.frame).first { $0.width > 0 }
         case .idLabelPrefix(let id, let prefix):
             return app.descendants(matching: .any)
-                .matching(NSPredicate(format: "identifier == %@ AND label BEGINSWITH %@", id, prefix))
+                .matching(NSPredicate(format: "identifier == %@ AND label BEGINSWITH %@", id, localizedCaptureLabel(prefix)))
                 .allElementsBoundByIndex.map(\.frame).first { $0.width > 0 }
         case .idPrefix(let prefix):
             return app.descendants(matching: .any)
@@ -101,7 +119,7 @@ extension HelpCaptureSession {
             return sorted.indices.contains(index) ? sorted[index] : nil
         case .label(let text):
             return app.descendants(matching: .any)
-                .matching(NSPredicate(format: "label == %@", text))
+                .matching(NSPredicate(format: "label == %@", localizedCaptureLabel(text)))
                 .allElementsBoundByIndex.map(\.frame)
                 .filter { $0.width > 0 && $0.height > 0 }
                 .sorted { ($0.minY, $0.minX) < ($1.minY, $1.minX) }.first

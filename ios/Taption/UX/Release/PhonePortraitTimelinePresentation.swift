@@ -1,4 +1,5 @@
 import CoreGraphics
+import UIKit
 
 nonisolated enum PhoneTransportButtonFlowLayoutPolicy {
     struct Arrangement {
@@ -55,6 +56,25 @@ nonisolated enum PhoneTransportPillPlacement {
     /// Visible gap between the pill's bottom edge and the top of the waveform
     /// lane (the topmost timeline lane).
     static let gapAboveTimeline: CGFloat = 6
+    /// Gap between the pill's bottom edge and the top of the touch widget.
+    static let gapAboveTrackpad: CGFloat = 2
+    /// Top safe-area inset of the key window (status bar / Dynamic Island), 0
+    /// when no window is attached (tests).
+    @MainActor
+    static var statusBarInset: CGFloat {
+        UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.keyWindow }
+            .first?.safeAreaInsets.top ?? 0
+    }
+
+    /// Bottom safe-area inset of the key window (home indicator), 0 when no
+    /// window is attached (tests).
+    @MainActor
+    static var homeIndicatorInset: CGFloat {
+        UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.keyWindow }
+            .first?.safeAreaInsets.bottom ?? 0
+    }
     /// `FooterVideoTransportControlsView` pads its pill chrome by 5pt on every
     /// side after the background is applied, so the lift has to clear that
     /// outer padding for the VISIBLE pill bottom to land on the anchor.
@@ -123,7 +143,8 @@ nonisolated enum PhoneTransportPillPlacement {
     static func compactPillFrame(
         waveformFrame: CGRect?,
         bottomMenuFrame: CGRect?,
-        buttonCount: Int = PlaybackShuttleGuideLayoutPolicy.transportButtonCount
+        buttonCount: Int = PlaybackShuttleGuideLayoutPolicy.transportButtonCount,
+        trackpadTopY: CGFloat? = nil
     ) -> CGRect? {
         guard let waveformFrame, bottomMenuFrame != nil else { return nil }
         let geometry = compactGeometry(containerWidth: waveformFrame.width, buttonCount: buttonCount)
@@ -136,7 +157,10 @@ nonisolated enum PhoneTransportPillPlacement {
             availableWidth: width - geometry.innerPadding * 2
         )
         let height = buttons.size.height + transportChromeVerticalPadding * 2
-        let bottomY = waveformFrame.minY - gapAboveTimeline
+        // IPHN019A1 stage 4: once the touch widget is measured the pill rides
+        // the lane directly above it, so it no longer covers the subtitle list
+        // that sits between the video and the waveform.
+        let bottomY = trackpadTopY.map { $0 - gapAboveTrackpad } ?? (waveformFrame.minY - gapAboveTimeline)
         guard bottomY - height >= 0 else { return nil }
         return CGRect(
             x: waveformFrame.midX - width / 2,
@@ -153,12 +177,14 @@ nonisolated enum PhoneTransportPillPlacement {
     static func transportLift(
         waveformFrame: CGRect?,
         bottomMenuFrame: CGRect?,
-        buttonCount: Int = PlaybackShuttleGuideLayoutPolicy.transportButtonCount
+        buttonCount: Int = PlaybackShuttleGuideLayoutPolicy.transportButtonCount,
+        trackpadTopY: CGFloat? = nil
     ) -> CGFloat? {
         guard let pillFrame = compactPillFrame(
             waveformFrame: waveformFrame,
             bottomMenuFrame: bottomMenuFrame,
-            buttonCount: buttonCount
+            buttonCount: buttonCount,
+            trackpadTopY: trackpadTopY
         ), let bottomMenuFrame else { return nil }
         let restingVisiblePillBottomY = bottomMenuFrame.maxY
             - barBottomContentInset
@@ -196,6 +222,11 @@ nonisolated enum PhoneTimelineZoomStripPresentation {
     static let controlHitTarget: CGFloat = 44
     static let verticalPadding: CGFloat = 2
     static let controlFontSize: CGFloat = 11
+    /// Stage 4: the zoom controls moved into a bottom corner of the touch
+    /// widget (the side opposite the special column, which stays visible) at a
+    /// much smaller size (owner request). The tools toggle shares it.
+    static let compactControlSize: CGFloat = 30
+    static let compactControlFontSize: CGFloat = 11
     /// The strip must not consume the touch widget below this remainder;
     /// when it would, the zoom controls stay in the control column instead.
     static let minimumRemainingTouchWidgetHeight: CGFloat = 44

@@ -68,19 +68,29 @@ struct TaptionLaunchSplashView: View {
         )
     ]
 
-    private let barSize = CGSize(width: 150, height: 38)
-    private let barSpacing: CGFloat = 14
+    /// Reference geometry of the original large logo; the shown logo is this
+    /// scaled so its block height equals the wordmark's cap height
+    /// (owner 2026-10-20: "logo smaller, matched to the text height").
+    private let referenceBarSize = CGSize(width: 150, height: 38)
+    private let referenceBarSpacing: CGFloat = 14
+    private let wordmarkFontSize: CGFloat = 40
+    /// Cap height of AvenirNext-DemiBold as a fraction of its point size.
+    private let wordmarkCapHeightRatio: CGFloat = 0.708
+    private var referenceLogoBlockHeight: CGFloat {
+        referenceBarSize.height * CGFloat(Self.bars.count)
+            + referenceBarSpacing * CGFloat(Self.bars.count - 1)
+    }
+    private var logoScale: CGFloat {
+        wordmarkFontSize * wordmarkCapHeightRatio / referenceLogoBlockHeight
+    }
+    private var barSize: CGSize {
+        CGSize(width: referenceBarSize.width * logoScale, height: referenceBarSize.height * logoScale)
+    }
+    private var barSpacing: CGFloat { referenceBarSpacing * logoScale }
     private let barEntryStagger: TimeInterval = 0.22
     private let wordmarkDelay: TimeInterval = 0.35
     private let holdBeforeFadeOut: TimeInterval = 0.8
     private let fadeOutDuration: TimeInterval = 0.4
-
-    /// Height of the assembled logo block (3 capsule bars + 2 gaps); the
-    /// wordmark's font size is 80% of it (owner: logo-height, then -20%).
-    private var logoBlockHeight: CGFloat {
-        barSize.height * CGFloat(Self.bars.count)
-            + barSpacing * CGFloat(Self.bars.count - 1)
-    }
 
     var body: some View {
         GeometryReader { proxy in
@@ -92,7 +102,7 @@ struct TaptionLaunchSplashView: View {
             // it; the combined lockup stays centered. Inserting the wordmark
             // into the centered HStack produces the leftward slide by layout.
             // Owner: wider breathing room between the logo and the wordmark.
-            HStack(spacing: 44) {
+            HStack(spacing: 16) {
                 VStack(spacing: barSpacing) {
                     ForEach(Self.bars) { bar in
                         logoBarView(bar)
@@ -109,7 +119,7 @@ struct TaptionLaunchSplashView: View {
                         // Avenir Next: iOS-bundled (no licensing/bundling needed),
                         // geometric humanist sans that sits well beside the
                         // capsule logo. Falls back to SF if ever unavailable.
-                        .font(.custom("AvenirNext-DemiBold", size: logoBlockHeight * 0.64, relativeTo: .largeTitle))
+                        .font(.custom("AvenirNext-DemiBold", size: wordmarkFontSize, relativeTo: .largeTitle))
                         .foregroundStyle(Self.warmPrimaryText)
                         .lineLimit(1)
                         .minimumScaleFactor(0.4)
@@ -142,13 +152,13 @@ struct TaptionLaunchSplashView: View {
             )
             .overlay(
                 Capsule(style: .continuous)
-                    .stroke(bar.strokeColor, lineWidth: 2.5)
+                    .stroke(bar.strokeColor, lineWidth: max(1, 2.5 * logoScale))
             )
             .frame(width: barSize.width, height: barSize.height)
             // Entry (owner rev.2): each bar FALLS straight down from above the
             // center into its slot — no horizontal travel during the drop.
             .offset(
-                x: bar.slotOffsetX,
+                x: bar.slotOffsetX * logoScale,
                 y: isSettled ? 0 : -320
             )
             .opacity(isSettled ? 1 : 0)

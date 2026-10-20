@@ -50,7 +50,9 @@ nonisolated enum EditorWidgetLayoutBuilder {
         keyboardFocus: EditorKeyboardFocusContext,
         topReservedHeight: CGFloat = 0,
         layoutPreference: EditorWidgetLayoutPreference? = nil,
-        sourceAspectRatio: CGFloat? = nil
+        sourceAspectRatio: CGFloat? = nil,
+        phoneExtraSubtitleRows: Int = 0,
+        phoneTopBleed: CGFloat = 0
     ) -> [EditorWidgetSpec] {
         let canvas = availableSize(for: size, topReservedHeight: topReservedHeight)
         switch mode(for: canvas, keyboardFocus: keyboardFocus) {
@@ -64,7 +66,11 @@ nonisolated enum EditorWidgetLayoutBuilder {
         case .padPortraitIntegrated:
             return padPortraitIntegratedSpecs(for: canvas)
         case .phonePortrait:
-            return phonePortraitSpecs(for: canvas)
+            return phonePortraitSpecs(
+                for: canvas,
+                extraSubtitleRows: phoneExtraSubtitleRows,
+                topBleed: phoneTopBleed
+            )
         case .keyboardFocused:
             return keyboardFocusedSpecs(for: canvas)
         }
