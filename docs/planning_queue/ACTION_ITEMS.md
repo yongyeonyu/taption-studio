@@ -359,12 +359,40 @@ unless the owner explicitly changes priority. Every new feature must first satis
   path (the 2026-10-21 run from an iPhone simulator/`/private/tmp` clone is
   triaged in `ios/Reports/PKG015F504/b2b/result.md`, not usable as a baseline);
   (4) subtitle list as a three-detent sheet, direct timeline pinch, other
-  iPhone sizes, VoiceOver, and the Help guide captions/diagrams that still
-  describe the old key column and transport row (Help session).
+  iPhone sizes, VoiceOver; Help guide captures and captions are `FEAT-002H`.
 - Define a reviewed iPad/iPhone role matrix before hiding or simplifying any
   advanced surface. Project data, edit meaning and reopen/export results remain
   identical; changing the current shared-public-behavior contract requires
   explicit owner approval and device-specific accessibility/QA evidence.
+
+### FEAT-002H — Help guide captures for the iPhone layout (`HLP015G503`)
+
+- State (2026-10-21): the 90-step guide is hidden in public builds until the
+  ship gate passes; `check_help_guide_ship_gate.py --summary` reports 26/90
+  ship-ready. iPad English captures: 51 captured, 25 blocked, 12 need a
+  device, 2 interrupted; Korean: 47 of those 51. iPhone captures were run
+  with the iPad scripts and mostly blocked. Evidence and the blocked-step
+  classification live in `ios/Reports/HLP015G503/result.md` ("인수인계").
+- Next, in order: (1) rewrite the iPhone capture scripts for the portrait
+  transport pill, the collapsed key column (`button.video.phoneTools`) and the
+  zoom strip, then run `ios/Reports/HLP015G503/run-capture-iphone.zsh` on the
+  dedicated simulator HELP-CAPTURE iPhone 17 (`HELP_CAPTURE_UDID`
+  E2224459-E884-4711-9389-F2393D6229C4; do not share it with unit tests);
+  (2) fold captures into assets and manifests (`build_help_guide_assets.py`,
+  `build-captions.py`) and recompute the gate, deciding the iPhone image-set
+  structure; (3) investigate "no state change" steps (05-01 expects
+  `isPlaying`, 11-10 starts with `noiseFilterOn=1`, 06-08, 09-01, 09-03);
+  (4) classify the English blocked steps (eraser-target chain 05-03/05-05/
+  05-06/05-10/10-08; element not found 04-06/04-09/07-05/07-06/09-02/11-04/
+  11-05) and the Korean ones (01-05 button off-screen, 02-06/02-07 no
+  playhead change, 04-03 row 6 time button); (5) the 12 device-only steps
+  (02-04, 02-05, 03-02, 03-03, 03-05, 06-04, 06-10, 07-07, 11-02, 11-06,
+  11-08, 11-09) and keyboard steps are closed only on a physical device via
+  the device queue, keyboard steps when the owner attaches one; (6) other
+  languages later (auto-translated from the English iPhone set).
+- Close when the gate reports 90/90 or the owner accepts the remaining steps
+  as device-only, and the guide captions/diagrams match the shipped iPhone
+  layout.
 
 ### FEAT-003 — Native LumaFusion package compatibility
 
