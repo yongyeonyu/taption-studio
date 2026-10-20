@@ -27,7 +27,7 @@
 
 - 소스/단위: 아이폰 세로 단계별 빌드와 포커스 테스트는 시뮬레이터(iPhone 17, iPad Pro 13)에서 통과. 2026-10-21 전체 회귀는 아이폰 시뮬레이터·`/private/tmp` 클론에서 돌아 기준선으로 쓸 수 없고(`ios/Reports/PKG015F504/b2b/result.md`), 회귀 1건(`footerBoundaryJumpButtonsRetainNormalActionOnly`)은 `c0ebe56e0`에서 수정됐다. 같은 리비전의 iPad Pro 13 전체 회귀는 아직 없다.
 - 아이폰 세로 레이아웃은 어떤 실기기에서도 관찰되지 않았다(아이폰 11 Pro 설치·터치 관찰은 FEAT-002 다음 순서).
-- 빌드·아카이브·업로드·설치·readback은 `ios/Reports/REL018/result.md`의 350 절에 각각 별개 사실로 기록한다.
+- 아카이브·내보내기·업로드(2026-10-21): 스냅샷 `09c7ac21e`(추적 변경 0)에서 격리 DerivedData로 아카이브 exit 0, IPA readback 00.03.45 (350) / 프로비넌스 `09c7ac21e`(-dirty 없음), altool 업로드 exit 0(VERSION 350, PROCESSINGSTATE VALID, INTERNAL_ONLY). 1차 시도는 다른 세션의 DerivedData 비우기로 실패. 상세는 `ios/Reports/REL018/result.md` 350 절. App Store Connect 처리 완료·Internal 그룹 노출은 미확인, 실기기 설치·readback 없음.
 
 ## Candidate-specific unproved gates
 

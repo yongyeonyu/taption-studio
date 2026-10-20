@@ -322,8 +322,8 @@ unless the owner explicitly changes priority. Every new feature must first satis
   icons, 22 pt zoom strip, wordmark-height splash logo. Owner decisions: keep
   the sub-44 pt touch targets (zoom/toggle 22, quick icons 28 wide); the
   Release env probes and the pacer reset stay. No physical device has seen it.
-- Next, in order: (1) cut candidate 350 (release note lists the portrait
-  stages, review fixes and the Save As / force-unwrap fixes), install on the
+- Candidate 350 (`09c7ac21e`) is cut and uploaded to TestFlight (Internal
+  only; ASC processing unconfirmed). Next, in order: (1) install 350 on the
   iPhone 11 Pro through the device queue and observe by touch: collapsed and
   expanded pill, handle, top rail over the preview, quick icons, keyboard
   editing, landscape; (2) accessibility hints and a current-rows value for the
