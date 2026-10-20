@@ -395,6 +395,15 @@ final class BatchCaptionQueueProcessingAdapter {
         return plan
     }
 
+    /// The worker's combined run task retains its model for the whole run, so
+    /// the model's own `deinit` cannot end it; releasing the adapter must.
+    deinit {
+        let worker = model
+        Task { @MainActor in worker.stopCombinedAutoCaptionMenuRun(reason: "caption_queue_adapter_released") }
+    }
+
+    var workerModelForTesting: ContentViewModel { model }
+
     func cancel() {
         // Pausing the queue must not cancel the independent editor open.
         translationCancellation()

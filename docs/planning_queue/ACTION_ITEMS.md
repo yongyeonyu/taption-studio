@@ -296,6 +296,23 @@ item when its outcome is complete. Git retains completed history.
   in the shipping model; the playback refresh in `TimelineViewportCanvas` writes
   `localPlayheadFrame` from an unordered `DispatchQueue.main.async` (at most one
   frame stale; a naive guard risks the earlier frozen-initial-window bug).
+- Static inventory (2026-10-20, not a measurement): 19 `Task` properties in the
+  `ContentViewModel` files are not named in `deinit`, among them
+  `combinedAutoCaptionMenuRunTask`, `combinedAutoCaptionConcurrentCutAnalysisTask`,
+  `sourceSubtitleRecognitionTask`, `subtitleLintRefreshTask`,
+  `playbackVisualActivationTask`. Save/export tasks (`projectSaveTask`,
+  `explicitProjectSaveTask`, `taptionProjectExportTask`) may be left running on
+  purpose so a save finishes. Prove a leak with a deallocation test per task
+  before cancelling any.
+- Fixed for the batch worker (2026-10-20, uncommitted): a released
+  `ContentViewModel` outlived its combined auto-caption run because the run task's
+  `guard let self` retains it and `deinit` never runs. `BatchCaptionQueueProcessingAdapter`
+  now stops the worker run in its own `deinit`.
+  `BatchCaptionQueueAdapterReleaseTests` fails without that line and passes with it;
+  `ContentViewModelReleasedModelRunTests` keeps the direct-model case as a
+  `withKnownIssue` (the editor model's own run still retains it until the run ends).
+  Serial simulator run of the five related suites: 26 tests passed, 1 known issue
+  (`ios/Reports/BUG006/reg1.log`). The other 18 task properties are still unproven.
 - Measure launch time to first frame on a large store, a leaked batch worker
   model, and `objectWillChange` churn from the probes. Change only what a
   measurement shows; keep each as its own reviewable change.
