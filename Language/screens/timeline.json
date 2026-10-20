@@ -2490,6 +2490,32 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A"
+    },
+    {
+      "variable": "phoneShowAllEditingControls",
+      "source": "Show all editing controls",
+      "eng": "Show all editing controls",
+      "kor": "모든 편집 도구 보기",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "phoneShowFewerEditingControls",
+      "source": "Show fewer editing controls",
+      "eng": "Show fewer editing controls",
+      "kor": "편집 도구 접기",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
     }
   ]
 }
