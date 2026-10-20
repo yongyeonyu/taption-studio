@@ -190,7 +190,10 @@ struct TrackpadShuttleAndFrameDetentTests {
             // `)\n }\n .padding(` terminator no longer matches. Stop at the
             // gesture instead; the slice itself ends at the same place, on the
             // closing brace of the button's view builder.
-            of: ")\n        }\n        .gesture(",
+            // IPHN019A1: the jump buttons now sit inside the nine-button
+            // `showsFullTransport` branch, so the next-cut button ends at the
+            // branch's closing brace, right before the phone-only undo button.
+            of: ")\n            }\n            if phoneCompactActions",
             range: nextStart.upperBound..<source.endIndex
         ))
         let nextButton = source[nextStart.lowerBound..<nextEnd.lowerBound]
