@@ -401,7 +401,11 @@ extension EditorCanvasView {
             boundaryY: boundaryY,
             maximumRows: maximumRows,
             rowHeight: phoneSubtitleRowHeight,
-            label: appUILocalization.text("Adjust preview height")
+            label: appUILocalization.text("Adjust preview height"),
+            hint: appUILocalization.text("Swipe up to show more subtitle rows. Swipe down to enlarge the preview."),
+            rowsValue: { rows in
+                appUILocalization.text("{count} subtitle rows", replacements: ["{count}": "\(rows)"])
+            }
         )
     }
 }
@@ -414,6 +418,8 @@ struct PhonePreviewHeightHandleView: View {
     let maximumRows: Int
     let rowHeight: CGFloat
     let label: String
+    let hint: String
+    let rowsValue: (Int) -> String
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @State private var dragStartRows: Int?
@@ -456,6 +462,8 @@ struct PhonePreviewHeightHandleView: View {
             .frame(maxWidth: .infinity)
             .offset(y: boundaryY - hit / 2)
             .accessibilityLabel(label)
+            .accessibilityHint(hint)
+            .accessibilityValue(rowsValue(PhoneSubtitleRowsStore.guaranteedRows + store.extraRows))
             .accessibilityIdentifier("handle.phone.previewHeight")
             .accessibilityAdjustableAction { direction in
                 let current = store.extraRows

@@ -5336,6 +5336,18 @@
 "Show fewer editing controls" = "편집 도구 접기";
 "phoneAdjustPreviewHeight" = "미리보기 높이 조절";
 "Adjust preview height" = "미리보기 높이 조절";
+"phoneAdjustPreviewHeightHint" = "위로 밀면 자막 줄이 더 보이고, 아래로 밀면 미리보기가 커집니다.";
+"Swipe up to show more subtitle rows. Swipe down to enlarge the preview." = "위로 밀면 자막 줄이 더 보이고, 아래로 밀면 미리보기가 커집니다.";
+"phonePreviewHeightRowsValue" = "자막 {count}줄";
+"{count} subtitle rows" = "자막 {count}줄";
+"phoneQuickSaveHint" = "프로젝트를 저장합니다.";
+"Saves the project." = "프로젝트를 저장합니다.";
+"phoneQuickExportHint" = "내보내기 옵션을 엽니다.";
+"Opens the export options." = "내보내기 옵션을 엽니다.";
+"phoneQuickUndoHint" = "마지막 편집을 되돌립니다.";
+"Reverts the last edit." = "마지막 편집을 되돌립니다.";
+"phoneQuickRedoHint" = "되돌린 편집을 다시 적용합니다.";
+"Reapplies the edit you undid." = "되돌린 편집을 다시 적용합니다.";
 
 /* Screen: uxd_c1 */
 "uxd.c1.menu.opens_hint" = "{name} 열기";

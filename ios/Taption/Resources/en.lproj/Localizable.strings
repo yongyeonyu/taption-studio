@@ -5336,6 +5336,18 @@
 "Show fewer editing controls" = "Show fewer editing controls";
 "phoneAdjustPreviewHeight" = "Adjust preview height";
 "Adjust preview height" = "Adjust preview height";
+"phoneAdjustPreviewHeightHint" = "Swipe up to show more subtitle rows. Swipe down to enlarge the preview.";
+"Swipe up to show more subtitle rows. Swipe down to enlarge the preview." = "Swipe up to show more subtitle rows. Swipe down to enlarge the preview.";
+"phonePreviewHeightRowsValue" = "{count} subtitle rows";
+"{count} subtitle rows" = "{count} subtitle rows";
+"phoneQuickSaveHint" = "Saves the project.";
+"Saves the project." = "Saves the project.";
+"phoneQuickExportHint" = "Opens the export options.";
+"Opens the export options." = "Opens the export options.";
+"phoneQuickUndoHint" = "Reverts the last edit.";
+"Reverts the last edit." = "Reverts the last edit.";
+"phoneQuickRedoHint" = "Reapplies the edit you undid.";
+"Reapplies the edit you undid." = "Reapplies the edit you undid.";
 
 /* Screen: uxd_c1 */
 "uxd.c1.menu.opens_hint" = "Opens {name}";

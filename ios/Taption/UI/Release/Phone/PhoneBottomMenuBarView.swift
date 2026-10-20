@@ -327,13 +327,13 @@ struct PhoneBottomMenuBarView: View {
 
     private static let quickIconWidth: CGFloat = 28
 
-    private var quickIcons: [(symbol: String, label: String, id: String, action: () -> Void)] {
-        var icons: [(String, String, String, () -> Void)] = []
-        if let onSave { icons.append(("square.and.arrow.down", appUILocalization.text("Save"), "button.phone.tab.save", onSave)) }
-        if let onExport { icons.append(("square.and.arrow.up", appUILocalization.text("Export"), "button.phone.tab.export", onExport)) }
-        if let onUndo { icons.append(("arrow.uturn.backward", appUILocalization.text("Undo"), "button.phone.tab.undo", onUndo)) }
-        if let onRedo { icons.append(("arrow.uturn.forward", appUILocalization.text("Redo"), "button.phone.tab.redo", onRedo)) }
-        return icons.map { (symbol: $0.0, label: $0.1, id: $0.2, action: $0.3) }
+    private var quickIcons: [(symbol: String, label: String, hint: String, id: String, action: () -> Void)] {
+        var icons: [(String, String, String, String, () -> Void)] = []
+        if let onSave { icons.append(("square.and.arrow.down", appUILocalization.text("Save"), appUILocalization.text("Saves the project."), "button.phone.tab.save", onSave)) }
+        if let onExport { icons.append(("square.and.arrow.up", appUILocalization.text("Export"), appUILocalization.text("Opens the export options."), "button.phone.tab.export", onExport)) }
+        if let onUndo { icons.append(("arrow.uturn.backward", appUILocalization.text("Undo"), appUILocalization.text("Reverts the last edit."), "button.phone.tab.undo", onUndo)) }
+        if let onRedo { icons.append(("arrow.uturn.forward", appUILocalization.text("Redo"), appUILocalization.text("Reapplies the edit you undid."), "button.phone.tab.redo", onRedo)) }
+        return icons.map { (symbol: $0.0, label: $0.1, hint: $0.2, id: $0.3, action: $0.4) }
     }
 
     private var quickIconsReservedWidth: CGFloat {
@@ -360,6 +360,7 @@ struct PhoneBottomMenuBarView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(icon.label)
+            .accessibilityHint(icon.hint)
             .accessibilityIdentifier(icon.id)
         }
     }

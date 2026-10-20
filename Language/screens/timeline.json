@@ -2529,6 +2529,84 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A"
+    },
+    {
+      "variable": "phoneAdjustPreviewHeightHint",
+      "source": "Swipe up to show more subtitle rows. Swipe down to enlarge the preview.",
+      "eng": "Swipe up to show more subtitle rows. Swipe down to enlarge the preview.",
+      "kor": "위로 밀면 자막 줄이 더 보이고, 아래로 밀면 미리보기가 커집니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "phonePreviewHeightRowsValue",
+      "source": "{count} subtitle rows",
+      "eng": "{count} subtitle rows",
+      "kor": "자막 {count}줄",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "phoneQuickSaveHint",
+      "source": "Saves the project.",
+      "eng": "Saves the project.",
+      "kor": "프로젝트를 저장합니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "phoneQuickExportHint",
+      "source": "Opens the export options.",
+      "eng": "Opens the export options.",
+      "kor": "내보내기 옵션을 엽니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "phoneQuickUndoHint",
+      "source": "Reverts the last edit.",
+      "eng": "Reverts the last edit.",
+      "kor": "마지막 편집을 되돌립니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "phoneQuickRedoHint",
+      "source": "Reapplies the edit you undid.",
+      "eng": "Reapplies the edit you undid.",
+      "kor": "되돌린 편집을 다시 적용합니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
     }
   ]
 }

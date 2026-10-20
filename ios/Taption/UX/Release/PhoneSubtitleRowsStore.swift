@@ -8,6 +8,7 @@ import CoreGraphics
 @MainActor
 final class PhoneSubtitleRowsStore: ObservableObject {
     static let shared = PhoneSubtitleRowsStore()
+    static let guaranteedRows = 3
     static let maximumExtraRows = 6
     @Published private(set) var extraRows = 0
 
