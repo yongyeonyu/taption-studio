@@ -1,9 +1,9 @@
-# Taption 00.03.46 (351)
+# Taption 00.03.46 (352)
 
 - Release app version: `00.03.46`
 - Document version: `00.03.46-ios`
-- App build number: `351`
-- Request: 대표님 지시(2026-10-21) "테스트 플라이트 빌드업". 350 위에 접근성 힌트, 전체 코드 리뷰 수정(RVW021A1), 설정 팝업 저장 방식 변경을 더한 TestFlight 후보.
+- App build number: `352`
+- Request: 대표님 지시(2026-10-22) "테스트 플라이트 빌드업" 재요청. 351 업로드 뒤 추가 업로드용 고유 빌드 번호. 앱 소스는 351 컷(`825b48109`)과 동일하며 이후 변경은 문서뿐이다. 351 위에 접근성 힌트, 전체 코드 리뷰 수정(RVW021A1), 설정 팝업 저장 방식 변경을 더한 TestFlight 후보.
 - Candidate source: 커밋된 `main` HEAD(버전 컷 커밋). 이후 소스 변경은 다음 컷에서만 새 라벨을 얻는다.
 
 ## Changes
