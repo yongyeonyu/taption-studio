@@ -34,15 +34,11 @@ Clip edit, touch widget, transitions, undo/redo, signed time editing and silence
 
 ## Clip Edit touch-widget mode boundary
 
-The approved synchronization revision (`SYN907K001`, `CLP907K005`) is tracked
-in `docs/planning_queue/ACTION_ITEMS.md` until implemented. Its target replaces the display-tick/lift-only
-split below: the existing coordinator accepts an input source and exact project
-frame, and publishes one revision to all mounted editor surfaces before the
-input returns. Stable clip IDs and source-owned subtitle words/VAD remain the
-prepared ownership data; only affected ranges are reprojected. Navigation never
-implicitly reorders. A session-local Move toggle admits arrow-button reorder;
-confirm remains the only durable document/Undo/save transaction. Missing word
-alignment must preserve original text rather than clone it across preview slices.
+Stable clip IDs and source-owned subtitle words/VAD are the prepared ownership
+data; only affected ranges are reprojected. Navigation never implicitly
+reorders; confirm remains the only durable document/Undo/save transaction.
+Missing word alignment must preserve original text rather than clone it across
+preview slices.
 
 `SubtitleTimelineClipEditTopology` carries each visible row's canonical source
 subtitle ID, including many split rows owned by one original subtitle. Live
@@ -56,7 +52,7 @@ host in `DetailedWaveformView.swift`, mounted above the ordinary GPU/Canvas
 waveform band by `TimelineViewportCanvas.swift`, owns transient pixels. It does
 not write project data or decode media. Session-entry preparation, cache
 provenance, production publication and the confirm/cache-ready handoff must be
-completed before activation; their pending scope is owned by `docs/planning_queue/ACTION_ITEMS.md`.
+completed before activation.
 
 `TimelineClipSurfaceHostView.swift` consumes the same transient frame map for
 retained clip geometry, titles and arrows. It retains the entry frame domain

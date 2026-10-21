@@ -9,14 +9,9 @@ item when its outcome is complete. Git retains completed history.
 
 ### RB-001 — Close timeline and waveform synchronization
 
-- Source and focused simulator proof are in `main`; only the installed-candidate
-  proof in `PV-006` is open: waveform, ruler, playhead, clips and subtitle
-  segments consume one frame-to-X presentation packet during direct-touch and
-  trackpad movement.
-- Closure requires zero relative presentation drift, no disappearing/fading or
-  resolution substitution, focused source/test proof and representative
-  physical motion evidence from the installed merged candidate. Installation
-  and version readback alone do not close the visible-motion gate.
+- Source and focused simulator proof are in `main`. The only open gate is the
+  installed-candidate physical motion proof, owned by `PV-006`; installation
+  and version readback alone do not close it.
 
 ### RB-002 — Cut the first stable public candidate
 
@@ -242,14 +237,16 @@ item when its outcome is complete. Git retains completed history.
 ### BUG-005 — Stabilize the parallel Swift Testing lane and refresh the regression baseline
 
 - Thirteen timing-sensitive tests carry `.tags(.timingSensitive)` and run in the
-  serial lane (`ios/Scripts/run_timing_sensitive_tests.sh`); a parallel
-  `TaptionTests` run that skips them reported zero failures (evidence
-  `ios/Reports/BUG005/full2.log`).
-- Open: `thirtyMinuteThousandSubtitleReorderKeepsEveryCueWithItsClip` misses its
-  4.167 ms p95 budget under machine load (passed once idle). Re-measure on a
-  quiet Mac, then decide whether the budget is a product requirement.
-  `fullSourceExtractionFillsProducerOnceAndPersistsBundleAsset` (`.notAssembled`)
-  is not a scheduling failure and stays open.
+  serial lane (`ios/Scripts/run_timing_sensitive_tests.sh`, whose simulator id
+  must be updated to a live device). Baseline on `16448a7c4`, iPad Pro 13
+  simulator at the repo path (`ios/Reports/BUG005/result.md`): full parallel
+  run 8729 total / 13 failed, all 13 in the serial lane except
+  `retainedSurfaceReportsAccessibilityFramesAtViewportPositions`, which passed
+  alone; serial lane 12/13 passed.
+- Open: `mainActorStaysAvailableWhileWaveformExtractionRuns` failed the serial
+  lane at load average 79–85. Re-run it alone on a quiet Mac; if it passes,
+  write the new baseline file and close. `fullSourceExtractionFillsProducerOnceAndPersistsBundleAsset`
+  (`.notAssembled`) is not a scheduling failure and stays open.
 - Close when every timing test is either independent of scheduling (injected
   clock or isolated actor) or in the documented serial lane, and a
   same-revision full parallel run reports zero failures outside an updated
@@ -322,17 +319,16 @@ unless the owner explicitly changes priority. Every new feature must first satis
   icons, 22 pt zoom strip, wordmark-height splash logo. Owner decisions: keep
   the sub-44 pt touch targets (zoom/toggle 22, quick icons 28 wide); the
   Release env probes and the pacer reset stay. No physical device has seen it.
-- Candidate 350 (`09c7ac21e`) is cut and uploaded to TestFlight (Internal
-  only; ASC processing unconfirmed). Next, in order: (1) install 350 on the
-  iPhone 11 Pro through the device queue and observe by touch: collapsed and
-  expanded pill, handle, top rail over the preview, quick icons, keyboard
-  editing, landscape; (2) accessibility hints and a current-rows value for the
-  quick icons and the handle (authored Korean copy); (3) refresh the BUG-005
-  baseline from a full run on the iPad Pro 13 simulator at the repo path (the
-  iPhone-simulator run from a `/private/tmp` clone is triaged in
-  `ios/Reports/PKG015F504/b2b/result.md` and is not a baseline); (4) subtitle
-  list as a three-detent sheet, direct timeline pinch, other iPhone sizes,
-  VoiceOver. Help guide captures are `FEAT-002H`.
+- Candidate 350 (`09c7ac21e`) is uploaded to TestFlight (Internal only; ASC
+  processing unconfirmed). The uncut HEAD `16448a7c4` (quick-icon/handle
+  accessibility hints and rows value) is installed on the iPad Pro 12.9 and
+  iPhone 18 Pro Max (`ios/Reports/FEA350I01/result.md`); no portrait layout has
+  been observed by touch on any device. Next, in order: (1) observe by touch on
+  the iPhone (device queue): collapsed and expanded pill, handle, top rail over
+  the preview, quick icons, keyboard editing, landscape, VoiceOver hints/value;
+  (2) subtitle list as a three-detent sheet, direct timeline pinch, other
+  iPhone sizes. Help guide captures are `FEAT-002H`; the regression baseline is
+  `BUG-005`.
 - Define a reviewed iPad/iPhone role matrix before hiding or simplifying any
   advanced surface. Project data, edit meaning and reopen/export results remain
   identical; changing the current shared-public-behavior contract requires
@@ -832,7 +828,5 @@ unless the owner explicitly changes priority. Every new feature must first satis
 
 ## Documentation drift
 
-No documentation-drift outcome remains open after the current baseline audit.
-If live source, the active release note or version policy diverges again, add
-one named outcome here and remove it when corrected. Do not store a completed
-cleanup diary or a transient shift handoff.
+None open. Add one named outcome here only when live source, the active
+release note or version policy diverges from these documents.

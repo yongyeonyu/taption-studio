@@ -280,13 +280,9 @@ or exposed, and no third-party model or substitute is implied by this boundary.
   superseded payloads are cleaned only inside its managed namespace.
 - The current runtime preserves admitted channel count, interleaved source order,
   sample count, frame duration, channel layout and declared delay by running one
-  mono WebRTC APM adapter per channel. WebRTC APM and independently authored
-  Taption Clear Voice are the only current engine identities; DeepFilterNet is
-  explicitly excluded from product and release scope. No unavailable engine may
-  silently fall back to another one. The earlier engine-only
-  `taption.audio_enhancement_result.v1` metadata was never a persisted project
-  format; project restore admits only the current exact metadata and otherwise
-  fails closed without migration.
+  mono WebRTC APM adapter per channel. No unavailable engine may silently fall
+  back to another one. Project restore admits only the current exact metadata
+  and otherwise fails closed without migration.
 - `UI/Release/Features/AudioEnhancement/` owns independent engine draft controls,
   persisted preferences and presentation state. Both switches default Off;
   the stored raw noise-reduction and speech-enhancement levels each range

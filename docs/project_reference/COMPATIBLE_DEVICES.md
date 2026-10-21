@@ -7,7 +7,7 @@
   `Taption Tests` configurations (6 literals of 10 build configurations); the
   `Taption` app and `TaptionUITests` targets inherit the project value.
 - Public device families: iPad and iPhone. `TARGETED_DEVICE_FAMILY = "1,2"` on
-  every configuration in `ios/Taption.xcodeproj/project.pbxproj` (8 literals),
+  every configuration in `ios/taption.xcodeproj/project.pbxproj` (8 literals),
   including the legacy `Taption Tests` target.
 - Algorithms, project format, editing semantics, analysis and export behavior
   are shared. Only layout and resource tuning may differ.
@@ -60,7 +60,7 @@ current release claim. Hardware AV1 support is probed by
 `ios/Taption/Core/Codecs/MediaCodecCapabilityProbe.swift`
 (`VTIsHardwareDecodeSupported`), but that probe currently reaches release code
 only through codec-route diagnostics; the transcode that actually runs lives
-under `ios/Taption/Core/Release/Media/`. See `CODEMAP.md`, MediaCodecRouteOwner.
+under `ios/Taption/Core/Release/Media/`. See `CODEMAP.md` “Codec route and AV1 workflow”.
 
 STT2 and other large models must be optional, removable and loaded
 sequentially. Disabling a model must not delete saved subtitles or projects.

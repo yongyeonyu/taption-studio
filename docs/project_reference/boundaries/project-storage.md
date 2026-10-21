@@ -335,16 +335,14 @@ FINALiER package, project settings, Files-visible storage, temp/cache routing, q
   with a header naming `projectID` and `generationID`. Nothing reads a derivative
   back as project truth. Native FCPXML open is removed; third-party Final Cut and
   LumaFusion files remain import-to-new-project only (owner confirmation open).
-- Type plan. One owner `TaptionFinalierDocumentType` declares
+- Document type. `TaptionFinalierDocumentType` declares
   `UTType(exportedAs: "com.taption.studio.finalier-project", conformingTo:
-  .package)`. `Info.plist` gains one `UTExportedTypeDeclarations` entry
-  (conforms to `com.apple.package`, `public.composite-content`; extension
-  `finalier`) and one `CFBundleDocumentTypes` entry (Editor, `LSHandlerRank`
-  Owner); `.fcpxml`/`.aissproj` have no plist declarations today and get none.
-  `openFileTypes`/`projectFileTypes` add the type and drop the `.taptionarchive`
-  and native `fcpxml` types; `.onOpenURL` gains a `.finalier` route to the same
-  guarded open. Identifier uniqueness, Files single-item display, AirDrop,
-  iCloud Drive upload and Open-In are physical-device gates.
+  .package)`; `Info.plist` carries its `UTExportedTypeDeclarations` entry
+  (extension `finalier`) and `CFBundleDocumentTypes` entry (Editor, Owner rank);
+  `.fcpxml`/`.aissproj` have no plist declarations. `openFileTypes`/
+  `projectFileTypes` and `.onOpenURL` route `.finalier` to the same guarded
+  open. Identifier uniqueness, Files single-item display, AirDrop, iCloud Drive
+  upload and Open-In are physical-device gates.
 - Consumers. Queue checkpoints use `project.finalier`; `BatchCaptionQueueProjectProofs`
   proves the `generation.json` root hash plus package layout. Checkpoint copies
   are single-generation snapshots written by
