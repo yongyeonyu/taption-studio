@@ -109,6 +109,7 @@ final class CollectionQueueOutputCoordinator: ObservableObject {
         isRunning = true
         progress = 0
         activeOperationID = operationID
+        thermalEscalation.armForNewRun(AdaptiveResourceGovernor.shared.currentThermalState)
         lastLoggedProgressBucket = -1
         publish(.authorization, filename: items[0].displayName, position: 0, total: items.count)
         AutomationLogger.shared.log("caption_queue_output_started", fields: [

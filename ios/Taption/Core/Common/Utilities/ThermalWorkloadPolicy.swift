@@ -203,6 +203,15 @@ final class ThermalCancelEscalation {
         }
     }
 
+    /// Re-arm from the current state when work starts: a run that begins while
+    /// the device is already `.critical` receives no state-change notification.
+    func armForNewRun(_ thermalState: ProcessInfo.ThermalState) {
+        escalationTask?.cancel()
+        escalationTask = nil
+        criticalSince = nil
+        handle(thermalState)
+    }
+
     /// Separated so tests can drive the escalation without waiting.
     func escalateIfStillCritical(_ thermalState: ProcessInfo.ThermalState) {
         escalationTask = nil

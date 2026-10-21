@@ -211,6 +211,18 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         }
     }
 
+    /// A run that starts while the device is already `.critical` receives no
+    /// thermal notification, so re-arm the escalation window from the current
+    /// state instead of waiting for the next state change.
+    private func armThermalEscalationForNewRun() {
+        let thermalState = AdaptiveResourceGovernor.shared.currentThermalState
+        guard ThermalWorkloadPolicy.isDegraded(thermalState) else { return }
+        thermalEscalationTask?.cancel()
+        thermalEscalationTask = nil
+        thermalCriticalSince = nil
+        handleThermalStateChange(thermalState)
+    }
+
     /// Separated so tests can drive the escalation without waiting.
     func escalateThermalPauseIfStillCritical(_ thermalState: ProcessInfo.ThermalState) {
         thermalEscalationTask = nil
@@ -267,7 +279,9 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
             "attempt": .int(systemResumeAttempts), "status": .string("resuming")])
         clearSystemPause(resetAttempts: false)
         message = nil
-        start()
+        // A system resume is not a user Start: keep the frozen run settings so
+        // the foreground document cannot rebase unfinished checkpoints.
+        start(settings: job.settings)
     }
 
     @Published private(set) var foregroundPresentation: BatchCaptionQueueForegroundPresentation = .none
@@ -1083,6 +1097,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         if usesContinuationLease {
             continuationLease = ContinuedAnalysisTaskCoordinator.shared.begin(components: [.captionQueue], requiresGPU: true)
         }
+        armThermalEscalationForNewRun()
         task = Task { @MainActor [weak self] in
             guard let self else { return }
             defer { self.finishExecution(token) }
@@ -1304,7 +1319,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
     }
 
     func applicationWillEnterForeground() {
-        if job.resumeOnForeground, !isStopping, task == nil { start() }
+        if job.resumeOnForeground, !isStopping, task == nil { start(settings: job.settings) }
     }
 
     func updateProgress(_ fraction: Double, force: Bool = false) {

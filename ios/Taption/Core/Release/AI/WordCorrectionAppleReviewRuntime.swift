@@ -84,7 +84,7 @@ private actor WordCorrectionAppleReviewModelOwner {
         context: String,
         language: String
     ) async -> Bool {
-        await acquireRequestSlot()
+        guard await acquireRequestSlot() else { return false }
         guard !Task.isCancelled else {
             releaseRequestSlot()
             return false
@@ -100,15 +100,19 @@ private actor WordCorrectionAppleReviewModelOwner {
         return result && !Task.isCancelled
     }
 
-    private func acquireRequestSlot() async {
+    /// Returns `false` without taking the slot when the caller is already
+    /// cancelled, so it does not wait behind every queued review.
+    private func acquireRequestSlot() async -> Bool {
         guard requestInProgress else {
             requestInProgress = true
-            return
+            return true
         }
+        guard !Task.isCancelled else { return false }
 
         await withCheckedContinuation { continuation in
             waitingRequests.append(continuation)
         }
+        return true
     }
 
     private func releaseRequestSlot() {

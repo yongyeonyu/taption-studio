@@ -306,6 +306,20 @@ extension ContentViewModel {
                 restored.checksumMismatchModelIDs.insert(descriptor.id)
                 restored.checksumMismatchRepairedModelIDs.insert(descriptor.id)
             }
+            // A pinned artifact must match its manifest on restore; a drifted
+            // model directory is not installed and its install info is not
+            // rewritten to the drifted digest.
+            if descriptor.hasPinnedArtifactManifest {
+                let actualByteCount = (try? WhisperRecognitionModelChecksum.byteCount(
+                    for: modelURL,
+                    excludingRelativePaths: [whisperMenuModelInstallInfoFilename]
+                )) ?? -1
+                guard descriptor.pinnedArtifactMatches(checksum: actualChecksum, byteCount: actualByteCount) else {
+                    restored.checksumMismatchModelIDs.insert(descriptor.id)
+                    restored.checksumMismatchRepairedModelIDs.remove(descriptor.id)
+                    continue
+                }
+            }
             let installInfo = whisperMenuModelInstallInfo(
                 for: descriptor.id,
                 modelURL: modelURL,

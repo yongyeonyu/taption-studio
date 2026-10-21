@@ -958,6 +958,22 @@ extension ContentViewModel {
                 }
             }
             defer { sharedClipAudioTask.cancel() }
+            // Until the runner takes the lease below, an early throw (model
+            // prepare failure, cancelled request) must still release an
+            // already-acquired lease or the extracted cache leaks for the
+            // process lifetime.
+            var sharedClipAudioLeaseOwnedByRunner = false
+            defer {
+                if !sharedClipAudioLeaseOwnedByRunner {
+                    Task.detached(priority: backgroundTaskPriority) {
+                        guard let lease = try? await sharedClipAudioTask.value else { return }
+                        _ = await Self.whisperSharedClipAudioCacheStore.release(
+                            lease,
+                            ttl: Self.whisperSharedClipAudioCacheTTL
+                        )
+                    }
+                }
+            }
             let vadTask = Task { @MainActor [weak self] in
                 defer { preparationActivity.finishVAD() }
                 guard let sharedClipAudioLease = try? await sharedClipAudioTask.value else {
@@ -1012,6 +1028,7 @@ extension ContentViewModel {
             preparationActivity.finishModel()
             try checkWhisperRecognitionRequest(requestID)
             let sharedClipAudioLease = try await sharedClipAudioTask.value
+            sharedClipAudioLeaseOwnedByRunner = true
             try checkWhisperRecognitionRequest(requestID)
             updateAutoCaptionContinuedAnalysis(
                 .autoCaption,

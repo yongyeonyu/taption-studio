@@ -244,6 +244,9 @@ nonisolated enum LumaFusionProjectImport {
 
         var archiveData: Data?
         var media: [String: URL] = [:]
+        var succeeded = false
+        // A malformed archive must not strand already-extracted media in tmp.
+        defer { if !succeeded { try? FileManager.default.removeItem(at: root) } }
         while true {
             let signatureData = try input.read(upToCount: 4) ?? Data()
             guard signatureData.count == 4 else { break }
@@ -293,6 +296,7 @@ nonisolated enum LumaFusionProjectImport {
             }
         }
         guard let archiveData else { throw ImportError.missingProjectArchive }
+        succeeded = true
         return ExtractedPackage(archiveData: archiveData, mediaURLsByFilename: media)
     }
 

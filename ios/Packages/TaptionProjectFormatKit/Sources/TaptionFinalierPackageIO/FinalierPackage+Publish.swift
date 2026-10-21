@@ -31,6 +31,12 @@ extension FinalierPackage {
         }
         let manifest = try recovered?.manifest ?? readManifest()
         let sequence = try highestKnownSequence(valid: recovered?.valid ?? []) + 1
+        // Every generation quarantined: a parentless generation at sequence > 1
+        // would fail staging validation on every save, so surface the actionable
+        // error (open the quarantine / Save As) instead of a silent dead end.
+        if recovered == nil, sequence != 1 {
+            throw FinalierPackageError.noValidGeneration(quarantineURL: quarantineURL)
+        }
         let generationID = environment.makeUUID()
 
         let canonicalFiles = try input.document.encodedFiles()

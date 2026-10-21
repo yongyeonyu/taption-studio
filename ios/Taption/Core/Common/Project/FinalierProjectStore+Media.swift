@@ -150,7 +150,12 @@ extension FinalierProjectStore {
         progress: @escaping @Sendable (_ completed: Int, _ total: Int) -> Void = { _, _ in }
     ) throws -> FinalierSaveOutcome {
         let fileManager = FileManager.default
-        return try publishCatalogChange(packageURL: url, environment: environment, isCancelled: isCancelled) { catalog, package in
+        // Copies survive the mutate closure; if the generation publish that
+        // follows fails or is cancelled, remove them so a later Consolidate does
+        // not refuse every already-copied record as an existing destination.
+        var createdDirectories: [URL] = []
+        do {
+            return try publishCatalogChange(packageURL: url, environment: environment, isCancelled: isCancelled) { catalog, package in
             let packageURL = package.url
             var sources: [(index: Int, url: URL, size: Int64)] = []
             for (index, record) in catalog.records.enumerated() where record.mode == .external {
@@ -197,6 +202,11 @@ extension FinalierProjectStore {
                 for directory in created { try? fileManager.removeItem(at: directory) }
                 throw error
             }
+            createdDirectories = created
+            }
+        } catch {
+            for directory in createdDirectories { try? fileManager.removeItem(at: directory) }
+            throw error
         }
     }
 

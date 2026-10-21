@@ -118,6 +118,7 @@ enum AV1ReaderWriterHEVCTranscoder {
                 to: videoInput,
                 adaptor: pixelBufferAdaptor,
                 duration: configuration.duration,
+                writer: writer,
                 progressHandler: progressHandler
             )
             videoInput.markAsFinished()
@@ -125,7 +126,8 @@ enum AV1ReaderWriterHEVCTranscoder {
             if let audioInput, let audioOutput {
                 try await writeAudioSamples(
                     from: audioOutput,
-                    to: audioInput
+                    to: audioInput,
+                    writer: writer
                 )
                 audioInput.markAsFinished()
             }
@@ -160,11 +162,22 @@ enum AV1ReaderWriterHEVCTranscoder {
         }
     }
 
+    /// A failed writer never becomes ready again; waiting on it would spin forever.
+    static func throwIfWriterFailed(_ writer: AVAssetWriter) throws {
+        guard writer.status == .failed || writer.status == .cancelled else { return }
+        throw writer.error ?? NSError(
+            domain: "AV1Transcoder",
+            code: -19,
+            userInfo: [NSLocalizedDescriptionKey: "H.265 writer stopped before the conversion finished."]
+        )
+    }
+
     private static func writeVideoSamples(
         from output: AVAssetReaderTrackOutput,
         to input: AVAssetWriterInput,
         adaptor: AVAssetWriterInputPixelBufferAdaptor,
         duration: CMTime,
+        writer: AVAssetWriter,
         progressHandler: @escaping (Double) async -> Void
     ) async throws {
         guard let pool = adaptor.pixelBufferPool else {
@@ -180,6 +193,7 @@ enum AV1ReaderWriterHEVCTranscoder {
 
         while true {
             try throwIfCancelled()
+            try throwIfWriterFailed(writer)
 
             guard input.isReadyForMoreMediaData else {
                 try await Task.sleep(nanoseconds: 2_000_000)
@@ -234,10 +248,12 @@ enum AV1ReaderWriterHEVCTranscoder {
 
     private static func writeAudioSamples(
         from output: AVAssetReaderTrackOutput,
-        to input: AVAssetWriterInput
+        to input: AVAssetWriterInput,
+        writer: AVAssetWriter
     ) async throws {
         while true {
             try throwIfCancelled()
+            try throwIfWriterFailed(writer)
 
             guard input.isReadyForMoreMediaData else {
                 try await Task.sleep(nanoseconds: 2_000_000)

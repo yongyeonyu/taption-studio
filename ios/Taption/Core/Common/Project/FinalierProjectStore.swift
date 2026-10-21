@@ -665,34 +665,54 @@ nonisolated enum FinalierProjectStore {
                 let blobs = generation.blobs.map {
                     FinalierBlobInput(role: $0.role, source: .file(package.blobURL(sha256: $0.sha256)))
                 }
+                let managed = document.media.records.filter { $0.mode == .managed }
+                let fileManager = FileManager.default
+                // Stage managed media beside the destination first so the copied
+                // package never appears complete while its media is still
+                // copying; cancellation and a size check guard each file.
+                let stagedMedia = destinationURL.deletingLastPathComponent().appendingPathComponent(
+                    ".\(destinationURL.lastPathComponent).media-\(UUID().uuidString.lowercased())", isDirectory: true
+                )
+                defer { try? fileManager.removeItem(at: stagedMedia) }
+                if !managed.isEmpty {
+                    let mediaSource = sourceURL.appendingPathComponent(
+                        TaptionFinalierPackageLayout.mediaDirectoryName, isDirectory: true
+                    )
+                    try fileManager.createDirectory(at: stagedMedia, withIntermediateDirectories: true)
+                    for record in managed {
+                        guard !isCancelled() else { throw FinalierPackageError.cancelled }
+                        let directory = record.mediaID.uuidString.lowercased()
+                        let from = mediaSource.appendingPathComponent(directory, isDirectory: true)
+                        let to = stagedMedia.appendingPathComponent(directory, isDirectory: true)
+                        try fileManager.copyItem(at: from, to: to)
+                        if let relative = record.relativePath {
+                            let copied = stagedMedia.appendingPathComponent(
+                                String(relative.dropFirst(TaptionFinalierPackageLayout.mediaDirectoryName.count + 1))
+                            )
+                            let size = (try? fileManager.attributesOfItem(atPath: copied.path)[.size] as? NSNumber)?.int64Value
+                            guard size == record.byteSize else {
+                                throw FinalierPackageError.stagingValidationFailed("managed media size \(directory)")
+                            }
+                        }
+                    }
+                    try? FinalierLocalFileSystem().markExcludedFromSync(at: stagedMedia)
+                }
                 _ = try FinalierPackage.create(
                     at: destinationURL,
                     input: FinalierGenerationInput(document: document, blobs: blobs, appBuild: appBuild),
                     environment: environment,
                     isCancelled: isCancelled
                 )
-                let managed = document.media.records.filter { $0.mode == .managed }
                 if !managed.isEmpty {
                     do {
-                        let fileManager = FileManager.default
-                        let mediaSource = sourceURL.appendingPathComponent(
-                            TaptionFinalierPackageLayout.mediaDirectoryName, isDirectory: true
-                        )
-                        let mediaDestination = destinationURL.appendingPathComponent(
-                            TaptionFinalierPackageLayout.mediaDirectoryName, isDirectory: true
-                        )
-                        try fileManager.createDirectory(at: mediaDestination, withIntermediateDirectories: true)
-                        for record in managed {
-                            let directory = record.mediaID.uuidString.lowercased()
-                            try fileManager.copyItem(
-                                at: mediaSource.appendingPathComponent(directory, isDirectory: true),
-                                to: mediaDestination.appendingPathComponent(directory, isDirectory: true)
+                        try fileManager.moveItem(
+                            at: stagedMedia,
+                            to: destinationURL.appendingPathComponent(
+                                TaptionFinalierPackageLayout.mediaDirectoryName, isDirectory: true
                             )
-                        }
-                        let local = FinalierLocalFileSystem()
-                        try? local.markExcludedFromSync(at: mediaDestination)
+                        )
                     } catch {
-                        try? FileManager.default.removeItem(at: destinationURL)
+                        try? fileManager.removeItem(at: destinationURL)
                         throw error
                     }
                 }

@@ -380,12 +380,15 @@ extension ContentViewModel {
         }
     
         func loadTextDocument(from url: URL) {
-            flushAutosaveBackupIfNeeded(reason: SubtitleAutosaveTrigger.importReplace.rawValue)
-            clearSelectedSrtURL()
             do {
+                // Read and parse before touching document state so an unreadable
+                // file leaves the linked SRT and its security scope untouched.
                 let content = try textFileContent(from: url)
+                let segments = ScriptTextImport.makeSegments(from: content)
+                flushAutosaveBackupIfNeeded(reason: SubtitleAutosaveTrigger.importReplace.rawValue)
+                clearSelectedSrtURL()
                 replaceImportedSubtitles(
-                    ScriptTextImport.makeSegments(from: content),
+                    segments,
                     quantizationContext: "text_seed_load"
                 )
                 statusMessage = AppUIStrings.textSeedLoadedMessage(url.lastPathComponent, subtitleCount: subtitles.count)
@@ -750,12 +753,12 @@ extension ContentViewModel {
             guard FileManager.default.isReadableFile(atPath: url.path) else {
                 throw CocoaError(.fileReadNoPermission)
             }
-            var usedEncoding = String.Encoding.utf8
-            if let resolved = try? String(contentsOf: url, usedEncoding: &usedEncoding) {
+            // Same bound as SRT import; a multi-gigabyte text file must not be
+            // loaded whole on the main actor.
+            let rawData = try textFileData(from: url, maximumByteCount: SRTDocumentPreview.maximumByteCount)
+            if let resolved = String(data: rawData, encoding: .utf8) {
                 return resolved
             }
-    
-            let rawData = try textFileData(from: url)
     
             let utf16Encodings: [String.Encoding] = [
                 .utf16,

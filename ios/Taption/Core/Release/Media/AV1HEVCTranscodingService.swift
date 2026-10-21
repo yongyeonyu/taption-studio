@@ -648,15 +648,17 @@ final class AV1HEVCTranscodingService {
         switch source {
         case .sourceURL(let sourceURL):
             let didAccess = sourceURL.startAccessingSecurityScopedResource()
+            defer {
+                if didAccess {
+                    sourceURL.stopAccessingSecurityScopedResource()
+                }
+            }
             let stagedSourceURL = try stageAV1TranscodeSourceFileToTemporaryURL(
                 sourceURL,
                 outputDirectory: outputDirectory
             )
             defer {
                 try? FileManager.default.removeItem(at: stagedSourceURL)
-                if didAccess {
-                    sourceURL.stopAccessingSecurityScopedResource()
-                }
             }
             return try await operation(stagedSourceURL)
         case .asset:

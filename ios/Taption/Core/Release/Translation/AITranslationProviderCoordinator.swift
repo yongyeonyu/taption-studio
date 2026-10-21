@@ -61,7 +61,8 @@ final class AITranslationProviderCoordinator: ObservableObject {
                 self?.installTask = nil
                 self?.refreshModelPresentation()
             } catch {
-                guard let self else { return }
+                // A cancelled install must not clear or fail a newer install.
+                guard let self, !Task.isCancelled else { return }
                 self.installTask = nil
                 self.updateModelState(.failed, errorMessage: String(describing: error))
             }

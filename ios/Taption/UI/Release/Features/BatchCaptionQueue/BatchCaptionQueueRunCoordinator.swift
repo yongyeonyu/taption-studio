@@ -76,7 +76,7 @@ final class BatchCaptionQueueRunCoordinator: ObservableObject {
         guard canStart(queue: queue, retryFailed: retryFailed), queue.canBeginProcessing() else { return }
         if phase == .paused {
             phase = .processing
-            self.beginProcessing?(false)
+            continueProcessing()
             return
         }
         self.queue = queue
@@ -195,7 +195,14 @@ final class BatchCaptionQueueRunCoordinator: ObservableObject {
     func continueProcessing() {
         guard phase == .processing, let queue, queue.job.id == jobID, !queue.isRunning else { return }
         beginProcessing?(retryFailed)
-        if queue.isRunning { retryFailed = false; regenerationInputs = [] }
+        if queue.isRunning {
+            retryFailed = false
+            regenerationInputs = []
+        } else if !queue.isProjectFolderCreationPresented, queue.pickerPurpose == nil {
+            // The queue declined to start (gate, fingerprint, folder); release
+            // the editor/queue lock instead of holding `.processing` forever.
+            phase = .paused
+        }
     }
 
     /// Called only after the queue's terminal snapshot and cleanup have settled.

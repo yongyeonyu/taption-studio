@@ -205,6 +205,9 @@ final class LiveVoiceInputLiveVADCapturer: NSObject, VoiceInputLiveVADCapturing 
     private var activeLocaleIdentifier: String?
     private var isStopping = false
     private var isCancelled = false
+    /// Identifies one capture session so a finalize that outlives cancel +
+    /// restart cannot tear down or report into the newer session.
+    private var sessionID = UUID()
     private var detectedSegments: [VoiceInputVADSegment] = []
     private var activeDetectorLabel = VoiceInputWebRTCVADBackend.defaultDetectorLabel
     private var activeMicrophoneGainDecibels = EditorInterfaceSettings.defaultVoiceInputMicrophoneGainDecibels
@@ -218,6 +221,7 @@ final class LiveVoiceInputLiveVADCapturer: NSObject, VoiceInputLiveVADCapturing 
         eventHandler: @escaping @MainActor (VoiceInputLiveVADEvent) -> Void
     ) {
         cancelActiveSession(shouldNotifyCancelled: false)
+        self.sessionID = UUID()
         self.eventHandler = eventHandler
         self.activeLocaleIdentifier = normalizedLocaleIdentifier(localeIdentifier)
         self.activeMicrophoneGainDecibels = microphoneGainDecibels
@@ -406,6 +410,7 @@ final class LiveVoiceInputLiveVADCapturer: NSObject, VoiceInputLiveVADCapturing 
 
     private func finalizeCapture() async {
         guard let processor = self.processor else { return }
+        let capturedSessionID = sessionID
 
         // finalizeSegments runs on the processor's serial queue, so it is
         // ordered strictly after every streaming buffer write + VAD consume.
@@ -413,12 +418,13 @@ final class LiveVoiceInputLiveVADCapturer: NSObject, VoiceInputLiveVADCapturing 
         do {
             finalized = try await processor.finalizeSegments()
         } catch {
+            guard sessionID == capturedSessionID else { return }
             finish(with: .failed(.runtimeError), notify: true)
             return
         }
 
-        // The session may have been cancelled while finalize drained the queue.
-        guard eventHandler != nil, !isCancelled else { return }
+        // The session may have been cancelled or replaced while finalize drained the queue.
+        guard sessionID == capturedSessionID, eventHandler != nil, !isCancelled else { return }
 
         self.detectedSegments = finalized.segments
         emitFinalProgress(
@@ -433,6 +439,7 @@ final class LiveVoiceInputLiveVADCapturer: NSObject, VoiceInputLiveVADCapturing 
 
         do {
             let transcriptions = try await transcribeRecording()
+            guard sessionID == capturedSessionID else { return }
             guard transcriptions.contains(where: { !$0.chunks.isEmpty }) else {
                 finish(with: .failed(.noSpeechDetected), notify: true)
                 return
@@ -450,8 +457,10 @@ final class LiveVoiceInputLiveVADCapturer: NSObject, VoiceInputLiveVADCapturing 
                 notify: true
             )
         } catch let failure as VoiceInputLiveVADFailure {
+            guard sessionID == capturedSessionID else { return }
             finish(with: .failed(failure), notify: true)
         } catch {
+            guard sessionID == capturedSessionID else { return }
             finish(with: .failed(.transcriptionFailed), notify: true)
         }
     }

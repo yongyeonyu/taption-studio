@@ -144,6 +144,7 @@ final class CollectionCutExportCoordinator: ObservableObject {
         isRunning = true
         progress = 0
         activeOperationID = id
+        thermalEscalation.armForNewRun(AdaptiveResourceGovernor.shared.currentThermalState)
         let lease = usesContinuationLease
             ? continuationCoordinator.begin(components: [.captionQueue], requiresGPU: true) : nil
         activeContinuationLease = lease

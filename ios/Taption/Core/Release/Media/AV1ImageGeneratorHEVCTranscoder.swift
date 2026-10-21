@@ -97,6 +97,7 @@ enum AV1ImageGeneratorHEVCTranscoder {
 
                 while !videoInput.isReadyForMoreMediaData {
                     try AV1ReaderWriterHEVCTranscoder.throwIfCancelled()
+                    try AV1ReaderWriterHEVCTranscoder.throwIfWriterFailed(writer)
                     try await Task.sleep(nanoseconds: 2_000_000)
                 }
 
