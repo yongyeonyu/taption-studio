@@ -319,11 +319,10 @@ unless the owner explicitly changes priority. Every new feature must first satis
   icons, 22 pt zoom strip, wordmark-height splash logo. Owner decisions: keep
   the sub-44 pt touch targets (zoom/toggle 22, quick icons 28 wide); the
   Release env probes and the pacer reset stay. No physical device has seen it.
-- Candidate 350 (`09c7ac21e`) is uploaded to TestFlight (Internal only; ASC
-  processing unconfirmed). The uncut HEAD `16448a7c4` (quick-icon/handle
-  accessibility hints and rows value) is installed on the iPad Pro 12.9 and
-  iPhone 18 Pro Max (`ios/Reports/FEA350I01/result.md`); no portrait layout has
-  been observed by touch on any device. Next, in order: (1) observe by touch on
+- Candidate 351 (`825b48109`) is uploaded to TestFlight (Internal only; ASC
+  processing unconfirmed; `ios/Reports/REL018/result.md`). The iPad Pro 12.9
+  and iPhone 18 Pro Max still carry the earlier uncut `16448a7c4` build; no
+  portrait layout has been observed by touch on any device. Next, in order: (1) observe by touch on
   the iPhone (device queue): collapsed and expanded pill, handle, top rail over
   the preview, quick icons, keyboard editing, landscape, VoiceOver hints/value;
   (2) subtitle list as a three-detent sheet, direct timeline pinch, other
