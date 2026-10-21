@@ -76,7 +76,11 @@ struct EditorSettingsPopupView: View {
     // The 화자학습 forget button moved with its toggle into the merged
     // 자동 자막 menu's 화자 인식 tab, so Settings no longer routes it.
     let initialCategory: SettingsCategory
+    /// Row changes: live preview only. Nothing is persisted until a commit.
     let onChange: (EditorInterfaceSettings) -> Void
+    /// Save / Apply: persists the draft. Falls back to `onChange` for hosts
+    /// that still treat every change as a commit (tests, previews).
+    var onCommit: ((EditorInterfaceSettings) -> Void)? = nil
     var onPreviewTheme: (EditorInterfaceSettings) -> Void = { _ in }
     var onCommitTheme: (EditorInterfaceSettings) -> Void = { _ in }
     var onFactoryReset: () -> Void = {}
@@ -615,33 +619,32 @@ struct EditorSettingsPopupView: View {
         (latestSettings?() ?? settings).normalized
     }
 
-    func applyDraftSettingsAndDismiss() {
-        guard commitSubtitleLearningDraft() else { return }
-        let applied = effectiveSettingsForSave.normalized
-        if applied != settings.normalized {
-            onChange(applied)
+    /// Persists the draft once. The comparison is against the snapshot taken on
+    /// open (the last persisted value), not the live prop, because row changes
+    /// have already been previewed into the prop.
+    private func commitDraft(_ applied: EditorInterfaceSettings) {
+        if applied != originalSettingsSnapshot?.normalized || applied != settings.normalized {
+            (onCommit ?? onChange)(applied)
         }
         originalSettingsSnapshot = applied
+    }
+
+    func applyDraftSettingsAndDismiss() {
+        guard commitSubtitleLearningDraft() else { return }
+        commitDraft(effectiveSettingsForSave.normalized)
         onDismiss()
     }
 
     func saveDraftSettingsAsUserDefault() {
         guard commitSubtitleLearningDraft() else { return }
         let applied = effectiveSettingsForSave.normalized
-        if applied != settings.normalized {
-            onChange(applied)
-        }
+        commitDraft(applied)
         onSaveUserDefault(applied)
-        originalSettingsSnapshot = applied
     }
 
     func applyDraftSettingsKeepingPopupOpen() {
         guard commitSubtitleLearningDraft() else { return }
-        let applied = effectiveSettingsForSave.normalized
-        if applied != settings.normalized {
-            onChange(applied)
-        }
-        originalSettingsSnapshot = applied
+        commitDraft(effectiveSettingsForSave.normalized)
     }
 
     @discardableResult

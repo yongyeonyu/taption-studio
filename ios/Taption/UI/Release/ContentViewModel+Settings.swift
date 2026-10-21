@@ -263,22 +263,26 @@ extension ContentViewModel {
 
         func applyEditorInterfaceSettings(_ settings: EditorInterfaceSettings) {
             let normalized = settings.normalized
-            guard editorInterfaceSettings != normalized else { return }
+            // Diff against the persisted baseline, not a previewed draft, so a
+            // Save after live preview still persists and runs its side effects.
+            let previous = editorInterfaceSettingsPreviewBaseline ?? editorInterfaceSettings
+            editorInterfaceSettingsPreviewBaseline = nil
+            guard previous != normalized || editorInterfaceSettings != normalized else { return }
             let settingsSurface = isHomeScreen ? "home" : "editor"
             let autoCaptionFeatureGatesChanged =
-                editorInterfaceSettings.autoCaptionEnabled != normalized.autoCaptionEnabled
-                || editorInterfaceSettings.autoCaptionUsesLoRA != normalized.autoCaptionUsesLoRA
-                || editorInterfaceSettings.autoCaptionUsesDL != normalized.autoCaptionUsesDL
-                || editorInterfaceSettings.waveformVADEnabled != normalized.waveformVADEnabled
-                || editorInterfaceSettings.clipAnalysisEnabled != normalized.clipAnalysisEnabled
-                || editorInterfaceSettings.speakerRecognitionEnabled
+                previous.autoCaptionEnabled != normalized.autoCaptionEnabled
+                || previous.autoCaptionUsesLoRA != normalized.autoCaptionUsesLoRA
+                || previous.autoCaptionUsesDL != normalized.autoCaptionUsesDL
+                || previous.waveformVADEnabled != normalized.waveformVADEnabled
+                || previous.clipAnalysisEnabled != normalized.clipAnalysisEnabled
+                || previous.speakerRecognitionEnabled
                     != normalized.speakerRecognitionEnabled
-                || editorInterfaceSettings.speakerRecognitionMaximumSpeakerCount
+                || previous.speakerRecognitionMaximumSpeakerCount
                     != normalized.speakerRecognitionMaximumSpeakerCount
-            let previousVADEnabled = editorInterfaceSettings.waveformVADEnabled
-            let previousVADNoiseSuppressionEnabled = editorInterfaceSettings.waveformVADNoiseSuppressionEnabled
-            let previousVADSettings = editorInterfaceSettings.effectiveWaveformVADSettings
-            let previouslyShowingVAD = editorInterfaceSettings.showsVADRegions
+            let previousVADEnabled = previous.waveformVADEnabled
+            let previousVADNoiseSuppressionEnabled = previous.waveformVADNoiseSuppressionEnabled
+            let previousVADSettings = previous.effectiveWaveformVADSettings
+            let previouslyShowingVAD = previous.showsVADRegions
             editorInterfaceSettings = normalized
             if autoCaptionFeatureGatesChanged {
                 clearCombinedAutoCaptionMenuRunSummary(reason: "feature_gates_changed")
@@ -317,7 +321,14 @@ extension ContentViewModel {
         func previewEditorInterfaceSettings(_ settings: EditorInterfaceSettings) {
             let normalized = settings.normalized
             guard editorInterfaceSettings != normalized else { return }
+            if editorInterfaceSettingsPreviewBaseline == nil {
+                editorInterfaceSettingsPreviewBaseline = editorInterfaceSettings
+            }
             editorInterfaceSettings = normalized
+            // Returning to the persisted value (Cancel) ends the preview.
+            if editorInterfaceSettingsPreviewBaseline == normalized {
+                editorInterfaceSettingsPreviewBaseline = nil
+            }
         }
 
         func commitPreviewedEditorInterfaceSettings(_ settings: EditorInterfaceSettings) {
@@ -330,6 +341,7 @@ extension ContentViewModel {
                 statusMessage = AppUIStrings.settingsSaveFailed(error.localizedDescription)
                 return
             }
+            editorInterfaceSettingsPreviewBaseline = nil
             editorInterfaceSettings = normalized
             editorInterfaceSettingsStore.save(normalized)
             refreshProjectUserSettingsUnsavedChanges()
@@ -451,6 +463,7 @@ extension ContentViewModel {
         }
 
         func resetAllSettingsToFactoryDefaults() {
+            editorInterfaceSettingsPreviewBaseline = nil
             let defaults = TaptionFactoryDefaults.current
             try? editorInterfaceUserSettingsStore.removeSavedSettings()
             try? subtitleStyleUserSettingsStore.resetToFactory()
@@ -490,6 +503,9 @@ extension ContentViewModel {
     
 
         func loadEditorInterfaceUserSettingsFromSavedDefault() {
+            // Loading a saved default is itself a persisted commit; drop any
+            // preview baseline so a later Save diffs against the loaded value.
+            editorInterfaceSettingsPreviewBaseline = nil
             let previousVADEnabled = editorInterfaceSettings.waveformVADEnabled
             let previousVADNoiseSuppressionEnabled = editorInterfaceSettings.waveformVADNoiseSuppressionEnabled
             let previousVADSettings = editorInterfaceSettings.effectiveWaveformVADSettings

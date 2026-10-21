@@ -567,6 +567,10 @@ final class ContentViewModel: ObservableObject {
     /// order still decides which model lands in which slot.
     nonisolated var showsWhisperSTT2CandidateControls: Bool { true }
     @Published var subtitleStyleSettings: SubtitleStyleSettings
+    /// The last persisted settings while the Settings popup previews a draft.
+    /// `applyEditorInterfaceSettings` diffs and saves against this baseline so
+    /// a previewed draft is persisted only on Save; nil when nothing is previewed.
+    var editorInterfaceSettingsPreviewBaseline: EditorInterfaceSettings?
     @Published var editorInterfaceSettings: EditorInterfaceSettings {
         didSet {
             guard !isBatchCaptionQueueWorker else { return }
