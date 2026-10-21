@@ -26,7 +26,8 @@
 
 - 소스/단위(2026-10-21, 컷 직전 소스 `45ddd535b`): 리뷰 수정 집중 테스트 15 스위트 882건 중 881 통과(실패 1건은 기존 기준선 항목, 단독 재실행 통과), 설정 관련 15 스위트 967/967 통과, 패키지 I/O 테스트 20/20 통과(`ios/Reports/RVW021A1/`). BUG-005 기준선은 `16448a7c4`에서 갱신(전체 8729건 중 13 실패, 모두 직렬 레인 항목; 직렬 레인 12/13, 부하 민감 1건 미해결). 351 리비전 자체의 전체 회귀는 없다.
 - 아이폰 세로 레이아웃은 어떤 실기기에서도 터치로 관찰되지 않았다.
-- 아카이브·내보내기·업로드(2026-10-21): 스냅샷 `825b48109`(추적 변경 0)에서 격리 DerivedData로 아카이브 exit 0, IPA readback 00.03.46 (351) / `com.taption.studio` / 프로비넌스 `825b48109`(-dirty 없음), altool 업로드 exit 0(PROCESSINGSTATE VALID, INTERNAL_ONLY; 업로드 중 일시적 500 응답 1회 뒤 재시도 성공). 상세는 `ios/Reports/REL018/result.md` 351 절. App Store Connect 처리 완료·Internal 그룹 노출은 미확인, 실기기 설치·readback 없음.
+- 352 재업로드(2026-10-22): 앱 소스는 351과 동일(`825b48109`), 고유 빌드 번호만 올림. 아카이브·IPA 프로비넌스 `8889924c3`(-dirty 없음), altool 업로드 exit 0, PROCESSINGSTATE VALID, INTERNAL_ONLY. 상세 `ios/Reports/REL018/result.md` 352 절. ASC 처리 완료·그룹 노출 미확인, 실기기 설치·readback 없음.
+- 351 아카이브·업로드(2026-10-21): 스냅샷 `825b48109`(추적 변경 0)에서 격리 DerivedData로 아카이브 exit 0, IPA readback 00.03.46 (351) / `com.taption.studio` / 프로비넌스 `825b48109`(-dirty 없음), altool 업로드 exit 0(PROCESSINGSTATE VALID, INTERNAL_ONLY; 업로드 중 일시적 500 응답 1회 뒤 재시도 성공). 상세는 `ios/Reports/REL018/result.md` 351 절. App Store Connect 처리 완료·Internal 그룹 노출은 미확인, 실기기 설치·readback 없음.
 
 ## Candidate-specific unproved gates
 
