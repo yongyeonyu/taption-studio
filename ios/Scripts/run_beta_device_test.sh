@@ -3,6 +3,12 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
+# The beta plans call BetaDeviceTestRunner, which is compiled only into the
+# `Taption Tests` host (`#if TAPTION_TESTS_APP`). The installed product and the
+# launched bundle must therefore be the tests host, not the shipping app.
+# shellcheck disable=SC1091
+source "$ROOT_DIR/Scripts/lib/ui_test_host.sh"
+
 safe_remove_paths() {
   python3 - "$@" <<'PY'
 from pathlib import Path
@@ -34,9 +40,9 @@ if directory.is_dir():
 PY
 }
 PROJECT_PATH="$ROOT_DIR/taption.xcodeproj"
-SCHEME="${SCHEME:-Taption}"
+SCHEME="${SCHEME:-$UI_TEST_HOST_SCHEME}"
 CONFIGURATION="${CONFIGURATION:-Debug}"
-BUNDLE_ID="${BUNDLE_ID:-com.taption.studio}"
+BUNDLE_ID="${BUNDLE_ID:-$UI_TEST_HOST_BUNDLE_ID}"
 TEST_PLAN="${TEST_PLAN:-nle_playback}"
 WHISPER_MODEL_ID="${WHISPER_MODEL_ID:-${TAPTION_BETA_DEVICE_TEST_MODEL_ID:-}}"
 STT2_MODEL_ID="${STT2_MODEL_ID:-${TAPTION_BETA_DEVICE_TEST_STT2_MODEL_ID:-large_v3_turbo_stt2}}"
@@ -93,6 +99,33 @@ REPORT_DIR="${REPORT_DIR:-$ROOT_DIR/Reports/BetaDeviceTest/$RUN_ID}"
 LOG_DIR="$ROOT_DIR/Reports/Logs"
 DERIVED_DATA_PATH="${DERIVED_DATA_PATH:-$ROOT_DIR/build/BetaDeviceTestDerivedData}"
 SOURCE_PACKAGES_PATH="$DERIVED_DATA_PATH/SourcePackages"
+
+# Restricted-host build overrides. Both default to OFF: a normal host resolves
+# packages over the network and lets the compiler sandbox its macro plugin
+# server, and neither should be weakened just because this harness exists.
+#
+#   TAPTION_SWIFTPM_CACHE_DIR=<dir>  reuse an already-populated SourcePackages
+#                                    tree instead of cloning 18 packages (a host
+#                                    with no outbound network otherwise fails as
+#                                    "Could not resolve package dependencies")
+#   TAPTION_DISABLE_NESTED_SANDBOX=1 the compiler runs macro expansion inside
+#                                    sandbox-exec, and Xcode's User Script
+#                                    Sandboxing wraps script phases in it too.
+#                                    When the OUTER environment already denies
+#                                    sandbox_apply, both die with
+#                                    "sandbox-exec: sandbox_apply: Operation not
+#                                    permitted", which surfaces as the
+#                                    misleading "external macro implementation
+#                                    type 'SwiftMacros.TaskLocalMacro' could not
+#                                    be found ... produced malformed response".
+XCODEBUILD_OVERRIDE_ARGS=()
+if [[ -n "${TAPTION_SWIFTPM_CACHE_DIR:-}" ]]; then
+  XCODEBUILD_OVERRIDE_ARGS+=(-clonedSourcePackagesDirPath "$TAPTION_SWIFTPM_CACHE_DIR")
+fi
+if [[ "${TAPTION_DISABLE_NESTED_SANDBOX:-}" == "1" ]]; then
+  XCODEBUILD_OVERRIDE_ARGS+=("OTHER_SWIFT_FLAGS=\$(inherited) -disable-sandbox")
+  XCODEBUILD_OVERRIDE_ARGS+=("ENABLE_USER_SCRIPT_SANDBOXING=NO")
+fi
 PACKAGE_RESOLVE_LOG_PATH="$REPORT_DIR/device-package-resolve.log"
 BUILD_LOG_PATH="$REPORT_DIR/device-build.log"
 BUILD_SETTINGS_LOG_PATH="$REPORT_DIR/device-build-settings.log"
@@ -663,7 +696,7 @@ fi
 
 if [[ "$SKIP_BUILD" != "1" ]]; then
   if [[ -f "$SOURCE_PACKAGES_PATH/workspace-state.json" ]] && ! awk -v expected="\"path\" : \"$SOURCE_PACKAGES_PATH/artifacts/" '
-    /"path" : "\// && index($0, expected) == 0 { invalid = 1 }
+    /"path" : "\// && index($0, "/artifacts/") > 0 && index($0, expected) == 0 { invalid = 1 }
     END { exit invalid ? 1 : 0 }
   ' "$SOURCE_PACKAGES_PATH/workspace-state.json"; then
     echo "Resetting stale SourcePackages state under $SOURCE_PACKAGES_PATH" >&2
@@ -674,7 +707,8 @@ if [[ "$SKIP_BUILD" != "1" ]]; then
     -resolvePackageDependencies \
     -project "$PROJECT_PATH" \
     -scheme "$SCHEME" \
-    -derivedDataPath "$DERIVED_DATA_PATH"
+    -derivedDataPath "$DERIVED_DATA_PATH" \
+    ${XCODEBUILD_OVERRIDE_ARGS[@]+"${XCODEBUILD_OVERRIDE_ARGS[@]}"}
 
   run_xcodebuild_quiet "$BUILD_LOG_PATH" \
     -project "$PROJECT_PATH" \
@@ -682,6 +716,7 @@ if [[ "$SKIP_BUILD" != "1" ]]; then
     -configuration "$CONFIGURATION" \
     -destination "generic/platform=iOS" \
     -derivedDataPath "$DERIVED_DATA_PATH" \
+    ${XCODEBUILD_OVERRIDE_ARGS[@]+"${XCODEBUILD_OVERRIDE_ARGS[@]}"} \
     build
 
   BUILT_PRODUCTS_DIR="$(read_xcode_build_setting BUILT_PRODUCTS_DIR "$BUILD_SETTINGS_LOG_PATH" \
@@ -697,6 +732,13 @@ if [[ "$SKIP_BUILD" != "1" ]]; then
     -destination "generic/platform=iOS" \
     -derivedDataPath "$DERIVED_DATA_PATH")"
   APP_PATH="$BUILT_PRODUCTS_DIR/$FULL_PRODUCT_NAME"
+
+  # Fail closed before installing and waiting: a product without the seam can
+  # never write the proof log, and the old behavior was an opaque timeout.
+  if ! ui_test_host_assert_seam "$APP_PATH"; then
+    echo "beta device test cannot start: build the tests host instead of the shipping app." >&2
+    exit 5
+  fi
 
   xcrun devicectl device install app --device "$DEVICE_ID" "$APP_PATH" >"$INSTALL_LOG_PATH" 2>&1
 fi
@@ -842,6 +884,17 @@ xcrun devicectl device copy to \
   --json-output "$COPY_MEDIA_JSON_PATH" \
   --log-output "$COPY_MEDIA_LOG_PATH" >/dev/null
 
+# Decision (2026-10-24, Q10 = A): staging is owned by the runner library, and a
+# copy that reports success is not proof the bytes landed. Verify by reading the
+# fixture back before spending the launch. Only files staged locally are
+# checked, so a reuse run (proof-log sentinel only) stays cheap.
+# Exit 7 = staged fixture missing/short on device (2 config, 3 locked,
+# 4 build, 5 seam, 6 pixel gate).
+if ! ui_test_host_stage_readback_verify "$DEVICE_ID" "$STAGING_DIR" "$REMOTE_TEST_DIR"; then
+  echo "staged fixture did not survive the copy; refusing to launch. copy log: $COPY_MEDIA_LOG_PATH" >&2
+  exit 7
+fi
+
 if device_is_locked; then
   echo "device locked after media copy; unlock the device and rerun with SKIP_BUILD=1. lock log: $REPORT_DIR/device-lock-state.log" >&2
   exit 3
@@ -871,7 +924,7 @@ if [[ "$CONSOLE_CAPTURE" == "1" ]]; then
   for _console_pid_attempt in $(seq 1 30); do
     LAUNCHED_PID="$(
       { xcrun devicectl device info processes --device "$DEVICE_ID" 2>>"$CONSOLE_PID_DISCOVERY_LOG_PATH" \
-        | grep -E "/${SCHEME}\.app/${SCHEME}[[:space:]]*\$" | awk '{print $1}' | head -n 1; } || true
+        | grep -F "/${UI_TEST_HOST_PRODUCT_NAME}.app/${UI_TEST_HOST_PRODUCT_NAME}" | awk '{print $1}' | head -n 1; } || true
     )"
     [[ -n "$LAUNCHED_PID" ]] && break
     kill -0 "$CONSOLE_LAUNCH_BG_PID" 2>/dev/null || break

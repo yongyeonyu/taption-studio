@@ -3,10 +3,12 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PROJECT_PATH="$ROOT_DIR/taption.xcodeproj"
-SCHEME="${SCHEME:-TaptionPhysicalUITests}"
+# shellcheck disable=SC1091
+source "$ROOT_DIR/Scripts/lib/ui_test_host.sh"
+SCHEME="${SCHEME:-$UI_TEST_HOST_SCHEME}"
 CONFIGURATION="${CONFIGURATION:-Debug}"
-BUNDLE_ID="${BUNDLE_ID:-com.taption.studio.tests}"
-TEST_TARGET_NAME="${TEST_TARGET_NAME:-Taption Tests}"
+BUNDLE_ID="${BUNDLE_ID:-$UI_TEST_HOST_BUNDLE_ID}"
+TEST_TARGET_NAME="${TEST_TARGET_NAME:-$UI_TEST_HOST_TEST_TARGET}"
 REUSE_BUILD_FOR_TESTING="${REUSE_BUILD_FOR_TESTING:-0}"
 MEDIA_PATH="${MEDIA_PATH:-}"
 MEDIA_FILENAME="${MEDIA_FILENAME:-taption-heydealer-first180s.mp4}"
@@ -242,7 +244,7 @@ if [[ "$REUSE_BUILD_FOR_TESTING" == "1" ]]; then
   printf 'package_resolution=reused\n' >"$PACKAGE_RESOLVE_LOG_PATH"
 else
   if [[ -f "$SOURCE_PACKAGES_PATH/workspace-state.json" ]] && ! awk -v expected="\"path\" : \"$SOURCE_PACKAGES_PATH/artifacts/" '
-    /"path" : "\// && index($0, expected) == 0 { invalid = 1 }
+    /"path" : "\// && index($0, "/artifacts/") > 0 && index($0, expected) == 0 { invalid = 1 }
     END { exit invalid ? 1 : 0 }
   ' "$SOURCE_PACKAGES_PATH/workspace-state.json"; then
     echo "Resetting stale SourcePackages state under $SOURCE_PACKAGES_PATH" >&2
@@ -288,6 +290,10 @@ if [[ ! -d "$APP_PATH" ]]; then
   echo "Built test host app does not exist: $APP_PATH" >&2
   exit 2
 fi
+if ! ui_test_host_assert_seam "$APP_PATH"; then
+  echo "UI test host does not carry the staged-fixture seam; refusing to install." >&2
+  exit 5
+fi
 
 xcrun devicectl device install app --device "$DEVICE_ID" "$APP_PATH" >"$INSTALL_LOG_PATH" 2>&1
 
@@ -320,15 +326,23 @@ xcrun devicectl device copy to \
   --domain-type appDataContainer \
   --domain-identifier "$BUNDLE_ID" \
   --source "$STAGING_DIR/test" \
-  --destination "Documents/test" \
+  --destination "$UI_TEST_HOST_FIXTURE_DIR" \
   --json-output "$COPY_MEDIA_JSON_PATH" \
   --log-output "$COPY_MEDIA_LOG_PATH" >/dev/null
+
+# Decision (2026-10-24, Q10 = A): staging is owned by the runner library and is
+# verified by readback. Exit 7 = staged fixture missing/short on device.
+if ! ui_test_host_stage_readback_verify "$DEVICE_ID" "$STAGING_DIR" "$UI_TEST_HOST_FIXTURE_DIR"; then
+  echo "staged fixture did not survive the copy; refusing to launch. copy log: $COPY_MEDIA_LOG_PATH" >&2
+  exit 7
+fi
 
 if device_is_locked; then
   echo "device locked after media copy; unlock the device and rerun. lock log: $REPORT_DIR/device-lock-state.log" >&2
   exit 3
 fi
 
+export TEST_RUNNER_UI_TEST_HOST_BUNDLE_ID="$BUNDLE_ID"
 export TEST_RUNNER_TAPTION_XCUI_STAGED_MEDIA_FILENAME="$MEDIA_FILENAME"
 export TEST_RUNNER_TAPTION_XCUI_STAGED_SUBTITLE_FILENAME="$SUBTITLE_FILENAME"
 export TEST_RUNNER_TAPTION_XCUI_STAGED_PROOF_LOG_FILENAME="$PROOF_LOG_FILENAME"

@@ -1629,11 +1629,70 @@ struct ContentView: View {
                 // this presents the real console sheet (and optionally runs one
                 // plan) without an owner tap.
                 .modifier(TestConsoleAutorunModifier(channel: model.appEnvironment.channel))
+                // Q12 = A: seed the batch caption queue from the runner's staged
+                // fixture so a physical-device queue test has rows to assert on.
+                .task { await seedBatchCaptionQueueFromStagedFixturesIfRequested() }
             #else
             mainNavigationNotificationBase
             #endif
         }
     }
+
+    #if TAPTION_TESTS_APP
+    /// Q12 = A: physical-device batch-caption-queue seam.
+    ///
+    /// A device XCUITest cannot reach the repository: `#filePath` resolves to a
+    /// Mac path that does not exist on the iPad, which is why every
+    /// `...OnSimulator` queue test skips there and the queue panel had no
+    /// device gate at all. The queue is therefore seeded from files the runner
+    /// staged into the container (`Scripts/run_queue_device_test.sh`,
+    /// `Documents/test`), and the names arrive through the environment so the
+    /// test and the staged tree cannot drift apart.
+    ///
+    /// Compiled only into the `Taption Tests` host; the shipping app never
+    /// contains this code.
+    @MainActor
+    private func seedBatchCaptionQueueFromStagedFixturesIfRequested() async {
+        let environment = ProcessInfo.processInfo.environment
+        guard let rawNames = environment["TAPTION_QUEUE_SEED_STAGED_FILES"],
+              !rawNames.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else { return }
+
+        let directory = environment["TAPTION_BETA_DEVICE_TEST_DIRECTORY"] ?? "Documents/test"
+        guard let documents = FileManager.default.urls(
+            for: .documentDirectory,
+            in: .userDomainMask
+        ).first else { return }
+        let relativeDirectory = directory.hasPrefix("Documents/")
+            ? String(directory.dropFirst("Documents/".count))
+            : directory
+        let stagedDirectory = documents.appendingPathComponent(
+            relativeDirectory,
+            isDirectory: true
+        )
+
+        var urls: [URL] = []
+        for rawName in rawNames.split(separator: ",") {
+            let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty else { continue }
+            let url = stagedDirectory.appendingPathComponent(name, isDirectory: false)
+            guard FileManager.default.fileExists(atPath: url.path) else {
+                // Fail loudly in the proof log instead of silently seeding a
+                // shorter queue, which would turn a staging bug into a
+                // mysterious assertion failure on the row count.
+                model.betaDeviceTestAccessibilityStatus = "queue_seed_missing_\(name)"
+                return
+            }
+            urls.append(url)
+        }
+        guard !urls.isEmpty else { return }
+
+        model.betaDeviceTestAccessibilityStatus = "queue_seed_requested_\(urls.count)"
+        await batchCaptionQueue.addFiles(urls)
+        model.betaDeviceTestAccessibilityStatus =
+            "queue_seed_completed_\(batchCaptionQueue.job.items.count)"
+    }
+    #endif
 
     private var localizedMainNavigationStack: some View {
         mainNavigationStack

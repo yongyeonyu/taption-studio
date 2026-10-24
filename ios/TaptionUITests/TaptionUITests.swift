@@ -127,6 +127,28 @@ final class TaptionUITests: XCTestCase {
         #endif
     }
 
+    /// Bundle id of the app that owns the staged-fixture seam.
+    ///
+    /// This bundle is attached to the shipping app through
+    /// `TEST_TARGET_NAME = Taption`, but the seam (`BetaDeviceTestRunner`) is
+    /// compiled only into `Taption Tests` (`#if TAPTION_TESTS_APP`,
+    /// `ContentViewModel.swift:3055`). The device runner therefore exports
+    /// `UI_TEST_HOST_BUNDLE_ID` (`TEST_RUNNER_UI_TEST_HOST_BUNDLE_ID`) and the
+    /// staged launchers target that app explicitly, so a run cannot silently
+    /// drive an app that has no seam. Without the variable (simulator, manual
+    /// Xcode runs) the bundle's default target application is used unchanged.
+    private var stagedFixtureHostBundleID: String? {
+        guard let raw = ProcessInfo.processInfo.environment["UI_TEST_HOST_BUNDLE_ID"]?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+            !raw.isEmpty else { return nil }
+        return raw
+    }
+
+    private func stagedFixtureHostApplication() -> XCUIApplication {
+        guard let bundleID = stagedFixtureHostBundleID else { return XCUIApplication() }
+        return XCUIApplication(bundleIdentifier: bundleID)
+    }
+
     override func setUpWithError() throws {
         // Put setup code here. This method is called before the invocation of each test method in the class.
 
@@ -134,6 +156,9 @@ final class TaptionUITests: XCTestCase {
         continueAfterFailure = false
 
         XCUIApplication().terminate()
+        if let stagedFixtureHostBundleID {
+            XCUIApplication(bundleIdentifier: stagedFixtureHostBundleID).terminate()
+        }
 
         // In UI tests it’s important to set the initial state - such as interface orientation - required for your tests before they run. The setUp method is a good place to do this.
         XCUIDevice.shared.orientation = name.contains("testPortrait") ? .portrait : .landscapeLeft
@@ -226,7 +251,7 @@ final class TaptionUITests: XCTestCase {
     private func launchAppWithStagedBetaDeviceFixture(
         extraEnvironment: [String: String] = [:]
     ) -> XCUIApplication {
-        let app = XCUIApplication()
+        let app = stagedFixtureHostApplication()
         currentDiagnosticsRootURL = nil
         app.launchEnvironment["TAPTION_XCUI_EDITOR_HOST"] = "1"
         app.launchEnvironment["AISS_DEBUG_PREMIUM_OVERRIDE"] = "premium"
@@ -272,7 +297,7 @@ final class TaptionUITests: XCTestCase {
     private func launchAppWithStagedTouchKeyboardFixture(
         extraEnvironment: [String: String] = [:]
     ) -> XCUIApplication {
-        let app = XCUIApplication()
+        let app = stagedFixtureHostApplication()
         currentDiagnosticsRootURL = nil
         app.launchEnvironment["TAPTION_XCUI_EDITOR_HOST"] = "1"
         let mediaFilename = physicalDeviceStagedEnvironmentValue(
@@ -326,7 +351,7 @@ final class TaptionUITests: XCTestCase {
     private func launchAppWithStagedTrackpadFixture(
         extraEnvironment: [String: String] = [:]
     ) -> XCUIApplication {
-        let app = XCUIApplication()
+        let app = stagedFixtureHostApplication()
         currentDiagnosticsRootURL = nil
         app.launchEnvironment["TAPTION_XCUI_EDITOR_HOST"] = "1"
         let mediaFilename = physicalDeviceStagedEnvironmentValue(
@@ -4321,6 +4346,11 @@ final class TaptionUITests: XCTestCase {
             volumeSlider.frame.minY,
             "Video info button should stay in the upper-right player area: info=\(infoContainer.frame) slider=\(volumeSlider.frame)"
         )
+        // UIUX022A01 S1: centre tap is the regression guard. The rail is 524 pt
+        // wide and the label hugs its trailing edge, so this tap only lands on
+        // the button when `VideoSourceStatusView` declares the full rail as its
+        // content shape. Confirmed on iPad: centre failed before the fix,
+        // right-edge (dx 0.95) passed — i.e. the centre used to be dead space.
         infoButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
 
         let infoPopup = app.descendants(matching: .any)["popup.video.info"]

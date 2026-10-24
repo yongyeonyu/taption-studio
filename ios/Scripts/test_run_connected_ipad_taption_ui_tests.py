@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import json
 import importlib.util
+import argparse
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -477,6 +479,175 @@ class ConnectedIPadTaptionUITestRunnerTests(unittest.TestCase):
         )
         self.assertTrue(payload["host_automation_preflight"]["should_run_xcodebuild"])
         self.assertIn("xcodebuild", payload["command"])
+
+
+class RestrictedHostOverrideTests(unittest.TestCase):
+    """The two overrides exist only for hosts that cannot do the default thing.
+
+    Both must be absent unless their environment variable asks for them, so a
+    normal run keeps network resolution and keeps the compiler sandboxing its
+    macro plugin server.
+    """
+
+    def call_with(self, **env: str) -> list[str]:
+        saved = {key: os.environ.get(key) for key in
+                 ("TAPTION_SWIFTPM_CACHE_DIR", "TAPTION_DISABLE_NESTED_SANDBOX")}
+        try:
+            for key in saved:
+                os.environ.pop(key, None)
+            os.environ.update(env)
+            return RUNNER.build_environment_overrides()
+        finally:
+            for key, value in saved.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
+
+    def test_no_overrides_by_default(self) -> None:
+        self.assertEqual(self.call_with(), [])
+
+    def test_blank_cache_dir_is_not_an_override(self) -> None:
+        self.assertEqual(self.call_with(TAPTION_SWIFTPM_CACHE_DIR="   "), [])
+
+    def test_cache_dir_becomes_cloned_source_packages(self) -> None:
+        self.assertEqual(
+            self.call_with(TAPTION_SWIFTPM_CACHE_DIR="/tmp/cache"),
+            ["-clonedSourcePackagesDirPath", "/tmp/cache"],
+        )
+
+    def test_nested_sandbox_flag_requires_the_literal_one(self) -> None:
+        self.assertEqual(self.call_with(TAPTION_DISABLE_NESTED_SANDBOX="0"), [])
+        self.assertEqual(self.call_with(TAPTION_DISABLE_NESTED_SANDBOX="yes"), [])
+
+    def test_nested_sandbox_flag_disables_both_sandboxes(self) -> None:
+        # Macro expansion runs inside sandbox-exec, and User Script Sandboxing
+        # wraps script phases in it too. Disabling only one leaves the other
+        # failing with the same "Operation not permitted".
+        self.assertEqual(
+            self.call_with(TAPTION_DISABLE_NESTED_SANDBOX="1"),
+            [
+                "OTHER_SWIFT_FLAGS=$(inherited) -disable-sandbox",
+                "ENABLE_USER_SCRIPT_SANDBOXING=NO",
+            ],
+        )
+
+    def test_overrides_land_in_the_xcodebuild_command(self) -> None:
+        saved = {key: os.environ.get(key) for key in
+                 ("TAPTION_SWIFTPM_CACHE_DIR", "TAPTION_DISABLE_NESTED_SANDBOX")}
+        try:
+            os.environ["TAPTION_SWIFTPM_CACHE_DIR"] = "/tmp/cache"
+            os.environ["TAPTION_DISABLE_NESTED_SANDBOX"] = "1"
+            args = argparse.Namespace(
+                scheme="TaptionPhysicalUITests",
+                configuration="Debug",
+                derived_data_path=None,
+                result_bundle_path=None,
+                test_filter=["TaptionUITests/BatchCaptionQueuePhysicalDeviceUITests"],
+                skip_test_filter=[],
+            )
+            command = RUNNER.build_xcodebuild_command(
+                Path("/repo/ios"), args, Path("/repo/ios/build/report"), "HARDWARE-IPAD-UDID"
+            )
+        finally:
+            for key, value in saved.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
+
+        self.assertIn("-clonedSourcePackagesDirPath", command)
+        self.assertIn("/tmp/cache", command)
+        self.assertIn("ENABLE_USER_SCRIPT_SANDBOXING=NO", command)
+        self.assertIn("OTHER_SWIFT_FLAGS=$(inherited) -disable-sandbox", command)
+        # The overrides must not displace the test selection or the destination.
+        self.assertIn(
+            "-only-testing:TaptionUITests/BatchCaptionQueuePhysicalDeviceUITests", command
+        )
+        self.assertIn("platform=iOS,id=HARDWARE-IPAD-UDID", command)
+
+
+class ClassFilterSummaryTests(unittest.TestCase):
+    """A class filter must not be reported as 'unknown'.
+
+    The lane scripts pass ``Target/Class`` (no method), which is what the queue
+    device runner uses. Before this was fixed the log said the test passed while
+    the summary said ``unknown``, and ``aggregate`` therefore failed the run with
+    ``passed=0 failed=0 skipped=0 unknown=1`` — a passing run reported as FAIL.
+    """
+
+    LOG = "\n".join([
+        "Test Suite 'BatchCaptionQueuePhysicalDeviceUITests' started at 2026-10-24 17:15:54.260.",
+        "Test Case '-[TaptionUITests.BatchCaptionQueuePhysicalDeviceUITests "
+        "testStagedQueueRowsKeepFirstAndLastBoundariesOnDevice]' passed (41.506 seconds).",
+        "Test Case '-[TaptionUITests.BatchCaptionQueuePhysicalDeviceUITests testSomethingElse]' "
+        "skipped (0.001 seconds).",
+        "Test Case '-[TaptionUITests.OtherUITests testUnrelated]' passed (1.0 seconds).",
+    ])
+
+    def test_class_filter_resolves_to_its_methods(self) -> None:
+        summary = RUNNER.summarize_test_results(
+            self.LOG, ["TaptionUITests/BatchCaptionQueuePhysicalDeviceUITests"]
+        )
+        self.assertEqual(summary["counts"], {"passed": 1, "failed": 0, "skipped": 0, "unknown": 0})
+        self.assertEqual(summary["per_test"][0]["outcome"], "passed")
+        self.assertEqual(
+            summary["per_test"][0]["matched_methods"],
+            [
+                {"method": "testSomethingElse", "outcome": "skipped"},
+                {
+                    "method": "testStagedQueueRowsKeepFirstAndLastBoundariesOnDevice",
+                    "outcome": "passed",
+                },
+            ],
+        )
+
+    def test_skip_stays_visible_in_the_breakdown(self) -> None:
+        # Folding pass+skip into "passed" is only acceptable because the skip is
+        # still recorded. If this assertion ever drops, the fold becomes a lie.
+        summary = RUNNER.summarize_test_results(
+            self.LOG, ["TaptionUITests/BatchCaptionQueuePhysicalDeviceUITests"]
+        )
+        outcomes = {m["method"]: m["outcome"] for m in summary["per_test"][0]["matched_methods"]}
+        self.assertEqual(outcomes["testSomethingElse"], "skipped")
+
+    def test_a_failing_method_fails_the_class(self) -> None:
+        log = self.LOG + (
+            "\nTest Case '-[TaptionUITests.BatchCaptionQueuePhysicalDeviceUITests testBoom]' "
+            "failed (0.5 seconds)."
+        )
+        summary = RUNNER.summarize_test_results(
+            log, ["TaptionUITests/BatchCaptionQueuePhysicalDeviceUITests"]
+        )
+        self.assertEqual(summary["per_test"][0]["outcome"], "failed")
+
+    def test_method_filter_still_matches_exactly(self) -> None:
+        summary = RUNNER.summarize_test_results(
+            self.LOG,
+            [
+                "TaptionUITests/BatchCaptionQueuePhysicalDeviceUITests/"
+                "testStagedQueueRowsKeepFirstAndLastBoundariesOnDevice"
+            ],
+        )
+        self.assertEqual(summary["counts"]["passed"], 1)
+        self.assertEqual(summary["counts"]["unknown"], 0)
+
+    def test_a_class_with_no_matching_lines_is_still_unknown(self) -> None:
+        # The honesty rule survives the fix: no log evidence, no pass.
+        summary = RUNNER.summarize_test_results(
+            self.LOG, ["TaptionUITests/NeverRanUITests"]
+        )
+        self.assertEqual(summary["counts"], {"passed": 0, "failed": 0, "skipped": 0, "unknown": 1})
+        self.assertEqual(summary["per_test"][0]["matched_methods"], [])
+
+    def test_class_filter_makes_xcodebuild_outcome_report_executed_tests(self) -> None:
+        summary = RUNNER.summarize_test_results(
+            self.LOG, ["TaptionUITests/BatchCaptionQueuePhysicalDeviceUITests"]
+        )
+        outcome = RUNNER.classify_xcodebuild_outcome(0, self.LOG, summary)
+        self.assertTrue(outcome["requested_tests_executed"])
+        self.assertEqual(outcome["executed_test_count"], 1)
+        self.assertEqual(outcome["product_verdict"], "passed")
 
 
 if __name__ == "__main__":

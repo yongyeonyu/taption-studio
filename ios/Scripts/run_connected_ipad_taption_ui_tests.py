@@ -446,6 +446,7 @@ def build_xcodebuild_command(
         "-resultBundlePath",
         str(result_bundle),
     ]
+    command.extend(build_environment_overrides())
     for test_filter in args.test_filter:
         command.append(f"-only-testing:{test_filter}")
     for test_filter in args.skip_test_filter:
@@ -453,31 +454,111 @@ def build_xcodebuild_command(
     return command
 
 
+def build_environment_overrides() -> list[str]:
+    """Build-setting overrides that only a restricted host needs.
+
+    Both are OFF by default: a normal `xcodebuild` from Terminal resolves
+    packages over the network and lets the compiler sandbox its macro plugin
+    server, and neither should be weakened just because this harness exists.
+
+    1. ``TAPTION_SWIFTPM_CACHE_DIR`` — point ``-clonedSourcePackagesDirPath``
+       at an already-populated ``SourcePackages`` tree. A fresh derived data
+       path otherwise has to clone 18 remote packages, and on a host without
+       outbound network that fails as the unhelpful
+       ``Could not resolve package dependencies``.
+    2. ``TAPTION_DISABLE_NESTED_SANDBOX=1`` — the compiler runs macro
+       expansion inside ``sandbox-exec``, and the Xcode "User Script
+       Sandboxing" setting wraps script phases in it too. When the *outer*
+       environment already denies ``sandbox_apply`` (a CI/agent sandbox), both
+       fail with ``sandbox-exec: sandbox_apply: Operation not permitted``,
+       which surfaces as the misleading
+       ``external macro implementation type 'SwiftMacros.TaskLocalMacro' could
+       not be found … produced malformed response``. Neither flag is needed on
+       an unrestricted host.
+    """
+    overrides: list[str] = []
+    cache_dir = os.environ.get("TAPTION_SWIFTPM_CACHE_DIR", "").strip()
+    if cache_dir:
+        overrides.extend(["-clonedSourcePackagesDirPath", cache_dir])
+    if os.environ.get("TAPTION_DISABLE_NESTED_SANDBOX", "") == "1":
+        overrides.append("OTHER_SWIFT_FLAGS=$(inherited) -disable-sandbox")
+        overrides.append("ENABLE_USER_SCRIPT_SANDBOXING=NO")
+    return overrides
+
+
+
 def summarize_test_results(log_text: str, filters: list[str]) -> dict[str, Any]:
     """Parse per-test pass/fail from an xcodebuild log's 'Test Case' lines.
 
     Honest by construction: a test that never appears in the log is recorded as
     'unknown' (e.g. run skipped by preflight or no device), never as passed.
+
+    Filters come in two shapes and both must resolve, because the two disagree
+    about what the last path component means:
+
+    - ``Target/Class`` — a CLASS filter (the default for this repo's lane
+      scripts). xcodebuild still logs one ``Test Case`` line per method, so the
+      filter is satisfied by matching every method of that class. Keying the
+      outcomes by method name alone made a passing class filter report
+      ``unknown``: the log said ``test Case '… testStagedQueueRows…' passed``
+      while the summary looked for a *method* named
+      ``BatchCaptionQueuePhysicalDeviceUITests`` and found none.
+    - ``Target/Class/method`` — a METHOD filter, matched exactly.
     """
-    outcomes: dict[str, str] = {}
+    # (class, method) -> verb. Class is the receiver's last dotted component,
+    # so `TaptionUITests.BatchCaptionQueuePhysicalDeviceUITests` becomes
+    # `BatchCaptionQueuePhysicalDeviceUITests` and lines up with a class filter.
+    outcomes: dict[tuple[str, str], str] = {}
     for line in log_text.splitlines():
         stripped = line.strip()
         if not stripped.startswith("Test Case '") or "[" not in stripped or "]" not in stripped:
             continue
         # Example: Test Case '-[TaptionUITests.TaptionUITests testFoo]' passed (1.2 seconds).
         inner = stripped[stripped.index("[") + 1 : stripped.index("]")]
-        method = inner.split(" ")[-1]
+        parts = inner.split(" ")
+        if len(parts) < 2:
+            continue
+        method = parts[-1]
+        class_name = parts[-2].split(".")[-1]
         for verb in ("passed", "failed", "skipped"):
             if f"' {verb}" in stripped:
-                outcomes[method] = verb
+                outcomes[(class_name, method)] = verb
                 break
     counts = {"passed": 0, "failed": 0, "skipped": 0, "unknown": 0}
     per_test = []
     for flt in filters:
-        method = flt.split("/")[-1]
-        outcome = outcomes.get(method, "unknown")
+        segments = [segment for segment in flt.split("/") if segment]
+        if len(segments) >= 3:
+            class_name, method = segments[-2], segments[-1]
+            matched = [(method, outcomes[(class_name, method)])] if (
+                class_name, method
+            ) in outcomes else []
+        else:
+            class_name = segments[-1] if segments else flt
+            matched = sorted(
+                (name, verb) for (owner, name), verb in outcomes.items() if owner == class_name
+            )
+        # A class filter is one row in the report, so its methods have to be
+        # folded into one verb. Failures win, then passes, then skips: a class
+        # that both passed and skipped something is reported as passed, and the
+        # `matched_methods` breakdown below keeps the skip visible rather than
+        # letting the fold hide it.
+        verbs = [verb for _, verb in matched]
+        if "failed" in verbs:
+            outcome = "failed"
+        elif "passed" in verbs:
+            outcome = "passed"
+        elif "skipped" in verbs:
+            outcome = "skipped"
+        else:
+            outcome = "unknown"
         counts[outcome] += 1
-        per_test.append({"filter": flt, "method": method, "outcome": outcome})
+        per_test.append({
+            "filter": flt,
+            "method": class_name if len(segments) < 3 else f"{class_name}/{segments[-1]}",
+            "outcome": outcome,
+            "matched_methods": [{"method": name, "outcome": verb} for name, verb in matched],
+        })
     return {"counts": counts, "per_test": per_test}
 
 
