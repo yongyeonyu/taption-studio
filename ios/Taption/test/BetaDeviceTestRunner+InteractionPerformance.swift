@@ -652,7 +652,16 @@ extension ContentViewModel {
         let projectLoadTierB = projectLoadProbe.stop()
         let sourceSubtitleCount = subtitles.filter { !$0.isGap }.count
         let subtitleCountPassed = prepared.usedPairedSubtitle && sourceSubtitleCount == 1_000
-        let refreshRatePassed = UIScreen.main.maximumFramesPerSecond >= 120
+        // Decision (2026-10-24, Q3 = A): "240 Hz" is a per-frame *time* budget,
+        // not a cadence claim. The three budgets below are the verifiable
+        // figures; the panel refresh rate is hardware context only. This gate
+        // keeps its original value — it asserts the panel is fast enough for the
+        // measurement to be meaningful, never that a cadence was reached.
+        let displayRefreshHz = UIScreen.main.maximumFramesPerSecond
+        let hardwareRefreshContextPassed = displayRefreshHz >= 120
+        let frameBudgetMS = InteractionFrameBudgetPolicy.budgetMilliseconds()
+        let displayFrameBudgetMS = InteractionFrameBudgetPolicy.visiblePresentationMilliseconds
+        let stallBudgetMS = InteractionFrameBudgetPolicy.stallMilliseconds
         let viewportWindowingEnabled = EditorViewportWindowingFeature.isEnabled
 
         var startedFields = betaDeviceTestFields(configuration: configuration)
@@ -662,7 +671,12 @@ extension ContentViewModel {
             "subtitle_count": .int(sourceSubtitleCount),
             "expected_subtitle_count": .int(1_000),
             "waveform_settled": .bool(waveformSettled),
-            "maximum_frames_per_second": .int(UIScreen.main.maximumFramesPerSecond),
+            "maximum_frames_per_second": .int(displayRefreshHz),
+            "frame_budget_target_hz": .int(InteractionFrameBudgetPolicy.targetRefreshHz),
+            "frame_budget_ms": .double(frameBudgetMS),
+            "display_frame_budget_ms": .double(displayFrameBudgetMS),
+            "stall_budget_ms": .double(stallBudgetMS),
+            "frame_budget_source": .string(InteractionFrameBudgetPolicy.budgetSource()),
             "editor_viewport_windowing_enabled": .bool(viewportWindowingEnabled),
             "stage": .string("started")
         ]) { _, new in new }
@@ -671,12 +685,14 @@ extension ContentViewModel {
 
         logBetaDeviceTestAssertion(
             "interaction_performance_fixture",
-            passed: subtitleCountPassed && refreshRatePassed,
+            passed: subtitleCountPassed && hardwareRefreshContextPassed,
             fields: [
                 "paired_subtitle_used": .bool(prepared.usedPairedSubtitle),
                 "subtitle_count": .int(sourceSubtitleCount),
                 "duration_sec": .double(videoState.duration),
-                "maximum_frames_per_second": .int(UIScreen.main.maximumFramesPerSecond),
+                "maximum_frames_per_second": .int(displayRefreshHz),
+                "frame_budget_ms": .double(frameBudgetMS),
+                "display_frame_budget_ms": .double(displayFrameBudgetMS),
                 "waveform_settled": .bool(waveformSettled)
             ],
             proofLogger: proofLogger
@@ -1250,7 +1266,7 @@ extension ContentViewModel {
             probeSource: "beta_device_test.performance_settle"
         )
         let assertionFailureCount = (subtitleCountPassed ? 0 : 1)
-            + (refreshRatePassed ? 0 : 1)
+            + (hardwareRefreshContextPassed ? 0 : 1)
             + zoomFailureCount
             + triangleInteractionFailureCount
             + acceptanceFailureCount
