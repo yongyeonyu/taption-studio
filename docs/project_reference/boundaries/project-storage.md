@@ -143,7 +143,7 @@ FINALiER package, project settings, Files-visible storage, temp/cache routing, q
 ## Project format package boundary (`PL8R4M2Q7V`)
 
 - The package is **not owned by this repository**. It lives at
-  `~/Documents/finalier-kit` (product `FinalierProjectFormatKit`, tag `01.02.00`)
+  `~/Documents/finalier-kit` (product `FinalierProjectFormatKit`, tag `01.03.00`)
   because BOKKI Editor consumes the same code. `ios/Packages/FinalierProjectFormatKit`
   is a git-tracked **symlink** to `../../../finalier-kit`, so Xcode keeps one
   local package reference, the dependency catalog keeps one source of truth, and
@@ -165,8 +165,10 @@ FINALiER package, project settings, Files-visible storage, temp/cache routing, q
   is admitted only for deterministic project-asset SHA-256 validation. It owns no
   app models, project stores or security-scoped URL owners. It does not create a
   second project model or change `.finalier` package authority.
-- Focused proof is the kit's own `FinalierProjectFormatKitTests` (59 tests,
-  including the `FinalierFormatContractTests` drift canaries) plus the existing
+- Focused proof is the kit's own `FinalierProjectFormatKitTests` (72 tests,
+  including the `FinalierFormatContractTests` drift canaries, the
+  `FinalierTimelineMappingTests` mapping/geometry cases and the
+  `FinalierSettingsContractTests` key contract) plus the existing
   `FinalierProjectStoreTests` and `LocalAISSProjectStoreRenameDuplicateTests`.
   Xcode linkage, dependency-catalog reconciliation and an app compile prove the
   adapter boundary separately from package round-trip behavior.
@@ -176,9 +178,19 @@ FINALiER package, project settings, Files-visible storage, temp/cache routing, q
   |---|---|---|
   | S1 | generation format tag `finalier.generation/1` | kit (`FinalierFormatContractTests`) |
   | S2 | root-hash blob line | kit |
-  | S3 | `settings.json` key set | **app** (`FinalierSettingsSeamTests`) — the kit treats `settings` as opaque; promoting the DTO is Q7 |
+  | S3 | `settings.json` key set | kit owns the 11 keys (`FinalierSettingsKeys`, `FinalierSettingsContract`); each app owns the values and still pins its own `CodingKeys` and real published bytes (`FinalierSettingsSeamTests`) |
   | S4 | translations payload hash | kit (matches BOKKI's hardcoded `aec980e0…4170`) |
   | S5 | canonical file set | kit |
+
+- The kit also owns the **deleted-clip display mapping**
+  (`FinalierTimelineMapping`, `FinalierTimelineGeometry`, since `01.03.00`): kept
+  ranges, compressed display duration, whole↔display projection and the
+  x↔seconds geometry. It is not a format seam — none of it is persisted — but it
+  is the one place the two apps must agree, because a hidden clip changes what a
+  pixel means. FINALiER does not call it yet (it has no hidden-clip mode); BOKKI
+  does, and keeps the old names as typealiases in `TimelineInteraction.swift`
+  because `App/` is not a SwiftPM target and a rename there would compile
+  unchecked.
 
 - **Reference form is B1 today, B2 later.** B1 (current) is the workspace-internal
   symlink: the sibling repository must sit next to this one. B2 is a remote
@@ -186,7 +198,7 @@ FINALiER package, project settings, Files-visible storage, temp/cache routing, q
   side-by-side checkout requirement. The migration is a pbxproj-only change —
   replace the `XCLocalSwiftPackageReference` for `Packages/FinalierProjectFormatKit`
   with an `XCRemoteSwiftPackageReference` at the kit's remote URL pinned to a
-  `01.02.00`-style tag, delete the symlink, then re-run
+  `01.03.00`-style tag, delete the symlink, then re-run
   `build_dependency_version_catalog.py write`. No Swift source changes, because
   the product names are already the shipping names.
 
@@ -302,6 +314,17 @@ FINALiER package, project settings, Files-visible storage, temp/cache routing, q
   settings, edit environment, canvas, browser memo), `translations.json`,
   `media.json`. Frame records are canonical; no float seconds, no FCPXML or SRT
   parse on open (the former frame-sidecar fast path becomes the only path).
+- `timeline.json` schema is `finalier.timeline.v2`; `readableSchemas` is
+  `{v1, v2}`. v2 adds one optional clip key, `is_deleted`. A v1 file has no such
+  key and decodes as "nothing was deleted", so the bump is a read/write pair, not
+  a replacement — safe to ship before the sibling app writes v2. Nothing writes
+  `true` yet: the editor's delete still removes the clip and BOKKI's export still
+  filters deleted clips, so the flag is carried, not produced
+  (`FEAT-027`). Proof: `FinalierDeletedClipModelTests` covers six layers
+  separately because each fails silently on its own — the wire key, a record
+  without the key, a deleted clip round trip, the mapped clip, a clip saved
+  before the flag existed, the record builder — plus one real publish→open.
+  `FinalierSettingsSeamTests` pins the two schema literals and the readable set.
 - Analysis assets are blobs referenced from `generation.json`: speech timeline
   analysis, recognition baseline, VAD (`waveform-vad.tpwvad`), speaker
   recognition and `Speakers` voice profiles, source subtitles and structure

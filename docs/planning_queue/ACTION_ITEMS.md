@@ -726,6 +726,28 @@ unless the owner explicitly changes priority. Every new feature must first satis
   identity verification, consent withdrawal, ownership, output rights,
   moderation, revocation, biometric-data handling and App Store policy review.
 
+### FEAT-027 — Preserve deleted clips and share one hidden-clip view
+
+- The format half is shipped: `timeline.json` is `finalier.timeline.v2`, a clip
+  carries an optional `is_deleted`, and the v1 reader treats the missing key as
+  "not deleted"
+  (`docs/project_reference/boundaries/project-storage.md`, `FEAT-027` proof
+  `FinalierDeletedClipModelTests`). The display half is shipped in the kit as
+  `FinalierTimelineMapping`/`FinalierTimelineGeometry`.
+- Remaining, in this app: delete must mark a clip `is_deleted` instead of
+  removing it, the editor must render through the kit mapping so a hidden clip
+  stops occupying display width, and Save/Open must round-trip the flag. This is
+  the BOKKI Editor algorithm applied unchanged — do not write a second one.
+- Remaining, in BOKKI Editor: `FinalierExport` must write `is_deleted: true`
+  instead of filtering deleted clips out, and `FinalierImport` must read the flag
+  instead of dropping it. Until both sides do this, a v2 file containing deleted
+  clips would resurrect them on import; nothing writes `true` today, which is why
+  the gap is currently harmless rather than latent.
+- Acceptance: one project with a deleted clip publishes, opens in the sibling
+  app, shows the same display duration and the same visible frames in both, and
+  survives a delete → save → reopen → undo cycle on a physical device. Frame
+  identity of the surviving clips is the contract; total display width is not.
+
 ## Experiment
 
 ### EXP-001 — Opt-in speech-detail timeline visualization

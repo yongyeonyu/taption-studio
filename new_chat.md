@@ -1,55 +1,126 @@
 # 새 채팅에서 이어갈 요청
 
-Taption Studio 작업을 `/Users/u_mo_c/Documents/taption studio`에서 이어서 진행해 주세요.
+FINALiER(iOS, `/Users/u_mo_c/Documents/taption studio`, main) 작업을 이어간다.
+모든 대답은 한국어, 애매한 것은 전부 객관식(AskUserQuestion)으로 묻는다.
 
-먼저 `git status --short --branch`, HEAD, 원격 main과 현재 앱 버전을 확인하고,
-`AGENTS.md`와 `.agents/skills/taption-resume-work/SKILL.md`를 따르세요.
-이 프롬프트의 요약보다 현재 파일과 이번 채팅에서 확인한 사실을 우선하세요.
+먼저 읽어라: `AGENTS.md`, `.agents/skills/taption-resume-work/SKILL.md`,
+`docs/README.md`(문서 소유권 표 — 문서마다 목적 하나),
+`docs/planning_queue/ACTION_ITEMS.md`(지속 미완료 목록이 정본),
+`ios/Reports/DECISIONS/OPEN_QUESTIONS_2026-10-24.md`(Q1–Q15 결정 기록과 각 항목의
+"아직 남은 것"). 마지막 파일은 `ios/Reports/` 가 gitignore(`**/Reports/`)라
+**로컬에만** 있다 — 신선한 클론에는 없으니 없으면 그 사실을 보고하고 진행한다.
 
-후속 정리 `CLN015S500`에서 빌드 가능한 프로젝트를 유지하며 비활성 산출물
-약 29.17GiB를 삭제했습니다. 소스·필수 설정/리소스·개발 문서·판정/해시 근거는
-보존했고, archive/IPA/xcresult·원시 로그·검증 미디어·보존 복사본·전용 빌드
-캐시는 삭제됐을 수 있습니다. `test.md`와 `ios/Reports/CLN015S500/`의 삭제
-목록을 확인하세요. 다음 빌드는 의존성 재다운로드와 전체 컴파일을 예상해야 하며
-과거 증분 캐시 재사용 전제를 적용하지 마세요. 테스트 전용 시뮬레이터의 Taption
-앱/데이터도 제거했습니다. CoreDeviceService가 열고 있던 로그 25개만 정리
-미완료로 남겼으며, 해당 서비스나 다른 작업을 종료하지 말고 비활성 여부를 먼저
-확인하세요. 정리 기록의 미커밋 문서 변경 3개도 보존하세요.
+상태(2026-10-25 새벽): main = `2a3e6f81a`, 워크트리 클린, 원격 동기.
+앱 `AppVersion.current = "00.03.47"`, `CURRENT_PROJECT_VERSION = 353`.
+이번 세션 커밋: `bc45cfced`(kit 리네임·채택) → `0895c65cd`(S3 seam 고정) →
+`40c3b56f6`(샌드박스 근거 경계) → `2a3e6f81a`(kit 01.03.00 + timeline v2).
 
-직전 작업은 `RFL015T499`입니다. 파일 변경 감지·안정된 스트리밍 해시·출력
-해시 메모·경로 검증·복구 로그 읽기 상한·대기열 상태/재시도·진행률·체크포인트
-해시의 상위 10개 개선을 기존 `TaptionFileSupportKit`과 `TaptionCoreEngine`으로
-분리하고 앱 연결을 수정했습니다. 이전 `REM015N498` 파형 캐시 수정도 포함합니다.
-프로젝트 저장 형식과 원본 FPS/자막/편집 의미는 유지합니다.
+**세 저장소가 서로를 참조한다.** 하나만 보면 "왜 빌드가 깨지는지" 알 수 없다.
 
-최신 결과는 `test.md`의 `RFL015T499`,
-`ios/Reports/RFL015T499/result.md`, `ios/Reports/RFL015T499/delivery-verdict.json`을 대조하세요.
-`AppVersion.swift`와 활성 릴리스 노트가 버전 정본입니다. 후보 소스 전체 SHA는
-`ios/Reports/RFL015T499/candidate-commit.json`을 읽고, 후속 문서 커밋 SHA를
-설치 앱의 SHA로 표시하지 마세요. 배포 기록이 없으면 완료로 추정하지 마세요.
+| 저장소 | 위치 | 상태 |
+|---|---|---|
+| FINALiER | `~/Documents/taption studio` | `2a3e6f81a`, 클린 |
+| finalier-kit | `~/Documents/finalier-kit` | `74d5e9d`, 태그 **`01.03.00`**, 클린 |
+| BOKKI Editor | `~/Documents/BOKKI Editor` | `e9a7816` (이번 작업은 `809d53f`) |
 
-`temp.md`와 `test.md`를 대조해 남은 수용 조건 중 원격으로 실제 가능한 항목부터
-선정하고, 선정 이유를 짧게 알린 뒤 구현·검증을 진행해 주세요. 기존 91개 요청은
-실기기·입력·청취·원본/외부 제공자 등 남은 조건이 있어 유지한 목록입니다.
-같은 소스와 조건의 통과 검사는 재사용하고, 관련 owner가 변경됐으면 영향 검사를
-선정하세요. 모든 수용 조건이 입증된 항목만 temp.md에서 제거하고 test.md에
-정확 selector, 후보 SHA, 기기, 실제 실행 수, 근거와 제한을 남겨 주세요.
+`ios/Packages/FinalierProjectFormatKit` 은 `../../../finalier-kit` 로 가는
+**git-tracked 심볼릭 링크**(mode `120000`)다. 형식을 고치는 일은 `ios/` 안의 파일을
+고치는 일이 아니다 — kit 저장소를 고치고 태그를 자른다. 그 체크아웃이 옆에 없으면
+이 저장소는 패키지를 해석하지 못한다. 의존성 카탈로그(`DependencyVersions.json`,
+`finalierprojectformatkit` = `01.03.00`)는 `ios/Packages/*/Package.swift` 만
+스캔하기 때문에 심볼릭 링크 형태를 유지해야 한다.
 
-실기기 UI/동작은 Device Hub가 기본입니다. 직전에는 화면은 보였지만 자동 입력과
-대표님 직접 클릭 모두 기기에 전달되지 않았습니다. 연결 상태가 바뀌었는지 먼저
-확인하고, 같은 실패를 반복하지 말고 단위 검사·시뮬레이터·파일 대조로 가능한
-범위를 진행하세요. 빌드, 설치, 버전/SHA readback, 실제 동작, TestFlight 서버
-처리·Internal 그룹 가시성, TestFlight 클라이언트 다운로드는 각각 보고하세요.
-실제 SD, 외부 키보드, 직접 청취·손가락/트랙패드 판단은 대체 증거로 닫지 마세요.
+검증된 명령(이 환경에서 실제로 통과한 것만):
 
-큐 출력은 전체 큐를 원본별로 저장하고, 영상 3종 다중 선택과 SRT 기본 저장을
-유지하세요. 폐기된 개별/통합 메뉴를 복원하지 마세요. 사용자 원본·프로젝트·설정,
-검증 근거와 다른 미커밋 변경을 보존하세요. Xcode 작업은 공용 owner-aware 잠금으로
-직렬 실행하세요. 전체 빌드는 사전 16GiB, 실행 중에는 8GiB 여유를 확보했습니다.
-이미 의존성을 컴파일한 증분 재시도는 예상 추가 공간을 확인해 사전 10GiB로
-진행했으며 실행 중 8GiB 중단 기준은 유지했습니다. 정리가 필요하면
-소유와 비활성을 확인한 재생성 가능 산출물만 삭제하세요.
+```bash
+# 앱 단위 테스트. 스킴은 Taption — "Taption Tests" 는 호스트 앱이라 test 액션이 없고 exit 66.
+xcodebuild test -project ios/Taption.xcodeproj -scheme Taption \
+  -destination 'platform=iOS Simulator,name=verify-local,OS=27.0' \
+  -derivedDataPath /tmp/taption-dd -disableAutomaticPackageResolution \
+  ENABLE_USER_SCRIPT_SANDBOXING=NO OTHER_SWIFT_FLAGS='$(inherited) -disable-sandbox'
 
-직전 요청의 main 커밋·푸시·TestFlight 배포가 끝났는지 기록을 먼저 확인하세요.
-완료된 배포를 중복 실행하지 마세요. 새 범위의 커밋·푸시·설치·업로드는 사용자의
-요청 범위에 맞춰 진행하며 공개 App Store 심사는 포함하지 않습니다.
+cd ~/Documents/finalier-kit && swift test --disable-sandbox          # 72개
+
+cd "/Users/u_mo_c/Documents/BOKKI Editor" && \
+xcodebuild test -scheme BOKKICore -destination 'platform=macOS' \
+  -derivedDataPath build/dd OTHER_SWIFT_FLAGS="-disable-sandbox"     # 146개
+```
+
+네 플래그는 장식이 아니다. 이유는
+`docs/quality_validation/VALIDATION.md` 의 "Nested sandbox"·"Sandboxed `xcodebuild`"
+절에 있다. 요약: 이 세션의 셸이 이미 샌드박스 안이라 (a) Xcode 의 run-script 단계가
+중첩 샌드박스로 죽고, (b) `~/Library/Developer/Xcode/DerivedData` 에 쓰지 못하고,
+(c) 네트워크가 없으면 패키지 해석에서 exit 74 로 죽는다. 셋 다 **소스 결함이 아니다.**
+Swift Testing 은 XCTest 요약과 따로 보고하므로 `Executed 0 tests` 줄은 정보가 아니다 —
+실제 결과는 뒤따르는 `✔ Test run with N tests in M suites passed` 다.
+
+완료(2026-10-24 밤): **kit `01.03.00`** — 두 곳에 있던 것을 하나로 합쳤다.
+`FinalierTimelineMapping`/`FinalierTimelineGeometry`(삭제 클립 표시 알고리즘)와
+`FinalierSettingsKeys`/`FinalierSettingsContract`/`FinalierSettingsBuilder`
+(`settings.json` 키 계약). 포맷 바이트는 하나도 바뀌지 않았다. 커밋 `74d5e9d`,
+주석 태그 `01.03.00`, 테스트 72개. `FinalierProjectFormatKitVersion.current` 와
+`FinalierProjectFormatKitTests.swift:185` 의 트립와이어가 같은 값을 고정한다.
+
+완료(2026-10-24 밤): **앱 timeline v2** — `timeline.json` 스키마가
+`finalier.timeline.v2`, 클립에 선택 키 `is_deleted`, `readableSchemas = {v1, v2}`.
+v1 파일은 키가 없고 "삭제된 것이 없음"으로 읽히므로 이 상향은 교체가 아니라 읽기/쓰기
+쌍이다 — 형제 앱이 v2를 쓰기 전에 내보내도 안전하다. `FinalierDeletedClipModelTests`
+6건이 층별로 나눠 덮는다(와이어 키 / 키 없는 레코드 / 삭제 클립 왕복 / 매핑된 클립 /
+플래그 이전에 저장된 클립 / 레코드 빌더) + 실제 publish→open 1건. 각 층은 혼자서는
+조용히 실패하기 때문에 한 테스트로 합치지 않았다.
+
+완료(2026-10-24 밤): **BOKKI kit 전환(7-1·7-2·7-3)** — BOKKI 의 `FinalierExport`/
+`FinalierImport` 가 kit 타입으로 패키지를 쓰고 열며, 자기 `FinalierCanonical`·`sha256`·
+`rootHash` 를 삭제했고, `FinalierTemplates` 는 값만 남았고, `TimelineMapping`/
+`TimelineGeometry` 는 typealias 다(`App/` 이 SwiftPM 타깃이 아니라 이름을 바꾸면
+컴파일 검사가 안 된다). 부작용 둘: BOKKI 최소 OS 가 **iOS 18 / macOS 15** 로 올라갔고
+(kit 매니페스트가 선언한다), `settings.json` 바이트가 `0.20000000000000001` →
+`0.2` 로 바뀌었다(같은 값, 다른 바이트 — kit 코덱이 정본). 엔진 146/146.
+
+바로 할 것(우선순위 순):
+
+1. **FEAT-027 생산자 쪽** — 지금 `is_deleted` 를 `true` 로 쓰는 앱이 없다. Taption
+   편집기의 삭제를 "제거"에서 "보존"으로 바꾸고 렌더/내보내기에서 kit 의
+   `FinalierTimelineMapping` 으로 숨긴다. BOKKI 는 `FinalierExport` 가 삭제 컷을
+   `is_deleted: true` 로 쓰고 `FinalierImport` 가 그 플래그를 읽어야 한다(지금은 무시
+   하므로 v2 파일을 가져오면 삭제 컷이 살아난다 — 아직 쓰는 앱이 없어 무해할 뿐이다).
+   두 앱에 알고리즘을 두 번 쓰지 않는다. 수용 조건은 `ACTION_ITEMS.md` FEAT-027.
+2. **B2 이행** — 심볼릭 링크를 원격 패키지 참조 + 태그 핀으로 바꾼다.
+   `XCLocalSwiftPackageReference` → `XCRemoteSwiftPackageReference`, 심볼릭 링크 삭제,
+   `build_dependency_version_catalog.py write` 재실행. Swift 소스 수정 0건(pbxproj 전용).
+   절차는 `docs/project_reference/boundaries/project-storage.md` 에 적혀 있다.
+   kit 이 더 흔들리지 않을 때 하는 편이 낫다.
+3. **Q13 후속 두 갈래** — (a) `3·5·7·9` 는 스케일 단계가 아니라 배지/라벨 패딩 패턴
+   이므로 컴포넌트 토큰으로 정의한다(32곳). (b) `4·8·12·16·20` 은 토큰이 이미 있는데
+   치환이 6개 파일에서 멈췄다(83곳 남음). 둘 다 값이 동일한 치환이므로 렌더링 불변
+   이 안전 속성이다.
+4. 그 밖의 이월 항목은 `docs/planning_queue/ACTION_ITEMS.md` 가 정본이다. 거기 없는
+   것은 이월 목록이 아니다 — 기억이나 옛 대화로 항목을 만들어내지 않는다.
+
+반드시 지킬 것:
+
+- **동결로 지표 개선 금지.** 측정 대상(프레임·서피스·큐)을 끄거나 desync 해서 숫자를
+  좋게 만들지 않는다. 개선 전후는 같은 리비전 베이스라인과만 비교한다.
+- 대표님이 "자러감 / 모든 권한 허용 / 순서대로 진행" 류로 위임하면 중간에 권한을 묻지
+  않는다. 승인이 필요한 항목만 빼고 실행 가능한 것을 한 번에 끝낸다. 다만 애매한
+  설계 선택은 객관식으로 묻는다.
+- **`git add -A` 금지.** 다른 세션이 같은 트리를 쓴다. 경로를 지정해 스테이징하고,
+  스테이징 전에 `git --no-pager diff --stat` 으로 내 것인지 확인한다. `Read` 도구가
+  수정 중인 파일에 대해 HEAD 내용을 돌려줄 수 있으므로 `git diff`·`awk` 로 교차 확인한다.
+- 셸 `grep` 이 빈 결과를 내는 것은 **부재의 근거가 아니다.** 이 환경에서 실제로
+  오진을 만들었다. 두 번째 리더(에디터 검색·`awk`·diff)로 확인한다.
+- `ios/Reports/` 는 gitignore 다. 근거·판정·결정 카탈로그는 커밋되지 않는다. 커밋에는
+  코드와 `docs/` 만 들어간다.
+- pre-commit 훅이 테스트 파일 삭제를 막는다(`scripts/hooks/pre-commit`,
+  `ALLOW_TEST_DELETION=1` 로만 우회). 우회하지 말고 원인을 고친다.
+- Xcode 빌드·테스트는 `ios/Scripts/build_lock.sh` 로 직렬화한다. 잠금을 bare mkdir 로
+  대체하지 않는다. Xcode 27 플래그(`SWIFT_VERSION=5`,
+  `-disable-sandbox -enable-experimental-feature Lifetimes -enable-bare-slash-regex`)를
+  유지한다. `SourcePackages`·`Package.resolved` 를 패치해 컴파일을 우회하지 않는다.
+- 실기기 설치·아카이브·TestFlight 업로드는 지시가 있을 때만. 트리거 문구
+  "테스트플라이트 연결해서 빌드업해" 는 `ios/Scripts/build_testflight.sh --authorized`
+  를 뜻한다. **`altool` 단계를 종료 코드로 판정하지 않는다 — 401 에서도 0 을 돌려준다.**
+  Issuer ID 는 바이트 그대로 쓴다.
+- 소스/빌드, 설치/readback, 이름 있는 테스트 실행, 실기기 관찰, App Store 상태는 각각
+  별개다. 앞 단계 통과로 뒤 단계를 추정하지 않는다.
+- 원본 미디어·사용자 프로젝트·설정·다른 세션의 미커밋 변경을 보존한다.

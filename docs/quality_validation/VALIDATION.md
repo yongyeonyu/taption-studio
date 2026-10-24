@@ -161,6 +161,45 @@ not a code defect and not a credential problem. Two ways out:
 Do not record such a failure as a product FAIL, and do not "fix" it by pinning
 an older dependency: the pinned version still uses `@TaskLocal`.
 
+### Sandboxed `xcodebuild`
+
+The same nesting breaks Xcode's own machinery, in three places that each look
+like a different defect:
+
+- **Run-script phases.** Xcode wraps `PBXShellScriptBuildPhase` in
+  `sandbox-exec`, which cannot nest, so `Generate Build Provenance` and the
+  localization hook fail with `sandbox_apply: Operation not permitted` and
+  `PhaseScriptExecution failed`. Pass `ENABLE_USER_SCRIPT_SANDBOXING=NO`. This
+  disables the sandbox around *our* scripts only; it does not weaken signing.
+- **DerivedData.** `xcodebuild` may fail to write
+  `~/Library/Developer/Xcode/DerivedData/.../info.plist` (`Operation not
+  permitted`, `Unable to write to info file`) even when the surrounding shell can
+  `touch` the same path. Pass `-derivedDataPath /tmp/<name>-dd`. This is a
+  harness workaround, not a project setting — never commit it into the pbxproj.
+- **Package resolution.** `-list` and builds fail with `Couldn't fetch updates
+  from remote repositories` (exit 74) when the session has no network. Pass
+  `-disableAutomaticPackageResolution`; the resolved state is already pinned by
+  `Package.resolved`.
+
+Two further traps are not sandbox-related but produce the same "the build is
+broken" reading:
+
+- the unit-test action belongs to scheme `Taption` (testable
+  `TaptionTests.xctest`). `Taption Tests` is a *host app* and is not configured
+  for the test action, so `-scheme "Taption Tests"` exits 66 with
+  `not currently configured for the test action`. That is a scheme fact, not a
+  test failure;
+- Swift Testing reports outside the XCTest summary. A `-only-testing` run prints
+  `Executed 0 tests` while the real result is the following
+  `✔ Test run with N tests in M suites passed`. Treat the `Executed 0` line as
+  uninformative whenever Swift Testing suites are in scope — the same rule as
+  the missing-parentheses selector above, from the other direction.
+
+A negative result from a tool that can silently return nothing is not evidence
+of absence. A shell search that finds no match in a file known to contain the
+pattern is a broken search; confirm with a second reader (the editor's search,
+`awk`, or a diff) before concluding that a change is missing.
+
 ### Simulator
 
 The simulator cannot prove physical touch, HEVC/device codec behavior or
