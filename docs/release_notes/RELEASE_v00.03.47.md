@@ -29,8 +29,9 @@
 
 - 352 배달 확인(2026-10-24): `altool` 업로드가 409 `ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE` / "bundle version must be higher than the previously uploaded version: '352'" 로 거부됐다. 이는 자격 증명이 **유효함**을 Apple 이 확인해 준 것이다(401 이 아니다). 352 는 대표님 확인(2026-10-22)대로 이미 배달된 빌드다.
 - 2026-10-24 아카이브(소스 `9dd9a7403`, 추적 변경 0): exit 0, IPA readback `com.taption.studio` 00.03.46 (352). 26분. 이 아카이브는 352 라벨이라 업로드되지 않았다.
-- 353: 이 노트 작성 시점에 아카이브·업로드 미실행. 결과는 업로드 후 이 절에 추가한다.
-- 실기기 설치·readback 없음.
+- 353 배달(2026-10-24, 소스 `0bcc3c9fa` 추적 변경 0): 아카이브 exit 0(36분) → IPA export exit 0 → IPA readback `com.taption.studio` 00.03.47 (353) → `altool` 업로드 수락. Apple 응답 `BUILD-STATUS: VALID`, `IMPORT-STATUS: VALID`, `DELIVERY-UUID 91638b18-b96e-44e6-ae3e-cc92c8129259`, `BUILD-AUDIENCE-TYPE: INTERNAL_ONLY`, `IS-ON-APP-STORE-CONNECT: true`, `APPLE-ID 6797375445`. 증적 `ios/Reports/TestFlight/00.03.47-353.json`.
+- 검증기 결함 1건을 같은 날 수정: 업로드 로그에서 "첫 번째 UUID"를 배달 ID 로 읽어 `CDUploads` 부기 ID 를 잡았고, `--build-status` 가 404 를 돌려주어 **배달된 빌드를 미검증으로 보고**했다. 이제 `DELIVERY-UUID` 를 이름으로 읽고 로그 자체의 상태 블록을 먼저 판정한다. `--verify-only` 로 재검증해 증적을 다시 썼다.
+- 실기기 설치·readback 없음. ASC 처리 완료·Internal 그룹 노출은 위 `IS-ON-APP-STORE-CONNECT: true` / `INTERNAL_ONLY` 까지만 확인했고, 테스터 화면 노출은 미확인.
 
 ## Candidate-specific unproved gates
 

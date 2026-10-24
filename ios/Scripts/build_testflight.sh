@@ -39,6 +39,7 @@ source "$SCRIPT_DIR/build_lock.sh"
 
 AUTHORIZED=0
 PREFLIGHT_ONLY=0
+VERIFY_ONLY=0
 SKIP_NETWORK=0
 SKIP_TREE=0
 
@@ -46,6 +47,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --authorized) AUTHORIZED=1; shift ;;
     --preflight-only) PREFLIGHT_ONLY=1; shift ;;
+    --verify-only) VERIFY_ONLY=1; shift ;;
     --skip-network) SKIP_NETWORK=1; shift ;;
     # Rehearsal only: lets the pipeline be exercised on a working tree that has
     # uncommitted edits. A real run must not use it — archive_testflight.sh
@@ -74,6 +76,103 @@ fi
 step() { printf '\n== %s\n' "$1"; }
 
 # --- 1. pre-flight ------------------------------------------------------------
+# Re-verifies an existing upload log and rewrites the evidence for the current
+# candidate. The log is immutable; only the verdict derived from it changes, so
+# this is how a delivery is re-checked after Apple finishes processing - or
+# after the verifier itself was fixed.
+run_verification_and_evidence() {
+# --- 4. verification ---------------------------------------------------------
+step "verify delivery"
+mkdir -p "$ASC_EVIDENCE_DIR"
+if "$SCRIPT_DIR/verify_testflight_upload.sh" --from-upload-log "$UPLOAD_LOG" --wait \
+     --evidence "/tmp/asc-verify.json"; then
+  VERIFY_OK=1
+else
+  VERIFY_OK=0
+fi
+
+# --- 5. evidence -------------------------------------------------------------
+step "evidence"
+"$ASC_PYTHON" - "$EVIDENCE_PATH" "$STARTED_AT" "$VERSION" "$BUILD" "$BUNDLE_ID" \
+  "$ISSUER_ID" "$KEY_ID" "$ARCHIVE_PATH" "$IPA_PATH" "$IPA_LINE" "$UPLOAD_LOG" \
+  "$VERIFY_OK" "$VERIFY_ONLY" <<'PY'
+import json, sys
+from datetime import datetime, timezone
+
+(path, started_at, version, build, bundle_id, issuer_id, key_id, archive_path,
+ ipa_path, ipa_line, upload_log, verify_ok, verify_only) = sys.argv[1:14]
+
+verification = {}
+try:
+    verification = json.load(open("/tmp/asc-verify.json", encoding="utf-8"))
+except Exception:
+    verification = {}
+
+payload = {
+    "version": version,
+    "build": build,
+    "bundleID": bundle_id,
+    "identity": {
+        "issuerID": issuer_id,
+        "keyID": key_id,
+        "note": "resolved from ios/Config/AppStoreConnect.json by appstoreconnect_config.py",
+    },
+    "startedAt": started_at,
+    "recordedAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+    "archive": {"path": archive_path, "ok": True},
+    "export": {"ipa": ipa_path, "readback": ipa_line, "ok": True},
+    "upload": {
+        "attempted": True,
+        "delivered": bool(verification.get("verdict") == "valid"),
+        "deliveryID": verification.get("deliveryID"),
+        "log": upload_log,
+    },
+    "verification": verification or {"verdict": "unavailable"},
+    "authorization": "explicit (--authorized)",
+}
+
+# A re-verification must not overwrite the build facts it did not observe. The
+# archive, the IPA readback and the original start time belong to the run that
+# produced them; only the verdict and the delivery id are re-derived here.
+if verify_only == "1":
+    try:
+        previous = json.load(open(path, encoding="utf-8"))
+    except Exception:
+        previous = {}
+    for key in ("archive", "export", "startedAt", "authorization"):
+        if previous.get(key):
+            payload[key] = previous[key]
+
+open(path, "w", encoding="utf-8").write(json.dumps(payload, indent=2, sort_keys=True) + "\n")
+print(f"wrote {path}")
+PY
+
+echo
+if [[ "$VERIFY_OK" == "1" ]]; then
+  echo "TestFlight delivery VERIFIED — $VERSION ($BUILD), $BUNDLE_ID"
+  exit 0
+fi
+echo "TestFlight delivery NOT verified — see $EVIDENCE_PATH" >&2
+exit "$ASC_EXIT_VERIFY"
+}
+
+# `--verify-only` needs no archive: it re-reads UPLOAD_LOG for the candidate the
+# project currently declares.
+if [[ "$VERIFY_ONLY" == "1" ]]; then
+  RESOLVED="$(asc_resolve)" || true
+  ISSUER_ID="$(asc_json_field "$RESOLVED" issuerID)"
+  KEY_ID="$(asc_json_field "$RESOLVED" keyID)"
+  BUNDLE_ID="$(asc_json_field "$RESOLVED" bundleID)"
+  PROJECT_SETTINGS="$(asc_project_settings)"
+  VERSION="$(printf '%s\n' "$PROJECT_SETTINGS" | sed -n 's/^MARKETING_VERSION=//p')"
+  BUILD="$(printf '%s\n' "$PROJECT_SETTINGS" | sed -n 's/^CURRENT_PROJECT_VERSION=//p')"
+  EVIDENCE_PATH="$(asc_evidence_path "$VERSION" "$BUILD")"
+  IPA_LINE="not re-read (--verify-only)"
+  STARTED_AT="$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+  run_verification_and_evidence
+  exit $?
+fi
+
 step "pre-flight"
 PREFLIGHT_ARGS=()
 [[ "$SKIP_NETWORK" == "1" ]] && PREFLIGHT_ARGS+=(--skip-network)
@@ -178,63 +277,5 @@ if ! grep -qiE "UPLOAD SUCCEEDED|No errors uploading" "$UPLOAD_LOG"; then
 fi
 echo "upload accepted by Apple"
 
-# --- 4. verification ---------------------------------------------------------
-step "verify delivery"
-mkdir -p "$ASC_EVIDENCE_DIR"
-if "$SCRIPT_DIR/verify_testflight_upload.sh" --from-upload-log "$UPLOAD_LOG" --wait \
-     --evidence "/tmp/asc-verify.json"; then
-  VERIFY_OK=1
-else
-  VERIFY_OK=0
-fi
-
-# --- 5. evidence -------------------------------------------------------------
-step "evidence"
-"$ASC_PYTHON" - "$EVIDENCE_PATH" "$STARTED_AT" "$VERSION" "$BUILD" "$BUNDLE_ID" \
-  "$ISSUER_ID" "$KEY_ID" "$ARCHIVE_PATH" "$IPA_PATH" "$IPA_LINE" "$UPLOAD_LOG" \
-  "$VERIFY_OK" <<'PY'
-import json, sys
-from datetime import datetime, timezone
-
-(path, started_at, version, build, bundle_id, issuer_id, key_id, archive_path,
- ipa_path, ipa_line, upload_log, verify_ok) = sys.argv[1:13]
-
-verification = {}
-try:
-    verification = json.load(open("/tmp/asc-verify.json", encoding="utf-8"))
-except Exception:
-    verification = {}
-
-payload = {
-    "version": version,
-    "build": build,
-    "bundleID": bundle_id,
-    "identity": {
-        "issuerID": issuer_id,
-        "keyID": key_id,
-        "note": "resolved from ios/Config/AppStoreConnect.json by appstoreconnect_config.py",
-    },
-    "startedAt": started_at,
-    "recordedAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
-    "archive": {"path": archive_path, "ok": True},
-    "export": {"ipa": ipa_path, "readback": ipa_line, "ok": True},
-    "upload": {
-        "attempted": True,
-        "delivered": bool(verification.get("verdict") == "valid"),
-        "deliveryID": verification.get("deliveryID"),
-        "log": upload_log,
-    },
-    "verification": verification or {"verdict": "unavailable"},
-    "authorization": "explicit (--authorized)",
-}
-open(path, "w", encoding="utf-8").write(json.dumps(payload, indent=2, sort_keys=True) + "\n")
-print(f"wrote {path}")
-PY
-
-echo
-if [[ "$VERIFY_OK" == "1" ]]; then
-  echo "TestFlight delivery VERIFIED — $VERSION ($BUILD), $BUNDLE_ID"
-  exit 0
-fi
-echo "TestFlight delivery NOT verified — see $EVIDENCE_PATH" >&2
-exit "$ASC_EXIT_VERIFY"
+run_verification_and_evidence
+exit $?
