@@ -92,7 +92,10 @@ struct FinalierProjectFormatKitBoundaryTests {
 
         #expect(manifest.contains("name: \"FinalierProjectFormatKit\""))
         #expect(manifest.contains(".library(name: \"FinalierProjectFormatKit\""))
-        #expect(!manifest.contains(".package("))
+        // Read declarations, not prose. The manifest explains this rule in a
+        // comment, and a raw substring search would match that explanation
+        // instead of a dependency -- which is how this assertion first failed.
+        #expect(!Self.strippingLineComments(manifest).contains(".package("))
         #expect(project.contains("relativePath = Packages/FinalierProjectFormatKit;"))
         #expect(project.contains("productName = FinalierProjectFormatKit;"))
         #expect(manifest.contains(".library(name: \"FinalierPackageIO\""))
@@ -103,6 +106,19 @@ struct FinalierProjectFormatKitBoundaryTests {
                 == FinalierProjectFormatKitVersion.current
         )
         #expect(rows.first?["scope"] as? String == "shipping")
+    }
+
+    /// Drops `//` line comments so an assertion reads declarations. A `//` inside
+    /// a string literal would truncate the rest of the line, which can only make
+    /// a "must not contain" check less likely to fire, never more.
+    private static func strippingLineComments(_ source: String) -> String {
+        source
+            .split(separator: "\n", omittingEmptySubsequences: false)
+            .map { line -> Substring in
+                guard let comment = line.range(of: "//") else { return line }
+                return line[..<comment.lowerBound]
+            }
+            .joined(separator: "\n")
     }
 
     private static var iosRootURL: URL {
