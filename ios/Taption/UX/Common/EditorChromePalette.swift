@@ -623,11 +623,39 @@ nonisolated final class EditorCustomThemeDefinitionCache: @unchecked Sendable {
     }
 }
 
-struct EditorChromePalette {
+/// Q5 = A (2026-10-24): `Equatable` so a row that only *displays* chrome can be
+/// a value-diffed `View` instead of being re-evaluated with its parent.
+///
+/// Equality is exact for rendering, and deliberately not "compare everything":
+///
+/// - The four inputs the color accessors actually read are compared —
+///   `isWhiteModeEnabled`, `accentTheme`, the resolved `themeDefinition` and the
+///   catalog's `roleBindings`. The bindings are included because a role is
+///   resolved to a color ID *through the catalog* (`roleColor`), so the same
+///   definition under a different binding table paints different colors.
+/// - The rest of `EditorThemePaletteCatalog` is NOT compared. It carries all 36
+///   bundled themes — roughly 4,700 hex strings — and walking that on every row
+///   diff would cost more than the body re-evaluation this conformance exists to
+///   avoid. Two catalogs that differ only in themes the palette does not resolve
+///   cannot change a single pixel of this palette.
+///
+/// One pre-existing hazard is stated rather than hidden: `accentTheme == .custom`
+/// reads `EditorAccentThemeRuntime.currentSnapshot` for `splitArrangement` and
+/// `appearanceFamily`, i.e. process-wide state that is not captured here. A
+/// palette built from `runtimeMirror` therefore has to be rebuilt when the
+/// runtime changes; this conformance neither causes nor fixes that.
+struct EditorChromePalette: Equatable {
     let isWhiteModeEnabled: Bool
     var accentTheme: EditorAccentTheme = .blue
     private let themeCatalog: EditorThemePaletteCatalog
     private let themeDefinition: EditorThemePaletteDefinition
+
+    static func == (lhs: EditorChromePalette, rhs: EditorChromePalette) -> Bool {
+        lhs.isWhiteModeEnabled == rhs.isWhiteModeEnabled
+            && lhs.accentTheme == rhs.accentTheme
+            && lhs.themeDefinition == rhs.themeDefinition
+            && lhs.themeCatalog.roleBindings == rhs.themeCatalog.roleBindings
+    }
 
     init(
         isWhiteModeEnabled: Bool,
