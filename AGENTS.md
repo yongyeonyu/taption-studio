@@ -111,6 +111,15 @@ linked documents, old logs or unrelated skills.
 - Upload requires explicit authorization. TestFlight delivery includes processing,
   the designated Internal group's build/tester visibility, and separate device
   install/launch/behavior evidence. Archive approval alone does not authorize upload.
+- The trigger phrase "테스트플라이트 연결해서 빌드업해" means
+  `ios/Scripts/build_testflight.sh --authorized`: pre-flight → archive → export →
+  upload → verify → evidence. `--authorized` *is* the authorization; without it the
+  run stops after a verified IPA. Credentials resolve only through
+  `ios/Config/AppStoreConnect.json`, and **never judge an `altool` step by its exit
+  status — it returns 0 on a 401**. The Issuer ID is opaque: copy it byte for
+  byte, never "normalise" it, and treat a mismatch with
+  `~/.appstoreconnect/issuer-id.txt` as a stop. See
+  `docs/project_reference/TESTFLIGHT_PIPELINE.md`.
 - Keep remaining gates and evidence links in the request's `ios/Reports/<ID>/`
   report and the active release note. Do not close physical/listening gates with
   simulator or numeric evidence. Do not create per-chat handoff files.

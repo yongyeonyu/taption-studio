@@ -1,0 +1,10 @@
+{
+  "comment": "Non-secret App Store Connect identity for the TestFlight pipeline. The .p8 private key is NEVER stored here; it lives in ~/.appstoreconnect/private_keys/ as AuthKey_<keyID>.p8. Read by ios/Scripts/appstoreconnect_config.py. The Issuer ID is an opaque Apple-assigned UUID: copy it byte for byte. It is NOT derived from the Key ID and cannot be validated by inspection - two different Issuer IDs one character apart both parse as valid UUIDs, and only one of them authenticates. If it looks 'almost right', it is wrong.",
+  "issuerID": "229c124e-7477-462c-b3f0-3180eb81ff25",
+  "keyID": "AGB82JKGT3",
+  "bundleID": "com.taption.studio",
+  "teamID": "4FWG8XXYM7",
+  "scheme": "Taption",
+  "project": "taption.xcodeproj",
+  "exportOptionsPlist": "Config/ExportOptions.AppStoreConnect.plist"
+}

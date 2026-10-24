@@ -13,6 +13,7 @@ owner document needed for the task.
 | [`project_reference/COMPATIBLE_DEVICES.md`](project_reference/COMPATIBLE_DEVICES.md) | Public device and resource contract |
 | [`project_reference/FEATURE_BOUNDARIES.md`](project_reference/FEATURE_BOUNDARIES.md) | Feature-ownership rules and the index of [`boundaries/`](project_reference/boundaries/) (per-area feature state and composition ownership) |
 | [`project_reference/VERSIONING.md`](project_reference/VERSIONING.md) | Version/build agreement |
+| [`project_reference/TESTFLIGHT_PIPELINE.md`](project_reference/TESTFLIGHT_PIPELINE.md) | TestFlight trigger, credential resolution and delivery verification |
 | [`quality_validation/VALIDATION.md`](quality_validation/VALIDATION.md) | Meaning and limits of proof surfaces |
 | [`release_notes/`](release_notes/) | The one note matching `AppVersion.current` |
 

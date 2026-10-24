@@ -25,3 +25,13 @@ docs/validation_evidence/software_codec_release_approval_packet.json
 build_data/
 **/build_data/
 handoff/
+
+# App Store Connect credentials must never be committed. The Issuer ID and Key
+# ID are not secrets and live in ios/Config/AppStoreConnect.json; the .p8 is.
+*.p8
+private_keys/
+**/private_keys/
+
+# Build artifacts and per-run evidence land under ios/Reports/, which line 6
+# already ignores wholesale — no extra rule needed for Archives/ or
+# TestFlightExport/. Release notes quote the evidence; the files stay local.
