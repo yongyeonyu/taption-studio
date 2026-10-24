@@ -1574,7 +1574,7 @@ struct PlaybackPositionBadgeView: View {
                 .fixedSize(horizontal: true, vertical: false)
                 .accessibilityIdentifier("label.video.frame")
         }
-        .padding(.horizontal, 6)
+        .padding(.horizontal, TaptionDesignMetrics.tightSpacing)
         .padding(.vertical, 3)
         .fixedSize()
         .background(editorInterfaceSettings.palette.badgeBackground.opacity(0.96))
@@ -1643,13 +1643,27 @@ struct VideoSourceStatusView: View {
             .padding(.vertical, 1)
             .background(Color.clear)
             .frame(maxWidth: .infinity, alignment: .trailing)
+            // UIUX022A01 S1: the rail is `maxWidth: .infinity` but its text hugs
+            // the trailing edge, so SwiftUI hit-tested only the glyphs and the
+            // rest of the rail was dead — a centre tap on the 524 pt rail opened
+            // no popup (measured on iPad: right-edge tap passed, centre failed).
+            // Declaring the content shape *inside* the button label is what
+            // Button hit-testing actually reads; the identical modifier applied
+            // outside the label did not widen the hit region.
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(!isVideoLoaded)
+        // Decision (2026-10-24, Q1 = B): the video info rail gets the canonical
+        // 44 pt touch target, while the close-indicator / speaker-filter rail
+        // keeps its 28 pt chrome height so the top-row visual alignment contract
+        // is preserved. This rail previously borrowed
+        // `EditorCloseIndicatorVisualContract.hitTargetSize` (28), which is a
+        // chrome-alignment constant, not a touch-target one.
         .frame(
             maxWidth: .infinity,
-            minHeight: EditorCloseIndicatorVisualContract.hitTargetSize,
-            maxHeight: EditorCloseIndicatorVisualContract.hitTargetSize,
+            minHeight: TaptionControlMetrics.minimumTouchTargetHeight,
+            maxHeight: TaptionControlMetrics.minimumTouchTargetHeight,
             alignment: .trailing
         )
         .contentShape(Rectangle())

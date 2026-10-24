@@ -275,16 +275,11 @@ extension HelpCaptureSession {
     @discardableResult
     func tap(_ identifier: String) -> Bool { tap(.id(identifier)) }
 
-    /// Taps `inset` points inside the right edge of a wide control.
-    @discardableResult
-    func tapRightEdge(_ target: HelpCaptureTarget, inset: CGFloat = 40) -> Bool {
-        guard let frame = resolve(target) else { return fail("not found: \(target)") }
-        let area = visible(frame)
-        coordinate(x: area.maxX - inset, y: area.midY).tap()
-        log.append("tapRightEdge \(target)")
-        pause(0.5)
-        return true
-    }
+    // `tapRightEdge` was removed (Q14 = A, 2026-10-24). It existed only to work
+    // around `button.video.info` ignoring a center tap, which was a hit-region
+    // defect in the rail, not a tap-coordinate problem. With that fixed, the
+    // helper's only caller is a plain `tap`, and keeping the helper would let a
+    // future script paper over the same class of regression again.
 
     func coordinate(x: CGFloat, y: CGFloat) -> XCUICoordinate {
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y))

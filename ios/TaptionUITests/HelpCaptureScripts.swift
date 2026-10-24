@@ -275,7 +275,13 @@ enum HelpCaptureScripts {
             expect: ["popupOpen", "previewHeight"],
             action: { s in
                 guard s.drag(.id("handle.editor_layout.corner"), by: CGVector(dx: 0, dy: 80), hold: 0.2) else { return false }
-                guard s.tapRightEdge(.id("button.video.info")) else { return false }
+                // Q14 = A (2026-10-24): this used to be `tapRightEdge`, a
+                // workaround for the info rail ignoring a center tap. The cause
+                // was the rail's hit region, not the tap coordinate: the button
+                // now spans its full 44 pt target (`VideoSourceStatusView`,
+                // Q1 = B), so a center tap lands. Keeping the edge tap would
+                // have hidden a regression of exactly that fix.
+                guard s.tap(.id("button.video.info")) else { return false }
                 return s.waitFor("popup.video.info", timeout: 6)
             })
     ]
