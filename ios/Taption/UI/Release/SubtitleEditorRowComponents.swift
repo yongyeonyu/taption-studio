@@ -617,7 +617,7 @@ extension SubtitleEditorRowView {
                 )
             }
             .allowsHitTesting(allowsContentEditing)
-            .padding(.trailing, 2)
+            .padding(.trailing, TaptionDesignMetrics.hairlineSpacing)
         }
     }
 
@@ -924,7 +924,7 @@ extension SubtitleEditorRowView {
                     height: 1
                 )
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, TaptionDesignMetrics.hairlineSpacing)
         .background(subtitleHighlightFullTextOverlayBackground)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
@@ -1047,7 +1047,7 @@ extension SubtitleEditorRowView {
                     action: { onDeleteSilenceSegment(segment) }
                 )
             }
-            .padding(.trailing, 2)
+            .padding(.trailing, TaptionDesignMetrics.hairlineSpacing)
         }
     }
 

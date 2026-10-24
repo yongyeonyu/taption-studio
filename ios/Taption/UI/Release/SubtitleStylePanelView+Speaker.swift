@@ -117,7 +117,7 @@ extension SubtitleStylePopupView {
                         ))
                         .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.7))
                         .multilineTextAlignment(.center)
-                        .padding(.horizontal, 12)
+                        .padding(.horizontal, TaptionDesignMetrics.standardSpacing)
                         .fixedSize(horizontal: false, vertical: true)
 
                     Button(action: {
@@ -133,9 +133,9 @@ extension SubtitleStylePopupView {
                             .accessibilityIdentifier("button.speaker_custom.purchase")
                     }
                     .buttonStyle(.plain)
-                    .padding(.top, 8)
+                    .padding(.top, TaptionDesignMetrics.compactSpacing)
                 }
-                .padding(12)
+                .padding(TaptionDesignMetrics.standardSpacing)
                 .background(editorInterfaceSettings.palette.chromeWash(0.03))
                 .clipShape(
                     RoundedRectangle(
@@ -153,7 +153,7 @@ extension SubtitleStylePopupView {
                         lineWidth: 1
                     )
                 )
-                .padding(.top, 4)
+                .padding(.top, TaptionDesignMetrics.microSpacing)
             } else {
                 VStack(alignment: .leading, spacing: 12) {
                     VStack(alignment: .leading, spacing: 12) {
@@ -198,7 +198,7 @@ extension SubtitleStylePopupView {
                     ))
                     .foregroundStyle(editorInterfaceSettings.palette.destructiveAccent)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 12)
+                    .padding(.horizontal, TaptionDesignMetrics.standardSpacing)
                     .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
             }
             .buttonStyle(.plain)
@@ -218,7 +218,7 @@ extension SubtitleStylePopupView {
             )
             .accessibilityIdentifier("button.subtitle_style.speaker_learning.forget")
         }
-        .padding(12)
+        .padding(TaptionDesignMetrics.standardSpacing)
         .background(editorInterfaceSettings.palette.chromeWash(0.015))
         .taptionSoftCardChrome(
             border: editorInterfaceSettings.palette.chromeOutline(0.06)
@@ -318,7 +318,7 @@ extension SubtitleStylePopupView {
                 AnyView(speakerSlotAppearanceSection(for: index, slot: slot))
                 AnyView(speakerSlotImportStatus)
             }
-            .padding(12)
+            .padding(TaptionDesignMetrics.standardSpacing)
             .background(editorInterfaceSettings.palette.chromeWash(0.015))
             .taptionSoftCardChrome(
                 border: editorInterfaceSettings.palette.chromeOutline(0.06)
@@ -367,7 +367,7 @@ extension SubtitleStylePopupView {
                     weight: .regular
                 ))
                 .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
-                .padding(.horizontal, 12)
+                .padding(.horizontal, TaptionDesignMetrics.standardSpacing)
                 .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
                 .background(editorInterfaceSettings.palette.chromeWash(0.045))
                 .taptionSoftControlChrome(
@@ -406,8 +406,8 @@ extension SubtitleStylePopupView {
                             )
                         }
                     }
-                    .padding(.vertical, 2)
-                    .padding(.horizontal, 2)
+                    .padding(.vertical, TaptionDesignMetrics.hairlineSpacing)
+                    .padding(.horizontal, TaptionDesignMetrics.hairlineSpacing)
                 }
 
                 Button(uiText(AppUIStrings.subtitleStyleSpeakerAvatarMoreTitle)) {
@@ -420,7 +420,7 @@ extension SubtitleStylePopupView {
                 ))
                 .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
                 .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
-                .padding(.horizontal, 8)
+                .padding(.horizontal, TaptionDesignMetrics.compactSpacing)
                 .background(editorInterfaceSettings.palette.chromeWash(0.045))
                 .taptionSoftControlChrome(
                     border: editorInterfaceSettings.palette.chromeOutline(0.14)
@@ -500,7 +500,7 @@ extension SubtitleStylePopupView {
                 ))
                 .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.66))
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.top, 2)
+                .padding(.top, TaptionDesignMetrics.hairlineSpacing)
         }
     }
 
@@ -529,7 +529,7 @@ extension SubtitleStylePopupView {
                     : editorInterfaceSettings.palette.chromeInk(0.9)
             )
             .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
-            .padding(.horizontal, 8)
+            .padding(.horizontal, TaptionDesignMetrics.compactSpacing)
             .background(
                 isCustomized
                     ? editorInterfaceSettings.palette.accentPrimaryStrongFill
@@ -605,7 +605,7 @@ extension SubtitleStylePopupView {
             ))
             .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.86))
             .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
-            .padding(.horizontal, 8)
+            .padding(.horizontal, TaptionDesignMetrics.compactSpacing)
             .background(editorInterfaceSettings.palette.chromeWash(0.045))
             .taptionSoftControlChrome(
                 border: editorInterfaceSettings.palette.chromeOutline(0.14)
@@ -628,7 +628,7 @@ extension SubtitleStylePopupView {
             ))
             .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.86))
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.top, 4)
+            .padding(.top, TaptionDesignMetrics.microSpacing)
     }
 
     func speakerRowLabel(_ title: String) -> some View {
@@ -739,7 +739,7 @@ extension SubtitleStylePopupView {
                 : editorInterfaceSettings.palette.chromeInk(0.78)
         )
         .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
-        .padding(.horizontal, 8)
+        .padding(.horizontal, TaptionDesignMetrics.compactSpacing)
         .background(
             isSelected
                 ? editorInterfaceSettings.palette.accentPrimaryStrongFill
@@ -830,7 +830,7 @@ extension SubtitleStylePopupView {
                         )
                 }
             }
-            .padding(2)
+            .padding(TaptionDesignMetrics.hairlineSpacing)
             .frame(minWidth: 30, minHeight: 30)
             .background(isSelected && token != nil ? editorInterfaceSettings.palette.accentPrimaryStrongFill : Color.clear)
             .clipShape(
@@ -1045,7 +1045,7 @@ extension SubtitleStylePopupView {
                             minHeight:
                                 TaptionControlMetrics.minimumTouchTargetHeight
                         )
-                        .padding(.horizontal, 12)
+                        .padding(.horizontal, TaptionDesignMetrics.standardSpacing)
                         .background(
                             editorInterfaceSettings.palette
                                 .accentPrimaryStrongFill
@@ -1062,7 +1062,7 @@ extension SubtitleStylePopupView {
                         )
                     }
                 }
-                .padding(16)
+                .padding(TaptionDesignMetrics.standardPadding)
                 .frame(
                     width: panelWidth,
                     height: panelHeight,
@@ -1147,7 +1147,7 @@ extension SubtitleStylePopupView {
                     maxWidth: .infinity,
                     minHeight: TaptionControlMetrics.minimumTouchTargetHeight
                 )
-                .padding(.horizontal, 8)
+                .padding(.horizontal, TaptionDesignMetrics.compactSpacing)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1249,7 +1249,7 @@ extension SubtitleStylePopupView {
                 ))
                 .foregroundStyle(editorInterfaceSettings.palette.accentOnPrimary)
                 .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
-                .padding(.horizontal, 12)
+                .padding(.horizontal, TaptionDesignMetrics.standardSpacing)
                 .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
                 .clipShape(
                     RoundedRectangle(
@@ -1380,7 +1380,7 @@ extension SubtitleStylePopupView {
                                 .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.66))
                         }
                     }
-                    .padding(12)
+                    .padding(TaptionDesignMetrics.standardSpacing)
                     .background(editorInterfaceSettings.palette.chromeWash(0.025))
                     .clipShape(
                         RoundedRectangle(
@@ -1404,7 +1404,7 @@ extension SubtitleStylePopupView {
                 ))
                 .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.82))
                 .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
-                .padding(.horizontal, 12)
+                .padding(.horizontal, TaptionDesignMetrics.standardSpacing)
                 .background(editorInterfaceSettings.palette.chromeWash(0.045))
                 .taptionSoftControlChrome(
                     border: editorInterfaceSettings.palette.chromeOutline(0.14)
@@ -1420,7 +1420,7 @@ extension SubtitleStylePopupView {
                 ))
                 .foregroundStyle(editorInterfaceSettings.palette.accentOnPrimary)
                 .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
-                .padding(.horizontal, 12)
+                .padding(.horizontal, TaptionDesignMetrics.standardSpacing)
                 .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
                 .clipShape(
                     RoundedRectangle(
@@ -1430,10 +1430,10 @@ extension SubtitleStylePopupView {
                 )
             }
         }
-        .padding(16)
+        .padding(TaptionDesignMetrics.standardPadding)
         .frame(width: horizontalSizeClass == .compact ? 360 : 520, height: horizontalSizeClass == .compact ? 430 : 470, alignment: .topLeading)
         .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
-        .padding(.horizontal, 16)
+        .padding(.horizontal, TaptionDesignMetrics.standardPadding)
     }
 
     func builtInSpeakerAvatarTokens(
@@ -1508,8 +1508,8 @@ extension SubtitleStylePopupView {
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity)
                 }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 8)
+                .padding(.horizontal, TaptionDesignMetrics.compactSpacing)
+                .padding(.vertical, TaptionDesignMetrics.compactSpacing)
                 .frame(maxWidth: .infinity, minHeight: 86)
                 .background(isSelected ? editorInterfaceSettings.palette.accentPrimaryStrongFill : editorInterfaceSettings.palette.chromeWash(0.04))
                 .taptionSoftCardChrome(

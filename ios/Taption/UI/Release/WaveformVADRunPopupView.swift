@@ -71,7 +71,7 @@ private struct SilenceCutTimingControl: View {
             .accessibilityValue(formattedValue)
             .accessibilityIdentifier(accessibilityID)
         }
-        .padding(10)
+        .padding(TaptionDesignMetrics.snugSpacing)
         .background(editorInterfaceSettings.palette.panelBackgroundAlt)
         .clipShape(RoundedRectangle(
             cornerRadius: TaptionDesignMetrics.cardCornerRadius,
@@ -546,7 +546,7 @@ struct WaveformVADRunPopupView: View {
                         // pixel inside the scroll viewport on both sides. At
                         // x=0 their antialiased stroke was clipped into a flat
                         // vertical edge on iPad.
-                        .padding(.horizontal, 2)
+                        .padding(.horizontal, TaptionDesignMetrics.hairlineSpacing)
                         .disabled(isDocumentEditingBlocked)
                     }
                     .frame(maxHeight: .infinity, alignment: .top)
@@ -916,7 +916,7 @@ struct WaveformVADRunPopupView: View {
             .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
             .lineLimit(1)
             .minimumScaleFactor(0.68)
-            .padding(.horizontal, 8)
+            .padding(.horizontal, TaptionDesignMetrics.compactSpacing)
             .padding(.vertical, 5)
             .background(editorInterfaceSettings.palette.panelBackgroundAlt)
             .clipShape(
@@ -967,8 +967,8 @@ struct WaveformVADRunPopupView: View {
                 )
             }
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 6)
+        .padding(.horizontal, TaptionDesignMetrics.compactSpacing)
+        .padding(.vertical, TaptionDesignMetrics.tightSpacing)
         .background(editorInterfaceSettings.palette.panelBackgroundAlt)
         .clipShape(
             RoundedRectangle(
@@ -1186,7 +1186,7 @@ struct WaveformVADRunPopupView: View {
                 draftPresetLevel += 1
             }
         }
-        .padding(10)
+        .padding(TaptionDesignMetrics.snugSpacing)
         .background(editorInterfaceSettings.palette.panelBackgroundAlt)
         .clipShape(
             RoundedRectangle(
@@ -1358,7 +1358,7 @@ struct WaveformVADRunPopupView: View {
                     .accessibilityIdentifier("text.clip_analysis.estimated_remaining")
             }
         }
-        .padding(10)
+        .padding(TaptionDesignMetrics.snugSpacing)
         .background(editorInterfaceSettings.palette.panelBackgroundAlt)
         .clipShape(
             RoundedRectangle(
@@ -1590,7 +1590,7 @@ struct WaveformVADRunPopupView: View {
                 )
             }
         }
-        .padding(10)
+        .padding(TaptionDesignMetrics.snugSpacing)
         .background(editorInterfaceSettings.palette.panelBackgroundAlt)
         .clipShape(
             RoundedRectangle(
@@ -1743,7 +1743,7 @@ struct WaveformVADRunPopupView: View {
             .accessibilityValue(isSpeakerLearningEnabled ? "on" : "off")
             .accessibilityIdentifier("toggle.settings.speaker_learning_enabled")
         }
-        .padding(10)
+        .padding(TaptionDesignMetrics.snugSpacing)
         .background(editorInterfaceSettings.palette.panelBackgroundAlt)
         .clipShape(
             RoundedRectangle(
@@ -1873,7 +1873,7 @@ struct WaveformVADRunPopupView: View {
             .accessibilityValue(isOn ? "on" : "off")
             .accessibilityIdentifier(accessibilityID)
         }
-        .padding(10)
+        .padding(TaptionDesignMetrics.snugSpacing)
         .background(editorInterfaceSettings.palette.panelBackgroundAlt)
         .clipShape(
             RoundedRectangle(

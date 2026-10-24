@@ -422,7 +422,7 @@ struct TimelineLandscapeEditingSpecialButtonsFrameView: View {
                 _ = callbacks.onTrackpadHistoryAction(.redo)
             }
         )
-        .padding(.vertical, 2)
+        .padding(.vertical, TaptionDesignMetrics.hairlineSpacing)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("panel.trackpad.special.frame")
         .allowsHitTesting(!context.clipReorderModePresentation.isActive)

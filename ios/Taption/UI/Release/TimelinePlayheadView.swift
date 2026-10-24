@@ -357,7 +357,7 @@ struct PlayheadTimeFrameWidget: View {
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
         }
-        .padding(.horizontal, 6)
+        .padding(.horizontal, TaptionDesignMetrics.tightSpacing)
         .padding(.vertical, 3)
         .background(settings.palette.surfaceRecessed.opacity(0.92))
         .cornerRadius(PlayheadReadoutVisualContract.cornerRadius)

@@ -434,10 +434,30 @@ nonisolated enum TaptionDesignMetrics {
     static let popupSectionCornerRadius = CGFloat(popup.sectionCornerRadius)
     static let sheetCornerRadius = CGFloat(semantic.radius.sheet)
 
+    // Q13 = A (2026-10-24): the spacing scale was incomplete. Padding literals
+    // of 2/6/10/14/18/24 were written directly at ~84 call sites because no
+    // token existed, so the scale stopped at 4/8/12/16 and every value in
+    // between was ad hoc. These are the missing steps of the same 2 pt ramp —
+    // named by role, not by number, so a later change to the scale is a catalog
+    // edit rather than a search-and-replace.
+    //
+    //   hairline(2) → micro(4) → tight(6) → compact(8) → snug(10) →
+    //   standard(12) → relaxed(14) → contentPadding(16) → roomy(18) → large(24)
+    //
+    // Values 3, 5 and 9 are deliberately NOT given tokens: they are off the
+    // 2 pt ramp (each is one point off a real step) and exist at 26 call sites
+    // that are documented exceptions, not scale steps. Adding tokens for them
+    // would legitimise drift instead of recording it.
+    static let hairlineSpacing = CGFloat(semantic.spacing.hairline)
     static let microSpacing = CGFloat(semantic.spacing.micro)
+    static let tightSpacing = CGFloat(semantic.spacing.tight)
     static let compactSpacing = CGFloat(semantic.spacing.compact)
+    static let snugSpacing = CGFloat(semantic.spacing.snug)
     static let standardSpacing = CGFloat(semantic.spacing.standard)
+    static let relaxedSpacing = CGFloat(semantic.spacing.relaxed)
     static let standardPadding = CGFloat(semantic.spacing.contentPadding)
+    static let roomySpacing = CGFloat(semantic.spacing.roomy)
+    static let largeSpacing = CGFloat(semantic.spacing.large)
 
     static let cardShadowRadius = CGFloat(popup.shadowRadius)
     static let cardShadowOffsetY = CGFloat(popup.shadowOffsetY)

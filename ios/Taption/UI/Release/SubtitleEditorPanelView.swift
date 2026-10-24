@@ -2026,7 +2026,7 @@ struct SubtitleEditorPanelView: View {
                     .font(.system(size: 8, weight: .bold))
             }
             .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
-            .padding(.horizontal, 8)
+            .padding(.horizontal, TaptionDesignMetrics.compactSpacing)
             .frame(
                 height: EditorTopChromePresentation.controlVisualHeight,
                 alignment: .center
@@ -2062,7 +2062,7 @@ struct SubtitleEditorPanelView: View {
             if isSpeakerFilterMenuPresented {
                 speakerFilterPopover
                     .offset(y: 23)
-                    .padding(.top, 2)
+                    .padding(.top, TaptionDesignMetrics.hairlineSpacing)
                     .zIndex(100_000)
             }
         }
@@ -2125,8 +2125,8 @@ struct SubtitleEditorPanelView: View {
         .background {
             speakerFilterPopoverFrameReporter
         }
-        .padding(.horizontal, 4)
-        .padding(.top, 2)
+        .padding(.horizontal, TaptionDesignMetrics.microSpacing)
+        .padding(.top, TaptionDesignMetrics.hairlineSpacing)
         .zIndex(100_001)
     }
 
@@ -2161,8 +2161,8 @@ struct SubtitleEditorPanelView: View {
             }
             .contentShape(Rectangle())
             .frame(maxWidth: .infinity)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
+            .padding(.horizontal, TaptionDesignMetrics.snugSpacing)
+            .padding(.vertical, TaptionDesignMetrics.compactSpacing)
         }
         .buttonStyle(.plain)
         // The visible row holds the title and the count as two texts, so the
@@ -2479,7 +2479,7 @@ struct SubtitleEditorPanelView: View {
                 .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
                 .accessibilityIdentifier("button.subtitle_editor.search.done")
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, TaptionDesignMetrics.standardSpacing)
             .frame(height: 40)
 
             SubtitleEditorSearchToolsBar(
@@ -2537,8 +2537,8 @@ struct SubtitleEditorPanelView: View {
             ).post()
         }
         .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
-        .padding(.horizontal, 6)
-        .padding(.top, 6)
+        .padding(.horizontal, TaptionDesignMetrics.tightSpacing)
+        .padding(.top, TaptionDesignMetrics.tightSpacing)
         .zIndex(70)
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
@@ -2558,8 +2558,8 @@ struct SubtitleEditorPanelView: View {
                 .font(.system(size: TaptionTypographyMetrics.metadataFontSize, weight: .regular))
                 .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 14)
+                .padding(.horizontal, TaptionDesignMetrics.standardSpacing)
+                .padding(.vertical, TaptionDesignMetrics.relaxedSpacing)
         } else {
             ScrollView(.vertical, showsIndicators: true) {
                 LazyVStack(spacing: 0) {
@@ -2614,7 +2614,7 @@ struct SubtitleEditorPanelView: View {
                     .font(TaptionTypographyMetrics.timecodeFont(size: TaptionTypographyMetrics.timecodeFontSize, weight: .semibold))
                     .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, TaptionDesignMetrics.standardSpacing)
             .padding(.vertical, 9)
             .frame(maxWidth: .infinity)
             .contentShape(Rectangle())

@@ -181,7 +181,7 @@ nonisolated enum SubtitleEditorTouchTargetPolicy {
         /// The `Spacer(minLength:)` that separates the text lane from the
         /// cluster; the cluster may grow into it but never past it.
         var leadingClearance: CGFloat = 8
-        /// The cluster's `.padding(.trailing, 2)` plus the row's own trailing
+        /// The cluster's `.padding(.trailing, TaptionDesignMetrics.hairlineSpacing)` plus the row's own trailing
         /// padding — inside the row, outside every other control. Same
         /// nonisolated constant the retained surface resolves the lane with.
         var trailingClearance: CGFloat =

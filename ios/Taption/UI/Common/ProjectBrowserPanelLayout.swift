@@ -24,7 +24,7 @@ nonisolated enum ProjectBrowserPanelLayout {
     static let minimumWidth: CGFloat = 360
     static let heightFraction: CGFloat = 0.76
     static let minimumHeight: CGFloat = 420
-    /// Mirror of `ProjectBrowserView.body`'s `.padding(18)`. A test pins the two
+    /// Mirror of `ProjectBrowserView.body`'s `.padding(TaptionDesignMetrics.roomySpacing)`. A test pins the two
     /// together so the chain below cannot drift away from the view.
     static let panelPadding: CGFloat = 18
 

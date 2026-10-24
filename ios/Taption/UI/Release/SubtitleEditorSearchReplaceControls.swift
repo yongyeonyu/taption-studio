@@ -38,7 +38,7 @@ private struct SubtitleEditorSearchToolChip: View {
                     ? editorInterfaceSettings.palette.accentPrimary
                     : editorInterfaceSettings.palette.primaryText
             )
-            .padding(.horizontal, 12)
+            .padding(.horizontal, TaptionDesignMetrics.standardSpacing)
             .frame(minHeight: 44)
             .background(
                 RoundedRectangle(
@@ -85,8 +85,8 @@ struct SubtitleEditorSearchToolsBar: View {
                 if offersEditing { HStack(spacing: 8) { modeChips } }
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.bottom, 8)
+        .padding(.horizontal, TaptionDesignMetrics.standardSpacing)
+        .padding(.bottom, TaptionDesignMetrics.compactSpacing)
     }
 
     @ViewBuilder
@@ -142,7 +142,7 @@ struct SubtitleEditorReplaceBar: View {
             .foregroundStyle(editorInterfaceSettings.palette.primaryText)
             .autocorrectionDisabled(true)
             .textInputAutocapitalization(.never)
-            .padding(.horizontal, 10)
+            .padding(.horizontal, TaptionDesignMetrics.snugSpacing)
             .frame(minHeight: 44)
             .overlay(
                 RoundedRectangle(
@@ -162,7 +162,7 @@ struct SubtitleEditorReplaceBar: View {
                             : editorInterfaceSettings.palette.secondaryText
                     )
                     .lineLimit(1)
-                    .padding(.horizontal, 12)
+                    .padding(.horizontal, TaptionDesignMetrics.standardSpacing)
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())
             }
@@ -174,8 +174,8 @@ struct SubtitleEditorReplaceBar: View {
             .accessibilityHint(appUILocalization.bulkEditCopy(.replaceAllHint))
             .accessibilityIdentifier("button.subtitle_editor.search.replace_all")
         }
-        .padding(.horizontal, 12)
-        .padding(.bottom, 8)
+        .padding(.horizontal, TaptionDesignMetrics.standardSpacing)
+        .padding(.bottom, TaptionDesignMetrics.compactSpacing)
     }
 }
 
@@ -192,7 +192,7 @@ struct SubtitleEditorReplaceRowButton: View {
                 .font(TaptionButtonFamily.listRowAction.metrics.font())
                 .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
                 .lineLimit(1)
-                .padding(.horizontal, 10)
+                .padding(.horizontal, TaptionDesignMetrics.snugSpacing)
                 .frame(minWidth: 44, minHeight: 44)
                 .contentShape(Rectangle())
         }
@@ -215,8 +215,8 @@ struct SubtitleEditorBulkEditStatusLine: View {
             .font(.system(size: TaptionTypographyMetrics.metadataFontSize, weight: .regular))
             .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 12)
-            .padding(.bottom, 8)
+            .padding(.horizontal, TaptionDesignMetrics.standardSpacing)
+            .padding(.bottom, TaptionDesignMetrics.compactSpacing)
             .accessibilityIdentifier("label.subtitle_editor.search.bulk_status")
     }
 }
@@ -260,8 +260,8 @@ struct SubtitleEditorCleanupPanel: View {
                     }
                 }
             }
-            .padding(.horizontal, 12)
-            .padding(.bottom, 8)
+            .padding(.horizontal, TaptionDesignMetrics.standardSpacing)
+            .padding(.bottom, TaptionDesignMetrics.compactSpacing)
 
             Rectangle()
                 .fill(editorInterfaceSettings.palette.border)
@@ -272,16 +272,16 @@ struct SubtitleEditorCleanupPanel: View {
                     .font(.system(size: TaptionTypographyMetrics.metadataFontSize, weight: .regular))
                     .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 14)
+                    .padding(.horizontal, TaptionDesignMetrics.standardSpacing)
+                    .padding(.vertical, TaptionDesignMetrics.relaxedSpacing)
                     .accessibilityIdentifier("label.subtitle_editor.cleanup.empty")
             } else {
                 Text(verbatim: appUILocalization.bulkEditCopy(.cleanupFoundSummary, ["count": "\(proposals.count)"]))
                     .font(.system(size: TaptionTypographyMetrics.metadataFontSize, weight: .regular))
                     .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
+                    .padding(.horizontal, TaptionDesignMetrics.standardSpacing)
+                    .padding(.vertical, TaptionDesignMetrics.compactSpacing)
                 ScrollView(.vertical, showsIndicators: true) {
                     LazyVStack(spacing: 0) {
                         ForEach(proposals) { proposal in
@@ -369,8 +369,8 @@ struct SubtitleEditorCleanupPanel: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
+            .padding(.horizontal, TaptionDesignMetrics.standardSpacing)
+            .padding(.vertical, TaptionDesignMetrics.compactSpacing)
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .background(
                 isChecked ? editorInterfaceSettings.palette.accentPrimary.opacity(0.08) : Color.clear

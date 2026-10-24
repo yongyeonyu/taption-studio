@@ -285,13 +285,13 @@ struct HelpScreenView: View {
             VStack(alignment: .leading, spacing: 5) {
                 DividerLine()
                     .frame(height: 1)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 8)
+                    .padding(.horizontal, TaptionDesignMetrics.snugSpacing)
+                    .padding(.vertical, TaptionDesignMetrics.compactSpacing)
                 ForEach(legalTopics) { topic in
                     legalButton(topic)
                 }
             }
-            .padding(.bottom, 18)
+            .padding(.bottom, TaptionDesignMetrics.roomySpacing)
         }
     }
 
@@ -307,15 +307,15 @@ struct HelpScreenView: View {
                 if !legalTopics.isEmpty {
                     DividerLine()
                         .frame(height: 1)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 8)
+                        .padding(.horizontal, TaptionDesignMetrics.snugSpacing)
+                        .padding(.vertical, TaptionDesignMetrics.compactSpacing)
 
                     VStack(alignment: .leading, spacing: 5) {
                         ForEach(legalTopics) { topic in
                             legalButton(topic)
                         }
                     }
-                    .padding(.bottom, 18)
+                    .padding(.bottom, TaptionDesignMetrics.roomySpacing)
                 }
             }
             .frame(width: 260)
@@ -1047,7 +1047,7 @@ private struct HelpVersionDetailsView: View {
             .accessibilityAction(.escape) {
                 onDismiss()
             }
-            .padding(12)
+            .padding(TaptionDesignMetrics.standardSpacing)
         }
     }
 
@@ -1595,7 +1595,7 @@ struct HelpTopicDetailView: View {
                     let previousGroup = index > 0 ? topic.slides[index - 1].group : nil
                     if let group = slide.group, group != previousGroup {
                         groupHeader(for: group)
-                            .padding(.top, 8)
+                            .padding(.top, TaptionDesignMetrics.compactSpacing)
                     }
 
                     // Resolve the illustrative screenshot for this slide. `nil`
@@ -1614,7 +1614,7 @@ struct HelpTopicDetailView: View {
                             .frame(width: 24, height: 24)
                             .background(Circle().fill(editorInterfaceSettings.palette.accentPrimary.opacity(0.10)))
                             .overlay(Circle().stroke(editorInterfaceSettings.palette.accentPrimary.opacity(0.35), lineWidth: 1))
-                            .padding(.top, 2)
+                            .padding(.top, TaptionDesignMetrics.hairlineSpacing)
                             .accessibilityHidden(true)
 
                         VStack(alignment: .leading, spacing: 0) {
@@ -1629,7 +1629,7 @@ struct HelpTopicDetailView: View {
                                     .font(.system(size: TaptionTypographyMetrics.panelTitleFontSize, weight: .semibold))
                                     .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.95))
                                     .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding(.bottom, 6)
+                                    .padding(.bottom, TaptionDesignMetrics.tightSpacing)
                             }
 
                             if HelpFeatureAnimationPolicy.scene(for: slide.id) != nil {
@@ -1679,7 +1679,7 @@ struct HelpTopicDetailView: View {
                                 // Touch-widget slides that are not yet captured
                                 // fall back to the gesture illustration (back-compat).
                                 HelpTouchWidgetGestureIllustration(slideID: slide.id)
-                                    .padding(.bottom, 12)
+                                    .padding(.bottom, TaptionDesignMetrics.standardSpacing)
 
                                 Text(slide.description)
                                     .font(.system(size: TaptionTypographyMetrics.bodyFontSize, weight: .regular))
@@ -1705,13 +1705,13 @@ struct HelpTopicDetailView: View {
                                             .stroke(editorInterfaceSettings.palette.chromeInk(0.12), lineWidth: 1)
                                     )
                                     .accessibilityLabel(Text(slide.description))
-                                    .padding(.bottom, 14)
+                                    .padding(.bottom, TaptionDesignMetrics.relaxedSpacing)
 
                                 Text(slide.description)
                                     .font(.system(size: TaptionTypographyMetrics.bodyFontSize, weight: .regular))
                                     .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.9))
                                     .lineSpacing(HelpLayoutMetrics.bodyLineSpacing)
-                                    .padding(.horizontal, 4)
+                                    .padding(.horizontal, TaptionDesignMetrics.microSpacing)
                                     // The image already announces the slide text
                                     // via its accessibilityLabel; hide the caption
                                     // so VoiceOver does not read it twice.
@@ -1724,7 +1724,7 @@ struct HelpTopicDetailView: View {
                                         .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.92))
                                         .lineSpacing(HelpLayoutMetrics.bodyLineSpacing)
                                 }
-                                .padding(.all, 14)
+                                .padding(.all, TaptionDesignMetrics.relaxedSpacing)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .background(
                                     RoundedRectangle(cornerRadius: 8)
@@ -1751,7 +1751,7 @@ struct HelpTopicDetailView: View {
                     .accessibilityIdentifier("help.slide.\(slide.id)")
                 }
             }
-            .padding(.bottom, 24)
+            .padding(.bottom, TaptionDesignMetrics.largeSpacing)
         }
         .background(
             editorInterfaceSettings.palette.scrollSurface(

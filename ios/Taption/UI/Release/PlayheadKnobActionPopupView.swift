@@ -227,7 +227,7 @@ struct PlayheadKnobActionPopupView: View {
                 }
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 6)
+            .padding(.horizontal, TaptionDesignMetrics.tightSpacing)
             .padding(.vertical, 5)
             .background(
                 isHighlighted

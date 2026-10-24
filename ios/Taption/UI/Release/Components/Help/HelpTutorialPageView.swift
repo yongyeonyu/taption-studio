@@ -281,7 +281,7 @@ struct HelpTutorialPageView: View {
                             Circle()
                                 .stroke(palette.accentPrimary.opacity(0.35), lineWidth: 1)
                         )
-                        .padding(.top, 2)
+                        .padding(.top, TaptionDesignMetrics.hairlineSpacing)
                         .accessibilityHidden(true)
 
                     Text(bullet.description)
@@ -478,7 +478,7 @@ struct HelpTutorialStepListView: View {
             )
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, 10)
+        .padding(.horizontal, TaptionDesignMetrics.snugSpacing)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier("button.help.tutorial_step.\(step.id)")
     }
@@ -546,7 +546,7 @@ private struct HelpTutorialClipView: View {
                 .foregroundStyle(palette.accentPrimary)
                 .accessibilityIdentifier("button.help.tutorial_clip_toggle")
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, TaptionDesignMetrics.snugSpacing)
             .padding(.vertical, 8)
         }
         .onAppear { isPlaying = !reduceMotion }

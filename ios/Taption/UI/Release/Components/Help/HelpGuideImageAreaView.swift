@@ -105,7 +105,7 @@ struct HelpGuideImageAreaView: View {
             Text(title)
                 .font(.system(size: labelSize, weight: selected ? .bold : .semibold))
                 .foregroundStyle(selected ? palette.accentOnPrimary : palette.chromeInk(0.8))
-                .padding(.horizontal, 14)
+                .padding(.horizontal, TaptionDesignMetrics.relaxedSpacing)
                 .frame(minHeight: minimumHit)
                 .background(selected ? palette.accentPrimary : Color.clear)
                 .contentShape(Rectangle())
@@ -249,7 +249,7 @@ private struct HelpGuideZoomEntry: ViewModifier {
                         .foregroundStyle(glyphColor)
                         .frame(width: 28, height: 28)
                         .background(glyphBackground, in: Circle())
-                        .padding(6)
+                        .padding(TaptionDesignMetrics.tightSpacing)
                         .accessibilityHidden(true)
                 }
                 .contentShape(Rectangle())

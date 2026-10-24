@@ -108,10 +108,10 @@ struct SubtitleVideoExportProgressPopupView: View {
                 }
                 .padding(.top, 4)
             }
-            .padding(18)
+            .padding(TaptionDesignMetrics.roomySpacing)
             .frame(maxWidth: 320, alignment: .leading)
             .taptionMainScreenPopupChrome(palette: chromeStyle)
-            .padding(.horizontal, 18)
+            .padding(.horizontal, TaptionDesignMetrics.roomySpacing)
             .accessibilityIdentifier("popup.subtitle_video_export_progress")
         }
         .task {

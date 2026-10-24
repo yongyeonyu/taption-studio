@@ -230,7 +230,7 @@ struct PhoneBottomMenuBarView: View {
                 // short devices, playback keeps the touch.
                 tabBarRow(itemWidth: tabItemWidth)
                     .padding(.horizontal, tabRowHorizontalInset)
-                    .padding(.top, 2)
+                    .padding(.top, TaptionDesignMetrics.hairlineSpacing)
                     .padding(.bottom, menuBottomPadding)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                     // The bar frame is only 42 pt, so the raise is a visual

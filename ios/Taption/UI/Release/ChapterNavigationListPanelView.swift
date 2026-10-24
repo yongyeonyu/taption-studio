@@ -66,7 +66,7 @@ struct ChapterNavigationListPanelView: View {
                             maxHeight: .infinity,
                             alignment: .topLeading
                         )
-                        .padding(.vertical, 14)
+                        .padding(.vertical, TaptionDesignMetrics.relaxedSpacing)
                         .accessibilityIdentifier("label.chapters.empty")
                 } else {
                     ScrollView {

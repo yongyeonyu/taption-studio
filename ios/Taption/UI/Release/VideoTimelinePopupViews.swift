@@ -115,7 +115,7 @@ struct VideoInfoDetailPopupView: View {
                                         }
                                     }
                                 }
-                                .padding(.bottom, 6)
+                                .padding(.bottom, TaptionDesignMetrics.tightSpacing)
                             }
                         }
                     }

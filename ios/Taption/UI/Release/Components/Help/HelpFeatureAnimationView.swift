@@ -103,7 +103,7 @@ struct HelpFeatureAnimationView: View {
                         .foregroundStyle(editorInterfaceSettings.palette.mutedText)
                     phaseChip(title: text("help.animation.after", "After"), emphasis: .after)
                 }
-                .padding(.bottom, 10)
+                .padding(.bottom, TaptionDesignMetrics.snugSpacing)
         }
             .onAppear {
                 isOnScreen = true

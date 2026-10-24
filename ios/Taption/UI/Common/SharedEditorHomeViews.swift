@@ -480,7 +480,7 @@ struct ProjectBrowserView: View {
                 entryList
             }
         }
-        .padding(18)
+        .padding(TaptionDesignMetrics.roomySpacing)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
         .accessibilityElement(children: .contain)
@@ -1056,7 +1056,7 @@ struct CompactPhoneHomeView: View {
                     }
                 }
                 .padding(.horizontal, TaptionDesignMetrics.standardPadding)
-                .padding(.vertical, 24)
+                .padding(.vertical, TaptionDesignMetrics.largeSpacing)
             }
         }
         .accessibilityIdentifier("view.compact_phone_home")

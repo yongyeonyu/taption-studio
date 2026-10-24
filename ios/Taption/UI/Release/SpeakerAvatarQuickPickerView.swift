@@ -115,7 +115,7 @@ struct SpeakerAvatarQuickPickerView: View {
                             tileButton(tile: tile)
                         }
                     }
-                    .padding(.vertical, 2)
+                    .padding(.vertical, TaptionDesignMetrics.hairlineSpacing)
                 }
             }
         }

@@ -500,7 +500,7 @@ struct SubtitleActionGridButton: View {
                         .tint(editorInterfaceSettings.palette.accentOnPrimary)
                         .scaleEffect(0.62)
                         .frame(maxWidth: .infinity, alignment: .trailing)
-                        .padding(.trailing, 10)
+                        .padding(.trailing, TaptionDesignMetrics.snugSpacing)
                         .allowsHitTesting(false)
                 }
             }
@@ -1101,7 +1101,7 @@ struct SubtitleTimeEditPopupView: View {
                     VStack(alignment: .leading, spacing: TaptionPopupMetrics.sectionSpacing) {
                         Text(appUILocalization.text(AppUIStrings.subtitleTimeEditTitle))
                             .taptionPopupTextStyle(.title, palette: editorInterfaceSettings.palette)
-                            .padding(.bottom, 2)
+                            .padding(.bottom, TaptionDesignMetrics.hairlineSpacing)
 
                         if let segmentIndex = draft.segmentIndex {
                             Text("\(appUILocalization.text(AppUIStrings.voiceInputSpeechSegmentTitle)) #\(segmentIndex)")
@@ -1237,11 +1237,11 @@ struct SubtitleTimeEditPopupView: View {
                 publishPreview()
             }
         }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 18)
+        .padding(.horizontal, TaptionDesignMetrics.largeSpacing)
+        .padding(.vertical, TaptionDesignMetrics.roomySpacing)
     }
 
-    /// Matches the card's outer `.padding(.vertical, 18)`.
+    /// Matches the card's outer `.padding(.vertical, TaptionDesignMetrics.roomySpacing)`.
     private static let outerVerticalPadding: CGFloat = 18
 
     @ViewBuilder

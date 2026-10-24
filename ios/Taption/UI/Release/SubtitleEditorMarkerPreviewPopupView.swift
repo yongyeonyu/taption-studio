@@ -72,7 +72,7 @@ struct SubtitleEditorMarkerPreviewPopupView: View {
             alignment: .leading
         )
         .frame(height: contentViewportHeight, alignment: .topLeading)
-        .padding(.horizontal, 6)
+        .padding(.horizontal, TaptionDesignMetrics.tightSpacing)
         .padding(.vertical, SubtitleEditorMarkerPreviewPopupPolicy.verticalContentInset)
         .background(settings.palette.warningPreviewDimmedBackground)
         .clipShape(

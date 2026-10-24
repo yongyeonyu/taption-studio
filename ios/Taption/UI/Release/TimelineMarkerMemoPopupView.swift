@@ -114,7 +114,7 @@ struct TimelineMarkerMemoPopupView: View {
                                 .font(.system(size: 14, weight: .regular))
                                 .foregroundStyle(palette.mutedText)
                                 .padding(.horizontal, 8)
-                                .padding(.vertical, 10)
+                                .padding(.vertical, TaptionDesignMetrics.snugSpacing)
                                 .allowsHitTesting(false)
                         }
                         TextEditor(text: $memo)

@@ -1002,7 +1002,7 @@ struct SubtitleStylePopupView: View {
             tabContent
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .padding(.top, 8)
-            .padding(.horizontal, 2)
+            .padding(.horizontal, TaptionDesignMetrics.hairlineSpacing)
             .padding(.bottom, bottomInset)
         }
         .background(editorInterfaceSettings.palette.scrollSurface(replacingDark: Color.clear))
@@ -1125,7 +1125,7 @@ struct SubtitleStylePopupView: View {
                             .accessibilityIdentifier("button.subtitle_style.color.\(hex.replacingOccurrences(of: "#", with: ""))")
                         }
                     }
-                    .padding(.horizontal, 2)
+                    .padding(.horizontal, TaptionDesignMetrics.hairlineSpacing)
                     .padding(.vertical, 1)
                 }
                 // IPHN019A1: the swatch strip scrolls inside whatever width is

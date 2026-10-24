@@ -89,7 +89,7 @@ struct HelpGestureOverlayView: View {
                     Text(AppUILocalization(language: language).text(key: pose.kind.labelKey, source: ""))
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(settings.palette.primaryText)
-                        .padding(.horizontal, 6)
+                        .padding(.horizontal, TaptionDesignMetrics.tightSpacing)
                         .padding(.vertical, 3)
                         .background(Capsule().fill(settings.palette.cardBackground.opacity(0.92)))
                         .overlay(Capsule().stroke(settings.palette.accentPrimary, lineWidth: 1))

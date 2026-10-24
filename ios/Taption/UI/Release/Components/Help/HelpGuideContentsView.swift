@@ -116,7 +116,7 @@ struct HelpGuideContentsView<Footer: View>: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
-            .padding(.leading, 24)
+            .padding(.leading, TaptionDesignMetrics.largeSpacing)
             .padding(.trailing, TaptionDesignMetrics.standardSpacing)
             .padding(.vertical, TaptionDesignMetrics.microSpacing)
             .frame(maxWidth: .infinity, minHeight: minimumHit, alignment: .leading)

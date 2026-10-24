@@ -54,6 +54,15 @@ struct TaptionDesignTokenCatalogTests {
         #expect(tokens.spacing.compact == 8)
         #expect(tokens.spacing.standard == 12)
         #expect(tokens.spacing.contentPadding == 16)
+        // Q13 = A: the 2 pt ramp is now complete end to end. If a step is
+        // renumbered, padding written against it moves silently, so the whole
+        // ramp is pinned rather than just the four original stops.
+        #expect(tokens.spacing.hairline == 2)
+        #expect(tokens.spacing.tight == 6)
+        #expect(tokens.spacing.snug == 10)
+        #expect(tokens.spacing.relaxed == 14)
+        #expect(tokens.spacing.roomy == 18)
+        #expect(tokens.spacing.large == 24)
         #expect(tokens.radius.micro == 6)
         #expect(tokens.radius.control == 10)
         #expect(tokens.radius.card == 14)

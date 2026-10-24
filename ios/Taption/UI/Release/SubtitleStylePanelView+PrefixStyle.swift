@@ -107,7 +107,7 @@ extension SubtitleStylePopupView {
             alignment: .topLeading
         )
         .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
-        .padding(.horizontal, 18)
+        .padding(.horizontal, TaptionDesignMetrics.roomySpacing)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("popup.subtitle_style.prefix_style")
     }

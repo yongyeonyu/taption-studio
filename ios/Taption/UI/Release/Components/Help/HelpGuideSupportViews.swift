@@ -157,7 +157,7 @@ struct HelpGuideKeyCapRowView: View {
                     Text(verbatim: "/")
                         .font(.system(size: glyphSize, weight: .semibold))
                         .foregroundStyle(palette.secondaryText)
-                        .padding(.horizontal, 2)
+                        .padding(.horizontal, TaptionDesignMetrics.hairlineSpacing)
                 case .gap:
                     Color.clear.frame(width: 8, height: 1)
                 }

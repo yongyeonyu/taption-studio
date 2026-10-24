@@ -39,7 +39,7 @@ struct HelpOpenSourceNoticesView: View {
 
             if catalog.isComplete, let selectedComponent {
                 noticeTabs
-                    .padding(.horizontal, 18)
+                    .padding(.horizontal, TaptionDesignMetrics.roomySpacing)
 
                 Divider()
                     .background(palette.border)

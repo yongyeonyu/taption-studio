@@ -91,7 +91,7 @@ struct EditorThemePreviewScene: View {
 
             previewViewport
         }
-        .padding(10)
+        .padding(TaptionDesignMetrics.snugSpacing)
         .background(palette.panelBackground)
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(

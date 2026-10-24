@@ -36,10 +36,21 @@ public struct TaptionTypographyDesignTokens: Equatable, Sendable {
 }
 
 public struct TaptionSpacingDesignTokens: Equatable, Sendable {
+    /// Sub-micro optical nudge. Below `micro`; for borders and 1 px-adjacent
+    /// alignment, never for laying out content.
+    public let hairline: Double
     public let micro: Double
+    /// The 2 pt ramp continues: tight(6) → compact(8) → snug(10) →
+    /// standard(12) → relaxed(14) → contentPadding(16) → roomy(18).
+    public let tight: Double
     public let compact: Double
+    public let snug: Double
     public let standard: Double
+    public let relaxed: Double
     public let contentPadding: Double
+    public let roomy: Double
+    /// Section-level separation, the largest step in the ramp.
+    public let large: Double
     public let actionSecondaryHorizontal: Double
     public let actionPrimaryHorizontal: Double
 }
@@ -244,10 +255,16 @@ public struct TaptionDesignTokenCatalog: Sendable {
                 emphasisWeight: semanticFontWeight(Semantic.typographyEmphasisWeight)
             ),
             spacing: .init(
+                hairline: semanticNumber(Semantic.spacingHairline),
                 micro: semanticNumber(Semantic.spacingMicro),
+                tight: semanticNumber(Semantic.spacingTight),
                 compact: semanticNumber(Semantic.spacingCompact),
+                snug: semanticNumber(Semantic.spacingSnug),
                 standard: semanticNumber(Semantic.spacingStandard),
+                relaxed: semanticNumber(Semantic.spacingRelaxed),
                 contentPadding: semanticNumber(Semantic.spacingContentPadding),
+                roomy: semanticNumber(Semantic.spacingRoomy),
+                large: semanticNumber(Semantic.spacingLarge),
                 actionSecondaryHorizontal: semanticNumber(
                     Semantic.spacingActionSecondaryHorizontal
                 ),
@@ -494,10 +511,16 @@ private extension TaptionDesignTokenCatalog {
         static let typographyMenuBar = "taption-typography-menu-bar-font-size"
         static let typographyRegularWeight = "taption-typography-weight-regular"
         static let typographyEmphasisWeight = "taption-typography-weight-emphasis"
+        static let spacingHairline = "taption-spacing-hairline"
         static let spacingMicro = "taption-spacing-micro"
+        static let spacingTight = "taption-spacing-tight"
         static let spacingCompact = "taption-spacing-compact"
+        static let spacingSnug = "taption-spacing-snug"
         static let spacingStandard = "taption-spacing-standard"
+        static let spacingRelaxed = "taption-spacing-relaxed"
         static let spacingContentPadding = "taption-spacing-content-padding"
+        static let spacingRoomy = "taption-spacing-roomy"
+        static let spacingLarge = "taption-spacing-large"
         static let spacingActionSecondaryHorizontal = "taption-spacing-action-secondary-horizontal"
         static let spacingActionPrimaryHorizontal = "taption-spacing-action-primary-horizontal"
         static let radiusMicro = "taption-radius-micro"
@@ -533,7 +556,9 @@ private extension TaptionDesignTokenCatalog {
             typographyButton, typographyMetadata, typographyTimecode,
             typographyCompactPreview, typographyMenuBar,
             typographyBodyLineSpacing, typographySectionTitle,
-            spacingMicro, spacingCompact, spacingStandard, spacingContentPadding,
+            spacingHairline, spacingMicro, spacingTight, spacingCompact, spacingSnug,
+            spacingStandard, spacingRelaxed, spacingContentPadding, spacingRoomy,
+            spacingLarge,
             spacingActionSecondaryHorizontal, spacingActionPrimaryHorizontal,
             radiusMicro, radiusControl, radiusCard, radiusSheet,
             elevationCardShadowRadius, elevationCardShadowOffsetY,

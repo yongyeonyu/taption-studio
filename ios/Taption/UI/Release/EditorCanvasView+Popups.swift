@@ -1879,7 +1879,7 @@ extension EditorCanvasView {
                         .tint(editorInterfaceSettings.palette.accentPrimaryStroke)
                         .frame(width: 220)
                 }
-                .padding(.horizontal, 14)
+                .padding(.horizontal, TaptionDesignMetrics.relaxedSpacing)
                 .padding(.vertical, 12)
                 .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
                 .accessibilityIdentifier("popup.waveform_vad_progress")
@@ -2049,7 +2049,7 @@ extension EditorCanvasView {
                                 ))
                                 .foregroundStyle(editorInterfaceSettings.palette.destructiveAccent)
                                 .padding(.horizontal, 20)
-                                .padding(.vertical, 10)
+                                .padding(.vertical, TaptionDesignMetrics.snugSpacing)
                                 .background(editorInterfaceSettings.palette.subtleControlFill)
                                 .taptionSoftControlChrome(
                                     border: editorInterfaceSettings.palette.cardBorder

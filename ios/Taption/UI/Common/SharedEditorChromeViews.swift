@@ -73,8 +73,8 @@ struct BorderPanel<Content: View>: View {
                         .foregroundStyle(chromeStyle.primaryText)
                     Spacer()
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
+                .padding(.horizontal, TaptionDesignMetrics.relaxedSpacing)
+                .padding(.vertical, TaptionDesignMetrics.snugSpacing)
                 .background(chromeStyle.panelBackground)
 
                 DividerLine()

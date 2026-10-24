@@ -312,7 +312,7 @@ struct HelpGestureAnimationView: View {
                         }
                     }
                     .padding(.vertical, 4)
-                    .padding(.horizontal, 6)
+                    .padding(.horizontal, TaptionDesignMetrics.tightSpacing)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(
                         RoundedRectangle(cornerRadius: 8, style: .continuous)

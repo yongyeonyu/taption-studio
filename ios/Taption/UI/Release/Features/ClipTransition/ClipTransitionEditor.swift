@@ -447,7 +447,7 @@ struct ClipTransitionEditorView: View {
                     horizontalInset: 5
                 )
                 .padding(.top, 83)
-                .padding(.trailing, 6)
+                .padding(.trailing, TaptionDesignMetrics.tightSpacing)
                 .accessibilityLabel(localized(
                     AppUIStrings.clipTransitionAdvancedTitle
                 ))

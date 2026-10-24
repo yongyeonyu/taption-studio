@@ -749,7 +749,7 @@ struct PhoneMoreMenuPopupView: View {
                 palette: editorInterfaceSettings.palette
             )
             .textCase(.uppercase)
-            .padding(.top, 2)
+            .padding(.top, TaptionDesignMetrics.hairlineSpacing)
     }
 }
 

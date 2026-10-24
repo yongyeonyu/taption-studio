@@ -276,7 +276,7 @@ extension SubtitleStylePopupView {
                             }
                         }
                     }
-                    .padding(.vertical, 2)
+                    .padding(.vertical, TaptionDesignMetrics.hairlineSpacing)
                 }
 
                 if let customFontImportMessage, !customFontImportMessage.isEmpty {
@@ -307,7 +307,7 @@ extension SubtitleStylePopupView {
                 alignment: .topLeading
             )
             .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
-            .padding(.horizontal, 18)
+            .padding(.horizontal, TaptionDesignMetrics.roomySpacing)
             .contentShape(Rectangle())
             .onTapGesture {}
         }

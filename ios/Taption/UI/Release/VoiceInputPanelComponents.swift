@@ -170,7 +170,7 @@ struct VoiceInputSpeechPanelView: View {
                 Rectangle()
                     .fill(editorInterfaceSettings.palette.chromeWash(0.10))
                     .frame(height: 1)
-                    .padding(.vertical, 2)
+                    .padding(.vertical, TaptionDesignMetrics.hairlineSpacing)
 
                 Text(uiText(AppUIStrings.voiceInputSpeechCurrentSubtitleTitle))
                     .font(TaptionTypographyMetrics.timecodeFont(
@@ -375,7 +375,7 @@ struct VoiceInputSpeechPanelView: View {
                 .minimumScaleFactor(0.72)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 6)
+        .padding(.horizontal, TaptionDesignMetrics.tightSpacing)
         .padding(.vertical, 5)
         .background(editorInterfaceSettings.palette.chromeWash(0.045))
         .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.12), lineWidth: 1))

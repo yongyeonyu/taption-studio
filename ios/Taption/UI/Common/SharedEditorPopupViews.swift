@@ -82,7 +82,7 @@ struct CompactPopupSegmentedControl<Item: Hashable>: View {
                         }
                         .frame(height: 3)
                         .padding(.horizontal, 4)
-                        .padding(.bottom, 2)
+                        .padding(.bottom, TaptionDesignMetrics.hairlineSpacing)
                         .allowsHitTesting(false)
                         .accessibilityIdentifier(
                             "progress.\(accessibilityIdentifier(item))"
