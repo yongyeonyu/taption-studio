@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+#
+# pre-commit — block staged deletions of test files (Q15 = A, 2026-10-24).
+#
+# Why this exists
+# ---------------
+# `ios/TaptionTests/Core/Export/BurnedSubtitleExportContentSyncTests.swift` turned
+# up as a staged deletion (`D`) that the owner had never made. Nothing in the
+# workflow noticed: a staged deletion is indistinguishable from a deliberate one
+# at commit time, so the test would simply have stopped existing and its coverage
+# would have vanished silently. Coverage that disappears without a failing test is
+# the most expensive kind of regression, so it is stopped here rather than
+# reported later.
+#
+# What counts as a test file
+# --------------------------
+# Defined in `lib/is_test_path.sh` — one definition, shared with the coverage
+# audit so the two cannot drift apart. In short: anything under a directory
+# whose name ends in `Tests`/`UITests` (or is `test`/`tests`/`__tests__`), and
+# any file named `*Tests.swift`, `*Test.swift`, `*Tests+*.swift`, `*Tests.m`,
+# `test_*.py`, `*_test.go`, `*Tests.kt`, and so on.
+#
+# Fixtures and support code inside a test directory are included on purpose: a
+# silently deleted fixture breaks tests exactly as silently as a deleted test.
+#
+# A rename is treated as a deletion of its source path: moving a test out of the
+# suite removes it just as effectively as deleting it.
+#
+# Deliberate bypass
+# -----------------
+# `ALLOW_TEST_DELETION=1 git commit ...` — and say why in the commit message.
+# The point is not to forbid the operation, it is to make it impossible to do by
+# accident.
+#
+# Install once per clone:
+#   git config core.hooksPath scripts/hooks
+# or run `scripts/install_git_hooks.sh`.
+
+set -euo pipefail
+
+if [[ "${ALLOW_TEST_DELETION:-}" == "1" ]]; then
+  echo "pre-commit: ALLOW_TEST_DELETION=1 — skipping the test-deletion guard." >&2
+  exit 0
+fi
+
+# The matcher lives in exactly one place so that coverage audits (which source
+# the same file) cannot report a guarantee the hook does not actually provide.
+# Loaded before the "nothing staged" early exit on purpose: a broken install has
+# to be loud on every commit, not only on the commits that happen to stage a
+# deletion.
+HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+HOOK_LIB="$HOOK_DIR/lib/is_test_path.sh"
+# Existence is checked before sourcing: under `set -e` a `source` of a missing
+# file terminates the shell immediately, so `if ! source ...` would never get to
+# print a diagnostic.
+if [[ ! -f "$HOOK_LIB" ]]; then
+  # A missing matcher must never degrade into "allow everything".
+  echo "pre-commit: cannot load $HOOK_LIB — refusing to run." >&2
+  echo "pre-commit: reinstall with scripts/install_git_hooks.sh." >&2
+  exit 1
+fi
+# shellcheck source=lib/is_test_path.sh
+source "$HOOK_LIB"
+
+# --no-renames keeps `R100 old new` from hiding the old path; with it off, a
+# rename shows up as `D old` + `A new` and the deleted test path is visible.
+staged_deletions="$(git diff --cached --name-only --diff-filter=D --no-renames)"
+
+[[ -n "$staged_deletions" ]] || exit 0
+
+blocked=()
+while IFS= read -r path; do
+  [[ -n "$path" ]] || continue
+  if is_test_path "$path"; then
+    blocked+=("$path")
+  fi
+done <<<"$staged_deletions"
+
+if (( ${#blocked[@]} == 0 )); then
+  exit 0
+fi
+
+{
+  echo ""
+  echo "pre-commit: refusing to commit the deletion of ${#blocked[@]} test file(s):"
+  for path in "${blocked[@]}"; do
+    echo "  - $path"
+  done
+  echo ""
+  echo "A staged deletion of a test is indistinguishable from an accidental one"
+  echo "at commit time, and its coverage disappears silently. If the removal is"
+  echo "genuinely intended:"
+  echo ""
+  echo "  ALLOW_TEST_DELETION=1 git commit ..."
+  echo ""
+  echo "and say why in the commit message. To put a file back:"
+  echo ""
+  echo "  git restore --staged <path> && git restore <path>"
+  echo ""
+} >&2
+
+exit 1
