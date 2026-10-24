@@ -23,6 +23,18 @@ nonisolated enum MediaCodecRoutePlanner {
             outputCodec: firstReleaseOutputCodec,
             supportedOutputContainers: [.mp4, .mov],
             releaseLane: "software_codec_first_lane"
+        ),
+        // Decision (2026-10-24, Q2 = A): H.264 sources were the only common
+        // input with no registered route, so every H.264 project reported
+        // `codec_route_support = unsupported` even on hardware whose H.265
+        // encoder is present. H.264 decode is platform-guaranteed on iOS, so
+        // this lane only depends on `supportsHEVCHardwareEncode`.
+        MediaCodecRouteDefinition(
+            id: "h264_to_hevc",
+            sourceCodec: .h264,
+            outputCodec: firstReleaseOutputCodec,
+            supportedOutputContainers: [.mp4, .mov],
+            releaseLane: "hardware_codec_first_lane"
         )
     ]
 
@@ -105,6 +117,12 @@ nonisolated enum MediaCodecRoutePlanner {
             )
         case (.vp8, .hevc), (.vp9, .hevc):
             return selectWebMToHEVC(
+                route: route,
+                requestedMode: requestedMode,
+                hardwareSupport: hardwareSupport
+            )
+        case (.h264, .hevc):
+            return selectH264ToHEVC(
                 route: route,
                 requestedMode: requestedMode,
                 hardwareSupport: hardwareSupport
@@ -202,6 +220,83 @@ nonisolated enum MediaCodecRoutePlanner {
             requestedMode: requestedMode,
             hardwareSupport: hardwareSupport,
             reasonPrefix: "Automatic route selected the compatible fallback path."
+        )
+    }
+
+    /// H.264 sources. iOS provides hardware H.264 decode on every supported
+    /// device through VideoToolbox, so the only capability that can be absent
+    /// is the H.265 hardware encoder. That is why this lane gates on
+    /// `supportsHEVCHardwareEncode` alone, unlike AV1 which also needs decode.
+    private static func selectH264ToHEVC(
+        route: MediaCodecRoute,
+        requestedMode: MediaCodecRouteMode,
+        hardwareSupport: MediaCodecHardwareSupportProfile
+    ) -> MediaCodecRouteSelection {
+        let canHardwareEncode = hardwareSupport.supportsHEVCHardwareEncode
+
+        switch requestedMode {
+        case .hardware:
+            guard canHardwareEncode else {
+                return h264Selection(
+                    route: route,
+                    requestedMode: requestedMode,
+                    selectedMode: .software,
+                    hardwareSupport: hardwareSupport,
+                    reason: "Hardware H.264 to H.265 was requested, but H.265 hardware encode is unavailable; the Apple-managed H.265 writer is used instead."
+                )
+            }
+            return h264Selection(
+                route: route,
+                requestedMode: requestedMode,
+                selectedMode: .hardware,
+                hardwareSupport: hardwareSupport,
+                reason: "Hardware H.264 decode and hardware H.265 encode are available."
+            )
+        case .software:
+            return h264Selection(
+                route: route,
+                requestedMode: requestedMode,
+                selectedMode: .software,
+                hardwareSupport: hardwareSupport,
+                reason: "Software H.264 decode and software H.265 encode were requested."
+            )
+        case .automatic:
+            guard canHardwareEncode else {
+                return h264Selection(
+                    route: route,
+                    requestedMode: requestedMode,
+                    selectedMode: .software,
+                    hardwareSupport: hardwareSupport,
+                    reason: "Automatic route: H.265 hardware encode is unavailable, so the Apple-managed H.265 writer is used."
+                )
+            }
+            return h264Selection(
+                route: route,
+                requestedMode: requestedMode,
+                selectedMode: .hardware,
+                hardwareSupport: hardwareSupport,
+                reason: "Automatic route: hardware H.264 decode and hardware H.265 encode are available."
+            )
+        }
+    }
+
+    private static func h264Selection(
+        route: MediaCodecRoute,
+        requestedMode: MediaCodecRouteMode,
+        selectedMode: MediaCodecRouteMode,
+        hardwareSupport: MediaCodecHardwareSupportProfile,
+        reason: String
+    ) -> MediaCodecRouteSelection {
+        MediaCodecRouteSelection(
+            route: route,
+            requestedMode: requestedMode,
+            selectedMode: selectedMode,
+            decodeBackend: .appleAVAssetExport,
+            encodeBackend: .appleVideoToolbox,
+            executionKind: selectedMode == .hardware ? .hardware : .mixed,
+            support: .implemented,
+            hardwareSupport: hardwareSupport,
+            reason: reason
         )
     }
 

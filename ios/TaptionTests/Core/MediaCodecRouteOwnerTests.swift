@@ -100,16 +100,43 @@ struct MediaCodecRouteOwnerTests {
         #expect(selection.reason.contains("No first-release codec route is registered"))
     }
 
-    @Test func firstReleaseRouteTableRegistersAV1ToHEVCForBothContainers() {
+    @Test func firstReleaseRouteTableRegistersEveryFirstLaneSource() {
         let definitions = MediaCodecRoutePlanner.firstReleaseRouteDefinitions
 
-        #expect(definitions.map(\.id) == ["av1_to_hevc", "vp8_to_hevc", "vp9_to_hevc"])
-        #expect(definitions.map(\.sourceCodec) == [.av1, .vp8, .vp9])
-        #expect(definitions.map(\.outputCodec) == [.hevc, .hevc, .hevc])
+        #expect(definitions.map(\.id) == ["av1_to_hevc", "vp8_to_hevc", "vp9_to_hevc", "h264_to_hevc"])
+        #expect(definitions.map(\.sourceCodec) == [.av1, .vp8, .vp9, .h264])
+        #expect(definitions.map(\.outputCodec) == [.hevc, .hevc, .hevc, .hevc])
         #expect(definitions.first?.releaseLane == "software_codec_first_lane")
-        #expect(definitions.allSatisfy { $0.releaseLane == "software_codec_first_lane" })
+        // H.264 is the one lane whose decode side is platform-guaranteed, so it
+        // is registered on the hardware lane instead of the software lane.
+        #expect(definitions.last?.releaseLane == "hardware_codec_first_lane")
+        #expect(definitions.filter { $0.sourceCodec != .h264 }.allSatisfy { $0.releaseLane == "software_codec_first_lane" })
         #expect(definitions.first?.route(outputContainer: .mp4)?.outputContainer == .mp4)
         #expect(definitions.first?.route(outputContainer: .mov)?.outputContainer == .mov)
+    }
+
+    @Test func h264SourceResolvesToHardwareHEVCEncodeWhenAvailable() {
+        let selection = MediaCodecRoutePlanner.selectRoute(
+            sourceCodec: .h264,
+            hardwareSupport: .hevcEncodeHardwareOnly
+        )
+
+        #expect(selection.support == .implemented)
+        #expect(selection.selectedMode == .hardware)
+        #expect(selection.executionKind == .hardware)
+        #expect(selection.decodeBackend == .appleAVAssetExport)
+        #expect(selection.encodeBackend == .appleVideoToolbox)
+    }
+
+    @Test func h264SourceFallsBackToAppleWriterWhenHEVCEncodeIsUnavailable() {
+        let selection = MediaCodecRoutePlanner.selectRoute(
+            sourceCodec: .h264,
+            hardwareSupport: .softwareOnly
+        )
+
+        #expect(selection.support == .implemented)
+        #expect(selection.selectedMode == .software)
+        #expect(selection.executionKind == .mixed)
     }
 
     @Test func diagnosticFieldsExposeRouteEvidence() {
