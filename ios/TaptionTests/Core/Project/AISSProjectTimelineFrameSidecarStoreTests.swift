@@ -57,7 +57,8 @@ struct AISSProjectTimelineFrameSidecarStoreTests {
                 sourceMediaFrameCount: 90_000,
                 sourceFPS: Self.ntscRate,
                 sourceWidth: 1_920,
-                sourceHeight: 1_080
+                sourceHeight: 1_080,
+                isDeleted: false
             )
         }
     }

@@ -100,7 +100,7 @@
     {
       "id": "finalierprojectformatkit",
       "name": "FinalierProjectFormatKit",
-      "version": "01.02.00",
+      "version": "01.03.00",
       "kind": "package",
       "sourceOwner": "ios/Packages/FinalierProjectFormatKit/Sources/FinalierProjectFormatKit/FinalierProjectFormatKitVersion.swift",
       "scope": "shipping"

@@ -6,62 +6,28 @@ import Testing
 
 /// Seam **S3** of the `.finalier` contract: the `settings.json` key set.
 ///
-/// `FinalierProjectFormatKit` treats `settings` as an opaque
-/// `TaptionFinalierJSONValue`, so the kit cannot pin these keys — it has no
-/// opinion about them. The declaration therefore lives in this app
-/// (`FinalierSettingsDocument`) while BOKKI Editor reads the same bytes. These
-/// tests are the only thing standing between the two implementations, and they
-/// are the reason a rename here cannot silently produce a project the sibling
-/// app opens with every setting reset.
+/// The key list itself is owned by `FinalierSettingsKeys` in the format kit, so
+/// there is one definition for both apps rather than one per app. What stays
+/// here is the half that needs *this* app: does the app's own
+/// `FinalierSettingsDocument` still agree with the kit, and do the bytes a real
+/// published package contains satisfy the kit's contract.
 ///
 /// Two angles, because either one alone is insufficient:
 ///
-/// - **Declaration**: the `CodingKeys` raw values, compared exactly. Data
-///   independent, so it catches an added or renamed key even when the fixture
-///   that would exercise it is optional and omitted.
-/// - **Output**: the keys a real published package actually contains. Catches a
-///   writer that bypasses the declaration.
-///
-/// When **Q7** promotes the settings DTO into the kit, move the declaration half
-/// there and delete it here; the output half stays, because it needs the app's
-/// writer.
+/// - **Declaration**: the `CodingKeys` raw values, compared against the kit's
+///   list. Data independent, so it catches an added or renamed key even when the
+///   fixture that would exercise it is an optional that gets omitted.
+/// - **Output**: the keys a real published package actually contains, read from
+///   disk and validated by `FinalierSettingsContract`. Catches a writer that
+///   bypasses the declaration.
 struct FinalierSettingsSeamTests {
-    /// Exactly the raw values of `FinalierSettingsDocument.CodingKeys`.
-    static let declaredSettingsKeys = [
-        "schema",
-        "user_settings",
-        "edit_environment",
-        "speech_ranges",
-        "video_canvas_display_settings",
-        "waveform_vad_settings",
-        "waveform_vad_enabled",
-        "waveform_vad_noise_suppression_enabled",
-        "speech_analysis_provenances",
-        "reference_subtitle_tracks",
-        "browser_memo",
-    ]
-
-    /// Keys a writer must always emit; the remaining two are optional and
-    /// omitted when nil (`encodeIfPresent`).
-    static let requiredSettingsKeys = [
-        "schema",
-        "user_settings",
-        "edit_environment",
-        "speech_ranges",
-        "video_canvas_display_settings",
-        "waveform_vad_settings",
-        "waveform_vad_enabled",
-        "waveform_vad_noise_suppression_enabled",
-        "reference_subtitle_tracks",
-    ]
-
     // MARK: Declaration
 
-    @Test func settingsCodingKeysAreExactlyTheGoldenList() throws {
+    @Test func settingsCodingKeysMatchTheKitsContract() throws {
         let source = try Self.documentsSource()
         let declared = try Self.codingKeys(of: "FinalierSettingsDocument", in: source)
 
-        #expect(declared.sorted() == Self.declaredSettingsKeys.sorted())
+        #expect(declared.sorted() == FinalierSettingsKeys.all.sorted())
     }
 
     /// The timeline and subtitles documents are app-owned for the same reason as
@@ -86,29 +52,33 @@ struct FinalierSettingsSeamTests {
     }
 
     @Test func documentSchemaLiteralsAreWhatTheSiblingAppCompares() {
-        #expect(FinalierSettingsDocument.schema == "finalier.settings.v1")
-        #expect(FinalierTimelineDocument.schema == "finalier.timeline.v1")
+        #expect(FinalierSettingsDocument.schema == FinalierSettingsKeys.schemaLiteral)
+        #expect(FinalierTimelineDocument.schema == "finalier.timeline.v2")
         #expect(FinalierSubtitlesDocument.schema == "finalier.subtitles.v1")
+        // v2 is a read/write pair, not a replacement: a v1 file still opens, and
+        // that is the whole reason the bump is safe to ship before BOKKI writes v2.
+        #expect(FinalierTimelineDocument.readableSchemas == ["finalier.timeline.v1", "finalier.timeline.v2"])
     }
 
     // MARK: Output
 
-    @Test func publishedSettingsCarryOnlyDeclaredKeys() throws {
+    @Test func publishedSettingsSatisfyTheKitsContract() throws {
         let directory = try FinalierTestSupport.makeProjectDirectory()
         defer { FinalierTestSupport.removeProjectDirectory(directory) }
         let project = directory.appendingPathComponent("Seam.finalier", isDirectory: true)
         try FinalierTestSupport.publishProject(at: project)
 
         let settings = try Self.publishedSettings(at: project)
-        let keys = Set(settings.keys)
 
-        // No writer may invent a key the sibling app cannot know about.
-        #expect(keys.subtracting(Self.declaredSettingsKeys).isEmpty,
-                "undeclared settings.json keys: \(keys.subtracting(Self.declaredSettingsKeys).sorted())")
-        // Everything mandatory is actually there.
-        #expect(keys.isSuperset(of: Self.requiredSettingsKeys),
-                "missing settings.json keys: \(Set(Self.requiredSettingsKeys).subtracting(keys).sorted())")
-        #expect(settings["schema"] as? String == FinalierSettingsDocument.schema)
+        // One assertion for the whole contract: the schema literal, every
+        // required key present, and no key the sibling app cannot know about.
+        #expect(FinalierSettingsContract.problems(in: settings).isEmpty,
+                "\(FinalierSettingsContract.problems(in: settings))")
+        // Spelled out separately so a failure names the offending side.
+        #expect(Set(settings.keys).subtracting(FinalierSettingsKeys.all).isEmpty)
+        #expect(Set(settings.keys).isSuperset(of: FinalierSettingsKeys.required))
+        #expect(settings[FinalierSettingsKeys.schema]
+            == .string(FinalierSettingsKeys.schemaLiteral))
     }
 
     @Test func browserMemoIsOmittedWhenAbsentAndPresentWhenSet() throws {
@@ -118,29 +88,32 @@ struct FinalierSettingsSeamTests {
         let withoutMemo = directory.appendingPathComponent("NoMemo.finalier", isDirectory: true)
         try FinalierTestSupport.publishProject(at: withoutMemo)
         let absent = try Self.publishedSettings(at: withoutMemo)
-        #expect(absent.index(forKey: "browser_memo") == nil)
-        #expect(absent["schema"] as? String == FinalierSettingsDocument.schema)
+        #expect(absent.index(forKey: FinalierSettingsKeys.browserMemo) == nil)
+        #expect(FinalierSettingsContract.problems(in: absent).isEmpty)
 
         let withMemo = directory.appendingPathComponent("Memo.finalier", isDirectory: true)
         try FinalierTestSupport.publishProject(at: withMemo, memo: "참고: 2차 컷 검토")
         let settings = try Self.publishedSettings(at: withMemo)
-        #expect(settings["browser_memo"] as? String == "참고: 2차 컷 검토")
-        #expect(settings["schema"] as? String == FinalierSettingsDocument.schema)
+        #expect(settings[FinalierSettingsKeys.browserMemo] == .string("참고: 2차 컷 검토"))
+        #expect(FinalierSettingsContract.problems(in: settings).isEmpty)
     }
 
     // MARK: Fixtures
 
-    /// The `settings.json` object of a package's head generation, read from the
-    /// bytes on disk rather than from the DTO, so the assertion covers what the
-    /// sibling app would actually receive.
-    private static func publishedSettings(at packageURL: URL) throws -> [String: Any] {
+    /// The `settings.json` object of a package's head generation, decoded from
+    /// the bytes on disk rather than from the DTO, so the assertion covers what
+    /// the sibling app would actually receive.
+    private static func publishedSettings(
+        at packageURL: URL
+    ) throws -> [String: TaptionFinalierJSONValue] {
         let opened = try FinalierPackage(url: packageURL).open()
         let data = try Data(
             contentsOf: opened.head.directoryURL
                 .appendingPathComponent(TaptionFinalierCanonicalFile.settings.fileName)
         )
-        let object = try JSONSerialization.jsonObject(with: data)
-        return try #require(object as? [String: Any])
+        return try TaptionFinalierCodec.decode(
+            [String: TaptionFinalierJSONValue].self, from: data
+        )
     }
 
     private static var iosRootURL: URL {

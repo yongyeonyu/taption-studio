@@ -95,7 +95,8 @@ nonisolated enum TimelineFrameSidecarIndexBuilder {
                 sourceMediaFrameCount: record.sourceMediaFrameCount,
                 fps: sourceFPS,
                 sourceSize: sourceSize,
-                sourceInstanceID: record.sourceInstanceID
+                sourceInstanceID: record.sourceInstanceID,
+                isDeleted: record.isDeleted
             )
         }
     }

@@ -33,7 +33,14 @@ nonisolated enum FinalierJSON {
 /// integer frames. No float seconds.
 nonisolated struct FinalierTimelineDocument: Codable, Equatable, Sendable {
     typealias Records = AISSProjectTimelineFrameSidecarStore
-    static let schema = "finalier.timeline.v1"
+
+    /// The version this app writes. v2 adds `is_deleted` to a clip record, so a
+    /// project can keep a deleted clip instead of dropping it; nothing else in the
+    /// document changed, which is why v1 files read unchanged (see `readableSchemas`).
+    static let schema = "finalier.timeline.v2"
+    /// Every version this app can open. v1 has no `is_deleted`, and its absence is
+    /// read as "nothing was deleted".
+    static let readableSchemas: Set<String> = ["finalier.timeline.v1", schema]
 
     let schema: String
     let fps: Records.RationalRate
@@ -260,7 +267,8 @@ nonisolated enum FinalierTimelineRecordBuilder {
                     denominator: Int(rate.denominator)
                 ),
                 sourceWidth: Int((clip.sourceSize?.width ?? 0).rounded()),
-                sourceHeight: Int((clip.sourceSize?.height ?? 0).rounded())
+                sourceHeight: Int((clip.sourceSize?.height ?? 0).rounded()),
+                isDeleted: clip.isDeleted
             )
         }
     }
@@ -274,7 +282,8 @@ extension AISSProjectTimelineFrameSidecarStore.ClipFrameRecord {
             displayName: displayName, timelineStartFrame: timelineStartFrame,
             timelineEndFrame: timelineEndFrame, sourceStartFrame: sourceStartFrame,
             sourceEndFrame: sourceEndFrame, sourceMediaFrameCount: sourceMediaFrameCount,
-            sourceFPS: sourceFPS, sourceWidth: sourceWidth, sourceHeight: sourceHeight
+            sourceFPS: sourceFPS, sourceWidth: sourceWidth, sourceHeight: sourceHeight,
+            isDeleted: isDeleted
         )
     }
 }
@@ -425,7 +434,7 @@ nonisolated enum FinalierDocumentMapper {
         } catch {
             throw FinalierProjectStoreError.invalidDocument(String(describing: error))
         }
-        guard timeline.schema == FinalierTimelineDocument.schema,
+        guard FinalierTimelineDocument.readableSchemas.contains(timeline.schema),
               subtitles.schema == FinalierSubtitlesDocument.schema,
               settings.schema == FinalierSettingsDocument.schema,
               settings.userSettings.schemaVersion == TaptionProjectUserSettingsAsset.schema else {

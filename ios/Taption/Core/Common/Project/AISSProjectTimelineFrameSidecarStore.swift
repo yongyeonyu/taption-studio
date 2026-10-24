@@ -109,6 +109,13 @@ nonisolated enum AISSProjectTimelineFrameSidecarStore {
         let sourceFPS: RationalRate
         let sourceWidth: Int
         let sourceHeight: Int
+        /// A clip the user deleted but the project keeps, so the delete can be
+        /// undone and the sibling app shows the same film. The clip keeps its
+        /// frames; `FinalierTimelineMapping` is what hides them.
+        ///
+        /// New in `finalier.timeline.v2`. A v1 file has no such key, and "no key"
+        /// means nothing was deleted — see the decoder below.
+        let isDeleted: Bool
 
         enum CodingKeys: String, CodingKey {
             case id
@@ -128,10 +135,9 @@ nonisolated enum AISSProjectTimelineFrameSidecarStore {
             case sourceFPS = "source_fps"
             case sourceWidth = "source_width"
             case sourceHeight = "source_height"
+            case isDeleted = "is_deleted"
         }
     }
-
-    // MARK: - Ordering / validation
 
     // MARK: - Ordering / validation
 
@@ -199,5 +205,39 @@ nonisolated enum AISSProjectTimelineFrameSidecarStore {
             previous = record
         }
         return true
+    }
+}
+
+extension AISSProjectTimelineFrameSidecarStore.ClipFrameRecord {
+    /// `is_deleted` arrived with `finalier.timeline.v2`. Reading it as optional is
+    /// what keeps every v1 file openable: no key means nothing was deleted, which
+    /// is exactly what a v1 project is.
+    ///
+    /// Declared here rather than in the struct body on purpose — an `init` inside
+    /// the body would suppress the memberwise initializer the record builders use,
+    /// and that initializer is the one thing keeping the 18-field record readable
+    /// at its three construction sites.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        trackID = try container.decode(String.self, forKey: .trackID)
+        trackType = try container.decode(String.self, forKey: .trackType)
+        trackOrder = try container.decode(Int.self, forKey: .trackOrder)
+        order = try container.decode(Int.self, forKey: .order)
+        kind = try container.decode(String.self, forKey: .kind)
+        sourceInstanceID = try container.decode(String.self, forKey: .sourceInstanceID)
+        sourceRef = try container.decodeIfPresent(String.self, forKey: .sourceRef)
+        displayName = try container.decode(String.self, forKey: .displayName)
+        timelineStartFrame = try container.decode(Int.self, forKey: .timelineStartFrame)
+        timelineEndFrame = try container.decode(Int.self, forKey: .timelineEndFrame)
+        sourceStartFrame = try container.decode(Int.self, forKey: .sourceStartFrame)
+        sourceEndFrame = try container.decode(Int.self, forKey: .sourceEndFrame)
+        sourceMediaFrameCount = try container.decode(Int.self, forKey: .sourceMediaFrameCount)
+        sourceFPS = try container.decode(
+            AISSProjectTimelineFrameSidecarStore.RationalRate.self, forKey: .sourceFPS
+        )
+        sourceWidth = try container.decode(Int.self, forKey: .sourceWidth)
+        sourceHeight = try container.decode(Int.self, forKey: .sourceHeight)
+        isDeleted = try container.decodeIfPresent(Bool.self, forKey: .isDeleted) ?? false
     }
 }

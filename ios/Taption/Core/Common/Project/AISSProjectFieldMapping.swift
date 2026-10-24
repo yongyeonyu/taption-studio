@@ -48,6 +48,12 @@ nonisolated struct AISSProjectMappedClip: Equatable, Codable, Sendable {
     /// onto an independent sibling instance. Split-derived pieces keep sharing
     /// because the derive path copies the token (KPD-117 split contract).
     let sourceInstanceID: String
+    /// A clip the user deleted but the project keeps. It still occupies its
+    /// frames on the full timeline; the editor closes the gap over it with
+    /// `FinalierTimelineMapping` instead of dropping the clip, so a delete is
+    /// reversible and both apps show the same film. Absent from older files,
+    /// where a deleted clip simply did not exist.
+    let isDeleted: Bool
 
     nonisolated init(
         id: String,
@@ -72,7 +78,8 @@ nonisolated struct AISSProjectMappedClip: Equatable, Codable, Sendable {
         sourceMediaDuration: TimeInterval? = nil,
         fps: Double,
         sourceSize: CGSize?,
-        sourceInstanceID: String? = nil
+        sourceInstanceID: String? = nil,
+        isDeleted: Bool = false
     ) {
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
         let resolvedSourceStartFrame = max(0, sourceStartFrame)
@@ -128,6 +135,7 @@ nonisolated struct AISSProjectMappedClip: Equatable, Codable, Sendable {
             sourceMediaFrameCount: resolvedMediaFrameCount,
             fps: fps
         )
+        self.isDeleted = isDeleted
     }
 
     /// One definition of "this clip occupies the video track". `kind` is the
@@ -180,6 +188,7 @@ nonisolated struct AISSProjectMappedClip: Equatable, Codable, Sendable {
         case fps
         case sourceSize
         case sourceInstanceID
+        case isDeleted
     }
 
     /// Custom decode so pre-KPD-154 saved projects (no `sourceInstanceID` key)
@@ -234,6 +243,9 @@ nonisolated struct AISSProjectMappedClip: Equatable, Codable, Sendable {
                 sourceMediaFrameCount: sourceMediaFrameCount,
                 fps: fps
             )
+        // Saved before the field existed means nothing was deleted, which is what
+        // `false` says.
+        self.isDeleted = try container.decodeIfPresent(Bool.self, forKey: .isDeleted) ?? false
     }
 
     /// Deterministic fallback lineage for clips created without an explicit
