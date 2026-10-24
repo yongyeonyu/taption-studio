@@ -1,0 +1,26 @@
+{
+  "configurations" : [
+    {
+      "id" : "A1C4E5F2-0B7D-4E31-9C6A-5D2F8B3E7A10",
+      "name" : "Configuration 1",
+      "options" : {
+
+      }
+    }
+  ],
+  "defaultOptions" : {
+    "testExecutionOrdering" : "alphabetical",
+    "testRepetitionMode" : "none",
+    "maximumTestRepetitions" : 1
+  },
+  "testTargets" : [
+    {
+      "target" : {
+        "containerPath" : "container:taption.xcodeproj",
+        "identifier" : "354C388C2FB99B0E0027A7DE",
+        "name" : "TaptionUITests"
+      }
+    }
+  ],
+  "version" : 1
+}
