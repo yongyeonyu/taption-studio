@@ -10,10 +10,17 @@ FINALiER(iOS, `/Users/u_mo_c/Documents/taption studio`, main) 작업을 이어�
 "아직 남은 것"). 마지막 파일은 `ios/Reports/` 가 gitignore(`**/Reports/`)라
 **로컬에만** 있다 — 신선한 클론에는 없으니 없으면 그 사실을 보고하고 진행한다.
 
-상태(2026-10-25 새벽): main = `2a3e6f81a`, 워크트리 클린, 원격 동기.
-앱 `AppVersion.current = "00.03.47"`, `CURRENT_PROJECT_VERSION = 353`.
+상태(2026-10-25 새벽): main = `5f2323c16`, 워크트리 클린, 원격 동기.
+그 아래 코드 커밋 `2a3e6f81a`(kit 01.03.00 + timeline v2)가 이번 작업의 본체이고,
+`5f2323c16` 은 이 문서들을 고친 커밋이다. 앱 `AppVersion.current = "00.03.47"`,
+`CURRENT_PROJECT_VERSION = 353`.
 이번 세션 커밋: `bc45cfced`(kit 리네임·채택) → `0895c65cd`(S3 seam 고정) →
-`40c3b56f6`(샌드박스 근거 경계) → `2a3e6f81a`(kit 01.03.00 + timeline v2).
+`40c3b56f6`(샌드박스 근거 경계) → `2a3e6f81a`(kit 01.03.00 + timeline v2) →
+`5f2323c16`(문서).
+
+**이 프롬프트의 SHA 보다 현재 파일이 우선한다.** 시작할 때
+`git status --short --branch`, `git rev-parse --short HEAD`, `git log --oneline -5`,
+`AppVersion.current` 를 직접 확인한다. 그 사이 커밋이 더 쌓였을 수 있다.
 
 **세 저장소가 서로를 참조한다.** 하나만 보면 "왜 빌드가 깨지는지" 알 수 없다.
 
