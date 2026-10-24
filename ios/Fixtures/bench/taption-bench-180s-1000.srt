@@ -1,0 +1,3999 @@
+1
+00:00:00,000 --> 00:00:00,130
+Dense real device validation subtitle 1
+
+2
+00:00:00,180 --> 00:00:00,310
+Dense real device validation subtitle 2
+
+3
+00:00:00,360 --> 00:00:00,490
+Dense real device validation subtitle 3
+
+4
+00:00:00,540 --> 00:00:00,670
+Dense real device validation subtitle 4
+
+5
+00:00:00,720 --> 00:00:00,850
+Dense real device validation subtitle 5
+
+6
+00:00:00,900 --> 00:00:01,030
+Dense real device validation subtitle 6
+
+7
+00:00:01,080 --> 00:00:01,210
+Dense real device validation subtitle 7
+
+8
+00:00:01,260 --> 00:00:01,390
+Dense real device validation subtitle 8
+
+9
+00:00:01,440 --> 00:00:01,570
+Dense real device validation subtitle 9
+
+10
+00:00:01,620 --> 00:00:01,750
+Dense real device validation subtitle 10
+
+11
+00:00:01,800 --> 00:00:01,930
+Dense real device validation subtitle 11
+
+12
+00:00:01,980 --> 00:00:02,110
+Dense real device validation subtitle 12
+
+13
+00:00:02,160 --> 00:00:02,290
+Dense real device validation subtitle 13
+
+14
+00:00:02,340 --> 00:00:02,470
+Dense real device validation subtitle 14
+
+15
+00:00:02,520 --> 00:00:02,650
+Dense real device validation subtitle 15
+
+16
+00:00:02,700 --> 00:00:02,830
+Dense real device validation subtitle 16
+
+17
+00:00:02,880 --> 00:00:03,010
+Dense real device validation subtitle 17
+
+18
+00:00:03,060 --> 00:00:03,190
+Dense real device validation subtitle 18
+
+19
+00:00:03,240 --> 00:00:03,370
+Dense real device validation subtitle 19
+
+20
+00:00:03,420 --> 00:00:03,550
+Dense real device validation subtitle 20
+
+21
+00:00:03,600 --> 00:00:03,730
+Dense real device validation subtitle 21
+
+22
+00:00:03,780 --> 00:00:03,910
+Dense real device validation subtitle 22
+
+23
+00:00:03,960 --> 00:00:04,090
+Dense real device validation subtitle 23
+
+24
+00:00:04,140 --> 00:00:04,270
+Dense real device validation subtitle 24
+
+25
+00:00:04,320 --> 00:00:04,450
+Dense real device validation subtitle 25
+
+26
+00:00:04,500 --> 00:00:04,630
+Dense real device validation subtitle 26
+
+27
+00:00:04,680 --> 00:00:04,810
+Dense real device validation subtitle 27
+
+28
+00:00:04,860 --> 00:00:04,990
+Dense real device validation subtitle 28
+
+29
+00:00:05,040 --> 00:00:05,170
+Dense real device validation subtitle 29
+
+30
+00:00:05,220 --> 00:00:05,350
+Dense real device validation subtitle 30
+
+31
+00:00:05,400 --> 00:00:05,530
+Dense real device validation subtitle 31
+
+32
+00:00:05,580 --> 00:00:05,710
+Dense real device validation subtitle 32
+
+33
+00:00:05,760 --> 00:00:05,890
+Dense real device validation subtitle 33
+
+34
+00:00:05,940 --> 00:00:06,070
+Dense real device validation subtitle 34
+
+35
+00:00:06,120 --> 00:00:06,250
+Dense real device validation subtitle 35
+
+36
+00:00:06,300 --> 00:00:06,430
+Dense real device validation subtitle 36
+
+37
+00:00:06,480 --> 00:00:06,610
+Dense real device validation subtitle 37
+
+38
+00:00:06,660 --> 00:00:06,790
+Dense real device validation subtitle 38
+
+39
+00:00:06,840 --> 00:00:06,970
+Dense real device validation subtitle 39
+
+40
+00:00:07,020 --> 00:00:07,150
+Dense real device validation subtitle 40
+
+41
+00:00:07,200 --> 00:00:07,330
+Dense real device validation subtitle 41
+
+42
+00:00:07,380 --> 00:00:07,510
+Dense real device validation subtitle 42
+
+43
+00:00:07,560 --> 00:00:07,690
+Dense real device validation subtitle 43
+
+44
+00:00:07,740 --> 00:00:07,870
+Dense real device validation subtitle 44
+
+45
+00:00:07,920 --> 00:00:08,050
+Dense real device validation subtitle 45
+
+46
+00:00:08,100 --> 00:00:08,230
+Dense real device validation subtitle 46
+
+47
+00:00:08,280 --> 00:00:08,410
+Dense real device validation subtitle 47
+
+48
+00:00:08,460 --> 00:00:08,590
+Dense real device validation subtitle 48
+
+49
+00:00:08,640 --> 00:00:08,770
+Dense real device validation subtitle 49
+
+50
+00:00:08,820 --> 00:00:08,950
+Dense real device validation subtitle 50
+
+51
+00:00:09,000 --> 00:00:09,130
+Dense real device validation subtitle 51
+
+52
+00:00:09,180 --> 00:00:09,310
+Dense real device validation subtitle 52
+
+53
+00:00:09,360 --> 00:00:09,490
+Dense real device validation subtitle 53
+
+54
+00:00:09,540 --> 00:00:09,670
+Dense real device validation subtitle 54
+
+55
+00:00:09,720 --> 00:00:09,850
+Dense real device validation subtitle 55
+
+56
+00:00:09,900 --> 00:00:10,030
+Dense real device validation subtitle 56
+
+57
+00:00:10,080 --> 00:00:10,210
+Dense real device validation subtitle 57
+
+58
+00:00:10,260 --> 00:00:10,390
+Dense real device validation subtitle 58
+
+59
+00:00:10,440 --> 00:00:10,570
+Dense real device validation subtitle 59
+
+60
+00:00:10,620 --> 00:00:10,750
+Dense real device validation subtitle 60
+
+61
+00:00:10,800 --> 00:00:10,930
+Dense real device validation subtitle 61
+
+62
+00:00:10,980 --> 00:00:11,110
+Dense real device validation subtitle 62
+
+63
+00:00:11,160 --> 00:00:11,290
+Dense real device validation subtitle 63
+
+64
+00:00:11,340 --> 00:00:11,470
+Dense real device validation subtitle 64
+
+65
+00:00:11,520 --> 00:00:11,650
+Dense real device validation subtitle 65
+
+66
+00:00:11,700 --> 00:00:11,830
+Dense real device validation subtitle 66
+
+67
+00:00:11,880 --> 00:00:12,010
+Dense real device validation subtitle 67
+
+68
+00:00:12,060 --> 00:00:12,190
+Dense real device validation subtitle 68
+
+69
+00:00:12,240 --> 00:00:12,370
+Dense real device validation subtitle 69
+
+70
+00:00:12,420 --> 00:00:12,550
+Dense real device validation subtitle 70
+
+71
+00:00:12,600 --> 00:00:12,730
+Dense real device validation subtitle 71
+
+72
+00:00:12,780 --> 00:00:12,910
+Dense real device validation subtitle 72
+
+73
+00:00:12,960 --> 00:00:13,090
+Dense real device validation subtitle 73
+
+74
+00:00:13,140 --> 00:00:13,270
+Dense real device validation subtitle 74
+
+75
+00:00:13,320 --> 00:00:13,450
+Dense real device validation subtitle 75
+
+76
+00:00:13,500 --> 00:00:13,630
+Dense real device validation subtitle 76
+
+77
+00:00:13,680 --> 00:00:13,810
+Dense real device validation subtitle 77
+
+78
+00:00:13,860 --> 00:00:13,990
+Dense real device validation subtitle 78
+
+79
+00:00:14,040 --> 00:00:14,170
+Dense real device validation subtitle 79
+
+80
+00:00:14,220 --> 00:00:14,350
+Dense real device validation subtitle 80
+
+81
+00:00:14,400 --> 00:00:14,530
+Dense real device validation subtitle 81
+
+82
+00:00:14,580 --> 00:00:14,710
+Dense real device validation subtitle 82
+
+83
+00:00:14,760 --> 00:00:14,890
+Dense real device validation subtitle 83
+
+84
+00:00:14,940 --> 00:00:15,070
+Dense real device validation subtitle 84
+
+85
+00:00:15,120 --> 00:00:15,250
+Dense real device validation subtitle 85
+
+86
+00:00:15,300 --> 00:00:15,430
+Dense real device validation subtitle 86
+
+87
+00:00:15,480 --> 00:00:15,610
+Dense real device validation subtitle 87
+
+88
+00:00:15,660 --> 00:00:15,790
+Dense real device validation subtitle 88
+
+89
+00:00:15,840 --> 00:00:15,970
+Dense real device validation subtitle 89
+
+90
+00:00:16,020 --> 00:00:16,150
+Dense real device validation subtitle 90
+
+91
+00:00:16,200 --> 00:00:16,330
+Dense real device validation subtitle 91
+
+92
+00:00:16,380 --> 00:00:16,510
+Dense real device validation subtitle 92
+
+93
+00:00:16,560 --> 00:00:16,690
+Dense real device validation subtitle 93
+
+94
+00:00:16,740 --> 00:00:16,870
+Dense real device validation subtitle 94
+
+95
+00:00:16,920 --> 00:00:17,050
+Dense real device validation subtitle 95
+
+96
+00:00:17,100 --> 00:00:17,230
+Dense real device validation subtitle 96
+
+97
+00:00:17,280 --> 00:00:17,410
+Dense real device validation subtitle 97
+
+98
+00:00:17,460 --> 00:00:17,590
+Dense real device validation subtitle 98
+
+99
+00:00:17,640 --> 00:00:17,770
+Dense real device validation subtitle 99
+
+100
+00:00:17,820 --> 00:00:17,950
+Dense real device validation subtitle 100
+
+101
+00:00:18,000 --> 00:00:18,130
+Dense real device validation subtitle 101
+
+102
+00:00:18,180 --> 00:00:18,310
+Dense real device validation subtitle 102
+
+103
+00:00:18,360 --> 00:00:18,490
+Dense real device validation subtitle 103
+
+104
+00:00:18,540 --> 00:00:18,670
+Dense real device validation subtitle 104
+
+105
+00:00:18,720 --> 00:00:18,850
+Dense real device validation subtitle 105
+
+106
+00:00:18,900 --> 00:00:19,030
+Dense real device validation subtitle 106
+
+107
+00:00:19,080 --> 00:00:19,210
+Dense real device validation subtitle 107
+
+108
+00:00:19,260 --> 00:00:19,390
+Dense real device validation subtitle 108
+
+109
+00:00:19,440 --> 00:00:19,570
+Dense real device validation subtitle 109
+
+110
+00:00:19,620 --> 00:00:19,750
+Dense real device validation subtitle 110
+
+111
+00:00:19,800 --> 00:00:19,930
+Dense real device validation subtitle 111
+
+112
+00:00:19,980 --> 00:00:20,110
+Dense real device validation subtitle 112
+
+113
+00:00:20,160 --> 00:00:20,290
+Dense real device validation subtitle 113
+
+114
+00:00:20,340 --> 00:00:20,470
+Dense real device validation subtitle 114
+
+115
+00:00:20,520 --> 00:00:20,650
+Dense real device validation subtitle 115
+
+116
+00:00:20,700 --> 00:00:20,830
+Dense real device validation subtitle 116
+
+117
+00:00:20,880 --> 00:00:21,010
+Dense real device validation subtitle 117
+
+118
+00:00:21,060 --> 00:00:21,190
+Dense real device validation subtitle 118
+
+119
+00:00:21,240 --> 00:00:21,370
+Dense real device validation subtitle 119
+
+120
+00:00:21,420 --> 00:00:21,550
+Dense real device validation subtitle 120
+
+121
+00:00:21,600 --> 00:00:21,730
+Dense real device validation subtitle 121
+
+122
+00:00:21,780 --> 00:00:21,910
+Dense real device validation subtitle 122
+
+123
+00:00:21,960 --> 00:00:22,090
+Dense real device validation subtitle 123
+
+124
+00:00:22,140 --> 00:00:22,270
+Dense real device validation subtitle 124
+
+125
+00:00:22,320 --> 00:00:22,450
+Dense real device validation subtitle 125
+
+126
+00:00:22,500 --> 00:00:22,630
+Dense real device validation subtitle 126
+
+127
+00:00:22,680 --> 00:00:22,810
+Dense real device validation subtitle 127
+
+128
+00:00:22,860 --> 00:00:22,990
+Dense real device validation subtitle 128
+
+129
+00:00:23,040 --> 00:00:23,170
+Dense real device validation subtitle 129
+
+130
+00:00:23,220 --> 00:00:23,350
+Dense real device validation subtitle 130
+
+131
+00:00:23,400 --> 00:00:23,530
+Dense real device validation subtitle 131
+
+132
+00:00:23,580 --> 00:00:23,710
+Dense real device validation subtitle 132
+
+133
+00:00:23,760 --> 00:00:23,890
+Dense real device validation subtitle 133
+
+134
+00:00:23,940 --> 00:00:24,070
+Dense real device validation subtitle 134
+
+135
+00:00:24,120 --> 00:00:24,250
+Dense real device validation subtitle 135
+
+136
+00:00:24,300 --> 00:00:24,430
+Dense real device validation subtitle 136
+
+137
+00:00:24,480 --> 00:00:24,610
+Dense real device validation subtitle 137
+
+138
+00:00:24,660 --> 00:00:24,790
+Dense real device validation subtitle 138
+
+139
+00:00:24,840 --> 00:00:24,970
+Dense real device validation subtitle 139
+
+140
+00:00:25,020 --> 00:00:25,150
+Dense real device validation subtitle 140
+
+141
+00:00:25,200 --> 00:00:25,330
+Dense real device validation subtitle 141
+
+142
+00:00:25,380 --> 00:00:25,510
+Dense real device validation subtitle 142
+
+143
+00:00:25,560 --> 00:00:25,690
+Dense real device validation subtitle 143
+
+144
+00:00:25,740 --> 00:00:25,870
+Dense real device validation subtitle 144
+
+145
+00:00:25,920 --> 00:00:26,050
+Dense real device validation subtitle 145
+
+146
+00:00:26,100 --> 00:00:26,230
+Dense real device validation subtitle 146
+
+147
+00:00:26,280 --> 00:00:26,410
+Dense real device validation subtitle 147
+
+148
+00:00:26,460 --> 00:00:26,590
+Dense real device validation subtitle 148
+
+149
+00:00:26,640 --> 00:00:26,770
+Dense real device validation subtitle 149
+
+150
+00:00:26,820 --> 00:00:26,950
+Dense real device validation subtitle 150
+
+151
+00:00:27,000 --> 00:00:27,130
+Dense real device validation subtitle 151
+
+152
+00:00:27,180 --> 00:00:27,310
+Dense real device validation subtitle 152
+
+153
+00:00:27,360 --> 00:00:27,490
+Dense real device validation subtitle 153
+
+154
+00:00:27,540 --> 00:00:27,670
+Dense real device validation subtitle 154
+
+155
+00:00:27,720 --> 00:00:27,850
+Dense real device validation subtitle 155
+
+156
+00:00:27,900 --> 00:00:28,030
+Dense real device validation subtitle 156
+
+157
+00:00:28,080 --> 00:00:28,210
+Dense real device validation subtitle 157
+
+158
+00:00:28,260 --> 00:00:28,390
+Dense real device validation subtitle 158
+
+159
+00:00:28,440 --> 00:00:28,570
+Dense real device validation subtitle 159
+
+160
+00:00:28,620 --> 00:00:28,750
+Dense real device validation subtitle 160
+
+161
+00:00:28,800 --> 00:00:28,930
+Dense real device validation subtitle 161
+
+162
+00:00:28,980 --> 00:00:29,110
+Dense real device validation subtitle 162
+
+163
+00:00:29,160 --> 00:00:29,290
+Dense real device validation subtitle 163
+
+164
+00:00:29,340 --> 00:00:29,470
+Dense real device validation subtitle 164
+
+165
+00:00:29,520 --> 00:00:29,650
+Dense real device validation subtitle 165
+
+166
+00:00:29,700 --> 00:00:29,830
+Dense real device validation subtitle 166
+
+167
+00:00:29,880 --> 00:00:30,010
+Dense real device validation subtitle 167
+
+168
+00:00:30,060 --> 00:00:30,190
+Dense real device validation subtitle 168
+
+169
+00:00:30,240 --> 00:00:30,370
+Dense real device validation subtitle 169
+
+170
+00:00:30,420 --> 00:00:30,550
+Dense real device validation subtitle 170
+
+171
+00:00:30,600 --> 00:00:30,730
+Dense real device validation subtitle 171
+
+172
+00:00:30,780 --> 00:00:30,910
+Dense real device validation subtitle 172
+
+173
+00:00:30,960 --> 00:00:31,090
+Dense real device validation subtitle 173
+
+174
+00:00:31,140 --> 00:00:31,270
+Dense real device validation subtitle 174
+
+175
+00:00:31,320 --> 00:00:31,450
+Dense real device validation subtitle 175
+
+176
+00:00:31,500 --> 00:00:31,630
+Dense real device validation subtitle 176
+
+177
+00:00:31,680 --> 00:00:31,810
+Dense real device validation subtitle 177
+
+178
+00:00:31,860 --> 00:00:31,990
+Dense real device validation subtitle 178
+
+179
+00:00:32,040 --> 00:00:32,170
+Dense real device validation subtitle 179
+
+180
+00:00:32,220 --> 00:00:32,350
+Dense real device validation subtitle 180
+
+181
+00:00:32,400 --> 00:00:32,530
+Dense real device validation subtitle 181
+
+182
+00:00:32,580 --> 00:00:32,710
+Dense real device validation subtitle 182
+
+183
+00:00:32,760 --> 00:00:32,890
+Dense real device validation subtitle 183
+
+184
+00:00:32,940 --> 00:00:33,070
+Dense real device validation subtitle 184
+
+185
+00:00:33,120 --> 00:00:33,250
+Dense real device validation subtitle 185
+
+186
+00:00:33,300 --> 00:00:33,430
+Dense real device validation subtitle 186
+
+187
+00:00:33,480 --> 00:00:33,610
+Dense real device validation subtitle 187
+
+188
+00:00:33,660 --> 00:00:33,790
+Dense real device validation subtitle 188
+
+189
+00:00:33,840 --> 00:00:33,970
+Dense real device validation subtitle 189
+
+190
+00:00:34,020 --> 00:00:34,150
+Dense real device validation subtitle 190
+
+191
+00:00:34,200 --> 00:00:34,330
+Dense real device validation subtitle 191
+
+192
+00:00:34,380 --> 00:00:34,510
+Dense real device validation subtitle 192
+
+193
+00:00:34,560 --> 00:00:34,690
+Dense real device validation subtitle 193
+
+194
+00:00:34,740 --> 00:00:34,870
+Dense real device validation subtitle 194
+
+195
+00:00:34,920 --> 00:00:35,050
+Dense real device validation subtitle 195
+
+196
+00:00:35,100 --> 00:00:35,230
+Dense real device validation subtitle 196
+
+197
+00:00:35,280 --> 00:00:35,410
+Dense real device validation subtitle 197
+
+198
+00:00:35,460 --> 00:00:35,590
+Dense real device validation subtitle 198
+
+199
+00:00:35,640 --> 00:00:35,770
+Dense real device validation subtitle 199
+
+200
+00:00:35,820 --> 00:00:35,950
+Dense real device validation subtitle 200
+
+201
+00:00:36,000 --> 00:00:36,130
+Dense real device validation subtitle 201
+
+202
+00:00:36,180 --> 00:00:36,310
+Dense real device validation subtitle 202
+
+203
+00:00:36,360 --> 00:00:36,490
+Dense real device validation subtitle 203
+
+204
+00:00:36,540 --> 00:00:36,670
+Dense real device validation subtitle 204
+
+205
+00:00:36,720 --> 00:00:36,850
+Dense real device validation subtitle 205
+
+206
+00:00:36,900 --> 00:00:37,030
+Dense real device validation subtitle 206
+
+207
+00:00:37,080 --> 00:00:37,210
+Dense real device validation subtitle 207
+
+208
+00:00:37,260 --> 00:00:37,390
+Dense real device validation subtitle 208
+
+209
+00:00:37,440 --> 00:00:37,570
+Dense real device validation subtitle 209
+
+210
+00:00:37,620 --> 00:00:37,750
+Dense real device validation subtitle 210
+
+211
+00:00:37,800 --> 00:00:37,930
+Dense real device validation subtitle 211
+
+212
+00:00:37,980 --> 00:00:38,110
+Dense real device validation subtitle 212
+
+213
+00:00:38,160 --> 00:00:38,290
+Dense real device validation subtitle 213
+
+214
+00:00:38,340 --> 00:00:38,470
+Dense real device validation subtitle 214
+
+215
+00:00:38,520 --> 00:00:38,650
+Dense real device validation subtitle 215
+
+216
+00:00:38,700 --> 00:00:38,830
+Dense real device validation subtitle 216
+
+217
+00:00:38,880 --> 00:00:39,010
+Dense real device validation subtitle 217
+
+218
+00:00:39,060 --> 00:00:39,190
+Dense real device validation subtitle 218
+
+219
+00:00:39,240 --> 00:00:39,370
+Dense real device validation subtitle 219
+
+220
+00:00:39,420 --> 00:00:39,550
+Dense real device validation subtitle 220
+
+221
+00:00:39,600 --> 00:00:39,730
+Dense real device validation subtitle 221
+
+222
+00:00:39,780 --> 00:00:39,910
+Dense real device validation subtitle 222
+
+223
+00:00:39,960 --> 00:00:40,090
+Dense real device validation subtitle 223
+
+224
+00:00:40,140 --> 00:00:40,270
+Dense real device validation subtitle 224
+
+225
+00:00:40,320 --> 00:00:40,450
+Dense real device validation subtitle 225
+
+226
+00:00:40,500 --> 00:00:40,630
+Dense real device validation subtitle 226
+
+227
+00:00:40,680 --> 00:00:40,810
+Dense real device validation subtitle 227
+
+228
+00:00:40,860 --> 00:00:40,990
+Dense real device validation subtitle 228
+
+229
+00:00:41,040 --> 00:00:41,170
+Dense real device validation subtitle 229
+
+230
+00:00:41,220 --> 00:00:41,350
+Dense real device validation subtitle 230
+
+231
+00:00:41,400 --> 00:00:41,530
+Dense real device validation subtitle 231
+
+232
+00:00:41,580 --> 00:00:41,710
+Dense real device validation subtitle 232
+
+233
+00:00:41,760 --> 00:00:41,890
+Dense real device validation subtitle 233
+
+234
+00:00:41,940 --> 00:00:42,070
+Dense real device validation subtitle 234
+
+235
+00:00:42,120 --> 00:00:42,250
+Dense real device validation subtitle 235
+
+236
+00:00:42,300 --> 00:00:42,430
+Dense real device validation subtitle 236
+
+237
+00:00:42,480 --> 00:00:42,610
+Dense real device validation subtitle 237
+
+238
+00:00:42,660 --> 00:00:42,790
+Dense real device validation subtitle 238
+
+239
+00:00:42,840 --> 00:00:42,970
+Dense real device validation subtitle 239
+
+240
+00:00:43,020 --> 00:00:43,150
+Dense real device validation subtitle 240
+
+241
+00:00:43,200 --> 00:00:43,330
+Dense real device validation subtitle 241
+
+242
+00:00:43,380 --> 00:00:43,510
+Dense real device validation subtitle 242
+
+243
+00:00:43,560 --> 00:00:43,690
+Dense real device validation subtitle 243
+
+244
+00:00:43,740 --> 00:00:43,870
+Dense real device validation subtitle 244
+
+245
+00:00:43,920 --> 00:00:44,050
+Dense real device validation subtitle 245
+
+246
+00:00:44,100 --> 00:00:44,230
+Dense real device validation subtitle 246
+
+247
+00:00:44,280 --> 00:00:44,410
+Dense real device validation subtitle 247
+
+248
+00:00:44,460 --> 00:00:44,590
+Dense real device validation subtitle 248
+
+249
+00:00:44,640 --> 00:00:44,770
+Dense real device validation subtitle 249
+
+250
+00:00:44,820 --> 00:00:44,950
+Dense real device validation subtitle 250
+
+251
+00:00:45,000 --> 00:00:45,130
+Dense real device validation subtitle 251
+
+252
+00:00:45,180 --> 00:00:45,310
+Dense real device validation subtitle 252
+
+253
+00:00:45,360 --> 00:00:45,490
+Dense real device validation subtitle 253
+
+254
+00:00:45,540 --> 00:00:45,670
+Dense real device validation subtitle 254
+
+255
+00:00:45,720 --> 00:00:45,850
+Dense real device validation subtitle 255
+
+256
+00:00:45,900 --> 00:00:46,030
+Dense real device validation subtitle 256
+
+257
+00:00:46,080 --> 00:00:46,210
+Dense real device validation subtitle 257
+
+258
+00:00:46,260 --> 00:00:46,390
+Dense real device validation subtitle 258
+
+259
+00:00:46,440 --> 00:00:46,570
+Dense real device validation subtitle 259
+
+260
+00:00:46,620 --> 00:00:46,750
+Dense real device validation subtitle 260
+
+261
+00:00:46,800 --> 00:00:46,930
+Dense real device validation subtitle 261
+
+262
+00:00:46,980 --> 00:00:47,110
+Dense real device validation subtitle 262
+
+263
+00:00:47,160 --> 00:00:47,290
+Dense real device validation subtitle 263
+
+264
+00:00:47,340 --> 00:00:47,470
+Dense real device validation subtitle 264
+
+265
+00:00:47,520 --> 00:00:47,650
+Dense real device validation subtitle 265
+
+266
+00:00:47,700 --> 00:00:47,830
+Dense real device validation subtitle 266
+
+267
+00:00:47,880 --> 00:00:48,010
+Dense real device validation subtitle 267
+
+268
+00:00:48,060 --> 00:00:48,190
+Dense real device validation subtitle 268
+
+269
+00:00:48,240 --> 00:00:48,370
+Dense real device validation subtitle 269
+
+270
+00:00:48,420 --> 00:00:48,550
+Dense real device validation subtitle 270
+
+271
+00:00:48,600 --> 00:00:48,730
+Dense real device validation subtitle 271
+
+272
+00:00:48,780 --> 00:00:48,910
+Dense real device validation subtitle 272
+
+273
+00:00:48,960 --> 00:00:49,090
+Dense real device validation subtitle 273
+
+274
+00:00:49,140 --> 00:00:49,270
+Dense real device validation subtitle 274
+
+275
+00:00:49,320 --> 00:00:49,450
+Dense real device validation subtitle 275
+
+276
+00:00:49,500 --> 00:00:49,630
+Dense real device validation subtitle 276
+
+277
+00:00:49,680 --> 00:00:49,810
+Dense real device validation subtitle 277
+
+278
+00:00:49,860 --> 00:00:49,990
+Dense real device validation subtitle 278
+
+279
+00:00:50,040 --> 00:00:50,170
+Dense real device validation subtitle 279
+
+280
+00:00:50,220 --> 00:00:50,350
+Dense real device validation subtitle 280
+
+281
+00:00:50,400 --> 00:00:50,530
+Dense real device validation subtitle 281
+
+282
+00:00:50,580 --> 00:00:50,710
+Dense real device validation subtitle 282
+
+283
+00:00:50,760 --> 00:00:50,890
+Dense real device validation subtitle 283
+
+284
+00:00:50,940 --> 00:00:51,070
+Dense real device validation subtitle 284
+
+285
+00:00:51,120 --> 00:00:51,250
+Dense real device validation subtitle 285
+
+286
+00:00:51,300 --> 00:00:51,430
+Dense real device validation subtitle 286
+
+287
+00:00:51,480 --> 00:00:51,610
+Dense real device validation subtitle 287
+
+288
+00:00:51,660 --> 00:00:51,790
+Dense real device validation subtitle 288
+
+289
+00:00:51,840 --> 00:00:51,970
+Dense real device validation subtitle 289
+
+290
+00:00:52,020 --> 00:00:52,150
+Dense real device validation subtitle 290
+
+291
+00:00:52,200 --> 00:00:52,330
+Dense real device validation subtitle 291
+
+292
+00:00:52,380 --> 00:00:52,510
+Dense real device validation subtitle 292
+
+293
+00:00:52,560 --> 00:00:52,690
+Dense real device validation subtitle 293
+
+294
+00:00:52,740 --> 00:00:52,870
+Dense real device validation subtitle 294
+
+295
+00:00:52,920 --> 00:00:53,050
+Dense real device validation subtitle 295
+
+296
+00:00:53,100 --> 00:00:53,230
+Dense real device validation subtitle 296
+
+297
+00:00:53,280 --> 00:00:53,410
+Dense real device validation subtitle 297
+
+298
+00:00:53,460 --> 00:00:53,590
+Dense real device validation subtitle 298
+
+299
+00:00:53,640 --> 00:00:53,770
+Dense real device validation subtitle 299
+
+300
+00:00:53,820 --> 00:00:53,950
+Dense real device validation subtitle 300
+
+301
+00:00:54,000 --> 00:00:54,130
+Dense real device validation subtitle 301
+
+302
+00:00:54,180 --> 00:00:54,310
+Dense real device validation subtitle 302
+
+303
+00:00:54,360 --> 00:00:54,490
+Dense real device validation subtitle 303
+
+304
+00:00:54,540 --> 00:00:54,670
+Dense real device validation subtitle 304
+
+305
+00:00:54,720 --> 00:00:54,850
+Dense real device validation subtitle 305
+
+306
+00:00:54,900 --> 00:00:55,030
+Dense real device validation subtitle 306
+
+307
+00:00:55,080 --> 00:00:55,210
+Dense real device validation subtitle 307
+
+308
+00:00:55,260 --> 00:00:55,390
+Dense real device validation subtitle 308
+
+309
+00:00:55,440 --> 00:00:55,570
+Dense real device validation subtitle 309
+
+310
+00:00:55,620 --> 00:00:55,750
+Dense real device validation subtitle 310
+
+311
+00:00:55,800 --> 00:00:55,930
+Dense real device validation subtitle 311
+
+312
+00:00:55,980 --> 00:00:56,110
+Dense real device validation subtitle 312
+
+313
+00:00:56,160 --> 00:00:56,290
+Dense real device validation subtitle 313
+
+314
+00:00:56,340 --> 00:00:56,470
+Dense real device validation subtitle 314
+
+315
+00:00:56,520 --> 00:00:56,650
+Dense real device validation subtitle 315
+
+316
+00:00:56,700 --> 00:00:56,830
+Dense real device validation subtitle 316
+
+317
+00:00:56,880 --> 00:00:57,010
+Dense real device validation subtitle 317
+
+318
+00:00:57,060 --> 00:00:57,190
+Dense real device validation subtitle 318
+
+319
+00:00:57,240 --> 00:00:57,370
+Dense real device validation subtitle 319
+
+320
+00:00:57,420 --> 00:00:57,550
+Dense real device validation subtitle 320
+
+321
+00:00:57,600 --> 00:00:57,730
+Dense real device validation subtitle 321
+
+322
+00:00:57,780 --> 00:00:57,910
+Dense real device validation subtitle 322
+
+323
+00:00:57,960 --> 00:00:58,090
+Dense real device validation subtitle 323
+
+324
+00:00:58,140 --> 00:00:58,270
+Dense real device validation subtitle 324
+
+325
+00:00:58,320 --> 00:00:58,450
+Dense real device validation subtitle 325
+
+326
+00:00:58,500 --> 00:00:58,630
+Dense real device validation subtitle 326
+
+327
+00:00:58,680 --> 00:00:58,810
+Dense real device validation subtitle 327
+
+328
+00:00:58,860 --> 00:00:58,990
+Dense real device validation subtitle 328
+
+329
+00:00:59,040 --> 00:00:59,170
+Dense real device validation subtitle 329
+
+330
+00:00:59,220 --> 00:00:59,350
+Dense real device validation subtitle 330
+
+331
+00:00:59,400 --> 00:00:59,530
+Dense real device validation subtitle 331
+
+332
+00:00:59,580 --> 00:00:59,710
+Dense real device validation subtitle 332
+
+333
+00:00:59,760 --> 00:00:59,890
+Dense real device validation subtitle 333
+
+334
+00:00:59,940 --> 00:01:00,070
+Dense real device validation subtitle 334
+
+335
+00:01:00,120 --> 00:01:00,250
+Dense real device validation subtitle 335
+
+336
+00:01:00,300 --> 00:01:00,430
+Dense real device validation subtitle 336
+
+337
+00:01:00,480 --> 00:01:00,610
+Dense real device validation subtitle 337
+
+338
+00:01:00,660 --> 00:01:00,790
+Dense real device validation subtitle 338
+
+339
+00:01:00,840 --> 00:01:00,970
+Dense real device validation subtitle 339
+
+340
+00:01:01,020 --> 00:01:01,150
+Dense real device validation subtitle 340
+
+341
+00:01:01,200 --> 00:01:01,330
+Dense real device validation subtitle 341
+
+342
+00:01:01,380 --> 00:01:01,510
+Dense real device validation subtitle 342
+
+343
+00:01:01,560 --> 00:01:01,690
+Dense real device validation subtitle 343
+
+344
+00:01:01,740 --> 00:01:01,870
+Dense real device validation subtitle 344
+
+345
+00:01:01,920 --> 00:01:02,050
+Dense real device validation subtitle 345
+
+346
+00:01:02,100 --> 00:01:02,230
+Dense real device validation subtitle 346
+
+347
+00:01:02,280 --> 00:01:02,410
+Dense real device validation subtitle 347
+
+348
+00:01:02,460 --> 00:01:02,590
+Dense real device validation subtitle 348
+
+349
+00:01:02,640 --> 00:01:02,770
+Dense real device validation subtitle 349
+
+350
+00:01:02,820 --> 00:01:02,950
+Dense real device validation subtitle 350
+
+351
+00:01:03,000 --> 00:01:03,130
+Dense real device validation subtitle 351
+
+352
+00:01:03,180 --> 00:01:03,310
+Dense real device validation subtitle 352
+
+353
+00:01:03,360 --> 00:01:03,490
+Dense real device validation subtitle 353
+
+354
+00:01:03,540 --> 00:01:03,670
+Dense real device validation subtitle 354
+
+355
+00:01:03,720 --> 00:01:03,850
+Dense real device validation subtitle 355
+
+356
+00:01:03,900 --> 00:01:04,030
+Dense real device validation subtitle 356
+
+357
+00:01:04,080 --> 00:01:04,210
+Dense real device validation subtitle 357
+
+358
+00:01:04,260 --> 00:01:04,390
+Dense real device validation subtitle 358
+
+359
+00:01:04,440 --> 00:01:04,570
+Dense real device validation subtitle 359
+
+360
+00:01:04,620 --> 00:01:04,750
+Dense real device validation subtitle 360
+
+361
+00:01:04,800 --> 00:01:04,930
+Dense real device validation subtitle 361
+
+362
+00:01:04,980 --> 00:01:05,110
+Dense real device validation subtitle 362
+
+363
+00:01:05,160 --> 00:01:05,290
+Dense real device validation subtitle 363
+
+364
+00:01:05,340 --> 00:01:05,470
+Dense real device validation subtitle 364
+
+365
+00:01:05,520 --> 00:01:05,650
+Dense real device validation subtitle 365
+
+366
+00:01:05,700 --> 00:01:05,830
+Dense real device validation subtitle 366
+
+367
+00:01:05,880 --> 00:01:06,010
+Dense real device validation subtitle 367
+
+368
+00:01:06,060 --> 00:01:06,190
+Dense real device validation subtitle 368
+
+369
+00:01:06,240 --> 00:01:06,370
+Dense real device validation subtitle 369
+
+370
+00:01:06,420 --> 00:01:06,550
+Dense real device validation subtitle 370
+
+371
+00:01:06,600 --> 00:01:06,730
+Dense real device validation subtitle 371
+
+372
+00:01:06,780 --> 00:01:06,910
+Dense real device validation subtitle 372
+
+373
+00:01:06,960 --> 00:01:07,090
+Dense real device validation subtitle 373
+
+374
+00:01:07,140 --> 00:01:07,270
+Dense real device validation subtitle 374
+
+375
+00:01:07,320 --> 00:01:07,450
+Dense real device validation subtitle 375
+
+376
+00:01:07,500 --> 00:01:07,630
+Dense real device validation subtitle 376
+
+377
+00:01:07,680 --> 00:01:07,810
+Dense real device validation subtitle 377
+
+378
+00:01:07,860 --> 00:01:07,990
+Dense real device validation subtitle 378
+
+379
+00:01:08,040 --> 00:01:08,170
+Dense real device validation subtitle 379
+
+380
+00:01:08,220 --> 00:01:08,350
+Dense real device validation subtitle 380
+
+381
+00:01:08,400 --> 00:01:08,530
+Dense real device validation subtitle 381
+
+382
+00:01:08,580 --> 00:01:08,710
+Dense real device validation subtitle 382
+
+383
+00:01:08,760 --> 00:01:08,890
+Dense real device validation subtitle 383
+
+384
+00:01:08,940 --> 00:01:09,070
+Dense real device validation subtitle 384
+
+385
+00:01:09,120 --> 00:01:09,250
+Dense real device validation subtitle 385
+
+386
+00:01:09,300 --> 00:01:09,430
+Dense real device validation subtitle 386
+
+387
+00:01:09,480 --> 00:01:09,610
+Dense real device validation subtitle 387
+
+388
+00:01:09,660 --> 00:01:09,790
+Dense real device validation subtitle 388
+
+389
+00:01:09,840 --> 00:01:09,970
+Dense real device validation subtitle 389
+
+390
+00:01:10,020 --> 00:01:10,150
+Dense real device validation subtitle 390
+
+391
+00:01:10,200 --> 00:01:10,330
+Dense real device validation subtitle 391
+
+392
+00:01:10,380 --> 00:01:10,510
+Dense real device validation subtitle 392
+
+393
+00:01:10,560 --> 00:01:10,690
+Dense real device validation subtitle 393
+
+394
+00:01:10,740 --> 00:01:10,870
+Dense real device validation subtitle 394
+
+395
+00:01:10,920 --> 00:01:11,050
+Dense real device validation subtitle 395
+
+396
+00:01:11,100 --> 00:01:11,230
+Dense real device validation subtitle 396
+
+397
+00:01:11,280 --> 00:01:11,410
+Dense real device validation subtitle 397
+
+398
+00:01:11,460 --> 00:01:11,590
+Dense real device validation subtitle 398
+
+399
+00:01:11,640 --> 00:01:11,770
+Dense real device validation subtitle 399
+
+400
+00:01:11,820 --> 00:01:11,950
+Dense real device validation subtitle 400
+
+401
+00:01:12,000 --> 00:01:12,130
+Dense real device validation subtitle 401
+
+402
+00:01:12,180 --> 00:01:12,310
+Dense real device validation subtitle 402
+
+403
+00:01:12,360 --> 00:01:12,490
+Dense real device validation subtitle 403
+
+404
+00:01:12,540 --> 00:01:12,670
+Dense real device validation subtitle 404
+
+405
+00:01:12,720 --> 00:01:12,850
+Dense real device validation subtitle 405
+
+406
+00:01:12,900 --> 00:01:13,030
+Dense real device validation subtitle 406
+
+407
+00:01:13,080 --> 00:01:13,210
+Dense real device validation subtitle 407
+
+408
+00:01:13,260 --> 00:01:13,390
+Dense real device validation subtitle 408
+
+409
+00:01:13,440 --> 00:01:13,570
+Dense real device validation subtitle 409
+
+410
+00:01:13,620 --> 00:01:13,750
+Dense real device validation subtitle 410
+
+411
+00:01:13,800 --> 00:01:13,930
+Dense real device validation subtitle 411
+
+412
+00:01:13,980 --> 00:01:14,110
+Dense real device validation subtitle 412
+
+413
+00:01:14,160 --> 00:01:14,290
+Dense real device validation subtitle 413
+
+414
+00:01:14,340 --> 00:01:14,470
+Dense real device validation subtitle 414
+
+415
+00:01:14,520 --> 00:01:14,650
+Dense real device validation subtitle 415
+
+416
+00:01:14,700 --> 00:01:14,830
+Dense real device validation subtitle 416
+
+417
+00:01:14,880 --> 00:01:15,010
+Dense real device validation subtitle 417
+
+418
+00:01:15,060 --> 00:01:15,190
+Dense real device validation subtitle 418
+
+419
+00:01:15,240 --> 00:01:15,370
+Dense real device validation subtitle 419
+
+420
+00:01:15,420 --> 00:01:15,550
+Dense real device validation subtitle 420
+
+421
+00:01:15,600 --> 00:01:15,730
+Dense real device validation subtitle 421
+
+422
+00:01:15,780 --> 00:01:15,910
+Dense real device validation subtitle 422
+
+423
+00:01:15,960 --> 00:01:16,090
+Dense real device validation subtitle 423
+
+424
+00:01:16,140 --> 00:01:16,270
+Dense real device validation subtitle 424
+
+425
+00:01:16,320 --> 00:01:16,450
+Dense real device validation subtitle 425
+
+426
+00:01:16,500 --> 00:01:16,630
+Dense real device validation subtitle 426
+
+427
+00:01:16,680 --> 00:01:16,810
+Dense real device validation subtitle 427
+
+428
+00:01:16,860 --> 00:01:16,990
+Dense real device validation subtitle 428
+
+429
+00:01:17,040 --> 00:01:17,170
+Dense real device validation subtitle 429
+
+430
+00:01:17,220 --> 00:01:17,350
+Dense real device validation subtitle 430
+
+431
+00:01:17,400 --> 00:01:17,530
+Dense real device validation subtitle 431
+
+432
+00:01:17,580 --> 00:01:17,710
+Dense real device validation subtitle 432
+
+433
+00:01:17,760 --> 00:01:17,890
+Dense real device validation subtitle 433
+
+434
+00:01:17,940 --> 00:01:18,070
+Dense real device validation subtitle 434
+
+435
+00:01:18,120 --> 00:01:18,250
+Dense real device validation subtitle 435
+
+436
+00:01:18,300 --> 00:01:18,430
+Dense real device validation subtitle 436
+
+437
+00:01:18,480 --> 00:01:18,610
+Dense real device validation subtitle 437
+
+438
+00:01:18,660 --> 00:01:18,790
+Dense real device validation subtitle 438
+
+439
+00:01:18,840 --> 00:01:18,970
+Dense real device validation subtitle 439
+
+440
+00:01:19,020 --> 00:01:19,150
+Dense real device validation subtitle 440
+
+441
+00:01:19,200 --> 00:01:19,330
+Dense real device validation subtitle 441
+
+442
+00:01:19,380 --> 00:01:19,510
+Dense real device validation subtitle 442
+
+443
+00:01:19,560 --> 00:01:19,690
+Dense real device validation subtitle 443
+
+444
+00:01:19,740 --> 00:01:19,870
+Dense real device validation subtitle 444
+
+445
+00:01:19,920 --> 00:01:20,050
+Dense real device validation subtitle 445
+
+446
+00:01:20,100 --> 00:01:20,230
+Dense real device validation subtitle 446
+
+447
+00:01:20,280 --> 00:01:20,410
+Dense real device validation subtitle 447
+
+448
+00:01:20,460 --> 00:01:20,590
+Dense real device validation subtitle 448
+
+449
+00:01:20,640 --> 00:01:20,770
+Dense real device validation subtitle 449
+
+450
+00:01:20,820 --> 00:01:20,950
+Dense real device validation subtitle 450
+
+451
+00:01:21,000 --> 00:01:21,130
+Dense real device validation subtitle 451
+
+452
+00:01:21,180 --> 00:01:21,310
+Dense real device validation subtitle 452
+
+453
+00:01:21,360 --> 00:01:21,490
+Dense real device validation subtitle 453
+
+454
+00:01:21,540 --> 00:01:21,670
+Dense real device validation subtitle 454
+
+455
+00:01:21,720 --> 00:01:21,850
+Dense real device validation subtitle 455
+
+456
+00:01:21,900 --> 00:01:22,030
+Dense real device validation subtitle 456
+
+457
+00:01:22,080 --> 00:01:22,210
+Dense real device validation subtitle 457
+
+458
+00:01:22,260 --> 00:01:22,390
+Dense real device validation subtitle 458
+
+459
+00:01:22,440 --> 00:01:22,570
+Dense real device validation subtitle 459
+
+460
+00:01:22,620 --> 00:01:22,750
+Dense real device validation subtitle 460
+
+461
+00:01:22,800 --> 00:01:22,930
+Dense real device validation subtitle 461
+
+462
+00:01:22,980 --> 00:01:23,110
+Dense real device validation subtitle 462
+
+463
+00:01:23,160 --> 00:01:23,290
+Dense real device validation subtitle 463
+
+464
+00:01:23,340 --> 00:01:23,470
+Dense real device validation subtitle 464
+
+465
+00:01:23,520 --> 00:01:23,650
+Dense real device validation subtitle 465
+
+466
+00:01:23,700 --> 00:01:23,830
+Dense real device validation subtitle 466
+
+467
+00:01:23,880 --> 00:01:24,010
+Dense real device validation subtitle 467
+
+468
+00:01:24,060 --> 00:01:24,190
+Dense real device validation subtitle 468
+
+469
+00:01:24,240 --> 00:01:24,370
+Dense real device validation subtitle 469
+
+470
+00:01:24,420 --> 00:01:24,550
+Dense real device validation subtitle 470
+
+471
+00:01:24,600 --> 00:01:24,730
+Dense real device validation subtitle 471
+
+472
+00:01:24,780 --> 00:01:24,910
+Dense real device validation subtitle 472
+
+473
+00:01:24,960 --> 00:01:25,090
+Dense real device validation subtitle 473
+
+474
+00:01:25,140 --> 00:01:25,270
+Dense real device validation subtitle 474
+
+475
+00:01:25,320 --> 00:01:25,450
+Dense real device validation subtitle 475
+
+476
+00:01:25,500 --> 00:01:25,630
+Dense real device validation subtitle 476
+
+477
+00:01:25,680 --> 00:01:25,810
+Dense real device validation subtitle 477
+
+478
+00:01:25,860 --> 00:01:25,990
+Dense real device validation subtitle 478
+
+479
+00:01:26,040 --> 00:01:26,170
+Dense real device validation subtitle 479
+
+480
+00:01:26,220 --> 00:01:26,350
+Dense real device validation subtitle 480
+
+481
+00:01:26,400 --> 00:01:26,530
+Dense real device validation subtitle 481
+
+482
+00:01:26,580 --> 00:01:26,710
+Dense real device validation subtitle 482
+
+483
+00:01:26,760 --> 00:01:26,890
+Dense real device validation subtitle 483
+
+484
+00:01:26,940 --> 00:01:27,070
+Dense real device validation subtitle 484
+
+485
+00:01:27,120 --> 00:01:27,250
+Dense real device validation subtitle 485
+
+486
+00:01:27,300 --> 00:01:27,430
+Dense real device validation subtitle 486
+
+487
+00:01:27,480 --> 00:01:27,610
+Dense real device validation subtitle 487
+
+488
+00:01:27,660 --> 00:01:27,790
+Dense real device validation subtitle 488
+
+489
+00:01:27,840 --> 00:01:27,970
+Dense real device validation subtitle 489
+
+490
+00:01:28,020 --> 00:01:28,150
+Dense real device validation subtitle 490
+
+491
+00:01:28,200 --> 00:01:28,330
+Dense real device validation subtitle 491
+
+492
+00:01:28,380 --> 00:01:28,510
+Dense real device validation subtitle 492
+
+493
+00:01:28,560 --> 00:01:28,690
+Dense real device validation subtitle 493
+
+494
+00:01:28,740 --> 00:01:28,870
+Dense real device validation subtitle 494
+
+495
+00:01:28,920 --> 00:01:29,050
+Dense real device validation subtitle 495
+
+496
+00:01:29,100 --> 00:01:29,230
+Dense real device validation subtitle 496
+
+497
+00:01:29,280 --> 00:01:29,410
+Dense real device validation subtitle 497
+
+498
+00:01:29,460 --> 00:01:29,590
+Dense real device validation subtitle 498
+
+499
+00:01:29,640 --> 00:01:29,770
+Dense real device validation subtitle 499
+
+500
+00:01:29,820 --> 00:01:29,950
+Dense real device validation subtitle 500
+
+501
+00:01:30,000 --> 00:01:30,130
+Dense real device validation subtitle 501
+
+502
+00:01:30,180 --> 00:01:30,310
+Dense real device validation subtitle 502
+
+503
+00:01:30,360 --> 00:01:30,490
+Dense real device validation subtitle 503
+
+504
+00:01:30,540 --> 00:01:30,670
+Dense real device validation subtitle 504
+
+505
+00:01:30,720 --> 00:01:30,850
+Dense real device validation subtitle 505
+
+506
+00:01:30,900 --> 00:01:31,030
+Dense real device validation subtitle 506
+
+507
+00:01:31,080 --> 00:01:31,210
+Dense real device validation subtitle 507
+
+508
+00:01:31,260 --> 00:01:31,390
+Dense real device validation subtitle 508
+
+509
+00:01:31,440 --> 00:01:31,570
+Dense real device validation subtitle 509
+
+510
+00:01:31,620 --> 00:01:31,750
+Dense real device validation subtitle 510
+
+511
+00:01:31,800 --> 00:01:31,930
+Dense real device validation subtitle 511
+
+512
+00:01:31,980 --> 00:01:32,110
+Dense real device validation subtitle 512
+
+513
+00:01:32,160 --> 00:01:32,290
+Dense real device validation subtitle 513
+
+514
+00:01:32,340 --> 00:01:32,470
+Dense real device validation subtitle 514
+
+515
+00:01:32,520 --> 00:01:32,650
+Dense real device validation subtitle 515
+
+516
+00:01:32,700 --> 00:01:32,830
+Dense real device validation subtitle 516
+
+517
+00:01:32,880 --> 00:01:33,010
+Dense real device validation subtitle 517
+
+518
+00:01:33,060 --> 00:01:33,190
+Dense real device validation subtitle 518
+
+519
+00:01:33,240 --> 00:01:33,370
+Dense real device validation subtitle 519
+
+520
+00:01:33,420 --> 00:01:33,550
+Dense real device validation subtitle 520
+
+521
+00:01:33,600 --> 00:01:33,730
+Dense real device validation subtitle 521
+
+522
+00:01:33,780 --> 00:01:33,910
+Dense real device validation subtitle 522
+
+523
+00:01:33,960 --> 00:01:34,090
+Dense real device validation subtitle 523
+
+524
+00:01:34,140 --> 00:01:34,270
+Dense real device validation subtitle 524
+
+525
+00:01:34,320 --> 00:01:34,450
+Dense real device validation subtitle 525
+
+526
+00:01:34,500 --> 00:01:34,630
+Dense real device validation subtitle 526
+
+527
+00:01:34,680 --> 00:01:34,810
+Dense real device validation subtitle 527
+
+528
+00:01:34,860 --> 00:01:34,990
+Dense real device validation subtitle 528
+
+529
+00:01:35,040 --> 00:01:35,170
+Dense real device validation subtitle 529
+
+530
+00:01:35,220 --> 00:01:35,350
+Dense real device validation subtitle 530
+
+531
+00:01:35,400 --> 00:01:35,530
+Dense real device validation subtitle 531
+
+532
+00:01:35,580 --> 00:01:35,710
+Dense real device validation subtitle 532
+
+533
+00:01:35,760 --> 00:01:35,890
+Dense real device validation subtitle 533
+
+534
+00:01:35,940 --> 00:01:36,070
+Dense real device validation subtitle 534
+
+535
+00:01:36,120 --> 00:01:36,250
+Dense real device validation subtitle 535
+
+536
+00:01:36,300 --> 00:01:36,430
+Dense real device validation subtitle 536
+
+537
+00:01:36,480 --> 00:01:36,610
+Dense real device validation subtitle 537
+
+538
+00:01:36,660 --> 00:01:36,790
+Dense real device validation subtitle 538
+
+539
+00:01:36,840 --> 00:01:36,970
+Dense real device validation subtitle 539
+
+540
+00:01:37,020 --> 00:01:37,150
+Dense real device validation subtitle 540
+
+541
+00:01:37,200 --> 00:01:37,330
+Dense real device validation subtitle 541
+
+542
+00:01:37,380 --> 00:01:37,510
+Dense real device validation subtitle 542
+
+543
+00:01:37,560 --> 00:01:37,690
+Dense real device validation subtitle 543
+
+544
+00:01:37,740 --> 00:01:37,870
+Dense real device validation subtitle 544
+
+545
+00:01:37,920 --> 00:01:38,050
+Dense real device validation subtitle 545
+
+546
+00:01:38,100 --> 00:01:38,230
+Dense real device validation subtitle 546
+
+547
+00:01:38,280 --> 00:01:38,410
+Dense real device validation subtitle 547
+
+548
+00:01:38,460 --> 00:01:38,590
+Dense real device validation subtitle 548
+
+549
+00:01:38,640 --> 00:01:38,770
+Dense real device validation subtitle 549
+
+550
+00:01:38,820 --> 00:01:38,950
+Dense real device validation subtitle 550
+
+551
+00:01:39,000 --> 00:01:39,130
+Dense real device validation subtitle 551
+
+552
+00:01:39,180 --> 00:01:39,310
+Dense real device validation subtitle 552
+
+553
+00:01:39,360 --> 00:01:39,490
+Dense real device validation subtitle 553
+
+554
+00:01:39,540 --> 00:01:39,670
+Dense real device validation subtitle 554
+
+555
+00:01:39,720 --> 00:01:39,850
+Dense real device validation subtitle 555
+
+556
+00:01:39,900 --> 00:01:40,030
+Dense real device validation subtitle 556
+
+557
+00:01:40,080 --> 00:01:40,210
+Dense real device validation subtitle 557
+
+558
+00:01:40,260 --> 00:01:40,390
+Dense real device validation subtitle 558
+
+559
+00:01:40,440 --> 00:01:40,570
+Dense real device validation subtitle 559
+
+560
+00:01:40,620 --> 00:01:40,750
+Dense real device validation subtitle 560
+
+561
+00:01:40,800 --> 00:01:40,930
+Dense real device validation subtitle 561
+
+562
+00:01:40,980 --> 00:01:41,110
+Dense real device validation subtitle 562
+
+563
+00:01:41,160 --> 00:01:41,290
+Dense real device validation subtitle 563
+
+564
+00:01:41,340 --> 00:01:41,470
+Dense real device validation subtitle 564
+
+565
+00:01:41,520 --> 00:01:41,650
+Dense real device validation subtitle 565
+
+566
+00:01:41,700 --> 00:01:41,830
+Dense real device validation subtitle 566
+
+567
+00:01:41,880 --> 00:01:42,010
+Dense real device validation subtitle 567
+
+568
+00:01:42,060 --> 00:01:42,190
+Dense real device validation subtitle 568
+
+569
+00:01:42,240 --> 00:01:42,370
+Dense real device validation subtitle 569
+
+570
+00:01:42,420 --> 00:01:42,550
+Dense real device validation subtitle 570
+
+571
+00:01:42,600 --> 00:01:42,730
+Dense real device validation subtitle 571
+
+572
+00:01:42,780 --> 00:01:42,910
+Dense real device validation subtitle 572
+
+573
+00:01:42,960 --> 00:01:43,090
+Dense real device validation subtitle 573
+
+574
+00:01:43,140 --> 00:01:43,270
+Dense real device validation subtitle 574
+
+575
+00:01:43,320 --> 00:01:43,450
+Dense real device validation subtitle 575
+
+576
+00:01:43,500 --> 00:01:43,630
+Dense real device validation subtitle 576
+
+577
+00:01:43,680 --> 00:01:43,810
+Dense real device validation subtitle 577
+
+578
+00:01:43,860 --> 00:01:43,990
+Dense real device validation subtitle 578
+
+579
+00:01:44,040 --> 00:01:44,170
+Dense real device validation subtitle 579
+
+580
+00:01:44,220 --> 00:01:44,350
+Dense real device validation subtitle 580
+
+581
+00:01:44,400 --> 00:01:44,530
+Dense real device validation subtitle 581
+
+582
+00:01:44,580 --> 00:01:44,710
+Dense real device validation subtitle 582
+
+583
+00:01:44,760 --> 00:01:44,890
+Dense real device validation subtitle 583
+
+584
+00:01:44,940 --> 00:01:45,070
+Dense real device validation subtitle 584
+
+585
+00:01:45,120 --> 00:01:45,250
+Dense real device validation subtitle 585
+
+586
+00:01:45,300 --> 00:01:45,430
+Dense real device validation subtitle 586
+
+587
+00:01:45,480 --> 00:01:45,610
+Dense real device validation subtitle 587
+
+588
+00:01:45,660 --> 00:01:45,790
+Dense real device validation subtitle 588
+
+589
+00:01:45,840 --> 00:01:45,970
+Dense real device validation subtitle 589
+
+590
+00:01:46,020 --> 00:01:46,150
+Dense real device validation subtitle 590
+
+591
+00:01:46,200 --> 00:01:46,330
+Dense real device validation subtitle 591
+
+592
+00:01:46,380 --> 00:01:46,510
+Dense real device validation subtitle 592
+
+593
+00:01:46,560 --> 00:01:46,690
+Dense real device validation subtitle 593
+
+594
+00:01:46,740 --> 00:01:46,870
+Dense real device validation subtitle 594
+
+595
+00:01:46,920 --> 00:01:47,050
+Dense real device validation subtitle 595
+
+596
+00:01:47,100 --> 00:01:47,230
+Dense real device validation subtitle 596
+
+597
+00:01:47,280 --> 00:01:47,410
+Dense real device validation subtitle 597
+
+598
+00:01:47,460 --> 00:01:47,590
+Dense real device validation subtitle 598
+
+599
+00:01:47,640 --> 00:01:47,770
+Dense real device validation subtitle 599
+
+600
+00:01:47,820 --> 00:01:47,950
+Dense real device validation subtitle 600
+
+601
+00:01:48,000 --> 00:01:48,130
+Dense real device validation subtitle 601
+
+602
+00:01:48,180 --> 00:01:48,310
+Dense real device validation subtitle 602
+
+603
+00:01:48,360 --> 00:01:48,490
+Dense real device validation subtitle 603
+
+604
+00:01:48,540 --> 00:01:48,670
+Dense real device validation subtitle 604
+
+605
+00:01:48,720 --> 00:01:48,850
+Dense real device validation subtitle 605
+
+606
+00:01:48,900 --> 00:01:49,030
+Dense real device validation subtitle 606
+
+607
+00:01:49,080 --> 00:01:49,210
+Dense real device validation subtitle 607
+
+608
+00:01:49,260 --> 00:01:49,390
+Dense real device validation subtitle 608
+
+609
+00:01:49,440 --> 00:01:49,570
+Dense real device validation subtitle 609
+
+610
+00:01:49,620 --> 00:01:49,750
+Dense real device validation subtitle 610
+
+611
+00:01:49,800 --> 00:01:49,930
+Dense real device validation subtitle 611
+
+612
+00:01:49,980 --> 00:01:50,110
+Dense real device validation subtitle 612
+
+613
+00:01:50,160 --> 00:01:50,290
+Dense real device validation subtitle 613
+
+614
+00:01:50,340 --> 00:01:50,470
+Dense real device validation subtitle 614
+
+615
+00:01:50,520 --> 00:01:50,650
+Dense real device validation subtitle 615
+
+616
+00:01:50,700 --> 00:01:50,830
+Dense real device validation subtitle 616
+
+617
+00:01:50,880 --> 00:01:51,010
+Dense real device validation subtitle 617
+
+618
+00:01:51,060 --> 00:01:51,190
+Dense real device validation subtitle 618
+
+619
+00:01:51,240 --> 00:01:51,370
+Dense real device validation subtitle 619
+
+620
+00:01:51,420 --> 00:01:51,550
+Dense real device validation subtitle 620
+
+621
+00:01:51,600 --> 00:01:51,730
+Dense real device validation subtitle 621
+
+622
+00:01:51,780 --> 00:01:51,910
+Dense real device validation subtitle 622
+
+623
+00:01:51,960 --> 00:01:52,090
+Dense real device validation subtitle 623
+
+624
+00:01:52,140 --> 00:01:52,270
+Dense real device validation subtitle 624
+
+625
+00:01:52,320 --> 00:01:52,450
+Dense real device validation subtitle 625
+
+626
+00:01:52,500 --> 00:01:52,630
+Dense real device validation subtitle 626
+
+627
+00:01:52,680 --> 00:01:52,810
+Dense real device validation subtitle 627
+
+628
+00:01:52,860 --> 00:01:52,990
+Dense real device validation subtitle 628
+
+629
+00:01:53,040 --> 00:01:53,170
+Dense real device validation subtitle 629
+
+630
+00:01:53,220 --> 00:01:53,350
+Dense real device validation subtitle 630
+
+631
+00:01:53,400 --> 00:01:53,530
+Dense real device validation subtitle 631
+
+632
+00:01:53,580 --> 00:01:53,710
+Dense real device validation subtitle 632
+
+633
+00:01:53,760 --> 00:01:53,890
+Dense real device validation subtitle 633
+
+634
+00:01:53,940 --> 00:01:54,070
+Dense real device validation subtitle 634
+
+635
+00:01:54,120 --> 00:01:54,250
+Dense real device validation subtitle 635
+
+636
+00:01:54,300 --> 00:01:54,430
+Dense real device validation subtitle 636
+
+637
+00:01:54,480 --> 00:01:54,610
+Dense real device validation subtitle 637
+
+638
+00:01:54,660 --> 00:01:54,790
+Dense real device validation subtitle 638
+
+639
+00:01:54,840 --> 00:01:54,970
+Dense real device validation subtitle 639
+
+640
+00:01:55,020 --> 00:01:55,150
+Dense real device validation subtitle 640
+
+641
+00:01:55,200 --> 00:01:55,330
+Dense real device validation subtitle 641
+
+642
+00:01:55,380 --> 00:01:55,510
+Dense real device validation subtitle 642
+
+643
+00:01:55,560 --> 00:01:55,690
+Dense real device validation subtitle 643
+
+644
+00:01:55,740 --> 00:01:55,870
+Dense real device validation subtitle 644
+
+645
+00:01:55,920 --> 00:01:56,050
+Dense real device validation subtitle 645
+
+646
+00:01:56,100 --> 00:01:56,230
+Dense real device validation subtitle 646
+
+647
+00:01:56,280 --> 00:01:56,410
+Dense real device validation subtitle 647
+
+648
+00:01:56,460 --> 00:01:56,590
+Dense real device validation subtitle 648
+
+649
+00:01:56,640 --> 00:01:56,770
+Dense real device validation subtitle 649
+
+650
+00:01:56,820 --> 00:01:56,950
+Dense real device validation subtitle 650
+
+651
+00:01:57,000 --> 00:01:57,130
+Dense real device validation subtitle 651
+
+652
+00:01:57,180 --> 00:01:57,310
+Dense real device validation subtitle 652
+
+653
+00:01:57,360 --> 00:01:57,490
+Dense real device validation subtitle 653
+
+654
+00:01:57,540 --> 00:01:57,670
+Dense real device validation subtitle 654
+
+655
+00:01:57,720 --> 00:01:57,850
+Dense real device validation subtitle 655
+
+656
+00:01:57,900 --> 00:01:58,030
+Dense real device validation subtitle 656
+
+657
+00:01:58,080 --> 00:01:58,210
+Dense real device validation subtitle 657
+
+658
+00:01:58,260 --> 00:01:58,390
+Dense real device validation subtitle 658
+
+659
+00:01:58,440 --> 00:01:58,570
+Dense real device validation subtitle 659
+
+660
+00:01:58,620 --> 00:01:58,750
+Dense real device validation subtitle 660
+
+661
+00:01:58,800 --> 00:01:58,930
+Dense real device validation subtitle 661
+
+662
+00:01:58,980 --> 00:01:59,110
+Dense real device validation subtitle 662
+
+663
+00:01:59,160 --> 00:01:59,290
+Dense real device validation subtitle 663
+
+664
+00:01:59,340 --> 00:01:59,470
+Dense real device validation subtitle 664
+
+665
+00:01:59,520 --> 00:01:59,650
+Dense real device validation subtitle 665
+
+666
+00:01:59,700 --> 00:01:59,830
+Dense real device validation subtitle 666
+
+667
+00:01:59,880 --> 00:02:00,010
+Dense real device validation subtitle 667
+
+668
+00:02:00,060 --> 00:02:00,190
+Dense real device validation subtitle 668
+
+669
+00:02:00,240 --> 00:02:00,370
+Dense real device validation subtitle 669
+
+670
+00:02:00,420 --> 00:02:00,550
+Dense real device validation subtitle 670
+
+671
+00:02:00,600 --> 00:02:00,730
+Dense real device validation subtitle 671
+
+672
+00:02:00,780 --> 00:02:00,910
+Dense real device validation subtitle 672
+
+673
+00:02:00,960 --> 00:02:01,090
+Dense real device validation subtitle 673
+
+674
+00:02:01,140 --> 00:02:01,270
+Dense real device validation subtitle 674
+
+675
+00:02:01,320 --> 00:02:01,450
+Dense real device validation subtitle 675
+
+676
+00:02:01,500 --> 00:02:01,630
+Dense real device validation subtitle 676
+
+677
+00:02:01,680 --> 00:02:01,810
+Dense real device validation subtitle 677
+
+678
+00:02:01,860 --> 00:02:01,990
+Dense real device validation subtitle 678
+
+679
+00:02:02,040 --> 00:02:02,170
+Dense real device validation subtitle 679
+
+680
+00:02:02,220 --> 00:02:02,350
+Dense real device validation subtitle 680
+
+681
+00:02:02,400 --> 00:02:02,530
+Dense real device validation subtitle 681
+
+682
+00:02:02,580 --> 00:02:02,710
+Dense real device validation subtitle 682
+
+683
+00:02:02,760 --> 00:02:02,890
+Dense real device validation subtitle 683
+
+684
+00:02:02,940 --> 00:02:03,070
+Dense real device validation subtitle 684
+
+685
+00:02:03,120 --> 00:02:03,250
+Dense real device validation subtitle 685
+
+686
+00:02:03,300 --> 00:02:03,430
+Dense real device validation subtitle 686
+
+687
+00:02:03,480 --> 00:02:03,610
+Dense real device validation subtitle 687
+
+688
+00:02:03,660 --> 00:02:03,790
+Dense real device validation subtitle 688
+
+689
+00:02:03,840 --> 00:02:03,970
+Dense real device validation subtitle 689
+
+690
+00:02:04,020 --> 00:02:04,150
+Dense real device validation subtitle 690
+
+691
+00:02:04,200 --> 00:02:04,330
+Dense real device validation subtitle 691
+
+692
+00:02:04,380 --> 00:02:04,510
+Dense real device validation subtitle 692
+
+693
+00:02:04,560 --> 00:02:04,690
+Dense real device validation subtitle 693
+
+694
+00:02:04,740 --> 00:02:04,870
+Dense real device validation subtitle 694
+
+695
+00:02:04,920 --> 00:02:05,050
+Dense real device validation subtitle 695
+
+696
+00:02:05,100 --> 00:02:05,230
+Dense real device validation subtitle 696
+
+697
+00:02:05,280 --> 00:02:05,410
+Dense real device validation subtitle 697
+
+698
+00:02:05,460 --> 00:02:05,590
+Dense real device validation subtitle 698
+
+699
+00:02:05,640 --> 00:02:05,770
+Dense real device validation subtitle 699
+
+700
+00:02:05,820 --> 00:02:05,950
+Dense real device validation subtitle 700
+
+701
+00:02:06,000 --> 00:02:06,130
+Dense real device validation subtitle 701
+
+702
+00:02:06,180 --> 00:02:06,310
+Dense real device validation subtitle 702
+
+703
+00:02:06,360 --> 00:02:06,490
+Dense real device validation subtitle 703
+
+704
+00:02:06,540 --> 00:02:06,670
+Dense real device validation subtitle 704
+
+705
+00:02:06,720 --> 00:02:06,850
+Dense real device validation subtitle 705
+
+706
+00:02:06,900 --> 00:02:07,030
+Dense real device validation subtitle 706
+
+707
+00:02:07,080 --> 00:02:07,210
+Dense real device validation subtitle 707
+
+708
+00:02:07,260 --> 00:02:07,390
+Dense real device validation subtitle 708
+
+709
+00:02:07,440 --> 00:02:07,570
+Dense real device validation subtitle 709
+
+710
+00:02:07,620 --> 00:02:07,750
+Dense real device validation subtitle 710
+
+711
+00:02:07,800 --> 00:02:07,930
+Dense real device validation subtitle 711
+
+712
+00:02:07,980 --> 00:02:08,110
+Dense real device validation subtitle 712
+
+713
+00:02:08,160 --> 00:02:08,290
+Dense real device validation subtitle 713
+
+714
+00:02:08,340 --> 00:02:08,470
+Dense real device validation subtitle 714
+
+715
+00:02:08,520 --> 00:02:08,650
+Dense real device validation subtitle 715
+
+716
+00:02:08,700 --> 00:02:08,830
+Dense real device validation subtitle 716
+
+717
+00:02:08,880 --> 00:02:09,010
+Dense real device validation subtitle 717
+
+718
+00:02:09,060 --> 00:02:09,190
+Dense real device validation subtitle 718
+
+719
+00:02:09,240 --> 00:02:09,370
+Dense real device validation subtitle 719
+
+720
+00:02:09,420 --> 00:02:09,550
+Dense real device validation subtitle 720
+
+721
+00:02:09,600 --> 00:02:09,730
+Dense real device validation subtitle 721
+
+722
+00:02:09,780 --> 00:02:09,910
+Dense real device validation subtitle 722
+
+723
+00:02:09,960 --> 00:02:10,090
+Dense real device validation subtitle 723
+
+724
+00:02:10,140 --> 00:02:10,270
+Dense real device validation subtitle 724
+
+725
+00:02:10,320 --> 00:02:10,450
+Dense real device validation subtitle 725
+
+726
+00:02:10,500 --> 00:02:10,630
+Dense real device validation subtitle 726
+
+727
+00:02:10,680 --> 00:02:10,810
+Dense real device validation subtitle 727
+
+728
+00:02:10,860 --> 00:02:10,990
+Dense real device validation subtitle 728
+
+729
+00:02:11,040 --> 00:02:11,170
+Dense real device validation subtitle 729
+
+730
+00:02:11,220 --> 00:02:11,350
+Dense real device validation subtitle 730
+
+731
+00:02:11,400 --> 00:02:11,530
+Dense real device validation subtitle 731
+
+732
+00:02:11,580 --> 00:02:11,710
+Dense real device validation subtitle 732
+
+733
+00:02:11,760 --> 00:02:11,890
+Dense real device validation subtitle 733
+
+734
+00:02:11,940 --> 00:02:12,070
+Dense real device validation subtitle 734
+
+735
+00:02:12,120 --> 00:02:12,250
+Dense real device validation subtitle 735
+
+736
+00:02:12,300 --> 00:02:12,430
+Dense real device validation subtitle 736
+
+737
+00:02:12,480 --> 00:02:12,610
+Dense real device validation subtitle 737
+
+738
+00:02:12,660 --> 00:02:12,790
+Dense real device validation subtitle 738
+
+739
+00:02:12,840 --> 00:02:12,970
+Dense real device validation subtitle 739
+
+740
+00:02:13,020 --> 00:02:13,150
+Dense real device validation subtitle 740
+
+741
+00:02:13,200 --> 00:02:13,330
+Dense real device validation subtitle 741
+
+742
+00:02:13,380 --> 00:02:13,510
+Dense real device validation subtitle 742
+
+743
+00:02:13,560 --> 00:02:13,690
+Dense real device validation subtitle 743
+
+744
+00:02:13,740 --> 00:02:13,870
+Dense real device validation subtitle 744
+
+745
+00:02:13,920 --> 00:02:14,050
+Dense real device validation subtitle 745
+
+746
+00:02:14,100 --> 00:02:14,230
+Dense real device validation subtitle 746
+
+747
+00:02:14,280 --> 00:02:14,410
+Dense real device validation subtitle 747
+
+748
+00:02:14,460 --> 00:02:14,590
+Dense real device validation subtitle 748
+
+749
+00:02:14,640 --> 00:02:14,770
+Dense real device validation subtitle 749
+
+750
+00:02:14,820 --> 00:02:14,950
+Dense real device validation subtitle 750
+
+751
+00:02:15,000 --> 00:02:15,130
+Dense real device validation subtitle 751
+
+752
+00:02:15,180 --> 00:02:15,310
+Dense real device validation subtitle 752
+
+753
+00:02:15,360 --> 00:02:15,490
+Dense real device validation subtitle 753
+
+754
+00:02:15,540 --> 00:02:15,670
+Dense real device validation subtitle 754
+
+755
+00:02:15,720 --> 00:02:15,850
+Dense real device validation subtitle 755
+
+756
+00:02:15,900 --> 00:02:16,030
+Dense real device validation subtitle 756
+
+757
+00:02:16,080 --> 00:02:16,210
+Dense real device validation subtitle 757
+
+758
+00:02:16,260 --> 00:02:16,390
+Dense real device validation subtitle 758
+
+759
+00:02:16,440 --> 00:02:16,570
+Dense real device validation subtitle 759
+
+760
+00:02:16,620 --> 00:02:16,750
+Dense real device validation subtitle 760
+
+761
+00:02:16,800 --> 00:02:16,930
+Dense real device validation subtitle 761
+
+762
+00:02:16,980 --> 00:02:17,110
+Dense real device validation subtitle 762
+
+763
+00:02:17,160 --> 00:02:17,290
+Dense real device validation subtitle 763
+
+764
+00:02:17,340 --> 00:02:17,470
+Dense real device validation subtitle 764
+
+765
+00:02:17,520 --> 00:02:17,650
+Dense real device validation subtitle 765
+
+766
+00:02:17,700 --> 00:02:17,830
+Dense real device validation subtitle 766
+
+767
+00:02:17,880 --> 00:02:18,010
+Dense real device validation subtitle 767
+
+768
+00:02:18,060 --> 00:02:18,190
+Dense real device validation subtitle 768
+
+769
+00:02:18,240 --> 00:02:18,370
+Dense real device validation subtitle 769
+
+770
+00:02:18,420 --> 00:02:18,550
+Dense real device validation subtitle 770
+
+771
+00:02:18,600 --> 00:02:18,730
+Dense real device validation subtitle 771
+
+772
+00:02:18,780 --> 00:02:18,910
+Dense real device validation subtitle 772
+
+773
+00:02:18,960 --> 00:02:19,090
+Dense real device validation subtitle 773
+
+774
+00:02:19,140 --> 00:02:19,270
+Dense real device validation subtitle 774
+
+775
+00:02:19,320 --> 00:02:19,450
+Dense real device validation subtitle 775
+
+776
+00:02:19,500 --> 00:02:19,630
+Dense real device validation subtitle 776
+
+777
+00:02:19,680 --> 00:02:19,810
+Dense real device validation subtitle 777
+
+778
+00:02:19,860 --> 00:02:19,990
+Dense real device validation subtitle 778
+
+779
+00:02:20,040 --> 00:02:20,170
+Dense real device validation subtitle 779
+
+780
+00:02:20,220 --> 00:02:20,350
+Dense real device validation subtitle 780
+
+781
+00:02:20,400 --> 00:02:20,530
+Dense real device validation subtitle 781
+
+782
+00:02:20,580 --> 00:02:20,710
+Dense real device validation subtitle 782
+
+783
+00:02:20,760 --> 00:02:20,890
+Dense real device validation subtitle 783
+
+784
+00:02:20,940 --> 00:02:21,070
+Dense real device validation subtitle 784
+
+785
+00:02:21,120 --> 00:02:21,250
+Dense real device validation subtitle 785
+
+786
+00:02:21,300 --> 00:02:21,430
+Dense real device validation subtitle 786
+
+787
+00:02:21,480 --> 00:02:21,610
+Dense real device validation subtitle 787
+
+788
+00:02:21,660 --> 00:02:21,790
+Dense real device validation subtitle 788
+
+789
+00:02:21,840 --> 00:02:21,970
+Dense real device validation subtitle 789
+
+790
+00:02:22,020 --> 00:02:22,150
+Dense real device validation subtitle 790
+
+791
+00:02:22,200 --> 00:02:22,330
+Dense real device validation subtitle 791
+
+792
+00:02:22,380 --> 00:02:22,510
+Dense real device validation subtitle 792
+
+793
+00:02:22,560 --> 00:02:22,690
+Dense real device validation subtitle 793
+
+794
+00:02:22,740 --> 00:02:22,870
+Dense real device validation subtitle 794
+
+795
+00:02:22,920 --> 00:02:23,050
+Dense real device validation subtitle 795
+
+796
+00:02:23,100 --> 00:02:23,230
+Dense real device validation subtitle 796
+
+797
+00:02:23,280 --> 00:02:23,410
+Dense real device validation subtitle 797
+
+798
+00:02:23,460 --> 00:02:23,590
+Dense real device validation subtitle 798
+
+799
+00:02:23,640 --> 00:02:23,770
+Dense real device validation subtitle 799
+
+800
+00:02:23,820 --> 00:02:23,950
+Dense real device validation subtitle 800
+
+801
+00:02:24,000 --> 00:02:24,130
+Dense real device validation subtitle 801
+
+802
+00:02:24,180 --> 00:02:24,310
+Dense real device validation subtitle 802
+
+803
+00:02:24,360 --> 00:02:24,490
+Dense real device validation subtitle 803
+
+804
+00:02:24,540 --> 00:02:24,670
+Dense real device validation subtitle 804
+
+805
+00:02:24,720 --> 00:02:24,850
+Dense real device validation subtitle 805
+
+806
+00:02:24,900 --> 00:02:25,030
+Dense real device validation subtitle 806
+
+807
+00:02:25,080 --> 00:02:25,210
+Dense real device validation subtitle 807
+
+808
+00:02:25,260 --> 00:02:25,390
+Dense real device validation subtitle 808
+
+809
+00:02:25,440 --> 00:02:25,570
+Dense real device validation subtitle 809
+
+810
+00:02:25,620 --> 00:02:25,750
+Dense real device validation subtitle 810
+
+811
+00:02:25,800 --> 00:02:25,930
+Dense real device validation subtitle 811
+
+812
+00:02:25,980 --> 00:02:26,110
+Dense real device validation subtitle 812
+
+813
+00:02:26,160 --> 00:02:26,290
+Dense real device validation subtitle 813
+
+814
+00:02:26,340 --> 00:02:26,470
+Dense real device validation subtitle 814
+
+815
+00:02:26,520 --> 00:02:26,650
+Dense real device validation subtitle 815
+
+816
+00:02:26,700 --> 00:02:26,830
+Dense real device validation subtitle 816
+
+817
+00:02:26,880 --> 00:02:27,010
+Dense real device validation subtitle 817
+
+818
+00:02:27,060 --> 00:02:27,190
+Dense real device validation subtitle 818
+
+819
+00:02:27,240 --> 00:02:27,370
+Dense real device validation subtitle 819
+
+820
+00:02:27,420 --> 00:02:27,550
+Dense real device validation subtitle 820
+
+821
+00:02:27,600 --> 00:02:27,730
+Dense real device validation subtitle 821
+
+822
+00:02:27,780 --> 00:02:27,910
+Dense real device validation subtitle 822
+
+823
+00:02:27,960 --> 00:02:28,090
+Dense real device validation subtitle 823
+
+824
+00:02:28,140 --> 00:02:28,270
+Dense real device validation subtitle 824
+
+825
+00:02:28,320 --> 00:02:28,450
+Dense real device validation subtitle 825
+
+826
+00:02:28,500 --> 00:02:28,630
+Dense real device validation subtitle 826
+
+827
+00:02:28,680 --> 00:02:28,810
+Dense real device validation subtitle 827
+
+828
+00:02:28,860 --> 00:02:28,990
+Dense real device validation subtitle 828
+
+829
+00:02:29,040 --> 00:02:29,170
+Dense real device validation subtitle 829
+
+830
+00:02:29,220 --> 00:02:29,350
+Dense real device validation subtitle 830
+
+831
+00:02:29,400 --> 00:02:29,530
+Dense real device validation subtitle 831
+
+832
+00:02:29,580 --> 00:02:29,710
+Dense real device validation subtitle 832
+
+833
+00:02:29,760 --> 00:02:29,890
+Dense real device validation subtitle 833
+
+834
+00:02:29,940 --> 00:02:30,070
+Dense real device validation subtitle 834
+
+835
+00:02:30,120 --> 00:02:30,250
+Dense real device validation subtitle 835
+
+836
+00:02:30,300 --> 00:02:30,430
+Dense real device validation subtitle 836
+
+837
+00:02:30,480 --> 00:02:30,610
+Dense real device validation subtitle 837
+
+838
+00:02:30,660 --> 00:02:30,790
+Dense real device validation subtitle 838
+
+839
+00:02:30,840 --> 00:02:30,970
+Dense real device validation subtitle 839
+
+840
+00:02:31,020 --> 00:02:31,150
+Dense real device validation subtitle 840
+
+841
+00:02:31,200 --> 00:02:31,330
+Dense real device validation subtitle 841
+
+842
+00:02:31,380 --> 00:02:31,510
+Dense real device validation subtitle 842
+
+843
+00:02:31,560 --> 00:02:31,690
+Dense real device validation subtitle 843
+
+844
+00:02:31,740 --> 00:02:31,870
+Dense real device validation subtitle 844
+
+845
+00:02:31,920 --> 00:02:32,050
+Dense real device validation subtitle 845
+
+846
+00:02:32,100 --> 00:02:32,230
+Dense real device validation subtitle 846
+
+847
+00:02:32,280 --> 00:02:32,410
+Dense real device validation subtitle 847
+
+848
+00:02:32,460 --> 00:02:32,590
+Dense real device validation subtitle 848
+
+849
+00:02:32,640 --> 00:02:32,770
+Dense real device validation subtitle 849
+
+850
+00:02:32,820 --> 00:02:32,950
+Dense real device validation subtitle 850
+
+851
+00:02:33,000 --> 00:02:33,130
+Dense real device validation subtitle 851
+
+852
+00:02:33,180 --> 00:02:33,310
+Dense real device validation subtitle 852
+
+853
+00:02:33,360 --> 00:02:33,490
+Dense real device validation subtitle 853
+
+854
+00:02:33,540 --> 00:02:33,670
+Dense real device validation subtitle 854
+
+855
+00:02:33,720 --> 00:02:33,850
+Dense real device validation subtitle 855
+
+856
+00:02:33,900 --> 00:02:34,030
+Dense real device validation subtitle 856
+
+857
+00:02:34,080 --> 00:02:34,210
+Dense real device validation subtitle 857
+
+858
+00:02:34,260 --> 00:02:34,390
+Dense real device validation subtitle 858
+
+859
+00:02:34,440 --> 00:02:34,570
+Dense real device validation subtitle 859
+
+860
+00:02:34,620 --> 00:02:34,750
+Dense real device validation subtitle 860
+
+861
+00:02:34,800 --> 00:02:34,930
+Dense real device validation subtitle 861
+
+862
+00:02:34,980 --> 00:02:35,110
+Dense real device validation subtitle 862
+
+863
+00:02:35,160 --> 00:02:35,290
+Dense real device validation subtitle 863
+
+864
+00:02:35,340 --> 00:02:35,470
+Dense real device validation subtitle 864
+
+865
+00:02:35,520 --> 00:02:35,650
+Dense real device validation subtitle 865
+
+866
+00:02:35,700 --> 00:02:35,830
+Dense real device validation subtitle 866
+
+867
+00:02:35,880 --> 00:02:36,010
+Dense real device validation subtitle 867
+
+868
+00:02:36,060 --> 00:02:36,190
+Dense real device validation subtitle 868
+
+869
+00:02:36,240 --> 00:02:36,370
+Dense real device validation subtitle 869
+
+870
+00:02:36,420 --> 00:02:36,550
+Dense real device validation subtitle 870
+
+871
+00:02:36,600 --> 00:02:36,730
+Dense real device validation subtitle 871
+
+872
+00:02:36,780 --> 00:02:36,910
+Dense real device validation subtitle 872
+
+873
+00:02:36,960 --> 00:02:37,090
+Dense real device validation subtitle 873
+
+874
+00:02:37,140 --> 00:02:37,270
+Dense real device validation subtitle 874
+
+875
+00:02:37,320 --> 00:02:37,450
+Dense real device validation subtitle 875
+
+876
+00:02:37,500 --> 00:02:37,630
+Dense real device validation subtitle 876
+
+877
+00:02:37,680 --> 00:02:37,810
+Dense real device validation subtitle 877
+
+878
+00:02:37,860 --> 00:02:37,990
+Dense real device validation subtitle 878
+
+879
+00:02:38,040 --> 00:02:38,170
+Dense real device validation subtitle 879
+
+880
+00:02:38,220 --> 00:02:38,350
+Dense real device validation subtitle 880
+
+881
+00:02:38,400 --> 00:02:38,530
+Dense real device validation subtitle 881
+
+882
+00:02:38,580 --> 00:02:38,710
+Dense real device validation subtitle 882
+
+883
+00:02:38,760 --> 00:02:38,890
+Dense real device validation subtitle 883
+
+884
+00:02:38,940 --> 00:02:39,070
+Dense real device validation subtitle 884
+
+885
+00:02:39,120 --> 00:02:39,250
+Dense real device validation subtitle 885
+
+886
+00:02:39,300 --> 00:02:39,430
+Dense real device validation subtitle 886
+
+887
+00:02:39,480 --> 00:02:39,610
+Dense real device validation subtitle 887
+
+888
+00:02:39,660 --> 00:02:39,790
+Dense real device validation subtitle 888
+
+889
+00:02:39,840 --> 00:02:39,970
+Dense real device validation subtitle 889
+
+890
+00:02:40,020 --> 00:02:40,150
+Dense real device validation subtitle 890
+
+891
+00:02:40,200 --> 00:02:40,330
+Dense real device validation subtitle 891
+
+892
+00:02:40,380 --> 00:02:40,510
+Dense real device validation subtitle 892
+
+893
+00:02:40,560 --> 00:02:40,690
+Dense real device validation subtitle 893
+
+894
+00:02:40,740 --> 00:02:40,870
+Dense real device validation subtitle 894
+
+895
+00:02:40,920 --> 00:02:41,050
+Dense real device validation subtitle 895
+
+896
+00:02:41,100 --> 00:02:41,230
+Dense real device validation subtitle 896
+
+897
+00:02:41,280 --> 00:02:41,410
+Dense real device validation subtitle 897
+
+898
+00:02:41,460 --> 00:02:41,590
+Dense real device validation subtitle 898
+
+899
+00:02:41,640 --> 00:02:41,770
+Dense real device validation subtitle 899
+
+900
+00:02:41,820 --> 00:02:41,950
+Dense real device validation subtitle 900
+
+901
+00:02:42,000 --> 00:02:42,130
+Dense real device validation subtitle 901
+
+902
+00:02:42,180 --> 00:02:42,310
+Dense real device validation subtitle 902
+
+903
+00:02:42,360 --> 00:02:42,490
+Dense real device validation subtitle 903
+
+904
+00:02:42,540 --> 00:02:42,670
+Dense real device validation subtitle 904
+
+905
+00:02:42,720 --> 00:02:42,850
+Dense real device validation subtitle 905
+
+906
+00:02:42,900 --> 00:02:43,030
+Dense real device validation subtitle 906
+
+907
+00:02:43,080 --> 00:02:43,210
+Dense real device validation subtitle 907
+
+908
+00:02:43,260 --> 00:02:43,390
+Dense real device validation subtitle 908
+
+909
+00:02:43,440 --> 00:02:43,570
+Dense real device validation subtitle 909
+
+910
+00:02:43,620 --> 00:02:43,750
+Dense real device validation subtitle 910
+
+911
+00:02:43,800 --> 00:02:43,930
+Dense real device validation subtitle 911
+
+912
+00:02:43,980 --> 00:02:44,110
+Dense real device validation subtitle 912
+
+913
+00:02:44,160 --> 00:02:44,290
+Dense real device validation subtitle 913
+
+914
+00:02:44,340 --> 00:02:44,470
+Dense real device validation subtitle 914
+
+915
+00:02:44,520 --> 00:02:44,650
+Dense real device validation subtitle 915
+
+916
+00:02:44,700 --> 00:02:44,830
+Dense real device validation subtitle 916
+
+917
+00:02:44,880 --> 00:02:45,010
+Dense real device validation subtitle 917
+
+918
+00:02:45,060 --> 00:02:45,190
+Dense real device validation subtitle 918
+
+919
+00:02:45,240 --> 00:02:45,370
+Dense real device validation subtitle 919
+
+920
+00:02:45,420 --> 00:02:45,550
+Dense real device validation subtitle 920
+
+921
+00:02:45,600 --> 00:02:45,730
+Dense real device validation subtitle 921
+
+922
+00:02:45,780 --> 00:02:45,910
+Dense real device validation subtitle 922
+
+923
+00:02:45,960 --> 00:02:46,090
+Dense real device validation subtitle 923
+
+924
+00:02:46,140 --> 00:02:46,270
+Dense real device validation subtitle 924
+
+925
+00:02:46,320 --> 00:02:46,450
+Dense real device validation subtitle 925
+
+926
+00:02:46,500 --> 00:02:46,630
+Dense real device validation subtitle 926
+
+927
+00:02:46,680 --> 00:02:46,810
+Dense real device validation subtitle 927
+
+928
+00:02:46,860 --> 00:02:46,990
+Dense real device validation subtitle 928
+
+929
+00:02:47,040 --> 00:02:47,170
+Dense real device validation subtitle 929
+
+930
+00:02:47,220 --> 00:02:47,350
+Dense real device validation subtitle 930
+
+931
+00:02:47,400 --> 00:02:47,530
+Dense real device validation subtitle 931
+
+932
+00:02:47,580 --> 00:02:47,710
+Dense real device validation subtitle 932
+
+933
+00:02:47,760 --> 00:02:47,890
+Dense real device validation subtitle 933
+
+934
+00:02:47,940 --> 00:02:48,070
+Dense real device validation subtitle 934
+
+935
+00:02:48,120 --> 00:02:48,250
+Dense real device validation subtitle 935
+
+936
+00:02:48,300 --> 00:02:48,430
+Dense real device validation subtitle 936
+
+937
+00:02:48,480 --> 00:02:48,610
+Dense real device validation subtitle 937
+
+938
+00:02:48,660 --> 00:02:48,790
+Dense real device validation subtitle 938
+
+939
+00:02:48,840 --> 00:02:48,970
+Dense real device validation subtitle 939
+
+940
+00:02:49,020 --> 00:02:49,150
+Dense real device validation subtitle 940
+
+941
+00:02:49,200 --> 00:02:49,330
+Dense real device validation subtitle 941
+
+942
+00:02:49,380 --> 00:02:49,510
+Dense real device validation subtitle 942
+
+943
+00:02:49,560 --> 00:02:49,690
+Dense real device validation subtitle 943
+
+944
+00:02:49,740 --> 00:02:49,870
+Dense real device validation subtitle 944
+
+945
+00:02:49,920 --> 00:02:50,050
+Dense real device validation subtitle 945
+
+946
+00:02:50,100 --> 00:02:50,230
+Dense real device validation subtitle 946
+
+947
+00:02:50,280 --> 00:02:50,410
+Dense real device validation subtitle 947
+
+948
+00:02:50,460 --> 00:02:50,590
+Dense real device validation subtitle 948
+
+949
+00:02:50,640 --> 00:02:50,770
+Dense real device validation subtitle 949
+
+950
+00:02:50,820 --> 00:02:50,950
+Dense real device validation subtitle 950
+
+951
+00:02:51,000 --> 00:02:51,130
+Dense real device validation subtitle 951
+
+952
+00:02:51,180 --> 00:02:51,310
+Dense real device validation subtitle 952
+
+953
+00:02:51,360 --> 00:02:51,490
+Dense real device validation subtitle 953
+
+954
+00:02:51,540 --> 00:02:51,670
+Dense real device validation subtitle 954
+
+955
+00:02:51,720 --> 00:02:51,850
+Dense real device validation subtitle 955
+
+956
+00:02:51,900 --> 00:02:52,030
+Dense real device validation subtitle 956
+
+957
+00:02:52,080 --> 00:02:52,210
+Dense real device validation subtitle 957
+
+958
+00:02:52,260 --> 00:02:52,390
+Dense real device validation subtitle 958
+
+959
+00:02:52,440 --> 00:02:52,570
+Dense real device validation subtitle 959
+
+960
+00:02:52,620 --> 00:02:52,750
+Dense real device validation subtitle 960
+
+961
+00:02:52,800 --> 00:02:52,930
+Dense real device validation subtitle 961
+
+962
+00:02:52,980 --> 00:02:53,110
+Dense real device validation subtitle 962
+
+963
+00:02:53,160 --> 00:02:53,290
+Dense real device validation subtitle 963
+
+964
+00:02:53,340 --> 00:02:53,470
+Dense real device validation subtitle 964
+
+965
+00:02:53,520 --> 00:02:53,650
+Dense real device validation subtitle 965
+
+966
+00:02:53,700 --> 00:02:53,830
+Dense real device validation subtitle 966
+
+967
+00:02:53,880 --> 00:02:54,010
+Dense real device validation subtitle 967
+
+968
+00:02:54,060 --> 00:02:54,190
+Dense real device validation subtitle 968
+
+969
+00:02:54,240 --> 00:02:54,370
+Dense real device validation subtitle 969
+
+970
+00:02:54,420 --> 00:02:54,550
+Dense real device validation subtitle 970
+
+971
+00:02:54,600 --> 00:02:54,730
+Dense real device validation subtitle 971
+
+972
+00:02:54,780 --> 00:02:54,910
+Dense real device validation subtitle 972
+
+973
+00:02:54,960 --> 00:02:55,090
+Dense real device validation subtitle 973
+
+974
+00:02:55,140 --> 00:02:55,270
+Dense real device validation subtitle 974
+
+975
+00:02:55,320 --> 00:02:55,450
+Dense real device validation subtitle 975
+
+976
+00:02:55,500 --> 00:02:55,630
+Dense real device validation subtitle 976
+
+977
+00:02:55,680 --> 00:02:55,810
+Dense real device validation subtitle 977
+
+978
+00:02:55,860 --> 00:02:55,990
+Dense real device validation subtitle 978
+
+979
+00:02:56,040 --> 00:02:56,170
+Dense real device validation subtitle 979
+
+980
+00:02:56,220 --> 00:02:56,350
+Dense real device validation subtitle 980
+
+981
+00:02:56,400 --> 00:02:56,530
+Dense real device validation subtitle 981
+
+982
+00:02:56,580 --> 00:02:56,710
+Dense real device validation subtitle 982
+
+983
+00:02:56,760 --> 00:02:56,890
+Dense real device validation subtitle 983
+
+984
+00:02:56,940 --> 00:02:57,070
+Dense real device validation subtitle 984
+
+985
+00:02:57,120 --> 00:02:57,250
+Dense real device validation subtitle 985
+
+986
+00:02:57,300 --> 00:02:57,430
+Dense real device validation subtitle 986
+
+987
+00:02:57,480 --> 00:02:57,610
+Dense real device validation subtitle 987
+
+988
+00:02:57,660 --> 00:02:57,790
+Dense real device validation subtitle 988
+
+989
+00:02:57,840 --> 00:02:57,970
+Dense real device validation subtitle 989
+
+990
+00:02:58,020 --> 00:02:58,150
+Dense real device validation subtitle 990
+
+991
+00:02:58,200 --> 00:02:58,330
+Dense real device validation subtitle 991
+
+992
+00:02:58,380 --> 00:02:58,510
+Dense real device validation subtitle 992
+
+993
+00:02:58,560 --> 00:02:58,690
+Dense real device validation subtitle 993
+
+994
+00:02:58,740 --> 00:02:58,870
+Dense real device validation subtitle 994
+
+995
+00:02:58,920 --> 00:02:59,050
+Dense real device validation subtitle 995
+
+996
+00:02:59,100 --> 00:02:59,230
+Dense real device validation subtitle 996
+
+997
+00:02:59,280 --> 00:02:59,410
+Dense real device validation subtitle 997
+
+998
+00:02:59,460 --> 00:02:59,590
+Dense real device validation subtitle 998
+
+999
+00:02:59,640 --> 00:02:59,770
+Dense real device validation subtitle 999
+
+1000
+00:02:59,820 --> 00:02:59,950
+Dense real device validation subtitle 1000
