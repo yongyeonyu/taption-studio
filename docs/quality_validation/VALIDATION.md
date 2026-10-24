@@ -136,6 +136,31 @@ scheduling finding until the serial lane also fails. Tests tagged
 that serial lane (`ios/Scripts/run_timing_sensitive_tests.sh`) beside the full
 run. A regression verdict compares with a same-revision baseline only.
 
+### Nested sandbox
+
+When the shell already runs inside a sandbox (an agent session, a CI sandbox),
+the Swift compiler cannot create the sandbox it uses to expand macros. The
+failure is reported against a macro, never against the sandbox, so it reads like
+a source error:
+
+```
+sandbox-exec: sandbox_apply: Operation not permitted
+error: external macro implementation type 'SwiftMacros.TaskLocalMacro' could not
+       be found for macro 'TaskLocal()'; ... swift-plugin-server produced
+       malformed response
+```
+
+`@TaskLocal` appears in `FluidAudio` and `swift-snapshot-testing`, so this
+surfaces as a build failure in a third-party package that has not changed. It is
+not a code defect and not a credential problem. Two ways out:
+
+- `swiftc -disable-sandbox` for a direct compile; `swift test --disable-sandbox`
+  for SwiftPM (the format kit documents this in its own README).
+- `OTHER_SWIFT_FLAGS='$(inherited) -disable-sandbox'` for `xcodebuild`.
+
+Do not record such a failure as a product FAIL, and do not "fix" it by pinning
+an older dependency: the pinned version still uses `@TaskLocal`.
+
 ### Simulator
 
 The simulator cannot prove physical touch, HEVC/device codec behavior or
