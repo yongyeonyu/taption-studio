@@ -78,7 +78,10 @@ step "pre-flight"
 PREFLIGHT_ARGS=()
 [[ "$SKIP_NETWORK" == "1" ]] && PREFLIGHT_ARGS+=(--skip-network)
 [[ "$SKIP_TREE" == "1" ]] && PREFLIGHT_ARGS+=(--skip-tree-check)
-"$SCRIPT_DIR/testflight_preflight.sh" "${PREFLIGHT_ARGS[@]}"
+# macOS ships bash 3.2, where `set -u` treats an empty array expansion as an
+# unbound variable. The `+` form expands to nothing instead of erroring, so the
+# default (no flags) path works as well as the flagged ones.
+"$SCRIPT_DIR/testflight_preflight.sh" ${PREFLIGHT_ARGS[@]+"${PREFLIGHT_ARGS[@]}"}
 PREFLIGHT_RC=$?
 if [[ "$PREFLIGHT_RC" -ne 0 ]]; then
   echo "" >&2
