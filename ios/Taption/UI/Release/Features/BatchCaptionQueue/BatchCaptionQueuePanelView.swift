@@ -175,8 +175,41 @@ struct BatchCaptionQueuePanelView: View {
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: BatchCaptionQueuePanelMetrics.sectionSpacing) {
                     LazyVStack(spacing: BatchCaptionQueuePanelMetrics.cardSpacing) {
-                        ForEach(Array(coordinator.job.items.enumerated()), id: \.element.id) { index, item in
-                            itemRow(item, index: index)
+                        // QUEL-001: iterate the items directly. The previous
+                        // `Array(job.items.enumerated())` allocated a new array
+                        // of tuples on every body evaluation just to feed the
+                        // move-button disable state, and forced SwiftUI to
+                        // diff by `.element.id`. Items are already
+                        // Identifiable, so identity is stable and no per-body
+                        // allocation is needed.
+                        ForEach(coordinator.job.items) { item in
+                            // Q5 = A: a value-diffed row. Every input the row
+                            // draws from is passed as a value so `==` can skip
+                            // rows whose own inputs did not change; the
+                            // closures only dispatch live coordinator calls.
+                            BatchCaptionQueueRow(
+                                item: item,
+                                isFirst: item.id == coordinator.job.items.first?.id,
+                                isLast: item.id == coordinator.job.items.last?.id,
+                                isPortraitMode: isPortraitMode,
+                                palette: palette,
+                                localization: appUILocalization,
+                                canOpen: canOpenFromRow(item),
+                                canEditQueue: coordinator.canEditQueue,
+                                canRemove: coordinator.canRemove(item),
+                                failureMessage: failureMessage(for: item),
+                                onOpen: { coordinator.onOpenItem(item) },
+                                onRestart: { coordinator.onRestartItem(item) },
+                                onMoveUp: { coordinator.move(item.id, by: -1) },
+                                onMoveDown: { coordinator.move(item.id, by: 1) },
+                                onRemove: { coordinator.remove(item.id) },
+                                onPresentMessage: { message in
+                                    presentedMessage = QueuePanelMessage(
+                                        title: item.displayName,
+                                        message: message
+                                    )
+                                }
+                            )
                         }
                     }
                     if let message = coordinator.message, !message.isEmpty {
@@ -371,174 +404,8 @@ struct BatchCaptionQueuePanelView: View {
         .accessibilityIdentifier("button.batch_caption_queue.toggle")
     }
 
-    private func filenameColor(for item: BatchCaptionQueueItem) -> Color {
-        if item.phase == .failed { return palette.queueFailedFilename }
-        if item.phase == .ready { return palette.controlIslandPrimaryText }
-        if item.phase == .noSpeech || item.isNoSpeech { return palette.queueNoSpeechFilename }
-        if item.phase == .completed { return palette.queueCompletedFilename }
-        return palette.controlIslandPrimaryText
-    }
-
     private func canOpenFromRow(_ item: BatchCaptionQueueItem) -> Bool {
         item.canOpen || (item.phase == .ready && coordinator.canEditQueue)
-    }
-
-    private func itemRow(_ item: BatchCaptionQueueItem, index: Int) -> some View {
-        HStack(alignment: .center, spacing: isPortraitMode ? TaptionDesignMetrics.microSpacing : TaptionPopupMetrics.actionSpacing) {
-            if canOpenFromRow(item) {
-                rowAction(BatchCaptionQueueStrings.openTitle, symbol: "arrow.up.right.square", id: "open.\(item.id)") {
-                    coordinator.onOpenItem(item)
-                }
-            } else if let error = failureMessage(for: item), !error.isEmpty {
-                rowAction(error, symbol: "exclamationmark.circle", id: "error.\(item.id)", destructive: true) {
-                    presentedMessage = QueuePanelMessage(title: item.displayName, message: appUILocalization.text(error))
-                }
-            }
-            Group {
-                if isPortraitMode {
-                    portraitItemDetails(item)
-                } else {
-                    VStack(alignment: .leading, spacing: TaptionDesignMetrics.microSpacing) {
-                        HStack(spacing: TaptionDesignMetrics.microSpacing) {
-                            Text(item.displayName)
-                                .font(.system(size: BatchCaptionQueuePanelMetrics.cardNameFontSize, weight: .semibold))
-                                .foregroundStyle(filenameColor(for: item))
-                                .lineLimit(1)
-                                .textSelection(.enabled)
-                                .accessibilityIdentifier("text.batch_caption_queue.filename.\(item.id)")
-                            Spacer(minLength: 0)
-                            Text(appUILocalization.text(item.phase.title))
-                                .font(.system(size: BatchCaptionQueuePanelMetrics.cardMetadataFontSize))
-                                .foregroundStyle(item.phase == .failed ? palette.destructiveAccent : palette.controlIslandPrimaryText.opacity(0.72))
-                                .lineLimit(1)
-                                .fixedSize(horizontal: true, vertical: false)
-                                .accessibilityIdentifier("text.batch_caption_queue.item_status.\(item.id)")
-                        }
-
-                        HStack(spacing: TaptionDesignMetrics.microSpacing) {
-                            if item.media.width > 0 || item.media.height > 0 || item.media.duration > 0 {
-                                Text(appUILocalization.text(
-                                    BatchCaptionQueueStrings.infoTemplate,
-                                    replacements: [
-                                        "{width}": item.media.width > 0 ? "\(item.media.width)" : "–",
-                                        "{height}": item.media.height > 0 ? "\(item.media.height)" : "–",
-                                        "{fps}": item.media.fps > 0 ? formatFPS(item.media.fps) : "–"
-                                    ]
-                                ))
-                                .lineLimit(1)
-                                .accessibilityIdentifier("text.batch_caption_queue.media_info.\(item.id)")
-                            }
-                            if item.media.duration > 0 {
-                                Spacer(minLength: 0)
-                                Label(formatDuration(item.media.duration), systemImage: "clock")
-                                    .lineLimit(1)
-                                    .fixedSize(horizontal: true, vertical: false)
-                                    .accessibilityLabel("\(appUILocalization.text(BatchCaptionQueueStrings.duration)): \(formatDuration(item.media.duration))")
-                            }
-                        }
-                        .font(.system(size: BatchCaptionQueuePanelMetrics.cardMetadataFontSize))
-                        .foregroundStyle(palette.controlIslandPrimaryText.opacity(0.72))
-                        if let error = failureMessage(for: item), !error.isEmpty {
-                            Text(appUILocalization.text(error))
-                            .font(.system(size: BatchCaptionQueuePanelMetrics.cardMetadataFontSize))
-                            .foregroundStyle(palette.destructiveAccent)
-                            .lineLimit(1)
-                        }
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .modifier(QueueRowOpenTarget(
-                isEnabled: canOpenFromRow(item),
-                hint: appUILocalization.text(key: "uxd.c2.queue.open.hint", source: "Opens this video in the editor.")
-            ) {
-                coordinator.onOpenItem(item)
-            })
-            HStack(spacing: isPortraitMode ? TaptionDesignMetrics.microSpacing : TaptionPopupMetrics.actionSpacing) {
-                if item.canOpen, coordinator.canEditQueue {
-                    rowAction(BatchCaptionQueueStrings.restartSelected, symbol: "arrow.clockwise", id: "restart.\(item.id)") {
-                        coordinator.onRestartItem(item)
-                    }
-                }
-                if coordinator.canEditQueue {
-                        rowAction(BatchCaptionQueueStrings.moveUp, symbol: "arrow.up", id: "move_up.\(item.id)") {
-                            coordinator.move(item.id, by: -1)
-                        }
-                        .disabled(index == 0)
-                        rowAction(BatchCaptionQueueStrings.moveDown, symbol: "arrow.down", id: "move_down.\(item.id)") {
-                            coordinator.move(item.id, by: 1)
-                        }
-                        .disabled(index == coordinator.job.items.count - 1)
-                }
-                if coordinator.canRemove(item) {
-                        rowAction(BatchCaptionQueueStrings.remove, symbol: "minus.circle", id: "remove.\(item.id)", destructive: true) {
-                            coordinator.remove(item.id)
-                        }
-                }
-            }
-        }
-        .padding(.horizontal, BatchCaptionQueuePanelMetrics.listPadding)
-        .padding(.vertical, BatchCaptionQueuePanelMetrics.rowVerticalPadding)
-        .frame(minHeight: BatchCaptionQueuePanelMetrics.rowHeight)
-        .background(palette.controlIslandBackground)
-        .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(palette.controlIslandDivider.opacity(0.32))
-                .frame(height: TaptionDesignMetrics.standardBorderWidth / 2)
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("row.batch_caption_queue.\(item.id)")
-    }
-
-    private func portraitItemDetails(_ item: BatchCaptionQueueItem) -> some View {
-        VStack(alignment: .leading, spacing: TaptionDesignMetrics.microSpacing) {
-            HStack(spacing: TaptionPopupMetrics.actionSpacing) {
-                Text(item.displayName)
-                    .font(.system(size: BatchCaptionQueuePanelMetrics.cardNameFontSize, weight: .semibold))
-                    .foregroundStyle(filenameColor(for: item))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .layoutPriority(1)
-                    .accessibilityLabel(item.displayName)
-                    .accessibilityIdentifier("text.batch_caption_queue.filename.\(item.id)")
-                Text(appUILocalization.text(item.phase.title))
-                    .batchCaptionQueueTextStyle(.metadata, palette: palette)
-                    .foregroundStyle(item.phase == .failed ? palette.destructiveAccent : palette.controlIslandPrimaryText.opacity(0.72))
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
-                    .accessibilityIdentifier("text.batch_caption_queue.item_status.\(item.id)")
-            }
-            HStack(spacing: TaptionPopupMetrics.actionSpacing) {
-                if item.media.width > 0 || item.media.height > 0 || item.media.duration > 0 {
-                    Text(appUILocalization.text(
-                        BatchCaptionQueueStrings.infoTemplate,
-                        replacements: [
-                            "{width}": item.media.width > 0 ? "\(item.media.width)" : "–",
-                            "{height}": item.media.height > 0 ? "\(item.media.height)" : "–",
-                            "{fps}": item.media.fps > 0 ? formatFPS(item.media.fps) : "–"
-                        ]
-                    ))
-                    .batchCaptionQueueTextStyle(.metadata, palette: palette)
-                    .lineLimit(1)
-                    .accessibilityIdentifier("text.batch_caption_queue.media_info.\(item.id)")
-                }
-                if item.media.duration > 0 {
-                    Spacer(minLength: 0)
-                    Label(formatDuration(item.media.duration), systemImage: "clock")
-                        .batchCaptionQueueTextStyle(.metadata, palette: palette)
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
-                        .accessibilityLabel("\(appUILocalization.text(BatchCaptionQueueStrings.duration)): \(formatDuration(item.media.duration))")
-                }
-            }
-            if item.canOpen, let error = failureMessage(for: item), !error.isEmpty {
-                rowAction(error, symbol: "exclamationmark.circle", id: "error.\(item.id)", destructive: true) {
-                    presentedMessage = QueuePanelMessage(title: item.displayName, message: appUILocalization.text(error))
-                }
-            }
-        }
     }
 
     @ViewBuilder
@@ -706,18 +573,16 @@ struct BatchCaptionQueuePanelView: View {
         destructive: Bool = false,
         action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-        }
-        .buttonStyle(BatchCaptionQueueSpecialButtonStyle(
-            palette: palette, isIconOnly: true, destructive: destructive
-        ))
-        .accessibilityLabel(appUILocalization.text(source))
-        .accessibilityIdentifier("button.batch_caption_queue.\(id)")
-    }
-
-    private func formatDuration(_ seconds: Double) -> String {
-        PackagedBatchCaptionQueueMediaFormatting.duration(seconds)
+        // Q5 = A: one implementation, shared with `BatchCaptionQueueRow`.
+        BatchCaptionQueueRowAction(
+            source: source,
+            symbol: symbol,
+            id: id,
+            destructive: destructive,
+            palette: palette,
+            localization: appUILocalization,
+            action: action
+        )
     }
 
     private func failureMessage(for item: BatchCaptionQueueItem) -> String? {
@@ -967,5 +832,313 @@ private struct BatchCaptionQueueSpecialButtonStyle: ButtonStyle {
             )
             .frame(minWidth: metrics.minimumHitWidth, minHeight: metrics.minimumHitHeight)
             .contentShape(Rectangle())
+    }
+}
+
+// MARK: - Q5 = A: value-diffed queue row
+
+/// One queue row as a standalone `Equatable` view.
+///
+/// It used to be `itemRow(_:isFirst:isLast:)`, a method on
+/// `BatchCaptionQueuePanelView`. Every row therefore re-ran its whole body
+/// whenever *any* observed coordinator state changed — a 40-row queue rebuilt
+/// 40 bodies to move one item, because the panel's body is what SwiftUI diffs.
+/// Making the row a value type lets SwiftUI skip the rows whose own inputs did
+/// not change, which only holds if `==` covers every input that changes what the
+/// row draws. Two rules keep that true:
+///
+/// 1. Everything the body reads is a stored property — including `localization`
+///    and `palette`, which the parent reads from the environment. Reading them
+///    through `@Environment` here would be a bug: environment values are
+///    invisible to `==`, so a language or theme change could be skipped and the
+///    row would keep its old strings and colors.
+/// 2. The action closures are stored but deliberately NOT compared. They are
+///    dispatchers that read live coordinator state when tapped; every piece of
+///    state that changes the row's *appearance* is one of the compared fields
+///    above them.
+private struct BatchCaptionQueueRow: View, Equatable {
+    let item: BatchCaptionQueueItem
+    let isFirst: Bool
+    let isLast: Bool
+    let isPortraitMode: Bool
+    let palette: EditorChromePalette
+    let localization: AppUILocalization
+    let canOpen: Bool
+    let canEditQueue: Bool
+    let canRemove: Bool
+    /// Already-resolved text: a localized failure detail, or a raw key that the
+    /// localization pass leaves unchanged. `nil` means the row shows no error.
+    let failureMessage: String?
+
+    let onOpen: () -> Void
+    let onRestart: () -> Void
+    let onMoveUp: () -> Void
+    let onMoveDown: () -> Void
+    let onRemove: () -> Void
+    /// The row hands back the message to present; the panel owns the sheet.
+    let onPresentMessage: (String) -> Void
+
+    static func == (lhs: BatchCaptionQueueRow, rhs: BatchCaptionQueueRow) -> Bool {
+        lhs.item == rhs.item
+            && lhs.isFirst == rhs.isFirst
+            && lhs.isLast == rhs.isLast
+            && lhs.isPortraitMode == rhs.isPortraitMode
+            && lhs.palette == rhs.palette
+            && lhs.localization == rhs.localization
+            && lhs.canOpen == rhs.canOpen
+            && lhs.canEditQueue == rhs.canEditQueue
+            && lhs.canRemove == rhs.canRemove
+            && lhs.failureMessage == rhs.failureMessage
+    }
+
+    private var actionSpacing: CGFloat {
+        isPortraitMode ? TaptionDesignMetrics.microSpacing : TaptionPopupMetrics.actionSpacing
+    }
+
+    var body: some View {
+        HStack(alignment: .center, spacing: actionSpacing) {
+            if canOpen {
+                rowAction(
+                    BatchCaptionQueueStrings.openTitle,
+                    symbol: "arrow.up.right.square",
+                    id: "open.\(item.id)",
+                    action: onOpen
+                )
+            } else if let error = failureMessage, !error.isEmpty {
+                rowAction(error, symbol: "exclamationmark.circle", id: "error.\(item.id)", destructive: true) {
+                    onPresentMessage(localization.text(error))
+                }
+            }
+            Group {
+                if isPortraitMode {
+                    portraitItemDetails
+                } else {
+                    landscapeItemDetails
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .modifier(QueueRowOpenTarget(
+                isEnabled: canOpen,
+                hint: localization.text(key: "uxd.c2.queue.open.hint", source: "Opens this video in the editor."),
+                action: onOpen
+            ))
+            HStack(spacing: actionSpacing) {
+                if item.canOpen, canEditQueue {
+                    rowAction(
+                        BatchCaptionQueueStrings.restartSelected,
+                        symbol: "arrow.clockwise",
+                        id: "restart.\(item.id)",
+                        action: onRestart
+                    )
+                }
+                if canEditQueue {
+                    rowAction(
+                        BatchCaptionQueueStrings.moveUp,
+                        symbol: "arrow.up",
+                        id: "move_up.\(item.id)",
+                        action: onMoveUp
+                    )
+                    .disabled(isFirst)
+                    rowAction(
+                        BatchCaptionQueueStrings.moveDown,
+                        symbol: "arrow.down",
+                        id: "move_down.\(item.id)",
+                        action: onMoveDown
+                    )
+                    .disabled(isLast)
+                }
+                if canRemove {
+                    rowAction(
+                        BatchCaptionQueueStrings.remove,
+                        symbol: "minus.circle",
+                        id: "remove.\(item.id)",
+                        destructive: true,
+                        action: onRemove
+                    )
+                }
+            }
+        }
+        .padding(.horizontal, BatchCaptionQueuePanelMetrics.listPadding)
+        .padding(.vertical, BatchCaptionQueuePanelMetrics.rowVerticalPadding)
+        .frame(minHeight: BatchCaptionQueuePanelMetrics.rowHeight)
+        .background(palette.controlIslandBackground)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(palette.controlIslandDivider.opacity(0.32))
+                .frame(height: TaptionDesignMetrics.standardBorderWidth / 2)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("row.batch_caption_queue.\(item.id)")
+    }
+
+    private var landscapeItemDetails: some View {
+        VStack(alignment: .leading, spacing: TaptionDesignMetrics.microSpacing) {
+            HStack(spacing: TaptionDesignMetrics.microSpacing) {
+                Text(item.displayName)
+                    .font(.system(size: BatchCaptionQueuePanelMetrics.cardNameFontSize, weight: .semibold))
+                    .foregroundStyle(filenameColor)
+                    .lineLimit(1)
+                    .textSelection(.enabled)
+                    .accessibilityIdentifier("text.batch_caption_queue.filename.\(item.id)")
+                Spacer(minLength: 0)
+                Text(localization.text(item.phase.title))
+                    .font(.system(size: BatchCaptionQueuePanelMetrics.cardMetadataFontSize))
+                    .foregroundStyle(
+                        item.phase == .failed
+                            ? palette.destructiveAccent
+                            : palette.controlIslandPrimaryText.opacity(0.72)
+                    )
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .accessibilityIdentifier("text.batch_caption_queue.item_status.\(item.id)")
+            }
+
+            HStack(spacing: TaptionDesignMetrics.microSpacing) {
+                if item.media.width > 0 || item.media.height > 0 || item.media.duration > 0 {
+                    Text(localization.text(
+                        BatchCaptionQueueStrings.infoTemplate,
+                        replacements: [
+                            "{width}": item.media.width > 0 ? "\(item.media.width)" : "–",
+                            "{height}": item.media.height > 0 ? "\(item.media.height)" : "–",
+                            "{fps}": item.media.fps > 0 ? formatFPS(item.media.fps) : "–"
+                        ]
+                    ))
+                    .lineLimit(1)
+                    .accessibilityIdentifier("text.batch_caption_queue.media_info.\(item.id)")
+                }
+                if item.media.duration > 0 {
+                    Spacer(minLength: 0)
+                    Label(formatDuration(item.media.duration), systemImage: "clock")
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .accessibilityLabel(
+                            "\(localization.text(BatchCaptionQueueStrings.duration)): \(formatDuration(item.media.duration))"
+                        )
+                }
+            }
+            .font(.system(size: BatchCaptionQueuePanelMetrics.cardMetadataFontSize))
+            .foregroundStyle(palette.controlIslandPrimaryText.opacity(0.72))
+            if let error = failureMessage, !error.isEmpty {
+                Text(localization.text(error))
+                    .font(.system(size: BatchCaptionQueuePanelMetrics.cardMetadataFontSize))
+                    .foregroundStyle(palette.destructiveAccent)
+                    .lineLimit(1)
+            }
+        }
+    }
+
+    private var portraitItemDetails: some View {
+        VStack(alignment: .leading, spacing: TaptionDesignMetrics.microSpacing) {
+            HStack(spacing: TaptionPopupMetrics.actionSpacing) {
+                Text(item.displayName)
+                    .font(.system(size: BatchCaptionQueuePanelMetrics.cardNameFontSize, weight: .semibold))
+                    .foregroundStyle(filenameColor)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .layoutPriority(1)
+                    .accessibilityLabel(item.displayName)
+                    .accessibilityIdentifier("text.batch_caption_queue.filename.\(item.id)")
+                Text(localization.text(item.phase.title))
+                    .batchCaptionQueueTextStyle(.metadata, palette: palette)
+                    .foregroundStyle(
+                        item.phase == .failed
+                            ? palette.destructiveAccent
+                            : palette.controlIslandPrimaryText.opacity(0.72)
+                    )
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .accessibilityIdentifier("text.batch_caption_queue.item_status.\(item.id)")
+            }
+            HStack(spacing: TaptionPopupMetrics.actionSpacing) {
+                if item.media.width > 0 || item.media.height > 0 || item.media.duration > 0 {
+                    Text(localization.text(
+                        BatchCaptionQueueStrings.infoTemplate,
+                        replacements: [
+                            "{width}": item.media.width > 0 ? "\(item.media.width)" : "–",
+                            "{height}": item.media.height > 0 ? "\(item.media.height)" : "–",
+                            "{fps}": item.media.fps > 0 ? formatFPS(item.media.fps) : "–"
+                        ]
+                    ))
+                    .batchCaptionQueueTextStyle(.metadata, palette: palette)
+                    .lineLimit(1)
+                    .accessibilityIdentifier("text.batch_caption_queue.media_info.\(item.id)")
+                }
+                if item.media.duration > 0 {
+                    Spacer(minLength: 0)
+                    Label(formatDuration(item.media.duration), systemImage: "clock")
+                        .batchCaptionQueueTextStyle(.metadata, palette: palette)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .accessibilityLabel(
+                            "\(localization.text(BatchCaptionQueueStrings.duration)): \(formatDuration(item.media.duration))"
+                        )
+                }
+            }
+            if item.canOpen, let error = failureMessage, !error.isEmpty {
+                rowAction(error, symbol: "exclamationmark.circle", id: "error.\(item.id)", destructive: true) {
+                    onPresentMessage(localization.text(error))
+                }
+            }
+        }
+    }
+
+    private var filenameColor: Color {
+        if item.phase == .failed { return palette.queueFailedFilename }
+        if item.phase == .ready { return palette.controlIslandPrimaryText }
+        if item.phase == .noSpeech || item.isNoSpeech { return palette.queueNoSpeechFilename }
+        if item.phase == .completed { return palette.queueCompletedFilename }
+        return palette.controlIslandPrimaryText
+    }
+
+    private func rowAction(
+        _ source: String,
+        symbol: String,
+        id: String,
+        destructive: Bool = false,
+        action: @escaping () -> Void
+    ) -> some View {
+        BatchCaptionQueueRowAction(
+            source: source,
+            symbol: symbol,
+            id: id,
+            destructive: destructive,
+            palette: palette,
+            localization: localization,
+            action: action
+        )
+    }
+
+    private func formatDuration(_ seconds: Double) -> String {
+        PackagedBatchCaptionQueueMediaFormatting.duration(seconds)
+    }
+
+    private func formatFPS(_ fps: Double) -> String {
+        PackagedBatchCaptionQueueMediaFormatting.fps(fps)
+    }
+}
+
+/// One icon-only row action. Extracted so the panel header, the portrait header
+/// and `BatchCaptionQueueRow` share a single set of modifiers instead of three
+/// copies that can drift apart.
+private struct BatchCaptionQueueRowAction: View {
+    let source: String
+    let symbol: String
+    let id: String
+    var destructive: Bool = false
+    let palette: EditorChromePalette
+    let localization: AppUILocalization
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+        }
+        .buttonStyle(BatchCaptionQueueSpecialButtonStyle(
+            palette: palette, isIconOnly: true, destructive: destructive
+        ))
+        .accessibilityLabel(localization.text(source))
+        .accessibilityIdentifier("button.batch_caption_queue.\(id)")
     }
 }
