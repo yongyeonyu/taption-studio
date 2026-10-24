@@ -1,6 +1,6 @@
 import Foundation
 import TaptionCoreEngine
-import TaptionProjectFormatKit
+import FinalierProjectFormatKit
 
 extension ContentViewModel {
     /// The fully resolved inputs for installing a project into the editor,

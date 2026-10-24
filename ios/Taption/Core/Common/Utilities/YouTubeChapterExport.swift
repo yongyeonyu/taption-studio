@@ -1,5 +1,5 @@
 import Foundation
-import TaptionProjectFormatKit
+import FinalierProjectFormatKit
 
 /// Builds a YouTube-description "chapters" block from the project's timeline
 /// markers. Each marker becomes a `m:ss Title` line (the marker's memo/`label`

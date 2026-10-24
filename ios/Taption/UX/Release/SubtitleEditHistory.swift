@@ -1,6 +1,6 @@
 import Foundation
 import TaptionCoreEngine
-import TaptionProjectFormatKit
+import FinalierProjectFormatKit
 
 struct NLETimelineEditSnapshot: Equatable, Codable {
     let nleTimelineClips: [AISSProjectMappedClip]

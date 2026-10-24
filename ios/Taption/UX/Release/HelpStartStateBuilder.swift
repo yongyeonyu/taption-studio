@@ -2,11 +2,11 @@
 import CoreGraphics
 import Foundation
 import TaptionCoreEngine
-import TaptionProjectFormatKit
+import FinalierProjectFormatKit
 
 /// Writes the Help chapter start states (`HelpStartStateCatalog`) as real
 /// `.finalier` packages through the production store
-/// (`FinalierProjectStore.publish` -> `TaptionFinalierPackageIO`), so a start
+/// (`FinalierProjectStore.publish` -> `FinalierPackageIO`), so a start
 /// state is exactly what the app would have saved. DEBUG only: release builds
 /// carry no builder.
 ///

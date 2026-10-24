@@ -1,6 +1,6 @@
 import Foundation
-import TaptionFinalierPackageIO
-import TaptionProjectFormatKit
+import FinalierPackageIO
+import FinalierProjectFormatKit
 import Testing
 @testable import Taption
 

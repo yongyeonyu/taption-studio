@@ -1,5 +1,5 @@
 import Foundation
-import TaptionProjectFormatKit
+import FinalierProjectFormatKit
 
 /// One navigable row in the chapter list panel.
 ///

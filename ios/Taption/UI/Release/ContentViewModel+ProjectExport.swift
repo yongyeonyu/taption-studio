@@ -1,4 +1,4 @@
-import TaptionProjectFormatKit
+import FinalierProjectFormatKit
 import Foundation
 
 // MARK: - "프로젝트" menu → 프로젝트 내보내기 popup (owner 2026-07-21)

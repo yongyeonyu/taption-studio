@@ -142,7 +142,14 @@ FINALiER package, project settings, Files-visible storage, temp/cache routing, q
 
 ## Project format package boundary (`PL8R4M2Q7V`)
 
-- `ios/Packages/TaptionProjectFormatKit/` owns only Foundation/CryptoKit-based persisted
+- The package is **not owned by this repository**. It lives at
+  `~/Documents/finalier-kit` (product `FinalierProjectFormatKit`, tag `01.02.00`)
+  because BOKKI Editor consumes the same code. `ios/Packages/FinalierProjectFormatKit`
+  is a git-tracked **symlink** to `../../../finalier-kit`, so Xcode keeps one
+  local package reference, the dependency catalog keeps one source of truth, and
+  the app never carries a second copy of the format. Editing the format means
+  editing that repository and cutting a tag — not editing a file under `ios/`.
+- `ios/Packages/FinalierProjectFormatKit/` owns only Foundation/CryptoKit-based persisted
   project/interchange DTOs, stable coding keys, schema identity and deterministic
   validation. It owns the FCPXML-assets manifest, project-browser metadata,
   marker and edit-environment sidecars, their deterministic migrations,
@@ -158,10 +165,30 @@ FINALiER package, project settings, Files-visible storage, temp/cache routing, q
   is admitted only for deterministic project-asset SHA-256 validation. It owns no
   app models, project stores or security-scoped URL owners. It does not create a
   second project model or change `.finalier` package authority.
-- Focused proof is `TaptionProjectFormatKitTests` plus the existing
+- Focused proof is the kit's own `FinalierProjectFormatKitTests` (59 tests,
+  including the `FinalierFormatContractTests` drift canaries) plus the existing
   `FinalierProjectStoreTests` and `LocalAISSProjectStoreRenameDuplicateTests`.
   Xcode linkage, dependency-catalog reconciliation and an app compile prove the
   adapter boundary separately from package round-trip behavior.
+- Format seams and who pins each one:
+
+  | Seam | Contract | Pinned by |
+  |---|---|---|
+  | S1 | generation format tag `finalier.generation/1` | kit (`FinalierFormatContractTests`) |
+  | S2 | root-hash blob line | kit |
+  | S3 | `settings.json` key set | **app** (`FinalierSettingsSeamTests`) — the kit treats `settings` as opaque; promoting the DTO is Q7 |
+  | S4 | translations payload hash | kit (matches BOKKI's hardcoded `aec980e0…4170`) |
+  | S5 | canonical file set | kit |
+
+- **Reference form is B1 today, B2 later.** B1 (current) is the workspace-internal
+  symlink: the sibling repository must sit next to this one. B2 is a remote
+  package reference with a version pin, which removes the symlink and the
+  side-by-side checkout requirement. The migration is a pbxproj-only change —
+  replace the `XCLocalSwiftPackageReference` for `Packages/FinalierProjectFormatKit`
+  with an `XCRemoteSwiftPackageReference` at the kit's remote URL pinned to a
+  `01.02.00`-style tag, delete the symlink, then re-run
+  `build_dependency_version_catalog.py write`. No Swift source changes, because
+  the product names are already the shipping names.
 
 ## Factory and project-settings boundary
 
@@ -234,10 +261,10 @@ FINALiER package, project settings, Files-visible storage, temp/cache routing, q
   (`iCloud.com.taption.studio`) and `Taption*` module/type names stay frozen.
   SRT, WebVTT and FCPXML are exports.
 - Owners. Pure schema (Foundation/CryptoKit only, no `FileManager`):
-  `TaptionProjectFormatKit` adds `TaptionFinalierPackageManifest`,
+  `FinalierProjectFormatKit` adds `TaptionFinalierPackageManifest`,
   `...Generation`, `...Document`, `...MediaRecord`, `...BlobRef`,
   `...PackageLayout` (names, relative-path safety, hashing). Package I/O:
-  a second target `TaptionFinalierPackageIO` in the same Swift package owns
+  a second target `FinalierPackageIO` in the same Swift package owns
   staging, validation, publication, recovery and pruning behind an injectable
   `FinalierPackageFileSystem` protocol (fault injection); it is app-model-free.
   App seam: `Core/Common/Project/FinalierProjectStore.swift` maps
@@ -347,7 +374,7 @@ FINALiER package, project settings, Files-visible storage, temp/cache routing, q
   proves the `generation.json` root hash plus package layout. Checkpoint copies
   are single-generation snapshots written by
   `FinalierPackage.writeGenerationSnapshot(to:generationID:)`
-  (`TaptionFinalierPackageIO/FinalierPackage+Snapshot.swift`), never directory
+  (`FinalierPackageIO/FinalierPackage+Snapshot.swift`), never directory
   copies: `package.json` with the same `projectID`, exactly the generation the
   proofs name (or the head), its files byte for byte, only its blobs and managed
   media; never other generations, `Quarantine/` or `.staging/`.

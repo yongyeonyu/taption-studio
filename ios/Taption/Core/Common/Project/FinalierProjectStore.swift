@@ -1,7 +1,7 @@
 import Foundation
 import TaptionFileSupportKit
-import TaptionFinalierPackageIO
-import TaptionProjectFormatKit
+import FinalierPackageIO
+import FinalierProjectFormatKit
 
 // MARK: - Registry
 
@@ -135,7 +135,7 @@ nonisolated enum FinalierOpenFailure: Error, Equatable, Sendable {
 /// snapshot to one generation, opens the highest valid generation, and keeps
 /// copy/duplicate/memo operations on the package. Package I/O itself
 /// (staging, validation, atomic commit, recovery, pruning) is
-/// `TaptionFinalierPackageIO`.
+/// `FinalierPackageIO`.
 nonisolated enum FinalierProjectStore {
     static var appBuild: String {
         (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String) ?? "0"

@@ -1,5 +1,5 @@
 import Foundation
-import TaptionProjectFormatKit
+import FinalierProjectFormatKit
 
 enum SRTParser {
     nonisolated static func parse(_ text: String) -> [SubtitleSegment] {

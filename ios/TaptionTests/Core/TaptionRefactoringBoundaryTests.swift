@@ -57,7 +57,7 @@ struct TaptionRefactoringBoundaryTests {
 
         let projectPackage = try Self.combinedSwiftSource(
             under: Self.iosRoot.appendingPathComponent(
-                "Packages/TaptionProjectFormatKit/Sources"
+                "Packages/FinalierProjectFormatKit/Sources"
             )
         )
         #expect(projectPackage.contains("TaptionProjectAssetManifest"))
@@ -72,8 +72,8 @@ struct TaptionRefactoringBoundaryTests {
         #expect(!Self.exists("Taption/Core/Common/Project/TaptionFCPXMLProjectWriter.swift"))
         #expect(!Self.exists("Taption/Core/Common/Project/TaptionFCPXMLProjectSaveJournal.swift"))
         let store = try Self.source("Taption/Core/Common/Project/FinalierProjectStore.swift")
-        #expect(store.contains("import TaptionFinalierPackageIO"))
-        #expect(store.contains("import TaptionProjectFormatKit"))
+        #expect(store.contains("import FinalierPackageIO"))
+        #expect(store.contains("import FinalierProjectFormatKit"))
         #expect(store.contains("FinalierPackage.create("))
     }
 

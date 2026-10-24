@@ -1,5 +1,5 @@
 import Foundation
-import TaptionProjectFormatKit
+import FinalierProjectFormatKit
 
 enum SRTFormatter {
     nonisolated static func format(

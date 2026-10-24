@@ -1,5 +1,5 @@
 import Foundation
-import TaptionProjectFormatKit
+import FinalierProjectFormatKit
 
 /// Owner 07-29: the chapter menu used to hide itself.
 ///

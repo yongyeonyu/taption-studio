@@ -1,8 +1,8 @@
 import CoreGraphics
 import Foundation
 import TaptionCoreEngine
-import TaptionFinalierPackageIO
-import TaptionProjectFormatKit
+import FinalierPackageIO
+import FinalierProjectFormatKit
 import TaptionSubtitlePolicy
 import Testing
 @testable import Taption

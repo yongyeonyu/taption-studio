@@ -1,5 +1,5 @@
 import Foundation
-import TaptionProjectFormatKit
+import FinalierProjectFormatKit
 
 enum WebVTTFormatter {
     nonisolated static func format(_ segments: [SubtitleSegment], minimumCueDuration: TimeInterval = 0.1) -> String {

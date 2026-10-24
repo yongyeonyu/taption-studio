@@ -2,7 +2,7 @@ import Foundation
 import TaptionCoreEngine
 import TaptionFileSupportKit
 import Testing
-import TaptionProjectFormatKit
+import FinalierProjectFormatKit
 @testable import Taption
 
 struct BatchCaptionCollectionStoreTests {

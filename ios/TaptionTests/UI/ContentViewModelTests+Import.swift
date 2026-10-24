@@ -3,7 +3,7 @@ import CoreGraphics
 import CoreVideo
 import Foundation
 import CoreFoundation
-import TaptionProjectFormatKit
+import FinalierProjectFormatKit
 import UniformTypeIdentifiers
 import Testing
 @testable import Taption

@@ -1,6 +1,6 @@
 import AVFoundation
 import Foundation
-import TaptionProjectFormatKit
+import FinalierProjectFormatKit
 
 extension ContentViewModel {
     func currentProjectCutBoundariesForPersistence() -> [AISSProjectCutBoundary] {

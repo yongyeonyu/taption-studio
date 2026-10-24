@@ -1,6 +1,6 @@
 import Foundation
-import TaptionFinalierPackageIO
-import TaptionProjectFormatKit
+import FinalierPackageIO
+import FinalierProjectFormatKit
 
 /// Security-scoped bookmark helpers for `media.json`. A bookmark is device/app
 /// bound; when it does not resolve the caller relinks. Bookmarks are never

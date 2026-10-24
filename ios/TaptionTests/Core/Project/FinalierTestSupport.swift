@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 import TaptionCoreEngine
-import TaptionProjectFormatKit
+import FinalierProjectFormatKit
 @testable import Taption
 
 /// Real `.finalier` packages for suites that need a project on disk (listing,

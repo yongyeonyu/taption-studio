@@ -1,6 +1,6 @@
 import Foundation
 import TaptionCoreEngine
-import TaptionProjectFormatKit
+import FinalierProjectFormatKit
 
 /// Project-scoped user settings that travel inside `settings.json` of a
 /// `.finalier` generation. Only the current schema opens; there is no legacy

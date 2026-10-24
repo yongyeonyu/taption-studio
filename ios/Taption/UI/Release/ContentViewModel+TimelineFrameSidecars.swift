@@ -1,5 +1,5 @@
-import TaptionFinalierPackageIO
-import TaptionProjectFormatKit
+import FinalierPackageIO
+import FinalierProjectFormatKit
 import CoreGraphics
 import Foundation
 

@@ -2,7 +2,7 @@ import Combine
 import CoreGraphics
 import Foundation
 import TaptionEditorTestSupport
-import TaptionProjectFormatKit
+import FinalierProjectFormatKit
 import UIKit
 
 #if DEBUG

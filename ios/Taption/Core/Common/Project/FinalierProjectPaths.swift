@@ -1,6 +1,6 @@
 import Foundation
-import TaptionFinalierPackageIO
-import TaptionProjectFormatKit
+import FinalierPackageIO
+import FinalierProjectFormatKit
 
 /// The ONLY place that derives paths for a `.finalier` project.
 ///

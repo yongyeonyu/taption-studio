@@ -1,8 +1,8 @@
 import AVFoundation
 import Foundation
-import TaptionProjectFormatKit
+import FinalierProjectFormatKit
 import TaptionCoreEngine
-import TaptionFinalierPackageIO
+import FinalierPackageIO
 
 /// Visible state of the Relink / Consolidate flow for the open `.finalier`
 /// project. Published on the main actor before any file work starts and after

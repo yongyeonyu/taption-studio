@@ -132,7 +132,7 @@
   accepts prior FCPXML/output-based paths only after complete proof validation.
   Unchanged, verified legacy bundles keep their paths instead of duplicating
   large retained MOVs on upgrade. Raw source media remain references.
-  `TaptionProjectFormatKit` owns the portable
+  `FinalierProjectFormatKit` owns the portable
   collection manifest values and lexical validation, not file-system access.
   `BatchCaptionQueueOriginalMediaResolver.swift` owns proxy/original pairing
   and exact rational frame mapping. `SmartCutOriginalSourceAdapter.swift`

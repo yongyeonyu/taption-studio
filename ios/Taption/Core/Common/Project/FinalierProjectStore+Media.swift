@@ -1,6 +1,6 @@
 import Foundation
-import TaptionFinalierPackageIO
-import TaptionProjectFormatKit
+import FinalierPackageIO
+import FinalierProjectFormatKit
 
 /// What a replacement file looks like to the probe (AVFoundation on the app side,
 /// a fixed value in tests). Frames and rational FPS decide acceptance; the rest

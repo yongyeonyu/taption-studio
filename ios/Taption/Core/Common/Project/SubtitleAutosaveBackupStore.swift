@@ -1,7 +1,7 @@
 import Foundation
 import TaptionCoreEngine
 import TaptionFileSupportKit
-import TaptionProjectFormatKit
+import FinalierProjectFormatKit
 
 nonisolated struct SubtitleAutosaveBackupContext: Codable, Equatable, Sendable {
     let displayStem: String

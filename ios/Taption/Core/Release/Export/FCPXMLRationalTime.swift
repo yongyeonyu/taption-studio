@@ -1,5 +1,5 @@
 import Foundation
-import TaptionProjectFormatKit
+import FinalierProjectFormatKit
 
 /// Parses FCPXML rational-second time strings (e.g. `"1001/30000s"`, `"5s"`,
 /// `"0s"`) — the inverse of `FinalCutProjectTimebase.timeString(frame:)`.

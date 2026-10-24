@@ -1,7 +1,7 @@
 import Foundation
 import TaptionFileSupportKit
-import TaptionFinalierPackageIO
-import TaptionProjectFormatKit
+import FinalierPackageIO
+import FinalierProjectFormatKit
 
 /// Durable native-checkpoint policy shared by capture, recovery and editable copies.
 /// Presentation caches and owned atomic staging never become authorities.

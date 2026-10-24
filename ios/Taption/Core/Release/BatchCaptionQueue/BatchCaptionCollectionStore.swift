@@ -1,6 +1,6 @@
 import Foundation
 import TaptionFileSupportKit
-import TaptionProjectFormatKit
+import FinalierProjectFormatKit
 
 /// Files-owned collection publication. The queue actor serializes every caller.
 /// Native children retain their existing FCPXML save journal and asset contracts.

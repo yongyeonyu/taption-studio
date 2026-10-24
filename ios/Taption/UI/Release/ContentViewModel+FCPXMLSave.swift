@@ -1,6 +1,6 @@
 import Foundation
 import TaptionCoreEngine
-import TaptionProjectFormatKit
+import FinalierProjectFormatKit
 
 extension ContentViewModel {
     /// Saves the current project as ONE complete `.finalier` generation. The

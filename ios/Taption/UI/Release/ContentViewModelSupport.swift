@@ -5,7 +5,7 @@ import Foundation
 import SwiftUI
 import TaptionCoreEngine
 import TaptionCutAnalysisKit
-import TaptionProjectFormatKit
+import FinalierProjectFormatKit
 import UniformTypeIdentifiers
 
 struct WaveformPresentationState: Equatable, Sendable {

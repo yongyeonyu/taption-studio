@@ -98,6 +98,14 @@
       "scope": "shipping"
     },
     {
+      "id": "finalierprojectformatkit",
+      "name": "FinalierProjectFormatKit",
+      "version": "01.02.00",
+      "kind": "package",
+      "sourceOwner": "ios/Packages/FinalierProjectFormatKit/Sources/FinalierProjectFormatKit/FinalierProjectFormatKitVersion.swift",
+      "scope": "shipping"
+    },
+    {
       "id": "swift-package-fluidaudio",
       "name": "FluidAudio",
       "version": "0.15.5",
@@ -175,14 +183,6 @@
       "version": "01.02.00",
       "kind": "package",
       "sourceOwner": "ios/Packages/TaptionFileSupportKit/Sources/TaptionFileSupportKit/TaptionFileSupportKitVersion.swift",
-      "scope": "shipping"
-    },
-    {
-      "id": "taptionprojectformatkit",
-      "name": "TaptionProjectFormatKit",
-      "version": "01.01.00",
-      "kind": "package",
-      "sourceOwner": "ios/Packages/TaptionProjectFormatKit/Sources/TaptionProjectFormatKit/TaptionProjectFormatKitVersion.swift",
       "scope": "shipping"
     },
     {

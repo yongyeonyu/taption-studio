@@ -3,7 +3,7 @@
 // mapping suites keep their JSON fixtures by mapping them through this reader
 // into `AISSProjectMappedFields`.
 import Foundation
-import TaptionProjectFormatKit
+import FinalierProjectFormatKit
 @testable import Taption
 
 nonisolated enum AISSProjectReaderError: Error, Equatable {

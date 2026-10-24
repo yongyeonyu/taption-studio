@@ -1,7 +1,7 @@
 import Foundation
 import TaptionFileSupportKit
-import TaptionFinalierPackageIO
-import TaptionProjectFormatKit
+import FinalierPackageIO
+import FinalierProjectFormatKit
 
 struct LocalAISSProjectFile: Equatable, Sendable {
     let url: URL

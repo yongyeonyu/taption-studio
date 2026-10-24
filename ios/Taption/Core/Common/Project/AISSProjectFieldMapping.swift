@@ -1,6 +1,6 @@
 import CoreGraphics
 import Foundation
-import TaptionProjectFormatKit
+import FinalierProjectFormatKit
 
 nonisolated enum AISSProjectTextTrackRole: String, Equatable, Sendable {
     case editable

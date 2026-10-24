@@ -2,7 +2,7 @@ import AVFoundation
 import CoreGraphics
 import Foundation
 import Testing
-import TaptionProjectFormatKit
+import FinalierProjectFormatKit
 @testable import Taption
 
 /// Chapter start states are real `.finalier` packages written by the

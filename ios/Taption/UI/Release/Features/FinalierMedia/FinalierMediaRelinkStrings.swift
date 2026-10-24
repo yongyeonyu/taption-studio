@@ -1,5 +1,5 @@
 import Foundation
-import TaptionFinalierPackageIO
+import FinalierPackageIO
 
 /// Relink / Consolidate Media copy. English is the source; Korean is authored
 /// in `Language/screens/pkg_b.json`.

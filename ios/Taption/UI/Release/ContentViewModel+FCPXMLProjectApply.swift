@@ -1,6 +1,6 @@
 import Foundation
 import TaptionCoreEngine
-import TaptionProjectFormatKit
+import FinalierProjectFormatKit
 
 extension ContentViewModel {
     /// Installs the fully resolved FCPXML project state — the tail shared by the

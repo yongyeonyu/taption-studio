@@ -1,5 +1,5 @@
 import Foundation
-import TaptionProjectFormatKit
+import FinalierProjectFormatKit
 
 nonisolated enum TaptionTimelineFillerEdge: String, Codable, Equatable, Hashable, Sendable {
     case leading

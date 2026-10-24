@@ -3,7 +3,7 @@ import TaptionCoreEngine
 import TaptionFileSupportKit
 import CoreGraphics
 import Foundation
-import TaptionProjectFormatKit
+import FinalierProjectFormatKit
 import UniformTypeIdentifiers
 import Testing
 @testable import Taption

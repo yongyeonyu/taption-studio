@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 import TaptionCoreEngine
 import TaptionFileSupportKit
-import TaptionProjectFormatKit
+import FinalierProjectFormatKit
 
 // MARK: - JSON slot bridge
 

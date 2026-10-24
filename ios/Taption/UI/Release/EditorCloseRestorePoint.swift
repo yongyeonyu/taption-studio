@@ -1,7 +1,7 @@
 import AVFoundation
 import Foundation
 import TaptionCoreEngine
-import TaptionProjectFormatKit
+import FinalierProjectFormatKit
 
 /// Owner directive: closing the video or closing the subtitles must be
 /// reversible. Both close paths are large, destructive state transitions that
