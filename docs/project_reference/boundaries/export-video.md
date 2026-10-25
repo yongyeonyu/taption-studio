@@ -178,6 +178,33 @@ Loudness, WebVTT, AV1, subtitle rendering/overlay, burned and smart-cut export. 
 - Lossless means bit-exact copied video GOPs and no additional lossy audio
   encode. Re-encoded video at arbitrary frame cuts is not bit-exact source
   video; do not describe every smart-cut output as fully lossless.
+- Two differences from BOKKI Editor's cut engine are deliberate, not drift.
+  (1) A cut inside a GOP is re-encoded from the preceding keyframe with decoder
+  preroll, so FINALiER can cut on any frame; BOKKI copies whole packets and cuts
+  on packet boundaries. (2) Audio is decoded and rewritten as sample-exact
+  Float32 PCM with the original sample rate and channel count; BOKKI copies AAC
+  packets. The first buys frame-exact cuts with a few re-encoded frames, the
+  second buys a sample-accurate audio grid with a larger file. Neither is a
+  defect, and neither may be "fixed" toward the other without a product
+  decision.
+- Container metadata is reduced on purpose. Only `mdta` capture provenance
+  (`creationdate`, `location.ISO6709`, `make`, `model`, `software`) is carried,
+  and only when every segment comes from one source. Identifiers that pair or
+  flag the original — Live Photo content identifier, cinematic/spatial flags,
+  `full-frame-rate-playback-intent` — would misdescribe a cut and are dropped.
+  Measured on an iPhone 18 Pro Max 4K HEVC original: ten `mdta` keys in, five
+  out (`ios/Reports/BOKKIALIGN/p23/result.json`).
+- Tracks the cut cannot retime are dropped *and reported*, never silently lost.
+  `mebx` per-frame camera/detection metadata (the payload Apple uses for
+  Cinematic re-focus), extra audio tracks and timecode land in
+  `SmartCutVideoExportDiagnostics.omittedSourceTracks` as `mediaType/codec`.
+  Same measurement: six `mebx` tracks in, none out. The diagnostics are the
+  contract; surfacing them as user copy is a separate, not-yet-approved change.
+- Spatial audio (`apac`) is not measured yet. Only the first audio track is
+  decoded to PCM and the channel count is preserved, so a 4-channel spatial
+  source would keep its channels and lose its spatial signalling. No `apac`
+  original exists on the build machine, so this remains a code reading, not a
+  proof — do not cite it as one.
 - Focused proof: generated H.264/HEVC B-frame frame-ID/PCM/packet-hash oracle,
   30-minute minute cuts, reordered/deleted clips, filename reservations,
   subtitle track and builder mapping tests (`LLC003S297`). Physical playback in

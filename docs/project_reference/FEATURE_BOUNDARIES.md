@@ -19,6 +19,36 @@ Feature sections live by area; open only the one that matches the work.
 | [`boundaries/project-storage.md`](boundaries/project-storage.md) | FINALiER package, project settings, Files-visible storage, temp/cache routing, queue traces and problem reports. |
 | [`boundaries/batch-queue.md`](boundaries/batch-queue.md) | `QUE930F258` queue ownership. |
 
+## Sibling app boundary (BOKKI Editor)
+
+BOKKI Editor is a separate app, not a module of this one. Both read and write
+the same `.finalier` package, so the shared surface is a file format and a Swift
+package, never app code.
+
+| Owner | Covers |
+|---|---|
+| FINALiER (this repo) | Caption and subtitle pipeline, speech analysis, smart-cut (lossless) export, project browser and package persistence. |
+| BOKKI Editor (`~/Documents/BOKKI Editor`) | Multi-track NLE editing: video/overlay/audio lanes, per-clip volume and speed, transitions, its own cut engine and rendered verifier. |
+| `finalier-kit` (`~/Documents/finalier-kit`, shared) | `timeline.json` clip record and schema names, `FinalierTimelineMapping`/`FinalierTimelineGeometry` (deleted-clip display), `settings.json` keys, package layout and codec. |
+
+- The kit is consumed as a git-tracked symlink (`ios/Packages/FinalierProjectFormatKit`
+  → `../../../finalier-kit`). A format change is therefore a kit commit and a
+  tag, never an edit under `ios/`.
+- Neither app writes a second copy of a kit algorithm. If the kit does not expose
+  what one app needs, extend the kit — the sibling app then gets the same
+  behaviour by construction.
+- FINALiER does not grow general multitrack editing (`FEAT-011`): overlay,
+  music/SFX lanes, ducking and transition authoring stay in BOKKI. Conversely
+  BOKKI does not grow the caption/speech pipeline.
+- A format change needs both readers. `readableSchemas` is a set, and an older
+  reader must treat a missing optional key as its documented default
+  (`is_deleted` absent means "nothing was deleted").
+- Proof for a format change is a byte-level round trip plus one shared project
+  opened by each app. A green build in one app proves nothing about the other;
+  `docs/project_reference/boundaries/project-storage.md` owns the package side
+  and [`boundaries/export-video.md`](boundaries/export-video.md) owns the
+  smart-cut differences that are deliberate.
+
 ## Define the boundary before source edits
 
 Before implementation, add the feature's exact primary owner and focused tests
