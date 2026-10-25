@@ -93,6 +93,12 @@ struct SmartCutPacketTimingTests {
         #expect(diagnostics.fallbackReasons.allSatisfy { !$0.hasSuffix("timescale_rounded") })
 
         let output = AVURLAsset(url: outputURL)
+        // The remux must carry the source track's language tag. Measured before
+        // the fix: a source tagged "ko" came back untagged on both tracks.
+        let outputVideoTag = try await output.loadTracks(withMediaType: .video).first?.extendedLanguageTag
+        let outputAudioTag = try await output.loadTracks(withMediaType: .audio).first?.extendedLanguageTag
+        #expect(outputVideoTag == "ko", "video track lost its language tag")
+        #expect(outputAudioTag == "ko", "audio track lost its language tag")
         let measured = try await Self.measure(output)
         let problems = Self.compare(measured, expected, source: source,
                                     copiedFrameCount: diagnostics.copiedFrameCount)
@@ -311,6 +317,9 @@ struct SmartCutPacketTimingTests {
         ])
         video.expectsMediaDataInRealTime = false
         video.mediaTimeScale = 600
+        // Tagged so the export can prove it carries the tag through: a pass-through
+        // that never sets `extendedLanguageTag` writes an untagged track.
+        video.extendedLanguageTag = "ko"
         let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: video, sourcePixelBufferAttributes: [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
             kCVPixelBufferWidthKey as String: 160, kCVPixelBufferHeightKey as String: 96
@@ -325,6 +334,7 @@ struct SmartCutPacketTimingTests {
         if extraAudioTrack { audioInputs.append(AVAssetWriterInput(mediaType: .audio, outputSettings: pcm)) }
         for input in audioInputs {
             input.expectsMediaDataInRealTime = false
+            input.extendedLanguageTag = "ko"
             writer.add(input)
         }
         #expect(writer.startWriting())

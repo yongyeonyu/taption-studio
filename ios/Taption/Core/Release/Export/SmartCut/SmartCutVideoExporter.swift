@@ -153,6 +153,9 @@ nonisolated enum SmartCutVideoExporter {
         )
         videoInput.expectsMediaDataInRealTime = false
         videoInput.transform = reference.preferredTransform
+        // A pass-through that omits this writes an untagged track: measured on a
+        // tagged source, the output came back with no language at all.
+        videoInput.extendedLanguageTag = reference.track.extendedLanguageTag
         // Video input only: assigning mediaTimeScale to an audio input raises
         // NSInvalidArgumentException; PCM audio already uses its sample rate.
         videoInput.mediaTimeScale = timeScales.video
@@ -178,6 +181,9 @@ nonisolated enum SmartCutVideoExporter {
                 ]
             )
             audioInput.expectsMediaDataInRealTime = false
+            // The audio track is re-encoded to PCM here, so its language is not
+            // carried by the samples and must be stated explicitly.
+            audioInput.extendedLanguageTag = reference.audioTrack?.extendedLanguageTag
             guard writer.canAdd(audioInput) else {
                 throw SmartCutVideoExportError.writerFailed("audio input rejected")
             }
