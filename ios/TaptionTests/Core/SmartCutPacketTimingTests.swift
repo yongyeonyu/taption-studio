@@ -104,24 +104,50 @@ struct SmartCutPacketTimingTests {
                                     copiedFrameCount: diagnostics.copiedFrameCount)
         #expect(problems.isEmpty, "\(problems)")
 
-        // Discriminating controls: the same measurement must reject one
-        // 1/30000 s tick, one AAC frame (1024 samples) of audio offset, one
-        // tick of subtitle edge and one corrupted copied payload.
-        var tick = expected
-        tick.videoTimes[expected.videoTimes.count / 2] = tick.videoTimes[expected.videoTimes.count / 2]
-            + CMTime(value: 1, timescale: 30_000)
-        #expect(!Self.compare(measured, tick, source: source, copiedFrameCount: diagnostics.copiedFrameCount).isEmpty)
-        var audioShift = expected
-        audioShift.audioStart = CMTime(value: 1024, timescale: Self.sampleRate)
-        #expect(!Self.compare(measured, audioShift, source: source, copiedFrameCount: diagnostics.copiedFrameCount).isEmpty)
-        var subtitleTick = expected
-        subtitleTick.subtitleEdges[1] = subtitleTick.subtitleEdges[1] + CMTime(value: 1, timescale: 30_000)
-        #expect(!Self.compare(measured, subtitleTick, source: source, copiedFrameCount: diagnostics.copiedFrameCount).isEmpty)
-        var corrupted = measured
-        if let copied = corrupted.videoPayloadDigests.firstIndex(where: { source.videoPayloadDigests.contains($0) }) {
-            corrupted.videoPayloadDigests[copied] = "flipped"
+        // Discriminating controls. The verifier's claim is worth only what it
+        // rejects, so each control corrupts the measurement by the smallest
+        // step the check that owns that quantity can see, and the reported
+        // reason must be that check — a control that trips an unrelated check
+        // would say nothing about the one it is named for.
+        func rejects(_ altered: Measurement, because fragment: String) -> Bool {
+            Self.compare(altered, expected, source: source, copiedFrameCount: diagnostics.copiedFrameCount)
+                .contains { $0.contains(fragment) }
         }
-        #expect(!Self.compare(corrupted, expected, source: source, copiedFrameCount: diagnostics.copiedFrameCount).isEmpty)
+        // One media tick. The pre-fix exporter's timescale-600 rounding is a
+        // multiple of this step, so this control bounds that class from below;
+        // the real pre-fix exports are in ios/Reports/SMC015F/controls.json.
+        let midIndex = measured.videoTimes.count / 2
+        var videoTick = measured
+        videoTick.videoTimes[midIndex] = videoTick.videoTimes[midIndex] + CMTime(value: 1, timescale: 30_000)
+        #expect(rejects(videoTick, because: "frame \(midIndex) at"), "one media tick went unnoticed")
+        // The same rounding class applied to the presented end, which is where
+        // the pre-fix exports actually failed. Guarded so the control cannot
+        // quietly become a no-op if the fixture length changes.
+        var roundedEnd = measured
+        roundedEnd.videoEnd = CMTime(
+            value: CMTimeConvertScale(measured.videoEnd, timescale: 600, method: .roundHalfAwayFromZero).value,
+            timescale: 600)
+        #expect(CMTimeCompare(roundedEnd.videoEnd, measured.videoEnd) != 0, "the 600-grid control rounds to nothing")
+        #expect(rejects(roundedEnd, because: "video end"), "a 600-grid rounded end went unnoticed")
+        // The audio grid here is one PCM sample at 48 kHz: 48 samples is 1 ms
+        // and one 29.97 video frame is 1602 samples (1001/30000 s * 48000 =
+        // 1601.6). The BOKKI handoff asks for 1 ms and one frame; this verifier
+        // resolves two orders of magnitude finer, so all three are checked.
+        for (samples, name) in [(1, "one sample"), (48, "1 ms"), (1_602, "one video frame")] {
+            var shifted = measured
+            shifted.audioStart = CMTime(value: Int64(samples), timescale: Self.sampleRate)
+            #expect(rejects(shifted, because: "A/V start offset"), "audio moved by \(name) went unnoticed")
+        }
+        var subtitleTick = measured
+        subtitleTick.subtitleEdges[1] = subtitleTick.subtitleEdges[1] + CMTime(value: 1, timescale: 30_000)
+        #expect(rejects(subtitleTick, because: "subtitle edges"), "a subtitle edge one tick late went unnoticed")
+        // A payload control only means something once the unmodified case has
+        // shown the digests come from real bytes: `copied` must have equalled
+        // the planned count, which the assertion above requires.
+        let firstCopy = try #require(measured.videoPayloadDigests.firstIndex { source.videoPayloadDigests.contains($0) })
+        var corrupted = measured
+        corrupted.videoPayloadDigests[firstCopy] = String(repeating: "0", count: 64)
+        #expect(rejects(corrupted, because: "byte-identical packets"), "a corrupted copied packet went unnoticed")
 
         // Capture provenance survives in the MOV; pairing identifiers do not.
         let metadata = try await output.load(.metadata)
