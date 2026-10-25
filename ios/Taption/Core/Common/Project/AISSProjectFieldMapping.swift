@@ -48,11 +48,19 @@ nonisolated struct AISSProjectMappedClip: Equatable, Codable, Sendable {
     /// onto an independent sibling instance. Split-derived pieces keep sharing
     /// because the derive path copies the token (KPD-117 split contract).
     let sourceInstanceID: String
-    /// A clip the user deleted but the project keeps. It still occupies its
-    /// frames on the full timeline; the editor closes the gap over it with
-    /// `FinalierTimelineMapping` instead of dropping the clip, so a delete is
-    /// reversible and both apps show the same film. Absent from older files,
-    /// where a deleted clip simply did not exist.
+    /// What this key MEANS: a clip the user deleted that the project keeps. On a
+    /// full timeline it still occupies its frames, so a delete would be
+    /// reversible and both apps could show the same film. Absent from older
+    /// files, where a deleted clip simply did not exist.
+    ///
+    /// What is shipped: the key, the v1 read-as-false default, the mapped clip,
+    /// and a publish→open round trip that keeps the flag with its full-timeline
+    /// frames (`FinalierDeletedClipModelTests`). What is NOT shipped: the
+    /// editor's delete still removes the clip and closes the gap, so the engine
+    /// never produces a record with this set, and nothing here consumes
+    /// `FinalierTimelineMapping` yet (`FEAT-027`). Until that changes this flag
+    /// is carried and round-tripped, never produced — do not read the comment
+    /// above as current behaviour.
     let isDeleted: Bool
 
     nonisolated init(

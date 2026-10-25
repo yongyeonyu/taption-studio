@@ -10,14 +10,12 @@ FINALiER(iOS, `/Users/u_mo_c/Documents/taption studio`, main) 작업을 이어�
 "아직 남은 것"). 마지막 파일은 `ios/Reports/` 가 gitignore(`**/Reports/`)라
 **로컬에만** 있다 — 신선한 클론에는 없으니 없으면 그 사실을 보고하고 진행한다.
 
-상태(2026-10-25 저녁): main = `59afc3735`, 워크트리 클린, upstream/main(`9f516d50`)
-보다 20개 앞섬 — 미푸시다. 그 아래 코드 커밋 `2a3e6f81a`(kit 01.03.00 +
-timeline v2)가 이번 작업의 본체이고, `5f2323c16` 은 이 문서들을, `59afc3735` 은
-아래 "SHA 보다 현재 파일 우선" 지시를 고친 커밋이다. 앱
-`AppVersion.current = "00.03.47"`, `CURRENT_PROJECT_VERSION = 353`.
-이번 세션 커밋: `bc45cfced`(kit 리네임·채택) → `0895c65cd`(S3 seam 고정) →
-`40c3b56f6`(샌드박스 근거 경계) → `2a3e6f81a`(kit 01.03.00 + timeline v2) →
-`5f2323c16`(문서) → `59afc3735`(핸드오프 지시).
+상태(2026-10-26 아침): main = `260babce1`, 워크트리 클린, upstream/main(`9f516d50`)
+보다 26개 앞섬 — 미푸시다. 이번 작업의 본체는 아래 커밋 사슬이고, 앱
+`AppVersion.current = "00.03.47"`, `CURRENT_PROJECT_VERSION = 353`(기기 readback으로
+일치 확인). `59afc3735` 이후: `50e316182`(상태 표) → `51cb7eeca`(kit에서 timeline clip
+record 채택) → `3eb958d43`(의존성 카탈로그 01.04.00) → `87788e5de`(스마트컷 언어 태그)
+→ `7dd6e0e91`(검증기 음성 컨트롤) → `260babce1`(형제 앱 경계 + 의도된 차이).
 
 **이 프롬프트의 SHA 보다 현재 파일이 우선한다.** 시작할 때
 `git status --short --branch`, `git rev-parse --short HEAD`, `git log --oneline -5`,
@@ -27,13 +25,12 @@ timeline v2)가 이번 작업의 본체이고, `5f2323c16` 은 이 문서들을,
 
 | 저장소 | 위치 | 상태 |
 |---|---|---|
-| FINALiER | `~/Documents/taption studio` | `59afc3735`, 클린 |
-| finalier-kit | `~/Documents/finalier-kit` | `e6a9bd9`, 태그 **`01.03.00`**@`74d5e9d` + README 1, 클린 |
-| BOKKI Editor | `~/Documents/BOKKI Editor` | `91c7020` (이번 작업은 `809d53f`) |
+| FINALiER | `~/Documents/taption studio` | `260babce1`, 클린 |
+| finalier-kit | `~/Documents/finalier-kit` | `6f3510a`, 태그 **`01.04.00`**, 클린 |
+| BOKKI Editor | `~/Documents/BOKKI Editor` | `24ef90b` + 삭제 클립 가드 1커밋 |
 
-kit은 태그 이후 README 커밋이 하나 더 있어 `git describe` = `01.03.00-1-ge6a9bd9`
-다 — 문서만 바뀌었고 계약·코드 차이는 없으므로 태그는 옮기지 않았다.
-BOKKI는 이번 작업 이후 자체 문서 커밋(`91c7020`)이 하나 더 쌓였다.
+kit은 태그가 곧 HEAD다. BOKKI는 `origin/main`보다 1커밋 앞서 있었고, 이번에
+`is_deleted` 가드를 더해 2커밋이 된다.
 
 `ios/Packages/FinalierProjectFormatKit` 은 `../../../finalier-kit` 로 가는
 **git-tracked 심볼릭 링크**(mode `120000`)다. 형식을 고치는 일은 `ios/` 안의 파일을
