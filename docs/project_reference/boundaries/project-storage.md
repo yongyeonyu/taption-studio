@@ -320,7 +320,11 @@ FINALiER package, project settings, Files-visible storage, temp/cache routing, q
   a replacement — safe to ship before the sibling app writes v2. Nothing writes
   `true` yet: the editor's delete still removes the clip and BOKKI's export still
   filters deleted clips, so the flag is carried, not produced
-  (`FEAT-027`). Proof: `FinalierDeletedClipModelTests` covers six layers
+  (`FEAT-027`). The readers are not symmetric: BOKKI's import skips a record
+  whose flag is true (it has no restore, so showing the clip would undo the
+  delete), while this app's engine has no such field and would resurrect it on
+  open — which is why no writer may produce `true` before the engine changes.
+  Proof: `FinalierDeletedClipModelTests` covers six layers
   separately because each fails silently on its own — the wire key, a record
   without the key, a deleted clip round trip, the mapped clip, a clip saved
   before the flag existed, the record builder — plus one real publish→open.

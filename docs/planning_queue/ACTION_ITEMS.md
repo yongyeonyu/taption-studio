@@ -734,15 +734,34 @@ unless the owner explicitly changes priority. Every new feature must first satis
   (`docs/project_reference/boundaries/project-storage.md`, `FEAT-027` proof
   `FinalierDeletedClipModelTests`). The display half is shipped in the kit as
   `FinalierTimelineMapping`/`FinalierTimelineGeometry`.
+- Shipped in this app beyond the format: the flag round-trips through
+  publish→open with its full-timeline frames —
+  `aPublishedProjectKeepsADeletedClip` asserts `isDeleted == [false, true]` and
+  frames `[0, 60]`/`[60, 120]`. The Save/Open item below is therefore done, and
+  the `isDeleted` comment no longer claims a gap-closing that does not exist.
 - Remaining, in this app: delete must mark a clip `is_deleted` instead of
-  removing it, the editor must render through the kit mapping so a hidden clip
-  stops occupying display width, and Save/Open must round-trip the flag. This is
-  the BOKKI Editor algorithm applied unchanged — do not write a second one.
-- Remaining, in BOKKI Editor: `FinalierExport` must write `is_deleted: true`
-  instead of filtering deleted clips out, and `FinalierImport` must read the flag
-  instead of dropping it. Until both sides do this, a v2 file containing deleted
-  clips would resurrect them on import; nothing writes `true` today, which is why
-  the gap is currently harmless rather than latent.
+  removing it, and the editor must render through the kit mapping so a hidden
+  clip stops occupying display width. This is the BOKKI Editor algorithm applied
+  unchanged — do not write a second one. It is a timeline-model change, not a
+  flag change: `NLESingleVideoTrackEngine.delete` removes the clip and remaps
+  every later clip's timeline frames, so the engine's timeline has no holes,
+  while a kept deleted clip needs holes plus a display mapping. Size measured
+  2026-10-26: 42 files assume "no holes" (`timelineTotalFrames`,
+  `maximumTimelineEnd`, `displayDuration`), and `FinalierTimelineMapping` has
+  zero callers in the app — the other `timelineStartFrame` uses are
+  timeline↔source mappings that stay correct in full-timeline coordinates.
+- Shipped in BOKKI Editor: `FinalierImport` skips a record whose `is_deleted` is
+  true and reports that count apart from "not video", because a tombstone is not
+  a missing codec and would be explained by a false reason. Skipping is the
+  right reading there — that editor has no restore, so the one thing the flag
+  cannot mean is "show this again". Remaining: `FinalierExport` must write
+  `is_deleted: true` instead of filtering deleted clips out, and it cannot go
+  first.
+- Order is not optional: both READERS must honour the flag before either WRITER
+  produces it. BOKKI's reader does now. This app's reader still cannot, because
+  `NLETimelineClip` carries no such field, so it would resurrect a tombstone on
+  open — which makes writing `true` today a way to lose this app's own deletes.
+  Nothing writes `true` yet, so the gap stays latent rather than harmless.
 - Acceptance: one project with a deleted clip publishes, opens in the sibling
   app, shows the same display duration and the same visible frames in both, and
   survives a delete → save → reopen → undo cycle on a physical device. Frame
