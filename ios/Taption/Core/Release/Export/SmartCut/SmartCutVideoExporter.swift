@@ -154,8 +154,9 @@ nonisolated enum SmartCutVideoExporter {
         videoInput.expectsMediaDataInRealTime = false
         videoInput.transform = reference.preferredTransform
         // A pass-through that omits this writes an untagged track: measured on a
-        // tagged source, the output came back with no language at all.
-        videoInput.extendedLanguageTag = reference.track.extendedLanguageTag
+        // tagged source, the output came back with no language at all. The tag is
+        // read with `load(...)` in `loadSource`, not the deprecated sync getter.
+        videoInput.extendedLanguageTag = reference.languageTag
         // Video input only: assigning mediaTimeScale to an audio input raises
         // NSInvalidArgumentException; PCM audio already uses its sample rate.
         videoInput.mediaTimeScale = timeScales.video
@@ -183,7 +184,7 @@ nonisolated enum SmartCutVideoExporter {
             audioInput.expectsMediaDataInRealTime = false
             // The audio track is re-encoded to PCM here, so its language is not
             // carried by the samples and must be stated explicitly.
-            audioInput.extendedLanguageTag = reference.audioTrack?.extendedLanguageTag
+            audioInput.extendedLanguageTag = reference.audioLanguageTag
             guard writer.canAdd(audioInput) else {
                 throw SmartCutVideoExportError.writerFailed("audio input rejected")
             }
@@ -231,9 +232,16 @@ nonisolated enum SmartCutVideoExporter {
         }
 
         guard writer.startWriting() else {
-            throw SmartCutVideoExportError.writerFailed(
-                writer.error?.localizedDescription ?? "startWriting failed"
-            )
+            // `startWriting` can fail after the output file already exists, and
+            // this path used to throw without cleaning up. A leftover file then
+            // trips the "output already exists" guard above on every later
+            // attempt, so one failed export poisons that path for good. The
+            // interleave failure path below always cleaned up; this one must too.
+            // Read `error` before cancelling, which resets the writer's state.
+            let reason = writer.error?.localizedDescription ?? "startWriting failed"
+            writer.cancelWriting()
+            try? FileManager.default.removeItem(at: request.outputURL)
+            throw SmartCutVideoExportError.writerFailed(reason)
         }
         writer.startSession(atSourceTime: .zero)
 
@@ -287,8 +295,18 @@ nonisolated enum SmartCutVideoExporter {
             if writer.status == .failed {
                 throw SmartCutVideoExportError.writerFailed(writer.error?.localizedDescription ?? "writer failed")
             }
-            guard let feed = feeds.filter({ $0.pending != nil && $0.input.isReadyForMoreMediaData })
-                .min(by: { $0.pendingTime < $1.pendingTime }) else {
+            // One pass with no intermediate array: this runs once per appended
+            // sample, so on a long export it is hundreds of thousands of times.
+            // Ties keep the earlier feed, which is what `min(by:)` did.
+            var ready: SmartCutTrackFeed?
+            for candidate in feeds where candidate.pending != nil && candidate.input.isReadyForMoreMediaData {
+                if let current = ready {
+                    if candidate.pendingTime < current.pendingTime { ready = candidate }
+                } else {
+                    ready = candidate
+                }
+            }
+            guard let feed = ready else {
                 let now = ProcessInfo.processInfo.systemUptime
                 let start = stalledSince ?? now
                 stalledSince = start
@@ -335,6 +353,11 @@ nonisolated struct SmartCutVideoSource: @unchecked Sendable {
     let table: SmartCutSampleTable
     let compressedTimeOffset: CMTime
     let audioTrack: AVAssetTrack?
+    /// Loaded asynchronously with the rest of the track's properties. The
+    /// synchronous `AVAssetTrack.extendedLanguageTag` getter is deprecated, so
+    /// the value has to be carried here for the pass-through to tag its output.
+    let languageTag: String?
+    let audioLanguageTag: String?
 }
 
 nonisolated struct SmartCutAudioFormat: Sendable, Equatable {
@@ -415,12 +438,13 @@ nonisolated struct SmartCutSourceCatalog: @unchecked Sendable {
         guard codec == kCMVideoCodecType_H264 || codec == kCMVideoCodecType_HEVC else {
             throw SmartCutVideoExportError.unsupportedCodec(codecName(codec))
         }
-        let (transform, timeScale, minFrameDuration, nominalFrameRate, dataRate) = try await track.load(
+        let (transform, timeScale, minFrameDuration, nominalFrameRate, dataRate, languageTag) = try await track.load(
             .preferredTransform,
             .naturalTimeScale,
             .minFrameDuration,
             .nominalFrameRate,
-            .estimatedDataRate
+            .estimatedDataRate,
+            .extendedLanguageTag
         )
         var frameDuration = minFrameDuration
         if !frameDuration.isValid || frameDuration <= .zero {
@@ -434,6 +458,7 @@ nonisolated struct SmartCutSourceCatalog: @unchecked Sendable {
             throw SmartCutVideoExportError.missingVideoTrack
         }
         let audioTrack = try await asset.loadTracks(withMediaType: .audio).first
+        let audioLanguageTag = try await audioTrack?.load(.extendedLanguageTag)
         return SmartCutVideoSource(
             asset: asset,
             track: track,
@@ -446,7 +471,9 @@ nonisolated struct SmartCutSourceCatalog: @unchecked Sendable {
             estimatedDataRate: dataRate,
             table: table,
             compressedTimeOffset: compressedTimeOffset,
-            audioTrack: audioTrack
+            audioTrack: audioTrack,
+            languageTag: languageTag,
+            audioLanguageTag: audioLanguageTag
         )
     }
 
@@ -636,7 +663,13 @@ nonisolated enum SmartCutPlanner {
             index += 1
         }
         // A segment that runs to the end of the media copies through its last sample.
-        if end == nil || (index >= table.isSync.count && table.presentationTimes.last! < segmentEnd - halfFrame) {
+        // `presentationTimes` and `isSync` are appended together in the sample
+        // walk, so a non-empty sync table implies a non-empty time table. Reading
+        // `last` instead of forcing it keeps that coupling from turning into a
+        // trap if either array is ever built separately; an empty table answers
+        // "not the end", so the range stays nil and the caller re-encodes.
+        let lastPresented = table.presentationTimes.last ?? .positiveInfinity
+        if end == nil || (index >= table.isSync.count && lastPresented < segmentEnd - halfFrame) {
             if index >= table.isSync.count,
                let lastIncluded = includedDecodeIndices.last,
                lastIncluded == table.isSync.count - 1 {
