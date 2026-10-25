@@ -10,12 +10,13 @@ FINALiER(iOS, `/Users/u_mo_c/Documents/taption studio`, main) 작업을 이어�
 "아직 남은 것"). 마지막 파일은 `ios/Reports/` 가 gitignore(`**/Reports/`)라
 **로컬에만** 있다 — 신선한 클론에는 없으니 없으면 그 사실을 보고하고 진행한다.
 
-상태(2026-10-26 아침): main = `260babce1`, 워크트리 클린, upstream/main(`9f516d50`)
-보다 26개 앞섬 — 미푸시다. 이번 작업의 본체는 아래 커밋 사슬이고, 앱
+상태(2026-10-26 아침): main = `bc1ee511a`, 워크트리 클린, upstream/main(`9f516d50`)
+보다 28개 앞섬 — 미푸시다. 이번 작업의 본체는 아래 커밋 사슬이고, 앱
 `AppVersion.current = "00.03.47"`, `CURRENT_PROJECT_VERSION = 353`(기기 readback으로
 일치 확인). `59afc3735` 이후: `50e316182`(상태 표) → `51cb7eeca`(kit에서 timeline clip
 record 채택) → `3eb958d43`(의존성 카탈로그 01.04.00) → `87788e5de`(스마트컷 언어 태그)
-→ `7dd6e0e91`(검증기 음성 컨트롤) → `260babce1`(형제 앱 경계 + 의도된 차이).
+→ `7dd6e0e91`(검증기 음성 컨트롤) → `260babce1`(형제 앱 경계 + 의도된 차이) →
+`4908d70e5`(isDeleted 거짓 주석 교정) → `bc1ee511a`(FEAT-027 실제 진척도 기록).
 
 **이 프롬프트의 SHA 보다 현재 파일이 우선한다.** 시작할 때
 `git status --short --branch`, `git rev-parse --short HEAD`, `git log --oneline -5`,
@@ -25,12 +26,12 @@ record 채택) → `3eb958d43`(의존성 카탈로그 01.04.00) → `87788e5de`(
 
 | 저장소 | 위치 | 상태 |
 |---|---|---|
-| FINALiER | `~/Documents/taption studio` | `260babce1`, 클린 |
+| FINALiER | `~/Documents/taption studio` | `bc1ee511a`, 클린 |
 | finalier-kit | `~/Documents/finalier-kit` | `6f3510a`, 태그 **`01.04.00`**, 클린 |
-| BOKKI Editor | `~/Documents/BOKKI Editor` | `24ef90b` + 삭제 클립 가드 1커밋 |
+| BOKKI Editor | `~/Documents/BOKKI Editor` | `98ff49d`, 클린, origin/main보다 2 앞섬 |
 
-kit은 태그가 곧 HEAD다. BOKKI는 `origin/main`보다 1커밋 앞서 있었고, 이번에
-`is_deleted` 가드를 더해 2커밋이 된다.
+kit은 태그가 곧 HEAD다. BOKKI의 최신 커밋이 `FinalierImport`의 `is_deleted` 가드다 —
+그 전까지 import가 플래그를 무시해서 툼스톤이 든 파일의 삭제 클립이 부활했다.
 
 `ios/Packages/FinalierProjectFormatKit` 은 `../../../finalier-kit` 로 가는
 **git-tracked 심볼릭 링크**(mode `120000`)다. 형식을 고치는 일은 `ios/` 안의 파일을
