@@ -34,13 +34,14 @@ nonisolated enum FinalierJSON {
 nonisolated struct FinalierTimelineDocument: Codable, Equatable, Sendable {
     typealias Records = AISSProjectTimelineFrameSidecarStore
 
-    /// The version this app writes. v2 adds `is_deleted` to a clip record, so a
-    /// project can keep a deleted clip instead of dropping it; nothing else in the
-    /// document changed, which is why v1 files read unchanged (see `readableSchemas`).
-    static let schema = "finalier.timeline.v2"
+    /// The version this app writes, owned by `FinalierProjectFormatKit`: v2 adds
+    /// `is_deleted` to a clip record, so a project can keep a deleted clip instead
+    /// of dropping it; nothing else in the document changed, which is why v1 files
+    /// read unchanged (see `readableSchemas`).
+    static let schema = TaptionFinalierTimelineSchema.current
     /// Every version this app can open. v1 has no `is_deleted`, and its absence is
     /// read as "nothing was deleted".
-    static let readableSchemas: Set<String> = ["finalier.timeline.v1", schema]
+    static let readableSchemas: Set<String> = TaptionFinalierTimelineSchema.readable
 
     let schema: String
     let fps: Records.RationalRate
