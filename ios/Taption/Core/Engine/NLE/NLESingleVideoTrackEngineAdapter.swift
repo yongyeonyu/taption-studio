@@ -41,17 +41,7 @@ nonisolated enum NLESingleVideoTrackEngineAdapter {
             ) else {
                 return .failure(.outputInvariantViolation)
             }
-            guard let mapped = appOutcome(outcome, clips: rebuilt) else {
-                // `visibilityChanged` has no app-side representation: the editor
-                // vocabulary here is still removal-only, and a hidden clip has
-                // nowhere to live in `AISSProjectMappedClip` yet. This is
-                // unreachable today because `packageCommand` has no visibility
-                // case; the failure exists so that adding one to the app command
-                // forces this function to be revisited instead of silently
-                // dropping the result on the floor.
-                return .failure(.operationUnavailable)
-            }
-            return .success(mapped)
+            return .success(appOutcome(outcome, clips: rebuilt))
         }
     }
 
@@ -78,15 +68,17 @@ nonisolated enum NLESingleVideoTrackEngineAdapter {
             return .moveToIndex(clipID: id, sameTrackIndex: index)
         case .delete(let id):
             return .delete(clipID: id)
+        case .markDeleted(let id):
+            return .markDeleted(clipID: id)
+        case .restore(let id):
+            return .restore(clipID: id)
         }
     }
 
-    /// Returns `nil` for an outcome the app model cannot carry yet, rather than
-    /// inventing a closest match.
     private nonisolated static func appOutcome(
         _ outcome: NLESingleVideoTrackOutcome,
         clips: [AISSProjectMappedClip]
-    ) -> NLESingleVideoTrackEditor.Outcome? {
+    ) -> NLESingleVideoTrackEditor.Outcome {
         switch outcome {
         case .trimmed(let result):
             return .trimmed(.init(
@@ -127,8 +119,14 @@ nonisolated enum NLESingleVideoTrackEngineAdapter {
                 focusFrame: result.focusFrame,
                 timelineTotalFrames: result.timelineTotalFrames
             ))
-        case .visibilityChanged:
-            return nil
+        case .visibilityChanged(let result):
+            return .visibilityChanged(.init(
+                clipID: result.clipID,
+                clips: clips,
+                isDeleted: result.isDeleted,
+                timelineTotalFrames: result.timelineTotalFrames,
+                visibleVideoClipCount: result.visibleVideoClipCount
+            ))
         }
     }
 
@@ -242,7 +240,11 @@ nonisolated enum NLESingleVideoTrackEngineAdapter {
                 sourceMediaDuration: template.sourceMediaDuration,
                 fps: clip.sourceFPS,
                 sourceSize: template.sourceSize,
-                sourceInstanceID: clip.sourceInstanceID
+                sourceInstanceID: clip.sourceInstanceID,
+                // The one field the rebuild exists to carry across an edit. A
+                // rebuilt clip is a new value; if this is dropped, hiding a clip
+                // and then trimming its neighbour would restore the hidden one.
+                isDeleted: clip.isDeleted
             ))
         }
         return rebuilt
@@ -299,6 +301,10 @@ nonisolated func packageClip(_ clip: AISSProjectMappedClip) -> NLETimelineClip {
         sourceMediaFrameCount: clip.sourceMediaFrameCount,
         sourceFPS: clip.fps,
         sourceInstanceID: clip.sourceInstanceID,
-        isVideo: clip.isVideoTimelineClip
+        isVideo: clip.isVideoTimelineClip,
+        // Carried, not defaulted. The engine treats a tombstone as a hole, so
+        // dropping the flag here would hand it footage where the project has a
+        // delete to preserve — and the clip would come back playable.
+        isDeleted: clip.isDeleted
     )
 }

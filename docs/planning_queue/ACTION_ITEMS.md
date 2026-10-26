@@ -771,8 +771,19 @@ unless the owner explicitly changes priority. Every new feature must first satis
   tombstones included, so a hole travels with its clip. A timeline of nothing
   but tombstones is valid output, not an empty track. `delete` is unchanged, so
   nothing in the app behaves differently yet: no caller issues `markDeleted`,
-  and the app adapter maps `.visibilityChanged` to `nil` → `.operationUnavailable`
-  because `AISSProjectMappedClip` has no place to put a hidden clip.
+  and the app adapter has no `visibilityChanged` outcome to map to (that gap is
+  closed by step 4a below).
+- Step 4a, the app plumbing, landed 2026-10-26: `AISSProjectMappedClip` already
+  carried `isDeleted` and the project format already round-tripped it, but
+  `packageClip` and `rebuild` in `NLESingleVideoTrackEngineAdapter` both dropped
+  it. Nothing produced a tombstone, so nothing broke — the moment the editor
+  issues `markDeleted`, dropping the flag on the way out of the engine would
+  resurrect every delete on the next unrelated edit. Both now carry it, the app
+  editor vocabulary gained `.markDeleted`/`.restore` and a `visibilityChanged`
+  outcome (`NLEMulticlipTimelinePlanner.ClipVisibilityResult`), and the adapter's
+  temporary `nil` → `.operationUnavailable` fallback is gone. A ripple trim moves
+  a hole with its clip and keeps its width — that is now asserted rather than
+  assumed.
 - Remaining, in this app: the app-side switch, which is a separate decision.
   `delete` must mark a clip `is_deleted` instead of removing it, and the editor
   must render through the kit mapping so a hidden clip stops occupying display

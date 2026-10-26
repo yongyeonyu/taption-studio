@@ -101,6 +101,22 @@ nonisolated enum NLEMulticlipTimelinePlanner {
         let timelineTotalFrames: Int
     }
 
+    /// Result of hiding or restoring a clip in place (FEAT-027).
+    ///
+    /// Deliberately not a `ClipDeletionResult`: a removal moves focus because the
+    /// clip is gone, while hiding moves nothing. There is no focus frame here
+    /// because reporting one would invite a caller to seek to a position that no
+    /// edit produced.
+    nonisolated struct ClipVisibilityResult: Equatable, Sendable {
+        let clipID: String
+        let clips: [AISSProjectMappedClip]
+        /// `true` when the command hid the clip, `false` when it restored it.
+        let isDeleted: Bool
+        /// Full extent, measured over hidden clips too.
+        let timelineTotalFrames: Int
+        let visibleVideoClipCount: Int
+    }
+
     nonisolated struct ClipSplitResult: Equatable, Sendable {
         let originalClipID: String
         let rightClipID: String

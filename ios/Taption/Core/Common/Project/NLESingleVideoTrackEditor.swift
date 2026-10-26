@@ -18,6 +18,12 @@ nonisolated enum NLESingleVideoTrackEditor {
         case move(clipID: String, direction: NLEMulticlipTimelinePlanner.ClipMoveDirection)
         case moveToIndex(clipID: String, sameTrackIndex: Int)
         case delete(clipID: String)
+        /// Hides a clip where it stands (FEAT-027). Nothing moves, so the hole is
+        /// exactly the clip's own span and the timeline keeps its length.
+        /// Reversible with `restore`.
+        case markDeleted(clipID: String)
+        /// Shows a clip hidden by `markDeleted`.
+        case restore(clipID: String)
 
         var targetClipID: String {
             switch self {
@@ -25,7 +31,9 @@ nonisolated enum NLESingleVideoTrackEditor {
                  .addCut(let clipID, _, _),
                  .move(let clipID, _),
                  .moveToIndex(let clipID, _),
-                 .delete(let clipID):
+                 .delete(let clipID),
+                 .markDeleted(let clipID),
+                 .restore(let clipID):
                 return clipID
             }
         }
@@ -36,6 +44,7 @@ nonisolated enum NLESingleVideoTrackEditor {
         case cutAdded(NLEMulticlipTimelinePlanner.ClipSplitResult)
         case moved(NLEMulticlipTimelinePlanner.ClipMoveResult)
         case deleted(NLEMulticlipTimelinePlanner.ClipDeletionResult)
+        case visibilityChanged(NLEMulticlipTimelinePlanner.ClipVisibilityResult)
 
         var clips: [AISSProjectMappedClip] {
             switch self {
@@ -43,6 +52,7 @@ nonisolated enum NLESingleVideoTrackEditor {
             case .cutAdded(let result): return result.clips
             case .moved(let result): return result.clips
             case .deleted(let result): return result.clips
+            case .visibilityChanged(let result): return result.clips
             }
         }
     }
