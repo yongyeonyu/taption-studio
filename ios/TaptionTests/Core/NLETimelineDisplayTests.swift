@@ -220,6 +220,111 @@ struct NLETimelineDisplayTests {
         let display = NLETimelineDisplay(clips: [mapped("a", 0, 180)], fps: 30)
         #expect(display.displayTime(3.5) == 3.5)
     }
+
+    // MARK: - Projecting subtitles and speech ranges
+
+    /// Clips 0..60 and 120..180 with 60..120 deleted: at 30fps the hole is
+    /// 2s..4s and the drawn timeline is 0s..4s.
+    private func holedDisplay() -> NLETimelineDisplay {
+        NLETimelineDisplay(
+            clips: [mapped("a", 0, 60), mapped("b", 60, 120, deleted: true), mapped("c", 120, 180)],
+            fps: 30
+        )
+    }
+
+    private func subtitle(_ index: Int, _ start: TimeInterval, _ end: TimeInterval) -> SubtitleSegment {
+        SubtitleSegment(index: index, start: start, end: end, text: "line \(index)")
+    }
+
+    @Test func projectingSubtitlesChangesNothingWithoutDeletes() {
+        let segments = [subtitle(1, 0.5, 1.5), subtitle(2, 2.5, 3.5)]
+        let display = NLETimelineDisplay(clips: [mapped("a", 0, 180)], fps: 30)
+        #expect(display.projectedSubtitles(segments) == segments)
+    }
+
+    /// A subtitle that was inside the deleted footage has no drawn length, so it
+    /// is gone rather than piled up at the seam.
+    @Test func aSubtitleInsideTheHoleIsDropped() {
+        let display = holedDisplay()
+        let projected = display.projectedSubtitles([
+            subtitle(1, 0.5, 1.5),
+            subtitle(2, 2.5, 3.5),
+            subtitle(3, 4.5, 5.5)
+        ])
+        #expect(projected.count == 2)
+        #expect(projected.map(\.text) == ["line 1", "line 3"])
+    }
+
+    /// One that crosses the edge of a delete is shortened, not moved: both of its
+    /// endpoints go through the same mapping.
+    @Test func aSubtitleCrossingTheEdgeIsShortened() throws {
+        let display = holedDisplay()
+        let projected = display.projectedSubtitles([subtitle(1, 1.5, 2.5)])
+        let only = try #require(projected.first)
+        #expect(only.start == 1.5)
+        #expect(only.end == 2)
+    }
+
+    @Test func aSubtitleAfterTheHoleMovesLeftWithItsClip() throws {
+        let display = holedDisplay()
+        let projected = display.projectedSubtitles([subtitle(1, 4.5, 5.5)])
+        let only = try #require(projected.first)
+        #expect(only.start == 2.5)
+        #expect(only.end == 3.5)
+    }
+
+    /// The stored indices belong to the stored timeline. What a reader sees must
+    /// not have holes in its numbering.
+    @Test func projectedSubtitlesAreRenumberedFromOne() {
+        let display = holedDisplay()
+        let projected = display.projectedSubtitles([
+            subtitle(1, 0.5, 1.5),
+            subtitle(2, 2.5, 3.5),
+            subtitle(3, 4.5, 5.5)
+        ])
+        #expect(projected.map(\.index) == [1, 2])
+    }
+
+    @Test func aProjectOfNothingButDeletesHasNoSubtitles() {
+        let display = NLETimelineDisplay(
+            clips: [mapped("a", 0, 120, deleted: true)],
+            fps: 30
+        )
+        #expect(display.projectedSubtitles([subtitle(1, 0.5, 1.5)]).isEmpty)
+    }
+
+    @Test func projectingSpeechRangesChangesNothingWithoutDeletes() {
+        let ranges = [WaveformSpeechRange(start: 0.5, end: 1.5)]
+        let display = NLETimelineDisplay(clips: [mapped("a", 0, 180)], fps: 30)
+        #expect(display.projectedSpeechRanges(ranges) == ranges)
+    }
+
+    @Test func aSpeechRangeInsideTheHoleIsDropped() {
+        let display = holedDisplay()
+        let projected = display.projectedSpeechRanges([
+            WaveformSpeechRange(start: 0.5, end: 1.5),
+            WaveformSpeechRange(start: 2.5, end: 3.5)
+        ])
+        #expect(projected == [WaveformSpeechRange(start: 0.5, end: 1.5)])
+    }
+
+    /// Speech on both sides of a delete ends up adjacent once the delete is
+    /// closed up. Two touching ranges would draw a seam through audio that has
+    /// none, so they are merged.
+    @Test func speechRangesPulledTogetherByADeleteAreMerged() {
+        let display = holedDisplay()
+        let projected = display.projectedSpeechRanges([
+            WaveformSpeechRange(start: 1.0, end: 2.0),
+            WaveformSpeechRange(start: 4.0, end: 5.0)
+        ])
+        #expect(projected == [WaveformSpeechRange(start: 1.0, end: 3.0)])
+    }
+
+    @Test func speechAfterTheHoleMovesLeft() {
+        let display = holedDisplay()
+        let projected = display.projectedSpeechRanges([WaveformSpeechRange(start: 4.5, end: 5.5)])
+        #expect(projected == [WaveformSpeechRange(start: 2.5, end: 3.5)])
+    }
 }
 
 private func mapped(

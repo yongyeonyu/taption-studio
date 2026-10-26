@@ -185,6 +185,69 @@ nonisolated struct NLETimelineDisplay: Equatable, Sendable {
         return lhs.id < rhs.id
     }
 
+    /// The project's subtitles as they are drawn.
+    ///
+    /// A subtitle that sat inside a deleted clip collapses to no length and is
+    /// dropped; one that crosses the edge of a delete is shortened rather than
+    /// moved, because both of its endpoints go through the same mapping. Indices
+    /// are renumbered so the list a reader sees has no holes in it — the stored
+    /// indices belong to the stored timeline, not to this one.
+    ///
+    /// Like `projectedClips`, the result is a display value and must not be
+    /// written back over the stored subtitles.
+    nonisolated func projectedSubtitles(_ segments: [SubtitleSegment]) -> [SubtitleSegment] {
+        guard isCompressed else { return segments }
+        guard !isEverythingDeleted else { return [] }
+        var projected: [SubtitleSegment] = []
+        projected.reserveCapacity(segments.count)
+        for segment in segments.sorted(by: { ($0.start, $0.index) < ($1.start, $1.index) }) {
+            let start = displayTime(segment.start)
+            let end = displayTime(segment.end)
+            guard end > start else { continue }
+            projected.append(
+                SubtitleSegment(
+                    id: segment.id,
+                    index: projected.count + 1,
+                    start: start,
+                    end: end,
+                    text: segment.text,
+                    speaker: segment.speaker,
+                    speakerLineAssignments: segment.speakerLineAssignments,
+                    speakerAvatarLinePerformances: segment.speakerAvatarLinePerformances,
+                    isGap: segment.isGap,
+                    source: segment.source
+                )
+            )
+        }
+        return projected
+    }
+
+    /// The project's speech ranges as they are drawn.
+    ///
+    /// Ranges that a delete pulls together become adjacent, so they are merged:
+    /// two touching ranges would otherwise be drawn as two separate speech marks
+    /// with a seam between them that no audio has.
+    nonisolated func projectedSpeechRanges(_ ranges: [WaveformSpeechRange]) -> [WaveformSpeechRange] {
+        guard isCompressed else { return ranges }
+        guard !isEverythingDeleted else { return [] }
+        var projected: [WaveformSpeechRange] = []
+        projected.reserveCapacity(ranges.count)
+        for range in ranges.sorted(by: { ($0.start, $0.end) < ($1.start, $1.end) }) {
+            let start = displayTime(range.start)
+            let end = displayTime(range.end)
+            guard end > start else { continue }
+            if let last = projected.last, start <= last.end {
+                projected[projected.count - 1] = WaveformSpeechRange(
+                    start: last.start,
+                    end: max(last.end, end)
+                )
+            } else {
+                projected.append(WaveformSpeechRange(start: start, end: end))
+            }
+        }
+        return projected
+    }
+
     /// True when `frame` sits inside a deleted stretch.
     nonisolated func isInsideDeletedRange(_ frame: Int) -> Bool {
         var low = 0

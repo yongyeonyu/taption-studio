@@ -822,6 +822,18 @@ unless the owner explicitly changes priority. Every new feature must first satis
   the stored clips and the drawn clips, and subtitles and speech ranges need the
   same projection. A projected clip must never be handed back to the edit engine,
   which would see a timeline with no holes and close the user's deletes for good.
+- Step 4b-ii(b), projecting the time-based data, landed 2026-10-26:
+  `projectedSubtitles` and `projectedSpeechRanges` apply the same mapping.
+  A subtitle inside a delete collapses to no length and is dropped; one that
+  crosses the edge is shortened rather than moved, because both endpoints go
+  through the same mapping; indices are renumbered from one so a reader does not
+  see holes in the numbering. Speech ranges that a delete pulls together become
+  adjacent and are merged, because two touching ranges would draw a seam through
+  audio that has none. All three results are display values.
+- What is still missing before 4c: the view model has to serve these projections
+  as its working set (`totalFrames` and `currentFrame` become drawn coordinates)
+  while the stored clips stay what the engine and the document see. That switch
+  is the remaining piece, and it is the one that needs a device pass.
 - Remaining, in this app: the app-side switch, which is a separate decision.
   `delete` must mark a clip `is_deleted` instead of removing it, and the editor
   must render through the kit mapping so a hidden clip stops occupying display
