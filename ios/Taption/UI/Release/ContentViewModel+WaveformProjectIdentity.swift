@@ -28,7 +28,7 @@ extension ContentViewModel {
         if let canonicalFingerprint = canonicalMediaWaveformFingerprint() {
             return canonicalFingerprint
         }
-        guard nleTimelineClips.contains(where: {
+        guard nleWaveformTimelineClips.contains(where: {
             $0.kind == .video && $0.timelineEndFrame > $0.timelineStartFrame
         }) else {
             return nil
@@ -38,8 +38,10 @@ extension ContentViewModel {
         // resident peaks still describe the exact NLE timeline. Persist them
         // with the same cut-list key project-open will request, rather than
         // dropping a valid 160k+ peak surface and forcing another full decode.
+        // Drawn, because the resident peaks describe the composition, and the
+        // composition's key is built from the drawn clips.
         return Self.nleMultisourceWaveformCacheKey(
-            clips: nleTimelineClips,
+            clips: nleWaveformTimelineClips,
             timelineFPS: nleTimelinePrimaryFPS,
             transitions: nleClipTransitions,
             transitionDetails: nleClipTransitionDetails,

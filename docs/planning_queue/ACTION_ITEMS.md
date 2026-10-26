@@ -893,18 +893,45 @@ unless the owner explicitly changes priority. Every new feature must first satis
   construction. The canvas extent needs no edit of its own: `TimelineCache` is
   built from `canvasVideoState.totalFrames`, so it follows the envelope once the
   envelope moves.
-  Still on the stored timeline: the waveform (`+NLEWaveform`), the subtitle
-  domain (the open decision below), and `+FCPXMLSave`, which must keep reading the
-  stored extent — which is why there are now two totals rather than one property
-  asked to mean two things.
+  Still on the stored timeline after part (a): the waveform (`+NLEWaveform`,
+  closed by part (b) below), the subtitle domain (the open decision below), and
+  `+FCPXMLSave`, which must keep reading the stored extent — which is why there
+  are now two totals rather than one property asked to mean two things.
   Evidence for "identity": the full `TaptionTests` run (8133 tests) failed 17,
   none of them NLE. Eight of those fail on `HEAD` as well — same suites, same 221
   tests, same 7 Swift Testing failures plus the XCTest orientation one — and the
   other ten pass under that lighter load on *both* trees, so they are
   load-sensitive rather than caused by the switch.
-- What is still missing before 4c: the rest of step 4b-iii (the waveform and the
-  subtitle domain), a device pass over part (a), plus the open decision on
-  whether a hidden clip's subtitles and speech ranges are deleted with it.
+- Step 4b-iii(b), the waveform, landed 2026-10-26. The waveform is not drawn
+  from the clips at all — it lives in the composition's timeline domain, and the
+  clip strip that sits above it was already switched by part (a). What was wrong
+  was the *peaks*: they are either decoded from the composition asset (drawn,
+  because part (a) made the composition drawn) or assembled from resident source
+  peaks by laying each clip out at its timeline position (`NLEWaveformDerivedAssembly.assemble`),
+  and the assembly read the stored clips. With a tombstone that puts the hidden
+  clip's audio back at frames the drawn timeline no longer has, and the waveform
+  comes back longer than the timeline it is drawn on —
+  `aHiddenClipContributesNoAudioToTheDrawnWaveform` pins it: the drawn assembly is
+  exactly the first clip's half of the stored one, so the missing tail is the
+  hidden audio rather than a rounding difference.
+  Five call sites had to agree, so the rule was given a name instead of being
+  repeated: `nleWaveformTimelineClips` is the drawn clips, with the reason in one
+  doc comment. It is read by the derived assembly, the coverage recovery that
+  feeds it, the save-time rebuild when the surface is empty, the fingerprint that
+  names the peaks, and the whole-source promotion check.
+  The fingerprint half is a real bug rather than a tidy-up: part (a) started
+  building the composition cache key from the drawn clips, so the two places that
+  still built it from the stored clips were computing a *different* key from the
+  one project-open asks for. A project with a delete would have saved its peak
+  asset under a key nothing looks up, and paid a full decode on every reopen.
+  Two places deliberately keep the stored clips: source-domain hydration from the
+  project bundle, because a tombstone's source peaks are needed the moment it is
+  restored, and the promotion diagnostics, which describe the project rather than
+  the drawing. The two `timeline_total_frames` log fields now report the drawn
+  extent, because that is the length of the waveform being loaded.
+- What is still missing before 4c: the rest of step 4b-iii (the subtitle domain),
+  a device pass over parts (a) and (b), plus the open decision on whether a
+  hidden clip's subtitles and speech ranges are deleted with it.
   Nothing produces a tombstone yet, so every projection is currently the identity,
   and `aTimelineWithNoDeletesHasExactlyTheStoredLength` pins that the identity is
   exact at 23.976, 24, 25, 29.97, 30, 59.94 and 60fps — the editor derives the

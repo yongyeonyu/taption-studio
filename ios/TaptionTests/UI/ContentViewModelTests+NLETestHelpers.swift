@@ -22,7 +22,8 @@ func makeNLESaveClip(
     sourceEndFrame: Int,
     sourceMediaFrameCount: Int,
     fps: Double = 30,
-    sourceInstanceID: String? = nil
+    sourceInstanceID: String? = nil,
+    isDeleted: Bool = false
 ) -> AISSProjectMappedClip {
     let timelineFPS = 30.0
     let sourceFrameCount = max(1, sourceEndFrame - sourceStartFrame)
@@ -47,7 +48,8 @@ func makeNLESaveClip(
         sourceMediaDuration: FrameClockSync.time(for: sourceMediaFrameCount, fps: fps),
         fps: fps,
         sourceSize: CGSize(width: 1920, height: 1080),
-        sourceInstanceID: sourceInstanceID
+        sourceInstanceID: sourceInstanceID,
+        isDeleted: isDeleted
     )
 }
 

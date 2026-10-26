@@ -234,8 +234,9 @@ extension ContentViewModel {
         // media: no NLE timeline yet, or exactly one clip that starts at
         // timeline 0 and consumes the source end to end. A trimmed direct
         // source would otherwise register a full-coverage domain whose peaks
-        // stop early.
-        let videoClips = nleTimelineClips.filter {
+        // stop early. Drawn clips, because "the presented waveform" is the drawn
+        // timeline: a hidden clip contributes no audio to it.
+        let videoClips = nleWaveformTimelineClips.filter {
             $0.kind == .video && $0.timelineEndFrame > $0.timelineStartFrame
         }
         // Identity comes from the clip when there is one, so a Photos-backed
@@ -352,7 +353,9 @@ extension ContentViewModel {
         preservesExistingSpeechRanges: Bool
     ) -> Bool {
         let startedAt = ProcessInfo.processInfo.systemUptime
-        let clips = nleTimelineClips
+        // Drawn, not stored: this assembles the waveform the editor presents, and
+        // the composition it must match is built from the drawn clips.
+        let clips = nleWaveformTimelineClips
         let timelineFPS = nleTimelinePrimaryFPS
         // Trim commits run this on the main actor at gesture release, so the
         // 660 stall probe must be able to charge it by name.

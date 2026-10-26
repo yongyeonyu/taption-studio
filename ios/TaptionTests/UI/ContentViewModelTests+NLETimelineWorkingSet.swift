@@ -143,6 +143,28 @@ extension ContentViewModelTests {
         #expect(model.videoState.totalFrames == 180)
         #expect(model.videoState.totalFrames == model.nleTimelineTotalFrames)
     }
+
+    /// Every waveform computation reads the drawn clips, because the waveform is
+    /// the composition's and the composition is drawn. This pins the seam those
+    /// call sites share, so the rule is testable in one place instead of six.
+    @Test func thePresentedWaveformDescribesTheDrawnTimeline() {
+        let model = ContentViewModel()
+        let visible = [
+            workingSetClip("a", 0, 60, order: 0),
+            workingSetClip("b", 60, 120, order: 1),
+            workingSetClip("c", 120, 180, order: 2)
+        ]
+        model.nleTimelineClips = visible
+        #expect(model.nleWaveformTimelineClips == model.nleTimelineClips)
+
+        model.nleTimelineClips = [
+            visible[0],
+            workingSetClip("b", 60, 120, order: 1, deleted: true),
+            visible[2]
+        ]
+        #expect(model.nleWaveformTimelineClips.map(\.id) == ["a", "c"])
+        #expect(model.nleWaveformTimelineClips.map(\.timelineStartFrame) == [0, 60])
+    }
 }
 
 private func workingSetClip(

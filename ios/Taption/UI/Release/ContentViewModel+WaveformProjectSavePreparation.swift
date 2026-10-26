@@ -17,7 +17,10 @@ extension ContentViewModel {
     func recoveredProjectBundleWaveformForSaveWhenSurfaceEmpty()
         -> ProjectBundleWaveformSaveRecovery {
         if loadedMediaRuntimeOverrides?.waveformSourceID == "nle_multisource_composition" {
-            let clips = nleTimelineClips
+            // Drawn, not stored: both the peaks and the fingerprint have to
+            // describe the composition. A reopen looks the asset up under the
+            // composition's key, which is built from the drawn clips.
+            let clips = nleWaveformTimelineClips
             let timelineFPS = nleTimelinePrimaryFPS
             switch NLEWaveformDerivedAssembly.assemble(
                 clips: clips,

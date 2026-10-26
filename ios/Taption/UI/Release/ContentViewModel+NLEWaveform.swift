@@ -38,7 +38,7 @@ extension ContentViewModel {
                     "reason": .string(reason),
                     "clip_count": .int(clipCount),
                     "waveform_request_id": .string(requestID.uuidString),
-                    "timeline_total_frames": .int(max(videoState.totalFrames, nleTimelineTotalFrames)),
+                    "timeline_total_frames": .int(nleTimelineDrawnTotalFrames),
                     "status": .string("fallback_visible")
                 ]
             )

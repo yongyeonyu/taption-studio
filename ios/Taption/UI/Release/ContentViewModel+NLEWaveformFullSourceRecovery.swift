@@ -108,7 +108,11 @@ extension ContentViewModel {
         sourceID: String,
         preservesExistingSpeechRanges: Bool
     ) -> Bool {
-        let clips = nleTimelineClips
+        // Drawn, not stored: this is the same assembly the caller just failed, and
+        // it has to describe the composition. A source used only by a hidden clip
+        // therefore is not a target here — it is not missing from the drawn
+        // waveform, and it will be filled when that clip is restored.
+        let clips = nleWaveformTimelineClips
         let timelineFPS = nleTimelinePrimaryFPS
         let sourceKeyByClipID = nleWaveformSourceKeyByClipID(for: clips)
         let outcome = NLEWaveformDerivedAssembly.assemble(

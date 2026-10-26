@@ -1496,6 +1496,61 @@ struct NLEWaveformDerivedAssemblyTests {
         })
     }
 
+    // MARK: - FEAT-027: the waveform describes the drawn timeline
+
+    /// A hidden clip contributes no audio to the waveform the editor presents.
+    ///
+    /// This is the requirement the view model satisfies by handing the assembly
+    /// the drawn clips (`nleWaveformTimelineClips`). Fed the stored clips, the
+    /// assembly lays the hidden clip out at frames the drawn timeline no longer
+    /// has, so the waveform comes back longer than the timeline it is drawn on
+    /// and paints audio the composition does not play.
+    @Test func aHiddenClipContributesNoAudioToTheDrawnWaveform() throws {
+        let domain = try Self.makeSourceDomain()
+        let stored = [
+            Self.makeClip(
+                id: "a",
+                order: 0,
+                timelineStartFrame: 0,
+                timelineEndFrame: 150,
+                sourceStartFrame: 0,
+                sourceEndFrame: 150
+            ),
+            makeNLESaveClip(
+                id: "b",
+                order: 1,
+                sourcePath: Self.sourcePath,
+                startFrame: 150,
+                endFrame: 300,
+                sourceStartFrame: 150,
+                sourceEndFrame: 300,
+                sourceMediaFrameCount: Self.sourceMediaFrameCount,
+                isDeleted: true
+            )
+        ]
+        let drawn = NLETimelineDisplay(clips: stored, fps: 30).projectedClips(stored)
+        #expect(drawn.map(\.id) == ["a"])
+
+        let storedWaveform = try Self.assembledWaveform(
+            Self.assemble(clips: stored, domains: [Self.sourceKey: domain])
+        )
+        let drawnWaveform = try Self.assembledWaveform(
+            Self.assemble(clips: drawn, domains: [Self.sourceKey: domain])
+        )
+
+        let drawnPeakCount = AudioWaveformExtractor.waveformPointCount(
+            duration: 5,
+            pointsPerSecond: Self.pointsPerSecond
+        )
+        #expect(storedWaveform.duration == 10)
+        #expect(drawnWaveform.duration == 5)
+        #expect(drawnWaveform.waveform.count == drawnPeakCount)
+        // The drawn waveform is exactly the first clip's half of the stored one,
+        // so the missing tail is the hidden clip's audio rather than a rounding
+        // difference between two similar lengths.
+        #expect(drawnWaveform.waveform == Array(storedWaveform.waveform[0..<drawnPeakCount]))
+    }
+
     // MARK: - Model test harness
 
     @MainActor

@@ -2374,6 +2374,36 @@ final class ContentViewModel: ObservableObject {
         nleTimelineWorkingSet.display.displayFrameCount
     }
 
+    /// The clips the *presented* waveform describes — the drawn ones.
+    ///
+    /// The waveform lives in the composition's timeline domain. It is either
+    /// decoded from the composition asset, or assembled from resident source
+    /// peaks by laying each clip out at its timeline position, or decomposed back
+    /// into source domains from one of those. All three describe the same film
+    /// the composition plays, and since FEAT-027 the composition is built from
+    /// the drawn clips. So every one of them has to lay out the drawn clips:
+    ///
+    /// - the derived assembly (`applyDerivedNLEWaveformFromSourcePeaksIfPossible`)
+    /// - the coverage recovery that feeds it (`attemptNLEFullSourceWaveformRecovery`)
+    /// - the save-time rebuild when the surface is empty
+    ///   (`recoveredProjectBundleWaveformForSaveWhenSurfaceEmpty`)
+    /// - the fingerprint that names the peaks (`currentProjectWaveformFingerprint`),
+    ///   because a reopen looks up the composition's drawn key
+    /// - the whole-source promotion check, which asks whether the presented
+    ///   waveform spans a source end to end
+    ///
+    /// Using the stored clips in any of them puts the hidden clip's audio back on
+    /// a timeline that no longer has room for it, and files the result under a
+    /// key no reopen asks for.
+    ///
+    /// Two places deliberately keep the stored clips and are not listed above:
+    /// source-domain hydration from the project bundle, because a tombstone's
+    /// source peaks are needed the moment it is restored, and the promotion
+    /// diagnostics, which describe the project rather than the drawing.
+    var nleWaveformTimelineClips: [AISSProjectMappedClip] {
+        nleTimelineDrawnClips
+    }
+
     private var nleTimelineWorkingSet: NLETimelineWorkingSetCache {
         let fps = FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS)
         if let cached = nleTimelineWorkingSetCache,

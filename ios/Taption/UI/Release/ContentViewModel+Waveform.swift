@@ -158,9 +158,7 @@ extension ContentViewModel {
                     "source": .string("photo_library"),
                     "priority_start_frame": .int(-1),
                     "priority_end_frame": .int(-1),
-                    "timeline_total_frames": .int(
-                        max(videoState.totalFrames, nleTimelineTotalFrames)
-                    ),
+                    "timeline_total_frames": .int(nleTimelineDrawnTotalFrames),
                     "analysis_worker_limit": .int(resourceBudget.analysisWorkerCount),
                     "decode_qos": .string(
                         WaveformParallelDecodeResponsivenessPolicy.queueQoSLabel(
