@@ -8,6 +8,19 @@ import TaptionCutAnalysisKit
 import FinalierProjectFormatKit
 import UniformTypeIdentifiers
 
+/// One memoized answer to both "how long is the drawn timeline" and "which
+/// clips are drawn on it" (FEAT-027).
+///
+/// They are cached as a pair because they come from one `NLETimelineDisplay`:
+/// asking for the length would otherwise rebuild the mapping and asking for the
+/// clips would sort them again, and a view body asks for both on every pass.
+private struct NLETimelineWorkingSetCache {
+    let clipsRevision: Int
+    let fps: Double
+    let display: NLETimelineDisplay
+    let drawnClips: [AISSProjectMappedClip]
+}
+
 @MainActor
 final class ContentViewModel: ObservableObject {
 
@@ -1202,6 +1215,12 @@ final class ContentViewModel: ObservableObject {
     var timelineFillerRevision = 0
     var timelineCutBoundaryCandidatesRevision = 0
     var nleTimelineTotalFramesCache = 0
+    /// The drawn timeline and the clips it projects, memoized together
+    /// (FEAT-027). Rebuilt when the clips revision or the frame rate moves;
+    /// never invalidated from a mutation site, because `nleTimelineClipsRevision`
+    /// is bumped by the clips observer on every path — including the transient
+    /// reorder preview that returns early — so a key mismatch is the whole rule.
+    private var nleTimelineWorkingSetCache: NLETimelineWorkingSetCache?
     var timelineCache: TimelineCache?
     var pendingPreparedProjectOpenTimelinePresentation:
         PreparedProjectOpenTimelinePresentation?
@@ -2325,6 +2344,52 @@ final class ContentViewModel: ObservableObject {
 
     var nleTimelineTotalFrames: Int {
         nleTimelineTotalFramesCache
+    }
+
+    /// The drawn timeline: the project's own timeline with deleted footage closed
+    /// up over the holes (FEAT-027).
+    ///
+    /// Two timelines now exist and they must not be confused. `nleTimelineClips`
+    /// is the stored one — what the edit engine, the document and undo see, with
+    /// a hidden clip still occupying its frames. This is the drawn one — what a
+    /// viewer sees, where a hidden clip takes no width and everything after it
+    /// moves left. They describe the same film and, until a delete starts
+    /// preserving the clip, the same value.
+    var nleTimelineDisplay: NLETimelineDisplay {
+        nleTimelineWorkingSet.display
+    }
+
+    /// The clips as they are drawn: hidden clips dropped and every later clip
+    /// closed up over the hole before it.
+    ///
+    /// This is a display value. Handing it to the edit engine would show the
+    /// engine a timeline with no holes and close the user's deletes for good.
+    var nleTimelineDrawnClips: [AISSProjectMappedClip] {
+        nleTimelineWorkingSet.drawnClips
+    }
+
+    /// The length the editor draws, in frames. Equals
+    /// `nleTimelineTotalFrames` while nothing is deleted.
+    var nleTimelineDrawnTotalFrames: Int {
+        nleTimelineWorkingSet.display.displayFrameCount
+    }
+
+    private var nleTimelineWorkingSet: NLETimelineWorkingSetCache {
+        let fps = FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS)
+        if let cached = nleTimelineWorkingSetCache,
+           cached.clipsRevision == nleTimelineClipsRevision,
+           cached.fps == fps {
+            return cached
+        }
+        let display = NLETimelineDisplay(clips: nleTimelineClips, fps: fps)
+        let workingSet = NLETimelineWorkingSetCache(
+            clipsRevision: nleTimelineClipsRevision,
+            fps: fps,
+            display: display,
+            drawnClips: display.projectedClips(nleTimelineClips)
+        )
+        nleTimelineWorkingSetCache = workingSet
+        return workingSet
     }
 
     var canvasVideoState: VideoPresentationState {

@@ -844,11 +844,27 @@ unless the owner explicitly changes priority. Every new feature must first satis
   `aClipEndingWhereADeleteBeginsDoesNotStretchAcrossTheHole` now pins it. The
   length substitution is sound because holes are whole clips, so no kept clip
   can contain one and a clip's drawn length equals its stored length.
-- What is still missing before 4c: the view model has to serve these projections
-  as its working set (`totalFrames` and `currentFrame` become drawn coordinates)
-  while the stored clips stay what the engine and the document see. That switch
-  is the remaining piece, and it is the one that needs a device pass. Nothing
-  produces a tombstone yet, so every projection is currently the identity, and
+- Step 4b-ii(d), the view model's two timelines, landed 2026-10-26: the view
+  model exposes `nleTimelineDisplay`, `nleTimelineDrawnClips` and
+  `nleTimelineDrawnTotalFrames`, memoized together and keyed on
+  (`nleTimelineClipsRevision`, normalized fps), so a view body that asks for both
+  neither rebuilds the mapping nor re-sorts the clips. Nothing consumes them yet.
+  The next slice is pointing the drawing surfaces and the playback composition at
+  the drawn clips, and its size is measured rather than guessed: `nleTimelineClips`
+  is read at 2012 sites and written at 32, so "every consumer asks the display" is
+  not a slice. The seams that matter are narrow — `ContentView` already computes a
+  single `presentedNLEClips` local and hands it to the one `EditorCanvasView`
+  construction, the clip strip is built in one place, the viewport canvas in two,
+  and the edit engine is reached from 6 `NLESingleVideoTrackEditor.apply` call
+  sites. The engine, the document and undo keep reading the stored clips; only
+  drawing, the strip, the canvas and the composition switch.
+- What is still missing before 4c: the drawn clips have to become what the editor
+  draws and what the composition plays, while the stored clips stay what the
+  engine, the document and undo see. That switch is the remaining piece and it is
+  the one that needs a device pass. It has to land *before* the delete switch, not
+  after: with `markDeleted` issued and the stored clips still being drawn, pressing
+  delete would leave the clip on screen and read as a bug. Nothing produces a
+  tombstone yet, so every projection is currently the identity, and
   `aTimelineWithNoDeletesHasExactlyTheStoredLength` pins that the identity is
   exact at 23.976, 24, 25, 29.97, 30, 59.94 and 60fps — the editor derives the
   timeline length from `displayFrameCount`, so a frame-rate round trip that
