@@ -2707,6 +2707,16 @@ struct ContentView: View {
                 model.deleteCutBoundary(atFrame: frame)
             },
             nleTimelineClips: presentedNLEClips,
+            // Markers are drawn frames on the real timeline, so they cannot ride
+            // along with a timing preview's temporary clip list — a preview shows a
+            // different timeline and the markers would point at the wrong joins.
+            nleHiddenClipMarkers: subtitleTimingPreview == nil
+                ? model.nleTimelineHiddenMarkers
+                : [],
+            onRestoreHiddenNLEClip: { clipID in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
+                model.restoreHiddenNLEClip(id: clipID)
+            },
             nleClipTransitions: activeClipTransitions,
             nleClipTransitionProjection: activeClipTransitionProjection.projection,
             nleClipTransitionProjectionKey: activeClipTransitionProjection.key,
@@ -3003,8 +3013,11 @@ struct ContentView: View {
                 )
             },
             onOpenVideoInfo: { model.openVideoInfo() },
-            videoPlayerClipDeletionConfirmation: model.currentNLEClipDeletionConfirmation(),
-            allowsVideoPlayerClose: model.nleTimelineClips.count <= 1,
+            videoPlayerClipHideTarget: model.currentNLEClipHideTarget(),
+            // Closing is offered whenever there is at most one clip left to draw.
+            // The stored count would hide the button on a project of one visible
+            // clip plus tombstones, which is exactly the state hiding produces.
+            allowsVideoPlayerClose: model.nleTimelineDrawnClips.count <= 1,
             onCloseVideo: {
                 guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 cancelNLEClipReorderModeIfNeeded()
@@ -3012,7 +3025,7 @@ struct ContentView: View {
             },
             onDeleteNLEClipFromVideoPlayer: {
                 guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
-                model.deleteFocusedNLEClipFromVideoPlayer()
+                model.hideFocusedNLEClipFromVideoPlayer()
             },
             onPausePlaybackForTimelineInteraction: { model.pausePlaybackForTimelineInteraction() },
             onEditSpeakerAvatar: { segmentID, lineIndex, choice, scope in

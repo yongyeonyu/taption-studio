@@ -321,7 +321,7 @@ struct EditorThemePreviewScene: View {
             onApplyVideoCanvasDisplaySettingsToAllClips: { _ in },
             onPrepareNonTextPopupPresentation: { _ in },
             onRequestVideoInfo: {},
-            clipDeletionConfirmation: nil,
+            clipHideTarget: nil,
             allowsVideoClose: true,
             onCloseVideo: {},
             onDeleteNLEClip: {}

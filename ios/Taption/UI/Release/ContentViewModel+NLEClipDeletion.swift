@@ -6,163 +6,220 @@ struct NLEClipDeletionTargetResolution {
     let resolution: String
 }
 
-struct NLETimelineDeletionTiming {
-    let start: TimeInterval
-    let end: TimeInterval
-    let duration: TimeInterval
-}
-
-struct NLETimelineGapCleanupResult {
-    let removedRealSubtitleCount: Int
-    let shiftedSubtitleCount: Int
-    let removedSpeechRangeCount: Int
-    let shiftedSpeechRangeCount: Int
-}
-
 extension ContentViewModel {
-    func currentNLEClipDeletionConfirmation() -> VideoPlayerClipDeletionConfirmation? {
-        guard nleTimelineClips.count > 1 else { return nil }
-        let target = focusedNLEClipDeletionTargetResolution()
-        guard let targetClip = target.clip else { return nil }
-        let timing = nleTimelineDeletionTiming(for: targetClip)
-        let cleanup = nleTimelineGapCleanupPreview(
-            deletingStartTime: timing.start,
-            deletingEndTime: timing.end,
-            removedDuration: timing.duration
-        )
-        return VideoPlayerClipDeletionConfirmation(
-            clipID: targetClip.id,
-            clipName: targetClip.displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                ? AppUIStrings.videoPlayerPlaceholderText
-                : targetClip.displayName,
-            removedDurationSeconds: timing.duration,
-            subtitleCleanupCount: cleanup.removedRealSubtitleCount,
-            speechRangeCleanupCount: cleanup.removedSpeechRangeCount
+    /// The clip the video panel's delete button will hide, or nil when the button
+    /// means "close the video" instead.
+    ///
+    /// FEAT-027: deleting hides. The clip keeps its frames and only stops being
+    /// drawn, so the button has two meanings — hide the focused clip, or close the
+    /// video when there is nothing left to hide. "Nothing left" is the drawn count,
+    /// not the stored count: a project of one visible clip plus tombstones has one
+    /// thing to close and nothing to hide.
+    func currentNLEClipHideTarget() -> VideoPlayerClipHideTarget? {
+        guard nleTimelineDrawnClips.count > 1 else { return nil }
+        guard let clip = focusedNLEClipDeletionTargetResolution().clip else { return nil }
+        let trimmedName = clip.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return VideoPlayerClipHideTarget(
+            clipID: clip.id,
+            clipName: trimmedName.isEmpty ? AppUIStrings.videoPlayerPlaceholderText : trimmedName
         )
     }
 
-    func closeVideoOrDeleteFocusedNLEClip() {
-        if nleTimelineClips.count <= 1 {
+    func closeVideoOrHideFocusedNLEClip() {
+        if nleTimelineDrawnClips.count <= 1 {
             closeCurrentVideo()
             return
         }
-        _ = deleteFocusedNLEClip(source: "video_player_close_button")
+        _ = hideFocusedNLEClip(source: "video_player_close_button")
     }
 
     @discardableResult
-    func deleteFocusedNLEClipFromVideoPlayer() -> Bool {
-        deleteFocusedNLEClip(source: "video_player_clip_delete_button")
+    func hideFocusedNLEClipFromVideoPlayer() -> Bool {
+        hideFocusedNLEClip(source: "video_player_clip_delete_button")
     }
 
     @discardableResult
-    private func deleteFocusedNLEClip(source: String) -> Bool {
-        let operationStartedAt = ProcessInfo.processInfo.systemUptime
-        guard nleTimelineClips.count > 1 else {
-            logAutomation(
-                "nle_clip_delete_ignored",
-                fields: [
-                    "source": .string(source),
-                    "selected_clip_id": .string(selectedNLEClipID ?? ""),
-                    "playhead_synced_clip_id": .string(""),
-                    "target_resolution": .string("none"),
-                    "current_frame": .int(videoState.currentFrame),
-                    "clip_count": .int(nleTimelineClips.count),
-                    "operation_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
-                    "clip_delete_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
-                    "status": .string("single_clip_or_no_multiclip_target")
-                ]
-            )
-            return false
-        }
+    private func hideFocusedNLEClip(source: String) -> Bool {
         let target = focusedNLEClipDeletionTargetResolution()
-        guard let targetClipID = target.clip?.id,
-              case let .success(.deleted(result)) = NLESingleVideoTrackEditor.apply(
-                .delete(clipID: targetClipID),
-                to: nleTimelineClips,
-                timelineFPS: nleTimelinePrimaryFPS
-              ) else {
-            logAutomation(
-                "nle_clip_delete_ignored",
-                fields: [
-                    "source": .string(source),
-                    "selected_clip_id": .string(selectedNLEClipID ?? ""),
-                    "playhead_synced_clip_id": .string(target.playheadSyncedClipID ?? ""),
-                    "target_resolution": .string(target.resolution),
-                    "current_frame": .int(videoState.currentFrame),
-                    "clip_count": .int(nleTimelineClips.count),
-                    "operation_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
-                    "clip_delete_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
-                    "status": .string("no_selected_or_playhead_synced_clip")
-                ]
+        // Hiding the last visible clip would leave nothing to draw, and the editor
+        // has no state for that: `refreshNLETimelinePresentation` refuses a zero
+        // length, so the envelope would silently keep the old one. The engine can
+        // express an all-hidden project; the editor cannot, so it does not ask.
+        guard nleTimelineDrawnClips.count > 1 else {
+            logNLEClipVisibilityIgnored(
+                source: source,
+                target: target,
+                status: "single_visible_clip"
+            )
+            return false
+        }
+        guard let targetClipID = target.clip?.id else {
+            logNLEClipVisibilityIgnored(
+                source: source,
+                target: target,
+                status: "no_selected_or_playhead_synced_clip"
+            )
+            return false
+        }
+        return applyNLEClipVisibility(
+            .markDeleted(clipID: targetClipID),
+            source: source,
+            target: target,
+            logEvent: "nle_clip_deleted",
+            status: "ok"
+        )
+    }
+
+    /// Shows a clip that `hideFocusedNLEClip` hid, at the frames it kept.
+    ///
+    /// The strip cannot draw a hidden clip, so this is reached from the marker the
+    /// hide left at the join it collapsed to (`nleTimelineHiddenMarkers`) — not
+    /// from the clip itself. Restoring needs no re-layout: nothing about the clip
+    /// moved while it was hidden, so this only flips the flag back.
+    @discardableResult
+    func restoreHiddenNLEClip(id: String) -> Bool {
+        applyNLEClipVisibility(
+            .restore(clipID: id),
+            source: "hidden_clip_marker",
+            target: nil,
+            logEvent: "nle_clip_restored",
+            status: "ok"
+        )
+    }
+
+    /// The one path that flips a clip's visibility, for both directions.
+    ///
+    /// Nothing is removed, moved or renumbered, so this deliberately runs **no**
+    /// timeline-range cleanup. Cleanup exists to close a gap, and hiding does not
+    /// open one; shifting subtitles or speech ranges here would write the shift
+    /// into the document and make the restore lossy. What the user sees change is
+    /// the drawn timeline, which `refreshNLETimelinePresentation` rebuilds from
+    /// the drawn clips, and the composition, which is rebuilt from the same set.
+    @discardableResult
+    private func applyNLEClipVisibility(
+        _ command: NLESingleVideoTrackEditor.Command,
+        source: String,
+        target: NLEClipDeletionTargetResolution?,
+        logEvent: String,
+        status: String
+    ) -> Bool {
+        let operationStartedAt = ProcessInfo.processInfo.systemUptime
+        guard case let .success(.visibilityChanged(result)) = NLESingleVideoTrackEditor.apply(
+            command,
+            to: nleTimelineClips,
+            timelineFPS: nleTimelinePrimaryFPS
+        ) else {
+            logNLEClipVisibilityIgnored(
+                source: source,
+                target: target,
+                status: "visibility_command_rejected"
             )
             return false
         }
 
-        guard let deletedClip = nleTimelineClips.first(where: { $0.id == result.deletedClipID }) else {
-            return false
-        }
+        let hiddenClip = nleTimelineClips.first { $0.id == result.clipID }
         let editSnapshotBefore = currentNLETimelineEditSnapshot()
         let subtitlesBefore = subtitles
         let previousClips = nleTimelineClips
-        let speechRangeCountBefore = waveformSpeechRanges.count
         let subtitleCountBefore = subtitles.count
-        let timing = nleTimelineDeletionTiming(for: deletedClip)
-        let cleanup = applyNLETimelineGapCleanup(
-            deletingStartTime: timing.start,
-            deletingEndTime: timing.end,
-            removedDuration: timing.duration
-        )
+        let speechRangeCountBefore = waveformSpeechRanges.count
+        // The join this clip collapses to, measured before the hide lands. That is
+        // not an accident: the hole starts exactly at the clip's own start, so every
+        // frame the hide removes lies at or after this position and the position
+        // itself does not move. Reading it afterwards would give the same number.
+        let collapseFrame = hiddenClip.map {
+            nleTimelineDisplay.displayFrame(forTimelineFrame: $0.timelineStartFrame)
+        }
+        let focusFrameBefore = videoState.currentFrame
+
         reconcileNLERuntimeAssets(previousClips: previousClips, updatedClips: result.clips)
         nleTimelineClips = result.clips
-        selectedNLEClipID = result.focusedClipID
+        // Selection cannot stay on a clip the strip no longer draws. It follows the
+        // footage that took the hidden clip's place — the clip starting at the join
+        // the hide collapsed to, or the last drawn clip when that join is the end.
+        let drawnClips = nleTimelineDrawnClips
+        if !result.isDeleted {
+            // Restoring puts the clip back on the strip, so it becomes the thing
+            // the owner is looking at — they tapped the marker to get it.
+            selectedNLEClipID = result.clipID
+        } else if let collapseFrame,
+                  let replacement = NLEMulticlipTimelinePlanner.syncedClipID(
+                      at: collapseFrame,
+                      in: drawnClips
+                  ) {
+            selectedNLEClipID = replacement
+        } else if !drawnClips.contains(where: { $0.id == selectedNLEClipID }) {
+            selectedNLEClipID = drawnClips.last?.id
+        }
         registerNLETimelineEdit(before: editSnapshotBefore, beforeSubtitles: subtitlesBefore)
         refreshNLETimelineUnsavedChanges()
-        // Removing a clip keeps the established project canvas as well.
-        refreshTimelinePrimaryFPS(source: "clip_delete")
+        refreshTimelinePrimaryFPS(source: "clip_visibility")
+        // The playhead keeps its drawn frame. It is clamped to the new drawn length
+        // rather than moved to the join: the owner may have hidden a clip somewhere
+        // else entirely, and a viewport that jumps on an unrelated hide is worse
+        // than one that stays put while the timeline shortens under it.
         refreshNLETimelinePresentation(
-            focusFrame: result.focusFrame,
-            sourceName: result.focusedClipID.flatMap { id in
-                result.clips.first(where: { $0.id == id })?.displayName
-            } ?? videoState.sourceName,
+            focusFrame: focusFrameBefore,
+            sourceName: drawnClips.count > 1
+                ? "\(drawnClips.count) clips"
+                : (drawnClips.first?.displayName ?? videoState.sourceName),
             resolution: videoState.resolution,
             details: videoState.details,
             sourceTimecode: videoState.sourceTimecode
         )
-        if result.timelineTotalFrames > 0 {
-            seek(toFrame: result.focusFrame, exact: true, clearsSelection: false)
-        }
         scheduleNLEMultisourcePlayerRebuild(
-            reason: "clip_delete",
-            focusFrame: result.focusFrame,
+            reason: result.isDeleted ? "clip_hide" : "clip_restore",
+            focusFrame: videoState.currentFrame,
             preservesExistingSpeechRanges: true
         )
         logAutomation(
-            "nle_clip_deleted",
+            logEvent,
             fields: [
                 "source": .string(source),
-                "deleted_clip_id": .string(result.deletedClipID),
+                "hidden_clip_id": .string(result.clipID),
+                "is_deleted": .bool(result.isDeleted),
                 "selected_clip_id_after": .string(selectedNLEClipID ?? ""),
-                "playhead_synced_clip_id": .string(target.playheadSyncedClipID ?? ""),
-                "target_resolution": .string(target.resolution),
-                "clip_count_after": .int(nleTimelineClips.count),
-                "focus_frame": .int(result.focusFrame),
+                "playhead_synced_clip_id": .string(target?.playheadSyncedClipID ?? ""),
+                "target_resolution": .string(target?.resolution ?? "hidden_clip_marker"),
+                "clip_count_after": .int(result.clips.count),
+                "visible_clip_count_after": .int(result.visibleVideoClipCount),
+                "drawn_clip_count_after": .int(drawnClips.count),
+                "focus_frame": .int(videoState.currentFrame),
                 "timeline_total_frames": .int(result.timelineTotalFrames),
-                "deleted_clip_start_frame": .int(deletedClip.timelineStartFrame),
-                "deleted_clip_end_frame": .int(deletedClip.timelineEndFrame),
-                "removed_duration_ms": .int(max(0, Int((timing.duration * 1000).rounded()))),
+                "drawn_total_frames": .int(nleTimelineDrawnTotalFrames),
+                "hidden_clip_start_frame": .int(hiddenClip?.timelineStartFrame ?? 0),
+                "hidden_clip_end_frame": .int(hiddenClip?.timelineEndFrame ?? 0),
+                // Equal by construction, and logged so a reader can see that a hide
+                // did not touch the subtitles rather than having to assume it.
                 "subtitle_count_before": .int(subtitleCountBefore),
                 "subtitle_count_after": .int(subtitles.count),
-                "deleted_subtitle_count": .int(cleanup.removedRealSubtitleCount),
-                "shifted_subtitle_count": .int(cleanup.shiftedSubtitleCount),
                 "speech_range_count_before": .int(speechRangeCountBefore),
                 "speech_range_count_after": .int(waveformSpeechRanges.count),
-                "deleted_speech_range_count": .int(cleanup.removedSpeechRangeCount),
-                "shifted_speech_range_count": .int(cleanup.shiftedSpeechRangeCount),
                 "operation_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
-                "clip_delete_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
-                "status": .string("ok")
+                "clip_visibility_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
+                "status": .string(status)
             ]
         )
         return true
+    }
+
+    private func logNLEClipVisibilityIgnored(
+        source: String,
+        target: NLEClipDeletionTargetResolution?,
+        status: String
+    ) {
+        logAutomation(
+            "nle_clip_visibility_ignored",
+            fields: [
+                "source": .string(source),
+                "selected_clip_id": .string(selectedNLEClipID ?? ""),
+                "playhead_synced_clip_id": .string(target?.playheadSyncedClipID ?? ""),
+                "target_resolution": .string(target?.resolution ?? "none"),
+                "current_frame": .int(videoState.currentFrame),
+                "clip_count": .int(nleTimelineClips.count),
+                "drawn_clip_count": .int(nleTimelineDrawnClips.count),
+                "status": .string(status)
+            ]
+        )
     }
 }

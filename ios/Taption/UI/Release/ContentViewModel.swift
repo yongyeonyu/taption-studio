@@ -2374,6 +2374,16 @@ final class ContentViewModel: ObservableObject {
         nleTimelineWorkingSet.display.displayFrameCount
     }
 
+    /// Where the hidden clips went, as drawn positions the strip can point at.
+    ///
+    /// A hidden clip is not in `nleTimelineDrawnClips`, so the strip has nothing
+    /// to draw for it and nothing to tap. These markers are the only handle the
+    /// editor keeps on one: each is the join a hide collapsed to, carrying the
+    /// clips hidden there. Empty while nothing is deleted.
+    var nleTimelineHiddenMarkers: [NLETimelineHiddenMarker] {
+        nleTimelineWorkingSet.display.hiddenMarkers(in: nleTimelineClips)
+    }
+
     /// The clips the *presented* waveform describes — the drawn ones.
     ///
     /// The waveform lives in the composition's timeline domain. It is either

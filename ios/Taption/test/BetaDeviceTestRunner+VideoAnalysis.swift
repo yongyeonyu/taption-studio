@@ -386,7 +386,7 @@ extension ContentViewModel {
         } ?? -1
         let splitSucceeded = singleVideoClip.map { splitNLEClip($0.id, atFrame: splitFrame) } ?? false
         try? await Task.sleep(nanoseconds: 400_000_000)
-        let deleteSucceeded = deleteFocusedNLEClipFromVideoPlayer()
+        let deleteSucceeded = hideFocusedNLEClipFromVideoPlayer()
         try? await Task.sleep(nanoseconds: 400_000_000)
         let subtitleCountAfterEdit = subtitles.count
         record(

@@ -43,6 +43,11 @@ struct WaveformPanelView: View {
     var onClipSliceEditTargetActivated: () -> Void = {}
     var onClipSliceEditTargetFocusedAtFrame: (Int?) -> Void = { _ in }
     var nleTimelineClips: [AISSProjectMappedClip] = []
+    /// Where hidden clips collapsed to, in drawn frames (FEAT-027). Empty unless
+    /// something is hidden, and empty while a timing preview is showing because
+    /// the preview draws a different timeline.
+    var nleHiddenClipMarkers: [NLETimelineHiddenMarker] = []
+    var onRestoreHiddenNLEClip: (String) -> Void = { _ in }
     var timelineFillerState: TaptionTimelineFillerState = .empty
     var nleTimelineClipsRevision: Int = 0
     var nleClipTransitions: [NLEClipTransition] = []
@@ -1395,6 +1400,8 @@ struct WaveformPanelView: View {
                     selectedAvailability: availability.selectedAvailability,
                     totalFrames: resolvedTotalFrames,
                     timelineFillerState: timelineFillerState,
+                    hiddenMarkers: nleHiddenClipMarkers,
+                    onRestoreHiddenClip: onRestoreHiddenNLEClip,
                     layout: layout,
                     viewportState: $viewportState,
                     dragCoordinateSpaceName: Self.timelineViewportCoordinateSpaceName,

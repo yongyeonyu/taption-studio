@@ -2391,16 +2391,50 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(!overlaySource.contains("videoCanvasMoveDownTitle"))
         #expect(panelSource.contains("let onPrepareNonTextPopupPresentation: (String) -> Void"))
         #expect(panelSource.contains(#"onPrepareNonTextPopupPresentation("video_canvas_settings")"#))
-        #expect(panelSource.contains(#"onPrepareNonTextPopupPresentation("video_clip_delete_confirmation")"#))
         // The binding now routes through the setCanvasControlsPresented helper;
         // the invariant is unchanged: popup prep runs before presentation flips.
         #expect(sourceOrder(in: String(canvasBindingSource), first: #"onPrepareNonTextPopupPresentation("video_canvas_settings")"#, second: "setCanvasControlsPresented(nextValue)"))
-        #expect(sourceOrder(in: String(clipDeleteButtonSource), first: #"onPrepareNonTextPopupPresentation("video_clip_delete_confirmation")"#, second: "pendingClipDeletionConfirmation = clipDeletionConfirmation"))
+        // FEAT-027: hiding a clip is reversible, so the close button acts at once.
+        // There is no confirmation step left to prepare a popup for, and the clip
+        // the button is about now arrives as a hide target rather than as a
+        // pre-computed confirmation.
+        #expect(!panelSource.contains("video_clip_delete_confirmation"))
+        #expect(!panelSource.contains("pendingClipDeletionConfirmation"))
+        #expect(clipDeleteButtonSource.contains("onDeleteNLEClip()"))
+        #expect(clipDeleteButtonSource.contains("clipHideTarget != nil"))
+        #expect(!clipDeleteButtonSource.contains(".alert("))
         #expect(!overlaySource.contains("let onPrepareNonTextPopupPresentation"))
         #expect(!overlaySource.contains("lastToggleUptime"))
         #expect(overlaySource.contains("panel.video.canvas_settings"))
         #expect(!overlaySource.contains("Menu {"))
         #expect(!overlaySource.contains(".popover(isPresented: $isPresented"))
+    }
+
+    /// FEAT-027: the restore chip is drawn by `NLEClipStripView`, which both
+    /// editor routes reach through their own `WaveformPanelView` construction.
+    /// Both of them have to hand the markers over. The landscape route was
+    /// written first and silently fell back to the empty default, so the chip
+    /// existed in portrait and nowhere else — a defaulted parameter is exactly
+    /// the kind of omission a compiler cannot catch, hence this source check.
+    @Test func bothEditorRoutesHandHiddenClipMarkersToTheStrip() throws {
+        let portrait = try sourceText("Taption/UI/Release/EditorCanvasView+TimelinePanelWidgets.swift")
+        let landscape = try sourceText(
+            "Taption/UI/Release/Landscape/EditMode/EditorCanvasView+LandscapeEditingFrames.swift"
+        )
+        for source in [portrait, landscape] {
+            #expect(source.contains("WaveformPanelView("))
+            #expect(source.contains("nleHiddenClipMarkers: nleHiddenClipMarkers"))
+            #expect(source.contains("onRestoreHiddenNLEClip: onRestoreHiddenNLEClip"))
+        }
+        // And the panel must pass them on rather than keeping the defaults.
+        let panel = try sourceText("Taption/UI/Release/WaveformPanelView.swift")
+        #expect(panel.contains("hiddenMarkers: nleHiddenClipMarkers"))
+        #expect(panel.contains("onRestoreHiddenClip: onRestoreHiddenNLEClip"))
+        // The chip has to outrank the two clips meeting at the join it sits on.
+        let strip = try sourceText("Taption/UI/Release/NLEClipStripView.swift")
+        #expect(strip.contains("hiddenClipMarkerButton(marker)"))
+        #expect(strip.contains(".zIndex(30)"))
+        #expect(strip.contains("button.nle_clip.hidden_restore."))
     }
 
     @Test func viewportScrubOverlayAllowsExclusionRectsForNLETrimHandles() throws {

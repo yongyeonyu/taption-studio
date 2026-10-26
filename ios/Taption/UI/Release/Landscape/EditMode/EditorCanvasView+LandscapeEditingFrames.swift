@@ -475,6 +475,13 @@ extension EditorCanvasView {
                         )
                     },
                     nleTimelineClips: context.nleTimelineClips,
+                    // The hidden-clip restore chip is a property of the strip,
+                    // not of the presentation context: it is drawn from the
+                    // stored clips, which landscape already hands over above.
+                    // Omitting it here would leave the chip invisible in
+                    // landscape edit mode only.
+                    nleHiddenClipMarkers: nleHiddenClipMarkers,
+                    onRestoreHiddenNLEClip: onRestoreHiddenNLEClip,
                     timelineFillerState: context.timelineFillerState,
                     nleTimelineClipsRevision: nleTimelineClipsRevision,
                     nleClipTransitions: nleClipTransitions,

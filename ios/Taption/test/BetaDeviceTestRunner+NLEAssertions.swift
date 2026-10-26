@@ -97,13 +97,61 @@ extension ContentViewModel {
             failures.append("merge_delete_proposal_nil")
         }
 
-        // Sub-case 3: close button deletes the selected clip only.
+        // Sub-case 3: the close button hides the selected clip. FEAT-027 keeps the
+        // clip in the project at its frames, so the checks are on the drawn
+        // timeline and on the tombstone — the stored clip is still there on
+        // purpose, which is what makes the hide reversible.
         seedForcedNLEMulticlipFixture(configuration: configuration)
         let closeSelectedBefore = selectedNLEClipID ?? ""
-        closeVideoOrDeleteFocusedNLEClip()
-        if nleTimelineClips.count != 1 { failures.append("close_clip_count_after") }
-        if nleTimelineClips.contains(where: { $0.id == closeSelectedBefore }) {
-            failures.append("close_selected_not_deleted")
+        closeVideoOrHideFocusedNLEClip()
+        if nleTimelineDrawnClips.count != 1 { failures.append("close_drawn_clip_count_after") }
+        if !nleTimelineClips.contains(where: { $0.id == closeSelectedBefore && $0.isDeleted }) {
+            failures.append("close_selected_not_hidden")
+        }
+        // A hidden clip has no drawn width, so the strip cannot draw it or hit it.
+        // The marker at the collapse point is the only thing left on screen that
+        // leads back to it; this is that picture.
+        if nleTimelineHiddenMarkers.isEmpty {
+            failures.append("hidden_marker_missing")
+        }
+        if configuration.visualSnapshotsEnabled {
+            await captureBetaDeviceTestVisualSnapshot(
+                label: "nle_clip_hidden_marker",
+                configuration: configuration,
+                proofLogger: proofLogger,
+                skipsWhenEditorNotFrontSurface: true
+            )
+        }
+
+        // Sub-case 3b: restore goes back through the marker, which is exactly what
+        // the chip's tap calls. Nothing about the clip moved while it was hidden,
+        // so the only observable changes are the flag and the drawn length.
+        if let marker = nleTimelineHiddenMarkers.first,
+           let hiddenClipID = marker.clipIDs.first {
+            if marker.displayFrame < 0
+                || marker.displayFrame > nleTimelineDrawnTotalFrames {
+                failures.append("hidden_marker_off_drawn_timeline")
+            }
+            if !restoreHiddenNLEClip(id: hiddenClipID) {
+                failures.append("hidden_clip_restore_rejected")
+            }
+            if nleTimelineDrawnClips.count != 2 { failures.append("restore_drawn_clip_count") }
+            if nleTimelineClips.contains(where: { $0.id == hiddenClipID && $0.isDeleted }) {
+                failures.append("restored_clip_still_hidden")
+            }
+            if !nleTimelineHiddenMarkers.isEmpty {
+                failures.append("restore_marker_left_behind")
+            }
+            if configuration.visualSnapshotsEnabled {
+                await captureBetaDeviceTestVisualSnapshot(
+                    label: "nle_clip_restored",
+                    configuration: configuration,
+                    proofLogger: proofLogger,
+                    skipsWhenEditorNotFrontSurface: true
+                )
+            }
+        } else {
+            failures.append("hidden_clip_restore_target_missing")
         }
 
         // Sub-case 4: a real multisource player item must share one frame

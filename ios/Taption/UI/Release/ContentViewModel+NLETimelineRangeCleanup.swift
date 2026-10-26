@@ -1,5 +1,28 @@
 import Foundation
 
+/// What a timeline-range cleanup did to the subtitle rows and the VAD ranges.
+///
+/// This belongs to the *removal* model: it describes rows that were deleted or
+/// rippled left because a stretch of timeline went away. FEAT-027 turned the
+/// editor's clip delete into a hide, which moves nothing, so the clip-delete path
+/// no longer calls any of it.
+///
+/// Status after that switch, recorded so nobody has to re-derive it:
+/// - `applyNLESelectedClipGapSnapCleanup` (below, in `+NLETimelineEditing`) still
+///   runs — closing the gap between two clips really does remove timeline.
+/// - `nleTimelineGapCleanupPreview` and `applyNLETimelineGapCleanup` have **no
+///   callers**. They are kept rather than deleted because the ripple math under
+///   them (`recalculated*AfterDeletingTimelineRange`) is the only implementation of
+///   "the timeline got shorter, move the rows with it", and a permanent remove —
+///   the obvious next request once hiding exists — needs exactly that. Delete them
+///   together with their helpers in one commit if that request never comes.
+struct NLETimelineGapCleanupResult {
+    let removedRealSubtitleCount: Int
+    let shiftedSubtitleCount: Int
+    let removedSpeechRangeCount: Int
+    let shiftedSpeechRangeCount: Int
+}
+
 extension ContentViewModel {
     func nleTimelineGapCleanupPreview(
         deletingStartTime: TimeInterval,

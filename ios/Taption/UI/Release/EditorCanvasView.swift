@@ -301,6 +301,10 @@ struct EditorCanvasView: View {
     var onCutBoundaryAdd: (_ frame: Int) -> Void = { _ in }
     var onCutBoundaryDelete: (_ frame: Int) -> Void = { _ in }
     let nleTimelineClips: [AISSProjectMappedClip]
+    /// Where hidden clips collapsed to, in drawn frames (FEAT-027), and the tap
+    /// that puts one back. Empty while nothing is hidden.
+    var nleHiddenClipMarkers: [NLETimelineHiddenMarker] = []
+    var onRestoreHiddenNLEClip: (String) -> Void = { _ in }
     var nleClipTransitions: [NLEClipTransition] = []
     var nleClipTransitionProjection: NLEClipTransitionProjection? = nil
     var nleClipTransitionProjectionKey: NLEClipTransitionProjectionKey? = nil
@@ -393,7 +397,7 @@ struct EditorCanvasView: View {
     let onDeleteNLEClipMergeProposal: (NLEMulticlipTimelinePlanner.ClipMergeProposal) -> Bool
     let onJoinNLEClipBoundaryNearPlayhead: (Int, Int, String) -> Bool
     let onOpenVideoInfo: () -> Void
-    let videoPlayerClipDeletionConfirmation: VideoPlayerClipDeletionConfirmation?
+    let videoPlayerClipHideTarget: VideoPlayerClipHideTarget?
     let allowsVideoPlayerClose: Bool
     let onCloseVideo: () -> Void
     let onDeleteNLEClipFromVideoPlayer: () -> Void

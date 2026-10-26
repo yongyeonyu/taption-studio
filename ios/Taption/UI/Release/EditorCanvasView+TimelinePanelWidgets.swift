@@ -61,6 +61,8 @@ extension EditorCanvasView {
                 )
             },
             nleTimelineClips: nleTimelineClips,
+            nleHiddenClipMarkers: nleHiddenClipMarkers,
+            onRestoreHiddenNLEClip: onRestoreHiddenNLEClip,
             timelineFillerState:
                 subtitleTimingPreviewFillerState ?? .empty,
             nleTimelineClipsRevision: nleTimelineClipsRevision,

@@ -477,6 +477,107 @@ struct NLETimelineDisplayTests {
         #expect(stored == clips)
         #expect(stored.map(\.timelineEndFrame).max() == 120)
     }
+
+    // MARK: - Hidden markers
+
+    /// The marker is the only address a hidden clip keeps. It has to land on the
+    /// join the delete created, because that is where the user's finger will go
+    /// looking for the clip that disappeared.
+    @Test func aHiddenClipLeavesAMarkerAtTheJoinItCollapsedTo() {
+        let clips = [
+            mapped("a", 0, 60, order: 0),
+            mapped("b", 60, 120, order: 1, deleted: true),
+            mapped("c", 120, 180, order: 2)
+        ]
+        let display = NLETimelineDisplay(clips: clips, fps: 30)
+        let markers = display.hiddenMarkers(in: clips)
+        #expect(markers == [NLETimelineHiddenMarker(displayFrame: 60, clipIDs: ["b"])])
+        // The marker sits on the seam between the two clips that are now
+        // adjacent, which is also exactly where `c` starts on the drawn timeline.
+        let drawnC = display.projectedClips(clips).first { $0.id == "c" }
+        #expect(drawnC?.timelineStartFrame == markers.first?.displayFrame)
+    }
+
+    @Test func aProjectWithNoDeletesHasNoMarkers() {
+        let clips = [mapped("a", 0, 60, order: 0), mapped("b", 60, 120, order: 1)]
+        let display = NLETimelineDisplay(clips: clips, fps: 30)
+        #expect(display.hiddenMarkers(in: clips).isEmpty)
+    }
+
+    /// Two adjacent deletes are one hole, so they are one marker. Tapping it
+    /// restores the first clip, which is what splits the run back apart.
+    @Test func adjacentHiddenClipsShareOneMarkerInStoredOrder() {
+        let clips = [
+            mapped("a", 0, 60, order: 0),
+            mapped("b", 60, 120, order: 1, deleted: true),
+            mapped("c", 120, 180, order: 2, deleted: true),
+            mapped("d", 180, 240, order: 3)
+        ]
+        let display = NLETimelineDisplay(clips: clips, fps: 30)
+        let markers = display.hiddenMarkers(in: clips)
+        #expect(markers.count == 1)
+        #expect(markers.first?.clipCount == 2)
+        #expect(markers.first?.clipIDs == ["b", "c"])
+        #expect(markers.first?.displayFrame == 60)
+    }
+
+    /// Two deletes with footage between them are two holes and two markers. The
+    /// second marker is already in drawn coordinates, so a consumer can use it
+    /// without mapping anything itself.
+    @Test func separatedHolesKeepSeparateMarkers() {
+        let clips = [
+            mapped("a", 0, 60, order: 0, deleted: true),
+            mapped("b", 60, 120, order: 1),
+            mapped("c", 120, 180, order: 2, deleted: true),
+            mapped("d", 180, 240, order: 3)
+        ]
+        let display = NLETimelineDisplay(clips: clips, fps: 30)
+        let markers = display.hiddenMarkers(in: clips)
+        #expect(markers.map(\.displayFrame) == [0, 60])
+        #expect(markers.map(\.clipIDs) == [["a"], ["c"]])
+        #expect(display.displayFrameCount == 120)
+    }
+
+    /// A trailing delete collapses to the end of the drawn timeline, which is an
+    /// edge rather than a join. It still needs a marker or the last clip can
+    /// never be brought back.
+    @Test func aTrailingHiddenClipMarksTheEndOfTheDrawnTimeline() {
+        let clips = [
+            mapped("a", 0, 60, order: 0),
+            mapped("b", 60, 120, order: 1, deleted: true)
+        ]
+        let display = NLETimelineDisplay(clips: clips, fps: 30)
+        let markers = display.hiddenMarkers(in: clips)
+        #expect(markers == [NLETimelineHiddenMarker(displayFrame: 60, clipIDs: ["b"])])
+        #expect(markers.first?.displayFrame == display.displayFrameCount)
+    }
+
+    /// Restoring the first clip of a shared marker must leave the rest of the run
+    /// hidden — one tap, one clip, one undo entry.
+    @Test func restoringTheFirstClipOfAMarkerSplitsTheRun() throws {
+        let clips = [
+            mapped("a", 0, 60, order: 0),
+            mapped("b", 60, 120, order: 1, deleted: true),
+            mapped("c", 120, 180, order: 2, deleted: true),
+            mapped("d", 180, 240, order: 3)
+        ]
+        let before = NLETimelineDisplay(clips: clips, fps: 30)
+        let firstID = try #require(before.hiddenMarkers(in: clips).first?.clipIDs.first)
+        #expect(firstID == "b")
+
+        let restored = clips.map { clip -> AISSProjectMappedClip in
+            guard clip.id == firstID else { return clip }
+            return mapped(clip.id, clip.timelineStartFrame, clip.timelineEndFrame,
+                          order: clip.order, deleted: false)
+        }
+        let after = NLETimelineDisplay(clips: restored, fps: 30)
+        // `b` is back on screen and only `c` is still a hole.
+        #expect(after.projectedClips(restored).map(\.id) == ["a", "b", "d"])
+        #expect(after.hiddenMarkers(in: restored).map(\.clipIDs) == [["c"]])
+        // Restoring footage lengthens the drawn timeline by exactly that
+        // footage, because the hole it was part of has shrunk.
+        #expect(after.displayFrameCount == before.displayFrameCount + 60)
+    }
 }
 
 private func mapped(

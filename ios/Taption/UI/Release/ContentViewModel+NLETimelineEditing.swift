@@ -109,13 +109,21 @@ extension ContentViewModel {
         }
     }
 
+    /// The clip a delete acts on, resolved against the **drawn** timeline.
+    ///
+    /// Both halves of the answer live on the drawn timeline: the selection names a
+    /// clip the strip is showing, and the playhead is a drawn frame. Resolving
+    /// either against the stored clips lets a hidden clip be the target — the
+    /// playhead's drawn frame means something else in stored coordinates, and a
+    /// hidden clip is not on screen to be aimed at.
     func focusedNLEClipDeletionTargetResolution() -> NLEClipDeletionTargetResolution {
+        let drawnClips = nleTimelineDrawnClips
         let selectedClipIsValid = selectedNLEClipID.map { selectedID in
-            nleTimelineClips.contains { $0.id == selectedID }
+            drawnClips.contains { $0.id == selectedID }
         } ?? false
         let playheadSyncedClipID = NLEMulticlipTimelinePlanner.syncedClipID(
             at: videoState.currentFrame,
-            in: nleTimelineClips
+            in: drawnClips
         )
         let targetClipID = selectedClipIsValid ? selectedNLEClipID : playheadSyncedClipID
         let resolution = selectedClipIsValid
@@ -123,22 +131,11 @@ extension ContentViewModel {
             : (playheadSyncedClipID == nil ? "none" : "playhead_synced_clip")
         return NLEClipDeletionTargetResolution(
             clip: targetClipID.flatMap { id in
-                nleTimelineClips.first(where: { $0.id == id })
+                drawnClips.first(where: { $0.id == id })
             },
             playheadSyncedClipID: playheadSyncedClipID,
             resolution: resolution
         )
-    }
-
-    func nleTimelineDeletionTiming(for clip: AISSProjectMappedClip) -> NLETimelineDeletionTiming {
-        let fps = FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS)
-        let startTime = FrameClockSync.time(for: max(0, clip.timelineStartFrame), fps: fps)
-        let endTime = FrameClockSync.time(
-            for: max(clip.timelineStartFrame, clip.timelineEndFrame),
-            fps: fps
-        )
-        let duration = max(0, endTime - startTime)
-        return NLETimelineDeletionTiming(start: startTime, end: endTime, duration: duration)
     }
 
     @discardableResult

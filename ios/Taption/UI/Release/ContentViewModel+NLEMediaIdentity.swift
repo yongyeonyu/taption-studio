@@ -99,15 +99,29 @@ extension ContentViewModel {
         ].joined(separator: "|")
     }
 
+    /// How long the playback composition has to be, in drawn frames.
+    ///
+    /// Both inputs are drawn values (FEAT-027). A hidden clip contributes no
+    /// frames, so the stored total cannot be used here: the composition would be
+    /// built to the old length and playback would run into black where the delete
+    /// is. The subtitle tail is mapped for the same reason — a subtitle sitting
+    /// after a delete is drawn at its shifted position, and padding the
+    /// composition to its stored time would keep the hole on screen.
+    ///
+    /// Nothing changes for a project with no deletes: the mapping is the identity
+    /// there, so both values are exactly what they were.
     func nlePlaybackMinimumTimelineFrames() -> Int {
         let fps = FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS)
-        let subtitleTail = subtitles.map {
+        let storedSubtitleTail = subtitles.map {
             SubtitleTimeEditing.signedFrame(for: $0.end, fps: fps)
         }.max() ?? 0
+        let drawnSubtitleTail = nleTimelineDisplay.displayFrame(
+            forTimelineFrame: storedSubtitleTail
+        )
         return max(
-            nleTimelineTotalFrames,
+            nleTimelineDrawnTotalFrames,
             timelineFillerState.totalFrames,
-            subtitleTail
+            drawnSubtitleTail
         )
     }
 

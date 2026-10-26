@@ -271,7 +271,7 @@ extension EditorCanvasView {
                 }
             },
             onRequestVideoInfo: requestVideoInfo,
-            clipDeletionConfirmation: videoPlayerClipDeletionConfirmation,
+            clipHideTarget: videoPlayerClipHideTarget,
             allowsVideoClose: !isDocumentEditingBlocked
                 && allowsVideoPlayerClose && !hidesSoftwareKeyboardEditingChrome,
             onCloseVideo: {

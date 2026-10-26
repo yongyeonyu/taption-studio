@@ -443,6 +443,11 @@ struct NLEClipStripView: View {
     let selectedAvailability: NLEMulticlipTimelinePlanner.ClipAdjustmentAvailability?
     let totalFrames: Int
     var timelineFillerState: TaptionTimelineFillerState = .empty
+    /// Where hidden clips collapsed to, in drawn frames (FEAT-027). The strip
+    /// draws the projected clips, so a hidden clip has no width to be drawn or
+    /// tapped — this marker is the only thing on screen that points at one.
+    var hiddenMarkers: [NLETimelineHiddenMarker] = []
+    var onRestoreHiddenClip: (String) -> Void = { _ in }
     let layout: TimelineViewportLayout
     @Binding var viewportState: TimelineViewportState
     let dragCoordinateSpaceName: String
@@ -586,9 +591,16 @@ struct NLEClipStripView: View {
                 }
             }
 
+            // Above the clip buttons on purpose: a marker sits on a join, and the
+            // two clips meeting there own that pixel. The marker has to win the
+            // hit test or the only way back to a hidden clip is undo.
+            ForEach(hiddenMarkers) { marker in
+                hiddenClipMarkerButton(marker)
+                    .zIndex(30)
+            }
+
             if NLEClipEdgeAutoScrollProbePolicy.isEnabled,
-               let selectedTrimBlock {
-                Button {
+               let selectedTrimBlock {                Button {
                     runClipTrimEdgeAutoScrollReplay()
                 } label: {
                     Color.clear
@@ -870,6 +882,66 @@ struct NLEClipStripView: View {
             return .leading
         }
         return nil
+    }
+
+    /// The only thing on the strip that points at a hidden clip.
+    ///
+    /// A hide removes the clip's width, so there is no block to draw and nothing
+    /// to tap. What survives is the join the hide collapsed to, and this chip sits
+    /// on it: one tap restores the earliest clip hidden there, so a run of hidden
+    /// clips comes back one at a time and each tap is one undo entry.
+    ///
+    /// The touch target is deliberately wider than the chip (34pt against an 18pt
+    /// glyph) because a 18pt chip is not reliably tappable, but it stops short of
+    /// the 44pt guideline so it does not swallow the clip buttons on either side
+    /// of the join it sits on.
+    private func hiddenClipMarkerButton(_ marker: NLETimelineHiddenMarker) -> some View {
+        let markerWidth: CGFloat = 18
+        let markerHeight: CGFloat = 16
+        let touchWidth: CGFloat = 34
+        let joinX = contentX(forFrame: marker.displayFrame)
+        // Keep the chip fully on the content: a hide at the head or the tail of the
+        // timeline collapses onto an edge, and half a chip on that edge is a chip
+        // the owner cannot see.
+        let halfChip = markerWidth / 2
+        let clampedX = min(
+            max(joinX, halfChip),
+            max(halfChip, trimTimelineWidth - halfChip)
+        )
+        return Button {
+            guard let clipID = marker.clipIDs.first else { return }
+            onRestoreHiddenClip(clipID)
+        } label: {
+            ZStack {
+                Color.clear
+                ZStack {
+                    RoundedRectangle(cornerRadius: 3, style: .continuous)
+                        .fill(editorInterfaceSettings.palette.primaryText.opacity(0.22))
+                    RoundedRectangle(cornerRadius: 3, style: .continuous)
+                        .stroke(
+                            editorInterfaceSettings.palette.primaryText.opacity(0.60),
+                            lineWidth: 1
+                        )
+                    HStack(spacing: 1) {
+                        Image(systemName: "arrow.uturn.backward")
+                            .font(.system(size: 8, weight: .bold))
+                        if marker.clipCount > 1 {
+                            Text("\(marker.clipCount)")
+                                .font(.system(size: 8, weight: .semibold))
+                        }
+                    }
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                }
+                .frame(width: markerWidth, height: markerHeight)
+            }
+            .frame(width: touchWidth, height: trimHandleSurfaceHeight)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(appUILocalization.text("Restore hidden clip"))
+        .accessibilityValue("\(marker.clipCount)")
+        .accessibilityIdentifier("button.nle_clip.hidden_restore.\(marker.displayFrame)")
+        .position(x: clampedX, y: trimHandleSurfaceHeight / 2)
     }
 
     private func clipButton(_ block: NLEMulticlipTimelinePlanner.ClipStripBlock) -> some View {

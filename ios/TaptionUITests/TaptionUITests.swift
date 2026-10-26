@@ -2880,10 +2880,9 @@ final class TaptionUITests: XCTestCase {
 
         let closeButton = app.buttons["button.video.close"].firstMatch
         XCTAssertTrue(closeButton.waitForExistence(timeout: 8), "Missing video close button")
+        // FEAT-027: a hide is reversible, so the button acts immediately — there is
+        // no confirmation alert to dismiss any more.
         closeButton.tap()
-        let deleteConfirmation = app.alerts.firstMatch.buttons["Delete Clip"].firstMatch
-        XCTAssertTrue(deleteConfirmation.waitForExistence(timeout: 5), "Missing clip deletion confirmation")
-        deleteConfirmation.tap()
 
         _ = waitForDiagnosticsEntry(
             fileName: "latest.jsonl",
@@ -2892,9 +2891,10 @@ final class TaptionUITests: XCTestCase {
         ) {
             ($0["source"] as? String) == "video_player_clip_delete_button"
                 && ($0["status"] as? String) == "ok"
-                && ($0["deleted_clip_id"] as? String) == expectedDeletedClipID
+                && ($0["hidden_clip_id"] as? String) == expectedDeletedClipID
                 && ($0["target_resolution"] as? String) == "selected_clip"
-                && ($0["clip_count_after"] as? Int) == 1
+                && ($0["visible_clip_count_after"] as? Int) == 1
+                && ($0["clip_count_after"] as? Int) == 2
         }
     }
 

@@ -929,26 +929,87 @@ unless the owner explicitly changes priority. Every new feature must first satis
   restored, and the promotion diagnostics, which describe the project rather than
   the drawing. The two `timeline_total_frames` log fields now report the drawn
   extent, because that is the length of the waveform being loaded.
-- What is still missing before 4c: the rest of step 4b-iii (the subtitle domain),
-  a device pass over parts (a) and (b), plus the open decision on whether a
-  hidden clip's subtitles and speech ranges are deleted with it.
-  Nothing produces a tombstone yet, so every projection is currently the identity,
-  and `aTimelineWithNoDeletesHasExactlyTheStoredLength` pins that the identity is
-  exact at 23.976, 24, 25, 29.97, 30, 59.94 and 60fps — the editor derives the
-  timeline length from `displayFrameCount`, so a frame-rate round trip that
-  landed one frame off would have reshaped every non-integer-fps project the day
-  it started being used.
-- Remaining, in this app: the app-side switch, which is a separate decision.
-  `delete` must mark a clip `is_deleted` instead of removing it, and the editor
-  must render through the kit mapping so a hidden clip stops occupying display
-  width. This is the BOKKI Editor algorithm applied unchanged — do not write a
-  second one. The engine half of the objection below is now answered: the
-  timeline *can* hold holes and read them; what is left is that 42 app files
-  assume it never does. Size measured 2026-10-26: 42 files assume "no holes"
-  (`timelineTotalFrames`, `maximumTimelineEnd`, `displayDuration`), and
-  `FinalierTimelineMapping` has zero callers in the app — the other
-  `timelineStartFrame` uses are timeline↔source mappings that stay correct in
-  full-timeline coordinates.
+- Step 4c, the delete switch, landed 2026-10-26. `hideFocusedNLEClip` issues
+  `markDeleted` instead of `delete`, so the app finally writes a tombstone. The
+  strip and the composition were already drawing the drawn clips, so what changes
+  on screen is the length and nothing else.
+  Three things the switch forced, each found by a test rather than by reading:
+  - **The target had to move to drawn coordinates.**
+    `focusedNLEClipDeletionTargetResolution` resolved the playhead against the
+    stored clips while the playhead is a drawn frame, so after a hide it could
+    name the hidden clip itself. Both halves of the answer — the selection and the
+    playhead — are drawn values.
+  - **No timeline-range cleanup.** Nothing moves, so there is nothing to ripple.
+    Shifting subtitles or speech ranges here would write the shift into the
+    document and make the restore lossy, which is the opposite of the point. The
+    cleanup helpers stay for the gap-snap path, which really does remove timeline;
+    `+NLETimelineRangeCleanup` records which of them are now uncalled.
+  - **`nlePlaybackMinimumTimelineFrames` was padding the composition to the stored
+    length.** It returned `max(nleTimelineTotalFrames, filler, stored subtitle
+    tail)`, so after a hide the composition was built 30 frames longer than the
+    drawn timeline — three video tracks instead of one, `duration_sec` 2.0 instead
+    of 1.0 — and playback would have run into black where the delete is. It now
+    returns the drawn total and the drawn subtitle tail. This was invisible while
+    nothing produced a tombstone, and it is exactly the class of bug the switch was
+    expected to surface.
+  The last visible clip cannot be hidden: `refreshNLETimelinePresentation` refuses
+  a zero length, so an all-hidden project would leave the video envelope stale.
+  The engine can express that state; the editor cannot, so the app does not ask.
+  Restore has no tap target of its own, because the strip draws the projected
+  clips and a hidden clip is therefore not on screen. `NLETimelineDisplay.hiddenMarkers`
+  gives the hide a place to live — one marker per collapse point, in drawn frames,
+  carrying the clips hidden there — and the strip draws it as a chip on the join.
+  One tap restores the earliest clip hidden at that point, so a run of hidden clips
+  comes back one at a time and each tap is one undo entry. Undo covers the same
+  ground through `NLETimelineEditSnapshot`, which already carried `isDeleted`.
+  The chip has to reach the strip through both editor routes, and each route
+  builds its own `WaveformPanelView`: the portrait one was wired first and the
+  landscape one kept the `[]` default, which put the chip in portrait and nowhere
+  else. A defaulted parameter is invisible to the compiler, so
+  `bothEditorRoutesHandHiddenClipMarkersToTheStrip` reads both construction sites.
+  The confirmation dialog is gone: a hide is reversible, so asking first was
+  friction. `VideoPlayerClipDeletionConfirmation` became `VideoPlayerClipHideTarget`,
+  which carries only the clip id and name the button's accessibility label needs.
+- What 4c exposes and does not fix: the subtitle domain.
+  Subtitles and speech ranges are still stored values read as drawn ones. With a
+  tombstone that is visible two ways — the rows keep their stored times while the
+  clips under them have moved left, and the burned export writes them at those
+  times into a composition that is now shorter. Both are pinned as
+  `withKnownIssue` in `videoPlayerClipDeleteExportSourceMatchesGapClosedTimeline`
+  and `videoPlayerClipDeleteBurnedExportRendersGapClosedTimelineFile` rather than
+  asserted as correct, so they fail the day they are fixed and have to be deleted.
+  This is the rest of step 4b-iii. It does not block 4c — the hide is correct in
+  the app's own domain — but it is the first thing a user will notice after
+  deleting a clip that has subtitles under it.
+- What is still missing before the feature is complete: the subtitle domain above,
+  the visual half of the device pass, and the owner decision on whether a hidden
+  clip's subtitles are flagged as hidden with it. `markDeleted` is the only writer
+  now, so every projection is no longer the identity — but
+  `aTimelineWithNoDeletesHasExactlyTheStoredLength` still pins that the identity is
+  exact at 23.976, 24, 25, 29.97, 30, 59.94 and 60fps, because the editor derives
+  the timeline length from `displayFrameCount` and a frame-rate round trip that
+  landed one frame off would reshape every non-integer-fps project.
+- The device pass is half done, and the missing half is the picture.
+  `nle_clip_editing_assertions` on the iPad Pro (2026-10-26) passed sub-case 3 and
+  its new 3b: the hide left one drawn clip, `nleTimelineHiddenMarkers` was
+  non-empty, and restore brought the count back to two and cleared the marker —
+  all through the real composition and AVPlayer. The run's two failures are
+  sub-case 4's (`dissolve_subtitle_round_trip`, `multiple_dissolve_projection`) and
+  belong to the open subtitle domain: the projection shortens to 5385 while the
+  player item stays 5400, because that case builds subtitles out to the canonical
+  5400 and `nlePlaybackMinimumTimelineFrames` pads the composition to that tail.
+  No tombstone exists in that case, so 4c cannot have moved those numbers — the
+  dissolve path has the same stored-valued-subtitle defect, measured rather than
+  assumed.
+  The chip itself has never been seen on a screen: the beta tests host answers
+  `betaDeviceTestEditorIsFrontSurface() == false` unconditionally (DEX-177), so
+  every editor snapshot taken from it is skipped as `skipped_console_surface`.
+  Seeing the chip needs the shipping app in someone's hand, or a device XCUITest
+  screenshot.
+- Remaining, in this app: nothing structural. The switch, the projection and the
+  restore are in. What the app still does not do is write the flag through to a
+  project file in a form the sibling editor keeps — that is `FinalierExport`'s
+  job, below.
 - Shipped in BOKKI Editor: `FinalierImport` skips a record whose `is_deleted` is
   true and reports that count apart from "not video", because a tombstone is not
   a missing codec and would be explained by a false reason. Skipping is the
@@ -959,10 +1020,12 @@ unless the owner explicitly changes priority. Every new feature must first satis
 - Order is not optional: both READERS must honour the flag before either WRITER
   produces it. Both readers now do — BOKKI's `FinalierImport` skips a tombstone,
   and this app's `NLETimelineIndex`/`NLEClipEditProjectionCache` hide it while
-  keeping its frames. The two writers are the remaining gap: BOKKI's
-  `FinalierExport` must write `is_deleted: true`, and this app must issue
-  `markDeleted` and render through the mapping. Neither writes `true` yet, so the
-  gap stays latent rather than harmless.
+  keeping its frames. Of the two writers, this app's is now shipped: the video
+  panel's delete button issues `markDeleted`, the strip and the composition draw
+  the projected clips, and restore flips the flag back. The one left is BOKKI's
+  `FinalierExport`, which must write `is_deleted: true` instead of filtering
+  deleted clips out; until it does, a project saved by this app loses its
+  tombstones the moment the sibling editor re-saves it.
 - Acceptance: one project with a deleted clip publishes, opens in the sibling
   app, shows the same display duration and the same visible frames in both, and
   survives a delete → save → reopen → undo cycle on a physical device. Frame

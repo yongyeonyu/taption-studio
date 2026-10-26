@@ -1,6 +1,29 @@
 import Foundation
 import FinalierProjectFormatKit
 
+/// One place on the drawn timeline where hidden footage used to be.
+///
+/// A hidden clip has no drawn width, so it cannot be drawn as itself and there is
+/// nothing in the strip to tap. What survives the projection is its collapse
+/// point: `displayFrame` is where the footage that followed it now starts, so a
+/// marker lands exactly on the join the delete created — or on an edge, when the
+/// hidden clip was the first or the last one.
+///
+/// Several hidden clips can collapse onto the same point; that is what a run of
+/// adjacent deletes looks like. One marker carries all of them, in stored order,
+/// and restoring any one of them splits the run back apart.
+nonisolated struct NLETimelineHiddenMarker: Equatable, Sendable, Identifiable {
+    /// Drawn frame the hidden footage collapsed onto.
+    let displayFrame: Int
+    /// Hidden clips at that point, in stored order. `clipIDs.first` is the one a
+    /// single tap restores: the earliest hidden thing comes back first, which
+    /// keeps repeated taps monotonic instead of jumping around the run.
+    let clipIDs: [String]
+
+    nonisolated var id: Int { displayFrame }
+    nonisolated var clipCount: Int { clipIDs.count }
+}
+
 /// The drawn timeline: the project's own timeline with deleted footage closed up.
 ///
 /// FEAT-027 keeps a deleted clip in the project at its original frames, so the
@@ -344,6 +367,31 @@ nonisolated struct NLETimelineDisplay: Equatable, Sendable {
             }
         }
         return projected
+    }
+
+    /// Every place on the drawn timeline where hidden footage collapsed to.
+    ///
+    /// This is what lets the editor offer a restore at all. The strip draws
+    /// `projectedClips`, so a hidden clip is not on screen and cannot be tapped;
+    /// the marker is the only address it keeps. Markers are keyed on the collapse
+    /// point rather than on the clip, because the drawn timeline has no per-clip
+    /// coordinate left for a hidden clip to sit on.
+    ///
+    /// Empty when nothing is hidden, which is the ordinary case — a project with
+    /// no deletes pays one scan over its clips for this.
+    nonisolated func hiddenMarkers(
+        in clips: [AISSProjectMappedClip]
+    ) -> [NLETimelineHiddenMarker] {
+        var idsByFrame: [Int: [String]] = [:]
+        // Stored order, so `clipIDs` is in the order the clips play and the
+        // strip's "restore the first one" rule stays meaningful.
+        for clip in clips.sorted(by: Self.storageOrder) where clip.isDeleted {
+            let frame = displayFrame(forTimelineFrame: clip.timelineStartFrame)
+            idsByFrame[frame, default: []].append(clip.id)
+        }
+        return idsByFrame.keys.sorted().map {
+            NLETimelineHiddenMarker(displayFrame: $0, clipIDs: idsByFrame[$0] ?? [])
+        }
     }
 
     /// True when `frame` sits inside a deleted stretch.

@@ -1319,28 +1319,18 @@ private struct VideoSurfaceDragOwnershipBridge: UIViewRepresentable {
     }
 }
 
-nonisolated struct VideoPlayerClipDeletionConfirmation: Equatable, Identifiable {
+/// What the video panel's close button will hide, when it is not closing the video
+/// instead.
+///
+/// FEAT-027 made a delete reversible, so the panel no longer asks first: an
+/// accidental hide is one undo — or one tap on the strip's hidden marker — away.
+/// What it still needs is the name, because the button's accessibility label has
+/// to say which clip it is about.
+nonisolated struct VideoPlayerClipHideTarget: Equatable, Identifiable {
     let clipID: String
     let clipName: String
-    let removedDurationSeconds: TimeInterval
-    let subtitleCleanupCount: Int
-    let speechRangeCleanupCount: Int
 
     var id: String { clipID }
-
-    var title: String {
-        "Delete \(clipName)?"
-    }
-
-    var message: String {
-        let durationText = Self.durationText(removedDurationSeconds)
-        return "This removes \(durationText), closes the clip gap, deletes \(subtitleCleanupCount) subtitle rows, and updates \(speechRangeCleanupCount) VAD ranges."
-    }
-
-    private static func durationText(_ duration: TimeInterval) -> String {
-        guard duration.isFinite, duration > 0 else { return "this clip" }
-        return String(format: "%.1f sec", duration)
-    }
 }
 
 nonisolated enum VideoFullscreenHandleVisualContract {
@@ -1411,7 +1401,8 @@ struct VideoPlayerPanelView: View {
     /// this state to the global overlay at runtime.
     var onCanvasControlsPresentationChanged: (Bool) -> Void = { _ in }
     let onRequestVideoInfo: () -> Void
-    let clipDeletionConfirmation: VideoPlayerClipDeletionConfirmation?
+    /// Non-nil when the close button hides this clip instead of closing the video.
+    let clipHideTarget: VideoPlayerClipHideTarget?
     let allowsVideoClose: Bool
     let onCloseVideo: () -> Void
     let onDeleteNLEClip: () -> Void
@@ -1453,7 +1444,6 @@ struct VideoPlayerPanelView: View {
     @State private var isKeyboardPreservingTouchActive = false
     @State private var isPhoneSourceStatusVisible = true
     @State private var sourceStatusVisibilitySequence = 0
-    @State private var pendingClipDeletionConfirmation: VideoPlayerClipDeletionConfirmation?
     @State private var isCanvasControlsPresented = false
     @State private var isCanvasAdjustModeActive = false
     @State private var canvasAdjustmentFallbackPreview: VideoCanvasDisplaySettings?
@@ -2128,28 +2118,6 @@ struct VideoPlayerPanelView: View {
         ) { _ in
             setCanvasControlsPresented(false)
         }
-        .alert(
-            pendingClipDeletionConfirmation?.title ?? AppUIStrings.deleteNLEClipButtonTitle,
-            isPresented: Binding(
-                get: { pendingClipDeletionConfirmation != nil },
-                set: { isPresented in
-                    if !isPresented {
-                        pendingClipDeletionConfirmation = nil
-                    }
-                }
-            ),
-            presenting: pendingClipDeletionConfirmation
-        ) { _ in
-            Button(appUILocalization.text(AppUIStrings.deleteNLEClipConfirmButtonTitle), role: .destructive) {
-                pendingClipDeletionConfirmation = nil
-                onDeleteNLEClip()
-            }
-            Button(appUILocalization.text(AppUIStrings.deleteNLEClipCancelButtonTitle), role: .cancel) {
-                pendingClipDeletionConfirmation = nil
-            }
-        } message: { confirmation in
-            Text(confirmation.message)
-        }
         .fullScreenCover(
             isPresented: $isFullscreenPlaybackPresented,
             onDismiss: {
@@ -2216,15 +2184,16 @@ struct VideoPlayerPanelView: View {
     }
 
     private var showsTopRightCloseAction: Bool {
-        clipDeletionConfirmation != nil || allowsVideoClose
+        clipHideTarget != nil || allowsVideoClose
     }
 
     @ViewBuilder
     private func topRightCloseActionButton(palette: EditorChromePalette) -> some View {
         Button {
-            if let clipDeletionConfirmation {
-                onPrepareNonTextPopupPresentation("video_clip_delete_confirmation")
-                pendingClipDeletionConfirmation = clipDeletionConfirmation
+            // No confirmation step: a hide keeps the clip in the project, so the
+            // owner can take it back with one undo or one tap on the strip marker.
+            if clipHideTarget != nil {
+                onDeleteNLEClip()
             } else {
                 onCloseVideo()
             }
@@ -2235,7 +2204,7 @@ struct VideoPlayerPanelView: View {
         .contentShape(Circle())
         .accessibilityLabel(
             appUILocalization.text(
-                clipDeletionConfirmation == nil
+                clipHideTarget == nil
                     ? AppUIStrings.closeVideoButtonTitle
                     : AppUIStrings.deleteNLEClipButtonTitle
             )
