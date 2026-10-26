@@ -19,6 +19,22 @@ public struct NLETimelineClip: Equatable, Hashable, Sendable {
     public let sourceFPS: Double
     public let sourceInstanceID: String
     public let isVideo: Bool
+    /// The user deleted this clip and the project keeps it (FEAT-027).
+    ///
+    /// What this means: a tombstone, not footage. A deleted clip stays in the
+    /// value so the delete is reversible, and its `timelineStartFrame` /
+    /// `timelineEndFrame` describe the hole it occupies rather than a compacted
+    /// position — that is the whole point of keeping it.
+    ///
+    /// What is NOT true yet: nothing in this engine produces or consumes this
+    /// flag. `NLESingleVideoTrackEngine.delete` still removes the clip and closes
+    /// the gap, so no value reaching the engine can carry `true`, and no reader
+    /// here skips a tombstone. It exists so the app adapter can map the persisted
+    /// `is_deleted` key onto an engine value without inventing a parallel type,
+    /// and so the delete rewrite has a field to set when it lands. Until then a
+    /// clip with this set would behave exactly like footage, which is why the
+    /// app does not produce one.
+    public let isDeleted: Bool
 
     public init(
         id: String,
@@ -33,7 +49,11 @@ public struct NLETimelineClip: Equatable, Hashable, Sendable {
         sourceMediaFrameCount: Int,
         sourceFPS: Double,
         sourceInstanceID: String,
-        isVideo: Bool
+        isVideo: Bool,
+        // Defaulted last so every existing caller — including the frozen
+        // XCFramework consumer fixture, which is typechecked against an older
+        // slice — keeps compiling and means "not deleted".
+        isDeleted: Bool = false
     ) {
         self.id = id
         self.trackID = trackID
@@ -48,6 +68,7 @@ public struct NLETimelineClip: Equatable, Hashable, Sendable {
         self.sourceFPS = sourceFPS
         self.sourceInstanceID = sourceInstanceID
         self.isVideo = isVideo
+        self.isDeleted = isDeleted
     }
 
     public var timelineFrameCount: Int {
@@ -90,7 +111,12 @@ public struct NLETimelineClip: Equatable, Hashable, Sendable {
             sourceMediaFrameCount: sourceMediaFrameCount,
             sourceFPS: sourceFPS,
             sourceInstanceID: sourceInstanceID,
-            isVideo: isVideo
+            isVideo: isVideo,
+            // Carried, not reset. `remapped` is what gap-closing calls, so
+            // dropping this here would turn every tombstone back into footage
+            // the moment the timeline was compacted — silently, since nothing
+            // reads the flag yet.
+            isDeleted: isDeleted
         )
     }
 }

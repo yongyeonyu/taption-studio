@@ -739,6 +739,14 @@ unless the owner explicitly changes priority. Every new feature must first satis
   `aPublishedProjectKeepsADeletedClip` asserts `isDeleted == [false, true]` and
   frames `[0, 60]`/`[60, 120]`. The Save/Open item below is therefore done, and
   the `isDeleted` comment no longer claims a gap-closing that does not exist.
+- Step 1 of the engine half landed 2026-10-26: `NLETimelineClip` now carries
+  `isDeleted` (engine contract `01.29.00`). It is defaulted `false`, preserved by
+  `remapped`, and **read by nothing** — `delete` still removes the clip and
+  closes the gap. So this is a field, not the model change: a value carrying
+  `true` would still behave like footage. `NLEClipEditProjectionCache.ClipRecord`
+  deliberately does not carry it yet (persisted archive → needs
+  `decodeIfPresent ?? false` plus an old-archive test), so a projection round
+  trip resets it; that is the next unit after the readers.
 - Remaining, in this app: delete must mark a clip `is_deleted` instead of
   removing it, and the editor must render through the kit mapping so a hidden
   clip stops occupying display width. This is the BOKKI Editor algorithm applied

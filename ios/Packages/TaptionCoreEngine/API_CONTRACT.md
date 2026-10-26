@@ -16,7 +16,7 @@ canonical Git tag is `engine-v<version>`, for example `engine-v01.00.00`.
 Create or move that tag only after the corresponding library API and focused
 tests have landed on the integration branch.
 
-The current source contract is `01.28.00`. Its tag and frozen XCFramework are
+The current source contract is `01.29.00`. Its tag and frozen XCFramework are
 published only by the separate engine release gate; until then, source-package
 consumers use the checked-out implementation and the previous frozen artifact
 remains `01.18.00`.
@@ -64,6 +64,14 @@ performance improvements do not require a version bump.
   retained presentation surfaces.
 - `NLETimelineClip`, `NLETrackIdentity`: frame-only clip and track values that
   intentionally exclude URLs, media objects, UI state and persistence data.
+  `NLETimelineClip.isDeleted` (01.29.00) is carried and preserved by `remapped`,
+  but nothing in this library produces or reads it: `delete` still removes the
+  clip and closes the gap, so a value with it set would behave like footage.
+  It exists so the app adapter can map the persisted `is_deleted` key onto an
+  engine value, and so the delete rewrite has a field to set. Adding it changed
+  the initializer signature and the layout of a `@frozen` struct, which is why
+  the contract version moved; the parameter is defaulted, so existing callers
+  and the frozen consumer fixture compile unchanged.
 - `NLETimelineIndex`: immutable timeline index with one-pass ordered-input
   construction, `O(1)` ID lookup and `O(log n)` frame lookup. Duplicate clip
   identifiers fail closed to an empty index rather than returning an ambiguous

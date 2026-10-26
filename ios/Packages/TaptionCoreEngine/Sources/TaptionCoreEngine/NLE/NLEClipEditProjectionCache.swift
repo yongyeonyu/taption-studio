@@ -47,6 +47,13 @@ public struct NLEClipEditProjectionCache: Codable, Equatable, Sendable {
         let sourceFPS: Double
         let sourceInstanceID: String
         let isVideo: Bool
+        // Deliberately does NOT carry `NLETimelineClip.isDeleted`. This archive is
+        // persisted by the app, so adding the field is a format change that needs
+        // `decodeIfPresent ?? false` and a test proving an old archive still
+        // decodes — its own unit, not a drive-by. Until then a projection round
+        // trip resets the flag, which is harmless only because nothing produces
+        // tombstones yet (see `NLETimelineClip.isDeleted`). Do not treat this
+        // cache as value-preserving for that field.
 
         init(_ clip: NLETimelineClip) {
             id = clip.id
