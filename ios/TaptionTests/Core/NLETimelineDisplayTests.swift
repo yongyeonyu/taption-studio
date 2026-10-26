@@ -19,6 +19,19 @@ struct NLETimelineDisplayTests {
         }
     }
 
+    /// The identity case has to be exact, not merely close. The editor is about
+    /// to derive the timeline's length from this number, so if a seconds round
+    /// trip landed one frame off at a non-integer frame rate, every project at
+    /// 29.97fps would change shape the day the editor starts using it.
+    @Test(arguments: [23.976, 24.0, 25.0, 29.97, 30.0, 59.94, 60.0])
+    func aTimelineWithNoDeletesHasExactlyTheStoredLength(fps: Double) {
+        let clips = [mapped("a", 0, 60, fps: fps), mapped("b", 60, 137, fps: fps)]
+        let display = NLETimelineDisplay(clips: clips, fps: fps)
+        #expect(display.isCompressed == false)
+        #expect(display.timelineFrameCount == 137)
+        #expect(display.displayFrameCount == 137)
+    }
+
     /// The core claim: the hole takes no drawn width and everything after it
     /// slides left by exactly the hole's width.
     @Test func aDeletedClipTakesNoDrawnWidth() {
@@ -471,7 +484,8 @@ private func mapped(
     _ start: Int,
     _ end: Int,
     order: Int = 0,
-    deleted: Bool = false
+    deleted: Bool = false,
+    fps: Double = 30
 ) -> AISSProjectMappedClip {
     let frameCount = max(1, end - start)
     return AISSProjectMappedClip(
@@ -482,14 +496,14 @@ private func mapped(
         displayName: "\(id).mov",
         timelineStartFrame: start,
         timelineEndFrame: end,
-        timelineStart: FrameClockSync.time(for: start, fps: 30),
-        timelineEnd: FrameClockSync.time(for: end, fps: 30),
+        timelineStart: FrameClockSync.time(for: start, fps: fps),
+        timelineEnd: FrameClockSync.time(for: end, fps: fps),
         sourceFrameCount: frameCount,
-        sourceDuration: FrameClockSync.time(for: frameCount, fps: 30),
+        sourceDuration: FrameClockSync.time(for: frameCount, fps: fps),
         sourceStartFrame: 0,
         sourceEndFrame: frameCount,
         sourceMediaFrameCount: frameCount,
-        fps: 30,
+        fps: fps,
         sourceSize: CGSize(width: 1_920, height: 1_080),
         sourceInstanceID: "instance_\(id)",
         isDeleted: deleted

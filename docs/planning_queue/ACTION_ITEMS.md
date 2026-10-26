@@ -848,7 +848,12 @@ unless the owner explicitly changes priority. Every new feature must first satis
   as its working set (`totalFrames` and `currentFrame` become drawn coordinates)
   while the stored clips stay what the engine and the document see. That switch
   is the remaining piece, and it is the one that needs a device pass. Nothing
-  produces a tombstone yet, so every projection is currently the identity.
+  produces a tombstone yet, so every projection is currently the identity, and
+  `aTimelineWithNoDeletesHasExactlyTheStoredLength` pins that the identity is
+  exact at 23.976, 24, 25, 29.97, 30, 59.94 and 60fps — the editor derives the
+  timeline length from `displayFrameCount`, so a frame-rate round trip that
+  landed one frame off would have reshaped every non-integer-fps project the day
+  it started being used.
 - Remaining, in this app: the app-side switch, which is a separate decision.
   `delete` must mark a clip `is_deleted` instead of removing it, and the editor
   must render through the kit mapping so a hidden clip stops occupying display
