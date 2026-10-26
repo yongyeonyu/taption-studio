@@ -16,7 +16,7 @@ canonical Git tag is `engine-v<version>`, for example `engine-v01.00.00`.
 Create or move that tag only after the corresponding library API and focused
 tests have landed on the integration branch.
 
-The current source contract is `01.29.00`. Its tag and frozen XCFramework are
+The current source contract is `01.30.00`. Its tag and frozen XCFramework are
 published only by the separate engine release gate; until then, source-package
 consumers use the checked-out implementation and the previous frozen artifact
 remains `01.18.00`.
@@ -75,7 +75,18 @@ performance improvements do not require a version bump.
 - `NLETimelineIndex`: immutable timeline index with one-pass ordered-input
   construction, `O(1)` ID lookup and `O(log n)` frame lookup. Duplicate clip
   identifiers fail closed to an empty index rather than returning an ambiguous
-  interval or ID winner.
+  interval or ID winner. Since 01.30.00 it reads `NLETimelineClip.isDeleted`:
+  a tombstone is indexed but not visible — `clip(id:)` still returns it (restore
+  needs the value), `videoClip(at:)`/`videoClipID(at:)` answer `nil` anywhere
+  inside its hole including the hole's first frame, `totalFrames` still measures
+  the full extent so a deleted trailing clip does not shorten the timeline,
+  `videoClipCount` keeps counting every video clip and the new
+  `visibleVideoClipCount` counts the rest. No timeline without tombstones
+  changes behaviour.
+- `NLEClipEditProjectionCache`: a persisted archive, so its `isDeleted` key
+  (01.30.00) decodes as `decodeIfPresent ?? false` — an archive written before
+  the key existed describes a project in which every clip was footage, and
+  defaulting the other way would turn a whole old project into tombstones.
 - `NLEClipTransition`, `NLEClipTransitionPair`,
   `NLEClipTransitionDetails`, `NLETransitionEffectParameter`,
   `NLEResolvedClipTransitionDetails`,

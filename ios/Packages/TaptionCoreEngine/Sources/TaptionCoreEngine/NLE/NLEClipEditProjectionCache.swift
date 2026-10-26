@@ -47,13 +47,14 @@ public struct NLEClipEditProjectionCache: Codable, Equatable, Sendable {
         let sourceFPS: Double
         let sourceInstanceID: String
         let isVideo: Bool
-        // Deliberately does NOT carry `NLETimelineClip.isDeleted`. This archive is
-        // persisted by the app, so adding the field is a format change that needs
-        // `decodeIfPresent ?? false` and a test proving an old archive still
-        // decodes — its own unit, not a drive-by. Until then a projection round
-        // trip resets the flag, which is harmless only because nothing produces
-        // tombstones yet (see `NLETimelineClip.isDeleted`). Do not treat this
-        // cache as value-preserving for that field.
+        /// A tombstone survives a projection round trip (FEAT-027 step 2).
+        ///
+        /// Decoded with `decodeIfPresent ?? false` rather than the synthesized
+        /// decoder, because archives written before engine 01.30.00 have no such
+        /// key and every clip in them was footage. Defaulting a missing key to
+        /// `true` would resurrect the opposite bug — a whole timeline of
+        /// tombstones — so the fallback direction is load-bearing, not cosmetic.
+        let isDeleted: Bool
 
         init(_ clip: NLETimelineClip) {
             id = clip.id
@@ -69,6 +70,35 @@ public struct NLEClipEditProjectionCache: Codable, Equatable, Sendable {
             sourceFPS = clip.sourceFPS
             sourceInstanceID = clip.sourceInstanceID
             isVideo = clip.isVideo
+            isDeleted = clip.isDeleted
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case id, trackID, trackType, trackOrder, order
+            case timelineStartFrame, timelineEndFrame
+            case sourceStartFrame, sourceEndFrame, sourceMediaFrameCount, sourceFPS
+            case sourceInstanceID, isVideo, isDeleted
+        }
+
+        /// Written out by hand only because of the `isDeleted` fallback; every
+        /// other field decodes exactly as the synthesized version would, and
+        /// `encode(to:)` stays synthesized.
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            id = try container.decode(String.self, forKey: .id)
+            trackID = try container.decode(String.self, forKey: .trackID)
+            trackType = try container.decode(String.self, forKey: .trackType)
+            trackOrder = try container.decode(Int.self, forKey: .trackOrder)
+            order = try container.decode(Int.self, forKey: .order)
+            timelineStartFrame = try container.decode(Int.self, forKey: .timelineStartFrame)
+            timelineEndFrame = try container.decode(Int.self, forKey: .timelineEndFrame)
+            sourceStartFrame = try container.decode(Int.self, forKey: .sourceStartFrame)
+            sourceEndFrame = try container.decode(Int.self, forKey: .sourceEndFrame)
+            sourceMediaFrameCount = try container.decode(Int.self, forKey: .sourceMediaFrameCount)
+            sourceFPS = try container.decode(Double.self, forKey: .sourceFPS)
+            sourceInstanceID = try container.decode(String.self, forKey: .sourceInstanceID)
+            isVideo = try container.decode(Bool.self, forKey: .isVideo)
+            isDeleted = try container.decodeIfPresent(Bool.self, forKey: .isDeleted) ?? false
         }
 
         var value: NLETimelineClip {
@@ -85,7 +115,8 @@ public struct NLEClipEditProjectionCache: Codable, Equatable, Sendable {
                 sourceMediaFrameCount: sourceMediaFrameCount,
                 sourceFPS: sourceFPS,
                 sourceInstanceID: sourceInstanceID,
-                isVideo: isVideo
+                isVideo: isVideo,
+                isDeleted: isDeleted
             )
         }
     }

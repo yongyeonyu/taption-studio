@@ -743,18 +743,28 @@ unless the owner explicitly changes priority. Every new feature must first satis
   `isDeleted` (engine contract `01.29.00`). It is defaulted `false`, preserved by
   `remapped`, and **read by nothing** — `delete` still removes the clip and
   closes the gap. So this is a field, not the model change: a value carrying
-  `true` would still behave like footage. `NLEClipEditProjectionCache.ClipRecord`
-  deliberately does not carry it yet (persisted archive → needs
-  `decodeIfPresent ?? false` plus an old-archive test), so a projection round
-  trip resets it; that is the next unit after the readers.
-- Remaining, in this app: delete must mark a clip `is_deleted` instead of
-  removing it, and the editor must render through the kit mapping so a hidden
-  clip stops occupying display width. This is the BOKKI Editor algorithm applied
-  unchanged — do not write a second one. It is a timeline-model change, not a
-  flag change: `NLESingleVideoTrackEngine.delete` removes the clip and remaps
-  every later clip's timeline frames, so the engine's timeline has no holes,
-  while a kept deleted clip needs holes plus a display mapping. Size measured
-  2026-10-26: 42 files assume "no holes" (`timelineTotalFrames`,
+  `true` would still behave like footage.
+- Step 2, the readers, landed 2026-10-26 (contract `01.30.00`):
+  `NLETimelineIndex` treats a tombstone as indexed but invisible —
+  `clip(id:)` still finds it so a restore can, `videoClip(at:)` answers `nil`
+  anywhere inside its hole *including the hole's first frame* (the legacy
+  boundary rule would otherwise report the previous clip there, which is how a
+  tombstone starts looking like footage), and `totalFrames` still measures the
+  full extent so deleting the last clip does not shorten the timeline.
+  `videoClipCount` keeps its old meaning and `visibleVideoClipCount` is new.
+  `NLEClipEditProjectionCache.ClipRecord` now carries the flag with
+  `decodeIfPresent ?? false`, so an archive written before the key decodes as
+  footage rather than as a project of tombstones.
+  No timeline without tombstones changes behaviour: all 277 pre-existing engine
+  tests pass unmodified.
+- Remaining, in this app: the writer. `delete` must mark a clip `is_deleted`
+  instead of removing it, and the editor must render through the kit mapping so
+  a hidden clip stops occupying display width. This is the BOKKI Editor algorithm
+  applied unchanged — do not write a second one. It is a timeline-model change,
+  not a flag change: `NLESingleVideoTrackEngine.delete` removes the clip and
+  remaps every later clip's timeline frames, so the engine's timeline has no
+  holes, while a kept deleted clip needs holes plus a display mapping. Size
+  measured 2026-10-26: 42 files assume "no holes" (`timelineTotalFrames`,
   `maximumTimelineEnd`, `displayDuration`), and `FinalierTimelineMapping` has
   zero callers in the app — the other `timelineStartFrame` uses are
   timeline↔source mappings that stay correct in full-timeline coordinates.
