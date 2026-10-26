@@ -54,13 +54,14 @@ nonisolated struct AISSProjectMappedClip: Equatable, Codable, Sendable {
     /// files, where a deleted clip simply did not exist.
     ///
     /// What is shipped: the key, the v1 read-as-false default, the mapped clip,
-    /// and a publish→open round trip that keeps the flag with its full-timeline
-    /// frames (`FinalierDeletedClipModelTests`). What is NOT shipped: the
-    /// editor's delete still removes the clip and closes the gap, so the engine
-    /// never produces a record with this set, and nothing here consumes
-    /// `FinalierTimelineMapping` yet (`FEAT-027`). Until that changes this flag
-    /// is carried and round-tripped, never produced — do not read the comment
-    /// above as current behaviour.
+    /// a publish→open round trip that keeps the flag with its full-timeline
+    /// frames (`FinalierDeletedClipModelTests`), the engine's `markDeleted` and
+    /// `restore` commands, and `NLETimelineDisplay`, which closes the holes for
+    /// drawing. What is NOT shipped: the editor's delete still removes the clip
+    /// and closes the gap, so the app never produces a record with this set and
+    /// every projection is currently the identity (`FEAT-027`). Until that
+    /// changes this flag is carried and round-tripped, never produced — do not
+    /// read the comment above as current behaviour.
     let isDeleted: Bool
 
     nonisolated init(

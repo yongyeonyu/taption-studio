@@ -830,10 +830,25 @@ unless the owner explicitly changes priority. Every new feature must first satis
   see holes in the numbering. Speech ranges that a delete pulls together become
   adjacent and are merged, because two touching ranges would draw a seam through
   audio that has none. All three results are display values.
+- Step 4b-ii(c), rebuilding the stored timeline from the drawn one, landed
+  2026-10-26: `storedClips(fromDrawn:tombstones:)` is the inverse of
+  `projectedClips`, which is what lets the editor hold the hole-free working set
+  without losing the delete. The drawn clips supply identity and length, the
+  mapping supplies where each one starts, the tombstones are re-inserted
+  untouched, and the result is sorted back into stored order and renumbered.
+  Only the start is mapped: the end is the start plus the drawn length, because
+  `FinalierTimelineMapping.timeline` deliberately puts a position that sits
+  exactly on a join on the footage *after* it — right for scrubbing forward and
+  for a clip's start, wrong for its end. Mapping the end stretched a clip that
+  finishes where a delete begins all the way across the hole, and
+  `aClipEndingWhereADeleteBeginsDoesNotStretchAcrossTheHole` now pins it. The
+  length substitution is sound because holes are whole clips, so no kept clip
+  can contain one and a clip's drawn length equals its stored length.
 - What is still missing before 4c: the view model has to serve these projections
   as its working set (`totalFrames` and `currentFrame` become drawn coordinates)
   while the stored clips stay what the engine and the document see. That switch
-  is the remaining piece, and it is the one that needs a device pass.
+  is the remaining piece, and it is the one that needs a device pass. Nothing
+  produces a tombstone yet, so every projection is currently the identity.
 - Remaining, in this app: the app-side switch, which is a separate decision.
   `delete` must mark a clip `is_deleted` instead of removing it, and the editor
   must render through the kit mapping so a hidden clip stops occupying display

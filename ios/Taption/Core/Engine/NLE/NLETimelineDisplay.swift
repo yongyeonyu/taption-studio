@@ -166,6 +166,104 @@ nonisolated struct NLETimelineDisplay: Equatable, Sendable {
         return shifted
     }
 
+    /// Rebuilds the stored clips from a drawn set plus the tombstones that were
+    /// taken out of it. The inverse of `projectedClips`.
+    ///
+    /// This exists because the editor cannot hold only the drawn timeline: a
+    /// delete has to survive save, reopen and undo, and the frames it occupied
+    /// have to come back exactly. The round trip is what makes it safe to keep
+    /// the working set hole-free — the app's existing linear frame code stays
+    /// correct — while the stored timeline still knows about the hole.
+    ///
+    /// The drawn clips supply identity and length; the mapping supplies where
+    /// they start. Only the start is mapped, and the end is the start plus the
+    /// drawn length, because `FinalierTimelineMapping.timeline` deliberately puts
+    /// a position that sits exactly on a join on the footage *after* it — which
+    /// is right for scrubbing forward and for a clip's start, and wrong for its
+    /// end. Mapping the end would stretch a clip that finishes where a delete
+    /// begins all the way across the hole. The length substitution is sound
+    /// because a kept clip can never contain a hole: holes are whole clips, so
+    /// the drawn length and the stored length of a clip are the same number of
+    /// frames.
+    ///
+    /// Tombstones are stored values and are passed through untouched, because
+    /// nothing about them moved.
+    nonisolated func storedClips(
+        fromDrawn drawn: [AISSProjectMappedClip],
+        tombstones: [AISSProjectMappedClip]
+    ) -> [AISSProjectMappedClip] {
+        // Nothing is deleted, so the drawn set already is the stored set and
+        // there is nothing to interleave or renumber.
+        guard isCompressed else { return drawn + tombstones }
+        var restored: [AISSProjectMappedClip] = []
+        restored.reserveCapacity(drawn.count + tombstones.count)
+        for clip in drawn {
+            let start = timelineFrame(forDisplayFrame: clip.timelineStartFrame)
+            let length = max(0, clip.timelineEndFrame - clip.timelineStartFrame)
+            restored.append(
+                Self.rebuilt(
+                    clip,
+                    start: start,
+                    end: start + length,
+                    order: clip.order,
+                    fps: fps
+                )
+            )
+        }
+        restored.append(contentsOf: tombstones)
+        return Self.renumbered(restored, fps: fps)
+    }
+
+    /// Sorts into the stored order and numbers the result from zero, which is
+    /// what `order` means on a stored timeline. Sorting comes first because the
+    /// tombstones were appended at the end and have to go back into their slots.
+    private static func renumbered(
+        _ clips: [AISSProjectMappedClip],
+        fps: Double
+    ) -> [AISSProjectMappedClip] {
+        clips.sorted(by: storageOrder)
+            .enumerated()
+            .map { Self.rebuilt($1, order: $0, fps: fps) }
+    }
+
+    /// A copy of `clip` with new timeline frames, and everything else carried.
+    private static func rebuilt(
+        _ clip: AISSProjectMappedClip,
+        start: Int? = nil,
+        end: Int? = nil,
+        order: Int,
+        fps: Double
+    ) -> AISSProjectMappedClip {
+        let resolvedStart = start ?? clip.timelineStartFrame
+        let resolvedEnd = end ?? clip.timelineEndFrame
+        return AISSProjectMappedClip(
+            id: clip.id,
+            timelineTrackID: clip.timelineTrackID,
+            timelineTrackType: clip.timelineTrackType,
+            timelineTrackOrder: clip.timelineTrackOrder,
+            order: order,
+            kind: clip.kind,
+            sourceURL: clip.sourceURL,
+            displayName: clip.displayName,
+            timelineStartFrame: resolvedStart,
+            timelineEndFrame: resolvedEnd,
+            timelineStart: FrameClockSync.time(for: resolvedStart, fps: fps),
+            timelineEnd: FrameClockSync.time(for: resolvedEnd, fps: fps),
+            sourceFrameCount: clip.sourceFrameCount,
+            sourceDuration: clip.sourceDuration,
+            sourceStartFrame: clip.sourceStartFrame,
+            sourceEndFrame: clip.sourceEndFrame,
+            sourceStart: clip.sourceStart,
+            sourceEnd: clip.sourceEnd,
+            sourceMediaFrameCount: clip.sourceMediaFrameCount,
+            sourceMediaDuration: clip.sourceMediaDuration,
+            fps: clip.fps,
+            sourceSize: clip.sourceSize,
+            sourceInstanceID: clip.sourceInstanceID,
+            isDeleted: clip.isDeleted
+        )
+    }
+
     /// Stable order for projection: track first, then timeline position, then the
     /// stored order as a tie-break so two clips starting on the same frame never
     /// swap places between calls.

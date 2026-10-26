@@ -325,18 +325,158 @@ struct NLETimelineDisplayTests {
         let projected = display.projectedSpeechRanges([WaveformSpeechRange(start: 4.5, end: 5.5)])
         #expect(projected == [WaveformSpeechRange(start: 2.5, end: 3.5)])
     }
+
+    // MARK: - Rebuilding the stored timeline from the drawn one
+
+    /// The claim the whole projection design rests on: if the editor works on
+    /// the drawn clips and hands them back with the tombstones, it gets exactly
+    /// the timeline it started with. If this ever stops being true, saving after
+    /// a delete silently moves footage.
+    @Test func theProjectionRoundTripsThroughTheTombstones() {
+        let clips = [
+            mapped("a", 0, 60, order: 0),
+            mapped("b", 60, 120, order: 1, deleted: true),
+            mapped("c", 120, 180, order: 2)
+        ]
+        let display = NLETimelineDisplay(clips: clips, fps: 30)
+        let stored = display.storedClips(
+            fromDrawn: display.projectedClips(clips),
+            tombstones: clips.filter(\.isDeleted)
+        )
+        #expect(stored == clips)
+    }
+
+    /// The clip that finishes exactly where the delete begins sits on the join,
+    /// and the kit's inverse deliberately puts a position on a join on the
+    /// footage *after* it. Mapping the end would therefore stretch this clip
+    /// across the entire hole — the drawn end is 60 and the answer would be 120.
+    /// The stored end is the stored start plus the drawn length instead, and this
+    /// test is what holds that decision in place.
+    @Test func aClipEndingWhereADeleteBeginsDoesNotStretchAcrossTheHole() throws {
+        let clips = [
+            mapped("a", 0, 60, order: 0),
+            mapped("b", 60, 120, order: 1, deleted: true),
+            mapped("c", 120, 180, order: 2)
+        ]
+        let display = NLETimelineDisplay(clips: clips, fps: 30)
+        let stored = display.storedClips(
+            fromDrawn: display.projectedClips(clips),
+            tombstones: clips.filter(\.isDeleted)
+        )
+        let first = try #require(stored.first { $0.id == "a" })
+        #expect(first.timelineStartFrame == 0)
+        #expect(first.timelineEndFrame == 60)
+        #expect(first.timelineEnd == FrameClockSync.time(for: 60, fps: 30))
+    }
+
+    /// The tombstone is a stored value: it did not move, so rebuilding must not
+    /// move it, and it must not come back playable.
+    @Test func aTombstoneComesBackAtItsOwnFrames() throws {
+        let clips = [
+            mapped("a", 0, 60, order: 0),
+            mapped("b", 60, 120, order: 1, deleted: true),
+            mapped("c", 120, 180, order: 2)
+        ]
+        let display = NLETimelineDisplay(clips: clips, fps: 30)
+        let stored = display.storedClips(
+            fromDrawn: display.projectedClips(clips),
+            tombstones: clips.filter(\.isDeleted)
+        )
+        let hidden = try #require(stored.first { $0.id == "b" })
+        #expect(hidden.timelineStartFrame == 60)
+        #expect(hidden.timelineEndFrame == 120)
+        #expect(hidden.isDeleted)
+        #expect(hidden.timelineStart == FrameClockSync.time(for: 60, fps: 30))
+        #expect(hidden.timelineEnd == FrameClockSync.time(for: 120, fps: 30))
+    }
+
+    /// `order` is a stored field, so the rebuilt timeline must number itself the
+    /// way the stored timeline does — hole included, no gap in the numbering.
+    @Test func theRebuiltTimelineIsNumberedAcrossTheHole() {
+        let clips = [
+            mapped("a", 0, 60, order: 0),
+            mapped("b", 60, 120, order: 1, deleted: true),
+            mapped("c", 120, 180, order: 2)
+        ]
+        let display = NLETimelineDisplay(clips: clips, fps: 30)
+        let stored = display.storedClips(
+            fromDrawn: display.projectedClips(clips),
+            tombstones: clips.filter(\.isDeleted)
+        )
+        #expect(stored.map(\.id) == ["a", "b", "c"])
+        #expect(stored.map(\.order) == [0, 1, 2])
+    }
+
+    /// Trimming on the drawn timeline is the case that would break a naive
+    /// implementation: the clip's drawn end moves, and the stored end has to move
+    /// with it while the hole stays exactly where it was.
+    @Test func trimmingADrawnClipKeepsTheHoleWhereItIs() throws {
+        let clips = [
+            mapped("a", 0, 60, order: 0),
+            mapped("b", 60, 120, order: 1, deleted: true),
+            mapped("c", 120, 180, order: 2)
+        ]
+        let display = NLETimelineDisplay(clips: clips, fps: 30)
+        // The user shortens the last clip to 30 drawn frames.
+        var drawn = display.projectedClips(clips)
+        let index = try #require(drawn.firstIndex { $0.id == "c" })
+        drawn[index] = rebuilt(drawn[index], start: 60, end: 90)
+
+        let stored = display.storedClips(fromDrawn: drawn, tombstones: clips.filter(\.isDeleted))
+        let trimmed = try #require(stored.first { $0.id == "c" })
+        #expect(trimmed.timelineStartFrame == 120)
+        #expect(trimmed.timelineEndFrame == 150)
+        let hidden = try #require(stored.first { $0.id == "b" })
+        #expect(hidden.timelineStartFrame == 60)
+        #expect(hidden.timelineEndFrame == 120)
+    }
+
+    @Test func rebuildingWithoutDeletesIsTheIdentity() {
+        let clips = [mapped("a", 0, 60, order: 0), mapped("b", 60, 180, order: 1)]
+        let display = NLETimelineDisplay(clips: clips, fps: 30)
+        #expect(display.storedClips(fromDrawn: clips, tombstones: []) == clips)
+    }
+
+    /// Every clip hidden: nothing is drawn, and the stored timeline is exactly
+    /// the tombstones that were handed over.
+    @Test func anAllDeletedProjectRoundTrips() {
+        let clips = [
+            mapped("a", 0, 60, order: 0, deleted: true),
+            mapped("b", 60, 120, order: 1, deleted: true)
+        ]
+        let display = NLETimelineDisplay(clips: clips, fps: 30)
+        let stored = display.storedClips(
+            fromDrawn: display.projectedClips(clips),
+            tombstones: clips.filter(\.isDeleted)
+        )
+        #expect(stored == clips)
+    }
+
+    /// A trailing delete shortens the drawn timeline, so the rebuilt total is the
+    /// drawn total plus the hole — not the drawn total.
+    @Test func rebuildingATrailingDeleteRestoresTheTimelineLength() {
+        let clips = [mapped("a", 0, 60, order: 0), mapped("b", 60, 120, order: 1, deleted: true)]
+        let display = NLETimelineDisplay(clips: clips, fps: 30)
+        let stored = display.storedClips(
+            fromDrawn: display.projectedClips(clips),
+            tombstones: clips.filter(\.isDeleted)
+        )
+        #expect(stored == clips)
+        #expect(stored.map(\.timelineEndFrame).max() == 120)
+    }
 }
 
 private func mapped(
     _ id: String,
     _ start: Int,
     _ end: Int,
+    order: Int = 0,
     deleted: Bool = false
 ) -> AISSProjectMappedClip {
     let frameCount = max(1, end - start)
     return AISSProjectMappedClip(
         id: id,
-        order: 0,
+        order: order,
         kind: .video,
         sourceURL: URL(fileURLWithPath: "/tmp/\(id).mov"),
         displayName: "\(id).mov",
@@ -353,5 +493,40 @@ private func mapped(
         sourceSize: CGSize(width: 1_920, height: 1_080),
         sourceInstanceID: "instance_\(id)",
         isDeleted: deleted
+    )
+}
+
+/// The same clip at new timeline frames, everything else carried — what a trim
+/// does to a drawn clip before it is handed back for storage.
+private func rebuilt(
+    _ clip: AISSProjectMappedClip,
+    start: Int,
+    end: Int
+) -> AISSProjectMappedClip {
+    AISSProjectMappedClip(
+        id: clip.id,
+        timelineTrackID: clip.timelineTrackID,
+        timelineTrackType: clip.timelineTrackType,
+        timelineTrackOrder: clip.timelineTrackOrder,
+        order: clip.order,
+        kind: clip.kind,
+        sourceURL: clip.sourceURL,
+        displayName: clip.displayName,
+        timelineStartFrame: start,
+        timelineEndFrame: end,
+        timelineStart: FrameClockSync.time(for: start, fps: 30),
+        timelineEnd: FrameClockSync.time(for: end, fps: 30),
+        sourceFrameCount: clip.sourceFrameCount,
+        sourceDuration: clip.sourceDuration,
+        sourceStartFrame: clip.sourceStartFrame,
+        sourceEndFrame: clip.sourceEndFrame,
+        sourceStart: clip.sourceStart,
+        sourceEnd: clip.sourceEnd,
+        sourceMediaFrameCount: clip.sourceMediaFrameCount,
+        sourceMediaDuration: clip.sourceMediaDuration,
+        fps: clip.fps,
+        sourceSize: clip.sourceSize,
+        sourceInstanceID: clip.sourceInstanceID,
+        isDeleted: clip.isDeleted
     )
 }
