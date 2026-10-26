@@ -30,7 +30,7 @@
 - 354 소스 `1c40c59c3` 전체 스위트(시뮬레이터, `BOKKI-verify`): **8056 통과 / 고유 실패 17**. 17건은 전부 기존 실패로, HEAD 격리 실행에서도 실패하는 9건과 부하 민감 8건이다. 이번 후보가 만든 실패는 0건이며, 신규 테스트 5건은 모두 통과했다.
 - 354 소스 `1c40c59c3` 아이패드 실기(video_analysis 플랜) 2회: (1) 분할 스위치 꺼짐 → 누름 → 켜짐, `applied(removedFrameCount: 1277)`, `total_frames 11280→10003`, undo 1건. (2) VAD 를 먼저 지운 상태(`idle`) → 누름 → VAD 실행(`loaded 88 ranges`) → `applied(removedFrameCount: 1263)`, `total_frames 11280→10017`, undo 1건. 두 어서션 모두 `status=ok`.
 - `validate_version.sh`, `build_localization.py check`, `seed_language_catalog.py --check` 통과. `seed_language_catalog.py --check` 는 353 이후 `NLEClipStripView` 의 "Restore hidden clip" 리터럴이 미등재로 빨간불이었고, 이 후보에서 닫았다.
-- 354 아카이브·IPA readback·업로드 결과는 이 노트 작성 시점에 미기록. 파이프라인 실행 후 `ios/Reports/TestFlight/00.03.48-354.json` 로 채운다.
+- 354 배달(2026-10-26, 소스 `2c82af89e` 추적 변경 0): `build_testflight.sh --authorized` 1회 실행 29분 36초. pre-flight 9/9 → 아카이브 exit 0 → IPA export exit 0 → readback `com.taption.studio` 00.03.48 (354) → `altool` 업로드 수락 → `--from-upload-log` 검증 `valid`. Apple 응답 `BUILD-STATUS: VALID`, `IMPORT-STATUS: VALID`, `DELIVERY-UUID f26920e4-210c-407b-9e07-e03104662668`, `BUILD-AUDIENCE-TYPE: INTERNAL_ONLY`, `IS-ON-APP-STORE-CONNECT: true`, `APPLE-ID 6797375445`. 증적 `ios/Reports/TestFlight/00.03.48-354.json`.
 
 ## Candidate-specific unproved gates
 
