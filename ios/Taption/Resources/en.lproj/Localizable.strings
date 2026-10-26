@@ -5122,6 +5122,8 @@
 "Selected clip, drag left or right to reorder" = "Selected clip, drag left or right to reorder";
 "literal_nleclipstripview_311_b9a4a76e" = "Clip, drag left or right to reorder";
 "Clip, drag left or right to reorder" = "Clip, drag left or right to reorder";
+"literal_nleclipstripview_941_ecd687ee" = "Restore hidden clip";
+"Restore hidden clip" = "Restore hidden clip";
 "literal_playheadknobactionpopupview_33_d36b20e4" = "Frame {value1}";
 "Frame {value1}" = "Frame {value1}";
 "literal_segmenttimelineblockview_282_9182cd9f" = "Silence segment";
@@ -5796,6 +5798,16 @@
 "Also turns on Split Silence. Removes qualifying silence from the edited timeline before Auto Caption, then runs Video Cut Analysis." = "Also turns on Split Silence. Removes qualifying silence from the edited timeline before Auto Caption, then runs Video Cut Analysis.";
 "silenceCutApplyFailedMessage" = "Silence cuts could not be applied. Auto Caption was stopped to protect the edited timeline.";
 "Silence cuts could not be applied. Auto Caption was stopped to protect the edited timeline." = "Silence cuts could not be applied. Auto Caption was stopped to protect the edited timeline.";
+"silenceCutDeleteStartButtonTitle" = "Start Silence Cut Delete";
+"Start Silence Cut Delete" = "Start Silence Cut Delete";
+"silenceCutDeleteDetail" = "Deletes qualifying silence from the edited timeline right now. Runs speech detection first when it has not run yet.";
+"Deletes qualifying silence from the edited timeline right now. Runs speech detection first when it has not run yet." = "Deletes qualifying silence from the edited timeline right now. Runs speech detection first when it has not run yet.";
+"silenceCutDeleteRunningTitle" = "Deleting Silence…";
+"Deleting Silence…" = "Deleting Silence…";
+"silenceCutDeleteFailedMessage" = "Silence cuts could not be deleted.";
+"Silence cuts could not be deleted." = "Silence cuts could not be deleted.";
+"silenceCutDeleteNoSilenceMessage" = "No silence is long enough to delete with the current settings.";
+"No silence is long enough to delete with the current settings." = "No silence is long enough to delete with the current settings.";
 "cutAnalysisStartButtonTitle" = "Start Cut Analysis";
 "Start Cut Analysis" = "Start Cut Analysis";
 "cutAnalysisSubtitleAutoSnapOffDetail" = "Subtitle timing is left untouched at cut boundaries.";

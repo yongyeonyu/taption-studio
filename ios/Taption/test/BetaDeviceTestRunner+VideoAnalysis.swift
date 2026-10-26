@@ -257,6 +257,81 @@ extension ContentViewModel {
             skipsWhenEditorNotFrontSurface: true
         )
 
+        // The 컷 분석 tab's 「무음 컷 삭제 시작」 button, on the device.
+        //
+        // Placed here — right after VAD has a real result and *before* the cut
+        // analysis stages — because those stages do not complete on this
+        // device: both runs stop after `video_analysis_progress_plus10` and
+        // never return. An assertion placed after them would leave the button
+        // permanently unverified on hardware.
+        //
+        // Both silence switches are cleared first, which is the whole point:
+        // the press has to delete on its own authority and turn 무음 컷 분할
+        // on, rather than refuse because the switch happened to be off. The
+        // edit is undone afterwards so the stages below still start from the
+        // fixture's own timeline.
+        let silenceDeleteSplitBefore = silenceCutSplitEnabled
+        let silenceDeleteAutoDeleteBefore = silenceCutAutoDeleteEnabled
+        let silenceDeleteFramesBefore = videoState.totalFrames
+        let silenceDeleteUndoBefore = subtitleEditHistory.undoCount
+        let silenceDeleteClipCountBefore = betaDeviceTestVideoClipCount
+        // Clear the VAD result first so the press has to produce one. That is
+        // the branch the user asked for — "if there is no VAD, run it and then
+        // delete" — and reusing a result that happened to be lying around
+        // would only prove the easier half of it.
+        reloadWaveformSpeechRegionsForCurrentMedia(reason: .settingsChange)
+        let silenceDeleteVADStateBefore = waveformSpeechRegionLoadState.accessibilityValue
+        silenceCutSplitEnabled = false
+        silenceCutAutoDeleteEnabled = false
+        let silenceDeleteOutcome = await runSilenceCutDeleteFromCutAnalysis()
+        let silenceDeleteFramesAfter = videoState.totalFrames
+        var silenceDeleteRemovedFrames = 0
+        if case .applied(let removed) = silenceDeleteOutcome {
+            silenceDeleteRemovedFrames = removed
+        }
+        let silenceDeletePassed = silenceDeleteOutcome != .refused
+            && silenceCutSplitEnabled
+            && silenceDeleteRemovedFrames > 0
+            && silenceDeleteFramesAfter < silenceDeleteFramesBefore
+            && subtitleEditHistory.undoCount == silenceDeleteUndoBefore + 1
+            // The press had no VAD to start from, so anything that deleted
+            // frames here ran VAD itself first.
+            && !silenceDeleteVADStateBefore.hasPrefix("loaded")
+        record(
+            "silence_cut_delete_button_runs_vad_then_deletes",
+            passed: silenceDeletePassed,
+            fields: [
+                "outcome": .string(String(describing: silenceDeleteOutcome)),
+                "button_identifier": .string("button.waveform_vad_run.silence_cut_delete"),
+                "split_before": .bool(silenceDeleteSplitBefore),
+                "split_after": .bool(silenceCutSplitEnabled),
+                "auto_delete_before": .bool(silenceDeleteAutoDeleteBefore),
+                "vad_state_before_press": .string(silenceDeleteVADStateBefore),
+                "vad_state_after_press": .string(
+                    waveformSpeechRegionLoadState.accessibilityValue
+                ),
+                "removed_frame_count": .int(silenceDeleteRemovedFrames),
+                "total_frames_before": .int(silenceDeleteFramesBefore),
+                "total_frames_after": .int(silenceDeleteFramesAfter),
+                "video_clip_count_before": .int(silenceDeleteClipCountBefore),
+                "undo_delta": .int(subtitleEditHistory.undoCount - silenceDeleteUndoBefore)
+            ]
+        )
+        await captureBetaDeviceTestVisualSnapshot(
+            label: "silence_cut_delete_button_result",
+            configuration: configuration,
+            proofLogger: proofLogger,
+            skipsWhenEditorNotFrontSurface: true
+        )
+        // Put the timeline and both switches back so the cut-analysis stages
+        // below keep measuring the fixture rather than this delete.
+        if silenceDeletePassed {
+            _ = undoSubtitleEdit()
+        }
+        silenceCutSplitEnabled = silenceDeleteSplitBefore
+        silenceCutAutoDeleteEnabled = silenceDeleteAutoDeleteBefore
+        try? await Task.sleep(nanoseconds: 400_000_000)
+
         NotificationCenter.default.post(
             name: .betaDeviceTestVideoAnalysisTabRequested,
             object: nil,

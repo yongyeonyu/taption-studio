@@ -121,6 +121,10 @@ struct WaveformVADRunPopupView: View {
     let silenceCutAutoDeleteEnabled: Bool
     let silenceCutMinimumSeconds: Double
     let silenceCutSpeechGuardSeconds: Double
+    /// True from the press on 「무음 컷 삭제 시작」 until the delete (and any VAD
+    /// run it needed first) settles. Not derived from `loadState`, because the
+    /// apply that follows a VAD run outlives the loading state.
+    let silenceCutDeleteInProgress: Bool
     let clipAnalysisProgress: Double?
     let clipAnalysisProgressDetail: VideoClipAnalysisProgressDetail?
     let canStartSpeakerRecognition: Bool
@@ -167,6 +171,10 @@ struct WaveformVADRunPopupView: View {
     let onChangeSilenceCutAutoDelete: (Bool) -> Void
     let onChangeSilenceCutMinimumSeconds: (Double) -> Void
     let onChangeSilenceCutSpeechGuardSeconds: (Double) -> Void
+    /// The 컷 분석 tab's delete button: delete silence now, running VAD first
+    /// when there is no result yet. Deliberately not gated on
+    /// `silenceCutSplitEnabled` — the press turns the switch on itself.
+    let onStartSilenceCutDelete: () -> Void
     let onStartClipAnalysis: () -> Void
     let onStartSpeakerRecognition: () -> Void
     let onSetVADEnabled: (Bool) -> Void
@@ -230,6 +238,11 @@ struct WaveformVADRunPopupView: View {
         silenceCutAutoDeleteEnabled: Bool = false,
         silenceCutMinimumSeconds: Double = SilenceCutFramePolicy.defaultMinimumSilenceSeconds,
         silenceCutSpeechGuardSeconds: Double = SilenceCutFramePolicy.defaultSpeechGuardSeconds,
+        // Deliberately has no default. Every other parameter here does, which
+        // means an omitted one compiles and silently falls back — the same
+        // shape of bug that hid the restore chip in landscape edit mode
+        // (FEAT-027). This one is required so the canvas has to hand it over.
+        silenceCutDeleteInProgress: Bool,
         clipAnalysisProgress: Double? = nil,
         clipAnalysisProgressDetail: VideoClipAnalysisProgressDetail? = nil,
         canStartSpeakerRecognition: Bool = false,
@@ -266,6 +279,9 @@ struct WaveformVADRunPopupView: View {
         onChangeSilenceCutAutoDelete: @escaping (Bool) -> Void = { _ in },
         onChangeSilenceCutMinimumSeconds: @escaping (Double) -> Void = { _ in },
         onChangeSilenceCutSpeechGuardSeconds: @escaping (Double) -> Void = { _ in },
+        // Non-defaulted for the same reason as `silenceCutDeleteInProgress`: a
+        // no-op default would render a button that looks live and does nothing.
+        onStartSilenceCutDelete: @escaping () -> Void,
         onStartClipAnalysis: @escaping () -> Void = {},
         onStartSpeakerRecognition: @escaping () -> Void = {},
         onSetVADEnabled: @escaping (Bool) -> Void = { _ in },
@@ -308,6 +324,7 @@ struct WaveformVADRunPopupView: View {
         self.silenceCutAutoDeleteEnabled = silenceCutAutoDeleteEnabled
         self.silenceCutMinimumSeconds = silenceCutMinimumSeconds
         self.silenceCutSpeechGuardSeconds = silenceCutSpeechGuardSeconds
+        self.silenceCutDeleteInProgress = silenceCutDeleteInProgress
         self.clipAnalysisProgress = clipAnalysisProgress
         self.clipAnalysisProgressDetail = clipAnalysisProgressDetail
         self.canStartSpeakerRecognition = canStartSpeakerRecognition
@@ -341,6 +358,7 @@ struct WaveformVADRunPopupView: View {
         self.onChangeSilenceCutAutoDelete = onChangeSilenceCutAutoDelete
         self.onChangeSilenceCutMinimumSeconds = onChangeSilenceCutMinimumSeconds
         self.onChangeSilenceCutSpeechGuardSeconds = onChangeSilenceCutSpeechGuardSeconds
+        self.onStartSilenceCutDelete = onStartSilenceCutDelete
         self.onStartClipAnalysis = onStartClipAnalysis
         self.onStartSpeakerRecognition = onStartSpeakerRecognition
         self.onSetVADEnabled = onSetVADEnabled
@@ -385,6 +403,16 @@ struct WaveformVADRunPopupView: View {
     private var canStartVAD: Bool {
         !isBatchCaptionQueueMode && !isDocumentEditingBlocked
             && hasLoadedMedia && settings.waveformVADEnabled && !isLoading
+    }
+
+    /// The silence-cut delete needs media and a free run slot, but it does
+    /// *not* need a VAD result or the split switch: the press runs the former
+    /// and turns on the latter. `isAnyNonAudioRunActive` is what keeps it from
+    /// joining a VAD load or an Auto Caption run that is already under way.
+    private var canStartSilenceCutDelete: Bool {
+        !isBatchCaptionQueueMode && !isDocumentEditingBlocked
+            && hasLoadedMedia && !isAnyNonAudioRunActive
+            && !silenceCutDeleteInProgress
     }
 
     /// Anything the merged menu can start is currently running, so 정지 is live
@@ -1249,6 +1277,36 @@ struct WaveformVADRunPopupView: View {
             ) {
                 onChangeSilenceCutSplit(!silenceCutSplitEnabled)
             }
+            .disabled(isAnalyzing)
+            // The delete button sits directly under 무음 컷 분할 because it acts
+            // on the same cuts: the switch above decides whether silence is
+            // edited at all, and this press does it now instead of waiting for
+            // the next Auto Caption run. It is not disabled by that switch —
+            // pressing it turns the switch on.
+            VStack(alignment: .leading, spacing: 6) {
+                footerButton(
+                    title: uiText(
+                        silenceCutDeleteInProgress
+                            ? AppUIStrings.silenceCutDeleteRunningTitle
+                            : AppUIStrings.silenceCutDeleteStartButtonTitle
+                    ),
+                    systemImage: "scissors",
+                    accessibilityID: "button.waveform_vad_run.silence_cut_delete",
+                    isProminent: false,
+                    isEnabled: canStartSilenceCutDelete
+                ) {
+                    guard canStartSilenceCutDelete else { return }
+                    onStartSilenceCutDelete()
+                }
+                Text(uiText(AppUIStrings.silenceCutDeleteDetail))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.metadataFontSize,
+                        weight: .regular
+                    ))
+                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .disabled(isAnalyzing)
             tabDescription(
                 title: uiText(AppUIStrings.silenceCutAutoDeleteTitle),

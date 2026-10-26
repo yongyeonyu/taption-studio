@@ -1113,6 +1113,21 @@
       "sourceLine": 311
     },
     {
+      "variable": "literal_nleclipstripview_941_ecd687ee",
+      "source": "Restore hidden clip",
+      "eng": "Restore hidden clip",
+      "kor": "숨긴 클립 복원",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "sourceFile": "ios/Taption/UI/Release/NLEClipStripView.swift",
+      "sourceLine": 941
+    },
+    {
       "variable": "literal_playheadknobactionpopupview_33_d36b20e4",
       "source": "Frame {value1}",
       "eng": "Frame {value1}",

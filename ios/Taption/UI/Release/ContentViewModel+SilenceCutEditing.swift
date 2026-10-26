@@ -1,10 +1,202 @@
 import Foundation
 
+/// What a silence-cut apply actually did.
+///
+/// The apply used to answer yes/no, which was enough for its only callers:
+/// both were steps inside a larger run that reports its own status. The
+/// 컷 분석 tab's delete button is a standalone press, so it has to be able to
+/// tell "the timeline lost frames" from "there was nothing long enough to
+/// delete" — otherwise a press that changes nothing is indistinguishable from
+/// one that worked.
+nonisolated enum SilenceCutApplyOutcome: Equatable {
+    /// Frames were removed and the composition was rebuilt from them.
+    case applied(removedFrameCount: Int)
+    /// Frames were removed, but the composition could not be confirmed
+    /// ready, so playback would not match the clips yet.
+    case appliedWithoutComposition(removedFrameCount: Int)
+    /// VAD ran, but no silence met the current thresholds. No edit.
+    case nothingToDelete
+    /// 무음 컷 분할 is off, so nothing was attempted.
+    case featureDisabled
+    /// Stale document, missing VAD or existing transitions. No edit.
+    case refused
+}
+
+/// The 컷 분석 delete button's routing decision.
+///
+/// Extracted for the same reason `VADDisplayAnalysisPolicy` is: the decision
+/// "reuse the VAD result that is already here, or run one first" is the part
+/// that can be wrong, and it is worth testing without paying for a real VAD
+/// run. The apply that follows is the existing, already-tested path.
+nonisolated enum SilenceCutDeleteRoutingPolicy {
+    enum Step: Equatable {
+        /// A VAD result describing the current speech ranges is ready.
+        case applyNow
+        /// No usable result, so VAD has to run before anything can be deleted.
+        case runVADFirst
+    }
+
+    /// `count == speechRangeCount` is the same condition the apply itself
+    /// guards on. A result whose range count no longer matches the ranges the
+    /// app is holding is stale — a reload, a project swap or an audio
+    /// enhancement can leave one behind — and deleting from it would trim the
+    /// timeline at boundaries that no longer describe this media.
+    static func step(
+        loadState: WaveformSpeechRegionLoadState,
+        speechRangeCount: Int
+    ) -> Step {
+        guard case .loaded(_, let count, _) = loadState,
+              count > 0,
+              count == speechRangeCount else {
+            return .runVADFirst
+        }
+        return .applyNow
+    }
+}
+
 extension ContentViewModel {
     /// Runs only after an explicitly started VAD pass has completed. A stale
     /// planner result cannot mutate a newer media, speech or timeline revision.
-    func applySilenceCutEditsAfterVAD() async -> Bool {
-        guard silenceCutSplitEnabled else { return true }
+    ///
+    /// `autoDelete` overrides the saved auto-delete preference for this one
+    /// apply. The automatic post-VAD step passes nil so it keeps honouring the
+    /// switch; the 컷 분석 tab's delete button passes `true`, because the press
+    /// itself is the request to delete.
+    @discardableResult
+    func applySilenceCutEditsAfterVAD(autoDelete: Bool? = nil) async -> Bool {
+        switch await performSilenceCutApply(autoDelete: autoDelete) {
+        case .applied, .nothingToDelete, .featureDisabled:
+            return true
+        case .appliedWithoutComposition, .refused:
+            return false
+        }
+    }
+
+    /// The 컷 분석 tab's 「무음 컷 삭제 시작」 button.
+    ///
+    /// This is a fire-and-forget starter so the popup can stay open and watch
+    /// `silenceCutDeleteInProgress`; tests await the returned task through
+    /// `runSilenceCutDeleteFromCutAnalysis()` instead.
+    func startSilenceCutDeleteFromCutAnalysis() {
+        guard !silenceCutDeleteInProgress else { return }
+        Task { @MainActor [weak self] in
+            await self?.runSilenceCutDeleteFromCutAnalysis()
+        }
+    }
+
+    /// Deletes qualifying silence now, running VAD first when it has not run.
+    ///
+    /// The automatic post-VAD step has to stay silent when the user has not
+    /// asked for silence editing — it acts on the user's behalf. A press on
+    /// this button *is* that ask, so it makes the request true instead of
+    /// refusing it: 무음 컷 분할 is switched on (and reported as on, so the tab
+    /// keeps describing the timeline it now produced) and the delete follows.
+    @discardableResult
+    func runSilenceCutDeleteFromCutAnalysis() async -> SilenceCutApplyOutcome {
+        guard !silenceCutDeleteInProgress else { return .refused }
+        silenceCutDeleteInProgress = true
+        defer { silenceCutDeleteInProgress = false }
+
+        // Checked before anything is switched on: a press with no media must
+        // not leave the tab's settings changed behind it.
+        guard selectedVideoURL != nil || player?.currentItem?.asset != nil else {
+            statusMessage = AppUIStrings.waveformVADNeedsVideoMessage
+            EditorStatusEventCenter.post(AppUIStrings.waveformVADNeedsVideoMessage)
+            logAutomation("silence_cut_delete_refused", fields: [
+                "reason": .string("missing_media"),
+                "status": .string("refused")
+            ])
+            return .refused
+        }
+
+        if !silenceCutSplitEnabled {
+            updateSilenceCutSplitEnabled(true)
+        }
+
+        // VAD is this button's input, not a chore the user has to satisfy
+        // first. A matching result lets the delete start immediately;
+        // otherwise run one and wait for exactly that request to terminate,
+        // the same handoff the combined Auto Caption run uses for its VAD
+        // stage. Both waits are request-qualified, so a late result from an
+        // older request cannot advance this press.
+        if SilenceCutDeleteRoutingPolicy.step(
+            loadState: waveformSpeechRegionLoadState,
+            speechRangeCount: waveformSpeechRanges.count
+        ) == .runVADFirst {
+            guard await runVADForSilenceCutDelete() else { return .refused }
+        }
+        let outcome = await performSilenceCutApply(autoDelete: true)
+        reportSilenceCutDeleteOutcome(outcome)
+        return outcome
+    }
+
+    private func runVADForSilenceCutDelete() async -> Bool {
+        // VAD has its own switch and the delete cannot run without it, so the
+        // press turns it on rather than failing silently. This is the same
+        // coupling the two silence-cut toggles already apply in the popup.
+        if !editorInterfaceSettings.waveformVADEnabled {
+            applyEditorInterfaceSettings(
+                editorInterfaceSettings.updatingWaveformVADEnabled(true)
+            )
+        }
+        startManualWaveformSpeechRegionDetection(reason: .recognitionPreflight)
+        guard case .loading = waveformSpeechRegionLoadState else {
+            logAutomation("silence_cut_delete_refused", fields: [
+                "reason": .string("vad_did_not_start"),
+                "status": .string("refused")
+            ])
+            return false
+        }
+        let requestID = waveformSpeechRegionSession.requestID
+        if let deferredTask = waveformSpeechRegionSession.deferredStartTask {
+            await deferredTask.value
+        }
+        guard !Task.isCancelled,
+              let terminalTask = waveformSpeechRegionSession.terminalTask else {
+            return false
+        }
+        let terminalRequestID = await terminalTask.value
+        guard !Task.isCancelled, terminalRequestID == requestID else {
+            logAutomation("silence_cut_delete_refused", fields: [
+                "reason": .string("vad_request_superseded"),
+                "status": .string("refused")
+            ])
+            return false
+        }
+        guard case .loaded(_, let count, _) = waveformSpeechRegionLoadState,
+              count > 0 else {
+            // An empty or cancelled VAD pass is not an error the user caused;
+            // the delete simply has nothing to work from.
+            logAutomation("silence_cut_delete_refused", fields: [
+                "reason": .string("vad_empty_or_cancelled"),
+                "status": .string("refused")
+            ])
+            return false
+        }
+        return true
+    }
+
+    private func reportSilenceCutDeleteOutcome(_ outcome: SilenceCutApplyOutcome) {
+        let message: String?
+        switch outcome {
+        case .applied:
+            message = nil
+        case .appliedWithoutComposition:
+            message = AppUIStrings.silenceCutDeleteFailedMessage
+        case .nothingToDelete:
+            message = AppUIStrings.silenceCutDeleteNoSilenceMessage
+        case .featureDisabled, .refused:
+            message = AppUIStrings.silenceCutDeleteFailedMessage
+        }
+        guard let message else { return }
+        statusMessage = message
+        EditorStatusEventCenter.post(message)
+    }
+
+    private func performSilenceCutApply(
+        autoDelete: Bool?
+    ) async -> SilenceCutApplyOutcome {
+        guard silenceCutSplitEnabled else { return .featureDisabled }
         guard case .loaded(_, let count, _) = waveformSpeechRegionLoadState,
               count == waveformSpeechRanges.count,
               count > 0,
@@ -14,7 +206,7 @@ extension ContentViewModel {
                 "reason": .string("missing_vad_or_transitions"),
                 "status": .string("refused")
             ])
-            return false
+            return .refused
         }
         let totalFrames = videoState.totalFrames
         let fps = nleTimelinePrimaryFPS
@@ -29,9 +221,9 @@ extension ContentViewModel {
             logAutomation("silence_cut_apply_completed", fields: [
                 "range_count": .int(0), "status": .string("no_qualifying_silence")
             ])
-            return true
+            return .nothingToDelete
         }
-        let requestedDelete = silenceCutAutoDeleteEnabled
+        let requestedDelete = autoDelete ?? silenceCutAutoDeleteEnabled
         let sourceRevision = metadataRequestID
         let timelineRevision = nleTimelineClipsRevision
         let vadRevision = waveformSpeechRangesRevision
@@ -59,7 +251,7 @@ extension ContentViewModel {
                 "error_type": .string(String(reflecting: type(of: error))),
                 "status": .string("refused")
             ])
-            return false
+            return .refused
         }
         guard !Task.isCancelled,
               metadataRequestID == sourceRevision,
@@ -74,7 +266,7 @@ extension ContentViewModel {
                 "reason": .string("stale_document_or_invalid_mapping"),
                 "status": .string("refused")
             ])
-            return false
+            return .refused
         }
         let beforeTimeline = currentNLETimelineEditSnapshot()
         let beforeSubtitles = subtitles
@@ -153,5 +345,7 @@ extension ContentViewModel {
             "status": .string(compositionReady ? "ok" : "composition_not_ready")
         ])
         return compositionReady
+            ? .applied(removedFrameCount: plan.removedFrameCount)
+            : .appliedWithoutComposition(removedFrameCount: plan.removedFrameCount)
     }
 }

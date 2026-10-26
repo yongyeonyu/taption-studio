@@ -1622,6 +1622,7 @@ extension EditorCanvasView {
                     silenceCutAutoDeleteEnabled: silenceCutAutoDeleteEnabled,
                     silenceCutMinimumSeconds: silenceCutMinimumSeconds,
                     silenceCutSpeechGuardSeconds: silenceCutSpeechGuardSeconds,
+                    silenceCutDeleteInProgress: silenceCutDeleteInProgress,
                     clipAnalysisProgress: clipAnalysisProgress,
                     clipAnalysisProgressDetail: clipAnalysisProgressDetail,
                     canStartSpeakerRecognition: isVideoLoaded && timelineSubtitles.contains {
@@ -1755,6 +1756,11 @@ extension EditorCanvasView {
                     },
                     onChangeSilenceCutMinimumSeconds: onChangeSilenceCutMinimumSeconds,
                     onChangeSilenceCutSpeechGuardSeconds: onChangeSilenceCutSpeechGuardSeconds,
+                    // The press is the request, so the model makes it true
+                    // instead of asking the user to flip 무음 컷 분할 first.
+                    // The popup stays open: the button's own title reports the
+                    // delete, and the timeline is visible behind it.
+                    onStartSilenceCutDelete: onStartSilenceCutDelete,
                     onStartClipAnalysis: {
                         guard !isBatchCaptionQueueMode, !isDocumentEditingBlocked else { return }
                         // Background run (owner): start analysis, close the popup so

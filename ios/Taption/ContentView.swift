@@ -2507,6 +2507,7 @@ struct ContentView: View {
             silenceCutAutoDeleteEnabled: model.silenceCutAutoDeleteEnabled,
             silenceCutMinimumSeconds: model.silenceCutMinimumSeconds,
             silenceCutSpeechGuardSeconds: model.silenceCutSpeechGuardSeconds,
+            silenceCutDeleteInProgress: model.silenceCutDeleteInProgress,
             subtitleAutoSnapToCutEnabled: model.subtitleAutoSnapToCutEnabled,
             clipAnalysisProgress: model.clipAnalysisProgress,
             clipAnalysisProgressDetail: model.clipAnalysisProgressDetail,
@@ -2534,6 +2535,11 @@ struct ContentView: View {
             onChangeSilenceCutSpeechGuardSeconds: { seconds in
                 guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.updateSilenceCutSpeechGuardSeconds(seconds)
+            },
+            onStartSilenceCutDelete: {
+                guard !batchCaptionQueue.isPanelVisible
+                    && !batchCaptionQueue.isForegroundDocumentLocked else { return }
+                model.startSilenceCutDeleteFromCutAnalysis()
             },
             onChangeSubtitleAutoSnapToCut: { enabled in
                 guard !batchCaptionQueue.isForegroundDocumentLocked else { return }

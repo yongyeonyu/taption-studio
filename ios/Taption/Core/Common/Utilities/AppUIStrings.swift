@@ -502,6 +502,13 @@ enum AppUIStrings {
     static let silenceCutAutoDeleteTitle = "Auto-Delete Silence Cuts"
     static let silenceCutAutoDeleteDetail = "Also turns on Split Silence. Removes qualifying silence from the edited timeline before Auto Caption, then runs Video Cut Analysis."
     static let silenceCutApplyFailedMessage = "Silence cuts could not be applied. Auto Caption was stopped to protect the edited timeline."
+    /// The 컷 분석 tab's explicit delete button. Unlike Auto-Delete above, which
+    /// waits for the next Auto Caption run, this deletes right now.
+    static let silenceCutDeleteStartButtonTitle = "Start Silence Cut Delete"
+    static let silenceCutDeleteDetail = "Deletes qualifying silence from the edited timeline right now. Runs speech detection first when it has not run yet."
+    static let silenceCutDeleteRunningTitle = "Deleting Silence…"
+    static let silenceCutDeleteFailedMessage = "Silence cuts could not be deleted."
+    static let silenceCutDeleteNoSilenceMessage = "No silence is long enough to delete with the current settings."
     static let cutAnalysisSectionDetail = "Independently of speech VAD, finds scene changes with 1-frame precision and splits clips."
     static let cutAnalysisExternalPowerRequiredMessage =
         "Connect this device to a charger before starting Cut Analysis."

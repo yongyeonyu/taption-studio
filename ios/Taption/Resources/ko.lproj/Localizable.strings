@@ -5122,6 +5122,8 @@
 "Selected clip, drag left or right to reorder" = "선택한 클립, 왼쪽이나 오른쪽으로 드래그해 순서 변경";
 "literal_nleclipstripview_311_b9a4a76e" = "클립, 왼쪽이나 오른쪽으로 드래그해 순서 변경";
 "Clip, drag left or right to reorder" = "클립, 왼쪽이나 오른쪽으로 드래그해 순서 변경";
+"literal_nleclipstripview_941_ecd687ee" = "숨긴 클립 복원";
+"Restore hidden clip" = "숨긴 클립 복원";
 "literal_playheadknobactionpopupview_33_d36b20e4" = "프레임 {value1}";
 "Frame {value1}" = "프레임 {value1}";
 "literal_segmenttimelineblockview_282_9182cd9f" = "무음 세그먼트";
@@ -5796,6 +5798,16 @@
 "Also turns on Split Silence. Removes qualifying silence from the edited timeline before Auto Caption, then runs Video Cut Analysis." = "무음 컷 분할이 함께 켜집니다. 자동 자막 전에 편집 타임라인에서 해당 무음을 삭제한 뒤 영상 컷 분석을 진행합니다.";
 "silenceCutApplyFailedMessage" = "무음 컷을 적용하지 못했습니다. 편집 타임라인을 보호하기 위해 자동 자막을 중단했습니다.";
 "Silence cuts could not be applied. Auto Caption was stopped to protect the edited timeline." = "무음 컷을 적용하지 못했습니다. 편집 타임라인을 보호하기 위해 자동 자막을 중단했습니다.";
+"silenceCutDeleteStartButtonTitle" = "무음 컷 삭제 시작";
+"Start Silence Cut Delete" = "무음 컷 삭제 시작";
+"silenceCutDeleteDetail" = "편집 타임라인에서 해당 무음을 지금 삭제합니다. 음성 구간 검출(VAD)이 아직 없다면 먼저 실행한 뒤 삭제합니다.";
+"Deletes qualifying silence from the edited timeline right now. Runs speech detection first when it has not run yet." = "편집 타임라인에서 해당 무음을 지금 삭제합니다. 음성 구간 검출(VAD)이 아직 없다면 먼저 실행한 뒤 삭제합니다.";
+"silenceCutDeleteRunningTitle" = "무음 삭제 중…";
+"Deleting Silence…" = "무음 삭제 중…";
+"silenceCutDeleteFailedMessage" = "무음 컷을 삭제하지 못했습니다.";
+"Silence cuts could not be deleted." = "무음 컷을 삭제하지 못했습니다.";
+"silenceCutDeleteNoSilenceMessage" = "현재 설정 기준으로 삭제할 만큼 긴 무음이 없습니다.";
+"No silence is long enough to delete with the current settings." = "현재 설정 기준으로 삭제할 만큼 긴 무음이 없습니다.";
 "cutAnalysisStartButtonTitle" = "컷 분석 시작";
 "Start Cut Analysis" = "컷 분석 시작";
 "cutAnalysisSubtitleAutoSnapOffDetail" = "컷 경계에서 자막 타이밍을 변경하지 않습니다.";

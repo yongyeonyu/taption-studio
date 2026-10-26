@@ -217,6 +217,10 @@ struct EditorCanvasView: View {
     var silenceCutAutoDeleteEnabled: Bool = false
     var silenceCutMinimumSeconds: Double = SilenceCutFramePolicy.defaultMinimumSilenceSeconds
     var silenceCutSpeechGuardSeconds: Double = SilenceCutFramePolicy.defaultSpeechGuardSeconds
+    /// Non-defaulted on purpose: this canvas has exactly one construction site,
+    /// and a defaulted flag would let that site omit it and ship a delete
+    /// button that never disables itself.
+    let silenceCutDeleteInProgress: Bool
     let subtitleAutoSnapToCutEnabled: Bool
     let clipAnalysisProgress: Double?
     let clipAnalysisProgressDetail: VideoClipAnalysisProgressDetail?
@@ -227,6 +231,9 @@ struct EditorCanvasView: View {
     var onChangeSilenceCutAutoDelete: (Bool) -> Void = { _ in }
     var onChangeSilenceCutMinimumSeconds: (Double) -> Void = { _ in }
     var onChangeSilenceCutSpeechGuardSeconds: (Double) -> Void = { _ in }
+    /// Non-defaulted for the same reason as `silenceCutDeleteInProgress`: a
+    /// no-op default would render a button that looks live and does nothing.
+    let onStartSilenceCutDelete: () -> Void
     let onChangeSubtitleAutoSnapToCut: (Bool) -> Void
     let onResetNLETimelineForFreshVAD: () -> Void
     let onStartSpeakerDiarization: () -> Void

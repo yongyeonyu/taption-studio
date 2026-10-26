@@ -629,6 +629,12 @@ final class ContentViewModel: ObservableObject {
     @Published var silenceCutAutoDeleteEnabled: Bool = ClipAnalysisSettingsStore.loadSilenceCutAutoDeleteEnabled()
     @Published var silenceCutMinimumSeconds: Double = ClipAnalysisSettingsStore.loadSilenceCutMinimumSeconds()
     @Published var silenceCutSpeechGuardSeconds: Double = ClipAnalysisSettingsStore.loadSilenceCutSpeechGuardSeconds()
+    /// True while the 컷 분석 tab's 「무음 컷 삭제 시작」 press is working, which
+    /// includes the VAD run it may have to do first. The button stays disabled
+    /// for the whole span so a second press cannot stack a second delete on
+    /// top of the first one's revision guards. Written only by
+    /// `ContentViewModel+SilenceCutEditing`.
+    @Published var silenceCutDeleteInProgress = false
     /// 0…1 progress of an in-flight clip analysis, or nil when idle (drives the
     /// analysis progress bar, mirroring auto-subtitle recognition).
     @Published var clipAnalysisProgress: Double?
