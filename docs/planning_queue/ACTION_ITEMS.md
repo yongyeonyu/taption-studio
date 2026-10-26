@@ -858,14 +858,55 @@ unless the owner explicitly changes priority. Every new feature must first satis
   and the edit engine is reached from 6 `NLESingleVideoTrackEditor.apply` call
   sites. The engine, the document and undo keep reading the stored clips; only
   drawing, the strip, the canvas and the composition switch.
-- What is still missing before 4c: the drawn clips have to become what the editor
-  draws and what the composition plays, while the stored clips stay what the
-  engine, the document and undo see. That switch is the remaining piece and it is
-  the one that needs a device pass. It has to land *before* the delete switch, not
-  after: with `markDeleted` issued and the stored clips still being drawn, pressing
-  delete would leave the clip on screen and read as a bug. Nothing produces a
-  tombstone yet, so every projection is currently the identity, and
-  `aTimelineWithNoDeletesHasExactlyTheStoredLength` pins that the identity is
+- Step 4b-iii, switching the editor to the drawn timeline, landed in part on
+  2026-10-26 (part a: the clip, envelope and composition path). Three
+  measurements each shrank the "narrow edit" further, and the third is decisive:
+  - `nleTimelineClips` is read at 2012 sites and written at 32, so handing drawn
+    coordinates to every consumer is not a slice. The seams that matter are
+    narrow — one `EditorCanvasView` construction, one clip strip, two viewport
+    canvases, 6 `NLESingleVideoTrackEditor.apply` sites — but they are not the
+    whole problem.
+  - The drawn *length* cannot be served from one place either. The canvas extent
+    reaches the editor as `timelineSnapshot.timelineTotalFrames`, which
+    `buildTimelineCache` derives from `canvasVideoState.totalFrames` — the video
+    envelope, not the clips. `editableTimelineTotalFrames` is then a `max` of
+    three domains (`timelineTotalFrames`, `videoState.totalFrames`,
+    `nleTimelineTotalFrames`), so shortening one of them does not shorten the
+    timeline; the envelope has to move first.
+  - `nleTimelineTotalFrames` is read by drawing (`+NLECompositionRebuild`,
+    `+NLEWaveform`) **and** by persistence (`+FCPXMLSave`). One property cannot
+    answer "how long is the drawn timeline" for one caller and "how long is the
+    stored timeline" for the other, so the two totals have to be split explicitly
+    before either is switched — otherwise an export silently truncates a hidden
+    clip.
+  So the switch is all-or-nothing across clips, length, composition and the video
+  envelope, and it needs a device pass. It must still land *before* the delete
+  switch: issuing `markDeleted` while the stored clips are drawn would leave the
+  deleted clip on screen.
+  What part (a) changed, each edit the identity while nothing is deleted:
+  `refreshNLETimelinePresentation` builds the video envelope from the drawn clips
+  and the drawn length — it is the one place an NLE edit sets `videoState`, so it
+  is where a hidden clip stops counting; `scheduleNLEMultisourcePlayerRebuild`
+  builds the playback composition from the drawn clips, because a composition
+  built from the stored ones would keep the hole and playback would freeze on it;
+  and `ContentView` hands the drawn clips to the one `EditorCanvasView`
+  construction. The canvas extent needs no edit of its own: `TimelineCache` is
+  built from `canvasVideoState.totalFrames`, so it follows the envelope once the
+  envelope moves.
+  Still on the stored timeline: the waveform (`+NLEWaveform`), the subtitle
+  domain (the open decision below), and `+FCPXMLSave`, which must keep reading the
+  stored extent — which is why there are now two totals rather than one property
+  asked to mean two things.
+  Evidence for "identity": the full `TaptionTests` run (8133 tests) failed 17,
+  none of them NLE. Eight of those fail on `HEAD` as well — same suites, same 221
+  tests, same 7 Swift Testing failures plus the XCTest orientation one — and the
+  other ten pass under that lighter load on *both* trees, so they are
+  load-sensitive rather than caused by the switch.
+- What is still missing before 4c: the rest of step 4b-iii (the waveform and the
+  subtitle domain), a device pass over part (a), plus the open decision on
+  whether a hidden clip's subtitles and speech ranges are deleted with it.
+  Nothing produces a tombstone yet, so every projection is currently the identity,
+  and `aTimelineWithNoDeletesHasExactlyTheStoredLength` pins that the identity is
   exact at 23.976, 24, 25, 29.97, 30, 59.94 and 60fps — the editor derives the
   timeline length from `displayFrameCount`, so a frame-rate round trip that
   landed one frame off would have reshaped every non-integer-fps project the day

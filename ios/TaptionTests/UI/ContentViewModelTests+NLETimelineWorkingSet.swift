@@ -97,6 +97,52 @@ extension ContentViewModelTests {
         #expect(model.nleTimelineDrawnTotalFrames == 180)
         #expect(model.nleTimelineDrawnClips == visible)
     }
+    /// The video envelope is the pivot of the whole switch. `videoState` is what
+    /// the canvas measures the timeline by, and `editableTimelineTotalFrames` is a
+    /// `max` over it, so an envelope built from the stored clips would keep the
+    /// hole's width on screen no matter what the drawing code did.
+    @Test func aHiddenClipLeavesTheVideoEnvelope() {
+        let model = ContentViewModel()
+        model.nleTimelineClips = [
+            workingSetClip("a", 0, 60, order: 0),
+            workingSetClip("b", 60, 120, order: 1, deleted: true),
+            workingSetClip("c", 120, 180, order: 2)
+        ]
+        model.refreshNLETimelinePresentation(
+            focusFrame: 0,
+            sourceName: "test",
+            resolution: CGSize(width: 1_920, height: 1_080),
+            details: .empty,
+            sourceTimecode: nil
+        )
+
+        #expect(model.videoState.totalFrames == 120)
+        #expect(model.videoState.duration == FrameClockSync.time(for: 120, fps: 30))
+        // The stored timeline still holds all three clips and its own length.
+        #expect(model.nleTimelineClips.count == 3)
+        #expect(model.nleTimelineTotalFrames == 180)
+    }
+
+    /// The identity half of the same rule: with nothing deleted the envelope is
+    /// the number it has always been, so the switch cannot reshape an existing
+    /// project.
+    @Test func aProjectWithoutDeletesKeepsItsVideoEnvelope() {
+        let model = ContentViewModel()
+        model.nleTimelineClips = [
+            workingSetClip("a", 0, 60, order: 0),
+            workingSetClip("b", 60, 180, order: 1)
+        ]
+        model.refreshNLETimelinePresentation(
+            focusFrame: 0,
+            sourceName: "test",
+            resolution: CGSize(width: 1_920, height: 1_080),
+            details: .empty,
+            sourceTimecode: nil
+        )
+
+        #expect(model.videoState.totalFrames == 180)
+        #expect(model.videoState.totalFrames == model.nleTimelineTotalFrames)
+    }
 }
 
 private func workingSetClip(

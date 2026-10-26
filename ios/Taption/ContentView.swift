@@ -2173,7 +2173,11 @@ struct ContentView: View {
             activeSubtitleSegment = canonicalActiveSubtitleSegment
             activeSubtitleText = canonicalActiveSubtitleText
         }
-        let presentedNLEClips = subtitleTimingPreview?.clips ?? model.nleTimelineClips
+        // The drawn clips, not the stored ones (FEAT-027). Everything this canvas
+        // draws — the clip strip, the viewport, the transition projection — is on
+        // the drawn timeline, where a hidden clip takes no width. Identical to the
+        // stored clips while nothing is deleted.
+        let presentedNLEClips = subtitleTimingPreview?.clips ?? model.nleTimelineDrawnClips
         let presentedWaveformSpeechRanges = subtitleTimingPreview?.speechRanges
             ?? model.waveformSpeechRanges
         let presentedCutBoundaryCandidates = subtitleTimingPreview?.cutBoundaryCandidates

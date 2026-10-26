@@ -94,7 +94,12 @@ extension ContentViewModel {
         forcesEditedQueueComposition: Bool = false,
         forcesProjectComposition: Bool = false
     ) {
-        let clips = nleTimelineClips
+        // The drawn clips, not the stored ones (FEAT-027). The composition is
+        // what plays, and a hidden clip must not play. Building it from the
+        // stored clips would leave the hole in the composition and playback
+        // would freeze on it. Identical to the stored clips while nothing is
+        // deleted.
+        let clips = nleTimelineDrawnClips
         let fillerState = timelineFillerState
         let minimumTimelineFrames = nlePlaybackMinimumTimelineFrames()
         guard !clips.isEmpty,

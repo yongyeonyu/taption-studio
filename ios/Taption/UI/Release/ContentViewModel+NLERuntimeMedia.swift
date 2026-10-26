@@ -11,9 +11,15 @@ extension ContentViewModel {
         sourceTimecode: VideoSourceTimecode?,
         cutCandidatesOverride: TimelineCutBoundaryCandidateStore? = nil
     ) {
-        let canonicalTotalFrames = nleTimelineClips.map(\.timelineEndFrame).max() ?? 0
+        // The envelope follows the drawn timeline (FEAT-027). This is the one
+        // place an NLE edit sets `videoState`, so this is where a hidden clip
+        // stops counting: its frames are stored but not drawn, and an envelope
+        // built from the stored clips would keep the hole's width on screen.
+        // Identical to the stored extent while nothing is deleted.
+        let drawnClips = nleTimelineDrawnClips
+        let canonicalTotalFrames = nleTimelineDrawnTotalFrames
         let transitionTotalFrames = NLEClipTransitionEngineAdapter.projection(
-            clips: nleTimelineClips,
+            clips: drawnClips,
             transitions: nleClipTransitions
         ).totalFrames
         let mediaTotalFrames = nleClipTransitions.isEmpty
@@ -30,13 +36,13 @@ extension ContentViewModel {
             totalFrames: totalFrames,
             fps: fps,
             resolution: resolution,
-            sourceName: nleTimelineClips.count > 1 ? "\(nleTimelineClips.count) clips" : sourceName,
+            sourceName: drawnClips.count > 1 ? "\(drawnClips.count) clips" : sourceName,
             details: details,
             sourceTimecode: sourceTimecode
         )
         timelineCutBoundaryCandidates = cutCandidatesOverride
             ?? TimelineCutBoundaryCandidateStore.projectMetadata(
-            clips: nleTimelineClips,
+            clips: drawnClips,
             cutBoundaries: [],
             totalFrames: totalFrames
         )
