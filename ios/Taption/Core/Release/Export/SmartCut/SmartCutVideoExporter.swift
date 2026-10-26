@@ -126,6 +126,19 @@ nonisolated enum SmartCutVideoExporter {
         } catch {
             throw SmartCutVideoExportError.writerFailed(error.localizedDescription)
         }
+        // Every way out of this function except a completed file must cancel the
+        // writer and delete its output. Stated once, here, so a throw added later
+        // cannot forget it — the `startWriting` branch used to, and the leftover
+        // file then tripped the "output already exists" guard on every retry.
+        // The guard above runs before this point, so a file that was already
+        // there is never deleted by us.
+        var wroteCompleteFile = false
+        defer {
+            if !wroteCompleteFile {
+                writer.cancelWriting()
+                try? FileManager.default.removeItem(at: request.outputURL)
+            }
+        }
 
         let reference = sources.reference
         let outputDuration = request.segments.map(\.outputEnd).max() ?? .zero
@@ -232,32 +245,21 @@ nonisolated enum SmartCutVideoExporter {
         }
 
         guard writer.startWriting() else {
-            // `startWriting` can fail after the output file already exists, and
-            // this path used to throw without cleaning up. A leftover file then
-            // trips the "output already exists" guard above on every later
-            // attempt, so one failed export poisons that path for good. The
-            // interleave failure path below always cleaned up; this one must too.
-            // Read `error` before cancelling, which resets the writer's state.
-            let reason = writer.error?.localizedDescription ?? "startWriting failed"
-            writer.cancelWriting()
-            try? FileManager.default.removeItem(at: request.outputURL)
-            throw SmartCutVideoExportError.writerFailed(reason)
+            // Read `error` before returning: the deferred cleanup cancels the
+            // writer, which resets its state.
+            throw SmartCutVideoExportError.writerFailed(
+                writer.error?.localizedDescription ?? "startWriting failed"
+            )
         }
         writer.startSession(atSourceTime: .zero)
 
-        do {
-            try await interleave(
-                feeds: feeds,
-                writer: writer,
-                totalVideoFrames: max(1, plan.totalFrameCount),
-                videoFeed: videoFeed,
-                reportProgress: reportProgress
-            )
-        } catch {
-            writer.cancelWriting()
-            try? FileManager.default.removeItem(at: request.outputURL)
-            throw error
-        }
+        try await interleave(
+            feeds: feeds,
+            writer: writer,
+            totalVideoFrames: max(1, plan.totalFrameCount),
+            videoFeed: videoFeed,
+            reportProgress: reportProgress
+        )
 
         // Present exactly the requested timeline. Without this the edit ends
         // at the last copied frame's own source duration, which a 600-tick
@@ -267,11 +269,11 @@ nonisolated enum SmartCutVideoExporter {
             writer.finishWriting { continuation.resume() }
         }
         guard writer.status == .completed else {
-            try? FileManager.default.removeItem(at: request.outputURL)
             throw SmartCutVideoExportError.writerFailed(
                 writer.error?.localizedDescription ?? "finishWriting status \(writer.status.rawValue)"
             )
         }
+        wroteCompleteFile = true
         await reportProgress(1)
         return diagnostics
     }
@@ -338,6 +340,34 @@ nonisolated struct SmartCutSampleTable: Sendable {
     var presentationTimes: [CMTime] = []
     var decodeTimes: [CMTime] = []
     var isSync: [Bool] = []
+    /// The same presentation times in ascending order, filled once after the
+    /// sample walk. `presentationTimes` is in DECODE order, so it is not sorted
+    /// when the source has B-frames — which is why counting the frames inside a
+    /// display window cannot binary-search it. Empty means "not built"; every
+    /// reader then falls back to a scan, so a table assembled by hand stays
+    /// correct instead of silently answering zero.
+    var sortedPresentationTimes: [CMTime] = []
+
+    /// How many frames are presented inside `[lower, upper)`.
+    func presentedCount(from lower: CMTime, to upper: CMTime) -> Int {
+        guard sortedPresentationTimes.count == presentationTimes.count,
+              !sortedPresentationTimes.isEmpty else {
+            return presentationTimes.reduce(0) { $0 + ($1 >= lower && $1 < upper ? 1 : 0) }
+        }
+        return Self.firstIndex(atLeast: upper, in: sortedPresentationTimes)
+            - Self.firstIndex(atLeast: lower, in: sortedPresentationTimes)
+    }
+
+    /// First position whose value is not less than `value`.
+    private static func firstIndex(atLeast value: CMTime, in sorted: [CMTime]) -> Int {
+        var low = 0
+        var high = sorted.count
+        while low < high {
+            let middle = low + (high - low) / 2
+            if CMTimeCompare(sorted[middle], value) < 0 { low = middle + 1 } else { high = middle }
+        }
+        return low
+    }
 }
 
 nonisolated struct SmartCutVideoSource: @unchecked Sendable {
@@ -382,6 +412,14 @@ nonisolated struct SmartCutSourceCatalog: @unchecked Sendable {
     }
 
     static func load(_ assets: [AVAsset]) async throws -> SmartCutSourceCatalog {
+        // `reference` below and the code after it both index `sources[0]`, which
+        // traps on an empty list. `export` already rejects zero segments before
+        // reaching here, so this is not a reachable crash today — it is the
+        // contract of `load` itself, which is `public`-ish to any future caller
+        // and the only way to build a catalog.
+        guard !assets.isEmpty else {
+            throw SmartCutVideoExportError.incompatibleSources("no_segments")
+        }
         var sources: [SmartCutVideoSource] = []
         var indexBySegment: [Int] = []
         for asset in assets {
@@ -523,6 +561,11 @@ nonisolated struct SmartCutSourceCatalog: @unchecked Sendable {
         guard reader.status == .completed else {
             throw SmartCutVideoExportError.readerFailed(reader.error?.localizedDescription ?? "sample walk")
         }
+        // Built here, once: `copyRange` asks for a presented-frame count per
+        // segment, and scanning the whole table each time was O(samples ×
+        // segments). `presentationTimes` is in decode order, so this sort is the
+        // only way to answer that question in logarithmic time.
+        table.sortedPresentationTimes = table.presentationTimes.sorted { CMTimeCompare($0, $1) < 0 }
         return table
     }
 }
@@ -592,13 +635,16 @@ nonisolated enum SmartCutPlanner {
             let included = table.presentationTimes.indices.filter {
                 table.presentationTimes[$0] >= lower && table.presentationTimes[$0] < upper
             }
-            guard let firstPTS = included.map({ table.presentationTimes[$0] }).min() else {
+            // Mapped once: the same list answers both the first frame and the
+            // sorted times the units need, and it used to be mapped twice.
+            let includedPTS = included.map { table.presentationTimes[$0] }
+            guard let firstPTS = includedPTS.min() else {
                 plan.fallbackReasons.append("segment\(segmentIndex):empty")
                 continue
             }
             plan.firstFrameTimeBySegment[segmentIndex] = firstPTS
             let shift = segment.outputStart - firstPTS
-            let includedTimes = included.map { table.presentationTimes[$0] }.sorted()
+            let includedTimes = includedPTS.sorted()
 
             func encodeUnit(_ times: [CMTime]) -> SmartCutUnit? {
                 times.isEmpty ? nil : SmartCutUnit(
@@ -687,9 +733,7 @@ nonisolated enum SmartCutPlanner {
             guard pts >= lower, pts < upper else { return nil }
             if i > first, table.decodeTimes[i] <= table.decodeTimes[i - 1] { return nil }
         }
-        let displayedCount = table.presentationTimes.reduce(0) { count, pts in
-            count + (pts >= lower && pts < upper ? 1 : 0)
-        }
+        let displayedCount = table.presentedCount(from: lower, to: upper)
         guard displayedCount == end - first else { return nil }
         return first..<end
     }

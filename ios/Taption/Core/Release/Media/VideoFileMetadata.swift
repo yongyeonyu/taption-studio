@@ -429,7 +429,10 @@ nonisolated struct VideoFileMetadata: Equatable {
 
         let videoTrackLoaded = try? await videoTrack.load(.estimatedDataRate, .formatDescriptions)
         let estimatedBitRate = videoTrackLoaded?.0 ?? 0
-        if estimatedBitRate > 0 {
+        // `isFinite` is not redundant with `> 0`: NaN fails the comparison but
+        // +infinity passes it, and `Int(infinity.rounded())` traps. A track that
+        // reports an unbounded rate would crash the metadata panel.
+        if estimatedBitRate.isFinite, estimatedBitRate > 0 {
             details.bitrate = Int(estimatedBitRate.rounded())
         }
 
@@ -529,7 +532,10 @@ nonisolated struct VideoFileMetadata: Equatable {
         }
 
         let estimatedAudioBitrate = audioTrackLoaded?.1 ?? 0
-        let bitrate = estimatedAudioBitrate > 0 ? Int(estimatedAudioBitrate.rounded()) : nil
+        // Same trap as the video rate above: `> 0` lets +infinity through.
+        let bitrate = estimatedAudioBitrate.isFinite && estimatedAudioBitrate > 0
+            ? Int(estimatedAudioBitrate.rounded())
+            : nil
 
         var parts = ["\(tracks.count) track\(tracks.count == 1 ? "" : "s")"]
         if let formatText, !formatText.isEmpty {

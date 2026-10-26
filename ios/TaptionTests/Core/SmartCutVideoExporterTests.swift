@@ -417,6 +417,38 @@ struct SmartCutVideoExporterTests {
         }
     }
 
+    /// The call site builds segments from `zip(ranges, resolvedAssets)` and never
+    /// checks the result, so "the timeline had nothing left" arrives here as an
+    /// empty request. `export` already reported that as `.noSegments`; this pins
+    /// it, and pins the catalog's own contract — `reference` indexes `sources[0]`,
+    /// so `load` must reject an empty list instead of trapping.
+    @Test func anEmptyRequestIsReportedInsteadOfTrapping() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SmartCutEmpty-\(UUID())")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let outputURL = directory.appendingPathComponent("empty.mov")
+
+        do {
+            _ = try await SmartCutVideoExporter.export(request: .init(
+                segments: [], cues: [], subtitleLanguageCode: "und", outputURL: outputURL
+            ), reportProgress: { _ in })
+            Issue.record("An export with no segments must be rejected")
+        } catch {
+            #expect(error as? SmartCutVideoExportError == .noSegments)
+        }
+        #expect(!FileManager.default.fileExists(atPath: outputURL.path))
+
+        // The catalog is what would trap, so pin its contract directly. `load` is
+        // the only way to build one, which is what makes the guard sufficient.
+        do {
+            _ = try await SmartCutSourceCatalog.load([])
+            Issue.record("A source catalog needs at least one asset")
+        } catch {
+            #expect(error as? SmartCutVideoExportError == .incompatibleSources("no_segments"))
+        }
+    }
+
     private static func syncTime(_ frame: Int) -> CMTime {
         CMTime(value: Int64(frame) * 1001, timescale: 30_000)
     }

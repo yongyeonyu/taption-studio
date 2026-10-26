@@ -326,9 +326,12 @@ struct SubtitleVideoExportDiagnostics: Equatable, Sendable {
 /// distinct outgoing/incoming token pairs during one long export. A `nil` decode
 /// is cached too, so a missing/invalid token is not retried on every cue.
 ///
-/// Used strictly sequentially within a single export's render pass, so no locking
-/// is required; `@unchecked Sendable` only lets the `nonisolated` render helpers
-/// capture it.
+/// Not internally synchronized: it holds a dictionary and an LRU list, and every
+/// accessor mutates one or both. Callers must serialize. `OnDemandOverlayImageRenderer`
+/// does exactly that with its own lock, because the burned-in compositor can ask
+/// for overlays from overlapping renders. `@unchecked Sendable` therefore means
+/// "the caller's lock enforces this", not "concurrent use is safe" — a new caller
+/// that skips the lock races on the dictionary.
 nonisolated final class ExportAvatarImageCache: @unchecked Sendable {
     private struct Entry {
         let image: CGImage?
