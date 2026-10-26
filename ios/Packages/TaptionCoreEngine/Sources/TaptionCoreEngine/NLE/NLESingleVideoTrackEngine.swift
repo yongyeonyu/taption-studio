@@ -27,11 +27,19 @@ public enum NLESingleVideoTrackCommand: Equatable, Sendable {
     case move(clipID: String, direction: NLEClipMoveDirection)
     case moveToIndex(clipID: String, sameTrackIndex: Int)
     case delete(clipID: String)
+    /// Hides a clip without removing it (FEAT-027). Frames, order and source
+    /// range are untouched, so the hole stays exactly where the clip was and the
+    /// timeline keeps its length. Reversible with `restore`.
+    case markDeleted(clipID: String)
+    /// Shows a clip hidden by `markDeleted`. Nothing else changes, because
+    /// nothing else moved.
+    case restore(clipID: String)
 
     var targetClipID: String {
         switch self {
         case .trim(let id, _, _, _, _), .addCut(let id, _, _),
-             .move(let id, _), .moveToIndex(let id, _), .delete(let id):
+             .move(let id, _), .moveToIndex(let id, _), .delete(let id),
+             .markDeleted(let id), .restore(let id):
             return id
         }
     }
@@ -146,11 +154,42 @@ public struct NLEDeleteResult: Equatable, Sendable {
     }
 }
 
+/// Result of hiding or restoring a clip. Deliberately not an `NLEDeleteResult`:
+/// a removal moves focus because the clip is gone, while hiding leaves the clip
+/// where it was — reporting a focus frame that nothing actually moved would be
+/// a lie the caller could act on.
+public struct NLEClipVisibilityResult: Equatable, Sendable {
+    public let clipID: String
+    public let clips: [NLETimelineClip]
+    /// `true` when the command hid the clip, `false` when it restored it.
+    public let isDeleted: Bool
+    /// Full extent, measured over hidden clips too.
+    public let timelineTotalFrames: Int
+    /// Clips that are not hidden. `0` means the project is all tombstones, which
+    /// is a legitimate state and not an empty timeline.
+    public let visibleVideoClipCount: Int
+
+    public init(
+        clipID: String,
+        clips: [NLETimelineClip],
+        isDeleted: Bool,
+        timelineTotalFrames: Int,
+        visibleVideoClipCount: Int
+    ) {
+        self.clipID = clipID
+        self.clips = clips
+        self.isDeleted = isDeleted
+        self.timelineTotalFrames = timelineTotalFrames
+        self.visibleVideoClipCount = visibleVideoClipCount
+    }
+}
+
 public enum NLESingleVideoTrackOutcome: Equatable, Sendable {
     case trimmed(NLETrimResult)
     case cutAdded(NLECutResult)
     case moved(NLEMoveResult)
     case deleted(NLEDeleteResult)
+    case visibilityChanged(NLEClipVisibilityResult)
 
     public var clips: [NLETimelineClip] {
         switch self {
@@ -158,6 +197,7 @@ public enum NLESingleVideoTrackOutcome: Equatable, Sendable {
         case .cutAdded(let result): result.clips
         case .moved(let result): result.clips
         case .deleted(let result): result.clips
+        case .visibilityChanged(let result): result.clips
         }
     }
 }
@@ -199,6 +239,9 @@ public enum NLESingleVideoTrackEngine {
         switch command {
         case .trim(let id, let edge, let direction, let delta, let minimum):
             guard delta > 0 else { return .failure(.operationUnavailable) }
+            // Resizing a hole is a timeline-model decision nobody has made, and
+            // trimming a hidden clip would resize it silently.
+            guard context.target?.isDeleted != true else { return .failure(.operationUnavailable) }
             outcome = trim(
                 clipID: id,
                 edge: edge,
@@ -210,6 +253,7 @@ public enum NLESingleVideoTrackEngine {
             ).map(NLESingleVideoTrackOutcome.trimmed)
         case .addCut(_, let frame, let minimum):
             guard minimum < Int.max else { return .failure(.operationUnavailable) }
+            guard context.target?.isDeleted != true else { return .failure(.operationUnavailable) }
             outcome = cut(
                 timelineFrame: frame,
                 minimumSideFrames: minimum,
@@ -217,6 +261,11 @@ public enum NLESingleVideoTrackEngine {
                 timelineFPS: timelineFPS
             ).map(NLESingleVideoTrackOutcome.cutAdded)
         case .move(let id, let direction):
+            // `move` repacks every clip from a positionally indexed gap list, so a
+            // hole would be consumed by whichever gap index it happened to land
+            // on. Refusing is the only honest answer until reordering has a
+            // hole-aware rule.
+            guard !context.containsDeletedClip else { return .failure(.operationUnavailable) }
             let sourceIndex = context.orderedVideo.firstIndex { $0.id == id }
             let targetIndex = sourceIndex.flatMap { index -> Int? in
                 switch direction {
@@ -232,14 +281,29 @@ public enum NLESingleVideoTrackEngine {
                 move(clipID: id, targetIndex: $0, context: context)
             }.map(NLESingleVideoTrackOutcome.moved)
         case .moveToIndex(let id, let targetIndex):
+            guard !context.containsDeletedClip else { return .failure(.operationUnavailable) }
             outcome = move(
                 clipID: id,
                 targetIndex: targetIndex,
                 context: context
             ).map(NLESingleVideoTrackOutcome.moved)
         case .delete(let id):
+            // Removal stays coherent with holes: it shifts every clip after the
+            // target, tombstones included, so the hole travels with its clip.
             outcome = delete(clipID: id, context: context)
                 .map(NLESingleVideoTrackOutcome.deleted)
+        case .markDeleted(let id):
+            outcome = setDeleted(
+                clipID: id,
+                deleted: true,
+                context: context
+            ).map(NLESingleVideoTrackOutcome.visibilityChanged)
+        case .restore(let id):
+            outcome = setDeleted(
+                clipID: id,
+                deleted: false,
+                context: context
+            ).map(NLESingleVideoTrackOutcome.visibilityChanged)
         }
 
         guard let outcome else { return .failure(.operationUnavailable) }
@@ -263,6 +327,8 @@ public enum NLESingleVideoTrackEngine {
         let target: NLETimelineClip?
         let targetIndex: Int?
         let containsOnlyVideo: Bool
+        /// True when any clip is a tombstone, i.e. the timeline has holes.
+        let containsDeletedClip: Bool
 
         static func make(
             clips: [NLETimelineClip],
@@ -298,7 +364,8 @@ public enum NLESingleVideoTrackEngine {
                         orderedVideo: [],
                         target: nil,
                         targetIndex: nil,
-                        containsOnlyVideo: clips.isEmpty
+                        containsOnlyVideo: clips.isEmpty,
+                        containsDeletedClip: false
                     ))
                     : .failure(.noVideoTrack)
             }
@@ -329,7 +396,8 @@ public enum NLESingleVideoTrackEngine {
                 orderedVideo: video,
                 target: target,
                 targetIndex: targetIndex,
-                containsOnlyVideo: containsOnlyVideo
+                containsOnlyVideo: containsOnlyVideo,
+                containsDeletedClip: video.contains { $0.isDeleted }
             ))
         }
 
@@ -370,6 +438,32 @@ public enum NLESingleVideoTrackEngine {
             focusedClipID: focus?.id,
             focusFrame: focus?.timelineStartFrame ?? min(deleted.timelineStartFrame, total),
             timelineTotalFrames: total
+        )
+    }
+
+    /// Hides or restores one clip without touching frames, order or source range.
+    ///
+    /// Because nothing moves, the hole is exactly the clip's own span and the
+    /// timeline's length is unchanged — which is what separates this from
+    /// `delete`. Repeating the command in the same direction fails rather than
+    /// succeeding as a no-op: a caller that thinks it just hid something should
+    /// hear that it did not.
+    private static func setDeleted(
+        clipID: String,
+        deleted: Bool,
+        context: TrackContext
+    ) -> NLEClipVisibilityResult? {
+        guard let target = context.target, target.isDeleted != deleted else { return nil }
+        let video = context.orderedVideo.map { clip in
+            clip.id == clipID ? clip.remapped(isDeleted: deleted) : clip
+        }
+        let output = replacingVideoTrack(in: context, with: video)
+        return NLEClipVisibilityResult(
+            clipID: clipID,
+            clips: output,
+            isDeleted: deleted,
+            timelineTotalFrames: maximumTimelineEnd(in: output),
+            visibleVideoClipCount: output.filter { $0.isVideo && !$0.isDeleted }.count
         )
     }
 

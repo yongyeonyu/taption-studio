@@ -41,7 +41,17 @@ nonisolated enum NLESingleVideoTrackEngineAdapter {
             ) else {
                 return .failure(.outputInvariantViolation)
             }
-            return .success(appOutcome(outcome, clips: rebuilt))
+            guard let mapped = appOutcome(outcome, clips: rebuilt) else {
+                // `visibilityChanged` has no app-side representation: the editor
+                // vocabulary here is still removal-only, and a hidden clip has
+                // nowhere to live in `AISSProjectMappedClip` yet. This is
+                // unreachable today because `packageCommand` has no visibility
+                // case; the failure exists so that adding one to the app command
+                // forces this function to be revisited instead of silently
+                // dropping the result on the floor.
+                return .failure(.operationUnavailable)
+            }
+            return .success(mapped)
         }
     }
 
@@ -71,10 +81,12 @@ nonisolated enum NLESingleVideoTrackEngineAdapter {
         }
     }
 
+    /// Returns `nil` for an outcome the app model cannot carry yet, rather than
+    /// inventing a closest match.
     private nonisolated static func appOutcome(
         _ outcome: NLESingleVideoTrackOutcome,
         clips: [AISSProjectMappedClip]
-    ) -> NLESingleVideoTrackEditor.Outcome {
+    ) -> NLESingleVideoTrackEditor.Outcome? {
         switch outcome {
         case .trimmed(let result):
             return .trimmed(.init(
@@ -115,6 +127,8 @@ nonisolated enum NLESingleVideoTrackEngineAdapter {
                 focusFrame: result.focusFrame,
                 timelineTotalFrames: result.timelineTotalFrames
             ))
+        case .visibilityChanged:
+            return nil
         }
     }
 

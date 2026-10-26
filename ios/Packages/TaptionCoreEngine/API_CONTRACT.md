@@ -16,7 +16,7 @@ canonical Git tag is `engine-v<version>`, for example `engine-v01.00.00`.
 Create or move that tag only after the corresponding library API and focused
 tests have landed on the integration branch.
 
-The current source contract is `01.30.00`. Its tag and frozen XCFramework are
+The current source contract is `01.31.00`. Its tag and frozen XCFramework are
 published only by the separate engine release gate; until then, source-package
 consumers use the checked-out implementation and the previous frozen artifact
 remains `01.18.00`.
@@ -64,14 +64,19 @@ performance improvements do not require a version bump.
   retained presentation surfaces.
 - `NLETimelineClip`, `NLETrackIdentity`: frame-only clip and track values that
   intentionally exclude URLs, media objects, UI state and persistence data.
-  `NLETimelineClip.isDeleted` (01.29.00) is carried and preserved by `remapped`,
-  but nothing in this library produces or reads it: `delete` still removes the
-  clip and closes the gap, so a value with it set would behave like footage.
-  It exists so the app adapter can map the persisted `is_deleted` key onto an
-  engine value, and so the delete rewrite has a field to set. Adding it changed
-  the initializer signature and the layout of a `@frozen` struct, which is why
-  the contract version moved; the parameter is defaulted, so existing callers
-  and the frozen consumer fixture compile unchanged.
+  `NLETimelineClip.isDeleted` (01.29.00) marks a clip that is hidden in place
+  rather than removed. It is carried and preserved by `remapped`, which is what
+  gap-closing calls, so compaction cannot turn a tombstone back into footage
+  behind the caller's back. `remapped` also takes an `isDeleted:` argument, and
+  that is the supported way to set or clear the flag. Since 01.31.00 the library
+  both produces it (`NLESingleVideoTrackCommand.markDeleted`) and reads it
+  (`NLETimelineIndex`), so it is no longer a field carried for a future rewrite.
+  What is still not true: no renderer consults it, so a hidden clip occupies its
+  display width as a hole; and `delete` remains a removal that closes the gap,
+  which is why the two are separate commands. Adding the field changed the
+  initializer signature and the layout of a `@frozen` struct, which is why the
+  contract version moved; the parameter is defaulted, so existing callers and
+  the frozen consumer fixture compile unchanged.
 - `NLETimelineIndex`: immutable timeline index with one-pass ordered-input
   construction, `O(1)` ID lookup and `O(log n)` frame lookup. Duplicate clip
   identifiers fail closed to an empty index rather than returning an ambiguous
@@ -114,9 +119,23 @@ performance improvements do not require a version bump.
   media composition, audio ramps, document mutation, undo and persistence
   remain in app adapters.
 - `NLESingleVideoTrackCommand`, `NLESingleVideoTrackEngine` and their result,
-  direction, edge and failure values: fail-closed immutable trim, split, move
-  and delete operations for one video track. The app adapter reattaches media
-  metadata and owns undo, save, player, waveform and visible publication.
+  direction, edge and failure values: fail-closed immutable trim, split, move,
+  delete and — since 01.31.00 — `markDeleted`/`restore` operations for one video
+  track. `markDeleted` hides a clip where it stands: frames, order and source
+  range are untouched, so the hole is exactly the clip's own span and the
+  timeline keeps its length; `restore` reverses it. Both report
+  `NLESingleVideoTrackOutcome.visibilityChanged` carrying
+  `NLEClipVisibilityResult` (clip ID, resulting clips, the direction that was
+  applied, the full `timelineTotalFrames` and `visibleVideoClipCount`).
+  Repeating either in the same direction fails with `.operationUnavailable`
+  rather than succeeding as a no-op. The commands that cannot preserve holes
+  fail closed while any tombstone exists: `move` and `moveToIndex` repack from a
+  positionally indexed gap list and would consume a hole by index, and `trim`
+  and `addCut` would resize or split a hidden clip. `delete` stays coherent with
+  holes because it shifts every later clip, tombstones included, so a hole
+  travels with its clip instead of being closed. A timeline consisting only of
+  tombstones is valid output, not an empty track. The app adapter reattaches
+  media metadata and owns undo, save, player, waveform and visible publication.
 - `TaptionEditingDocumentIdentity`, `TaptionEditingSnapshot`,
   `TaptionEditingCommandBatch`, `TaptionEditingCommandLimits`,
   `TaptionEditingCommandPlanner`, `TaptionEditingProposal`,

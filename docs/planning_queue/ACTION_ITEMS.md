@@ -757,17 +757,33 @@ unless the owner explicitly changes priority. Every new feature must first satis
   footage rather than as a project of tombstones.
   No timeline without tombstones changes behaviour: all 277 pre-existing engine
   tests pass unmodified.
-- Remaining, in this app: the writer. `delete` must mark a clip `is_deleted`
-  instead of removing it, and the editor must render through the kit mapping so
-  a hidden clip stops occupying display width. This is the BOKKI Editor algorithm
-  applied unchanged — do not write a second one. It is a timeline-model change,
-  not a flag change: `NLESingleVideoTrackEngine.delete` removes the clip and
-  remaps every later clip's timeline frames, so the engine's timeline has no
-  holes, while a kept deleted clip needs holes plus a display mapping. Size
-  measured 2026-10-26: 42 files assume "no holes" (`timelineTotalFrames`,
-  `maximumTimelineEnd`, `displayDuration`), and `FinalierTimelineMapping` has
-  zero callers in the app — the other `timelineStartFrame` uses are
-  timeline↔source mappings that stay correct in full-timeline coordinates.
+- Step 3, the writer, landed 2026-10-26 (contract `01.31.00`): the engine can
+  now produce the flag. `NLESingleVideoTrackCommand.markDeleted` hides a clip
+  where it stands — frames, order and source range untouched, so the hole is
+  exactly the clip's own span and the timeline keeps its length — and `restore`
+  reverses it. Both report `NLEClipVisibilityResult` through
+  `NLESingleVideoTrackOutcome.visibilityChanged`, and repeating either in the
+  same direction fails with `.operationUnavailable` rather than succeeding as a
+  no-op. The commands that cannot preserve a hole refuse while one exists:
+  `move`/`moveToIndex` repack from a positionally indexed gap list and would
+  consume a hole by index, and `trim`/`addCut` would resize or split a hidden
+  clip. `delete` stays coherent with holes because it shifts later clips,
+  tombstones included, so a hole travels with its clip. A timeline of nothing
+  but tombstones is valid output, not an empty track. `delete` is unchanged, so
+  nothing in the app behaves differently yet: no caller issues `markDeleted`,
+  and the app adapter maps `.visibilityChanged` to `nil` → `.operationUnavailable`
+  because `AISSProjectMappedClip` has no place to put a hidden clip.
+- Remaining, in this app: the app-side switch, which is a separate decision.
+  `delete` must mark a clip `is_deleted` instead of removing it, and the editor
+  must render through the kit mapping so a hidden clip stops occupying display
+  width. This is the BOKKI Editor algorithm applied unchanged — do not write a
+  second one. The engine half of the objection below is now answered: the
+  timeline *can* hold holes and read them; what is left is that 42 app files
+  assume it never does. Size measured 2026-10-26: 42 files assume "no holes"
+  (`timelineTotalFrames`, `maximumTimelineEnd`, `displayDuration`), and
+  `FinalierTimelineMapping` has zero callers in the app — the other
+  `timelineStartFrame` uses are timeline↔source mappings that stay correct in
+  full-timeline coordinates.
 - Shipped in BOKKI Editor: `FinalierImport` skips a record whose `is_deleted` is
   true and reports that count apart from "not video", because a tombstone is not
   a missing codec and would be explained by a false reason. Skipping is the
@@ -776,10 +792,12 @@ unless the owner explicitly changes priority. Every new feature must first satis
   `is_deleted: true` instead of filtering deleted clips out, and it cannot go
   first.
 - Order is not optional: both READERS must honour the flag before either WRITER
-  produces it. BOKKI's reader does now. This app's reader still cannot, because
-  `NLETimelineClip` carries no such field, so it would resurrect a tombstone on
-  open — which makes writing `true` today a way to lose this app's own deletes.
-  Nothing writes `true` yet, so the gap stays latent rather than harmless.
+  produces it. Both readers now do — BOKKI's `FinalierImport` skips a tombstone,
+  and this app's `NLETimelineIndex`/`NLEClipEditProjectionCache` hide it while
+  keeping its frames. The two writers are the remaining gap: BOKKI's
+  `FinalierExport` must write `is_deleted: true`, and this app must issue
+  `markDeleted` and render through the mapping. Neither writes `true` yet, so the
+  gap stays latent rather than harmless.
 - Acceptance: one project with a deleted clip publishes, opens in the sibling
   app, shows the same display duration and the same visible frames in both, and
   survives a delete → save → reopen → undo cycle on a physical device. Frame

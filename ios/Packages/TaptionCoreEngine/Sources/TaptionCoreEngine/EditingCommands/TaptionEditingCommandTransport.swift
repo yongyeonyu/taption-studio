@@ -35,7 +35,13 @@ public struct TaptionEditingCommandEnvelope: Codable, Equatable, Sendable {
     public enum TransportError: Error, Equatable, Sendable { case invalidEnvelope }
 
     public struct Command: Codable, Equatable, Sendable {
-        public enum Operation: String, Codable, Sendable { case trim, addCut, move, moveToIndex, delete }
+        public enum Operation: String, Codable, Sendable {
+            case trim, addCut, move, moveToIndex, delete
+            // FEAT-027. A batch that predates these cases cannot decode them,
+            // which is the right failure: an old build that silently dropped a
+            // visibility change would persist the wrong timeline.
+            case markDeleted, restore
+        }
         public let operation: Operation
         public let clipID: String
         public let edge: String?
@@ -55,6 +61,10 @@ public struct TaptionEditingCommandEnvelope: Codable, Equatable, Sendable {
                 self.init(operation: .moveToIndex, clipID: id, frameValue: index)
             case .delete(let id):
                 self.init(operation: .delete, clipID: id)
+            case .markDeleted(let id):
+                self.init(operation: .markDeleted, clipID: id)
+            case .restore(let id):
+                self.init(operation: .restore, clipID: id)
             }
         }
 
@@ -81,6 +91,8 @@ public struct TaptionEditingCommandEnvelope: Codable, Equatable, Sendable {
                 guard let frameValue else { throw TransportError.invalidEnvelope }
                 return .moveToIndex(clipID: clipID, sameTrackIndex: frameValue)
             case .delete: return .delete(clipID: clipID)
+            case .markDeleted: return .markDeleted(clipID: clipID)
+            case .restore: return .restore(clipID: clipID)
             }
         }
     }

@@ -26,14 +26,14 @@ public struct NLETimelineClip: Equatable, Hashable, Sendable {
     /// `timelineEndFrame` describe the hole it occupies rather than a compacted
     /// position — that is the whole point of keeping it.
     ///
-    /// What is NOT true yet: nothing in this engine produces or consumes this
-    /// flag. `NLESingleVideoTrackEngine.delete` still removes the clip and closes
-    /// the gap, so no value reaching the engine can carry `true`, and no reader
-    /// here skips a tombstone. It exists so the app adapter can map the persisted
-    /// `is_deleted` key onto an engine value without inventing a parallel type,
-    /// and so the delete rewrite has a field to set when it lands. Until then a
-    /// clip with this set would behave exactly like footage, which is why the
-    /// app does not produce one.
+    /// Produced by `NLESingleVideoTrackCommand.markDeleted` and cleared by
+    /// `restore`; neither moves anything, so the hole is exactly the clip's own
+    /// span. `NLETimelineIndex` reads it and answers "no footage here" inside the
+    /// hole while still keeping the hole in the timeline's length.
+    ///
+    /// What is NOT true yet: the app does not issue `markDeleted`, and no
+    /// renderer consults the flag, so a hidden clip still occupies display
+    /// width. The old `delete` (removal) is unchanged and still closes the gap.
     public let isDeleted: Bool
 
     public init(
@@ -96,7 +96,11 @@ public struct NLETimelineClip: Equatable, Hashable, Sendable {
         timelineStartFrame: Int? = nil,
         timelineEndFrame: Int? = nil,
         sourceStartFrame: Int? = nil,
-        sourceEndFrame: Int? = nil
+        sourceEndFrame: Int? = nil,
+        // Also the way a clip is hidden or restored. It is not a placement, but
+        // every other field has to be carried verbatim, and rebuilding the value
+        // at each call site is how a field gets dropped.
+        isDeleted: Bool? = nil
     ) -> Self {
         Self(
             id: id ?? self.id,
@@ -114,9 +118,9 @@ public struct NLETimelineClip: Equatable, Hashable, Sendable {
             isVideo: isVideo,
             // Carried, not reset. `remapped` is what gap-closing calls, so
             // dropping this here would turn every tombstone back into footage
-            // the moment the timeline was compacted — silently, since nothing
-            // reads the flag yet.
-            isDeleted: isDeleted
+            // the moment the timeline was compacted — silently, because the flag
+            // only shows up in a query the caller did not make.
+            isDeleted: isDeleted ?? self.isDeleted
         )
     }
 }
