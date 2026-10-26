@@ -137,6 +137,89 @@ struct NLETimelineDisplayTests {
         #expect(display.isInsideDeletedRange(119) == true)
         #expect(display.isInsideDeletedRange(120) == false)
     }
+
+    // MARK: - Projection onto the drawn timeline
+
+    @Test func projectingATimelineWithNoDeletesChangesNothing() {
+        let clips = [mapped("a", 0, 60), mapped("b", 60, 180)]
+        let display = NLETimelineDisplay(clips: clips, fps: 30)
+        #expect(display.projectedClips(clips) == clips)
+    }
+
+    /// The projection is what lets the editor keep its "no holes" assumption: the
+    /// hidden clip is gone and the clip after it sits flush against the one
+    /// before, so every existing linear frame calculation stays correct.
+    @Test func projectingDropsTheHiddenClipAndClosesTheTimeline() throws {
+        let clips = [mapped("a", 0, 60), mapped("b", 60, 120, deleted: true), mapped("c", 120, 180)]
+        let display = NLETimelineDisplay(clips: clips, fps: 30)
+        let projected = display.projectedClips(clips)
+
+        #expect(projected.map(\.id) == ["a", "c"])
+        #expect(projected.map(\.timelineStartFrame) == [0, 60])
+        #expect(projected.map(\.timelineEndFrame) == [60, 120])
+        #expect(projected.map(\.order) == [0, 1])
+        #expect(projected.allSatisfy { $0.isDeleted == false })
+        // The drawn timeline is contiguous: each clip starts where the last ended.
+        #expect(zip(projected, projected.dropFirst()).allSatisfy {
+            $0.timelineEndFrame == $1.timelineStartFrame
+        })
+    }
+
+    /// A projected clip must keep its identity and its source range, or the
+    /// renderer would draw the wrong footage at the right place.
+    @Test func projectingPreservesIdentityAndSourceRange() throws {
+        let hidden = mapped("b", 60, 120, deleted: true)
+        let clips = [mapped("a", 0, 60), hidden, mapped("c", 120, 180)]
+        let display = NLETimelineDisplay(clips: clips, fps: 30)
+        let survivor = try #require(display.projectedClips(clips).first { $0.id == "c" })
+        let original = try #require(clips.first { $0.id == "c" })
+        #expect(survivor.sourceURL == original.sourceURL)
+        #expect(survivor.sourceInstanceID == original.sourceInstanceID)
+        #expect(survivor.sourceStartFrame == original.sourceStartFrame)
+        #expect(survivor.sourceEndFrame == original.sourceEndFrame)
+        #expect(survivor.sourceFrameCount == original.sourceFrameCount)
+        #expect(survivor.displayName == original.displayName)
+        // Its drawn times moved with its frames.
+        #expect(survivor.timelineStart == FrameClockSync.time(for: 60, fps: 30))
+        #expect(survivor.timelineEnd == FrameClockSync.time(for: 120, fps: 30))
+    }
+
+    @Test func projectingAProjectOfNothingButDeletesDrawsNothing() {
+        let clips = [mapped("a", 0, 60, deleted: true), mapped("b", 60, 120, deleted: true)]
+        let display = NLETimelineDisplay(clips: clips, fps: 30)
+        #expect(display.projectedClips(clips).isEmpty)
+    }
+
+    /// A gap between two visible clips is not a delete, so it survives the
+    /// projection and the clips keep the spacing they had.
+    @Test func projectingKeepsAGapBetweenVisibleClips() {
+        let clips = [mapped("a", 0, 60), mapped("b", 60, 90, deleted: true), mapped("c", 120, 180)]
+        let display = NLETimelineDisplay(clips: clips, fps: 30)
+        let projected = display.projectedClips(clips)
+        #expect(projected.map(\.timelineStartFrame) == [0, 90])
+        #expect(projected.map(\.timelineEndFrame) == [60, 150])
+    }
+
+    @Test func displayTimeCollapsesTheHoleAndShiftsWhatFollows() {
+        let display = NLETimelineDisplay(
+            clips: [mapped("a", 0, 60), mapped("b", 60, 120, deleted: true), mapped("c", 120, 180)],
+            fps: 30
+        )
+        #expect(display.displayTime(0) == 0)
+        #expect(display.displayTime(1) == 1)
+        #expect(display.displayTime(2) == 2)
+        // Inside the hole: the next footage starts here.
+        #expect(display.displayTime(3) == 2)
+        #expect(display.displayTime(4) == 2)
+        // After it, shifted by the hole's width.
+        #expect(display.displayTime(5) == 3)
+        #expect(display.displayTime(6) == 4)
+    }
+
+    @Test func displayTimeIsIdentityWithoutDeletes() {
+        let display = NLETimelineDisplay(clips: [mapped("a", 0, 180)], fps: 30)
+        #expect(display.displayTime(3.5) == 3.5)
+    }
 }
 
 private func mapped(

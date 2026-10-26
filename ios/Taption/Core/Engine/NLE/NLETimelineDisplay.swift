@@ -95,6 +95,96 @@ nonisolated struct NLETimelineDisplay: Equatable, Sendable {
         return FrameClockSync.frame(for: mapping.timeline(seconds), fps: fps, mode: .nearest)
     }
 
+    /// Drawn position of a full-timeline position, in seconds.
+    ///
+    /// A position inside a deleted stretch lands where the footage after it
+    /// starts, so a subtitle that was inside a delete collapses to zero length
+    /// and one that crosses a delete is shortened rather than moved.
+    nonisolated func displayTime(_ seconds: Double) -> Double {
+        guard isCompressed else { return seconds }
+        guard !isEverythingDeleted else { return 0 }
+        return mapping.display(seconds)
+    }
+
+    /// The project's clips as they are drawn: hidden clips dropped and every
+    /// later clip shifted left by the width of the holes before it.
+    ///
+    /// This is the whole point of projecting instead of threading a mapping
+    /// through every coordinate conversion. The result is a hole-free timeline,
+    /// which is the invariant the editor, the playback composition and the
+    /// export path already assume, so they keep working on drawn frames without
+    /// being changed at all.
+    ///
+    /// The result is a display value. Feeding it back to the edit engine would
+    /// hand the engine a timeline with no holes and close the user's deletes for
+    /// good, so the stored clips stay the only thing the engine ever sees.
+    nonisolated func projectedClips(_ clips: [AISSProjectMappedClip]) -> [AISSProjectMappedClip] {
+        guard isCompressed else { return clips }
+        guard !isEverythingDeleted else { return [] }
+        var shifted: [AISSProjectMappedClip] = []
+        shifted.reserveCapacity(clips.count)
+        // `where !clip.isDeleted` is a second, independent rule, not the one doing
+        // the work: a tombstone's two endpoints both land inside the hole and
+        // collapse to the same drawn frame, so `guard end > start` below already
+        // drops it. Removing this filter is provably a no-op — a negative control
+        // confirmed it — and it is kept because "a hidden clip is never drawn"
+        // should not depend on the mapping being right.
+        for clip in clips.sorted(by: Self.storageOrder) where !clip.isDeleted {
+            let start = displayFrame(forTimelineFrame: clip.timelineStartFrame)
+            let end = displayFrame(forTimelineFrame: clip.timelineEndFrame)
+            guard end > start else { continue }
+            shifted.append(
+                AISSProjectMappedClip(
+                    id: clip.id,
+                    timelineTrackID: clip.timelineTrackID,
+                    timelineTrackType: clip.timelineTrackType,
+                    timelineTrackOrder: clip.timelineTrackOrder,
+                    order: shifted.count,
+                    kind: clip.kind,
+                    sourceURL: clip.sourceURL,
+                    displayName: clip.displayName,
+                    timelineStartFrame: start,
+                    timelineEndFrame: end,
+                    timelineStart: FrameClockSync.time(for: start, fps: fps),
+                    timelineEnd: FrameClockSync.time(for: end, fps: fps),
+                    sourceFrameCount: clip.sourceFrameCount,
+                    sourceDuration: clip.sourceDuration,
+                    sourceStartFrame: clip.sourceStartFrame,
+                    sourceEndFrame: clip.sourceEndFrame,
+                    sourceStart: clip.sourceStart,
+                    sourceEnd: clip.sourceEnd,
+                    sourceMediaFrameCount: clip.sourceMediaFrameCount,
+                    sourceMediaDuration: clip.sourceMediaDuration,
+                    fps: clip.fps,
+                    sourceSize: clip.sourceSize,
+                    sourceInstanceID: clip.sourceInstanceID
+                    // `isDeleted` is left at its default: nothing in the result
+                    // is hidden, which is what makes it safe to draw.
+                )
+            )
+        }
+        return shifted
+    }
+
+    /// Stable order for projection: track first, then timeline position, then the
+    /// stored order as a tie-break so two clips starting on the same frame never
+    /// swap places between calls.
+    private static func storageOrder(
+        _ lhs: AISSProjectMappedClip,
+        _ rhs: AISSProjectMappedClip
+    ) -> Bool {
+        if lhs.timelineTrackOrder != rhs.timelineTrackOrder {
+            return lhs.timelineTrackOrder < rhs.timelineTrackOrder
+        }
+        if lhs.timelineStartFrame != rhs.timelineStartFrame {
+            return lhs.timelineStartFrame < rhs.timelineStartFrame
+        }
+        if lhs.order != rhs.order {
+            return lhs.order < rhs.order
+        }
+        return lhs.id < rhs.id
+    }
+
     /// True when `frame` sits inside a deleted stretch.
     nonisolated func isInsideDeletedRange(_ frame: Int) -> Bool {
         var low = 0

@@ -794,17 +794,34 @@ unless the owner explicitly changes priority. Every new feature must first satis
   and an all-deleted project draws nothing — `FinalierTimelineMapping` spells
   "nothing is removed" as `kept: []`, so handing it an empty list would have
   returned an identity mapping and drawn the whole timeline.
-- Step 4b-ii, adopting it in the editor, is the next slice and must happen in one
-  pass across three seams, because converting one surface alone draws clips where
-  taps no longer resolve. Measured 2026-10-26: `TimelineViewportLayout.make`
-  (`TimelineViewportCanvas.swift`) is the single construction point for the
-  frame↔x transform and feeds the canvas, the clip strip and the playhead
-  overlay; `NLEClipStripTimelineLayout.contentX`/`clipGeometry`
-  (`VideoTimelinePanels.swift`) is the strip's only conversion pair, reached
-  through `NLEClipStripView.contentX(forFrame:)`; and every other
-  `TimelineFrameXTransform(...)` construction in `TimelineViewportCanvas.swift`
-  (5 sites) has to take the drawn frame count instead of the full one. Playback
-  and export must skip deleted spans in the same pass.
+- Step 4b-ii, adopting it in the editor, is the next slice. The first design —
+  threading the mapping through every coordinate conversion — was measured and
+  rejected; see the decision below. The measurements that killed it are still
+  worth keeping: `TimelineViewportLayout.make` (`TimelineViewportCanvas.swift`)
+  is the single construction point for the frame↔x transform and feeds the
+  canvas, the clip strip and the playhead overlay; `NLEClipStripTimelineLayout.
+  contentX`/`clipGeometry` (`VideoTimelinePanels.swift`) is the strip's only
+  conversion pair, reached through `NLEClipStripView.contentX(forFrame:)`; and
+  `TimelineViewportCanvas.swift` constructs `TimelineFrameXTransform` at 5 other
+  sites. Playback and export would have needed the same treatment separately.
+- Step 4b-ii adopts it in the editor by **projecting the clips once**, not by
+  threading the mapping through every coordinate conversion (owner decision
+  2026-10-26). `NLETimelineDisplay.projectedClips` drops the hidden clips and
+  shifts every later clip left by the width of the holes before it, and
+  `displayTime` does the same for a point in time. The result is a hole-free
+  timeline, which is the invariant the editor, the playback composition and the
+  export path already assume — so they keep working on drawn frames without being
+  changed at all. Threading the mapping instead was rejected after measuring: it
+  would need `TimelineViewportLayout` (which is frame-space agnostic and takes
+  `totalFrames` from each caller), the zoom content width (which comes from the
+  scale, so compressing frames silently zooms the whole timeline in), the
+  composition builder (which inserts at explicit timeline positions, so dropping
+  a tombstone there leaves a hole playback freezes on) and the player's
+  time-to-frame conversion, each of which can drift independently.
+  The cost of the projection is double bookkeeping: the view model has to hold
+  the stored clips and the drawn clips, and subtitles and speech ranges need the
+  same projection. A projected clip must never be handed back to the edit engine,
+  which would see a timeline with no holes and close the user's deletes for good.
 - Remaining, in this app: the app-side switch, which is a separate decision.
   `delete` must mark a clip `is_deleted` instead of removing it, and the editor
   must render through the kit mapping so a hidden clip stops occupying display
