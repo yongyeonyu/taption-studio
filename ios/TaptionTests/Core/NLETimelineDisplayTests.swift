@@ -1,0 +1,169 @@
+import CoreGraphics
+import Foundation
+import Testing
+@testable import Taption
+
+/// FEAT-027, the drawn timeline. The project keeps a deleted clip at its frames;
+/// the editor must not draw those frames as empty width, or a delete looks like a
+/// gap. These tests pin the two things a renderer will rely on: how many frames
+/// are drawn, and where a full-timeline frame lands.
+struct NLETimelineDisplayTests {
+    @Test func aTimelineWithNoDeletesIsDrawnAsItself() {
+        let display = NLETimelineDisplay(clips: [mapped("a", 0, 60), mapped("b", 60, 180)], fps: 30)
+        #expect(display.isCompressed == false)
+        #expect(display.timelineFrameCount == 180)
+        #expect(display.displayFrameCount == 180)
+        for frame in [0, 1, 59, 60, 179, 180] {
+            #expect(display.displayFrame(forTimelineFrame: frame) == frame)
+            #expect(display.timelineFrame(forDisplayFrame: frame) == frame)
+        }
+    }
+
+    /// The core claim: the hole takes no drawn width and everything after it
+    /// slides left by exactly the hole's width.
+    @Test func aDeletedClipTakesNoDrawnWidth() {
+        let display = NLETimelineDisplay(
+            clips: [mapped("a", 0, 60), mapped("b", 60, 120, deleted: true), mapped("c", 120, 180)],
+            fps: 30
+        )
+        #expect(display.isCompressed)
+        #expect(display.timelineFrameCount == 180)
+        #expect(display.displayFrameCount == 120)
+        #expect(display.deletedFrameRanges == [60..<120])
+        // Before the hole nothing moves.
+        #expect(display.displayFrame(forTimelineFrame: 0) == 0)
+        #expect(display.displayFrame(forTimelineFrame: 59) == 59)
+        // The hole's first frame is where the next footage starts, and every
+        // frame inside it answers the same position.
+        #expect(display.displayFrame(forTimelineFrame: 60) == 60)
+        #expect(display.displayFrame(forTimelineFrame: 90) == 60)
+        #expect(display.displayFrame(forTimelineFrame: 119) == 60)
+        // After the hole everything is shifted by its width.
+        #expect(display.displayFrame(forTimelineFrame: 120) == 60)
+        #expect(display.displayFrame(forTimelineFrame: 150) == 90)
+        #expect(display.displayFrame(forTimelineFrame: 180) == 120)
+    }
+
+    /// A drawn frame must map back to the frame it came from, or a tap on the
+    /// strip would seek somewhere else.
+    @Test func keptFramesRoundTripThroughTheDrawnTimeline() {
+        let display = NLETimelineDisplay(
+            clips: [mapped("a", 0, 60), mapped("b", 60, 120, deleted: true), mapped("c", 120, 180)],
+            fps: 30
+        )
+        for frame in 0..<60 {
+            #expect(display.timelineFrame(forDisplayFrame: display.displayFrame(forTimelineFrame: frame)) == frame)
+        }
+        for frame in 120...180 {
+            #expect(display.timelineFrame(forDisplayFrame: display.displayFrame(forTimelineFrame: frame)) == frame)
+        }
+    }
+
+    /// Two hidden clips that touch are one stretch. Compressing them as two ranges
+    /// would subtract the shared edge twice.
+    @Test func adjacentDeletedClipsAreOneStretch() {
+        let display = NLETimelineDisplay(
+            clips: [
+                mapped("a", 0, 60, deleted: true),
+                mapped("b", 60, 120, deleted: true),
+                mapped("c", 120, 180)
+            ],
+            fps: 30
+        )
+        #expect(display.deletedFrameRanges == [0..<120])
+        #expect(display.displayFrameCount == 60)
+        #expect(display.displayFrame(forTimelineFrame: 120) == 0)
+        #expect(display.displayFrame(forTimelineFrame: 180) == 60)
+    }
+
+    /// A gap between two visible clips is not a delete. It keeps its width, or
+    /// every project that already has a gap would silently change shape.
+    @Test func aGapBetweenVisibleClipsKeepsItsWidth() {
+        let display = NLETimelineDisplay(
+            clips: [
+                mapped("a", 0, 60),
+                mapped("b", 60, 90, deleted: true),
+                // 90..120 is a real gap, not a delete.
+                mapped("c", 120, 180)
+            ],
+            fps: 30
+        )
+        #expect(display.deletedFrameRanges == [60..<90])
+        // 180 total minus the 30 deleted frames; the 30-frame gap stays.
+        #expect(display.displayFrameCount == 150)
+        #expect(display.displayFrame(forTimelineFrame: 120) == 90)
+        #expect(display.displayFrame(forTimelineFrame: 180) == 150)
+    }
+
+    /// `FinalierTimelineMapping` spells "nothing is removed" as `kept: []`, so an
+    /// all-deleted project cannot be expressed through it. It must not fall
+    /// through to the identity mapping and draw the whole timeline.
+    @Test func aProjectOfNothingButDeletesDrawsNothing() {
+        let display = NLETimelineDisplay(
+            clips: [mapped("a", 0, 60, deleted: true), mapped("b", 60, 120, deleted: true)],
+            fps: 30
+        )
+        #expect(display.isCompressed)
+        #expect(display.timelineFrameCount == 120)
+        #expect(display.displayFrameCount == 0)
+        #expect(display.displayFrame(forTimelineFrame: 0) == 0)
+        #expect(display.displayFrame(forTimelineFrame: 120) == 0)
+    }
+
+    @Test func anEmptyTimelineDrawsNothing() {
+        let display = NLETimelineDisplay(clips: [], fps: 30)
+        #expect(display.isCompressed == false)
+        #expect(display.timelineFrameCount == 0)
+        #expect(display.displayFrameCount == 0)
+    }
+
+    @Test func aTrailingDeleteShortensTheDrawnTimeline() {
+        let display = NLETimelineDisplay(
+            clips: [mapped("a", 0, 60), mapped("b", 60, 120, deleted: true)],
+            fps: 30
+        )
+        #expect(display.displayFrameCount == 60)
+        #expect(display.displayFrame(forTimelineFrame: 60) == 60)
+        #expect(display.displayFrame(forTimelineFrame: 120) == 60)
+    }
+
+    @Test func deletedRangeLookupCoversEveryFrameOfTheHoleAndNothingElse() {
+        let display = NLETimelineDisplay(
+            clips: [mapped("a", 0, 60), mapped("b", 60, 120, deleted: true), mapped("c", 120, 180)],
+            fps: 30
+        )
+        #expect(display.isInsideDeletedRange(59) == false)
+        #expect(display.isInsideDeletedRange(60) == true)
+        #expect(display.isInsideDeletedRange(119) == true)
+        #expect(display.isInsideDeletedRange(120) == false)
+    }
+}
+
+private func mapped(
+    _ id: String,
+    _ start: Int,
+    _ end: Int,
+    deleted: Bool = false
+) -> AISSProjectMappedClip {
+    let frameCount = max(1, end - start)
+    return AISSProjectMappedClip(
+        id: id,
+        order: 0,
+        kind: .video,
+        sourceURL: URL(fileURLWithPath: "/tmp/\(id).mov"),
+        displayName: "\(id).mov",
+        timelineStartFrame: start,
+        timelineEndFrame: end,
+        timelineStart: FrameClockSync.time(for: start, fps: 30),
+        timelineEnd: FrameClockSync.time(for: end, fps: 30),
+        sourceFrameCount: frameCount,
+        sourceDuration: FrameClockSync.time(for: frameCount, fps: 30),
+        sourceStartFrame: 0,
+        sourceEndFrame: frameCount,
+        sourceMediaFrameCount: frameCount,
+        fps: 30,
+        sourceSize: CGSize(width: 1_920, height: 1_080),
+        sourceInstanceID: "instance_\(id)",
+        isDeleted: deleted
+    )
+}

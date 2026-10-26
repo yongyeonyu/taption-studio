@@ -784,6 +784,27 @@ unless the owner explicitly changes priority. Every new feature must first satis
   temporary `nil` → `.operationUnavailable` fallback is gone. A ripple trim moves
   a hole with its clip and keeps its width — that is now asserted rather than
   assumed.
+- Step 4b-i, the drawn timeline, landed 2026-10-26: `NLETimelineDisplay`
+  converts a project's clips into "how many frames are drawn" and "where does a
+  full-timeline frame land". The seconds arithmetic is not reimplemented — it
+  delegates to the kit's `FinalierTimelineMapping`, because "both apps use the
+  same algorithm" is only true if there is one implementation. Two decisions are
+  pinned by tests: only deleted spans collapse (a gap between two visible clips
+  keeps its width, or every project that already has a gap would change shape),
+  and an all-deleted project draws nothing — `FinalierTimelineMapping` spells
+  "nothing is removed" as `kept: []`, so handing it an empty list would have
+  returned an identity mapping and drawn the whole timeline.
+- Step 4b-ii, adopting it in the editor, is the next slice and must happen in one
+  pass across three seams, because converting one surface alone draws clips where
+  taps no longer resolve. Measured 2026-10-26: `TimelineViewportLayout.make`
+  (`TimelineViewportCanvas.swift`) is the single construction point for the
+  frame↔x transform and feeds the canvas, the clip strip and the playhead
+  overlay; `NLEClipStripTimelineLayout.contentX`/`clipGeometry`
+  (`VideoTimelinePanels.swift`) is the strip's only conversion pair, reached
+  through `NLEClipStripView.contentX(forFrame:)`; and every other
+  `TimelineFrameXTransform(...)` construction in `TimelineViewportCanvas.swift`
+  (5 sites) has to take the drawn frame count instead of the full one. Playback
+  and export must skip deleted spans in the same pass.
 - Remaining, in this app: the app-side switch, which is a separate decision.
   `delete` must mark a clip `is_deleted` instead of removing it, and the editor
   must render through the kit mapping so a hidden clip stops occupying display
