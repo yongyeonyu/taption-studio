@@ -1051,42 +1051,97 @@ unless the owner explicitly changes priority. Every new feature must first satis
   the timeline length from `displayFrameCount` and a frame-rate round trip that
   landed one frame off would reshape every non-integer-fps project.
 - The device pass is half done, and the missing half is the picture.
-  `nle_clip_editing_assertions` on the iPad Pro (2026-10-26) passed sub-case 3 and
-  its new 3b: the hide left one drawn clip, `nleTimelineHiddenMarkers` was
-  non-empty, and restore brought the count back to two and cleared the marker —
-  all through the real composition and AVPlayer. The run's two failures are
-  sub-case 4's (`dissolve_subtitle_round_trip`, `multiple_dissolve_projection`) and
-  belong to the open subtitle domain: the projection shortens to 5385 while the
-  player item stays 5400, because that case builds subtitles out to the canonical
-  5400 and `nlePlaybackMinimumTimelineFrames` pads the composition to that tail.
-  No tombstone exists in that case, so 4c cannot have moved those numbers — the
-  dissolve path has the same stored-valued-subtitle defect, measured rather than
-  assumed.
+  `nle_clip_editing_assertions` on the iPad Pro passed sub-case 3 and its new 3b on
+  2026-10-26, and passed them again on 2026-10-28 against the speech-mark and
+  subtitle-row commits: the hide left one drawn clip, `nleTimelineHiddenMarkers`
+  was non-empty, and restore brought the count back to two and cleared the marker —
+  all through the real composition and AVPlayer. Both snapshot labels are still
+  `skipped_console_surface` (`editor_not_front_surface`), so the picture remains
+  unseen.
+  The run's two failures are sub-case 4's, and the attribution recorded here
+  earlier was wrong. `nle_dissolve_subtitle_round_trip` logs every subtitle term
+  true — `add_subtitles_changed`, `add_subtitle_ids_preserved`,
+  `add_playhead_centered`, `add_active_subtitle_synced`,
+  `resize_preview_subtitles_unchanged`, `resize_subtitle_ids_preserved`,
+  `resize_subtitles_reprojected`, `delete_subtitles_restored` — and the two terms
+  it proves false are the duration comparisons: the player item stays at 5400 while
+  the projected timeline is 5385 after a 15-frame dissolve and 5376 after a 24-frame
+  one. `nle_multiple_dissolve_projection` is the same number twice: expected 5370,
+  projected 5370, player 5400.
+  So this is not the subtitle domain. `nlePlaybackMinimumTimelineFrames` is
+  `max(drawn clip total, filler, drawn subtitle tail)`, and none of the three knows
+  about a dissolve: the fixture builds subtitles out to the canonical 5400, so the
+  tail is 5400 and the composition is built to 5400 whatever the projection says.
+  It is the same defect 4c fixed for deletes — the composition outliving the
+  timeline — with the transition overlap as the cause instead of the tombstone. A
+  fix has to map the tail through the transition projection too; the delete mapping
+  there is `displayFrame(forTimelineFrame:)` and the overlap subtraction lives in
+  `NLEClipTransitionEngineAdapter.projection`.
+  What the log cannot say: `videoState.totalFrames` and `overlaps.count` are folded
+  into the projection-validity terms and never logged, so a fix should log them
+  before assuming the two duration comparisons are the only false conjuncts.
   The chip itself has never been seen on a screen: the beta tests host answers
   `betaDeviceTestEditorIsFrontSurface() == false` unconditionally (DEX-177), so
   every editor snapshot taken from it is skipped as `skipped_console_surface`.
   Seeing the chip needs the shipping app in someone's hand, or a device XCUITest
   screenshot.
 - Remaining, in this app: nothing structural. The switch, the projection and the
-  restore are in. What the app still does not do is write the flag through to a
-  project file in a form the sibling editor keeps — that is `FinalierExport`'s
-  job, below.
+  restore are in, and the flag goes out in `timeline.json` as a v2 clip key. What
+  is still missing is on the sibling side: it reads the flag and drops the record,
+  so the flag does not survive a round trip through it — see below.
 - Shipped in BOKKI Editor: `FinalierImport` skips a record whose `is_deleted` is
   true and reports that count apart from "not video", because a tombstone is not
-  a missing codec and would be explained by a false reason. Skipping is the
-  right reading there — that editor has no restore, so the one thing the flag
-  cannot mean is "show this again". Remaining: `FinalierExport` must write
-  `is_deleted: true` instead of filtering deleted clips out, and it cannot go
-  first.
-- Order is not optional: both READERS must honour the flag before either WRITER
-  produces it. Both readers now do — BOKKI's `FinalierImport` skips a tombstone,
-  and this app's `NLETimelineIndex`/`NLEClipEditProjectionCache` hide it while
-  keeping its frames. Of the two writers, this app's is now shipped: the video
-  panel's delete button issues `markDeleted`, the strip and the composition draw
-  the projected clips, and restore flips the flag back. The one left is BOKKI's
-  `FinalierExport`, which must write `is_deleted: true` instead of filtering
-  deleted clips out; until it does, a project saved by this app loses its
-  tombstones the moment the sibling editor re-saves it.
+  a missing codec and would be explained by a false reason. The reason recorded
+  here for that skip — "that editor has no restore" — is **wrong**, and the skip
+  should be re-argued on the real one. `EditorModel.toggleDeleteOfTarget` flips
+  `isDeleted` back, `TimelineView` draws a deleted cut, and `cutAtPlayhead` /
+  `targetCut` return one, so BOKKI can already undo a delete it knows about. The
+  skip is still defensible, but for a narrower reason: a tombstone imported from a
+  file arrives with no history to restore *to*, so "bring it back" is not an
+  operation the person asked for. Deciding whether that is enough to keep
+  skipping is an owner call, because it is the one change that would close the
+  round-trip loss below.
+- BOKKI's `FinalierExport` now writes the flag (2026-10-28), and the change is
+  bigger than one line because the flag only means something if the frames mean
+  something. A deleted cut keeps its frames and is written with `is_deleted`, so
+  the package describes the timeline the editor holds instead of the film that
+  survives; `total_frames` and the subtitles moved to that same timeline, which
+  is the domain this app's writer already uses (`keptTime(forTimeline:)` was the
+  projection step, and both readers apply their own). A project with nothing
+  deleted is byte-identical to what it wrote before — the key is written only
+  when true — except for the schema string, which is now the kit's
+  `TaptionFinalierTimelineSchema.current` instead of a local `finalier.timeline.v1`
+  literal: a v1 file carrying a v2 key is a version claim the file does not
+  honour, and the literal is exactly the drift the kit was created to stop.
+  Two consequences that had to be handled rather than noticed later:
+  `Result.clipCount` is the kept count, because the UI says "N clips" and a
+  tombstone is not one; and a deleted cut's video is now listed in `media.json`
+  and copied by `CloudFolder`, because an importer that validates `source_ref`
+  would otherwise report the tombstone as "not video" — a false explanation for a
+  clip someone removed. That copy usually costs nothing: BOKKI's own deleted cuts
+  are trimmed slivers of a clip that is already being copied. 150/150 engine
+  tests pass, including two new ones (`testADeletedCutTravelsWithThePackage`,
+  `testAPackageWithNoDeletesCarriesNoTombstone`) and the export test whose pinned
+  numbers were the old behaviour.
+  The import's note no longer says "deleted in FINALiER", because this editor
+  writes the same flag now and a package can be one it saved itself.
+- **What that does not close.** "A project saved by this app loses its tombstones
+  the moment the sibling editor re-saves it" is still true, and the export change
+  cannot fix it: BOKKI's *import* drops the tombstone, so by the time its export
+  runs there is nothing left to write. The loss happens on read, not on write.
+  Closing it means honouring the flag on import as a deleted cut — which BOKKI's
+  model and UI already support — and that reverses a shipped decision, so it is
+  waiting on the owner. What the export change does buy on its own: a delete made
+  *in BOKKI* now survives into a package, so this app opens the same film and can
+  undo the delete.
+- Order was not optional: both READERS had to honour the flag before either WRITER
+  produced it. Both readers do — BOKKI's `FinalierImport` skips a tombstone, and
+  this app's `NLETimelineIndex`/`NLEClipEditProjectionCache` hide it while keeping
+  its frames. Both writers now produce it as well: this app's video panel issues
+  `markDeleted` with the strip and composition drawing the projected clips and
+  restore flipping the flag back, and BOKKI's `FinalierExport` above. The
+  asymmetry that remains is deliberate and recorded: this app *reads* a tombstone
+  back as a restorable clip, BOKKI reads it as nothing.
 - Acceptance: one project with a deleted clip publishes, opens in the sibling
   app, shows the same display duration and the same visible frames in both, and
   survives a delete → save → reopen → undo cycle on a physical device. Frame
