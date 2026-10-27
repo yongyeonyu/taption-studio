@@ -1,0 +1,227 @@
+import CoreGraphics
+import Foundation
+import Testing
+@testable import Taption
+
+/// FEAT-027 4b-iii, the return trip.
+///
+/// The strip draws the drawn timeline and every write is a stored frame, so each
+/// gesture entry point translates. These tests pin the translation itself: a drag
+/// that moved nothing writes nothing, a drag of one drawn second writes one
+/// second of footage, and a row the strip hands back resolves to the row the
+/// document holds. The drawing is pinned by `NLETimelineDisplayTests`; what can
+/// go wrong here is the seam.
+@MainActor
+extension ContentViewModelTests {
+    /// Nothing is deleted, so every translation is the identity and every existing
+    /// project keeps behaving exactly as it did.
+    @Test func aProjectWithoutDeletesTranslatesNothing() {
+        let model = drawnStripModel(clips: [
+            drawnStripClip("a", 0, 60, order: 0),
+            drawnStripClip("b", 60, 180, order: 1)
+        ])
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 0.5, end: 1.5, text: "one")
+        ]
+
+        #expect(model.nleTimelineDisplay.isCompressed == false)
+        #expect(model.timelineSubtitlesOnDrawnTimeline == model.timelineSubtitles)
+        #expect(
+            model.storedStripBoundaryFrame(
+                segmentID: model.subtitles[0].id,
+                edge: .start,
+                drawnFrame: 40
+            ) == 40
+        )
+        #expect(
+            model.storedStripStartFrame(
+                segmentID: model.subtitles[0].id,
+                drawnStartFrame: 40
+            ) == 40
+        )
+        #expect(model.storedStripRow(model.timelineSubtitles[0]) == model.timelineSubtitles[0])
+    }
+
+    /// The rows the strip draws are the stored rows with the hole closed: the row
+    /// inside the hidden clip is gone, the one after it moved left, and the
+    /// stored list did not move at all.
+    @Test func theStripDrawsTheRowsWithTheHoleClosed() {
+        let model = drawnStripModel(clips: [
+            drawnStripClip("a", 0, 60, order: 0),
+            drawnStripClip("b", 60, 120, order: 1, deleted: true),
+            drawnStripClip("c", 120, 180, order: 2)
+        ])
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 0.5, end: 1.5, text: "kept"),
+            SubtitleSegment(index: 2, start: 2.5, end: 3.5, text: "hidden with its clip"),
+            SubtitleSegment(index: 3, start: 4.5, end: 5.0, text: "moved left")
+        ]
+
+        let drawn = model.timelineSubtitlesOnDrawnTimeline.filter { !$0.isGap }
+        #expect(drawn.map(\.text) == ["kept", "moved left"])
+        #expect(abs((drawn.first?.start ?? -1) - 0.5) < 0.0001)
+        #expect(abs((drawn.last?.start ?? -1) - 2.5) < 0.0001)
+        #expect(abs((drawn.last?.end ?? -1) - 3.0) < 0.0001)
+
+        // Stored rows are what a restore brings back and what the panel edits.
+        #expect(model.timelineSubtitles.filter { !$0.isGap }.count == 3)
+        #expect(model.subtitles.count == 3)
+        // The hit-test index follows the drawing, so a tap lands on the block it
+        // is over.
+        let indexed = model.timelineSubtitleFrameIndexOnDrawnTimeline.segment(id: drawn[1].id)
+        #expect(abs((indexed?.start ?? -1) - 2.5) < 0.0001)
+    }
+
+    /// A boundary drag arrives in drawn frames. Anchoring on the edge's own drawn
+    /// position is what makes the translation exact: the join bias cancels.
+    @Test func aBoundaryDragIsTranslatedBackToStoredTime() {
+        let model = drawnStripModel(clips: [
+            drawnStripClip("a", 0, 60, order: 0),
+            drawnStripClip("b", 60, 120, order: 1, deleted: true),
+            drawnStripClip("c", 120, 180, order: 2)
+        ])
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 4.0, end: 5.0, text: "after the hole")
+        ]
+        let id = model.subtitles[0].id
+
+        // Stored 4.0 s is frame 120; drawn that is frame 60, because the hidden
+        // clip was two seconds wide.
+        #expect(model.stripEdgeAnchors(segmentID: id, edge: .start)?.drawn == 60)
+        #expect(model.stripEdgeAnchors(segmentID: id, edge: .start)?.stored == 120)
+
+        // Moving the edge ten drawn frames right moves it ten stored frames right.
+        #expect(
+            model.storedStripBoundaryFrame(segmentID: id, edge: .start, drawnFrame: 70) == 130
+        )
+        // A press that moved nothing writes nothing, which is the whole reason
+        // the translation is anchored rather than a bare point inverse: a point
+        // inverse would answer 120 here only because the anchor happens to sit on
+        // the join.
+        #expect(
+            model.storedStripBoundaryFrame(segmentID: id, edge: .start, drawnFrame: 60) == 120
+        )
+        // The end edge is anchored on its own drawn position too.
+        #expect(
+            model.storedStripBoundaryFrame(segmentID: id, edge: .end, drawnFrame: 95) == 155
+        )
+    }
+
+    /// The case that makes the translation *anchored* rather than a bare point
+    /// inverse, and the reason the two are not interchangeable: an edge sitting
+    /// exactly where the hidden clip starts. A point inverse has to pick a side
+    /// there, and for an end edge it picks the footage after the hole — so a press
+    /// that moved nothing would stretch the row across the delete. Anchoring takes
+    /// the same choice twice and it cancels.
+    @Test func anEdgeOnAJoinIsNotStretchedAcrossTheHole() {
+        let model = drawnStripModel(clips: [
+            drawnStripClip("a", 0, 60, order: 0),
+            drawnStripClip("b", 60, 120, order: 1, deleted: true),
+            drawnStripClip("c", 120, 180, order: 2)
+        ])
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 1.0, end: 2.0, text: "ends where the hole starts")
+        ]
+        let id = model.subtitles[0].id
+
+        #expect(model.stripEdgeAnchors(segmentID: id, edge: .end)?.stored == 60)
+        #expect(model.stripEdgeAnchors(segmentID: id, edge: .end)?.drawn == 60)
+        // The bare inverse answers 120 — the far side of the hole. This assertion
+        // is the negative control for the anchoring: delete the anchor and the
+        // line below starts returning 120.
+        #expect(model.nleTimelineDisplay.timelineFrame(forDisplayFrame: 60) == 120)
+        #expect(model.storedStripBoundaryFrame(segmentID: id, edge: .end, drawnFrame: 60) == 60)
+        // And a real movement still moves by the footage it crossed.
+        #expect(model.storedStripBoundaryFrame(segmentID: id, edge: .end, drawnFrame: 65) == 65)
+    }
+
+    /// A block move uses the same translation on the block's leading edge.
+    @Test func aBlockMoveIsTranslatedBackToStoredTime() {
+        let model = drawnStripModel(clips: [
+            drawnStripClip("a", 0, 60, order: 0),
+            drawnStripClip("b", 60, 120, order: 1, deleted: true),
+            drawnStripClip("c", 120, 180, order: 2)
+        ])
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 4.0, end: 5.0, text: "after the hole")
+        ]
+        let id = model.subtitles[0].id
+
+        #expect(model.storedStripStartFrame(segmentID: id, drawnStartFrame: 75) == 135)
+        #expect(model.storedStripStartFrame(segmentID: id, drawnStartFrame: 60) == 120)
+        // An unknown row drops the gesture rather than guessing zero.
+        #expect(model.storedStripStartFrame(segmentID: UUID(), drawnStartFrame: 75) == nil)
+    }
+
+    /// The silence blocks the strip draws are synthetic rows that the document
+    /// does not hold. They are resolved through their neighbours, which keep
+    /// their ids, so a silence action still edits the silence it was tapped on.
+    @Test func aSilenceBlockResolvesToItsStoredRow() throws {
+        let model = drawnStripModel(clips: [
+            drawnStripClip("a", 0, 60, order: 0),
+            drawnStripClip("b", 60, 120, order: 1, deleted: true),
+            drawnStripClip("c", 120, 180, order: 2)
+        ])
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 0.2, end: 0.8, text: "one"),
+            SubtitleSegment(index: 2, start: 4.0, end: 5.0, text: "two")
+        ]
+
+        let drawnGaps = model.timelineSubtitlesOnDrawnTimeline.filter(\.isGap)
+        let middleGap = try #require(drawnGaps.first { $0.start > 0.7 && $0.end < 2.5 })
+        // The drawn silence is short: the hole collapsed out of it.
+        #expect(abs(middleGap.start - 0.8) < 0.0001)
+        #expect(abs(middleGap.end - 2.0) < 0.0001)
+
+        let stored = try #require(model.storedStripRow(middleGap))
+        #expect(stored.isGap)
+        // The document's silence still spans the hidden clip, because the silence
+        // is stored time like everything else the engine reads.
+        #expect(abs(stored.start - 0.8) < 0.0001)
+        #expect(abs(stored.end - 4.0) < 0.0001)
+    }
+}
+
+@MainActor
+private func drawnStripModel(clips: [AISSProjectMappedClip]) -> ContentViewModel {
+    let model = ContentViewModel()
+    model.nleTimelineClips = clips
+    model.refreshNLETimelinePresentation(
+        focusFrame: 0,
+        sourceName: "drawn-strip",
+        resolution: CGSize(width: 1_920, height: 1_080),
+        details: .empty,
+        sourceTimecode: nil
+    )
+    return model
+}
+
+private func drawnStripClip(
+    _ id: String,
+    _ start: Int,
+    _ end: Int,
+    order: Int,
+    deleted: Bool = false
+) -> AISSProjectMappedClip {
+    let frameCount = max(1, end - start)
+    return AISSProjectMappedClip(
+        id: id,
+        order: order,
+        kind: .video,
+        sourceURL: URL(fileURLWithPath: "/tmp/\(id).mov"),
+        displayName: "\(id).mov",
+        timelineStartFrame: start,
+        timelineEndFrame: end,
+        timelineStart: FrameClockSync.time(for: start, fps: 30),
+        timelineEnd: FrameClockSync.time(for: end, fps: 30),
+        sourceFrameCount: frameCount,
+        sourceDuration: FrameClockSync.time(for: frameCount, fps: 30),
+        sourceStartFrame: 0,
+        sourceEndFrame: frameCount,
+        sourceMediaFrameCount: frameCount,
+        fps: 30,
+        sourceSize: CGSize(width: 1_920, height: 1_080),
+        sourceInstanceID: "instance_\(id)",
+        isDeleted: deleted
+    )
+}

@@ -203,19 +203,31 @@ extension ContentViewModel {
     }
 
     func splitSilenceSegment(_ silence: SubtitleSegment, splitFrame requestedSplitFrame: Int? = nil) {
-        guard silence.isGap else { return }
+        // The strip hands a drawn row and a drawn split frame; the document holds
+        // stored ones, and the playhead is drawn too. Translate all three so the
+        // guard and the two new rows describe one timeline.
+        guard let silence = storedStripRow(silence), silence.isGap else { return }
         let fps = videoState.normalizedFPS
         let startFrame = FrameClockSync.frame(for: silence.start, fps: fps, mode: .nearest)
         let endFrame = FrameClockSync.frame(for: silence.end, fps: fps, mode: .nearest)
         guard endFrame - startFrame >= 2 else { return }
 
+        let storedFrame: (Int) -> Int = { drawn in
+            self.storedStripFrame(
+                drawn,
+                anchoredAt: self.nleTimelineDisplay.displayFrame(forTimelineFrame: startFrame),
+                storedAnchor: startFrame
+            )
+        }
         let splitFrame: Int
-        if let requestedSplitFrame,
-           requestedSplitFrame > startFrame,
-           requestedSplitFrame < endFrame {
-            splitFrame = requestedSplitFrame
-        } else if videoState.currentFrame > startFrame, videoState.currentFrame < endFrame {
-            splitFrame = videoState.currentFrame
+        let requested = requestedSplitFrame.map(storedFrame)
+        let playhead = storedFrame(videoState.currentFrame)
+        if let requested,
+           requested > startFrame,
+           requested < endFrame {
+            splitFrame = requested
+        } else if playhead > startFrame, playhead < endFrame {
+            splitFrame = playhead
         } else {
             splitFrame = startFrame + max(1, (endFrame - startFrame) / 2)
         }
@@ -259,6 +271,8 @@ extension ContentViewModel {
 
     func deleteSilenceSegment(_ silence: SubtitleSegment) {
         guard silence.isGap else { return }
+        // The strip hands a drawn row; the merge below writes stored ones.
+        guard let silence = storedStripRow(silence) else { return }
         // Generated timeline-only gaps have no persisted row to remove, so deleting
         // them must collapse the silence into neighboring real subtitles.
         guard let index = subtitles.firstIndex(where: { $0.id == silence.id }) else {
@@ -358,6 +372,10 @@ extension ContentViewModel {
         _ silence: SubtitleSegment,
         text: String
     ) -> UUID? {
+        // The identity guard below reads `timelineSubtitles`, which is stored; the
+        // strip's row is drawn. Resolving first is what keeps a projected row from
+        // failing the guard it is supposed to satisfy.
+        guard let silence = storedStripRow(silence) else { return nil }
         guard silence.isGap,
               !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               let currentGap = timelineSubtitles.first(where: {
@@ -414,6 +432,9 @@ extension ContentViewModel {
 
     @discardableResult
     func addSubtitleFromSilenceSegment(_ silence: SubtitleSegment) -> UUID? {
+        // Resolved once, here, so the log below reports stored times like the row
+        // that is actually created.
+        guard let silence = storedStripRow(silence) else { return nil }
         let countBefore = subtitles.count
         let requestedText = silence.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             ? AppUIStrings.newSubtitleText

@@ -992,27 +992,59 @@ unless the owner explicitly changes priority. Every new feature must first satis
   pulls together are merged by the projection, which is what keeps a continuous
   sound from being drawn with a seam in it. The two `withKnownIssue` blocks that
   pinned this are now assertions.
-  **Still open, and it is the visible half**: the subtitle *rows* the editor
-  draws. They cannot move on their own, because the strip's gestures speak drawn
-  frames and the model writes stored ones — four seams would each have to
-  translate: `finishSubtitleBoundaryDragFromTimeline` (target frame),
-  `applySubtitleSegmentUXCommitPlanFromTimeline` (the plan's target range, plus
-  the `SubtitleSegmentUXSourceRevision` the plan carries, which is computed over
-  the strip's own list and would be rejected by the stored-side guard),
-  `onFinishSubtitleSegmentMove` (the block's target start), and the gap-row
-  actions that pass a `SubtitleSegment` straight into the model
-  (`onAddSubtitleFromSilenceSegment`, `onDeleteSilenceSegment`). Projecting the
-  rows without those would turn a boundary drag into a write of drawn frames into
-  stored ones — worse than the current misplacement, so it waits for them.
-  `waveformSpeechRanges` stays stored regardless: the cut engine, VAD, the
-  speaker-avatar pass and every clip remap read it in engine time.
+  **The subtitle rows are drawn now too (2026-10-28).** The strip reads
+  `timelineSubtitlesOnDrawnTimeline` and hit-tests with
+  `timelineSubtitleFrameIndexOnDrawnTimeline`, so a row hidden with its clip is
+  gone and the rows after it move left with the footage. The return trip is the
+  part that made this a separate commit: the strip speaks drawn frames and every
+  write is a stored frame, so four entry points translate —
+  `finishSubtitleBoundaryDrag`, `finishSubtitleSegmentMove`,
+  `finishSubtitleSelectionMove` and `applySubtitleSegmentUXCommitPlan`. The
+  translation is *anchored* (`storedStripFrame(_:anchoredAt:storedAnchor:)`)
+  rather than a bare point inverse, and that is not a stylistic choice: at a join
+  the mapping has to pick a side, and for an end edge it picks the far side of the
+  hole, so a point inverse would stretch a row across a delete on a press that
+  moved nothing. Taking the same choice twice cancels it —
+  `anEdgeOnAJoinIsNotStretchedAcrossTheHole` pins that, with the bare inverse's
+  answer (120) asserted next to the anchored one (60) as the negative control.
+  The commit plan needed one more thing: the `SubtitleSegmentUXSourceRevision` it
+  carries was hashed over the strip's own list, so the guard now compares against
+  the drawn list instead of the stored one. That keeps the guard's meaning — it
+  catches the source moving under the drag — instead of rejecting every commit.
+  Silence blocks were the surprise. They are synthetic rows that the document
+  never holds, and the actions they trigger (`addSubtitleFromSilenceSegment`,
+  `deleteSilenceSegment`, `splitSilenceSegment`) validate identity against
+  `timelineSubtitles`, so a projected row would either fail closed or, for a
+  persisted gap, merge the wrong end. `storedStripRow(_:)` resolves the row
+  first: by id for a real row or a persisted gap, and by its neighbours for a
+  synthetic one, because the real rows either side keep their ids through the
+  projection. `splitSilenceSegment` also translates the playhead and the requested
+  split frame, which are drawn too.
+  Still open: nothing on the row path. `waveformSpeechRanges` stays stored
+  regardless: the cut engine, VAD, the speaker-avatar pass and every clip remap
+  read it in engine time.
+  Known gap left deliberately: the strip's length is still
+  `timelineSnapshot.timelineTotalFrames`, which is `max(drawn video length, stored
+  subtitle extent)`. When a subtitle sits inside a hidden *tail* clip the strip is
+  therefore longer than the drawn clips and shows trailing empty space. It is a
+  layout wart, not a data path, and the same value feeds the timing popup's
+  `totalFrames`, which is stored by definition — so bounding it needs its own
+  decision rather than a quick `min`.
+  Also left alone, and pre-existing since 4c rather than caused by this commit:
+  the two playhead-driven boundary alignments (`handleTabShortcutPressed` and
+  `handleTrackpadNearestSubtitleBoundaryPressed`) search a **stored**
+  `lookupContext` with the **drawn** playhead, so on a compressed timeline they
+  pick the boundary nearest a frame number that means something else. Both are
+  keyboard/trackpad gestures with no test coverage of their own, and fixing them
+  needs a decision the row path did not: is the nearest-boundary search stored or
+  drawn? Converting the playhead to stored is the obvious answer, but it changes
+  a gesture's behaviour with no way to verify it in this commit.
 - Owner decision, taken 2026-10-27: a hidden clip takes its subtitles with it.
   A row inside the hole is dropped rather than slid onto the surviving footage.
   `NLETimelineDisplay.projectedSubtitles` already implements that reading and
   `NLETimelineDisplayTests` pins every case of it.
-- What is still missing before the feature is complete: the drawn subtitle rows
-  and their four gesture seams (above), and the visual half of the device pass.
-  `markDeleted` is
+- What is still missing before the feature is complete: the visual half of the
+  device pass, and the strip-length wart above. `markDeleted` is
   the only writer now, so every projection is no longer the identity — but
   `aTimelineWithNoDeletesHasExactlyTheStoredLength` still pins that the identity is
   exact at 23.976, 24, 25, 29.97, 30, 59.94 and 60fps, because the editor derives

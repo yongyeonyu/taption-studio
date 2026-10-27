@@ -126,6 +126,12 @@ extension ContentViewModel {
         targetStartFrame: Int
     ) -> Int? {
         defer { PerformanceInteractionIntervalRecorder.shared.end(.drag) }
+        // Same translation as the boundary drag: the strip moved the block to a
+        // drawn frame, the rows it moves are stored.
+        let targetStartFrame = storedStripStartFrame(
+            segmentID: segmentID,
+            drawnStartFrame: targetStartFrame
+        ) ?? targetStartFrame
         let source = subtitleSegmentMoveSource(segmentID: segmentID)
         let canonicalBefore = timelineDragSession?.segmentMove?.canonicalSubtitles
             ?? subtitles
@@ -421,6 +427,12 @@ extension ContentViewModel {
 
     func finishSubtitleSelectionMove(_ selection: SubtitleSegmentSelectionActionState, targetStartFrame: Int) {
         defer { PerformanceInteractionIntervalRecorder.shared.end(.drag) }
+        // A multi-row move is one block on screen and a set of stored rows in the
+        // document; the block's leading edge is the anchor for both.
+        let targetStartFrame = storedStripSelectionStartFrame(
+            selection: selection,
+            drawnStartFrame: targetStartFrame
+        ) ?? targetStartFrame
         let before = subtitleSelectionMoveSource(selection)
         let rows = movedSubtitleSelectionRows(
             from: before,
@@ -475,6 +487,14 @@ extension ContentViewModel {
         targetFrame: Int
     ) {
         defer { PerformanceInteractionIntervalRecorder.shared.end(.drag) }
+        // The strip is the only caller and it speaks drawn frames, while the
+        // source rows and every write below are stored ones. Translate once, here,
+        // so nothing downstream has to know which timeline the finger was on.
+        let targetFrame = storedStripBoundaryFrame(
+            segmentID: segmentID,
+            edge: edge,
+            drawnFrame: targetFrame
+        ) ?? targetFrame
         let source = subtitleBoundaryDragSource(segmentID: segmentID, edge: edge, behavior: behavior)
         let canonicalBefore = timelineDragSession?.boundary?.canonicalSubtitles
             ?? subtitles
@@ -638,13 +658,19 @@ extension ContentViewModel {
         switch plan {
         case .unchanged:
             cancelSubtitleBoundaryDrag()
-        case let .applyMove(segmentID, targetRange, sourceRevision):
+        case let .applyMove(segmentID, drawnRange, sourceRevision):
+            // The plan was built by the strip, so both the range and the revision
+            // it carries describe the drawn timeline. Compare like with like —
+            // the guard exists to catch the source moving under the drag, not to
+            // catch the drawing having been projected — and translate the range
+            // before anything is written.
+            let drawnRows = timelineSubtitlesOnDrawnTimeline
             let currentRanges = SubtitleBoundaryAdjustment.frameRangesByID(
-                from: subtitles,
+                from: drawnRows,
                 fps: videoState.normalizedFPS
             )
             let currentRevision = SubtitleSegmentUXSourceRevision.resolve(
-                source: subtitles,
+                source: drawnRows,
                 sourceFrameRanges: currentRanges
             )
             guard currentRevision == sourceRevision else {
@@ -664,13 +690,17 @@ extension ContentViewModel {
                 cancelSubtitleBoundaryDrag()
                 return
             }
+            // The range stays drawn here on purpose: only the dragged edge is
+            // used, and `finishSubtitleBoundaryDrag` is the single place that
+            // translates a strip frame. Converting twice would move the edge by
+            // the hole's width a second time.
             finishSubtitleBoundaryDrag(
                 segmentID: segmentID,
                 edge: edge,
                 behavior: .singleEdgeMove,
                 targetFrame: edge == .start
-                    ? targetRange.startFrame
-                    : targetRange.endFrame
+                    ? drawnRange.startFrame
+                    : drawnRange.endFrame
             )
         case .requestOverwriteConfirmation:
             // Popup presentation is owned by EditorCanvasView. The model only

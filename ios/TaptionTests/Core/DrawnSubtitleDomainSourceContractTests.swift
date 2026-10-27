@@ -123,6 +123,52 @@ struct DrawnSubtitleDomainSourceContractTests {
         #expect(offenders.isEmpty, "projected speech ranges were assigned over the stored list: \(offenders)")
     }
 
+    /// The rows the strip draws, and the index it hit-tests with, both have to be
+    /// the drawn ones. A projection that nobody asks for draws nothing, which is
+    /// the defect the export half found the hard way.
+    @Test func theStripDrawsDrawnRowsAndHitTestsThem() throws {
+        let source = try EditorSourceContractReader.read("Taption/ContentView.swift")
+        #expect(
+            source.contains("model.timelineSubtitlesOnDrawnTimeline"),
+            "the strip must draw the drawn rows; stored times point at footage a delete removed"
+        )
+        #expect(
+            source.contains("model.timelineSubtitleFrameIndexOnDrawnTimeline"),
+            "the hit-test index must follow the drawing, or a tap lands on the row next to the one under the finger"
+        )
+    }
+
+    /// Every strip gesture speaks drawn frames and every write is a stored frame,
+    /// so each of the four entry points has to translate before it reads the
+    /// document. This is a wiring guard: it fails if a future edit drops one, and
+    /// the translation itself is pinned by
+    /// `ContentViewModelTests+DrawnStripFrames.swift`.
+    @Test func everyStripTimingEntryPointTranslates() throws {
+        let source = try EditorSourceContractReader.read(
+            "Taption/UX/Release/ContentViewModel+SubtitleDrag.swift"
+        )
+        let expectations = [
+            ("func finishSubtitleBoundaryDrag(", "storedStripBoundaryFrame"),
+            ("func finishSubtitleSegmentMove(", "storedStripStartFrame"),
+            ("func finishSubtitleSelectionMove(", "storedStripSelectionStartFrame"),
+        ]
+        for (signature, translation) in expectations {
+            let body = try Self.body(of: signature, in: source)
+            #expect(
+                body.contains(translation),
+                "\(signature) must translate its target through \(translation)"
+            )
+        }
+        let planBody = try Self.body(
+            of: "func applySubtitleSegmentUXCommitPlan(",
+            in: source
+        )
+        #expect(
+            planBody.contains("timelineSubtitlesOnDrawnTimeline"),
+            "the plan's source revision was hashed over the strip's list, so it must be compared against the same list"
+        )
+    }
+
     // MARK: - Helpers
 
     private static var iosRoot: URL {

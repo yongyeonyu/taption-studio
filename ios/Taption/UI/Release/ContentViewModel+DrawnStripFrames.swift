@@ -1,0 +1,170 @@
+import Foundation
+
+/// FEAT-027 4b-iii, the drawing half's subtitle rows.
+///
+/// The strip draws the drawn timeline — the clips are projected, the waveform is
+/// projected and the length is the drawn one — so the rows laid over it have to be
+/// projected too, or a subtitle that was hidden with its clip stays on screen
+/// under the wrong footage. `timelineSubtitles` stays stored, because the editor
+/// panel, the timing popup and the write-back all address the document's own
+/// timeline.
+///
+/// The hard part is not the drawing, it is the return trip. The strip's gestures
+/// speak drawn frames and every write is a stored frame, so each entry point has
+/// to translate. The translation here is anchored on where the thing already is
+/// rather than computed from the target alone: `FinalierTimelineMapping` has to
+/// choose a side at a join, and that choice is a whole hidden clip wide. Taking
+/// the same choice twice — once for the target, once for the anchor — cancels it,
+/// so a gesture that moved nothing writes nothing, and one that crossed a delete
+/// moves by the footage it crossed instead of by the drawn distance.
+extension ContentViewModel {
+    /// The timeline rows as they are drawn: a row inside a hidden clip is gone,
+    /// one that crosses the edge is shortened, and every later row moves left with
+    /// the footage under it.
+    var timelineSubtitlesOnDrawnTimeline: [SubtitleSegment] {
+        nleTimelineDisplay.projectedSubtitles(timelineSubtitles)
+    }
+
+    /// The strip's hit-test index, rebuilt for the drawn rows so a tap lands on
+    /// the block it is over rather than on whatever the stored row's times point
+    /// at. The projection keeps ids, so selection by id is unaffected.
+    ///
+    /// Rebuilt rather than patched: the cache's index belongs to the stored rows
+    /// and is what the write-back and the panel read.
+    var timelineSubtitleFrameIndexOnDrawnTimeline: FrameClockSegmentIndex {
+        guard nleTimelineDisplay.isCompressed else {
+            return timelineSubtitleFrameIndex
+        }
+        return FrameClockSegmentIndex(
+            subtitles: timelineSubtitlesOnDrawnTimeline,
+            fps: canvasVideoState.normalizedFPS
+        )
+    }
+
+    /// The stored frame a drawn strip frame is asking for.
+    ///
+    /// `drawnAnchor` and `storedAnchor` are the same edge as the strip draws it
+    /// and as the document holds it. Both point inverses are taken with the same
+    /// join bias, so the bias cancels and only the movement survives.
+    func storedStripFrame(
+        _ drawnFrame: Int,
+        anchoredAt drawnAnchor: Int,
+        storedAnchor: Int
+    ) -> Int {
+        let display = nleTimelineDisplay
+        guard display.isCompressed else { return drawnFrame }
+        return storedAnchor
+            + display.timelineFrame(forDisplayFrame: drawnFrame)
+            - display.timelineFrame(forDisplayFrame: drawnAnchor)
+    }
+
+    /// The stored frame of one edge of a stored row, and the drawn frame the strip
+    /// shows that edge at. `nil` when the row is unknown, which the callers treat
+    /// as "drop the gesture" rather than "guess zero".
+    func stripEdgeAnchors(
+        segmentID: UUID,
+        edge: SubtitleBoundaryEdge
+    ) -> (drawn: Int, stored: Int)? {
+        let fps = FrameClockSync.normalizeFPS(canvasVideoState.normalizedFPS)
+        guard let segment = subtitles.first(where: { $0.id == segmentID }) else {
+            return nil
+        }
+        let range = FrameClockSync.segmentFrameRange(for: segment, fps: fps)
+        let stored = edge == .start ? range.lowerBound : range.upperBound
+        return (nleTimelineDisplay.displayFrame(forTimelineFrame: stored), stored)
+    }
+
+    /// A boundary drag's target, in stored frames.
+    func storedStripBoundaryFrame(
+        segmentID: UUID,
+        edge: SubtitleBoundaryEdge,
+        drawnFrame: Int
+    ) -> Int? {
+        guard let anchors = stripEdgeAnchors(segmentID: segmentID, edge: edge) else {
+            return nil
+        }
+        return storedStripFrame(
+            drawnFrame,
+            anchoredAt: anchors.drawn,
+            storedAnchor: anchors.stored
+        )
+    }
+
+    /// A block move's target start, in stored frames.
+    func storedStripStartFrame(segmentID: UUID, drawnStartFrame: Int) -> Int? {
+        stripEdgeAnchors(segmentID: segmentID, edge: .start).map {
+            storedStripFrame(
+                drawnStartFrame,
+                anchoredAt: $0.drawn,
+                storedAnchor: $0.stored
+            )
+        }
+    }
+
+    /// A multi-row move's target start, in stored frames.
+    ///
+    /// The selection's own start is the drawn anchor; the stored anchor is the
+    /// leftmost selected row's start, which is the same edge on the document's
+    /// timeline. Both are the selection's leading edge, so the pair describes one
+    /// point seen twice.
+    func storedStripSelectionStartFrame(
+        selection: SubtitleSegmentSelectionActionState,
+        drawnStartFrame: Int
+    ) -> Int? {
+        let selected = Set(selection.selectedSegmentIDs)
+        let fps = FrameClockSync.normalizeFPS(canvasVideoState.normalizedFPS)
+        guard let storedAnchor = subtitles
+            .filter({ selected.contains($0.id) })
+            .map({ FrameClockSync.segmentFrameRange(for: $0, fps: fps).lowerBound })
+            .min() else {
+            return nil
+        }
+        return storedStripFrame(
+            drawnStartFrame,
+            anchoredAt: nleTimelineDisplay.displayFrame(forTimelineFrame: storedAnchor),
+            storedAnchor: storedAnchor
+        )
+    }
+
+    /// The stored row a strip action is describing.
+    ///
+    /// The panel hands a stored row and the strip hands a drawn one, and both mean
+    /// the same row. A real row is found by id, which the projection keeps. A
+    /// synthetic gap has no stored row of its own, so it is matched by its
+    /// neighbours — the real rows either side keep their ids through the
+    /// projection, and the stored list has exactly one gap between the same two.
+    ///
+    /// `nil` means "no stored counterpart", and the callers leave the passed row
+    /// alone: it then fails the identity guards downstream instead of being
+    /// written at drawn times.
+    func storedStripRow(_ row: SubtitleSegment) -> SubtitleSegment? {
+        guard nleTimelineDisplay.isCompressed else { return row }
+        let storedRows = timelineSubtitles
+        if let exact = storedRows.first(where: { $0.id == row.id }) {
+            return exact
+        }
+        // A real row is always in the stored list; not finding it means the strip
+        // is holding something the document has already dropped.
+        guard row.isGap else { return nil }
+        let drawnRows = timelineSubtitlesOnDrawnTimeline
+        guard let drawnIndex = drawnRows.firstIndex(where: { $0.id == row.id }) else {
+            return nil
+        }
+        let previousRealID = drawnRows[..<drawnIndex].last(where: { !$0.isGap })?.id
+        let nextRealID = drawnRows[(drawnIndex + 1)...].first(where: { !$0.isGap })?.id
+        let storedPrevious = storedRows.firstIndex { $0.id == previousRealID }
+        let storedNext = storedRows.firstIndex { $0.id == nextRealID }
+        let candidates: [SubtitleSegment]
+        switch (storedPrevious, storedNext) {
+        case let (previous?, next?):
+            candidates = Array(storedRows[(previous + 1)..<next])
+        case let (previous?, nil):
+            candidates = Array(storedRows[(previous + 1)...])
+        case let (nil, next?):
+            candidates = Array(storedRows[..<next])
+        case (nil, nil):
+            candidates = storedRows
+        }
+        return candidates.first(where: { $0.isGap })
+    }
+}

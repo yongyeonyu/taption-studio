@@ -2089,12 +2089,22 @@ struct ContentView: View {
         let translatedEditorPanelSubtitles = model.subtitlesApplyingPreparedBilingualTrack(
             canonicalEditorPanelSubtitles
         )
+        // The drawn rows, not the stored ones (FEAT-027). Everything this canvas
+        // draws sits on the drawn timeline — the clips are projected, the
+        // waveform is projected, the length is the drawn one — so a row left at
+        // stored time would sit under footage that is no longer there. A timing
+        // preview is its own transient timeline and keeps its own rows.
+        let timelineRowsForPresentation = subtitleTimingPreview == nil
+            ? model.timelineSubtitlesOnDrawnTimeline
+            : timelineSnapshot.timelineSubtitles
         let translatedTimelineSubtitles = model.subtitlesApplyingPreparedBilingualTrack(
-            timelineSnapshot.timelineSubtitles
+            timelineRowsForPresentation
         )
         let translatedTimelineSubtitleFrameIndex =
             model.subtitleTranslationPresentationRevision == nil
-            ? timelineSnapshot.timelineSubtitleFrameIndex
+            ? (subtitleTimingPreview == nil
+                ? model.timelineSubtitleFrameIndexOnDrawnTimeline
+                : timelineSnapshot.timelineSubtitleFrameIndex)
             : FrameClockSegmentIndex(
                 subtitles: translatedTimelineSubtitles,
                 fps: model.canvasVideoState.normalizedFPS
