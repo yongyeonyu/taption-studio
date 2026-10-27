@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import TaptionCoreEngine
 import Testing
 @testable import Taption
 
@@ -179,6 +180,45 @@ extension ContentViewModelTests {
         // is stored time like everything else the engine reads.
         #expect(abs(stored.start - 0.8) < 0.0001)
         #expect(abs(stored.end - 4.0) < 0.0001)
+    }
+
+    /// A delete and a dissolve both shorten the composition, and they stack.
+    ///
+    /// This lives here rather than with the other composition-length tests because
+    /// it needs a tombstone model. Three clips with the middle one hidden draw as
+    /// two, so the dissolve that matters is the one between the *survivors*: a
+    /// transition whose pair no longer exists on the drawn timeline is rejected by
+    /// the planner, and the composition keeps the drawn length instead of growing
+    /// back to the stored one.
+    @Test func aDeleteAndADissolveBothShortenTheComposition() {
+        let model = drawnStripModel(clips: [
+            drawnStripClip("a", 0, 60, order: 0),
+            drawnStripClip("b", 60, 120, order: 1, deleted: true),
+            drawnStripClip("c", 120, 180, order: 2)
+        ])
+        #expect(model.nleTimelineDrawnTotalFrames == 120, "180 stored frames, 60 hidden")
+        #expect(model.nlePlaybackMinimumTimelineFrames() == 120)
+
+        // A dissolve between the hidden clip and its neighbour cannot be played,
+        // so it takes nothing off the length.
+        model.nleClipTransitions = [
+            NLEClipTransition(
+                leftClipID: "a",
+                rightClipID: "b",
+                durationFrames: 6
+            )
+        ]
+        #expect(model.nlePlaybackMinimumTimelineFrames() == 120)
+
+        // The dissolve the person can actually see is between the two survivors.
+        model.nleClipTransitions = [
+            NLEClipTransition(
+                leftClipID: "a",
+                rightClipID: "c",
+                durationFrames: 6
+            )
+        ]
+        #expect(model.nlePlaybackMinimumTimelineFrames() == 114, "120 drawn frames, 6 of overlap")
     }
 }
 

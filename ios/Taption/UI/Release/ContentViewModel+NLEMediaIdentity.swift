@@ -101,28 +101,75 @@ extension ContentViewModel {
 
     /// How long the playback composition has to be, in drawn frames.
     ///
-    /// Both inputs are drawn values (FEAT-027). A hidden clip contributes no
-    /// frames, so the stored total cannot be used here: the composition would be
-    /// built to the old length and playback would run into black where the delete
-    /// is. The subtitle tail is mapped for the same reason — a subtitle sitting
-    /// after a delete is drawn at its shifted position, and padding the
-    /// composition to its stored time would keep the hole on screen.
+    /// Two projections shorten the timeline and the composition has to follow
+    /// both. A hidden clip contributes no frames (FEAT-027), so the stored total
+    /// cannot be used: the composition would be built to the old length and
+    /// playback would run into black where the delete is. A dissolve overlaps two
+    /// clips, so the drawn clip total cannot be used either — it still counts the
+    /// frames the overlap removes, and the composition then outlives the timeline
+    /// by exactly the transition length. Measured on the iPad on 2026-10-28: the
+    /// player item stayed at 5400 while the timeline was 5385 after a 15-frame
+    /// dissolve and 5376 after a 24-frame one.
     ///
-    /// Nothing changes for a project with no deletes: the mapping is the identity
-    /// there, so both values are exactly what they were.
+    /// The subtitle tail is an *excess* past the end of the picture, not an
+    /// absolute frame. A subtitle that runs to the last frame is inside the film
+    /// and needs no padding; one that hangs past the end keeps only the part that
+    /// hangs, because nothing after the end is shortened. Using the absolute time
+    /// is what put the composition back to the pre-dissolve length.
+    ///
+    /// Nothing changes for a project with no deletes and no dissolves: the
+    /// expression reduces to `max(clip total, filler, subtitle tail)`, which is
+    /// exactly what it was.
     func nlePlaybackMinimumTimelineFrames() -> Int {
         let fps = FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS)
+        let storedClipTotal = nleTimelineClips.reduce(into: 0) {
+            $0 = max($0, $1.timelineEndFrame)
+        }
+        let fillerTotal = timelineFillerState.totalFrames
         let storedSubtitleTail = subtitles.map {
             SubtitleTimeEditing.signedFrame(for: $0.end, fps: fps)
         }.max() ?? 0
-        let drawnSubtitleTail = nleTimelineDisplay.displayFrame(
-            forTimelineFrame: storedSubtitleTail
+        // Past the end of the picture is the only part a subtitle adds to the
+        // length. Its stored frame is the coordinate the clips are measured in,
+        // so the comparison is made there rather than after a projection.
+        let subtitleExcess = max(
+            0,
+            storedSubtitleTail - max(storedClipTotal, fillerTotal)
         )
-        return max(
-            nleTimelineDrawnTotalFrames,
-            timelineFillerState.totalFrames,
-            drawnSubtitleTail
-        )
+        return nlePlaybackProjectedTimelineFrames() + subtitleExcess
+    }
+
+    /// The drawn clips with the committed transitions applied — the length the
+    /// composition is actually built to.
+    ///
+    /// The overlaps are subtracted from the drawn clip total rather than read off
+    /// `projection.totalFrames`, because the planner lays the clips end to end and
+    /// a project with an explicit gap is not end to end. The drawn total already
+    /// respects the gaps (it is the last drawn clip's end), so removing exactly the
+    /// frames the transitions overlap is the same arithmetic in both shapes of
+    /// project. A transition whose pair is not adjacent on the drawn timeline is
+    /// rejected by the planner and contributes no overlap, which is the right
+    /// reading: a dissolve into a clip that is not on screen cannot be played.
+    ///
+    /// Nothing is deleted and nothing dissolves → the overlaps are empty and this
+    /// is `max(drawn clip total, filler)`, the value it always was.
+    private func nlePlaybackProjectedTimelineFrames() -> Int {
+        let clips = nleTimelineDrawnClips
+        let mediaTotal = clips.reduce(into: 0) {
+            $0 = max($0, $1.timelineEndFrame)
+        }
+        // Filler is outside the clips, so an overlap can shorten the film but
+        // never the filler that follows it — the same order the clip observer
+        // uses when it caches `nleTimelineTotalFrames`.
+        let fillerTotal = timelineFillerState.totalFrames
+        guard !nleClipTransitions.isEmpty else {
+            return max(mediaTotal, fillerTotal)
+        }
+        let overlapFrames = NLEClipTransitionEngineAdapter.projection(
+            clips: clips,
+            transitions: nleClipTransitions
+        ).overlaps.reduce(0) { $0 + $1.durationFrames }
+        return max(max(0, mediaTotal - overlapFrames), fillerTotal)
     }
 
     private nonisolated static func nleMultisourceWaveformCacheComponent(

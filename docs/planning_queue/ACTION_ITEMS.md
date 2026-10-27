@@ -1044,7 +1044,9 @@ unless the owner explicitly changes priority. Every new feature must first satis
   `NLETimelineDisplay.projectedSubtitles` already implements that reading and
   `NLETimelineDisplayTests` pins every case of it.
 - What is still missing before the feature is complete: the visual half of the
-  device pass, and the strip-length wart above. `markDeleted` is
+  device pass, and the strip-length wart above. Every *measured* device assertion
+  now passes, so what is left there is a picture nobody has looked at, not a
+  number nobody has checked. `markDeleted` is
   the only writer now, so every projection is no longer the identity — but
   `aTimelineWithNoDeletesHasExactlyTheStoredLength` still pins that the identity is
   exact at 23.976, 24, 25, 29.97, 30, 59.94 and 60fps, because the editor derives
@@ -1068,18 +1070,43 @@ unless the owner explicitly changes priority. Every new feature must first satis
   the projected timeline is 5385 after a 15-frame dissolve and 5376 after a 24-frame
   one. `nle_multiple_dissolve_projection` is the same number twice: expected 5370,
   projected 5370, player 5400.
-  So this is not the subtitle domain. `nlePlaybackMinimumTimelineFrames` is
-  `max(drawn clip total, filler, drawn subtitle tail)`, and none of the three knows
+  So this is not the subtitle domain. `nlePlaybackMinimumTimelineFrames` was
+  `max(drawn clip total, filler, drawn subtitle tail)`, and none of the three knew
   about a dissolve: the fixture builds subtitles out to the canonical 5400, so the
-  tail is 5400 and the composition is built to 5400 whatever the projection says.
-  It is the same defect 4c fixed for deletes — the composition outliving the
-  timeline — with the transition overlap as the cause instead of the tombstone. A
-  fix has to map the tail through the transition projection too; the delete mapping
-  there is `displayFrame(forTimelineFrame:)` and the overlap subtraction lives in
-  `NLEClipTransitionEngineAdapter.projection`.
-  What the log cannot say: `videoState.totalFrames` and `overlaps.count` are folded
-  into the projection-validity terms and never logged, so a fix should log them
-  before assuming the two duration comparisons are the only false conjuncts.
+  tail was 5400 and the composition was built to 5400 whatever the projection
+  said. It is the same defect 4c fixed for deletes — the composition outliving the
+  timeline — with the transition overlap as the cause instead of the tombstone.
+  **Fixed 2026-10-28.** The length is now
+  `max(drawn clip total − accepted overlap frames, filler) + subtitle excess`,
+  where the excess is `max(0, stored subtitle tail − max(stored clip total, filler))`.
+  Three things about that shape are deliberate. The overlaps come off the *drawn*
+  clip total rather than off `projection.totalFrames`, because the planner lays
+  clips end to end and a project with an explicit gap is not end to end — the
+  drawn total already respects the gaps, so subtracting exactly the frames each
+  accepted overlap removes is the same arithmetic in both shapes. The subtitles
+  contribute only the part that hangs *past* the end of the picture, measured in
+  stored frames on both sides: a row that ends with the last frame is inside the
+  film and must add nothing, which is precisely the term that used to put the
+  composition back to 5400. And the subtraction happens before the filler is
+  maxed in, because filler is outside the clips and an overlap cannot shorten it —
+  the same order the clip observer uses when it caches `nleTimelineTotalFrames`.
+  A transition whose pair is not adjacent on the drawn timeline is rejected by the
+  planner and contributes nothing, which is the right reading: a dissolve into a
+  clip that is not on screen cannot be played.
+  Re-run on the iPad (2026-10-28, `nle_clip_editing_assertions`): **0 failures**,
+  the first clean run of this plan. `nle_dissolve_subtitle_round_trip` now reports
+  `add_player_duration_frames = 5385` and `resize_player_duration_frames = 5376`
+  against a projected 5385/5376 (was 5400/5400), and
+  `nle_multiple_dissolve_projection` reports `player = 5370`, `projected = 5370`
+  (was 5400). Sub-cases 3 and 3b still pass. Five new unit tests pin the
+  arithmetic (`ContentViewModelTests+PlaybackCompositionLength.swift`) plus one
+  mixed delete-and-dissolve case in the drawn-strip file; 778 tests across
+  `ContentViewModelTests` and `NLEWaveformDerivedAssemblyTests` pass.
+  The log also cannot say whether `videoState.totalFrames` or an unexpected
+  `overlaps.count` was hiding a second false conjunct, because both are folded into
+  the projection-validity terms and never logged. The clean re-run answered that
+  without the extra logging: both duration comparisons are now true, so there was
+  no second cause.
   The chip itself has never been seen on a screen: the beta tests host answers
   `betaDeviceTestEditorIsFrontSurface() == false` unconditionally (DEX-177), so
   every editor snapshot taken from it is skipped as `skipped_console_surface`.
