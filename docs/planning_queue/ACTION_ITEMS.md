@@ -970,21 +970,38 @@ unless the owner explicitly changes priority. Every new feature must first satis
   The confirmation dialog is gone: a hide is reversible, so asking first was
   friction. `VideoPlayerClipDeletionConfirmation` became `VideoPlayerClipHideTarget`,
   which carries only the clip id and name the button's accessibility label needs.
-- What 4c exposes and does not fix: the subtitle domain.
-  Subtitles and speech ranges are still stored values read as drawn ones. With a
-  tombstone that is visible two ways — the rows keep their stored times while the
-  clips under them have moved left, and the burned export writes them at those
-  times into a composition that is now shorter. Both are pinned as
-  `withKnownIssue` in `videoPlayerClipDeleteExportSourceMatchesGapClosedTimeline`
-  and `videoPlayerClipDeleteBurnedExportRendersGapClosedTimelineFile` rather than
-  asserted as correct, so they fail the day they are fixed and have to be deleted.
-  This is the rest of step 4b-iii. It does not block 4c — the hide is correct in
-  the app's own domain — but it is the first thing a user will notice after
-  deleting a clip that has subtitles under it.
-- What is still missing before the feature is complete: the subtitle domain above,
-  the visual half of the device pass, and the owner decision on whether a hidden
-  clip's subtitles are flagged as hidden with it. `markDeleted` is the only writer
-  now, so every projection is no longer the identity — but
+- What 4c exposes and does not fix: the subtitle domain. Half of it closed
+  2026-10-27. **The export half is shipped**: `correctedSubtitlesForCurrentFPS()`
+  now projects its list onto the drawn timeline, so a burned export writes the
+  times the composition actually has. That one accessor is what roughly twenty
+  export, save and report paths ask, which is why the projection went there
+  instead of at the call sites — a path that forgot it would have written stored
+  times into a shorter composition, and nothing would have failed. The
+  write-back path (`applyFrameQuantizationOverlapCorrectionIfNeeded`) is the one
+  caller that must not project, because it assigns over `subtitles`, so it reads
+  the new `correctedStoredSubtitlesForCurrentFPS()` and
+  `DrawnSubtitleDomainSourceContractTests` fails if a future path assigns the
+  projected list back over the stored one. Negative control: dropping the
+  projection from the accessor fails that guard and nothing else.
+  **Still open, and it is the visible half**: the rows the editor draws and the
+  speech marks on the waveform are still stored values read as drawn ones. They
+  have to move together — projecting one without the other would put the marks
+  and the rows on different timelines — and the subtitle drag path maps a pointer
+  back to stored time, so it needs the inverse
+  (`NLETimelineDisplay.timelineFrame(forDisplayFrame:)`) before either can move.
+  `waveformSpeechRanges` stays stored regardless: the cut engine, VAD, the
+  speaker-avatar pass and every clip remap read it in engine time.
+  Pinned as `withKnownIssue` in
+  `videoPlayerClipDeleteExportSourceMatchesGapClosedTimeline` and
+  `videoPlayerClipDeleteBurnedExportRendersGapClosedTimelineFile`, so they fail
+  the day they are fixed and have to be deleted.
+- Owner decision, taken 2026-10-27: a hidden clip takes its subtitles with it.
+  A row inside the hole is dropped rather than slid onto the surviving footage.
+  `NLETimelineDisplay.projectedSubtitles` already implements that reading and
+  `NLETimelineDisplayTests` pins every case of it.
+- What is still missing before the feature is complete: the drawing half of the
+  subtitle domain above and the visual half of the device pass. `markDeleted` is
+  the only writer now, so every projection is no longer the identity — but
   `aTimelineWithNoDeletesHasExactlyTheStoredLength` still pins that the identity is
   exact at 23.976, 24, 25, 29.97, 30, 59.94 and 60fps, because the editor derives
   the timeline length from `displayFrameCount` and a frame-rate round trip that

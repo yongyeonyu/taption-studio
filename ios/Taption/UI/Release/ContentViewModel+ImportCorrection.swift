@@ -47,7 +47,34 @@ extension ContentViewModel {
         }
     }
 
+    /// The subtitles an export writes.
+    ///
+    /// Two corrections, in this order, because they answer two different
+    /// questions. The fps pass quantizes boundaries so adjacent captions do not
+    /// overlap by a frame. The projection then maps those times onto the drawn
+    /// timeline, which is shorter whenever a clip is hidden (FEAT-027).
+    ///
+    /// The projection lives here rather than at the call sites for the same
+    /// reason `nleWaveformTimelineClips` exists: roughly twenty export, save and
+    /// report paths ask this one question, and a path that forgot to project
+    /// would write stored times into a file whose composition no longer has the
+    /// hole. Nothing is hidden in the ordinary case, and
+    /// `NLETimelineDisplay.projectedSubtitles` returns its argument unchanged
+    /// when nothing is, so this is the identity for every project without a
+    /// delete.
     func correctedSubtitlesForCurrentFPS() -> [SubtitleSegment] {
+        nleTimelineDisplay.projectedSubtitles(correctedStoredSubtitlesForCurrentFPS())
+    }
+
+    /// The stored list with only the fps quantization correction applied.
+    ///
+    /// Separate from `correctedSubtitlesForCurrentFPS()` because the caller that
+    /// writes the result back over `subtitles` must not project: projecting
+    /// would delete the rows a restore needs and slide the survivors left, so a
+    /// hide would quietly become permanent the first time a project loaded at a
+    /// fractional fps. Only the write-back and the "is there anything to save"
+    /// gate use this.
+    func correctedStoredSubtitlesForCurrentFPS() -> [SubtitleSegment] {
         guard let quantizationCorrectionFPS else {
             return subtitles
         }
@@ -64,7 +91,8 @@ extension ContentViewModel {
         // 삭제 금지: this guard prevents 1-2 frame subtitle boundaries from
         // being shortened before video metadata resolves the actual fps.
         guard quantizationCorrectionFPS != nil else { return }
-        let corrected = correctedSubtitlesForCurrentFPS()
+        // The stored list on purpose: this one is written back over `subtitles`.
+        let corrected = correctedStoredSubtitlesForCurrentFPS()
         let correctedCount = zip(subtitles, corrected).filter { $0 != $1 }.count
         guard correctedCount > 0 else { return }
         subtitles = corrected

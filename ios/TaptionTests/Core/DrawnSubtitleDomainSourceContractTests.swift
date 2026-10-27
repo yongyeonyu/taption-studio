@@ -1,0 +1,110 @@
+import Foundation
+import Testing
+
+/// FEAT-027 4b-iii closed the export half of the subtitle domain on 2026-10-27:
+/// the list an export writes is projected onto the drawn timeline, so a subtitle
+/// hidden with its clip is no longer written at a time the composition has.
+///
+/// The projection itself is not re-tested here — `NLETimelineDisplayTests`
+/// already pins every case of it. What this file guards is the seam, because the
+/// seam has a trap that no behavioural test would catch:
+///
+/// one caller *writes the corrected list back over `subtitles`*
+/// (`applyFrameQuantizationOverlapCorrectionIfNeeded`). If that caller used the
+/// projecting accessor, the write-back would delete the rows a restore needs and
+/// slide the survivors left. A hide would then become permanent the first time a
+/// project loaded at a fractional fps — and the screen would look correct while
+/// it happened, because the projected result is exactly what the drawing shows.
+@Suite("Drawn subtitle domain source contract")
+struct DrawnSubtitleDomainSourceContractTests {
+    private static let importCorrection =
+        "Taption/UI/Release/ContentViewModel+ImportCorrection.swift"
+
+    @Test func theExportListIsProjectedAndTheStoredListIsNot() throws {
+        let source = try EditorSourceContractReader.read(Self.importCorrection)
+
+        let exportBody = try Self.body(
+            of: "func correctedSubtitlesForCurrentFPS()",
+            in: source
+        )
+        #expect(
+            exportBody.contains("projectedSubtitles("),
+            "the export accessor must project; otherwise a burned export writes stored times into a shorter composition"
+        )
+
+        let storedBody = try Self.body(
+            of: "func correctedStoredSubtitlesForCurrentFPS()",
+            in: source
+        )
+        #expect(
+            !storedBody.contains("projectedSubtitles"),
+            "the stored accessor must stay on stored time — it feeds a write-back"
+        )
+        #expect(!storedBody.contains("subtitlesOnDrawnTimeline"))
+    }
+
+    @Test func theWriteBackUsesTheStoredList() throws {
+        let source = try EditorSourceContractReader.read(Self.importCorrection)
+        let writeBack = try Self.body(
+            of: "func applyFrameQuantizationOverlapCorrectionIfNeeded",
+            in: source
+        )
+
+        #expect(writeBack.contains("let corrected = correctedStoredSubtitlesForCurrentFPS()"))
+        #expect(
+            !writeBack.contains("let corrected = correctedSubtitlesForCurrentFPS()"),
+            "writing the projected list back over `subtitles` would make a hide permanent"
+        )
+        #expect(writeBack.contains("subtitles = corrected"))
+    }
+
+    /// A future path that assigns the projecting list back over the stored one is
+    /// the same bug in a new place, so the rule is enforced across the whole
+    /// release surface rather than in the one file it was fixed in.
+    @Test func noReleaseFileAssignsTheProjectedListOverTheStoredOne() throws {
+        let releaseDirectory = Self.iosRoot
+            .appendingPathComponent("Taption/UI/Release")
+        let files = try FileManager.default
+            .contentsOfDirectory(at: releaseDirectory, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == "swift" }
+
+        #expect(files.count > 20, "the release surface should not have collapsed to a handful of files")
+
+        var offenders: [String] = []
+        for file in files {
+            let text = try String(contentsOf: file, encoding: .utf8)
+            for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+                // Assignment to the stored list, with the projecting accessor on
+                // the same line. A read-only comparison or a log field is not an
+                // assignment and is left alone.
+                guard line.contains("subtitles = "),
+                      line.contains("correctedSubtitlesForCurrentFPS") else { continue }
+                offenders.append("\(file.lastPathComponent): \(line.trimmingCharacters(in: .whitespaces))")
+            }
+        }
+        #expect(offenders.isEmpty, "projected subtitles were assigned over the stored list: \(offenders)")
+    }
+
+    // MARK: - Helpers
+
+    private static var iosRoot: URL {
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+    }
+
+    /// The text of one function, from its signature to the closing brace that
+    /// sits at the enclosing extension's indentation.
+    private static func body(of signature: String, in source: String) throws -> String {
+        let start = try #require(
+            source.range(of: signature),
+            "\(signature) is gone; this guard needs a new anchor"
+        )
+        let rest = source[start.lowerBound...]
+        guard let end = rest.range(of: "\n    }") else {
+            return String(rest)
+        }
+        return String(rest[..<end.upperBound])
+    }
+}

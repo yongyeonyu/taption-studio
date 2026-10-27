@@ -2,7 +2,10 @@ import Foundation
 
 extension ContentViewModel {
     var canSaveLocalProjectSnapshot: Bool {
-        !correctedSubtitlesForCurrentFPS().isEmpty
+        // The stored list, not the drawn one: this asks whether the project has
+        // anything worth saving, and a subtitle hidden with its clip is still
+        // saved and still comes back with it.
+        !correctedStoredSubtitlesForCurrentFPS().isEmpty
             || selectedVideoURL != nil
             || selectedPhotoLibraryVideoIdentifier?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
             || videoState.totalFrames > 0

@@ -531,38 +531,43 @@ extension ContentViewModelTests {
         #expect(!runtimeAsset.sourceID.contains("clip_0_first"))
         #expect(runtimeAsset.sourceID.contains("clip_1_second"))
 
-        // FEAT-027 4b-iii, still open: the composition below is already built from
-        // the drawn clips, but the subtitle and speech-range lists the export reads
-        // are still the stored ones. Until the subtitle domain is served drawn the
-        // way the clips and the waveform already are, a burned export writes those
-        // rows at their stored times — which no longer line up with a timeline that
-        // has the hole closed. Recorded as a known issue rather than asserted as
-        // correct, so it fails the day it is fixed and has to be deleted.
-        withKnownIssue("FEAT-027 4b-iii: the export still reads stored subtitle times") {
-            let exportSubtitles = model.correctedSubtitlesForCurrentFPS().filter { !$0.isGap }
-            #expect(exportSubtitles.map(\.text) == ["export one", "export two"])
-            #expect(abs((exportSubtitles.first?.start ?? -1) - 0.2) < 0.0001)
-            #expect(abs((exportSubtitles.first?.end ?? -1) - 0.7) < 0.0001)
-            let exportPlan = try SubtitleVideoExportRenderer.makePlan(
-                subtitles: exportSubtitles,
-                settings: .desktopDefault,
-                outputFormat: .mov,
-                widthMode: .matchLoadedVideo,
-                customWidth: nil,
-                loadedVideoWidth: model.subtitleVideoExportLoadedVideoWidth,
-                sourceDisplayName: runtimeAsset.displayName,
-                fallbackBaseName: model.subtitleVideoExportBaseName,
-                fps: model.videoState.normalizedFPS
-            )
-            #expect(exportPlan.totalFrames >= 28)
-            // Export filenames are composed from the source stem (extension dropped).
-            #expect(exportPlan.outputFilename == "second_자막.mov")
-            // Tolerance compare: the gap-close shift leaves FP residue on the range.
+        // FEAT-027 4b-iii, closed 2026-10-27: the composition below is built from
+        // the drawn clips and the lists the export reads are now drawn too. This
+        // was a `withKnownIssue` until the subtitle domain was served drawn the
+        // way the clips and the waveform already were; it is asserted now, which
+        // is what makes a regression here fail instead of pass.
+        let exportSubtitles = model.correctedSubtitlesForCurrentFPS().filter { !$0.isGap }
+        #expect(exportSubtitles.map(\.text) == ["export one", "export two"])
+        #expect(abs((exportSubtitles.first?.start ?? -1) - 0.2) < 0.0001)
+        #expect(abs((exportSubtitles.first?.end ?? -1) - 0.7) < 0.0001)
+        let exportPlan = try SubtitleVideoExportRenderer.makePlan(
+            subtitles: exportSubtitles,
+            settings: .desktopDefault,
+            outputFormat: .mov,
+            widthMode: .matchLoadedVideo,
+            customWidth: nil,
+            loadedVideoWidth: model.subtitleVideoExportLoadedVideoWidth,
+            sourceDisplayName: runtimeAsset.displayName,
+            fallbackBaseName: model.subtitleVideoExportBaseName,
+            fps: model.videoState.normalizedFPS
+        )
+        #expect(exportPlan.totalFrames >= 28)
+        // Export filenames are composed from the source stem (extension dropped).
+        #expect(exportPlan.outputFilename == "second_자막.mov")
+        // Tolerance compare: the gap-close shift leaves FP residue on the range.
+        // Still the stored list, and still open: the drawing half of the subtitle
+        // domain is a separate change. `waveformSpeechRanges` is stored time, and
+        // the cut engine, VAD and every clip remap read it that way, so the drawn
+        // ranges need their own seam before this can be asserted.
+        withKnownIssue("FEAT-027 4b-iii: the drawing still reads stored speech times") {
             #expect(model.waveformSpeechRanges.count == 1)
             let shiftedRange = try #require(model.waveformSpeechRanges.first)
             #expect(abs(shiftedRange.start - 0.2) < 0.0001)
             #expect(abs(shiftedRange.end - 0.9) < 0.0001)
         }
+        // What this commit did prove: the export list is projected while the
+        // stored one is not, so the hide survives a save/reopen/undo cycle.
+        #expect(model.subtitles.count == 3)
     }
 
     @Test func videoPlayerClipDeleteBurnedExportRendersGapClosedTimelineFile() async throws {
@@ -622,10 +627,11 @@ extension ContentViewModelTests {
 
         let exportSource = try #require(model.burnedSubtitleVideoExportSource)
         let exportSubtitles = model.correctedSubtitlesForCurrentFPS().filter { !$0.isGap }
-        withKnownIssue("FEAT-027 4b-iii: the export still reads stored subtitle times") {
-            #expect(exportSubtitles.map(\.text) == ["burned one", "burned two"])
-            #expect(abs((exportSubtitles.first?.start ?? -1) - 0.2) < 0.0001)
-        }
+        // FEAT-027 4b-iii, closed 2026-10-27 (was a `withKnownIssue`): the burned
+        // export renders the drawn times, so the file it produces and the
+        // composition it reads agree.
+        #expect(exportSubtitles.map(\.text) == ["burned one", "burned two"])
+        #expect(abs((exportSubtitles.first?.start ?? -1) - 0.2) < 0.0001)
 
         let progressRecorder = BurnedExportProgressRecorder()
         let render = {
@@ -662,12 +668,19 @@ extension ContentViewModelTests {
         #expect(plan.outputFilename == "second_자막입힘.mov")
         #expect(await progressRecorder.hasSamples())
         #endif
-        withKnownIssue("FEAT-027 4b-iii: speech ranges are still the stored ones") {
+        // Still the stored list, and still open: the drawing half of the subtitle
+        // domain is a separate change. `waveformSpeechRanges` is stored time, and
+        // the cut engine, VAD and every clip remap read it that way, so the drawn
+        // ranges need their own seam before this can be asserted.
+        withKnownIssue("FEAT-027 4b-iii: the drawing still reads stored speech times") {
             #expect(model.waveformSpeechRanges.count == 1)
             let shiftedRange = try #require(model.waveformSpeechRanges.first)
             #expect(abs(shiftedRange.start - 0.2) < 0.0001)
             #expect(abs(shiftedRange.end - 0.9) < 0.0001)
         }
+        // What this commit did prove: the export list is projected while the
+        // stored one is not, so the hide survives a save/reopen/undo cycle.
+        #expect(model.subtitles.count == 3)
     }
 
     @Test func nleMultisourceWaveformReloadSkipsAutomaticVAD() async throws {
