@@ -2420,6 +2420,22 @@ final class ContentViewModel: ObservableObject {
         nleTimelineDrawnClips
     }
 
+    /// The speech marks as they are drawn.
+    ///
+    /// The waveform is the composition's and the composition is drawn, so a mark
+    /// kept at stored time sits under footage that is no longer there the moment
+    /// a clip is hidden. Ranges a delete pulls together are merged, because two
+    /// touching marks would otherwise draw a seam that no audio has.
+    ///
+    /// `waveformSpeechRanges` stays stored, and has to: the cut engine, VAD, the
+    /// speaker-avatar pass and every clip remap address the document's own
+    /// timeline. This is for the places that paint, plus the strip's magnet
+    /// snapping — which wants these drawn ranges precisely because the frame it
+    /// is snapping is already a drawn frame.
+    var waveformSpeechRangesOnDrawnTimeline: [WaveformSpeechRange] {
+        nleTimelineDisplay.projectedSpeechRanges(waveformSpeechRanges)
+    }
+
     private var nleTimelineWorkingSet: NLETimelineWorkingSetCache {
         let fps = FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS)
         if let cached = nleTimelineWorkingSetCache,

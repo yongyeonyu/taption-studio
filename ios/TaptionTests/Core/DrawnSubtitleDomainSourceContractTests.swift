@@ -3,7 +3,9 @@ import Testing
 
 /// FEAT-027 4b-iii closed the export half of the subtitle domain on 2026-10-27:
 /// the list an export writes is projected onto the drawn timeline, so a subtitle
-/// hidden with its clip is no longer written at a time the composition has.
+/// hidden with its clip is no longer written at a time the composition has. The
+/// same day the speech marks started being drawn from the drawn timeline, which
+/// is what puts them under the footage they describe.
 ///
 /// The projection itself is not re-tested here — `NLETimelineDisplayTests`
 /// already pins every case of it. What this file guards is the seam, because the
@@ -83,6 +85,42 @@ struct DrawnSubtitleDomainSourceContractTests {
             }
         }
         #expect(offenders.isEmpty, "projected subtitles were assigned over the stored list: \(offenders)")
+    }
+
+    /// The speech marks are painted over the waveform, and the waveform is the
+    /// composition's — drawn. The strip is the surface that paints them, so the
+    /// guard reads the line that feeds it rather than the accessor alone: an
+    /// accessor nobody calls is exactly the defect this pair of commits fixed for
+    /// the export list.
+    @Test func theStripPaintsDrawnSpeechMarks() throws {
+        let source = try EditorSourceContractReader.read("Taption/ContentView.swift")
+        #expect(
+            source.contains("model.waveformSpeechRangesOnDrawnTimeline"),
+            "the strip must paint the drawn marks; stored times point at footage a delete removed"
+        )
+    }
+
+    /// The subtitle write-back trap, in the speech domain. Assigning the
+    /// projected ranges back over `waveformSpeechRanges` would hand the cut
+    /// engine, VAD and every clip remap a timeline whose hole has been closed —
+    /// and the drawing would look right while it happened.
+    @Test func noReleaseFileAssignsTheProjectedRangesOverTheStoredOnes() throws {
+        let releaseDirectory = Self.iosRoot
+            .appendingPathComponent("Taption/UI/Release")
+        let files = try FileManager.default
+            .contentsOfDirectory(at: releaseDirectory, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == "swift" }
+
+        var offenders: [String] = []
+        for file in files {
+            let text = try String(contentsOf: file, encoding: .utf8)
+            for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+                guard line.contains("waveformSpeechRanges = "),
+                      line.contains("waveformSpeechRangesOnDrawnTimeline") else { continue }
+                offenders.append("\(file.lastPathComponent): \(line.trimmingCharacters(in: .whitespaces))")
+            }
+        }
+        #expect(offenders.isEmpty, "projected speech ranges were assigned over the stored list: \(offenders)")
     }
 
     // MARK: - Helpers

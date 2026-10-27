@@ -165,6 +165,71 @@ extension ContentViewModelTests {
         #expect(model.nleWaveformTimelineClips.map(\.id) == ["a", "c"])
         #expect(model.nleWaveformTimelineClips.map(\.timelineStartFrame) == [0, 60])
     }
+
+    /// The speech marks are painted over the waveform, and the waveform is the
+    /// composition's — drawn. A mark left at stored time points at footage the
+    /// delete removed, so the drawing has to project them the same way the
+    /// export projects subtitle times.
+    @Test func theSpeechMarksAreDrawnOnTheDrawnTimeline() {
+        let model = ContentViewModel()
+        let visible = [
+            workingSetClip("a", 0, 60, order: 0),
+            workingSetClip("b", 60, 120, order: 1),
+            workingSetClip("c", 120, 180, order: 2)
+        ]
+        let storedRanges = [
+            WaveformSpeechRange(start: 0.5, end: 1.5),
+            WaveformSpeechRange(start: 2.5, end: 3.5)
+        ]
+        model.nleTimelineClips = visible
+        model.waveformSpeechRanges = storedRanges
+        // Identity while nothing is deleted, so an ordinary project is untouched.
+        #expect(model.waveformSpeechRangesOnDrawnTimeline == storedRanges)
+
+        // Hide the middle clip (60..120 frames at 30 fps = 2 s..4 s). The mark
+        // inside it collapses out; the one after it moves left by the hole.
+        model.nleTimelineClips = [
+            visible[0],
+            workingSetClip("b", 60, 120, order: 1, deleted: true),
+            visible[2]
+        ]
+        let drawn = model.waveformSpeechRangesOnDrawnTimeline
+        #expect(drawn.count == 1)
+        #expect(abs((drawn.first?.start ?? -1) - 0.5) < 0.0001)
+        #expect(abs((drawn.first?.end ?? -1) - 1.5) < 0.0001)
+
+        // The stored list is what the cut engine, VAD and every clip remap read,
+        // and it did not move.
+        #expect(model.waveformSpeechRanges == storedRanges)
+    }
+
+    /// Two marks that a delete pulls together become one. Drawing them apart
+    /// would put a seam on the waveform where the audio is continuous.
+    @Test func speechMarksPulledTogetherByADeleteAreDrawnAsOne() {
+        let model = ContentViewModel()
+        let visible = [
+            workingSetClip("a", 0, 60, order: 0),
+            workingSetClip("b", 60, 120, order: 1),
+            workingSetClip("c", 120, 180, order: 2)
+        ]
+        model.nleTimelineClips = [
+            visible[0],
+            workingSetClip("b", 60, 120, order: 1, deleted: true),
+            visible[2]
+        ]
+        // One ends exactly where the hidden clip starts; the other begins inside
+        // the hole and runs past its end, so the delete pulls their drawn ends
+        // together.
+        model.waveformSpeechRanges = [
+            WaveformSpeechRange(start: 1.0, end: 2.0),
+            WaveformSpeechRange(start: 3.0, end: 5.0)
+        ]
+
+        let drawn = model.waveformSpeechRangesOnDrawnTimeline
+        #expect(drawn.count == 1)
+        #expect(abs((drawn.first?.start ?? -1) - 1.0) < 0.0001)
+        #expect(abs((drawn.first?.end ?? -1) - 3.0) < 0.0001)
+    }
 }
 
 private func workingSetClip(

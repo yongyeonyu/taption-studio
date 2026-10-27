@@ -983,24 +983,36 @@ unless the owner explicitly changes priority. Every new feature must first satis
   `DrawnSubtitleDomainSourceContractTests` fails if a future path assigns the
   projected list back over the stored one. Negative control: dropping the
   projection from the accessor fails that guard and nothing else.
-  **Still open, and it is the visible half**: the rows the editor draws and the
-  speech marks on the waveform are still stored values read as drawn ones. They
-  have to move together — projecting one without the other would put the marks
-  and the rows on different timelines — and the subtitle drag path maps a pointer
-  back to stored time, so it needs the inverse
-  (`NLETimelineDisplay.timelineFrame(forDisplayFrame:)`) before either can move.
+  **The speech marks are drawn now (2026-10-27).** `waveformSpeechRangesOnDrawnTimeline`
+  projects them and the strip paints that, because the waveform is the
+  composition's and the composition is drawn: a mark kept at stored time sat
+  under footage the delete had removed. It is a read-only surface — the only
+  interactive consumer of the list is the strip's magnet snapping, and that wants
+  the drawn ranges because the frame it snaps is already drawn. Ranges a delete
+  pulls together are merged by the projection, which is what keeps a continuous
+  sound from being drawn with a seam in it. The two `withKnownIssue` blocks that
+  pinned this are now assertions.
+  **Still open, and it is the visible half**: the subtitle *rows* the editor
+  draws. They cannot move on their own, because the strip's gestures speak drawn
+  frames and the model writes stored ones — four seams would each have to
+  translate: `finishSubtitleBoundaryDragFromTimeline` (target frame),
+  `applySubtitleSegmentUXCommitPlanFromTimeline` (the plan's target range, plus
+  the `SubtitleSegmentUXSourceRevision` the plan carries, which is computed over
+  the strip's own list and would be rejected by the stored-side guard),
+  `onFinishSubtitleSegmentMove` (the block's target start), and the gap-row
+  actions that pass a `SubtitleSegment` straight into the model
+  (`onAddSubtitleFromSilenceSegment`, `onDeleteSilenceSegment`). Projecting the
+  rows without those would turn a boundary drag into a write of drawn frames into
+  stored ones — worse than the current misplacement, so it waits for them.
   `waveformSpeechRanges` stays stored regardless: the cut engine, VAD, the
   speaker-avatar pass and every clip remap read it in engine time.
-  Pinned as `withKnownIssue` in
-  `videoPlayerClipDeleteExportSourceMatchesGapClosedTimeline` and
-  `videoPlayerClipDeleteBurnedExportRendersGapClosedTimelineFile`, so they fail
-  the day they are fixed and have to be deleted.
 - Owner decision, taken 2026-10-27: a hidden clip takes its subtitles with it.
   A row inside the hole is dropped rather than slid onto the surviving footage.
   `NLETimelineDisplay.projectedSubtitles` already implements that reading and
   `NLETimelineDisplayTests` pins every case of it.
-- What is still missing before the feature is complete: the drawing half of the
-  subtitle domain above and the visual half of the device pass. `markDeleted` is
+- What is still missing before the feature is complete: the drawn subtitle rows
+  and their four gesture seams (above), and the visual half of the device pass.
+  `markDeleted` is
   the only writer now, so every projection is no longer the identity — but
   `aTimelineWithNoDeletesHasExactlyTheStoredLength` still pins that the identity is
   exact at 23.976, 24, 25, 29.97, 30, 59.94 and 60fps, because the editor derives

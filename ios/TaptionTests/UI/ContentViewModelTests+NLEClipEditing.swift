@@ -555,16 +555,16 @@ extension ContentViewModelTests {
         // Export filenames are composed from the source stem (extension dropped).
         #expect(exportPlan.outputFilename == "second_자막.mov")
         // Tolerance compare: the gap-close shift leaves FP residue on the range.
-        // Still the stored list, and still open: the drawing half of the subtitle
-        // domain is a separate change. `waveformSpeechRanges` is stored time, and
-        // the cut engine, VAD and every clip remap read it that way, so the drawn
-        // ranges need their own seam before this can be asserted.
-        withKnownIssue("FEAT-027 4b-iii: the drawing still reads stored speech times") {
-            #expect(model.waveformSpeechRanges.count == 1)
-            let shiftedRange = try #require(model.waveformSpeechRanges.first)
-            #expect(abs(shiftedRange.start - 0.2) < 0.0001)
-            #expect(abs(shiftedRange.end - 0.9) < 0.0001)
-        }
+        // The drawn marks, closed 2026-10-27: the range inside the hidden clip
+        // collapsed out and the other one moved left with the footage. The stored
+        // list still holds both, because the cut engine, VAD and every clip remap
+        // read it in stored time.
+        let drawnSpeechRanges = model.waveformSpeechRangesOnDrawnTimeline
+        #expect(drawnSpeechRanges.count == 1)
+        let shiftedRange = try #require(drawnSpeechRanges.first)
+        #expect(abs(shiftedRange.start - 0.2) < 0.0001)
+        #expect(abs(shiftedRange.end - 0.9) < 0.0001)
+        #expect(model.waveformSpeechRanges.count == 2)
         // What this commit did prove: the export list is projected while the
         // stored one is not, so the hide survives a save/reopen/undo cycle.
         #expect(model.subtitles.count == 3)
@@ -668,16 +668,16 @@ extension ContentViewModelTests {
         #expect(plan.outputFilename == "second_자막입힘.mov")
         #expect(await progressRecorder.hasSamples())
         #endif
-        // Still the stored list, and still open: the drawing half of the subtitle
-        // domain is a separate change. `waveformSpeechRanges` is stored time, and
-        // the cut engine, VAD and every clip remap read it that way, so the drawn
-        // ranges need their own seam before this can be asserted.
-        withKnownIssue("FEAT-027 4b-iii: the drawing still reads stored speech times") {
-            #expect(model.waveformSpeechRanges.count == 1)
-            let shiftedRange = try #require(model.waveformSpeechRanges.first)
-            #expect(abs(shiftedRange.start - 0.2) < 0.0001)
-            #expect(abs(shiftedRange.end - 0.9) < 0.0001)
-        }
+        // The drawn marks, closed 2026-10-27: the range inside the hidden clip is
+        // gone and the other one moved left with the footage. The stored list
+        // still holds both, because the cut engine, VAD and every clip remap read
+        // it in stored time.
+        let drawnSpeechRanges = model.waveformSpeechRangesOnDrawnTimeline
+        #expect(drawnSpeechRanges.count == 1)
+        let shiftedRange = try #require(drawnSpeechRanges.first)
+        #expect(abs(shiftedRange.start - 0.2) < 0.0001)
+        #expect(abs(shiftedRange.end - 0.9) < 0.0001)
+        #expect(model.waveformSpeechRanges.count == 2)
         // What this commit did prove: the export list is projected while the
         // stored one is not, so the hide survives a save/reopen/undo cycle.
         #expect(model.subtitles.count == 3)

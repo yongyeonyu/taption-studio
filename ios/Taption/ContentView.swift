@@ -2179,7 +2179,7 @@ struct ContentView: View {
         // stored clips while nothing is deleted.
         let presentedNLEClips = subtitleTimingPreview?.clips ?? model.nleTimelineDrawnClips
         let presentedWaveformSpeechRanges = subtitleTimingPreview?.speechRanges
-            ?? model.waveformSpeechRanges
+            ?? model.waveformSpeechRangesOnDrawnTimeline
         let presentedCutBoundaryCandidates = subtitleTimingPreview?.cutBoundaryCandidates
             ?? model.timelineCutBoundaryCandidates
         let presentedTimelineMarkers = subtitleTimingPreview?.markers
