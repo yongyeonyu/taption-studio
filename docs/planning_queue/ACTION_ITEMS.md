@@ -1023,22 +1023,36 @@ unless the owner explicitly changes priority. Every new feature must first satis
   Still open: nothing on the row path. `waveformSpeechRanges` stays stored
   regardless: the cut engine, VAD, the speaker-avatar pass and every clip remap
   read it in engine time.
-  Known gap left deliberately: the strip's length is still
-  `timelineSnapshot.timelineTotalFrames`, which is `max(drawn video length, stored
-  subtitle extent)`. When a subtitle sits inside a hidden *tail* clip the strip is
-  therefore longer than the drawn clips and shows trailing empty space. It is a
-  layout wart, not a data path, and the same value feeds the timing popup's
-  `totalFrames`, which is stored by definition — so bounding it needs its own
-  decision rather than a quick `min`.
-  Also left alone, and pre-existing since 4c rather than caused by this commit:
-  the two playhead-driven boundary alignments (`handleTabShortcutPressed` and
-  `handleTrackpadNearestSubtitleBoundaryPressed`) search a **stored**
-  `lookupContext` with the **drawn** playhead, so on a compressed timeline they
-  pick the boundary nearest a frame number that means something else. Both are
-  keyboard/trackpad gestures with no test coverage of their own, and fixing them
-  needs a decision the row path did not: is the nearest-boundary search stored or
-  drawn? Converting the playhead to stored is the obvious answer, but it changes
-  a gesture's behaviour with no way to verify it in this commit.
+  **Closed 2026-10-28.** The strip's length is now `max(drawn video, drawn
+  subtitle extent)` and the time-edit popup keeps the stored total, as two separate
+  numbers instead of one shared one. `buildTimelineCache` takes
+  `drawnSubtitleExtentFrames`, which *replaces* the stored extent rather than
+  flooring it — a row a delete took away must not lengthen the strip — and is
+  `nil` while nothing is deleted, so every project that never used a delete keeps
+  exactly the arithmetic it had. The drawn extent is folded into the cache
+  signature instead of added as a fourth field, because it moves only when the
+  clips move and a stale key would leave the strip at the old length after a
+  delete or a restore.
+  The popup is the one surface here that speaks stored frames: it opens from the
+  subtitle editor panel, which lists stored times, and commits stored frames. It
+  gets `storedTimelineTotalFrames` through a new `subtitleTimeEditTotalFrames`
+  parameter on `EditorCanvasView`, defaulted so preview and test construction
+  sites stay source compatible. Bounding it with the drawn total would have
+  rejected a row that sits after a delete — the same stored/drawn split as the
+  gestures, one layer up.
+  **Closed 2026-10-28 as well.** `handleTabShortcutPressed` and
+  `handleTrackpadNearestSubtitleBoundaryPressed` now search with
+  `storedPlayheadFrame`, derived once from the drawn `videoState.currentFrame`.
+  The decision the row path did not need: the nearest-boundary search is **stored**,
+  because the lookup context is built from `timelineSubtitles` and every write is a
+  stored frame — converting the playhead is the only reading that leaves one
+  domain on each side. The inverse is the plain point conversion, not the anchored
+  one the drag path uses, because there is no edge to hold in place: a playhead
+  exactly on a join resolves to one side and both sides are the same pixel. The
+  log keeps both numbers (`playhead_frame`, `stored_playhead_frame`) so a future
+  disagreement is visible instead of inferred. `theBoundaryAlignmentGesturesSearchWithTheStoredPlayhead`
+  guards the *use* at each call site, since the drawn `playheadFrame` legitimately
+  stays for logging.
 - Owner decision, taken 2026-10-27: a hidden clip takes its subtitles with it.
   A row inside the hole is dropped rather than slid onto the surviving footage.
   `NLETimelineDisplay.projectedSubtitles` already implements that reading and
@@ -1113,21 +1127,38 @@ unless the owner explicitly changes priority. Every new feature must first satis
   Seeing the chip needs the shipping app in someone's hand, or a device XCUITest
   screenshot.
 - Remaining, in this app: nothing structural. The switch, the projection and the
-  restore are in, and the flag goes out in `timeline.json` as a v2 clip key. What
-  is still missing is on the sibling side: it reads the flag and drops the record,
-  so the flag does not survive a round trip through it — see below.
-- Shipped in BOKKI Editor: `FinalierImport` skips a record whose `is_deleted` is
-  true and reports that count apart from "not video", because a tombstone is not
-  a missing codec and would be explained by a false reason. The reason recorded
-  here for that skip — "that editor has no restore" — is **wrong**, and the skip
-  should be re-argued on the real one. `EditorModel.toggleDeleteOfTarget` flips
-  `isDeleted` back, `TimelineView` draws a deleted cut, and `cutAtPlayhead` /
-  `targetCut` return one, so BOKKI can already undo a delete it knows about. The
-  skip is still defensible, but for a narrower reason: a tombstone imported from a
-  file arrives with no history to restore *to*, so "bring it back" is not an
-  operation the person asked for. Deciding whether that is enough to keep
-  skipping is an owner call, because it is the one change that would close the
-  round-trip loss below.
+  restore are in, and the flag goes out in `timeline.json` as a v2 clip key. The
+  sibling side honours it in both directions now — see below.
+- **Reversed on 2026-10-28, and this is the one that closes the round trip.** BOKKI's
+  `FinalierImport` used to skip a record whose `is_deleted` is true. It now imports
+  it as a deleted cut. The recorded reason for the skip — "that editor has no
+  restore" — was wrong, and once it was corrected the skip had nothing left
+  holding it up: `EditorModel.toggleDeleteOfTarget` flips `isDeleted` back,
+  `TimelineView` draws a deleted cut, and `cutAtPlayhead` / `targetCut` return
+  one, so a tombstone that arrives as a deleted cut is a state that editor
+  already knows how to show and undo. The narrower argument ("a tombstone from a
+  file has no history to restore *to*") is true but does not decide anything: the
+  person who deleted the cut is the one opening the file, and "the delete is
+  still there, undo it if you want" is the honest reading of the flag.
+  Three parts of the change are not mechanical:
+  `TimelineClip` carries the flag and `project(from:)` puts it on the `Cut`
+  instead of acting on it, which is the whole difference between honouring the
+  flag and obeying it; the transition rebuild now looks for the first *kept* cut
+  after the left one rather than the immediately next record, because a
+  tombstone between two kept cuts is the gap a dissolve bridges and the old
+  adjacency check silently dropped every dissolve with one in the middle — the
+  exact shape this editor's own export writes now; and the note changed from
+  "not imported; this editor cannot restore them" to "shown as deleted cuts;
+  restore one to bring it back", which is both true and actionable, with a
+  Korean rendering in `FinalierImporter` since the note carries a count.
+  Still refused, on a narrower ground than before: a file whose *every* record
+  is a tombstone. Nothing in it is playable, and an editor with no footage and
+  no player item is a state this editor has never been asked to show. The error
+  text no longer claims a restore is impossible — it names FINALiER as the way
+  back. `testADeleteSurvivesTheRoundTripAndCanBeUndone` covers the whole cycle
+  (export → read → the cut is still deleted → restore → the film is whole), and
+  `testImportReadsWhatExportWrote` now pins three cuts with the middle one
+  deleted instead of the two it used to see.
 - BOKKI's `FinalierExport` now writes the flag (2026-10-28), and the change is
   bigger than one line because the flag only means something if the frames mean
   something. A deleted cut keeps its frames and is written with `is_deleted`, so
@@ -1152,23 +1183,19 @@ unless the owner explicitly changes priority. Every new feature must first satis
   numbers were the old behaviour.
   The import's note no longer says "deleted in FINALiER", because this editor
   writes the same flag now and a package can be one it saved itself.
-- **What that does not close.** "A project saved by this app loses its tombstones
-  the moment the sibling editor re-saves it" is still true, and the export change
-  cannot fix it: BOKKI's *import* drops the tombstone, so by the time its export
-  runs there is nothing left to write. The loss happens on read, not on write.
-  Closing it means honouring the flag on import as a deleted cut — which BOKKI's
-  model and UI already support — and that reverses a shipped decision, so it is
-  waiting on the owner. What the export change does buy on its own: a delete made
-  *in BOKKI* now survives into a package, so this app opens the same film and can
-  undo the delete.
+- **The round trip is closed.** "A project saved by this app loses its tombstones
+  the moment the sibling editor re-saves it" was true until the import change
+  above, and it was never a writer problem: BOKKI's import dropped the record, so
+  by the time its export ran there was nothing left to write. Both directions now
+  keep the flag — this app writes it and reads it back as a restorable clip,
+  BOKKI writes it and reads it back as a deleted cut — so a delete made in either
+  app survives a save, a reopen and a re-save in the other.
 - Order was not optional: both READERS had to honour the flag before either WRITER
-  produced it. Both readers do — BOKKI's `FinalierImport` skips a tombstone, and
-  this app's `NLETimelineIndex`/`NLEClipEditProjectionCache` hide it while keeping
-  its frames. Both writers now produce it as well: this app's video panel issues
-  `markDeleted` with the strip and composition drawing the projected clips and
-  restore flipping the flag back, and BOKKI's `FinalierExport` above. The
-  asymmetry that remains is deliberate and recorded: this app *reads* a tombstone
-  back as a restorable clip, BOKKI reads it as nothing.
+  produced it. All four now do. This app's `NLETimelineIndex`/`NLEClipEditProjectionCache`
+  hide a tombstone while keeping its frames and the video panel's `markDeleted` /
+  restore drive it; BOKKI's `FinalierExport` writes the key and its
+  `FinalierImport` turns it back into a deleted cut. The symmetry is now exact:
+  both apps read a tombstone as a cut that is still there and still restorable.
 - Acceptance: one project with a deleted clip publishes, opens in the sibling
   app, shows the same display duration and the same visible frames in both, and
   survives a delete → save → reopen → undo cycle on a physical device. Frame

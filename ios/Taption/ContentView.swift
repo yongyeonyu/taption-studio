@@ -2258,6 +2258,7 @@ struct ContentView: View {
             unsavedSubtitleChanges: model.unsavedSubtitleChanges,
             hasUnsavedPersistenceMetadataChanges: model.hasUnsavedPersistenceMetadataChanges,
             timelineTotalFrames: timelineSnapshot.timelineTotalFrames,
+            subtitleTimeEditTotalFrames: model.storedTimelineTotalFrames,
             timelineDuration: timelineSnapshot.timelineDurationFrameTime,
             nleTimelineClipsRevision: presentedNLETimelineRevision,
             keyboardShortcutOverrides: model.effectiveKeyboardShortcutOverrides,

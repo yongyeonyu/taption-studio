@@ -169,6 +169,47 @@ struct DrawnSubtitleDomainSourceContractTests {
         )
     }
 
+    /// The two boundary-alignment gestures search stored rows with the playhead.
+    ///
+    /// They were written before there were two timelines, so they read
+    /// `videoState.currentFrame` — which is drawn now — and searched a context
+    /// built from `timelineSubtitles` with it. On a compressed timeline that picks
+    /// the boundary nearest a frame number that means something else. The guard is
+    /// on the *use*, not the declaration: `playheadFrame` may stay for the log.
+    @Test func theBoundaryAlignmentGesturesSearchWithTheStoredPlayhead() throws {
+        let source = try EditorSourceContractReader.read(
+            "Taption/UX/Release/ContentViewModel+SubtitleDrag.swift"
+        )
+        let expectations: [(signature: String, searches: [String])] = [
+            (
+                "func handleTabShortcutPressed(",
+                ["resolveTabTimingTarget(", "applyTabTimingSilenceBridgeIfNeeded(", "adjustSubtitleBoundary("]
+            ),
+            (
+                "func handleTrackpadNearestSubtitleBoundaryPressed(",
+                ["nearestTrackpadBoundaryTarget(", "adjustSubtitleBoundary("]
+            ),
+        ]
+        for (signature, searches) in expectations {
+            let body = try Self.body(of: signature, in: source)
+            #expect(
+                body.contains("let storedPlayheadFrame = self.storedPlayheadFrame"),
+                "\(signature) must derive the stored playhead before it searches"
+            )
+            for search in searches {
+                let call = try #require(
+                    body.range(of: search),
+                    "\(signature) no longer calls \(search); this guard needs a new anchor"
+                )
+                let tail = body[call.upperBound...].prefix(400)
+                #expect(
+                    tail.contains("storedPlayheadFrame"),
+                    "\(signature) passes the drawn playhead to \(search)"
+                )
+            }
+        }
+    }
+
     // MARK: - Helpers
 
     private static var iosRoot: URL {

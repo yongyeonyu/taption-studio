@@ -25,6 +25,25 @@ extension ContentViewModel {
         nleTimelineDisplay.projectedSubtitles(timelineSubtitles)
     }
 
+    /// The playhead as a stored frame, for the gestures that search stored rows.
+    ///
+    /// `videoState.currentFrame` is drawn (FEAT-027): on a compressed timeline it
+    /// counts only the footage on screen. The two boundary-alignment gestures build
+    /// their lookup from `timelineSubtitles` and write stored frames, so searching
+    /// with the drawn number picked the boundary nearest a frame that means
+    /// something else — wrong by the whole length of the deletes before the
+    /// playhead, and silently so.
+    ///
+    /// This inverse is a point conversion, not the anchored one the drag path uses,
+    /// because there is no edge to hold in place: a playhead sitting exactly on a
+    /// join resolves to one side, and both sides are the same pixel.
+    var storedPlayheadFrame: Int {
+        let drawn = videoState.currentFrame
+        let display = nleTimelineDisplay
+        guard display.isCompressed else { return drawn }
+        return display.timelineFrame(forDisplayFrame: drawn)
+    }
+
     /// The strip's hit-test index, rebuilt for the drawn rows so a tap lands on
     /// the block it is over rather than on whatever the stored row's times point
     /// at. The projection keeps ids, so selection by id is unaffected.

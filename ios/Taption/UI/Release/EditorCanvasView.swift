@@ -123,6 +123,16 @@ struct EditorCanvasView: View {
     let unsavedSubtitleChanges: SubtitleUnsavedChangeSet
     let hasUnsavedPersistenceMetadataChanges: Bool
     let timelineTotalFrames: Int
+    /// The length the time-edit popup bounds its input by, in **stored** frames.
+    ///
+    /// `timelineTotalFrames` is the drawn length (FEAT-027): a hidden clip takes no
+    /// width, so the strip and the playhead are measured against a shorter
+    /// timeline. The popup is the one surface here that speaks stored frames — it
+    /// opens from the subtitle editor panel, which lists stored times — so it
+    /// cannot share that value without rejecting a row that sits after a delete.
+    /// Defaulted to the drawn length so preview and test construction sites stay
+    /// source compatible; the two are equal while nothing is deleted.
+    var subtitleTimeEditTotalFrames: Int?
     let timelineDuration: TimeInterval
     /// Model-owned document cadence used by clip presentation caches. The
     /// default keeps preview/test construction sites source compatible.

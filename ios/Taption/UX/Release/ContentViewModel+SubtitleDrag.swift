@@ -1418,6 +1418,10 @@ extension ContentViewModel {
         let actionStartedAt = ProcessInfo.processInfo.systemUptime
         let inputSubtitleCount = subtitles.count
         let playheadFrame = videoState.currentFrame
+        // Every lookup below is built from `timelineSubtitles` and every write is a
+        // stored frame, so the search runs on the stored playhead. `playheadFrame`
+        // stays drawn for the log, which is what the person actually saw.
+        let storedPlayheadFrame = self.storedPlayheadFrame
         let fps = videoState.normalizedFPS
         let totalFrames = editableTimelineTotalFrames
         var contextReadyAt = actionStartedAt
@@ -1436,6 +1440,7 @@ extension ContentViewModel {
                     "source": .string(source),
                     "subtitle_count": .int(inputSubtitleCount),
                     "playhead_frame": .int(playheadFrame),
+                    "stored_playhead_frame": .int(storedPlayheadFrame),
                     "context_build_ms": .double(contextBuildMS),
                     "target_lookup_ms": .double(targetLookupMS),
                     "action_total_ms": .double(totalMS),
@@ -1466,7 +1471,7 @@ extension ContentViewModel {
         contextReadyAt = ProcessInfo.processInfo.systemUptime
         if applyTabTimingSilenceBridgeIfNeeded(
             source: source,
-            playheadFrame: playheadFrame,
+            playheadFrame: storedPlayheadFrame,
             fps: fps
         ) {
             targetReadyAt = ProcessInfo.processInfo.systemUptime
@@ -1477,7 +1482,7 @@ extension ContentViewModel {
         guard let target = Self.resolveTabTimingTarget(
             rows: rows,
             ranges: ranges,
-            playheadFrame: playheadFrame,
+            playheadFrame: storedPlayheadFrame,
             fps: fps,
             lookupContext: lookupContext
         ) else {
@@ -1495,6 +1500,7 @@ extension ContentViewModel {
                 "target_behavior": .string(target.behavior.rawValue),
                 "target_reason": .string(target.reason),
                 "playhead_frame": .int(playheadFrame),
+                "stored_playhead_frame": .int(storedPlayheadFrame),
                 "distance_frames": .int(target.distanceFrames)
             ]
         )
@@ -1505,9 +1511,9 @@ extension ContentViewModel {
                 guard let targetRange else { return true }
                 switch target.edge {
                 case .start:
-                    return playheadFrame < targetRange.startFrame
+                    return storedPlayheadFrame < targetRange.startFrame
                 case .end:
-                    return playheadFrame > targetRange.endFrame
+                    return storedPlayheadFrame > targetRange.endFrame
                 }
             }()
         if extendsOutsideCurrentSegment,
@@ -1516,7 +1522,7 @@ extension ContentViewModel {
             segmentID: target.segmentID,
             edge: target.edge,
             behavior: target.behavior,
-            targetFrame: playheadFrame,
+            targetFrame: storedPlayheadFrame,
             fps: fps,
             totalFrames: totalFrames,
             dragContext: lookupContext,
@@ -1532,7 +1538,7 @@ extension ContentViewModel {
                 segmentID: target.segmentID,
                 edge: target.edge,
                 behavior: .pairedBoundary,
-                targetFrame: playheadFrame,
+                targetFrame: storedPlayheadFrame,
                 context: lookupContext
             )
             outcome = "paired_boundary"
@@ -1543,7 +1549,7 @@ extension ContentViewModel {
             segmentID: target.segmentID,
             edge: target.edge,
             behavior: target.behavior,
-            targetFrame: playheadFrame,
+            targetFrame: storedPlayheadFrame,
             context: lookupContext
         )
         outcome = "single_edge"
@@ -1559,6 +1565,9 @@ extension ContentViewModel {
         source: String = "trackpad_two_finger_double_tap_boundary_alignment"
     ) -> Bool {
         let playheadFrame = videoState.currentFrame
+        // Same split as the Tab gesture: the lookup and the write are stored, the
+        // log keeps the frame the person saw.
+        let storedPlayheadFrame = self.storedPlayheadFrame
         let fps = videoState.normalizedFPS
         let totalFrames = editableTimelineTotalFrames
         let lookupContext = resolvedTabTimingLookupContext(
@@ -1566,7 +1575,7 @@ extension ContentViewModel {
             totalFrames: totalFrames
         ).context
         guard let target = Self.nearestTrackpadBoundaryTarget(
-            playheadFrame: playheadFrame,
+            playheadFrame: storedPlayheadFrame,
             totalFrames: totalFrames,
             lookupContext: lookupContext
         ) else {
@@ -1575,6 +1584,7 @@ extension ContentViewModel {
                 fields: [
                     "source": .string(source),
                     "playhead_frame": .int(playheadFrame),
+                    "stored_playhead_frame": .int(storedPlayheadFrame),
                     "outcome": .string("no_change")
                 ]
             )
@@ -1586,7 +1596,7 @@ extension ContentViewModel {
             segmentID: target.segmentID,
             edge: target.edge,
             behavior: target.behavior,
-            targetFrame: playheadFrame,
+            targetFrame: storedPlayheadFrame,
             context: lookupContext,
             // This command explicitly DETACHES a diamond. Do not let the
             // ordinary near-gap magnet pull the requested edge back onto it.
@@ -1600,6 +1610,7 @@ extension ContentViewModel {
                 "segment_id": .string(target.segmentID.uuidString),
                 "edge": .string(target.edge.rawValue),
                 "playhead_frame": .int(playheadFrame),
+                "stored_playhead_frame": .int(storedPlayheadFrame),
                 "distance_frames": .int(target.distanceFrames),
                 "detached_attached_boundary": .bool(
                     target.reason == "attached_diamond_detach"

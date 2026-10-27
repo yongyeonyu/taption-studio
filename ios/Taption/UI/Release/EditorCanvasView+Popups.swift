@@ -1212,7 +1212,7 @@ extension EditorCanvasView {
             startTime: segment.start,
             endTime: segment.end,
             fps: videoState.normalizedFPS,
-            totalFrames: timelineTotalFrames,
+            totalFrames: subtitleTimeEditTotalFrames ?? timelineTotalFrames,
             displayFormat: editorInterfaceSettings.subtitleTimeDisplayFormat
         )
     }

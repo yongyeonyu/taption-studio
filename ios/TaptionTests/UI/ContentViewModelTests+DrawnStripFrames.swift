@@ -220,6 +220,84 @@ extension ContentViewModelTests {
         ]
         #expect(model.nlePlaybackMinimumTimelineFrames() == 114, "120 drawn frames, 6 of overlap")
     }
+
+    /// A row under a hidden tail clip must not stretch the strip past the footage.
+    ///
+    /// The strip is as long as the picture. A row inside a hidden clip is not drawn
+    /// at all — `projectedSubtitles` drops it — so using the *stored* extent to
+    /// size the strip left trailing empty space after the last visible frame. The
+    /// two numbers have to part company here, which is why `storedTimelineTotalFrames`
+    /// exists: the time-edit popup edits stored rows and must still be able to
+    /// reach this one.
+    @Test func aSubtitleInsideAHiddenTailClipDoesNotStretchTheStrip() {
+        let model = drawnStripModel(clips: [
+            drawnStripClip("a", 0, 120, order: 0),
+            drawnStripClip("b", 120, 180, order: 1, deleted: true)
+        ])
+        model.subtitles = [
+            SubtitleSegment(
+                index: 1,
+                start: FrameClockSync.time(for: 130, fps: 30),
+                end: FrameClockSync.time(for: 170, fps: 30),
+                text: "under the hidden clip"
+            )
+        ]
+
+        #expect(model.nleTimelineDrawnTotalFrames == 120)
+        #expect(
+            model.timelineTotalFrames == 120,
+            "the strip stops with the picture, not with a row nobody can see"
+        )
+        #expect(
+            model.storedTimelineTotalFrames == 180,
+            "the popup still reaches the stored row and the stored clip"
+        )
+    }
+
+    /// A row that hangs past the end of an untouched project still lengthens the
+    /// strip: nothing was deleted, so the drawn extent *is* the stored one and the
+    /// two numbers agree, exactly as before this existed.
+    @Test func aRowPastTheEndStillLengthensTheStrip() {
+        let model = drawnStripModel(clips: [drawnStripClip("a", 0, 60, order: 0)])
+        model.subtitles = [
+            SubtitleSegment(
+                index: 1,
+                start: FrameClockSync.time(for: 40, fps: 30),
+                end: FrameClockSync.time(for: 90, fps: 30),
+                text: "hangs past the end"
+            )
+        ]
+
+        #expect(model.timelineTotalFrames == 90)
+        #expect(model.storedTimelineTotalFrames == 90)
+    }
+
+    /// Nothing deleted → the stored playhead is the drawn one, so the two
+    /// boundary-alignment gestures behave exactly as they did before.
+    @Test func theStoredPlayheadIsTheDrawnOneWhenNothingIsDeleted() {
+        let model = drawnStripModel(clips: [drawnStripClip("a", 0, 120, order: 0)])
+        model.videoState.currentFrame = 90
+        #expect(model.storedPlayheadFrame == 90)
+    }
+
+    /// On a compressed timeline the stored playhead adds back the footage the
+    /// playhead is already past, which is the whole point: the gestures search
+    /// stored rows and write stored frames.
+    @Test func theStoredPlayheadAddsBackTheFootageItIsPast() {
+        let model = drawnStripModel(clips: [
+            drawnStripClip("a", 0, 60, order: 0),
+            drawnStripClip("b", 60, 120, order: 1, deleted: true),
+            drawnStripClip("c", 120, 180, order: 2)
+        ])
+
+        // 10 frames into the survivor that starts at stored 120
+        model.videoState.currentFrame = 70
+        #expect(model.storedPlayheadFrame == 130)
+
+        // before the hole the two timelines are the same timeline
+        model.videoState.currentFrame = 30
+        #expect(model.storedPlayheadFrame == 30)
+    }
 }
 
 @MainActor

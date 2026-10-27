@@ -2001,6 +2001,27 @@ final class ContentViewModel: ObservableObject {
         subtitles.isEmpty && previewMode ? SubtitleSegment.examples : subtitles
     }
 
+    /// The last frame a subtitle reaches once the drawn timeline has closed its
+    /// holes, or `nil` while nothing is deleted.
+    ///
+    /// The strip is as long as the picture, and a row inside a hidden clip is not
+    /// drawn at all — so the stored extent is the wrong number for it: a subtitle
+    /// under a hidden tail clip used to stretch the strip past the footage and
+    /// leave trailing empty space. `nil` rather than the stored value when nothing
+    /// is deleted keeps every project that never used a delete on exactly the
+    /// arithmetic it had.
+    private func drawnSubtitleExtentFrames(for source: [SubtitleSegment]) -> Int? {
+        let display = nleTimelineDisplay
+        guard display.isCompressed else { return nil }
+        let fps = canvasVideoState.normalizedFPS
+        // An empty result is 0, not nil. nil means "nothing is deleted, use the
+        // stored extent"; a projection that removed every row is the opposite
+        // case, and falling back there would put the hidden rows' length back.
+        return display.projectedSubtitles(source)
+            .map { SubtitleTimeEditing.signedFrame(for: $0.end, fps: fps) }
+            .max() ?? 0
+    }
+
     var quantizationCorrectionFPS: Double? {
         // 삭제 금지: imported subtitle quantization correction must wait until a real
         // timeline fps is known. Falling back to the empty-state 30fps trims tightly
@@ -2017,12 +2038,16 @@ final class ContentViewModel: ObservableObject {
         let normalizedFPS = canvasVideoState.normalizedFPS
         let fpsSignature = Int((FrameClockSync.normalizeFPS(normalizedFPS) * 1_000).rounded())
         let expectedTotalFrames = max(1, canvasVideoState.totalFrames)
+        let drawnSubtitleExtentFrames = drawnSubtitleExtentFrames(for: sourceSubtitles)
         let signature = TimelineCacheSignature(
             sourceFingerprint: usesPreviewExamples
                 ? Self.timelineSourceFingerprint(for: sourceSubtitles)
                 : subtitleSourceRevision,
             fpsMilliframe: fpsSignature,
-            totalFrames: expectedTotalFrames
+            // Folded into the key rather than added as a fourth field: the drawn
+            // extent moves only when the clips move, and a stale key here would
+            // leave the strip at the old length after a delete or a restore.
+            totalFrames: max(expectedTotalFrames, drawnSubtitleExtentFrames ?? 0)
         )
 
         if let cached = timelineCache,
@@ -2055,6 +2080,7 @@ final class ContentViewModel: ObservableObject {
                 rawCanvasTotalFrames: canvasVideoState.totalFrames,
                 quantizationCorrectionFPS: quantizationCorrectionFPS,
                 sourceIsSortedByStartTimeHint: sourceIsSortedByStartTimeHint,
+                drawnSubtitleExtentFrames: drawnSubtitleExtentFrames,
                 profileRecorder: profileRecorder
             )
         }
@@ -2133,6 +2159,7 @@ final class ContentViewModel: ObservableObject {
         rawCanvasTotalFrames: Int,
         quantizationCorrectionFPS: Double?,
         sourceIsSortedByStartTimeHint: Bool? = nil,
+        drawnSubtitleExtentFrames: Int? = nil,
         profileRecorder: ((TimelineCacheBuildProfile) -> Void)? = nil
     ) -> TimelineCache {
         var profiler = TimelineCacheBuildProfiler(enabled: profileRecorder != nil)
@@ -2196,7 +2223,10 @@ final class ContentViewModel: ObservableObject {
             }
             let totalFrames = max(
                 expectedTotalFrames,
-                maximumSubtitleFrame
+                // The drawn extent replaces the stored one rather than flooring it:
+                // a row that a delete took away must not lengthen the strip, and
+                // one that survives the delete is already inside it.
+                drawnSubtitleExtentFrames ?? maximumSubtitleFrame
             )
             return (
                 frameRanges,
@@ -2293,6 +2323,26 @@ final class ContentViewModel: ObservableObject {
 
     var timelineTotalFrames: Int {
         return timelineDerivedState().timelineTotalFrames
+    }
+
+    /// The furthest frame any *stored* thing reaches — the picture as the document
+    /// holds it, plus the subtitles at their stored times.
+    ///
+    /// The strip is drawn now (`timelineTotalFrames` closes the holes, and a row
+    /// inside a hidden clip no longer lengthens it), but the time-edit popup works
+    /// on stored rows: it opens from the subtitle editor panel, which lists stored
+    /// times, and commits stored frames. Bounding that input with a drawn total
+    /// would reject a row that sits after a delete. Nothing deleted → the two are
+    /// the same number.
+    var storedTimelineTotalFrames: Int {
+        let fps = canvasVideoState.normalizedFPS
+        let storedSubtitleTail = subtitles.map {
+            SubtitleTimeEditing.signedFrame(for: $0.end, fps: fps)
+        }.max() ?? 0
+        let storedClipTotal = nleTimelineClips.reduce(into: 0) {
+            $0 = max($0, $1.timelineEndFrame)
+        }
+        return max(1, videoState.totalFrames, storedClipTotal, storedSubtitleTail)
     }
 
     var timelineDurationFrameTime: TimeInterval {
