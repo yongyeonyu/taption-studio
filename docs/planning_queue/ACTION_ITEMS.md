@@ -385,6 +385,13 @@ unless the owner explicitly changes priority. Every new feature must first satis
 - Step 4b/5 in source: method tabs (timeline / touch widget / keyboard, from
   the step's manifest gesture and shortcuts), hidden-clip restore page, the
   two-finger push vs handle dwell comparison, legal back label.
+- 2026-10-30 night (`ios/Reports/HLPTW1029A/result.md`): every page was
+  launched on the owner iPad through the page seam and photographed (Korean,
+  no layout break); iPhone width was checked on a simulator. Open: the
+  per-page accessibility audit and tap-through (`HelpFocusedPagesUITests`) need
+  the iPad's Settings > Developer > Enable UI Automation switched on (the run
+  timed out enabling automation mode); `split-comparison` and a few step lists
+  extend below the footer at rest and need a hand scroll check.
 - Remaining: physical iPad and iPhone review of every page and the practice
   pad by hand, and a VoiceOver pass. A frame-snap close-up was left out: no
   engine constant to draw it from was found.
