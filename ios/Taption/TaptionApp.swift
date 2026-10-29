@@ -16,6 +16,17 @@ struct TaptionApp: App {
     @UIApplicationDelegateAdaptor(TaptionAppDelegate.self) private var appDelegate
 
     init() {
+        // BUG-006: time the synchronous work before the first frame, one field per step.
+        let initClock = ContinuousClock()
+        let initStart = initClock.now
+        var stepStart = initStart
+        var stepMilliseconds: [String: AutomationLogValue] = [:]
+        func endStep(_ name: String) {
+            let now = initClock.now
+            let elapsed = (now - stepStart).components
+            stepMilliseconds[name] = .double(Double(elapsed.seconds) * 1000 + Double(elapsed.attoseconds) / 1e15)
+            stepStart = now
+        }
         // Unit-test host only: earlier runs' temporary folders are never read
         // again and would eventually exhaust the host's file descriptors.
         TaptionTemporaryWorkspace.clearUnitTestHostTemporaryLeftovers()
@@ -24,6 +35,7 @@ struct TaptionApp: App {
             BackgroundBurnedExportCoordinator.shared.registerBackgroundTaskAtLaunch()
         }
         #endif
+        endStep("launch_registration_ms")
         do {
             let moved = try TaptionFileStorageLayout.prepare()
             AutomationLogger.shared.log("files_private_storage_migration", fields: [
@@ -34,7 +46,9 @@ struct TaptionApp: App {
                 "status": .string("deferred"), "reason": .string(error.localizedDescription)
             ])
         }
+        endStep("file_layout_ms")
         _ = CustomFontLibraryCatalog.registeredSnapshot(forceReload: true)
+        endStep("font_catalog_ms")
         let deferredE5RTPurgeRequested = TaptionManagedCacheWorkspace.isE5RTPurgeDeferred()
         if deferredE5RTPurgeRequested {
             do {
@@ -69,6 +83,11 @@ struct TaptionApp: App {
                 )
             }
         }
+        endStep("e5rt_purge_ms")
+        stepMilliseconds["e5rt_purge_requested"] = .bool(deferredE5RTPurgeRequested)
+        let total = (initClock.now - initStart).components
+        stepMilliseconds["total_ms"] = .double(Double(total.seconds) * 1000 + Double(total.attoseconds) / 1e15)
+        AutomationLogger.shared.log("app_init_step_timing", fields: stepMilliseconds)
         // HARD RELEASE CONTRACT: admin mode was removed wholesale (owner
         // 2026-07-29) — there is no runtime override to reset here any more. The
         // internal/dev surface is keyed off the compile-time build channel alone.

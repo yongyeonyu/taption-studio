@@ -328,12 +328,16 @@ struct HelpGestureSceneRenderer {
     }
 
     private func drawFingers(_ frame: HelpGestureFrame, in ctx: inout GraphicsContext) {
+        // On the segment rows the finger sits on the handle it drags, so it is
+        // see-through there: the handle and edge stay visible under it.
+        var seeThrough = false
+        if case .segments = spec.scene { seeThrough = true }
         for finger in frame.fingers {
             let radius: CGFloat = 15
             let rect = CGRect(x: finger.point.x - radius, y: finger.point.y - radius, width: radius * 2, height: radius * 2)
             let halo = rect.insetBy(dx: -5, dy: -5)
-            ctx.fill(Path(ellipseIn: halo), with: .color(palette.accentPrimary.opacity(0.14)))
-            ctx.fill(Path(ellipseIn: rect), with: .color(palette.accentTrackpadTouchFill))
+            ctx.fill(Path(ellipseIn: halo), with: .color(palette.accentPrimary.opacity(seeThrough ? 0.08 : 0.14)))
+            ctx.fill(Path(ellipseIn: rect), with: .color(palette.accentTrackpadTouchFill.opacity(seeThrough ? 0.3 : 1)))
             ctx.stroke(Path(ellipseIn: rect), with: .color(palette.accentPrimary), lineWidth: 2.5)
             drawText(String(finger.slot + 1), at: finger.point, in: &ctx, size: 11, weight: .bold, color: palette.primaryText)
         }
