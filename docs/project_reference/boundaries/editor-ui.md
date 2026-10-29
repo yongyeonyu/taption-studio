@@ -4,6 +4,17 @@ Help, keyboard, project browser, popups, proofreading, find/replace, theme and t
 
 ## Help guide navigation
 
+- Focused Help (`HLPTW1029A`): `HelpScreenView.showsFocusedHelp` shows only the
+  touch-widget and segment-editing chapters, plus Shortcuts, legal documents
+  and version notes. `Core/Common/Help/HelpFocusedCatalog.swift` owns the page
+  list (data only: gesture spec ids and reused guide step ids);
+  `UI/Release/Components/Help/HelpFocusedView.swift` owns chapter/page
+  selection. The linear guide, tutorial and topic reference below stay in the
+  bundle but are not shown. Segment pages draw `HelpSegmentScene` (a
+  `HelpGestureScene` case, data in `HelpSegmentSpecCatalog`) through the
+  gesture player when a spec exists, else the step's capture.
+  `AISS_HELP_FOCUSED_PAGE` opens one page on the internal channel. Proof:
+  `HelpFocusedCatalogTests`, `HelpSegmentSpecTests`.
 - `Core/Common/Help/HelpContent.swift` owns stable four-section and per-slide
   navigation identities. Labels and descriptions come from `Language/screens/help.json`.
 - `UI/Release/Components/Help/HelpScreenView.swift` owns section/item selection

@@ -272,22 +272,24 @@ item when its outcome is complete. Git retains completed history.
 
 ### BUG-005 — Stabilize the parallel Swift Testing lane and refresh the regression baseline
 
-- Thirteen timing-sensitive tests carry `.tags(.timingSensitive)` and run in the
-  serial lane (`ios/Scripts/run_timing_sensitive_tests.sh`, whose simulator id
-  must be updated to a live device). Baseline on `16448a7c4`, iPad Pro 13
-  simulator at the repo path (`ios/Reports/BUG005/result.md`): full parallel
-  run 8729 total / 13 failed, all 13 in the serial lane except
-  `retainedSurfaceReportsAccessibilityFramesAtViewportPositions`, which passed
-  alone; serial lane 12/13 passed.
-- Open: `mainActorStaysAvailableWhileWaveformExtractionRuns` failed the serial
-  lane at load average 79–85. Re-run it alone on a quiet Mac; if it passes,
-  write the new baseline file and close. `fullSourceExtractionFillsProducerOnceAndPersistsBundleAsset`
-  (`.notAssembled`) is not a scheduling failure and stays open.
-- Close when every timing test is either independent of scheduling (injected
-  clock or isolated actor) or in the documented serial lane, and a
-  same-revision full parallel run reports zero failures outside an updated
-  `ios/Reports/PKG015F504/b2b/baseline-preexisting-failures.txt`. Do not weaken
-  assertions to pass.
+- Fourteen timing-sensitive tests carry `.tags(.timingSensitive)` and run in the
+  serial lane (`ios/Scripts/run_timing_sensitive_tests.sh`, simulator
+  `taption-probe`). `retainedSurfaceReportsAccessibilityFramesAtViewportPositions`
+  joined on 2026-10-29: it waits on a deadline for UIKit to publish
+  accessibility frames, fails only under parallel load and passes alone.
+- 2026-10-29 (`ios/Reports/BUG005/result.md`): full parallel run on `e542b6384`,
+  8852 total / 17 failed. Thirteen are the serial-lane tests, now the whole
+  `baseline-preexisting-failures.txt` (the 2026-10-17 list is kept beside it);
+  `fullSourceExtractionFillsProducerOnceAndPersistsBundleAsset` passed. Four
+  were deterministic stale expectations, fixed in the tests only: the Korean
+  no-changes copy changed by RB-004, and three source-contract needles that
+  still looked for the padding literals `f68c16c75` replaced with
+  `TaptionDesignMetrics` tokens (each test now also pins the token's value).
+  The serial lane plus those four passed 43/43 at load average ~20–65,
+  including `mainActorStaysAvailableWhileWaveformExtractionRuns`.
+- Remaining: once the test updates are committed, one full parallel run on that
+  revision must report zero failures outside the baseline file; then close.
+  Do not weaken assertions to pass.
 
 ### BUG-006 — Measure suspected launch and lifecycle costs before changing them
 
@@ -362,40 +364,35 @@ unless the owner explicitly changes priority. Every new feature must first satis
   the iPhone (device queue): collapsed and expanded pill, handle, top rail over
   the preview, quick icons, keyboard editing, landscape, VoiceOver hints/value;
   (2) subtitle list as a three-detent sheet, direct timeline pinch, other
-  iPhone sizes. Help guide captures are `FEAT-002H`; the regression baseline is
+  iPhone sizes. Focused Help is `FEAT-002H`; the regression baseline is
   `BUG-005`.
 - Define a reviewed iPad/iPhone role matrix before hiding or simplifying any
   advanced surface. Project data, edit meaning and reopen/export results remain
   identical; changing the current shared-public-behavior contract requires
   explicit owner approval and device-specific accessibility/QA evidence.
 
-### FEAT-002H — Help guide captures for the iPhone layout (`HLP015G503`)
+### FEAT-002H — Focused touch-widget and segment-editing Help (`HLPTW1029A`)
 
-- The 90-step guide is hidden in public builds until the ship gate passes; `check_help_guide_ship_gate.py --summary` reports 26/90
-  ship-ready. iPad English captures: 51 captured, 25 blocked, 12 need a
-  device, 2 interrupted; Korean: 47 of those 51. iPhone captures were run
-  with the iPad scripts and mostly blocked. Evidence and the blocked-step
-  classification live in `ios/Reports/HLP015G503/result.md` ("인수인계").
-- Next, in order: (1) rewrite the iPhone capture scripts for the portrait
-  transport pill, the collapsed key column (`button.video.phoneTools`) and the
-  zoom strip, then run `ios/Reports/HLP015G503/run-capture-iphone.zsh` on the
-  dedicated simulator HELP-CAPTURE iPhone 17 (`HELP_CAPTURE_UDID`
-  E2224459-E884-4711-9389-F2393D6229C4; do not share it with unit tests);
-  (2) fold captures into assets and manifests (`build_help_guide_assets.py`,
-  `build-captions.py`) and recompute the gate, deciding the iPhone image-set
-  structure; (3) investigate "no state change" steps (05-01 expects
-  `isPlaying`, 11-10 starts with `noiseFilterOn=1`, 06-08, 09-01, 09-03);
-  (4) classify the English blocked steps (eraser-target chain 05-03/05-05/
-  05-06/05-10/10-08; element not found 04-06/04-09/07-05/07-06/09-02/11-04/
-  11-05) and the Korean ones (01-05 button off-screen, 02-06/02-07 no
-  playhead change, 04-03 row 6 time button); (5) the 12 device-only steps
-  (02-04, 02-05, 03-02, 03-03, 03-05, 06-04, 06-10, 07-07, 11-02, 11-06,
-  11-08, 11-09) and keyboard steps are closed only on a physical device via
-  the device queue, keyboard steps when the owner attaches one; (6) other
-  languages later (auto-translated from the English iPhone set).
-- Close when the gate reports 90/90 or the owner accepts the remaining steps
-  as device-only, and the guide captions/diagrams match the shipped iPhone
-  layout.
+- Owner decision 2026-10-29: Help teaches only the touch widget and segment
+  (subtitle and clip) editing, in detail and animated; Shortcuts, legal
+  documents and version notes stay. The 90-step guide, tutorial and topic
+  reference are hidden, not deleted, so the `HLP015G503` capture work
+  (`ios/Reports/HLP015G503/result.md`) is paused. Its blocked 04-06/07-02 and
+  the 05-03 chain came from the capture metric `toolTarget` reading the canvas
+  selection instead of the scissors setting; fixed in `HelpStartStateSeam`.
+- Step 1 (shell) is in source: two chapter cards, 24 gesture pages from
+  `HelpGestureSpecCatalog`, 18 segment pages reusing guide steps
+  (`ios/Reports/HLPTW1029A/result.md`, simulator Korean/English, regular and
+  forced-compact).
+- Step 3 (touch-widget map, one-page summary, three mistake comparisons,
+  practice pad on finger-gesture pages) is in source.
+- Step 2 (scene engine) and step 4 (segment pages) are in source: all 18
+  segment pages draw `.segments(HelpSegmentScene)` through the gesture player
+  instead of the old English captures.
+- Remaining, in order: (4b) on segment pages, finger/widget/keyboard method
+  tabs, hidden-clip restore, the push-distance vs dwell-time split comparison
+  and frame snap; (5) Korean/English copy, accessibility, tests, and physical iPad and iPhone
+  review.
 
 ### FEAT-003 — Native LumaFusion package compatibility
 

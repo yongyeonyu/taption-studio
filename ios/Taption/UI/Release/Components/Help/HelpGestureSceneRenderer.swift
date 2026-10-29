@@ -71,6 +71,8 @@ struct HelpGestureSceneRenderer {
             drawButtons(frame, in: &ctx, items: items, highlighted: highlighted, result: result)
         case .moveMenu:
             drawMoveMenu(frame, in: &ctx)
+        case .segments(let scene):
+            drawSegments(frame, scene: scene, in: &ctx)
         }
 
         drawRings(frame, in: &ctx)
@@ -574,6 +576,225 @@ struct HelpGestureSceneRenderer {
             }
         case .playback, .playheadJump, .zoom, .frameStep:
             break
+        }
+    }
+
+    // MARK: Segment scene
+
+    private func trackColor(_ track: HelpSegmentTrack) -> Color {
+        track == .clip ? palette.clipEmphasisAccent : palette.accentPrimary
+    }
+
+    private func drawSegments(_ frame: HelpGestureFrame, scene: HelpSegmentScene, in ctx: inout GraphicsContext) {
+        typealias Segment = HelpSegmentStageLayout
+        let time = frame.time
+
+        // Ruler.
+        var ticks = Path()
+        for index in 0...28 {
+            let x = Segment.contentMinX + CGFloat(index) * 11.5
+            guard x < Segment.clipRow.maxX - 4 else { break }
+            ticks.move(to: CGPoint(x: x, y: 18))
+            ticks.addLine(to: CGPoint(x: x, y: index % 5 == 0 ? 8 : 13))
+        }
+        ctx.stroke(ticks, with: .color(palette.secondaryText.opacity(0.45)), lineWidth: 1)
+
+        // Rows.
+        for track in [HelpSegmentTrack.clip, .subtitle] {
+            let row = Segment.row(track)
+            ctx.fill(Path(roundedRect: row, cornerRadius: 8), with: .color(palette.panelBackground))
+            drawSymbol(
+                track == .clip ? "film" : "captions.bubble",
+                in: symbolRect(center: CGPoint(x: row.minX + 13, y: row.midY), side: 12),
+                ctx: &ctx, color: palette.secondaryText
+            )
+        }
+
+        // Blocks: resting ones first, lifted ones on top.
+        let ordered = scene.blocks.sorted { $0.lift.value(at: time) < $1.lift.value(at: time) }
+        for block in ordered {
+            drawSegmentBlock(block, at: time, in: &ctx)
+        }
+
+        // Markers.
+        for marker in scene.markers {
+            let visible = marker.visible.value(at: time)
+            guard visible > 0.01 else { continue }
+            let row = Segment.row(marker.track)
+            let x = CGFloat(marker.x.value(at: time))
+            var line = Path()
+            line.move(to: CGPoint(x: x, y: row.minY + 2))
+            line.addLine(to: CGPoint(x: x, y: row.maxY - 2))
+            ctx.stroke(line, with: .color(palette.accentWarning.opacity(visible)), style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+            if let symbol = marker.symbol {
+                drawSymbol(symbol, in: symbolRect(center: CGPoint(x: x, y: row.minY - 6), side: 12), ctx: &ctx, color: palette.accentWarning.opacity(visible))
+            }
+        }
+
+        // Handles.
+        for handle in scene.handles {
+            let visible = handle.visible.value(at: time)
+            guard visible > 0.01 else { continue }
+            let row = Segment.row(handle.track)
+            let x = CGFloat(handle.x.value(at: time))
+            let active = handle.active.value(at: time)
+            let color = (active > 0.5 ? palette.accentWarning : palette.primaryText).opacity(visible)
+            let symbol: String
+            let center: CGPoint
+            switch handle.kind {
+            case .arrowStart:
+                symbol = "arrowtriangle.left.fill"
+                center = CGPoint(x: x + 7, y: row.midY)
+            case .arrowEnd:
+                symbol = "arrowtriangle.right.fill"
+                center = CGPoint(x: x - 7, y: row.midY)
+            case .diamond:
+                symbol = "diamond.fill"
+                center = CGPoint(x: x, y: row.midY)
+            }
+            let side: CGFloat = 12 + 4 * CGFloat(active)
+            ctx.fill(Path(ellipseIn: symbolRect(center: center, side: side + 8)), with: .color(palette.panelBackgroundAlt.opacity(0.85 * visible)))
+            drawSymbol(symbol, in: symbolRect(center: center, side: side), ctx: &ctx, color: color)
+        }
+
+        // Playhead, when the scene moves one.
+        if frame.series[.playheadX] != nil {
+            drawPlayhead(
+                in: &ctx, x: CGFloat(frame.value(.playheadX)),
+                top: Segment.clipRow.minY - 4, bottom: Segment.subtitleRow.maxY + 2,
+                color: palette.accentPrimary.opacity(0.8)
+            )
+        }
+
+        if scene.showsWidget {
+            drawSurface(in: &ctx, rect: Segment.widgetSurface)
+        }
+        for panel in scene.panels {
+            drawSegmentPanel(panel, at: time, in: &ctx)
+        }
+        drawZones(frame, in: &ctx)
+    }
+
+    private func drawSegmentBlock(_ block: HelpSegmentBlock, at time: TimeInterval, in ctx: inout GraphicsContext) {
+        let opacity = block.opacity.value(at: time)
+        guard opacity > 0.01 else { return }
+        let row = HelpSegmentStageLayout.row(block.track)
+        let left = CGFloat(block.start.value(at: time))
+        let right = CGFloat(block.end.value(at: time))
+        guard right - left > 1 else { return }
+        let lift = CGFloat(block.lift.value(at: time))
+        let rect = CGRect(x: left, y: row.minY + 5 - 6 * lift, width: right - left, height: row.height - 10)
+        let path = Path(roundedRect: rect, cornerRadius: 6)
+        let selected = block.selected.value(at: time)
+        let color = trackColor(block.track)
+        if lift > 0.01 {
+            ctx.fill(
+                Path(roundedRect: rect.offsetBy(dx: 0, dy: 5 * lift), cornerRadius: 6),
+                with: .color(Color.black.opacity(0.35 * Double(lift) * opacity))
+            )
+        }
+        switch block.style {
+        case .solid, .transition:
+            let dim = block.style == .transition ? 0.55 : 1
+            ctx.fill(path, with: .color(color.opacity((0.30 + 0.18 * selected) * opacity * dim)))
+            ctx.stroke(
+                path,
+                with: .color((selected > 0.5 ? palette.primaryText : color).opacity(0.9 * opacity)),
+                lineWidth: 1 + 1.5 * CGFloat(selected)
+            )
+        case .silence, .ghost:
+            ctx.stroke(
+                path,
+                with: .color((block.style == .ghost ? palette.accentWarning : palette.secondaryText).opacity(0.85 * opacity)),
+                style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])
+            )
+        }
+        switch block.style {
+        case .silence:
+            drawSymbol("plus.circle.fill", in: symbolRect(center: CGPoint(x: rect.midX, y: rect.midY), side: 14), ctx: &ctx, color: palette.secondaryText.opacity(opacity))
+        case .transition:
+            var bowtie = Path()
+            bowtie.move(to: CGPoint(x: rect.minX + 3, y: rect.minY + 3))
+            bowtie.addLine(to: CGPoint(x: rect.maxX - 3, y: rect.maxY - 3))
+            bowtie.addLine(to: CGPoint(x: rect.maxX - 3, y: rect.minY + 3))
+            bowtie.addLine(to: CGPoint(x: rect.minX + 3, y: rect.maxY - 3))
+            bowtie.closeSubpath()
+            ctx.stroke(bowtie, with: .color(palette.primaryText.opacity(0.8 * opacity)), lineWidth: 1.2)
+        case .solid:
+            if block.track == .subtitle {
+                let width = max(0, (rect.width - 14) * CGFloat(block.text.value(at: time)))
+                var line = Path()
+                line.move(to: CGPoint(x: rect.minX + 7, y: rect.midY))
+                line.addLine(to: CGPoint(x: rect.minX + 7 + width, y: rect.midY))
+                ctx.stroke(line, with: .color(palette.primaryText.opacity(0.55 * opacity)), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                let caret = block.caret.value(at: time)
+                if caret > 0.01 {
+                    let blink = Int(time * 2.4) % 2 == 0 ? 1.0 : 0.3
+                    var bar = Path()
+                    bar.move(to: CGPoint(x: rect.minX + 10 + width, y: rect.minY + 4))
+                    bar.addLine(to: CGPoint(x: rect.minX + 10 + width, y: rect.maxY - 4))
+                    ctx.stroke(bar, with: .color(palette.accentWarning.opacity(blink * caret * opacity)), lineWidth: 2)
+                }
+            }
+            if let label = block.label {
+                drawText(label, at: CGPoint(x: rect.midX, y: rect.midY), in: &ctx, size: 11, weight: .bold, color: palette.primaryText.opacity(opacity))
+            }
+        case .ghost:
+            break
+        }
+    }
+
+    private func drawSegmentPanel(_ panel: HelpSegmentPanel, at time: TimeInterval, in ctx: inout GraphicsContext) {
+        let visible = panel.visible.value(at: time)
+        guard visible > 0.01 else { return }
+        if panel.hasChrome {
+            let path = Path(roundedRect: panel.frame, cornerRadius: 10)
+            ctx.fill(path, with: .color(palette.panelBackgroundAlt.opacity(0.97 * visible)))
+            ctx.stroke(path, with: .color(palette.accentPrimary.opacity(0.7 * visible)), lineWidth: 1.2)
+        }
+        for item in panel.items {
+            let x = item.x.map { CGFloat($0.value(at: time)) } ?? item.center.x
+            let center = CGPoint(x: x, y: item.center.y)
+            let highlighted = item.highlighted.value(at: time)
+            let ink = (item.isDestructive ? palette.destructiveAccent : palette.primaryText).opacity(visible)
+            switch item.kind {
+            case .symbol, .glyph:
+                let chip = symbolRect(center: center, side: 28)
+                ctx.fill(
+                    Path(roundedRect: chip, cornerRadius: 8),
+                    with: .color((highlighted > 0.5 ? palette.accentPrimary.opacity(0.35) : palette.subtleControlFill).opacity(visible))
+                )
+                ctx.stroke(
+                    Path(roundedRect: chip, cornerRadius: 8),
+                    with: .color((highlighted > 0.5 ? palette.accentPrimary : palette.touchWidgetBorder.opacity(0.7)).opacity(visible)),
+                    lineWidth: highlighted > 0.5 ? 2 : 1
+                )
+                if case .symbol(let name) = item.kind {
+                    drawSymbol(name, in: symbolRect(center: center, side: 15), ctx: &ctx, color: ink)
+                } else if case .glyph(let glyph) = item.kind {
+                    drawText(glyph, at: center, in: &ctx, size: 12, weight: .bold, color: ink)
+                }
+            case .toggle:
+                let on = item.value.value(at: time)
+                let track = CGRect(x: center.x - 15, y: center.y - 9, width: 30, height: 18)
+                ctx.fill(
+                    Path(roundedRect: track, cornerRadius: 9),
+                    with: .color((on > 0.5 ? palette.accentPrimary : palette.subtleControlFill).opacity(visible))
+                )
+                ctx.stroke(
+                    Path(roundedRect: track, cornerRadius: 9),
+                    with: .color((on > 0.5 ? palette.accentPrimary : palette.secondaryText).opacity(0.8 * visible)),
+                    lineWidth: 1.2
+                )
+                let knobX = track.minX + 9 + 12 * CGFloat(on)
+                ctx.fill(Path(ellipseIn: symbolRect(center: CGPoint(x: knobX, y: center.y), side: 14)), with: .color(palette.primaryText.opacity(visible)))
+            case .number:
+                drawText(
+                    String(Int(item.value.value(at: time).rounded())),
+                    at: center, in: &ctx, size: 12,
+                    color: (highlighted > 0.5 ? palette.accentWarning : palette.primaryText).opacity(visible)
+                )
+            }
         }
     }
 

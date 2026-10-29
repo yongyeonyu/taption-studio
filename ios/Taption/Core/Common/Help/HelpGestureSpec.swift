@@ -184,6 +184,8 @@ nonisolated enum HelpGestureScene: Equatable, Sendable {
     case buttons(items: [HelpGestureRailItem], highlighted: Int, result: HelpGestureButtonResult)
     /// Five vertical guides for the playback menu.
     case moveMenu
+    /// Clip and subtitle rows drawn from keyframes (segment-editing pages).
+    case segments(HelpSegmentScene)
 }
 
 // MARK: Timeline pieces

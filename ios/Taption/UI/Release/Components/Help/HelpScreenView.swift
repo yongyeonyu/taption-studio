@@ -127,7 +127,7 @@ struct HelpScreenView: View {
             VStack(spacing: 0) {
                 HelpHeaderView(
                     versionLabel: versionLabel,
-                    usesGuideSubtitle: guideManifest != nil,
+                    usesGuideSubtitle: !Self.showsFocusedHelp && guideManifest != nil,
                     onShowVersions: {
                         isKeyboardShortcutsPresented = false
                         isVersionDetailsPresented = true
@@ -137,11 +137,13 @@ struct HelpScreenView: View {
 
                 // With the guide on a compact layout the Shortcuts button shares
                 // the Chapters row (inside the guide) to leave room for the page.
-                if guideManifest == nil || !compact {
+                if Self.showsFocusedHelp || guideManifest == nil || !compact {
                     keyboardShortcutsMenu
                 }
 
-                if let guideManifest {
+                if Self.showsFocusedHelp {
+                    focusedBody(compact: compact)
+                } else if let guideManifest {
                     guideBody(guideManifest, compact: compact)
                 } else if tutorialSteps.isEmpty {
                     if showsGuideTabs { sectionTabs }
@@ -244,6 +246,34 @@ struct HelpScreenView: View {
     private var selectedLegalTopic: HelpTopic? {
         guard let selectedLegalTopicID else { return nil }
         return legalTopics.first(where: { $0.id == selectedLegalTopicID })
+    }
+
+    // MARK: Focused Help
+
+    /// HLPTW1029A: Help shows only the touch-widget and segment-editing chapters.
+    /// The linear guide, tutorial and topic reference stay in the bundle, hidden.
+    static let showsFocusedHelp = true
+
+    private func focusedBody(compact: Bool) -> some View {
+        HelpFocusedView(
+            isCompact: compact,
+            localization: AppUILocalization(
+                language: selectedLanguage,
+                automaticTranslations: guideAutomaticTranslations(for: selectedLanguage)
+            ),
+            shortcutOverrides: keyboardShortcutOverrides,
+            hasDetailOverride: selectedLegalTopic != nil,
+            onNavigate: { selectedLegalTopicID = nil },
+            footer: { guideLegalFooter },
+            detailOverride: {
+                if let topic = selectedLegalTopic {
+                    VStack(spacing: 0) {
+                        legalBackBar
+                        detailView(for: topic)
+                    }
+                }
+            }
+        )
     }
 
     // MARK: Guide

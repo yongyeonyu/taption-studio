@@ -1518,6 +1518,41 @@
 "help.tutorial.sample.line5" = "Split, merge and fix the subtitles until they read well.";
 "help.tutorial.sample.line6" = "Finally, style your subtitles and export the finished video.";
 
+/* Screen: help_focused */
+"help.focused.chapter.touch-widget.title" = "Touch Widget";
+"help.focused.chapter.touch-widget.summary" = "Every finger gesture and button of the touch widget, animated step by step with the exact timing the editor uses.";
+"help.focused.chapter.segment-editing.title" = "Segment Editing";
+"help.focused.chapter.segment-editing.summary" = "Select, trim, split, merge, move and delete subtitles and clips, frame by frame.";
+"help.focused.section.trackpad.title" = "Trackpad gestures";
+"help.focused.section.buttons.title" = "Widget buttons";
+"help.focused.section.subtitle.title" = "Subtitles";
+"help.focused.section.clip.title" = "Clips";
+"help.focused.back" = "Help home";
+"help.focused.section.overview.title" = "At a glance";
+"help.focused.section.mistakes.title" = "Common mistakes";
+"help.focused.page.map.title" = "Touch widget map";
+"help.focused.page.summary.title" = "Every gesture on one page";
+"help.focused.map.hint" = "Tap an area of the touch widget to see what it does.";
+"help.focused.map.handle" = "Playhead handle";
+"help.focused.map.trackpad" = "Trackpad";
+"help.focused.map.buttons" = "Widget buttons";
+"help.focused.mistake.wrong" = "Not like this";
+"help.focused.mistake.right" = "Like this";
+
+/* Screen: help_gesture_mistakes */
+"help.guidebook.gesture.help-mistake-slow-search-moved.title" = "Moving too soon skips slow search";
+"help.guidebook.gesture.help-mistake-slow-search-moved.phase.1" = "Touch the touch widget.";
+"help.guidebook.gesture.help-mistake-slow-search-moved.phase.2" = "The finger moves more than {radius} pt before {hold} s: the ring breaks and the playhead scrubs normally, without slow search.";
+"help.guidebook.gesture.help-mistake-slow-search-moved.phase.3" = "To move frame by frame, keep still until the ring is full first.";
+"help.guidebook.gesture.help-mistake-undo-held.title" = "Holding two fingers does not undo";
+"help.guidebook.gesture.help-mistake-undo-held.phase.1" = "Two fingers touch; a tap has to end within {tap} s.";
+"help.guidebook.gesture.help-mistake-undo-held.phase.2" = "Still touching after the limit: it is no longer a tap.";
+"help.guidebook.gesture.help-mistake-undo-held.phase.3" = "Lifted: nothing is undone. Tap quickly instead.";
+"help.guidebook.gesture.help-mistake-clip-slice-short.title" = "Lifting before the catch does not split";
+"help.guidebook.gesture.help-mistake-clip-slice-short.phase.1" = "Put two fingers on the touch widget.";
+"help.guidebook.gesture.help-mistake-clip-slice-short.phase.2" = "Slide up, but lift before {catch} pt of travel, before the handle is caught at 50%.";
+"help.guidebook.gesture.help-mistake-clip-slice-short.phase.3" = "The handle returns and the clip stays whole. Slide until the handle is caught, then lift.";
+
 /* Screen: help_guide */
 "help.guidebook.chapter.ch01-start.title" = "Start";
 "help.guidebook.chapter.ch02-timeline.title" = "Move around the timeline";
@@ -2155,6 +2190,78 @@
 "help.hlpc.sample.button" = "Open the example video";
 "help.hlpc.sample.note" = "Opens the example video that comes with the app in the editor. The guide uses the same video from here on, so every step can be followed with the same footage.";
 "help.hlpc.sample.failed" = "The example video could not be found. Open one of your own videos instead.";
+
+/* Screen: help_segment_scenes */
+"help.guidebook.gesture.help-segment-guide-04-04-resize.title" = "Change a subtitle's length with its handles";
+"help.guidebook.gesture.help-segment-guide-04-04-resize.phase.1" = "Tap a subtitle to select it. Arrow handles appear at its ends, and a diamond where it touches the next subtitle.";
+"help.guidebook.gesture.help-segment-guide-04-04-resize.phase.2" = "Drag the arrow handle: only that edge moves.";
+"help.guidebook.gesture.help-segment-guide-04-04-resize.phase.3" = "Drag the diamond: the boundary both subtitles share moves, and the outer edge stays.";
+"help.guidebook.gesture.help-segment-guide-04-04-resize.phase.4" = "Let go: the new timing stays.";
+"help.guidebook.gesture.help-segment-guide-04-01-select.title" = "Select a subtitle";
+"help.guidebook.gesture.help-segment-guide-04-01-select.phase.1" = "Tap a subtitle block.";
+"help.guidebook.gesture.help-segment-guide-04-01-select.phase.2" = "The subtitle is selected and highlighted; its text and timing stay the same.";
+"help.guidebook.gesture.help-segment-guide-04-02-edit-text.title" = "Edit the text";
+"help.guidebook.gesture.help-segment-guide-04-02-edit-text.phase.1" = "With the playhead on the subtitle, tap the pencil.";
+"help.guidebook.gesture.help-segment-guide-04-02-edit-text.phase.2" = "Type: the new text replaces the old text in the subtitle.";
+"help.guidebook.gesture.help-segment-guide-04-02-edit-text.phase.3" = "Tap the pencil again to finish editing.";
+"help.guidebook.gesture.help-segment-guide-04-03-edit-time.title" = "Change the timing";
+"help.guidebook.gesture.help-segment-guide-04-03-edit-time.phase.1" = "Tap the time on the subtitle row to open Edit Subtitle Time.";
+"help.guidebook.gesture.help-segment-guide-04-03-edit-time.phase.2" = "Change Start: the timeline previews each change.";
+"help.guidebook.gesture.help-segment-guide-04-03-edit-time.phase.3" = "Tap Apply to keep the new timing.";
+"help.guidebook.gesture.help-segment-guide-04-05-move-reorder.title" = "Move or reorder a subtitle";
+"help.guidebook.gesture.help-segment-guide-04-05-move-reorder.phase.1" = "Touch and hold the subtitle until it lifts.";
+"help.guidebook.gesture.help-segment-guide-04-05-move-reorder.phase.2" = "Drag it: the subtitle it passes slides into the space it leaves.";
+"help.guidebook.gesture.help-segment-guide-04-05-move-reorder.phase.3" = "Let go: the new order applies and the length stays.";
+"help.guidebook.gesture.help-segment-guide-04-06-split.title" = "Split a subtitle";
+"help.guidebook.gesture.help-segment-guide-04-06-split.phase.1" = "Touch and hold the scissors until they switch to subtitle scissors.";
+"help.guidebook.gesture.help-segment-guide-04-06-split.phase.2" = "Tap the scissors: the Split Subtitle window opens.";
+"help.guidebook.gesture.help-segment-guide-04-06-split.phase.3" = "Move the text split point with < and >.";
+"help.guidebook.gesture.help-segment-guide-04-06-split.phase.4" = "Tap OK: two subtitles meet at the playhead.";
+"help.guidebook.gesture.help-segment-guide-04-09-merge-overwrite.title" = "Merge or overwrite a neighbor";
+"help.guidebook.gesture.help-segment-guide-04-09-merge-overwrite.phase.1" = "Drag the selected subtitle's arrow handle onto the next subtitle.";
+"help.guidebook.gesture.help-segment-guide-04-09-merge-overwrite.phase.2" = "A popup offers Merge 1, Merge N, Overwrite and Delete; nothing has changed yet.";
+"help.guidebook.gesture.help-segment-guide-04-09-merge-overwrite.phase.3" = "Choose Merge 1: the two subtitles become one.";
+"help.guidebook.gesture.help-segment-guide-04-07-delete.title" = "Delete a subtitle";
+"help.guidebook.gesture.help-segment-guide-04-07-delete.phase.1" = "Put the playhead on the subtitle and tap the eraser.";
+"help.guidebook.gesture.help-segment-guide-04-07-delete.phase.2" = "The subtitle disappears.";
+"help.guidebook.gesture.help-segment-guide-04-07-delete.phase.3" = "One undo brings it back.";
+"help.guidebook.gesture.help-segment-guide-04-08-silence-row.title" = "Turn a silent gap into a subtitle";
+"help.guidebook.gesture.help-segment-guide-04-08-silence-row.phase.1" = "Tap the plus on a silent gap.";
+"help.guidebook.gesture.help-segment-guide-04-08-silence-row.phase.2" = "A new subtitle takes exactly that range.";
+"help.guidebook.gesture.help-segment-guide-04-10-align-boundary.title" = "Align a boundary to the playhead";
+"help.guidebook.gesture.help-segment-guide-04-10-align-boundary.phase.1" = "Put the playhead on the exact frame and tap the I button.";
+"help.guidebook.gesture.help-segment-guide-04-10-align-boundary.phase.2" = "The nearest subtitle edge moves to the playhead.";
+"help.guidebook.gesture.help-segment-guide-07-07-align-cuts.title" = "Align subtitles to cuts";
+"help.guidebook.gesture.help-segment-guide-07-07-align-cuts.phase.1" = "In Cut Analysis, turn on Subtitle Auto Snap.";
+"help.guidebook.gesture.help-segment-guide-07-07-align-cuts.phase.2" = "Start Cut Analysis: detected cuts appear on the clip band.";
+"help.guidebook.gesture.help-segment-guide-07-07-align-cuts.phase.3" = "Subtitle edges near each cut align onto it.";
+"help.guidebook.gesture.help-segment-guide-07-01-select-clip.title" = "Select a clip";
+"help.guidebook.gesture.help-segment-guide-07-01-select-clip.phase.1" = "Tap a clip on the clip band.";
+"help.guidebook.gesture.help-segment-guide-07-01-select-clip.phase.2" = "The clip is selected with trim arrows at both ends, and the playhead moves to your finger.";
+"help.guidebook.gesture.help-segment-guide-07-02-split-clip.title" = "Split a clip";
+"help.guidebook.gesture.help-segment-guide-07-02-split-clip.phase.1" = "Swipe up with two fingers on the touch widget.";
+"help.guidebook.gesture.help-segment-guide-07-02-split-clip.phase.2" = "The playhead handle stops halfway up the clip band.";
+"help.guidebook.gesture.help-segment-guide-07-02-split-clip.phase.3" = "Lift your fingers: the clip splits at the playhead.";
+"help.guidebook.gesture.help-segment-guide-07-03-merge-clips.title" = "Merge clips";
+"help.guidebook.gesture.help-segment-guide-07-03-merge-clips.phase.1" = "On a cut, swipe up with two fingers to the halfway stop.";
+"help.guidebook.gesture.help-segment-guide-07-03-merge-clips.phase.2" = "Push up past the stop.";
+"help.guidebook.gesture.help-segment-guide-07-03-merge-clips.phase.3" = "Lift your fingers: the cut disappears and the clips become one.";
+"help.guidebook.gesture.help-segment-guide-07-04-trim-clip.title" = "Trim a clip";
+"help.guidebook.gesture.help-segment-guide-07-04-trim-clip.phase.1" = "Select the clip.";
+"help.guidebook.gesture.help-segment-guide-07-04-trim-clip.phase.2" = "Drag the trim arrow: a ghost edge previews the new boundary.";
+"help.guidebook.gesture.help-segment-guide-07-04-trim-clip.phase.3" = "Lift your finger: the trim applies.";
+"help.guidebook.gesture.help-segment-guide-07-05-reorder.title" = "Reorder clips";
+"help.guidebook.gesture.help-segment-guide-07-05-reorder.phase.1" = "Tap Clip Edit: the clip list opens in the touch widget.";
+"help.guidebook.gesture.help-segment-guide-07-05-reorder.phase.2" = "Touch and hold a clip, then drag it to a new place.";
+"help.guidebook.gesture.help-segment-guide-07-05-reorder.phase.3" = "Tap OK: the timeline takes the new order.";
+"help.guidebook.gesture.help-segment-guide-07-06-dissolve.title" = "Add a dissolve";
+"help.guidebook.gesture.help-segment-guide-07-06-dissolve.phase.1" = "Tap the square at the bottom of a cut.";
+"help.guidebook.gesture.help-segment-guide-07-06-dissolve.phase.2" = "Choose an effect and its duration in Clip Transition.";
+"help.guidebook.gesture.help-segment-guide-07-06-dissolve.phase.3" = "Tap Apply: the cut becomes a dimmed segment with a bowtie.";
+"help.guidebook.gesture.help-segment-guide-07-08-silence-cuts.title" = "Cut out silences";
+"help.guidebook.gesture.help-segment-guide-07-08-silence-cuts.phase.1" = "Turn on Split Silence into Cuts: the silence becomes editable cuts.";
+"help.guidebook.gesture.help-segment-guide-07-08-silence-cuts.phase.2" = "Turn on Auto-Delete Silence Cuts.";
+"help.guidebook.gesture.help-segment-guide-07-08-silence-cuts.phase.3" = "The silence is removed and the clips close up.";
 
 /* Screen: home */
 "editorHomeMenuTitle" = "Home";

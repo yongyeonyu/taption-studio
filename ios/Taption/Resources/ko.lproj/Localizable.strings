@@ -1518,6 +1518,41 @@
 "help.tutorial.sample.line5" = "자막을 나누고 합치고 고쳐서 읽기 좋게 다듬어 보세요.";
 "help.tutorial.sample.line6" = "마지막으로 자막 스타일을 정하고 완성된 영상을 내보내세요.";
 
+/* Screen: help_focused */
+"help.focused.chapter.touch-widget.title" = "터치 위젯";
+"help.focused.chapter.touch-widget.summary" = "터치 위젯의 손가락 동작과 버튼을 편집기가 쓰는 시간 기준 그대로 단계별 애니메이션으로 익힙니다.";
+"help.focused.chapter.segment-editing.title" = "세그먼트 편집";
+"help.focused.chapter.segment-editing.summary" = "자막과 클립을 프레임 단위로 선택하고, 다듬고, 분할하고, 합치고, 옮기고, 지웁니다.";
+"help.focused.section.trackpad.title" = "트랙패드 제스처";
+"help.focused.section.buttons.title" = "위젯 버튼";
+"help.focused.section.subtitle.title" = "자막";
+"help.focused.section.clip.title" = "클립";
+"help.focused.back" = "도움말 처음";
+"help.focused.section.overview.title" = "한눈에 보기";
+"help.focused.section.mistakes.title" = "자주 하는 실수";
+"help.focused.page.map.title" = "터치 위젯 지도";
+"help.focused.page.summary.title" = "모든 동작 한 장 요약";
+"help.focused.map.hint" = "터치 위젯의 영역을 누르면 그 영역에서 할 수 있는 동작을 볼 수 있습니다.";
+"help.focused.map.handle" = "플레이헤드 손잡이";
+"help.focused.map.trackpad" = "트랙패드";
+"help.focused.map.buttons" = "위젯 버튼";
+"help.focused.mistake.wrong" = "이렇게 하면 안 됩니다";
+"help.focused.mistake.right" = "이렇게 하세요";
+
+/* Screen: help_gesture_mistakes */
+"help.guidebook.gesture.help-mistake-slow-search-moved.title" = "너무 빨리 움직이면 천천히 찾기가 켜지지 않습니다";
+"help.guidebook.gesture.help-mistake-slow-search-moved.phase.1" = "터치 위젯에 손가락을 댑니다.";
+"help.guidebook.gesture.help-mistake-slow-search-moved.phase.2" = "{hold}초가 지나기 전에 {radius}pt 넘게 움직이면 링이 끊기고, 천천히 찾기 없이 평소처럼 이동합니다.";
+"help.guidebook.gesture.help-mistake-slow-search-moved.phase.3" = "프레임 단위로 움직이려면 먼저 링이 가득 찰 때까지 가만히 있으세요.";
+"help.guidebook.gesture.help-mistake-undo-held.title" = "두 손가락을 오래 대고 있으면 실행 취소되지 않습니다";
+"help.guidebook.gesture.help-mistake-undo-held.phase.1" = "두 손가락을 댑니다. 탭은 {tap}초 안에 끝나야 합니다.";
+"help.guidebook.gesture.help-mistake-undo-held.phase.2" = "제한 시간이 지나도 계속 대고 있으면 더 이상 탭이 아닙니다.";
+"help.guidebook.gesture.help-mistake-undo-held.phase.3" = "손가락을 떼도 실행 취소되지 않습니다. 짧게 탭하세요.";
+"help.guidebook.gesture.help-mistake-clip-slice-short.title" = "걸리기 전에 떼면 분할되지 않습니다";
+"help.guidebook.gesture.help-mistake-clip-slice-short.phase.1" = "터치 위젯에 두 손가락을 올립니다.";
+"help.guidebook.gesture.help-mistake-clip-slice-short.phase.2" = "위로 밀다가 {catch}pt를 다 움직이기 전에, 손잡이가 50% 지점에서 걸리기 전에 손가락을 뗍니다.";
+"help.guidebook.gesture.help-mistake-clip-slice-short.phase.3" = "손잡이가 돌아가고 클립은 그대로입니다. 손잡이가 걸릴 때까지 민 뒤에 떼세요.";
+
 /* Screen: help_guide */
 "help.guidebook.chapter.ch01-start.title" = "시작하기";
 "help.guidebook.chapter.ch02-timeline.title" = "타임라인 이동하기";
@@ -2155,6 +2190,78 @@
 "help.hlpc.sample.button" = "예제 영상 열기";
 "help.hlpc.sample.note" = "앱에 들어 있는 예제 영상을 편집기에서 엽니다. 이후 단계도 같은 영상을 사용하므로 모든 단계를 같은 화면으로 따라 할 수 있습니다.";
 "help.hlpc.sample.failed" = "예제 영상을 찾을 수 없습니다. 대신 가지고 있는 영상을 열어 주세요.";
+
+/* Screen: help_segment_scenes */
+"help.guidebook.gesture.help-segment-guide-04-04-resize.title" = "손잡이로 자막 길이 조절";
+"help.guidebook.gesture.help-segment-guide-04-04-resize.phase.1" = "자막을 탭해 선택합니다. 양 끝에 화살표 손잡이가, 다음 자막과 맞닿은 곳에 다이아몬드 손잡이가 나타납니다.";
+"help.guidebook.gesture.help-segment-guide-04-04-resize.phase.2" = "화살표 손잡이를 드래그하면 그쪽 경계만 움직입니다.";
+"help.guidebook.gesture.help-segment-guide-04-04-resize.phase.3" = "다이아몬드 손잡이를 드래그하면 두 자막이 공유하는 경계가 함께 움직이고 바깥쪽 경계는 그대로입니다.";
+"help.guidebook.gesture.help-segment-guide-04-04-resize.phase.4" = "손을 떼면 바뀐 시간이 그대로 유지됩니다.";
+"help.guidebook.gesture.help-segment-guide-04-01-select.title" = "자막 선택하기";
+"help.guidebook.gesture.help-segment-guide-04-01-select.phase.1" = "자막 블록을 탭합니다.";
+"help.guidebook.gesture.help-segment-guide-04-01-select.phase.2" = "자막이 선택되어 강조됩니다. 텍스트와 시간은 그대로입니다.";
+"help.guidebook.gesture.help-segment-guide-04-02-edit-text.title" = "텍스트 고치기";
+"help.guidebook.gesture.help-segment-guide-04-02-edit-text.phase.1" = "플레이헤드를 자막 위에 두고 연필 버튼을 탭합니다.";
+"help.guidebook.gesture.help-segment-guide-04-02-edit-text.phase.2" = "입력하면 새 텍스트가 자막의 이전 텍스트를 대신합니다.";
+"help.guidebook.gesture.help-segment-guide-04-02-edit-text.phase.3" = "연필 버튼을 다시 탭하면 편집이 끝납니다.";
+"help.guidebook.gesture.help-segment-guide-04-03-edit-time.title" = "시간 고치기";
+"help.guidebook.gesture.help-segment-guide-04-03-edit-time.phase.1" = "자막 행의 시간을 탭해 자막 시간 편집 창을 엽니다.";
+"help.guidebook.gesture.help-segment-guide-04-03-edit-time.phase.2" = "시작을 바꾸면 타임라인이 바뀐 결과를 미리 보여 줍니다.";
+"help.guidebook.gesture.help-segment-guide-04-03-edit-time.phase.3" = "적용을 탭하면 새 시간이 유지됩니다.";
+"help.guidebook.gesture.help-segment-guide-04-05-move-reorder.title" = "자막 이동·순서 바꾸기";
+"help.guidebook.gesture.help-segment-guide-04-05-move-reorder.phase.1" = "자막을 길게 눌러 들어 올립니다.";
+"help.guidebook.gesture.help-segment-guide-04-05-move-reorder.phase.2" = "드래그하면 지나친 자막이 빈자리로 옮겨 갑니다.";
+"help.guidebook.gesture.help-segment-guide-04-05-move-reorder.phase.3" = "손을 떼면 새 순서가 적용되고 길이는 그대로입니다.";
+"help.guidebook.gesture.help-segment-guide-04-06-split.title" = "자막 분할";
+"help.guidebook.gesture.help-segment-guide-04-06-split.phase.1" = "가위 버튼을 길게 눌러 자막 가위로 바꿉니다.";
+"help.guidebook.gesture.help-segment-guide-04-06-split.phase.2" = "가위 버튼을 탭하면 자막 분할 창이 열립니다.";
+"help.guidebook.gesture.help-segment-guide-04-06-split.phase.3" = "< 와 > 로 텍스트 분할 위치를 옮깁니다.";
+"help.guidebook.gesture.help-segment-guide-04-06-split.phase.4" = "확인을 탭하면 플레이헤드에서 만나는 두 자막이 됩니다.";
+"help.guidebook.gesture.help-segment-guide-04-09-merge-overwrite.title" = "이웃 자막과 합치기·덮어쓰기";
+"help.guidebook.gesture.help-segment-guide-04-09-merge-overwrite.phase.1" = "선택한 자막의 화살표 손잡이를 이웃 자막 위로 드래그합니다.";
+"help.guidebook.gesture.help-segment-guide-04-09-merge-overwrite.phase.2" = "팝업에 1개 병합, 여러 개 병합, 덮어쓰기, 삭제가 나타납니다. 아직 아무것도 바뀌지 않았습니다.";
+"help.guidebook.gesture.help-segment-guide-04-09-merge-overwrite.phase.3" = "1개 병합을 고르면 두 자막이 하나가 됩니다.";
+"help.guidebook.gesture.help-segment-guide-04-07-delete.title" = "자막 지우기";
+"help.guidebook.gesture.help-segment-guide-04-07-delete.phase.1" = "플레이헤드를 자막 위에 두고 지우개 버튼을 탭합니다.";
+"help.guidebook.gesture.help-segment-guide-04-07-delete.phase.2" = "자막이 사라집니다.";
+"help.guidebook.gesture.help-segment-guide-04-07-delete.phase.3" = "실행 취소 한 번이면 되돌아옵니다.";
+"help.guidebook.gesture.help-segment-guide-04-08-silence-row.title" = "무음 구간에 자막 추가";
+"help.guidebook.gesture.help-segment-guide-04-08-silence-row.phase.1" = "무음 구간의 더하기 버튼을 탭합니다.";
+"help.guidebook.gesture.help-segment-guide-04-08-silence-row.phase.2" = "새 자막이 그 구간을 정확히 채웁니다.";
+"help.guidebook.gesture.help-segment-guide-04-10-align-boundary.title" = "경계를 플레이헤드에 맞추기";
+"help.guidebook.gesture.help-segment-guide-04-10-align-boundary.phase.1" = "플레이헤드를 정확한 프레임에 두고 I 버튼을 탭합니다.";
+"help.guidebook.gesture.help-segment-guide-04-10-align-boundary.phase.2" = "가장 가까운 자막 경계가 플레이헤드로 옮겨 갑니다.";
+"help.guidebook.gesture.help-segment-guide-07-07-align-cuts.title" = "자막을 컷에 맞추기";
+"help.guidebook.gesture.help-segment-guide-07-07-align-cuts.phase.1" = "컷 분석 탭에서 자막 자동 스냅을 켭니다.";
+"help.guidebook.gesture.help-segment-guide-07-07-align-cuts.phase.2" = "컷 분석을 시작하면 찾은 컷이 클립 줄에 나타납니다.";
+"help.guidebook.gesture.help-segment-guide-07-07-align-cuts.phase.3" = "컷 가까이에 있는 자막 경계가 컷에 맞춰집니다.";
+"help.guidebook.gesture.help-segment-guide-07-01-select-clip.title" = "클립 선택";
+"help.guidebook.gesture.help-segment-guide-07-01-select-clip.phase.1" = "클립 줄의 클립을 탭합니다.";
+"help.guidebook.gesture.help-segment-guide-07-01-select-clip.phase.2" = "클립이 선택되어 양 끝에 자르기 화살표가 나타나고, 플레이헤드가 손가락 위치로 옮겨 갑니다.";
+"help.guidebook.gesture.help-segment-guide-07-02-split-clip.title" = "클립 분할";
+"help.guidebook.gesture.help-segment-guide-07-02-split-clip.phase.1" = "터치 위젯에서 두 손가락으로 위로 밉니다.";
+"help.guidebook.gesture.help-segment-guide-07-02-split-clip.phase.2" = "플레이헤드 손잡이가 클립 줄 중간에서 멈춥니다.";
+"help.guidebook.gesture.help-segment-guide-07-02-split-clip.phase.3" = "손가락을 떼면 플레이헤드에서 클립이 나뉩니다.";
+"help.guidebook.gesture.help-segment-guide-07-03-merge-clips.title" = "클립 합치기";
+"help.guidebook.gesture.help-segment-guide-07-03-merge-clips.phase.1" = "컷 위에서 두 손가락으로 중간 멈춤 지점까지 위로 밉니다.";
+"help.guidebook.gesture.help-segment-guide-07-03-merge-clips.phase.2" = "멈춤 지점을 지나 더 밀어 올립니다.";
+"help.guidebook.gesture.help-segment-guide-07-03-merge-clips.phase.3" = "손가락을 떼면 컷이 사라지고 두 클립이 하나가 됩니다.";
+"help.guidebook.gesture.help-segment-guide-07-04-trim-clip.title" = "클립 길이 자르기";
+"help.guidebook.gesture.help-segment-guide-07-04-trim-clip.phase.1" = "클립을 선택합니다.";
+"help.guidebook.gesture.help-segment-guide-07-04-trim-clip.phase.2" = "자르기 화살표를 드래그하면 흐린 경계가 새 위치를 미리 보여 줍니다.";
+"help.guidebook.gesture.help-segment-guide-07-04-trim-clip.phase.3" = "손가락을 떼면 자르기가 적용됩니다.";
+"help.guidebook.gesture.help-segment-guide-07-05-reorder.title" = "클립 순서 바꾸기";
+"help.guidebook.gesture.help-segment-guide-07-05-reorder.phase.1" = "클립 편집을 탭하면 터치 위젯에 클립 목록이 열립니다.";
+"help.guidebook.gesture.help-segment-guide-07-05-reorder.phase.2" = "클립을 길게 누른 뒤 새 위치로 드래그합니다.";
+"help.guidebook.gesture.help-segment-guide-07-05-reorder.phase.3" = "확인을 탭하면 타임라인이 새 순서를 따릅니다.";
+"help.guidebook.gesture.help-segment-guide-07-06-dissolve.title" = "디졸브 넣기";
+"help.guidebook.gesture.help-segment-guide-07-06-dissolve.phase.1" = "컷 아래쪽의 네모 버튼을 탭합니다.";
+"help.guidebook.gesture.help-segment-guide-07-06-dissolve.phase.2" = "클립 전환 창에서 효과와 길이를 고릅니다.";
+"help.guidebook.gesture.help-segment-guide-07-06-dissolve.phase.3" = "적용을 탭하면 컷이 나비넥타이 표시가 있는 흐린 구간이 됩니다.";
+"help.guidebook.gesture.help-segment-guide-07-08-silence-cuts.title" = "무음 구간 잘라내기";
+"help.guidebook.gesture.help-segment-guide-07-08-silence-cuts.phase.1" = "무음 컷 분할 스위치를 켜면 무음이 편집할 수 있는 컷이 됩니다.";
+"help.guidebook.gesture.help-segment-guide-07-08-silence-cuts.phase.2" = "무음 컷 자동 삭제 스위치를 켭니다.";
+"help.guidebook.gesture.help-segment-guide-07-08-silence-cuts.phase.3" = "무음이 지워지고 클립이 서로 붙습니다.";
 
 /* Screen: home */
 "editorHomeMenuTitle" = "홈";
