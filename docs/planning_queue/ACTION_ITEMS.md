@@ -272,24 +272,14 @@ item when its outcome is complete. Git retains completed history.
 
 ### BUG-005 — Stabilize the parallel Swift Testing lane and refresh the regression baseline
 
-- Fourteen timing-sensitive tests carry `.tags(.timingSensitive)` and run in the
-  serial lane (`ios/Scripts/run_timing_sensitive_tests.sh`, simulator
-  `taption-probe`). `retainedSurfaceReportsAccessibilityFramesAtViewportPositions`
-  joined on 2026-10-29: it waits on a deadline for UIKit to publish
-  accessibility frames, fails only under parallel load and passes alone.
-- 2026-10-29 (`ios/Reports/BUG005/result.md`): full parallel run on `e542b6384`,
-  8852 total / 17 failed. Thirteen are the serial-lane tests, now the whole
-  `baseline-preexisting-failures.txt` (the 2026-10-17 list is kept beside it);
-  `fullSourceExtractionFillsProducerOnceAndPersistsBundleAsset` passed. Four
-  were deterministic stale expectations, fixed in the tests only: the Korean
-  no-changes copy changed by RB-004, and three source-contract needles that
-  still looked for the padding literals `f68c16c75` replaced with
-  `TaptionDesignMetrics` tokens (each test now also pins the token's value).
-  The serial lane plus those four passed 43/43 at load average ~20–65,
-  including `mainActorStaysAvailableWhileWaveformExtractionRuns`.
-- Remaining: once the test updates are committed, one full parallel run on that
-  revision must report zero failures outside the baseline file; then close.
-  Do not weaken assertions to pass.
+- Closed 2026-10-30 (`ios/Reports/BUG005/result.md`). Fifteen load-sensitive
+  tests carry `.tags(.timingSensitive)` and run alone in the serial lane
+  (`ios/Scripts/run_timing_sensitive_tests.sh`, simulator `taption-probe`,
+  shared `build/sim-dd`). They are the whole `baseline-preexisting-failures.txt`.
+- Evidence on `3249717dd` plus the two lane edits: serial lane 15/15 passed;
+  full parallel run 8204 tests / 628 suites, 14 failing tests, every one in the
+  baseline. Four earlier stale expectations were fixed in the tests only; no
+  assertion was weakened.
 
 ### BUG-006 — Measure suspected launch and lifecycle costs before changing them
 

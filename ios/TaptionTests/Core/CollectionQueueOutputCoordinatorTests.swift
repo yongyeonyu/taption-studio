@@ -360,7 +360,7 @@ struct CollectionQueueOutputCoordinatorTests {
 
     // The staging-directory assertion reads the process-wide export workspace,
     // so the two argument cases must not run concurrently with each other.
-    @Test(.serialized, arguments: [CollectionQueueOutputCoordinator.Kind.srt, .webVTT])
+    @Test(.serialized, .tags(.timingSensitive), arguments: [CollectionQueueOutputCoordinator.Kind.srt, .webVTT])
     func combinedSRTFilesExportUsesNameOrderAndLeavesQueueCardsUntouched(_ kind: CollectionQueueOutputCoordinator.Kind) async throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("QueueSRTDelivery-\(UUID().uuidString)", isDirectory: true)
