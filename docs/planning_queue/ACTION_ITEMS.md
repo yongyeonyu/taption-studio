@@ -297,9 +297,12 @@ item when its outcome is complete. Git retains completed history.
   `ContentViewModelReleasedModelRunTests` keeps that case as a `withKnownIssue`.
   Revisit only if multi-window scene teardown during a run shows up in a
   measurement.
-- Measure launch time to first frame on a large store, a leaked batch worker
-  model and `objectWillChange` churn from the probes. Change only what a
-  measurement shows; keep each as its own reviewable change.
+- 2026-10-30 (`ios/Reports/BUG006/result.md`): on the owner iPad, `TaptionApp.init`
+  measured 15–51 ms in total (file layout 8–25 ms, fonts 0.2 ms, E5RT purge not
+  requested), so no launch change is warranted. Still unmeasured: the E5RT purge
+  branch when a purge is deferred, a leaked batch worker model and
+  `objectWillChange` churn from the probes. Change only what a measurement
+  shows; keep each as its own reviewable change.
 
 ## Performance
 
