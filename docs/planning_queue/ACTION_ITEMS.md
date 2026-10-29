@@ -1285,6 +1285,22 @@ unless the owner explicitly changes priority. Every new feature must first satis
   find it, and DEX-177's acceptance criteria include a real user being able to
   use it — so this stays open, but it is an accessibility-tree defect, not a
   restore-affordance defect.
+  **Closed on 2026-10-29: the conversion was wrong, and the resting placement is
+  no longer a transform on the hosting view.** The measurement asked for above
+  was taken on the iPad (A16) simulator. Each identifier matched exactly one
+  element, so this is not a stale copy. The same probe view answered 590 once it
+  computed `accessibilityFrame` itself with
+  `UIAccessibility.convertToScreenCoordinates(bounds, in:)`. With the default
+  frame, the probe and the chip both still said 287. So the frames inside the
+  hosted graph do not follow a transform set on the hosting view.
+  `TimelineRetainedSettledPlacementPolicy` now places a settled, unstretched page
+  by its viewport's `bounds.origin`, the way a scroll view moves hosted content.
+  Live ticks, pinch and stale-zoom placements keep the layer transform.
+  On the iPad (`dex177-ax`), all three cases pass. The head chip's accessibility
+  rect now equals its drawn rect (`chip_ax=675`, drawn `minX=675`,
+  `ax_vs_drawn_delta_x=0.0`, previously -341.5), and the tap aimed at the
+  accessibility rect restores the clip. VoiceOver itself has not been tried on
+  glass.
   Two debug affordances were added to make this class of bug visible at all,
   both behind `AISS_ENABLE_KEYBOARD_HIDE_DEBUG`: `strip.nle_clips` publishes
   `count|totalFrames|block frames|marker frames|offset|content`, and

@@ -117,3 +117,40 @@ struct TimelineRetainedRestingOffsetRefreshPolicyTests {
         )
     }
 }
+
+/// DEX-177 — where a resting page's placement lives decides whether its
+/// accessibility frames follow its pixels. See
+/// `TimelineRetainedSettledPlacementPolicy` for the simulator measurement.
+struct TimelineRetainedSettledPlacementPolicyTests {
+    @Test func aRestingUnstretchedPageIsPlacedByItsViewportBounds() {
+        #expect(
+            TimelineRetainedSettledPlacementPolicy.placesByViewportBounds(
+                route: .settledUIView,
+                scaleX: 1
+            ),
+            "A hosting-view transform leaves the page's accessibility frames behind"
+        )
+    }
+
+    @Test func liveTicksKeepTheLayerTransform() {
+        #expect(
+            !TimelineRetainedSettledPlacementPolicy.placesByViewportBounds(
+                route: .liveCALayer,
+                scaleX: 1
+            ),
+            "Per-vsync movement must stay a layer-only write"
+        )
+    }
+
+    @Test func aStretchedRestingPageKeepsTheLayerTransform() {
+        // Pinch and stale-zoom placements anchor a scale on the layer; moving
+        // only the translation elsewhere would split one affine across views.
+        #expect(
+            !TimelineRetainedSettledPlacementPolicy.placesByViewportBounds(
+                route: .settledUIView,
+                scaleX: 1.5
+            ),
+            "A scaled page keeps its whole affine on the layer"
+        )
+    }
+}

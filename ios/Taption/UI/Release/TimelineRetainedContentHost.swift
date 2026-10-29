@@ -41,10 +41,10 @@ nonisolated enum TimelineEngineProfileLogPolicy {
 /// (`XCUIElement.frame` `(284, 420.5, 1191x58)`, chip at 287, over blank canvas),
 /// so a finger could press the chip and the accessibility tree could not.
 /// Settling here, `UIAccessibility.post(.layoutChanged)` and a hosted layout pass
-/// were each tried against that and none of them moved the frame; see
-/// `docs/planning_queue/ACTION_ITEMS.md` for what the next experiment has to
-/// answer. Keep this rule on its own merits — a page must sit where the layout
-/// says — and do not read it as the fix for the unreachable chip.
+/// were each tried against that and none of them moved the frame; the fix is
+/// `TimelineRetainedSettledPlacementPolicy`. Keep this rule on its own merits —
+/// a page must sit where the layout says — and do not read it as the fix for
+/// the unreachable chip.
 nonisolated enum TimelineRetainedRestingOffsetRefreshPolicy {
     /// The tolerance `TimelineRetainedContentHostingController.apply` already
     /// skips a translation inside, so this policy can never ask for a
@@ -69,6 +69,32 @@ nonisolated enum TimelineRetainedRestingOffsetRefreshPolicy {
         // place it. `apply` accepts that case for the same reason.
         guard appliedContentOffsetX.isFinite else { return true }
         return abs(appliedContentOffsetX - restingContentOffsetX) > tolerance
+    }
+}
+
+/// How a retained page that has come to rest is put where the layout says.
+///
+/// DEX-177 measured why the hosting view's own transform cannot be the resting
+/// placement: on the iPad (A16) simulator, after a head hide moved the page
+/// from offset 295 to 590, every element inside the page kept an accessibility
+/// frame at 287 while its pixels were at 582. The same probe view answered 590
+/// once it computed `accessibilityFrame` itself with
+/// `UIAccessibility.convertToScreenCoordinates(bounds, in:)`, and there was
+/// exactly one element per identifier, so the frame was neither a stale copy
+/// nor a wrong layout: the hosted graph's default frames do not follow a
+/// transform set on the hosting view. VoiceOver, Switch Control and XCUITest
+/// therefore pressed blank canvas 306 pt left of a chip a finger could press.
+///
+/// A settled page with no stretch is placed by its viewport's `bounds.origin`
+/// instead — the way a scroll view moves hosted content, which those frames do
+/// follow. Live ticks and every scaled presentation (pinch, stale zoom) keep
+/// the layer transform: they are mid-gesture, per-vsync and already proven.
+nonisolated enum TimelineRetainedSettledPlacementPolicy {
+    static func placesByViewportBounds(
+        route: TimelineLiveSurfacePresentationPolicy.TransformRoute,
+        scaleX: CGFloat
+    ) -> Bool {
+        route == .settledUIView && scaleX == 1
     }
 }
 
@@ -1574,14 +1600,26 @@ private final class TimelineRetainedContentHostingController<Content: View>:
             CATransaction.begin()
             CATransaction.setDisableActions(true)
         }
+        let placesByViewportBounds =
+            TimelineRetainedSettledPlacementPolicy.placesByViewportBounds(
+                route: route,
+                scaleX: resolvedScaleX
+            )
         let transform = CGAffineTransform(
             a: resolvedScaleX,
             b: 0,
             c: 0,
             d: 1,
-            tx: transformedTargetX,
+            tx: placesByViewportBounds ? 0 : transformedTargetX,
             ty: 0
         )
+        // Same screen position either way: content x lands at
+        // `x - bounds.origin.x`, exactly where `tx` would put it.
+        let viewportBoundsOriginX =
+            placesByViewportBounds ? -transformedTargetX : 0
+        if viewportView.bounds.origin.x != viewportBoundsOriginX {
+            viewportView.bounds.origin.x = viewportBoundsOriginX
+        }
         switch route {
         case .settledUIView:
             // Return transform ownership to UIView while idle so future hit
