@@ -389,10 +389,12 @@ unless the owner explicitly changes priority. Every new feature must first satis
 - Step 2 (scene engine) and step 4 (segment pages) are in source: all 18
   segment pages draw `.segments(HelpSegmentScene)` through the gesture player
   instead of the old English captures.
-- Remaining, in order: (4b) on segment pages, finger/widget/keyboard method
-  tabs, hidden-clip restore, the push-distance vs dwell-time split comparison
-  and frame snap; (5) Korean/English copy, accessibility, tests, and physical iPad and iPhone
-  review.
+- Step 4b/5 in source: method tabs (timeline / touch widget / keyboard, from
+  the step's manifest gesture and shortcuts), hidden-clip restore page, the
+  two-finger push vs handle dwell comparison, legal back label.
+- Remaining: physical iPad and iPhone review of every page and the practice
+  pad by hand, and a VoiceOver pass. A frame-snap close-up was left out: no
+  engine constant to draw it from was found.
 
 ### FEAT-003 — Native LumaFusion package compatibility
 

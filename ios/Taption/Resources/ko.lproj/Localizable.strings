@@ -1538,6 +1538,16 @@
 "help.focused.map.buttons" = "위젯 버튼";
 "help.focused.mistake.wrong" = "이렇게 하면 안 됩니다";
 "help.focused.mistake.right" = "이렇게 하세요";
+"help.focused.section.compare.title" = "비교";
+"help.focused.method.timeline" = "타임라인에서";
+"help.focused.method.widget" = "터치 위젯";
+"help.focused.method.keyboard" = "키보드";
+"help.focused.legal.back" = "돌아가기";
+"help.focused.page.clip-hidden-restore.title" = "숨긴 클립 되살리기";
+"help.focused.page.clip-hidden-restore.body" = "클립을 지우면 숨겨집니다. 타임라인 그림에서 빠지고 양옆 클립이 붙으며, 붙은 자리에 칩이 표시됩니다.\n칩을 탭하면 그 자리에 숨긴 클립 중 가장 앞의 클립이 돌아옵니다. 한 번 탭할 때마다 클립 하나가 돌아오고, 실행 취소 한 단계로 남습니다.";
+"help.focused.page.split-comparison.title" = "두 손가락과 손잡이, 판단 방식 비교";
+"help.focused.compare.push" = "두 손가락은 얼마나 밀었는지로 판단합니다.";
+"help.focused.compare.dwell" = "플레이헤드 손잡이는 얼마나 머물렀는지로 판단합니다.";
 
 /* Screen: help_gesture_mistakes */
 "help.guidebook.gesture.help-mistake-slow-search-moved.title" = "너무 빨리 움직이면 천천히 찾기가 켜지지 않습니다";
@@ -2262,6 +2272,10 @@
 "help.guidebook.gesture.help-segment-guide-07-08-silence-cuts.phase.1" = "무음 컷 분할 스위치를 켜면 무음이 편집할 수 있는 컷이 됩니다.";
 "help.guidebook.gesture.help-segment-guide-07-08-silence-cuts.phase.2" = "무음 컷 자동 삭제 스위치를 켭니다.";
 "help.guidebook.gesture.help-segment-guide-07-08-silence-cuts.phase.3" = "무음이 지워지고 클립이 서로 붙습니다.";
+"help.guidebook.gesture.help-segment-clip-hidden-restore.title" = "숨긴 클립 되살리기";
+"help.guidebook.gesture.help-segment-clip-hidden-restore.phase.1" = "클립 대상으로 둔 지우개 버튼을 탭해 플레이헤드 아래 클립을 지웁니다.";
+"help.guidebook.gesture.help-segment-clip-hidden-restore.phase.2" = "클립이 숨겨집니다. 양옆 클립이 붙고 붙은 자리에 칩이 나타납니다.";
+"help.guidebook.gesture.help-segment-clip-hidden-restore.phase.3" = "칩을 탭하면 클립이 원래 자리로 돌아옵니다.";
 
 /* Screen: home */
 "editorHomeMenuTitle" = "홈";

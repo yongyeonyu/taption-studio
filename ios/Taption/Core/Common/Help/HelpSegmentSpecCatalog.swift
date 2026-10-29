@@ -16,7 +16,7 @@ nonisolated enum HelpSegmentSpecCatalog {
         subtitleMove(), subtitleSplit(), subtitleMerge(), subtitleDelete(),
         subtitleSilenceRow(), subtitleAlignBoundary(), subtitleAlignCuts(),
         clipSelect(), clipSplit(), clipMerge(), clipTrim(), clipReorder(),
-        clipDissolve(), clipSilenceCuts()
+        clipDissolve(), clipSilenceCuts(), clipHiddenRestore()
     ]
 
     static func specID(forStep stepID: String) -> String { "help-segment-\(stepID)" }
@@ -579,6 +579,39 @@ nonisolated enum HelpSegmentSpecCatalog {
             usesLowerArea: true
         )
         return make("guide-07-06-dissolve", scene, phases: [0, 0.7, 1.95, 3.4], touch: touch)
+    }
+
+    /// Hidden clips (FEAT-027): the clip eraser hides a clip, the drawn timeline
+    /// closes over it and a chip marks the join; one tap on the chip restores it.
+    private static func clipHiddenRestore() -> HelpGestureSpec {
+        let join: CGFloat = 140
+        let width: CGFloat = 110
+        var touch = Touch()
+        touch.tap(point(Tool.eraser, widgetY), 0.5)
+        touch.tap(point(join, 20), 2.0)
+        var hidden = clip(join, join + width, "2")
+        hidden.opacity = line([(0, 1), (0.6, 1), (0.8, 0), (2.1, 0), (2.4, 1)])
+        let following = HelpSegmentBlock(
+            track: .clip,
+            start: line([(0, Double(join + width)), (0.8, Double(join + width)), (1.1, Double(join)), (2.1, Double(join)), (2.4, Double(join + width))]),
+            end: line([(0, Double(clipEnd)), (0.8, Double(clipEnd)), (1.1, Double(clipEnd - width)), (2.1, Double(clipEnd - width)), (2.4, Double(clipEnd))]),
+            label: "3"
+        )
+        let scene = HelpSegmentScene(
+            blocks: [clip(clipStart, join, "1"), hidden, following],
+            panels: [
+                toolRow([
+                    (.symbol("scissors"), Tool.scissors, HelpKeyframes(0)),
+                    (.symbol("eraser"), Tool.eraser, pulse(0.5, 0.75))
+                ]),
+                HelpSegmentPanel(
+                    frame: CGRect(x: join - 14, y: 6, width: 28, height: 28), visible: pulse(1.1, 2.1), hasChrome: false,
+                    items: [HelpSegmentPanelItem(.symbol("eye.slash"), at: point(join, 20), highlighted: pulse(2.0, 2.1))]
+                )
+            ],
+            showsWidget: true
+        )
+        return make(HelpFocusedPage.hiddenClipRestoreID, scene, phases: [0, 0.6, 1.95, 3.4], touch: touch, playhead: [(0, 195)])
     }
 
     /// guide-07-08: Split Silence into Cuts makes the VAD silence editable cuts;

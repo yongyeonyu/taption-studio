@@ -416,8 +416,10 @@ struct HelpScreenView: View {
             } label: {
                 HStack(spacing: 6) {
                     Text("<-")
-                    Text(AppUILocalization(language: selectedLanguage)
-                        .text(key: "help.tutorial.back", source: "Back to the tutorial"))
+                    Text(Self.showsFocusedHelp
+                        ? AppUILocalization(language: selectedLanguage).text(key: "help.focused.legal.back", source: "")
+                        : AppUILocalization(language: selectedLanguage)
+                            .text(key: "help.tutorial.back", source: "Back to the tutorial"))
                 }
                 .font(.system(size: metrics.fontSize, weight: metrics.fontWeight))
                 .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)

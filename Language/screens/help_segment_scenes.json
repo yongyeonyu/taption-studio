@@ -1051,6 +1051,66 @@
       "zho": "N/A",
       "emitSource": false,
       "key": "help.guidebook.gesture.help-segment-guide-07-08-silence-cuts.phase.3"
+    },
+    {
+      "variable": "help.guidebook.gesture.help-segment-clip-hidden-restore.title",
+      "source": "help.guidebook.gesture.help-segment-clip-hidden-restore.title",
+      "eng": "Restore a hidden clip",
+      "kor": "숨긴 클립 되살리기",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "emitSource": false,
+      "key": "help.guidebook.gesture.help-segment-clip-hidden-restore.title"
+    },
+    {
+      "variable": "help.guidebook.gesture.help-segment-clip-hidden-restore.phase.1",
+      "source": "help.guidebook.gesture.help-segment-clip-hidden-restore.phase.1",
+      "eng": "With the clip target, tap the eraser on the clip at the playhead.",
+      "kor": "클립 대상으로 둔 지우개 버튼을 탭해 플레이헤드 아래 클립을 지웁니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "emitSource": false,
+      "key": "help.guidebook.gesture.help-segment-clip-hidden-restore.phase.1"
+    },
+    {
+      "variable": "help.guidebook.gesture.help-segment-clip-hidden-restore.phase.2",
+      "source": "help.guidebook.gesture.help-segment-clip-hidden-restore.phase.2",
+      "eng": "The clip is hidden: its neighbours close up and a chip marks the join.",
+      "kor": "클립이 숨겨집니다. 양옆 클립이 붙고 붙은 자리에 칩이 나타납니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "emitSource": false,
+      "key": "help.guidebook.gesture.help-segment-clip-hidden-restore.phase.2"
+    },
+    {
+      "variable": "help.guidebook.gesture.help-segment-clip-hidden-restore.phase.3",
+      "source": "help.guidebook.gesture.help-segment-clip-hidden-restore.phase.3",
+      "eng": "Tap the chip: the clip comes back where it was.",
+      "kor": "칩을 탭하면 클립이 원래 자리로 돌아옵니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "emitSource": false,
+      "key": "help.guidebook.gesture.help-segment-clip-hidden-restore.phase.3"
     }
   ]
 }

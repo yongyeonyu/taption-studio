@@ -314,6 +314,21 @@ struct HelpFocusedView<Footer: View, DetailOverride: View>: View {
                     .padding(TaptionPopupMetrics.contentPadding)
                 }
             }
+        case .segmentScene(let id):
+            if let spec = HelpSegmentSpecCatalog.spec(forStep: id) {
+                HelpFocusedSegmentPageView(
+                    title: copy.text(page.titleKey) ?? id,
+                    spec: spec,
+                    step: nil,
+                    bodyKey: HelpFocusedPage.pageKey(id, "body"),
+                    copy: copy,
+                    shortcutEntries: []
+                )
+            }
+        case .splitComparison:
+            pageScroll(title: copy.text(page.titleKey)) {
+                HelpSplitComparisonView(copy: copy)
+            }
         case .widgetMap:
             pageScroll(title: copy.text(page.titleKey)) {
                 HelpWidgetMapView(copy: copy, onOpen: select)
@@ -329,24 +344,16 @@ struct HelpFocusedView<Footer: View, DetailOverride: View>: View {
                 }
             }
         case .guideStep(let stepID):
+            let step = HelpGuideManifestLoader.bundled?.steps.first(where: { $0.id == stepID })
             if let spec = HelpSegmentSpecCatalog.spec(forStep: stepID) {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: TaptionDesignMetrics.standardSpacing) {
-                        Text(copy.text(HelpGuideCopyKeys.title(stepID: stepID)) ?? stepID)
-                            .font(.system(size: titleSize, weight: .semibold))
-                            .foregroundStyle(palette.primaryText)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityAddTraits(.isHeader)
-                        HelpGestureAnimationView(spec: spec, copy: copy)
-                        ForEach(copy.paragraphs(HelpGuideCopyKeys.body(stepID: stepID)), id: \.self) { paragraph in
-                            Text(paragraph)
-                                .font(.system(size: bodySize))
-                                .foregroundStyle(palette.primaryText)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                    .padding(TaptionPopupMetrics.contentPadding)
-                }
+                HelpFocusedSegmentPageView(
+                    title: copy.text(HelpGuideCopyKeys.title(stepID: stepID)) ?? stepID,
+                    spec: spec,
+                    step: step,
+                    bodyKey: HelpGuideCopyKeys.body(stepID: stepID),
+                    copy: copy,
+                    shortcutEntries: step.map(shortcutEntries(for:)) ?? []
+                )
             } else if let step = HelpGuideManifestLoader.bundled?.steps.first(where: { $0.id == stepID }) {
                 HelpGuideStepPageView(
                     step: step,

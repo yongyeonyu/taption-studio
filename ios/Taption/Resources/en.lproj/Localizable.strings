@@ -1538,6 +1538,16 @@
 "help.focused.map.buttons" = "Widget buttons";
 "help.focused.mistake.wrong" = "Not like this";
 "help.focused.mistake.right" = "Like this";
+"help.focused.section.compare.title" = "Compare";
+"help.focused.method.timeline" = "On the timeline";
+"help.focused.method.widget" = "Touch widget";
+"help.focused.method.keyboard" = "Keyboard";
+"help.focused.legal.back" = "Back";
+"help.focused.page.clip-hidden-restore.title" = "Restore a hidden clip";
+"help.focused.page.clip-hidden-restore.body" = "Deleting a clip hides it: it leaves the drawn timeline, the clips on either side close up, and a chip marks the join.\nTap the chip to bring back the earliest clip hidden there. Each tap restores one clip and is one undo step.";
+"help.focused.page.split-comparison.title" = "Two fingers or the handle: how each decides";
+"help.focused.compare.push" = "Two fingers decide by how far you push.";
+"help.focused.compare.dwell" = "The playhead handle decides by how long you wait.";
 
 /* Screen: help_gesture_mistakes */
 "help.guidebook.gesture.help-mistake-slow-search-moved.title" = "Moving too soon skips slow search";
@@ -2262,6 +2272,10 @@
 "help.guidebook.gesture.help-segment-guide-07-08-silence-cuts.phase.1" = "Turn on Split Silence into Cuts: the silence becomes editable cuts.";
 "help.guidebook.gesture.help-segment-guide-07-08-silence-cuts.phase.2" = "Turn on Auto-Delete Silence Cuts.";
 "help.guidebook.gesture.help-segment-guide-07-08-silence-cuts.phase.3" = "The silence is removed and the clips close up.";
+"help.guidebook.gesture.help-segment-clip-hidden-restore.title" = "Restore a hidden clip";
+"help.guidebook.gesture.help-segment-clip-hidden-restore.phase.1" = "With the clip target, tap the eraser on the clip at the playhead.";
+"help.guidebook.gesture.help-segment-clip-hidden-restore.phase.2" = "The clip is hidden: its neighbours close up and a chip marks the join.";
+"help.guidebook.gesture.help-segment-clip-hidden-restore.phase.3" = "Tap the chip: the clip comes back where it was.";
 
 /* Screen: home */
 "editorHomeMenuTitle" = "Home";

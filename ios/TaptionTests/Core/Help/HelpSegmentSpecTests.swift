@@ -29,7 +29,7 @@ struct HelpSegmentSpecTests {
     }
 
     @Test func everySegmentPageIsDrawnNotCaptured() throws {
-        for page in HelpFocusedCatalog.pages(in: .segmentEditing) {
+        for page in HelpFocusedCatalog.pages(in: .segmentEditing) where page.content != .splitComparison {
             let spec = try #require(HelpSegmentSpecCatalog.spec(forStep: page.id), "\(page.id) has no scene")
             let scene = try #require(scene(spec))
             #expect(spec.stage.height == scene.stageHeight, "\(spec.id)")

@@ -15,7 +15,7 @@ struct HelpFocusedCatalogTests {
         #expect(HelpScreenView.showsFocusedHelp)
         #expect(HelpFocusedChapter.allCases == [.touchWidget, .segmentEditing])
         #expect(HelpFocusedChapter.touchWidget.sections == [.overview, .trackpad, .buttons, .mistakes])
-        #expect(HelpFocusedChapter.segmentEditing.sections == [.subtitle, .clip])
+        #expect(HelpFocusedChapter.segmentEditing.sections == [.subtitle, .clip, .compare])
     }
 
     @Test func touchWidgetChapterShowsEveryGestureSpecOnce() {
@@ -36,8 +36,13 @@ struct HelpFocusedCatalogTests {
     @Test func segmentChapterPagesAreBundledGuideSteps() throws {
         let manifest = try #require(HelpGuideManifestLoader.bundled)
         let stepIDs = Set(manifest.steps.map(\.id))
-        let pages = HelpFocusedCatalog.pages(in: .segmentEditing)
+        let pages = HelpFocusedCatalog.pages(in: .segmentEditing).filter { page in
+            if case .guideStep = page.content { return true }
+            return false
+        }
         #expect(pages.count == HelpFocusedCatalog.subtitleStepIDs.count + HelpFocusedCatalog.clipStepIDs.count)
+        #expect(HelpFocusedCatalog.pages(in: .clip).last?.id == HelpFocusedPage.hiddenClipRestoreID)
+        #expect(HelpFocusedCatalog.pages(in: .compare).map(\.id) == [HelpFocusedPage.splitComparisonID])
         #expect(Set(pages.map(\.id)).count == pages.count)
         for page in pages {
             #expect(stepIDs.contains(page.id), "\(page.id) is not in the guide manifest")
@@ -54,7 +59,12 @@ struct HelpFocusedCatalogTests {
     }
 
     @Test func everyFocusedKeyIsAuthoredInEnglishAndKorean() {
-        var keys = ["help.focused.back"]
+        var keys = [
+            "help.focused.back", "help.focused.legal.back",
+            "help.focused.compare.push", "help.focused.compare.dwell",
+            HelpFocusedPage.pageKey(HelpFocusedPage.hiddenClipRestoreID, "body")
+        ]
+        keys += HelpFocusedMethod.allCases.map(\.titleKey)
         keys += HelpFocusedChapter.allCases.flatMap { [$0.titleKey, $0.summaryKey] }
         keys += HelpFocusedSection.allCases.map(\.titleKey)
         keys += HelpFocusedChapter.allCases.flatMap { HelpFocusedCatalog.pages(in: $0).map(\.titleKey) }

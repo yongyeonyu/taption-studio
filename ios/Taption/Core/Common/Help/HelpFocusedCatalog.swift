@@ -26,7 +26,7 @@ nonisolated enum HelpFocusedChapter: String, CaseIterable, Identifiable, Sendabl
     var sections: [HelpFocusedSection] {
         switch self {
         case .touchWidget: return [.overview, .trackpad, .buttons, .mistakes]
-        case .segmentEditing: return [.subtitle, .clip]
+        case .segmentEditing: return [.subtitle, .clip, .compare]
         }
     }
 }
@@ -40,6 +40,8 @@ nonisolated enum HelpFocusedSection: String, CaseIterable, Sendable {
     case mistakes
     case subtitle
     case clip
+    /// Side-by-side rules (two-finger push vs handle dwell).
+    case compare
 
     var titleKey: String { "help.focused.section.\(rawValue).title" }
 }
@@ -56,10 +58,22 @@ nonisolated struct HelpFocusedPage: Identifiable, Equatable, Sendable {
         case summary
         /// `HelpGestureMistakeCatalog` id.
         case mistake(String)
+        /// A segment scene with no guide step of its own
+        /// (`HelpSegmentSpecCatalog.spec(forStep:)` key); copy under `help.focused.page.<id>`.
+        case segmentScene(String)
+        /// The two-finger slice next to the playhead-handle drag.
+        case splitComparison
     }
 
     static let widgetMapID = "touch-widget-map"
     static let summaryID = "touch-widget-summary"
+    static let hiddenClipRestoreID = "clip-hidden-restore"
+    static let splitComparisonID = "split-comparison"
+
+    /// `help.focused.page.<id>.<field>` for pages that carry their own copy.
+    static func pageKey(_ id: String, _ field: String) -> String {
+        ["help.focused.page", id, field].joined(separator: ".")
+    }
 
     let section: HelpFocusedSection
     let content: Content
@@ -71,6 +85,8 @@ nonisolated struct HelpFocusedPage: Identifiable, Equatable, Sendable {
         case .widgetMap: return Self.widgetMapID
         case .summary: return Self.summaryID
         case .mistake(let id): return id
+        case .segmentScene(let id): return id
+        case .splitComparison: return Self.splitComparisonID
         }
     }
 
@@ -80,6 +96,8 @@ nonisolated struct HelpFocusedPage: Identifiable, Equatable, Sendable {
         case .guideStep(let stepID): return HelpGuideCopyKeys.title(stepID: stepID)
         case .widgetMap: return "help.focused.page.map.title"
         case .summary: return "help.focused.page.summary.title"
+        case .segmentScene(let id): return Self.pageKey(id, "title")
+        case .splitComparison: return Self.pageKey(Self.splitComparisonID, "title")
         }
     }
 }
@@ -127,6 +145,9 @@ nonisolated enum HelpFocusedCatalog {
             return subtitleStepIDs.map { HelpFocusedPage(section: section, content: .guideStep($0)) }
         case .clip:
             return clipStepIDs.map { HelpFocusedPage(section: section, content: .guideStep($0)) }
+                + [HelpFocusedPage(section: section, content: .segmentScene(HelpFocusedPage.hiddenClipRestoreID))]
+        case .compare:
+            return [HelpFocusedPage(section: section, content: .splitComparison)]
         }
     }
 }
