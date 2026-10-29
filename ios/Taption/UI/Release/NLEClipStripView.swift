@@ -53,6 +53,157 @@ private final class NLEClipTrimSnapCandidateSession {
     }
 }
 
+/// The hidden-clip chip's two sizes, in one place.
+///
+/// The glyph is 18×16 and the touch target 34 pt wide: a 18 pt chip is not
+/// reliably tappable, but 34 stops short of the 44 pt guideline so the chip does
+/// not swallow the clip buttons on either side of the join it sits on.
+nonisolated enum NLEClipStripHiddenMarkerStyle {
+    static let glyphWidth: CGFloat = 18
+    static let glyphHeight: CGFloat = 16
+    static let touchWidth: CGFloat = 34
+}
+
+nonisolated enum NLEClipStripDebugProbePolicy {
+    /// Launch-frozen, via `getenv` for the same reason as
+    /// `NLEClipEdgeAutoScrollProbePolicy`: `ProcessInfo.environment` materializes
+    /// the whole dictionary on every read and this sits in a ViewBuilder.
+    nonisolated static let isEnabled: Bool = {
+        guard let rawValue = getenv("AISS_ENABLE_KEYBOARD_HIDE_DEBUG") else {
+            return false
+        }
+        return String(cString: rawValue) == "1"
+    }()
+}
+
+/// Publishes the strip's own screen rect, so one run can compare it with the
+/// rect the accessibility tree publishes for the same element.
+///
+/// This is DEX-177's last open question. In the failing run the pixels were at
+/// x≈590 (the strip's layout says content origin 590, the residency probe's
+/// `convert(bounds, to: nil)` says 590, and the screenshot puts the playhead,
+/// the clip edge and the restore chip together there), while
+/// `XCUIElement.frame` put the same strip at 284. Two very different fixes
+/// follow from where that 306 pt is lost:
+///
+/// - this probe also reports 284 → SwiftUI's own layout is at 284, and the 590
+///   the eye sees is another surface. The interactive chrome would then be
+///   drawn somewhere the layout does not describe.
+/// - this probe reports 590 → the rect is lost in UIKit's conversion of the
+///   hosted SwiftUI elements, and the fix is to place the page at rest with a
+///   SwiftUI offset instead of a UIKit transform.
+///
+/// It publishes through `accessibilityValue` rather than the strip's own value
+/// on purpose: that way the number is read from the view that measured it, with
+/// no SwiftUI state, no extra body pass and no dependency on the value the
+/// stale element is already reporting.
+private struct NLEClipStripScreenFrameProbe: UIViewRepresentable {
+    func makeUIView(context: Context) -> NLEClipStripScreenFrameProbeView {
+        NLEClipStripScreenFrameProbeView()
+    }
+
+    func updateUIView(
+        _ uiView: NLEClipStripScreenFrameProbeView,
+        context: Context
+    ) {
+        uiView.setNeedsLayout()
+    }
+}
+
+private final class NLEClipStripScreenFrameProbeView: UIView {
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        isAccessibilityElement = true
+        accessibilityIdentifier = "probe.nle_strip.screen_frame"
+        accessibilityLabel = "clip strip screen frame"
+        backgroundColor = .clear
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard window != nil else { return }
+        let rect = convert(bounds, to: nil)
+        // The layout's own numbers travel with it, so a reader never has to
+        // assume which layout the measured rect belongs to.
+        accessibilityValue = String(
+            format: "minX=%.1f width=%.1f",
+            rect.minX,
+            rect.width
+        )
+    }
+}
+
+/// Publishes where a hidden-clip chip is *drawn*, so a test can tap the pixel a
+/// finger would rather than the rect the accessibility tree believes in.
+///
+/// This is the instrument DEX-177 was missing. The previous run proved the two
+/// disagree: the strip's own `convert(bounds, to: nil)` said content origin 590
+/// and the screenshot agreed, while `XCUIElement.frame` put the same element at
+/// 284 — 306 pt into empty canvas. Every tap the old tests made started from
+/// that stale rect, so a chip that works perfectly for a finger failed all of
+/// them. That is a bad test, not a bad chip: the tap has to start where the
+/// pixels are, and only the view hierarchy knows that.
+///
+/// The probe is mounted at the chip's own `position(x:y:)` and reports the same
+/// `convert(bounds, to: nil)` the residency probe uses. It is
+/// `isUserInteractionEnabled = false` and `allowsHitTesting(false)`, so it
+/// measures the hit test without taking part in it — the tap still has to be
+/// won by the chip itself, which is the whole point.
+private struct NLEClipStripMarkerScreenFrameProbe: UIViewRepresentable {
+    let displayFrame: Int
+
+    func makeUIView(context: Context) -> NLEClipStripMarkerScreenFrameProbeView {
+        let view = NLEClipStripMarkerScreenFrameProbeView()
+        view.accessibilityIdentifier = "probe.nle_strip.marker.\(displayFrame)"
+        return view
+    }
+
+    func updateUIView(
+        _ uiView: NLEClipStripMarkerScreenFrameProbeView,
+        context: Context
+    ) {
+        uiView.setNeedsLayout()
+    }
+}
+
+private final class NLEClipStripMarkerScreenFrameProbeView: UIView {
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        isAccessibilityElement = true
+        accessibilityLabel = "hidden clip marker screen frame"
+        backgroundColor = .clear
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard window != nil else { return }
+        let rect = convert(bounds, to: nil)
+        // `midX`/`midY` rather than only `minX`: the test taps the centre, and
+        // computing it from minX + width/2 in the test would be a second copy of
+        // the arithmetic that decides where the tap lands.
+        accessibilityValue = String(
+            format: "minX=%.1f midX=%.1f midY=%.1f width=%.1f height=%.1f",
+            rect.minX,
+            rect.midX,
+            rect.midY,
+            rect.width,
+            rect.height
+        )
+    }
+}
+
 enum NLEClipStripRenderWindow {
     static func indexRange(
         blocks: [NLEMulticlipTimelinePlanner.ClipStripBlock],
@@ -599,6 +750,28 @@ struct NLEClipStripView: View {
                     .zIndex(30)
             }
 
+            // DEX-177: a probe at each chip's exact position, reporting the rect
+            // `convert(bounds, to: nil)` gives for it. It sits above the chip in
+            // z-order but takes no touches, so the tap a test aims here is still
+            // won or lost by the chip itself.
+            if NLEClipStripDebugProbePolicy.isEnabled {
+                ForEach(hiddenMarkers) { marker in
+                    NLEClipStripMarkerScreenFrameProbe(
+                        displayFrame: marker.displayFrame
+                    )
+                    .frame(
+                        width: NLEClipStripHiddenMarkerStyle.touchWidth,
+                        height: trimHandleSurfaceHeight
+                    )
+                    .position(
+                        x: hiddenMarkerCenterX(marker),
+                        y: trimHandleSurfaceHeight / 2
+                    )
+                    .allowsHitTesting(false)
+                    .zIndex(31)
+                }
+            }
+
             if NLEClipEdgeAutoScrollProbePolicy.isEnabled,
                let selectedTrimBlock {                Button {
                     runClipTrimEdgeAutoScrollReplay()
@@ -625,6 +798,15 @@ struct NLEClipStripView: View {
             width: max(layout.contentWidth, layout.viewportWidth),
             height: trimHandleSurfaceHeight
         )
+        // DEX-177: the strip's own screen rect, next to the one the
+        // accessibility tree reports for the same element. Debug-only and
+        // launch-frozen; see `NLEClipStripScreenFrameProbe`.
+        .background {
+            if NLEClipStripDebugProbePolicy.isEnabled {
+                NLEClipStripScreenFrameProbe()
+                    .allowsHitTesting(false)
+            }
+        }
         // Selected trim handles intentionally overhang the clip and the time
         // content at project ends. The outer TimelineViewportCanvas remains the
         // viewport clip and supplies the dedicated start/end touch margin.
@@ -632,7 +814,7 @@ struct NLEClipStripView: View {
         .accessibilityIdentifier("strip.nle_clips")
         .accessibilityValue(
             ProcessInfo.processInfo.environment["AISS_ENABLE_KEYBOARD_HIDE_DEBUG"] == "1"
-                ? "\(blocks.count)"
+                ? stripDebugValue
                 : ""
         )
         .onDisappear {
@@ -642,6 +824,33 @@ struct NLEClipStripView: View {
             )
             endClipTrimLivePreview(committed: false)
         }
+    }
+
+    /// What the strip believes it is drawing, for the device UI tests that have
+    /// no other way to read it. A screenshot can show that two boxes do not
+    /// meet, but not whether the gap is a block's frames, a marker's frame, or
+    /// the total they are measured against — so all three are published here.
+    ///
+    /// `offset` and `content` are the layout this strip was laid out with.
+    ///
+    /// They are here because DEX-177 needed to know whether the rail and the
+    /// scrub overlay's pass-through rects came from the same layout. They do:
+    /// the failing run published `offset=590 content=1180`, identical to the
+    /// overlay's, while `XCUIElement.frame` put the same rail at 284. So the
+    /// layout is not where this class of bug lives — the *accessibility* frame
+    /// is, and it is still 306 pt behind the pixels after a playhead jump. A
+    /// screenshot can show that two boxes do not meet; only this says whose
+    /// numbers they are.
+    private var stripDebugValue: String {
+        let blockFrames = blocks
+            .map { "\($0.timelineStartFrame)-\($0.timelineEndFrame)" }
+            .joined(separator: ",")
+        let markerFrames = hiddenMarkers
+            .map { "\($0.displayFrame)" }
+            .joined(separator: ",")
+        return "\(blocks.count)|\(totalFrames)|\(blockFrames)|\(markerFrames)"
+            + "|offset=\(Int(layout.contentOffsetX))"
+            + "|content=\(Int(layout.contentWidth))"
     }
 
     private var visibleBlocks: ArraySlice<NLEMulticlipTimelinePlanner.ClipStripBlock> {
@@ -896,18 +1105,9 @@ struct NLEClipStripView: View {
     /// the 44pt guideline so it does not swallow the clip buttons on either side
     /// of the join it sits on.
     private func hiddenClipMarkerButton(_ marker: NLETimelineHiddenMarker) -> some View {
-        let markerWidth: CGFloat = 18
-        let markerHeight: CGFloat = 16
-        let touchWidth: CGFloat = 34
-        let joinX = contentX(forFrame: marker.displayFrame)
-        // Keep the chip fully on the content: a hide at the head or the tail of the
-        // timeline collapses onto an edge, and half a chip on that edge is a chip
-        // the owner cannot see.
-        let halfChip = markerWidth / 2
-        let clampedX = min(
-            max(joinX, halfChip),
-            max(halfChip, trimTimelineWidth - halfChip)
-        )
+        let markerWidth = NLEClipStripHiddenMarkerStyle.glyphWidth
+        let markerHeight = NLEClipStripHiddenMarkerStyle.glyphHeight
+        let touchWidth = NLEClipStripHiddenMarkerStyle.touchWidth
         return Button {
             guard let clipID = marker.clipIDs.first else { return }
             onRestoreHiddenClip(clipID)
@@ -941,7 +1141,27 @@ struct NLEClipStripView: View {
         .accessibilityLabel(appUILocalization.text("Restore hidden clip"))
         .accessibilityValue("\(marker.clipCount)")
         .accessibilityIdentifier("button.nle_clip.hidden_restore.\(marker.displayFrame)")
-        .position(x: clampedX, y: trimHandleSurfaceHeight / 2)
+        .position(x: hiddenMarkerCenterX(marker), y: trimHandleSurfaceHeight / 2)
+    }
+
+    /// Where a hidden-clip chip is centred on the content.
+    ///
+    /// One function rather than two, because the DEX-177 probe has to sit
+    /// exactly where the chip sits: if the probe and the chip ever compute this
+    /// separately and drift, the probe starts measuring a rect the chip is not
+    /// in, and the evidence it produces is wrong in the quiet direction — a
+    /// passing tap on a chip-shaped hole.
+    ///
+    /// The clamp is the head/tail case: a hide at either end of the timeline
+    /// collapses onto an edge, and half a chip hanging off the content is a chip
+    /// the owner cannot see.
+    private func hiddenMarkerCenterX(_ marker: NLETimelineHiddenMarker) -> CGFloat {
+        let halfChip = NLEClipStripHiddenMarkerStyle.glyphWidth / 2
+        let joinX = contentX(forFrame: marker.displayFrame)
+        return min(
+            max(joinX, halfChip),
+            max(halfChip, trimTimelineWidth - halfChip)
+        )
     }
 
     private func clipButton(_ block: NLEMulticlipTimelinePlanner.ClipStripBlock) -> some View {

@@ -1855,6 +1855,13 @@ struct EditorCanvasView: View {
             "didForceTimeline \(didRequestForcedTimelineInlineEdit ? 1 : 0)",
             "editorCount \(editorSubtitles.count)",
             "timelineCount \(timelineSubtitles.count)",
+            "drawnTotal \(timelineTotalFrames)",
+            // FEAT-027 / DEX-177. The strip is handed this clip list; a device
+            // test that sees two clip boxes with a gap between them cannot tell
+            // whether the gap is in these frames or in the layout that maps them,
+            // so both sides publish what they were given.
+            "drawnClips \(nleTimelineClips.map { "\($0.timelineStartFrame)-\($0.timelineEndFrame)" }.joined(separator: ","))",
+            "hiddenMarkers \(nleHiddenClipMarkers.map { "\($0.displayFrame)x\($0.clipCount)" }.joined(separator: ","))",
             "lastTrace \(editorInteractionDebugSummary)"
         ].joined(separator: " | ")
     }

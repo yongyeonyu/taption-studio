@@ -13,6 +13,65 @@ nonisolated enum TimelineEngineProfileLogPolicy {
     }
 }
 
+/// Whether a retained page that is already current still has to be re-placed.
+///
+/// The materialization identity answers "is the CONTENT stale?" with frames,
+/// selection and document version. It deliberately carries no geometry:
+/// ordinary navigation moves the offset on every body pass, and
+/// re-materializing the page per pass would defeat the retained page entirely.
+/// The price of that decision is the hole this policy closes — a playhead that
+/// moves under a page whose content did not change re-materializes nothing, so
+/// the layer keeps the translation of the PREVIOUS offset while every hit test
+/// is already computed from the new one.
+///
+/// DEX-177 measured it on iPad. Hiding the clip at the head moves the playhead
+/// 59 -> 0, so `TimelineViewportLayout.contentOffsetX` moves
+/// `590 - 59/236 * 1180 = 295` to `590` (the playhead is pinned to the viewport
+/// centre, so the offset is `viewportWidth / 2 - playheadContentX`). No frame,
+/// selection or document version changed, so this page was never re-placed and
+/// kept the offset of the frame it had been placed for, while
+/// `nleClipInteractionScrubExclusionRects` was recomputed for the new one.
+///
+/// This is a real hole and it is closed here. It is NOT, however, what made the
+/// hidden-clip chip unreachable in that run: the pixels were in the right place
+/// (the strip publishes `offset=590 content=1180`, the screenshot puts the
+/// playhead, the clip edge and the chip together at 590, and the residency probe
+/// reports `probe_screen_min_x=590` from `UIView.convert(bounds, to: nil)` in the
+/// same session). What was 306 pt away was the strip's *accessibility* frame
+/// (`XCUIElement.frame` `(284, 420.5, 1191x58)`, chip at 287, over blank canvas),
+/// so a finger could press the chip and the accessibility tree could not.
+/// Settling here, `UIAccessibility.post(.layoutChanged)` and a hosted layout pass
+/// were each tried against that and none of them moved the frame; see
+/// `docs/planning_queue/ACTION_ITEMS.md` for what the next experiment has to
+/// answer. Keep this rule on its own merits — a page must sit where the layout
+/// says — and do not read it as the fix for the unreachable chip.
+nonisolated enum TimelineRetainedRestingOffsetRefreshPolicy {
+    /// The tolerance `TimelineRetainedContentHostingController.apply` already
+    /// skips a translation inside, so this policy can never ask for a
+    /// placement that `apply` would refuse.
+    static let tolerance: CGFloat = 0.000_1
+
+    static func shouldRefresh(
+        restingContentOffsetX: CGFloat,
+        appliedContentOffsetX: CGFloat,
+        isLiveTranslationActive: Bool,
+        isPinchPresentationActive: Bool
+    ) -> Bool {
+        guard restingContentOffsetX.isFinite else { return false }
+        // A live transform (drag, scrub, playback) IS this page's current
+        // translation and belongs to the render clock. Settling in the middle
+        // of one is the "release-persisted viewport overwrote a physical drag"
+        // defect this path already documents at the materialized branch.
+        guard !isLiveTranslationActive, !isPinchPresentationActive else {
+            return false
+        }
+        // `.nan` is a page that was never placed, so the first update has to
+        // place it. `apply` accepts that case for the same reason.
+        guard appliedContentOffsetX.isFinite else { return true }
+        return abs(appliedContentOffsetX - restingContentOffsetX) > tolerance
+    }
+}
+
 /// Narrow observable scalar for the retained viewport translation path.
 ///
 /// This object is owned and observed only by `TimelineContentTranslationView`;
@@ -781,6 +840,22 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
         guard ordinarilyRefreshesMaterializedContent
                 || requiresPinchCommitMaterialization
                 || requiresRetainedPageRefresh else {
+            // Nothing on the page changed — but where the page SITS may have.
+            // This is the only branch that keeps a current page, so it is also
+            // the only place a moved playhead can be noticed without changing
+            // the materialization identity. See
+            // `TimelineRetainedRestingOffsetRefreshPolicy` for the measurement
+            // that makes this mandatory rather than an optimisation.
+            if TimelineRetainedRestingOffsetRefreshPolicy.shouldRefresh(
+                restingContentOffsetX: restingContentOffsetX,
+                appliedContentOffsetX: controller.appliedRestingOffsetX,
+                isLiveTranslationActive: effectiveLiveTranslationActive,
+                isPinchPresentationActive:
+                    TimelinePinchSurfaceCoordinator.shared
+                        .isPinchPresentationActive
+            ) {
+                controller.settle(contentOffsetX: restingContentOffsetX)
+            }
             return
         }
         let resolution = retainedPageResolution
@@ -1224,6 +1299,16 @@ private final class TimelineRetainedContentHostingController<Content: View>:
             contentOffsetX: contentOffsetX,
             route: .settledUIView
         )
+    }
+
+    /// The offset this page is currently translated to, in the same space the
+    /// representable's `restingContentOffsetX` is expressed in.
+    ///
+    /// Exposed only so the representable can tell "already where the layout
+    /// says" from "still where the previous layout put it" without asking for
+    /// a placement that `apply` would skip anyway.
+    var appliedRestingOffsetX: CGFloat {
+        appliedContentOffsetX
     }
 
     func applyLive(

@@ -23,6 +23,17 @@ struct NLEClipTransitionCoordinator {
     var detailsByPair:
         [NLEClipTransitionPair: NLEClipTransitionDetails] = [:]
     var projectionSnapshot: NLEClipTransitionProjectionSnapshot?
+    /// The same projection over the *drawn* clips.
+    ///
+    /// `projectionSnapshot` describes the document's timeline, which is what the
+    /// transition write-back needs: a hide must not be allowed to drop a
+    /// transition whose clips still exist. Drawing needs the other ruler —
+    /// `NLEClipTransitionStripProjection` rewrites every strip block's frames
+    /// from `projection.clips`, so a stored-frame projection puts a surviving
+    /// clip back at its stored start and draws the hidden clip's width as a hole.
+    /// Built in the same didSet as the stored one, so drawing never has to
+    /// fingerprint the clip list from `body`.
+    var drawnProjectionSnapshot: NLEClipTransitionProjectionSnapshot?
     var editPresentation: ClipTransitionEditPresentation?
     var editSession: ClipTransitionEditSession?
     var resizeSession: ClipTransitionEditSession?
@@ -149,6 +160,13 @@ extension ContentViewModel {
     var nleClipTransitionProjectionSnapshot:
         NLEClipTransitionProjectionSnapshot? {
         nleClipTransitionFeatureOwner.coordinator.projectionSnapshot
+    }
+
+    /// The transition projection over the drawn clips — the one the editor draws
+    /// with. See `NLEClipTransitionCoordinator.drawnProjectionSnapshot`.
+    var nleClipTransitionDrawnProjectionSnapshot:
+        NLEClipTransitionProjectionSnapshot? {
+        nleClipTransitionFeatureOwner.coordinator.drawnProjectionSnapshot
     }
 
     var nleClipTransitionEditPresentation: ClipTransitionEditPresentation? {

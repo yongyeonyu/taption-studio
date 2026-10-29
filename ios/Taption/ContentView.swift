@@ -2212,18 +2212,30 @@ struct ContentView: View {
                     topologyRevision: presentedNLETimelineRevision,
                     transitionRevision: model.nleClipTransitionsRevision
                 )
-        } else if let cached = model.nleClipTransitionProjectionSnapshot {
-            // The model publishes this snapshot in the same didSet callback as
-            // either revision. Reuse it directly so an unrelated 240 Hz
-            // playhead/body update never fingerprints the complete clip list.
+        } else if let cached = model.nleClipTransitionDrawnProjectionSnapshot
+            ?? model.nleClipTransitionProjectionSnapshot {
+            // The model publishes these snapshots in the same didSet callback as
+            // either revision. Reuse the drawn one directly so an unrelated
+            // 240 Hz playhead/body update never fingerprints the complete clip
+            // list. The stored one is only a fallback for the frame where the
+            // coordinator has not published the drawn one yet; it is the same
+            // snapshot while nothing is hidden.
             activeClipTransitionProjection = cached
         } else {
+            // No transitions at all, so the model caches no snapshot and this is
+            // the path a hard-cut timeline takes. It has to resolve from the
+            // *drawn* clips: `NLEClipTransitionStripProjection` rewrites every
+            // block's frames from `projection.clips`, so a projection built from
+            // the stored clips would put a surviving clip back at its stored
+            // start. On a compressed timeline that draws a hole exactly the
+            // width of the hidden clip, and the hidden-clip chip — which sits on
+            // the join the delete created — ends up pointing at nothing.
             activeClipTransitionProjection =
                 NLEClipTransitionProjectionSnapshotResolver.resolve(
-                    clips: model.nleTimelineClips,
+                    clips: presentedNLEClips,
                     transitions: model.nleClipTransitions,
                     detailsByPair: model.nleClipTransitionDetailsByPair,
-                    topologyRevision: model.nleTimelineClipsRevision,
+                    topologyRevision: presentedNLETimelineRevision,
                 transitionRevision: model.nleClipTransitionsRevision
                 )
         }

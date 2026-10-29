@@ -426,6 +426,9 @@ extension ContentViewModel {
                     return
                 }
                 refreshNLETimelineUnsavedChanges()
+                // Debug-only fixture hook: a restored single clip never passes
+                // through the media-open path, so split it here as well.
+                applyForcedNLEMulticlipFixtureIfNeeded()
             }
             if shouldRestoreCanvas {
                 videoCanvasDisplaySettings = env.videoCanvasDisplaySettings

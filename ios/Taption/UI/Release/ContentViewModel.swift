@@ -90,8 +90,10 @@ final class ContentViewModel: ObservableObject {
                 // rebuild all clips on every display sample merely to cache an
                 // empty transition result. Every projection consumer already
                 // resolves from the current topology revision when needed.
-                if coordinator.projectionSnapshot != nil {
+                if coordinator.projectionSnapshot != nil
+                    || coordinator.drawnProjectionSnapshot != nil {
                     coordinator.projectionSnapshot = nil
+                    coordinator.drawnProjectionSnapshot = nil
                     nleClipTransitionFeatureOwner.coordinator = coordinator
                 }
                 let mediaTotalFrames = nleTimelineClips.reduce(into: 0) {
@@ -112,6 +114,18 @@ final class ContentViewModel: ObservableObject {
                         cached: nleClipTransitionProjectionSnapshot
                     )
                 coordinator.projectionSnapshot = transitionSnapshot
+                // The drawing counterpart. Same inputs, drawn clips: the strip
+                // takes its block frames from this one, so it has to describe the
+                // timeline that is on screen rather than the document's.
+                coordinator.drawnProjectionSnapshot =
+                    NLEClipTransitionProjectionSnapshotResolver.resolve(
+                        clips: nleTimelineDrawnClips,
+                        transitions: nleClipTransitions,
+                        detailsByPair: coordinator.detailsByPair,
+                        topologyRevision: nleTimelineClipsRevision,
+                        transitionRevision: nleClipTransitionsRevision,
+                        cached: coordinator.drawnProjectionSnapshot
+                    )
                 nleClipTransitionFeatureOwner.coordinator = coordinator
                 let transitionProjection = transitionSnapshot.projection
                 nleTimelineTotalFramesCache = max(

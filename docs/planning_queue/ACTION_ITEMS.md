@@ -1121,11 +1121,145 @@ unless the owner explicitly changes priority. Every new feature must first satis
   the projection-validity terms and never logged. The clean re-run answered that
   without the extra logging: both duration comparisons are now true, so there was
   no second cause.
-  The chip itself has never been seen on a screen: the beta tests host answers
-  `betaDeviceTestEditorIsFrontSurface() == false` unconditionally (DEX-177), so
-  every editor snapshot taken from it is skipped as `skipped_console_surface`.
-  Seeing the chip needs the shipping app in someone's hand, or a device XCUITest
-  screenshot.
+  The chip has now been seen on a screen, and it works from two of the three
+  places it can appear. `HiddenClipMarkerRestoreUITests` (`TaptionUITests`)
+  drives the shipping app on the iPad through three hides — a middle clip, the
+  head and the tail — and in each case requires the chip to exist, to report how
+  many clips it hides, to sit where the collapse point is, to be reachable by a
+  finger at that pixel, and to bring the footage back. On 2026-10-28 the join and
+  the tail pass; the head fails, and that failure is a finding rather than a
+  flake (below). This is the lane DEX-177 asked for: the beta tests host still
+  answers `betaDeviceTestEditorIsFrontSurface() == false`, so a device XCUITest
+  is the only route to a screenshot of the editor.
+  Seeing it found a defect no unit test could see. On a hard-cut timeline the
+  editor resolved its transition projection from the *stored* clips
+  (`ContentView`), and `NLEClipTransitionStripProjection.blocks` rewrites every
+  strip block's frames from `projection.clips`. Hiding a middle clip therefore
+  drew the surviving later clip at its stored start — a hole exactly the width of
+  the hidden clip — while the strip's total was the drawn one, so that clip was
+  also drawn short: `strip_value = 2|177|0-59,118-236`, with the drawn clips
+  correctly `0-59,59-177` on the model side. The chip sat on a join the strip no
+  longer had, 455.0pt off the nearest clip. Fixed by giving the coordinator a
+  drawn projection beside the stored one: drawing uses the drawn one, and the
+  transition write-back keeps the stored one, so a hide still cannot drop a
+  transition whose clips exist. `NLEClipStripDrawnTimelineTests` pins the
+  display→block→geometry chain and the wiring, and the join case now passes on
+  the device.
+  **The chip is innocent, and the head case is not about hit-test priority at
+  all.** It is about where the tap is sent. The overlay already logs every touch
+  it captures (`nle_scrub_touch_captured_diag`), and for the tap this test makes
+  it wrote:
+  `touch_x=304 touch_y=70.5 inside_any_exclusion=false bounds_w=1180
+  exclusion_rects=590,47,393,47;983,47,786,47;579,0,72,94;913,0,72,94
+  surface_role=waveform_panel`.
+  So the pass-through rects the overlay is holding start at x 590, and the touch
+  it captured was at x 304 — 286 pt to their left, which is why
+  `inside_any_exclusion=false` is *correct* for that touch. The overlay was not
+  eating a touch on the chip; the touch was never on the chip. It was at 304
+  because that is where the chip's accessibility frame said it was
+  (`chip_frame=(287, 422.5, 34x47.5)`), and `304` is `295 + 9`, i.e. the centre of
+  a chip clamped onto a content origin of 295. The corrected reading is in the
+  root-cause paragraph below; the paragraphs between here and there are the
+  superseded one and are kept only because they show which measurements were
+  taken before the answer was known.
+  What ruled the strip's own controls out, measured rather than assumed: a clip
+  *body* tap scrubs through `onEdgeAutoScrollFrameNudge` → `onScrubToFrame`, and a
+  failed chip tap leaves the playhead exactly where it was, so the clip body never
+  got the touch; and a tap 2pt inside the chip's left edge — inside the leading
+  trim handle's 72pt column, outside the clip body's 295 edge — does not restore
+  either, so the trim handle never got it either. Both probes are now permanent in
+  `HiddenClipMarkerRestoreUITests`, so the next reader does not have to re-derive
+  them. The accessibility tree taken at rest still shows the chip at
+  `(287.0, 422.5, 34x47.5)` with the trim handle at `(284.0, 420.5, 72x52)` and
+  the clip button at `(295.0, 422.5, 393.5x47.5)` over it, and `isHittable=false`
+  — that is a *symptom* of the stale frame, not the cause: in the run that passed
+  the same chip reported `isHittable=true`.
+  The model is not the reason either. `restoreHiddenNLEClip` only flips the
+  visibility flag through `NLESingleVideoTrackEditor.apply(.restore)`, which is
+  index-agnostic — `NLESingleVideoTrackEngineDeletedClipTests` restores the
+  middle clip and gets the exact same clip array back, and nothing in that path
+  looks at whether the clip is first, middle or last.
+  One earlier claim in this file was wrong and is corrected here: the ~9pt the
+  head chip sits to the right of the join is not a ruler-vs-fraction mismatch.
+  The chip's x and the block geometry come from the same
+  `NLEClipStripTimelineLayout.contentX`, and the offset is the clamp — the chip
+  keeps half an 18pt glyph on the content, because half a chip on the leading
+  edge is a chip the owner cannot see. That is deliberate, and the tail chip is
+  clamped the same way and works.
+  **Root cause, 2026-10-28. The "two layouts" guess above was wrong, and so was
+  the "scrub overlay eats it" reading.** There is one layout. The strip now
+  publishes the layout it was handed, and in the failing run it reads
+  `2|177|0-59,59-177|0|offset=590|content=1180` — *identical* to the overlay's.
+  So the pass-through holes were never 295 pt from the rail.
+  What is 306 pt away is the **accessibility frame**. In one session, measured
+  three ways: the strip's layout says content origin 590; the residency probe's
+  `UIView.convert(bounds, to: nil).minX` for a view at content x = 0 reports 590
+  (`timeline_retained_lane_residency`, `probe_screen_min_x`, `verdict=aligned`);
+  the screenshot shows the playhead, the clip's left edge and the restore chip
+  together at x≈590 — and `XCUIElement.frame` reports the same rail at
+  `(284, 420.5, 1191x58)` with the chip at `(287, 422.5, 34x47.5)`, over blank
+  canvas. `287` is exactly `295 - 8` and `284` is `295 - 11`, where
+  `590 - 59/236 * 1180 = 295` is the offset of the playhead frame the page was
+  last placed for: the accessibility tree is one placement behind the pixels.
+  So a finger at the chip works, and the accessibility tree — VoiceOver, Switch
+  Control, XCUITest — points 306 pt into empty space. That is the shape of every
+  report DEX-177 collected, including `isHittable=false` on a plainly visible
+  button, and it is why no test could ever press it.
+  **The owner of the rect is now identified, and it is not SwiftUI.** The strip
+  carries a debug-only probe that publishes its own screen rect from
+  `convert(bounds, to: nil)`, and one run reads both answers for the same
+  element: `strip_screen_probe=minX=590.0 width=1180.0` against
+  `strip_frame=(284.0, 420.5, 1191x58)`. The pixels, the layout and the view's
+  own geometry agree on 590/1180; only the accessibility tree says 284/1191, and
+  even its *width* is the 11 pt page pad rather than the content. So the rect is
+  lost in UIKit's conversion of the hosted SwiftUI elements — not in the layout,
+  not in the scrub overlay, not in the chip, and not in `convert`.
+  Four remedies measured and rejected, all reverted except the first:
+  1. settle the resting offset — closed as its own invariant
+     (`TimelineRetainedRestingOffsetRefreshPolicy`, 7 tests), but the pixels were
+     already right, so it changes nothing here;
+  2. `UIAccessibility.post(.layoutChanged)` after a settled placement — rect
+     unchanged;
+  3. that plus `contentController.view.setNeedsLayout()` — rect unchanged,
+     `isHittable` flipped to true;
+  4. place the page *before* rebuilding the hosted root, so the rects would be
+     baked at the new position — rect unchanged. Reverted: it reorders a path
+     whose comments carry several hard-won invariants, and it bought no measured
+     benefit.
+  Two independent holes were closed on the way and are kept: the resting-offset
+  re-placement above, and `strip.nle_clips` now publishing
+  `count|totalFrames|blocks|markers|offset|content`, plus the probe element
+  `probe.nle_strip.screen_frame` that answered this question and will be needed
+  for the next one. Both are behind `AISS_ENABLE_KEYBOARD_HIDE_DEBUG` and
+  launch-frozen.
+  **What the next attempt has to change is the instrument, not the hypothesis.**
+  Everything reachable from SwiftUI and from the public UIView geometry has been
+  ruled out, so the next measurement has to come from inside the accessibility
+  system itself: dump the hosted page's `accessibilityElements` and each
+  `UIAccessibilityElement.accessibilityFrame` at the moment the strip is drawn at
+  590, which says whether the element's frame is wrong or its conversion is. If
+  the frame is wrong, the element needs an owner that recomputes it — e.g. an
+  explicit `accessibilityFrame` override on the hosting controller, or giving the
+  clip chrome its own `UIViewRepresentable` host whose frame is real rather than
+  transformed. If the conversion is wrong, the page's resting placement has to
+  stop being a UIKit transform, which is a change to the retained-page
+  architecture and needs its own round.
+  One thing worth saying plainly: the *feature* works. A person can see the chip
+  and press it. What is broken is that assistive technology and automation cannot
+  find it, and DEX-177's acceptance criteria include a real user being able to
+  use it — so this stays open, but it is an accessibility-tree defect, not a
+  restore-affordance defect.
+  Two debug affordances were added to make this class of bug visible at all,
+  both behind `AISS_ENABLE_KEYBOARD_HIDE_DEBUG`: `strip.nle_clips` publishes
+  `count|totalFrames|block frames|marker frames|offset|content`, and
+  `screen.editor` publishes `drawnTotal`, `drawnClips` and `hiddenMarkers`. A
+  screenshot can show that two boxes do not meet; only these say whose frames are
+  wrong. The channel that actually cracked it was already there: the scrub
+  overlay's `nle_scrub_touch_captured_diag` automation record carries the touch
+  point, the exclusion rects it held at that moment, and whether the point was
+  inside them. Reading it should be the first move for the next report of "a tap
+  on the timeline did nothing", because it distinguishes "refused" from "never
+  arrived" without a hypothesis.
 - Remaining, in this app: nothing structural. The switch, the projection and the
   restore are in, and the flag goes out in `timeline.json` as a v2 clip key. The
   sibling side honours it in both directions now — see below.
@@ -1200,6 +1334,26 @@ unless the owner explicitly changes priority. Every new feature must first satis
   app, shows the same display duration and the same visible frames in both, and
   survives a delete → save → reopen → undo cycle on a physical device. Frame
   identity of the surviving clips is the contract; total display width is not.
+- **DEX-177 (2026-10-29, physical iPad): the three hidden-chip cases pass.** The
+  earlier "saw 1" failure was the harness, not the strip: the restored Caption
+  Queue previewed its first DJI job over the just-split sample. The test now
+  arms `TAPTION_UI_TEST_SKIP_QUEUE_PREVIEW` through the existing
+  `suppressRestoredCaptionQueuePreviewForUITests()` helper. Run `dex177-k`:
+  head, join and tail pass. The head probe still records the accessibility
+  defect: AX chip `x=333.5`, drawn marker `minX=675`, `ax_vs_drawn_delta_x=-341.5`.
+  The drawn centre measured 692 rather than the handoff's ~590 only because this
+  lane is 1366 wide (`offset=683`), not 1180; it is the same clamp.
+  **AX owner, run `dex177-p`:** the offset is constant across appearance, 1s, 3s
+  and the tap, and it hits the plain UIKit probe view inside the page as hard as
+  the SwiftUI chip (`marker_probe_ax=333.5` vs its own `convert` 675). The size,
+  `341.5 = 59/236 * 1366`, is the pre-hide placement's translation. So pixels
+  follow the live `.offset(x: driver.contentOffsetX)` in
+  `TimelineContentTranslationView` while accessibility geometry stays at the last
+  page placement — the retained host's translation path, not the chip, the strip
+  or SwiftUI's bridge. Recorded only; fixing it is separate work, and until then
+  VoiceOver and Switch Control land 341.5 pt off the chip. The head test keeps
+  `hidden_chip_head_timeline` as the permanent measurement.
+  Report: `ios/Reports/DEX-177/result.md`.
 
 ## Experiment
 
