@@ -905,10 +905,10 @@ struct AutoCaptionMergedMenuTests {
             && $0.1["after"] == .string("6") })
         let unchanged = after.report(since: after, localization: AppUILocalization(language: .korean))
         #expect(unchanged.changes.isEmpty)
-        #expect(unchanged.message == "변경사항 없습니다")
+        #expect(unchanged.message == "변경 사항이 없습니다.")
         #expect(model.saveAutoCaptionMenuUserSettings(selected, precisionStep: 6,
             subtitleAutoSnapEnabled: false, report: unchanged))
-        #expect(model.statusMessage == "변경사항 없습니다")
+        #expect(model.statusMessage == "변경 사항이 없습니다.")
         #expect(recorder.events.last?.1["changed_count"] == .int(0))
         relaunched.selectWhisperRecognitionModel(.largeV3TurboSTT2)
         #expect(relaunched.whisperRecognitionMenuState.stt2ModelID == nil)

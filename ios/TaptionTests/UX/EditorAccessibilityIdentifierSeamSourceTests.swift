@@ -57,7 +57,7 @@ struct EditorAccessibilityIdentifierSeamSourceTests {
         let widget = try sourceSlice(
             in: source,
             from: "struct PlayheadTimeFrameWidget: View",
-            to: ".padding(.horizontal, 6)"
+            to: ".padding(.horizontal, TaptionDesignMetrics.tightSpacing)"
         )
         #expect(widget.contains(#".accessibilityIdentifier("widget.playhead.time_frame")"#))
     }

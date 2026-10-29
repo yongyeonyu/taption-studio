@@ -48,7 +48,7 @@ struct TimelineRetainedSurfaceAccessibilityFrameTests {
         )
     }
 
-    @Test func retainedSurfaceReportsAccessibilityFramesAtViewportPositions() async throws {
+    @Test(.tags(.timingSensitive)) func retainedSurfaceReportsAccessibilityFramesAtViewportPositions() async throws {
         let clock = TimelineRenderClock()
         clock.updateSnapshot(
             TimelineSnapshot(

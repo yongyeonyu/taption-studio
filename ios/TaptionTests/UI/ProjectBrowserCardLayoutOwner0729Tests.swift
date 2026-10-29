@@ -218,7 +218,8 @@ import Testing
             from: "struct ProjectBrowserView: View {",
             to: "private struct ProjectCardPressedFeedbackButtonStyle: ButtonStyle {"
         )
-        #expect(browser.contains(".padding(18)"))
+        #expect(browser.contains(".padding(TaptionDesignMetrics.roomySpacing)"))
+        #expect(TaptionDesignMetrics.roomySpacing == 18)
         #expect(ProjectBrowserPanelLayout.panelPadding == 18)
         #expect(ProjectBrowserCardMetrics.rowOuterHorizontalMargin > 0)
         #expect(ProjectBrowserCardMetrics.cardHorizontalPadding > 0)

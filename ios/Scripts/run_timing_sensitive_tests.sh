@@ -15,8 +15,9 @@ sel=(
  "CollectionQueueOutputCoordinatorTests/individualSRTFilesExportIncludesEmptyNoSpeechResult(_:)"
  "CollectionQueueOutputCoordinatorTests/individualOutputDeliversFirstFileBeforePreparingSecond()"
  "WaveformExtractionMainActorOffloadTests/mainActorStaysAvailableWhileWaveformExtractionRuns()"
- "AutomationLoggerTests/interactionDiscardInvalidatesTheIdleDeadline()")
+ "AutomationLoggerTests/interactionDiscardInvalidatesTheIdleDeadline()"
+ "TimelineRetainedSurfaceAccessibilityFrameTests/retainedSurfaceReportsAccessibilityFramesAtViewportPositions()")
 args=(); for s in $sel; do args+=("-only-testing:TaptionTests/$s"); done
-xcodebuild test -project taption.xcodeproj -scheme Taption -destination "platform=iOS Simulator,id=100C14BC-926C-49CF-932F-C6F06735D84A" -derivedDataPath "$PWD/Reports/BRD015N502/DerivedData" -resultBundlePath "$PWD/Reports/BUG005/serial2.xcresult" $args -parallel-testing-enabled NO SWIFT_VERSION=5 'OTHER_SWIFT_FLAGS=$(inherited) -Xfrontend -disable-sandbox -Xfrontend -enable-experimental-feature -Xfrontend Lifetimes -enable-bare-slash-regex' > Reports/BUG005/serial2.log 2>&1
+xcodebuild test -project taption.xcodeproj -scheme Taption -destination "platform=iOS Simulator,id=C7695EEE-597E-4943-BD21-A29355C89425" -derivedDataPath "$PWD/Reports/BRD015N502/DerivedData" -resultBundlePath "$PWD/Reports/BUG005/serial2.xcresult" $args -parallel-testing-enabled NO SWIFT_VERSION=5 'OTHER_SWIFT_FLAGS=$(inherited) -Xfrontend -disable-sandbox -Xfrontend -enable-experimental-feature -Xfrontend Lifetimes -enable-bare-slash-regex' > Reports/BUG005/serial2.log 2>&1
 echo rc=$? > Reports/BUG005/serial2.rc
 taption_build_lock_release

@@ -147,8 +147,10 @@ struct SubtitleRowTimeTagSpeakerPopupPolicyTests {
         )
 
         #expect(overlaySource.contains("ZStack {"))
-        #expect(popupBodySource.contains(".padding(.horizontal, 24)"))
-        #expect(popupBodySource.contains(".padding(.vertical, 18)"))
+        #expect(popupBodySource.contains(".padding(.horizontal, TaptionDesignMetrics.largeSpacing)"))
+        #expect(popupBodySource.contains(".padding(.vertical, TaptionDesignMetrics.roomySpacing)"))
+        #expect(TaptionDesignMetrics.largeSpacing == 24)
+        #expect(TaptionDesignMetrics.roomySpacing == 18)
         #expect(!overlaySource.contains("touchWidgetTrackpadInteractionFrame"))
         #expect(!overlaySource.contains("trackpadFrame.midY"))
     }
