@@ -711,7 +711,7 @@
       "variable": "help.guidebook.step.guide-04-06-split.body",
       "source": "Put the playhead inside the subtitle where it should break. Touch and hold the scissors button until it switches to subtitle scissors, then tap it.\nIn the Split Subtitle window, move the text split point with < and >, then tap OK; the subtitle becomes two subtitles that meet at the playhead.",
       "eng": "Put the playhead inside the subtitle where it should break. Touch and hold the scissors button until it switches to subtitle scissors, then tap it.\nIn the Split Subtitle window, move the text split point with < and >, then tap OK; the subtitle becomes two subtitles that meet at the playhead.",
-      "kor": "플레이헤드를 자막을 나눌 위치에 놓습니다. 가위 버튼을 길게 눌러 자막 가위로 바꾼 뒤 누릅니다.\n자막 분할 창에서 <와 >로 텍스트를 나눌 지점을 옮기고 확인을 누르면, 자막이 플레이헤드에서 맞닿는 두 자막으로 나뉩니다.",
+      "kor": "플레이헤드를 자막을 분할할 위치에 놓습니다. 가위 버튼을 길게 눌러 자막 가위로 바꾼 뒤 누릅니다.\n자막 분할 창에서 <와 >로 텍스트 분할 지점을 옮기고 확인을 누르면, 자막이 플레이헤드에서 맞닿는 두 자막으로 나뉩니다.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

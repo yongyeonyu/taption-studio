@@ -231,7 +231,7 @@
       "variable": "help.guidebook.step.guide-10-03-transparent-mov.body",
       "source": "Tap Video Export and choose Subtitle Video Export. The subtitles are drawn on a transparent background and saved as a MOV (HEVC with alpha) at the video's size. If captions already exist, choose Use Existing Captions or Generate New Captions first.\nThe result is always a MOV, whatever Video Export Format says, and it is saved to Photos; if that fails, a Files save sheet opens. It needs the device's hardware HEVC alpha encoder: where that is missing, the export stops with a message and creates no file.",
       "eng": "Tap Video Export and choose Subtitle Video Export. The subtitles are drawn on a transparent background and saved as a MOV (HEVC with alpha) at the video's size. If captions already exist, choose Use Existing Captions or Generate New Captions first.\nThe result is always a MOV, whatever Video Export Format says, and it is saved to Photos; if that fails, a Files save sheet opens. It needs the device's hardware HEVC alpha encoder: where that is missing, the export stops with a message and creates no file.",
-      "kor": "영상 출력을 누르고 자막영상 출력을 선택합니다. 자막만 투명 배경에 그려 영상과 같은 크기의 MOV(HEVC 알파)로 저장합니다. 이미 자막이 있으면 먼저 기존 자막 사용 또는 자막 새로 생성을 고릅니다.\n영상 출력 형식 설정과 관계없이 항상 MOV로 만들며 결과는 사진 앱에 저장되고, 저장에 실패하면 파일 앱 저장 화면이 열립니다. 기기의 하드웨어 HEVC 알파 인코더가 필요하며, 없으면 대체 파일 없이 메시지와 함께 중단됩니다.",
+      "kor": "영상 출력을 누르고 자막 영상 출력을 선택합니다. 자막만 투명 배경에 그려 영상과 같은 크기의 MOV(HEVC 알파)로 저장합니다. 이미 자막이 있으면 먼저 기존 자막 사용 또는 자막 새로 생성을 고릅니다.\n영상 출력 형식 설정과 관계없이 항상 MOV로 만들며 결과는 사진 앱에 저장되고, 저장에 실패하면 파일 앱 저장 화면이 열립니다. 기기의 하드웨어 HEVC 알파 인코더가 필요하며, 없으면 대체 파일 없이 메시지와 함께 중단됩니다.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

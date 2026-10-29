@@ -41,6 +41,42 @@ item when its outcome is complete. Git retains completed history.
   UI, Help, recovery/error, model lifecycle, privacy/consent and accessibility
   surfaces, then closeout with a same-candidate zero-missing report. English
   remains the source language; runtime Apple translation is not Korean truth.
+- Two passes done on 2026-10-28, both on the authored source under
+  `Language/screens/` rather than the generated catalog — editing the catalog is
+  silently undone by `build_localization.py write`.
+  **First pass** (mechanical, 3,643 entries): two real defects, `변경사항 없습니다`
+  → `변경 사항이 없습니다.` and `자막영상` → `자막 영상` in four places including the
+  shipping menu title. Everything else the sweep flagged was not a defect —
+  106 entries identical to English are codec/brand/format tokens, 107 with no
+  Hangul are the same set, and the 11 placeholder mismatches are Korean
+  legitimately dropping the plural suffixes `{value2}`/`{value4}`.
+  **Second pass** (linguistic, this one): the feature *Split* had two names. The
+  shipping UI says `자막 분할` / `클립 분할` / `분할 적용·취소`, but the Help
+  guidebook said `자막 나누기`, `클립 나누기`, `나누기 창`, `나누기 및 병합` — and
+  `guide-04-06-split.body` used `자막 분할 창` and `나누기 창` for the same popup in
+  one sentence. Fourteen occurrences across four files now say `분할`, so Help
+  teaches the word the button carries. `무음을 컷으로 나누기 스위치` became
+  `무음 컷 분할 스위치` to match `silenceCutSplitTitle`.
+  Checked and left alone, because they are not drift: `컷`(noun) / `자르기`(verb) /
+  `분할`(split) mirror the English cut/split distinction and map consistently;
+  `비디오` appears only in the panel name `비디오 플레이어` and `비디오 클립`;
+  `작업` in project strings is Korean for "work" (`저장한 작업`), not a second word
+  for project. An earlier tally that looked like `내보내기` vs `보내기` was my own
+  bug — `보내기` is a substring of `내보내기`.
+  **Visual pass, 2026-10-29, physical iPad Pro 12.9 in Korean**
+  (`KoreanCopyVisualCaptureUITests`, launch arguments only): the five guide
+  steps that carry a changed title or callout and the export menu render
+  without truncation — `자막 분할`, `Shift로 분할 창 열기` with `분할 창` /
+  `분할 위치`, `클립 분할`, `투명 자막 영상 내보내기`, their table-of-contents
+  rows, and the `자막 영상 출력` button all fit. Found while looking, not caused
+  by the copy change: `guide-07-08-silence-cuts` shows an *English* captured
+  screenshot in Korean Help, and `guide-04-06` / `07-02` / `10-03` still show
+  the capture placeholder, so their body text was not on screen to judge.
+  Not captured on glass: `변경 사항이 없습니다.` — reaching it means pressing Save
+  in the Auto Caption menu, which on the owner's device makes the visible Caption
+  Queue adopt the settings. `AutoCaptionSettingsUITests` now matches the new
+  wording instead of the old `변경사항 없습니다`.
+  Still open: the owner's own review pass this item requires.
 
 ## Osmo collection workflow
 

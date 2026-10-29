@@ -688,8 +688,8 @@
 "The Background tab controls the background box visibility, color, and opacity; use Border and Shadow inside the Text tab for effects." = "배경 탭에서 배경 박스의 표시 여부와 색상·투명도를 설정하고, 텍스트 탭 안의 테두리와 그림자에서 효과를 설정합니다.";
 "help-style-export-slide-3.description" = "저장(Save) 메뉴로 표준 자막 파일(SRT)을 저장하거나 공유합니다. 설정에서 일반 텍스트 또는 화자 색상 형식을 선택할 수 있습니다.";
 "Use the Save menu to save or share a standard SubRip file (SRT). In Settings you can choose plain text or speaker-color formatting." = "저장(Save) 메뉴로 표준 자막 파일(SRT)을 저장하거나 공유합니다. 설정에서 일반 텍스트 또는 화자 색상 형식을 선택할 수 있습니다.";
-"help-style-export-slide-4.description" = "하단 내보내기 버튼에서 자막 파일만 만들려면 SRT 자막 출력, 투명 MOV를 만들려면 자막영상 출력, 자막을 입힌 전체 영상을 만들려면 전체 영상 출력(인코딩)을 선택합니다. 스피드 컷 출력(무손실)은 컷 지점만 다시 인코딩하고 나머지는 원본 그대로 복사하며, 자막은 켜고 끌 수 있는 트랙으로 넣습니다. SRT 자막 출력은 영상을 불러오지 않아도 사용할 수 있으며, 하드웨어 인코딩을 사용할 수 없으면 영상 파일을 만들지 않고 중단됩니다.";
-"Use the footer export button to choose Export SRT Subtitles for a subtitle-only file, Subtitle Video Export for a transparent MOV, Full Video Export (Encoded) for the full video with subtitles, or Speed Cut Export (Lossless) for your hard-cut edit without re-encoding the uncut parts, with subtitles as a track you can turn on or off. SRT export works without a loaded video; video exports stop without creating a file when hardware encoding is unavailable." = "하단 내보내기 버튼에서 자막 파일만 만들려면 SRT 자막 출력, 투명 MOV를 만들려면 자막영상 출력, 자막을 입힌 전체 영상을 만들려면 전체 영상 출력(인코딩)을 선택합니다. 스피드 컷 출력(무손실)은 컷 지점만 다시 인코딩하고 나머지는 원본 그대로 복사하며, 자막은 켜고 끌 수 있는 트랙으로 넣습니다. SRT 자막 출력은 영상을 불러오지 않아도 사용할 수 있으며, 하드웨어 인코딩을 사용할 수 없으면 영상 파일을 만들지 않고 중단됩니다.";
+"help-style-export-slide-4.description" = "하단 내보내기 버튼에서 자막 파일만 만들려면 SRT 자막 출력, 투명 MOV를 만들려면 자막 영상 출력, 자막을 입힌 전체 영상을 만들려면 전체 영상 출력(인코딩)을 선택합니다. 스피드 컷 출력(무손실)은 컷 지점만 다시 인코딩하고 나머지는 원본 그대로 복사하며, 자막은 켜고 끌 수 있는 트랙으로 넣습니다. SRT 자막 출력은 영상을 불러오지 않아도 사용할 수 있으며, 하드웨어 인코딩을 사용할 수 없으면 영상 파일을 만들지 않고 중단됩니다.";
+"Use the footer export button to choose Export SRT Subtitles for a subtitle-only file, Subtitle Video Export for a transparent MOV, Full Video Export (Encoded) for the full video with subtitles, or Speed Cut Export (Lossless) for your hard-cut edit without re-encoding the uncut parts, with subtitles as a track you can turn on or off. SRT export works without a loaded video; video exports stop without creating a file when hardware encoding is unavailable." = "하단 내보내기 버튼에서 자막 파일만 만들려면 SRT 자막 출력, 투명 MOV를 만들려면 자막 영상 출력, 자막을 입힌 전체 영상을 만들려면 전체 영상 출력(인코딩)을 선택합니다. 스피드 컷 출력(무손실)은 컷 지점만 다시 인코딩하고 나머지는 원본 그대로 복사하며, 자막은 켜고 끌 수 있는 트랙으로 넣습니다. SRT 자막 출력은 영상을 불러오지 않아도 사용할 수 있으며, 하드웨어 인코딩을 사용할 수 없으면 영상 파일을 만들지 않고 중단됩니다.";
 "help-style-export-slide-5.description" = "FCPXML 메뉴에서 iPad용·Mac용과 영상 제외 모드를 골라 Final Cut 호환 프로젝트를 만들면 다른 편집 앱에서 작업을 이어갈 수 있습니다.";
 "In the FCPXML menu, choose For iPad or For Mac and an exclude-video mode to build a Final Cut-compatible project and continue in other editors." = "FCPXML 메뉴에서 iPad용·Mac용과 영상 제외 모드를 골라 Final Cut 호환 프로젝트를 만들면 다른 편집 앱에서 작업을 이어갈 수 있습니다.";
 "help-style-export.summary" = "자막과 화자 아바타를 꾸민 뒤 결과물을 내보냅니다. 파일 › FINALiER › Avatars는 Talking, Expression, Templates로 구성된 사용자 작업 폴더입니다. 기본 아바타와 내부 모델은 앱 전용 위치에 보관됩니다. 유효한 1800 × 1800 Talking PNG를 넣으면 파일명으로 아바타가 등록되고, 같은 파일명의 Expression PNG를 넣으면 표정이 추가됩니다. Expression을 삭제해도 표정 없이 등록이 유지되며, Talking을 삭제하면 등록이 해제됩니다.";
@@ -1342,18 +1342,18 @@
 "help-tutorial-15-resize-and-move-slide-4" = "조절 핸들을 인접한 자막 위에 놓으면 병합 또는 덮어쓰기 팝업이 열립니다.";
 "help-tutorial-15-resize-and-move.slide-5" = "키보드에서 Control 또는 Command와 왼쪽 및 오른쪽 화살표를 함께 누르면 시작 경계를 조절하고, Option 또는 Alt를 함께 누르면 종료 경계를 조절합니다.";
 "help-tutorial-15-resize-and-move-slide-5" = "키보드에서 Control 또는 Command와 왼쪽 및 오른쪽 화살표를 함께 누르면 시작 경계를 조절하고, Option 또는 Alt를 함께 누르면 종료 경계를 조절합니다.";
-"help-tutorial-16-split-and-merge.title" = "나누기 및 병합";
+"help-tutorial-16-split-and-merge.title" = "분할 및 병합";
 "help-tutorial-16-split-and-merge.summary" = "한 줄을 둘로 나누거나 두 줄을 하나로 합칩니다.";
-"help-tutorial-16-split-and-merge.slide-1" = "재생 헤드 중앙의 초록 콩을 50% 지점까지 아래로 드래그해 나누기를 고정한 다음, 그곳에서 0.5초간 누르면 삭제로 전환됩니다.";
-"help-tutorial-16-split-and-merge-slide-1" = "재생 헤드 중앙의 초록 콩을 50% 지점까지 아래로 드래그해 나누기를 고정한 다음, 그곳에서 0.5초간 누르면 삭제로 전환됩니다.";
+"help-tutorial-16-split-and-merge.slide-1" = "재생 헤드 중앙의 초록 콩을 50% 지점까지 아래로 드래그해 분할을 고정한 다음, 그곳에서 0.5초간 누르면 삭제로 전환됩니다.";
+"help-tutorial-16-split-and-merge-slide-1" = "재생 헤드 중앙의 초록 콩을 50% 지점까지 아래로 드래그해 분할을 고정한 다음, 그곳에서 0.5초간 누르면 삭제로 전환됩니다.";
 "help-tutorial-16-split-and-merge.slide-2" = "중앙으로 돌아올 때도 0.5초간 눌러야 반대 방향 동작을 시작할 수 있습니다.";
 "help-tutorial-16-split-and-merge-slide-2" = "중앙으로 돌아올 때도 0.5초간 눌러야 반대 방향 동작을 시작할 수 있습니다.";
 "help-tutorial-16-split-and-merge.slide-3" = "중앙에서 손을 떼면 아무 동작도 일어나지 않으므로 실수로 자막이 삭제되지 않습니다.";
 "help-tutorial-16-split-and-merge-slide-3" = "중앙에서 손을 떼면 아무 동작도 일어나지 않으므로 실수로 자막이 삭제되지 않습니다.";
 "help-tutorial-16-split-and-merge.slide-4" = "트랙패드 위젯을 두 손가락으로 아래로 드래그하면 같은 50% 지점에 고정됩니다. 그곳에서는 누르지 않고 한 번 세게 밀면 삭제됩니다.";
 "help-tutorial-16-split-and-merge-slide-4" = "트랙패드 위젯을 두 손가락으로 아래로 드래그하면 같은 50% 지점에 고정됩니다. 그곳에서는 누르지 않고 한 번 세게 밀면 삭제됩니다.";
-"help-tutorial-16-split-and-merge.slide-5" = "나누기 창에서 왼쪽 및 오른쪽 화살표로 다이아몬드 머리를 이동하고 Enter로 나누기를 적용합니다. Shift만 누르면 자막 조각이 열립니다.";
-"help-tutorial-16-split-and-merge-slide-5" = "나누기 창에서 왼쪽 및 오른쪽 화살표로 다이아몬드 머리를 이동하고 Enter로 나누기를 적용합니다. Shift만 누르면 자막 조각이 열립니다.";
+"help-tutorial-16-split-and-merge.slide-5" = "분할 창에서 왼쪽 및 오른쪽 화살표로 다이아몬드 머리를 이동하고 Enter로 분할을 적용합니다. Shift만 누르면 자막 조각이 열립니다.";
+"help-tutorial-16-split-and-merge-slide-5" = "분할 창에서 왼쪽 및 오른쪽 화살표로 다이아몬드 머리를 이동하고 Enter로 분할을 적용합니다. Shift만 누르면 자막 조각이 열립니다.";
 "help-tutorial-17-keyboard-shortcuts.title" = "키보드로 작업하기";
 "help-tutorial-17-keyboard-shortcuts.summary" = "반복 작업에서는 화면에서 손을 떼고 키보드를 사용합니다.";
 "help-tutorial-17-keyboard-shortcuts.slide-1" = "스페이스로 재생과 일시 정지를 전환합니다. F2로 선택한 자막을 편집하고, Tab으로 가까운 경계를 재생 헤드에 맞춥니다. 소프트 키보드를 열면 재생 위젯 위에 백스페이스, 커서 왼쪽, 줄바꿈, 커서 오른쪽, 스페이스 버튼이 표시됩니다. 줄바꿈은 같은 자막 안에서 편집을 이어갑니다.";
@@ -1412,8 +1412,8 @@
 "help-tutorial-21-clips-and-cuts.summary" = "자막뿐 아니라 영상 구성을 바꿉니다.";
 "help-tutorial-21-clips-and-cuts.slide-1" = "타임라인의 클립을 눌러 길이 조절 핸들을 표시합니다. 재생 헤드 아래의 클립은 테마의 파란색으로 표시됩니다.";
 "help-tutorial-21-clips-and-cuts-slide-1" = "타임라인의 클립을 눌러 길이 조절 핸들을 표시합니다. 재생 헤드 아래의 클립은 테마의 파란색으로 표시됩니다.";
-"help-tutorial-21-clips-and-cuts.slide-2" = "클립 영역에서 두 손가락으로 위로 드래그하면 50% 지점에 고정되어 나눌 수 있습니다. 한 번 세게 더 밀면 컷 경계를 지워 클립을 합칩니다.";
-"help-tutorial-21-clips-and-cuts-slide-2" = "클립 영역에서 두 손가락으로 위로 드래그하면 50% 지점에 고정되어 나눌 수 있습니다. 한 번 세게 더 밀면 컷 경계를 지워 클립을 합칩니다.";
+"help-tutorial-21-clips-and-cuts.slide-2" = "클립 영역에서 두 손가락으로 위로 드래그하면 50% 지점에 고정되어 분할할 수 있습니다. 한 번 세게 더 밀면 컷 경계를 지워 클립을 합칩니다.";
+"help-tutorial-21-clips-and-cuts-slide-2" = "클립 영역에서 두 손가락으로 위로 드래그하면 50% 지점에 고정되어 분할할 수 있습니다. 한 번 세게 더 밀면 컷 경계를 지워 클립을 합칩니다.";
 "help-tutorial-21-clips-and-cuts.slide-3" = "선택한 클립을 가로로 드래그해 순서를 바꿉니다.";
 "help-tutorial-21-clips-and-cuts-slide-3" = "선택한 클립을 가로로 드래그해 순서를 바꿉니다.";
 "help-tutorial-21-clips-and-cuts.slide-4" = "영상 오른쪽 위의 x를 누르면 확인 후 현재 클립을 삭제합니다. 클립이 하나만 남으면 영상을 닫습니다.";
@@ -1554,7 +1554,7 @@
 "help.guidebook.step.guide-04-03-edit-time.title" = "시간 고치기";
 "help.guidebook.step.guide-04-04-resize.title" = "화살표·다이아몬드 손잡이로 길이 조절";
 "help.guidebook.step.guide-04-05-move-reorder.title" = "자막 이동·순서 바꾸기";
-"help.guidebook.step.guide-04-06-split.title" = "자막 나누기";
+"help.guidebook.step.guide-04-06-split.title" = "자막 분할";
 "help.guidebook.step.guide-04-07-delete.title" = "자막 지우기";
 "help.guidebook.step.guide-04-08-silence-row.title" = "무음 구간에 자막 추가";
 "help.guidebook.step.guide-04-09-merge-overwrite.title" = "이웃 자막과 합치기·덮어쓰기";
@@ -1614,11 +1614,11 @@
 "help.guidebook.step.guide-06-09-delete.goal" = "키 하나로 글자나 자막을 지웁니다.";
 "help.guidebook.step.guide-06-09-delete.body" = "텍스트를 편집하는 중에는 Backspace가 커서 앞의 글자를, Delete가 커서 뒤의 글자를 지웁니다. 선택한 텍스트가 있으면 그것부터 지웁니다.\n자막 편집 밖에서 Backspace를 누르면 선택한 자막이 삭제되며, 실행 취소 한 번으로 되돌릴 수 있습니다.";
 "help.guidebook.callout.guide-06-09-delete.1" = "선택한 자막";
-"help.guidebook.step.guide-06-10-shift-split.title" = "Shift로 나누기 창 열기";
+"help.guidebook.step.guide-06-10-shift-split.title" = "Shift로 분할 창 열기";
 "help.guidebook.step.guide-06-10-shift-split.goal" = "키보드로 플레이헤드 위치의 자막을 나눕니다.";
-"help.guidebook.step.guide-06-10-shift-split.body" = "Shift만 눌렀다 놓으면 플레이헤드 위치에서 자막 나누기 창이 열립니다.\n←·→로 글자를 나눌 위치를 옮기고, Enter로 확정하거나 Esc로 취소합니다.\nShift를 다른 키와 함께 누르면 이 창은 열리지 않습니다.";
-"help.guidebook.callout.guide-06-10-shift-split.1" = "나누기 창";
-"help.guidebook.callout.guide-06-10-shift-split.2" = "나눌 위치";
+"help.guidebook.step.guide-06-10-shift-split.body" = "Shift만 눌렀다 놓으면 플레이헤드 위치에서 자막 분할 창이 열립니다.\n←·→로 글자 분할 위치를 옮기고, Enter로 확정하거나 Esc로 취소합니다.\nShift를 다른 키와 함께 누르면 이 창은 열리지 않습니다.";
+"help.guidebook.callout.guide-06-10-shift-split.1" = "분할 창";
+"help.guidebook.callout.guide-06-10-shift-split.2" = "분할 위치";
 "help.guidebook.step.guide-06-11-merge-overwrite-keys.title" = "Shift+방향키로 합치기·덮어쓰기";
 "help.guidebook.step.guide-06-11-merge-overwrite-keys.goal" = "이웃 자막과 합치거나 덮어쓰는 작업을 키보드로 합니다.";
 "help.guidebook.step.guide-06-11-merge-overwrite-keys.body" = "Shift+← 또는 Shift+→를 누르면 이전·다음 자막의 작업 팝업이 열립니다. 자막 편집 밖에서는 ↓와 ←·→를 함께 눌러도 같은 팝업이 열립니다.\n방향키로 합치기, 덮어쓰기, 삭제 중 하나를 고른 뒤 Enter로 실행하거나 Esc로 닫습니다. 확정하기 전에는 아무것도 바뀌지 않습니다.\n그 방향에 이웃 자막이 없으면 팝업이 열리지 않습니다.";
@@ -1639,7 +1639,7 @@
 "help.guidebook.callout.guide-06-14-remap.1" = "변경 버튼";
 "help.guidebook.callout.guide-06-14-remap.2" = "현재 지정된 키";
 "help.guidebook.step.guide-07-01-select-clip.title" = "클립 선택";
-"help.guidebook.step.guide-07-02-split-clip.title" = "클립 나누기";
+"help.guidebook.step.guide-07-02-split-clip.title" = "클립 분할";
 "help.guidebook.step.guide-07-03-merge-clips.title" = "클립 합치기";
 "help.guidebook.step.guide-07-04-trim-clip.title" = "클립 길이 자르기";
 "help.guidebook.step.guide-07-05-reorder.title" = "클립 순서 바꾸기";
@@ -1767,7 +1767,7 @@
 "help.guidebook.step.guide-04-05-move-reorder.goal" = "자막의 순서와 위치를 바꿉니다.";
 "help.guidebook.step.guide-04-05-move-reorder.body" = "자막의 본문이나 화살표 손잡이를 약 0.4초 동안 길게 눌러 자막이 떠오르면 새 위치로 드래그합니다. 지나가는 자막은 비워진 자리로 밀려납니다.\n자막의 길이는 그대로 유지되고, 손을 떼면 새 순서가 적용됩니다.";
 "help.guidebook.step.guide-04-06-split.goal" = "플레이헤드 위치에서 자막 하나를 둘로 나눕니다.";
-"help.guidebook.step.guide-04-06-split.body" = "플레이헤드를 자막을 나눌 위치에 놓습니다. 가위 버튼을 길게 눌러 자막 가위로 바꾼 뒤 누릅니다.\n자막 분할 창에서 <와 >로 텍스트를 나눌 지점을 옮기고 확인을 누르면, 자막이 플레이헤드에서 맞닿는 두 자막으로 나뉩니다.";
+"help.guidebook.step.guide-04-06-split.body" = "플레이헤드를 자막을 분할할 위치에 놓습니다. 가위 버튼을 길게 눌러 자막 가위로 바꾼 뒤 누릅니다.\n자막 분할 창에서 <와 >로 텍스트 분할 지점을 옮기고 확인을 누르면, 자막이 플레이헤드에서 맞닿는 두 자막으로 나뉩니다.";
 "help.guidebook.step.guide-04-07-delete.goal" = "필요 없는 자막을 지웁니다.";
 "help.guidebook.step.guide-04-07-delete.body" = "자막을 선택한 뒤 그 행 끝의 x를 누릅니다. 자막이 사라지며, 실행 취소 한 번으로 되돌릴 수 있습니다.\n지우개 버튼은 대상이 자막일 때 플레이헤드 위치의 자막을 지우며, 길게 누르면 대상이 클립과 자막 사이에서 바뀝니다.";
 "help.guidebook.step.guide-04-08-silence-row.goal" = "무음뿐인 구간에 자막을 추가합니다.";
@@ -1835,7 +1835,7 @@
 "help.guidebook.step.guide-10-02-webvtt.goal" = "자막을 WebVTT 파일로 저장합니다.";
 "help.guidebook.step.guide-10-02-webvtt.body" = "영상 출력을 누르고 WebVTT 자막 출력을 선택한 뒤 파일 앱에서 저장할 위치를 고릅니다. .vtt 파일은 불러온 영상의 이름을 따르고, 영상이 없으면 edited_subtitles.vtt로 저장됩니다.\n큐의 글과 시간은 현재 자막에서 가져옵니다.";
 "help.guidebook.step.guide-10-03-transparent-mov.goal" = "자막만 담은 투명 영상을 내보냅니다.";
-"help.guidebook.step.guide-10-03-transparent-mov.body" = "영상 출력을 누르고 자막영상 출력을 선택합니다. 자막만 투명 배경에 그려 영상과 같은 크기의 MOV(HEVC 알파)로 저장합니다. 이미 자막이 있으면 먼저 기존 자막 사용 또는 자막 새로 생성을 고릅니다.\n영상 출력 형식 설정과 관계없이 항상 MOV로 만들며 결과는 사진 앱에 저장되고, 저장에 실패하면 파일 앱 저장 화면이 열립니다. 기기의 하드웨어 HEVC 알파 인코더가 필요하며, 없으면 대체 파일 없이 메시지와 함께 중단됩니다.";
+"help.guidebook.step.guide-10-03-transparent-mov.body" = "영상 출력을 누르고 자막 영상 출력을 선택합니다. 자막만 투명 배경에 그려 영상과 같은 크기의 MOV(HEVC 알파)로 저장합니다. 이미 자막이 있으면 먼저 기존 자막 사용 또는 자막 새로 생성을 고릅니다.\n영상 출력 형식 설정과 관계없이 항상 MOV로 만들며 결과는 사진 앱에 저장되고, 저장에 실패하면 파일 앱 저장 화면이 열립니다. 기기의 하드웨어 HEVC 알파 인코더가 필요하며, 없으면 대체 파일 없이 메시지와 함께 중단됩니다.";
 "help.guidebook.step.guide-10-04-full-video.goal" = "자막을 영상에 입혀 전체 영상을 내보냅니다.";
 "help.guidebook.step.guide-10-04-full-video.body" = "영상 출력을 누르고 전체 영상 출력(인코딩)을 선택합니다. 자막을 화면에 입혀 영상 전체를 다시 인코딩하며, 프레임 속도와 오디오는 그대로 유지합니다. 이미 자막이 있으면 먼저 기존 자막 사용 또는 자막 새로 생성을 고릅니다.\n파일 형식은 설정 > 시스템의 영상 출력 형식에서 MP4, MOV, WebM (AV1) 중 고릅니다. MP4와 MOV는 원본이 HEVC, AV1, HDR이거나 8비트를 넘으면 HEVC로, 그 외에는 H.264로 인코딩하며, 해당 하드웨어 인코더가 없으면 대체 파일 없이 중단됩니다.\n내보내기 상태에서 일시 정지하거나 취소할 수 있습니다. 완성된 MP4와 MOV는 사진 앱에 저장되고, WebM은 {appName}에 보관되어 공유할 수 있습니다.";
 "help.guidebook.step.guide-10-05-speed-cut.goal" = "컷 편집한 타임라인을 손대지 않은 구간은 다시 인코딩하지 않고 내보냅니다.";
@@ -2106,7 +2106,7 @@
 "help.guidebook.callout.guide-05-12-edit-save-mic.2" = "저장 버튼";
 "help.guidebook.callout.guide-05-12-edit-save-mic.3" = "음성 버튼";
 "help.guidebook.callout.guide-07-01-select-clip.1" = "클립 캔버스의 클립";
-"help.guidebook.callout.guide-07-08-silence-cuts.1" = "무음을 컷으로 나누기 스위치";
+"help.guidebook.callout.guide-07-08-silence-cuts.1" = "무음 컷 분할 스위치";
 "help.guidebook.callout.guide-07-08-silence-cuts.2" = "최소 무음 길이 슬라이더";
 "help.guidebook.callout.guide-08-01-add-marker.1" = "타임라인";
 "help.guidebook.metric.analysisProgress" = "분석 진행률(%)";
@@ -4076,8 +4076,8 @@
 "Normalization was skipped because this export has no measurable audio." = "측정할 수 있는 오디오가 없어 음량 표준화를 건너뛰었습니다.";
 "autoCaptionSettingsSavedTemplate" = "자동 자막 설정 저장: {changes}";
 "Auto Caption settings saved: {changes}" = "자동 자막 설정 저장: {changes}";
-"autoCaptionSettingsNoChangesMessage" = "변경사항 없습니다";
-"No changes." = "변경사항 없습니다";
+"autoCaptionSettingsNoChangesMessage" = "변경 사항이 없습니다.";
+"No changes." = "변경 사항이 없습니다.";
 "autoCaptionSettingsChangeTemplate" = "{setting}: {before} → {after}";
 "{setting}: {before} → {after}" = "{setting}: {before} → {after}";
 
@@ -4147,7 +4147,7 @@
 "subtitleStyleCancelTitle" = "취소";
 "subtitleStyleFooterExportAccessibilityTitle" = "영상 출력";
 "Video Export" = "영상 출력";
-"subtitleStyleExportTransparentMOVTitle" = "자막영상 출력";
+"subtitleStyleExportTransparentMOVTitle" = "자막 영상 출력";
 "subtitleStyleExportVideoTitle" = "전체 영상 출력(인코딩)";
 "Full Video Export (Encoded)" = "전체 영상 출력(인코딩)";
 "subtitleStyleExportSmartCutTitle" = "스피드 컷 출력(무손실)";

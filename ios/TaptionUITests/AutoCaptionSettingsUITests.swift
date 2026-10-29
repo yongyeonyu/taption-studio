@@ -42,7 +42,7 @@ final class AutoCaptionSettingsUITests: XCTestCase {
         attach(app, "settings-changed")
         tap(save, in: app)
         let unchanged = app.staticTexts.matching(NSPredicate(format:
-            "label CONTAINS %@ OR label CONTAINS %@", "No changes.", "변경사항 없습니다")).firstMatch
+            "label CONTAINS %@ OR label CONTAINS %@", "No changes.", "변경 사항이 없습니다.")).firstMatch
         XCTAssertTrue(unchanged.waitForExistence(timeout: 5))
         attach(app, "settings-unchanged")
         dismissMenu(app)
