@@ -392,6 +392,12 @@ unless the owner explicitly changes priority. Every new feature must first satis
   the iPad's Settings > Developer > Enable UI Automation switched on (the run
   timed out enabling automation mode); `split-comparison` and a few step lists
   extend below the footer at rest and need a hand scroll check.
+- 2026-10-30 (UI Automation on): `HelpFocusedPagesUITests` walks all 29 + 20
+  pages in en and ko on the iPad. The audit is not clean (en 114/47, ko 162/87
+  issues, `ios/Reports/HLPTW1029A/result.md`): contrast flags on the nav button,
+  phase rows and notes (unverified by eye, animated overlays), ko "0.5배속"
+  label, en "Play button" title, and app-wide fixed fonts (Dynamic Type,
+  recorded but not asserted). Triage by hand, then fix or document each.
 - Remaining: physical iPad and iPhone review of every page and the practice
   pad by hand, and a VoiceOver pass. A frame-snap close-up was left out: no
   engine constant to draw it from was found.

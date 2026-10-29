@@ -67,6 +67,7 @@ struct HelpFocusedView<Footer: View, DetailOverride: View>: View {
                 home(copy: copy)
             }
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("screen.help.focused")
         .onChange(of: hasDetailOverride) { _, isShowing in
             if isShowing { showsPageSheet = false }

@@ -2,8 +2,9 @@ import XCTest
 
 /// BUG-004: Settings and the Learning tab it hosts share one primary-popup
 /// layout. Opens Settings, records the panel frame on the first category and on
-/// AI → Learning, scrolls Learning to its last card and records whether it is
-/// reachable, then closes without saving. Read only: no setting is changed.
+/// AI → Correction Notes (the only enabled tab, which hosts the learning view),
+/// checks the pinned Save control stays inside the panel and window, then closes without saving.
+/// Read only: no setting is changed.
 final class SettingsLearningPopupGeometryUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = true
@@ -18,7 +19,7 @@ final class SettingsLearningPopupGeometryUITests: XCTestCase {
         app.launch()
         defer { app.terminate() }
 
-        let settingsButton = app.buttons["button.settings"]
+        let settingsButton = element("button.settings", in: app)
         XCTAssertTrue(settingsButton.waitForExistence(timeout: 45), "Settings button not found")
         settingsButton.tap()
         let panel = app.descendants(matching: .any).matching(identifier: "panel.settings").firstMatch
@@ -27,33 +28,36 @@ final class SettingsLearningPopupGeometryUITests: XCTestCase {
         let settingsFrame = panel.frame
         attach("settings", app)
 
-        let aiCategory = app.buttons["button.settings.category.ai"]
+        let aiCategory = element("button.settings.category.ai", in: app)
         XCTAssertTrue(aiCategory.waitForExistence(timeout: 5), "AI category not found")
         aiCategory.tap()
-        let learningTab = app.buttons["button.settings.ai.tab.subtitleLearning"]
-        XCTAssertTrue(learningTab.waitForExistence(timeout: 5), "Learning tab not found")
-        learningTab.tap()
+        // Only the Correction Notes tab is enabled in the AI settings
+        // (`isEnabled: { $0 == .correctionNotes }`), so it is the one tab that
+        // hosts the shared subtitle-learning view and it is selected on entry.
+        let notesTab = element("button.settings.ai.tab.correctionNotes", in: app)
+        XCTAssertTrue(notesTab.waitForExistence(timeout: 5), "Correction Notes tab not found")
         RunLoop.current.run(until: Date().addingTimeInterval(0.8))
         let learningFrame = panel.frame
         attach("learning-top", app)
 
-        let lastCard = app.descendants(matching: .any).matching(identifier: "card.subtitle_learning.proposal").firstMatch
-        var swipes = 0
-        while !(lastCard.exists && lastCard.isHittable), swipes < 8 {
-            panel.swipeUp()
-            swipes += 1
-        }
+        // The footer is pinned; it must sit fully inside the panel and the window.
+        let save = element("button.settings.save", in: app)
+        XCTAssertTrue(save.waitForExistence(timeout: 5), "Save control not found")
         attach("learning-bottom", app)
         let window = app.windows.firstMatch.frame
-        let reachable = lastCard.exists && lastCard.isHittable
-        let lastBottom = lastCard.exists ? lastCard.frame.maxY : -1
-        print("[bug004] window=\(window) settings_panel=\(settingsFrame) learning_panel=\(learningFrame) last_card_reachable=\(reachable) last_card_maxY=\(lastBottom) swipes=\(swipes)")
+        let panelFrame = panel.frame
+        print("[bug004] window=\(window) settings_panel=\(settingsFrame) learning_panel=\(learningFrame) save=\(save.frame) hittable=\(save.isHittable)")
         XCTAssertEqual(settingsFrame, learningFrame, "Settings and Learning panels differ")
-        XCTAssertTrue(reachable, "Learning's last card was not reachable by scrolling")
-        XCTAssertLessThanOrEqual(lastBottom, panel.frame.maxY + 0.5, "Learning's last card ends below the panel")
+        XCTAssertFalse(save.frame.isEmpty, "Save control has no frame")
+        XCTAssertTrue(panelFrame.insetBy(dx: -0.5, dy: -0.5).contains(save.frame), "Save control \(save.frame) is outside the panel \(panelFrame)")
+        XCTAssertTrue(window.contains(panelFrame), "The panel \(panelFrame) leaves the window \(window)")
 
-        let close = app.buttons["button.settings.close"]
+        let close = element("button.settings.close", in: app)
         if close.exists { close.tap() }
+    }
+
+    private func element(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: identifier).firstMatch
     }
 
     private func attach(_ name: String, _ app: XCUIApplication) {

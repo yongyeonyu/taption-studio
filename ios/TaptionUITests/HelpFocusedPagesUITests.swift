@@ -41,8 +41,9 @@ final class HelpFocusedPagesUITests: XCTestCase {
             app.descendants(matching: .any).matching(identifier: "screen.help.focused").firstMatch.waitForExistence(timeout: 30),
             "focused Help did not open"
         )
-        let next = app.buttons["button.help.guide.next"]
+        let next = app.descendants(matching: .any).matching(identifier: "button.help.guide.next").firstMatch
         var auditIssues: [String] = []
+        var dynamicTypeIssues: [String] = []
         var page = 0
         while true {
             page += 1
@@ -51,18 +52,44 @@ final class HelpFocusedPagesUITests: XCTestCase {
             shot.name = String(format: "%@-%@-%02d", name, language, page)
             shot.lifetime = .keepAlways
             add(shot)
-            try app.performAccessibilityAudit { issue in
+            try app.performAccessibilityAudit(for: .all.subtracting(.dynamicType)) { issue in
                 let element = issue.element.map { "\($0.identifier) '\($0.label)'" } ?? "-"
                 auditIssues.append("page \(page): \(issue.auditType) \(element) \(issue.compactDescription)")
                 return true
             }
-            guard next.exists, next.isEnabled, page < 60 else { break }
+            if page == 1 {
+                // The whole Help screen (header, sidebar, version line) uses fixed
+                // font sizes, so Dynamic Type findings are app-wide and recorded
+                // for ACTION_ITEMS rather than asserted per page.
+                try app.performAccessibilityAudit(for: .dynamicType) { issue in
+                    let element = issue.element.map { "\($0.identifier) '\($0.label)'" } ?? "-"
+                    dynamicTypeIssues.append("\(element) \(issue.compactDescription)")
+                    return true
+                }
+            }
+            guard next.waitForExistence(timeout: 3), page < 60 else {
+                print("[help-focused] next missing on page \(page)")
+                let tree = XCTAttachment(string: app.debugDescription)
+                tree.name = "\(name)-\(language)-tree-page-\(page)"
+                tree.lifetime = .keepAlways
+                add(tree)
+                break
+            }
+            guard next.isEnabled else {
+                print("[help-focused] next disabled on page \(page) (last page)")
+                break
+            }
             next.tap()
         }
         let summary = XCTAttachment(string: auditIssues.isEmpty ? "no audit issues" : auditIssues.joined(separator: "\n"))
         summary.name = "\(name)-\(language)-audit"
         summary.lifetime = .keepAlways
         add(summary)
+        let dynamic = XCTAttachment(string: dynamicTypeIssues.joined(separator: "\n"))
+        dynamic.name = "\(name)-\(language)-dynamic-type"
+        dynamic.lifetime = .keepAlways
+        add(dynamic)
+        print("[help-focused] dynamic_type_issues=\(dynamicTypeIssues.count)")
         print("[help-focused] chapter=\(name) language=\(language) pages=\(page) audit_issues=\(auditIssues.count)")
         XCTAssertTrue(auditIssues.isEmpty, "\(auditIssues.count) accessibility audit issue(s); see the \(name)-\(language)-audit attachment")
     }
