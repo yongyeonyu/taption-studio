@@ -1286,6 +1286,39 @@ struct EditorCanvasView: View {
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
             .coordinateSpace(name: EditorCanvasRootCoordinateSpace.name)
+            .overlayPreferenceValue(PlaybackTransportFramePreferenceKey.self) { frames in
+                // Transport frames are already global, like every tour anchor.
+                Color.clear.preference(
+                    key: HelpCoreTutorialAnchorKey.self,
+                    value: frames.first.map {
+                        [HelpCoreTutorialAnchor.playbackTransport: $0]
+                    } ?? [:]
+                )
+            }
+            .overlayPreferenceValue(HelpCoreTutorialGlobalFrameKey.self) { controlFrames in
+                // The tour overlay draws in global space. Root-space frames are offset by
+                // the canvas root's global origin, so convert them here, where it is known.
+                GeometryReader { root in
+                    let origin = root.frame(in: .global).origin
+                    let rootFrames: [HelpCoreTutorialAnchor: CGRect] = [
+                        HelpCoreTutorialAnchor.clipTimeline: waveformWidgetFrame,
+                        // The bar's icons sit below the widget frame by the window's bottom
+                        // safe-area inset (the bar extends into it), so the spotlight shifts down by that.
+                        HelpCoreTutorialAnchor.bottomMenu: bottomMenuWidgetFrame.map {
+                            $0.offsetBy(dx: 0, dy: UIApplication.shared.connectedScenes
+                                .compactMap { $0 as? UIWindowScene }
+                                .flatMap(\.windows)
+                                .first(where: \.isKeyWindow)?.safeAreaInsets.bottom ?? 0)
+                        },
+                    ]
+                        .compactMapValues { $0 }
+                        .mapValues { $0.offsetBy(dx: origin.x, dy: origin.y) }
+                    Color.clear.preference(
+                        key: HelpCoreTutorialAnchorKey.self,
+                        value: controlFrames.merging(rootFrames) { _, root in root }
+                    )
+                }
+            }
             .environment(\.playbackTransportFrames, playbackTransportFrames)
             .background(chromeStyle.appBackground)
             .overlay(alignment: .top) {

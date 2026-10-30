@@ -2277,6 +2277,51 @@
 "help.guidebook.gesture.help-segment-clip-hidden-restore.phase.2" = "클립이 숨겨집니다. 양옆 클립이 붙고 붙은 자리에 칩이 나타납니다.";
 "help.guidebook.gesture.help-segment-clip-hidden-restore.phase.3" = "칩을 탭하면 클립이 원래 자리로 돌아옵니다.";
 
+/* Screen: help_tutorial_core */
+"help.tutorial.core.welcome.title" = "편집기에 오신 것을 환영합니다";
+"help.tutorial.core.welcome.body" = "영상 조각과 자막은 타임라인에 블록으로 나타납니다. 이 안내는 핵심 편집만 짧게 알려 드립니다.";
+"help.tutorial.core.playback.title" = "재생 조작";
+"help.tutorial.core.playback.body" = "재생, 프레임 이동, 건너뛰기, 자르기 버튼은 이 줄에 모여 있습니다. 재생 버튼을 꾹 누르면 탐색 모드가 보통, 빠르게, 정밀로 바뀌고 아이콘 모양도 함께 바뀝니다.";
+"help.tutorial.core.specialColumn.title" = "스페셜 버튼";
+"help.tutorial.core.specialColumn.body" = "오른쪽 열은 지금 선택한 항목에 쓰는 버튼을 모아 둔 곳입니다. 다음 단계에서 버튼을 묶음별로 설명합니다.";
+"help.tutorial.core.zoomButtons.title" = "확대와 축소";
+"help.tutorial.core.zoomButtons.body" = "+ 버튼은 타임라인을 확대하고, − 버튼은 축소합니다.";
+"help.tutorial.core.zoomWindow.title" = "줌 창과 전체 보기";
+"help.tutorial.core.zoomWindow.body" = "8s 버튼은 재생 헤드 주변을 설정에서 정한 길이만큼 보여 줍니다. 퍼센트 버튼은 전체 타임라인을 화면에 맞춥니다.";
+"help.tutorial.core.specialSkip.title" = "이전과 다음";
+"help.tutorial.core.specialSkip.body" = "<<와 >>는 이전 또는 다음 자막으로 이동합니다. 둘을 함께 누르면 자막 이동 모드가 되고, 한쪽을 누르고 있으면 재생 헤드의 자막을 한 칸씩 계속 옮깁니다.";
+"help.tutorial.core.specialPlayRepeat.title" = "재생과 반복";
+"help.tutorial.core.specialPlayRepeat.body" = "재생 버튼은 재생 줄의 재생과 같습니다. 재생 버튼을 1초쯤 누르고 있으면 이 열의 위치를 옮길 수 있습니다. 반복 버튼은 선택한 자막을 되풀이해 재생합니다.";
+"help.tutorial.core.specialMarkerSpeaker.title" = "마커와 표정";
+"help.tutorial.core.specialMarkerSpeaker.body" = "깃발 버튼은 재생 헤드 위치의 마커 메모를 엽니다. 웃는 얼굴 버튼은 선택한 화자의 아바타 표정을 고르며, 표정이 있는 화자를 골랐을 때만 쓸 수 있습니다.";
+"help.tutorial.core.specialClipEdit.title" = "클립 편집과 전환";
+"help.tutorial.core.specialClipEdit.body" = "필름 버튼은 클립 순서 편집 모드를 엽니다. 이 모드에서는 클립을 끌어서 순서를 바꿉니다. 슬라이더 버튼은 선택한 클립의 전환 효과를 고치며, 전환이 있을 때만 쓸 수 있습니다.";
+"help.tutorial.core.specialHistory.title" = "되돌리기와 다시 실행";
+"help.tutorial.core.specialHistory.body" = "되돌리기와 다시 실행은 자막 편집을 앞뒤로 되돌립니다. 숫자 표시는 되돌릴 수 있는 횟수입니다.";
+"help.tutorial.core.clip.title" = "클립 세그먼트";
+"help.tutorial.core.clip.body" = "영상 조각(클립)은 위쪽 줄에 놓입니다. 클립을 누르면 선택되고, 가장자리를 끌면 길이가 바뀝니다.";
+"help.tutorial.core.subtitleSegment.title" = "자막 세그먼트";
+"help.tutorial.core.subtitleSegment.body" = "자막은 아래쪽 줄에 블록으로 놓입니다. 블록을 누르면 그 자막이 선택됩니다.";
+"help.tutorial.core.subtitleText.title" = "자막 텍스트 고치기";
+"help.tutorial.core.subtitleText.body" = "자막의 글자는 자막 목록에서 고칩니다. 바꾼 글자는 자막의 시간과 함께 유지됩니다.";
+"help.tutorial.core.subtitleTiming.title" = "자막 시간 고치기";
+"help.tutorial.core.subtitleTiming.body" = "선택한 자막 블록의 끝 손잡이를 끌면 자막이 끝나는 시간이 바뀝니다.";
+"help.tutorial.core.splitMerge.title" = "자막 나누기와 합치기";
+"help.tutorial.core.splitMerge.body" = "플레이헤드 위치에서 가위로 자막을 나눌 수 있습니다. 붙어 있는 두 자막은 다시 합칠 수 있습니다.";
+"help.tutorial.core.generate.title" = "자막 생성";
+"help.tutorial.core.generate.body" = "자막이 없는 영상은 자동 자막 생성을 시작하세요. 영상의 음성을 인식해 자막으로 만들어 줍니다.";
+"help.tutorial.core.done.title" = "준비가 끝났습니다";
+"help.tutorial.core.done.body" = "설정은 설정 메뉴에서 바꿀 수 있습니다. 이 안내는 도움말의 시작하기 탭에서 다시 볼 수 있습니다.";
+"help.tutorial.core.next" = "다음";
+"help.tutorial.core.back" = "이전";
+"help.tutorial.core.skip" = "건너뛰기";
+"help.tutorial.core.finish" = "완료";
+"help.tutorial.core.replay" = "튜토리얼 다시 보기";
+"help.tutorial.core.stepCount" = "{total}단계 중 {current}단계";
+"help.home.tab.start" = "시작하기";
+"help.home.tab.touchpad" = "터치패드";
+"help.home.tab.shortcuts" = "단축키";
+
 /* Screen: home */
 "editorHomeMenuTitle" = "홈";
 "Home" = "홈";

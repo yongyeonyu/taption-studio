@@ -64,6 +64,7 @@ struct HelpScreenView: View {
     @State private var translationConfiguration: TranslationSession.Configuration?
     @State private var isKeyboardShortcutsPresented = false
     @State private var isVersionDetailsPresented = false
+    let onOpenCoreTutorial: (() -> Void)?
 
     init(
         topics: [HelpTopic] = HelpContent.topics,
@@ -78,8 +79,10 @@ struct HelpScreenView: View {
         onResetKeyboardShortcutOverrides: @escaping () -> Bool = { false },
         guideManifest: HelpGuideManifest? = HelpGuideShipGate.shippableBundledManifest(),
         onOpenTutorialSample: ((URL) -> Void)? = nil,
+        onOpenCoreTutorial: (() -> Void)? = nil,
         onClose: @escaping () -> Void
     ) {
+        self.onOpenCoreTutorial = onOpenCoreTutorial
         // Voice tools are enabled for every build (ProductManager.voiceTools),
         // so Help no longer hides the Voice topic behind the beta surface.
         let filteredTopics = topics
@@ -128,6 +131,7 @@ struct HelpScreenView: View {
                 HelpHeaderView(
                     versionLabel: versionLabel,
                     usesGuideSubtitle: !Self.showsFocusedHelp && guideManifest != nil,
+                    showsVersion: !Self.showsFocusedHelp,
                     onShowVersions: {
                         isKeyboardShortcutsPresented = false
                         isVersionDetailsPresented = true
@@ -264,7 +268,14 @@ struct HelpScreenView: View {
             shortcutOverrides: keyboardShortcutOverrides,
             hasDetailOverride: selectedLegalTopic != nil,
             onNavigate: { selectedLegalTopicID = nil },
-            footer: { guideLegalFooter },
+            onOpenTutorial: onOpenCoreTutorial,
+            onOpenShortcuts: {
+                isVersionDetailsPresented = false
+                isKeyboardShortcutsPresented = true
+            },
+            // Legal documents and the contact list are hidden from the focused
+            // help (owner 2026-10-30): only shortcuts and the touch widget remain.
+            footer: { EmptyView() },
             detailOverride: {
                 if let topic = selectedLegalTopic {
                     VStack(spacing: 0) {
@@ -844,6 +855,8 @@ private struct HelpHeaderView: View {
     let versionLabel: String
     /// The linear guide is shown, so the subtitle describes it.
     var usesGuideSubtitle: Bool = false
+    /// The focused help hides the version notes with the other extras.
+    var showsVersion: Bool = true
     let onShowVersions: () -> Void
     let onClose: () -> Void
 
@@ -899,7 +912,7 @@ private struct HelpHeaderView: View {
 
             Spacer(minLength: TaptionDesignMetrics.standardSpacing)
 
-            versionButton(isCompact: false)
+            if showsVersion { versionButton(isCompact: false) }
             closeButton
         }
     }
@@ -917,7 +930,7 @@ private struct HelpHeaderView: View {
             if verticalSizeClass != .compact {
                 subtitleText
             }
-            versionButton(isCompact: true)
+            if showsVersion { versionButton(isCompact: true) }
         }
     }
 

@@ -2277,6 +2277,51 @@
 "help.guidebook.gesture.help-segment-clip-hidden-restore.phase.2" = "The clip is hidden: its neighbours close up and a chip marks the join.";
 "help.guidebook.gesture.help-segment-clip-hidden-restore.phase.3" = "Tap the chip: the clip comes back where it was.";
 
+/* Screen: help_tutorial_core */
+"help.tutorial.core.welcome.title" = "Welcome to the editor";
+"help.tutorial.core.welcome.body" = "Clips and subtitles appear as blocks on the timeline. This short tour covers the core editing.";
+"help.tutorial.core.playback.title" = "Playback controls";
+"help.tutorial.core.playback.body" = "Play, frame stepping, jump, and slice buttons sit in this row. Long-press Play to cycle the search mode: normal, fast, then precise. The icon changes shape to show the mode.";
+"help.tutorial.core.specialColumn.title" = "Special buttons";
+"help.tutorial.core.specialColumn.body" = "The column on the right holds the buttons for the current selection. The next steps cover each group.";
+"help.tutorial.core.zoomButtons.title" = "Zoom in and out";
+"help.tutorial.core.zoomButtons.body" = "+ zooms the timeline in and − zooms it out.";
+"help.tutorial.core.zoomWindow.title" = "Zoom window and fit";
+"help.tutorial.core.zoomWindow.body" = "8s shows a fixed window of the timeline around the playhead, set in Settings. The percentage fits the whole timeline to the view.";
+"help.tutorial.core.specialSkip.title" = "Previous and next";
+"help.tutorial.core.specialSkip.body" = "<< and >> move to the previous or next subtitle. Press both together to enter subtitle move mode, then hold one to keep moving the subtitle at the playhead.";
+"help.tutorial.core.specialPlayRepeat.title" = "Play and repeat";
+"help.tutorial.core.specialPlayRepeat.body" = "Play works like the playback row. Hold Play for about one second to move this column. Repeat loops the selected subtitle.";
+"help.tutorial.core.specialMarkerSpeaker.title" = "Marker and expression";
+"help.tutorial.core.specialMarkerSpeaker.body" = "The flag opens the marker memo at the playhead. The smiling face sets an expression for the selected speaker's avatar, when that speaker has expressions.";
+"help.tutorial.core.specialClipEdit.title" = "Clip edit and transition";
+"help.tutorial.core.specialClipEdit.body" = "The film button starts clip reorder mode, where you drag clips into a new order. The sliders button edits the transition of the selected clip, when it has one.";
+"help.tutorial.core.specialHistory.title" = "Undo and redo";
+"help.tutorial.core.specialHistory.body" = "Undo and redo step back and forward through subtitle edits. The badge shows how many undo steps remain.";
+"help.tutorial.core.clip.title" = "Clip segments";
+"help.tutorial.core.clip.body" = "Video clips run along the top row. Tap a clip to select it, then drag its edge to change its length.";
+"help.tutorial.core.subtitleSegment.title" = "Subtitle segments";
+"help.tutorial.core.subtitleSegment.body" = "Subtitles sit on the lower row as blocks. Tap a block to select that subtitle.";
+"help.tutorial.core.subtitleText.title" = "Edit subtitle text";
+"help.tutorial.core.subtitleText.body" = "Edit a subtitle's words in the subtitle list. Changes are kept with the subtitle's timing.";
+"help.tutorial.core.subtitleTiming.title" = "Adjust subtitle timing";
+"help.tutorial.core.subtitleTiming.body" = "Drag the end handle of a selected subtitle block to change when it ends.";
+"help.tutorial.core.splitMerge.title" = "Split and merge";
+"help.tutorial.core.splitMerge.body" = "Use the scissors at the playhead to split a subtitle. Two neighbouring subtitles can be merged back.";
+"help.tutorial.core.generate.title" = "Generate subtitles";
+"help.tutorial.core.generate.body" = "When a video has no subtitles, start automatic captioning. The speech in the video is recognised and written as subtitles.";
+"help.tutorial.core.done.title" = "You're ready";
+"help.tutorial.core.done.body" = "Settings change in the Settings menu. You can replay this tour from the Getting Started tab in Help.";
+"help.tutorial.core.next" = "Next";
+"help.tutorial.core.back" = "Back";
+"help.tutorial.core.skip" = "Skip";
+"help.tutorial.core.finish" = "Done";
+"help.tutorial.core.replay" = "Replay tutorial";
+"help.tutorial.core.stepCount" = "Step {current} of {total}";
+"help.home.tab.start" = "Get started";
+"help.home.tab.touchpad" = "Touchpad";
+"help.home.tab.shortcuts" = "Shortcuts";
+
 /* Screen: home */
 "editorHomeMenuTitle" = "Home";
 "Home" = "Home";

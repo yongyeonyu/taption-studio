@@ -25,6 +25,8 @@ struct ContentView: View {
     @State private var isClipReorderModeActive = false
     @State private var isLaunchSplashComplete = false
     @State private var isHelpPresented = false
+    @State private var isCoreTutorialPresented = false
+    @State private var tutorialAnchors: [HelpCoreTutorialAnchor: CGRect] = [:]
     @State private var didForceHelpPresentation = false
     @State private var appUILocalization = AppUILocalization.english
     @State private var appUIAutomaticTranslations: [HelpLanguage: [String: String]] = [:]
@@ -293,6 +295,10 @@ struct ContentView: View {
             onOpenTutorialSample: { url in
                 isHelpPresented = false
                 model.handleImportedFiles([url])
+            },
+            onOpenCoreTutorial: {
+                isHelpPresented = false
+                isCoreTutorialPresented = true
             }
         ) {
             isHelpPresented = false
@@ -720,6 +726,27 @@ struct ContentView: View {
                 .overlay(alignment: .topLeading) { betaDeviceTestAccessibilityOverlay }
                 .fullScreenCover(isPresented: $isHelpPresented) {
                     helpScreenCover
+                }
+                .overlay {
+                    if isCoreTutorialPresented {
+                        HelpCoreTutorialOverlay(anchors: tutorialAnchors) {
+                            HelpCoreTutorialStore.markSeen(currentVersion: AppVersion.current)
+                            isCoreTutorialPresented = false
+                        }
+                        .environment(\.editorInterfaceSettings, model.editorInterfaceSettings)
+                        .environment(
+                            \.colorScheme,
+                            model.editorInterfaceSettings.whiteModeEnabled ? .light : .dark
+                        )
+                    }
+                }
+                .onPreferenceChange(HelpCoreTutorialAnchorKey.self) { anchors in
+                    tutorialAnchors = anchors
+                }
+                .onAppear {
+                    if HelpCoreTutorialStore.shouldAutoShow(currentVersion: AppVersion.current) {
+                        isCoreTutorialPresented = true
+                    }
                 }
                 .fileExporter(
                     isPresented: $model.isSRTExportPresented,

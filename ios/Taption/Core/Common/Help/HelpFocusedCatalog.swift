@@ -13,6 +13,10 @@ nonisolated enum HelpFocusedChapter: String, CaseIterable, Identifiable, Sendabl
     case touchWidget = "touch-widget"
     case segmentEditing = "segment-editing"
 
+    /// The chapters the home screen offers. Segment editing is hidden, not
+    /// removed: its pages stay in the catalog and open from `HelpFocusedCatalog`.
+    static let homeChapters: [HelpFocusedChapter] = [.touchWidget]
+
     var id: String { rawValue }
     var titleKey: String { "help.focused.chapter.\(rawValue).title" }
     var summaryKey: String { "help.focused.chapter.\(rawValue).summary" }

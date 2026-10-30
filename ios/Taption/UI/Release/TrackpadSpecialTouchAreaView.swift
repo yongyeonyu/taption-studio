@@ -465,6 +465,7 @@ struct TrackpadSpecialTouchAreaView: View {
                 diagnosticsAction: "history_undo",
                 action: onUndo
             )
+            .helpCoreTutorialAnchor(.specialUndo)
             historyControlButton(
                 systemName: "arrow.uturn.forward",
                 enabled: isEnabled && canRedo && !isClipReorderModeActive,
@@ -474,6 +475,7 @@ struct TrackpadSpecialTouchAreaView: View {
                 diagnosticsAction: "history_redo",
                 action: onRedo
             )
+            .helpCoreTutorialAnchor(.specialRedo)
         }
         .frame(height: rowHeight)
     }
@@ -545,6 +547,7 @@ struct TrackpadSpecialTouchAreaView: View {
             ) {
                 clipEditModeGlyph
             }
+            .helpCoreTutorialAnchor(.specialClipReorder)
             clipReorderControlButton(
                 enabled: isEnabled
                     && canEditSelectedClipTransition
@@ -557,6 +560,7 @@ struct TrackpadSpecialTouchAreaView: View {
                 Image(systemName: "slider.horizontal.3")
                     .font(.system(size: 16, weight: .bold))
             }
+            .helpCoreTutorialAnchor(.specialClipTransition)
         }
         .frame(height: rowHeight)
     }
@@ -1234,6 +1238,19 @@ private extension TrackpadSpecialTouchAreaView {
             }
         ) {
             scriptButtonLabel(for: descriptor)
+        }
+        .helpCoreTutorialAnchor(tutorialAnchor(for: descriptor))
+    }
+
+    private func tutorialAnchor(for descriptor: TrackpadScriptKeyDescriptor) -> HelpCoreTutorialAnchor? {
+        switch descriptor.id {
+        case "previous": .specialPrevious
+        case "next": .specialNext
+        case "playback": .specialPlayback
+        case "repeat": .specialRepeat
+        case "marker_memo": .specialMarkerMemo
+        case "speaker_avatar_expression": .specialSpeakerExpression
+        default: nil
         }
     }
 

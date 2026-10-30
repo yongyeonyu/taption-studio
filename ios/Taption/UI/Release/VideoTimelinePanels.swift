@@ -441,6 +441,7 @@ struct SubtitleSegmentsPanelView: View {
         // context is value-equal (per-tick playhead fields excluded).
         .equatable()
         .frame(height: metrics.trackHeight)
+        .helpCoreTutorialAnchor(.subtitleTrack)
         .overlay {
             if context.subtitleSplitDraft != nil {
                 EditorTapDismissOverlay(onDismiss: callbacks.onCancelSubtitleSplit)
@@ -526,7 +527,8 @@ struct SubtitleSegmentsPanelView: View {
     private func segmentToolButtons(
         viewportWidth: CGFloat,
         buttonSize: CGFloat = 28,
-        textFontSize: CGFloat = 8
+        textFontSize: CGFloat = 8,
+        publishesTutorialAnchors: Bool = true
     ) -> some View {
         let percent: Int = {
             let minScale = TimelineZoomState.fitScale
@@ -550,6 +552,7 @@ struct SubtitleSegmentsPanelView: View {
                     context.zoomState.wrappedValue.zoomIn()
                 }
             }
+            .helpCoreTutorialAnchor(publishesTutorialAnchors ? .zoomIn : nil)
             SegmentToolButton(
                 systemName: "minus",
                 accessibilityID: "button.trackpad.zoom_out",
@@ -561,6 +564,7 @@ struct SubtitleSegmentsPanelView: View {
                     context.zoomState.wrappedValue.zoomOut()
                 }
             }
+            .helpCoreTutorialAnchor(publishesTutorialAnchors ? .zoomOut : nil)
             SegmentTextToolButton(
                 title: editorInterfaceSettings.zoomWindowDurationDisplayText,
                 accessibilityID: "button.trackpad.one_frame_scale",
@@ -582,6 +586,7 @@ struct SubtitleSegmentsPanelView: View {
                     )
                 }
             }
+            .helpCoreTutorialAnchor(publishesTutorialAnchors ? .zoomWindow : nil)
             SegmentTextToolButton(
                 title: "\(percent)%",
                 accessibilityID: "button.trackpad.fit_timeline",
@@ -597,6 +602,7 @@ struct SubtitleSegmentsPanelView: View {
                 context.viewportState.wrappedValue.resetToFit()
                 logTrackpadToolInteraction("fit_timeline")
             }
+            .helpCoreTutorialAnchor(publishesTutorialAnchors ? .zoomFit : nil)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("toolbar.trackpad.zoom")
@@ -629,7 +635,8 @@ struct SubtitleSegmentsPanelView: View {
             segmentToolButtons(
                 viewportWidth: viewportWidth,
                 buttonSize: PhoneTimelineZoomStripPresentation.compactControlSize,
-                textFontSize: PhoneTimelineZoomStripPresentation.compactControlFontSize
+                textFontSize: PhoneTimelineZoomStripPresentation.compactControlFontSize,
+                publishesTutorialAnchors: false
             )
             SegmentToolButton(
                 systemName: phoneToolsStore.isExpanded ? "chevron.down.circle" : "ellipsis.circle",
@@ -926,6 +933,7 @@ struct SubtitleSegmentsPanelView: View {
                 )
             }
             .frame(width: specialColumnLayout.specialAreaFrame.width * phoneSpecialWidthScale, height: specialAreaHeight)
+            .helpCoreTutorialAnchor(.specialColumn)
 
         let trackpadControlColumn = VStack(alignment: .trailing, spacing: TimelineTrackpadSurfaceLayout.controlColumnSpacing) {
             // Phase 2: while the phone inline zoom strip is active it owns the
@@ -1281,6 +1289,7 @@ struct SubtitleSegmentsPanelView: View {
             }
         )
         .frame(width: layout.specialAreaFrame.width, height: layout.specialAreaFrame.height)
+        .helpCoreTutorialAnchor(.specialColumn)
 
         let layoutDiagnosticsSignature = [
             "landscape_control_column",

@@ -4,6 +4,13 @@ Help, keyboard, project browser, popups, proofreading, find/replace, theme and t
 
 ## Help guide navigation
 
+- Core editing tour (`HLPTW1029A`): `Core/Common/Help/HelpCoreTutorial.swift` owns
+  the nine steps, their anchors and `HelpCoreTutorialStore` (once-per-version gate,
+  `help.coreTutorial.seenVersion`). `Components/Help/HelpCoreTutorialOverlay.swift`
+  owns the spotlight, arrow and card and publishes nothing. Anchor frames come from
+  `EditorCanvasView.swift` (root-local `HelpCoreTutorialAnchorKey`). `ContentView.swift`
+  only presents the overlay and stores the anchor dictionary. Copy lives in
+  `Language/screens/help_tutorial_core.json`.
 - Focused Help (`HLPTW1029A`): `HelpScreenView.showsFocusedHelp` shows only the
   touch-widget and segment-editing chapters, plus Shortcuts, legal documents
   and version notes. `Core/Common/Help/HelpFocusedCatalog.swift` owns the page
