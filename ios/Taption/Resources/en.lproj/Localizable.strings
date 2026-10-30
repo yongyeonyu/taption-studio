@@ -2311,7 +2311,7 @@
 "help.tutorial.core.generate.title" = "Generate subtitles";
 "help.tutorial.core.generate.body" = "When a video has no subtitles, start automatic captioning. The speech in the video is recognised and written as subtitles.";
 "help.tutorial.core.done.title" = "You're ready";
-"help.tutorial.core.done.body" = "Settings change in the Settings menu. You can replay this tour from the Getting Started tab in Help.";
+"help.tutorial.core.done.body" = "Settings change in the Settings menu. You can replay this tour from the Get started tab in Help.";
 "help.tutorial.core.next" = "Next";
 "help.tutorial.core.back" = "Back";
 "help.tutorial.core.skip" = "Skip";
@@ -2319,7 +2319,7 @@
 "help.tutorial.core.replay" = "Replay tutorial";
 "help.tutorial.core.stepCount" = "Step {current} of {total}";
 "help.home.tab.start" = "Get started";
-"help.home.tab.touchpad" = "Touchpad";
+"help.home.tab.touchpad" = "Touch Widget";
 "help.home.tab.shortcuts" = "Shortcuts";
 
 /* Screen: home */

@@ -404,6 +404,29 @@ unless the owner explicitly changes priority. Every new feature must first satis
 - Remaining: physical iPad and iPhone review of every page and the practice
   pad by hand, and a VoiceOver pass. A frame-snap close-up was left out: no
   engine constant to draw it from was found.
+- Core editing tour (committed `6996ce15a`): 17 steps over the editor with a
+  spotlight, dashed arrow and callout card. It auto-shows once per app version
+  (`help.coreTutorial.seenVersion`) and replays from Help's Get Started tab.
+  `HelpCoreTutorialSubtitleUITests` on an iPad with the `start-ch2` reference
+  subtitles passed all 17 steps, progress labels and screenshots. Open: the
+  phone layout, the 8s and 0% steps in that run, a physical-device run, and an
+  automated geometry assertion (the spotlight is checked by screenshot only).
+  The automatic show now waits for the splash to finish and for the editor to
+  be on screen (not the phone home). Open after the review of `6996ce15a`:
+  - Phone portrait: the compact zoom strip passes `publishesTutorialAnchors:
+    false`, so steps 4–5 (zoom in/out, zoom window/fit) show a centered card
+    with no spotlight.
+  - The card is always centered and clamped only to the screen edge; on a
+    390 pt phone it can cover the spotlighted special column or subtitle row.
+  - Anchor frames update `ContentView`'s `tutorialAnchors` state on every
+    layout change, even when the tour is not shown. Measure before changing.
+  - Landscape editing: step 11 and 15 may use the embedded layout's
+    `waveformWidgetFrame` instead of the landscape slot.
+  - The bottom-menu offset reads the key window's safe-area inset in a view body.
+  - `cardHeight` starts at 200 pt until the first `onChange`.
+  - UI tests do not assert the spotlight, so these pass silently.
+  - Other XCUITests need `-help.coreTutorial.seenVersion` seeded on a fresh
+    install, or the scrim blocks their first tap.
 
 ### FEAT-003 — Native LumaFusion package compatibility
 

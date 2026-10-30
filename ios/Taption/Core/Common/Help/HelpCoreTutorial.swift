@@ -1,7 +1,7 @@
 import Foundation
 
 /// The core editing tour shown on first install or after an update, and replayed
-/// from Help's Getting Started tab. Copy lives in the localization catalog
+/// from Help's Get started tab. Copy lives in the localization catalog
 /// (English source; Korean authored; other languages translated automatically).
 nonisolated enum HelpCoreTutorialStep: String, CaseIterable, Identifiable, Sendable {
     case welcome

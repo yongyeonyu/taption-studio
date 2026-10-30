@@ -253,6 +253,19 @@ struct ContentView: View {
         }
     }
 
+    /// The automatic tour waits until the launch splash is gone and the editor, not
+    /// the phone home screen, is on screen: its anchors exist only in the editor.
+    /// Preview and Help-capture launches skip the splash, so they count as ready.
+    private func presentCoreTutorialIfEditorReady() {
+        guard model.previewMode || isLaunchSplashComplete || isHelpScreenshotCaptureRequested else {
+            return
+        }
+        guard !usesCompactPhoneHome else { return }
+        if HelpCoreTutorialStore.shouldAutoShow(currentVersion: AppVersion.current) {
+            isCoreTutorialPresented = true
+        }
+    }
+
     @ViewBuilder
     private var launchOverlay: some View {
         // LumaFusion-style launch splash (owner): capsule bars assemble the
@@ -743,11 +756,9 @@ struct ContentView: View {
                 .onPreferenceChange(HelpCoreTutorialAnchorKey.self) { anchors in
                     tutorialAnchors = anchors
                 }
-                .onAppear {
-                    if HelpCoreTutorialStore.shouldAutoShow(currentVersion: AppVersion.current) {
-                        isCoreTutorialPresented = true
-                    }
-                }
+                .onAppear(perform: presentCoreTutorialIfEditorReady)
+                .onChange(of: isLaunchSplashComplete) { _, _ in presentCoreTutorialIfEditorReady() }
+                .onChange(of: usesCompactPhoneHome) { _, _ in presentCoreTutorialIfEditorReady() }
                 .fileExporter(
                     isPresented: $model.isSRTExportPresented,
                     // Format the whole SRT only while the exporter is up; this
