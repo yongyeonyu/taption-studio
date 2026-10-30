@@ -272,7 +272,10 @@ item when its outcome is complete. Git retains completed history.
 
 ### BUG-005 — Stabilize the parallel Swift Testing lane and refresh the regression baseline
 
-- Closed 2026-10-30 (`ios/Reports/BUG005/result.md`). Fifteen load-sensitive
+- Closed 2026-10-30 (`ios/Reports/BUG005/result.md`); two more load-sensitive
+  tests (`cancellationStopsAndJoinsAnInFlightWorker`,
+  `exportKeepsTimelineWhenMiddleClipHasNoAudioTrack`) joined the lane after a
+  later full run, passing alone: 17 in all. Seventeen load-sensitive
   tests carry `.tags(.timingSensitive)` and run alone in the serial lane
   (`ios/Scripts/run_timing_sensitive_tests.sh`, simulator `taption-probe`,
   shared `build/sim-dd`). They are the whole `baseline-preexisting-failures.txt`.

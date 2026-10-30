@@ -14,6 +14,8 @@ sel=(
  "BatchCaptionQueueRunCoordinatorTests/allOffSavesSeparateSRTFilesIncludingSilenceWithoutRecognition()"
  "CollectionQueueOutputCoordinatorTests/individualSRTFilesExportIncludesEmptyNoSpeechResult(_:)"
  "CollectionQueueOutputCoordinatorTests/combinedSRTFilesExportUsesNameOrderAndLeavesQueueCardsUntouched(_:)"
+ "VideoCutAnalysisExecutionPolicyTests/cancellationStopsAndJoinsAnInFlightWorker()"
+ "SmartCutVideoExporterTests/exportKeepsTimelineWhenMiddleClipHasNoAudioTrack()"
  "CollectionQueueOutputCoordinatorTests/individualOutputDeliversFirstFileBeforePreparingSecond()"
  "WaveformExtractionMainActorOffloadTests/mainActorStaysAvailableWhileWaveformExtractionRuns()"
  "AutomationLoggerTests/interactionDiscardInvalidatesTheIdleDeadline()"

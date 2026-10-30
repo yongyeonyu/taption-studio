@@ -377,7 +377,7 @@ struct SmartCutVideoExporterTests {
         }
     }
 
-    @Test func exportKeepsTimelineWhenMiddleClipHasNoAudioTrack() async throws {
+    @Test(.tags(.timingSensitive)) func exportKeepsTimelineWhenMiddleClipHasNoAudioTrack() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("SmartCutSilent-\(UUID())")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }

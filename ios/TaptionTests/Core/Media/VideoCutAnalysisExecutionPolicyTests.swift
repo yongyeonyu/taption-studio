@@ -114,7 +114,7 @@ struct VideoCutAnalysisExecutionPolicyTests {
         }
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.tags(.timingSensitive), .timeLimit(.minutes(1)))
     func cancellationStopsAndJoinsAnInFlightWorker() async throws {
         let token = CutAnalysisCancellationToken()
         let (events, started) = AsyncStream<Void>.makeStream()
