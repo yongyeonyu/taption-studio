@@ -769,6 +769,22 @@ unless the owner explicitly changes priority. Every new feature must first satis
 
 ### FEAT-027 — Preserve deleted clips and share one hidden-clip view
 
+- Review 2026-10-30 fixed: the `.finalier` save, its sidecar metadata and the
+  crash-recovery backup wrote the drawn (projected) subtitles beside stored
+  clips, so a hidden clip's rows were lost on disk; they now take
+  `correctedStoredSubtitlesForCurrentFPS()`, and only user exports project. The
+  drawn transition snapshot is rebuilt with the stored one in the transitions
+  and details setters. Anchored strip→stored translation no longer jumps when
+  the stored edge is inside a hidden stretch (the old +5 expectation wrote the
+  edge inside the hidden clip; it is 125 now).
+- Open from that review (not fixed): while anything is hidden,
+  `timelineDerivedState()` re-projects and sorts every subtitle on each call,
+  and `timelineSubtitlesOnDrawnTimeline` / `timelineSubtitleFrameIndexOnDrawnTimeline`
+  re-project per body pass. Cache the drawn rows, index and extent keyed on the
+  clips revision plus the subtitle revision, then measure with ~1,000 captions
+  and one hidden clip on the iPad. The SRT written to `selectedSrtURL`
+  (`ContentViewModel+Export.swift`) still projects; decide whether that file is
+  an export (projected) or the project's own subtitle store (stored).
 - The format half is shipped: `timeline.json` is `finalier.timeline.v2`, a clip
   carries an optional `is_deleted`, and the v1 reader treats the missing key as
   "not deleted"

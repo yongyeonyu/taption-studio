@@ -2225,7 +2225,7 @@
 "help.guidebook.gesture.help-segment-guide-04-06-split.title" = "자막 분할";
 "help.guidebook.gesture.help-segment-guide-04-06-split.phase.1" = "가위 버튼을 길게 눌러 자막 가위로 바꿉니다.";
 "help.guidebook.gesture.help-segment-guide-04-06-split.phase.2" = "가위 버튼을 탭하면 자막 분할 창이 열립니다.";
-"help.guidebook.gesture.help-segment-guide-04-06-split.phase.3" = "< 와 > 로 텍스트 분할 위치를 옮깁니다.";
+"help.guidebook.gesture.help-segment-guide-04-06-split.phase.3" = "<와 >로 텍스트 분할 위치를 옮깁니다.";
 "help.guidebook.gesture.help-segment-guide-04-06-split.phase.4" = "확인을 탭하면 플레이헤드에서 만나는 두 자막이 됩니다.";
 "help.guidebook.gesture.help-segment-guide-04-09-merge-overwrite.title" = "이웃 자막과 합치기·덮어쓰기";
 "help.guidebook.gesture.help-segment-guide-04-09-merge-overwrite.phase.1" = "선택한 자막의 화살표 손잡이를 이웃 자막 위로 드래그합니다.";

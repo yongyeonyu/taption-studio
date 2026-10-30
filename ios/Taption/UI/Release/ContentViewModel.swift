@@ -172,6 +172,18 @@ final class ContentViewModel: ObservableObject {
                 cached: coordinator.projectionSnapshot
             )
             coordinator.projectionSnapshot = transitionSnapshot
+            // The drawing counterpart follows the same inputs, or the strip would
+            // keep drawing the previous dissolve (or none) until the clips change.
+            coordinator.drawnProjectionSnapshot = nleClipTransitions.isEmpty
+                ? nil
+                : NLEClipTransitionProjectionSnapshotResolver.resolve(
+                    clips: nleTimelineDrawnClips,
+                    transitions: nleClipTransitions,
+                    detailsByPair: coordinator.detailsByPair,
+                    topologyRevision: nleTimelineClipsRevision,
+                    transitionRevision: coordinator.revision,
+                    cached: coordinator.drawnProjectionSnapshot
+                )
             nleClipTransitionFeatureOwner.coordinator = coordinator
             if nleClipTransitions.isEmpty {
                 let mediaTotalFrames = nleTimelineClips.reduce(into: 0) {
@@ -2712,7 +2724,7 @@ final class ContentViewModel: ObservableObject {
     }
 
     private var exportedSubtitlesForPersistence: [SubtitleSegment] {
-        correctedSubtitlesForCurrentFPS()
+        correctedStoredSubtitlesForCurrentFPS()
             .filter { !$0.isGap }
     }
 

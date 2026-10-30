@@ -694,7 +694,7 @@ struct HelpGestureSceneRenderer {
         if lift > 0.01 {
             ctx.fill(
                 Path(roundedRect: rect.offsetBy(dx: 0, dy: 5 * lift), cornerRadius: 6),
-                with: .color(Color.black.opacity(0.35 * Double(lift) * opacity))
+                with: .color(palette.overlayScrim.opacity(0.7 * Double(lift) * opacity))
             )
         }
         switch block.style {

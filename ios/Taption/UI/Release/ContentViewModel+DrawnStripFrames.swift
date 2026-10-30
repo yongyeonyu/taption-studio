@@ -72,9 +72,18 @@ extension ContentViewModel {
     ) -> Int {
         let display = nleTimelineDisplay
         guard display.isCompressed else { return drawnFrame }
-        return storedAnchor
-            + display.timelineFrame(forDisplayFrame: drawnFrame)
-            - display.timelineFrame(forDisplayFrame: drawnAnchor)
+        let target = display.timelineFrame(forDisplayFrame: drawnFrame)
+        let anchorInverse = display.timelineFrame(forDisplayFrame: drawnAnchor)
+        // The cancellation above needs the anchor to sit on kept footage, where
+        // the inverse returns it to within a rounding frame. A stored edge inside
+        // a hidden stretch is drawn on the join and inverts to the far side of
+        // the hole, so the difference would jump the edge by the hole's width (or
+        // move it without the drawing changing). There the drawn frame alone is
+        // the answer; an edge that has not moved stays exactly where it was.
+        guard abs(anchorInverse - storedAnchor) <= 1 else {
+            return drawnFrame == drawnAnchor ? storedAnchor : target
+        }
+        return storedAnchor + target - anchorInverse
     }
 
     /// The stored frame of one edge of a stored row, and the drawn frame the strip
@@ -176,7 +185,9 @@ extension ContentViewModel {
         let candidates: [SubtitleSegment]
         switch (storedPrevious, storedNext) {
         case let (previous?, next?):
-            candidates = Array(storedRows[(previous + 1)..<next])
+            // Two rows that project to the same start can order differently in the
+            // drawn and the stored list; an empty span then, not a reversed range.
+            candidates = previous + 1 < next ? Array(storedRows[(previous + 1)..<next]) : []
         case let (previous?, nil):
             candidates = Array(storedRows[(previous + 1)...])
         case let (nil, next?):

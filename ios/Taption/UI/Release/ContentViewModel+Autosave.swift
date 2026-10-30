@@ -236,7 +236,7 @@ extension ContentViewModel {
             videoCanvasDisplaySettings: videoCanvasDisplaySettings
         )
 
-        let srtContent = srtExportDocument.content
+        let srtContent = srtExportContent(for: effectiveSRTSaveFormat, usesStoredTimeline: true)
         let store = subtitleAutosaveBackupStore
         let previousWriteTask = subtitleAutosaveBackupWriteTask
         subtitleAutosaveBackupWriteTask = Task { @MainActor [weak self] in

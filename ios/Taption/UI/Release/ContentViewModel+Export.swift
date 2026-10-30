@@ -372,8 +372,15 @@ extension ContentViewModel {
             true
         }
 
-        func srtExportContent(for saveFormat: SRTSpeakerColorMode) -> String {
-            let corrected = correctedSubtitlesForCurrentFPS()
+        /// `usesStoredTimeline` is for the crash-recovery backup, which restores
+        /// next to the stored clips; every file the user exports stays projected.
+        func srtExportContent(
+            for saveFormat: SRTSpeakerColorMode,
+            usesStoredTimeline: Bool = false
+        ) -> String {
+            let corrected = usesStoredTimeline
+                ? correctedStoredSubtitlesForCurrentFPS()
+                : correctedSubtitlesForCurrentFPS()
             if saveFormat == .plain, let bilingual = preparedBilingualSRT(for: corrected) {
                 return bilingual
             }

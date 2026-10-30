@@ -90,7 +90,10 @@ extension ContentViewModel {
         guard deletionGeneration == projectDeletionGeneration else { return false }
         if let groupSession, !groupSession.owns(loadedAISSProjectURL) { return false }
 
-        let correctedSubtitles = correctedSubtitlesForCurrentFPS()
+        // The stored list: this snapshot is written beside the stored clips,
+        // hidden ones included, so projecting onto the drawn timeline would drop
+        // a hidden clip's rows and slide the rest under the wrong footage.
+        let correctedSubtitles = correctedStoredSubtitlesForCurrentFPS()
         let createdVideoOnlyBlankSubtitle = correctedSubtitles.isEmpty
         let subtitles = Self.projectSubtitlesForFCPXMLSave(
             correctedSubtitles,

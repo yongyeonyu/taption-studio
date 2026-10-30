@@ -9,6 +9,8 @@ import SwiftUI
 struct HelpGestureLoopThumbnail: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var isOnScreen = false
 
     let spec: HelpGestureSpec
     let copy: HelpGuideCopy
@@ -29,7 +31,9 @@ struct HelpGestureLoopThumbnail: View {
                     renderer.draw(spec.frame(at: spec.phases.last?.keyTime ?? 0), in: &drawing, size: size)
                 }
             } else {
-                TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
+                // Paused off screen and while the app is inactive, as the full player is:
+                // the summary page keeps about twenty of these alive at once.
+                TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !(isOnScreen && scenePhase == .active))) { timeline in
                     Canvas { context, size in
                         var drawing = context
                         let loop = max(spec.duration, 0.1)
@@ -40,6 +44,8 @@ struct HelpGestureLoopThumbnail: View {
             }
         }
         .aspectRatio(spec.stage.width / spec.stage.height, contentMode: .fit)
+        .onAppear { isOnScreen = true }
+        .onDisappear { isOnScreen = false }
         .accessibilityHidden(true)
     }
 }

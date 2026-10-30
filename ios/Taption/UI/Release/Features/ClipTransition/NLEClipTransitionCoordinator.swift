@@ -139,6 +139,16 @@ extension ContentViewModel {
                     transitionRevision: coordinator.revision,
                     cached: coordinator.projectionSnapshot
                 )
+            coordinator.drawnProjectionSnapshot = nleClipTransitions.isEmpty
+                ? nil
+                : NLEClipTransitionProjectionSnapshotResolver.resolve(
+                    clips: nleTimelineDrawnClips,
+                    transitions: nleClipTransitions,
+                    detailsByPair: newValue,
+                    topologyRevision: nleTimelineClipsRevision,
+                    transitionRevision: coordinator.revision,
+                    cached: coordinator.drawnProjectionSnapshot
+                )
             nleClipTransitionFeatureOwner.coordinator = coordinator
             nleTimelineTotalFramesCache = max(
                 coordinator.projectionSnapshot?.projection.totalFrames ?? 0,

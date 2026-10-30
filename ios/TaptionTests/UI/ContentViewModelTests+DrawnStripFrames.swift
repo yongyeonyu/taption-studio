@@ -132,8 +132,34 @@ extension ContentViewModelTests {
         // line below starts returning 120.
         #expect(model.nleTimelineDisplay.timelineFrame(forDisplayFrame: 60) == 120)
         #expect(model.storedStripBoundaryFrame(segmentID: id, edge: .end, drawnFrame: 60) == 60)
-        // And a real movement still moves by the footage it crossed.
-        #expect(model.storedStripBoundaryFrame(segmentID: id, edge: .end, drawnFrame: 65) == 65)
+        // A real movement lands where the drawing puts it. Dragging the edge
+        // right of the join crosses the hidden clip: drawn 65 is footage 125,
+        // because drawn 60 is footage 120. The earlier expectation of 65 wrote
+        // the edge inside the hidden clip, where it draws at the join again and
+        // the drag appeared to do nothing. Dragging left stays on kept footage.
+        #expect(model.storedStripBoundaryFrame(segmentID: id, edge: .end, drawnFrame: 65) == 125)
+        #expect(model.storedStripBoundaryFrame(segmentID: id, edge: .end, drawnFrame: 55) == 55)
+    }
+
+    /// A row whose stored edge lies inside the hidden clip is drawn with that
+    /// edge on the join. Anchoring on it must not shift the edge by the hole's
+    /// width on a drag, and a press that moved nothing writes nothing.
+    @Test func anEdgeInsideTheHoleFollowsTheDrawingNotTheHiddenFootage() {
+        let model = drawnStripModel(clips: [
+            drawnStripClip("a", 0, 60, order: 0),
+            drawnStripClip("b", 60, 120, order: 1, deleted: true),
+            drawnStripClip("c", 120, 180, order: 2)
+        ])
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 3.0, end: 5.0, text: "starts inside the hidden clip")
+        ]
+        let id = model.subtitles[0].id
+
+        #expect(model.stripEdgeAnchors(segmentID: id, edge: .start)?.stored == 90)
+        #expect(model.stripEdgeAnchors(segmentID: id, edge: .start)?.drawn == 60)
+        #expect(model.storedStripBoundaryFrame(segmentID: id, edge: .start, drawnFrame: 60) == 90)
+        #expect(model.storedStripBoundaryFrame(segmentID: id, edge: .start, drawnFrame: 70) == 130)
+        #expect(model.storedStripBoundaryFrame(segmentID: id, edge: .start, drawnFrame: 50) == 50)
     }
 
     /// A block move uses the same translation on the block's leading edge.

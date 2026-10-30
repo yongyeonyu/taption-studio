@@ -60,6 +60,40 @@ struct DrawnSubtitleDomainSourceContractTests {
         #expect(writeBack.contains("subtitles = corrected"))
     }
 
+    /// The project file and the crash-recovery backup are written beside the
+    /// stored clips, hidden ones included. Projecting their subtitles would drop
+    /// a hidden clip's rows on disk and slide the rest under the wrong footage,
+    /// and "restore clip" would bring the picture back without its captions.
+    @Test func theProjectSaveAndTheBackupWriteTheStoredList() throws {
+        let save = try EditorSourceContractReader.read("Taption/UI/Release/ContentViewModel+FCPXMLSave.swift")
+        #expect(save.contains("let correctedSubtitles = correctedStoredSubtitlesForCurrentFPS()"))
+        #expect(!save.contains("let correctedSubtitles = correctedSubtitlesForCurrentFPS()"))
+
+        let backup = try EditorSourceContractReader.read("Taption/UI/Release/ContentViewModel+Autosave.swift")
+        #expect(backup.contains("usesStoredTimeline: true"))
+        #expect(!backup.contains("srtExportDocument.content"))
+
+        let model = try EditorSourceContractReader.read("Taption/UI/Release/ContentViewModel.swift")
+        let persisted = try Self.body(of: "private var exportedSubtitlesForPersistence", in: model)
+        #expect(persisted.contains("correctedStoredSubtitlesForCurrentFPS()"))
+    }
+
+    /// The strip prefers the drawn transition snapshot over the stored one without
+    /// checking revisions, so every writer of the stored snapshot must rebuild the
+    /// drawn one too. Otherwise adding a dissolve to a project with a hidden clip
+    /// falls back to stored geometry, and undo shows the previous dissolve.
+    @Test func everyStoredTransitionSnapshotWriterRebuildsTheDrawnOne() throws {
+        let model = try EditorSourceContractReader.read("Taption/UI/Release/ContentViewModel.swift")
+        let transitions = try Self.body(of: "@Published var nleClipTransitions", in: model)
+        #expect(transitions.contains("coordinator.drawnProjectionSnapshot ="))
+
+        let coordinator = try EditorSourceContractReader.read(
+            "Taption/UI/Release/Features/ClipTransition/NLEClipTransitionCoordinator.swift"
+        )
+        let details = try Self.body(of: "var nleClipTransitionDetailsByPair", in: coordinator)
+        #expect(details.contains("coordinator.drawnProjectionSnapshot ="))
+    }
+
     /// A future path that assigns the projecting list back over the stored one is
     /// the same bug in a new place, so the rule is enforced across the whole
     /// release surface rather than in the one file it was fixed in.
