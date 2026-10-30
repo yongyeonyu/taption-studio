@@ -16,7 +16,8 @@
 
 - 튜어 자막 단계 XCUI(`HelpCoreTutorialSubtitleUITests`, iPad, `start-ch2`): 6996ce15a 기준 17단계 통과, 117.1 초. 이후 자동 표시 수정(`8075721c4`)은 이 테스트로 다시 확인하지 않았습니다.
 - 6996ce15a 기기 Debug 빌드 성공, iPhone 11 Pro(`00008030-001628201AD2802E`)에 설치(`devicectl`). 설치 후 번들 readback `com.taption.studio` 00.03.49 (355). 이는 이전 버전 번호이며 이 후보 readback이 아닙니다.
-- 이 후보의 기기 빌드, 설치, 실행 확인과 TestFlight 업로드는 아래 항목이 채워질 때까지 미확인입니다.
+- TestFlight 배달(2026-10-31, 소스 `292fe5298`, 추적 변경 0): `build_testflight.sh --authorized` 두 번째 실행 rc 0. 첫 실행은 업로드 단계에서 Apple이 패키지 손상(90168)으로 거부했습니다. 디스크 여유가 1.5GiB뿐이었고, 재생성 가능한 빌드 출력을 지운 뒤 같은 명령을 다시 돌려 통과했습니다. readback `com.taption.studio` 00.03.50 (356), DELIVERY-UUID `0f13bf46-11d4-434f-bd5d-c8a98ca6d206`, `BUILD-STATUS: VALID`, `IMPORT-STATUS: VALID`. 증적 `ios/Reports/TestFlight/00.03.50-356.json`. Internal 그룹 노출과 기기 설치·실행은 별도 확인이 필요하며 아직 확인하지 않았습니다.
+- 이 후보의 기기 설치와 실행 확인은 아직 하지 않았습니다.
 
 ## Candidate-specific unproved gates
 
