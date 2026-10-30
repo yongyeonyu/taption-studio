@@ -86,13 +86,21 @@ source. Those Git actions still require explicit owner authorization.
   Report incomplete recovery explicitly; do not continue distribution through
   unresolved user-data loss.
 
-## Test through Device Hub by default
+## Test through devicectl by default
 
-- Use Device Hub as the default interface for app UI and runtime testing on the
-  connected target iPad or iPhone, unless the user specifies another route.
-  Confirm the target device, open its live screen and exercise the requested
-  controls with representative media. Observe progress and the completed result.
-- Use the available computer-use tools to operate Device Hub. Canonical CLI
+- Use `devicectl` as the default interface for app UI and runtime testing on the
+  connected target iPad or iPhone, unless the user specifies another route:
+  `device install app` over the existing app, `device process launch
+  --terminate-existing` with the internal-channel seams in
+  `--environment-variables`, `device capture screenshot` for what is on screen,
+  `Scripts/collect_device_automation_log.sh` for logs, and named XCUITests run
+  with `xcodebuild test -destination platform=iOS,id=<udid>` (the device needs
+  Settings > Developer > Enable UI Automation). Confirm the target device and
+  exercise the requested controls with representative media. Observe progress
+  and the completed result.
+- Device Hub is the alternative route, for when the owner asks for it or a
+  hands-on touch gate needs live interaction.
+- When Device Hub is used, operate it with the available computer-use tools. Canonical CLI
   build/install, version/SHA readback, log collection and named automated tests
   support this flow; they do not replace observing the live UI behavior.
 - If the device or Device Hub is unavailable, record the concrete blocker and

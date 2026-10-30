@@ -97,8 +97,11 @@ linked documents, old logs or unrelated skills.
 ## Evidence and delivery
 
 - Default app UI and runtime testing to a connected physical device through
-  Device Hub. Follow `taption-device-handoff` for execution and unavailable-device
-  fallbacks; focused unit tests and builds remain separate proof surfaces.
+  `devicectl` (install, launch with the internal-channel seams, screenshot and
+  log capture) plus named XCUITests run against the device id. Use Device Hub
+  only when the owner asks for it or a hands-on touch gate needs it. Follow
+  `taption-device-handoff` for execution and unavailable-device fallbacks;
+  focused unit tests and builds remain separate proof surfaces.
 - Keep source/build, install/readback, named-test execution, physical observation
   and App Store state separate. No later gate follows merely from an earlier one.
 - Preserve exact Swift Testing selectors, including `()`. Confirm every requested
