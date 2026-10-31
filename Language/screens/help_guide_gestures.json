@@ -784,9 +784,9 @@
     },
     {
       "variable": "help.guidebook.gesture.help-touch-widget-slide-8.title",
-      "source": "Play button",
-      "eng": "Play button",
-      "kor": "재생 버튼",
+      "source": "Play",
+      "eng": "Play",
+      "kor": "재생",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

@@ -1969,7 +1969,7 @@
 "help.guidebook.gesture.help-touch-widget-slide-7.phase.1" = "The keyboard is open for editing.";
 "help.guidebook.gesture.help-touch-widget-slide-7.phase.2" = "Drag one finger sideways on the touch widget above the keyboard.";
 "help.guidebook.gesture.help-touch-widget-slide-7.phase.3" = "The playhead moves and the keyboard stays open.";
-"help.guidebook.gesture.help-touch-widget-slide-8.title" = "Play button";
+"help.guidebook.gesture.help-touch-widget-slide-8.title" = "Play";
 "help.guidebook.gesture.help-touch-widget-slide-8.note" = "The play button is in the transport group of the playback menu.";
 "help.guidebook.gesture.help-touch-widget-slide-8.phase.1" = "Tap the Play button.";
 "help.guidebook.gesture.help-touch-widget-slide-8.phase.2" = "Playback starts. Tap the same button again to pause.";

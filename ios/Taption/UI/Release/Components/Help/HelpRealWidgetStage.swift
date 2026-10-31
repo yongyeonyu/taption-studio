@@ -54,6 +54,14 @@ struct HelpRealStageGeometry: Equatable {
                 return point
             }
             return CGPoint(x: target.x + point.x - centers[index].x, y: target.y + point.y - centers[index].y)
+        case .moveMenu:
+            guard let first = transportCenters.first else { return point }
+            return CGPoint(x: point.x + first.center.x - Layout.railItemCenter(index: 0, count: 3).x, y: point.y)
+        case .segments:
+            if point.y >= Segment.widgetSurface.minY - 4 {
+                return trackpadPoint(point, surface: Segment.widgetSurface)
+            }
+            return CGPoint(x: point.x, y: segmentRowY(point.y))
         case .slice(_, let viaHandle):
             if point.y >= Layout.sliceSurface.minY, !viaHandle {
                 return trackpadPoint(point, surface: Layout.sliceSurface)
@@ -68,6 +76,20 @@ struct HelpRealStageGeometry: Equatable {
     }
 
     func beanY(_ y: CGFloat) -> CGFloat { rowY(y) }
+
+    private typealias Segment = HelpSegmentStageLayout
+
+    /// Where a drawn segment row sits over the real subtitle and clip rows.
+    func rowRect(_ track: HelpSegmentTrack) -> CGRect {
+        let y = track == .clip ? clipRowY : subtitleRowY
+        return CGRect(x: 8, y: y - 17, width: 344, height: 34)
+    }
+
+    private func segmentRowY(_ y: CGFloat) -> CGFloat {
+        let drawnClip = Segment.clipRow.midY
+        let span = Segment.subtitleRow.midY - drawnClip
+        return clipRowY + (y - drawnClip) * (subtitleRowY - clipRowY) / span
+    }
 }
 
 /// What the real fixture shows for one animation frame.
@@ -83,6 +105,9 @@ struct HelpRealStageContent: Equatable {
     var canRedo = false
     var isPlaying = false
     var loopActive = false
+    /// Clip ranges in stage x; nil keeps `clipCutX` behaviour.
+    var clipRanges: [ClosedRange<Double>]?
+    var selectedClip: Int?
 
     private typealias Layout = HelpGestureStageLayout
 
@@ -114,6 +139,27 @@ struct HelpRealStageContent: Equatable {
             } else {
                 content.subtitles = [60...300]
                 content.clipCutX = (split > 0.001 && removed <= 0.5) ? cut : nil
+            }
+        case .segments(let scene):
+            let time = frame.time
+            func range(_ block: HelpSegmentBlock) -> ClosedRange<Double>? {
+                guard block.style == .solid, block.opacity.value(at: time) > 0.01 else { return nil }
+                let start = block.start.value(at: time), end = block.end.value(at: time)
+                return end - start > 1 ? start...end : nil
+            }
+            let subtitles = scene.blocks.filter { $0.track == .subtitle }.compactMap { block in
+                range(block).map { (block, $0) }
+            }
+            if !subtitles.isEmpty {
+                content.subtitles = subtitles.map(\.1)
+                content.selectedSubtitle = subtitles.firstIndex { $0.0.selected.value(at: time) > 0.5 } ?? 0
+            }
+            let clips = scene.blocks.filter { $0.track == .clip }.compactMap { block in
+                range(block).map { (block, $0) }
+            }
+            if clips.count > 1 {
+                content.clipRanges = clips.map(\.1)
+                content.selectedClip = clips.firstIndex { $0.0.selected.value(at: time) > 0.5 }
             }
         case .buttons(_, _, let result):
             let progress = frame.value(.result)
@@ -152,7 +198,7 @@ struct HelpRealWidgetStage: View {
     static func supports(_ scene: HelpGestureScene) -> Bool {
         switch scene {
         case .scrub(let keyboardOpen): return !keyboardOpen
-        case .zoomPinch, .boundaryAlign, .history, .slice: return true
+        case .zoomPinch, .boundaryAlign, .history, .slice, .segments: return true
         case .buttons(let items, let highlighted, _):
             return items.indices.contains(highlighted) && anchor(for: items[highlighted]) != nil
         default: return false
@@ -196,7 +242,7 @@ struct HelpRealWidgetStage: View {
                 .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
                 .clipShape(RoundedRectangle(cornerRadius: 14 * scale, style: .continuous))
                 .allowsHitTesting(false)
-                .accessibilityHidden(true)
+                .accessibilityRepresentation { Color.clear.accessibilityHidden(true) }
 
                 Canvas { context, size in
                     var drawing = context
@@ -269,9 +315,14 @@ final class HelpRealWidgetFixture: ObservableObject {
         min(max((x - 8) / 344, 0), 1) * duration
     }
 
-    private static func clips(cutX: Double?) -> [AISSProjectMappedClip] {
+    private static func clips(cutX: Double?, ranges explicit: [ClosedRange<Double>]?) -> [AISSProjectMappedClip] {
         let cutFrame = cutX.map { Int((time(forX: $0) * fps).rounded()) }
-        let ranges: [(Int, Int)] = cutFrame.map { [(0, $0), ($0, totalFrames)] } ?? [(0, totalFrames)]
+        var ranges: [(Int, Int)] = cutFrame.map { [(0, $0), ($0, totalFrames)] } ?? [(0, totalFrames)]
+        if let explicit {
+            ranges = explicit.map {
+                (Int((time(forX: $0.lowerBound) * fps).rounded()), Int((time(forX: $0.upperBound) * fps).rounded()))
+            }.filter { $0.1 > $0.0 }
+        }
         return ranges.enumerated().map { index, range in
             AISSProjectMappedClip(
                 id: "help-stage-\(index)", order: index, kind: .video,
@@ -358,10 +409,10 @@ final class HelpRealWidgetFixture: ObservableObject {
             voiceScriptState: VoiceScriptAuthoringState(),
             speechRanges: [],
             cutBoundaryCandidates: .empty,
-            nleTimelineClips: Self.clips(cutX: content.clipCutX),
+            nleTimelineClips: Self.clips(cutX: content.clipCutX, ranges: content.clipRanges),
             selectedNLEClipTransitionPair: nil,
             trackpadSegmentBoundaryIndex: .empty,
-            selectedNLEClipID: nil,
+            selectedNLEClipID: content.selectedClip.map { "help-stage-\($0)" },
             isPlayheadSnapped: false,
             forceTrackpadPlayheadMovementMode: false,
             homeRecentTrackpadState: nil,
@@ -482,6 +533,7 @@ struct HelpRealTransportStage: View {
     ]
 
     static func supports(_ scene: HelpGestureScene) -> Bool {
+        if case .moveMenu = scene { return true }
         guard case .buttons(let items, let highlighted, _) = scene, items.indices.contains(highlighted) else { return false }
         return HelpRealWidgetStage.anchor(for: items[highlighted]) == nil
             && order.contains(items[highlighted])
@@ -514,9 +566,9 @@ struct HelpRealTransportStage: View {
                     onEraseSubtitleSegment: {}
                 )
                 .scaleEffect(scale, anchor: .center)
-                .frame(width: proxy.size.width, height: proxy.size.height)
+                .position(x: proxy.size.width / 2, y: transportCenterY(height: proxy.size.height, scale: scale))
                 .allowsHitTesting(false)
-                .accessibilityHidden(true)
+                .accessibilityRepresentation { Color.clear.accessibilityHidden(true) }
 
                 Canvas { context, size in
                     var drawing = context
@@ -529,6 +581,13 @@ struct HelpRealTransportStage: View {
             }
         }
         .aspectRatio(spec.stage.width / spec.stage.height, contentMode: .fit)
+    }
+
+    /// The move-menu scene slides the whole transport between its slots.
+    private func transportCenterY(height: CGFloat, scale: CGFloat) -> CGFloat {
+        guard case .moveMenu = spec.scene else { return height / 2 }
+        let railY = frame.value(.railY, default: Double(HelpGestureStageLayout.moveMenuSlotYs[2]))
+        return CGFloat(railY) * scale
     }
 
     private func geometry(origin: CGPoint, scale: CGFloat) -> HelpRealStageGeometry {

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "3db135b8a9919d51b2e8f1a0",
+  "signature": "4aebde96c37f2cfd3caf46b1",
   "languageFields": [
     "eng",
     "kor",
@@ -21269,9 +21269,9 @@
     },
     {
       "variable": "help.guidebook.gesture.help-touch-widget-slide-8.title",
-      "source": "Play button",
-      "eng": "Play button",
-      "kor": "재생 버튼",
+      "source": "Play",
+      "eng": "Play",
+      "kor": "재생",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

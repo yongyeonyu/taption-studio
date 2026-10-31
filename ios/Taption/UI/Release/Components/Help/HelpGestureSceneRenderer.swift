@@ -94,10 +94,17 @@ struct HelpGestureSceneRenderer {
         var ctx = context
         ctx.scaleBy(x: scale, y: scale)
         let mapped = frame.mapped { geometry.map($0, scene: spec.scene) }
-        drawZones(mapped, in: &ctx, leadingLabels: true)
+        if case .moveMenu = spec.scene {
+            drawMoveMenuGuides(mapped, in: &ctx, leadingLabels: true)
+        } else {
+            drawZones(mapped, in: &ctx, leadingLabels: true)
+        }
         drawReadouts(mapped, in: &ctx)
         if case .slice(let target, _) = spec.scene {
             drawBean(frame, target: target, centerX: geometry.playheadX, mapY: geometry.beanY, in: &ctx)
+        }
+        if case .segments(let scene) = spec.scene {
+            drawSegmentOverlay(frame, scene: scene, geometry: geometry, in: &ctx)
         }
         drawRings(mapped, in: &ctx)
         drawRipples(mapped, in: &ctx)
@@ -722,10 +729,15 @@ struct HelpGestureSceneRenderer {
         drawZones(frame, in: &ctx)
     }
 
-    private func drawSegmentBlock(_ block: HelpSegmentBlock, at time: TimeInterval, in ctx: inout GraphicsContext) {
+    private func drawSegmentBlock(
+        _ block: HelpSegmentBlock,
+        at time: TimeInterval,
+        row: CGRect? = nil,
+        in ctx: inout GraphicsContext
+    ) {
         let opacity = block.opacity.value(at: time)
         guard opacity > 0.01 else { return }
-        let row = HelpSegmentStageLayout.row(block.track)
+        let row = row ?? HelpSegmentStageLayout.row(block.track)
         let left = CGFloat(block.start.value(at: time))
         let right = CGFloat(block.end.value(at: time))
         guard right - left > 1 else { return }
@@ -791,6 +803,61 @@ struct HelpGestureSceneRenderer {
         }
     }
 
+    /// The pieces of a segment scene that the real subtitle and clip rows
+    /// cannot show: silent gaps, drag ghosts, transitions, markers, handles
+    /// and popups. The solid blocks are the real rows.
+    private func drawSegmentOverlay(
+        _ frame: HelpGestureFrame,
+        scene: HelpSegmentScene,
+        geometry: HelpRealStageGeometry,
+        in ctx: inout GraphicsContext
+    ) {
+        let time = frame.time
+        for block in scene.blocks where block.style != .solid {
+            drawSegmentBlock(block, at: time, row: geometry.rowRect(block.track), in: &ctx)
+        }
+        for marker in scene.markers {
+            let visible = marker.visible.value(at: time)
+            guard visible > 0.01 else { continue }
+            let row = geometry.rowRect(marker.track)
+            let x = CGFloat(marker.x.value(at: time))
+            var line = Path()
+            line.move(to: CGPoint(x: x, y: row.minY + 2))
+            line.addLine(to: CGPoint(x: x, y: row.maxY - 2))
+            ctx.stroke(line, with: .color(palette.accentWarning.opacity(visible)), style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+            if let symbol = marker.symbol {
+                drawSymbol(symbol, in: symbolRect(center: CGPoint(x: x, y: row.minY - 6), side: 12), ctx: &ctx, color: palette.accentWarning.opacity(visible))
+            }
+        }
+        for handle in scene.handles {
+            let visible = handle.visible.value(at: time)
+            guard visible > 0.01 else { continue }
+            let row = geometry.rowRect(handle.track)
+            let x = CGFloat(handle.x.value(at: time))
+            let active = handle.active.value(at: time)
+            let color = (active > 0.5 ? palette.accentWarning : palette.primaryText).opacity(visible)
+            let symbol: String
+            let center: CGPoint
+            switch handle.kind {
+            case .arrowStart:
+                symbol = "arrowtriangle.left.fill"
+                center = CGPoint(x: x + 7, y: row.midY)
+            case .arrowEnd:
+                symbol = "arrowtriangle.right.fill"
+                center = CGPoint(x: x - 7, y: row.midY)
+            case .diamond:
+                symbol = "diamond.fill"
+                center = CGPoint(x: x, y: row.midY)
+            }
+            let side: CGFloat = 12 + 4 * CGFloat(active)
+            ctx.fill(Path(ellipseIn: symbolRect(center: center, side: side + 8)), with: .color(palette.panelBackgroundAlt.opacity(0.85 * visible)))
+            drawSymbol(symbol, in: symbolRect(center: center, side: side), ctx: &ctx, color: color)
+        }
+        for panel in scene.panels {
+            drawSegmentPanel(panel, at: time, in: &ctx)
+        }
+    }
+
     private func drawSegmentPanel(_ panel: HelpSegmentPanel, at time: TimeInterval, in ctx: inout GraphicsContext) {
         let visible = panel.visible.value(at: time)
         guard visible > 0.01 else { return }
@@ -847,8 +914,9 @@ struct HelpGestureSceneRenderer {
 
     // MARK: Move-menu scene
 
-    private func drawMoveMenu(_ frame: HelpGestureFrame, in ctx: inout GraphicsContext) {
-        drawZones(frame, in: &ctx)
+    /// Slot lines, their numbers and the highlighted target slot.
+    private func drawMoveMenuGuides(_ frame: HelpGestureFrame, in ctx: inout GraphicsContext, leadingLabels: Bool = false) {
+        drawZones(frame, in: &ctx, leadingLabels: leadingLabels)
         let ys = Layout.moveMenuSlotYs
         let slot = Int(frame.value(.slot).rounded())
         if slot >= 1, slot <= ys.count {
@@ -860,6 +928,11 @@ struct HelpGestureSceneRenderer {
         for (index, y) in ys.enumerated() {
             drawText(String(index + 1), at: CGPoint(x: 24, y: y - 9), in: &ctx, size: 10, color: palette.secondaryText)
         }
+    }
+
+    private func drawMoveMenu(_ frame: HelpGestureFrame, in ctx: inout GraphicsContext) {
+        drawMoveMenuGuides(frame, in: &ctx)
+        let ys = Layout.moveMenuSlotYs
         let railY = CGFloat(frame.value(.railY, default: Double(ys[2])))
         let pressed = !frame.fingers.isEmpty
         let symbols = ["chevron.left.2", "play.fill", "chevron.right.2"]
