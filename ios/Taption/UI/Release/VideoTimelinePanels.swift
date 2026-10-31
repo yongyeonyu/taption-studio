@@ -527,8 +527,7 @@ struct SubtitleSegmentsPanelView: View {
     private func segmentToolButtons(
         viewportWidth: CGFloat,
         buttonSize: CGFloat = 28,
-        textFontSize: CGFloat = 8,
-        publishesTutorialAnchors: Bool = true
+        textFontSize: CGFloat = 8
     ) -> some View {
         let percent: Int = {
             let minScale = TimelineZoomState.fitScale
@@ -552,7 +551,7 @@ struct SubtitleSegmentsPanelView: View {
                     context.zoomState.wrappedValue.zoomIn()
                 }
             }
-            .helpCoreTutorialAnchor(publishesTutorialAnchors ? .zoomIn : nil)
+            .helpCoreTutorialAnchor(.zoomIn)
             SegmentToolButton(
                 systemName: "minus",
                 accessibilityID: "button.trackpad.zoom_out",
@@ -564,7 +563,7 @@ struct SubtitleSegmentsPanelView: View {
                     context.zoomState.wrappedValue.zoomOut()
                 }
             }
-            .helpCoreTutorialAnchor(publishesTutorialAnchors ? .zoomOut : nil)
+            .helpCoreTutorialAnchor(.zoomOut)
             SegmentTextToolButton(
                 title: editorInterfaceSettings.zoomWindowDurationDisplayText,
                 accessibilityID: "button.trackpad.one_frame_scale",
@@ -586,7 +585,7 @@ struct SubtitleSegmentsPanelView: View {
                     )
                 }
             }
-            .helpCoreTutorialAnchor(publishesTutorialAnchors ? .zoomWindow : nil)
+            .helpCoreTutorialAnchor(.zoomWindow)
             SegmentTextToolButton(
                 title: "\(percent)%",
                 accessibilityID: "button.trackpad.fit_timeline",
@@ -602,7 +601,7 @@ struct SubtitleSegmentsPanelView: View {
                 context.viewportState.wrappedValue.resetToFit()
                 logTrackpadToolInteraction("fit_timeline")
             }
-            .helpCoreTutorialAnchor(publishesTutorialAnchors ? .zoomFit : nil)
+            .helpCoreTutorialAnchor(.zoomFit)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("toolbar.trackpad.zoom")
@@ -635,8 +634,7 @@ struct SubtitleSegmentsPanelView: View {
             segmentToolButtons(
                 viewportWidth: viewportWidth,
                 buttonSize: PhoneTimelineZoomStripPresentation.compactControlSize,
-                textFontSize: PhoneTimelineZoomStripPresentation.compactControlFontSize,
-                publishesTutorialAnchors: false
+                textFontSize: PhoneTimelineZoomStripPresentation.compactControlFontSize
             )
             SegmentToolButton(
                 systemName: phoneToolsStore.isExpanded ? "chevron.down.circle" : "ellipsis.circle",

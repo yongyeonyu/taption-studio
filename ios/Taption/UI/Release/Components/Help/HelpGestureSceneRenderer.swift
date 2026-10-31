@@ -81,6 +81,30 @@ struct HelpGestureSceneRenderer {
         drawFingerBadge(frame, in: &ctx)
     }
 
+    /// Fingers, zones and readouts only, for stages whose backdrop is the real
+    /// app UI (`HelpRealWidgetStage`). Points of the drawn scene are moved onto
+    /// the real trackpad and rows through `geometry`.
+    func drawOverlay(
+        _ frame: HelpGestureFrame,
+        in context: inout GraphicsContext,
+        size: CGSize,
+        geometry: HelpRealStageGeometry
+    ) {
+        let scale = size.width / spec.stage.width
+        var ctx = context
+        ctx.scaleBy(x: scale, y: scale)
+        let mapped = frame.mapped { geometry.map($0, scene: spec.scene) }
+        drawZones(mapped, in: &ctx)
+        drawReadouts(mapped, in: &ctx)
+        if case .slice(let target, _) = spec.scene {
+            drawBean(frame, target: target, centerX: geometry.playheadX, mapY: geometry.beanY, in: &ctx)
+        }
+        drawRings(mapped, in: &ctx)
+        drawRipples(mapped, in: &ctx)
+        drawFingers(mapped, in: &ctx)
+        drawFingerBadge(mapped, in: &ctx)
+    }
+
     // MARK: Primitives
 
     private var keyboardSurface: CGRect { CGRect(x: 8, y: 84, width: 344, height: 62) }
@@ -428,7 +452,19 @@ struct HelpGestureSceneRenderer {
 
         // Playhead line and bean.
         drawPlayhead(in: &ctx, x: centerX, top: 3, bottom: subtitleRow.maxY + 6, color: palette.accentPrimary.opacity(0.7))
-        let beanY = CGFloat(frame.value(.beanY, default: Double(Layout.playheadCenterY)))
+        drawBean(frame, target: target, centerX: centerX, mapY: { $0 }, in: &ctx)
+    }
+
+    /// The playhead handle that the slice gestures drag. `mapY` moves its
+    /// drawn-scene y onto the real rows.
+    private func drawBean(
+        _ frame: HelpGestureFrame,
+        target: HelpGestureSliceTarget,
+        centerX: CGFloat,
+        mapY: (CGFloat) -> CGFloat,
+        in ctx: inout GraphicsContext
+    ) {
+        let beanY = mapY(CGFloat(frame.value(.beanY, default: Double(Layout.playheadCenterY))))
         let state = Int(frame.value(.beanState).rounded())
         let color = beanColor(state)
         let beanRect = CGRect(x: centerX - 9, y: beanY - 9, width: 18, height: 18)
@@ -840,4 +876,37 @@ struct HelpGestureSceneRenderer {
 
 private extension CGRect {
     var center: CGPoint { CGPoint(x: midX, y: midY) }
+}
+
+extension HelpGestureFrame {
+    /// The same frame with every finger, ring, ripple and circle zone moved.
+    /// Horizontal guide lines keep their stage y through the same mapping.
+    func mapped(_ transform: (CGPoint) -> CGPoint) -> HelpGestureFrame {
+        HelpGestureFrame(
+            time: time,
+            phaseIndex: phaseIndex,
+            fingers: fingers.map { Finger(slot: $0.slot, point: transform($0.point), age: $0.age) },
+            rings: rings.map { Ring(center: transform($0.center), progress: $0.progress, elapsed: $0.elapsed, total: $0.total) },
+            ripples: ripples.map { Ripple(center: transform($0.center), progress: $0.progress, fingerCount: $0.fingerCount) },
+            zones: zones.map { zone in
+                switch zone.shape {
+                case .circle(let center, let radius):
+                    return HelpGestureZone(
+                        .circle(center: transform(center), radius: radius), role: zone.role,
+                        from: zone.from, to: zone.to,
+                        labelValue: zone.labelValue, labelUnit: zone.labelUnit,
+                        labelIsRelative: zone.labelIsRelative
+                    )
+                case .horizontalLine(let y):
+                    return HelpGestureZone(
+                        .horizontalLine(y: transform(CGPoint(x: 0, y: y)).y), role: zone.role,
+                        from: zone.from, to: zone.to,
+                        labelValue: zone.labelValue, labelUnit: zone.labelUnit,
+                        labelIsRelative: zone.labelIsRelative
+                    )
+                }
+            },
+            series: series
+        )
+    }
 }

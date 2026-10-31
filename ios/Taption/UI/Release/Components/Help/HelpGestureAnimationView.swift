@@ -171,11 +171,19 @@ struct HelpGestureAnimationView: View {
     private func stageCard(time: TimeInterval) -> some View {
         let frame = spec.frame(at: time)
         let renderer = HelpGestureSceneRenderer(spec: spec, palette: palette, units: units)
-        return Canvas { context, size in
-            var drawing = context
-            renderer.draw(frame, in: &drawing, size: size)
+        return Group {
+            if HelpRealWidgetStage.supports(spec.scene) {
+                HelpRealWidgetStage(spec: spec, frame: frame, renderer: renderer)
+            } else if HelpRealTransportStage.supports(spec.scene) {
+                HelpRealTransportStage(spec: spec, frame: frame, renderer: renderer)
+            } else {
+                Canvas { context, size in
+                    var drawing = context
+                    renderer.draw(frame, in: &drawing, size: size)
+                }
+                .aspectRatio(spec.stage.width / spec.stage.height, contentMode: .fit)
+            }
         }
-        .aspectRatio(spec.stage.width / spec.stage.height, contentMode: .fit)
         .frame(maxWidth: .infinity)
         .accessibilityElement()
         .accessibilityLabel(Text(HelpGestureAnimationText.accessibilityDescription(spec, copy: copy)))
