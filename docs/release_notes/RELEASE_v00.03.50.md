@@ -18,6 +18,7 @@
 - 6996ce15a 기기 Debug 빌드 성공, iPhone 11 Pro(`00008030-001628201AD2802E`)에 설치(`devicectl`). 설치 후 번들 readback `com.taption.studio` 00.03.49 (355). 이는 이전 버전 번호이며 이 후보 readback이 아닙니다.
 - TestFlight 배달(2026-10-31, 소스 `292fe5298`, 추적 변경 0): `build_testflight.sh --authorized` 두 번째 실행 rc 0. 첫 실행은 업로드 단계에서 Apple이 패키지 손상(90168)으로 거부했습니다. 디스크 여유가 1.5GiB뿐이었고, 재생성 가능한 빌드 출력을 지운 뒤 같은 명령을 다시 돌려 통과했습니다. readback `com.taption.studio` 00.03.50 (356), DELIVERY-UUID `0f13bf46-11d4-434f-bd5d-c8a98ca6d206`, `BUILD-STATUS: VALID`, `IMPORT-STATUS: VALID`. 증적 `ios/Reports/TestFlight/00.03.50-356.json`. Internal 그룹 노출과 기기 설치·실행은 별도 확인이 필요하며 아직 확인하지 않았습니다.
 - 이 후보의 기기 설치와 실행 확인은 아직 하지 않았습니다.
+- 후보 이후 소스(`12d7644e1`과 라벨 위치 수정, 후보 아님): 터치 위젯 도움말 장면을 실제 앱 부품으로 바꾸고 휴대폰 확대·축소 강조 앵커를 고쳤습니다. 다음 후보에서 다룹니다.
 
 ## Candidate-specific unproved gates
 

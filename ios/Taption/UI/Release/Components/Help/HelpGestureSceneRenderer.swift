@@ -94,7 +94,7 @@ struct HelpGestureSceneRenderer {
         var ctx = context
         ctx.scaleBy(x: scale, y: scale)
         let mapped = frame.mapped { geometry.map($0, scene: spec.scene) }
-        drawZones(mapped, in: &ctx)
+        drawZones(mapped, in: &ctx, leadingLabels: true)
         drawReadouts(mapped, in: &ctx)
         if case .slice(let target, _) = spec.scene {
             drawBean(frame, target: target, centerX: geometry.playheadX, mapY: geometry.beanY, in: &ctx)
@@ -288,7 +288,7 @@ struct HelpGestureSceneRenderer {
         return (zone.labelIsRelative ? "+" : "") + HelpGestureNumberFormat.string(value) + units.suffix(for: unit)
     }
 
-    private func drawZones(_ frame: HelpGestureFrame, in ctx: inout GraphicsContext) {
+    private func drawZones(_ frame: HelpGestureFrame, in ctx: inout GraphicsContext, leadingLabels: Bool = false) {
         for zone in frame.zones {
             let color = zoneColor(zone.role)
             let dash: [CGFloat] = zone.role == .guide ? [] : [4, 3]
@@ -305,7 +305,14 @@ struct HelpGestureSceneRenderer {
                 line.addLine(to: CGPoint(x: 346, y: y))
                 ctx.stroke(line, with: .color(color.opacity(zone.role == .guide ? 1 : 0.85)), style: StrokeStyle(lineWidth: zone.role == .guide ? 1 : 1.5, dash: dash))
                 if let text = label(for: zone) {
-                    drawText(text, at: CGPoint(x: 344, y: y - 7), in: &ctx, size: 9, color: color, anchor: .trailing)
+                    // Over the real widget the right edge is the special-button
+                    // column, so the label moves to the open left side.
+                    drawText(
+                        text,
+                        at: CGPoint(x: leadingLabels ? 16 : 344, y: y - 7),
+                        in: &ctx, size: 9, color: color,
+                        anchor: leadingLabels ? .leading : .trailing
+                    )
                 }
             }
         }

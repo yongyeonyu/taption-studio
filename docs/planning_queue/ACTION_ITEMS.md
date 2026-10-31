@@ -413,9 +413,10 @@ unless the owner explicitly changes priority. Every new feature must first satis
   automated geometry assertion (the spotlight is checked by screenshot only).
   The automatic show now waits for the splash to finish and for the editor to
   be on screen (not the phone home). Open after the review of `6996ce15a`:
-  - Phone portrait: the compact zoom strip passes `publishesTutorialAnchors:
-    false`, so steps 4–5 (zoom in/out, zoom window/fit) show a centered card
-    with no spotlight.
+  - Phone portrait: the compact zoom strip passed `publishesTutorialAnchors:
+    false`, so steps 4–5 (zoom in/out, zoom window/fit) showed a centered card
+    with no spotlight. The zoom buttons now publish their anchors in source
+    (`12d7644e1`); the phone spotlight is not yet checked by eye.
   - The card is always centered and clamped only to the screen edge; on a
     390 pt phone it can cover the spotlighted special column or subtitle row.
   - Anchor frames update `ContentView`'s `tutorialAnchors` state on every
@@ -427,6 +428,17 @@ unless the owner explicitly changes priority. Every new feature must first satis
   - UI tests do not assert the spotlight, so these pass silently.
   - Other XCUITests need `-help.coreTutorial.seenVersion` seeded on a fresh
     install, or the scrim blocks their first tap.
+
+- Real-parts stage (`12d7644e1`): touch-widget gesture pages for scrub, zoom,
+  boundary align, undo/redo, slice, and the playback, skip, zoom, loop,
+  frame-step, scissors, eraser, tap-timing and pencil buttons assemble the real
+  `SubtitleSegmentsPanelView` and `FooterVideoTransportControlsView` with a
+  no-op fixture (`HelpRealWidgetStage.swift`) in the current theme; fingers and
+  zones are overlaid on the measured real frames. Still the drawn stage:
+  keyboard-open scrub, playback-menu move, lasso, spelling and the whole
+  segment-editing chapter. Checked on the iPad simulator in a dark and a light
+  theme and by 134 Help unit tests; not checked on a physical device or by
+  `HelpFocusedPagesUITests`.
 
 ### FEAT-003 — Native LumaFusion package compatibility
 
