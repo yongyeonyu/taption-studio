@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "4aebde96c37f2cfd3caf46b1",
+  "signature": "4af75a2514ee28de979eafa0",
   "languageFields": [
     "eng",
     "kor",
@@ -20471,7 +20471,7 @@
       "variable": "help.guidebook.gesture.ui.halfSpeed",
       "source": "Half speed",
       "eng": "Half speed",
-      "kor": "0.5배속",
+      "kor": "절반 속도",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

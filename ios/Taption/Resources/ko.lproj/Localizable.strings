@@ -1919,7 +1919,7 @@
 "help.guidebook.step.guide-12-03-legal.body" = "도움말의 목차 아래(iPhone은 장 목록 끝)에서 개인정보 처리방침이나 오픈소스 고지를 눌러 읽습니다. 도움말 위쪽의 버전 버튼을 누르면 앱 버전, 빌드, {appName}에서 쓰는 패키지와 라이브러리가 나오는 세부 버전이 열립니다.\n개인정보 관련 문의는 {supportEmail}로 보내세요.";
 "help.guidebook.gesture.ui.play" = "애니메이션 재생";
 "help.guidebook.gesture.ui.pause" = "애니메이션 일시정지";
-"help.guidebook.gesture.ui.halfSpeed" = "0.5배속";
+"help.guidebook.gesture.ui.halfSpeed" = "절반 속도";
 "help.guidebook.gesture.ui.on" = "켜짐";
 "help.guidebook.gesture.ui.off" = "꺼짐";
 "help.guidebook.gesture.ui.position" = "애니메이션 위치";
