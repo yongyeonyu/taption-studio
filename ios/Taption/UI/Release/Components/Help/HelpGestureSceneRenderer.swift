@@ -109,7 +109,10 @@ struct HelpGestureSceneRenderer {
         drawRings(mapped, in: &ctx)
         drawRipples(mapped, in: &ctx)
         drawFingers(mapped, in: &ctx)
-        drawFingerBadge(mapped, in: &ctx)
+        // Keep the count inside the real trackpad's lower-left corner so it never
+        // covers the special-button column on the right.
+        let badgeCenter = CGPoint(x: geometry.trackpad.minX + 34, y: geometry.trackpad.maxY - 18)
+        drawFingerBadge(mapped, in: &ctx, center: badgeCenter)
     }
 
     // MARK: Primitives
@@ -383,10 +386,14 @@ struct HelpGestureSceneRenderer {
 
     /// Finger-count badge: how many fingers are down right now (dimmed, with the
     /// gesture's own count, while none is).
-    private func drawFingerBadge(_ frame: HelpGestureFrame, in ctx: inout GraphicsContext) {
+    private func drawFingerBadge(
+        _ frame: HelpGestureFrame,
+        in ctx: inout GraphicsContext,
+        center: CGPoint? = nil
+    ) {
         let touching = frame.fingers.count
         let shown = touching > 0 ? touching : max(1, spec.maximumFingerCount)
-        let center = CGPoint(x: spec.stage.width - 34, y: spec.stage.height - 18)
+        let center = center ?? CGPoint(x: spec.stage.width - 34, y: spec.stage.height - 18)
         let rect = CGRect(x: center.x - 24, y: center.y - 11, width: 48, height: 22)
         let active = touching > 0
         ctx.fill(
