@@ -270,20 +270,6 @@ item when its outcome is complete. Git retains completed history.
 - Close this item only when the physical pair has matching geometry and chrome
   without clipped content or a regular-size fallback on compact width.
 
-### BUG-005 — Stabilize the parallel Swift Testing lane and refresh the regression baseline
-
-- Closed 2026-10-30 (`ios/Reports/BUG005/result.md`); two more load-sensitive
-  tests (`cancellationStopsAndJoinsAnInFlightWorker`,
-  `exportKeepsTimelineWhenMiddleClipHasNoAudioTrack`) joined the lane after a
-  later full run, passing alone: 17 in all. Seventeen load-sensitive
-  tests carry `.tags(.timingSensitive)` and run alone in the serial lane
-  (`ios/Scripts/run_timing_sensitive_tests.sh`, simulator `taption-probe`,
-  shared `build/sim-dd`). They are the whole `baseline-preexisting-failures.txt`.
-- Evidence on `3249717dd` plus the two lane edits: serial lane 15/15 passed;
-  full parallel run 8204 tests / 628 suites, 14 failing tests, every one in the
-  baseline. Four earlier stale expectations were fixed in the tests only; no
-  assertion was weakened.
-
 ### BUG-006 — Measure suspected launch and lifecycle costs before changing them
 
 - Unmeasured suspicions: `TaptionApp.init` runs the file-layout migration, font
@@ -361,7 +347,7 @@ unless the owner explicitly changes priority. Every new feature must first satis
   the preview, quick icons, keyboard editing, landscape, VoiceOver hints/value;
   (2) subtitle list as a three-detent sheet, direct timeline pinch, other
   iPhone sizes. Focused Help is `FEAT-002H`; the regression baseline is
-  `BUG-005`.
+  `ios/Reports/BUG005/result.md`.
 - Define a reviewed iPad/iPhone role matrix before hiding or simplifying any
   advanced surface. Project data, edit meaning and reopen/export results remain
   identical; changing the current shared-public-behavior contract requires
@@ -1468,21 +1454,12 @@ unless the owner explicitly changes priority. Every new feature must first satis
   Queue previewed its first DJI job over the just-split sample. The test now
   arms `TAPTION_UI_TEST_SKIP_QUEUE_PREVIEW` through the existing
   `suppressRestoredCaptionQueuePreviewForUITests()` helper. Run `dex177-k`:
-  head, join and tail pass. The head probe still records the accessibility
-  defect: AX chip `x=333.5`, drawn marker `minX=675`, `ax_vs_drawn_delta_x=-341.5`.
-  The drawn centre measured 692 rather than the handoff's ~590 only because this
-  lane is 1366 wide (`offset=683`), not 1180; it is the same clamp.
-  **AX owner, run `dex177-p`:** the offset is constant across appearance, 1s, 3s
-  and the tap, and it hits the plain UIKit probe view inside the page as hard as
-  the SwiftUI chip (`marker_probe_ax=333.5` vs its own `convert` 675). The size,
-  `341.5 = 59/236 * 1366`, is the pre-hide placement's translation. So pixels
-  follow the live `.offset(x: driver.contentOffsetX)` in
-  `TimelineContentTranslationView` while accessibility geometry stays at the last
-  page placement — the retained host's translation path, not the chip, the strip
-  or SwiftUI's bridge. Recorded only; fixing it is separate work, and until then
-  VoiceOver and Switch Control land 341.5 pt off the chip. The head test keeps
-  `hidden_chip_head_timeline` as the permanent measurement.
-  Report: `ios/Reports/DEX-177/result.md`.
+  head, join and tail pass. The accessibility offset those runs measured
+  (`ax_vs_drawn_delta_x=-341.5`) was fixed by the settled placement above: run
+  `dex177-ax` reads `0.0` at all four head samples and a tap at the accessibility
+  rect restores the clip. The head test keeps `hidden_chip_head_timeline` as the
+  permanent measurement. Still open: pressing the chip with VoiceOver and Switch
+  Control actually on. Report: `ios/Reports/DEX-177/result.md`.
 
 ## Experiment
 
