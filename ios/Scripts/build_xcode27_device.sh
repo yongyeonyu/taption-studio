@@ -23,6 +23,8 @@ DEVELOPER_DIR="$XCODE_DEVELOPER_DIR" xcodebuild build \
   -destination "platform=iOS,id=$DEVICE_ID" \
   -configuration Debug \
   -derivedDataPath "$DERIVED_DATA_PATH" \
+  -skipPackagePluginValidation \
+  -skipMacroValidation \
   SWIFT_VERSION=5 \
   OTHER_SWIFT_FLAGS='-Xfrontend -disable-sandbox -Xfrontend -enable-experimental-feature -Xfrontend Lifetimes -enable-bare-slash-regex' \
   COMPILER_INDEX_STORE_ENABLE=NO
