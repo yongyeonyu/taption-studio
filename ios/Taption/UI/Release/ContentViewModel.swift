@@ -21,6 +21,28 @@ private struct NLETimelineWorkingSetCache {
     let drawnClips: [AISSProjectMappedClip]
 }
 
+/// The strip's rows and hit-test index on the drawn timeline (FEAT-027). A body
+/// pass reads them many times and each read would otherwise re-project and sort
+/// every subtitle. The rows belong to one `timelineCache` value, whose `didSet`
+/// drops this; the clips revision and the two frame rates are the rest of the key.
+struct DrawnTimelineRowsCache {
+    let clipsRevision: Int
+    let displayFPS: Double
+    let canvasFPS: Double
+    let rows: [SubtitleSegment]
+    var frameIndex: FrameClockSegmentIndex?
+}
+
+/// The drawn subtitle extent is part of the timeline cache's own key, so it is
+/// read on every `timelineDerivedState()` call and has its own memo.
+private struct DrawnSubtitleExtentCache {
+    let sourceFingerprint: Int
+    let clipsRevision: Int
+    let displayFPS: Double
+    let canvasFPS: Double
+    let extentFrames: Int
+}
+
 @MainActor
 final class ContentViewModel: ObservableObject {
 
@@ -1253,7 +1275,11 @@ final class ContentViewModel: ObservableObject {
     /// is bumped by the clips observer on every path — including the transient
     /// reorder preview that returns early — so a key mismatch is the whole rule.
     private var nleTimelineWorkingSetCache: NLETimelineWorkingSetCache?
-    var timelineCache: TimelineCache?
+    private var drawnSubtitleExtentCache: DrawnSubtitleExtentCache?
+    var drawnTimelineRowsCache: DrawnTimelineRowsCache?
+    var timelineCache: TimelineCache? {
+        didSet { drawnTimelineRowsCache = nil }
+    }
     var pendingPreparedProjectOpenTimelinePresentation:
         PreparedProjectOpenTimelinePresentation?
     var latestSubtitleTimingCommitProfile: SubtitleTimingCommitProfile?
@@ -1281,6 +1307,8 @@ final class ContentViewModel: ObservableObject {
     private static let timelineCacheFullRebuildLogMinimumInterval: TimeInterval = 0.25
 #if DEBUG
     var betaDeviceTimelineFullRebuildCount = 0
+    /// Whole-list drawn projections, so a test can prove the memos hold.
+    var drawnTimelineProjectionCount = 0
     var betaDeviceTimelineBuildProfileRecorder: ((TimelineCacheBuildProfile) -> Void)?
     /// rev430 atomic E2 test seam: per-open counts of the canonical slow-path
     /// FCPXML parse / reconstruct / SRT parse. Reset at the top of every
@@ -2036,16 +2064,38 @@ final class ContentViewModel: ObservableObject {
     /// leave trailing empty space. `nil` rather than the stored value when nothing
     /// is deleted keeps every project that never used a delete on exactly the
     /// arithmetic it had.
-    private func drawnSubtitleExtentFrames(for source: [SubtitleSegment]) -> Int? {
+    private func drawnSubtitleExtentFrames(
+        for source: [SubtitleSegment],
+        sourceFingerprint: Int
+    ) -> Int? {
         let display = nleTimelineDisplay
         guard display.isCompressed else { return nil }
         let fps = canvasVideoState.normalizedFPS
+        let displayFPS = FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS)
+        if let cached = drawnSubtitleExtentCache,
+           cached.sourceFingerprint == sourceFingerprint,
+           cached.clipsRevision == nleTimelineClipsRevision,
+           cached.displayFPS == displayFPS,
+           cached.canvasFPS == fps {
+            return cached.extentFrames
+        }
+#if DEBUG
+        drawnTimelineProjectionCount += 1
+#endif
         // An empty result is 0, not nil. nil means "nothing is deleted, use the
         // stored extent"; a projection that removed every row is the opposite
         // case, and falling back there would put the hidden rows' length back.
-        return display.projectedSubtitles(source)
+        let extentFrames = display.projectedSubtitles(source)
             .map { SubtitleTimeEditing.signedFrame(for: $0.end, fps: fps) }
             .max() ?? 0
+        drawnSubtitleExtentCache = DrawnSubtitleExtentCache(
+            sourceFingerprint: sourceFingerprint,
+            clipsRevision: nleTimelineClipsRevision,
+            displayFPS: displayFPS,
+            canvasFPS: fps,
+            extentFrames: extentFrames
+        )
+        return extentFrames
     }
 
     var quantizationCorrectionFPS: Double? {
@@ -2064,11 +2114,15 @@ final class ContentViewModel: ObservableObject {
         let normalizedFPS = canvasVideoState.normalizedFPS
         let fpsSignature = Int((FrameClockSync.normalizeFPS(normalizedFPS) * 1_000).rounded())
         let expectedTotalFrames = max(1, canvasVideoState.totalFrames)
-        let drawnSubtitleExtentFrames = drawnSubtitleExtentFrames(for: sourceSubtitles)
+        let sourceFingerprint = usesPreviewExamples
+            ? Self.timelineSourceFingerprint(for: sourceSubtitles)
+            : subtitleSourceRevision
+        let drawnSubtitleExtentFrames = drawnSubtitleExtentFrames(
+            for: sourceSubtitles,
+            sourceFingerprint: sourceFingerprint
+        )
         let signature = TimelineCacheSignature(
-            sourceFingerprint: usesPreviewExamples
-                ? Self.timelineSourceFingerprint(for: sourceSubtitles)
-                : subtitleSourceRevision,
+            sourceFingerprint: sourceFingerprint,
             fpsMilliframe: fpsSignature,
             // Folded into the key rather than added as a fourth field: the drawn
             // extent moves only when the clips move, and a stale key here would

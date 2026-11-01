@@ -317,13 +317,12 @@ FINALiER package, project settings, Files-visible storage, temp/cache routing, q
 - `timeline.json` schema is `finalier.timeline.v2`; `readableSchemas` is
   `{v1, v2}`. v2 adds one optional clip key, `is_deleted`. A v1 file has no such
   key and decodes as "nothing was deleted", so the bump is a read/write pair, not
-  a replacement — safe to ship before the sibling app writes v2. Nothing writes
-  `true` yet: the editor's delete still removes the clip and BOKKI's export still
-  filters deleted clips, so the flag is carried, not produced
-  (`FEAT-027`). The readers are not symmetric: BOKKI's import skips a record
-  whose flag is true (it has no restore, so showing the clip would undo the
-  delete), while this app's engine has no such field and would resurrect it on
-  open — which is why no writer may produce `true` before the engine changes.
+  a replacement. Both apps write `true` for a hidden clip and read it back as a
+  restorable clip (`FEAT-027`). A clip keeps its stored frames; only drawing,
+  playback and user exports use the drawn timeline. An SRT saved or exported by the
+  user is drawn, so hidden rows and hidden length are absent; the direct overwrite
+  of an imported SRT runs only with no video loaded. The crash-recovery backup and
+  the package keep stored rows.
   Proof: `FinalierDeletedClipModelTests` covers six layers
   separately because each fails silently on its own — the wire key, a record
   without the key, a deleted clip round trip, the mapped clip, a clip saved

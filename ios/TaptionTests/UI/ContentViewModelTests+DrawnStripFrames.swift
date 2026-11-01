@@ -43,6 +43,85 @@ extension ContentViewModelTests {
         #expect(model.storedStripRow(model.timelineSubtitles[0]) == model.timelineSubtitles[0])
     }
 
+    /// A body pass reads the drawn rows many times. Only a subtitle edit or a clip
+    /// change may project again, and each must show up in the very next read.
+    @Test func theDrawnRowsAreProjectedOnceUntilASubtitleOrClipChanges() {
+        let model = drawnStripModel(clips: [
+            drawnStripClip("a", 0, 60, order: 0),
+            drawnStripClip("gone", 60, 120, order: 1, deleted: true),
+            drawnStripClip("c", 120, 180, order: 2)
+        ])
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 0.5, end: 1.5, text: "kept"),
+            SubtitleSegment(index: 2, start: 4.5, end: 5.5, text: "after")
+        ]
+        let fps = model.canvasVideoState.normalizedFPS
+
+        let first = model.timelineSubtitlesOnDrawnTimeline
+        _ = model.timelineSubtitleFrameIndexOnDrawnTimeline
+        let settled = model.drawnTimelineProjectionCount
+        for _ in 0..<20 {
+            #expect(model.timelineSubtitlesOnDrawnTimeline == first)
+            _ = model.timelineSubtitleFrameIndexOnDrawnTimeline
+            _ = model.timelineSubtitles
+        }
+        #expect(model.drawnTimelineProjectionCount == settled)
+
+        // A subtitle edit is visible in the next read, in both the rows and the index.
+        model.subtitles = [
+            model.subtitles[0],
+            SubtitleSegment(index: 2, start: 4.5, end: 5.5, text: "edited")
+        ]
+        #expect(model.timelineSubtitlesOnDrawnTimeline.contains { $0.text == "edited" })
+        #expect(model.drawnTimelineProjectionCount > settled)
+        let movedStart = SubtitleTimeEditing.signedFrame(
+            for: model.timelineSubtitlesOnDrawnTimeline.first { $0.text == "edited" }!.start,
+            fps: fps
+        )
+        #expect(
+            model.timelineSubtitleFrameIndexOnDrawnTimeline == FrameClockSegmentIndex(
+                subtitles: model.timelineSubtitlesOnDrawnTimeline,
+                fps: fps
+            )
+        )
+
+        // Restoring the clip is a clip change: the row moves back to stored time.
+        model.nleTimelineClips = [
+            drawnStripClip("a", 0, 60, order: 0),
+            drawnStripClip("gone", 60, 120, order: 1),
+            drawnStripClip("c", 120, 180, order: 2)
+        ]
+        let restoredStart = SubtitleTimeEditing.signedFrame(
+            for: model.timelineSubtitlesOnDrawnTimeline.first { $0.text == "edited" }!.start,
+            fps: fps
+        )
+        #expect(restoredStart > movedStart)
+    }
+
+    /// The SRT a person saves or exports is the film they see, so hidden rows and
+    /// the hidden length are gone. The crash-recovery backup restores the document
+    /// and keeps stored rows and times.
+    @Test func theSRTExportIsDrawnAndTheRecoveryBackupIsStored() {
+        let model = drawnStripModel(clips: [
+            drawnStripClip("a", 0, 60, order: 0),
+            drawnStripClip("gone", 60, 120, order: 1, deleted: true),
+            drawnStripClip("c", 120, 180, order: 2)
+        ])
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 0.5, end: 1.5, text: "kept"),
+            SubtitleSegment(index: 2, start: 2.5, end: 3.5, text: "hidden"),
+            SubtitleSegment(index: 3, start: 4.5, end: 5.5, text: "after")
+        ]
+
+        let exported = model.srtExportContent(for: .plain)
+        #expect(exported.contains("hidden") == false)
+        #expect(exported.contains("00:00:02,500 --> 00:00:03,500"))
+
+        let backup = model.srtExportContent(for: .plain, usesStoredTimeline: true)
+        #expect(backup.contains("hidden"))
+        #expect(backup.contains("00:00:04,500 --> 00:00:05,500"))
+    }
+
     /// The rows the strip draws are the stored rows with the hole closed: the row
     /// inside the hidden clip is gone, the one after it moved left, and the
     /// stored list did not move at all.

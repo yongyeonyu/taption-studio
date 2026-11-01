@@ -22,7 +22,35 @@ extension ContentViewModel {
     /// one that crosses the edge is shortened, and every later row moves left with
     /// the footage under it.
     var timelineSubtitlesOnDrawnTimeline: [SubtitleSegment] {
-        nleTimelineDisplay.projectedSubtitles(timelineSubtitles)
+        // Read first: a rebuild here replaces `timelineCache`, which drops the memo.
+        let storedRows = timelineSubtitles
+        let display = nleTimelineDisplay
+        guard display.isCompressed else { return storedRows }
+        if let cached = validDrawnTimelineRowsCache {
+            return cached.rows
+        }
+#if DEBUG
+        drawnTimelineProjectionCount += 1
+#endif
+        let rows = display.projectedSubtitles(storedRows)
+        drawnTimelineRowsCache = DrawnTimelineRowsCache(
+            clipsRevision: nleTimelineClipsRevision,
+            displayFPS: FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS),
+            canvasFPS: canvasVideoState.normalizedFPS,
+            rows: rows,
+            frameIndex: nil
+        )
+        return rows
+    }
+
+    private var validDrawnTimelineRowsCache: DrawnTimelineRowsCache? {
+        guard let cached = drawnTimelineRowsCache,
+              cached.clipsRevision == nleTimelineClipsRevision,
+              cached.displayFPS == FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS),
+              cached.canvasFPS == canvasVideoState.normalizedFPS else {
+            return nil
+        }
+        return cached
     }
 
     /// The playhead as a stored frame, for the gestures that search stored rows.
@@ -54,10 +82,16 @@ extension ContentViewModel {
         guard nleTimelineDisplay.isCompressed else {
             return timelineSubtitleFrameIndex
         }
-        return FrameClockSegmentIndex(
-            subtitles: timelineSubtitlesOnDrawnTimeline,
+        let rows = timelineSubtitlesOnDrawnTimeline
+        if let index = drawnTimelineRowsCache?.frameIndex {
+            return index
+        }
+        let index = FrameClockSegmentIndex(
+            subtitles: rows,
             fps: canvasVideoState.normalizedFPS
         )
+        drawnTimelineRowsCache?.frameIndex = index
+        return index
     }
 
     /// The stored frame a drawn strip frame is asking for.

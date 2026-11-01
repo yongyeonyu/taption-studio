@@ -819,14 +819,12 @@ unless the owner explicitly changes priority. Every new feature must first satis
   and details setters. Anchored strip→stored translation no longer jumps when
   the stored edge is inside a hidden stretch (the old +5 expectation wrote the
   edge inside the hidden clip; it is 125 now).
-- Open from that review (not fixed): while anything is hidden,
-  `timelineDerivedState()` re-projects and sorts every subtitle on each call,
-  and `timelineSubtitlesOnDrawnTimeline` / `timelineSubtitleFrameIndexOnDrawnTimeline`
-  re-project per body pass. Cache the drawn rows, index and extent keyed on the
-  clips revision plus the subtitle revision, then measure with ~1,000 captions
-  and one hidden clip on the iPad. The SRT written to `selectedSrtURL`
-  (`ContentViewModel+Export.swift`) still projects; decide whether that file is
-  an export (projected) or the project's own subtitle store (stored).
+- The drawn rows, their hit-test index and the drawn extent are memoized on the
+  clips revision and the subtitle cache (`DrawnTimelineRowsCache`,
+  `theDrawnRowsAreProjectedOnceUntilASubtitleOrClipChanges`). Still open: measure
+  a body pass with ~1,000 captions and one hidden clip on the iPad. The SRT save
+  and export are drawn (owner decision 2026-11-01); only the crash-recovery backup
+  keeps stored rows.
 - The format half is shipped: `timeline.json` is `finalier.timeline.v2`, a clip
   carries an optional `is_deleted`, and the v1 reader treats the missing key as
   "not deleted"
