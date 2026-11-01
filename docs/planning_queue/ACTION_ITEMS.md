@@ -439,6 +439,24 @@ unless the owner explicitly changes priority. Every new feature must first satis
   segment-editing chapter. Checked on the iPad simulator in a dark and a light
   theme and by 134 Help unit tests; not checked on a physical device or by
   `HelpFocusedPagesUITests`.
+- Current state of the real-parts and audit work: the finger-count badge sits in the
+  trackpad's lower-left corner, so it stays off the special-button column
+  (`535b82b42`). The slide-8 title reads Play / 재생 and the half-speed label reads
+  절반 속도 (`190199f43`, `05c612df6`). `HelpFocusedPagesUITests` excuses only
+  contrast findings on a 1-2 digit label 14 pt or less tall (the segment-chip
+  numbers). Pixel samples of the remaining touch-widget contrast clusters measure
+  7.6:1 to 16:1 (dark theme, light text on dark), so they are not confirmed color
+  failures. Open decisions: whether to excuse those clusters too, and the gates
+  for the English 'Try it' label on page 9 (1.24:1 inside the footer overlap,
+  needs a look by eye).
+- Not yet verified by eye or on a physical device: the segment-chip exception's
+  effect on the chapter gates (ko/en segment and touch-widget runs still fail),
+  light-theme captures of the move-menu and segment pages, and every page on the
+  iPad Pro 12.9 (`00008112-000964980E45401E`). The current source is installed on
+  that iPad as a Debug build (readback `com.taption.studio` 00.03.50 (356), which is
+  the same version string as the candidate but built from post-candidate source)
+  and launched with the touch-widget Help seam. Screenshots from the device are
+  not yet reviewed.
 
 ### FEAT-003 — Native LumaFusion package compatibility
 

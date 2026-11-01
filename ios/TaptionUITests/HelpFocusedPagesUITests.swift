@@ -44,6 +44,7 @@ final class HelpFocusedPagesUITests: XCTestCase {
         let next = app.descendants(matching: .any).matching(identifier: "button.help.guide.next").firstMatch
         var auditIssues: [String] = []
         var dynamicTypeIssues: [String] = []
+        var knownExceptions: [String] = []
         var page = 0
         while true {
             page += 1
@@ -54,7 +55,12 @@ final class HelpFocusedPagesUITests: XCTestCase {
             add(shot)
             try app.performAccessibilityAudit(for: .all.subtracting(.dynamicType)) { issue in
                 let element = issue.element.map { "\($0.identifier) '\($0.label)'" } ?? "-"
-                auditIssues.append("page \(page): \(issue.auditType) \(element) \(issue.compactDescription)")
+                let frame = issue.element.map { "\($0.frame)" } ?? "-"
+                if self.isKnownSegmentChipDigitContrast(issue) {
+                    knownExceptions.append("page \(page): \(element) frame=\(frame)")
+                    return true
+                }
+                auditIssues.append("page \(page): \(issue.auditType) \(element) frame=\(frame) \(issue.compactDescription)")
                 return true
             }
             if page == 1 {
@@ -89,8 +95,25 @@ final class HelpFocusedPagesUITests: XCTestCase {
         dynamic.name = "\(name)-\(language)-dynamic-type"
         dynamic.lifetime = .keepAlways
         add(dynamic)
+        let known = XCTAttachment(string: knownExceptions.isEmpty ? "none" : knownExceptions.joined(separator: "\n"))
+        known.name = "\(name)-\(language)-known-contrast-exceptions"
+        known.lifetime = .keepAlways
+        add(known)
+        print("[help-focused] known_segment_chip_digit_contrast=\(knownExceptions.count)")
         print("[help-focused] dynamic_type_issues=\(dynamicTypeIssues.count)")
         print("[help-focused] chapter=\(name) language=\(language) pages=\(page) audit_issues=\(auditIssues.count)")
         XCTAssertTrue(auditIssues.isEmpty, "\(auditIssues.count) accessibility audit issue(s); see the \(name)-\(language)-audit attachment")
+    }
+
+    /// Known audit limit (HLPTW1029A section 14, decision b): the audit reads the
+    /// background behind the moving segment-chip number as a false background and
+    /// reports contrast on it, while the rendered pixels measure about 14.7:1. Only
+    /// a one-or-two-digit contrast finding that is 14 pt or less tall is excused;
+    /// every other finding still fails the page.
+    @MainActor
+    private func isKnownSegmentChipDigitContrast(_ issue: XCUIAccessibilityAuditIssue) -> Bool {
+        guard issue.auditType.contains(.contrast), let element = issue.element else { return false }
+        let label = element.label
+        return label.count <= 2 && Int(label) != nil && element.frame.height <= 14
     }
 }
