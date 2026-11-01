@@ -49,6 +49,7 @@ extension XCUIApplication {
     func applyTaptionTestDefaults() {
         launchEnvironment["AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT"] = "1"
         launchEnvironment["AISS_APP_CHANNEL"] = "internal"
+        launchEnvironment["AISS_SUPPRESS_CORE_TUTORIAL"] = "1"
         launchArguments.append(contentsOf: ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"])
     }
 }

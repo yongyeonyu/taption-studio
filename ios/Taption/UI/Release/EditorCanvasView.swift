@@ -1302,14 +1302,7 @@ struct EditorCanvasView: View {
                     let origin = root.frame(in: .global).origin
                     let rootFrames: [HelpCoreTutorialAnchor: CGRect] = [
                         HelpCoreTutorialAnchor.clipTimeline: waveformWidgetFrame,
-                        // The bar's icons sit below the widget frame by the window's bottom
-                        // safe-area inset (the bar extends into it), so the spotlight shifts down by that.
-                        HelpCoreTutorialAnchor.bottomMenu: bottomMenuWidgetFrame.map {
-                            $0.offsetBy(dx: 0, dy: UIApplication.shared.connectedScenes
-                                .compactMap { $0 as? UIWindowScene }
-                                .flatMap(\.windows)
-                                .first(where: \.isKeyWindow)?.safeAreaInsets.bottom ?? 0)
-                        },
+                        HelpCoreTutorialAnchor.bottomMenu: bottomMenuWidgetFrame,
                     ]
                         .compactMapValues { $0 }
                         .mapValues { $0.offsetBy(dx: origin.x, dy: origin.y) }

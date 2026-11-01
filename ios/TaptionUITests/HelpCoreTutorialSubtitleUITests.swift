@@ -16,6 +16,8 @@ final class HelpCoreTutorialSubtitleUITests: XCTestCase {
     func testCoreTourWithReferenceSubtitles() throws {
         let app = XCUIApplication()
         let env = ProcessInfo.processInfo.environment
+        // `CORE_TOUR_ORIENTATION=landscape` (`TEST_RUNNER_` prefixed through xcodebuild).
+        XCUIDevice.shared.orientation = env["CORE_TOUR_ORIENTATION"] == "landscape" ? .landscapeLeft : .portrait
         app.launchEnvironment["AISS_APP_CHANNEL"] = "internal"
         app.launchEnvironment["AISS_PRODUCT_SURFACE"] = env["HELP_CAPTURE_SURFACE"] ?? "release"
         app.launchEnvironment["AISS_DEBUG_PREMIUM_OVERRIDE"] = "premium"
@@ -53,6 +55,7 @@ final class HelpCoreTutorialSubtitleUITests: XCTestCase {
             shot.name = String(format: "core-tour-subtitles-%02d", step)
             shot.lifetime = .keepAlways
             add(shot)
+            checkSpotlight(step: step, total: total, app: app, panel: panel)
 
             if step == total { break }
             let next = app.descendants(matching: .any)
@@ -66,5 +69,36 @@ final class HelpCoreTutorialSubtitleUITests: XCTestCase {
         XCTAssertTrue(finish.waitForExistence(timeout: 10), "Finish missing on the last step")
         finish.tap()
         XCTAssertTrue(panel.waitForNonExistence(timeout: 10), "tour did not close after Finish")
+    }
+
+    /// The first and last steps are centered cards. Every other step must have a
+    /// spotlight on screen with the card clear of it, except a target too tall for
+    /// that on a phone, where the overlap is reported rather than hidden.
+    @MainActor
+    private func checkSpotlight(step: Int, total: Int, app: XCUIApplication, panel: XCUIElement) {
+        let probe = app.descendants(matching: .any)
+            .matching(identifier: "probe.help.tutorial.core.target").firstMatch
+        XCTAssertTrue(probe.waitForExistence(timeout: 5), "spotlight probe missing at step \(step)")
+        let values = probe.label.split(separator: "|").compactMap { Double($0) }
+        if step == 1 || step == total {
+            XCTAssertEqual(probe.label, "none", "step \(step) should be a centered card")
+            return
+        }
+        guard values.count == 4 else {
+            XCTFail("step \(step) has no spotlight: \(probe.label)")
+            return
+        }
+        let target = CGRect(x: values[0], y: values[1], width: values[2], height: values[3])
+        let window = app.windows.firstMatch.frame
+        XCTAssertFalse(target.isEmpty, "empty spotlight at step \(step)")
+        XCTAssertTrue(window.insetBy(dx: -1, dy: -1).contains(target), "spotlight leaves the screen at step \(step): \(target)")
+        let overlap = panel.frame.intersection(target)
+        let overlapArea = overlap.isNull ? 0 : overlap.width * overlap.height
+        print("[core-tour] step=\(step) target=\(target) card=\(panel.frame) overlap=\(overlapArea)")
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            XCTAssertEqual(overlapArea, 0, "card covers the spotlight at step \(step)")
+        } else {
+            XCTAssertLessThan(overlapArea, target.width * target.height * 0.5, "card covers most of the spotlight at step \(step)")
+        }
     }
 }

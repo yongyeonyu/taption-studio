@@ -261,6 +261,8 @@ struct ContentView: View {
             return
         }
         guard !usesCompactPhoneHome else { return }
+        // Internal-channel seam: on a fresh install the scrim would block a UI test's first tap.
+        guard HelpScreenshotForceState.value("AISS_SUPPRESS_CORE_TUTORIAL") != "1" else { return }
         if HelpCoreTutorialStore.shouldAutoShow(currentVersion: AppVersion.current) {
             isCoreTutorialPresented = true
         }

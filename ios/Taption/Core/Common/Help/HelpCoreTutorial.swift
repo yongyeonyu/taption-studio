@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// The core editing tour shown on first install or after an update, and replayed
@@ -73,6 +74,85 @@ enum HelpCoreTutorialAnchor: Hashable, Sendable {
     case specialClipTransition
     case specialUndo
     case specialRedo
+}
+
+/// Where the tour's card goes for one step. Pure, so a phone-sized layout is
+/// checked without running the tour. All frames share the overlay's space.
+nonisolated struct HelpCoreTutorialCardLayout: Equatable, Sendable {
+    nonisolated enum Side: Equatable, Sendable {
+        case center, above, below, leading, trailing
+    }
+
+    let side: Side
+    let frame: CGRect
+
+    /// The narrowest card that still reads; a side placement may shrink to this.
+    static let minimumSideWidth: CGFloat = 220
+
+    /// Prefers the side of the target with more room, then the other, then beside
+    /// it. When nothing clears the target, the placement covering the least of it wins.
+    static func place(
+        target: CGRect?,
+        cardSize: CGSize,
+        in container: CGSize,
+        margin: CGFloat,
+        gap: CGFloat
+    ) -> HelpCoreTutorialCardLayout {
+        let centeredX = (container.width - cardSize.width) / 2
+        guard let target else {
+            return HelpCoreTutorialCardLayout(
+                side: .center,
+                frame: CGRect(
+                    x: centeredX,
+                    y: (container.height - cardSize.height) / 2,
+                    width: cardSize.width,
+                    height: cardSize.height
+                )
+            )
+        }
+        let maximumY = max(margin, container.height - cardSize.height - margin)
+        let clampY = { (y: CGFloat) in min(max(y, margin), maximumY) }
+
+        func sized(_ side: Side, _ x: CGFloat, _ y: CGFloat, _ width: CGFloat) -> HelpCoreTutorialCardLayout {
+            HelpCoreTutorialCardLayout(
+                side: side,
+                frame: CGRect(x: x, y: clampY(y), width: width, height: cardSize.height)
+            )
+        }
+        let above = sized(.above, centeredX, target.minY - gap - cardSize.height, cardSize.width)
+        let below = sized(.below, centeredX, target.maxY + gap, cardSize.width)
+        let vertical = target.midY > container.height / 2 ? [above, below] : [below, above]
+
+        var candidates = vertical
+        let leadingWidth = min(cardSize.width, target.minX - gap - margin)
+        if leadingWidth >= minimumSideWidth {
+            candidates.append(sized(
+                .leading,
+                target.minX - gap - leadingWidth,
+                target.midY - cardSize.height / 2,
+                leadingWidth
+            ))
+        }
+        let trailingWidth = min(cardSize.width, container.width - target.maxX - gap - margin)
+        if trailingWidth >= minimumSideWidth {
+            candidates.append(sized(
+                .trailing,
+                target.maxX + gap,
+                target.midY - cardSize.height / 2,
+                trailingWidth
+            ))
+        }
+
+        if let clear = candidates.first(where: { $0.overlapArea(with: target) == 0 }) {
+            return clear
+        }
+        return candidates.min { $0.overlapArea(with: target) < $1.overlapArea(with: target) } ?? vertical[0]
+    }
+
+    func overlapArea(with target: CGRect) -> CGFloat {
+        let overlap = frame.intersection(target)
+        return overlap.isNull ? 0 : overlap.width * overlap.height
+    }
 }
 
 /// Decides when the tour appears. It is shown once per app version: a fresh

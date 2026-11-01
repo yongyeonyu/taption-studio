@@ -72,14 +72,19 @@ struct HelpCoreTutorialOverlay: View {
         GeometryReader { proxy in
             let size = proxy.size
             let target = targetFrame()
+            let layout = cardLayout(target: target, size: size)
             ZStack {
                 spotlight(target: target, size: size)
                 if let target {
-                    arrow(to: target, size: size)
+                    arrow(to: target, layout: layout)
                 }
-                card(target: target, size: size)
+                card(layout: layout)
+                targetProbe(target: target)
             }
             .frame(width: size.width, height: size.height)
+            // The video stage's tap and pan live on the window, above every SwiftUI
+            // control, so a card over the video lost its taps without this.
+            .background(VideoSurfaceControlExclusion())
         }
         .ignoresSafeArea()
     }
@@ -105,34 +110,42 @@ struct HelpCoreTutorialOverlay: View {
         .fill(Color.black.opacity(TaptionDesignMetrics.markerPopupScrimOpacity), style: FillStyle(eoFill: true))
     }
 
-    private func arrow(to target: CGRect, size: CGSize) -> some View {
-        let cardAbove = target.midY > size.height / 2
-        let centerY = cardCenterY(target: target, size: size, cardAbove: cardAbove)
-        let headX = target.midX
-        let tailX = min(max(headX, cardMinX(size) + edgeMargin), cardMaxX(size) - edgeMargin)
+    private func arrow(to target: CGRect, layout: HelpCoreTutorialCardLayout) -> some View {
         // The tip lands just inside the spotlight so the arrow visibly reaches the control.
-        let tipInset = min(target.height * 0.3, 16)
-        let head = CGPoint(
-            x: headX,
-            y: cardAbove ? target.minY + tipInset : target.maxY - tipInset
-        )
-        let tail = CGPoint(
-            x: tailX,
-            y: cardAbove
-                ? centerY + cardHeight / 2 + 6
-                : centerY - cardHeight / 2 - 6
-        )
+        let tipInset = min(min(target.width, target.height) * 0.3, 16)
+        let card = layout.frame
+        let head: CGPoint
+        let tail: CGPoint
+        switch layout.side {
+        case .leading:
+            head = CGPoint(x: target.minX + tipInset, y: target.midY)
+            tail = CGPoint(x: card.maxX + 6, y: min(max(target.midY, card.minY), card.maxY))
+        case .trailing:
+            head = CGPoint(x: target.maxX - tipInset, y: target.midY)
+            tail = CGPoint(x: card.minX - 6, y: min(max(target.midY, card.minY), card.maxY))
+        case .above, .center:
+            head = CGPoint(x: target.midX, y: target.minY + tipInset)
+            tail = CGPoint(x: min(max(target.midX, card.minX + edgeMargin), card.maxX - edgeMargin), y: card.maxY + 6)
+        case .below:
+            head = CGPoint(x: target.midX, y: target.maxY - tipInset)
+            tail = CGPoint(x: min(max(target.midX, card.minX + edgeMargin), card.maxX - edgeMargin), y: card.minY - 6)
+        }
         // The arrowhead points from the card toward the target.
-        let direction: CGFloat = cardAbove ? 1 : -1
+        let angle = atan2(head.y - tail.y, head.x - tail.x)
+        let barb = { (offset: CGFloat) in
+            CGPoint(x: head.x - 11 * cos(angle + offset), y: head.y - 11 * sin(angle + offset))
+        }
         return Path { path in
             path.move(to: tail)
             path.addQuadCurve(
                 to: head,
-                control: CGPoint(x: tail.x, y: (tail.y + head.y) / 2)
+                control: layout.side == .leading || layout.side == .trailing
+                    ? CGPoint(x: (tail.x + head.x) / 2, y: tail.y)
+                    : CGPoint(x: tail.x, y: (tail.y + head.y) / 2)
             )
-            path.move(to: CGPoint(x: head.x - 7, y: head.y - 9 * direction))
+            path.move(to: barb(0.66))
             path.addLine(to: head)
-            path.addLine(to: CGPoint(x: head.x + 7, y: head.y - 9 * direction))
+            path.addLine(to: barb(-0.66))
         }
         .stroke(
             palette.accentPrimary,
@@ -140,11 +153,23 @@ struct HelpCoreTutorialOverlay: View {
         )
     }
 
-    private func card(target: CGRect?, size: CGSize) -> some View {
-        let cardAbove = target.map { $0.midY > size.height / 2 } ?? false
-        let centerY = target.map { cardCenterY(target: $0, size: size, cardAbove: cardAbove) }
-            ?? size.height / 2
-        return VStack(alignment: .leading, spacing: TaptionDesignMetrics.standardSpacing) {
+    /// Automation-only: the spotlight is drawn, so a UI test reads its frame here.
+    @ViewBuilder
+    private func targetProbe(target: CGRect?) -> some View {
+        if ProcessInfo.processInfo.environment["AISS_ENABLE_KEYBOARD_HIDE_DEBUG"] == "1" {
+            let label: String = target.map {
+                String(format: "%.1f|%.1f|%.1f|%.1f", locale: Locale(identifier: "en_US_POSIX"), $0.minX, $0.minY, $0.width, $0.height)
+            } ?? "none"
+            Color.clear
+                .frame(width: 1, height: 1)
+                .accessibilityElement()
+                .accessibilityIdentifier("probe.help.tutorial.core.target")
+                .accessibilityLabel(Text(verbatim: label))
+        }
+    }
+
+    private func card(layout: HelpCoreTutorialCardLayout) -> some View {
+        VStack(alignment: .leading, spacing: TaptionDesignMetrics.standardSpacing) {
             Text(appUILocalization.text(key: "help.tutorial.core.stepCount", source: "")
                 .replacingOccurrences(of: "{current}", with: "\(index + 1)")
                 .replacingOccurrences(of: "{total}", with: "\(steps.count)"))
@@ -182,43 +207,29 @@ struct HelpCoreTutorialOverlay: View {
             }
         }
         .padding(TaptionPopupMetrics.contentPadding)
-        .frame(width: cardWidth(size), alignment: .leading)
+        .frame(width: layout.frame.width, alignment: .leading)
         .background(palette.popupBackground)
         .taptionSoftControlChrome(border: palette.border)
-        .background {
-            GeometryReader { card in
-                Color.clear
-                    .onChange(of: card.size.height) { _, height in
-                        cardHeight = height
-                    }
-            }
+        .onGeometryChange(for: CGFloat.self, of: \.size.height) { height in
+            cardHeight = height
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("panel.help.tutorial.core")
-        .position(x: size.width / 2, y: centerY)
+        .position(x: layout.frame.midX, y: layout.frame.midY)
     }
 
     private func cardWidth(_ size: CGSize) -> CGFloat {
         min(size.width - edgeMargin * 2, 360)
     }
 
-    private func cardMinX(_ size: CGSize) -> CGFloat {
-        (size.width - cardWidth(size)) / 2
-    }
-
-    private func cardMaxX(_ size: CGSize) -> CGFloat {
-        cardMinX(size) + cardWidth(size)
-    }
-
-    /// Places the card on the side of the target with more room, clear of the arrow.
-    private func cardCenterY(target: CGRect, size: CGSize, cardAbove: Bool) -> CGFloat {
-        let halfHeight = cardHeight / 2
-        if cardAbove {
-            let y = target.minY - spotlightInset - arrowLength - halfHeight
-            return max(y, halfHeight + edgeMargin)
-        }
-        let y = target.maxY + spotlightInset + arrowLength + halfHeight
-        return min(y, size.height - halfHeight - edgeMargin)
+    private func cardLayout(target: CGRect?, size: CGSize) -> HelpCoreTutorialCardLayout {
+        HelpCoreTutorialCardLayout.place(
+            target: target,
+            cardSize: CGSize(width: cardWidth(size), height: cardHeight),
+            in: size,
+            margin: edgeMargin,
+            gap: spotlightInset + arrowLength
+        )
     }
 
     private func textButton(
