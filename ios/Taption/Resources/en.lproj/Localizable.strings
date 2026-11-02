@@ -2404,6 +2404,24 @@
 "help.practice.clipReorder.point" = "Tap the reorder button on the special buttons, then drag a clip.";
 "help.practice.clipTransition.what" = "Add a transition between clips.";
 "help.practice.clipTransition.point" = "Select a clip, then tap the transition button on the special buttons.";
+"help.welcome.name" = "FINALiER";
+"help.welcome.value" = "Cut video and subtitles frame by frame, with one hand on the touch widget.";
+"help.welcome.sample" = "Learn on a sample (2 minutes)";
+"help.welcome.own" = "Start with my video";
+"help.practice.firstRunFinished" = "That is the core. Every other touch widget function is in Help, chapter by chapter. The sample closes without saving.";
+"help.practice.resume" = "Resume";
+"help.practice.restart" = "Start over";
+"help.practice.chapterProgress.accessibility" = "{done} of {total} done";
+"help.tour.chapter.start" = "Start";
+"help.tour.chapter.navigation" = "Navigation";
+"help.tour.chapter.zoom" = "Zoom";
+"help.tour.chapter.cutting" = "Cutting";
+"help.tour.chapter.history" = "Undo and alignment";
+"help.tour.chapter.tools" = "Playback and tools";
+"help.tour.chapter.selection" = "Selection";
+"help.tour.chapter.keyboard" = "Keyboard";
+"help.tour.chapter.timeline" = "Timeline";
+"help.tour.chapter.finish" = "Finish";
 
 /* Screen: home */
 "editorHomeMenuTitle" = "Home";

@@ -16,9 +16,18 @@ struct HelpPracticeOverlay: View {
     /// The steps to walk, before this device's availability filter. Help's chapters pass
     /// `HelpTourCatalog.practice`; the first start passes `HelpTourCatalog.firstRun`.
     var steps: [HelpTourStep] = HelpTourCatalog.practice
+    /// Steps already done in an earlier session: the card opens at the first step not in
+    /// this set (or at the first step again when every step is done).
+    var completedStepIDs: Set<String> = []
+    /// The first start's finish card points to Help for the rest; a chapter's says the
+    /// chapter is done.
+    var isFirstRun = false
+    /// Called with the step id when its check passed, and never on Skip.
+    var onStepComplete: (String) -> Void = { _ in }
     let onFinish: () -> Void
 
     @State private var index = 0
+    @State private var didPositionAtResume = false
     @State private var start: HelpPracticeObservation?
     @State private var didComplete = false
     @State private var isFinished = false
@@ -95,6 +104,11 @@ struct HelpPracticeOverlay: View {
             ))
         }
         .ignoresSafeArea()
+        .onAppear {
+            guard !didPositionAtResume else { return }
+            didPositionAtResume = true
+            index = HelpTourProgressStore.firstIncompleteIndex(in: availableSteps, completed: completedStepIDs)
+        }
         .task(id: index) { await watch() }
         .task(id: wrongActionPulse) {
             guard wrongActionPulse > 0 else { return }
@@ -119,7 +133,8 @@ struct HelpPracticeOverlay: View {
     private var card: some View {
         VStack(alignment: .leading, spacing: 8) {
             if isFinished || availableSteps.isEmpty {
-                Text(text("help.practice.finished"))
+                Text(text(isFirstRun ? "help.practice.firstRunFinished" : "help.practice.finished"))
+                    .accessibilityIdentifier("label.help.practice.finished")
                     .font(.system(size: bodySize, weight: .semibold))
                     .foregroundStyle(palette.primaryText)
                     .fixedSize(horizontal: false, vertical: true)
@@ -257,6 +272,7 @@ struct HelpPracticeOverlay: View {
             let now = model.helpPracticeObservation(isKeyboardVisible: isKeyboardVisible)
             if step.isComplete(from: start, to: now, lastGesture: lastGesture?.kind) {
                 didComplete = true
+                onStepComplete(step.id)
                 try? await Task.sleep(for: .milliseconds(1_100))
                 guard !Task.isCancelled else { return }
                 advance()
@@ -302,7 +318,7 @@ struct HelpPracticeOverlay: View {
         guard let finished = recorder.touchEnded(id: id, at: point, time: time) else { return }
         let result = HelpGesturePracticeClassifier.classify(finished, now: finished.endTime ?? time, previous: previousTap)
         previousTap = HelpGesturePracticeClassifier.previousTap(after: finished, result: result)
-        noteGesture(result)
+        if let result { noteGesture(result) }
     }
 
     private func cancelled() {

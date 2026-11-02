@@ -278,8 +278,9 @@ extension ContentViewModel {
     /// below; a successful auto-create logs one bounded
     /// `home_exit_project_auto_created` row.
     func savePendingProjectAndExitEditorSession() {
+        // The Help tutorial's sample is never minted into a project, however Home is reached.
         let decision = Self.editorHomeExitSaveDecision(
-            isVideoLoaded: isVideoLoaded,
+            isVideoLoaded: isVideoLoaded && !isHelpPracticeSession,
             hasSavedProject: loadedAISSProjectURL != nil
         )
         guard decision != .exitWithoutSave else {

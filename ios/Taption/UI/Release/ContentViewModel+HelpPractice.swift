@@ -4,14 +4,26 @@ import Foundation
 /// the settings its long presses change, and an exit that saves nothing. Sequencing and
 /// the card belong to `HelpPracticeOverlay`.
 extension ContentViewModel {
+    /// The open media is the tutorial's sample copy. Recent history, autosave backups and
+    /// the Home-exit project save consult this so the sample leaves no record behind. It
+    /// is a path check, not a flag, so it needs no state and cannot go stale.
+    var isHelpPracticeSession: Bool {
+        HelpPracticeSampleLocation.contains(selectedVideoURL)
+            || HelpPracticeSampleLocation.contains(activeSRTSaveURL)
+    }
+
     /// Opens a fresh copy, so nothing the reader does reaches the bundle or a project.
+    /// Returns false, and leaves the editor as it was, when the sample cannot be staged;
+    /// the status line says so.
     func openHelpPracticeSample() -> Bool {
         guard let video = HelpTutorialSampleMedia.bundledVideoURL(),
               let subtitles = HelpTutorialSampleMedia.bundledReferenceSubtitleURL() else {
+            statusMessage = AppUIStrings.srtLoadFailed(
+                "\(HelpTutorialSampleMedia.videoResourceName).\(HelpTutorialSampleMedia.videoExtension)"
+            )
             return false
         }
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("HelpPractice", isDirectory: true)
+        let directory = HelpPracticeSampleLocation.directory()
         do {
             if FileManager.default.fileExists(atPath: directory.path) {
                 try FileManager.default.removeItem(at: directory)
@@ -23,6 +35,7 @@ extension ContentViewModel {
             handleImportedFiles(copies)
             return true
         } catch {
+            statusMessage = AppUIStrings.srtLoadFailed(error.localizedDescription)
             return false
         }
     }
@@ -77,10 +90,13 @@ extension ContentViewModel {
         )
     }
 
-    /// Leaves without saving: the sample is not the reader's project.
+    /// Leaves without saving: the sample is not the reader's project. The exit's
+    /// autosave flush and recent-history record are refused by `isHelpPracticeSession`
+    /// while the sample is still the open media, so the copy is deleted only afterwards.
     func endHelpPractice(restoring settings: EditorInterfaceSettings, searchMode: PlaybackSearchMode) {
         TimelinePlayheadKnobModeStore.shared.setPlaybackSearchMode(searchMode)
         applyEditorInterfaceSettings(settings)
         exitEditorSession()
+        try? FileManager.default.removeItem(at: HelpPracticeSampleLocation.directory())
     }
 }

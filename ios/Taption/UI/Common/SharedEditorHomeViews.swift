@@ -401,6 +401,8 @@ struct ProjectBrowserView: View {
     let entries: [RecentProjectEntry]
     let onOpenProject: (RecentProjectEntry) -> Void
     let onOpenProjectFromFiles: () -> Void
+    /// The empty state's one way in: the sample tutorial (HLPLND1103).
+    var onStartTutorial: (() -> Void)? = nil
     let onDeleteProject: (RecentProjectEntry, ProjectOperationTrace) -> Void
     var onDeleteProjects: ([RecentProjectEntry], ProjectOperationTrace) -> Void = { _, _ in }
     var isDeletingProjects = false
@@ -586,6 +588,21 @@ struct ProjectBrowserView: View {
     }
 
     private var emptyState: some View {
+        VStack(alignment: .leading, spacing: TaptionPopupMetrics.rowSpacing) {
+            emptyStateMessage
+            if let onStartTutorial {
+                TaptionPopupCommandRow(
+                    title: appUILocalization.text(key: "help.practice.start", source: ""),
+                    systemImage: "hand.draw",
+                    action: onStartTutorial
+                )
+                .accessibilityIdentifier("button.project_browser.start_tutorial")
+                .disabled(isSelectingProjects || isDeletingProjects)
+            }
+        }
+    }
+
+    private var emptyStateMessage: some View {
         HStack(alignment: .center, spacing: TaptionDesignMetrics.standardSpacing) {
             Image(systemName: "tray")
                 .font(.system(

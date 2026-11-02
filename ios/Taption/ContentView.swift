@@ -28,6 +28,10 @@ struct ContentView: View {
     @State private var isCoreTutorialPresented = false
     @State private var isHelpPracticePresented = false
     @State private var isHelpPracticeWaitingForHome = false
+    @State private var isHelpWelcomePresented = false
+    /// What the coach walks: the first start's six, or one Help chapter.
+    @State private var helpPracticeSteps: [HelpTourStep] = HelpTourCatalog.practice
+    @State private var helpPracticeIsFirstRun = false
     @State private var helpPracticeRestore: (settings: EditorInterfaceSettings, searchMode: PlaybackSearchMode)?
     @State private var tutorialAnchors: [HelpCoreTutorialAnchor: CGRect] = [:]
     @State private var didForceHelpPresentation = false
@@ -258,7 +262,9 @@ struct ContentView: View {
 
     /// A project in progress goes through the normal exit, which saves it, before the
     /// sample opens; the practice itself saves nothing.
-    private func beginHelpPractice() {
+    private func beginHelpPractice(steps: [HelpTourStep], isFirstRun: Bool) {
+        helpPracticeSteps = steps
+        helpPracticeIsFirstRun = isFirstRun
         if model.isHomeScreen {
             openHelpPractice()
         } else {
@@ -267,28 +273,57 @@ struct ContentView: View {
         }
     }
 
-    /// The second half of the first start, after the feature tour, and only from Home:
-    /// a first run must never close a project to teach. A tour finished inside a project
-    /// leaves this for the next return to Home.
-    private func startHelpPracticeIfFirstRun(tourFinished: Bool = false) {
-        guard !model.previewMode, isLaunchSplashComplete, !isHelpScreenshotCaptureRequested,
-              model.isHomeScreen, !isCoreTutorialPresented, !isHelpPracticePresented,
-              HelpScreenshotForceState.value("AISS_SUPPRESS_CORE_TUTORIAL") != "1",
-              tourFinished || !HelpCoreTutorialStore.shouldAutoShow(currentVersion: AppVersion.current),
-              HelpPracticeStore.shouldAutoStart() else {
-            return
-        }
-        openHelpPractice()
-    }
-
-    private func openHelpPractice() {
+    /// Opens the sample under the coach. Returns whether it opened; a failed open leaves
+    /// Home as it was and the model's status line says why.
+    @discardableResult
+    private func openHelpPractice() -> Bool {
         isHelpPracticeWaitingForHome = false
-        HelpPracticeStore.markSeen()
-        helpPracticeRestore = (
+        let restore = (
             model.editorInterfaceSettings,
             TimelinePlayheadKnobModeStore.shared.playbackSearchMode
         )
-        isHelpPracticePresented = model.openHelpPracticeSample()
+        guard model.openHelpPracticeSample() else { return false }
+        helpPracticeRestore = restore
+        isHelpPracticePresented = true
+        return true
+    }
+
+    private var helpFirstStartContext: HelpFirstStartPolicy.Context {
+        HelpFirstStartPolicy.Context(
+            isSplashComplete: isLaunchSplashComplete,
+            isPreview: model.previewMode,
+            isCaptureRequested: isHelpScreenshotCaptureRequested,
+            isSuppressedForAutomation: HelpScreenshotForceState.value("AISS_SUPPRESS_CORE_TUTORIAL") == "1",
+            forcesTour: HelpScreenshotForceState.value("AISS_FORCE_CORE_TUTORIAL") == "1",
+            isHomeScreen: model.isHomeScreen,
+            hasSeenPractice: !HelpPracticeStore.shouldAutoStart(),
+            isWelcomePresented: isHelpWelcomePresented,
+            isPracticePresented: isHelpPracticePresented,
+            isTourPresented: isCoreTutorialPresented
+        )
+    }
+
+    /// The first start: splash, then the welcome, from Home only and the same on iPhone.
+    /// `HelpFirstStartPolicy` decides; this only presents.
+    private func presentFirstStartIfNeeded() {
+        switch HelpFirstStartPolicy.decision(helpFirstStartContext) {
+        case .none: break
+        case .showWelcome: isHelpWelcomePresented = true
+        case .showTour: isCoreTutorialPresented = true
+        }
+    }
+
+    private func chooseFirstStart(_ choice: HelpFirstStartPolicy.Choice) {
+        var didOpenSample = false
+        if choice == .learnOnSample {
+            helpPracticeSteps = HelpTourCatalog.firstRun
+            helpPracticeIsFirstRun = true
+            didOpenSample = openHelpPractice()
+        }
+        if HelpFirstStartPolicy.marksSeen(after: choice, didOpenSample: didOpenSample) {
+            HelpPracticeStore.markSeen()
+        }
+        isHelpWelcomePresented = false
     }
 
     private func endHelpPractice() {
@@ -296,26 +331,6 @@ struct ContentView: View {
         guard let restore = helpPracticeRestore else { return }
         helpPracticeRestore = nil
         model.endHelpPractice(restoring: restore.settings, searchMode: restore.searchMode)
-    }
-
-    /// The automatic tour waits until the launch splash is gone and the editor, not
-    /// the phone home screen, is on screen: its anchors exist only in the editor.
-    /// Preview and Help-capture launches skip the splash, so they count as ready.
-    private func presentCoreTutorialIfEditorReady() {
-        guard model.previewMode || isLaunchSplashComplete || isHelpScreenshotCaptureRequested else {
-            return
-        }
-        guard !usesCompactPhoneHome else {
-            startHelpPracticeIfFirstRun()
-            return
-        }
-        // Internal-channel seam: on a fresh install the scrim would block a UI test's first tap.
-        guard HelpScreenshotForceState.value("AISS_SUPPRESS_CORE_TUTORIAL") != "1" else { return }
-        if HelpCoreTutorialStore.shouldAutoShow(currentVersion: AppVersion.current) {
-            isCoreTutorialPresented = true
-        } else {
-            startHelpPracticeIfFirstRun()
-        }
     }
 
     @ViewBuilder
@@ -365,9 +380,12 @@ struct ContentView: View {
                 isHelpPresented = false
                 isCoreTutorialPresented = true
             },
-            onOpenPractice: {
+            onOpenPractice: { chapter in
                 isHelpPresented = false
-                beginHelpPractice()
+                beginHelpPractice(
+                    steps: HelpTourCatalog.practice.filter { $0.chapter == chapter },
+                    isFirstRun: false
+                )
             }
         ) {
             isHelpPresented = false
@@ -465,6 +483,11 @@ struct ContentView: View {
             onOpenProjectFromFiles: {
                 guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.presentProjectFilePicker()
+            },
+            onStartTutorial: {
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
+                model.dismissProjectBrowser()
+                beginHelpPractice(steps: HelpTourCatalog.firstRun, isFirstRun: true)
             },
             onDeleteProject: { entry, trace in
                 model.deleteProjectBrowserEntry(entry, trace: trace)
@@ -812,7 +835,6 @@ struct ContentView: View {
                         HelpCoreTutorialOverlay(anchors: tutorialAnchors) {
                             HelpCoreTutorialStore.markSeen(currentVersion: AppVersion.current)
                             isCoreTutorialPresented = false
-                            startHelpPracticeIfFirstRun(tourFinished: true)
                         }
                         .environment(\.editorInterfaceSettings, model.editorInterfaceSettings)
                         .environment(
@@ -823,12 +845,33 @@ struct ContentView: View {
                 }
                 .overlay {
                     if isHelpPracticePresented {
-                        HelpPracticeOverlay(model: model, anchors: tutorialAnchors, onFinish: endHelpPractice)
-                            .environment(\.editorInterfaceSettings, model.editorInterfaceSettings)
-                            .environment(
-                                \.colorScheme,
-                                model.editorInterfaceSettings.whiteModeEnabled ? .light : .dark
-                            )
+                        HelpPracticeOverlay(
+                            model: model,
+                            anchors: tutorialAnchors,
+                            steps: helpPracticeSteps,
+                            completedStepIDs: HelpTourProgressStore.completedStepIDs(),
+                            isFirstRun: helpPracticeIsFirstRun,
+                            onStepComplete: { _ = HelpTourProgressStore.markCompleted($0) },
+                            onFinish: endHelpPractice
+                        )
+                        .environment(\.editorInterfaceSettings, model.editorInterfaceSettings)
+                        .environment(
+                            \.colorScheme,
+                            model.editorInterfaceSettings.whiteModeEnabled ? .light : .dark
+                        )
+                    }
+                }
+                .overlay {
+                    if isHelpWelcomePresented {
+                        HelpWelcomeView(
+                            onLearnOnSample: { chooseFirstStart(.learnOnSample) },
+                            onStartWithOwnVideo: { chooseFirstStart(.startWithOwnVideo) }
+                        )
+                        .environment(\.editorInterfaceSettings, model.editorInterfaceSettings)
+                        .environment(
+                            \.colorScheme,
+                            model.editorInterfaceSettings.whiteModeEnabled ? .light : .dark
+                        )
                     }
                 }
                 .onChange(of: model.isHomeScreen) { _, isHome in
@@ -836,15 +879,14 @@ struct ContentView: View {
                     if isHelpPracticeWaitingForHome {
                         openHelpPractice()
                     } else {
-                        startHelpPracticeIfFirstRun()
+                        presentFirstStartIfNeeded()
                     }
                 }
                 .onPreferenceChange(HelpCoreTutorialAnchorKey.self) { anchors in
                     tutorialAnchors = anchors
                 }
-                .onAppear(perform: presentCoreTutorialIfEditorReady)
-                .onChange(of: isLaunchSplashComplete) { _, _ in presentCoreTutorialIfEditorReady() }
-                .onChange(of: usesCompactPhoneHome) { _, _ in presentCoreTutorialIfEditorReady() }
+                .onAppear(perform: presentFirstStartIfNeeded)
+                .onChange(of: isLaunchSplashComplete) { _, _ in presentFirstStartIfNeeded() }
                 .fileExporter(
                     isPresented: $model.isSRTExportPresented,
                     // Format the whole SRT only while the exporter is up; this

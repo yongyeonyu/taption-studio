@@ -66,16 +66,46 @@ Help, keyboard, project browser, popups, proofreading, find/replace, theme and t
   `HelpPracticeStore`; its steps and their completion checks (the recognised gesture plus
   a real change in the editor) are `HelpTourCatalog.practice`.
   `Components/Help/HelpPracticeOverlay.swift` owns the card and the read-only
-  touch watch. `ContentViewModel+HelpPractice.swift` owns the throwaway sample copy, the
-  observation, the unsaved exit and keeping the sample out of recent projects.
-  `ContentView.swift` only presents it. Help's touch widget tab opens this; the gesture
-  pages below are not reachable from the home. Each step's card loops its gesture spec
-  (`previewSpecID`) with a hand through `HelpGestureLoopThumbnail`, and the last card
-  points to Help for shortcuts.
-- First start: the feature tour, then the hands-on tutorial. `HelpPracticeStore` gates the
-  tutorial once per install (`help.practice.seen`), not per version, because it opens the
-  sample. It starts only from Home, so a tour finished inside a project leaves it for the
-  next return to Home. Help's Get Started tab replays the tour alone.
+  touch watch; it takes the step list (`steps:`), the ids already done
+  (`completedStepIDs:`, so it opens at the first step left, or at the first step again
+  when the chapter is complete) and reports each passed check through `onStepComplete`,
+  never a Skip. `ContentViewModel+HelpPractice.swift` owns the throwaway sample copy, the
+  observation and the unsaved exit. `ContentView.swift` only presents it. Each step's
+  card loops its gesture spec (`previewSpecID`) with a hand through
+  `HelpGestureLoopThumbnail`; a chapter's last card says the chapter is done, the first
+  start's (`isFirstRun`) that the rest lives in Help.
+- Sample isolation (`HLPLND1103`, lane L): `HelpPracticeSampleLocation`
+  (`Core/Common/Help/HelpPracticeTutorial.swift`) owns the `HelpPractice` temp
+  directory and the one path test, and `ContentViewModel.isHelpPracticeSession` is that
+  test over the open video and subtitle. `RecentProjectStore.recordMediaSession`,
+  `recordRecentMediaSessionIfPossible`, `performAutosaveBackup` and the Home-exit save
+  decision consult it, so the sample leaves no recent entry, autosave backup or project
+  however the editor is left; `endHelpPractice` deletes the copy after the exit. Proof:
+  `HelpFirstStartTests/theSampleMediaSessionIsNotRecordedAsRecent()`.
+- Progress (`HLPLND1103`, lane L): `Core/Common/Help/HelpTourProgressStore.swift` keeps
+  the set of completed practice step ids per install (`help.tour.completedStepIDs`,
+  injectable defaults, unknown ids dropped) and derives Help's chapter rows
+  (`HelpTourChapterProgress`: chapter, steps, done count, `isComplete`) in
+  `HelpTourChapter` order over the device's available steps, plus the Resume chapter and
+  the resume index. Proof: `HelpFirstStartTests`.
+- First start (`HLPLND1103`, lane L; replaces the 2026-11-02 "tour then tutorial"
+  decision): splash, then one welcome screen
+  (`Components/Help/HelpWelcomeView.swift`: the product name, one line of value,
+  `button.help.welcome.sample` and `button.help.welcome.own`, no legal text), then the six
+  `HelpTourCatalog.firstRun` do-steps over the sample, then the finish card pointing to
+  Help. The pure `Core/Common/Help/HelpFirstStartPolicy.swift` decides from the splash,
+  Home, `help.practice.seen`, the presented overlays and the automation seams:
+  `AISS_SUPPRESS_CORE_TUTORIAL=1` suppresses every automatic presentation,
+  `AISS_FORCE_CORE_TUTORIAL=1` (internal channel) shows the tell tour for capture runs.
+  The welcome shows from Home only and the same on iPhone's compact home; it counts as
+  seen on "Start with my video" at once and on "Learn on a sample" only once the sample
+  opened (a failed open sets the status line and leaves Home as it was). The 17-step tell
+  tour never auto-shows; Help's Get Started tab replays it. Existing installs with
+  `help.practice.seen` never see the welcome. Proof: `HelpFirstStartTests`,
+  `HelpPracticeUITests/testAFirstStartGoesFromWelcomeToTheFirstRunSteps()`.
+- Empty project browser: `ProjectBrowserView`'s "No projects yet" state offers one
+  command row (`button.project_browser.start_tutorial`, copy `help.practice.start`) that
+  closes the browser and starts the first-run steps on the sample.
 - Help is a popup: `ContentView.swift` presents it as a form sheet on iPad and a
   medium/large sheet on iPhone, with a full-window `VideoSurfaceControlExclusion`
   beneath so the dimmed area cannot reach the editor's window gestures. The focused home
@@ -94,7 +124,11 @@ Help, keyboard, project browser, popups, proofreading, find/replace, theme and t
   and version notes. `Core/Common/Help/HelpFocusedCatalog.swift` owns the page
   list (data only: gesture spec ids and reused guide step ids);
   `UI/Release/Components/Help/HelpFocusedView.swift` owns chapter/page
-  selection. The linear guide, tutorial and topic reference below stay in the
+  selection. Its touch-widget home tab is the hands-on chapter checklist: one row per
+  `HelpTourChapter` with practice steps on this device (`button.help.chapter.<id>`,
+  name, `n/m`, completed state) that starts or resumes that chapter through
+  `onOpenPractice(chapter)`, plus Resume and Start over for the whole set once anything
+  is done. The linear guide, tutorial and topic reference below stay in the
   bundle but are not shown. Segment pages draw `HelpSegmentScene` (a
   `HelpGestureScene` case, data in `HelpSegmentSpecCatalog`) through the
   gesture player when a spec exists, else the step's capture.

@@ -17,9 +17,10 @@ final class HelpPracticeUITests: XCTestCase {
         add(shot)
     }
 
-    /// A first start shows the feature tour, then goes on to the touch widget tutorial.
+    /// A first start shows the welcome after the splash; "Learn on a sample" opens the
+    /// six first-run steps over the sample, with no feature tour in between.
     @MainActor
-    func testAFirstStartGoesFromTheTourToTheTutorial() throws {
+    func testAFirstStartGoesFromWelcomeToTheFirstRunSteps() throws {
         let app = XCUIApplication()
         app.launchEnvironment["AISS_APP_CHANNEL"] = "internal"
         app.launchEnvironment["AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT"] = "1"
@@ -32,11 +33,18 @@ final class HelpPracticeUITests: XCTestCase {
         app.launch()
         app.setValue(false, forKey: "idleAnimationWaitEnabled")
         defer { app.terminate() }
-        let skip = element("button.help.tutorial.core.skip", in: app)
-        XCTAssertTrue(skip.waitForExistence(timeout: 45), "the feature tour did not come first")
+        let sample = element("button.help.welcome.sample", in: app)
+        XCTAssertTrue(sample.waitForExistence(timeout: 45), "the welcome did not come first")
+        XCTAssertTrue(element("button.help.welcome.own", in: app).exists, "the own-video way on is missing")
+        XCTAssertFalse(element("button.help.tutorial.core.skip", in: app).exists, "the feature tour must not auto-show")
         XCTAssertFalse(element("label.help.practice.progress", in: app).exists)
-        skip.tap()
-        XCTAssertTrue(element("label.help.practice.progress", in: app).waitForExistence(timeout: 30), "the tutorial did not follow the tour")
+        attach("welcome", app)
+        sample.tap()
+        let progress = element("label.help.practice.progress", in: app)
+        XCTAssertTrue(progress.waitForExistence(timeout: 30), "the first-run steps did not follow the welcome")
+        XCTAssertFalse(element("screen.help.welcome", in: app).exists, "the welcome stayed over the sample")
+        // Six first-run steps on a software keyboard; five when a hardware keyboard is attached.
+        XCTAssertTrue(progress.label.contains("6") || progress.label.contains("5"), "unexpected total: \(progress.label)")
         for step in 0..<3 {
             RunLoop.current.run(until: Date().addingTimeInterval(1.1))
             attach("practice-first-run-\(step)", app)
@@ -94,8 +102,9 @@ final class HelpPracticeUITests: XCTestCase {
         let tab = element("button.help.home.tab.touchpad", in: app)
         XCTAssertTrue(tab.waitForExistence(timeout: 30), "touch widget tab missing")
         tab.tap()
-        let start = element("button.help.home.action.help.practice.start", in: app)
-        XCTAssertTrue(start.waitForExistence(timeout: 5), "practice entry missing")
+        // The chapter checklist: Navigation starts with the scrub step, then slow search.
+        let start = element("button.help.chapter.navigation", in: app)
+        XCTAssertTrue(start.waitForExistence(timeout: 5), "navigation chapter row missing")
         attach("practice-entry", app)
         start.tap()
 
