@@ -399,9 +399,14 @@ unless the owner explicitly changes priority. Every new feature must first satis
   accepted. Open: the iPad bottom-menu playback-menu move and the lasso special button
   still exist in code although the owner recalls removing them; decide. Keyboard steps
   read the software keyboard, so a hardware keyboard must skip them.
-- Remaining: physical iPad and iPhone review of every page, the tour and try it
-  by hand, including `split-comparison` scrolling and light-theme move
-  menu and segment pages, and a VoiceOver pass. Measure the cost of `tutorialAnchors`
+- Owner decisions 2026-11-02, in source after 00.03.53 (359) and not yet on a candidate:
+  a first start runs the feature tour, then the tutorial; each step card previews its
+  gesture with a hand; the last card points to Help for shortcuts; Help is a popup and
+  shows the privacy policy and open source notices again.
+- Open from 359 on the iPad: `HelpPracticeUITests` did not advance at step 2 and XCUITest
+  waited about 60 s for idle each time. Collect the device log before judging the cause.
+- Remaining: physical iPad and iPhone pass of the first start, all 16 tutorial steps and
+  the Help popup by hand, in light theme, and a VoiceOver pass. Measure the cost of `tutorialAnchors`
   updating `ContentView` state while the tour is hidden before changing it.
 
 ### FEAT-003 — Native LumaFusion package compatibility

@@ -14,6 +14,27 @@ struct HelpGestureLoopThumbnail: View {
 
     let spec: HelpGestureSpec
     let copy: HelpGuideCopy
+    /// Draws a hand on the touches, for a preview read without any other text.
+    var showsHand = false
+
+    /// The fingertip of `hand.point.up.left.fill` is its top left, so the hand hangs from the touch.
+    private func drawHand(_ frame: HelpGestureFrame, in context: inout GraphicsContext, size: CGSize) {
+        guard showsHand, !frame.fingers.isEmpty else { return }
+        let scale = size.width / spec.stage.width
+        let sum = frame.fingers.reduce(CGPoint.zero) { CGPoint(x: $0.x + $1.point.x, y: $0.y + $1.point.y) }
+        let count = CGFloat(frame.fingers.count)
+        let side = min(size.width * 0.16, 30)
+        let hand = context.resolve(
+            Text(Image(systemName: "hand.point.up.left.fill"))
+                .font(.system(size: side))
+                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+        )
+        context.draw(
+            hand,
+            at: CGPoint(x: sum.x / count * scale - side * 0.1, y: sum.y / count * scale - side * 0.05),
+            anchor: .topLeading
+        )
+    }
 
     var body: some View {
         let renderer = HelpGestureSceneRenderer(
@@ -38,7 +59,9 @@ struct HelpGestureLoopThumbnail: View {
                         var drawing = context
                         let loop = max(spec.duration, 0.1)
                         let time = timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: loop)
-                        renderer.draw(spec.frame(at: time), in: &drawing, size: size)
+                        let frame = spec.frame(at: time)
+                        renderer.draw(frame, in: &drawing, size: size)
+                        drawHand(frame, in: &drawing, size: size)
                     }
                 }
             }

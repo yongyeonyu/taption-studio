@@ -5,7 +5,7 @@ Help, keyboard, project browser, popups, proofreading, find/replace, theme and t
 ## Help guide navigation
 
 - Core editing tour (`HLPTW1029A`): `Core/Common/Help/HelpCoreTutorial.swift` owns
-  the nine steps, their anchors and `HelpCoreTutorialStore` (once-per-version gate,
+  the 17 steps, their anchors and `HelpCoreTutorialStore` (once-per-version gate,
   `help.coreTutorial.seenVersion`). `Components/Help/HelpCoreTutorialOverlay.swift`
   owns the spotlight, arrow and card and publishes nothing. Anchor frames come from
   `EditorCanvasView.swift` (root-local `HelpCoreTutorialAnchorKey`). `ContentView.swift`
@@ -15,8 +15,19 @@ Help, keyboard, project browser, popups, proofreading, find/replace, theme and t
   copy keys and the pure completion check (the recognised gesture plus a real change in
   the editor). `Components/Help/HelpPracticeOverlay.swift` owns the card and the read-only
   touch watch. `ContentViewModel+HelpPractice.swift` owns the throwaway sample copy, the
-  observation and the unsaved exit. `ContentView.swift` only presents it. Help's touch
-  widget tab opens this; the gesture pages below are not reachable from the home.
+  observation, the unsaved exit and keeping the sample out of recent projects.
+  `ContentView.swift` only presents it. Help's touch widget tab opens this; the gesture
+  pages below are not reachable from the home. Each step's card loops its gesture spec
+  (`previewSpecID`) with a hand through `HelpGestureLoopThumbnail`, and the last card
+  points to Help for shortcuts.
+- First start: the feature tour, then the hands-on tutorial. `HelpPracticeStore` gates the
+  tutorial once per install (`help.practice.seen`), not per version, because it opens the
+  sample. It starts only from Home, so a tour finished inside a project leaves it for the
+  next return to Home. Help's Get Started tab replays the tour alone.
+- Help is a popup: `ContentView.swift` presents it as a form sheet on iPad and a
+  medium/large sheet on iPhone, with a full-window `VideoSurfaceControlExclusion`
+  beneath so the dimmed area cannot reach the editor's window gestures. The focused home
+  keeps the privacy policy and open source notices at its foot.
 - Try it in Help (not reachable): `Components/Help/HelpTryItSandbox.swift` owns the sample timeline,
   its undo and the real-parts stage (`WaveformPanelView`, `SubtitleSegmentsPanelView`,
   `TimelinePlayheadOverlayView`, `FooterVideoTransportControlsView`). The real parts send
@@ -24,8 +35,8 @@ Help, keyboard, project browser, popups, proofreading, find/replace, theme and t
   no document, save or media, and it dies with the page.
   `HelpGestureAnimationView` owns the example/try toggle and the recognised-gesture
   text from `HelpGesturePracticeClassifier`. `VideoSurfaceControlExclusion` stops the
-  editor's window gestures beneath the tour and Help; `exemptsOwnScreen` lets the Help
-  stage keep its own.
+  editor's window gestures beneath the tour and Help; `exemptsOwnScreen` is for a stage
+  inside its exclusion's own screen.
 - Focused Help (`HLPTW1029A`): `HelpScreenView.showsFocusedHelp` shows only the
   touch-widget and segment-editing chapters, plus Shortcuts, legal documents
   and version notes. `Core/Common/Help/HelpFocusedCatalog.swift` owns the page

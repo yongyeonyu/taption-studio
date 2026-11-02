@@ -2359,7 +2359,7 @@
 "help.practice.skip" = "건너뛰기";
 "help.practice.end" = "끝내기";
 "help.practice.done" = "잘했어요";
-"help.practice.finished" = "터치 위젯 연습을 모두 마쳤어요. 끝내면 예제는 저장되지 않고 닫힙니다.";
+"help.practice.finished" = "터치 위젯 연습을 모두 마쳤어요. 끝내면 예제는 저장되지 않고 닫힙니다. 단축키는 필요할 때 도움말에서 찾아보세요.";
 
 /* Screen: home */
 "editorHomeMenuTitle" = "홈";

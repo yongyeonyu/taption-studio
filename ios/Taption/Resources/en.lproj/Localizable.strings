@@ -2359,7 +2359,7 @@
 "help.practice.skip" = "Skip";
 "help.practice.end" = "Finish";
 "help.practice.done" = "Well done";
-"help.practice.finished" = "You finished the touch widget practice. The sample closes without saving.";
+"help.practice.finished" = "You finished the touch widget practice. The sample closes without saving. Keyboard shortcuts are in Help when you need them.";
 
 /* Screen: home */
 "editorHomeMenuTitle" = "Home";

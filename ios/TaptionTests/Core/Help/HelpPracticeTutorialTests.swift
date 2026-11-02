@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import Taption
 
@@ -33,6 +34,21 @@ struct HelpPracticeTutorialTests {
         moreClips.clipCount = 2
         #expect(HelpPracticeStep.sliceClip.isComplete(from: start, to: moreClips, lastGesture: .slice))
         #expect(!HelpPracticeStep.sliceSubtitle.isComplete(from: start, to: moreClips, lastGesture: .slice))
+    }
+
+    @Test func everyStepHasAPreviewAnimationWithFingers() throws {
+        for step in HelpPracticeStep.allCases {
+            let spec = try #require(HelpGestureSpecCatalog.spec(for: step.previewSpecID), "\(step)")
+            #expect(spec.maximumFingerCount >= 1, "\(step)")
+        }
+    }
+
+    @Test func theAutomaticStartHappensOnce() throws {
+        let defaults = try #require(UserDefaults(suiteName: "HelpPracticeStoreTests"))
+        defaults.removePersistentDomain(forName: "HelpPracticeStoreTests")
+        #expect(HelpPracticeStore.shouldAutoStart(defaults: defaults))
+        HelpPracticeStore.markSeen(defaults: defaults)
+        #expect(!HelpPracticeStore.shouldAutoStart(defaults: defaults))
     }
 
     @Test func buttonStepsNeedNoGesture() {

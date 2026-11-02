@@ -32,7 +32,7 @@ struct HelpPracticeOverlay: View {
         GeometryReader { proxy in
             let target = isFinished ? nil : targetFrame()
             // Always at the top: the fingers need the touch widget and the transport below.
-            let cardWidth = min(proxy.size.width - 32, 420)
+            let cardWidth = min(proxy.size.width - 32, 560)
             let topInset = proxy.safeAreaInsets.top + 8
             ZStack {
                 if let target {
@@ -83,14 +83,29 @@ struct HelpPracticeOverlay: View {
                     .font(.system(size: bodySize, weight: .semibold))
                     .foregroundStyle(palette.accentPrimary)
                     .accessibilityIdentifier("label.help.practice.progress")
-                Text(text(step.whatKey))
-                    .font(.system(size: bodySize, weight: .semibold))
-                    .foregroundStyle(palette.primaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(text(step.pointKey))
-                    .font(.system(size: bodySize))
-                    .foregroundStyle(palette.chromeInk(0.85))
-                    .fixedSize(horizontal: false, vertical: true)
+                HStack(alignment: .top, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(text(step.whatKey))
+                            .font(.system(size: bodySize, weight: .semibold))
+                            .foregroundStyle(palette.primaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text(text(step.pointKey))
+                            .font(.system(size: bodySize))
+                            .foregroundStyle(palette.chromeInk(0.85))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    if let spec = HelpGestureSpecCatalog.spec(for: step.previewSpecID) {
+                        HelpGestureLoopThumbnail(
+                            spec: spec,
+                            copy: HelpGuideCopy(localization: appUILocalization),
+                            showsHand: true
+                        )
+                        .id(step)
+                        .frame(width: 190)
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    }
+                }
                 if didComplete {
                     Label(text("help.practice.done"), systemImage: "checkmark.circle.fill")
                         .font(.system(size: bodySize, weight: .semibold))

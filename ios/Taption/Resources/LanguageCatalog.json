@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "17f06bc541cc720b7ebb1f50",
+  "signature": "cfa3499ac31ba95ba4f4ba0a",
   "languageFields": [
     "eng",
     "kor",
@@ -30203,9 +30203,9 @@
     },
     {
       "variable": "help.practice.finished",
-      "source": "You finished the touch widget practice. The sample closes without saving.",
-      "eng": "You finished the touch widget practice. The sample closes without saving.",
-      "kor": "터치 위젯 연습을 모두 마쳤어요. 끝내면 예제는 저장되지 않고 닫힙니다.",
+      "source": "You finished the touch widget practice. The sample closes without saving. Keyboard shortcuts are in Help when you need them.",
+      "eng": "You finished the touch widget practice. The sample closes without saving. Keyboard shortcuts are in Help when you need them.",
+      "kor": "터치 위젯 연습을 모두 마쳤어요. 끝내면 예제는 저장되지 않고 닫힙니다. 단축키는 필요할 때 도움말에서 찾아보세요.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

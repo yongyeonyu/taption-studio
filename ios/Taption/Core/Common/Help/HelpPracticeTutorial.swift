@@ -13,6 +13,28 @@ nonisolated enum HelpPracticeStep: String, CaseIterable, Identifiable, Sendable 
     var whatKey: String { "help.practice.\(rawValue).what" }
     var pointKey: String { "help.practice.\(rawValue).point" }
 
+    /// The gesture animation the card previews beside the text.
+    var previewSpecID: String {
+        switch self {
+        case .scrub: return "help-touch-widget-slide-1"
+        case .slowSearch: return "help-touch-widget-slide-2"
+        case .fastSearch: return "help-touch-widget-slide-3"
+        case .pinch: return "help-touch-widget-slide-4"
+        case .sliceSubtitle: return "help-touch-widget-slide-11"
+        case .sliceClip: return "help-touch-widget-slide-12"
+        case .undo: return "help-touch-widget-slide-13"
+        case .redo: return "help-touch-widget-slide-14"
+        case .alignBoundary: return "help-touch-widget-slide-5"
+        case .handleSlice: return HelpGestureSpecCatalog.handleDragID
+        case .searchMode: return "help-touch-widget-slide-17"
+        case .scissorsTarget: return "help-touch-widget-slide-18"
+        case .scissorsCut: return "help-touch-widget-slide-24"
+        case .eraser: return "help-touch-widget-slide-26"
+        case .pencil: return "help-touch-widget-slide-30"
+        case .keyboardScrub: return "help-touch-widget-slide-7"
+        }
+    }
+
     /// The editor regions this step points at.
     var anchors: [HelpCoreTutorialAnchor] {
         switch self {
@@ -78,6 +100,20 @@ nonisolated enum HelpPracticeStep: String, CaseIterable, Identifiable, Sendable 
         case .keyboardScrub:
             return now.isKeyboardVisible && now.playheadFrame != start.playheadFrame
         }
+    }
+}
+
+/// The tutorial follows the first feature tour by itself, once per install rather than per
+/// version: starting it means opening the sample.
+nonisolated enum HelpPracticeStore {
+    static let seenKey = "help.practice.seen"
+
+    static func shouldAutoStart(defaults: UserDefaults = .standard) -> Bool {
+        !defaults.bool(forKey: seenKey)
+    }
+
+    static func markSeen(defaults: UserDefaults = .standard) {
+        defaults.set(true, forKey: seenKey)
     }
 }
 

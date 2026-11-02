@@ -17,6 +17,57 @@ final class HelpPracticeUITests: XCTestCase {
         add(shot)
     }
 
+    /// A first start shows the feature tour, then goes on to the touch widget tutorial.
+    @MainActor
+    func testAFirstStartGoesFromTheTourToTheTutorial() throws {
+        let app = XCUIApplication()
+        app.launchEnvironment["AISS_APP_CHANNEL"] = "internal"
+        app.launchEnvironment["AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT"] = "1"
+        app.launchEnvironment["AISS_FORCE_LAUNCH_AD_MODE"] = "0"
+        app.launchArguments.append(contentsOf: [
+            "-help.practice.seen", "NO", "-help.coreTutorial.seenVersion", "none",
+            "-AppleLanguages", "(ko)", "-AppleLocale", "ko_KR"
+        ])
+        app.suppressRestoredCaptionQueuePreviewForUITests()
+        app.launch()
+        defer { app.terminate() }
+        let skip = element("button.help.tutorial.core.skip", in: app)
+        XCTAssertTrue(skip.waitForExistence(timeout: 45), "the feature tour did not come first")
+        XCTAssertFalse(element("label.help.practice.progress", in: app).exists)
+        skip.tap()
+        XCTAssertTrue(element("label.help.practice.progress", in: app).waitForExistence(timeout: 30), "the tutorial did not follow the tour")
+        for step in 0..<3 {
+            RunLoop.current.run(until: Date().addingTimeInterval(1.1))
+            attach("practice-first-run-\(step)", app)
+        }
+    }
+
+    /// Help is a popup, and its legal documents open from its home.
+    @MainActor
+    func testHelpIsAPopupWithItsLegalDocuments() throws {
+        let app = XCUIApplication()
+        app.applyTaptionTestDefaults()
+        app.launchEnvironment["AISS_FORCE_HELP_SCREEN"] = "1"
+        app.launchEnvironment["AISS_FORCE_LAUNCH_AD_MODE"] = "0"
+        app.launchArguments.append(contentsOf: ["-AppleLanguages", "(ko)", "-AppleLocale", "ko_KR"])
+        app.suppressRestoredCaptionQueuePreviewForUITests()
+        app.launch()
+        defer { app.terminate() }
+        let screen = element("screen.help", in: app)
+        XCTAssertTrue(screen.waitForExistence(timeout: 30), "Help missing")
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        attach("help-popup", app)
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            XCTAssertLessThan(screen.frame.width, app.windows.firstMatch.frame.width, "Help must not fill the screen")
+        }
+        let licenses = element("button.help.legal.help-open-source-licenses", in: app)
+        XCTAssertTrue(licenses.waitForExistence(timeout: 5), "open source notices missing")
+        XCTAssertTrue(element("button.help.legal.help-privacy-policy", in: app).exists, "privacy policy missing")
+        licenses.tap()
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        attach("help-licenses", app)
+    }
+
     @MainActor
     func testAStepPassesOnlyForTheAskedGesture() throws {
         let app = XCUIApplication()

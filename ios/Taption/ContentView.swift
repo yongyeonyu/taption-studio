@@ -267,8 +267,23 @@ struct ContentView: View {
         }
     }
 
+    /// The second half of the first start, after the feature tour, and only from Home:
+    /// a first run must never close a project to teach. A tour finished inside a project
+    /// leaves this for the next return to Home.
+    private func startHelpPracticeIfFirstRun(tourFinished: Bool = false) {
+        guard !model.previewMode, isLaunchSplashComplete, !isHelpScreenshotCaptureRequested,
+              model.isHomeScreen, !isCoreTutorialPresented, !isHelpPracticePresented,
+              HelpScreenshotForceState.value("AISS_SUPPRESS_CORE_TUTORIAL") != "1",
+              tourFinished || !HelpCoreTutorialStore.shouldAutoShow(currentVersion: AppVersion.current),
+              HelpPracticeStore.shouldAutoStart() else {
+            return
+        }
+        openHelpPractice()
+    }
+
     private func openHelpPractice() {
         isHelpPracticeWaitingForHome = false
+        HelpPracticeStore.markSeen()
         helpPracticeRestore = (
             model.editorInterfaceSettings,
             TimelinePlayheadKnobModeStore.shared.playbackSearchMode
@@ -290,11 +305,16 @@ struct ContentView: View {
         guard model.previewMode || isLaunchSplashComplete || isHelpScreenshotCaptureRequested else {
             return
         }
-        guard !usesCompactPhoneHome else { return }
+        guard !usesCompactPhoneHome else {
+            startHelpPracticeIfFirstRun()
+            return
+        }
         // Internal-channel seam: on a fresh install the scrim would block a UI test's first tap.
         guard HelpScreenshotForceState.value("AISS_SUPPRESS_CORE_TUTORIAL") != "1" else { return }
         if HelpCoreTutorialStore.shouldAutoShow(currentVersion: AppVersion.current) {
             isCoreTutorialPresented = true
+        } else {
+            startHelpPracticeIfFirstRun()
         }
     }
 
@@ -352,8 +372,8 @@ struct ContentView: View {
         ) {
             isHelpPresented = false
         }
-        // The editor stays live beneath this cover; its window gestures must not act on it.
-        .background(VideoSurfaceControlExclusion(exemptsOwnScreen: true))
+        .presentationSizing(.form)
+        .presentationDetents([.medium, .large])
     }
 
     private var companionAccessSheet: some View {
@@ -775,14 +795,24 @@ struct ContentView: View {
                     }
                 }
                 .overlay(alignment: .topLeading) { betaDeviceTestAccessibilityOverlay }
-                .fullScreenCover(isPresented: $isHelpPresented) {
+                .sheet(isPresented: $isHelpPresented) {
                     helpScreenCover
+                }
+                // The editor stays live beneath the popup; its window gestures must not act
+                // on the popup or on the dimmed area around it.
+                .overlay {
+                    if isHelpPresented {
+                        VideoSurfaceControlExclusion()
+                            .ignoresSafeArea()
+                            .allowsHitTesting(false)
+                    }
                 }
                 .overlay {
                     if isCoreTutorialPresented {
                         HelpCoreTutorialOverlay(anchors: tutorialAnchors) {
                             HelpCoreTutorialStore.markSeen(currentVersion: AppVersion.current)
                             isCoreTutorialPresented = false
+                            startHelpPracticeIfFirstRun(tourFinished: true)
                         }
                         .environment(\.editorInterfaceSettings, model.editorInterfaceSettings)
                         .environment(
@@ -802,8 +832,12 @@ struct ContentView: View {
                     }
                 }
                 .onChange(of: model.isHomeScreen) { _, isHome in
-                    guard isHome, isHelpPracticeWaitingForHome else { return }
-                    openHelpPractice()
+                    guard isHome else { return }
+                    if isHelpPracticeWaitingForHome {
+                        openHelpPractice()
+                    } else {
+                        startHelpPracticeIfFirstRun()
+                    }
                 }
                 .onPreferenceChange(HelpCoreTutorialAnchorKey.self) { anchors in
                     tutorialAnchors = anchors

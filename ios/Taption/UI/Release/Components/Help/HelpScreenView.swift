@@ -277,9 +277,7 @@ struct HelpScreenView: View {
                 isVersionDetailsPresented = false
                 isKeyboardShortcutsPresented = true
             },
-            // Legal documents and the contact list are hidden from the focused
-            // help (owner 2026-10-30): only shortcuts and the touch widget remain.
-            footer: { EmptyView() },
+            footer: { guideLegalFooter },
             detailOverride: {
                 if let topic = selectedLegalTopic {
                     VStack(spacing: 0) {
