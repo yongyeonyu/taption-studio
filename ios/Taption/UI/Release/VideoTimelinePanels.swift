@@ -836,6 +836,7 @@ struct SubtitleSegmentsPanelView: View {
 
         }
         .frame(width: mainTrackpadWidth, height: trackpadHeight)
+        .helpCoreTutorialAnchor(.touchWidget)
         // Owner 2026-09-16: the trackpad's own `?` badge is REMOVED. It sat on
         // the app's busiest scrub surface, and its 34-slide gesture guide now
         // lives in the main Help screen (하단 메뉴 › 도움말) next to every other

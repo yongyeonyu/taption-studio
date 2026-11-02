@@ -81,6 +81,7 @@ extension EditorCanvasView {
         // modal (the keyboard shortcut already guards exactly this).
         guard pendingSubtitleSplitDraft == nil else { return }
         let frame = videoState.currentFrame
+        HelpPracticeSignalLedger.shared.recordEdit(source: "transport_scissors")
         switch editorInterfaceSettings.playheadSliceAction {
         case .clip:
             guard playheadTransitionPair == nil else { return }
@@ -129,6 +130,7 @@ extension EditorCanvasView {
         // Same modal guard as the scissors: the split scrim leaves the
         // transport hittable, so an erase must not fire under the modal.
         guard pendingSubtitleSplitDraft == nil else { return }
+        HelpPracticeSignalLedger.shared.recordEdit(source: "transport_eraser_clip")
         if let pair = playheadTransitionPair {
             selectedNLEClipTransitionPair = nil
             onDeleteNLEClipTransition(pair)
@@ -146,6 +148,7 @@ extension EditorCanvasView {
 
     func performPlayheadEraseSubtitle() {
         guard pendingSubtitleSplitDraft == nil else { return }
+        HelpPracticeSignalLedger.shared.recordEdit(source: "transport_eraser_subtitle")
         let frame = videoState.currentFrame
         guard let segmentID = subtitleID(spanningPlayhead: frame) else { return }
         // Mirror the existing trackpad subtitle-delete flow exactly.

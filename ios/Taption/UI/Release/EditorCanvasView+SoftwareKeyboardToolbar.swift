@@ -148,6 +148,7 @@ extension EditorCanvasView {
                 onAction: { action in
                     guard !isDocumentEditingBlocked, !isPlaying,
                           pendingSubtitleSplitDraft == nil else { return }
+                    HelpPracticeSignalLedger.shared.recordSoftwareKeyboardToolbarAction()
                     textInputNavigationController.performSoftwareKeyboardAction(
                         action, for: session.targetSegmentID
                     )

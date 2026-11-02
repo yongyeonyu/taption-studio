@@ -2622,6 +2622,36 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A"
+    },
+    {
+      "variable": "special_button.lasso_selection",
+      "source": "Lasso Select",
+      "eng": "Lasso Select",
+      "kor": "올가미 선택",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "emitSource": false,
+      "key": "special_button.lasso_selection"
+    },
+    {
+      "variable": "special_button.lasso_selection.hint",
+      "source": "Selects several subtitles to merge, cover or delete.",
+      "eng": "Selects several subtitles to merge, cover or delete.",
+      "kor": "자막 여러 개를 골라 병합하거나 덮어쓰거나 삭제합니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "emitSource": false,
+      "key": "special_button.lasso_selection.hint"
     }
   ]
 }

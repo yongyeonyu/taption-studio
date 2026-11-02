@@ -30,6 +30,7 @@ final class HelpPracticeUITests: XCTestCase {
         ])
         app.suppressRestoredCaptionQueuePreviewForUITests()
         app.launch()
+        app.setValue(false, forKey: "idleAnimationWaitEnabled")
         defer { app.terminate() }
         let skip = element("button.help.tutorial.core.skip", in: app)
         XCTAssertTrue(skip.waitForExistence(timeout: 45), "the feature tour did not come first")
@@ -68,14 +69,27 @@ final class HelpPracticeUITests: XCTestCase {
         attach("help-licenses", app)
     }
 
+    /// Reads the ring's frame from the overlay's automation probe (`x|y|w|h`, or `none`).
+    private func targetFrame(in app: XCUIApplication) -> CGRect? {
+        let probe = element("probe.help.practice.target", in: app)
+        guard probe.waitForExistence(timeout: 5) else { return nil }
+        let values = probe.label.split(separator: "|").compactMap { Double($0) }
+        guard values.count == 4 else { return nil }
+        return CGRect(x: values[0], y: values[1], width: values[2], height: values[3])
+    }
+
     @MainActor
     func testAStepPassesOnlyForTheAskedGesture() throws {
         let app = XCUIApplication()
         app.applyTaptionTestDefaults()
         app.launchEnvironment["AISS_FORCE_HELP_SCREEN"] = "1"
         app.launchEnvironment["AISS_FORCE_LAUNCH_AD_MODE"] = "0"
+        // Exposes the practice overlay's target probe; the card's looping preview never
+        // goes idle, so XCUITest must not wait for quiescence either.
+        app.launchEnvironment["AISS_ENABLE_KEYBOARD_HIDE_DEBUG"] = "1"
         app.suppressRestoredCaptionQueuePreviewForUITests()
         app.launch()
+        app.setValue(false, forKey: "idleAnimationWaitEnabled")
         defer { app.terminate() }
         let tab = element("button.help.home.tab.touchpad", in: app)
         XCTAssertTrue(tab.waitForExistence(timeout: 30), "touch widget tab missing")
@@ -91,13 +105,14 @@ final class HelpPracticeUITests: XCTestCase {
         attach("practice-step-1", app)
         let stepOne = progress.label
 
+        // Step 1 rings the touch widget; drag inside that ring, not at a guessed height.
         // XCUITest's drag starts late, so the touch widget reads it as slow search.
-        let window = app.windows.firstMatch.frame
-        let y = window.maxY * 0.8
+        let target = try XCTUnwrap(targetFrame(in: app), "step 1 has no touch widget ring")
+        let y = target.midY
         let root = app.coordinate(withNormalizedOffset: .zero)
         func drag() {
-            root.withOffset(CGVector(dx: window.width * 0.6, dy: y))
-                .press(forDuration: 0.3, thenDragTo: root.withOffset(CGVector(dx: window.width * 0.2, dy: y)))
+            root.withOffset(CGVector(dx: target.minX + target.width * 0.7, dy: y))
+                .press(forDuration: 0.3, thenDragTo: root.withOffset(CGVector(dx: target.minX + target.width * 0.3, dy: y)))
         }
 
         // Wrong gesture for step 1: it moves the playhead but does not pass.

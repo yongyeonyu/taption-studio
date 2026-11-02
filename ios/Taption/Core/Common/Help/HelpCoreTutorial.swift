@@ -26,6 +26,8 @@ enum HelpCoreTutorialAnchor: Hashable, Sendable {
     case specialClipTransition
     case specialUndo
     case specialRedo
+    /// The touch widget's gesture surface, where the hands-on tutorial's finger steps happen.
+    case touchWidget
 }
 
 /// Where the tour's card goes for one step. Pure, so a phone-sized layout is

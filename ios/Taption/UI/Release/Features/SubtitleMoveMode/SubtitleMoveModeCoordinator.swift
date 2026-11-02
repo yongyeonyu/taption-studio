@@ -34,7 +34,13 @@ nonisolated enum SubtitleMoveModeRepeatSchedule {
 /// gesture manager remains the only frame/document owner.
 @MainActor
 final class SubtitleMoveModeCoordinator: ObservableObject {
-    @Published private(set) var isActive = false
+    @Published private(set) var isActive = false {
+        didSet {
+            // Observation only: the hands-on tutorial counts entries into move mode.
+            guard isActive != oldValue else { return }
+            HelpPracticeSignalLedger.shared.recordSubtitleMoveMode(isActive: isActive)
+        }
+    }
 
     private var actions: SubtitleMoveModeActionSet?
     private var heldPresses: [SubtitleMoveModePressID: SubtitleTransportMoveDirection] = [:]

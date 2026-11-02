@@ -607,6 +607,7 @@ extension EditorCanvasView {
         playheadFrame: Int,
         source: String
     ) -> Bool {
+        HelpPracticeSignalLedger.shared.recordEdit(source: source)
         switch action {
         case .clipSplit:
             guard nleClipTransitionPair(at: playheadFrame) == nil else {

@@ -221,6 +221,7 @@ extension EditorCanvasView {
     }
 
     func requestSubtitleSelectionAction(_ selection: SubtitleSegmentSelectionActionState) {
+        HelpPracticeSignalLedger.shared.recordSelectionActionRequested()
         prepareNonTextPopupPresentation("subtitle_selection_action")
         handleTimelineUserNavigationStarted()
         cancelVoiceInputPanels()
@@ -649,6 +650,7 @@ extension EditorCanvasView {
         ) else {
             return
         }
+        HelpPracticeSignalLedger.shared.nextSelectionActionSource = "lasso_button"
         requestSubtitleSelectionAction(selection)
     }
 
